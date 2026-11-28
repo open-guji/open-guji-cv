@@ -1,4 +1,5 @@
 """题列套语放行 seed_admit.lane_header_formula + row_segment.header_ref_flag（史記目錄页题列）。"""
+from open_guji_cv.steps.seed_admit_cell_state import header_formula_lines as _hfl
 from helpers import patch_seed_admit
 from types import SimpleNamespace
 
@@ -25,7 +26,8 @@ def _run(monkeypatch, line, recs, col=3):
     cells = SimpleNamespace(columns=[SimpleNamespace(col=col, flags=[f"header_ref:{line}"])])
     patch_seed_admit(monkeypatch, "_opt", lambda ctx, kind, page: cells)
     out = [SimpleNamespace(col=col, chars=recs)]
-    return sa._header_formula_pass(None, 87, SeedAdmitParams(lane_header_formula=True), out), recs
+    p = SeedAdmitParams(lane_header_formula=True)
+    return sa._header_formula_pass(None, 87, p, out, _hfl(None, 87, p)), recs
 
 
 def test_admits_by_line_when_counts_match(monkeypatch):
@@ -66,4 +68,5 @@ def test_skips_column_with_frame_junk(monkeypatch):
     patch_seed_admit(monkeypatch, "_opt", lambda ctx, kind, page: cells)
     recs = [_rec(i, "x") for i in range(2, 7)]
     out = [SimpleNamespace(col=3, chars=recs)]
-    assert sa._header_formula_pass(None, 87, SeedAdmitParams(lane_header_formula=True), out) == 0
+    _p = SeedAdmitParams(lane_header_formula=True)
+    assert sa._header_formula_pass(None, 87, _p, out, _hfl(None, 87, _p)) == 0

@@ -1,5 +1,11 @@
 # kgc 冠寇冦宼㓂（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 㓂冠冦宼寇；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`；共用成员 cp_kou4。
+> 3b 看图方法 `handling.methods`：**pair_clf**；文意 开、宽高 关、action `evidence`、门槛 —。
+> 第四步 group_flow 方法数组：`ctx`（combine=agree）。
+<!-- /登记表块 -->
+
 ## 字形差别
 冠 与 寇 是两个字：冠＝冖＋元＋寸；寇＝宀＋元＋攴（异体 冦、宼、㓂）。殿本里两字上半同形、差在右下 寸／攴，二值图里肉眼勉强可分；
 字形库把 寇 形常排成 冠（cov 0.95 一档）。sheldon 10-28：冦 → 寇，要和冠军的冠区分开；形分不开就靠文意。

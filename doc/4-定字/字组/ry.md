@@ -1,5 +1,12 @@
 # ry 日曰（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 日曰；类型 **不同义**（`near`）；归 `GROUPS`；共用成员 rm。
+> 3b 看图方法 `handling.methods`：**—（不做字形区分）**；文意 开、宽高 开、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ctx→ry_shape`（combine=agree）。
+> 处理方式备注：日曰：Sheldon 11-27 定不配 3b 看图方法、走文意；4d 宽高比（seed_admit fold_aspect 窄宽判）按现役开着（Sheldon 11-28 订正：这一路不关，各书可在书级覆盖，本值只是缺省）；action 按缺省规则（现役 group_flow 有 ry_shape、宽高比会放行 → admit）
+<!-- /登记表块 -->
+
 ## 字形差别
 日窄曰宽，但刻本里宽高比常不守；字形分不开（#352 负结果）。
 

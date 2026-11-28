@@ -191,6 +191,12 @@ class Pipeline:
         j = j + 1 if j is not None else len(self.steps)
         if i >= j:
             raise ValueError(f"步骤范围为空: {from_step} → {to_step}")
+        # 4c cell_state、4d group_decision 是收尾 char_decide 的必需上游（2026-11-28 缺省开）：范围含收尾就把它们补进来，
+        # 否则 `--from char_decide`（按页重放、老册没有这两份产物）会因上游缺失整册失败。
+        if "char_decide" in self.steps[i:j]:
+            need = [k for k in ("cell_state", "group_decision") if k in self.steps and self.steps.index(k) < i]
+            if need:
+                i = min(self.steps.index(k) for k in need)
         return self.steps[i:j]
 
     def _stage_end(self, stage: str, first: bool) -> str:

@@ -24,11 +24,12 @@ from open_guji_cv.steps.seed_admit import SeedAdmitParams
 BOOK, PAGE, COL = "tbook", 1, 1
 
 
-def test_default_off_and_registered():
+def test_default_on_and_required_upstream():
     spec = STEPS["cell_state"].spec
-    assert spec.enabled_by == "enabled" and cs.CellStateParams().enabled is False
+    assert spec.enabled_by == "enabled" and cs.CellStateParams().enabled is True      # 2026-11-28 Sheldon 定缺省开
     assert "cell_state" in spec.produces
-    assert "cell_state" in STEPS["char_decide"].spec.optional_consumes
+    assert "cell_state" in STEPS["char_decide"].spec.consumes
+    assert "cell_state" not in STEPS["char_decide"].spec.optional_consumes
     from open_guji_cv.core.pipeline import load_pipeline
     assert "cell_state" in load_pipeline("keben_body_v2").steps
 
@@ -123,6 +124,14 @@ def _cells(page):
     return {r.id: r.model_dump() for cc in page.columns for r in cc.chars}
 
 
+def _run_with_cs(tmp_path, monkeypatch, params, boxes, ref_slots):
+    ctx = _ctx(tmp_path, monkeypatch, params, cs.CellStateParams())
+    _fill(ctx, boxes, ref_slots)
+    st = STEPS["cell_state"].run_page(ctx, PAGE)["cell_state"]
+    write_product(ctx, "cell_state", PAGE, cell_state=st)
+    return ctx, st
+
+
 @pytest.mark.usefixtures("seed_admit_switches_off")
 @pytest.mark.parametrize("params", [
     dict(ink_marks=True),
@@ -130,22 +139,13 @@ def _cells(page):
     dict(seg_box_check=("tall", "frame_line", "speck", "split_pair")),
     dict(),
 ])
-def test_finale_same_with_and_without_cell_state(tmp_path, monkeypatch, params):
+def test_finale_reads_cell_state_and_states(tmp_path, monkeypatch, params):
+    """收尾只读 4c 产物（不再现算）；各格格况按证据分类。"""
     params = SeedAdmitParams(**params)       # 要在 seed_admit_switches_off 生效后再造
     boxes = [_box(1), _box(2, ["ink_seal"]), _dot(3), _dot(4), _box(5, h=200)]
-    ctx = _ctx(tmp_path / "a", monkeypatch, params)
-    _fill(ctx, boxes, [1, 4, 5])
-    inline = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"]
-
-    params = params.model_copy(update={"cell_state_read": True})
-    ctx2 = _ctx(tmp_path / "b", monkeypatch, params, cs.CellStateParams(enabled=True))
-    _fill(ctx2, boxes, [1, 4, 5])
-    st = STEPS["cell_state"].run_page(ctx2, PAGE)["cell_state"]
-    write_product(ctx2, "cell_state", PAGE, cell_state=st)
-    assert STEPS["cell_state"].spec.produces == ("cell_state",)
-    via = STEPS["char_decide"].run_page(ctx2, PAGE)["char_decide"]
-    assert _cells(via) == _cells(inline)
-    assert (via.n_auto, via.n_review) == (inline.n_auto, inline.n_review)
+    ctx, st = _run_with_cs(tmp_path, monkeypatch, params, boxes, [1, 4, 5])
+    via = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"]
+    assert via.n_auto + via.n_review == 5
     by = st.by_id()
     if params.ink_marks:
         assert by[f"{BOOK}:{PAGE}:{COL}:2"].state == "seal"
@@ -173,7 +173,7 @@ def test_book_params_fills_seed_digest(tmp_path, monkeypatch):
     p = STEPS["cell_state"].book_params(cs.CellStateParams(enabled=True), ctx)
     assert p.seed["seg_box_check"] == ("tall",) or list(p.seed["seg_box_check"]) == ["tall"]
     assert set(p.seed) <= set(cs.SEED_FIELDS)
-    off = STEPS["cell_state"].book_params(cs.CellStateParams(), ctx)
+    off = STEPS["cell_state"].book_params(cs.CellStateParams(enabled=False), ctx)
     assert off.seed == {}
 
 
@@ -187,30 +187,25 @@ def test_run_page_does_not_shadow_cstate():
 
 
 @pytest.mark.usefixtures("seed_admit_switches_off")
-def test_cell_state_read_switch_semantics(tmp_path, monkeypatch):
-    """`cell_state_read` 关：产物在也不读（一律现算）；开：读产物，产物里没有的探测器现算并计数。"""
+@pytest.mark.strict_4cd
+def test_finale_uses_product_and_errors_when_missing(tmp_path, monkeypatch):
+    """收尾读产物里的判据；产物缺失或缺探测器直接报错，不静默退回现算（2026-11-28）。"""
     base = SeedAdmitParams(seg_box_check=("tall", "frame_line", "speck", "split_pair"))
-    boxes = [_box(1), _box(2), _box(3)]
-    ctx = _ctx(tmp_path, monkeypatch, base, cs.CellStateParams(enabled=True))
-    _fill(ctx, boxes, [1, 2, 3])
+    ctx = _ctx(tmp_path, monkeypatch, base, cs.CellStateParams())
+    _fill(ctx, [_box(1), _box(2), _box(3)], [1, 2, 3])
+    with pytest.raises(Exception):               # 没有产物
+        STEPS["char_decide"].run_page(ctx, PAGE)
     st = STEPS["cell_state"].run_page(ctx, PAGE)["cell_state"]
     assert st.seg_box == {}
-    # 往产物里塞一条假判据：第 2 格「tall」
-    st = st.model_copy(update={"seg_box": {f"{BOOK}:{PAGE}:{COL}:2": ["tall"]}})
-    write_product(ctx, "cell_state", PAGE, cell_state=st)
-    logs: list[str] = []
-    ctx.log = logs.append
-    off = {r.slot: r for cc in STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns for r in cc.chars}
-    assert all(r.admit for r in off.values()) and not any("cell_state" in x for x in logs)      # 关：忽略产物，无日志
-    on_p = base.model_copy(update={"cell_state_read": True})
-    ctx2 = _ctx(tmp_path, monkeypatch, on_p, cs.CellStateParams(enabled=True))
-    ctx2.log = logs.append
-    on = {r.slot: r for cc in STEPS["char_decide"].run_page(ctx2, PAGE)["char_decide"].columns for r in cc.chars}
-    assert not on[2].admit and on[1].admit and on[3].admit        # 开：用了产物里的判据
-    assert any("cell_state 读产物" in x and "本地现算" in x for x in logs)
+    fake = st.model_copy(update={"seg_box": {f"{BOOK}:{PAGE}:{COL}:2": ["tall"]}})     # 假判据：第 2 格「tall」
+    write_product(ctx, "cell_state", PAGE, cell_state=fake)
+    on = {r.slot: r for cc in STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns for r in cc.chars}
+    assert not on[2].admit and on[1].admit and on[3].admit
+    stale = st.model_copy(update={"ran": [n for n in st.ran if n != "seg_box"]})       # 产物缺探测器
+    write_product(ctx, "cell_state", PAGE, cell_state=stale)
+    with pytest.raises(RuntimeError, match="缺探测器"):
+        STEPS["char_decide"].run_page(ctx, PAGE)
 
 
-def test_cell_state_read_default_off_and_not_in_dump():
-    assert SeedAdmitParams().cell_state_read is False
-    assert "cell_state_read" not in SeedAdmitParams().model_dump()
-    assert SeedAdmitParams(cell_state_read=True).model_dump()["cell_state_read"] is True
+def test_cell_state_read_param_removed():
+    assert "cell_state_read" not in SeedAdmitParams.model_fields
