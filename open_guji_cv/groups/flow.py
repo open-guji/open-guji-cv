@@ -52,7 +52,7 @@ from typing import Callable
 
 from ..utils.gap import GAP_CHARS, GAP_PUA
 from . import freq as _freq
-from .methods import KINDS, Method, MethodInput
+from .methods import KINDS, Method, MethodInput, Only
 from .protocol import GroupVerdict
 from .registry import FLOW_GROUPS as GROUPS   # 含码位归一组（`registry.CODEPOINT_GROUPS`）
 from .registry import PROVISIONAL
@@ -333,7 +333,7 @@ def _solve(name: str, g: str, r, cands, ref, cfg: FlowConfig, left: str | None, 
     return _method(g, name, form, review).run(inp)
 
 
-def _solve_3b(name: str, g: str, r, cfg: FlowConfig) -> GroupVerdict | None:
+def _solve_3b(name: str, g: str, r, cfg: FlowConfig, ref: str | None = None) -> GroupVerdict | None:
     """只看图的解法先读 3b `flow_solver` 的结论（CV4 11-28 4d 接 3b）：有 → 还原成 `GroupVerdict`（trail 一行与本地现算逐键相同）；
     没有（3b 没触发、备选切法列、该方法模型指纹不符已被丢掉）→ None，调用方本地现算，并计数。"""
     tl = cfg.solver_3b_tally
@@ -344,6 +344,10 @@ def _solve_3b(name: str, g: str, r, cfg: FlowConfig) -> GroupVerdict | None:
         return None
     if tl:
         tl["3b"] += 1
+    m = _method(g, name)
+    if isinstance(m, Only) and ref and ref not in m.chars:
+        # `Only` 的入口闸里「整理本字不在 chars」一条 3b 看不到整理本（3b 不给 ref）：4d 自己补判，与本地现算同样待定
+        return GroupVerdict(None, why="abstain:gate", via=name)
     return GroupVerdict(ev.get("char"), why=ev.get("why", ""), via=ev.get("via", name),
                         extra={k: v for k, v in ev.items() if k not in ("char", "why", "via", "solver", "method")})
 
@@ -363,7 +367,7 @@ def decide(g: str, r, cands, ref, cfg: FlowConfig, left=None, right=None, patch_
     for name in (f.review_solvers if alt else f.solvers):
         if name == "near_p" and g not in cfg.near_p_min:
             continue                       # 书没开 `group_flow_near_p`：当没有这个方法（留痕、产物都不变）
-        v = _solve_3b(name, g, r, cfg) if (not alt and name in cfg.solver_3b_on) else None
+        v = _solve_3b(name, g, r, cfg, ref) if (not alt and name in cfg.solver_3b_on) else None
         if v is None:
             v = _solve(name, g, r, cands, ref, cfg, left, right, patch_fn, review=alt, coord=coord)
         trail.append({"solver": name, "char": v.char, "why": v.why, **({"via": v.via} if v.via != name else {}),

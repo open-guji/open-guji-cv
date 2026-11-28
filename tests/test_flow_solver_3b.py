@@ -89,3 +89,21 @@ def test_loader_fingerprint_and_filters():
     kw = sag._solver_3b_kw(p, ok, 1)
     assert kw["solver_3b_tally"] == {"3b": 0, "local": 0} and "bars" in kw["solver_3b_on"]
     assert sag._solver_3b_kw(p, _Ctx(_pn("")), 1) == {}
+
+
+def test_only_gate_ref_checked_in_4d():
+    """`Only` 包的解法：3b 没有整理本，整理本字不在 chars 时 4d 自己补判待定（与本地现算同）。"""
+    from open_guji_cv.groups.registry import FLOW_GROUPS
+    from open_guji_cv.groups.methods import Chain, Only
+    from open_guji_cv.groups.flow import _solve_3b, _method
+    hit = [(g, m) for g, sp in FLOW_GROUPS.items() if sp.flow for m in sp.flow.methods
+           if isinstance(m, Only) and m.name in IMG_SOLVERS]
+    assert hit, "注册表里没有 Only 包的看图解法，测试失效"
+    g, m = hit[0]
+    ch = sorted(m.chars)[0]
+    cfg = FlowConfig(groups=(g,), solver_3b={("c", g, m.name): {"char": ch, "why": "agree"}}, solver_3b_on=frozenset({m.name}),
+                     solver_3b_tally={"3b": 0, "local": 0})
+    r = SimpleNamespace(id="c", char=ch)
+    assert _solve_3b(m.name, g, r, cfg, ch).char == ch
+    out = _solve_3b(m.name, g, r, cfg, "〇")
+    assert out.char is None and out.why == "abstain:gate"
