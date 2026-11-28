@@ -274,3 +274,13 @@ def test_e2e_score(tmp_path):
     r = R.e2e_score(ctx, pred)
     assert r.metrics["same 精度"] == 99.0 and r.metrics["novel 误放"] == 0 and r.metrics["扰动 rank1"] == {"shift3": 80.0}
     assert [(x["id"], x["ok"]) for x in r.items] == [("a", True), ("b", False)]
+
+
+def test_final_calib_dir_defaults_to_frozen(tmp_path):
+    shard = tmp_path / "ds" / R.NEAR_SHARD
+    ctx = _ctx(tmp_path)
+    assert R._final_calib_dir(ctx, shard) is None                         # 测试集没冻表：不加 --calib-dir
+    (shard / R.FINAL_CALIB).mkdir(parents=True)
+    assert R._final_calib_dir(ctx, shard) == str(shard / R.FINAL_CALIB)
+    assert R._final_calib_dir(_ctx(tmp_path, args={"calib_dir": "/x"}), shard) == "/x"
+    assert R._final_calib_dir(_ctx(tmp_path, args={"calib_dir": ""}), shard) is None

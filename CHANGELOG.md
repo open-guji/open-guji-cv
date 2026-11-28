@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-28，CV3）：`read-final` 缺省读测试集冻结的 3b 临时校准表 `glyph-near/bench3b/calib-tmp`（dataset #130，金标未标、属临时校准），执行机上 ECE(临时表) 也算得出；`--arg calib_dir=` 可盖、给空串不用。只动 eval／tests，指纹不变。L0。
 - PATCH（11-28，CV3，bench P2）：要字形库的三个识字 bench 接成原生：`read-3a-e2e`（match_bench 三书）、`read-3a-nearform`、`read-3a-sim`（全唐文），needs glyph_lib，库按分片最常见那册的册钉 glyph_pin 取，cost heavy；本机试跑：殿本 e2e 200 格、全唐文 nearform（对家误认 622）与 sim（cnn_qtw auroc 0.9964）跑通。只动 eval／tests，指纹不变。L0。
 - PATCH（11-28，CV4，只动 `groups/catalog.py`、文档、`tests/`，不属任何 Step 的 `code_deps`，各书指纹逐位不变）：字组总表改读 `config/near_groups/registry.json`（成员、类型）与登记表 `v2.json` 的 handling（3b 看图方法、文意、宽高、action、门槛），不再读 `groups/registry.py`；各组卡标题下加生成的「登记表块」；README／方法论去掉「看图方法在第四步现算」等过时说法、类型只写 variant／near；`tests/test_groups_catalog.py` 守总表与卡块和真源一致。
 - PATCH（11-28，CV3，4d 清理，CV4 提议）：3b 加 `flow_solver.<解法>`（ids、bars、yr_bars、ss_bars、rr_img）——第四步 group_flow 主数组里只看图的解法原样包成 3b 方法，evidence＝4d trail 那一行去掉 solver（不增不删），指纹用 `groups.flow_solver.solver_fingerprint`（与 CV4 读口共用）；登记表各组缺省 `handling.methods` 加上本组有的 `flow_solver.*`（重生 v2.json）。zy_strokes（要整理本对位字）、ry_shape（日曰不做字形）不搬。没书配它时产物不变，37 步指纹逐位不变（code_equiv＋SPLITS 登记）。L0。

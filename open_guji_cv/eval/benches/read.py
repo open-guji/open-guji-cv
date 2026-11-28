@@ -748,6 +748,18 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
     return out
 
 
+#: 测试集里冻结的 3b 临时校准表（金标未标、属临时校准；dataset #130），read-final 缺省读它算 ECE(临时表)
+FINAL_CALIB = "calib-tmp"
+
+
+def _final_calib_dir(ctx: BenchCtx, shard: Path) -> str | None:
+    """`--arg calib_dir=` 给了用它（空串＝不用临时表）；没给用测试集冻结的 `<shard>/calib-tmp`（有才用）。"""
+    if "calib_dir" in (ctx.args or {}):
+        return ctx.args["calib_dir"] or None
+    d = shard / FINAL_CALIB
+    return str(d) if d.is_dir() else None
+
+
 def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
     """收尾 p 的校准：3b bench 冻结的 test 册（glyph-near/bench3b），被触发的格过 `eval_near.py --final-rows`
     （产线 merge_cell＋各方法带的校准表）。标签是 silver（人裁优先，否则第四步放行字，去掉 3b 自己的放行通道）。"""
@@ -764,7 +776,8 @@ def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
         return None, "cv 仓里没有 scripts/eval_near.py"
     rows = Path(ctx.work) / "final-e-rows.jsonl"
     _script(ctx, "eval_near.py", [str(shard), "--out", str(Path(ctx.work) / "final-near.json"), "--final-rows", str(rows),
-                                  "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0"], "final-near.log")
+                                  "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0",
+                                  *(["--calib-dir", str(cd)] if (cd := _final_calib_dir(ctx, shard)) else [])], "final-near.log")
     return _read_jsonl(rows), None
 
 
@@ -850,7 +863,8 @@ register(BenchSpec(
     owner="CV3", gold={SIKU: FINAL_GOLD, "siku-zongmu": FINAL_GOLD, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
     needs=("gold", "torch", "config"), primary="未定格 前10", run=final_run, score=final_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
-    args={"limit": "未定格那一路只跑前 N 格（冒烟，缺省全部）"}))
+    args={"limit": "未定格那一路只跑前 N 格（冒烟，缺省全部）",
+          "calib_dir": "临时校准表根（<工作区 id>/<模型相对路径>.calib.json）；缺省读测试集冻结的 glyph-near/bench3b/calib-tmp，给空串不用"}))
 
 
 # ------------------------------------------------------------------ 3d 其他特征 cell_traits（最小测试集）
