@@ -337,7 +337,7 @@ class SeedAdmitStep(Step):
         optional_consumes_when=(("rare_candidates", "rare_ref_5b"), ("rare_candidates", "symbol_review_5b"), ("glyph_candidate", "cand_3c_on"), ("rare_candidates", "rare_ref_sparse"),
                                 ("rare_candidates", "solo_5b_5b"), ("rare_candidates", "book_lanes"),
                                 ("rare_candidates", "ref_lib_5b_veto"), ("glyph_analyzer", "group_flow_near_p"),
-                                ("glyph_near", "group_flow_near_from_3b"), ("glyph_analyzer", "vis3_shadow")),
+                                ("glyph_near", "group_flow_near_from_3b"), ("glyph_near", "group_flow_solver_from_3b"), ("glyph_analyzer", "vis3_shadow")),
         produces=(ADMIT_STEP_ACTIVE,),
         params=SeedAdmitParams,
         needs=("db",),
@@ -365,7 +365,7 @@ class SeedAdmitStep(Step):
                    "open_guji_cv.steps.align_ref_coord",      # COORD_PAST_LEAF（occluded_past_leaf_blank）
                    # 字组统一流程（group_flow，缺省关）及其解法：文意 L1 规则（jys 的 legacy 规则在 utils.ji_yi_si_clf）、
                    # L2 答案表、量横、入人八字形分类器、字频
-                   "open_guji_cv.groups.flow", "open_guji_cv.groups.freq", "open_guji_cv.groups.registry", "open_guji_cv.groups.edge_pairs",
+                   "open_guji_cv.groups.flow", "open_guji_cv.groups.flow_solver", "open_guji_cv.groups.freq", "open_guji_cv.groups.registry", "open_guji_cv.groups.edge_pairs",
                    "open_guji_cv.groups.methods",
                    "open_guji_cv.groups.ctx_l1", "open_guji_cv.groups.ctx_l2", "open_guji_cv.groups.rr_shape",
                    # 候𠋫 书级刻形判法（group_flow_hou_shape，#1729）：补进指纹；经 code_equiv.SPLITS 合回 rr_shape 一项，现有产物不过期（A31 11-20）
