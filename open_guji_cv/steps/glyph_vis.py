@@ -80,25 +80,35 @@ class GlyphVisParams(BaseModel):
     """开不开（书级）。缺省关。"""
     groups: list[str] | str = list(DEFAULT_GROUPS)
     """可问的 3b 组；缺省＝第四步现役 `registry.VIS_GROUPS`；`"*"`＝本书 3b 全部组（`book_params` 里展开后进指纹）。"""
+    #: 3b 伪组 `_guard`（near_knn 护栏格）的格也可问
     guard: bool = False
     model: str = ""
     """模型配置值；空＝只读缓存、不调模型。"""
+    #: 调模型时的思考档（`vis_img.ask` 的 effort）
     effort: str = "low"
+    #: 提示词 id（`groups/vis_img.PROMPTS` 里登记的）
     prompt: str = "vis-img-1"
+    #: 送给模型的图：`char_patch`（同第四步 L4 那张）或 `raw`（原图灰度裁块）
     patch: str = "char_patch"
+    #: 候选＝触发组的组字 ∪ 3a 前 cand_topk 名 ∪ 3b 方法给出的字
     cand_topk: int = 5
+    #: 触发记号 near_abstain：该组所有方法都弃权就问
     trig_near_abstain: bool = True
+    #: 触发记号 near_split：该组非弃权方法给的字不全同就问
     trig_near_split: bool = True
     trig_near_margin: float = 0.2
     """缺省拍的，待殿本、全唐文各数一册触发量后再定。"""
     trig_a_margin: float = 0.03
     """缺省拍的，同上。"""
+    #: 触发记号 p_low：组有校准表时组内最高 p 低于此值就问；0＝不看
     trig_p_min: float = 0.0
     skip_half: bool | None = None
     """None＝跟书配置 `seed_admit.group_flow_llm_skip_half`（`book_params` 里落成布尔）。"""
     max_per_page: int = 20
     """缺省拍的，同上。0＝不限。"""
+    #: 读缓存时另认哪些模型值（对话判的写 `session:<名>`）；空＝只认 `model`
     accept_models: list[str] = []
+    #: 认 rekey 来的旧 vis1 答案（看过前后文，只供 A/B）
     accept_legacy: bool = False
 
     def model_post_init(self, _ctx) -> None:
