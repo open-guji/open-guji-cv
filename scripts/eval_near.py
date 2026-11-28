@@ -295,11 +295,14 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
         methods[gid] = ms
 
     per_vol: dict = {}
+    n_test_cells = None
     fit_rows: dict = collections.defaultdict(list)       # (组, 方法) → fit 册的 [{truth, out}]
     test_rows: dict = collections.defaultdict(list)
     for vol, vs in vols.items():
         d = shard / bk / vol
         cells = read_cells(d)
+        if vs["role"] == "test":
+            n_test_cells = len(cells)
         trig = collections.defaultdict(collections.Counter)    # 组 → 触发方式 → 格数
         hits = collections.defaultdict(list)                   # 组 → [格]
         cov = collections.defaultdict(lambda: {"silver": [0, 0], "gold": [0, 0]})
@@ -359,6 +362,7 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
                     rep_eq = all(json.dumps(x, sort_keys=True, ensure_ascii=False) == json.dumps(y, sort_keys=True, ensure_ascii=False)
                                  for x, y in zip(outs[:repeat], again))
                 st = collections.Counter()
+                how_of = {c["id"]: how for c, how in hits[gid]}
                 errs_l, conf, okl, briers = [], [], [], []
                 mf = mfold(m)
                 mem = {canon(x, mf) for x in method_chars(m, set(g.get("chars") or []))}
@@ -366,7 +370,8 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
                     pk, ab = pick_of(o)
                     t = truth(c, circular)
                     a1 = c["a"]["char"] or (c["a"]["cands"][0][0] if c["a"]["cands"] else None)
-                    row = {"id": c["id"], "truth": t, "gold": bool((c.get("label") or {}).get("gold_char")),
+                    row = {"id": c["id"], "cell": c, "how": how_of.get(c["id"]), "truth": t,
+                           "gold": bool((c.get("label") or {}).get("gold_char")),
                            "out": o, "pick": pk, "abstain": ab, "a1": a1, "universe": mem, "mf": mf,
                            "in_scope": t is not None and (gid == GUARD_GROUP or canon(t, mf) in mem)}
                     (fit_rows if vs["role"] == "fit" else test_rows)[(gid, name)].append(row)
@@ -410,7 +415,7 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
         vrep["agreement"] = agreement(test_rows if vs["role"] == "test" else fit_rows)
         per_vol[vol] = vrep
     rep["per_vol"] = per_vol
-    return rep, {"fit": fit_rows, "test": test_rows, "methods": methods, "groups": groups}
+    return rep, {"fit": fit_rows, "test": test_rows, "methods": methods, "groups": groups, "n_test_cells": n_test_cells}
 
 
 def agreement(rows_by: dict) -> dict:
@@ -529,6 +534,10 @@ def main() -> None:
     ap.add_argument("--books")
     ap.add_argument("--repeat", type=int, default=50, help="每个方法再打一遍分比逐位相同的格数（0 不比）")
     ap.add_argument("--rows", help="test 册逐格结果（标签落在方法能分的字里的格）写到这个 jsonl（`guji bench` 翻转清单用）")
+    ap.add_argument("--vis-rows", help="test 册按 3e glyph_vis 缺省参数算触发，触发格逐格写到这个 jsonl"
+                                       "（`guji bench run read-3e-vis` 用；只算触发、不问模型）")
+    ap.add_argument("--final-rows", help="test 册被触发的格过一遍收尾 glyph_analyzer.merge_cell，逐格（有标签的）写到这个 jsonl"
+                                         "（`guji bench run read-final` 算收尾 p 的 ECE 用）")
     a = ap.parse_args()
 
     shard = Path(a.shard)
@@ -540,6 +549,8 @@ def main() -> None:
               "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "books": {}}
     calibs = {}
     rows_out: list[dict] = []
+    final_out: list[dict] = []
+    vis_out: list[dict] = []
     for bk, spec in bench["books"].items():
         if want and bk not in want:
             continue
@@ -555,6 +566,8 @@ def main() -> None:
         rep["seconds"] = round(time.time() - t0, 1)
         report["books"][bk] = rep
         rows_out += test_rows(bk, st["test"])
+        final_out += final_rows(bk, st, circular)
+        vis_out += vis_rows(bk, st, shard / bk)
         if a.fit_calib:
             calibs[bk] = fit_calibs(bk, spec, st, Path(a.fit_calib))
         print(f"{bk}: {rep['seconds']}s", flush=True)
@@ -563,6 +576,10 @@ def main() -> None:
     report["headline"] = headline(report)
     if calibs:
         report["temp_calib"] = {"version": CALIB_VERSION, "dir": a.fit_calib, "books": calibs}
+    if a.vis_rows:
+        Path(a.vis_rows).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in vis_out), encoding="utf-8")
+    if a.final_rows:
+        Path(a.final_rows).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in final_out), encoding="utf-8")
     if a.rows:
         Path(a.rows).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows_out), encoding="utf-8")
     s = json.dumps(report, ensure_ascii=False, indent=1)
@@ -583,6 +600,99 @@ def test_rows(bk: str, rows_by: dict) -> list[dict]:
             out.append({"id": f"{bk}:{gid}:{name}:{r['id']}", "ok": ok, "group": gid, "method": name,
                         "truth": r["truth"], "pick": r["pick"], "abstain": bool(r["abstain"]),
                         "wrong": (not r["abstain"]) and r["pick"] is not None and not ok})
+    return out
+
+
+def final_rows(bk: str, st: dict, circular: set) -> list[dict]:
+    """test 册里被 3b 触发、有方法输出的格，按产线收尾 `glyph_analyzer.merge_cell` 汇总（3a 冻结候选＋各组各方法输出＋
+    各方法带的校准表，正式表与临时表同产线），每格一行（只要有真字标签的格）：
+    `p`／`p_src`＝收尾给首位候选的正式 p（没有为 None）；`tmp`＝各组临时表的首位与 p_tmp；`ok_*`＝那个字对不对
+    （只按方法自己声明的异体不分 `merge` 折叠）；`in_scope`／`p_in_scope`＝真字落在那组方法能分的字里（3b 口径的分母）；
+    `rank`＝真字在收尾 cands 里的名次。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.steps.glyph_analyzer import merge_cell
+    cal = {f"{name}:{gid}": m for gid, ms in st["methods"].items() for name, m in ms}
+    order = {(gid, name): i for gid, ms in st["methods"].items() for i, (name, _m) in enumerate(ms)}
+    by_cell: dict = collections.defaultdict(lambda: collections.defaultdict(list))
+    for (gid, name), rows in st["test"].items():
+        for r in rows:
+            by_cell[r["id"]][gid].append((order.get((gid, name), 99), name, r))
+    out = []
+    for cid, gs in sorted(by_cell.items()):
+        any_r = next(iter(gs.values()))[0][2]
+        t, c = any_r["truth"], any_r["cell"]
+        if t is None:
+            continue
+        a = c["a"]
+        mrec = NS(id=cid, slot=c.get("slot"), sub=c.get("sub"), char=a["char"], cov=None,
+                  candidates=[tuple(x) for x in a["cands"]])
+        nrs, mf, scope = [], {}, {}
+        for gid, lst in sorted(gs.items()):
+            scope[gid] = any(r["in_scope"] for _i, _n, r in lst)
+            lst.sort(key=lambda x: x[0])
+            ms = [NS(method=f"{name}:{gid}", sims=dict(r["out"].get("sims") or {}), evidence=dict(r["out"].get("evidence") or {}))
+                  for _i, name, r in lst]
+            for _i, _name, r in lst:
+                mf.update(r["mf"])
+            nrs.append(NS(group=gid, trigger=lst[0][2]["how"], methods=ms))
+        fr = merge_cell(mrec, nrs, cal, 5, "frozen")
+        chars = [x.char for x in fr.cands]
+        ct = canon(t, mf)
+        rank = next((i + 1 for i, x in enumerate(chars) if canon(x, mf) == ct), None)
+        top = fr.cands[0] if fr.cands else None
+        p = top.p if (top is not None and fr.p_src) else None
+        tmp = []
+        for gid, g in sorted(fr.near.items()):
+            if g.get("p_tmp"):
+                best = max(g["p_tmp"], key=lambda k: (g["p_tmp"][k], k))
+                tmp.append({"group": gid, "char": best, "p": float(g["p_tmp"][best]), "src": g.get("p_tmp_src"),
+                            "ok": canon(best, mf) == ct, "in_scope": scope.get(gid, False)})
+        p_gid = next((gid for gid, g in fr.near.items() if g.get("p") and g.get("p_src") == fr.p_src), None)
+        lab = c.get("label") or {}
+        out.append({"id": f"{bk}:{cid}", "truth": t, "gold": bool(lab.get("gold_char")), "channel": lab.get("channel"),
+                    "top1": top.char if top else None, "rank": rank, "groups": sorted(gs),
+                    "p": None if p is None else float(p), "p_src": fr.p_src or None,
+                    "ok_p": None if p is None else canon(top.char, mf) == ct,
+                    "p_in_scope": None if p is None else scope.get(p_gid, False),
+                    "multi_p": sum(1 for g in fr.near.values() if g.get("p")) > 1, "tmp": tmp})
+    return out
+
+
+def vis_rows(bk: str, st: dict, root: Path) -> list[dict]:
+    """test 册：3b 方法输出＋3a 冻结记录 → 3e `glyph_vis.cell_trigger`（缺省参数：缺省可问组、缺省阈值），触发了的格每格一行：
+    `{id, groups, trigger, cands, truth, gold, in_cands, img}`；`img` 是冻结的 char_patch（相对 `root`），`truth` 同 `truth()`。
+    另加一行 `{"_n_cells": 本册格数}` 给每千格触发量做分母。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.steps.glyph_vis import GlyphVisParams, cell_trigger
+    p = GlyphVisParams()
+    allowed = set(p.groups if isinstance(p.groups, list) else [])
+    gspecs = st["groups"]
+    by_cell: dict = collections.defaultdict(dict)
+    for (gid, name), rows in st["test"].items():
+        if gid not in allowed:
+            continue
+        for r in rows:
+            by_cell[r["id"]].setdefault(gid, []).append((name, r))
+    out = []
+    for cid, gs in sorted(by_cell.items()):
+        c = next(iter(gs.values()))[0][1]["cell"]
+        a = c["a"]
+        rec = NS(verdict=a.get("verdict") or "", char=a.get("char"), candidates=[tuple(x) for x in a["cands"]])
+        nrs = [NS(group=gid, methods=[NS(method=f"{n}:{gid}", sims=dict(r["out"].get("sims") or {}),
+                                         evidence=dict(r["out"].get("evidence") or {})) for n, r in lst])
+               for gid, lst in gs.items()]
+        t = cell_trigger(rec, nrs, gspecs, p, allowed)
+        if t is None:
+            continue
+        r0 = next(iter(gs.values()))[0][1]
+        tr = r0["truth"]
+        fold = dict((gspecs.get(t["group"]) or {}).get("fold") or {})
+        out.append({"id": f"{bk}:{cid}", "groups": t["groups"], "trigger": t["trigger"], "cands": t["cands"],
+                    "truth": tr, "gold": r0["gold"], "img": (c.get("img") or {}).get("p"),
+                    "in_cands": None if tr is None else canon(tr, fold) in {canon(x, fold) for x in t["cands"]}})
+    out.append({"_n_cells": st.get("n_test_cells"), "_groups": sorted(allowed & set(gspecs))})
     return out
 
 

@@ -152,3 +152,20 @@ def test_worker_pin_also_limits_loaded_openmp_runtimes():
             "assert omp and all(n == 1 for n in omp), omp\n")
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_forked_worker_pins_openmp_to_one_even_with_spare_cores():
+    """fork 出的 worker 里 OpenMP 只能 1 线程：主进程暖机页已用 sklearn 的 libgomp 建好线程池，子进程再开
+    多线程的 GOMP_parallel 会永远卡住（2026-11-28 殿本 rough vol04，4 核 jobs=2 → n=2，卡 2 小时）。
+    BLAS 照常按 n 给，只有 OpenMP 压到 1。"""
+    import subprocess
+    import sys
+    pytest.importorskip("sklearn")
+    pytest.importorskip("threadpoolctl")
+    code = ("import sklearn.ensemble, threadpoolctl\n"
+            "from open_guji_cv.core.engine import _pin_threads\n"
+            "_pin_threads(2, forked=True)\n"
+            "omp = [i['num_threads'] for i in threadpoolctl.threadpool_info() if i['user_api'] == 'openmp']\n"
+            "assert omp and all(n == 1 for n in omp), omp\n")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr

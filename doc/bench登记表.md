@@ -19,18 +19,42 @@
 | 3b 形近字组 | `glyph_near` | `read-3b-near` | CV3 | `guji bench run read-3b-near --book <书>`（套 `@near`；`scripts/eval_near.py`；冻结 `scripts/build_near_bench.py`） | cv `eval/benches/read.py` | 组内判对率、弃权率、触发量、覆盖率、方法一致率、ECE、每格耗时 | 组内误判（非弃权错判） | glyph-near/bench3b（三书 test＋fit 各一册，钉产物包标签与模型 sha256）；正式金标 char-groups/gold/<组> 标注暂停 | 殿本、史記、全唐文 | dataset `glyph-near/bench3b/baseline.json`；ai-team `CV/CV3/3b-bench-2026-11-28/` |
 | （旧）生僻字候选 | `rare_candidates` | `read-rare` `read-rare-firstseen` | CV3 | `guji bench run read-rare／read-rare-firstseen --book <书>`（套 `@read-rare`；老框架套名 `@read-3b` 11-28 改 `@read-rare`，旧名留别名） | cv `eval/benches/read.py` | unseen 前 10（全唐文首次字头格：emb 前 10） | `guards/read.yaml` 4 条 | char-clustering/samples/004–007 的 rare.jsonl | 殿本、史記、全唐文 | |
 | 3c 按图候选 | `glyph_candidate` | `read-3c-cands` | CV3 | `guji bench run read-3c-cands --book <书>`（实现 `eval/cands_bench.py`；旧 `guji eval run cands`、`scripts/eval_cands.py` 仍可用） | manager（已登记） | 甲层难格召回@1／10／30／50 | | char-candidates（甲层难格、乙层待审卡） | 殿本、史記、全唐文 | dataset `char-candidates/baseline.json` |
-| 3d 其他特征 | `cell_traits` | | CV3 | | | | | | | |
-| 3e 看图大模型 | `glyph_vis` | | CV3 | | | 触发量、答对率 | | | | |
-| 识字收尾 | `glyph_analyzer` | | CV3 | | | 未定格前 1／前 10、ECE | | | | |
+| 3d 其他特征 | `cell_traits` | `read-3d-traits` | CV3 | `guji bench run read-3d-traits --book <书>`（只拿冻结字块图跑 `clustering.cell_traits.score_cell`，不要整页产物） | cv `eval/benches/read.py` | 待审卡人裁是字的格里有键 ≥0.5 的比例（`卡·误报率`）；殿本列端 border 检出／误报、cut 检出（参照口径） | 翻转清单变坏为 0 | 殿本 `char-segmentation/frame-end-crop`（677 块：干净／带框／切笔，人点）；三书 `char-candidates` 乙层人裁非字格（切坏→cut、插图／非字→blank）与是字的格当负例。**单格卡图只看图，cut、blank 量不出（检出 0），要整页产物或人标**，已列进「要用户标的」 | 殿本、史記、全唐文 | 本表下「第三步 L7 基线（11-28）」 |
+| 3e 看图大模型 | `glyph_vis` | `read-3e-vis` | CV3 | `guji bench run read-3e-vis --book <书> [--arg vis_root=<feedback>/vis_glyph --arg models=…]`（3b bench 冻结册上按缺省参数算 3e 触发；**不问模型**，答案缺省读冻结的 `glyph-near/bench3b/vis3e/answers.jsonl`，本机缓存只补冻结里没有的格） | cv `eval/benches/read.py`（`scripts/eval_near.py --vis-rows`） | 触发格（每千格触发、按记号）；最小测试集 50 格的真字在候选里、答对率 | 翻转清单变坏为 0 | `glyph-near/bench3b` test 册里触发了的、有标签的格，按 id 取前 50（人裁优先，其次放行字 silver）；104 格答案已冻进分片 `vis3e/answers.jsonl`（11-28 问一遍，id／img_sha／prompt_sha／候选四样对上才认），改了触发或候选要重问的格报「待问」，离线问法 `llm_queue vis-export／vis-import` | 殿本、史記、全唐文（bench3b 里与缺省可问组相交的只有 men、yh、zy） | 同上 |
+| 识字收尾 | `glyph_analyzer` | `read-final` | CV3 | `guji bench run read-final --book <书>`（产线 `merge_cell` 汇总冻结的 3a＋现场 3c；p 那一路过 `scripts/eval_near.py --final-rows`） | cv `eval/benches/read.py` | 未定格（待审卡回放，金标人裁）前 1／3／10；收尾 p 的 ECE（整步口径与组内口径分报） | 翻转清单变坏为 0 | `char-candidates` 乙层（发卡时冻结的 3a 库前 5，无泄漏）＋甲层难格（只 3c）；ECE 用 `glyph-near/bench3b` test 册（silver 标签）。**正式校准表只有殿本宫官，史記、全唐文只有临时表（只排序展示、不放行），定向金标暂停，ECE 只能如实报临时表** | 殿本、史記、全唐文 | 同上 |
 | 4a 参照对位 | `align_ref` | `decide` | CV4 | `python -m open_guji_cv.eval.decide_bench.score` 子步指标（`run` 一键） | cv `eval/decide_bench/` | 错位格数 | 好列被换坏 | decide-bench/small、large（金标按原图框锚定） | 殿本 vol01／vol02／vol04、史記 01–03、全唐文 004／005／008、脉经 01 | [4-定字/基线-2026-11-28.md](4-定字/基线-2026-11-28.md) |
 | 3.5 形近字放行规则（N01） | `near_form_guard` | `near-form-admit` | GM3 | `guji bench run near-form-admit --book <书id>`（cv `eval/benches/near_form_admit.py`） | cv `eval/benches/` | 主规则放错数、放行格数、错率、0 错 95% 上界 | 翻转变坏为 0（无绝对线：殿本、全唐文现有规则都有错） | near-form-guard/<书id>/gold.tsv（人裁 1,905 格；殿本目录名 siku-zongmu） | 殿本、史記、全唐文 | |
 | 4b 上下文 | `context_decide`、`context_rank` | `llm-context` `confusable-lm` `context-correction` `context-guard` `decide-4b-ctx` | CV4 | `python -m open_guji_cv.eval.decide_bench.score` 子步指标；`guji bench run llm-context｜confusable-lm｜context-correction`（文意三项，殿本 vol01 一册；llm-context 缺省只读裁定缓存，钉 sha256）；候选线脚本；`guji bench run decide-4b-ctx --book <书>`（context_rank 重排与补字，CV3） | cv `eval/decide_bench/` | 前 1／前 3、伤害率 | 伤害率不增 | decide-bench/small、large；context-correction、confusable-context、char-candidates | 殿本为主 | [4-定字/基线-2026-11-28.md](4-定字/基线-2026-11-28.md) |
 | 4c 格况 | `cell_state` | `decide` | CV4 | `python -m open_guji_cv.eval.decide_bench.score` 子步指标（4c 漏字，现从 evidence 反推；4c 独立产物接上后读 cell-state 金标） | cv `eval/decide_bench/` | 各状态精确率、召回率 | 有字判无字（漏字）为 0 | decide-bench/cell-state（char＋non_char，按书子目录，v0.1.0 起步） | 史記 03、全唐文 004、殿本 vol01（non_char 只有殿本）；缺 seal／occluded／seg_bad 金标，标注暂停（11-28） | [4-定字/基线-2026-11-28.md](4-定字/基线-2026-11-28.md) |
-| 4d 字组 | `group_decision` | `decide` | CV4 | `python -m open_guji_cv.eval.decide_bench.score` 子步指标 | cv `eval/decide_bench/` | 判定率 | 判定格错字为 0 | decide-bench/small、large；char-groups（字组定向金标，扩殿本、史記暂缓：Sheldon 11-28 标注暂停） | 全唐文三组起步 | [4-定字/基线-2026-11-28.md](4-定字/基线-2026-11-28.md) |
+| 4d 字组 | `group_decision` | `decide` `decide-groups` | CV4 | `python -m open_guji_cv.eval.decide_bench.score` 子步指标；**d4 证据一致**：`guji bench run decide --book <书id> --arg d4=compare`（`trace` 只追踪占比）；**字组 benchmark**：`guji bench run decide-groups --book <书id> [--arg set=small｜large｜all]` | cv `eval/decide_bench/`（`d4_evidence.py`、`d4_trace/`、`group_score.py`）、`eval/benches/decide_groups.py` | 判定率；d4 现役对参照逐格一致率、本地现算占比、证据缺失率；组内首选对率、弃权率 | 判定格错字为 0；组内放错字（`decide-groups` 的 `wrong_admit`）为 0；d4 逐格不一致格数 0 | decide-bench/small、large；char-groups/labels/unified.jsonl（现成人裁，**不新增金标**；定向金标扩殿本、史記暂缓：Sheldon 11-28 标注暂停） | d4：殿本；字组：殿本（unified 只有殿本册），史記、全唐文无同格式人裁（`no_gold`；它们的字组数据在 glyph-near/bench3b、char-groups/<组>/） | [4-定字/基线-2026-11-28.md](4-定字/基线-2026-11-28.md)；ai-team `A24/decide-bench/d4证据一致与字组benchmark-基线-2026-11-28.md` |
 | 定字收尾 | `char_decide` | `decide` | CV4 | `python -m open_guji_cv.eval.decide_bench.run`（冻结层）、`python -m open_guji_cv.eval.decide_bench.dyn`（动态层）、`python -m open_guji_cv.eval.decide_bench.score`（打分＋`--against` 翻转清单）；`guji bench run decide --arg set=rough`（粗校基准，原 `scripts/eval_rough_bench.py`，旧入口留作别名）| cv `eval/decide_bench/` | 放行率、拦住·首选对率 | 放错字为 0；翻转清单变坏格为 0 | decide-bench small（9,422）／large（11,355）；动态层沿用二者；rough-bench（196 页／972 格，只有殿本 vol04–10，`wrong_admit`＝新增错放） | 殿本 vol01／vol02／vol04、史記 01–03、全唐文 004／005／008、脉经 01；按书报分 | [4-定字/基线-2026-11-28.md](4-定字/基线-2026-11-28.md) |
 | 定字 gate | `decide_gate` | `decide-gate` | CV4 | `python -m open_guji_cv.eval.decide_bench.gate_bench` | cv `eval/decide_bench/` | 检出率、误报率 | fail 数不增 | 事故回归例；decide-bench 产物盖回 | 殿本 | ai-team `A24/decide-bench/gate-bench-2026-11-28.md` |
 
 「bench id」列是 `guji bench run <id>` 的 id（`guji bench list` 同名）；一行可对多个，多行可共用一个（`decide` 同时出 4a／4c／4d／收尾的子步指标）。已登记 deprecated、不进本表的：`column-split`、`crop_margin`、`left_cut`、`page_crop`、`right_cut`、`row_boundaries`；第三步（CV3，11-28 试跑后）`match_triplets`、`match_pairs`、`guard_ceiling`、`db_match`、`db_match_books`、`rare_char`、`zero_shot`、`zero_shot_fusion`、`oov`、`degradation`、`struct_rerank`、`struct_heads`（原因见 `guji bench list`）。`tests/test_bench_framework.py` 守着：凡登记且未 deprecated 的 bench 都要在本列出现。
+
+## 第三步 L7 基线（CV3，2026-11-28）
+
+cv `cv3/l7-read` 分支在云端会话直接调 `bench.execute` 跑（中心库数据是 11-25 那份；manager 不经手，不涉 #1288 人裁泄漏），用时单书 3 秒～约 4 分钟。
+
+| bench | 指标 | 殿本 | 史記 | 全唐文 |
+|---|---|---|---|---|
+| `read-final` | 未定格 n／前 1／前 3／前 10 | 905／35.7／71.3／90.2 | 81／45.7／59.3／75.3 | 773／73.2／91.6／97.4 |
+| | 对照：只看 3a 库前 5 的前 1／前 5 | 34.0／69.0 | 45.7／63.0 | 51.2／66.9 |
+| | 收尾正式 p：覆盖格、ECE 整步／组内 | 80，0.032／0.013（宫官正式表） | 0（无正式表） | 0（无正式表） |
+| | 临时表 p_tmp：覆盖格、ECE 整步／组内 | 0 | 494，0.209／0.002 | 978，0.372／0.016 |
+| `read-3d-traits` | 卡·误报率（人裁是字、有键 ≥0.5） | 1.44（905 格） | 8.64（81） | 0（773） |
+| | 卡·cut／blank 检出 | 0／0（48／144 格） | 0（9） | 0／0（33／4） |
+| | 殿本列端 border 检出／误报，cut 检出／误报（参照） | 75.6／6.4，65.1／2.4（677 块） | — | — |
+| `read-3e-vis` | 触发格（每千格）、按记号 | 396（11.5），near_abstain 379、a_margin 115 | 4（0.2） | 179（6.0），near_abstain 170、a_margin 56 |
+| | 最小测试集 n（人裁）、真字在候选里 | 50（35），64.0 | 4（0），100 | 50（0），98.0 |
+| | 答对率（11-28 在线问一遍，claude-opus-5-5 low，答案在本机看图缓存）；其中高置信答对 | 36.0；16／27 | 75.0；3／3 | 80.0；24／24 |
+
+读法：
+- **整步 ECE 比组内大得多**：3b 的校准表只在组内两三个字之间归一，真字在组外（史記 81 格「兵」触发 zy、临时表给「矣」0.99）时照样给高 p。
+  所以收尾的 p 只在真字落在组内时可信；第四步拿 p 放行前要另有「真字在组内」的把握（现在第四步只认正式表，临时表不放行）。
+- 未定格前 1 大于「只看 3a」的格：卡上没冻结 3a 库前 5 的格，收尾的首位来自 3c。
+- 3d 在单格卡图上只看图，cut（要切线穿墨、同字参照）、blank（要 3a 置信与页上墨量）都亮不起来，这一路只能量误报；检出要整页产物上跑或人标。
+- 3e 殿本最小测试集里真字在候选里只有 64%（men 组的格真字多在组外）。11-28 Sheldon 同意在线问一遍这 104 格：真字不在候选的 18 格，模型一格也没答「其他」，全挑了个候选，其中 11 格还是高置信；真字在候选里的 32 格答对 18。全唐文在候选里的 49 格答对 40，高置信 24 格全对。men 组候选有 30 来个字，偏多。答案已冻进 dataset（#129），缺省就读，不用再给 vis_root；三书重算 104 格全来自冻结、答对率不变。
 
 ## 统一接口（CV0，2026-11-28 起）
 

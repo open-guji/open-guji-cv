@@ -43,10 +43,14 @@ class CandidateMatch(BaseModel):
     单独不唯一，见 `CandidatePatch` 的说明。
     """
     side: str                                # above | below，见 CandidatePatch
+    #: 候选试切在 `CharRec.cand_variants` 里的序号（与 `side` 一起才唯一）
     cand_idx: int
     verdict: str                             # same | unsure | diff
+    #: same 档认出的字；unsure／diff 为 None
     char: str | None = None
+    #: 首位的覆盖分（库匹配分，0–1）
     cov: float = 0.0
+    #: 首位的最大窗口分（覆盖分的辅助量）
     wmax: float = 0.0
     candidates: list[tuple[str, float]] = Field(default_factory=list)
     """unsure 档没有单一 `char` 时的候选池（字 → cov，降序，最多几个见
@@ -59,16 +63,22 @@ class CandidateMatch(BaseModel):
 class MatchRec(BaseModel):
     """一个字位对库的匹配判决（沿用 `clustering.match.MatchResult` 的语义）。"""
     id: str                                  # book:page:col:slot[a|b]
+    #: 格号（列内第几格，从 1 起）
     slot: int
+    #: 夹注半格 a／b；整格为 None
     sub: str | None = None
     verdict: str                             # same | unsure | diff
     char: str | None = None                  # same 档继承的 surface char
     matched_id: str | None = None            # same 档命中的库条目
+    #: 首位的覆盖分（库匹配分，0–1；CNN 判官时是融合分）
     cov: float = 0.0
+    #: 首位的最大窗口分（覆盖分的辅助量）
     wmax: float = 0.0
+    #: 候选池 [(字, 分)…]，降序，最多 `GlyphMatchParams.max_candidates` 个；unsure 档靠它给第四步与审阅页
     candidates: list[tuple[str, float]] = Field(default_factory=list)
     #                                        # unsure 档：字 → cov 先验，降序
     guard: str | None = None                 # never_match | conflict
+    #: 库里这个字已确认的刻例数（判 same 时的佐证）
     n_verified: int = 0
     via: str | None = None                   # same 档的来源：None = 匹配器直接判；"consensus:<n>" = 共识升档（见 steps/glyph_match.consensus_same）；unsure 档的 "borrowed:<条目 id>" = 只有借来的刻例判了 same、降一档（共享方案 S6）
     cand_variants: list[CandidateMatch] = Field(default_factory=list)
@@ -98,15 +108,21 @@ class MatchRec(BaseModel):
     _fold_char = field_validator("char", mode="after")(_fold_char)
 
 class ColumnMatch(BaseModel):
+    #: 列号
     col: int
+    #: 这一列认字有没有跑成
     ok: bool = True
+    #: 没跑成时的原因
     error: str | None = None
+    #: 本列各格的判决，按格号
     chars: list[MatchRec] = Field(default_factory=list)
 
 
 class PageMatch(BaseModel):
+    #: 页号
     page: int
     db_fingerprint: str = ""                 # 判决是对**哪个库**做的，见模块头
+    #: 各列（主切法）
     columns: list[ColumnMatch] = Field(default_factory=list)
 
     alt_columns: list[ColumnMatch] = Field(default_factory=list)
@@ -166,7 +182,9 @@ class PageOcr(BaseModel):
 class RareCand(BaseModel):
     """一个候选字 + 打分（`clustering.rare_panel.rare_for` 的原样输出，字段照抄
     ——释义/IDS/频次等修饰留给调用方按需现算，产物只存候选本身与融合分）。"""
+    #: 候选字
     char: str
+    #: 融合分（越大越像；各源分数融合后的值，不是概率）
     score: float = 0.0
     font: str = ""          # 命中来源：某字体文件名 | "cnn"
 
@@ -174,20 +192,29 @@ class RareCand(BaseModel):
     _fold_char = field_validator("char", mode="after")(_fold_char)
 
 class RareRec(BaseModel):
+    #: 格 id，`书:页:列:格[a|b]`（同 3a `MatchRec.id`）
     id: str
+    #: 格号（列内第几格，从 1 起）
     slot: int
+    #: 夹注半格 a／b；整格为 None
     sub: str | None = None
+    #: 候选，按分降序，最多 k 个
     candidates: list[RareCand] = Field(default_factory=list)
 
 
 class ColumnRare(BaseModel):
+    #: 列号
     col: int
+    #: 这一列有没有跑成
     ok: bool = True
+    #: 没跑成时的原因
     error: str | None = None
+    #: 本列各格
     chars: list[RareRec] = Field(default_factory=list)
 
 
 class PageRare(BaseModel):
+    #: 页号
     page: int
     model_fingerprint: str = ""      # checkpoint + 模板集指纹，见 steps.rare_candidates
     #: 这一页各候选源各出了多少条（`{"emb": 3400, "cnn": 12, ...}`）。
@@ -195,6 +222,7 @@ class PageRare(BaseModel):
     #: 静默死掉、候选全由分类头独撑，是靠逐条数 `font` 字段才反推出来的。
     #: 正常刻本页应当以 `emb` 为主；`emb` 为 0 就是那一路又死了，立刻查。
     sources: dict[str, int] = Field(default_factory=dict)
+    #: 各列
     columns: list[ColumnRare] = Field(default_factory=list)
 
     def column(self, col: int) -> ColumnRare | None:
