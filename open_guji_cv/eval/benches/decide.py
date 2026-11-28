@@ -255,8 +255,9 @@ def _score_rough(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 def lm_coverage(work: Path) -> dict | None:
-    """4b 填空模型有没有真跑：数本次产物里 context_rank 各格的 `ran`／`why`。模型缺（no_lm）时 b4 精度只反映 n-gram／规则通道，
-    不代表模型能力（2026-11-28：本机与执行机 b4 逐位相同，才发现模型一直没加载）。没有 context_rank 产物（步没开）→ None。"""
+    """4b 填空模型（context_rank）有没有真跑：数本次产物里各格的 `ran`／`why`，只作信息，**不影响 b4_context_precision**
+    （它读 context_decide 的 gated_ngram＋裁定缓存，不用 SIKU-BERT；context_rank 缺省关、无下游读它，2026-11-28 GM2 查实）。
+    要量模型本身得另加按 context_rank 首选对金标的指标。没有 context_rank 产物（步没开）→ None。"""
     n_ran = n_nolm = n_nomask = 0
     seen = False
     for f in Path(work).glob("exp/*/A/*/context_rank/p*.json"):
@@ -330,14 +331,10 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     items = [{"id": r["id"], "ok": r["outcome"] in OK, "outcome": r["outcome"], "algo": r.get("algo"),
               "truth": r.get("truth"), "rule": r.get("rule"), "errloc": r.get("errloc"),
               **({"cmp_skip": True} if r["outcome"] == "缺格" else {})} for r in rows]
-    why = ""
     lm = lm_coverage(ctx.work)
     if lm:
-        m.update(lm)
-        if lm["b4_lm_missing_cells"]:
-            # 模型没加载：b4 精度不可信，置空而不是给一个看着正常的数
-            m["b4_context_precision"] = None
-            why = f"4b 填空模型没加载（{lm['b4_lm_missing_cells']} 格 no_lm）：b4_context_precision 置空，补跑要换确认能加载 SIKU-BERT 的机器"
+        m.update(lm)           # 只作信息：b4_context_precision 读 context_decide（gated_ngram＋裁定缓存），不用 SIKU-BERT；context_rank 缺省关、无下游
+    why = ""
     return BenchResult("decide", ctx.book, _vols(ctx), m, "wrong_admit", items=items, n=len(rows), reason=why)
 
 

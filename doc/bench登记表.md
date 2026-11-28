@@ -63,7 +63,7 @@ cv `cv3/l7-read` 分支在云端会话直接调 `bench.execute` 跑（中心库�
 
 `open_guji_cv/eval/decide_bench/` 的四个脚本都是命令行入口，`python -m open_guji_cv.eval.decide_bench.<名> --help` 看参数；金标在 open-guji-dataset `decide-bench/`。
 
-- **主指标**：`wrong_admit`（放错字，**必须为 0**）、`variant_admit`、`admit_rate`、`review_top1_ok`；`score` 另按书出 4a／4b／4c／4d 子步指标和每格「错因位置」。4b 填空模型没加载（`context_rank` 有 `no_lm` 格）时，`b4_context_precision` 置空并在 reason 里说明，同时给 `b4_lm_ran_rate`／`b4_lm_missing_cells`——那时 b4 数只反映 n-gram／规则通道，不代表 SIKU-BERT 能力（11-28 发现）。
+- **主指标**：`wrong_admit`（放错字，**必须为 0**）、`variant_admit`、`admit_rate`、`review_top1_ok`；`score` 另按书出 4a／4b／4c／4d 子步指标和每格「错因位置」。另报 `b4_lm_ran_rate`／`b4_lm_missing_cells`（context_rank 填空模型的覆盖率，只作信息）：`b4_context_precision` 读 context_decide（n-gram＋裁定缓存），与 SIKU-BERT 无关；要量模型本身需另加按 context_rank 首选对金标的指标。
 - **按书报分**：所有输出按书分行（册号跨书重名时用 `工作区id/册`）。
 - **翻转清单**：`score --against <上次结果>` 出好转／变坏／其它；`run --params` 出 B 对 A 的翻转。变坏格数 0 才自合。
 - **干净环境**：`run` 要备好工作区（册配置、书仓 `code/`、模型、钉版字形库、原图），见 dataset `decide-bench/README.md`；`score`、`gate_bench` 只读产物目录。`tests/test_decide_bench_eval.py` 守脚本能起、cell-state 构建可重复。
