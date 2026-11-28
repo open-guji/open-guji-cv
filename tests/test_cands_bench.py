@@ -68,3 +68,15 @@ def test_4b_without_context_rows_does_not_crash(tmp_path):
     pred, ctx = _pred(tmp_path, [_x(1)])
     r = C.score_4b(ctx, pred)
     assert r.metrics["n_ctx"] == 0 and r.metrics["chain_top1"] is None and r.items == []
+
+
+def test_params_override_and_reject(tmp_path):
+    base = B.BenchCtx("988g3f0wsu", [], tmp_path, {"gold": str(tmp_path)}, args={"limit": "5"})
+    a = C._ns(base, "3c", True)
+    assert (a.topk, a.fam_top, a.fam_after, a.w, a.limit, a.book) == (None, None, None, 0.005, 5, "988g3f0wsu")
+    ab = B.BenchCtx("siku-zongmu", [], tmp_path, {"gold": str(tmp_path)}, params={"fam_top": 0, "w": 0.01, "topk": 30})
+    b = C._ns(ab, "3c,4b", False)
+    assert (b.fam_top, b.topk, b.w, b.book) == (0, 30, 0.01, "96mid1ogzk")
+    import pytest
+    with pytest.raises(ValueError):
+        C._ns(B.BenchCtx("988g3f0wsu", [], tmp_path, {"gold": str(tmp_path)}, params={"nope": 1}), "3c", True)

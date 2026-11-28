@@ -9,7 +9,8 @@
   所以 `needs` 只列 gold、torch（列 models 会让框架去克隆书仓、拉中心库，用不着）。
 - 书 id：框架用工作区 id，殿本是 `siku-zongmu`，测试集里记的是书 id `96mid1ogzk`，下面 `ITEM_BOOK` 对上。
 - 参数（`--arg k=v`）：`w` 融合权重（缺省 0.005＝产线）、`ctx_noise` 邻字加噪概率、`limit` 只跑前 N 格（冒烟用）。
-  不吃 `--params`（运行覆盖）：这两个 bench 量的是现行代码，A/B 比的是改代码前后的两次结果（`--against`）。
+  `--params`（`guji bench ab` 的 B 组）吃 `PARAM_KEYS`：topk／fam_top／fam_after（3c）、w／extra_min_sim（4b）；缺省＝产线值，
+  改代码前后的比较照旧用 `--against`。
 """
 from __future__ import annotations
 
@@ -25,18 +26,27 @@ GOLD = {b: "char-candidates" for b in ITEM_BOOK}
 KS3C = (1, 10, 30, 50)
 
 
+#: `--params`（`guji bench ab` 的 B 组）能改的量：3c 的 topk／fam_top／fam_after，4b 的融合权重 w 与补字门槛 extra_min_sim。
+#: 缺省都是产线值；这里只是量「改了会怎样」，不改任何缺省。
+PARAM_KEYS = ("topk", "fam_top", "fam_after", "w", "extra_min_sim", "ctx_noise", "sim_mode")
+
+
 def _ns(ctx: BenchCtx, parts: str, no_mlm: bool) -> Namespace:
-    a = ctx.args
+    a = dict(ctx.args)
+    bad = set(ctx.params or {}) - set(PARAM_KEYS)
+    if bad:
+        raise ValueError(f"候选字 bench 的 --params 只认 {PARAM_KEYS}，多了 {sorted(bad)}")
+    a.update({k: v for k, v in (ctx.params or {}).items()})
     return Namespace(shard=Path(ctx.res["gold"]), part=parts, no_mlm=no_mlm, limit=int(a.get("limit", 0)),
-                     w=float(a.get("w", 0.005)), sim_mode="max", ctx_noise=float(a.get("ctx_noise", 0.0)),
-                     extra_min_sim=0.70, book=ITEM_BOOK[ctx.book])
+                     w=float(a.get("w", 0.005)), sim_mode=a.get("sim_mode", "max"), ctx_noise=float(a.get("ctx_noise", 0.0)),
+                     extra_min_sim=float(a.get("extra_min_sim", 0.70)), book=ITEM_BOOK[ctx.book],
+                     **{k: (int(a[k]) if k in a else None) for k in ("topk", "fam_top", "fam_after")})
 
 
 def _run(ctx: BenchCtx, parts: str, no_mlm: bool) -> Path:
     from .. import cands_bench as CB
-    if ctx.params:
-        raise NotImplementedError("候选字 bench 不吃 --params；比改代码前后用 --against")
-    st = CB.compute(_ns(ctx, parts, no_mlm), log=lambda m: print(m, flush=True))
+    ns = _ns(ctx, parts, no_mlm)
+    st = CB.compute(ns, log=lambda m: print(m, flush=True))
     if not st["per"]:
         raise LookupError("no_gold")
     out = ctx.work / "pred"
@@ -45,7 +55,7 @@ def _run(ctx: BenchCtx, parts: str, no_mlm: bool) -> Path:
     emb = getattr(st["img"].pack, "version", None) or str(getattr(st["img"].pack, "spec", ""))
     (out / "meta.json").write_text(json.dumps({
         "n_rows": len(st["rows"]), "nonchar": {f"{k[0]}:{k[1]}": v for k, v in st["nonchar"].items()},
-        "emb": emb, "lm": None if st["lm"] is None else f"{CB.LM_NAME}@{CB.LM_REV[:8]}", "w": ctx.args.get("w", 0.005)},
+        "emb": emb, "lm": None if st["lm"] is None else f"{CB.LM_NAME}@{CB.LM_REV[:8]}", "w": ns.w},
         ensure_ascii=False), encoding="utf-8")
     return out
 
