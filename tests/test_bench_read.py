@@ -213,3 +213,31 @@ def test_vis_score(tmp_path):
     assert m["触发格"] == 4 and m["每千格触发"] == 2.0 and m["by_mark"] == {"near_abstain": 3, "near_split": 1}
     assert m["最小测试集 n"] == 3 and m["其中人裁"] == 1 and m["真字在候选里"] == 66.67 and m["待问"] == 3
     assert m["答对率"] is None
+
+
+def test_vis_score_reads_frozen_answers(tmp_path):
+    """答对率缺省读分片里冻结的 vis3e/answers.jsonl；图、提示词、候选对不上的答案不认。"""
+    import cv2
+    import numpy as np
+
+    from open_guji_cv.groups import vis_img as V
+    shard = tmp_path / "shard"
+    (shard / "b" / "01").mkdir(parents=True)
+    g = np.full((20, 20), 255, np.uint8)
+    g[5:15, 9:11] = 0
+    cv2.imwrite(str(shard / "b" / "01" / "c.png"), g)
+    rows = [{"id": f"b:01:{i}", "groups": ["zy"], "trigger": ["near_abstain"], "cands": ["之", "矣"], "truth": "之",
+             "gold": False, "img": "c.png", "in_cands": True} for i in range(3)]
+    rows.append({"_n_cells": 1000, "_groups": ["zy"]})
+    pred = tmp_path / "v.jsonl"
+    pred.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
+    base = {"img_sha": V.img_sha(g), "prompt_sha": V.prompt_sha("vis-img-1"), "cands": ["之", "矣"], "other": False}
+    ans = [{**base, "id": "b:01:0", "char": "之"}, {**base, "id": "b:01:1", "char": "矣"},
+           {**base, "id": "b:01:2", "char": "之", "cands": ["之", "乏"]}]          # 候选变了：不认
+    (shard / "vis3e").mkdir()
+    (shard / R.VIS_ANSWERS).write_text("".join(json.dumps(a, ensure_ascii=False) + "\n" for a in ans), encoding="utf-8")
+    ctx = _ctx(tmp_path, guards=[])
+    ctx.res["gold"] = str(shard)
+    m = R.vis_score(ctx, pred).metrics
+    assert m["已有答案"] == 2 and m["答案来自冻结"] == 2 and m["答案来自缓存"] == 0 and m["待问"] == 1
+    assert m["答对率"] == 50.0
