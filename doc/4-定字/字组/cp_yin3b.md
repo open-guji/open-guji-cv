@@ -1,5 +1,11 @@
 # cp_yin3b 隱隠𨼆（同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 隠隱𨼆；类型 **同义**（`variant`）；归 `CODEPOINT_GROUPS`。
+> 3b 看图方法 `handling.methods`：**pair_clf**；文意 关、宽高 关、action `evidence`、门槛 —。
+> 第四步 group_flow 方法数组：`codepoint`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 隱隠𨼆：同一个字的不同写法，sheldon 10-28 定「都用 隠」：隱→隠、𨼆→隠（暂归一，推翻 10-25 隠→𨼆；原刻形组 yin 撤下，见 README 第二节）。
 

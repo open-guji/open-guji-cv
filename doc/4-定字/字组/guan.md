@@ -1,5 +1,12 @@
 # guan 官宫宮（不同义；宫宮 同字）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 官宫宮；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**cnn_small pair_clf**；文意 开、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`near_p→ctx`（combine=agree）。
+> 处理方式备注：宫宮官：殿本 3b gong 组 cnn_small（ZM 11-26 训，models/glyph_near_gong），第四步 group_flow near_p 读它的校准 p
+<!-- /登记表块 -->
+
 2026-10-24 新建（A24「强化于千子干等形近判别」）。宫宮 原排在 3–4 格异体对（#5），#5 线程看样本后整块交给本组。
 
 ## 字形差别
