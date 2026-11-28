@@ -1,5 +1,11 @@
 # ss 十士（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 十士；类型 **不同义**（`near`）；归 `GROUPS`；共用成员 ts sb。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ss_bars`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 十＝一横一竖；士＝两横一竖（上横短、下横长）。殿本刻得清楚，看图一眼可辨。
 字形库里 十 士 的 cov 都在 0.999 以上互相咬住（库刻例的横画细节不足以分开），护栏报 conflict，所以进不了放行。

@@ -1,5 +1,11 @@
 # zhun 凖準（同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 凖準；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 凖 ⿱⿰冫隹十、準 ⿱淮十：差别只在左旁。殿本刻法：
 - 凖：左旁一点＋一笔长提，提笔斜穿到右边的 隹 下；

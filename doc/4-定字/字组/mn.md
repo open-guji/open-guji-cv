@@ -1,5 +1,11 @@
 # mn 蒙𫎇（同义，按刻形拆判）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 蒙𫎇；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 - **蒙**：头部 艹（一横穿两短竖）；
 - **𫎇**：头部 〢丷（两竖外带点，没有 艹 的横）。整理本写 䝉 的与 𫎇 是同一刻法，字库里两码位画出来也一样（䝉 ⿳〢丷冖豕、𫎇 ⿱〢丷冡），只差编码。码位由书级 `codepoints` 定（A24 2026-10-26 建议 䝉→𫎇，待 sheldon 定）。

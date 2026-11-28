@@ -1,5 +1,11 @@
 # xz 象彖𧰼（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 彖象𧰼；类型 **不同义**（`near`）；归 `GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 开、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ctx`（combine=agree）。
+<!-- /登记表块 -->
+
 ## 字形差别
 象 彖 不同字；𧰼 是 象 的异体，左半中段不同（sheldon 10-22「中间这一块有明显区别」）。
 

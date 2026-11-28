@@ -1,5 +1,11 @@
 # suan 算𮅕（同义，按刻形拆判）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 算𮅕；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 算 ⿱𥫗⿱目廾：下部 廾（两竖）；𮅕 ⿱𥫗狊：下部 大（长撇长捺）。殿本 𮅕 集中在 vol49「算學」各条，vol44、vol48、vol50 也有。
 字形库没有 𮅕，库多把它排成 莫（也有 㝠箕集篇負簋），整理本作 𮅕 → 首跑 V 类送审。vol49 多页现役对位缺格，只有坐标对位字。

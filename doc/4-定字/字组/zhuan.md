@@ -1,5 +1,11 @@
 # zhuan 撰𢰅（同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 撰𢰅；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 撰 ⿰扌巽（巽＝巳巳 下 共）、𢰅 ⿰扌㢲（㢲＝巳巳 下 丌）：差别在右下。殿本刻法：
 - 撰：右下 共，两短竖贯下，底下一对小八，字身窄长；

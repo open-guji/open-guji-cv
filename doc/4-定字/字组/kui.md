@@ -1,5 +1,11 @@
 # kui 夔䕫（同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 䕫夔；类型 **同义**（`variant`）；归 `CODEPOINT_GROUPS`。
+> 3b 看图方法 `handling.methods`：**pair_clf**；文意 关、宽高 关、action `evidence`、门槛 —。
+> 第四步 group_flow 方法数组：`codepoint`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 夔 上作 䒑、䕫 上作 艹。殿本只有一种刻法：顶横上左一竖、右一点或短竖，刻工有时把右边那点也刻成竖，看起来近 艹。
 整理本多写 䕫（vol13 洪咨䕫 等），也有写 夔、虁、蘷 的；字形库首位都是 夔。

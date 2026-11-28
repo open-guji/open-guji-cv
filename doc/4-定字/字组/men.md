@@ -1,5 +1,12 @@
 # men 門族（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 問聞門閉開閎閏閑閒間閔閣閨閩閭閱閶閻闇闈闌闕闚關闞闡闢；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`；共用成员 wj guanm。
+> 3b 看图方法 `handling.methods`：**book_knn flow_shape pair_clf**；文意 开、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids→ctx`（combine=first）。
+> 处理方式备注：门族（閒間 等）：全唐文书级刻例近邻 _book_knn_pass 搬进 3b（cv #2019）；5a.2 字组看图判法 flow_shape（结构拆分 A4）
+<!-- /登记表块 -->
+
 ## 字形差别
 門 框里放不同部件：間（日）聞（耳）問（口）閱（兌）閩（虫）闡（單）閣（各）闕（欮）關（丝丱）開（开）闢（辟）閔（文）閭（呂）閻（臽）……
 殿本刻得清楚，框里的部件一眼可分；难在库形：框占了字的大半，库形相似度在一族里紧咬（間0.955 閩0.952 聞0.951 閹0.950），

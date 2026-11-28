@@ -1,5 +1,11 @@
 # weim 微㣲（同义；与 徵徴徹 形近）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 㣲微；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 微 㣲：中下 几／口。工作区 codepoints `㣲: 微`（**暂归一**，拆分条件见 README 第二节：口形人裁攒够 20 例）。
 难点是 **徵徴**（中下作 王）和 徹：字形库分不开，整理本作 㣲 的格库首位常是 徵／徴。

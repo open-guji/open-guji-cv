@@ -1,5 +1,11 @@
 # guang 廣實賔賓宸（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 宸實廣賓賔；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 - 廣 ⿸广黃、實 ⿱宀貫、宸 ⿱宀辰：库形认得，不由本组给字。
 - 賔 ⿱宀⿱丏貝 与 賓 ⿱宀⿱𤴓貝 是同一字的两形（同义），殿本两种刻法都有、分得开：宀下 **丏**（一横、长撇从左上斜下）／**少**（中竖带点）。按刻形各给各的码位，不归一。

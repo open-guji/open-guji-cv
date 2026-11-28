@@ -1,5 +1,11 @@
 # pai 派𣲖（同义，按刻形拆判）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 派𣲖；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 派 ⿰氵𠂢：右边上有一横；𣲖：右边无横、三竖并列（形近 泒）。殿本 vol51–99 两形都有（𣲖 集中 vol68、vol78、vol85–93）。
 字形库没有 𣲖，库把它排成 泒（再往后 孤弧）→ 首跑 V 类送审 51 格。

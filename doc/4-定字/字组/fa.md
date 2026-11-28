@@ -1,5 +1,11 @@
 # fa 發𤼵（同义，按刻形拆判）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 發𤼵；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 發 ⿱癶㢭：右下 殳（几下又）；𤼵 ⿱癶矤：右下 矢（像 大，长撇长捺）。一眼可分。
 殿本 vol21–50 两形都有，𤼵 成片出现在一些页段（vol41、vol45–46、vol48–50 等）。字形库没有 𤼵，库把它排成 發（分差内常紧咬 登 𫉬 顧），

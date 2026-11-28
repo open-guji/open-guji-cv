@@ -1,5 +1,11 @@
 # sang 䘮喪（同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 䘮喪；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 䘮 ⿱⿻土从…、喪 ⿱⿻土吅…：差别在中部。殿本刻法：
 - 䘮：中部是 从（两个「人」，交叉向下撇捺）；

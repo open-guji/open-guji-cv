@@ -1,5 +1,11 @@
 # qin 禽會俞命舍（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 俞命會禽舍；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`；共用成员 zh。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 禽 會 俞 命 舍：都是 人 字头，下部不同；库形常把 禽 当 會。
 

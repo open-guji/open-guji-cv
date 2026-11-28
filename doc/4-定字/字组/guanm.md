@@ -1,5 +1,11 @@
 # guanm 闗關（同义，按刻形拆判）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 闗關；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`；共用成员 men。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 關 門内 丱（两腿长垂）；闗 門内下部 灬（四点）。殿本两形都有，闗 vol31–50 散见。
 字形库 闗 只有少数刻例，常把它排成 闡間閱閣 → 首跑 V 类送审；放行成 關 的格里也有刻 闗 的。

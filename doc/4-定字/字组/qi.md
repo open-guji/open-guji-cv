@@ -1,5 +1,11 @@
 # qi 奇竒（同义，按刻形拆判）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 奇竒；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 奇 ⿱大可：上部 大（撇向左下出头）；竒 ⿱立可：上部 立（点横、平顶）。殿本 vol51–99 两形都有、混在同一册里。
 字形库 竒 刻例少，常把它排成 青音 → 首跑 V 类送审 20 格；放行字跟整理本走，放行成 奇 的格里有刻 竒 的。

@@ -1,5 +1,12 @@
 # chuo 辶族（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 巡迎近迥迫述追退逆逋通造連進逸逾遁遇運遍過道違遜遞遠遣適遭遵遷選遺遼邁還邇邊；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`；共用成员 yh xuan xun cp_shu4。
+> 3b 看图方法 `handling.methods`：**book_knn flow_shape pair_clf**；文意 开、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids→ctx`（combine=first）。
+> 处理方式备注：辶族：书级刻例近邻 book_knn（殿本、全唐文中心库有 config/groups/book_knn/chuo.json，4d 原本地现算；CV4 A3 回放 11-28 开 group_flow_near_from_3b 前补，CV3 定）；5a.2 字组看图判法 flow_shape（结构拆分 A4）
+<!-- /登记表块 -->
+
 ## 字形差别
 走之底加不同部件：通（甬）過（咼）遍（扁）迥（冋）遺（貴）遣（𠳋）逸（兔）遠（袁）邊（臱）……
 走之底占了字的左下大半，整字比库形相似度在一族里紧咬（通0.960 迥0.953 過0.946 遇0.943），形近护栏拦下送审。
