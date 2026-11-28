@@ -146,3 +146,32 @@ def test_survey_and_seal_benches_report_no_gold_properly(tmp_path):
     out = B.write_result(tmp_path / "r1", r1)
     r2 = B.execute(spec, ctx, against=out)
     assert r2.metrics["flip_worse"] == 0 and r2.status == "ok"
+
+
+def test_legacy_ported_benches_registered_and_plan(tmp_path):
+    """11-28 P2：page-type／bottom-border／unsupported-layout／page-geometry 原生登记；plan 排除页表已没有的页。"""
+    from open_guji_cv.eval import bench as B
+    from open_guji_cv.eval.benches import layout_legacy as ll
+    for i in ("page-type", "bottom-border", "unsupported-layout", "page-geometry"):
+        s = B.get(i)
+        assert s.owner == "CV1" and s.plan is not None
+    gold = tmp_path / "expected.json"
+    gold.write_text(json.dumps([{"book": "vol01", "page": "3", "page_type": "body"},
+                                {"book": "vol01", "page": "205", "page_type": "colophon"}]), encoding="utf-8")
+    assert ll.plan_pt(gold, "siku-zongmu", []) == {"vol01": [3]}      # 205 在 STALE_PAGES
+    assert ll.plan_pt(gold, "988g3f0wsu", []) == {}                    # 只有殿本金标
+    fz = tmp_path / "f.jsonl"
+    fz.write_text(json.dumps({"book": "vol02", "page": 9, "y_left_abs": 1, "y_right_abs": 2}) + "\n", encoding="utf-8")
+    assert ll.plan_bb(fz, "siku-zongmu", []) == {"vol02": [9]}
+
+
+def test_unsupported_and_pagetype_fail_cleanly_without_inputs(tmp_path):
+    from types import SimpleNamespace
+    from open_guji_cv.eval.benches import layout_legacy as ll
+    gold = tmp_path / "expected.json"
+    gold.write_text(json.dumps([{"book": "vol01", "page": "3", "page_type": "body", "policy": "standard"}]),
+                    encoding="utf-8")
+    ctx = SimpleNamespace(book="siku-zongmu", vols=[], args={}, work=tmp_path, res={"gold": gold, "ws": tmp_path,
+                                                                                  "products": tmp_path})
+    r = ll.score_unsupported(ctx, tmp_path)
+    assert r.status == "failed" and "产物" in r.reason
