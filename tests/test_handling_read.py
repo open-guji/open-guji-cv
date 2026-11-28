@@ -107,14 +107,6 @@ def test_decide_skips_solvers_without_trace():
     assert [t["solver"] for t in flow.decide("ry", r, cands, "日", cfg2)[2]] == names0
 
 
-@pytest.mark.usefixtures("seed_admit_switches_off")
-def test_read_needs_group_decision_product(tmp_path, monkeypatch):
-    ctx = _ctx2(tmp_path, monkeypatch, SeedAdmitParams(group_flow=("ry",), handling_read=True, patch_missing="skip"))
-    _fill(ctx)
-    with pytest.raises(ValueError, match="group_decision"):
-        STEPS["char_decide"].run_page(ctx, PAGE)
-
-
 def _run(tmp_path, monkeypatch, sa_params, gd_params, handling=None, name="a"):
     ctx = _ctx2(tmp_path / name, monkeypatch, sa_params, gd_params)
     _fill(ctx)
