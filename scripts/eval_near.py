@@ -483,8 +483,19 @@ def fit_calibs(bk: str, spec: dict, st: dict, out_dir: Path) -> dict:
                                    f"要 ≥{MIN_FIT} 且两类各 ≥{MIN_CLASS}"}
                 continue
             kx, ky = isotonic(x, y)
-            # 组外率：fit 册上方法出了分、真字有标签的格里，真字落在表能分的两类（pos／neg）的比例（收尾 oog_norm 用）
-            n_lab = sum(1 for r in st["fit"].get((gid, name), []) if r["truth"] is not None and pos in (r["out"].get("sims") or {}))
+            # 组外率：fit 册上方法出了分、真字有标签的格里，真字落在表能分的两类（pos／neg）的比例（收尾 oog_norm 用），
+            # 按 3a 首位是不是这两类之一分两档（首位在两类里时真字几乎都在，不在时几乎都不在；一个总比例两头都偏）
+            fd = mfold(m)
+            two = (canon(pos, fd), canon(neg, fd))
+            cnt = {"top": [0, 0], "off": [0, 0]}
+            for r in st["fit"].get((gid, name), []):
+                if r["truth"] is None or pos not in (r["out"].get("sims") or {}):
+                    continue
+                ac = ((r.get("cell") or {}).get("a") or {}).get("cands") or []
+                k = "top" if ac and canon(ac[0][0], fd) in two else "off"
+                cnt[k][0] += 1
+                cnt[k][1] += canon(r["truth"], fd) in two
+            n_lab = cnt["top"][0] + cnt["off"][0]
             tab = {"format": "near-calib/1", "version": CALIB_VERSION, "temporary": True,
                    "use": "只给排序展示，不用于自动放行（Sheldon 11-28）",
                    "method": name, "group": gid, "book": bk,
@@ -493,7 +504,10 @@ def fit_calibs(bk: str, spec: dict, st: dict, out_dir: Path) -> dict:
                               "algo": "保序回归 PAV，段值 (正例+0.5)/(n+1)"},
                    "knots": {pos: [kx, ky]},
                    "in_rate": {"r": round(len(x) / n_lab, 4) if n_lab else None, "n": n_lab,
-                               "why": "fit 册真字落在 pos／neg 两类的比例；收尾开 oog_norm 时组内 p 乘它"}}
+                               **{f"r_{k}": round((v[1] + 0.5) / (v[0] + 1), 4) for k, v in cnt.items()},
+                               **{f"n_{k}": v[0] for k, v in cnt.items()},
+                               "why": "fit 册真字落在 pos／neg 两类的比例（r_top＝3a 首位是这两类之一的格，r_off＝不是的格，"
+                                      "(在+0.5)/(n+1)）；收尾开 oog_norm 时组内 p 乘对应那档"}}
             if type(m).__name__ == "RrShape" and extra["ba"][0] >= MIN_CLASS:
                 n_ba, n_ok = extra["ba"]
                 tab["rule"] = {"八": round((n_ok + 0.5) / (n_ba + 1), 4)}

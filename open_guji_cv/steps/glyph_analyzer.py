@@ -70,8 +70,8 @@ class GlyphAnalyzerParams(BaseModel):
     topk: int = 5
     """3a 候选列几个进 cands。"""
     oog_norm: bool = False
-    """连组外一起归一（P4，缺省关、按书开）：校准表带 `in_rate`（拟合册上真字落在表能分的字里的比例）时，
-    组内各字的 p 乘 `in_rate`，剩下 1−in_rate 留给组外的字（不落到任何候选上）。"""
+    """连组外一起归一（P4，缺省关、按书开）：校准表带 `in_rate`（拟合册上真字落在表能分的字里的比例，
+    按 3a 首位在不在这些字里分 `r_top`／`r_off` 两档）时，组内各字的 p 乘对应那档，剩下的留给组外的字（不落到任何候选上）。"""
 
     @model_serializer(mode="wrap")
     def _drop_off(self, handler, info):
@@ -150,7 +150,7 @@ def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, can
                 m = calibrators.get(mo.method)
                 ps = m.calibrate(mo.sims) if m is not None else None
                 if ps and oog:
-                    ps = _oog_scale(m, ps)
+                    ps = _oog_scale(m, ps, (match_rec.candidates or [(match_rec.char, None)])[0][0])
                 if ps:
                     ver, temporary = calib_tag(m)
                     if not temporary:
@@ -202,11 +202,16 @@ def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, can
                     near=near, vis=vis)
 
 
-def _oog_scale(m, ps: dict) -> dict:
-    """校准表的 `in_rate`（{r: 比例} 或数）→ 各字 p 乘它；没有就原样。"""
+def _oog_scale(m, ps: dict, top: str | None = None) -> dict:
+    """校准表的 `in_rate` → 各字 p 乘它；没有就原样。`in_rate` 带 `r_top`／`r_off` 时按 3a 候选首位 `top`
+    在不在这张表能分的字（`ps` 的键）里挑一档，否则用总比例 `r`（也认直接写一个数）。"""
     cal = getattr(m, "calib", None)
-    r = cal.get("in_rate") if isinstance(cal, dict) else None
-    r = r.get("r") if isinstance(r, dict) else r
+    ir = cal.get("in_rate") if isinstance(cal, dict) else None
+    if isinstance(ir, dict):
+        k = "r_top" if top is not None and top in ps else "r_off"
+        r = ir.get(k) if isinstance(ir.get(k), (int, float)) else ir.get("r")
+    else:
+        r = ir
     if not isinstance(r, (int, float)) or not 0 < r <= 1:
         return ps
     return {c: round(float(v) * float(r), 6) for c, v in ps.items()}
