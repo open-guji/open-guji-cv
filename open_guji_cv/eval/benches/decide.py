@@ -199,7 +199,8 @@ def rough_metrics(res: dict) -> tuple[dict, list[str]]:
     else:                                                 # 现行对冻结基线
         fb = (res.get("frozen_baseline") or {}).get("variants", {}).get("A") or {}
         ref = fb
-        new = sorted(set(cur["wrong_cells"]) - set(fb.get("wrong_cells") or []))
+        # 没有冻结基线（report.json 还没建）：这次就是建基线，错放全算「已知」，不报新增
+        new = sorted(set(cur["wrong_cells"]) - set(fb.get("wrong_cells") or [])) if fb else []
         diff = None if not fb or fb.get("review_rate_body") is None or cur["review_rate_body"] is None \
             else round(cur["review_rate_body"] - fb["review_rate_body"], 6)
     labels = res.get("labels") or 0
