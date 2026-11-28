@@ -1,5 +1,12 @@
 # ci 刺剌（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 刺剌；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**part_shape pair_clf**；文意 开、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ctx`（combine=agree）。
+> 处理方式备注：剌刺：第四步 _part_shape_pass 搬进 3b（cv #2011）
+<!-- /登记表块 -->
+
 2026-10-27 新建（A24「组外异体对未定码位」）。sheldon 10-27 定：刺 刻成 剌 形的格**按文意录**。
 
 ## 字形差别

@@ -1,5 +1,11 @@
 # yr 一二（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 一二；类型 **不同义**（`near`）；归 `GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape flow_solver.ids flow_solver.yr_bars pair_clf**；文意 开、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ctx→ids→yr_bars`（combine=agree）。
+<!-- /登记表块 -->
+
 ## 字形差别
 一 一横；二 两横，上短下长、上下对齐。殿本刻得清楚，看图一眼可辨；整字 HOG 却常把握不够（「二」上横短细，「一」又本来就扁）。
 容易错的不是字本身，而是**字块**：

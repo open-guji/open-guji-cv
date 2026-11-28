@@ -1,5 +1,11 @@
 # lang 郎郞（同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 郎郞；类型 **同义**（`variant`）；归 `CODEPOINT_GROUPS`。
+> 3b 看图方法 `handling.methods`：**pair_clf**；文意 关、宽高 关、action `evidence`、门槛 —。
+> 第四步 group_flow 方法数组：`codepoint`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 郎 郞：左下 良 的末笔。A24 10-25 看 vol04–20 已放行 郎 35／郞 88 刻形一样，定**暂归一**到 郞（README 第二节，codepoints `郎: 郞`）。
 

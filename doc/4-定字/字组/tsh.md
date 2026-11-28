@@ -1,5 +1,11 @@
 # tsh 塡填愼慎（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 塡填愼慎；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`；共用成员 shen。
+> 3b 看图方法 `handling.methods`：**pair_clf**；文意 开、宽高 关、action `evidence`、门槛 —。
+> 第四步 group_flow 方法数组：`ctx`（combine=agree）。
+<!-- /登记表块 -->
+
 ## 字形差别
 塡（填）＝土＋眞；愼（慎）＝忄＋眞。右半都是 眞，差在左偏旁 土／忄；字形库把 塡 排成 愼 慎（cov 0.95 一档）。
 sheldon 10-28：用塡，另外要和慎区分开。
