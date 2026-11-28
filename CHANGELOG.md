@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-28，CV0）：修页级并行卡死——fork 出的 worker 里 OpenMP 一律压到 1 线程（`engine._pin_threads`）。主进程暖机页已用 sklearn 自带 libgomp 跑过影子模型，子进程再开多线程 GOMP_parallel 会永远等（殿本 rough vol04 卡 2 小时，py-spy 见 TreePredictor.predict → GOMP_parallel、CPU 0%；4 核 jobs=2 时 n=2 才撞上）。BLAS 线程数不变，结果不变，只是影子模型在 worker 里单线程。
 - PATCH（11-28，CV3，CV0 要求 S11 可复现）：`read-3e-vis` 答对率缺省读 dataset 冻结答案 `glyph-near/bench3b/vis3e/answers.jsonl`（格 id、img_sha、prompt_sha、候选都对上才认），`vis_root`＋`models` 只补冻结里没有的格；指标加「答案来自冻结／缓存」。三书 104 格全来自冻结，答对率 36／75／80 不变。只动 eval／tests，指纹不变。L0。
 - PATCH（11-28，CV3，CV0 追问）：`scripts/eval_advset.py` 的 CNN 分每对只算一遍（cnn／cnn+fuse 两路共用，原来每对算三遍），全唐文 advset 1376 秒→60 秒，结果 JSON 逐字节相同；`read-3a-advset` 的 cost 改回 light。只动 scripts／eval，指纹不变。L0。
 - PATCH（11-28，CV3，四大步验收 L7）：第三步 bench 加 `read-final`（识字收尾整步：待审卡回放未定格前 1／3／10、收尾 p 的 ECE 整步与组内分报）、`read-3d-traits`（3d 最小测试集：殿本列端尺子＋三书待审卡人裁非字格）、`read-3e-vis`（3e 缺省参数触发量＋最小测试集 50 格，不问模型、答案只读缓存）；`scripts/eval_near.py` 加 `--final-rows`、`--vis-rows`。识字各产物字段、参数补 `#:` 注释（说明覆盖 127／127、60／60，重生 `doc/3-识字/步骤与产物.md`）；注释不进 code_hash，37 步指纹逐位不变。L0。
