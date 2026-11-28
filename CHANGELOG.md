@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-28，CV0）：修页级并行卡死——fork 出的 worker 里 OpenMP 一律压到 1 线程（`engine._pin_threads`）。主进程暖机页已用 sklearn 自带 libgomp 跑过影子模型，子进程再开多线程 GOMP_parallel 会永远等（殿本 rough vol04 卡 2 小时，py-spy 见 TreePredictor.predict → GOMP_parallel、CPU 0%；4 核 jobs=2 时 n=2 才撞上）。BLAS 线程数不变，结果不变，只是影子模型在 worker 里单线程。
 - PATCH（L0，只加行尾注释，37 个 Step code_hash 前后逐个一致；CV2 2026-11-28，验收标准 S3）：切字产物字段说明补齐——`products/kinds/{columns,gate,cells,chars,free_layout}.py` 123 个字段加注释，`free_to_cells` 两个参数加注释；2 切字 步骤与产物.md 参数 180／180、产物字段 215／215，1 版面产物字段顺带 115／115。
 - PATCH（11-28，CV3，结构拆分 A5，CV4 审过）：字组数据（185 组）搬进 `config/near_groups/registry.json` 作人维护的真源，`groups/registry.py` 只留 id → FlowSpec 四张表、`load_groups()` 按 `order` 组装，对外名字与类型不变；`DATA_SHA` 核数据，`code_equiv` 登记合算，36 步指纹逐位不变；FlowSpec 成员字段 ⊆ 本组成员守卫（例外仅 `flow._EXTRA_SAME_WRITING`）。只支持检出安装。L0。
 - PATCH（11-28，CV0，bench 框架，CV3 提议）：dataset `guards/*.yaml` 的按书护栏挪进 `eval/bench.py`（`dataset_guards`、`apply_dataset_guards`），`execute` 跑完自动判、只判一次，`benches/read.py` 留名字兼容；`BenchSpec.cost` 可按书写 `{书id: "heavy", "default": "light"}`，取用走 `cost_of(书)`（read-3a-advset 只全唐文算 heavy）。manager `guji bench list／guard` 需配合改用 `cost_of`。

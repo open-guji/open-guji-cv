@@ -1336,9 +1336,14 @@ def _pin_threads(n: int, forked: bool = False) -> None:
     # HistGradientBoosting）predict 走 sklearn 自带的 libgomp，主进程暖机时按核数初始化，fork 出的 4 个
     # worker 各开 4 线程、16 线程抢 4 核，OpenMP 忙等把每页从几秒拖到约 700 s（vol09 实测）。变量对已
     # 初始化的运行库不生效，用 threadpoolctl（sklearn 的依赖）调 omp_set_num_threads。按样本并行，结果与线程数无关。
+    # fork 出的 worker 里 OpenMP 只能 1 线程（2026-11-28 殿本 rough vol04 卡死 2 小时）：主进程暖机页已经用
+    # sklearn 自带的 libgomp 跑过影子模型、建好了线程池，fork 后子进程里再开多线程的 GOMP_parallel 等不到
+    # 那些线程，永远停在 libgomp 里（py-spy：TreePredictor.predict → GOMP_parallel，CPU 0%）。和上面 torch
+    # 的情形是同一回事；核数多、jobs 少时 n≥2 才会撞上，所以有的机器复现不了。1 线程结果相同，只是慢。
+    omp_n = 1 if forked else n
     try:
         from threadpoolctl import threadpool_limits
-        threadpool_limits(limits=n, user_api="openmp")
+        threadpool_limits(limits=omp_n, user_api="openmp")
     except Exception:  # noqa: BLE001 —— 没装 sklearn 就没有 threadpoolctl，也就没有这个运行库
         pass
     # OpenCV 的线程数**不能**在 fork 出的子进程里改：主进程用过 cv2 的线程池后，子进程里
