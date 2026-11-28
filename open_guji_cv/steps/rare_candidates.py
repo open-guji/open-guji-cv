@@ -51,6 +51,7 @@ from ..products.kinds.recog import ColumnRare, PageRare, RareCand, RareRec
 
 
 class RareCandidatesParams(BaseModel):
+    #: 每格出几个候选（`rare_panel.rare_for_batch` 的 k）
     k: int = 10
     struct_rerank: bool = False
     """融合后按部件袋头一致性重排前 30 名（`ids_struct.struct_rerank`）。缺省关：
