@@ -141,7 +141,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
                 adm += not v["block"]
                 flag += bool(v["flag"])
                 for why in v["block"] + v["flag"]:
-                    k = why.split(":", 1)[1].split("（")[0][:24] if ":" in why else why[:24]
+                    k = (why.split(":", 1)[1] if ":" in why else why).split("：")[0].split("（")[0][:24]   # 只留判据名
                     by_reason[k] = by_reason.get(k, 0) + 1
                 same = None
                 if c in ref:
