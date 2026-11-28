@@ -414,7 +414,7 @@ VIS_MIN_PER_BOOK = 50
 def vis_run(ctx: BenchCtx) -> Path:
     """3b bench 冻结的 test 册（glyph-near/bench3b）：3a 冻结记录＋现场跑 3b 方法 → 3e `glyph_vis.cell_trigger`
     （缺省参数），量触发量；有真字标签的触发格按 id 排序取前 50 个当最小测试集（人裁优先，其次放行字 silver）。
-    **不问模型**：答对率只从看图缓存读（`--arg vis_root=<feedback>/vis_glyph --arg models=a,b`），没有缓存答案就报
+    **不问模型**：答对率只从看图缓存读（`--arg vis_root=<feedback 根> --arg models=a,b`），没有缓存答案就报
     「待问」格数；离线问法见 `python -m open_guji_cv.feedback.llm_queue vis-export／vis-import`。"""
     if (s := _need_script(ctx, "eval_near.py")):
         return s
@@ -441,7 +441,10 @@ def _vis_answers(ctx: BenchCtx, cells: list[dict]) -> dict:
         from ...utils.image_io import imread
     except Exception:                                    # noqa: BLE001
         return {}
-    store, psha, out = open_store(Path(root)), V.prompt_sha("vis-img-1"), {}
+    root = Path(root)
+    if root.name == "vis_glyph":                         # 给成 <feedback>/vis_glyph 也认：库要的是 feedback 根
+        root = root.parent
+    store, psha, out = open_store(root), V.prompt_sha("vis-img-1"), {}
     shard = Path(ctx.res["gold"])
     for x in cells:
         if not x.get("img"):
@@ -457,6 +460,12 @@ def _vis_answers(ctx: BenchCtx, cells: list[dict]) -> dict:
     return out
 
 
+def vis_minimal(rows: list[dict]) -> list[dict]:
+    """触发格 → 最小测试集：有真字标签的，人裁优先、再按 id，取前 `VIS_MIN_PER_BOOK` 个（按 id 排回）。"""
+    lab = sorted((x for x in rows if x.get("truth")), key=lambda x: (not x["gold"], x["id"]))
+    return sorted(lab[:VIS_MIN_PER_BOOK], key=lambda x: x["id"])
+
+
 def vis_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if (r := _skipped("read-3e-vis", ctx, pred)):
         return r
@@ -468,8 +477,7 @@ def vis_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     for x in rows:
         for mk in x["trigger"]:
             marks[mk] = marks.get(mk, 0) + 1
-    lab = sorted((x for x in rows if x.get("truth")), key=lambda x: (not x["gold"], x["id"]))
-    mini = sorted(lab[:VIS_MIN_PER_BOOK], key=lambda x: x["id"])
+    mini = vis_minimal(rows)
     ans = _vis_answers(ctx, mini)
     answered = [x for x in mini if x["id"] in ans]
     right = [x for x in answered if ans[x["id"]] == x["truth"]]
@@ -489,7 +497,7 @@ register(BenchSpec(
     steps=("glyph_vis",), owner="CV3", gold={SIKU: NEAR_SHARD, "siku-zongmu": NEAR_SHARD, SHIJI: NEAR_SHARD, QTW: NEAR_SHARD},
     needs=("gold", "config"), primary="触发格", run=vis_run, score=vis_score, mode="run", plan=near_plan,
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
-    args={"vis_root": "看图缓存目录（<feedback>/vis_glyph）；不给就只报触发量与待问",
+    args={"vis_root": "看图缓存所在的 feedback 根（或其下 vis_glyph 目录）；不给就只报触发量与待问",
           "models": "认哪些模型值的答案，逗号分隔（对话判的写 session:<名>）"}))
 
 
