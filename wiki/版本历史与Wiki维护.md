@@ -14,8 +14,9 @@
       ```
       页号换了（换图源、重编页号）就改 `wiki/tools/shots.yaml`，再逐张看一遍图对不对得上正文；
    5. 在下面「版本历史」加一段，首页顶上的版本号改成新的。
-3. 源文件在 cv 仓 `wiki/`，走 PR（投 dev）；随发版合进 main 后，workflow `wiki-sync` 把它同步到 GitHub Wiki。不要在网页上直接改 Wiki，下次同步会盖掉。
-4. 公开仓：不写令牌、密码、内部地址；截图只用已公开的影印图。
+3. **流程图**跟着小步走：加减小步、改大步划分、改产物名时，改 `wiki/tools/make_flow.py`（一张看全的大图 `cv-flow.png`）和 `wiki/tools/make_flow_a4.py`（总览＋四大步各一页的 A4 图 `flow-a4-*.png` 与打印版 `cv-flow-a4.pdf`）重出。两个脚本只用标准库出 SVG，PNG／PDF 用 Playwright 的 Chromium 截（Python 版没装时自动改用 Node 版）。
+4. 源文件在 cv 仓 `wiki/`，走 PR（投 dev）；随发版合进 main 后，workflow `wiki-sync` 把它同步到 GitHub Wiki。不要在网页上直接改 Wiki，下次同步会盖掉。
+5. 公开仓：不写令牌、密码、内部地址；截图只用已公开的影印图。
 
 ## 版本历史
 

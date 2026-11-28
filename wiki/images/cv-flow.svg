@@ -1,0 +1,428 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2240" height="2016" viewBox="0 0 2240 2016" font-family="'WenQuanYi Zen Hei','Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif"><defs><marker id="ah-00897b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#00897b"/></marker><marker id="ah-5c6bc0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5c6bc0"/></marker><marker id="ah-c62828" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker><marker id="ah-455a64" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#455a64"/></marker><marker id="ah-f9a825" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9a825"/></marker><marker id="ah-546e7a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#546e7a"/></marker><marker id="ah-2e7d32" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker></defs><rect width="2240" height="2016" fill="#ffffff"/>
+<rect x="16" y="1826" width="1888" height="160" rx="14" fill="#455a64" fill-opacity="0.07" stroke="#455a64" stroke-opacity="0.45" stroke-width="1.5"/><rect x="16" y="1826" width="46" height="160" rx="14" fill="#455a64" fill-opacity="0.85"/><text x="39" y="1906.0" font-size="21" font-weight="bold" fill="#fff" text-anchor="middle" dominant-baseline="middle">管</text><text x="78" y="1852" font-size="14.5" fill="#455a64" font-weight="bold">guji-manager（cv 之外）：入库、人审、输出</text>
+<rect x="16" y="1442" width="1888" height="360" rx="14" fill="#e53935" fill-opacity="0.07" stroke="#e53935" stroke-opacity="0.45" stroke-width="1.5"/><rect x="16" y="1442" width="46" height="360" rx="14" fill="#e53935" fill-opacity="0.85"/><text x="39" y="1609.0" font-size="21" font-weight="bold" fill="#fff" text-anchor="middle" dominant-baseline="middle">定</text><text x="39" y="1635.0" font-size="21" font-weight="bold" fill="#fff" text-anchor="middle" dominant-baseline="middle">字</text><text x="78" y="1468" font-size="14.5" fill="#e53935" font-weight="bold">4 定字 decide：对参校本、合证据定字，判放行或送审</text>
+<rect x="16" y="1058" width="1888" height="360" rx="14" fill="#f9a825" fill-opacity="0.07" stroke="#f9a825" stroke-opacity="0.45" stroke-width="1.5"/><rect x="16" y="1058" width="46" height="360" rx="14" fill="#f9a825" fill-opacity="0.85"/><text x="39" y="1225.0" font-size="21" font-weight="bold" fill="#fff" text-anchor="middle" dominant-baseline="middle">识</text><text x="39" y="1251.0" font-size="21" font-weight="bold" fill="#fff" text-anchor="middle" dominant-baseline="middle">字</text><text x="78" y="1084" font-size="14.5" fill="#f9a825" font-weight="bold">3 识字 read：只从字块图取证，不定字</text>
+<rect x="16" y="474" width="1888" height="560" rx="14" fill="#00897b" fill-opacity="0.07" stroke="#00897b" stroke-opacity="0.45" stroke-width="1.5"/><rect x="16" y="474" width="46" height="560" rx="14" fill="#00897b" fill-opacity="0.85"/><text x="39" y="741.0" font-size="21" font-weight="bold" fill="#fff" text-anchor="middle" dominant-baseline="middle">切</text><text x="39" y="767.0" font-size="21" font-weight="bold" fill="#fff" text-anchor="middle" dominant-baseline="middle">字</text><text x="78" y="500" font-size="14.5" fill="#00897b" font-weight="bold">2 切字 cut：一列 → 拉直、去线、切格、收紧框</text>
+<rect x="16" y="100" width="1888" height="350" rx="14" fill="#5c6bc0" fill-opacity="0.07" stroke="#5c6bc0" stroke-opacity="0.45" stroke-width="1.5"/><rect x="16" y="100" width="46" height="350" rx="14" fill="#5c6bc0" fill-opacity="0.85"/><text x="39" y="262.0" font-size="21" font-weight="bold" fill="#fff" text-anchor="middle" dominant-baseline="middle">版</text><text x="39" y="288.0" font-size="21" font-weight="bold" fill="#fff" text-anchor="middle" dominant-baseline="middle">面</text><text x="78" y="126" font-size="14.5" fill="#5c6bc0" font-weight="bold">1 版面 layout：认位置、判类型（不拉直、不切字）</text>
+<text x="20" y="44" font-size="30" font-weight="bold" fill="#212121">open-guji-cv 完整流程（默认链 guji_default）</text>
+<text x="20" y="74" font-size="15.5" fill="#455a64">一页原图 → 1 版面 → 2 切字 → 3 识字 → 4 定字 → 每格「自动放行」或「落人审」。版式 layout 只换 1b、2a–2d 的实现（grid 刻本写本／print 现代排印／free 自由版式），2e 起各版式同一份代码。</text>
+<rect x="546" y="134" width="640" height="306" rx="8" fill="#ffffff" fill-opacity="0.55" stroke="#90a4ae" stroke-dasharray="4,4"/><text x="556" y="154" font-size="14" font-weight="bold" fill="#607d8b">1b 版框界行（按版式三选一）</text>
+<rect x="90" y="508" width="1230" height="196" rx="8" fill="#ffffff" fill-opacity="0.55" stroke="#90a4ae" stroke-dasharray="4,4"/><text x="100" y="528" font-size="14" font-weight="bold" fill="#607d8b">grid 刻本、写本（殿本、史記、全唐文、脉经…）</text>
+<rect x="90" y="706" width="1230" height="142" rx="8" fill="#ffffff" fill-opacity="0.55" stroke="#90a4ae" stroke-dasharray="4,4"/><text x="100" y="726" font-size="14" font-weight="bold" fill="#607d8b">print 现代排印</text>
+<rect x="90" y="856" width="1230" height="168" rx="8" fill="#ffffff" fill-opacity="0.55" stroke="#90a4ae" stroke-dasharray="4,4"/><text x="100" y="876" font-size="14" font-weight="bold" fill="#607d8b">free 自由版式（幼學…）</text>
+<text x="449.5" y="458" font-size="13.5" fill="#5c6bc0" font-weight="bold">borders · 闸清单 → 各版式 2a</text>
+<text x="1332" y="745.0" font-size="13.5" fill="#37474f" text-anchor="end" paint-order="stroke" stroke="#fff" stroke-width="4">cells</text>
+<text x="1466.0" y="1042" font-size="13.5" fill="#00897b" text-anchor="end" font-weight="bold">char_index · char_patch（字块图）</text>
+<text x="1050" y="1258" font-size="13" fill="#757575" text-anchor="middle">3a–3d 也各自接到收尾</text>
+<text x="1328.0" y="1426" font-size="13.5" fill="#f57f17" text-anchor="end" font-weight="bold">第 3 步产物（收尾 glyph_analyzer＋各小步原样）</text>
+<text x="1050" y="1647" font-size="13" fill="#757575" text-anchor="middle">4a、4b、4c 也各自接到收尾</text>
+<path d="M 232.0,207.8 L 262.0,193.4" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 232.0,234.8 L 242.0,234.8 L 242.0,205.0 L 566.0,205.0" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 242.0,205.0 L 242.0,295.0 L 566.0,295.0" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 242.0,295.0 L 242.0,385.0 L 566.0,385.0" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 856.0,205.0 L 888.0,200.8" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 1166.0,195.5 L 1226.0,192.0" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/><text x="1196.0" y="187.75" font-size="13" fill="#546e7a" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">borders</text>
+<path d="M 609.5,246.0 L 609.5,462.0 L 212.5,462.0 L 212.5,538.0" fill="none" stroke="#5c6bc0" stroke-width="2" marker-end="url(#ah-5c6bc0)"/>
+<path d="M 1351.0,255.0 L 1351.0,462.0 L 1248.8,462.0 L 1248.8,538.0" fill="none" stroke="#5c6bc0" stroke-width="2" marker-end="url(#ah-5c6bc0)"/><text x="1385.0" y="458" font-size="13" fill="#5c6bc0" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">seals</text>
+<path d="M 325.0,575.2 L 345.0,575.2" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 570.0,575.2 L 590.0,575.2" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 815.0,575.2 L 835.0,575.2" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 1060.0,575.2 L 1080.0,576.1" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 325.0,788.0 L 1080.0,788.0" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)" stroke-dasharray="6,5"/><text x="702.5" y="782.0" font-size="13" fill="#546e7a" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">无 2b、2c、列几何</text>
+<path d="M 325.0,938.0 L 345.0,938.9" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 570.0,938.9 L 835.0,938.0" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 1060.0,938.0 L 1080.0,938.9" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 1305.0,595.1 L 1336.0,595.1" fill="none" stroke="#546e7a" stroke-width="1.8" />
+<path d="M 1305.0,788.0 L 1336.0,788.0" fill="none" stroke="#546e7a" stroke-width="1.8" />
+<path d="M 1305.0,938.9 L 1336.0,938.9" fill="none" stroke="#546e7a" stroke-width="1.8" />
+<path d="M 1336 595.15 V 938.92" stroke="#546e7a" stroke-width="1.8" fill="none"/>
+<path d="M 1336.0,755.0 L 1360.0,755.0" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 1596.0,738.8 L 1632.0,733.4" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 1478.0,836.0 L 1478.0,1046.0 L 167.0,1046.0 L 167.0,1178.0" fill="none" stroke="#00897b" stroke-width="2" marker-end="url(#ah-00897b)"/>
+<path d="M 252.0,1203.8 L 276.0,1203.8 L 276.0,1180.2 L 300.0,1180.2" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 252.0,1238.2 L 276.0,1238.2 L 276.0,1314.8 L 300.0,1314.8" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 550.0,1154.8 L 590.0,1154.8" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 840.0,1154.8 L 880.0,1154.8" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 475.0,1104.0 L 475.0,1094.0 L 955.0,1094.0 L 955.0,1104.0" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)" stroke-dasharray="5,4"/>
+<path d="M 1130 1167.5 H 1176" stroke="#546e7a" stroke-width="1.8" fill="none"/>
+<path d="M 1130 1327.5 H 1176" stroke="#546e7a" stroke-width="1.8" fill="none"/>
+<path d="M 1176 1167.5 V 1327.5" stroke="#546e7a" stroke-width="1.8" fill="none"/>
+<path d="M 1176.0,1243.0 L 1200.0,1243.0" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 1340.0,1338.0 L 1340.0,1430.0 L 167.0,1430.0 L 167.0,1562.0" fill="none" stroke="#f9a825" stroke-width="2" marker-end="url(#ah-f9a825)"/>
+<path d="M 252.0,1593.5 L 276.0,1593.5 L 276.0,1564.2 L 300.0,1564.2" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 252.0,1635.5 L 276.0,1635.5 L 276.0,1698.4 L 300.0,1698.4" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 550.0,1538.8 L 590.0,1538.8" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 840.0,1538.8 L 880.0,1538.8" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 425.0,1615.0 L 425.0,1648.0" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/><text x="425.0" y="1625.5" font-size="13" fill="#546e7a" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">align_ref</text>
+<path d="M 512.5,1615.0 L 512.5,1632.0 L 640.0,1632.0 L 640.0,1648.0" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 1130 1551.5 H 1176" stroke="#546e7a" stroke-width="1.8" fill="none"/>
+<path d="M 840 1711.5 H 1176" stroke="#546e7a" stroke-width="1.8" fill="none"/>
+<path d="M 1176 1551.5 V 1711.5" stroke="#546e7a" stroke-width="1.8" fill="none"/>
+<path d="M 1176.0,1608.0 L 1200.0,1608.0" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 1480.0,1565.6 L 1520.0,1539.2" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 1270.0,1714.0 L 1282.0,1870.0" fill="none" stroke="#2e7d32" stroke-width="2" marker-end="url(#ah-2e7d32)"/><text x="1248.0" y="1824" font-size="13" fill="#2e7d32" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">放行</text>
+<path d="M 1410.0,1714.0 L 1410.0,1848.0 L 1460.0,1848.0 L 1460.0,1870.0" fill="none" stroke="#c62828" stroke-width="2" marker-end="url(#ah-c62828)"/><text x="1494.0" y="1844" font-size="13" fill="#c62828" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">落人审</text>
+<path d="M 1480.0,1962.0 L 1480.0,1978.0 L 1060.0,1978.0 L 1060.0,1962.0" fill="none" stroke="#455a64" stroke-width="1.8" marker-end="url(#ah-455a64)"/><text x="1280" y="1973" font-size="13" fill="#455a64" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">裁定事件</text>
+<path d="M 1180.0,1907.0 L 1140.0,1897.6" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/>
+<path d="M 820.0,1916.0 L 600.0,1916.0" fill="none" stroke="#546e7a" stroke-width="1.8" marker-end="url(#ah-546e7a)"/><text x="710.0" y="1910.0" font-size="13" fill="#546e7a" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">定好的字</text>
+<path d="M 1076.0,1870.0 L 1076.0,1840.0 L 1340.0,1840.0 L 1340.0,1714.0" fill="none" stroke="#c62828" stroke-width="1.8" marker-end="url(#ah-c62828)" stroke-dasharray="7,5"/><text x="1106.0" y="1836" font-size="13" fill="#c62828" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">人裁</text>
+<path d="M 884.0,1870.0 L 884.0,1430.0 L 570.0,1430.0 L 570.0,1212.0 L 550.0,1212.0" fill="none" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#ah-2e7d32)" stroke-dasharray="7,5"/><text x="814.0" y="1426" font-size="13" fill="#2e7d32" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">字形库新字</text>
+<rect x="82" y="170" width="150" height="108" rx="10" fill="#efebe9" stroke="#5d4037" stroke-width="1.6"/>
+<text x="94" y="199" font-size="17" font-weight="bold" fill="#212121">原图</text>
+<text x="94" y="221" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">raw_page</text>
+<text x="94" y="244" font-size="13" fill="#757575">影印页图</text>
+<rect x="92" y="252" width="42" height="19" rx="9.5" fill="#5d4037"/><text x="113.0" y="266" font-size="12.5" fill="#fff" text-anchor="middle">原图</text>
+<rect x="262" y="150" width="250" height="124" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="274" y="179" font-size="17" font-weight="bold" fill="#212121">1a 页面预检</text>
+<text x="274" y="201" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">page_survey · invert_detect</text>
+<text x="274" y="224" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="294" y="224" font-size="13.5" fill="#37474f">raw_page</text>
+<text x="274" y="243" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="294" y="243" font-size="13.5" fill="#37474f">page_survey 异常页</text>
+<text x="294" y="262" font-size="13.5" fill="#37474f">inverted 反色带（只送审）</text>
+<rect x="566" y="164" width="290" height="82" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="578" y="193" font-size="17" font-weight="bold" fill="#212121">grid</text>
+<text x="578" y="215" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">border_detect</text>
+<text x="578" y="238" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="598" y="238" font-size="13.5" fill="#37474f">borders 版框·界行折线·抬头框</text>
+<rect x="566" y="254" width="290" height="82" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="578" y="283" font-size="17" font-weight="bold" fill="#212121">print</text>
+<text x="578" y="305" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">line_detect</text>
+<text x="578" y="328" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="598" y="328" font-size="13.5" fill="#37474f">borders＋line_index（按墨柱找列）</text>
+<rect x="566" y="344" width="290" height="82" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="578" y="373" font-size="17" font-weight="bold" fill="#212121">free</text>
+<text x="578" y="395" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">block_detect</text>
+<text x="578" y="418" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="598" y="418" font-size="13.5" fill="#37474f">layout_blocks 分块</text>
+<rect x="888" y="164" width="278" height="105" rx="10" fill="#fce4ec" stroke="#ad1457" stroke-width="1.6"/>
+<text x="900" y="193" font-size="17" font-weight="bold" fill="#212121">闸 border_detect_gate</text>
+<text x="900" y="215" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">print 为 line_detect_gate</text>
+<text x="900" y="238" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="920" y="238" font-size="13.5" fill="#37474f">*_gate_manifest</text>
+<text x="920" y="257" font-size="13.5" fill="#37474f">页型、列数、界行跑飞、缺框</text>
+<rect x="1226" y="150" width="250" height="105" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="1238" y="179" font-size="17" font-weight="bold" fill="#212121">1c 印章</text>
+<rect x="1404" y="160" width="64" height="20" rx="10" fill="#eeeeee"/><text x="1436.0" y="175" font-size="12.5" fill="#616161" text-anchor="middle">grid</text>
+<text x="1238" y="201" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">seal_detect</text>
+<text x="1238" y="224" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="1258" y="224" font-size="13.5" fill="#37474f">raw_page · borders</text>
+<text x="1238" y="243" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="1258" y="243" font-size="13.5" fill="#37474f">seals 每方印的类别与外框</text>
+<rect x="100" y="538" width="225" height="124" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="112" y="567" font-size="17" font-weight="bold" fill="#212121">2a 拉直</text>
+<text x="112" y="589" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">column_warp</text>
+<text x="112" y="612" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="132" y="612" font-size="13.5" fill="#37474f">raw_page · borders · 版面闸</text>
+<text x="112" y="631" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="132" y="631" font-size="13.5" fill="#37474f">column_windows</text>
+<text x="132" y="650" font-size="13.5" fill="#37474f">column_raw 列图</text>
+<rect x="345" y="538" width="225" height="124" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="357" y="567" font-size="17" font-weight="bold" fill="#212121">2b 字带左右边</text>
+<text x="357" y="589" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">column_band</text>
+<text x="357" y="612" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="377" y="612" font-size="13.5" fill="#37474f">column_raw</text>
+<text x="357" y="631" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="377" y="631" font-size="13.5" fill="#37474f">column_bands</text>
+<text x="377" y="650" font-size="13.5" fill="#37474f">column_banded 抹界行</text>
+<rect x="590" y="538" width="225" height="124" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="602" y="567" font-size="17" font-weight="bold" fill="#212121">2c 列端字</text>
+<text x="602" y="589" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">column_end</text>
+<text x="602" y="612" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="622" y="612" font-size="13.5" fill="#37474f">column_banded · bands</text>
+<text x="602" y="631" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="622" y="631" font-size="13.5" fill="#37474f">column_ends</text>
+<text x="622" y="650" font-size="13.5" fill="#37474f">column_image 抹上下框</text>
+<rect x="835" y="538" width="225" height="124" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="847" y="567" font-size="17" font-weight="bold" fill="#212121">列几何</text>
+<text x="847" y="589" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">column_geometry</text>
+<text x="847" y="612" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="867" y="612" font-size="13.5" fill="#37474f">2a–2c 产物</text>
+<text x="847" y="631" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="867" y="631" font-size="13.5" fill="#37474f">column_geometry</text>
+<text x="867" y="650" font-size="13.5" fill="#37474f">文字带·字距·不切列</text>
+<rect x="1080" y="538" width="225" height="127" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="1092" y="567" font-size="17" font-weight="bold" fill="#212121">2d 字间切分</text>
+<text x="1092" y="589" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">row_segment</text>
+<text x="1092" y="612" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="1112" y="612" font-size="13.5" fill="#37474f">column_image · geometry · seals</text>
+<text x="1092" y="631" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="1112" y="631" font-size="13.5" fill="#37474f">cells 字格＋类型＋读序</text>
+<rect x="1090" y="639" width="42" height="19" rx="9.5" fill="#e65100"/><text x="1111.0" y="653" font-size="12.5" fill="#fff" text-anchor="middle">模型</text>
+<rect x="1138" y="639" width="112" height="19" rx="9.5" fill="#546e7a"/><text x="1194.0" y="653" font-size="12.5" fill="#fff" text-anchor="middle">配置与书仓代码</text>
+<rect x="100" y="736" width="225" height="104" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="112" y="765" font-size="17" font-weight="bold" fill="#212121">2a 裁列</text>
+<text x="112" y="787" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">column_crop</text>
+<text x="112" y="810" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="132" y="810" font-size="13.5" fill="#37474f">raw_page · borders · line_index</text>
+<text x="112" y="829" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="132" y="829" font-size="13.5" fill="#37474f">column_windows · column_image</text>
+<rect x="1080" y="736" width="225" height="104" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="1092" y="765" font-size="17" font-weight="bold" fill="#212121">2d 墨段切字</text>
+<text x="1092" y="787" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">row_segment_runs</text>
+<text x="1092" y="810" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="1112" y="810" font-size="13.5" fill="#37474f">column_image · line_index</text>
+<text x="1092" y="829" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="1112" y="829" font-size="13.5" fill="#37474f">cells</text>
+<rect x="100" y="886" width="225" height="104" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="112" y="915" font-size="17" font-weight="bold" fill="#212121">2a 块内找列</text>
+<text x="112" y="937" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">column_trace</text>
+<text x="112" y="960" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="132" y="960" font-size="13.5" fill="#37474f">raw_page · layout_blocks</text>
+<text x="112" y="979" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="132" y="979" font-size="13.5" fill="#37474f">free_columns 弯缝列</text>
+<rect x="345" y="886" width="225" height="126" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="357" y="915" font-size="17" font-weight="bold" fill="#212121">列内识别行（可选）</text>
+<text x="357" y="937" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">line_ocr</text>
+<text x="357" y="960" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="377" y="960" font-size="13.5" fill="#37474f">free_columns</text>
+<text x="357" y="979" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="377" y="979" font-size="13.5" fill="#37474f">free_ocr_lines</text>
+<rect x="355" y="986" width="42" height="19" rx="9.5" fill="#e65100"/><text x="376.0" y="1000" font-size="12.5" fill="#fff" text-anchor="middle">模型</text>
+<rect x="835" y="886" width="225" height="104" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="847" y="915" font-size="17" font-weight="bold" fill="#212121">2d 列内切字</text>
+<text x="847" y="937" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">cell_cut</text>
+<text x="847" y="960" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="867" y="960" font-size="13.5" fill="#37474f">free_columns · ocr_lines</text>
+<text x="847" y="979" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="867" y="979" font-size="13.5" fill="#37474f">free_cells 大字／小注</text>
+<rect x="1080" y="886" width="225" height="126" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="1092" y="915" font-size="17" font-weight="bold" fill="#212121">2d′ 转标准字格</text>
+<text x="1092" y="937" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">free_to_cells</text>
+<text x="1092" y="960" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="1112" y="960" font-size="13.5" fill="#37474f">free_cells</text>
+<text x="1092" y="979" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="1112" y="979" font-size="13.5" fill="#37474f">cells · column_windows</text>
+<text x="1112" y="998" font-size="13.5" fill="#37474f">column_image（列图坐标）</text>
+<rect x="1360" y="674" width="236" height="162" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="1372" y="703" font-size="17" font-weight="bold" fill="#212121">2e 字框压缩</text>
+<text x="1372" y="725" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">cell_shrink</text>
+<text x="1372" y="748" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="1392" y="748" font-size="13.5" fill="#37474f">cells · column_image</text>
+<text x="1392" y="767" font-size="13.5" fill="#37474f">column_bands/ends · seals</text>
+<text x="1372" y="786" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="1392" y="786" font-size="13.5" fill="#37474f">char_index 紧框＋flags</text>
+<text x="1392" y="805" font-size="13.5" fill="#37474f">char_patch 字块图</text>
+<text x="1372" y="824" font-size="13" fill="#757575">各版式共用</text>
+<rect x="1632" y="690" width="232" height="124" rx="10" fill="#fce4ec" stroke="#ad1457" stroke-width="1.6"/>
+<text x="1644" y="719" font-size="17" font-weight="bold" fill="#212121">闸 cut_gate</text>
+<text x="1644" y="741" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">挂 2e 出口，永远最后</text>
+<text x="1644" y="764" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="1664" y="764" font-size="13.5" fill="#37474f">2a–2e 全部产物</text>
+<text x="1644" y="783" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="1664" y="783" font-size="13.5" fill="#37474f">gate_manifest 裁决</text>
+<text x="1644" y="802" font-size="13" fill="#757575">只出裁决，不改产物</text>
+<rect x="82" y="1178" width="170" height="86" rx="10" fill="#efebe9" stroke="#5d4037" stroke-width="1.6"/>
+<text x="94" y="1207" font-size="17" font-weight="bold" fill="#212121">第 2 步交来</text>
+<text x="94" y="1233" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="114" y="1233" font-size="13.5" fill="#37474f">char_index</text>
+<text x="114" y="1252" font-size="13.5" fill="#37474f">char_patch</text>
+<rect x="300" y="1104" width="250" height="127" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="312" y="1133" font-size="17" font-weight="bold" fill="#212121">3a 字形库匹配</text>
+<text x="312" y="1155" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">glyph_match</text>
+<text x="312" y="1178" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="332" y="1178" font-size="13.5" fill="#37474f">char_index · char_patch</text>
+<text x="312" y="1197" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="332" y="1197" font-size="13.5" fill="#37474f">glyph_match same/unsure/diff</text>
+<rect x="310" y="1205" width="56" height="19" rx="9.5" fill="#2e7d32"/><text x="338.0" y="1219" font-size="12.5" fill="#fff" text-anchor="middle">字形库</text>
+<rect x="590" y="1104" width="250" height="127" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="602" y="1133" font-size="17" font-weight="bold" fill="#212121">3b 形近字组</text>
+<rect x="781" y="1114" width="51" height="20" rx="10" fill="#eeeeee"/><text x="806.5" y="1129" font-size="12.5" fill="#616161" text-anchor="middle">缺省关</text>
+<text x="602" y="1155" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">glyph_near</text>
+<text x="602" y="1178" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="622" y="1178" font-size="13.5" fill="#37474f">glyph_match · 字块</text>
+<text x="602" y="1197" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="622" y="1197" font-size="13.5" fill="#37474f">glyph_near 组内各字分</text>
+<rect x="600" y="1205" width="42" height="19" rx="9.5" fill="#e65100"/><text x="621.0" y="1219" font-size="12.5" fill="#fff" text-anchor="middle">模型</text>
+<rect x="648" y="1205" width="84" height="19" rx="9.5" fill="#00838f"/><text x="690.0" y="1219" font-size="12.5" fill="#fff" text-anchor="middle">字组登记表</text>
+<rect x="880" y="1104" width="250" height="127" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="892" y="1133" font-size="17" font-weight="bold" fill="#212121">3e 看图大模型</text>
+<rect x="1071" y="1114" width="51" height="20" rx="10" fill="#eeeeee"/><text x="1096.5" y="1129" font-size="12.5" fill="#616161" text-anchor="middle">缺省关</text>
+<text x="892" y="1155" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">glyph_vis</text>
+<text x="892" y="1178" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="912" y="1178" font-size="13.5" fill="#37474f">glyph_match · glyph_near</text>
+<text x="892" y="1197" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="912" y="1197" font-size="13.5" fill="#37474f">glyph_vis 少数难格</text>
+<rect x="890" y="1205" width="84" height="19" rx="9.5" fill="#ad1457"/><text x="932.0" y="1219" font-size="12.5" fill="#fff" text-anchor="middle">看图大模型</text>
+<rect x="300" y="1264" width="250" height="127" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="312" y="1293" font-size="17" font-weight="bold" fill="#212121">3c 按图候选</text>
+<rect x="491" y="1274" width="51" height="20" rx="10" fill="#eeeeee"/><text x="516.5" y="1289" font-size="12.5" fill="#616161" text-anchor="middle">缺省关</text>
+<text x="312" y="1315" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">glyph_candidate</text>
+<text x="312" y="1338" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="332" y="1338" font-size="13.5" fill="#37474f">char_index · char_patch</text>
+<text x="312" y="1357" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="332" y="1357" font-size="13.5" fill="#37474f">glyph_candidate 前 50</text>
+<rect x="310" y="1365" width="42" height="19" rx="9.5" fill="#e65100"/><text x="331.0" y="1379" font-size="12.5" fill="#fff" text-anchor="middle">模型</text>
+<rect x="590" y="1264" width="250" height="126" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="602" y="1293" font-size="17" font-weight="bold" fill="#212121">3d 其他特征</text>
+<rect x="781" y="1274" width="51" height="20" rx="10" fill="#eeeeee"/><text x="806.5" y="1289" font-size="12.5" fill="#616161" text-anchor="middle">缺省关</text>
+<text x="602" y="1315" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">cell_traits</text>
+<text x="602" y="1338" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="622" y="1338" font-size="13.5" fill="#37474f">字块 · raw_page · cells</text>
+<text x="602" y="1357" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="622" y="1357" font-size="13.5" fill="#37474f">cell_traits 切坏/残线/污点…</text>
+<rect x="880" y="1264" width="250" height="127" rx="10" fill="#fafafa" stroke="#9e9e9e" stroke-width="1.6" stroke-dasharray="5,4"/>
+<text x="892" y="1293" font-size="17" font-weight="bold" fill="#212121">（旧）生僻字候选</text>
+<rect x="1071" y="1274" width="51" height="20" rx="10" fill="#eeeeee"/><text x="1096.5" y="1289" font-size="12.5" fill="#616161" text-anchor="middle">退役中</text>
+<text x="892" y="1315" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">rare_candidates</text>
+<text x="892" y="1338" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="912" y="1338" font-size="13.5" fill="#37474f">char_index · char_patch</text>
+<text x="892" y="1357" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="912" y="1357" font-size="13.5" fill="#37474f">rare_candidates</text>
+<rect x="890" y="1365" width="42" height="19" rx="9.5" fill="#e65100"/><text x="911.0" y="1379" font-size="12.5" fill="#fff" text-anchor="middle">模型</text>
+<rect x="1200" y="1148" width="280" height="190" rx="10" fill="#fff8e1" stroke="#f9a825" stroke-width="2.4"/>
+<text x="1212" y="1177" font-size="17" font-weight="bold" fill="#212121">识字收尾</text>
+<text x="1212" y="1199" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">glyph_analyzer</text>
+<text x="1212" y="1222" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="1232" y="1222" font-size="13.5" fill="#37474f">3a–3e</text>
+<text x="1212" y="1241" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="1232" y="1241" font-size="13.5" fill="#37474f">glyph_analyzer</text>
+<text x="1232" y="1260" font-size="13.5" fill="#37474f">每格 cands（字＋p＋证据）</text>
+<text x="1212" y="1279" font-size="13" fill="#757575">第 4 步只读它；各路互不投票</text>
+<rect x="82" y="1562" width="170" height="105" rx="10" fill="#efebe9" stroke="#5d4037" stroke-width="1.6"/>
+<text x="94" y="1591" font-size="17" font-weight="bold" fill="#212121">第 3 步交来</text>
+<text x="94" y="1617" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="114" y="1617" font-size="13.5" fill="#37474f">glyph_match</text>
+<text x="114" y="1636" font-size="13.5" fill="#37474f">glyph_analyzer</text>
+<text x="114" y="1655" font-size="13.5" fill="#37474f">glyph_near</text>
+<rect x="300" y="1488" width="250" height="127" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="312" y="1517" font-size="17" font-weight="bold" fill="#212121">4a 参照对位</text>
+<text x="312" y="1539" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">align_ref</text>
+<text x="312" y="1562" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="332" y="1562" font-size="13.5" fill="#37474f">glyph_match · cells</text>
+<text x="312" y="1581" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="332" y="1581" font-size="13.5" fill="#37474f">align_ref 每格整理本字</text>
+<rect x="310" y="1589" width="56" height="19" rx="9.5" fill="#6a1b9a"/><text x="338.0" y="1603" font-size="12.5" fill="#fff" text-anchor="middle">参校本</text>
+<rect x="372" y="1589" width="42" height="19" rx="9.5" fill="#1565c0"/><text x="393.0" y="1603" font-size="12.5" fill="#fff" text-anchor="middle">语料</text>
+<rect x="590" y="1488" width="250" height="127" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="602" y="1517" font-size="17" font-weight="bold" fill="#212121">4b 上下文·门槛</text>
+<text x="602" y="1539" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">context_decide</text>
+<text x="602" y="1562" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="622" y="1562" font-size="13.5" fill="#37474f">glyph_match</text>
+<text x="602" y="1581" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="622" y="1581" font-size="13.5" fill="#37474f">context_decision 首选</text>
+<rect x="600" y="1589" width="42" height="19" rx="9.5" fill="#1565c0"/><text x="621.0" y="1603" font-size="12.5" fill="#fff" text-anchor="middle">语料</text>
+<rect x="880" y="1488" width="250" height="127" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="892" y="1517" font-size="17" font-weight="bold" fill="#212121">4b 上下文·填空排序</text>
+<rect x="1071" y="1498" width="51" height="20" rx="10" fill="#eeeeee"/><text x="1096.5" y="1513" font-size="12.5" fill="#616161" text-anchor="middle">缺省关</text>
+<text x="892" y="1539" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">context_rank</text>
+<text x="892" y="1562" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="912" y="1562" font-size="13.5" fill="#37474f">glyph_match · analyzer</text>
+<text x="892" y="1581" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="912" y="1581" font-size="13.5" fill="#37474f">context_rank 重排</text>
+<rect x="890" y="1589" width="42" height="19" rx="9.5" fill="#e65100"/><text x="911.0" y="1603" font-size="12.5" fill="#fff" text-anchor="middle">模型</text>
+<rect x="300" y="1648" width="250" height="126" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="312" y="1677" font-size="17" font-weight="bold" fill="#212121">4c 格况</text>
+<rect x="491" y="1658" width="51" height="20" rx="10" fill="#eeeeee"/><text x="516.5" y="1673" font-size="12.5" fill="#616161" text-anchor="middle">缺省关</text>
+<text x="312" y="1699" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">cell_state</text>
+<text x="312" y="1722" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="332" y="1722" font-size="13.5" fill="#37474f">align_ref · char_index · seals</text>
+<text x="312" y="1741" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="332" y="1741" font-size="13.5" fill="#37474f">cell_state 有字/空白/印章/切坏</text>
+<rect x="590" y="1648" width="250" height="127" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="602" y="1677" font-size="17" font-weight="bold" fill="#212121">4d 字组</text>
+<rect x="781" y="1658" width="51" height="20" rx="10" fill="#eeeeee"/><text x="806.5" y="1673" font-size="12.5" fill="#616161" text-anchor="middle">缺省关</text>
+<text x="602" y="1699" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">group_decision</text>
+<text x="602" y="1722" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="622" y="1722" font-size="13.5" fill="#37474f">align_ref · glyph_near</text>
+<text x="602" y="1741" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="622" y="1741" font-size="13.5" fill="#37474f">group_decision 原料</text>
+<rect x="600" y="1749" width="84" height="19" rx="9.5" fill="#00838f"/><text x="642.0" y="1763" font-size="12.5" fill="#fff" text-anchor="middle">字组登记表</text>
+<rect x="1200" y="1502" width="280" height="212" rx="10" fill="#fff8e1" stroke="#f9a825" stroke-width="2.4"/>
+<text x="1212" y="1531" font-size="17" font-weight="bold" fill="#212121">定字收尾</text>
+<text x="1212" y="1553" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">char_decide（旧 seed_admit）</text>
+<text x="1212" y="1576" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="1232" y="1576" font-size="13.5" fill="#37474f">4a–4d · glyph_analyzer</text>
+<text x="1212" y="1595" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="1232" y="1595" font-size="13.5" fill="#37474f">char_decide</text>
+<text x="1232" y="1614" font-size="13.5" fill="#37474f">自动放行（通道）</text>
+<text x="1232" y="1633" font-size="13.5" fill="#37474f">落人审（pending_reason）</text>
+<rect x="1210" y="1688" width="42" height="19" rx="9.5" fill="#c62828"/><text x="1231.0" y="1702" font-size="12.5" fill="#fff" text-anchor="middle">人裁</text>
+<rect x="1258" y="1688" width="56" height="19" rx="9.5" fill="#6a1b9a"/><text x="1286.0" y="1702" font-size="12.5" fill="#fff" text-anchor="middle">参校本</text>
+<rect x="1320" y="1688" width="84" height="19" rx="9.5" fill="#00838f"/><text x="1362.0" y="1702" font-size="12.5" fill="#fff" text-anchor="middle">字组登记表</text>
+<rect x="1520" y="1502" width="250" height="124" rx="10" fill="#fce4ec" stroke="#ad1457" stroke-width="1.6"/>
+<text x="1532" y="1531" font-size="17" font-weight="bold" fill="#212121">gate decide_gate</text>
+<text x="1532" y="1553" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">挂收尾出口，永远最后</text>
+<text x="1532" y="1576" font-size="13" font-weight="bold" fill="#455a64">入</text>
+<text x="1552" y="1576" font-size="13.5" fill="#37474f">第 4 步全部产物</text>
+<text x="1532" y="1595" font-size="13" font-weight="bold" fill="#1b5e20">出</text>
+<text x="1552" y="1595" font-size="13.5" fill="#37474f">decide_gate fail/flag 清单</text>
+<text x="1532" y="1614" font-size="13" fill="#757575">只检测，不改格、不挡步</text>
+<rect x="1180" y="1870" width="170" height="74" rx="10" fill="#eceff1" stroke="#455a64" stroke-width="1.6" stroke-dasharray="6,4"/>
+<text x="1192" y="1899" font-size="17" font-weight="bold" fill="#212121">自动放行</text>
+<text x="1192" y="1925" font-size="13" fill="#757575">直接进库</text>
+<rect x="1380" y="1870" width="200" height="92" rx="10" fill="#eceff1" stroke="#455a64" stroke-width="1.6" stroke-dasharray="6,4"/>
+<text x="1392" y="1899" font-size="17" font-weight="bold" fill="#212121">人审</text>
+<text x="1392" y="1921" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">manager 2b–2d／第 4 步</text>
+<text x="1392" y="1944" font-size="13" fill="#757575">落人审的格</text>
+<rect x="820" y="1870" width="320" height="92" rx="10" fill="#eceff1" stroke="#455a64" stroke-width="1.6" stroke-dasharray="6,4"/>
+<text x="832" y="1899" font-size="17" font-weight="bold" fill="#212121">裁定事件入库 → 中心库</text>
+<text x="832" y="1925" font-size="13" fill="#757575">feedback/events（人裁，按 u 绑格）</text>
+<text x="832" y="1944" font-size="13" fill="#757575">glyph_store（字形库长出新字）</text>
+<rect x="300" y="1870" width="300" height="92" rx="10" fill="#eceff1" stroke="#455a64" stroke-width="1.6" stroke-dasharray="6,4"/>
+<text x="312" y="1899" font-size="17" font-weight="bold" fill="#212121">排版输出（manager 第 5 步）</text>
+<text x="312" y="1921" font-size="13.5" font-family="'DejaVu Sans Mono',Menlo,Consolas,monospace" fill="#546e7a">guji output export</text>
+<text x="312" y="1944" font-size="13" fill="#757575">逐字文本、guji-format</text>
+<rect x="888" y="336" width="278" height="108" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="900" y="365" font-size="17" font-weight="bold" fill="#212121"></text>
+<text x="900" y="391" font-size="13" fill="#757575">1b 入：raw_page、页型表、</text>
+<text x="900" y="410" font-size="13" fill="#757575">册先验（frame_height 等）</text>
+<rect x="898" y="418" width="112" height="19" rx="9.5" fill="#546e7a"/><text x="954.0" y="432" font-size="12.5" fill="#fff" text-anchor="middle">配置与书仓代码</text>
+<rect x="1922" y="100" width="302" height="1886" rx="14" fill="#fafafa" stroke="#b0bec5"/>
+<text x="1938" y="134" font-size="20" font-weight="bold" fill="#263238">外部资源从哪接进来</text>
+<rect x="1938" y="164" width="44" height="22" rx="11" fill="#5d4037"/><text x="1946" y="180" font-size="14" fill="#fff">原图</text>
+<text x="1940" y="205" font-size="13" fill="#455a64">guji-workspace 书仓（git 只放原图）／</text>
+<text x="1940" y="224" font-size="13" fill="#455a64">R2</text>
+<text x="1940" y="243" font-size="13" fill="#5d4037" font-weight="bold">→ 1a 1b 1c 2a</text>
+<rect x="1938" y="265" width="114" height="22" rx="11" fill="#546e7a"/><text x="1946" y="281" font-size="14" fill="#fff">配置与书仓代码</text>
+<text x="1940" y="306" font-size="13" fill="#455a64">中心库 config：全局＜组＜书＜册＜运行；</text>
+<text x="1940" y="325" font-size="13" fill="#455a64">书仓 code/（k&lt;N&gt;）；人定切分</text>
+<text x="1940" y="344" font-size="13" fill="#546e7a" font-weight="bold">→ 1b、2a–2d 的实现与先验，各步开关</text>
+<rect x="1938" y="366" width="58" height="22" rx="11" fill="#2e7d32"/><text x="1946" y="382" font-size="14" fill="#fff">字形库</text>
+<text x="1940" y="407" font-size="13" fill="#455a64">中心库 glyph_store，册钉 g&lt;N&gt;</text>
+<text x="1940" y="426" font-size="13" fill="#2e7d32" font-weight="bold">→ 3a；收尾铁证</text>
+<rect x="1938" y="448" width="44" height="22" rx="11" fill="#1565c0"/><text x="1946" y="464" font-size="14" fill="#fff">语料</text>
+<text x="1940" y="489" font-size="13" fill="#455a64">底库 c&lt;N&gt;（guji corpus build-base）</text>
+<text x="1940" y="508" font-size="13" fill="#1565c0" font-weight="bold">→ 4a 4b</text>
+<rect x="1938" y="530" width="58" height="22" rx="11" fill="#6a1b9a"/><text x="1946" y="546" font-size="14" fill="#fff">参校本</text>
+<text x="1940" y="571" font-size="13" fill="#455a64">册配置 references[]（四维：准确度等）</text>
+<text x="1940" y="590" font-size="13" fill="#455a64">，文本走语料</text>
+<text x="1940" y="609" font-size="13" fill="#6a1b9a" font-weight="bold">→ 4a 对位；收尾按四维派生放行参数</text>
+<rect x="1938" y="631" width="44" height="22" rx="11" fill="#e65100"/><text x="1946" y="647" font-size="14" fill="#fff">模型</text>
+<text x="1940" y="672" font-size="13" fill="#455a64">R2＋config/model-registry.json，钉 </text>
+<text x="1940" y="691" font-size="13" fill="#455a64">m&lt;N&gt;</text>
+<text x="1940" y="710" font-size="13" fill="#e65100" font-weight="bold">→ 2d 字间判官、line_ocr、3b、3c、旧生</text>
+<text x="1940" y="729" font-size="13" fill="#e65100" font-weight="bold">僻字、4b 排序</text>
+<rect x="1938" y="751" width="86" height="22" rx="11" fill="#ad1457"/><text x="1946" y="767" font-size="14" fill="#fff">看图大模型</text>
+<text x="1940" y="792" font-size="13" fill="#455a64">书配置 model；答案缓存 </text>
+<text x="1940" y="811" font-size="13" fill="#455a64">feedback/vis_glyph</text>
+<text x="1940" y="830" font-size="13" fill="#ad1457" font-weight="bold">→ 3e</text>
+<rect x="1938" y="852" width="86" height="22" rx="11" fill="#00838f"/><text x="1946" y="868" font-size="14" fill="#fff">字组登记表</text>
+<text x="1940" y="893" font-size="13" fill="#455a64">near_groups/2（形近字组）＋书级 </text>
+<text x="1940" y="912" font-size="13" fill="#455a64">handling</text>
+<text x="1940" y="931" font-size="13" fill="#00838f" font-weight="bold">→ 3b 4d 收尾</text>
+<rect x="1938" y="953" width="44" height="22" rx="11" fill="#c62828"/><text x="1946" y="969" font-size="14" fill="#fff">人裁</text>
+<text x="1940" y="994" font-size="13" fill="#455a64">manager 人审 → 裁定事件 → 中心库 </text>
+<text x="1940" y="1013" font-size="13" fill="#455a64">feedback/events（按 u 绑格）</text>
+<text x="1940" y="1032" font-size="13" fill="#c62828" font-weight="bold">→ 定字收尾 char_decide</text>
+<text x="1938" y="1060" font-size="17" font-weight="bold" fill="#263238">图例</text>
+<rect x="1940" y="1072" width="40" height="24" rx="10" fill="#ffffff" stroke="#37474f" stroke-width="1.6"/>
+<text x="1952" y="1101" font-size="17" font-weight="bold" fill="#212121"></text>
+<text x="1990" y="1089" font-size="13.5" fill="#37474f">小步（独立 Step）</text>
+<rect x="1940" y="1108" width="40" height="24" rx="10" fill="#fff8e1" stroke="#f9a825" stroke-width="2.4"/>
+<text x="1952" y="1137" font-size="17" font-weight="bold" fill="#212121"></text>
+<text x="1990" y="1125" font-size="13.5" fill="#37474f">大步收尾（唯一出口）</text>
+<rect x="1940" y="1144" width="40" height="24" rx="10" fill="#fce4ec" stroke="#ad1457" stroke-width="1.6"/>
+<text x="1952" y="1173" font-size="17" font-weight="bold" fill="#212121"></text>
+<text x="1990" y="1161" font-size="13.5" fill="#37474f">闸／gate（只检测）</text>
+<rect x="1940" y="1180" width="40" height="24" rx="10" fill="#fafafa" stroke="#9e9e9e" stroke-width="1.6" stroke-dasharray="5,4"/>
+<text x="1952" y="1209" font-size="17" font-weight="bold" fill="#212121"></text>
+<text x="1990" y="1197" font-size="13.5" fill="#37474f">退役中</text>
+<rect x="1940" y="1216" width="40" height="24" rx="10" fill="#eceff1" stroke="#455a64" stroke-width="1.6" stroke-dasharray="6,4"/>
+<text x="1952" y="1245" font-size="17" font-weight="bold" fill="#212121"></text>
+<text x="1990" y="1233" font-size="13.5" fill="#37474f">guji-manager 的步骤</text>
+<text x="1940" y="1266" font-size="13.5" fill="#37474f">「缺省关」：书／册配置</text>
+<text x="1940" y="1285" font-size="13.5" fill="#37474f">params.&lt;步&gt;.enabled 打开才跑，</text>
+<text x="1940" y="1304" font-size="13.5" fill="#37474f">关着时下游现算、产物不变</text>
+<path d="M 1940 1330 h 44" stroke="#c62828" stroke-width="2" stroke-dasharray="7,5" marker-end="url(#ah-c62828)"/><text x="1992" y="1335" font-size="13.5" fill="#37474f">回流（下一轮重跑时读）</text>
+</svg>
