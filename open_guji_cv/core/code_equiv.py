@@ -724,6 +724,8 @@ _READ3C_1128 = ('read_3c 开关（第四步名次类读口 5-b↔3c，缺省关�
 
 _SOLO5B_3C_1128 = ('solo_5b_cov 并入 read_3c（按图首位读 3c 余弦首位；read_3c 缺省关、关时不进参数 dump、solo_5b_decide 判据不变）：殿本 vol01 small 54 页（--pages 1,4,7,…,194 每三页取一，align_ref→char_decide，GUJI_CORPUS_DRIFT=warn）任务库 #18366（新 cv 39829f8）对 #18352（旧 dev cb53bcf；#2079 关时与 cb53bcf 逐字节同已证）align_ref／context_decide／seed_admit／char_decide／decide_gate 产物逐页 sha256 全同（A7 后半 1/5，CV4 2026-11-28）')
 
+_FLOW_SOLVER_1128 = ('4d 清理（CV3 2026-11-28，CV4 提议）：3b 加 flow_solver.<解法>（group_flow 只看图的解法 ids／bars／yr_bars／ss_bars／rr_img 逐个包成 3b 方法，缺省没有书配置用它）。near_methods 包根只多 import 一个模块、METHODS 并进五个新名字，已有方法的代码一字不动；四步（glyph_near、glyph_analyzer、glyph_vis、group_decision）只在 code_deps 里 near_methods 那串后加 near_methods.flow_solver，运行逻辑不变——没配 flow_solver.* 的书产物逐字节不变按构造成立；near_methods 经 SPLITS（块表加 flow_solver）合回旧哈希，37 步 code_hash 与 origin/dev 逐位相同')
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.page_survey",
           new="97e54ab117a488a226cb87bf8ecb6e7dcdfc29f810e6b0138e0be0acb526268a",
@@ -3238,6 +3240,27 @@ ENTRIES: tuple[Equiv, ...] = (
           new="54ec1d52990afe1dab72d3bf583cbb773ecb1b9aa9f9530e0ee8d45a795e3036",
           old="c3744c75872b13cf3fbbc21c150125afdbc4b1857a2bdd35c5126863813d9e77",
           evidence=_SOLO5B_3C_1128),
+    # 4d 清理：3b 加 flow_solver.<解法>（CV3 2026-11-28），见 _FLOW_SOLVER_1128
+    Equiv(module='open_guji_cv.groups.near_methods',
+          new='33581b052092d5fba754e92d857325ab1309dea6c844916e79d09a9052ee147c',
+          old='3bea586c86d2cfc3cf771d4540078d97d37f3444781f4fa07722d477051ff311',
+          evidence=_FLOW_SOLVER_1128),
+    Equiv(module='open_guji_cv.steps.glyph_near',
+          new='b4c7c4c94b8626bdfb439c271385a7fc872b12b404539bc07fbd162bb3229d3d',
+          old='b9d0bdaae510d0867217f0b9a4f39fd1e41a55d6c8138379f417066645cd3ae6',
+          evidence=_FLOW_SOLVER_1128),
+    Equiv(module='open_guji_cv.steps.glyph_analyzer',
+          new='b1c55be7c11f7cd372b15ab2edf05c0644528e0e0c5eaabc75c594cc5544fe51',
+          old='8b183226d9cf4e1e654a93ca870e3693b75fe7e0238a4ce34ca309e93aee4b5a',
+          evidence=_FLOW_SOLVER_1128),
+    Equiv(module='open_guji_cv.steps.glyph_vis',
+          new='b817fa8098086dbab8c698c38f716117a379124fee3645dae2e7799524f52ca8',
+          old='9b02962b10247767e7bf45803f8ea9c730d4ff959e942fa922de1913ae5d38c8',
+          evidence=_FLOW_SOLVER_1128),
+    Equiv(module='open_guji_cv.steps.group_decision',
+          new='abec737b29317dfa090d85072e50f10bc2b04b95ab2001bb1aa6054fee15c3f4',
+          old='597765c80f3dc7b11ff370aafe9145700e36a658f6c767d44821c6956de84e23',
+          evidence=_FLOW_SOLVER_1128),
 )
 
 
@@ -3322,7 +3345,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("open_guji_cv.groups.near_methods.near_knn", "6ee37e47c9375d1e9b25b0a820d2b9f950f434cb758e8699b52368c984c61708"),
         ("open_guji_cv.groups.near_methods.stroke_veto", "f86ddb4452ba68b5a5f38116ddb398c24b1620575272617433ec63d61ce8eeab"),
         ("open_guji_cv.groups.near_methods.flow_shape", "ad7e2fa8747a6baf3d345f3e18a5f10fec7ab27fc3f3e3c804200fa0b7dfa8bb"),
-        ("open_guji_cv.groups.near_methods.pair_clf", "b0f0fe6719e48640ecaf3381df99d5156275205b3bf38ca8237056783bfd3045"),)),
+        ("open_guji_cv.groups.near_methods.pair_clf", "b0f0fe6719e48640ecaf3381df99d5156275205b3bf38ca8237056783bfd3045"),
+        # 4d 清理（CV3 2026-11-28）：新加的 flow_solver 一块（flow_solver.<解法> 五个方法），没书配它时不影响产物，见 _FLOW_SOLVER_1128
+        ("open_guji_cv.groups.near_methods.flow_solver", "1333d6a2b845a4b8a784ef6311367966cfd1901748d0ab80f7134f481345b4cb"),)),
     # 2026-11-28 vis3 影子（CV4，cv #2042）：seed_admit 新加 code_dep seed_admit_vis3（缺省关的影子读口，只写 evidence.vis3_shadow），
     # 同时 seed_admit_params 加缺省 false 的 vis3_shadow（不进参数 dump）。两块都还是这一版时合回 seed_admit_params 一项，指纹不变；
     # 证据同上面 seed_admit 那条 Equiv（char_decide 殿本 vol01 3 页与 origin/dev 逐字节相同）。
