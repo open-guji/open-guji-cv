@@ -37,7 +37,8 @@ def _advset_out(way="cov", near_bad=("q1",), var_bad=()):
 def test_registered_and_suites():
     ids = {s.id for s in B.all_specs()}
     assert {"read-3a-advset", "read-3a-damaged", "read-3b-near"} <= ids
-    assert {s.id for s in B.expand(["@read-3a"])} == {"read-3a-advset", "read-3a-damaged", "read-3a-pairs", "read-normalize"}
+    assert {s.id for s in B.expand(["@read-3a"])} == {"read-3a-advset", "read-3a-damaged", "read-3a-pairs", "read-normalize",
+                                                         "read-3a-e2e", "read-3a-nearform", "read-3a-sim"}
     s = B.get("read-3a-advset")
     assert s.gold_rel("995ejelvk0") == "glyph-match/advset-qtw" and s.gold_rel("99k3i35yww") is None
     assert B.get("read-3a-damaged").gold_rel("995ejelvk0") is None        # 全唐文没有残损集 → no_gold
@@ -213,3 +214,63 @@ def test_vis_score(tmp_path):
     assert m["触发格"] == 4 and m["每千格触发"] == 2.0 and m["by_mark"] == {"near_abstain": 3, "near_split": 1}
     assert m["最小测试集 n"] == 3 and m["其中人裁"] == 1 and m["真字在候选里"] == 66.67 and m["待问"] == 3
     assert m["答对率"] is None
+
+
+def test_vis_score_reads_frozen_answers(tmp_path):
+    """答对率缺省读分片里冻结的 vis3e/answers.jsonl；图、提示词、候选对不上的答案不认。"""
+    import cv2
+    import numpy as np
+
+    from open_guji_cv.groups import vis_img as V
+    shard = tmp_path / "shard"
+    (shard / "b" / "01").mkdir(parents=True)
+    g = np.full((20, 20), 255, np.uint8)
+    g[5:15, 9:11] = 0
+    cv2.imwrite(str(shard / "b" / "01" / "c.png"), g)
+    rows = [{"id": f"b:01:{i}", "groups": ["zy"], "trigger": ["near_abstain"], "cands": ["之", "矣"], "truth": "之",
+             "gold": False, "img": "c.png", "in_cands": True} for i in range(3)]
+    rows.append({"_n_cells": 1000, "_groups": ["zy"]})
+    pred = tmp_path / "v.jsonl"
+    pred.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
+    base = {"img_sha": V.img_sha(g), "prompt_sha": V.prompt_sha("vis-img-1"), "cands": ["之", "矣"], "other": False}
+    ans = [{**base, "id": "b:01:0", "char": "之"}, {**base, "id": "b:01:1", "char": "矣"},
+           {**base, "id": "b:01:2", "char": "之", "cands": ["之", "乏"]}]          # 候选变了：不认
+    (shard / "vis3e").mkdir()
+    (shard / R.VIS_ANSWERS).write_text("".join(json.dumps(a, ensure_ascii=False) + "\n" for a in ans), encoding="utf-8")
+    ctx = _ctx(tmp_path, guards=[])
+    ctx.res["gold"] = str(shard)
+    m = R.vis_score(ctx, pred).metrics
+    assert m["已有答案"] == 2 and m["答案来自冻结"] == 2 and m["答案来自缓存"] == 0 and m["待问"] == 1
+    assert m["答对率"] == 50.0
+
+
+def test_lib_benches_registered_and_plan(tmp_path):
+    for i in ("read-3a-e2e", "read-3a-nearform", "read-3a-sim"):
+        s = B.get(i)
+        assert s.owner == "CV3" and "glyph_lib" in s.needs and s.plan is not None
+    sh = tmp_path / "samples" / R.E2E_SHARD[R.SHIJI]
+    sh.mkdir(parents=True)
+    (sh / "rare.jsonl").write_text("".join(json.dumps({"id": f"v2:{v}:1:1:1"}) + "\n" for v in ("01", "01", "02")),
+                                   encoding="utf-8")
+    assert B.get("read-3a-e2e").plan(tmp_path, R.SHIJI, []) == {"01": None}
+    assert B.get("read-3a-e2e").plan(tmp_path, R.SHIJI, ["07"]) == {"07": None}
+    (tmp_path / "items.jsonl").write_text(json.dumps({"id": "003:114:7:3"}) + "\n", encoding="utf-8")
+    assert B.get("read-3a-nearform").plan(tmp_path, R.QTW, []) == {"003": None}
+
+
+def test_e2e_score(tmp_path):
+    ctx = _ctx(tmp_path, book=R.SHIJI, guards=[])
+    sh = R.E2E_SHARD[R.SHIJI]
+    d = {sh: {"headline": {"n_ans": 10, "n_novel": 2, "same_prec": 0.99, "same_cov": 0.8, "same_err": 1, "rank1": 0.9,
+                           "rank5": 0.95, "auroc": 0.97, "novel_false_same_n": 0, "recall@P0.999": {"recall": 0.5}},
+              "hard_pair": {"rank1": 0.5}, "perturb": {"shift3": {"perturbed": {"rank1": 0.8}}}}}
+    pred = tmp_path / "work" / "e2e.json"
+    pred.write_text(json.dumps(d), encoding="utf-8")
+    rows = [{"id": "a", "variant": "orig", "answerable": True, "verdict": "same", "char": "之", "gold": "之"},
+            {"id": "b", "variant": "orig", "answerable": False, "verdict": "same", "char": "乎", "gold": "乏"},
+            {"id": "a", "variant": "shift3", "answerable": True, "verdict": "unsure", "char": None, "gold": "之"}]
+    (tmp_path / "work" / f"e2e-rows.{sh}.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows),
+                                                          encoding="utf-8")
+    r = R.e2e_score(ctx, pred)
+    assert r.metrics["same 精度"] == 99.0 and r.metrics["novel 误放"] == 0 and r.metrics["扰动 rank1"] == {"shift3": 80.0}
+    assert [(x["id"], x["ok"]) for x in r.items] == [("a", True), ("b", False)]

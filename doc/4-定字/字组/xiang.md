@@ -1,5 +1,11 @@
 # xiang 鄉鄕（同义；与 卿 形近）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 鄉鄕；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape flow_solver.ids pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 鄉 鄕：殿本只一种刻法，工作区 codepoints `鄉: 鄕`（sheldon 10-25 定暂归一）。
 难点是 **卿**：殿本 卿 右边也刻作 阝 样（整理本常录 〓），与 鄉 只差左边：鄉 左作 乡（三折），卿 左作 卯 的左半（一竖带钩）。

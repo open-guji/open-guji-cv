@@ -1,5 +1,11 @@
 # cuan 竄𥨥（同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 竄𥨥；类型 **同义**（`variant`）；归 `CODEPOINT_GROUPS`。
+> 3b 看图方法 `handling.methods`：**pair_clf**；文意 关、宽高 关、action `evidence`、门槛 —。
+> 第四步 group_flow 方法数组：`codepoint`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 竄 𥨥：穴 下 鼠／𥨥 的写法。殿本只一种刻法（vol21–50 整理本作 竄 送审 21 格，与已放行 竄 96、𥨥 2 格看图同一刻法；对照图 `a24/vol21-50/对照-竄𥨥.png`）。
 

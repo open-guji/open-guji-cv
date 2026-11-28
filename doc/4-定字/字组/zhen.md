@@ -1,5 +1,11 @@
 # zhen 鎭鎮（同义；与 鍾愼 等形近）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 鎭鎮；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape flow_solver.ids pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 鎭 鎮：右上 匕／十。工作区 codepoints `鎮: 鎭`（sheldon 10-24 定暂归一）。
 难点是同旁的形近字：库在 鎭 与 鍾 愼 鏤 錢 銷 鈿 … 之间 cov 差 0.01 内，整理本作 鎭 的格库首位常是它们。
