@@ -6,6 +6,7 @@ from pathlib import Path
 
 from open_guji_cv.eval import bench as B
 from open_guji_cv.eval.benches import cands as C
+from open_guji_cv.eval.benches.read import SHIJI, SIKU
 
 
 def _x(i, layer="A", r_cand=1, r_full=1, r_rare=None, r_chain=None, r_img=None, **kw):
@@ -22,15 +23,15 @@ def _pred(tmp_path: Path, per: list[dict]) -> tuple[Path, B.BenchCtx]:
     (p / "per.json").write_text(json.dumps(per), encoding="utf-8")
     (p / "meta.json").write_text(json.dumps({"n_rows": len(per), "nonchar": {"B:seg": 2}, "emb": "emb-x", "lm": "lm@y", "w": 0.005}),
                                  encoding="utf-8")
-    return p, B.BenchCtx("988g3f0wsu", [], tmp_path, {})
+    return p, B.BenchCtx(SHIJI, [], tmp_path, {})
 
 
 def test_registered_with_ids_and_books():
     for bid in ("read-3c-cands", "decide-4b-ctx"):
         s = B.get(bid)
         assert s.owner == "CV3" and s.needs == ("gold", "torch")
-        assert s.gold_rel("siku-zongmu") == "char-candidates" and s.gold_rel("99k3i35yww") is None
-    assert C.ITEM_BOOK["siku-zongmu"] == "96mid1ogzk"      # 框架用工作区 id，测试集记的是书 id
+        assert s.gold_rel(SIKU) == "char-candidates" and s.gold_rel("99k3i35yww") is None
+    assert C.ITEM_BOOK[SIKU] == "96mid1ogzk"      # 书 id 全仓统一（殿本不再用工作区名）
 
 
 def test_3c_recall_by_layer_and_items(tmp_path):
@@ -68,3 +69,15 @@ def test_4b_without_context_rows_does_not_crash(tmp_path):
     pred, ctx = _pred(tmp_path, [_x(1)])
     r = C.score_4b(ctx, pred)
     assert r.metrics["n_ctx"] == 0 and r.metrics["chain_top1"] is None and r.items == []
+
+
+def test_params_override_and_reject(tmp_path):
+    base = B.BenchCtx(SHIJI, [], tmp_path, {"gold": str(tmp_path)}, args={"limit": "5"})
+    a = C._ns(base, "3c", True)
+    assert (a.topk, a.fam_top, a.fam_after, a.w, a.limit, a.book) == (None, None, None, 0.005, 5, SHIJI)
+    ab = B.BenchCtx(SIKU, [], tmp_path, {"gold": str(tmp_path)}, params={"fam_top": 0, "w": 0.01, "topk": 30})
+    b = C._ns(ab, "3c,4b", False)
+    assert (b.fam_top, b.topk, b.w, b.book) == (0, 30, 0.01, "96mid1ogzk")
+    import pytest
+    with pytest.raises(ValueError):
+        C._ns(B.BenchCtx(SHIJI, [], tmp_path, {"gold": str(tmp_path)}, params={"nope": 1}), "3c", True)

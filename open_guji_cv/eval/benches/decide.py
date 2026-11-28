@@ -6,6 +6,8 @@
 金标取 small＋large 两个集，`set` 不起作用）。
 
 结果里除收尾口径外按子步分节：a4（对位）、b4（上下文）、c4（格况）、d4（字组），键前缀即节名；错因位置计数在 `errloc`。
+`--arg d4=trace|compare`（只对 frozen small／large）加「d4 证据一致」一节，键前缀 `d4_ev_`：现役（读 3b）与参照（本地现算）的逐格一致率、
+本地现算占比（按方法，再按没触发／备选列／版本不符／没有 3b 产物细分）、证据缺失率；口径见 `decide_bench/d4_evidence.py`。
 `--arg set=rough`：并入原 rough_bench（粗校基准，dataset rough-bench，只有殿本 vol04–10），评分口径仍是 manager `exp.rough_bench`；
 `wrong_admit` 在这个集里指**新增错放**（比冻结基线或 A/B 的 A 多出的有标签错放），送审率比基线高 0.2 个百分点以上算回归；旧入口
 `scripts/eval_rough_bench.py` 留作别名。同模块还登记 `decide-gate`（decide_gate 的检出率与误报率）。
@@ -76,16 +78,34 @@ def _vols(ctx: BenchCtx) -> list[str]:
     return _book_vols(_shard(ctx), ctx.book, ctx.vols)
 
 
-def _env() -> dict:
-    return {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}
+def _env(extra: dict | None = None) -> dict:
+    return {**{k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}, **(extra or {})}
+
+
+D4_REF_PARAMS = {"char_decide": {"group_flow_near_from_3b": []}}      # d4=compare 的参照 A：看图方法判法结果全部本地现算
+
+
+def _d4(ctx: BenchCtx) -> str:
+    """`--arg d4=` ：空＝不做；`trace`＝只追踪判法结果来源（本地现算占比、证据缺失）；`compare`＝再跑一遍参照（全本地现算）做逐格一致。"""
+    v = ctx.args.get("d4", "")
+    if v not in ("", "trace", "compare"):
+        raise ValueError("decide 的 d4 只有 trace｜compare")
+    return v
+
+
+def _d4_env(ctx: BenchCtx) -> dict:
+    """追踪垫片（`decide_bench/d4_trace/sitecustomize.py`）进子进程的 PYTHONPATH，追踪文件写 work/d4-trace.jsonl。"""
+    shim = Path(__file__).resolve().parents[1] / "decide_bench" / "d4_trace"
+    py = os.environ.get("PYTHONPATH")
+    return {"GUJI_D4_TRACE": str(ctx.work / "d4-trace.jsonl"), "PYTHONPATH": f"{shim}{os.pathsep}{py}" if py else str(shim)}
 
 
 def _guji() -> str:
     return str(Path(sys.executable).with_name("guji"))
 
 
-def _call(cmd: list, ctx: BenchCtx, log: str) -> None:
-    r = subprocess.run(cmd, env=_env(), capture_output=True, text=True, check=False)
+def _call(cmd: list, ctx: BenchCtx, log: str, env: dict | None = None) -> None:
+    r = subprocess.run(cmd, env=_env(env), capture_output=True, text=True, check=False)
     (ctx.work / log).write_text(r.stdout + "\n" + r.stderr, encoding="utf-8")
     if r.returncode:
         tail = (r.stdout[-300:] + r.stderr[-300:]).strip()
@@ -117,12 +137,17 @@ def run(ctx: BenchCtx) -> Path:
         raise LookupError("no_gold")
     cmd = [sys.executable, str(here / "run.py"), "--shard", str(_shard(ctx)), "--ws", f"{dws(ctx.book)}={ctx.res['ws']}",
            "--work", str(ctx.work), "--name", "bench", "--books", ",".join(vols), "--no-warm-check", "--guji", _guji()]
-    _call(cmd, ctx, "run.log")
+    d4 = _d4(ctx)
+    if d4 == "compare":     # P＝参照（全本地现算），Q＝现役（缺省读 3b）；打分、人裁核对都按现役 Q
+        _call(cmd + ["--params-a", json.dumps(D4_REF_PARAMS), "--params", "{}"], ctx, "run.log", _d4_env(ctx))
+        _group_check(ctx, vols, "Q")
+        return ctx.work / "bench-B.jsonl"
+    _call(cmd, ctx, "run.log", _d4_env(ctx) if d4 else None)
     _group_check(ctx, vols)
     return ctx.work / "bench-A.jsonl"
 
 
-def _group_check(ctx: BenchCtx, vols: list[str]) -> None:
+def _group_check(ctx: BenchCtx, vols: list[str], variant: str = "A") -> None:
     """d4 的「人裁核对」一节（原 manager `guji groups status` 的口径）：放行、非人裁通道、`char-groups/labels/unified.jsonl` 里有人裁字的格，
     放行字与人裁字不同记 mismatch，人裁字不在本组里记 drift（格号漂移，不算放错）。读本次产物，写 `group-check.json`；
     缺数据（没有 unified.jsonl、manager 不在环境里）就不写，score 里这几个键为 None，不假装通过。"""
@@ -133,7 +158,7 @@ def _group_check(ctx: BenchCtx, vols: list[str]) -> None:
         from guji_manager.eval import group_status as GS     # noqa: PLC0415 —— 口径在 manager，不复制
     except ImportError:
         return
-    prods = [ctx.work / "exp" / f"bench-{dws(ctx.book)}-{v}" / "A" for v in vols]
+    prods = [ctx.work / "exp" / f"bench-{dws(ctx.book)}-{v}" / variant for v in vols]
     d = GS.collect([p for p in prods if p.exists()], labels, None)
     tot: dict = {}
     mism: list = []
@@ -277,6 +302,19 @@ def _sections(rows: list[dict]) -> dict:
     }
 
 
+def _d4_section(ctx: BenchCtx) -> dict:
+    """d4 证据一致一节（`--arg d4=trace|compare`，CV4 11-28；口径与做法见 `decide_bench/d4_evidence.py`）。没开＝不出这些键。"""
+    d4 = _d4(ctx)
+    if not d4:
+        return {}
+    from ..decide_bench import d4_evidence as E
+    vols = _vols(ctx)
+    root = lambda v: ctx.work / "exp" / f"bench-{dws(ctx.book)}-{v}"       # noqa: E731
+    act = [root(v) / ("Q" if d4 == "compare" else "A") / v for v in vols]
+    ref = [root(v) / "P" / v for v in vols] if d4 == "compare" else []
+    return E.d4_metrics(ref, act, ctx.work / "d4-trace.jsonl")
+
+
 def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if ctx.args.get("set") == ROUGH:
         return _score_rough(ctx, pred)
@@ -288,7 +326,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"wrong_admit": c["放错字"], "variant_admit": c["放成异体"], "admit_rate": round(adm / n, 4),
          "review_top1_ok": round(c["拦住·首选对"] / rv, 4) if rv else None, "missing": c["缺格"],
          "missing_rate": round(c["缺格"] / n, 4),
-         "outcomes": dict(c), **_sections(rows), **group_check_metrics(pred.parent / "group-check.json")}
+         "outcomes": dict(c), **_sections(rows), **group_check_metrics(pred.parent / "group-check.json"), **_d4_section(ctx)}
     items = [{"id": r["id"], "ok": r["outcome"] in OK, "outcome": r["outcome"], "algo": r.get("algo"),
               "truth": r.get("truth"), "rule": r.get("rule"), "errloc": r.get("errloc"),
               **({"cmp_skip": True} if r["outcome"] == "缺格" else {})} for r in rows]
@@ -312,4 +350,6 @@ register(BenchSpec(
     guards=(Guard("wrong_admit", "max", 0), Guard("missing_rate", "max", 0.01), Guard("flip_worse", "max", 0)),
     suites=("decide",),
     item_key="id", item_ok="ok", plan=plan,
-    args={"set": "small｜large｜rough（缺省 small；rough＝粗校基准，只有殿本，wrong_admit＝新增错放）", "layer": "frozen｜dyn（缺省 frozen；dyn 取现行 main 包，金标 small＋large）"}))
+    args={"set": "small｜large｜rough（缺省 small；rough＝粗校基准，只有殿本，wrong_admit＝新增错放）", "layer": "frozen｜dyn（缺省 frozen；dyn 取现行 main 包，金标 small＋large）",
+          "d4": "trace｜compare（只对 frozen 的 small／large：trace＝追踪看图判法结果的来源，出本地现算占比与证据缺失；compare＝再跑参照"
+                "（group_flow_near_from_3b 清空，全本地现算）出逐格一致率；键前缀 d4_ev_）"}))
