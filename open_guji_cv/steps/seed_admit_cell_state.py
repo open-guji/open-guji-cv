@@ -45,9 +45,9 @@ def _jiazhu_uneven_pass(ctx: RunContext, page: int, out: list, mmap: dict | None
     `evidence.seg_kind=jiazhu_uneven`（待审归 seg_defect，细分 jiazhu_uneven，review/reasons.py，A31 11-04 定）。
     已放行、且放行字＝字形库首选＝整理本字（三者一致，图上有字形证据）的格不降（第 10 轮整列送审 8 列 276 格、其中 210 格三者一致，11-04 收窄）。
     没有这面列旗（开关关、别的书）时什么都不做。备选格网（alt_columns）的列旗一并认：换了列的格也送审。人裁不动。
-    `spans`：4c `cell_state` 产物里存的列旗（`jiazhu_uneven_spans` 的结果）；不给就现算。"""
+    `spans`：4c `cell_state` 产物里存的列旗（`jiazhu_uneven_spans` 的结果；2026-11-28 起必给，不再现算）。"""
     if spans is None:
-        spans = jiazhu_uneven_spans(ctx, page)
+        raise ValueError("_jiazhu_uneven_pass 必给 spans（4c cell_state 产物）")
     if not spans:
         return 0
     n = 0
@@ -179,11 +179,9 @@ def header_formula_lines(ctx: RunContext, page: int, p: "SeedAdmitParams") -> di
 
 
 def _header_formula_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: list,
-                         lines: dict[int, str] | None = None) -> int:
+                         lines: dict[int, str]) -> int:
     """`lane_header_formula`：题列（列旗 `header_ref:<整理本行>`）整行是套语、字格数＝字数 → 未放行的格按整理本行逐字放行。→ 放行格数。
-    `lines`：4c `cell_state` 产物里存的题列（`header_formula_lines` 的结果）；不给就现算。"""
-    if lines is None:
-        lines = header_formula_lines(ctx, page, p)
+    `lines`：4c `cell_state` 产物里存的题列（`header_formula_lines` 的结果）；必给，不再现算。"""
     n = 0
     for col in out:
         line = lines.get(col.col)
@@ -503,13 +501,11 @@ def seg_box_bad(ctx: RunContext, page: int, kinds=SEG_BOX_CRITERIA) -> dict[str,
     return bad
 
 
-def _seg_box_pass(ctx: RunContext, page: int, out: list, kinds=SEG_BOX_CRITERIA,
-                  bad: dict[str, list[str]] | None = None) -> int:
+def _seg_box_pass(ctx: RunContext, page: int, out: list, kinds,
+                  bad: dict[str, list[str]]) -> int:
     """字框几何闸（只降级，`SeedAdmitParams.seg_box_check`）。→ 降级格数。碎格、框线扁条、墨点、一字劈两框、过高框一律送审：
     doubt 码 `seg_defect`（待审原因归 seg_defect），`evidence.seg_box` 记判据、能对上 SEG_KINDS 的写 `evidence.seg_kind`。人裁不动。
-    `bad`：4c `cell_state` 产物里存的判据（`seg_box_bad` 的结果）；不给就现算。"""
-    if bad is None:
-        bad = seg_box_bad(ctx, page, kinds)
+    `bad`：4c `cell_state` 产物里存的判据（`seg_box_bad` 的结果）；必给，不再现算。"""
     if not bad:
         return 0
     n = 0
@@ -576,15 +572,13 @@ def ink_mark_facts(ctx: RunContext, page: int) -> tuple[dict[str, set[str]], set
 
 
 def _ink_mark_pass(ctx: RunContext, page: int, out: list, amap: dict,
-                   facts: tuple[dict[str, set[str]], set[str]] | None = None) -> int:
+                   facts: tuple[dict[str, set[str]], set[str]] | None) -> int:
     """`SeedAdmitParams.ink_marks`：读 Step4 格旗 `ink_seal`／`ink_speck`（`cell_shrink.ink_marks`）。→ 放行格数净增（可负）。
 
     「对位无字」＝逐字对位（`amap`，align_ref）里这格没有参校本字。印（旗 `ink_seal` 或已判 `occluded`）：对位无字 → 非字放行
     （通道 seal，同 `_review_lanes_pass` coord_blank 那支的写法）；有字 → 送审 occluded。墨点（旗 `ink_speck`）：对位无字 → 非字放行
     （通道 blank_ink，同 `_blank_ink_pass`）；有字 → 送审 seg_defect。人裁、排除名单上的格不动。
-    `facts`：4c `cell_state` 产物里存的格旗（`ink_mark_facts` 的结果）；不给就现算。"""
-    if facts is None:
-        facts = ink_mark_facts(ctx, page)
+    `facts`：4c `cell_state` 产物里存的格旗（`ink_mark_facts` 的结果）；必给（None＝本页没有格旗），不再现算。"""
     if facts is None:
         return 0
     flags, half = facts

@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- MINOR（CV4 2026-11-28，Sheldon 当天定 4c／4d 缺省开，验收标准 S6「新小步缺省关」的例外）：**指纹变更：cell_state、group_decision、char_decide 起过期（Sheldon 11-28 定 4c/4d 缺省开）**。`cell_state.enabled`、`group_decision.enabled` 缺省改开，`char_decide` 的 `consumes` 加 `cell_state`、`group_decision`（必需上游，缺产物报错）；删收尾里只为「4c／4d 没跑」准备的内联现算（4c 六探测器现算、4d 字框宽高现算）与参数 `cell_state_read`；3b 看图判法本地兜底、放行格的字组复核入口保留。只重算第四步，结果应不变（史記 03 small、殿本 small／large 逐格相同，见 PR）。测试里 `tests/conftest.py` 自动补两份产物，`@pytest.mark.strict_4cd` 的测缺产物报错。
 - PATCH（11-28，CV3）：`read-3a-e2e`、`read-3a-nearform`、`read-3a-sim` cost 改 light（执行机实跑各 4.5–6 分钟，在 10 分钟内，CV0 核）。只动 eval／文档，指纹不变。L0。
 - PATCH（11-28，CV3）：修执行机上 `read-final` 跑崩（FileNotFoundError …/005-shiji-human/crops）：`BenchSpec` 加 `gold_extra`（除 gold 外要一并稀疏检出的测试集目录，manager 已认；与 CV2 待合的同一写法），`read-final`（加 glyph-near/bench3b）、`read-3d-traits`（加 char-candidates）、`@cands` 两个 bench 列上 char-clustering 三书人裁分片（004–007，char-candidates 的格图在里面）。不设 GUJI_DATASET_DIR、全新缓存复测 read-final 史記通过。只动 eval／tests，指纹不变。L0。
 - PATCH（11-28，CV3）：`read-final` 缺省读测试集冻结的 3b 临时校准表 `glyph-near/bench3b/calib-tmp`（dataset #130，金标未标、属临时校准），执行机上 ECE(临时表) 也算得出；`--arg calib_dir=` 可盖、给空串不用。只动 eval／tests，指纹不变。L0。
