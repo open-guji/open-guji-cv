@@ -284,3 +284,12 @@ def test_final_calib_dir_defaults_to_frozen(tmp_path):
     assert R._final_calib_dir(ctx, shard) == str(shard / R.FINAL_CALIB)
     assert R._final_calib_dir(_ctx(tmp_path, args={"calib_dir": "/x"}), shard) == "/x"
     assert R._final_calib_dir(_ctx(tmp_path, args={"calib_dir": ""}), shard) is None
+
+
+def test_final_and_traits_fetch_crop_shards():
+    """char-candidates 的格图在三书人裁分片里：干净机只稀疏检出 gold，这些分片要列进 gold_extra（11-28 执行机跑崩）。"""
+    for bid in ("read-final", "read-3d-traits"):
+        ex = set(B.get(bid).gold_extra)
+        assert set(R.RARE.values()) | set(R.RARE_FIRSTSEEN.values()) <= ex, bid
+    assert R.NEAR_SHARD in B.get("read-final").gold_extra
+    assert R.FINAL_GOLD in B.get("read-3d-traits").gold_extra

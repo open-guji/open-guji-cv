@@ -694,6 +694,9 @@ register(BenchSpec(
 
 # ------------------------------------------------------------------ 识字收尾 glyph_analyzer 整步（final）
 FINAL_GOLD = "char-candidates"
+#: char-candidates 的格图大多指向三书人裁分片里的 crops（路径相对 dataset 根）：干净机（执行机）只稀疏检出 gold，
+#: 这些要经 `gold_extra` 一并取（11-28 执行机 read-final 缺 005-shiji-human/crops 跑崩）
+FINAL_CROPS = (*RARE.values(), *RARE_FIRSTSEEN.values())
 #: 测试集 items 里的书 id（殿本框架书 id 两种写法都认）
 FINAL_ITEM_BOOK = {SIKU: SIKU, "siku-zongmu": SIKU, SHIJI: SHIJI, QTW: QTW}
 FINAL_KS = (1, 3, 10)
@@ -862,7 +865,7 @@ def final_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="read-final", title="识字收尾 glyph_analyzer 整步（未定格前 1／前 10、p 的 ECE）", steps=("glyph_analyzer",),
     owner="CV3", gold={SIKU: FINAL_GOLD, "siku-zongmu": FINAL_GOLD, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
-    needs=("gold", "torch", "config"), primary="未定格 前10", run=final_run, score=final_score, mode="run",
+    gold_extra=(*FINAL_CROPS, NEAR_SHARD), needs=("gold", "torch", "config"), primary="未定格 前10", run=final_run, score=final_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
     args={"limit": "未定格那一路只跑前 N 格（冒烟，缺省全部）", "oog": "1＝收尾按 oog_norm 开着算（P4，比 ECE 用）",
           "calib_dir": "临时校准表根（<工作区 id>/<模型相对路径>.calib.json）；缺省读测试集冻结的 glyph-near/bench3b/calib-tmp，给空串不用"}))
@@ -971,7 +974,7 @@ def traits_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="read-3d-traits", title="3d 其他特征 cell_traits（最小测试集：殿本列端尺子＋三书待审卡人裁非字格；原始分 ≥0.5 的检出／误报）",
     steps=("cell_traits",), owner="CV3", gold={SIKU: TRAITS_FEC, "siku-zongmu": TRAITS_FEC, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
-    needs=("gold",), primary="卡·误报率", run=traits_run, score=traits_score, mode="run",
+    gold_extra=(FINAL_GOLD, *FINAL_CROPS), needs=("gold",), primary="卡·误报率", run=traits_run, score=traits_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
     args={"limit": "待审卡那一路只取前 N 张（冒烟）"}))
 
