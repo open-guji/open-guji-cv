@@ -283,6 +283,7 @@ _DUMP_DROP: tuple = (
     (lambda p: list(p.group_flow_near_from_3b) == list(NEAR_FROM_3B_DEFAULT), ("group_flow_near_from_3b",)),
     (lambda p: list(p.group_flow_solver_from_3b) == list(SOLVER_FROM_3B_DEFAULT), ("group_flow_solver_from_3b",)),
     (lambda p: not p.vis3_shadow, ("vis3_shadow",)),
+    (lambda p: not p.handling_read, ("handling_read",)),
     (lambda p: not p.group_flow_hou_shape_late, ("group_flow_hou_shape_late",)),
     (lambda p: p.reference_trust == 'none', ("reference_trust",)),
     (lambda p: not p.ref_topk_follow, ("ref_topk_follow",)),
@@ -506,6 +507,7 @@ class SeedAdmitParams(BaseModel):
     group_flow_near_from_3b: list[str] = Field(default_factory=lambda: list(NEAR_FROM_3B_DEFAULT))  # 这些看图方法（rr_shape、wu_shape、hou_shape、part_shape、pair_shape、book_knn、near_knn、stroke_veto）的判法结果先读 3b `glyph_near` 的原样结论，3b 没有的格（没触发、备选切法列、读不到字块）本地现算；模型须与书级参数同一份，不同则警告、该方法退回本地现算。**缺省 8 个全开**（CV4 11-28 转缺省开，依据 decide-bench 殿本 small／large 8 方法强配回放 0 翻转）；没配 3b／没配这个方法的 4d 模型的书照旧本地现算、产物不变；写 `[]` 关、写子集只开这几个。等于缺省时不进参数 dump（书没写它的参数哈希不变）。
     group_flow_solver_from_3b: list[str] = Field(default_factory=lambda: list(SOLVER_FROM_3B_DEFAULT))  # 字组流程里只看图的解法（`flow.IMG_SOLVERS`：ids、rr_img、ry_shape、zy_strokes、bars、yr_bars、ss_bars，含 hog／Crop 那几个）先读 3b `flow_solver` 的原样结论（evidence＝trail 一行），3b 没有的格（没触发、备选切法列、取不到字块）本地现算并计数；组的模板库／判法指纹须与 3b 同一份（`flow_solver.solver_fingerprint`），不同则警告、该解法本页退回本地现算。缺省全开（CV4 11-28；3b 没配 flow_solver 的书照旧全部本地现算，产物不变）；写 `[]` 关、写子集只开这几个。等于缺省时不进参数 dump。
     vis3_shadow: bool = False  # 影子：读同页 glyph_analyzer 的 FinalRec.vis（3e glyph_vis，vis3）与现行 vis_llm 看图结论逐格对比，只写 evidence.vis3_shadow、不改放行；缺省关、关时不进参数 dump、不读产物（CV4 11-28，P1）。推荐层级：书级，仅评估时按书开（不是放行开关，不进各书册配置主分支，走实验分支或任务单 override）。
+    handling_read: bool = False   # 收尾按 4d `group_decision` 产物里的 handling 快照选证据（CV4 B1 后半，2026-11-28）：快照里各组的 `action`（evidence＝看图判法的结论只出证据、不放行不改字不降审，图像路 `IMG_SOLVERS`／`near_p` 在字组流程里不跑）、`context`（false＝字组流程不问文意、折叠组不用裁定缓存与文意）、`aspect`（false＝折叠组不用字框宽高）、`methods`（看图遍只在组 `methods` 里有它的组里生效）。快照里没有的组（书没配 `group_flow`／`fold_groups`、登记表没有）不受影响；`near_knn` 挂伪组 `_guard`、不按组，不受影响。**快照只在 4d `group_decision` 产物里（4d 缺省开、必需上游），收尾不现算**。缺省关、关时不进参数 dump，逐字节同；开时放行结果与关逐格相同才算合格（登记表初值＝现役行为，有翻转＝初值或书配置要改，先报）。
     group_flow_wu_shape: str = ""            # 嗚鳴 书级刻形判法模型（`groups.wu_shape`，缺省找 config/groups/wu_shape.json；没有＝不跑，行为不变；全唐文 11-14）。
     group_flow_hou_shape: str = ""           # 候𠋫 书级刻形判法（`groups.hou_shape`，几何量判 亻 右边第二竖长短；缺省找 config/groups/hou_shape.json；没有＝不跑，行为不变；全唐文 11-20）。
     group_flow_part_shape: str = ""          # 书级部件刻形判法模型（`groups.part_shape`，剌刺／疎踈 等差在一块部件的字对，一份文件挂多对；缺省空＝不跑，不自动找文件；全唐文 11-15）。

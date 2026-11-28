@@ -554,7 +554,8 @@ def main() -> None:
     ap.add_argument("--rows", help="test 册逐格结果（标签落在方法能分的字里的格）写到这个 jsonl（`guji bench` 翻转清单用）")
     ap.add_argument("--vis-rows", help="test 册按 3e glyph_vis 缺省参数算触发，触发格逐格写到这个 jsonl"
                                        "（`guji bench run read-3e-vis` 用；只算触发、不问模型）")
-    ap.add_argument("--oog", action="store_true", help="--final-rows 按收尾 oog_norm 开着算（校准表带 in_rate 的组 p 乘它）")
+    ap.add_argument("--oog", action=argparse.BooleanOptionalAction, default=True,
+                    help="--final-rows 按收尾 oog_norm 算（缺省开，同产线；--no-oog 关，比开关前后用）")
     ap.add_argument("--final-rows", help="test 册被触发的格过一遍收尾 glyph_analyzer.merge_cell，逐格（有标签的）写到这个 jsonl"
                                          "（`guji bench run read-final` 算收尾 p 的 ECE 用）")
     a = ap.parse_args()
@@ -622,7 +623,7 @@ def test_rows(bk: str, rows_by: dict) -> list[dict]:
     return out
 
 
-def final_rows(bk: str, st: dict, circular: set, oog: bool = False) -> list[dict]:
+def final_rows(bk: str, st: dict, circular: set, oog: bool = True) -> list[dict]:
     """test 册里被 3b 触发、有方法输出的格，按产线收尾 `glyph_analyzer.merge_cell` 汇总（3a 冻结候选＋各组各方法输出＋
     各方法带的校准表，正式表与临时表同产线），每格一行（只要有真字标签的格）：
     `p`／`p_src`＝收尾给首位候选的正式 p（没有为 None）；`tmp`＝各组临时表的首位与 p_tmp；`ok_*`＝那个字对不对

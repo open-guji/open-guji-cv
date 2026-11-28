@@ -185,6 +185,8 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     seg_box_defects,
 )
 from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
+    HandlingGate,
+    gated_shape_pass,
     _FLOW_MOUNT_LOGGED,
     _FOLD_ASPECT_PAIRS,
     _GROUP_FLOW_HARD,
@@ -1101,6 +1103,8 @@ class SeedAdmitStep(Step):
         #   主循环内就地置空（放行记录生成之前）的不记。
         # 字组统一流程（group_flow）紧接主循环：组内格先按组判，免得 rare_ref 等补放遍把整理本字
         # 放进来（vol04 A/B：rare_ref 把刻作 𫎇 的格放成整理本的 蒙）
+        # `handling_read`（B1 后半，缺省关）：按 4d 产物里的 handling 快照选证据（`HandlingGate`）；关＝不建、各遍原样调
+        gate = HandlingGate.read(ctx, page) if p.handling_read else None
         if p.group_flow:
             # `ruling_by_u`：字组文意在线问前查缓存时，窗口键没中再按本格 u 查同版本裁定（CV0 T3 11-25）；关时不设、不读账
             _um = _uid_map(p, ctx, page) if getattr(p, "ruling_by_u", False) else None
@@ -1108,29 +1112,29 @@ class SeedAdmitStep(Step):
                 from ..feedback.rulings import UMAP_SCOPE
                 _tok = UMAP_SCOPE.set(_um)
                 try:
-                    d_gf = _group_flow_pass(p, out, amap, mmap, ctx, page, patch_missing)
+                    d_gf = _group_flow_pass(p, out, amap, mmap, ctx, page, patch_missing, gate)
                 finally:
                     UMAP_SCOPE.reset(_tok)
             else:
-                d_gf = _group_flow_pass(p, out, amap, mmap, ctx, page, patch_missing)
+                d_gf = _group_flow_pass(p, out, amap, mmap, ctx, page, patch_missing, gate)
             n_auto += d_gf
             n_review -= d_gf
             if p.group_flow_rr_shape:
-                d_rs = _rr_shape_pass(p, out, amap, ctx, page, patch_missing)
+                d_rs = gated_shape_pass(gate, "rr_shape", out, lambda: _rr_shape_pass(p, out, amap, ctx, page, patch_missing))
                 n_auto += d_rs
                 n_review -= d_rs
             if p.group_flow_wu_shape:
-                d_ws = _wu_shape_pass(p, out, amap, ctx, page, patch_missing)
+                d_ws = gated_shape_pass(gate, "wu_shape", out, lambda: _wu_shape_pass(p, out, amap, ctx, page, patch_missing))
                 n_auto += d_ws
                 n_review -= d_ws
             if p.group_flow_hou_shape:
-                _hou_shape_pass(p, out, ctx, page, patch_missing)
+                gated_shape_pass(gate, "hou_shape", out, lambda: _hou_shape_pass(p, out, ctx, page, patch_missing))
             if p.group_flow_part_shape:
-                d_pt = _part_shape_pass(p, out, amap, ctx, page, patch_missing)
+                d_pt = gated_shape_pass(gate, "part_shape", out, lambda: _part_shape_pass(p, out, amap, ctx, page, patch_missing))
                 n_auto += d_pt
                 n_review -= d_pt
             if p.group_flow_pair_shape:
-                d_ps = _pair_shape_pass(p, out, amap, ctx, page, patch_missing, _coord_refs(ctx, page, coord_cache))
+                d_ps = gated_shape_pass(gate, "pair_shape", out, lambda: _pair_shape_pass(p, out, amap, ctx, page, patch_missing, _coord_refs(ctx, page, coord_cache)))
                 n_auto += d_ps
                 n_review -= d_ps
             _nm5 = None
@@ -1138,13 +1142,13 @@ class SeedAdmitStep(Step):
                 from .align_ref import topk_src_map
                 _nm5 = {k: v[0] for k, v in topk_src_map(ctx, page, 1, getattr(p, "read_3c", False)).items() if v}
             for _pair in sorted(p.group_flow_pair_shapes):      # 多对两字刻形（墨量图），逐对补放；开 veto 时再降刻形强烈反对的已放行格
-                d_ps = _pair_shape_pass(p, out, amap, ctx, page, patch_missing, _coord_refs(ctx, page, coord_cache),
-                                        model_path=p.group_flow_pair_shapes[_pair], veto=p.group_flow_pair_shape_veto,
-                                        nm_5b=_nm5)
+                d_ps = gated_shape_pass(gate, "pair_shape", out, lambda _pair=_pair: _pair_shape_pass(
+                    p, out, amap, ctx, page, patch_missing, _coord_refs(ctx, page, coord_cache),
+                    model_path=p.group_flow_pair_shapes[_pair], veto=p.group_flow_pair_shape_veto, nm_5b=_nm5))
                 n_auto += d_ps
                 n_review -= d_ps
             if p.group_flow_book_knn:
-                d_bk = _book_knn_pass(p, out, amap, ctx, page, patch_missing)
+                d_bk = gated_shape_pass(gate, "book_knn", out, lambda: _book_knn_pass(p, out, amap, ctx, page, patch_missing))
                 n_auto += d_bk
                 n_review -= d_bk
             if p.group_flow_near_knn:
@@ -1165,7 +1169,8 @@ class SeedAdmitStep(Step):
                                   aspect=({c.id: c.aspect for c in _gd.cells} if _wh else None),
                                   dmap=dmap if p.fold_aspect_ctx_veto is not None else None,
                                   cells_sha=_anchor_cells_sha(ctx, page) if (p.fold_ruling_first or not p.fold_ref_char) else None,
-                                  umap=_uid_map(p, ctx, page) if (p.fold_ruling_first or not p.fold_ref_char) else None)
+                                  umap=_uid_map(p, ctx, page) if (p.fold_ruling_first or not p.fold_ref_char) else None,
+                                  gate=gate)
                 n_auto += d_fd
                 n_review -= d_fd
         if p.rare_ref:
@@ -1285,7 +1290,7 @@ class SeedAdmitStep(Step):
         n_review -= d_vr
         if d_vr and p.group_flow_hou_shape_late and p.group_flow and p.group_flow_hou_shape:
             # 5c 补放的 候／𠋫 格补跑刻形判（只判还没判过的格；只改字、不改放行）
-            _hou_shape_pass(p, out, ctx, page, patch_missing, only_unjudged=True)
+            gated_shape_pass(gate, "hou_shape", out, lambda: _hou_shape_pass(p, out, ctx, page, patch_missing, only_unjudged=True))
         if p.symbol_review:
             d_sym = _symbol_review_pass(ctx, page, p, out, mmap, human_shapes)
             n_auto -= d_sym
@@ -1307,7 +1312,7 @@ class SeedAdmitStep(Step):
             n_review -= d_cl
         if p.stroke_veto:
             # 笔画反向护栏（降）：已放行非人裁格，笔画判与放行字相反 → 降审（排在各补放通道之后，缺省关）
-            d_sv = _stroke_veto_pass(p, out, ctx, page, patch_missing)
+            d_sv = gated_shape_pass(gate, "stroke_veto", out, lambda: _stroke_veto_pass(p, out, ctx, page, patch_missing), veto=True)
             n_auto -= d_sv
             n_review += d_sv
         if p.pair_form:

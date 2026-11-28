@@ -123,6 +123,7 @@ class FlowConfig:
     solver_3b: dict = field(default_factory=dict)      # 3b `flow_solver` 的原样结论：(格 id, 组 id, 解法名) → 证据（trail 那一行去掉 solver；seed_admit `group_flow_solver_from_3b`，CV4 11-28）
     solver_3b_on: frozenset = frozenset()              # 读 3b 的看图解法名（`IMG_SOLVERS` 的子集）；空＝全部本地现算
     solver_3b_tally: dict = field(default_factory=dict)  # {"3b": 读到的次数, "local": 3b 没有、本地现算的次数}（只在 `solver_3b_on` 且本页 3b 有 flow_solver 时记）
+    skip_solvers: dict = field(default_factory=dict)   # 组 id → 本次不跑的方法名（`near_p`／图像路 `IMG_SOLVERS`／文意 `ctx`）：收尾 `handling_read` 开时按 4d 快照的 `action`／`context` 填（CV4 B1，2026-11-28）；空＝不影响
     ref_pair_coord: bool = False                       # 书级：`ref_pair` 的组联合判卡住、现役对位缺时，坐标对位字＝本组给的字且没有任何解法（含搭档）给别字 → 取它（`_ref_pair_coord_pick`；seed_admit `group_flow_ref_pair_coord`，A24 Z07 11-07）
 
 
@@ -367,6 +368,8 @@ def decide(g: str, r, cands, ref, cfg: FlowConfig, left=None, right=None, patch_
     for name in (f.review_solvers if alt else f.solvers):
         if name == "near_p" and g not in cfg.near_p_min:
             continue                       # 书没开 `group_flow_near_p`：当没有这个方法（留痕、产物都不变）
+        if cfg.skip_solvers and name in cfg.skip_solvers.get(g, ()):
+            continue                       # handling 不许这一路（只出证据的组不走图像路、不走文意的组不问文意）：同没有这个方法
         v = _solve_3b(name, g, r, cfg, ref) if (not alt and name in cfg.solver_3b_on) else None
         if v is None:
             v = _solve(name, g, r, cands, ref, cfg, left, right, patch_fn, review=alt, coord=coord)
@@ -464,6 +467,8 @@ def _pick_form(g: str, ch: str, r, cands, cfg: FlowConfig, patch_fn, trail: list
         return cfg.canon(ch), "agree", trail + [{"solver": "form:canon", "char": cfg.canon(ch), "why": "agree"}]
     fam_set = frozenset(fam)
     for name in f.form_solvers:
+        if cfg.skip_solvers and name in cfg.skip_solvers.get(g, ()):
+            continue
         v = _solve(name, g, r, cands, None, cfg, None, None, patch_fn, members=fam_set, form=True)
         if v.char is not None and v.char not in fam_set:
             v = GroupVerdict(None, why="abstain:out_of_family", via=v.via)
