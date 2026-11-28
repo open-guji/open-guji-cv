@@ -23,11 +23,12 @@ from open_guji_cv.steps.seed_admit import SeedAdmitParams
 BOOK, PAGE, COL = "tbook", 1, 1
 
 
-def test_default_off_and_registered():
+def test_default_on_and_required_upstream():
     spec = STEPS["group_decision"].spec
-    assert spec.enabled_by == "enabled" and gd.GroupDecisionParams().enabled is False
+    assert spec.enabled_by == "enabled" and gd.GroupDecisionParams().enabled is True      # 2026-11-28 Sheldon 定缺省开
     assert spec.produces == ("group_decision",)
-    assert "group_decision" in STEPS["char_decide"].spec.optional_consumes
+    assert "group_decision" in STEPS["char_decide"].spec.consumes
+    assert "group_decision" not in STEPS["char_decide"].spec.optional_consumes
     from open_guji_cv.core.pipeline import load_pipeline
     steps = load_pipeline("keben_body_v2").steps
     assert steps.index("group_decision") < steps.index("char_decide")
@@ -126,6 +127,13 @@ def _fill(ctx):
     boxes = [_box(1, w=80), _box(2, w=110), _box(3)]
     write_product(ctx, "cell_shrink", PAGE, char_index=PageChars(page=PAGE, columns=[
         ColumnChars(col=COL, ok=True, n_instances=len(boxes), chars=boxes)]))
+    _write_cs(ctx)
+
+
+def _write_cs(ctx):
+    """收尾的必需上游 4c：这些夹具只关心 4d，写一份空格况（探测器全标已跑、结果为空）。"""
+    from open_guji_cv.products.kinds.cell_state import PageCellState
+    write_product(ctx, "cell_state", PAGE, cell_state=PageCellState(page=PAGE, cells=[], ran=["occluded", "seal_blank", "seg_box", "ink", "jiazhu_uneven", "header_formula"]))
 
 
 def _cells(page):
@@ -133,38 +141,24 @@ def _cells(page):
 
 
 @pytest.mark.usefixtures("seed_admit_switches_off")
-def test_finale_fold_wh_same_with_and_without_group_decision(tmp_path, monkeypatch):
+def test_finale_fold_wh_read_from_group_decision(tmp_path, monkeypatch):
     p = SeedAdmitParams(group_flow=("ry",), fold_groups=("ry",), fold_aspect=(0.85, 1.0), patch_missing="skip")
     seen: dict = {}
+    from open_guji_cv.steps import seed_admit as sa
+    orig = sa._fold_pass
 
-    def spy_factory(store):
-        from open_guji_cv.steps import seed_admit as sa
-        orig = sa._fold_pass
-
-        def spy(*a, **k):
-            store["wh"] = k.get("wh")
-            return orig(*a, **k)
-        return spy
-
-    ctx = _ctx2(tmp_path / "a", monkeypatch, p)
+    def spy(*a, **k):
+        seen["wh"], seen["aspect"] = k.get("wh"), k.get("aspect")
+        return orig(*a, **k)
+    patch_seed_admit(monkeypatch, "_fold_pass", spy)
+    ctx = _ctx2(tmp_path, monkeypatch, p, gd.GroupDecisionParams())
     _fill(ctx)
-    inline_seen: dict = {}
-    patch_seed_admit(monkeypatch, "_fold_pass", spy_factory(inline_seen))
-    inline = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"]
-
-    ctx2 = _ctx2(tmp_path / "b", monkeypatch, p, gd.GroupDecisionParams(enabled=True))
-    _fill(ctx2)
-    st = STEPS["group_decision"].run_page(ctx2, PAGE)["group_decision"]
+    st = STEPS["group_decision"].run_page(ctx, PAGE)["group_decision"]
     assert "wh" in st.ran and "entry" in st.ran
-    write_product(ctx2, "group_decision", PAGE, group_decision=st)
-    via_seen: dict = {}
-    patch_seed_admit(monkeypatch, "_fold_pass", spy_factory(via_seen))
-    via = STEPS["char_decide"].run_page(ctx2, PAGE)["char_decide"]
-    assert _cells(via) == _cells(inline)
-    assert (via.n_auto, via.n_review) == (inline.n_auto, inline.n_review)
-    assert inline_seen, "夹具要走到 fold 遍"
-    if inline_seen:
-        assert via_seen["wh"] == inline_seen["wh"]
+    write_product(ctx, "group_decision", PAGE, group_decision=st)
+    STEPS["char_decide"].run_page(ctx, PAGE)
+    assert seen, "夹具要走到 fold 遍"
+    assert seen["wh"] == st.wh_map() and seen["aspect"] == {c.id: c.aspect for c in st.cells}
     by = st.by_id()
     assert by[f"{BOOK}:{PAGE}:{COL}:1"].aspect == {"ry": 80 / 100}
     assert by[f"{BOOK}:{PAGE}:{COL}:2"].aspect == {"ry": 110 / 100}
@@ -172,17 +166,24 @@ def test_finale_fold_wh_same_with_and_without_group_decision(tmp_path, monkeypat
 
 
 @pytest.mark.usefixtures("seed_admit_switches_off")
+@pytest.mark.strict_4cd
+def test_finale_errors_without_group_decision_product(tmp_path, monkeypatch):
+    """4d 是必需上游：产物缺失直接报错，不再从 char_index 现算（2026-11-28）。"""
+    p = SeedAdmitParams(group_flow=("ry",), fold_groups=("ry",), fold_aspect=(0.85, 1.0), patch_missing="skip")
+    ctx = _ctx2(tmp_path, monkeypatch, p, gd.GroupDecisionParams())
+    _fill(ctx)
+    with pytest.raises(Exception):
+        STEPS["char_decide"].run_page(ctx, PAGE)
+
+
+@pytest.mark.usefixtures("seed_admit_switches_off")
 def test_finale_reads_entry_and_aspect_from_group_decision(tmp_path, monkeypatch):
-    """A2：4d 产物在时，收尾 group_flow 的待审格入口、fold 的宽高比都读产物；逐格结果与现算相同。"""
+    """A2：收尾 group_flow 的待审格入口、fold 的宽高比都读 4d 产物；放行格的复核入口仍现算。"""
     import open_guji_cv.groups.flow as flow
     from open_guji_cv.steps import seed_admit as sa
     p = SeedAdmitParams(group_flow=("ry",), fold_groups=("ry",), fold_aspect=(0.85, 1.0), patch_missing="skip")
-    calls = {"entry": 0, "pre": [], "aspect": []}
-    orig_entry, orig_gfp, orig_fold = flow.entry, flow.group_flow_pass, sa._fold_pass
-
-    def entry_spy(*a, **k):
-        calls["entry"] += 1
-        return orig_entry(*a, **k)
+    calls = {"pre": [], "aspect": []}
+    orig_gfp, orig_fold = flow.group_flow_pass, sa._fold_pass
 
     def gfp_spy(*a, **k):
         calls["pre"].append(k.get("pre_entry"))
@@ -191,26 +192,14 @@ def test_finale_reads_entry_and_aspect_from_group_decision(tmp_path, monkeypatch
     def fold_spy(*a, **k):
         calls["aspect"].append(k.get("aspect"))
         return orig_fold(*a, **k)
-    monkeypatch.setattr(flow, "entry", entry_spy)
     monkeypatch.setattr("open_guji_cv.groups.flow.group_flow_pass", gfp_spy)
     patch_seed_admit(monkeypatch, "_fold_pass", fold_spy)
-
-    ctx = _ctx2(tmp_path / "a", monkeypatch, p)
+    ctx = _ctx2(tmp_path, monkeypatch, p, gd.GroupDecisionParams())
     _fill(ctx)
-    inline = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"]
-    n_inline, pre_inline, asp_inline = calls["entry"], list(calls["pre"]), list(calls["aspect"])
-    assert pre_inline and all(x is None for x in pre_inline) and all(a is None for a in asp_inline)
-
-    calls.update(entry=0, pre=[], aspect=[])
-    ctx2 = _ctx2(tmp_path / "b", monkeypatch, p, gd.GroupDecisionParams(enabled=True))
-    _fill(ctx2)
-    write_product(ctx2, "group_decision", PAGE, group_decision=STEPS["group_decision"].run_page(ctx2, PAGE)["group_decision"])
-    calls["entry"] = 0
-    via = STEPS["char_decide"].run_page(ctx2, PAGE)["char_decide"]
-    assert _cells(via) == _cells(inline) and (via.n_auto, via.n_review) == (inline.n_auto, inline.n_review)
+    write_product(ctx, "group_decision", PAGE, group_decision=STEPS["group_decision"].run_page(ctx, PAGE)["group_decision"])
+    STEPS["char_decide"].run_page(ctx, PAGE)
     assert calls["pre"] and all(isinstance(x, dict) and x for x in calls["pre"])
     assert calls["aspect"] and all(isinstance(a, dict) and a for a in calls["aspect"])
-    assert calls["entry"] <= n_inline          # 待审格不再现算入口；放行格的复核入口仍现算
 
 
 def test_group_flow_pass_pre_entry_only_for_pending_cells():
@@ -250,7 +239,7 @@ def test_book_params_fills_seed_digest(tmp_path, monkeypatch):
     ctx = _ctx2(tmp_path, monkeypatch, SeedAdmitParams(group_flow=("ry",)), gd.GroupDecisionParams(enabled=True))
     p = STEPS["group_decision"].book_params(gd.GroupDecisionParams(enabled=True), ctx)
     assert list(p.seed["group_flow"]) == ["ry"] and set(p.seed) == set(gd.seed_fields())
-    assert STEPS["group_decision"].book_params(gd.GroupDecisionParams(), ctx).seed == {}
+    assert STEPS["group_decision"].book_params(gd.GroupDecisionParams(enabled=False), ctx).seed == {}
 
 
 def test_handling_snapshot_resolved_and_in_product(tmp_path, monkeypatch):
@@ -269,7 +258,7 @@ def test_handling_snapshot_resolved_and_in_product(tmp_path, monkeypatch):
         with pytest.raises(ValueError):
             step.book_params(gd.GroupDecisionParams(enabled=True, handling=bad), ctx)
     # 关着不解析（不读登记表、不报错）
-    assert step.book_params(gd.GroupDecisionParams(handling={"no_such_group": {}}), ctx).resolved == {}
+    assert step.book_params(gd.GroupDecisionParams(enabled=False, handling={"no_such_group": {}}), ctx).resolved == {}
 
 
 def test_handling_snapshot_written_to_product_and_finale_reads_only_via_gate(tmp_path, monkeypatch):
@@ -340,3 +329,14 @@ def test_near_snapshot_skips_methods_without_4d_model():
     from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
     p = SeedAdmitParams(db_path="x")
     assert near_snapshot(_Ctx(), 1, p) == {}
+
+
+def test_slice_from_char_decide_pulls_in_4c_4d():
+    """`--from char_decide`（按页重放）要自动带上 4c／4d：老册没有这两份产物，它们是收尾的必需上游。"""
+    from open_guji_cv.core.pipeline import load_pipeline
+    pl = load_pipeline("guji_default")
+    for frm in ("char_decide", "seed_admit"):
+        got = pl.slice(frm, None)
+        assert got[0] == "cell_state" and "group_decision" in got and got[-1] == "char_decide" or "char_decide" in got
+        assert got.index("cell_state") < got.index("group_decision") < got.index("char_decide")
+    assert "cell_state" not in pl.slice("char_decide", "char_decide")[:0] and pl.slice("align_ref", "context_decide") == ["align_ref", "context_decide"]

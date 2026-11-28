@@ -39,8 +39,8 @@ SUB = {"jiazhu_a": "a", "jiazhu_b": "b"}
 
 class FreeToCellsParams(BaseModel):
     # 列图清理，缺省与 `cell_cut` 的同名参数相同（两边切字看到的墨要一致；某书改了 cell_cut 的，这里跟着写）
-    bg_win: int = 51
-    ink_ratio: float = 0.72
+    bg_win: int = 51               # 局部背景中值窗口（px），同 cell_cut
+    ink_ratio: float = 0.72        # 灰度／局部背景 < 此比值算墨，同 cell_cut
     break_pad: int = 6             # ruled 块界栏（横、竖）的墨往外胖这么多再抹白
     edge_band: int = 25            # 列上下两端这么高内的长横墨（分栏线、框线）抹白
     edge_line: int = 150           # 横墨连续这么长才算线（px）

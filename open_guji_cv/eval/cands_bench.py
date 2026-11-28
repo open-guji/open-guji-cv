@@ -34,6 +34,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from ..utils.image_io import imread as cv_imread
+
 FOLD = {"己": "己", "已": "己", "巳": "己", "曰": "日"}
 FLOOR = -12.0
 NOISE_POOL = "之不也其而有以於為者曰人大天子日以所故無是何下上中公王"
@@ -80,7 +82,7 @@ class Image:
 
     def patch(self, r: dict) -> np.ndarray | None:
         p = self.root / r["crop"]["path"]
-        g = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
+        g = cv_imread(str(p), cv2.IMREAD_GRAYSCALE)
         if g is None:
             return None
         if r["crop"]["kind"] == "norm64":          # 已是 normalize_patch×255
@@ -212,7 +214,7 @@ def compute(a, log=print) -> dict:
         order = np.argsort(-s)[:200]
         full = [(img.chars[j], float(s[j])) for j in order]
         from open_guji_cv.steps.glyph_candidate import GlyphCandidateParams, rank_cell
-        gp = GlyphCandidateParams()
+        gp = GlyphCandidateParams(**{k: getattr(a, k) for k in ("topk", "fam_top", "fam_after") if getattr(a, k, None) is not None})
         cand50, _fo = rank_cell(s, img.chars, img.pack.index, img.family, gp.topk, gp.fam_top, gp.fam_after)
         x = {"r_cand": rank([c for c, _ in cand50], g), "id": r["id"], "layer": r["layer"], "book": r["book_title"], "st": r["stratum"],
              "r_lib": rank(lib, g), "r_rare": rank(rare, g), "r_full": rank([c for c, _ in full], g)}

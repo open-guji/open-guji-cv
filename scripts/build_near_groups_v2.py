@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """形近字组登记表 `config/near_groups/v2.json`（格式 `near_groups/2`）的确定性生成。schema 与六处来源见
 `doc/3-识字/形近字组登记表.md`，读口 `open_guji_cv/groups/near_registry.py`。
 
@@ -218,9 +217,18 @@ def _flow_img() -> frozenset:
     return frozenset(IMG_SOLVERS) | FLOW_IMG_EXTRA
 
 
+def flow_solvers(gid: str | None) -> list[str]:
+    """注册组主数组里搬进 3b 的只看图解法 → `flow_solver.<解法>` 方法名（按 `flow_solver.SOLVERS` 次序）。"""
+    if not gid:
+        return []
+    from open_guji_cv.groups.near_methods.flow_solver import SOLVERS, _main_method
+    return [f"flow_solver.{s}" for s in SOLVERS if (m := _main_method(gid, s)) is not None and m.needs_patch]
+
+
 def default_handling(g: dict, methods: list | None = None, gid: str | None = None) -> dict:
     """一组的缺省处理方式（＝现役行为，2026-11-28）：
     - `methods`：注册组里有只吃字块图的方法（`shape_stage.shape_methods`）→ flow_shape（5a.2 字组看图判法，结构拆分 A4）；
+      主数组里有搬进 3b 的只看图解法 → 各 `flow_solver.<解法>`（4d 清理，2026-11-28）；
       各组都许 pair_clf（5a.3 按书字对分类器，挂哪对由书的分类器文件定，A4）；别的看图方法要人定，写在 handling.json；
     - `context`：第四步 group_flow 的方法（`methods`／`review_methods`／`form_methods`）里有文意 `ctx` → true；
     - `aspect`：false（现役宽高比只有 seed_admit `_fold_pass` 对日曰一组，日曰在 handling.json 里定 true）；
@@ -231,7 +239,7 @@ def default_handling(g: dict, methods: list | None = None, gid: str | None = Non
     flow = set(g.get("methods") or ()) | set(g.get("review_methods") or ()) | set(g.get("form_methods") or ())
     if methods is None:
         from open_guji_cv.groups.shape_stage import shape_methods
-        methods = (["flow_shape"] if gid and shape_methods(gid) else []) + ["pair_clf"]
+        methods = (["flow_shape"] if gid and shape_methods(gid) else []) + flow_solvers(gid) + ["pair_clf"]
     ms = list(methods)
     admit = bool(flow & _flow_img()) or bool(set(ms) & ADMIT_METHODS)
     return {"methods": ms, "context": "ctx" in flow, "aspect": False, "action": "admit" if admit else "evidence",

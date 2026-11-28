@@ -282,7 +282,6 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.group_flow_near_p, ("group_flow_near_p",)),
     (lambda p: list(p.group_flow_near_from_3b) == list(NEAR_FROM_3B_DEFAULT), ("group_flow_near_from_3b",)),
     (lambda p: not p.vis3_shadow, ("vis3_shadow",)),
-    (lambda p: not p.cell_state_read, ("cell_state_read",)),
     (lambda p: not p.handling_read, ("handling_read",)),
     (lambda p: not p.group_flow_hou_shape_late, ("group_flow_hou_shape_late",)),
     (lambda p: p.reference_trust == 'none', ("reference_trust",)),
@@ -501,7 +500,6 @@ class SeedAdmitParams(BaseModel):
     group_flow_models: dict[str, str] = Field(default_factory=dict)   # 组 id → 文意 L2 模型小头（`ctx_model/1`，缺省找 config/groups/l2model/<组>.json）
     group_flow_book_knn: dict[str, str] = Field(default_factory=dict)   # 组 id → 书级刻形近邻库（`groups.book_knn`，缺省找 config/groups/book_knn/<组>.json；没有＝不跑，行为不变）
     group_flow_rr_shape: str = ""            # 入人八 书级刻形判法模型（`groups.rr_shape`，缺省找 config/groups/rr_shape.json；没有＝不跑，行为不变）。
-    cell_state_read: bool = False   # 收尾读 4c `cell_state` 产物里的格况探测原值（遮挡、盖章空栏、字框几何、墨迹格旗、夹注不齐、题列套语）；产物里没有的探测器（没跑、没这页）本地现算并计数进日志。缺省关＝一律现算（不看产物在不在）；开时放行结果与现算逐格相同（CV4 A1，2026-11-28；要同时开 `cell_state.enabled`）。缺省关、关时不进参数 dump
     group_flow_near_from_3b: list[str] = Field(default_factory=lambda: list(NEAR_FROM_3B_DEFAULT))  # 这些看图方法（rr_shape、wu_shape、hou_shape、part_shape、pair_shape、book_knn、near_knn、stroke_veto）的判法结果先读 3b `glyph_near` 的原样结论，3b 没有的格（没触发、备选切法列、读不到字块）本地现算；模型须与书级参数同一份，不同则警告、该方法退回本地现算。**缺省 8 个全开**（CV4 11-28 转缺省开，依据 decide-bench 殿本 small／large 8 方法强配回放 0 翻转）；没配 3b／没配这个方法的 4d 模型的书照旧本地现算、产物不变；写 `[]` 关、写子集只开这几个。等于缺省时不进参数 dump（书没写它的参数哈希不变）。
     vis3_shadow: bool = False  # 影子：读同页 glyph_analyzer 的 FinalRec.vis（3e glyph_vis，vis3）与现行 vis_llm 看图结论逐格对比，只写 evidence.vis3_shadow、不改放行；缺省关、关时不进参数 dump、不读产物（CV4 11-28，P1）。推荐层级：书级，仅评估时按书开（不是放行开关，不进各书册配置主分支，走实验分支或任务单 override）。
     handling_read: bool = False   # 收尾按 4d `group_decision` 产物里的 handling 快照选证据（CV4 B1 后半，2026-11-28）：快照里各组的 `action`（evidence＝看图判法的结论只出证据、不放行不改字不降审，图像路 `IMG_SOLVERS`／`near_p` 在字组流程里不跑）、`context`（false＝字组流程不问文意、折叠组不用裁定缓存与文意）、`aspect`（false＝折叠组不用字框宽高）、`methods`（看图遍只在组 `methods` 里有它的组里生效）。快照里没有的组（书没配 `group_flow`／`fold_groups`、登记表没有）不受影响；`near_knn` 挂伪组 `_guard`、不按组，不受影响。**要同时开 `group_decision.enabled`（快照只在 4d 产物里，缺了报错，不现算）**。缺省关、关时不进参数 dump，逐字节同；开时放行结果与关逐格相同才算合格（登记表初值＝现役行为，有翻转＝初值或书配置要改，先报）。
@@ -659,6 +657,7 @@ class SeedAdmitParams(BaseModel):
     # 共字组联合判（joint，日曰目）不受此限：sheldon 10-22 定日曰文意高置信可改整理本。
     # 现役对位没有这一格、只有坐标对位（`align_ref.coord`）时，坐标对位字不是本组成员且与补放字不同 → 同样不补放
     # （`group_flow_coord_dissent`；vol18 107:6:7 叔→叙、vol16 109:6:21 樊→彝。坐标对位字只用来拦，不参与组内判字）。
+    #: 字组流程是否把「暂归一」登记的组内写法按同字补放；缺省开。
     group_flow_provisional: bool = True
     group_flow_provisional_to: dict[str, str] = Field(default_factory=dict)
     #: 暂归一兜底放宽（A24 V01 第 7 轮 11-08）：整理本字（现役对位）与库首位都是某组暂归一的写法、首位 cov ≥ `group_flow_pv_ref_cov`、
@@ -728,6 +727,7 @@ class SeedAdmitParams(BaseModel):
     - 库 top1 或 5-b top1 是符号、却由上下文通道（`context*`）放行成别的字 → 退回待审（上下文对符号不投票）；
     - 没放行的格，只要放行字／库 top1／5-b top1 有符号，`doubts` 记 `symbol`（网站原因「可能是符号」）。
     人裁位不动。"""
+    #: `symbol_review` 的门槛：本书库里同一符号的人裁条数 ≥ 此值，库匹配通道才可放行符号；`symbol_review` 关时不进 dump。
     symbol_min_human: int = 3
     symbol_ref_blank: str = ""
     """书级：这些符号（如 `○`，一串字符，每字一个符号）的字块，整理本（坐标对位）在这一位是**空格**、字形库首位就是这个符号
@@ -781,12 +781,14 @@ class SeedAdmitParams(BaseModel):
     这个字与整理本字须同属白名单里的某个字组（`groups.registry.FLOW_GROUPS` 成员），否则不放行、留审。
     判读脚本写 `admit_ok` 时已按组判过；这里把白名单放进书级配置（进 `params_hash`、可查），金标证据附在册 yaml 注释。
     `None`＝不核（旧行为，不进 dump）；`()`＝一律不许越过整理本。"""
+    #: 终审字形证人口径：该字须是 `candidates` 首位且得分 ≥ 此值；`None`＝旧口径。只进 `params_hash`，本步放行逻辑不读。
     ruling_glyph_min_score: float | None = None
     ruling_glyph_min_margin: float | None = None
     """终审（`final-review`／`finalize`，guji-manager）判「字形证人」的书级口径（A31 11-05，A23 标定见 ai-team
     `domain/CV/字形领域/L2图一致证人标定-2026-11-05.md`）：该字是 `candidates` **首位**、得分 ≥ `ruling_glyph_min_score`、
     比次优的异体字高 ≥ `ruling_glyph_min_margin`。两项都 `None`＝旧口径（该字在前五且 ≥ 0.95）。
     只放进 `params_hash`（册 yaml 可查），本步放行逻辑不读它；殿本 0.98／0.02，史記、全唐文 0.95／0.02。"""
+    #: 终审「验证整理本字」证人阈值（人裁 ≤2 例的字）：整理本字为 emb 首位且领先次优异字 ≥ 此值；`None`＝关。只进 `params_hash`，由终审判。
     ruling_ref_lead_min_unseen: float | None = None
     ruling_ref_lead_min_oov: float | None = None
     """5b「验证整理本字」证人的书级阈值（A31／A23 11-05，评测见 ai-team `domain/CV/字形领域/5b验证整理本字评测-2026-11-05.md`）：
@@ -808,8 +810,11 @@ class SeedAdmitParams(BaseModel):
     这类格就不放」）、`p_ref_jiazhu`（放开夹注 a/b 半格）。依据：殿本线上 P01 里只开 `p_ref_admit`（旧口径）放 126 格，看图其中机器字对的 13 格全是库覆盖率
     ≥0.94 的格（库认得机器字、整理本是别的版本）；加 `p_ref_max_cov=0.93` 后放 31 格零错，再放开相邻＋夹注放 52 格（看图 48 对 0 错 4 看不清）。史記 `p_ref_max_cov=0.97`＋
     相邻＋夹注放 87／142 格（看图 62 对、24 图糊按文意、0 错）。全唐文整理本是 Kanripo 另一底本，机器字对的多（20/29），**不要开**。"""
+    #: `p_ref_admit` 旋钮：机器字的库覆盖率须低于此值才取整理本字；缺 cov 的格不放，`None`＝不核。
     p_ref_max_cov: float | None = None
+    #: `p_ref_admit` 旋钮：放开「同列相邻格也是这类格就不放」；缺省关。
     p_ref_adjacent: bool = False
+    #: `p_ref_admit` 旋钮：放开夹注 a／b 半格；缺省关。
     p_ref_jiazhu: bool = False
     p_ref_skip_variant: bool = False
     """`p_ref_admit` 的旋钮（A24 P01 深挖 11-06，缺省关、关时不进参数 dump；要同时开 `p_ref_admit`）：机器字与整理本字在关系层有**直接异体边**（`_direct_variant_edge`）的格不取整理本字，
@@ -1180,6 +1185,7 @@ class SeedAdmitParams(BaseModel):
     且领先 5-b 其余候选 ≥ `ref_lib_5b_veto_lead` → 不放，记 `ref_lib_5b_veto` 送人审。
     依据：殿本 vol20／vol44 现行产物 ref_lib 放行 42 格，0.95／0.02 拦下 7 格：靃→霍 4 格（现行算法已放错）、
     載（应为戴）1 格、竄／𥨥、涉／渉 各 1 格存疑；新相似度（底座＋平均分）下 vol20 的 8 格 靃→霍 全拦。"""
+    #: `ref_lib_5b_veto` 的领先量：5-b 首位须领先其余候选至少这么多才否决 `ref_lib` 放行。
     ref_lib_5b_veto_lead: float = 0.02
     occluded_gate: bool = True
     """印章／大片污损遮挡的格直接拒（2026-09-28，D 道 overview#195，缺省开）。
@@ -1377,6 +1383,7 @@ class SeedAdmitParams(BaseModel):
     整行匹配 `史記卷N` 或 `X第N[上中下][篇名]`（本紀／世家／列傳／表／書），且本列字格数＝整理本行字数 →
     本列还没放行的格按整理本行逐字放行（`lane_header_formula`）；已放行但与整理本行不一致的格（个别近形放错，如一/二）改成整理本字，不一致超过三分之一视为整列错位、整列不动。同「欽定四庫全書總目卷N」套语（sheldon 10-26）：套语本身是第二证据，
     不受字形库、形近护栏限制；字数对不上（切分错了）整列不动。关（缺省）时不进参数 dump。"""
+    #: `lane_header_formula` 认的题列套语正则（缺省为史記卷N、X第N[上中下]篇名）。
     lane_header_formula_re: str = (r"^(史記卷[一二三四五六七八九十百]+(上|中|下)?"
                                    r"|(本紀|世家|列傳|表|書)第[一二三四五六七八九十百]+(上|中|下)?[^\d]{0,6})$")
     # ── `lane_seal_codepoint_variant`（护栏／通道，2026-11-23 CV4 起恒开、不再是参数）
@@ -1401,6 +1408,7 @@ class SeedAdmitParams(BaseModel):
     `rec.char`、库匹配前 `lane_variant_topk` 名候选——任一是**已知异体对**（语义同、字面不同）时
     不走通道、送审，免得把刻本异体改成通用字（vol04 coord_fallback 把 6 格刻本「㫖」放成「旨」：
     库首位是「旨」，㫖 只在候选里）。只在三通道任一开着时进 dump。"""
+    #: 三通道异体护栏看库匹配前几名候选（含现候选字）。
     lane_variant_topk: int = 3
     # ── `lane_variant_keep_rare`（护栏／通道，2026-11-23 CV4 起恒开、不再是参数）
     # `lane_variant_guard` 的一个例外（A24 2026-10-24，殿本 vol11–20）：坐标对位通道（`lib_coord_primary`）
@@ -1415,6 +1423,7 @@ class SeedAdmitParams(BaseModel):
     # （45:5:18 諸→諧、144:5:20 其→萁、109:5:10 本→木、178:3:16、178:3:19）。开着 = 这些格留人审，默认字仍是整理本字。
     # rare_ref（两遍）同样不碰这些格（A24 10-23 九册核对：vol18:115:6:3 刻「本」由 rare_ref 放成整理本的「木」）。
     # 只在三通道或 rare_ref 开着时进 dump；False＝放回（2026-10-23 前的行为）。
+    #: 三通道所用整理本证人的内容指纹，留空自动填；证人换了产物判过期。
     lane_witness_fingerprint: str = ""
     pua_rules: str = ""
     """整理本缺字特殊规则表（通道 `pua_rule`，A24 2026-10-24 sheldon 定「缺字三层」的第一层）。

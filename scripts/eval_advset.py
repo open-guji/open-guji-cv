@@ -57,29 +57,29 @@ def _score(items, P, sim_model: str | None, workers: int):
         ways["cov"] = pool.map(_cov_job, items, chunksize=8)
     if sim_model:
         from open_guji_cv.clustering.sim_cnn import CnnVerifier, SimModelConfig
+        ids = sorted(P)
+        pats = [P[i] for i in ids]
+        scores = None                    # CNN 分只算一遍：分数只看网络与校准表，cnn／cnn+fuse 两路只是门槛与合成不同（11-28 提速）
         for name, fuse in (("cnn", ""), ("cnn+fuse", "mean")):
-            ids = sorted(P)
-            pats = [P[i] for i in ids]
             try:
                 ver = CnnVerifier(SimModelConfig(path=sim_model, fuse=fuse), pats)
             except ValueError as e:      # 没有校准表就没有 fuse 一路
                 print(f"跳过 {name}：{e}")
                 continue
+            if scores is None:
+                scores = [[ver.score(P[it["query_id"]], P[c["id"]]) for c in it["candidates"]] for it in items]
             if fuse:
                 cov_s = ways["cov"]
                 res = []
-                for it, cs in zip(items, cov_s):
-                    a = P[it["query_id"]]
+                for it, cs, ss in zip(items, cov_s, scores):
                     r = []
-                    for c, (_, cvs) in zip(it["candidates"], cs):
-                        s = ver.score(a, P[c["id"]])
+                    for (_, cvs), s in zip(cs, ss):
                         r.append(((s + cvs) / 2 >= ver.same, (s + cvs) / 2))
                     res.append(r)
                 # fuse 另要 wmax ≤ 12：和 cov 路同一判官，cov 判 same 前提里已含；这里补上
                 ways[name] = _fuse_wmax(items, P, res)
             else:
-                ways[name] = [[(ver.score(P[it["query_id"]], P[c["id"]]) >= ver.same,
-                                ver.score(P[it["query_id"]], P[c["id"]])) for c in it["candidates"]] for it in items]
+                ways[name] = [[(s >= ver.same, s) for s in ss] for ss in scores]
     return ways
 
 

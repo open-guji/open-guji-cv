@@ -46,22 +46,22 @@ def seam_ys(v) -> list[int] | None:
 
 
 class CellRec(BaseModel):
-    slot: int
-    pos: int
-    y0: float
-    y1: float
-    x0: float
-    x1: float
+    slot: int  # 格位号（版式上的第几格，从 1；抬头格可为 0 或负）
+    pos: int  # 列内第几个字位（从 1，不含抬头偏移）
+    y0: float  # 格上界（列图坐标）
+    y1: float  # 格下界（列图坐标）
+    x0: float  # 格左界（列图坐标）
+    x1: float  # 格右界（列图坐标）
     kind: str                      # char | blank | jiazhu_a | jiazhu_b | jiazhu_solo | punct（现代链）
     sub: str | None = None         # a / b / None（jiazhu_solo 也是 None：單行小注不配对，见 row_boundaries.CELL_KINDS）
-    order: int
-    gap_center: float | None = None
-    ink_ratio: float = 0.0
-    raised: bool = False
+    order: int  # 列内读序（从 1；雙行小注先右后左）
+    gap_center: float | None = None  # 雙行小注两行之间的分界 x（列图坐标）；非小注为 None
+    ink_ratio: float = 0.0  # 格内墨占比
+    raised: bool = False  # 格顶高出 border_top 超过 raise_tol（抬头格）
     suspect_jiazhu_body: bool = False      # 疑似被缝位骗过的整宽正文字（jiazhu_split.suspect_full_width_cells）
     quad_page: list[Point] | None = None   # 原图规范空间四角 [(x,y)…]，右上原点
     seam_top: list[int] | None = None      # 折线缝（列图坐标，每 x 一个 y，从 x0 起）；见 seg/seam.py。落盘存游程（见 seam_runs）
-    seam_bottom: list[int] | None = None
+    seam_bottom: list[int] | None = None  # 下边的折线缝（同 seam_top）
     flags: list[str] = Field(default_factory=list)   # 现代链 row_segment_runs 的项级标记（small / tall / punct_absorbed）
 
     @field_validator("seam_top", "seam_bottom", mode="before")
@@ -105,30 +105,30 @@ class CutPointCandidates(BaseModel):
     """
     k: int                         # 切点序号，与 boundaries 对齐
     y: float                       # 直线位置（= boundaries[k]），便于下游不查表
-    slot_above: int
-    slot_below: int
-    candidates: list[SeamCandidate] = Field(default_factory=list)
+    slot_above: int  # 切点上方那格的 slot
+    slot_below: int  # 切点下方那格的 slot
+    candidates: list[SeamCandidate] = Field(default_factory=list)  # 这个切点的全部候选切线
     chosen: int | None = None      # 现役选中的候选下标；None = 这个切点没有候选
     chosen_by: str | None = None   # 谁选的：rule（现役规则）| unet（裁判改选，2026-09-14 起）| human（裁决表收敛）
     escalate: bool = False         # L2′（2026-09-15）：所选切法与 U-Net 分歧块 ≥100px，本层拿不准，交下游再审；顺序闸按它出卡
-    escalate_reason: str | None = None
+    escalate_reason: str | None = None  # escalate 为真时的原因
     origin: str = "touching"       # touching（直线穿墨）| split_suspect（L0′：直线干净但一矮一高且矮格墨满，只为探针而建）
 
 
 class ColumnCells(BaseModel):
-    col: int
+    col: int  # 列号，右→左从 1
     ok: bool                       # segment_column 有解
-    error: str | None = None
-    n_body_slots: int
-    n_raised: int = 0
-    period: float | None = None
-    ref_w: float | None = None
-    content_x: tuple[float, float] | None = None
-    border_top: float | None = None
-    border_bottom: float | None = None
-    top_slack: float = 0.0
-    boundaries: list[float] = Field(default_factory=list)
-    cells: list[CellRec] = Field(default_factory=list)
+    error: str | None = None  # 无解时的原因
+    n_body_slots: int  # 版式正文格数（每列字数）
+    n_raised: int = 0  # 本列抬头多出的格数
+    period: float | None = None  # 本列格高（px）
+    ref_w: float | None = None  # 本列参考字宽（px）
+    content_x: tuple[float, float] | None = None  # 文字带 [x_lo, x_hi)（列图坐标）
+    border_top: float | None = None  # 上版框在列图里的 y
+    border_bottom: float | None = None  # 下版框在列图里的 y
+    top_slack: float = 0.0  # 首格可往上越过 border_top 的像素数（来自闸）
+    boundaries: list[float] = Field(default_factory=list)  # 直线格线 y 表（列图坐标，自上而下）
+    cells: list[CellRec] = Field(default_factory=list)  # 逐格，按读序
     cut_candidates: list[CutPointCandidates] = Field(default_factory=list)
     """直线格线穿墨的 char–char 相邻处的全部候选切线；不下传候选时为空。"""
     em: float | None = None            # 现代链：本列字身高估计
@@ -137,10 +137,10 @@ class ColumnCells(BaseModel):
 
 
 class PageCells(BaseModel):
-    page: int
-    period: float | None
-    ref_w: float | None
-    columns: list[ColumnCells]
+    page: int  # 页号
+    period: float | None  # 页级格高（正文列共识，px）
+    ref_w: float | None  # 页级参考字宽（px）
+    columns: list[ColumnCells]  # 逐列切分结果
 
     alt_columns: list[ColumnCells] = Field(default_factory=list)
     """备选切法（row_segment `alt_cut`，2026-11-03）：格位表与图不合的列另切一份不带先验的格网，Step4/5 照样裁、认，

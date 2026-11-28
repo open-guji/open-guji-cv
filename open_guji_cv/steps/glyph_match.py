@@ -217,6 +217,7 @@ class GlyphMatchParams(BaseModel):
     """库指纹。**留空会在构造时自动填**（见下面的校验器）——它必须是参数的一
     部分，`params_hash` 才会把它算进 Step 指纹，库一变产物就自动 stale。
     显式传值只在一种场合有用：想按某个历史库的判决重放。"""
+    #: 库匹配近邻数：每格取库里最近的几个刻例投票（`GlyphMatcher(k=)`）
     knn_k: int = 10
     edition: str | None = None    # 只用某一版本的字形当库；None 且 Book.edition=modern 时 = modern:<book>
     max_candidates: int = 5       # unsure 档往产物里存几个候选
@@ -230,7 +231,9 @@ class GlyphMatchParams(BaseModel):
     （用户：「该改就改」）——此前刻本链一个格进库后，5-a 就是自己配自己，新 Step7 的
     「库里同形已定实例」铁证全被自证喂饱。"""
     consensus_cov: float = 0.99          # 共识升档三条件，见模块头；min_confirmed = 0 关掉
+    #: 共识升档条件之二：首位字比次优异字 cov 高至少这么多
     consensus_margin: float = 0.03
+    #: 共识升档条件之三：该字已有至少这么多例（按 `consensus_count` 数）；0＝关掉共识升档
     consensus_min_confirmed: int = 3
     consensus_count: Literal["human", "human+auto", "all"] = "human"
     """共识升档「该字已有 N 例」按哪些刻例数（2026-11-06，Sheldon 定全唐文「≥3 例，auto 也算」）：

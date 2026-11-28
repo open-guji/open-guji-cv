@@ -145,5 +145,6 @@ open_guji_cv = ["py.typed", "pipelines/*.yaml", "impl/*/defaults.yaml", "ops/*.j
 [tool.pytest.ini_options]
 markers = [
     "manual: 依赖真实工作区产物的人工验收测试（如控制台重构快照），默认排除，需要跑时显式加 -m manual",
+    "strict_4cd: 不给收尾自动补 4c cell_state／4d group_decision 产物，缺了就报错（测必需上游语义用）",
 ]
 addopts = "-m 'not manual'"

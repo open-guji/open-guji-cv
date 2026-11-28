@@ -1,5 +1,11 @@
 # xuan 選𨕖（同义，按刻形照录）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 選𨕖；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`；共用成员 chuo。
+> 3b 看图方法 `handling.methods`：**flow_shape flow_solver.ids pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 選 ⿺辶巽（巽＝巳巳 下 共，两短竖贯下）、𨕖 ⿺辶㢲（巳巳 下 一八，即 丌，巳巳 常斜放）：差别在 巽 的下部。
 

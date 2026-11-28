@@ -37,7 +37,8 @@ def _advset_out(way="cov", near_bad=("q1",), var_bad=()):
 def test_registered_and_suites():
     ids = {s.id for s in B.all_specs()}
     assert {"read-3a-advset", "read-3a-damaged", "read-3b-near"} <= ids
-    assert {s.id for s in B.expand(["@read-3a"])} == {"read-3a-advset", "read-3a-damaged", "read-3a-pairs", "read-normalize"}
+    assert {s.id for s in B.expand(["@read-3a"])} == {"read-3a-advset", "read-3a-damaged", "read-3a-pairs", "read-normalize",
+                                                         "read-3a-e2e", "read-3a-nearform", "read-3a-sim"}
     s = B.get("read-3a-advset")
     assert s.gold_rel("995ejelvk0") == "glyph-match/advset-qtw" and s.gold_rel("99k3i35yww") is None
     assert B.get("read-3a-damaged").gold_rel("995ejelvk0") is None        # 全唐文没有残损集 → no_gold
@@ -153,3 +154,142 @@ def test_deprecated_legacy_ids_are_registered():
               "zero_shot_fusion", "oov", "degradation", "struct_rerank", "struct_heads"):
         s = B.get(i)
         assert s.deprecated and s.owner == "CV3"
+
+
+def test_l7_benches_registered():
+    for i in ("read-final", "read-3d-traits", "read-3e-vis"):
+        s = B.get(i)
+        assert s.owner == "CV3" and not s.deprecated and "read" in s.suites
+    assert B.get("read-final").gold_rel(R.SIKU) == "char-candidates"
+    assert B.get("read-3d-traits").gold_rel(R.SIKU) == "char-segmentation/frame-end-crop"
+    assert B.get("read-3e-vis").gold_rel("995ejelvk0") == "glyph-near/bench3b"
+
+
+def test_final_score(tmp_path):
+    ctx = _ctx(tmp_path, guards=[])
+    u = [{"id": "B:1", "layer": "B", "rank": 1, "rank_a": 1, "gold_eq_ref": True},
+         {"id": "B:2", "layer": "B", "rank": 7, "rank_a": None, "gold_eq_ref": False},
+         {"id": "B:3", "layer": "B", "rank": None, "rank_a": None, "gold_eq_ref": False},
+         {"id": "A:1", "layer": "A", "rank": 2, "rank_a": None}]
+    e = [{"id": "x:1", "p": 0.9, "ok_p": True, "p_in_scope": True, "tmp": [], "multi_p": False, "rank": 1},
+         {"id": "x:2", "p": 0.9, "ok_p": False, "p_in_scope": False, "tmp": [{"p": 0.8, "ok": True, "in_scope": True}],
+          "multi_p": False, "rank": 2}]
+    pred = tmp_path / "final.json"
+    pred.write_text(json.dumps({"u": u, "e": e, "e_skip": None}), encoding="utf-8")
+    r = R.final_score(ctx, pred)
+    m = r.metrics
+    assert m["未定格 n"] == 3 and m["未定格 前1"] == 33.33 and m["未定格 前10"] == 66.67
+    assert m["未定格·非参校 n"] == 2 and m["难格 前10"] == 100.0
+    assert m["p 覆盖格"] == 2 and m["ECE"] == 0.4 and m["ECE(组内)"] == 0.1      # 组外真字的高 p 拉大整步 ECE
+    assert m["ECE(临时表·组内)"] == 0.2 and r.primary == "未定格 前10"
+    assert [x["ok"] for x in r.items] == [True, True, False, True, True, False]
+    pred.write_text(json.dumps({"u": u, "e": None, "e_skip": "没取中心库"}), encoding="utf-8")
+    assert R.final_score(ctx, pred).metrics["ECE 跳过"] == "没取中心库"
+
+
+def test_traits_score(tmp_path):
+    z = {"cut": 0.0, "border": 0.0, "residue": 0.0, "stain": 0.0, "merged": 0.0, "blank": 0.0}
+    rows = [{"id": "F:a", "set": "fec", "label": "frame", "img": {**z, "border": 0.8}, "ref": None},
+            {"id": "F:b", "set": "fec", "label": "clean", "img": z, "ref": z},
+            {"id": "F:c", "set": "fec", "label": "cut", "img": z, "ref": {**z, "cut": 0.6}},
+            {"id": "K:a", "set": "card", "label": "char", "img": {**z, "border": 0.7}, "ref": None},
+            {"id": "K:b", "set": "card", "label": "char", "img": z, "ref": None},
+            {"id": "K:c", "set": "card", "label": "seg", "img": z, "ref": None}]
+    pred = tmp_path / "t.json"
+    pred.write_text(json.dumps(rows), encoding="utf-8")
+    m = R.traits_score(_ctx(tmp_path, guards=[]), pred).metrics
+    assert m["border 检出"] == 100.0 and m["border 误报"] == 0.0 and m["cut 检出(参照)"] == 100.0
+    assert m["卡·误报率"] == 50.0 and m["卡·cut 检出"] == 0.0 and m["卡·误报 by_key"]["border"] == 1
+
+
+def test_vis_score(tmp_path):
+    rows = [{"id": f"b:01:{i}", "groups": ["zy"], "trigger": ["near_abstain"], "cands": ["之", "矣"], "truth": "之",
+             "gold": i == 0, "img": None, "in_cands": i != 2} for i in range(3)]
+    rows.append({"id": "b:01:9", "groups": ["zy"], "trigger": ["near_split"], "cands": ["之"], "truth": None, "gold": False,
+                 "img": None, "in_cands": None})
+    rows.append({"_n_cells": 2000, "_groups": ["zy"]})
+    pred = tmp_path / "v.jsonl"
+    pred.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
+    m = R.vis_score(_ctx(tmp_path, guards=[]), pred).metrics
+    assert m["触发格"] == 4 and m["每千格触发"] == 2.0 and m["by_mark"] == {"near_abstain": 3, "near_split": 1}
+    assert m["最小测试集 n"] == 3 and m["其中人裁"] == 1 and m["真字在候选里"] == 66.67 and m["待问"] == 3
+    assert m["答对率"] is None
+
+
+def test_vis_score_reads_frozen_answers(tmp_path):
+    """答对率缺省读分片里冻结的 vis3e/answers.jsonl；图、提示词、候选对不上的答案不认。"""
+    import cv2
+    import numpy as np
+
+    from open_guji_cv.groups import vis_img as V
+    shard = tmp_path / "shard"
+    (shard / "b" / "01").mkdir(parents=True)
+    g = np.full((20, 20), 255, np.uint8)
+    g[5:15, 9:11] = 0
+    cv2.imwrite(str(shard / "b" / "01" / "c.png"), g)
+    rows = [{"id": f"b:01:{i}", "groups": ["zy"], "trigger": ["near_abstain"], "cands": ["之", "矣"], "truth": "之",
+             "gold": False, "img": "c.png", "in_cands": True} for i in range(3)]
+    rows.append({"_n_cells": 1000, "_groups": ["zy"]})
+    pred = tmp_path / "v.jsonl"
+    pred.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
+    base = {"img_sha": V.img_sha(g), "prompt_sha": V.prompt_sha("vis-img-1"), "cands": ["之", "矣"], "other": False}
+    ans = [{**base, "id": "b:01:0", "char": "之"}, {**base, "id": "b:01:1", "char": "矣"},
+           {**base, "id": "b:01:2", "char": "之", "cands": ["之", "乏"]}]          # 候选变了：不认
+    (shard / "vis3e").mkdir()
+    (shard / R.VIS_ANSWERS).write_text("".join(json.dumps(a, ensure_ascii=False) + "\n" for a in ans), encoding="utf-8")
+    ctx = _ctx(tmp_path, guards=[])
+    ctx.res["gold"] = str(shard)
+    m = R.vis_score(ctx, pred).metrics
+    assert m["已有答案"] == 2 and m["答案来自冻结"] == 2 and m["答案来自缓存"] == 0 and m["待问"] == 1
+    assert m["答对率"] == 50.0
+
+
+def test_lib_benches_registered_and_plan(tmp_path):
+    for i in ("read-3a-e2e", "read-3a-nearform", "read-3a-sim"):
+        s = B.get(i)
+        assert s.owner == "CV3" and "glyph_lib" in s.needs and s.plan is not None
+    sh = tmp_path / "samples" / R.E2E_SHARD[R.SHIJI]
+    sh.mkdir(parents=True)
+    (sh / "rare.jsonl").write_text("".join(json.dumps({"id": f"v2:{v}:1:1:1"}) + "\n" for v in ("01", "01", "02")),
+                                   encoding="utf-8")
+    assert B.get("read-3a-e2e").plan(tmp_path, R.SHIJI, []) == {"01": None}
+    assert B.get("read-3a-e2e").plan(tmp_path, R.SHIJI, ["07"]) == {"07": None}
+    (tmp_path / "items.jsonl").write_text(json.dumps({"id": "003:114:7:3"}) + "\n", encoding="utf-8")
+    assert B.get("read-3a-nearform").plan(tmp_path, R.QTW, []) == {"003": None}
+
+
+def test_e2e_score(tmp_path):
+    ctx = _ctx(tmp_path, book=R.SHIJI, guards=[])
+    sh = R.E2E_SHARD[R.SHIJI]
+    d = {sh: {"headline": {"n_ans": 10, "n_novel": 2, "same_prec": 0.99, "same_cov": 0.8, "same_err": 1, "rank1": 0.9,
+                           "rank5": 0.95, "auroc": 0.97, "novel_false_same_n": 0, "recall@P0.999": {"recall": 0.5}},
+              "hard_pair": {"rank1": 0.5}, "perturb": {"shift3": {"perturbed": {"rank1": 0.8}}}}}
+    pred = tmp_path / "work" / "e2e.json"
+    pred.write_text(json.dumps(d), encoding="utf-8")
+    rows = [{"id": "a", "variant": "orig", "answerable": True, "verdict": "same", "char": "之", "gold": "之"},
+            {"id": "b", "variant": "orig", "answerable": False, "verdict": "same", "char": "乎", "gold": "乏"},
+            {"id": "a", "variant": "shift3", "answerable": True, "verdict": "unsure", "char": None, "gold": "之"}]
+    (tmp_path / "work" / f"e2e-rows.{sh}.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows),
+                                                          encoding="utf-8")
+    r = R.e2e_score(ctx, pred)
+    assert r.metrics["same 精度"] == 99.0 and r.metrics["novel 误放"] == 0 and r.metrics["扰动 rank1"] == {"shift3": 80.0}
+    assert [(x["id"], x["ok"]) for x in r.items] == [("a", True), ("b", False)]
+
+
+def test_final_calib_dir_defaults_to_frozen(tmp_path):
+    shard = tmp_path / "ds" / R.NEAR_SHARD
+    ctx = _ctx(tmp_path)
+    assert R._final_calib_dir(ctx, shard) is None                         # 测试集没冻表：不加 --calib-dir
+    (shard / R.FINAL_CALIB).mkdir(parents=True)
+    assert R._final_calib_dir(ctx, shard) == str(shard / R.FINAL_CALIB)
+    assert R._final_calib_dir(_ctx(tmp_path, args={"calib_dir": "/x"}), shard) == "/x"
+    assert R._final_calib_dir(_ctx(tmp_path, args={"calib_dir": ""}), shard) is None
+
+
+def test_final_and_traits_fetch_crop_shards():
+    """char-candidates 的格图在三书人裁分片里：干净机只稀疏检出 gold，这些分片要列进 gold_extra（11-28 执行机跑崩）。"""
+    for bid in ("read-final", "read-3d-traits"):
+        ex = set(B.get(bid).gold_extra)
+        assert set(R.RARE.values()) | set(R.RARE_FIRSTSEEN.values()) <= ex, bid
+    assert R.NEAR_SHARD in B.get("read-final").gold_extra
+    assert R.FINAL_GOLD in B.get("read-3d-traits").gold_extra

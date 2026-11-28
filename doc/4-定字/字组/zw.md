@@ -1,5 +1,11 @@
 # zw 丈文（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 丈文；类型 **不同义**（`near`）；归 `OPT_IN_GROUPS`。
+> 3b 看图方法 `handling.methods`：**pair_clf**；文意 开、宽高 关、action `evidence`、门槛 —。
+> 第四步 group_flow 方法数组：`ctx`（combine=agree）。
+<!-- /登记表块 -->
+
 ## 字形差别
 手写本（史記文淵閣寫本）里 丈＝大＋右上一点、文＝一点一横＋乂，两字笔形近，库里个别带小点的文刻例与丈 cov 咬得很紧（vol08:40:3:20b：文 0.9969、丈 0.9855，参校本作丈）。
 

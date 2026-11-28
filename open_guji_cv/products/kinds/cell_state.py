@@ -17,9 +17,13 @@ CELL_STATES = ("char", "blank", "occluded", "seal", "seg_bad", "non_char")
 
 
 class CellStateRec(BaseModel):
+    #: 字位 id，格式 `book:page:col:slot[a|b]`（夹注半格带 a／b）。
     id: str
+    #: 列号。
     col: int
+    #: 列内字格序号。
     slot: int
+    #: 夹注（雙行小注）半格标记 `a`／`b`；`None`＝正文整格。
     sub: str | None = None
     state: str = "char"
     """`CELL_STATES` 之一。优先级 seal > occluded > seg_bad > non_char > char。"""
@@ -28,7 +32,9 @@ class CellStateRec(BaseModel):
 
 
 class PageCellState(BaseModel):
+    #: 页号。
     page: int
+    #: 每格一条格况。
     cells: list[CellStateRec] = Field(default_factory=list)
     ran: list[str] = Field(default_factory=list)
     """本页真算了的探测器：occluded／seal_blank／seg_box／ink／jiazhu_uneven／header_formula。不在表里＝参数没开，收尾自己现算（或本来就不跑）。"""
@@ -37,9 +43,11 @@ class PageCellState(BaseModel):
     """{字位 id: [密度, 默认字|None, 默认字来源]}——`seed_admit_cell_state._occluded` 的结果。"""
     seal_blank: list[dict] = Field(default_factory=list)
     """`occlusion.page_seal_blank` 的候选格：{col, slot, sub, seal_score, overlap}。"""
+    #: {格 id: [字框几何判据]}，字框几何异常的格。
     seg_box: dict[str, list[str]] = Field(default_factory=dict)
     ink_flags: dict[str, list[str]] = Field(default_factory=dict)
     """{格 id: 格旗}；只存带 ink_seal／ink_speck 的格（其余格旗收尾不读）。"""
+    #: 墨点半格的格 id。
     speck_half: list[str] = Field(default_factory=list)
     jiazhu_uneven: dict[str, list[list[int]]] = Field(default_factory=dict)
     """{列号: [[首格, 末格]…]}。"""

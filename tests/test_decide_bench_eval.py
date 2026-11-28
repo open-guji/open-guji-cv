@@ -177,3 +177,16 @@ def test_rough_metrics_no_frozen_baseline_is_not_regression():
            "labelled_judged": 10, "label_drift": 0, "label_missing": 0}
     m, why = D.rough_metrics({"labels": 10, "variants": {"A": cur}, "frozen_baseline": None})
     assert m["wrong_admit"] == 0 and m["known_wrong"] == 2 and m["baseline_found"] is False and not why
+
+
+def test_lm_coverage_counts_ran_and_missing(tmp_path):
+    from open_guji_cv.eval.benches import decide as D
+    assert D.lm_coverage(tmp_path) is None
+    d = tmp_path / "exp" / "e" / "A" / "vol01" / "context_rank"
+    d.mkdir(parents=True)
+    import json
+    chars = [{"ran": True, "why": ""}, {"ran": False, "why": "no_lm"}, {"ran": False, "why": "no_lm"},
+             {"ran": False, "why": "same"}, {"ran": False, "why": "pool<2"}]
+    (d / "p0001.json").write_text(json.dumps({"context_rank": {"columns": [{"chars": chars}]}}), encoding="utf-8")
+    m = D.lm_coverage(tmp_path)
+    assert m["b4_lm_ran_cells"] == 1 and m["b4_lm_missing_cells"] == 2 and m["b4_lm_ran_rate"] == 0.3333
