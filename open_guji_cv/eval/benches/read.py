@@ -414,8 +414,8 @@ VIS_MIN_PER_BOOK = 50
 def vis_run(ctx: BenchCtx) -> Path:
     """3b bench 冻结的 test 册（glyph-near/bench3b）：3a 冻结记录＋现场跑 3b 方法 → 3e `glyph_vis.cell_trigger`
     （缺省参数），量触发量；有真字标签的触发格按 id 排序取前 50 个当最小测试集（人裁优先，其次放行字 silver）。
-    **不问模型**：答对率只从看图缓存读（`--arg vis_root=<feedback 根> --arg models=a,b`），没有缓存答案就报
-    「待问」格数；离线问法见 `python -m open_guji_cv.feedback.llm_queue vis-export／vis-import`。"""
+    **不问模型**：答对率缺省读分片里冻结的答案（`vis3e/answers.jsonl`），冻结里没有的格可再从本机看图缓存补
+    （`--arg vis_root=<feedback 根> --arg models=a,b`）；都没有就报「待问」格数。"""
     if (s := _need_script(ctx, "eval_near.py")):
         return s
     shard = Path(ctx.res["gold"])
@@ -428,11 +428,14 @@ def vis_run(ctx: BenchCtx) -> Path:
     return rows
 
 
-def _vis_answers(ctx: BenchCtx, cells: list[dict]) -> dict:
-    """看图缓存里这些格的答案 {格 id: 字或 "其他"}；没配缓存、没装件就空。"""
-    root, models = ctx.args.get("vis_root"), [m for m in str(ctx.args.get("models", "")).split(",") if m]
-    if not root or not models:
-        return {}
+#: 冻结的看图大模型答案（dataset `glyph-near/bench3b/vis3e/answers.jsonl`，2026-11-28 经 Sheldon 同意问过一遍，不再重问）
+VIS_ANSWERS = "vis3e/answers.jsonl"
+
+
+def _vis_answers(ctx: BenchCtx, cells: list[dict]) -> tuple[dict, dict]:
+    """这些格的答案 → ({格 id: 字或「其他」}, {格 id: 来源})。
+    缺省读分片里冻结的 `vis3e/answers.jsonl`（S11 可复现）：格 id、字块图 `img_sha`、提示词哈希、候选四样都对上才算；
+    再给 `--arg vis_root=<feedback 根> --arg models=a,b` 时，冻结里没有的格去本机看图缓存补（只当补充）。"""
     try:
         import cv2
 
@@ -440,24 +443,41 @@ def _vis_answers(ctx: BenchCtx, cells: list[dict]) -> dict:
         from ...groups import vis_img as V
         from ...utils.image_io import imread
     except Exception:                                    # noqa: BLE001
-        return {}
-    root = Path(root)
-    if root.name == "vis_glyph":                         # 给成 <feedback>/vis_glyph 也认：库要的是 feedback 根
-        root = root.parent
-    store, psha, out = open_store(root), V.prompt_sha("vis-img-1"), {}
+        return {}, {}
+    if not ctx.res.get("gold"):
+        return {}, {}
     shard = Path(ctx.res["gold"])
+    psha = V.prompt_sha("vis-img-1")
+    frozen: dict = {}
+    fp = shard / VIS_ANSWERS
+    if fp.is_file():
+        for a in _read_jsonl(fp):
+            frozen[a["id"]] = a
+    root, models = ctx.args.get("vis_root"), [m for m in str(ctx.args.get("models", "")).split(",") if m]
+    store = None
+    if root and models:
+        root = Path(root)
+        if root.name == "vis_glyph":                     # 给成 <feedback>/vis_glyph 也认：库要的是 feedback 根
+            root = root.parent
+        store = open_store(root)
+    out, src = {}, {}
     for x in cells:
         if not x.get("img"):
             continue
         bk, cid = x["id"].split(":", 1)
-        vol = cid.split(":", 1)[0]
-        g = imread(str(shard / bk / vol / x["img"]), cv2.IMREAD_GRAYSCALE)
+        g = imread(str(shard / bk / cid.split(":", 1)[0] / x["img"]), cv2.IMREAD_GRAYSCALE)
         if g is None:
             continue
-        got = store.lookup(V.img_sha(g), psha, x["cands"], models)
+        sha = V.img_sha(g)
+        a = frozen.get(x["id"])
+        if (a is not None and a.get("img_sha") == sha and a.get("prompt_sha") == psha
+                and V.cands_key(a.get("cands") or []) == V.cands_key(x["cands"])):
+            out[x["id"]], src[x["id"]] = answer_of(a), "frozen"
+            continue
+        got = store.lookup(sha, psha, x["cands"], models) if store is not None else None
         if got is not None:
-            out[x["id"]] = answer_of(got)
-    return out
+            out[x["id"]], src[x["id"]] = answer_of(got), "cache"
+    return out, src
 
 
 def vis_minimal(rows: list[dict]) -> list[dict]:
@@ -478,7 +498,7 @@ def vis_score(ctx: BenchCtx, pred: Path) -> BenchResult:
         for mk in x["trigger"]:
             marks[mk] = marks.get(mk, 0) + 1
     mini = vis_minimal(rows)
-    ans = _vis_answers(ctx, mini)
+    ans, src = _vis_answers(ctx, mini)
     answered = [x for x in mini if x["id"] in ans]
     right = [x for x in answered if ans[x["id"]] == x["truth"]]
     m = {"触发格": len(rows), "每千格触发": round(1000.0 * len(rows) / n_cells, 2) if n_cells else None,
@@ -486,6 +506,7 @@ def vis_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "其中人裁": sum(1 for x in mini if x["gold"]),
          "真字在候选里": round(100.0 * sum(1 for x in mini if x["in_cands"]) / len(mini), 2) if mini else None,
          "已有答案": len(answered), "待问": len(mini) - len(answered),
+         "答案来自冻结": sum(1 for v in src.values() if v == "frozen"), "答案来自缓存": sum(1 for v in src.values() if v == "cache"),
          "答对率": round(100.0 * len(right) / len(answered), 2) if answered else None}
     items = [{"id": x["id"], "ok": bool(x["in_cands"]) if x["id"] not in ans else ans[x["id"]] == x["truth"],
               "trigger": x["trigger"], "answered": x["id"] in ans} for x in mini]
@@ -493,11 +514,11 @@ def vis_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3e-vis", title="3e 看图大模型 glyph_vis（缺省参数下的触发量；最小测试集 50 格的候选覆盖与缓存答对率）",
+    id="read-3e-vis", title="3e 看图大模型 glyph_vis（缺省参数下的触发量；最小测试集 50 格的候选覆盖与答对率，答案缺省读冻结的 vis3e/answers.jsonl）",
     steps=("glyph_vis",), owner="CV3", gold={SIKU: NEAR_SHARD, "siku-zongmu": NEAR_SHARD, SHIJI: NEAR_SHARD, QTW: NEAR_SHARD},
     needs=("gold", "config"), primary="触发格", run=vis_run, score=vis_score, mode="run", plan=near_plan,
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
-    args={"vis_root": "看图缓存所在的 feedback 根（或其下 vis_glyph 目录）；不给就只报触发量与待问",
+    args={"vis_root": "看图缓存所在的 feedback 根（或其下 vis_glyph 目录），冻结答案里没有的格从这里补；缺省只读冻结答案",
           "models": "认哪些模型值的答案，逗号分隔（对话判的写 session:<名>）"}))
 
 
