@@ -179,7 +179,9 @@ def corpus_fingerprint(paths: list[str]) -> str:
 
 
 class ContextDecideParams(BaseModel):
+    #: 整理本语料文件路径；路径不进指纹，内容由 `corpus_fingerprint` 把关。
     corpus: str = DEFAULT_CORPUS
+    #: 泛古籍语料目录（相对路径锚在仓根），文意判断的补充语料；路径不进指纹。
     general_corpus_dir: str = "corpus/external"
     corpus_fingerprint: str = ""
     """语料指纹，留空自动填——理由同 `glyph_match` 的库指纹。"""
@@ -194,6 +196,7 @@ class ContextDecideParams(BaseModel):
     llm_provider: str = "qwen"        # qwen | glm；qwen-plus 离线评测最优
     llm_model: str = ""               # 空 = provider 默认档（见 llm_context.ENDPOINTS）
     llm_context_chars: int = 10       # 上/下文各取多少字，同评测集口径
+    #: 大模型在线调用的日志与缓存目录；只记调用，不影响产物，不进指纹。
     llm_log_dir: str = DEFAULT_LLM_LOG_DIR
 
     # ── 词典+AI 证据（异步外包段导回，2026-09-27 D-Step6）──────────────────
@@ -201,6 +204,7 @@ class ContextDecideParams(BaseModel):
     # 逐格 JSONL（`{key, groups, ai}`），run_page 把 groups/ai 挂到对应 DecisionRec 上。
     # **只进产物、不改放行**：char/margin/source/ranked 一概不动，seed_admit 不读 ai。
     # 路径缺省由书级配置 `step6_ai:` 填（`core.step._with_book_step6_ai`）。
+    #: 词典＋AI 证据 JSONL 路径（异步外包段导回）；只进产物、不改放行，空＝不挂；路径不进指纹，内容由 `ai_evidence_fingerprint` 把关。
     ai_evidence: str = ""
     ai_evidence_fingerprint: str = ""
     """证据文件内容哈希，留空自动填——换了文件，产物要判过期。"""
