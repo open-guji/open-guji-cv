@@ -5,6 +5,9 @@
 | `read-3a-advset` | 3a 库外拒识：库里没有的字被生产判官判 same（形近层题数） | advset、advset_shiji、advset_qtw |
 | `read-3a-damaged` | 3a 真实残损格：首位、放行、误放 | match_pool、match_pool_shiji |
 | `read-3b-near` | 3b 形近字组整体：触发、覆盖、组内判对／误判、弃权、ECE、耗时 | near |
+| `read-3d-traits` | 3d 其他特征：殿本列端尺子 border／cut、三书待审卡人裁非字格 cut／blank 的检出与误报（原始分 ≥0.5） | — |
+| `read-3e-vis` | 3e 看图大模型：缺省参数下的触发量（按记号）、最小测试集 50 格的候选覆盖与缓存答对率（不问模型） | — |
+| `read-final` | 识字收尾 glyph_analyzer 整步：未定格（待审卡回放）前 1／3／10、收尾 p 的 ECE（正式表；临时表另报） | — |
 
 护栏阈值在 dataset `guards/read.yaml`（按书按集；本模块按 `bench:`＋`ws:` 两个键取，见 `dataset_guards`），
 不写在登记项里；登记项只带 `flip_worse ≤ 0`（带 `--against` 时才有值）。
@@ -142,7 +145,7 @@ def advset_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 register(BenchSpec(
     id="read-3a-advset", title="3a 库外拒识（库里没有的字被判 same，形近层题数）", steps=("glyph_match",), owner="CV3",
-    gold=ADVSET, needs=("gold",), primary="形近误认", run=advset_run, score=advset_score, mode="run", cost={QTW: "heavy", "default": "light"},
+    gold=ADVSET, needs=("gold",), primary="形近误认", run=advset_run, score=advset_score, mode="run", cost="light",
     guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
     args={"sim_model": "相似度模型（缺省按书：全唐文 models/glyph_sim_qtw/model.pt，殿本、史記覆盖分；cov＝只覆盖分）",
           "workers": "进程数（缺省 4）"}))
@@ -402,6 +405,390 @@ register(BenchSpec(
     run=normalize_run, score=normalize_score, mode="run",
     guards=(Guard("flip_worse", "max", 0), Guard("已知缺陷层变了", "max", 0)), suites=("read", "read-3a"),
     item_key="id", item_ok="ok"))
+
+
+# ------------------------------------------------------------------ 3e 看图大模型 glyph_vis（触发量＋最小测试集）
+VIS_MIN_PER_BOOK = 50
+
+
+def vis_run(ctx: BenchCtx) -> Path:
+    """3b bench 冻结的 test 册（glyph-near/bench3b）：3a 冻结记录＋现场跑 3b 方法 → 3e `glyph_vis.cell_trigger`
+    （缺省参数），量触发量；有真字标签的触发格按 id 排序取前 50 个当最小测试集（人裁优先，其次放行字 silver）。
+    **不问模型**：答对率缺省读分片里冻结的答案（`vis3e/answers.jsonl`），冻结里没有的格可再从本机看图缓存补
+    （`--arg vis_root=<feedback 根> --arg models=a,b`）；都没有就报「待问」格数。"""
+    if (s := _need_script(ctx, "eval_near.py")):
+        return s
+    shard = Path(ctx.res["gold"])
+    key = _near_key(shard, ctx.book)
+    if key is None:
+        raise LookupError("no_gold")
+    rows = Path(ctx.work) / "vis-rows.jsonl"
+    _script(ctx, "eval_near.py", [str(shard), "--out", str(Path(ctx.work) / "vis-near.json"), "--vis-rows", str(rows),
+                                  "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0"], "vis-near.log")
+    return rows
+
+
+#: 冻结的看图大模型答案（dataset `glyph-near/bench3b/vis3e/answers.jsonl`，2026-11-28 经 Sheldon 同意问过一遍，不再重问）
+VIS_ANSWERS = "vis3e/answers.jsonl"
+
+
+def _vis_answers(ctx: BenchCtx, cells: list[dict]) -> tuple[dict, dict]:
+    """这些格的答案 → ({格 id: 字或「其他」}, {格 id: 来源})。
+    缺省读分片里冻结的 `vis3e/answers.jsonl`（S11 可复现）：格 id、字块图 `img_sha`、提示词哈希、候选四样都对上才算；
+    再给 `--arg vis_root=<feedback 根> --arg models=a,b` 时，冻结里没有的格去本机看图缓存补（只当补充）。"""
+    try:
+        import cv2
+
+        from ...feedback.vis_glyph import answer_of, open_store
+        from ...groups import vis_img as V
+        from ...utils.image_io import imread
+    except Exception:                                    # noqa: BLE001
+        return {}, {}
+    if not ctx.res.get("gold"):
+        return {}, {}
+    shard = Path(ctx.res["gold"])
+    psha = V.prompt_sha("vis-img-1")
+    frozen: dict = {}
+    fp = shard / VIS_ANSWERS
+    if fp.is_file():
+        for a in _read_jsonl(fp):
+            frozen[a["id"]] = a
+    root, models = ctx.args.get("vis_root"), [m for m in str(ctx.args.get("models", "")).split(",") if m]
+    store = None
+    if root and models:
+        root = Path(root)
+        if root.name == "vis_glyph":                     # 给成 <feedback>/vis_glyph 也认：库要的是 feedback 根
+            root = root.parent
+        store = open_store(root)
+    out, src = {}, {}
+    for x in cells:
+        if not x.get("img"):
+            continue
+        bk, cid = x["id"].split(":", 1)
+        g = imread(str(shard / bk / cid.split(":", 1)[0] / x["img"]), cv2.IMREAD_GRAYSCALE)
+        if g is None:
+            continue
+        sha = V.img_sha(g)
+        a = frozen.get(x["id"])
+        if (a is not None and a.get("img_sha") == sha and a.get("prompt_sha") == psha
+                and V.cands_key(a.get("cands") or []) == V.cands_key(x["cands"])):
+            out[x["id"]], src[x["id"]] = answer_of(a), "frozen"
+            continue
+        got = store.lookup(sha, psha, x["cands"], models) if store is not None else None
+        if got is not None:
+            out[x["id"]], src[x["id"]] = answer_of(got), "cache"
+    return out, src
+
+
+def vis_minimal(rows: list[dict]) -> list[dict]:
+    """触发格 → 最小测试集：有真字标签的，人裁优先、再按 id，取前 `VIS_MIN_PER_BOOK` 个（按 id 排回）。"""
+    lab = sorted((x for x in rows if x.get("truth")), key=lambda x: (not x["gold"], x["id"]))
+    return sorted(lab[:VIS_MIN_PER_BOOK], key=lambda x: x["id"])
+
+
+def vis_score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    if (r := _skipped("read-3e-vis", ctx, pred)):
+        return r
+    allr = _read_jsonl(Path(pred))
+    meta = next((x for x in allr if "_n_cells" in x), {})
+    rows = [x for x in allr if "_n_cells" not in x]
+    n_cells = meta.get("_n_cells") or 0
+    marks: dict = {}
+    for x in rows:
+        for mk in x["trigger"]:
+            marks[mk] = marks.get(mk, 0) + 1
+    mini = vis_minimal(rows)
+    ans, src = _vis_answers(ctx, mini)
+    answered = [x for x in mini if x["id"] in ans]
+    right = [x for x in answered if ans[x["id"]] == x["truth"]]
+    m = {"触发格": len(rows), "每千格触发": round(1000.0 * len(rows) / n_cells, 2) if n_cells else None,
+         "by_mark": marks, "可问组": meta.get("_groups"), "最小测试集 n": len(mini),
+         "其中人裁": sum(1 for x in mini if x["gold"]),
+         "真字在候选里": round(100.0 * sum(1 for x in mini if x["in_cands"]) / len(mini), 2) if mini else None,
+         "已有答案": len(answered), "待问": len(mini) - len(answered),
+         "答案来自冻结": sum(1 for v in src.values() if v == "frozen"), "答案来自缓存": sum(1 for v in src.values() if v == "cache"),
+         "答对率": round(100.0 * len(right) / len(answered), 2) if answered else None}
+    items = [{"id": x["id"], "ok": bool(x["in_cands"]) if x["id"] not in ans else ans[x["id"]] == x["truth"],
+              "trigger": x["trigger"], "answered": x["id"] in ans} for x in mini]
+    return BenchResult("read-3e-vis", ctx.book, ctx.vols, m, "触发格", items=items, n=len(items))
+
+
+register(BenchSpec(
+    id="read-3e-vis", title="3e 看图大模型 glyph_vis（缺省参数下的触发量；最小测试集 50 格的候选覆盖与答对率，答案缺省读冻结的 vis3e/answers.jsonl）",
+    steps=("glyph_vis",), owner="CV3", gold={SIKU: NEAR_SHARD, "siku-zongmu": NEAR_SHARD, SHIJI: NEAR_SHARD, QTW: NEAR_SHARD},
+    needs=("gold", "config"), primary="触发格", run=vis_run, score=vis_score, mode="run", plan=near_plan,
+    guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
+    args={"vis_root": "看图缓存所在的 feedback 根（或其下 vis_glyph 目录），冻结答案里没有的格从这里补；缺省只读冻结答案",
+          "models": "认哪些模型值的答案，逗号分隔（对话判的写 session:<名>）"}))
+
+
+# ------------------------------------------------------------------ 识字收尾 glyph_analyzer 整步（final）
+FINAL_GOLD = "char-candidates"
+#: 测试集 items 里的书 id（殿本框架书 id 两种写法都认）
+FINAL_ITEM_BOOK = {SIKU: SIKU, "siku-zongmu": SIKU, SHIJI: SHIJI, QTW: QTW}
+FINAL_KS = (1, 3, 10)
+
+
+def _final_u(ctx: BenchCtx) -> list[dict]:
+    """未定格：char-candidates 乙层（发过待审卡、之后有人裁的格）＋甲层（三书人裁难格）。
+    每格按产线收尾 `glyph_analyzer.merge_cell` 汇总：3a＝发卡时冻结的库前 5（乙层；甲层的 3a 是人裁入库后现跑的，
+    金标已在库，不用），3c＝现场 r5 全字表（`glyph_candidate.rank_cell`，同产线参数），收尾取 3c 前 10 并进来。
+    3b 不在这一路（卡片集没冻 3b 方法要的字块图）；收尾 p 的校准看 `_final_e`。"""
+    from types import SimpleNamespace as NS
+
+    from ...steps.glyph_analyzer import merge_cell
+    from ...steps.glyph_candidate import GlyphCandidateParams, rank_cell
+    from .. import cands_bench as CB
+    root = Path(ctx.res["gold"])
+    bk = FINAL_ITEM_BOOK.get(ctx.book, ctx.book)
+    rows = [r for r in _read_jsonl(root / "items.jsonl") if r["book"] == bk]
+    lim = int(ctx.args.get("limit", 0) or 0)
+    if lim:
+        rows = rows[:lim]
+    nonchar: dict = {}
+    for r in rows:
+        if r["expected"]["status"] != "char":
+            k = f"{r['layer']}:{r['expected']['status']}"
+            nonchar[k] = nonchar.get(k, 0) + 1
+    rows = [r for r in rows if r["expected"]["status"] == "char" and r["expected"].get("char")
+            and not r["stratum"].get("selfcheck_flag")]
+    if not rows:
+        return []
+    img = CB.Image(root.parent)                          # 字块图路径相对 dataset 根
+    S = img.sims(rows)
+    gp = GlyphCandidateParams()
+    out = []
+    for r in rows:
+        s = S.get(r["id"])
+        if s is None:
+            continue
+        g = r["expected"]["char"]
+        lib = ([(y["c"], float(y["s"])) for y in (r["input"].get("card") or {}).get("lib_top") or []]
+               if r["layer"] == "B" else [])
+        cand, fam = rank_cell(s, img.chars, img.pack.index, img.family, gp.topk, gp.fam_top, gp.fam_after)
+        mrec = NS(id=r["id"], slot=0, sub="", char=lib[0][0] if lib else None, cov=None, candidates=lib)
+        fr = merge_cell(mrec, None, {}, 5, "frozen", cand_rec=NS(ran=True, cands=cand, fam_of=fam))
+        final = [x.char for x in fr.cands]
+        out.append({"id": r["id"], "layer": r["layer"], "truth": g, "rank": CB.rank(final, g),
+                    "rank_a": CB.rank([c for c, _ in lib], g) if lib else None,
+                    "rank_c": CB.rank([c for c, _ in cand[:10]], g), "n_cands": len(final),
+                    "gold_eq_ref": r["stratum"].get("gold_eq_ref")})
+    (ctx.work / "final-u-meta.json").write_text(json.dumps({"nonchar": nonchar, "emb": str(
+        getattr(img.pack, "version", None) or getattr(img.pack, "spec", ""))}, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
+    """收尾 p 的校准：3b bench 冻结的 test 册（glyph-near/bench3b），被触发的格过 `eval_near.py --final-rows`
+    （产线 merge_cell＋各方法带的校准表）。标签是 silver（人裁优先，否则第四步放行字，去掉 3b 自己的放行通道）。"""
+    ds = Path(ctx.res.get("dataset") or "")
+    shard = ds / NEAR_SHARD
+    if not (shard / "bench.json").is_file():
+        return None, f"dataset 里没有 {NEAR_SHARD}"
+    if not ctx.res.get("data"):
+        return None, "没取中心库数据目录（3b 方法模型与校准表在那里）"
+    key = _near_key(shard, ctx.book)
+    if key is None:
+        return None, f"{NEAR_SHARD} 没有这本书"
+    if not (SCRIPTS / "eval_near.py").is_file():
+        return None, "cv 仓里没有 scripts/eval_near.py"
+    rows = Path(ctx.work) / "final-e-rows.jsonl"
+    _script(ctx, "eval_near.py", [str(shard), "--out", str(Path(ctx.work) / "final-near.json"), "--final-rows", str(rows),
+                                  "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0"], "final-near.log")
+    return _read_jsonl(rows), None
+
+
+def final_run(ctx: BenchCtx) -> Path:
+    if ctx.params:
+        raise NotImplementedError("read-final 不吃 --params；比改代码前后用 --against")
+    u = _final_u(ctx)
+    try:
+        e, why = _final_e(ctx)
+    except RuntimeError as ex:                           # 3b 那一路跑崩不连累未定格那一路，记下原因
+        e, why = None, f"eval_near 失败：{str(ex)[:300]}"
+    if not u and e is None:
+        raise LookupError("no_gold")
+    out = Path(ctx.work) / "final.json"
+    out.write_text(json.dumps({"u": u, "e": e, "e_skip": why}, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def _ece(conf: list[float], ok: list[bool], bins: int = 10) -> float | None:
+    """同 `scripts/eval_near.py` 的 ECE（等宽 10 箱；分全 ≥0.5 时从 0.5 起分箱）。"""
+    if not conf:
+        return None
+    lo = 0.5 if min(conf) >= 0.5 else 0.0
+    w = (1.0 - lo) / bins
+    tot = 0.0
+    for b in range(bins):
+        idx = [i for i, c in enumerate(conf) if min(bins - 1, max(0, int((c - lo) / w))) == b]
+        if idx:
+            tot += len(idx) / len(conf) * abs(sum(ok[i] for i in idx) / len(idx) - sum(conf[i] for i in idx) / len(idx))
+    return round(tot, 4)
+
+
+def final_score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    d = json.loads(Path(pred).read_text(encoding="utf-8"))
+    u, e = d["u"] or [], d["e"]
+    meta_p = Path(ctx.work) / "final-u-meta.json"
+    meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.is_file() else {}
+
+    def pct(xs, key, k):
+        return round(100.0 * sum(1 for x in xs if x.get(key) and x[key] <= k) / len(xs), 2) if xs else None
+    m: dict = {}
+    b = [x for x in u if x["layer"] == "B"]
+    a = [x for x in u if x["layer"] == "A"]
+    m["未定格 n"] = len(b)
+    for k in FINAL_KS:
+        m[f"未定格 前{k}"] = pct(b, "rank", k)
+    m["未定格 只3a 前1"] = pct(b, "rank_a", 1)              # 对照：收尾之前，只看 3a 库前 5
+    m["未定格 只3a 前5"] = pct(b, "rank_a", 5)
+    hard = [x for x in b if x.get("gold_eq_ref") is False]  # 金标 ≠ 参校字：真难题
+    m["未定格·非参校 n"] = len(hard)
+    m["未定格·非参校 前10"] = pct(hard, "rank", 10)
+    m["难格 n"] = len(a)                                     # 甲层：3a 泄漏不用，只有 3c 一路，作对照
+    m["难格 前10"] = pct(a, "rank", 10)
+    m["非字格"] = meta.get("nonchar") or {}
+    items = [{"id": f"U:{x['id']}", "ok": bool(x["rank"] and x["rank"] <= 10), "rank": x["rank"], "layer": x["layer"]}
+             for x in u]
+    if e is not None:
+        # 整步口径：收尾给了 p 的格全算（真字可能在组外：组内两类的校准表对组外真字照样给高 p）；
+        # 组内口径：只算真字落在该组方法能分的字里的格（同 read-3b-near 的 ECE）
+        fp = [x for x in e if x["p"] is not None]
+        fi = [x for x in fp if x.get("p_in_scope")]
+        m["p 覆盖格"] = len(fp)
+        m["ECE"] = _ece([x["p"] for x in fp], [bool(x["ok_p"]) for x in fp])
+        m["ECE(组内)"] = _ece([x["p"] for x in fi], [bool(x["ok_p"]) for x in fi])
+        m["p 首位对率"] = round(100.0 * sum(bool(x["ok_p"]) for x in fp) / len(fp), 2) if fp else None
+        tp = [t for x in e for t in x["tmp"]]
+        ti = [t for t in tp if t.get("in_scope")]
+        m["p_tmp 覆盖格"] = len(tp)                          # 临时表（只排序展示、不放行，Sheldon 11-28）
+        m["ECE(临时表)"] = _ece([t["p"] for t in tp], [bool(t["ok"]) for t in tp])
+        m["ECE(临时表·组内)"] = _ece([t["p"] for t in ti], [bool(t["ok"]) for t in ti])
+        m["p_tmp 首位对率"] = round(100.0 * sum(bool(t["ok"]) for t in tp) / len(tp), 2) if tp else None
+        m["多组都出p 格"] = sum(1 for x in e if x["multi_p"])
+        m["触发格 首位对率"] = round(100.0 * sum(1 for x in e if x["rank"] == 1) / len(e), 2) if e else None
+        items += [{"id": f"E:{x['id']}", "ok": x["rank"] == 1, "p": x["p"]} for x in e]
+    else:
+        m["ECE 跳过"] = d.get("e_skip")
+    return BenchResult("read-final", ctx.book, ctx.vols, m, "未定格 前10", items=items, n=len(items),
+                       env={"emb": meta.get("emb")})
+
+
+register(BenchSpec(
+    id="read-final", title="识字收尾 glyph_analyzer 整步（未定格前 1／前 10、p 的 ECE）", steps=("glyph_analyzer",),
+    owner="CV3", gold={SIKU: FINAL_GOLD, "siku-zongmu": FINAL_GOLD, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
+    needs=("gold", "torch", "config"), primary="未定格 前10", run=final_run, score=final_score, mode="run",
+    guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
+    args={"limit": "未定格那一路只跑前 N 格（冒烟，缺省全部）"}))
+
+
+# ------------------------------------------------------------------ 3d 其他特征 cell_traits（最小测试集）
+TRAITS_FEC = "char-segmentation/frame-end-crop"
+TRAITS_THR = 0.5                                         # 原始分 0.5≈现行判法门槛（不是概率）
+#: 待审卡上人裁的非字状态 → 3d 哪个键该亮（`seg` 切坏→cut；插图／非字／残损→blank）
+TRAITS_CARD = {"seg": "cut", "figure": "blank", "notchar": "blank", "damaged": "blank"}
+
+
+def _traits_score(patch, end=None, ref=None):
+    from ...clustering import cell_traits as T
+    sh = T.patch_shape(patch)
+    s, _ev = T.score_cell(patch, sh, end=end, ref=ref, period=1.0 if ref else 0.0)
+    return s, sh
+
+
+def traits_run(ctx: BenchCtx) -> Path:
+    """两把尺子，都只用冻结的字块图跑 `clustering.cell_traits.score_cell`（3d 的判法本体），不要整页产物：
+    - 殿本 `frame-end-crop`（列端字块，Sheldon 11-04/05 看图单点：干净／带框／切笔）：border 用 img 口径（只看图），
+      cut 用 ref 口径（尺子给的全册同字墨高比当参照；产线只取本页参照，偏乐观）；
+    - 三书 `char-candidates` 乙层（发过待审卡、之后有人裁的格，卡上那张单格图）：人裁「切坏」→ cut、「插图／非字／残损」
+      → blank，人裁是字的格当负例。只看图（没有切线穿墨、同字参照、格高），cut 在这一路基本量不出，照实报。"""
+    import cv2
+
+    from ...utils.image_io import imread
+    ds = Path(ctx.res.get("dataset") or Path(ctx.res["gold"]).parents[1])
+    lim = int(ctx.args.get("limit", 0) or 0)
+    rows: list[dict] = []
+    fec = ds / TRAITS_FEC
+    if FINAL_ITEM_BOOK.get(ctx.book) == SIKU and (fec / "items.jsonl").is_file():
+        for it in _read_jsonl(fec / "items.jsonl"):
+            end = "top" if it["anchor"]["end"] == "top" else "bottom"
+            for ver, c in it["expected"]["crops"].items():
+                lab = c.get("label")
+                if lab not in ("clean", "frame", "cut"):
+                    continue
+                g = imread(str(fec / c["file"]), cv2.IMREAD_GRAYSCALE)
+                if g is None:
+                    continue
+                s_img, sh = _traits_score(g, end=end)
+                ratio = it["input"].get(f"ratio_{ver}")
+                ref = (sh["h"] / ratio, 0.0, 5, 0.0) if ratio and sh["h"] else None
+                s_ref = _traits_score(g, end=end, ref=ref)[0] if ref else None
+                rows.append({"id": f"F:{it['id']}:{ver}", "set": "fec", "label": lab, "img": s_img, "ref": s_ref})
+    cc = ds / FINAL_GOLD
+    bk = FINAL_ITEM_BOOK.get(ctx.book, ctx.book)
+    if (cc / "items.jsonl").is_file():
+        items = [r for r in _read_jsonl(cc / "items.jsonl") if r["book"] == bk and r["layer"] == "B"]
+        if lim:
+            items = items[:lim]
+        for r in items:
+            st = r["expected"]["status"]
+            if st != "char" and st not in TRAITS_CARD:
+                continue
+            g = imread(str(ds / r["crop"]["path"]), cv2.IMREAD_GRAYSCALE)
+            if g is None:
+                continue
+            rows.append({"id": f"K:{r['id']}", "set": "card", "label": st, "img": _traits_score(g)[0], "ref": None})
+    if not rows:
+        raise LookupError("no_gold")
+    out = Path(ctx.work) / "traits.json"
+    out.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def traits_score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    rows = json.loads(Path(pred).read_text(encoding="utf-8"))
+    t = TRAITS_THR
+
+    def rate(xs, pred_):
+        return round(100.0 * sum(1 for x in xs if pred_(x)) / len(xs), 2) if xs else None
+    m: dict = {}
+    items = []
+    f = [x for x in rows if x["set"] == "fec"]
+    if f:
+        pos_b, neg_b = [x for x in f if x["label"] == "frame"], [x for x in f if x["label"] != "frame"]
+        fr = [x for x in f if x["ref"] is not None]
+        pos_c, neg_c = [x for x in fr if x["label"] == "cut"], [x for x in fr if x["label"] != "cut"]
+        m.update({"列端 n": len(f), "border 检出": rate(pos_b, lambda x: x["img"]["border"] >= t),
+                  "border 误报": rate(neg_b, lambda x: x["img"]["border"] >= t),
+                  "cut 检出(参照)": rate(pos_c, lambda x: x["ref"]["cut"] >= t),
+                  "cut 误报(参照)": rate(neg_c, lambda x: x["ref"]["cut"] >= t)})
+        for x in f:
+            key, sc = ("border", x["img"]) if x["label"] != "cut" else ("cut", x["ref"] or x["img"])
+            hit = sc[key] >= t
+            items.append({"id": x["id"], "ok": hit if x["label"] in ("frame", "cut") else
+                          (x["img"]["border"] < t and (x["ref"] or x["img"])["cut"] < t), "label": x["label"]})
+    k = [x for x in rows if x["set"] == "card"]
+    neg = [x for x in k if x["label"] == "char"]
+    m["卡·字 n"] = len(neg)
+    m["卡·误报率"] = rate(neg, lambda x: max(x["img"].values()) >= t)       # 人裁是字、3d 有键 ≥0.5
+    for key in ("cut", "blank"):
+        pos = [x for x in k if TRAITS_CARD.get(x["label"]) == key]
+        m[f"卡·{key} 正例 n"] = len(pos)
+        m[f"卡·{key} 检出"] = rate(pos, lambda x, key=key: x["img"][key] >= t)
+    m["卡·误报 by_key"] = {key: sum(1 for x in neg if x["img"].get(key, 0) >= t) for key in sorted({kk for x in k for kk in x["img"]})}
+    for x in k:
+        key = TRAITS_CARD.get(x["label"])
+        items.append({"id": x["id"], "ok": (x["img"][key] >= t) if key else max(x["img"].values()) < t, "label": x["label"]})
+    return BenchResult("read-3d-traits", ctx.book, ctx.vols, m, "卡·误报率", items=items, n=len(items))
+
+
+register(BenchSpec(
+    id="read-3d-traits", title="3d 其他特征 cell_traits（最小测试集：殿本列端尺子＋三书待审卡人裁非字格；原始分 ≥0.5 的检出／误报）",
+    steps=("cell_traits",), owner="CV3", gold={SIKU: TRAITS_FEC, "siku-zongmu": TRAITS_FEC, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
+    needs=("gold",), primary="卡·误报率", run=traits_run, score=traits_score, mode="run",
+    guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
+    args={"limit": "待审卡那一路只取前 N 张（冒烟）"}))
 
 
 # ------------------------------------------------------------------ 老评测器里不再接的（deprecated）
