@@ -1,5 +1,11 @@
 # kou 國圖圍園固圓圜（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 固國圍園圓圖圜；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`；共用成员 yt。
+> 3b 看图方法 `handling.methods`：**flow_shape flow_solver.ids pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 都是 囗 框（⿴囗X），差在框内：國 或、圖 啚、圍 韋、園 袁、固 古、圓 員、圜 睘。框占了字块的大半，整字比对时框把内部差别冲淡，
 库形常在三四个口框字之间判不定（vol11–20 形近护栏送审约 13 格，候选多是 圖 圓 國 固 互相紧咬）。

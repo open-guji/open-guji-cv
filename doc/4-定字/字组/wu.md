@@ -1,5 +1,12 @@
 # wu 嗚鳴（不同义，看图分不开）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 嗚鳴；类型 **不同义**（`near`）；归 `OPT_IN_GROUPS`。
+> 3b 看图方法 `handling.methods`：**wu_shape pair_clf**；文意 开、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ctx`（combine=agree）。
+> 处理方式备注：嗚鳴：第四步 _wu_shape_pass 搬进 3b（cv #2006）
+<!-- /登记表块 -->
+
 2026-11-13 新建（全唐文 QTW 经 Ops 转；A31 实现）。
 
 ## 字形差别

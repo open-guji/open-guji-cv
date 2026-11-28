@@ -1,5 +1,11 @@
 # zx 淄湽（同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 淄湽；类型 **同义**（`variant`）；归 `GROUPS`。
+> 3b 看图方法 `handling.methods`：**pair_clf**；文意 关、宽高 关、action `evidence`、门槛 —。
+> 第四步 group_flow 方法数组：`freq`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 淄 湽：右部。
 
