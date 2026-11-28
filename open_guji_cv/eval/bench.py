@@ -68,6 +68,9 @@ class BenchSpec:
     #: 金标涉及哪些册、哪些页：`plan(金标目录, 书, 点名的册) -> {册: [页…] 或 None（整册）}`。
     #: manager 按它取原图（只取这些页）和产物包（按册）；不给＝不知道，原图、产物按 `--vol` 取整册。
     plan: Callable[[Path, str, list], dict] | None = None
+    #: 除 `gold` 外还要从测试集仓取的目录（相对 dataset 根），如切字小步的兄弟分片 `char-segmentation/band-ink`。
+    #: manager 在干净会话里稀疏克隆测试集仓时一并检出；bench 从 `ctx.res["dataset"]` 下读。
+    gold_extra: tuple[str, ...] = ()
 
     def __post_init__(self):
         bad = set(self.needs) - set(NEEDS)
