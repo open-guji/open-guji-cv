@@ -151,7 +151,7 @@ def render_md(wave: str, stats: dict, prev: dict | None, benches: list[dict], pr
                 fx = "—" if b.get("fixed_wrong") is None else len(b["fixed_wrong"])
                 ab, bb = a.get("review_rate_body"), b.get("review_rate_body")
                 L.append(f"| {v} | {'—' if ab is None else f'{ab:.3%}'} → {'—' if bb is None else f'{bb:.3%}'} | "
-                         f"{'—' if b.get('review_rate_diff') is None else f'{b['review_rate_diff']:+.3%}'} | {len(b['new_wrong'])} | {fx} |")
+                         f"{'—' if b.get('review_rate_diff') is None else format(b['review_rate_diff'], '+.3%')} | {len(b['new_wrong'])} | {fx} |")
     L += ["", "## 四、下一波目标", ""]
     fixable = [(c, k) for c, k in tot.most_common() if CAUSES[c][1] not in NOT_FIXED]
     for code, k in fixable[:5]:

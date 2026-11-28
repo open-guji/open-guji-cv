@@ -34,6 +34,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from ..utils.image_io import imread as cv_imread
+
 FOLD = {"己": "己", "已": "己", "巳": "己", "曰": "日"}
 FLOOR = -12.0
 NOISE_POOL = "之不也其而有以於為者曰人大天子日以所故無是何下上中公王"
@@ -80,7 +82,7 @@ class Image:
 
     def patch(self, r: dict) -> np.ndarray | None:
         p = self.root / r["crop"]["path"]
-        g = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
+        g = cv_imread(str(p), cv2.IMREAD_GRAYSCALE)
         if g is None:
             return None
         if r["crop"]["kind"] == "norm64":          # 已是 normalize_patch×255
