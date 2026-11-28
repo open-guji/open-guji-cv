@@ -3,7 +3,7 @@
 | id | 小步 | 量什么 | 金标（dataset） | 输入 |
 |---|---|---|---|---|
 | `page-type` | 1a 页型闸门 | 该切却跳过（lost）必须 0；策略准确率；跳过召回 | `page-type/expected.json`（460 页，殿本） | 原图，现跑 `classify_page_type` |
-| `bottom-border` | 1b 下版框位置 | 单侧口径（宁下勿上，≤30px 过）；对称两端点误差 | `border-detection/bottom-offset/frozen_absolute.jsonl`（187 页，冻结绝对坐标，殿本） | 原图，现跑 `find_horizontal_border` |
+| `bottom-border` | 1b 下版框位置 | 单侧口径（宁下勿上，≤30px 过）；对称两端点误差 | `border-detection/bottom-offset/frozen_current.jsonl`（187 页，冻结绝对坐标，殿本） | 原图，现跑 `find_horizontal_border` |
 | `unsupported-layout` | 1a/2 版式未支持闸 | 正文页被判「版式未支持」必须 0 | 同 page-type | 第二步 `row_segment` 产物 `cells`（read） |
 | `page-geometry` | 1b 版面几何 | 界行落进列带、列带内界行偏差 | `page-geometry/samples`（39 页，殿本） | 第二步 `column_warp` 产物 `column_windows`（read） |
 
@@ -24,6 +24,7 @@ from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 BOOK = "siku-zongmu"
 INK_THRESHOLD = 128
 ONESIDE_TOL = 30.0          # 下版框单侧容差（用户 2026-09-13 定）
+REG_SLACK = 10.0            # 旧金标逐页配准到现行图的误差余量（配准后端点误差中位约 6px）
 
 
 @contextlib.contextmanager
@@ -87,7 +88,7 @@ def plan_geo(gold, book, vols):
     if book != BOOK:
         return {}
     rows = []
-    for f in sorted(Path(gold).glob("samples/*.json")):
+    for f in sorted(Path(gold).glob("samples_current/*.json")):
         d = json.loads(f.read_text(encoding="utf-8"))
         if not vols or d["book"] in vols:
             rows.append({"book": d["book"], "page": d["page"]})
@@ -143,6 +144,7 @@ def score_bottom(ctx: BenchCtx, pred: Path) -> BenchResult:
     from ...core.book import load_book
     from ...seg.lines import find_horizontal_border, find_vertical_lines
     tol = float(ctx.args.get("tol", ONESIDE_TOL))
+    slack = float(ctx.args.get("slack", REG_SLACK))     # 旧金标是配准过来的，容 slack px 的配准误差再判「高于金标」
     rescue = str(ctx.args.get("rescue", "1")) not in ("0", "false")
     hard_only = str(ctx.args.get("hard_only", "0")) in ("1", "true")
     rows, items, nosrc, badframe = [], [], [], []
@@ -168,18 +170,18 @@ def score_bottom(ctx: BenchCtx, pred: Path) -> BenchResult:
             dr = (r.position + r.slope * ((w - 1) - w / 2.0)) - it["y_right_abs"]
             worst = min(dl, dr)            # 正＝落在金标下方（安全侧）；负＝落在上方（切字侧）
             rows.append({"key": f"{it['book']}:{it['page']}", "dl": dl, "dr": dr, "worst": worst})
-            items.append({"id": f"{it['book']}:{it['page']}", "ok": 0 <= worst <= tol, "worst": round(worst, 1)})
+            items.append({"id": f"{it['book']}:{it['page']}", "ok": -slack <= worst <= tol, "worst": round(worst, 1)})
     if len(badframe) > len(rows):
         return _fail("bottom-border", ctx, f"金标帧与现行原图不符：{len(badframe)}/{len(badframe) + len(rows)} 页的金标线落在图外"
                      "（金标冻结在旧分辨率原图上，缺图高；需按现行原图重标或迁移，见 S12）")
     if not rows:
         return _fail("bottom-border", ctx, f"金标页都没有原图：{nosrc[:5]}")
     worst = np.array([r["worst"] for r in rows])
-    ok = (worst >= 0) & (worst <= tol)
+    ok = (worst >= -slack) & (worst <= tol)
     errs = np.abs(np.array([[r["dl"], r["dr"]] for r in rows])).ravel()
-    m = {"oneside_ok_rate": round(float(ok.mean()), 4), "above_pages": int((worst < 0).sum()),
+    m = {"oneside_ok_rate": round(float(ok.mean()), 4), "above_pages": int((worst < -slack).sum()), "above_pages_strict": int((worst < 0).sum()), "slack": slack,
          "too_low_pages": int((worst > tol).sum()),
-         "above_depth_max_px": round(float(-worst.min()), 1) if (worst < 0).any() else 0.0,
+         "above_depth_max_px": round(float(-worst.min()), 1) if (worst < 0).any() else 0.0, "worst_median_px": round(float(np.median(worst)), 1),
          "endpoint_err_mean_px": round(float(errs.mean()), 1), "endpoint_err_p90_px": round(float(np.percentile(errs, 90)), 1),
          "endpoint_gt20px": int((errs > 20).sum()), "pages": len(rows), "pages_no_image": len(nosrc), "pages_bad_frame": len(badframe), "tol": tol,
          "worst_keys": [r["key"] for r in sorted(rows, key=lambda r: r["worst"])[:10]]}
@@ -238,7 +240,7 @@ def score_geometry(ctx: BenchCtx, pred: Path) -> BenchResult:
     store = ProductStore(Path(ctx.res["products"]))
     pairs, skipped = [], []
     with _ws(ctx):
-        for f in sorted(Path(ctx.res["gold"]).glob("samples/*.json")):
+        for f in sorted(Path(ctx.res["gold"]).glob("samples_current/*.json")):
             g = PageGeometry.load(f)
             if ctx.vols and g.book not in ctx.vols:
                 continue
@@ -285,10 +287,10 @@ register(BenchSpec(
 
 register(BenchSpec(
     id="bottom-border", title="1b 下版框位置（单侧口径，宁下勿上）", steps=("border_detect",),
-    owner="CV1", gold=_ONLY("border-detection/bottom-offset/frozen_absolute.jsonl"), needs=("gold", "config", "raw"),
+    owner="CV1", gold=_ONLY("border-detection/bottom-offset/frozen_current.jsonl"), needs=("gold", "config", "raw"),
     primary="oneside_ok_rate", run=_no_run, score=score_bottom,
     guards=(Guard("above_pages", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout",),
-    args={"tol": "下方容差 px（缺省 30）", "rescue": "0＝关跨页先验救援对照", "hard_only": "1＝只跑 bottom_border_hard 子集"},
+    args={"tol": "下方容差 px（缺省 30）", "slack": "配准误差余量 px（缺省 10）", "rescue": "0＝关跨页先验救援对照", "hard_only": "1＝只跑 bottom_border_hard 子集"},
     plan=plan_bb))
 
 register(BenchSpec(
