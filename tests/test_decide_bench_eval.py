@@ -190,3 +190,25 @@ def test_lm_coverage_counts_ran_and_missing(tmp_path):
     (d / "p0001.json").write_text(json.dumps({"context_rank": {"columns": [{"chars": chars}]}}), encoding="utf-8")
     m = D.lm_coverage(tmp_path)
     assert m["b4_lm_ran_cells"] == 1 and m["b4_lm_missing_cells"] == 2 and m["b4_lm_ran_rate"] == 0.3333
+
+
+def test_cell_state_metrics_recall_precision(tmp_path):
+    import json
+    from open_guji_cv.eval.benches import decide as D
+    g = tmp_path / "items.jsonl"
+    rows = [{"anchor": {"key_at_freeze": "v:1:1:1"}, "expected": {"state": "char"}},
+            {"anchor": {"key_at_freeze": "v:1:1:2"}, "expected": {"state": "char"}},
+            {"anchor": {"book": "v", "page": 1, "col": 1, "slot": 3}, "expected": {"state": "non_char"}},
+            {"anchor": {"book": "v", "page": 1, "col": 1, "slot": 4}, "expected": {"state": "non_char"}},
+            {"anchor": {"key_at_freeze": "v:9:9:9"}, "expected": {"state": "char"}}]
+    g.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    d = tmp_path / "exp" / "e" / "A" / "v" / "cell_state"
+    d.mkdir(parents=True)
+    cells = [{"id": "v:1:1:1", "state": "char"}, {"id": "v:1:1:2", "state": "seal"},
+             {"id": "v:1:1:3", "state": "occluded"}, {"id": "v:1:1:4", "state": "char"}]
+    (d / "p0001.json").write_text(json.dumps({"cell_state": {"cells": cells}}), encoding="utf-8")
+    m = D.cell_state_metrics(tmp_path, g)
+    assert m["c4_state_char_n"] == 2 and m["c4_state_char_recall"] == 0.5 and m["c4_state_missed_char_ids"] == ["v:1:1:2"]
+    assert m["c4_state_nonchar_n"] == 2 and m["c4_state_nonchar_recall"] == 0.5
+    assert m["c4_state_nonchar_precision"] == 0.5 and m["c4_state_missing"] == 1
+    assert D.cell_state_metrics(tmp_path, tmp_path / "nope.jsonl") is None

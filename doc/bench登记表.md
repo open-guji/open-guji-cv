@@ -63,7 +63,7 @@ cv `cv3/l7-read` 分支在云端会话直接调 `bench.execute` 跑（中心库�
 
 `open_guji_cv/eval/decide_bench/` 的四个脚本都是命令行入口，`python -m open_guji_cv.eval.decide_bench.<名> --help` 看参数；金标在 open-guji-dataset `decide-bench/`。
 
-- **主指标**：`wrong_admit`（放错字，**必须为 0**）、`variant_admit`、`admit_rate`、`review_top1_ok`；`score` 另按书出 4a／4b／4c／4d 子步指标和每格「错因位置」。另报 `b4_lm_ran_rate`／`b4_lm_missing_cells`（context_rank 填空模型的覆盖率，只作信息）：`b4_context_precision` 读 context_decide（n-gram＋裁定缓存），与 SIKU-BERT 无关；要量模型本身需另加按 context_rank 首选对金标的指标。
+- **主指标**：`wrong_admit`（放错字，**必须为 0**）、`variant_admit`、`admit_rate`、`review_top1_ok`；`score` 另按书出 4a／4b／4c／4d 子步指标和每格「错因位置」。4c 格况另报 `c4_state_char_recall`／`c4_state_nonchar_recall`／`c4_state_nonchar_precision`（本次 `cell_state` 产物对 decide-bench/cell-state 金标；char 之外的状态都算判无字；金标 non_char 多是人标 not_text／排除名单，算法本就不判，召回低属正常，要看的是 char 召回和 `c4_state_missed_char_ids`）。另报 `b4_lm_ran_rate`／`b4_lm_missing_cells`（context_rank 填空模型的覆盖率，只作信息）：`b4_context_precision` 读 context_decide（n-gram＋裁定缓存），与 SIKU-BERT 无关；要量模型本身需另加按 context_rank 首选对金标的指标。
 - **按书报分**：所有输出按书分行（册号跨书重名时用 `工作区id/册`）。
 - **翻转清单**：`score --against <上次结果>` 出好转／变坏／其它；`run --params` 出 B 对 A 的翻转。变坏格数 0 才自合。
 - **干净环境**：`run` 要备好工作区（册配置、书仓 `code/`、模型、钉版字形库、原图），见 dataset `decide-bench/README.md`；`score`、`gate_bench` 只读产物目录。`tests/test_decide_bench_eval.py` 守脚本能起、cell-state 构建可重复。
