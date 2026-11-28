@@ -247,6 +247,11 @@ def _score_guard(ctx: BenchCtx, pred: Path) -> BenchResult:
                        reason="A/B 工具，没有金标；blocked_right 是有标签的误拦（拦下的字其实是对的）")
 
 
+def _plan_vol01(gold, book, vols):
+    """金标只有殿本 vol01：不带 --vol 也默认量它（框架按册取语料等资源，没有册清单就 skipped）。"""
+    return {v: None for v in (vols or ["vol01"])}
+
+
 _GOLD = lambda shard: {BOOK: shard}                                    # noqa: E731 —— 三项都只有殿本 vol01
 register(BenchSpec(
     id="llm-context", title="外部大模型在 ngram 判错槽位上的救回率（缺省只读裁定缓存，不联网）", steps=("context_decide",), owner="CV4",
@@ -256,12 +261,12 @@ register(BenchSpec(
           "cache": "裁定缓存路径（缺省取 dataset context-correction/llm-cache 最新一份）"}))
 register(BenchSpec(
     id="confusable-lm", title="形近对消歧 n-gram 臂（真难档准确率）", steps=("context_decide",), owner="CV4",
-    gold=_GOLD("confusable-context"), needs=("gold", "corpus"), primary="acc_hard", run=_run_confusable, score=_score_confusable, cost="heavy",
+    gold=_GOLD("confusable-context"), needs=("gold", "corpus"), plan=_plan_vol01, primary="acc_hard", run=_run_confusable, score=_score_confusable, cost="heavy",
     item_key="id", item_ok="ok",
     args={"book_corpus": "本书语料路径，逗号分隔", "general_corpus": "通用语料路径，逗号分隔", "mode": "book｜heldout｜general（缺省 heldout）"}))
 register(BenchSpec(
     id="context-correction", title="冻结候选上的 LM 上下文纠正（top1 增益、有害翻转率）", steps=("context_decide",), owner="CV4",
-    gold=_GOLD("context-correction"), needs=("gold", "corpus"), primary="top1_gain", run=_run_cc, score=_score_cc, cost="heavy",
+    gold=_GOLD("context-correction"), needs=("gold", "corpus"), plan=_plan_vol01, primary="top1_gain", run=_run_cc, score=_score_cc, cost="heavy",
     guards=(Guard("glyph_layer_immutable", "min", 1),), item_key="id", item_ok="ok",
     args={"book_corpus": "本书语料路径", "general_corpus": "通用语料路径", "weight": "本书 LM 权重（缺省 0.9）", "gate": "门槛（缺省 0.70，生产口径）"}))
 register(BenchSpec(
