@@ -25,6 +25,9 @@ from .read import QTW, SHIJI, SIKU
 #: 框架书 id → 测试集 items 里的 `book` 字段（现在两边同值，留着映射以防测试集改键）
 ITEM_BOOK = {SHIJI: SHIJI, QTW: QTW, SIKU: SIKU}
 GOLD = {b: "char-candidates" for b in ITEM_BOOK}
+#: char-candidates 的格图大多指向三书人裁分片里的 crops（路径相对 dataset 根），干净机要一并检出
+CROP_SHARDS = ("char-clustering/samples/004-siku-v2-human", "char-clustering/samples/005-shiji-human",
+               "char-clustering/samples/006-qtw-human", "char-clustering/samples/007-qtw-firstseen")
 KS3C = (1, 10, 30, 50)
 
 
@@ -138,7 +141,7 @@ def score_4b(ctx: BenchCtx, pred: Path) -> BenchResult:
 # 伤害率 ≤6（基线最差 殿本 3.03；难格层 10.7 不进护栏，看报告）。
 register(BenchSpec(
     id="read-3c-cands", title="第三步 3c 按图给候选（甲层难格召回 @1/10/30/50）",
-    steps=("glyph_candidate",), owner="CV3", gold=GOLD, needs=("gold", "torch"), primary="recall_at_10",
+    steps=("glyph_candidate",), owner="CV3", gold=GOLD, gold_extra=CROP_SHARDS, needs=("gold", "torch"), primary="recall_at_10",
     run=run_3c, score=score_3c, cost="light",
     guards=(Guard("recall_at_10", "min", 93.0), Guard("recall_at_50", "min", 96.0)),
     suites=("cands",),
@@ -146,7 +149,7 @@ register(BenchSpec(
 
 register(BenchSpec(
     id="decide-4b-ctx", title="第四步 4b 按上下文重排与补字（串联首位、融合增益、伤害率）",
-    steps=("context_rank",), owner="CV3", gold=GOLD, needs=("gold", "torch"), primary="chain_top1",
+    steps=("context_rank",), owner="CV3", gold=GOLD, gold_extra=CROP_SHARDS, needs=("gold", "torch"), primary="chain_top1",
     run=run_4b, score=score_4b, cost="heavy",
     guards=(Guard("chain_top1", "min", 75.0), Guard("gain_top1", "min", 0.0), Guard("harm_rate", "max", 6.0)),
     suites=("cands",),
