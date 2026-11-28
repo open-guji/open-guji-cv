@@ -169,3 +169,11 @@ def test_rough_snapshot_fetch_skips_present_and_fails_loudly(tmp_path, monkeypat
         assert "vol09" in str(e)
     else:
         raise AssertionError
+
+
+def test_rough_metrics_no_frozen_baseline_is_not_regression():
+    from open_guji_cv.eval.benches import decide as D
+    cur = {"wrong_cells": ["a", "b"], "wrong_admits": 2, "review_rate_body": 0.01, "cells_body": 100,
+           "labelled_judged": 10, "label_drift": 0, "label_missing": 0}
+    m, why = D.rough_metrics({"labels": 10, "variants": {"A": cur}, "frozen_baseline": None})
+    assert m["wrong_admit"] == 0 and m["known_wrong"] == 2 and m["baseline_found"] is False and not why
