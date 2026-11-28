@@ -22,17 +22,17 @@ from ...core.step import register_kind
 
 
 class GateColumn(BaseModel):
-    col: int
-    admitted: bool
+    col: int  # 列号，右→左从 1
+    admitted: bool  # 过闸（reject 为空）；假＝下游不收这一列
     reject: list[str] = Field(default_factory=list)
     """block 级判据命中的原因；非空则 `admitted=False`。"""
     flags: list[str] = Field(default_factory=list)
     """flag 级判据命中的原因；不影响 `admitted`，下游按需读取。"""
     tier: str = "gate"                      # gate | gold
     content_x: tuple[float, float]          # 列图坐标里的文字带 [x_lo, x_hi)
-    border_top: float
-    border_bottom: float
-    top_slack: float = 0.0
+    border_top: float  # 上版框在列图里的 y
+    border_bottom: float  # 下版框在列图里的 y
+    top_slack: float = 0.0  # 首格可往上越过 border_top 的像素数（抬头列＝border_top，顶格列＝0.5×period）
     n_raised_hint: int = 0
     """这一列比版式常量**多出来**的字位数（2026-09-03 加）。
 
@@ -47,22 +47,22 @@ class GateColumn(BaseModel):
     分不开「顶格写」和「多一个字」。Step3 用 `n_raised = max(页级参数,
     本列 hint)`，所以给 0 就是不动。
     """
-    raised: bool = False
-    head_raise_inner_y: float | None = None
+    raised: bool = False  # 抬头列
+    head_raise_inner_y: float | None = None  # 抬头框内沿 y（列图坐标）；不是抬头列为 None
     warped_size: tuple[int, int]            # (w, h)
-    side_floor: float | None = None
-    stamp_noise: float | None = None
+    side_floor: float | None = None  # 两侧外 25% 最低墨占比（闸 L2 量）
+    stamp_noise: float | None = None  # 中等面积孤立墨点密度（抓整列噪点污染）
     # 清理后上/下端残留的满宽连续段行数（`frame_residue` 判据的量）。
     # 老产物没有这两项——闸2 只在 >= 门槛时写 flag，缺省 0 不会误报。
-    frame_residue_top: int = 0
-    frame_residue_bottom: int = 0
-    band_width: float
+    frame_residue_top: int = 0  # 清理后上端残留的满宽连续段行数（frame_residue 判据）
+    frame_residue_bottom: int = 0  # 下端同 frame_residue_top
+    band_width: float  # 文字带宽（content_x 两端之差，px）
 
 
 class GateManifest(BaseModel):
-    page: int
+    page: int  # 页号
     admitted: bool                          # L1 页级
-    reject: list[str] = Field(default_factory=list)
+    reject: list[str] = Field(default_factory=list)  # 页级 block 判据命中的原因；非空则 admitted 为假
     flags: list[str] = Field(default_factory=list)
     """页级 flag（不影响 `admitted`）。现有一种：L1f——页级周期估不出来但用
     书级 `period_prior` 兜底了（多半是空栏页）。与列级 `GateColumn.flags`
@@ -72,10 +72,10 @@ class GateManifest(BaseModel):
     下游/复核要能直接读，不必去解析 `flags` 里的中文句子。"""
     period: float | None                    # 页级纵向字距（全部列算）
     ref_w: float | None                     # 页级列距中位数（全部列算）
-    column_widths: list[float]
-    median_width: float | None
-    columns: list[GateColumn]
-    contract: list[str] = Field(default_factory=list)
+    column_widths: list[float]  # 逐列宽（px），右→左
+    median_width: float | None  # 本页正文列宽中位数（L1c 宽度异常的基准）
+    columns: list[GateColumn]  # 逐列闸结果
+    contract: list[str] = Field(default_factory=list)  # 本闸对下游的约定（逐条文字，见 column_gate.CONTRACT）
 
     def admitted_columns(self) -> list[GateColumn]:
         return [c for c in self.columns if c.admitted] if self.admitted else []

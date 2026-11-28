@@ -13,6 +13,7 @@
 
 - **子步、收尾与 gate 的划分（2026-11-28 用户定）**、与现有代码的对应、分期：[子步.md](子步.md)。4c、4d、gate 已是独立 Step（缺省关）；验收按 [../验收标准.md](../验收标准.md)。
 - 各步的输入输出、参数缺省值：[步骤与产物.md](步骤与产物.md)（从代码生成）。
+- 产物字段口径：[产物字段.md](产物字段.md)；按书基线（子步指标、gate、开关回放）：[基线-2026-11-28.md](基线-2026-11-28.md)。
 - 待审原因的取值：[../design/待审原因PendingReason.md](../design/待审原因PendingReason.md)。
 - 本大步的工具命令：`guji-cv decide variants`（本书用字账）。
 - 影子闸、第七步回放评测：[shadow_gate.md](shadow_gate.md)、[step7_replay_eval.md](step7_replay_eval.md)。

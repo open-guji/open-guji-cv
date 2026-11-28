@@ -254,6 +254,32 @@ def _score_rough(ctx: BenchCtx, pred: Path) -> BenchResult:
     return r
 
 
+def lm_coverage(work: Path) -> dict | None:
+    """4b 填空模型有没有真跑：数本次产物里 context_rank 各格的 `ran`／`why`。模型缺（no_lm）时 b4 精度只反映 n-gram／规则通道，
+    不代表模型能力（2026-11-28：本机与执行机 b4 逐位相同，才发现模型一直没加载）。没有 context_rank 产物（步没开）→ None。"""
+    n_ran = n_nolm = n_nomask = 0
+    seen = False
+    for f in Path(work).glob("exp/*/A/*/context_rank/p*.json"):
+        seen = True
+        try:
+            d = json.loads(f.read_text(encoding="utf-8")).get("context_rank") or {}
+        except Exception:                                                                       # noqa: BLE001
+            continue
+        for c in d.get("columns") or []:
+            for r in c.get("chars") or []:
+                if r.get("ran"):
+                    n_ran += 1
+                elif r.get("why") == "no_lm":
+                    n_nolm += 1
+                elif r.get("why") == "no_mask":
+                    n_nomask += 1
+    if not seen:
+        return None
+    need = n_ran + n_nolm + n_nomask                                       # 需要模型而没有 `same`／`pool<2` 的格
+    return {"b4_lm_ran_cells": n_ran, "b4_lm_missing_cells": n_nolm, "b4_lm_no_mask_cells": n_nomask,
+            "b4_lm_ran_rate": round(n_ran / need, 4) if need else None}
+
+
 def _sections(rows: list[dict]) -> dict:
     """子步分节指标（读 score.py 写进每格的子步属性；没有子步属性的旧结果这些键为 None）。"""
     if not rows or "a4" not in rows[0]:
@@ -304,7 +330,15 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     items = [{"id": r["id"], "ok": r["outcome"] in OK, "outcome": r["outcome"], "algo": r.get("algo"),
               "truth": r.get("truth"), "rule": r.get("rule"), "errloc": r.get("errloc"),
               **({"cmp_skip": True} if r["outcome"] == "缺格" else {})} for r in rows]
-    return BenchResult("decide", ctx.book, _vols(ctx), m, "wrong_admit", items=items, n=len(rows))
+    why = ""
+    lm = lm_coverage(ctx.work)
+    if lm:
+        m.update(lm)
+        if lm["b4_lm_missing_cells"]:
+            # 模型没加载：b4 精度不可信，置空而不是给一个看着正常的数
+            m["b4_context_precision"] = None
+            why = f"4b 填空模型没加载（{lm['b4_lm_missing_cells']} 格 no_lm）：b4_context_precision 置空，补跑要换确认能加载 SIKU-BERT 的机器"
+    return BenchResult("decide", ctx.book, _vols(ctx), m, "wrong_admit", items=items, n=len(rows), reason=why)
 
 
 register(BenchSpec(
