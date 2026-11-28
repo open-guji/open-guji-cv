@@ -94,3 +94,12 @@ def test_wave_report_reads_bench_result(tmp_path):
     p = tmp_path / "old.json"
     p.write_text(json.dumps(old))
     assert wr.load_bench(str(p)) == old               # 旧 eval_rough_bench json 原样
+
+
+def test_corpus_benches_default_to_vol01():
+    from open_guji_cv.eval import bench as B
+    import open_guji_cv.eval.benches  # noqa: F401
+    for bid in ("confusable-lm", "context-correction"):
+        sp = B.get(bid)
+        assert sp.plan(None, "x", []) == {"vol01": None}
+        assert sp.plan(None, "x", ["vol02"]) == {"vol02": None}
