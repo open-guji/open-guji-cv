@@ -724,6 +724,10 @@ _READ3C_1128 = ('read_3c 开关（第四步名次类读口 5-b↔3c，缺省关�
 
 _SOLO5B_3C_1128 = ('solo_5b_cov 并入 read_3c（按图首位读 3c 余弦首位；read_3c 缺省关、关时不进参数 dump、solo_5b_decide 判据不变）：殿本 vol01 small 54 页（--pages 1,4,7,…,194 每三页取一，align_ref→char_decide，GUJI_CORPUS_DRIFT=warn）任务库 #18366（新 cv 39829f8）对 #18352（旧 dev cb53bcf；#2079 关时与 cb53bcf 逐字节同已证）align_ref／context_decide／seed_admit／char_decide／decide_gate 产物逐页 sha256 全同（A7 后半 1/5，CV4 2026-11-28）')
 
+_OOG_1128 = ("glyph_analyzer 加书级参数 oog_norm（P4 连组外一起归一；缺省 False、关着不进参数 dump）：merge_cell 多一个 oog 参数缺省 False，"
+             "只在 oog 真时调新函数 _oog_scale；关着时不进新分支。证据：3b bench 冻结册（dataset glyph-near/bench3b，全唐文／史記／殿本 test＋fit 册）"
+             "被触发的 9,614 格，origin/dev 573aa43f 与本改动各跑一遍产线 merge_cell（带临时校准表，表里有 in_rate），FinalRec JSON 逐格 sha256 全同；"
+             "没在真书产物上跑 scripts/code_equiv.py check（本机无 glyph_analyzer 上游产物），2026-11-28（CV3）")
 _FLOW_SOLVER_1128 = ('4d 清理（CV3 2026-11-28，CV4 提议）：3b 加 flow_solver.<解法>（group_flow 只看图的解法 ids／bars／yr_bars／ss_bars／rr_img 逐个包成 3b 方法，缺省没有书配置用它）。near_methods 包根只多 import 一个模块、METHODS 并进五个新名字，已有方法的代码一字不动；四步（glyph_near、glyph_analyzer、glyph_vis、group_decision）只在 code_deps 里 near_methods 那串后加 near_methods.flow_solver，运行逻辑不变——没配 flow_solver.* 的书产物逐字节不变按构造成立；near_methods 经 SPLITS（块表加 flow_solver）合回旧哈希，37 步 code_hash 与 origin/dev 逐位相同')
 
 ENTRIES: tuple[Equiv, ...] = (
@@ -3261,6 +3265,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new='abec737b29317dfa090d85072e50f10bc2b04b95ab2001bb1aa6054fee15c3f4',
           old='597765c80f3dc7b11ff370aafe9145700e36a658f6c767d44821c6956de84e23',
           evidence=_FLOW_SOLVER_1128),
+    Equiv(module='open_guji_cv.steps.glyph_analyzer',
+          new='53cd126b147700f72f56dc83a5311a018c9c8c0c38dfa3a2ba371967439ed0e1',
+          old='b1c55be7c11f7cd372b15ab2edf05c0644528e0e0c5eaabc75c594cc5544fe51',
+          evidence=_OOG_1128),
 )
 
 
