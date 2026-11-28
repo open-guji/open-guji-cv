@@ -777,6 +777,7 @@ def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
     rows = Path(ctx.work) / "final-e-rows.jsonl"
     _script(ctx, "eval_near.py", [str(shard), "--out", str(Path(ctx.work) / "final-near.json"), "--final-rows", str(rows),
                                   "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0",
+                                  *(["--oog"] if ctx.args.get("oog") not in (None, "", "0", "no") else []),
                                   *(["--calib-dir", str(cd)] if (cd := _final_calib_dir(ctx, shard)) else [])], "final-near.log")
     return _read_jsonl(rows), None
 
@@ -863,7 +864,7 @@ register(BenchSpec(
     owner="CV3", gold={SIKU: FINAL_GOLD, "siku-zongmu": FINAL_GOLD, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
     needs=("gold", "torch", "config"), primary="未定格 前10", run=final_run, score=final_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
-    args={"limit": "未定格那一路只跑前 N 格（冒烟，缺省全部）",
+    args={"limit": "未定格那一路只跑前 N 格（冒烟，缺省全部）", "oog": "1＝收尾按 oog_norm 开着算（P4，比 ECE 用）",
           "calib_dir": "临时校准表根（<工作区 id>/<模型相对路径>.calib.json）；缺省读测试集冻结的 glyph-near/bench3b/calib-tmp，给空串不用"}))
 
 
