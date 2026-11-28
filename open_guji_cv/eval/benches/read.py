@@ -239,11 +239,12 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     return BenchResult("read-3a-e2e", ctx.book, ctx.vols, m, "same 精度", items=items, n=len(items) or None)
 
 
+#: cost light：11-28 执行机实跑 e2e 三书各约 4.5 分、nearform 6 分、sim 6 分（含备字形库），都在 10 分钟内（CV0 核）
 register(BenchSpec(
     id="read-3a-e2e", title="3a 端到端比对（三书人裁冻结分片×本书册钉字形库，留一；answerable／novel 分报，另加受控扰动）",
     steps=("glyph_match",), owner="CV3", gold={b: "char-clustering" for b in E2E_SHARD},
     needs=("gold", "config", "glyph_lib", "torch"), primary="same 精度", run=e2e_run, score=e2e_score, mode="run",
-    cost="heavy", plan=_lib_plan(lambda b: f"samples/{E2E_SHARD.get(b, '')}/rare.jsonl"),
+    cost="light", plan=_lib_plan(lambda b: f"samples/{E2E_SHARD.get(b, '')}/rare.jsonl"),
     guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
     args={"db": "字形库路径（缺省用框架按册钉备好的）", "perturb": "受控扰动（缺省 1；0 关）", "limit": "只取前 N 格（试跑）"}))
 
@@ -281,7 +282,7 @@ def nearform_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="read-3a-nearform", title="3a 形近字组·全唐文（118 对、三轮人裁；生产嵌入对全库近邻，量首位是对家字）",
     steps=("glyph_match",), owner="CV3", gold=NEARFORM, needs=("gold", "config", "glyph_lib", "torch"),
-    primary="对家误认", run=nearform_run, score=nearform_score, mode="run", cost="heavy",
+    primary="对家误认", run=nearform_run, score=nearform_score, mode="run", cost="light",
     plan=_lib_plan(lambda b: "items.jsonl"), suites=("read", "read-3a"),
     args={"db": "字形库路径（缺省用框架按册钉备好的）"}))
 
@@ -316,7 +317,7 @@ def sim_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="read-3a-sim", title="3a 逐对相似度·全唐文（固定候选池、只换相似度函数：生产覆盖分、τ3、融合、CNN）",
     steps=("glyph_match",), owner="CV3", gold={QTW: "char-clustering"}, needs=("gold", "config", "glyph_lib", "torch"),
-    primary="cnn_qtw auroc", run=sim_run, score=sim_score, mode="run", cost="heavy",
+    primary="cnn_qtw auroc", run=sim_run, score=sim_score, mode="run", cost="light",
     plan=_lib_plan(lambda b: f"samples/{E2E_SHARD[QTW]}/rare.jsonl"), suites=("read", "read-3a"),
     args={"db": "字形库路径（缺省用框架按册钉备好的）", "procs": "进程数（缺省 4）"}))
 
