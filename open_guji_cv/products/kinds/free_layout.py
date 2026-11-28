@@ -64,7 +64,7 @@ class ColumnRec(BaseModel):
     col: int                        # 页内列号（跨块连续，读序），从 1 起
     block: int                      # 属于第几块
     y0: float                       # 列的上下（块的上下）
-    y1: float
+    y1: float  # 列下沿（块的下沿）
     step: int                       # 缝的采样行距
     right: list[float]              # 右缝 x_tr，第 i 个是 y0 + i·step 行（最后一个是 y1−1 行）
     left: list[float]               # 左缝 x_tr
@@ -72,39 +72,39 @@ class ColumnRec(BaseModel):
 
 
 class BlockColumnsRec(BaseModel):
-    block: int
-    n: int
+    block: int  # 块号（从 1）
+    n: int  # 块内列数
     n_source: str                   # hint | auto | rule | grid（按列距先验等宽拟合）| ruled（有界栏、列宽不齐）
-    alt_n: list[int] = Field(default_factory=list)
-    pitch: float | None = None
-    shear: float = 0.0
+    alt_n: list[int] = Field(default_factory=list)  # 其他可能的列数（找列时次优的几个）
+    pitch: float | None = None  # 列距（px）；估不出为 None
+    shear: float = 0.0  # 列缝的倾斜量（每行 x 偏移）
 
 
 class FreeColumns(BaseModel):
-    page: int
-    width: int
-    height: int
-    blocks: list[BlockColumnsRec] = Field(default_factory=list)
-    columns: list[ColumnRec] = Field(default_factory=list)
+    page: int  # 页号
+    width: int  # 页宽（px）
+    height: int  # 页高（px）
+    blocks: list[BlockColumnsRec] = Field(default_factory=list)  # 逐块的找列结果
+    columns: list[ColumnRec] = Field(default_factory=list)  # 逐列，跨块连续读序
 
 
 class OcrLineRec(BaseModel):
     col: int                        # 属于第几列
     box: Box                        # 页面坐标外接框
-    text: str
-    score: float
+    text: str  # 识别出的文字
+    score: float  # 识别置信度
 
 
 class FreeOcrLines(BaseModel):
-    page: int
-    width: int
-    height: int
+    page: int  # 页号
+    width: int  # 页宽（px）
+    height: int  # 页高（px）
     engine: str = ""                # 识别引擎与模型，如 paddleocr-3.7
-    lines: list[OcrLineRec] = Field(default_factory=list)
+    lines: list[OcrLineRec] = Field(default_factory=list)  # 逐行识别结果
 
 
 class FreeCellRec(BaseModel):
-    col: int
+    col: int  # 页内列号（读序，从 1）
     order: int                      # 列内读序，从 1 起
     kind: str                       # char | jiazhu_a（右线）| jiazhu_b（左线）| jiazhu_solo
     zone: int                       # 列内第几区（大字/双行注/单行注交替），从 1 起
@@ -113,15 +113,15 @@ class FreeCellRec(BaseModel):
     line: int = 0                   # 块内第几行（竖排的一列，自右而左从 1 起）
     cid: str = ""                   # 字号「页-块-行-字」，字是行内读序 order（小注右行先、左行后）
     box: Box                        # 页面坐标外接框
-    ink: int
+    ink: int  # 格内墨像素数
 
 
 class FreeCells(BaseModel):
-    page: int
-    width: int
-    height: int
-    n_cells: int = 0
-    cells: list[FreeCellRec] = Field(default_factory=list)
+    page: int  # 页号
+    width: int  # 页宽（px）
+    height: int  # 页高（px）
+    n_cells: int = 0  # 格数
+    cells: list[FreeCellRec] = Field(default_factory=list)  # 逐格，按读序
 
 
 LAYOUT_BLOCKS = register_kind(ProductKindSpec(
