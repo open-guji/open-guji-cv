@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- MINOR（CV4 2026-11-28，Sheldon 当天定 4c／4d 缺省开，验收标准 S6「新小步缺省关」的例外）：**指纹变更：cell_state、group_decision、char_decide 起过期（Sheldon 11-28 定 4c/4d 缺省开）**。`cell_state.enabled`、`group_decision.enabled` 缺省改开，`char_decide` 的 `consumes` 加 `cell_state`、`group_decision`（必需上游，缺产物报错）；删收尾里只为「4c／4d 没跑」准备的内联现算（4c 六探测器现算、4d 字框宽高现算）与参数 `cell_state_read`；3b 看图判法本地兜底、放行格的字组复核入口保留。只重算第四步，结果应不变（史記 03 small、殿本 small／large 逐格相同，见 PR）。测试里 `tests/conftest.py` 自动补两份产物，`@pytest.mark.strict_4cd` 的测缺产物报错。
 - PATCH（只动 `eval/`、`tests/`，不属任何 Step 的 code_deps，各书指纹逐位不变；CV3 2026-11-28）：修 dev 上 `test_suite_hygiene::test_no_paths_outside_this_repo` 红（`tests/test_cands_bench.py` 出现工作区名 siku-zongmu，#2113 带入，我没跑全 hygiene）；`read-3c-cands`／`decide-4b-ctx` 殿本改认书 id `96mid1ogzk`（与 cut-2d、decide 一致；原先写成工作区名，`--book 96mid1ogzk` 会 no_gold）。
 - PATCH（只动 `eval/`、`tests/`，不属任何 Step 的 code_deps，各书指纹逐位不变；CV3 2026-11-28）：`read-3c-cands`／`decide-4b-ctx` 吃 `--params`（`guji bench ab` 的 B 组）：topk／fam_top／fam_after（3c）、w／extra_min_sim／ctx_noise（4b），缺省＝产线值，不改任何缺省；结果里的融合权重按实际用的值记。
 - PATCH（L0，只加行尾注释，37 个 Step code_hash 前后逐个一致；CV2 2026-11-28，验收标准 S3）：切字产物字段说明补齐——`products/kinds/{columns,gate,cells,chars,free_layout}.py` 123 个字段加注释，`free_to_cells` 两个参数加注释；2 切字 步骤与产物.md 参数 180／180、产物字段 215／215，1 版面产物字段顺带 115／115。

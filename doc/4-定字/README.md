@@ -6,12 +6,12 @@
 |---|---|---|
 | 4a 参照对位 | `align_ref` | 整理本（参校文本）与字格逐字对位，给每格整理本说的字（要语料；不读字块图，2026-11-22 起从 3 识字移来） |
 | 4b 上下文 | `context_decide`、`context_rank` | 按前后文给候选排序：`context_decide` 门槛化给首选（要语料），`context_rank` 填空重排（缺省关） |
-| 4c 格况 | `cell_state`（缺省关；关时收尾现算，产物不变） | 这一格有没有要定的字：有字／空白／遮挡／印章／切坏／非字 |
-| 4d 字组 | `group_decision`（缺省关；只出原料、不定字） | 已登记字组里的格：入口归属、3b 看图判法快照、字框宽高比，供收尾合证据 |
+| 4c 格况 | `cell_state`（缺省开，收尾必需上游；2026-11-28） | 这一格有没有要定的字：有字／空白／遮挡／印章／切坏／非字 |
+| 4d 字组 | `group_decision`（缺省开，收尾必需上游；只出原料、不定字） | 已登记字组里的格：入口归属、3b 看图判法快照、字框宽高比，供收尾合证据 |
 | 收尾 | `char_decide`（旧名 `seed_admit`，新旧名并认，见 [pending_reason.md](pending_reason.md)） | 每格最后判断：自动放行（带通道）或落人审（带待审原因）；进库走裁定事件 |
 | gate | `decide_gate` | **只检测、不判断**（2026-11-28）：读第四步全部产物，每页出检测清单（`fail`／`flag` 两级）；不改任何格、不挡别的步骤、不进任何步骤的指纹。挂在 `char_decide` 出口，永远最后跑；检测项见 [decide_gate.md](decide_gate.md) |
 
-- **子步、收尾与 gate 的划分（2026-11-28 用户定）**、与现有代码的对应、分期：[子步.md](子步.md)。4c、4d、gate 已是独立 Step（缺省关）；验收按 [../验收标准.md](../验收标准.md)。
+- **子步、收尾与 gate 的划分（2026-11-28 用户定）**、与现有代码的对应、分期：[子步.md](子步.md)。4c、4d 已是独立 Step 且缺省开（2026-11-28 Sheldon 定，收尾必需上游）、gate 缺省关；验收按 [../验收标准.md](../验收标准.md)。
 - 各步的输入输出、参数缺省值：[步骤与产物.md](步骤与产物.md)（从代码生成）。
 - 产物字段口径：[产物字段.md](产物字段.md)；按书基线（子步指标、gate、开关回放）：[基线-2026-11-28.md](基线-2026-11-28.md)。
 - 待审原因的取值：[../design/待审原因PendingReason.md](../design/待审原因PendingReason.md)。
@@ -45,7 +45,7 @@
 - **收尾步改名 `seed_admit`→`char_decide`（2026-11-28）**：分两版发，本版只是兼容读口，产物仍写 `seed_admit`；新旧名读法、迁移命令、`pending_reason` 字段与 cv 将来直写的原因集合见 [pending_reason.md](pending_reason.md)。
 - **4c、4d、收尾的产物字段**：见 [产物字段.md](产物字段.md)（2026-11-28）。
 
-## 4d `group_decision`（2026-11-28 起，P3c，缺省关）
+## 4d `group_decision`（2026-11-28 起，P3c；同日起缺省开）
 
 Step `group_decision`，产物 kind `group_decision`（`products/kinds/group_decision.py`，numeric 一页一份）。**只出原料、不出决定**：
 
@@ -56,11 +56,13 @@ Step `group_decision`，产物 kind `group_decision`（`products/kinds/group_dec
 | `wh`、`cells[].aspect` | 字框宽高、按组宽高比（现 ry）；只是证据，窄宽判与门槛在收尾 | 读（`fold_aspect`：`aspect` 优先，没有按 `wh` 现算比值） |
 | `handling` | 按组处理方式定稿快照（登记表缺省＋书级 `params.group_decision.handling` 覆盖，`resolved` 进指纹） | 不读（本版只记） |
 
-不做：补放／改字／降审、字组文意各层、裁定缓存、`vis_ruling`（读邻格放行状态，窗口键随前面各遍变）。`vis_ruling` 及其后各遍次序、`ask`、`evidence.vis_ctx`、`evidence.group` 位置不动。开关关时收尾现算、产物逐字节不变。书级开：`params.group_decision.enabled: true`。
+不做：补放／改字／降审、字组文意各层、裁定缓存、`vis_ruling`（读邻格放行状态，窗口键随前面各遍变）。`vis_ruling` 及其后各遍次序、`ask`、`evidence.vis_ctx`、`evidence.group` 位置不动。**缺省开（`params.group_decision.enabled`），是收尾必需上游**。
 
-### 收尾里保留的内联现算（2026-11-28 C2 查过，一行都不删）
-收尾读 4d 产物、没有就现算。现算不是「4d 缺席才用」的死代码，保留原因：
-- 入口归属：4d 只预算待审口径的格，已放行格的 review entry 在 `group_flow_pass` 里现算。
-- 看图判法：3b 没跑、备选切法列、模型指纹不一致都退回本地现算。
-- 宽高：`group_decision` 缺省关，配了 `fold_groups` 没开 4d 的书靠 `char_index` 现算；删了日曰宽高判断会悄悄失效（宽高判断按书决定，Sheldon 11-28）。
-要删这些内联，须先定「4d 缺省开」（与验收标准「新步骤缺省关」冲突，要 Sheldon 定）；格况 `cell_state_read` 同理，先翻缺省开再谈。
+### 4c、4d 缺省开与收尾内联现算的删除（2026-11-28，Sheldon 定）
+`cell_state.enabled`、`group_decision.enabled` 缺省 `true`，`char_decide` 的 `consumes` 含 `cell_state`、`group_decision`；原参数 `cell_state_read` 取消（一律读产物）。**删掉**的内联现算（只为「4c／4d 没跑」准备的）：
+- 4c 六个探测器（遮挡、盖章空栏、字框几何、墨迹格旗、夹注不齐、题列套语）收尾里的现算；`_jiazhu_uneven_pass`／`_header_formula_pass`／`_seg_box_pass`／`_ink_mark_pass` 必须给 4c 的原值。
+- 4d 字框宽高的 `char_index` 现算（`_fold_pass` 的 `wh`／`aspect` 只读 4d 产物）。
+- 缺 4c／4d 产物、或 4c 产物缺收尾开着的探测器：直接报错，不静默退回。
+
+**保留**（不是「4c／4d 没跑」才用）：已放行格的字组复核入口（读放行状态，4d 只预算待审口径）、看图判法在 3b 没跑／备选切法列／模型指纹不一致时的本地现算（`_near_from_3b`／`_near_by_model_from_3b`）。
+**指纹变更**：第四步从 `cell_state` 起各书过期（只重算第四步，结果应不变）。
