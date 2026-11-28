@@ -134,3 +134,44 @@ def test_bench_cut_frame_shard(tmp_path):
     r = cut_parts._frame_score("cut-2e-ink", "shrink-ink", 6.0)(_ctx(tmp_path, gold), tmp_path / "run")
     assert r.n == 2 and r.metrics["cut"] == 1 and r.metrics["iou90"] == 0.5
     assert {x["id"]: x["ok"] for x in r.items} == {"k1": True, "k2": False}
+
+
+def test_bench_cut_lattice_glue(tmp_path):
+    """cut-lattice：打分器取 dataset `cut-lattice/score.py`（这里放一个桩），只验挑书、挑 split、指标与逐列翻转键。"""
+    from open_guji_cv.eval.benches import cut_parts
+    ds = tmp_path / "ds"
+    gold = ds / "char-segmentation" / "cut-bench" / "bk"
+    gold.mkdir(parents=True)
+    lat = ds / "cut-lattice"
+    lat.mkdir()
+    rows = [{"key": "bk:01:5:1", "book": "bk", "vol": "01", "page": 5, "col": 1, "group": "wrong", "split": "tune"},
+            {"key": "bk:01:7:2", "book": "bk", "vol": "01", "page": 7, "col": 2, "group": "good", "split": "blind"},
+            {"key": "x:01:9:1", "book": "x", "vol": "01", "page": 9, "col": 1, "group": "good", "split": "tune"}]
+    lat.joinpath("items.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    lat.joinpath("score.py").write_text(
+        "def _polys():\n    return {}\n"
+        "def run(items, pred, books, split, actual=None):\n"
+        "    return {it['key']: {'line_exact': it['group'] == 'wrong', 'ok': 3, 'lines': 4, 'extra': 0, 'count_ok': True,\n"
+        "            'n_pred': 5, 'group': it['group'], 'split': it['split']} for it in items if it['book'] in books}\n"
+        "def summary(res):\n"
+        "    n = len(res); ex = sum(r['line_exact'] for r in res.values())\n"
+        "    w = sum(r['group'] == 'wrong' for r in res.values())\n"
+        "    return {'all': dict(cols=n, line_exact=ex, count_ok=n, lines=4 * n, lines_ok=3 * n, wrong_cols=w,\n"
+        "            wrong_fixed=ex, good_cols=n - w, good_kept=0)}\n")
+    assert cut_parts._plan_lattice(gold, "bk", []) == {"01": [5, 7]}          # 冻结按 tune＋blind 全部页
+    ctx = _ctx(tmp_path, gold)
+    ctx.res["dataset"] = str(ds)
+    r = cut_parts._lattice_score(ctx, tmp_path / "run")                       # 缺省只量 tune
+    assert r.n == 1 and r.metrics["split"] == "tune" and r.metrics["lines_ok"] == 0.75
+    assert [x["id"] for x in r.items] == ["bk:01:5:1"] and r.items[0]["ok"] is True
+    ctx.args = {"split": "all"}
+    r = cut_parts._lattice_score(ctx, tmp_path / "run")
+    assert r.n == 2 and r.metrics["good_lost"] == 1
+
+
+def test_bench_cut_vol_agree():
+    from open_guji_cv.eval.benches.cut_vol import col_agree
+    a = [(0, 0, 80, 100), (0, 100, 80, 200)]
+    assert col_agree(a, [(1, 2, 80, 101), (0, 99, 82, 200)])            # 4px 内算一致
+    assert not col_agree(a, [(0, 0, 80, 100), (0, 110, 80, 200)])        # 一格差 10px
+    assert not col_agree(a, a[:1])                                       # 格数不同

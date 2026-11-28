@@ -92,6 +92,6 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="cut-2d", title="第二步切字整步（列全对、字数全对、格 F1）", steps=("column_warp", "column_band", "column_end",
                                                                     "row_segment", "cell_shrink"),
-    owner="CV2", gold=GOLD, needs=("gold", "config", "code", "raw", "products"), primary="col_exact",
+    owner="CV2", gold=GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="col_exact",
     run=run, score=score, guards=(Guard("flip_worse", "max", 0),), suites=("cut",),
     args={"pipeline": "管线（缺省 guji_default）"}, plan=plan))
