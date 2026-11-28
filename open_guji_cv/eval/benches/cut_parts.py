@@ -23,6 +23,7 @@ from pathlib import Path
 
 from .. import cut_frame as CF
 from .. import cut_ink as CI
+from ...core.volume_id import same_volume
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 from . import cut as C
 
@@ -42,7 +43,7 @@ def _plan_from(name: str):
         out: dict = {}
         for r in _shard(gold, name):
             v = str(r["vol"])
-            if not vols or v in vols:
+            if not vols or any(same_volume(v, w) for w in vols):
                 out.setdefault(v, set()).add(int(r["page"]))
         return {v: sorted(p) for v, p in out.items()}
     return plan
@@ -51,6 +52,7 @@ def _plan_from(name: str):
 def _run_pages(plan):
     """cut-2d 的跑法，页只取本分片涉及的。"""
     def run(ctx: BenchCtx) -> Path:
+        C.gold_view(ctx)
         if ctx.pages is None:
             ctx.pages = plan(Path(ctx.res["gold"]), ctx.book, ctx.vols)
         return C.run(ctx)
@@ -208,7 +210,7 @@ def _plan_lattice(gold: Path, book: str, vols: list) -> dict:
     ds = Path(gold).parents[2]                    # <dataset>/char-segmentation/cut-bench/<短名>
     out: dict = {}
     for r in _lattice_items(ds, Path(gold).name, "all"):    # 冻结、取原图按全部列的页（tune／blind 共用一份产物）
-        if not vols or str(r["vol"]) in vols:
+        if not vols or any(same_volume(r["vol"], w) for w in vols):
             out.setdefault(str(r["vol"]), set()).add(int(r["page"]))
     return {v: sorted(p) for v, p in out.items()}
 

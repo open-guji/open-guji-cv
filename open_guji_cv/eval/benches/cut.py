@@ -28,8 +28,9 @@ GOLD = {"988g3f0wsu": "char-segmentation/cut-bench/shiji",
 
 
 def plan(gold: Path, book: str, vols: list) -> dict:
+    from ...core.volume_id import same_volume
     meta = json.loads((Path(gold) / "bench.json").read_text(encoding="utf-8"))["vols"]
-    return {v: [int(p) for p in x["pages"]] for v, x in meta.items() if not vols or v in vols}
+    return {v: [int(p) for p in x["pages"]] for v, x in meta.items() if not vols or any(same_volume(v, w) for w in vols)}
 
 
 def _vols(ctx: BenchCtx) -> dict:
@@ -44,8 +45,66 @@ def run_env(pred: Path) -> dict:
     return env
 
 
+#: 金标在 dataset 里旁挂的分片（按 `book`＝短名、`vol` 挑行），册号要随 cut-bench 一起换
+SHARDS = ("char-segmentation/cut-frame", "char-segmentation/shrink-ink", "char-segmentation/band-ink", "cut-lattice")
+
+
+def gold_view(ctx: BenchCtx) -> None:
+    """金标册号与中心库册号写法不同（如脉经金标 `01`、中心库 11-27 起 `1`；同一册按数值认，`core.volume_id.same_volume`）时，
+    在工作目录里造一份按中心库册号重写的金标视图，把 `ctx.res["gold"]`／`ctx.res["dataset"]` 指过去。金标本身不改。
+    册号一致（史記、全唐文、殿本）什么都不做。"""
+    from ...core.volume_id import same_volume
+    gold = Path(ctx.res["gold"])
+    if gold.parent.name != "cut-bench" or str(gold).startswith(str(ctx.work)):          # 已是视图
+        return
+    meta = json.loads((gold / "bench.json").read_text(encoding="utf-8"))
+    ren = {gv: dv for gv in meta["vols"] for dv in ctx.vols if gv != dv and same_volume(gv, dv)}
+    if not ren:
+        return
+    ds = Path(ctx.res.get("dataset") or gold.parents[2])
+    view = ctx.work / "goldview"
+    if view.exists():
+        shutil.rmtree(view)
+    short = gold.name
+    nv = lambda v: ren.get(str(v), str(v))                          # noqa: E731
+    g2 = view / "char-segmentation" / "cut-bench" / short
+    g2.mkdir(parents=True)
+    for f in gold.glob("*.jsonl"):
+        vol, rest = f.name.split("-", 1)
+        rows = [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines() if l.strip()]
+        with open(g2 / f"{nv(vol)}-{rest}", "w", encoding="utf-8") as fh:
+            for r in rows:
+                if "vol" in r:
+                    r["vol"] = nv(r["vol"])
+                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    meta["vols"] = {nv(k): v for k, v in meta["vols"].items()}
+    for sp in (meta.get("splits") or {}).values():
+        for k in list(sp):
+            sp[nv(k)] = sp.pop(k)
+    (g2 / "bench.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    for rel in SHARDS:
+        src = ds / rel
+        if not (src / "items.jsonl").exists():
+            continue
+        dst = view / rel
+        dst.mkdir(parents=True, exist_ok=True)
+        for f in src.iterdir():                                       # 打分器（cut-lattice/score.py）、折线等原样拷
+            if f.is_file() and f.name != "items.jsonl":
+                shutil.copy2(f, dst / f.name)
+        with open(dst / "items.jsonl", "w", encoding="utf-8") as fh:
+            for l in (src / "items.jsonl").read_text(encoding="utf-8").splitlines():
+                if not l.strip():
+                    continue
+                r = json.loads(l)
+                if r.get("book") == short and "vol" in r:
+                    r["vol"] = nv(r["vol"])
+                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    ctx.res["gold"], ctx.res["dataset"] = str(g2), str(view)
+
+
 def run(ctx: BenchCtx) -> Path:
     from .. import cut_bench as CB
+    gold_view(ctx)
     gold = Path(ctx.res["gold"])
     short = gold.name
     bench_root = ctx.work / "bench"
