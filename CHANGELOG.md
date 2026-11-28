@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-28，CV3）：`read-3a-e2e`、`read-3a-nearform`、`read-3a-sim` cost 改 light（执行机实跑各 4.5–6 分钟，在 10 分钟内，CV0 核）。只动 eval／文档，指纹不变。L0。
 - PATCH（11-28，CV3）：修执行机上 `read-final` 跑崩（FileNotFoundError …/005-shiji-human/crops）：`BenchSpec` 加 `gold_extra`（除 gold 外要一并稀疏检出的测试集目录，manager 已认；与 CV2 待合的同一写法），`read-final`（加 glyph-near/bench3b）、`read-3d-traits`（加 char-candidates）、`@cands` 两个 bench 列上 char-clustering 三书人裁分片（004–007，char-candidates 的格图在里面）。不设 GUJI_DATASET_DIR、全新缓存复测 read-final 史記通过。只动 eval／tests，指纹不变。L0。
 - PATCH（11-28，CV3）：`read-final` 缺省读测试集冻结的 3b 临时校准表 `glyph-near/bench3b/calib-tmp`（dataset #130，金标未标、属临时校准），执行机上 ECE(临时表) 也算得出；`--arg calib_dir=` 可盖、给空串不用。只动 eval／tests，指纹不变。L0。
 - PATCH（11-28，CV3，P4）：收尾 `glyph_analyzer` 加书级参数 `oog_norm`（缺省关、关着不进参数 dump）：校准表带 `in_rate` 时组内 p 乘它、余下留给组外；`in_rate` 由 `scripts/eval_near.py --fit-calib` 拟合，按 3a 候选首位在不在组里分 `r_top`／`r_off`。本机 read-final（临时表）：开后整步 ECE 史記 0.209→0.006、全唐文 0.372→0.012，组内 ECE 0.002→0.006、0.016→0.021。关着时 3b bench 冻结册 9,614 格 FinalRec 与 dev 逐格相同，登 code_equiv，37 步指纹不变。read-final 加 `--arg oog=1`／`calib_dir=`。L0。
