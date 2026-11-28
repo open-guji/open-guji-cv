@@ -409,6 +409,7 @@ def slots_from_evidence(match, ocr, rare: dict[str, list[str]] | None = None
 
 
 class AlignRefParams(BaseModel):
+    #: 整理本（参校文本）语料文件路径；路径不进指纹，内容由 `corpus_fingerprint` 把关。
     corpus: str = DEFAULT_CORPUS
     corpus_fingerprint: str = ""
     """整理本指纹，留空自动填——理由同 `context_decide` 的语料指纹。"""
