@@ -239,11 +239,12 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     return BenchResult("read-3a-e2e", ctx.book, ctx.vols, m, "same 精度", items=items, n=len(items) or None)
 
 
+#: cost light：11-28 执行机实跑 e2e 三书各约 4.5 分、nearform 6 分、sim 6 分（含备字形库），都在 10 分钟内（CV0 核）
 register(BenchSpec(
     id="read-3a-e2e", title="3a 端到端比对（三书人裁冻结分片×本书册钉字形库，留一；answerable／novel 分报，另加受控扰动）",
     steps=("glyph_match",), owner="CV3", gold={b: "char-clustering" for b in E2E_SHARD},
     needs=("gold", "config", "glyph_lib", "torch"), primary="same 精度", run=e2e_run, score=e2e_score, mode="run",
-    cost="heavy", plan=_lib_plan(lambda b: f"samples/{E2E_SHARD.get(b, '')}/rare.jsonl"),
+    cost="light", plan=_lib_plan(lambda b: f"samples/{E2E_SHARD.get(b, '')}/rare.jsonl"),
     guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
     args={"db": "字形库路径（缺省用框架按册钉备好的）", "perturb": "受控扰动（缺省 1；0 关）", "limit": "只取前 N 格（试跑）"}))
 
@@ -281,7 +282,7 @@ def nearform_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="read-3a-nearform", title="3a 形近字组·全唐文（118 对、三轮人裁；生产嵌入对全库近邻，量首位是对家字）",
     steps=("glyph_match",), owner="CV3", gold=NEARFORM, needs=("gold", "config", "glyph_lib", "torch"),
-    primary="对家误认", run=nearform_run, score=nearform_score, mode="run", cost="heavy",
+    primary="对家误认", run=nearform_run, score=nearform_score, mode="run", cost="light",
     plan=_lib_plan(lambda b: "items.jsonl"), suites=("read", "read-3a"),
     args={"db": "字形库路径（缺省用框架按册钉备好的）"}))
 
@@ -316,7 +317,7 @@ def sim_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="read-3a-sim", title="3a 逐对相似度·全唐文（固定候选池、只换相似度函数：生产覆盖分、τ3、融合、CNN）",
     steps=("glyph_match",), owner="CV3", gold={QTW: "char-clustering"}, needs=("gold", "config", "glyph_lib", "torch"),
-    primary="cnn_qtw auroc", run=sim_run, score=sim_score, mode="run", cost="heavy",
+    primary="cnn_qtw auroc", run=sim_run, score=sim_score, mode="run", cost="light",
     plan=_lib_plan(lambda b: f"samples/{E2E_SHARD[QTW]}/rare.jsonl"), suites=("read", "read-3a"),
     args={"db": "字形库路径（缺省用框架按册钉备好的）", "procs": "进程数（缺省 4）"}))
 
@@ -694,6 +695,9 @@ register(BenchSpec(
 
 # ------------------------------------------------------------------ 识字收尾 glyph_analyzer 整步（final）
 FINAL_GOLD = "char-candidates"
+#: char-candidates 的格图大多指向三书人裁分片里的 crops（路径相对 dataset 根）：干净机（执行机）只稀疏检出 gold，
+#: 这些要经 `gold_extra` 一并取（11-28 执行机 read-final 缺 005-shiji-human/crops 跑崩）
+FINAL_CROPS = (*RARE.values(), *RARE_FIRSTSEEN.values())
 #: 测试集 items 里的书 id（殿本框架书 id 两种写法都认）
 FINAL_ITEM_BOOK = {SIKU: SIKU, "siku-zongmu": SIKU, SHIJI: SHIJI, QTW: QTW}
 FINAL_KS = (1, 3, 10)
@@ -748,6 +752,18 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
     return out
 
 
+#: 测试集里冻结的 3b 临时校准表（金标未标、属临时校准；dataset #130），read-final 缺省读它算 ECE(临时表)
+FINAL_CALIB = "calib-tmp"
+
+
+def _final_calib_dir(ctx: BenchCtx, shard: Path) -> str | None:
+    """`--arg calib_dir=` 给了用它（空串＝不用临时表）；没给用测试集冻结的 `<shard>/calib-tmp`（有才用）。"""
+    if "calib_dir" in (ctx.args or {}):
+        return ctx.args["calib_dir"] or None
+    d = shard / FINAL_CALIB
+    return str(d) if d.is_dir() else None
+
+
 def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
     """收尾 p 的校准：3b bench 冻结的 test 册（glyph-near/bench3b），被触发的格过 `eval_near.py --final-rows`
     （产线 merge_cell＋各方法带的校准表）。标签是 silver（人裁优先，否则第四步放行字，去掉 3b 自己的放行通道）。"""
@@ -764,7 +780,9 @@ def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
         return None, "cv 仓里没有 scripts/eval_near.py"
     rows = Path(ctx.work) / "final-e-rows.jsonl"
     _script(ctx, "eval_near.py", [str(shard), "--out", str(Path(ctx.work) / "final-near.json"), "--final-rows", str(rows),
-                                  "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0"], "final-near.log")
+                                  "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0",
+                                  *(["--oog"] if ctx.args.get("oog") not in (None, "", "0", "no") else []),
+                                  *(["--calib-dir", str(cd)] if (cd := _final_calib_dir(ctx, shard)) else [])], "final-near.log")
     return _read_jsonl(rows), None
 
 
@@ -848,9 +866,10 @@ def final_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="read-final", title="识字收尾 glyph_analyzer 整步（未定格前 1／前 10、p 的 ECE）", steps=("glyph_analyzer",),
     owner="CV3", gold={SIKU: FINAL_GOLD, "siku-zongmu": FINAL_GOLD, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
-    needs=("gold", "torch", "config"), primary="未定格 前10", run=final_run, score=final_score, mode="run",
+    gold_extra=(*FINAL_CROPS, NEAR_SHARD), needs=("gold", "torch", "config"), primary="未定格 前10", run=final_run, score=final_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
-    args={"limit": "未定格那一路只跑前 N 格（冒烟，缺省全部）"}))
+    args={"limit": "未定格那一路只跑前 N 格（冒烟，缺省全部）", "oog": "1＝收尾按 oog_norm 开着算（P4，比 ECE 用）",
+          "calib_dir": "临时校准表根（<工作区 id>/<模型相对路径>.calib.json）；缺省读测试集冻结的 glyph-near/bench3b/calib-tmp，给空串不用"}))
 
 
 # ------------------------------------------------------------------ 3d 其他特征 cell_traits（最小测试集）
@@ -956,7 +975,7 @@ def traits_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="read-3d-traits", title="3d 其他特征 cell_traits（最小测试集：殿本列端尺子＋三书待审卡人裁非字格；原始分 ≥0.5 的检出／误报）",
     steps=("cell_traits",), owner="CV3", gold={SIKU: TRAITS_FEC, "siku-zongmu": TRAITS_FEC, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
-    needs=("gold",), primary="卡·误报率", run=traits_run, score=traits_score, mode="run",
+    gold_extra=(FINAL_GOLD, *FINAL_CROPS), needs=("gold",), primary="卡·误报率", run=traits_run, score=traits_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
     args={"limit": "待审卡那一路只取前 N 张（冒烟）"}))
 
