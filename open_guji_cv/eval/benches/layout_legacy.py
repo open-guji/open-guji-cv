@@ -39,19 +39,33 @@ def _ws(ctx: BenchCtx):
             os.environ["GUJI_WORKSPACE"] = old
 
 
-#: 金标有、但现行页表（r005）已没有的页：金标是页表改版前标的（11-28 manager 取原图报「页表没有这些页」）。
-#: 先在这里排除，等金标回填再删；见 `domain/CV/规范/四大步bench工作计划` CV1 行备注。
-STALE_PAGES = {("vol01", "205"), ("vol01", "206"), ("vol02", "187"), ("vol02", "188"), ("vol06", "149")}
+def _pagemap(gold: Path) -> dict:
+    """页型金标用换图源前的页号；同目录 `pagemap_old_to_new.json` 给出旧页号→现行页表页号（取自格级对照表）。
+    旧页在现行图里没有的（封面、书签等）不在表里，直接略去。"""
+    f = Path(gold).parent / "pagemap_old_to_new.json"
+    return json.loads(f.read_text(encoding="utf-8")).get("map", {}) if f.exists() else {}
 
 
 def _gold_pt(gold: Path, vols=None) -> list[dict]:
+    """页型金标（页号已换成现行页号；没有对照表时原样返回，由 manager 取图时按页表报缺）。"""
     g = json.loads(Path(gold).read_text(encoding="utf-8"))
-    return [x for x in g if (not vols or x["book"] in vols) and (x["book"], str(x["page"])) not in STALE_PAGES]
+    mp = _pagemap(gold)
+    out = []
+    for x in g:
+        if vols and x["book"] not in vols:
+            continue
+        if mp:
+            n = mp.get(x["book"], {}).get(str(x["page"]))
+            if n is None:
+                continue
+            x = dict(x, page=str(n), old_page=x["page"])
+        out.append(x)
+    return out
 
 
 def _gold_jsonl(gold: Path, vols=None) -> list[dict]:
     out = [json.loads(l) for l in Path(gold).read_text(encoding="utf-8").splitlines() if l.strip()]
-    return [x for x in out if (not vols or x["book"] in vols) and (x["book"], str(x["page"])) not in STALE_PAGES]
+    return [x for x in out if (not vols or x["book"] in vols)]
 
 
 def _plan_of(rows: list[dict]) -> dict:

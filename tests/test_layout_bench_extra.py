@@ -158,7 +158,8 @@ def test_legacy_ported_benches_registered_and_plan(tmp_path):
     gold = tmp_path / "expected.json"
     gold.write_text(json.dumps([{"book": "vol01", "page": "3", "page_type": "body"},
                                 {"book": "vol01", "page": "205", "page_type": "colophon"}]), encoding="utf-8")
-    assert ll.plan_pt(gold, "siku-zongmu", []) == {"vol01": [3]}      # 205 在 STALE_PAGES
+    (tmp_path / "pagemap_old_to_new.json").write_text(json.dumps({"map": {"vol01": {"3": 1}}}), encoding="utf-8")
+    assert ll.plan_pt(gold, "siku-zongmu", []) == {"vol01": [1]}      # 旧页 3→现行 1；205 不在对照表＝现行图里没有
     assert ll.plan_pt(gold, "988g3f0wsu", []) == {}                    # 只有殿本金标
     fz = tmp_path / "f.jsonl"
     fz.write_text(json.dumps({"book": "vol02", "page": 9, "y_left_abs": 1, "y_right_abs": 2}) + "\n", encoding="utf-8")
