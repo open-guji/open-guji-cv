@@ -263,7 +263,7 @@ def test_e2e_score(tmp_path):
     sh = R.E2E_SHARD[R.SHIJI]
     d = {sh: {"headline": {"n_ans": 10, "n_novel": 2, "same_prec": 0.99, "same_cov": 0.8, "same_err": 1, "rank1": 0.9,
                            "rank5": 0.95, "auroc": 0.97, "novel_false_same_n": 0, "recall@P0.999": {"recall": 0.5}},
-              "hard_pair": {"rank1": 0.5}, "perturb": {"shift3": {"rank1": 0.8}}}}
+              "hard_pair": {"rank1": 0.5}, "perturb": {"shift3": {"perturbed": {"rank1": 0.8}}}}}
     pred = tmp_path / "work" / "e2e.json"
     pred.write_text(json.dumps(d), encoding="utf-8")
     rows = [{"id": "a", "variant": "orig", "answerable": True, "verdict": "same", "char": "之", "gold": "之"},

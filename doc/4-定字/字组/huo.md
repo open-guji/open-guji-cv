@@ -1,5 +1,11 @@
 # huo 獲𫉬（同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 獲𫉬；类型 **同义**（`variant`）；归 `CODEPOINT_GROUPS`。
+> 3b 看图方法 `handling.methods`：**pair_clf**；文意 关、宽高 关、action `evidence`、门槛 —。
+> 第四步 group_flow 方法数组：`codepoint`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 獲 ⿰犭蒦（字体里右上作 ⺾，两个十分开）、𫉬（艹 连写）。殿本只有一种刻法：犭＋右上连写的 艹＋隹又，与康熙字典体的 獲 一样；
 I.Ming 字体把这个样子画成 𫉬，所以人裁和字形库里两个码位混着用（vol04–20 人裁 7 格里 6 格录 𫉬，已放行 獲 20 格里 15 格库首位是 𫉬）。

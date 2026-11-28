@@ -224,7 +224,8 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "auroc": h.get("auroc"), "P0.999 召回": _pct((h.get("recall@P0.999") or {}).get("recall")),
          "same 错格": h.get("same_err"), "answerable n": n_ans, "novel n": h.get("n_novel"), "ms/格 p50": h.get("ms_p50"),
          "hard_pair rank1": _pct((d[shard].get("hard_pair") or {}).get("rank1"))}
-    pert = {k: _pct(v.get("rank1")) for k, v in (d[shard].get("perturb") or {}).items() if isinstance(v, dict)}
+    pert = {k: _pct((v.get("perturbed") or {}).get("rank1"))
+            for k, v in (d[shard].get("perturb") or {}).items() if isinstance(v, dict)}
     if pert:
         m["扰动 rank1"] = pert
     items = []

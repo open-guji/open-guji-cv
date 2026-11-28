@@ -5,7 +5,9 @@
 
 ## [未发版]
 
-- PATCH（11-28，CV3，bench P2）：要字形库的三个识字 bench 接成原生：`read-3a-e2e`（match_bench 三书）、`read-3a-nearform`、`read-3a-sim`（全唐文），needs glyph_lib，库按分片最常见那册的册钉 glyph_pin 取，cost heavy。只动 eval／tests，指纹不变。L0。
+- PATCH（11-28，CV3，bench P2）：要字形库的三个识字 bench 接成原生：`read-3a-e2e`（match_bench 三书）、`read-3a-nearform`、`read-3a-sim`（全唐文），needs glyph_lib，库按分片最常见那册的册钉 glyph_pin 取，cost heavy；本机试跑：殿本 e2e 200 格、全唐文 nearform（对家误认 622）与 sim（cnn_qtw auroc 0.9964）跑通。只动 eval／tests，指纹不变。L0。
+- PATCH（11-28，CV4，只动 `groups/catalog.py`、文档、`tests/`，不属任何 Step 的 `code_deps`，各书指纹逐位不变）：字组总表改读 `config/near_groups/registry.json`（成员、类型）与登记表 `v2.json` 的 handling（3b 看图方法、文意、宽高、action、门槛），不再读 `groups/registry.py`；各组卡标题下加生成的「登记表块」；README／方法论去掉「看图方法在第四步现算」等过时说法、类型只写 variant／near；`tests/test_groups_catalog.py` 守总表与卡块和真源一致。
+- PATCH（11-28，CV3，4d 清理，CV4 提议）：3b 加 `flow_solver.<解法>`（ids、bars、yr_bars、ss_bars、rr_img）——第四步 group_flow 主数组里只看图的解法原样包成 3b 方法，evidence＝4d trail 那一行去掉 solver（不增不删），指纹用 `groups.flow_solver.solver_fingerprint`（与 CV4 读口共用）；登记表各组缺省 `handling.methods` 加上本组有的 `flow_solver.*`（重生 v2.json）。zy_strokes（要整理本对位字）、ry_shape（日曰不做字形）不搬。没书配它时产物不变，37 步指纹逐位不变（code_equiv＋SPLITS 登记）。L0。
 - PATCH（11-28，CV0）：修页级并行卡死——fork 出的 worker 里 OpenMP 一律压到 1 线程（`engine._pin_threads`）。主进程暖机页已用 sklearn 自带 libgomp 跑过影子模型，子进程再开多线程 GOMP_parallel 会永远等（殿本 rough vol04 卡 2 小时，py-spy 见 TreePredictor.predict → GOMP_parallel、CPU 0%；4 核 jobs=2 时 n=2 才撞上）。BLAS 线程数不变，结果不变，只是影子模型在 worker 里单线程。
 - PATCH（11-28，CV3，CV0 要求 S11 可复现）：`read-3e-vis` 答对率缺省读 dataset 冻结答案 `glyph-near/bench3b/vis3e/answers.jsonl`（格 id、img_sha、prompt_sha、候选都对上才认），`vis_root`＋`models` 只补冻结里没有的格；指标加「答案来自冻结／缓存」。三书 104 格全来自冻结，答对率 36／75／80 不变。只动 eval／tests，指纹不变。L0。
 - PATCH（11-28，CV3，CV0 追问）：`scripts/eval_advset.py` 的 CNN 分每对只算一遍（cnn／cnn+fuse 两路共用，原来每对算三遍），全唐文 advset 1376 秒→60 秒，结果 JSON 逐字节相同；`read-3a-advset` 的 cost 改回 light。只动 scripts／eval，指纹不变。L0。
