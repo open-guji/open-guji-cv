@@ -328,3 +328,14 @@ def test_near_snapshot_skips_methods_without_4d_model():
     from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
     p = SeedAdmitParams(db_path="x")
     assert near_snapshot(_Ctx(), 1, p) == {}
+
+
+def test_slice_from_char_decide_pulls_in_4c_4d():
+    """`--from char_decide`（按页重放）要自动带上 4c／4d：老册没有这两份产物，它们是收尾的必需上游。"""
+    from open_guji_cv.core.pipeline import load_pipeline
+    pl = load_pipeline("guji_default")
+    for frm in ("char_decide", "seed_admit"):
+        got = pl.slice(frm, None)
+        assert got[0] == "cell_state" and "group_decision" in got and got[-1] == "char_decide" or "char_decide" in got
+        assert got.index("cell_state") < got.index("group_decision") < got.index("char_decide")
+    assert "cell_state" not in pl.slice("char_decide", "char_decide")[:0] and pl.slice("align_ref", "context_decide") == ["align_ref", "context_decide"]
