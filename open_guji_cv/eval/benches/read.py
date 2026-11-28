@@ -764,7 +764,9 @@ def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
         return None, "cv 仓里没有 scripts/eval_near.py"
     rows = Path(ctx.work) / "final-e-rows.jsonl"
     _script(ctx, "eval_near.py", [str(shard), "--out", str(Path(ctx.work) / "final-near.json"), "--final-rows", str(rows),
-                                  "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0"], "final-near.log")
+                                  "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0",
+                                  *(["--oog"] if ctx.args.get("oog") not in (None, "", "0", "no") else []),
+                                  *(["--calib-dir", ctx.args["calib_dir"]] if ctx.args.get("calib_dir") else [])], "final-near.log")
     return _read_jsonl(rows), None
 
 
@@ -850,7 +852,8 @@ register(BenchSpec(
     owner="CV3", gold={SIKU: FINAL_GOLD, "siku-zongmu": FINAL_GOLD, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
     needs=("gold", "torch", "config"), primary="未定格 前10", run=final_run, score=final_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
-    args={"limit": "未定格那一路只跑前 N 格（冒烟，缺省全部）"}))
+    args={"limit": "未定格那一路只跑前 N 格（冒烟，缺省全部）", "oog": "1＝收尾按 oog_norm 开着算（P4，比 ECE 用）",
+          "calib_dir": "临时校准表根（<工作区 id>/<模型相对路径>.calib.json），叠在中心库数据目录的模型上"}))
 
 
 # ------------------------------------------------------------------ 3d 其他特征 cell_traits（最小测试集）

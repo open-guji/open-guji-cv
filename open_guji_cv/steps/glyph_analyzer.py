@@ -55,7 +55,7 @@
 """
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..core.spec import StepSpec
 from ..core.step import STEPS, RunContext, Step, register_step
@@ -69,6 +69,17 @@ class GlyphAnalyzerParams(BaseModel):
     """开不开收尾（书级）。缺省关。"""
     topk: int = 5
     """3a 候选列几个进 cands。"""
+    oog_norm: bool = False
+    """连组外一起归一（P4，缺省关、按书开）：校准表带 `in_rate`（拟合册上真字落在表能分的字里的比例，
+    按 3a 首位在不在这些字里分 `r_top`／`r_off` 两档）时，组内各字的 p 乘对应那档，剩下的留给组外的字（不落到任何候选上）。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_off(self, handler, info):
+        """关着的 `oog_norm` 不进 dump：没开的书 `params_hash` 与加字段前逐位相同、产物不过期。"""
+        d = handler(self)
+        if isinstance(d, dict) and not self.oog_norm:
+            d.pop("oog_norm", None)
+        return d
 
 
 def match_algo(gp) -> str:
@@ -92,12 +103,13 @@ def _near_list(near_rec) -> list:
 
 
 def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, cand_rec=None, cand_k: int = 10,
-               traits_rec=None, near_models: dict | None = None, vis_rec=None) -> FinalRec:
+               traits_rec=None, near_models: dict | None = None, vis_rec=None, oog: bool = False) -> FinalRec:
     """一格：3a 记录 ＋（可选）3b、3c、3d 记录 → FinalRec。`calibrators`：{方法全名: 方法对象}（有 `calibrate`）。
     `near_rec`：这格 3b 各组的 [NearRec…]（`PageNear.by_id_all()` 的一项；单条 NearRec 也认）。
     3d `traits_rec` 的原始分原样放进 `traits`（未校准，不进 `p_map`）。3b 各方法的证据原样放进 `near[组].methods[方法名]`，
     `near_models`（3b 产物的 `PageNear.models`）给了就带上 `model`。多组时 p 怎么合见模块头「一格多组」。
-    `vis_rec`：这格 3e 的 `VisRec`（没有为 None），见模块头「3e 看图大模型」。"""
+    `vis_rec`：这格 3e 的 `VisRec`（没有为 None），见模块头「3e 看图大模型」。
+    `oog`：连组外一起归一（参数 `oog_norm`），校准表带 `in_rate` 的组 p 乘它。"""
     cands: dict[str, FinalCand] = {}
     order: list[str] = []
     for c, s in (match_rec.candidates or [])[:topk]:
@@ -137,6 +149,8 @@ def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, can
             if got is None:
                 m = calibrators.get(mo.method)
                 ps = m.calibrate(mo.sims) if m is not None else None
+                if ps and oog:
+                    ps = _oog_scale(m, ps, (match_rec.candidates or [(match_rec.char, None)])[0][0])
                 if ps:
                     ver, temporary = calib_tag(m)
                     if not temporary:
@@ -186,6 +200,21 @@ def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, can
             near[nr.group]["p_tmp_src"] = group_tmp[nr.group][0]
     return FinalRec(id=match_rec.id, slot=match_rec.slot, sub=match_rec.sub, cands=out, p_src=p_src, traits=traits,
                     near=near, vis=vis)
+
+
+def _oog_scale(m, ps: dict, top: str | None = None) -> dict:
+    """校准表的 `in_rate` → 各字 p 乘它；没有就原样。`in_rate` 带 `r_top`／`r_off` 时按 3a 候选首位 `top`
+    在不在这张表能分的字（`ps` 的键）里挑一档，否则用总比例 `r`（也认直接写一个数）。"""
+    cal = getattr(m, "calib", None)
+    ir = cal.get("in_rate") if isinstance(cal, dict) else None
+    if isinstance(ir, dict):
+        k = "r_top" if top is not None and top in ps else "r_off"
+        r = ir.get(k) if isinstance(ir.get(k), (int, float)) else ir.get("r")
+    else:
+        r = ir
+    if not isinstance(r, (int, float)) or not 0 < r <= 1:
+        return ps
+    return {c: round(float(v) * float(r), 6) for c, v in ps.items()}
 
 
 def calib_tag(m) -> tuple[str | None, bool]:
@@ -267,7 +296,7 @@ class GlyphAnalyzerStep(Step):
         cols = [ColumnFinal(col=cm.col, chars=[merge_cell(r, near_by.get(r.id), calibrators, p.topk, algo, cand_by.get(r.id),
                                                           traits_rec=traits_by.get(r.id),
                                                           near_models=near.models if near is not None else None,
-                                                          vis_rec=vis_by.get(r.id))
+                                                          vis_rec=vis_by.get(r.id), oog=p.oog_norm)
                                                for r in cm.chars])
                 for cm in match.columns]
         return {"glyph_analyzer": PageFinal(page=page, model=MODEL, columns=cols)}
