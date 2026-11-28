@@ -137,13 +137,13 @@ def test_score_groups_outcomes_and_wrong_admit_split():
               "f": {"shape": "入"}, "g": {"reading": "已", "shape": "己"}, "h": {"shape": "人"}, "gone": {"shape": "人"}}
     r = G.score_groups(cells, labels, GROUPS)
     rr, jys = r["by_group"]["rr"], r["by_group"]["jys"]
-    assert (rr["n"], rr["放对"], rr["放错字"], rr["wrong_admit"], rr["wrong_admit_outside"]) == (6, 1, 2, 1, 1)   # b 组内混淆，c 管→组外
+    assert (rr["n"], rr["放对"], rr["放错字"], rr["wrong_admit"], rr["drift"]) == (5, 1, 1, 1, 1)   # b 组内混淆；c 管→组外＝drift
     assert (rr["拦住·首选对"], rr["拦住·首选错"], rr["absent"]) == (1, 2, 1)                  # d 对；e、h(无首选) 错；gone 不在产物
-    assert rr["abstain_rate"] == round(3 / 6, 4) and rr["top1_ok_rate"] == round(2 / 6, 4)
+    assert rr["abstain_rate"] == round(3 / 5, 4) and rr["top1_ok_rate"] == round(2 / 5, 4)
     assert (jys["n"], jys["wrong_admit"]) == (1, 1)                    # 己已巳按文意：reading 已，机器放 己 → 组内混淆（不折叠）
     assert r["no_data"] == ["zz"] and r["small_n"] == ["jys", "rr"]
     t = G.totals(r["by_group"])
-    assert t["wrong_admit"] == 2 and t["wrong_admit_outside"] == 1 and t["group_cells"] == 7
+    assert t["wrong_admit"] == 2 and t["drift"] == 1 and t["group_cells"] == 6
 
 
 def test_score_groups_variant_is_not_wrong():
@@ -167,18 +167,24 @@ def test_load_labels_filters(tmp_path):
 def test_decide_groups_bench_registered_and_scores(tmp_path):
     from open_guji_cv.eval import bench as B
     spec = B.get("decide-groups")
-    assert spec.primary == "wrong_admit" and spec.gold_rel("96mid1ogzk") == "char-groups/labels"
+    assert spec.primary == "wrong_admit" and spec.gold_rel("96mid1ogzk") == "decide-bench/small"
     ds = tmp_path / "ds"
     (ds / "char-groups/labels").mkdir(parents=True)
     (ds / "char-groups/labels/unified.jsonl").write_text(
         json.dumps({"id": "vol01:1:1:1", "book": "vol01", "kind": "shape", "form": "入"}) + "\n", encoding="utf-8")
     root = tmp_path / "exp" / "vol01"
-    _page(root, "p0001.json", [{"id": "vol01:1:1:1", "char": "入", "admit": True, "channel": "x"}])
+    _page(root, "p0001.json", [{"id": "vol01:1:1:1", "char": "人", "admit": True, "channel": "x"}])
+    rows = tmp_path / "bench-A.jsonl"      # 锚定行：金标入、机器放成人（组内混淆）；另一行金标管、机器放總（组外）
+    rows.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in [
+        {"id": "w:vol01:1:1:1", "truth": "入", "algo": "人", "outcome": "放错字", "rule": "admit:x"},
+        {"id": "w:vol01:1:1:2", "truth": "八", "algo": "八", "outcome": "放对", "rule": "admit:x"},
+        {"id": "w:vol01:1:1:3", "truth": "入", "algo": None, "outcome": "缺格", "rule": None}]), encoding="utf-8")
     pred = tmp_path / "runs.json"
-    pred.write_text(json.dumps({"roots": [str(root)]}), encoding="utf-8")
+    pred.write_text(json.dumps({"roots": [str(root)], "anchored": [str(rows)]}), encoding="utf-8")
     r = spec.score(B.BenchCtx("96mid1ogzk", ["vol01"], tmp_path, {"dataset": str(ds)}), pred)
-    assert r.metrics["wrong_admit"] == 0 and r.metrics["group_cells"] >= 1 and r.metrics["top1_ok_rate"] == 1.0
-    assert "rr" in r.metrics["by_group"] and r.items[0]["ok"]
+    assert r.metrics["wrong_admit"] == 1 and r.metrics["gold_cells"] == 2 and r.metrics["by_group"]["rr"]["n"] == 2
+    assert r.metrics["unified_labelled"] == 1 and r.metrics["unified_judged"] >= 0
+    assert r.items[0]["ok"] is not None
 
 
 def test_decide_d4_arg_validated():
