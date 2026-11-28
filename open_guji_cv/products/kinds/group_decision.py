@@ -18,9 +18,13 @@ MODEL_KEYED = frozenset({"pair_shape", "book_knn", "near_knn", "stroke_veto"})
 
 
 class GroupDecisionRec(BaseModel):
+    #: 字位 id，格式 `book:page:col:slot[a|b]`（夹注半格带 a／b）。
     id: str
+    #: 列号。
     col: int
+    #: 列内字格序号。
     slot: int
+    #: 夹注（雙行小注）半格标记 `a`／`b`；`None`＝正文整格。
     sub: str | None = None
     lift: list[str] | None = None
     """字组入口归属（**待审口径**：假定这格没放行、不是人裁）：`[组 id, "lift"|"joint"]`；落不进任何组 → None。
@@ -30,7 +34,9 @@ class GroupDecisionRec(BaseModel):
 
 
 class PageGroupDecision(BaseModel):
+    #: 页号。
     page: int
+    #: 每格一条字组原料。
     cells: list[GroupDecisionRec] = Field(default_factory=list)
     ran: list[str] = Field(default_factory=list)
     """本页真算了的原料：`entry`（入口归属）、`wh`（字框宽高，fold 宽高比用）、`near:<方法>`（3b 看图判法快照，每个方法一项）。
