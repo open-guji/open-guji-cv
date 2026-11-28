@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（只动 `eval/`、`tests/`，不属任何 Step 的 code_deps，各书指纹逐位不变；CV3 2026-11-28）：修 dev 上 `test_suite_hygiene::test_no_paths_outside_this_repo` 红（`tests/test_cands_bench.py` 出现工作区名 siku-zongmu，#2113 带入，我没跑全 hygiene）；`read-3c-cands`／`decide-4b-ctx` 殿本改认书 id `96mid1ogzk`（与 cut-2d、decide 一致；原先写成工作区名，`--book 96mid1ogzk` 会 no_gold）。
 - PATCH（只动 `eval/`、`tests/`，不属任何 Step 的 code_deps，各书指纹逐位不变；CV3 2026-11-28）：`read-3c-cands`／`decide-4b-ctx` 吃 `--params`（`guji bench ab` 的 B 组）：topk／fam_top／fam_after（3c）、w／extra_min_sim／ctx_noise（4b），缺省＝产线值，不改任何缺省；结果里的融合权重按实际用的值记。
 - PATCH（L0，只加行尾注释，37 个 Step code_hash 前后逐个一致；CV2 2026-11-28，验收标准 S3）：切字产物字段说明补齐——`products/kinds/{columns,gate,cells,chars,free_layout}.py` 123 个字段加注释，`free_to_cells` 两个参数加注释；2 切字 步骤与产物.md 参数 180／180、产物字段 215／215，1 版面产物字段顺带 115／115。
 - PATCH（11-28，CV3，结构拆分 A5，CV4 审过）：字组数据（185 组）搬进 `config/near_groups/registry.json` 作人维护的真源，`groups/registry.py` 只留 id → FlowSpec 四张表、`load_groups()` 按 `order` 组装，对外名字与类型不变；`DATA_SHA` 核数据，`code_equiv` 登记合算，36 步指纹逐位不变；FlowSpec 成员字段 ⊆ 本组成员守卫（例外仅 `flow._EXTRA_SAME_WRITING`）。只支持检出安装。L0。

@@ -7,7 +7,7 @@
 - 乙层 3a 用发卡时冻结的 `lib_top`，甲层不用 3a（产物包里的 3a 是人裁入库后现跑的，金标已在库，泄漏）。
 - 不需要原图、产物、字形库：每格自带冻结的字块图、前后文、冻结池。r5 权重、全字表向量包、SikuRoBERTa 由 cv 现取，
   所以 `needs` 只列 gold、torch（列 models 会让框架去克隆书仓、拉中心库，用不着）。
-- 书 id：框架用工作区 id，殿本是 `siku-zongmu`，测试集里记的是书 id `96mid1ogzk`，下面 `ITEM_BOOK` 对上。
+- 书 id：全仓统一用书 id（殿本 `96mid1ogzk`，同 cut-2d、decide），测试集 items 的 `book` 字段也是书 id。
 - 参数（`--arg k=v`）：`w` 融合权重（缺省 0.005＝产线）、`ctx_noise` 邻字加噪概率、`limit` 只跑前 N 格（冒烟用）。
   `--params`（`guji bench ab` 的 B 组）吃 `PARAM_KEYS`：topk／fam_top／fam_after（3c）、w／extra_min_sim（4b）；缺省＝产线值，
   改代码前后的比较照旧用 `--against`。
@@ -20,8 +20,10 @@ from pathlib import Path
 
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 
-#: 框架书 id（工作区 id）→ 测试集 items 里的 `book` 字段
-ITEM_BOOK = {"988g3f0wsu": "988g3f0wsu", "995ejelvk0": "995ejelvk0", "siku-zongmu": "96mid1ogzk"}
+from .read import QTW, SHIJI, SIKU
+
+#: 框架书 id → 测试集 items 里的 `book` 字段（现在两边同值，留着映射以防测试集改键）
+ITEM_BOOK = {SHIJI: SHIJI, QTW: QTW, SIKU: SIKU}
 GOLD = {b: "char-candidates" for b in ITEM_BOOK}
 KS3C = (1, 10, 30, 50)
 
