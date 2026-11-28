@@ -151,6 +151,175 @@ register(BenchSpec(
           "workers": "进程数（缺省 4）"}))
 
 
+# ------------------------------------------------------------------ 3a 要字形库的三个（e2e、nearform、sim）
+#: 三书人裁冻结分片（char-clustering/samples）；库＝该书册钉的字形库（框架按 glyph_lib 建 `output/glyph-g<N>.db`）
+E2E_SHARD = {SIKU: "004-siku-v2-human", SHIJI: "005-shiji-human", QTW: "006-qtw-human"}
+
+
+def _shard_vol(items: Path) -> str | None:
+    """分片格 id（`v2:<册>:页:列:格`）里最常见的册：只用来定取哪版字形库（册钉 glyph_pin）。"""
+    cnt: dict = {}
+    for x in _read_jsonl(items):
+        parts = str(x.get("id", "")).split(":")
+        v = parts[1] if parts and parts[0] == "v2" and len(parts) > 2 else (parts[0] if len(parts) > 3 else None)
+        if v:
+            cnt[v] = cnt.get(v, 0) + 1
+    return max(cnt, key=lambda k: (cnt[k], k)) if cnt else None
+
+
+def _lib_plan(rel_items):
+    def plan(gold: Path, book: str, vols: list) -> dict:
+        if vols:
+            return {vols[0]: None}
+        f = Path(gold) / rel_items(book)
+        v = _shard_vol(f) if f.is_file() else None
+        return {v: None} if v else {}
+    return plan
+
+
+def _glyph_db(ctx: BenchCtx) -> str | None:
+    """框架备好的本书字形库：册钉了 glyph_pin 用 `output/glyph-g<N>.db`，没钉用重建过的 `output/glyph.db`；`--arg db=` 可盖。"""
+    if ctx.args.get("db"):
+        return ctx.args["db"]
+    ws = ctx.res.get("ws")
+    if not ws:
+        return os.environ.get("GUJI_GLYPH_DB")
+    pins = (ctx.env or {}).get("glyph_pin") or {}
+    n = next((x for x in pins.values() if isinstance(x, int)), None)
+    f = Path(ws) / "output" / (f"glyph-g{n}.db" if n is not None else "glyph.db")
+    return str(f) if f.is_file() else None
+
+
+def _need_db(ctx: BenchCtx) -> tuple[str | None, Path | None]:
+    db = _glyph_db(ctx)
+    return (db, None) if db else (None, _skip(ctx, "没有本书字形库（要 glyph_lib：经 guji bench run／job 备齐，或 --arg db=<glyph.db>）"))
+
+
+def e2e_run(ctx: BenchCtx) -> Path:
+    if (s := _need_script(ctx, "eval_match_bench.py")):
+        return s
+    db, s = _need_db(ctx)
+    if s:
+        return s
+    shard = E2E_SHARD[ctx.book]
+    out, rows = Path(ctx.work) / "e2e.json", Path(ctx.work) / "e2e-rows"
+    argv = ["--book", f"{shard}:{db}", "--dataset", str(Path(ctx.res["gold"])), "--out", str(out), "--rows", str(rows)]
+    if ctx.args.get("perturb", "1") not in ("0", "", "no"):
+        argv += ["--perturb"]
+    if ctx.args.get("limit"):
+        argv += ["--limit", str(ctx.args["limit"])]
+    _script(ctx, "eval_match_bench.py", argv, "e2e.log")
+    return out
+
+
+def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    if (r := _skipped("read-3a-e2e", ctx, pred)):
+        return r
+    d = json.loads(Path(pred).read_text(encoding="utf-8"))
+    shard = E2E_SHARD[ctx.book]
+    h = d[shard]["headline"]
+    n_ans = h.get("n_ans") or 0
+    m = {"same 精度": _pct(h.get("same_prec")), "novel 误放": h.get("novel_false_same_n"),
+         "same 覆盖": _pct(h.get("same_cov")), "rank1": _pct(h.get("rank1")), "rank5": _pct(h.get("rank5")),
+         "auroc": h.get("auroc"), "P0.999 召回": _pct((h.get("recall@P0.999") or {}).get("recall")),
+         "same 错格": h.get("same_err"), "answerable n": n_ans, "novel n": h.get("n_novel"), "ms/格 p50": h.get("ms_p50"),
+         "hard_pair rank1": _pct((d[shard].get("hard_pair") or {}).get("rank1"))}
+    pert = {k: _pct(v.get("rank1")) for k, v in (d[shard].get("perturb") or {}).items() if isinstance(v, dict)}
+    if pert:
+        m["扰动 rank1"] = pert
+    items = []
+    rf = Path(ctx.work) / f"e2e-rows.{shard}.jsonl"
+    if rf.is_file():
+        for x in _read_jsonl(rf):
+            if x.get("variant") != "orig":
+                continue
+            ok = (x["verdict"] == "same" and x.get("char") == x["gold"]) if x["answerable"] else x["verdict"] != "same"
+            items.append({"id": x["id"], "ok": bool(ok), "answerable": x["answerable"], "verdict": x["verdict"]})
+    return BenchResult("read-3a-e2e", ctx.book, ctx.vols, m, "same 精度", items=items, n=len(items) or None)
+
+
+register(BenchSpec(
+    id="read-3a-e2e", title="3a 端到端比对（三书人裁冻结分片×本书册钉字形库，留一；answerable／novel 分报，另加受控扰动）",
+    steps=("glyph_match",), owner="CV3", gold={b: "char-clustering" for b in E2E_SHARD},
+    needs=("gold", "config", "glyph_lib", "torch"), primary="same 精度", run=e2e_run, score=e2e_score, mode="run",
+    cost="heavy", plan=_lib_plan(lambda b: f"samples/{E2E_SHARD.get(b, '')}/rare.jsonl"),
+    guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
+    args={"db": "字形库路径（缺省用框架按册钉备好的）", "perturb": "受控扰动（缺省 1；0 关）", "limit": "只取前 N 格（试跑）"}))
+
+
+NEARFORM = {QTW: "glyph-match/nearform-qtw"}
+QTW_SIM = "models/glyph_sim_qtw/model.pt"
+
+
+def nearform_run(ctx: BenchCtx) -> Path:
+    if (s := _need_script(ctx, "eval_nearform.py")) or (s := _need_models(ctx, QTW_SIM)):
+        return s
+    db, s = _need_db(ctx)
+    if s:
+        return s
+    out = Path(ctx.work) / "nearform.json"
+    _script(ctx, "eval_nearform.py", [ctx.res["gold"], "--db", db, "--sim-model", QTW_SIM, "--out", str(out)], "nearform.log")
+    return out
+
+
+def nearform_score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    if (r := _skipped("read-3a-nearform", ctx, pred)):
+        return r
+    d = json.loads(Path(pred).read_text(encoding="utf-8"))
+    res = d.get("result") or {}
+    m = {}
+    for key, label in (("全部|全部", ""), ("全部|test", "test "), ("文意三对|全部", "文意三对 ")):
+        x = res.get(key)
+        if x:
+            m |= {f"{label}对家误认": x.get("pair_confuse"), f"{label}首位对": x.get("top1"),
+                  f"{label}两字间": x.get("two_way"), f"{label}n": x.get("n")}
+    m["sim_model"] = d.get("sim_model")
+    return BenchResult("read-3a-nearform", ctx.book, ctx.vols, m, "对家误认")
+
+
+register(BenchSpec(
+    id="read-3a-nearform", title="3a 形近字组·全唐文（118 对、三轮人裁；生产嵌入对全库近邻，量首位是对家字）",
+    steps=("glyph_match",), owner="CV3", gold=NEARFORM, needs=("gold", "config", "glyph_lib", "torch"),
+    primary="对家误认", run=nearform_run, score=nearform_score, mode="run", cost="heavy",
+    plan=_lib_plan(lambda b: "items.jsonl"), suites=("read", "read-3a"),
+    args={"db": "字形库路径（缺省用框架按册钉备好的）"}))
+
+
+def sim_run(ctx: BenchCtx) -> Path:
+    if (s := _need_script(ctx, "eval_sim_bench.py")) or (s := _need_models(ctx, QTW_SIM)):
+        return s
+    db, s = _need_db(ctx)
+    if s:
+        return s
+    out = Path(ctx.work) / "sim.json"
+    _script(ctx, "eval_sim_bench.py", ["run", "--work", str(Path(ctx.work) / "sim"), "--db", db,
+                                       "--shard", str(Path(ctx.res["gold"]) / "samples" / E2E_SHARD[QTW]),
+                                       "--model", QTW_SIM, "--name", "cnn_qtw", "--out", str(out),
+                                       "--procs", ctx.args.get("procs", "4")], "sim.log")
+    return out
+
+
+def sim_score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    if (r := _skipped("read-3a-sim", ctx, pred)):
+        return r
+    d = json.loads(Path(pred).read_text(encoding="utf-8"))
+    m = {}
+    for mode, label in (("strict", ""), ("fold_variants", "折叠 ")):
+        for algo, r in (d.get(mode) or {}).items():
+            if isinstance(r, dict):
+                m |= {f"{label}{algo} auroc": r.get("auroc"), f"{label}{algo} tpr@0.1%": _pct(r.get("tpr01")),
+                      f"{label}{algo} rank1": _pct(r.get("rank1"))}
+    return BenchResult("read-3a-sim", ctx.book, ctx.vols, m, "cnn_qtw auroc")
+
+
+register(BenchSpec(
+    id="read-3a-sim", title="3a 逐对相似度·全唐文（固定候选池、只换相似度函数：生产覆盖分、τ3、融合、CNN）",
+    steps=("glyph_match",), owner="CV3", gold={QTW: "char-clustering"}, needs=("gold", "config", "glyph_lib", "torch"),
+    primary="cnn_qtw auroc", run=sim_run, score=sim_score, mode="run", cost="heavy",
+    plan=_lib_plan(lambda b: f"samples/{E2E_SHARD[QTW]}/rare.jsonl"), suites=("read", "read-3a"),
+    args={"db": "字形库路径（缺省用框架按册钉备好的）", "procs": "进程数（缺省 4）"}))
+
+
 # ------------------------------------------------------------------ 3a 真实残损（match_pool）
 DAMAGED = {SIKU: "glyph-match/damaged-siku-v2", SHIJI: "glyph-match/damaged-shiji"}
 
