@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-28，CV3）：`read-final` 缺省读测试集冻结的 3b 临时校准表 `glyph-near/bench3b/calib-tmp`（dataset #130，金标未标、属临时校准），执行机上 ECE(临时表) 也算得出；`--arg calib_dir=` 可盖、给空串不用。只动 eval／tests，指纹不变。L0。
 - PATCH（11-28，CV3，P4）：收尾 `glyph_analyzer` 加书级参数 `oog_norm`（缺省关、关着不进参数 dump）：校准表带 `in_rate` 时组内 p 乘它、余下留给组外；`in_rate` 由 `scripts/eval_near.py --fit-calib` 拟合，按 3a 候选首位在不在组里分 `r_top`／`r_off`。本机 read-final（临时表）：开后整步 ECE 史記 0.209→0.006、全唐文 0.372→0.012，组内 ECE 0.002→0.006、0.016→0.021。关着时 3b bench 冻结册 9,614 格 FinalRec 与 dev 逐格相同，登 code_equiv，37 步指纹不变。read-final 加 `--arg oog=1`／`calib_dir=`。L0。
 - PATCH（11-28，CV3，bench P2）：要字形库的三个识字 bench 接成原生：`read-3a-e2e`（match_bench 三书）、`read-3a-nearform`、`read-3a-sim`（全唐文），needs glyph_lib，库按分片最常见那册的册钉 glyph_pin 取，cost heavy；本机试跑：殿本 e2e 200 格、全唐文 nearform（对家误认 622）与 sim（cnn_qtw auroc 0.9964）跑通。只动 eval／tests，指纹不变。L0。
 - PATCH（11-28，CV4，只动 `groups/catalog.py`、文档、`tests/`，不属任何 Step 的 `code_deps`，各书指纹逐位不变）：字组总表改读 `config/near_groups/registry.json`（成员、类型）与登记表 `v2.json` 的 handling（3b 看图方法、文意、宽高、action、门槛），不再读 `groups/registry.py`；各组卡标题下加生成的「登记表块」；README／方法论去掉「看图方法在第四步现算」等过时说法、类型只写 variant／near；`tests/test_groups_catalog.py` 守总表与卡块和真源一致。
