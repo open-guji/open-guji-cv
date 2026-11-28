@@ -272,7 +272,8 @@ def test_handling_snapshot_resolved_and_in_product(tmp_path, monkeypatch):
     assert step.book_params(gd.GroupDecisionParams(handling={"no_such_group": {}}), ctx).resolved == {}
 
 
-def test_handling_snapshot_written_to_product_and_finale_never_reads_it(tmp_path, monkeypatch):
+def test_handling_snapshot_written_to_product_and_finale_reads_only_via_gate(tmp_path, monkeypatch):
+    """快照写进产物；收尾只经 `HandlingGate`（`handling_read` 开才建）读它，别处不碰（B1 后半起；此前「只记不读」）。"""
     ctx = _ctx2(tmp_path, monkeypatch, SeedAdmitParams(group_flow=("ry",)), gd.GroupDecisionParams(enabled=True))
     _fill(ctx)
     step = STEPS["group_decision"]
@@ -280,8 +281,8 @@ def test_handling_snapshot_written_to_product_and_finale_never_reads_it(tmp_path
     out = step.run_page(ctx, PAGE)["group_decision"]
     assert "ry" in out.handling and out.handling["ry"]["methods"] == list(out.handling["ry"]["methods"])
     import open_guji_cv.steps.seed_admit as sa, open_guji_cv.steps.seed_admit_groups as sg, open_guji_cv.steps.seed_admit_shapes as ss
-    for m in (sa, sg, ss):
-        assert ".handling" not in inspect.getsource(m), f"{m.__name__} 不该读 handling 快照（本版只记）"
+    assert "gd.handling" in inspect.getsource(sg) and ".handling" not in inspect.getsource(ss)
+    assert inspect.getsource(sa).count("HandlingGate.read") == 1 and "gd.handling" not in inspect.getsource(sa)
 
 
 # ── GM3 要的断言：vis_ruling 及其后的次序、vis_ctx／ask／group 的位置不变 ─────────────────

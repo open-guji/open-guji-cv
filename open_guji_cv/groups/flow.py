@@ -120,6 +120,7 @@ class FlowConfig:
     ref_pair_margin: float = 1.5                       # `ref_pair` 里图像路反对票的 margin 上限（seed_admit `group_flow_ref_pair_margin`）
     near_p: dict = field(default_factory=dict)         # 第三步收尾的组内各字校准概率：格 id → {字: p}（seed_admit 读 `glyph_analyzer`，只在 `group_flow_near_p` 开时填）
     near_p_min: dict = field(default_factory=dict)     # 组 id → 放行所需的最低 p；没列的组不跑 `near_p` 方法（seed_admit `group_flow_near_p`）
+    skip_solvers: dict = field(default_factory=dict)   # 组 id → 本次不跑的方法名（`near_p`／图像路 `IMG_SOLVERS`／文意 `ctx`）：收尾 `handling_read` 开时按 4d 快照的 `action`／`context` 填（CV4 B1，2026-11-28）；空＝不影响
     ref_pair_coord: bool = False                       # 书级：`ref_pair` 的组联合判卡住、现役对位缺时，坐标对位字＝本组给的字且没有任何解法（含搭档）给别字 → 取它（`_ref_pair_coord_pick`；seed_admit `group_flow_ref_pair_coord`，A24 Z07 11-07）
 
 
@@ -345,6 +346,8 @@ def decide(g: str, r, cands, ref, cfg: FlowConfig, left=None, right=None, patch_
     for name in (f.review_solvers if alt else f.solvers):
         if name == "near_p" and g not in cfg.near_p_min:
             continue                       # 书没开 `group_flow_near_p`：当没有这个方法（留痕、产物都不变）
+        if cfg.skip_solvers and name in cfg.skip_solvers.get(g, ()):
+            continue                       # handling 不许这一路（只出证据的组不走图像路、不走文意的组不问文意）：同没有这个方法
         v = _solve(name, g, r, cands, ref, cfg, left, right, patch_fn, review=alt, coord=coord)
         trail.append({"solver": name, "char": v.char, "why": v.why, **({"via": v.via} if v.via != name else {}),
                       **v.extra})
@@ -440,6 +443,8 @@ def _pick_form(g: str, ch: str, r, cands, cfg: FlowConfig, patch_fn, trail: list
         return cfg.canon(ch), "agree", trail + [{"solver": "form:canon", "char": cfg.canon(ch), "why": "agree"}]
     fam_set = frozenset(fam)
     for name in f.form_solvers:
+        if cfg.skip_solvers and name in cfg.skip_solvers.get(g, ()):
+            continue
         v = _solve(name, g, r, cands, None, cfg, None, None, patch_fn, members=fam_set, form=True)
         if v.char is not None and v.char not in fam_set:
             v = GroupVerdict(None, why="abstain:out_of_family", via=v.via)
