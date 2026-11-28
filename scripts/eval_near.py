@@ -483,13 +483,17 @@ def fit_calibs(bk: str, spec: dict, st: dict, out_dir: Path) -> dict:
                                    f"要 ≥{MIN_FIT} 且两类各 ≥{MIN_CLASS}"}
                 continue
             kx, ky = isotonic(x, y)
+            # 组外率：fit 册上方法出了分、真字有标签的格里，真字落在表能分的两类（pos／neg）的比例（收尾 oog_norm 用）
+            n_lab = sum(1 for r in st["fit"].get((gid, name), []) if r["truth"] is not None and pos in (r["out"].get("sims") or {}))
             tab = {"format": "near-calib/1", "version": CALIB_VERSION, "temporary": True,
                    "use": "只给排序展示，不用于自动放行（Sheldon 11-28）",
                    "method": name, "group": gid, "book": bk,
                    "fit_on": {"vol": fit_vol, "n": len(x), "n_pos": npos,
                               "labels": "seed_admit 放行字（去掉 3b 方法自己的放行通道）＋人裁",
                               "algo": "保序回归 PAV，段值 (正例+0.5)/(n+1)"},
-                   "knots": {pos: [kx, ky]}}
+                   "knots": {pos: [kx, ky]},
+                   "in_rate": {"r": round(len(x) / n_lab, 4) if n_lab else None, "n": n_lab,
+                               "why": "fit 册真字落在 pos／neg 两类的比例；收尾开 oog_norm 时组内 p 乘它"}}
             if type(m).__name__ == "RrShape" and extra["ba"][0] >= MIN_CLASS:
                 n_ba, n_ok = extra["ba"]
                 tab["rule"] = {"八": round((n_ok + 0.5) / (n_ba + 1), 4)}
@@ -536,6 +540,7 @@ def main() -> None:
     ap.add_argument("--rows", help="test 册逐格结果（标签落在方法能分的字里的格）写到这个 jsonl（`guji bench` 翻转清单用）")
     ap.add_argument("--vis-rows", help="test 册按 3e glyph_vis 缺省参数算触发，触发格逐格写到这个 jsonl"
                                        "（`guji bench run read-3e-vis` 用；只算触发、不问模型）")
+    ap.add_argument("--oog", action="store_true", help="--final-rows 按收尾 oog_norm 开着算（校准表带 in_rate 的组 p 乘它）")
     ap.add_argument("--final-rows", help="test 册被触发的格过一遍收尾 glyph_analyzer.merge_cell，逐格（有标签的）写到这个 jsonl"
                                          "（`guji bench run read-final` 算收尾 p 的 ECE 用）")
     a = ap.parse_args()
@@ -566,7 +571,7 @@ def main() -> None:
         rep["seconds"] = round(time.time() - t0, 1)
         report["books"][bk] = rep
         rows_out += test_rows(bk, st["test"])
-        final_out += final_rows(bk, st, circular)
+        final_out += final_rows(bk, st, circular, oog=a.oog)
         vis_out += vis_rows(bk, st, shard / bk)
         if a.fit_calib:
             calibs[bk] = fit_calibs(bk, spec, st, Path(a.fit_calib))
@@ -603,7 +608,7 @@ def test_rows(bk: str, rows_by: dict) -> list[dict]:
     return out
 
 
-def final_rows(bk: str, st: dict, circular: set) -> list[dict]:
+def final_rows(bk: str, st: dict, circular: set, oog: bool = False) -> list[dict]:
     """test 册里被 3b 触发、有方法输出的格，按产线收尾 `glyph_analyzer.merge_cell` 汇总（3a 冻结候选＋各组各方法输出＋
     各方法带的校准表，正式表与临时表同产线），每格一行（只要有真字标签的格）：
     `p`／`p_src`＝收尾给首位候选的正式 p（没有为 None）；`tmp`＝各组临时表的首位与 p_tmp；`ok_*`＝那个字对不对
@@ -636,7 +641,7 @@ def final_rows(bk: str, st: dict, circular: set) -> list[dict]:
             for _i, _name, r in lst:
                 mf.update(r["mf"])
             nrs.append(NS(group=gid, trigger=lst[0][2]["how"], methods=ms))
-        fr = merge_cell(mrec, nrs, cal, 5, "frozen")
+        fr = merge_cell(mrec, nrs, cal, 5, "frozen", oog=oog)
         chars = [x.char for x in fr.cands]
         ct = canon(t, mf)
         rank = next((i + 1 for i, x in enumerate(chars) if canon(x, mf) == ct), None)
