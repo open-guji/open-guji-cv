@@ -724,6 +724,9 @@ _READ3C_1128 = ('read_3c 开关（第四步名次类读口 5-b↔3c，缺省关�
 
 _SOLO5B_3C_1128 = ('solo_5b_cov 并入 read_3c（按图首位读 3c 余弦首位；read_3c 缺省关、关时不进参数 dump、solo_5b_decide 判据不变）：殿本 vol01 small 54 页（--pages 1,4,7,…,194 每三页取一，align_ref→char_decide，GUJI_CORPUS_DRIFT=warn）任务库 #18366（新 cv 39829f8）对 #18352（旧 dev cb53bcf；#2079 关时与 cb53bcf 逐字节同已证）align_ref／context_decide／seed_admit／char_decide／decide_gate 产物逐页 sha256 全同（A7 后半 1/5，CV4 2026-11-28）')
 
+_OOG_ON_1128 = ("glyph_analyzer oog_norm 改缺省开（Sheldon 11-28 定；缺省值不进参数 dump）、merge_cell 的 oog 缺省改 True：只在校准表带 in_rate 时改 p，"
+                "11-28 中心库与 R2 上的校准表都没有 in_rate，所以产物不变。证据：3b bench 冻结册（全唐文／史記／殿本 test＋fit）被触发的 9,614 格，"
+                "origin/dev 83528d0b 起的 dev 与本改动各跑一遍产线 merge_cell（用数据目录里不带 in_rate 的校准表），FinalRec JSON 逐格 sha256 全同，2026-11-28（CV3）")
 _OOG_1128 = ("glyph_analyzer 加书级参数 oog_norm（P4 连组外一起归一；缺省 False、关着不进参数 dump）：merge_cell 多一个 oog 参数缺省 False，"
              "只在 oog 真时调新函数 _oog_scale；关着时不进新分支。证据：3b bench 冻结册（dataset glyph-near/bench3b，全唐文／史記／殿本 test＋fit 册）"
              "被触发的 9,614 格，origin/dev 573aa43f 与本改动各跑一遍产线 merge_cell（带临时校准表，表里有 in_rate），FinalRec JSON 逐格 sha256 全同；"
@@ -3288,6 +3291,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new="c3caf76b3a382025505df5b95cfb88f5168d88e03e5bc5af4295a2dff13070a9",
           old="b6ae0679d9b0386810e0e2a144e6d8a3624023cb37c34fd13c706a7d82cc3c9e",
           evidence=_HANDLING_READ_1128),
+    Equiv(module='open_guji_cv.steps.glyph_analyzer',
+          new='a450c14406875f89232785bac38a39dfa3f7f3bd376d08143a824e8e54ee0219',
+          old='53cd126b147700f72f56dc83a5311a018c9c8c0c38dfa3a2ba371967439ed0e1',
+          evidence=_OOG_ON_1128),
 )
 
 
