@@ -49,6 +49,13 @@
 - PATCH（CV2，四大步验收 L4／L5／L10）：切字 benchmark 搬进 `eval/`（`cut_bench` freeze／run／score／gate、`cut_frame`、`cut_ink`）；`cut_bench gate` 量出口闸检出率、误报率；row_segment、cell_shrink 等 7 个切字 Step 显示名改 2a／2d／2e，只改 title、登 code_equiv，产物与指纹不变。
 - PATCH（grid、print 各书 L0：所有已有步骤指纹逐位不变，脚本对 dev 核 grid／print／free 三种册配置每步 `_self_payload` 相同；自由版式幼學 L1：新增 2d′ 以后全部产物；CV2 2026-11-28，默认链第二期）：新步 `free_to_cells`（2d′ 自由版式转标准字格），`guji_default@free` 的 cells 槽改成 `cell_cut`→`free_to_cells`，recognition 槽改用骨架缺省（2e `cell_shrink` 至收尾）。它把 `free_columns`＋`free_cells` 换成标准 `cells`（大字、单行小注各一格位，双行小注右左两行第 i 字配成 a／b，读序照 free）、`column_image`（弯缝逐行平移拉直，与 `cell_cut` 同一套，取自拉正后的页）、`column_windows`（新可选字段 `free_map`，只在非空时落盘；`ColumnMapper.of` 见它走新 `FreeColumnMapper`，经 `layout_blocks.warp` 反算回原图）。套书 `zengguang_youxue` 新缺省 `impl/free/defaults.yaml` 关 `cell_shrink` 的 `frame_guard`／`inner_frame_cut`／`inner_frame_profile`／`seal_flag` 与 `char_decide.occluded_gate`（自由版式没有印章定位，退回的墨点密度判据把密排小注当印）。幼學 yxat 126 页实跑到 char_decide 全通，报告见 PR。文档 `doc/2-切字/自由版式转标准字格.md`；新测 `tests/test_free_to_cells.py`。
 
+## [0.9.18] - 2026-11-29
+
+PATCH（CV4 2026-11-29，CV0 定）＝v0.9.17＋只带两条：#2166（模型表行）与 #2165（备选列继承 5-b，缺省关）。**不带** dev 上 #2119（4c/4d 缺省开）、#2125、#2135、#2158 等第四步其他改动与 P4 开关（留给 0.10.0）。#2165 从 dev 按本线哈希移植，缺省关时产物逐字节不变，seed_admit／seed_admit_params／seed_admit_altcut 三个模块的新哈希登 code_equiv（本线哈希与 dev 不同）。
+
+- 模型表登记 `glyph_sim_maijing`（脉经本书 5a 相似度 CNN，level book，owner 99k3i35yww）：只加 `model_pack.KINDS`、`config/model-registry.json`、`config/model-provenance.json` 三处表行，不改 Step、不改书配置；R2 已传 `models/glyph_sim_maijing/{model.pt,calib.json}`（CV3 核过 sha，与登记一致）（#2166）。
+- `seed_admit.alt_inherit_rare`／`alt_inherit_iou`（缺省关、关时不进参数 dump）：备选格框与主切法同号格一维 IoU 达标时，备选那遍继承主切法的 5-b 记录；开了以后只**加**换列，框重合的同号格两遍放行字不一致就不加。脉经第 2 册 25:4（肺、脉）用；脉经 36 页 A/B：待审 395→393、放行 8555→8556、0 错放（#2165）。
+
 ## [0.9.17] - 2026-11-29
 
 PATCH（CV3 2026-11-29，Sheldon 定、CV0 转）＝v0.9.16＋只带「认临时校准表」几条，**不带** dev 上 #2119（4c/4d 缺省开）与第四步其他改动（留给 0.10.0）。起因：11-29 中心库两书的临时校准表（`temporary: true`）被 cv ≤0.9.16 当正式表写进 `cands[].p`，已撤下；这版让以后推的临时表旧 cv 读不到、新 cv 只当排序展示用。
