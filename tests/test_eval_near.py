@@ -72,5 +72,52 @@ def test_pick_of_abstain_and_stroke_veto():
 
 
 def test_calib_path_file_and_dir(tmp_path):
-    assert ev.calib_path("config/groups/rr_shape.json", tmp_path).name == "rr_shape.calib.json"
-    assert ev.calib_path("models/glyph_near_gong", tmp_path) == tmp_path / "models/glyph_near_gong/calib.json"
+    assert ev.calib_path("config/groups/rr_shape.json", tmp_path).name == "rr_shape.calib.tmp.json"   # 临时表：旧 cv 不读的名字
+    assert ev.calib_path("models/glyph_near_gong", tmp_path) == tmp_path / "models/glyph_near_gong/calib.tmp.json"
+    assert ev.calib_path("config/groups/rr_shape.json", tmp_path, tmp=False).name == "rr_shape.calib.json"
+    assert ev.calib_path("models/glyph_near_gong", tmp_path, tmp=False) == tmp_path / "models/glyph_near_gong/calib.json"
+
+
+# ── near_knn_pick=settle（bench 判字口径，2026-11-29）──────────────────────
+
+def test_check_params_defaults_and_rejects():
+    import pytest
+    assert ev.check_params(None) == {"near_knn_pick": "settle"}                 # 11-29 CV0 定缺省 settle
+    assert ev.check_params({"near_knn_pick": "vote"}) == {"near_knn_pick": "vote"}
+    for bad in ({"near_knn_pick": "x"}, {"nope": 1}):
+        with pytest.raises(SystemExit):
+            ev.check_params(bad)
+
+
+def test_pick_of_settle_overrides_vote():
+    o = {"evidence": {"method": "near_knn"}, "sims": {"甲": 0.3, "乙": 0.7}}
+    assert ev.pick_of(o) == ("乙", False)                                        # 没补 settle（vote 口径）
+    assert ev.pick_of({**o, "settle": {"char": None, "why": "abstain:low_margin"}}) == (None, True)
+    assert ev.pick_of({**o, "settle": {"char": "甲", "why": "agree"}}) == ("甲", False)
+
+
+def test_knn_settle_top2_and_skip(tmp_path):
+    """3a 前两个字当候选调 near_knn_settle；skip_chars／skip_groups 的格弃权 abstain:skip；方法报错弃权。"""
+    import json
+    from types import SimpleNamespace as NS
+    from open_guji_cv.groups import near_knn, rr_shape
+    from open_guji_cv.groups.near_methods import near_knn_measure, near_knn_settle
+    from test_glyph_near_near_knn import BASE, _model_dict
+    from test_near_knn import box
+    f = tmp_path / "m.json"
+    f.write_text(json.dumps(_model_dict(BASE), ensure_ascii=False), encoding="utf-8")
+    near_knn.load.cache_clear()
+    model = near_knn.load(str(f))
+    m = NS(model=model)
+    g = box(1)
+    out = {"sims": {}, "evidence": {"method": "near_knn", **near_knn_measure(rr_shape.features(g)[0], model, ["未", "末", "一"])}}
+    cell = {"char": None, "candidates": [("未", 0.9), ("末", 0.8), ("一", 0.1)]}
+    want = near_knn_settle(out["evidence"], model, ["未", "末"])
+    assert ev.knn_settle(m, out, cell) == {"char": want["char"], "why": want["why"]} and want["char"] == "未"
+    m2 = NS(model={**model, "skip_chars": frozenset({"末"})})
+    assert ev.knn_settle(m2, out, cell) == {"char": None, "why": "abstain:skip"}
+    m3 = NS(model={**model, "skip_groups": frozenset({"dt"})})                    # 大太 同组
+    cell3 = {"char": "大", "candidates": [("太", 0.9)]}
+    assert ev.knn_settle(m3, out, cell3) == {"char": None, "why": "abstain:skip"}
+    assert ev.knn_settle(m, {"evidence": {"error": "patch_missing"}}, cell) == {"char": None, "why": "abstain:error"}
+    near_knn.load.cache_clear()

@@ -24,7 +24,8 @@ from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 GOLD = {"988g3f0wsu": "char-segmentation/cut-bench/shiji",
         "995ejelvk0": "char-segmentation/cut-bench/qtw",
         "96mid1ogzk": "char-segmentation/cut-bench/dianben",
-        "99k3i35yww": "char-segmentation/cut-bench/maijing"}
+        "99k3i35yww": "char-segmentation/cut-bench/maijing",
+        "988g89tszv": "char-segmentation/cut-bench/hanshu"}
 
 
 def plan(gold: Path, book: str, vols: list) -> dict:
@@ -65,7 +66,7 @@ def run(ctx: BenchCtx) -> Path:
         pages = (ctx.pages or {}).get(vol) or v["pages"]
         cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", ctx.args.get("pipeline", "guji_default"), vol,
                "-w", str(pred / "ws"), "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, pages)), "--force",
-               "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "bench cut-2d", "--allow-missing-deps"]
+               "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "bench cut-2d"]
         if ctx.params:
             cmd += ["--params", json.dumps(ctx.params, ensure_ascii=False)]
         r = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)

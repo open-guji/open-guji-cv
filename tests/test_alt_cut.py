@@ -483,3 +483,55 @@ def test_alt_big_region_pick():
     assert _pick_alt_cols([1], main, alt, ref, ref, cm, ca, note_region=True) == [1]
     alt.columns[0].chars[1] = rec(2, None, 0)                    # 备选那个大字没放行：不换
     assert _pick_alt_cols([1], main, alt, ref, ref, cm, ca, note_region=True) == []
+
+
+# ── YOLO 整列格表的小注两侧拆并（CV2 2026-11-29，脉经第 2 册 25:4／25:5）──────────────────────────────
+def _yac_cells():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("yacells", Path(__file__).parents[1] / "scripts" / "yolo_alt_cells.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_fix_note_sides_merges_fragment_and_splits_tall():
+    import numpy as np
+    m = _yac_cells()
+    img = np.full((1000, 100), 255, np.uint8)
+    for k in range(6):                                  # 两侧各 6 个小字，字高 80，格高 100
+        img[100 * k + 110:100 * k + 190, 55:95] = 0     # a 侧（右）
+        img[100 * k + 110:100 * k + 190, 5:45] = 0      # b 侧（左）
+    big = {"slot": 1, "sub": None, "kind": "char", "x0": 0.0, "x1": 100.0, "y0": 0.0, "y1": 100.0}
+    a_ys = [100, 200, 300, 400, 500, 600, 700]
+    b_ys = [100, 200, 250, 300, 500, 600, 700]          # b：第 2 字被 YOLO 劈成两块；第 4、5 字框成一块
+    cells = [big]
+    cells += [{"slot": 2 + j, "sub": "a", "kind": "jiazhu_a", "x0": 50.0, "x1": 100.0, "y0": float(y0), "y1": float(y1)}
+              for j, (y0, y1) in enumerate(zip(a_ys, a_ys[1:]))]
+    cells += [{"slot": 2 + j, "sub": "b", "kind": "jiazhu_b", "x0": 0.0, "x1": 50.0, "y0": float(y0), "y1": float(y1)}
+              for j, (y0, y1) in enumerate(zip(b_ys, b_ys[1:]))]
+    cells.append({"slot": 8, "sub": None, "kind": "char", "x0": 0.0, "x1": 100.0, "y0": 700.0, "y1": 800.0})
+    got = m.fix_note_sides(cells, img)
+    b = [(c["y0"], c["y1"]) for c in got if c["sub"] == "b"]
+    assert len(b) == 6 and b[1] == (200.0, 300.0)
+    assert 390 <= b[2][1] <= 410 and b[3][0] == b[2][1]   # 拆在两字之间的白行
+    assert [c["slot"] for c in got if c["sub"] is None] == [1, 8]
+    assert m.fix_note_sides([big], img) == [big]         # 没有小注的列原样
+
+
+def test_fix_note_sides_keeps_real_short_char_and_blank_tail():
+    import numpy as np
+    m = _yac_cells()
+    med = 100.0
+    prof = np.zeros(1000)
+    prof[110:190] = 10
+    prof[220:230] = 10                                  # 「一」：扁，自成一格（格高 50），跟上下字之间有白
+    prof[310:390] = 10
+    assert m._regularize([100, 200, 250, 400], prof, med) == [100, 200, 250, 400]   # 并哪边墨都超一字高
+    prof3 = np.zeros(1000)
+    prof3[110:150] = 10
+    prof3[160:190] = 10                                 # 一个字被劈成 100–150、150–200 两块
+    assert m._regularize([100, 150, 200, 300], prof3, med) == [100, 200, 300]
+    prof2 = np.zeros(1000)
+    prof2[110:190] = 10                                 # 一字＋下面一大段空白：不拆
+    assert m._regularize([100, 300], prof2, med) == [100, 300]

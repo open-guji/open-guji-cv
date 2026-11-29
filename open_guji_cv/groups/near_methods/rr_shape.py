@@ -9,20 +9,19 @@
   已按 3 位小数取整，同第四步 `evidence.rr_shape.score`）；弃权里没算出 s 的（无墨、组外字护栏、几何不明、NaN）→ `{}`。
   分差不够（`abstain:low_margin`）仍给 sims，弃权记在证据里。
 - `evidence`：`{method: "rr_shape", char, why, nn, score, geo}`，后五键与第四步 `evidence.rr_shape` 同键同值（`char` 是现役判法的结论，弃权为 None）。**4d 的读口就是这里**（`seed_admit_shapes._near_from_3b`，开关 `group_flow_near_from_3b`，cv #1999）：按 `NearMethodOut.method` 冒号前是 `rr_shape` 取，证据带 `error` 的格不取；模型对不对比 `methods_sha` 里的 `rr_shape=<指纹>`。
-- 校准：模型文件旁边的 `<文件名去 .json>.calib.json`（给目录时是目录里的 `calib.json`），格式
+- 校准：模型文件旁边的 `<文件名去 .json>.calib.json`（给目录时是目录里的 `calib.json`；临时表是 `.calib.tmp.json`，见 `_base._sibling_calib_tmp`），格式
   `{"format": "near-calib/1", "knots": {"入": [[σ(s)…], [p…]]}, "rule": {"八": p}}`：逻辑回归那一路按 knots 映 `入` 的 p、`人`＝1−p；
   几何判 八 的那一路 p 取 `rule.八`。**现在没有校准表**（`calibrate` 返回 None，收尾不出 p）；要标就拿训练脚本按册留出那一遍的
   (s, 放行字) 做保序回归，或人裁样本。
 """
 from __future__ import annotations
 
-import json
 import math
 from pathlib import Path
 
 import numpy as np
 
-from ._base import _dir_fingerprint, _sibling_calib
+from ._base import _dir_fingerprint, _load_calib
 
 
 class RrShape:
@@ -33,12 +32,9 @@ class RrShape:
         p = Path(path)
         self.src = p
         self.path = p / "model.json" if p.is_dir() else p
-        cal = p / "calib.json" if p.is_dir() else _sibling_calib(p)
         from .. import rr_shape
         self.model = rr_shape.load(str(self.path))
-        self.calib = json.loads(cal.read_text(encoding="utf-8")) if cal.is_file() else None
-        if self.calib is not None and self.calib.get("format") != "near-calib/1":
-            raise ValueError(f"{cal} format 不是 near-calib/1：{self.calib.get('format')!r}")
+        self.calib = _load_calib(p)
 
     @staticmethod
     def sims_of(v: dict) -> dict[str, float]:

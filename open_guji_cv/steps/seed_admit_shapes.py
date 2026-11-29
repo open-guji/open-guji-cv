@@ -399,8 +399,6 @@ def _pair_shape_pass(p, out: list, amap: dict, ctx=None, page: int = 0, patch_mi
                    and not (nm and d == "护栏:never_match") for d in ds) \
                     or (ev.get("guard") in ("never_match", "timeout") and not nm):
                 continue
-            if "human_unbound" in ev or "human_unbound" in ds:      # 人裁绑丢的格不碰（人裁与对位的冲突交人审）
-                continue
             ref = (amap.get(r.id) or (None,))[0] or (coord or {}).get(r.id)     # 现役对位缺这一格时用坐标对位字
             if r.char not in pair and ref not in pair:
                 continue
@@ -568,8 +566,6 @@ def _near_knn_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int = 0
                 continue
             ev = r.evidence or {}
             ds = list(r.doubts or [])
-            if "human_unbound" in ev or "human_unbound" in ds:
-                continue
             if any(d in _RR_SHAPE_HARD for d in ds) or ev.get("guard") == "timeout":
                 continue
             grp = ev.get("group") or {}

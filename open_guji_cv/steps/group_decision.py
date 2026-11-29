@@ -108,8 +108,6 @@ def detect_page(ctx: RunContext, page: int, p) -> PageGroupDecision:
     ran: list[str] = []
     cfg = _entry_config(p)
     canon = ctx.book.canonical_char if ctx.book.codepoints else (lambda c: c)
-    al = cfg.ref_alias
-    aliased = (lambda c: al.get(c, c) if c else c) if al else (lambda c: c)
     wh: dict[str, list[float]] = {}
     ci = _opt(ctx, "char_index", page)
     if ci is not None and p.fold_aspect:
@@ -126,10 +124,10 @@ def detect_page(ctx: RunContext, page: int, p) -> PageGroupDecision:
             lift = None
             if p.group_flow:
                 cands = list(r.candidates or [])
-                rf = aliased((amap.get(r.id) or (None, None))[0])
+                rf = (amap.get(r.id) or (None, None))[0]
                 # 待审口径的桩：没放行、不是人裁（`entry` 对这类格只读候选、整理本字、坐标对位，不读放行状态）
                 stub = SimpleNamespace(id=r.id, char=getattr(r, "char", None), admit=False, channel=None, provenance="")
-                e = entry(stub, cands, rf, cfg, canon, coord_ref=aliased(coord.get(r.id)))
+                e = entry(stub, cands, rf, cfg, canon, coord_ref=coord.get(r.id))
                 lift = [e[0], e[1]] if e is not None else None
             asp: dict[str, float] = {}
             if wh and pairs and r.id in wh:
