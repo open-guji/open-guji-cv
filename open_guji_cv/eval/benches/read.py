@@ -460,6 +460,10 @@ def _rare_index_missing() -> str | None:
     return None
 
 
+#: 公开名（manager `land` 在现算候选字 cands/1 前查前置条件，经 `manager_api.cands_prereq_missing`；2026-11-29）
+rare_index_missing = _rare_index_missing
+
+
 def rare_run(ctx: BenchCtx) -> Path:
     if (s := _need_script(ctx, "eval_oov.py")):
         return s
