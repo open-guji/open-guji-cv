@@ -3378,6 +3378,12 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence='[group_decision] group_decision 在 vol01 12 页（--pages 1,2,13,28,50,64,76,88,95,105,141,160）上与 03ca830ab56ef26a1da06a601597341c5cd6a212 产物逐字节相同；上游无 glyph_near（未配 3b flow_solver 的书）。殿本 small vol01 204 页、large vol04 201 页、史記 03 前 80 页 glyph_near 起 A（group_flow_solver_from_3b: []）与 B（缺省读 3b；78 组配 flow_solver，读 3b 2543／4201／3928 次、本地现算 68／207／947 次）char_decide 逐页字节相同、逐格 0 差异（ediff 24396／32136／19360 格），回放见 ai-team CV/A24/decide-bench/flow-solver-3b-replay-2026-11-29.md'),
     Equiv(module='open_guji_cv.products.kinds.group_decision', new='b3ee1696623f43c0a0755bf8ef0395d96853f8e7a456a1498ddcb30e5ff212d4', old='5dc43c98d741830637465f5455ccd75896f3d568f7dcd0574eb8d1ae04b59a70',
           evidence='[group_decision] group_decision 在 vol01 12 页（--pages 1,2,13,28,50,64,76,88,95,105,141,160）上与 03ca830ab56ef26a1da06a601597341c5cd6a212 产物逐字节相同；上游无 glyph_near（未配 3b flow_solver 的书）。殿本 small vol01 204 页、large vol04 201 页、史記 03 前 80 页 glyph_near 起 A（group_flow_solver_from_3b: []）与 B（缺省读 3b；78 组配 flow_solver，读 3b 2543／4201／3928 次、本地现算 68／207／947 次）char_decide 逐页字节相同、逐格 0 差异（ediff 24396／32136／19360 格），回放见 ai-team CV/A24/decide-bench/flow-solver-3b-replay-2026-11-29.md'),
+    Equiv(module="open_guji_cv.steps.seal_detect",
+          new="1065f4aa42e598b0e03624dff6c3addeb94661374a126c0eb84201f83ac3e1e8",
+          old="e39ad9373e39aedf4a82a099fb162cca1c97290d70ae8499991bbb5984a9a743",
+          evidence="书级开关 big_seal（缺省 False，五个 big_seal* 键缺省不进参数 dump）：detect_seals 默认参数在史記 02／05／40 三册 265 页"
+                   "（首叶大印、卷末大印、普通页，隔页抽样＋末 3 页）上与 HEAD 版逐页输出相同，SealDetectParams 默认 dump 与 stain_pages 开 dump 相同；"
+                   "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无殿本产物包），请 CV0 审时用殿本页补跑 check；CV1 2026-11-29"),
 )
 
 
