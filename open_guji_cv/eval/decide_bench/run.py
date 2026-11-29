@@ -14,6 +14,20 @@ import re
 import argparse, json, os, subprocess, sys
 from pathlib import Path
 import yaml
+def _group_pages(shard, wsid, vol, n):
+    """金标里字属于形近字组的格最多的 N 页（确定性：格数降序、页号升序）；组里没格的页不选。"""
+    import collections
+    from open_guji_cv.groups.registry import FLOW_GROUPS
+    mem = {c for g in FLOW_GROUPS.values() for c in g.members}
+    cnt = collections.Counter()
+    for line in open(Path(shard) / "items.jsonl", encoding="utf-8"):
+        r = json.loads(line)
+        an = r.get("anchor") or {}
+        if an.get("ws") == wsid and str(an.get("book")) == str(vol) and (r.get("expected") or {}).get("char") in mem:
+            cnt[an["page"]] += 1
+    return sorted(p for p, _ in sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))[:n])
+
+
 _vn = lambda v: str(int(re.search(r"\d+", str(v)).group())) if re.search(r"\d+", str(v)) else str(v)   # 册号按数值比（11-27 册号位数统一）
 
 ap = argparse.ArgumentParser()
@@ -27,6 +41,8 @@ ap.add_argument("--against")
 ap.add_argument("--books")
 ap.add_argument("--jobs", default="4")
 ap.add_argument("--warm-cv", help="11-25 切字拆步前的 cv 检出（如 73133d89 的 worktree）：本工作目录缓存里没有某册字块图时，先用它跑一遍补字块")
+ap.add_argument("--group-pages", type=int, default=0,
+                help="只跑最多 N 页：挑金标字属于形近字组的格最多的页（按格数降序、页号升序，确定性抽样）；0＝全部页。字组 benchmark 用，单书压到 10 分钟内")
 ap.add_argument("--no-warm-check", action="store_true", help="cv≥#1952（dev 17888d4）后冻结包可直接跑，不再要求字块缓存/--warm-cv")
 ap.add_argument("--guji", default=str(Path(sys.executable).with_name("guji")))
 a = ap.parse_args()
@@ -40,6 +56,7 @@ env = {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY"
 # 冻结层自己的字块缓存 <工作目录>/cache/<工作区id>/<册>（键只按格号，和动态层／日常跑批或别的书同名册混用会互相覆盖）
 env.setdefault("PYTHONIOENCODING", "utf-8"); env.setdefault("HF_HUB_OFFLINE", "1"); env.setdefault("GUJI_CORPUS_DRIFT", "warn")
 runs = {"A": [], "B": []}
+sel_pages: dict = {}        # --group-pages：(ws, 册) → 选中的页；score 只对这些页的金标格打分（别的页没跑，不算缺格）
 for b in bench["books"]:
     vol = b["vol"]
     if want and _vn(vol) not in want:
@@ -56,8 +73,12 @@ for b in bench["books"]:
     got = json.load(open(pj)).get("digest")
     if got != b["digest"]:
         raise SystemExit(f"{vol} 快照 digest 不符：{got} ≠ {b['digest']}")
+    pages = "all"
+    if a.group_pages:
+        pages = _group_pages(shard, b["ws"], vol, a.group_pages)
+        sel_pages[(b["ws"], str(vol))] = set(pages)
     cfg = {"name": f"{a.name}-{b['ws']}-{vol}", "books": [vol], "snapshot": str(snap), "from": bench["from"], "to": bench["to"],
-           "pages": "all", "book_params": "keep", "match": "exact", "eval": bench["eval"],
+           "pages": pages, "book_params": "keep", "match": "exact", "eval": bench["eval"],
            "variants": ({"P": {"params": json.loads(a.params_a)}, "Q": {"params": json.loads(a.params)}} if a.params_a else {"B": {"params": json.loads(a.params) if a.params else {}}})}
     y = work / f"{a.name}-{b['ws']}-{vol}.yaml"
     y.write_text(yaml.safe_dump(cfg, allow_unicode=True))
@@ -83,6 +104,15 @@ for b in bench["books"]:
         runs[k].append(f"{b['ws']}/{vol}={work / 'exp' / cfg['name'] / v / vol}")
 
 items = str(shard / "items.jsonl")
+if sel_pages:
+    keep = work / "items-pages.jsonl"
+    with open(keep, "w", encoding="utf-8") as fo:
+        for line in open(items, encoding="utf-8"):
+            an = (json.loads(line).get("anchor") or {})
+            sp = sel_pages.get((an.get("ws"), str(an.get("book"))))
+            if sp is None or an.get("page") in sp:
+                fo.write(line)
+    items = str(keep)
 score = [sys.executable, str(here / "score.py"), "--items", items]
 outA = work / f"{a.name}-A.jsonl"
 subprocess.run(score + sum([["--run", r] for r in runs["A"]], []) + ["--out", str(outA)]
