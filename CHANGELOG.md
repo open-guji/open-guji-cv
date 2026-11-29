@@ -5,7 +5,7 @@
 
 ## [未发版]
 
-## [0.9.17] - 测试中
+## [0.9.17] - 2026-11-29
 
 PATCH（CV3 2026-11-29，Sheldon 定、CV0 转）＝v0.9.16＋只带「认临时校准表」几条，**不带** dev 上 #2119（4c/4d 缺省开）与第四步其他改动（留给 0.10.0）。起因：11-29 中心库两书的临时校准表（`temporary: true`）被 cv ≤0.9.16 当正式表写进 `cands[].p`，已撤下；这版让以后推的临时表旧 cv 读不到、新 cv 只当排序展示用。
 
@@ -13,6 +13,7 @@ PATCH（CV3 2026-11-29，Sheldon 定、CV0 转）＝v0.9.16＋只带「认临时
 - 收尾 `oog_norm`（连组外一起归一）缺省开，书级写 false 关；缺省值不进参数 dump，params_hash 不变；表里有 `in_rate` 才改 p（dev #2129、#2134）。
 - 3b 方法的临时校准表改名 `<去 .json>.calib.tmp.json`（模型目录里 `calib.tmp.json`）：`near_methods._load_calib` 没有正式表时读它、一律标 temporary；文件模型指纹在它存在时把它算进去（dev #2147，按 v0.9.16 的单文件 `near_methods.py` 移植）。
 - 带入 `scripts/eval_near.py`、`scripts/build_near_bench.py`（3b bench 冻结与评测脚本，c8e91c6 版）及其测试；dev 上 bench 框架（`eval/bench.py`、`eval/benches/`）不在 0.9.16，#2144 等 bench 改动不带。
+- 验收：cv 全量 4872 过、1 红（test_seg_move 分拆清单，v0.9.16 同样红）；manager 全套 GM2 跑 rc 头 c461e0db：2781 过、3 红，与 v0.9.16 同样 3 个旧红（配置组层、bench 接口只在 dev），无新红；check_fp_change v0.9.16→rc 0 步变；check_base_corpus 与 b35 一致。护栏（guji bench guard）未跑：本机无各书字形库，且 36 步指纹逐位不变、产物不变。
 - 指纹：现在的校准表都没有 version／temporary／in_rate、没有 .calib.tmp.json，产物逐字节不变；`near_methods`、`glyph_analyzer` 登 code_equiv（3b bench 冻结册 9,614 格 merge_cell 与 v0.9.16 逐格同），36 步 code_hash 与 v0.9.16 逐位相同。L0。
 
 ## [0.9.16] - 2026-11-28
