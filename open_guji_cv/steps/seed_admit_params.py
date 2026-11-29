@@ -297,6 +297,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not (p.group_flow_dissent_keep and p.group_flow_dissent_l1), ("group_flow_dissent_l1",)),
     (lambda p: not p.group_flow_ref_pair, ("group_flow_ref_pair", "group_flow_ref_pair_margin")),
     (lambda p: not p.group_flow_ref_pair_coord, ("group_flow_ref_pair_coord",)),
+    (lambda p: not p.group_flow_review_img_need, ("group_flow_review_img_need", "group_flow_review_img_channels", "group_flow_review_img_abstain")),
     (lambda p: not p.group_flow_tolerate_extra, ("group_flow_tolerate_extra",)),
     (lambda p: not p.group_flow_provisional_to, ("group_flow_provisional_to",)),
     (lambda p: p.group_flow_pv_ref_gap == 0.01 and p.group_flow_pv_ref_cov == 0.95,
@@ -602,6 +603,15 @@ class SeedAdmitParams(BaseModel):
     给别字的解法**全是弱图像票**（`ids` 等记了 margin 的 < `group_flow_dissent_margin`；`yr_bars`、`bars` 这类量笔画的算弱票）→ 不降审（`flow._dissent_keep`，
     留痕 `dissent_keep`）。文意或码位给了别字照旧降审。殿本目视 36 格（遺還、圓圖、面而、傳傅、諭論、甲申、間問、曾會、一二）放行字全对。
     写法 `[em, fc, ly, wj, yh, yt, js, zh, yr]`；入人八 rr 与 日曰 ry 文意不独立，别开（见 doc/字组/判法打架.md）。"""
+    group_flow_review_img_need: list[str] = Field(default_factory=list)
+    """书级（CV4 2026-11-29，缺省空＝关、不进参数 dump；Sheldon／CV0 定缺省关，翻转清单报回再定默认）：这几组复核别的通道放行的格时，**必须有看图证据同意放行字**
+    （组的非文意解法，如 zy 的 `zy_strokes`，用整理本字当护栏照常跑）；图像给了别字降审 `group_flow_img_dissent`，图像全弃权／没有图像解法降审 `group_flow_img_missing`
+    （不改字）。只管 `group_flow_review_img_channels` 里的通道（缺省整理本对位类 match_ref／follow_ref／match_replace）。文意同意不算数——
+    脉经 1 zy|01:24:11:13 金标「千」、整理本作「干」，上下文「此为阴干阳」文意也通，match_ref 放成了干。写 `["*"]`＝所有形近（kind=near）且有图像解法的组。人裁位不碰。"""
+    group_flow_review_img_abstain: bool = True
+    """`group_flow_review_img_need` 非空时：图像解法全弃权（或这组没有图像解法、没有模板库）也降审 `group_flow_img_missing`（缺省，宁可送审）；False＝只拦图像明确给了别字的（`group_flow_img_dissent`）。"""
+    group_flow_review_img_channels: list[str] = Field(default_factory=lambda: ["match_ref", "follow_ref", "match_replace"])
+    """`group_flow_review_img_need` 管哪些放行通道（只在那个开关非空时生效）。"""
     group_flow_ctx_agree: list[str] = Field(default_factory=lambda: ['rr'])
     """书级（A24 Z02 11-07 sheldon 定；缺省 `[rr]`（2026-11-25 CV4 起缺省改成三本主力书都设的值，Sheldon 11-24 定；参数 dump 仍按旧缺省去键，设了旧值或没设而用新缺省的册指纹分别照旧／改变）；写 `[]`＝关、不进参数 dump）：`group_flow_dissent_keep`／`group_flow_ref_pair` 里再列入这里的组，
     放行字（复核）或整理本字（补放／联合判）还要**本组文意（ctx，不含共字组搭档）同意**才生效。入人八 rr：整理本 24 对 3 错、
