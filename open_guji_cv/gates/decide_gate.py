@@ -23,7 +23,8 @@
 | flag | 列 | `col_alt_cut` | 这列改用备选切法（挑路结果留复核） |
 | flag | 格 | `rare_codepoint` | 放行字≠参校本字，且放行字是罕用码位（已放行字频低）、参校本字是它的常用异体形 |
 | fail | 格 | `carve_pair_admit` | 非人裁放行字与证据里另一个字同属本书「刻形对」（`carve_pairs`，如卷/巻、解/觧：同字异刻、码位按刻形分），机器不得自动 confirm，要看图 |
-| fail | 格 | `human_conflict` | 有人裁没绑到这格、且绑丢的人裁字与放行字不同：有人裁的格终字≠人裁字（2026-11-29 CV0 定，原为 flag） |
+| fail | 格 | `human_conflict` | 有**带 u 锚**的人裁没绑到这格、且绑丢的人裁字与放行字不同：有人裁的格终字≠人裁字（2026-11-29 CV0 定，原为 flag） |
+| flag | 格 | `human_conflict_unanchored` | 同上但人裁**无 u 锚**（`status=unanchored`，多为按旧格号落到邻格的错位人裁，不绑是对的）；单列计数 |
 | flag | 格 | `human_unbound` | 有一条人裁没绑到这一格（字相同或没带字，位置过期？） |
 | flag | 格 | `group_without_4d` | 放行字在本书启用的字组里，却没经字组流程（缺省关，见 `check_group`） |
 | flag | 页 | `upstream_error` | 识字或上下文的某列报错、带着缺证据放行 |
@@ -270,8 +271,14 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
             if hu:
                 hc = hu.get("char") if isinstance(hu, dict) else None
                 if hc and rec.char and not _same(hc, rec.char):
-                    add("human_conflict", "fail", "cell", rec.id, f"人裁「{hc}」绑丢，且与放行字「{rec.char}」不同",
-                        char=rec.char, human=hc, event=(hu or {}).get("event"))
+                    if isinstance(hu, dict) and hu.get("status") == "unanchored":
+                        # 无框旧人裁（无 u 锚）：按旧格号落到邻格的错位人裁居多，产物不绑它是对的——只记 flag、单列计数（史記 03：212 格，210 个未绑字＝下一格终字）
+                        add("human_conflict_unanchored", "flag", "cell", rec.id,
+                            f"无锚旧人裁「{hc}」没绑上，与放行字「{rec.char}」不同（多为错位人裁，产物不绑是对的）",
+                            char=rec.char, human=hc, event=(hu or {}).get("event"))
+                    else:
+                        add("human_conflict", "fail", "cell", rec.id, f"人裁「{hc}」绑丢，且与放行字「{rec.char}」不同",
+                            char=rec.char, human=hc, event=(hu or {}).get("event"))
                 else:
                     add("human_unbound", "flag", "cell", rec.id, "有一条人裁没绑到这一格（位置过期？）",
                         char=rec.char, human=hc, event=(hu or {}).get("event") if isinstance(hu, dict) else None)
