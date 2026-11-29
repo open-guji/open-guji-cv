@@ -32,6 +32,9 @@ def test_moved_modules_are_gone_from_old_place_and_live_in_books():
 
 def test_moved_modules_are_in_some_step_fingerprint():
     mods = {m for st in STEPS.values() for m in (type(st).__module__, *st.spec.code_deps)}
+    # 共用实现（core/seg_set.IMPL_OVERLAYS，写本 impl/wenben）：开了 seg_impl 的册由 replace_deps 换进指纹
+    from open_guji_cv.core.seg_set import IMPL_OVERLAYS
+    mods |= {f"{pkg}.{m}" for base, pkg, ms in IMPL_OVERLAYS.values() for m in ms if f"{base}.{m}" in mods}
     for new in _live():
         assert new in mods, f"{new} 不在任何 Step 的指纹里，登记它没用"
 

@@ -112,6 +112,35 @@ _SIKU = "open_guji_cv.impl.keben."
 OVERRIDES: dict[str, dict[str, str]] = {}
 
 
+#: **共用实现**（2026-11-29，用户定「写本共用切分代码放回 cv」）：同一类版本（如文渊阁写本）几本书共用的一组模块，
+#: 放在 `impl/<名>/`，覆盖缺省实现（殿本 `impl/keben`）里的同名模块。书配置（一般写在组配置里）`seg_impl: <名>` 打开；
+#: 不写这个键的书行为与之前完全相同。查找顺序：书仓 `code/` 的覆盖 ＞ 共用实现 ＞ 缺省实现。
+#: 只放数据（本模块在 core，不 import impl）：名字 → (覆盖哪套缺省实现, 包名, 覆盖的模块短名)。
+IMPL_OVERLAYS: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    # 文渊阁写本（史記、汉书）：原史記书仓 code/ k28 的六个模块（汉书书仓 k1 是它的逐字节拷贝）
+    "wenben": ("open_guji_cv.impl.keben", "open_guji_cv.impl.wenben",
+               ("roster_segment", "roster_glyph", "jiazhu_step", "seal_ink", "patch_clean", "follow_ref_hooks")),
+}
+
+
+def validate_seg_impl(name) -> str | None:
+    if name is None or name == "":
+        return None
+    name = str(name)
+    if name not in IMPL_OVERLAYS:
+        raise ValueError(f"seg_impl {name!r} 不认得，可选 {sorted(IMPL_OVERLAYS)}（core/seg_set.IMPL_OVERLAYS）")
+    return name
+
+
+def overlay_module(impl: str | None, default_module: str) -> str | None:
+    """共用实现 `impl` 在 `default_module` 这个位置的模块；没覆盖这个模块（或没开共用实现）→ None。"""
+    if not impl:
+        return None
+    base, pkg, mods = IMPL_OVERLAYS[impl]
+    head, _, short = default_module.rpartition(".")
+    return f"{pkg}.{short}" if head == base and short in mods else None
+
+
 def _book_code():
     """当前工作区的书级代码（`core/book_code.py`，书仓 `code/`）；没有 → None。"""
     from .book_code import load
@@ -196,7 +225,9 @@ def resolve(book, default_module: str) -> str:
     if bc is not None and default_module in bc.overrides:
         return bc.overrides[default_module]          # 书仓 code/ 的覆盖优先
     ov = OVERRIDES.get(ss)
-    return ov.get(default_module, default_module) if ov else default_module
+    if ov and default_module in ov:
+        return ov[default_module]
+    return overlay_module(getattr(book, "seg_impl", None), default_module) or default_module
 
 
 def replace_deps(book, mods: list[str]) -> list[str]:

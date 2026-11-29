@@ -960,6 +960,11 @@ class RowSegmentParams(BaseModel):
     #: 列级 flags 追加 `header_ref:<整理本这一行>`，供 `seed_admit.lane_header_formula` 按整行套语放行。
     #: False（缺省）＝不加，产物逐字节不变，也不进参数 dump。
     header_ref_flag: bool = False
+    #: **卷题锚点的书名一段**（写本组共用实现 `impl/wenben`，CV2 2026-11-29）：正则片段，卷端标题列按参校本整列为
+    #: 「<书名>卷N」认（`roster_segment.header_cols`），`header_ref_flag` 的题列套语也按它认「<书名>卷N」。
+    #: 如汉书写 `前漢書`。空（缺省）＝史記的写法（锚点 `史[記訖紀][卷巻]N`、套语 `史記卷N`），产物逐字节不变、不进参数 dump。
+    #: 书独有的数据，组配置里不许写（`core/book_config.FORBIDDEN_GROUP_PARAMS`）。
+    roster_title_anchor: str = ""
     @model_validator(mode="before")
     @classmethod
     def _retired_switches(cls, data):
@@ -1227,6 +1232,8 @@ class RowSegmentParams(BaseModel):
                 d.pop("roster_top_dash", None)
             if not self.header_ref_flag:
                 d.pop("header_ref_flag", None)
+            if not self.roster_title_anchor:
+                d.pop("roster_title_anchor", None)
             if not self.layout_prior:
                 d.pop("layout_prior", None)
                 d.pop("layout_fingerprint", None)
@@ -2051,7 +2058,7 @@ class RowSegmentStep(Step):
             return pc
         from ..core.workspace import corpus_path
         refs = mod.page_ref_lines(corpus_path(p.roster_ref_corpus), corpus_path(p.roster_ref_pins), ctx.book.id, page)
-        cols = header_cols(refs or {})
+        cols = header_cols(refs or {}, anchor=p.roster_title_anchor) if p.roster_title_anchor else header_cols(refs or {})
         # 大印压着的列不改：印泥斑点和印文笔画在几何切里成串成块，按字数重切会把印切成字（卷首页的大印）
         seals = _page_seals(ctx, page)
         sealed: set[int] = set()
@@ -2126,7 +2133,8 @@ class RowSegmentStep(Step):
         from ..core.workspace import corpus_path
         refs = page_ref_lines(corpus_path(p.roster_ref_corpus), corpus_path(p.roster_ref_pins), ctx.book.id, page) or {}
         import re as _re
-        title = _re.compile(r"史記卷[一二三四五六七八九十百]+(上|中|下)?|(本紀|世家|列傳|表|書)第[一二三四五六七八九十百]+(上|中|下)?\S{0,6}")
+        book_title = rf"(?:{p.roster_title_anchor})[卷巻]" if p.roster_title_anchor else "史記卷"
+        title = _re.compile(book_title + r"[一二三四五六七八九十百]+(上|中|下)?|(本紀|世家|列傳|表|書)第[一二三四五六七八九十百]+(上|中|下)?\S{0,6}")
         cols = [cc.model_copy(update=dict(flags=list(cc.flags) + [f"header_ref:{refs[cc.col]}"]))
                 if cc.ok and refs.get(cc.col) and title.fullmatch(refs[cc.col]) else cc for cc in pc.columns]
         return PageCells(page=pc.page, period=pc.period, ref_w=pc.ref_w, columns=cols)

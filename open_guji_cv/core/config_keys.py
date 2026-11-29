@@ -57,6 +57,7 @@ KEY_RULES: dict[str, KeyRule] = {
     "codepoints": _r("书 册 运行", "册 运行", "书级码位写 config/codepoints.yaml，别写进 book_defaults"),
     "src_w": _r("书 册", "书", "书影宽"),
     "cos_iou_min": _r("书 册", "书", "书影墨迹 IoU 线"),
+    "seg_impl": _r("组 书 册 运行", "组", "切分共用实现（如文渊阁写本 wenben）；同组的书共用，推荐进组"),
     # 版式：同一刻本／写本一致，推荐进组
     **{k: _r("组 书 册 运行", "组 书", "版式；同一版式的书推荐进组") for k in ("expected_cols", "chars_per_line",
                                                                        "side_frame", "frame_layers", "frame_declared")},
@@ -71,6 +72,7 @@ PARAM_RULES: dict[str, KeyRule] = {
     "row_segment.layout_prior": _r("书 册 运行", "书 册", "版式先验文件随书"),
     "row_segment.roster_ref_corpus": _r("书 册 运行", "书", "随书"),
     "row_segment.roster_ref_pins": _r("书 册 运行", "书", "随书"),
+    "row_segment.roster_title_anchor": _r("书 册 运行", "书", "卷题书名随书"),
     # 对位：同版式通用，推荐进组（史記 42 册逐册抄过）
     **{f"align_ref.{k}": _r("组 书 册 运行", "组 书", "对位开关；推荐进组")
        for k in ("alt_select", "coord_circle_ext", "coord_consensus_not_same", "coord_dp", "coord_dp_flat",

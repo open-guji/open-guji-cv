@@ -786,6 +786,15 @@ _MEMO_NOSTAMP_1129 = ("cell_shrink._page_memo 列图页戳取不到时（冻结�
                       "2026-11-29（CV4）")
 
 
+_WENBEN_EVID = ("史記 01 册 20 页（1,2,3,10,20,32,40,43,44,45,47,49,50,51,52,60,80,100,119,139：卷端题署、职名、卷末印、正文；"
+                "main 包 cv0.7.112-c11-g30-m2-k27-g30 当上游）：origin/dev 7f545a0＋书仓 code/ k28（seg_set: shiji_wyg）与本分支"
+                "＋书配置 seg_impl: wenben（code/ 不覆盖任何模块）各跑 2b–2e，row_segment、cell_shrink、cut_gate 产物逐字节相同、"
+                "指纹逐位相同；史記 37 步 code_hash 新旧逐位相同；不写 seg_impl 的殿本、全唐文、汉书各步 code_hash 不变（CV2 2026-11-29）")
+_WENBEN_ROW_SEGMENT = ("row_segment 加缺省空的书级参数 roster_title_anchor（卷题锚点书名，空时不进参数 dump；空时 header_cols 照旧单参调用、"
+                       "header_ref_flag 套语照旧 史記卷N）：" + _WENBEN_EVID)
+_WENBEN_ROSTER = ("史記书仓 code/ k28 roster_segment 搬进 cv impl/wenben/roster_segment（MOVED 见下），header_cols 加 anchor 参数"
+                  "（缺省 None＝原 _ANCHOR_RE）、新函数 anchor_re：" + _WENBEN_EVID)
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -3463,6 +3472,15 @@ ENTRIES: tuple[Equiv, ...] = (
           new="c1fa5cd232c7f0cac1c21751ff6643d964043b707e434ca157c93ca513829bc4",
           old="9c87343c5fac6576315fea28076bbb41912f946d682ab335e4ac32aba66bc991",
           evidence="char_decide 在 脉经 1 的 16 页（--pages 5,10,16,17,20,23,24,25,34,37,40,41,50,53,57,58）上与 origin/dev(c8987d69) 产物逐字节相同；follow_ref_skip_simplified 缺省关（CV4 2026-11-29）"),
+    # 写本共用实现 impl/wenben（CV2 2026-11-29，用户定写本共用切分代码放回 cv）
+    Equiv(module="open_guji_cv.steps.row_segment",
+          new="5610476a34535df668d3660c1203ba8d2a9688e1043d942b1d25a88e03c15cc3",
+          old="b1e7805b46f128914c19dd8b4b1bcf4b7f43e9f072daa9d45b606d98228e5c50",
+          evidence=_WENBEN_ROW_SEGMENT),
+    Equiv(module="open_guji_cv.impl.wenben.roster_segment",
+          new="267a37efbfa12097030ddacb11ca37caa54bfda8ec42fa9fda207029d7c0f9fb",
+          old="7e31f48f4541b14df3cd3fe5123f1204b69e70a13765b493c54f48f4852c83a5",
+          evidence=_WENBEN_ROSTER),
     Equiv(module="open_guji_cv.steps.border_detect",
           new="1d254bde227eaa927582e4af3929aad5a27ac35743dbbc6ececcccc5a03d7b46",
           old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
@@ -3515,6 +3533,16 @@ MOVED: dict[str, tuple[str, str]] = {
     "open_guji_cv.impl.keben.yolo_tool_infer": ("open_guji_cv.books.siku_zongmu.yolo_tool_infer", "33de2955e1c3eb8871f723c7929a8f62bd8baf37074777f20362918fdc33ba95"),
     "open_guji_cv.impl.modern.line_layout": ("open_guji_cv.books.beixing.line_layout", "33f17f6be1f6f2f54345bc970f61c2772b41dc670bb602d006e478c1b6259d24"),
     "open_guji_cv.impl.modern.run_segment": ("open_guji_cv.books.beixing.run_segment", "e770b30c24de8dfa927e615547d66e109b8f6a97ae6e6a0726bbdf66473a6a17"),
+    # 写本共用实现（CV2 2026-11-29，用户定「写本共用切分代码放回 cv」）：史記书仓 code/ k28 的六个模块搬进 impl/wenben，
+    # 书配置 seg_impl: wenben 打开。目标名＝史記（seg_set: shiji_wyg＋code: 28）各步指纹里这几个模块进指纹的名字、哈希＝k28 那一版
+    # （roster_segment 经上面 ENTRIES 换回 k28 的哈希）；SPLITS 里以书仓名登记的合项（seal_ink＋row_hooks＋seg_overrides）
+    # 由 engine._split_alias 按目标名去配。史記换用后 42 册各步 code_hash 逐位不变（tests/test_wenben_impl.py 守）。
+    "open_guji_cv.impl.wenben.roster_segment": ("guji_book.shiji_wyg.roster_segment", "7e31f48f4541b14df3cd3fe5123f1204b69e70a13765b493c54f48f4852c83a5"),
+    "open_guji_cv.impl.wenben.roster_glyph": ("open_guji_cv.books.shiji_wyg.roster_glyph", "84f0636a76c93b4c74dbe25919b99100ae8dce8db18e7e41561db839d5f3ab68"),
+    "open_guji_cv.impl.wenben.jiazhu_step": ("guji_book.shiji_wyg.jiazhu_step", "d9d49c9e5734a6f06eae91260a093ecf27e5fcfe92ee78e98cbf5425b4aa0787"),
+    "open_guji_cv.impl.wenben.seal_ink": ("guji_book.shiji_wyg.seal_ink", "ddfdec934a1f07f81a14ab0a0083a6aefc272d8055aff9942b30c23d9f826a25"),
+    "open_guji_cv.impl.wenben.patch_clean": ("guji_book.shiji_wyg.patch_clean", "9552af62dfaa3d20cf433a6da6fdf9d855f5caf796f6f60a86fb7b15fe3c77a6"),
+    "open_guji_cv.impl.wenben.follow_ref_hooks": ("guji_book.shiji_wyg.follow_ref_rival", "f32f1ab4592261511f169bf4e0436e081200ba227456748fcde31bb3b3644a8f"),
 }
 
 
