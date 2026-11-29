@@ -172,7 +172,7 @@ def test_unsupported_and_pagetype_fail_cleanly_without_inputs(tmp_path):
     gold = tmp_path / "expected.json"
     gold.write_text(json.dumps([{"book": "vol01", "page": "3", "page_type": "body", "policy": "standard"}]),
                     encoding="utf-8")
-    ctx = SimpleNamespace(book="siku-zongmu", vols=[], args={}, work=tmp_path, res={"gold": gold, "ws": tmp_path,
+    ctx = SimpleNamespace(book="96mid1ogzk", vols=[], args={}, work=tmp_path, res={"gold": gold, "ws": tmp_path,
                                                                                   "products": tmp_path})
     r = ll.score_unsupported(ctx, tmp_path)
     assert r.status == "failed" and "产物" in r.reason
