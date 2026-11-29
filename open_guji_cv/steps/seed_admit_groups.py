@@ -653,6 +653,51 @@ def _near_p_map(p, ctx, page: int) -> dict:
             for col in pf.columns for rec in col.chars if any(c.p is not None for c in rec.cands)}
 
 
+def _solver_3b_map(ctx, page: int, p, use_gd: bool = True) -> dict:
+    """3b `glyph_near` 里 `flow_solver.<解法>:<组>` 的原样结论：{(格 id, 组 id, 解法): 证据（去 method）}（CV4 11-28，4d 只看图解法改读 3b）。
+
+    只收 `group_flow_solver_from_3b` 里的解法、证据里有 `why` 且没有 `error` 的格（3b 只算主切法，备选切法列自然查不到 → 本地现算）。
+    `methods_sha` 里 `<组>:flow_solver.<解法>=<指纹>` 与本地 `flow_solver.solver_fingerprint` 不符 → 警告一次、该 (组, 解法) 本页退回本地现算。
+    没开、读不到 3b → 空表。`use_gd`：先读 4d `group_decision` 产物的快照；4d 步自己取快照时传 False。"""
+    from ..groups.flow_solver import SOLVERS, solver_fingerprint
+    on = set(getattr(p, "group_flow_solver_from_3b", None) or ()) & set(SOLVERS)
+    if not on or ctx is None:
+        return {}
+    if use_gd:
+        gd = _opt(ctx, "group_decision", page)
+        if gd is not None and "solver" in gd.ran:
+            return gd.solver_map()
+    try:
+        pn = ctx.product("glyph_near", page)
+    except Exception:                      # noqa: BLE001 —— 可选上游：没有就全部本地现算
+        return {}
+    got: dict = {}
+    for cn in getattr(pn, "columns", None) or []:
+        for nr in cn.chars or []:
+            for mo in nr.methods or []:
+                head = mo.method.split(":", 1)[0]
+                if not head.startswith("flow_solver."):
+                    continue
+                sv = head.split(".", 1)[1]
+                ev = mo.evidence or {}
+                if sv not in on or "error" in ev or "why" not in ev:
+                    continue
+                got[(nr.id, nr.group, sv)] = {k: v for k, v in ev.items() if k != "method"}
+    if got:
+        have = {}
+        for x in (pn.methods_sha or "").split(";"):
+            g, _, rest = x.partition(":")
+            if rest.startswith("flow_solver."):
+                have[(g, rest.split("=", 1)[0].split(".", 1)[1])] = rest.split("=", 1)[1] if "=" in rest else ""
+        bad = {gs for gs in {(k[1], k[2]) for k in got} if have.get(gs) != solver_fingerprint(*gs)}
+        if bad:
+            if hasattr(ctx, "log"):
+                ctx.log(f"⚠️ seed_admit p{page}：3b glyph_near 的 flow_solver 指纹与本步不一致（{sorted(f'{g}.{s}' for g, s in bad)}），"
+                        f"这几个解法本页退回本地现算；让两边指同一份模板库／判法参数可读 3b")
+            got = {k: v for k, v in got.items() if (k[1], k[2]) not in bad}
+    return got
+
+
 def _entry_config(p):
     """只够 `groups.flow.entry` 用的 `FlowConfig`（4d `group_decision` 出入口归属用；CV4 P3c 2026-11-28）：取值与 `_flow_config` 里同名字段逐个相同，
     但不装文意表、裁定库缓存、字频这些入口不读的东西（`tests/test_group_decision.py` 核对两者入口读的字段一致）。"""
@@ -665,6 +710,14 @@ def _entry_config(p):
                       provisional_to=dict(p.group_flow_provisional_to),
                       lift_shape_ref=p._rt_lift_shape_ref(),
                       top1_cov=p.group_flow_top1_cov)
+
+
+def _solver_3b_kw(p, ctx, page: int) -> dict:
+    """`FlowConfig` 的 3b 只看图解法三项：读到的结论、开着的解法名、计数表（本页 3b 有 flow_solver 才开计数）。"""
+    got = _solver_3b_map(ctx, page, p)
+    if not got:
+        return {}
+    return {"solver_3b": got, "solver_3b_on": frozenset(p.group_flow_solver_from_3b), "solver_3b_tally": {"3b": 0, "local": 0}}
 
 
 def _flow_config(p, ctx=None, page: int = 0, gate=None):
@@ -681,6 +734,7 @@ def _flow_config(p, ctx=None, page: int = 0, gate=None):
                      lift_shape_ref=p._rt_lift_shape_ref(),
                      near_p_min={g: ({c: float(x) for c, x in v.items()} if isinstance(v, dict) else float(v)) for g, v in p.group_flow_near_p.items()},
                      near_p=_near_p_map(p, ctx, page),
+                     **_solver_3b_kw(p, ctx, page),
                      ref_free_groups=frozenset(p.group_flow_ref_free),
                      dissent_keep_form=True, same_writing_keep=frozenset(p.group_flow_same_writing_keep), review_fix_agree=frozenset(p.group_flow_review_fix_agree),
                      dissent_keep=frozenset(p.group_flow_dissent_keep), dissent_margin=p.group_flow_dissent_margin, dissent_l1=frozenset(p.group_flow_dissent_l1), ctx_agree=frozenset(p.group_flow_ctx_agree),
@@ -773,6 +827,9 @@ def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int =
                           patch_fn=patch_fn, canon=canon,
                           veto_refs=coord_refs(_opt(ctx, "align_ref", page)) if ctx is not None else None,
                           pre_entry=pre_entry, vis3_fn=vis3_fn)
+    if cfg.solver_3b_tally and hasattr(ctx, "log"):
+        t = cfg.solver_3b_tally
+        ctx.log(f"seed_admit p{page}: 字组只看图解法 读 3b {t['3b']}｜本地现算（3b 没触发、备选切法列、指纹不符）{t['local']}")
     net = res.lifted - res.demoted
     for rid, (r, admit0, ch0, pv0, char0, doubts0, ev0) in occ_snap.items():
         if not r.admit:                       # 没放成：原样退回，免得字组的复核疑问（`_LANE_HARD`）拦掉后面的 R5
