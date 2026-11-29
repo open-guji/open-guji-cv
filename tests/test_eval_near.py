@@ -82,8 +82,8 @@ def test_calib_path_file_and_dir(tmp_path):
 
 def test_check_params_defaults_and_rejects():
     import pytest
-    assert ev.check_params(None) == {}
-    assert ev.check_params({"near_knn_pick": "settle"}) == {"near_knn_pick": "settle"}
+    assert ev.check_params(None) == {"near_knn_pick": "settle"}                 # 11-29 CV0 定缺省 settle
+    assert ev.check_params({"near_knn_pick": "vote"}) == {"near_knn_pick": "vote"}
     for bad in ({"near_knn_pick": "x"}, {"nope": 1}):
         with pytest.raises(SystemExit):
             ev.check_params(bad)
@@ -91,7 +91,7 @@ def test_check_params_defaults_and_rejects():
 
 def test_pick_of_settle_overrides_vote():
     o = {"evidence": {"method": "near_knn"}, "sims": {"甲": 0.3, "乙": 0.7}}
-    assert ev.pick_of(o) == ("乙", False)                                        # 缺省口径不变
+    assert ev.pick_of(o) == ("乙", False)                                        # 没补 settle（vote 口径）
     assert ev.pick_of({**o, "settle": {"char": None, "why": "abstain:low_margin"}}) == (None, True)
     assert ev.pick_of({**o, "settle": {"char": "甲", "why": "agree"}}) == ("甲", False)
 
