@@ -227,6 +227,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.alt_require_matched, ("alt_require_matched",)),
     (lambda p: not p.alt_note_region, ("alt_note_region",)),
     (lambda p: not p.alt_backed_gain, ("alt_backed_gain",)),
+    (lambda p: not p.alt_inherit_rare, ("alt_inherit_rare", "alt_inherit_iou")),
     (lambda p: not p.blank_ink_nonchar,
      ("blank_ink_nonchar", "blank_ink_max_cov", "blank_ink_col_min_agree", "blank_ink_col_min_frac")),
     (lambda p: not p.fold_groups,
@@ -278,9 +279,9 @@ _DUMP_DROP: tuple = (
      ("lane_coord_codepoint_variant", "lane_coord_codepoint_gap", "lane_coord_codepoint_skip")),
     (lambda p: not p.group_flow_lift_ref_veto, ("group_flow_lift_ref_veto",)),
     (lambda p: not p.group_flow_lift_shape_ref, ("group_flow_lift_shape_ref",)),
-    (lambda p: not p.group_flow_ref_alias, ("group_flow_ref_alias",)),
     (lambda p: not p.group_flow_near_p, ("group_flow_near_p",)),
     (lambda p: list(p.group_flow_near_from_3b) == list(NEAR_FROM_3B_DEFAULT), ("group_flow_near_from_3b",)),
+    (lambda p: list(p.group_flow_solver_from_3b) == list(SOLVER_FROM_3B_DEFAULT), ("group_flow_solver_from_3b",)),
     (lambda p: not p.vis3_shadow, ("vis3_shadow",)),
     (lambda p: not p.group_flow_vis3_agree, ("group_flow_vis3_agree", "group_flow_vis3_agree_support", "group_flow_vis3_agree_conf")),
     (lambda p: not p.handling_read, ("handling_read",)),
@@ -338,6 +339,9 @@ _DUMP_DROP: tuple = (
 #: `group_flow_near_from_3b` 缺省值：8 个看图方法全读 3b（等于它时不进参数 dump）。
 NEAR_FROM_3B_DEFAULT: tuple[str, ...] = ("rr_shape", "wu_shape", "hou_shape", "part_shape", "pair_shape",
                                          "book_knn", "near_knn", "stroke_veto")
+
+#: `group_flow_solver_from_3b` 缺省值：flow 里 7 个只看图的解法（`flow.IMG_SOLVERS`，含 hog／Crop／Composite 在 trail 里的名字）全读 3b `flow_solver`（等于它时不进参数 dump）。
+SOLVER_FROM_3B_DEFAULT: tuple[str, ...] = ("bars", "ids", "rr_img", "ry_shape", "ss_bars", "yr_bars", "zy_strokes")
 
 
 class SeedAdmitParams(BaseModel):
@@ -502,6 +506,7 @@ class SeedAdmitParams(BaseModel):
     group_flow_book_knn: dict[str, str] = Field(default_factory=dict)   # 组 id → 书级刻形近邻库（`groups.book_knn`，缺省找 config/groups/book_knn/<组>.json；没有＝不跑，行为不变）
     group_flow_rr_shape: str = ""            # 入人八 书级刻形判法模型（`groups.rr_shape`，缺省找 config/groups/rr_shape.json；没有＝不跑，行为不变）。
     group_flow_near_from_3b: list[str] = Field(default_factory=lambda: list(NEAR_FROM_3B_DEFAULT))  # 这些看图方法（rr_shape、wu_shape、hou_shape、part_shape、pair_shape、book_knn、near_knn、stroke_veto）的判法结果先读 3b `glyph_near` 的原样结论，3b 没有的格（没触发、备选切法列、读不到字块）本地现算；模型须与书级参数同一份，不同则警告、该方法退回本地现算。**缺省 8 个全开**（CV4 11-28 转缺省开，依据 decide-bench 殿本 small／large 8 方法强配回放 0 翻转）；没配 3b／没配这个方法的 4d 模型的书照旧本地现算、产物不变；写 `[]` 关、写子集只开这几个。等于缺省时不进参数 dump（书没写它的参数哈希不变）。
+    group_flow_solver_from_3b: list[str] = Field(default_factory=lambda: list(SOLVER_FROM_3B_DEFAULT))  # 字组流程里只看图的解法（`flow.IMG_SOLVERS`：ids、rr_img、ry_shape、zy_strokes、bars、yr_bars、ss_bars，含 hog／Crop 那几个）先读 3b `flow_solver` 的原样结论（evidence＝trail 一行），3b 没有的格（没触发、备选切法列、取不到字块）本地现算并计数；组的模板库／判法指纹须与 3b 同一份（`flow_solver.solver_fingerprint`），不同则警告、该解法本页退回本地现算。缺省全开（CV4 11-28；3b 没配 flow_solver 的书照旧全部本地现算，产物不变）；写 `[]` 关、写子集只开这几个。等于缺省时不进参数 dump。
     group_flow_vis3_agree: bool = False  # 3e 一致才采纳（CV4 11-29，P4）：字组流程里本来没定出字（或要降审）的格，若同页 glyph_analyzer 的 3e 看图答案（FinalRec.vis，只看图）＝3a 候选首位且是组员，就当一路看图证人采纳；不一致一律不理（3e 不单独翻 3a 首位、不改字）。采纳仍要别的证人（整理本字／文意／字形 ids）同字，除非 group_flow_vis3_agree_support 关。缺省关、关时不进参数 dump、不读 glyph_analyzer 产物；推荐层级：书级，评估后由 Sheldon 定默认。
     group_flow_vis3_agree_support: bool = True  # 一致采纳时是否仍要别的证人（同现役 vis_llm 的规矩）；False＝3a 首位＋3e 同字即放（更激进，只供 A/B 看增量）
     group_flow_vis3_agree_conf: str = "high"  # 一致采纳要 3e 答案置信度不低于它（high｜mid｜low）：离线 104 格一致格 high 51/51 对、mid 18/19 对（错的一格是殿本 删/刪，人裁 刪）
@@ -581,10 +586,6 @@ class SeedAdmitParams(BaseModel):
     """书级（Sheldon 2026-11-26）：形近含义不同的字组读第三步收尾（`glyph_analyzer`）给的组内各字校准概率 p，`{"guan": 0.98}`＝组内最高 p ≥ 0.98
     才由字形放行（也可按字给：`{"guan": {"宫": 0.955, "官": 0.999}}`，没列的字不放；官宫的校准表只标定宫、官 p＝1−p宫，官样本多、门槛要高），不够高的照旧交文意（`groups.methods.NearP`；组的方法数组里有 `near_p` 的才用，现在只有 官宫宮 guan）。方法与文意都有答案且不同 → 送审；
     复核时放行字与它的字不同 → 降审（只降不改字）。门槛按人核格定，不用现行文本当真值。空＝不启用（缺省，不进参数 dump、不读 `glyph_analyzer`）。"""
-    group_flow_ref_alias: dict[str, str] = Field(default_factory=dict)
-    """书级（全唐文 11-20，sheldon「整理本作 間 的格不再挡本书刻的 閒」）：字组流程里整理本字（及坐标对位字）先按这张表换掉再判，
-    `{"間": "閒"}`＝本书只刻 閒、整理本的 間 来自殿本模板，不当 ref_dissent。只影响字组流程（`groups.flow`），不改对位产物与其他通道。
-    空＝不换（缺省，不进参数 dump）。"""
     group_flow_hou_shape_late: bool = False
     """书级（全唐文 11-21）：5c vis_ruling 放行之后对 候／𠋫 格再跑一遍 `_hou_shape_pass`，只判还没有 `evidence.hou_shape` 的格。
     hou_shape 那一遍排在字组流程里、5c 之前，5c 补放的 候 格没被刻形判过，到最后码位归一（候→𠋫）一律落成 𠋫
@@ -845,6 +846,13 @@ class SeedAdmitParams(BaseModel):
     """`align_ref.alt_select="admit"` 换列再开一条路（书级，缺省 0 关、关时不进参数 dump；脉经 01 10:2 MJ 11-19）：备选那遍这一列
     待审只少 1 格（够不上 `ALT_ADMIT_MIN_GAIN`），但有字形背书的放行格多出 ≥ 这么多、与坐标字冲突的不多，也换。01 10:2 序页句末「則可」
     主切法劈成「貝丁口」，备选两字整格，待审 4→3、背书 2→3；卷一只多换这一列、卷二不变。"""
+    alt_inherit_rare: bool = False
+    """`align_ref.alt_select="admit"` 备选那遍读 5-b 生僻字候选（书级，缺省关、关时不进参数 dump；CV4 2026-11-29，脉经 2:25:4）：
+    备选列的格框与主切法同号格一维 IoU ≥ `alt_inherit_iou` 时，这一格继承主切法的 5-b 记录（rare_ref、symbol_review 等读口照读），
+    框对不上的格仍没有。配 `context_decide.alt_inherit_rare` 一起开。起因：备选切对了的列里靠 5-b 才放行的生僻字（厭聶葉）
+    在备选那遍全变待审，整列比较选不上（`products/alt_inherit.py`）。"""
+    alt_inherit_iou: float = 0.85
+    """`alt_inherit_rare` 的框重合门槛（只在 `alt_inherit_rare` 开时进参数 dump）。"""
     alt_note_region: bool = False
     """`align_ref.alt_select="admit"` 换列再开一条路（书级，缺省关、关时不进参数 dump；脉经 01 MJ 11-20）：备选这一列有雙行小注格
     （如 `row_segment.alt_cuts` 的整列 cells 把「一作某」小注劈对了），而主切法落在这些小注范围里放行的字备选那份也都放行时，

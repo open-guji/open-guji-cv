@@ -108,8 +108,6 @@ def detect_page(ctx: RunContext, page: int, p) -> PageGroupDecision:
     ran: list[str] = []
     cfg = _entry_config(p)
     canon = ctx.book.canonical_char if ctx.book.codepoints else (lambda c: c)
-    al = cfg.ref_alias
-    aliased = (lambda c: al.get(c, c) if c else c) if al else (lambda c: c)
     wh: dict[str, list[float]] = {}
     ci = _opt(ctx, "char_index", page)
     if ci is not None and p.fold_aspect:
@@ -126,10 +124,10 @@ def detect_page(ctx: RunContext, page: int, p) -> PageGroupDecision:
             lift = None
             if p.group_flow:
                 cands = list(r.candidates or [])
-                rf = aliased((amap.get(r.id) or (None, None))[0])
+                rf = (amap.get(r.id) or (None, None))[0]
                 # 待审口径的桩：没放行、不是人裁（`entry` 对这类格只读候选、整理本字、坐标对位，不读放行状态）
                 stub = SimpleNamespace(id=r.id, char=getattr(r, "char", None), admit=False, channel=None, provenance="")
-                e = entry(stub, cands, rf, cfg, canon, coord_ref=aliased(coord.get(r.id)))
+                e = entry(stub, cands, rf, cfg, canon, coord_ref=coord.get(r.id))
                 lift = [e[0], e[1]] if e is not None else None
             asp: dict[str, float] = {}
             if wh and pairs and r.id in wh:
@@ -139,7 +137,12 @@ def detect_page(ctx: RunContext, page: int, p) -> PageGroupDecision:
             cells.append(GroupDecisionRec(id=r.id, col=cc.col, slot=r.slot, sub=r.sub, lift=lift, aspect=asp))
     near = near_snapshot(ctx, page, p)
     ran += [f"near:{m}" for m in near]
-    return PageGroupDecision(page=page, cells=cells, ran=ran, wh=wh, near=near)
+    from .seed_admit_groups import _solver_3b_map
+    sol = _solver_3b_map(ctx, page, p, use_gd=False)
+    if sol:
+        ran.append("solver")
+    return PageGroupDecision(page=page, cells=cells, ran=ran, wh=wh, near=near,
+                             solver=[{"k": list(k), "ev": ev} for k, ev in sol.items()])
 
 
 @register_step
@@ -148,7 +151,7 @@ class GroupDecisionStep(Step):
         id="group_decision", title="4d 字组（入口归属／3b 看图判法／字框宽高比）", version="0.2", unit="cell",
         consumes=("glyph_match", "align_ref", "char_index"),
         optional_consumes=("glyph_near",),
-        optional_consumes_when=(("glyph_near", "group_flow_near_from_3b"),),
+        optional_consumes_when=(("glyph_near", "group_flow_near_from_3b"), ("glyph_near", "group_flow_solver_from_3b")),
         produces=("group_decision",),
         params=GroupDecisionParams,
         code_deps=(  # 与 cell_state 一样：入口与读 3b 的函数住在 seed_admit 各块，那一组 code_equiv.SPLITS 要整组列（test_seg_move）
@@ -157,7 +160,7 @@ class GroupDecisionStep(Step):
                    "open_guji_cv.steps.seed_admit_reasons", "open_guji_cv.steps.seed_admit_page_params", "open_guji_cv.steps.decide",
                    "open_guji_cv.steps.seed_admit_common", "open_guji_cv.steps.seed_admit_params", "open_guji_cv.steps.seed_admit_vis3", "open_guji_cv.steps.cell_state",
                    "open_guji_cv.steps.seed_admit_shapes",   # 读 3b 快照的两个读口住在这里（_near_from_3b／_near_by_model_from_3b）
-                   "open_guji_cv.groups.flow", "open_guji_cv.groups.registry", "open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base", "open_guji_cv.groups.near_methods.cnn_small", "open_guji_cv.groups.near_methods.rr_shape", "open_guji_cv.groups.near_methods.wu_shape", "open_guji_cv.groups.near_methods.hou_shape", "open_guji_cv.groups.near_methods.part_shape", "open_guji_cv.groups.near_methods.pair_shape", "open_guji_cv.groups.near_methods.book_knn", "open_guji_cv.groups.near_methods.near_knn", "open_guji_cv.groups.near_methods.stroke_veto", "open_guji_cv.groups.near_methods.flow_shape", "open_guji_cv.groups.near_methods.pair_clf", "open_guji_cv.groups.near_methods.flow_solver", "open_guji_cv.groups.near_registry",
+                   "open_guji_cv.groups.flow", "open_guji_cv.groups.flow_solver", "open_guji_cv.groups.registry", "open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base", "open_guji_cv.groups.near_methods.cnn_small", "open_guji_cv.groups.near_methods.rr_shape", "open_guji_cv.groups.near_methods.wu_shape", "open_guji_cv.groups.near_methods.hou_shape", "open_guji_cv.groups.near_methods.part_shape", "open_guji_cv.groups.near_methods.pair_shape", "open_guji_cv.groups.near_methods.book_knn", "open_guji_cv.groups.near_methods.near_knn", "open_guji_cv.groups.near_methods.stroke_veto", "open_guji_cv.groups.near_methods.flow_shape", "open_guji_cv.groups.near_methods.pair_clf", "open_guji_cv.groups.near_methods.flow_solver", "open_guji_cv.groups.near_registry",
                    "open_guji_cv.products.kinds.group_decision"),
         enabled_by="enabled",
     )

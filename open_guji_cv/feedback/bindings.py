@@ -424,6 +424,43 @@ def removed_pin_events(root) -> frozenset[str]:
     return out
 
 
+_VOID_MEMO: dict[str, tuple[tuple, frozenset]] = {}
+
+
+def voided_event_ids(root) -> frozenset[str]:
+    """`<root>/lists/u_void/*.jsonl`（manager `guji uid migrate-plan --close` 的作废记档）里**现在有效**的作废事件 id：
+    `kind=u_void` 且 `stream=events` 的 `id`，被后面同 id 的 `kind=u_unvoid` 撤销的不算（按文件名、行序后到覆盖）。
+    `kind=u_review`（转待审）不算作废。作废不删原事件，读口按这张表跳过（清理审计 3.3，2026-11-29）；
+    绝大多数是「页表 rev 不符」（`RevGate` 本来就不采信），其余是格号不在账、没字可比且重切过的，原事件不能再当钉用。"""
+    d = Path(root) / "lists" / "u_void"
+    try:
+        files = sorted(d.glob("*.jsonl"))
+    except OSError:
+        return frozenset()
+    if not files:
+        return frozenset()
+    sig = tuple((f.name, f.stat().st_mtime_ns, f.stat().st_size) for f in files)
+    hit = _VOID_MEMO.get(str(d))
+    if hit and hit[0] == sig:
+        return hit[1]
+    live: set[str] = set()
+    for f in files:
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            eid = row.get("id")
+            if not eid or row.get("stream", "events") != "events":
+                continue
+            if row.get("kind") == "u_void":
+                live.add(str(eid))
+            elif row.get("kind") == "u_unvoid":
+                live.discard(str(eid))
+    out = frozenset(live)
+    _VOID_MEMO[str(d)] = (sig, out)
+    return out
+
+
 def _log_root(log):
     r = getattr(log, "root", None)
     if r is None:

@@ -52,7 +52,7 @@ from typing import Callable
 
 from ..utils.gap import GAP_CHARS, GAP_PUA
 from . import freq as _freq
-from .methods import KINDS, Method, MethodInput
+from .methods import KINDS, Method, MethodInput, Only
 from .protocol import GroupVerdict
 from .registry import FLOW_GROUPS as GROUPS   # 含码位归一组（`registry.CODEPOINT_GROUPS`）
 from .registry import PROVISIONAL
@@ -97,7 +97,6 @@ class FlowConfig:
     tolerate_extra: dict = field(default_factory=dict)  # 组 id → 书级追加的陪衬字（叠在 `FlowSpec.tolerate` 上；seed_admit `group_flow_tolerate_extra`）
     rr_model: str | None = None
     rr_p: float = 0.5
-    ref_alias: dict = field(default_factory=dict)      # 书级：整理本（及坐标对位）字进字组流程前先换成本书刻的字（{間: 閒}；本书无此字、整理本的字来自模板；seed_admit `group_flow_ref_alias`，全唐文 11-20）
     coord_outside_skip: bool = False                   # 现役对位缺这一格、坐标对位字是组外字（非组员、非陪衬、非〓）时不补放入组（A24 Z01 深挖 2026-11-06；seed_admit `group_flow_coord_outside_skip`）
     lift_ref_guard: bool = True                        # 补放与整理本互证（`group_flow_pass`，seed_admit `group_flow_lift_ref_guard`）
     codepoint_min_cov: float = 0.91                    # 码位法（`methods.Codepoint`）给字要库首位 cov 到这个数：更低的多是褪墨页（vol44:213:9:12 郞 0.90 看不清）
@@ -123,6 +122,9 @@ class FlowConfig:
     ref_pair_margin: float = 1.5                       # `ref_pair` 里图像路反对票的 margin 上限（seed_admit `group_flow_ref_pair_margin`）
     near_p: dict = field(default_factory=dict)         # 第三步收尾的组内各字校准概率：格 id → {字: p}（seed_admit 读 `glyph_analyzer`，只在 `group_flow_near_p` 开时填）
     near_p_min: dict = field(default_factory=dict)     # 组 id → 放行所需的最低 p；没列的组不跑 `near_p` 方法（seed_admit `group_flow_near_p`）
+    solver_3b: dict = field(default_factory=dict)      # 3b `flow_solver` 的原样结论：(格 id, 组 id, 解法名) → 证据（trail 那一行去掉 solver；seed_admit `group_flow_solver_from_3b`，CV4 11-28）
+    solver_3b_on: frozenset = frozenset()              # 读 3b 的看图解法名（`IMG_SOLVERS` 的子集）；空＝全部本地现算
+    solver_3b_tally: dict = field(default_factory=dict)  # {"3b": 读到的次数, "local": 3b 没有、本地现算的次数}（只在 `solver_3b_on` 且本页 3b 有 flow_solver 时记）
     skip_solvers: dict = field(default_factory=dict)   # 组 id → 本次不跑的方法名（`near_p`／图像路 `IMG_SOLVERS`／文意 `ctx`）：收尾 `handling_read` 开时按 4d 快照的 `action`／`context` 填（CV4 B1，2026-11-28）；空＝不影响
     ref_pair_coord: bool = False                       # 书级：`ref_pair` 的组联合判卡住、现役对位缺时，坐标对位字＝本组给的字且没有任何解法（含搭档）给别字 → 取它（`_ref_pair_coord_pick`；seed_admit `group_flow_ref_pair_coord`，A24 Z07 11-07）
 
@@ -334,6 +336,25 @@ def _solve(name: str, g: str, r, cands, ref, cfg: FlowConfig, left: str | None, 
     return _method(g, name, form, review).run(inp)
 
 
+def _solve_3b(name: str, g: str, r, cfg: FlowConfig, ref: str | None = None) -> GroupVerdict | None:
+    """只看图的解法先读 3b `flow_solver` 的结论（CV4 11-28 4d 接 3b）：有 → 还原成 `GroupVerdict`（trail 一行与本地现算逐键相同）；
+    没有（3b 没触发、备选切法列、该方法模型指纹不符已被丢掉）→ None，调用方本地现算，并计数。"""
+    tl = cfg.solver_3b_tally
+    ev = cfg.solver_3b.get((r.id, g, name))
+    if ev is None:
+        if tl:
+            tl["local"] += 1
+        return None
+    if tl:
+        tl["3b"] += 1
+    m = _method(g, name)
+    if isinstance(m, Only) and ref and ref not in m.chars:
+        # `Only` 的入口闸里「整理本字不在 chars」一条 3b 看不到整理本（3b 不给 ref）：4d 自己补判，与本地现算同样待定
+        return GroupVerdict(None, why="abstain:gate", via=name)
+    return GroupVerdict(ev.get("char"), why=ev.get("why", ""), via=ev.get("via", name),
+                        extra={k: v for k, v in ev.items() if k not in ("char", "why", "via", "solver", "method")})
+
+
 #: 清晰几何量先于其他字形路与整理本：组 → (方法名, |比值−1| 门槛)。土士：量横比 ≥1.12 判土、≤0.88 判士（A24 2026-11-03）。
 CLEAR_OVER = {"ts": ("bars", 0.12)}
 
@@ -351,7 +372,9 @@ def decide(g: str, r, cands, ref, cfg: FlowConfig, left=None, right=None, patch_
             continue                       # 书没开 `group_flow_near_p`：当没有这个方法（留痕、产物都不变）
         if cfg.skip_solvers and name in cfg.skip_solvers.get(g, ()):
             continue                       # handling 不许这一路（只出证据的组不走图像路、不走文意的组不问文意）：同没有这个方法
-        v = _solve(name, g, r, cands, ref, cfg, left, right, patch_fn, review=alt, coord=coord)
+        v = _solve_3b(name, g, r, cfg, ref) if (not alt and name in cfg.solver_3b_on) else None
+        if v is None:
+            v = _solve(name, g, r, cands, ref, cfg, left, right, patch_fn, review=alt, coord=coord)
         trail.append({"solver": name, "char": v.char, "why": v.why, **({"via": v.via} if v.via != name else {}),
                       **v.extra})
         if v.char is not None:
@@ -803,11 +826,6 @@ def group_flow_pass(seq: list, amap: dict, cands_of: Callable[[str], list], bloc
     `veto_refs`：{id: 坐标对位字}，只在现役对位缺这一格时用来拦补放（`cfg.lift_ref_guard`），不参与判字。
     `pre_entry`：{id: (组, 方式)|None}，4d `group_decision` 按待审口径（没放行、不是人裁）预算好的入口归属；只给**这一刻仍是待审口径**的格用
     （没放行、非人裁、非字组通道），已放行格的复核入口读最终放行字，仍现算。不给＝全部现算（缺省，逐字节同旧）。"""
-    if cfg.ref_alias:                        # 书级整理本字别名（全唐文 間→閒：本书只刻 閒，整理本 間 不算异议）
-        al = cfg.ref_alias
-        amap = {k: ((al.get(v[0], v[0]),) + tuple(v[1:])) if v and v[0] else v for k, v in amap.items()}
-        if veto_refs:
-            veto_refs = {k: al.get(v, v) if v else v for k, v in veto_refs.items()}
     entries = {}
     tol_hit = set()                          # 分差内（含 top1）有组外陪衬字的补放格（`FlowSpec.tolerate_ref_agree`）
     for i, r in enumerate(seq):

@@ -183,3 +183,42 @@ def test_bench_cut_vol_agree():
     assert col_agree(a, [(1, 2, 80, 101), (0, 99, 82, 200)])            # 4px 内算一致
     assert not col_agree(a, [(0, 0, 80, 100), (0, 110, 80, 200)])        # 一格差 10px
     assert not col_agree(a, a[:1])                                       # 格数不同
+
+
+def _one_col(tmp_path, gold_cells, kinds, pred_cells):
+    b = tmp_path / "bench" / "bk"
+    (b / "gold").mkdir(parents=True)
+    (b / "bench.json").write_text(json.dumps({"book": "bk", "vols": {"01": {"pages": [5]}}}))
+    (b / "gold" / "01-0005.jsonl").write_text(json.dumps(
+        {"id": "5:1", "vol": "01", "page": 5, "col": 1, "label_origin": "human", "status": "active",
+         "n": len(gold_cells), "kinds": kinds, "cells": gold_cells}) + "\n")
+    prod = tmp_path / "run" / "ws" / "products" / "01"
+    (prod / "row_segment").mkdir(parents=True)
+    (prod / "row_segment" / "p0005.json").write_text(json.dumps({"cells": {"page": 5, "columns": [{"col": 1, "cells": pred_cells}]}}))
+    return cut_bench.score_dir(b, prod.parent)["cols"]["01:5:1"]
+
+
+def test_col_exact_ignores_x(tmp_path):
+    """新口径：金标 x 按字收窄（列宽 0.6），y 对上就算列全对；旧严口径记错，x 另报。"""
+    g = [{"slot": s, "kind": "char", "quad": _quad(140, 100 * s, 260, 100 * s + 100)} for s in (1, 2)]
+    p = [{"slot": s, "kind": "char", "quad_page": _quad(100, 100 * s, 300, 100 * s + 100)} for s in (1, 2)]
+    c = _one_col(tmp_path, g, ["char", "char"], p)
+    assert c["exact"] is True and c["exact_strict"] is False
+
+
+def test_col_exact_half_cells_coarse(tmp_path):
+    """雙行小注半宽格：线偏 20px（字高 100 的 0.25 以内）算对；整格偏 40px 照算错；整格吞半格算错。"""
+    g = [{"slot": 1, "kind": "char", "quad": _quad(100, 0, 300, 100)},
+         {"slot": 2, "sub": "a", "kind": "jiazhu_a", "quad": _quad(200, 100, 300, 160)},
+         {"slot": 2, "sub": "b", "kind": "jiazhu_b", "quad": _quad(100, 100, 200, 160)}]
+    kinds = ["char", "jiazhu_a", "jiazhu_b"]
+    p = [{"slot": 1, "kind": "char", "quad_page": _quad(100, 0, 300, 100)},
+         {"slot": 2, "kind": "jiazhu_a", "quad_page": _quad(200, 100, 300, 140)},
+         {"slot": 2, "kind": "jiazhu_b", "quad_page": _quad(100, 100, 200, 180)}]
+    c = _one_col(tmp_path, g, kinds, p)
+    assert c["exact"] is True and c["exact_strict"] is False
+    p[0]["quad_page"] = _quad(100, 40, 300, 100)
+    assert _one_col(tmp_path / "x", g, kinds, p)["exact"] is False
+    p2 = [p[0] | {"quad_page": _quad(100, 0, 300, 100)}, {"slot": 2, "kind": "char", "quad_page": _quad(100, 100, 300, 160)},
+          {"slot": 3, "kind": "char", "quad_page": _quad(100, 160, 300, 260)}]
+    assert _one_col(tmp_path / "y", g, kinds, p2)["exact"] is False

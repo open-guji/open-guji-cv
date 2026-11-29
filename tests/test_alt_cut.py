@@ -535,3 +535,27 @@ def test_fix_note_sides_keeps_real_short_char_and_blank_tail():
     prof2 = np.zeros(1000)
     prof2[110:190] = 10                                 # 一字＋下面一大段空白：不拆
     assert m._regularize([100, 300], prof2, med) == [100, 300]
+
+
+def test_drop_tail_fragment_beyond_frame():
+    import numpy as np
+    m = _yac_cells()
+    img = np.full((1000, 100), 255, np.uint8)
+    img[810:890, 10:90] = 0                              # 第 9 格的字
+    img[950:990, 10:90] = 0                              # 版框下沿（930）以下的碎墨
+    cells = [{"slot": k + 1, "sub": None, "kind": "char", "x0": 0.0, "x1": 100.0,
+              "y0": 100.0 * k, "y1": 100.0 * (k + 1)} for k in range(9)]
+    tail = {"slot": 10, "sub": None, "kind": "char", "x0": 0.0, "x1": 100.0, "y0": 900.0, "y1": 950.0}
+    got = m.drop_tail_fragment(cells + [tail], 930.0, 100.0, img)
+    assert got == cells                                  # 框内没墨、越出下沿、矮：丢
+    img[902:928, 10:90] = 0                              # 框内有一截墨（真字的下半）：不丢
+    tail2 = {**tail, "y0": 900.0, "y1": 950.0}
+    assert m.drop_tail_fragment(cells + [tail2], 930.0, 100.0, img)[-1] == tail2   # 并进去超 1.3 字距：留着
+    short = cells[:-1] + [{**cells[-1], "y0": 830.0}]
+    got = m.drop_tail_fragment(short + [tail2], 930.0, 100.0, img)
+    assert len(got) == 9 and (got[-1]["y0"], got[-1]["y1"]) == (830.0, 950.0)     # 能并就并
+    tall = {**tail, "y1": 1000.0}                        # 不矮（≥0.6 字距）：不动
+    assert m.drop_tail_fragment(cells + [tall], 930.0, 100.0, img)[-1] == tall
+    inside = {**tail, "y1": 925.0}                       # 没越出下沿：不动
+    assert m.drop_tail_fragment(cells + [inside], 930.0, 100.0, img)[-1] == inside
+    assert m.drop_tail_fragment(cells, None, 100.0, img) == cells
