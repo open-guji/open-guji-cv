@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-29，CV2；指纹不变：cell_shrink 新哈希登 code_equiv，史記 42 7 页逐字节同）：`cell_shrink` 加 `inner_frame_cross_stop`（缺省关、关时不进参数 dump）：开 `inner_frame_keep_cross` 的书，压线笔画只留到线的字侧沿，紧框外扩不越过内框线。汉书 30 页 cut-bench 只动 5 个列尾框（线底→线上沿）、2d 翻转 0；Sheldon 2e 审页判错的「罰」「軍」「師」框底收到线上沿。L0。
 - PATCH（11-29，CV2）：`scripts/yolo_alt_cells.py` 加 `drop_tail_fragment`：列尾越出版框下沿（row_segment 的 `border_bottom`）、高不到 0.6 倍字距（`period`）的格，框内墨不到 0.25 倍字距就丢，否则能并进上一格（≤1.3 倍）就并（CV4：脉经 02 25:5 第 21 格 3210–3289 伸出下沿 3264，尾部碎墨多出一格，整列判不如主切法）。`gen`、`fix` 都走；读产物改认 `GUJI_PRODUCTS_DIR`。只动脚本与测试，指纹不变。L0。
 - PATCH（11-29，CV2，CV0 定）：`cut-2d` 列全对口径 v2——只比 y（x 单报 `x_iou_mean`），雙行小注半宽格按粗档（≤0.25 字高）算对；旧口径留作 `col_exact_strict`，`cut-gate` 真值仍按旧口径。史記 42 0.8774→0.8903。只动 eval，指纹不变。L0。
 - PATCH（11-29，CV3，CV0 定）：`read-3b-near` 缺省口径改 `near_knn_pick=settle`（旧口径 `vote` 用 `--params` 取），三书基线重发；全唐文 046 组内误判 308→18，史記、殿本不变。前后数记 `doc/bench登记表.md`「口径变更」。只动 eval，指纹不变。L0。
