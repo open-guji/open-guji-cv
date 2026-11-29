@@ -1,4 +1,4 @@
-"""文意 L2 表的强模型复核批（`groups.l2_panel`，2026-10-24 A24「优化己已巳判别」）。
+"""文意 L2 表的强模型复核批（`research/m7/ctx/l2_panel`，2026-10-24 A24「优化己已巳判别」）。
   make   <产物根> <册,册…> <现表 json> <输出目录> [--group jys] [--size 40]
   ingest <输出目录> <现表 json> <新表 json> [--group jys] [--main haiku --strong opus --second sonnet]
 
@@ -6,7 +6,7 @@ make：从产物（`<册>/seed_admit`、`<册>/align_ref`，`guji products pack 
 （同 `l2_make_book.py`）。出批的格＝表里全部格（已给字的拿去否决、弃权的拿去补字）＋本组 L1 现在弃权、表里又没有的格
 （规则收窄后从 L1 挪到表的格）。写 `<组>p_NN.txt`（整条消息）、`manifest.json`（批 → 格）、`cells.json`（格 → [left, right]）。
 模型不是本脚本调用的：每个模型各跑一遍全部批，输出放 `<输出目录>/runs/<模型>/<批名>.json`（JSON 数组，同 L2 批）。
-ingest：合进现表（规则见 `groups.l2_panel` 模块头），打印各结局格数。
+ingest：合进现表（规则见 `research/m7/ctx/l2_panel` 模块头），打印各结局格数。
 """
 import argparse, glob, json, random
 from pathlib import Path
@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from open_guji_cv.groups.context import WIDTH, ctx_key
 from open_guji_cv.groups.ctx_l3 import parse_output
 from open_guji_cv.groups.flow import ctx_judge as judge
-from open_guji_cv.groups.l2_panel import panel_merge
+from l2_panel import panel_merge   # 同目录（2026-11-28 从 groups/ 挪来）
 from open_guji_cv.groups.prompt_template import book_prompt_vars, build_batch_rendered as build_batch
 from open_guji_cv.groups.registry import GROUPS
 from open_guji_cv.steps.seed_admit import _clf_ctx
