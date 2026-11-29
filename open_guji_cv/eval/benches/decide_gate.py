@@ -42,13 +42,18 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "right_cells": r, "false_alarm_rate": rate(tot.get("right_fail", 0), r), "false_alarm_rate_any": rate(tot.get("right_any", 0), r),
          "pages": tot.get("pages", 0), "pages_fail": tot.get("pages_fail", 0),
          "fail_page_rate": rate(tot.get("pages_fail", 0), tot.get("pages", 0))}
+    # 有人裁没绑上、终字≠人裁字的放行格（gate fail human_conflict，2026-11-29 CV0 定要 0）；hits 缺＝旧报告，记 None
+    hits = g.get("hits")
+    m["human_conflict_cells"] = None if hits is None else sum(sum((c.get("human_conflict") or {}).values()) for c in hits.values())
     items = []
     tsv = ctx.work / "gate-cells.tsv"
+
     if tsv.exists():
         for l in tsv.read_text(encoding="utf-8").splitlines()[1:]:
             k, bk, cls, truth, algo, ch, checks = (l.split("\t") + [""] * 7)[:7]
             fail = any(x.startswith("fail:") for x in checks.split(","))
             items.append({"id": k, "cls": cls, "ok": fail if cls == "wrong" else not fail, "checks": checks})
+
     return BenchResult("decide-gate", ctx.book, D._vols(ctx), m, "detect_rate", items=items, n=w + r)
 
 
@@ -56,6 +61,6 @@ register(BenchSpec(
     id="decide-gate", title="decide_gate 检测（放错字检出率、放对误报率）",
     steps=("decide_gate",), owner="CV4", gold={b: "decide-bench/small" for b in D.BOOKS},
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="detect_rate", run=run, score=score,
-    cost="heavy", guards=(Guard("false_alarm_rate", "max", 0.005),),
+    cost="heavy", guards=(Guard("false_alarm_rate", "max", 0.005), Guard("human_conflict_cells", "max", 0)),
     item_key="id", item_ok="ok", plan=D.plan,
     args={"set": "small｜large（缺省 small）"}))

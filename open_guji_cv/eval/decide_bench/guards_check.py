@@ -115,7 +115,7 @@ def check(root: Path, other: Path | None = None, human: str | None = None, cases
             ch.append({"cell": k, "human": r["evidence"]["human_char"], "final": r.get("char"), "channel": r.get("channel")})
     miss = [k for k in truth if k not in cells]
     out["human_changed"] = {"n": len(ch), "checked": len(truth) or sum(_is_human(r) for r in cells.values()),
-                            "truth_cell_not_in_product": len(miss), "cells": ch[:100]}
+                            "truth_cell_not_in_product": len(miss), "cells": ch[:5000]}
     # 跨机
     if other is not None:
         oc, ob, obc, _ = load_cells(other)
