@@ -796,6 +796,7 @@ _WENBEN_ROSTER = ("史記书仓 code/ k28 roster_segment 搬进 cv impl/wenben/r
                   "（缺省 None＝原 _ANCHOR_RE）、新函数 anchor_re：" + _WENBEN_EVID)
 
 _ALT_COLS_1129 = ('第三步各小步加备选切法列开关 alt_columns（缺省关、关时不进参数 dump；PageCand／PageNear／PageTraits／PageFinal 加 alt_columns 空不落盘；cell_traits 把逐格量抽成内层函数 measure、主切法路径语句不变）：**合成页**对照（tests/helpers 造的 3 格一列、含备选列在而开关关的一份）{mod} 与 origin/dev 产物 JSON 逐字节相同（scripts/equiv_synth_alt_columns.py 同一批输入在 origin/dev 检出与工作区各跑 3b／3c／3d／收尾，sha256 全同）；未能在真书包上跑 `scripts/code_equiv.py check`（云端容器没有这几步的上游 char_index／字块缓存），请 CV0 评审时在有包的机器补跑一次（CV3 2026-11-29）')
+_ALT_COLS_4CD_1129 = ('4c cell_state／4d group_decision 加备选切法列开关 alt_columns（缺省关、关时不进参数 dump；PageCellState／PageGroupDecision 加 alt／alt_ran，空不落盘与 pick_cols／with_alt）：{mod} 在脉经 02 的 37 页（--pages 5,6,7,8,9,10,11,12,14,16,17,18,19,21,22,23,24,25,28,29,30,32,36,39,41,43,45,50,55,60,62,63,64,70,71,74,76，cv0.9.20 F8 包上游）上与 origin/dev 产物逐字节相同（`scripts/code_equiv.py check --step cell_state／group_decision` 两步都过；char_decide 70 个指纹模块代码没变，不用登记）（CV4 2026-11-29）')
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -3502,6 +3503,22 @@ ENTRIES: tuple[Equiv, ...] = (
           new="55d9c5dafed08204ebc467c46e0e22c5b095a7ea4baff9f5248bbadb6ab02033",
           old="a450c14406875f89232785bac38a39dfa3f7f3bd376d08143a824e8e54ee0219",
           evidence=_ALT_COLS_1129.format(mod="glyph_analyzer")),
+    Equiv(module="open_guji_cv.steps.cell_state",
+          new="06f1beb65c27bdaf0c8060b0f202ad6e7cfd7abe7a181dade39561407b1ebac7",
+          old="f6074ea9bc285b3ff7f72bdfe8d6aa5a6a0f413209493563641c256ff70d74c1",
+          evidence=_ALT_COLS_4CD_1129.format(mod="steps.cell_state")),
+    Equiv(module="open_guji_cv.products.kinds.cell_state",
+          new="04bf47e864d287e727888cfab77e84df81be9e74670ab3f997ab13e5e51fd3b9",
+          old="4d1c30066b8612f12c92bbc6711bd0fda909b1ca47212f3b614acecddabce4bf",
+          evidence=_ALT_COLS_4CD_1129.format(mod="products.kinds.cell_state")),
+    Equiv(module="open_guji_cv.steps.group_decision",
+          new="ee490c5e78b1f5091cf37050a95f38ff5034612b5092e0eef4ee36b2ec1f4854",
+          old="8f11003467a9ba2c18eaac68a4819cc6f7363461d2407512c8b51b444fa28c1a",
+          evidence=_ALT_COLS_4CD_1129.format(mod="steps.group_decision")),
+    Equiv(module="open_guji_cv.products.kinds.group_decision",
+          new="7952c409abde152c1c75ca2ee9427d5f6d54d7ca96233cf089e46124889e6c38",
+          old="5dc43c98d741830637465f5455ccd75896f3d568f7dcd0574eb8d1ae04b59a70",
+          evidence=_ALT_COLS_4CD_1129.format(mod="products.kinds.group_decision")),
 )
 
 
