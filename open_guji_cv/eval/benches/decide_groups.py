@@ -31,11 +31,14 @@ def _sets(ctx: BenchCtx) -> list[str]:
     return [s]
 
 
-DEFAULT_GROUP_PAGES = 25      # 实测脉经 30 页约 11 分钟（含取包），25 页≈9 分钟；`--arg pages=all` 跑全部页（史記 2 小时级）
+DEFAULT_GROUP_PAGES = 25      # 脉经 30 页约 11 分钟（含取包），25 页≈9 分钟；`--arg pages=all` 跑全部页
+#: 按书缺省页数（单书测试集要 ≤10 分钟，P2）：史記 03 冷缓存实测约 40 秒固定＋每页 40～55 秒（cell_shrink 记忆修复 cv#2181 后，
+#: 25 页远端 1374 秒），取 8 页≈8 分钟；全唐文每页更慢（004 全页 6956 秒），同取 8 页待实测。别的书用 DEFAULT_GROUP_PAGES。
+BOOK_GROUP_PAGES = {"988g3f0wsu": 8, "995ejelvk0": 8}
 
 
 def _group_pages(ctx: BenchCtx) -> int:
-    v = str(ctx.args.get("pages", DEFAULT_GROUP_PAGES))
+    v = str(ctx.args.get("pages", BOOK_GROUP_PAGES.get(D.dws(ctx.book), DEFAULT_GROUP_PAGES)))
     return 0 if v == "all" else int(v)
 
 
@@ -109,4 +112,4 @@ register(BenchSpec(
     cost="heavy", guards=(Guard("wrong_admit", "max", 0), Guard("flip_worse", "max", 0)),
     item_key="id", item_ok="ok", plan=plan,
     args={"set": "small｜large｜all（缺省 small＝殿本 vol01；large＝vol02、vol04；all 两个都跑）",
-          "pages": "N｜all：只跑组内格最多的 N 页（缺省 25，≈9 分钟，抽样）；all＝全部页（史記、全唐文 2 小时级）"}))
+          "pages": "N｜all：只跑组内格最多的 N 页（缺省 25；史記、全唐文缺省 8，各约 8～10 分钟，抽样）；all＝全部页（史記、全唐文 2 小时级，发版前用）"}))
