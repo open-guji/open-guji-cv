@@ -1,0 +1,305 @@
+"""第一步原先走老评测器的四个 bench 接成原生（CV1，2026-11-28，P2）。
+
+| id | 小步 | 量什么 | 金标（dataset） | 输入 |
+|---|---|---|---|---|
+| `page-type` | 1a 页型闸门 | 该切却跳过（lost）必须 0；策略准确率；跳过召回 | `page-type/expected.json`（460 页，殿本） | 原图，现跑 `classify_page_type` |
+| `bottom-border` | 1b 下版框位置 | 单侧口径（宁下勿上，≤30px 过）；对称两端点误差 | `border-detection/bottom-offset/frozen_current.jsonl`（187 页，冻结绝对坐标，殿本） | 原图，现跑 `find_horizontal_border` |
+| `unsupported-layout` | 1a/2 版式未支持闸 | 正文页被判「版式未支持」必须 0 | 同 page-type | 第二步 `row_segment` 产物 `cells`（read） |
+| `page-geometry` | 1b 版面几何 | 界行落进列带、列带内界行偏差 | `page-geometry/samples`（39 页，殿本） | 第二步 `column_warp` 产物 `column_windows`（read） |
+
+都只有殿本金标。前两个只要原图、不要产物，单书几十秒；后两个读第二步产物，要有产物包（`needs` 含 products）。
+金标册别名即殿本真册号（`vol01`…），页是字符串或整数。老脚本留着当对照（`scripts/eval_pagetype.py`、`scripts/eval_geometry.py`、
+`research/scripts_oneoff/eval_bottom_offset_*.py`、`eval_unsupported_layout.py`）。
+"""
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+from collections import Counter
+from pathlib import Path
+
+from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
+
+BOOK = "siku-zongmu"
+INK_THRESHOLD = 128
+ONESIDE_TOL = 30.0          # 下版框单侧容差（用户 2026-09-13 定）
+REG_SLACK = 10.0            # 旧金标逐页配准到现行图的误差余量（配准后端点误差中位约 6px）
+
+
+@contextlib.contextmanager
+def _ws(ctx: BenchCtx):
+    old = os.environ.get("GUJI_WORKSPACE")
+    os.environ["GUJI_WORKSPACE"] = str(ctx.res["ws"])
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop("GUJI_WORKSPACE", None)
+        else:
+            os.environ["GUJI_WORKSPACE"] = old
+
+
+def _pagemap(gold: Path) -> dict:
+    """页型金标用换图源前的页号；同目录 `pagemap_old_to_new.json` 给出旧页号→现行页表页号（取自格级对照表）。
+    旧页在现行图里没有的（封面、书签等）不在表里，直接略去。"""
+    f = Path(gold).parent / "pagemap_old_to_new.json"
+    return json.loads(f.read_text(encoding="utf-8")).get("map", {}) if f.exists() else {}
+
+
+def _gold_pt(gold: Path, vols=None) -> list[dict]:
+    """页型金标（页号已换成现行页号；没有对照表时原样返回，由 manager 取图时按页表报缺）。"""
+    g = json.loads(Path(gold).read_text(encoding="utf-8"))
+    mp = _pagemap(gold)
+    out = []
+    for x in g:
+        if vols and x["book"] not in vols:
+            continue
+        if mp:
+            n = mp.get(x["book"], {}).get(str(x["page"]))
+            if n is None:
+                continue
+            x = dict(x, page=str(n), old_page=x["page"])
+        out.append(x)
+    return out
+
+
+def _gold_jsonl(gold: Path, vols=None) -> list[dict]:
+    out = [json.loads(l) for l in Path(gold).read_text(encoding="utf-8").splitlines() if l.strip()]
+    return [x for x in out if (not vols or x["book"] in vols)]
+
+
+def _plan_of(rows: list[dict]) -> dict:
+    out: dict[str, set] = {}
+    for r in rows:
+        out.setdefault(r["book"], set()).add(int(r["page"]))
+    return {v: sorted(p) for v, p in out.items()}
+
+
+def plan_pt(gold, book, vols):
+    return _plan_of(_gold_pt(gold, vols)) if book == BOOK else {}
+
+
+def plan_bb(gold, book, vols):
+    return _plan_of(_gold_jsonl(gold, vols)) if book == BOOK else {}
+
+
+def plan_geo(gold, book, vols):
+    if book != BOOK:
+        return {}
+    rows = []
+    for f in sorted(Path(gold).glob("samples_current/*.json")):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        if not vols or d["book"] in vols:
+            rows.append({"book": d["book"], "page": d["page"]})
+    return _plan_of(rows)
+
+
+def _no_run(ctx: BenchCtx) -> Path:
+    return ctx.work                      # 都是读原图或产物直接量，没有要先跑的
+
+
+def _fail(bid: str, ctx: BenchCtx, why: str) -> BenchResult:
+    return BenchResult(bid, ctx.book, ctx.vols, {}, "", status="failed", reason=why)
+
+
+# ───────────────────────── page-type ─────────────────────────
+
+def score_pagetype(ctx: BenchCtx, pred: Path) -> BenchResult:
+    import cv2
+    from ...clustering.page_type import PageTypeLabel, classify_page_type
+    from ...clustering.pagetype_eval import evaluate
+    from ...core.book import load_book
+    import dataclasses
+    known = {f.name for f in dataclasses.fields(PageTypeLabel)} - {"schema_version"}
+    gold = [PageTypeLabel(**{k: v for k, v in r.items() if k in known}) for r in _gold_pt(ctx.res["gold"], ctx.vols)]
+    got, books, nosrc = {}, {}, []
+    with _ws(ctx):
+        for g in gold:
+            if g.book not in books:
+                books[g.book] = load_book(g.book)
+            p = books[g.book].raw_path(int(g.page))
+            img = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
+            if img is None:
+                nosrc.append(g.key)
+                continue
+            got[g.key] = classify_page_type(img)
+    if not got:
+        return _fail("page-type", ctx, f"金标页都没有原图：{nosrc[:5]}")
+    rep = evaluate(gold, got)
+    ws, wk = set(rep["wrong_skip"]), set(rep["wrong_keep"])
+    items = [{"id": g.key, "ok": g.key in got and g.key not in ws and g.key not in wk,
+              "gold": g.page_type, "policy": g.policy} for g in gold if g.policy is not None]
+    m = {"policy_accuracy": rep["policy_accuracy"], "lost_pages": rep["lost_pages"], "lost_rate": rep["lost_rate"],
+         "junk_pages": rep["junk_pages"], "skip_recall": rep["skip_recall"], "pages": rep["n_pages"],
+         "pages_no_image": len(nosrc), "wrong_skip": rep["wrong_skip"], "wrong_keep": rep["wrong_keep"]}
+    return BenchResult("page-type", ctx.book, ctx.vols, m, "policy_accuracy", items=items, n=len(items))
+
+
+# ───────────────────────── bottom-border ─────────────────────────
+
+def score_bottom(ctx: BenchCtx, pred: Path) -> BenchResult:
+    import cv2
+    import numpy as np
+    from ...core.book import load_book
+    from ...seg.lines import find_horizontal_border, find_vertical_lines
+    tol = float(ctx.args.get("tol", ONESIDE_TOL))
+    slack = float(ctx.args.get("slack", REG_SLACK))     # 旧金标是配准过来的，容 slack px 的配准误差再判「高于金标」
+    rescue = str(ctx.args.get("rescue", "1")) not in ("0", "false")
+    hard_only = str(ctx.args.get("hard_only", "0")) in ("1", "true")
+    rows, items, nosrc, badframe = [], [], [], []
+    books: dict = {}
+    with _ws(ctx):
+        for it in _gold_jsonl(ctx.res["gold"], ctx.vols):
+            b = books.setdefault(it["book"], load_book(it["book"]))
+            if hard_only and it["page"] not in set((getattr(b, "sets", None) or {}).get("bottom_border_hard", [])):
+                continue
+            p = b.raw_path(it["page"])
+            gray = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
+            if gray is None:
+                nosrc.append(f"{it['book']}:{it['page']}")
+                continue
+            h, w = gray.shape
+            if max(it["y_left_abs"], it["y_right_abs"]) > h:      # 金标线落在图外＝金标帧与现行原图不是一回事
+                badframe.append(f"{it['book']}:{it['page']}")
+                continue
+            mask = (gray < INK_THRESHOLD).astype(np.float64)
+            vl = find_vertical_lines(mask, expected_count=b.expected_cols + 1)
+            r = find_horizontal_border(mask, "bottom", verticals=vl, book_gap=b.bottom_gap if rescue else None)
+            dl = (r.position + r.slope * (0 - w / 2.0)) - it["y_left_abs"]
+            dr = (r.position + r.slope * ((w - 1) - w / 2.0)) - it["y_right_abs"]
+            worst = min(dl, dr)            # 正＝落在金标下方（安全侧）；负＝落在上方（切字侧）
+            rows.append({"key": f"{it['book']}:{it['page']}", "dl": dl, "dr": dr, "worst": worst})
+            items.append({"id": f"{it['book']}:{it['page']}", "ok": -slack <= worst <= tol, "worst": round(worst, 1)})
+    if len(badframe) > len(rows):
+        return _fail("bottom-border", ctx, f"金标帧与现行原图不符：{len(badframe)}/{len(badframe) + len(rows)} 页的金标线落在图外"
+                     "（金标冻结在旧分辨率原图上，缺图高；需按现行原图重标或迁移，见 S12）")
+    if not rows:
+        return _fail("bottom-border", ctx, f"金标页都没有原图：{nosrc[:5]}")
+    worst = np.array([r["worst"] for r in rows])
+    ok = (worst >= -slack) & (worst <= tol)
+    errs = np.abs(np.array([[r["dl"], r["dr"]] for r in rows])).ravel()
+    m = {"oneside_ok_rate": round(float(ok.mean()), 4), "above_pages": int((worst < -slack).sum()), "above_pages_strict": int((worst < 0).sum()), "slack": slack,
+         "too_low_pages": int((worst > tol).sum()),
+         "above_depth_max_px": round(float(-worst.min()), 1) if (worst < 0).any() else 0.0, "worst_median_px": round(float(np.median(worst)), 1),
+         "endpoint_err_mean_px": round(float(errs.mean()), 1), "endpoint_err_p90_px": round(float(np.percentile(errs, 90)), 1),
+         "endpoint_gt20px": int((errs > 20).sum()), "pages": len(rows), "pages_no_image": len(nosrc), "pages_bad_frame": len(badframe), "tol": tol,
+         "worst_keys": [r["key"] for r in sorted(rows, key=lambda r: r["worst"])[:10]]}
+    return BenchResult("bottom-border", ctx.book, ctx.vols, m, "oneside_ok_rate", items=items, n=len(items))
+
+
+# ───────────────────────── unsupported-layout ─────────────────────────
+
+def score_unsupported(ctx: BenchCtx, pred: Path) -> BenchResult:
+    from ...clustering.page_type import unsupported_layout_columns
+    from ...core.spec import page_key
+    from ...products.store import ProductStore
+    import open_guji_cv.steps  # noqa: F401  注册产物种类
+    store = ProductStore(Path(ctx.res["products"]))
+    by_type: dict[str, Counter] = {}
+    misfires, missed, items = [], [], []
+    for g in _gold_pt(ctx.res["gold"], ctx.vols):
+        book, pg, pt = g["book"], int(g["page"]), g["page_type"]
+        cells = store.read(book, "row_segment", page_key(pg), "cells")
+        c = by_type.setdefault(pt, Counter())
+        if cells is None:
+            c["无产物"] += 1
+            continue
+        cols = [x.model_dump() for x in cells.columns]
+        n_uns = unsupported_layout_columns(cols)
+        n_ok = sum(1 for x in cols if x["ok"])
+        flagged = bool(cols) and n_ok == 0 and n_uns == len(cols)
+        c["判版式未支持" if flagged else "未判"] += 1
+        bad = flagged and pt == "body"
+        if bad:
+            misfires.append(f"{book}:{pg}")
+        if not flagged and pt in ("roster", "toc") and n_uns:
+            missed.append(f"{book}:{pg}")
+        items.append({"id": f"{book}:{pg}", "ok": not bad, "gold": pt, "flagged": flagged})
+    n = len(items)
+    if not n:
+        return _fail("unsupported-layout", ctx, "金标页都没有 row_segment 产物（要有产物包）")
+    flagged_all = sum(c["判版式未支持"] for c in by_type.values())
+    m = {"body_misfire": len(misfires), "flagged_pages": flagged_all, "missed_roster_toc": len(missed),
+         "pages": n, "pages_no_product": sum(c["无产物"] for c in by_type.values()),
+         "misfire_keys": misfires[:20], "by_type": {k: dict(v) for k, v in by_type.items()}}
+    return BenchResult("unsupported-layout", ctx.book, ctx.vols, m, "body_misfire", items=items, n=n)
+
+
+# ───────────────────────── page-geometry ─────────────────────────
+
+def score_geometry(ctx: BenchCtx, pred: Path) -> BenchResult:
+    import cv2
+    from ...clustering.geometry_eval import _column_interval_fn, evaluate_v2
+    from ...clustering.page_geometry import PageGeometry
+    from ...core.book import load_book
+    from ...core.spec import page_key
+    from ...products.store import ProductStore
+    from ...steps._warpmap import ColumnMapper
+    import open_guji_cv.steps  # noqa: F401
+    store = ProductStore(Path(ctx.res["products"]))
+    pairs, skipped = [], []
+    with _ws(ctx):
+        for f in sorted(Path(ctx.res["gold"]).glob("samples_current/*.json")):
+            g = PageGeometry.load(f)
+            if ctx.vols and g.book not in ctx.vols:
+                continue
+            if g.coordinate_frame != "raw_page_px@top-left":
+                skipped.append(f"{g.book}:{g.page} 金标不在原图帧")
+                continue
+            wins = store.read(g.book, "column_warp", page_key(int(g.page)), "column_windows")
+            if wins is None:
+                skipped.append(f"{g.book}:{g.page} 缺 column_windows")
+                continue
+            p = load_book(g.book).raw_path(int(g.page))
+            gray = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
+            if gray is None:
+                skipped.append(f"{g.book}:{g.page} 原图缺失")
+                continue
+            if gray.shape[1] != g.image_size["width"] or gray.shape[0] != g.image_size["height"]:
+                skipped.append(f"{g.book}:{g.page} 原图尺寸与金标不符")
+                continue
+            fns = [_column_interval_fn(ColumnMapper(wins.page_size[0], c.left_line.to_vline(), c.right_line.to_vline(),
+                                                    c.top_y, c.bottom_y), c.band, wins.page_size[0])
+                   for c in wins.columns]
+            pairs.append((g, fns, gray))
+    if not pairs:
+        return _fail("page-geometry", ctx, f"0 页可评（产物／原图缺）：{skipped[:5]}")
+    rep = evaluate_v2(pairs)
+    o = rep["overall"]
+    m = {k: v for k, v in o.items() if isinstance(v, (int, float))}
+    m["clean_rate"] = round(o["pages_clean"] / o["n_pages"], 4) if o.get("n_pages") else None
+    m["pages_skipped"] = len(skipped)
+    items = [{"id": f"{g.book}:{g.page}", "ok": r["n_in_col"] == 0}
+             for (g, _, _), r in zip(pairs, rep["pages"])]
+    primary = "clean_rate"
+    return BenchResult("page-geometry", ctx.book, ctx.vols, m, primary, items=items, n=len(items),
+                       reason="；".join(skipped[:5]))
+
+
+_ONLY = lambda path: {BOOK: path}                                    # noqa: E731
+
+register(BenchSpec(
+    id="page-type", title="1a 页型闸门（该切却跳过必须 0）", steps=("page_survey",),
+    owner="CV1", gold=_ONLY("page-type/expected.json"), needs=("gold", "config", "raw"),
+    primary="policy_accuracy", run=_no_run, score=score_pagetype,
+    guards=(Guard("lost_pages", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout",), plan=plan_pt))
+
+register(BenchSpec(
+    id="bottom-border", title="1b 下版框位置（单侧口径，宁下勿上）", steps=("border_detect",),
+    owner="CV1", gold=_ONLY("border-detection/bottom-offset/frozen_current.jsonl"), needs=("gold", "config", "raw"),
+    primary="oneside_ok_rate", run=_no_run, score=score_bottom,
+    guards=(Guard("above_pages", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout",),
+    args={"tol": "下方容差 px（缺省 30）", "slack": "配准误差余量 px（缺省 10）", "rescue": "0＝关跨页先验救援对照", "hard_only": "1＝只跑 bottom_border_hard 子集"},
+    plan=plan_bb))
+
+register(BenchSpec(
+    id="unsupported-layout", title="1a/2 版式未支持闸（正文误判必须 0）", steps=("row_segment_gate",),
+    owner="CV1", gold=_ONLY("page-type/expected.json"), needs=("gold", "config", "products"),
+    primary="body_misfire", run=_no_run, score=score_unsupported, mode="read",
+    guards=(Guard("body_misfire", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout",), plan=plan_pt))
+
+register(BenchSpec(
+    id="page-geometry", title="1b 版面几何（界行不进列带）", steps=("border_detect", "column_warp"),
+    owner="CV1", gold=_ONLY("page-geometry"), needs=("gold", "config", "raw", "products"),
+    primary="clean_rate", run=_no_run, score=score_geometry, mode="read", suites=("layout",), plan=plan_geo))
