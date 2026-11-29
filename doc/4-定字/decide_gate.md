@@ -31,3 +31,8 @@
 ## 量法
 
 `decide-bench/gate_bench.py`：对放错字的检出率（被 fail 或 fail／flag 标出的比例）、对放对格的误报率；按书、按检测项。结果与口径见 ai-team `domain/CV/A24/decide-bench/gate-bench-2026-11-28.md`。
+
+## `carve_pair_admit`（刻形对）为什么缺省关、不放宽（2026-11-29，CV0 定）
+`DecideGateParams.carve_pairs` 缺省空。只查「放行字与证据里另一字同属一对」，抓不到证据里没有那字的格（史記 34 u17914：证据只有「解」、格上是「觧」）。
+放宽成「放行字是刻形对成员且 verdict≠同」会在史記 03／24／34 命中约 1066 格送审；SJ 从中抽 50 格看图，错 0、存疑 1（24 u34721「凡」，已进待审单），错率 0–2%，低于 5% 的线，故**不放宽**，单格由人审补。
+`human_conflict`（有人裁的格终字≠人裁字）自 cv#2149 起是 fail，decide-gate bench 护栏 `human_conflict_cells` 要 0。
