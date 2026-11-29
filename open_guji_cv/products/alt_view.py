@@ -121,9 +121,11 @@ class AltView:
     """`RunContext` 的包装：`product()` 给视图，`image()`／`materialize()` 换字块键。
     每页的 `alt_cols` 读这一页的 align_ref 产物（读不到当没有）。"""
 
-    def __init__(self, ctx):
+    def __init__(self, ctx, inherit_rare: float | None = None):
         self._ctx = ctx
         self._cols: dict[int, frozenset] = {}
+        #: `alt_inherit_rare` 开着时给 IoU 门槛（备选格框与主切法同号格重合 ≥ 它就继承 5-b 候选）；关＝None
+        self._inherit = inherit_rare
 
     def alt_cols(self, page: int) -> frozenset:
         forced = _overridden(self._ctx.book.id, page) if hasattr(self._ctx, "book") else None
@@ -144,7 +146,18 @@ class AltView:
         if kind_id == "align_ref" and getattr(obj, "alt_draft", None) is not None:
             return with_alt_ref(obj, self.alt_cols(page))
         if kind_id in VIEW_KINDS or kind_id in DROP_KINDS:
-            return view(obj, kind_id, self.alt_cols(page))
+            cols = self.alt_cols(page)
+            out = view(obj, kind_id, cols)
+            if self._inherit is not None and kind_id == "rare_candidates" and cols and obj is not None:
+                from .alt_inherit import inherited_ids, rare_with_inherited
+                try:
+                    ids = inherited_ids(self._ctx.product("cells", page), self._ctx.product("glyph_match", page),
+                                        self._inherit)
+                except Exception:              # noqa: BLE001 —— 缺 cells／glyph_match 就当没有可继承的
+                    ids = set()
+                # 备选列的 5-b：主切法记录只留继承格（id 同号），其余格没有
+                out = rare_with_inherited(obj, ids, cols) if ids else out
+            return out
         return obj
 
     def _key(self, kind_id: str, key: str) -> str:

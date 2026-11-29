@@ -45,6 +45,8 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     # 有人裁没绑上、终字≠人裁字的放行格（gate fail human_conflict，2026-11-29 CV0 定要 0）；hits 缺＝旧报告，记 None
     hits = g.get("hits")
     m["human_conflict_cells"] = None if hits is None else sum(sum((c.get("human_conflict") or {}).values()) for c in hits.values())
+    m["human_conflict_unanchored_cells"] = None if hits is None else sum(
+        sum((c.get("human_conflict_unanchored") or {}).values()) for c in hits.values())
     items = []
     tsv = ctx.work / "gate-cells.tsv"
 

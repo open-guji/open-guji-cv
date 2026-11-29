@@ -22,7 +22,8 @@
 | flag | 列 | `col_coord_fallback` | 整列坐标对位退回（附原因） |
 | flag | 列 | `col_alt_cut` | 这列准入后改用备选切法 |
 | flag | 格 | `rare_codepoint` | 放行字≠参校本字，放行字是罕用码位（`form_freq.tsv` 字频 <5），参校本字是它的常用异体形（≥20；边表 variant 或 variants 图） |
-| fail | 格 | `human_conflict` | 有人裁没绑到这格，绑丢的人裁字与放行字不同（有人裁的格终字≠人裁字；2026-11-29 起 fail，原 flag） |
+| fail | 格 | `human_conflict` | 有带 u 锚的人裁没绑到这格，绑丢的人裁字与放行字不同（有人裁的格终字≠人裁字；2026-11-29 起 fail，原 flag） |
+| flag | 格 | `human_conflict_unanchored` | 同上但人裁无 u 锚（`unanchored`，多为错位的旧人裁，不绑是对的）；单列计数，不进护栏 |
 | flag | 格 | `human_unbound` | 有一条人裁没绑到这一格（字相同或没带字） |
 | flag | 格 | `group_without_4d` | 放行字在本书启用的字组（`seed_admit.group_flow`）里，证据里却没有字组判定 |
 
@@ -35,4 +36,4 @@
 ## `carve_pair_admit`（刻形对）为什么缺省关、不放宽（2026-11-29，CV0 定）
 `DecideGateParams.carve_pairs` 缺省空。只查「放行字与证据里另一字同属一对」，抓不到证据里没有那字的格（史記 34 u17914：证据只有「解」、格上是「觧」）。
 放宽成「放行字是刻形对成员且 verdict≠同」会在史記 03／24／34 命中约 1066 格送审；SJ 从中抽 50 格看图，错 0、存疑 1（24 u34721「凡」，已进待审单），错率 0–2%，低于 5% 的线，故**不放宽**，单格由人审补。
-`human_conflict`（有人裁的格终字≠人裁字）自 cv#2149 起是 fail，decide-gate bench 护栏 `human_conflict_cells` 要 0。
+`human_conflict`（有带 u 锚的人裁的格终字≠人裁字）自 cv#2149 起是 fail，decide-gate bench 护栏 `human_conflict_cells` 要 0；无锚旧人裁（`unanchored`）只记 flag `human_conflict_unanchored`，bench 指标 `human_conflict_unanchored_cells` 单列（史記 03 册 212 格，210 个未绑字＝下一格终字，11-29 CV0 定）。

@@ -746,6 +746,10 @@ _WYG_GATE_1129 = ("cut_gate 加写本书级旗档阈值与判官分旗（touchin
                   "7 页（--pages 2,3,17,27,64,99,114,141，有 torch 的切字产物）上与 origin/dev 产物逐字节相同；"
                   "scripts/code_equiv.py check --gate cut_gate，2026-11-29（CV2）")
 
+_CROSS_STOP_1129 = ("cell_shrink 加 inner_frame_cross_stop（缺省关、关时不进参数 dump）：压线笔画只留到线的字侧沿、紧框外扩不越内框线。"
+                    "关着时 cell_shrink 在史記 42 7 页（--pages 2,3,17,27,64,99,114，书配置开着 inner_frame_keep_cross）上与 origin/dev "
+                    "产物逐字节相同；scripts/code_equiv.py check --step cell_shrink，2026-11-29（CV2）")
+
 _RC0917_1129 = ("v0.9.17 补丁线（CV3 11-29，Sheldon 定从 v0.9.16 拉 rc 只带认 temporary 几条）：glyph_analyzer 带入 c8e91c6（认校准表 version／temporary，"
                 "临时表只出 p_tmp）、#2129／#2134（oog_norm 缺省开、缺省值不进参数 dump，表里有 in_rate 才改 p）；near_methods 带入 #2147（临时表改名 "
                 ".calib.tmp.json，没有临时表时读到的表与方法指纹逐字同）。现在中心库、R2 上的校准表都没有 version／temporary／in_rate，也没有 .calib.tmp.json。"
@@ -759,11 +763,62 @@ _VIS_CAP_1129 = ("glyph_vis 加参数 cand_cap（P4，CV3 11-29，CV0 派：按�
 _CLEAN_GROUP_1129 = ('形近字组旧代码清理（CV4 2026-11-29）：删 group_flow_ref_alias（FlowConfig.ref_alias、SeedAdmitParams 字段、group_decision 的别名折叠，全书无人配）与 _human_unbound_pass 之后不可达的 human_unbound 判断（lanes 两处、shapes 两处）；判法与参数一字不动。证据：decide-bench 全套 align_ref→char_decide（人裁关、读 AI 判读缓存），史記 03 small 231 页、殿本 vol01 small 204 页、殿本 vol02＋vol04 large 387 页，基线 dev 8984215（本分支另含其后 dev 的无关改动，文本无冲突）对本分支，char_decide 逐页逐字节相同；GUJI_CORPUS_DRIFT=warn，殿本只本地重放')
 
 
+_ALT_INH_1129 = ("alt_inherit_rare（CV4 2026-11-29，缺省关）：seed_admit 备选那遍可读主切法同号格的 5-b、框重合格放行字冲突的列不加换；AltView 加 inherit_rare 参数缺省 None、_pick_alt_cols 加 same_ids 缺省 None、新参数 alt_inherit_rare／alt_inherit_iou 关时不进 dump："
+                 "脉经第2册 cv0.9.16-c2-g-577c2a-k2-colnone 包（旧备选表，含备选候选页）6,10,17,18,23,25,70 共 7 页 char_decide 与 origin/dev（合入 #2125 后）产物逐字节相同；"
+                 "scripts/code_equiv.py check，2026-11-29")
+
+
+_ALT_INH_0918 = ("alt_inherit_rare（CV4 2026-11-29，缺省关；v0.9.18 补丁线，#2165 原样 cherry-pick，哈希按本线重算）：seed_admit 备选那遍可读主切法同号格的 5-b，新参数关时不进 dump；"
+                 "脉经第2册 cv0.9.16-c2-g-577c2a-k2-colnone 包 6,10,17,18,23,25,70 共 7 页 char_decide 在 rc/v0.9.18（3771c2d3）与 v0.9.17 产物逐字节相同；"
+                 "scripts/code_equiv.py check，完整输出见项目文件 a24/alt-inherit-1129/code_equiv-rc-v0.9.18-2026-11-29.log")
+
+
+_GATE_MISS_1129 = ("cut_gate 加书级漏检补判据（tall_cell_ratio／jiazhu_lone／split_pair_ratio，缺省关、关时不进参数 dump）："
+                   "cell_shrink→cut_gate 在全唐文 053 7 页（--pages 74,76,83,97,129,28,104，有 torch 的切字产物）上与 origin/dev "
+                   "产物逐字节相同；scripts/code_equiv.py check --gate cut_gate，2026-11-29（CV2）")
+
+
+_MEMO_NOSTAMP_1129 = ("cell_shrink._page_memo 列图页戳取不到时（冻结包缺该列图产出步的这一页产物）改按 cells／column_windows 产物 sha＋参数记 render 记忆，"
+                      "原先每个字块重算整页框线线位与整列抽字（decide-bench 史記 03 冷缓存一页约 60 秒，冷缓存单页 147 秒→40 秒）：史記 03 冻结包"
+                      "（cv0.7.59-c10-g23-m2-k25）6,20,21,22,23 五页冷缓存跑 align_ref→char_decide，与 cv 63939f8 比：产物 3051 个文件 sha256 全部相同，"
+                      "char_patch 2069 张逐张相同（只有缓存元数据 _stamps.json 不同）；dev 上随后合入的 #2174 只动缺省关的 inner_frame_cross_stop 分支，"
+                      "记忆键含 repr(params)，不受影响；cells／column_windows 任一戳缺失就不记（GM2 全套审阅提醒），5 页对比在加这条之前做、加后另在 p23 冷缓存复跑确认仍命中记忆（57 秒）；scripts/code_equiv.py check 在本机缺 human_chars 事件解析跑不通，改用 guji exp 新旧两份代码各跑一遍对比，"
+                      "2026-11-29（CV4）")
+
+
 ENTRIES: tuple[Equiv, ...] = (
+    Equiv(module="open_guji_cv.steps.seed_admit",
+          new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
+          old="b229b492cedfbc0c009dd7297002718f839ed9dda5d5ee4f37dd7a7c705a91cb",
+          evidence=_ALT_INH_0918),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="edd62e37a680d105428447cb21db153083c981ebd3ce685cabc87de23cc6a62c",
+          old="d67115b2d285056d99853842d0eb6227760c2388854ff35dd281394a3b210350",
+          evidence=_ALT_INH_0918),
+    Equiv(module="open_guji_cv.steps.seed_admit",
+          new="40816a3e396ab37426bc819e932c455c02220016d967fd01979001e89fa1d3a8",
+          old="70fd0773594d6241a4abbadc462b458450fa5cd3693fe90e50496544ed26bc2e",
+          evidence=_ALT_INH_1129),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="e604ba2b7c83aec19af965f153c71b19fee807128b0df00ab4a472827e2efc4d",
+          old="657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7",
+          evidence=_ALT_INH_1129),
+    Equiv(module="open_guji_cv.steps.seed_admit_altcut",
+          new="86e1f1c7f2936be88844b1dfe78be3f19aee171ffd0ec30e4aa294887f50f37b",
+          old="7586d369fa7828d84a5ea7cc37632047c5cd26a1a86512d4ab29bbd2da659c58",
+          evidence=_ALT_INH_1129),
+    Equiv(module="open_guji_cv.gates.cut_gate",
+          new="c9d767b3cf4c7228343e0e9a60d68a9bda5870f3e8c591cd839e974770e12f0a",
+          old="f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065",
+          evidence=_GATE_MISS_1129),
     Equiv(module="open_guji_cv.gates.cut_gate",
           new="a5860307e7a6d884928e232cf800ea1509e46b0f992ecefb5d15278d89d6163c",
           old="f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065",
           evidence=_WYG_GATE_1129),
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
+          old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
+          evidence=_CROSS_STOP_1129),
     Equiv(module="open_guji_cv.steps.page_survey",
           new="97e54ab117a488a226cb87bf8ecb6e7dcdfc29f810e6b0138e0be0acb526268a",
           old="e3631db3429c6dc5d63ee80f2515de9511641b5c7be582671e68ef1782657c03",
@@ -3384,6 +3439,10 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence="书级开关 big_seal（缺省 False，五个 big_seal* 键缺省不进参数 dump）：detect_seals 默认参数在史記 02／05／40 三册 265 页"
                    "（首叶大印、卷末大印、普通页，隔页抽样＋末 3 页）上与 HEAD 版逐页输出相同，SealDetectParams 默认 dump 与 stain_pages 开 dump 相同；"
                    "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无殿本产物包），请 CV0 审时用殿本页补跑 check；CV1 2026-11-29"),
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
+          old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
+          evidence=_MEMO_NOSTAMP_1129),
 )
 
 

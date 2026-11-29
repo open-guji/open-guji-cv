@@ -56,6 +56,21 @@ from .seed_admit_common import (  # noqa: F401
 )
 
 
+
+_JP_NEW: frozenset | None = None
+
+
+def jp_new_forms() -> frozenset:
+    """日本新字体集（`config/dicts/jp_shinjitai.tsv` 第二列，取自 OpenCC JPVariants）。`follow_ref_variants` 不照录参校本里的新字体：
+    参校本（Kanripo 等）录入时偶把舊字形打成新字体（脉经 SBCK 𨵿→関），照录会把刻本的舊字形改坏（CV0 2026-11-29，MJ 看图）。"""
+    global _JP_NEW
+    if _JP_NEW is None:
+        from pathlib import Path
+        p = Path(__file__).resolve().parents[2] / "config" / "dicts" / "jp_shinjitai.tsv"
+        rows = [ln.split("\t") for ln in p.read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")]
+        _JP_NEW = frozenset(r[1].strip() for r in rows if len(r) >= 2 and r[1].strip() and r[1].strip() != r[0].strip())
+    return _JP_NEW
+
 def rare_ref_decide(*, doubts, guard, verdict, lib_char, lib_top, ref, op, rare_top, are_variants,
                     allow_near_form: bool = False) -> str | None:
     """规则 A（`SeedAdmitParams.rare_ref`）的判据，纯函数（离线评测与线上共用）。→ 放行字（=整理本字）或 None。
@@ -708,6 +723,8 @@ def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, co
                     pass                                   # 就是表里那一形：表路照旧
                 elif not other or other == ref or vmap.semantic(other) != vmap.semantic(ref):
                     continue
+                elif ref in jp_new_forms() and other not in jp_new_forms():
+                    continue                               # 参校字是日本新字体（関），本格是舊字形（𨵿／關）：不照录（MJ 11-29）
                 else:
                     here, via = {ref: other}, "variants"
             d = dmap.get(rec.id)

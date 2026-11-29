@@ -213,13 +213,26 @@ def _big_region_ok(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt,
     return _outside_not_worse(main, alt, col, ref_main, ref_alt, in_main, in_alt)
 
 
+def _same_box_conflicts(main: PageAdmit, alt: PageAdmit, col: int, same_ids) -> int:
+    """`alt_inherit_rare` 的护栏：两遍里框重合的同号格（同一个字）都放行、字却不同的格数。
+    备选那份的框同一个字却放出另一个字（切在邻字的笔画上，如 18:1:14 在→任），整列不换。"""
+    cm, ca = main.column(col), alt.column(col)
+    if cm is None or ca is None:
+        return 0
+    m = {r.id: r for r in cm.chars if r.admit and r.char}
+    return sum(1 for r in ca.chars if r.id in same_ids and r.admit and r.char and r.id in m and m[r.id].char != r.char)
+
+
 def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, chars_main, chars_alt,
-                   require_matched: bool = False, backed_gain: int = 0, note_region: bool = False) -> list[int]:
+                   require_matched: bool = False, backed_gain: int = 0, note_region: bool = False,
+                   same_ids=None) -> list[int]:
     """逐列比两遍准入（错格闸已在 align_ref 剔过候选）：待审少 ≥ `ALT_ADMIT_MIN_GAIN`；与坐标字冲突的放行格不多；
     正文整字格墨高一致（够 `ALT_CV_MIN_CELLS` 格才比）；`ALT_REQUIRE_BACKED` 时有字形背书的放行格也不能少；
     备选首格不能过高（`ALT_FIRST_CELL_MAX`）。"""
     out = []
     for col in cand:
+        if same_ids and _same_box_conflicts(main, alt, col, same_ids):
+            continue                      # alt_inherit_rare 开时：框重合的同号格放行字不一致，不换
         if note_region and (_note_region_ok(main, alt, col, ref_main, ref_alt, chars_main, chars_alt)
                             or _big_region_ok(main, alt, col, ref_main, ref_alt, chars_main, chars_alt)):
             out.append(col)

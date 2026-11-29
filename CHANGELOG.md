@@ -5,6 +5,10 @@
 
 ## [未发版]
 
+- seed_admit `follow_ref_variants`：参校字是日本新字体、本格是它的舊字形时不照录（新表 `config/dicts/jp_shinjitai.tsv`，取自 OpenCC JPVariants，Apache-2.0；CV0 11-29，MJ 看图脉经 𨵿→関 2 格不合刻本）。反向（本格新字体、参校本舊字形，如 収→收）照录。**指纹变更**：seed_admit 起过期（随 #2169 同一版）。脉经 1 A/B #18434 比 #18430：送审 29→29，只回退 1:13:5:17b、1:63:11:10a 两格 関→𨵿。
+- PATCH（11-29，CV2；指纹不变：cell_shrink 新哈希登 code_equiv，史記 42 7 页逐字节同）：`cell_shrink` 加 `inner_frame_cross_stop`（缺省关、关时不进参数 dump）：开 `inner_frame_keep_cross` 的书，压线笔画只留到线的字侧沿，紧框外扩不越过内框线。汉书 30 页 cut-bench 只动 5 个列尾框（线底→线上沿）、2d 翻转 0；Sheldon 2e 审页判错的「罰」「軍」「師」框底收到线上沿。L0。
+- PATCH（11-29，CV2，四期 P4；指纹不变：cut_gate 新哈希登 code_equiv，全唐文 053 7 页逐字节同）：出口闸 `cut_gate` 加三条书级漏检补判据 `tall_cell_ratio`／`jiazhu_lone`／`split_pair_ratio`，缺省关、关时不进参数 dump；开了只加旗不拦（新旗 `cell_tall`、`jiazhu_lone`、`cell_split_pair`）。全唐文 053 cut-gate：检出 0.457→0.771、误报 0.311 不变（好转 11、变坏 0）；殿本 vol01 只开 split_pair：0.643→0.786、变坏 1，只留开关。
+- seed_admit 推法：`script: faithful` 的参校本在 **mid** 档也照录异体（`follow_ref_variants`），原来只有 high／very_high（Sheldon 11-29 定，MBJ 朱楓林集复核；CV0）。**指纹变更**：seed_admit 起过期（标 mid＋faithful 的书参数变，现只有脉经；出过 v0.1 不重跑）。脉经 1 A/B #18429／#18430：送审 29→29，放行字变 13 格，全是照参校本取码位的同字异体（凡→凢、収→收、陰→隂、會→㑹、𨵿→関、幅→愊〔愊愊，脉象〕），无语义改字。
 - PATCH（11-29，CV2）：`scripts/yolo_alt_cells.py` 加 `drop_tail_fragment`：列尾越出版框下沿（row_segment 的 `border_bottom`）、高不到 0.6 倍字距（`period`）的格，框内墨不到 0.25 倍字距就丢，否则能并进上一格（≤1.3 倍）就并（CV4：脉经 02 25:5 第 21 格 3210–3289 伸出下沿 3264，尾部碎墨多出一格，整列判不如主切法）。`gen`、`fix` 都走；读产物改认 `GUJI_PRODUCTS_DIR`。只动脚本与测试，指纹不变。L0。
 - PATCH（11-29，CV2，CV0 定）：`cut-2d` 列全对口径 v2——只比 y（x 单报 `x_iou_mean`），雙行小注半宽格按粗档（≤0.25 字高）算对；旧口径留作 `col_exact_strict`，`cut-gate` 真值仍按旧口径。史記 42 0.8774→0.8903。只动 eval，指纹不变。L0。
 - PATCH（11-29，CV3，CV0 定）：`read-3b-near` 缺省口径改 `near_knn_pick=settle`（旧口径 `vote` 用 `--params` 取），三书基线重发；全唐文 046 组内误判 308→18，史記、殿本不变。前后数记 `doc/bench登记表.md`「口径变更」。只动 eval，指纹不变。L0。
@@ -47,6 +51,21 @@
 - PATCH（L0，各书指纹逐位不变；CV0 2026-11-28，Sheldon 定「三链合成一条默认链」）：`keben_body_v2`、`keben_free`、`modern_body` 三条链并成唯一一条 `guji_default`（`pipelines/guji_default.yaml`），原来的三条链成了它的三个**版式** `layout: grid｜free｜print`，只换 1b–2b 槽位里的步骤。册配置新字段 `layout:`（不进指纹）；不写按旧 `pipeline:`、`seg_set:`、书仓 `code.yaml` 的 `base:`、`edition: modern` 推，缺省 grid（`core/seg_set.layout_of`）。三个旧 id 永久当别名（`guji pipeline keben_body_v2 …`、任务库旧单照跑），也可写 `guji_default@free`；`guji_default` 不带版式时按册推。`default_pipeline_id` 改返回 `guji_default@<版式>`，`Pipeline` 加 `layout`／`ref`，`list_pipelines` 每个版式列一条，run 记录与耗时统计加 `layout` 字段。步骤 id、产物、参数层都不动：`tests/test_guji_default.py` 核旧 id 与新引用加载出的步骤、参数、每步指纹自身部分逐位相同。设计 https://claude.ai/artifact/99ihHT9o84MSKtB59YDWMp ；自由版式接 2c 以后（free_to_cells）是第二期，交 CV2。
 - PATCH（CV2，四大步验收 L4／L5／L10）：切字 benchmark 搬进 `eval/`（`cut_bench` freeze／run／score／gate、`cut_frame`、`cut_ink`）；`cut_bench gate` 量出口闸检出率、误报率；row_segment、cell_shrink 等 7 个切字 Step 显示名改 2a／2d／2e，只改 title、登 code_equiv，产物与指纹不变。
 - PATCH（grid、print 各书 L0：所有已有步骤指纹逐位不变，脚本对 dev 核 grid／print／free 三种册配置每步 `_self_payload` 相同；自由版式幼學 L1：新增 2d′ 以后全部产物；CV2 2026-11-28，默认链第二期）：新步 `free_to_cells`（2d′ 自由版式转标准字格），`guji_default@free` 的 cells 槽改成 `cell_cut`→`free_to_cells`，recognition 槽改用骨架缺省（2e `cell_shrink` 至收尾）。它把 `free_columns`＋`free_cells` 换成标准 `cells`（大字、单行小注各一格位，双行小注右左两行第 i 字配成 a／b，读序照 free）、`column_image`（弯缝逐行平移拉直，与 `cell_cut` 同一套，取自拉正后的页）、`column_windows`（新可选字段 `free_map`，只在非空时落盘；`ColumnMapper.of` 见它走新 `FreeColumnMapper`，经 `layout_blocks.warp` 反算回原图）。套书 `zengguang_youxue` 新缺省 `impl/free/defaults.yaml` 关 `cell_shrink` 的 `frame_guard`／`inner_frame_cut`／`inner_frame_profile`／`seal_flag` 与 `char_decide.occluded_gate`（自由版式没有印章定位，退回的墨点密度判据把密排小注当印）。幼學 yxat 126 页实跑到 char_decide 全通，报告见 PR。文档 `doc/2-切字/自由版式转标准字格.md`；新测 `tests/test_free_to_cells.py`。
+
+## [0.9.19] - 2026-11-29
+
+补丁线＝v0.9.18＋#2169＋#2175（CV0，给脉经第 2 册整册重跑）。
+
+- seed_admit 推法：`script: faithful` 的参校本在 mid 档也照录异体（#2169，Sheldon 11-29 定）。
+- `follow_ref_variants`：参校字是日本新字体、本格是舊字形时不照录（#2175，`config/dicts/jp_shinjitai.tsv` 取自 OpenCC JPVariants，Apache-2.0）。
+- **指纹变更**：seed_admit 起过期（标 mid＋faithful 的书参数变，现只有脉经；其余书只是代码哈希变、缺省输出不变；出过 v0.1 的册不重跑）。脉经 1 A/B：送审 29→29，放行字变 11 格（同字异体按 SBCK 取码位，MJ 看图核过）。
+
+## [0.9.18] - 2026-11-29
+
+PATCH（CV4 2026-11-29，CV0 定）＝v0.9.17＋只带两条：#2166（模型表行）与 #2165（备选列继承 5-b，缺省关）。**不带** dev 上 #2119（4c/4d 缺省开）、#2125、#2135、#2158 等第四步其他改动与 P4 开关（留给 0.10.0）。#2165 从 dev 按本线哈希移植，缺省关时产物逐字节不变，seed_admit／seed_admit_params／seed_admit_altcut 三个模块的新哈希登 code_equiv（本线哈希与 dev 不同）。
+
+- 模型表登记 `glyph_sim_maijing`（脉经本书 5a 相似度 CNN，level book，owner 99k3i35yww）：只加 `model_pack.KINDS`、`config/model-registry.json`、`config/model-provenance.json` 三处表行，不改 Step、不改书配置；R2 已传 `models/glyph_sim_maijing/{model.pt,calib.json}`（CV3 核过 sha，与登记一致）（#2166）。
+- `seed_admit.alt_inherit_rare`／`alt_inherit_iou`（缺省关、关时不进参数 dump）：备选格框与主切法同号格一维 IoU 达标时，备选那遍继承主切法的 5-b 记录；开了以后只**加**换列，框重合的同号格两遍放行字不一致就不加。脉经第 2 册 25:4（肺、脉）用；脉经 36 页 A/B：待审 395→393、放行 8555→8556、0 错放（#2165）。
 
 ## [0.9.17] - 2026-11-29
 
