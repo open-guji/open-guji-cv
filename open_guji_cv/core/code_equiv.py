@@ -3727,6 +3727,9 @@ SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
     ("row_segment", "open_guji_cv.gates.cut_gate"):
         "这条 SPLITS 是 cut_gate 新加 code_dep impl.keben.boundary_net（#2153）登的合项；row_segment 早就列着 boundary_net"
         "（11-26 字间界线判官，经别的 SPLITS 合回 seg_overrides），本来就不含 cut_gate 模块，无可合回（2026-11-29，CV2）",
+    ("cut_gate", "open_guji_cv.feedback.seg_overrides"):
+        "同上反过来：cut_gate 只为判官分旗用 boundary_net（由上面 cut_gate 那条 SPLITS 合回 cut_gate 一项），"
+        "不读人定切分 seg_overrides，无可合回（2026-11-29，CV2）",
 }
 
 
