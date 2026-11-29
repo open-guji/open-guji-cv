@@ -43,7 +43,8 @@ def derive_trust(accuracy: str, script: str = "", form: str = "", by_carving: bo
     - high：`reference_trust: high`（含 ref_lib_coord 那一路）；
     - mid：逐列参校本（form column）开 `ref_lib_coord`；不分行的用不上坐标对位，不开；
     - low／未标：都不开；
-    - 照录参校本异体（`follow_ref_variants`）：very_high/high、`script: faithful`、且本书不按刻形录字（`edge_pair_to` 不是 lib）。"""
+    - 照录参校本异体（`follow_ref_variants`）：mid 及以上、`script: faithful`、且本书不按刻形录字（`edge_pair_to` 不是 lib）。
+      照录只在参校字与机器字同义时起作用，风险看用字是否照录、不看错字率（11-29 MBJ 朱楓林集：关掉约 23 格从刻本字形变错）。"""
     out = {"reference_trust": "none", "ref_lib_coord": False, "follow_ref_variants": False, "ref_topk_follow": False}
     if accuracy == "very_high":
         out.update(reference_trust="very_high", ref_topk_follow=True)
@@ -51,7 +52,7 @@ def derive_trust(accuracy: str, script: str = "", form: str = "", by_carving: bo
         out["reference_trust"] = "high"
     elif accuracy == "mid" and form == "column":
         out["ref_lib_coord"] = True
-    if accuracy in ("very_high", "high") and script == "faithful" and not by_carving:
+    if accuracy in ("very_high", "high", "mid") and script == "faithful" and not by_carving:
         out["follow_ref_variants"] = True
     return out
 

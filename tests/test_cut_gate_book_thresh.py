@@ -59,3 +59,29 @@ def test_judge_flag(monkeypatch):
     assert seen["ys"] == [100, 200]
     assert man.columns[0].flags[0].startswith("cut_judge_low：slot 3")
     assert "judge_net" not in CutGateParams().model_dump() and "judge_min" not in CutGateParams().model_dump()
+
+
+def test_tall_and_lone_jiazhu():
+    """cell_tall／jiazhu_lone（2026-11-29 CV2，全唐文漏检补判据）：缺省不进 dump；开了只加旗。"""
+    import numpy as np
+    d = CutGateParams().model_dump()
+    assert not {"tall_cell_ratio", "jiazhu_lone", "split_pair_ratio"} & set(d)
+    cells = PageCells(page=1, ref_w=50.0, period=100.0, columns=[_col(1, [100, 140, 100]), _col(2, [100, 100, 100])])
+    img = np.full((300, 50), 255, np.uint8)
+    img[220:280, 2:20] = 0          # col 2 第 3 格：左右两列小字、中缝 10px
+    img[220:280, 30:48] = 0
+    man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True),
+                                                                 RowSegmentGateColumn(col=2, admitted=True)])
+    book_flag_thresholds(man, cells, CutGateParams(tall_cell_ratio=1.25, jiazhu_lone=True),
+                         lambda col: img if col == 2 else np.full((340, 50), 255, np.uint8))
+    assert man.columns[0].flags == [man.columns[0].flags[0]] and man.columns[0].flags[0].startswith("cell_tall：最高字格 slot 2")
+    assert man.columns[1].flags[0].startswith("jiazhu_lone：正文字格 slot 3")
+
+
+def test_split_pair():
+    cells = PageCells(page=1, ref_w=50.0, period=100.0, columns=[_col(1, [100, 50, 45, 100]), _col(2, [100, 30, 100, 30])])
+    man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True),
+                                                                 RowSegmentGateColumn(col=2, admitted=True)])
+    book_flag_thresholds(man, cells, CutGateParams(split_pair_ratio=0.6))
+    assert man.columns[0].flags[0].startswith("cell_split_pair：slot 3")
+    assert man.columns[1].flags == []                                                            # 矮格不相邻不旗
