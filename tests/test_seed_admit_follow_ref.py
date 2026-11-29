@@ -110,6 +110,9 @@ class _VM:
 
 
 def _run_v(cells, lib, coord, vm=_VM(), **params):
+    params.setdefault("reference_trust", "high")   # 隠→隱 这类本格新字体只在 high 档以上照录（CV0 11-29）
+    if params["reference_trust"] is None:
+        params.pop("reference_trust")
     p = SeedAdmitParams(db_path="x", follow_ref_variants=True, **params)
     out = _page(cells)
     n = _follow_ref_pass(p, out, _mm(lib), {}, {f"{B}:1:{s}": c for s, c in coord.items()}, {}, vm)
@@ -165,7 +168,7 @@ def test_follow_ref_variants_rev_in_dump_only_when_both_on():
 # —— 书级钩子 follow_ref_hooks.rival_skip（2026-11-13，史記同族第三形不当对手；规则在书仓，这里只测接口）——
 
 def _run_hook(cells, lib, coord, hook, **params):
-    p = SeedAdmitParams(db_path="x", follow_ref_variants=True, **params)
+    p = SeedAdmitParams(db_path="x", follow_ref_variants=True, **{"reference_trust": "high", **params})
     out = _page(cells)
     n = _follow_ref_pass(p, out, _mm(lib), {}, {f"{B}:1:{s}": c for s, c in coord.items()}, {}, _VM(), hook)
     return n, {r.slot: r for r in out[0].chars}
@@ -222,7 +225,7 @@ def test_rival_facts_fields():
 def test_variants_mode_keeps_variant_rank_hook_form():
     """史記 r71（Sheldon 11-16 圗兾凢来 照刻形写）：书级钩子 variant_rank 按刻形放的格，follow_ref 变体遍不再改回整理本形；
     别的通道放的同一种格照旧改。"""
-    p = SeedAdmitParams(db_path="x", follow_ref_variants=True)
+    p = SeedAdmitParams(db_path="x", follow_ref_variants=True, reference_trust="high")
     out = _page({1: {"admit": True, "char": "隠", "channel": "witness3"},
                  2: {"admit": True, "char": "隠", "channel": "witness3"}})
     out[0].chars[0].evidence = {"lane": {"lane": "witness3", "variant_rank": "hook", "variant_from": "隠"}}
@@ -239,8 +242,29 @@ class _VMJ(_VM):
 
 
 def test_variants_mode_skips_japanese_new_form_ref():
-    """参校本录成日本新字体（関）、本格是舊字形（關）：不照录（MJ 2026-11-29 脉经 𨵿→関 看图不合刻本）；反向（収→收）照录。"""
+    """参校字是新字体不照录；本格是新字体、参校本只到 mid 档也不照录（MJ 2026-11-29 脉经看图：𨵿→関、収→收 都不合刻本）；
+    high 档（reference_trust）本格新字体照旧照录（史記 隠→隱）。"""
     n, r = _run_v({1: {"admit": True, "char": "關", "channel": "context"}, 2: {"admit": True, "char": "収", "channel": "context"}},
-                  {}, coord={1: "関", 2: "收"}, vm=_VMJ())
+                  {}, coord={1: "関", 2: "收"}, vm=_VMJ(), reference_trust=None)
     assert r[1].char == "關" and "follow_ref" not in (r[1].evidence or {})
-    assert r[2].char == "收" and r[2].evidence["follow_ref"]["via"] == "variants"
+    assert r[2].char == "収" and "follow_ref" not in (r[2].evidence or {})
+    n, r = _run_v({1: {"admit": True, "char": "關", "channel": "context"}, 2: {"admit": True, "char": "収", "channel": "context"}},
+                  {}, coord={1: "関", 2: "收"}, vm=_VMJ(), reference_trust="high")
+    assert r[1].char == "關" and r[2].char == "收"
+
+
+class _VMS(_VM):
+    FAM = {**_VM.FAM, "雖": "雖", "虽": "雖"}
+
+
+def test_variants_mode_skips_simplified_ref_when_on():
+    """`follow_ref_skip_simplified`（脉经 2:28:11:7a，CV4 11-29，MJ 方案 a）：整理本字是本格字的简体（雖→虽）不照录；缺省关＝照旧照录；繁体整理本（隱）不受影响。"""
+    cells = {1: {"admit": True, "char": "雖", "channel": "match_replace"}, 2: {"admit": True, "char": "隠", "channel": "match_replace"}}
+    n, r = _run_v(cells, {}, coord={1: "虽", 2: "隱"}, vm=_VMS(), follow_ref_skip_simplified=True)
+    assert r[1].char == "雖" and "follow_ref" not in (r[1].evidence or {})
+    assert r[2].char == "隱"
+    n, r = _run_v(cells, {}, coord={1: "虽", 2: "隱"}, vm=_VMS())
+    assert r[1].char == "虽"
+    d = SeedAdmitParams(db_path="x").model_dump()
+    assert "follow_ref_skip_simplified" not in d
+    assert SeedAdmitParams(db_path="x", follow_ref_skip_simplified=True).model_dump()["follow_ref_skip_simplified"] is True

@@ -112,7 +112,16 @@ def test_registry_doc_lists_every_bench_id():
     import re
     from pathlib import Path
     doc = (Path(__file__).resolve().parents[1] / "doc" / "bench登记表.md").read_text(encoding="utf-8")
-    rows = [ln.split("|") for ln in doc.splitlines() if ln.startswith("| ")]
+    # 只读第一张表（登记表本身）；文末「口径变更」等别的表各有各的列
+    rows, started = [], False
+    for ln in doc.splitlines():
+        if ln.startswith("| ") and " bench id " in ln.split("|"):
+            started = True
+        if started:
+            if not ln.startswith("|"):
+                break
+            if ln.startswith("| "):
+                rows.append(ln.split("|"))
     col = rows[0].index(" bench id ")
     listed = {x for r in rows[1:] for x in re.findall(r"`([^`]+)`", r[col])}
     live = {s.id for s in B.all_specs() if not s.deprecated}

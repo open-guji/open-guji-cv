@@ -61,8 +61,10 @@ _JP_NEW: frozenset | None = None
 
 
 def jp_new_forms() -> frozenset:
-    """日本新字体集（`config/dicts/jp_shinjitai.tsv` 第二列，取自 OpenCC JPVariants）。`follow_ref_variants` 不照录参校本里的新字体：
-    参校本（Kanripo 等）录入时偶把舊字形打成新字体（脉经 SBCK 𨵿→関），照录会把刻本的舊字形改坏（CV0 2026-11-29，MJ 看图）。"""
+    """日本新字体集（`config/dicts/jp_shinjitai.tsv` 第二列，取自 OpenCC JPVariants）。`follow_ref_variants` 遇参校字是新字体一律不照录；
+    本格字是新字体、参校本只到 mid 档（没开 `reference_trust`）也不照录：这类对子刻本两形都有、字形库分得开，mid 档参校本录入常归一成
+    一边（脉经 SBCK 把刻本 𨵿 录成 関、刻本 収 录成 收），照录反把对的改坏（CV0 2026-11-29，MJ 看图 6 格）。high／very_high
+    （史記 隠→隱）照旧照录。"""
     global _JP_NEW
     if _JP_NEW is None:
         from pathlib import Path
@@ -70,6 +72,26 @@ def jp_new_forms() -> frozenset:
         rows = [ln.split("\t") for ln in p.read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")]
         _JP_NEW = frozenset(r[1].strip() for r in rows if len(r) >= 2 and r[1].strip() and r[1].strip() != r[0].strip())
     return _JP_NEW
+
+_SIMP: frozenset | None = None
+_SIMP_SRC = frozenset({"cjkvi-simplified", "hydzd", "unihan:kSimplifiedVariant", "unihan:kTraditionalVariant"})
+
+
+def simp_pairs() -> frozenset:
+    """简繁对 `{(繁, 简)}`：`config/hanzi/core/edges.tsv` 里 relation=simp、且至少两个来源（cjkvi-simplified／hydzd／unihan 简繁）都给了的行。
+    `follow_ref_skip_simplified` 用：整理本字是本格字的简体，就不照录（脉经 2:28:11:7a 雖→虽，CV4 2026-11-29，MJ 定方案 a）。"""
+    global _SIMP
+    if _SIMP is None:
+        from pathlib import Path
+        p = Path(__file__).resolve().parents[2] / "config" / "hanzi" / "core" / "edges.tsv"
+        src: dict = {}
+        for ln in p.read_text(encoding="utf-8").splitlines():
+            t = ln.split("\t")
+            if len(t) > 4 and t[2] == "simp" and t[4] in _SIMP_SRC and t[0] != t[1]:
+                src.setdefault((t[0], t[1]), set()).add(t[4])
+        _SIMP = frozenset(k for k, v in src.items() if len(v) >= 2)
+    return _SIMP
+
 
 def rare_ref_decide(*, doubts, guard, verdict, lib_char, lib_top, ref, op, rare_top, are_variants,
                     allow_near_form: bool = False) -> str | None:
@@ -723,8 +745,10 @@ def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, co
                     pass                                   # 就是表里那一形：表路照旧
                 elif not other or other == ref or vmap.semantic(other) != vmap.semantic(ref):
                     continue
-                elif ref in jp_new_forms() and other not in jp_new_forms():
-                    continue                               # 参校字是日本新字体（関），本格是舊字形（𨵿／關）：不照录（MJ 11-29）
+                elif p.follow_ref_skip_simplified and (other, ref) in simp_pairs():
+                    continue                               # 参校字是本格字的简体（虽／雖）：不照录（脉经，CV4 11-29）
+                elif ref in jp_new_forms() or (other in jp_new_forms() and p._rt_rank() < 1):
+                    continue                               # 参校字是新字体（関）一律不照录；本格是新字体（収）、参校本只到 mid 档也不照录（MJ 11-29 看图）
                 else:
                     here, via = {ref: other}, "variants"
             d = dmap.get(rec.id)

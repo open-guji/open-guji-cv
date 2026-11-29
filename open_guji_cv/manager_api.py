@@ -119,6 +119,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "GroupClfTableBackend": ("groups.backends", "GroupClfTableBackend"),
     "JysRuleBackend": ("groups.backends", "JysRuleBackend"),
     "RrImageBackend": ("groups.backends", "RrImageBackend"),
+    "cands_prereq_missing": ("eval.benches.read", "rare_index_missing"),   # land 现算 cands/1 前查 CNN 权重与全字表向量索引（2026-11-29）
     "counts_as_human": ("feedback.events", "counts_as_human"),
     "counts_as_pin": ("feedback.events", "counts_as_pin"),
     "event_level": ("feedback.events", "event_level"),
