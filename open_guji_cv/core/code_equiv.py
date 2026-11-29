@@ -764,7 +764,20 @@ _ALT_INH_1129 = ("alt_inherit_rare（CV4 2026-11-29，缺省关）：seed_admit 
                  "scripts/code_equiv.py check，2026-11-29")
 
 
+_ALT_INH_0918 = ("alt_inherit_rare（CV4 2026-11-29，缺省关；v0.9.18 补丁线，#2165 原样 cherry-pick，哈希按本线重算）：seed_admit 备选那遍可读主切法同号格的 5-b，新参数关时不进 dump；"
+                 "脉经第2册 cv0.9.16-c2-g-577c2a-k2-colnone 包 6,10,17,18,23,25,70 共 7 页 char_decide 在 rc/v0.9.18（3771c2d3）与 v0.9.17 产物逐字节相同；"
+                 "scripts/code_equiv.py check，完整输出见项目文件 a24/alt-inherit-1129/code_equiv-rc-v0.9.18-2026-11-29.log")
+
+
 ENTRIES: tuple[Equiv, ...] = (
+    Equiv(module="open_guji_cv.steps.seed_admit",
+          new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
+          old="b229b492cedfbc0c009dd7297002718f839ed9dda5d5ee4f37dd7a7c705a91cb",
+          evidence=_ALT_INH_0918),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="edd62e37a680d105428447cb21db153083c981ebd3ce685cabc87de23cc6a62c",
+          old="d67115b2d285056d99853842d0eb6227760c2388854ff35dd281394a3b210350",
+          evidence=_ALT_INH_0918),
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="40816a3e396ab37426bc819e932c455c02220016d967fd01979001e89fa1d3a8",
           old="70fd0773594d6241a4abbadc462b458450fa5cd3693fe90e50496544ed26bc2e",
