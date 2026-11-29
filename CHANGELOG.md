@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- MINOR（11-29，CV4，Sheldon／CV0 定缺省关）：字组复核加书级开关 `group_flow_review_img_need`（＋`_channels`、`_abstain`）：对位通道放行的形近组成员字要图像解法同意，否则降审 `group_flow_img_dissent`／`group_flow_img_missing`。缺省空＝关、不进参数 dump；动了 `groups/flow.py`、`seed_admit_groups.py`、`seed_admit_params.py`，seed_admit 指纹会变（需 GM2 全套、code_equiv 另证）。脉经 zy|01:24:11:13 千→干。
 - PATCH（11-29，CV3，bench P4）：3b／3e bench 不再认挂在旧格号上的人裁（`eval_near.drift_src`：unified.jsonl 的 `variant:*`、不带 `~q` 的 `central:*`，S12），这些格退回放行字。殿本 vol04 冻结的 3e 测试集 50 格里 18 格是这种（看图核过：图是 明／尚／間，人裁写 一／圖／自），`read-3e-vis` 殿本答对率 36→62（同一批 50 格、同一份冻结答案，挑格按 `pick` 不变）；`read-3b-near` 殿本 gong 77/78→79/80、men 60→63（都 0 错）；全唐文、史記不变。只动 scripts／eval／tests，指纹不变。L0。
 - PATCH（11-28，CV3，Sheldon 定）：收尾 `oog_norm` 改**缺省开**（书级写 false 关）；缺省值不进参数 dump，没写它的书 params_hash 不变；`merge_cell` 的 `oog` 缺省也改开，`eval_near.py --final-rows` 缺省开（`--no-oog` 关），`read-final` 缺省开（`--arg oog=0` 关）。线上校准表都还没有 `in_rate`，所以当下产物逐字节不变（3b bench 9,614 格逐格同，登 code_equiv）；之后带 `in_rate` 的表推上去才生效，第四步读 p 时组内之和＜1。L0。
 - MINOR（CV4 2026-11-28，Sheldon 当天定 4c／4d 缺省开，验收标准 S6「新小步缺省关」的例外）：**指纹变更：cell_state、group_decision、char_decide 起过期（Sheldon 11-28 定 4c/4d 缺省开）**。`cell_state.enabled`、`group_decision.enabled` 缺省改开，`char_decide` 的 `consumes` 加 `cell_state`、`group_decision`（必需上游，缺产物报错）；删收尾里只为「4c／4d 没跑」准备的内联现算（4c 六探测器现算、4d 字框宽高现算）与参数 `cell_state_read`；3b 看图判法本地兜底、放行格的字组复核入口保留。只重算第四步，结果应不变（史記 03 small、殿本 small／large 逐格相同，见 PR）。测试里 `tests/conftest.py` 自动补两份产物，`@pytest.mark.strict_4cd` 的测缺产物报错。
