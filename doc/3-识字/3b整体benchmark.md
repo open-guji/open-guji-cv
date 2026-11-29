@@ -32,7 +32,7 @@ open-guji-dataset `glyph-near/bench3b/`：
 
 - fit 册的 (正类原始分, 标签) 做保序回归（PAV，段值 `(正例+0.5)/(n+1)`），test 册报 holdout ECE（按册留出）。
 - 至少 30 格、两类各 5 格才出表；不读校准表的方法（book_knn、near_knn）与已有正式表的（cnn_small 宫官）不出。
-- 表是 `near-calib/1` 加 `version`、`temporary: true`、`fit_on`、`holdout`、`in_rate`（`{r, n, r_top, n_top, r_off, n_off}`：拟合册真字落在表能分的字里的比例，按 3a 候选首位在不在这些字里分档，收尾 `oog_norm` 用，见 [收尾产物.md](收尾产物.md)）；放到模型文件旁（`<去 .json>.calib.json`）生效。
+- 表是 `near-calib/1` 加 `version`、`temporary: true`、`fit_on`、`holdout`、`in_rate`（`{r, n, r_top, n_top, r_off, n_off}`：拟合册真字落在表能分的字里的比例，按 3a 候选首位在不在这些字里分档，收尾 `oog_norm` 用，见 [收尾产物.md](收尾产物.md)）；放到模型文件旁（`<去 .json>.calib.tmp.json`，模型目录里是 `calib.tmp.json`）生效：11-29 起临时表只用这个名字（CV0 批），cv ≤0.9.16 只读 `.calib.json`、不认 `temporary`，读不到它；新 cv 没有正式表时读临时表、一律当 temporary（只出 p_tmp）。`--fit-calib` 写的就是这个名字；`--calib-dir` 先找 `.calib.tmp.json`、再找旧名（11-28 冻结的 calib-tmp 是旧名）。
   收尾 `glyph_analyzer` 见 `temporary` 只写 `near[组].p_tmp`／`p_tmp_src`（`near:方法:组@版本~tmp`），
   **不进 `cands[].p`、`p_src`**——只给排序展示，不用于自动放行（Sheldon 11-28）。
 - 放上线＝推到本书中心库 `config/groups/` 模型文件旁（改了模型目录指纹，3b 与收尾过期），要 Sheldon 批。
