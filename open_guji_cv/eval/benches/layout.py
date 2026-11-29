@@ -93,6 +93,9 @@ def _run_layout(ctx: BenchCtx, plan: dict) -> Path:
         (ctx.work / f"run-{vol}.log").write_text(r.stdout + "\n" + r.stderr, encoding="utf-8")
         if r.returncode:
             raise RuntimeError(f"{vol} 版面跑失败（日志 {ctx.work}/run-{vol}.log）：{r.stderr[-500:]}")
+    if ctx.args.get("keep"):                                 # 排查用：把现跑产物留一份（`--arg keep=<目录>`）
+        import shutil
+        shutil.copytree(pred / "products", ctx.args["keep"], dirs_exist_ok=True)
     return pred
 
 
@@ -105,6 +108,7 @@ def run_layout(ctx: BenchCtx) -> Path:
 def score_layout(ctx: BenchCtx, pred: Path) -> BenchResult:
     products = pred / "products"
     per, items, missing = [], [], []
+    blank_skips, real_wrong_skips = [], []
     for it in _items(ctx.res["gold"], ctx.book, ctx.vols):
         a = it["anchor"]
         key = f"{a['book']}:{a['page']}"
@@ -119,9 +123,14 @@ def score_layout(ctx: BenchCtx, pred: Path) -> BenchResult:
         p95 = v.get("line_p95", [])
         miss = v.get("n_gold", 0) - v.get("n_matched", 0)
         pol = r.get("policy") or {}
-        items.append({"id": key, "ok": miss == 0 and not any(x > 5 for x in p95) and not pol.get("wrong_skip"),
+        blank_skip = bool(pol.get("wrong_skip")) and (it["expected"].get("page_type") == "blank")
+        if blank_skip:                                       # 金标空白页被闸按封面跳过：没有字可丢，不算「该切却跳过」
+            blank_skips.append(key)
+        elif pol.get("wrong_skip"):
+            real_wrong_skips.append(key)
+        items.append({"id": key, "ok": miss == 0 and not any(x > 5 for x in p95) and not (pol.get("wrong_skip") and not blank_skip),
                       "lines_missed": miss, "lines_gt5": sum(x > 5 for x in p95),
-                      "p95_max": round(max(p95), 1) if p95 else None, "wrong_skip": bool(pol.get("wrong_skip"))})
+                      "p95_max": round(max(p95), 1) if p95 else None, "wrong_skip": bool(pol.get("wrong_skip")) and not blank_skip, "blank_skipped": blank_skip})
     if not per:
         return BenchResult("layout", ctx.book, ctx.vols, {}, "line_ok_rate", items=items, status="failed",
                            reason=f"金标页都没有产物：{missing[:5]}")
@@ -138,7 +147,7 @@ def score_layout(ctx: BenchCtx, pred: Path) -> BenchResult:
          "top_frame_p95_px": (a.get("top_frame_px") or {}).get("p95"),
          "bottom_frame_p95_px": (a.get("bottom_frame_px") or {}).get("p95"),
          "frame_kind_acc": fr.get("kind_acc"), "n_cols_acc": a.get("n_cols_acc"),
-         "policy_acc": pol.get("acc"), "wrong_skip": pol.get("wrong_skip", 0), "wrong_keep": pol.get("wrong_keep", 0),
+         "policy_acc": pol.get("acc"), "wrong_skip": len(real_wrong_skips), "blank_skipped": len(blank_skips), "wrong_keep": pol.get("wrong_keep", 0),
          "pages": a["pages"], "pages_missing": len(missing), "worst": a["worst"]}
     return BenchResult("layout", ctx.book, ctx.vols, m, "line_ok_rate", items=items, n=len(items))
 
@@ -194,7 +203,7 @@ register(BenchSpec(
     id="layout", title="1b 版框界行（界行偏差、框、列数、页型）", steps=("border_detect", "border_detect_gate"),
     owner="CV1", gold=_G, needs=("gold", "config", "code", "raw"), primary="line_ok_rate",
     run=run_layout, score=score_layout, guards=(Guard("wrong_skip", "max", 0), Guard("flip_worse", "max", 0)),
-    suites=("layout",), args={"pipeline": "管线（缺省 guji_default）"}, plan=plan_layout))
+    suites=("layout",), args={"pipeline": "管线（缺省 guji_default）", "keep": "排查用：把现跑产物拷到这个目录"}, plan=plan_layout))
 
 register(BenchSpec(
     id="page-survey", title="1a 页面预检（尺寸异常页）", steps=("page_survey",),
