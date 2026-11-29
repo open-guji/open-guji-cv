@@ -219,6 +219,10 @@ def _lattice_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     split = _lattice_split(ctx)
     S = _lattice_mod(ds)
     items = [r for r in _lattice_items(ds, short, split) if str(r["vol"]) in ctx.vols]
+    miss = sorted({f'{r["vol"]}:{r["page"]}' for r in items
+                   if not (_products(pred) / str(r["vol"]) / "row_segment" / f'p{int(r["page"]):04d}.json').exists()})
+    if miss:          # 切字整页失败（如缺 torch）时少打的列不能当没这些列，否则出个 n=2 的「ok」（2026-11-29 实遇）
+        raise RuntimeError(f"cut-lattice：{len(miss)} 页没有 row_segment 产物（{', '.join(miss[:5])}…），切字没跑全，见 run 日志")
     res = S.run(items, _products(pred), [short], "all", S._polys())
     a = S.summary(res).get("all") or {}
     n = a.get("cols", 0)

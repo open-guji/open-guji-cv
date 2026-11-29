@@ -3,6 +3,8 @@
 每个小步一行，标准见 [验收标准.md](验收标准.md) S11、S12、B4。各线负责填自己的行、改了就更新；「住处」不是 cv `eval/` 或 manager 评测器的，算待搬（S11）。
 2026-11-28 CV0 按审查时的现状起表，空格＝没有。2 切字各行 11-28 由 CV2 更新（脚本搬进 cv `eval/`，用法见 [2-切字/README.md](2-切字/README.md)「benchmark」）；同日接进统一接口 `guji bench`（cv `eval/benches/cut*.py`），史記跑通、数与基线逐项相同。旧切分集里跑不起的 page_crop、crop_margin、left_cut、right_cut、row_boundaries 与 border-detection/column-split 登记 deprecated（`eval/benches/cut_legacy.py`）。
 
+**切字 bench 要装 torch**（2026-11-29 CV2）：`row_segment` 的切点裁判（`cut_judge=unet`）没 torch 会悄悄退回旧规则。11-28 发的切字基线是在没装 torch 的会话里跑的（当时 bench 带 `--allow-missing-deps`），比生产低（史記 cut-2d 列全对 0.819，装了 torch 0.877），作废重发；起切字 bench 不再放行缺依赖，缺 torch 直接报 failed。
+
 | 小步 | Step id | bench id | 负责 | bench（命令或脚本） | 住处 | 主指标 | 护栏（必须为 0／不增） | 测试集（dataset 分片） | 覆盖的书 | 基线报告 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1a 页面预检 | `page_survey`、`invert_detect` | `page-survey`、`page-type`、`unsupported-layout` | CV1 | `guji bench run page-survey --book <书id>`（尺寸判据；旧口径 `python -m open_guji_cv.eval.survey_bench`；页型 `page-type`、版式未支持闸 `unsupported-layout` 11-28 起原生，只有殿本金标；反色带暂无） | cv `eval/` | 异常页召回、精确率、形态对率 | 正常页判异常（false_alarm）=0 | page-survey（种子，rule 快照，待人核）；page-type | 殿本、史記、全唐文、脈經（样本尺寸表） | [doc/1-版面/基线报告.md](1-版面/基线报告.md) 第三节 |

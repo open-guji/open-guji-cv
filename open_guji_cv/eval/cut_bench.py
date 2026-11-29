@@ -177,7 +177,7 @@ def run(a) -> None:
     for vol, v in meta["vols"].items():
         cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", a.pipeline, vol, "-w", str(work / "ws"),
                "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, v["pages"])), "--force",
-               "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "cut-bench", "--allow-missing-deps"]
+               "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "cut-bench"]
         if a.params:
             cmd += ["--params", a.params]
         r = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
