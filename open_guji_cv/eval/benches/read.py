@@ -652,8 +652,10 @@ def _vis_answers(ctx: BenchCtx, cells: list[dict]) -> tuple[dict, dict]:
 
 
 def vis_minimal(rows: list[dict]) -> list[dict]:
-    """触发格 → 最小测试集：有真字标签的，人裁优先、再按 id，取前 `VIS_MIN_PER_BOOK` 个（按 id 排回）。"""
-    lab = sorted((x for x in rows if x.get("truth")), key=lambda x: (not x["gold"], x["id"]))
+    """触发格 → 最小测试集：有真字标签的，人裁优先、再按 id，取前 `VIS_MIN_PER_BOOK` 个（按 id 排回）。
+    「人裁优先」按 `pick`（挂了任何人裁，含会漂移的旧格号人裁）挑，跟 11-28 冻结答案时同一批格；真字按 `truth`
+    （旧格号人裁已退回放行字，见 `eval_near.drift_src`）。老 rows 没有 `pick` 时用 `gold`。"""
+    lab = sorted((x for x in rows if x.get("truth")), key=lambda x: (not x.get("pick", x["gold"]), x["id"]))
     return sorted(lab[:VIS_MIN_PER_BOOK], key=lambda x: x["id"])
 
 

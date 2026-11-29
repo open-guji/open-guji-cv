@@ -104,10 +104,25 @@ def calib_path(rel: str, root: Path) -> Path:
 
 # ───────────────────────── 标签 ─────────────────────────
 
+def drift_src(src: str | None) -> bool:
+    """这条人裁是不是按旧切分格号挂上的（S12，会漂移）：dataset `char-groups/labels/unified.jsonl` 里
+    `variant:*`（没事件、没框）和不带 `~q` 的 `central:*`（没经 cellvotes rebase 换到现格）只按「册:页:列:格」对，
+    切分改过以后多半落到别的字上——殿本 vol04 冻结的 3e 测试集 50 格里 18 格是这种，字块图和人裁字明显不是一个字
+    （CV3 11-29 看图核过）；CV4 量 vol01 漂移 98%。这种当没有人裁，退回放行字。"""
+    s = str(src or "")
+    return s.startswith("unified.jsonl:variant") or (s.startswith("unified.jsonl:central") and "~q" not in s)
+
+
+def gold_of(lab: dict) -> str | None:
+    """格的人裁字；挂在会漂移的旧格号上的不算（见 `drift_src`）。"""
+    g = (lab or {}).get("gold_char")
+    return None if not g or drift_src((lab or {}).get("src")) else g
+
+
 def truth(cell: dict, circular: set, gold_only: bool = False) -> str | None:
-    """这一格的真字：人裁优先（`gold_char`）；否则放行字（去掉 3b 方法自己的放行通道，免得循环）。"""
+    """这一格的真字：人裁优先（`gold_char`，会漂移的旧格号人裁不算）；否则放行字（去掉 3b 方法自己的放行通道，免得循环）。"""
     lab = cell.get("label") or {}
-    if lab.get("gold_char"):
+    if gold_of(lab):
         return lab["gold_char"]
     if gold_only:
         return None
@@ -371,7 +386,7 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
                     t = truth(c, circular)
                     a1 = c["a"]["char"] or (c["a"]["cands"][0][0] if c["a"]["cands"] else None)
                     row = {"id": c["id"], "cell": c, "how": how_of.get(c["id"]), "truth": t,
-                           "gold": bool((c.get("label") or {}).get("gold_char")),
+                           "gold": bool(gold_of(c.get("label") or {})),
                            "out": o, "pick": pk, "abstain": ab, "a1": a1, "universe": mem, "mf": mf,
                            "in_scope": t is not None and (gid == GUARD_GROUP or canon(t, mf) in mem)}
                     (fit_rows if vs["role"] == "fit" else test_rows)[(gid, name)].append(row)
@@ -670,7 +685,7 @@ def final_rows(bk: str, st: dict, circular: set, oog: bool = True) -> list[dict]
                             "ok": canon(best, mf) == ct, "in_scope": scope.get(gid, False)})
         p_gid = next((gid for gid, g in fr.near.items() if g.get("p") and g.get("p_src") == fr.p_src), None)
         lab = c.get("label") or {}
-        out.append({"id": f"{bk}:{cid}", "truth": t, "gold": bool(lab.get("gold_char")), "channel": lab.get("channel"),
+        out.append({"id": f"{bk}:{cid}", "truth": t, "gold": bool(gold_of(lab)), "channel": lab.get("channel"),
                     "top1": top.char if top else None, "rank": rank, "groups": sorted(gs),
                     "p": None if p is None else float(p), "p_src": fr.p_src or None,
                     "ok_p": None if p is None else canon(top.char, mf) == ct,
@@ -681,7 +696,7 @@ def final_rows(bk: str, st: dict, circular: set, oog: bool = True) -> list[dict]
 
 def vis_rows(bk: str, st: dict, root: Path) -> list[dict]:
     """test 册：3b 方法输出＋3a 冻结记录 → 3e `glyph_vis.cell_trigger`（缺省参数：缺省可问组、缺省阈值），触发了的格每格一行：
-    `{id, groups, trigger, cands, truth, gold, in_cands, img}`；`img` 是冻结的 char_patch（相对 `root`），`truth` 同 `truth()`。
+    `{id, groups, trigger, cands, truth, gold, pick, in_cands, img}`（`pick`＝挂了任何人裁，含会漂移的旧格号人裁，只给 3e 最小测试集挑格用，挑法不变、冻结答案照用）；`img` 是冻结的 char_patch（相对 `root`），`truth` 同 `truth()`。
     另加一行 `{"_n_cells": 本册格数}` 给每千格触发量做分母。"""
     from types import SimpleNamespace as NS
 
@@ -710,7 +725,8 @@ def vis_rows(bk: str, st: dict, root: Path) -> list[dict]:
         tr = r0["truth"]
         fold = dict((gspecs.get(t["group"]) or {}).get("fold") or {})
         out.append({"id": f"{bk}:{cid}", "groups": t["groups"], "trigger": t["trigger"], "cands": t["cands"],
-                    "truth": tr, "gold": r0["gold"], "img": (c.get("img") or {}).get("p"),
+                    "truth": tr, "gold": r0["gold"], "pick": bool((c.get("label") or {}).get("gold_char")),
+                    "img": (c.get("img") or {}).get("p"),
                     "in_cands": None if tr is None else canon(tr, fold) in {canon(x, fold) for x in t["cands"]}})
     out.append({"_n_cells": st.get("n_test_cells"), "_groups": sorted(allowed & set(gspecs))})
     return out
