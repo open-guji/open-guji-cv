@@ -3463,6 +3463,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new="c1fa5cd232c7f0cac1c21751ff6643d964043b707e434ca157c93ca513829bc4",
           old="9c87343c5fac6576315fea28076bbb41912f946d682ab335e4ac32aba66bc991",
           evidence="char_decide 在 脉经 1 的 16 页（--pages 5,10,16,17,20,23,24,25,34,37,40,41,50,53,57,58）上与 origin/dev(c8987d69) 产物逐字节相同；follow_ref_skip_simplified 缺省关（CV4 2026-11-29）"),
+    Equiv(module="open_guji_cv.steps.border_detect",
+          new="1d254bde227eaa927582e4af3929aad5a27ac35743dbbc6ececcccc5a03d7b46",
+          old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
+          evidence="border_detect 在 史記 05 的 5 页（--pages 3,8,58,10,14）上与 origin/dev 产物逐字节相同；frame_declared 缺省不写（CV1 2026-11-29）"),
 )
 
 
