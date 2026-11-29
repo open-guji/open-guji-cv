@@ -395,3 +395,21 @@ def seed_admit_switches_off():
         for k, (d, f) in saved.items():
             P.model_fields[k].default, P.model_fields[k].default_factory = d, f
         P.model_rebuild(force=True)
+
+
+@pytest.fixture(autouse=True)
+def _auto_4cd_products(request, monkeypatch):
+    """收尾 `char_decide` 的必需上游 4c `cell_state`、4d `group_decision`（2026-11-28 缺省开，缺产物报错）。
+
+    绝大多数收尾单元测试只造 glyph_match／align_ref／char_index 就直接跑收尾；这里在**测试里**把缺的这两份产物
+    按真步骤现算补上（等价于从前收尾内联现算，测的语义不变）。要测「缺了报错」的测试加 `@pytest.mark.strict_4cd`。"""
+    if request.node.get_closest_marker("strict_4cd"):
+        return
+    from open_guji_cv.core.step import STEPS, RunContext
+    orig = RunContext.product
+
+    def product(self, kind_id, page):
+        if kind_id in ("cell_state", "group_decision") and not self.has_product(kind_id, page):
+            return STEPS[kind_id].run_page(self, page)[kind_id]
+        return orig(self, kind_id, page)
+    monkeypatch.setattr(RunContext, "product", product)

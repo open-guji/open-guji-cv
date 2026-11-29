@@ -1,5 +1,12 @@
 # rr 入人八（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 人入八；类型 **不同义**（`near`）；归 `GROUPS`。
+> 3b 看图方法 `handling.methods`：**rr_shape flow_shape flow_solver.ids flow_solver.rr_img pair_clf**；文意 开、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ctx→rr_img→ids`（combine=agree）。
+> 处理方式备注：入人八：第四步 _rr_shape_pass 搬进 3b（cv #2000）；5a.2 字组看图判法 flow_shape（结构拆分 A4）
+<!-- /登记表块 -->
+
 ## 字形差别
 入 人 八 都是两笔，差在交接位置与出头。
 

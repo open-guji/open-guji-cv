@@ -1,5 +1,11 @@
 # bie 別别（同义；与 刖則所冊 形近）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 別别；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape flow_solver.ids pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 別 别：左上 刀／力。码位 `别: 別`（真归一）。
 难点是 **刖**（左 月）与 則 所 冊：字形库在 0.99 一档里分不开（整理本作 別、库首位 刖 0.994、別 0.993），送审。

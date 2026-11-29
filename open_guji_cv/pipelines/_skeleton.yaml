@@ -29,8 +29,8 @@ slots:
     - align_ref          # 4a 参照对位（原 Step5-d）：文本证据一路，四路互相独立，排在 context_decide 之前（needs=corpus）
     - context_decide     # 4b 上下文（门槛一路）（原 Step6）：库候选 + 上下文 → 门槛化定字（needs=corpus）
     - context_rank       # 按上下文排序（2026-11-27，CV3；4b 上下文的填空一路）：候选按「图像分＋w·填空分」重排给卡片用，只排序不放行，缺省关（enabled）
-    - cell_state         # 4c 格况（2026-11-28，CV4 P3b）：印章／遮挡／切坏／墨点等不看放行状态的证据，收尾读它；缺省关（enabled）
-    - group_decision     # 4d 字组（2026-11-28，CV4 P3c）：字组入口归属、3b 看图判法快照、字框宽高比等原料，收尾读它；缺省关（enabled）
+    - cell_state         # 4c 格况（2026-11-28，CV4 P3b）：印章／遮挡／切坏／墨点等不看放行状态的证据，收尾必需上游；缺省开（enabled，2026-11-28 Sheldon 定）
+    - group_decision     # 4d 字组（2026-11-28，CV4 P3c）：字组入口归属、3b 看图判法快照、字框宽高比等原料，收尾必需上游；缺省开（enabled，2026-11-28 Sheldon 定）
     - char_decide        # 收尾 char_decide（原 seed_admit／Step7，2026-11-28 改名）：放行／送审与原因；十条通道 → 自动进库 / 落回人审（needs=db；进库本身走 Event）
 required: [layout, columns, cells]
 # 四大步（2026-11-22 用户定，原九步里的 Step0–7 并成四步；Step8 入库、Step9 排版输出移到 guji-manager）。

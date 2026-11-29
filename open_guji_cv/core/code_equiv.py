@@ -724,6 +724,18 @@ _READ3C_1128 = ('read_3c 开关（第四步名次类读口 5-b↔3c，缺省关�
 
 _SOLO5B_3C_1128 = ('solo_5b_cov 并入 read_3c（按图首位读 3c 余弦首位；read_3c 缺省关、关时不进参数 dump、solo_5b_decide 判据不变）：殿本 vol01 small 54 页（--pages 1,4,7,…,194 每三页取一，align_ref→char_decide，GUJI_CORPUS_DRIFT=warn）任务库 #18366（新 cv 39829f8）对 #18352（旧 dev cb53bcf；#2079 关时与 cb53bcf 逐字节同已证）align_ref／context_decide／seed_admit／char_decide／decide_gate 产物逐页 sha256 全同（A7 后半 1/5，CV4 2026-11-28）')
 
+_OOG_ON_1128 = ("glyph_analyzer oog_norm 改缺省开（Sheldon 11-28 定；缺省值不进参数 dump）、merge_cell 的 oog 缺省改 True：只在校准表带 in_rate 时改 p，"
+                "11-28 中心库与 R2 上的校准表都没有 in_rate，所以产物不变。证据：3b bench 冻结册（全唐文／史記／殿本 test＋fit）被触发的 9,614 格，"
+                "origin/dev 83528d0b 起的 dev 与本改动各跑一遍产线 merge_cell（用数据目录里不带 in_rate 的校准表），FinalRec JSON 逐格 sha256 全同，2026-11-28（CV3）")
+_OOG_1128 = ("glyph_analyzer 加书级参数 oog_norm（P4 连组外一起归一；缺省 False、关着不进参数 dump）：merge_cell 多一个 oog 参数缺省 False，"
+             "只在 oog 真时调新函数 _oog_scale；关着时不进新分支。证据：3b bench 冻结册（dataset glyph-near/bench3b，全唐文／史記／殿本 test＋fit 册）"
+             "被触发的 9,614 格，origin/dev 573aa43f 与本改动各跑一遍产线 merge_cell（带临时校准表，表里有 in_rate），FinalRec JSON 逐格 sha256 全同；"
+             "没在真书产物上跑 scripts/code_equiv.py check（本机无 glyph_analyzer 上游产物），2026-11-28（CV3）")
+_FLOW_SOLVER_1128 = ('4d 清理（CV3 2026-11-28，CV4 提议）：3b 加 flow_solver.<解法>（group_flow 只看图的解法 ids／bars／yr_bars／ss_bars／rr_img 逐个包成 3b 方法，缺省没有书配置用它）。near_methods 包根只多 import 一个模块、METHODS 并进五个新名字，已有方法的代码一字不动；四步（glyph_near、glyph_analyzer、glyph_vis、group_decision）只在 code_deps 里 near_methods 那串后加 near_methods.flow_solver，运行逻辑不变——没配 flow_solver.* 的书产物逐字节不变按构造成立；near_methods 经 SPLITS（块表加 flow_solver）合回旧哈希，37 步 code_hash 与 origin/dev 逐位相同')
+
+_HANDLING_READ_1128 = ("收尾 char_decide 加缺省关开关 seed_admit.handling_read（按 4d group_decision.handling 快照选证据，字组流程各遍加 gate 参数缺省 None、groups.flow 加 skip_solvers 缺省空）：史記 03 本地冻结包上游（含 4c／4d 产物）14 页（1,5,10,20,40,60,80,100,120,140,160,180,200,220）char_decide 与 origin/dev 228a122 产物逐字节相同；另 decide-bench small／large（史記 03／01／02、殿本 vol01／02／04）833 页 handling_read 开与关全产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-11-28（CV4）")
+
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.page_survey",
           new="97e54ab117a488a226cb87bf8ecb6e7dcdfc29f810e6b0138e0be0acb526268a",
@@ -3238,6 +3250,51 @@ ENTRIES: tuple[Equiv, ...] = (
           new="54ec1d52990afe1dab72d3bf583cbb773ecb1b9aa9f9530e0ee8d45a795e3036",
           old="c3744c75872b13cf3fbbc21c150125afdbc4b1857a2bdd35c5126863813d9e77",
           evidence=_SOLO5B_3C_1128),
+    # 4d 清理：3b 加 flow_solver.<解法>（CV3 2026-11-28），见 _FLOW_SOLVER_1128
+    Equiv(module='open_guji_cv.groups.near_methods',
+          new='33581b052092d5fba754e92d857325ab1309dea6c844916e79d09a9052ee147c',
+          old='3bea586c86d2cfc3cf771d4540078d97d37f3444781f4fa07722d477051ff311',
+          evidence=_FLOW_SOLVER_1128),
+    Equiv(module='open_guji_cv.steps.glyph_near',
+          new='b4c7c4c94b8626bdfb439c271385a7fc872b12b404539bc07fbd162bb3229d3d',
+          old='b9d0bdaae510d0867217f0b9a4f39fd1e41a55d6c8138379f417066645cd3ae6',
+          evidence=_FLOW_SOLVER_1128),
+    Equiv(module='open_guji_cv.steps.glyph_analyzer',
+          new='b1c55be7c11f7cd372b15ab2edf05c0644528e0e0c5eaabc75c594cc5544fe51',
+          old='8b183226d9cf4e1e654a93ca870e3693b75fe7e0238a4ce34ca309e93aee4b5a',
+          evidence=_FLOW_SOLVER_1128),
+    Equiv(module='open_guji_cv.steps.glyph_vis',
+          new='b817fa8098086dbab8c698c38f716117a379124fee3645dae2e7799524f52ca8',
+          old='9b02962b10247767e7bf45803f8ea9c730d4ff959e942fa922de1913ae5d38c8',
+          evidence=_FLOW_SOLVER_1128),
+    Equiv(module='open_guji_cv.steps.group_decision',
+          new='abec737b29317dfa090d85072e50f10bc2b04b95ab2001bb1aa6054fee15c3f4',
+          old='597765c80f3dc7b11ff370aafe9145700e36a658f6c767d44821c6956de84e23',
+          evidence=_FLOW_SOLVER_1128),
+    Equiv(module='open_guji_cv.steps.glyph_analyzer',
+          new='53cd126b147700f72f56dc83a5311a018c9c8c0c38dfa3a2ba371967439ed0e1',
+          old='b1c55be7c11f7cd372b15ab2edf05c0644528e0e0c5eaabc75c594cc5544fe51',
+          evidence=_OOG_1128),
+    Equiv(module="open_guji_cv.steps.seed_admit",
+          new="6c39b2969d2cd959d48c9643fc5f2bafc87335739b24eff9f0e9f71a891fbe3c",
+          old="8c27ee38db90dcc7cee759d6547e56bbe467881606c3e933b204ed32376aa6bb",
+          evidence=_HANDLING_READ_1128),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="66f2bf896f106f90265efbca02e5f7785850147b9c5fec747e784335ce9f3e4f",
+          old="e271f507dec2b0805ace53e8035649cf24d346726ca720d2a9d027f70a6fefe8",
+          evidence=_HANDLING_READ_1128),
+    Equiv(module="open_guji_cv.steps.seed_admit_groups",
+          new="2816872bd4d97eca26ad49b7448fcd3091d85b1e93e2b8c526403c489cd51acb",
+          old="2c62a4ea5e42bc259ed4bb687428185025075205266576abf278c1db6671265a",
+          evidence=_HANDLING_READ_1128),
+    Equiv(module="open_guji_cv.groups.flow",
+          new="c3caf76b3a382025505df5b95cfb88f5168d88e03e5bc5af4295a2dff13070a9",
+          old="b6ae0679d9b0386810e0e2a144e6d8a3624023cb37c34fd13c706a7d82cc3c9e",
+          evidence=_HANDLING_READ_1128),
+    Equiv(module='open_guji_cv.steps.glyph_analyzer',
+          new='a450c14406875f89232785bac38a39dfa3f7f3bd376d08143a824e8e54ee0219',
+          old='53cd126b147700f72f56dc83a5311a018c9c8c0c38dfa3a2ba371967439ed0e1',
+          evidence=_OOG_ON_1128),
 )
 
 
@@ -3322,7 +3379,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("open_guji_cv.groups.near_methods.near_knn", "6ee37e47c9375d1e9b25b0a820d2b9f950f434cb758e8699b52368c984c61708"),
         ("open_guji_cv.groups.near_methods.stroke_veto", "f86ddb4452ba68b5a5f38116ddb398c24b1620575272617433ec63d61ce8eeab"),
         ("open_guji_cv.groups.near_methods.flow_shape", "ad7e2fa8747a6baf3d345f3e18a5f10fec7ab27fc3f3e3c804200fa0b7dfa8bb"),
-        ("open_guji_cv.groups.near_methods.pair_clf", "b0f0fe6719e48640ecaf3381df99d5156275205b3bf38ca8237056783bfd3045"),)),
+        ("open_guji_cv.groups.near_methods.pair_clf", "b0f0fe6719e48640ecaf3381df99d5156275205b3bf38ca8237056783bfd3045"),
+        # 4d 清理（CV3 2026-11-28）：新加的 flow_solver 一块（flow_solver.<解法> 五个方法），没书配它时不影响产物，见 _FLOW_SOLVER_1128
+        ("open_guji_cv.groups.near_methods.flow_solver", "1333d6a2b845a4b8a784ef6311367966cfd1901748d0ab80f7134f481345b4cb"),)),
     # 2026-11-28 vis3 影子（CV4，cv #2042）：seed_admit 新加 code_dep seed_admit_vis3（缺省关的影子读口，只写 evidence.vis3_shadow），
     # 同时 seed_admit_params 加缺省 false 的 vis3_shadow（不进参数 dump）。两块都还是这一版时合回 seed_admit_params 一项，指纹不变；
     # 证据同上面 seed_admit 那条 Equiv（char_decide 殿本 vol01 3 页与 origin/dev 逐字节相同）。

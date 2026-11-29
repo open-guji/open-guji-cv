@@ -1,5 +1,12 @@
 # jys 己已巳（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 己已巳；类型 **不同义**（`near`）；归 `GROUPS`。
+> 3b 看图方法 `handling.methods`：**—（不做字形区分）**；文意 开、宽高 关、action `evidence`、门槛 —。
+> 第四步 group_flow 方法数组：`ctx`（combine=agree）。
+> 处理方式备注：己已巳：Sheldon 11-27 定只做文意、不做任何字形区分；不配看图方法（cv #2024 给的 stroke_veto 对 jys 的证据去掉），目标值（CV4 11-28）
+<!-- /登记表块 -->
+
 ## 字形差别
 殿本 己 已 巳 基本同形（封口与否刻工不守），字形分不开。
 

@@ -41,6 +41,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -89,6 +90,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -122,6 +124,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -171,6 +174,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -221,6 +225,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -274,6 +279,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -356,6 +362,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -391,6 +398,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -510,6 +518,7 @@
     "methods": [
      "book_knn",
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
@@ -3096,6 +3105,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -3148,6 +3158,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -3199,6 +3210,7 @@
     "methods": [
      "pair_shape",
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
@@ -3294,6 +3306,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
@@ -3353,6 +3366,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -3385,6 +3399,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
@@ -3481,6 +3496,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -3514,6 +3530,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -3562,6 +3579,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -3688,6 +3706,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -3721,6 +3740,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -3886,6 +3906,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -4017,6 +4038,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -4050,6 +4072,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -4102,6 +4125,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -4166,6 +4190,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
@@ -4253,6 +4278,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -4480,6 +4506,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -4656,6 +4683,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -4786,6 +4814,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -4839,6 +4868,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -4891,6 +4921,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
@@ -5020,6 +5051,7 @@
     "methods": [
      "book_knn",
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
@@ -5280,6 +5312,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -5328,6 +5361,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -5460,6 +5494,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -5493,6 +5528,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -5526,6 +5562,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -5574,6 +5611,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -5613,6 +5651,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -5813,6 +5852,8 @@
     "methods": [
      "rr_shape",
      "flow_shape",
+     "flow_solver.ids",
+     "flow_solver.rr_img",
      "pair_clf"
     ],
     "context": true,
@@ -5960,6 +6001,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -5992,6 +6034,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
@@ -6043,6 +6086,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -6095,6 +6139,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -6128,6 +6173,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -6165,6 +6211,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -6198,6 +6245,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -6277,6 +6325,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ss_bars",
      "pair_clf"
     ],
     "context": false,
@@ -6328,6 +6377,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -6361,6 +6411,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -6394,6 +6445,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -6427,6 +6479,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -6490,6 +6543,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -6560,6 +6614,8 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
+     "flow_solver.bars",
      "pair_clf"
     ],
     "context": true,
@@ -6725,6 +6781,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -6774,6 +6831,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -6824,6 +6882,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
@@ -6884,6 +6943,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.bars",
      "pair_clf"
     ],
     "context": true,
@@ -7074,6 +7134,7 @@
     "methods": [
      "pair_shape",
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
@@ -7132,6 +7193,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -7165,6 +7227,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -7213,6 +7276,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -7301,6 +7365,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -7452,6 +7517,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -7504,6 +7570,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -7539,6 +7606,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -7663,6 +7731,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -7696,6 +7765,7 @@
     "methods": [
      "pair_shape",
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
@@ -7751,6 +7821,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -7852,6 +7923,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -7899,6 +7971,8 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
+     "flow_solver.yr_bars",
      "pair_clf"
     ],
     "context": true,
@@ -7948,6 +8022,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
@@ -8059,6 +8134,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
@@ -8117,6 +8193,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -8199,6 +8276,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -8237,6 +8315,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -8285,6 +8364,7 @@
    "handling": {
     "methods": [
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": false,
@@ -8413,6 +8493,7 @@
     "methods": [
      "stroke_veto",
      "flow_shape",
+     "flow_solver.ids",
      "pair_clf"
     ],
     "context": true,
