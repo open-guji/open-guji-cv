@@ -207,9 +207,15 @@ def _collapse_splits(mods: list[str]) -> list[tuple[str, str]]:
     任何一块之后真改了，就不合并，照常过期。"""
     from .code_equiv import SPLITS
     pairs = [(_fingerprint_name(m), _module_source_hash(m)) for m in mods]
+    alias = {_split_alias(m): m for m in mods}
+    alias = {a: m for a, m in alias.items() if a != m}      # 块表名 → 真模块（只有搬回 cv 的书仓模块）
+    mods = [_split_alias(m) for m in mods]
+
+    def _h(name: str) -> str:
+        return _module_source_hash(alias.get(name, name))
     for old, (old_hash, parts) in SPLITS.items():
         idx = [mods.index(p) if p in mods else -1 for p, _ in parts]
-        if -1 in idx or any(_module_source_hash(p) != ph for p, ph in parts):
+        if -1 in idx or any(_h(p) != ph for p, ph in parts):
             continue
         first = min(idx)
         keep = [(i, pr) for i, pr in enumerate(pairs) if i == first or i not in idx]
@@ -217,6 +223,16 @@ def _collapse_splits(mods: list[str]) -> list[tuple[str, str]]:
         # 合回后的那一项按旧名记，后面的 SPLITS 条目可以把它当一块再合（书仓模块先改名回 cv 模块、再随 cv 的拆分合回）
         mods = [(old if i == first else mods[i]) for i, _ in keep]
     return pairs
+
+
+def _split_alias(mod: str) -> str:
+    """`SPLITS` 块表里认的名字：书仓模块搬回 cv（`code_equiv.MOVED` 的目标是 `guji_book.…`，2026-11-29 写本共用实现
+    `impl/wenben`）、代码仍是搬家时那一版的，按搬家前的书仓模块名去配块表（书仓模块参与的合项不必再登一遍）；别的模块照旧。"""
+    from .code_equiv import book_tables
+    mv = book_tables()[0].get(mod)
+    if mv and mv[0].startswith("guji_book.") and _module_source_hash(mod) == mv[1]:
+        return mv[0]
+    return mod
 
 
 def _jsonable(v):

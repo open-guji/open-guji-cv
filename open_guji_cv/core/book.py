@@ -108,6 +108,9 @@ class BookSpec:
     layout: str | None = None
     #: 切分代码归哪一套书（yaml 的 `seg_set:`，`core/seg_set.py` 登记）。不写 = 按管线推。
     seg_set: str | None = None
+    #: 切分共用实现（yaml 的 `seg_impl:`，2026-11-29；如文渊阁写本组写 `wenben`）：`impl/<名>/` 里的模块覆盖缺省实现同名模块，
+    #: 书仓 `code/` 的覆盖仍优先（`core/seg_set.IMPL_OVERLAYS`、`resolve`）。不写 = 与加这个字段之前相同。可以写在组配置里。
+    seg_impl: str | None = None
     #: 人标的版面提示（yaml 的 `layout_hints:`，自由版式管线用）：哪页不切、分几块、每块几列。
     #: 存 yaml 原样（键转成字符串），读配置时用 `utils/layout_hints.parse_layout_hints` 校验形状。
     layout_hints: dict = field(default_factory=dict)
@@ -628,6 +631,11 @@ def _load_seg_set(v):
     return validate_seg_set(None if v is None else str(v))
 
 
+def _load_seg_impl(v):
+    from .seg_set import validate_seg_impl
+    return validate_seg_impl(v)
+
+
 def _load_side_frame(raw) -> dict:
     """`side_frame: {even|odd: left|right|none}` → {"even": .., "odd": ..}；写错直接报错。"""
     if not raw:
@@ -790,6 +798,7 @@ def load_book(book_id: str, books_dir: Path | None = None) -> BookSpec:
         preclean=_load_preclean(d.get("preclean")),
         pipeline=(None if d.get("pipeline") is None else str(d["pipeline"])),
         seg_set=_load_seg_set(d.get("seg_set")),
+        seg_impl=_load_seg_impl(d.get("seg_impl")),
         layout=_load_layout(d.get("layout")),
         layout_hints=_load_layout_hints(d.get("layout_hints")),
         page_kinds=_page_kinds_of(d.get("params")),
