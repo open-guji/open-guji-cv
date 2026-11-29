@@ -715,6 +715,12 @@ _MBJ_MARKS_1128 = ("切字：朱楓林集藏书印／墨点格旗 cell_shrink.in
                    "本机关开关重跑产物当上游）row_segment、cell_shrink、seed_admit 与 origin/dev 54d4663 产物逐字节相同；scripts/code_equiv.py check，"
                    "GUJI_CORPUS_DRIFT=warn，2026-11-28（CV2，MBJ 印章墨点骑线字）")
 
+_RC0917_1129 = ("v0.9.17 补丁线（CV3 11-29，Sheldon 定从 v0.9.16 拉 rc 只带认 temporary 几条）：glyph_analyzer 带入 c8e91c6（认校准表 version／temporary，"
+                "临时表只出 p_tmp）、#2129／#2134（oog_norm 缺省开、缺省值不进参数 dump，表里有 in_rate 才改 p）；near_methods 带入 #2147（临时表改名 "
+                ".calib.tmp.json，没有临时表时读到的表与方法指纹逐字同）。现在中心库、R2 上的校准表都没有 version／temporary／in_rate，也没有 .calib.tmp.json。"
+                "证据：3b bench 冻结册（dataset glyph-near/bench3b，全唐文／史記／殿本 test＋fit）被触发的 9,614 格，v0.9.16 与本线各跑一遍产线 merge_cell，"
+                "FinalRec JSON 逐格 sha256 全同，2026-11-29（CV3）")
+
 
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.column_end",
@@ -3015,6 +3021,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new='10ea5301bf4ab201bdf1d855e7146443c0752b32bdfbe59b61c793aa027b8d9b',
           old='ff1538485290289410fc7a706eb3d8b861b7fb21b9d1d172703d63650505e8e6',
           evidence='row_segment 在 053 40 页（--pages 2,4,10,12,18,28,29,44,45,49,63,74,75,76,77,81,83,87,89,90,92,94,95,97,98,99,104,105,113,114,116,118,128,129,140,146,148,154,159,160）上与 origin/dev 产物逐字节相同；053 75:3 开竖线后夹注少一格（CV2 11-28）：row_segment 加书级参数 jiazhu_edge_trim（单格夹注判据落空时去上下边再量），缺省 0＝同旧'),
+    Equiv(module="open_guji_cv.groups.near_methods",
+          new="40e72db73ef4430758d40b155f241f30173a9059a9ce6095f817f8ef2c26952a",
+          old="663a5af25fb7e51073f0341f87c33351fbadac4b0c94341713ecb39a10526709",
+          evidence=_RC0917_1129),
+    Equiv(module="open_guji_cv.steps.glyph_analyzer",
+          new="3373cd380cc02d64f1ddbaeac09a11665e47d19a09ff55568ad04c05c17b1045",
+          old="cc8e25d0ff6f542f8a668ffb7e39ae3ed2fe482883746c33ed345f20c456a608",
+          evidence=_RC0917_1129),
 )
 
 

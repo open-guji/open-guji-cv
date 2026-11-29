@@ -25,6 +25,16 @@
 - `p_map` 暂空：3d `cell_traits`（2026-11-28）只出原始分，没有校准来源；3d 跑了时原始分原样放进每格 `traits`
   （{cut, border, residue, stain, merged, blank: 分}，不是概率），等人裁标注标定成 p 再写进 `p_map`。
 
+## 校准表的版本与临时表（2026-11-28，CV3；3b bench `scripts/eval_near.py --fit-calib`）
+
+校准表 `near-calib/1` 可以另写两个键：
+- `version`：表的版本号。正式表写了版本时 `p_src`（和 `near[组].p_src`）是 `near:方法:组@版本`；没写（如殿本宫官那份）与之前逐字相同。
+- `temporary: true`：**临时表**（按册留出的放行字拟合，金标出来之前先用；Sheldon 11-28 定**只给排序展示、不用于自动放行**）。
+  临时表出的 p **不进** `cands[].p`、不进 `p_src`、不进 `near[组].p`，只写 `near[组].p_tmp`（{字: p}）、
+  `near[组].p_tmp_src`（`near:方法:组@版本~tmp`）；候选次序不变。第四步读 p 的地方因此看不到它，
+  审阅页、控制台要排序展示就读 `p_tmp`。同一组里正式表的方法优先；只有临时表的组才出 `p_tmp`。
+  没有临时表的书收尾产物逐字节不变。
+
 ## 一格多组（2026-11-28，3b 一格可触发几个组）
 
 - `cands[].evidence.b`：各组各方法的分照旧按「方法:组」记（键本身带组，不撞）；`b.group` 是第一个给这个字分的组（按组 id 排），
@@ -45,7 +55,7 @@
 """
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..core.spec import StepSpec
 from ..core.step import STEPS, RunContext, Step, register_step
@@ -59,6 +69,18 @@ class GlyphAnalyzerParams(BaseModel):
     """开不开收尾（书级）。缺省关。"""
     topk: int = 5
     """3a 候选列几个进 cands。"""
+    oog_norm: bool = True
+    """连组外一起归一（P4，Sheldon 11-28 定缺省开，书级可写 false 关）：校准表带 `in_rate`（拟合册上真字落在表能分的字里的比例，
+    按 3a 首位在不在这些字里分 `r_top`／`r_off` 两档）时，组内各字的 p 乘对应那档，剩下的留给组外的字（不落到任何候选上）。
+    表里没有 `in_rate` 时 p 原样（11-28 中心库与 R2 上的校准表都还没有这个键）。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_default(self, handler, info):
+        """缺省（开）的 `oog_norm` 不进 dump：没写它的书 `params_hash` 与加字段前逐位相同；只有书级写了 false 才进 dump。"""
+        d = handler(self)
+        if isinstance(d, dict) and self.oog_norm:
+            d.pop("oog_norm", None)
+        return d
 
 
 def match_algo(gp) -> str:
@@ -82,12 +104,13 @@ def _near_list(near_rec) -> list:
 
 
 def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, cand_rec=None, cand_k: int = 10,
-               traits_rec=None, near_models: dict | None = None, vis_rec=None) -> FinalRec:
+               traits_rec=None, near_models: dict | None = None, vis_rec=None, oog: bool = True) -> FinalRec:
     """一格：3a 记录 ＋（可选）3b、3c、3d 记录 → FinalRec。`calibrators`：{方法全名: 方法对象}（有 `calibrate`）。
     `near_rec`：这格 3b 各组的 [NearRec…]（`PageNear.by_id_all()` 的一项；单条 NearRec 也认）。
     3d `traits_rec` 的原始分原样放进 `traits`（未校准，不进 `p_map`）。3b 各方法的证据原样放进 `near[组].methods[方法名]`，
     `near_models`（3b 产物的 `PageNear.models`）给了就带上 `model`。多组时 p 怎么合见模块头「一格多组」。
-    `vis_rec`：这格 3e 的 `VisRec`（没有为 None），见模块头「3e 看图大模型」。"""
+    `vis_rec`：这格 3e 的 `VisRec`（没有为 None），见模块头「3e 看图大模型」。
+    `oog`：连组外一起归一（参数 `oog_norm`，缺省开），校准表带 `in_rate` 的组 p 乘它。"""
     cands: dict[str, FinalCand] = {}
     order: list[str] = []
     for c, s in (match_rec.candidates or [])[:topk]:
@@ -113,8 +136,10 @@ def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, can
             fc.evidence["c"] = ev
     nrs = _near_list(near_rec)
     group_p: list[tuple[str, str, object, dict]] = []      # 出了校准 p 的组：(组, 方法全名, 方法对象, {字: p})
+    group_tmp: dict[str, tuple[str, dict]] = {}            # 只有临时校准表出了 p 的组：组 → (p_tmp_src, {字: p})
     for nr in nrs:
         got = None
+        tmp = None
         for mo in nr.methods:
             for c, s in mo.sims.items():
                 fc = cands.get(c)
@@ -128,15 +153,23 @@ def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, can
             if got is None:
                 m = calibrators.get(mo.method)
                 ps = m.calibrate(mo.sims) if m is not None else None
+                if ps and oog:
+                    ps = _oog_scale(m, ps, (match_rec.candidates or [(match_rec.char, None)])[0][0])
                 if ps:
-                    got = (nr.group, mo.method, m, ps)          # 一组内取第一个出 p 的方法（同之前一格一组时）
+                    ver, temporary = calib_tag(m)
+                    if not temporary:
+                        got = (nr.group, mo.method, m, ps)      # 一组内取第一个出正式 p 的方法（同之前一格一组时）
+                    elif tmp is None:
+                        tmp = (f"near:{mo.method}@{ver or '?'}~tmp", ps)    # 临时表：只当排序展示的 p_tmp，见模块头
         if got is not None:
             group_p.append(got)
+        elif tmp is not None:
+            group_tmp[nr.group] = tmp
     # 多组时 p 的合并（保守）：只有一个组出了校准 p 才把 p 落到候选上；两个以上组都出 p（各组 p 各自归一，拼不成一格的分布）
     # → 候选 p 全不给、`p_src` 空，各组的 p 只留在 `near[组].p` 里当证据，第四步按「没有 p」走（不按 p 放行也不按 p 降审）
     if len(group_p) == 1:
         _gid, meth, m, ps = group_p[0]
-        p_src = f"near:{meth}"
+        p_src = _p_src(meth, m)
         for c, pv in ps.items():
             if c in cands:
                 cands[c].p = pv
@@ -153,7 +186,7 @@ def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, can
     out = sorted(cands.values(), key=lambda fc: (-(fc.p if fc.p is not None else -1.0), rank[fc.char]))
     traits = dict(traits_rec.scores) if traits_rec is not None else {}
     near: dict = {}
-    gp = {g: (meth, ps) for g, meth, _m, ps in group_p}
+    gp = {g: (_p_src(meth, m), ps) for g, meth, m, ps in group_p}
     for nr in nrs:
         meth = {}
         for mo in nr.methods:
@@ -165,9 +198,42 @@ def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, can
         near[nr.group] = {"trigger": nr.trigger, "methods": meth}
         if nr.group in gp:
             near[nr.group]["p"] = dict(gp[nr.group][1])
-            near[nr.group]["p_src"] = f"near:{gp[nr.group][0]}"
+            near[nr.group]["p_src"] = gp[nr.group][0]
+        elif nr.group in group_tmp:
+            near[nr.group]["p_tmp"] = dict(group_tmp[nr.group][1])
+            near[nr.group]["p_tmp_src"] = group_tmp[nr.group][0]
     return FinalRec(id=match_rec.id, slot=match_rec.slot, sub=match_rec.sub, cands=out, p_src=p_src, traits=traits,
                     near=near, vis=vis)
+
+
+def _oog_scale(m, ps: dict, top: str | None = None) -> dict:
+    """校准表的 `in_rate` → 各字 p 乘它；没有就原样。`in_rate` 带 `r_top`／`r_off` 时按 3a 候选首位 `top`
+    在不在这张表能分的字（`ps` 的键）里挑一档，否则用总比例 `r`（也认直接写一个数）。"""
+    cal = getattr(m, "calib", None)
+    ir = cal.get("in_rate") if isinstance(cal, dict) else None
+    if isinstance(ir, dict):
+        k = "r_top" if top is not None and top in ps else "r_off"
+        r = ir.get(k) if isinstance(ir.get(k), (int, float)) else ir.get("r")
+    else:
+        r = ir
+    if not isinstance(r, (int, float)) or not 0 < r <= 1:
+        return ps
+    return {c: round(float(v) * float(r), 6) for c, v in ps.items()}
+
+
+def calib_tag(m) -> tuple[str | None, bool]:
+    """方法带的校准表 → (版本号 `version`, 是不是临时表 `temporary`)；没有表或没写这两个键 → (None, False)。"""
+    cal = getattr(m, "calib", None)
+    if not isinstance(cal, dict):
+        return None, False
+    v = cal.get("version")
+    return (None if v is None else str(v)), bool(cal.get("temporary"))
+
+
+def _p_src(meth: str, m) -> str:
+    """正式 p 的来源：`near:方法:组`，校准表写了 `version` 时再接 `@版本`（没写版本的表与之前逐字相同）。"""
+    ver, _tmp = calib_tag(m)
+    return f"near:{meth}" + (f"@{ver}" if ver else "")
 
 
 def _vis_of(v, cands: dict, order: list) -> dict:
@@ -234,7 +300,7 @@ class GlyphAnalyzerStep(Step):
         cols = [ColumnFinal(col=cm.col, chars=[merge_cell(r, near_by.get(r.id), calibrators, p.topk, algo, cand_by.get(r.id),
                                                           traits_rec=traits_by.get(r.id),
                                                           near_models=near.models if near is not None else None,
-                                                          vis_rec=vis_by.get(r.id))
+                                                          vis_rec=vis_by.get(r.id), oog=p.oog_norm)
                                                for r in cm.chars])
                 for cm in match.columns]
         return {"glyph_analyzer": PageFinal(page=page, model=MODEL, columns=cols)}
