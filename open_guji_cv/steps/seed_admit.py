@@ -451,34 +451,58 @@ class SeedAdmitStep(Step):
         # align_ref `alt_select="admit"`：准入两遍——主切法一遍、候选列全换成备选一遍，逐列比后定列
         # （A22 11-04 评审：只跑两遍，不一列一遍；别的列一律主切法，定列后不重算）。
         p_ref = ctx.params_for(self).p_ref_admit
+        _pp = ctx.params_for(self)
+        inh = _pp.alt_inherit_iou if _pp.alt_inherit_rare else None
+
+        def _run_cols(cols, no_p_ref: bool, inherit=None):
+            av = AltView(ctx, inherit_rare=inherit)
+            token = _ALT_SCOPE.set((ctx.book.id, av))
+            tok_p = _NO_P_REF.set(no_p_ref)
+            try:
+                with alt_override(ctx.book.id, page, cols):
+                    return self._run_page(av if cols else ctx, page)[ADMIT_STEP_ACTIVE]
+            finally:
+                _NO_P_REF.reset(tok_p)
+                _ALT_SCOPE.reset(token)
 
         def _two_runs(no_p_ref: bool):
-            runs = []
-            for cols in (frozenset(), frozenset(cand)):
-                av = AltView(ctx)
-                token = _ALT_SCOPE.set((ctx.book.id, av))
-                tok_p = _NO_P_REF.set(no_p_ref)
-                try:
-                    with alt_override(ctx.book.id, page, cols):
-                        runs.append(self._run_page(av if cols else ctx, page)[ADMIT_STEP_ACTIVE])
-                finally:
-                    _NO_P_REF.reset(tok_p)
-                    _ALT_SCOPE.reset(token)
-            return runs
+            return [_run_cols(cols, no_p_ref) for cols in (frozenset(), frozenset(cand))]
         main, alt = _two_runs(False)
         # 开 p_ref 时选列用不跑 p_ref 的两遍（见 `_NO_P_REF`），结果仍取跑了 p_ref 的两遍
         sel_main, sel_alt = _two_runs(True) if p_ref else (main, alt)
         with alt_override(ctx.book.id, page, frozenset(cand)):
             ref_alt = AltView(ctx).product("align_ref", page)
             chars_alt = AltView(ctx).product("char_index", page)
+        pick_kw = dict(require_matched=ctx.params_for(self).alt_require_matched,
+                       backed_gain=ctx.params_for(self).alt_backed_gain,
+                       note_region=ctx.params_for(self).alt_note_region)
         chosen = _pick_alt_cols(cand, sel_main, sel_alt, ctx.product("align_ref", page), ref_alt,
-                                _opt_product(ctx, "char_index", page), chars_alt,
-                                require_matched=ctx.params_for(self).alt_require_matched,
-                                backed_gain=ctx.params_for(self).alt_backed_gain,
-                                note_region=ctx.params_for(self).alt_note_region)
-        if chosen:
-            ctx.log(f"seed_admit p{page}: alt_cut 候选 {cand} → 换 {chosen}")
-        return {ADMIT_STEP_ACTIVE: _merge_admit(main, alt, chosen)}
+                                _opt_product(ctx, "char_index", page), chars_alt, **pick_kw)
+        extra: list[int] = []
+        alt_i = None
+        if inh is not None:
+            # alt_inherit_rare：第三遍＝备选那遍读主切法同号格的 5-b。只**加**换列，不动原来会换的列；
+            # 加的列要求框重合的同号格两遍放行字一致（切在邻字笔画上的备选不换，如 18:1:14 在→任）
+            from ..products.alt_inherit import inherited_ids
+            try:
+                same_ids = inherited_ids(ctx.product("cells", page), ctx.product("glyph_match", page), inh)
+            except Exception:                  # noqa: BLE001
+                same_ids = set()
+            alt_i = _run_cols(frozenset(cand), False, inh)
+            sel_alt_i = _run_cols(frozenset(cand), True, inh) if p_ref else alt_i
+            chosen_i = _pick_alt_cols(cand, sel_main, sel_alt_i, ctx.product("align_ref", page), ref_alt,
+                                      _opt_product(ctx, "char_index", page), chars_alt,
+                                      same_ids=same_ids or None, **pick_kw)
+            extra = [c for c in chosen_i if c not in chosen]
+            if extra and not same_ids:
+                extra = []                     # 算不出框重合就不加（护栏要有同号格框才成立）
+        if chosen or extra:
+            ctx.log(f"seed_admit p{page}: alt_cut 候选 {cand} → 换 {chosen}" + (f"，继承 5-b 加换 {extra}" if extra else ""))
+        res = _merge_admit(main, alt, chosen)
+        if extra:
+            res = _merge_admit(res, alt_i, extra)
+            res.alt_cols = sorted(set(chosen) | set(extra))
+        return {ADMIT_STEP_ACTIVE: res}
 
     def _run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         from ..clustering.exclusions import excluded_ids
