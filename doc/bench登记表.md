@@ -34,6 +34,13 @@
 
 「bench id」列是 `guji bench run <id>` 的 id（`guji bench list` 同名）；一行可对多个，多行可共用一个（`decide` 同时出 4a／4c／4d／收尾的子步指标）。已登记 deprecated、不进本表的：`column-split`、`crop_margin`、`left_cut`、`page_crop`、`right_cut`、`row_boundaries`；第三步（CV3，11-28 试跑后）`match_triplets`、`match_pairs`、`guard_ceiling`、`db_match`、`db_match_books`、`rare_char`、`zero_shot`、`zero_shot_fusion`、`oov`、`degradation`、`struct_rerank`、`struct_heads`（原因见 `guji bench list`）。`tests/test_bench_framework.py` 守着：凡登记且未 deprecated 的 bench 都要在本列出现。
 
+## 口径变更
+
+| 日期 | bench | 变更 | 前 → 后 |
+|---|---|---|---|
+| 2026-11-29 | `cut-2d` | 列全对口径 v2（CV0 定，`metrics.scoring`）：格只比 y（左右重叠过半、整格／半格同类才配对，上下 IoU ≥0.75），x 偏差单报 `x_iou_mean`、不进主指标与护栏；雙行小注半宽格上下沿 ≤0.25×本列中位字高也算对；冻结金标不动；旧口径留作 `col_exact_strict`；`cut-gate` 真值仍按旧口径。四书基线重发、旧基线作废 | 史記 42：0.8774 → 0.8903（其余三书见重发） |
+| 2026-11-29 | `read-3b-near` | near_knn（`_guard` 伪组）判字口径缺省由 `vote` 改为 `settle`（CV0 定；cv #2161 引入参数、本次改缺省）。`vote`＝3a 各字近邻票份额最高的字、不弃权，但 near_knn 在 3b 只出量，产线第四步会过门槛后才判；`settle`＝照第四步拿 3a 前两字调 `near_knn_settle`，skip 字组弃权。旧口径用 `--params '{"near_knn_pick":"vote"}'`。三书基线已重发 | 全唐文 046：组内误判 308／4123、判出准确率 92.16% → 18、98.98%（near_knn:_guard 判出 3148 错 297 → 判出 985 错 7）；史記 05：0（388 判出，100%）不变；殿本 vol04：1（143 判出，99.30%）不变（两书没挂 near_knn） |
+
 ## 第三步 L7 基线（CV3，2026-11-28）
 
 cv `cv3/l7-read` 分支在云端会话直接调 `bench.execute` 跑（中心库数据是 11-25 那份；manager 不经手，不涉 #1288 人裁泄漏），用时单书 3 秒～约 4 分钟。
