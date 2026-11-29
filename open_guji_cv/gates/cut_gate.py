@@ -120,6 +120,20 @@ class CutGateParams(BaseModel):
     #: ai-team `domain/CV/A22/写本切字适配-2026-11-29/`。
     judge_net: str = ""
     judge_min: float = 0.02
+    #: **漏检补两条便宜判据**（2026-11-29，CV2，四期 P4；缺省关，关时不进参数 dump、产物逐字节不变）。
+    #: 全唐文 053 cut-gate 35 个坏列里 19 个闸上无旗，看图两类占大头：
+    #: - `tall_cell_ratio`：本列最高的正文字格高 > 此比例×格距 → 旗 `cell_tall`（0＝关）。DP 少切一刀、两字并进一格
+    #:   （053 p129、p76 一页整排少一字），格就高出格距三四成；好列最高 1.2 以内。`short_cell_ratio` 的对面。
+    #: - `jiazhu_lone`：正文字格（不是夹注 a/b 半格）里墨呈「双列小字」（`jiazhu_split.gap_center`，同夹注切分的单格判据）
+    #:   → 旗 `jiazhu_lone`。row_segment 认夹注要连 `MIN_RUN` 格，**孤零零一格的双行小注**（段尾、列尾两三个小字）
+    #:   认不出，整格当一个正文字；单格判据会被左右结构字骗到，所以只当旗、不改切分。
+    #: 标定与 ab 见 ai-team `domain/CV/A22/出口闸漏检-2026-11-29/`。
+    #: - `split_pair_ratio`：相邻两个正文字格都 < 此比例×格距、两格合起来（上格顶到下格底）又不到 1.1×格距 → 旗
+    #:   `cell_split_pair`（0＝关）：一个字被横劈成两格（殿本职名列「吉」劈成士／口、「品」劈成口／吅）。
+    #:   单看最矮格分不开（真「一」、密排职名小字也矮），要两格相邻都矮、合起来正好一个字高。
+    tall_cell_ratio: float = 0.0
+    jiazhu_lone: bool = False
+    split_pair_ratio: float = 0.0
 
 
     @model_serializer(mode="wrap")
@@ -130,7 +144,8 @@ class CutGateParams(BaseModel):
                 d.pop("expected_cols_pages", None)
             if not self.table_cols:
                 d.pop("table_cols", None)
-            for k, off in (("touching_min", 1), ("improvable_min", 1), ("short_cell_ratio", 0.0)):
+            for k, off in (("touching_min", 1), ("improvable_min", 1), ("short_cell_ratio", 0.0),
+                           ("tall_cell_ratio", 0.0), ("jiazhu_lone", False), ("split_pair_ratio", 0.0)):
                 if getattr(self, k) == off:
                     d.pop(k, None)
             if not self.judge_net:
@@ -317,7 +332,8 @@ class CutGateStep(Step):
             column_widths=widths, median_width=med_w, columns=recs, contract=geom.contract)
         out: dict[str, BaseModel] = {"gate_manifest": manifest}
         out.update(STEPS["row_segment_gate"].run_page(ctx, page))     # 格级判据，实现沿用
-        if p.touching_min != 1 or p.improvable_min != 1 or p.short_cell_ratio > 0 or p.judge_net:
+        if (p.touching_min != 1 or p.improvable_min != 1 or p.short_cell_ratio > 0 or p.judge_net
+                or p.tall_cell_ratio > 0 or p.jiazhu_lone or p.split_pair_ratio > 0):
             def col_img(col):
                 try:
                     return ctx.image("column_image", column_key(page, col))
@@ -344,6 +360,37 @@ def judge_min_score(net: str, img, content_x, cells, period: float):
     return float(sc[k]), slots[k]
 
 
+#: 劈字对判据：相邻两矮格合起来（上格顶到下格底）不到这么多×格距，才像一个字被劈开
+SPLIT_PAIR_SPAN = 1.1
+#: 孤格夹注判据里「缝两侧都通高」的门槛（× 格高）。全唐文 053：唯一新误报「劉」两侧 1.00；真孤格夹注两侧 0.44–0.92
+LONE_FULL_H = 0.95
+
+
+def lone_jiazhu_slots(img, content_x, cells, ref_w) -> list[int]:
+    """正文字格（非夹注半格）里墨呈「双列小字」的格号（`jiazhu_split.gap_center`）；没图返回空。"""
+    if img is None:
+        return []
+    x0, x1 = (int(round(content_x[0])), int(round(content_x[1]))) if content_x else (0, img.shape[1])
+    out = []
+    for c in cells:
+        if c.kind != "char" or c.sub:
+            continue
+        patch = img[max(0, int(c.y0)):int(c.y1), max(0, x0):max(x0 + 1, x1)]
+        g = jiazhu_split.gap_center(patch, ref_w) if patch.size else None
+        if g is None:
+            continue
+        # 缝两侧的墨都上下顶满格（≥ LONE_FULL_H×格高）是一个左右结构的大字（「劉」：金、刂都通高），不是两个小字
+        b = jiazhu_split._binary(patch)
+        gx = int(round(g[0]))
+        full = 0
+        for side in (b[:, :gx], b[:, gx:]):
+            rows = np.flatnonzero(side.sum(axis=1) >= 2)
+            full += bool(len(rows)) and (rows[-1] - rows[0] + 1) >= LONE_FULL_H * patch.shape[0]
+        if full < 2:
+            out.append(c.slot)
+    return out
+
+
 def book_flag_thresholds(man, cells, p: CutGateParams, col_img=None) -> None:
     """写本书级旗档阈值（见 `CutGateParams.touching_min` 一节）：就地改格级闸各列的旗，只动旗、不动拦。"""
     by_col = {cc.col: cc for cc in (cells.columns if cells is not None else [])}
@@ -360,6 +407,28 @@ def book_flag_thresholds(man, cells, p: CutGateParams, col_img=None) -> None:
                 if h < p.short_cell_ratio * cc.period:
                     flags.append(f"cell_short：最矮字格 slot {slot} 高 {h / cc.period:.2f}×格距 < {p.short_cell_ratio:g}"
                                  "（写本书级判据：DP 凑格多半挤歪了相位，待人核）")
+        if (p.tall_cell_ratio > 0 and rc.admitted and cc is not None and cc.ok and (cc.period or 0) > 0
+                and "roster" not in (cc.flags or [])):
+            hs = [(c.y1 - c.y0, c.slot) for c in cc.cells if c.kind == "char" and not c.sub]
+            if hs:
+                h, slot = max(hs)
+                if h > p.tall_cell_ratio * cc.period:
+                    flags.append(f"cell_tall：最高字格 slot {slot} 高 {h / cc.period:.2f}×格距 > {p.tall_cell_ratio:g}"
+                                 "（书级判据：多半少切一刀、两字并进一格，待人核）")
+        if p.split_pair_ratio > 0 and rc.admitted and cc is not None and cc.ok and (cc.period or 0) > 0:
+            body = sorted((c for c in cc.cells if c.kind == "char" and not c.sub), key=lambda c: c.y0)
+            lim = p.split_pair_ratio * cc.period
+            pairs = [v.slot for u, v in zip(body, body[1:])
+                     if u.y1 - u.y0 < lim and v.y1 - v.y0 < lim and v.y1 - u.y0 < SPLIT_PAIR_SPAN * cc.period]
+            if pairs:
+                flags.append(f"cell_split_pair：slot {'、'.join(map(str, pairs[:5]))} 与上一格都矮于 {p.split_pair_ratio:g}×格距、"
+                             f"合起来不到 {SPLIT_PAIR_SPAN:g}×格距（书级判据：多半一个字被横劈成两格，待人核）")
+        if (p.jiazhu_lone and col_img is not None and rc.admitted and cc is not None and cc.ok
+                and "roster" not in (cc.flags or [])):
+            slots = lone_jiazhu_slots(col_img(rc.col), cc.content_x, cc.cells, cc.ref_w)
+            if slots:
+                flags.append(f"jiazhu_lone：正文字格 slot {'、'.join(map(str, slots[:5]))} 墨呈双列小字"
+                             "（书级判据：疑似孤格夹注没认出、当一个正文字切了，待人核）")
         if (p.judge_net and col_img is not None and rc.admitted and cc is not None and cc.ok and (cc.period or 0) > 0
                 and "roster" not in (cc.flags or [])):
             r = judge_min_score(p.judge_net, col_img(rc.col), cc.content_x, cc.cells, cc.period)
@@ -379,6 +448,15 @@ CUT_GATE_SPEC = GateSpec(
         GateLevel(id="L4s", unit="column",
                   desc="最矮的正文字格远矮于格距（书级开关，缺省关）——flag，不拦（写本上 DP 凑格挤歪相位的信号）",
                   name="cell_short"),
+        GateLevel(id="L4t", unit="column",
+                  desc="最高的正文字格远高于格距（书级开关，缺省关）——flag，不拦（少切一刀、两字并进一格的信号）",
+                  name="cell_tall"),
+        GateLevel(id="L4z", unit="column",
+                  desc="正文字格墨呈双列小字（书级开关，缺省关）——flag，不拦（孤格夹注没认出）",
+                  name="jiazhu_lone"),
+        GateLevel(id="L4p", unit="column",
+                  desc="相邻两正文字格都矮、合起来约一个字高（书级开关，缺省关）——flag，不拦（一个字被横劈成两格）",
+                  name="cell_split_pair"),
         GateLevel(id="L4j", unit="column",
                   desc="字间界线判官给本列某条正文字间切线的分过低（书级开关，缺省关）——flag，不拦（写本上切线落进字内）",
                   name="cut_judge_low"),

@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-29，CV2，四期 P4；指纹不变：cut_gate 新哈希登 code_equiv，全唐文 053 7 页逐字节同）：出口闸 `cut_gate` 加三条书级漏检补判据 `tall_cell_ratio`／`jiazhu_lone`／`split_pair_ratio`，缺省关、关时不进参数 dump；开了只加旗不拦（新旗 `cell_tall`、`jiazhu_lone`、`cell_split_pair`）。全唐文 053 cut-gate：检出 0.457→0.771、误报 0.311 不变（好转 11、变坏 0）；殿本 vol01 只开 split_pair：0.643→0.786、变坏 1，只留开关。
 - seed_admit 推法：`script: faithful` 的参校本在 **mid** 档也照录异体（`follow_ref_variants`），原来只有 high／very_high（Sheldon 11-29 定，MBJ 朱楓林集复核；CV0）。**指纹变更**：seed_admit 起过期（标 mid＋faithful 的书参数变，现只有脉经；出过 v0.1 不重跑）。脉经 1 A/B #18429／#18430：送审 29→29，放行字变 13 格，全是照参校本取码位的同字异体（凡→凢、収→收、陰→隂、會→㑹、𨵿→関、幅→愊〔愊愊，脉象〕），无语义改字。
 - PATCH（11-29，CV2）：`scripts/yolo_alt_cells.py` 加 `drop_tail_fragment`：列尾越出版框下沿（row_segment 的 `border_bottom`）、高不到 0.6 倍字距（`period`）的格，框内墨不到 0.25 倍字距就丢，否则能并进上一格（≤1.3 倍）就并（CV4：脉经 02 25:5 第 21 格 3210–3289 伸出下沿 3264，尾部碎墨多出一格，整列判不如主切法）。`gen`、`fix` 都走；读产物改认 `GUJI_PRODUCTS_DIR`。只动脚本与测试，指纹不变。L0。
 - PATCH（11-29，CV2，CV0 定）：`cut-2d` 列全对口径 v2——只比 y（x 单报 `x_iou_mean`），雙行小注半宽格按粗档（≤0.25 字高）算对；旧口径留作 `col_exact_strict`，`cut-gate` 真值仍按旧口径。史記 42 0.8774→0.8903。只动 eval，指纹不变。L0。

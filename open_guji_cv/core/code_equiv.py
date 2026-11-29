@@ -769,6 +769,11 @@ _ALT_INH_0918 = ("alt_inherit_rare（CV4 2026-11-29，缺省关；v0.9.18 补丁
                  "scripts/code_equiv.py check，完整输出见项目文件 a24/alt-inherit-1129/code_equiv-rc-v0.9.18-2026-11-29.log")
 
 
+_GATE_MISS_1129 = ("cut_gate 加书级漏检补判据（tall_cell_ratio／jiazhu_lone／split_pair_ratio，缺省关、关时不进参数 dump）："
+                   "cell_shrink→cut_gate 在全唐文 053 7 页（--pages 74,76,83,97,129,28,104，有 torch 的切字产物）上与 origin/dev "
+                   "产物逐字节相同；scripts/code_equiv.py check --gate cut_gate，2026-11-29（CV2）")
+
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -790,6 +795,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new="86e1f1c7f2936be88844b1dfe78be3f19aee171ffd0ec30e4aa294887f50f37b",
           old="7586d369fa7828d84a5ea7cc37632047c5cd26a1a86512d4ab29bbd2da659c58",
           evidence=_ALT_INH_1129),
+    Equiv(module="open_guji_cv.gates.cut_gate",
+          new="c9d767b3cf4c7228343e0e9a60d68a9bda5870f3e8c591cd839e974770e12f0a",
+          old="f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065",
+          evidence=_GATE_MISS_1129),
     Equiv(module="open_guji_cv.gates.cut_gate",
           new="a5860307e7a6d884928e232cf800ea1509e46b0f992ecefb5d15278d89d6163c",
           old="f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065",
