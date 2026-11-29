@@ -346,6 +346,168 @@ def drop_tail_fragment(cells: list[dict], border_bottom: float | None, pitch: fl
     return out
 
 
+# 空格与格界（CV2 2026-11-29 第四版，MJ 第 2 册根因 C、D 类）：
+# - YOLO 把版框线、字间噪点框成一格（52:10 列首 0–53、53:3 大字与小注之间 9 号、19:11 12b），格里没墨，
+#   下游按格比墨时多出一格。格里自己的墨（过半在格内的连通体，见 `_ink_rows`）不到 EMPTY_ROWS 行就算空格：大字空格并给上下邻格
+#   （各取一半，在列端整块给邻格）；小注空格并进同侧上一格（没有就下一格）。真「一」墨行 ≥ 19（全册最少），不会误丢。
+# - 相邻两格的界取两框中点，高字的出锋越过 YOLO 框就被切（5:9:9「合」下界切进「爲」头）：界压着的连通体
+#   各按「≥ SNAP_SIDE 的高度在哪一侧」归给那侧的字，界挪到它们之外、离原界最近的行（不超 ±SNAP_BIG×本列大字中位高，
+#   不进任一格的 0.3 倍字高内）；有连通体两边各半（字挨字、横笔正好被切）就不动；连通体伸出 ±SNAP_WIN 倍字高窗口（界行残段，59:12）也不动。只找白行会挪进「三」「二」的笔画间缝
+#   （60:1、59:7 试过），所以按连通体归属，不按墨最少。
+EMPTY_INSET = 4
+EMPTY_ROWS = 6
+SNAP_BIG = 0.12
+SNAP_SIDE = 0.75      # 被界压着的连通体有这么多高度在一侧，就算那一侧的字（出锋、点）
+SNAP_WIN = 1.2       # 看连通体的窗口：界上下各这么多倍字高；伸出窗口的连通体（界行残段、连成一片）判不了归属
+SNAP_CC_MIN = 12      # 小于这么多像素的连通体（噪点）不管
+
+
+def _ink_rows(ink: np.ndarray, c: dict, cx0: int, cx1: int) -> int:
+    """格里「自己的」墨行数：格上下外扩 0.4 倍格高、整列宽里找连通体，过半像素落在格内（左右各收 EMPTY_INSET）的才算本格的墨。
+    邻格出锋、对侧小字伸过中缝的笔画（19:11 12b 只有「作」的撇尖）不算。"""
+    import cv2
+    y0, y1 = int(c["y0"]), int(c["y1"])
+    x0, x1 = int(c["x0"]) + EMPTY_INSET, int(c["x1"]) - EMPTY_INSET
+    if y1 <= y0 or x1 <= x0:
+        return 0
+    pad = int(0.4 * (y1 - y0))
+    a, z = max(0, y0 - pad), min(ink.shape[0], y1 + pad)
+    win = ink[a:z, cx0:cx1].astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(win, connectivity=8)
+    if n <= 1:
+        return 0
+    box = lab[y0 - a:y1 - a, x0 - cx0:x1 - cx0]
+    inside = np.bincount(box.ravel(), minlength=n)
+    own = np.flatnonzero(inside >= 0.5 * st[:, cv2.CC_STAT_AREA])
+    own = own[own > 0]
+    if not own.size:
+        return 0
+    m = np.isin(box, own)
+    return int((m.sum(1) > 1).sum())
+
+
+def drop_empty_cells(cells: list[dict], img: np.ndarray | None) -> list[dict]:
+    """去掉框里几乎没墨的格（见上），格号重排。"""
+    if img is None or not cells:
+        return cells
+    ink = img < 128
+    cx0 = max(0, int(min(c["x0"] for c in cells)))
+    cx1 = min(ink.shape[1], int(max(c["x1"] for c in cells)))
+    out = [dict(c) for c in cells]
+    changed = False
+    while True:
+        empt = [c for c in out if _ink_rows(ink, c, cx0, cx1) < EMPTY_ROWS]
+        if not empt or len(out) <= 1:
+            break
+        c = empt[0]
+        if c.get("sub") is None:
+            big_or_note = sorted((o for o in out if o is not c), key=lambda o: o["y0"])
+            above = [o for o in big_or_note if o["y1"] <= c["y0"] + 1]
+            below = [o for o in big_or_note if o["y0"] >= c["y1"] - 1]
+            ya = max((o["y1"] for o in above), default=None)
+            yb = min((o["y0"] for o in below), default=None)
+            if ya is not None and yb is not None:
+                mid = round((c["y0"] + c["y1"]) / 2, 1)
+                for o in above:
+                    if abs(o["y1"] - ya) < 1:
+                        o["y1"] = mid
+                for o in below:
+                    if abs(o["y0"] - yb) < 1:
+                        o["y0"] = mid
+            elif yb is not None:
+                for o in below:
+                    if abs(o["y0"] - yb) < 1:
+                        o["y0"] = c["y0"]
+            elif ya is not None:
+                for o in above:
+                    if abs(o["y1"] - ya) < 1:
+                        o["y1"] = c["y1"]
+        else:
+            side = sorted((o for o in out if o is not c and o.get("sub") == c["sub"]
+                           and (abs(o["y1"] - c["y0"]) < 1 or abs(o["y0"] - c["y1"]) < 1)), key=lambda o: o["y0"])
+            up = [o for o in side if abs(o["y1"] - c["y0"]) < 1]
+            if up:
+                up[0]["y1"] = c["y1"]
+            elif side:
+                side[0]["y0"] = c["y0"]
+        out.remove(c)
+        changed = True
+    if not changed:
+        return cells
+    # 格号重排：按出现次序，大字一格一号，一段小注占 max(a 格数, b 格数) 个号
+    out.sort(key=lambda o: (o["slot"], o["y0"]))
+    olds = sorted({o["slot"] for o in out})
+    remap = {s: i + 1 for i, s in enumerate(olds)}
+    return [{**o, "slot": remap[o["slot"]]} for o in out]
+
+
+def _bound_by_cc(ink: np.ndarray, b: float, lo_lim: float, hi_lim: float) -> float | None:
+    """格界 b 压着的连通体按「大半在哪边」判归属，界挪到这些连通体之外、离 b 最近的行；
+    有连通体两边各半（字挨字、或横笔正好被切）或挪不开就返回 None。"""
+    import cv2
+    a, z = max(0, int(lo_lim)), min(ink.shape[0], int(hi_lim) + 1)
+    if z - a < 4:
+        return None
+    n, lab, st, _ = cv2.connectedComponentsWithStats(ink[a:z].astype(np.uint8), connectivity=8)
+    rb = b - a
+    lo, hi = 0.0, float(z - a - 1)
+    hit = False
+    for i in range(1, n):
+        y0, h, area = st[i, cv2.CC_STAT_TOP], st[i, cv2.CC_STAT_HEIGHT], st[i, cv2.CC_STAT_AREA]
+        y1 = y0 + h - 1
+        if area < SNAP_CC_MIN or not (y0 < rb < y1):
+            continue
+        if y0 == 0 or y1 >= z - a - 1:    # 伸出窗口的（界行残段、连成一片的字）判不了归属
+            return None
+        hit = True
+        up = (rb - y0) / max(1, h)
+        if up >= SNAP_SIDE:
+            lo = max(lo, y1 + 1.0)
+        elif up <= 1 - SNAP_SIDE:
+            hi = min(hi, y0 - 1.0)
+        else:
+            return None
+    if not hit or lo > hi:
+        return None
+    t = min(max(rb, lo), hi)
+    for i in range(1, n):    # 挪到的行不能又压着别的连通体
+        y0, h, area = st[i, cv2.CC_STAT_TOP], st[i, cv2.CC_STAT_HEIGHT], st[i, cv2.CC_STAT_AREA]
+        if area >= SNAP_CC_MIN and y0 < t < y0 + h - 1:
+            return None
+    return float(t + a)
+
+
+def snap_big_bounds(cells: list[dict], img: np.ndarray | None) -> list[dict]:
+    """大字格的上下界（与大字或小注段相邻处）压着笔画时，按连通体归属挪开（见上）。"""
+    if img is None or not cells:
+        return cells
+    big = [c for c in cells if c.get("sub") is None]
+    if len(big) < 2:
+        return cells
+    med = float(np.median([c["y1"] - c["y0"] for c in big]))
+    x0, x1 = int(min(c["x0"] for c in cells)) + EMPTY_INSET, int(max(c["x1"] for c in cells)) - EMPTY_INSET
+    ink = img[:, x0:x1] < 128
+    out = [dict(c) for c in cells]
+    bounds = sorted({c["y1"] for c in big} | {c["y0"] for c in big})
+    for b in bounds:
+        ups = [o for o in out if abs(o["y1"] - b) < 0.6]
+        dns = [o for o in out if abs(o["y0"] - b) < 0.6]
+        if not ups or not dns:
+            continue
+        lo = max(b - SNAP_BIG * med, max(o["y0"] for o in ups) + 0.3 * med)
+        hi = min(b + SNAP_BIG * med, min(o["y1"] for o in dns) - 0.3 * med)
+        if hi - lo < 2:
+            continue
+        t = _bound_by_cc(ink, b, b - SNAP_WIN * med, b + SNAP_WIN * med)
+        if t is None or not (lo <= t <= hi) or abs(t - b) < 1:
+            continue
+        for o in ups:
+            o["y1"] = round(t, 1)
+        for o in dns:
+            o["y0"] = round(t, 1)
+    return out
+
+
 def _row_segment_pages(book: str, pages):
     from open_guji_cv.products.store import default_products_root
     for f in sorted((default_products_root() / book / "row_segment").glob("p*.json")):
@@ -382,6 +544,7 @@ def cmd_gen(a) -> None:
             img = img if img.ndim == 2 else img[..., 0]
             cells = column_cells(yt, cls, img, *col["content_x"], per_col=ctx.book.chars_per_line or 20)
             cells = drop_tail_fragment(cells, col.get("border_bottom"), col.get("period"), img)
+            cells = snap_big_bounds(drop_empty_cells(cells, img), img) if cells else cells
             if not cells:
                 continue
             n_note += any(c["sub"] for c in cells)
@@ -403,9 +566,13 @@ def cmd_fix(a) -> None:
         page, col = int(r["page"]), int(r["col"])
         img = ctx.image("column_image", column_key(page, col))
         img = img if img.ndim == 2 else img[..., 0]
-        new = fix_note_sides(r["cells"], img)
-        rc = rs.get((page, col)) or {}
-        new = drop_tail_fragment(new, rc.get("border_bottom"), rc.get("period"), img)
+        if a.only_empty_snap:
+            new = snap_big_bounds(drop_empty_cells(r["cells"], img), img)
+        else:
+            new = fix_note_sides(r["cells"], img)
+            rc = rs.get((page, col)) or {}
+            new = drop_tail_fragment(new, rc.get("border_bottom"), rc.get("period"), img)
+            new = snap_big_bounds(drop_empty_cells(new, img), img)
         if new != r["cells"]:
             n_chg += 1
             print(f"  {page}:{col}", len(r["cells"]), "→", len(new))
@@ -488,6 +655,8 @@ def main() -> None:
     f.add_argument("--book", required=True)
     f.add_argument("--in", dest="inp", required=True)
     f.add_argument("--out", required=True)
+    f.add_argument("--only-empty-snap", action="store_true",
+                   help="只去空格、挪大字格界（在已拆并过的表上补第四版这两步，不重做小注拆并与去尾碎块）")
     t = sp.add_parser("train", help="训小注分类器")
     t.add_argument("-w", "--workspace", required=True)
     t.add_argument("--books", required=True, help="逗号分隔的册，读它们的 row_segment、seed_admit 产物")
