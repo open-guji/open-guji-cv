@@ -746,6 +746,11 @@ _WYG_GATE_1129 = ("cut_gate 加写本书级旗档阈值与判官分旗（touchin
                   "7 页（--pages 2,3,17,27,64,99,114,141，有 torch 的切字产物）上与 origin/dev 产物逐字节相同；"
                   "scripts/code_equiv.py check --gate cut_gate，2026-11-29（CV2）")
 
+_RC0917_1129 = ("v0.9.17 补丁线（CV3 11-29，Sheldon 定从 v0.9.16 拉 rc 只带认 temporary 几条）：glyph_analyzer 带入 c8e91c6（认校准表 version／temporary，"
+                "临时表只出 p_tmp）、#2129／#2134（oog_norm 缺省开、缺省值不进参数 dump，表里有 in_rate 才改 p）；near_methods 带入 #2147（临时表改名 "
+                ".calib.tmp.json，没有临时表时读到的表与方法指纹逐字同）。现在中心库、R2 上的校准表都没有 version／temporary／in_rate，也没有 .calib.tmp.json。"
+                "证据：3b bench 冻结册（dataset glyph-near/bench3b，全唐文／史記／殿本 test＋fit）被触发的 9,614 格，v0.9.16 与本线各跑一遍产线 merge_cell，"
+                "FinalRec JSON 逐格 sha256 全同，2026-11-29（CV3）")
 
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.gates.cut_gate",
@@ -3318,6 +3323,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new="fd987cfe3b20fda1e379bc9d7b499a573586bdbb74d44b2490101a07277e9441",
           old="d65f3506ae4315ba0197a8b9af1bc44749c31ec1c8b0f68e8905140b1301ac60",
           evidence=_CALIB_TMP_1129),
+    Equiv(module="open_guji_cv.groups.near_methods",
+          new="40e72db73ef4430758d40b155f241f30173a9059a9ce6095f817f8ef2c26952a",
+          old="663a5af25fb7e51073f0341f87c33351fbadac4b0c94341713ecb39a10526709",
+          evidence=_RC0917_1129),
+    Equiv(module="open_guji_cv.steps.glyph_analyzer",
+          new="3373cd380cc02d64f1ddbaeac09a11665e47d19a09ff55568ad04c05c17b1045",
+          old="cc8e25d0ff6f542f8a668ffb7e39ae3ed2fe482883746c33ed345f20c456a608",
+          evidence=_RC0917_1129),
 )
 
 
