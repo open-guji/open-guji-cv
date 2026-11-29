@@ -399,7 +399,7 @@ def near_run(ctx: BenchCtx) -> Path:
             "--repeat", ctx.args.get("repeat", "50")]
     if ctx.args.get("calib_dir"):
         argv += ["--calib-dir", ctx.args["calib_dir"]]
-    if ctx.params:                                         # guji bench ab 的 B 组：{"near_knn_pick": "settle"}（eval_near 模块头）
+    if ctx.params:                                         # guji bench ab 的 B 组，如 {"near_knn_pick": "vote"}（缺省 settle，eval_near 模块头）
         argv += ["--params", json.dumps(ctx.params, ensure_ascii=False)]
     _script(ctx, "eval_near.py", argv, "near.log")
     return out
@@ -436,7 +436,7 @@ register(BenchSpec(
     primary="组内误判", run=near_run, score=near_score, mode="run", plan=near_plan,
     guards=(Guard("flip_worse", "max", 0), Guard("缺模型", "max", 0)), suites=("read", "near"),
     item_key="id", item_ok="ok",
-    args={"repeat": "每个方法重打一遍比逐位相同的格数（缺省 50，0 不比）",
+    args={"repeat": "每个方法重打一遍比逐位相同的格数（缺省 50，0 不比）；运行覆盖 --params 认 near_knn_pick: settle（缺省）／vote（11-28 旧口径）",
           "calib_dir": "临时校准表根（叠在模型上算 ECE）"}))
 
 

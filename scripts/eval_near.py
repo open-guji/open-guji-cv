@@ -18,13 +18,12 @@
 模型文件：`models/…` 在 cv 仓；`config/groups/…` 在本书中心库数据目录 `<--data>/<工作区 id>/`（缺省
 `$GUJI_DATA_HOME/main`，没设时 `~/.guji-data/main`；`guji db pull -w <工作区>` 拉下来，只读）。缺模型的组跳过并报 `missing_model`。
 
-`--params JSON`（`guji bench ab` 的 B 组，缺省不变）：
-- `near_knn_pick`：`_guard` 伪组 near_knn 怎么算「判的字」。`vote`（缺省，同 11-28）＝3a 各字近邻票份额最高的字、不弃权——
-  near_knn 在 3b 只出量、不定字，这个口径把产线里本会弃权的格也算成判出，全唐文 046 的 308 个组内误判里 297 个是它；
-  `settle`＝照第四步 `_near_knn_pass` 的判法，拿 3a 前两个字（首位或候选前二，代第四步的「本格字／库首位、整理本字」，
+`--params JSON`（`guji bench ab` 的 B 组）：
+- `near_knn_pick`：`_guard` 伪组 near_knn 怎么算「判的字」。`settle`（11-29 CV0 定为缺省，cv #2161 引入）＝照第四步 `_near_knn_pass` 的判法，拿 3a 前两个字（首位或候选前二，代第四步的「本格字／库首位、整理本字」，
   3b 看不到整理本）调 `near_methods.near_knn_settle` 定档：模型门槛（票、距离比、全库同意、out_of_book）不过 → 弃权；
   候选含模型 `skip_chars`、或两字同在 `skip_groups` 某组（王玉、大太…，第四步不碰的格）→ 弃权 `abstain:skip`。
-  只改 bench 的判字口径，不改 3b 产物。
+  只改 bench 的判字口径，不改 3b 产物。`vote`（11-28 原口径，比旧数用）＝3a 各字近邻票份额最高的字、不弃权——near_knn 在 3b
+  只出量、不定字，这个口径把产线里本会弃权的格也算成判出（全唐文 046 的 308 个组内误判里 297 个是它）。
 
 用法：
     PYTHONPATH=. python scripts/eval_near.py <dataset>/glyph-near/bench3b [--out report.json] [--data DIR]
@@ -279,18 +278,18 @@ def fit_xy(m, rows: list[dict], pos: str, neg: str, fold: dict) -> tuple[list, l
 
 # ───────────────────────── 主流程 ─────────────────────────
 
-PARAM_KEYS = {"near_knn_pick": ("vote", "settle")}
+PARAM_KEYS = {"near_knn_pick": ("settle", "vote")}     # 各键第一个值是缺省
 
 
 def check_params(params: dict | None) -> dict:
-    """`--params` → 校验过的 dict（不认识的键、值报错；缺省 `{}`＝11-28 口径）。"""
+    """`--params` → 校验过的 dict，没写的键补缺省（各键第一个值）；不认识的键、值报错。"""
     params = dict(params or {})
     for k, v in params.items():
         if k not in PARAM_KEYS:
             raise SystemExit(f"eval_near：--params 不认识的键 {k!r}（认：{sorted(PARAM_KEYS)}）")
         if v not in PARAM_KEYS[k]:
             raise SystemExit(f"eval_near：--params {k}={v!r} 不认识（认：{list(PARAM_KEYS[k])}）")
-    return params
+    return {k: params.get(k, vs[0]) for k, vs in PARAM_KEYS.items()}
 
 
 def knn_settle(m, out: dict, cell: dict) -> dict:
@@ -622,7 +621,7 @@ def main() -> None:
     ap.add_argument("--vis-params", help="--vis-rows 用的 glyph_vis 参数覆盖（JSON，如 '{\"cand_cap\": {\"men\": 5}}'）")
     ap.add_argument("--oog", action=argparse.BooleanOptionalAction, default=True,
                     help="--final-rows 按收尾 oog_norm 算（缺省开，同产线；--no-oog 关，比开关前后用）")
-    ap.add_argument("--params", help="运行覆盖 JSON（`guji bench ab` 的 B 组），认的键见模块头；缺省不变")
+    ap.add_argument("--params", help="运行覆盖 JSON（`guji bench ab` 的 B 组），认的键与缺省见模块头")
     ap.add_argument("--final-rows", help="test 册被触发的格过一遍收尾 glyph_analyzer.merge_cell，逐格（有标签的）写到这个 jsonl"
                                          "（`guji bench run read-final` 算收尾 p 的 ECE 用）")
     a = ap.parse_args()
@@ -635,8 +634,7 @@ def main() -> None:
     want = set(a.books.split(",")) if a.books else None
     report = {"bench": "near-bench/1", "bench_version": bench.get("version"), "cv": cv_version(),
               "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "books": {}}
-    if params:
-        report["params"] = params
+    report["params"] = params
     calibs = {}
     rows_out: list[dict] = []
     final_out: list[dict] = []

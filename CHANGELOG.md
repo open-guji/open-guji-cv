@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-29，CV3，CV0 定）：`read-3b-near` 缺省口径改 `near_knn_pick=settle`（旧口径 `vote` 用 `--params` 取），三书基线重发；全唐文 046 组内误判 308→18，史記、殿本不变。前后数记 `doc/bench登记表.md`「口径变更」。只动 eval，指纹不变。L0。
 - PATCH（11-29，CV3）：`read-3b-near` 加 bench 参数 `near_knn_pick`（`guji bench ab --params '{"near_knn_pick": "settle"}'`，缺省 `vote`＝原口径不变）：`settle` 照第四步判法拿 3a 前两字调 `near_knn_settle` 定档、skip 字组弃权，不再把 near_knn 只出量的格按票最高算判出。全唐文 046：组内误判 308→18（near_knn:_guard 297→7，判出 985 格准确率 99.29%），其余方法逐格不变。只动 eval 脚本，Step 与指纹不变。L0。
 - PATCH（11-29，CV4；指纹不变：6 个模块新哈希登 code_equiv，史記 03 small、殿本 vol01 small／vol02＋vol04 large 的 char_decide 逐页逐字节同）：形近字组旧代码清理——删 `group_flow_ref_alias`（`FlowConfig.ref_alias`、`SeedAdmitParams` 字段、`group_decision` 别名折叠，全书无人配）与 `_human_unbound_pass` 之后不可达的 `human_unbound` 判断（lanes、shapes 各两处）；`groups/l2_panel.py` 挪到 `research/m7/ctx/`。判法与参数不动。
 - PATCH（11-29，CV3，P4，CV0 派）：3e `glyph_vis` 加参数 `cand_cap: {组: k}`（缺省空＝不截、空时不进参数 dump）：触发组里有登记的组时，送模型的候选只取 3a 前 k 名，不并组字和 3b 方法给的字。冻结答案 ab（`read-3e-vis`，`--params '{"cand_cap": {"men": 5}}'`，答案读 dataset `vis3e/answers-men-top5.jsonl`）：殿本答对率 62→82%（同批 50 格），全唐文 80→78%，只建议殿本开。`eval_near.py --vis-params`、`read-3e-vis` 认 `--params`、冻结答案按格＋候选对上取。缺省参数产物不变，glyph_vis 登 code_equiv，37 步指纹不变。L0。
