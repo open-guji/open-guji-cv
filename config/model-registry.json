@@ -706,6 +706,22 @@
    "owner": "global"
   },
   {
+   "kind": "glyph_sim_maijing",
+   "path": "models/glyph_sim_maijing/calib.json",
+   "size": 612,
+   "sha256": "4c48886ed6c96f40af13040b4194288933cb1e32aa951454bb7a52da764efc54",
+   "level": "book",
+   "owner": "99k3i35yww"
+  },
+  {
+   "kind": "glyph_sim_maijing",
+   "path": "models/glyph_sim_maijing/model.pt",
+   "size": 3774877,
+   "sha256": "a0b22b26ecd2cb3950d076950cb4810b0dd225719479edcf393b206692f3675a",
+   "level": "book",
+   "owner": "99k3i35yww"
+  },
+  {
    "kind": "glyph_sim",
    "path": "models/glyph_sim_qtw/calib.json",
    "size": 607,

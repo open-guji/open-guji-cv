@@ -5,6 +5,13 @@
 
 ## [未发版]
 
+## [0.9.18] - 2026-11-29
+
+PATCH（CV4 2026-11-29，CV0 定）＝v0.9.17＋只带两条：#2166（模型表行）与 #2165（备选列继承 5-b，缺省关）。**不带** dev 上 #2119（4c/4d 缺省开）、#2125、#2135、#2158 等第四步其他改动与 P4 开关（留给 0.10.0）。#2165 从 dev 按本线哈希移植，缺省关时产物逐字节不变，seed_admit／seed_admit_params／seed_admit_altcut 三个模块的新哈希登 code_equiv（本线哈希与 dev 不同）。
+
+- 模型表登记 `glyph_sim_maijing`（脉经本书 5a 相似度 CNN，level book，owner 99k3i35yww）：只加 `model_pack.KINDS`、`config/model-registry.json`、`config/model-provenance.json` 三处表行，不改 Step、不改书配置；R2 已传 `models/glyph_sim_maijing/{model.pt,calib.json}`（CV3 核过 sha，与登记一致）（#2166）。
+- `seed_admit.alt_inherit_rare`／`alt_inherit_iou`（缺省关、关时不进参数 dump）：备选格框与主切法同号格一维 IoU 达标时，备选那遍继承主切法的 5-b 记录；开了以后只**加**换列，框重合的同号格两遍放行字不一致就不加。脉经第 2 册 25:4（肺、脉）用；脉经 36 页 A/B：待审 395→393、放行 8555→8556、0 错放（#2165）。
+
 ## [0.9.17] - 2026-11-29
 
 PATCH（CV3 2026-11-29，Sheldon 定、CV0 转）＝v0.9.16＋只带「认临时校准表」几条，**不带** dev 上 #2119（4c/4d 缺省开）与第四步其他改动（留给 0.10.0）。起因：11-29 中心库两书的临时校准表（`temporary: true`）被 cv ≤0.9.16 当正式表写进 `cands[].p`，已撤下；这版让以后推的临时表旧 cv 读不到、新 cv 只当排序展示用。
