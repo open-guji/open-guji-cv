@@ -58,3 +58,21 @@ def test_cases_by_u_and_carve_pair(tmp_path):
     r = G.check(a, cases=str(cs), u_map=str(um), carve_pairs=str(cp))
     assert r["cases"]["judged"] == 3 and r["cases"]["ok"] == 2 and r["cases"]["no_cell"] == 1
     assert r["cases"]["bad"][0]["carve_pair"] and not r["pass"]
+
+
+def test_decide_guards_bench_runs_on_fake_products(tmp_path):
+    """bench `decide-guards`（read 模式）：自造回归例＋产物包，跑 run→score，指标与护栏口径对。"""
+    from open_guji_cv.eval.bench import BenchCtx, _REGISTRY
+    import open_guji_cv.eval.benches  # noqa: F401
+    spec = _REGISTRY["decide-guards"]
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    (gold / "shiji-incidents.jsonl").write_text(json.dumps(
+        {"cell": "03:5:1:1", "u": "7", "category": "damaged_page", "expect": "block_or_review"}) + "\n", encoding="utf-8")
+    assert spec.plan(gold, "x", []) == {"03": None}
+    prod = tmp_path / "prod"
+    _page(prod / "03", 5, [_rec("ws:03:5:1:1", "甲", admit=True)])
+    ctx = BenchCtx(book="x", vols=["03"], work=tmp_path, res={"gold": str(gold), "products": str(prod)}, args={})
+    r = spec.score(ctx, spec.run(ctx))
+    assert r.metrics["cases_judged"] == 1 and r.metrics["cases_bad"] == 1 and r.metrics["page_errors"] == 0
+    assert r.metrics["cross_machine_diff"] is None
