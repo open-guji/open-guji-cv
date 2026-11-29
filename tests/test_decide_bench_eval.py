@@ -204,11 +204,14 @@ def test_cell_state_metrics_recall_precision(tmp_path):
     g.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
     d = tmp_path / "exp" / "e" / "A" / "v" / "cell_state"
     d.mkdir(parents=True)
-    cells = [{"id": "v:1:1:1", "state": "char"}, {"id": "v:1:1:2", "state": "seal"},
+    cells = [{"id": "v:1:1:1", "state": "char"}, {"id": "v:1:1:2", "state": "occluded",
+                                                   "evidence": {"occluded": {"default": "字", "density": 41.2}}},
              {"id": "v:1:1:3", "state": "occluded"}, {"id": "v:1:1:4", "state": "char"}]
     (d / "p0001.json").write_text(json.dumps({"cell_state": {"cells": cells}}), encoding="utf-8")
     m = D.cell_state_metrics(tmp_path, g)
     assert m["c4_state_char_n"] == 2 and m["c4_state_char_recall"] == 0.5 and m["c4_state_missed_char_ids"] == ["v:1:1:2"]
+    # 被印压但证据里带对位默认字的 occluded 格（v:1:1:2）在 covered 口径里算字：召回 1.0，原口径仍 0.5
+    assert m["c4_state_char_recall_covered"] == 1.0 and m["c4_state_covered_char_n"] == 1
     assert m["c4_state_nonchar_n"] == 2 and m["c4_state_nonchar_recall"] == 0.5
     assert m["c4_state_nonchar_precision"] == 0.5 and m["c4_state_missing"] == 1
     assert D.cell_state_metrics(tmp_path, tmp_path / "nope.jsonl") is None
