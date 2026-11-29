@@ -751,6 +751,10 @@ _RC0917_1129 = ("v0.9.17 补丁线（CV3 11-29，Sheldon 定从 v0.9.16 拉 rc �
                 ".calib.tmp.json，没有临时表时读到的表与方法指纹逐字同）。现在中心库、R2 上的校准表都没有 version／temporary／in_rate，也没有 .calib.tmp.json。"
                 "证据：3b bench 冻结册（dataset glyph-near/bench3b，全唐文／史記／殿本 test＋fit）被触发的 9,614 格，v0.9.16 与本线各跑一遍产线 merge_cell，"
                 "FinalRec JSON 逐格 sha256 全同，2026-11-29（CV3）")
+_VIS_CAP_1129 = ("glyph_vis 加参数 cand_cap（P4，CV3 11-29，CV0 派：按组把送模型的候选截到 3a 前 k 名，缺省空＝不截、空时不进参数 dump）："
+                  "cell_trigger 只在 cand_cap 有触发组时走新分支，否则候选与之前逐字同。证据：read-3e-vis 殿本 vol04、全唐文 046 冻结册缺省参数下 "
+                  "vis-rows.jsonl（触发格、候选、记号）与改前逐字节相同（sha256 0ae78596…／138e8137…），2026-11-29（CV3）")
+
 
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.gates.cut_gate",
@@ -3331,6 +3335,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new="3373cd380cc02d64f1ddbaeac09a11665e47d19a09ff55568ad04c05c17b1045",
           old="cc8e25d0ff6f542f8a668ffb7e39ae3ed2fe482883746c33ed345f20c456a608",
           evidence=_RC0917_1129),
+    Equiv(module="open_guji_cv.steps.glyph_vis",
+          new="a732a2bb6615206453fd446fb62edea53d4c179cddd84cc9559348a1cb4c34b3",
+          old="b817fa8098086dbab8c698c38f716117a379124fee3645dae2e7799524f52ca8",
+          evidence=_VIS_CAP_1129),
 )
 
 

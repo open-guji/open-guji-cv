@@ -573,6 +573,7 @@ def main() -> None:
     ap.add_argument("--rows", help="test 册逐格结果（标签落在方法能分的字里的格）写到这个 jsonl（`guji bench` 翻转清单用）")
     ap.add_argument("--vis-rows", help="test 册按 3e glyph_vis 缺省参数算触发，触发格逐格写到这个 jsonl"
                                        "（`guji bench run read-3e-vis` 用；只算触发、不问模型）")
+    ap.add_argument("--vis-params", help="--vis-rows 用的 glyph_vis 参数覆盖（JSON，如 '{\"cand_cap\": {\"men\": 5}}'）")
     ap.add_argument("--oog", action=argparse.BooleanOptionalAction, default=True,
                     help="--final-rows 按收尾 oog_norm 算（缺省开，同产线；--no-oog 关，比开关前后用）")
     ap.add_argument("--final-rows", help="test 册被触发的格过一遍收尾 glyph_analyzer.merge_cell，逐格（有标签的）写到这个 jsonl"
@@ -606,7 +607,7 @@ def main() -> None:
         report["books"][bk] = rep
         rows_out += test_rows(bk, st["test"])
         final_out += final_rows(bk, st, circular, oog=a.oog)
-        vis_out += vis_rows(bk, st, shard / bk)
+        vis_out += vis_rows(bk, st, shard / bk, json.loads(a.vis_params) if a.vis_params else None)
         if a.fit_calib:
             calibs[bk] = fit_calibs(bk, spec, st, Path(a.fit_calib))
         print(f"{bk}: {rep['seconds']}s", flush=True)
@@ -698,14 +699,14 @@ def final_rows(bk: str, st: dict, circular: set, oog: bool = True) -> list[dict]
     return out
 
 
-def vis_rows(bk: str, st: dict, root: Path) -> list[dict]:
+def vis_rows(bk: str, st: dict, root: Path, params: dict | None = None) -> list[dict]:
     """test 册：3b 方法输出＋3a 冻结记录 → 3e `glyph_vis.cell_trigger`（缺省参数：缺省可问组、缺省阈值），触发了的格每格一行：
     `{id, groups, trigger, cands, truth, gold, pick, in_cands, img}`（`pick`＝挂了任何人裁，含会漂移的旧格号人裁，只给 3e 最小测试集挑格用，挑法不变、冻结答案照用）；`img` 是冻结的 char_patch（相对 `root`），`truth` 同 `truth()`。
-    另加一行 `{"_n_cells": 本册格数}` 给每千格触发量做分母。"""
+    另加一行 `{"_n_cells": 本册格数}` 给每千格触发量做分母。`params`：覆盖 glyph_vis 参数（如 `{"cand_cap": {"men": 5}}`，ab 用）。"""
     from types import SimpleNamespace as NS
 
     from open_guji_cv.steps.glyph_vis import GlyphVisParams, cell_trigger
-    p = GlyphVisParams()
+    p = GlyphVisParams(**(params or {}))
     allowed = set(p.groups if isinstance(p.groups, list) else [])
     gspecs = st["groups"]
     by_cell: dict = collections.defaultdict(dict)
