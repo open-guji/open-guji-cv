@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-29，CV2，MJ／CV4 脉经第 2 册 25:4）：`scripts/yolo_alt_cells.py` 出表时小注两侧按本列小字中位高拆并（`fix_note_sides`：碎块并进邻格、过高格在白行处拆，有墨跨度护栏），加 `fix` 子命令给已有的表补做（不重跑 YOLO）。脉经第 2 册表 847 列改 84 列；32 页从切字跑到定字 A/B：待审 375→373、放行 7611→7617（变好 6:4、11:9、17:9、29:5、60:9，变坏 50:5、74:10、19:11）。只动 scripts／tests，指纹不变；表要各书重生成、换表才过期。L0。
 - PATCH（11-29，CV2；指纹不变：cut_gate 新哈希登 code_equiv、新 code_dep `impl.keben.boundary_net` 经 SPLITS 合回，史記 42 7 页逐字节同）：出口闸 `cut_gate` 加写本书级旗档参数 `touching_min`／`improvable_min`／`short_cell_ratio`／`judge_net`（＋`judge_min`），缺省关、关时不进参数 dump、不调模型；开了只动旗不动拦（新旗 `cell_short`、`cut_judge_low`）。模型登记 boundary_net 的读者加 cut_gate。史記 42 cut-gate：精确 0.14→0.33、误报 0.86→0.22、检出 0.97→0.76。
 - PATCH（11-29，CV3，CV0 批）：3b 方法的**临时校准表改名** `<去 .json>.calib.tmp.json`（模型目录里 `calib.tmp.json`）。cv ≤0.9.16 只读 `.calib.json` 且不认 `temporary`，会把临时表当正式表写进 `cands[].p`（11-29 中心库两书临时表因此撤下）；改名后旧 cv 读不到。新 cv：`near_methods._load_calib` 没有正式表时读临时表、一律标 temporary（收尾只出 p_tmp）；`_dir_fingerprint` 在临时表存在时把它算进文件模型指纹（目录模型本来就算全部文件）；rr_shape 改用 `_load_calib`；`eval_near.py --fit-calib` 写新名，`--calib-dir` 先找新名再找旧名。没有临时表的书读到的表、方法指纹逐字相同，37 步指纹不变（登 code_equiv）。L0。
 - PATCH（11-29，CV3，bench P4）：3b／3e bench 不再认挂在旧格号上的人裁（`eval_near.drift_src`：unified.jsonl 的 `variant:*`、不带 `~q` 的 `central:*`，S12），这些格退回放行字。殿本 vol04 冻结的 3e 测试集 50 格里 18 格是这种（看图核过：图是 明／尚／間，人裁写 一／圖／自），`read-3e-vis` 殿本答对率 36→62（同一批 50 格、同一份冻结答案，挑格按 `pick` 不变）；`read-3b-near` 殿本 gong 77/78→79/80、men 60→63（都 0 错）；全唐文、史記不变。只动 scripts／eval／tests，指纹不变。L0。
