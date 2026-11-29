@@ -392,8 +392,8 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
                 tp = _match(g["cells"], pc)
                 strict = tp == g["n"] == len(pc)
                 cells_k = [dict(c, kind=c.get("kind") or k) for c, k in zip(g["cells"], g["kinds"])]
-                hs = sorted(_poly_box(c["quad"])[3] - _poly_box(c["quad"])[1] for c in g["cells"] if c.get("kind", "char") == "char") \
-                    or sorted(_poly_box(c["quad"])[3] - _poly_box(c["quad"])[1] for c in g["cells"])
+                hs = sorted(_poly_box(c["quad"])[3] - _poly_box(c["quad"])[1] for c in cells_k if c["kind"] == "char") \
+                    or sorted(_poly_box(c["quad"])[3] - _poly_box(c["quad"])[1] for c in cells_k)
                 half_tol = COARSE_TOL * hs[len(hs) // 2] if hs else None
                 ty, xs = _match_y(cells_k, pc, half_tol=half_tol)
                 exact = ty == g["n"] == len(pc)
