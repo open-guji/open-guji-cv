@@ -602,7 +602,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                  patch_stamp: str | None = None, render=None, umap: dict | None = None) -> list[dict]:
     """一页裁决的绑定（不读不写缓存）。
 
-    `umap`：本页现行切分的字格身份账 `{格号: u}`（`page_umap`）。只带 `anchor.u`、没有框也没有补锚档的人裁（冷启动字卡、
+    `umap`：本页现行切分的字格身份账 `{格号: u}`（`page_umap`，缺省 None＝不按 u 认，行为与以前逐字节相同；`by_u` 开才算）。只带 `anchor.u`、没有框也没有补锚档的人裁（冷启动字卡、
     `~u` 抄件）几何上无从绑，改按 u 认现在的格（`anchor="u"`）；账里没有这个 u（格被并掉／删掉）照旧走下面的老路径。
 
     `return_events`：这一页的 `cutline`／`n_body_slots`／`return_resolve` 事件（列级/结案，
@@ -836,7 +836,8 @@ def _sig(events, return_events: list | None = None, backfill: dict | None = None
 
 def page_bindings(book: str, page: int, events: list, store=None, cache=None, glyph_db=None,
                   refresh: bool = False, return_events: list | None = None,
-                  backfill: dict | None = None, cells_sha: str | None = None, render=None) -> list[dict]:
+                  backfill: dict | None = None, cells_sha: str | None = None, render=None,
+                  by_u: bool = False) -> list[dict]:
     """读缓存；Step3 产物、本页裁决或打回相关事件变了就重算并写回。
     `cells_sha` 调用方（`book_bindings`）已按页算好就传进来（Step3 与字块两份 sha，见 `page_state`）。"""
     from ..products.store import ProductStore
@@ -848,7 +849,7 @@ def page_bindings(book: str, page: int, events: list, store=None, cache=None, gl
     if backfill is None:
         from .anchor_backfill import load_backfill
         backfill = load_backfill(book)
-    umap = page_umap(book, page, events, cells_sha)
+    umap = page_umap(book, page, events, cells_sha) if by_u else {}
     sig = _sig(events, return_events, backfill)
     if umap:
         sig += f"|u:{len(umap)}:{hash(tuple(sorted(umap.items()))) & 0xffffffff:x}"
@@ -876,8 +877,10 @@ def page_bindings(book: str, page: int, events: list, store=None, cache=None, gl
 
 
 def book_bindings(book: str, log=None, store=None, refresh: bool = False,
-                  pages: list[int] | None = None) -> dict[str, dict]:
-    """全书（或指定页）裁决事件 → 绑定行，`{event_id: row}`。"""
+                  pages: list[int] | None = None, by_u: bool = False) -> dict[str, dict]:
+    """全书（或指定页）裁决事件 → 绑定行，`{event_id: row}`。
+
+    `by_u`（缺省关）：只带 `anchor.u`、无框的人裁按字格身份账绑现格，见 `compute_page`。"""
     import sqlite3
 
     from ..core.workspace import glyph_db_path
@@ -899,7 +902,7 @@ def book_bindings(book: str, log=None, store=None, refresh: bool = False,
     page_sig = {pg: (_sig(by_page.get(pg, []), by_page_returns.get(pg), backfill),
                      "+".join(x or "" for x in page_state(book, pg, store, step3))) for pg in want}
     sig = (book, str(store.root), tuple((pg, *page_sig[pg]) for pg in want),
-           tuple(pages) if pages is not None else None)
+           tuple(pages) if pages is not None else None) + ((("by_u",)) if by_u else ())
     hit = _MEMO.get(sig)
     if hit and not refresh and time.time() - hit[0] < 120:
         return hit[1]
@@ -915,13 +918,13 @@ def book_bindings(book: str, log=None, store=None, refresh: bool = False,
         psig, cells_sha = page_sig[page]
         pkey = (book, str(store.root), page)
         pm = _PAGE_MEMO.get(pkey)
-        if pm and not refresh and pm[0] == cells_sha and pm[1] == psig:
+        if pm and not refresh and pm[0] == cells_sha and pm[1] == psig + ("|byu" if by_u else ""):
             rows = pm[2]                     # 这一页没动：不用再读盘上的缓存
         else:
             rows = page_bindings(book, page, evs, store=store, cache=cache, glyph_db=gdb, refresh=refresh,
                                  return_events=by_page_returns.get(page), backfill=backfill,
-                                 cells_sha=cells_sha, render=render)
-            _PAGE_MEMO[pkey] = (cells_sha, psig, rows)
+                                 cells_sha=cells_sha, render=render, by_u=by_u)
+            _PAGE_MEMO[pkey] = (cells_sha, psig + ("|byu" if by_u else ""), rows)
         for r in rows:
             out[r["event"]] = r
     _MEMO.clear()

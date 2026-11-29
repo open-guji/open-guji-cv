@@ -204,8 +204,11 @@ def _shift_runs(cells: list, refs: dict[tuple[int, str, int], str], k: int) -> l
 
 
 def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=None,
-                group_chars: Iterable[str] = (), params: DecideGateParams | None = None) -> PageDecideGate:
-    """纯函数：一页的第四步产物 → 检测清单。不碰磁盘、不改入参。"""
+                group_chars: Iterable[str] = (), params: DecideGateParams | None = None,
+                u_events: frozenset | None = None) -> PageDecideGate:
+    """纯函数：一页的第四步产物 → 检测清单。不碰磁盘、不改入参。
+
+    `u_events`：带 `anchor.u` 的人裁事件 id 集合（run_page 从事件日志取；None＝不知道，按无 u 锚处理，与旧口径一致）。"""
     p = params or DecideGateParams()
     checks: list[GateCheck] = []
     alt_cols = list(admit.alt_cols or [])
@@ -271,8 +274,9 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
             if hu:
                 hc = hu.get("char") if isinstance(hu, dict) else None
                 if hc and rec.char and not _same(hc, rec.char):
-                    if isinstance(hu, dict) and hu.get("status") == "unanchored":
-                        # 无框旧人裁（无 u 锚）：按旧格号落到邻格的错位人裁居多，产物不绑它是对的——只记 flag、单列计数（史記 03：212 格，210 个未绑字＝下一格终字）
+                    if (isinstance(hu, dict) and hu.get("status") == "unanchored"
+                            and not (u_events and hu.get("event") in u_events)):
+                        # 无框旧人裁（无 u 锚；带 u 锚却没绑上的走下面 fail，CV0 11-29：朱楓林集 1 册冷启动人裁）：按旧格号落到邻格的错位人裁居多，产物不绑它是对的——只记 flag、单列计数（史記 03：212 格，210 个未绑字＝下一格终字）
                         add("human_conflict_unanchored", "flag", "cell", rec.id,
                             f"无锚旧人裁「{hc}」没绑上，与放行字「{rec.char}」不同（多为错位人裁，产物不绑是对的）",
                             char=rec.char, human=hc, event=(hu or {}).get("event"))
@@ -342,6 +346,21 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
                  "missing": missing})
 
 
+def _u_event_ids(book: str, admit) -> frozenset | None:
+    """本页有「人裁未绑」的格时，从事件日志取带 `anchor.u` 的人裁事件 id；没有未绑格、读不到日志 → None（不读盘）。"""
+    need = {((r.evidence or {}).get("human_unbound") or {}).get("event")
+            for c in admit.columns for r in (c.chars or [])}
+    need.discard(None)
+    if not need:
+        return None
+    try:
+        from ..feedback.events import EventLog, iter_events_readonly
+        return frozenset(e.id for e in iter_events_readonly(EventLog())
+                         if e.id in need and isinstance((e.target.anchor or {}).get("u"), int))
+    except Exception:
+        return None
+
+
 # ── Step ─────────────────────────────────────────────────────────────
 
 @register_step
@@ -365,8 +384,11 @@ class DecideGateStep(Step):
             from ..groups.registry import FLOW_GROUPS, flow_names
             names = flow_names(getattr(ctx.params_for(STEPS[ADMIT_STEP_ACTIVE]), "group_flow", ()) or ())
             gset = frozenset(c for g in names if g in FLOW_GROUPS for c in FLOW_GROUPS[g].members)
-        res = detect_page(page, ctx.product(ADMIT_STEP_ACTIVE, page), align=opt["align_ref"], match=opt["glyph_match"],
-                          ctxdec=opt["context_decision"], chars=opt["char_index"], group_chars=gset, params=p)
+        admit = ctx.product(ADMIT_STEP_ACTIVE, page)
+        u_events = _u_event_ids(ctx.book.id, admit)
+        res = detect_page(page, admit, align=opt["align_ref"], match=opt["glyph_match"],
+                          ctxdec=opt["context_decision"], chars=opt["char_index"], group_chars=gset, params=p,
+                          u_events=u_events)
         return {"decide_gate": res}
 
 
