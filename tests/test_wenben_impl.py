@@ -79,3 +79,10 @@ def test_keben_fingerprint_unaffected_by_overlay_table():
         mods = replace_deps(_book(), [type(st).__module__, *st.spec.code_deps])
         assert all(engine._split_alias(m) == m for m in mods)
         assert not any(m.startswith(W) for m in mods)
+
+
+def test_group_layer_checks_seg_impl_value():
+    from open_guji_cv.core.book_config import BookConfigError, check_group_layer
+    check_group_layer({"seg_impl": "wenben"}, "组 t@1")
+    with pytest.raises(BookConfigError):
+        check_group_layer({"seg_impl": "nope"}, "组 t@1")

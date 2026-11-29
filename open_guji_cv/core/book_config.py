@@ -148,6 +148,12 @@ def check_group_layer(d: dict, where: str) -> None:
     bad = sorted(set(d) & FORBIDDEN_IN_GROUP)
     if bad:
         raise BookConfigError(f"{where} 里不许写 {', '.join(bad)}：身份、图源、实测先验、钉子、参校本、码位等是书或册的，不进组")
+    if d.get("seg_impl") is not None:
+        from .seg_set import validate_seg_impl
+        try:
+            validate_seg_impl(d["seg_impl"])
+        except ValueError as e:
+            raise BookConfigError(f"{where}：{e}") from None
     ps = d.get("params") or {}
     if not isinstance(ps, dict):
         raise BookConfigError(f"{where} 的 params: 要是 {{step_id: {{字段: 值}}}}")
