@@ -313,6 +313,12 @@ class BookSpec:
     #: **怎么定**：看整册 `frame_kind` 分布——上边框 90% 判 double 说明版式就是 2 层。
     #: ⚠️ 只管上下；左右 Step1 只探内框，外框不关心（2026-09-22 用户确认）。
     frame_layers: dict = field(default_factory=dict)
+    #: 只给版面 `border_detect` 判框型用的声明（yaml 的 `frame_declared: {top: 2, bottom: 2}`，2026-11-29，CV1）。
+    #: 写了它，`border_detect` 用它代替 `frame_layers` 判上下框型（2＝外框一定存在、探不到按 `outer_gap` 估）；
+    #: 切字的 `column_warp`／`column_end`／`column.py` 仍只读 `frame_layers`，不会因此多剥一道线
+    #: （史記 11-24：写 `frame_layers.top: 2` 会让列上框下移约 24px、首字横笔被切，框型声明和剥线要拆开）。
+    #: 不写（空 dict）＝老行为，指纹逐位不变（同 `side_frame`，不进 `book_deps`）。
+    frame_declared: dict = field(default_factory=dict)
     #: 左右外框在哪一侧（yaml 的 `side_frame: {even: left, odd: right}`，2026-11-23）。键是页码奇偶，
     #: 值是**纸边侧**（有外框的那一侧；远离版心）——靠版心一侧没有外框。声明了就只在那一侧量外框，
     #: 量不到按 `outer_gap.side` 估；不声明＝老行为（两侧比强弱）。值 `none` 表示这一类页左右都不找（如封面类整册规律不适用时）。
@@ -793,6 +799,7 @@ def load_book(book_id: str, books_dir: Path | None = None) -> BookSpec:
         outer_shift={str(k): float(v) for k, v in (d.get("outer_shift") or {}).items()},
         outer_gap={str(k): float(v) for k, v in (d.get("outer_gap") or {}).items()},
         frame_layers={str(k): int(v) for k, v in (d.get("frame_layers") or {}).items()},
+        frame_declared={str(k): int(v) for k, v in (d.get("frame_declared") or {}).items()},
         side_frame=_load_side_frame(d.get("side_frame")),
         pages=_expand_pages(d.get("pages")),
         preclean=_load_preclean(d.get("preclean")),

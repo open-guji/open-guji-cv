@@ -386,6 +386,9 @@ def _self_payload(step: Step, book: BookSpec, ph: str, legacy_code: bool = False
     # （不进 `book_deps`，同 rare_charset，见 core/ref_profile.py 模块头）。
     if step.spec.id == "border_detect" and getattr(book, "side_frame", None):
         payload["side_frame"] = dict(sorted(book.side_frame.items()))
+    # 框型声明 `frame_declared`（2026-11-29，CV1）：只给 border_detect、且写了的册加键，没写的册指纹逐位不变（同 side_frame）。
+    if step.spec.id == "border_detect" and getattr(book, "frame_declared", None):
+        payload["frame_declared"] = dict(sorted(book.frame_declared.items()))
     # 双线版框下端剥层修订号（2c column_end，2026-11-25 CV0 定，cv #1891）：`impl/keben/column.py` 里只有册配置
     # `frame_layers.bottom >= 2` 才走到的剥层逻辑一改，模块哈希登 code_equiv（别的书逐字节不变、不白过期），
     # 再把这个修订号 +1，只让下端两层的册（现在只有殿本）从 column_end 起判过期。没声明两层的册不写这个键，指纹逐位不变。

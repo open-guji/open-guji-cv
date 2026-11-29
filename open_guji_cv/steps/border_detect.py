@@ -647,7 +647,7 @@ class BorderDetectStep(Step):
                                   frame_height=ctx.book.frame_height,
                                   outer_shift=ctx.book.outer_shift,
                                   book_outer_gap=ctx.book.outer_gap,
-                                  frame_layers=ctx.book.frame_layers,
+                                  frame_layers=(ctx.book.frame_declared or ctx.book.frame_layers),
                                   **side_kw,
                                   vline_polyline=ctx.book.vline_polyline,
                                   head_raise_scale=p.head_raise_scale,

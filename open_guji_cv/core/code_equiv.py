@@ -3481,6 +3481,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new="267a37efbfa12097030ddacb11ca37caa54bfda8ec42fa9fda207029d7c0f9fb",
           old="7e31f48f4541b14df3cd3fe5123f1204b69e70a13765b493c54f48f4852c83a5",
           evidence=_WENBEN_ROSTER),
+    Equiv(module="open_guji_cv.steps.border_detect",
+          new="1d254bde227eaa927582e4af3929aad5a27ac35743dbbc6ececcccc5a03d7b46",
+          old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
+          evidence="border_detect 在 史記 05 的 5 页（--pages 3,8,58,10,14）上与 origin/dev 产物逐字节相同；frame_declared 缺省不写（CV1 2026-11-29）"),
 )
 
 

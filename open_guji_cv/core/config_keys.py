@@ -60,7 +60,7 @@ KEY_RULES: dict[str, KeyRule] = {
     "seg_impl": _r("组 书 册 运行", "组", "切分共用实现（如文渊阁写本 wenben）；同组的书共用，推荐进组"),
     # 版式：同一刻本／写本一致，推荐进组
     **{k: _r("组 书 册 运行", "组 书", "版式；同一版式的书推荐进组") for k in ("expected_cols", "chars_per_line",
-                                                                       "side_frame", "frame_layers")},
+                                                                       "side_frame", "frame_layers", "frame_declared")},
 }
 
 #: Step 参数（``<step>.<field>``）
