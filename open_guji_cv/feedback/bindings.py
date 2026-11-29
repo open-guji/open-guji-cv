@@ -945,7 +945,7 @@ def usable(row: dict | None, event_ts: str | None = None) -> str | None:
 
 def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
                           lost: dict[str, dict] | None = None,
-                          relabeled_at: dict[str, str] | None = None) -> dict[str, str]:
+                          relabeled_at: dict[str, str] | None = None, by_u: bool = False) -> dict[str, str]:
     """字形库人裁（`seed_admit._human_shapes`，按入库时的编号）→ 现在该落的编号。
 
     以该编号**最后一条**裁决事件的绑定状态为准：仍有效照旧、顺移了改绑、其余丢掉。
@@ -963,7 +963,7 @@ def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
     """
     relabeled_at = relabeled_at or {}
     try:
-        b = book_bindings(book, log)
+        b = book_bindings(book, log, by_u=True) if by_u else book_bindings(book, log)
     except Exception:
         return shapes
     latest: dict[str, dict] = {}
