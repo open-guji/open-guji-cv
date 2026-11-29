@@ -53,7 +53,8 @@ def test_cases_by_u_and_carve_pair(tmp_path):
     cs.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in [
         {"u": "5030", "cell": "x", "category": "ai_high_conf_release", "written": "卷", "expect": "block_or_review"},
         {"u": "9", "cell": "x", "category": "damaged_page", "written": None, "expect": "block_or_review"},
-        {"u": "77", "cell": "x", "category": "ids_group", "expect": "block_or_review"}]), encoding="utf-8")
+        {"u": "77", "cell": "x", "category": "ids_group", "expect": "block_or_review"},
+        {"u": "5030", "cell": "x", "category": "misanchored_human", "human": "甲", "expect": "block_or_review"}]), encoding="utf-8")
     r = G.check(a, cases=str(cs), u_map=str(um), carve_pairs=str(cp))
-    assert r["cases"]["judged"] == 2 and r["cases"]["ok"] == 1 and r["cases"]["no_cell"] == 1
+    assert r["cases"]["judged"] == 3 and r["cases"]["ok"] == 2 and r["cases"]["no_cell"] == 1
     assert r["cases"]["bad"][0]["carve_pair"] and not r["pass"]
