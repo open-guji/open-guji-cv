@@ -65,7 +65,7 @@ def _ev_lv(i, slot, ch, ts, level, **extra):
 
 
 def test_levels_human_over_later_ai(tmp_path, monkeypatch):
-    """GUJI_PIN_LEVELS=1：后写的 AI 不压人裁（除非 override_human）；默认关＝后到覆盖。"""
+    """缺省开：后写的 AI 不压人裁（除非 override_human／放行批次）；GUJI_PIN_LEVELS=0 退回后到覆盖。"""
     log = EventLog(tmp_path)
     evs = [_ev_lv(1, 1, "道", "2026-10-01T00:00:00Z", "human"),
            _ev_lv(2, 1, "導", "2026-10-02T00:00:00Z", "ai"),
@@ -78,6 +78,23 @@ def test_levels_human_over_later_ai(tmp_path, monkeypatch):
     monkeypatch.setattr(events, "iter_events_readonly", lambda _log: evs)
     k = lambda n: f"{BOOK}:1:1:{n}"
     monkeypatch.delenv("GUJI_PIN_LEVELS", raising=False)
-    assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "導", k(2): "炎", k(3): "乙", k(4): "丑"}
-    monkeypatch.setenv("GUJI_PIN_LEVELS", "1")
     assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "道", k(2): "炎", k(3): "乙", k(4): "丑"}
+    monkeypatch.setenv("GUJI_PIN_LEVELS", "0")
+    assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "導", k(2): "炎", k(3): "乙", k(4): "丑"}
+
+
+def test_levels_override_batches(tmp_path, monkeypatch):
+    """有意改正旧人裁的批次（复审、归一、改锚）放行；别的 AI 批次（ai-release）不放行。"""
+    log = EventLog(tmp_path)
+    def mk(i, slot, ch, ts, level, batch):
+        e = _ev_lv(i, slot, ch, ts, level)
+        e.batch = batch
+        return e
+    evs = [mk(1, 1, "衎", "2026-10-01T00:00:00Z", "human", "H-l2w"), mk(2, 1, "衍", "2026-10-02T00:00:00Z", "ai", "confirm-recheck-1128"),
+           mk(3, 2, "寳", "2026-10-01T00:00:00Z", "human", "H-cold"), mk(4, 2, "寶", "2026-10-02T00:00:00Z", "ai", "r65-diff~r"),
+           mk(5, 3, "別", "2026-10-01T00:00:00Z", "human", "vol02-jiazhu"), mk(6, 3, "别", "2026-10-02T00:00:00Z", "ai", "vol02-codepoint-unify-20260927"),
+           mk(7, 4, "關", "2026-10-01T00:00:00Z", "human", "SJ-x"), mk(8, 4, "闗", "2026-10-02T00:00:00Z", "ai", "SJ-ai-release-1127")]
+    monkeypatch.setattr(events, "iter_events_readonly", lambda _log: evs)
+    monkeypatch.delenv("GUJI_PIN_LEVELS", raising=False)
+    k = lambda n: f"{BOOK}:1:1:{n}"
+    assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "衍", k(2): "寶", k(3): "别", k(4): "關"}
