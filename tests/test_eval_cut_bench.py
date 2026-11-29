@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 import numpy as np
 
 from open_guji_cv.eval import cut_bench, cut_frame, cut_ink
@@ -161,6 +163,12 @@ def test_bench_cut_lattice_glue(tmp_path):
     assert cut_parts._plan_lattice(gold, "bk", []) == {"01": [5, 7]}          # 冻结按 tune＋blind 全部页
     ctx = _ctx(tmp_path, gold)
     ctx.res["dataset"] = str(ds)
+    with pytest.raises(RuntimeError, match="没有 row_segment 产物"):           # 切字没跑全不出数
+        cut_parts._lattice_score(ctx, tmp_path / "run")
+    for pg in (5, 7):
+        f = tmp_path / "run" / "ws" / "products" / "01" / "row_segment" / f"p{pg:04d}.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("{}")
     r = cut_parts._lattice_score(ctx, tmp_path / "run")                       # 缺省只量 tune
     assert r.n == 1 and r.metrics["split"] == "tune" and r.metrics["lines_ok"] == 0.75
     assert [x["id"] for x in r.items] == ["bk:01:5:1"] and r.items[0]["ok"] is True
