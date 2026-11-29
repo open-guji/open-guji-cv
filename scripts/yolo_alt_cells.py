@@ -313,8 +313,42 @@ def fix_note_sides(cells: list[dict], img: np.ndarray | None = None) -> list[dic
     return out
 
 
+TAIL_FRAG = 0.6        # 列尾格：越出版框下沿、又矮于这么多倍字距的算碎块
+TAIL_KEEP_INK = 0.25   # 碎块在版框内的墨行数够这么多倍字距就不丢（是真字），能并就并进上一格
+
+
+def drop_tail_fragment(cells: list[dict], border_bottom: float | None, pitch: float | None,
+                       img: np.ndarray | None = None) -> list[dict]:
+    """列尾越出版框下沿、高不到 0.6 倍字距的格：框内几乎没墨就丢；有墨且并进上一格不超 1.3 倍字距就并；否则留着。
+
+    为什么（2026-11-29 脉经 02 25:5，CV4）：备选第 21 格 y 3210–3289 只 79px，伸出版框下沿 3264，
+    下游按格比墨时这块尾部碎墨多出一格，整列判不如主切法。大字、小注 a、b 各管各的末格。"""
+    if not cells or not border_bottom or not pitch:
+        return cells
+    ink = (img < 128) if img is not None else None
+    last = max(c["slot"] for c in cells)
+    out = list(cells)
+    for c in [c for c in cells if c["slot"] == last]:
+        h = c["y1"] - c["y0"]
+        if c["y1"] <= border_bottom + 1 or h >= TAIL_FRAG * pitch:
+            continue
+        n_in = 0
+        if ink is not None:
+            a, b = int(c["y0"]), int(min(c["y1"], border_bottom))
+            n_in = int((ink[a:b, int(c["x0"]):int(c["x1"])].sum(1) > 1).sum()) if b > a else 0
+        prev = [o for o in out if o.get("sub") == c.get("sub") and o["slot"] < last]
+        prev = max(prev, key=lambda o: o["slot"]) if prev else None
+        if n_in < TAIL_KEEP_INK * pitch:
+            out.remove(c)
+        elif prev is not None and c["y1"] - prev["y0"] <= NOTE_MERGE_MAX * pitch:
+            out.remove(c)
+            out[out.index(prev)] = {**prev, "y1": c["y1"]}
+    return out
+
+
 def _row_segment_pages(book: str, pages):
-    for f in sorted(Path("products", book, "row_segment").glob("p*.json")):
+    from open_guji_cv.products.store import default_products_root
+    for f in sorted((default_products_root() / book / "row_segment").glob("p*.json")):
         page = int(f.stem[1:])
         if pages is not None and page not in pages:
             continue
@@ -347,6 +381,7 @@ def cmd_gen(a) -> None:
             img = ctx.image("column_image", column_key(page, col["col"]))
             img = img if img.ndim == 2 else img[..., 0]
             cells = column_cells(yt, cls, img, *col["content_x"], per_col=ctx.book.chars_per_line or 20)
+            cells = drop_tail_fragment(cells, col.get("border_bottom"), col.get("period"), img)
             if not cells:
                 continue
             n_note += any(c["sub"] for c in cells)
@@ -356,23 +391,25 @@ def cmd_gen(a) -> None:
 
 
 def cmd_fix(a) -> None:
-    """已有的表按 `fix_note_sides` 拆并小注两侧（不重跑 YOLO）；列图从工作区产物取。"""
+    """已有的表按 `fix_note_sides` 拆并小注两侧、`drop_tail_fragment` 去列尾碎块（不重跑 YOLO）；列图、版框下沿从工作区产物取。"""
     from open_guji_cv.core.spec import column_key
     ctx = _ctx(a.book)
+    rs = {(p, c["col"]): c for p, d in _row_segment_pages(a.book, None) for c in d["columns"]}
     rows, n_chg = [], 0
     for line in Path(a.inp).read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         r = json.loads(line)
-        if any(c.get("sub") for c in r["cells"]):
-            img = ctx.image("column_image", column_key(int(r["page"]), int(r["col"])))
-            img = img if img.ndim == 2 else img[..., 0]
-            new = fix_note_sides(r["cells"], img)
-            if new != r["cells"]:
-                n_chg += 1
-                print(f"  {r['page']}:{r['col']}", len(r["cells"]), "→", len(new))
-            r = {**r, "cells": new}
-        rows.append(r)
+        page, col = int(r["page"]), int(r["col"])
+        img = ctx.image("column_image", column_key(page, col))
+        img = img if img.ndim == 2 else img[..., 0]
+        new = fix_note_sides(r["cells"], img)
+        rc = rs.get((page, col)) or {}
+        new = drop_tail_fragment(new, rc.get("border_bottom"), rc.get("period"), img)
+        if new != r["cells"]:
+            n_chg += 1
+            print(f"  {page}:{col}", len(r["cells"]), "→", len(new))
+        rows.append({**r, "cells": new})
     Path(a.out).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     print(a.book, f"{len(rows)} 列，改 {n_chg} 列 →", a.out)
 
@@ -385,7 +422,7 @@ def cmd_train(a) -> None:
     for book in a.books.split(","):
         ctx = _ctx(book)
         for page, rs in _row_segment_pages(book, None):
-            sa = Path("products", book, "seed_admit", f"p{page:04d}.json")
+            sa = ctx.store.root / book / "seed_admit" / f"p{page:04d}.json"
             if not sa.exists():
                 continue
             s = json.loads(sa.read_text(encoding="utf-8"))
@@ -446,7 +483,7 @@ def main() -> None:
     g.add_argument("--note-model", required=True, help="train 训出的小注分类器 state_dict")
     g.add_argument("--out", required=True)
     g.add_argument("--pages", default="", help="页号表达式，如 5-7,16；缺省整册")
-    f = sp.add_parser("fix", help="已有的表只做小注两侧拆并（不跑 YOLO）")
+    f = sp.add_parser("fix", help="已有的表做小注两侧拆并、去列尾碎块（不跑 YOLO）")
     f.add_argument("-w", "--workspace", required=True)
     f.add_argument("--book", required=True)
     f.add_argument("--in", dest="inp", required=True)
