@@ -594,13 +594,17 @@ def vis_run(ctx: BenchCtx) -> Path:
     if key is None:
         raise LookupError("no_gold")
     rows = Path(ctx.work) / "vis-rows.jsonl"
+    vp = (ctx.params or {}).get("glyph_vis", ctx.params or {})
     _script(ctx, "eval_near.py", [str(shard), "--out", str(Path(ctx.work) / "vis-near.json"), "--vis-rows", str(rows),
-                                  "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0"], "vis-near.log")
+                                  "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0",
+                                  *(["--vis-params", json.dumps(vp, ensure_ascii=False)] if vp else [])], "vis-near.log")
     return rows
 
 
 #: 冻结的看图大模型答案（dataset `glyph-near/bench3b/vis3e/answers.jsonl`，2026-11-28 经 Sheldon 同意问过一遍，不再重问）
 VIS_ANSWERS = "vis3e/answers.jsonl"
+#: 同一批格换了候选的冻结答案（按格 id＋候选对上才用）：men 组截到 3a 前 5（2026-11-29 Sheldon 批问一轮，`cand_cap` 的 ab 用）
+VIS_ANSWERS_EXTRA = ("vis3e/answers-men-top5.jsonl",)
 
 
 def _vis_answers(ctx: BenchCtx, cells: list[dict]) -> tuple[dict, dict]:
@@ -620,10 +624,11 @@ def _vis_answers(ctx: BenchCtx, cells: list[dict]) -> tuple[dict, dict]:
     shard = Path(ctx.res["gold"])
     psha = V.prompt_sha("vis-img-1")
     frozen: dict = {}
-    fp = shard / VIS_ANSWERS
-    if fp.is_file():
-        for a in _read_jsonl(fp):
-            frozen[a["id"]] = a
+    for rel in (VIS_ANSWERS, *VIS_ANSWERS_EXTRA):
+        fp = shard / rel
+        if fp.is_file():
+            for a in _read_jsonl(fp):
+                frozen.setdefault(a["id"], []).append(a)
     root, models = ctx.args.get("vis_root"), [m for m in str(ctx.args.get("models", "")).split(",") if m]
     store = None
     if root and models:
@@ -640,9 +645,10 @@ def _vis_answers(ctx: BenchCtx, cells: list[dict]) -> tuple[dict, dict]:
         if g is None:
             continue
         sha = V.img_sha(g)
-        a = frozen.get(x["id"])
-        if (a is not None and a.get("img_sha") == sha and a.get("prompt_sha") == psha
-                and V.cands_key(a.get("cands") or []) == V.cands_key(x["cands"])):
+        ck = V.cands_key(x["cands"])
+        a = next((a for a in frozen.get(x["id"], []) if a.get("img_sha") == sha and a.get("prompt_sha") == psha
+                  and V.cands_key(a.get("cands") or []) == ck), None)
+        if a is not None:
             out[x["id"]], src[x["id"]] = answer_of(a), "frozen"
             continue
         got = store.lookup(sha, psha, x["cands"], models) if store is not None else None
