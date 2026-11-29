@@ -240,15 +240,18 @@ def frame_errors(gold: LayoutDoc, pred: LayoutDoc) -> dict | None:
 
 def page_metrics(gold: LayoutDoc, pred: LayoutDoc) -> dict:
     """一页的全部指标（可累加的原始量，聚合见 `aggregate`）。"""
+    # 金标页的网格策略是 skip（年表、表格、封面等不切页）：下游不用它的竖线和列数，bench 不计这两项
+    # （SJ 11-29：史記 10:8、10:9 年表页被 border_detect 硬凑 8 列，占多线 12 条、列数错 2 页）。页型判对与否（policy）照计。
+    skip_page = gold.get("policy") == SKIP_POLICY
     m = match_vlines(gold, pred)
-    rec: dict[str, Any] = {"vlines": vline_counts(m, gold) if gold.get("vlines") else None}
+    rec: dict[str, Any] = {"vlines": vline_counts(m, gold) if gold.get("vlines") and not skip_page else None}
     rec["top"] = hline_error(gold.get("top"), pred.get("top"))
     rec["bottom"] = hline_error(gold.get("bottom"), pred.get("bottom"))
     gp = gold.get("n_cols")
-    rec["n_cols"] = None if gp is None else {"gold": gp, "pred": pred.get("n_cols"),
+    rec["n_cols"] = None if (gp is None or skip_page) else {"gold": gp, "pred": pred.get("n_cols"),
                                               "ok": pred.get("n_cols") == gp}
     gr, pr = gold.get("rows_per_col"), pred.get("rows_per_col")
-    if gr:
+    if gr and not skip_page:
         k = min(len(gr), len(pr or []))
         rec["rows"] = {"n": len(gr), "ok": sum(1 for a, b in zip(gr, pr or []) if a == b),
                        "have_pred": k > 0}

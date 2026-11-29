@@ -176,3 +176,18 @@ def test_unsupported_and_pagetype_fail_cleanly_without_inputs(tmp_path):
                                                                                   "products": tmp_path})
     r = ll.score_unsupported(ctx, tmp_path)
     assert r.status == "failed" and "产物" in r.reason
+
+
+def test_skip_policy_gold_page_does_not_count_vlines_or_cols():
+    """金标页策略是 skip（年表、表格页）：竖线、列数不计，页型对错（policy）照计（SJ 11-29，史記 10:8/10:9）。"""
+    from open_guji_cv.eval import layout_metrics as lm
+    vl = lambda x: {"pts": [[x, 0.0], [x, 1000.0]], "state": "intact", "gaps": []}
+    gold = {"width": 1000, "height": 1000, "vlines": [vl(100.0), vl(900.0)], "top": None, "bottom": None,
+            "n_cols": 1, "page_type": "table", "policy": "skip", "tags": []}
+    pred = {"width": 1000, "height": 1000, "vlines": [vl(x) for x in range(100, 1000, 100)], "top": None, "bottom": None,
+            "n_cols": 8, "page_type": "body", "policy": "standard"}
+    r = lm.page_metrics(gold, pred)
+    assert r["vlines"] is None and r["n_cols"] is None
+    assert r["policy"]["wrong_keep"] is True            # 页型判错照计
+    body = dict(gold, policy="standard", page_type="body")
+    assert lm.page_metrics(body, pred)["vlines"] is not None
