@@ -59,7 +59,7 @@ KEY_RULES: dict[str, KeyRule] = {
     "cos_iou_min": _r("书 册", "书", "书影墨迹 IoU 线"),
     # 版式：同一刻本／写本一致，推荐进组
     **{k: _r("组 书 册 运行", "组 书", "版式；同一版式的书推荐进组") for k in ("expected_cols", "chars_per_line",
-                                                                       "side_frame", "frame_layers")},
+                                                                       "side_frame", "frame_layers", "frame_declared")},
 }
 
 #: Step 参数（``<step>.<field>``）
