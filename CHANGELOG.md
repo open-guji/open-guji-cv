@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-29，CV2）：`scripts/yolo_alt_cells.py` 加 `drop_tail_fragment`：列尾越出版框下沿（row_segment 的 `border_bottom`）、高不到 0.6 倍字距（`period`）的格，框内墨不到 0.25 倍字距就丢，否则能并进上一格（≤1.3 倍）就并（CV4：脉经 02 25:5 第 21 格 3210–3289 伸出下沿 3264，尾部碎墨多出一格，整列判不如主切法）。`gen`、`fix` 都走；读产物改认 `GUJI_PRODUCTS_DIR`。只动脚本与测试，指纹不变。L0。
 - PATCH（11-29，CV3，CV0 定）：`read-3b-near` 缺省口径改 `near_knn_pick=settle`（旧口径 `vote` 用 `--params` 取），三书基线重发；全唐文 046 组内误判 308→18，史記、殿本不变。前后数记 `doc/bench登记表.md`「口径变更」。只动 eval，指纹不变。L0。
 - PATCH（11-29，CV3）：`read-3b-near` 加 bench 参数 `near_knn_pick`（`guji bench ab --params '{"near_knn_pick": "settle"}'`，缺省 `vote`＝原口径不变）：`settle` 照第四步判法拿 3a 前两字调 `near_knn_settle` 定档、skip 字组弃权，不再把 near_knn 只出量的格按票最高算判出。全唐文 046：组内误判 308→18（near_knn:_guard 297→7，判出 985 格准确率 99.29%），其余方法逐格不变。只动 eval 脚本，Step 与指纹不变。L0。
 - PATCH（11-29，CV4；指纹不变：6 个模块新哈希登 code_equiv，史記 03 small、殿本 vol01 small／vol02＋vol04 large 的 char_decide 逐页逐字节同）：形近字组旧代码清理——删 `group_flow_ref_alias`（`FlowConfig.ref_alias`、`SeedAdmitParams` 字段、`group_decision` 别名折叠，全书无人配）与 `_human_unbound_pass` 之后不可达的 `human_unbound` 判断（lanes、shapes 各两处）；`groups/l2_panel.py` 挪到 `research/m7/ctx/`。判法与参数不动。
