@@ -105,6 +105,7 @@ class FlowConfig:
     vis_model: str | None = None                       # 字块图像＋文意 L4（`vis_llm`）用的模型；None＝不问（A24 2026-11-01）
     vis_cache: object = None                           # 裁定库缓存（lookup／store）
     vis3_agree: bool = False                           # 3e 一致才采纳（seed_admit `group_flow_vis3_agree`，CV4 11-29 P4）
+    vis3_conf: str = "high"                            # 3e 答案置信度下限（`group_flow_vis3_agree_conf`）
     vis3_support: bool = True                          # 一致采纳仍要别的证人（`group_flow_vis3_agree_support`）
     provisional_gap_cov: float = 0.95                  # 兜底时整理本缺字（〓）算一路证人，库首位 cov 要到这个数
     pv_ref_gap: float | None = None                    # 整理本字（现役对位）与库首位都在本组暂归一写法里、首位 cov ≥ `pv_ref_cov`、领先最好的组外候选 ≥ 这个数时，
@@ -761,6 +762,9 @@ def _vis3_try(g: str, r, trail: list, cr: str | None, cands: list, cfg: FlowConf
     ch = v3.get("char")
     if not ch or v3.get("other"):
         return None, None
+    rank = {"low": 0, "mid": 1, "high": 2}
+    if rank.get(v3.get("conf"), -1) < rank.get(cfg.vis3_conf, 2):
+        return None, {"solver": "vis3", "char": None, "why": f"lowconf:{v3.get('conf')}:{ch}"}
     mem = set(GROUPS[g].members)
     for h in partners(g, cfg.groups):
         mem |= set(GROUPS[h].members)

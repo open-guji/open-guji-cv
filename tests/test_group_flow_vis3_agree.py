@@ -37,7 +37,7 @@ def test_off_by_default_and_params_dump():
     assert FlowConfig(groups=(G,)).vis3_agree is False
     assert _vis3_try(G, Rec(), [], "八", [("八", 1)], FlowConfig(groups=(G,)), lambda c: c, _v()) == (None, None)
     d = SeedAdmitParams().model_dump(mode="json", context={"hash": True})
-    assert "group_flow_vis3_agree" not in d and "group_flow_vis3_agree_support" not in d
+    assert "group_flow_vis3_agree" not in d and "group_flow_vis3_agree_support" not in d and "group_flow_vis3_agree_conf" not in d
 
 
 def test_disagree_with_3a_first_not_taken():
@@ -63,3 +63,9 @@ def test_ref_dissent_and_nosupport():
 def test_outside_group_member():
     ch, item = _t(v3=_v("甲"), cands=(("甲", 0.99),), ref="甲")
     assert ch is None and item["why"].startswith("outside")
+
+
+def test_conf_floor():
+    ch, item = _t(v3=_v(conf="mid"))
+    assert ch is None and item["why"].startswith("lowconf")
+    assert _t(cfg_kw={"vis3_conf": "mid"}, v3=_v(conf="mid"))[0] == "八"

@@ -693,7 +693,7 @@ def _flow_config(p, ctx=None, page: int = 0, gate=None):
                      l3_skip_half=p.group_flow_llm_skip_half, ruling_first=frozenset(p.group_flow_ruling_first), l3_panel=tuple(p.group_flow_llm_panel), l3_panel_groups=tuple(p.group_flow_llm_panel_groups),
                      vis_model=(p.group_flow_llm_model if p.group_flow_vis and p.group_flow_llm_model else None),
                      vis_cache=_vis_cache(),
-                     vis3_agree=p.group_flow_vis3_agree, vis3_support=p.group_flow_vis3_agree_support,
+                     vis3_agree=p.group_flow_vis3_agree, vis3_support=p.group_flow_vis3_agree_support, vis3_conf=p.group_flow_vis3_agree_conf,
                      lift_ref_guard=True, provisional=p.group_flow_provisional,
                      coord_outside_skip=True,
                      provisional_to=dict(p.group_flow_provisional_to),
