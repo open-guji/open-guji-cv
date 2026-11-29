@@ -561,14 +561,49 @@ def _best_cell(bbox, cur_idx: dict):
     return (best if best_iou >= IOU_GONE else None), best_iou
 
 
+def _u_inverse(umap: dict | None) -> dict[int, tuple]:
+    """{完整格号: u} → {u: (列, 格, 子格)}。格号不合规的跳过。"""
+    out: dict[int, tuple] = {}
+    for cell, u in (umap or {}).items():
+        k = parse_cell_key(cell)
+        if k is not None and isinstance(u, int):
+            out[int(u)] = k[2:]
+    return out
+
+
+def _u_cell(ev, u_inv: dict, cur_idx: dict):
+    """事件带 `anchor.u` 且账里有这个 u、现行切分里也有这格 → (列, 格, 子格)，否则 None。"""
+    u = (ev.target.anchor or {}).get("u")
+    if isinstance(u, bool) or not isinstance(u, int):
+        return None
+    c = u_inv.get(u)
+    return c if c is not None and c in cur_idx else None
+
+
+def page_umap(book: str, page: int, events: list, cells_sha: str | None) -> dict[str, int]:
+    """本页现行切分的 {格号: u}（字格身份账 `<feedback>/uid/<册>.jsonl`，按 (页, cells_sha) 查）。
+    本页没有带 `anchor.u` 的事件、没账、账里没有这次切分 → {}（行为与不认 u 时完全一样）。"""
+    if not cells_sha or not any(isinstance((e.target.anchor or {}).get("u"), int) for e in events):
+        return {}
+    try:
+        from ..core.workspace import feedback_root
+        from .rulings import UidLedger
+        return dict(UidLedger(feedback_root()).lookup(book, page, cells_sha))
+    except Exception:
+        return {}
+
+
 #: 字块图的产物种类 id（`cell_shrink` 产出、`char_patch` 缓存）。
 PATCH_STEP_KIND = "char_patch"
 
 
 def compute_page(book: str, page: int, events: list, store=None, cache=None, glyph_db=None,
                  return_events: list | None = None, backfill: dict | None = None,
-                 patch_stamp: str | None = None, render=None) -> list[dict]:
+                 patch_stamp: str | None = None, render=None, umap: dict | None = None) -> list[dict]:
     """一页裁决的绑定（不读不写缓存）。
+
+    `umap`：本页现行切分的字格身份账 `{格号: u}`（`page_umap`）。只带 `anchor.u`、没有框也没有补锚档的人裁（冷启动字卡、
+    `~u` 抄件）几何上无从绑，改按 u 认现在的格（`anchor="u"`）；账里没有这个 u（格被并掉／删掉）照旧走下面的老路径。
 
     `return_events`：这一页的 `cutline`／`n_body_slots`／`return_resolve` 事件（列级/结案，
     `_verdict_events` 收不到——它只收 `confirm`+`unit=cell`）。给了就顺带把打回字段
@@ -614,6 +649,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
     cur_start = current[1] if current else 0.0
     strict = strict_enabled()
     ctx_of = load_backfill_ctx(book) if strict else {}
+    u_inv = _u_inverse(umap)
     rows = []
     for ev in events:
         _, _, col, slot, sub = parse_cell_key(ev.target.key)
@@ -621,6 +657,15 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
         evid = (ev.target.anchor or {}).get("evidence")
         if anchor is None:
             anchor = backfill.get(ev.id)
+        if anchor is None and u_inv:
+            uc = _u_cell(ev, u_inv, cur_idx)
+            if uc is not None:
+                bkey = f"{book}:{page}:{uc[0]}:{uc[1]}{uc[2]}"
+                rows.append({"event": ev.id, "key": ev.target.key, "ts": ev.ts, "bound": bkey,
+                             "shape": (ev.payload or {}).get("shape") or None,
+                             "status": "valid" if uc == (col, slot, sub) else "rebound", "iou": 0.0, "sim": None,
+                             "anchor": "u"})
+                continue
         if anchor is None:
             anchor = _legacy_anchor(ev, book, page, col, slot, sub, versions, glyph_db, hist=_hist())
         row = {"event": ev.id, "key": ev.target.key, "ts": ev.ts, "bound": None,
@@ -803,7 +848,10 @@ def page_bindings(book: str, page: int, events: list, store=None, cache=None, gl
     if backfill is None:
         from .anchor_backfill import load_backfill
         backfill = load_backfill(book)
+    umap = page_umap(book, page, events, cells_sha)
     sig = _sig(events, return_events, backfill)
+    if umap:
+        sig += f"|u:{len(umap)}:{hash(tuple(sorted(umap.items()))) & 0xffffffff:x}"
     if not refresh and f.exists():
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
@@ -814,7 +862,7 @@ def page_bindings(book: str, page: int, events: list, store=None, cache=None, gl
             pass
     rows = compute_page(book, page, events, store=store, cache=cache, glyph_db=glyph_db,
                        return_events=return_events, backfill=backfill, patch_stamp=patch_stamp or None,
-                       render=render)
+                       render=render, umap=umap)
     f.parent.mkdir(parents=True, exist_ok=True)
     # 先写带进程号的临时文件再换上去（2026-10-20）：Step7 并行时几个 worker 可能同时重算同一页的
     # 绑定，直接 write_text 会让别的进程读到半个文件（读坏会被上面吞掉重算，但写本身会互相截断）。
