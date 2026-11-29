@@ -3,7 +3,7 @@
 | id | 小步 | 量什么 | 金标（dataset） | 输入 |
 |---|---|---|---|---|
 | `page-type` | 1a 页型闸门 | 该切却跳过（lost）必须 0；策略准确率；跳过召回 | `page-type/expected.json`（460 页，殿本） | 原图，现跑 `classify_page_type` |
-| `bottom-border` | 1b 下版框位置 | 单侧口径（宁下勿上，≤30px 过）；对称两端点误差 | `border-detection/bottom-offset/frozen_current.jsonl`（187 页，冻结绝对坐标，殿本） | 原图，现跑 `find_horizontal_border` |
+| `bottom-border` | 1b 下版框位置 | 单侧口径（宁下勿上，≤30px 过）；对称两端点误差。**金标口径（2026-11-29，CV0 确认）：内框细线；无细线落粗框条上沿白缝**（与 `pull_inner_line` 一致），金标 11-29 已按此重配（`scripts/regold_bottom_border.py`） | `border-detection/bottom-offset/frozen_current.jsonl`（187 页，冻结绝对坐标，殿本） | 原图，现跑 `find_horizontal_border` |
 | `unsupported-layout` | 1a/2 版式未支持闸 | 正文页被判「版式未支持」必须 0 | 同 page-type | 第二步 `row_segment` 产物 `cells`（read） |
 | `page-geometry` | 1b 版面几何 | 界行落进列带、列带内界行偏差 | `page-geometry/samples`（39 页，殿本） | 第二步 `column_warp` 产物 `column_windows`（read） |
 
