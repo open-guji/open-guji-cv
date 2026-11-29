@@ -52,7 +52,7 @@ FORBIDDEN_IN_GROUP = FORBIDDEN_IN_DEFAULTS | VOLUME_ID_KEYS | frozenset({
 #: 组配置 `params.<步>.` 下不许写的字段：逐书看图／逐书对照定的数据（字对、码位规则、页钉、卷题正则、版式槽位）
 FORBIDDEN_GROUP_PARAMS = frozenset({
     "follow_ref", "follow_ref_seen", "pua_rules", "page_pins", "coord_title_formula",
-    "layout_prior", "roster_ref_corpus", "roster_ref_pins"})
+    "layout_prior", "roster_ref_corpus", "roster_ref_pins", "roster_title_anchor"})
 _GROUP_NAME = __import__("re").compile(r"^[a-z][a-z0-9_]*$")
 
 
@@ -148,6 +148,12 @@ def check_group_layer(d: dict, where: str) -> None:
     bad = sorted(set(d) & FORBIDDEN_IN_GROUP)
     if bad:
         raise BookConfigError(f"{where} 里不许写 {', '.join(bad)}：身份、图源、实测先验、钉子、参校本、码位等是书或册的，不进组")
+    if d.get("seg_impl") is not None:
+        from .seg_set import validate_seg_impl
+        try:
+            validate_seg_impl(d["seg_impl"])
+        except ValueError as e:
+            raise BookConfigError(f"{where}：{e}") from None
     ps = d.get("params") or {}
     if not isinstance(ps, dict):
         raise BookConfigError(f"{where} 的 params: 要是 {{step_id: {{字段: 值}}}}")

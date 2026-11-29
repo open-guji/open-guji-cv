@@ -108,6 +108,9 @@ class BookSpec:
     layout: str | None = None
     #: 切分代码归哪一套书（yaml 的 `seg_set:`，`core/seg_set.py` 登记）。不写 = 按管线推。
     seg_set: str | None = None
+    #: 切分共用实现（yaml 的 `seg_impl:`，2026-11-29；如文渊阁写本组写 `wenben`）：`impl/<名>/` 里的模块覆盖缺省实现同名模块，
+    #: 书仓 `code/` 的覆盖仍优先（`core/seg_set.IMPL_OVERLAYS`、`resolve`）。不写 = 与加这个字段之前相同。可以写在组配置里。
+    seg_impl: str | None = None
     #: 人标的版面提示（yaml 的 `layout_hints:`，自由版式管线用）：哪页不切、分几块、每块几列。
     #: 存 yaml 原样（键转成字符串），读配置时用 `utils/layout_hints.parse_layout_hints` 校验形状。
     layout_hints: dict = field(default_factory=dict)
@@ -310,6 +313,12 @@ class BookSpec:
     #: **怎么定**：看整册 `frame_kind` 分布——上边框 90% 判 double 说明版式就是 2 层。
     #: ⚠️ 只管上下；左右 Step1 只探内框，外框不关心（2026-09-22 用户确认）。
     frame_layers: dict = field(default_factory=dict)
+    #: 只给版面 `border_detect` 判框型用的声明（yaml 的 `frame_declared: {top: 2, bottom: 2}`，2026-11-29，CV1）。
+    #: 写了它，`border_detect` 用它代替 `frame_layers` 判上下框型（2＝外框一定存在、探不到按 `outer_gap` 估）；
+    #: 切字的 `column_warp`／`column_end`／`column.py` 仍只读 `frame_layers`，不会因此多剥一道线
+    #: （史記 11-24：写 `frame_layers.top: 2` 会让列上框下移约 24px、首字横笔被切，框型声明和剥线要拆开）。
+    #: 不写（空 dict）＝老行为，指纹逐位不变（同 `side_frame`，不进 `book_deps`）。
+    frame_declared: dict = field(default_factory=dict)
     #: 左右外框在哪一侧（yaml 的 `side_frame: {even: left, odd: right}`，2026-11-23）。键是页码奇偶，
     #: 值是**纸边侧**（有外框的那一侧；远离版心）——靠版心一侧没有外框。声明了就只在那一侧量外框，
     #: 量不到按 `outer_gap.side` 估；不声明＝老行为（两侧比强弱）。值 `none` 表示这一类页左右都不找（如封面类整册规律不适用时）。
@@ -628,6 +637,11 @@ def _load_seg_set(v):
     return validate_seg_set(None if v is None else str(v))
 
 
+def _load_seg_impl(v):
+    from .seg_set import validate_seg_impl
+    return validate_seg_impl(v)
+
+
 def _load_side_frame(raw) -> dict:
     """`side_frame: {even|odd: left|right|none}` → {"even": .., "odd": ..}；写错直接报错。"""
     if not raw:
@@ -785,11 +799,13 @@ def load_book(book_id: str, books_dir: Path | None = None) -> BookSpec:
         outer_shift={str(k): float(v) for k, v in (d.get("outer_shift") or {}).items()},
         outer_gap={str(k): float(v) for k, v in (d.get("outer_gap") or {}).items()},
         frame_layers={str(k): int(v) for k, v in (d.get("frame_layers") or {}).items()},
+        frame_declared={str(k): int(v) for k, v in (d.get("frame_declared") or {}).items()},
         side_frame=_load_side_frame(d.get("side_frame")),
         pages=_expand_pages(d.get("pages")),
         preclean=_load_preclean(d.get("preclean")),
         pipeline=(None if d.get("pipeline") is None else str(d["pipeline"])),
         seg_set=_load_seg_set(d.get("seg_set")),
+        seg_impl=_load_seg_impl(d.get("seg_impl")),
         layout=_load_layout(d.get("layout")),
         layout_hints=_load_layout_hints(d.get("layout_hints")),
         page_kinds=_page_kinds_of(d.get("params")),

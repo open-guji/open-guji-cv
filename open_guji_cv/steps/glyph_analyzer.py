@@ -74,12 +74,19 @@ class GlyphAnalyzerParams(BaseModel):
     按 3a 首位在不在这些字里分 `r_top`／`r_off` 两档）时，组内各字的 p 乘对应那档，剩下的留给组外的字（不落到任何候选上）。
     表里没有 `in_rate` 时 p 原样（11-28 中心库与 R2 上的校准表都还没有这个键）。"""
 
+    alt_columns: bool = False
+    """备选切法列也出汇总（2026-11-29）：用 3a／3b／3c／3d 的备选版合成（前面各步有开的，它们的 `alt_columns` 也都要开，缺一就整列不出备选版）。
+    缺省关，**只在开时进参数指纹**。"""
+
     @model_serializer(mode="wrap")
     def _drop_default(self, handler, info):
-        """缺省（开）的 `oog_norm` 不进 dump：没写它的书 `params_hash` 与加字段前逐位相同；只有书级写了 false 才进 dump。"""
+        """缺省（开）的 `oog_norm` 不进 dump：没写它的书 `params_hash` 与加字段前逐位相同；只有书级写了 false 才进 dump。
+        缺省（关）的 `alt_columns` 同理不进 dump。"""
         d = handler(self)
         if isinstance(d, dict) and self.oog_norm:
             d.pop("oog_norm", None)
+        if isinstance(d, dict) and not self.alt_columns:
+            d.pop("alt_columns", None)
         return d
 
 
@@ -286,7 +293,7 @@ class GlyphAnalyzerStep(Step):
         vis_by = vis.by_id() if vis is not None else {}
 
         calibrators: dict[str, object] = {}
-        if near_by:
+        if near_by or (near is not None and near.alt_columns):
             from ..groups.near_methods import load_method
             np_ = ctx.params_for(STEPS["glyph_near"])
             for gid, spec in (getattr(np_, "groups", None) or {}).items():
@@ -300,4 +307,29 @@ class GlyphAnalyzerStep(Step):
                                                           vis_rec=vis_by.get(r.id), oog=p.oog_norm)
                                                for r in cm.chars])
                 for cm in match.columns]
-        return {"glyph_analyzer": PageFinal(page=page, model=MODEL, columns=cols)}
+        alt = self._alt_cols(ctx, p, match, near, cand, traits, calibrators, algo) if (p.alt_columns and match.alt_columns) else []
+        return {"glyph_analyzer": PageFinal(page=page, model=MODEL, columns=cols, alt_columns=alt, alt_ran=bool(alt))}
+
+    @staticmethod
+    def _alt_cols(ctx, p, match, near, cand, traits, calibrators, algo) -> list:
+        """备选列：3a／3b／3c／3d 都取备选版（`with_alt`）再 `merge_cell`，不混主切法同 id 记录。
+        前面各步有产物（开着）的，它们自己的 `alt_columns` 参数也必须开，缺一就整页不出备选版（不退回读主切法）。
+        3e 看图没有备选版（同号 id 的 vis 是主切法的），备选格不带 vis。"""
+        for step_id, prod in (("glyph_near", near), ("glyph_candidate", cand), ("cell_traits", traits)):
+            if prod is not None and not getattr(ctx.params_for(STEPS[step_id]), "alt_columns", False):
+                return []
+        acols = {c.col for c in match.alt_columns}
+        m_a = match.with_alt(acols)
+        near_by = near.with_alt(acols).by_id_all() if near is not None else {}
+        cand_by = cand.with_alt(acols).by_id() if cand is not None else {}
+        traits_by = traits.with_alt(acols).by_id() if traits is not None else {}
+        out = []
+        for cm in m_a.columns:
+            if cm.col not in acols:
+                continue
+            out.append(ColumnFinal(col=cm.col, chars=[
+                merge_cell(r, near_by.get(r.id), calibrators, p.topk, algo, cand_by.get(r.id),
+                           traits_rec=traits_by.get(r.id), near_models=near.models if near is not None else None,
+                           vis_rec=None, oog=p.oog_norm)
+                for r in cm.chars]))
+        return out

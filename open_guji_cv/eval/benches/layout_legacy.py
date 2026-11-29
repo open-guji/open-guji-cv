@@ -107,6 +107,7 @@ def _fail(bid: str, ctx: BenchCtx, why: str) -> BenchResult:
 
 def score_pagetype(ctx: BenchCtx, pred: Path) -> BenchResult:
     import cv2
+    from ...utils.image_io import imread as cv_imread
     from ...clustering.page_type import PageTypeLabel, classify_page_type
     from ...clustering.pagetype_eval import evaluate
     from ...core.book import load_book
@@ -119,7 +120,7 @@ def score_pagetype(ctx: BenchCtx, pred: Path) -> BenchResult:
             if g.book not in books:
                 books[g.book] = load_book(g.book)
             p = books[g.book].raw_path(int(g.page))
-            img = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
+            img = cv_imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
             if img is None:
                 nosrc.append(g.key)
                 continue
@@ -140,6 +141,7 @@ def score_pagetype(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 def score_bottom(ctx: BenchCtx, pred: Path) -> BenchResult:
     import cv2
+    from ...utils.image_io import imread as cv_imread
     import numpy as np
     from ...core.book import load_book
     from ...seg.lines import find_horizontal_border, find_vertical_lines
@@ -155,7 +157,7 @@ def score_bottom(ctx: BenchCtx, pred: Path) -> BenchResult:
             if hard_only and it["page"] not in set((getattr(b, "sets", None) or {}).get("bottom_border_hard", [])):
                 continue
             p = b.raw_path(it["page"])
-            gray = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
+            gray = cv_imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
             if gray is None:
                 nosrc.append(f"{it['book']}:{it['page']}")
                 continue
@@ -230,6 +232,7 @@ def score_unsupported(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 def score_geometry(ctx: BenchCtx, pred: Path) -> BenchResult:
     import cv2
+    from ...utils.image_io import imread as cv_imread
     from ...clustering.geometry_eval import _column_interval_fn, evaluate_v2
     from ...clustering.page_geometry import PageGeometry
     from ...core.book import load_book
@@ -252,7 +255,7 @@ def score_geometry(ctx: BenchCtx, pred: Path) -> BenchResult:
                 skipped.append(f"{g.book}:{g.page} 缺 column_windows")
                 continue
             p = load_book(g.book).raw_path(int(g.page))
-            gray = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
+            gray = cv_imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
             if gray is None:
                 skipped.append(f"{g.book}:{g.page} 原图缺失")
                 continue

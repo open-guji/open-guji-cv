@@ -207,9 +207,15 @@ def _collapse_splits(mods: list[str]) -> list[tuple[str, str]]:
     任何一块之后真改了，就不合并，照常过期。"""
     from .code_equiv import SPLITS
     pairs = [(_fingerprint_name(m), _module_source_hash(m)) for m in mods]
+    alias = {_split_alias(m): m for m in mods}
+    alias = {a: m for a, m in alias.items() if a != m}      # 块表名 → 真模块（只有搬回 cv 的书仓模块）
+    mods = [_split_alias(m) for m in mods]
+
+    def _h(name: str) -> str:
+        return _module_source_hash(alias.get(name, name))
     for old, (old_hash, parts) in SPLITS.items():
         idx = [mods.index(p) if p in mods else -1 for p, _ in parts]
-        if -1 in idx or any(_module_source_hash(p) != ph for p, ph in parts):
+        if -1 in idx or any(_h(p) != ph for p, ph in parts):
             continue
         first = min(idx)
         keep = [(i, pr) for i, pr in enumerate(pairs) if i == first or i not in idx]
@@ -217,6 +223,16 @@ def _collapse_splits(mods: list[str]) -> list[tuple[str, str]]:
         # 合回后的那一项按旧名记，后面的 SPLITS 条目可以把它当一块再合（书仓模块先改名回 cv 模块、再随 cv 的拆分合回）
         mods = [(old if i == first else mods[i]) for i, _ in keep]
     return pairs
+
+
+def _split_alias(mod: str) -> str:
+    """`SPLITS` 块表里认的名字：书仓模块搬回 cv（`code_equiv.MOVED` 的目标是 `guji_book.…`，2026-11-29 写本共用实现
+    `impl/wenben`）、代码仍是搬家时那一版的，按搬家前的书仓模块名去配块表（书仓模块参与的合项不必再登一遍）；别的模块照旧。"""
+    from .code_equiv import book_tables
+    mv = book_tables()[0].get(mod)
+    if mv and mv[0].startswith("guji_book.") and _module_source_hash(mod) == mv[1]:
+        return mv[0]
+    return mod
 
 
 def _jsonable(v):
@@ -370,6 +386,9 @@ def _self_payload(step: Step, book: BookSpec, ph: str, legacy_code: bool = False
     # （不进 `book_deps`，同 rare_charset，见 core/ref_profile.py 模块头）。
     if step.spec.id == "border_detect" and getattr(book, "side_frame", None):
         payload["side_frame"] = dict(sorted(book.side_frame.items()))
+    # 框型声明 `frame_declared`（2026-11-29，CV1）：只给 border_detect、且写了的册加键，没写的册指纹逐位不变（同 side_frame）。
+    if step.spec.id == "border_detect" and getattr(book, "frame_declared", None):
+        payload["frame_declared"] = dict(sorted(book.frame_declared.items()))
     # 双线版框下端剥层修订号（2c column_end，2026-11-25 CV0 定，cv #1891）：`impl/keben/column.py` 里只有册配置
     # `frame_layers.bottom >= 2` 才走到的剥层逻辑一改，模块哈希登 code_equiv（别的书逐字节不变、不白过期），
     # 再把这个修订号 +1，只让下端两层的册（现在只有殿本）从 column_end 起判过期。没声明两层的册不写这个键，指纹逐位不变。

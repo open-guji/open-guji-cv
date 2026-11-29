@@ -160,6 +160,7 @@ _ALLOWED = {
     "ops/glyphlib.py",             # 扫的是字形库 instances/；人裁事件已走 iter_event_dicts
     "feedback/candidates.py",      # 候选清单文件
     "eval/llm_online_accuracy.py", # 线上调用日志
+    "feedback/bindings.py",        # 扫 pins/*.state.jsonl 钉状态流与 lists/u_void/ 作废记档，不是人裁事件
 }
 
 
