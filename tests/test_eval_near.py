@@ -37,6 +37,19 @@ def test_truth_gold_first_and_circular_channel_dropped():
     assert ev.truth({"label": None}, circ) is None
 
 
+
+def test_truth_drops_gold_on_stale_cell_ids():
+    """unified.jsonl 的 variant:* 和不带 ~q 的 central:* 人裁挂在旧格号上，当没有人裁、退回放行字（S12）。"""
+    circ = set()
+    lab = lambda src: {"label": {"char": "明", "channel": "match_ref", "gold_char": "一", "src": src}}
+    assert ev.truth(lab("unified.jsonl:variant:yr"), circ) == "明"
+    assert ev.truth(lab("unified.jsonl:central:H-M7-ctx-label-1022"), circ) == "明"
+    assert ev.truth(lab("unified.jsonl:variant:yr"), circ, gold_only=True) is None
+    assert ev.truth(lab("unified.jsonl:central:H-web-vol04-2026-10-22~q"), circ) == "一"
+    assert ev.truth(lab("seed_admit:human"), circ) == "一"
+    assert ev.gold_of({"gold_char": "一", "src": "unified.jsonl:variant:kou"}) is None
+    assert ev.gold_of({"gold_char": "一"}) == "一"
+
 def test_mfold_only_method_merge_not_group_fold():
     class Hou:                                           # 没有 merge：严格比
         chars = ["候", "𠋫"]
