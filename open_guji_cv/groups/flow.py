@@ -126,6 +126,9 @@ class FlowConfig:
     solver_3b_on: frozenset = frozenset()              # 读 3b 的看图解法名（`IMG_SOLVERS` 的子集）；空＝全部本地现算
     solver_3b_tally: dict = field(default_factory=dict)  # {"3b": 读到的次数, "local": 3b 没有、本地现算的次数}（只在 `solver_3b_on` 且本页 3b 有 flow_solver 时记）
     skip_solvers: dict = field(default_factory=dict)   # 组 id → 本次不跑的方法名（`near_p`／图像路 `IMG_SOLVERS`／文意 `ctx`）：收尾 `handling_read` 开时按 4d 快照的 `action`／`context` 填（CV4 B1，2026-11-28）；空＝不影响
+    review_img_need: frozenset = frozenset()           # 书级：这几组复核别的通道放行的格时，必须有图像解法同意放行字（`_img_check`；seed_admit `group_flow_review_img_need`，CV4 11-29）；`*`＝全部形近组
+    review_img_abstain: bool = True                    # 图像全弃权也降审（False＝只拦图像明确给别字）
+    review_img_channels: tuple = ("match_ref", "follow_ref", "match_replace")  # `review_img_need` 管的放行通道
     ref_pair_coord: bool = False                       # 书级：`ref_pair` 的组联合判卡住、现役对位缺时，坐标对位字＝本组给的字且没有任何解法（含搭档）给别字 → 取它（`_ref_pair_coord_pick`；seed_admit `group_flow_ref_pair_coord`，A24 Z07 11-07）
 
 
@@ -301,6 +304,24 @@ def entry(r, cands, ref, cfg: FlowConfig, canon: Callable[[str], str] = lambda c
                 continue
             return g, "joint"
     return None
+
+
+def _img_need(g: str, r, cfg) -> bool:
+    """`review_img_need`：组 `g` 要求图像证据、且 `r` 是由 `review_img_channels` 里的通道放行的（人裁位不碰）。"""
+    if not cfg.review_img_need or r.provenance == "human" or r.channel not in cfg.review_img_channels:
+        return False
+    f = GROUPS[g]
+    if "*" in cfg.review_img_need:
+        return f.kind != "variant" and any(m != "ctx" for m in f.flow.solvers)
+    return g in cfg.review_img_need
+
+
+def _img_check(r, trail: list, norm, abstain: bool = True) -> str | None:
+    """图像解法（trail 里 `img:` 开头）的结论：有给别字的 → `group_flow_img_dissent`；一个都没给放行字 → `group_flow_img_missing`；否则放过。"""
+    given = [t["char"] for t in trail if t["solver"].startswith("img:") and t["char"]]
+    if any(norm(c) != norm(r.char) for c in given):
+        return "group_flow_img_dissent"
+    return None if given or not abstain else "group_flow_img_missing"
 
 
 def _ctx_strong(trail: list, ch: str | None) -> bool:
@@ -914,6 +935,11 @@ def group_flow_pass(seq: list, amap: dict, cands_of: Callable[[str], list], bloc
                 if xp is not None:
                     # 现役对位缺、坐标对位字＝本组给的字、搭档只是没表态：取它（留痕 `ref_pair_coord`，A24 Z07）
                     ch, why, trail = xp, "agree", trail + [{"solver": "ref_pair", "char": xp, "why": "agree:ref_pair_coord", "witness": cw}]
+        if mode == "review" and _img_need(g, r, cfg):
+            # 复核时再跑一遍组的图像解法（review_methods 只有文意的组，图像路本来不看）：给字与否只用于 `review_img_need`
+            ich, iwhy, itrail = decide(g, r, cands, None if _rf(g, cfg) else ref, cfg, None, None, patch_fn,
+                                       review=False, coord=None if r.id[-1:] in ("a", "b") else (veto_refs or {}).get(r.id))
+            trail = trail + [{**t, "solver": f"img:{t['solver']}"} for t in itrail if t["solver"].split(":")[-1] not in ("ctx", "provisional")]
         plans.append((r, g, mode, ch, why, trail, ref))
     res = FlowResult(entered=len(plans))
     norm = cfg.canon or canon
@@ -1074,7 +1100,9 @@ def group_flow_pass(seq: list, amap: dict, cands_of: Callable[[str], list], bloc
             if (f.review_ref_agree and not _rf(g, cfg) and not code and ref and _member(g, ref, norm) and not _same(g, ref, r.char, norm)
                     and not (ch is not None and _same(g, ch, ref, norm))):
                 other, code = False, "group_flow_ref_dissent"   # 整理本说是组里另一形、方法没跟上：降审（隸𨽾）
-            if code and not (other and fix) and code != "group_flow_ref_dissent":
+            if code is None and not other and _img_need(g, r, cfg):
+                code = _img_check(r, trail, norm, cfg.review_img_abstain)
+            if code and not (other and fix) and code != "group_flow_ref_dissent" and not code.startswith("group_flow_img_"):
                 vch, vitem = _vis_try(g, r, trail, ref or (veto_refs or {}).get(r.id), cfg, norm, patch_fn, *wins.get(r.id, (None, None)))
                 if vitem is not None:
                     trail = trail + [vitem]
