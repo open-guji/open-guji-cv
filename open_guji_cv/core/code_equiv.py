@@ -735,6 +735,11 @@ _FLOW_SOLVER_1128 = ('4d 清理（CV3 2026-11-28，CV4 提议）：3b 加 flow_s
 
 _HANDLING_READ_1128 = ("收尾 char_decide 加缺省关开关 seed_admit.handling_read（按 4d group_decision.handling 快照选证据，字组流程各遍加 gate 参数缺省 None、groups.flow 加 skip_solvers 缺省空）：史記 03 本地冻结包上游（含 4c／4d 产物）14 页（1,5,10,20,40,60,80,100,120,140,160,180,200,220）char_decide 与 origin/dev 228a122 产物逐字节相同；另 decide-bench small／large（史記 03／01／02、殿本 vol01／02／04）833 页 handling_read 开与关全产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-11-28（CV4）")
 
+_CALIB_TMP_1129 = ("3b 临时校准表改名 .calib.tmp.json（CV3 11-29，CV0 批；旧 cv 不认 temporary）：near_methods._base 加 _sibling_calib_tmp，"
+                   "_load_calib 没有正式表时才读临时表、_dir_fingerprint 只在临时表文件存在时多算它；rr_shape 改用 _load_calib（正式表读法与原内联逐字同）。"
+                   "没有 .calib.tmp.json 的书（现在全部）：读到的表、方法指纹与之前逐字相同，按构造成立；另 read-3b-near 全唐文 046 冻结册 "
+                   "origin/dev 与本改动各跑一遍，报告 methods_sha 与各方法判果相同，2026-11-29（CV3）")
+
 
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.page_survey",
@@ -3295,6 +3300,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new='a450c14406875f89232785bac38a39dfa3f7f3bd376d08143a824e8e54ee0219',
           old='53cd126b147700f72f56dc83a5311a018c9c8c0c38dfa3a2ba371967439ed0e1',
           evidence=_OOG_ON_1128),
+    Equiv(module="open_guji_cv.groups.near_methods._base",
+          new="dfc5ebbe465ff6589a6b827d2ff90f434486acba28862d17afe2d20cc34ba65d",
+          old="165d858f8ac039d8c8c0fd28bbfdbfb312998f782d3360086febaa0623fe769d",
+          evidence=_CALIB_TMP_1129),
+    Equiv(module="open_guji_cv.groups.near_methods.rr_shape",
+          new="fd987cfe3b20fda1e379bc9d7b499a573586bdbb74d44b2490101a07277e9441",
+          old="d65f3506ae4315ba0197a8b9af1bc44749c31ec1c8b0f68e8905140b1301ac60",
+          evidence=_CALIB_TMP_1129),
 )
 
 

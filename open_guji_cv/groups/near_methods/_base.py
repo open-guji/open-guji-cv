@@ -46,10 +46,11 @@ def vol_number(book_id: str) -> int | None:
 
 
 def _dir_fingerprint(d: Path) -> str:
-    """模型目录里全部文件（名＋内容）的短哈希；给的是单个模型文件时只算它和同名校准表（`<去 .json>.calib.json`）。"""
+    """模型目录里全部文件（名＋内容）的短哈希；给的是单个模型文件时只算它和同名校准表（`<去 .json>.calib.json`、
+    临时表 `<去 .json>.calib.tmp.json`）。没有临时表时与加它之前逐字相同。"""
     if d.is_file():
         h = hashlib.sha256()
-        for f in (d, _sibling_calib(d)):
+        for f in (d, _sibling_calib(d), _sibling_calib_tmp(d)):
             if f.is_file():
                 h.update(f.name.encode())
                 h.update(hashlib.sha256(f.read_bytes()).digest())
@@ -64,6 +65,13 @@ def _dir_fingerprint(d: Path) -> str:
 
 def _sibling_calib(f: Path) -> Path:
     return f.with_name(f.name[:-5] + ".calib.json" if f.name.endswith(".json") else f.name + ".calib.json")
+
+
+def _sibling_calib_tmp(f: Path) -> Path:
+    """临时校准表（CV3 11-29，CV0 批）：文件名 `<去 .json>.calib.tmp.json`，模型目录里是 `calib.tmp.json`。
+    cv ≤0.9.16 只读 `calib.json`／`.calib.json`、不认 `temporary`，会把临时表当正式表写进 `cands[].p`；
+    改用旧 cv 不读的文件名，旧钉册永远读不到它（文件名不同，最多因目录指纹变了判过期）。"""
+    return f.with_name(f.name[:-5] + ".calib.tmp.json" if f.name.endswith(".json") else f.name + ".calib.tmp.json")
 
 
 def _accepts(fn, name: str) -> bool:
@@ -85,11 +93,17 @@ def score(m, patches: list, book_id: str, ctx=None, cells: list | None = None) -
 
 
 def _load_calib(p: Path) -> dict | None:
-    """方法的校准表：给目录时是目录里的 `calib.json`，给文件时是同名 `<去 .json>.calib.json`；没有 → None。"""
+    """方法的校准表：给目录时是目录里的 `calib.json`，给文件时是同名 `<去 .json>.calib.json`；
+    没有正式表时读临时表（目录里 `calib.tmp.json`／同名 `<去 .json>.calib.tmp.json`，见 `_sibling_calib_tmp`），
+    读进来一律标 `temporary: true`（收尾只出 p_tmp）；都没有 → None。正式表优先。"""
     cal = p / "calib.json" if p.is_dir() else _sibling_calib(p)
-    d = json.loads(cal.read_text(encoding="utf-8")) if cal.is_file() else None
+    tmp = p / "calib.tmp.json" if p.is_dir() else _sibling_calib_tmp(p)
+    src = cal if cal.is_file() else tmp if tmp.is_file() else None
+    d = json.loads(src.read_text(encoding="utf-8")) if src is not None else None
     if d is not None and d.get("format") != "near-calib/1":
-        raise ValueError(f"{cal} format 不是 near-calib/1：{d.get('format')!r}")
+        raise ValueError(f"{src} format 不是 near-calib/1：{d.get('format')!r}")
+    if d is not None and src == tmp:
+        d["temporary"] = True
     return d
 
 

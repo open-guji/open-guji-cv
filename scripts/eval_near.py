@@ -94,12 +94,14 @@ def rel_of(sp) -> str:
     return sp if isinstance(sp, str) else sp["path"]
 
 
-def calib_path(rel: str, root: Path) -> Path:
-    """临时校准表落点：模型目录 → `<目录>/calib.json`；模型文件 → 同名 `<去 .json>.calib.json`（同 near_methods 的读法）。"""
+def calib_path(rel: str, root: Path, tmp: bool = True) -> Path:
+    """临时校准表落点：模型目录 → `<目录>/calib.tmp.json`；模型文件 → 同名 `<去 .json>.calib.tmp.json`
+    （同 near_methods `_sibling_calib_tmp`：旧 cv 不读这个名字，11-29 CV0 批）。`tmp=False` 给正式表名 `calib.json`／`.calib.json`。"""
     p = root / rel
+    ext = ".calib.tmp.json" if tmp else ".calib.json"
     if not rel.endswith(".json"):
-        return p / "calib.json"
-    return p.with_name(p.name[:-5] + ".calib.json")
+        return p / ext[1:]
+    return p.with_name(p.name[:-5] + ext)
 
 
 # ───────────────────────── 标签 ─────────────────────────
@@ -298,6 +300,8 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
             info["note"] = (spec.get("models") or {}).get(rel, {}).get("note", "")
             if calib_dir is not None:
                 cp = calib_path(rel, calib_dir / ws)
+                if not cp.is_file():                     # 11-28 冻结的 calib-tmp 还是旧名 .calib.json
+                    cp = calib_path(rel, calib_dir / ws, tmp=False)
                 if cp.is_file():
                     m.calib = json.loads(cp.read_text(encoding="utf-8"))
                     info["calib"] = {"src": str(cp), "version": m.calib.get("version"),

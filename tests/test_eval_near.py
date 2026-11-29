@@ -72,5 +72,7 @@ def test_pick_of_abstain_and_stroke_veto():
 
 
 def test_calib_path_file_and_dir(tmp_path):
-    assert ev.calib_path("config/groups/rr_shape.json", tmp_path).name == "rr_shape.calib.json"
-    assert ev.calib_path("models/glyph_near_gong", tmp_path) == tmp_path / "models/glyph_near_gong/calib.json"
+    assert ev.calib_path("config/groups/rr_shape.json", tmp_path).name == "rr_shape.calib.tmp.json"   # 临时表：旧 cv 不读的名字
+    assert ev.calib_path("models/glyph_near_gong", tmp_path) == tmp_path / "models/glyph_near_gong/calib.tmp.json"
+    assert ev.calib_path("config/groups/rr_shape.json", tmp_path, tmp=False).name == "rr_shape.calib.json"
+    assert ev.calib_path("models/glyph_near_gong", tmp_path, tmp=False) == tmp_path / "models/glyph_near_gong/calib.json"
