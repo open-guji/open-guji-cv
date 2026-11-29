@@ -120,7 +120,8 @@ def test_step_error_and_human_unbound_and_group():
     res = detect_page(PAGE, pg, align=_align(), match=_match(), group_chars="地", params=DecideGateParams(check_group=True))
     assert ("step_error", "fail") in {(c.name, c.level) for c in res.checks}
     flags = {c.name: c for c in res.checks if c.level == "flag"}
-    assert flags["human_conflict"].metrics["human"] == "地"          # 绑丢的人裁字与放行字（天）不同
+    hc = [c for c in res.checks if c.name == "human_conflict"]
+    assert len(hc) == 1 and hc[0].level == "fail" and hc[0].metrics["human"] == "地"          # 绑丢的人裁字与放行字（天）不同
     assert flags["group_without_4d"].key == f"v:{PAGE}:1:2"          # 放行字「地」在字组里却没有字组证据
     assert not res.passed
     # 切字阶段就没过的列：不重复报 fail，只记 flag col_not_cut

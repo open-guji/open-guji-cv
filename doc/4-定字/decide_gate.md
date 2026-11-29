@@ -22,7 +22,8 @@
 | flag | 列 | `col_coord_fallback` | 整列坐标对位退回（附原因） |
 | flag | 列 | `col_alt_cut` | 这列准入后改用备选切法 |
 | flag | 格 | `rare_codepoint` | 放行字≠参校本字，放行字是罕用码位（`form_freq.tsv` 字频 <5），参校本字是它的常用异体形（≥20；边表 variant 或 variants 图） |
-| flag | 格 | `human_unbound`／`human_conflict` | 有人裁没绑到这格；绑丢的人裁字与放行字不同 |
+| fail | 格 | `human_conflict` | 有人裁没绑到这格，绑丢的人裁字与放行字不同（有人裁的格终字≠人裁字；2026-11-29 起 fail，原 flag） |
+| flag | 格 | `human_unbound` | 有一条人裁没绑到这一格（字相同或没带字） |
 | flag | 格 | `group_without_4d` | 放行字在本书启用的字组（`seed_admit.group_flow`）里，证据里却没有字组判定 |
 
 人裁格（通道 `human`）不做 `ref_shift`、`char_not_in_evidence`、`admit_blank_cell`、`rare_codepoint`、`group_without_4d`。阈值全在 `DecideGateParams`。

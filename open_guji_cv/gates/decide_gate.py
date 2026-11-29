@@ -23,7 +23,8 @@
 | flag | 列 | `col_alt_cut` | 这列改用备选切法（挑路结果留复核） |
 | flag | 格 | `rare_codepoint` | 放行字≠参校本字，且放行字是罕用码位（已放行字频低）、参校本字是它的常用异体形 |
 | fail | 格 | `carve_pair_admit` | 非人裁放行字与证据里另一个字同属本书「刻形对」（`carve_pairs`，如卷/巻、解/觧：同字异刻、码位按刻形分），机器不得自动 confirm，要看图 |
-| flag | 格 | `human_unbound` / `human_conflict` | 人裁绑丢；绑丢的人裁字与放行字不同 |
+| fail | 格 | `human_conflict` | 有人裁没绑到这格、且绑丢的人裁字与放行字不同：有人裁的格终字≠人裁字（2026-11-29 CV0 定，原为 flag） |
+| flag | 格 | `human_unbound` | 有一条人裁没绑到这一格（字相同或没带字，位置过期？） |
 | flag | 格 | `group_without_4d` | 放行字在本书启用的字组里，却没经字组流程（缺省关，见 `check_group`） |
 | flag | 页 | `upstream_error` | 识字或上下文的某列报错、带着缺证据放行 |
 
@@ -269,7 +270,7 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
             if hu:
                 hc = hu.get("char") if isinstance(hu, dict) else None
                 if hc and rec.char and not _same(hc, rec.char):
-                    add("human_conflict", "flag", "cell", rec.id, f"人裁「{hc}」绑丢，且与放行字「{rec.char}」不同",
+                    add("human_conflict", "fail", "cell", rec.id, f"人裁「{hc}」绑丢，且与放行字「{rec.char}」不同",
                         char=rec.char, human=hc, event=(hu or {}).get("event"))
                 else:
                     add("human_unbound", "flag", "cell", rec.id, "有一条人裁没绑到这一格（位置过期？）",
