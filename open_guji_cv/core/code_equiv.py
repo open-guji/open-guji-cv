@@ -754,7 +754,7 @@ _GATE_MISS_1129 = ("cut_gate 加书级漏检补判据（tall_cell_ratio／jiazhu
 
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.gates.cut_gate",
-          new="94b52311838ad9534ad6c60700a6834d547b3b599f32bf581218bb82b7fb43e9",
+          new="c9d767b3cf4c7228343e0e9a60d68a9bda5870f3e8c591cd839e974770e12f0a",
           old="f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065",
           evidence=_GATE_MISS_1129),
     Equiv(module="open_guji_cv.gates.cut_gate",

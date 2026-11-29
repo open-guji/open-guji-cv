@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-29，CV2，四期 P4；指纹不变：cut_gate 新哈希登 code_equiv，全唐文 053 7 页逐字节同）：出口闸 `cut_gate` 加三条书级漏检补判据 `tall_cell_ratio`／`jiazhu_lone`／`split_pair_ratio`，缺省关、关时不进参数 dump；开了只加旗不拦（新旗 `cell_tall`、`jiazhu_lone`、`cell_split_pair`）。全唐文 053 cut-gate：检出 0.457→0.771、误报 0.311 不变（好转 11、变坏 0）；殿本 vol01 只开 split_pair：0.643→0.786、变坏 1，只留开关。
 - PATCH（11-29，CV2）：cut bench（`cut-2d`／`cut-gate`）金标表加汉书 `988g89tszv` → dataset `char-segmentation/cut-bench/hanshu`（dataset #139，cut-bench 1.1.0：册 26、02 共 30 页，Sheldon 整列核 239 列、好 230、9 列 needs_fix 不计分；dev 3a8afab 列全对 96.2%）。只动 eval／文档，指纹不变。L0。
 - PATCH（11-29，CV2，MJ／CV4 脉经第 2 册 25:4）：`scripts/yolo_alt_cells.py` 出表时小注两侧按本列小字中位高拆并（`fix_note_sides`：碎块并进邻格、过高格在白行处拆，有墨跨度护栏），加 `fix` 子命令给已有的表补做（不重跑 YOLO）。脉经第 2 册表 847 列改 84 列；32 页从切字跑到定字 A/B：待审 375→373、放行 7611→7617（变好 6:4、11:9、17:9、29:5、60:9，变坏 50:5、74:10、19:11）。只动 scripts／tests，指纹不变；表要各书重生成、换表才过期。L0。
 - PATCH（11-29，CV2；指纹不变：cut_gate 新哈希登 code_equiv、新 code_dep `impl.keben.boundary_net` 经 SPLITS 合回，史記 42 7 页逐字节同）：出口闸 `cut_gate` 加写本书级旗档参数 `touching_min`／`improvable_min`／`short_cell_ratio`／`judge_net`（＋`judge_min`），缺省关、关时不进参数 dump、不调模型；开了只动旗不动拦（新旗 `cell_short`、`cut_judge_low`）。模型登记 boundary_net 的读者加 cut_gate。史記 42 cut-gate：精确 0.14→0.33、误报 0.86→0.22、检出 0.97→0.76。
