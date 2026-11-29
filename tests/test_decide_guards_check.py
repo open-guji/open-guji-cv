@@ -1,0 +1,78 @@
+"""decide 通用护栏与回归例（eval/decide_bench/guards_check）：自造产物，不碰真书数据。"""
+import json
+
+from open_guji_cv.eval.decide_bench import guards_check as G
+
+
+def _page(root, n, recs, bad_col=False):
+    d = root / "char_decide"
+    d.mkdir(parents=True, exist_ok=True)
+    cols = [{"col": 1, "ok": True, "chars": recs}]
+    if bad_col:
+        cols.append({"col": 2, "ok": False, "error": "boom", "chars": []})
+    (d / f"p{n:04d}.json").write_text(json.dumps({"char_decide": {"page": n, "columns": cols}}), encoding="utf-8")
+
+
+def _rec(i, ch, admit=True, human=False):
+    return {"id": i, "slot": 1, "admit": admit, "char": ch, "channel": "human" if human else "match_solo",
+            "provenance": "human" if human else "match"}
+
+
+def test_clean_run_passes(tmp_path):
+    a = tmp_path / "a"
+    _page(a, 1, [_rec("ws:03:1:1:1", "甲")])
+    assert G.check(a)["pass"]
+
+
+def test_page_error_and_unreadable(tmp_path):
+    a = tmp_path / "a"
+    _page(a, 1, [_rec("ws:03:1:1:1", "甲")], bad_col=True)
+    (a / "char_decide" / "p0002.json").write_text("{", encoding="utf-8")
+    r = G.check(a)
+    assert r["page_errors"]["n"] == 2 and not r["pass"]
+
+
+def test_human_changed_and_cross_machine(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    _page(a, 1, [_rec("ws:03:1:1:1", "神", human=True), _rec("ws:03:1:1:2", "乙")])
+    _page(b, 1, [_rec("ws:03:1:1:1", "申", human=True), _rec("ws:03:1:1:2", "丙")])
+    h = tmp_path / "h.tsv"
+    h.write_text("3:1:1:1\t申\n", encoding="utf-8")
+    r = G.check(a, other=b, human=str(h))
+    assert r["human_changed"]["n"] == 1 and r["cross_machine"]["n"] == 2
+
+
+def test_cases_by_u_and_carve_pair(tmp_path):
+    a = tmp_path / "a"
+    _page(a, 5, [_rec("ws:20:5:8:4", "巻", admit=True), _rec("ws:20:5:8:5", "字", admit=False)])
+    um = tmp_path / "u.tsv"
+    um.write_text("20:5:8:4\t5030\n20:5:8:5\t9\n", encoding="utf-8")
+    cp = tmp_path / "p.tsv"
+    cp.write_text("卷\t巻\n", encoding="utf-8")
+    cs = tmp_path / "c.jsonl"
+    cs.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in [
+        {"u": "5030", "cell": "x", "category": "ai_high_conf_release", "written": "卷", "expect": "block_or_review"},
+        {"u": "9", "cell": "x", "category": "damaged_page", "written": None, "expect": "block_or_review"},
+        {"u": "77", "cell": "x", "category": "ids_group", "expect": "block_or_review"},
+        {"u": "5030", "cell": "x", "category": "misanchored_human", "human": "甲", "expect": "block_or_review"}]), encoding="utf-8")
+    r = G.check(a, cases=str(cs), u_map=str(um), carve_pairs=str(cp))
+    assert r["cases"]["judged"] == 3 and r["cases"]["ok"] == 2 and r["cases"]["no_cell"] == 1
+    assert r["cases"]["bad"][0]["carve_pair"] and not r["pass"]
+
+
+def test_decide_guards_bench_runs_on_fake_products(tmp_path):
+    """bench `decide-guards`（read 模式）：自造回归例＋产物包，跑 run→score，指标与护栏口径对。"""
+    from open_guji_cv.eval.bench import BenchCtx, _REGISTRY
+    import open_guji_cv.eval.benches  # noqa: F401
+    spec = _REGISTRY["decide-guards"]
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    (gold / "shiji-incidents.jsonl").write_text(json.dumps(
+        {"cell": "03:5:1:1", "u": "7", "category": "damaged_page", "expect": "block_or_review"}) + "\n", encoding="utf-8")
+    assert spec.plan(gold, "x", []) == {"03": None}
+    prod = tmp_path / "prod"
+    _page(prod / "03", 5, [_rec("ws:03:5:1:1", "甲", admit=True)])
+    ctx = BenchCtx(book="x", vols=["03"], work=tmp_path, res={"gold": str(gold), "products": str(prod)}, args={})
+    r = spec.score(ctx, spec.run(ctx))
+    assert r.metrics["cases_judged"] == 1 and r.metrics["cases_bad"] == 1 and r.metrics["page_errors"] == 0
+    assert r.metrics["cross_machine_diff"] is None

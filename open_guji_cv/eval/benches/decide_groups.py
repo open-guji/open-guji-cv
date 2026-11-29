@@ -31,12 +31,20 @@ def _sets(ctx: BenchCtx) -> list[str]:
     return [s]
 
 
+DEFAULT_GROUP_PAGES = 25      # 实测脉经 30 页约 11 分钟（含取包），25 页≈9 分钟；`--arg pages=all` 跑全部页（史記 2 小时级）
+
+
+def _group_pages(ctx: BenchCtx) -> int:
+    v = str(ctx.args.get("pages", DEFAULT_GROUP_PAGES))
+    return 0 if v == "all" else int(v)
+
+
 def run(ctx: BenchCtx) -> Path:
     if ctx.args.get("layer", "frozen") != "frozen":
         raise ValueError("decide-groups 只跑 frozen 层")
     roots, anchored = [], []
     for s in _sets(ctx):
-        sub = dataclasses.replace(ctx, work=ctx.work / s, args={**ctx.args, "set": s})
+        sub = dataclasses.replace(ctx, work=ctx.work / s, args={**ctx.args, "set": s, "group_pages": _group_pages(ctx)})
         sub.work.mkdir(parents=True, exist_ok=True)
         vols = D._vols(sub)
         if not vols:
@@ -100,4 +108,5 @@ register(BenchSpec(
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="wrong_admit", run=run, score=score,
     cost="heavy", guards=(Guard("wrong_admit", "max", 0), Guard("flip_worse", "max", 0)),
     item_key="id", item_ok="ok", plan=plan,
-    args={"set": "small｜large｜all（缺省 small＝殿本 vol01；large＝vol02、vol04；all 两个都跑）"}))
+    args={"set": "small｜large｜all（缺省 small＝殿本 vol01；large＝vol02、vol04；all 两个都跑）",
+          "pages": "N｜all：只跑组内格最多的 N 页（缺省 25，≈9 分钟，抽样）；all＝全部页（史記、全唐文 2 小时级）"}))

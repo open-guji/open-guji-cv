@@ -120,7 +120,8 @@ def test_step_error_and_human_unbound_and_group():
     res = detect_page(PAGE, pg, align=_align(), match=_match(), group_chars="地", params=DecideGateParams(check_group=True))
     assert ("step_error", "fail") in {(c.name, c.level) for c in res.checks}
     flags = {c.name: c for c in res.checks if c.level == "flag"}
-    assert flags["human_conflict"].metrics["human"] == "地"          # 绑丢的人裁字与放行字（天）不同
+    hc = [c for c in res.checks if c.name == "human_conflict"]
+    assert len(hc) == 1 and hc[0].level == "fail" and hc[0].metrics["human"] == "地"          # 绑丢的人裁字与放行字（天）不同
     assert flags["group_without_4d"].key == f"v:{PAGE}:1:2"          # 放行字「地」在字组里却没有字组证据
     assert not res.passed
     # 切字阶段就没过的列：不重复报 fail，只记 flag col_not_cut
@@ -152,3 +153,20 @@ def test_gate_attached_to_seed_admit_and_isolated():
             continue
         assert "decide_gate" not in st.spec.consumes + st.spec.optional_consumes, sid
         assert not any(m.endswith("decide_gate") for m in st.spec.code_deps), sid
+
+
+def test_carve_pair_admit_fails_only_when_pair_configured():
+    # 参校本字「觧」、放行字「解」同属刻形对：配了 carve_pairs 才报 fail（缺省不检）
+    text = "天觧玄"
+    recs = [_rec(1, "天"), _rec(2, "解"), _rec(3, "玄")]
+    res0 = detect_page(PAGE, _page(recs), align=_align(text), match=_match("天解玄"))
+    assert "carve_pair_admit" not in _names(res0)
+    res = detect_page(PAGE, _page(recs), align=_align(text), match=_match("天解玄"),
+                      params=DecideGateParams(carve_pairs=[["解", "觧"]]))
+    hit = [c for c in res.checks if c.name == "carve_pair_admit"]
+    assert len(hit) == 1 and hit[0].level == "fail" and hit[0].key.endswith(":2") and not res.passed
+    # 人裁格不报
+    recs[1] = _rec(2, "解", channel="human", provenance="human")
+    res2 = detect_page(PAGE, _page(recs), align=_align(text), match=_match("天解玄"),
+                       params=DecideGateParams(carve_pairs=[["解", "觧"]]))
+    assert "carve_pair_admit" not in _names(res2)
