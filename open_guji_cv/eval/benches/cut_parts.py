@@ -8,10 +8,11 @@
 | `cut-2e-ink` | 2e cell_shrink 列中干净字 | `cut_frame --junk-tol 6`，分片 shrink-ink | 同上 |
 | `cut-2b-band` | 2b column_band | `cut_ink.band_score`，分片 band-ink | 格：字身墨没被字带抹掉 |
 | `cut-rulers` | 2d／2e 体检（R1–R4，无金标） | `eval/rulers.measure` | 无（只报数） |
+| `cut-lattice` | 2d 字间逐线（cut-lattice 金标切线，含折线） | dataset `cut-lattice/score.py` | 列：金标切线全对上且不多线 |
 
 金标目录 `ctx.res["gold"]` 都是 cut-bench 的这本书（`char-segmentation/cut-bench/<短名>/`，冻结与跑要用）；
 各分片 items 在同一个测试集仓的兄弟目录 `char-segmentation/<分片>/items.jsonl`，按 `book`＝短名挑这本书。
-分片的页都在 cut-bench 里（11-28 核过），只跑分片涉及的页。
+分片的页都在 cut-bench 里（11-28 核过），只跑分片涉及的页。各分片登记在 `gold_extra`，干净会话里 manager 一并检出。
 """
 from __future__ import annotations
 
@@ -77,7 +78,7 @@ def _gate_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 register(BenchSpec(
     id="cut-gate", title="2 切字出口闸 cut_gate：坏列检出率、好列误报率（真值＝2d 列全对）", steps=("cut_gate",),
-    owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products"), primary="any_recall",
+    owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="any_recall",
     run=C.run, score=_gate_score, guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=C.plan))
 
 
@@ -105,14 +106,14 @@ _GOLD2 = {k: v for k, v in C.GOLD.items() if v.endswith(("/shiji", "/qtw"))}    
 
 register(BenchSpec(
     id="cut-2e-frame", title="2e 字框压缩·列首列尾紧框（不带框线、不切笔；2c 的结果）", steps=("column_end", "cell_shrink"),
-    owner="CV2", gold=_GOLD2, needs=("gold", "config", "code", "raw", "products"), primary="iou90",
-    run=_run_pages(_P_FRAME), score=_frame_score("cut-2e-frame", "cut-frame", None),
+    owner="CV2", gold=_GOLD2, needs=("gold", "config", "code", "raw", "products", "models"), primary="iou90",
+    run=_run_pages(_P_FRAME), gold_extra=("char-segmentation/cut-frame",), score=_frame_score("cut-2e-frame", "cut-frame", None),
     guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=_P_FRAME))
 
 register(BenchSpec(
     id="cut-2e-ink", title="2e 字框压缩·列中干净字紧框（切笔／带渣，金标 v0.1 由人核格界＋连通域推出）", steps=("cell_shrink",),
-    owner="CV2", gold=_GOLD2, needs=("gold", "config", "code", "raw", "products"), primary="iou90",
-    run=_run_pages(_P_INK), score=_frame_score("cut-2e-ink", "shrink-ink", 6.0),
+    owner="CV2", gold=_GOLD2, needs=("gold", "config", "code", "raw", "products", "models"), primary="iou90",
+    run=_run_pages(_P_INK), gold_extra=("char-segmentation/shrink-ink",), score=_frame_score("cut-2e-ink", "shrink-ink", 6.0),
     guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=_P_INK))
 
 
@@ -129,8 +130,8 @@ def _band_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 register(BenchSpec(
     id="cut-2b-band", title="2b 字带左右边：列中干净字的字身墨有没有被抹（金标 v0.1）", steps=("column_band",),
-    owner="CV2", gold=_GOLD2, needs=("gold", "config", "code", "raw", "products"), primary="erase",
-    run=_run_pages(_P_BAND), score=_band_score,
+    owner="CV2", gold=_GOLD2, needs=("gold", "config", "code", "raw", "products", "models"), primary="erase",
+    run=_run_pages(_P_BAND), gold_extra=("char-segmentation/band-ink",), score=_band_score,
     guards=(Guard("erase", "max", 0), Guard("flip_worse", "max", 0)), suites=("cut",), plan=_P_BAND))
 
 
@@ -172,5 +173,75 @@ def _rulers_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 register(BenchSpec(
     id="cut-rulers", title="切字体检四把尺子 R1–R4（R2 格线穿字、R3 首格上残墨、R4 紧框切字；无金标）", steps=STEPS,
-    owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products"), primary="R2",
+    owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="R2",
     run=C.run, score=_rulers_score, guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=C.plan))
+
+
+# ---------------------------------------------------------------- 2d 字间逐线：cut-lattice（dataset 根下，CV2 维护）
+LATTICE = "cut-lattice"
+
+
+def _lattice_mod(ds: Path):
+    """打分器就是 dataset `cut-lattice/score.py`（只依赖本目录；评测集与口径同版本走，不在 cv 里抄一份）。"""
+    import importlib.util
+    f = Path(ds) / LATTICE / "score.py"
+    spec = importlib.util.spec_from_file_location("_cut_lattice_score", f)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _lattice_items(ds: Path, short: str, split: str) -> list[dict]:
+    f = Path(ds) / LATTICE / "items.jsonl"
+    rows = [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines() if l.strip()]
+    return [r for r in rows if r["book"] == short and (split == "all" or r["split"] == split)]
+
+
+def _lattice_split(ctx: BenchCtx) -> str:
+    sp = (ctx.args or {}).get("split", "tune")
+    if sp not in ("tune", "blind", "all"):
+        raise ValueError(f"cut-lattice --arg split 只认 tune／blind／all，给的是 {sp}")
+    return sp
+
+
+def _plan_lattice(gold: Path, book: str, vols: list) -> dict:
+    ds = Path(gold).parents[2]                    # <dataset>/char-segmentation/cut-bench/<短名>
+    out: dict = {}
+    for r in _lattice_items(ds, Path(gold).name, "all"):    # 冻结、取原图按全部列的页（tune／blind 共用一份产物）
+        if not vols or str(r["vol"]) in vols:
+            out.setdefault(str(r["vol"]), set()).add(int(r["page"]))
+    return {v: sorted(p) for v, p in out.items()}
+
+
+def _lattice_score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    ds = Path(ctx.res.get("dataset") or Path(ctx.res["gold"]).parents[2])
+    short = Path(ctx.res["gold"]).name
+    split = _lattice_split(ctx)
+    S = _lattice_mod(ds)
+    items = [r for r in _lattice_items(ds, short, split) if str(r["vol"]) in ctx.vols]
+    res = S.run(items, _products(pred), [short], "all", S._polys())
+    a = S.summary(res).get("all") or {}
+    n = a.get("cols", 0)
+    m = {"line_exact": round(a["line_exact"] / n, 4) if n else None,
+         "lines_ok": round(a["lines_ok"] / a["lines"], 4) if a.get("lines") else None,
+         "count_ok": round(a["count_ok"] / n, 4) if n else None,
+         "wrong_fixed": a.get("wrong_fixed", 0), "wrong_cols": a.get("wrong_cols", 0),
+         "good_kept": a.get("good_kept", 0), "good_cols": a.get("good_cols", 0),
+         "good_lost": a.get("good_cols", 0) - a.get("good_kept", 0),
+         "lines": a.get("lines", 0), "lines_ok_n": a.get("lines_ok", 0), "cols": n, "split": split,
+         "act_cols": a.get("act_cols", 0), "act_exact": a.get("act_exact", 0),
+         "act_lines_ok": round(a["act_ok"] / a["act_lines"], 4) if a.get("act_lines") else None}
+    out = [{"id": k, "ok": bool(r["line_exact"]), "group": r["group"], "split": r["split"], "lines": r["lines"],
+            "lines_ok": r["ok"], "extra": r["extra"], "count_ok": r["count_ok"], "n_pred": r["n_pred"],
+            "act_exact": (r.get("actual") or {}).get("exact")} for k, r in sorted(res.items())]
+    return BenchResult("cut-lattice", ctx.book, list(ctx.vols), m, "lines_ok", items=out, n=n)
+
+
+_GOLD_L = {k: v for k, v in C.GOLD.items()}       # cut-lattice 四书都有（史記、全唐文、殿本、脉经）
+
+register(BenchSpec(
+    id="cut-lattice", title="2d 字间逐线：cut-lattice 金标切线对上几条（错列修回／好列保住；--arg split=tune|blind|all）",
+    steps=("row_segment",), owner="CV2", gold=_GOLD_L, needs=("gold", "config", "code", "raw", "products", "models"),
+    primary="lines_ok", run=_run_pages(_plan_lattice), score=_lattice_score,
+    guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=_plan_lattice,       # good 组是 11-25 冻结时的现役，现役已变，不设绝对护栏
+    args={"split": "tune（缺省，调参集）／blind（盲测，只在定稿、上线前跑）／all"}, gold_extra=(LATTICE,)))
