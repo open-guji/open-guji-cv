@@ -778,6 +778,14 @@ _GATE_MISS_1129 = ("cut_gate 加书级漏检补判据（tall_cell_ratio／jiazhu
                    "产物逐字节相同；scripts/code_equiv.py check --gate cut_gate，2026-11-29（CV2）")
 
 
+_MEMO_NOSTAMP_1129 = ("cell_shrink._page_memo 列图页戳取不到时（冻结包缺该列图产出步的这一页产物）改按 cells／column_windows 产物 sha＋参数记 render 记忆，"
+                      "原先每个字块重算整页框线线位与整列抽字（decide-bench 史記 03 冷缓存一页约 60 秒，冷缓存单页 147 秒→40 秒）：史記 03 冻结包"
+                      "（cv0.7.59-c10-g23-m2-k25）6,20,21,22,23 五页冷缓存跑 align_ref→char_decide，与 cv 63939f8 比：产物 3051 个文件 sha256 全部相同，"
+                      "char_patch 2069 张逐张相同（只有缓存元数据 _stamps.json 不同）；dev 上随后合入的 #2174 只动缺省关的 inner_frame_cross_stop 分支，"
+                      "记忆键含 repr(params)，不受影响；cells／column_windows 任一戳缺失就不记（GM2 全套审阅提醒），5 页对比在加这条之前做、加后另在 p23 冷缓存复跑确认仍命中记忆（57 秒）；scripts/code_equiv.py check 在本机缺 human_chars 事件解析跑不通，改用 guji exp 新旧两份代码各跑一遍对比，"
+                      "2026-11-29（CV4）")
+
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -3425,6 +3433,10 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence='[group_decision] group_decision 在 vol01 12 页（--pages 1,2,13,28,50,64,76,88,95,105,141,160）上与 03ca830ab56ef26a1da06a601597341c5cd6a212 产物逐字节相同；上游无 glyph_near（未配 3b flow_solver 的书）。殿本 small vol01 204 页、large vol04 201 页、史記 03 前 80 页 glyph_near 起 A（group_flow_solver_from_3b: []）与 B（缺省读 3b；78 组配 flow_solver，读 3b 2543／4201／3928 次、本地现算 68／207／947 次）char_decide 逐页字节相同、逐格 0 差异（ediff 24396／32136／19360 格），回放见 ai-team CV/A24/decide-bench/flow-solver-3b-replay-2026-11-29.md'),
     Equiv(module='open_guji_cv.products.kinds.group_decision', new='b3ee1696623f43c0a0755bf8ef0395d96853f8e7a456a1498ddcb30e5ff212d4', old='5dc43c98d741830637465f5455ccd75896f3d568f7dcd0574eb8d1ae04b59a70',
           evidence='[group_decision] group_decision 在 vol01 12 页（--pages 1,2,13,28,50,64,76,88,95,105,141,160）上与 03ca830ab56ef26a1da06a601597341c5cd6a212 产物逐字节相同；上游无 glyph_near（未配 3b flow_solver 的书）。殿本 small vol01 204 页、large vol04 201 页、史記 03 前 80 页 glyph_near 起 A（group_flow_solver_from_3b: []）与 B（缺省读 3b；78 组配 flow_solver，读 3b 2543／4201／3928 次、本地现算 68／207／947 次）char_decide 逐页字节相同、逐格 0 差异（ediff 24396／32136／19360 格），回放见 ai-team CV/A24/decide-bench/flow-solver-3b-replay-2026-11-29.md'),
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
+          old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
+          evidence=_MEMO_NOSTAMP_1129),
 )
 
 
