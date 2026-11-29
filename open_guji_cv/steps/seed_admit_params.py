@@ -324,6 +324,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.pua_rules, ("pua_rules", "pua_rule_cov")),
     (lambda p: not p.semantic_extra, ("semantic_extra",)),
     (lambda p: not p.follow_ref_variants, ("follow_ref_variants",)),
+    (lambda p: not p.follow_ref_skip_simplified, ("follow_ref_skip_simplified",)),
     (lambda p: not p.follow_ref_seen, ("follow_ref_seen",)),
     (lambda p: not (p.follow_ref_seen and p.follow_ref_seen_conflict), ("follow_ref_seen_conflict",)),
     (lambda p: not p.follow_ref and not p.follow_ref_variants and not p.follow_ref_seen,
@@ -1475,6 +1476,11 @@ class SeedAdmitParams(BaseModel):
     万一参校本有错，我们还可以回过头来再次整理」——字组拆不开的写法、码位异体（隠𨼆隱、傳𫝊）落整理本码位，
     暂归一放行的格也改回整理本形；证据 `follow_ref.via=variants`／`lane.via=variants` 留痕，方便按参校本错误回查。
     没有参校本的书别开。False＝只认 `follow_ref` 表（不进 dump）。"""
+    follow_ref_skip_simplified: bool = False
+    """书级（CV4 2026-11-29，MJ 定方案 a；缺省关、关时不进参数 dump）：`follow_ref` 的异体对路径（`follow_ref_variants`）遇到**整理本字是本格字的简体**
+    （`config/hanzi/core/edges.tsv` 里 relation=simp、≥2 个简繁来源，如 雖→虽）时不照录，字留在原来放行的库形（`replace_form: lib` 取的刻本字形）。
+    只管异体对路径，`follow_ref` 表项不受影响。起因：脉经 2:28:11:7a 刻「雖」，lib 放成雖，随后 follow_ref 照录整理本的简体「虽」改回去。
+    副作用：简繁同形的合法繁体（后／後 这类 simp 边里的 后）也不照录，开前看翻转清单。"""
     reference_trust: Literal["none", "high", "very_high"] = "none"
     """**派生，不从册配置读**（2026-11-28 Sheldon 定：参校本四维是唯一入口）：由本页参照的 `references[].accuracy`／`script`／`form`
     推出（`seed_admit_page_params.derive_trust`），册里写了也不采用（迁移期并存，起跑时提示）。下面是这一档的行为说明。

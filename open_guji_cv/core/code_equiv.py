@@ -3449,6 +3449,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new="e49fff670043cab4a4ea6b9700ec009929cd0d57d3b30cf1c0514980fa982f59",
           old="729efea8115af2e1c2a509fb8fcca614fe39665bcf6074ae00dbd2f15d9bdccb",
           evidence="char_decide 在 脉经 1 的 16 页（--pages 5,10,16,17,20,23,24,25,34,37,40,41,50,53,57,58，含 zy 千干、match_replace 例页）上与 origin/dev(e50666f3) 产物逐字节相同；group_flow_review_img_need 缺省关（CV4 2026-11-29，PR #2182）"),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="61c1230451053efcafa394c3e4ed549b612a1df8c917571c032fc7b230385c86",
+          old="657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7",
+          evidence="char_decide 在 脉经 1 的 16 页（--pages 5,10,16,17,20,23,24,25,34,37,40,41,50,53,57,58）上与 origin/dev(c8987d69) 产物逐字节相同；follow_ref_skip_simplified 缺省关（CV4 2026-11-29）"),
+    Equiv(module="open_guji_cv.steps.seed_admit_lanes",
+          new="c1fa5cd232c7f0cac1c21751ff6643d964043b707e434ca157c93ca513829bc4",
+          old="9c87343c5fac6576315fea28076bbb41912f946d682ab335e4ac32aba66bc991",
+          evidence="char_decide 在 脉经 1 的 16 页（--pages 5,10,16,17,20,23,24,25,34,37,40,41,50,53,57,58）上与 origin/dev(c8987d69) 产物逐字节相同；follow_ref_skip_simplified 缺省关（CV4 2026-11-29）"),
 )
 
 

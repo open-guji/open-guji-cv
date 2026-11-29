@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- MINOR（11-29，CV4，MJ 定方案 a，缺省关）：`follow_ref` 异体对路径加书级开关 `follow_ref_skip_simplified`：整理本字是本格字的简体（edges.tsv simp 边、≥2 来源，雖→虽）不照录，字留在 replace_form: lib 放的库形。缺省关、不进参数 dump；`seed_admit_lanes`／`seed_admit_params` 哈希变了，已 code_equiv 登记（脉经 1 16 页逐字节同）。脉经 2 A/B 13 格翻转全是简体换繁体（无→無、蛰→蟄、减→減、挛→攣、虽→雖）。
 - MINOR（11-29，CV4，Sheldon／CV0 定缺省关）：字组复核加书级开关 `group_flow_review_img_need`（＋`_channels`、`_abstain`）：对位通道放行的形近组成员字要图像解法同意，否则降审 `group_flow_img_dissent`／`group_flow_img_missing`。缺省空＝关、不进参数 dump；动了 `groups/flow.py`、`seed_admit_groups.py`、`seed_admit_params.py`，seed_admit 指纹会变（需 GM2 全套、code_equiv 另证）。脉经 zy|01:24:11:13 千→干。
 - seed_admit `follow_ref_variants`：参校字是日本新字体、本格是它的舊字形时不照录（新表 `config/dicts/jp_shinjitai.tsv`，取自 OpenCC JPVariants，Apache-2.0；CV0 11-29，MJ 看图脉经 𨵿→関 2 格不合刻本）。反向（本格新字体、参校本舊字形，如 収→收）照录。**指纹变更**：seed_admit 起过期（随 #2169 同一版）。脉经 1 A/B #18434 比 #18430：送审 29→29，只回退 1:13:5:17b、1:63:11:10a 两格 関→𨵿。
 - PATCH（11-29，CV2；指纹不变：cell_shrink 新哈希登 code_equiv，史記 42 7 页逐字节同）：`cell_shrink` 加 `inner_frame_cross_stop`（缺省关、关时不进参数 dump）：开 `inner_frame_keep_cross` 的书，压线笔画只留到线的字侧沿，紧框外扩不越过内框线。汉书 30 页 cut-bench 只动 5 个列尾框（线底→线上沿）、2d 翻转 0；Sheldon 2e 审页判错的「罰」「軍」「師」框底收到线上沿。L0。
