@@ -71,6 +71,26 @@ def jp_new_forms() -> frozenset:
         _JP_NEW = frozenset(r[1].strip() for r in rows if len(r) >= 2 and r[1].strip() and r[1].strip() != r[0].strip())
     return _JP_NEW
 
+_SIMP: frozenset | None = None
+_SIMP_SRC = frozenset({"cjkvi-simplified", "hydzd", "unihan:kSimplifiedVariant", "unihan:kTraditionalVariant"})
+
+
+def simp_pairs() -> frozenset:
+    """简繁对 `{(繁, 简)}`：`config/hanzi/core/edges.tsv` 里 relation=simp、且至少两个来源（cjkvi-simplified／hydzd／unihan 简繁）都给了的行。
+    `follow_ref_skip_simplified` 用：整理本字是本格字的简体，就不照录（脉经 2:28:11:7a 雖→虽，CV4 2026-11-29，MJ 定方案 a）。"""
+    global _SIMP
+    if _SIMP is None:
+        from pathlib import Path
+        p = Path(__file__).resolve().parents[2] / "config" / "hanzi" / "core" / "edges.tsv"
+        src: dict = {}
+        for ln in p.read_text(encoding="utf-8").splitlines():
+            t = ln.split("\t")
+            if len(t) > 4 and t[2] == "simp" and t[4] in _SIMP_SRC and t[0] != t[1]:
+                src.setdefault((t[0], t[1]), set()).add(t[4])
+        _SIMP = frozenset(k for k, v in src.items() if len(v) >= 2)
+    return _SIMP
+
+
 def rare_ref_decide(*, doubts, guard, verdict, lib_char, lib_top, ref, op, rare_top, are_variants,
                     allow_near_form: bool = False) -> str | None:
     """规则 A（`SeedAdmitParams.rare_ref`）的判据，纯函数（离线评测与线上共用）。→ 放行字（=整理本字）或 None。
@@ -723,6 +743,8 @@ def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, co
                     pass                                   # 就是表里那一形：表路照旧
                 elif not other or other == ref or vmap.semantic(other) != vmap.semantic(ref):
                     continue
+                elif p.follow_ref_skip_simplified and (other, ref) in simp_pairs():
+                    continue                               # 参校字是本格字的简体（虽／雖）：不照录（脉经，CV4 11-29）
                 elif ref in jp_new_forms() and other not in jp_new_forms():
                     continue                               # 参校字是日本新字体（関），本格是舊字形（𨵿／關）：不照录（MJ 11-29）
                 else:
