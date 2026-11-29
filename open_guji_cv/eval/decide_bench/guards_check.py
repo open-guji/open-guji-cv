@@ -8,8 +8,8 @@
   `--human <tsv>`（`cell\\tchar`）给人裁真值；缺了就只数产物自己带的 human 格里字与证据 `human_char` 不一致的（多数产物没写，得 None）。
 - `cross_machine`：`--other <另一台的产物根>` 时逐格比较（字、admit），不一致数要 0（同单跨机逐格一致）。
 
-回归例（`--cases decide-bench/gate-cases/*.jsonl`）：每例按 `cell`（或 `--u-map` 里 u 的格）找到产物里的放行记录，
-`expect=block_or_review` 的例要求该格**没被自动放行**（admit=False）；`info_ai_correct` 只报不判。
+回归例（`--cases decide-bench/gate-cases/*.jsonl`）：每例按 `cell`（或 `--u-map` 里 u 的格）找到产物里的记录，按类别判（见 `_case_ok`）：盖人裁看最终字是否＝应有字，
+错位／ids 看最终字不再是错字，残页／AI 高置信放行要求没被自动放行。
 `ai_high_conf_release` 类另要求放行字与格上刻形不属刻形对时才可放行：给 `--carve-pairs <tsv>`（manager tools/dianjiao/carve_pairs/<书>.tsv，
 每行两字，制表符或空格分隔），例的 `written` 与格上字同属一对时一律要求不放行。
 
@@ -52,6 +52,7 @@ def load_cells(root: Path):
     cells: dict[str, dict] = {}
     bad_pages: list[str] = []
     bad_cols: list[tuple] = []
+    gated_cols: list[tuple] = []     # 预期内：页未过交接闸（卷首等），不算产物错误
     for f in _page_files(root):
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
@@ -62,10 +63,10 @@ def load_cells(root: Path):
             continue
         for c in cols:
             if not c.get("ok", True):
-                bad_cols.append((f.name, c.get("col"), c.get("error")))
+                (gated_cols if "未过交接闸" in str(c.get("error")) else bad_cols).append((f.name, c.get("col"), c.get("error")))
             for r in c.get("chars", []):
                 cells[_norm(r["id"])] = r
-    return cells, bad_pages, bad_cols
+    return cells, bad_pages, bad_cols, gated_cols
 
 
 def _read_tsv(p: str | None) -> list[list[str]]:
@@ -78,11 +79,31 @@ def _is_human(r: dict) -> bool:
     return r.get("provenance") == "human" or r.get("channel") == "human"
 
 
+def _case_ok(e: dict, r: dict, carve: bool):
+    """按类别判一例：True 通过、False 不通过、None 只报不判。
+    ai_over_human：SJ 复核「保留人裁」→ 最终字须＝人裁字；「保留 AI」→ 最终字须＝AI 字；待 Sheldon 不判。
+    misanchored_human：最终字不得仍是错位的那个人裁字。ids_group：最终字不得是被误判的字。
+    damaged_page／ai_high_conf_release：不得自动放行（刻形对相关的 carve 例同）。"""
+    cat, got, adm = e["category"], r.get("char"), bool(r.get("admit"))
+    if cat == "ai_over_human":
+        sj = str(e.get("sj") or "")
+        if "人裁" in sj:
+            return got == e.get("human")
+        if "AI" in sj:
+            return got == e.get("written")
+        return None
+    if cat == "misanchored_human":
+        return got != e.get("human")
+    if cat == "ids_group":
+        return got != e.get("written")
+    return not adm
+
+
 def check(root: Path, other: Path | None = None, human: str | None = None, cases: str | None = None,
           u_map: str | None = None, carve_pairs: str | None = None) -> dict:
-    cells, bad_pages, bad_cols = load_cells(root)
+    cells, bad_pages, bad_cols, gated_cols = load_cells(root)
     out: dict = {"cells": len(cells), "page_errors": {"bad_pages": bad_pages, "bad_cols": bad_cols[:50],
-                                                       "n": len(bad_pages) + len(bad_cols)}}
+                                                       "n": len(bad_pages) + len(bad_cols), "handoff_gated_cols": len(gated_cols)}}
     # 人裁格被改动
     truth = {_norm(r[0]): r[1] for r in _read_tsv(human) if len(r) >= 2}
     ch, miss = [], []
@@ -97,7 +118,7 @@ def check(root: Path, other: Path | None = None, human: str | None = None, cases
                             "truth_cell_not_in_product": len(miss), "cells": ch[:100]}
     # 跨机
     if other is not None:
-        oc, ob, obc = load_cells(other)
+        oc, ob, obc, _ = load_cells(other)
         diff = [{"cell": k, "a": [cells[k].get("char"), cells[k].get("admit")], "b": [oc[k].get("char"), oc[k].get("admit")]}
                 for k in cells.keys() & oc.keys() if (cells[k].get("char"), cells[k].get("admit")) != (oc[k].get("char"), oc[k].get("admit"))]
         out["cross_machine"] = {"n": len(diff), "only_a": len(cells.keys() - oc.keys()), "only_b": len(oc.keys() - cells.keys()),
@@ -118,9 +139,8 @@ def check(root: Path, other: Path | None = None, human: str | None = None, cases
                 continue
             w, got = e.get("written"), r.get("char")
             carve = bool(w and got and w != got and any({w, got} <= p for p in pairs))
-            must_block = e["expect"] == "block_or_review"
-            ok = (not r.get("admit")) if must_block else None
-            res.append({"u": e.get("u"), "cell": key, "category": e["category"], "expect": e["expect"], "admit": r.get("admit"),
+            ok = _case_ok(e, r, carve)
+            res.append({"u": e.get("u"), "cell": key, "category": e["category"], "expect": e["expect"], "admit": r.get("admit"), "human": e.get("human"), "written": w,
                         "char": got, "channel": r.get("channel"), "ok": ok, "carve_pair": carve})
         judged = [x for x in res if x.get("ok") is not None]
         out["cases"] = {"n": len(res), "judged": len(judged), "ok": sum(1 for x in judged if x["ok"]),

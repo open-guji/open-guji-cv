@@ -196,3 +196,20 @@ def test_decide_d4_arg_validated():
     assert D._d4(BenchCtx("b", [], Path("."), {})) == ""
     env = D._d4_env(BenchCtx("b", [], Path("/w"), {}))
     assert env["GUJI_D4_TRACE"] == "/w/d4-trace.jsonl" and "d4_trace" in env["PYTHONPATH"]
+
+
+def test_group_pages_picks_most_group_cells_deterministically(tmp_path):
+    """decide-groups 抽样：组内格最多的 N 页（格数降序、页号升序），只认本书本册，结果按页号排好。"""
+    import json
+    src = open("open_guji_cv/eval/decide_bench/run.py", encoding="utf-8").read()
+    ns: dict = {}
+    start = src.index("def _group_pages")
+    end = src.index("_vn = lambda")
+    exec("import json\nfrom pathlib import Path\n" + src[start:end], ns)
+    from open_guji_cv.groups.registry import FLOW_GROUPS
+    ch = sorted({c for g in FLOW_GROUPS.values() for c in g.members})[0]
+    rows = [("w", "1", 5, ch)] * 3 + [("w", "1", 2, ch)] * 3 + [("w", "1", 9, ch)] + [("w", "2", 1, ch)] * 5 + [("w", "1", 7, "非")] * 4
+    (tmp_path / "items.jsonl").write_text("".join(json.dumps(
+        {"anchor": {"ws": w, "book": b, "page": p}, "expected": {"char": c}}) + "\n" for w, b, p, c in rows), encoding="utf-8")
+    assert ns["_group_pages"](tmp_path, "w", "1", 2) == [2, 5]          # 5、2 各 3 格并列→页号小的先；9 只 1 格
+    assert ns["_group_pages"](tmp_path, "w", "1", 10) == [2, 5, 9]      # 7 页没有组内字、别的册不算

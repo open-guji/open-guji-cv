@@ -137,6 +137,8 @@ def run(ctx: BenchCtx) -> Path:
         raise LookupError("no_gold")
     cmd = [sys.executable, str(here / "run.py"), "--shard", str(_shard(ctx)), "--ws", f"{dws(ctx.book)}={ctx.res['ws']}",
            "--work", str(ctx.work), "--name", "bench", "--books", ",".join(vols), "--no-warm-check", "--guji", _guji()]
+    if ctx.args.get("group_pages"):          # decide-groups：只跑组内格最多的 N 页（抽样，压耗时）
+        cmd += ["--group-pages", str(int(ctx.args["group_pages"]))]
     d4 = _d4(ctx)
     if d4 == "compare":     # P＝参照（全本地现算），Q＝现役（缺省读 3b）；打分、人裁核对都按现役 Q
         _call(cmd + ["--params-a", json.dumps(D4_REF_PARAMS), "--params", "{}"], ctx, "run.log", _d4_env(ctx))

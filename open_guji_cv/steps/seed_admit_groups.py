@@ -693,6 +693,7 @@ def _flow_config(p, ctx=None, page: int = 0, gate=None):
                      l3_skip_half=p.group_flow_llm_skip_half, ruling_first=frozenset(p.group_flow_ruling_first), l3_panel=tuple(p.group_flow_llm_panel), l3_panel_groups=tuple(p.group_flow_llm_panel_groups),
                      vis_model=(p.group_flow_llm_model if p.group_flow_vis and p.group_flow_llm_model else None),
                      vis_cache=_vis_cache(),
+                     vis3_agree=p.group_flow_vis3_agree, vis3_support=p.group_flow_vis3_agree_support, vis3_conf=p.group_flow_vis3_agree_conf,
                      lift_ref_guard=True, provisional=p.group_flow_provisional,
                      coord_outside_skip=True,
                      provisional_to=dict(p.group_flow_provisional_to),
@@ -760,11 +761,19 @@ def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int =
     # 4d（2026-11-28 起缺省开、必需上游）：待审口径格的入口归属读 `group_decision` 产物；已放行格的 review entry 仍在 group_flow_pass 里现算（它读放行状态）。
     _gd = ctx.product("group_decision", page) if ctx is not None else None
     pre_entry = {c.id: c.lift for c in _gd.cells} if (_gd is not None and "entry" in _gd.ran) else None
+    vis3_fn = None
+    if p.group_flow_vis3_agree:
+        _fin = _opt(ctx, "glyph_analyzer", page) if ctx is not None else None
+        _fb = _fin.by_id() if _fin is not None else {}
+
+        def vis3_fn(cid: str):
+            fr = _fb.get(cid)
+            return (getattr(fr, "vis", None) or None) if fr is not None else None
     res = group_flow_pass(seq, amap, cands_of, blocked, cfg,
                           ctx_fn=lambda s, i, step: _clf_ctx(s, amap, i, step, WIDTH),
                           patch_fn=patch_fn, canon=canon,
                           veto_refs=coord_refs(_opt(ctx, "align_ref", page)) if ctx is not None else None,
-                          pre_entry=pre_entry)
+                          pre_entry=pre_entry, vis3_fn=vis3_fn)
     net = res.lifted - res.demoted
     for rid, (r, admit0, ch0, pv0, char0, doubts0, ev0) in occ_snap.items():
         if not r.admit:                       # 没放成：原样退回，免得字组的复核疑问（`_LANE_HARD`）拦掉后面的 R5
