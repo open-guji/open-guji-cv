@@ -20,7 +20,7 @@ r5 向量单路全字表 76.9%／95.6%；扩 B 以后的字 3b 首位只有 1.5%
 """
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
@@ -41,6 +41,16 @@ class GlyphCandidateParams(BaseModel):
     """异体族成员插在图像前几名之后。"""
     model: str = ""
     """向量模型与字表包的版本，**自动填**（`model_version`），yaml 里不用写；进参数指纹。"""
+    alt_columns: bool = False
+    """备选切法列（`char_index.alt_columns`，row_segment `alt_cut`）也出候选（2026-11-29，脉经 2 册 16:8 备选格 幾 读成 饑：
+    备选格只有 3a，没有 3c 补候选）。缺省关；**只在开时进参数指纹**，没开的书逐位不变。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_alt_off(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and not d.get("alt_columns"):
+            d.pop("alt_columns", None)
+        return d
 
     def model_post_init(self, _ctx) -> None:
         if self.enabled and not self.model:
@@ -125,15 +135,22 @@ class GlyphCandidateStep(Step):
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
+        p: GlyphCandidateParams = ctx.params_for(self)  # type: ignore[assignment]
+        chars: PageChars = ctx.product("char_index", page)
+        cols = self._cands(ctx, p, chars.columns)
+        # 备选列与主切法同号同 id，字块键带备选标记（`CharRec.patch_key`）；单独一遍，不进主切法那批
+        ran = bool(p.alt_columns and chars.alt_columns)
+        alt = self._cands(ctx, p, chars.alt_columns) if ran else []
+        return {"glyph_candidate": PageCand(page=page, model=p.model, columns=cols, alt_columns=alt, alt_ran=ran)}
+
+    def _cands(self, ctx: RunContext, p: GlyphCandidateParams, columns) -> list[ColumnCand]:
         import numpy as np
 
         from ..clustering.normalize import normalize_patch
-        p: GlyphCandidateParams = ctx.params_for(self)  # type: ignore[assignment]
-        chars: PageChars = ctx.product("char_index", page)
         queue: list[tuple[int, CharRec]] = []
         imgs: list = []
         col_recs: dict[int, list[CandRec]] = {}
-        for cc in chars.columns:
+        for cc in columns:
             if not cc.ok:
                 continue
             col_recs[cc.col] = []
@@ -154,5 +171,4 @@ class GlyphCandidateStep(Step):
                 cands, fam_of = rank_cell(np.asarray(s), L["chars"], L["index"], L["family"],
                                           p.topk, p.fam_top, p.fam_after)
                 col_recs[col].append(CandRec(id=r.id, slot=r.slot, sub=r.sub, cands=cands, fam_of=fam_of))
-        cols = [ColumnCand(col=cc.col, chars=col_recs.get(cc.col, [])) for cc in chars.columns if cc.ok]
-        return {"glyph_candidate": PageCand(page=page, model=p.model, columns=cols)}
+        return [ColumnCand(col=cc.col, chars=col_recs.get(cc.col, [])) for cc in columns if cc.ok]

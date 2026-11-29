@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- MINOR（11-29，CV3，CV0 批、CV4 对过接口；缺省关，指纹不变：cell_traits／glyph_near／glyph_candidate／glyph_analyzer 四个新哈希登 code_equiv，合成页逐字节同，真书包补跑待 CV0）：第三步 3b／3c／3d／收尾支持**备选切法列**（row_segment `alt_cut`）：各步参数 `alt_columns: bool=False`（只在开时进参数 dump），`PageNear`／`PageCand`／`PageTraits`／`PageFinal` 加 `alt_columns`（空不落盘）与 `with_alt`，格 id 与主切法同号同 id、字块走备选键；`products/alt_view` 的 `ALT_OWN_KINDS` 登记这四种，备选列读口有备选版就走 `with_alt`（没开的书仍原样）；收尾的备选版要前面各开着的步 `alt_columns` 都开，缺一整页不出备选版。起因：脉经 2 册备选格只有 3a，幾 读成 饑 没有 3c 候选可救。3e `glyph_vis` 暂无备选版。`doc/3-识字/步骤与产物.md` 重生成。manager 全套：GM2 待跑。
 - MINOR（11-29，CV2，用户定「写本共用切分代码放回 cv」，CV0 分派）：写本组共用切分实现 `impl/wenben`（原史記书仓 `code/` k28 六模块：roster_segment、roster_glyph、jiazhu_step、seal_ink、patch_clean、follow_ref_hooks），书配置／组配置写 `seg_impl: wenben` 打开，查找顺序书仓 `code/` ＞ 共用实现 ＞ 缺省；新参数 `row_segment.roster_title_anchor`（卷题锚点书名，空＝史記写法、不进 dump、组里禁写）。**指纹不变**：row_segment 登记 code_equiv；史記换用后 37 步 code_hash 逐位不变（MOVED），01 册 20 页 2d–2e 逐字节同；不写 seg_impl 的书不变。
 - `follow_ref_variants` 新字体规则补反向：本格字是日本新字体（収）、参校本只到 mid 档（没开 `reference_trust`）也不照录（MJ 11-29 看图脉经 1 收 4 格刻本是 収）；high／very_high（史記 隠→隱）照旧。**指纹变更**：char_decide（seed_admit）、cell_state、group_decision 起过期（seed_admit_lanes 改；只有 mid＋faithful 的书输出变，现只有脉经）。
 - MINOR（11-29，CV4，MJ 定方案 a，缺省关）：`follow_ref` 异体对路径加书级开关 `follow_ref_skip_simplified`：整理本字是本格字的简体（edges.tsv simp 边、≥2 来源，雖→虽）不照录，字留在 replace_form: lib 放的库形。缺省关、不进参数 dump；`seed_admit_lanes`／`seed_admit_params` 哈希变了，已 code_equiv 登记（脉经 1 16 页逐字节同）。脉经 2 A/B 13 格翻转全是简体换繁体（无→無、蛰→蟄、减→減、挛→攣、虽→雖）。
