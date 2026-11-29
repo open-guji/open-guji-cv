@@ -98,3 +98,23 @@ def test_levels_override_batches(tmp_path, monkeypatch):
     monkeypatch.delenv("GUJI_PIN_LEVELS", raising=False)
     k = lambda n: f"{BOOK}:1:1:{n}"
     assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "衍", k(2): "寶", k(3): "别", k(4): "關"}
+
+
+def test_human_chars_skips_u_void_events(tmp_path, monkeypatch):
+    """u 收口作废记档（lists/u_void）里的事件原件不删，但 human_chars 不再当钉；u_unvoid 撤销的恢复；u_review 不算作废。"""
+    from open_guji_cv.feedback import bindings
+    log = EventLog(tmp_path)
+    evs = [_ev(1, 1, "甲"), _ev(2, 2, "乙"), _ev(3, 3, "丙"), _ev(4, 4, "丁")]
+    monkeypatch.setattr(events, "iter_events_readonly", lambda _log: evs)
+    d = tmp_path / "lists" / "u_void"
+    d.mkdir(parents=True)
+    rows = [{"kind": "u_void", "stream": "events", "id": "e1"}, {"kind": "u_void", "stream": "events", "id": "e2"},
+            {"kind": "u_unvoid", "stream": "events", "id": "e2"}, {"kind": "u_review", "stream": "events", "id": "e3"},
+            {"kind": "u_void", "stream": "rulings", "id": "e4"}]
+    (d / f"{BOOK}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    bindings._VOID_MEMO.clear()
+    k = lambda n: f"{BOOK}:1:1:{n}"
+    monkeypatch.delenv("GUJI_VOIDS", raising=False)
+    assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(2): "乙", k(3): "丙", k(4): "丁"}
+    monkeypatch.setenv("GUJI_VOIDS", "0")
+    assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "甲", k(2): "乙", k(3): "丙", k(4): "丁"}

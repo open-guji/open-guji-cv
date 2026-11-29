@@ -672,8 +672,10 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     gone = sum(n for d in (getattr(_log, "dropped", None) or {}).values() for b, n in d.items() if b == book)
     if gone:                  # 换图源：旧页号的事件不采信，要看得见（GUJI-748 §六）
         _logger.warning("human_chars(%s)：%d 条事件锚里页表 rev 与册 yaml 的 source_rev 不符，不采信", book, gone)
-    from .bindings import _log_root, removed_pin_events
+    from .bindings import _log_root, removed_pin_events, voided_event_ids
     pins_gone = removed_pin_events(_log_root(_log))
+    # 作废记档（u 收口）：原事件不删，这里跳过；GUJI_VOIDS=0 关（排查用）
+    voided = frozenset() if _env_off("GUJI_VOIDS") else voided_event_ids(_log_root(_log))
     superseded: set[str] = set()
     no_patch: list[str] = []
     # 库内审阅改标的新字（`stale_human_rules` 的 relabel 范围用）
@@ -690,7 +692,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             continue
         # 看图结论不算人裁定字（overview#428，口径见 `events.counts_as_pin`）：混进来的话
         # seed_admit 会当人裁一票定案。
-        if not counts_as_pin(e) or e.id in pins_gone:     # 删了的钉（pin_state removed）也不认
+        if not counts_as_pin(e) or e.id in pins_gone or e.id in voided:     # 删了的钉（pin_state removed）、u 收口作废的也不认
             continue
         p = e.payload or {}
         if p.get("v") == "figure":
