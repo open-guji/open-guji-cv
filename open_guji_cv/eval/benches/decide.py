@@ -254,6 +254,46 @@ def _score_rough(ctx: BenchCtx, pred: Path) -> BenchResult:
     return r
 
 
+def _gold_key(it: dict) -> str:
+    a = it.get("anchor") or {}
+    return a.get("key_at_freeze") or f"{a.get('book')}:{a.get('page')}:{a.get('col')}:{a.get('slot')}"
+
+
+def cell_state_metrics(work: Path, gold_path: Path) -> dict | None:
+    """4c 格况精确率／召回：本次 `cell_state` 产物对 decide-bench/cell-state 金标（char／non_char）。
+    产物状态 char 之外（occluded／seal 等）都算「判无字」。char 召回必须为 1（有字判无字＝漏字）。
+    金标格不在本次产物里记 `c4_state_missing`，不进分母。没有金标或没有产物 → None。"""
+    gold_path = Path(gold_path)
+    if not gold_path.exists():
+        return None
+    gold = {}
+    for ln in gold_path.read_text(encoding="utf-8").splitlines():
+        if ln.strip():
+            it = json.loads(ln)
+            gold[_gold_key(it)] = (it.get("expected") or {}).get("state")
+    pred: dict[str, str] = {}
+    for f in Path(work).glob("exp/*/A/*/cell_state/p*.json"):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8")).get("cell_state") or {}
+        except Exception:                                                                       # noqa: BLE001
+            continue
+        for c in d.get("cells") or []:
+            pred[c["id"]] = c.get("state")
+    if not pred:
+        return None
+    rate = lambda a, b: round(a / b, 4) if b else None                                          # noqa: E731
+    ch = [k for k, s in gold.items() if s == "char" and k in pred]
+    nc = [k for k, s in gold.items() if s == "non_char" and k in pred]
+    ch_ok = sum(1 for k in ch if pred[k] == "char")
+    nc_hit = sum(1 for k in nc if pred[k] != "char")
+    called_nc = [k for k in gold if k in pred and pred[k] != "char"]                            # 判无字且有金标的格
+    return {"c4_state_char_n": len(ch), "c4_state_char_recall": rate(ch_ok, len(ch)),
+            "c4_state_nonchar_n": len(nc), "c4_state_nonchar_recall": rate(nc_hit, len(nc)),
+            "c4_state_nonchar_precision": rate(sum(1 for k in called_nc if gold[k] == "non_char"), len(called_nc)),
+            "c4_state_missing": sum(1 for k in gold if k not in pred),
+            "c4_state_missed_char_ids": [k for k in ch if pred[k] != "char"][:20]}
+
+
 def lm_coverage(work: Path) -> dict | None:
     """4b 填空模型（context_rank）有没有真跑：数本次产物里各格的 `ran`／`why`，只作信息，**不影响 b4_context_precision**
     （它读 context_decide 的 gated_ngram＋裁定缓存，不用 SIKU-BERT；context_rank 缺省关、无下游读它，2026-11-28 GM2 查实）。
@@ -331,6 +371,10 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     items = [{"id": r["id"], "ok": r["outcome"] in OK, "outcome": r["outcome"], "algo": r.get("algo"),
               "truth": r.get("truth"), "rule": r.get("rule"), "errloc": r.get("errloc"),
               **({"cmp_skip": True} if r["outcome"] == "缺格" else {})} for r in rows]
+    ds = (ctx.res or {}).get("dataset")
+    cs = cell_state_metrics(ctx.work, Path(ds) / "decide-bench" / "cell-state" / dws(ctx.book) / "items.jsonl") if ds else None
+    if cs:
+        m.update(cs)
     lm = lm_coverage(ctx.work)
     if lm:
         m.update(lm)           # 只作信息：b4_context_precision 读 context_decide（gated_ngram＋裁定缓存），不用 SIKU-BERT；context_rank 缺省关、无下游

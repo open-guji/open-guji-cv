@@ -14,6 +14,7 @@ open-guji-dataset `glyph-near/bench3b/`：
 | `<书>/<册>/meta.json` | 包标签、出图 cv 版本、格数、触发数、标签数 |
 
 - 标签：人裁优先；否则放行字，去掉 3b 方法自己的放行通道（`bench.json` `labels.circular_channels`）。
+  挂在旧格号上的人裁不算（`eval_near.drift_src`，S12）：dataset `char-groups/labels/unified.jsonl` 的 `variant:*` 和不带 `~q` 的 `central:*` 只按「册:页:列:格」对，切分改过后多半落到别的字上（殿本 vol04 冻结的 3e 测试集 50 格里 18 格，11-29 看图核过），这些格退回放行字。3e 最小测试集挑格仍按「挂了任何人裁」（`pick`），跟冻结答案同一批格。
 - `_guard` 的 `gap` 一路（3a 没判 same 的格）量太大，只数不冻图、不判。
 - 模型文件不进数据集：`models/…` 在本仓，`config/groups/…` 读本书中心库数据目录（`guji db pull -w <工作区>`）。对不上钉的 sha256 照跑，报告里 `pin_ok: false`。
 
