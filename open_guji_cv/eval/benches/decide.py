@@ -264,6 +264,7 @@ def _gold_key(it: dict) -> str:
 def cell_state_metrics(work: Path, gold_path: Path) -> dict | None:
     """4c 格况精确率／召回：本次 `cell_state` 产物对 decide-bench/cell-state 金标（char／non_char）。
     产物状态 char 之外（occluded／seal 等）都算「判无字」。char 召回必须为 1（有字判无字＝漏字）。
+    `c4_state_char_recall_covered`：同口径但「occluded 且证据带对位默认字」（字在印下面）也算字；殿本 vol01 卷首页「欽定四庫全書總目卷一」整列即此类。
     金标格不在本次产物里记 `c4_state_missing`，不进分母。没有金标或没有产物 → None。"""
     gold_path = Path(gold_path)
     if not gold_path.exists():
@@ -274,6 +275,7 @@ def cell_state_metrics(work: Path, gold_path: Path) -> dict | None:
             it = json.loads(ln)
             gold[_gold_key(it)] = (it.get("expected") or {}).get("state")
     pred: dict[str, str] = {}
+    covered: set[str] = set()                                       # 被印压（occluded）但证据里带对位默认字的格：字在印下面
     for f in Path(work).glob("exp/*/A/*/cell_state/p*.json"):
         try:
             d = json.loads(f.read_text(encoding="utf-8")).get("cell_state") or {}
@@ -281,15 +283,20 @@ def cell_state_metrics(work: Path, gold_path: Path) -> dict | None:
             continue
         for c in d.get("cells") or []:
             pred[c["id"]] = c.get("state")
+            if c.get("state") == "occluded" and ((c.get("evidence") or {}).get("occluded") or {}).get("default"):
+                covered.add(c["id"])
     if not pred:
         return None
     rate = lambda a, b: round(a / b, 4) if b else None                                          # noqa: E731
     ch = [k for k, s in gold.items() if s == "char" and k in pred]
     nc = [k for k, s in gold.items() if s == "non_char" and k in pred]
     ch_ok = sum(1 for k in ch if pred[k] == "char")
+    ch_cov = sum(1 for k in ch if pred[k] == "char" or k in covered)
     nc_hit = sum(1 for k in nc if pred[k] != "char")
     called_nc = [k for k in gold if k in pred and pred[k] != "char"]                            # 判无字且有金标的格
     return {"c4_state_char_n": len(ch), "c4_state_char_recall": rate(ch_ok, len(ch)),
+            "c4_state_char_recall_covered": rate(ch_cov, len(ch)),          # occluded 且带对位默认字的也算字（印压字；11-29 CV0 定，只改口径不动算法）
+            "c4_state_covered_char_n": sum(1 for k in ch if pred[k] != "char" and k in covered),
             "c4_state_nonchar_n": len(nc), "c4_state_nonchar_recall": rate(nc_hit, len(nc)),
             "c4_state_nonchar_precision": rate(sum(1 for k in called_nc if gold[k] == "non_char"), len(called_nc)),
             "c4_state_missing": sum(1 for k in gold if k not in pred),
