@@ -24,7 +24,8 @@ from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 GOLD = {"988g3f0wsu": "char-segmentation/cut-bench/shiji",
         "995ejelvk0": "char-segmentation/cut-bench/qtw",
         "96mid1ogzk": "char-segmentation/cut-bench/dianben",
-        "99k3i35yww": "char-segmentation/cut-bench/maijing"}
+        "99k3i35yww": "char-segmentation/cut-bench/maijing",
+        "988g89tszv": "char-segmentation/cut-bench/hanshu"}
 
 
 def plan(gold: Path, book: str, vols: list) -> dict:
