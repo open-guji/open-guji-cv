@@ -65,7 +65,7 @@ def test_tall_and_lone_jiazhu():
     """cell_tall／jiazhu_lone（2026-11-29 CV2，全唐文漏检补判据）：缺省不进 dump；开了只加旗。"""
     import numpy as np
     d = CutGateParams().model_dump()
-    assert not {"tall_cell_ratio", "jiazhu_lone", "roster_short_ratio"} & set(d)
+    assert not {"tall_cell_ratio", "jiazhu_lone", "split_pair_ratio"} & set(d)
     cells = PageCells(page=1, ref_w=50.0, period=100.0, columns=[_col(1, [100, 140, 100]), _col(2, [100, 100, 100])])
     img = np.full((300, 50), 255, np.uint8)
     img[220:280, 2:20] = 0          # col 2 第 3 格：左右两列小字、中缝 10px
@@ -78,10 +78,10 @@ def test_tall_and_lone_jiazhu():
     assert man.columns[1].flags[0].startswith("jiazhu_lone：正文字格 slot 3")
 
 
-def test_roster_short():
-    cells = PageCells(page=1, ref_w=50.0, period=100.0, columns=[_col(1, [100, 30, 100], flags=["roster"]), _col(2, [100, 30, 100])])
+def test_split_pair():
+    cells = PageCells(page=1, ref_w=50.0, period=100.0, columns=[_col(1, [100, 50, 45, 100]), _col(2, [100, 30, 100, 30])])
     man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True),
                                                                  RowSegmentGateColumn(col=2, admitted=True)])
-    book_flag_thresholds(man, cells, CutGateParams(roster_short_ratio=0.5))
-    assert man.columns[0].flags[0].startswith("roster_cell_short：职名列最矮字格 slot 2")
-    assert man.columns[1].flags == []                                                            # 非职名列不看
+    book_flag_thresholds(man, cells, CutGateParams(split_pair_ratio=0.6))
+    assert man.columns[0].flags[0].startswith("cell_split_pair：slot 3")
+    assert man.columns[1].flags == []                                                            # 矮格不相邻不旗

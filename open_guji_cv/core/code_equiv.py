@@ -747,7 +747,16 @@ _WYG_GATE_1129 = ("cut_gate 加写本书级旗档阈值与判官分旗（touchin
                   "scripts/code_equiv.py check --gate cut_gate，2026-11-29（CV2）")
 
 
+_GATE_MISS_1129 = ("cut_gate 加书级漏检补判据（tall_cell_ratio／jiazhu_lone／split_pair_ratio，缺省关、关时不进参数 dump）："
+                   "cell_shrink→cut_gate 在全唐文 053 7 页（--pages 74,76,83,97,129,28,104，有 torch 的切字产物）上与 origin/dev "
+                   "产物逐字节相同；scripts/code_equiv.py check --gate cut_gate，2026-11-29（CV2）")
+
+
 ENTRIES: tuple[Equiv, ...] = (
+    Equiv(module="open_guji_cv.gates.cut_gate",
+          new="94b52311838ad9534ad6c60700a6834d547b3b599f32bf581218bb82b7fb43e9",
+          old="f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065",
+          evidence=_GATE_MISS_1129),
     Equiv(module="open_guji_cv.gates.cut_gate",
           new="a5860307e7a6d884928e232cf800ea1509e46b0f992ecefb5d15278d89d6163c",
           old="f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065",
