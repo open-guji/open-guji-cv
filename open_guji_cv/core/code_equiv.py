@@ -3445,6 +3445,12 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是 4d 读 3b 新加了一个 code_dep（groups/flow_solver：flow_solver 解法的指纹函数，char_decide 与 group_decision 都加；
+    # 缺省读 3b、3b 没有就本地现算，产物逐字节不变，见上 ENTRIES 里 flow／seed_admit／group_decision 各行与 scripts/code_equiv.py check 证据；CV4 2026-11-29）：
+    # 两块都还是这一版时合回 flow 一项，指纹与 dev 6b82e8d 逐步相同；之后哪块真改了照常过期
+    "open_guji_cv.groups.flow": ("729efea8115af2e1c2a509fb8fcca614fe39665bcf6074ae00dbd2f15d9bdccb", (
+        ("open_guji_cv.groups.flow", "729efea8115af2e1c2a509fb8fcca614fe39665bcf6074ae00dbd2f15d9bdccb"),
+        ("open_guji_cv.groups.flow_solver", "81a4373699ae18d98835bf2acac38c659317dcb9e1642634a1e8c930e0bfd46d"))),
     # 不是拆分、是 cut_gate 新加了一个 code_dep（判官分旗 judge_net 读 impl.keben.boundary_net，缺省空、不调；CV2 2026-11-29）：
     # 两块都还是这一版时合回 cut_gate 一项，指纹不变；之后哪块真改了照常过期
     "open_guji_cv.gates.cut_gate": ("f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065", (
