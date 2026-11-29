@@ -114,6 +114,38 @@ def test_merge_cell_formal_calib_beats_temporary_in_group():
     assert rec.p_src == "near:b:gong" and "p_tmp" not in rec.near["gong"]
 
 
+
+def test_merge_cell_oog_scales_by_top_bucket():
+    """P4 `oog_norm`：校准表带 `in_rate` 时 p 乘它；3a 候选首位在表能分的字里用 r_top，不在用 r_off；关着原样。"""
+    cal = {"cnn_small:gong": _CalTagged(version="v1", in_rate={"r": 0.8, "r_top": 0.95, "r_off": 0.1})}
+    near = _near_rec({"官": 0.2, "宫": 0.8})
+    off = merge_cell(_match_rec(candidates=[("官", 0.9), ("宫", 0.89)]), near, cal, 5, "elastic", oog=False)
+    assert off.near["gong"]["p"] == {"宫": 0.9, "官": 0.1}
+    top = merge_cell(_match_rec(candidates=[("官", 0.9), ("宫", 0.89)]), near, cal, 5, "elastic", oog=True)
+    assert top.near["gong"]["p"] == {"宫": 0.855, "官": 0.095}
+    away = merge_cell(_match_rec(candidates=[("言", 0.9), ("宫", 0.89)]), near, cal, 5, "elastic", oog=True)
+    assert away.near["gong"]["p"] == {"宫": 0.09, "官": 0.01}
+    plain = merge_cell(_match_rec(candidates=[("言", 0.9)]), near, {"cnn_small:gong": _CalTagged(in_rate=0.5)},
+                       5, "elastic", oog=True)
+    assert plain.near["gong"]["p"] == {"宫": 0.45, "官": 0.05}
+
+
+def test_oog_norm_default_on_not_in_params_dump():
+    """缺省开（Sheldon 11-28）；缺省值不进 dump（没写的书 params_hash 不变），书级写 false 才进。"""
+    from open_guji_cv.steps.glyph_analyzer import GlyphAnalyzerParams
+    assert GlyphAnalyzerParams().oog_norm is True
+    assert "oog_norm" not in GlyphAnalyzerParams().model_dump()
+    assert GlyphAnalyzerParams(oog_norm=False).model_dump()["oog_norm"] is False
+
+
+def test_merge_cell_default_oog_no_in_rate_unchanged():
+    """表里没有 in_rate（11-28 线上的表都没有）：缺省开也与关着逐字段相同。"""
+    near = _near_rec({"官": 0.2, "宫": 0.8})
+    cal = {"cnn_small:gong": _CalTagged(version="v1")}
+    on = merge_cell(_match_rec(candidates=[("官", 0.9), ("宫", 0.89)]), near, cal, 5, "elastic")
+    off = merge_cell(_match_rec(candidates=[("官", 0.9), ("宫", 0.89)]), near, cal, 5, "elastic", oog=False)
+    assert on.model_dump_json() == off.model_dump_json()
+
 # ── 管线：收尾、缺省关 ────────────────────────────────────────────────
 
 @pytest.mark.parametrize("pid", list_pipelines())
