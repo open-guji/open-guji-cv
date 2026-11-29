@@ -659,7 +659,7 @@ def _entry_config(p):
     from ..groups.flow import FlowConfig
     return FlowConfig(groups=tuple(p.group_flow), delta=p.group_flow_delta, min_cov=p.group_flow_min_cov, joint=True,
                       tolerate_extra={g: str(v) for g, v in p.group_flow_tolerate_extra.items()},
-                      ref_alias=dict(p.group_flow_ref_alias), ref_free_groups=frozenset(p.group_flow_ref_free),
+                      ref_free_groups=frozenset(p.group_flow_ref_free),
                       lift_ref_guard=True, provisional=p.group_flow_provisional, coord_outside_skip=True,
                       pv_ref_gap=p.group_flow_pv_ref_gap, pv_ref_cov=p.group_flow_pv_ref_cov,
                       provisional_to=dict(p.group_flow_provisional_to),
@@ -679,7 +679,6 @@ def _flow_config(p, ctx=None, page: int = 0, gate=None):
                      l2_tables=dict(p.group_flow_tables), l2_models=dict(p.group_flow_models), l2_drift=p.group_flow_l2_drift, joint=True,
                      tolerate_extra={g: str(v) for g, v in p.group_flow_tolerate_extra.items()},
                      lift_shape_ref=p._rt_lift_shape_ref(),
-                     ref_alias=dict(p.group_flow_ref_alias),
                      near_p_min={g: ({c: float(x) for c, x in v.items()} if isinstance(v, dict) else float(v)) for g, v in p.group_flow_near_p.items()},
                      near_p=_near_p_map(p, ctx, page),
                      ref_free_groups=frozenset(p.group_flow_ref_free),

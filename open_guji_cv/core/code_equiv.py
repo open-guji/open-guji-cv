@@ -752,6 +752,9 @@ _RC0917_1129 = ("v0.9.17 补丁线（CV3 11-29，Sheldon 定从 v0.9.16 拉 rc �
                 "证据：3b bench 冻结册（dataset glyph-near/bench3b，全唐文／史記／殿本 test＋fit）被触发的 9,614 格，v0.9.16 与本线各跑一遍产线 merge_cell，"
                 "FinalRec JSON 逐格 sha256 全同，2026-11-29（CV3）")
 
+_CLEAN_GROUP_1129 = ('形近字组旧代码清理（CV4 2026-11-29）：删 group_flow_ref_alias（FlowConfig.ref_alias、SeedAdmitParams 字段、group_decision 的别名折叠，全书无人配）与 _human_unbound_pass 之后不可达的 human_unbound 判断（lanes 两处、shapes 两处）；判法与参数一字不动。证据：decide-bench 全套 align_ref→char_decide（人裁关、读 AI 判读缓存），史記 03 small 231 页、殿本 vol01 small 204 页、殿本 vol02＋vol04 large 387 页，基线 dev 8984215（本分支另含其后 dev 的无关改动，文本无冲突）对本分支，char_decide 逐页逐字节相同；GUJI_CORPUS_DRIFT=warn，殿本只本地重放')
+
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.gates.cut_gate",
           new="a5860307e7a6d884928e232cf800ea1509e46b0f992ecefb5d15278d89d6163c",
@@ -3331,6 +3334,30 @@ ENTRIES: tuple[Equiv, ...] = (
           new="3373cd380cc02d64f1ddbaeac09a11665e47d19a09ff55568ad04c05c17b1045",
           old="cc8e25d0ff6f542f8a668ffb7e39ae3ed2fe482883746c33ed345f20c456a608",
           evidence=_RC0917_1129),
+    Equiv(module='open_guji_cv.groups.flow',
+          new='e579753212b87ad36b3a779a4b5bb6513f17fb0e600dfe457aa7f90ebac4c37c',
+          old='729efea8115af2e1c2a509fb8fcca614fe39665bcf6074ae00dbd2f15d9bdccb',
+          evidence=_CLEAN_GROUP_1129),
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='1ca5bdad7f7b858e032daaae3034390fe4dbb8d3fd837f751d2b91f89fad7938',
+          old='57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351',
+          evidence=_CLEAN_GROUP_1129),
+    Equiv(module='open_guji_cv.steps.seed_admit_lanes',
+          new='e89c06ceb24a81fb2661f2a0adc9268f3608ac2e0d7e5b7e4b43f3c54a0d56c3',
+          old='54ec1d52990afe1dab72d3bf583cbb773ecb1b9aa9f9530e0ee8d45a795e3036',
+          evidence=_CLEAN_GROUP_1129),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='887f9c460b2b861a694d6826e2b2aa65f39e938d2afbc1160c2d2cf1ec89d63a',
+          old='657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7',
+          evidence=_CLEAN_GROUP_1129),
+    Equiv(module='open_guji_cv.steps.seed_admit_shapes',
+          new='6a6ce3a9ba024b6d8f1ce2e7db408c79479ec96f5a56c0738a3a1aaa2f9e288b',
+          old='8b10359572cc1c7463dbaaa8735f06375807f8771115ff4669a3f0542c54acac',
+          evidence=_CLEAN_GROUP_1129),
+    Equiv(module='open_guji_cv.steps.group_decision',
+          new='40e0aaac6685ba5041da9f1a7063a0427c08696086ec1ae4fe4f9814b61c1883',
+          old='8f11003467a9ba2c18eaac68a4819cc6f7363461d2407512c8b51b444fa28c1a',
+          evidence=_CLEAN_GROUP_1129),
 )
 
 

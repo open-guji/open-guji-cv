@@ -47,7 +47,7 @@ def test_entry_config_matches_flow_config_on_entry_fields():
     p = SeedAdmitParams(group_flow=("ry", "rm"), group_flow_ref_free=("ry",), group_flow_tolerate_extra={"ry": "目"})
     a, b = _entry_config(p), _flow_config(p, None, 1)
     for k in ("groups", "delta", "min_cov", "joint", "provisional", "ref_free_groups", "tolerate_extra", "coord_outside_skip",
-              "ref_alias", "provisional_to", "pv_ref_gap", "pv_ref_cov", "lift_shape_ref", "top1_cov"):
+              "provisional_to", "pv_ref_gap", "pv_ref_cov", "lift_shape_ref", "top1_cov"):
         assert getattr(a, k) == getattr(b, k), k
 
 
