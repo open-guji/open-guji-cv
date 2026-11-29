@@ -19,7 +19,7 @@
 - 子于整字 HOG（原 zy，`ids_bank.json` 于91／子250／干21，门槛 0.4）当第二路：`Only` 限定分差内候选与整理本字都在 子于干 里才跑，只给 子于（它没见过 千，干 只当陪衬）。
 - 补放＋复核：复核只跑文意（`review_methods=(CTX,)`），只降审不改字；表里没有的已放行格 L1 不命中就不动。
 - 陪衬：干（沿用）。与 予子 yz 共用「子」（`overlaps`），分差内有 予 的格归 yz。
-- L2 表：haiku 建表，Opus（high effort）＋Sonnet 复核，规则同 jys（`groups/l2_panel`）。表在 dataset `char-groups/variant/zy/l2/zy.json`。
+- L2 表：haiku 建表，Opus（high effort）＋Sonnet 复核，规则同 jys（`research/m7/ctx/l2_panel`）。表在 dataset `char-groups/variant/zy/l2/zy.json`。
 
 ## 拆笔画判法（2026-11-01，A24「区分于千子干的笔画判法」）
 sheldon 的思路：精确拆出笔画再比细节。按刻形分，不看上下文。

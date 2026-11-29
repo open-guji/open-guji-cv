@@ -212,3 +212,22 @@ def test_cell_state_metrics_recall_precision(tmp_path):
     assert m["c4_state_nonchar_n"] == 2 and m["c4_state_nonchar_recall"] == 0.5
     assert m["c4_state_nonchar_precision"] == 0.5 and m["c4_state_missing"] == 1
     assert D.cell_state_metrics(tmp_path, tmp_path / "nope.jsonl") is None
+
+
+def test_decide_gate_score_counts_human_conflict(tmp_path, monkeypatch):
+    """decide-gate：fail human_conflict 的放行格数进指标 human_conflict_cells（护栏要 0）；旧报告没 hits 记 None。"""
+    import json
+    from types import SimpleNamespace
+    from open_guji_cv.eval.benches import decide_gate as G
+    g = {"per_book": {"史記": {"wrong": 0, "right": 10, "pages": 2}},
+         "hits": {"史記": {"human_conflict": {"algo_unlabeled": 3, "right": 1}, "human_conflict_unanchored": {"right": 5}, "ref_shift": {"wrong": 2}}}}
+    p = tmp_path / "gate.json"
+    p.write_text(json.dumps(g), encoding="utf-8")
+    ctx = SimpleNamespace(work=tmp_path, book="988g3f0wsu", vols=["03"], args={}, res={})
+    ctx.work = tmp_path
+    monkeypatch.setattr(G.D, "_vols", lambda c: ["03"])
+    assert G.score(ctx, p).metrics["human_conflict_cells"] == 4
+    assert G.score(ctx, p).metrics["human_conflict_unanchored_cells"] == 5
+    del g["hits"]
+    p.write_text(json.dumps(g), encoding="utf-8")
+    assert G.score(ctx, p).metrics["human_conflict_cells"] is None

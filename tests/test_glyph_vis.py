@@ -135,6 +135,23 @@ def test_cell_trigger_candidates_and_multi_group():
     assert t2["group"] == "yz" and t2["groups"] == ["yz", "zy"] and "予" in t2["cands"]
 
 
+
+def test_cand_cap_truncates_to_3a_topk_only_for_listed_groups():
+    """cand_cap（P4，殿本 men 用）：触发组里有登记的组时候选只取 3a 前 k 名，不并组字、不并 3b 方法给的字；缺省空不进 dump。"""
+    r = _rec(candidates=[("于", 0.9), ("言", 0.5), ("文", 0.4)])
+    gs = {"zy": ZY, "yz": {"chars": ["予", "子"]}}
+    cap = GlyphVisParams(skip_half=False, cand_cap={"zy": 2})
+    t = cell_trigger(r, [_nr("zy")], gs, cap, {"zy"})
+    assert t["cands"] == V.sort_cands(["于", "言"])
+    t2 = cell_trigger(r, [_nr("zy"), _nr("yz")], gs, GlyphVisParams(skip_half=False, cand_cap={"zy": 2, "yz": 1}), {"zy", "yz"})
+    assert t2["cands"] == ["于"]                                                          # 几组都登记取最小 k
+    t3 = cell_trigger(r, [_nr("yz")], gs, cap, {"yz"})                                    # 没登记的组照旧
+    assert t3["cands"] == cell_trigger(r, [_nr("yz")], gs, P, {"yz"})["cands"]
+    assert "cand_cap" not in GlyphVisParams().model_dump()                                # 缺省不进参数 dump
+    assert cap.model_dump()["cand_cap"] == {"zy": 2}
+    with pytest.raises(ValueError):
+        GlyphVisParams(cand_cap={"zy": 0})
+
 def test_guard_group_only_when_guard_on():
     r = _rec(candidates=[("己", 0.9), ("已", 0.89)])
     g = [_nr("_guard", [_mo("near_knn:_guard", char="已")])]

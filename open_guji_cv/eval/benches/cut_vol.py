@@ -91,7 +91,7 @@ def run(ctx: BenchCtx) -> Path:
     for vol, pages in plan.items():
         cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", ctx.args.get("pipeline", "guji_default"), vol,
                "-w", str(pred / "ws"), "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, pages)), "--force",
-               "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "bench cut-vol", "--allow-missing-deps",
+               "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "bench cut-vol",
                "--jobs", jobs]
         if ctx.params:
             cmd += ["--params", json.dumps(ctx.params, ensure_ascii=False)]

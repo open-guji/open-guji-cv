@@ -177,7 +177,7 @@ def run(a) -> None:
     for vol, v in meta["vols"].items():
         cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", a.pipeline, vol, "-w", str(work / "ws"),
                "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, v["pages"])), "--force",
-               "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "cut-bench", "--allow-missing-deps"]
+               "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "cut-bench"]
         if a.params:
             cmd += ["--params", a.params]
         r = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
@@ -222,6 +222,50 @@ def _match(gold_cells, pred_cells, thr=0.75):
             continue
         ug.add(i); up.add(j); tp += 1
     return tp
+
+
+#: 半宽格（雙行小注 a／b）：格线落在金标上下 ≤ COARSE_TOL×本列金标中位字高就算对（CV0 2026-11-29 定：两行各写各的，
+#: 字缝宽，线在同一白缝里挪 10–25px 半宽格 IoU 就掉到 0.75 下，不算切错）
+HALF_KINDS = ("jiazhu_a", "jiazhu_b")
+
+
+def _xover(a, b) -> float:
+    """两框左右重叠占窄的那个的比例（只用来配对：雙行小注 a／b 两行并排，只比 y 会配错边）。"""
+    w = min(a[2] - a[0], b[2] - b[0])
+    return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) / w if w > 0 else 0.0
+
+
+def _yiou(a, b) -> float:
+    i = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    u = (a[3] - a[1]) + (b[3] - b[1]) - i
+    return i / u if u > 0 else 0.0
+
+
+def _match_y(gold_cells, pred_cells, thr=0.75, half_tol: float | None = None):
+    """列全对新口径（CV0 2026-11-29）：只比 y——左右重叠过半、同为整格或同为半格的才配对，配上的按上下 IoU ≥ thr 算对；
+    半宽格（`HALF_KINDS`）上下沿都离金标 ≤ `half_tol` 像素也算对。返回 (对上的格数, 对上那些格的左右 IoU 列表)。"""
+    gb = [_poly_box(g["quad"]) for g in gold_cells]
+    pb = [_poly_box(p["quad_page"]) for p in pred_cells]
+    pairs = []
+    for i, g in enumerate(gb):
+        half = half_tol is not None and gold_cells[i].get("kind") in HALF_KINDS
+        for j, p in enumerate(pb):
+            if _xover(g, p) < 0.5 or (gold_cells[i].get("kind") in HALF_KINDS) != (pred_cells[j].get("kind") in HALF_KINDS):
+                continue                  # 整格与半格不互配（只比 y 时整格会把并排的半格吞下，kind 判反要算错）
+            v = _yiou(g, p)
+            if v >= thr or (half and max(abs(p[1] - g[1]), abs(p[3] - g[3])) <= half_tol):
+                pairs.append((v, i, j))
+    pairs.sort(reverse=True)
+    ug, up, xs = set(), set(), []
+    for v, i, j in pairs:
+        if i in ug or j in up:
+            continue
+        ug.add(i); up.add(j)
+        g, p = gb[i], pb[j]
+        xi = max(0.0, min(g[2], p[2]) - max(g[0], p[0]))
+        xu = (g[2] - g[0]) + (p[2] - p[0]) - xi
+        xs.append(xi / xu if xu > 0 else 0.0)
+    return len(ug), xs
 
 
 def _split_through(gold_cells, pred_cells, frac=0.15) -> int:
@@ -329,7 +373,8 @@ def iter_gold(bench: Path, only=("human", "checked")):
 def score_dir(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
     meta = json.loads((bench / "bench.json").read_text())
     split_of = _split_of(meta)
-    res = {"columns": 0, "L1_count_ok": 0, "L1_kinds_ok": 0, "L2_col_exact": 0, "gold_cells": 0, "pred_cells": 0,
+    res = {"columns": 0, "L1_count_ok": 0, "L1_kinds_ok": 0, "L2_col_exact": 0, "L2_col_exact_strict": 0, "x_iou": [],
+           "gold_cells": 0, "pred_cells": 0,
            "tp": 0, "split": 0, "by_origin": {}, "by_set": {}, "cols": {},
            "coarse_cols": 0, "coarse_edges_ok": 0, "edges": 0, "edge_dy": [], "ink_cut_pred": 0, "ink_cut_gold": 0}
     for vol, v in meta["vols"].items():
@@ -345,12 +390,20 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
                 k_ok = len(pc) == g["n"]
                 kinds_ok = [c["kind"] for c in pc] == g["kinds"]
                 tp = _match(g["cells"], pc)
-                exact = tp == g["n"] == len(pc)
+                strict = tp == g["n"] == len(pc)
+                cells_k = [dict(c, kind=c.get("kind") or k) for c, k in zip(g["cells"], g["kinds"])]
+                hs = sorted(_poly_box(c["quad"])[3] - _poly_box(c["quad"])[1] for c in cells_k if c["kind"] == "char") \
+                    or sorted(_poly_box(c["quad"])[3] - _poly_box(c["quad"])[1] for c in cells_k)
+                half_tol = COARSE_TOL * hs[len(hs) // 2] if hs else None
+                ty, xs = _match_y(cells_k, pc, half_tol=half_tol)
+                exact = ty == g["n"] == len(pc)
+                res["x_iou"] += xs
                 sp = _split_through(g["cells"], pc)
                 res["columns"] += 1
                 res["L1_count_ok"] += k_ok
                 res["L1_kinds_ok"] += kinds_ok
                 res["L2_col_exact"] += exact
+                res["L2_col_exact_strict"] += strict
                 res["gold_cells"] += g["n"]
                 res["pred_cells"] += len(pc)
                 res["tp"] += tp
@@ -371,11 +424,14 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
                 t = res["by_set"].setdefault(ts, {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0})
                 t["columns"] += 1; t["L1_count_ok"] += k_ok; t["L2_col_exact"] += exact
                 res["cols"][f"{vol}:{page}:{g['col']}"] = {"origin": g["label_origin"], "set": ts, "n_gold": g["n"], "n_pred": len(pc),
-                                                         "count_ok": k_ok, "exact": exact, "split": sp, "coarse": coarse}
+                                                         "count_ok": k_ok, "exact": exact, "exact_strict": strict,
+                                                         "split": sp, "coarse": coarse}
     P = res["tp"] / res["pred_cells"] if res["pred_cells"] else 0
     R = res["tp"] / res["gold_cells"] if res["gold_cells"] else 0
     res["cell_P"], res["cell_R"] = round(P, 4), round(R, 4)
     res["cell_F1"] = round(2 * P * R / (P + R), 4) if P + R else 0
+    xs = res.pop("x_iou")
+    res["x_iou_mean"] = round(sum(xs) / len(xs), 4) if xs else None
     dy = sorted(res.pop("edge_dy"))
     q = lambda f: round(dy[min(len(dy) - 1, int(f * len(dy)))], 1) if dy else None
     res["edge_dy_px"] = {"median": q(0.5), "p90": q(0.9), "p99": q(0.99), "mean": round(sum(dy) / len(dy), 1) if dy else None}
@@ -466,7 +522,7 @@ def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("huma
         if g is None:
             continue
         v = g.get(int(col), {"block": [], "flag": []})
-        bad = not c["exact" if truth == "exact" else "count_ok"]
+        bad = not c["exact_strict" if truth == "exact" else "count_ok"]     # 闸的真值仍按旧严口径（整框 IoU），基线不动
         res["columns"] += 1
         res["bad" if bad else "good"] += 1
         res["cols"][key] = {"bad": bad, "block": bool(v["block"]), "any": bool(v["block"] or v["flag"]), "set": c.get("set", "-")}

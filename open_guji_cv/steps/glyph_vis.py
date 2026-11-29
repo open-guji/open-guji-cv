@@ -17,6 +17,7 @@
         prompt: vis-img-1       # 提示词 id（groups/vis_img.PROMPTS）
         patch: char_patch       # char_patch（与第四步 L4 同一张）| raw（原图灰度裁块）
         cand_topk: 5            # 候选＝触发组的组字 ∪ 3a 前 cand_topk 名 ∪ 3b 方法给出的字
+        cand_cap: {}            # {组: k}：触发组里有登记的组时，候选只取 3a 前 k 名（殿本 men 用 5）；缺省空＝不截
         trig_near_abstain: true
         trig_near_split: true
         trig_near_margin: 0.2   # 概率口径方法 sims 首位−次位 < 此值；0＝不看
@@ -57,7 +58,7 @@
 """
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..core.spec import StepSpec
 from ..core.step import STEPS, RunContext, Step, register_step
@@ -92,6 +93,11 @@ class GlyphVisParams(BaseModel):
     patch: str = "char_patch"
     #: 候选＝触发组的组字 ∪ 3a 前 cand_topk 名 ∪ 3b 方法给出的字
     cand_topk: int = 5
+    cand_cap: dict[str, int] = {}
+    """按组截候选（P4，CV3 11-29）：`{组: k}`，一格触发的组里有登记的组时，候选只取 3a 前 k 名（几组都登记取最小 k），
+    不再并组字和 3b 方法给的字。组字多的组（殿本 men 约 28 个）整组塞给模型反而答错：冻结 104 格里殿本 men 50 格
+    整组 31 对、截到 3a 前 5 后 41 对（dataset glyph-near/bench3b/vis3e/answers-men-top5.jsonl）；全唐文 men 46 格
+    36→35，不开。缺省空＝不截，空时不进参数 dump（各书 params_hash 不变）。"""
     #: 触发记号 near_abstain：该组所有方法都弃权就问
     trig_near_abstain: bool = True
     #: 触发记号 near_split：该组非弃权方法给的字不全同就问
@@ -119,6 +125,16 @@ class GlyphVisParams(BaseModel):
             raise ValueError(f"glyph_vis：patch 只认 char_patch／raw，拿到 {self.patch!r}")
         if isinstance(self.groups, str) and self.groups != "*":
             raise ValueError(f"glyph_vis：groups 写组 id 列表或 \"*\"，拿到 {self.groups!r}")
+        if any(int(k) < 1 for k in self.cand_cap.values()):
+            raise ValueError(f"glyph_vis：cand_cap 的 k 要 ≥1，拿到 {self.cand_cap!r}")
+
+    @model_serializer(mode="wrap")
+    def _drop_default(self, handler, info):
+        """缺省（空）的 `cand_cap` 不进 dump：没写它的书 `params_hash` 与加字段前逐位相同。"""
+        d = handler(self)
+        if isinstance(d, dict) and not self.cand_cap:
+            d.pop("cand_cap", None)
+        return d
 
 
 # ── 触发 ─────────────────────────────────────────────────────────────
@@ -207,14 +223,19 @@ def cell_trigger(rec, nears: list, gspecs: dict, p: GlyphVisParams, allowed: set
     marks = {m for _, mk in hit for m in mk}
     groups = [g for g, _ in hit]
     cands = set()
-    for g in groups:
-        cands |= {str(c) for c in ((gspecs.get(g) or {}).get("chars") or [])}
-    cands |= {str(c) for c, _ in (rec.candidates or [])[:p.cand_topk]}
+    caps = [int(p.cand_cap[g]) for g in groups if g in p.cand_cap]
+    if caps:                                             # 按组截：只要 3a 前 k 名（见参数 cand_cap）
+        cands |= {str(c) for c, _ in (rec.candidates or [])[:min(caps)]}
+    else:
+        for g in groups:
+            cands |= {str(c) for c in ((gspecs.get(g) or {}).get("chars") or [])}
+        cands |= {str(c) for c, _ in (rec.candidates or [])[:p.cand_topk]}
     if not rec.candidates and rec.char:
         cands.add(rec.char)
-    for n in nrs:
-        if n.group in groups:
-            cands |= {c for c in map(method_char, n.methods) if c}
+    if not caps:
+        for n in nrs:
+            if n.group in groups:
+                cands |= {c for c in map(method_char, n.methods) if c}
     from ..groups.vis_img import sort_cands
     return {"group": groups[0], "groups": groups, "trigger": [m for m in MARKS if m in marks], "cands": sort_cands(cands)}
 

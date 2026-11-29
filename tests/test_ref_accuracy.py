@@ -42,6 +42,8 @@ def test_derive_trust_tiers():
         "reference_trust": "high", "ref_lib_coord": False, "follow_ref_variants": False, "ref_topk_follow": False}
     assert derive_trust("high", "faithful", "column", by_carving=True)["follow_ref_variants"] is False   # 殿本按刻形
     assert derive_trust("mid", "", "column")["ref_lib_coord"] is True
+    assert derive_trust("mid", "faithful", "text")["follow_ref_variants"] is True    # 11-29：mid 照录异体
+    assert derive_trust("low", "faithful", "column")["follow_ref_variants"] is False
     assert derive_trust("mid", "", "text")["ref_lib_coord"] is False   # 不分行用不上坐标对位
     assert derive_trust("low") == derive_trust("") == {
         "reference_trust": "none", "ref_lib_coord": False, "follow_ref_variants": False, "ref_topk_follow": False}

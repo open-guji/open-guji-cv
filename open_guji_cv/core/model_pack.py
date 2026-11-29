@@ -39,6 +39,7 @@ DRIFT_ENV = "GUJI_MODEL_DRIFT"
 DIANBEN = "96mid1ogzk"
 QUANTANGWEN = "995ejelvk0"
 SHIJI = "988g3f0wsu"
+MAIJING = "99k3i35yww"
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,8 @@ KINDS: tuple[Kind, ...] = (
          ("glyph_match",), "全唐文 11-24 字形库重训的 5a 相似度 CNN（model.pt）＋分数校准表（calib.json）；旧版 glyph_sim_qtw 不动"),
     Kind("glyph_sim_shiji", "repo", "models/glyph_sim_shiji/*", "book", SHIJI,
          ("glyph_match",), "史記字形库刻例训的 5a 相似度 CNN（model.pt）＋分数校准表（calib.json）；换权重要重拟校准表"),
+    Kind("glyph_sim_maijing", "repo", "models/glyph_sim_maijing/*", "book", MAIJING,
+         ("glyph_match",), "脉经字形库刻例（并借全唐文库）从 glyph_sim_base_v1 微调的 5a 相似度 CNN（model.pt）＋分数校准表（calib.json，单书）；换权重要重拟校准表"),
     # 5a 相似度 CNN 的跨书通用底座：几本书的字形库合训一份（同码位跨书合一类），新书开书直接用。多书混合归 global。
     # 目录名带版本 `glyph_sim_base_v<N>`：重训（并进新书）出下一个目录，旧目录不动，钉着旧版的书不受影响
     Kind("glyph_sim_base", "repo", "models/glyph_sim_base_v*/*", "global", "global",
@@ -85,7 +88,7 @@ KINDS: tuple[Kind, ...] = (
     # 2c 字间界线判官（`impl/keben/boundary_net.py`，row_segment `boundary_net` 参数，缺省关）：只重排正文列内部切线。
     # 目录名带书与版本，重训出 `_v2`，不动 `_v1`
     Kind("boundary_net", "repo", "models/boundary_net_shiji_v*/model.pt", "book", SHIJI,
-         ("row_segment",), "史記 20–41 册生产切分（含人钉）当银标训的字间界线二分类 CNN"),
+         ("row_segment", "cut_gate"), "史記 20–41 册生产切分（含人钉）当银标训的字间界线二分类 CNN（cut_gate judge_net 判官分旗也读）"),
     # 字组 IDS 切分 U-Net：原先算在语料底库（config/groups/<组>/），11-04 挪进模型系统
     Kind("ids_unet", "repo", "config/groups/*/unet.npz", "book", DIANBEN,
          ("seed_admit",), "殿本本组人标切线训的三段切分 U-Net（纯 numpy）"),

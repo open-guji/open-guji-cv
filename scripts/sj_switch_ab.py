@@ -24,18 +24,10 @@ def gold_lines(exp: dict) -> list[list[list[float]]]:
 
 
 def pred_lines(prod: Path, vol: str, page: int) -> list[list[list[float]]] | None:
-    f = prod / vol / "border_detect" / f"p{page:04d}.json"
-    if not f.exists():
-        return None
-    b = json.loads(f.read_text(encoding="utf-8"))["borders"]
-    top = (b.get("top") or {}).get("y_at_right", 0.0)
-    h = b.get("height") or 0
-    bot = (b.get("bottom") or {}).get("y_at_right", h)
-    out = []
-    for v in b["verticals"]:
-        xt, s = v["x_at_top"], v.get("slope", 0.0)
-        out.append([[xt + s * (y - top), y] for y in (top, bot)])
-    return out
+    """产物 → 图像坐标的界行折线（同 layout bench 的 pred_doc；产物里的 x_at_top 是规范空间，不能直接用）。"""
+    from open_guji_cv.eval import layout_bench as lb
+    d = lb.pred_doc(prod, vol, page)
+    return None if d is None else [sorted(v["pts"], key=lambda p: p[1]) for v in d["vlines"]]
 
 
 def x_at(pts, y):
