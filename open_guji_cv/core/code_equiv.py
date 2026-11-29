@@ -3437,6 +3437,18 @@ ENTRIES: tuple[Equiv, ...] = (
           new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
           old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
           evidence=_MEMO_NOSTAMP_1129),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="032cf0d2d8c85fc0791b76078dfc0d4a304ca25b432fe7257215fd5c3730f386",
+          old="657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7",
+          evidence="char_decide 在 脉经 1 的 16 页（--pages 5,10,16,17,20,23,24,25,34,37,40,41,50,53,57,58，含 zy 千干、match_replace 例页）上与 origin/dev(e50666f3) 产物逐字节相同；group_flow_review_img_need 缺省关（CV4 2026-11-29，PR #2182）"),
+    Equiv(module="open_guji_cv.steps.seed_admit_groups",
+          new="debb5ca7ad91a382a5a9d68f5b5b4da774c5159176c7f4f403d1b9fb937f9739",
+          old="57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351",
+          evidence="char_decide 在 脉经 1 的 16 页（--pages 5,10,16,17,20,23,24,25,34,37,40,41,50,53,57,58，含 zy 千干、match_replace 例页）上与 origin/dev(e50666f3) 产物逐字节相同；group_flow_review_img_need 缺省关（CV4 2026-11-29，PR #2182）"),
+    Equiv(module="open_guji_cv.groups.flow",
+          new="e49fff670043cab4a4ea6b9700ec009929cd0d57d3b30cf1c0514980fa982f59",
+          old="729efea8115af2e1c2a509fb8fcca614fe39665bcf6074ae00dbd2f15d9bdccb",
+          evidence="char_decide 在 脉经 1 的 16 页（--pages 5,10,16,17,20,23,24,25,34,37,40,41,50,53,57,58，含 zy 千干、match_replace 例页）上与 origin/dev(e50666f3) 产物逐字节相同；group_flow_review_img_need 缺省关（CV4 2026-11-29，PR #2182）"),
 )
 
 
