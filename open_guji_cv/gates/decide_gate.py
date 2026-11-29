@@ -22,6 +22,7 @@
 | flag | 列 | `col_coord_fallback` | 整列坐标对位退回（附原因） |
 | flag | 列 | `col_alt_cut` | 这列改用备选切法（挑路结果留复核） |
 | flag | 格 | `rare_codepoint` | 放行字≠参校本字，且放行字是罕用码位（已放行字频低）、参校本字是它的常用异体形 |
+| fail | 格 | `carve_pair_admit` | 非人裁放行字与证据里另一个字同属本书「刻形对」（`carve_pairs`，如卷/巻、解/觧：同字异刻、码位按刻形分），机器不得自动 confirm，要看图 |
 | flag | 格 | `human_unbound` / `human_conflict` | 人裁绑丢；绑丢的人裁字与放行字不同 |
 | flag | 格 | `group_without_4d` | 放行字在本书启用的字组里，却没经字组流程（缺省关，见 `check_group`） |
 | flag | 页 | `upstream_error` | 识字或上下文的某列报错、带着缺证据放行 |
@@ -59,6 +60,9 @@ class DecideGateParams(BaseModel):
     """`rare_codepoint`：放行字在 `form_freq.tsv`（已放行字频）里的次数 < 这个值才算罕用。"""
     partner_freq_min: int = 20
     """……且参校本字（它的异体）的字频 ≥ 这个值（有常用形）。"""
+    carve_pairs: list[list[str]] = []
+    """`carve_pair_admit`：本书的刻形对（每项两字，如 ["卷","巻"]；manager `tools/dianjiao/carve_pairs/<书>.tsv`）。**缺省空＝不检**；
+    非人裁放行字与其证据里另一个字同属一对时报 fail（史記 34 册 u17914：match_ref 把「觧」放成「解」，2026-11-29 SJ／CV0 定）。"""
     check_group: bool = False
     """是否做 `group_without_4d`。**缺省关**：殿本 vol04 实测 50 页 8,006 个非人裁放行格里 855 格（10.7%）命中，
     绝大多数是字组没触发条件（库 same、整理本一致）的正常放行，不是漏判；等 4d `group_decision` 独立成产物、
@@ -211,6 +215,7 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
         cc = chars.with_alt(alt_cols) if alt_cols else chars
         blank = {r.id: r for c in cc.columns for r in c.chars if r.cell_type == "empty" or r.step3_kind == "blank"}
     gset = frozenset(group_chars)
+    carve = frozenset(frozenset(x) for x in p.carve_pairs if len(x) == 2 and x[0] != x[1])
 
     def add(name, level, unit, key, reason, **m):
         checks.append(GateCheck(name=name, level=level, unit=unit, key=str(key), reason=reason, metrics=m))
@@ -251,6 +256,14 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
                 add("admit_blank_cell", "fail", "cell", rec.id,
                     f"放行格在切分里是空白（cell_type={b.cell_type}，step3={b.step3_kind}），放行字「{rec.char}」",
                     char=rec.char, channel=rec.channel)
+            # ── 格：刻形对（放行字与证据里的另一字同属刻形对，不得机器自动放行）
+            if carve and not human and rec.char:
+                kn = _known_chars(rec.id, rec, mrec.get(rec.id), crec.get(rec.id), text_ref, coord_ref)
+                other = sorted(k for k in kn if k != rec.char and frozenset((k, rec.char)) in carve)
+                if other:
+                    add("carve_pair_admit", "fail", "cell", rec.id,
+                        f"放行字「{rec.char}」与证据里的「{'、'.join(other)}」是刻形对，机器不得自动放行（通道 {rec.channel}）",
+                        char=rec.char, others=other, channel=rec.channel)
             # ── 格：人裁
             hu = ev.get("human_unbound")
             if hu:

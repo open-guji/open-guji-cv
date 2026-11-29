@@ -152,3 +152,20 @@ def test_gate_attached_to_seed_admit_and_isolated():
             continue
         assert "decide_gate" not in st.spec.consumes + st.spec.optional_consumes, sid
         assert not any(m.endswith("decide_gate") for m in st.spec.code_deps), sid
+
+
+def test_carve_pair_admit_fails_only_when_pair_configured():
+    # 参校本字「觧」、放行字「解」同属刻形对：配了 carve_pairs 才报 fail（缺省不检）
+    text = "天觧玄"
+    recs = [_rec(1, "天"), _rec(2, "解"), _rec(3, "玄")]
+    res0 = detect_page(PAGE, _page(recs), align=_align(text), match=_match("天解玄"))
+    assert "carve_pair_admit" not in _names(res0)
+    res = detect_page(PAGE, _page(recs), align=_align(text), match=_match("天解玄"),
+                      params=DecideGateParams(carve_pairs=[["解", "觧"]]))
+    hit = [c for c in res.checks if c.name == "carve_pair_admit"]
+    assert len(hit) == 1 and hit[0].level == "fail" and hit[0].key.endswith(":2") and not res.passed
+    # 人裁格不报
+    recs[1] = _rec(2, "解", channel="human", provenance="human")
+    res2 = detect_page(PAGE, _page(recs), align=_align(text), match=_match("天解玄"),
+                       params=DecideGateParams(carve_pairs=[["解", "觧"]]))
+    assert "carve_pair_admit" not in _names(res2)
