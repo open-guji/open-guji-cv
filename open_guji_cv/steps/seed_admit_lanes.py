@@ -475,9 +475,6 @@ def ref_topk_decide(*, char, ref, cands, verdict, guard, doubts, evidence, seman
     if float(cands[0][1]) - float(cands[names.index(ref)][1]) > gap_max:
         return 0
     ev = evidence or {}
-    h = ev.get("human_unbound")
-    if h and h.get("char") != ref:
-        return 0
     g = ev.get("group") or {}
     for t in g.get("solvers") or []:
         c = t.get("char")
@@ -551,9 +548,6 @@ def ref_lib_coord_decide(*, char, ref, cands, verdict, guard, doubts, evidence, 
         if any(semantic(c) != semantic(ref) and top - float(v) < gap_min for c, v in cands[1:6]):
             return False
     ev = evidence or {}
-    h = ev.get("human_unbound")
-    if h and h.get("char") != char:
-        return False
     g = ev.get("group") or {}
     for t in g.get("solvers") or []:
         c = t.get("char")

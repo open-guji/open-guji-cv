@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
-"""文意 L2 表的强模型复核 `groups.l2_panel.panel_merge`：自造数据。"""
+"""文意 L2 表的强模型复核 `research/m7/ctx/l2_panel.panel_merge`：自造数据。"""
 from __future__ import annotations
 
 from open_guji_cv.groups.context import ctx_key
-from open_guji_cv.groups.l2_panel import panel_merge
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "research" / "m7" / "ctx"))   # l2_panel 是研究工具（2026-11-28 从 groups/ 挪来）
+from l2_panel import panel_merge  # noqa: E402
 
 M = "己已巳"
 

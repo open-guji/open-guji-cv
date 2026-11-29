@@ -1,5 +1,5 @@
 """新文意组的 L2 表（2026-10-24，A24「强化于千子干等形近判别」）：从离线回放（`replay_groups.py` 的输出）取补放入口的格，
-出给模型的批；各模型跑完后按 `groups.l2_panel` 的规则合成 `group_clf/1` 表（从空表起：主模型 high 且强模型没以 high 反对 → 给字；
+出给模型的批；各模型跑完后按 `research/m7/ctx/l2_panel` 的规则合成 `group_clf/1` 表（从空表起：主模型 high 且强模型没以 high 反对 → 给字；
 主模型不是 high 时，强模型 high 且第二模型同字 → 给字）。
   make   <回放 jsonl> <输出目录> [--size 40]      → <组>/<组>p_NN.txt、<组>/manifest.json、<组>/cells.json
   ingest <输出目录> <组> <表 json>                → 各模型输出在 <输出目录>/<组>/runs/<模型>/<批>.json
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from open_guji_cv.groups.context import CTX_VER, WIDTH
 from open_guji_cv.groups.ctx_l3 import parse_output
-from open_guji_cv.groups.l2_panel import panel_merge
+from l2_panel import panel_merge   # 同目录（2026-11-28 从 groups/ 挪来）
 from open_guji_cv.groups.prompt_template import book_prompt_vars, build_batch_rendered
 from open_guji_cv.groups.registry import FLOW_GROUPS
 

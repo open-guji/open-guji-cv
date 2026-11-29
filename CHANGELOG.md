@@ -6,6 +6,8 @@
 ## [未发版]
 
 - PATCH（11-29，CV3）：`read-3b-near` 加 bench 参数 `near_knn_pick`（`guji bench ab --params '{"near_knn_pick": "settle"}'`，缺省 `vote`＝原口径不变）：`settle` 照第四步判法拿 3a 前两字调 `near_knn_settle` 定档、skip 字组弃权，不再把 near_knn 只出量的格按票最高算判出。全唐文 046：组内误判 308→18（near_knn:_guard 297→7，判出 985 格准确率 99.29%），其余方法逐格不变。只动 eval 脚本，Step 与指纹不变。L0。
+- PATCH（11-29，CV4；指纹不变：6 个模块新哈希登 code_equiv，史記 03 small、殿本 vol01 small／vol02＋vol04 large 的 char_decide 逐页逐字节同）：形近字组旧代码清理——删 `group_flow_ref_alias`（`FlowConfig.ref_alias`、`SeedAdmitParams` 字段、`group_decision` 别名折叠，全书无人配）与 `_human_unbound_pass` 之后不可达的 `human_unbound` 判断（lanes、shapes 各两处）；`groups/l2_panel.py` 挪到 `research/m7/ctx/`。判法与参数不动。
+- PATCH（11-29，CV3，P4，CV0 派）：3e `glyph_vis` 加参数 `cand_cap: {组: k}`（缺省空＝不截、空时不进参数 dump）：触发组里有登记的组时，送模型的候选只取 3a 前 k 名，不并组字和 3b 方法给的字。冻结答案 ab（`read-3e-vis`，`--params '{"cand_cap": {"men": 5}}'`，答案读 dataset `vis3e/answers-men-top5.jsonl`）：殿本答对率 62→82%（同批 50 格），全唐文 80→78%，只建议殿本开。`eval_near.py --vis-params`、`read-3e-vis` 认 `--params`、冻结答案按格＋候选对上取。缺省参数产物不变，glyph_vis 登 code_equiv，37 步指纹不变。L0。
 - PATCH（11-29，CV2）：cut bench（`cut-2d`／`cut-gate`）金标表加汉书 `988g89tszv` → dataset `char-segmentation/cut-bench/hanshu`（dataset #139，cut-bench 1.1.0：册 26、02 共 30 页，Sheldon 整列核 239 列、好 230、9 列 needs_fix 不计分；dev 3a8afab 列全对 96.2%）。只动 eval／文档，指纹不变。L0。
 - PATCH（11-29，CV2，MJ／CV4 脉经第 2 册 25:4）：`scripts/yolo_alt_cells.py` 出表时小注两侧按本列小字中位高拆并（`fix_note_sides`：碎块并进邻格、过高格在白行处拆，有墨跨度护栏），加 `fix` 子命令给已有的表补做（不重跑 YOLO）。脉经第 2 册表 847 列改 84 列；32 页从切字跑到定字 A/B：待审 375→373、放行 7611→7617（变好 6:4、11:9、17:9、29:5、60:9，变坏 50:5、74:10、19:11）。只动 scripts／tests，指纹不变；表要各书重生成、换表才过期。L0。
 - PATCH（11-29，CV2；指纹不变：cut_gate 新哈希登 code_equiv、新 code_dep `impl.keben.boundary_net` 经 SPLITS 合回，史記 42 7 页逐字节同）：出口闸 `cut_gate` 加写本书级旗档参数 `touching_min`／`improvable_min`／`short_cell_ratio`／`judge_net`（＋`judge_min`），缺省关、关时不进参数 dump、不调模型；开了只动旗不动拦（新旗 `cell_short`、`cut_judge_low`）。模型登记 boundary_net 的读者加 cut_gate。史記 42 cut-gate：精确 0.14→0.33、误报 0.86→0.22、检出 0.97→0.76。
@@ -42,6 +44,17 @@
 - PATCH（L0，各书指纹逐位不变；CV0 2026-11-28，Sheldon 定「三链合成一条默认链」）：`keben_body_v2`、`keben_free`、`modern_body` 三条链并成唯一一条 `guji_default`（`pipelines/guji_default.yaml`），原来的三条链成了它的三个**版式** `layout: grid｜free｜print`，只换 1b–2b 槽位里的步骤。册配置新字段 `layout:`（不进指纹）；不写按旧 `pipeline:`、`seg_set:`、书仓 `code.yaml` 的 `base:`、`edition: modern` 推，缺省 grid（`core/seg_set.layout_of`）。三个旧 id 永久当别名（`guji pipeline keben_body_v2 …`、任务库旧单照跑），也可写 `guji_default@free`；`guji_default` 不带版式时按册推。`default_pipeline_id` 改返回 `guji_default@<版式>`，`Pipeline` 加 `layout`／`ref`，`list_pipelines` 每个版式列一条，run 记录与耗时统计加 `layout` 字段。步骤 id、产物、参数层都不动：`tests/test_guji_default.py` 核旧 id 与新引用加载出的步骤、参数、每步指纹自身部分逐位相同。设计 https://claude.ai/artifact/99ihHT9o84MSKtB59YDWMp ；自由版式接 2c 以后（free_to_cells）是第二期，交 CV2。
 - PATCH（CV2，四大步验收 L4／L5／L10）：切字 benchmark 搬进 `eval/`（`cut_bench` freeze／run／score／gate、`cut_frame`、`cut_ink`）；`cut_bench gate` 量出口闸检出率、误报率；row_segment、cell_shrink 等 7 个切字 Step 显示名改 2a／2d／2e，只改 title、登 code_equiv，产物与指纹不变。
 - PATCH（grid、print 各书 L0：所有已有步骤指纹逐位不变，脚本对 dev 核 grid／print／free 三种册配置每步 `_self_payload` 相同；自由版式幼學 L1：新增 2d′ 以后全部产物；CV2 2026-11-28，默认链第二期）：新步 `free_to_cells`（2d′ 自由版式转标准字格），`guji_default@free` 的 cells 槽改成 `cell_cut`→`free_to_cells`，recognition 槽改用骨架缺省（2e `cell_shrink` 至收尾）。它把 `free_columns`＋`free_cells` 换成标准 `cells`（大字、单行小注各一格位，双行小注右左两行第 i 字配成 a／b，读序照 free）、`column_image`（弯缝逐行平移拉直，与 `cell_cut` 同一套，取自拉正后的页）、`column_windows`（新可选字段 `free_map`，只在非空时落盘；`ColumnMapper.of` 见它走新 `FreeColumnMapper`，经 `layout_blocks.warp` 反算回原图）。套书 `zengguang_youxue` 新缺省 `impl/free/defaults.yaml` 关 `cell_shrink` 的 `frame_guard`／`inner_frame_cut`／`inner_frame_profile`／`seal_flag` 与 `char_decide.occluded_gate`（自由版式没有印章定位，退回的墨点密度判据把密排小注当印）。幼學 yxat 126 页实跑到 char_decide 全通，报告见 PR。文档 `doc/2-切字/自由版式转标准字格.md`；新测 `tests/test_free_to_cells.py`。
+
+## [0.9.17] - 2026-11-29
+
+PATCH（CV3 2026-11-29，Sheldon 定、CV0 转）＝v0.9.16＋只带「认临时校准表」几条，**不带** dev 上 #2119（4c/4d 缺省开）与第四步其他改动（留给 0.10.0）。起因：11-29 中心库两书的临时校准表（`temporary: true`）被 cv ≤0.9.16 当正式表写进 `cands[].p`，已撤下；这版让以后推的临时表旧 cv 读不到、新 cv 只当排序展示用。
+
+- 收尾 `glyph_analyzer` 认校准表的 `version`／`temporary`：临时表出 p 的组只写 `near[组].p_tmp`／`p_tmp_src`，不进 `cands[].p`、`p_src`（Sheldon 11-28：只给排序展示、不用于自动放行）（dev c8e91c6）。
+- 收尾 `oog_norm`（连组外一起归一）缺省开，书级写 false 关；缺省值不进参数 dump，params_hash 不变；表里有 `in_rate` 才改 p（dev #2129、#2134）。
+- 3b 方法的临时校准表改名 `<去 .json>.calib.tmp.json`（模型目录里 `calib.tmp.json`）：`near_methods._load_calib` 没有正式表时读它、一律标 temporary；文件模型指纹在它存在时把它算进去（dev #2147，按 v0.9.16 的单文件 `near_methods.py` 移植）。
+- 带入 `scripts/eval_near.py`、`scripts/build_near_bench.py`（3b bench 冻结与评测脚本，c8e91c6 版）及其测试；dev 上 bench 框架（`eval/bench.py`、`eval/benches/`）不在 0.9.16，#2144 等 bench 改动不带。
+- 验收：cv 全量 4872 过、1 红（test_seg_move 分拆清单，v0.9.16 同样红）；manager 全套 GM2 跑 rc 头 c461e0db：2781 过、3 红，与 v0.9.16 同样 3 个旧红（配置组层、bench 接口只在 dev），无新红；check_fp_change v0.9.16→rc 0 步变；check_base_corpus 与 b35 一致。护栏（guji bench guard）未跑：本机无各书字形库，且 36 步指纹逐位不变、产物不变。
+- 指纹：现在的校准表都没有 version／temporary／in_rate、没有 .calib.tmp.json，产物逐字节不变；`near_methods`、`glyph_analyzer` 登 code_equiv（3b bench 冻结册 9,614 格 merge_cell 与 v0.9.16 逐格同），36 步 code_hash 与 v0.9.16 逐位相同。L0。
 
 ## [0.9.16] - 2026-11-28
 
