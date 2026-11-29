@@ -232,3 +232,15 @@ def test_variants_mode_keeps_variant_rank_hook_form():
     r = {x.slot: x for x in out[0].chars}
     assert r[1].char == "隠" and "follow_ref" not in r[1].evidence
     assert r[2].char == "隱" and r[2].evidence["follow_ref"]["via"] == "variants"
+
+
+class _VMJ(_VM):
+    FAM = {**_VM.FAM, "關": "關", "関": "關", "𨵿": "關", "收": "收", "収": "收"}
+
+
+def test_variants_mode_skips_japanese_new_form_ref():
+    """参校本录成日本新字体（関）、本格是舊字形（關）：不照录（MJ 2026-11-29 脉经 𨵿→関 看图不合刻本）；反向（収→收）照录。"""
+    n, r = _run_v({1: {"admit": True, "char": "關", "channel": "context"}, 2: {"admit": True, "char": "収", "channel": "context"}},
+                  {}, coord={1: "関", 2: "收"}, vm=_VMJ())
+    assert r[1].char == "關" and "follow_ref" not in (r[1].evidence or {})
+    assert r[2].char == "收" and r[2].evidence["follow_ref"]["via"] == "variants"

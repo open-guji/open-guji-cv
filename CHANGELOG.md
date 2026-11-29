@@ -5,6 +5,14 @@
 
 ## [未发版]
 
+## [0.9.19] - 2026-11-29
+
+补丁线＝v0.9.18＋#2169＋#2175（CV0，给脉经第 2 册整册重跑）。
+
+- seed_admit 推法：`script: faithful` 的参校本在 mid 档也照录异体（#2169，Sheldon 11-29 定）。
+- `follow_ref_variants`：参校字是日本新字体、本格是舊字形时不照录（#2175，`config/dicts/jp_shinjitai.tsv` 取自 OpenCC JPVariants，Apache-2.0）。
+- **指纹变更**：seed_admit 起过期（标 mid＋faithful 的书参数变，现只有脉经；其余书只是代码哈希变、缺省输出不变；出过 v0.1 的册不重跑）。脉经 1 A/B：送审 29→29，放行字变 11 格（同字异体按 SBCK 取码位，MJ 看图核过）。
+
 ## [0.9.18] - 2026-11-29
 
 PATCH（CV4 2026-11-29，CV0 定）＝v0.9.17＋只带两条：#2166（模型表行）与 #2165（备选列继承 5-b，缺省关）。**不带** dev 上 #2119（4c/4d 缺省开）、#2125、#2135、#2158 等第四步其他改动与 P4 开关（留给 0.10.0）。#2165 从 dev 按本线哈希移植，缺省关时产物逐字节不变，seed_admit／seed_admit_params／seed_admit_altcut 三个模块的新哈希登 code_equiv（本线哈希与 dev 不同）。
