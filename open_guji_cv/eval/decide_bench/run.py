@@ -56,6 +56,11 @@ env = {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY"
 # 冻结层自己的字块缓存 <工作目录>/cache/<工作区id>/<册>（键只按格号，和动态层／日常跑批或别的书同名册混用会互相覆盖）
 env.setdefault("PYTHONIOENCODING", "utf-8"); env.setdefault("HF_HUB_OFFLINE", "1"); env.setdefault("GUJI_CORPUS_DRIFT", "warn")
 runs = {"A": [], "B": []}
+import time as _time
+_timing: dict = {}         # 分段耗时（秒），写 <工作目录>/timing.json；decide-groups 的 score 带进 metrics.timing_s（看远端固定开销花在哪）
+def _tick(k, t0):
+    _timing[k] = round(_timing.get(k, 0.0) + _time.monotonic() - t0, 1)
+    (work / "timing.json").write_text(json.dumps(_timing, ensure_ascii=False), encoding="utf-8")
 sel_pages: dict = {}        # --group-pages：(ws, 册) → 选中的页；score 只对这些页的金标格打分（别的页没跑，不算缺格）
 for b in bench["books"]:
     vol = b["vol"]
@@ -68,8 +73,10 @@ for b in bench["books"]:
     env["GUJI_CACHE_DIR"] = str(work / "cache" / b["ws"])
     pj = snap / vol / ".pack.json"
     if not pj.exists():
+        _t0 = _time.monotonic()
         subprocess.run([a.guji, "products", "pack", "fetch", vol, "-w", str(ws), "--label", b["pack"], "--to", str(snap)],
                        check=True, env=env, cwd=ws)
+        _tick("pack_fetch", _t0)
     got = json.load(open(pj)).get("digest")
     if got != b["digest"]:
         raise SystemExit(f"{vol} 快照 digest 不符：{got} ≠ {b['digest']}")
@@ -99,7 +106,9 @@ for b in bench["books"]:
                        env={**env, "GUJI_WORKSPACE": str(ws), "PYTHONPATH": a.warm_cv}, cwd=ws)
         import shutil; shutil.rmtree(work / "exp" / f"{a.name}-{b['ws']}-{vol}-warm", ignore_errors=True)
     print("▶", " ".join(cmd), flush=True)
+    _t0 = _time.monotonic()
     subprocess.run(cmd, check=True, env={**env, "GUJI_WORKSPACE": str(ws)}, cwd=ws)
+    _tick("exp_run", _t0)
     for v, k in ((("P", "A"), ("Q", "B")) if a.params_a else (("A", "A"), ("B", "B")) if a.params else (("A", "A"),)):
         runs[k].append(f"{b['ws']}/{vol}={work / 'exp' / cfg['name'] / v / vol}")
 

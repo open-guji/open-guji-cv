@@ -102,6 +102,18 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {**G.totals(res["by_group"]), "gold_cells": len(lab), "by_group": res["by_group"],
          "groups_no_data": res["no_data"], "groups_small_n": res["small_n"], "groups_total": len(groups),
          "unified_labelled": len(labels), "unified_judged": un["group_cells"], "unified_drift": un["drift"], "unified_absent": un["absent"]}
+    tm: dict = {}
+    for f in sorted(Path(ctx.work).glob("*/timing.json")):          # run.py 写的分段耗时（秒）：pack_fetch、exp_run
+        for k, v in json.loads(f.read_text(encoding="utf-8")).items():
+            tm[k] = round(tm.get(k, 0.0) + float(v), 1)
+    for f in sorted(Path(ctx.work).glob("*/exp/*/perf/*/*.jsonl")):  # exp 的逐步耗时（wall_s）：看哪一步占时间
+        for l in f.read_text(encoding="utf-8").splitlines():
+            r = json.loads(l) if l.strip() else {}
+            if r.get("t") == "step" and r.get("step"):
+                k = "step:" + r["step"]
+                tm[k] = round(tm.get(k, 0.0) + float(r.get("wall_s") or 0), 1)
+    if tm:
+        m["timing_s"] = tm
     return BenchResult("decide-groups", ctx.book, vols, m, "wrong_admit", items=res["rows"], n=len(res["rows"]))
 
 
