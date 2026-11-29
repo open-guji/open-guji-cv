@@ -66,6 +66,16 @@ def test_residue_detached_blob_but_not_own_top_stroke():
     assert s2["residue"] == 0.0 and ev2["residue"]["edge_blob"] > 0   # extractor 的 edge_blob 会算它
 
 
+def test_residue_isolated_speck_goes_to_stain_evidence():
+    """不贴字块上下边的孤立墨点是污点（金标 v1，Sheldon 11-29）：不算 residue，记进 stain 证据 speck。"""
+    p = np.full((100, 60), 255, np.uint8)
+    p[25:75, 15:45] = 0                                # 字身
+    p[88:96, 30:44] = 0                                # 字脚下隔开、不贴下边的一小点
+    s, ev = _score(p)
+    assert s["residue"] == 0.0 and ev["residue"]["blob"] == 0.0
+    assert ev["stain"]["speck"] > T.EDGE_BLOB_INK
+
+
 def test_cut_same_char_shorter_at_end_only():
     p = _patch(rows=(4, 20))                           # 墨高 16
     ref = (32.0, 40.0, 5, 24.0)                        # 同字墨高中位 32
@@ -86,7 +96,7 @@ def test_cut_seam_ink_skipped_on_seal_page():
 
 def test_flags_map_to_keys():
     s, ev = _score(_patch(), flags=["rule_bar", "edge_blob", "boundary_ink", "jiazhu"])
-    assert s["border"] == 0.9 and s["residue"] == 0.7 and s["cut"] == 0.25
+    assert s["border"] == 0.9 and s["residue"] == 0.3 and s["cut"] == 0.25
     assert ev["flags"] == ["rule_bar", "edge_blob", "boundary_ink", "jiazhu"]
 
 
@@ -172,7 +182,7 @@ def test_step_end_to_end_and_analyzer_traits(tmp_path):
 
     out = run_steps(ctx, 1, ["cell_traits", "glyph_analyzer"])
     tr = out["cell_traits"]
-    assert tr.model == "cell-traits/0"
+    assert tr.model == "cell-traits/1"
     by = tr.by_id()
     assert list(by) == [f"tbook:1:1:{s}" for s in range(1, 8)]
     assert by["tbook:1:1:7"].scores["cut"] >= 0.5                       # 列尾比同字矮一截

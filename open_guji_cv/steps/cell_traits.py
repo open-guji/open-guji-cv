@@ -35,7 +35,7 @@ from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.read import ColumnTraits, PageTraits, TraitRec
 
-MODEL = "cell-traits/0"
+MODEL = "cell-traits/1"   # 1：residue 只认贴边的块、孤立墨点进 stain 证据 speck、edge_blob 旗 0.3（11-29 金标 v1）
 
 
 class CellTraitsParams(BaseModel):

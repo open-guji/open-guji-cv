@@ -13,8 +13,8 @@ Sheldon 11-27 定：切的动作留在第二步，「这格图有没有毛病」
 |---|---|---|
 | `cut` | 字被切断 | 同字对照墨高矮一截（guji-manager `review/seg_defect.same_char_clip`，只判列端）；Step3 选中切线穿墨 `seam_ink`（同 `CLIP_SEAM_INK`）；cell_shrink 旗 `boundary_ink`（弱，0.25）、`off_center`（0.35） |
 | `border` | 混入边框 | 端区碎线 `end_debris`、隔开又伸出字身的端条 `end_band`（seg_defect `same_char_frame`，只判列端）；字块里满高细竖条 `rule_bar`、满宽扁横条 `frame_bars`（`extractor._defect_features` 连续值，cell_shrink 同名旗记 0.9） |
-| `residue` | 混入上下字残留 | 上下带里与字身隔开的一块墨 `blob`（`extractor._defect_features` 的 edge_blob 同口径，字身取全部非边带连通块、去掉字自己的横画）；旗 `edge_blob`（0.7）、`tail_junk`（0.6）。左右空隙 `x_gap` 只记证据 |
-| `stain` | 背景污染／印章遮挡 | 格四周扩半格的中等墨点密度（`steps/occlusion.cell_densities` 同口径）；与大印／小印外框的重叠（`occlusion.seal_overlap_cells` 同口径）；旗 `seal_region`（0.6） |
+| `residue` | 混入上下字残留 | 上下带里与字身隔开、且**贴着字块上／下边**的一块墨 `blob`（`extractor._defect_features` 的 edge_blob 同口径，字身取全部非边带连通块、去掉字自己的横画；不贴边的孤立墨点是污点，记进 stain 证据 `speck`，不算残笔）；旗 `edge_blob`（0.3）、`tail_junk`（0.6）。左右空隙 `x_gap` 只记证据 |
+| `stain` | 背景污染／印章遮挡 | 格四周扩半格的中等墨点密度（`steps/occlusion.cell_densities` 同口径）；与大印／小印外框的重叠（`occlusion.seal_overlap_cells` 同口径）；旗 `seal_region`（0.6）。字块上下带里不贴边的孤立墨点 `speck` 只记证据（待金标定分） |
 | `merged` | 两字并一格 | 墨高 ÷ 格高（夹注按本列夹注半格墨高中位）＋竖向投影中段低谷（seg_defect `_valley_split`／「超高无低谷」） |
 | `blank` | 空格有墨／非字 | 字块墨量 ÷ 本页字块墨量中位（小＝像墨点、句读、残笔），乘 (1 − 3a 置信)（seed_admit `_blank_ink_pass` 的图像部分：有墨而库认不出）；旗 `suspect_empty`／`ink_blob`（0.6）、`sliver`（0.5） |
 
@@ -83,7 +83,7 @@ WIDE_GAP_T = 0.12
 FLAG_SCORES: dict[str, tuple[str, float]] = {
     "rule_bar": ("border", 0.9),
     "frame_bars": ("border", 0.9),
-    "edge_blob": ("residue", 0.7),
+    "edge_blob": ("residue", 0.3),      # 金标 v1（dataset cell-traits，11-29）：只有这个旗的 12 格人裁 0 是，多是本字收笔贴边
     "tail_junk": ("residue", 0.6),
     "boundary_ink": ("cut", 0.25),       # 殿本 vol12：364 条多在列尾、字脚贴版框就打旗，几乎全误报（A22 11-04）
     "off_center": ("cut", 0.35),         # 疑似横向截断（extractor 疑似层）
@@ -225,28 +225,37 @@ STROKE_FLAT = 3.0
 BODY_MIN = 0.3          # 字身（非边带连通块）墨量至少占全块这么多才判
 DEFECT_BAND = 0.18      # extractor DEFECT_BAND
 EDGE_BLOB_GAP = 0.10    # extractor EDGE_BLOB_GAP
+#: 邻字残笔是切线切进来的，贴着字块上／下边（离边 ≤ 它像素）；不贴边的孤立墨点多是污点
+#: （金标 v1 residue：blob ≥0.03 的不贴边块 7 格，人裁全否，看图污点 4）
+EDGE_TOUCH = 1
 
 
 def residue_blob(patch: np.ndarray | None) -> float:
+    """邻字残笔：`edge_blobs` 里贴着字块上／下边的那份。"""
+    return edge_blobs(patch)[0]
+
+
+def edge_blobs(patch: np.ndarray | None) -> tuple[float, float]:
     """上下边缘带里**整体**落在带内、与字身纵向隔开 > EDGE_BLOB_GAP×高的连通块，墨量占全块的最大比例
     （extractor `_defect_features` 的 edge_blob 同口径），只是：字身＝不整体落在带内的全部连通块（extractor 只取最大一块，
-    「元」「兆」这种字身分成几块的就量歪）；扁而落在字身左右范围内的算字自己的横画，不算。"""
+    「元」「兆」这种字身分成几块的就量歪）；扁而落在字身左右范围内的算字自己的横画，不算。
+    返回 (贴边的＝邻字残笔 blob, 不贴边的＝孤立墨点 speck)。"""
     if patch is None or patch.size == 0:
-        return 0.0
+        return 0.0, 0.0
     import cv2
     b = (patch < BIN_THR).astype(np.uint8)
     total = int(b.sum())
     if total == 0:
-        return 0.0
+        return 0.0, 0.0
     h, _w = b.shape
     band = max(2, int(h * DEFECT_BAND))
     n, _, st, _ = cv2.connectedComponentsWithStats(b, 8)
     if n <= 2:
-        return 0.0
+        return 0.0, 0.0
     edge = [k for k in range(1, n) if st[k, 1] + st[k, 3] <= band or st[k, 1] >= h - band]
     body = [k for k in range(1, n) if k not in edge]
     if sum(int(st[k, 4]) for k in body) < BODY_MIN * total:
-        return 0.0                                     # 墨多在上下带里（「二」「一」这种扁字）：分不出字身，不判
+        return 0.0, 0.0                                # 墨多在上下带里（「二」「一」这种扁字）：分不出字身，不判
     bx0 = min(int(st[k, 0]) for k in body)
     bx1 = max(int(st[k, 0] + st[k, 2]) for k in body)
     by0 = min(int(st[k, 1]) for k in body)
@@ -262,25 +271,31 @@ def residue_blob(patch: np.ndarray | None) -> float:
         y0, y1 = int(st[k, 1]), int(st[k, 1] + st[k, 3])
         return any(min(y1, int(st[j, 1] + st[j, 3])) - max(y0, int(st[j, 1])) >= 0.5 * (y1 - y0) for j in strokes)
 
-    best = 0.0
+    best = speck = 0.0
     for k in edge:
         cx, cy, cw, ch, area = (int(v) for v in st[k])
         top = cy + ch <= band
         gap = (by0 - (cy + ch)) if top else (cy - by1)
         if gap <= EDGE_BLOB_GAP * h or k in strokes or same_row(k):
             continue                                   # 贴着字身，或是字自己的横画
-        best = max(best, area / total)
-    return float(best)
+        touch = cy <= EDGE_TOUCH if top else cy + ch >= h - EDGE_TOUCH
+        if touch:
+            best = max(best, area / total)
+        else:
+            speck = max(speck, area / total)
+    return float(best), float(speck)
 
 
 def patch_shape(patch: np.ndarray | None) -> dict:
     """一块字块的形状量：墨高、墨宽、墨像素数，及 extractor 的缺陷连续量（rule_bar／edge_blob／frame_bars／x_gap）。"""
     if patch is None or patch.size == 0:
-        return {"h": None, "w": 0, "ink": 0, "rule_bar": 0.0, "edge_blob": 0.0, "blob": 0.0, "frame_bars": 0, "x_gap": 0.0}
+        return {"h": None, "w": 0, "ink": 0, "rule_bar": 0.0, "edge_blob": 0.0, "blob": 0.0, "speck": 0.0,
+                "frame_bars": 0, "x_gap": 0.0}
     from .extractor import _defect_features
     f = _defect_features(patch)
+    blob, speck = edge_blobs(patch)
     return {"h": ink_h(patch), "w": ink_w(patch), "ink": int((patch < BIN_THR).sum()),
-            "rule_bar": float(f["rule_bar"]), "edge_blob": float(f["edge_blob"]), "blob": residue_blob(patch),
+            "rule_bar": float(f["rule_bar"]), "edge_blob": float(f["edge_blob"]), "blob": blob, "speck": speck,
             "frame_bars": int(f["frame_bars"]), "x_gap": float(f["x_gap"])}
 
 
@@ -432,7 +447,7 @@ def score_cell(patch: np.ndarray | None, shape: dict, *, flags: Iterable[str] = 
     if seal_ov:
         sub_scores["stain"]["seal"] = lin(seal_ov.get("stain", 0.0), 0, 2 * OCC_SEAL_OVERLAP)
         sub_scores["stain"]["crisp"] = lin(seal_ov.get("crisp", 0.0), 0, 2 * OCC_CRISP_OVERLAP)
-    ev["stain"].update({"density": r4(density),
+    ev["stain"].update({"density": r4(density), "speck": r4(shape.get("speck")),
                         "seal_ov": r4((seal_ov or {}).get("stain")), "crisp_ov": r4((seal_ov or {}).get("crisp"))})
 
     # merged
