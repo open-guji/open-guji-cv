@@ -1071,7 +1071,9 @@ class CellShrinkStep(Step):
             # 现算图本来就不验戳（`ImageCache.get` 没戳放行），记忆照样按「cells 与列窗产物 sha＋参数」记一份，
             # 否则每个字块都把整页框线线位和整列抽字重算一遍（史記 03 冷缓存一页 224 格≈60 秒，decide-groups 的主要耗时）。
             # 结果逐字节不变（记忆命中返回的与重算同一份，字块给副本）。
-            stamp_img = "nostamp:" + repr(self._inner_memo_stamp(ctx, page))
+            ims = self._inner_memo_stamp(ctx, page)
+            if all(ims):                    # cells、column_windows 两份产物戳都在才记；缺一份就不记（列窗变了而 cells 没变会命中旧记忆）
+                stamp_img = "nostamp:" + repr(ims)
         if not stamp_img or not stamp_cells:
             return None
         pkey = (ctx.book.id, page, stamp_img, stamp_cells, repr(ctx.params_for(self)))
