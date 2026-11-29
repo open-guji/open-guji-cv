@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- seed_admit `follow_ref_variants`：参校字是日本新字体、本格是它的舊字形时不照录（新表 `config/dicts/jp_shinjitai.tsv`，取自 OpenCC JPVariants，Apache-2.0；CV0 11-29，MJ 看图脉经 𨵿→関 2 格不合刻本）。反向（本格新字体、参校本舊字形，如 収→收）照录。**指纹变更**：seed_admit 起过期（随 #2169 同一版）。脉经 1 A/B #18434 比 #18430：送审 29→29，只回退 1:13:5:17b、1:63:11:10a 两格 関→𨵿。
 - PATCH（11-29，CV2；指纹不变：cell_shrink 新哈希登 code_equiv，史記 42 7 页逐字节同）：`cell_shrink` 加 `inner_frame_cross_stop`（缺省关、关时不进参数 dump）：开 `inner_frame_keep_cross` 的书，压线笔画只留到线的字侧沿，紧框外扩不越过内框线。汉书 30 页 cut-bench 只动 5 个列尾框（线底→线上沿）、2d 翻转 0；Sheldon 2e 审页判错的「罰」「軍」「師」框底收到线上沿。L0。
 - PATCH（11-29，CV2，四期 P4；指纹不变：cut_gate 新哈希登 code_equiv，全唐文 053 7 页逐字节同）：出口闸 `cut_gate` 加三条书级漏检补判据 `tall_cell_ratio`／`jiazhu_lone`／`split_pair_ratio`，缺省关、关时不进参数 dump；开了只加旗不拦（新旗 `cell_tall`、`jiazhu_lone`、`cell_split_pair`）。全唐文 053 cut-gate：检出 0.457→0.771、误报 0.311 不变（好转 11、变坏 0）；殿本 vol01 只开 split_pair：0.643→0.786、变坏 1，只留开关。
 - seed_admit 推法：`script: faithful` 的参校本在 **mid** 档也照录异体（`follow_ref_variants`），原来只有 high／very_high（Sheldon 11-29 定，MBJ 朱楓林集复核；CV0）。**指纹变更**：seed_admit 起过期（标 mid＋faithful 的书参数变，现只有脉经；出过 v0.1 不重跑）。脉经 1 A/B #18429／#18430：送审 29→29，放行字变 13 格，全是照参校本取码位的同字异体（凡→凢、収→收、陰→隂、會→㑹、𨵿→関、幅→愊〔愊愊，脉象〕），无语义改字。
