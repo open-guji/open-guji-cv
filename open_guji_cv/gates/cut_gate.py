@@ -103,6 +103,23 @@ class CutGateParams(BaseModel):
     #: 只多抹切点以外），本项照旧比 `band` 与探针。
     cut_inward_max_px: float = 10.0
     cut_probe_margin: int = 60
+    #: **写本书级旗档阈值**（2026-11-29，CV2，四期 P4；缺省全关，关时不进参数 dump、产物逐字节不变）。
+    #: 写本笔画粘连多，`cut_touching`（R2s）／`cut_improvable`（R2）几乎每列都有：史記 cut-gate 310 列旗档误报 84.7%，
+    #: 精确率 0.20（基率 0.18），旗等于没旗。三个书级开关：
+    #: - `touching_min`／`improvable_min`：本列 R2s／R2 条数 ≥ 此数才记旗（缺省 1＝照旧）；
+    #: - `short_cell_ratio`：本列最矮的正文字格高 < 此比例×格距 → 旗 `cell_short`（0＝关）。
+    #:   史記 2d 错列多是 DP 凑格造出的矮格（整列相位挤歪），这个量比粘连条数准；碎格 `sliver_cell`（0.35）是同一机制的极端。
+    #: 标定与 ab 见 ai-team `domain/CV/A22/写本切字适配-2026-11-29/`。
+    touching_min: int = 1
+    improvable_min: int = 1
+    short_cell_ratio: float = 0.0
+    #: **判官分旗**（写本书级，2026-11-29 CV2；缺省关）：用字间界线判官（`impl/keben/boundary_net`，同 row_segment
+    #: `boundary_net`）给本列每条「正文字｜正文字」切线打分（是不是两字之间），最低分 < `judge_min` → 旗 `cut_judge_low`。
+    #: `judge_net`＝models 目录名（如 `boundary_net_shiji_v1`），空＝关；关时两键都不进参数 dump、不调模型。
+    #: 史記 42 cut-gate 304 列（有 torch）：判官最低分 AUC 0.78，粘连条数 0.50；与 `short_cell_ratio` 合用的标定见
+    #: ai-team `domain/CV/A22/写本切字适配-2026-11-29/`。
+    judge_net: str = ""
+    judge_min: float = 0.02
 
 
     @model_serializer(mode="wrap")
@@ -113,6 +130,12 @@ class CutGateParams(BaseModel):
                 d.pop("expected_cols_pages", None)
             if not self.table_cols:
                 d.pop("table_cols", None)
+            for k, off in (("touching_min", 1), ("improvable_min", 1), ("short_cell_ratio", 0.0)):
+                if getattr(self, k) == off:
+                    d.pop(k, None)
+            if not self.judge_net:
+                d.pop("judge_net", None)
+                d.pop("judge_min", None)
         return d
 
 
@@ -126,7 +149,7 @@ class CutGateStep(Step):
         produces=("gate_manifest", "row_segment_gate_manifest"),
         params=CutGateParams,
         code_deps=("open_guji_cv.impl.keben.column_pair_merge", "open_guji_cv.gates.row_segment_gate", "open_guji_cv.seg.side_cut",
-                   "open_guji_cv.impl.keben.jiazhu_split", "open_guji_cv.steps._colview"),
+                   "open_guji_cv.impl.keben.jiazhu_split", "open_guji_cv.steps._colview", "open_guji_cv.impl.keben.boundary_net"),
         book_deps=("period_prior", "expected_cols", "chars_per_line"),
     )
 
@@ -294,7 +317,56 @@ class CutGateStep(Step):
             column_widths=widths, median_width=med_w, columns=recs, contract=geom.contract)
         out: dict[str, BaseModel] = {"gate_manifest": manifest}
         out.update(STEPS["row_segment_gate"].run_page(ctx, page))     # 格级判据，实现沿用
+        if p.touching_min != 1 or p.improvable_min != 1 or p.short_cell_ratio > 0 or p.judge_net:
+            def col_img(col):
+                try:
+                    return ctx.image("column_image", column_key(page, col))
+                except Exception:
+                    return None
+            book_flag_thresholds(out["row_segment_gate_manifest"], cells, p, col_img)
         return out
+
+
+def judge_min_score(net: str, img, content_x, cells, period: float):
+    """本列「正文字｜正文字」内部切线的判官最低分（及所在格号）；没有这种线或没图返回 None。"""
+    from ..impl.keben import boundary_net as bnet
+    body = sorted((c for c in cells if c.kind != "blank"), key=lambda c: (c.y0, c.sub or ""))
+    ys, slots = [], []
+    for u, v in zip(body, body[1:]):
+        if u.kind == "char" and v.kind == "char" and not u.sub and not v.sub:
+            ys.append(int(round((u.y1 + v.y0) / 2)))
+            slots.append(v.slot)
+    if img is None or not ys or not period:
+        return None
+    x0, x1 = (int(round(content_x[0])), int(round(content_x[1]))) if content_x else (0, img.shape[1])
+    sc = bnet.score(net, img[:, max(0, x0):max(x0 + 1, x1)], ys, period)
+    k = int(np.argmin(sc))
+    return float(sc[k]), slots[k]
+
+
+def book_flag_thresholds(man, cells, p: CutGateParams, col_img=None) -> None:
+    """写本书级旗档阈值（见 `CutGateParams.touching_min` 一节）：就地改格级闸各列的旗，只动旗、不动拦。"""
+    by_col = {cc.col: cc for cc in (cells.columns if cells is not None else [])}
+    for rc in man.columns:
+        flags = [f for f in rc.flags
+                 if not (f.startswith("cut_touching") and (rc.n_r2s or 0) < p.touching_min)
+                 and not (f.startswith("cut_improvable") and (rc.n_r2 or 0) < p.improvable_min)]
+        cc = by_col.get(rc.col)
+        if (p.short_cell_ratio > 0 and rc.admitted and cc is not None and cc.ok and (cc.period or 0) > 0
+                and "roster" not in (cc.flags or [])):
+            hs = [(c.y1 - c.y0, c.slot) for c in cc.cells if c.kind == "char" and not c.sub]
+            if hs:
+                h, slot = min(hs)
+                if h < p.short_cell_ratio * cc.period:
+                    flags.append(f"cell_short：最矮字格 slot {slot} 高 {h / cc.period:.2f}×格距 < {p.short_cell_ratio:g}"
+                                 "（写本书级判据：DP 凑格多半挤歪了相位，待人核）")
+        if (p.judge_net and col_img is not None and rc.admitted and cc is not None and cc.ok and (cc.period or 0) > 0
+                and "roster" not in (cc.flags or [])):
+            r = judge_min_score(p.judge_net, col_img(rc.col), cc.content_x, cc.cells, cc.period)
+            if r is not None and r[0] < p.judge_min:
+                flags.append(f"cut_judge_low：slot {r[1]} 上沿切线判官分 {r[0]:.3f} < {p.judge_min:g}"
+                             "（写本书级判据：判官看这条线不像两字之间，待人核）")
+        rc.flags = flags
 
 
 CUT_GATE_SPEC = GateSpec(
@@ -303,6 +375,13 @@ CUT_GATE_SPEC = GateSpec(
         GateLevel(id="L2c", unit="column",
                   desc="左/右切点是否比框内缘之后最少墨处靠里过多（算时忽略上下边框前后各一段）——拒收，疑似切进字里",
                   name="cut_too_inward"),
-    ) + ROW_SEGMENT_GATE_SPEC.levels,
+    ) + ROW_SEGMENT_GATE_SPEC.levels + (
+        GateLevel(id="L4s", unit="column",
+                  desc="最矮的正文字格远矮于格距（书级开关，缺省关）——flag，不拦（写本上 DP 凑格挤歪相位的信号）",
+                  name="cell_short"),
+        GateLevel(id="L4j", unit="column",
+                  desc="字间界线判官给本列某条正文字间切线的分过低（书级开关，缺省关）——flag，不拦（写本上切线落进字内）",
+                  name="cut_judge_low"),
+    ),
 )
 attach_gate("cell_shrink", CUT_GATE_SPEC)

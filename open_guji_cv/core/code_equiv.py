@@ -741,7 +741,17 @@ _CALIB_TMP_1129 = ("3b 临时校准表改名 .calib.tmp.json（CV3 11-29，CV0 �
                    "origin/dev 与本改动各跑一遍，报告 methods_sha 与各方法判果相同，2026-11-29（CV3）")
 
 
+_WYG_GATE_1129 = ("cut_gate 加写本书级旗档阈值与判官分旗（touching_min／improvable_min／short_cell_ratio／judge_net，缺省关、"
+                  "关时不进参数 dump、不调模型；新 code_dep impl.keben.boundary_net 经 SPLITS 合回）：cell_shrink→cut_gate 在史記 42 "
+                  "7 页（--pages 2,3,17,27,64,99,114,141，有 torch 的切字产物）上与 origin/dev 产物逐字节相同；"
+                  "scripts/code_equiv.py check --gate cut_gate，2026-11-29（CV2）")
+
+
 ENTRIES: tuple[Equiv, ...] = (
+    Equiv(module="open_guji_cv.gates.cut_gate",
+          new="a5860307e7a6d884928e232cf800ea1509e46b0f992ecefb5d15278d89d6163c",
+          old="f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065",
+          evidence=_WYG_GATE_1129),
     Equiv(module="open_guji_cv.steps.page_survey",
           new="97e54ab117a488a226cb87bf8ecb6e7dcdfc29f810e6b0138e0be0acb526268a",
           old="e3631db3429c6dc5d63ee80f2515de9511641b5c7be582671e68ef1782657c03",
@@ -3375,6 +3385,11 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是 cut_gate 新加了一个 code_dep（判官分旗 judge_net 读 impl.keben.boundary_net，缺省空、不调；CV2 2026-11-29）：
+    # 两块都还是这一版时合回 cut_gate 一项，指纹不变；之后哪块真改了照常过期
+    "open_guji_cv.gates.cut_gate": ("f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065", (
+        ("open_guji_cv.gates.cut_gate", "f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065"),
+        ("open_guji_cv.impl.keben.boundary_net", "fe93efc675386ed4fb74ecc92dd19be6f9d2949c07c342ad741b4bf1ddde5765"))),
     # 结构拆分 C5（CV3 2026-11-28）：groups/near_methods.py（3b 方法登记表）拆成包——一方法一模块（cnn_small … pair_clf）、公用的 _base、
     # 包根留 METHODS／parse_spec／load_method／method_fingerprint 并转出口全部旧名。纯搬家：顶层定义搬前搬后 ast.dump 逐个相同（相对 import 多一层点），
     # 唯一改动 REPO＝parents[2]→parents[3]（文件深一层，值相同）。用到它的四步（glyph_near、glyph_analyzer、glyph_vis、group_decision）
