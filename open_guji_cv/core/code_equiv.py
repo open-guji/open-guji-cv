@@ -755,7 +755,24 @@ _RC0917_1129 = ("v0.9.17 补丁线（CV3 11-29，Sheldon 定从 v0.9.16 拉 rc �
 _CLEAN_GROUP_1129 = ('形近字组旧代码清理（CV4 2026-11-29）：删 group_flow_ref_alias（FlowConfig.ref_alias、SeedAdmitParams 字段、group_decision 的别名折叠，全书无人配）与 _human_unbound_pass 之后不可达的 human_unbound 判断（lanes 两处、shapes 两处）；判法与参数一字不动。证据：decide-bench 全套 align_ref→char_decide（人裁关、读 AI 判读缓存），史記 03 small 231 页、殿本 vol01 small 204 页、殿本 vol02＋vol04 large 387 页，基线 dev 8984215（本分支另含其后 dev 的无关改动，文本无冲突）对本分支，char_decide 逐页逐字节相同；GUJI_CORPUS_DRIFT=warn，殿本只本地重放')
 
 
+_ALT_INH_1129 = ("alt_inherit_rare（CV4 2026-11-29，缺省关）：seed_admit 备选那遍可读主切法同号格的 5-b、框重合格放行字冲突的列不加换；AltView 加 inherit_rare 参数缺省 None、_pick_alt_cols 加 same_ids 缺省 None、新参数 alt_inherit_rare／alt_inherit_iou 关时不进 dump："
+                 "脉经第2册 cv0.9.16-c2-g-577c2a-k2-colnone 包（旧备选表，含备选候选页）6,10,17,18,23,25,70 共 7 页 char_decide 与 origin/dev 6b82e8d 产物逐字节相同；"
+                 "scripts/code_equiv.py check，2026-11-29")
+
+
 ENTRIES: tuple[Equiv, ...] = (
+    Equiv(module="open_guji_cv.steps.seed_admit",
+          new="fbf925b4978d3fafe80ea697b350e0d2f2e9a8100925b97f42878fd1b0a02165",
+          old="70fd0773594d6241a4abbadc462b458450fa5cd3693fe90e50496544ed26bc2e",
+          evidence=_ALT_INH_1129),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="2d1de92a78b7341c341c84d6b5faae936b6d5f60960e016c262920cc38f54ad7",
+          old="657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7",
+          evidence=_ALT_INH_1129),
+    Equiv(module="open_guji_cv.steps.seed_admit_altcut",
+          new="86e1f1c7f2936be88844b1dfe78be3f19aee171ffd0ec30e4aa294887f50f37b",
+          old="7586d369fa7828d84a5ea7cc37632047c5cd26a1a86512d4ab29bbd2da659c58",
+          evidence=_ALT_INH_1129),
     Equiv(module="open_guji_cv.gates.cut_gate",
           new="a5860307e7a6d884928e232cf800ea1509e46b0f992ecefb5d15278d89d6163c",
           old="f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065",
