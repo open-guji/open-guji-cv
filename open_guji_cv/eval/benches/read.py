@@ -399,6 +399,8 @@ def near_run(ctx: BenchCtx) -> Path:
             "--repeat", ctx.args.get("repeat", "50")]
     if ctx.args.get("calib_dir"):
         argv += ["--calib-dir", ctx.args["calib_dir"]]
+    if ctx.params:                                         # guji bench ab 的 B 组：{"near_knn_pick": "settle"}（eval_near 模块头）
+        argv += ["--params", json.dumps(ctx.params, ensure_ascii=False)]
     _script(ctx, "eval_near.py", argv, "near.log")
     return out
 
