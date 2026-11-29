@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- `follow_ref_variants` 新字体规则补反向：本格字是日本新字体（収）、参校本只到 mid 档（没开 `reference_trust`）也不照录（MJ 11-29 看图脉经 1 收 4 格刻本是 収）；high／very_high（史記 隠→隱）照旧。**指纹变更**：char_decide（seed_admit）、cell_state、group_decision 起过期（seed_admit_lanes 改；只有 mid＋faithful 的书输出变，现只有脉经）。
 - MINOR（11-29，CV4，MJ 定方案 a，缺省关）：`follow_ref` 异体对路径加书级开关 `follow_ref_skip_simplified`：整理本字是本格字的简体（edges.tsv simp 边、≥2 来源，雖→虽）不照录，字留在 replace_form: lib 放的库形。缺省关、不进参数 dump；`seed_admit_lanes`／`seed_admit_params` 哈希变了，已 code_equiv 登记（脉经 1 16 页逐字节同）。脉经 2 A/B 13 格翻转全是简体换繁体（无→無、蛰→蟄、减→減、挛→攣、虽→雖）。
 - MINOR（11-29，CV4，Sheldon／CV0 定缺省关）：字组复核加书级开关 `group_flow_review_img_need`（＋`_channels`、`_abstain`）：对位通道放行的形近组成员字要图像解法同意，否则降审 `group_flow_img_dissent`／`group_flow_img_missing`。缺省空＝关、不进参数 dump；动了 `groups/flow.py`、`seed_admit_groups.py`、`seed_admit_params.py`，seed_admit 指纹会变（需 GM2 全套、code_equiv 另证）。脉经 zy|01:24:11:13 千→干。
 - seed_admit `follow_ref_variants`：参校字是日本新字体、本格是它的舊字形时不照录（新表 `config/dicts/jp_shinjitai.tsv`，取自 OpenCC JPVariants，Apache-2.0；CV0 11-29，MJ 看图脉经 𨵿→関 2 格不合刻本）。反向（本格新字体、参校本舊字形，如 収→收）照录。**指纹变更**：seed_admit 起过期（随 #2169 同一版）。脉经 1 A/B #18434 比 #18430：送审 29→29，只回退 1:13:5:17b、1:63:11:10a 两格 関→𨵿。
