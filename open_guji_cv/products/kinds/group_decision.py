@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 
 from ...core.spec import COLUMN_PX, ProductKindSpec
 from ...core.step import register_kind
@@ -50,6 +50,14 @@ class PageGroupDecision(BaseModel):
     """3b `flow_solver` 的原样结论快照 `[{k: [格 id, 组 id, 解法], ev: 证据}…]`（收尾 `flow._solve_3b` 读它；`ran` 里有 `solver` 才表示这页取过）。"""
     handling: dict[str, dict] = Field(default_factory=dict)
     """按组的处理方式（登记表 `handling`：看图方法、文意、门槛、放行或只出证据）。本页所在书的定稿快照（`GroupDecisionParams.resolved`，登记表缺省＋书级覆盖）。**本版只记、收尾不读**。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_solver(self, handler):
+        """`solver` 为空（3b 没有 flow_solver 的书）不落盘：产物与加这个字段之前逐字节相同，旧书的 4d 产物不因此过期。"""
+        d = handler(self)
+        if not d.get("solver"):
+            d.pop("solver", None)
+        return d
 
     def by_id(self) -> dict[str, GroupDecisionRec]:
         return {r.id: r for r in self.cells}
