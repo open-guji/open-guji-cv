@@ -40,10 +40,18 @@ class ColumnWarpParams(BaseModel):
     列首多出一条碎片格、列尾一格装两个字（vol49 p187 c7、vol80 p75 c1、vol81 p113 c1）。纸面字距是匀的，竖向该线性。
     开了下游 Step3/Step4 的列图→原图逆映射（`ColumnMapper.of`）按产物里的 `ruled` 跟着换。"""
 
+    top_layers: int | None = None
+    """列窗上界按上框几层处理（只管「单线框才上提列窗上界」`refine_top_by_frame` 做不做：<2 做、≥2 不做）。
+    不填（缺省）＝跟册配置 `frame_layers.top`。写本（史記）版面上框是两层（框型 2），但多数页上方没有第二道内线，
+    框型声明不该连带改列窗：组里声明 `frame_layers.top: 2`、这里写 1，列窗与不声明时相同（CV2 2026-11-29，SJ 版面 bench 报）。
+    不填时不进 dump。"""
+
     @model_serializer(mode="wrap")
     def _drop_off_switches(self, handler):
         """缺省关的开关不进 dump：没开的书 `params_hash` 与加字段之前逐位相同。"""
         d = handler(self)
+        if isinstance(d, dict) and self.top_layers is None:
+            d.pop("top_layers", None)
         if isinstance(d, dict) and not self.ruled_warp:
             d.pop("ruled_warp", None)
         if isinstance(d, dict) and not self.det_warp:
@@ -81,7 +89,8 @@ class ColumnWarpStep(Step):
         # 双线版框的册不做：内框是细虚线、满宽段判据认不出，refine 会越过它去抓上面那道粗外框，
         # 把内框整条圈进列图（vol02 1682 列里 491 列被这样上提 15~25px，列首残线的大头）。
         # refine 是给单线框、Step1 线落在首字顶边的册（bxgb p48/p54）准备的。
-        if int((ctx.book.frame_layers or {}).get("top", 1)) < 2:
+        top_layers = p.top_layers if p.top_layers is not None else int((ctx.book.frame_layers or {}).get("top", 1))
+        if top_layers < 2:
             for win in wins:
                 refine_top_by_frame(gray, win, det=p.det_warp, **({"ruled": True} if p.ruled_warp else {}))
         return gray, borders, wins
