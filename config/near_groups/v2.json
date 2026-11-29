@@ -6,12 +6,12 @@
   "variant": "异体，同义异码（组内是同一个字的不同码位／写法）"
  },
  "font_tau": 0.988,
- "n_groups": 620,
+ "n_groups": 619,
  "n_registry": 185,
- "n_pair_groups": 435,
- "n_pairs": 573,
+ "n_pair_groups": 434,
+ "n_pairs": 572,
  "n_by_type": {
-  "near": 298,
+  "near": 297,
   "variant": 322
  },
  "n_groups_by_src": {
@@ -19,15 +19,13 @@
   "hand": 20,
   "human": 38,
   "near_groups": 521,
-  "registry": 185,
-  "shape": 1
+  "registry": 185
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 20,
   "human": 42,
-  "near_groups": 572,
-  "shape": 1
+  "near_groups": 572
  },
  "books": [],
  "groups": {
@@ -9356,35 +9354,6 @@
    },
    "src": [
     "near_groups"
-   ],
-   "type": "near"
-  },
-  "p:之矣": {
-   "chars": [
-    "之",
-    "矣"
-   ],
-   "handling": {
-    "methods": [
-     "pair_shape",
-     "pair_clf"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "admit",
-    "threshold": null,
-    "note": "之矣：史记 pair_shape/1（cv #2015）"
-   },
-   "methods": [],
-   "pairs": {
-    "之矣": {
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
    ],
    "type": "near"
   },

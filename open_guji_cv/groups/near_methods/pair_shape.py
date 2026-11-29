@@ -4,10 +4,10 @@
 **一对一个文件**（数据目录 `config/groups/pair_shape_<拼音>.json`；`group_flow_pair_shape` 单个，`group_flow_pair_shapes` 是 `{两字: 文件}`
 可挂多对），两种 schema：`pair_shape/1`（48px HOG＋PCA 近邻组外护栏＋逻辑回归）、`pair_shape/2`（主笔画紧框墨量图＋逻辑回归，
 组外判别 `other` 或多类 `multi`）。书配置照 part_shape 写 `{path, pair}`（`pair` 只用来核对是不是这个文件的两个字、并进指纹），
-每对开一个组（登记表组 `dt` 大太、`wyu` 王玉、`yh` 還遺；之矣 是 11-28 为此补进登记表的 `p:之矣`）：
+每对开一个组（登记表组 `dt` 大太、`wyu` 王玉、`yh` 還遺；之矣 11-28 曾补进登记表 `p:之矣`，11-29 移出——形状差距大、不是形近字，要用就在书配置直接写 `chars`）：
 
     dt: {ref: dt, trigger: cands, methods: {pair_shape: {path: config/groups/pair_shape_dt.json, pair: [大, 太]}}}
-    zy: {ref: "p:之矣", trigger: cands, methods: {pair_shape: {path: config/groups/pair_shape_zhiyi.json, pair: [之, 矣]}}}
+    zy: {chars: [之, 矣], trigger: cands, methods: {pair_shape: {path: config/groups/pair_shape_zhiyi.json, pair: [之, 矣]}}}
 
 - `sims`：同 rr_shape，用 `judge` 给的决策值 s（已取 3 位，`score>0` 给 chars[1]）：`{chars[1]: σ(s), chars[0]: 1−σ(s)}`（各取 4 位；
   多类模型的 s＝log p(chars[1]) − log p(chars[0])，σ(s) 就是只看这两类时 chars[1] 的概率）。没算出 s 的弃权（无墨、/1 的近邻组外护栏、
