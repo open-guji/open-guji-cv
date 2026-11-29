@@ -36,10 +36,15 @@ from ..core.spec import ALT_TAG
 
 _PATCH_KEY_RE = re.compile(r"^p(\d{4})c(\d{2})s(-?\d+)([ab]?)$")
 
+#: 步开了 `alt_columns` 时备选列有自己产物的种类（产物对象带 `alt_columns`／`with_alt`）
+ALT_OWN_KINDS = frozenset({"context_decision", "glyph_near", "glyph_candidate", "cell_traits", "glyph_analyzer"})
 #: 换成 `with_alt` 视图的产物种类
 VIEW_KINDS = frozenset({"glyph_match", "char_index", "cells"})
 #: 只对主切法跑过、改用备选切法的列要丢掉的产物种类
 DROP_KINDS = frozenset({"rare_candidates", "context_decision"})
+#: 第三步各小步（3b／3c／3d／收尾）的格 id 与主切法同号。2026-11-29 起它们开了步参数 `alt_columns` 有备选版时 `view` 走 `with_alt`
+#: （`ALT_OWN_KINDS`）。**没有备选版时仍原样返回（不丢主切法的列）**——这与加备选版之前一致，没开 `alt_columns` 的书、
+#: 有 alt_cut 又开了这几步的书（读到的是主切法同 id 记录）产物逐位不变；要改成丢列是改行为，另议（CV3／CV4）。
 
 
 #: seed_admit 准入一页时钉住的 (册 id, 页, 列)：`alt_cols_of`／`AltView` 对这一页一律用它
@@ -110,8 +115,8 @@ def view(obj: Any, kind: str, cols) -> Any:
         return obj
     if kind in VIEW_KINDS and hasattr(obj, "with_alt"):
         return obj.with_alt(cols)
-    if kind == "context_decision" and getattr(obj, "alt_columns", None):
-        return obj.with_alt(cols)            # context_decide 开了 alt_columns：备选列有自己的裁决
+    if kind in ALT_OWN_KINDS and getattr(obj, "alt_columns", None):
+        return obj.with_alt(cols)            # 步开了 alt_columns：备选列有自己的产物（4b 裁决、第三步各小步）
     if kind in DROP_KINDS and hasattr(obj, "columns"):
         return obj.model_copy(update={"columns": [c for c in obj.columns if c.col not in cols]})
     return obj
@@ -145,7 +150,7 @@ class AltView:
         obj = self._ctx.product(kind_id, page)
         if kind_id == "align_ref" and getattr(obj, "alt_draft", None) is not None:
             return with_alt_ref(obj, self.alt_cols(page))
-        if kind_id in VIEW_KINDS or kind_id in DROP_KINDS:
+        if kind_id in VIEW_KINDS or kind_id in DROP_KINDS or (kind_id in ALT_OWN_KINDS and getattr(obj, "alt_columns", None)):
             cols = self.alt_cols(page)
             out = view(obj, kind_id, cols)
             if self._inherit is not None and kind_id == "rare_candidates" and cols and obj is not None:

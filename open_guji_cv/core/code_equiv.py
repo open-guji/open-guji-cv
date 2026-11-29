@@ -795,6 +795,7 @@ _WENBEN_ROW_SEGMENT = ("row_segment 加缺省空的书级参数 roster_title_anc
 _WENBEN_ROSTER = ("史記书仓 code/ k28 roster_segment 搬进 cv impl/wenben/roster_segment（MOVED 见下），header_cols 加 anchor 参数"
                   "（缺省 None＝原 _ANCHOR_RE）、新函数 anchor_re：" + _WENBEN_EVID)
 
+_ALT_COLS_1129 = ('第三步各小步加备选切法列开关 alt_columns（缺省关、关时不进参数 dump；PageCand／PageNear／PageTraits／PageFinal 加 alt_columns 空不落盘；cell_traits 把逐格量抽成内层函数 measure、主切法路径语句不变）：**合成页**对照（tests/helpers 造的 3 格一列、含备选列在而开关关的一份）{mod} 与 origin/dev 产物 JSON 逐字节相同（scripts/equiv_synth_alt_columns.py 同一批输入在 origin/dev 检出与工作区各跑 3b／3c／3d／收尾，sha256 全同）；未能在真书包上跑 `scripts/code_equiv.py check`（云端容器没有这几步的上游 char_index／字块缓存），请 CV0 评审时在有包的机器补跑一次（CV3 2026-11-29）')
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -3485,6 +3486,22 @@ ENTRIES: tuple[Equiv, ...] = (
           new="1d254bde227eaa927582e4af3929aad5a27ac35743dbbc6ececcccc5a03d7b46",
           old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
           evidence="border_detect 在 史記 05 的 5 页（--pages 3,8,58,10,14）上与 origin/dev 产物逐字节相同；frame_declared 缺省不写（CV1 2026-11-29）"),
+    Equiv(module="open_guji_cv.steps.cell_traits",
+          new="5defc3aa4485620bb767bab0866731acddb432aefba8933652e7fd994176144a",
+          old="54186ade06ec5433f760676718e0372172827234449329ad362f296f930ba36c",
+          evidence=_ALT_COLS_1129.format(mod="cell_traits")),
+    Equiv(module="open_guji_cv.steps.glyph_near",
+          new="d5225d482849bf8d3318e36662cc56736708f2dc54360ac6044b0e3c8f4512b7",
+          old="b4c7c4c94b8626bdfb439c271385a7fc872b12b404539bc07fbd162bb3229d3d",
+          evidence=_ALT_COLS_1129.format(mod="glyph_near")),
+    Equiv(module="open_guji_cv.steps.glyph_candidate",
+          new="ee9907e6ed26bceabbdd05dad5f721b8da2bae71e3720d9320b0a913ec2c07fe",
+          old="69f2fc1b87ab34802cdf4fb2429235580eec436734d3bceffaf598ee404f4712",
+          evidence=_ALT_COLS_1129.format(mod="glyph_candidate")),
+    Equiv(module="open_guji_cv.steps.glyph_analyzer",
+          new="8975f05a841922c6e3c64182ce0f188621464c102fad1c9136bc1f5f176f4dbb",
+          old="a450c14406875f89232785bac38a39dfa3f7f3bd376d08143a824e8e54ee0219",
+          evidence=_ALT_COLS_1129.format(mod="glyph_analyzer")),
 )
 
 

@@ -80,8 +80,10 @@ near_knn 判的不是某个字组，而是第四步的**形近护栏格**，所�
 
 方法的 `score` 认 `ctx`／`cells` 的就一起传（本书库、3a 候选要用的方法）；`cells` 每格带 3a 首位与候选。
 
-**只管主切法格**：3b 按 `glyph_match.columns`／`char_index` 走，备选切法列（`glyph_match.alt_columns`）不跑；
-4d 读备选列时本地现算（CV3／CV4 11-28 定）。
+**主切法格与备选切法格**：缺省只管主切法格，3b 按 `glyph_match.columns`／`char_index` 走，备选切法列（`glyph_match.alt_columns`）不跑，
+4d 读备选列时本地现算（CV3／CV4 11-28 定）。**参数 `alt_columns: true`（2026-11-29，脉经 2 册）**：备选列另跑一遍，
+结果放 `PageNear.alt_columns`（格 id 与主切法同号同 id，所以不混放；读备选先 `with_alt`，`products/alt_view.py` 已登记）。
+备选那遍把 `ctx` 换成「全部备选列」的 `AltView`（`alt_override`），方法里读 3a／字块图读到的是备选那份。
 
 ## 给 4d 的（2026-11-28，CV4《4d 接 3b 看图方法-接口要求》）
 
@@ -103,7 +105,7 @@ near_knn 判的不是某个字组，而是第四步的**形近护栏格**，所�
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, PrivateAttr
+from pydantic import BaseModel, PrivateAttr, model_serializer
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
@@ -127,7 +129,16 @@ class GlyphNearParams(BaseModel):
     """{组 id: {chars, fold, methods, trigger, delta, topk}}，见模块头。空＝不跑。"""
     methods_sha: str = ""
     """自动填：各组各方法的模型目录指纹（`near_methods.method_fingerprint`），yaml 里不用写。"""
+    alt_columns: bool = False
+    """备选切法列（`glyph_match.alt_columns`，row_segment `alt_cut`）也跑 3b（2026-11-29）。缺省关，**只在开时进参数指纹**，没开的书逐位不变。"""
     _skipped: tuple = PrivateAttr(default=())
+
+    @model_serializer(mode="wrap")
+    def _drop_alt_off(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and not d.get("alt_columns"):
+            d.pop("alt_columns", None)
+        return d
     """`book_params` 按登记表 `handling.methods` 跳过的「组:方法」（不进参数指纹；run_page 抄进 `PageNear.skipped_methods`）。"""
 
     def model_post_init(self, _ctx) -> None:
@@ -247,15 +258,32 @@ class GlyphNearStep(Step):
         skipped = list(p._skipped)
         if not p.groups:
             return {"glyph_near": PageNear(page=page, methods_sha=p.methods_sha, skipped_methods=skipped)}
+        match = ctx.product("glyph_match", page)
+        chars = ctx.product("char_index", page)
+        cols, models = self._pass(ctx, page, p, match.columns, chars.columns)
+        alt: list = []
+        if p.alt_columns and match.alt_columns and chars.alt_columns:
+            from ..products.alt_view import AltView, alt_override
+            acols = {c.col for c in match.alt_columns} & {c.col for c in chars.alt_columns}
+            # 备选那遍：ctx 换成「全部备选列」视图，方法里 `ctx.product`／`ctx.image` 读到的才是备选那份（id 与主切法同号）
+            with alt_override(ctx.book.id, page, acols):
+                alt, amodels = self._pass(AltView(ctx), page, p,
+                                          [c for c in match.alt_columns if c.col in acols],
+                                          [c for c in chars.alt_columns if c.col in acols])
+            for k, v in amodels.items():
+                models.setdefault(k, v)
+        return {"glyph_near": PageNear(page=page, methods_sha=p.methods_sha, columns=cols, alt_columns=alt, models=models,
+                                       skipped_methods=skipped)}
+
+    def _pass(self, ctx, page: int, p: GlyphNearParams, match_cols, chars_cols) -> tuple[list, dict]:
+        """一套列（主切法或备选）→ (各列 NearRec, {方法:组: 模型 sha})。"""
         from ..core.anchor import crop_patch
         from ..groups.near_methods import load_method, score
 
-        match = ctx.product("glyph_match", page)
-        chars = ctx.product("char_index", page)
-        crec = {r.id: r for cc in chars.columns for r in cc.chars}
+        crec = {r.id: r for cc in chars_cols for r in cc.chars}
 
         hits: list[tuple[int, object, str, str]] = []          # (列, MatchRec, 组, 触发方式)；一格触发几个组就几条
-        for cm in match.columns:
+        for cm in match_cols:
             for r in cm.chars:
                 if crec.get(r.id) is None or crec[r.id].bbox_page is None:
                     continue
@@ -292,12 +320,11 @@ class GlyphNearStep(Step):
                         recs[(r.id, gid)].methods.append(NearMethodOut(method=f"{name}:{gid}",
                                                                        evidence={"error": "patch_missing", "detail": why}))
         cols = []
-        for cm in match.columns:
+        for cm in match_cols:
             got = [recs[(r.id, g)] for r in cm.chars for g in sorted(p.groups) if (r.id, g) in recs]
             if got:
                 cols.append(ColumnNear(col=cm.col, chars=got))
-        return {"glyph_near": PageNear(page=page, methods_sha=p.methods_sha, columns=cols, models=models,
-                                       skipped_methods=skipped)}
+        return cols, models
 
     @staticmethod
     def _patches(ctx: RunContext, page: int, m, items: list, crec: dict) -> tuple[list, list]:
