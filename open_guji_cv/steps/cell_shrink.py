@@ -1066,6 +1066,12 @@ class CellShrinkStep(Step):
             stamp_cells = ent.sha256 if ent is not None and ent.status == "ok" else None
         except Exception:  # noqa: BLE001 —— 取不到戳就不记忆
             stamp_cells = None
+        if not stamp_img and stamp_cells:
+            # 列图的产出步在快照里没有这一页的产物（11-25 切字拆步前的冻结包、decide-bench 冷缓存）：戳取不到。
+            # 现算图本来就不验戳（`ImageCache.get` 没戳放行），记忆照样按「cells 与列窗产物 sha＋参数」记一份，
+            # 否则每个字块都把整页框线线位和整列抽字重算一遍（史記 03 冷缓存一页 224 格≈60 秒，decide-groups 的主要耗时）。
+            # 结果逐字节不变（记忆命中返回的与重算同一份，字块给副本）。
+            stamp_img = "nostamp:" + repr(self._inner_memo_stamp(ctx, page))
         if not stamp_img or not stamp_cells:
             return None
         pkey = (ctx.book.id, page, stamp_img, stamp_cells, repr(ctx.params_for(self)))
