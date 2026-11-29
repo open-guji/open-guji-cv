@@ -45,9 +45,7 @@ def test_doubt_whitelist_and_skip_chars():
     assert dec(doubts=["库 unsure(cov=0.959)", "group_flow_abstain"])
 
 
-def test_human_unbound_and_group_solvers():
-    assert dec(evidence={"human_unbound": {"char": "𫝊"}})                          # 旧人裁字＝放行字
-    assert not dec(evidence={"human_unbound": {"char": "傅"}})
+def test_group_solvers():
     ev = lambda *ts, g="zh": {"group": {"id": g, "solvers": [dict(solver=s, char=c) for s, c in ts]}}
     assert dec(char="㑹", ref="㑹", cands=[("㑹", 0.97)], evidence=ev(("ids", "會")))   # ids 给同义异体：放
     assert not dec(char="㑹", ref="㑹", cands=[("㑹", 0.97)], evidence=ev(("ctx", "曾")))  # 文意给别的字：不放

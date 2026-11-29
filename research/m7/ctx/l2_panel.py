@@ -16,8 +16,8 @@ from __future__ import annotations
 
 from collections import Counter
 
-from .context import WIDTH, ctx_key
-from .ctx_l3 import OTHER
+from open_guji_cv.groups.context import WIDTH, ctx_key
+from open_guji_cv.groups.ctx_l3 import OTHER
 
 GIVE_WHY = ("agree", "agree:review", "agree:panel")
 
