@@ -746,6 +746,10 @@ _WYG_GATE_1129 = ("cut_gate 加写本书级旗档阈值与判官分旗（touchin
                   "7 页（--pages 2,3,17,27,64,99,114,141，有 torch 的切字产物）上与 origin/dev 产物逐字节相同；"
                   "scripts/code_equiv.py check --gate cut_gate，2026-11-29（CV2）")
 
+_FRAME_STRIP_1129 = ("column_warp 加 top_layers、column_end 加 strip_layers（不填＝跟册 frame_layers、不填不进参数 dump）：框型声明与切字剥线拆开。"
+                     "不填时 column_warp、column_end 在史記 42 7 页（--pages 2,3,17,27,64,99,114）上与 origin/dev 产物逐字节相同；"
+                     "scripts/code_equiv.py check --step column_warp／column_end，2026-11-29（CV2）")
+
 _CROSS_STOP_1129 = ("cell_shrink 加 inner_frame_cross_stop（缺省关、关时不进参数 dump）：压线笔画只留到线的字侧沿、紧框外扩不越内框线。"
                     "关着时 cell_shrink 在史記 42 7 页（--pages 2,3,17,27,64,99,114，书配置开着 inner_frame_keep_cross）上与 origin/dev "
                     "产物逐字节相同；scripts/code_equiv.py check --step cell_shrink，2026-11-29（CV2）")
@@ -819,6 +823,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
           old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
           evidence=_CROSS_STOP_1129),
+    Equiv(module="open_guji_cv.steps.column_warp",
+          new="39494986806c7f33257178d8ad1a004d0b307a18235c1524089b91f89e92d814",
+          old="18cef7d2ba3a258aae2057ab103133a381f82ddd08da46674207019e8d9e4f29",
+          evidence=_FRAME_STRIP_1129),
+    Equiv(module="open_guji_cv.steps.column_end",
+          new="3146e4c6453523a5f5a96273c53c0842cae4e57a675cdb58c080302b290f7c16",
+          old="52cc8c91c4dde6974a4983fc034368ff9fc95a6d3cabec344f18366b4c263522",
+          evidence=_FRAME_STRIP_1129),
     Equiv(module="open_guji_cv.steps.page_survey",
           new="97e54ab117a488a226cb87bf8ecb6e7dcdfc29f810e6b0138e0be0acb526268a",
           old="e3631db3429c6dc5d63ee80f2515de9511641b5c7be582671e68ef1782657c03",
