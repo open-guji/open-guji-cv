@@ -152,13 +152,12 @@ def test_type_override_for_pair_groups(tmp_path):
         B.read_type_override(bad)
 
 
-def test_committed_v2_has_zhiyi_for_3b_only():
-    """之矣 只为 3b 的 pair_shape 方法进登记表：有组 `p:之矣` 可 ref，现役护栏／对手表一个都不多。"""
+def test_committed_v2_dropped_zhiyi():
+    """之矣 2026-11-29 移出登记表（Sheldon：两字形状差距大，不是形近字；CV0 同意）：没有组 `p:之矣`，现役护栏／对手表也没有。"""
     from open_guji_cv.clustering import confusable as C
     from open_guji_cv.groups import near_registry as NR
-    g = NR.load().get("p:之矣")
-    assert g.chars == ("之", "矣") and g.type == "near" and g.src == ("shape",)
-    assert NR.load().glyph_near_spec("p:之矣") == {"chars": ["之", "矣"], "methods": {}}
+    with pytest.raises(KeyError):
+        NR.load().get("p:之矣")
     for src in ("hand", "human", "font"):
         assert ("之", "矣") not in C.registry_pairs(src)
     assert "矣" not in C.partners().get("之", frozenset())
