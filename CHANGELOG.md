@@ -5,6 +5,13 @@
 
 ## [未发版]
 
+## [0.9.20] - 2026-11-29
+
+补丁线＝v0.9.19＋#2185（CV0，给脉经第 2 册整册重跑）。
+
+- `follow_ref_variants` 新字体规则补反向：本格字是日本新字体（収）、参校本只到 mid 档（没开 `reference_trust`）也不照录（MJ 看图：脉经 1 收 4 格刻本是 収）；high／very_high（史記 隠→隱）照旧。
+- **指纹变更**：char_decide（seed_admit）、cell_state、group_decision 起过期（seed_admit_lanes 改；只有 mid＋faithful 的书输出变，现只有脉经）。脉经 1 A/B #18444：送审 29→29，只 4 格 收→収。
+
 ## [0.9.19] - 2026-11-29
 
 补丁线＝v0.9.18＋#2169＋#2175（CV0，给脉经第 2 册整册重跑）。
