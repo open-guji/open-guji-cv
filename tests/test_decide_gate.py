@@ -170,3 +170,13 @@ def test_carve_pair_admit_fails_only_when_pair_configured():
     res2 = detect_page(PAGE, _page(recs), align=_align(text), match=_match("天解玄"),
                        params=DecideGateParams(carve_pairs=[["解", "觧"]]))
     assert "carve_pair_admit" not in _names(res2)
+
+
+def test_human_conflict_unanchored_is_flag_only():
+    # 无锚旧人裁没绑上、字与放行字不同：flag human_conflict_unanchored，不是 fail；带锚的才 fail human_conflict
+    recs = [_rec(1, TEXT[0], evidence={"human_unbound": {"char": "地", "event": "e1", "status": "unanchored"}}),
+            _rec(2, TEXT[1], evidence={"human_unbound": {"char": "天", "event": "e2", "status": "review"}})]
+    res = detect_page(PAGE, _page(recs), align=_align(), match=_match())
+    by = {c.name: c for c in res.checks if c.name.startswith("human_conflict")}
+    assert by["human_conflict_unanchored"].level == "flag" and by["human_conflict_unanchored"].key.endswith(":1")
+    assert by["human_conflict"].level == "fail" and by["human_conflict"].key.endswith(":2")
