@@ -262,7 +262,8 @@ class GlyphNearStep(Step):
         chars = ctx.product("char_index", page)
         cols, models = self._pass(ctx, page, p, match.columns, chars.columns)
         alt: list = []
-        if p.alt_columns and match.alt_columns and chars.alt_columns:
+        ran = bool(p.alt_columns and match.alt_columns and chars.alt_columns)
+        if ran:
             from ..products.alt_view import AltView, alt_override
             acols = {c.col for c in match.alt_columns} & {c.col for c in chars.alt_columns}
             # 备选那遍：ctx 换成「全部备选列」视图，方法里 `ctx.product`／`ctx.image` 读到的才是备选那份（id 与主切法同号）
@@ -272,8 +273,8 @@ class GlyphNearStep(Step):
                                           [c for c in chars.alt_columns if c.col in acols])
             for k, v in amodels.items():
                 models.setdefault(k, v)
-        return {"glyph_near": PageNear(page=page, methods_sha=p.methods_sha, columns=cols, alt_columns=alt, models=models,
-                                       skipped_methods=skipped)}
+        return {"glyph_near": PageNear(page=page, methods_sha=p.methods_sha, columns=cols, alt_columns=alt, alt_ran=ran,
+                                       models=models, skipped_methods=skipped)}
 
     def _pass(self, ctx, page: int, p: GlyphNearParams, match_cols, chars_cols) -> tuple[list, dict]:
         """一套列（主切法或备选）→ (各列 NearRec, {方法:组: 模型 sha})。"""

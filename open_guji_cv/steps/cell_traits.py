@@ -211,9 +211,10 @@ class CellTraitsStep(Step):
         ccells = {c.col: c for c in (cells.columns if cells else [])}
         cols, shared = measure(chars.columns, mrec, ccells)
         alt: list = []
-        if p.alt_columns and chars.alt_columns:
+        ran = bool(p.alt_columns and chars.alt_columns)
+        if ran:
             # 备选列：同号同 id，所以 3a／cells 都换成备选那份（`glyph_match.alt_columns`、`cells.alt_columns`），不读主切法的
             amrec = {r.id: r for c in (match.alt_columns if match else []) for r in c.chars}
             accells = {c.col: c for c in (cells.alt_columns if cells else [])}
             alt, _ = measure(chars.alt_columns, amrec, accells, shared)
-        return {"cell_traits": PageTraits(page=page, model=MODEL, columns=cols, alt_columns=alt)}
+        return {"cell_traits": PageTraits(page=page, model=MODEL, columns=cols, alt_columns=alt, alt_ran=ran)}

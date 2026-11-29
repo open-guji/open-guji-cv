@@ -60,6 +60,9 @@ def test_alt_view_reads_alt_when_present_and_leaves_main_otherwise():
     assert "cell_traits" in ALT_OWN_KINDS
     assert view(alt, "cell_traits", {1}).by_id()["b:1:1:1"].scores["cut"] == 0.9
     assert view(main, "cell_traits", {1}) is main                      # 没开备选：原样（与加备选之前一致）
+    # 跑过备选那遍但备选没有任何记录（如 3b 备选里没有触发格）：备选列读到的是「没有」，不退回主切法同号 id
+    ran = main.model_copy(update={"alt_ran": True})
+    assert view(ran, "cell_traits", {1}).columns == [] and view(ran, "cell_traits", set()) is ran
 
 
 # ── 步：3d 3b 收尾 备选列 ─────────────────────────────────────────────
@@ -97,6 +100,7 @@ def test_3d_3b_and_final_alt_columns_end_to_end(tmp_path, model_file):
     out = run_steps(ctx, 1, ["glyph_near", "cell_traits", "glyph_analyzer"])
     near, traits, fin = out["glyph_near"], out["cell_traits"], out["glyph_analyzer"]
     # 主切法那份与没开备选时一样、备选另放
+    assert all(x.alt_ran for x in (near, traits, fin)) and "alt_ran" in near.model_dump(mode="json")
     assert [c.col for c in near.columns] == [1] and [c.col for c in near.alt_columns] == [1]
     main_ev = {r.id: r.methods[0].evidence for r in near.columns[0].chars}
     alt_ev = {r.id: r.methods[0].evidence for r in near.alt_columns[0].chars}
@@ -143,7 +147,7 @@ def test_defaults_off_products_have_no_alt_key(tmp_path, model_file):
     ctx.cache.put("tbook", "char_patch", "p0001c01s1", ba())
     out = run_steps(ctx, 1, ["glyph_near", "cell_traits", "glyph_analyzer"])
     for k in ("glyph_near", "cell_traits", "glyph_analyzer"):
-        assert "alt_columns" not in out[k].model_dump(mode="json"), k
+        assert "alt_columns" not in out[k].model_dump(mode="json") and "alt_ran" not in out[k].model_dump(mode="json"), k
 
 
 def _ink_at(kind: str):

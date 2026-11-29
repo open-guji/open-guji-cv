@@ -308,7 +308,7 @@ class GlyphAnalyzerStep(Step):
                                                for r in cm.chars])
                 for cm in match.columns]
         alt = self._alt_cols(ctx, p, match, near, cand, traits, calibrators, algo) if (p.alt_columns and match.alt_columns) else []
-        return {"glyph_analyzer": PageFinal(page=page, model=MODEL, columns=cols, alt_columns=alt)}
+        return {"glyph_analyzer": PageFinal(page=page, model=MODEL, columns=cols, alt_columns=alt, alt_ran=bool(alt))}
 
     @staticmethod
     def _alt_cols(ctx, p, match, near, cand, traits, calibrators, algo) -> list:

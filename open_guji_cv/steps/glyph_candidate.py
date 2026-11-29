@@ -139,8 +139,9 @@ class GlyphCandidateStep(Step):
         chars: PageChars = ctx.product("char_index", page)
         cols = self._cands(ctx, p, chars.columns)
         # 备选列与主切法同号同 id，字块键带备选标记（`CharRec.patch_key`）；单独一遍，不进主切法那批
-        alt = self._cands(ctx, p, chars.alt_columns) if (p.alt_columns and chars.alt_columns) else []
-        return {"glyph_candidate": PageCand(page=page, model=p.model, columns=cols, alt_columns=alt)}
+        ran = bool(p.alt_columns and chars.alt_columns)
+        alt = self._cands(ctx, p, chars.alt_columns) if ran else []
+        return {"glyph_candidate": PageCand(page=page, model=p.model, columns=cols, alt_columns=alt, alt_ran=ran)}
 
     def _cands(self, ctx: RunContext, p: GlyphCandidateParams, columns) -> list[ColumnCand]:
         import numpy as np

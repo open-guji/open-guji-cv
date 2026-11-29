@@ -66,12 +66,15 @@ class PageNear(BaseModel):
     #: 备选切法（row_segment `alt_cut`）的列的触发格（步参数 `alt_columns` 开着才有；格 id 与主切法同号同 id，不和 `columns` 混放）。
     #: 读备选先 `with_alt`；空的不落盘，没开的书产物逐字节不变
     alt_columns: list[ColumnNear] = Field(default_factory=list)
+    #: 步开了 `alt_columns` 且这页真跑了备选那遍（备选列表可能因没有触发格而为空）。`alt_view.view` 靠它认「这页的备选列有自己的产物」，
+    #: 没有备选记录也要把主切法同号 id 的记录丢掉，不拿主切法的凑；没跑为 False、不落盘
+    alt_ran: bool = False
 
     @model_serializer(mode="wrap")
     def _drop_empty_models(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("models", "skipped_methods", "alt_columns"):
+            for k in ("models", "skipped_methods", "alt_columns", "alt_ran"):
                 if not d.get(k):
                     d.pop(k, None)
         return d
@@ -84,7 +87,7 @@ class PageNear(BaseModel):
         alt = {c.col: c for c in self.alt_columns}
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
-                                       "alt_columns": []})
+                                       "alt_columns": [], "alt_ran": False})
 
     def by_id_all(self) -> dict[str, list[NearRec]]:
         """{格 id: [NearRec…]}，一格触发的每个组一条，按组 id 排序。"""
@@ -135,12 +138,17 @@ class PageCand(BaseModel):
     #: 备选切法（row_segment `alt_cut`）的列的候选（步参数 `alt_columns` 开着才有；格 id 与主切法同号同 id，字块走备选键）。
     #: 不和 `columns` 混放；`by_id()` 只读 `columns`，读备选先 `with_alt`。空表不落盘，没开的书产物逐字节不变
     alt_columns: list[ColumnCand] = Field(default_factory=list)
+    #: 步开了 `alt_columns` 且这页真跑了备选那遍（备选列表可能因没有触发格而为空）。`alt_view.view` 靠它认「这页的备选列有自己的产物」，
+    #: 没有备选记录也要把主切法同号 id 的记录丢掉，不拿主切法的凑；没跑为 False、不落盘
+    alt_ran: bool = False
 
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
         d = handler(self)
         if isinstance(d, dict) and not d.get("alt_columns"):
             d.pop("alt_columns", None)
+        if isinstance(d, dict) and not d.get("alt_ran"):
+            d.pop("alt_ran", None)
         return d
 
     def with_alt(self, cols):
@@ -151,7 +159,7 @@ class PageCand(BaseModel):
         alt = {c.col: c for c in self.alt_columns}
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
-                                       "alt_columns": []})
+                                       "alt_columns": [], "alt_ran": False})
 
     def by_id(self) -> dict[str, CandRec]:
         return {r.id: r for c in self.columns for r in c.chars}
@@ -251,12 +259,17 @@ class PageTraits(BaseModel):
     #: 备选切法（row_segment `alt_cut`）的列的特征（步参数 `alt_columns` 开着才有；按备选字块图量，不复用主切法的）。
     #: 格 id 与主切法同号同 id；`by_id()` 只读 `columns`，读备选先 `with_alt`。空表不落盘，没开的书产物逐字节不变
     alt_columns: list[ColumnTraits] = Field(default_factory=list)
+    #: 步开了 `alt_columns` 且这页真跑了备选那遍（备选列表可能因没有触发格而为空）。`alt_view.view` 靠它认「这页的备选列有自己的产物」，
+    #: 没有备选记录也要把主切法同号 id 的记录丢掉，不拿主切法的凑；没跑为 False、不落盘
+    alt_ran: bool = False
 
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
         d = handler(self)
         if isinstance(d, dict) and not d.get("alt_columns"):
             d.pop("alt_columns", None)
+        if isinstance(d, dict) and not d.get("alt_ran"):
+            d.pop("alt_ran", None)
         return d
 
     def with_alt(self, cols):
@@ -267,7 +280,7 @@ class PageTraits(BaseModel):
         alt = {c.col: c for c in self.alt_columns}
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
-                                       "alt_columns": []})
+                                       "alt_columns": [], "alt_ran": False})
 
     def by_id(self) -> dict[str, TraitRec]:
         return {r.id: r for c in self.columns for r in c.chars}
@@ -344,12 +357,17 @@ class PageFinal(BaseModel):
     #: 备选切法（row_segment `alt_cut`）的列的汇总（步参数 `alt_columns` 开着才有）：用同一套备选输入（3a／3b／3c／3d 的备选版）合成，
     #: 不混主切法的记录（格 id 同号）。不和 `columns` 混放，读备选先 `with_alt`；空的不落盘，没开的书产物逐字节不变
     alt_columns: list[ColumnFinal] = Field(default_factory=list)
+    #: 步开了 `alt_columns` 且这页真跑了备选那遍（备选列表可能因没有触发格而为空）。`alt_view.view` 靠它认「这页的备选列有自己的产物」，
+    #: 没有备选记录也要把主切法同号 id 的记录丢掉，不拿主切法的凑；没跑为 False、不落盘
+    alt_ran: bool = False
 
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
         d = handler(self)
         if isinstance(d, dict) and not d.get("alt_columns"):
             d.pop("alt_columns", None)
+        if isinstance(d, dict) and not d.get("alt_ran"):
+            d.pop("alt_ran", None)
         return d
 
     def with_alt(self, cols):
@@ -360,7 +378,7 @@ class PageFinal(BaseModel):
         alt = {c.col: c for c in self.alt_columns}
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
-                                       "alt_columns": []})
+                                       "alt_columns": [], "alt_ran": False})
 
     def by_id(self) -> dict[str, FinalRec]:
         return {r.id: r for c in self.columns for r in c.chars}
