@@ -55,6 +55,13 @@
 - PATCH（CV2，四大步验收 L4／L5／L10）：切字 benchmark 搬进 `eval/`（`cut_bench` freeze／run／score／gate、`cut_frame`、`cut_ink`）；`cut_bench gate` 量出口闸检出率、误报率；row_segment、cell_shrink 等 7 个切字 Step 显示名改 2a／2d／2e，只改 title、登 code_equiv，产物与指纹不变。
 - PATCH（grid、print 各书 L0：所有已有步骤指纹逐位不变，脚本对 dev 核 grid／print／free 三种册配置每步 `_self_payload` 相同；自由版式幼學 L1：新增 2d′ 以后全部产物；CV2 2026-11-28，默认链第二期）：新步 `free_to_cells`（2d′ 自由版式转标准字格），`guji_default@free` 的 cells 槽改成 `cell_cut`→`free_to_cells`，recognition 槽改用骨架缺省（2e `cell_shrink` 至收尾）。它把 `free_columns`＋`free_cells` 换成标准 `cells`（大字、单行小注各一格位，双行小注右左两行第 i 字配成 a／b，读序照 free）、`column_image`（弯缝逐行平移拉直，与 `cell_cut` 同一套，取自拉正后的页）、`column_windows`（新可选字段 `free_map`，只在非空时落盘；`ColumnMapper.of` 见它走新 `FreeColumnMapper`，经 `layout_blocks.warp` 反算回原图）。套书 `zengguang_youxue` 新缺省 `impl/free/defaults.yaml` 关 `cell_shrink` 的 `frame_guard`／`inner_frame_cut`／`inner_frame_profile`／`seal_flag` 与 `char_decide.occluded_gate`（自由版式没有印章定位，退回的墨点密度判据把密排小注当印）。幼學 yxat 126 页实跑到 char_decide 全通，报告见 PR。文档 `doc/2-切字/自由版式转标准字格.md`；新测 `tests/test_free_to_cells.py`。
 
+## [0.9.20] - 2026-11-29
+
+补丁线＝v0.9.19＋#2185（CV0，给脉经第 2 册整册重跑）。
+
+- `follow_ref_variants` 新字体规则补反向：本格字是日本新字体（収）、参校本只到 mid 档（没开 `reference_trust`）也不照录（MJ 看图：脉经 1 收 4 格刻本是 収）；high／very_high（史記 隠→隱）照旧。
+- **指纹变更**：char_decide（seed_admit）、cell_state、group_decision 起过期（seed_admit_lanes 改；只有 mid＋faithful 的书输出变，现只有脉经）。脉经 1 A/B #18444：送审 29→29，只 4 格 收→収。
+
 ## [0.9.19] - 2026-11-29
 
 补丁线＝v0.9.18＋#2169＋#2175（CV0，给脉经第 2 册整册重跑）。
