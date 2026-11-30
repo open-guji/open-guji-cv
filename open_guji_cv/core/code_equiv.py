@@ -815,6 +815,10 @@ _MBJ_ENDS_1130 = ("朱楓林集列首尾字粘粗版框四个书级开关（CV2 
                   "scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）")
 _BNET_SWAP_1130 = ('row_segment 在史記 42 册 cut-bench 40 页（--pages 2,3,7,14,17,18,25,27,33,34,38,40,43,46,54,55,59,64,66,69,70,73,78,79,81,82,93,94,96,98,99,100,102,106,114,116,117,120,135,137）上与 origin/dev 6f720af、合 dev 后再与 6fc3c2e 产物逐字节相同（boundary_net 关）；boundary_net 模块拆出 _refine_run、加 _swap，score()/load() 不变（cut_gate 判官分旗只调 score，judge_net 缺省空不调）；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）')
 
+_ALT_SLOT_GUARD_1130 = ("seed_admit.alt_slot_guard（CV4 2026-11-30，缺省关；备选列多出一格、格号整体后挪的列不挑备选；新参数关时不进参数 dump）：脉经第2册 cv0.10.5.dev13pg1f2f5a1eadc1-c2-g-224a04-k2-sg035-altv4-shift39 包 5,6,10,21,23,69,75 共 7 页（含被拦列所在页 10:6、21:9、23:10、69:5、75:3）char_decide 与 origin/dev 7070383 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30")
+
+_ALT_SLOT_GUARD_1130B = ("seed_admit.alt_slot_guard 收窄到错位从列头开始（CV4 2026-11-30，缺省关；MJ 看图后）：脉经第2册 cv0.10.5.dev13pg1f2f5a1eadc1-c2-g-224a04-k2-sg035-altv4-shift39 包 10,21,23,69,75 共 5 页 char_decide 与 origin/dev 9e4a25b 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30")
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -3696,6 +3700,34 @@ ENTRIES: tuple[Equiv, ...] = (
           new='752b0554c88c8cbeef32069753f7275536e55dbd1a8dd354370ce69bef493049',
           old='e49fff670043cab4a4ea6b9700ec009929cd0d57d3b30cf1c0514980fa982f59',
           evidence='同上'),
+    Equiv(module='open_guji_cv.clustering.match',
+          new='fac1f7c953326509aceba5f9ca8e261a76211b08587fbb09a8b34e6ad0b9daeb',
+          old='7fa5464da6ca4c45382394b0ecc847e8b8495c806609e2505da4ef9b0c762ab5',
+          evidence='摘自证按册 yaml aliases 认旧名（_cell_parts 加 amap；没写 aliases 时 amap 空、逐位同旧）：glyph_match 在史記 42 29 页（--pages 1,6,11,…,141，每 5 页一页）上与 origin/dev e5e4d05 产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-11-30（CV3）'),
+    Equiv(module='open_guji_cv.clustering.cnn_candidates',
+          new='7eb48cdda52a970a64f8b7efd4b112e468bcd5f4f57c41c6cfc28c8aff50d45f',
+          old='f65058caf059fff6dbf2dde610a1086a027672532a920d500eb62b1c3b1ac472',
+          evidence='同上口径改 _real_index._excluded：只在 real_exclude_ids 非空时读 aliases，产线各 Step 都不传（缺省空集），按构造逐位相同；2026-11-30（CV3）'),
+    Equiv(module="open_guji_cv.steps.seed_admit",
+          new="f927c910d68cd249dabbd3c61e76ed5f9da4063a0a456e815c25da480b641b90",
+          old="70fd0773594d6241a4abbadc462b458450fa5cd3693fe90e50496544ed26bc2e",
+          evidence=_ALT_SLOT_GUARD_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="146b8f1dc107787e266e451e5a096ea7211aeea30b33db64059b548e33d3366b",
+          old="657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7",
+          evidence=_ALT_SLOT_GUARD_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit_altcut",
+          new="687c9314fc33c7eb13e75561f6ae9de6b25b81b77dbcd24d4d4ad127eaea60d7",
+          old="7586d369fa7828d84a5ea7cc37632047c5cd26a1a86512d4ab29bbd2da659c58",
+          evidence=_ALT_SLOT_GUARD_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="c3b4d1256e1ee9d804450ac50301ee96c7a0aa37fac3099a964272c6648e6a14",
+          old="657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7",
+          evidence=_ALT_SLOT_GUARD_1130B),
+    Equiv(module="open_guji_cv.steps.seed_admit_altcut",
+          new="5740efd161031b60b61fb7627c513ab88e2dd03e8547817c0c207744d3d74af1",
+          old="7586d369fa7828d84a5ea7cc37632047c5cd26a1a86512d4ab29bbd2da659c58",
+          evidence=_ALT_SLOT_GUARD_1130B),
 )
 
 
