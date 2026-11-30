@@ -223,8 +223,8 @@ def _big_seal_page(w: int, left: int, top: int) -> np.ndarray:
     return img
 
 
-def test_unified_switch_finds_solid_outline_big_seal_default_off():
-    """统一检出 `unified`（缺省关）：实线大印（史記卷末、汉书卷首）多尺度模板检出；大印是 stain、不带 template
+def test_unified_switch_finds_solid_outline_big_seal_default_on():
+    """统一检出 `unified`（缺省开，书层写 false 关）：实线大印（史記卷末、汉书卷首）多尺度模板检出；大印是 stain、不带 template
     （下游 row_segment／2e 靠「有没有模板」分大小印）；不在页顶一条的不认。"""
     from open_guji_cv.steps import seal_detect as sd
     img = _big_seal_page(int(W * 0.33), 700, 90)
@@ -239,10 +239,19 @@ def test_unified_switch_finds_solid_outline_big_seal_default_off():
     x0, y0, x1, y1 = (W - seal.bbox[2], seal.bbox[1], W - seal.bbox[0], seal.bbox[3])   # 规范空间 → 左上原点
     assert abs(x0 - 700) < 60 and abs(y0 - 90) < 60 and abs((x1 - x0) - W * 0.33) < 80
     assert detect_seals(_page(), SealDetectParams(unified=True)) == []
-    assert not [x for x in detect_seals(img, SealDetectParams()) if x.kind == 'stain' and x.source == 'template']   # 缺省关：不认
     assert not [x for x in low if x.kind == "stain"]   # 不在页顶一条
     assert detect_seals(_page(), SealDetectParams(unified=True)) == []
-    assert not [x for x in detect_seals(img, SealDetectParams()) if x.kind == "stain" and x.source == "template"]   # 缺省关：不认
+    try:
+        sd.crisp_seals = lambda *a, **k: []
+        dflt = detect_seals(img, SealDetectParams())
+        off = detect_seals(img, SealDetectParams(unified=False))
+        off2 = detect_seals(img, SealDetectParams(big_seal=False))
+    finally:
+        sd.crisp_seals = orig
+    assert dflt == [seal]                                                   # 缺省开：与显式 true 相同
+    assert not [x for x in off if x.kind == "stain" and x.source == "template"]   # 显式关：不认
+    # 关着逐字节同旧版：旧路径（unified 之前的 detect_seals）整段在 `if not p.unified: return out` 之前，关着输出就是旧路径输出
+    assert off == off2 == []
 
 
 def test_legacy_big_seal_true_is_an_alias_of_unified_and_other_keys_are_ignored():
@@ -269,9 +278,17 @@ def test_legacy_big_seal_true_is_an_alias_of_unified_and_other_keys_are_ignored(
         SealDetectParams(big_seal=True, unified=False)
     with pytest.raises(ValueError):
         SealDetectParams(big_seal=False, unified=True)
-    assert SealDetectParams(big_seal=False).model_dump() == SealDetectParams().model_dump()
-    assert "unified" not in SealDetectParams().model_dump()                        # 缺省不进参数 dump
-    assert SealDetectParams(big_seal=True).model_dump()["unified"] is True
+    h = {"hash": True}
+    assert SealDetectParams().unified is True
+    assert SealDetectParams(big_seal=False).unified is False
+    # 缺省开：没写键、写 false（含旧键 big_seal: false）的书，指纹都与缺省关时相同（dump 里没有 unified）
+    assert "unified" not in SealDetectParams().model_dump()
+    assert SealDetectParams(unified=False).model_dump(context=h) == SealDetectParams().model_dump(context=h)
+    assert SealDetectParams(big_seal=False).model_dump(context=h) == SealDetectParams().model_dump(context=h)
+    assert SealDetectParams(unified=False).model_dump()["unified"] is False   # 普通 dump 留着，重建参数才不落回缺省开
+    assert SealDetectParams(**SealDetectParams(unified=False).model_dump()).unified is False
+    assert SealDetectParams(big_seal=True).model_dump()["unified"] is True          # 显式开进指纹（史記、汉书）
+    assert SealDetectParams(unified=True).model_dump(context=h)["unified"] is True
     assert not any(k.startswith("big_seal") for k in SealDetectParams(big_seal=True).model_dump())
 
 
