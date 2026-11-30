@@ -3666,6 +3666,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new='752b0554c88c8cbeef32069753f7275536e55dbd1a8dd354370ce69bef493049',
           old='e49fff670043cab4a4ea6b9700ec009929cd0d57d3b30cf1c0514980fa982f59',
           evidence='同上'),
+    Equiv(module='open_guji_cv.clustering.match',
+          new='fac1f7c953326509aceba5f9ca8e261a76211b08587fbb09a8b34e6ad0b9daeb',
+          old='7fa5464da6ca4c45382394b0ecc847e8b8495c806609e2505da4ef9b0c762ab5',
+          evidence='摘自证按册 yaml aliases 认旧名（_cell_parts 加 amap；没写 aliases 时 amap 空、逐位同旧）：glyph_match 在史記 42 29 页（--pages 1,6,11,…,141，每 5 页一页）上与 origin/dev e5e4d05 产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-11-30（CV3）'),
+    Equiv(module='open_guji_cv.clustering.cnn_candidates',
+          new='7eb48cdda52a970a64f8b7efd4b112e468bcd5f4f57c41c6cfc28c8aff50d45f',
+          old='f65058caf059fff6dbf2dde610a1086a027672532a920d500eb62b1c3b1ac472',
+          evidence='同上口径改 _real_index._excluded：只在 real_exclude_ids 非空时读 aliases，产线各 Step 都不传（缺省空集），按构造逐位相同；2026-11-30（CV3）'),
 )
 
 
