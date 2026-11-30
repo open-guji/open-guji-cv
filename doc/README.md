@@ -33,6 +33,7 @@ guji-cv version --json                                                          
 | [开关登记表.md](开关登记表.md) | 每个开关的证据与负责人 |
 | [参考/字格永久编号u.md](参考/字格永久编号u.md) | 字格永久编号 u：cv 读什么（裁定按 u 查、身份账只读）、`ruling_by_u` 怎么开、各版本线、换单导出带 u、字形库为什么不改键 |
 | [参考/契约.md](参考/契约.md) | cv 与 manager 的接口：命令、`--json`、退出码、磁盘 schema |
+| [参考/跨板块接口.md](参考/跨板块接口.md) | 第二、三、四步之间谁出什么字段、谁读、依赖方向（G1–G3）、联合挑备选、概率与置信度、坏格信号、共用测试页集（2026-11-30 定） |
 | [参考/module_map.md](参考/module_map.md) | 包分层与依赖方向（守卫 `tests/test_architecture.py`） |
 | [参考/切分代码结构.md](参考/切分代码结构.md) | `seg/` 原语、`impl/` 版式、书仓 `code/` |
 | [参考/datastore.md](参考/datastore.md)、[参考/data-taxonomy.md](参考/data-taxonomy.md)、[参考/workspace_layout.md](参考/workspace_layout.md) | 数据放在哪、工作区布局 |
