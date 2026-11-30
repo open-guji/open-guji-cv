@@ -58,6 +58,8 @@ REF_PUNCTS = ("none", "judou", "modern")
 REF_SCRIPTS = ("faithful", "trad", "simp")
 #: 准确度（与最终定字一致率，实测口径见设计文档）：very_high ≥ 99.9%、high ≥ 99.5%、mid ≥ 98%、low 其余或没量
 ACCURACIES = ("very_high", "high", "mid", "low")
+#: `references[].use`（GUJI-778，2026-11-30）：main＝参与对位（缺省）；fill＝补缺本，只在主参校本缺字位上按上下文找字（align_ref `ref_fill`）。
+REF_USES = ("main", "fill")
 _DIM_VALUES = {"form": REF_FORMS, "punct": REF_PUNCTS, "script": REF_SCRIPTS, "accuracy": ACCURACIES}
 
 
@@ -74,6 +76,11 @@ def check_reference_dims(references: list[dict]) -> None:
             v = r.get(k)
             if v is not None and v not in allowed:
                 raise ValueError(f"{where}.{k}: 不认识 {v!r}，只认 {'、'.join(allowed)}")
+        use = r.get("use")
+        if use is not None and use not in REF_USES:
+            raise ValueError(f"{where}.use: 不认识 {use!r}，只认 {'、'.join(REF_USES)}")
+        if use == "fill" and i == 1:
+            raise ValueError(f"{where}.use: 第一份是主参校本，不能写 fill")
         ev = r.get("accuracy_evidence")
         if ev is not None and not isinstance(ev, str):
             raise ValueError(f"{where}.accuracy_evidence: 要写成一句话（量法、样本数、一致率）")

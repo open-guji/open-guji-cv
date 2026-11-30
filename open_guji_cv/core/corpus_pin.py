@@ -485,7 +485,7 @@ def push_problems(ws: Path) -> list[str]:
 #: 不含：`db_fingerprint`／`human_fingerprint`（字形库）、`exclusions_fingerprint`（人裁累积）、
 #: `model_fingerprint`／`shadow_model_fingerprint`（模型）——它们不是语料。
 PIN_FIELDS: tuple[str, ...] = (
-    "corpus_fingerprint", "witness_fingerprint", "lane_witness_fingerprint",
+    "corpus_fingerprint", "witness_fingerprint", "lane_witness_fingerprint", "fill_fingerprint",
     "ledger_fingerprint", "variants_fingerprint", "variant_graph_fingerprint",
     "note_fingerprint", "iron_config_fingerprint", "group_flow_fingerprint",
 )
