@@ -27,6 +27,13 @@ GAP_INK = 0.06           # 候选与现线之间行墨（5 行平滑、占内容
 PITCH_W = 0.5            # 格高偏离代价权重
 MOVE_PEN = 0.05          # 挪动罚
 INK_THRESHOLD = 128
+#: 换格（`swap`，2026-11-30）：一列里「多切一格、旁边少切一格」——去掉一条判官分低的线（它劈开的两格并起来不高于
+#: `SWAP_MERGE_MAX`×period）、在一个高格（≥ `SWAP_SPLIT_MIN`×period）里判官分 ≥ `SWAP_P_ADD` 的行墨谷补一条，格数不变；
+#: 两线之间的线不动，只是格号整体挪一位。总代价（1−判官分 ＋ 格高偏离）要降 ≥ `SWAP_GAIN` 才换。
+SWAP_MERGE_MAX = 1.5
+SWAP_SPLIT_MIN = 1.2
+SWAP_P_ADD = 0.3
+SWAP_GAIN = 0.3
 
 
 def _net():
@@ -84,17 +91,86 @@ def _valleys(curve: np.ndarray, min_sep: int = 6) -> list[int]:
     return out
 
 
+def _swap(name, gcol, curve, lines: list[float], pm: dict, period: float, p_drop: float, n_max: int) -> list[float]:
+    """换格：见 `SWAP_*`。`lines` 含首尾（不动），返回新的线（同样条数）。"""
+    def cost(ls):
+        c = sum(1.0 - pm[y] for y in ls[1:-1])
+        return c + sum(PITCH_W * (((b - a) - period) / period) ** 2 for a, b in zip(ls, ls[1:]))
+
+    ls = list(lines)
+    for _ in range(n_max):
+        drops = [k for k in range(1, len(ls) - 1)
+                 if pm[ls[k]] < p_drop and ls[k + 1] - ls[k - 1] <= SWAP_MERGE_MAX * period]
+        if not drops:
+            break
+        adds: list[int] = []
+        for m in range(len(ls) - 1):
+            a, b = ls[m], ls[m + 1]
+            if b - a < SWAP_SPLIT_MIN * period:
+                continue
+            lo, hi = int(a + MIN_CELL * period), int(b - MIN_CELL * period)
+            if hi <= lo:
+                continue
+            adds += [v + lo for v in _valleys(curve[lo:hi])]
+        new = sorted(set(adds) - set(pm))
+        if new:
+            pm.update(zip(new, score(name, gcol, new, period)))
+        adds = [v for v in adds if pm[v] >= SWAP_P_ADD]
+        if not adds:
+            break
+        base = cost(ls)
+        best = (SWAP_GAIN, None)
+        for k in drops:
+            for v in adds:
+                t = sorted(ls[:k] + ls[k + 1:] + [v])
+                g = base - cost(t)
+                if g > best[0]:
+                    best = (g, t)
+        if best[1] is None:
+            break
+        ls = best[1]
+    return ls
+
+
 def refine_bounds(name: str, col_gray: np.ndarray, content_x, cells, period: float,
-                  p_old: float) -> tuple[list[tuple[int, float]], list[tuple[int, int, float, float]]] | None:
+                  p_old: float, swap: int = 0,
+                  mixed: bool = False) -> tuple[list[tuple[int, float]], list[tuple[int, int, float, float]]] | None:
     """返回 (要改的线 [(k, 新 y)], 记录 [(k, 旧 y, 新 y, 旧分, 新分)])；不改返回 None。
-    k 是第 k 个「正文字｜正文字」界（按 y 排序的相邻格对，上格下沿＝下格上沿那条线）。"""
+    k：按 y 排序的非空格里第 k 格的下沿那条线（上下两格都是正文字）。
+    `swap`＞0：挪线之后再做至多这么多次换格（`_swap`）。
+    `mixed`：有雙行小注等非正文格的列也做，只动连着 ≥3 个正文字那几段的内部线（段的首尾线不动）；关时整列全是正文字才做。"""
     body = sorted((c for c in cells if c.kind != "blank"), key=lambda c: c.y0)
-    if len(body) < 4 or any(c.kind != "char" for c in body):
-        return None
+    if not mixed:
+        if len(body) < 4 or any(c.kind != "char" for c in body):
+            return None
+        runs = [(0, body)]
+    else:
+        runs, i = [], 0
+        while i < len(body):
+            j = i
+            while j < len(body) and body[j].kind == "char":
+                j += 1
+            if j - i >= 3:
+                runs.append((i, body[i:j]))
+            i = max(j, i + 1)
+        if not runs:
+            return None
     x_lo, x_hi = (int(round(content_x[0])), int(round(content_x[1]))) if content_x else (0, col_gray.shape[1])
     gcol = col_gray[:, max(0, x_lo):max(x_lo + 1, x_hi)]
     curve = (gcol < INK_THRESHOLD).mean(axis=1)
     cs = np.convolve(curve, np.ones(5) / 5, mode="same")
+    moves: list[tuple[int, float]] = []
+    log: list[tuple[int, int, int, float, float]] = []
+    for off, run in runs:
+        r = _refine_run(name, gcol, curve, cs, run, period, p_old, swap)
+        if r is not None:
+            moves += [(off + j, y) for j, y in r[0]]
+            log += [(off + j, *rest) for j, *rest in r[1]]
+    return (moves, log) if moves else None
+
+
+def _refine_run(name, gcol, curve, cs, body, period: float, p_old: float, swap: int):
+    """一段连着的正文字格（`body`，按 y 排）：首尾线不动，重排内部线；返回 (moves, log)（k 从段内算）或 None。"""
     lines = [body[0].y0] + [(body[i - 1].y1 + body[i].y0) / 2 for i in range(1, len(body))] + [body[-1].y1]
     inner = list(range(1, len(lines) - 1))
     cur = [int(round(lines[i])) for i in inner]
@@ -112,11 +188,12 @@ def refine_bounds(name: str, col_gray: np.ndarray, content_x, cells, period: flo
                 if cs[a:b + 1].max() > GAP_INK:
                     cc.append(v)
         cands.append(sorted(set(cc)))
-    if all(len(c) == 1 for c in cands):
+    if all(len(c) == 1 for c in cands) and not swap:
         return None
     extra = sorted({y for c in cands for y in c} - set(cur))
     pm = dict(zip(cur, p_cur))
-    pm.update(zip(extra, score(name, gcol, extra, period)))
+    if extra:
+        pm.update(zip(extra, score(name, gcol, extra, period)))
 
     def unit(j, y):
         return (1.0 - pm[y]) + (MOVE_PEN if y != cur[j] else 0.0)
@@ -149,6 +226,9 @@ def refine_bounds(name: str, col_gray: np.ndarray, content_x, cells, period: flo
     for j in range(n - 1, 0, -1):
         path.append(back[j][path[-1]])
     path.reverse()
+    if swap:
+        ends = [int(round(lines[0])), int(round(lines[-1]))]
+        path = _swap(name, gcol, curve, [ends[0]] + path + [ends[1]], pm, period, p_old, swap)[1:-1]
     moves = [(j, float(y)) for j, y in enumerate(path) if y != cur[j]]
     if not moves:
         return None

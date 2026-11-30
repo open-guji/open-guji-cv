@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（缺省关、code_equiv 登记，指纹不变；CV2 11-30）：row_segment 字间判官两个扩展 `boundary_net_mixed`（带雙行小注列的正文段也重排）、`boundary_net_swap`（换格：去一条判官低分线、在高格里补一条，格数不变）；只在开了 `boundary_net` 的书生效。
+
 ## [0.10.1] - 2026-11-29
 
 - PATCH（缺省关，code_equiv 登记）：cell_shrink 新开关 `end_frame_refit`——列首尾字框在原图上贴内框线重收（补回被 2a 削掉的字脚、收回压过线的外扩框、补列窗外的字头点），旗 `end_refit:*`。殿本 cut-2e-frame iou90 0.84→1.0（CV2，11-30）。另 `cut-2e-frame` bench 登记加脉经、殿本。

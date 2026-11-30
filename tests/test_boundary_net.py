@@ -51,3 +51,36 @@ def test_skips_columns_with_jiazhu(monkeypatch):
     monkeypatch.setattr(bn, "score", _fake_score([]))
     kinds = ["char", "char", "jiazhu_a", "char", "char"]
     assert bn.refine_bounds("x", img, (0, 60), _cells(bounds, kinds), 100.0, p_old=0.05) is None
+
+
+def test_mixed_refines_char_run_beside_jiazhu(monkeypatch):
+    # 前四格正文、后两格小注：mixed 开时正文段里落在字内白缝的线照样挪，正文｜小注那条线不动
+    img = _col([(10, 90), (110, 150), (170, 200), (212, 290), (310, 390), (410, 490), (510, 590)])
+    bounds = [5.0, 100.0, 206.0, 300.0, 400.0, 500.0, 600.0]
+    kinds = ["char", "char", "char", "char", "jiazhu_a", "jiazhu_a"]
+    monkeypatch.setattr(bn, "score", _fake_score([100, 160, 300, 500]))
+    cells = _cells(bounds, kinds)
+    assert bn.refine_bounds("x", img, (0, 60), cells, 100.0, p_old=0.05) is None
+    out = bn.refine_bounds("x", img, (0, 60), cells, 100.0, p_old=0.05, mixed=True)
+    assert out is not None
+    moves, _ = out
+    assert [j for j, _ in moves] == [1]
+    assert abs(moves[0][1] - 160) <= 6
+
+
+def test_swap_drops_split_line_and_splits_tall_cell(monkeypatch):
+    # 首字 A 被 50 劈成两格，下面 D、E 两个扁字挤在 300–430 一格：去掉 50、在 D｜E 缝里补线，格数不变
+    img = _col([(10, 90), (110, 190), (210, 290), (310, 358), (372, 420), (440, 520), (540, 620)], h=700)
+    bounds = [5.0, 50.0, 100.0, 200.0, 300.0, 430.0, 530.0, 630.0]
+    monkeypatch.setattr(bn, "score", _fake_score([100, 200, 300, 365, 430, 530]))
+    cells = _cells(bounds)
+    out0 = bn.refine_bounds("x", img, (0, 60), cells, 100.0, p_old=0.05)
+    assert out0 is None
+    out = bn.refine_bounds("x", img, (0, 60), cells, 100.0, p_old=0.05, swap=1)
+    assert out is not None
+    moves, _ = out
+    new = [50.0, 100.0, 200.0, 300.0, 430.0, 530.0]
+    for j, y in moves:
+        new[j] = y
+    assert new[:3] == [100.0, 200.0, 300.0]
+    assert abs(new[3] - 365) <= 6 and new[4:] == [430.0, 530.0]
