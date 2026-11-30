@@ -3227,6 +3227,13 @@ ENTRIES: tuple[Equiv, ...] = (
           new='a19adbd64a2e7aefb004df72e9b1af5932c9aa495c801164f23f63e345cae527',
           old='fe3d9465f14ded8062effe5cc54b89ce3f6548bf4678d02886f29396868d2a70',
           evidence='row_segment 在 2 5 页（--pages 6,15,16,27,50）上与 origin/dev 产物逐字节相同；脉经第 2 册 5 页（有雙行小注段，含开关开时会动的 16 页）：row_segment 加书级开关 jiazhu_pair_check（雙行小注段摘左右结构大字），缺省关＝同旧，jiazhu_split 只加函数（2026-11-30，CV2）'),
+    # CV2 11-30：row_segment.blank_column_grid 转缺省开（CV0 定）；没写键／写 false 的书指纹不变
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='861aba90527982b737a9cea5201748e5ef4d83d364131653fd30ba9eb7d1ac58',
+          old='b1e7805b46f128914c19dd8b4b1bcf4b7f43e9f072daa9d45b606d98228e5c50',
+          evidence='row_segment 在 2 3 页（--pages 22,70,48）上与 origin/dev 产物逐字节相同；脉经第 2 册正文页（缺省开不触发）。'
+                   '另 cut-2d 同代码两臂：殿本 01、史記 42、全唐文 053 指标全同，朱楓林集 1 册 55 页 54 页逐字节同（只 p113 空栏列变）；'
+                   '只在弹性 DP 无解的空栏列起作用，现行包史記 01/02/42、全唐文 001/053/054 无此类列（2026-11-30，CV2）'),
     # CV2 11-30：脉经第 2 册抹界行吃字竖笔，column_band 加 stroke_guard（缺省 0）；第 1 册 p8 空栏页，row_segment 加 blank_column_grid（缺省关）
     Equiv(module='open_guji_cv.steps.column_band',
           new='513678f4d122b0db385569b0c399154d79fac4b905cd07cce57395f920a92527',

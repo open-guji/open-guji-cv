@@ -26,6 +26,12 @@ def test_blank_grid_cells():
     assert [c.slot for c in r.cells] == list(range(1, 21))
 
 
-def test_switch_off_not_in_dump():
-    assert "blank_column_grid" not in RowSegmentParams().model_dump()
-    assert RowSegmentParams(blank_column_grid=True).model_dump()["blank_column_grid"] is True
+def test_default_on_keeps_hash():
+    """缺省开（11-30）：没写、写 false 的书指纹同缺省关时；显式写 true 的书进指纹（要重切空栏列的册）。"""
+    from open_guji_cv.core.engine import params_hash
+    a, off, on = RowSegmentParams(), RowSegmentParams(blank_column_grid=False), RowSegmentParams(blank_column_grid=True)
+    assert a.blank_column_grid is True
+    assert "blank_column_grid" not in a.model_dump()
+    assert params_hash(a) == params_hash(off) != params_hash(on)
+    assert on.model_dump()["blank_column_grid"] is True
+    assert type(off)(**off.model_dump()).blank_column_grid is False      # 普通 dump 留着 false，重建不落回缺省开
