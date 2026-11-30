@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 from collections import Counter
@@ -23,6 +24,7 @@ from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 
 BOOK = "siku-zongmu"
 INK_THRESHOLD = 128
+NEW_BOOKS = ("988g3f0wsu", "995ejelvk0", "99k3i35yww", "988g89tszv")   # 史記、全唐文、脈經、汉书：金标 page-type/items.jsonl
 ONESIDE_TOL = 30.0          # 下版框单侧容差（用户 2026-09-13 定）
 REG_SLACK = 10.0            # 旧金标逐页配准到现行图的误差余量（配准后端点误差中位约 6px）
 
@@ -76,8 +78,35 @@ def _plan_of(rows: list[dict]) -> dict:
     return {v: sorted(p) for v, p in out.items()}
 
 
+def _gold_pt_items(gold: Path, book: str, vols=None) -> list[dict]:
+    """非殿本页型金标（`page-type/items.jsonl`，dataset #164 起）：册别名→真册号，按书取；带原图 sha256 的行留着 sha 备核。"""
+    from .layout import PREFIX, vol_of
+    pre = PREFIX.get(book)
+    out = []
+    for l in Path(gold).read_text(encoding="utf-8").splitlines():
+        if not l.strip():
+            continue
+        it = json.loads(l)
+        a = it["anchor"]
+        if pre is None or not a["book"].startswith(pre) or it.get("status", "active") != "active":
+            continue
+        vol = vol_of(a["book"])
+        if vols and vol not in vols:
+            continue
+        out.append({"book": vol, "page": str(a["page"]), "page_type": it["expected"]["page_type"],
+                    "label_origin": it.get("label_origin", "human"), "note": (it.get("input") or {}).get("note"),
+                    "sha256": a.get("sha256"), "human_type": it["expected"].get("human_type")})
+    return out
+
+
+def _gold_pt_any(gold: Path, book: str, vols=None) -> list[dict]:
+    if Path(gold).suffix == ".json":                 # 旧格式 expected.json 只有殿本金标
+        return _gold_pt(gold, vols) if book == BOOK else []
+    return _gold_pt_items(gold, book, vols)
+
+
 def plan_pt(gold, book, vols):
-    return _plan_of(_gold_pt(gold, vols)) if book == BOOK else {}
+    return _plan_of(_gold_pt_any(gold, book, vols))
 
 
 def plan_bb(gold, book, vols):
@@ -105,7 +134,69 @@ def _fail(bid: str, ctx: BenchCtx, why: str) -> BenchResult:
 
 # ───────────────────────── page-type ─────────────────────────
 
+def run_pagetype(ctx: BenchCtx) -> Path:
+    """殿本：读原图现跑 `classify_page_type`，没有要先跑的；其余书：在书仓里对金标页现跑第一大步（border_detect＋闸，
+    正式管线的页型来自闸，不是 `classify_page_type`），产物写进工作目录。"""
+    if ctx.book == BOOK:
+        return ctx.work
+    from .layout import _run_layout
+    return _run_layout(ctx, plan_pt(Path(ctx.res["gold"]), ctx.book, ctx.vols))
+
+
+def _flat_page(p: Path) -> bool:
+    """整页近乎纯色、没有字也没有界行（亮度标准差低于出口闸的 `NO_FRAME_FLAT_STD`）＝空白页。"""
+    import cv2
+    from ...gates.border_detect_gate import _no_frame
+    from ...utils.image_io import imread as cv_imread
+    g = cv_imread(str(p), cv2.IMREAD_GRAYSCALE)
+    return g is not None and _no_frame(g)
+
+
+def score_pagetype_prod(ctx: BenchCtx, pred: Path) -> BenchResult:
+    """非殿本：读现跑的闸产物里的页型／策略，对金标 `items.jsonl`。原图 sha256 与金标不符的页不评（标的不是这张图）。"""
+    from .. import layout_bench as lb
+    from ...clustering.page_type import PageTypeLabel
+    from ...clustering.pagetype_eval import evaluate
+    from ...core.book import load_book
+    rows = _gold_pt_items(ctx.res["gold"], ctx.book, ctx.vols)
+    gold, got, missing, sha_bad, books, blank_skipped = [], {}, [], [], {}, []
+    with _ws(ctx):
+        for r in rows:
+            g = PageTypeLabel(book=r["book"], page=r["page"], page_type=r["page_type"],
+                              label_origin=r["label_origin"], note=r["note"])
+            if r["book"] not in books:
+                books[r["book"]] = load_book(r["book"])
+            if r.get("sha256"):
+                p = books[r["book"]].raw_path(int(r["page"]))
+                if p.exists() and hashlib.sha256(p.read_bytes()).hexdigest() != r["sha256"]:
+                    sha_bad.append(g.key)
+                    continue
+            d = lb.pred_doc(pred / "products", r["book"], int(r["page"]))
+            if d is None or not d.get("policy"):
+                gold.append(g)
+                missing.append(g.key)
+                continue
+            if r.get("human_type") == "blank" and d["policy"] == "skip" and _flat_page(books[r["book"]].raw_path(int(r["page"]))):
+                blank_skipped.append(g.key)        # 整页纯白、无界行＝空白页（Sheldon 11-29 口径），闸按无框封里跳过：没有字可丢，不算该切却跳过
+                continue
+            gold.append(g)
+            got[g.key] = (d.get("page_type") or "body", d["policy"])
+    if not got:
+        return _fail("page-type", ctx, f"金标页都没有闸产物：{missing[:5]}")
+    rep = evaluate(gold, got)
+    ws, wk = set(rep["wrong_skip"]), set(rep["wrong_keep"])
+    items = [{"id": g.key, "ok": g.key in got and g.key not in ws and g.key not in wk, "gold": g.page_type,
+              "pred": (got.get(g.key) or (None,))[0]} for g in gold]
+    m = {"policy_accuracy": rep["policy_accuracy"], "lost_pages": rep["lost_pages"], "lost_rate": rep["lost_rate"],
+         "junk_pages": rep["junk_pages"], "skip_recall": rep["skip_recall"], "pages": rep["n_pages"],
+         "pages_no_image": len(missing), "pages_sha_mismatch": len(sha_bad), "blank_skipped": len(blank_skipped),
+         "wrong_skip": rep["wrong_skip"], "wrong_keep": rep["wrong_keep"]}
+    return BenchResult("page-type", ctx.book, ctx.vols, m, "policy_accuracy", items=items, n=len(items))
+
+
 def score_pagetype(ctx: BenchCtx, pred: Path) -> BenchResult:
+    if ctx.book != BOOK:
+        return score_pagetype_prod(ctx, pred)
     import cv2
     from ...utils.image_io import imread as cv_imread
     from ...clustering.page_type import PageTypeLabel, classify_page_type
@@ -113,8 +204,10 @@ def score_pagetype(ctx: BenchCtx, pred: Path) -> BenchResult:
     from ...core.book import load_book
     import dataclasses
     known = {f.name for f in dataclasses.fields(PageTypeLabel)} - {"schema_version"}
-    gold = [PageTypeLabel(**{k: v for k, v in r.items() if k in known}) for r in _gold_pt(ctx.res["gold"], ctx.vols)]
-    got, books, nosrc = {}, {}, []
+    rows = _gold_pt_any(ctx.res["gold"], ctx.book, ctx.vols)
+    sha = {f'{r["book"]}/{r["page"]}': r.get("sha256") for r in rows}
+    gold = [PageTypeLabel(**{k: v for k, v in r.items() if k in known}) for r in rows]
+    got, books, nosrc, sha_bad = {}, {}, [], []
     with _ws(ctx):
         for g in gold:
             if g.book not in books:
@@ -123,6 +216,9 @@ def score_pagetype(ctx: BenchCtx, pred: Path) -> BenchResult:
             img = cv_imread(str(p), cv2.IMREAD_GRAYSCALE) if p.exists() else None
             if img is None:
                 nosrc.append(g.key)
+                continue
+            if sha.get(g.key) and hashlib.sha256(p.read_bytes()).hexdigest() != sha[g.key]:
+                sha_bad.append(g.key)                      # 原图与金标标注时不是同一张：不评，免得拿错图算错
                 continue
             got[g.key] = classify_page_type(img)
     if not got:
@@ -133,7 +229,7 @@ def score_pagetype(ctx: BenchCtx, pred: Path) -> BenchResult:
               "gold": g.page_type, "policy": g.policy} for g in gold if g.policy is not None]
     m = {"policy_accuracy": rep["policy_accuracy"], "lost_pages": rep["lost_pages"], "lost_rate": rep["lost_rate"],
          "junk_pages": rep["junk_pages"], "skip_recall": rep["skip_recall"], "pages": rep["n_pages"],
-         "pages_no_image": len(nosrc), "wrong_skip": rep["wrong_skip"], "wrong_keep": rep["wrong_keep"]}
+         "pages_no_image": len(nosrc), "pages_sha_mismatch": len(sha_bad), "wrong_skip": rep["wrong_skip"], "wrong_keep": rep["wrong_keep"]}
     return BenchResult("page-type", ctx.book, ctx.vols, m, "policy_accuracy", items=items, n=len(items))
 
 
@@ -284,8 +380,8 @@ _ONLY = lambda path: {BOOK: path}                                    # noqa: E73
 
 register(BenchSpec(
     id="page-type", title="1a 页型闸门（该切却跳过必须 0）", steps=("page_survey",),
-    owner="CV1", gold=_ONLY("page-type/expected.json"), needs=("gold", "config", "raw"),
-    primary="policy_accuracy", run=_no_run, score=score_pagetype,
+    owner="CV1", gold={**_ONLY("page-type/expected.json"), **{ws: "page-type/items.jsonl" for ws in NEW_BOOKS}},
+    needs=("gold", "config", "code", "raw"), primary="policy_accuracy", run=run_pagetype, score=score_pagetype,
     guards=(Guard("lost_pages", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout",), plan=plan_pt))
 
 register(BenchSpec(

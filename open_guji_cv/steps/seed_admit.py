@@ -546,12 +546,13 @@ class SeedAdmitStep(Step):
             from ..feedback.bindings import rebind_library_shapes
             human_shapes = rebind_library_shapes(
                 ctx.book.id, human_shapes, lost=_lost_lib,
-                relabeled_at=_human_relabeled_at(p.db_path))
+                relabeled_at=_human_relabeled_at(p.db_path), **({"by_u": True} if p.human_by_u else {}))
         # 事件侧的人裁定字（2026-09-20）：勾了「字形不入库」的裁决不进字形库，上面那份就
         # 没有它——但字是定了的，文本采信不能丢。见 `feedback/lookup.human_chars`。
         from ..feedback.lookup import human_chars
         _lost_ev: dict = {}
-        human_texts = (human_chars(ctx.book.id, lost=_lost_ev)
+        human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=True)
+                       if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev)
                        if p.use_human_verdicts else {})
         # 人裁绑丢闸（见 `SeedAdmitParams.human_unbound_review`）：绑定后不采信的人裁，按原编号
         human_lost: dict = {}

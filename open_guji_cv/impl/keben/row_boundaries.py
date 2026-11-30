@@ -1892,6 +1892,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_cc_min: float = jiazhu_split.CC_MIN,
                     jiazhu_span_t: float = jiazhu_split.SPAN_T,
                     jiazhu_edge_trim: float = 0.0,
+                    jiazhu_pair_check: bool = False,
                     grid_adjust=None,
                     jiazhu_heads=None,
                     half_a_left=None,
@@ -2238,6 +2239,10 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
         for pos in main_pos:
             runs.pop(pos, None)
             tail_a.discard(pos)
+        if jiazhu_pair_check:               # 左右结构大字当成并排两小字的格从段里摘掉（书级开关，缺省关）
+            for pos in jiazhu_split.whole_char_cells(runs, tail_a, jzp, ink_threshold,
+                                                          body=nonblank - set(runs) - tail_a):
+                runs.pop(pos, None)
         if jiazhu_pair_ok is not None:      # 书级：不是并排两字的格从段里摘掉（段尾收编的右半单字不查）
             for pos in [q for q in runs if q not in tail_a]:
                 if not jiazhu_pair_ok(jzp[pos], ink_threshold, forced=False):
