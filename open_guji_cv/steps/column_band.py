@@ -33,6 +33,11 @@ class ColumnBandParams(BaseModel):
     是字贴着界行的竖笔，不当第二道线（`column_text_band` inner_bar_span）。缺省关＝旧行为。
     起因：全唐文「十」的竖、「恪」的忄贴着界行，`strip_column_rules` 按 240 行横条判带，把它们当内框连界行一起抹白，
     Step4 拿到「亠」（001:121:1:6a、001:106:9:6a、014:108:3，台账 R033／R038）。"""
+    stroke_guard: float = 0.0
+    """抹界行护字笔（脉经开 0.35；0＝关＝旧行为）：横条里的「孤立窄条」要像界行才抹——本横条连同上下各一条的竖直投影里
+    峰 ≥ 此值，或窄到 ≤11px（点线界行；离边近的 ≤12px）；贴边那段只是笔尖碰边（边上墨 ≤0.05、往里高一倍）又不像界行，就不走贴边档
+    （`column_text_band` stroke_guard）。起因：脉经无界行／点线界行页，「何」的亻、「間」「胃」「脉」「腸」「呼」的左竖
+    被当内框抹了（第 2 册 cv0.10.2 seg check 清界行抹笔 8 列真丢笔；整册 864 列开后变 26 列，救回同类丢笔 20 余处）。"""
 
     side_cut: bool = True
     """左右切掉位置用新算法（`seg.side_cut`，2026-11-25 用户定、缺省开）：只取上下边框之间（各让 60 行）的行做竖直墨量
@@ -48,7 +53,7 @@ class ColumnBandParams(BaseModel):
         """缺省关的开关不进 dump：没开的书 `params_hash` 不变。"""
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("tight_rule_band", "inner_bar_span"):
+            for k in ("tight_rule_band", "inner_bar_span", "stroke_guard"):
                 if not getattr(self, k):
                     d.pop(k, None)
         return d
@@ -71,7 +76,8 @@ def band_and_strip(p: ColumnBandParams, w, raw: np.ndarray
 
 def bar_kwargs(p: ColumnBandParams) -> dict:
     return {**({"bar_after_min_peak": TIGHT_INNER_BAR_PEAK, "first_valley": True} if p.tight_rule_band else {}),
-            **({"inner_bar_span": True} if p.inner_bar_span else {})}
+            **({"inner_bar_span": True} if p.inner_bar_span else {}),
+            **({"stroke_guard": p.stroke_guard} if p.stroke_guard else {})}
 
 
 @register_step

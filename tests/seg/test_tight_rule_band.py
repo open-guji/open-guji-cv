@@ -67,3 +67,64 @@ def test_inner_bar_span_still_strips_double_rule():
     g[:, 180:184] = 0
     g[20:220, 30:160] = 0
     assert column_text_band(g, inner_bar_span=True)[1] <= 180
+
+
+# ── stroke_guard（脉经，column_band.stroke_guard；第 2 册 cv0.10.2 清界行抹笔，2026-11-30）──────────────
+
+GUARD = {"inner_bar_span": True, "stroke_guard": 0.35}
+NO_CTX = np.zeros(W)                       # 上下文投影：这些 x 上下各一条横条都没墨（字笔只占一个字高）
+
+
+def _he_slab():
+    """「何」（2:70:4）：左邻列伸来一点墨 x0–2（只在 30 行里），隔一道白，亻的竖 x15–34 斜着下来（宽 19px）。"""
+    g = np.full((H, W), 255, np.uint8)
+    g[100:130, 0:2] = 0
+    for y in range(40, 200):
+        x = 15 + (y - 40) * 12 // 160
+        g[y, x:x + 7] = 0
+    g[30:210, 60:180] = 0
+    return g
+
+
+def test_stroke_guard_keeps_stroke_after_edge_speck():
+    g = _he_slab()
+    assert column_text_band(g, inner_bar_span=True)[0] >= 30          # 现行：贴边档＋内侧孤立窄条，亻整笔抹掉
+    assert column_text_band(g, bar_context=NO_CTX, **GUARD)[0] <= 15
+
+
+def test_stroke_guard_keeps_stroke_touching_edge():
+    """「間」（2:22:8）：左竖的笔尖碰到列图边（边上墨 0.02），往里才是笔身——不走贴边档。"""
+    g = np.full((H, W), 255, np.uint8)
+    g[110:115, 0:3] = 0
+    g[60:200, 3:18] = 0
+    g[30:210, 40:180] = 0
+    assert column_text_band(g, inner_bar_span=True)[0] >= 18
+    assert column_text_band(g, bar_context=NO_CTX, **GUARD)[0] <= 3
+
+
+def test_stroke_guard_still_strips_dotted_rule():
+    """点线界行（宽 4px、断口一半）：上下文峰低，但够窄，照抹。"""
+    g = np.full((H, W), 255, np.uint8)
+    for y in range(0, H, 20):
+        g[y:y + 10, 20:24] = 0
+    g[30:210, 50:180] = 0
+    assert column_text_band(g, bar_context=NO_CTX, **GUARD)[0] >= 24
+
+
+def test_stroke_guard_solid_rules_unchanged():
+    g = np.full((H, W), 255, np.uint8)
+    g[:, 0:4] = 0
+    g[:, 196:200] = 0
+    g[:, 180:184] = 0
+    g[20:220, 30:160] = 0
+    assert column_text_band(g, **GUARD) == column_text_band(g, inner_bar_span=True)
+
+
+def test_strip_column_rules_passes_context():
+    from open_guji_cv.impl.keben.column import strip_column_rules
+    g = np.full((3 * H, W), 255, np.uint8)
+    g[H:2 * H] = _he_slab()
+    a = strip_column_rules(g, inner_bar_span=True)
+    b = strip_column_rules(g, **GUARD)
+    assert (a[H:2 * H, 15:30] < 128).sum() == 0                      # 现行抹掉亻
+    assert (b[H:2 * H, 15:30] < 128).sum() > 500                      # 开 stroke_guard 留着
