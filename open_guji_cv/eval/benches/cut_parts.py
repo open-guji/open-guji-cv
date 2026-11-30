@@ -104,7 +104,7 @@ def _frame_score(bench_id: str, shard: str, junk_tol: float | None):
 _P_FRAME, _P_INK, _P_BAND = _plan_from("cut-frame"), _plan_from("shrink-ink"), _plan_from("band-ink")
 _GOLD2 = {k: v for k, v in C.GOLD.items() if v.endswith(("/shiji", "/qtw", "/mbj"))}       # 三个小分片：史記、全唐文、朱楓林集（11-29）
 
-_GOLD_F = {k: v for k, v in C.GOLD.items() if v.endswith(("/shiji", "/qtw", "/mbj", "/hanshu"))}   # cut-frame 另有汉书（11-29）
+_GOLD_F = dict(C.GOLD)   # cut-frame 六书全有：另有汉书、脉经、殿本（11-29，0.4.1）
 
 register(BenchSpec(
     id="cut-2e-frame", title="2e 字框压缩·列首列尾紧框（不带框线、不切笔；2c 的结果）", steps=("column_end", "cell_shrink"),
