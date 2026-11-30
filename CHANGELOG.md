@@ -5,6 +5,10 @@
 
 ## [未发版]
 
+## [0.10.7] - 测试中
+
+- PATCH（patch 线，从 main v0.10.6 切、只摘 #2269 的 910cdb95＋d3909e9e；code_equiv 已登、指纹不变；CV3，CV0 定）：`groups.near_registry` 书配置 `glyph_near.groups.<组>.ref` 指的组登记表里没有时，改报 `UnknownGroupRef`（仍是 KeyError），写清书、书配置组、ref、登记表路径和改法；`check_methods`／`resolve`／`expand` 三处读口都查。起因 bench read-3b-near／read-3e-vis 在史記上因 bench.json 引用已移出的 `p:之矣` 而崩（数据已由 dataset #201 修）。
+
 ## [0.10.6] - 2026-11-30
 
 - PATCH（测试）：`test_group_pages_picks_most_group_cells_deterministically` 补 `_pinned_pages`（#2257）；摘自 dev 的 patch 线，只摘 #2255、#2257、#2259、#2263、#2264，不摘 #2253、#2260（MINOR）。
