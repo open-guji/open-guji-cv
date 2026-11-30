@@ -760,6 +760,32 @@ ALT_CUT_REV = 2
 
 
 ALT_NOJZ_FLAG = "alt_nojz：不认雙行小注的备选（列里认出的小注段按大字格切），下游按列挑"
+COL_SLOTS_FLAG = "col_slots：正文格数按逐列字数表"
+COL_SLOTS_UNFIT_FLAG = "col_slots_unfit：逐列字数表的格数切不出来，照册的格数切"
+COL_SLOTS_REJECT_FLAG = "col_slots_rejected：逐列字数表说多一格，图上没有叠着两个字的格，没套"
+#: `col_slots` 图像复核：并格那格（或上下邻格）的墨高 ≥ 本列正文格墨高中位数的这么多倍，才认「叠着两个字」。
+#: 脉经第 2 册 11 列真并格 1.11–1.50，列末并排小字（73:11「千金」）0.80。
+COL_SLOTS_STACK_INK = 1.05
+#: 量墨高时一行要有这么多（占字带宽）的墨才算有墨——界行残段一行只有两三个像素，不算
+COL_SLOTS_ROW_INK = 0.04
+
+
+def _stacked_near(img, cells, at: int, content_x, ink_threshold: int = 128) -> bool:
+    """正文格里第 `at` 格（1 起，按自上而下的字格数）或它的上下邻格，墨高是否明显高过本列一般的字。"""
+    import numpy as np
+    g = img if img.ndim == 2 else img.mean(axis=2)
+    x0, x1 = (int(content_x[0]), int(round(content_x[1]))) if content_x else (0, g.shape[1])
+    ch = sorted((c for c in cells if c.kind == "char"), key=lambda c: c.y0)
+    hs = []
+    for c in ch:
+        rows = np.nonzero((g[max(0, int(c.y0)):int(round(c.y1)), x0:x1] < ink_threshold).sum(axis=1)
+                          >= COL_SLOTS_ROW_INK * max(1, x1 - x0))[0]
+        hs.append(float(rows[-1] - rows[0] + 1) if len(rows) else 0.0)
+    if not hs:
+        return False
+    med = float(np.median(hs))
+    near = hs[max(0, at - 2):at + 1]
+    return bool(near) and med > 0 and max(near) >= COL_SLOTS_STACK_INK * med
 ALT_CUTS_FLAG = "alt_cuts：按备选格线表切的备选（如 YOLO 字框定的格线），下游按列挑"
 ALT_CELLS_FLAG = "alt_cells：备选格线表里整列写定的格（YOLO 框字＋小注分类器），下游按列挑"
 
@@ -1193,6 +1219,18 @@ class RowSegmentParams(BaseModel):
     #: 裁图走职名列逐格裁法，配 `cell_shrink.manual_ink_fit`），列图高与表的 `col_h` 差过 `LAYOUT_CUTS_H_TOL` 不套。
     alt_cuts: str = ""
     alt_cuts_fingerprint: str = ""       # alt_cuts 表内容 sha，开着时自动填
+    #: **逐列字数表**（2026-11-30 脉经 Q2，CV2）：逐列格数表（jsonl，行 `{vol, page, col, n}`，可带 `uniform: false`）的路径
+    #: （相对工作区，或 `corpus/…`）。表里有的列，主切法的正文格数取表的 `n`，不取册的 `chars_per_line`（同人裁逐列字数
+    #: `n_body_slots` 一条路；本列有任何人裁的不套）。起因：脉经每列实际 19–22 字，按 20 格硬切，21 字列后半列每格错半字、
+    #: 末格并两字，19 字列劈字，第 2 册 39 列要人钉。表由 `scripts/ref_col_slots.py` 出：拿上一遍产物的识字候选与参校本
+    #: 逐页对位，数每列落了几个参校字；只收「格数与字数不等、列里有读不上的格、两头列首都对上」的纯正文列。
+    #: 套表前过图像复核：表说比册多一格、行里带 `at`（并了两字的是第几格）时，按册的格数切出来那格或上下邻格的墨高要
+    #: 明显高过本列一般的字（`COL_SLOTS_STACK_INK`），否则不套（列末并排两个小字的小注，参校本数成两个字），
+    #: 打旗 `col_slots_rejected`。`uniform: false` 的行 DP 等距先验放宽（同人裁 `uniform`）。
+    #: 套了的列打旗 `col_slots`。
+    #: 空＝关（缺省，不进参数 dump）；表内容 sha 自动填进 `col_slots_fingerprint`。
+    col_slots: str = ""
+    col_slots_fingerprint: str = ""      # col_slots 表内容 sha，开着时自动填
     #: 表里带 `cells`（整列写定，格式同 manual-cells 的 `expected.cells`）的行出的备选，**顶掉** `alt_nojz` 那份（一列只有一份备选）。
     #: False（缺省，不进参数 dump）＝本列已有 alt_nojz 备选就不出。
     alt_cells_first: bool = False
@@ -1235,6 +1273,19 @@ class RowSegmentParams(BaseModel):
                 import hashlib
                 _FP_CACHE[key] = hashlib.sha256(p.read_bytes()).hexdigest()[:16]
             object.__setattr__(self, "layout_fingerprint", _FP_CACHE[key])
+        return self
+
+    @model_validator(mode="after")
+    def _fill_col_slots_fingerprint(self):
+        if self.col_slots and not self.col_slots_fingerprint:
+            p = _layout_path(self.col_slots)
+            if not p.exists():
+                raise ValueError(f"col_slots 开着但表不存在：{p}（先跑 scripts/ref_col_slots.py）")
+            key = ("col_slots",) + _sig(p)
+            if key not in _FP_CACHE:
+                import hashlib
+                _FP_CACHE[key] = hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+            object.__setattr__(self, "col_slots_fingerprint", _FP_CACHE[key])
         return self
 
     @model_validator(mode="after")
@@ -1319,6 +1370,9 @@ class RowSegmentParams(BaseModel):
             if not self.alt_cuts:
                 d.pop("alt_cuts", None)
                 d.pop("alt_cuts_fingerprint", None)
+            if not self.col_slots:
+                d.pop("col_slots", None)
+                d.pop("col_slots_fingerprint", None)
             if not self.alt_cells_first:
                 d.pop("alt_cells_first", None)
             if not self.alt_cut:
@@ -1557,6 +1611,7 @@ class RowSegmentStep(Step):
         else:
             layout = load_layout(p.layout_prior, ctx.book.id) if p.layout_prior else {}
         alt_cuts_tab = load_layout(p.alt_cuts, ctx.book.id) if p.alt_cuts else {}
+        col_slots_tab = load_layout(p.col_slots, ctx.book.id) if p.col_slots else {}
         if p.layout_prior and not layout and not _ref_declared(ctx.book):
             # 表在、开关开着，表里却一行本册都没有：多半是新册没生成表（殿本 vol11–20 首跑就这样悄悄当关，
             # 逐格全对 94.7% vs 带表 100%）。宁可拦下，不悄悄退回无先验。
@@ -1611,6 +1666,15 @@ class RowSegmentStep(Step):
             slot_override = book_slots.get((page, gc.col))
             if slot_override is not None:
                 n_body_col = slot_override.n_slots
+            # 逐列字数表（`col_slots`）：没有人裁逐列字数的列按表的格数切；本列带别的人裁（钉线、强制正文／小注等）也不套
+            auto_slots = None
+            n_body_plain = n_body_col
+            if slot_override is None and col_slots_tab:
+                row_cs = col_slots_tab.get((page, gc.col))
+                n_cs = row_cs.get("n") if row_cs else None
+                if isinstance(n_cs, int) and n_cs > 0 and not ov.column(page, gc.col).blocks_layout:
+                    auto_slots = row_cs
+                    n_body_col = n_cs
             col_resolved = {slot: kind for (pg, col, slot), kind in book_resolved.items()
                             if pg == page and col == gc.col}
             # 带任何人裁（逐列字数、切点、钉线、强制正文/小注）的列：人裁都按格号记，下面三个结构先验
@@ -1709,8 +1773,8 @@ class RowSegmentStep(Step):
                     **({"jiazhu_span_t": p.jiazhu_span_t} if p.jiazhu_span_t != 0.75 else {}),
                     **({"jiazhu_edge_trim": p.jiazhu_edge_trim} if p.jiazhu_edge_trim else {}),
                     **({"jiazhu_pair_check": True} if jiazhu_pair_check else {}),
-                    **({} if slot_override is None or slot_override.uniform
-                       else {"lam": NONUNIFORM_LAM}))
+                    **({"lam": NONUNIFORM_LAM} if (slot_override is not None and not slot_override.uniform)
+                       or (auto_slots is not None and auto_slots.get("uniform") is False) else {}))
                 if res is not None and not final:
                     res._explore = (n_body, alt, grid, bounds)     # 试切的参数，_finalize 照着重切
                 return res
@@ -1753,6 +1817,23 @@ class RowSegmentStep(Step):
             # 人定格线：照线切，不跑 DP、不比候选格网（下面整段候选挑选跳过）
             r = _seg(n_body_col) if lay_cuts is None else _seg(n_body_col, bounds=lay_cuts)
             prior_flags: list[str] = []
+            if auto_slots is not None and r is None and lay_cuts is None:
+                # 表的格数 DP 切不出来（格数与列高配不上）：退回册的格数，不让表把一列切丢
+                prior_flags.append(f"{COL_SLOTS_UNFIT_FLAG}（表 {n_body_col} 格）")
+                r, n_body_col, auto_slots = _seg(n_body_plain), n_body_plain, None
+                base = dict(base, n_body_slots=n_body_col)
+            if auto_slots is not None:
+                # 图像复核：表只是提议。表说比册多一格（有一格并了两字）时，按册的格数切出来，表点名的那格（`at`）或上下邻格
+                # 的墨高应当明显高过本列一般的字（两个字叠在一格里）；都不高，多半是列末并排的两个小字（小注「千金」之类，
+                # 参校本数成两个字，横着切不开）——不套，照册的格数切，打旗留痕
+                r_plain = (_seg(n_body_plain) if lay_cuts is None and r is not None and n_body_col > n_body_plain
+                           and isinstance(auto_slots.get("at"), int) else None)
+                if r_plain is not None and not _stacked_near(img, r_plain.cells, auto_slots["at"], gc.content_x, p.ink_threshold):
+                    prior_flags.append(f"{COL_SLOTS_REJECT_FLAG}（表 {n_body_col} 格）")
+                    r, n_body_col, auto_slots = r_plain, n_body_plain, None
+                    base = dict(base, n_body_slots=n_body_col)
+                else:
+                    prior_flags.append(f"{COL_SLOTS_FLAG}（{n_body_col} 格）")
             if lay is not None and lay.get("cuts") is not None:
                 prior_flags.append("layout_cuts：格线按表" if lay_cuts is not None
                                    else "layout_cuts_stale：表的格线与列图高或格号对不上，没套")
