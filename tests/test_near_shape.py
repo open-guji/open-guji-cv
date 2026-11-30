@@ -122,10 +122,14 @@ def test_products_and_param_hash_unchanged_when_off():
     assert "near_shape" not in rec.model_dump(mode="json")
     assert MatchRec(id="a:1:1:1", slot=1, verdict="diff",
                     near_shape={"winner": None}).model_dump()["near_shape"] == {"winner": None}
-    p = GlyphMatchParams(db_path="x", db_fingerprint="y")
-    assert "near_shape" not in p.model_dump(mode="json")
-    assert "near_shape" in GlyphMatchParams(db_path="x", db_fingerprint="y",
-                                            near_shape=True).model_dump(mode="json")
+    H = {"hash": True}
+    # 2026-11-30 起缺省开；显式关（None／false＝旧缺省）不进参数指纹，与改缺省前逐位相同
+    assert GlyphMatchParams(db_path="x", db_fingerprint="y").near_shape is True
+    for off in (None, False):
+        p = GlyphMatchParams(db_path="x", db_fingerprint="y", near_shape=off)
+        assert "near_shape" not in p.model_dump(mode="json", context=H)
+        assert type(p)(**p.model_dump()).near_shape is off   # 普通 dump 保留显式关，重建参数不落回新缺省
+    assert "near_shape" in GlyphMatchParams(db_path="x", db_fingerprint="y").model_dump(mode="json", context=H)
     assert NearShapeConfig.from_any(None) is None and NearShapeConfig.from_any(False) is None
     assert NearShapeConfig.from_any({"tau": 0.9}).tau == 0.9
     # allow_guarded 已删（2026-10-24）：旧 yaml 的键读进来被忽略，不报错

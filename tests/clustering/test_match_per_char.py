@@ -41,8 +41,14 @@ def test_top_char_gets_its_own_cap():
 
 def test_params_default_out_of_dump_and_applied():
     from open_guji_cv.steps.glyph_match import GlyphMatchParams, _with_knn_cap
-    d = GlyphMatchParams(db_path="x.db", db_fingerprint="fp").model_dump()
-    assert "knn_per_char" not in d and "knn_per_char_top" not in d
+    H = {"hash": True}
+    # 2026-11-30 起缺省 3／10（三书书级值转缺省）；显式写 0（旧缺省）不进参数指纹，与改缺省前逐位相同
+    d = GlyphMatchParams(db_path="x.db", db_fingerprint="fp").model_dump(context=H)
+    assert d["knn_per_char"] == 3 and d["knn_per_char_top"] == 10
+    off = GlyphMatchParams(db_path="x.db", db_fingerprint="fp", knn_per_char=0, knn_per_char_top=0)
+    assert "knn_per_char" not in off.model_dump(context=H) and "knn_per_char_top" not in off.model_dump(context=H)
+    assert off.model_dump()["knn_per_char"] == 0           # 普通 dump 保留显式 0，重建参数不落回新缺省
+    assert type(off)(**off.model_dump()).knn_per_char == 0
     d = GlyphMatchParams(db_path="x.db", db_fingerprint="fp", knn_per_char=2, knn_per_char_top=5).model_dump()
     assert d["knn_per_char"] == 2 and d["knn_per_char_top"] == 5
     base = GlyphMatcher(k=10)
