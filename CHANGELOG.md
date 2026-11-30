@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-30，CV2，Sheldon 经 CV0 定，缺省关）：`row_segment.jiazhu_pair_check`——雙行小注段里左右结构大字（两半通格高、中段无白带、笔画宽≥本列正文大字 0.81）摘出来按整格切（`jiazhu_split.whole_char_cells`）。脉经第 2 册整册主切改对 6 处、0 误判，定字待审不变。row_segment、row_boundaries、jiazhu_split 登 code_equiv（脉经 5 页逐字节同）。
 - PATCH：`cell_shrink.ink_trim` 按字形条件浅修字框（框边孤立墨点不算字、边上没墨才收，缺省留 2px；只改 bbox_page），缺省关不进 dump，code_equiv 登记（史記 42、汉书 02/26 逐字节同）；`cut-2e-ink` 登记汉书。
 - MINOR（11-30，CV4，Sheldon 经 CV0 定「修 4c 漏检被压格」；缺省关、指纹经 code_equiv 登记）：`seed_admit.occluded_seal_noise_off`（书级，缺省关、关时不进参数 dump，同步进 `cell_state` 的 SEED_FIELDS）：大印框内背景干净的格不再被放过、一律算遮挡。殿本 vol01 小标注集（dataset decide-bench/cell-state 0.2.0，Sheldon 11-29 标）人认「压」的格里机器判 occluded 47/52→52/52（漏的 5 格都是 p1 大印框内噪点密度 1.9–3.8），char_decide 翻转 0，放错字不变；vol01 里受影响的只有 p1 共 10 格。评测：`cell_state_metrics` 读 0.2.0 人标格（按页号＋原图框 IoU 绑格），新增 `c4_h_*` 分层指标。
 - PATCH（11-30，CV2；缺省关，指纹不变：column_end／impl.keben.column／cell_shrink／clustering.extractor 四个新哈希登 code_equiv，朱楓林集 13–14 页、汉书 27 页逐字节同 dev）：朱楓林集列首尾字粘版框四个书级开关——2e `cell_shrink.frame_band_dense`、`frame_line_tail_all`，2c `column_end.e_fringe_max`、`b_margin`（只管列首）。朱楓林集 cut-2e-frame（cut-frame 0.5.0）0.810→0.921、切笔 5→0，好转 9、变坏 0（含旧金标错 4 格，dataset #173 已改）。`doc/2-切字/步骤与产物.md` 重生成。manager 全套：GM2 待跑。
