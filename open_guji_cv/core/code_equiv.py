@@ -3874,6 +3874,11 @@ ENTRIES: tuple[Equiv, ...] = (
           new='c7d322b262fcf40295d37e5143fba5017fa6d85bb2adbde3d9da3b3949e60eeb',
           old='fbced2adde554dc77ac3bbbf4b481b7a79356a0d2f5a9b1eaa4a8fcdaabf2746',
           evidence="同上：合算里只有 groups/methods.py 变（CtxOnline 多传 l2_unavailable）；glyph_match 的 5a 各段不走文意，stages_sha 取值与改前一致；对 origin/dev，2026-11-30（CV4）"),
+    # cv_root（#2263）：groups.ids_online 等改调 cv_root()，没设 GUJI_CV_ROOT 时与旧写法同值；stages 合算指纹随之换回旧值
+    Equiv(module='composite:open_guji_cv.steps.glyph_stages+open_guji_cv.clustering.near_route+open_guji_cv.groups.shape_stage+open_guji_cv.groups.methods+open_guji_cv.groups.ids_online+open_guji_cv.groups.registry',
+          new='9dfaff73fede6c0b74ab9de550abd53945a88c90b106708c7a902f414e3b88e1',
+          old='fbced2adde554dc77ac3bbbf4b481b7a79356a0d2f5a9b1eaa4a8fcdaabf2746',
+          evidence='cv_root(#2263)：ids_online 等只把仓根写法改调 cv_root()，没设 GUJI_CV_ROOT 时取值与旧写法同；stages 产物逐字节不变（按构造成立，tests/test_cv_root.py）'),
 )
 
 
