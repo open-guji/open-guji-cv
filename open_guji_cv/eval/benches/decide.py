@@ -118,8 +118,8 @@ def run(ctx: BenchCtx) -> Path:
     layer = ctx.args.get("layer", "frozen")
     if ctx.args.get("set") == ROUGH:
         return _run_rough(ctx)
-    if ctx.params:
-        raise NotImplementedError("small／large 的 A/B 还没接（只有 --set rough 支持 params）；run 只跑现行")
+    if ctx.params and (layer != "frozen" or d4_on(ctx)):
+        raise NotImplementedError("params 只接 frozen 层的 small／large（不含 d4 对照）；dyn 层与 d4 对照 run 只跑现行")
     if layer == "dyn":
         ds = Path(ctx.res["dataset"]) / "decide-bench"
         shards = [ds / s for s in SETS if (ds / s / "bench.yaml").exists()]
@@ -140,6 +140,10 @@ def run(ctx: BenchCtx) -> Path:
            "--work", str(ctx.work), "--name", "bench", "--books", ",".join(vols), "--no-warm-check", "--guji", _guji()]
     if ctx.args.get("group_pages"):          # decide-groups：只跑组内格最多的 N 页（抽样，压耗时）
         cmd += ["--group-pages", str(int(ctx.args["group_pages"]))]
+    if ctx.params:     # ab 的 B 臂：只跑加了参数的变体（A 臂是另一次不带 params 的 run），产物当 A 打分
+        _call(cmd + ["--params", json.dumps(ctx.params), "--b-only"], ctx, "run.log")
+        _group_check(ctx, vols)
+        return ctx.work / "bench-A.jsonl"
     d4 = _d4(ctx)
     if d4 == "compare":     # P＝参照（全本地现算），Q＝现役（缺省读 3b）；打分、人裁核对都按现役 Q
         _call(cmd + ["--params-a", json.dumps(D4_REF_PARAMS), "--params", "{}"], ctx, "run.log", _d4_env(ctx))
@@ -148,6 +152,10 @@ def run(ctx: BenchCtx) -> Path:
     _call(cmd, ctx, "run.log", _d4_env(ctx) if d4 else None)
     _group_check(ctx, vols)
     return ctx.work / "bench-A.jsonl"
+
+
+def d4_on(ctx: BenchCtx) -> bool:
+    return bool(_d4(ctx))
 
 
 def _group_check(ctx: BenchCtx, vols: list[str], variant: str = "A") -> None:
