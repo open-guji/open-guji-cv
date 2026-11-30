@@ -176,7 +176,7 @@ def _spec(g: str):
 def _ctx_out(v: GroupVerdict) -> GroupVerdict:
     """文意类方法的留痕口径（沿用旧 `ctx` 解法）：via 记 `ctx:<后端>`，extra 只留命中的规则。"""
     keep = {k: v.extra[k] for k in ("rules", "ctx_drift", "other_conf", "strong", "runs", "p", "gap", "top",
-                                     "llm_model", "llm_conf", "cached", "tok", "l2_top", "panel", "ask")
+                                     "llm_model", "llm_conf", "cached", "tok", "l2_top", "panel", "ask", "l2_unavailable")
             if v.extra.get(k) not in (None, [], "")}
     return GroupVerdict(v.char, conf=v.conf, why=v.why, via=f"ctx:{v.via}" if v.via else "ctx", extra=keep)
 
@@ -302,6 +302,8 @@ class CtxOnline(Method):
         v = ctx_llm.judge(inp.group, o["system"], o["ver"], inp.left or "", inp.right or "", inp.members,
                           model=cfg.l3_model, effort=cfg.l3_effort, cache=cache, cell=inp.cell_id,
                           panel=_panel_of(cfg, inp.group), ref=inp.ref)
+        if prev.why == "abstain:no_encoder":      # L2 编码器没加载上：别让在线层的理由盖掉，评测按它计数
+            v.extra["l2_unavailable"] = True
         top = prev.extra.get("top")
         if top:
             v.extra["l2_top"] = top
