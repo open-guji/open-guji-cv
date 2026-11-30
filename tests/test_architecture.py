@@ -91,7 +91,7 @@ ALLOWED_UPWARD: frozenset[str] = frozenset({
 SIDE_PIPELINE = "pipeline"
 SIDE_MANAGER = "manager"
 PIPELINE_PKGS: frozenset[str] = frozenset({
-    "errors", "variants", "variant_ledger", "gloss", "detectors", "ocr", "hanzi", "pair_kind",
+    "errors", "cv_root", "variants", "variant_ledger", "gloss", "detectors", "ocr", "hanzi", "pair_kind",
     "core", "products", "utils", "seg", "strokes", "impl", "clustering", "pagetype_model", "groups",
     "gates", "steps", "shadow", "api", "__main__", "preflight",
     # 拆分 P6（2026-11-04）：manager 一侧已全部搬去 guji-manager，下面这些包里留下的都是 pipeline——
