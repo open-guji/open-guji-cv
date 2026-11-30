@@ -128,11 +128,20 @@ MODEL_JUDGMENT_SOURCES = frozenset({"vision", "llm", "knn_infer", "auto"})
 #: 这 9 个批次（按批次名 `~` 前的部分认）是人授意的重写／重绑，字是人定的，算 human；其余 `actor="model"` 算 ai。
 #: 以后新写的事件在 `payload.level` 里写明级别（human／ai），不再靠批次名。与 guji-manager `feedback.levels`、
 #: 中心库 `events.level` 虚拟列（guji-workspace-data#37）是同一张表，改要三处一起改。
+#: **冻结（2026-11-30，用户定）**：不再增项；新批次一律在事件里声明 `payload.level`。表里与同类批次口径不一致的存量
+#: （如 r80/r75/r79/r77-刻形 判 ai 而 r79-v01／r77-重绑 判 human）保持原样。
 HUMAN_MODEL_BATCHES = frozenset({
     "H-mojibake-fix-20260927", "r74-v01", "r77-重绑", "r79-v01", "SJ-ry-rebind-1120", "SJ-sheldon-1123",
     "SJ-L1取消归一-human24", "SJ-v02-rebind-1124", "SJ-歲暫歸一-1125",
 })
 EVENT_LEVELS = ("human", "ai")
+
+#: 2026-11-30（用户定，C1 来源三字段清理）：批次名（`~` 之前的部分）以这些前缀开头的事件，`event_level` 一律判 `ai`。
+#: 来由：这四族共 402 条的 reviewer／by／voter 全是 AI 名、没有任何真人账号，却被 `cellvotes write` 标成 human，用户 11-30 定改判 ai。
+#: **冻结，只收历史**，新批次一律靠写入点声明 `payload.level`，不往这里加。位置：在「`payload.source` 属模型判断来源→None」之后、
+#: 读 `payload.level` 之前（lac／pua 显式写了 level=human，不先于它改不了）。与 manager `feedback/levels.py`、
+#: 中心库 `events.level` 虚拟列（guji-workspace-data d1/migrations/2026-11-30-events-level-batch-override.sql）三处同表。
+LEVEL_BATCH_OVERRIDES = ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "SJ-pua-1129-")
 
 #: 2026-11-29（清理审计第 5 步，用户定「人裁>AI>pipeline」缺省生效）：这些批次的 AI 事件**有意**改正更早的人裁（复审、归一、改锚、重做），
 #: `human_chars` 的「AI 不压人裁」规则对它们放行（等同 `payload.override_human=true`）。按批次名 `~` 前的部分认：前缀 `AI_OVERRIDE_BATCH_PREFIXES`，
@@ -158,6 +167,9 @@ def ai_may_override_human(e) -> bool:
 PROVENANCE_LEVELS = ("human", "ai", "machine")
 PROVENANCE_CHANNELS = ("console", "web_vote", "opinion", "script", "llm", "vision")
 PROVENANCE_FIELDS = ("level", "by", "channel")
+#: 严格模式（`GUJI_PROVENANCE_STRICT`）只管这些 `payload.v` 的定字类 confirm；批次名以这些后缀结尾的（u_migrate 抄件、rebase 换算件）豁免。
+STRICT_PROVENANCE_VERBS = frozenset({"confirm", "seg_defect", "not_a_char", "damaged", "figure"})
+STRICT_EXEMPT_BATCH_SUFFIXES = ("~u", "~r")
 
 _log = logging.getLogger(__name__)
 
@@ -169,15 +181,31 @@ def is_ruling_event(e) -> bool:
     return getattr(e, "kind", None) == "confirm" and getattr(t, "unit", None) == "cell"
 
 
+def is_ai_by(by) -> bool:
+    """`payload.by` 是不是 AI 名。**这是命名约定，不是白名单**：AI 的 `by` 一律用 `claude-…` 或 `*-AI`（`anon:…-AI` 同理），
+    人的账号（email、`member:…`、控制台登录名）不得带这些特征，否则会被当成 AI。
+
+    判据（小写后）：含 `claude`；或以 `-ai` 结尾；或恰等于 `model`；或以 `anon:` 开头且以 `-ai` 结尾（已被前一条覆盖，写出来是为了读得懂）。
+    空／None 返回 False。纯函数，manager `feedback/levels.py` 有同名同逻辑镜像，改要两处一起改。"""
+    if not by:
+        return False
+    s = str(by).strip().lower()
+    if not s:
+        return False
+    return "claude" in s or s.endswith("-ai") or s == "model" or (s.startswith("anon:") and s.endswith("-ai"))
+
+
 def provenance(level: str, by: str, channel: str) -> dict:
     """裁定事件来源三字段（并进 `payload`）。取值不合法 ValueError。与 guji-manager `feedback.levels.provenance` 同口径，
-    脚本写 confirm 时用它，不要自己拼。"""
+    脚本写 confirm 时用它，不要自己拼。`level=human` 时 `by` 必须是点按钮的人的账号，不能是 AI 名（`is_ai_by`）。"""
     if level not in PROVENANCE_LEVELS:
         raise ValueError(f"payload.level 须是 {PROVENANCE_LEVELS} 之一，拿到 {level!r}")
     if channel not in PROVENANCE_CHANNELS:
         raise ValueError(f"payload.channel 须是 {PROVENANCE_CHANNELS} 之一，拿到 {channel!r}")
     if not by or not str(by).strip():
         raise ValueError("payload.by 不能为空：写人的账号、模型名或脚本名")
+    if level == "human" and is_ai_by(by):
+        raise ValueError(f"level=human 时 by 必须是点按钮的人的账号，不能是 AI 名：{by!r}（AI 自己写入的用 level=ai）")
     return {"level": level, "by": str(by), "channel": channel}
 
 
@@ -205,6 +233,8 @@ def event_level(e) -> str | None:
     p = getattr(e, "payload", None) or {}
     if p.get("source") in MODEL_JUDGMENT_SOURCES:
         return None
+    if str(getattr(e, "batch", "") or "").split("~", 1)[0].startswith(LEVEL_BATCH_OVERRIDES):   # 批次覆盖表（冻结）
+        return "ai"
     lv = p.get("level")
     if lv in EVENT_LEVELS:
         return lv
@@ -405,6 +435,7 @@ class EventLog:
             detail = "; ".join(f"{eid}: {f}={v!r}" for eid, f, v in bad)
             raise BadRequest(f"字形字段不合法（不是单字，也不是合法多码位），拒绝写入：{detail}")
         self._warn_provenance(events)
+        self._strict_provenance(events)
         gate = self._rev_gate()  # 换图源（GUJI-748 §六）：切过的册，锚里页表 rev 不符的事件不许写
         stale = [e for e in events if not gate.admits(e.kind, _target_dict(e.target))]
         if stale:
@@ -455,6 +486,30 @@ class EventLog:
         _log.warning("裁定事件缺来源字段 %s：%d 条（批次 %s%s）。新写的 confirm 请在 payload 写明 level／by／channel，"
                      "见 doc/formats/裁定事件规范.md §4.1", "／".join(fields), len(lack), "、".join(batches[:3]),
                      "…" if len(batches) > 3 else "")
+
+    def _strict_provenance(self, events: list[Event]) -> None:
+        """严格模式（环境变量 `GUJI_PROVENANCE_STRICT` 设为 1/true/yes/on；**缺省关＝只告警，行为同改前**）：
+        定字类 confirm（`target.unit=cell`、`payload.v` 属 `STRICT_PROVENANCE_VERBS`）缺 `level／by／channel`、取值非法、
+        或 `level=human` 而 `by` 是 AI 名 → `ValueError`，列出事件 id 与缺什么。批次名以 `~u`（u_migrate 的抄件）或 `~r`
+        （rebase 的换算件）结尾的不拒：它们复制原 payload，存量 98% 没有三字段。"""
+        if os.environ.get("GUJI_PROVENANCE_STRICT", "").strip().lower() not in ("1", "true", "yes", "on"):
+            return
+        bad: list[str] = []
+        for e in events:
+            if not is_ruling_event(e) or (e.payload or {}).get("v") not in STRICT_PROVENANCE_VERBS:
+                continue
+            if str(e.batch or "").endswith(STRICT_EXEMPT_BATCH_SUFFIXES):
+                continue
+            p = e.payload or {}
+            miss = missing_provenance(e)
+            if not miss and p.get("level") == "human" and is_ai_by(p.get("by")):
+                miss = [f"by（level=human 而 by={p.get('by')!r} 是 AI 名）"]
+            if miss:
+                bad.append(f"{e.id}（缺/非法 {'、'.join(miss)}）")
+        if bad:
+            raise ValueError(f"GUJI_PROVENANCE_STRICT 已开，{len(bad)} 条裁定事件来源三字段不合格，拒绝写入："
+                             + "；".join(bad[:10]) + ("…" if len(bad) > 10 else "")
+                             + "。见 doc/formats/裁定事件规范.md §4.1，用 `provenance()` 生成")
 
     def compact(self, batch: str, dry_run: bool = False) -> dict:
         """同一 target.key 的重复裁决只留**最后一条**（用户 2026-09-16）。
