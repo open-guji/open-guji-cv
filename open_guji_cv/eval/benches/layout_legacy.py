@@ -95,7 +95,7 @@ def _gold_pt_items(gold: Path, book: str, vols=None) -> list[dict]:
             continue
         out.append({"book": vol, "page": str(a["page"]), "page_type": it["expected"]["page_type"],
                     "label_origin": it.get("label_origin", "human"), "note": (it.get("input") or {}).get("note"),
-                    "sha256": a.get("sha256")})
+                    "sha256": a.get("sha256"), "human_type": it["expected"].get("human_type")})
     return out
 
 
@@ -141,6 +141,14 @@ def run_pagetype(ctx: BenchCtx) -> Path:
     return _run_layout(ctx, plan_pt(Path(ctx.res["gold"]), ctx.book, ctx.vols))
 
 
+def _flat_page(p: Path) -> bool:
+    """整页近乎纯色、没有字也没有界行（亮度标准差低于出口闸的 `NO_FRAME_FLAT_STD`）＝空白页。"""
+    import cv2
+    from ...gates.border_detect_gate import _no_frame
+    g = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
+    return g is not None and _no_frame(g)
+
+
 def score_pagetype_prod(ctx: BenchCtx, pred: Path) -> BenchResult:
     """非殿本：读现跑的闸产物里的页型／策略，对金标 `items.jsonl`。原图 sha256 与金标不符的页不评（标的不是这张图）。"""
     from .. import layout_bench as lb
@@ -148,23 +156,27 @@ def score_pagetype_prod(ctx: BenchCtx, pred: Path) -> BenchResult:
     from ...clustering.pagetype_eval import evaluate
     from ...core.book import load_book
     rows = _gold_pt_items(ctx.res["gold"], ctx.book, ctx.vols)
-    gold, got, missing, sha_bad, books = [], {}, [], [], {}
+    gold, got, missing, sha_bad, books, blank_skipped = [], {}, [], [], {}, []
     with _ws(ctx):
         for r in rows:
             g = PageTypeLabel(book=r["book"], page=r["page"], page_type=r["page_type"],
                               label_origin=r["label_origin"], note=r["note"])
+            if r["book"] not in books:
+                books[r["book"]] = load_book(r["book"])
             if r.get("sha256"):
-                if r["book"] not in books:
-                    books[r["book"]] = load_book(r["book"])
                 p = books[r["book"]].raw_path(int(r["page"]))
                 if p.exists() and hashlib.sha256(p.read_bytes()).hexdigest() != r["sha256"]:
                     sha_bad.append(g.key)
                     continue
-            gold.append(g)
             d = lb.pred_doc(pred / "products", r["book"], int(r["page"]))
             if d is None or not d.get("policy"):
+                gold.append(g)
                 missing.append(g.key)
                 continue
+            if r.get("human_type") == "blank" and d["policy"] == "skip" and _flat_page(books[r["book"]].raw_path(int(r["page"]))):
+                blank_skipped.append(g.key)        # 整页纯白、无界行＝空白页（Sheldon 11-29 口径），闸按无框封里跳过：没有字可丢，不算该切却跳过
+                continue
+            gold.append(g)
             got[g.key] = (d.get("page_type") or "body", d["policy"])
     if not got:
         return _fail("page-type", ctx, f"金标页都没有闸产物：{missing[:5]}")
@@ -174,7 +186,7 @@ def score_pagetype_prod(ctx: BenchCtx, pred: Path) -> BenchResult:
               "pred": (got.get(g.key) or (None,))[0]} for g in gold]
     m = {"policy_accuracy": rep["policy_accuracy"], "lost_pages": rep["lost_pages"], "lost_rate": rep["lost_rate"],
          "junk_pages": rep["junk_pages"], "skip_recall": rep["skip_recall"], "pages": rep["n_pages"],
-         "pages_no_image": len(missing), "pages_sha_mismatch": len(sha_bad),
+         "pages_no_image": len(missing), "pages_sha_mismatch": len(sha_bad), "blank_skipped": len(blank_skipped),
          "wrong_skip": rep["wrong_skip"], "wrong_keep": rep["wrong_keep"]}
     return BenchResult("page-type", ctx.book, ctx.vols, m, "policy_accuracy", items=items, n=len(items))
 
