@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（缺省关、code_equiv 已登、指纹不变；CV4 11-30，CV2 报）：`seed_admit.alt_slot_guard`——备选列格号与主切法同一物理位置错位（按 y 配对、比 slot）的列不挑备选。脉经第 2 册 2:23:10、2:10:6 备选表顶格多一格／小注劈格，整列 id 错一格、match_ref 照放，39 格静默错放；书层先开。
 - PATCH 3a 摘自证认册旧名（#2251）：`match._cell_parts` 加可选 `amap`，`GlyphMatcher._same_cell_rows` 与 `CnnCandidates._real_index` 按册 yaml `aliases`（`core.volume_alias`）把库里挂旧名的刻例（`vol01:…`、`v2:bxgb:…`）认作改名后的同一册。修册改名后整册自证放行（殿本 01 用 g24 重跑 3a，24396 格里 12644 格命中本格自己）。没写 aliases 的书逐位不变，已登记 code_equiv。
 - MINOR（待用户点头，随下一个 MINOR 发，不单发 PATCH；code_equiv 已登、未写键的书指纹不变；CV2，CV0 定）：`row_segment.blank_column_grid` 转缺省开。只在弹性 DP 无解的空栏列起作用；没写、写 false 的书参数哈希同前，不过期；书层显式写 true 的册（有空栏列要重切的）进哈希、照常过期。限制：已有 DP 无解列的旧产物不会自动过期（`guji seg check` 提示，manager #1403）；殿本 99 册 16516 页、史記 3 册、全唐文 3 册现行包无此类列
 

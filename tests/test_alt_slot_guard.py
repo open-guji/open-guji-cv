@@ -1,0 +1,52 @@
+"""`alt_slot_guard`（CV4 2026-11-30，脉经 2:23:10 类）：备选列格号与主切法同一物理位置错位的列不挑。
+
+- 按 y 位置配对，备选格号（slot，不看 a/b）不在配到的主切法格号里＝错位；
+- 主切法一格、备选并排 a/b 两个小注（同 slot）不算错位（2:23:10 备选是对的）；
+- 关时（缺省）不进 seed_admit 参数 dump，指纹不变。
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace as NS
+
+import open_guji_cv.steps  # noqa: F401  —— 注册产物种类与步骤
+from open_guji_cv.steps.seed_admit_altcut import shifted_alt_cols
+from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+
+
+def _cell(slot, sub, y0, y1):
+    return NS(slot=slot, sub=sub, y0=y0, y1=y1)
+
+
+def _page(main_cells, alt_cells, col=10):
+    return NS(columns=[NS(col=col, cells=main_cells)], alt_columns=[NS(col=col, cells=alt_cells)])
+
+
+def test_shifted_column_flagged():
+    # 主切法把一个大字劈成两格（slot 3、4），备选一格（slot 3）后面整列 slot 少一：同位置格号错位
+    main = [_cell(1, None, 0, 100), _cell(2, None, 100, 200), _cell(3, None, 200, 250), _cell(4, None, 250, 300),
+            _cell(5, None, 300, 400)]
+    alt = [_cell(1, None, 0, 100), _cell(2, None, 100, 200), _cell(3, None, 200, 300), _cell(4, None, 300, 400)]
+    assert shifted_alt_cols(_page(main, alt), {10}) == {10}
+
+
+def test_note_pair_same_slot_not_flagged():
+    # 2:23:10：主切法 5 是单格「贓」，备选 5a/5b 并排小注，格号同为 5
+    main = [_cell(4, None, 0, 100), _cell(5, None, 100, 200), _cell(6, None, 200, 300)]
+    alt = [_cell(4, None, 0, 100), _cell(5, "a", 100, 200), _cell(5, "b", 100, 200), _cell(6, None, 200, 300)]
+    assert shifted_alt_cols(_page(main, alt), {10}) == set()
+
+
+def test_only_candidate_cols_and_missing_cells():
+    main = [_cell(1, None, 0, 100), _cell(2, None, 100, 200)]
+    alt = [_cell(2, None, 0, 100), _cell(3, None, 100, 200)]
+    assert shifted_alt_cols(_page(main, alt), {7}) == set()      # 不是候选列
+    assert shifted_alt_cols(None, {10}) == set()
+    assert shifted_alt_cols(NS(columns=[], alt_columns=[]), {10}) == set()
+    assert shifted_alt_cols(_page(main, [_cell(1, None, 500, 600)]), {10}) == set()   # 配不到主切法格不判
+
+
+def test_param_off_not_in_dump():
+    d = SeedAdmitParams().model_dump()
+    assert "alt_slot_guard" not in d
+    assert "alt_slot_guard" in SeedAdmitParams(alt_slot_guard=True).model_dump()
