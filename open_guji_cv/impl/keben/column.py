@@ -88,6 +88,11 @@ FLOOR_RUN_FLUSH = 2
 #: 不判 e、退回原有 b/c——宁可留框渣，绝不切「一/二/三」。
 MARGIN_T = 0.7
 MARGIN_MIN_PX = 6
+#: `column_border_trim(b_margin=True)`：b 档逐行削框时边距里的墨至少这么多才算框行（朱楓林集框行 0.56–1.0、
+#: 粘着的字顶 0.3–0.38）
+B_MARGIN_T = 0.5
+#: `column_border_trim(e_fringe_max=…)`：行墨落在文字带左右各这么宽（× 带宽）以内算「碰边」（框横贯整列，残了也贴着边）
+E_EDGE_ZONE = 0.03
 #: 双线版框（2026-09-26）：册配置 `frame_layers` 声明某端有两层时，剥掉第一道线之后**继续往里
 #: 找第二道**。vol02 实测只剥一道：列尾 499/1674 列留着紧贴末字的那道细虚线（内框），列首 352 列
 #: 留着第二道——Step4 再把它收进字的图块（列尾约四成的图块底下挂一截虚线），或当成一个「字」。
@@ -161,28 +166,41 @@ INNER_EDGE = 0.15
 
 
 def _thin_bar_then_floor(p: np.ndarray, blank: int, bar_coverage: float,
-                         floor_t: float, floor_run: int, cap: int = 40
+                         floor_t: float, floor_run: int, cap: int = 40,
+                         fringe_max: int | None = None, edge_touch: np.ndarray | None = None
                          ) -> tuple[int, int] | None:
     """从 `blank` 起在 `cap` 行内找「高墨薄段（≥bar_coverage）→ 低平底（≤floor_t，
     连续 ≥floor_run 行）」；找到返回 `(bar_start, bar_end)`，`bar_end` 是第一行低平底
     的下标（切到这里正好把框的下沿含进去）。框的下沿常有一两行 0.3~0.5 的过渡，
-    过渡行既不算框也不算底，跳过继续看。"""
+    过渡行既不算框也不算底，跳过继续看。
+
+    `fringe_max`（2c `column_end.e_fringe_max`，缺省 None＝不限）：过渡行超过这么多行就不是框的下沿，是粘着框的字
+    （首字顶横又粗又满宽，朱楓林集 64:6:1「及」顶上 14 行）——只切到高墨段末（过渡行起点）。
+    `edge_touch`（逐行：文字带内的墨碰不碰带的左右边）：过渡行一半以上碰边的是磨残、只剩半截的框（104:6:1「主」头上
+    框只剩左半、行墨 0.57），照旧整段切。"""
     n = len(p)
     seen = False
     start: int | None = None
+    trans: int | None = None
     for j in range(blank, min(n, blank + cap)):
         v = float(p[j])
         if v >= bar_coverage:
             if start is None:
                 start = j
             seen = True
+            trans = None
         elif seen and v < floor_t:
             k = j
             while k < n and k < j + floor_run and p[k] <= floor_t:
                 k += 1
             if k - j >= floor_run and start is not None:
+                if fringe_max is not None and trans is not None and j - trans > fringe_max and (
+                        edge_touch is None or float(np.mean(edge_touch[trans:j])) < 0.5):
+                    return start, trans
                 return start, j
             return None
+        elif seen and trans is None:
+            trans = j
     return None
 
 
@@ -197,6 +215,7 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
                         layers: tuple[int, int] = (1, 1),
                         layer_gap: tuple[float | None, float | None] = (None, None),
                         layer_hint: tuple[float | None, float | None] = (None, None),
+                        e_fringe_max: int | None = None, b_margin: bool = False,
                         ) -> tuple[tuple[int, str], tuple[int, str]]:
     """上下版框残墨该削掉几行 —— 返回 `((top_px, top_case), (bottom_px, bottom_case))`。
 
@@ -236,6 +255,14 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
        "版框粘着首字"：版框粘着字时墨占比在头 3~4 行就冲到 0.74~0.93，纯首字
        的头 8 行最高只到 0.50。
 
+    书级开关（`column_end` 参数，缺省关＝旧行为；朱楓林集四周單邊、墨重，首字常粘着上框，CV2 11-30）：
+
+    * `e_fringe_max`（只管上端）：e 档「高墨段 → 低平底」之间的过渡行超过这么多行，只切到高墨段末（见 `_thin_bar_then_floor`）。
+      下端不用：列尾框线内沿常挂着一串墨疙瘩，几行到十几行、行墨一路往下淡，过渡段长却不是字（41:1、41:2 列尾空着）。
+    * `b_margin`（只管上端）：b 档（框粘着字）不再只削 `glue_px`：从边缘起行墨 ≥`bar_coverage`、**边距里也是墨**（≥B_MARGIN_T）的
+      连续行整段削掉（框横贯整列、伸进文字带外的边距；字止于文字带）。没有边距证据（边距窄于 MARGIN_MIN_PX）照旧只削 glue_px。
+      下端不用：列尾粘框由 2e `cell_shrink.frame_band_dense` 管，这里再削，列尾格界跟着挪、紧框反把界行残段圈进来（55:8:20「紀」）。
+
     **行墨占比本身不能当判据**（负结果，试过了）：正文中段的字身行墨占比最高
     能到 0.747、中位 0.598，跟内缩版框横线的 0.56~0.93 **完全重叠**——带长
     横画的字（一/三/王之类）整行就是满的。只有把探测限制在"某段墨的头几行"
@@ -245,6 +272,8 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
     lo_, hi_ = band if band is not None else (0, warped_gray.shape[1])
     bink = warped_gray[:, lo_:hi_] < ink_threshold
     bw = max(1, hi_ - lo_)
+    ez = max(1, int(round(E_EDGE_ZONE * bw)))
+    etouch = bink[:, :ez].any(axis=1) | bink[:, -ez:].any(axis=1)
 
     def line_end(p: np.ndarray, j: int) -> int | None:
         """从线段起点 `j` 往里找线的下沿（LAYER2_FLOOR / LAYER2_HALF 注）；厚过 LAYER2_MAX_ROWS 返回 None。"""
@@ -339,8 +368,9 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
         return None
 
     def two(p: np.ndarray, m: np.ndarray | None, ink2: np.ndarray, n_layers: int,
-            gap: float | None, hint: float | None = None, glued: bool = False) -> tuple[int, str]:
-        px, case = one(p, m)
+            gap: float | None, hint: float | None = None, glued: bool = False,
+            b_cut: bool = False, et: np.ndarray | None = None, fringe: int | None = None) -> tuple[int, str]:
+        px, case = one(p, m, b_cut, et, fringe)
         if n_layers >= 2 and case in ("a", "d", "e") and px:
             # 至多再剥两道：vol02 有的列尾除了内外两道框，最外还压着一截页边/上一道框的残墨
             # （第一刀削掉的是那截，外框粗线与内框虚线都还在，p17c4 实测）
@@ -354,7 +384,8 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
                 return px, case + str(got + 1)
         return px, case
 
-    def one(p: np.ndarray, m: np.ndarray | None) -> tuple[int, str]:
+    def one(p: np.ndarray, m: np.ndarray | None, b_cut: bool = False,
+            et: np.ndarray | None = None, fringe: int | None = None) -> tuple[int, str]:
         # 从边缘往里找「第一段够格的墨」。噪点段要**跳过去接着找**，不能
         # 见到一段弱墨就收工（2026-09-18 修）——原先判成噪点直接 `return c`，
         # 于是扫描停在噪点上，再也看不到它后面的真框：
@@ -390,7 +421,8 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
         # 那就是框接天头，不是框粘着字（理由与实测见函数 docstring 及 FLOOR_T 注）。
         flush = blank <= flush_max
         e = _thin_bar_then_floor(p, blank, bar_coverage, floor_t,
-                                 min(floor_run, FLOOR_RUN_FLUSH) if flush else floor_run)
+                                 min(floor_run, FLOOR_RUN_FLUSH) if flush else floor_run,
+                                 fringe_max=fringe, edge_touch=et)
         if e is not None:
             bar_start, bar_end = e
             margin_ok = (m is not None and bar_end > bar_start
@@ -402,11 +434,18 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
         # 这一条以前只在内缩档用，贴边档一律判 b（粘连），结果把"末字顶到
         # 边缘"整批误报成版框：64 条端裁决实测错 7 条，全是底端的 b→金标 none。
         if float(p[blank:blank + bar_probe].max()) >= bar_coverage:
+            if b_cut and m is not None:
+                k = blank
+                while k < len(p) and k - blank < border_max_rows and p[k] >= bar_coverage and m[k] >= B_MARGIN_T:
+                    k += 1
+                if k - blank > glue_px:
+                    return k, "b"              # 框粘着字，削到伸进边距的满宽段为止
             return blank + glue_px, "b"        # 版框粘着字，只削一点
         return 0, "c"                           # 是字不是版框，什么都不削
 
     mrev = None if margin_profile is None else margin_profile[::-1]
-    return (two(prof, margin_profile, bink, layers[0], layer_gap[0], layer_hint[0]),
+    return (two(prof, margin_profile, bink, layers[0], layer_gap[0], layer_hint[0], b_cut=b_margin, et=etouch,
+                fringe=e_fringe_max),
             two(prof[::-1], mrev, bink[::-1], layers[1], layer_gap[1], layer_hint[1], glued=True))
 
 

@@ -5,8 +5,18 @@
 
 ## [未发版]
 
+- PATCH（11-30，CV2；缺省关，指纹不变：column_end／impl.keben.column／cell_shrink／clustering.extractor 四个新哈希登 code_equiv，朱楓林集 13–14 页、汉书 27 页逐字节同 dev）：朱楓林集列首尾字粘版框四个书级开关——2e `cell_shrink.frame_band_dense`、`frame_line_tail_all`，2c `column_end.e_fringe_max`、`b_margin`（只管列首）。朱楓林集 cut-2e-frame（cut-frame 0.5.0）0.810→0.921、切笔 5→0，好转 9、变坏 0（含旧金标错 4 格，dataset #173 已改）。`doc/2-切字/步骤与产物.md` 重生成。manager 全套：GM2 待跑。
+- PATCH（只改 eval）：`eval/cut_ink.py` 派生 shrink-ink 金标右上坐标按产物口径 W−1−x（原 W−x，整体偏 1px；CV0 11-30 定，dataset shrink-ink 0.3.1 同步）。
+- PATCH（11-30，来源三字段清理，用户定「`level` 以 `by` 身份为准」）：`events.level` 批次覆盖表 `LEVEL_BATCH_OVERRIDES`（SJ-settle-1127／SJ-circle-1127／SJ-lac-1129／SJ-pua-1129 四族 402 条改判 ai）、`is_ai_by`、`provenance()` 的 level=human 时 by 不得是 AI 名的校验、`GUJI_PROVENANCE_STRICT` 严格开关（缺省关，`~u`／`~r` 批次豁免）；`HUMAN_MODEL_BATCHES` 冻结；规范 §4.1 同步。不改产物、不改指纹。
+- 补记（文档，不动代码；11-30，清理审计）：下面两条**非等价**行为改动 11-29 已随 **v0.10.0** 发出，当时 CHANGELOG 没记（v0.10.0 的 tag 说明只写了「指纹变更：…char_decide…」）。
+  - MINOR 级影响（缺省行为变，`GUJI_PIN_LEVELS=0` 退回）：`feedback/lookup.py human_chars`「**人裁 > AI**」缺省开——同一格已有人裁字，之后写的 AI 钉不覆盖它，除非事件带 `payload.override_human=true`，或批次名在 `feedback/events.AI_OVERRIDE_BATCH_PREFIXES`（`confirm-recheck-`、`confirm-ya-`、`hc-fix-1104-redo`、`r65-diff`、`r18-misanchor-fix-`、`r16-104-8-fix`）或含 `-codepoint-unify-`。按中心库 11-29 实算 104 格「人裁后又被 AI 写成不同字」里 102 格属放行批次，会变的只有史記 `42:34:2:2`（闗变回關）。**没有在真册产物上验证。字形库路径（`seed_admit` 里 `hs or ht`）优先于 `human_chars`，不受这条约束。**
+  - PATCH 级影响（`GUJI_VOIDS=0` 退回）：`human_chars` 跳过 `feedback/lists/u_void/*.jsonl` 里现在有效的作废事件（`bindings.voided_event_ids`；`u_unvoid` 撤销、`u_review` 不算）。实际多出来的作废约 172 条，其中 11 格这条作废件是该格唯一的钉，跳过后该格失去人裁字（回落到机器／待审，不会变成旧字）；用户 11-30 定「11 格就丢掉」。
+  - 另：`manager_api` 登记 `cands_prereq_missing`（manager `land` 现算候选字前查 CNN 权重与全字表向量索引；旧 cv 没有这个名字时 manager 当缺环境、跳过）。
 - PATCH：`scripts/yolo_alt_cells.py` 备选表去空格（`drop_empty_cells`）、大字格界按连通体归属挪开（`snap_big_bounds`），`fix --only-empty-snap`；脉经第 2 册第四版表。只改脚本，不动 Step、无指纹变化。
 - MINOR（11-29，CV3，CV0 批、CV4 对过接口；缺省关，指纹不变：cell_traits／glyph_near／glyph_candidate／glyph_analyzer 四个新哈希登 code_equiv，合成页逐字节同，真书包补跑待 CV0）：第三步 3b／3c／3d／收尾支持**备选切法列**（row_segment `alt_cut`）：各步参数 `alt_columns: bool=False`（只在开时进参数 dump），`PageNear`／`PageCand`／`PageTraits`／`PageFinal` 加 `alt_columns`（空不落盘）与 `with_alt`，格 id 与主切法同号同 id、字块走备选键；`products/alt_view` 的 `ALT_OWN_KINDS` 登记这四种，备选列读口有备选版就走 `with_alt`（没开的书仍原样）；收尾的备选版要前面各开着的步 `alt_columns` 都开，缺一整页不出备选版。起因：脉经 2 册备选格只有 3a，幾 读成 饑 没有 3c 候选可救。3e `glyph_vis` 暂无备选版。`doc/3-识字/步骤与产物.md` 重生成。manager 全套：GM2 待跑。
+
+## [0.10.0] - 2026-11-29
+
 - MINOR（11-29，CV2，用户定「写本共用切分代码放回 cv」，CV0 分派）：写本组共用切分实现 `impl/wenben`（原史記书仓 `code/` k28 六模块：roster_segment、roster_glyph、jiazhu_step、seal_ink、patch_clean、follow_ref_hooks），书配置／组配置写 `seg_impl: wenben` 打开，查找顺序书仓 `code/` ＞ 共用实现 ＞ 缺省；新参数 `row_segment.roster_title_anchor`（卷题锚点书名，空＝史記写法、不进 dump、组里禁写）。**指纹不变**：row_segment 登记 code_equiv；史記换用后 37 步 code_hash 逐位不变（MOVED），01 册 20 页 2d–2e 逐字节同；不写 seg_impl 的书不变。
 - `follow_ref_variants` 新字体规则补反向：本格字是日本新字体（収）、参校本只到 mid 档（没开 `reference_trust`）也不照录（MJ 11-29 看图脉经 1 收 4 格刻本是 収）；high／very_high（史記 隠→隱）照旧。**指纹变更**：char_decide（seed_admit）、cell_state、group_decision 起过期（seed_admit_lanes 改；只有 mid＋faithful 的书输出变，现只有脉经）。
 - MINOR（11-29，CV4，MJ 定方案 a，缺省关）：`follow_ref` 异体对路径加书级开关 `follow_ref_skip_simplified`：整理本字是本格字的简体（edges.tsv simp 边、≥2 来源，雖→虽）不照录，字留在 replace_form: lib 放的库形。缺省关、不进参数 dump；`seed_admit_lanes`／`seed_admit_params` 哈希变了，已 code_equiv 登记（脉经 1 16 页逐字节同）。脉经 2 A/B 13 格翻转全是简体换繁体（无→無、蛰→蟄、减→減、挛→攣、虽→雖）。
