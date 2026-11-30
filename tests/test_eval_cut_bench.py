@@ -234,3 +234,13 @@ def test_score_dir_missing_page_counts_not_crash(tmp_path):
     assert all(c["missing"] for c in r["cols"].values())
     g = cut_bench.gate_metrics(b, prod.parent)
     assert g["missing"] == 4 and g["columns"] == 0
+
+
+def test_score_dir_skips_frozen_only_pages(tmp_path):
+    b, prod = _bench(tmp_path)
+    meta = json.loads((b / "bench.json").read_text())
+    meta["vols"]["01"]["pages"].append(9)                   # 只冻结、不计分：没有金标、也没有产物，不许崩、不进分母
+    meta["frozen_only"] = {"01": [9]}
+    (b / "bench.json").write_text(json.dumps(meta))
+    r = cut_bench.score_dir(b, prod.parent)
+    assert r["columns"] == 4 and r["pages_missing"] == []

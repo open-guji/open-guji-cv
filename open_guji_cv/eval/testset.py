@@ -9,7 +9,7 @@
 
 sha 算法（生成方、校验方都只用本模块）：每页取 `vol`（字符串）、`page`（整数）、`tier`、`split` 四个字段，
 按 (vol, page) 排序，逐行 `json.dumps(…, ensure_ascii=False, sort_keys=True)` 用换行连起来，取 sha256 前 16 位。
-`added_by`、`why`、`page_image_sha256` 不进 sha（改说明、补页图 sha 不算改页单）。
+`added_by`、`why`、`page_image_sha256`、`cut_split` 不进 sha（改说明、补页图 sha 不算改页单）。
 
 冻结包（R2 `testsets/<书>/frozen/after-<layout|cut|read>/<步指纹前 12 位>/`，同目录 `manifest.json`，
 `pages[{vol, page, page_image_sha256}]`）：manager 取到本地后放 `ctx.res["frozen"]`，框架调 `check_frozen` 核对——
@@ -65,6 +65,22 @@ def vols_of(pages: list[dict], split: str | None = None) -> dict:
             continue
         out.setdefault(str(p["vol"]), set()).add(int(p["page"]))
     return {v: {"pages": sorted(ps)} for v, ps in sorted(out.items())}
+
+
+def frozen_only_of(pages: list[dict]) -> dict:
+    """只冻结、不计分的页（`cut_split: none`，如供 cut-frame 用的汉书、朱楓林集难例页）→ `{册: [页…]}`。
+    这类页照样进缺页检查（`check_frozen`），但各 bench 算主指标时要排除（`scored`）。"""
+    out: dict = {}
+    for p in pages:
+        if isinstance(p.get("cut_split"), str) and p["cut_split"].lower() == "none":
+            out.setdefault(str(p["vol"]), set()).add(int(p["page"]))
+    return {v: sorted(ps) for v, ps in sorted(out.items())}
+
+
+def scored(meta: dict, vol, page) -> bool:
+    """这一页算不算分：bench.json `frozen_only` 里列的页不算。"""
+    fo = (meta or {}).get("frozen_only") or {}
+    return int(page) not in {int(x) for x in fo.get(str(vol), [])}
 
 
 def bench_meta(gold: str | Path) -> dict | None:
@@ -156,7 +172,19 @@ def main(argv=None) -> None:
     g = Path(a.gold)
     f = g / "bench.next.json" if (g / "bench.next.json").is_file() else g / "bench.json"
     meta = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
-    meta.update(pages_ref=a.ref, pages_sha=pages_sha(d.get("pages") or []), vols=vols_of(d.get("pages") or [], a.split))
+    pages = d.get("pages") or []
+    # 只换每册的 pages 键，册里其他字段（source、pack、pack_label、page_image_sha256…）原样留（CV2 11-30）
+    old_vols = meta.get("vols") if isinstance(meta.get("vols"), dict) else {}
+    vols = {}
+    for v, x in vols_of(pages, a.split).items():
+        keep = old_vols.get(v) if isinstance(old_vols.get(v), dict) else {}
+        vols[v] = {**keep, "pages": x["pages"]}
+    meta.update(pages_ref=a.ref, pages_sha=pages_sha(pages), vols=vols)
+    fo = frozen_only_of([p for p in pages if a.split is None or p.get("split") == a.split])
+    if fo:
+        meta["frozen_only"] = fo
+    else:
+        meta.pop("frozen_only", None)
     f.write_text(json.dumps(meta, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"已写 {f}：{meta['pages_sha']}，{sum(len(v['pages']) for v in meta['vols'].values())} 页")
 

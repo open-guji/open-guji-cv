@@ -90,3 +90,18 @@ def test_check_frozen_missing_and_image_sha(tmp_path):
     (fz / "manifest.json").write_text(json.dumps(man), encoding="utf-8")
     assert "页图与页表不符" in T.check_frozen(pages, fz)
     assert T.check_frozen(pages, None) is None
+
+
+def test_stamp_keeps_vol_fields_and_frozen_only(tmp_path):
+    pages = PAGES + [{"vol": "02", "page": 8, "tier": "hard", "cut_split": "none", "added_by": "CV2", "why": "cut-frame"}]
+    ds = _ds(tmp_path, pages)
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    (gold / "bench.json").write_text(json.dumps({"vols": {"01": {"pages": [1], "source": "s", "pack": "p", "pack_label": "L"}}}),
+                                     encoding="utf-8")
+    T.main(["stamp", str(gold), "--dataset", str(ds), "--ref", "testsets/bk/pages.yaml@1.0.0"])
+    meta = json.loads((gold / "bench.json").read_text(encoding="utf-8"))
+    assert meta["vols"]["01"] == {"pages": [3, 5], "source": "s", "pack": "p", "pack_label": "L"}
+    assert meta["vols"]["02"] == {"pages": [7, 8]} and meta["frozen_only"] == {"02": [8]}
+    assert T.scored(meta, "02", 7) and not T.scored(meta, "02", 8)
+    assert T.check_pages_ref(gold, ds) is None
