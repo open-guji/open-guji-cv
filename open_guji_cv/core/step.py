@@ -312,6 +312,21 @@ def _with_witness_fingerprint(p: BaseModel, ctx: "RunContext") -> BaseModel:
     return type(p)(**{**p.model_dump(), ("lane_witness_fingerprint" if lane else "witness_fingerprint"): fp})
 
 
+def _with_fill_fingerprint(p: BaseModel, ctx: "RunContext") -> BaseModel:
+    """`AlignRefParams.fill_fingerprint` 按册配置里 `use: fill` 的补缺本文件算（GUJI-778，2026-11-30）。
+    没有补缺本的册保持空串（不进参数 dump、指纹不变）；显式传了值的不动。"""
+    if not hasattr(p, "fill_fingerprint") or getattr(p, "fill_fingerprint"):
+        return p
+    from ..steps.align_ref import fill_refs
+    files = [f for _, f in fill_refs(ctx.book)]
+    if not files:
+        return p
+    from ..core.workspace import corpus_path
+    from ..steps.context_decide import corpus_fingerprint
+    fp = corpus_fingerprint([str(corpus_path(n)) for n in files])
+    return type(p)(**{**p.model_dump(), "fill_fingerprint": fp})
+
+
 def _with_book_gw(p: BaseModel, ctx: "RunContext") -> BaseModel:
     """`RareCandidatesParams.model_fingerprint` 再叠一层书级开关：`font.gw_variant.enabled`
     （T4 变体形模板，2026-09-27）。跟在 `_with_book_real_proto` 之后跑，`params_for` 里
@@ -488,6 +503,7 @@ class RunContext:
         p = _with_book_corpus(p, self)
         p = _with_book_real_proto(p, self)
         p = _with_witness_fingerprint(p, self)
+        p = _with_fill_fingerprint(p, self)
         p = _with_book_gw(p, self)
         p = _with_book_step6_ai(p, self)
         p = _with_book_ledger(p, self)  # 用字账按书选（缺省键是殿本的账）

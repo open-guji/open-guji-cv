@@ -3648,6 +3648,12 @@ ENTRIES: tuple[Equiv, ...] = (
           old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
           evidence="cell_shrink.ink_trim 加 flat_ratio、改宽高算法（开关缺省 None，_trim_ink 不调）：史記 42 册 cut-bench 32 页、汉书 02 册 12 页、26 册 15 页"
                    "上与 dev d1d5ed7 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）"),
+    Equiv(module="open_guji_cv.steps.align_ref",
+          new="0f5bc435418e40cf948e9fa483e755120e772f24fba745d4bc6009df554c5d15",
+          old="6cb7c3ee1e08ec54e925006fba054ac34f8f6d546256ae40c87cf24a16c4d065",
+          evidence="补缺本 use: fill（GUJI-778，缺省关：册里没有 use: fill 的参校本时 fill_fingerprint 为空、不进参数 dump，"
+                   "run_page 多一句恒假的判断）：任务库 #18569 旧 dev 4fec33d 对 #18570 新 19e2c9c，align_ref→align_ref 全册，"
+                   "GUJI_CORPUS_DRIFT=warn，史記 03 232 页、殿本 28（#18567／#18568）193 页 align_ref 产物逐页 JSON 全同（CV0 2026-11-30）"),
 )
 
 
