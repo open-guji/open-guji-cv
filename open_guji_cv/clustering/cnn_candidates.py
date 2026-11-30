@@ -1251,17 +1251,24 @@ class CnnCandidates:
             self._real_cs = (key, None)
             return None
         from .match import _cell_parts
+        amap: dict[str, str] = {}
+        if exclude_ids:                    # 册旧名→新名，与 GlyphMatcher._same_cell_rows 同口径
+            from ..core.volume_alias import alias_map
+            try:
+                amap = alias_map(None)
+            except (OSError, ValueError):
+                amap = {}
 
         def _excluded(iid: str) -> bool:
             if not exclude_ids:
                 return False
             if iid in exclude_ids:
                 return True
-            q = _cell_parts(iid)
+            q = _cell_parts(iid, amap)
             if q is None:
                 return False
             for e in exclude_ids:
-                ek = _cell_parts(e)
+                ek = _cell_parts(e, amap)
                 if ek is None or ek[:3] != q[:3]:
                     continue
                 diff = abs(ek[3] - q[3])
