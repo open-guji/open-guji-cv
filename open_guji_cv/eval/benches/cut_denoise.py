@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
+from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register, gold_rows
 
 SHARD = "char-segmentation/denoise"
 BOOKS = ("988g3f0wsu", "96mid1ogzk", "988g89tszv", "995ejelvk0", "98y6h42f41", "99k3i35yww")
@@ -47,7 +47,7 @@ def _rows(ctx: BenchCtx) -> tuple[Path, list[dict]]:
     rows = [r for r in rows if r.get("book") == ctx.book and r.get("status", "active") == "active"
             and (r.get("reviewed") or {}).get("label") in ("clean", "stain", "cut")]
     if ctx.vols:
-        rows = [r for r in rows if str(r["vol"]) in {str(v) for v in ctx.vols}]
+        rows = gold_rows(ctx, rows)                         # 册名经 vol_of_gold 归一（殿本 vol01→01 后金标不改写）
     return root, rows
 
 
