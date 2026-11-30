@@ -25,9 +25,10 @@ from ..seg.side_cut import side_cut_points
 from ..impl.keben.column_pair_merge import has_pair_merged
 from ..products.kinds.columns import PageWindows
 from ..products.kinds.gate import GateColumn, GateManifest
-from ..products.kinds.row_segment_gate import CellForeign
+from ..products.kinds.row_segment_gate import CellForeign, CellQuality
 from ..steps._colview import merged_windows
 from ..steps.column_geometry import TABLE_COLUMN_REJECT
+from . import cell_quality as cellq
 from .cell_foreign import foreign_ink, page_threshold, to_tl
 from .column_gate import COLUMN_GATE_SPEC
 from .row_segment_gate import ROW_SEGMENT_GATE_SPEC
@@ -161,6 +162,21 @@ class CutGateParams(BaseModel):
     #: 撑成近方框、罩进上一字末笔，或本字顶笔与上一字末笔粘连被算成外来墨，nb 高却不是切分问题（殿本全量 hold 833 格里扁字约 25%）。
     #: 殿本 84/87/93 册 hold 75 格：扁字 own_h 0.17–0.44（一、二全在 0.31 以下），其余字最低 0.50（CV0 11-30）。0＝不看。缺省值不进参数 dump。
     foreign_hold_min_own_h: float = 0.45
+    #: **字框质量模型**（2026-11-30，CV2；缺省关，关时相关键都不进参数 dump、不调模型、产物逐字节不变）：
+    #: `cell_quality`＝models 目录名（如 `cellq_v1`），空＝关。开了就读 `char_index` 紧框与原图，一页一批过小 CNN
+    #: （`gates/cell_quality.py`），每格四个分 foreign／trunc／merge／split。四个分里最大的 ≥ 0.3 的格记进本列
+    #: `cells_quality`，列级 `quality_sum`＝这些格最大分之和。旗（不算错）：格级 `cell_quality_low`（最大分 ≥ `quality_flag_min`）、
+    #: 列级 `col_quality_low`（本列 ≥ `quality_flag_min` 的格有两个以上，或有一格 ≥ 0.9）。
+    #: 拦截（CV0 定口径，只拦格本身）：最大分 ≥ `quality_hold_cell` 的格；另本列 ≥ `quality_hold_col_min` 的格有
+    #: `quality_hold_col_n` 个以上时拦这些格（0＝不用这条）。拦的格并进 `cells_foreign` 的 `hold`（`char_decide` 只读它）。
+    #: 权重 sha（模型表）进参数 dump：权重一换产物就判过期。开着而缺 torch 或权重时报错，不悄悄不算。
+    #: 标定：全唐文 046／050／053／054 人钉 101 个切错列，「一格 ≥0.9」召回 94、只报 2.1% 的列（现行规则旗召回 94、报 13.2%）；
+    #: 脉经 1／2 册「≥0.5 两格以上」召回 40/41、37/39，报 8.6%／10.6% 的列（ai-team domain/CV/A22/字框怀疑分-2026-11-30/字框质量模型.md）。
+    cell_quality: str = ""
+    quality_flag_min: float = 0.5
+    quality_hold_cell: float = 0.9
+    quality_hold_col_n: int = 0
+    quality_hold_col_min: float = 0.5
 
 
     @model_serializer(mode="wrap")
@@ -184,6 +200,11 @@ class CutGateParams(BaseModel):
                 d.pop("foreign_hold_nb", None)
             if self.foreign_hold_min_own_h == 0.45:
                 d.pop("foreign_hold_min_own_h", None)
+            if not self.cell_quality:
+                for k in ("cell_quality", "quality_flag_min", "quality_hold_cell", "quality_hold_col_n", "quality_hold_col_min"):
+                    d.pop(k, None)
+            else:
+                d["cell_quality_sha"] = cellq.weight_sha(self.cell_quality)
             if not self.foreign_ink:
                 for k in ("foreign_ink", "foreign_nb_min", "foreign_out_min", "frame_line_rows", "foreign_hold_nb",
                           "foreign_hold_min_own_h"):
@@ -202,7 +223,7 @@ class CutGateStep(Step):
         params=CutGateParams,
         code_deps=("open_guji_cv.impl.keben.column_pair_merge", "open_guji_cv.gates.row_segment_gate", "open_guji_cv.seg.side_cut",
                    "open_guji_cv.impl.keben.jiazhu_split", "open_guji_cv.steps._colview", "open_guji_cv.impl.keben.boundary_net",
-                   "open_guji_cv.gates.cell_foreign"),
+                   "open_guji_cv.gates.cell_foreign", "open_guji_cv.gates.cell_quality"),
         book_deps=("period_prior", "expected_cols", "chars_per_line"),
     )
 
@@ -386,6 +407,11 @@ class CutGateStep(Step):
                 foreign_flags(ctx, page, out["row_segment_gate_manifest"], cells, p)
             else:
                 _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），字框外来墨旗不加", page)
+        if p.cell_quality:
+            if ctx.has_product("char_index", page):
+                quality_flags(ctx, page, out["row_segment_gate_manifest"], cells, p)
+            else:
+                _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），字框质量分不算", page)
         return out
 
 
@@ -471,6 +497,66 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         rc.cells_foreign = per_cell.get(rc.col, [])
         for name, slots in (found.get(rc.col) or {}).items():
             rc.flags.append(f"{name}：slot {'、'.join(slots[:8])}{' 等' if len(slots) > 8 else ''} {desc[name]}（flag 不算错）")
+
+
+#: 进 `cells_quality` 的最低分；列级旗「一格就算」的门槛
+QUALITY_KEEP = 0.3
+QUALITY_COL_ONE = 0.9
+
+
+def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
+    """字框质量模型（见 `CutGateParams.cell_quality`）：就地给格级闸各列记 `cells_quality`／`quality_sum`、加旗、并拦截档。"""
+    chars = ctx.product("char_index", page)
+    gray = ctx.raw_page(page)
+    if gray is None or getattr(gray, "ndim", 0) != 2:
+        raise RuntimeError(f"cut_gate p{page:04d}：cell_quality 开着但取不到灰度原图")
+    W = gray.shape[1]
+    periods = {cc.col: cc.period for cc in (cells.columns if cells is not None else [])}
+    cols, metas = [], []
+    for col in chars.columns:
+        chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
+        cols.append({"boxes": [to_tl(c.bbox_page, W) for c in chs], "subs": [bool(c.sub) for c in chs], "period": periods.get(col.col)})
+        metas.append((col.col, chs))
+    scores = cellq.score_page(p.cell_quality, gray, cols)
+    thr = None
+    by_col = {rc.col: rc for rc in man.columns}
+    for (cno, chs), cc, sc in zip(metas, cols, scores):
+        rc = by_col.get(cno)
+        if rc is None:
+            continue
+        mx = sc.max(axis=1) if len(sc) else np.zeros(0)
+        hold = (mx >= p.quality_hold_cell) if p.quality_hold_cell > 0 else np.zeros(len(mx), bool)
+        if p.quality_hold_col_n > 0 and int((mx >= p.quality_hold_col_min).sum()) >= p.quality_hold_col_n:
+            hold = hold | (mx >= p.quality_hold_col_min)
+        recs = []
+        for i, c in enumerate(chs):
+            if mx[i] < QUALITY_KEEP:
+                continue
+            recs.append(CellQuality(slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
+                                    bbox_page=[round(float(v), 1) for v in c.bbox_page],
+                                    foreign=round(float(sc[i, 0]), 3), trunc=round(float(sc[i, 1]), 3),
+                                    merge=round(float(sc[i, 2]), 3), split=round(float(sc[i, 3]), 3), hold=bool(hold[i])))
+            if hold[i]:              # 并进 cells_foreign 的 hold（定字收尾只读它）
+                cf = next((f for f in rc.cells_foreign if f.slot == c.slot and f.sub == c.sub), None)
+                if cf is None:
+                    if thr is None:
+                        thr = page_threshold(gray)
+                    f = foreign_ink(gray, cc["boxes"][i], cc["boxes"], i, cc["period"], thr)
+                    cf = CellForeign(slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
+                                     bbox_page=[round(float(v), 1) for v in c.bbox_page], nb=round(f["nb"], 4),
+                                     out=round(f["out"], 4), hl_rows=int(f["hl_rows"]), own_h=round(f["own_h"], 3))
+                    rc.cells_foreign.append(cf)
+                cf.hold = True
+                if "cell_quality_low" not in cf.hits:
+                    cf.hits.append("cell_quality_low")
+        rc.cells_quality = recs
+        rc.quality_sum = round(float(sum(max(r.foreign, r.trunc, r.merge, r.split) for r in recs)), 3)
+        low = [(f"{c.slot}{c.sub or ''}", float(mx[i])) for i, c in enumerate(chs) if mx[i] >= p.quality_flag_min]
+        if low:
+            rc.flags.append("cell_quality_low：slot " + "、".join(f"{t}（{v:.2f}）" for t, v in low[:8])
+                            + (" 等" if len(low) > 8 else "") + " 字框质量分低（带进别的墨、被切、并字或半个字；flag 不算错）")
+        if len(low) >= 2 or any(v >= QUALITY_COL_ONE for _, v in low):
+            rc.flags.append(f"col_quality_low：本列 {len(low)} 格字框质量分 ≥ {p.quality_flag_min:g}，列判官分 {rc.quality_sum:.2f}（flag 不算错）")
 
 
 def judge_min_score(net: str, img, content_x, cells, period: float):
