@@ -222,3 +222,15 @@ def test_col_exact_half_cells_coarse(tmp_path):
     p2 = [p[0] | {"quad_page": _quad(100, 0, 300, 100)}, {"slot": 2, "kind": "char", "quad_page": _quad(100, 100, 300, 160)},
           {"slot": 3, "kind": "char", "quad_page": _quad(100, 160, 300, 260)}]
     assert _one_col(tmp_path / "y", g, kinds, p2)["exact"] is False
+
+
+def test_score_dir_missing_page_counts_not_crash(tmp_path):
+    """缺 row_segment 产物的页不崩（v0.10.9 汉书 p0006 FileNotFoundError）：该页金标列进分母、记错、记缺。"""
+    b, prod = _bench(tmp_path)
+    (prod / "row_segment" / "p0005.json").unlink()
+    r = cut_bench.score_dir(b, prod.parent)
+    assert r["pages_missing"] == ["01:5"] and r["missing_cols"] == 4
+    assert r["columns"] == 4 and r["L2_col_exact"] == 0
+    assert all(c["missing"] for c in r["cols"].values())
+    g = cut_bench.gate_metrics(b, prod.parent)
+    assert g["missing"] == 4 and g["columns"] == 0
