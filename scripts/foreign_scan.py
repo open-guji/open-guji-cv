@@ -80,7 +80,7 @@ def main(argv=None) -> int:
     from open_guji_cv.products.store import ProductStore
 
     root = prod / a.book
-    pages = set(_expand_pages(a.pages)) if a.pages else None
+    pages = set(_expand_pages([a.pages])) if a.pages else None
     ctx = RunContext(load_book(a.book), ProductStore(), ImageCache(), log=lambda s: None)
     ctx.step_id = "cut_gate"
     n_cell = n_row = n_hold = 0
