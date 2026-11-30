@@ -6,6 +6,7 @@
 ## [未发版]
 
 - PATCH：cell_shrink 加书级开关 `speck_clean`（字格背景污点去噪，只改 char_patch，缺省关，关时逐字节等价已登 code_equiv）；新 bench `cut-2e-denoise`（CV2）。
+- PATCH（11-30，CV3，CV0 定；指纹不变：只改 `core/parallel.py` 登记表，不在任何 Step 的 code_deps 里，37 个 Step 的 code_hash 逐个同 dev）：`cell_traits`（3d）登记页级并行。漢書 01、史記 42 各 40 页串行／4 进程产物 sha 逐页相同；字块缓存冷时（要重生字块）40 页 1,720 s → 281 s。
 
 ## [0.10.3] - 2026-11-30
 
