@@ -12,13 +12,13 @@ REG = frozenset({"wenyi-o1", "wenyi-s1"})
 
 
 def _samples(*pairs, ver="wenyi-o1"):
-    return [W.sample(char=c, conf=f, model="claude-opus", prompt_ver=ver, prompt_sha=PS, mode=m) for m, c, f in pairs]
+    return [W.sample(char=c, conf=f, model="claude-opus", wenyi_ver=ver, prompt_sha=PS, mode=m) for m, c, f in pairs]
 
 
 def _put(st, **kw):
     a = dict(vol="046", u=31371, left="雖", right="籍没", group="jys", cands="己已巳",
              samples=_samples(("text", "已", 0.95), ("vis", "已", 0.93)), state="settled", char="已", conf=0.93,
-             model="claude-opus", prompt_ver="wenyi-o1", prompt_sha=PS, notes=W.ai_notes("雖已籍没，已然义"), registered=REG)
+             model="claude-opus", wenyi_ver="wenyi-o1", prompt_sha=PS, notes=W.ai_notes("雖已籍没，已然义"), registered=REG)
     a.update(kw)
     return st.put(**a)
 
@@ -57,10 +57,10 @@ def test_later_record_wins_and_lookup_cell(tmp_path):
     assert st2.cache_pin() and W.WenyiStore(tmp_path / "empty").cache_pin() == ""
 
 
-def test_prompt_ver_must_be_registered(tmp_path):
+def test_wenyi_ver_must_be_registered(tmp_path):
     st = W.WenyiStore(tmp_path)
     with pytest.raises(ValueError, match="没登记"):
-        _put(st, prompt_ver="wenyi-x9")
+        _put(st, wenyi_ver="wenyi-x9")
     with pytest.raises(ValueError, match="没登记"):
         _put(st, samples=_samples(("text", "已", 0.9), ver="野版本"))
     with pytest.raises(ValueError, match="没登记"):           # 缺省读 ver_equiv.yaml；文件不在＝一个都没登记
@@ -70,7 +70,7 @@ def test_prompt_ver_must_be_registered(tmp_path):
         "equiv:\n  - {from: old-1, to: wenyi-s1}\nvoid:\n  - ctx-wenyi-1\nwenyi_prompts:\n  - wenyi-o1\n", encoding="utf-8")
     assert W.registered_vers(tmp_path) == {"old-1", "wenyi-s1", "ctx-wenyi-1", "wenyi-o1"}
     _put(st, registered="check")
-    _put(st, prompt_ver="随便", samples=_samples(("text", "已", 0.9), ver="随便"), registered=None)   # 显式不核
+    _put(st, wenyi_ver="随便", samples=_samples(("text", "已", 0.9), ver="随便"), registered=None)   # 显式不核
 
 
 def test_bad_records_rejected(tmp_path):
@@ -113,3 +113,26 @@ def test_open_store_reuses_until_files_change(tmp_path):
     _put(W.WenyiStore(tmp_path), u=5, batch="b2")
     b = W.open_store(tmp_path)
     assert b is not a and len(b.lookup_cell("046", 5)) == 1
+
+
+def _col(col, cells):
+    return {"col": col, "chars": [{"id": f"v:1:{col}:{s}{sub}", "slot": s, "sub": sub or None, "char": ch} for s, sub, ch in cells]}
+
+
+def test_reading_order_and_context():
+    # 第 1 列：正文 甲，双行小注 a 行「乙丙」b 行「丁戊」，再正文 己；第 2 列：庚、没字、辛
+    p1 = [_col(2, [(1, "", "庚"), (2, "", None), (3, "", "辛")]),
+          _col(1, [(1, "", "甲"), (2, "a", "乙"), (2, "b", "丁"), (3, "a", "丙"), (3, "b", "戊"), (4, "", "己")])]
+    assert "".join(c for _, c in W.reading_order(p1)) == "甲乙丙丁戊己庚□辛"
+    p0 = [_col(1, [(1, "", "前")])]
+    p0[0]["chars"][0]["id"] = "v:0:1:1"
+    assert W.context([p0, p1], "v:1:1:4") == ("前甲乙丙丁戊", "庚□辛")
+    assert W.context([p0, p1], "1:1:4", n=2) == ("丁戊", "庚□")          # 去掉册的后半也认
+    assert W.context([p1], "9:9:9") is None
+    assert W.CTX_N == 70
+
+
+def test_reading_order_accepts_objects():
+    from types import SimpleNamespace as NS
+    cols = [NS(col=1, chars=[NS(id="v:1:1:1", slot=1, sub=None, char="天"), NS(id="v:1:1:2", slot=2, sub=None, char=None)])]
+    assert W.reading_order(cols) == [("v:1:1:1", "天"), ("v:1:1:2", "□")]

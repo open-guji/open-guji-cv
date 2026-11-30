@@ -25,7 +25,7 @@
 
 ## 提示版本名
 
-`prompt_ver` 只能用登记过的名字：`<feedback>/rulings/ver_equiv.yaml` 里出现过的版本名（`equiv` 的 from／to、`void`、
+`wenyi_ver` 只能用登记过的名字：`<feedback>/rulings/ver_equiv.yaml` 里出现过的版本名（`equiv` 的 from／to、`void`、
 可选的 `wenyi_prompts` 列表）。`put` 时不在表里就抛错；测试、离线试跑可传 `registered=None` 跳过。
 """
 from __future__ import annotations
@@ -82,11 +82,11 @@ def registered_vers(feedback_root: str | Path) -> frozenset[str]:
     return frozenset(out)
 
 
-def sample(*, char: str | None, conf: float | None, model: str, prompt_ver: str, prompt_sha: str, mode: str = "text",
+def sample(*, char: str | None, conf: float | None, model: str, wenyi_ver: str, prompt_sha: str, mode: str = "text",
            why: str = "", read: str | None = None) -> dict:
     """一次采样。`mode`：text＝只看上下文文字；vis＝加看图；comb＝图文合看复核。`char=None`＝判不了。"""
     s = {"mode": mode, "char": char, "conf": None if conf is None else float(conf), "why": why or "",
-         "model": model, "prompt_ver": prompt_ver, "prompt_sha": prompt_sha}
+         "model": model, "wenyi_ver": wenyi_ver, "prompt_sha": prompt_sha}
     if read:
         s["read"] = read
     return s
@@ -159,13 +159,13 @@ class WenyiStore:
         return hashlib.sha256("\n".join(sorted(self._pin)).encode("utf-8")).hexdigest()[:16]
 
     def put(self, *, vol, u: int, left: str, right: str, group: str | None, cands, samples: list[dict], state: str,
-            char: str | None, model: str, prompt_ver: str, prompt_sha: str, notes: dict, conf: float | None = None,
+            char: str | None, model: str, wenyi_ver: str, prompt_sha: str, notes: dict, conf: float | None = None,
             low_conf: bool | None = None, cell: str | None = None, machine_char: str | None = None,
             registered: frozenset[str] | None | str = "check", batch: str | None = None, ts: str | None = None) -> dict:
         """写一格的一条记录，返回 payload。
 
-        `model`／`prompt_ver`／`prompt_sha` 是这条记录的键（定字那一轮用的）；各次采样自己的写在 `samples` 里，可以不同。
-        `registered`：缺省 `"check"` 读 `ver_equiv.yaml` 核 `prompt_ver` 与各采样的版本名；传集合用它核；传 None 不核。"""
+        `model`／`wenyi_ver`／`prompt_sha` 是这条记录的键（定字那一轮用的）；各次采样自己的写在 `samples` 里，可以不同。
+        `registered`：缺省 `"check"` 读 `ver_equiv.yaml` 核 `wenyi_ver` 与各采样的版本名；传集合用它核；传 None 不核。"""
         if state not in STATES:
             raise ValueError(f"state={state!r}，只认 {STATES}")
         if not samples:
@@ -178,7 +178,7 @@ class WenyiStore:
             registered = registered_vers(self.log.root)
         if registered is not None:
             from .rulings import base_ver
-            bad = sorted({v for v in [prompt_ver, *(s.get("prompt_ver") for s in samples)] if base_ver(v) not in registered})
+            bad = sorted({v for v in [wenyi_ver, *(s.get("wenyi_ver") for s in samples)] if base_ver(v) not in registered})
             if bad:
                 raise ValueError(f"提示版本名没登记（rulings/ver_equiv.yaml）：{bad}")
         if low_conf is None:
@@ -186,7 +186,7 @@ class WenyiStore:
         payload = {"schema": SCHEMA, "source": SOURCE, "vol": str(vol), "u": int(u), "cell": cell, "group": group,
                    "cands": list(cands or ()), "machine_char": machine_char,
                    "ctx": {"left": left, "right": right, "sha": ctx_sha(left, right)},
-                   "model": model, "prompt_ver": prompt_ver, "prompt_sha": prompt_sha,
+                   "model": model, "wenyi_ver": wenyi_ver, "prompt_sha": prompt_sha,
                    "samples": samples, "state": state, "char": char, "conf": None if conf is None else float(conf),
                    "low_conf": bool(low_conf), "ai_notes": notes}
         self._load()
@@ -229,3 +229,53 @@ def open_store(root: str | Path | None = None) -> WenyiStore:
         return hit[1]
     _STORES[k] = (sig, st)
     return st
+
+
+# ── 上下文（写方与读方共用；改这里的算法＝改键，要升 SCHEMA）──────────────────────────────
+
+#: 上下文前后各取多少字（2026-11-30 Opus 复判起用 70）
+CTX_N = 70
+#: 没认出字的格在上下文里的占位
+CTX_BLANK = "□"
+
+
+def _get(x, k):
+    return x.get(k) if isinstance(x, dict) else getattr(x, k, None)
+
+
+def reading_order(columns) -> list[tuple[str, str]]:
+    """一页的读序 `[(格 id, 字)]`：列号升序；列内按格号，连续的 a／b 双行小注段先读完 a 行再读 b 行。
+
+    `columns` 是定字产物（`seed_admit`／`char_decide`）一页的列，dict 或产物对象都行：列有 `col`、`chars`，
+    格有 `id`、`slot`、`sub`、`char`。没字的格记 `CTX_BLANK`。"""
+    out: list[tuple[str, str]] = []
+    for c in sorted(columns, key=lambda c: _get(c, "col")):
+        cells = sorted(_get(c, "chars") or [], key=lambda x: (_get(x, "slot"), _get(x, "sub") or ""))
+        run_a: list = []
+        run_b: list = []
+        for x in cells:
+            item = (_get(x, "id"), _get(x, "char") or CTX_BLANK)
+            sub = _get(x, "sub")
+            if sub == "a":
+                run_a.append(item)
+            elif sub == "b":
+                run_b.append(item)
+            else:
+                out.extend(run_a); out.extend(run_b); run_a.clear(); run_b.clear()
+                out.append(item)
+        out.extend(run_a); out.extend(run_b)
+    return out
+
+
+def context(pages, cell_id: str, n: int = CTX_N) -> tuple[str, str] | None:
+    """目标格的前文、后文（各至多 `n` 字，按读序，跨页）。找不到这一格返回 None。
+
+    `pages`：按页序给的若干页的列（通常是 前一页、本页、后一页；缺页就不给），每页是 `reading_order` 收的那种列表。
+    `cell_id`：格 id 全名（`册:页:列:格`）或去掉册的后半（`页:列:格`）。"""
+    seq: list[tuple[str, str]] = []
+    for cols in pages:
+        seq += reading_order(cols)
+    k = next((j for j, (i, _) in enumerate(seq) if i == cell_id or str(i).split(":", 1)[-1] == cell_id), None)
+    if k is None:
+        return None
+    return "".join(c for _, c in seq[max(0, k - n):k]), "".join(c for _, c in seq[k + 1:k + 1 + n])

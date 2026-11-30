@@ -111,7 +111,7 @@ Kind = Literal[
                       #   （target unit="glyph_img"、key=img_sha，格号只在 payload.cell），存 `<feedback>/vis_glyph/`，不进 events/、rulings/。
     # ── 文意判字的答案缓存（2026-11-30，CV3；跨板块接口第八节）。见 feedback/wenyi.py。
     "wenyi_glyph",    # 大模型按文意判的字（己已巳、日曰、未末等；payload: schema, source="llm", vol, u, ctx{left,right,sha},
-                      #   model, prompt_ver, prompt_sha, samples[每次采样], state, char, conf, low_conf, ai_notes）。**证据缓存，
+                      #   model, wenyi_ver, prompt_sha, samples[每次采样], state, char, conf, low_conf, ai_notes）。**证据缓存，
                       #   不是裁定、不算钉**：actor="model"，按册＋u 寻址（target unit="cell_u"），存 `<feedback>/wenyi/`。
     # ── 插图块（GUJI-740，2026-10-24）。见 feedback/figures.py。
     "figure_region",  # 控制台在页上画的插图框：占若干列、半页或整页的图（payload: box=[x,y,w,h] canvas 像素、
