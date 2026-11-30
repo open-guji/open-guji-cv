@@ -3939,9 +3939,9 @@ ENTRIES: tuple[Equiv, ...] = (
           old='886f791f194aa7f69ef5d18d0dae9264626fe50240d487efda2b03abf759bcc5',
           evidence='row_segment 在 2 67 页（--pages 1…67）上与 origin/dev 产物逐字节相同；脉经第 2 册（cut-bench 冻结份，无人裁；含 21 字列、19 字列、小注页、职名列页）；base＝origin/dev d4ca81c'),
     Equiv(module='open_guji_cv.gates.cut_gate',
-          new='7d3bc63329953559f80629428bacf644d4fc67881f537c2cc0d7e3bcd20a6b1f',
+          new='7f224e3fa6c1ea2fd353a19e07b44d2a09f179de295494162e8b9323eec222e1',
           old='8fb396dd43bcd4854bb24a591a0a43bb16b25c9f29809651d59c5d3d65a67d1b',
-          evidence='加字框质量模型开关 cut_gate.cell_quality（缺省空＝关：不 import torch、不读权重，参数 dump 不带这几项）：cell_shrink→cut_gate 在史記 42 7 页（--pages 2,3,17,27,64,99,114）上与 origin/dev 5fa154c 产物逐字节相同；scripts/code_equiv.py check --gate cut_gate；CV2 2026-11-30'),
+          evidence='加字框质量模型开关 cut_gate.cell_quality（缺省空＝关：不 import torch、不读权重，参数 dump 不带这几项）：cell_shrink→cut_gate 在史記 42 7 页（--pages 2,3,17,27,64,99,114）上与 origin/dev 72e0ddd 产物逐字节相同；scripts/code_equiv.py check --gate cut_gate；CV2 2026-11-30'),
 )
 
 
@@ -4028,11 +4028,11 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     # 不是拆分、是 cut_gate 新加 code_dep。历史：2026-11-29 加 impl.keben.boundary_net（判官分旗 judge_net，缺省空、不调；当时登的
     # 是 cut_gate f91957b7…＋boundary_net fe93efc6… 合回 f91957b7…）；之后 cut_gate 真改过（外来墨旗 #2283 等，指纹照常变），那一项已合不上。
     # 2026-11-30（CV2）再加 gates.cell_quality（字框质量模型，cut_gate.cell_quality 缺省空、不调）：字典一个旧名只能有一项，换成现行这一版——
-    # cut_gate（规范哈希，上面 ENTRIES 已把加开关后的换算回来）＋cell_quality 都还是这一版时合回 cut_gate 一项，指纹与 dev 5fa154c 相同；
+    # cut_gate（规范哈希，上面 ENTRIES 已把加开关后的换算回来）＋cell_quality 都还是这一版时合回 cut_gate 一项，指纹与 dev 72e0ddd 相同；
     # boundary_net 照旧单列一项。之后哪块真改了照常过期
     "open_guji_cv.gates.cut_gate": ("8fb396dd43bcd4854bb24a591a0a43bb16b25c9f29809651d59c5d3d65a67d1b", (
         ("open_guji_cv.gates.cut_gate", "8fb396dd43bcd4854bb24a591a0a43bb16b25c9f29809651d59c5d3d65a67d1b"),
-        ("open_guji_cv.gates.cell_quality", "0b187b5234436adb5e0d65507cb2959e537bde51ae060fb19e038f4c32621e0f"))),
+        ("open_guji_cv.gates.cell_quality", "1a8bafe067be70b63d0035a8a73a5e65893109a247dbfbb19dfc3cb13c93736f"))),
     # 结构拆分 C5（CV3 2026-11-28）：groups/near_methods.py（3b 方法登记表）拆成包——一方法一模块（cnn_small … pair_clf）、公用的 _base、
     # 包根留 METHODS／parse_spec／load_method／method_fingerprint 并转出口全部旧名。纯搬家：顶层定义搬前搬后 ast.dump 逐个相同（相对 import 多一层点），
     # 唯一改动 REPO＝parents[2]→parents[3]（文件深一层，值相同）。用到它的四步（glyph_near、glyph_analyzer、glyph_vis、group_decision）
