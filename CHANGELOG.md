@@ -8,7 +8,8 @@
 
 ## [0.10.5] - 2026-11-30
 
-- PATCH（patch 线，从 main v0.10.4 切、只摘 #2251；CV3）：3a 摘自证认册旧名。`match._cell_parts` 加可选 `amap`，`GlyphMatcher._same_cell_rows` 与 `CnnCandidates._real_index` 按册 yaml `aliases`（`core.volume_alias`）把库里挂旧名的刻例（`vol01:…`、`v2:bxgb:…`）认作改名后的同一册。修册改名后整册自证放行（殿本 01 用 g24 重跑 3a，24396 格里 12644 格命中本格自己）。没写 aliases 的书逐位不变，`clustering.match`、`clustering.cnn_candidates` 已登记 code_equiv，各步指纹不变。
+- PATCH（缺省关、code_equiv 已登、指纹不变；CV2 #2252）：`column_band.stroke_guard`（窄条像界行才抹，护无界行／点线界行书贴边字竖笔；脉经第 2 册填 0.35）、`row_segment.blank_column_grid`（空栏页弹性 DP 无解时出空格网，脉经第 1 册 p8）
+- PATCH（patch 线，从 main v0.10.4 切、只摘 #2251、#2252；CV3）：3a 摘自证认册旧名。`match._cell_parts` 加可选 `amap`，`GlyphMatcher._same_cell_rows` 与 `CnnCandidates._real_index` 按册 yaml `aliases`（`core.volume_alias`）把库里挂旧名的刻例（`vol01:…`、`v2:bxgb:…`）认作改名后的同一册。修册改名后整册自证放行（殿本 01 用 g24 重跑 3a，24396 格里 12644 格命中本格自己）。没写 aliases 的书逐位不变，`clustering.match`、`clustering.cnn_candidates` 已登记 code_equiv，各步指纹不变。
 
 ## [0.10.4] - 2026-11-30
 

@@ -92,6 +92,17 @@ FIRST_VALLEY_RISE = 0.02
 #: 行占比多为 0.95~1.0（淡的 0.14~0.47）；被误抹的字笔（十 的竖、忄、贴右的竖）离边 0.15~0.27、行占比 0.11~0.37。
 INNER_BAR_FAR_FRAC = 0.13
 INNER_BAR_MIN_ROWS = 0.5
+#: `stroke_guard`（column_band 书级开关，脉经）：上下文峰不够高时，窄条（投影过 `edge_ink_eps` 的那段）宽不超过这么多 px
+#: 仍当界行——脉经点线界行断口多、略弯，三条横条的峰只有 0.14–0.30，跟字笔一样低，分得开的是宽：界行段 4–11px，
+#: 被抹的字笔段（亻、月、口、門 的左竖连带出锋）13–23px（第 2 册 cv0.10.2，2026-11-30）
+INNER_BAR_NARROW = 11
+#: 贴边档内侧那条窄条离边不远（内侧端 ≤ `INNER_BAR_FAR_FRAC` 列宽）时放宽 1px：列端横条里点线界行的一截 12px 宽
+#: （2:67:7 末条，留下就多出一格待审），离边远的 12px 是字笔（2:68:10「膿」的月旁）
+INNER_BAR_NARROW_NEAR = 12
+#: `stroke_guard`：贴边那段墨往里的峰比边上那格高这么多倍，才可能是「字笔碰边」（界行、邻列伸来的墨都是边上最浓）
+EDGE_STROKE_RISE = 2.0
+#: 边上那格墨占比超过这么多就不算「笔尖碰边」：笔尖碰边只有零星几行（实测 0.02–0.04），边上有一截界行、邻列墨的到 0.07 以上
+EDGE_STROKE_MAX = 0.05
 
 
 def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
@@ -101,6 +112,8 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
                       bar_after_min_peak: float = BAR_AFTER_MIN_PEAK,
                       first_valley: bool = False,
                       inner_bar_span: bool = False,
+                      stroke_guard: float = 0.0,
+                      bar_context: np.ndarray | None = None,
                       ) -> tuple[int, int]:
     """找矫正图里**文字带的左右边界** `(x_left, x_right)`（半开区间，右端不含）。
 
@@ -127,6 +140,13 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
     `inner_bar_span=True`（全唐文书级，`column_warp.inner_bar_span`）：贴边档的内侧孤立竖线离边超过
     `INNER_BAR_FAR_FRAC` 列宽、又只在本横条不到 `INNER_BAR_MIN_ROWS` 的行里有墨，就当字的竖笔不抹——
     「十」的竖贴着右界行、在 240 行横条里只占上半截，按窄条判成内框，带外一抹就剩「亠」（001:121:1:6a、R033/R038）。
+
+    `stroke_guard>0`（脉经书级，`column_band.stroke_guard`）：「孤立窄条」（贴边档内侧那条、内缩档挑的那条）要像界行才抹——
+    在上下文（`bar_context`：本横条连同上下各一条的竖直投影，`strip_column_rules` 给）里峰 ≥ `stroke_guard`，或者够窄
+    （≤ `INNER_BAR_NARROW`）；都不是就是字的竖笔，不抹。内缩档只在像界行的段里挑峰最高的。贴边档另加一条：边上那格
+    只是笔尖（≤ `EDGE_STROKE_MAX`）、往里的峰高一倍以上、这段又不像界行，就是字笔碰边，不走贴边档（贴边档在窗口里取最低点，
+    正落在这一笔内侧，连根抹掉），改走内缩档。起因：脉经无界行／点线界行的页，左邻列伸来一点墨或笔尖碰边让贴边档成立，
+    「何」的亻、「間」「胃」「脉」「腸」的左竖被当内框抹了（第 2 册 cv0.10.2 seg check 清界行抹笔 8 列真丢笔）。
 
     "扫到窗口最低点"这个写法是拿人裁金标标定出来的
     （`char-segmentation/column-warp`）。**上一版是"先吃墨占比 >= 0.35 的界行
@@ -156,6 +176,17 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
     limit = max(1, min(int(round(max_rule_frac * n)), n // 2))
     wide_n = max(1, min(int(round(inset_look_frac * n)), n // 2))
 
+    ctx_prof = prof if bar_context is None else bar_context
+
+    def spans_strip(xs: np.ndarray, near: bool = False) -> bool:
+        """`stroke_guard` 开着时：这几列 x 在上下文（本横条连同上下各一条，`bar_context`）的竖直投影峰够不够高——
+        界行（含点线、断口线）在同一 x 上一路下来，峰高；字的竖笔只占一个字高，峰低。关着恒真。"""
+        if stroke_guard <= 0:
+            return True
+        if float(ctx_prof[xs].max()) >= stroke_guard:
+            return True
+        return len(xs) <= (INNER_BAR_NARROW_NEAR if near else INNER_BAR_NARROW)    # 窄（点线、淡界行，宽 ≤ 11px）＝界行；字的竖笔连带出锋、斜势，宽 13px 以上
+
     def bar_after(order: np.ndarray, start: int) -> int | None:
         """`start` 之后（先要有空白）紧接着的一段墨若是孤立窄条，返回它的内侧末端。"""
         wide = prof_bar[order[:wide_n]]
@@ -173,12 +204,27 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
             if inner_bar_span and k > INNER_BAR_FAR_FRAC * n \
                     and float(ink[:, order[a:k]].any(axis=1).mean()) < INNER_BAR_MIN_ROWS:
                 return None                           # 离边远又不贯通 = 字的竖笔
+            if not spans_strip(order[a:k], near=k <= INNER_BAR_FAR_FRAC * n):
+                return None                           # 不像界行 = 字的竖笔
             return k
         return None
 
+    def edge_is_stroke(order: np.ndarray) -> bool:
+        """`stroke_guard` 开着时：贴边那段墨是不是字的竖笔碰到了列图边——边上那格只是笔尖（墨往里反而更多），
+        这段墨又不贯穿横条。是就不走贴边档（贴边档会在窗口里取最低点，正好落在这一笔的内侧，把笔连根抹掉）。"""
+        if stroke_guard <= 0:
+            return False
+        wide = prof_bar[order[:wide_n]]               # 剔了横贯版框行：列端横条里框行把每个 x 都垫高，找不到段尾
+        e = int(np.argmax(wide <= edge_ink_eps)) if (wide <= edge_ink_eps).any() else len(wide)
+        window = prof[order[:limit]]
+        e = min(e, int(np.argmax(window <= float(window.min()) + plateau_tol)))   # 不超过贴边档要抹到的地方
+        if e == 0 or wide[0] > EDGE_STROKE_MAX:
+            return False
+        return float(wide[:e].max()) >= EDGE_STROKE_RISE * float(wide[0]) and not spans_strip(order[:e])
+
     def scan(order: np.ndarray) -> int:
         window = prof[order[:limit]]
-        if window[0] > edge_ink_eps:                 # 贴边档
+        if window[0] > edge_ink_eps and not edge_is_stroke(order):   # 贴边档
             floor = float(window.min())
             b = int(np.argmax(window <= floor + plateau_tol))
             if first_valley:      # 顺着界行的衰减往里走，墨一回升就停：停下那格是第一个谷
@@ -207,6 +253,10 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
             while k < len(wide) and wide[k] > edge_ink_eps:
                 k += 1
             peak = float(wide[a:k].max())
+            if stroke_guard > 0:                     # 只在像界行的段里挑：字笔那段不算，也不挡后面更淡的点线
+                if k >= len(wide) or k - a > bar_max_width or not spans_strip(order[a:k]) \
+                        or peak < (bar_min_peak if k - a > INNER_BAR_NARROW else bar_after_min_peak):
+                    continue
             if best is None or peak > best[2]:
                 best = (a, k, peak)
         if best is None:
@@ -214,7 +264,7 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
         a, b_, peak = best
         if b_ >= len(wide):
             return 0                                  # 条没在窗口里收口，多半是字身
-        if b_ - a <= bar_max_width and peak >= bar_min_peak:
+        if b_ - a <= bar_max_width and peak >= bar_min_peak and spans_strip(order[a:b_]):
             return b_
         return 0                                      # 又宽又矮 = 字身，不是界行
 
