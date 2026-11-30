@@ -14,6 +14,7 @@ open-guji-dataset `glyph-near/bench3b/`：
 | `<书>/<册>/meta.json` | 包标签、出图 cv 版本、格数、触发数、标签数 |
 
 - 标签：人裁优先；否则放行字，去掉 3b 方法自己的放行通道（`bench.json` `labels.circular_channels`）。
+  挂在旧格号上的人裁不算（`eval_near.drift_src`，S12）：dataset `char-groups/labels/unified.jsonl` 的 `variant:*` 和不带 `~q` 的 `central:*` 只按「册:页:列:格」对，切分改过后多半落到别的字上（殿本 vol04 冻结的 3e 测试集 50 格里 18 格，11-29 看图核过），这些格退回放行字。3e 最小测试集挑格仍按「挂了任何人裁」（`pick`），跟冻结答案同一批格。
 - `_guard` 的 `gap` 一路（3a 没判 same 的格）量太大，只数不冻图、不判。
 - 模型文件不进数据集：`models/…` 在本仓，`config/groups/…` 读本书中心库数据目录（`guji db pull -w <工作区>`）。对不上钉的 sha256 照跑，报告里 `pin_ok: false`。
 
@@ -31,7 +32,7 @@ open-guji-dataset `glyph-near/bench3b/`：
 
 - fit 册的 (正类原始分, 标签) 做保序回归（PAV，段值 `(正例+0.5)/(n+1)`），test 册报 holdout ECE（按册留出）。
 - 至少 30 格、两类各 5 格才出表；不读校准表的方法（book_knn、near_knn）与已有正式表的（cnn_small 宫官）不出。
-- 表是 `near-calib/1` 加 `version`、`temporary: true`、`fit_on`、`holdout`；放到模型文件旁（`<去 .json>.calib.json`）生效。
+- 表是 `near-calib/1` 加 `version`、`temporary: true`、`fit_on`、`holdout`、`in_rate`（`{r, n, r_top, n_top, r_off, n_off}`：拟合册真字落在表能分的字里的比例，按 3a 候选首位在不在这些字里分档，收尾 `oog_norm` 用，见 [收尾产物.md](收尾产物.md)）；放到模型文件旁（`<去 .json>.calib.tmp.json`，模型目录里是 `calib.tmp.json`）生效：11-29 起临时表只用这个名字（CV0 批），cv ≤0.9.16 只读 `.calib.json`、不认 `temporary`，读不到它；新 cv 没有正式表时读临时表、一律当 temporary（只出 p_tmp）。`--fit-calib` 写的就是这个名字；`--calib-dir` 先找 `.calib.tmp.json`、再找旧名（11-28 冻结的 calib-tmp 是旧名）。
   收尾 `glyph_analyzer` 见 `temporary` 只写 `near[组].p_tmp`／`p_tmp_src`（`near:方法:组@版本~tmp`），
   **不进 `cands[].p`、`p_src`**——只给排序展示，不用于自动放行（Sheldon 11-28）。
 - 放上线＝推到本书中心库 `config/groups/` 模型文件旁（改了模型目录指纹，3b 与收尾过期），要 Sheldon 批。

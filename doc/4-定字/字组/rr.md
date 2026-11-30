@@ -1,5 +1,12 @@
 # rr 入人八（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 人入八；类型 **不同义**（`near`）；归 `GROUPS`。
+> 3b 看图方法 `handling.methods`：**rr_shape flow_shape flow_solver.ids flow_solver.rr_img pair_clf**；文意 开、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ctx→rr_img→ids`（combine=agree）。
+> 处理方式备注：入人八：第四步 _rr_shape_pass 搬进 3b（cv #2000）；5a.2 字组看图判法 flow_shape（结构拆分 A4）
+<!-- /登记表块 -->
+
 ## 字形差别
 入 人 八 都是两笔，差在交接位置与出头。
 
@@ -28,7 +35,7 @@ L1 只给 10.8%；L1→haiku 50/57 全对（下界 0.929）。整字 HOG 上半�
 - 2026-10-24 本机 vol04–20 产物（各册版本不一，vol11–20 尚未按 10-24 修复重落）：出现 4430 格，放行率 99.2%，送审 34；进组流程 4390 格，组判率 99.0%；有人裁的已放行格 59，与人裁不一致 2。
 - 送审很少（vol11–20 17 格）；样本不够把下界推到 0.97，随人裁增长复测。
 - 2026-10-26 A24 全 99 册第 9 组（入人八）：送审 124 格（vol02–20 22、21–50 45、51–99 57），106 格是 L2 表查表落空（表只到 vol20）。
-  给这 124 格和回放中被新规则拦下的 35 格补 L2（haiku 主＋opus 强＋sonnet 第二，规则同 `groups.l2_panel`；dataset `char-groups/variant/rr/l2/`，ver `rr-l2-2+v2199`）。
+  给这 124 格和回放中被新规则拦下的 35 格补 L2（haiku 主＋opus 强＋sonnet 第二，规则同 `research/m7/ctx/l2_panel`；dataset `char-groups/variant/rr/l2/`，ver `rr-l2-2+v2199`）。
   离线回放 vol02–99 中 70 册（124 格所在各册＋vol02 vol05 人裁册，按册留出）：124 格 放行 102／送审 22；放行与改字 104 格逐格读文意、看图，0 不一致；
   人裁标签（vol02–10，59 格进流程）放行 59 对 0 错。组外变动：改字 2（vol28:20:5:4 入→八、vol48:189:2:7 入→人，都是现有错放）、降审 4（上面拦下的 3 格错放＋vol21:172:9:10「部部有入」三模型不一而弃权；vol26:59:8:14 待人看）。
   剩下 22 格：上下文缺字（□）或其实是组外字（𤓰 合 太 名 淸）10、模型不一或都不 high 10、文意给字但不 strong 而 HOG 或一个模型反对 2。

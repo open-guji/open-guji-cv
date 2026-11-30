@@ -1,5 +1,11 @@
 # sui 歲嵗（同义，按刻形拆判）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 嵗歲；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape flow_solver.ids pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 歲 ⿱止戌：上部 止；嵗 ⿱山歲省：上部 山（中竖高出）。殿本 vol51–99 两形都有（嵗 集中 vol57、vol63、vol67、vol83、vol90、vol92）。
 字形库把 嵗 排成 歲，也常排成 熾康嚴 → 首跑 V 类送审 18 格。

@@ -1,0 +1,224 @@
+"""切字 benchmark 打分（`eval/cut_bench`、`eval/cut_frame`、`eval/cut_ink`）：自造金标与产物，只验打分口径。"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+import numpy as np
+
+from open_guji_cv.eval import cut_bench, cut_frame, cut_ink
+
+
+def _quad(x0, y0, x1, y1):
+    return [[x1, y0], [x0, y0], [x0, y1], [x1, y1]]
+
+
+def _bench(tmp_path, n_cols=4):
+    """一册一页、n_cols 列、每列 3 格（格高 100）；第 1 列预测少一格（坏列），其余全对。"""
+    b = tmp_path / "bench" / "bk"
+    (b / "gold").mkdir(parents=True)
+    (b / "bench.json").write_text(json.dumps({"book": "bk", "vols": {"01": {"pages": [5]}},
+                                              "splits": {"random": {"01": [5]}}}))
+    pred_cols = []
+    with open(b / "gold" / "01-0005.jsonl", "w") as fh:
+        for c in range(1, n_cols + 1):
+            cells = [{"slot": s, "sub": None, "kind": "char", "quad": _quad(100 * c, 100 * s, 100 * c + 80, 100 * s + 100)}
+                     for s in range(1, 4)]
+            fh.write(json.dumps({"id": f"5:{c}", "vol": "01", "page": 5, "col": c, "label_origin": "human",
+                                 "status": "active", "n": 3, "kinds": ["char"] * 3, "cells": cells}) + "\n")
+            pc = [{"slot": x["slot"], "kind": "char", "quad_page": x["quad"]} for x in cells]
+            pred_cols.append({"col": c, "cells": pc[:2] if c == 1 else pc})
+    prod = tmp_path / "run" / "ws" / "products" / "01"
+    (prod / "row_segment").mkdir(parents=True)
+    (prod / "row_segment" / "p0005.json").write_text(json.dumps({"cells": {"page": 5, "columns": pred_cols}}))
+    return b, prod
+
+
+def test_score_dir_counts_and_sets(tmp_path):
+    b, prod = _bench(tmp_path)
+    r = cut_bench.score_dir(b, prod.parent)
+    assert r["columns"] == 4 and r["L2_col_exact"] == 3 and r["L1_count_ok"] == 3
+    assert r["by_set"]["random"]["columns"] == 4
+    assert r["cols"]["01:5:1"]["exact"] is False
+
+
+def test_gate_metrics_recall_and_false_alarm(tmp_path):
+    b, prod = _bench(tmp_path)
+    (prod / "cut_gate").mkdir()
+    gm = {"page": 5, "admitted": True, "columns": [
+        {"col": 1, "admitted": False, "reject": ["L1c 列宽"], "flags": []},    # 坏列被拦：检出
+        {"col": 2, "admitted": True, "reject": [], "flags": ["L2b 噪点"]},      # 好列被打旗：误报（只算 any 档）
+        {"col": 3, "admitted": True, "reject": [], "flags": []},
+        {"col": 4, "admitted": True, "reject": [], "flags": []}]}
+    rg = {"page": 5, "admitted": True, "columns": [{"col": 4, "admitted": True, "flags": [], "sliver_slots": [2]}]}
+    (prod / "cut_gate" / "p0005.json").write_text(json.dumps({"gate_manifest": gm, "row_segment_gate_manifest": rg}))
+    r = cut_bench.gate_metrics(b, prod.parent)
+    assert (r["bad"], r["good"]) == (1, 3)
+    assert r["tiers"]["block"]["recall"] == 1.0 and r["tiers"]["block"]["false_alarm_rate"] == 0.0
+    assert r["tiers"]["any"]["hit_good"] == 2                       # 列 2 旗、列 4 碎格
+    assert {x["col"] for x in r["false_alarm"]} == {"01:5:2", "01:5:4"}
+
+
+def test_gate_metrics_skips_pages_without_gate(tmp_path):
+    b, prod = _bench(tmp_path)
+    r = cut_bench.gate_metrics(b, prod.parent)
+    assert r["columns"] == 0 and r["pages_no_gate"] == ["01:5"]
+
+
+def test_cut_frame_judge_and_flips():
+    gold = [10, 10, 50, 60]
+    assert cut_frame.judge([10, 10, 50, 60], gold, 2)["iou_ok"]
+    j = cut_frame.judge([10, 15, 50, 60], gold, 2)        # 上边往里收 5px：切笔
+    assert j["cut"] and not j["junk"]
+    j = cut_frame.judge([5, 10, 50, 60], gold, 2)         # 左边往外扩 5px：带渣
+    assert j["junk"] and not j["cut"]
+    assert cut_frame.judge(None, gold, 2)["missing"]
+    items = [{"key": "k1", "book": "bk", "vol": "01", "page": 1, "col": 1, "slot": 2, "sub": None,
+              "tight": gold, "status": "ok", "split": "tune", "tags": []}]
+    a = cut_frame.score(items, {("01", 1, 1, 2, None): [10, 10, 50, 60]})
+    b = cut_frame.score(items, {("01", 1, 1, 2, None): [10, 15, 50, 60]})
+    assert a["groups"]["all"]["cut"] == 0 and b["groups"]["all"]["cut"] == 1
+    fl = cut_frame.flips(a, b)
+    assert len(fl) == 1 and fl[0]["worse"]
+
+
+def test_clean_ink_box():
+    W, H = 200, 300
+    ink = np.zeros((H, W), bool)
+    ink[120:170, 60:90] = True                            # 格内一笔：干净
+    quad = _quad(W - 120, 100, W - 40, 200)                # 页坐标（x 从右量）：图像 x 40–120
+    box, why = cut_ink.clean_ink_box(ink, W, quad)
+    assert why == "ok" and box == [W - 90.0, 120.0, W - 60.0, 170.0]
+    ink[190:230, 70:75] = True                            # 跨下格界：不干净
+    assert cut_ink.clean_ink_box(ink, W, quad) == (None, "跨格界")
+
+
+# ---------------------------------------------------------------- bench 统一接口（eval/benches/cut_parts.py）
+def _ctx(tmp_path, gold):
+    from open_guji_cv.eval.bench import BenchCtx
+    return BenchCtx("bk", ["01"], tmp_path / "work", {"gold": str(gold)})
+
+
+def test_bench_cut_gate_items(tmp_path):
+    from open_guji_cv.eval.benches import cut_parts
+    b, prod = _bench(tmp_path)
+    (prod / "cut_gate").mkdir()
+    gm = {"page": 5, "admitted": True, "columns": [
+        {"col": 1, "admitted": False, "reject": ["L1c 列宽"], "flags": []},
+        {"col": 2, "admitted": True, "reject": [], "flags": ["L2b 噪点"]},
+        {"col": 3, "admitted": True, "reject": [], "flags": []},
+        {"col": 4, "admitted": True, "reject": [], "flags": []}]}
+    (prod / "cut_gate" / "p0005.json").write_text(json.dumps({"gate_manifest": gm, "row_segment_gate_manifest": {"columns": []}}))
+    work = tmp_path / "work" / "bench"
+    work.mkdir(parents=True)
+    (work / "bk").symlink_to(b)
+    r = cut_parts._gate_score(_ctx(tmp_path, b), tmp_path / "run")
+    assert r.metrics["any_recall"] == 1.0 and r.metrics["block_recall"] == 1.0
+    assert {x["id"]: x["ok"] for x in r.items} == {"01:5:1": True, "01:5:2": False, "01:5:3": True, "01:5:4": True}
+
+
+def test_bench_cut_frame_shard(tmp_path):
+    from open_guji_cv.eval.benches import cut_parts
+    gold = tmp_path / "ds" / "char-segmentation" / "cut-bench" / "bk"
+    gold.mkdir(parents=True)
+    sh = tmp_path / "ds" / "char-segmentation" / "shrink-ink"
+    sh.mkdir()
+    rows = [{"key": "k1", "book": "bk", "vol": "01", "page": 5, "col": 1, "slot": 1, "sub": None, "tight": [10, 10, 50, 60]},
+            {"key": "k2", "book": "bk", "vol": "01", "page": 5, "col": 1, "slot": 2, "sub": None, "tight": [10, 110, 50, 160]},
+            {"key": "x", "book": "other", "vol": "01", "page": 5, "col": 1, "slot": 3, "sub": None, "tight": [0, 0, 1, 1]}]
+    sh.joinpath("items.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    assert cut_parts._P_INK(gold, "bk", []) == {"01": [5]}                   # 只挑这本书
+    prod = tmp_path / "run" / "ws" / "products" / "01" / "cell_shrink"
+    prod.mkdir(parents=True)
+    chars = [{"slot": 1, "bbox_page": [10, 10, 50, 60]}, {"slot": 2, "bbox_page": [10, 118, 50, 160]}]   # 第 2 格上边收 8px：切笔
+    prod.joinpath("p0005.json").write_text(json.dumps({"char_index": {"page": 5, "columns": [{"col": 1, "chars": chars}]}}))
+    r = cut_parts._frame_score("cut-2e-ink", "shrink-ink", 6.0)(_ctx(tmp_path, gold), tmp_path / "run")
+    assert r.n == 2 and r.metrics["cut"] == 1 and r.metrics["iou90"] == 0.5
+    assert {x["id"]: x["ok"] for x in r.items} == {"k1": True, "k2": False}
+
+
+def test_bench_cut_lattice_glue(tmp_path):
+    """cut-lattice：打分器取 dataset `cut-lattice/score.py`（这里放一个桩），只验挑书、挑 split、指标与逐列翻转键。"""
+    from open_guji_cv.eval.benches import cut_parts
+    ds = tmp_path / "ds"
+    gold = ds / "char-segmentation" / "cut-bench" / "bk"
+    gold.mkdir(parents=True)
+    lat = ds / "cut-lattice"
+    lat.mkdir()
+    rows = [{"key": "bk:01:5:1", "book": "bk", "vol": "01", "page": 5, "col": 1, "group": "wrong", "split": "tune"},
+            {"key": "bk:01:7:2", "book": "bk", "vol": "01", "page": 7, "col": 2, "group": "good", "split": "blind"},
+            {"key": "x:01:9:1", "book": "x", "vol": "01", "page": 9, "col": 1, "group": "good", "split": "tune"}]
+    lat.joinpath("items.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    lat.joinpath("score.py").write_text(
+        "def _polys():\n    return {}\n"
+        "def run(items, pred, books, split, actual=None):\n"
+        "    return {it['key']: {'line_exact': it['group'] == 'wrong', 'ok': 3, 'lines': 4, 'extra': 0, 'count_ok': True,\n"
+        "            'n_pred': 5, 'group': it['group'], 'split': it['split']} for it in items if it['book'] in books}\n"
+        "def summary(res):\n"
+        "    n = len(res); ex = sum(r['line_exact'] for r in res.values())\n"
+        "    w = sum(r['group'] == 'wrong' for r in res.values())\n"
+        "    return {'all': dict(cols=n, line_exact=ex, count_ok=n, lines=4 * n, lines_ok=3 * n, wrong_cols=w,\n"
+        "            wrong_fixed=ex, good_cols=n - w, good_kept=0)}\n")
+    assert cut_parts._plan_lattice(gold, "bk", []) == {"01": [5, 7]}          # 冻结按 tune＋blind 全部页
+    ctx = _ctx(tmp_path, gold)
+    ctx.res["dataset"] = str(ds)
+    with pytest.raises(RuntimeError, match="没有 row_segment 产物"):           # 切字没跑全不出数
+        cut_parts._lattice_score(ctx, tmp_path / "run")
+    for pg in (5, 7):
+        f = tmp_path / "run" / "ws" / "products" / "01" / "row_segment" / f"p{pg:04d}.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("{}")
+    r = cut_parts._lattice_score(ctx, tmp_path / "run")                       # 缺省只量 tune
+    assert r.n == 1 and r.metrics["split"] == "tune" and r.metrics["lines_ok"] == 0.75
+    assert [x["id"] for x in r.items] == ["bk:01:5:1"] and r.items[0]["ok"] is True
+    ctx.args = {"split": "all"}
+    r = cut_parts._lattice_score(ctx, tmp_path / "run")
+    assert r.n == 2 and r.metrics["good_lost"] == 1
+
+
+def test_bench_cut_vol_agree():
+    from open_guji_cv.eval.benches.cut_vol import col_agree
+    a = [(0, 0, 80, 100), (0, 100, 80, 200)]
+    assert col_agree(a, [(1, 2, 80, 101), (0, 99, 82, 200)])            # 4px 内算一致
+    assert not col_agree(a, [(0, 0, 80, 100), (0, 110, 80, 200)])        # 一格差 10px
+    assert not col_agree(a, a[:1])                                       # 格数不同
+
+
+def _one_col(tmp_path, gold_cells, kinds, pred_cells):
+    b = tmp_path / "bench" / "bk"
+    (b / "gold").mkdir(parents=True)
+    (b / "bench.json").write_text(json.dumps({"book": "bk", "vols": {"01": {"pages": [5]}}}))
+    (b / "gold" / "01-0005.jsonl").write_text(json.dumps(
+        {"id": "5:1", "vol": "01", "page": 5, "col": 1, "label_origin": "human", "status": "active",
+         "n": len(gold_cells), "kinds": kinds, "cells": gold_cells}) + "\n")
+    prod = tmp_path / "run" / "ws" / "products" / "01"
+    (prod / "row_segment").mkdir(parents=True)
+    (prod / "row_segment" / "p0005.json").write_text(json.dumps({"cells": {"page": 5, "columns": [{"col": 1, "cells": pred_cells}]}}))
+    return cut_bench.score_dir(b, prod.parent)["cols"]["01:5:1"]
+
+
+def test_col_exact_ignores_x(tmp_path):
+    """新口径：金标 x 按字收窄（列宽 0.6），y 对上就算列全对；旧严口径记错，x 另报。"""
+    g = [{"slot": s, "kind": "char", "quad": _quad(140, 100 * s, 260, 100 * s + 100)} for s in (1, 2)]
+    p = [{"slot": s, "kind": "char", "quad_page": _quad(100, 100 * s, 300, 100 * s + 100)} for s in (1, 2)]
+    c = _one_col(tmp_path, g, ["char", "char"], p)
+    assert c["exact"] is True and c["exact_strict"] is False
+
+
+def test_col_exact_half_cells_coarse(tmp_path):
+    """雙行小注半宽格：线偏 20px（字高 100 的 0.25 以内）算对；整格偏 40px 照算错；整格吞半格算错。"""
+    g = [{"slot": 1, "kind": "char", "quad": _quad(100, 0, 300, 100)},
+         {"slot": 2, "sub": "a", "kind": "jiazhu_a", "quad": _quad(200, 100, 300, 160)},
+         {"slot": 2, "sub": "b", "kind": "jiazhu_b", "quad": _quad(100, 100, 200, 160)}]
+    kinds = ["char", "jiazhu_a", "jiazhu_b"]
+    p = [{"slot": 1, "kind": "char", "quad_page": _quad(100, 0, 300, 100)},
+         {"slot": 2, "kind": "jiazhu_a", "quad_page": _quad(200, 100, 300, 140)},
+         {"slot": 2, "kind": "jiazhu_b", "quad_page": _quad(100, 100, 200, 180)}]
+    c = _one_col(tmp_path, g, kinds, p)
+    assert c["exact"] is True and c["exact_strict"] is False
+    p[0]["quad_page"] = _quad(100, 40, 300, 100)
+    assert _one_col(tmp_path / "x", g, kinds, p)["exact"] is False
+    p2 = [p[0] | {"quad_page": _quad(100, 0, 300, 100)}, {"slot": 2, "kind": "char", "quad_page": _quad(100, 100, 300, 160)},
+          {"slot": 3, "kind": "char", "quad_page": _quad(100, 160, 300, 260)}]
+    assert _one_col(tmp_path / "y", g, kinds, p2)["exact"] is False

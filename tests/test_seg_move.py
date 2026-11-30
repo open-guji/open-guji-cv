@@ -32,6 +32,9 @@ def test_moved_modules_are_gone_from_old_place_and_live_in_books():
 
 def test_moved_modules_are_in_some_step_fingerprint():
     mods = {m for st in STEPS.values() for m in (type(st).__module__, *st.spec.code_deps)}
+    # 共用实现（core/seg_set.IMPL_OVERLAYS，写本 impl/wenben）：开了 seg_impl 的册由 replace_deps 换进指纹
+    from open_guji_cv.core.seg_set import IMPL_OVERLAYS
+    mods |= {f"{pkg}.{m}" for base, pkg, ms in IMPL_OVERLAYS.values() for m in ms if f"{base}.{m}" in mods}
     for new in _live():
         assert new in mods, f"{new} 不在任何 Step 的指纹里，登记它没用"
 
@@ -82,5 +85,7 @@ def test_split_parts_listed_together_in_every_step():
         # 书仓模块（guji_book.*）由 seg_set.resolve 换进模块表，不在 code_deps 里，不查
         names = {p for p, _ in parts if not p.startswith("guji_book.")}
         for sid, st in STEPS.items():
+            if (sid, old) in code_equiv.SPLIT_PARTIAL_OK:      # 登记过「本就只用一块」的，放行
+                continue
             mods = {type(st).__module__, *st.spec.code_deps}
             assert not (mods & names) or names <= mods, f"{sid} 只列了 {old} 拆出来的一部分：{sorted(mods & names)}"

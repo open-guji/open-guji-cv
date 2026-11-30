@@ -1,0 +1,127 @@
+"""decide-gate：decide_gate（第四步出口 gate，只检测不改格）的检出率与误报率（CV4，接统一接口）。
+
+做法：先按 decide 的冻结层跑一遍收尾（`decide_bench/run.py`，关人裁），再让 `decide_bench/gate_bench.py` 对产物
+逐格检测，数「放错字格被 fail 标出」的比例（检出率）和「放对格被 fail 标出」的比例（误报率）。
+资源与 decide 相同；参数 `--arg set=small|large`。主指标 `detect_rate`；护栏 `false_alarm_rate` 不超过 0.5%（11-28 基线 0.24%）。
+注意：现行金标里放错字很少（殿本 small 1 格），检出率分母小；事故回归例（殿本 12 格）在 ai-team 基线报告里，尚未进 dataset。
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
+from . import decide as D
+
+
+def run(ctx: BenchCtx) -> Path:
+    if ctx.args.get("layer", "frozen") != "frozen":
+        raise ValueError("decide-gate 只跑 frozen 层")
+    pred = D.run(ctx)                                        # work/bench-A.jsonl，产物在 work/exp/
+    here = Path(__file__).resolve().parents[1] / "decide_bench"
+    runs = []
+    for v in D._vols(ctx):
+        runs += ["--run", f"{D.dws(ctx.book)}/{v}={ctx.work / 'exp' / f'bench-{D.dws(ctx.book)}-{v}' / 'A' / v}"]
+    cmd = [sys.executable, str(here / "gate_bench.py")] + runs + [
+        "--baseline", str(pred), "--out", str(ctx.work / "gate.json"), "--tsv", str(ctx.work / "gate-cells.tsv")]
+    D._call(cmd, ctx, "gate.log")
+    return ctx.work / "gate.json"
+
+
+def score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    g = json.loads(pred.read_text(encoding="utf-8"))
+    tot: dict = {}
+    for c in g["per_book"].values():
+        for k, v in c.items():
+            tot[k] = tot.get(k, 0) + v
+    w, r = tot.get("wrong", 0), tot.get("right", 0)
+    rate = lambda a, b: round(a / b, 4) if b else None
+    m = {"wrong_admit_cells": w, "detect_rate": rate(tot.get("wrong_fail", 0), w), "detect_rate_any": rate(tot.get("wrong_any", 0), w),
+         "right_cells": r, "false_alarm_rate": rate(tot.get("right_fail", 0), r), "false_alarm_rate_any": rate(tot.get("right_any", 0), r),
+         "pages": tot.get("pages", 0), "pages_fail": tot.get("pages_fail", 0),
+         "fail_page_rate": rate(tot.get("pages_fail", 0), tot.get("pages", 0))}
+    # 有人裁没绑上、终字≠人裁字的放行格（gate fail human_conflict，2026-11-29 CV0 定要 0）；hits 缺＝旧报告，记 None
+    hits = g.get("hits")
+    m["human_conflict_cells"] = None if hits is None else sum(sum((c.get("human_conflict") or {}).values()) for c in hits.values())
+    m["human_conflict_unanchored_cells"] = None if hits is None else sum(
+        sum((c.get("human_conflict_unanchored") or {}).values()) for c in hits.values())
+    items = []
+    tsv = ctx.work / "gate-cells.tsv"
+
+    if tsv.exists():
+        for l in tsv.read_text(encoding="utf-8").splitlines()[1:]:
+            k, bk, cls, truth, algo, ch, checks = (l.split("\t") + [""] * 7)[:7]
+            fail = any(x.startswith("fail:") for x in checks.split(","))
+            items.append({"id": k, "cls": cls, "ok": fail if cls == "wrong" else not fail, "checks": checks})
+
+    return BenchResult("decide-gate", ctx.book, D._vols(ctx), m, "detect_rate", items=items, n=w + r)
+
+
+register(BenchSpec(
+    id="decide-gate", title="decide_gate 检测（放错字检出率、放对误报率）",
+    steps=("decide_gate",), owner="CV4", gold={b: "decide-bench/small" for b in D.BOOKS},
+    needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="detect_rate", run=run, score=score,
+    cost="heavy", guards=(Guard("false_alarm_rate", "max", 0.005), Guard("human_conflict_cells", "max", 0)),
+    item_key="id", item_ok="ok", plan=D.plan,
+    args={"set": "small｜large（缺省 small）"}))
+
+
+# ---------------------------------------------------------------- decide-guards（史記自查 ②③，2026-11-29）
+def _guards_plan(gold: Path, book: str, vols: list) -> dict:
+    """按回归例里的册定要取的产物包（只要产物，不要原图）；点名了册就只取点名的。"""
+    from ..decide_bench.guards_check import _norm
+    f = Path(gold) / "shiji-incidents.jsonl"
+    vs = set()
+    if f.exists():
+        for l in f.read_text(encoding="utf-8").splitlines():
+            if l.strip():
+                c = json.loads(l).get("cell", "")
+                if c[:1].isdigit():
+                    vs.add(_norm(c).split(":")[0].zfill(2))
+    return {v: None for v in sorted(vs) if not vols or v in vols or v.lstrip("0") in vols}
+
+
+def _guards_run(ctx: BenchCtx) -> Path:
+    """读现成产物包：逐册跑 `guards_check`（页错误、人裁被改、跨机一致、事故回归例），写 guards.json。
+    参数（文件路径，缺省不做对应检查）：`human`＝cell\\t人裁字，`u_map`＝cell\\tu，`carve_pairs`＝刻形对表，`other`＝另一台的产物根（含 <册>/）。"""
+    from ..decide_bench import guards_check as G
+    cases = Path(ctx.res["gold"]) / "shiji-incidents.jsonl"
+    root = Path(ctx.res["products"])
+    other = ctx.args.get("other")
+    out = {}
+    for v in ctx.vols:
+        r = root / v
+        if not r.exists():
+            out[v] = {"missing": True}
+            continue
+        out[v] = G.check(r, Path(other) / v if other else None, ctx.args.get("human"), str(cases), ctx.args.get("u_map"),
+                         ctx.args.get("carve_pairs"))
+    p = ctx.work / "guards.json"
+    p.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    return p
+
+
+def _guards_score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    d = json.loads(pred.read_text(encoding="utf-8"))
+    ok_v = {v: r for v, r in d.items() if not r.get("missing")}
+    s = lambda f: sum(f(r) for r in ok_v.values())
+    judged, okc = s(lambda r: r["cases"]["judged"]), s(lambda r: r["cases"]["ok"])
+    m = {"vols_missing": len(d) - len(ok_v), "cells": s(lambda r: r["cells"]),
+         "page_errors": s(lambda r: r["page_errors"]["n"]), "handoff_gated_cols": s(lambda r: r["page_errors"]["handoff_gated_cols"]),
+         "human_changed": s(lambda r: r["human_changed"]["n"]), "human_checked": s(lambda r: r["human_changed"]["checked"]),
+         "cross_machine_diff": s(lambda r: r["cross_machine"]["n"]) if any("cross_machine" in r for r in ok_v.values()) else None,
+         "cases_judged": judged, "cases_ok": okc, "cases_bad": judged - okc}
+    items = [{"id": f"{x['cell']}", "ok": False, "cat": x["category"]} for r in ok_v.values() for x in r["cases"]["bad"]]
+    return BenchResult("decide-guards", ctx.book, list(d), m, "cases_bad", items=items, n=judged)
+
+
+register(BenchSpec(
+    id="decide-guards", title="decide 通用护栏与史記事故回归例（页错误、人裁被改、跨机一致、回归例）",
+    steps=("decide_gate",), owner="CV4", gold={"988g3f0wsu": "decide-bench/gate-cases"}, needs=("gold", "products"),
+    primary="cases_bad", mode="read", run=_guards_run, score=_guards_score, cost="light",
+    guards=(Guard("page_errors", "max", 0), Guard("human_changed", "max", 0), Guard("cases_bad", "max", 0)),
+    plan=_guards_plan,
+    args={"human": "人裁真值 TSV（cell\\t人裁字）", "u_map": "u→格号 TSV（cell\\tu）", "carve_pairs": "刻形对表 TSV",
+          "other": "另一台的产物根（含 <册>/），给了就逐格比跨机一致"}))

@@ -13,7 +13,7 @@
 | `header_formula` | Step3 列旗＋套语正则 | `_header_formula_pass` |
 
 读放行状态的 `symbol_review`／`symbol_ref_blank`／`blank_ink` 三个 pass 不搬（见 ai-team P3b 依赖清单）。
-各探测器只在收尾对应的开关开着时才算，开关关了就不进 `ran`、收尾也不读。**缺省关（`enabled`）**：关着时收尾照旧现算，产物逐格不变。
+各探测器只在收尾对应的开关开着时才算，开关关了就不进 `ran`、收尾也不读。**缺省开（`enabled`，2026-11-28 Sheldon 定）**：收尾 `char_decide` 的必需上游，探测原值只读本产物、缺了报错，不再现算。
 """
 from __future__ import annotations
 
@@ -40,8 +40,8 @@ SEED_FIELDS = (
 
 
 class CellStateParams(BaseModel):
-    enabled: bool = False
-    """开不开 4c（书级）。缺省关：收尾照旧在自己里面现算。"""
+    enabled: bool = True
+    """开不开 4c（书级）。缺省开（2026-11-28）；收尾必需读它，关了收尾拒跑。"""
     seed: dict = Field(default_factory=dict)
     """探测器读的 seed_admit 参数摘要，**自动填**（`SEED_FIELDS`），进参数指纹。"""
 
@@ -143,7 +143,7 @@ def detect_page(ctx: RunContext, page: int, p) -> PageCellState:
 @register_step
 class CellStateStep(Step):
     spec = StepSpec(
-        id="cell_state", title="4c 格况（印章／遮挡／切坏／墨点）", version="0.1", unit="cell",
+        id="cell_state", title="4c 格况（印章／遮挡／切坏／墨点）", version="0.2", unit="cell",
         consumes=("glyph_match", "align_ref", "char_index"),
         optional_consumes=("seals",),
         produces=("cell_state",),
@@ -153,7 +153,7 @@ class CellStateStep(Step):
                    "open_guji_cv.steps.seed_admit_pick", "open_guji_cv.steps.seed_admit_veto", "open_guji_cv.steps.seed_admit_altcut",
                    "open_guji_cv.steps.seed_admit_reasons", "open_guji_cv.steps.seed_admit_page_params", "open_guji_cv.steps.decide",
                    "open_guji_cv.steps.occlusion", "open_guji_cv.steps.seal_detect", "open_guji_cv.steps.seed_admit_common",
-                   "open_guji_cv.steps.seed_admit_params", "open_guji_cv.steps.align_ref_coord", "open_guji_cv.utils.gap",
+                   "open_guji_cv.steps.seed_admit_params", "open_guji_cv.steps.seed_admit_vis3", "open_guji_cv.steps.align_ref_coord", "open_guji_cv.utils.gap",
                    "open_guji_cv.products.kinds.cell_state"),
         enabled_by="enabled",
     )

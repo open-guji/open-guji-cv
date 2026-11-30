@@ -134,6 +134,23 @@ HUMAN_MODEL_BATCHES = frozenset({
 })
 EVENT_LEVELS = ("human", "ai")
 
+#: 2026-11-29（清理审计第 5 步，用户定「人裁>AI>pipeline」缺省生效）：这些批次的 AI 事件**有意**改正更早的人裁（复审、归一、改锚、重做），
+#: `human_chars` 的「AI 不压人裁」规则对它们放行（等同 `payload.override_human=true`）。按批次名 `~` 前的部分认：前缀 `AI_OVERRIDE_BATCH_PREFIXES`，
+#: 或名字里带 `-codepoint-unify-`。其余 AI 批次（如 `SJ-ai-release-1127`、`MJ-ai-release-1127`）不放行，压不过先到的人裁。
+#: 以后新批次要改正旧人裁，在事件 `payload.override_human=true`，不要再往这里加。清单来源：中心库 11-29 实查「人裁之后被 AI 写成不同字」的 104 格所属批次。
+AI_OVERRIDE_BATCH_PREFIXES = (
+    "confirm-recheck-", "confirm-ya-", "hc-fix-1104-redo", "r65-diff", "r18-misanchor-fix-", "r16-104-8-fix",
+)
+
+
+def ai_may_override_human(e) -> bool:
+    """AI 事件能不能压已有的人裁字：`payload.override_human` 为真，或批次在放行名单里（见 `AI_OVERRIDE_BATCH_PREFIXES`）。"""
+    p = getattr(e, "payload", None) or {}
+    if p.get("override_human"):
+        return True
+    base = str(getattr(e, "batch", "") or "").split("~", 1)[0]
+    return base.startswith(AI_OVERRIDE_BATCH_PREFIXES) or "-codepoint-unify-" in base
+
 #: 裁定事件的**来源三字段**（2026-11-27，用户定「裁定事件要能区分来源」；规范见 `doc/formats/裁定事件规范.md` §4.1）：
 #: `payload.level`（这个字是谁判的：human／ai／machine）、`payload.by`（具体是谁：人的账号、模型名、脚本名）、
 #: `payload.channel`（从哪条路进来）。缺省按旧规则推（`event_level`），新写的要写全；`EventLog.append` 缺了只告警不拒。

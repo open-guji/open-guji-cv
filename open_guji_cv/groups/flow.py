@@ -52,7 +52,7 @@ from typing import Callable
 
 from ..utils.gap import GAP_CHARS, GAP_PUA
 from . import freq as _freq
-from .methods import KINDS, Method, MethodInput
+from .methods import KINDS, Method, MethodInput, Only
 from .protocol import GroupVerdict
 from .registry import FLOW_GROUPS as GROUPS   # 含码位归一组（`registry.CODEPOINT_GROUPS`）
 from .registry import PROVISIONAL
@@ -97,13 +97,15 @@ class FlowConfig:
     tolerate_extra: dict = field(default_factory=dict)  # 组 id → 书级追加的陪衬字（叠在 `FlowSpec.tolerate` 上；seed_admit `group_flow_tolerate_extra`）
     rr_model: str | None = None
     rr_p: float = 0.5
-    ref_alias: dict = field(default_factory=dict)      # 书级：整理本（及坐标对位）字进字组流程前先换成本书刻的字（{間: 閒}；本书无此字、整理本的字来自模板；seed_admit `group_flow_ref_alias`，全唐文 11-20）
     coord_outside_skip: bool = False                   # 现役对位缺这一格、坐标对位字是组外字（非组员、非陪衬、非〓）时不补放入组（A24 Z01 深挖 2026-11-06；seed_admit `group_flow_coord_outside_skip`）
     lift_ref_guard: bool = True                        # 补放与整理本互证（`group_flow_pass`，seed_admit `group_flow_lift_ref_guard`）
     codepoint_min_cov: float = 0.91                    # 码位法（`methods.Codepoint`）给字要库首位 cov 到这个数：更低的多是褪墨页（vol44:213:9:12 郞 0.90 看不清）
     provisional: bool = True                           # 同义组暂归一兜底（`registry.PROVISIONAL`，seed_admit `group_flow_provisional`）
     vis_model: str | None = None                       # 字块图像＋文意 L4（`vis_llm`）用的模型；None＝不问（A24 2026-11-01）
     vis_cache: object = None                           # 裁定库缓存（lookup／store）
+    vis3_agree: bool = False                           # 3e 一致才采纳（seed_admit `group_flow_vis3_agree`，CV4 11-29 P4）
+    vis3_conf: str = "high"                            # 3e 答案置信度下限（`group_flow_vis3_agree_conf`）
+    vis3_support: bool = True                          # 一致采纳仍要别的证人（`group_flow_vis3_agree_support`）
     provisional_gap_cov: float = 0.95                  # 兜底时整理本缺字（〓）算一路证人，库首位 cov 要到这个数
     pv_ref_gap: float | None = None                    # 整理本字（现役对位）与库首位都在本组暂归一写法里、首位 cov ≥ `pv_ref_cov`、领先最好的组外候选 ≥ 这个数时，
                                                        # 分差内有组外形近字（諫 據 綠 之于 𨽾）也进组、兜底照放；None＝关（seed_admit `group_flow_pv_ref_gap`，A24 V01 第 7 轮）
@@ -120,6 +122,13 @@ class FlowConfig:
     ref_pair_margin: float = 1.5                       # `ref_pair` 里图像路反对票的 margin 上限（seed_admit `group_flow_ref_pair_margin`）
     near_p: dict = field(default_factory=dict)         # 第三步收尾的组内各字校准概率：格 id → {字: p}（seed_admit 读 `glyph_analyzer`，只在 `group_flow_near_p` 开时填）
     near_p_min: dict = field(default_factory=dict)     # 组 id → 放行所需的最低 p；没列的组不跑 `near_p` 方法（seed_admit `group_flow_near_p`）
+    solver_3b: dict = field(default_factory=dict)      # 3b `flow_solver` 的原样结论：(格 id, 组 id, 解法名) → 证据（trail 那一行去掉 solver；seed_admit `group_flow_solver_from_3b`，CV4 11-28）
+    solver_3b_on: frozenset = frozenset()              # 读 3b 的看图解法名（`IMG_SOLVERS` 的子集）；空＝全部本地现算
+    solver_3b_tally: dict = field(default_factory=dict)  # {"3b": 读到的次数, "local": 3b 没有、本地现算的次数}（只在 `solver_3b_on` 且本页 3b 有 flow_solver 时记）
+    skip_solvers: dict = field(default_factory=dict)   # 组 id → 本次不跑的方法名（`near_p`／图像路 `IMG_SOLVERS`／文意 `ctx`）：收尾 `handling_read` 开时按 4d 快照的 `action`／`context` 填（CV4 B1，2026-11-28）；空＝不影响
+    review_img_need: frozenset = frozenset()           # 书级：这几组复核别的通道放行的格时，必须有图像解法同意放行字（`_img_check`；seed_admit `group_flow_review_img_need`，CV4 11-29）；`*`＝全部形近组
+    review_img_abstain: bool = True                    # 图像全弃权也降审（False＝只拦图像明确给别字）
+    review_img_channels: tuple = ("match_ref", "follow_ref", "match_replace")  # `review_img_need` 管的放行通道
     ref_pair_coord: bool = False                       # 书级：`ref_pair` 的组联合判卡住、现役对位缺时，坐标对位字＝本组给的字且没有任何解法（含搭档）给别字 → 取它（`_ref_pair_coord_pick`；seed_admit `group_flow_ref_pair_coord`，A24 Z07 11-07）
 
 
@@ -297,6 +306,24 @@ def entry(r, cands, ref, cfg: FlowConfig, canon: Callable[[str], str] = lambda c
     return None
 
 
+def _img_need(g: str, r, cfg) -> bool:
+    """`review_img_need`：组 `g` 要求图像证据、且 `r` 是由 `review_img_channels` 里的通道放行的（人裁位不碰）。"""
+    if not cfg.review_img_need or r.provenance == "human" or r.channel not in cfg.review_img_channels:
+        return False
+    f = GROUPS[g]
+    if "*" in cfg.review_img_need:
+        return f.kind != "variant" and any(m != "ctx" for m in f.flow.solvers)
+    return g in cfg.review_img_need
+
+
+def _img_check(r, trail: list, norm, abstain: bool = True) -> str | None:
+    """图像解法（trail 里 `img:` 开头）的结论：有给别字的 → `group_flow_img_dissent`；一个都没给放行字 → `group_flow_img_missing`；否则放过。"""
+    given = [t["char"] for t in trail if t["solver"].startswith("img:") and t["char"]]
+    if any(norm(c) != norm(r.char) for c in given):
+        return "group_flow_img_dissent"
+    return None if given or not abstain else "group_flow_img_missing"
+
+
 def _ctx_strong(trail: list, ch: str | None) -> bool:
     """本组文意给了 `ch` 且 strong（L2 表多遍都 high 同字；L1 规则与这样的表一致也算）。"""
     return any(t["solver"] == "ctx" and t["char"] == ch and t.get("strong") for t in trail)
@@ -330,6 +357,25 @@ def _solve(name: str, g: str, r, cands, ref, cfg: FlowConfig, left: str | None, 
     return _method(g, name, form, review).run(inp)
 
 
+def _solve_3b(name: str, g: str, r, cfg: FlowConfig, ref: str | None = None) -> GroupVerdict | None:
+    """只看图的解法先读 3b `flow_solver` 的结论（CV4 11-28 4d 接 3b）：有 → 还原成 `GroupVerdict`（trail 一行与本地现算逐键相同）；
+    没有（3b 没触发、备选切法列、该方法模型指纹不符已被丢掉）→ None，调用方本地现算，并计数。"""
+    tl = cfg.solver_3b_tally
+    ev = cfg.solver_3b.get((r.id, g, name))
+    if ev is None:
+        if tl:
+            tl["local"] += 1
+        return None
+    if tl:
+        tl["3b"] += 1
+    m = _method(g, name)
+    if isinstance(m, Only) and ref and ref not in m.chars:
+        # `Only` 的入口闸里「整理本字不在 chars」一条 3b 看不到整理本（3b 不给 ref）：4d 自己补判，与本地现算同样待定
+        return GroupVerdict(None, why="abstain:gate", via=name)
+    return GroupVerdict(ev.get("char"), why=ev.get("why", ""), via=ev.get("via", name),
+                        extra={k: v for k, v in ev.items() if k not in ("char", "why", "via", "solver", "method")})
+
+
 #: 清晰几何量先于其他字形路与整理本：组 → (方法名, |比值−1| 门槛)。土士：量横比 ≥1.12 判土、≤0.88 判士（A24 2026-11-03）。
 CLEAR_OVER = {"ts": ("bars", 0.12)}
 
@@ -345,7 +391,11 @@ def decide(g: str, r, cands, ref, cfg: FlowConfig, left=None, right=None, patch_
     for name in (f.review_solvers if alt else f.solvers):
         if name == "near_p" and g not in cfg.near_p_min:
             continue                       # 书没开 `group_flow_near_p`：当没有这个方法（留痕、产物都不变）
-        v = _solve(name, g, r, cands, ref, cfg, left, right, patch_fn, review=alt, coord=coord)
+        if cfg.skip_solvers and name in cfg.skip_solvers.get(g, ()):
+            continue                       # handling 不许这一路（只出证据的组不走图像路、不走文意的组不问文意）：同没有这个方法
+        v = _solve_3b(name, g, r, cfg, ref) if (not alt and name in cfg.solver_3b_on) else None
+        if v is None:
+            v = _solve(name, g, r, cands, ref, cfg, left, right, patch_fn, review=alt, coord=coord)
         trail.append({"solver": name, "char": v.char, "why": v.why, **({"via": v.via} if v.via != name else {}),
                       **v.extra})
         if v.char is not None:
@@ -440,6 +490,8 @@ def _pick_form(g: str, ch: str, r, cands, cfg: FlowConfig, patch_fn, trail: list
         return cfg.canon(ch), "agree", trail + [{"solver": "form:canon", "char": cfg.canon(ch), "why": "agree"}]
     fam_set = frozenset(fam)
     for name in f.form_solvers:
+        if cfg.skip_solvers and name in cfg.skip_solvers.get(g, ()):
+            continue
         v = _solve(name, g, r, cands, None, cfg, None, None, patch_fn, members=fam_set, form=True)
         if v.char is not None and v.char not in fam_set:
             v = GroupVerdict(None, why="abstain:out_of_family", via=v.via)
@@ -745,19 +797,56 @@ def _vis_try(g: str, r, trail: list, cr: str | None, cfg: FlowConfig, canon, pat
     return ch, {**item, "char": ch, "why": "agree", "support": sup}
 
 
+def _vis3_try(g: str, r, trail: list, cr: str | None, cands: list, cfg: FlowConfig, canon, v3: dict | None):
+    """3e 一致才采纳（`cfg.vis3_agree`）：同页 3e `glyph_vis` 的看图答案（`v3`＝FinalRec.vis）＝3a 候选首位且是（本组＋共字组）组员，
+    才当一路看图证人给字；答案与首位不同、答「其他」、没答，一律不给字（3e 不单独翻 3a 首位）。整理本说是组里另一个字时不越过它；
+    默认仍要别的证人（整理本字、文意、ids）同字。→ (字｜None, trail 项｜None)。"""
+    if not (cfg.vis3_agree and v3 and v3.get("status") in ("hit", "asked")):
+        return None, None
+    ch = v3.get("char")
+    if not ch or v3.get("other"):
+        return None, None
+    rank = {"low": 0, "mid": 1, "high": 2}
+    if rank.get(v3.get("conf"), -1) < rank.get(cfg.vis3_conf, 2):
+        return None, {"solver": "vis3", "char": None, "why": f"lowconf:{v3.get('conf')}:{ch}"}
+    mem = set(GROUPS[g].members)
+    for h in partners(g, cfg.groups):
+        mem |= set(GROUPS[h].members)
+    item = {"solver": "vis3", "char": None, "why": f"{v3.get('conf')}:{ch}", "vis_conf": v3.get("conf")}
+    top = cands[0][0] if cands else None
+    if not top or canon(top) != canon(ch):
+        item["why"] = f"not_a1:{ch}"
+        return None, item
+    if ch not in mem:
+        item["why"] = f"outside:{ch}"
+        return None, item
+    if cr and cr not in GAPS and canon(cr) != canon(ch) and canon(cr) in {canon(m) for m in mem}:
+        item["why"] = f"ref_dissent:{ch}"
+        return None, item
+    sup = []
+    if cr and cr not in GAPS and canon(cr) == canon(ch):
+        sup.append("ref")
+    for t in trail:
+        if t.get("char") == ch and t["solver"].split(":")[-1] in ("ctx", "ids"):
+            sup.append(t["solver"])
+    if cfg.vis3_support and not sup:
+        item["why"] = f"nosupport:{ch}"
+        return None, item
+    return ch, {**item, "char": ch, "why": "agree3a", "support": sup}
+
+
 def group_flow_pass(seq: list, amap: dict, cands_of: Callable[[str], list], blocked: Callable[[object], bool],
                     cfg: FlowConfig, ctx_fn: Callable[[list, int, int], str] | None = None,
                     patch_fn: Callable[[str], object] | None = None,
                     canon: Callable[[str], str] = lambda c: c,
-                    veto_refs: dict[str, str] | None = None) -> FlowResult:
+                    veto_refs: dict[str, str] | None = None,
+                    pre_entry: dict[str, tuple | list | None] | None = None,
+                    vis3_fn: Callable[[str], dict | None] | None = None) -> FlowResult:
     """`seq`：本页读序展平的放行记录；`amap`：{id: (整理本字, op)}；`cands_of(id)`：库候选 [(字, cov)]；
     `blocked(r)`：硬护栏（遮挡、超时、排除、非字…），True 的格不进流程。就地改 `seq` 里的记录。
-    `veto_refs`：{id: 坐标对位字}，只在现役对位缺这一格时用来拦补放（`cfg.lift_ref_guard`），不参与判字。"""
-    if cfg.ref_alias:                        # 书级整理本字别名（全唐文 間→閒：本书只刻 閒，整理本 間 不算异议）
-        al = cfg.ref_alias
-        amap = {k: ((al.get(v[0], v[0]),) + tuple(v[1:])) if v and v[0] else v for k, v in amap.items()}
-        if veto_refs:
-            veto_refs = {k: al.get(v, v) if v else v for k, v in veto_refs.items()}
+    `veto_refs`：{id: 坐标对位字}，只在现役对位缺这一格时用来拦补放（`cfg.lift_ref_guard`），不参与判字。
+    `pre_entry`：{id: (组, 方式)|None}，4d `group_decision` 按待审口径（没放行、不是人裁）预算好的入口归属；只给**这一刻仍是待审口径**的格用
+    （没放行、非人裁、非字组通道），已放行格的复核入口读最终放行字，仍现算。不给＝全部现算（缺省，逐字节同旧）。"""
     entries = {}
     tol_hit = set()                          # 分差内（含 top1）有组外陪衬字的补放格（`FlowSpec.tolerate_ref_agree`）
     for i, r in enumerate(seq):
@@ -765,7 +854,11 @@ def group_flow_pass(seq: list, amap: dict, cands_of: Callable[[str], list], bloc
             continue
         cands = cands_of(r.id) or []
         ref = (amap.get(r.id) or (None, None))[0]
-        e = entry(r, cands, ref, cfg, canon, coord_ref=(veto_refs or {}).get(r.id))
+        if (pre_entry is not None and r.id in pre_entry and not r.admit
+                and r.provenance != "human" and r.channel not in ("human", CHANNEL)):
+            e = tuple(pre_entry[r.id]) if pre_entry[r.id] else None
+        else:
+            e = entry(r, cands, ref, cfg, canon, coord_ref=(veto_refs or {}).get(r.id))
         if e is not None:
             entries[i] = (cands, ref, e)
             f = GROUPS[e[0]].flow
@@ -842,6 +935,11 @@ def group_flow_pass(seq: list, amap: dict, cands_of: Callable[[str], list], bloc
                 if xp is not None:
                     # 现役对位缺、坐标对位字＝本组给的字、搭档只是没表态：取它（留痕 `ref_pair_coord`，A24 Z07）
                     ch, why, trail = xp, "agree", trail + [{"solver": "ref_pair", "char": xp, "why": "agree:ref_pair_coord", "witness": cw}]
+        if mode == "review" and _img_need(g, r, cfg):
+            # 复核时再跑一遍组的图像解法（review_methods 只有文意的组，图像路本来不看）：给字与否只用于 `review_img_need`
+            ich, iwhy, itrail = decide(g, r, cands, None if _rf(g, cfg) else ref, cfg, None, None, patch_fn,
+                                       review=False, coord=None if r.id[-1:] in ("a", "b") else (veto_refs or {}).get(r.id))
+            trail = trail + [{**t, "solver": f"img:{t['solver']}"} for t in itrail if t["solver"].split(":")[-1] not in ("ctx", "provisional")]
         plans.append((r, g, mode, ch, why, trail, ref))
     res = FlowResult(entered=len(plans))
     norm = cfg.canon or canon
@@ -924,6 +1022,10 @@ def group_flow_pass(seq: list, amap: dict, cands_of: Callable[[str], list], bloc
                 vch, vitem = _vis_try(g, r, trail, ref or (veto_refs or {}).get(r.id), cfg, norm, patch_fn, *wins.get(r.id, (None, None)))
                 if vitem is not None:
                     trail = trail + [vitem]
+                if vch is None and cfg.vis3_agree and vis3_fn is not None:
+                    vch, v3item = _vis3_try(g, r, trail, ref or (veto_refs or {}).get(r.id), cands_of(r.id) or [], cfg, norm, vis3_fn(r.id))
+                    if v3item is not None:
+                        trail = trail + [v3item]
                 if vch is not None:
                     ch, why = vch, "vis"
             pv = None if ch is not None else _provisional(g, mode, r, cands_of(r.id) or [], ref, (veto_refs or {}).get(r.id), cfg, norm, trail)
@@ -998,10 +1100,18 @@ def group_flow_pass(seq: list, amap: dict, cands_of: Callable[[str], list], bloc
             if (f.review_ref_agree and not _rf(g, cfg) and not code and ref and _member(g, ref, norm) and not _same(g, ref, r.char, norm)
                     and not (ch is not None and _same(g, ch, ref, norm))):
                 other, code = False, "group_flow_ref_dissent"   # 整理本说是组里另一形、方法没跟上：降审（隸𨽾）
-            if code and not (other and fix) and code != "group_flow_ref_dissent":
+            if code is None and not other and _img_need(g, r, cfg):
+                code = _img_check(r, trail, norm, cfg.review_img_abstain)
+            if code and not (other and fix) and code != "group_flow_ref_dissent" and not code.startswith("group_flow_img_"):
                 vch, vitem = _vis_try(g, r, trail, ref or (veto_refs or {}).get(r.id), cfg, norm, patch_fn, *wins.get(r.id, (None, None)))
                 if vitem is not None:
                     trail = trail + [vitem]
+                if vch is None and cfg.vis3_agree and vis3_fn is not None:
+                    vch, v3item = _vis3_try(g, r, trail, ref or (veto_refs or {}).get(r.id), cands_of(r.id) or [], cfg, norm, vis3_fn(r.id))
+                    if v3item is not None:
+                        trail = trail + [v3item]
+                    if vch is not None and not _same(g, vch, r.char, norm):
+                        vch = None                       # 3e 一致读法只用来保住放行字，不改字
                 if vch is not None and _same(g, vch, r.char, norm):
                     code, other = None, False            # 图像＋文意 L4 高置信、与放行字同字且有证人：不降审
                 elif vch is not None:

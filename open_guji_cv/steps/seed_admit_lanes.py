@@ -73,6 +73,26 @@ def jp_new_forms() -> frozenset:
         _JP_NEW = frozenset(r[1].strip() for r in rows if len(r) >= 2 and r[1].strip() and r[1].strip() != r[0].strip())
     return _JP_NEW
 
+_SIMP: frozenset | None = None
+_SIMP_SRC = frozenset({"cjkvi-simplified", "hydzd", "unihan:kSimplifiedVariant", "unihan:kTraditionalVariant"})
+
+
+def simp_pairs() -> frozenset:
+    """简繁对 `{(繁, 简)}`：`config/hanzi/core/edges.tsv` 里 relation=simp、且至少两个来源（cjkvi-simplified／hydzd／unihan 简繁）都给了的行。
+    `follow_ref_skip_simplified` 用：整理本字是本格字的简体，就不照录（脉经 2:28:11:7a 雖→虽，CV4 2026-11-29，MJ 定方案 a）。"""
+    global _SIMP
+    if _SIMP is None:
+        from pathlib import Path
+        p = Path(__file__).resolve().parents[2] / "config" / "hanzi" / "core" / "edges.tsv"
+        src: dict = {}
+        for ln in p.read_text(encoding="utf-8").splitlines():
+            t = ln.split("\t")
+            if len(t) > 4 and t[2] == "simp" and t[4] in _SIMP_SRC and t[0] != t[1]:
+                src.setdefault((t[0], t[1]), set()).add(t[4])
+        _SIMP = frozenset(k for k, v in src.items() if len(v) >= 2)
+    return _SIMP
+
+
 def rare_ref_decide(*, doubts, guard, verdict, lib_char, lib_top, ref, op, rare_top, are_variants,
                     allow_near_form: bool = False) -> str | None:
     """规则 A（`SeedAdmitParams.rare_ref`）的判据，纯函数（离线评测与线上共用）。→ 放行字（=整理本字）或 None。
@@ -258,19 +278,24 @@ def solo_5b_decide(*, cands: list, rare_top: str | None, n_lib: dict | int, doub
 
 def _solo_5b_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, rare, coord: dict[str, str],
                   keben: dict[str, int],
-                  mmap_raw: dict | None = None, lacuna_only: bool = False) -> int:
+                  mmap_raw: dict | None = None, lacuna_only: bool = False, cand=None) -> int:
     """无参照格「库首位＋5-b 作证」：只把**仍待审**、无任何整理本对位的格升为放行。→ 升级格数。见 `SeedAdmitParams.solo_5b_cov`。
 
     `mmap_raw`：`consensus_fallback` 退档前的 glyph_match 记录。无参照格没有整理本字，共识升档的 same
     一律被退回 unsure，`solo_5b_same_cov` 要认的正是这批「库原判 same」，所以按退档前的记录看。
-    `lacuna_only`：本页有参校本且 `solo_5b_scope=no_ref`，只放坐标对位为缺字（`GAP_CHARS`）的格。"""
-    if rare is None:
+    `lacuna_only`：本页有参校本且 `solo_5b_scope=no_ref`，只放坐标对位为缺字（`GAP_CHARS`）的格。
+    `cand`：3c `glyph_candidate` 产物（`read_3c` 开时由调用方传，此时 `rare` 传 None）：「按图首位」取 3c 余弦首位，其余不变（A7）。"""
+    if rare is None and cand is None:
         return 0
     from ..clustering.seeding import NEAR_FORM_CHARS
     from ..groups.registry import GROUPS
     from ..variants import are_variants
     group_chars = frozenset(c for g in GROUPS.values() for c in g.members)
-    rmap = {r.id: r.candidates[0].char for cc in rare.columns for r in cc.chars if r.candidates and r.candidates[0].char}
+    if cand is not None:
+        from .align_ref import cand_topk_map
+        rmap = {k: v[0] for k, v in cand_topk_map(cand, 1).items() if v}
+    else:
+        rmap = {r.id: r.candidates[0].char for cc in rare.columns for r in cc.chars if r.candidates and r.candidates[0].char}
     n = 0
     for col in out:
         for rec in col.chars or []:
@@ -487,9 +512,6 @@ def ref_topk_decide(*, char, ref, cands, verdict, guard, doubts, evidence, seman
     if float(cands[0][1]) - float(cands[names.index(ref)][1]) > gap_max:
         return 0
     ev = evidence or {}
-    h = ev.get("human_unbound")
-    if h and h.get("char") != ref:
-        return 0
     g = ev.get("group") or {}
     for t in g.get("solvers") or []:
         c = t.get("char")
@@ -563,9 +585,6 @@ def ref_lib_coord_decide(*, char, ref, cands, verdict, guard, doubts, evidence, 
         if any(semantic(c) != semantic(ref) and top - float(v) < gap_min for c, v in cands[1:6]):
             return False
     ev = evidence or {}
-    h = ev.get("human_unbound")
-    if h and h.get("char") != char:
-        return False
     g = ev.get("group") or {}
     for t in g.get("solvers") or []:
         c = t.get("char")
@@ -726,6 +745,8 @@ def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, co
                     pass                                   # 就是表里那一形：表路照旧
                 elif not other or other == ref or vmap.semantic(other) != vmap.semantic(ref):
                     continue
+                elif p.follow_ref_skip_simplified and (other, ref) in simp_pairs():
+                    continue                               # 参校字是本格字的简体（虽／雖）：不照录（脉经，CV4 11-29）
                 elif ref in jp_new_forms() or (other in jp_new_forms() and p._rt_rank() < 1):
                     continue                               # 参校字是新字体（関）一律不照录；本格是新字体（収）、参校本只到 mid 档也不照录（MJ 11-29 看图）
                 else:

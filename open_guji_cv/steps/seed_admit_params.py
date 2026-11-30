@@ -196,6 +196,7 @@ _DUMP_DROP_HASH: tuple = (
 )
 
 _DUMP_DROP: tuple = (
+    (lambda p: not p.read_3c, ("read_3c",)),
     (lambda p: not p.solo_self_exemplar, ("solo_self_exemplar",)),
     (lambda p: not p.seg_box_check, ("seg_box_check",)),
     (lambda p: not p.ink_marks, ("ink_marks",)),
@@ -278,9 +279,12 @@ _DUMP_DROP: tuple = (
      ("lane_coord_codepoint_variant", "lane_coord_codepoint_gap", "lane_coord_codepoint_skip")),
     (lambda p: not p.group_flow_lift_ref_veto, ("group_flow_lift_ref_veto",)),
     (lambda p: not p.group_flow_lift_shape_ref, ("group_flow_lift_shape_ref",)),
-    (lambda p: not p.group_flow_ref_alias, ("group_flow_ref_alias",)),
     (lambda p: not p.group_flow_near_p, ("group_flow_near_p",)),
-    (lambda p: not p.group_flow_near_from_3b, ("group_flow_near_from_3b",)),
+    (lambda p: list(p.group_flow_near_from_3b) == list(NEAR_FROM_3B_DEFAULT), ("group_flow_near_from_3b",)),
+    (lambda p: list(p.group_flow_solver_from_3b) == list(SOLVER_FROM_3B_DEFAULT), ("group_flow_solver_from_3b",)),
+    (lambda p: not p.vis3_shadow, ("vis3_shadow",)),
+    (lambda p: not p.group_flow_vis3_agree, ("group_flow_vis3_agree", "group_flow_vis3_agree_support", "group_flow_vis3_agree_conf")),
+    (lambda p: not p.handling_read, ("handling_read",)),
     (lambda p: not p.group_flow_hou_shape_late, ("group_flow_hou_shape_late",)),
     (lambda p: p.reference_trust == 'none', ("reference_trust",)),
     (lambda p: not p.ref_topk_follow, ("ref_topk_follow",)),
@@ -294,6 +298,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not (p.group_flow_dissent_keep and p.group_flow_dissent_l1), ("group_flow_dissent_l1",)),
     (lambda p: not p.group_flow_ref_pair, ("group_flow_ref_pair", "group_flow_ref_pair_margin")),
     (lambda p: not p.group_flow_ref_pair_coord, ("group_flow_ref_pair_coord",)),
+    (lambda p: not p.group_flow_review_img_need, ("group_flow_review_img_need", "group_flow_review_img_channels", "group_flow_review_img_abstain")),
     (lambda p: not p.group_flow_tolerate_extra, ("group_flow_tolerate_extra",)),
     (lambda p: not p.group_flow_provisional_to, ("group_flow_provisional_to",)),
     (lambda p: p.group_flow_pv_ref_gap == 0.01 and p.group_flow_pv_ref_cov == 0.95,
@@ -319,6 +324,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.pua_rules, ("pua_rules", "pua_rule_cov")),
     (lambda p: not p.semantic_extra, ("semantic_extra",)),
     (lambda p: not p.follow_ref_variants, ("follow_ref_variants",)),
+    (lambda p: not p.follow_ref_skip_simplified, ("follow_ref_skip_simplified",)),
     (lambda p: not p.follow_ref_seen, ("follow_ref_seen",)),
     (lambda p: not (p.follow_ref_seen and p.follow_ref_seen_conflict), ("follow_ref_seen_conflict",)),
     (lambda p: not p.follow_ref and not p.follow_ref_variants and not p.follow_ref_seen,
@@ -331,6 +337,14 @@ _DUMP_DROP: tuple = (
     (lambda p: p.edge_pair_gap == 0.005, ("edge_pair_gap",)),
     (lambda p: p.edge_pair_group_seam_nf_gap == 0.03 or not p.edge_pair_group_seam, ("edge_pair_group_seam_nf_gap",)),
 )
+
+#: `group_flow_near_from_3b` 缺省值：8 个看图方法全读 3b（等于它时不进参数 dump）。
+NEAR_FROM_3B_DEFAULT: tuple[str, ...] = ("rr_shape", "wu_shape", "hou_shape", "part_shape", "pair_shape",
+                                         "book_knn", "near_knn", "stroke_veto")
+
+#: `group_flow_solver_from_3b` 缺省值：flow 里 7 个只看图的解法（`flow.IMG_SOLVERS`，含 hog／Crop／Composite 在 trail 里的名字）全读 3b `flow_solver`（等于它时不进参数 dump）。
+SOLVER_FROM_3B_DEFAULT: tuple[str, ...] = ("bars", "ids", "rr_img", "ry_shape", "ss_bars", "yr_bars", "zy_strokes")
+
 
 class SeedAdmitParams(BaseModel):
     variants: str = ""                  # 异体表；空 = VariantMap 默认
@@ -493,7 +507,13 @@ class SeedAdmitParams(BaseModel):
     group_flow_models: dict[str, str] = Field(default_factory=dict)   # 组 id → 文意 L2 模型小头（`ctx_model/1`，缺省找 config/groups/l2model/<组>.json）
     group_flow_book_knn: dict[str, str] = Field(default_factory=dict)   # 组 id → 书级刻形近邻库（`groups.book_knn`，缺省找 config/groups/book_knn/<组>.json；没有＝不跑，行为不变）
     group_flow_rr_shape: str = ""            # 入人八 书级刻形判法模型（`groups.rr_shape`，缺省找 config/groups/rr_shape.json；没有＝不跑，行为不变）。
-    group_flow_near_from_3b: list[str] = Field(default_factory=list)  # 这些看图方法（rr_shape、wu_shape、hou_shape、part_shape、pair_shape、book_knn、near_knn、stroke_veto）的判法结果先读 3b `glyph_near` 的原样结论，3b 没有的格（没触发、备选切法列、读不到字块）本地现算；模型须与书级参数同一份，不同报错。缺省空、空时不进参数 dump（CV4 11-28，第四步 4d 接 3b）。
+    group_flow_near_from_3b: list[str] = Field(default_factory=lambda: list(NEAR_FROM_3B_DEFAULT))  # 这些看图方法（rr_shape、wu_shape、hou_shape、part_shape、pair_shape、book_knn、near_knn、stroke_veto）的判法结果先读 3b `glyph_near` 的原样结论，3b 没有的格（没触发、备选切法列、读不到字块）本地现算；模型须与书级参数同一份，不同则警告、该方法退回本地现算。**缺省 8 个全开**（CV4 11-28 转缺省开，依据 decide-bench 殿本 small／large 8 方法强配回放 0 翻转）；没配 3b／没配这个方法的 4d 模型的书照旧本地现算、产物不变；写 `[]` 关、写子集只开这几个。等于缺省时不进参数 dump（书没写它的参数哈希不变）。
+    group_flow_solver_from_3b: list[str] = Field(default_factory=lambda: list(SOLVER_FROM_3B_DEFAULT))  # 字组流程里只看图的解法（`flow.IMG_SOLVERS`：ids、rr_img、ry_shape、zy_strokes、bars、yr_bars、ss_bars，含 hog／Crop 那几个）先读 3b `flow_solver` 的原样结论（evidence＝trail 一行），3b 没有的格（没触发、备选切法列、取不到字块）本地现算并计数；组的模板库／判法指纹须与 3b 同一份（`flow_solver.solver_fingerprint`），不同则警告、该解法本页退回本地现算。缺省全开（CV4 11-28；3b 没配 flow_solver 的书照旧全部本地现算，产物不变）；写 `[]` 关、写子集只开这几个。等于缺省时不进参数 dump。
+    group_flow_vis3_agree: bool = False  # 3e 一致才采纳（CV4 11-29，P4）：字组流程里本来没定出字（或要降审）的格，若同页 glyph_analyzer 的 3e 看图答案（FinalRec.vis，只看图）＝3a 候选首位且是组员，就当一路看图证人采纳；不一致一律不理（3e 不单独翻 3a 首位、不改字）。采纳仍要别的证人（整理本字／文意／字形 ids）同字，除非 group_flow_vis3_agree_support 关。缺省关、关时不进参数 dump、不读 glyph_analyzer 产物；推荐层级：书级，评估后由 Sheldon 定默认。
+    group_flow_vis3_agree_support: bool = True  # 一致采纳时是否仍要别的证人（同现役 vis_llm 的规矩）；False＝3a 首位＋3e 同字即放（更激进，只供 A/B 看增量）
+    group_flow_vis3_agree_conf: str = "high"  # 一致采纳要 3e 答案置信度不低于它（high｜mid｜low）：离线 104 格一致格 high 51/51 对、mid 18/19 对（错的一格是殿本 删/刪，人裁 刪）
+    vis3_shadow: bool = False  # 影子：读同页 glyph_analyzer 的 FinalRec.vis（3e glyph_vis，vis3）与现行 vis_llm 看图结论逐格对比，只写 evidence.vis3_shadow、不改放行；缺省关、关时不进参数 dump、不读产物（CV4 11-28，P1）。推荐层级：书级，仅评估时按书开（不是放行开关，不进各书册配置主分支，走实验分支或任务单 override）。
+    handling_read: bool = False   # 收尾按 4d `group_decision` 产物里的 handling 快照选证据（CV4 B1 后半，2026-11-28）：快照里各组的 `action`（evidence＝看图判法的结论只出证据、不放行不改字不降审，图像路 `IMG_SOLVERS`／`near_p` 在字组流程里不跑）、`context`（false＝字组流程不问文意、折叠组不用裁定缓存与文意）、`aspect`（false＝折叠组不用字框宽高）、`methods`（看图遍只在组 `methods` 里有它的组里生效）。快照里没有的组（书没配 `group_flow`／`fold_groups`、登记表没有）不受影响；`near_knn` 挂伪组 `_guard`、不按组，不受影响。**快照只在 4d `group_decision` 产物里（4d 缺省开、必需上游），收尾不现算**。缺省关、关时不进参数 dump，逐字节同；开时放行结果与关逐格相同才算合格（登记表初值＝现役行为，有翻转＝初值或书配置要改，先报）。
     group_flow_wu_shape: str = ""            # 嗚鳴 书级刻形判法模型（`groups.wu_shape`，缺省找 config/groups/wu_shape.json；没有＝不跑，行为不变；全唐文 11-14）。
     group_flow_hou_shape: str = ""           # 候𠋫 书级刻形判法（`groups.hou_shape`，几何量判 亻 右边第二竖长短；缺省找 config/groups/hou_shape.json；没有＝不跑，行为不变；全唐文 11-20）。
     group_flow_part_shape: str = ""          # 书级部件刻形判法模型（`groups.part_shape`，剌刺／疎踈 等差在一块部件的字对，一份文件挂多对；缺省空＝不跑，不自动找文件；全唐文 11-15）。
@@ -568,10 +588,6 @@ class SeedAdmitParams(BaseModel):
     """书级（Sheldon 2026-11-26）：形近含义不同的字组读第三步收尾（`glyph_analyzer`）给的组内各字校准概率 p，`{"guan": 0.98}`＝组内最高 p ≥ 0.98
     才由字形放行（也可按字给：`{"guan": {"宫": 0.955, "官": 0.999}}`，没列的字不放；官宫的校准表只标定宫、官 p＝1−p宫，官样本多、门槛要高），不够高的照旧交文意（`groups.methods.NearP`；组的方法数组里有 `near_p` 的才用，现在只有 官宫宮 guan）。方法与文意都有答案且不同 → 送审；
     复核时放行字与它的字不同 → 降审（只降不改字）。门槛按人核格定，不用现行文本当真值。空＝不启用（缺省，不进参数 dump、不读 `glyph_analyzer`）。"""
-    group_flow_ref_alias: dict[str, str] = Field(default_factory=dict)
-    """书级（全唐文 11-20，sheldon「整理本作 間 的格不再挡本书刻的 閒」）：字组流程里整理本字（及坐标对位字）先按这张表换掉再判，
-    `{"間": "閒"}`＝本书只刻 閒、整理本的 間 来自殿本模板，不当 ref_dissent。只影响字组流程（`groups.flow`），不改对位产物与其他通道。
-    空＝不换（缺省，不进参数 dump）。"""
     group_flow_hou_shape_late: bool = False
     """书级（全唐文 11-21）：5c vis_ruling 放行之后对 候／𠋫 格再跑一遍 `_hou_shape_pass`，只判还没有 `evidence.hou_shape` 的格。
     hou_shape 那一遍排在字组流程里、5c 之前，5c 补放的 候 格没被刻形判过，到最后码位归一（候→𠋫）一律落成 𠋫
@@ -589,6 +605,15 @@ class SeedAdmitParams(BaseModel):
     给别字的解法**全是弱图像票**（`ids` 等记了 margin 的 < `group_flow_dissent_margin`；`yr_bars`、`bars` 这类量笔画的算弱票）→ 不降审（`flow._dissent_keep`，
     留痕 `dissent_keep`）。文意或码位给了别字照旧降审。殿本目视 36 格（遺還、圓圖、面而、傳傅、諭論、甲申、間問、曾會、一二）放行字全对。
     写法 `[em, fc, ly, wj, yh, yt, js, zh, yr]`；入人八 rr 与 日曰 ry 文意不独立，别开（见 doc/字组/判法打架.md）。"""
+    group_flow_review_img_need: list[str] = Field(default_factory=list)
+    """书级（CV4 2026-11-29，缺省空＝关、不进参数 dump；Sheldon／CV0 定缺省关，翻转清单报回再定默认）：这几组复核别的通道放行的格时，**必须有看图证据同意放行字**
+    （组的非文意解法，如 zy 的 `zy_strokes`，用整理本字当护栏照常跑）；图像给了别字降审 `group_flow_img_dissent`，图像全弃权／没有图像解法降审 `group_flow_img_missing`
+    （不改字）。只管 `group_flow_review_img_channels` 里的通道（缺省整理本对位类 match_ref／follow_ref／match_replace）。文意同意不算数——
+    脉经 1 zy|01:24:11:13 金标「千」、整理本作「干」，上下文「此为阴干阳」文意也通，match_ref 放成了干。写 `["*"]`＝所有形近（kind=near）且有图像解法的组。人裁位不碰。"""
+    group_flow_review_img_abstain: bool = True
+    """`group_flow_review_img_need` 非空时：图像解法全弃权（或这组没有图像解法、没有模板库）也降审 `group_flow_img_missing`（缺省，宁可送审）；False＝只拦图像明确给了别字的（`group_flow_img_dissent`）。"""
+    group_flow_review_img_channels: list[str] = Field(default_factory=lambda: ["match_ref", "follow_ref", "match_replace"])
+    """`group_flow_review_img_need` 管哪些放行通道（只在那个开关非空时生效）。"""
     group_flow_ctx_agree: list[str] = Field(default_factory=lambda: ['rr'])
     """书级（A24 Z02 11-07 sheldon 定；缺省 `[rr]`（2026-11-25 CV4 起缺省改成三本主力书都设的值，Sheldon 11-24 定；参数 dump 仍按旧缺省去键，设了旧值或没设而用新缺省的册指纹分别照旧／改变）；写 `[]`＝关、不进参数 dump）：`group_flow_dissent_keep`／`group_flow_ref_pair` 里再列入这里的组，
     放行字（复核）或整理本字（补放／联合判）还要**本组文意（ctx，不含共字组搭档）同意**才生效。入人八 rr：整理本 24 对 3 错、
@@ -648,6 +673,7 @@ class SeedAdmitParams(BaseModel):
     # 共字组联合判（joint，日曰目）不受此限：sheldon 10-22 定日曰文意高置信可改整理本。
     # 现役对位没有这一格、只有坐标对位（`align_ref.coord`）时，坐标对位字不是本组成员且与补放字不同 → 同样不补放
     # （`group_flow_coord_dissent`；vol18 107:6:7 叔→叙、vol16 109:6:21 樊→彝。坐标对位字只用来拦，不参与组内判字）。
+    #: 字组流程是否把「暂归一」登记的组内写法按同字补放；缺省开。
     group_flow_provisional: bool = True
     group_flow_provisional_to: dict[str, str] = Field(default_factory=dict)
     #: 暂归一兜底放宽（A24 V01 第 7 轮 11-08）：整理本字（现役对位）与库首位都是某组暂归一的写法、首位 cov ≥ `group_flow_pv_ref_cov`、
@@ -717,6 +743,7 @@ class SeedAdmitParams(BaseModel):
     - 库 top1 或 5-b top1 是符号、却由上下文通道（`context*`）放行成别的字 → 退回待审（上下文对符号不投票）；
     - 没放行的格，只要放行字／库 top1／5-b top1 有符号，`doubts` 记 `symbol`（网站原因「可能是符号」）。
     人裁位不动。"""
+    #: `symbol_review` 的门槛：本书库里同一符号的人裁条数 ≥ 此值，库匹配通道才可放行符号；`symbol_review` 关时不进 dump。
     symbol_min_human: int = 3
     symbol_ref_blank: str = ""
     """书级：这些符号（如 `○`，一串字符，每字一个符号）的字块，整理本（坐标对位）在这一位是**空格**、字形库首位就是这个符号
@@ -770,12 +797,14 @@ class SeedAdmitParams(BaseModel):
     这个字与整理本字须同属白名单里的某个字组（`groups.registry.FLOW_GROUPS` 成员），否则不放行、留审。
     判读脚本写 `admit_ok` 时已按组判过；这里把白名单放进书级配置（进 `params_hash`、可查），金标证据附在册 yaml 注释。
     `None`＝不核（旧行为，不进 dump）；`()`＝一律不许越过整理本。"""
+    #: 终审字形证人口径：该字须是 `candidates` 首位且得分 ≥ 此值；`None`＝旧口径。只进 `params_hash`，本步放行逻辑不读。
     ruling_glyph_min_score: float | None = None
     ruling_glyph_min_margin: float | None = None
     """终审（`final-review`／`finalize`，guji-manager）判「字形证人」的书级口径（A31 11-05，A23 标定见 ai-team
     `domain/CV/字形领域/L2图一致证人标定-2026-11-05.md`）：该字是 `candidates` **首位**、得分 ≥ `ruling_glyph_min_score`、
     比次优的异体字高 ≥ `ruling_glyph_min_margin`。两项都 `None`＝旧口径（该字在前五且 ≥ 0.95）。
     只放进 `params_hash`（册 yaml 可查），本步放行逻辑不读它；殿本 0.98／0.02，史記、全唐文 0.95／0.02。"""
+    #: 终审「验证整理本字」证人阈值（人裁 ≤2 例的字）：整理本字为 emb 首位且领先次优异字 ≥ 此值；`None`＝关。只进 `params_hash`，由终审判。
     ruling_ref_lead_min_unseen: float | None = None
     ruling_ref_lead_min_oov: float | None = None
     """5b「验证整理本字」证人的书级阈值（A31／A23 11-05，评测见 ai-team `domain/CV/字形领域/5b验证整理本字评测-2026-11-05.md`）：
@@ -797,8 +826,11 @@ class SeedAdmitParams(BaseModel):
     这类格就不放」）、`p_ref_jiazhu`（放开夹注 a/b 半格）。依据：殿本线上 P01 里只开 `p_ref_admit`（旧口径）放 126 格，看图其中机器字对的 13 格全是库覆盖率
     ≥0.94 的格（库认得机器字、整理本是别的版本）；加 `p_ref_max_cov=0.93` 后放 31 格零错，再放开相邻＋夹注放 52 格（看图 48 对 0 错 4 看不清）。史記 `p_ref_max_cov=0.97`＋
     相邻＋夹注放 87／142 格（看图 62 对、24 图糊按文意、0 错）。全唐文整理本是 Kanripo 另一底本，机器字对的多（20/29），**不要开**。"""
+    #: `p_ref_admit` 旋钮：机器字的库覆盖率须低于此值才取整理本字；缺 cov 的格不放，`None`＝不核。
     p_ref_max_cov: float | None = None
+    #: `p_ref_admit` 旋钮：放开「同列相邻格也是这类格就不放」；缺省关。
     p_ref_adjacent: bool = False
+    #: `p_ref_admit` 旋钮：放开夹注 a／b 半格；缺省关。
     p_ref_jiazhu: bool = False
     p_ref_skip_variant: bool = False
     """`p_ref_admit` 的旋钮（A24 P01 深挖 11-06，缺省关、关时不进参数 dump；要同时开 `p_ref_admit`）：机器字与整理本字在关系层有**直接异体边**（`_direct_variant_edge`）的格不取整理本字，
@@ -1176,6 +1208,7 @@ class SeedAdmitParams(BaseModel):
     且领先 5-b 其余候选 ≥ `ref_lib_5b_veto_lead` → 不放，记 `ref_lib_5b_veto` 送人审。
     依据：殿本 vol20／vol44 现行产物 ref_lib 放行 42 格，0.95／0.02 拦下 7 格：靃→霍 4 格（现行算法已放错）、
     載（应为戴）1 格、竄／𥨥、涉／渉 各 1 格存疑；新相似度（底座＋平均分）下 vol20 的 8 格 靃→霍 全拦。"""
+    #: `ref_lib_5b_veto` 的领先量：5-b 首位须领先其余候选至少这么多才否决 `ref_lib` 放行。
     ref_lib_5b_veto_lead: float = 0.02
     occluded_gate: bool = True
     """印章／大片污损遮挡的格直接拒（2026-09-28，D 道 overview#195，缺省开）。
@@ -1373,6 +1406,7 @@ class SeedAdmitParams(BaseModel):
     整行匹配 `史記卷N` 或 `X第N[上中下][篇名]`（本紀／世家／列傳／表／書），且本列字格数＝整理本行字数 →
     本列还没放行的格按整理本行逐字放行（`lane_header_formula`）；已放行但与整理本行不一致的格（个别近形放错，如一/二）改成整理本字，不一致超过三分之一视为整列错位、整列不动。同「欽定四庫全書總目卷N」套语（sheldon 10-26）：套语本身是第二证据，
     不受字形库、形近护栏限制；字数对不上（切分错了）整列不动。关（缺省）时不进参数 dump。"""
+    #: `lane_header_formula` 认的题列套语正则（缺省为史記卷N、X第N[上中下]篇名）。
     lane_header_formula_re: str = (r"^(史記卷[一二三四五六七八九十百]+(上|中|下)?"
                                    r"|(本紀|世家|列傳|表|書)第[一二三四五六七八九十百]+(上|中|下)?[^\d]{0,6})$")
     # ── `lane_seal_codepoint_variant`（护栏／通道，2026-11-23 CV4 起恒开、不再是参数）
@@ -1397,6 +1431,7 @@ class SeedAdmitParams(BaseModel):
     `rec.char`、库匹配前 `lane_variant_topk` 名候选——任一是**已知异体对**（语义同、字面不同）时
     不走通道、送审，免得把刻本异体改成通用字（vol04 coord_fallback 把 6 格刻本「㫖」放成「旨」：
     库首位是「旨」，㫖 只在候选里）。只在三通道任一开着时进 dump。"""
+    #: 三通道异体护栏看库匹配前几名候选（含现候选字）。
     lane_variant_topk: int = 3
     # ── `lane_variant_keep_rare`（护栏／通道，2026-11-23 CV4 起恒开、不再是参数）
     # `lane_variant_guard` 的一个例外（A24 2026-10-24，殿本 vol11–20）：坐标对位通道（`lib_coord_primary`）
@@ -1411,6 +1446,7 @@ class SeedAdmitParams(BaseModel):
     # （45:5:18 諸→諧、144:5:20 其→萁、109:5:10 本→木、178:3:16、178:3:19）。开着 = 这些格留人审，默认字仍是整理本字。
     # rare_ref（两遍）同样不碰这些格（A24 10-23 九册核对：vol18:115:6:3 刻「本」由 rare_ref 放成整理本的「木」）。
     # 只在三通道或 rare_ref 开着时进 dump；False＝放回（2026-10-23 前的行为）。
+    #: 三通道所用整理本证人的内容指纹，留空自动填；证人换了产物判过期。
     lane_witness_fingerprint: str = ""
     pua_rules: str = ""
     """整理本缺字特殊规则表（通道 `pua_rule`，A24 2026-10-24 sheldon 定「缺字三层」的第一层）。
@@ -1440,6 +1476,11 @@ class SeedAdmitParams(BaseModel):
     万一参校本有错，我们还可以回过头来再次整理」——字组拆不开的写法、码位异体（隠𨼆隱、傳𫝊）落整理本码位，
     暂归一放行的格也改回整理本形；证据 `follow_ref.via=variants`／`lane.via=variants` 留痕，方便按参校本错误回查。
     没有参校本的书别开。False＝只认 `follow_ref` 表（不进 dump）。"""
+    follow_ref_skip_simplified: bool = False
+    """书级（CV4 2026-11-29，MJ 定方案 a；缺省关、关时不进参数 dump）：`follow_ref` 的异体对路径（`follow_ref_variants`）遇到**整理本字是本格字的简体**
+    （`config/hanzi/core/edges.tsv` 里 relation=simp、≥2 个简繁来源，如 雖→虽）时不照录，字留在原来放行的库形（`replace_form: lib` 取的刻本字形）。
+    只管异体对路径，`follow_ref` 表项不受影响。起因：脉经 2:28:11:7a 刻「雖」，lib 放成雖，随后 follow_ref 照录整理本的简体「虽」改回去。
+    副作用：简繁同形的合法繁体（后／後 这类 simp 边里的 后）也不照录，开前看翻转清单。"""
     reference_trust: Literal["none", "high", "very_high"] = "none"
     """**派生，不从册配置读**（2026-11-28 Sheldon 定：参校本四维是唯一入口）：由本页参照的 `references[].accuracy`／`script`／`form`
     推出（`seed_admit_page_params.derive_trust`），册里写了也不采用（迁移期并存，起跑时提示）。下面是这一档的行为说明。
@@ -1575,6 +1616,30 @@ class SeedAdmitParams(BaseModel):
     def _follow_variants(self) -> bool:
         """照录参校本异体：只看派生的 `follow_ref_variants`（very_high/high＋script faithful＋不按刻形录字，见 `derive_trust`）。"""
         return self.follow_ref_variants
+
+    read_3c: bool = False
+    """「按图首位」读口（`rare_ref`、`symbol_review`、`group_flow_pair_shape_nm_5b`）改读 3c `glyph_candidate` 首位，不读 5-b `rare_candidates`
+    （A7，2026-11-28）；`solo_5b_cov` 只用 5-b 首位字、没有分数阈值，后一并入（3c 余弦首位）。**缺省关、关时不进参数 dump**，产物逐字节同。
+    用分数／来源／阈值的通道（`rare_ref_sparse`、`ref_lib_5b_veto`、shadow_veto）仍读 5-b，阈值按 5-b 标的，换余弦要重标，本开关不动它们。"""
+
+    @property
+    def rare_ref_5b(self) -> bool:
+        """给 `optional_consumes_when`：`rare_ref` 开且没改读 3c。"""
+        return bool(self.rare_ref) and not self.read_3c
+
+    @property
+    def symbol_review_5b(self) -> bool:
+        return bool(self.symbol_review) and not self.read_3c
+
+    @property
+    def solo_5b_5b(self) -> bool:
+        return self.solo_5b_cov is not None and not self.read_3c
+
+    @property
+    def cand_3c_on(self) -> bool:
+        """给 `optional_consumes_when`：改读 3c 且有读口在用。"""
+        return self.read_3c and bool(self.rare_ref or self.symbol_review or self.group_flow_pair_shape_nm_5b
+                                     or self.solo_5b_cov is not None)
 
     @model_serializer(mode="wrap")
     def _drop_off_rare(self, handler, info):

@@ -207,3 +207,33 @@ def test_stain_pages_keeps_big_seal_only_on_listed_pages(monkeypatch):
     assert run(2, stain_pages=[2]) == ["stain", "crisp"]
     assert "stain_pages" not in SealDetectParams().model_dump()
     assert SealDetectParams(stain_pages=[2]).model_dump()["stain_pages"] == [2]
+
+
+def _big_seal_page(w: int, left: int, top: int) -> np.ndarray:
+    """白底页，贴一方宽 `w` 的大印模板（笔画黑）、穿过它的两根界行、印外几行假字块。"""
+    import cv2
+    from open_guji_cv.steps.seal_detect import BIG_TPL_DIR
+    tpl = cv2.imread(str(sorted(BIG_TPL_DIR.glob("*.png"))[0]), cv2.IMREAD_GRAYSCALE)
+    h = int(round(w * tpl.shape[0] / tpl.shape[1]))
+    img = _page()
+    img[top:top + h, left:left + w] = cv2.resize(tpl, (w, h), interpolation=cv2.INTER_AREA)
+    img[:, left + w // 3:left + w // 3 + 4] = 0
+    img[:, left + 2 * w // 3:left + 2 * w // 3 + 4] = 0
+    img[1200:2800, 300:380] = 0
+    return img
+
+
+def test_big_seal_template_switch_default_off_and_finds_solid_outline_seal():
+    """`big_seal`：实线大印（史記卷末、汉书卷首）多尺度模板检出；缺省关、四个键都不进 dump（殿本参数哈希不变）。"""
+    img = _big_seal_page(int(W * 0.33), 700, 90)
+    assert not [x for x in detect_seals(img, SealDetectParams()) if x.kind == "stain"]   # 缺省不认（殿本小印模板可能顺带命中，不管）
+    (seal,) = detect_seals(img, SealDetectParams(big_seal=True))   # 同一方印上的小印命中被大印取代，只剩一方
+    assert seal.kind == "stain" and seal.source == "template" and seal.template
+    x0, y0, x1, y1 = (W - seal.bbox[2], seal.bbox[1], W - seal.bbox[0], seal.bbox[3])   # 规范空间 → 左上原点
+    assert abs(x0 - 700) < 60 and abs(y0 - 90) < 60 and abs((x1 - x0) - W * 0.33) < 80
+    assert detect_seals(_page(), SealDetectParams(big_seal=True)) == []
+    low = detect_seals(_big_seal_page(int(W * 0.33), 700, 900), SealDetectParams(big_seal=True))
+    assert not [x for x in low if x.kind == "stain"]   # 不在页顶一条
+    d = SealDetectParams().model_dump()
+    assert not any(k.startswith("big_seal") for k in d)
+    assert SealDetectParams(big_seal=True).model_dump()["big_seal"] is True

@@ -1,5 +1,11 @@
 # bian 變𠮓（同义，按刻形拆判）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 變𠮓；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape flow_solver.ids pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 變 ⿱䜌攵、𠮓 ⿱䜌又：差别在下部 攵／又。sheldon 10-25 看图：**最大的区别是 攵 左上多一短撇**（又 只有横折＋长捺交叉）。
 殿本两形都有：2026-10-25 sheldon 逐格标出 變 107 格，分在 14 册（vol19 40 格最多，vol01、06、07、11、17、18 没有），𠮓 是多数。

@@ -38,23 +38,23 @@ class CandidatePatch(BaseModel):
     cand_idx: int                          # 对应那一侧 CutPointCandidates.candidates 下标
     kind: str                              # straight | seam_narrow | seam_wide
     patch_key: str                         # 缓存里的键，见 core.spec.cell_key 变体
-    bbox_col: tuple[float, float, float, float]
+    bbox_col: tuple[float, float, float, float]  # 试切字块框（列图坐标 x0,y0,x1,y1）
 
 
 class CharRec(BaseModel):
     id: str                                # book:page:col:idx[a|b]（沿用 CharInstance.id 口径）
-    slot: int
-    pos: int
+    slot: int  # 格位号（同 row_segment CellRec.slot）
+    pos: int  # 列内第几个字位（从 1）
     idx: int                               # 喂给 CharExtractor 的 0 起格号（= pos - 1）
-    sub: str | None = None
+    sub: str | None = None  # 雙行小注的 a（右行）／b（左行）；其余 None
     cell_type: str                         # char | empty（CharExtractor 的判定）
     step3_kind: str = "char"               # Step3 的判定：char | jiazhu | blank
-    bbox_col: tuple[float, float, float, float]
-    bbox_page: tuple[float, float, float, float] | None = None
-    ink_ratio: float = 0.0
-    height: float = 0.0
-    width: float = 0.0
-    flags: list[str] = Field(default_factory=list)
+    bbox_col: tuple[float, float, float, float]  # 紧框（列图坐标 x0,y0,x1,y1）
+    bbox_page: tuple[float, float, float, float] | None = None  # 紧框（原图坐标 raw_page_px@top-right）
+    ink_ratio: float = 0.0  # 紧框内墨占比
+    height: float = 0.0  # 紧框高（px）
+    width: float = 0.0  # 紧框宽（px）
+    flags: list[str] = Field(default_factory=list)  # 缩框时打的标记（切笔、带渣等，见 cell_shrink）
     patch_key: str | None = None           # 缓存里的键；empty 格没有图块
     cand_variants: list[CandidatePatch] = Field(default_factory=list)
     """这个格位邻接的多候选切点，每候选一份试切字块；空列表 = 两侧都是单一
@@ -63,16 +63,16 @@ class CharRec(BaseModel):
 
 
 class ColumnChars(BaseModel):
-    col: int
-    ok: bool
-    error: str | None = None
-    n_instances: int = 0
-    chars: list[CharRec] = Field(default_factory=list)
+    col: int  # 列号，右→左从 1
+    ok: bool  # 这一列缩框成功
+    error: str | None = None  # 失败原因
+    n_instances: int = 0  # 出了字块的格数
+    chars: list[CharRec] = Field(default_factory=list)  # 逐字，按读序
 
 
 class PageChars(BaseModel):
-    page: int
-    columns: list[ColumnChars]
+    page: int  # 页号
+    columns: list[ColumnChars]  # 逐列字框
 
     alt_columns: list[ColumnChars] = Field(default_factory=list)
     """备选切法（row_segment `alt_cut`，2026-11-03）：格位表与图不合的列另切一份不带先验的格网，Step4/5 照样裁、认，
@@ -100,7 +100,7 @@ class PageChars(BaseModel):
 
 
 CHAR_INDEX = register_kind(ProductKindSpec(
-    id="char_index", title="Step4 字框（紧框 + flags）", storage="numeric", unit="cell",
+    id="char_index", title="2e 字框（紧框 + flags）", storage="numeric", unit="cell",
     schema=PageChars, coord_space=COLUMN_PX))
 
 CHAR_PATCH = register_kind(ProductKindSpec(

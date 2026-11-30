@@ -251,3 +251,20 @@ def test_variants_mode_skips_japanese_new_form_ref():
     n, r = _run_v({1: {"admit": True, "char": "關", "channel": "context"}, 2: {"admit": True, "char": "収", "channel": "context"}},
                   {}, coord={1: "関", 2: "收"}, vm=_VMJ(), reference_trust="high")
     assert r[1].char == "關" and r[2].char == "收"
+
+
+class _VMS(_VM):
+    FAM = {**_VM.FAM, "雖": "雖", "虽": "雖"}
+
+
+def test_variants_mode_skips_simplified_ref_when_on():
+    """`follow_ref_skip_simplified`（脉经 2:28:11:7a，CV4 11-29，MJ 方案 a）：整理本字是本格字的简体（雖→虽）不照录；缺省关＝照旧照录；繁体整理本（隱）不受影响。"""
+    cells = {1: {"admit": True, "char": "雖", "channel": "match_replace"}, 2: {"admit": True, "char": "隠", "channel": "match_replace"}}
+    n, r = _run_v(cells, {}, coord={1: "虽", 2: "隱"}, vm=_VMS(), follow_ref_skip_simplified=True)
+    assert r[1].char == "雖" and "follow_ref" not in (r[1].evidence or {})
+    assert r[2].char == "隱"
+    n, r = _run_v(cells, {}, coord={1: "虽", 2: "隱"}, vm=_VMS())
+    assert r[1].char == "虽"
+    d = SeedAdmitParams(db_path="x").model_dump()
+    assert "follow_ref_skip_simplified" not in d
+    assert SeedAdmitParams(db_path="x", follow_ref_skip_simplified=True).model_dump()["follow_ref_skip_simplified"] is True

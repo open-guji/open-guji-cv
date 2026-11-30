@@ -1,5 +1,12 @@
 # zy 于千子干（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 于千子干；类型 **不同义**（`near`）；归 `GROUPS`；共用成员 yz。
+> 3b 看图方法 `handling.methods`：**stroke_veto flow_shape flow_solver.ids pair_clf**；文意 开、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`zy_strokes→ctx→ids`（combine=agree）。
+> 处理方式备注：于千子干：stroke_veto 的 qg 组（千／干）挂在这里（3b 书配置 ref: zy、chars: [千, 干]），cv #2024；5a.2 字组看图判法 flow_shape（结构拆分 A4）
+<!-- /登记表块 -->
+
 2026-10-24 由 子于 zy 与 千干 qg 并成（A24「强化于千子干等形近判别」）。册配置里还写着 qg 的照 zy 读（`registry.RENAMED`），成批上线改册配置时去掉 qg。
 
 ## 字形差别
@@ -12,7 +19,7 @@
 - 子于整字 HOG（原 zy，`ids_bank.json` 于91／子250／干21，门槛 0.4）当第二路：`Only` 限定分差内候选与整理本字都在 子于干 里才跑，只给 子于（它没见过 千，干 只当陪衬）。
 - 补放＋复核：复核只跑文意（`review_methods=(CTX,)`），只降审不改字；表里没有的已放行格 L1 不命中就不动。
 - 陪衬：干（沿用）。与 予子 yz 共用「子」（`overlaps`），分差内有 予 的格归 yz。
-- L2 表：haiku 建表，Opus（high effort）＋Sonnet 复核，规则同 jys（`groups/l2_panel`）。表在 dataset `char-groups/variant/zy/l2/zy.json`。
+- L2 表：haiku 建表，Opus（high effort）＋Sonnet 复核，规则同 jys（`research/m7/ctx/l2_panel`）。表在 dataset `char-groups/variant/zy/l2/zy.json`。
 
 ## 拆笔画判法（2026-11-01，A24「区分于千子干的笔画判法」）
 sheldon 的思路：精确拆出笔画再比细节。按刻形分，不看上下文。

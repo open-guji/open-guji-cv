@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 
 from ...core.spec import COLUMN_PX, ProductKindSpec
 from ...core.step import register_kind
@@ -18,9 +18,13 @@ MODEL_KEYED = frozenset({"pair_shape", "book_knn", "near_knn", "stroke_veto"})
 
 
 class GroupDecisionRec(BaseModel):
+    #: 字位 id，格式 `book:page:col:slot[a|b]`（夹注半格带 a／b）。
     id: str
+    #: 列号。
     col: int
+    #: 列内字格序号。
     slot: int
+    #: 夹注（雙行小注）半格标记 `a`／`b`；`None`＝正文整格。
     sub: str | None = None
     lift: list[str] | None = None
     """字组入口归属（**待审口径**：假定这格没放行、不是人裁）：`[组 id, "lift"|"joint"]`；落不进任何组 → None。
@@ -30,7 +34,9 @@ class GroupDecisionRec(BaseModel):
 
 
 class PageGroupDecision(BaseModel):
+    #: 页号。
     page: int
+    #: 每格一条字组原料。
     cells: list[GroupDecisionRec] = Field(default_factory=list)
     ran: list[str] = Field(default_factory=list)
     """本页真算了的原料：`entry`（入口归属）、`wh`（字框宽高，fold 宽高比用）、`near:<方法>`（3b 看图判法快照，每个方法一项）。
@@ -40,14 +46,28 @@ class PageGroupDecision(BaseModel):
     near: dict[str, list[dict]] = Field(default_factory=dict)
     """3b 看图判法的原样结论快照 `{方法: [{k: 键, ev: 证据}…]}`，键与 `seed_admit_shapes._near_from_3b／_near_by_model_from_3b` 同形：
     普通方法 `[格 id]`；part_shape `[格 id, [字, 字]]`；pair_shape／book_knn／near_knn／stroke_veto `[格 id, 模型指纹]`。"""
+    solver: list[dict] = Field(default_factory=list)
+    """3b `flow_solver` 的原样结论快照 `[{k: [格 id, 组 id, 解法], ev: 证据}…]`（收尾 `flow._solve_3b` 读它；`ran` 里有 `solver` 才表示这页取过）。"""
     handling: dict[str, dict] = Field(default_factory=dict)
-    """按组的处理方式（登记表 `handling`：看图方法、文意、门槛、放行或只出证据）。**本版留空、收尾不读**，登记表字段定稿后在这里记快照。"""
+    """按组的处理方式（登记表 `handling`：看图方法、文意、门槛、放行或只出证据）。本页所在书的定稿快照（`GroupDecisionParams.resolved`，登记表缺省＋书级覆盖）。**本版只记、收尾不读**。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_solver(self, handler):
+        """`solver` 为空（3b 没有 flow_solver 的书）不落盘：产物与加这个字段之前逐字节相同，旧书的 4d 产物不因此过期。"""
+        d = handler(self)
+        if not d.get("solver"):
+            d.pop("solver", None)
+        return d
 
     def by_id(self) -> dict[str, GroupDecisionRec]:
         return {r.id: r for r in self.cells}
 
     def wh_map(self) -> dict[str, tuple]:
         return {k: (v[0], v[1]) for k, v in self.wh.items()}
+
+    def solver_map(self) -> dict:
+        """还原成 `seed_admit_groups._solver_3b_map` 返回的字典形状 {(格 id, 组, 解法): 证据}。"""
+        return {tuple(it["k"]): it["ev"] for it in self.solver}
 
     def near_map(self, method: str) -> dict:
         """还原成 `_near_from_3b`／`_near_by_model_from_3b` 返回的字典形状。"""

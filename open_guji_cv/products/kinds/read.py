@@ -21,31 +21,41 @@ from ...core.step import register_kind
 class NearMethodOut(BaseModel):
     """3b 一个方法对一格的输出：组内各字的分（这个方法自己的尺度，未校准），外加证据。"""
     method: str                                   # 「方法:组」，如 cnn_small:gong
+    #: 组内各字的分 {字: 分}，方法自己的尺度、未校准（校准在收尾 glyph_analyzer）
     sims: dict[str, float] = Field(default_factory=dict)
+    #: 方法的证据原样（如 rr_shape 的 `{char, why, nn, score, geo}`；弃权时 `char` 为 None）
     evidence: dict = Field(default_factory=dict)
 
 
 class NearRec(BaseModel):
     """3b 一格在**一个**字组下的结果。一格触发几个组就有几条（同 `id`、不同 `group`，按组 id 排序紧挨着放；2026-11-28 起，
     之前一格只进按组 id 排第一个触发的组）。"""
+    #: 格 id，`书:页:列:格[a|b]`（同 3a `MatchRec.id`）
     id: str
+    #: 格号（列内第几格，从 1 起）
     slot: int
+    #: 夹注半格 a／b；整格为 None
     sub: str | None = None
     group: str                                    # 触发的字组 id
     trigger: str = ""                             # 怎么触发的：member（首位在组里）／close（组内两字分差在 δ 内）
+    #: 该组挂的各方法对这一格的输出，按书配置次序
     methods: list[NearMethodOut] = Field(default_factory=list)
 
 
 class ColumnNear(BaseModel):
+    #: 列号
     col: int
+    #: 本列触发了的格（一格几组就几条）
     chars: list[NearRec] = Field(default_factory=list)
 
 
 class PageNear(BaseModel):
+    #: 页号
     page: int
     #: 各组各方法的模型目录指纹（`GlyphNearParams.methods_sha`）。写进产物，换校准表时 sims 不变、产物 sha 也会变，
     #: 收尾 `glyph_analyzer` 跟着过期
     methods_sha: str = ""
+    #: 各列，只列有触发格的
     columns: list[ColumnNear] = Field(default_factory=list)
     #: 本页跑过的方法用的模型版本 {"方法:组": 模型 sha}（方法的 `model_sha`；rr_shape 等从第四步搬来的判法与第四步
     #: 参数指纹里那一段同算法，如 rr_shape＝模型文件 sha256 前 16 位，4d 拿它对书配置 `group_flow_rr_shape`）。空的不落盘
@@ -62,15 +72,6 @@ class PageNear(BaseModel):
                 if not d.get(k):
                     d.pop(k, None)
         return d
-
-    def by_id(self) -> dict[str, NearRec]:
-        """{格 id: NearRec}，一格一条：触发了几个组的格取**按组 id 排第一个**的那条（＝2026-11-28 一格多组之前 3b 只出的那条，
-        老读口照旧能用）。要全部组用 `by_id_all`／`get`。"""
-        out: dict[str, NearRec] = {}
-        for c in self.columns:
-            for r in c.chars:
-                out.setdefault(r.id, r)
-        return out
 
     def by_id_all(self) -> dict[str, list[NearRec]]:
         """{格 id: [NearRec…]}，一格触发的每个组一条，按组 id 排序。"""
@@ -91,23 +92,32 @@ class PageNear(BaseModel):
 
 class CandRec(BaseModel):
     """3c 一格的按图候选：[字, 余弦]，已按分降序；`fam_of` 记哪些字是按异体族并进来的（并进来的字→它所属的头名字）。"""
+    #: 格 id，`书:页:列:格[a|b]`（同 3a `MatchRec.id`）
     id: str
+    #: 格号（列内第几格，从 1 起）
     slot: int
+    #: 夹注半格 a／b；整格为 None
     sub: str | None = None
+    #: 这格跑成没有；字块图读不出为 False、`cands` 空
     ran: bool = True
     cands: list[list] = Field(default_factory=list)        # [[字, 分], …]，最多 topk 个
+    #: 按异体族并进来的字 → 它所属的头名字
     fam_of: dict[str, str] = Field(default_factory=dict)
 
 
 class ColumnCand(BaseModel):
+    #: 列号
     col: int
+    #: 本列各格
     chars: list[CandRec] = Field(default_factory=list)
 
 
 class PageCand(BaseModel):
+    #: 页号
     page: int
     #: 向量模型与字表包的版本，如 "r5@d2ce8bab+emb-807344bd"；写进产物，换模型或换字表包本步与收尾就过期
     model: str = ""
+    #: 各列
     columns: list[ColumnCand] = Field(default_factory=list)
 
     def by_id(self) -> dict[str, CandRec]:
@@ -116,21 +126,31 @@ class PageCand(BaseModel):
 
 class FinalCand(BaseModel):
     """收尾的一个候选：字、校准后的 p（还没有校准来源的为 None）、各小步的证据（a／b／c 键）。"""
+    #: 候选字
     char: str
+    #: 校准后的概率；没有校准来源为 None（第四步按「没有 p」走）
     p: float | None = None
+    #: 各小步给这个字的证据：a＝3a {sim, algo}、b＝3b {方法:组: 分}、c＝3c {sim, fam_of?}、v＝3e
     evidence: dict = Field(default_factory=dict)
 
 
 class FinalRec(BaseModel):
+    #: 格 id，`书:页:列:格[a|b]`（同 3a `MatchRec.id`）
     id: str
+    #: 格号（列内第几格，从 1 起）
     slot: int
+    #: 夹注半格 a／b；整格为 None
     sub: str | None = None
+    #: 候选，按 p 降序（p 为 None 的按 3a、3c 原序排在后）
     cands: list[FinalCand] = Field(default_factory=list)
     #: 其他特征的概率：cut（字被切断）、border（混入边框）、residue（混入上下字残留）、stain（背景污染）…
     #: 只放有校准来源的键，没有就不写；以后加键不改格式。
     p_map: dict[str, float] = Field(default_factory=dict)
     #: p 从哪来，如 "near:cnn_small:gong"；没有任何校准来源时为空串
     p_src: str = ""
+    #: 真字不在 `cands` 里的概率（「都不对」）。要通用打分器（设计第 5 期）才给得出，现在恒 None、不落盘；
+    #: 不从 `p_map` 推，也不拿 1−Σp 顶（组内校准的 p 只在组内归一）
+    p_other: float | None = None
     #: 3d `cell_traits` 的原始分 {键: 分}（cut、border、residue、stain、merged、blank…；未校准、**不是概率**，
     #: 标定以后才进 `p_map`）。3d 没跑为空，空的不落盘（没开 3d 的书收尾产物逐字节不变）。
     traits: dict[str, float] = Field(default_factory=dict)
@@ -162,27 +182,38 @@ class FinalRec(BaseModel):
                 d.pop("near", None)
             if not d.get("vis"):
                 d.pop("vis", None)
+            if d.get("p_other") is None:
+                d.pop("p_other", None)
         return d
 
 
 class TraitRec(BaseModel):
     """3d 一格的其他特征：每键一个原始分（0～1，0.5≈现行判法的门槛，未校准），`evidence` 按键放子判据的分与原始量。
     键与判法见 `clustering/cell_traits.py` 模块头。"""
+    #: 格 id，`书:页:列:格[a|b]`（同 3a `MatchRec.id`）
     id: str
+    #: 格号（列内第几格，从 1 起）
     slot: int
+    #: 夹注半格 a／b；整格为 None
     sub: str | None = None
+    #: 各键原始分 {cut, border, residue, stain, merged, blank: 0–1}，0.5≈现行门槛，不是概率
     scores: dict[str, float] = Field(default_factory=dict)
+    #: 按键放子判据的分与原始量
     evidence: dict = Field(default_factory=dict)
 
 
 class ColumnTraits(BaseModel):
+    #: 列号
     col: int
+    #: 本列各格
     chars: list[TraitRec] = Field(default_factory=list)
 
 
 class PageTraits(BaseModel):
+    #: 页号
     page: int
     model: str = ""                               # 判法口径版本，如 cell-traits/0
+    #: 各列
     columns: list[ColumnTraits] = Field(default_factory=list)
 
     def by_id(self) -> dict[str, TraitRec]:
@@ -191,38 +222,52 @@ class PageTraits(BaseModel):
 
 class VisRec(BaseModel):
     """3e `glyph_vis` 一格：大模型只看字块图（不给前后文、不给整理本）在候选里判的「刻形像哪个」。只列触发了的格。"""
+    #: 格 id，`书:页:列:格[a|b]`（同 3a `MatchRec.id`）
     id: str
+    #: 格号（列内第几格，从 1 起）
     slot: int
+    #: 夹注半格 a／b；整格为 None
     sub: str | None = None
     group: str                                    # 取候选的组（几个组都触发时按组 id 第一个）
     groups: list[str] = Field(default_factory=list)   # 触发的全部组（按组 id 排）
     trigger: list[str] = Field(default_factory=list)  # near_abstain／near_split／near_margin／a_margin／p_low
     cands: list[str] = Field(default_factory=list)    # 送给模型的候选（码位排序，不含「其他」）
+    #: 送给模型那张字块图的 sha（缓存键之一）
     img_sha: str = ""
     status: str = ""                              # hit／asked／pending／error:<码>／skipped:<原因>
     char: str | None = None                       # 候选字；「其他」或没答为 None
+    #: 模型答「都不是」
     other: bool = False
     conf: str | None = None                       # high／mid／low（大模型自报，没校准，不当概率用）
+    #: 模型给的理由，或出错／跳过的原因
     why: str = ""
     model: str = ""                               # 命中／调用的模型值（书配置值，或对话判的 session:<名>）
+    #: 提示词全文的 sha（缓存键之一）
     prompt_sha: str = ""
+    #: 答案是从看图缓存读的（没调模型）
     cache_hit: bool = False
     legacy: bool = False                          # 读的是 rekey 来的旧 vis1 答案（看过前后文；只在 accept_legacy 开时）
     ask: dict | None = None                       # pending 时给离线导出用：{img_sha, prompt, prompt_sha, cands, model}
 
 
 class ColumnVis(BaseModel):
+    #: 列号
     col: int
+    #: 本列触发了的格
     chars: list[VisRec] = Field(default_factory=list)
 
 
 class PageVis(BaseModel):
+    #: 页号
     page: int
     model: str = ""                               # 判法口径版本，如 glyph-vis/0
+    #: 提示词 id
     prompt: str = ""
+    #: 提示词全文的 sha
     prompt_sha: str = ""
     #: 本书看图缓存（`<feedback>/vis_glyph/` 全部 vis_glyph 事件）的哈希：**只记录、不进指纹**，导了新答案要从 glyph_vis 起 force
     cache_pin: str = ""
+    #: 各列，只列有触发格的
     columns: list[ColumnVis] = Field(default_factory=list)
     usage: dict = Field(default_factory=dict)     # calls／hits／pending／errors／skipped／in／out
 
@@ -231,13 +276,17 @@ class PageVis(BaseModel):
 
 
 class ColumnFinal(BaseModel):
+    #: 列号
     col: int
+    #: 本列各格
     chars: list[FinalRec] = Field(default_factory=list)
 
 
 class PageFinal(BaseModel):
+    #: 页号
     page: int
     model: str = ""                               # 收尾口径版本，如 glyph-analyzer/0
+    #: 各列（同 3a 主切法）
     columns: list[ColumnFinal] = Field(default_factory=list)
 
     def by_id(self) -> dict[str, FinalRec]:

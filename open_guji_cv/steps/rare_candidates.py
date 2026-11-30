@@ -51,6 +51,7 @@ from ..products.kinds.recog import ColumnRare, PageRare, RareCand, RareRec
 
 
 class RareCandidatesParams(BaseModel):
+    #: 每格出几个候选（`rare_panel.rare_for_batch` 的 k）
     k: int = 10
     struct_rerank: bool = False
     """融合后按部件袋头一致性重排前 30 名（`ids_struct.struct_rerank`）。缺省关：
@@ -138,7 +139,7 @@ def rare_corpus(ctx: RunContext) -> str:
 @register_step
 class RareCandidatesStep(Step):
     spec = StepSpec(
-        id="rare_candidates", title="Step5-b 生僻字候选", version="1.0", unit="cell",
+        id="rare_candidates", title="（旧）生僻字候选", version="1.0", unit="cell",
         consumes=("char_index", "char_patch"), produces=("rare_candidates",),
         params=RareCandidatesParams,
         needs=("model",),

@@ -1,5 +1,11 @@
 # lie 獵𤢪（同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 獵𤢪；类型 **同义**（`variant`）；归 `CODEPOINT_GROUPS`。
+> 3b 看图方法 `handling.methods`：**pair_clf**；文意 关、宽高 关、action `evidence`、门槛 —。
+> 第四步 group_flow 方法数组：`codepoint`（combine=first）。
+<!-- /登记表块 -->
+
 ## 字形差别
 两字 IDS 都是 ⿰犭巤（𤢪 只在台湾字源里中间作 冈）。殿本只有一种刻法；整理本全部作 獵，字形库首位是 𤢪（人裁 vol01:66:4:13 录 𤢪）。
 

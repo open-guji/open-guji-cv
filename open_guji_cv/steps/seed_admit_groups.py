@@ -27,6 +27,101 @@ from functools import lru_cache
 
 
 
+#: 4d 快照 `action: evidence` 的组不跑的字组流程方法：图像路＋`near_p`（读 3b 校准 p）；`context: false` 的组不跑文意 `ctx`
+def _img_solvers() -> frozenset:
+    from ..groups.flow import IMG_SOLVERS
+    return frozenset(IMG_SOLVERS) | {"near_p"}
+
+
+#: `handling_read` 按组门控的看图遍：遍名（同 3b 方法名）。`near_knn` 挂伪组 `_guard`、不对应登记表组，不在内
+GATED_SHAPE_PASSES = ("rr_shape", "wu_shape", "hou_shape", "part_shape", "pair_shape", "book_knn", "stroke_veto")
+
+
+class HandlingGate:
+    """收尾读 4d `group_decision` 产物里的 handling 快照，按各组 `action`／`context`／`aspect`／`methods` 选证据（CV4 B1 后半，2026-11-28；
+    开关 `SeedAdmitParams.handling_read`，缺省关，关时不建本对象、逐字节同）。
+
+    - `skip_solvers()`：字组流程每组不跑的方法（`FlowConfig.skip_solvers`）——`action: evidence` 去图像路与 `near_p`，`context: false` 去 `ctx`；
+    - `aspect_ok(gid)`／`ctx_ok(gid)`：折叠组 `_fold_pass` 里这组能不能用字框宽高、文意（裁定缓存、`fold_ctx_vias`）；
+    - `blocked(方法, 字…)`：看图遍对这格不许放行／改字／降审的判断——格上相关的字（遍前、遍后的字）落在快照里的组，**没有任何一组**同时「`methods` 含该方法、`action` 为 admit」。
+      格的字不在快照任何组里 → 不管。
+    快照里没有的组（书没配、登记表没有）一律不受影响，所以初值＝现役行为的登记表在殿本、史記上应 0 翻转。"""
+
+    def __init__(self, snap: dict):
+        self.snap = {g: dict(h) for g, h in (snap or {}).items()}
+        self._mem: dict[str, frozenset] = {}
+
+    @classmethod
+    def read(cls, ctx, page: int) -> "HandlingGate":
+        gd = _opt(ctx, "group_decision", page)
+        if gd is None:
+            raise ValueError("handling_read 开着，但这页没有 4d `group_decision` 产物：要同时开 `group_decision.enabled`（快照只在 4d 产物里，收尾不现算）")
+        return cls(gd.handling)
+
+    def _members(self, g: str) -> frozenset:
+        m = self._mem.get(g)
+        if m is None:
+            m = _group_members(g)
+            if not m:
+                from ..groups import near_registry as nr
+                reg = nr.load()
+                m = frozenset(reg.get(g).chars) if g in reg else frozenset()
+            self._mem[g] = m
+        return m
+
+    def skip_solvers(self) -> dict:
+        img = _img_solvers()
+        out = {}
+        for g, h in self.snap.items():
+            s = set()
+            if not h.get("context", True):
+                s.add("ctx")
+            if h.get("action", "admit") != "admit":
+                s |= img
+            if s:
+                out[g] = frozenset(s)
+        return out
+
+    def aspect_ok(self, gid: str) -> bool:
+        h = self.snap.get(gid)
+        return True if h is None else bool(h.get("aspect"))
+
+    def ctx_ok(self, gid: str) -> bool:
+        h = self.snap.get(gid)
+        return True if h is None else bool(h.get("context"))
+
+    def blocked(self, method: str, *chars) -> bool:
+        cs = {c for c in chars if c}
+        rel = [g for g in self.snap if cs & self._members(g)]
+        if not rel:
+            return False
+        return not any(method in (self.snap[g].get("methods") or ()) and self.snap[g].get("action") == "admit" for g in rel)
+
+
+def gated_shape_pass(gate, method: str, out: list, run, veto: bool = False) -> int:
+    """看图遍 `run()`（无参，返回放行数净增，hou 无返回值按 0）；`gate` 不许这类格放行／改字／降审的，遍后退回遍前（只留这遍写下的证据，
+    加 `evidence.handling_hold`）。→ 遍的返回数（扣掉退回的；`veto` 真＝降审遍，返回的是降审数）。`gate` 为 None（`handling_read` 关）原样调。"""
+    if gate is None:
+        return run()
+    snap = {r.id: (r, r.admit, r.char, r.channel, r.provenance, list(r.doubts or []), dict(r.evidence or {}))
+            for c in out for r in c.chars or []}
+    d = run()
+    fix = 0
+    for rid, (r, admit0, char0, ch0, pv0, ds0, ev0) in snap.items():
+        if (r.admit, r.char, r.channel, r.provenance) == (admit0, char0, ch0, pv0):
+            continue
+        if not gate.blocked(method, char0, r.char):
+            continue
+        if veto:
+            fix += 1 if (admit0 and not r.admit) else 0       # 降审遍的返回数＝降审格数：退回一格少一
+        else:
+            fix += 1 if (r.admit and not admit0) else -1 if (admit0 and not r.admit) else 0    # 升降净增：退回升格少一、退回降格多一
+        new_ev = {k: v for k, v in (r.evidence or {}).items() if k not in ev0 and k not in ("lifted_from", "fixed_from", "demoted_from")}
+        r.admit, r.char, r.channel, r.provenance, r.doubts = admit0, char0, ch0, pv0, ds0
+        r.evidence = {**ev0, **new_ev, "handling_hold": [*(ev0.get("handling_hold") or []), method]}
+    return (d or 0) - fix if d is not None else d
+
+
 def _group_members(gid) -> frozenset:
     from ..groups.registry import FLOW_GROUPS
     spec = FLOW_GROUPS.get(gid) if gid else None
@@ -389,7 +484,8 @@ _FOLD_ASPECT_PAIRS = {"ry": ("日", "曰")}
 
 
 def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, coord: dict | None = None,
-               wh: dict | None = None, dmap: dict | None = None, cells_sha: str | None = None, umap: dict | None = None) -> int:
+               wh: dict | None = None, dmap: dict | None = None, cells_sha: str | None = None, umap: dict | None = None,
+               aspect: dict | None = None, gate=None) -> int:
     """折叠组（`SeedAdmitParams.fold_groups`）：待审格的字组在名单里、整理本字在组内 → 放整理本字。→ 放行数净增。
     护栏（缺省关）：`fold_ruling_first` 有本组裁定先用裁定字；`fold_lib_top_in_group` 库首位须在组内；
     扩展 `fold_coord_ref`（`coord` 由调用方给）：现役对位缺用坐标对位、未入组格按库首位入折叠组。
@@ -450,8 +546,10 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
             th = p.fold_aspect
             pair = pairs.get(gid)
             ar = None
-            if th and pair and pair[0] in mem and pair[1] in mem:
-                if wh and r.id in wh:
+            if th and pair and pair[0] in mem and pair[1] in mem and (gate is None or gate.aspect_ok(gid)):
+                if aspect is not None:                # 4d（A2）按组宽高比证据：同一个 w/h，4d 已算好
+                    ar = (aspect.get(r.id) or {}).get(gid)
+                elif wh and r.id in wh:
                     w, h = wh[r.id]
                     ar = w / h if (h and h > 0 and w) else None
             if ar is not None:
@@ -475,7 +573,7 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
                             veto = {"aspect": round(ar, 3), "char": ch, "ctx": other, "prob": round(pr, 3),
                                     **({"group_ctx": gt.get("via") or "ctx"} if g_other else {})}
                             ch, via, extra = None, None, {}
-            if ch is None and (p.fold_ruling_first or no_ref) and r.id in wins and gid in l3:
+            if ch is None and (p.fold_ruling_first or no_ref) and r.id in wins and gid in l3 and (gate is None or gate.ctx_ok(gid)):
                 v = getattr(store, "get_equiv", store.get)(gid, l3[gid]["ver"], *wins[r.id])
                 if v is None and cells_sha:
                     # 格锚点后备键（裁定键长期方案③）：格号＋写裁定时 cells_sha＋整理本对位字全对，裁定字在库候选或＝对位字
@@ -509,7 +607,7 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
                             extra["win_sides"] = v["win_sides"]
                         else:
                             extra["window_diff"] = v.get("window_diff")
-            if ch is None and p.fold_ctx_vias:
+            if ch is None and p.fold_ctx_vias and (gate is None or gate.ctx_ok(gid)):
                 g_ev = (r.evidence or {}).get("group") or {}
                 t = next((t for t in g_ev.get("solvers") or [] if t.get("solver") == "ctx"), None) if g_ev.get("id") == gid else None
                 if (t and t.get("char") in mem and str(t.get("why", "")).startswith("agree")
@@ -555,13 +653,58 @@ def _near_p_map(p, ctx, page: int) -> dict:
             for col in pf.columns for rec in col.chars if any(c.p is not None for c in rec.cands)}
 
 
+def _solver_3b_map(ctx, page: int, p, use_gd: bool = True) -> dict:
+    """3b `glyph_near` 里 `flow_solver.<解法>:<组>` 的原样结论：{(格 id, 组 id, 解法): 证据（去 method）}（CV4 11-28，4d 只看图解法改读 3b）。
+
+    只收 `group_flow_solver_from_3b` 里的解法、证据里有 `why` 且没有 `error` 的格（3b 只算主切法，备选切法列自然查不到 → 本地现算）。
+    `methods_sha` 里 `<组>:flow_solver.<解法>=<指纹>` 与本地 `flow_solver.solver_fingerprint` 不符 → 警告一次、该 (组, 解法) 本页退回本地现算。
+    没开、读不到 3b → 空表。`use_gd`：先读 4d `group_decision` 产物的快照；4d 步自己取快照时传 False。"""
+    from ..groups.flow_solver import SOLVERS, solver_fingerprint
+    on = set(getattr(p, "group_flow_solver_from_3b", None) or ()) & set(SOLVERS)
+    if not on or ctx is None:
+        return {}
+    if use_gd:
+        gd = _opt(ctx, "group_decision", page)
+        if gd is not None and "solver" in gd.ran:
+            return gd.solver_map()
+    try:
+        pn = ctx.product("glyph_near", page)
+    except Exception:                      # noqa: BLE001 —— 可选上游：没有就全部本地现算
+        return {}
+    got: dict = {}
+    for cn in getattr(pn, "columns", None) or []:
+        for nr in cn.chars or []:
+            for mo in nr.methods or []:
+                head = mo.method.split(":", 1)[0]
+                if not head.startswith("flow_solver."):
+                    continue
+                sv = head.split(".", 1)[1]
+                ev = mo.evidence or {}
+                if sv not in on or "error" in ev or "why" not in ev:
+                    continue
+                got[(nr.id, nr.group, sv)] = {k: v for k, v in ev.items() if k != "method"}
+    if got:
+        have = {}
+        for x in (pn.methods_sha or "").split(";"):
+            g, _, rest = x.partition(":")
+            if rest.startswith("flow_solver."):
+                have[(g, rest.split("=", 1)[0].split(".", 1)[1])] = rest.split("=", 1)[1] if "=" in rest else ""
+        bad = {gs for gs in {(k[1], k[2]) for k in got} if have.get(gs) != solver_fingerprint(*gs)}
+        if bad:
+            if hasattr(ctx, "log"):
+                ctx.log(f"⚠️ seed_admit p{page}：3b glyph_near 的 flow_solver 指纹与本步不一致（{sorted(f'{g}.{s}' for g, s in bad)}），"
+                        f"这几个解法本页退回本地现算；让两边指同一份模板库／判法参数可读 3b")
+            got = {k: v for k, v in got.items() if (k[1], k[2]) not in bad}
+    return got
+
+
 def _entry_config(p):
     """只够 `groups.flow.entry` 用的 `FlowConfig`（4d `group_decision` 出入口归属用；CV4 P3c 2026-11-28）：取值与 `_flow_config` 里同名字段逐个相同，
     但不装文意表、裁定库缓存、字频这些入口不读的东西（`tests/test_group_decision.py` 核对两者入口读的字段一致）。"""
     from ..groups.flow import FlowConfig
     return FlowConfig(groups=tuple(p.group_flow), delta=p.group_flow_delta, min_cov=p.group_flow_min_cov, joint=True,
                       tolerate_extra={g: str(v) for g, v in p.group_flow_tolerate_extra.items()},
-                      ref_alias=dict(p.group_flow_ref_alias), ref_free_groups=frozenset(p.group_flow_ref_free),
+                      ref_free_groups=frozenset(p.group_flow_ref_free),
                       lift_ref_guard=True, provisional=p.group_flow_provisional, coord_outside_skip=True,
                       pv_ref_gap=p.group_flow_pv_ref_gap, pv_ref_cov=p.group_flow_pv_ref_cov,
                       provisional_to=dict(p.group_flow_provisional_to),
@@ -569,7 +712,15 @@ def _entry_config(p):
                       top1_cov=p.group_flow_top1_cov)
 
 
-def _flow_config(p, ctx=None, page: int = 0):
+def _solver_3b_kw(p, ctx, page: int) -> dict:
+    """`FlowConfig` 的 3b 只看图解法三项：读到的结论、开着的解法名、计数表（本页 3b 有 flow_solver 才开计数）。"""
+    got = _solver_3b_map(ctx, page, p)
+    if not got:
+        return {}
+    return {"solver_3b": got, "solver_3b_on": frozenset(p.group_flow_solver_from_3b), "solver_3b_tally": {"3b": 0, "local": 0}}
+
+
+def _flow_config(p, ctx=None, page: int = 0, gate=None):
     """字组统一流程的 `FlowConfig`（`_group_flow_pass` 与 4d `group_decision` 共用；CV4 P3c 2026-11-28 从 `_group_flow_pass` 原样抽出，不改取值）。"""
     from ..groups.flow import FlowConfig
     from ..groups.freq import load as _load_freq, load_vols as _load_vols
@@ -581,12 +732,13 @@ def _flow_config(p, ctx=None, page: int = 0):
                      l2_tables=dict(p.group_flow_tables), l2_models=dict(p.group_flow_models), l2_drift=p.group_flow_l2_drift, joint=True,
                      tolerate_extra={g: str(v) for g, v in p.group_flow_tolerate_extra.items()},
                      lift_shape_ref=p._rt_lift_shape_ref(),
-                     ref_alias=dict(p.group_flow_ref_alias),
                      near_p_min={g: ({c: float(x) for c, x in v.items()} if isinstance(v, dict) else float(v)) for g, v in p.group_flow_near_p.items()},
                      near_p=_near_p_map(p, ctx, page),
+                     **_solver_3b_kw(p, ctx, page),
                      ref_free_groups=frozenset(p.group_flow_ref_free),
                      dissent_keep_form=True, same_writing_keep=frozenset(p.group_flow_same_writing_keep), review_fix_agree=frozenset(p.group_flow_review_fix_agree),
                      dissent_keep=frozenset(p.group_flow_dissent_keep), dissent_margin=p.group_flow_dissent_margin, dissent_l1=frozenset(p.group_flow_dissent_l1), ctx_agree=frozenset(p.group_flow_ctx_agree),
+                     review_img_need=frozenset(p.group_flow_review_img_need), review_img_channels=tuple(p.group_flow_review_img_channels), review_img_abstain=p.group_flow_review_img_abstain,
                      ref_pair=frozenset(p.group_flow_ref_pair), ref_pair_margin=p.group_flow_ref_pair_margin, ref_pair_coord=p.group_flow_ref_pair_coord,
                      lift_ref_veto=frozenset(p.group_flow_lift_ref_veto),
                      abstain_ref_ok=p._rt_abstain_ref_ok(),
@@ -595,16 +747,18 @@ def _flow_config(p, ctx=None, page: int = 0):
                      l3_skip_half=p.group_flow_llm_skip_half, ruling_first=frozenset(p.group_flow_ruling_first), l3_panel=tuple(p.group_flow_llm_panel), l3_panel_groups=tuple(p.group_flow_llm_panel_groups),
                      vis_model=(p.group_flow_llm_model if p.group_flow_vis and p.group_flow_llm_model else None),
                      vis_cache=_vis_cache(),
+                     vis3_agree=p.group_flow_vis3_agree, vis3_support=p.group_flow_vis3_agree_support, vis3_conf=p.group_flow_vis3_agree_conf,
                      lift_ref_guard=True, provisional=p.group_flow_provisional,
                      coord_outside_skip=True,
                      provisional_to=dict(p.group_flow_provisional_to),
                      pv_ref_gap=p.group_flow_pv_ref_gap, pv_ref_cov=p.group_flow_pv_ref_cov,
                      # 文意 L2 表的键按码位归一再比：邻格放行字／整理本字只差书级码位时不算上下文变了
-                     canon=(ctx.book.canonical_char if (ctx is not None and ctx.book.codepoints) else None))
+                     canon=(ctx.book.canonical_char if (ctx is not None and ctx.book.codepoints) else None),
+                     skip_solvers=(gate.skip_solvers() if gate is not None else {}))
 
 
 def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int = 0,
-                     patch_missing: dict | None = None) -> int:
+                     patch_missing: dict | None = None, gate=None) -> int:
     """字组统一流程（`SeedAdmitParams.group_flow`）：见 `groups/flow.py`。→ 放行数净增（补放减降级）。"""
     from ..groups.context import WIDTH
     from ..groups.flow import FlowConfig, group_flow_pass
@@ -621,7 +775,7 @@ def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int =
         import os
         _log.warning("文意挂载：L2 小头 %s；L3 在线 %s；GUJI_ANTHROPIC_API_KEY %s", sorted(p.group_flow_models) or "无",
                      sorted(_l3_online(p)) or "无", "已设" if os.environ.get("GUJI_ANTHROPIC_API_KEY") else "未设")
-    cfg = _flow_config(p, ctx, page)
+    cfg = _flow_config(p, ctx, page, gate)
 
     def blocked(r) -> bool:
         m = mmap.get(r.id)
@@ -658,10 +812,25 @@ def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int =
     # 遮挡格先留底：字组流程放行的字不等于默认字（整理本字）时退回（印章底下字形类解法不可靠）
     occ_snap = ({r.id: (r, r.admit, r.channel, r.provenance, r.char, list(r.doubts or []), dict(r.evidence or {}))
                  for r in seq if (r.evidence or {}).get("occluded") and not r.admit})
+    # 4d（2026-11-28 起缺省开、必需上游）：待审口径格的入口归属读 `group_decision` 产物；已放行格的 review entry 仍在 group_flow_pass 里现算（它读放行状态）。
+    _gd = ctx.product("group_decision", page) if ctx is not None else None
+    pre_entry = {c.id: c.lift for c in _gd.cells} if (_gd is not None and "entry" in _gd.ran) else None
+    vis3_fn = None
+    if p.group_flow_vis3_agree:
+        _fin = _opt(ctx, "glyph_analyzer", page) if ctx is not None else None
+        _fb = _fin.by_id() if _fin is not None else {}
+
+        def vis3_fn(cid: str):
+            fr = _fb.get(cid)
+            return (getattr(fr, "vis", None) or None) if fr is not None else None
     res = group_flow_pass(seq, amap, cands_of, blocked, cfg,
                           ctx_fn=lambda s, i, step: _clf_ctx(s, amap, i, step, WIDTH),
                           patch_fn=patch_fn, canon=canon,
-                          veto_refs=coord_refs(_opt(ctx, "align_ref", page)) if ctx is not None else None)
+                          veto_refs=coord_refs(_opt(ctx, "align_ref", page)) if ctx is not None else None,
+                          pre_entry=pre_entry, vis3_fn=vis3_fn)
+    if cfg.solver_3b_tally and hasattr(ctx, "log"):
+        t = cfg.solver_3b_tally
+        ctx.log(f"seed_admit p{page}: 字组只看图解法 读 3b {t['3b']}｜本地现算（3b 没触发、备选切法列、指纹不符）{t['local']}")
     net = res.lifted - res.demoted
     for rid, (r, admit0, ch0, pv0, char0, doubts0, ev0) in occ_snap.items():
         if not r.admit:                       # 没放成：原样退回，免得字组的复核疑问（`_LANE_HARD`）拦掉后面的 R5

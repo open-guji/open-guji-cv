@@ -1,5 +1,11 @@
 # xjz 形近不同字对族（不同义）
 
+<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
+> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 仝令住偏全冐冑冶冷前勾卑句可嘗埤壙孰往徧揚曠楊榮水永治滎熟當祇祗窿章翦胄草釆采阿隆齊齋；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`。
+> 3b 看图方法 `handling.methods`：**flow_shape flow_solver.ids pair_clf**；文意 关、宽高 关、action `admit`、门槛 —。
+> 第四步 group_flow 方法数组：`ids`（combine=first）。
+<!-- /登记表块 -->
+
 2026-10-26 新建（A24「组外异体对未定码位」，全册任务 01 里整理本×库首位是一对形近不同字的格）。
 
 ## 字形差别

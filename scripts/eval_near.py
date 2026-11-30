@@ -18,9 +18,16 @@
 模型文件：`models/…` 在 cv 仓；`config/groups/…` 在本书中心库数据目录 `<--data>/<工作区 id>/`（缺省
 `$GUJI_DATA_HOME/main`，没设时 `~/.guji-data/main`；`guji db pull -w <工作区>` 拉下来，只读）。缺模型的组跳过并报 `missing_model`。
 
+`--params JSON`（`guji bench ab` 的 B 组）：
+- `near_knn_pick`：`_guard` 伪组 near_knn 怎么算「判的字」。`settle`（11-29 CV0 定为缺省，cv #2161 引入）＝照第四步 `_near_knn_pass` 的判法，拿 3a 前两个字（首位或候选前二，代第四步的「本格字／库首位、整理本字」，
+  3b 看不到整理本）调 `near_methods.near_knn_settle` 定档：模型门槛（票、距离比、全库同意、out_of_book）不过 → 弃权；
+  候选含模型 `skip_chars`、或两字同在 `skip_groups` 某组（王玉、大太…，第四步不碰的格）→ 弃权 `abstain:skip`。
+  只改 bench 的判字口径，不改 3b 产物。`vote`（11-28 原口径，比旧数用）＝3a 各字近邻票份额最高的字、不弃权——near_knn 在 3b
+  只出量、不定字，这个口径把产线里本会弃权的格也算成判出（全唐文 046 的 308 个组内误判里 297 个是它）。
+
 用法：
     PYTHONPATH=. python scripts/eval_near.py <dataset>/glyph-near/bench3b [--out report.json] [--data DIR]
-        [--calib-dir DIR] [--fit-calib DIR] [--books 书,书] [--repeat 50]
+        [--calib-dir DIR] [--fit-calib DIR] [--books 书,书] [--repeat 50] [--params '{"near_knn_pick": "settle"}']
 """
 from __future__ import annotations
 
@@ -94,20 +101,37 @@ def rel_of(sp) -> str:
     return sp if isinstance(sp, str) else sp["path"]
 
 
-def calib_path(rel: str, root: Path) -> Path:
-    """临时校准表落点：模型目录 → `<目录>/calib.json`；模型文件 → 同名 `<去 .json>.calib.json`（同 near_methods 的读法）。"""
+def calib_path(rel: str, root: Path, tmp: bool = True) -> Path:
+    """临时校准表落点：模型目录 → `<目录>/calib.tmp.json`；模型文件 → 同名 `<去 .json>.calib.tmp.json`
+    （同 near_methods `_sibling_calib_tmp`：旧 cv 不读这个名字，11-29 CV0 批）。`tmp=False` 给正式表名 `calib.json`／`.calib.json`。"""
     p = root / rel
+    ext = ".calib.tmp.json" if tmp else ".calib.json"
     if not rel.endswith(".json"):
-        return p / "calib.json"
-    return p.with_name(p.name[:-5] + ".calib.json")
+        return p / ext[1:]
+    return p.with_name(p.name[:-5] + ext)
 
 
 # ───────────────────────── 标签 ─────────────────────────
 
+def drift_src(src: str | None) -> bool:
+    """这条人裁是不是按旧切分格号挂上的（S12，会漂移）：dataset `char-groups/labels/unified.jsonl` 里
+    `variant:*`（没事件、没框）和不带 `~q` 的 `central:*`（没经 cellvotes rebase 换到现格）只按「册:页:列:格」对，
+    切分改过以后多半落到别的字上——殿本 vol04 冻结的 3e 测试集 50 格里 18 格是这种，字块图和人裁字明显不是一个字
+    （CV3 11-29 看图核过）；CV4 量 vol01 漂移 98%。这种当没有人裁，退回放行字。"""
+    s = str(src or "")
+    return s.startswith("unified.jsonl:variant") or (s.startswith("unified.jsonl:central") and "~q" not in s)
+
+
+def gold_of(lab: dict) -> str | None:
+    """格的人裁字；挂在会漂移的旧格号上的不算（见 `drift_src`）。"""
+    g = (lab or {}).get("gold_char")
+    return None if not g or drift_src((lab or {}).get("src")) else g
+
+
 def truth(cell: dict, circular: set, gold_only: bool = False) -> str | None:
-    """这一格的真字：人裁优先（`gold_char`）；否则放行字（去掉 3b 方法自己的放行通道，免得循环）。"""
+    """这一格的真字：人裁优先（`gold_char`，会漂移的旧格号人裁不算）；否则放行字（去掉 3b 方法自己的放行通道，免得循环）。"""
     lab = cell.get("label") or {}
-    if lab.get("gold_char"):
+    if gold_of(lab):
         return lab["gold_char"]
     if gold_only:
         return None
@@ -130,10 +154,14 @@ def mfold(m) -> dict:
 
 def pick_of(out: dict) -> tuple[str | None, bool]:
     """方法一格的输出 → (判的字, 是否弃权)。证据里有 `char` 的方法（rr／wu／hou／part／pair／book_knn）按它；
-    stroke_veto 按 `cls`（类名，单字类就是字）；没有结论的（near_knn 只出量）取 sims 最高的字、不算弃权。"""
+    stroke_veto 按 `cls`（类名，单字类就是字）；没有结论的（near_knn 只出量）取 sims 最高的字、不算弃权；
+    bench 按 `near_knn_pick=settle` 给 near_knn 补了 `settle`（不在方法证据里）的按它。"""
     ev, sims = out.get("evidence") or {}, out.get("sims") or {}
     if ev.get("error"):
         return None, True
+    if isinstance(out.get("settle"), dict):                 # near_knn_pick=settle（见模块头 --params）
+        c = out["settle"].get("char")
+        return c, c is None
     why = str(ev.get("why") or "")
     if ev.get("method") == "stroke_veto":
         c = ev.get("cls")
@@ -250,8 +278,40 @@ def fit_xy(m, rows: list[dict], pos: str, neg: str, fold: dict) -> tuple[list, l
 
 # ───────────────────────── 主流程 ─────────────────────────
 
+PARAM_KEYS = {"near_knn_pick": ("settle", "vote")}     # 各键第一个值是缺省
+
+
+def check_params(params: dict | None) -> dict:
+    """`--params` → 校验过的 dict，没写的键补缺省（各键第一个值）；不认识的键、值报错。"""
+    params = dict(params or {})
+    for k, v in params.items():
+        if k not in PARAM_KEYS:
+            raise SystemExit(f"eval_near：--params 不认识的键 {k!r}（认：{sorted(PARAM_KEYS)}）")
+        if v not in PARAM_KEYS[k]:
+            raise SystemExit(f"eval_near：--params {k}={v!r} 不认识（认：{list(PARAM_KEYS[k])}）")
+    return {k: params.get(k, vs[0]) for k, vs in PARAM_KEYS.items()}
+
+
+def knn_settle(m, out: dict, cell: dict) -> dict:
+    """near_knn 一格的 3b 输出＋3a 前两个字 → `{char, why}`（`near_knn_pick=settle`，判法见模块头）。"""
+    from open_guji_cv.groups.near_methods import near_knn_settle
+    from open_guji_cv.groups.registry import FLOW_GROUPS
+    ev = out.get("evidence") or {}
+    if ev.get("error"):
+        return {"char": None, "why": "abstain:error"}
+    model = m.model
+    cs = [c for c in dict.fromkeys((cell.get("char"), *(c for c, _ in cell.get("candidates") or ()))) if c][:2]
+    skip = [frozenset(FLOW_GROUPS[g].members) for g in model["skip_groups"] if g in FLOW_GROUPS]
+    if model["skip_chars"] & set(cs) or any(sum(c in s for c in cs) >= 2 for s in skip):
+        return {"char": None, "why": "abstain:skip"}
+    v = near_knn_settle(ev, model, cs)
+    if v is None:                                       # 3b 没给某候选的距离（不该有：两字都是 3a 看过的）
+        return {"char": None, "why": "abstain:no_dists"}
+    return {"char": v.get("char"), "why": v.get("why")}
+
+
 def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_dir: Path | None,
-             repeat: int) -> tuple[dict, dict]:
+             repeat: int, params: dict | None = None) -> tuple[dict, dict]:
     from open_guji_cv.groups.near_methods import load_method, method_fingerprint, score
     from open_guji_cv.groups.near_registry import resolve
     from open_guji_cv.steps.glyph_near import GUARD_GROUP, trigger_groups
@@ -283,6 +343,8 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
             info["note"] = (spec.get("models") or {}).get(rel, {}).get("note", "")
             if calib_dir is not None:
                 cp = calib_path(rel, calib_dir / ws)
+                if not cp.is_file():                     # 11-28 冻结的 calib-tmp 还是旧名 .calib.json
+                    cp = calib_path(rel, calib_dir / ws, tmp=False)
                 if cp.is_file():
                     m.calib = json.loads(cp.read_text(encoding="utf-8"))
                     info["calib"] = {"src": str(cp), "version": m.calib.get("version"),
@@ -295,11 +357,14 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
         methods[gid] = ms
 
     per_vol: dict = {}
+    n_test_cells = None
     fit_rows: dict = collections.defaultdict(list)       # (组, 方法) → fit 册的 [{truth, out}]
     test_rows: dict = collections.defaultdict(list)
     for vol, vs in vols.items():
         d = shard / bk / vol
         cells = read_cells(d)
+        if vs["role"] == "test":
+            n_test_cells = len(cells)
         trig = collections.defaultdict(collections.Counter)    # 组 → 触发方式 → 格数
         hits = collections.defaultdict(list)                   # 组 → [格]
         cov = collections.defaultdict(lambda: {"silver": [0, 0], "gold": [0, 0]})
@@ -358,7 +423,10 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
                     again = score(m, pats[:repeat], vol, cells=cl[:repeat])
                     rep_eq = all(json.dumps(x, sort_keys=True, ensure_ascii=False) == json.dumps(y, sort_keys=True, ensure_ascii=False)
                                  for x, y in zip(outs[:repeat], again))
+                if name == "near_knn" and (params or {}).get("near_knn_pick") == "settle":
+                    outs = [{**o, "settle": knn_settle(m, o, cc)} for o, cc in zip(outs, cl)]
                 st = collections.Counter()
+                how_of = {c["id"]: how for c, how in hits[gid]}
                 errs_l, conf, okl, briers = [], [], [], []
                 mf = mfold(m)
                 mem = {canon(x, mf) for x in method_chars(m, set(g.get("chars") or []))}
@@ -366,7 +434,8 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
                     pk, ab = pick_of(o)
                     t = truth(c, circular)
                     a1 = c["a"]["char"] or (c["a"]["cands"][0][0] if c["a"]["cands"] else None)
-                    row = {"id": c["id"], "truth": t, "gold": bool((c.get("label") or {}).get("gold_char")),
+                    row = {"id": c["id"], "cell": c, "how": how_of.get(c["id"]), "truth": t,
+                           "gold": bool(gold_of(c.get("label") or {})),
                            "out": o, "pick": pk, "abstain": ab, "a1": a1, "universe": mem, "mf": mf,
                            "in_scope": t is not None and (gid == GUARD_GROUP or canon(t, mf) in mem)}
                     (fit_rows if vs["role"] == "fit" else test_rows)[(gid, name)].append(row)
@@ -410,7 +479,7 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
         vrep["agreement"] = agreement(test_rows if vs["role"] == "test" else fit_rows)
         per_vol[vol] = vrep
     rep["per_vol"] = per_vol
-    return rep, {"fit": fit_rows, "test": test_rows, "methods": methods, "groups": groups}
+    return rep, {"fit": fit_rows, "test": test_rows, "methods": methods, "groups": groups, "n_test_cells": n_test_cells}
 
 
 def agreement(rows_by: dict) -> dict:
@@ -478,13 +547,31 @@ def fit_calibs(bk: str, spec: dict, st: dict, out_dir: Path) -> dict:
                                    f"要 ≥{MIN_FIT} 且两类各 ≥{MIN_CLASS}"}
                 continue
             kx, ky = isotonic(x, y)
+            # 组外率：fit 册上方法出了分、真字有标签的格里，真字落在表能分的两类（pos／neg）的比例（收尾 oog_norm 用），
+            # 按 3a 首位是不是这两类之一分两档（首位在两类里时真字几乎都在，不在时几乎都不在；一个总比例两头都偏）
+            fd = mfold(m)
+            two = (canon(pos, fd), canon(neg, fd))
+            cnt = {"top": [0, 0], "off": [0, 0]}
+            for r in st["fit"].get((gid, name), []):
+                if r["truth"] is None or pos not in (r["out"].get("sims") or {}):
+                    continue
+                ac = ((r.get("cell") or {}).get("a") or {}).get("cands") or []
+                k = "top" if ac and canon(ac[0][0], fd) in two else "off"
+                cnt[k][0] += 1
+                cnt[k][1] += canon(r["truth"], fd) in two
+            n_lab = cnt["top"][0] + cnt["off"][0]
             tab = {"format": "near-calib/1", "version": CALIB_VERSION, "temporary": True,
                    "use": "只给排序展示，不用于自动放行（Sheldon 11-28）",
                    "method": name, "group": gid, "book": bk,
                    "fit_on": {"vol": fit_vol, "n": len(x), "n_pos": npos,
                               "labels": "seed_admit 放行字（去掉 3b 方法自己的放行通道）＋人裁",
                               "algo": "保序回归 PAV，段值 (正例+0.5)/(n+1)"},
-                   "knots": {pos: [kx, ky]}}
+                   "knots": {pos: [kx, ky]},
+                   "in_rate": {"r": round(len(x) / n_lab, 4) if n_lab else None, "n": n_lab,
+                               **{f"r_{k}": round((v[1] + 0.5) / (v[0] + 1), 4) for k, v in cnt.items()},
+                               **{f"n_{k}": v[0] for k, v in cnt.items()},
+                               "why": "fit 册真字落在 pos／neg 两类的比例（r_top＝3a 首位是这两类之一的格，r_off＝不是的格，"
+                                      "(在+0.5)/(n+1)）；收尾开 oog_norm 时组内 p 乘对应那档"}}
             if type(m).__name__ == "RrShape" and extra["ba"][0] >= MIN_CLASS:
                 n_ba, n_ok = extra["ba"]
                 tab["rule"] = {"八": round((n_ok + 0.5) / (n_ba + 1), 4)}
@@ -528,7 +615,17 @@ def main() -> None:
     ap.add_argument("--fit-calib", help="拟合临时校准表写到这里（按 <工作区 id>/<模型相对路径> 放）")
     ap.add_argument("--books")
     ap.add_argument("--repeat", type=int, default=50, help="每个方法再打一遍分比逐位相同的格数（0 不比）")
+    ap.add_argument("--rows", help="test 册逐格结果（标签落在方法能分的字里的格）写到这个 jsonl（`guji bench` 翻转清单用）")
+    ap.add_argument("--vis-rows", help="test 册按 3e glyph_vis 缺省参数算触发，触发格逐格写到这个 jsonl"
+                                       "（`guji bench run read-3e-vis` 用；只算触发、不问模型）")
+    ap.add_argument("--vis-params", help="--vis-rows 用的 glyph_vis 参数覆盖（JSON，如 '{\"cand_cap\": {\"men\": 5}}'）")
+    ap.add_argument("--oog", action=argparse.BooleanOptionalAction, default=True,
+                    help="--final-rows 按收尾 oog_norm 算（缺省开，同产线；--no-oog 关，比开关前后用）")
+    ap.add_argument("--params", help="运行覆盖 JSON（`guji bench ab` 的 B 组），认的键与缺省见模块头")
+    ap.add_argument("--final-rows", help="test 册被触发的格过一遍收尾 glyph_analyzer.merge_cell，逐格（有标签的）写到这个 jsonl"
+                                         "（`guji bench run read-final` 算收尾 p 的 ECE 用）")
     a = ap.parse_args()
+    params = check_params(json.loads(a.params) if a.params else None)
 
     shard = Path(a.shard)
     bench = json.loads((shard / "bench.json").read_text(encoding="utf-8"))
@@ -537,7 +634,11 @@ def main() -> None:
     want = set(a.books.split(",")) if a.books else None
     report = {"bench": "near-bench/1", "bench_version": bench.get("version"), "cv": cv_version(),
               "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "books": {}}
+    report["params"] = params
     calibs = {}
+    rows_out: list[dict] = []
+    final_out: list[dict] = []
+    vis_out: list[dict] = []
     for bk, spec in bench["books"].items():
         if want and bk not in want:
             continue
@@ -549,9 +650,13 @@ def main() -> None:
             print(f"{bk}: fit 册 {missing} 没冻，跳过", flush=True)
             spec = {**spec, "vols": {v: s for v, s in spec["vols"].items() if v not in missing}}
         t0 = time.time()
-        rep, st = run_book(shard, bk, spec, data, circular, Path(a.calib_dir) if a.calib_dir else None, a.repeat)
+        rep, st = run_book(shard, bk, spec, data, circular, Path(a.calib_dir) if a.calib_dir else None, a.repeat,
+                           params=params)
         rep["seconds"] = round(time.time() - t0, 1)
         report["books"][bk] = rep
+        rows_out += test_rows(bk, st["test"])
+        final_out += final_rows(bk, st, circular, oog=a.oog)
+        vis_out += vis_rows(bk, st, shard / bk, json.loads(a.vis_params) if a.vis_params else None)
         if a.fit_calib:
             calibs[bk] = fit_calibs(bk, spec, st, Path(a.fit_calib))
         print(f"{bk}: {rep['seconds']}s", flush=True)
@@ -560,10 +665,125 @@ def main() -> None:
     report["headline"] = headline(report)
     if calibs:
         report["temp_calib"] = {"version": CALIB_VERSION, "dir": a.fit_calib, "books": calibs}
+    if a.vis_rows:
+        Path(a.vis_rows).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in vis_out), encoding="utf-8")
+    if a.final_rows:
+        Path(a.final_rows).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in final_out), encoding="utf-8")
+    if a.rows:
+        Path(a.rows).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows_out), encoding="utf-8")
     s = json.dumps(report, ensure_ascii=False, indent=1)
     if a.out:
         Path(a.out).write_text(s + "\n", encoding="utf-8")
     summary(report)
+
+
+def test_rows(bk: str, rows_by: dict) -> list[dict]:
+    """test 册逐格（只要标签落在方法能分的字里的格）：`id`＝`书:组:方法:格`，`ok`＝判出字且判对（弃权、判错都算不对）。"""
+    out = []
+    for (gid, name), rows in sorted(rows_by.items()):
+        for r in rows:
+            if not r["in_scope"]:
+                continue
+            mf = r["mf"]
+            ok = (not r["abstain"]) and r["pick"] is not None and canon(r["pick"], mf) == canon(r["truth"], mf)
+            out.append({"id": f"{bk}:{gid}:{name}:{r['id']}", "ok": ok, "group": gid, "method": name,
+                        "truth": r["truth"], "pick": r["pick"], "abstain": bool(r["abstain"]),
+                        "wrong": (not r["abstain"]) and r["pick"] is not None and not ok})
+    return out
+
+
+def final_rows(bk: str, st: dict, circular: set, oog: bool = True) -> list[dict]:
+    """test 册里被 3b 触发、有方法输出的格，按产线收尾 `glyph_analyzer.merge_cell` 汇总（3a 冻结候选＋各组各方法输出＋
+    各方法带的校准表，正式表与临时表同产线），每格一行（只要有真字标签的格）：
+    `p`／`p_src`＝收尾给首位候选的正式 p（没有为 None）；`tmp`＝各组临时表的首位与 p_tmp；`ok_*`＝那个字对不对
+    （只按方法自己声明的异体不分 `merge` 折叠）；`in_scope`／`p_in_scope`＝真字落在那组方法能分的字里（3b 口径的分母）；
+    `rank`＝真字在收尾 cands 里的名次。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.steps.glyph_analyzer import merge_cell
+    cal = {f"{name}:{gid}": m for gid, ms in st["methods"].items() for name, m in ms}
+    order = {(gid, name): i for gid, ms in st["methods"].items() for i, (name, _m) in enumerate(ms)}
+    by_cell: dict = collections.defaultdict(lambda: collections.defaultdict(list))
+    for (gid, name), rows in st["test"].items():
+        for r in rows:
+            by_cell[r["id"]][gid].append((order.get((gid, name), 99), name, r))
+    out = []
+    for cid, gs in sorted(by_cell.items()):
+        any_r = next(iter(gs.values()))[0][2]
+        t, c = any_r["truth"], any_r["cell"]
+        if t is None:
+            continue
+        a = c["a"]
+        mrec = NS(id=cid, slot=c.get("slot"), sub=c.get("sub"), char=a["char"], cov=None,
+                  candidates=[tuple(x) for x in a["cands"]])
+        nrs, mf, scope = [], {}, {}
+        for gid, lst in sorted(gs.items()):
+            scope[gid] = any(r["in_scope"] for _i, _n, r in lst)
+            lst.sort(key=lambda x: x[0])
+            ms = [NS(method=f"{name}:{gid}", sims=dict(r["out"].get("sims") or {}), evidence=dict(r["out"].get("evidence") or {}))
+                  for _i, name, r in lst]
+            for _i, _name, r in lst:
+                mf.update(r["mf"])
+            nrs.append(NS(group=gid, trigger=lst[0][2]["how"], methods=ms))
+        fr = merge_cell(mrec, nrs, cal, 5, "frozen", oog=oog)
+        chars = [x.char for x in fr.cands]
+        ct = canon(t, mf)
+        rank = next((i + 1 for i, x in enumerate(chars) if canon(x, mf) == ct), None)
+        top = fr.cands[0] if fr.cands else None
+        p = top.p if (top is not None and fr.p_src) else None
+        tmp = []
+        for gid, g in sorted(fr.near.items()):
+            if g.get("p_tmp"):
+                best = max(g["p_tmp"], key=lambda k: (g["p_tmp"][k], k))
+                tmp.append({"group": gid, "char": best, "p": float(g["p_tmp"][best]), "src": g.get("p_tmp_src"),
+                            "ok": canon(best, mf) == ct, "in_scope": scope.get(gid, False)})
+        p_gid = next((gid for gid, g in fr.near.items() if g.get("p") and g.get("p_src") == fr.p_src), None)
+        lab = c.get("label") or {}
+        out.append({"id": f"{bk}:{cid}", "truth": t, "gold": bool(gold_of(lab)), "channel": lab.get("channel"),
+                    "top1": top.char if top else None, "rank": rank, "groups": sorted(gs),
+                    "p": None if p is None else float(p), "p_src": fr.p_src or None,
+                    "ok_p": None if p is None else canon(top.char, mf) == ct,
+                    "p_in_scope": None if p is None else scope.get(p_gid, False),
+                    "multi_p": sum(1 for g in fr.near.values() if g.get("p")) > 1, "tmp": tmp})
+    return out
+
+
+def vis_rows(bk: str, st: dict, root: Path, params: dict | None = None) -> list[dict]:
+    """test 册：3b 方法输出＋3a 冻结记录 → 3e `glyph_vis.cell_trigger`（缺省参数：缺省可问组、缺省阈值），触发了的格每格一行：
+    `{id, groups, trigger, cands, truth, gold, pick, in_cands, img}`（`pick`＝挂了任何人裁，含会漂移的旧格号人裁，只给 3e 最小测试集挑格用，挑法不变、冻结答案照用）；`img` 是冻结的 char_patch（相对 `root`），`truth` 同 `truth()`。
+    另加一行 `{"_n_cells": 本册格数}` 给每千格触发量做分母。`params`：覆盖 glyph_vis 参数（如 `{"cand_cap": {"men": 5}}`，ab 用）。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.steps.glyph_vis import GlyphVisParams, cell_trigger
+    p = GlyphVisParams(**(params or {}))
+    allowed = set(p.groups if isinstance(p.groups, list) else [])
+    gspecs = st["groups"]
+    by_cell: dict = collections.defaultdict(dict)
+    for (gid, name), rows in st["test"].items():
+        if gid not in allowed:
+            continue
+        for r in rows:
+            by_cell[r["id"]].setdefault(gid, []).append((name, r))
+    out = []
+    for cid, gs in sorted(by_cell.items()):
+        c = next(iter(gs.values()))[0][1]["cell"]
+        a = c["a"]
+        rec = NS(verdict=a.get("verdict") or "", char=a.get("char"), candidates=[tuple(x) for x in a["cands"]])
+        nrs = [NS(group=gid, methods=[NS(method=f"{n}:{gid}", sims=dict(r["out"].get("sims") or {}),
+                                         evidence=dict(r["out"].get("evidence") or {})) for n, r in lst])
+               for gid, lst in gs.items()]
+        t = cell_trigger(rec, nrs, gspecs, p, allowed)
+        if t is None:
+            continue
+        r0 = next(iter(gs.values()))[0][1]
+        tr = r0["truth"]
+        fold = dict((gspecs.get(t["group"]) or {}).get("fold") or {})
+        out.append({"id": f"{bk}:{cid}", "groups": t["groups"], "trigger": t["trigger"], "cands": t["cands"],
+                    "truth": tr, "gold": r0["gold"], "pick": bool((c.get("label") or {}).get("gold_char")),
+                    "img": (c.get("img") or {}).get("p"),
+                    "in_cands": None if tr is None else canon(tr, fold) in {canon(x, fold) for x in t["cands"]}})
+    out.append({"_n_cells": st.get("n_test_cells"), "_groups": sorted(allowed & set(gspecs))})
+    return out
 
 
 def headline(rep: dict) -> list[dict]:

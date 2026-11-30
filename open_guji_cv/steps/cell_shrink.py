@@ -1,4 +1,4 @@
-"""Step4 字框收缩：Step3 粗格 → 贴合字身墨迹的紧框 + 自检 flags + 字块（缓存）。
+"""2e 字框压缩（原 Step4 字框收缩）：Step3 粗格 → 贴合字身墨迹的紧框 + 自检 flags + 字块（缓存）。
 
 沿用生产 `clustering/extractor.CharExtractor.extract_page`（用户裁定可直接复用）。它吃的是
 「整页图 + phase3 网格字典」，这里用**一列当一页**喂它：列图已经射影矫正、逐列去斜
@@ -182,8 +182,8 @@ def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, pad
 
 class CellShrinkParams(BaseModel):
     strategy: str = "component_owner"     # | padding_box
-    padding_ratio: float = 0.08
-    min_ink_ratio: float = 0.01
+    padding_ratio: float = 0.08          # 紧框收好后四周外扩 这个比例×格高（字块留边）
+    min_ink_ratio: float = 0.01          # 格内墨占比低于此当空格，不出紧框
     seal_flag: bool = True
     """印章／大片污损遮挡格打 `seal_region` 旗（2026-09-30 L2，overview#318）：判据就是
     `steps/occlusion.page_occluded`（与 seed_admit 入库闸同一入口、同一组默认阈值），**只打标不改几何**——
@@ -244,6 +244,11 @@ class CellShrinkParams(BaseModel):
     """（inner_frame_keep_cross 开时才用、才进 dump）连成一段的压线列最宽占列宽这么多才留。竖画、点、钩压线是窄的；
     字底一横（「曰」「門」）平躺在线上，整段都连着墨，留下来就是字宽一截线，字块往下伸到线底、读错
     （史記 03:215:8:21「曰」→「里」，SJ 第 13 轮）。0 或负＝不限宽（#1139 的旧行为）。"""
+    inner_frame_cross_stop: bool = False
+    """（跟 inner_frame_keep_cross 一起开）压线笔画只留到**本处线的字侧上沿**，线带里那一截不留（`_local_line_edge`：
+    取压线段两侧不压线的像素列上量出的线沿）。旧行为是笔画连同它压着的那一截线一起留到墨断开，紧框就往下伸到线底、框里带进内细框线
+    （汉书 02:121:4:21「罰」、02:146:7:21「軍」、02:82:7:21b「師」，Sheldon 11-28 第四版 2e 审页判错；CV2）。
+    缺省关＝旧行为，不进 dump。"""
     inner_frame_local: bool = False
     """（跟 inner_frame_cut 一起开）整页拟出的内线再逐小段贴到本段的真线上（seg.frame_line.localize_inner_line）：
     外框在页边拐弯、内线波浪起伏时二次曲线跟不上，线心落到外框上沿、内线整段漏抹（全唐文 006:121:1:22「上」挂线，S4）。
@@ -312,6 +317,8 @@ class CellShrinkParams(BaseModel):
             d.pop("inner_frame_cut", None)
         if isinstance(d, dict) and not self.inner_frame_local:
             d.pop("inner_frame_local", None)
+        if isinstance(d, dict) and not self.inner_frame_cross_stop:
+            d.pop("inner_frame_cross_stop", None)
         if isinstance(d, dict) and not self.inner_frame_profile:
             d.pop("inner_frame_profile", None)
         if isinstance(d, dict) and not self.inner_frame_only:
@@ -430,6 +437,37 @@ def _cross_cols(ink: np.ndarray, yc: np.ndarray, side: str, max_w_frac: float) -
     return hit
 
 
+LINE_EDGE_SPAN = 12
+"""inner_frame_cross_stop：压线段两侧各往外看这么多个不压线的像素列量线沿。"""
+
+
+def _local_line_edge(ink: np.ndarray, yc: np.ndarray, cross: np.ndarray, x0: int, x1: int, side: str) -> int | None:
+    """压线段 [x0, x1) 处内框线的字侧沿（side＝bottom 时是线顶行、top 时是线底行）：在段两侧 LINE_EDGE_SPAN 列内
+    不压线的像素列上，从拟合线位附近（±INNER_MAX_THICK）找到线的墨，再往字那边走到墨断开；取中位数。量到的不足 3 列返回 None。"""
+    from ..seg.frame_line import INNER_MAX_THICK
+    h, w = ink.shape[:2]
+    edges = []
+    for x in list(range(max(0, x0 - LINE_EDGE_SPAN), x0)) + list(range(x1, min(w, x1 + LINE_EDGE_SPAN))):
+        if cross[x]:
+            continue
+        yf = int(round(float(yc[x])))
+        hits = [y for y in range(yf - INNER_MAX_THICK, yf + INNER_MAX_THICK + 1) if 0 <= y < h and ink[y, x]]
+        if not hits:
+            continue
+        if side == "bottom":
+            y = min(hits)
+            while y - 1 >= 0 and ink[y - 1, x] and yf - y < 2 * INNER_MAX_THICK:
+                y -= 1
+        else:
+            y = max(hits)
+            while y + 1 < h and ink[y + 1, x] and y - yf < 2 * INNER_MAX_THICK:
+                y += 1
+        edges.append(y)
+    if len(edges) < 3:
+        return None
+    return int(np.median(edges))
+
+
 def _snap_rows(ink: np.ndarray, start: np.ndarray, step: int, reach: int) -> int:
     """`cut_inner_frame` 的 inner_frame_snap：从各像素列的抹白起点 `start` 往字那边（`step`＝-1 往上、+1 往下）
     逐行看（沿拟合线的形状）。线本身的像素列 L＝起点往线外 SNAP_LINE_ROWS 行里有墨的列（虚线只有一段段）；
@@ -471,11 +509,14 @@ def _snap_reach(p, period) -> int:
 
 
 def cut_inner_frame(img: np.ndarray, mapper: ColumnMapper, inner: dict, raised: bool = False,
-                    keep_cross: bool = False, cross_max_w: float = 0.0, snap: int = 0) -> np.ndarray:
+                    keep_cross: bool = False, cross_max_w: float = 0.0, snap: int = 0,
+                    cross_stop: bool = False, edges_out: dict | None = None) -> np.ndarray:
     """列图上把内框细线（`inner` 里的整页拟合）连同线外抹白：下框线字侧边沿往下、上框线字侧边沿往上。
     抬头列（`raised`）不动上框：抬头字本来就写在框外。
     `keep_cross`（inner_frame_keep_cross）：穿过线的笔画留着——字侧边沿外连着 INNER_CROSS_RUN 行墨的那一列，
-    从抹白起点往线外留到这段墨断开为止（笔画连同它压着的那一截线）；连成的段宽过 `cross_max_w` 列宽的不留（字底一横）。"""
+    从抹白起点往线外留到这段墨断开为止（笔画连同它压着的那一截线）；连成的段宽过 `cross_max_w` 列宽的不留（字底一横）。
+    `cross_stop`（inner_frame_cross_stop）：压线列改成只留到本处线的字侧沿（`_local_line_edge`），线带里那一截照抹。
+    `edges_out`：给了就按边写进抹白起点的中位数（bottom＝抹白第一行，top＝抹白最后一行＋1），供紧框裁外扩用。"""
     h, w = img.shape[:2]
     out = None
     xs = np.array([0.0, (w - 1) / 2.0, w - 1.0])
@@ -496,24 +537,63 @@ def cut_inner_frame(img: np.ndarray, mapper: ColumnMapper, inner: dict, raised: 
                 (np.floor(yc).astype(int) + INNER_CUT_MARGIN)
             k = _snap_rows(ink, st, -1 if side == "bottom" else 1, snap)
             yc = yc - k if side == "bottom" else yc + k
+        stop = {}
+        if cross is not None and cross_stop:
+            x = 0
+            while x < w:
+                if not cross[x]:
+                    x += 1
+                    continue
+                e = x
+                while e < w and cross[e]:
+                    e += 1
+                edge = _local_line_edge(ink, yc, cross, x, e, side)
+                if edge is not None:
+                    for xx in range(x, e):
+                        stop[xx] = edge
+                x = e
+        starts = []
         for x in range(w):
             if side == "bottom":
                 y0 = int(np.ceil(yc[x])) - INNER_CUT_MARGIN
                 if y0 < h:
                     y0 = max(0, y0)
-                    if cross is not None and cross[x]:
+                    if x in stop:
+                        y0 = max(0, stop[x])
+                    elif cross is not None and cross[x]:
                         while y0 < h and ink[y0, x]:
                             y0 += 1
                     out[y0:, x] = 255
+                    starts.append(y0)
             else:
                 y1 = int(np.floor(yc[x])) + INNER_CUT_MARGIN + 1
                 if y1 > 0:
                     y1 = min(h, y1)
-                    if cross is not None and cross[x]:
+                    if x in stop:
+                        y1 = min(h, stop[x] + 1)
+                    elif cross is not None and cross[x]:
                         while y1 > 0 and ink[y1 - 1, x]:
                             y1 -= 1
                     out[:y1, x] = 255
+                    starts.append(y1)
+        if edges_out is not None and starts:
+            edges_out[side] = int(np.median(starts))
     return img if out is None else out
+
+
+def clip_box_to_inner(bbox: tuple, patch, edges: dict):
+    """inner_frame_cross_stop：紧框外扩（padding）不越过内框线——下框线抹白起点以下、上框线抹白终点以上的部分裁掉，
+    字块同步裁掉那几行（那几行在列图上本来就抹白了）。坐标是列图坐标 (x0, y0, x1, y1)。"""
+    x0, y0, x1, y1 = bbox
+    top, bot = edges.get("top"), edges.get("bottom")
+    cut_top = int(round(top - y0)) if top is not None and y0 < top < y1 else 0
+    cut_bot = int(round(y1 - bot)) if bot is not None and y0 < bot < y1 else 0
+    if not (cut_top or cut_bot):
+        return bbox, patch
+    if patch is not None and getattr(patch, "size", 0) > 0:
+        hgt = patch.shape[0]
+        patch = patch[min(cut_top, hgt - 1):max(min(cut_top, hgt - 1) + 1, hgt - cut_bot)]
+    return (x0, y0 + cut_top, x1, y1 - cut_bot), patch
 
 
 RESTORE_LINE_COV = 0.7
@@ -576,7 +656,7 @@ def _is_raised_frame_bar(slot, cell_type: str, bbox, cc) -> bool:
 @register_step
 class CellShrinkStep(Step):
     spec = StepSpec(
-        id="cell_shrink", title="Step4 字框收缩", version="1.26", unit="cell",   # 1.26：inner_frame_cut、inner_frame_profile 缺省开（三套书都开着，Sheldon 11-06 定；写 false 的书参数 dump 与以前相同）；1.25：书级开关 inner_frame_cut——整页拟双边版框内框细线（seg.frame_line），列图上线和线外统一抹白再切字块（殿本新图源列首列尾挂着的一截框线，Sheldon 11-04）；1.24：夹注拆 a/b 跨中缝的连通体，少的一侧伸过中缝超过那侧半宽 1/4 的不整块归边、照中缝切（两行字笔画相碰连成一块，整块归边把另一行整个小字吞进对侧；史記 02:5:3:13a「魏人」，SJ 报，extractor.JIAZHU_SIDE_DEPTH）；1.23：图块最外侧落在本列字缘以外的窄段，在整列条带里上下贯穿 1.6 格以上、或在列端格里连到格外沿（版框拐角）的，是界行／版框竖线，抹白；夹注格不剥（extractor.strip_long_rule；第 9 列列尾「取」「錄」「也」，A23 送审 26 格）；1.22：列端剥框线越过写本框线的毛边判字与线之间的白行，并连毛边一起剥（史記列首格顶线残留，SJ 经 #805 检查器报）；1.21：列端条带按版框提示找框线，容差按格高算、提示以内连着上面笔画的横不当下框（新图 0.69 倍，死 40 行够到半格，「士」「王」「二」底横被当框截掉）；夹注拆 a/b 跨中缝的连通体墨大半在一侧就整块归那侧（右行字越线被切半）（GUJI-748）；1.20：全页框线线位找到版框往内 0.8 格并记线厚，跨度不满 0.85 的实线位置、厚度对上线位也剥（双边框内框贴字脚，vol06 p112「而」）；1.19：列端剥框线认双边框之间的连墨与又厚又满的粗版框（「乾」「者」「尚」）；1.18：归属图里跨格界、不算小部件的连通体整块归墨多的那格（原按伸得深的那格，「上」的底横左段被分给「下」）；1.17：整列先分好每个墨像素归哪格（extractor.partition_strip），图块只留本格的墨，替掉 pad 裁块后的逐块清理；1.16：两字粘成一块、跨格界两边都伸得深的连通体按格界切开（extractor.clip_unions_at_line）；1.15：跨格界部件伸进本格超过 0.1 格就不挪（NEIGHBOR_PART_DEPTH）；1.14：小印压着的字也打 seal_region 旗（occlusion.page_occluded 第 4 期）；1.13：跨格界、墨大半在格界外的邻字部件从本格抹掉（extractor.drop_neighbor_parts）；1.12：seal_region 旗改按印章定位 `seals` 的大印框（occlusion.page_occluded）；1.11：全页框线线位上认淡框线（page_frame_line_offsets）；1.10：列首／列尾格里横贯内容窗口的版框细线（双边框内框）连同线外抹白（extractor.strip_frame_line）；1.9：逐列格位表认下的字格（Step3 layout_char）不进列端渣格闸，列尾「一」不再判渣；1.8：职名列按 Step3 字框各自裁（overview#450）；1.7：夹注拆法一律照 Step3（jiazhu_from_step3，overview#436）
+        id="cell_shrink", title="2e 字框压缩", version="1.26", unit="cell",   # 1.26：inner_frame_cut、inner_frame_profile 缺省开（三套书都开着，Sheldon 11-06 定；写 false 的书参数 dump 与以前相同）；1.25：书级开关 inner_frame_cut——整页拟双边版框内框细线（seg.frame_line），列图上线和线外统一抹白再切字块（殿本新图源列首列尾挂着的一截框线，Sheldon 11-04）；1.24：夹注拆 a/b 跨中缝的连通体，少的一侧伸过中缝超过那侧半宽 1/4 的不整块归边、照中缝切（两行字笔画相碰连成一块，整块归边把另一行整个小字吞进对侧；史記 02:5:3:13a「魏人」，SJ 报，extractor.JIAZHU_SIDE_DEPTH）；1.23：图块最外侧落在本列字缘以外的窄段，在整列条带里上下贯穿 1.6 格以上、或在列端格里连到格外沿（版框拐角）的，是界行／版框竖线，抹白；夹注格不剥（extractor.strip_long_rule；第 9 列列尾「取」「錄」「也」，A23 送审 26 格）；1.22：列端剥框线越过写本框线的毛边判字与线之间的白行，并连毛边一起剥（史記列首格顶线残留，SJ 经 #805 检查器报）；1.21：列端条带按版框提示找框线，容差按格高算、提示以内连着上面笔画的横不当下框（新图 0.69 倍，死 40 行够到半格，「士」「王」「二」底横被当框截掉）；夹注拆 a/b 跨中缝的连通体墨大半在一侧就整块归那侧（右行字越线被切半）（GUJI-748）；1.20：全页框线线位找到版框往内 0.8 格并记线厚，跨度不满 0.85 的实线位置、厚度对上线位也剥（双边框内框贴字脚，vol06 p112「而」）；1.19：列端剥框线认双边框之间的连墨与又厚又满的粗版框（「乾」「者」「尚」）；1.18：归属图里跨格界、不算小部件的连通体整块归墨多的那格（原按伸得深的那格，「上」的底横左段被分给「下」）；1.17：整列先分好每个墨像素归哪格（extractor.partition_strip），图块只留本格的墨，替掉 pad 裁块后的逐块清理；1.16：两字粘成一块、跨格界两边都伸得深的连通体按格界切开（extractor.clip_unions_at_line）；1.15：跨格界部件伸进本格超过 0.1 格就不挪（NEIGHBOR_PART_DEPTH）；1.14：小印压着的字也打 seal_region 旗（occlusion.page_occluded 第 4 期）；1.13：跨格界、墨大半在格界外的邻字部件从本格抹掉（extractor.drop_neighbor_parts）；1.12：seal_region 旗改按印章定位 `seals` 的大印框（occlusion.page_occluded）；1.11：全页框线线位上认淡框线（page_frame_line_offsets）；1.10：列首／列尾格里横贯内容窗口的版框细线（双边框内框）连同线外抹白（extractor.strip_frame_line）；1.9：逐列格位表认下的字格（Step3 layout_char）不进列端渣格闸，列尾「一」不再判渣；1.8：职名列按 Step3 字框各自裁（overview#450）；1.7：夹注拆法一律照 Step3（jiazhu_from_step3，overview#436）
         consumes=("cells", "column_windows", "column_image"), optional_consumes=("seals", "raw_page", "column_raw", "column_bands", "column_ends"),
         optional_consumes_when=(("raw_page", "inner_frame_cut"), ("column_raw", "inner_frame_only")),
         produces=("char_index", "char_patch"),
@@ -870,13 +950,16 @@ class CellShrinkStep(Step):
         img = ctx.image("column_image", column_key(page, cc.col))
         wrec = wins.column(cc.col)
         mapper = (ColumnMapper.of(page_w, wrec) if wrec else None)
+        inner_edges: dict | None = {} if ctx.params_for(self).inner_frame_cross_stop else None  # type: ignore[attr-defined]
         if inner and mapper is not None:
             if ctx.params_for(self).inner_frame_only:  # type: ignore[attr-defined]
                 img = restore_trimmed_ends(img, ctx.image("column_raw", column_key(page, cc.col)), wrec, inner, mapper)
             img = cut_inner_frame(img, mapper, inner, raised=bool(wrec.raised or wrec.head_raise_inner_y),
                                   keep_cross=bool(ctx.params_for(self).inner_frame_keep_cross),  # type: ignore[attr-defined]
                                   cross_max_w=float(ctx.params_for(self).inner_frame_cross_max_w),  # type: ignore[attr-defined]
-                                  snap=_snap_reach(ctx.params_for(self), cc.period))
+                                  snap=_snap_reach(ctx.params_for(self), cc.period),
+                                  cross_stop=bool(ctx.params_for(self).inner_frame_cross_stop),  # type: ignore[attr-defined]
+                                  edges_out=inner_edges)
         step3_kind = {c.pos: ("jiazhu" if c.kind.startswith("jiazhu") else c.kind) for c in cc.cells}
         pos_to_slot = {c.pos: c.slot for c in cc.cells}
         slot_to_pos = {c.slot: c.pos for c in cc.cells}
@@ -911,6 +994,11 @@ class CellShrinkStep(Step):
             has_patch = patch is not None and getattr(patch, "size", 0) > 0
             if pos in seams and not inst.sub and has_patch:
                 patch, bbox = _apply_seam(img, patch, bbox, *seams[pos])
+            if inner_edges:
+                if has_patch:
+                    bbox, patch = clip_box_to_inner(bbox, patch, inner_edges)
+                else:
+                    bbox, _ = clip_box_to_inner(bbox, None, inner_edges)
             cell_type = inst.cell_type
             # 职名列的框屑 Step3 已剥掉（impl/keben/roster_segment._denoise），首格就是字，不再猜框条
             frame_bar = "roster" not in cc.flags and _is_raised_frame_bar(slot, cell_type, bbox, cc)
@@ -978,6 +1066,14 @@ class CellShrinkStep(Step):
             stamp_cells = ent.sha256 if ent is not None and ent.status == "ok" else None
         except Exception:  # noqa: BLE001 —— 取不到戳就不记忆
             stamp_cells = None
+        if not stamp_img and stamp_cells:
+            # 列图的产出步在快照里没有这一页的产物（11-25 切字拆步前的冻结包、decide-bench 冷缓存）：戳取不到。
+            # 现算图本来就不验戳（`ImageCache.get` 没戳放行），记忆照样按「cells 与列窗产物 sha＋参数」记一份，
+            # 否则每个字块都把整页框线线位和整列抽字重算一遍（史記 03 冷缓存一页 224 格≈60 秒，decide-groups 的主要耗时）。
+            # 结果逐字节不变（记忆命中返回的与重算同一份，字块给副本）。
+            ims = self._inner_memo_stamp(ctx, page)
+            if all(ims):                    # cells、column_windows 两份产物戳都在才记；缺一份就不记（列窗变了而 cells 没变会命中旧记忆）
+                stamp_img = "nostamp:" + repr(ims)
         if not stamp_img or not stamp_cells:
             return None
         pkey = (ctx.book.id, page, stamp_img, stamp_cells, repr(ctx.params_for(self)))
@@ -1050,7 +1146,8 @@ class CellShrinkStep(Step):
                                       raised=bool(wrec.raised or wrec.head_raise_inner_y),
                                       keep_cross=bool(ctx.params_for(self).inner_frame_keep_cross),  # type: ignore[attr-defined]
                                       cross_max_w=float(ctx.params_for(self).inner_frame_cross_max_w),  # type: ignore[attr-defined]
-                                      snap=_snap_reach(ctx.params_for(self), cc.period))
+                                      snap=_snap_reach(ctx.params_for(self), cc.period),
+                                      cross_stop=bool(ctx.params_for(self).inner_frame_cross_stop))  # type: ignore[attr-defined]
         pos_to_slot = {c.pos: c.slot for c in cc.cells}
         seams = {c.pos: (c.seam_top, c.seam_bottom, c.x0) for c in cc.cells
                  if c.kind == "char" and (c.seam_top or c.seam_bottom)}

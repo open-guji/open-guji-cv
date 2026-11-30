@@ -2,7 +2,7 @@
 临时表换成它读不到的名字；新代码没有正式表时读临时表并标 temporary。数据手造。"""
 import json
 
-from open_guji_cv.groups import near_methods as B
+from open_guji_cv.groups.near_methods import _base as B
 
 TAB = {"format": "near-calib/1", "knots": {"太": [[0.0, 1.0], [0.1, 0.9]]}}
 

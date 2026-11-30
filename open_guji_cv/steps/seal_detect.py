@@ -33,6 +33,11 @@
    0.68–0.87、分数 0.29–0.80；无印页覆盖 ≤ 0.56、分数 ≤ 0.19。vol21–50 卷末印更淡（覆盖 0.50–0.58），
    门槛 1.2 起由 0.6 降到 0.5，分数门槛不变。
 
+3. **实线大印**（书级 `big_seal`，缺省关，2026-11-29）：写本（史記、汉书文渊阁本）的大印不是殿本那种碎点印，是印文清楚的实线轮廓
+   方印（宽约 0.30–0.40 倍页宽）。密度判据（碎点）认不出，殿本小印模板又只有一个尺度。`big_seal_hit` 用 `config/seal_templates_big/`
+   的模板在页顶一条（印紧贴版框上边）按页宽比例多尺度搜，分数同小印；史記 40 方人核框：38 方（不含取模板的两方）全检出，IoU 均值 0.84，
+   页顶一条里其余页分数 ≤ 0.25（门槛 0.28）。认出后取代同页的密度大印与重叠的小印命中。
+
 ## 人核覆盖
 
 书级 `params.seal_detect.overrides`：`{页号: [{kind, bbox}, …]}`，写了的页整页以它为准
@@ -54,6 +59,9 @@ from ..core.step import RunContext, Step, register_step
 from ..products.kinds.seals import PageSeals, Seal
 
 SEAL_TPL_DIR = Path(__file__).resolve().parents[2] / "config" / "seal_templates"
+#: 写本大印模板（`big_seal` 用）：史記文淵閣本卷末「乾隆御覽之寶」实线轮廓大印，原分辨率二值笔画（黑字白底），
+#: 不同册、不同页的印大小只差在 0.30–0.40 倍页宽之间，按页宽比例多尺度搜
+BIG_TPL_DIR = Path(__file__).resolve().parents[2] / "config" / "seal_templates_big"
 
 DOT_AREA = (3, 150)    # 中等墨点的面积（像素），同 occlusion.OCC_AREA_MIN/MAX
 GRID = 150             # 墨点计数网格（像素）
@@ -79,9 +87,9 @@ TOP_BAND = 16.0
 
 
 class SealDetectParams(BaseModel):
-    min_peak: float = 20.0
-    min_cover: float = 0.5
-    min_score: float = 0.25
+    min_peak: float = 20.0   # 大印：网格里中等墨点密度的峰值下限
+    min_cover: float = 0.5   # 小印：模板笔画处有墨的比例下限
+    min_score: float = 0.25   # 小印：覆盖率减底色墨率的分数下限
     overrides: dict[int, list[dict]] = Field(default_factory=dict)
     """页号 → 人核的印列表 `[{"kind": "stain"|"crisp", "bbox": [x0, y0, x1, y1]}]`（规范空间）；空表＝无印。"""
     stain_pages: list[int] | None = None
@@ -89,11 +97,27 @@ class SealDetectParams(BaseModel):
     （史記文渊阁 fgon 包：册01 p54、册02 p48–194 等 14 页没有印却判了大印，115 格误判遮挡；真印页与误判页的
     密度峰值 22–63 互相重叠，调门槛分不开）。史記各册真印只在首叶，书级配 `[2]`。小印不受影响。"""
 
+    big_seal: bool = False
+    """写本「实线大印」模板检出（缺省关，按书开，2026-11-29，CV1）。史記文淵閣卷末大印、汉书卷首大印是印文清楚的方印，
+    不是殿本那种斑驳碎点印：墨点密度判据（`stain_seals`）认不出（人核框 40 方、算法 0/40），小印模板（殿本尺寸、
+    只一个比例）也对不上。开着时：就在页顶一条里，用 `config/seal_templates_big/` 的模板按页宽
+    比例多尺度搜，分数 ≥ `big_seal_min_score` 且笔画覆盖 ≥ `big_seal_min_cover` 记一方 `stain`（`source=template`）。"""
+    big_seal_min_score: float = 0.28
+    big_seal_min_cover: float = 0.5
+    big_seal_width: tuple[float, float] = (0.28, 0.44)
+    """印宽占页宽的范围。"""
+    big_seal_top: float = 0.075
+    """印上缘离页顶不超过这个比例 × 页高（印紧贴版框上边）。"""
+
     @model_serializer(mode="wrap")
     def _drop_default(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and self.stain_pages is None:
-            d.pop("stain_pages", None)          # 缺省不进参数哈希，殿本等书产物不过期
+        if isinstance(d, dict):
+            if self.stain_pages is None:
+                d.pop("stain_pages", None)          # 缺省不进参数哈希，殿本等书产物不过期
+            if not self.big_seal:                   # 同上：开关关着，四个键都不落盘
+                for k in ("big_seal", "big_seal_min_score", "big_seal_min_cover", "big_seal_width", "big_seal_top"):
+                    d.pop(k, None)
         return d
 
 
@@ -179,6 +203,66 @@ def crisp_seals(gray: np.ndarray, *, min_cover: float, min_score: float, templat
     return [((x0, y0, x0 + int(round(w / f)), y0 + int(round(h / f))), round(score, 4), name)]
 
 
+@lru_cache(maxsize=1)
+def _big_templates() -> tuple[tuple[str, np.ndarray], ...]:
+    """[(文件名, 原分辨率笔画掩码 float32 0/1)]；目录缺失就是空元组。"""
+    import cv2
+
+    from ..utils.image_io import imread
+    out = []
+    if BIG_TPL_DIR.is_dir():
+        for f in sorted(BIG_TPL_DIR.glob("*.png")):
+            im = imread(str(f), cv2.IMREAD_GRAYSCALE)
+            if im is not None:
+                stroke = cv2.dilate((im < 128).astype(np.uint8), np.ones((STROKE_DILATE, STROKE_DILATE), np.uint8))
+                out.append((f.name, stroke.astype(np.float32)))
+    return tuple(out)
+
+
+BIG_SCALE = 0.2                      # 大印搜索的降采样比
+BIG_REL_ASPECT = (0.92, 1.0, 1.08)   # 相对模板宽高比的偏差
+BIG_WIDTH_STEPS = 9                  # 印宽范围内的取样点数
+
+
+def big_seal_hit(gray: np.ndarray, *, min_score: float, min_cover: float, width_frac: tuple[float, float],
+                 top_frac: float, templates=None) -> tuple[tuple[int, int, int, int], float, str] | None:
+    """实线大印：模板在页顶一条里按页宽比例多尺度搜，分数＝笔画处有墨比例 − 空白处有墨比例（同小印）。
+    返回 (左上原点 bbox, 分数, 模板名)；都不过门槛返回 None。"""
+    import cv2
+    templates = _big_templates() if templates is None else templates
+    H, W = gray.shape[:2]
+    f = BIG_SCALE
+    ink = cv2.resize((gray < 128).astype(np.float32), None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+    ink = (cv2.dilate(ink, np.ones((2, 2), np.uint8)) > 0.2).astype(np.float32)
+    best = None
+    for name, stroke in templates:
+        th, tw = stroke.shape
+        for wf in np.linspace(width_frac[0], width_frac[1], BIG_WIDTH_STEPS):
+            for ra in BIG_REL_ASPECT:
+                w = int(round(W * wf * f))
+                h = int(round(w * th / tw * ra))
+                band = int(top_frac * H * f) + h + 1
+                if w < 8 or h < 8:
+                    continue
+                sub = ink[:band]
+                if sub.shape[0] < h or sub.shape[1] < w:
+                    continue
+                s = (cv2.resize(stroke, (w, h), interpolation=cv2.INTER_AREA) > 0.5).astype(np.float32)
+                bl = 1.0 - s
+                cover = cv2.filter2D(sub, -1, s / s.sum(), anchor=(0, 0), borderType=cv2.BORDER_CONSTANT)
+                noise = cv2.filter2D(sub, -1, bl / bl.sum(), anchor=(0, 0), borderType=cv2.BORDER_CONSTANT)
+                nh, nw = sub.shape[0] - h + 1, sub.shape[1] - w + 1
+                score = (cover - noise)[:nh, :nw]
+                _mn, mx, _ml, (px, py) = cv2.minMaxLoc(score)
+                if mx >= min_score and cover[py, px] >= min_cover and (best is None or mx > best[0]):
+                    best = (float(mx), px, py, w, h, name)
+    if best is None:
+        return None
+    score, px, py, w, h, name = best
+    return ((int(round(px / f)), int(round(py / f)), int(round((px + w) / f)), int(round((py + h) / f))),
+            round(score, 4), name)
+
+
 def frame_scale(square) -> float:
     """页图相对殿本原扫描的放大倍数（原尺度版框宽 `FRAME_W_REF` ÷ 本页版框宽）；读不到版框或差不到 `SCALE_TOL` 为 1。"""
     if square is None or square[2] <= square[0]:
@@ -250,6 +334,12 @@ def _in_frame(b, frame, W) -> float:
     return ov / max((x1 - x0) * (y1 - y0), 1.0)
 
 
+def _overlap(a, b) -> float:
+    """框 `a` 与 `b`（同空间）相交面积占 `a` 的比例。"""
+    ov = max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    return ov / max((a[2] - a[0]) * (a[3] - a[1]), 1.0)
+
+
 def _crisp_in(gray: np.ndarray, b, k: float = 1.0) -> tuple[tuple[int, int, int, int], float, str] | None:
     """在密度区 `b`（左上原点）外扩一格的范围里找模板最像的位置（不设门槛）；区太小放不下模板就返回 None。"""
     H, W = gray.shape[:2]
@@ -291,13 +381,22 @@ def detect_seals(gray: np.ndarray, p: SealDetectParams, borders=None) -> list[Se
                         break
     out += [Seal(kind="crisp", bbox=bbox_tl_to_tr(b, W), score=s, source="template", template=t)
             for b, s, t in crisp]
+    if p.big_seal:
+        hit = big_seal_hit(gray, min_score=p.big_seal_min_score, min_cover=p.big_seal_min_cover,
+                           width_frac=p.big_seal_width, top_frac=p.big_seal_top)
+        if hit is not None:
+            b, sc, name = hit
+            big = Seal(kind="stain", bbox=bbox_tl_to_tr(b, W), score=sc, source="template", template=name)
+            # 殿本小印模板在同一方印上偶尔也过门槛（尺度不对、位置偏），与大印框重叠过半的小印去掉，免得一方印记两次
+            # 实线大印认出来了，密度判据在同一页的「大印」多半是纸面底纹（写本）或同一方印的碎点，以模板为准
+            out = [x for x in out if x.kind != "stain" and (x.kind != "crisp" or _overlap(x.bbox, big.bbox) < 0.5)] + [big]
     return out
 
 
 @register_step
 class SealDetectStep(Step):
     spec = StepSpec(
-        id="seal_detect", title="印章定位", version="1.4", unit="page",   # 1.4：大印要紧贴版框上边——上边往下一条的墨点密度 ≥ TOP_BAND，新图源正文页不再误判大印；1.3：版框宽偏离原扫描尺度 15% 以上的页（换图源 siku-qiefen-v2），小印模板按比例匹配、笔画覆盖区按印框大小缩放；1.2：只有够宽的密度区才按大印套版框正方形，窄的按小印取模板位置；小印覆盖门槛 0.6→0.5（vol21–50 卷末印淡）；1.1：大印外框按版框定（正方形）
+        id="seal_detect", title="1c 印章定位", version="1.4", unit="page",   # 1.4：大印要紧贴版框上边——上边往下一条的墨点密度 ≥ TOP_BAND，新图源正文页不再误判大印；1.3：版框宽偏离原扫描尺度 15% 以上的页（换图源 siku-qiefen-v2），小印模板按比例匹配、笔画覆盖区按印框大小缩放；1.2：只有够宽的密度区才按大印套版框正方形，窄的按小印取模板位置；小印覆盖门槛 0.6→0.5（vol21–50 卷末印淡）；1.1：大印外框按版框定（正方形）
         consumes=("raw_page", "borders"), produces=("seals",), params=SealDetectParams,
     )
 

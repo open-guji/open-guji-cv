@@ -135,6 +135,23 @@ def test_cell_trigger_candidates_and_multi_group():
     assert t2["group"] == "yz" and t2["groups"] == ["yz", "zy"] and "予" in t2["cands"]
 
 
+
+def test_cand_cap_truncates_to_3a_topk_only_for_listed_groups():
+    """cand_cap（P4，殿本 men 用）：触发组里有登记的组时候选只取 3a 前 k 名，不并组字、不并 3b 方法给的字；缺省空不进 dump。"""
+    r = _rec(candidates=[("于", 0.9), ("言", 0.5), ("文", 0.4)])
+    gs = {"zy": ZY, "yz": {"chars": ["予", "子"]}}
+    cap = GlyphVisParams(skip_half=False, cand_cap={"zy": 2})
+    t = cell_trigger(r, [_nr("zy")], gs, cap, {"zy"})
+    assert t["cands"] == V.sort_cands(["于", "言"])
+    t2 = cell_trigger(r, [_nr("zy"), _nr("yz")], gs, GlyphVisParams(skip_half=False, cand_cap={"zy": 2, "yz": 1}), {"zy", "yz"})
+    assert t2["cands"] == ["于"]                                                          # 几组都登记取最小 k
+    t3 = cell_trigger(r, [_nr("yz")], gs, cap, {"yz"})                                    # 没登记的组照旧
+    assert t3["cands"] == cell_trigger(r, [_nr("yz")], gs, P, {"yz"})["cands"]
+    assert "cand_cap" not in GlyphVisParams().model_dump()                                # 缺省不进参数 dump
+    assert cap.model_dump()["cand_cap"] == {"zy": 2}
+    with pytest.raises(ValueError):
+        GlyphVisParams(cand_cap={"zy": 0})
+
 def test_guard_group_only_when_guard_on():
     r = _rec(candidates=[("己", 0.9), ("已", 0.89)])
     g = [_nr("_guard", [_mo("near_knn:_guard", char="已")])]
@@ -377,9 +394,10 @@ def test_merge_cell_keeps_near_p():
 
 
 #: 加 3e 之前（origin/dev 5910584e）的 `merge_cell` 在下面这格上的输出，逐字节冻结：没开 3e 时收尾产物必须与它相同
+#: （B3 11-28 起 `evidence.b` 不再记 group，冻结串同步去掉；其余逐字节不变）
 _FROZEN = ('{"id":"tbook:1:1:1","slot":1,"sub":null,"cands":[{"char":"于","p":0.7,"evidence":{"a":{"sim":0.9,"algo":"elastic"},'
-           '"b":{"group":"zy","cnn_small:zy":0.7}}},{"char":"千","p":0.3,"evidence":{"a":{"sim":0.8,"algo":"elastic"},'
-           '"b":{"group":"zy","cnn_small:zy":0.3}}},{"char":"言","p":null,"evidence":{"a":{"sim":0.5,"algo":"elastic"}}}],'
+           '"b":{"cnn_small:zy":0.7}}},{"char":"千","p":0.3,"evidence":{"a":{"sim":0.8,"algo":"elastic"},'
+           '"b":{"cnn_small:zy":0.3}}},{"char":"言","p":null,"evidence":{"a":{"sim":0.5,"algo":"elastic"}}}],'
            '"p_map":{},"p_src":"near:cnn_small:zy","near":{"zy":{"trigger":"cands","methods":{"cnn_small":{"method":"cnn_small",'
            '"fold":"fold1","model":"m1"}},"p":{"于":0.7,"千":0.3},"p_src":"near:cnn_small:zy"}}}')
 
