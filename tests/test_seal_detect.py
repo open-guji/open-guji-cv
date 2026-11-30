@@ -290,3 +290,30 @@ def test_big_seal_does_not_replace_a_crisp_seal_the_legacy_templates_already_fou
         sd.crisp_seals = orig
     assert [(x.kind, x.template) for x in out] == [("crisp", "vol04_127.png")]
     assert out[0].bbox == legacy.bbox
+
+
+def test_stain_fit_tightens_frame_square_and_default_dump_unchanged():
+    """stain_fit（CV1 11-30）：框内墨点 1%–99% 分位当外框；缺省关、不进参数 dump；点太少保留正方形。"""
+    import numpy as np
+
+    from open_guji_cv.steps.seal_detect import FIT_MIN_DOTS, SealDetectParams, fit_stain
+
+    assert "stain_fit" not in SealDetectParams().model_dump()
+    assert SealDetectParams(stain_fit=True).model_dump()["stain_fit"] is True
+    rng = np.random.default_rng(0)
+    W = 1800
+    # 污迹在左上原点的 x 200–1600、y 100–1500；版框正方形（规范空间）x 80–1700、y 90–1710
+    pts = np.stack([rng.uniform(200, 1600, 4000), rng.uniform(100, 1500, 4000)], 1)
+    x0, y0, x1, y1 = fit_stain(pts, (80.0, 90.0, 1700.0, 1710.0), W)
+    assert abs(x0 - (W - 1600)) < 40 and abs(x1 - (W - 200)) < 40 and abs(y0 - 100) < 40 and abs(y1 - 1500) < 40
+    assert fit_stain(pts[: FIT_MIN_DOTS - 1], (80.0, 90.0, 1700.0, 1710.0), W) is None
+
+
+def test_seal_bench_overreach_flags_oversized_box_even_with_good_iou():
+    from open_guji_cv.eval.seal_bench import OVER_FRAC, outside_frac
+
+    gold = (156, 101, 1599, 1555)
+    assert outside_frac(gold, (156, 101, 1599, 1555)) == 0.0
+    square = (81, 97, 1704, 1720)               # 汉书 hs01:38 现产物：IoU 约 0.80，但 20% 面积在金标外
+    assert outside_frac(gold, square) > OVER_FRAC
+    assert outside_frac(gold, (170, 110, 1590, 1545)) == 0.0

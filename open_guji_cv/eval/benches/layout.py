@@ -199,10 +199,13 @@ def score_seal(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {f"recall@iou{thr}": s.get(f"recall@iou{thr}"), f"precision@iou{thr}": s.get(f"precision@iou{thr}"),
          "iou_median": s.get("iou_median"), "kind_acc": s.get("kind_acc"), "gold_seals": s.get("gold_seals", 0),
          "missed_seals": len(s.get("missed_seals", [])), "extra_seals": len(s.get("extra_seals", [])),
+         "overreach_seals": len(s.get("overreach_seals", [])),
          "pages": s.get("pages", 0)}
     missed = set(x.rsplit("#", 1)[0] for x in s.get("missed_seals", []))
+    over = set(x.rsplit("#", 1)[0] for x in s.get("overreach_seals", []))
     items = [{"id": f"{i['anchor']['book']}:{i['anchor']['page']}",
-              "ok": f"{vol_of(i['anchor']['book'])}:{i['anchor']['page']}" not in missed} for i in its]
+              "ok": (f"{vol_of(i['anchor']['book'])}:{i['anchor']['page']}" not in missed
+                     and f"{vol_of(i['anchor']['book'])}:{i['anchor']['page']}" not in over)} for i in its]
     return BenchResult("seal-box", ctx.book, ctx.vols, m, f"recall@iou{thr}", items=items, n=len(items))
 
 
@@ -225,7 +228,9 @@ register(BenchSpec(
     # 脈經整项移出护栏（CV0 11-30，印章不再追；bench登记表）
     needs=("gold", "config", "code", "raw"),
     primary="recall@iou0.5", run=run_seal, score=score_seal,
-    guards=(Guard("missed_seals", "max", 0), Guard("flip_worse", "max", 0)),
+    guards=(Guard("missed_seals", "max", 0), Guard("overreach_seals", "max", 0), Guard("flip_worse", "max", 0)),
     # 殿本漏 vol20:282（11-29 漏认复核批的大印，算法本来就漏认；unified 也修不了），基线 1（CV1 11-30，CV0 定）
-    guard_overrides={"siku-zongmu": {"missed_seals": 1}},
+    # 汉书 hs01:38、hs02:2、hs06:2 三页卷首污迹：现产物是版框正方形，比人核框大一圈（压到印外字格）；书层开 `seal_detect.stain_fit`
+    # 后降回 0，到时删这条覆盖（CV1 11-30，CV0 定「框压到正文字格即算错」）
+    guard_overrides={"siku-zongmu": {"missed_seals": 1}, "988g89tszv": {"overreach_seals": 3}},
     suites=("layout",), args={"iou": "IoU 门限（缺省 0.5）", "pipeline": "管线（缺省 guji_default）"}, plan=plan_seal))

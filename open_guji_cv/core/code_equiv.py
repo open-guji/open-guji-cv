@@ -3538,6 +3538,13 @@ ENTRIES: tuple[Equiv, ...] = (
                    "全唐文 83 页（撤 cover 的 61 页＋4 册各 5 页随机）、脈經 01/05 册 68 页，共 873 页，与 origin/dev(HEAD) 版逐页输出（Seal.model_dump）"
                    "相同，SealDetectParams 缺省 dump 相同；另殿本 04/20/35/01/21/46/75 七册 1484 页开 unified 也与旧版逐页相同（旧路径已认出的 crisp 不动）。"
                    "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包）；CV1 2026-11-30，脚本思路见 ai-team domain/CV/A21/印章统一算法-分块设计-2026-11-30.md"),
+    Equiv(module="open_guji_cv.steps.seal_detect",
+          new="d7338ddd549dd53605d71c630b7f5356d1f5789751215881cc6c3c8a8d264ad8",
+          old="d19f2e95d2a06d566fe39ccb617391f80d099a65c5e261c10bfde863df2df534",
+          evidence="新书级开关 stain_fit（缺省 False，不进参数 dump；SealDetectParams 缺省 dump 与旧版相同）：关着时 detect_seals 在本机 9 张原图"
+                   "（汉书 hs01:2／38／188、hs02:2／193、hs06:2／119、hs26:169、脈經 mj01:3，带近似版框）上 unified 关／开各一遍共 18 次，"
+                   "与 origin/dev 版逐次输出（Seal.model_dump）相同；开着时汉书 hs06:2、hs02:2、hs01:38 的大印框对人核框 IoU 0.97–0.98（版框正方形 0.80–0.83）。"
+                   "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包），请 CV0 审时补跑；CV1 2026-11-30"),
     Equiv(module="open_guji_cv.steps.cell_shrink",
           new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
           old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
