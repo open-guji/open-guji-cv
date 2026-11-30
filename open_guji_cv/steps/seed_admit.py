@@ -224,6 +224,8 @@ from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）�
     _uid_map,
     _vis_cache,
     _vis_ruling_pass,
+    _wenyi_cache_pass,
+    _wenyi_umap,
 )
 from .seed_admit_pick import (  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
     _ADMIT_LANES,
@@ -1327,6 +1329,11 @@ class SeedAdmitStep(Step):
         d_vr = _vis_ruling_pass(p, out, amap, cells_sha=_anchor_cells_sha(ctx, page), mmap=mmap, umap=_uid_map(p, ctx, page))
         n_auto += d_vr
         n_review -= d_vr
+        if p.wenyi_read:
+            # 5c' 文意缓存读口（升，缺省关）：vis_ruling 之后、只收它没放的待审格；同格不两条都走（已放行的跳过）
+            d_wy = _wenyi_cache_pass(p, out, amap, _wenyi_umap(ctx, page))
+            n_auto += d_wy
+            n_review -= d_wy
         if d_vr and p.group_flow_hou_shape_late and p.group_flow and p.group_flow_hou_shape:
             # 5c 补放的 候／𠋫 格补跑刻形判（只判还没判过的格；只改字、不改放行）
             gated_shape_pass(gate, "hou_shape", out, lambda: _hou_shape_pass(p, out, ctx, page, patch_missing, only_unjudged=True))

@@ -479,6 +479,79 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
     return n
 
 
+def _wenyi_umap(ctx, page: int) -> dict | None:
+    """`wenyi_read` 用的本页 {格号: u}：同 `_uid_map`，但不要求 `ruling_by_u`、不要求裁定库有带 u 的裁定。没账／没这页这次切分 → None。"""
+    if ctx is None:
+        return None
+    from ..feedback.rulings import page_cells_sha
+    sha = page_cells_sha(ctx.book.id, page, ctx.store)
+    return _vis_cache().store_.uid_ledger().lookup(ctx.book.id, page, sha) or None
+
+
+_WENYI_BLOCK = frozenset({"near_form", "occluded", "excluded", "glyph_timeout", "llm_lowconf"})
+
+
+def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None) -> int:
+    """文意缓存读口（`SeedAdmitParams.wenyi_read`，缺省关；cv 跨板块接口第八节路径①）。→ 放行格净增数。
+    条件见 `wenyi_read` 字段说明。上下文取本页**进遍时**的状态（先整页算好，同 `_vis_ruling_pass`）；
+    只升不降；放行记在现有通道名 `vis_ruling`、`evidence.wenyi`。"""
+    from ..feedback import wenyi as wy
+    from ..groups import wenyi as wg
+    if not umap or not p.wenyi_models or not p.wenyi_prompt_shas:
+        return 0
+    wstore = wstore if wstore is not None else wy.open_store()
+    gs = {g: set(cs) for g, cs in wg.groups().items() if g in set(p.wenyi_groups)}
+    if not gs:
+        return 0
+    cols = [{"col": c.col, "chars": [{"id": r.id, "slot": r.slot, "sub": (r.id or "")[-1:] if (r.id or "")[-1:] in ("a", "b") else None,
+                                      "char": r.char} for r in c.chars]} for c in out]
+    todo = []
+    for c in out:
+        for r in c.chars:
+            if r.admit or r.provenance == "human" or r.channel == "human":
+                continue
+            if (r.id or "")[-1:] in ("a", "b"):
+                continue                                 # 夹注半格一律留人审
+            if _WENYI_BLOCK & {d for d in (r.doubts or []) if isinstance(d, str)} or (r.evidence or {}).get("occluded"):
+                continue
+            if not umap.get(r.id):
+                continue
+            lr = wy.context([cols], r.id)
+            if lr is not None:
+                todo.append((r, wy.ctx_sha(*lr)))
+    n = 0
+    ovr = p.ruling_override_groups
+    for r, sha in todo:
+        ref_ = (amap.get(r.id) or (None,))[0]
+        rec = next((x for m in p.wenyi_models for ps in p.wenyi_prompt_shas
+                    for x in [wstore.lookup(_cell_book(r.id), umap[r.id], sha, m, ps)] if x), None)
+        if rec is None:
+            continue
+        st = rec.get("state")
+        if st in ("variant", "blank"):
+            r.evidence = {**(r.evidence or {}), "wenyi_seen": {"state": st, "u": umap[r.id]}}   # 只记，不改放行
+            continue
+        if st != "settled" or rec.get("low_conf"):
+            continue
+        v = wy.votes(rec)
+        ch = rec.get("char")
+        if not ch or len(v) != 1 or v.get(ch, 0) < 2 or not _ruling_han(ch):
+            continue
+        grp = next((g for g, m in gs.items() if ch in m and ((r.char in m) or (ref_ in m))), None)
+        if grp is None:
+            continue                                 # 答案字与格现字、整理本字都不同组：不是文意组问题，不放
+        if ref_ and ch != ref_ and ovr is not None and not _override_ok(ovr, ch, ref_):
+            continue
+        ds = list(r.doubts or [])
+        r.evidence = {**(r.evidence or {}),
+                      "wenyi": {"char": ch, "group": grp, "n": v[ch], "model": rec.get("model"), "wenyi_ver": rec.get("wenyi_ver"),
+                                "prompt_sha": rec.get("prompt_sha"), "u": umap[r.id], "ctx_sha": sha},
+                      "lifted_from": {"char": r.char, "doubts": ds}}
+        r.char, r.admit, r.channel, r.provenance, r.doubts = ch, True, "vis_ruling", "match", []
+        n += 1
+    return n
+
+
 #: `fold_aspect` 判窄字／宽字的组与字（组 id → (窄字, 宽字)）
 _FOLD_ASPECT_PAIRS = {"ry": ("日", "曰")}
 
