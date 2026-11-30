@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -112,6 +113,81 @@ class BenchCtx:
     params: dict | None = None              # 运行覆盖（只给 run 模式）
     args: dict[str, str] = field(default_factory=dict)
     env: dict[str, Any] = field(default_factory=dict)   # 资源版本、cv／manager 版本，原样进结果
+
+    def vol_of_gold(self, name) -> str | None:
+        """金标里的册名 → `self.vols` 里同一册的写法；不是点名的册返回 None。
+
+        册改过名（11-27 册号位数统一：殿本 `vol01`→`01`、脉经 `01`→`1`）后金标不改写，manager 按中心库册名给 `vols`，
+        bench 读金标时一律经这里归一（#18723：殿本 bottom-border 金标写 vol02、vols 是 02，精确比 0 行）。
+        `vols` 为空时返回中心库新名（册 yaml `aliases`），没有别名原样。"""
+        f = getattr(self, "_vol_fn", None)
+        if f is None:
+            f = vol_mapper(self.vols, _books_dir(self.res))
+            object.__setattr__(self, "_vol_fn", f)
+        return f(name)
+
+    def gold_rows(self, rows, key: str = "vol") -> list[dict]:
+        """按 `vol_of_gold` 过滤金标行，并把 `key` 换成 `vols` 的写法（返回副本，金标不动）。"""
+        return gold_rows(self, rows, key)
+
+
+def vol_fn(ctx) -> Callable[[Any], str | None]:
+    """`ctx.vol_of_gold`；ctx 不是 BenchCtx（单测里的 SimpleNamespace）时按它的 vols／res 现造一个。"""
+    f = getattr(ctx, "vol_of_gold", None)
+    return f if f is not None else vol_mapper(getattr(ctx, "vols", None), _books_dir(getattr(ctx, "res", None) or {}))
+
+
+def gold_rows(ctx, rows, key: str = "vol") -> list[dict]:
+    """同 `BenchCtx.gold_rows`，ctx 可以是任意带 vols／res 的对象。"""
+    f = vol_fn(ctx)
+    out = []
+    for r in rows:
+        v = f(r.get(key))
+        if v is not None:
+            out.append(r if str(r.get(key)) == v else {**r, key: v})
+    return out
+
+
+_VOL_NUM = re.compile(r"(?:vol)?0*(\d+)")
+
+
+def _vol_num(s) -> int | None:
+    m = _VOL_NUM.fullmatch(str(s))
+    return int(m.group(1)) if m else None
+
+
+def _books_dir(res: dict) -> Path | None:
+    for k in ("data", "ws"):
+        if res.get(k) and (Path(res[k]) / "books").is_dir():
+            return Path(res[k]) / "books"
+    return None
+
+
+def vol_mapper(vols, books_dir: Path | None = None) -> Callable[[Any], str | None]:
+    """金标册名 → `vols` 里同一册的写法（字面相同 > 册 yaml `aliases` > 册序数值相同，`vol03`／`03`／`3` 同册）。"""
+    from ..core.volume_alias import alias_map
+    vs = [str(v) for v in (vols or [])]
+    try:
+        amap = alias_map(books_dir) if books_dir is not None else {}
+    except (OSError, ValueError):
+        amap = {}
+
+    def f(name) -> str | None:
+        if name is None:
+            return None
+        name = str(name)
+        new = amap.get(name, name)
+        if not vs:
+            return new
+        for c in (name, new):
+            if c in vs:
+                return c
+        n = _vol_num(new)
+        if n is None:
+            n = _vol_num(name)
+        hit = [v for v in vs if n is not None and _vol_num(v) == n]
+        return hit[0] if len(hit) == 1 else None
+    return f
 
 
 @dataclass
