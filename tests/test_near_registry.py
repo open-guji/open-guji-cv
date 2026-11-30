@@ -406,3 +406,16 @@ def test_handling_book_override():
     for bad in ({"methods": ["stroke_veto"]}, {"aspect": "yes"}, {"action": "veto"}, {"threshold": "high"}, {"colour": 1}):
         with pytest.raises(ValueError):
             NR.handling_of("ry", bad)
+
+
+def test_ref_missing_group_names_book_group_and_ref():
+    """书配置 ref 指的组登记表里没有（如 11-29 移出的 p:之矣）：报 UnknownGroupRef，写清书、书配置组、ref；仍是 KeyError。"""
+    from open_guji_cv.groups import near_registry as NR
+    groups = {"zy": {"ref": "p:之矣", "trigger": "cands", "methods": {"pair_shape": {}}}}
+    for call in (lambda: NR.resolve(groups, "988g3f0wsu"), lambda: NR.expand_refs(groups, "988g3f0wsu"),
+                 lambda: NR.load().check_methods(groups, book="988g3f0wsu")):
+        with pytest.raises(NR.UnknownGroupRef) as ei:
+            call()
+        msg = str(ei.value)
+        assert "988g3f0wsu" in msg and "'zy'" in msg and "p:之矣" in msg
+        assert isinstance(ei.value, KeyError) and isinstance(ei.value, ValueError)
