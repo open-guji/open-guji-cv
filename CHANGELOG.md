@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- 测试（无档位，不动产物）：`tests/test_bench_gold_vol_alias.py`（#2273 带进）不再写字面工作区名，改用 `ll.BOOK`／`layout.PREFIX` 取殿本 id，`test_suite_hygiene::test_no_paths_outside_this_repo` 转绿。
 - PATCH（只改文档；CV4，CV0 定）：开关登记表 `group_flow_dissent_keep`／`_dissent_l1`／`_ref_pair`／`_ref_pair_coord` 四行标「降级待删」（殿本 01 全册带文意编码器 24,396 格 0 变，ai-team `domain/CV/A24/旧开关按组重测-2026-11-30/`）；先不删，下个 MINOR 清理开关时问用户。
 - 新增（缺省关；code_equiv 已登（朱楓林集册1 15 页 char_decide 与 decide_gate 逐字节相同），指纹不变；CV4 11-30，CV0 定）：`seed_admit.human_u_prefer`（书级，需同开 `human_by_u`）——带 `anchor.u` 且字格身份账查得到现格的人裁，有框也按 u 绑、框作旁证（bindings 行记 `box_bound`／`box_iou`）；`human_by_u` 开着时按框绑到的格与 u 所指格不同记 `warn=rebound_u_mismatch`（只报不改），decide_gate 新增 G10 检测项（读本页绑定缓存；开着 human_by_u 的书才会多这个 flag）。缺省开（`human_by_u`、`human_u_prefer`）属 MINOR，随下个 MINOR，前提正式站已上线 web v0.2.50。#2262
 - PATCH（缺省行为不变、code_equiv 已登、指纹不变；CV4 11-30，CV0 定）：新增 `open_guji_cv/cv_root.py::cv_root()`，环境变量 `GUJI_CV_ROOT` 指向 cv 仓根（含 config/、models/、fonts/）；没设时与旧写法同值（源码所在仓根）。58 个文件里各处 `Path(__file__)…parents[N]` 找仓根的写法改调它——服务器上 cv 以包装入、`__file__` 在 site-packages 时用环境变量根修「缺 config」，不再靠软链。模块级常量 import 时取值，变量要在进程启动前设。30 个 code_deps 模块与 glyph_stages 合算键逐一登 code_equiv（朱楓林集册1 15 页 13 步逐字节相同）。
