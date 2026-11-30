@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（缺省关，code_equiv 登记）：cell_shrink 新开关 `end_frame_refit`——列首尾字框在原图上贴内框线重收（补回被 2a 削掉的字脚、收回压过线的外扩框、补列窗外的字头点），旗 `end_refit:*`。殿本 cut-2e-frame iou90 0.84→1.0（CV2，11-30）。另 `cut-2e-frame` bench 登记加脉经、殿本。
 - MINOR（11-29，CV4；缺省关，指纹不变：cell_state／group_decision 的 steps 与 products.kinds 四个新哈希登 code_equiv，脉经 02 的 37 页两步 `code_equiv.py check` 逐字节同，char_decide 指纹模块没动）：第四步 4c `cell_state`／4d `group_decision` 支持**备选切法列**（row_segment `alt_cut`）：步参数 `alt_columns: bool=False`（只在开时进参数 dump）；开了就把 ctx 换成钉住全部备选列的 `AltView` 另算一遍探测，结果放产物的 `alt`（只含备选列条目、格 id 与主切法同号）＋`alt_ran`，空不落盘；`PageCellState`／`PageGroupDecision` 加 `pick_cols`／`with_alt`，`products/alt_view.ALT_OWN_KINDS` 登记这两种。此前备选列准入读的是主切法同号格的探测值与字组原料（印章／遮挡／切坏、字组入口，框不同的格读错）。脉经 02 的 37 页 A/B（开 read_3c＋三步 alt_columns 为底，再开 4c/4d alt）翻 2 格：6:7:12b「別」group_flow 放行（图是清楚的別）、16:11:1b「而」放行→待审（备选字块图是残笔，之前靠主切法同号格的原料放行）。`doc/4-定字/步骤与产物.md` 重生成。manager 全套：GM2 待跑。
 - PATCH（11-30，CV2，Sheldon 经 CV0 定，缺省关）：`row_segment.jiazhu_pair_check`——雙行小注段里左右结构大字（两半通格高、中段无白带、笔画宽≥本列正文大字 0.81）摘出来按整格切（`jiazhu_split.whole_char_cells`）。脉经第 2 册整册主切改对 6 处、0 误判，定字待审不变。row_segment、row_boundaries、jiazhu_split 登 code_equiv（脉经 5 页逐字节同）。
 - PATCH：`cell_shrink.ink_trim` 按字形条件浅修字框（框边孤立墨点不算字、边上没墨才收，缺省留 2px；只改 bbox_page），缺省关不进 dump，code_equiv 登记（史記 42、汉书 02/26 逐字节同）；`cut-2e-ink` 登记汉书。

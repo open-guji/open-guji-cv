@@ -3623,6 +3623,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new='02795519f048c4db6576dd89a8e3237a004fd32897009b31f52e0f20b6576efb',
           old='f6074ea9bc285b3ff7f72bdfe8d6aa5a6a0f413209493563641c256ff70d74c1',
           evidence='cell_state 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 origin/dev 产物逐字节相同'),
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="ab581cb99753491d8849255942e3251ddb45b0ebdfab72a2263847aadef155af",
+          old="5bd43fd26f7d04bce8165764104e3b33f81876f0afc1627de497776342dbf5f9",
+          evidence="书级开关 end_frame_refit（缺省 False，不进参数 dump；列首尾字框贴内框线重收 refit_end_box、页级后处理 _apply_end_refit）："
+                   "cell_shrink 在殿本 01 12 页（--pages 4,10,25,32,48,66,85,87,88,129,144,189）、脉经 1 23 页"
+                   "（--pages 5,6,9,16,18,26,28,31,32,38,39,40,42,43,47,52,55,57,58,60,62,63,64）上与 origin/dev 产物逐字节相同；"
+                   "scripts/code_equiv.py check，GUJI_MODEL_DRIFT=warn，2026-11-30（CV2）；"
+                   "同日加印章格跳过、收框留离群墨两条护栏，只改开关开着才走的 refit_end_box／_apply_end_refit，关时路径不变"),
 )
 
 
