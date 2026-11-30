@@ -69,17 +69,27 @@ register(BenchSpec(
 
 
 # ---------------------------------------------------------------- decide-guards（史記自查 ②③，2026-11-29）
-def _guards_plan(gold: Path, book: str, vols: list) -> dict:
-    """按回归例里的册定要取的产物包（只要产物，不要原图）；点名了册就只取点名的。"""
-    from ..decide_bench.guards_check import _norm
-    f = Path(gold) / "shiji-incidents.jsonl"
-    vs = set()
-    if f.exists():
+def _case_files(gold: Path, book: str) -> list:
+    """回归例：`gate-cases/*.jsonl` 里 `book`（工作区 id）等于本书的行（史記 shiji-incidents、脉经 mj-incidents 等）。"""
+    out = []
+    for f in sorted(Path(gold).glob("*.jsonl")):
         for l in f.read_text(encoding="utf-8").splitlines():
-            if l.strip():
-                c = json.loads(l).get("cell", "")
-                if c[:1].isdigit():
-                    vs.add(_norm(c).split(":")[0].zfill(2))
+            if l.strip() and json.loads(l).get("book") in (None, book):
+                out.append(l)
+    return out
+
+
+def _guards_plan(gold: Path, book: str, vols: list) -> dict:
+    """按回归例里的册定要取的产物包（只要产物，不要原图）；点名了册就只取点名的。例里有 `vol` 的照写（脉经 "1"），否则按格号取册号补零（史記 "02"）。"""
+    from ..decide_bench.guards_check import _norm
+    vs = set()
+    for l in _case_files(gold, book):
+        e = json.loads(l)
+        c = e.get("cell", "")
+        if e.get("vol"):
+            vs.add(str(e["vol"]))
+        elif c[:1].isdigit():
+            vs.add(_norm(c).split(":")[0].zfill(2))
     return {v: None for v in sorted(vs) if not vols or v in vols or v.lstrip("0") in vols}
 
 
@@ -87,7 +97,9 @@ def _guards_run(ctx: BenchCtx) -> Path:
     """读现成产物包：逐册跑 `guards_check`（页错误、人裁被改、跨机一致、事故回归例），写 guards.json。
     参数（文件路径，缺省不做对应检查）：`human`＝cell\\t人裁字，`u_map`＝cell\\tu，`carve_pairs`＝刻形对表，`other`＝另一台的产物根（含 <册>/）。"""
     from ..decide_bench import guards_check as G
-    cases = Path(ctx.res["gold"]) / "shiji-incidents.jsonl"
+    cases = ctx.work / "cases.jsonl"
+    cases.parent.mkdir(parents=True, exist_ok=True)
+    cases.write_text("\n".join(_case_files(Path(ctx.res["gold"]), D.dws(ctx.book))) + "\n", encoding="utf-8")
     root = Path(ctx.res["products"])
     other = ctx.args.get("other")
     out = {}
@@ -119,7 +131,7 @@ def _guards_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 register(BenchSpec(
     id="decide-guards", title="decide 通用护栏与史記事故回归例（页错误、人裁被改、跨机一致、回归例）",
-    steps=("decide_gate",), owner="CV4", gold={"988g3f0wsu": "decide-bench/gate-cases"}, needs=("gold", "products"),
+    steps=("decide_gate",), owner="CV4", gold={"988g3f0wsu": "decide-bench/gate-cases", "99k3i35yww": "decide-bench/gate-cases"}, needs=("gold", "products"),
     primary="cases_bad", mode="read", run=_guards_run, score=_guards_score, cost="light",
     guards=(Guard("page_errors", "max", 0), Guard("human_changed", "max", 0), Guard("cases_bad", "max", 0)),
     plan=_guards_plan,

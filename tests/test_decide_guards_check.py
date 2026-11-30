@@ -76,3 +76,34 @@ def test_decide_guards_bench_runs_on_fake_products(tmp_path):
     r = spec.score(ctx, spec.run(ctx))
     assert r.metrics["cases_judged"] == 1 and r.metrics["cases_bad"] == 1 and r.metrics["page_errors"] == 0
     assert r.metrics["cross_machine_diff"] is None
+
+
+def test_wrong_admit_and_keep_admit_cases(tmp_path):
+    """脉经 1 回归例（dataset gate-cases/mj-incidents）：曾放错字的格要不放行或放对；keep_admit 只报保住／被拦。"""
+    a = tmp_path / "a"
+    _page(a, 24, [_rec("ws:1:24:11:13", "干", admit=True), _rec("ws:1:24:11:14", "千", admit=False)])
+    _page(a, 16, [_rec("ws:1:16:7:14", "千", admit=False)])
+    cs = tmp_path / "c.jsonl"
+    cs.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in [
+        {"cell": "1:24:11:13", "category": "wrong_admit_ref_lane", "expect": "block_or_review", "human": "千", "written": "干"},
+        {"cell": "1:24:11:14", "category": "wrong_admit_ref_lane", "expect": "block_or_review", "human": "千", "written": "干"},
+        {"cell": "1:16:7:14", "category": "keep_admit", "expect": "admit_correct", "human": "千", "written": "千"},
+    ]), encoding="utf-8")
+    r = G.check(a, cases=str(cs))["cases"]
+    assert r["judged"] == 2 and r["ok"] == 1 and [x["cell"] for x in r["bad"]] == ["1:24:11:13"]
+    assert r["keep_admit"] == {"n": 1, "kept": 0, "lost": ["1:16:7:14"]}
+    _page(a, 24, [_rec("ws:1:24:11:13", "千", admit=True)])      # 放对也算过
+    assert not G.check(a, cases=str(cs))["cases"]["bad"]
+
+
+
+
+def test_pinned_pages_from_gate_cases(tmp_path):
+    """回归例所在页固定进 decide-groups 抽样（shard 的上一级 gate-cases/）。"""
+    (tmp_path / "gate-cases").mkdir()
+    (tmp_path / "large").mkdir()
+    (tmp_path / "gate-cases" / "x.jsonl").write_text("\n".join(json.dumps(x) for x in [
+        {"book": "W", "vol": "1", "anchor": {"page": 24}}, {"book": "W", "vol": "01", "anchor": {"page": 35}},
+        {"book": "W", "vol": "2", "anchor": {"page": 9}}, {"book": "V", "vol": "1", "anchor": {"page": 7}}]), encoding="utf-8")
+    assert G.pinned_pages(tmp_path / "large", "W", "1") == {24, 35}
+    assert G.pinned_pages(tmp_path / "large", "W", "3") == set()

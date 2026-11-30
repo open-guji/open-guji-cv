@@ -14,8 +14,12 @@ import re
 import argparse, json, os, subprocess, sys
 from pathlib import Path
 import yaml
+from open_guji_cv.eval.decide_bench.guards_check import pinned_pages as _pinned_pages
+
+
 def _group_pages(shard, wsid, vol, n):
-    """金标里字属于形近字组的格最多的 N 页（确定性：格数降序、页号升序）；组里没格的页不选。"""
+    """金标里字属于形近字组的格最多的 N 页（确定性：格数降序、页号升序）；组里没格的页不选。
+    另加回归例所在页（`_pinned_pages`，不占 N 个名额）。"""
     import collections
     from open_guji_cv.groups.registry import FLOW_GROUPS
     mem = {c for g in FLOW_GROUPS.values() for c in g.members}
@@ -25,7 +29,7 @@ def _group_pages(shard, wsid, vol, n):
         an = r.get("anchor") or {}
         if an.get("ws") == wsid and str(an.get("book")) == str(vol) and (r.get("expected") or {}).get("char") in mem:
             cnt[an["page"]] += 1
-    return sorted(p for p, _ in sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))[:n])
+    return sorted({p for p, _ in sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))[:n]} | _pinned_pages(shard, wsid, vol))
 
 
 _vn = lambda v: str(int(re.search(r"\d+", str(v)).group())) if re.search(r"\d+", str(v)) else str(v)   # 册号按数值比（11-27 册号位数统一）

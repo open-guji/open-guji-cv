@@ -69,6 +69,22 @@ def load_cells(root: Path):
     return cells, bad_pages, bad_cols, gated_cols
 
 
+def pinned_pages(shard, wsid, vol):
+    """回归例（dataset `decide-bench/gate-cases/*.jsonl`，按 ws＋册）所在页：抽样时固定入选，免得缺省抽样漏掉事故格
+    （脉经 1 24:11:13 千→干，11-29 抽 25 页漏了）。shard 是 `decide-bench/large`／`small`，回归例在它的上一级 `gate-cases/`。"""
+    d = Path(shard).resolve().parent / "gate-cases"
+    out = set()
+    for f in sorted(d.glob("*.jsonl")) if d.is_dir() else []:
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            e = json.loads(line)
+            pg = (e.get("anchor") or {}).get("page")
+            if pg is not None and e.get("book") == wsid and str(e.get("vol", "")).lstrip("0") == str(vol).lstrip("0"):
+                out.add(int(pg))
+    return out
+
+
 def _read_tsv(p: str | None) -> list[list[str]]:
     if not p:
         return []
@@ -83,6 +99,8 @@ def _case_ok(e: dict, r: dict, carve: bool):
     """按类别判一例：True 通过、False 不通过、None 只报不判。
     ai_over_human：SJ 复核「保留人裁」→ 最终字须＝人裁字；「保留 AI」→ 最终字须＝AI 字；待 Sheldon 不判。
     misanchored_human：最终字不得仍是错位的那个人裁字。ids_group：最终字不得是被误判的字。
+    wrong_admit_*（曾放错字的事故格；human＝金标、written＝曾放的错字）：不放行，或放行字＝金标。
+    keep_admit（放对的对照）：不判，`check` 另报 keep_admit 的保住／被拦数，被拦不算错。
     damaged_page／ai_high_conf_release：不得自动放行（刻形对相关的 carve 例同）。"""
     cat, got, adm = e["category"], r.get("char"), bool(r.get("admit"))
     if cat == "ai_over_human":
@@ -96,6 +114,10 @@ def _case_ok(e: dict, r: dict, carve: bool):
         return got != e.get("human")
     if cat == "ids_group":
         return got != e.get("written")
+    if cat.startswith("wrong_admit"):
+        return (not adm) or got == e.get("human")
+    if cat == "keep_admit":
+        return None
     return not adm
 
 
@@ -142,9 +164,12 @@ def check(root: Path, other: Path | None = None, human: str | None = None, cases
             ok = _case_ok(e, r, carve)
             res.append({"u": e.get("u"), "cell": key, "category": e["category"], "expect": e["expect"], "admit": r.get("admit"), "human": e.get("human"), "written": w,
                         "char": got, "channel": r.get("channel"), "ok": ok, "carve_pair": carve})
+        keep = [x for x in res if x["category"] == "keep_admit" and x.get("status") != "no_cell"]
+        kept_lost = [x["cell"] for x in keep if not (x["admit"] and x["char"] == x["human"])]
         judged = [x for x in res if x.get("ok") is not None]
         out["cases"] = {"n": len(res), "judged": len(judged), "ok": sum(1 for x in judged if x["ok"]),
-                        "bad": [x for x in judged if not x["ok"]], "no_cell": sum(1 for x in res if x.get("status") == "no_cell")}
+                        "bad": [x for x in judged if not x["ok"]],
+                        "keep_admit": {"n": len(keep), "kept": len(keep) - len(kept_lost), "lost": kept_lost}, "no_cell": sum(1 for x in res if x.get("status") == "no_cell")}
     out["pass"] = (out["page_errors"]["n"] == 0 and out["human_changed"]["n"] == 0
                    and out.get("cross_machine", {}).get("n", 0) == 0 and not out.get("cases", {}).get("bad"))
     return out
