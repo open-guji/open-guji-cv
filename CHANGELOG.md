@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-30，CV3，CV0 定；指纹不变：只改 `core/parallel.py` 登记表，不在任何 Step 的 code_deps 里，37 个 Step 的 code_hash 逐个同 dev）：`cell_traits`（3d）登记页级并行。漢書 01、史記 42 各 40 页串行／4 进程产物 sha 逐页相同；字块缓存冷时（要重生字块）40 页 1,720 s → 281 s。
 ## [0.10.3] - 2026-11-30
 
 - PATCH（缺省关、code_equiv 已登、指纹不变；GUJI-778，#2233）：`align_ref` 补缺本接口 `use: fill`，缺字位按上下文找字
