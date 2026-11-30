@@ -157,3 +157,42 @@ def test_cost_per_book():
     assert _spec().cost_of("x") == "light"
     with pytest.raises(ValueError):
         _spec(cost={"qtw": "slow"})
+
+
+def _spec_m(metrics, primary="acc", n=None, **kw):
+    def score(ctx, pred):
+        return B.BenchResult("t", ctx.book, ctx.vols, dict(metrics), primary, n=n if n is not None else 10)
+    return _spec(score=score, primary=primary, **kw)
+
+
+def test_trust_check_primary_none_fails(tmp_path):
+    r = B.execute(_spec_m({"acc": None}), _ctx(tmp_path, []))
+    assert r.status == "failed" and "主指标 acc 没出数" in r.reason and r.trust["ok"] is False
+    r = B.execute(_spec_m({"acc": None}, primary_none_ok="无坏样本时无定义"), _ctx(tmp_path, []))
+    assert r.status == "ok" and r.trust["ok"]
+
+
+def test_trust_check_zero_samples(tmp_path):
+    r = B.execute(_spec_m({"acc": None}, n=0, primary_none_ok="x"), _ctx(tmp_path, []))
+    assert r.status == "failed" and "0 个样本" in r.reason
+    r = B.execute(_spec_m({"acc": 619}, n=0), _ctx(tmp_path, []))   # 有数没报 n 的不算
+    assert r.status == "ok"
+
+
+def test_trust_check_missing_rate(tmp_path):
+    # 汉书 cut-2e-frame：246 格全缺，iou90 0.0 不许当 ok
+    r = B.execute(_spec_m({"acc": 0.0, "missing": 246}, n=246), _ctx(tmp_path, []))
+    assert r.status == "failed" and "缺样本率 100.00%" in r.reason and r.metrics["missing_rate"] == 1.0
+    r = B.execute(_spec_m({"acc": 0.9, "missing": 2}, n=150), _ctx(tmp_path, []))
+    assert r.status == "ok" and r.metrics["missing_rate"] == round(2 / 150, 4)
+    r = B.execute(_spec_m({"acc": 0.9, "missing_rate": 0.3}), _ctx(tmp_path, []))
+    assert r.status == "failed"
+    r = B.execute(_spec_m({"acc": 0.9, "missing_rate": 0.3}, max_missing=None), _ctx(tmp_path, []))
+    assert r.status == "ok"
+    assert r.to_json()["trust"]["max_missing"] is None
+
+
+def test_trust_check_keeps_regressed_reason(tmp_path):
+    s = _spec_m({"acc": 0.5, "bad": 3, "missing": 9}, n=10, guards=(B.Guard("bad", "max", 0),))
+    r = B.execute(s, _ctx(tmp_path, []))
+    assert r.status == "failed" and "原 regressed" in r.reason
