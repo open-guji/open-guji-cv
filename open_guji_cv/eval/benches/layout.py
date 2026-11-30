@@ -26,14 +26,14 @@ from .. import survey_bench as vb
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 
 #: 书 id（工作区 id）→ 金标册别名前缀
-PREFIX = {"siku-zongmu": "vol", "988g3f0wsu": "sj", "995ejelvk0": "qtw", "99k3i35yww": "mj"}
+PREFIX = {"siku-zongmu": "vol", "988g3f0wsu": "sj", "995ejelvk0": "qtw", "99k3i35yww": "mj", "988g89tszv": "hs"}
 
 
 def vol_of(alias: str) -> str:
     """金标册别名 → 真册号。"""
     if alias.startswith("vol"):
         return alias
-    for pre in ("sj", "qtw", "mj"):
+    for pre in ("sj", "qtw", "mj", "hs"):
         if alias.startswith(pre):
             n = alias[len(pre):]
             return str(int(n)) if pre == "mj" and n.isdigit() and int(n) < 2 else n

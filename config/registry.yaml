@@ -117,10 +117,10 @@ entries:
     owner: CV1
     todo: 模板全取自殿本册页；写本印章另出或归 wyd
   - path: seal_templates_big/
-    scope: 来自书:史記
+    scope: 应归组:wenyuange
     readers: [steps/seal_detect.py]
     owner: CV1
-    note: 写本实线大印模板（史記卷末「乾隆御覽之寶」，取自 05:85、09:164），书级开关 seal_detect.big_seal 用；汉书等文渊阁写本组也用，scope 待跟 CV2 确认改成写本组
+    note: 写本实线大印模板（模板取自史記卷末「乾隆御覽之寶」05:85、09:164），书级开关 seal_detect.big_seal 用；史記、汉书等文渊阁写本组共用（CV2 11-29 定 scope）
   - path: variants/books/
     scope: 来自书:殿本
     readers: [core/corpus_pin.py, variant_ledger.py]

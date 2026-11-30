@@ -164,7 +164,7 @@ def test_glyph_near_pair_shape_end_to_end(tmp_path, models):
     from open_guji_cv.steps.glyph_near import GlyphNearParams
 
     groups = {"dt": {"ref": "dt", "trigger": "cands", "methods": {"pair_shape": _spec(models["dt"], ("大", "太"))}},
-              "zy": {"ref": "p:之矣", "trigger": "cands", "methods": {"pair_shape": _spec(models["zy"], ("之", "矣"))}}}
+              "zy": {"chars": ["之", "矣"], "trigger": "cands", "methods": {"pair_shape": _spec(models["zy"], ("之", "矣"))}}}
     book = make_book("tbook", params={"glyph_near": {"groups": groups}, "glyph_analyzer": {"enabled": True}})
     ctx = make_ctx(tmp_path, book, raw={1: np.full((400, 300), 255, np.uint8)})
     imgs = {1: da_img(True), 2: da_img(), 3: tian_img(), 6: _canvas(), 7: a_img()}
@@ -183,7 +183,7 @@ def test_glyph_near_pair_shape_end_to_end(tmp_path, models):
         ctx.cache.put("tbook", "char_patch", f"p0001c01s{s}", g)
 
     p = ctx.params_for(_glyph_near_step())
-    assert p.groups["dt"]["chars"] == ["大", "太"] and p.groups["zy"]["chars"] == ["之", "矣"]     # 按登记表展开
+    assert p.groups["dt"]["chars"] == ["大", "太"] and p.groups["zy"]["chars"] == ["之", "矣"]     # dt 按登记表展开；zy 书配置直接写成员（之矣 11-29 移出登记表）
     fdt = NM.method_fingerprint("pair_shape", _spec(models["dt"], ("大", "太")))
     fzy = NM.method_fingerprint("pair_shape", _spec(models["zy"], ("之", "矣")))
     assert p.methods_sha == f"dt:{fdt};zy:{fzy}"

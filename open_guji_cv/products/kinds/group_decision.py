@@ -51,13 +51,53 @@ class PageGroupDecision(BaseModel):
     handling: dict[str, dict] = Field(default_factory=dict)
     """按组的处理方式（登记表 `handling`：看图方法、文意、门槛、放行或只出证据）。本页所在书的定稿快照（`GroupDecisionParams.resolved`，登记表缺省＋书级覆盖）。**本版只记、收尾不读**。"""
 
+    alt: "PageGroupDecision | None" = None
+    """备选切法（row_segment `alt_cut`）的列的字组原料（步参数 `alt_columns` 开着才有；2026-11-29，CV4）：按备选字块／字框算，**只含备选列**，
+    格 id 与主切法同号同 id。读备选先 `with_alt`；没开的书不落盘，产物逐字节不变。"""
+    alt_ran: bool = False
+    """步开了 `alt_columns` 且这页真跑了备选那遍。`alt_view.view` 靠它认「备选列有自己的产物」，没有记录也丢掉主切法同号 id 的条目。没跑不落盘。"""
+
     @model_serializer(mode="wrap")
     def _drop_empty_solver(self, handler):
         """`solver` 为空（3b 没有 flow_solver 的书）不落盘：产物与加这个字段之前逐字节相同，旧书的 4d 产物不因此过期。"""
         d = handler(self)
         if not d.get("solver"):
             d.pop("solver", None)
+        for k in ("alt", "alt_ran"):
+            if not d.get(k):
+                d.pop(k, None)
         return d
+
+    def pick_cols(self, cols, keep: bool = True) -> "PageGroupDecision":
+        """只留（`keep`）或去掉 `cols` 这几列的条目（id 键取第三段列号；near／solver 的键首项是格 id）。"""
+        cols = set(cols)
+
+        def cid(k):
+            try:
+                return int(str(k).split(":")[2])
+            except (IndexError, ValueError):
+                return None
+        ok = (lambda c: c in cols) if keep else (lambda c: c not in cols)
+        return self.model_copy(update={
+            "cells": [r for r in self.cells if ok(r.col)],
+            "wh": {k: v for k, v in self.wh.items() if ok(cid(k))},
+            "near": {m: [it for it in lst if ok(cid(it["k"][0]))] for m, lst in self.near.items()},
+            "solver": [it for it in self.solver if ok(cid(it["k"][0]))],
+            "alt": None, "alt_ran": False})
+
+    def with_alt(self, cols) -> "PageGroupDecision":
+        """`cols` 里的列换成备选那份；没有备选条目的列也丢掉主切法的。`cols` 空原样返回。"""
+        cols = set(cols or ())
+        if not cols:
+            return self
+        base = self.pick_cols(cols, keep=False)
+        a = self.alt.pick_cols(cols, keep=True) if self.alt is not None else None
+        if a is None:
+            return base
+        near = {m: base.near.get(m, []) + a.near.get(m, []) for m in dict.fromkeys([*base.near, *a.near])}
+        return base.model_copy(update={
+            "cells": sorted(base.cells + a.cells, key=lambda r: (r.col, r.slot, r.sub or "")),
+            "wh": {**base.wh, **a.wh}, "near": near, "solver": base.solver + a.solver})
 
     def by_id(self) -> dict[str, GroupDecisionRec]:
         return {r.id: r for r in self.cells}

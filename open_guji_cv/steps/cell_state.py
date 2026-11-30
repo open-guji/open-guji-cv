@@ -17,7 +17,7 @@
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 
 from ..core.decide_names import ADMIT_STEP_ACTIVE
 from ..core.spec import StepSpec
@@ -32,7 +32,7 @@ from .seed_admit_pick import _consensus_fallback
 #: 门槛类常量（`seed_admit_params._CONSTANTS`：occluded_min_*、seal_blank_*、occluded_seal_keep_cov 等）不是字段，值在代码里，
 #: 靠 code_deps 的 seed_admit_params 进指纹。
 SEED_FIELDS = (
-    "occluded_gate", "occluded_ref_empty_blank", "occluded_manual_seal_blank", "occluded_seal_align_yield",
+    "occluded_gate", "occluded_ref_empty_blank", "occluded_manual_seal_blank", "occluded_seal_align_yield", "occluded_seal_noise_off",
     "seal_blank_page", "lane_seal",
     "seg_box_check", "ink_marks", "lane_header_formula", "lane_header_formula_re", "consensus_fallback",
     "no_ref_params", "no_ref_pages", "ref_accuracy",
@@ -44,6 +44,16 @@ class CellStateParams(BaseModel):
     """开不开 4c（书级）。缺省开（2026-11-28）；收尾必需读它，关了收尾拒跑。"""
     seed: dict = Field(default_factory=dict)
     """探测器读的 seed_admit 参数摘要，**自动填**（`SEED_FIELDS`），进参数指纹。"""
+    alt_columns: bool = False
+    """备选切法列（row_segment `alt_cut`）也出格况（2026-11-29，CV4；此前备选列准入读的是主切法同号格的探测值，框不同的格会读错）。
+    缺省关；**只在开时进参数指纹**，没开的书逐位不变。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_alt_off(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and not d.get("alt_columns"):
+            d.pop("alt_columns", None)
+        return d
 
 
 def classify(*, occ, seal_blank: bool, seg: list[str], ink: set[str], half: bool, ref_blank: bool) -> tuple[str, dict]:
@@ -140,6 +150,22 @@ def detect_page(ctx: RunContext, page: int, p) -> PageCellState:
     )
 
 
+def alt_page(ctx: RunContext, page: int, detect, p):
+    """备选切法列（`alt_columns` 开着）另跑一遍探测：`AltView` 钉住这页「有备选格网的列」，探测器读到的 glyph_match／char_index／cells
+    就是备选那份（字块键换成备选键），结果只留备选列。没有备选列（页上没 alt_cut）→ None。"""
+    from ..products.alt_view import AltView, alt_override
+    match = ctx.product("glyph_match", page)
+    cells = _opt(ctx, "cells", page)
+    if cells is None or not match.alt_columns or not cells.alt_columns:
+        return None
+    cols = sorted({c.col for c in match.alt_columns} & {c.col for c in cells.alt_columns})
+    if not cols:
+        return None
+    with alt_override(ctx.book.id, page, cols):
+        got = detect(AltView(ctx), page, p)
+    return got.pick_cols(cols, keep=True)
+
+
 @register_step
 class CellStateStep(Step):
     spec = StepSpec(
@@ -163,7 +189,12 @@ class CellStateStep(Step):
             return p
         sp = ctx.params_for(STEPS[ADMIT_STEP_ACTIVE])
         seed = {k: getattr(sp, k) for k in SEED_FIELDS}
-        return p if p.seed == seed else type(p)(enabled=p.enabled, seed=seed)
+        return p if p.seed == seed else p.model_copy(update={"seed": seed})
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
-        return {"cell_state": detect_page(ctx, page, page_params(ctx, page))}
+        p = page_params(ctx, page)
+        out = detect_page(ctx, page, p)
+        if ctx.params_for(self).alt_columns:
+            out.alt = alt_page(ctx, page, detect_page, p)
+            out.alt_ran = out.alt is not None
+        return {"cell_state": out}

@@ -118,7 +118,7 @@ def test_trace_shim_writes_tally_and_why(tmp_path):
     assert [x for x in recs if x["k"] == "tally"][0]["why"] == "nopack"
     assert E.summarize_trace(trace)["methods"]["rr_shape"]["nopack"] == 2
     # 没设环境变量：垫片什么都不做
-    r2 = subprocess.run([sys.executable, "-c", "import sys; assert not any(type(f).__name__=='_Finder' for f in sys.meta_path)"],
+    r2 = subprocess.run([sys.executable, "-c", "import sys; assert not any(type(f).__name__=='_Finder' and type(f).__module__!='_virtualenv' for f in sys.meta_path)"],
                         env={k: v for k, v in env.items() if k != "GUJI_D4_TRACE"}, capture_output=True, text=True)
     assert r2.returncode == 0, r2.stderr[-300:]
 

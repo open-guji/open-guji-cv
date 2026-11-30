@@ -36,10 +36,17 @@ from ..core.spec import ALT_TAG
 
 _PATCH_KEY_RE = re.compile(r"^p(\d{4})c(\d{2})s(-?\d+)([ab]?)$")
 
+#: 步开了 `alt_columns` 时备选列有自己产物的种类（产物对象带 `alt_columns`／`with_alt`）
+ALT_OWN_KINDS = frozenset({"context_decision", "glyph_near", "glyph_candidate", "cell_traits", "glyph_analyzer",
+                           "cell_state", "group_decision"})
 #: 换成 `with_alt` 视图的产物种类
 VIEW_KINDS = frozenset({"glyph_match", "char_index", "cells"})
 #: 只对主切法跑过、改用备选切法的列要丢掉的产物种类
 DROP_KINDS = frozenset({"rare_candidates", "context_decision"})
+#: 第三步各小步（3b／3c／3d／收尾）的格 id 与主切法同号。2026-11-29 起它们开了步参数 `alt_columns`、这页跑过备选那遍时
+#: （有备选记录，或 `alt_ran`）`view` 走 `with_alt`（`ALT_OWN_KINDS`）：备选列只读备选版，没有记录就是没有，不退回主切法同号 id。
+#: **步没开 `alt_columns`（页上没备选版也没 `alt_ran`）时仍原样返回（不丢主切法的列）**——与加备选版之前一致，没开的书
+#: 有 alt_cut 又开了这几步的（读到的是主切法同 id 记录）产物逐位不变；要改成丢列是改行为，另议（CV4 开关）。
 
 
 #: seed_admit 准入一页时钉住的 (册 id, 页, 列)：`alt_cols_of`／`AltView` 对这一页一律用它
@@ -104,14 +111,20 @@ def alt_patch_key(key: str, cols) -> str:
     return f"p{m.group(1)}c{m.group(2)}s{m.group(3)}{ALT_TAG}{m.group(4)}"
 
 
+def _has_alt(obj: Any) -> bool:
+    """产物里有备选版：有备选记录，或这页跑过备选那遍（`alt_ran`，备选记录可能因没有触发格而为空——此时备选列读到的也是
+    「没有」，不能退回主切法同号 id 的记录）。步没开 `alt_columns` 的页两个都空，保持原样。"""
+    return bool(getattr(obj, "alt_columns", None) or getattr(obj, "alt_ran", False))
+
+
 def view(obj: Any, kind: str, cols) -> Any:
     """产物 → 改用备选切法后的视图（`cols` 空就原样）。"""
     if obj is None or not cols:
         return obj
     if kind in VIEW_KINDS and hasattr(obj, "with_alt"):
         return obj.with_alt(cols)
-    if kind == "context_decision" and getattr(obj, "alt_columns", None):
-        return obj.with_alt(cols)            # context_decide 开了 alt_columns：备选列有自己的裁决
+    if kind in ALT_OWN_KINDS and _has_alt(obj):
+        return obj.with_alt(cols)            # 步开了 alt_columns：备选列有自己的产物（4b 裁决、第三步各小步）
     if kind in DROP_KINDS and hasattr(obj, "columns"):
         return obj.model_copy(update={"columns": [c for c in obj.columns if c.col not in cols]})
     return obj
@@ -145,7 +158,7 @@ class AltView:
         obj = self._ctx.product(kind_id, page)
         if kind_id == "align_ref" and getattr(obj, "alt_draft", None) is not None:
             return with_alt_ref(obj, self.alt_cols(page))
-        if kind_id in VIEW_KINDS or kind_id in DROP_KINDS:
+        if kind_id in VIEW_KINDS or kind_id in DROP_KINDS or (kind_id in ALT_OWN_KINDS and _has_alt(obj)):
             cols = self.alt_cols(page)
             out = view(obj, kind_id, cols)
             if self._inherit is not None and kind_id == "rare_candidates" and cols and obj is not None:

@@ -29,13 +29,15 @@ from __future__ import annotations
 
 import statistics
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.read import ColumnTraits, PageTraits, TraitRec
 
 MODEL = "cell-traits/0"
+#: 开 `residue_touch` 时产物里的判法口径（residue 只认贴边块、孤立墨点进 stain 证据 speck）
+MODEL_TOUCH = "cell-traits/0+touch"
 
 
 class CellTraitsParams(BaseModel):
@@ -45,6 +47,21 @@ class CellTraitsParams(BaseModel):
     """本页同字参照至少几个才做同字对照（seg_defect 全册取 5；本页取 3）。"""
     same_margin: int = 2
     """同字参照只取离本列首末各这么多格以外的格（列中格，seg_defect 同）。"""
+    alt_columns: bool = False
+    """备选切法列（`char_index.alt_columns`）也出特征（2026-11-29）：按备选字块图、备选 cells 量；同字参照与墨量中位沿用主切法那页的。
+    缺省关，**只在开时进参数指纹**，没开的书逐位不变。"""
+    residue_touch: bool = False
+    """residue 只认贴着字块上／下边的块，不贴边的孤立墨点记进 stain 证据 `speck`，edge_blob 旗降到 0.3（2026-11-29，
+    dataset `cell-traits/gold` v1：Sheldon 人裁 residue 误报多是背景污点）。缺省关，**只在开时进参数指纹**。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_alt_off(self, handler):
+        d = handler(self)
+        if isinstance(d, dict):
+            for k in ("alt_columns", "residue_touch"):
+                if not d.get(k):
+                    d.pop(k, None)
+        return d
 
 
 def _opt(ctx: RunContext, kind: str, page: int):
@@ -118,77 +135,93 @@ class CellTraitsStep(Step):
         match = _opt(ctx, "glyph_match", page)
         cells = _opt(ctx, "cells", page)
         seals = _opt(ctx, "seals", page)
-        mrec = {r.id: r for c in (match.columns if match else []) for r in c.chars}
-        ccells = {c.col: c for c in (cells.columns if cells else [])}
         seal_list = list(seals.seals) if seals is not None else []
         stain_page = any(s.kind == "stain" for s in seal_list)
         gray = ctx.raw_page(page)
         dots = T.medium_dots(gray)
 
-        # 第一遍：读字块、量形状
-        body: dict[int, list] = {}
-        patches: dict[str, object] = {}
-        shapes: dict[str, dict] = {}
-        errs: dict[str, str] = {}
-        for cc in chars.columns:
-            rs = [r for r in cc.chars if r.patch_key and r.cell_type != "empty"]
-            if not rs:
-                continue
-            body[cc.col] = rs
-            for r in rs:
-                try:
-                    patches[r.id] = ctx.image("char_patch", r.patch_key)
-                except Exception as e:  # noqa: BLE001 —— 一格读不出不拖累整页，记进证据
-                    patches[r.id] = None
-                    errs[r.id] = f"{type(e).__name__}: {str(e)[:80]}"
-                shapes[r.id] = T.patch_shape(patches[r.id])
+        def measure(columns, mrec, ccells, shared=None):
+            """一套列（主切法 `columns` 或备选 `alt_columns`）逐格量。`shared`＝(本页同字参照, 字块墨量中位)：
+            主切法那遍自己算并返回，备选那遍沿用（同一页同一批字，备选格网只换框，不换参照）。"""
+            # 第一遍：读字块、量形状
+            body: dict[int, list] = {}
+            patches: dict[str, object] = {}
+            shapes: dict[str, dict] = {}
+            errs: dict[str, str] = {}
+            for cc in columns:
+                rs = [r for r in cc.chars if r.patch_key and r.cell_type != "empty"]
+                if not rs:
+                    continue
+                body[cc.col] = rs
+                for r in rs:
+                    try:
+                        patches[r.id] = ctx.image("char_patch", r.patch_key)
+                    except Exception as e:  # noqa: BLE001 —— 一格读不出不拖累整页，记进证据
+                        patches[r.id] = None
+                        errs[r.id] = f"{type(e).__name__}: {str(e)[:80]}"
+                    shapes[r.id] = T.patch_shape(patches[r.id], p.residue_touch)
 
-        # 本页同字参照（列中格、3a 判 same）与本页字块墨量中位（整字、夹注分开）
-        items = []
-        for col, rs in body.items():
-            lo, hi = min(r.slot for r in rs), max(r.slot for r in rs)
-            for r in rs:
-                m = mrec.get(r.id)
-                if m is not None and m.verdict == "same" and m.char and lo + p.same_margin <= r.slot <= hi - p.same_margin:
-                    pt = patches.get(r.id)
-                    sh = shapes[r.id]
-                    items.append((m.char, bool(r.sub), sh["h"], int(pt.shape[1]) if pt is not None else 0, sh["w"]))
-        refs = T.same_char_refs(items, p.same_min_ref)
-        ink_med: dict[bool, float] = {}
-        for sub in (False, True):
-            v = [shapes[r.id]["ink"] for rs in body.values() for r in rs if bool(r.sub) == sub and shapes[r.id]["ink"]]
-            ink_med[sub] = float(statistics.median(v)) if v else 0.0
+            if shared is None:
+                # 本页同字参照（列中格、3a 判 same）与本页字块墨量中位（整字、夹注分开）
+                items = []
+                for col, rs in body.items():
+                    lo, hi = min(r.slot for r in rs), max(r.slot for r in rs)
+                    for r in rs:
+                        m = mrec.get(r.id)
+                        if m is not None and m.verdict == "same" and m.char and lo + p.same_margin <= r.slot <= hi - p.same_margin:
+                            pt = patches.get(r.id)
+                            sh = shapes[r.id]
+                            items.append((m.char, bool(r.sub), sh["h"], int(pt.shape[1]) if pt is not None else 0, sh["w"]))
+                refs = T.same_char_refs(items, p.same_min_ref)
+                ink_med: dict[bool, float] = {}
+                for sub in (False, True):
+                    v = [shapes[r.id]["ink"] for rs in body.values() for r in rs if bool(r.sub) == sub and shapes[r.id]["ink"]]
+                    ink_med[sub] = float(statistics.median(v)) if v else 0.0
+                shared = (refs, ink_med)
+            refs, ink_med = shared
 
-        cols = []
-        for cc in chars.columns:
-            rs = body.get(cc.col)
-            if not rs:
-                continue
-            c_cells = ccells.get(cc.col)
-            period = float((c_cells.period if c_cells is not None else None) or (cells.period if cells else None)
-                           or T.slot_period(rs))
-            jz = [r.height for r in rs if r.sub and r.height]
-            jz_med = float(statistics.median(jz)) if jz else 0.0
-            seam = _seam_by_slot(c_cells) if c_cells is not None else {}
-            lo, hi = min(r.slot for r in rs), max(r.slot for r in rs)
-            out = []
-            for r in rs:
-                m = mrec.get(r.id)
-                end = column_end(r, lo, hi, c_cells, period)
-                tc = _top_char(m)
-                ref = refs.get((tc, bool(r.sub))) if tc else None
-                bp = r.bbox_page
-                scores, ev = T.score_cell(
-                    patches.get(r.id), shapes[r.id], flags=r.flags, end=end, height=float(r.height or 0.0),
-                    sub=bool(r.sub), period=period, merge_base=(jz_med if r.sub else period), ref=ref,
-                    seam_ink=(seam.get(r.slot) if c_cells is not None else None), stain_page=stain_page,
-                    edge=(T.edge_ink(gray, bp, end == "bottom") if end and bp is not None else None),
-                    density=(T.dot_density(dots, bp, gray.shape[:2]) if bp is not None else None),
-                    seal_ov=(T.seal_overlap(bp, seal_list) if bp is not None and seal_list else None),
-                    page_ink_med=ink_med[bool(r.sub)], conf3a=_conf3a(m))
-                ev["cut"]["ref_char"] = tc if ref is not None else None
-                if r.id in errs:
-                    ev["patch_err"] = errs[r.id]
-                out.append(TraitRec(id=r.id, slot=r.slot, sub=r.sub, scores=scores, evidence=ev))
-            cols.append(ColumnTraits(col=cc.col, chars=out))
-        return {"cell_traits": PageTraits(page=page, model=MODEL, columns=cols)}
+            cols = []
+            for cc in columns:
+                rs = body.get(cc.col)
+                if not rs:
+                    continue
+                c_cells = ccells.get(cc.col)
+                period = float((c_cells.period if c_cells is not None else None) or (cells.period if cells else None)
+                               or T.slot_period(rs))
+                jz = [r.height for r in rs if r.sub and r.height]
+                jz_med = float(statistics.median(jz)) if jz else 0.0
+                seam = _seam_by_slot(c_cells) if c_cells is not None else {}
+                lo, hi = min(r.slot for r in rs), max(r.slot for r in rs)
+                out = []
+                for r in rs:
+                    m = mrec.get(r.id)
+                    end = column_end(r, lo, hi, c_cells, period)
+                    tc = _top_char(m)
+                    ref = refs.get((tc, bool(r.sub))) if tc else None
+                    bp = r.bbox_page
+                    scores, ev = T.score_cell(
+                        patches.get(r.id), shapes[r.id], flags=r.flags, end=end, height=float(r.height or 0.0),
+                        sub=bool(r.sub), period=period, merge_base=(jz_med if r.sub else period), ref=ref,
+                        seam_ink=(seam.get(r.slot) if c_cells is not None else None), stain_page=stain_page,
+                        edge=(T.edge_ink(gray, bp, end == "bottom") if end and bp is not None else None),
+                        density=(T.dot_density(dots, bp, gray.shape[:2]) if bp is not None else None),
+                        seal_ov=(T.seal_overlap(bp, seal_list) if bp is not None and seal_list else None),
+                        page_ink_med=ink_med[bool(r.sub)], conf3a=_conf3a(m), residue_touch=p.residue_touch)
+                    ev["cut"]["ref_char"] = tc if ref is not None else None
+                    if r.id in errs:
+                        ev["patch_err"] = errs[r.id]
+                    out.append(TraitRec(id=r.id, slot=r.slot, sub=r.sub, scores=scores, evidence=ev))
+                cols.append(ColumnTraits(col=cc.col, chars=out))
+            return cols, shared
+
+        mrec = {r.id: r for c in (match.columns if match else []) for r in c.chars}
+        ccells = {c.col: c for c in (cells.columns if cells else [])}
+        cols, shared = measure(chars.columns, mrec, ccells)
+        alt: list = []
+        ran = bool(p.alt_columns and chars.alt_columns)
+        if ran:
+            # 备选列：同号同 id，所以 3a／cells 都换成备选那份（`glyph_match.alt_columns`、`cells.alt_columns`），不读主切法的
+            amrec = {r.id: r for c in (match.alt_columns if match else []) for r in c.chars}
+            accells = {c.col: c for c in (cells.alt_columns if cells else [])}
+            alt, _ = measure(chars.alt_columns, amrec, accells, shared)
+        return {"cell_traits": PageTraits(page=page, model=(MODEL_TOUCH if p.residue_touch else MODEL), columns=cols, alt_columns=alt, alt_ran=ran)}

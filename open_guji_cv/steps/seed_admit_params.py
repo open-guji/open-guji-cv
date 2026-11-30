@@ -206,6 +206,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.occluded_ref_empty_blank, ("occluded_ref_empty_blank",)),
     (lambda p: not p.occluded_manual_seal_blank, ("occluded_manual_seal_blank",)),
     (lambda p: not p.occluded_seal_align_yield, ("occluded_seal_align_yield",)),
+    (lambda p: not p.occluded_seal_noise_off, ("occluded_seal_noise_off",)),
     (lambda p: not (p.occluded_manual_seal_blank or p.occluded_seal_align_yield), ("occluded_seal_keep_cov",)),
     (lambda p: not p.pua_code_table, ("pua_code_table",)),
     (lambda p: not p.pua_table_digest, ("pua_table_digest",)),
@@ -215,6 +216,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.vis_ruling_ctx_subclasses, ("vis_ruling_ctx_subclasses",)),
     (lambda p: not p.ruling_anchor_loose, ("ruling_anchor_loose",)),
     (lambda p: not p.ruling_by_u, ("ruling_by_u",)),
+    (lambda p: not p.human_by_u, ("human_by_u",)),
     (lambda p: not p.codepoint_no_exempt, ("codepoint_no_exempt",)),
     (lambda p: not p.group_flow_ruling_first, ("group_flow_ruling_first",)),
     (lambda p: not p.p_ref_admit, ("p_ref_admit",)),
@@ -562,6 +564,10 @@ class SeedAdmitParams(BaseModel):
     codepoint_no_exempt: tuple = ()
     """书级，缺省空、关时不进参数 dump、行为不变（史記 sui/guanm/yinv/can 统一归一，Sheldon 11-26）。列出的拆判字组 id：册 `codepoints:` 归一时
     不再留「人裁／该组判出的刻形照录」的例外，各出口（match_ref／match_replace／human／字组）放行字都落到册指定码位。"""
+    human_by_u: bool = False
+    """人裁绑定认字格永久编号 u（CV4 2026-11-29；书级，缺省关、关时不进参数 dump、行为不变）。开：事件只带 `anchor.u`、没有框也没有补锚档的人裁
+    （冷启动字卡、`~u` 抄件）按本册字格身份账（`<feedback>/uid/<册>.jsonl`）在本页当前 cells_sha 下反查现格，同号 valid、格号变了 rebound；
+    账里没有该 u 照旧。开的册 seed_admit 起往下过期，L1；账不进指纹，变了要 force 重放。朱楓林集 1 册 226 条此类人裁原全 `unanchored`。"""
     ruling_by_u: bool = False
     """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q；书级，缺省关、关时不进参数 dump、行为不变；
     开的册 seed_admit 起往下过期，L1）。开：`_vis_ruling_pass` 与 fold 遍在窗口键、版本等价、格锚点都没中之后再查一档——
@@ -1248,6 +1254,11 @@ class SeedAdmitParams(BaseModel):
     # ── `occluded_seal_keep_cov` = 0.93（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     #    `occluded_manual_seal_blank`／`occluded_seal_align_yield` 的「印压真字」保险：库判 unsure 时首位相似度 ≥ 此值不判空。
     #    两个开关都关时不进 dump。全唐文 046–060 人定印框下无坐标字的 120 格里，判空的 117 格首位最高 0.913，保下的 3 格真字 ≥ 0.944。
+    occluded_seal_noise_off: bool = False
+    """书级（缺省关，不进 dump）：大印（stain）框内的格**不再按背景噪点放过**——缺省框内背景干净（噪点密度 < `OCC_SEAL_MIN_NOISE`、
+    墨占比 < `OCC_SEAL_MAX_INK`）的格不算遮挡（Sheldon 10-28），开了就一律算遮挡。起因：殿本 vol01 卷首页（p1）整页大印框，
+    人标 92 格里 5 格框内噪点密度 1.9–3.8（<4）被放过判 char，人认是被印压（`decide-bench/cell-state` 0.2.0，4c 漏检）；
+    vol01 只有 p1 有大印框、被放过的共 10 格。别的册先看 4c 前后翻转清单再开。"""
     occluded_seal_align_yield: bool = False
     """书级（缺省关，不进 dump）：`occluded_past_leaf_blank`／`occluded_ref_empty_blank` 判「整理本说这一列没字」时，
     **落在遮挡格里的现役对位字不算**，这些遮挡格的 `align` 默认字也让位给 `coord_blank`。起因：全唐文 057 p90 列 8、9

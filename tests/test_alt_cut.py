@@ -559,3 +559,53 @@ def test_drop_tail_fragment_beyond_frame():
     inside = {**tail, "y1": 925.0}                       # 没越出下沿：不动
     assert m.drop_tail_fragment(cells + [inside], 930.0, 100.0, img)[-1] == inside
     assert m.drop_tail_fragment(cells, None, 100.0, img) == cells
+
+
+def test_drop_empty_cells_big_and_note():
+    import numpy as np
+    m = _yac_cells()
+    img = np.full((600, 100), 255, np.uint8)
+    img[110:190, 10:90] = 0                              # 1 号大字
+    img[310:390, 10:90] = 0                              # 3 号大字；2 号（200–300）空
+    img[410:440, 55:95] = 0                              # 小注 a 侧两字
+    img[460:490, 55:95] = 0
+    img[410:440, 5:45] = 0                               # b 侧一字，第二格空
+    big = lambda s, y0, y1: {"slot": s, "sub": None, "kind": "char", "x0": 0.0, "x1": 100.0, "y0": y0, "y1": y1}
+    note = lambda s, sub, y0, y1: {"slot": s, "sub": sub, "kind": "jiazhu_" + sub,
+                                   "x0": 50.0 if sub == "a" else 0.0, "x1": 100.0 if sub == "a" else 50.0,
+                                   "y0": y0, "y1": y1}
+    cells = [big(1, 100.0, 200.0), big(2, 200.0, 300.0), big(3, 300.0, 400.0),
+             note(4, "a", 400.0, 450.0), note(5, "a", 450.0, 500.0), note(4, "b", 400.0, 450.0), note(5, "b", 450.0, 500.0)]
+    got = m.drop_empty_cells(cells, img)
+    bigs = [(c["slot"], c["y0"], c["y1"]) for c in got if c["sub"] is None]
+    assert bigs == [(1, 100.0, 250.0), (2, 250.0, 400.0)]          # 空格平分给上下邻格，格号重排
+    b = [(c["slot"], c["y0"], c["y1"]) for c in got if c["sub"] == "b"]
+    assert b == [(3, 400.0, 500.0)]                                # b 侧空格并进同侧上一格
+    assert [c["slot"] for c in got if c["sub"] == "a"] == [3, 4]
+    img2 = img.copy()
+    img2[200:300] = 255
+    img2[285:299, 52:98] = 0                                       # 对侧伸过来的笔画（过半在格外）不算本格的墨
+    assert m._ink_rows(img2 < 128, note(5, "b", 290.0, 330.0), 0, 100) == 0
+    ok = [big(1, 100.0, 200.0), big(2, 300.0, 400.0)]
+    assert m.drop_empty_cells(ok, img) == ok
+
+
+def test_snap_big_bounds_moves_off_protruding_stroke_only():
+    import numpy as np
+    m = _yac_cells()
+    img = np.full((500, 100), 255, np.uint8)
+    img[110:205, 30:70] = 0                              # 1 号字的竖笔伸过界（200）5 行
+    img[215:290, 20:80] = 0                              # 2 号字
+    img[310:340, 10:90] = 0                              # 3 号「三」：三横，中间有白缝
+    img[350:360, 10:90] = 0
+    img[370:395, 10:90] = 0
+    img[405:490, 20:80] = 0
+    cells = [{"slot": k + 1, "sub": None, "kind": "char", "x0": 0.0, "x1": 100.0,
+              "y0": float(y0), "y1": float(y1)} for k, (y0, y1) in enumerate([(100, 200), (200, 300), (300, 400), (400, 500)])]
+    got = m.snap_big_bounds(cells, img)
+    assert got[0]["y1"] == got[1]["y0"] and 205 <= got[0]["y1"] <= 215   # 挪到伸出的笔画下面
+    assert got[2]["y1"] == 400.0 and got[1]["y1"] == 300.0                 # 界在白缝里：不动
+    img[396:404, 40:45] = 0                              # 「三」末横与下字相连、两边各半：不动
+    img[392:408, 40:45] = 0
+    got = m.snap_big_bounds(cells, img)
+    assert got[2]["y1"] == 400.0
