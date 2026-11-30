@@ -88,6 +88,11 @@ def _is_var():
     return lambda a, b: bool(a and b) and (are_variants(a, b) or (a, b) in edges)
 
 
+def E_l2(roots):
+    from ..decide_bench import d4_evidence as E
+    return E.l2_metrics([r for r in roots if r.exists()])
+
+
 def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     from ..decide_bench import group_score as G
     from ...groups.registry import FLOW_GROUPS
@@ -102,7 +107,8 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     un = G.totals(G.score_groups(_cells(roots), labels, groups, _is_var())["by_group"])
     m = {**G.totals(res["by_group"]), "gold_cells": len(lab), "by_group": res["by_group"],
          "groups_no_data": res["no_data"], "groups_small_n": res["small_n"], "groups_total": len(groups),
-         "unified_labelled": len(labels), "unified_judged": un["group_cells"], "unified_drift": un["drift"], "unified_absent": un["absent"]}
+         "unified_labelled": len(labels), "unified_judged": un["group_cells"], "unified_drift": un["drift"], "unified_absent": un["absent"],
+         **E_l2([Path(r) for r in roots])}
     tm: dict = {}
     for f in sorted(Path(ctx.work).glob("*/timing.json")):          # run.py 写的分段耗时（秒）：pack_fetch、exp_run
         for k, v in json.loads(f.read_text(encoding="utf-8")).items():
@@ -122,7 +128,7 @@ register(BenchSpec(
     id="decide-groups", title="形近字组 benchmark（组内首选对率、弃权率、放错字必须 0；按书按组）",
     steps=("group_decision", "char_decide"), owner="CV4", gold={b: "decide-bench/small" for b in D.BOOKS}, gold_extra=("decide-bench/large",),
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="wrong_admit", run=run, score=score,
-    cost="heavy", guards=(Guard("wrong_admit", "max", 0), Guard("flip_worse", "max", 0)),
+    cost="heavy", guards=(Guard("wrong_admit", "max", 0), Guard("l2_unavailable", "max", 0), Guard("flip_worse", "max", 0)),
     item_key="id", item_ok="ok", plan=plan,
     args={"set": "small｜large｜all（缺省 small＝殿本 vol01；large＝vol02、vol04；all 两个都跑）",
           "pages": "N｜all：只跑组内格最多的 N 页（缺省 25；史記、全唐文缺省 8，各约 8～10 分钟，抽样）；all＝全部页（史記、全唐文 2 小时级，发版前用）"}))

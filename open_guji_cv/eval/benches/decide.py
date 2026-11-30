@@ -81,7 +81,8 @@ def _vols(ctx: BenchCtx) -> list[str]:
 
 
 def _env(extra: dict | None = None) -> dict:
-    return {**{k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}, **(extra or {})}
+    # 文意 L2 编码器缺（没装 transformers／权重拉不到）时评测要报错，不能悄悄弃权量不出收益；GUJI_CV_L2_STRICT=0 可显式关
+    return {"GUJI_CV_L2_STRICT": "1", **{k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}, **(extra or {})}
 
 
 D4_REF_PARAMS = {"char_decide": {"group_flow_near_from_3b": []}}      # d4=compare 的参照 A：看图方法判法结果全部本地现算
@@ -455,6 +456,13 @@ def _d4_section(ctx: BenchCtx) -> dict:
     return E.d4_metrics(ref, act, ctx.work / "d4-trace.jsonl")
 
 
+def _l2_section(ctx: BenchCtx) -> dict:
+    """文意 L2 编码器缺失计数（`l2_unavailable` 必须 0）；只读 A 层产物，没产物＝不出键。"""
+    from ..decide_bench import d4_evidence as E
+    roots = [r for r in (ctx.work / "exp" / f"bench-{dws(ctx.book)}-{v}" / "A" / v for v in _vols(ctx)) if r.exists()]
+    return E.l2_metrics(roots) if roots else {}
+
+
 def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if ctx.args.get("set") == ROUGH:
         return _score_rough(ctx, pred)
@@ -466,7 +474,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"wrong_admit": c["放错字"], "variant_admit": c["放成异体"], "admit_rate": round(adm / n, 4),
          "review_top1_ok": round(c["拦住·首选对"] / rv, 4) if rv else None, "missing": c["缺格"],
          "missing_rate": round(c["缺格"] / n, 4),
-         "outcomes": dict(c), **_sections(rows), **group_check_metrics(pred.parent / "group-check.json"), **_d4_section(ctx)}
+         "outcomes": dict(c), **_sections(rows), **group_check_metrics(pred.parent / "group-check.json"), **_d4_section(ctx), **_l2_section(ctx)}
     items = [{"id": r["id"], "ok": r["outcome"] in OK, "outcome": r["outcome"], "algo": r.get("algo"),
               "truth": r.get("truth"), "rule": r.get("rule"), "errloc": r.get("errloc"),
               **({"cmp_skip": True} if r["outcome"] == "缺格" else {})} for r in rows]
@@ -487,7 +495,7 @@ register(BenchSpec(
     gold={b: "decide-bench/small" for b in BOOKS}, gold_extra=("decide-bench/large",), needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"),
     primary="wrong_admit", run=run, score=score, cost="heavy",
     # missing_rate：收尾没跑出来的格（缺原图、上游失败）也是 0 放错字，不拦就成了假通过
-    guards=(Guard("wrong_admit", "max", 0), Guard("missing_rate", "max", 0.01), Guard("flip_worse", "max", 0)),
+    guards=(Guard("wrong_admit", "max", 0), Guard("missing_rate", "max", 0.01), Guard("l2_unavailable", "max", 0), Guard("flip_worse", "max", 0)),
     suites=("decide",),
     item_key="id", item_ok="ok", plan=plan,
     args={"set": "small｜large｜qtw-new｜rough（缺省 small；qtw-new＝全唐文新册 031、046，只跑有金标的页；rough＝粗校基准，只有殿本，wrong_admit＝新增错放）", "layer": "frozen｜dyn（缺省 frozen；dyn 取现行 main 包，金标 small＋large）",
