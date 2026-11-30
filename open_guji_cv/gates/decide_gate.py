@@ -359,8 +359,8 @@ def _u_mismatch_rows(book: str, page: int) -> list | None:
     try:
         import json
 
-        from ..feedback.bindings import _bindings_dir
-        f = _bindings_dir(book) / f"p{page:04d}.json"
+        from ..core.workspace import feedback_root
+        f = feedback_root() / "bindings" / book / f"p{page:04d}.json"
         if not f.exists():
             return None
         rows = json.loads(f.read_text(encoding="utf-8")).get("rows") or []
@@ -395,7 +395,7 @@ class DecideGateStep(Step):
         produces=("decide_gate",),
         params=DecideGateParams,
         code_deps=("open_guji_cv.products.kinds.decide_gate", "open_guji_cv.variants", "open_guji_cv.groups.edge_pairs",
-                   "open_guji_cv.groups.registry", "open_guji_cv.feedback.events", "open_guji_cv.feedback.bindings"),
+                   "open_guji_cv.groups.registry", "open_guji_cv.feedback.events"),
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:

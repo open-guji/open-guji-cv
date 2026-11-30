@@ -3977,11 +3977,6 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
-    # 不是拆分、是 decide_gate 新加了一个 code_dep（feedback.bindings：G10 rebound_u_mismatch 读本页绑定缓存，缺省关、缓存无警告行时产物不变；
-    # CV4 2026-11-30，见 ENTRIES 里 decide_gate 一行与 scripts/code_equiv.py check 证据）：两块都还是这一版时合回 decide_gate 一项，指纹不变；之后哪块真改了照常过期
-    "open_guji_cv.gates.decide_gate": ("ddb52d2f5c6f7d087478d19cca85942c0563e03b34d743e1e3649a3aabb9a215", (
-        ("open_guji_cv.gates.decide_gate", "ddb52d2f5c6f7d087478d19cca85942c0563e03b34d743e1e3649a3aabb9a215"),
-        ("open_guji_cv.feedback.bindings", "5c03162d0f96809ff16ff20a8b63a1375043c21ef2e7705344c1637ed646e7f6"))),
     # 不是拆分、是 4d 读 3b 新加了一个 code_dep（groups/flow_solver：flow_solver 解法的指纹函数，char_decide 与 group_decision 都加；
     # 缺省读 3b、3b 没有就本地现算，产物逐字节不变，见上 ENTRIES 里 flow／seed_admit／group_decision 各行与 scripts/code_equiv.py check 证据；CV4 2026-11-29）：
     # 两块都还是这一版时合回 flow 一项，指纹与 dev 6b82e8d 逐步相同；之后哪块真改了照常过期
