@@ -80,6 +80,12 @@ class ColumnEndParams(BaseModel):
     #: 朱楓林集 110:4:1「道」、64:8:1「則」首字框带进上框（CV2 11-30）。
     b_margin: bool = False
 
+    strip_layers: dict[str, int] | None = None
+    """列端剥框线按几层剥（`{top: 1, bottom: 2}`，只写要改的边）。不填（缺省）＝跟册配置 `frame_layers`。
+    框型声明（Step1 版面：外框一定在、量位置）与列端剥几道线是两回事：史記版面上框两层，但多数页上方没有第二道内线，
+    按 2 层剥会在剥掉框线后再往里剥一道，列上端下移约 24px、首字横笔被切（SJ 11-24 撤 frame_layers 的原因）。
+    组里声明 `frame_layers: {top: 2, bottom: 2}`、这里写 `{top: 1}`，列端与不声明时相同（CV2 2026-11-29）。不填时不进 dump。"""
+
     @model_serializer(mode="wrap")
     def _drop_off_switches(self, handler):
         """缺省关的开关不进 dump：没开的书 `params_hash` 与加字段之前逐位相同。"""
@@ -88,7 +94,14 @@ class ColumnEndParams(BaseModel):
             d.pop("e_fringe_max", None)
         if isinstance(d, dict) and not self.b_margin:
             d.pop("b_margin", None)
+        if isinstance(d, dict) and self.strip_layers is None:
+            d.pop("strip_layers", None)
         return d
+
+    def layers(self, frame_layers: dict | None) -> tuple[int, int]:
+        """(上, 下) 剥几层：`strip_layers` 写了的边用它，否则跟册配置 `frame_layers`。"""
+        fl = {**(frame_layers or {}), **(self.strip_layers or {})}
+        return int(fl.get("top", 1)), int(fl.get("bottom", 1))
 
 
 def _legacy_band(ctx: RunContext, page: int, col: int) -> tuple[int, int] | None:
@@ -132,7 +145,7 @@ class ColumnEndStep(Step):
         fl, og = ctx.book.frame_layers or {}, ctx.book.outer_gap or {}
         out, diag = trim_ends(
             denoised, band, banded, p.ink_threshold,
-            layers=(int(fl.get("top", 1)), int(fl.get("bottom", 1))),
+            layers=p.layers(fl),
             layer_gap=(og.get("top"), og.get("bottom")),
             inner_bottom=inner_bottom,
             **({"e_fringe_max": p.e_fringe_max} if p.e_fringe_max is not None else {}),
