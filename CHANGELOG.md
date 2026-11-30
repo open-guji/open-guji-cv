@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-30，CV2；缺省关，指纹不变：column_end／impl.keben.column／cell_shrink／clustering.extractor 四个新哈希登 code_equiv，朱楓林集 13–14 页、汉书 27 页逐字节同 dev）：朱楓林集列首尾字粘版框四个书级开关——2e `cell_shrink.frame_band_dense`、`frame_line_tail_all`，2c `column_end.e_fringe_max`、`b_margin`（只管列首）。朱楓林集 cut-frame 修好 6 个坏格（71:3、72:6、85:9 尾，110:4、64:6、64:8 首），另 4 格翻坏疑旧金标错、待确认。`doc/2-切字/步骤与产物.md` 重生成。manager 全套：GM2 待跑。
 - PATCH：`scripts/yolo_alt_cells.py` 备选表去空格（`drop_empty_cells`）、大字格界按连通体归属挪开（`snap_big_bounds`），`fix --only-empty-snap`；脉经第 2 册第四版表。只改脚本，不动 Step、无指纹变化。
 - MINOR（11-29，CV3，CV0 批、CV4 对过接口；缺省关，指纹不变：cell_traits／glyph_near／glyph_candidate／glyph_analyzer 四个新哈希登 code_equiv，合成页逐字节同，真书包补跑待 CV0）：第三步 3b／3c／3d／收尾支持**备选切法列**（row_segment `alt_cut`）：各步参数 `alt_columns: bool=False`（只在开时进参数 dump），`PageNear`／`PageCand`／`PageTraits`／`PageFinal` 加 `alt_columns`（空不落盘）与 `with_alt`，格 id 与主切法同号同 id、字块走备选键；`products/alt_view` 的 `ALT_OWN_KINDS` 登记这四种，备选列读口有备选版就走 `with_alt`（没开的书仍原样）；收尾的备选版要前面各开着的步 `alt_columns` 都开，缺一整页不出备选版。起因：脉经 2 册备选格只有 3a，幾 读成 饑 没有 3c 候选可救。3e `glyph_vis` 暂无备选版。`doc/3-识字/步骤与产物.md` 重生成。manager 全套：GM2 待跑。
 
