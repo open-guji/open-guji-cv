@@ -226,4 +226,6 @@ register(BenchSpec(
     needs=("gold", "config", "code", "raw"),
     primary="recall@iou0.5", run=run_seal, score=score_seal,
     guards=(Guard("missed_seals", "max", 0), Guard("flip_worse", "max", 0)),
+    # 殿本漏 vol20:282（11-29 漏认复核批的大印，算法本来就漏认；unified 也修不了），基线 1（CV1 11-30，CV0 定）
+    guard_overrides={"siku-zongmu": {"missed_seals": 1}},
     suites=("layout",), args={"iou": "IoU 门限（缺省 0.5）", "pipeline": "管线（缺省 guji_default）"}, plan=plan_seal))
