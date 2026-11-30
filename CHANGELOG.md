@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（ink_trim 开着才有的行为变化，缺省关、code_equiv 登记；CV2 11-30）：`cell_shrink.ink_trim` 加 `flat_ratio`（0.25）扁条字不收短边——贴墨后「一」高 16→12px 低于 `seg_box_check` frame_line 阈，朱楓林集 1 册 5 格被退回待审；收框后宽高改按收掉的像素减（原来用页上外接框差，斜列会把格算高、误触 tall）。整册扫 seg_box 新增：朱楓林集 5→0、史記 42 册 1→0、汉书 02 册 7→5（剩 3 格本就是坏切分、2 格「三人」小字对）。
 - PATCH（缺省关、code_equiv 登记，指纹不变；CV2 11-30）：row_segment 字间判官两个扩展 `boundary_net_mixed`（带雙行小注列的正文段也重排）、`boundary_net_swap`（换格：去一条判官低分线、在高格里补一条，格数不变）；只在开了 `boundary_net` 的书生效。
 
 ## [0.10.1] - 2026-11-29
