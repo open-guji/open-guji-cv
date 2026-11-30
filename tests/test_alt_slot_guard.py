@@ -22,12 +22,26 @@ def _page(main_cells, alt_cells, col=10):
     return NS(columns=[NS(col=col, cells=main_cells)], alt_columns=[NS(col=col, cells=alt_cells)])
 
 
-def test_shifted_column_flagged():
-    # 主切法把一个大字劈成两格（slot 3、4），备选一格（slot 3）后面整列 slot 少一：同位置格号错位
-    main = [_cell(1, None, 0, 100), _cell(2, None, 100, 200), _cell(3, None, 200, 250), _cell(4, None, 250, 300),
-            _cell(5, None, 300, 400)]
-    alt = [_cell(1, None, 0, 100), _cell(2, None, 100, 200), _cell(3, None, 200, 300), _cell(4, None, 300, 400)]
+def _col(n, top=0, h=100):
+    return [_cell(i + 1, None, top + i * h, top + (i + 1) * h) for i in range(n)]
+
+
+def test_extra_head_cell_flagged():
+    # 2:23:10：备选顶上多一格（版框上沿的墨，0–101），后面格框与主切法重合、格号整体大 1
+    main = _col(20, top=100)
+    alt = [_cell(1, None, 0, 101)] + [_cell(i + 2, None, 100 + i * 100, 200 + i * 100) for i in range(20)]
     assert shifted_alt_cols(_page(main, alt), {10}) == {10}
+    assert shifted_alt_cols(_page(main, alt), {10}, shift_min=25) == set()
+
+
+def test_negative_offset_and_small_shift_not_flagged():
+    main = _col(20)
+    # 备选少切头部三格、格号从 1 起：偏小，不拦（读得通顺的 6:7 一类）
+    alt_neg = [_cell(i + 1, None, 300 + i * 100, 400 + i * 100) for i in range(17)]
+    assert shifted_alt_cols(_page(main, alt_neg), {10}) == set()
+    # 只有尾部多一格：偏移格数不到 ALT_SHIFT_MIN，不拦
+    alt_small = _col(19) + [_cell(21, None, 1900, 2000)]
+    assert shifted_alt_cols(_page(main, alt_small), {10}) == set()
 
 
 def test_note_pair_same_slot_not_flagged():
