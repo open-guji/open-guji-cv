@@ -1,8 +1,9 @@
 """PUA 码表共享层的钉住与读取（读取侧；写入在 guji-manager `ops/pua_table.py`，两边布局约定一致）。
 
-中心库只读工作区 `pua-wyg`（四库文渊阁本 PUA 码表），按版本出：`config/pua-wyg/v<N>/{pua_table.jsonl,manifest.json}`。
+中心库只读工作区（四库文渊阁本 PUA 码表），按版本出：`config/<工作区>/v<N>/{pua_table.jsonl,manifest.json}`。
+工作区按版本分（GM2 规则，2026-11-29）：v1 在 `pua-wyg`（已推、只读不动）；v2 起在 `pua-wenyuange`（组名改拼音全拼）。见 `pua_ws()`。
 书在 `book_defaults.yaml`（或册 yaml）写 `pua_table_pin: N`（或 `v<N>`）→ 读共享层 `v<N>`；**没钉**仍读本书
-`config/pua/pua_table.jsonl`（向后兼容）。副本由 `guji db pull` 拉到 `borrowed_root('pua-wyg')`；钉了而副本缺／sha 不符就报错，
+`config/pua/pua_table.jsonl`（向后兼容）。副本由 `guji db pull` 拉到 `borrowed_root(pua_ws(N))`；钉了而副本缺／sha 不符就报错，
 不悄悄读空表。码表内容经 `digest`（清单里的 sha256）进 seed_admit 的指纹（`SeedAdmitParams.pua_table_digest`）。
 """
 from __future__ import annotations
@@ -12,8 +13,9 @@ import json
 import re
 from pathlib import Path
 
-PUA_WS = "pua-wyg"
-PUA_DIR = "config/pua-wyg"
+PUA_WS = "pua-wyg"                 # v1 的工作区（旧名，冻结）
+PUA_WS_V2 = "pua-wenyuange"        # v2 起的工作区
+PUA_DIR = "config/pua-wyg"         # 兼容旧引用：v1 的目录
 TABLE_FILE = "pua_table.jsonl"
 MANIFEST_FILE = "manifest.json"
 _PIN_RE = re.compile(r"^v?(\d+)$", re.IGNORECASE)
@@ -29,11 +31,23 @@ def parse_pin(v) -> int | None:
     return int(m.group(1))
 
 
+def pua_ws(pin: int) -> str:
+    """钉的版本在哪个共享层工作区：v1 → `pua-wyg`，v2 起 → `pua-wenyuange`。"""
+    if int(pin) < 1:
+        raise ValueError(f"pua_table_pin 要 ≥1，收到 {pin!r}")
+    return PUA_WS if int(pin) == 1 else PUA_WS_V2
+
+
+def pua_dir(pin: int) -> str:
+    """工作区里的码表目录（`config/<工作区>`）。"""
+    return f"config/{pua_ws(pin)}"
+
+
 def version_dir(pin: int, root: Path | None = None) -> Path:
     if root is None:
         from .workspace import active_branch, borrowed_root
-        root = borrowed_root(PUA_WS, active_branch())
-    return Path(root) / PUA_DIR / f"v{pin}"
+        root = borrowed_root(pua_ws(pin), active_branch())
+    return Path(root) / pua_dir(pin) / f"v{pin}"
 
 
 def _manifest(pin: int, root: Path | None = None) -> dict:
