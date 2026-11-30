@@ -23,6 +23,8 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "WorkerSource": ("datastore.client", "WorkerSource"),
     # groups（pipeline）
     "groups_of": ("groups.registry", "groups_of"),
+    # 按文意判的字组（Sheldon 11-30）：{组 id: (字, …)}，manager 出人工页缺省跳过、改走 LLM 判
+    "wenyi_groups": ("groups.wenyi", "groups"),
     # 待审原因码表（manager pending-stats，2026-11-03）
     # opinions（P2 搬去 manager，2026-11-02）
     "data_home": ("core.workspace", "data_home"),
