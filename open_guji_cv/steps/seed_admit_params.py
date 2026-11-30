@@ -870,9 +870,9 @@ class SeedAdmitParams(BaseModel):
     主切法劈成「貝丁口」，备选两字整格，待审 4→3、背书 2→3；卷一只多换这一列、卷二不变。"""
     alt_slot_guard: bool = False
     """`align_ref.alt_select="admit"` 备选列格号错位护栏（书级，缺省关、关时不进参数 dump；CV4 2026-11-30，脉经 2:23:10 类，CV2 报）：
-    备选列的格与主切法的格按页内 y 位置配对，同一物理位置上备选格号（slot，不看 a/b）不在配到的主切法格号里，这一列不进候选（留主切法，
-    不挑备选）。起因：备选多出／少了一格时整列格 id 错一格，match_ref 照样放行，39 格静默错放。主切法一格、备选并排 a/b 小注（同 slot）
-    的对列不拦（`seed_admit_altcut.shifted_alt_cols`）。"""
+    备选列的格与主切法的格按页内 y 位置配对，备选格号（slot，不看 a/b）比配到的主切法格号偏大的格 ≥10 个、且错位从列头（格号 ≤2）开始，
+    这一列不进候选（留主切法，不挑备选）。起因：备选列头多出一格（版框上沿墨）时整列格 id 错一格，match_ref 照样放行，39 格静默错放。
+    主切法一格、备选并排 a/b 小注（同 slot）、备选少切头部格、列中段才开始的局部错位（备选劈字／并字）都不拦（`seed_admit_altcut.shifted_alt_cols`）。"""
     alt_inherit_rare: bool = False
     """`align_ref.alt_select="admit"` 备选那遍读 5-b 生僻字候选（书级，缺省关、关时不进参数 dump；CV4 2026-11-29，脉经 2:25:4）：
     备选列的格框与主切法同号格一维 IoU ≥ `alt_inherit_iou` 时，这一格继承主切法的 5-b 记录（rare_ref、symbol_review 等读口照读），
