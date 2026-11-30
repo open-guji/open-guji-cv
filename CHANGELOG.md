@@ -5,7 +5,7 @@
 
 ## [未发版]
 
-## [0.10.7] - 测试中
+## [0.10.7] - 2026-11-30
 
 - PATCH（只改评测，不进任何 Step 指纹；GM2 11-30，CV0 定）：bench 读金标时册名归一——新增 `BenchCtx.vol_of_gold`／`gold_rows`（`eval.bench.vol_mapper`：字面 > 册 yaml `aliases` > 册序数值），layout_legacy（page-type、bottom-border、unsupported-layout、page-geometry）、layout（layout、page-survey、seal-box）、cut_parts（cut-2e-frame／ink、cut-2b-band、cut-lattice）全部经它认册（rc 线没有 cut-2e-denoise）。殿本 vol01→01 改名后金标仍写 vol02，manager 给 vols=02，原来精确比 0 行、报「金标页都没有原图：[]」failed（#18723）。layout_legacy 一行点名册都没取到时报 `no_gold`（manager 护栏对有金标却 no_gold 照样按不过）。
 
