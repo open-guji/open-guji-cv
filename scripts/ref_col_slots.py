@@ -217,16 +217,41 @@ def build(pack: Path, ref: str, vol: str, pages: list[int] | None = None):
     return rows, report
 
 
+def header(pack: Path, ref_path: Path, vol: str, version: str, pack_label: str | None = None) -> dict:
+    """表头（表的首行）：版本号＋来源。row_segment 开 `col_slots` 时查这一行，缺了拒跑。"""
+    import hashlib
+    from datetime import date
+
+    from open_guji_cv.core.cv_version import describe
+    __version__ = describe()[0] or "unknown"
+    label = pack_label
+    if not label:
+        meta = pack / ".pack.json"
+        label = json.loads(meta.read_text(encoding="utf-8")).get("label") if meta.exists() else None
+    if not label:
+        raise SystemExit("产物包没有 .pack.json 的 label，用 --pack-label 写明这张表是从哪个包出的")
+    if not str(version).strip():
+        raise SystemExit("--table-version 不能为空")
+    return {"_table": "col_slots", "version": str(version).strip(), "for_vol": vol,
+            "source": {"pack_label": label, "cv_version": __version__,
+                       "ref_sha256": hashlib.sha256(ref_path.read_bytes()).hexdigest(), "ref_name": ref_path.name},
+            "generated": date.today().isoformat()}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--pack", required=True, help="上一遍的产物包册目录（含 row_segment/、glyph_match/）")
     ap.add_argument("--ref", required=True, help="参校本纯文本（# 开头的行是注释）")
     ap.add_argument("--vol", required=True, help="册名（表行的 vol）")
     ap.add_argument("--out", required=True, help="表（jsonl）")
+    ap.add_argument("--table-version", required=True,
+                    help="表的版本号（写进表头；换了产物包、cv 版本或参校本就要出新版本号）")
+    ap.add_argument("--pack-label", help="产物包 label（缺省读 <pack>/.pack.json 的 label）")
     ap.add_argument("--report", help="逐列对位明细（tsv，只列格数与参校字数不等的列）")
     a = ap.parse_args()
     rows, report = build(Path(a.pack), load_ref(Path(a.ref)), a.vol)
-    Path(a.out).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    head = header(Path(a.pack), Path(a.ref), a.vol, a.table_version, a.pack_label)
+    Path(a.out).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in [head, *rows]), encoding="utf-8")
     if a.report:
         Path(a.report).write_text("page\tcol\tn\twhy\tops\n" + "".join("\t".join(map(str, r)) + "\n" for r in report),
                                   encoding="utf-8")
