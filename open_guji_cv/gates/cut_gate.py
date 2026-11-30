@@ -107,6 +107,10 @@ class CutGateParams(BaseModel):
     #: 那是双线里的细内线（墨 0.24），探针认不出，旧切点切在细线里侧反而对。`band` 仍是旧算法的值（`column_band.side_cut`
     #: 只多抹切点以外），本项照旧比 `band` 与探针。
     cut_inward_max_px: float = 10.0
+    #: `cut_too_inward` 的探针认双线版框（文武边）的细内线（2026-11-30，CV2；QTW 报全唐文 031–060 现包 154 列被拒、抽 20 列真错 0，
+    #: 几乎全是贴版框的第 1 列右侧、第 9 列左侧）：探针切点落在粗外框与细内线之间，实际切点在细内线里侧，被算成「靠里 30–40px」。
+    #: 开着时探针切点之后若紧跟一条窄墨脊（宽 ≤ 6% 列宽、整列高度上其后有全空的谷）就把探针挪到脊后再比。false＝旧行为。
+    cut_inward_inner_rule: bool = True
     cut_probe_margin: int = 60
     #: **写本书级旗档阈值**（2026-11-29，CV2，四期 P4；缺省全关，关时不进参数 dump、产物逐字节不变）。
     #: 写本笔画粘连多，`cut_touching`（R2s）／`cut_improvable`（R2）几乎每列都有：史記 cut-gate 310 列旗档误报 84.7%，
@@ -170,6 +174,8 @@ class CutGateParams(BaseModel):
             if not self.judge_net:
                 d.pop("judge_net", None)
                 d.pop("judge_min", None)
+            if self.cut_inward_inner_rule:
+                d.pop("cut_inward_inner_rule", None)     # 缺省开：开着不进 dump（参数指纹同加参数前），写 false 才进
             if self.foreign_hold_nb == 0.3:
                 d.pop("foreign_hold_nb", None)
             if not self.foreign_ink:
@@ -310,6 +316,9 @@ class CutGateStep(Step):
                 pts = (side_cut_points(raw, c.border_top_in_column, c.border_bottom_in_column, p.ink_threshold,
                                        p.cut_probe_margin) if raw is not None else None)
                 if pts is not None:
+                    if p.cut_inward_inner_rule:
+                        pts = inner_rule_points(raw, pts, c.border_top_in_column, c.border_bottom_in_column,
+                                                p.ink_threshold, p.cut_probe_margin)
                     d_l, d_r = c.band[0] - pts[0], pts[1] - c.band[1]
                     if max(d_l, d_r) > p.cut_inward_max_px:
                         side = "左" if d_l >= d_r else "右"
@@ -371,6 +380,44 @@ class CutGateStep(Step):
             else:
                 _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），字框外来墨旗不加", page)
         return out
+
+
+#: 细内线判据：脊的墨占比至少这么多才算线（网点图里细线是点状的，全唐文 053 p148c9 峰值 0.26）
+INNER_RULE_PEAK = 0.05
+#: 脊最宽占列宽这么多（再宽就是字了）；脊后要有这么多像素的全空谷（整列高度上所有字在同一 x 都留空，只有线后才会）
+INNER_RULE_W = 0.06
+INNER_RULE_GAP = 4
+#: 探针切点之后这么宽（列宽比例）以内找脊
+INNER_RULE_REACH = 0.2
+INNER_RULE_LOW = 0.01
+
+
+def inner_rule_points(raw, pts, top: float, bottom: float, ink_threshold: int = 128, row_margin: int = 60,
+                      inset: int = 2) -> tuple[int, int]:
+    """`side_cut_points` 的探针切点 → 认了细内线之后的探针切点（没有细内线的一侧原样返回）。
+
+    投影口径同探针（上下边框之间、各留 `row_margin` 行）。从探针切点往里：先是空的，然后一条窄脊（峰 ≥ `INNER_RULE_PEAK`、
+    宽 ≤ `INNER_RULE_W`×列宽），脊后连着 ≥ `INNER_RULE_GAP` 像素墨占比 ≤ `INNER_RULE_LOW` → 这是版框的细内线，切点挪到脊后。
+    """
+    h, w = raw.shape[:2]
+    y0, y1 = int(max(0, top)) + row_margin, int(min(h, bottom)) - row_margin
+    if y1 - y0 < 200:
+        return pts
+    prof = (raw[y0:y1] < ink_threshold).mean(axis=0)
+    out = []
+    for side, x in (("L", pts[0]), ("R", w - pts[1])):       # x：从该侧边缘数起的探针切点
+        q = prof if side == "L" else prof[::-1]
+        lim = min(len(q), x + int(INNER_RULE_REACH * w))
+        i = x
+        while i < lim and q[i] <= INNER_RULE_LOW:
+            i += 1
+        j = i
+        while j < lim and q[j] > INNER_RULE_LOW:
+            j += 1
+        ok = (i < lim and j < lim and j - i <= max(8, int(INNER_RULE_W * w)) and float(q[i:j].max()) >= INNER_RULE_PEAK
+              and j + INNER_RULE_GAP <= len(q) and float(q[j:j + INNER_RULE_GAP].max()) <= INNER_RULE_LOW)
+        out.append(j + inset if ok else x)
+    return out[0], w - out[1]
 
 
 def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
