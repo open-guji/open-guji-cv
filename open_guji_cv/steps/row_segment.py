@@ -1160,8 +1160,9 @@ class RowSegmentParams(BaseModel):
     #: 「字闕」，整段小注少一格）。书级；0＝关（缺省，不进参数哈希）。
     jiazhu_edge_trim: float = 0.0
     #: **雙行小注段摘左右结构大字**（2026-11-30 CV2，脉经第 2 册，`jiazhu_split.whole_char_cells`）：段里两半各自从格顶通到格底、
-    #: 中段没有横向白带的格是左右结构的正文大字（鹹、指、刺、脉），不是并排两小字，从段里摘掉按整格切。书级；False＝关（缺省，不进参数哈希）。
-    jiazhu_pair_check: bool = False
+    #: 中段没有横向白带的格是左右结构的正文大字（鹹、指、刺、脉），不是并排两小字，从段里摘掉按整格切。2026-11-30 起缺省开（CV2 切字开关盘点）；
+    #: 书层写 false 关（关时不进参数哈希）；套书 `segment_column` 没这个参数时缺省开当关，书层显式写 true 才报错。
+    jiazhu_pair_check: bool = True
     #: **空栏列出空格网**（2026-11-30 CV2，CV0 定做通用修法；脉经第 1 册 p8 空栏页）：弹性 DP 无解、而列图内容窗里没有字墨
     #: （最大连通墨 < `BLANK_COL_MAX_CC`×ref_w²、墨总量 < `BLANK_COL_MAX_INK`×ref_w²）的列，不报「弹性 DP 无解」，按版框上下
     #: 等分 n 格、全记空，列旗 `blank_column`。空栏页（只有界行、无字）页级字距是瞎估的（p8 估 70，真值≈158），DP 必然无解。
@@ -1169,8 +1170,8 @@ class RowSegmentParams(BaseModel):
     #: 不进参数哈希（不过期）；书层显式写 true 才进哈希——有空栏列要重切的册写 true 让它过期。
     blank_column_grid: bool = True
     #: **切点修整串一键开**（2026-11-18 A22 统一优化 U2）：史記 r76–r80 定下、脉经照抄的五个切点开关一组开，
-    #: 没单写的项取 `CUT_REPAIR` 里的值（单写了的照单写的）。书配置只写 `cut_repair: true` 一行。缺省关（不进参数哈希）。
-    cut_repair: bool = False
+    #: 没单写的项取 `CUT_REPAIR` 里的值（单写了的照单写的）。2026-11-30 起缺省开（CV2 切字开关盘点）；书层写 false 关，开关本身不进参数哈希（展开的各项进）。
+    cut_repair: bool = True
     #: 原 `seal_gap_slots_empty`、`seal_inkcut`（大印下表中间空格位记空、剔印泥再切）两个书级开关 2026-11-10 搬进书级代码：
     #: 缺省实现 `impl/keben/seal_ink`（不做），史記书仓 `code/seal_ink.py` 覆盖。见 `_RETIRED`。
     #: **备选切法**（2026-11-03，史記文淵閣本第 7 轮，设计稿 https://claude.ai/artifact/NVqgK8BS2GietVShFnoqUU）：
@@ -1273,6 +1274,7 @@ class RowSegmentParams(BaseModel):
         """缺省关的开关不进 dump（同 `border_detect`）：没开的书 `params_hash` 与加这些字段之前（v0.4.5）逐位相同，
         冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）。开着时照常进指纹。"""
         d = handler(self)
+        hashing = bool((info.context or {}).get("hash"))
         if isinstance(d, dict):
             if self.straddle_merge is None:
                 d.pop("straddle_merge", None)
@@ -1359,7 +1361,7 @@ class RowSegmentParams(BaseModel):
                 d.pop("jiazhu_span_t", None)
             if not self.jiazhu_edge_trim:
                 d.pop("jiazhu_edge_trim", None)
-            if not self.jiazhu_pair_check:
+            if not self.jiazhu_pair_check and hashing:
                 d.pop("jiazhu_pair_check", None)
             if "blank_column_grid" not in self.model_fields_set or not self.blank_column_grid:
                 # 缺省开（11-30 CV0）只在弹性 DP 无解的空栏列起作用：没写这个键的书、书层写 false 的书，指纹都与缺省关时相同，
@@ -1367,7 +1369,8 @@ class RowSegmentParams(BaseModel):
                 # 写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
                 if self.blank_column_grid or (info.context or {}).get("hash"):
                     d.pop("blank_column_grid", None)
-            d.pop("cut_repair", None)          # 展开后的各项照常进 dump，开关本身不进（同值的老写法指纹一致）
+            if self.cut_repair or hashing:
+                d.pop("cut_repair", None)      # 展开后的各项照常进 dump，开关本身不进（同值的老写法指纹一致）；写 false 的普通 dump 留着，重建时不落回缺省开
             if self.page_map == "off":
                 d.pop("page_map", None)
                 d.pop("page_map_fingerprint", None)
@@ -1501,6 +1504,12 @@ class RowSegmentStep(Step):
                              f"（本册套书的 {RB.__name__}.segment_column 没有这个参数）")
         if p.snap_cut and "snap_cut" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.snap_cut：本册套书的 {RB.__name__}.segment_column 没有这个参数")
+        # 缺省开的 cut_repair（11-30）展开的项：套书 segment_column 没这个参数、书层也没显式写（cut_repair 或该项本身）时当关，不报错
+        _sig = inspect.signature(segment_column).parameters
+        _lax = {k_ for k_ in CUT_REPAIR if k_ not in _sig and "cut_repair" not in p.model_fields_set
+                and k_ not in p.model_fields_set}
+        if _lax:
+            p = p.model_copy(update={k_: type(getattr(p, k_))() for k_ in _lax})
         if p.cut_gap_guard and "cut_gap_guard" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.cut_gap_guard：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.cut_free_seam and "cut_free_seam" not in inspect.signature(segment_column).parameters:
@@ -1511,7 +1520,8 @@ class RowSegmentStep(Step):
             raise ValueError(f"row_segment.jiazhu_span_t：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_edge_trim and "jiazhu_edge_trim" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.jiazhu_edge_trim：本册套书的 {RB.__name__}.segment_column 没有这个参数")
-        if p.jiazhu_pair_check and "jiazhu_pair_check" not in inspect.signature(segment_column).parameters:
+        jiazhu_pair_check = p.jiazhu_pair_check and "jiazhu_pair_check" in inspect.signature(segment_column).parameters
+        if p.jiazhu_pair_check and not jiazhu_pair_check and "jiazhu_pair_check" in p.model_fields_set:
             raise ValueError(f"row_segment.jiazhu_pair_check：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel"):
             if getattr(p, k_) and k_ not in inspect.signature(segment_column).parameters:
@@ -1698,7 +1708,7 @@ class RowSegmentStep(Step):
                     **({"jiazhu_cc_min": p.jiazhu_cc_min} if p.jiazhu_cc_min != 500 else {}),
                     **({"jiazhu_span_t": p.jiazhu_span_t} if p.jiazhu_span_t != 0.75 else {}),
                     **({"jiazhu_edge_trim": p.jiazhu_edge_trim} if p.jiazhu_edge_trim else {}),
-                    **({"jiazhu_pair_check": True} if p.jiazhu_pair_check else {}),
+                    **({"jiazhu_pair_check": True} if jiazhu_pair_check else {}),
                     **({} if slot_override is None or slot_override.uniform
                        else {"lam": NONUNIFORM_LAM}))
                 if res is not None and not final:

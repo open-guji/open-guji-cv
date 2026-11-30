@@ -34,5 +34,6 @@ def test_big_solid_block_left_to_other_gates():
 
 
 def test_switch_off_not_in_dump():
-    assert "ink_blob_empty" not in CellShrinkParams().model_dump()
+    assert "ink_blob_empty" not in CellShrinkParams(ink_blob_empty=False).model_dump(context={"hash": True})   # 关＝改缺省前指纹
+    assert CellShrinkParams().ink_blob_empty is True                                   # 11-30 起缺省开
     assert CellShrinkParams(ink_blob_empty=True).model_dump()["ink_blob_empty"] is True
