@@ -671,6 +671,7 @@ END_FRINGE_COV = 0.5      # 线行往字那边连着的毛边行（墨占列宽 
 END_BLANK_COV = 0.02      # 字与线之间的空行
 END_TOUCH_EXT = 2         # 字脚压到线上：框下沿到线沿再进这么多行（人画框的口径）
 END_CLIP_MIN = 3          # 框越过字与线之间的空行这么多像素以上才收（1–2px 是贴线框，不动）
+END_CLIP_LOOSE = 0.001    # 要收掉的那截（空行到线之间、原框宽里）墨像素 ≥ 格高² 的这个比例就不收：框里罩着离群的墨（史記 42:99:2「年」头上那一点，金标算进框）
 END_LINE_MIN_ROWS = 3      # 线至少这么多行连着（≥0.5 列宽的行算连着）
 END_REACH = 0.45           # 从字身端往外找线，最远这么多格高（列尾）
 END_REACH_HEAD = 0.6       # 列首：上内框线磨没了的页，要找到外框（殿本 85:8 内线只剩几点）
@@ -723,6 +724,23 @@ def _end_grow_x(mask, ry0: int, rx0: int, y_from, y_to, bx0: float, bx1: float, 
     if xs.size == 0:
         return bx0, bx1
     return min(bx0, float(rx0 + xs.min())), max(bx1, float(rx0 + xs.max()))
+
+
+def _end_loose_ink(ink_cols: np.ndarray, y0: int, y1: int, x0: float, x1: float, cx0: int, line: int, tail: bool) -> int:
+    """`ink_cols` 第 y0..y1-1 行、原图 x0..x1 那段（空行与线之间要收掉的那截）里离群的墨像素数：
+    碰到这截靠线那一沿、或离线沿 `END_DOT_LINE_GAP` 行以内的连通块是线的毛边／框渣，不算。"""
+    import cv2
+    if y1 <= y0:
+        return 0
+    lo, hi = max(0, int(x0) - cx0), max(0, int(x1) - cx0 + 1)
+    band = ink_cols[max(0, y0):y1, lo:hi].astype(np.uint8)
+    if not band.any():
+        return 0
+    n, _, st, _ = cv2.connectedComponentsWithStats(band, connectivity=8)
+    by, h = max(0, y0), band.shape[0]
+    near = (lambda y, bh: y + bh >= h or by + y + bh - 1 >= line - 1 - END_DOT_LINE_GAP) if tail else \
+        (lambda y, bh: y <= 0 or by + y <= line + 1 + END_DOT_LINE_GAP)
+    return int(sum(a for _, y, _, bh, a in st[1:] if not near(y, bh)))
 
 
 def refit_end_box(gray: np.ndarray, quad_tr, box_tr, end: str, period: float, pad: int):
@@ -803,7 +821,8 @@ def refit_end_box(gray: np.ndarray, quad_tr, box_tr, end: str, period: float, pa
             why.append("feet")
         else:
             gap = next((y for y in range(oy1 + 1, line) if cov[y] <= END_BLANK_COV), None)
-            ny1 = gap if gap is not None and by1 - gap >= END_CLIP_MIN else by1
+            near = gap is None or _end_loose_ink(ink_cols, gap + 1, min(int(by1), line - 1) + 1, bx0, bx1, cx0, line, True) < END_CLIP_LOOSE * period * period
+            ny1 = gap if near and gap is not None and by1 - gap >= END_CLIP_MIN else by1
             if ny1 < by1:
                 why.append("clip")
         new = (*_end_grow_x(mask, ry0, rx0, oy1 + 1, None, bx0, bx1, grew), ny1)
@@ -815,7 +834,8 @@ def refit_end_box(gray: np.ndarray, quad_tr, box_tr, end: str, period: float, pa
             why.append("head")
         else:
             gap = next((y for y in range(oy0 - 1, line, -1) if cov[y] <= END_BLANK_COV), None)
-            ny0 = gap if gap is not None and gap - by0 >= END_CLIP_MIN else by0
+            near = gap is None or _end_loose_ink(ink_cols, max(int(by0), line + 1), gap, bx0, bx1, cx0, line, False) < END_CLIP_LOOSE * period * period
+            ny0 = gap if near and gap is not None and gap - by0 >= END_CLIP_MIN else by0
             if ny0 > by0:
                 why.append("clip")
         x0n, x1n = _end_grow_x(mask, ry0, rx0, None, oy0 - 1, bx0, bx1, grew)
@@ -854,6 +874,8 @@ def _apply_end_refit(ctx: RunContext, page: int, cells: PageCells, out: list, pa
         for end, r in ends:
             cell = next((c for c in cc.cells if c.slot == r.slot and not c.sub), None)
             if cell is None or not cell.quad_page or cell.raised or (end == "head" and (r.slot or 0) < 1):
+                continue
+            if "seal_region" in r.flags:     # 印章压着的格：印文碎点会被当成字头的点（史記 42:2:6「唐」）
                 continue
             if gray is None:
                 gray = ctx.raw_page(page)

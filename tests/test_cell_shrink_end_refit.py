@@ -62,3 +62,10 @@ def test_dotted_line_fragments_not_taken():
 def test_switch_off_not_dumped():
     assert "end_frame_refit" not in CellShrinkParams().model_dump()
     assert CellShrinkParams(end_frame_refit=True).model_dump()["end_frame_refit"] is True
+
+
+def test_clip_keeps_loose_ink_in_box():
+    g = _page()
+    g[230:290, 95:105] = 0           # 字底 289
+    g[306:310, 110:115] = 0          # 字与线之间、离线十几行的离群小块（不够点的个头）（史記「年」头上那种）：原框罩着就不收
+    assert refit_end_box(g, QUAD, _tr((80, 222, 120, 312)), "tail", PER, 8) is None
