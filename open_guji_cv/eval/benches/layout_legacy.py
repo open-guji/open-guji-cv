@@ -20,7 +20,7 @@ import os
 from collections import Counter
 from pathlib import Path
 
-from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
+from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register, vol_fn
 
 BOOK = "siku-zongmu"
 INK_THRESHOLD = 128
@@ -49,25 +49,37 @@ def _pagemap(gold: Path) -> dict:
     return json.loads(f.read_text(encoding="utf-8")).get("map", {}) if f.exists() else {}
 
 
-def _gold_pt(gold: Path, vols=None) -> list[dict]:
-    """页型金标（页号已换成现行页号；没有对照表时原样返回，由 manager 取图时按页表报缺）。"""
+def _gold_pt(gold: Path, vols=None, vmap=None) -> list[dict]:
+    """页型金标（页号已换成现行页号；没有对照表时原样返回，由 manager 取图时按页表报缺）。
+    `vmap`（`BenchCtx.vol_of_gold`）给了就按它认册、册名换成 ctx.vols 的写法；不给按 `vols` 字面过滤（plan 用）。"""
     g = json.loads(Path(gold).read_text(encoding="utf-8"))
     mp = _pagemap(gold)
     out = []
     for x in g:
-        if vols and x["book"] not in vols:
+        b = x["book"]
+        if vmap is not None:
+            nb = vmap(b)
+            if nb is None:
+                continue
+        elif vols and b not in vols:
             continue
+        else:
+            nb = b
         if mp:
-            n = mp.get(x["book"], {}).get(str(x["page"]))
+            n = mp.get(b, {}).get(str(x["page"]))          # 对照表按金标册名写
             if n is None:
                 continue
             x = dict(x, page=str(n), old_page=x["page"])
+        if nb != b:
+            x = dict(x, book=nb)
         out.append(x)
     return out
 
 
-def _gold_jsonl(gold: Path, vols=None) -> list[dict]:
+def _gold_jsonl(gold: Path, vols=None, vmap=None) -> list[dict]:
     out = [json.loads(l) for l in Path(gold).read_text(encoding="utf-8").splitlines() if l.strip()]
+    if vmap is not None:
+        return [x if vmap(x["book"]) == x["book"] else dict(x, book=vmap(x["book"])) for x in out if vmap(x["book"]) is not None]
     return [x for x in out if (not vols or x["book"] in vols)]
 
 
@@ -78,7 +90,7 @@ def _plan_of(rows: list[dict]) -> dict:
     return {v: sorted(p) for v, p in out.items()}
 
 
-def _gold_pt_items(gold: Path, book: str, vols=None) -> list[dict]:
+def _gold_pt_items(gold: Path, book: str, vols=None, vmap=None) -> list[dict]:
     """非殿本页型金标（`page-type/items.jsonl`，dataset #164 起）：册别名→真册号，按书取；带原图 sha256 的行留着 sha 备核。"""
     from .layout import PREFIX, vol_of
     pre = PREFIX.get(book)
@@ -91,7 +103,11 @@ def _gold_pt_items(gold: Path, book: str, vols=None) -> list[dict]:
         if pre is None or not a["book"].startswith(pre) or it.get("status", "active") != "active":
             continue
         vol = vol_of(a["book"])
-        if vols and vol not in vols:
+        if vmap is not None:
+            vol = vmap(vol)
+            if vol is None:
+                continue
+        elif vols and vol not in vols:
             continue
         out.append({"book": vol, "page": str(a["page"]), "page_type": it["expected"]["page_type"],
                     "label_origin": it.get("label_origin", "human"), "note": (it.get("input") or {}).get("note"),
@@ -99,10 +115,10 @@ def _gold_pt_items(gold: Path, book: str, vols=None) -> list[dict]:
     return out
 
 
-def _gold_pt_any(gold: Path, book: str, vols=None) -> list[dict]:
+def _gold_pt_any(gold: Path, book: str, vols=None, vmap=None) -> list[dict]:
     if Path(gold).suffix == ".json":                 # 旧格式 expected.json 只有殿本金标
-        return _gold_pt(gold, vols) if book == BOOK else []
-    return _gold_pt_items(gold, book, vols)
+        return _gold_pt(gold, vols, vmap) if book == BOOK else []
+    return _gold_pt_items(gold, book, vols, vmap)
 
 
 def plan_pt(gold, book, vols):
@@ -132,6 +148,12 @@ def _fail(bid: str, ctx: BenchCtx, why: str) -> BenchResult:
     return BenchResult(bid, ctx.book, ctx.vols, {}, "", status="failed", reason=why)
 
 
+def _no_rows(bid: str, ctx: BenchCtx) -> BenchResult:
+    """金标里一行点名册都没取到（不是缺图）：报 no_gold。manager 护栏对「有金标却没跑成」照样按不过算，不会悄悄放过。"""
+    return BenchResult(bid, ctx.book, ctx.vols, {}, "", status="no_gold",
+                       reason=f"金标里没有册 {list(ctx.vols)} 的行（册名对不上？见 BenchCtx.vol_of_gold）")
+
+
 # ───────────────────────── page-type ─────────────────────────
 
 def run_pagetype(ctx: BenchCtx) -> Path:
@@ -158,7 +180,9 @@ def score_pagetype_prod(ctx: BenchCtx, pred: Path) -> BenchResult:
     from ...clustering.page_type import PageTypeLabel
     from ...clustering.pagetype_eval import evaluate
     from ...core.book import load_book
-    rows = _gold_pt_items(ctx.res["gold"], ctx.book, ctx.vols)
+    rows = _gold_pt_items(ctx.res["gold"], ctx.book, ctx.vols, vol_fn(ctx))
+    if not rows:
+        return _no_rows("page-type", ctx)
     gold, got, missing, sha_bad, books, blank_skipped = [], {}, [], [], {}, []
     with _ws(ctx):
         for r in rows:
@@ -204,7 +228,9 @@ def score_pagetype(ctx: BenchCtx, pred: Path) -> BenchResult:
     from ...core.book import load_book
     import dataclasses
     known = {f.name for f in dataclasses.fields(PageTypeLabel)} - {"schema_version"}
-    rows = _gold_pt_any(ctx.res["gold"], ctx.book, ctx.vols)
+    rows = _gold_pt_any(ctx.res["gold"], ctx.book, ctx.vols, vol_fn(ctx))
+    if not rows:
+        return _no_rows("page-type", ctx)
     sha = {f'{r["book"]}/{r["page"]}': r.get("sha256") for r in rows}
     gold = [PageTypeLabel(**{k: v for k, v in r.items() if k in known}) for r in rows]
     got, books, nosrc, sha_bad = {}, {}, [], []
@@ -248,7 +274,10 @@ def score_bottom(ctx: BenchCtx, pred: Path) -> BenchResult:
     rows, items, nosrc, badframe = [], [], [], []
     books: dict = {}
     with _ws(ctx):
-        for it in _gold_jsonl(ctx.res["gold"], ctx.vols):
+        gold_rows = _gold_jsonl(ctx.res["gold"], ctx.vols, vol_fn(ctx))
+        if not gold_rows:
+            return _no_rows("bottom-border", ctx)
+        for it in gold_rows:
             b = books.setdefault(it["book"], load_book(it["book"]))
             if hard_only and it["page"] not in set((getattr(b, "sets", None) or {}).get("bottom_border_hard", [])):
                 continue
@@ -296,7 +325,10 @@ def score_unsupported(ctx: BenchCtx, pred: Path) -> BenchResult:
     store = ProductStore(Path(ctx.res["products"]))
     by_type: dict[str, Counter] = {}
     misfires, missed, items = [], [], []
-    for g in _gold_pt(ctx.res["gold"], ctx.vols):
+    gold_rows = _gold_pt(ctx.res["gold"], ctx.vols, vol_fn(ctx))
+    if not gold_rows:
+        return _no_rows("unsupported-layout", ctx)
+    for g in gold_rows:
         book, pg, pt = g["book"], int(g["page"]), g["page_type"]
         cells = store.read(book, "row_segment", page_key(pg), "cells")
         c = by_type.setdefault(pt, Counter())
@@ -335,14 +367,18 @@ def score_geometry(ctx: BenchCtx, pred: Path) -> BenchResult:
     from ...core.spec import page_key
     from ...products.store import ProductStore
     from ...steps._warpmap import ColumnMapper
+    import dataclasses
     import open_guji_cv.steps  # noqa: F401
     store = ProductStore(Path(ctx.res["products"]))
     pairs, skipped = [], []
     with _ws(ctx):
         for f in sorted(Path(ctx.res["gold"]).glob("samples_current/*.json")):
             g = PageGeometry.load(f)
-            if ctx.vols and g.book not in ctx.vols:
+            nb = vol_fn(ctx)(g.book)
+            if nb is None:
                 continue
+            if nb != g.book:
+                g = dataclasses.replace(g, book=nb)
             if g.coordinate_frame != "raw_page_px@top-left":
                 skipped.append(f"{g.book}:{g.page} 金标不在原图帧")
                 continue
