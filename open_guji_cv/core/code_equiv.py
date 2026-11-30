@@ -3449,6 +3449,14 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence="书级开关 big_seal（缺省 False，五个 big_seal* 键缺省不进参数 dump）：detect_seals 默认参数在史記 02／05／40 三册 265 页"
                    "（首叶大印、卷末大印、普通页，隔页抽样＋末 3 页）上与 HEAD 版逐页输出相同，SealDetectParams 默认 dump 与 stain_pages 开 dump 相同；"
                    "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无殿本产物包），请 CV0 审时用殿本页补跑 check；CV1 2026-11-29"),
+    Equiv(module="open_guji_cv.steps.seal_detect",
+          new="bf9942fb2911c68e87d149eec63474f507e5413c50b5eb768b0f63125f77c361",
+          old="1065f4aa42e598b0e03624dff6c3addeb94661374a126c0eb84201f83ac3e1e8",
+          evidence="新书级开关 unified（缺省 False，不进参数 dump；big_seal* 五键改读了不用、不进 dump，缺省 dump 与旧版相同）：关着时 detect_seals 在 "
+                   "殿本 01、04 册全部 422 页（带产物版框）、汉书 01/02/06/26 册各随机 50 页共 200 页、史記 100 页（40 方人核框页＋6 册各 12 页随机）、"
+                   "全唐文 83 页（撤 cover 的 61 页＋4 册各 5 页随机）、脈經 01/05 册 68 页，共 873 页，与 origin/dev(HEAD) 版逐页输出（Seal.model_dump）"
+                   "相同，SealDetectParams 缺省 dump 相同；另殿本 04/20/35/01/21/46/75 七册 1484 页开 unified 也与旧版逐页相同（旧路径已认出的 crisp 不动）。"
+                   "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包）；CV1 2026-11-30，脚本思路见 ai-team domain/CV/A21/印章统一算法-分块设计-2026-11-30.md"),
     Equiv(module="open_guji_cv.steps.cell_shrink",
           new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
           old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",

@@ -223,17 +223,51 @@ def _big_seal_page(w: int, left: int, top: int) -> np.ndarray:
     return img
 
 
-def test_big_seal_template_switch_default_off_and_finds_solid_outline_seal():
-    """`big_seal`：实线大印（史記卷末、汉书卷首）多尺度模板检出；缺省关、四个键都不进 dump（殿本参数哈希不变）。"""
+def test_unified_switch_finds_solid_outline_big_seal_default_off():
+    """统一检出 `unified`（缺省关）：实线大印（史記卷末、汉书卷首）多尺度模板检出；大印是 stain、不带 template
+    （下游 row_segment／2e 靠「有没有模板」分大小印）；不在页顶一条的不认。"""
+    from open_guji_cv.steps import seal_detect as sd
     img = _big_seal_page(int(W * 0.33), 700, 90)
-    assert not [x for x in detect_seals(img, SealDetectParams()) if x.kind == "stain"]   # 缺省不认（殿本小印模板可能顺带命中，不管）
-    (seal,) = detect_seals(img, SealDetectParams(big_seal=True))   # 同一方印上的小印命中被大印取代，只剩一方
-    assert seal.kind == "stain" and seal.source == "template" and seal.template
+    orig = sd.crisp_seals
+    try:
+        sd.crisp_seals = lambda *a, **k: []   # 史記、汉书页上殿本小印模板不命中（实测）；合成页上会顺带命中，这里排掉
+        (seal,) = detect_seals(img, SealDetectParams(unified=True))
+        low = detect_seals(_big_seal_page(int(W * 0.33), 700, 900), SealDetectParams(unified=True))
+    finally:
+        sd.crisp_seals = orig
+    assert seal.kind == "stain" and seal.source == "template" and not seal.template
     x0, y0, x1, y1 = (W - seal.bbox[2], seal.bbox[1], W - seal.bbox[0], seal.bbox[3])   # 规范空间 → 左上原点
     assert abs(x0 - 700) < 60 and abs(y0 - 90) < 60 and abs((x1 - x0) - W * 0.33) < 80
-    assert detect_seals(_page(), SealDetectParams(big_seal=True)) == []
-    low = detect_seals(_big_seal_page(int(W * 0.33), 700, 900), SealDetectParams(big_seal=True))
+    assert detect_seals(_page(), SealDetectParams(unified=True)) == []
+    assert not [x for x in detect_seals(img, SealDetectParams()) if x.kind == 'stain' and x.source == 'template']   # 缺省关：不认
     assert not [x for x in low if x.kind == "stain"]   # 不在页顶一条
-    d = SealDetectParams().model_dump()
-    assert not any(k.startswith("big_seal") for k in d)
-    assert SealDetectParams(big_seal=True).model_dump()["big_seal"] is True
+    assert detect_seals(_page(), SealDetectParams(unified=True)) == []
+    assert not [x for x in detect_seals(img, SealDetectParams()) if x.kind == "stain" and x.source == "template"]   # 缺省关：不认
+
+
+def test_legacy_big_seal_keys_are_read_but_ignored():
+    """组配置 wenyuange@4 还写着 `big_seal: true`、五个 `big_seal*` 键：能读、不报错、不影响检出、不进参数 dump。"""
+    img = _big_seal_page(int(W * 0.33), 700, 90)
+    legacy = SealDetectParams(big_seal=True, big_seal_min_score=0.99, big_seal_width=(0.01, 0.02), big_seal_top=0.0)
+    assert detect_seals(img, legacy) == detect_seals(img, SealDetectParams())   # 不开 unified：键不起作用
+    assert SealDetectParams(big_seal=True).model_dump() == SealDetectParams().model_dump()
+    assert "unified" not in SealDetectParams().model_dump()            # 缺省不进参数 dump，所有书 seal_detect 指纹不变
+    assert SealDetectParams(unified=True).model_dump()["unified"] is True
+    assert not any(k.startswith("big_seal") for k in SealDetectParams(big_seal=True).model_dump())
+
+
+def test_big_seal_does_not_replace_a_crisp_seal_the_legacy_templates_already_found():
+    """殿本卷末「乾隆御覽之寶」：旧路径的殿本小印模板已按 crisp＋template 认出，多尺度大印检出不取代它（殿本产物不变）。"""
+    from open_guji_cv.products.kinds.seals import Seal
+    from open_guji_cv.steps import seal_detect as sd
+    img = _big_seal_page(int(W * 0.33), 700, 90)
+    legacy = Seal(kind="crisp", bbox=sd.bbox_tl_to_tr((700, 90, 700 + int(W * 0.33), 90 + int(W * 0.33)), W), score=0.8,
+                  source="template", template="vol04_127.png")
+    orig = sd.crisp_seals
+    try:
+        sd.crisp_seals = lambda *a, **k: [((700, 90, 700 + int(W * 0.33), 90 + int(W * 0.33)), 0.8, "vol04_127.png")]
+        out = detect_seals(img, SealDetectParams(unified=True))
+    finally:
+        sd.crisp_seals = orig
+    assert [(x.kind, x.template) for x in out] == [("crisp", "vol04_127.png")]
+    assert out[0].bbox == legacy.bbox
