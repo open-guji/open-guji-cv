@@ -5,7 +5,7 @@
 
 ## [未发版]
 
-## [0.10.6] - 测试中
+## [0.10.6] - 2026-11-30
 
 - PATCH（测试）：`test_group_pages_picks_most_group_cells_deterministically` 补 `_pinned_pages`（#2257）；摘自 dev 的 patch 线，只摘 #2255、#2257、#2259、#2263、#2264，不摘 #2253、#2260（MINOR）。
 - PATCH（缺省关、code_equiv 已登、指纹不变；CV4 11-30，CV2 报）：`seed_admit.alt_slot_guard`——备选列格号与主切法同一物理位置错位（按 y 配对、比 slot）的列不挑备选。脉经第 2 册 2:23:10、2:10:6 备选表顶格多一格／小注劈格，整列 id 错一格、match_ref 照放，39 格静默错放；书层先开。
