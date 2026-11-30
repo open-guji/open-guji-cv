@@ -646,7 +646,8 @@ def _near_p_map(p, ctx, page: int) -> dict:
     """第三步收尾 `glyph_analyzer` 的组内校准概率：{格 id: {字: p}}，读 `near[组].p`（只取 `group_flow_near_p` 里配了门槛的组，只收 p 不为 None 的字）。
 
     语义固定为「该组自己的 p」，**不读 `cands[].p`**、不按 `p_src` 前缀过滤（CV3 Q8 把 `cands[].p` 换成全格校准概率后这里不受影响；
-    影子期两者同值，产物逐字节同）。没开 `group_flow_near_p` 或没产物 → 空。"""
+    影子期两者同值，产物逐字节同）。
+    注意：`near[组]` 的键是书配置 `glyph_near.groups` 里的组 id，必须与 `group_flow_near_p` 的组 id 一致（殿本现配的 3b 组叫 gong、字组流程组叫 guan，开 near_p 时要把 3b 组改名 guan，或另写别名）。没开 `group_flow_near_p` 或没产物 → 空。"""
     if not p.group_flow_near_p or ctx is None:
         return {}
     pf = _opt(ctx, "glyph_analyzer", page)
