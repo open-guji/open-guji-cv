@@ -817,6 +817,8 @@ _BNET_SWAP_1130 = ('row_segment 在史記 42 册 cut-bench 40 页（--pages 2,3,
 
 _ALT_SLOT_GUARD_1130 = ("seed_admit.alt_slot_guard（CV4 2026-11-30，缺省关；备选列多出一格、格号整体后挪的列不挑备选；新参数关时不进参数 dump）：脉经第2册 cv0.10.5.dev13pg1f2f5a1eadc1-c2-g-224a04-k2-sg035-altv4-shift39 包 5,6,10,21,23,69,75 共 7 页（含被拦列所在页 10:6、21:9、23:10、69:5、75:3）char_decide 与 origin/dev 7070383 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30")
 
+_ALT_SLOT_GUARD_1130B = ("seed_admit.alt_slot_guard 收窄到错位从列头开始（CV4 2026-11-30，缺省关；MJ 看图后）：脉经第2册 cv0.10.5.dev13pg1f2f5a1eadc1-c2-g-224a04-k2-sg035-altv4-shift39 包 10,21,23,69,75 共 5 页 char_decide 与 origin/dev 9e4a25b 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30")
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -3718,6 +3720,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new="687c9314fc33c7eb13e75561f6ae9de6b25b81b77dbcd24d4d4ad127eaea60d7",
           old="7586d369fa7828d84a5ea7cc37632047c5cd26a1a86512d4ab29bbd2da659c58",
           evidence=_ALT_SLOT_GUARD_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="c3b4d1256e1ee9d804450ac50301ee96c7a0aa37fac3099a964272c6648e6a14",
+          old="657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7",
+          evidence=_ALT_SLOT_GUARD_1130B),
+    Equiv(module="open_guji_cv.steps.seed_admit_altcut",
+          new="5740efd161031b60b61fb7627c513ab88e2dd03e8547817c0c207744d3d74af1",
+          old="7586d369fa7828d84a5ea7cc37632047c5cd26a1a86512d4ab29bbd2da659c58",
+          evidence=_ALT_SLOT_GUARD_1130B),
 )
 
 
