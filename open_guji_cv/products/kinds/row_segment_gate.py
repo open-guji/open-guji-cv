@@ -105,7 +105,10 @@ class RowSegmentGateColumn(BaseModel):
     cells_quality: list[CellQuality] = Field(default_factory=list)
     """cut_gate 字框质量模型：最大分 ≥ 0.3 的格。开关关着（缺省）或没有这样的格时不落盘。"""
     quality_sum: float | None = None
-    """本列 `cells_quality` 各格最大分之和（列级判官分）；没算（开关关着）为 None、不落盘。"""
+    """本列 `cells_quality` 各格最大分之和；没算（开关关着）为 None、不落盘。"""
+    col_score: float | None = None
+    """cut_gate 列级判官估的「本列切对」的概率（0–1，按组校准；只用第二步内的特征）。影子键：下游先只读不用。
+    没算（字框质量模型关着、或没有这组的系数表、或本列没有字）为 None、不落盘。"""
 
     @model_serializer(mode="wrap")
     def _drop_empty_foreign(self, handler):
@@ -117,6 +120,8 @@ class RowSegmentGateColumn(BaseModel):
                 d.pop("cells_quality", None)
             if d.get("quality_sum") is None:
                 d.pop("quality_sum", None)
+            if d.get("col_score") is None:
+                d.pop("col_score", None)
         return d
 
 

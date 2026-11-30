@@ -166,13 +166,19 @@ class CutGateParams(BaseModel):
     #: `cell_quality`＝models 目录名（如 `cellq_v1`），空＝关。开了就读 `char_index` 紧框与原图，一页一批过小 CNN
     #: （`gates/cell_quality.py`），每格四个分 foreign／trunc／merge／split。四个分里最大的 ≥ 0.3 的格记进本列
     #: `cells_quality`，列级 `quality_sum`＝这些格最大分之和。旗（不算错）：格级 `cell_quality_low`（最大分 ≥ `quality_flag_min`）、
-    #: 列级 `col_quality_low`（本列 ≥ `quality_flag_min` 的格有两个以上，或有一格 ≥ 0.9）。
+    #: 列级 `col_quality_low`（有列级判官时＝切错概率 ≥ `quality_col_flag`；没有时＝本列 ≥ `quality_flag_min` 的格有两个以上，或有一格 ≥ 0.9）。
+    #: **列级判官**：`quality_calib`＝系数表名（`models/<cell_quality>/col_<名>.json`，按组校准；缺省 `keben` 刻本组，空或没有这份表＝不出），
+    #: 把本列各格的分聚成特征过逻辑回归，落 `col_score`＝「本列切对」的概率（0–1，只用第二步内的特征；影子键，下游先只读不用，
+    #: 与识字、对位的融合归第四步——跨板块接口对齐 2026-11-30 第二节）。
     #: 拦截（CV0 定口径，只拦格本身）：最大分 ≥ `quality_hold_cell` 的格；另本列 ≥ `quality_hold_col_min` 的格有
     #: `quality_hold_col_n` 个以上时拦这些格（0＝不用这条）。拦的格并进 `cells_foreign` 的 `hold`（`char_decide` 只读它）。
     #: 权重 sha（模型表）进参数 dump：权重一换产物就判过期。开着而缺 torch 或权重时报错，不悄悄不算。
-    #: 标定：全唐文 046／050／053／054 人钉 101 个切错列，「一格 ≥0.9」召回 94、只报 2.1% 的列（现行规则旗召回 94、报 13.2%）；
-    #: 脉经 1／2 册「≥0.5 两格以上」召回 40/41、37/39，报 8.6%／10.6% 的列（ai-team domain/CV/A22/字框怀疑分-2026-11-30/字框质量模型.md）。
+    #: 标定（留一组交叉验证，正例＝dataset cut-errors 人钉切错列）：切错概率 ≥0.15（col_score ≤0.85）时，全唐文 046／050／053／054
+    #: 5601 列报 107 列、其中 94 列是人钉错列（召回 94/105）；脉经 1 册 695 列报 51、对 43（召回 43/45）；脉经 2 册 847 列报 70、
+    #: 对 43（召回 43/51）。现行规则旗同样召回要报 742／148／193 列（ai-team domain/CV/A22/字框怀疑分-2026-11-30/字框质量模型.md）。
     cell_quality: str = ""
+    quality_calib: str = "keben"
+    quality_col_flag: float = 0.15
     quality_flag_min: float = 0.5
     quality_hold_cell: float = 0.9
     quality_hold_col_n: int = 0
@@ -201,10 +207,13 @@ class CutGateParams(BaseModel):
             if self.foreign_hold_min_own_h == 0.45:
                 d.pop("foreign_hold_min_own_h", None)
             if not self.cell_quality:
-                for k in ("cell_quality", "quality_flag_min", "quality_hold_cell", "quality_hold_col_n", "quality_hold_col_min"):
+                for k in ("cell_quality", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
+                          "quality_hold_col_n", "quality_hold_col_min"):
                     d.pop(k, None)
             else:
                 d["cell_quality_sha"] = cellq.weight_sha(self.cell_quality)
+                if self.quality_calib:
+                    d["quality_calib_sha"] = cellq.calib_sha(self.cell_quality, self.quality_calib)
             if not self.foreign_ink:
                 for k in ("foreign_ink", "foreign_nb_min", "foreign_out_min", "frame_line_rows", "foreign_hold_nb",
                           "foreign_hold_min_own_h"):
@@ -517,13 +526,20 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
         cols.append({"boxes": [to_tl(c.bbox_page, W) for c in chs], "subs": [bool(c.sub) for c in chs], "period": periods.get(col.col)})
         metas.append((col.col, chs))
-    scores = cellq.score_page(p.cell_quality, gray, cols)
+    calib = cellq.load_calib(p.cell_quality, p.quality_calib)
+    if calib is not None:
+        scores, wrong = cellq.score_page(p.cell_quality, gray, cols, calib=calib)
+    else:
+        scores, wrong = cellq.score_page(p.cell_quality, gray, cols), None
     thr = None
     by_col = {rc.col: rc for rc in man.columns}
-    for (cno, chs), cc, sc in zip(metas, cols, scores):
+    for k, ((cno, chs), cc, sc) in enumerate(zip(metas, cols, scores)):
         rc = by_col.get(cno)
         if rc is None:
             continue
+        pw = None if wrong is None or not chs else float(wrong[k])
+        if pw is not None:
+            rc.col_score = round(1.0 - pw, 3)
         mx = sc.max(axis=1) if len(sc) else np.zeros(0)
         hold = (mx >= p.quality_hold_cell) if p.quality_hold_cell > 0 else np.zeros(len(mx), bool)
         if p.quality_hold_col_n > 0 and int((mx >= p.quality_hold_col_min).sum()) >= p.quality_hold_col_n:
@@ -555,7 +571,11 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         if low:
             rc.flags.append("cell_quality_low：slot " + "、".join(f"{t}（{v:.2f}）" for t, v in low[:8])
                             + (" 等" if len(low) > 8 else "") + " 字框质量分低（带进别的墨、被切、并字或半个字；flag 不算错）")
-        if len(low) >= 2 or any(v >= QUALITY_COL_ONE for _, v in low):
+        if pw is not None:
+            if pw >= p.quality_col_flag:
+                rc.flags.append(f"col_quality_low：列级判官估本列切对的概率 {1.0 - pw:.2f}（col_score），"
+                                f"{len(low)} 格字框质量分 ≥ {p.quality_flag_min:g}（flag 不算错）")
+        elif len(low) >= 2 or any(v >= QUALITY_COL_ONE for _, v in low):
             rc.flags.append(f"col_quality_low：本列 {len(low)} 格字框质量分 ≥ {p.quality_flag_min:g}，列判官分 {rc.quality_sum:.2f}（flag 不算错）")
 
 

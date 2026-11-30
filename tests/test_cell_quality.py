@@ -61,22 +61,26 @@ def test_params_dump_off_by_default_and_sha_when_on():
     assert not [k for k in d if k.startswith("quality_") or k.startswith("cell_quality")]
     d = CutGateParams(cell_quality="cellq_v1").model_dump()
     assert d["cell_quality"] == "cellq_v1" and d["quality_hold_cell"] == 0.9 and "cell_quality_sha" in d
+    assert d["quality_calib"] == "keben" and "quality_calib_sha" in d and d["quality_col_flag"] == 0.15
+    assert "quality_calib_sha" not in CutGateParams(cell_quality="cellq_v1", quality_calib="").model_dump()
 
 
 def test_cells_quality_dump_omitted_when_empty():
     from open_guji_cv.products.kinds.row_segment_gate import CellQuality, RowSegmentGateColumn
     c = RowSegmentGateColumn(col=3, admitted=True)
     d = c.model_dump(mode="json")
-    assert "cells_quality" not in d and "quality_sum" not in d
+    assert "cells_quality" not in d and "quality_sum" not in d and "col_score" not in d
     c.cells_quality = [CellQuality(slot=5, foreign=0.8, trunc=0.0, merge=0.7, split=0.0)]
     c.quality_sum = 0.8
     d = c.model_dump(mode="json")
     assert d["cells_quality"][0] == {"slot": 5, "sub": None, "char_id": None, "bbox_page": None,
                                      "foreign": 0.8, "trunc": 0.0, "merge": 0.7, "split": 0.0}
     assert RowSegmentGateColumn.model_validate(d).quality_sum == 0.8
+    c.col_score = 0.412
+    assert RowSegmentGateColumn.model_validate(c.model_dump(mode="json")).col_score == 0.412
 
 
-def _fake_gate(monkeypatch, scores, **params):
+def _fake_gate(monkeypatch, scores, wrong=None, **params):
     from open_guji_cv.gates import cut_gate
     from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
     g = _page()
@@ -87,7 +91,10 @@ def _fake_gate(monkeypatch, scores, **params):
                           raw_page=lambda page: g)
     man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
     cells = SimpleNamespace(columns=[SimpleNamespace(col=1, period=120.0)])
-    monkeypatch.setattr(cut_gate.cellq, "score_page", lambda net, gray, cols: [np.asarray(scores, np.float32)])
+    sc = [np.asarray(scores, np.float32)]
+    monkeypatch.setattr(cut_gate.cellq, "load_calib", lambda net, calib: None if wrong is None else {"fake": True})
+    monkeypatch.setattr(cut_gate.cellq, "score_page",
+                        lambda net, gray, cols, calib=None: sc if calib is None else (sc, [wrong]))
     p = cut_gate.CutGateParams(cell_quality="cellq_v1", **params)
     cut_gate.quality_flags(ctx, 1, man, cells, p)
     return man.columns[0]
@@ -114,6 +121,53 @@ def test_quality_hold_column_rule_and_off(monkeypatch):
     assert not rc.cells_foreign and rc.cells_quality[0].hold is False
 
 
+def test_col_score_from_column_judge(monkeypatch):
+    """有列级判官系数表：落 col_score＝1−切错概率，列级旗按 quality_col_flag 判（不再按格数）。"""
+    sc = [[0.6, 0.0, 0.0, 0.0], [0.0, 0.55, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+    rc = _fake_gate(monkeypatch, sc, wrong=0.7)
+    assert rc.col_score == pytest.approx(0.3) and any(f.startswith("col_quality_low：列级判官") for f in rc.flags)
+    rc = _fake_gate(monkeypatch, sc, wrong=0.05)
+    assert rc.col_score == pytest.approx(0.95) and not any(f.startswith("col_quality_low") for f in rc.flags)
+    assert any(f.startswith("cell_quality_low") for f in rc.flags)                 # 格级旗照记
+    rc = _fake_gate(monkeypatch, sc, wrong=0.05, quality_col_flag=0.04)
+    assert any(f.startswith("col_quality_low") for f in rc.flags)
+    assert _fake_gate(monkeypatch, sc).col_score is None                           # 没有系数表：不出 col_score
+
+
+def test_col_feats_and_wrong_p():
+    S = np.array([[1.0, 1, 0, 1, 0, 1], [1.5, 1, 0, 0, 0, 1], [0.5, 1, 1, 0, 1, 1]], np.float32)
+    P = np.array([[0.95, 0, 0.9, 0], [0.1, 0.6, 0, 0.2], [0, 0, 0, 0]], np.float32)
+    f = dict(zip(cq.COL_FEATS, cq.col_feats(P, S)))
+    assert len(cq.col_feats(P, S)) == len(cq.COL_FEATS)
+    assert f["top1"] == pytest.approx(0.95) and f["top2"] == pytest.approx(0.6) and f["top3"] == 0
+    assert f["sum3"] == pytest.approx(np.log1p(1.55)) and f["n5"] == pytest.approx(np.log1p(2)) and f["n9"] == pytest.approx(np.log1p(1))
+    assert f["f_max"] == pytest.approx(0.95) and f["t_sum"] == pytest.approx(np.log1p(0.6)) and f["s_sum"] == 0
+    assert f["ln_n"] == pytest.approx(np.log(3)) and f["ln_sub"] == pytest.approx(np.log1p(1))
+    assert f["hp_max"] == pytest.approx(1.5) and f["hp_min"] == pytest.approx(1.0) and f["hp_out"] == pytest.approx(0.5)   # 夹注半格不算格高
+    n = len(cq.COL_FEATS)
+    calib = {"feats": list(cq.COL_FEATS), "mu": [0.0] * n, "sd": [1.0] * n, "w": [1.0] + [0.0] * (n - 1), "b": -0.5}
+    assert cq.col_wrong_p(calib, P, S) == pytest.approx(1 / (1 + np.exp(-0.45)))
+    assert cq.col_wrong_p(calib, P[:0], S[:0]) == 0.0
+    assert cq.load_calib("cellq_no_such_v0", "keben") is None and cq.load_calib("cellq_v1", "") is None
+
+
+def test_repo_calib_matches_code():
+    """仓里带的系数表（取回了才测）特征表与代码一版；分数类特征系数非负，所以高分格越多切错概率越高。"""
+    c = cq.load_calib("cellq_v1", "keben")
+    if c is None:
+        pytest.skip("没取回 cellq_v1 系数表")
+    S = np.tile(np.array([[1.0, 1, 0, 0, 0, 1]], np.float32), (20, 1))
+
+    def p(k, v):
+        P = np.zeros((20, 4), np.float32)
+        P[:k, 0] = v
+        P[:k, 2] = v
+        return cq.col_wrong_p(c, P, S)
+
+    assert p(0, 0) < 0.02 and p(1, 0.9) < p(4, 0.9) < p(8, 0.9) < p(16, 0.9) and p(16, 0.9) > 0.9
+    assert all(w >= 0 for f, w in zip(c["feats"], c["w"]) if f not in ("ln_n", "ln_sub", "hp_min"))
+
+
 @pytest.mark.skipif(importlib.util.find_spec("torch") is None or not cq.model_path("cellq_v1").is_file(),
                     reason="要 torch 与 cellq_v1 权重")
 def test_score_page_shape_and_range():
@@ -122,3 +176,7 @@ def test_score_page_shape_and_range():
     assert [o.shape for o in out] == [(3, 4), (0, 4)]
     assert float(out[0].min()) >= 0 and float(out[0].max()) <= 1
     assert float(out[0][2].max()) == 0          # 高不到 6px 的框不进模型，记 0
+    n = len(cq.COL_FEATS)
+    calib = {"feats": list(cq.COL_FEATS), "mu": [0.0] * n, "sd": [1.0] * n, "w": [0.0] * n, "b": 0.0}
+    out2, wrong = cq.score_page("cellq_v1", _page(), cols, calib=calib)
+    assert np.allclose(out2[0], out[0]) and wrong == [0.5, 0.0]      # 没有字的列记 0

@@ -12,6 +12,9 @@
 - 训练：四书 cut-2e-frame bench 现行切法里「与金标格对得上、规则无旗」的干净格上合成扰动（把框扩进邻字／框线、切掉本字一截、
   在字内空白带劈开、吞邻字一块、并字、小注并格、画框线、把框放宽到空白里），加第一轮 186 张人标的单边约束。
   做法、数字与局限见 ai-team `domain/CV/A22/字框怀疑分-2026-11-30/字框质量模型.md`。
+- **列级判官**（`col_feats`／`col_wrong_p`）：把一列各格的四个分与格高聚成 20 个特征，过一个逻辑回归，出「本列切错」的概率；
+  出口闸落 `col_score`＝1−它（「本列切对」的概率，只用第二步内的特征，与识字、对位的融合归第四步）。系数按组校准，
+  存 `models/<名>/col_<组>.json`（刻本组 `keben`：全唐文 046／050／053／054＋脉经 1／2 册共 7143 列、人钉切错列 201）。
 - 权重 `models/<名>/model.pt`（目录名带版本，重训出 `_v2`，不动 `_v1`），走模型表按 sha 钉。要 torch；开关开着而缺 torch
   或缺权重时**报错**，不悄悄不算（同一册在两台机器上产物要一样）。
 """
@@ -38,14 +41,26 @@ def model_path(name: str) -> Path:
     return cv_root() / "models" / name / "model.pt"
 
 
-def weight_sha(name: str) -> str:
-    """模型表里这份权重的 sha256（没登记返回空串）。进 cut_gate 参数，权重一换产物就判过期。"""
+def calib_path(name: str, calib: str) -> Path:
+    return cv_root() / "models" / name / f"col_{calib}.json"
+
+
+def _registry_sha(rel: str) -> str:
     from ..core import model_pack
-    rel = f"models/{name}/model.pt"
     for i in model_pack.load_registry():
         if i.get("path") == rel:
             return i.get("sha256") or ""
     return ""
+
+
+def weight_sha(name: str) -> str:
+    """模型表里这份权重的 sha256（没登记返回空串）。进 cut_gate 参数，权重一换产物就判过期。"""
+    return _registry_sha(f"models/{name}/model.pt")
+
+
+def calib_sha(name: str, calib: str) -> str:
+    """模型表里列级判官系数表的 sha256（没登记返回空串）。同样进 cut_gate 参数。"""
+    return _registry_sha(f"models/{name}/col_{calib}.json")
 
 
 def unusable(name: str) -> str | None:
@@ -56,6 +71,54 @@ def unusable(name: str) -> str | None:
     if not model_path(name).is_file():
         return f"缺权重 {model_path(name)}（guji model fetch）"
     return None
+
+
+#: 列级判官的特征名，顺序同 `col_feats` 的返回；系数表里的 `feats` 必须与它逐项相同
+COL_FEATS = ("top1", "top2", "top3", "sum3", "n5", "n7", "n9", "f_max", "f_sum", "t_max", "t_sum", "m_max", "m_sum",
+             "s_max", "s_sum", "ln_n", "ln_sub", "hp_max", "hp_min", "hp_out")
+_CALIBS: dict[tuple[str, str], dict | None] = {}
+
+
+def col_feats(P: np.ndarray, S: np.ndarray) -> list[float]:
+    """一列的特征。`P[n,4]`＝进了模型的各格四头分，`S[n,6]`＝这些格的标量（`S[:,0]` 格高÷格距，`S[:,2]` 是否夹注半格）。"""
+    q = P.max(1)
+    qs = np.sort(q)[::-1]
+
+    def top(k: int) -> float:
+        return float(qs[k]) if len(qs) > k else 0.0
+
+    f = [top(0), top(1), top(2), float(np.log1p(q[q >= .3].sum())), float(np.log1p((q >= .5).sum())),
+         float(np.log1p((q >= .7).sum())), float(np.log1p((q >= .9).sum()))]
+    for h in range(4):
+        f += [float(P[:, h].max()), float(np.log1p(P[:, h][P[:, h] >= .3].sum()))]
+    sub = S[:, 2] > 0.5
+    hp = S[~sub, 0] if (~sub).any() else np.array([1.0], np.float32)
+    f += [float(np.log(len(q))), float(np.log1p(sub.sum())), float(min(3.0, hp.max())), float(hp.min()),
+          float(np.mean((hp > 1.4) | (hp < .6)))]
+    return f
+
+
+def load_calib(name: str, calib: str) -> dict | None:
+    """列级判官系数表 `models/<name>/col_<calib>.json`；`calib` 为空或没有这份表返回 None（不出 col_score）。"""
+    if not calib:
+        return None
+    key = (name, calib)
+    if key not in _CALIBS:
+        import json
+        fp = calib_path(name, calib)
+        d = json.loads(fp.read_text(encoding="utf-8")) if fp.is_file() else None
+        if d is not None and tuple(d["feats"]) != COL_FEATS:
+            raise RuntimeError(f"{fp} 的特征表与 cell_quality.COL_FEATS 不符（系数表与代码不是一版）")
+        _CALIBS[key] = d
+    return _CALIBS[key]
+
+
+def col_wrong_p(calib: dict, P: np.ndarray, S: np.ndarray) -> float:
+    """本列切错的概率（0–1）；没有进了模型的格返回 0。"""
+    if len(P) == 0:
+        return 0.0
+    x = (np.asarray(col_feats(P, S), np.float64) - np.asarray(calib["mu"])) / np.asarray(calib["sd"])
+    return float(1.0 / (1.0 + np.exp(-(float(x @ np.asarray(calib["w"])) + float(calib["b"])))))
 
 
 def _net(n_scalar: int = 6, n_out: int = 4, c: int = 16):
@@ -221,14 +284,16 @@ def page_inputs(gray: np.ndarray, cols: list[dict]) -> tuple[np.ndarray, np.ndar
     return np.stack(X), np.asarray(S, np.float32), idx
 
 
-def score_page(name: str, gray: np.ndarray, cols: list[dict], batch: int = 256) -> list[np.ndarray]:
-    """一页所有列一批进模型 → 每列一个 [格数, 4] 的分数数组（列序、格序同 `cols`；头的顺序见 `HEADS`）。"""
+def score_page(name: str, gray: np.ndarray, cols: list[dict], batch: int = 256,
+               calib: dict | None = None) -> list[np.ndarray] | tuple[list[np.ndarray], list[float]]:
+    """一页所有列一批进模型 → 每列一个 [格数, 4] 的分数数组（列序、格序同 `cols`；头的顺序见 `HEADS`）。
+    给了 `calib`（`load_calib`）时返回 (分数, 每列「切错」概率)。"""
     import torch
     net = load(name)
     X, S, idx = page_inputs(gray, cols)
     out = [np.zeros((len(c["boxes"]), len(HEADS)), np.float32) for c in cols]
     if not idx:
-        return out
+        return (out, [0.0] * len(cols)) if calib is not None else out
     ps = []
     with torch.no_grad():
         for i in range(0, len(X), batch):
@@ -236,4 +301,9 @@ def score_page(name: str, gray: np.ndarray, cols: list[dict], batch: int = 256) 
     P = np.concatenate(ps)
     for (ci, i), p in zip(idx, P):
         out[ci][i] = p
-    return out
+    if calib is None:
+        return out
+    rows: dict[int, list[int]] = {}
+    for k, (ci, _i) in enumerate(idx):
+        rows.setdefault(ci, []).append(k)
+    return out, [col_wrong_p(calib, P[rows[ci]], S[rows[ci]]) if ci in rows else 0.0 for ci in range(len(cols))]

@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 FIELDS = ("book", "page", "col", "slot", "sub", "id", "foreign", "trunc", "merge", "split", "max", "bbox_page")
-COL_FIELDS = ("book", "page", "col", "n_cells", "n_flag", "max", "sum")
+COL_FIELDS = ("book", "page", "col", "n_cells", "n_flag", "col_score", "max", "sum")
 
 
 def _layer(path: Path, key: str) -> dict | None:
@@ -32,8 +32,8 @@ def _layer(path: Path, key: str) -> dict | None:
     return d.get(key, d) if isinstance(d, dict) else None
 
 
-def scan_page(net: str, gray, char_index: dict, periods: dict) -> list[dict]:
-    """一页 → 每个字格一行（不筛）。`char_index` 是 json 字典（PageChars 口径）。"""
+def scan_page(net: str, gray, char_index: dict, periods: dict, calib: dict | None = None) -> list[dict]:
+    """一页 → 每个字格一行（不筛）。`char_index` 是 json 字典（PageChars 口径）。给了列级判官系数表时每行带本列的 `col_score`。"""
     from open_guji_cv.gates import cell_quality as cq
     from open_guji_cv.gates.cell_foreign import to_tl
     W = gray.shape[1]
@@ -44,9 +44,14 @@ def scan_page(net: str, gray, char_index: dict, periods: dict) -> list[dict]:
                      "period": periods.get(col["col"])})
         metas.append((col["col"], chs))
     out = []
-    for (cno, chs), sc in zip(metas, cq.score_page(net, gray, cols)):
+    if calib is not None:
+        scores, wrong = cq.score_page(net, gray, cols, calib=calib)
+    else:
+        scores, wrong = cq.score_page(net, gray, cols), [None] * len(cols)
+    for (cno, chs), sc, pw in zip(metas, scores, wrong):
         for c, s in zip(chs, sc):
             out.append({"col": cno, "slot": c["slot"], "sub": c.get("sub") or "", "id": c.get("id") or "",
+                        "col_score": "" if pw is None else round(1.0 - pw, 3),
                         **{h: round(float(v), 3) for h, v in zip(cq.HEADS, s)}, "max": round(float(s.max()), 3),
                         "bbox_page": json.dumps([round(float(v), 1) for v in c["bbox_page"]])})
     return out
@@ -63,6 +68,8 @@ def main(argv=None) -> int:
     ap.add_argument("--cols", default=None, help="另写列级表")
     ap.add_argument("--min", type=float, default=0.3, help="只写最大分 ≥ 它的格（0＝全写）")
     ap.add_argument("--flag", type=float, default=0.5, help="列级表里算「过旗」的门槛（同 cut_gate.quality_flag_min）")
+    ap.add_argument("--calib", default="keben", help="列级判官系数表名（同 cut_gate.quality_calib；空或没有这份表＝不出 col_score）")
+    ap.add_argument("--col-flag", type=float, default=0.15, help="列级旗：切错概率 ≥ 它（同 cut_gate.quality_col_flag）")
     a = ap.parse_args(argv)
     os.environ.setdefault("GUJI_WORKSPACE", a.workspace)
     prod = Path(a.products or Path(a.workspace) / "products")
@@ -74,6 +81,7 @@ def main(argv=None) -> int:
     from open_guji_cv.products.cache import ImageCache
     from open_guji_cv.products.store import ProductStore
 
+    calib = cq.load_calib(a.net, a.calib)
     why = cq.unusable(a.net)
     if why:
         print(f"✗ {why}，算不了", file=sys.stderr)
@@ -108,17 +116,20 @@ def main(argv=None) -> int:
             rs = _layer(root / "row_segment" / f.name, "cells") or {}
             periods = {c["col"]: c.get("period") for c in rs.get("columns") or []}
             by_col: dict[int, list[float]] = {}
-            for r in scan_page(a.net, gray, ci, periods):
+            col_score: dict[int, object] = {}
+            for r in scan_page(a.net, gray, ci, periods, calib):
                 n_cell += 1
                 by_col.setdefault(r["col"], []).append(r["max"])
+                col_score[r["col"]] = r["col_score"]
                 if r["max"] >= a.min:
                     n_row += 1
                     w.writerow({**r, "book": a.book, "page": page})
             for cno, ms in sorted(by_col.items()):
                 nf = sum(m >= a.flag for m in ms)
-                n_colflag += nf >= 2 or any(m >= 0.9 for m in ms)
+                cs = col_score.get(cno, "")
+                n_colflag += (cs <= 1.0 - a.col_flag) if cs != "" else (nf >= 2 or any(m >= 0.9 for m in ms))
                 if wc:
-                    wc.writerow({"book": a.book, "page": page, "col": cno, "n_cells": len(ms), "n_flag": nf,
+                    wc.writerow({"book": a.book, "page": page, "col": cno, "n_cells": len(ms), "n_flag": nf, "col_score": cs,
                                  "max": round(max(ms), 3), "sum": round(sum(m for m in ms if m >= 0.3), 3)})
     if fc:
         fc.close()
