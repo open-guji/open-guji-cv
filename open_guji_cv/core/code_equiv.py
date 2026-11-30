@@ -3650,7 +3650,7 @@ ENTRIES: tuple[Equiv, ...] = (
                    "上与 dev d1d5ed7 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）"),
     # speck_clean 字格背景污点去噪（CV2 11-30；缺省 None，_extract_column 不调）
     Equiv(module="open_guji_cv.steps.cell_shrink",
-          new="197845f214cec31c25a8abed971a30187f77426f1969eb4c752b942dad1b4567",
+          new="02a815600dbb0696cf78aaf896fa339337055b1c8172cc197e609acb62d674d3",
           old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
           evidence="cell_shrink 加 speck_clean（开关缺省 None，不进 dump、不调）：史記 42 册 cut-bench 32 页上与 dev a12664f 产物逐字节相同；"
                    "scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）"),
