@@ -796,6 +796,8 @@ _WENBEN_ROSTER = ("史記书仓 code/ k28 roster_segment 搬进 cv impl/wenben/r
                   "（缺省 None＝原 _ANCHOR_RE）、新函数 anchor_re：" + _WENBEN_EVID)
 
 _ALT_COLS_1129 = ('第三步各小步加备选切法列开关 alt_columns（缺省关、关时不进参数 dump；PageCand／PageNear／PageTraits／PageFinal 加 alt_columns 空不落盘；cell_traits 把逐格量抽成内层函数 measure、主切法路径语句不变）：**合成页**对照（tests/helpers 造的 3 格一列、含备选列在而开关关的一份）{mod} 与 origin/dev 产物 JSON 逐字节相同（scripts/equiv_synth_alt_columns.py 同一批输入在 origin/dev 检出与工作区各跑 3b／3c／3d／收尾，sha256 全同）；未能在真书包上跑 `scripts/code_equiv.py check`（云端容器没有这几步的上游 char_index／字块缓存），请 CV0 评审时在有包的机器补跑一次（CV3 2026-11-29）')
+_BNET_SWAP_1130 = ('row_segment 在史記 42 册 cut-bench 40 页（--pages 2,3,7,14,17,18,25,27,33,34,38,40,43,46,54,55,59,64,66,69,70,73,78,79,81,82,93,94,96,98,99,100,102,106,114,116,117,120,135,137）上与 origin/dev 6f720af 产物逐字节相同（boundary_net 关）；boundary_net 模块拆出 _refine_run、加 _swap，score()/load() 不变（cut_gate 判官分旗只调 score，judge_net 缺省空不调）；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）')
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -3502,6 +3504,15 @@ ENTRIES: tuple[Equiv, ...] = (
           new="55d9c5dafed08204ebc467c46e0e22c5b095a7ea4baff9f5248bbadb6ab02033",
           old="a450c14406875f89232785bac38a39dfa3f7f3bd376d08143a824e8e54ee0219",
           evidence=_ALT_COLS_1129.format(mod="glyph_analyzer")),
+    # row_segment 加 boundary_net_swap（判官换格，缺省 0）、boundary_net_mixed（判官管带小注列的正文段，缺省关），关时不进 dump、不调（CV2 11-30）
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='c3278b6bf4b918b33876376119c4386f31441c6698531754fc72bdd2928f0f2a',
+          old='b1e7805b46f128914c19dd8b4b1bcf4b7f43e9f072daa9d45b606d98228e5c50',
+          evidence=_BNET_SWAP_1130),
+    Equiv(module='open_guji_cv.impl.keben.boundary_net',
+          new='4aec801e3c2f8910427c6d497d5a96dcf0e5155f1919748569829e9ce90bcb65',
+          old='fe93efc675386ed4fb74ecc92dd19be6f9d2949c07c342ad741b4bf1ddde5765',
+          evidence=_BNET_SWAP_1130),
 )
 
 
