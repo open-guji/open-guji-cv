@@ -901,6 +901,34 @@ def test_provisional_to_book_override(monkeypatch):
     assert z.char == "絶"
 
 
+def test_provisional_skip_book_level(monkeypatch):
+    """书级关掉组暂归一（seed_admit `group_flow_provisional_skip`，史記 sui 11-30）：列表里的组拆不开的格照旧留人审；别的组不受影响。"""
+    from open_guji_cv.groups import flow
+    from open_guji_cv.groups.protocol import GroupVerdict
+    monkeypatch.setattr(flow, "_solve", lambda name, gg, r, *a, **k: GroupVerdict("絶", via=name))
+    def run(skip):
+        x = Rec("x", "絕", True, "match_ref")
+        group_flow_pass([x], {"x": ("絕", "equal")}, lambda cid: [], lambda r: False,
+                        FlowConfig(groups=("jue",), provisional_skip=frozenset(skip)))
+        return x
+    assert run([]).evidence["group"]["decision"] == "provisional"
+    on = run(["jue"])
+    assert not (on.evidence or {}).get("group", {}).get("decision") == "provisional"
+    assert run(["can"]).evidence["group"]["decision"] == "provisional"
+
+
+def test_provisional_skip_params_hash():
+    """空与未设同哈希（不进 dump），[sui] 与空不同哈希，且进 dump；入口配置与流程配置一致。"""
+    from open_guji_cv.core.engine import params_hash
+    from open_guji_cv.steps.seed_admit_groups import _entry_config, _flow_config
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+    a, b, c = SeedAdmitParams(group_flow=("sui",)), SeedAdmitParams(group_flow=("sui",), group_flow_provisional_skip=[]), SeedAdmitParams(group_flow=("sui",), group_flow_provisional_skip=["sui"])
+    assert params_hash(a) == params_hash(b) != params_hash(c)
+    assert "group_flow_provisional_skip" not in a.model_dump(mode="json", context={"hash": True})
+    assert c.model_dump(mode="json", context={"hash": True})["group_flow_provisional_skip"] == ["sui"]
+    assert _entry_config(c).provisional_skip == _flow_config(c, None, 1).provisional_skip == frozenset({"sui"})
+
+
 def test_provisional_off_and_near_form_groups(monkeypatch):
     from open_guji_cv.groups.registry import FLOW_GROUPS, PROVISIONAL
     # 意思不同的形近字组绝不暂归一；文意＋异体的混合组（象彖𧰼 xz、冠寇冦宼㓂 kgc，A24 11-01）只能归族内的同义写法，forms 不得跨族
