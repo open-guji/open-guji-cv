@@ -5,6 +5,12 @@
 
 ## [未发版]
 
+## [0.10.7] - 2026-11-30
+
+- PATCH（只改评测，不进任何 Step 指纹；GM2 11-30，CV0 定）：bench 读金标时册名归一——新增 `BenchCtx.vol_of_gold`／`gold_rows`（`eval.bench.vol_mapper`：字面 > 册 yaml `aliases` > 册序数值），layout_legacy（page-type、bottom-border、unsupported-layout、page-geometry）、layout（layout、page-survey、seal-box）、cut_parts（cut-2e-frame／ink、cut-2b-band、cut-lattice）全部经它认册（rc 线没有 cut-2e-denoise）。殿本 vol01→01 改名后金标仍写 vol02，manager 给 vols=02，原来精确比 0 行、报「金标页都没有原图：[]」failed（#18723）。layout_legacy 一行点名册都没取到时报 `no_gold`（manager 护栏对有金标却 no_gold 照样按不过）。
+
+- PATCH（patch 线，从 main v0.10.6 切、只摘 #2269 的 910cdb95＋d3909e9e；code_equiv 已登、指纹不变；CV3，CV0 定）：`groups.near_registry` 书配置 `glyph_near.groups.<组>.ref` 指的组登记表里没有时，改报 `UnknownGroupRef`（仍是 KeyError），写清书、书配置组、ref、登记表路径和改法；`check_methods`／`resolve`／`expand` 三处读口都查。起因 bench read-3b-near／read-3e-vis 在史記上因 bench.json 引用已移出的 `p:之矣` 而崩（数据已由 dataset #201 修）。
+
 ## [0.10.6] - 2026-11-30
 
 - PATCH（测试）：`test_group_pages_picks_most_group_cells_deterministically` 补 `_pinned_pages`（#2257）；摘自 dev 的 patch 线，只摘 #2255、#2257、#2259、#2263、#2264，不摘 #2253、#2260（MINOR）。

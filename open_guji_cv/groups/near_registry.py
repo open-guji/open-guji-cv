@@ -60,6 +60,14 @@ LEGACY_TYPES = {"fold": "near"}
 DEFAULT_HANDLING = {"methods": [], "context": False, "aspect": False, "action": "evidence", "threshold": None}
 #: 书配置挂了 `handling.methods` 以外的方法：False＝警告、跳过、计数（过渡期，CV4 11-28 定）；True＝载入时报错
 STRICT_METHODS = False
+
+
+class UnknownGroupRef(ValueError, KeyError):
+    """书配置 `glyph_near.groups.<组>.ref` 指的组登记表里没有（组移出登记表后旧配置还在引用）。
+    同时是 KeyError，旧的 `except KeyError` 照样接得住；`str()` 不带 KeyError 的引号。"""
+
+    def __str__(self) -> str:
+        return str(self.args[0]) if self.args else ""
 ACTIONS = ("admit", "evidence")
 #: 书级可以覆盖的 handling 键（`handling_of(组, over)`）；methods 不在内
 BOOK_OVERRIDE_KEYS = ("context", "aspect", "action", "threshold")
@@ -125,6 +133,16 @@ class NearRegistry:
             raise KeyError(f"形近字组登记表里没有组 {gid!r}（{self.path}）")
         return g
 
+    def _ref_group(self, name: str, gid: str, book: str | None = None) -> NearGroup:
+        """书配置组 `name` 的 `ref: gid` → 登记表组；登记表里没有就报 `UnknownGroupRef`，写清哪本书、哪个书配置组、哪个 ref。"""
+        g = self.groups.get(gid)
+        if g is None:
+            raise UnknownGroupRef(
+                f"glyph_near{f'（{book}）' if book else ''}：书配置组 {name!r} 写了 ref: {gid!r}，形近字组登记表里没有这个组"
+                f"（{self.path}）。该组可能已移出登记表（如 p:之矣 2026-11-29 移出）：请改书配置（或 bench 的组配置），"
+                "删掉这组，或不用 ref、直接写 chars。")
+        return g
+
     def groups_of(self, ch: str, types: tuple | str | None = None) -> list[NearGroup]:
         """一个字所在的组：注册组在前（按 id），单立字对在后。`types` 给了就只要这几类。"""
         want = (types,) if isinstance(types, str) else types
@@ -174,7 +192,7 @@ class NearRegistry:
             return str(spec["ref"])
         return self.match_chars(spec.get("chars"))
 
-    def check_methods(self, groups: dict, strict: bool | None = None) -> list[tuple[str, str, str]]:
+    def check_methods(self, groups: dict, strict: bool | None = None, book: str | None = None) -> list[tuple[str, str, str]]:
         """书配置（展开 `ref` 之前的）`glyph_near.groups` 里挂了登记表组 `handling.methods` 以外的方法 → [(书配置组, 登记表组, 方法)]，
         按书配置组、方法排序。`strict`（缺省 `STRICT_METHODS`）为真时有一条就报 ValueError。"""
         bad: list[tuple[str, str, str]] = []
@@ -182,7 +200,7 @@ class NearRegistry:
             gid = self.registry_group_of(name, spec)
             if gid is None:
                 continue
-            allowed = set(self.get(gid).handling["methods"])
+            allowed = set(self._ref_group(name, gid, book).handling["methods"])
             for m in sorted((spec.get("methods") or {})):
                 if m not in allowed:
                     bad.append((name, gid, m))
@@ -195,6 +213,10 @@ class NearRegistry:
     def resolve(self, groups: dict, book: str | None = None, strict: bool | None = None) -> tuple[dict, list]:
         """书配置 `glyph_near.groups` → (展开 `ref`、去掉 `handling.methods` 以外方法后的 dict, 跳过的 [(书配置组, 登记表组, 方法)])。
         一组挂的方法全被跳过时整组去掉。没有要跳过的方法时等于 `expand`（一个 `ref` 都没有就原样返回同一个对象）。"""
+        for name, spec in (groups or {}).items():      # ref 指的组先核（报错带书 id），再核方法
+            gid = self.registry_group_of(name, spec)
+            if gid is not None:
+                self._ref_group(name, gid, book)
         bad = self.check_methods(groups, strict)
         if bad:
             drop: dict[str, set] = {}
@@ -243,6 +265,7 @@ class NearRegistry:
             if name.startswith("_") and isinstance(spec, dict) and "ref" in spec:
                 raise ValueError(f"glyph_near 组 {name!r} 是保留伪组（如 `_guard`），不引用登记表，不写 ref")
             if isinstance(spec, dict) and "ref" in spec:
+                self._ref_group(name, str(spec["ref"]), book)
                 out[name] = self.glyph_near_spec(str(spec["ref"]), book, **{k: v for k, v in spec.items() if k != "ref"})
             else:
                 out[name] = spec
