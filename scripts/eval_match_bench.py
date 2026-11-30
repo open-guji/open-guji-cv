@@ -347,8 +347,12 @@ def mark_answerable(matcher, qs: list[dict]) -> None:
         q["answerable"] = q["lib_n"] > 0
 
 
-def build_matcher(db: str, knn_k: int = 10, per_char: int = 0, per_char_top: int = 0):
-    p = GlyphMatchParams(db_path=db, knn_k=knn_k, knn_per_char=per_char, knn_per_char_top=per_char_top)
+def build_matcher(db: str, knn_k: int | None = None, per_char: int | None = None, per_char_top: int | None = None):
+    """kNN 三个量不给就跟 `GlyphMatchParams` 缺省走（2026-11-30）：共识门槛一直取缺省，kNN 若另写死旧值，
+    改缺省后量的就是「新共识＋旧 kNN」这种没有书在跑的组合（#2285 后殿本 novel 误放 1→13 即此）。"""
+    kw = {k: v for k, v in (("knn_k", knn_k), ("knn_per_char", per_char), ("knn_per_char_top", per_char_top))
+          if v is not None}
+    p = GlyphMatchParams(db_path=db, **kw)
     build_matcher.params = p
     full = GlyphMatchStep()._matcher(p)
     tier = _FontTier.rule(p.font_tier)
@@ -420,9 +424,9 @@ def main() -> int:
                     help="评测再折叠同形异码（SAME_SHAPE）与语义异体表；头条另给「严格口径」不变")
     ap.add_argument("--dump-tiers", default=None, help="分档标注写到这个目录：tiers-<分片>.jsonl")
     ap.add_argument("--rows", default=None, help="逐查询结果写到 <前缀>.<分片>.jsonl")
-    ap.add_argument("--knn-k", type=int, default=10, help="kNN 取几个刻例进精验（生产缺省 10）")
-    ap.add_argument("--per-char", type=int, default=0, help="kNN 每字最多几个刻例（0＝不限，生产缺省）")
-    ap.add_argument("--per-char-top", type=int, default=0, help="首选字的限额（0＝同 --per-char）")
+    ap.add_argument("--knn-k", type=int, default=None, help="kNN 取几个刻例进精验（不给＝GlyphMatchParams 缺省）")
+    ap.add_argument("--per-char", type=int, default=None, help="kNN 每字最多几个刻例（0＝不限；不给＝GlyphMatchParams 缺省）")
+    ap.add_argument("--per-char-top", type=int, default=None, help="首选字的限额（0＝同 --per-char；不给＝GlyphMatchParams 缺省）")
     ap.add_argument("--pair-map", default=None,
                     help="成对比较（换图源核查）：jsonl，每行 {id, ok, path}；只留 ok 的查询，金标、分档、留一 id 不变")
     ap.add_argument("--pair-use", choices=("old", "new"), default="new",
@@ -447,6 +451,8 @@ def main() -> int:
                     f.write(json.dumps({"id": q["id"], "flags": q["flags"], **q["feat"]}, ensure_ascii=False) + "\n")
         matcher, nlib = build_matcher(db, a.knn_k, a.per_char, a.per_char_top)
         p = build_matcher.params
+        report["protocol"].update(knn_k=p.knn_k, per_char=p.knn_per_char, per_char_top=p.knn_per_char_top,
+                                  consensus=[p.consensus_cov, p.consensus_margin, p.consensus_min_confirmed])
         counts = human_confirmed_counts(p.db_path) if p.consensus_min_confirmed > 0 else None
         cons = (p.consensus_cov, p.consensus_margin, p.consensus_min_confirmed)
         mark_answerable(matcher, qs)
