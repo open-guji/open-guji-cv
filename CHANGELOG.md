@@ -7,6 +7,7 @@
 
 ## [0.10.8] - 2026-11-30
 
+- PATCH（不进步骤指纹；摘自 dev 的 patch 线，CV0 定）：按文意判的字组登记 `config/near_groups/wenyi.json`＋读口 `groups.wenyi`（manager_api 导出），让 manager v0.7.44 的 `--skip-groups` 生效。#2278
 - 测试（无档位，不动产物）：`tests/test_bench_gold_vol_alias.py`（#2273 带进）不再写字面工作区名，改用 `ll.BOOK`／`layout.PREFIX` 取殿本 id，`test_suite_hygiene::test_no_paths_outside_this_repo` 转绿。
 - PATCH：cell_shrink 加书级开关 `speck_clean`（字格背景污点去噪，只改 char_patch，缺省关，关时逐字节等价已登 code_equiv）；新 bench `cut-2e-denoise`（CV2）。 摘自 dev 的 patch 线（从 main v0.10.7 切，只摘 #2247 与 f40ba3a3；CV0 定）。
 
