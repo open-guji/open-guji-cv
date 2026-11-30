@@ -86,9 +86,8 @@ class InkTrimParams(BaseModel):
     """`CellShrinkParams.ink_trim` 的判据（CV2 2026-11-30，shrink-ink 人看金标上量的，见 `ink_trim_box`）。"""
     max_px: int = 2
     """每边最多收这么多像素（＝extractor TIGHT_MARGIN：紧框本来四周各留 2px）。"""
-    keep_px: int = 2
-    """收到离本边最外的墨还留这么多像素。缺省 2＝照旧留 TIGHT_MARGIN 的边，只去墨点（cut-frame 金标按留 2px 的框标的；
-    shrink-ink 金标是不留边的墨框，0 才对得上——两份口径不一，留不留边待定，CV2 11-30）。"""
+    keep_px: int = 0
+    """收到离本边最外的墨还留这么多像素。缺省 0＝框贴着墨（Sheldon 11-29 定字框不留 2px 边；字块不受影响，仍留 TIGHT_MARGIN）。"""
     speck_px: int = 30
     """面积小于此的连通块，若整块落在字身（其余连通块）外接框之外，当框边墨点不算字（同 shrink-ink 金标 MIN_AREA）；0＝不去墨点。
     去掉墨点后露出的空白整段收掉，不受 `max_px` 限。按书的分辨率定：史記格高约 90px。"""
@@ -375,7 +374,7 @@ class CellShrinkParams(BaseModel):
     ink_trim: InkTrimParams | None = None
     """按字形条件浅修字框（CV2 2026-11-30，shrink-ink 新金标）：框边孤立小墨点（`speck_px`，不细长、不是字头居中的點）不算字，
     墨点那一截空白收掉；原图上最外一条没墨的边才往里收（收到离墨 `keep_px`、最多 `max_px`），笔画贴边的边不动。
-    缺省 keep_px＝2 即照旧留边、只去墨点。只改 `bbox_page`／宽高，字块不动。
+    缺省框贴着墨（keep_px 0，Sheldon 11-29 定不留 2px 边）。只改 `bbox_page`／宽高，字块不动（仍留 TIGHT_MARGIN）。
     缺省 None＝关，不进 dump。判据见 `InkTrimParams`、`ink_trim_box`。"""
 
     ink_marks: InkMarkParams | None = None

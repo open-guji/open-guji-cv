@@ -44,14 +44,14 @@ def test_speck_off_and_small_char_kept():
 
 def test_off_by_default_not_in_dump():
     assert "ink_trim" not in CellShrinkParams().model_dump()
-    assert CellShrinkParams(ink_trim=InkTrimParams()).model_dump()["ink_trim"]["keep_px"] == 2
+    assert CellShrinkParams(ink_trim=InkTrimParams()).model_dump()["ink_trim"]["keep_px"] == 0
 
 
-def test_default_keeps_margin_drops_speck():
+def test_keep2_keeps_margin_drops_speck():
     ink = _box(60, 40)
     ink[10:50, 2:30] = True
     ink[1:3, 36:38] = True                      # 右上角墨点
-    assert ink_trim_box(ink, InkTrimParams()) == (0, 8, 8, 2)   # 缺省留 2px 边：墨点那两边收到离字身 2px；下边空 10px，照常最多收 2
+    assert ink_trim_box(ink, InkTrimParams(keep_px=2)) == (0, 8, 8, 2)   # keep_px 2 留边：墨点那两边收到离字身 2px；下边空 10px，照常最多收 2
 
 
 def test_broken_stroke_tip_kept():

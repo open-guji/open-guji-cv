@@ -3504,7 +3504,7 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence=_ALT_COLS_1129.format(mod="glyph_analyzer")),
     # 按字形条件浅修字框 ink_trim（CV2 11-30，缺省 None 不调、不进 dump）
     Equiv(module="open_guji_cv.steps.cell_shrink",
-          new="f0d0bc0ebc88147f766e12982e5502b36bb00d59432ed8d63b73690e69bbcead",
+          new="cff505818bb13335ad2d7864c16cd00434bebed804f79fb9c72fe28a6be6e4e7",
           old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
           evidence="cell_shrink 加书级开关 ink_trim（缺省 None：_trim_ink 不调，InkTrimParams 不进参数 dump）：史記 42 册 cut-bench 32 页"
                    "（--pages 2,3,14,25,27,33,34,38,40,43,46,59,64,66,69,73,78,79,81,82,93,94,96,98,99,100,102,106,116,117,120,135）、"
