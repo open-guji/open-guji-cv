@@ -100,7 +100,9 @@ def _gold_pt_items(gold: Path, book: str, vols=None) -> list[dict]:
 
 
 def _gold_pt_any(gold: Path, book: str, vols=None) -> list[dict]:
-    return _gold_pt(gold, vols) if Path(gold).suffix == ".json" else _gold_pt_items(gold, book, vols)
+    if Path(gold).suffix == ".json":                 # 旧格式 expected.json 只有殿本金标
+        return _gold_pt(gold, vols) if book == BOOK else []
+    return _gold_pt_items(gold, book, vols)
 
 
 def plan_pt(gold, book, vols):
@@ -145,7 +147,8 @@ def _flat_page(p: Path) -> bool:
     """整页近乎纯色、没有字也没有界行（亮度标准差低于出口闸的 `NO_FRAME_FLAT_STD`）＝空白页。"""
     import cv2
     from ...gates.border_detect_gate import _no_frame
-    g = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
+    from ...utils.image_io import imread as cv_imread
+    g = cv_imread(str(p), cv2.IMREAD_GRAYSCALE)
     return g is not None and _no_frame(g)
 
 
