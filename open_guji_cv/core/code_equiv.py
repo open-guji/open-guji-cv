@@ -3880,6 +3880,10 @@ ENTRIES: tuple[Equiv, ...] = (
           old='fbced2adde554dc77ac3bbbf4b481b7a79356a0d2f5a9b1eaa4a8fcdaabf2746',
           evidence='cv_root(#2263)：ids_online 等只把仓根写法改调 cv_root()，没设 GUJI_CV_ROOT 时取值与旧写法同；stages 产物逐字节不变（按构造成立，tests/test_cv_root.py）'),
     # human_u_prefer／rebound_u_mismatch 缺省关（CV4 2026-11-30，cv #2262 之后补登）
+    Equiv(module='open_guji_cv.gates.decide_gate',
+          new='7ba0704508cd5e7d6192c41677f99257afdc721f9d426237172767b9a57e1cd1',
+          old='ddb52d2f5c6f7d087478d19cca85942c0563e03b34d743e1e3649a3aabb9a215',
+          evidence='char_decide 出口闸 decide_gate 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 c31ddf3（#2262 合并前 dev）产物逐字节相同；朱楓林集册1；human_by_u 缺省关，绑定缓存无 rebound_u_mismatch 行时 decide_gate 产物不变（开着 human_by_u 的书才会多 G10 flag）'),
     Equiv(module='open_guji_cv.steps.seed_admit',
           new='a5776612b4b9a747fd120fa7beb2ea425e73cc30ab54d1680e68fdda1736f21c',
           old='70fd0773594d6241a4abbadc462b458450fa5cd3693fe90e50496544ed26bc2e',
