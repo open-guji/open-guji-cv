@@ -22,6 +22,14 @@
 
 每个 MINOR 一段：这一版多了什么。逐版细节见仓里 [CHANGELOG.md](https://github.com/open-guji/open-guji-cv/blob/dev/CHANGELOG.md)（含全部 PATCH）和 [RELEASES.md](https://github.com/open-guji/open-guji-cv/blob/dev/RELEASES.md)（MINOR 的发版说明）。
 
+### v0.10（2026-11-29，v0.10.0）：写本共用实现、配置组层、4c／4d 缺省开
+
+- **写本共用切分实现** `impl/wenben`（11-29 用户定「写本共用切分代码放回 cv」，CV2 实现，cv #2192）：史記书仓 `code/` k28 的六个模块（职名页、职名按字形库重切、雙行小注逐步切、大印剔印泥、发前清格、follow_ref 钩子）搬回 cv，书配置或组配置写 `seg_impl: wenben` 打开；查找顺序书仓 `code/` ＞ 共用实现 ＞ 缺省实现。史記换用后各步指纹逐位不变；汉书卷题锚点写 `row_segment.roster_title_anchor`。
+- **配置组层**（11-28 用户定）：书配置之下、管线 yaml 之上多一层组配置，带版本号、发出不改（`guji config-group publish`）；组 `wenyuange`（文淵閣写本）、`wuyingdian`（武英殿刻本）；键归层登记 `core/config_keys.py`。
+- **4c／4d 缺省开**，收尾必需上游；收尾 Step id 已是 `char_decide`。
+- 1b 框型声明 `frame_declared`、印章 `big_seal`、2e `inner_frame_cross_stop`、出口闸写本旗档与漏检补判据（都缺省关）；4 定字照录异体的细化（mid 档、日本新字体、`follow_ref_skip_simplified`）；3 识字 `oog_norm` 缺省开、3e `cand_cap`；`guji bench` 统一接口下各步 bench 原生化。
+- 页面改了：首页、侧栏、管线全景（缺省表、配置分层、切分三层→四层）、各书一览（史記、接新书）、2 切字、3 识字、4 定字。截图沿用 v0.9.16 的。
+
 ### v0.9.16 起（2026-11-28）：按四大步现行小步重改
 
 0.9.13 起第三步重构、第四步子步、切字五小步、册号位数统一等都按 PATCH 发，没触发「MINOR 重改 Wiki」，Wiki 落后了五天（CV0 四大步审查 X10 指出）。这次按 cv dev 859b25e 的骨架 `stages:` 与四个大步 README（cv #2048）整体重改：
