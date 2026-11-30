@@ -157,6 +157,10 @@ class CutGateParams(BaseModel):
     #: 全册约 0.1% 格（ai-team domain/CV/A22/字框怀疑分-2026-11-30/）；脉经书层关。框线墨 out、横线 hl_rows 各书查准都
     #: 不到 0.8，暂不拦。缺省值时不进参数 dump。
     foreign_hold_nb: float = 0.3
+    #: 高置信档另要本字墨高（扣掉外来墨后的行跨度÷框高，`cell_foreign` 的 own_h）≥ 它：「一二三六」这类扁字被 cell_shrink
+    #: 撑成近方框、罩进上一字末笔，或本字顶笔与上一字末笔粘连被算成外来墨，nb 高却不是切分问题（殿本全量 hold 833 格里扁字约 25%）。
+    #: 殿本 84/87/93 册 hold 75 格：扁字 own_h 0.17–0.44（一、二全在 0.31 以下），其余字最低 0.50（CV0 11-30）。0＝不看。缺省值不进参数 dump。
+    foreign_hold_min_own_h: float = 0.45
 
 
     @model_serializer(mode="wrap")
@@ -178,8 +182,11 @@ class CutGateParams(BaseModel):
                 d.pop("cut_inward_inner_rule", None)     # 缺省开：开着不进 dump（参数指纹同加参数前），写 false 才进
             if self.foreign_hold_nb == 0.3:
                 d.pop("foreign_hold_nb", None)
+            if self.foreign_hold_min_own_h == 0.45:
+                d.pop("foreign_hold_min_own_h", None)
             if not self.foreign_ink:
-                for k in ("foreign_ink", "foreign_nb_min", "foreign_out_min", "frame_line_rows", "foreign_hold_nb"):
+                for k in ("foreign_ink", "foreign_nb_min", "foreign_out_min", "frame_line_rows", "foreign_hold_nb",
+                          "foreign_hold_min_own_h"):
                     d.pop(k, None)
         return d
 
@@ -456,7 +463,8 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                     slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
                     bbox_page=[round(float(v), 1) for v in c.bbox_page],
                     nb=round(f["nb"], 4), out=round(f["out"], 4), hl_rows=int(f["hl_rows"]), hits=names,
-                    hold=bool(p.foreign_hold_nb and f["nb"] >= p.foreign_hold_nb)))
+                    own_h=round(f["own_h"], 3),
+                    hold=bool(p.foreign_hold_nb and f["nb"] >= p.foreign_hold_nb and f["own_h"] >= p.foreign_hold_min_own_h)))
     desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
             "cell_frame_line": "字框上下沿压进横框线"}
     for rc in man.columns:
