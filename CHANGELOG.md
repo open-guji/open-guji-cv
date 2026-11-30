@@ -5,7 +5,7 @@
 
 ## [未发版]
 
-- PATCH（code_equiv 已登、未写键的书指纹不变；CV2，CV0 定）：`row_segment.blank_column_grid` 转缺省开。只在弹性 DP 无解的空栏列起作用；没写、写 false 的书参数哈希同前，不过期；书层显式写 true 的册（有空栏列要重切的）进哈希、照常过期
+- MINOR（待用户点头，随下一个 MINOR 发，不单发 PATCH；code_equiv 已登、未写键的书指纹不变；CV2，CV0 定）：`row_segment.blank_column_grid` 转缺省开。只在弹性 DP 无解的空栏列起作用；没写、写 false 的书参数哈希同前，不过期；书层显式写 true 的册（有空栏列要重切的）进哈希、照常过期。限制：已有 DP 无解列的旧产物不会自动过期（`guji seg check` 提示，manager #1403）；殿本 99 册 16516 页、史記 3 册、全唐文 3 册现行包无此类列
 
 - PATCH（缺省关、code_equiv 已登、指纹不变；CV2）：`column_band.stroke_guard`（窄条像界行才抹，护无界行／点线界行书贴边字竖笔；脉经第 2 册填 0.35）、`row_segment.blank_column_grid`（空栏页弹性 DP 无解时出空格网，脉经第 1 册 p8）
 - PATCH：cell_shrink 加书级开关 `speck_clean`（字格背景污点去噪，只改 char_patch，缺省关，关时逐字节等价已登 code_equiv）；新 bench `cut-2e-denoise`（CV2）。
