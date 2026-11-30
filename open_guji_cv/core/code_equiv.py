@@ -813,7 +813,7 @@ _MBJ_ENDS_1130 = ("朱楓林集列首尾字粘粗版框四个书级开关（CV2 
                   "关着时 column_end 在朱楓林集 1 册 13 页（--pages 42,43,48,52,53,59,62,64,71,72,85,104,110）、cell_shrink 在朱楓林集 1 册 14 页"
                   "（--pages 42,43,44,48,52,53,59,62,64,71,72,85,104,110）与汉书 02 册 27 页（cut-frame 冻结页）上与 origin/dev e8d3351 产物逐字节相同；"
                   "scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）")
-_BNET_SWAP_1130 = ('row_segment 在史記 42 册 cut-bench 40 页（--pages 2,3,7,14,17,18,25,27,33,34,38,40,43,46,54,55,59,64,66,69,70,73,78,79,81,82,93,94,96,98,99,100,102,106,114,116,117,120,135,137）上与 origin/dev 6f720af 产物逐字节相同（boundary_net 关）；boundary_net 模块拆出 _refine_run、加 _swap，score()/load() 不变（cut_gate 判官分旗只调 score，judge_net 缺省空不调）；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）')
+_BNET_SWAP_1130 = ('row_segment 在史記 42 册 cut-bench 40 页（--pages 2,3,7,14,17,18,25,27,33,34,38,40,43,46,54,55,59,64,66,69,70,73,78,79,81,82,93,94,96,98,99,100,102,106,114,116,117,120,135,137）上与 origin/dev 6f720af、合 dev 后再与 6fc3c2e 产物逐字节相同（boundary_net 关）；boundary_net 模块拆出 _refine_run、加 _swap，score()/load() 不变（cut_gate 判官分旗只调 score，judge_net 缺省空不调）；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）')
 
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
@@ -3635,7 +3635,7 @@ ENTRIES: tuple[Equiv, ...] = (
                    "同日加印章格跳过、收框留离群墨两条护栏，只改开关开着才走的 refit_end_box／_apply_end_refit，关时路径不变"),
     # row_segment 加 boundary_net_swap（判官换格，缺省 0）、boundary_net_mixed（判官管带小注列的正文段，缺省关），关时不进 dump、不调（CV2 11-30）
     Equiv(module='open_guji_cv.steps.row_segment',
-          new='c3278b6bf4b918b33876376119c4386f31441c6698531754fc72bdd2928f0f2a',
+          new='14ad6a308e08c6e5579c41175492d2ebb127f98c635a628704e2afb8a9e3e409',
           old='b1e7805b46f128914c19dd8b4b1bcf4b7f43e9f072daa9d45b606d98228e5c50',
           evidence=_BNET_SWAP_1130),
     Equiv(module='open_guji_cv.impl.keben.boundary_net',
