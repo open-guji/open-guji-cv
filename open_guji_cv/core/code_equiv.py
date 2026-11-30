@@ -3845,6 +3845,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new="e25f9f3b2834e44c688a876a0330375704fd8bed44422f74e2e5be6b642bdf97",
           old="142bd53fe6b657d671796da8114ae0b7c99cbfc6d8fc5db1fc7b5d96f2ec963b",
           evidence=_CV_ROOT_1130),
+    # CV3 11-30（#2269）：书配置 ref 查不到组时报 UnknownGroupRef（写清书、组、ref），只改出错路径（CV0 定登记，不让各书过期）
+    Equiv(module="open_guji_cv.groups.near_registry",
+          new="288499f6cdb1dc7ac6f1dcdc0970ec3cce51688f7f1cf97b05ebb4807621577c",
+          old="e25f9f3b2834e44c688a876a0330375704fd8bed44422f74e2e5be6b642bdf97",
+          evidence="near_registry 加 UnknownGroupRef 与 _ref_group：check_methods／resolve／expand 在 ref 查不到登记表组时改报带书、组、ref 的错"
+                   "（原本也是 KeyError 崩，新类仍是 KeyError）；ref 能查到时返回同一个 NearGroup，运行路径不变。本机缺 manager 备料跑不了 "
+                   "scripts/code_equiv.py check，由 GM2 在执行机跑 fp-change 核 0 步变（CV0 2026-11-30 定）；"
+                   "tests/test_near_registry.py、test_glyph_near*.py、test_bench_read.py 285 passed，2026-11-30（CV3）"),
     Equiv(module="open_guji_cv.clustering.sim_cnn",
           new="d0a78728b76de805ecfb43c7be0742009b220ef262a1b5b2d10046aaae9c4dc5",
           old="9e453065004da44457696b49803f05c2fc98fda339b624154a51dce4a3f5e6bc",
