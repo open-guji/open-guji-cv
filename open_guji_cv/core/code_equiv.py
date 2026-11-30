@@ -3926,6 +3926,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new='d23aaa7e7a0ac208c2e00b6a31d17935355ff8fe34a50de0e4a223a945a963b6',
           old='5c03162d0f96809ff16ff20a8b63a1375043c21ef2e7705344c1637ed646e7f6',
           evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 c31ddf3（#2262 合并前 dev）产物逐字节相同；朱楓林集册1 15 页（序页、目录、卷一正文、含冷启动人裁页 38、102、103）；human_u_prefer／human_by_u 缺省关'),
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='d650978e7ffb9275b2bd74fd5ffc642cdb2c6d0328dc0dc107f7bf7da5c20499',
+          old='57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351',
+          evidence='_near_p_map 由读 cands[].p 改读 near[组].p（只取 group_flow_near_p 配了的组；CV3 Q8 前置，影子期两者同值）：char_decide 在 1 15 页（--pages 5,10,15,20,28,35,41,50,60,68,78,85,90,102,109）上与 origin/dev 67da24f 产物逐字节相同；朱楓林集册1 cv0.10.2 newhuman-1130 包上游。注：该包没有 glyph_analyzer 产物（_near_p_map 本就返空），读口等价由 tests/test_near_p_map.py 守；CV4 2026-11-30'),
 )
 
 
