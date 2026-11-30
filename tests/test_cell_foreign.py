@@ -60,3 +60,20 @@ def test_hold_dump_and_param_default():
     assert "foreign_hold_nb" not in CutGateParams().model_dump()
     assert CutGateParams(foreign_hold_nb=0).model_dump()["foreign_hold_nb"] == 0
     assert "foreign_hold_nb" not in CutGateParams(foreign_ink=False, foreign_hold_nb=0).model_dump()
+
+
+def test_foreign_hold_pass_demotes_admitted_not_human():
+    """定字收尾字框外来墨闸：hold 的格降回待审（doubt seg_defect、seg_kind bleed），人裁格不动，没 hold 的不动。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_cell_state import _foreign_hold_pass
+    a = NS(id="b:1:1:1", char="甲", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
+    h = NS(id="b:1:1:2", char="乙", admit=True, channel="human", provenance="human", evidence={}, doubts=[])
+    c = NS(id="b:1:1:3", char="丙", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
+    out = [NS(chars=[a, h, c])]
+    holds = {a.id: {"nb": 0.35, "out": 0.0, "hl_rows": 0}, h.id: {"nb": 0.5, "out": 0.0, "hl_rows": 0}}
+    ctx = NS(log=lambda s: None)
+    assert _foreign_hold_pass(ctx, 1, out, holds) == 1
+    assert not a.admit and a.doubts == ["seg_defect"] and a.evidence["seg_kind"] == "bleed"
+    assert a.evidence["demoted_from"]["by"] == "foreign_hold"
+    assert h.admit and c.admit and not c.doubts
+    assert _foreign_hold_pass(ctx, 1, out, {}) == 0

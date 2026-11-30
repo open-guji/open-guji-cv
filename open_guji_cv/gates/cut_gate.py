@@ -148,7 +148,7 @@ class CutGateParams(BaseModel):
     foreign_out_min: float = 0.03
     frame_line_rows: int = 3
     #: **高置信拦截档**（2026-11-30，CV0；Sheldon 定「高置信时拦下」）：邻字墨 nb ≥ `foreign_hold_nb` 的格在
-    #: `cells_foreign` 里记 `hold: true`，guji-manager 出单时把这格（含已机器放行的）捞回待审，`pending_reason`＝seg_defect、
+    #: `cells_foreign` 里记 `hold: true`，定字收尾（`char_decide`，`seed_admit_cell_state._foreign_hold_pass`）把这格（含已机器放行的）降回待审，doubt seg_defect（`pending_reason`＝seg_defect）、
     #: 细分 bleed。0＝关（只记旗）。标定：人审 186 张里 nb≥0.3 史記 6/6、全唐文 4/4、脉经 2/5、朱楓林集 0/1，
     #: 全册约 0.1% 格（ai-team domain/CV/A22/字框怀疑分-2026-11-30/）；脉经书层关。框线墨 out、横线 hl_rows 各书查准都
     #: 不到 0.8，暂不拦。缺省值时不进参数 dump。

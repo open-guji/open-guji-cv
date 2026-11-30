@@ -37,7 +37,7 @@ class CellForeign(BaseModel):
     hits: list[str] = Field(default_factory=list)
     """过了阈值的旗名（cell_foreign_ink／cell_frame_ink／cell_frame_line）。"""
     hold: bool = False
-    """高置信拦截（`CutGateParams.foreign_hold_nb`）：manager 出单时这格捞回待审（seg_defect／bleed）。False 时不落盘。"""
+    """高置信拦截（`CutGateParams.foreign_hold_nb`）：定字收尾把这格降回待审（seg_defect／bleed）。False 时不落盘。"""
 
     @model_serializer(mode="wrap")
     def _drop_no_hold(self, handler):
