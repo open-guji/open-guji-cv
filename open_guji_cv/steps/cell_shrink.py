@@ -13,7 +13,7 @@ P0 的已知简化：Step3 已拆好的夹注 a/b 半格在这里合成一个满
 from __future__ import annotations
 
 import numpy as np
-from pydantic import Field, BaseModel, model_serializer
+from pydantic import Field, field_validator, BaseModel, model_serializer
 
 from ..core.spec import StepSpec, alt_cell_key, cell_key, column_key, parse_key, split_alt_key
 from ..core.step import RunContext, Step, register_step
@@ -479,7 +479,7 @@ class CellShrinkParams(BaseModel):
     """按字形条件浅修字框（CV2 2026-11-30，shrink-ink 新金标）：框边孤立小墨点（`speck_px`，不细长、不是字头居中的點）不算字，
     墨点那一截空白收掉；原图上最外一条没墨的边才往里收（收到离墨 `keep_px`、最多 `max_px`），笔画贴边的边不动。
     缺省框贴着墨（keep_px 0，Sheldon 11-29 定不留 2px 边）。只改 `bbox_page`／宽高，字块不动（仍留 TIGHT_MARGIN）。
-    2026-11-30 起缺省开（CV2 切字开关盘点，六书按版式 A/B）；书层写 `ink_trim: null` 关（全唐文），关时不进参数哈希。判据见 `InkTrimParams`、`ink_trim_box`。"""
+    2026-11-30 起缺省开（CV2 切字开关盘点，六书按版式 A/B）；书层写 `ink_trim: false` 关（全唐文；**不能写 null**：册配置 params 里的 null 是「删键、回落缺省」，会落回缺省开），关时不进参数哈希。判据见 `InkTrimParams`、`ink_trim_box`。"""
     speck_clean: SpeckCleanParams | None = None
     """字格背景污点去噪（CV2 2026-11-30）：出字块前把与字身不连通、离字身够远的小墨点（纸面污点、大印印泥碎点）抹白，
     只改 `char_patch`（3a 读的图），格框、`bbox_page`、`ink_ratio` 都不动。判据见 `SpeckCleanParams`、`speck_clean_mask`。
@@ -498,6 +498,12 @@ class CellShrinkParams(BaseModel):
     `ink_speck`（墨点：墨量 < speck_ink×参考字宽²且宽高比 < speck_aspect，扁的「一」不中）。参考字宽 `char_w`（px）不写就取本页正文字框宽中位数。
     只打旗、不改框与字块。缺省 None＝关，不进 dump。判据与阈值见 `InkMarkParams`、`ink_mark_flags`。"""
 
+    @field_validator("ink_trim", mode="before")
+    @classmethod
+    def _ink_trim_false_is_off(cls, v):
+        """书层写 `ink_trim: false` 关（2026-11-30 起缺省开）。"""
+        return None if v is False else v
+
     @model_serializer(mode="wrap")
     def _drop_off_switches(self, handler, info):
         """缺省关的开关不进 dump：没开的书 `params_hash` 与加字段之前逐位相同。
@@ -507,8 +513,11 @@ class CellShrinkParams(BaseModel):
         hashing = bool((info.context or {}).get("hash"))
         if isinstance(d, dict) and self.ink_marks is None:
             d.pop("ink_marks", None)
-        if isinstance(d, dict) and self.ink_trim is None and hashing:
-            d.pop("ink_trim", None)
+        if isinstance(d, dict) and self.ink_trim is None:
+            if hashing:
+                d.pop("ink_trim", None)
+            else:
+                d["ink_trim"] = False          # 普通 dump 写 false 不写 null：null 叠配置时是删键、会落回缺省开
         if isinstance(d, dict) and self.speck_clean is None:
             d.pop("speck_clean", None)
         if isinstance(d, dict) and not self.frame_line_max_off:
