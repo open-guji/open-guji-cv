@@ -92,3 +92,25 @@ def test_cut_gate_rejects_cut_too_inward(tmp_path):
     ctx.params["cut_gate"] = CutGateParams(cut_inward_max_px=0.5)     # 门槛压到极小：贴边切点也该被点名
     tight = STEPS["cut_gate"].run_page(ctx, PAGE)["gate_manifest"]
     assert any("cut_too_inward" in r for c in tight.columns for r in c.reject) or ok.model_dump() == tight.model_dump()
+
+
+def test_inner_rule_points_moves_probe_past_thin_inner_line():
+    """文武边：粗外框＋细内线。探针切点在两线之间，认细内线后挪到细线里侧；没有细线的一侧不动；字（宽脊）不当线。"""
+    import numpy as np
+    from open_guji_cv.gates.cut_gate import inner_rule_points
+    from open_guji_cv.seg.side_cut import side_cut_points
+    h, w = 1200, 400
+    raw = np.full((h, w), 255, np.uint8)
+    raw[:, :10] = 0                                   # 左粗外框
+    raw[::3, 28:40] = 0                               # 左细内线（网点图：点状，墨占比约 1/3）
+    for y in range(100, 1100, 100):                   # 字：宽 200 的块
+        raw[y:y + 70, 110:310] = 0
+    pts = side_cut_points(raw, 0, h, 128, 60)
+    assert pts is not None and pts[0] < 28
+    p2 = inner_rule_points(raw, pts, 0, h, 128, 60)
+    assert 40 <= p2[0] <= 46 and p2[1] == pts[1]
+    # 没有细线：两侧都不动
+    raw2 = raw.copy()
+    raw2[:, 28:40] = 255
+    q = side_cut_points(raw2, 0, h, 128, 60)
+    assert inner_rule_points(raw2, q, 0, h, 128, 60) == q

@@ -33,7 +33,7 @@
    0.68–0.87、分数 0.29–0.80；无印页覆盖 ≤ 0.56、分数 ≤ 0.19。vol21–50 卷末印更淡（覆盖 0.50–0.58），
    门槛 1.2 起由 0.6 降到 0.5，分数门槛不变。
 
-3. **实线大印**（书级开关 `unified`，缺省关，2026-11-30，原 `big_seal` 并入）：写本（史記、汉书文渊阁本）的大印不是殿本那种碎点印，是印文清楚的实线轮廓
+3. **实线大印**（书级开关 `unified`，缺省开，2026-11-30 改缺省开，原 `big_seal` 并入）：写本（史記、汉书文渊阁本）的大印不是殿本那种碎点印，是印文清楚的实线轮廓
    方印（宽约 0.30–0.40 倍页宽）。密度判据（碎点）认不出，殿本小印模板又只有一个尺度。`big_seal_hit` 用 `config/seal_templates_big/`
    的模板在页顶一条（印紧贴版框上边）按页宽比例多尺度搜，分数同小印；史記 40 方人核框＋汉书 7 方金标，只用一个模板、排除模板来源页：
    sj05_85 模板 42/42，sj09_164 模板 39/42；无印页分数 ≤ 0.25（门槛 0.28）。认出后取代同页的密度大印与重叠的小印命中——**例外**：
@@ -102,17 +102,18 @@ class SealDetectParams(BaseModel):
     （史記文渊阁 fgon 包：册01 p54、册02 p48–194 等 14 页没有印却判了大印，115 格误判遮挡；真印页与误判页的
     密度峰值 22–63 互相重叠，调门槛分不开）。史記各册真印只在首叶，书级配 `[2]`。小印不受影响。"""
 
-    unified: bool = False
-    """统一检出（缺省关，按书／组开，2026-11-30，CV1）：不分大印小印，旧路径（密度大印、殿本小印模板）照旧先跑，再用
+    unified: bool = True
+    """统一检出（缺省开，2026-11-30 起，CV1；书层写 `unified: false` 可关，关着逐字节同旧版）：不分大印小印，旧路径（密度大印、殿本小印模板）照旧先跑，再用
     `config/seal_templates_big/` 的实线大印模板在页顶一条按页宽比例多尺度搜，补认旧路径认不出的实线大印（史記卷末、汉书卷首
     的「乾隆御覽之寶」），分数 ≥ `BIG_MIN_SCORE` 且笔画覆盖 ≥ `BIG_MIN_COVER` 记一方 `stain`（不带 template，下游据此分大小印），
-    取代同页的密度大印与重叠的小印；旧路径已按殿本小印模板认出同一方 crisp 的页不动。关着时所有书逐字节同旧版。"""
-    stain_fit: bool = False
-    """大印外框贴真污迹（缺省关，按书开，2026-11-30，CV1，CV0 定汉书 01:38）：大印本来取版框右上角起、边长＝版框宽的正方形（殿本约定）；
+    取代同页的密度大印与重叠的小印；旧路径已按殿本小印模板认出同一方 crisp 的页不动。关着时所有书逐字节同旧版。
+    缺省开不进参数 dump：没写键、写 false 的书指纹与缺省关时相同（不判过期；证据见 `code_equiv` 登记），书层／组层显式写 true 的书照常进指纹。"""
+    stain_fit: bool = True
+    """大印外框贴真污迹（缺省开，2026-11-30，CV1，CV0 定汉书 01:38；书层写 `stain_fit: false` 关）：大印本来取版框右上角起、边长＝版框宽的正方形（殿本约定）；
     写本卷首污迹比版框正方形小一圈（汉书 3 页人核框：左缘少约 105px、右缘少约 60–75px、底边少约 100–165px），多出来的边会
     压到印外的正文字格。开着时，框内中等墨点（`ink_dots`）横纵坐标各取 1%–99% 分位作外框；汉书 hs06:2、hs02:2、hs01:38
     三页对人核框 IoU 0.97–0.98（正方形 0.80–0.83）。只改 `source="frame"` 的大印框，模板检出的框不动；点太少（< `FIT_MIN_DOTS`）
-    就保留正方形。缺省不进参数 dump，殿本等书产物不过期。"""
+    就保留正方形。**殿本约定就是版框正方形（Sheldon 10-22），开着殿本大印页的框会变（本机 11 页 frame 大印框对人核框 IoU 0.89–1.0 → 0.89–0.97，多数略降），殿本书层须写 `stain_fit: false`**。缺省开不进参数 dump，写法同 `unified`：没写键、写 false 的书指纹不变，显式写 true 的才进。"""
     big_seal: bool = False
     """**已退役**（原书级开关，并入 `unified`）：旧键 `big_seal: true` 当 `unified: true` 的别名（组配置 wenyuange@4 还钉着），
     与 `unified` 同写且矛盾报错；不进参数 dump。其余四个 `big_seal_*` 键读了不用。"""
@@ -135,15 +136,19 @@ class SealDetectParams(BaseModel):
         return data
 
     @model_serializer(mode="wrap")
-    def _drop_default(self, handler):
+    def _drop_default(self, handler, info):
         d = handler(self)
         if isinstance(d, dict):
             if self.stain_pages is None:
                 d.pop("stain_pages", None)          # 缺省不进参数哈希，殿本等书产物不过期
-            if not self.unified:
-                d.pop("unified", None)              # 开关关着不进参数哈希：所有书 seal_detect 指纹不变
-            if not self.stain_fit:
-                d.pop("stain_fit", None)
+            if "unified" not in self.model_fields_set or not self.unified:
+                # 缺省开（11-30）：没写键的书、写 false 的书，指纹都与缺省关时相同，不判过期（殿本 7 册 1484 页开关开着也逐页同）；
+                # 显式写 true 的书（史記、汉书）进指纹。写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
+                if self.unified or (info.context or {}).get("hash"):
+                    d.pop("unified", None)
+            if "stain_fit" not in self.model_fields_set or not self.stain_fit:
+                if self.stain_fit or (info.context or {}).get("hash"):
+                    d.pop("stain_fit", None)
             # `big_seal*` 五个键已退役（并入 `unified`）：读了不用，组配置 wenyuange@4 还写着，不能让它报错；不进参数 dump
             for k in ("big_seal", "big_seal_min_score", "big_seal_min_cover", "big_seal_width", "big_seal_top"):
                 d.pop(k, None)

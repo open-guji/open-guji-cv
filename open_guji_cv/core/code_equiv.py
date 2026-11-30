@@ -3538,13 +3538,24 @@ ENTRIES: tuple[Equiv, ...] = (
                    "全唐文 83 页（撤 cover 的 61 页＋4 册各 5 页随机）、脈經 01/05 册 68 页，共 873 页，与 origin/dev(HEAD) 版逐页输出（Seal.model_dump）"
                    "相同，SealDetectParams 缺省 dump 相同；另殿本 04/20/35/01/21/46/75 七册 1484 页开 unified 也与旧版逐页相同（旧路径已认出的 crisp 不动）。"
                    "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包）；CV1 2026-11-30，脚本思路见 ai-team domain/CV/A21/印章统一算法-分块设计-2026-11-30.md"),
+    # CV1 11-30：seal_detect.unified 转缺省开（用户 11-30 定新缺省标准）；没写键／写 false 的书指纹不变
     Equiv(module="open_guji_cv.steps.seal_detect",
-          new="d7338ddd549dd53605d71c630b7f5356d1f5789751215881cc6c3c8a8d264ad8",
-          old="d19f2e95d2a06d566fe39ccb617391f80d099a65c5e261c10bfde863df2df534",
-          evidence="新书级开关 stain_fit（缺省 False，不进参数 dump；SealDetectParams 缺省 dump 与旧版相同）：关着时 detect_seals 在本机 9 张原图"
-                   "（汉书 hs01:2／38／188、hs02:2／193、hs06:2／119、hs26:169、脈經 mj01:3，带近似版框）上 unified 关／开各一遍共 18 次，"
-                   "与 origin/dev 版逐次输出（Seal.model_dump）相同；开着时汉书 hs06:2、hs02:2、hs01:38 的大印框对人核框 IoU 0.97–0.98（版框正方形 0.80–0.83）。"
-                   "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包），请 CV0 审时补跑；CV1 2026-11-30"),
+          new="0b095b12602856764f35495f261c91da535201690ca9b6ab781ae9c30b37a2bc",
+          old="a0f357bdffd57a8b080c889e460eef44c08cfa09e30c653c6e08100cdeacb9cb",
+          evidence="seal_detect.unified 缺省关→开：只改字段缺省与序列化（没写键、写 false 的书不进指纹；显式 true 照旧进）；检出代码不动，"
+                   "unified=false 走 `if not p.unified: return out` 之前的旧路径，输出与旧版逐页相同（单测断言）。缺省开后的输出影响沿用 CV1 11-29/30 A/B："
+                   "殿本 04/20/35/01/21/46/75 七册 1484 页开着逐页同旧版（旧路径已认出的 crisp 不动）；全唐文 83 页、脈經 68 页关/开 0 翻转；"
+                   "史記 100 页翻 40（全是人核大印页，史記书层已写 true）、汉书金标印 3/7→7/7（汉书已开）。"
+                   "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包）；CV1 2026-11-30，数据见 ai-team domain/CV/A21/印章big_seal-AB-2026-11-30.md。"
+                   "另朱楓林集册1 113 页、北行册1 54 页（任务库 #18945／#18946）seal_detect 产物 json sha256 逐页全同、params_hash 同（GM2 11-30 diff 两个包）"),
+    # CV1 11-30：seal_detect.stain_fit（缺省开；没写键／写 false 的书指纹不变，显式 true 进指纹，写法同 unified）
+    Equiv(module="open_guji_cv.steps.seal_detect",
+          new="108e5d3436030e0efc2892e19946631664eea120be3657a0bc7fb0b21285e123",
+          old="0b095b12602856764f35495f261c91da535201690ca9b6ab781ae9c30b37a2bc",
+          evidence="新书级开关 stain_fit：关着（写 false）时 detect_seals 在本机 169 张人核金标原图（殿本、汉书、史記、全唐文、脈經；带近似版框）上与 origin/dev 版逐次输出相同；"
+                   "开着只改 source=frame 的大印框：汉书 hs06:2／hs02:2／hs01:38 对人核框 IoU 0.80–0.83→0.97–0.98，殿本 11 页框变（IoU 0.89–1.0→0.89–0.97，多数略降，"
+                   "殿本约定是版框正方形，书层须写 stain_fit: false），全唐文 3 页、脈經 4 页的 frame 大印是金标外的误报框（开关不改有无，只改大小）。"
+                   "注意：缺省开后没写键的书在重跑时 frame 大印框会变小，但指纹不变（旧产物不判过期）；直接比 detect_seals 输出，未走 scripts/code_equiv.py check，整册补跑见 PR；CV1 2026-11-30"),
     Equiv(module="open_guji_cv.steps.cell_shrink",
           new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
           old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
