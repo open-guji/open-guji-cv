@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- 测试（无档位，不动产物）：`tests/test_bench_gold_vol_alias.py`（#2273 带进）不再写字面工作区名，改用 `ll.BOOK`／`layout.PREFIX` 取殿本 id，`test_suite_hygiene::test_no_paths_outside_this_repo` 转绿。
 - PATCH：cell_shrink 加书级开关 `speck_clean`（字格背景污点去噪，只改 char_patch，缺省关，关时逐字节等价已登 code_equiv）；新 bench `cut-2e-denoise`（CV2）。 摘自 dev 的 patch 线（从 main v0.10.7 切，只摘 #2247 与 f40ba3a3；CV0 定）。
 
 ## [0.10.7] - 2026-11-30
