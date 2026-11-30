@@ -3728,6 +3728,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new="5740efd161031b60b61fb7627c513ab88e2dd03e8547817c0c207744d3d74af1",
           old="7586d369fa7828d84a5ea7cc37632047c5cd26a1a86512d4ab29bbd2da659c58",
           evidence=_ALT_SLOT_GUARD_1130B),
+    # 文意 L2 编码器缺失显式留痕（CV4 2026-11-30）
+    Equiv(module='open_guji_cv.groups.ctx_l2',
+          new='ccfc2e3204bed2371b47051d5bcd461cb7b87042112d6d7ccff8a033a6b1cdad',
+          old='08867346ab59bcc5d86e7483f8217ce78ca81322c7cce39131e05dcd05a720c8',
+          evidence="文意 L2 编码器取不到时不再悄悄弃权：ctx_l2.judge 在编码器缺失分支多记 extra l2_unavailable（设 GUJI_CV_L2_STRICT 时抛 EncoderUnavailable，缺省不设）、methods.CtxOnline 把它传下去、_ctx_out 多保留这一个键；编码器可用时走的路径一字未动，产物逐字节不变按构造成立（只有编码器缺失的降级跑产物里多一个 l2_unavailable 标记，那种跑本来就该重跑）；对 origin/dev，2026-11-30（CV4）"),
+    Equiv(module='open_guji_cv.groups.methods',
+          new='9bfab61724fd7d459798c799dd447386220ceafedaf75811f060fd3154173f8e',
+          old='48770c8eebb9e9d688d887bf164af22460fcf8a570fa0360871bde5f7fed735a',
+          evidence="文意 L2 编码器取不到时不再悄悄弃权：ctx_l2.judge 在编码器缺失分支多记 extra l2_unavailable（设 GUJI_CV_L2_STRICT 时抛 EncoderUnavailable，缺省不设）、methods.CtxOnline 把它传下去、_ctx_out 多保留这一个键；编码器可用时走的路径一字未动，产物逐字节不变按构造成立（只有编码器缺失的降级跑产物里多一个 l2_unavailable 标记，那种跑本来就该重跑）；对 origin/dev，2026-11-30（CV4）"),
+    Equiv(module='composite:open_guji_cv.steps.glyph_stages+open_guji_cv.clustering.near_route+open_guji_cv.groups.shape_stage+open_guji_cv.groups.methods+open_guji_cv.groups.ids_online+open_guji_cv.groups.registry',
+          new='c7d322b262fcf40295d37e5143fba5017fa6d85bb2adbde3d9da3b3949e60eeb',
+          old='fbced2adde554dc77ac3bbbf4b481b7a79356a0d2f5a9b1eaa4a8fcdaabf2746',
+          evidence="同上：合算里只有 groups/methods.py 变（CtxOnline 多传 l2_unavailable）；glyph_match 的 5a 各段不走文意，stages_sha 取值与改前一致；对 origin/dev，2026-11-30（CV4）"),
 )
 
 
