@@ -33,10 +33,14 @@
    0.68–0.87、分数 0.29–0.80；无印页覆盖 ≤ 0.56、分数 ≤ 0.19。vol21–50 卷末印更淡（覆盖 0.50–0.58），
    门槛 1.2 起由 0.6 降到 0.5，分数门槛不变。
 
-3. **实线大印**（书级 `big_seal`，缺省关，2026-11-29）：写本（史記、汉书文渊阁本）的大印不是殿本那种碎点印，是印文清楚的实线轮廓
+3. **实线大印**（书级开关 `unified`，缺省关，2026-11-30，原 `big_seal` 并入）：写本（史記、汉书文渊阁本）的大印不是殿本那种碎点印，是印文清楚的实线轮廓
    方印（宽约 0.30–0.40 倍页宽）。密度判据（碎点）认不出，殿本小印模板又只有一个尺度。`big_seal_hit` 用 `config/seal_templates_big/`
-   的模板在页顶一条（印紧贴版框上边）按页宽比例多尺度搜，分数同小印；史記 40 方人核框：38 方（不含取模板的两方）全检出，IoU 均值 0.84，
-   页顶一条里其余页分数 ≤ 0.25（门槛 0.28）。认出后取代同页的密度大印与重叠的小印命中。
+   的模板在页顶一条（印紧贴版框上边）按页宽比例多尺度搜，分数同小印；史記 40 方人核框＋汉书 7 方金标，只用一个模板、排除模板来源页：
+   sj05_85 模板 42/42，sj09_164 模板 39/42；无印页分数 ≤ 0.25（门槛 0.28）。认出后取代同页的密度大印与重叠的小印命中——**例外**：
+   旧路径已按殿本小印模板认出同一方印（crisp＋template，殿本卷末「乾隆御覽之寶」）时不动它，也保住下游靠「有没有 template」
+   分大小印的约定（大印是 stain、不带 template；有模板笔画掩码的是 crisp）。关着时所有书逐字节同旧版。
+   第一阶段「旧路径先跑、新检出器只补」是殿本 L0 的过渡，后续再把密度大印、殿本小印收进同一个检出器（那一步殿本会过期，另行评估）。
+   `big_seal*` 五个键退役：读了不用、不进参数 dump（组配置 wenyuange@4 还写着）。
 
 ## 人核覆盖
 
@@ -51,7 +55,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from pydantic import BaseModel, Field, model_serializer
+from pydantic import BaseModel, Field, model_serializer, model_validator
 
 from ..core.anchor import bbox_tl_to_tr
 from ..core.spec import StepSpec
@@ -97,17 +101,31 @@ class SealDetectParams(BaseModel):
     （史記文渊阁 fgon 包：册01 p54、册02 p48–194 等 14 页没有印却判了大印，115 格误判遮挡；真印页与误判页的
     密度峰值 22–63 互相重叠，调门槛分不开）。史記各册真印只在首叶，书级配 `[2]`。小印不受影响。"""
 
+    unified: bool = False
+    """统一检出（缺省关，按书／组开，2026-11-30，CV1）：不分大印小印，旧路径（密度大印、殿本小印模板）照旧先跑，再用
+    `config/seal_templates_big/` 的实线大印模板在页顶一条按页宽比例多尺度搜，补认旧路径认不出的实线大印（史記卷末、汉书卷首
+    的「乾隆御覽之寶」），分数 ≥ `BIG_MIN_SCORE` 且笔画覆盖 ≥ `BIG_MIN_COVER` 记一方 `stain`（不带 template，下游据此分大小印），
+    取代同页的密度大印与重叠的小印；旧路径已按殿本小印模板认出同一方 crisp 的页不动。关着时所有书逐字节同旧版。"""
     big_seal: bool = False
-    """写本「实线大印」模板检出（缺省关，按书开，2026-11-29，CV1）。史記文淵閣卷末大印、汉书卷首大印是印文清楚的方印，
-    不是殿本那种斑驳碎点印：墨点密度判据（`stain_seals`）认不出（人核框 40 方、算法 0/40），小印模板（殿本尺寸、
-    只一个比例）也对不上。开着时：就在页顶一条里，用 `config/seal_templates_big/` 的模板按页宽
-    比例多尺度搜，分数 ≥ `big_seal_min_score` 且笔画覆盖 ≥ `big_seal_min_cover` 记一方 `stain`（`source=template`）。"""
+    """**已退役**（原书级开关，并入 `unified`）：旧键 `big_seal: true` 当 `unified: true` 的别名（组配置 wenyuange@4 还钉着），
+    与 `unified` 同写且矛盾报错；不进参数 dump。其余四个 `big_seal_*` 键读了不用。"""
     big_seal_min_score: float = 0.28
     big_seal_min_cover: float = 0.5
     big_seal_width: tuple[float, float] = (0.28, 0.44)
-    """印宽占页宽的范围。"""
     big_seal_top: float = 0.075
-    """印上缘离页顶不超过这个比例 × 页高（印紧贴版框上边）。"""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _big_seal_is_unified(cls, data):
+        """旧键 `big_seal: true` 是 `unified: true` 的别名（组配置 wenyuange@4 还钉着：只写 `big_seal` 的书不能一个大印都检不出）。
+        两者同写且矛盾（一真一假）报错；其余四个 `big_seal_*` 键读了不用。"""
+        if isinstance(data, dict) and "big_seal" in data:
+            data = dict(data)
+            old = bool(data.pop("big_seal"))
+            if "unified" in data and bool(data["unified"]) != old:
+                raise ValueError(f"seal_detect.big_seal（旧键，等同 unified）与 unified 矛盾：{old} vs {bool(data['unified'])}")
+            data["unified"] = bool(data.get("unified", old))
+        return data
 
     @model_serializer(mode="wrap")
     def _drop_default(self, handler):
@@ -115,9 +133,11 @@ class SealDetectParams(BaseModel):
         if isinstance(d, dict):
             if self.stain_pages is None:
                 d.pop("stain_pages", None)          # 缺省不进参数哈希，殿本等书产物不过期
-            if not self.big_seal:                   # 同上：开关关着，四个键都不落盘
-                for k in ("big_seal", "big_seal_min_score", "big_seal_min_cover", "big_seal_width", "big_seal_top"):
-                    d.pop(k, None)
+            if not self.unified:
+                d.pop("unified", None)              # 开关关着不进参数哈希：所有书 seal_detect 指纹不变
+            # `big_seal*` 五个键已退役（并入 `unified`）：读了不用，组配置 wenyuange@4 还写着，不能让它报错；不进参数 dump
+            for k in ("big_seal", "big_seal_min_score", "big_seal_min_cover", "big_seal_width", "big_seal_top"):
+                d.pop(k, None)
         return d
 
 
@@ -219,6 +239,10 @@ def _big_templates() -> tuple[tuple[str, np.ndarray], ...]:
     return tuple(out)
 
 
+BIG_MIN_SCORE = 0.28                 # 实线大印：分数下限（史記 40 方人核框 + 汉书 7 方金标；无印页 ≤0.25）
+BIG_MIN_COVER = 0.5                  # 实线大印：笔画覆盖下限
+BIG_WIDTH = (0.28, 0.44)             # 印宽占页宽的范围
+BIG_TOP = 0.075                      # 印上缘离页顶不超过这个比例 × 页高
 BIG_SCALE = 0.2                      # 大印搜索的降采样比
 BIG_REL_ASPECT = (0.92, 1.0, 1.08)   # 相对模板宽高比的偏差
 BIG_WIDTH_STEPS = 9                  # 印宽范围内的取样点数
@@ -381,22 +405,29 @@ def detect_seals(gray: np.ndarray, p: SealDetectParams, borders=None) -> list[Se
                         break
     out += [Seal(kind="crisp", bbox=bbox_tl_to_tr(b, W), score=s, source="template", template=t)
             for b, s, t in crisp]
-    if p.big_seal:
-        hit = big_seal_hit(gray, min_score=p.big_seal_min_score, min_cover=p.big_seal_min_cover,
-                           width_frac=p.big_seal_width, top_frac=p.big_seal_top)
-        if hit is not None:
-            b, sc, name = hit
-            big = Seal(kind="stain", bbox=bbox_tl_to_tr(b, W), score=sc, source="template", template=name)
-            # 殿本小印模板在同一方印上偶尔也过门槛（尺度不对、位置偏），与大印框重叠过半的小印去掉，免得一方印记两次
-            # 实线大印认出来了，密度判据在同一页的「大印」多半是纸面底纹（写本）或同一方印的碎点，以模板为准
-            out = [x for x in out if x.kind != "stain" and (x.kind != "crisp" or _overlap(x.bbox, big.bbox) < 0.5)] + [big]
+    if not p.unified:
+        return out
+    # 统一检出（`unified`，2026-11-30）：旧路径已先跑，这里只补／取代
+    hit = big_seal_hit(gray, min_score=BIG_MIN_SCORE, min_cover=BIG_MIN_COVER,
+                       width_frac=BIG_WIDTH, top_frac=BIG_TOP)
+    if hit is not None:
+        b, sc, _name = hit
+        # 大印是 stain、不带 template：下游（row_segment 的 stroke_mask、2e 的 seal_region）靠「有没有模板」分大小印
+        big = Seal(kind="stain", bbox=bbox_tl_to_tr(b, W), score=sc, source="template")
+        if any(x.kind == "crisp" and _overlap(x.bbox, big.bbox) >= 0.5 for x in out):
+            # 殿本卷末「乾隆御覽之寶」也是实线大印，多尺度模板同样命中；但旧路径已按殿本小印模板认出同一方印（有 template、
+            # 下游据此取笔画掩码），保持不动：殿本 7 册 1484 页开关开着也与旧代码逐字节相同
+            return out
+        # 殿本小印模板在同一方印上偶尔也过门槛（尺度不对、位置偏），与大印框重叠过半的小印去掉，免得一方印记两次
+        # 实线大印认出来了，密度判据在同一页的「大印」多半是纸面底纹（写本）或同一方印的碎点，以模板为准
+        out = [x for x in out if x.kind != "stain" and (x.kind != "crisp" or _overlap(x.bbox, big.bbox) < 0.5)] + [big]
     return out
 
 
 @register_step
 class SealDetectStep(Step):
     spec = StepSpec(
-        id="seal_detect", title="1c 印章定位", version="1.4", unit="page",   # 1.4：大印要紧贴版框上边——上边往下一条的墨点密度 ≥ TOP_BAND，新图源正文页不再误判大印；1.3：版框宽偏离原扫描尺度 15% 以上的页（换图源 siku-qiefen-v2），小印模板按比例匹配、笔画覆盖区按印框大小缩放；1.2：只有够宽的密度区才按大印套版框正方形，窄的按小印取模板位置；小印覆盖门槛 0.6→0.5（vol21–50 卷末印淡）；1.1：大印外框按版框定（正方形）
+        id="seal_detect", title="1c 印章定位", version="1.5", unit="page",   # 1.5：实线大印多尺度模板检出并进缺省流程（旧路径已认出同一方 crisp 的不动）；1.4：大印要紧贴版框上边——上边往下一条的墨点密度 ≥ TOP_BAND，新图源正文页不再误判大印；1.3：版框宽偏离原扫描尺度 15% 以上的页（换图源 siku-qiefen-v2），小印模板按比例匹配、笔画覆盖区按印框大小缩放；1.2：只有够宽的密度区才按大印套版框正方形，窄的按小印取模板位置；小印覆盖门槛 0.6→0.5（vol21–50 卷末印淡）；1.1：大印外框按版框定（正方形）
         consumes=("raw_page", "borders"), produces=("seals",), params=SealDetectParams,
     )
 

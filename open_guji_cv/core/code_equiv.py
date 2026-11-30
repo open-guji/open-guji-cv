@@ -754,6 +754,10 @@ _CROSS_STOP_1129 = ("cell_shrink 加 inner_frame_cross_stop（缺省关、关时
                     "关着时 cell_shrink 在史記 42 7 页（--pages 2,3,17,27,64,99,114，书配置开着 inner_frame_keep_cross）上与 origin/dev "
                     "产物逐字节相同；scripts/code_equiv.py check --step cell_shrink，2026-11-29（CV2）")
 
+_INK_FIT_FOREIGN_1129 = ("cell_shrink 加 manual_ink_fit_foreign（缺省关、关时不进参数 dump；_manual_fit_crop／_roster_crops 加 drop_foreign 缺省 False）："
+                        "关着时 cell_shrink 在脉经第 2 册 7,13,44 三页（书配置开着 manual_ink_fit，含 MJ 人钉列 7:8、13:3、13:6、44:4、44:7 与 YOLO 备选列）"
+                        "上与 origin/dev 产物逐字节相同；scripts/code_equiv.py check --step cell_shrink，2026-11-29（CV2）")
+
 _RC0917_1129 = ("v0.9.17 补丁线（CV3 11-29，Sheldon 定从 v0.9.16 拉 rc 只带认 temporary 几条）：glyph_analyzer 带入 c8e91c6（认校准表 version／temporary，"
                 "临时表只出 p_tmp）、#2129／#2134（oog_norm 缺省开、缺省值不进参数 dump，表里有 in_rate 才改 p）；near_methods 带入 #2147（临时表改名 "
                 ".calib.tmp.json，没有临时表时读到的表与方法指纹逐字同）。现在中心库、R2 上的校准表都没有 version／temporary／in_rate，也没有 .calib.tmp.json。"
@@ -850,6 +854,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new="65129424255a7b879ef77eb1a448ade3b4e3ee9adce0ad26f2a7e462dae304c2",
           old="52cc8c91c4dde6974a4983fc034368ff9fc95a6d3cabec344f18366b4c263522",
           evidence=_FRAME_STRIP_1129),
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="5bd43fd26f7d04bce8165764104e3b33f81876f0afc1627de497776342dbf5f9",
+          old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
+          evidence=_INK_FIT_FOREIGN_1129),
     Equiv(module="open_guji_cv.steps.page_survey",
           new="97e54ab117a488a226cb87bf8ecb6e7dcdfc29f810e6b0138e0be0acb526268a",
           old="e3631db3429c6dc5d63ee80f2515de9511641b5c7be582671e68ef1782657c03",
@@ -3204,6 +3212,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new='10ea5301bf4ab201bdf1d855e7146443c0752b32bdfbe59b61c793aa027b8d9b',
           old='ff1538485290289410fc7a706eb3d8b861b7fb21b9d1d172703d63650505e8e6',
           evidence='row_segment 在 053 40 页（--pages 2,4,10,12,18,28,29,44,45,49,63,74,75,76,77,81,83,87,89,90,92,94,95,97,98,99,104,105,113,114,116,118,128,129,140,146,148,154,159,160）上与 origin/dev 产物逐字节相同；053 75:3 开竖线后夹注少一格（CV2 11-28）：row_segment 加书级参数 jiazhu_edge_trim（单格夹注判据落空时去上下边再量），缺省 0＝同旧'),
+    # CV2 11-30：脉经第 2 册左右结构大字被当成雙行小注，row_segment 加 jiazhu_pair_check（缺省关）
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='ba3bc5befa029dded10cadd390a74614bdbb03b6801f341b616443490b05f991',
+          old='b1e7805b46f128914c19dd8b4b1bcf4b7f43e9f072daa9d45b606d98228e5c50',
+          evidence='row_segment 在 2 5 页（--pages 6,15,16,27,50）上与 origin/dev 产物逐字节相同；脉经第 2 册 5 页（有雙行小注段，含开关开时会动的 16 页）：row_segment 加书级开关 jiazhu_pair_check（雙行小注段摘左右结构大字），缺省关＝同旧，jiazhu_split 只加函数（2026-11-30，CV2）'),
+    Equiv(module='open_guji_cv.impl.keben.row_boundaries',
+          new='4786d5d1ef46764a78ec697b8936274e2b4707c00dc6cbfe45e5845ae200e0b6',
+          old='78f5c57cc4478233c19a103b882904dbff8be2d2bf7536591fcdbc4bbdfc5af0',
+          evidence='row_segment 在 2 5 页（--pages 6,15,16,27,50）上与 origin/dev 产物逐字节相同；脉经第 2 册 5 页（有雙行小注段，含开关开时会动的 16 页）：row_segment 加书级开关 jiazhu_pair_check（雙行小注段摘左右结构大字），缺省关＝同旧，jiazhu_split 只加函数（2026-11-30，CV2）'),
+    Equiv(module='open_guji_cv.impl.keben.jiazhu_split',
+          new='a19adbd64a2e7aefb004df72e9b1af5932c9aa495c801164f23f63e345cae527',
+          old='fe3d9465f14ded8062effe5cc54b89ce3f6548bf4678d02886f29396868d2a70',
+          evidence='row_segment 在 2 5 页（--pages 6,15,16,27,50）上与 origin/dev 产物逐字节相同；脉经第 2 册 5 页（有雙行小注段，含开关开时会动的 16 页）：row_segment 加书级开关 jiazhu_pair_check（雙行小注段摘左右结构大字），缺省关＝同旧，jiazhu_split 只加函数（2026-11-30，CV2）'),
     # 结构拆分 A4（CV3 11-28）：glyph_stages._code_sha 改查等价登记（合算键 composite:…，见 glyph_stages.composite_key），
     # 改的就是 glyph_stages 自己，开 stages 的书 stages_sha 代码段随之变；只改指纹算法、空表时取值公式不变，
     # 不碰任何判定路径，产物逐字节不变按构造成立。登记行由 scripts/code_equiv.py composite --base origin/dev（1afa3a39）出
@@ -3470,6 +3491,14 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence="书级开关 big_seal（缺省 False，五个 big_seal* 键缺省不进参数 dump）：detect_seals 默认参数在史記 02／05／40 三册 265 页"
                    "（首叶大印、卷末大印、普通页，隔页抽样＋末 3 页）上与 HEAD 版逐页输出相同，SealDetectParams 默认 dump 与 stain_pages 开 dump 相同；"
                    "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无殿本产物包），请 CV0 审时用殿本页补跑 check；CV1 2026-11-29"),
+    Equiv(module="open_guji_cv.steps.seal_detect",
+          new="a0f357bdffd57a8b080c889e460eef44c08cfa09e30c653c6e08100cdeacb9cb",
+          old="1065f4aa42e598b0e03624dff6c3addeb94661374a126c0eb84201f83ac3e1e8",
+          evidence="新书级开关 unified（缺省 False，不进参数 dump；旧键 big_seal: true 当 unified 的别名，其余四个 big_seal_* 键读了不用、不进 dump，缺省 dump 与旧版相同）：关着时 detect_seals 在 "
+                   "殿本 01、04 册全部 422 页（带产物版框）、汉书 01/02/06/26 册各随机 50 页共 200 页、史記 100 页（40 方人核框页＋6 册各 12 页随机）、"
+                   "全唐文 83 页（撤 cover 的 61 页＋4 册各 5 页随机）、脈經 01/05 册 68 页，共 873 页，与 origin/dev(HEAD) 版逐页输出（Seal.model_dump）"
+                   "相同，SealDetectParams 缺省 dump 相同；另殿本 04/20/35/01/21/46/75 七册 1484 页开 unified 也与旧版逐页相同（旧路径已认出的 crisp 不动）。"
+                   "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包）；CV1 2026-11-30，脚本思路见 ai-team domain/CV/A21/印章统一算法-分块设计-2026-11-30.md"),
     Equiv(module="open_guji_cv.steps.cell_shrink",
           new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
           old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
