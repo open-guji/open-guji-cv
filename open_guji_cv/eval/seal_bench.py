@@ -33,6 +33,19 @@ def iou(a, b) -> float:
     return inter / ua if ua > 0 else 0.0
 
 
+OVER_FRAC = 0.08   # 配上的预测框有多大比例的面积在金标框外：超过算「框压出去」（压到印外的字格）
+
+
+def outside_frac(gold_box, pred_box) -> float:
+    """预测框落在金标框外的面积占预测框面积的比例。IoU 达标也可能很大（预测框比污迹大一圈）。"""
+    ax0, ay0, ax1, ay1 = gold_box
+    bx0, by0, bx1, by1 = pred_box
+    iw = max(0.0, min(max(ax0, ax1), max(bx0, bx1)) - max(min(ax0, ax1), min(bx0, bx1)))
+    ih = max(0.0, min(max(ay0, ay1), max(by0, by1)) - max(min(ay0, ay1), min(by0, by1)))
+    pa = abs(bx1 - bx0) * abs(by1 - by0)
+    return 1.0 - iw * ih / pa if pa > 0 else 0.0
+
+
 def match(gold: list[dict], pred: list[dict], thr: float) -> dict:
     """金标框与预测框按 IoU 从大到小贪心配对（不同 kind 也配，类别另算）。"""
     cand = sorted(((iou(g["bbox"], p["bbox"]), gi, pi) for gi, g in enumerate(gold) for pi, p in enumerate(pred)),
@@ -61,7 +74,7 @@ def _pred_seals(products: Path, book: str, page: int) -> list[dict] | None:
 
 def run(products: Path, items: list[dict], thr: float = 0.5) -> dict:
     per: dict[str, dict] = defaultdict(lambda: {"pages": 0, "gold": 0, "pred": 0, "hit": 0, "kind_ok": 0,
-                                               "ious": [], "missed": [], "extra": []})
+                                               "ious": [], "missed": [], "extra": [], "over": []})
     pending, no_product = [], []
     for it in items:
         if it.get("status", "active") != "active":
@@ -87,6 +100,8 @@ def run(products: Path, items: list[dict], thr: float = 0.5) -> dict:
             s["ious"] += [p["iou"] for p in m["pairs"]]
             s["missed"] += [f"{key}#{i}" for i in m["missed"]]
             s["extra"] += [f"{key}#{i}" for i in m["extra"]]
+            s["over"] += [f"{key}#{p['gi']}" for p in m["pairs"]
+                          if outside_frac(gold[p["gi"]]["bbox"], pred[p["pi"]]["bbox"]) > OVER_FRAC]
     out = {}
     for ser, s in per.items():
         ious = sorted(s["ious"])
@@ -95,7 +110,7 @@ def run(products: Path, items: list[dict], thr: float = 0.5) -> dict:
                     f"precision@iou{thr}": s["hit"] / s["pred"] if s["pred"] else None,
                     "iou_median": ious[len(ious) // 2] if ious else None,
                     "kind_acc": s["kind_ok"] / s["hit"] if s["hit"] else None,
-                    "missed_seals": s["missed"], "extra_seals": s["extra"]}
+                    "missed_seals": s["missed"], "extra_seals": s["extra"], "overreach_seals": s["over"]}
     return {"summary": out, "pending_draft": pending, "no_product": no_product}
 
 

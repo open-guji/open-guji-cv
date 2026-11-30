@@ -69,8 +69,12 @@ def test_stain_seal_is_the_square_at_the_frame_top_right():
                  verticals=[NS(x_at_top=x, slope=0.0) for x in (340.0, 525.0, 2000.0)])
     img = _page()
     _dots(img, 300, 300, 1800, 1800, 6000)
-    (seal,) = detect_seals(img, SealDetectParams(min_cover=2.0), borders)
+    (seal,) = detect_seals(img, SealDetectParams(min_cover=2.0, stain_fit=False), borders)   # 殿本约定：stain_fit 关
     assert seal.source == "frame" and seal.bbox == (340.0, 330.0, 2000.0, 1990.0)
+    # stain_fit（缺省开）：贴框内墨点的 1%–99% 分位，比正方形小（污迹在 300–1800）
+    (fit,) = detect_seals(img, SealDetectParams(min_cover=2.0), borders)
+    assert fit.source == "frame" and fit.bbox != seal.bbox
+    assert fit.bbox[2] - fit.bbox[0] < seal.bbox[2] - seal.bbox[0]
     # 没有大印的页，有版框也不出框
     assert detect_seals(_page(), SealDetectParams(), borders) == []
 
@@ -307,3 +311,33 @@ def test_big_seal_does_not_replace_a_crisp_seal_the_legacy_templates_already_fou
         sd.crisp_seals = orig
     assert [(x.kind, x.template) for x in out] == [("crisp", "vol04_127.png")]
     assert out[0].bbox == legacy.bbox
+
+
+def test_stain_fit_tightens_frame_square_and_default_dump_unchanged():
+    """stain_fit（CV1 11-30）：框内墨点 1%–99% 分位当外框；缺省关、不进参数 dump；点太少保留正方形。"""
+    import numpy as np
+
+    from open_guji_cv.steps.seal_detect import FIT_MIN_DOTS, SealDetectParams, fit_stain
+
+    assert SealDetectParams().stain_fit is True                       # 缺省开
+    assert "stain_fit" not in SealDetectParams().model_dump()         # 没写键不进 dump（同 unified）
+    assert SealDetectParams(stain_fit=True).model_dump()["stain_fit"] is True
+    assert SealDetectParams(stain_fit=False).model_dump()["stain_fit"] is False   # 写 false 保留在普通 dump（重建参数不落回缺省开）
+    assert "stain_fit" not in SealDetectParams(stain_fit=False).model_dump(context={"hash": True})
+    rng = np.random.default_rng(0)
+    W = 1800
+    # 污迹在左上原点的 x 200–1600、y 100–1500；版框正方形（规范空间）x 80–1700、y 90–1710
+    pts = np.stack([rng.uniform(200, 1600, 4000), rng.uniform(100, 1500, 4000)], 1)
+    x0, y0, x1, y1 = fit_stain(pts, (80.0, 90.0, 1700.0, 1710.0), W)
+    assert abs(x0 - (W - 1600)) < 40 and abs(x1 - (W - 200)) < 40 and abs(y0 - 100) < 40 and abs(y1 - 1500) < 40
+    assert fit_stain(pts[: FIT_MIN_DOTS - 1], (80.0, 90.0, 1700.0, 1710.0), W) is None
+
+
+def test_seal_bench_overreach_flags_oversized_box_even_with_good_iou():
+    from open_guji_cv.eval.seal_bench import OVER_FRAC, outside_frac
+
+    gold = (156, 101, 1599, 1555)
+    assert outside_frac(gold, (156, 101, 1599, 1555)) == 0.0
+    square = (81, 97, 1704, 1720)               # 汉书 hs01:38 现产物：IoU 约 0.80，但 20% 面积在金标外
+    assert outside_frac(gold, square) > OVER_FRAC
+    assert outside_frac(gold, (170, 110, 1590, 1545)) == 0.0
