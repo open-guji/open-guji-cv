@@ -110,6 +110,7 @@ class FlowConfig:
     pv_ref_gap: float | None = None                    # 整理本字（现役对位）与库首位都在本组暂归一写法里、首位 cov ≥ `pv_ref_cov`、领先最好的组外候选 ≥ 这个数时，
                                                        # 分差内有组外形近字（諫 據 綠 之于 𨽾）也进组、兜底照放；None＝关（seed_admit `group_flow_pv_ref_gap`，A24 V01 第 7 轮）
     pv_ref_cov: float = 0.95
+    provisional_skip: frozenset = frozenset()          # 书级关掉暂归一的组 id（该组拆不开的格照旧留人审；seed_admit `group_flow_provisional_skip`）
     provisional_to: dict = field(default_factory=dict) # 组 id → 书级暂归一字形（压过 `registry.PROVISIONAL` 的 `to`；须在该组 forms 里；seed_admit `group_flow_provisional_to`）
     dissent_keep: frozenset = frozenset()              # 书级：这几组复核时「整理本＝放行字、只有弱图像票反对」不降审（`_dissent_keep`；seed_admit `group_flow_dissent_keep`，A24 Z02 深挖 2026-11-06）
     dissent_keep_form: bool = True                     # 书级：`dissent_keep` 里「至少一路给了放行字」也认 ids 弃权票（margin<`dissent_margin`）的刻形＝放行字（A24 Z03 11-08，r7 殿本一二 27 格里 19 格 ids 低 margin 弃权但刻形＝放行字＝整理本，只有 yr_bars 数横反对）
@@ -250,7 +251,7 @@ def entry(r, cands, ref, cfg: FlowConfig, canon: Callable[[str], str] = lambda c
     co = coord_ref if (cfg.coord_outside_skip and not ref and coord_ref and coord_ref not in GAPS) else None
 
     def _coord_out(g: str, mem) -> bool:
-        pv = PROVISIONAL.get(g)                    # 暂归一的另一写法／整理本写法（點㸃 的 𭶑）算组内
+        pv = None if g in cfg.provisional_skip else PROVISIONAL.get(g)   # 暂归一的另一写法／整理本写法（點㸃 的 𭶑）算组内
         return (bool(co) and not _rf(g, cfg) and co not in mem and canon(co) not in mem and co not in _tol(g, cfg)
                 and not (pv and (co in pv.forms or co in pv.ref_forms)))
 
@@ -258,7 +259,7 @@ def entry(r, cands, ref, cfg: FlowConfig, canon: Callable[[str], str] = lambda c
         # 整理本字是本组暂归一兜底的另一写法（li 的 𨽻、sui 的 𡻕）：同字异写，不算组外字，照样进组让解法／兜底定形。
         # 第 6 轮 align_ref 把这些位对上了整理本字（第 5 轮缺位、按坐标对位进组暂归一放行），入口反倒因「整理本字不是组员」
         # 不接，殿本 V01 多出 225 格（A24 V01 按新码重统计 2026-11-07）。
-        pv = PROVISIONAL.get(g)
+        pv = None if g in cfg.provisional_skip else PROVISIONAL.get(g)
         return bool(cfg.provisional and pv and (w in pv.forms or canon(w) in pv.forms or w in pv.ref_forms))
 
     for g in cfg.groups:                      # 库里没有这一形、库排成陪衬字：按整理本字进（`FlowSpec.ref_enter`），先于库首位字所在的组
@@ -538,7 +539,7 @@ def _slot_family(pv, trail: list | None, w, canon: Callable[[str], str]) -> str 
 def _pv_ref_ok(g: str, cands, ref, cfg: FlowConfig, canon: Callable[[str], str]) -> bool:
     """整理本字（只认现役对位）与库首位都是本组暂归一的写法、首位 cov 够、领先组外最好候选够（`cfg.pv_ref_gap`）。
     两路独立证人都说是这个字，分差内的组外形近字只是陪衬（𨽻 整理本、𨽾 库首位、諫 紧咬，A24 V01 第 7 轮 20 格看图都是 𨽾）。"""
-    pv = PROVISIONAL.get(g)
+    pv = None if g in cfg.provisional_skip else PROVISIONAL.get(g)
     if cfg.pv_ref_gap is None or not cfg.provisional or pv is None or not ref or ref in GAPS or not cands:
         return False
     inn = lambda c: bool(c) and (c in pv.forms or canon(c) in pv.forms)  # noqa: E731
@@ -551,6 +552,8 @@ def _pv_ref_ok(g: str, cands, ref, cfg: FlowConfig, canon: Callable[[str], str])
 
 def _provisional(g: str, mode: str, r, cands, ref, coord: str | None, cfg: FlowConfig,
                  canon: Callable[[str], str], trail: list | None = None) -> tuple[str, str | None] | None:
+    if g in cfg.provisional_skip:                  # 书级关掉本组暂归一（史記 sui，Sheldon 11-30）
+        return None
     out = _provisional_base(g, mode, r, cands, ref, coord, cfg, canon, trail)
     pv = PROVISIONAL.get(g)
     if out is not None or pv is None or not pv.follow_ref or not cfg.provisional or mode != "lift" or not cands:

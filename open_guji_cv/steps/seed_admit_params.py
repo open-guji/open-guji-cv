@@ -302,6 +302,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.group_flow_ref_pair_coord, ("group_flow_ref_pair_coord",)),
     (lambda p: not p.group_flow_review_img_need, ("group_flow_review_img_need", "group_flow_review_img_channels", "group_flow_review_img_abstain")),
     (lambda p: not p.group_flow_tolerate_extra, ("group_flow_tolerate_extra",)),
+    (lambda p: not p.group_flow_provisional_skip, ("group_flow_provisional_skip",)),
     (lambda p: not p.group_flow_provisional_to, ("group_flow_provisional_to",)),
     (lambda p: p.group_flow_pv_ref_gap == 0.01 and p.group_flow_pv_ref_cov == 0.95,
      ("group_flow_pv_ref_gap", "group_flow_pv_ref_cov")),
@@ -681,6 +682,9 @@ class SeedAdmitParams(BaseModel):
     # （`group_flow_coord_dissent`；vol18 107:6:7 叔→叙、vol16 109:6:21 樊→彝。坐标对位字只用来拦，不参与组内判字）。
     #: 字组流程是否把「暂归一」登记的组内写法按同字补放；缺省开。
     group_flow_provisional: bool = True
+    #: 书级关掉暂归一的字组 id 列表（缺省空＝全按 `registry.PROVISIONAL`；空时不进参数 dump、`params_hash` 不变，非空进）。列表里的组暂归一兜底不触发
+    #: （入口、复核、补放都不兜底），拆不开的格照旧留人审。史記 sui 组（嵗歲歳）按刻形不归一，写 `[sui]`（Sheldon 2026-11-30）。
+    group_flow_provisional_skip: list[str] = Field(default_factory=list)
     group_flow_provisional_to: dict[str, str] = Field(default_factory=dict)
     #: 暂归一兜底放宽（A24 V01 第 7 轮 11-08）：整理本字（现役对位）与库首位都是某组暂归一的写法、首位 cov ≥ `group_flow_pv_ref_cov`、
     #: 领先最好的组外候选 ≥ 这个数时，分差内有组外形近字也进组兜底（殿本 𨽻→𨽾 被 諫 據 綠 裁 紧咬拦下的 20 格）。None＝关。缺省值不进参数 dump。
