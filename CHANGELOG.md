@@ -6,6 +6,12 @@
 ## [未发版]
 
 - PATCH：cell_shrink 加书级开关 `speck_clean`（字格背景污点去噪，只改 char_patch，缺省关，关时逐字节等价已登 code_equiv）；新 bench `cut-2e-denoise`（CV2）。
+
+## [0.10.4] - 2026-11-30
+
+- PATCH（缺省空表、code_equiv 已登；CV4 #2241）：`seed_admit.group_flow_provisional_skip` 书级开关，按书关掉字组暂归一（史記填 `[sui]`）；非空进参数 dump／指纹
+- PATCH（只改 eval；CV3/CV4 #2238 #2239 #2240）：decide-guards 回归例按书读（脉经 1「千放成干」）、known_exception 单列；cands bench 加书级金标 C 层（朱楓林集生僻字）
+- PATCH（文档；#2242–#2246、#2244）：候选字开关与缺省说明、识字开关盘点；新行为缺省策略改为「效果一致缺省开，版式差异大挑样本测过缺省开，个别书书层关」（用户 11-30）
 - PATCH（11-30，CV3，CV0 定；指纹不变：只改 `core/parallel.py` 登记表，不在任何 Step 的 code_deps 里，37 个 Step 的 code_hash 逐个同 dev）：`cell_traits`（3d）登记页级并行。漢書 01、史記 42 各 40 页串行／4 进程产物 sha 逐页相同；字块缓存冷时（要重生字块）40 页 1,720 s → 281 s。
 
 ## [0.10.3] - 2026-11-30
