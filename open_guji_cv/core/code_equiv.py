@@ -754,6 +754,10 @@ _CROSS_STOP_1129 = ("cell_shrink 加 inner_frame_cross_stop（缺省关、关时
                     "关着时 cell_shrink 在史記 42 7 页（--pages 2,3,17,27,64,99,114，书配置开着 inner_frame_keep_cross）上与 origin/dev "
                     "产物逐字节相同；scripts/code_equiv.py check --step cell_shrink，2026-11-29（CV2）")
 
+_INK_FIT_FOREIGN_1129 = ("cell_shrink 加 manual_ink_fit_foreign（缺省关、关时不进参数 dump；_manual_fit_crop／_roster_crops 加 drop_foreign 缺省 False）："
+                        "关着时 cell_shrink 在脉经第 2 册 7,13,44 三页（书配置开着 manual_ink_fit，含 MJ 人钉列 7:8、13:3、13:6、44:4、44:7 与 YOLO 备选列）"
+                        "上与 origin/dev 产物逐字节相同；scripts/code_equiv.py check --step cell_shrink，2026-11-29（CV2）")
+
 _RC0917_1129 = ("v0.9.17 补丁线（CV3 11-29，Sheldon 定从 v0.9.16 拉 rc 只带认 temporary 几条）：glyph_analyzer 带入 c8e91c6（认校准表 version／temporary，"
                 "临时表只出 p_tmp）、#2129／#2134（oog_norm 缺省开、缺省值不进参数 dump，表里有 in_rate 才改 p）；near_methods 带入 #2147（临时表改名 "
                 ".calib.tmp.json，没有临时表时读到的表与方法指纹逐字同）。现在中心库、R2 上的校准表都没有 version／temporary／in_rate，也没有 .calib.tmp.json。"
@@ -849,6 +853,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new="65129424255a7b879ef77eb1a448ade3b4e3ee9adce0ad26f2a7e462dae304c2",
           old="52cc8c91c4dde6974a4983fc034368ff9fc95a6d3cabec344f18366b4c263522",
           evidence=_FRAME_STRIP_1129),
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="5bd43fd26f7d04bce8165764104e3b33f81876f0afc1627de497776342dbf5f9",
+          old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
+          evidence=_INK_FIT_FOREIGN_1129),
     Equiv(module="open_guji_cv.steps.page_survey",
           new="97e54ab117a488a226cb87bf8ecb6e7dcdfc29f810e6b0138e0be0acb526268a",
           old="e3631db3429c6dc5d63ee80f2515de9511641b5c7be582671e68ef1782657c03",
