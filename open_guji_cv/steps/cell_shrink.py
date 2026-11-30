@@ -152,6 +152,82 @@ def ink_trim_box(ink: np.ndarray, p: InkTrimParams) -> tuple[int, int, int, int]
     return tuple(out)  # type: ignore[return-value]
 
 
+class SpeckCleanParams(BaseModel):
+    """`CellShrinkParams.speck_clean` 的判据（CV2 2026-11-30，字格背景污点去噪；识别给分归 CV3 3d `stain`）。
+
+    尺寸都按字块短边 `s`（高宽取小）或面积 `h×w` 的比例给，各书分辨率不同不用另调。"""
+    ink: int = 128
+    """灰度低于此算墨（同 extractor 二值口径）。"""
+    area: float = 0.004
+    """连通块面积 ≤ 此比例×字块面积才可能是污点（史記 90×90 字块约 32px）。"""
+    gap: float = 0.06
+    """离字身（最近的字身像素）≥ 此比例×s 才擦：灬、氵、心的点贴着字身，留着。"""
+    body: float = 0.12
+    """面积 ≥ 此比例×最大连通块的算字身。"""
+    stroke_len: float = 0.12
+    stroke_aspect: float = 2.5
+    """长轴（4σ）≥ stroke_len×s 且长短轴比 ≥ stroke_aspect 的细长块是断开的笔画尖，不擦（同 `InkTrimParams.stroke_*` 的道理）。"""
+    top_dot: bool = True
+    """字身之上、横向落在字身中间 60% 的块（白、主、言、文的頭點）不擦。"""
+    thin: float = 0.8
+    """块的最大内切半径 ≥ 此比例×字身笔画半径（字身墨像素到白底距离的 75 分位）就不擦：灬、氵、丶这类点和笔画一样粗，
+    纸面污点、印泥碎点多比笔画细。汉书小字（雙行小注、两字并在一格）的点离字身远、面积又小，只靠距离和面积会擦掉（人审 v1 前 CV2 看图筛出，汉书 19 格）。0＝不看粗细。"""
+
+
+def speck_clean_mask(gray: np.ndarray, p: SpeckCleanParams) -> np.ndarray:
+    """字块（灰度，白底）→ 要抹白的污点像素（bool）。只擦与字身不连通、离字身够远、小而不细长的墨块；字身不碰。"""
+    import cv2
+    out = np.zeros(gray.shape[:2], bool)
+    if gray is None or gray.size == 0:
+        return out
+    ink = (gray < p.ink).astype(np.uint8)
+    h, w = ink.shape
+    n, lab, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    if n <= 2:
+        return out
+    amax = int(st[1:, 4].max())
+    body = [i for i in range(1, n) if st[i, 4] >= p.body * amax]
+    bm = np.isin(lab, body)
+    dist = cv2.distanceTransform((~bm).astype(np.uint8), cv2.DIST_L2, 3)
+    s = float(min(h, w))
+    bx0, by0 = min(st[i, 0] for i in body), min(st[i, 1] for i in body)
+    bx1 = max(st[i, 0] + st[i, 2] for i in body)
+    rad = cv2.distanceTransform(ink, cv2.DIST_L2, 3) if p.thin > 0 else None
+    r_body = float(np.percentile(rad[bm], 75)) if rad is not None else 0.0
+    for i in range(1, n):
+        if i in body or st[i, 4] > p.area * h * w:
+            continue
+        m = lab[st[i, 1]:st[i, 1] + st[i, 3], st[i, 0]:st[i, 0] + st[i, 2]] == i
+        if float(dist[st[i, 1]:st[i, 1] + st[i, 3], st[i, 0]:st[i, 0] + st[i, 2]][m].min()) < p.gap * s:
+            continue
+        if rad is not None and float(rad[st[i, 1]:st[i, 1] + st[i, 3], st[i, 0]:st[i, 0] + st[i, 2]][m].max()) >= p.thin * r_body:
+            continue
+        if p.top_dot:
+            cx = st[i, 0] + st[i, 2] / 2
+            if st[i, 1] + st[i, 3] <= by0 and bx0 + 0.2 * (bx1 - bx0) <= cx <= bx1 - 0.2 * (bx1 - bx0):
+                continue
+        ys, xs = np.nonzero(m)
+        if ys.size >= 3:
+            ev = np.linalg.eigvalsh(np.cov(np.vstack([xs, ys]).astype(float)))
+            s1, s2 = float(np.sqrt(max(ev[-1], 0.0))), float(np.sqrt(max(ev[0], 0.0)))
+            if 4 * s1 >= p.stroke_len * s and s1 >= p.stroke_aspect * max(s2, 0.5):
+                continue
+        out[st[i, 1]:st[i, 1] + st[i, 3], st[i, 0]:st[i, 0] + st[i, 2]] |= m
+    return out
+
+
+def speck_clean(gray: np.ndarray, p: SpeckCleanParams) -> np.ndarray:
+    """`speck_clean_mask` 的像素抹白（255）；没有要擦的原样返回（同一对象）。"""
+    if gray is None or getattr(gray, "size", 0) == 0:
+        return gray
+    m = speck_clean_mask(gray, p)
+    if not m.any():
+        return gray
+    out = gray.copy()
+    out[m] = 255
+    return out
+
+
 def _trim_ink(ctx: RunContext, page: int, cols: list, p: InkTrimParams) -> None:
     """`ink_trim`：逐个字格按原图量墨收字框（就地改 `CharRec.bbox_page`／宽高）。字块不动（仍留 TIGHT_MARGIN 的边）。
 
@@ -404,6 +480,11 @@ class CellShrinkParams(BaseModel):
     墨点那一截空白收掉；原图上最外一条没墨的边才往里收（收到离墨 `keep_px`、最多 `max_px`），笔画贴边的边不动。
     缺省框贴着墨（keep_px 0，Sheldon 11-29 定不留 2px 边）。只改 `bbox_page`／宽高，字块不动（仍留 TIGHT_MARGIN）。
     缺省 None＝关，不进 dump。判据见 `InkTrimParams`、`ink_trim_box`。"""
+    speck_clean: SpeckCleanParams | None = None
+    """字格背景污点去噪（CV2 2026-11-30）：出字块前把与字身不连通、离字身够远的小墨点（纸面污点、大印印泥碎点）抹白，
+    只改 `char_patch`（3a 读的图），格框、`bbox_page`、`ink_ratio` 都不动。判据见 `SpeckCleanParams`、`speck_clean_mask`。
+    走 `_extract_column`（逐列抽字与 `render` 再生两条路一致）；骑线字、列端重收、职名列、试切候选字块不擦。
+    缺省 None＝关，不进 dump；按书开。"""
     manual_ink_fit_foreign: bool = False
     """`manual_ink_fit` 开着时再把**框内的邻字残笔**抹白（`_manual_fit_crop(drop_foreign=True)`）：框外扩 0.3 倍框高宽的窗口里，
     一块连通墨在框内的不到三成（`_FOREIGN_IN_MAX`），就算邻字的笔画，它落在框内的那截抹白、不撑墨框（框内墨被抹得只剩不到两成时整格不抹）。
@@ -425,6 +506,8 @@ class CellShrinkParams(BaseModel):
             d.pop("ink_marks", None)
         if isinstance(d, dict) and self.ink_trim is None:
             d.pop("ink_trim", None)
+        if isinstance(d, dict) and self.speck_clean is None:
+            d.pop("speck_clean", None)
         if isinstance(d, dict) and not self.frame_line_max_off:
             d.pop("frame_line_max_off", None)
         if isinstance(d, dict) and not self.frame_line_grow:
@@ -1240,7 +1323,11 @@ class CellShrinkStep(Step):
         # 发前清格（书级钩子 `impl/keben/patch_clean`，2026-11-10 SJ）：格框格号不动，字块里不属于本格的墨抹白。
         # 缺省不清；`render` 再生字块也走这里，两条路一致。
         clean = _patch_clean_hook(ctx)
-        return clean(img, pairs, ink_threshold=128) if clean is not None else pairs
+        if clean is not None:
+            pairs = clean(img, pairs, ink_threshold=128)
+        if p.speck_clean is not None:
+            pairs = [(inst, None if pt is None else speck_clean(pt, p.speck_clean)) for inst, pt in pairs]
+        return pairs
 
     # ── 多候选试切（Step7「切分裁决」板块要看的数据）────────────────────
     def _cand_variants(self, ctx: RunContext, page: int, cc: ColumnCells,
