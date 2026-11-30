@@ -3546,7 +3546,8 @@ ENTRIES: tuple[Equiv, ...] = (
                    "unified=false 走 `if not p.unified: return out` 之前的旧路径，输出与旧版逐页相同（单测断言）。缺省开后的输出影响沿用 CV1 11-29/30 A/B："
                    "殿本 04/20/35/01/21/46/75 七册 1484 页开着逐页同旧版（旧路径已认出的 crisp 不动）；全唐文 83 页、脈經 68 页关/开 0 翻转；"
                    "史記 100 页翻 40（全是人核大印页，史記书层已写 true）、汉书金标印 3/7→7/7（汉书已开）。"
-                   "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包）；CV1 2026-11-30，数据见 ai-team domain/CV/A21/印章big_seal-AB-2026-11-30.md"),
+                   "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包）；CV1 2026-11-30，数据见 ai-team domain/CV/A21/印章big_seal-AB-2026-11-30.md。"
+                   "另朱楓林集册1 113 页、北行册1 54 页（任务库 #18945／#18946）seal_detect 产物 json sha256 逐页全同、params_hash 同（GM2 11-30 diff 两个包）"),
     Equiv(module="open_guji_cv.steps.cell_shrink",
           new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
           old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
