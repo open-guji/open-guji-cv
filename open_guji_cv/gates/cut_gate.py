@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import logging
 import statistics
 
 import numpy as np
@@ -24,11 +25,14 @@ from ..seg.side_cut import side_cut_points
 from ..impl.keben.column_pair_merge import has_pair_merged
 from ..products.kinds.columns import PageWindows
 from ..products.kinds.gate import GateColumn, GateManifest
+from ..products.kinds.row_segment_gate import CellForeign
 from ..steps._colview import merged_windows
 from ..steps.column_geometry import TABLE_COLUMN_REJECT
 from .cell_foreign import foreign_ink, page_threshold, to_tl
 from .column_gate import COLUMN_GATE_SPEC
 from .row_segment_gate import ROW_SEGMENT_GATE_SPEC
+
+_log = logging.getLogger(__name__)
 
 
 
@@ -353,8 +357,11 @@ class CutGateStep(Step):
                 except Exception:
                     return None
             book_flag_thresholds(out["row_segment_gate_manifest"], cells, p, col_img)
-        if p.foreign_ink and ctx.has_product("char_index", page):
-            foreign_flags(ctx, page, out["row_segment_gate_manifest"], cells, p)
+        if p.foreign_ink:
+            if ctx.has_product("char_index", page):
+                foreign_flags(ctx, page, out["row_segment_gate_manifest"], cells, p)
+            else:
+                _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），字框外来墨旗不加", page)
         return out
 
 
@@ -371,6 +378,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     thr = page_threshold(gray)
     periods = {cc.col: cc.period for cc in (cells.columns if cells is not None else [])}
     found: dict[int, dict[str, list[str]]] = {}
+    per_cell: dict[int, list[CellForeign]] = {}
     for col in chars.columns:
         chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
         boxes = [to_tl(c.bbox_page, W) for c in chs]
@@ -378,15 +386,25 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             f = foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr)
             tag = f"{c.slot}{c.sub or ''}"
             hit = found.setdefault(col.col, {})
+            names = []
             if f["nb"] >= p.foreign_nb_min:
                 hit.setdefault("cell_foreign_ink", []).append(f"{tag}（{f['nb']:.2f}）")
+                names.append("cell_foreign_ink")
             if f["out"] >= p.foreign_out_min:
                 hit.setdefault("cell_frame_ink", []).append(f"{tag}（{f['out']:.2f}）")
+                names.append("cell_frame_ink")
             if f["hl_rows"] >= p.frame_line_rows:
                 hit.setdefault("cell_frame_line", []).append(f"{tag}（{f['hl_rows']} 行）")
+                names.append("cell_frame_line")
+            if names:
+                per_cell.setdefault(col.col, []).append(CellForeign(
+                    slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
+                    bbox_page=[round(float(v), 1) for v in c.bbox_page],
+                    nb=round(f["nb"], 4), out=round(f["out"], 4), hl_rows=int(f["hl_rows"]), hits=names))
     desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
             "cell_frame_line": "字框上下沿压进横框线"}
     for rc in man.columns:
+        rc.cells_foreign = per_cell.get(rc.col, [])
         for name, slots in (found.get(rc.col) or {}).items():
             rc.flags.append(f"{name}：slot {'、'.join(slots[:8])}{' 等' if len(slots) > 8 else ''} {desc[name]}（flag 不算错）")
 

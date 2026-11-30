@@ -38,3 +38,14 @@ def test_frame_line_rows():
 def test_threshold_and_coords():
     assert page_threshold(np.array([[0, 255], [255, 0]], np.uint8)) == 128
     assert to_tl((10, 5, 20, 15), 100) == (79, 5, 90, 16)
+
+
+def test_cells_foreign_dump_omitted_when_empty():
+    """按格列表空时不落盘（row_segment_gate 与 foreign_ink 关时产物不变）；有格时按格可读。"""
+    from open_guji_cv.products.kinds.row_segment_gate import CellForeign, RowSegmentGateColumn
+    c = RowSegmentGateColumn(col=3, admitted=True)
+    assert "cells_foreign" not in c.model_dump(mode="json")
+    c.cells_foreign = [CellForeign(slot=5, sub="a", nb=0.2, out=0.0, hl_rows=0, hits=["cell_foreign_ink"])]
+    d = c.model_dump(mode="json")
+    assert d["cells_foreign"][0]["slot"] == 5 and d["cells_foreign"][0]["hits"] == ["cell_foreign_ink"]
+    assert RowSegmentGateColumn.model_validate(d).cells_foreign[0].nb == 0.2
