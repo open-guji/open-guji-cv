@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import logging
 import statistics
 
 import numpy as np
@@ -24,10 +25,14 @@ from ..seg.side_cut import side_cut_points
 from ..impl.keben.column_pair_merge import has_pair_merged
 from ..products.kinds.columns import PageWindows
 from ..products.kinds.gate import GateColumn, GateManifest
+from ..products.kinds.row_segment_gate import CellForeign
 from ..steps._colview import merged_windows
 from ..steps.column_geometry import TABLE_COLUMN_REJECT
+from .cell_foreign import foreign_ink, page_threshold, to_tl
 from .column_gate import COLUMN_GATE_SPEC
 from .row_segment_gate import ROW_SEGMENT_GATE_SPEC
+
+_log = logging.getLogger(__name__)
 
 
 
@@ -134,6 +139,14 @@ class CutGateParams(BaseModel):
     tall_cell_ratio: float = 0.0
     jiazhu_lone: bool = False
     split_pair_ratio: float = 0.0
+    #: **字框外来墨自检**（2026-11-30，CV2；Sheldon 定缺省开，只记旗不拦）：读 `char_index` 紧框与原图，逐格量框里
+    #: 带进的外来墨（`gates/cell_foreign.py`）。格级旗记在本列：`cell_foreign_ink`（邻字墨占框内墨 ≥ `foreign_nb_min`）、
+    #: `cell_frame_ink`（不在任何字框的墨——版框、界行、污渍——≥ `foreign_out_min`）、`cell_frame_line`（框上下沿有横线
+    #: 穿出框两边、框里连着 ≥ `frame_line_rows` 行）。阈值标定见 `cell_foreign` 模块头。`foreign_ink: false` 关（关时不进参数 dump）。
+    foreign_ink: bool = True
+    foreign_nb_min: float = 0.1
+    foreign_out_min: float = 0.03
+    frame_line_rows: int = 3
 
 
     @model_serializer(mode="wrap")
@@ -151,6 +164,9 @@ class CutGateParams(BaseModel):
             if not self.judge_net:
                 d.pop("judge_net", None)
                 d.pop("judge_min", None)
+            if not self.foreign_ink:
+                for k in ("foreign_ink", "foreign_nb_min", "foreign_out_min", "frame_line_rows"):
+                    d.pop(k, None)
         return d
 
 
@@ -160,11 +176,12 @@ class CutGateStep(Step):
         id="cut_gate", title="2 切字出口闸（列级质量＋格级判据）", version="1.0", unit="column",
         consumes=("column_geometry", "column_windows", "column_bands", "column_ends", "column_image", "column_raw", "cells",
                   "border_detect_gate_manifest"),
-        optional_consumes=("line_index",),
+        optional_consumes=("line_index", "char_index", "raw_page"),
         produces=("gate_manifest", "row_segment_gate_manifest"),
         params=CutGateParams,
         code_deps=("open_guji_cv.impl.keben.column_pair_merge", "open_guji_cv.gates.row_segment_gate", "open_guji_cv.seg.side_cut",
-                   "open_guji_cv.impl.keben.jiazhu_split", "open_guji_cv.steps._colview", "open_guji_cv.impl.keben.boundary_net"),
+                   "open_guji_cv.impl.keben.jiazhu_split", "open_guji_cv.steps._colview", "open_guji_cv.impl.keben.boundary_net",
+                   "open_guji_cv.gates.cell_foreign"),
         book_deps=("period_prior", "expected_cols", "chars_per_line"),
     )
 
@@ -340,7 +357,56 @@ class CutGateStep(Step):
                 except Exception:
                     return None
             book_flag_thresholds(out["row_segment_gate_manifest"], cells, p, col_img)
+        if p.foreign_ink:
+            if ctx.has_product("char_index", page):
+                foreign_flags(ctx, page, out["row_segment_gate_manifest"], cells, p)
+            else:
+                _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），字框外来墨旗不加", page)
         return out
+
+
+def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
+    """字框外来墨自检（见 `CutGateParams.foreign_ink`）：就地给格级闸各列加旗，只加旗、不动拦。"""
+    try:
+        chars = ctx.product("char_index", page)
+        gray = ctx.raw_page(page)
+    except Exception:
+        return
+    if gray is None or getattr(gray, "ndim", 0) != 2:
+        return
+    W = gray.shape[1]
+    thr = page_threshold(gray)
+    periods = {cc.col: cc.period for cc in (cells.columns if cells is not None else [])}
+    found: dict[int, dict[str, list[str]]] = {}
+    per_cell: dict[int, list[CellForeign]] = {}
+    for col in chars.columns:
+        chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
+        boxes = [to_tl(c.bbox_page, W) for c in chs]
+        for i, c in enumerate(chs):
+            f = foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr)
+            tag = f"{c.slot}{c.sub or ''}"
+            hit = found.setdefault(col.col, {})
+            names = []
+            if f["nb"] >= p.foreign_nb_min:
+                hit.setdefault("cell_foreign_ink", []).append(f"{tag}（{f['nb']:.2f}）")
+                names.append("cell_foreign_ink")
+            if f["out"] >= p.foreign_out_min:
+                hit.setdefault("cell_frame_ink", []).append(f"{tag}（{f['out']:.2f}）")
+                names.append("cell_frame_ink")
+            if f["hl_rows"] >= p.frame_line_rows:
+                hit.setdefault("cell_frame_line", []).append(f"{tag}（{f['hl_rows']} 行）")
+                names.append("cell_frame_line")
+            if names:
+                per_cell.setdefault(col.col, []).append(CellForeign(
+                    slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
+                    bbox_page=[round(float(v), 1) for v in c.bbox_page],
+                    nb=round(f["nb"], 4), out=round(f["out"], 4), hl_rows=int(f["hl_rows"]), hits=names))
+    desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
+            "cell_frame_line": "字框上下沿压进横框线"}
+    for rc in man.columns:
+        rc.cells_foreign = per_cell.get(rc.col, [])
+        for name, slots in (found.get(rc.col) or {}).items():
+            rc.flags.append(f"{name}：slot {'、'.join(slots[:8])}{' 等' if len(slots) > 8 else ''} {desc[name]}（flag 不算错）")
 
 
 def judge_min_score(net: str, img, content_x, cells, period: float):
@@ -460,6 +526,15 @@ CUT_GATE_SPEC = GateSpec(
         GateLevel(id="L4j", unit="column",
                   desc="字间界线判官给本列某条正文字间切线的分过低（书级开关，缺省关）——flag，不拦（写本上切线落进字内）",
                   name="cut_judge_low"),
+        GateLevel(id="L4f", unit="column",
+                  desc="字框里带进上下邻字的墨（缺省开）——flag，不拦（邻字长笔伸进矩形框、切偏）",
+                  name="cell_foreign_ink"),
+        GateLevel(id="L4o", unit="column",
+                  desc="字框里带进不属任何字的墨：版框、界行、污渍（缺省开）——flag，不拦",
+                  name="cell_frame_ink"),
+        GateLevel(id="L4h", unit="column",
+                  desc="字框上下沿压进穿出框两边的横框线（缺省开）——flag，不拦",
+                  name="cell_frame_line"),
     ),
 )
 attach_gate("cell_shrink", CUT_GATE_SPEC)
