@@ -37,7 +37,8 @@ from ..core.spec import ALT_TAG
 _PATCH_KEY_RE = re.compile(r"^p(\d{4})c(\d{2})s(-?\d+)([ab]?)$")
 
 #: 步开了 `alt_columns` 时备选列有自己产物的种类（产物对象带 `alt_columns`／`with_alt`）
-ALT_OWN_KINDS = frozenset({"context_decision", "glyph_near", "glyph_candidate", "cell_traits", "glyph_analyzer"})
+ALT_OWN_KINDS = frozenset({"context_decision", "glyph_near", "glyph_candidate", "cell_traits", "glyph_analyzer",
+                           "cell_state", "group_decision"})
 #: 换成 `with_alt` 视图的产物种类
 VIEW_KINDS = frozenset({"glyph_match", "char_index", "cells"})
 #: 只对主切法跑过、改用备选切法的列要丢掉的产物种类
