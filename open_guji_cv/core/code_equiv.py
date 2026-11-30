@@ -3879,6 +3879,23 @@ ENTRIES: tuple[Equiv, ...] = (
           new='9dfaff73fede6c0b74ab9de550abd53945a88c90b106708c7a902f414e3b88e1',
           old='fbced2adde554dc77ac3bbbf4b481b7a79356a0d2f5a9b1eaa4a8fcdaabf2746',
           evidence='cv_root(#2263)：ids_online 等只把仓根写法改调 cv_root()，没设 GUJI_CV_ROOT 时取值与旧写法同；stages 产物逐字节不变（按构造成立，tests/test_cv_root.py）'),
+    # human_u_prefer／rebound_u_mismatch 缺省关（CV4 2026-11-30，cv #2262 之后补登）
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='a5776612b4b9a747fd120fa7beb2ea425e73cc30ab54d1680e68fdda1736f21c',
+          old='70fd0773594d6241a4abbadc462b458450fa5cd3693fe90e50496544ed26bc2e',
+          evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 c31ddf3（#2262 合并前 dev）产物逐字节相同；朱楓林集册1 15 页（序页、目录、卷一正文、含冷启动人裁页 38、102、103）；human_u_prefer／human_by_u 缺省关'),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='0db4d9658ad9d9dc67eb26156d2eca8eca12ec25b02d754e590d48dbacb36020',
+          old='69c83f3988cda1cbc111576785ef1d4b3484921940f0148e62400367d7fb8beb',
+          evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 c31ddf3（#2262 合并前 dev）产物逐字节相同；朱楓林集册1 15 页（序页、目录、卷一正文、含冷启动人裁页 38、102、103）；human_u_prefer／human_by_u 缺省关'),
+    Equiv(module='open_guji_cv.feedback.lookup',
+          new='1fb632507cd9a98e93fd3ef1913d44521d532361f0a65cc57b3c021bcf0d8687',
+          old='1be271eeb1c2695c2e3873a376e6b6c042a1a6d1052dfecdc16e85b94a6be5d2',
+          evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 c31ddf3（#2262 合并前 dev）产物逐字节相同；朱楓林集册1 15 页（序页、目录、卷一正文、含冷启动人裁页 38、102、103）；human_u_prefer／human_by_u 缺省关'),
+    Equiv(module='open_guji_cv.feedback.bindings',
+          new='d23aaa7e7a0ac208c2e00b6a31d17935355ff8fe34a50de0e4a223a945a963b6',
+          old='5c03162d0f96809ff16ff20a8b63a1375043c21ef2e7705344c1637ed646e7f6',
+          evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 c31ddf3（#2262 合并前 dev）产物逐字节相同；朱楓林集册1 15 页（序页、目录、卷一正文、含冷启动人裁页 38、102、103）；human_u_prefer／human_by_u 缺省关'),
 )
 
 
