@@ -14,10 +14,28 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 
 from ...core.spec import COLUMN_PX, ProductKindSpec
 from ...core.step import register_kind
+
+
+class CellForeign(BaseModel):
+    """cut_gate 字框外来墨（`gates/cell_foreign.py`）过了任一阈值的一格；只记、不拦。"""
+    slot: int
+    sub: str | None = None
+    char_id: str | None = None
+    """`char_index` 里该字的 id（册:页:列:pos）。"""
+    bbox_page: list[float] | None = None
+    """该字紧框（raw_page_px@top-right），离线清单与金标按它配对。"""
+    nb: float
+    """框内墨里邻字笔画的比例。"""
+    out: float
+    """框内墨里版框／界行／污渍的比例。"""
+    hl_rows: int
+    """框上下沿里横线穿框的连续行数。"""
+    hits: list[str] = Field(default_factory=list)
+    """过了阈值的旗名（cell_foreign_ink／cell_frame_ink／cell_frame_line）。"""
 
 
 class RowSegmentGateColumn(BaseModel):
@@ -44,6 +62,15 @@ class RowSegmentGateColumn(BaseModel):
     实测 bxgb 全书 20446 格只命中 16 个、集中在 8 列（全在 p53），出卡量可控。
     判据是几何上确定可见的那一类（档 A）——不碰已证否的格高比值与切点局部墨量，
     那两条对「腰斩」两个方向都不可靠，见《计划书》§3.1 的三条负结果。"""
+    cells_foreign: list[CellForeign] = Field(default_factory=list)
+    """cut_gate 字框外来墨：过了任一阈值的格（按格读，别解析 `flags` 文字）。空时不落盘，产物与加字段前相同。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_foreign(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and not d.get("cells_foreign"):
+            d.pop("cells_foreign", None)
+        return d
 
 
 class RowSegmentGateManifest(BaseModel):
