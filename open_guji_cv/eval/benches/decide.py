@@ -466,7 +466,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="decide", title="第四步定字收尾（放错字必须 0、放行率、人审首选对率）",
     steps=("align_ref", "context_decide", "cell_state", "group_decision", "char_decide"), owner="CV4",
-    gold={b: "decide-bench/small" for b in BOOKS}, needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"),
+    gold={b: "decide-bench/small" for b in BOOKS}, gold_extra=("decide-bench/large",), needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"),
     primary="wrong_admit", run=run, score=score, cost="heavy",
     # missing_rate：收尾没跑出来的格（缺原图、上游失败）也是 0 放错字，不拦就成了假通过
     guards=(Guard("wrong_admit", "max", 0), Guard("missing_rate", "max", 0.01), Guard("flip_worse", "max", 0)),
