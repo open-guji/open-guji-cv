@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（缺省关、code_equiv 已登、指纹不变；CV2）：`column_band.stroke_guard`（窄条像界行才抹，护无界行／点线界行书贴边字竖笔；脉经第 2 册填 0.35）、`row_segment.blank_column_grid`（空栏页弹性 DP 无解时出空格网，脉经第 1 册 p8）
+
 ## [0.10.3] - 2026-11-30
 
 - PATCH（缺省关、code_equiv 已登、指纹不变；GUJI-778，#2233）：`align_ref` 补缺本接口 `use: fill`，缺字位按上下文找字
