@@ -49,3 +49,14 @@ def test_cells_foreign_dump_omitted_when_empty():
     d = c.model_dump(mode="json")
     assert d["cells_foreign"][0]["slot"] == 5 and d["cells_foreign"][0]["hits"] == ["cell_foreign_ink"]
     assert RowSegmentGateColumn.model_validate(d).cells_foreign[0].nb == 0.2
+
+
+def test_hold_dump_and_param_default():
+    """高置信拦截档：hold=False 不落盘；foreign_hold_nb 缺省值不进参数 dump，改了才进，关 foreign_ink 时一起拿掉。"""
+    from open_guji_cv.gates.cut_gate import CutGateParams
+    from open_guji_cv.products.kinds.row_segment_gate import CellForeign
+    assert "hold" not in CellForeign(slot=1, nb=0.2, out=0.0, hl_rows=0).model_dump(mode="json")
+    assert CellForeign(slot=1, nb=0.35, out=0.0, hl_rows=0, hold=True).model_dump(mode="json")["hold"] is True
+    assert "foreign_hold_nb" not in CutGateParams().model_dump()
+    assert CutGateParams(foreign_hold_nb=0).model_dump()["foreign_hold_nb"] == 0
+    assert "foreign_hold_nb" not in CutGateParams(foreign_ink=False, foreign_hold_nb=0).model_dump()

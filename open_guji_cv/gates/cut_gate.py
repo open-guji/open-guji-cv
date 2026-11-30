@@ -147,6 +147,12 @@ class CutGateParams(BaseModel):
     foreign_nb_min: float = 0.1
     foreign_out_min: float = 0.03
     frame_line_rows: int = 3
+    #: **高置信拦截档**（2026-11-30，CV0；Sheldon 定「高置信时拦下」）：邻字墨 nb ≥ `foreign_hold_nb` 的格在
+    #: `cells_foreign` 里记 `hold: true`，guji-manager 出单时把这格（含已机器放行的）捞回待审，`pending_reason`＝seg_defect、
+    #: 细分 bleed。0＝关（只记旗）。标定：人审 186 张里 nb≥0.3 史記 6/6、全唐文 4/4、脉经 2/5、朱楓林集 0/1，
+    #: 全册约 0.1% 格（ai-team domain/CV/A22/字框怀疑分-2026-11-30/）；脉经书层关。框线墨 out、横线 hl_rows 各书查准都
+    #: 不到 0.8，暂不拦。缺省值时不进参数 dump。
+    foreign_hold_nb: float = 0.3
 
 
     @model_serializer(mode="wrap")
@@ -164,8 +170,10 @@ class CutGateParams(BaseModel):
             if not self.judge_net:
                 d.pop("judge_net", None)
                 d.pop("judge_min", None)
+            if self.foreign_hold_nb == 0.3:
+                d.pop("foreign_hold_nb", None)
             if not self.foreign_ink:
-                for k in ("foreign_ink", "foreign_nb_min", "foreign_out_min", "frame_line_rows"):
+                for k in ("foreign_ink", "foreign_nb_min", "foreign_out_min", "frame_line_rows", "foreign_hold_nb"):
                     d.pop(k, None)
         return d
 
@@ -400,7 +408,8 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                 per_cell.setdefault(col.col, []).append(CellForeign(
                     slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
                     bbox_page=[round(float(v), 1) for v in c.bbox_page],
-                    nb=round(f["nb"], 4), out=round(f["out"], 4), hl_rows=int(f["hl_rows"]), hits=names))
+                    nb=round(f["nb"], 4), out=round(f["out"], 4), hl_rows=int(f["hl_rows"]), hits=names,
+                    hold=bool(p.foreign_hold_nb and f["nb"] >= p.foreign_hold_nb)))
     desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
             "cell_frame_line": "字框上下沿压进横框线"}
     for rc in man.columns:
