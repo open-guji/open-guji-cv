@@ -3227,6 +3227,23 @@ ENTRIES: tuple[Equiv, ...] = (
           new='a19adbd64a2e7aefb004df72e9b1af5932c9aa495c801164f23f63e345cae527',
           old='fe3d9465f14ded8062effe5cc54b89ce3f6548bf4678d02886f29396868d2a70',
           evidence='row_segment 在 2 5 页（--pages 6,15,16,27,50）上与 origin/dev 产物逐字节相同；脉经第 2 册 5 页（有雙行小注段，含开关开时会动的 16 页）：row_segment 加书级开关 jiazhu_pair_check（雙行小注段摘左右结构大字），缺省关＝同旧，jiazhu_split 只加函数（2026-11-30，CV2）'),
+    # CV2 11-30：脉经第 2 册抹界行吃字竖笔，column_band 加 stroke_guard（缺省 0）；第 1 册 p8 空栏页，row_segment 加 blank_column_grid（缺省关）
+    Equiv(module='open_guji_cv.steps.column_band',
+          new='513678f4d122b0db385569b0c399154d79fac4b905cd07cce57395f920a92527',
+          old='dd6c40980a9be9078ee3592d323b12f878d7e1a3d367259950ff8fbd3b886043',
+          evidence='column_band 在 2 5 页（--pages 22,36,48,70,74）上与 origin/dev a12664f 产物逐字节相同；脉经第 2 册（开 inner_bar_span，含 stroke_guard 开时会动的页）：column_band 加书级参数 stroke_guard（抹界行护字笔），缺省 0＝同旧，profile/column 只在开时走新分支（2026-11-30，CV2）'),
+    Equiv(module='open_guji_cv.seg.profile',
+          new='a241c190f7eb91a2abdd473db3fcb7a7c6c6307531b850f45b09e285b2aa53c1',
+          old='cf88eafeacd8a4c224239bc9e7b0e2ec5332319e5022fff13809245cd3ea2f50',
+          evidence='column_band 在 2 5 页（--pages 22,36,48,70,74）上与 origin/dev a12664f 产物逐字节相同；脉经第 2 册（开 inner_bar_span，含 stroke_guard 开时会动的页）：column_band 加书级参数 stroke_guard（抹界行护字笔），缺省 0＝同旧，profile/column 只在开时走新分支（2026-11-30，CV2）'),
+    Equiv(module='open_guji_cv.impl.keben.column',
+          new='7a77eab865dfe6c5d2c4f7a463f2dbf9a532a28943b4ec3f738d6c1e4f549665',
+          old='44575183941b9f59f2bde80a4ed4f57056962bf3661ba454ddc915988ba0e562',
+          evidence='column_band 在 2 5 页（--pages 22,36,48,70,74）上与 origin/dev a12664f 产物逐字节相同；脉经第 2 册（开 inner_bar_span，含 stroke_guard 开时会动的页）：column_band 加书级参数 stroke_guard（抹界行护字笔），缺省 0＝同旧，profile/column 只在开时走新分支（2026-11-30，CV2）'),
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='fbd806c840ab77027570673b8e37079295bf2d4d0c5f20785a50dc7ce5b11b09',
+          old='b1e7805b46f128914c19dd8b4b1bcf4b7f43e9f072daa9d45b606d98228e5c50',
+          evidence='row_segment 在 2 3 页（--pages 22,70,8）上与 origin/dev a12664f 产物逐字节相同；脉经第 2 册：row_segment 加书级开关 blank_column_grid（空栏列出空格网），缺省关＝同旧（2026-11-30，CV2）'),
     # 结构拆分 A4（CV3 11-28）：glyph_stages._code_sha 改查等价登记（合算键 composite:…，见 glyph_stages.composite_key），
     # 改的就是 glyph_stages 自己，开 stages 的书 stages_sha 代码段随之变；只改指纹算法、空表时取值公式不变，
     # 不碰任何判定路径，产物逐字节不变按构造成立。登记行由 scripts/code_equiv.py composite --base origin/dev（1afa3a39）出
@@ -3666,6 +3683,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new='752b0554c88c8cbeef32069753f7275536e55dbd1a8dd354370ce69bef493049',
           old='e49fff670043cab4a4ea6b9700ec009929cd0d57d3b30cf1c0514980fa982f59',
           evidence='同上'),
+    Equiv(module='open_guji_cv.clustering.match',
+          new='fac1f7c953326509aceba5f9ca8e261a76211b08587fbb09a8b34e6ad0b9daeb',
+          old='7fa5464da6ca4c45382394b0ecc847e8b8495c806609e2505da4ef9b0c762ab5',
+          evidence='摘自证按册 yaml aliases 认旧名（_cell_parts 加 amap；没写 aliases 时 amap 空、逐位同旧）：glyph_match 在史記 42 29 页（--pages 1,6,11,…,141，每 5 页一页）上与 origin/dev e5e4d05 产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-11-30（CV3）'),
+    Equiv(module='open_guji_cv.clustering.cnn_candidates',
+          new='7eb48cdda52a970a64f8b7efd4b112e468bcd5f4f57c41c6cfc28c8aff50d45f',
+          old='f65058caf059fff6dbf2dde610a1086a027672532a920d500eb62b1c3b1ac472',
+          evidence='同上口径改 _real_index._excluded：只在 real_exclude_ids 非空时读 aliases，产线各 Step 都不传（缺省空集），按构造逐位相同；2026-11-30（CV3）'),
 )
 
 
