@@ -82,6 +82,88 @@ def _mark_ink(ctx: RunContext, page: int, cols: list, p: InkMarkParams) -> None:
                     r.flags.append(f)
 
 
+class InkTrimParams(BaseModel):
+    """`CellShrinkParams.ink_trim` 的判据（CV2 2026-11-30，shrink-ink 人看金标上量的，见 `ink_trim_box`）。"""
+    max_px: int = 2
+    """每边最多收这么多像素（＝extractor TIGHT_MARGIN：紧框本来四周各留 2px）。"""
+    keep_px: int = 0
+    """收到离本边最外的墨还留这么多像素。缺省 0＝框贴着墨（Sheldon 11-29 定字框不留 2px 边；字块不受影响，仍留 TIGHT_MARGIN）。"""
+    speck_px: int = 30
+    """面积小于此的连通块，若整块落在字身（其余连通块）外接框之外，当框边墨点不算字（同 shrink-ink 金标 MIN_AREA）；0＝不去墨点。
+    去掉墨点后露出的空白整段收掉，不受 `max_px` 限。按书的分辨率定：史記格高约 90px。"""
+    stroke_len: int = 8
+    stroke_aspect: float = 2.0
+    """长轴（像素二阶矩 4σ）≥ `stroke_len` 像素、长短轴比 ≥ `stroke_aspect` 的小块是断开的笔画尖（汉书细笔二值化后断成段：「人」撇尾、「音」长横头、「與」左短横），
+    不当墨点。墨点是圆的、短的。字身之上、横向居中（中间 60%）的点也不当墨点（白、主、言的頭點）。"""
+
+
+def ink_trim_box(ink: np.ndarray, p: InkTrimParams) -> tuple[int, int, int, int]:
+    """字框内原图二值墨（1＝墨，左上原点）→ 四边各往里收多少像素 (左, 上, 右, 下)。
+
+    按字形条件收（不是四边一刀切）：某一边最外一条有墨（笔画贴边）就一像素不收；最外几条没墨才收，收到离墨 `keep_px`、
+    最多 `max_px`。框边孤立的小墨点（面积 < `speck_px`、不细长、整块在字身外接框外）先抹掉再量，墨点那一截空白整段收掉。
+    11-29 试过四边各收 1–2px：IoU@0.9 升了，但切笔 1→5——原图上贴边的笔画也一起收了；这里贴边的边不动。"""
+    import cv2
+    h, w = ink.shape[:2]
+    if ink.size == 0 or not ink.any():
+        return 0, 0, 0, 0
+
+    def gaps(m):
+        rows, cols = np.nonzero(m.any(axis=1))[0], np.nonzero(m.any(axis=0))[0]
+        return (int(cols[0]), int(rows[0]), w - 1 - int(cols[-1]), h - 1 - int(rows[-1]))
+    g0 = gap = gaps(ink)
+    if p.speck_px > 0:
+        n, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+        big = [i for i in range(1, n) if st[i, 4] >= p.speck_px]
+        if big:
+            bx0, by0 = min(st[i, 0] for i in big), min(st[i, 1] for i in big)
+            bx1 = max(st[i, 0] + st[i, 2] for i in big)
+            by1 = max(st[i, 1] + st[i, 3] for i in big)
+            def stroke(i):
+                # 按像素二阶矩量细长（斜笔的外接框是方的，不能用框的宽高比）：长轴 ≈ 4σ₁，长短轴比 σ₁/σ₂
+                ys_, xs_ = np.nonzero(lab == i)
+                if ys_.size < 3:
+                    return False
+                ev = np.linalg.eigvalsh(np.cov(np.vstack([xs_, ys_]).astype(float)))
+                s1, s2 = float(np.sqrt(max(ev[-1], 0.0))), float(np.sqrt(max(ev[0], 0.0)))
+                return 4 * s1 >= p.stroke_len and s1 >= p.stroke_aspect * max(s2, 0.5)
+            def top_dot(i):
+                # 字头上居中的点（白、主、言、文的頭點，写本常与字身断开）：在字身之上、横向落在字身中间 60% 里，留着
+                cx = st[i, 0] + st[i, 2] / 2
+                return st[i, 1] + st[i, 3] <= by0 and bx0 + 0.2 * (bx1 - bx0) <= cx <= bx1 - 0.2 * (bx1 - bx0)
+            drop = [i for i in range(1, n) if st[i, 4] < p.speck_px and not stroke(i) and not top_dot(i) and (
+                st[i, 0] >= bx1 or st[i, 0] + st[i, 2] <= bx0 or st[i, 1] >= by1 or st[i, 1] + st[i, 3] <= by0)]
+            if drop:
+                keep = np.isin(lab, [i for i in range(1, n) if i not in drop])
+                gap = gaps(keep)
+    # 墨点原是最外的墨的那几边（去掉后空白变宽）整段收；其余边最多 max_px
+    lim = [gap[i] if gap[i] > g0[i] else p.max_px for i in range(4)]
+    return tuple(max(0, min(lim[i], gap[i] - p.keep_px)) for i in range(4))  # type: ignore[return-value]
+
+
+def _trim_ink(ctx: RunContext, page: int, cols: list, p: InkTrimParams) -> None:
+    """`ink_trim`：逐个字格按原图量墨收字框（就地改 `CharRec.bbox_page`／宽高）。字块不动（仍留 TIGHT_MARGIN 的边）。
+
+    `bbox_page` 右上原点，原图左上 x ＝ W−1−x：框在原图上是 [W−1−x1, W−1−x0) × [y0, y1)。骑线字（整字字块另裁）不收。"""
+    gray = ctx.raw_page(page)
+    H, W = gray.shape[:2]
+    for c in cols:
+        for r in c.chars:
+            if r.cell_type != "char" or not r.bbox_page or any(f.startswith(STRADDLE_FLAG) for f in r.flags):
+                continue
+            x0, y0, x1, y1 = r.bbox_page
+            lx0, lx1 = max(0, int(round(W - 1 - x1))), min(W, int(round(W - 1 - x0)))
+            ya, yb = max(0, int(round(y0))), min(H, int(round(y1)))
+            if lx1 - lx0 < 3 or yb - ya < 3:
+                continue
+            dl, dt, dr, db = ink_trim_box(gray[ya:yb, lx0:lx1] < INNER_INK_THRESHOLD, p)
+            if not (dl or dt or dr or db):
+                continue
+            nb = (x0 + dr, y0 + dt, x1 - dl, y1 - db)          # 原图左边收 dl ＝ 右上坐标 x1 减 dl
+            r.bbox_page = tuple(round(float(v), 2) for v in nb)
+            r.width, r.height = float(nb[2] - nb[0]), float(nb[3] - nb[1])
+
+
 #: 骑线字（row_segment `straddle_merge` 打的格旗）：`straddle:<左列>:<左格>` 记在右列（先读的那列）那一格上，
 #: `straddle_into:<右列>:<右格>` 记在左列被并掉的那一格上。
 STRADDLE_FLAG, STRADDLE_INTO_FLAG = "straddle:", "straddle_into:"
@@ -300,6 +382,12 @@ class CellShrinkParams(BaseModel):
     （`_manual_fit_crop`）。缺省关＝旧行为（按框外扩 padding 直接裁）。开（史記）：正文定框多是满宽、上下相接的
     网格框，外扩的 padding 带进上下邻字，图块认错（08:124:5 连续 7 字、04:122:1、10:2:6；SJ 11-10 报）。"""
 
+    ink_trim: InkTrimParams | None = None
+    """按字形条件浅修字框（CV2 2026-11-30，shrink-ink 新金标）：框边孤立小墨点（`speck_px`，不细长、不是字头居中的點）不算字，
+    墨点那一截空白收掉；原图上最外一条没墨的边才往里收（收到离墨 `keep_px`、最多 `max_px`），笔画贴边的边不动。
+    缺省框贴着墨（keep_px 0，Sheldon 11-29 定不留 2px 边）。只改 `bbox_page`／宽高，字块不动（仍留 TIGHT_MARGIN）。
+    缺省 None＝关，不进 dump。判据见 `InkTrimParams`、`ink_trim_box`。"""
+
     ink_marks: InkMarkParams | None = None
     """格级墨迹记号（CV2 2026-11-28，朱楓林集 MBJ 报）：按原图上字框里的墨给字格打旗，下游 seed_admit `ink_marks` 据旗判非字。
     `ink_seal`（藏书印：宽 ≥ seal_w×参考字宽且墨比 ≥ seal_ink，或面积 ≤ frag_px 的碎块 ≥ frag_n 个——框线印的印文碎）、
@@ -312,6 +400,8 @@ class CellShrinkParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and self.ink_marks is None:
             d.pop("ink_marks", None)
+        if isinstance(d, dict) and self.ink_trim is None:
+            d.pop("ink_trim", None)
         if isinstance(d, dict) and not self.frame_line_max_off:
             d.pop("frame_line_max_off", None)
         if isinstance(d, dict) and not self.frame_line_grow:
@@ -953,6 +1043,8 @@ class CellShrinkStep(Step):
                for cc in cells.alt_columns]
         if any(_straddle_partner(c) for cc in cells.columns for c in cc.cells):
             _apply_straddle(ctx, page, cells, out, ctx.params_for(self).padding_ratio)  # type: ignore[attr-defined]
+        if ctx.params_for(self).ink_trim is not None:  # type: ignore[attr-defined]
+            _trim_ink(ctx, page, out, ctx.params_for(self).ink_trim)  # type: ignore[attr-defined]
         if ctx.params_for(self).ink_marks is not None:  # type: ignore[attr-defined]
             _mark_ink(ctx, page, out, ctx.params_for(self).ink_marks)  # type: ignore[attr-defined]
         if alt:
