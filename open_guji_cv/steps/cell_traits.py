@@ -35,7 +35,9 @@ from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.read import ColumnTraits, PageTraits, TraitRec
 
-MODEL = "cell-traits/1"   # 1：residue 只认贴边的块、孤立墨点进 stain 证据 speck、edge_blob 旗 0.3（11-29 金标 v1）
+MODEL = "cell-traits/0"
+#: 开 `residue_touch` 时产物里的判法口径（residue 只认贴边块、孤立墨点进 stain 证据 speck）
+MODEL_TOUCH = "cell-traits/0+touch"
 
 
 class CellTraitsParams(BaseModel):
@@ -48,12 +50,17 @@ class CellTraitsParams(BaseModel):
     alt_columns: bool = False
     """备选切法列（`char_index.alt_columns`）也出特征（2026-11-29）：按备选字块图、备选 cells 量；同字参照与墨量中位沿用主切法那页的。
     缺省关，**只在开时进参数指纹**，没开的书逐位不变。"""
+    residue_touch: bool = False
+    """residue 只认贴着字块上／下边的块，不贴边的孤立墨点记进 stain 证据 `speck`，edge_blob 旗降到 0.3（2026-11-29，
+    dataset `cell-traits/gold` v1：Sheldon 人裁 residue 误报多是背景污点）。缺省关，**只在开时进参数指纹**。"""
 
     @model_serializer(mode="wrap")
     def _drop_alt_off(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and not d.get("alt_columns"):
-            d.pop("alt_columns", None)
+        if isinstance(d, dict):
+            for k in ("alt_columns", "residue_touch"):
+                if not d.get(k):
+                    d.pop(k, None)
         return d
 
 
@@ -152,7 +159,7 @@ class CellTraitsStep(Step):
                     except Exception as e:  # noqa: BLE001 —— 一格读不出不拖累整页，记进证据
                         patches[r.id] = None
                         errs[r.id] = f"{type(e).__name__}: {str(e)[:80]}"
-                    shapes[r.id] = T.patch_shape(patches[r.id])
+                    shapes[r.id] = T.patch_shape(patches[r.id], p.residue_touch)
 
             if shared is None:
                 # 本页同字参照（列中格、3a 判 same）与本页字块墨量中位（整字、夹注分开）
@@ -199,7 +206,7 @@ class CellTraitsStep(Step):
                         edge=(T.edge_ink(gray, bp, end == "bottom") if end and bp is not None else None),
                         density=(T.dot_density(dots, bp, gray.shape[:2]) if bp is not None else None),
                         seal_ov=(T.seal_overlap(bp, seal_list) if bp is not None and seal_list else None),
-                        page_ink_med=ink_med[bool(r.sub)], conf3a=_conf3a(m))
+                        page_ink_med=ink_med[bool(r.sub)], conf3a=_conf3a(m), residue_touch=p.residue_touch)
                     ev["cut"]["ref_char"] = tc if ref is not None else None
                     if r.id in errs:
                         ev["patch_err"] = errs[r.id]
@@ -217,4 +224,4 @@ class CellTraitsStep(Step):
             amrec = {r.id: r for c in (match.alt_columns if match else []) for r in c.chars}
             accells = {c.col: c for c in (cells.alt_columns if cells else [])}
             alt, _ = measure(chars.alt_columns, amrec, accells, shared)
-        return {"cell_traits": PageTraits(page=page, model=MODEL, columns=cols, alt_columns=alt, alt_ran=ran)}
+        return {"cell_traits": PageTraits(page=page, model=(MODEL_TOUCH if p.residue_touch else MODEL), columns=cols, alt_columns=alt, alt_ran=ran)}

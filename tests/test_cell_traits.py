@@ -66,14 +66,23 @@ def test_residue_detached_blob_but_not_own_top_stroke():
     assert s2["residue"] == 0.0 and ev2["residue"]["edge_blob"] > 0   # extractor 的 edge_blob 会算它
 
 
-def test_residue_isolated_speck_goes_to_stain_evidence():
-    """不贴字块上下边的孤立墨点是污点（金标 v1，Sheldon 11-29）：不算 residue，记进 stain 证据 speck。"""
+def test_residue_touch_switch_moves_isolated_speck_to_stain_evidence():
+    """书级开关 residue_touch（金标 v1，Sheldon 11-29）：不贴字块上下边的孤立墨点是污点，不算 residue，记进 stain 证据 speck；
+    关时（缺省）旧口径逐位不变。"""
     p = np.full((100, 60), 255, np.uint8)
     p[25:75, 15:45] = 0                                # 字身
-    p[88:96, 30:44] = 0                                # 字脚下隔开、不贴下边的一小点
-    s, ev = _score(p)
-    assert s["residue"] == 0.0 and ev["residue"]["blob"] == 0.0
-    assert ev["stain"]["speck"] > T.EDGE_BLOB_INK
+    p[88:96, 30:44] = 0                                # 字脚下隔开、不贴下边的一小团
+    s0, ev0 = _score(p)
+    assert s0["residue"] >= 0.5 and "speck" not in ev0["stain"]
+    s1, ev1 = T.score_cell(p, T.patch_shape(p, True), residue_touch=True)
+    assert s1["residue"] == 0.0 and ev1["residue"]["blob"] == 0.0 and ev1["stain"]["speck"] > T.EDGE_BLOB_INK
+    q = np.full((100, 60), 255, np.uint8)
+    q[25:80, 15:45] = 0
+    q[92:100, 36:47] = 0                               # 贴着下边的一小团（切进来的邻字残笔）照算
+    s2, _ = T.score_cell(q, T.patch_shape(q, True), residue_touch=True)
+    assert s2["residue"] >= 0.5
+    s3, _ = T.score_cell(_patch(), T.patch_shape(_patch(), True), flags=["edge_blob"], residue_touch=True)
+    assert s3["residue"] == T.EDGE_BLOB_FLAG_TOUCH
 
 
 def test_cut_same_char_shorter_at_end_only():
@@ -96,7 +105,7 @@ def test_cut_seam_ink_skipped_on_seal_page():
 
 def test_flags_map_to_keys():
     s, ev = _score(_patch(), flags=["rule_bar", "edge_blob", "boundary_ink", "jiazhu"])
-    assert s["border"] == 0.9 and s["residue"] == 0.3 and s["cut"] == 0.25
+    assert s["border"] == 0.9 and s["residue"] == 0.7 and s["cut"] == 0.25
     assert ev["flags"] == ["rule_bar", "edge_blob", "boundary_ink", "jiazhu"]
 
 
@@ -182,7 +191,7 @@ def test_step_end_to_end_and_analyzer_traits(tmp_path):
 
     out = run_steps(ctx, 1, ["cell_traits", "glyph_analyzer"])
     tr = out["cell_traits"]
-    assert tr.model == "cell-traits/1"
+    assert tr.model == "cell-traits/0"
     by = tr.by_id()
     assert list(by) == [f"tbook:1:1:{s}" for s in range(1, 8)]
     assert by["tbook:1:1:7"].scores["cut"] >= 0.5                       # 列尾比同字矮一截
@@ -191,3 +200,11 @@ def test_step_end_to_end_and_analyzer_traits(tmp_path):
     assert by["tbook:1:1:4"].scores["stain"] >= 0.5 > by["tbook:1:1:1"].scores["stain"]
     fin = out["glyph_analyzer"].by_id()
     assert fin["tbook:1:1:7"].traits == by["tbook:1:1:7"].scores and fin["tbook:1:1:7"].p_map == {}
+
+
+def test_residue_touch_param_only_in_dump_when_on():
+    from open_guji_cv.core.engine import params_hash
+    off, on = CellTraitsParams(), CellTraitsParams(residue_touch=True)
+    assert "residue_touch" not in off.model_dump(mode="json", context={"hash": True})
+    assert on.model_dump(mode="json", context={"hash": True})["residue_touch"] is True
+    assert params_hash(CellTraitsParams(residue_touch=False)) == params_hash(off) != params_hash(on)

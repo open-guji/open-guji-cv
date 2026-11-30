@@ -13,8 +13,8 @@ Sheldon 11-27 定：切的动作留在第二步，「这格图有没有毛病」
 |---|---|---|
 | `cut` | 字被切断 | 同字对照墨高矮一截（guji-manager `review/seg_defect.same_char_clip`，只判列端）；Step3 选中切线穿墨 `seam_ink`（同 `CLIP_SEAM_INK`）；cell_shrink 旗 `boundary_ink`（弱，0.25）、`off_center`（0.35） |
 | `border` | 混入边框 | 端区碎线 `end_debris`、隔开又伸出字身的端条 `end_band`（seg_defect `same_char_frame`，只判列端）；字块里满高细竖条 `rule_bar`、满宽扁横条 `frame_bars`（`extractor._defect_features` 连续值，cell_shrink 同名旗记 0.9） |
-| `residue` | 混入上下字残留 | 上下带里与字身隔开、且**贴着字块上／下边**的一块墨 `blob`（`extractor._defect_features` 的 edge_blob 同口径，字身取全部非边带连通块、去掉字自己的横画；不贴边的孤立墨点是污点，记进 stain 证据 `speck`，不算残笔）；旗 `edge_blob`（0.3）、`tail_junk`（0.6）。左右空隙 `x_gap` 只记证据 |
-| `stain` | 背景污染／印章遮挡 | 格四周扩半格的中等墨点密度（`steps/occlusion.cell_densities` 同口径）；与大印／小印外框的重叠（`occlusion.seal_overlap_cells` 同口径）；旗 `seal_region`（0.6）。字块上下带里不贴边的孤立墨点 `speck` 只记证据（待金标定分） |
+| `residue` | 混入上下字残留 | 上下带里与字身隔开、的一块墨 `blob`（`extractor._defect_features` 的 edge_blob 同口径，字身取全部非边带连通块、去掉字自己的横画）；旗 `edge_blob`（0.7）。**书级开关 `residue_touch`**（缺省关，11-29 金标 v1）：只认贴着字块上／下边的块，不贴边的孤立墨点是污点，记进 stain 证据 `speck`、不算残笔，旗 `edge_blob` 降到 0.3、`tail_junk`（0.6）。左右空隙 `x_gap` 只记证据 |
+| `stain` | 背景污染／印章遮挡 | 格四周扩半格的中等墨点密度（`steps/occlusion.cell_densities` 同口径）；与大印／小印外框的重叠（`occlusion.seal_overlap_cells` 同口径）；旗 `seal_region`（0.6）；开 `residue_touch` 时另记字块上下带里不贴边的孤立墨点 `speck`（只记证据，待金标定分） |
 | `merged` | 两字并一格 | 墨高 ÷ 格高（夹注按本列夹注半格墨高中位）＋竖向投影中段低谷（seg_defect `_valley_split`／「超高无低谷」） |
 | `blank` | 空格有墨／非字 | 字块墨量 ÷ 本页字块墨量中位（小＝像墨点、句读、残笔），乘 (1 − 3a 置信)（seed_admit `_blank_ink_pass` 的图像部分：有墨而库认不出）；旗 `suspect_empty`／`ink_blob`（0.6）、`sliver`（0.5） |
 
@@ -83,7 +83,7 @@ WIDE_GAP_T = 0.12
 FLAG_SCORES: dict[str, tuple[str, float]] = {
     "rule_bar": ("border", 0.9),
     "frame_bars": ("border", 0.9),
-    "edge_blob": ("residue", 0.3),      # 金标 v1（dataset cell-traits，11-29）：只有这个旗的 12 格人裁 0 是，多是本字收笔贴边
+    "edge_blob": ("residue", 0.7),
     "tail_junk": ("residue", 0.6),
     "boundary_ink": ("cut", 0.25),       # 殿本 vol12：364 条多在列尾、字脚贴版框就打旗，几乎全误报（A22 11-04）
     "off_center": ("cut", 0.35),         # 疑似横向截断（extractor 疑似层）
@@ -228,18 +228,21 @@ EDGE_BLOB_GAP = 0.10    # extractor EDGE_BLOB_GAP
 #: 邻字残笔是切线切进来的，贴着字块上／下边（离边 ≤ 它像素）；不贴边的孤立墨点多是污点
 #: （金标 v1 residue：blob ≥0.03 的不贴边块 7 格，人裁全否，看图污点 4）
 EDGE_TOUCH = 1
+#: 开 `residue_touch` 时 edge_blob 旗的分（金标 v1：只有这个旗的 12 格人裁 0 是，多是本字收笔贴边）
+EDGE_BLOB_FLAG_TOUCH = 0.3
 
 
-def residue_blob(patch: np.ndarray | None) -> float:
-    """邻字残笔：`edge_blobs` 里贴着字块上／下边的那份。"""
-    return edge_blobs(patch)[0]
+def residue_blob(patch: np.ndarray | None, touch: bool = False) -> float:
+    """邻字残笔分（`edge_blobs` 的第一项）。"""
+    return edge_blobs(patch, touch)[0]
 
 
-def edge_blobs(patch: np.ndarray | None) -> tuple[float, float]:
+def edge_blobs(patch: np.ndarray | None, touch: bool = False) -> tuple[float, float]:
     """上下边缘带里**整体**落在带内、与字身纵向隔开 > EDGE_BLOB_GAP×高的连通块，墨量占全块的最大比例
     （extractor `_defect_features` 的 edge_blob 同口径），只是：字身＝不整体落在带内的全部连通块（extractor 只取最大一块，
     「元」「兆」这种字身分成几块的就量歪）；扁而落在字身左右范围内的算字自己的横画，不算。
-    返回 (贴边的＝邻字残笔 blob, 不贴边的＝孤立墨点 speck)。"""
+    返回 (blob, speck)。`touch` 关（缺省）：blob＝全部这种块里最大的，speck 恒 0（旧口径）；
+    开：blob 只算贴着字块上／下边的（邻字残笔是切线切进来的），不贴边的归 speck（孤立墨点，多是污点）。"""
     if patch is None or patch.size == 0:
         return 0.0, 0.0
     import cv2
@@ -278,22 +281,21 @@ def edge_blobs(patch: np.ndarray | None) -> tuple[float, float]:
         gap = (by0 - (cy + ch)) if top else (cy - by1)
         if gap <= EDGE_BLOB_GAP * h or k in strokes or same_row(k):
             continue                                   # 贴着字身，或是字自己的横画
-        touch = cy <= EDGE_TOUCH if top else cy + ch >= h - EDGE_TOUCH
-        if touch:
+        if not touch or (cy <= EDGE_TOUCH if top else cy + ch >= h - EDGE_TOUCH):
             best = max(best, area / total)
         else:
             speck = max(speck, area / total)
     return float(best), float(speck)
 
 
-def patch_shape(patch: np.ndarray | None) -> dict:
+def patch_shape(patch: np.ndarray | None, residue_touch: bool = False) -> dict:
     """一块字块的形状量：墨高、墨宽、墨像素数，及 extractor 的缺陷连续量（rule_bar／edge_blob／frame_bars／x_gap）。"""
     if patch is None or patch.size == 0:
         return {"h": None, "w": 0, "ink": 0, "rule_bar": 0.0, "edge_blob": 0.0, "blob": 0.0, "speck": 0.0,
                 "frame_bars": 0, "x_gap": 0.0}
     from .extractor import _defect_features
     f = _defect_features(patch)
-    blob, speck = edge_blobs(patch)
+    blob, speck = edge_blobs(patch, residue_touch)
     return {"h": ink_h(patch), "w": ink_w(patch), "ink": int((patch < BIN_THR).sum()),
             "rule_bar": float(f["rule_bar"]), "edge_blob": float(f["edge_blob"]), "blob": blob, "speck": speck,
             "frame_bars": int(f["frame_bars"]), "x_gap": float(f["x_gap"])}
@@ -379,20 +381,24 @@ def score_cell(patch: np.ndarray | None, shape: dict, *, flags: Iterable[str] = 
                height: float = 0.0, sub: bool = False, period: float = 0.0, merge_base: float = 0.0,
                ref: tuple | None = None, seam_ink: int | None = None, stain_page: bool = False,
                edge: float | None = None, density: float | None = None, seal_ov: dict | None = None,
-               page_ink_med: float = 0.0, conf3a: float | None = None) -> tuple[dict[str, float], dict]:
+               page_ink_med: float = 0.0, conf3a: float | None = None,
+               residue_touch: bool = False) -> tuple[dict[str, float], dict]:
     """一格 → ({键: 原始分}, evidence)。
 
     `shape`：`patch_shape(patch)`；`end`：列首 "top"／列尾 "bottom"／列中 None；`height`：char_index 的字框高；
     `period`：本列格高；`merge_base`：并格判的基准高（整字＝格高，夹注＝本列夹注半格墨高中位）；
     `ref`：同字参照（`same_char_refs` 的一项，没有为 None）；`seam_ink`：Step3 选中切线穿墨（本格上下两条取大）；
     `stain_page`：本页有大印（切线穿墨不判：印泥满纸噪点）；`edge`：`edge_ink`；`density`：`dot_density`；
-    `seal_ov`：`seal_overlap`；`page_ink_med`：本页字块墨像素数中位；`conf3a`：3a 置信（same＝1，其余取首位相似度，没跑 None）。"""
+    `seal_ov`：`seal_overlap`；`page_ink_med`：本页字块墨像素数中位；`conf3a`：3a 置信（same＝1，其余取首位相似度，没跑 None）；
+    `residue_touch`：书级开关（`shape` 也要用同一开关量），开时 edge_blob 旗降分、stain 证据加 `speck`。"""
     flags = list(flags or ())
     sub_scores: dict[str, dict[str, float]] = {k: {} for k in KEYS}
     ev: dict[str, dict] = {k: {} for k in KEYS}
     for f in flags:
         if f in FLAG_SCORES:
             k, s = FLAG_SCORES[f]
+            if residue_touch and f == "edge_blob":
+                s = EDGE_BLOB_FLAG_TOUCH
             sub_scores[k][f"flag:{f}"] = s
     h, w_ink = shape.get("h"), shape.get("w") or 0
     pw = int(patch.shape[1]) if patch is not None and patch.size else 0
@@ -447,8 +453,10 @@ def score_cell(patch: np.ndarray | None, shape: dict, *, flags: Iterable[str] = 
     if seal_ov:
         sub_scores["stain"]["seal"] = lin(seal_ov.get("stain", 0.0), 0, 2 * OCC_SEAL_OVERLAP)
         sub_scores["stain"]["crisp"] = lin(seal_ov.get("crisp", 0.0), 0, 2 * OCC_CRISP_OVERLAP)
-    ev["stain"].update({"density": r4(density), "speck": r4(shape.get("speck")),
+    ev["stain"].update({"density": r4(density),
                         "seal_ov": r4((seal_ov or {}).get("stain")), "crisp_ov": r4((seal_ov or {}).get("crisp"))})
+    if residue_touch:
+        ev["stain"]["speck"] = r4(shape.get("speck"))
 
     # merged
     hr = (height / merge_base) if merge_base and height else None
