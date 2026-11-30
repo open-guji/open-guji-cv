@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（改缺省，缺省输出变）：切字八个开关改缺省开（CV2 切字开关盘点，六书按版式 A/B）——`cell_shrink.ink_trim`／`end_dash_row`／`long_rule_outer_only`／`tail_one_abs`／`ink_blob_empty`／`manual_ink_fit_foreign`、`row_segment.cut_repair`／`jiazhu_pair_check`。没写这些键的书 row_segment、cell_shrink 指纹变（判过期，出过 v0.1 的册只标过期不重跑）；书层写关（`false`）指纹与改前逐位相同。书层关：朱楓林集 `end_dash_row: false`、全唐文 `ink_trim: false`（不能写 null：params 里 null 是删键、回落缺省开）。
 ## [0.10.9] - 测试中
 
 - PATCH（缺省开、只少拒不多拒，随 cut_gate 本版已有的过期；CV2 11-30，QTW 报）：出口闸 `cut_too_inward` 的探针认双线版框（文武边）的细内线——探针切点之后紧跟一条窄墨脊（宽 ≤6% 列宽、峰 ≥0.05、脊后整列全空）就把探针挪到脊后再比（`cut_gate.cut_inward_inner_rule`，缺省 true、开着不进参数 dump；false＝旧行为）。全唐文 031–060 现包（cv 0.9.4）此项拒 154 列、抽 20 列真错 0，几乎全是贴版框的第 1 列右侧、第 9 列左侧（探针落在粗外框与细内线之间，实际切点在细内线里侧，算成靠里 30–40px）。四书 cut-bench 1183 列：旧拒 1（全唐文 053 p148c9，误报）→ 新拒 0，探针只在 4 列挪动、只会更靠里。
