@@ -213,7 +213,9 @@ register(BenchSpec(
 
 register(BenchSpec(
     id="seal-box", title="1c 印章定位（框 IoU）", steps=("seal_detect",),
-    owner="CV1", gold={ws: "seal-box/items.jsonl" for ws in PREFIX}, needs=("gold", "config", "code", "raw"),
+    owner="CV1", gold={ws: "seal-box/items.jsonl" for ws in PREFIX if ws != "99k3i35yww"},
+    # 脈經整项移出护栏（CV0 11-30，印章不再追；bench登记表）
+    needs=("gold", "config", "code", "raw"),
     primary="recall@iou0.5", run=run_seal, score=score_seal,
     guards=(Guard("missed_seals", "max", 0), Guard("flip_worse", "max", 0)),
     suites=("layout",), args={"iou": "IoU 门限（缺省 0.5）", "pipeline": "管线（缺省 guji_default）"}, plan=plan_seal))
