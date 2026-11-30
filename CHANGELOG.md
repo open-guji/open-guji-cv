@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（改缺省，Sheldon 11-30「开关改缺省照常发 PATCH」；CV3）：`glyph_match` kNN 每字限额＋共识升档转成殿本／史記／全唐文三书的书级值（`knn_k` 10→15、`knn_per_char` 0→3、`knn_per_char_top` 0→10、`consensus_cov` 0.99→0.95、`consensus_margin` 0.03→0.05、`consensus_min_confirmed` 3→1），`near_shape` 缺省开。显式写旧缺省值的册参数指纹不变（`near_shape: false`／`knn_per_char: 0` 算指纹时去键，`tests/test_glyph_match_defaults_1130.py`）。影响：glyph_match.py 代码变、未登 code_equiv，各册 3a 起判过期（出过 v0.1 的册不重跑、只标过期）；三书 kNN／共识键值同前，只多 near_shape。A/B（`read-3a-vol`）：史記 42 关掉 kNN＋共识 same −171、首位对参校净 −144；脉经 1 加上 same 3067→6915，抽 36 格 1 错；near_shape 殿本 02／史記 42／脉经 1 只增 same、0 真错。ai-team `domain/CV/CV3/识字开关重测-2026-11-30/`。
 - 测试（无档位，不动产物）：`tests/test_bench_gold_vol_alias.py`（#2273 带进）不再写字面工作区名，改用 `ll.BOOK`／`layout.PREFIX` 取殿本 id，`test_suite_hygiene::test_no_paths_outside_this_repo` 转绿。
 - PATCH（只改文档；CV4，CV0 定）：开关登记表 `group_flow_dissent_keep`／`_dissent_l1`／`_ref_pair`／`_ref_pair_coord` 四行标「降级待删」（殿本 01 全册带文意编码器 24,396 格 0 变，ai-team `domain/CV/A24/旧开关按组重测-2026-11-30/`）；先不删，下个 MINOR 清理开关时问用户。
 - 新增（缺省关；code_equiv 已登（朱楓林集册1 15 页 char_decide 与 decide_gate 逐字节相同），指纹不变；CV4 11-30，CV0 定）：`seed_admit.human_u_prefer`（书级，需同开 `human_by_u`）——带 `anchor.u` 且字格身份账查得到现格的人裁，有框也按 u 绑、框作旁证（bindings 行记 `box_bound`／`box_iou`）；`human_by_u` 开着时按框绑到的格与 u 所指格不同记 `warn=rebound_u_mismatch`（只报不改），decide_gate 新增 G10 检测项（读本页绑定缓存；开着 human_by_u 的书才会多这个 flag）。缺省开（`human_by_u`、`human_u_prefer`）属 MINOR，随下个 MINOR，前提正式站已上线 web v0.2.50。#2262

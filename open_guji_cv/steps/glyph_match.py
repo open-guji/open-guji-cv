@@ -217,8 +217,9 @@ class GlyphMatchParams(BaseModel):
     """库指纹。**留空会在构造时自动填**（见下面的校验器）——它必须是参数的一
     部分，`params_hash` 才会把它算进 Step 指纹，库一变产物就自动 stale。
     显式传值只在一种场合有用：想按某个历史库的判决重放。"""
-    #: 库匹配近邻数：每格取库里最近的几个刻例投票（`GlyphMatcher(k=)`）
-    knn_k: int = 10
+    #: 库匹配近邻数：每格取库里最近的几个刻例投票（`GlyphMatcher(k=)`）。2026-11-30 缺省 10→15（与 kNN 每字限额、
+    #: 共识升档一起转成殿本／史記／全唐文三书的书级值，写旧值 10 的册指纹不变：这几个键本来就一直进 dump）
+    knn_k: int = 15
     edition: str | None = None    # 只用某一版本的字形当库；None 且 Book.edition=modern 时 = modern:<book>
     max_candidates: int = 5       # unsure 档往产物里存几个候选
     norm_stroke: int | None = None
@@ -230,11 +231,11 @@ class GlyphMatchParams(BaseModel):
     各种 id 与重切漂移的邻格号）。不摘就是自证 cov 1.0。2026-09-26 起刻本链也默认摘
     （用户：「该改就改」）——此前刻本链一个格进库后，5-a 就是自己配自己，新 Step7 的
     「库里同形已定实例」铁证全被自证喂饱。"""
-    consensus_cov: float = 0.99          # 共识升档三条件，见模块头；min_confirmed = 0 关掉
-    #: 共识升档条件之二：首位字比次优异字 cov 高至少这么多
-    consensus_margin: float = 0.03
-    #: 共识升档条件之三：该字已有至少这么多例（按 `consensus_count` 数）；0＝关掉共识升档
-    consensus_min_confirmed: int = 3
+    consensus_cov: float = 0.95          # 共识升档三条件，见模块头；min_confirmed = 0 关掉（2026-11-30 缺省 0.99→0.95）
+    #: 共识升档条件之二：首位字比次优异字 cov 高至少这么多（2026-11-30 缺省 0.03→0.05）
+    consensus_margin: float = 0.05
+    #: 共识升档条件之三：该字已有至少这么多例（按 `consensus_count` 数）；0＝关掉共识升档（2026-11-30 缺省 3→1）
+    consensus_min_confirmed: int = 1
     consensus_count: Literal["human", "human+auto", "all"] = "human"
     """共识升档「该字已有 N 例」按哪些刻例数（2026-11-06，Sheldon 定全唐文「≥3 例，auto 也算」）：
     - `human`（缺省）：只数 `admissions.provenance='human'`，与此前逐字节相同，不进参数 dump；
@@ -253,21 +254,24 @@ class GlyphMatchParams(BaseModel):
     """same 档单对门槛 cov（缺省 None＝`verify.ELASTIC_COV_HIGH` 0.996，不进参数 dump）。"""
     same_wmax: float | None = None
     """same 档单对门槛 wmax 上限（缺省 None＝`verify.MISS_WMAX` 12，不进参数 dump）。"""
-    knn_per_char: int = 0
-    """kNN 每个字（码位）最多取几个刻例进精验（2026-11-06，Sheldon）。0＝不限（缺省，不进参数 dump，逐字节不变）。
+    knn_per_char: int = 3
+    """kNN 每个字（码位）最多取几个刻例进精验（2026-11-06，Sheldon）。0＝不限（2026-11-30 前的缺省；写 0 时不进参数指纹，
+    与改缺省前逐位相同）。**2026-11-30 起缺省 3**（CV3 重测：史記 42 关掉 same −171、首位对参校净 −144；脉经 1 加上
+    same 3067→6915，ai-team `domain/CV/CV3/识字开关重测-2026-11-30/`）。
     不限时前 k 名常常全是同一个字，形近的别的字进不了精验；限了以后候选更多样、分差是真对手给的。
     见 `clustering.match.GlyphMatcher.per_char`。开了要按书重标共识升档参数（分差变诚实，现行 0.03 会偏严）。"""
-    knn_per_char_top: int = 0
-    """首选字的限额（0＝同 `knn_per_char`）。比对基准上 `knn_per_char: 2, knn_per_char_top: 5` 最好。"""
+    knn_per_char_top: int = 10
+    """首选字的限额（0＝同 `knn_per_char`）。比对基准上 `knn_per_char: 2, knn_per_char_top: 5` 最好；三书 11-07 起用 3／10，
+    2026-11-30 起缺省 10（写 0 不进参数指纹）。"""
     shape_pair_rerank: bool = False
     """按形区分四对（强/強、却/卻、回/囘、并/幷，字形库 11 §〇用户裁定）局部
     部件决胜，见 `clustering.match.GlyphMatcher.local_shape_rerank`。缺省关，
     只在候选首位落在这 8 个字上时改候选排序，别的字不受影响（任务书
     R-形近四对：「别动全局阈值」）。书级 yaml `params: {glyph_match: {shape_pair_rerank: true}}`
     可开。"""
-    near_shape: dict | bool | None = None
-    """近形决胜（`clustering.near_shape`，2026-10-01 M5）。None/false = 关（缺省，产物与参数指纹
-    逐字节不变）；`true` 或 `{}` = 按默认值开；`{tau: 0.9, ...}` 覆盖 `NearShapeConfig` 的个别字段。
+    near_shape: dict | bool | None = True
+    """近形决胜（`clustering.near_shape`，2026-10-01 M5）。**2026-11-30 起缺省开**（CV3 重测：殿本 02、史記 42、脉经 1
+    三种版式只增 same、0 真错）；写 None/false = 关（不进参数指纹，与改缺省前的缺省逐位相同）；`true` 或 `{}` = 按默认值开；`{tau: 0.9, ...}` 覆盖 `NearShapeConfig` 的个别字段。
     开了以后：首选与次优异字 cov 差 < 0.03 时用两字人裁刻例求差异区域局部决胜，决出的字挪到候选
     首位，证据落 `MatchRec.near_shape`；匹配器没判护栏的 unsure 格再升 same（`via="near_shape:<s>"`）。
     书级 yaml `params: {glyph_match: {near_shape: true}}` 可开。"""
@@ -325,11 +329,15 @@ class GlyphMatchParams(BaseModel):
     **会改产物**：命中强的格不再看字体字形，候选与个别格的判决会变。数字见 GUJI-726。"""
 
     @model_serializer(mode="wrap")
-    def _drop_unset_near_shape(self, handler):
-        # 没开时不进 model_dump：params_hash 靠它算，否则加这个字段就会把全部现役产物判过期
+    def _drop_unset_near_shape(self, handler, info):
+        # 没开时不进 model_dump：params_hash 靠它算，否则加这个字段就会把全部现役产物判过期。
+        # 2026-11-30 改过缺省的键（near_shape、knn_per_char、knn_per_char_top）：普通 dump 保留显式关（False／0），
+        # `type(p)(**p.model_dump())` 重建参数才不会落回新缺省；只在算指纹时（`context={"hash": True}`）按旧缺省去键，
+        # 写了旧缺省值的册与改缺省前逐位相同（同 seed_admit `_DUMP_DROP_HASH` 口径）。
         d = handler(self)
         if isinstance(d, dict):
-            if d.get("near_shape") in (None, False):
+            hashing = bool((info.context or {}).get("hash"))
+            if hashing and d.get("near_shape") in (None, False):
                 d.pop("near_shape", None)
             if not d.get("cell_budget_s"):
                 d.pop("cell_budget_s", None)
@@ -350,7 +358,7 @@ class GlyphMatchParams(BaseModel):
             if not d.get("consensus_family_guard"):
                 d.pop("consensus_family_guard", None)
             for k in ("knn_per_char", "knn_per_char_top"):
-                if not d.get(k):
+                if hashing and not d.get(k):
                     d.pop(k, None)
             for k in ("same_cov", "same_wmax"):
                 if d.get(k) is None:
