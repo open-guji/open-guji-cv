@@ -29,7 +29,7 @@ def _pred(tmp_path: Path, per: list[dict]) -> tuple[Path, B.BenchCtx]:
 def test_registered_with_ids_and_books():
     for bid in ("read-3c-cands", "decide-4b-ctx"):
         s = B.get(bid)
-        assert s.owner == "CV3" and s.needs == ("gold", "torch")
+        assert s.owner == "CV3" and s.needs == ("gold", "torch", "config")
         assert s.gold_rel(SIKU) == "char-candidates" and s.gold_rel("99k3i35yww") is None
     assert C.ITEM_BOOK[SIKU] == "96mid1ogzk"      # 书 id 全仓统一（殿本不再用工作区名）
 

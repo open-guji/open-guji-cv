@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """5a 字形比对基准（match_bench）：新图 × 字形库，按难例分档，另加受控扰动。
 
-被测对象是生产的 Step5-a 比对栈：同一份 glyph.db、`GlyphMatchParams` 缺省（含 font_tier）、
-按物理格留一（`exclude_id`）。查询集 = 三书人裁冻结分片
+被测对象是生产的 Step5-a 比对栈：同一份 glyph.db、**这本书的 glyph_match 配置**（`--params-json`，bench 由
+`open_guji_cv.eval.book_cfg` 从书层＋册层配置解析；不给才是 Step 默认）、同一套判决层规则与 `stages`、
+按物理格留一（`exclude_id`）。2026-11-30 前这里写死 knn_k=10、不限额、不带 sim_model，量的不是各书现役 3a。查询集 = 三书人裁冻结分片
 （open-guji-dataset `char-clustering/samples/00{4,5,6}-*-human`，每书约 3000 格），不另存图；
 分档标注见 `glyph-match/bench/tiers-<分片>.jsonl`（本脚本 `--dump-tiers` 生成，只含实例号与特征）。
 
@@ -55,9 +56,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from eval_fold import FOLD  # noqa: E402  己已巳、日曰图上分不开，按组折叠
 from eval_fold import fold as fold_char  # noqa: E402
 from open_guji_cv.clustering.confusable import NEVER_MATCH_FAMILIES  # noqa: E402
+from open_guji_cv.clustering.near_shape import NearShapeConfig  # noqa: E402
 from open_guji_cv.steps.glyph_match import (GlyphMatchParams, GlyphMatchStep,  # noqa: E402
-                                            _FontTier, _keben_subset, consensus_same,
+                                            _FontTier, _keben_subset, borrowed_ids,
                                             human_confirmed_counts)
+from open_guji_cv.steps.glyph_rules import StepState, decide  # noqa: E402
 
 HARD_CHARS = frozenset(c for fam in NEVER_MATCH_FAMILIES for c in fam if c not in FOLD)
 FLAGS = ("clean", "offset", "edge", "stain", "heavy", "thin")
@@ -303,28 +306,41 @@ def apply_pair_map(qs: list[dict], path: str, use: str) -> list[dict]:
     return out
 
 
-def run_matcher(matcher, q: dict, norm: np.ndarray, variant: str, counts: dict | None = None,
-                cons: tuple | None = None) -> dict:
-    """counts/cons 给了就按生产口径再做一层共识升档（unsure、没护栏、首位字 cov/分差/人裁例数够 → same）；
-    人裁例数按留一：查询自己是库里一例人裁，首位字 == 金标时减 1。"""
+class _LooCounts(dict):
+    """共识升档要的人裁例数，按留一：查询自己是库里一例，首位字 == 金标时减 1。"""
+
+    def __init__(self, counts: dict, gold: str):
+        super().__init__(counts)
+        self._gold = gold
+
+    def get(self, k, d=0):
+        return int(super().get(k, d) or 0) - (1 if k == self._gold else 0)
+
+
+def run_matcher(rt: dict, q: dict, norm: np.ndarray, variant: str) -> dict:
+    """一格按产线口径判：匹配器 → 判决层规则（`glyph_rules.decide`：借库降档、共识升档、近形升档）→ `stages`（书开了才有）。
+    与 `GlyphMatchStep.run_page` 同一套函数、同一份书参数；人裁例数按留一。字块用分片冻结的归一图（不再过一遍归一）。"""
+    p, matcher = rt["params"], rt["matcher"]
     t0 = time.perf_counter()
-    m = matcher.match(norm, exclude_id=q["id"])
+    m = matcher.match(norm, exclude_id=(q["id"] if p.exclude_self else None))
+    st = StepState(params=p, confirmed=_LooCounts(rt["confirmed"], q["gold"]), borrowed=rt["borrowed"],
+                   near_shape_cfg=rt["near_shape_cfg"])
+    d = decide(m, st)
+    verdict, char, via, guard, cands = d.verdict, d.char, d.via, m.guard, m.candidates
+    if rt["stages"] is not None:
+        so = rt["stages"].apply(verdict, m, norm, (norm * 255).astype(np.uint8), q["id"], q["id"] if p.exclude_self else None)
+        if so.candidates is not None:
+            cands = so.candidates
+        if so.verdict is not None:
+            verdict, guard = so.verdict, so.guard
+            char, via = (so.char, so.via) if so.verdict == "same" else (None, via)
     ms = (time.perf_counter() - t0) * 1000
-    cand = [(c, round(float(v), 4)) for c, v in m.candidates[:5]]
-    verdict, char, via = m.verdict, m.char, None
-    if counts is not None and cons is not None and verdict == "unsure" and m.guard is None and cand:
-        c1 = cand[0][0]
-        have = int(counts.get(c1, 0)) - (1 if c1 == q["gold"] else 0)
-        hit = consensus_same(list(m.candidates), lambda c, h=have: h, *cons)
-        if hit:
-            verdict, char, via = "same", hit[0], "consensus"
+    cand = [(c, round(float(v), 4)) for c, v in cands[:5]]
     if verdict == "same" and char and not any(c == char for c, _ in cand):
-        cand = [(char, round(float(m.cov), 4))] + cand
-    m = type("M", (), {"verdict": verdict, "char": char, "guard": m.guard, "cov": m.cov,
-                       "n_verified": m.n_verified, "via": via})()
+        cand = [(char, round(float(d.cov), 4))] + cand
     return {"id": q["id"], "variant": variant, "gold": q["gold"], "flags": q["flags"],
             "answerable": q["answerable"], "hard": q["hard"], "sc_flag": q["sc_flag"],
-            "verdict": m.verdict, "char": m.char, "guard": m.guard, "via": m.via, "cov": round(float(m.cov), 4),
+            "verdict": verdict, "char": char, "guard": guard, "via": via, "cov": round(float(d.cov), 4),
             "n_verified": m.n_verified, "ms": round(ms, 2), "cand": cand}
 
 
@@ -347,12 +363,31 @@ def mark_answerable(matcher, qs: list[dict]) -> None:
         q["answerable"] = q["lib_n"] > 0
 
 
-def build_matcher(db: str, knn_k: int = 10, per_char: int = 0, per_char_top: int = 0):
-    p = GlyphMatchParams(db_path=db, knn_k=knn_k, knn_per_char=per_char, knn_per_char_top=per_char_top)
-    build_matcher.params = p
-    full = GlyphMatchStep()._matcher(p)
+def build_runtime(db: str, kv: dict | None = None) -> tuple[dict, int]:
+    """产线那一套：`kv`＝这本书 glyph_match 的显式参数（bench 经 `eval.book_cfg` 从书层＋册层配置取；None／空＝Step 默认），
+    字形库路径是资源、由调用方给。返回（运行时 {params, matcher, stages, confirmed, borrowed, near_shape_cfg}, 库条数）。"""
+    p = GlyphMatchParams(**{**(kv or {}), "db_path": db})
+    step = GlyphMatchStep()
+    full = step._matcher(p)
+    stages = step._stages(full, p) if p.stages else None
     tier = _FontTier.rule(p.font_tier)
-    return (_FontTier(full, _keben_subset(full), tier) if tier is not None else full), len(full)
+    matcher = _FontTier(full, _keben_subset(full), tier) if tier is not None else full
+    if p.consensus_min_confirmed <= 0:
+        confirmed = {}
+    elif p.consensus_count == "human":
+        confirmed = human_confirmed_counts(p.db_path)
+    else:
+        confirmed = human_confirmed_counts(p.db_path, p.consensus_count)
+    rt = {"params": p, "matcher": matcher, "stages": stages, "confirmed": confirmed,
+          "borrowed": borrowed_ids(p.db_path) if p.borrow_fingerprint else frozenset(),
+          "near_shape_cfg": NearShapeConfig.from_any(p.near_shape)}
+    return rt, len(full)
+
+
+def build_matcher(db: str, kv: dict | None = None):
+    """老调用（analyze_match_*.py）：只要匹配器。"""
+    rt, n = build_runtime(db, kv)
+    return rt["matcher"], n
 
 
 def report_for(rows: list[dict], fold: bool) -> dict:
@@ -420,9 +455,10 @@ def main() -> int:
                     help="评测再折叠同形异码（SAME_SHAPE）与语义异体表；头条另给「严格口径」不变")
     ap.add_argument("--dump-tiers", default=None, help="分档标注写到这个目录：tiers-<分片>.jsonl")
     ap.add_argument("--rows", default=None, help="逐查询结果写到 <前缀>.<分片>.jsonl")
-    ap.add_argument("--knn-k", type=int, default=10, help="kNN 取几个刻例进精验（生产缺省 10）")
-    ap.add_argument("--per-char", type=int, default=0, help="kNN 每字最多几个刻例（0＝不限，生产缺省）")
-    ap.add_argument("--per-char-top", type=int, default=0, help="首选字的限额（0＝同 --per-char）")
+    ap.add_argument("--params-json", default=None,
+                    help="这本书 glyph_match 的显式参数（JSON 文件；bench 由 eval.book_cfg 从书层＋册层配置解析）。不给＝Step 默认")
+    ap.add_argument("--params", default=None, help="再叠一层运行覆盖（JSON 字符串，如 '{\"knn_k\": 10}'；A/B 用）")
+    ap.add_argument("--config-src", default="step-default", help="配置来源说明，原样记进报告")
     ap.add_argument("--pair-map", default=None,
                     help="成对比较（换图源核查）：jsonl，每行 {id, ok, path}；只留 ok 的查询，金标、分档、留一 id 不变")
     ap.add_argument("--pair-use", choices=("old", "new"), default="new",
@@ -433,8 +469,10 @@ def main() -> int:
     _FOLD_VARIANTS = a.fold_variants
     samples = Path(a.dataset) / "samples"
     kinds = a.perturb_only.split(",") if a.perturb_only else list(PERTURB)
-    report: dict = {"protocol": {"knn_k": a.knn_k, "per_char": a.per_char, "per_char_top": a.per_char_top, "fold": not a.no_fold, "perturb": kinds if a.perturb else [],
-                                 "perturb_n": a.perturb_n}}
+    kv = json.loads(Path(a.params_json).read_text(encoding="utf-8")) if a.params_json else {}
+    kv.update(json.loads(a.params) if a.params else {})
+    report: dict = {"protocol": {"config_src": a.config_src if (a.params_json or a.params) else "step-default", "glyph_match": kv,
+                                 "fold": not a.no_fold, "perturb": kinds if a.perturb else [], "perturb_n": a.perturb_n}}
     for spec in a.book:
         shard, _, db = spec.partition(":")   # 缺 db = 留空，按 GUJI_GLYPH_DB / GUJI_WORKSPACE 解析（登记表用这个）
         qs = load_queries(samples / shard, a.limit)
@@ -445,15 +483,12 @@ def main() -> int:
             with open(Path(a.dump_tiers) / f"tiers-{shard}.jsonl", "w", encoding="utf-8") as f:
                 for q in qs:
                     f.write(json.dumps({"id": q["id"], "flags": q["flags"], **q["feat"]}, ensure_ascii=False) + "\n")
-        matcher, nlib = build_matcher(db, a.knn_k, a.per_char, a.per_char_top)
-        p = build_matcher.params
-        counts = human_confirmed_counts(p.db_path) if p.consensus_min_confirmed > 0 else None
-        cons = (p.consensus_cov, p.consensus_margin, p.consensus_min_confirmed)
-        mark_answerable(matcher, qs)
+        rt, nlib = build_runtime(db, kv)
+        mark_answerable(rt["matcher"], qs)
         print(f"[{shard}] 库 {nlib} 条，查询 {len(qs)}（answerable {sum(q['answerable'] for q in qs)}）", flush=True)
         rows, t0 = [], time.time()
         for i, q in enumerate(qs):
-            rows.append(run_matcher(matcher, q, q["norm"], "orig", counts, cons))
+            rows.append(run_matcher(rt, q, q["norm"], "orig"))
             if (i + 1) % 500 == 0:
                 print(f"  {i + 1}/{len(qs)}  {time.time() - t0:.0f}s", flush=True)
         if a.perturb:
@@ -463,7 +498,7 @@ def main() -> int:
             for k, name in enumerate(kinds):
                 rng = np.random.default_rng(11 + k)
                 for q in sub:
-                    rows.append(run_matcher(matcher, q, PERTURB[name](q["norm"], rng), name, counts, cons))
+                    rows.append(run_matcher(rt, q, PERTURB[name](q["norm"], rng), name))
                 print(f"  扰动 {name}: {len(sub)} 条  {time.time() - t0:.0f}s", flush=True)
         if a.rows:
             with open(f"{a.rows}.{shard}.jsonl", "w", encoding="utf-8") as f:
