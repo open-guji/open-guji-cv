@@ -55,6 +55,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("shard")
     ap.add_argument("--sim-model", default=None)
+    ap.add_argument("--sim-cfg", default=None, help="同 eval_advset.py：这本书 glyph_match.sim_model 的 JSON")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", default=None)
     ap.add_argument("--against", default=None)
@@ -62,7 +63,8 @@ def main():
     shard = Path(a.shard)
     info = json.loads((shard / "info.json").read_text(encoding="utf-8"))
     items, P = A._load(shard)
-    ways = A._score(items, P, a.sim_model, a.workers)
+    sim_path, gates, way0 = A._sim_cfg(a)
+    ways = A._score(items, P, sim_path, a.workers, gates)
     res, flips = report(items, ways)
     print(f"== {shard.name}（{info['book']}）：{len(items)} 格 ==")
     for name, r in res.items():
@@ -71,10 +73,10 @@ def main():
             for k, v in sorted(r.items(), key=lambda t: t[0] != "全部") if k not in ("dev", "test")))
         print("    " + "  ".join(f"{k} 首位 {100 * r[k]['rank1_rate']:.1f}% 误放 {r[k]['false_same']}（n={r[k]['n']}）"
                                 for k in ("dev", "test") if k in r))
-    way = "cnn+fuse" if "cnn+fuse" in res else "cov"
+    way = way0 if way0 in res else ("cnn+fuse" if "cnn+fuse" in res else "cov")
     h = res[way]
     out = dict(shard=str(shard), book=info["book"], n=len(items), crops_from=info.get("crops_from"),
-               sim_model=a.sim_model, result=res, flips=flips,
+               sim_model=sim_path, sim_cfg=json.loads(a.sim_cfg) if a.sim_cfg else None, result=res, flips=flips,
                headline=dict(way=way, false_same=h["全部"]["false_same"],
                              **{f"{k}_rank1": v["rank1_rate"] for k, v in h.items()},
                              **{f"{k}_accept": v["accept_rate"] for k, v in h.items()}))
