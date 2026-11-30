@@ -234,3 +234,30 @@ def test_decide_gate_score_counts_human_conflict(tmp_path, monkeypatch):
     del g["hits"]
     p.write_text(json.dumps(g), encoding="utf-8")
     assert G.score(ctx, p).metrics["human_conflict_cells"] is None
+
+
+def test_cell_state_metrics_boxed_human_layers(tmp_path):
+    """0.2.0 人标格只有页号＋原图框：按 row_segment 的 quad_page IoU≥0.5 绑格，分层报召回；漏检的「压」格列出来。"""
+    import json
+    from open_guji_cv.eval.benches import decide as D
+    g = tmp_path / "items.jsonl"
+    def box(x0, y0, x1, y1, verdict, stratum, w=1.0, st=None):
+        return {"anchor": {"book": "vol01", "page": 1, "bbox": [x0, y0, x1, y1]},
+                "expected": {"state": st or verdict, "human_verdict": verdict}, "stratum": stratum, "stratum_weight": w}
+    rows = [box(0, 0, 10, 10, "seal", "4c-标注页-seal"), box(20, 0, 30, 10, "pressed", "4c-标注页-occluded"),
+            box(40, 0, 50, 10, "pressed", "4c-标注页-char_rand", 9.0), box(60, 0, 70, 10, "ok", "4c-标注页-char_rand", 9.0),
+            box(80, 0, 90, 10, "ok", "4c-标注页-char_rand", 9.0)]            # 最后一格没有对应切分格 → unbound
+    g.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    base = tmp_path / "exp" / "e" / "A" / "01"
+    (base / "row_segment").mkdir(parents=True)
+    (base / "cell_state").mkdir()
+    q = lambda x0: [[x0, 0], [x0 + 10, 0], [x0 + 10, 10], [x0, 10]]                                 # noqa: E731
+    cells = [{"slot": i + 1, "quad_page": q(20 * i), "kind": "char"} for i in range(4)]
+    (base / "row_segment" / "p0001.json").write_text(json.dumps({"cells": {"columns": [{"col": 1, "cells": cells}]}}), encoding="utf-8")
+    st = ["seal", "occluded", "char", "char"]
+    (base / "cell_state" / "p0001.json").write_text(json.dumps({"cell_state": {"cells": [
+        {"id": f"01:1:1:{i + 1}", "state": s} for i, s in enumerate(st)]}}), encoding="utf-8")
+    m = D.cell_state_metrics(tmp_path, g)
+    assert m["c4_h_seal_recall"] == 1.0 and m["c4_h_occ_flagged"] == 1.0
+    assert m["c4_h_rand_press_n"] == 1 and m["c4_h_rand_press_flagged"] == 0 and m["c4_h_press_missed_ids"] == ["01:1:1:3"]
+    assert m["c4_h_rand_press_rate_w"] == 0.5 and m["c4_h_unbound"] == 1

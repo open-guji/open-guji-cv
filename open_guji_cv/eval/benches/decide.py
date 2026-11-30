@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import collections
 import json
+import re
 import os
 import subprocess
 import sys
@@ -270,9 +271,14 @@ def cell_state_metrics(work: Path, gold_path: Path) -> dict | None:
     if not gold_path.exists():
         return None
     gold = {}
+    boxed: list[dict] = []                                          # 0.2.0 起的人标格：只有原图框（页号＋bbox），无槽号，下面按框 IoU 绑格
     for ln in gold_path.read_text(encoding="utf-8").splitlines():
         if ln.strip():
             it = json.loads(ln)
+            a = it.get("anchor") or {}
+            if a.get("bbox") and not a.get("key_at_freeze") and a.get("slot") is None:
+                boxed.append(it)
+                continue
             gold[_gold_key(it)] = (it.get("expected") or {}).get("state")
     pred: dict[str, str] = {}
     covered: set[str] = set()                                       # 被印压（occluded）但证据里带对位默认字的格：字在印下面
@@ -294,13 +300,79 @@ def cell_state_metrics(work: Path, gold_path: Path) -> dict | None:
     ch_cov = sum(1 for k in ch if pred[k] == "char" or k in covered)
     nc_hit = sum(1 for k in nc if pred[k] != "char")
     called_nc = [k for k in gold if k in pred and pred[k] != "char"]                            # 判无字且有金标的格
-    return {"c4_state_char_n": len(ch), "c4_state_char_recall": rate(ch_ok, len(ch)),
+    return {**_boxed_state_metrics(work, boxed, pred, covered),
+            "c4_state_char_n": len(ch), "c4_state_char_recall": rate(ch_ok, len(ch)),
             "c4_state_char_recall_covered": rate(ch_cov, len(ch)),          # occluded 且带对位默认字的也算字（印压字；11-29 CV0 定，只改口径不动算法）
             "c4_state_covered_char_n": sum(1 for k in ch if pred[k] != "char" and k in covered),
             "c4_state_nonchar_n": len(nc), "c4_state_nonchar_recall": rate(nc_hit, len(nc)),
             "c4_state_nonchar_precision": rate(sum(1 for k in called_nc if gold[k] == "non_char"), len(called_nc)),
             "c4_state_missing": sum(1 for k in gold if k not in pred),
             "c4_state_missed_char_ids": [k for k in ch if pred[k] != "char"][:20]}
+
+
+def _box_iou(p, q) -> float:
+    ix = max(0.0, min(p[2], q[2]) - max(p[0], q[0]))
+    iy = max(0.0, min(p[3], q[3]) - max(p[1], q[1]))
+    u = (p[2] - p[0]) * (p[3] - p[1]) + (q[2] - q[0]) * (q[3] - q[1]) - ix * iy
+    return ix * iy / u if u > 0 else 0.0
+
+
+def _boxed_state_metrics(work: Path, boxed: list[dict], pred: dict[str, str], covered: set[str]) -> dict:
+    """4c 人标格（金标 0.2.0，按页号＋原图框锚定）的分层召回；框用现行 `row_segment` 的 `quad_page` 以 IoU≥0.5（次优 <0.2）绑格。
+
+    金标 `expected.state`：`seal`（人认印章）、`occluded_char`（人认被印／墨压但字可辨，算字）、`char`（人认干净有字）。
+    取值只看机器的判法，不改任何判定：
+    - `c4_h_seal_recall`：人认印章的格机器也判 seal；
+    - `c4_h_press_flagged`：人认「压」的格里，机器判 occluded／seal（有标记）的比例，按层分（`_occ`＝机器判过 occluded 的层，`_rand`＝随机有字层）；
+      随机层按 `stratum_weight` 加权出全册估计（`c4_h_rand_press_rate_w`：人认压的格占随机有字格的加权比例）；
+    - `c4_h_press_missed_ids`：人认「压」但机器判 char 的漏检格（不致漏字）。
+    绑不上的格记 `c4_h_unbound`，不进分母。没有人标格返回空字典。"""
+    if not boxed:
+        return {}
+    cells: dict[tuple[str, int], list[tuple[str, list[float]]]] = {}
+    for f in Path(work).glob("exp/*/A/*/row_segment/p*.json"):
+        vol, page = f.parent.parent.name, int(f.stem[1:])
+        try:
+            cols = json.loads(f.read_text(encoding="utf-8"))["cells"]["columns"]
+        except Exception:                                                                       # noqa: BLE001
+            continue
+        out = []
+        for col in cols:
+            for cl in col.get("cells") or []:
+                q = cl.get("quad_page")
+                if q and cl.get("kind") not in ("blank", None):
+                    xs, ys = [x[0] for x in q], [x[1] for x in q]
+                    out.append((f"{vol}:{page}:{col['col']}:{cl['slot']}{cl.get('sub') or ''}", [min(xs), min(ys), max(xs), max(ys)]))
+        cells[(vol, page)] = out
+    layers: dict[str, list[tuple[str, str, float]]] = {}          # 层 → [(格 id, 机器状态, 权重)]
+    unbound = 0
+    for it in boxed:
+        a, ex = it.get("anchor") or {}, it.get("expected") or {}
+        verdict = ex.get("human_verdict") or ex.get("state")
+        vn = lambda v: re.sub(r"\D", "", str(v)).lstrip("0")                                   # noqa: E731  册名 vol01／01 → 1
+        vols = [v for (v, pg) in cells if pg == int(a["page"]) and vn(v) == vn(a.get("book"))]
+        cand = sorted(((_box_iou(a["bbox"], b), k) for v in vols for k, b in cells[(v, int(a["page"]))]), reverse=True)
+        if not cand or cand[0][0] < 0.5 or (len(cand) > 1 and cand[1][0] >= 0.2) or cand[0][1] not in pred:
+            unbound += 1
+            continue
+        st = pred[cand[0][1]]
+        layer = str(it.get("stratum") or "").rsplit("-", 1)[-1]
+        layers.setdefault(f"{layer}:{verdict}", []).append((cand[0][1], st, float(it.get("stratum_weight") or 1.0)))
+    rate = lambda a, b: round(a / b, 4) if b else None                                          # noqa: E731
+    seal = layers.get("seal:seal", [])
+    occ_press = layers.get("occluded:pressed", [])
+    rnd_press = layers.get("char_rand:pressed", [])
+    rnd_ok = layers.get("char_rand:ok", [])
+    w = lambda xs: sum(x[2] for x in xs)                                                        # noqa: E731
+    return {
+        "c4_h_seal_n": len(seal), "c4_h_seal_recall": rate(sum(1 for x in seal if x[1] == "seal"), len(seal)),
+        "c4_h_occ_n": len(occ_press), "c4_h_occ_flagged": rate(sum(1 for x in occ_press if x[1] != "char"), len(occ_press)),
+        "c4_h_rand_ok_n": len(rnd_ok), "c4_h_rand_ok_flagged": sum(1 for x in rnd_ok if x[1] != "char"),
+        "c4_h_rand_press_n": len(rnd_press), "c4_h_rand_press_flagged": sum(1 for x in rnd_press if x[1] != "char"),
+        "c4_h_rand_press_rate_w": rate(w(rnd_press), w(rnd_press) + w(rnd_ok)),
+        "c4_h_press_missed_ids": [x[0] for x in rnd_press + occ_press if x[1] == "char"],
+        "c4_h_unbound": unbound,
+    }
 
 
 def lm_coverage(work: Path) -> dict | None:

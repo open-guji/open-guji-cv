@@ -6,6 +6,7 @@
 ## [未发版]
 
 - PATCH：`cell_shrink.ink_trim` 按字形条件浅修字框（框边孤立墨点不算字、边上没墨才收，缺省留 2px；只改 bbox_page），缺省关不进 dump，code_equiv 登记（史記 42、汉书 02/26 逐字节同）；`cut-2e-ink` 登记汉书。
+- MINOR（11-30，CV4，Sheldon 经 CV0 定「修 4c 漏检被压格」；缺省关、指纹经 code_equiv 登记）：`seed_admit.occluded_seal_noise_off`（书级，缺省关、关时不进参数 dump，同步进 `cell_state` 的 SEED_FIELDS）：大印框内背景干净的格不再被放过、一律算遮挡。殿本 vol01 小标注集（dataset decide-bench/cell-state 0.2.0，Sheldon 11-29 标）人认「压」的格里机器判 occluded 47/52→52/52（漏的 5 格都是 p1 大印框内噪点密度 1.9–3.8），char_decide 翻转 0，放错字不变；vol01 里受影响的只有 p1 共 10 格。评测：`cell_state_metrics` 读 0.2.0 人标格（按页号＋原图框 IoU 绑格），新增 `c4_h_*` 分层指标。
 - PATCH（11-30，CV2；缺省关，指纹不变：column_end／impl.keben.column／cell_shrink／clustering.extractor 四个新哈希登 code_equiv，朱楓林集 13–14 页、汉书 27 页逐字节同 dev）：朱楓林集列首尾字粘版框四个书级开关——2e `cell_shrink.frame_band_dense`、`frame_line_tail_all`，2c `column_end.e_fringe_max`、`b_margin`（只管列首）。朱楓林集 cut-2e-frame（cut-frame 0.5.0）0.810→0.921、切笔 5→0，好转 9、变坏 0（含旧金标错 4 格，dataset #173 已改）。`doc/2-切字/步骤与产物.md` 重生成。manager 全套：GM2 待跑。
 - PATCH（只改 eval）：`eval/cut_ink.py` 派生 shrink-ink 金标右上坐标按产物口径 W−1−x（原 W−x，整体偏 1px；CV0 11-30 定，dataset shrink-ink 0.3.1 同步）。
 - PATCH（11-30，来源三字段清理，用户定「`level` 以 `by` 身份为准」）：`events.level` 批次覆盖表 `LEVEL_BATCH_OVERRIDES`（SJ-settle-1127／SJ-circle-1127／SJ-lac-1129／SJ-pua-1129 四族 402 条改判 ai）、`is_ai_by`、`provenance()` 的 level=human 时 by 不得是 AI 名的校验、`GUJI_PROVENANCE_STRICT` 严格开关（缺省关，`~u`／`~r` 批次豁免）；`HUMAN_MODEL_BATCHES` 冻结；规范 §4.1 同步。不改产物、不改指纹。
