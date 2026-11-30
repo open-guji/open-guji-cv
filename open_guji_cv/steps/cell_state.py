@@ -32,7 +32,7 @@ from .seed_admit_pick import _consensus_fallback
 #: 门槛类常量（`seed_admit_params._CONSTANTS`：occluded_min_*、seal_blank_*、occluded_seal_keep_cov 等）不是字段，值在代码里，
 #: 靠 code_deps 的 seed_admit_params 进指纹。
 SEED_FIELDS = (
-    "occluded_gate", "occluded_ref_empty_blank", "occluded_manual_seal_blank", "occluded_seal_align_yield",
+    "occluded_gate", "occluded_ref_empty_blank", "occluded_manual_seal_blank", "occluded_seal_align_yield", "occluded_seal_noise_off",
     "seal_blank_page", "lane_seal",
     "seg_box_check", "ink_marks", "lane_header_formula", "lane_header_formula_re", "consensus_fallback",
     "no_ref_params", "no_ref_pages", "ref_accuracy",
