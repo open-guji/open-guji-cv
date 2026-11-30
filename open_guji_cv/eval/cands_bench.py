@@ -168,6 +168,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     ap.add_argument("shard", type=Path, help="<dataset>/char-candidates")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--against", type=Path)
+    ap.add_argument("--per", type=Path, help="把逐格名次也写成 jsonl（id、金标、各路名次），查失败格用")
     ap.add_argument("--part", default="3c,4b,card")
     ap.add_argument("--no-mlm", action="store_true")
     ap.add_argument("--limit", type=int, default=0)
@@ -191,8 +192,9 @@ def compute(a, log=print) -> dict:
         rows = rows[:a.limit]
     parts = set(a.part.split(","))
     nonchar = collections.Counter((r["layer"], r["expected"]["status"]) for r in rows if r["expected"]["status"] != "char")
+    nocrop = sum(1 for r in rows if not r.get("crop"))          # 金标有、图没裁到的格（旧切分的人裁没带 bbox）：不量，只报个数
     rows = [r for r in rows if r["expected"]["status"] == "char" and r["expected"].get("char")
-            and not r["stratum"].get("selfcheck_flag")]
+            and not r["stratum"].get("selfcheck_flag") and r.get("crop")]
     img = Image(root)
     S = img.sims(rows)
     lm = None if a.no_mlm or not ({"4b", "card"} & parts) else LM()
@@ -207,6 +209,8 @@ def compute(a, log=print) -> dict:
         # ⚠ 产物包里的 3a 是人裁入库之后现跑的，金标已在库里（泄漏）。乙层改用发卡时冻结的 lib_top；甲层不用 3a。
         if r["layer"] == "B":
             pool_in = dict(pool_in, lib=[[y["c"], y["s"]] for y in (r["input"].get("card") or {}).get("lib_top") or []])
+        elif r["layer"] == "C" and pool_in.get("pool_clean"):
+            pool_in = dict(pool_in)                    # 书级金标：人裁晚于出单版包，包里的 3a 前 5 没泄漏
         else:
             pool_in = dict(pool_in, lib=[])
         lib = [c for c, _ in pool_in.get("lib") or []]
@@ -226,6 +230,8 @@ def compute(a, log=print) -> dict:
             j = img.pack.index.get(c)
             r5 = float(s[j]) if j is not None else -1.0
             return r5 if a.sim_mode == "c" else max(libs.get(c, -1.0), r5)
+        x["lib_clean"] = bool(r["layer"] != "C" or pool_in.get("pool_clean"))
+        x["has_pool"] = bool(r["layer"] != "C" or pool_in.get("rare") is not None)
         x["fixed_n"] = len(fixed)
         x["r_fixed"] = rank(fixed, g)
         x["r_ctxd"] = rank([c for c, _ in (pool_in.get("ctx_ranked") or [])], g)
@@ -274,6 +280,7 @@ def compute(a, log=print) -> dict:
         per.append(x)
         if i % 1000 == 0:
             log(f"  {i}/{len(rows)} {time.time() - t0:.0f}s")
+    nonchar[("-", "无图未量")] = nocrop
     return {"per": per, "rows": rows, "nonchar": nonchar, "img": img, "lm": lm, "parts": parts, "t0": t0}
 
 
@@ -290,8 +297,11 @@ def build_report(a, st: dict) -> dict:
             return
         d: dict = {"n": n}
         if "3c" in parts:
-            d["3c"] = {"3a前5": [pct([x["r_lib"] for x in xs], k, n) for k in (1, 5)],
-                       "3b产线": [pct([x["r_rare"] for x in xs], k, n) for k in (1, 10)],
+            lc = [x for x in xs if x.get("lib_clean", True)]
+            hp = [x for x in xs if x.get("has_pool", True)]
+            d["3c"] = {"3a前5": [pct([x["r_lib"] for x in lc], k, len(lc)) for k in (1, 5)],
+                       "3b产线": [pct([x["r_rare"] for x in hp], k, len(hp)) for k in (1, 10)],
+                       "3a/3b量的格数": [len(lc), len(hp)],
                        "r5全字表": [pct([x["r_full"] for x in xs], k, n) for k in (1, 10, 30, 50)],
                        "glyph_candidate(产线3c)": [pct([x["r_cand"] for x in xs], k, n) for k in (1, 10, 30, 50)]}
         if "4b" in parts:
@@ -341,6 +351,12 @@ def build_report(a, st: dict) -> dict:
     summarize("A·oov", [x for x in per if x["layer"] == "A" and "oov" in (x["st"].get("tags") or [])])
     summarize("A·扩B以后", [x for x in per if x["st"].get("block") == "extB+"])
     summarize("B·难(库首选与参校字都不对)", [x for x in per if x["layer"] == "B" and x["st"].get("rel") in ("lib2-5", "alt", "none")])
+    # C 层＝书级金标（生僻字 rare-char/mbj-…）：按生僻档、Unicode 区分层
+    for tier in ("nonbig5", "big5_2", "big5_1"):
+        summarize(f"C·{tier}", [x for x in per if x["layer"] == "C" and x["st"].get("tier") == tier])
+    summarize("C·扩展区(extA/extB+)", [x for x in per if x["layer"] == "C" and x["st"].get("block") in ("extA", "extB+")])
+    summarize("C·非Big5且基本区", [x for x in per if x["layer"] == "C" and x["st"].get("tier") == "nonbig5" and x["st"].get("block") == "basic"])
+    summarize("C·全部", [x for x in per if x["layer"] == "C"])
     rep["secs"] = round(time.time() - t0)
     return rep
 
@@ -349,6 +365,11 @@ def main() -> None:
     a = parse_args()
     st = compute(a)
     rep = build_report(a, st)
+    if getattr(a, "per", None):
+        gold = {r["id"]: r["expected"]["char"] for r in st["rows"]}
+        with open(a.per, "w", encoding="utf-8") as f:
+            for x in st["per"]:
+                f.write(json.dumps({"id": x["id"], "gold": gold.get(x["id"]), "r_full": x["r_full"], "r_cand": x["r_cand"], "st": x["st"]}, ensure_ascii=False) + "\n")
     txt = json.dumps(rep, ensure_ascii=False, indent=1)
     print(txt)
     if a.out:
