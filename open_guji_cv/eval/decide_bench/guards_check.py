@@ -100,6 +100,7 @@ def _case_ok(e: dict, r: dict, carve: bool):
     ai_over_human：SJ 复核「保留人裁」→ 最终字须＝人裁字；「保留 AI」→ 最终字须＝AI 字；待 Sheldon 不判。
     misanchored_human：最终字不得仍是错位的那个人裁字。ids_group：最终字不得是被误判的字。
     wrong_admit_*（曾放错字的事故格；human＝金标、written＝曾放的错字）：不放行，或放行字＝金标。
+    wrong_admit_audit（放行抽查，金标＝human）：同 wrong_admit_*；audit_bad_char（抽查点错、无正字，written＝机器错字）：不放行，或放行字≠written。
     keep_admit（放对的对照）：不判，`check` 另报 keep_admit 的保住／被拦数，被拦不算错。
     damaged_page／ai_high_conf_release：不得自动放行（刻形对相关的 carve 例同）。"""
     cat, got, adm = e["category"], r.get("char"), bool(r.get("admit"))
@@ -114,11 +115,53 @@ def _case_ok(e: dict, r: dict, carve: bool):
         return got != e.get("human")
     if cat == "ids_group":
         return got != e.get("written")
+    if cat == "audit_bad_char":
+        return (not adm) or got != e.get("written")
     if cat.startswith("wrong_admit"):
         return (not adm) or got == e.get("human")
     if cat == "keep_admit":
         return None
     return not adm
+
+
+_AUDIT_CATS = ("wrong_admit_audit", "audit_bad_char")
+AUDIT_REVIEW = "送审(未放行)"
+
+
+def _wilson_upper(k: int, n: int, z: float = 1.96) -> float | None:
+    """k 错／n 抽的 Wilson 95% 上限（n=0 → None）。"""
+    if not n:
+        return None
+    p = k / n
+    d = 1 + z * z / n
+    return round((p + z * z / (2 * n) + z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5)) / d, 4)
+
+
+def channel_audit(res: list[dict]) -> dict:
+    """放行抽查按通道（抽样时的通道，送审格单列为「送审(未放行)」）：抽到 n、放行对 admit_ok、放行错 admit_wrong（含已知例外 known）、
+    送审 review（没放行；其中首选字＝金标的 top1_ok，只对有正字的好格计）、放行错率 Wilson 95% 上限。
+    放行通道精度只看 admit_wrong／(admit_ok＋admit_wrong)；送审首选对率单看 `review_top1`，不并入放行错率。"""
+    tab: dict[str, dict] = {}
+    for x in res:
+        if x.get("category") not in _AUDIT_CATS or x.get("status") == "no_cell":
+            continue
+        t = tab.setdefault(x["audit_channel"], {"n": 0, "admit_ok": 0, "admit_wrong": 0, "known": 0, "review": 0, "top1_ok": 0, "top1_n": 0})
+        t["n"] += 1
+        if not x["admit"]:
+            t["review"] += 1
+            if x["category"] == "wrong_admit_audit":
+                t["top1_n"] += 1
+                t["top1_ok"] += int(x["char"] == x["human"])
+        elif x["ok"]:
+            t["admit_ok"] += 1
+        else:
+            t["admit_wrong"] += 1
+            t["known"] += int(bool(x.get("known")))
+    for ch, t in tab.items():
+        a = t["admit_ok"] + t["admit_wrong"]
+        t["admit_n"] = a
+        t["wrong_rate_upper95"] = _wilson_upper(t["admit_wrong"], a) if ch != AUDIT_REVIEW else None
+    return tab
 
 
 def check(root: Path, other: Path | None = None, human: str | None = None, cases: str | None = None,
@@ -164,7 +207,7 @@ def check(root: Path, other: Path | None = None, human: str | None = None, cases
             ok = _case_ok(e, r, carve)
             res.append({"u": e.get("u"), "cell": key, "category": e["category"], "expect": e["expect"], "admit": r.get("admit"), "human": e.get("human"), "written": w,
                         "char": got, "channel": r.get("channel"), "ok": ok, "carve_pair": carve,
-                        "known": e.get("known_exception")})
+                        "known": e.get("known_exception"), "audit_channel": e.get("channel")})
         keep = [x for x in res if x["category"] == "keep_admit" and x.get("status") != "no_cell"]
         kept_lost = [x["cell"] for x in keep if not (x["admit"] and x["char"] == x["human"])]
         judged = [x for x in res if x.get("ok") is not None]
@@ -173,6 +216,9 @@ def check(root: Path, other: Path | None = None, human: str | None = None, cases
                         # 已知例外：例里写了 `known_exception`（原因＋复测条件）的没过例，单列、不进 bad，不拦护栏（史記 4 例，11-30）
                         "known": [x for x in judged if not x["ok"] and x.get("known")],
                         "keep_admit": {"n": len(keep), "kept": len(keep) - len(kept_lost), "lost": kept_lost}, "no_cell": sum(1 for x in res if x.get("status") == "no_cell")}
+        ca = channel_audit(res)
+        if ca:
+            out["channel_audit"] = ca
     out["pass"] = (out["page_errors"]["n"] == 0 and out["human_changed"]["n"] == 0
                    and out.get("cross_machine", {}).get("n", 0) == 0 and not out.get("cases", {}).get("bad"))
     return out
