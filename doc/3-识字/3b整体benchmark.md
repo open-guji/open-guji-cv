@@ -37,6 +37,15 @@ open-guji-dataset `glyph-near/bench3b/`：
   **不进 `cands[].p`、`p_src`**——只给排序展示，不用于自动放行（Sheldon 11-28）。
 - 放上线＝推到本书中心库 `config/groups/` 模型文件旁（改了模型目录指纹，3b 与收尾过期），要 Sheldon 批。
 
+## 正式校准表（金标，`scripts/fit_near_calib_gold.py`）
+
+2026-11-30 起。读 dataset `char-groups/gold/<组>`（定向金标，anchor 优先、卡上 split 优先，空的按册号奇偶：奇 dev、偶 test），
+金标格按 `anchor.vol`＋`anchor.cell_at_cut` 对 bench3b 冻结格取字块图（对不上的记 `no_patch`，不现算）。
+拟合＝fit 册触发格（金标覆盖 silver）＋金标 dev，PAV 出 `near-calib/1`、不带 `temporary`；同一批金标 test 格上
+对照 原始分／临时表（`calib-tmp`）／现行正式表／新表，报准确率、ECE、Brier、高把握错（max(p,1−p)≥0.9 判错）。
+准入（Sheldon 11-28）：test 组内金标 ≥30、两类在金标里各 ≥10、新表 test 高把握错 0；硬条件 decide-bench 放错 0 另跑。
+`--write-calib DIR` 只写准入通过的组（`--write-all` 连没过的也写，只给 A/B 用）。正式表推中心库属外发，先经 CV0／Sheldon 同意。
+
 ## 命令
 
     # 冻结一册（GUJI_WORKSPACE 指书的工作区：产物根里是钉的包，原图、书级代码都在）
@@ -44,3 +53,5 @@ open-guji-dataset `glyph-near/bench3b/`：
     # 评测（＋拟合临时校准）
     PYTHONPATH=. python scripts/eval_near.py <dataset>/glyph-near/bench3b --out report.json [--fit-calib DIR] [--calib-dir DIR]
     guji eval run @near
+    # 金标正式校准表与 A/B
+    PYTHONPATH=. python scripts/fit_near_calib_gold.py <dataset> --data <数据目录根> --out gold.json [--write-calib DIR]
