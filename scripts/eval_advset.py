@@ -51,7 +51,18 @@ def _init(P):
     _P = P
 
 
-def _score(items, P, sim_model: str | None, workers: int):
+def _sim_cfg(a):
+    """`--sim-cfg`（这本书 glyph_match.sim_model 的 JSON，bench 从书配置取）＞ `--sim-model`（只给路径）。
+    返回（路径或 None, 门槛覆盖 {same, low}, 头条看哪一路）。头条：书没用 CNN→cov；用了且 fuse=mean→cnn+fuse；否则 cnn。"""
+    cfg = json.loads(a.sim_cfg) if getattr(a, "sim_cfg", None) else None
+    if isinstance(cfg, str):
+        cfg = {"path": cfg}
+    if cfg:
+        return cfg["path"], {k: cfg[k] for k in ("same", "low") if cfg.get(k) is not None}, ("cnn+fuse" if cfg.get("fuse") == "mean" else "cnn")
+    return a.sim_model, {}, None
+
+
+def _score(items, P, sim_model: str | None, workers: int, gates: dict | None = None):
     ways = {}
     with Pool(workers, initializer=_init, initargs=(P,)) as pool:
         ways["cov"] = pool.map(_cov_job, items, chunksize=8)
@@ -62,7 +73,7 @@ def _score(items, P, sim_model: str | None, workers: int):
         scores = None                    # CNN 分只算一遍：分数只看网络与校准表，cnn／cnn+fuse 两路只是门槛与合成不同（11-28 提速）
         for name, fuse in (("cnn", ""), ("cnn+fuse", "mean")):
             try:
-                ver = CnnVerifier(SimModelConfig(path=sim_model, fuse=fuse), pats)
+                ver = CnnVerifier(SimModelConfig(path=sim_model, fuse=fuse, **(gates or {})), pats)
             except ValueError as e:      # 没有校准表就没有 fuse 一路
                 print(f"跳过 {name}：{e}")
                 continue
@@ -138,6 +149,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("shard")
     ap.add_argument("--sim-model", default=None)
+    ap.add_argument("--sim-cfg", default=None, help="这本书 glyph_match.sim_model 的 JSON（path／fuse／same／low）；给了就按它定门槛与头条那一路")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", default=None)
     ap.add_argument("--against", default=None, help="上一版 --out，列出误认题的新增／消失")
@@ -145,18 +157,20 @@ def main():
     shard = Path(a.shard)
     info = json.loads((shard / "info.json").read_text(encoding="utf-8"))
     items, P = _load(shard)
-    ways = _score(items, P, a.sim_model, a.workers)
+    sim_path, gates, way = _sim_cfg(a)
+    ways = _score(items, P, sim_path, a.workers, gates)
     res, flips = _report(items, ways)
+    way = way if way in res else ("cnn+fuse" if "cnn+fuse" in res else "cov")
     print(f"== advset {info['book']}：{len(items)} 题／{info['n_held']} 个留出字（库外字） ==")
     for name, r in res.items():
         x, v = r["形近"], r["异体"]
         print(f"  {name:9s} 形近误认 {x['false_same']}/{x['n_query']}（{100 * (x['false_same_rate'] or 0):.2f}%，"
               f"其中对家 {x['partner_false_same']}；dev {x['by_split']['dev']}／test {x['by_split']['test']}）"
               f"  异体下 same {v['false_same']}/{v['n_query']}")
-    head = res["cnn+fuse"] if "cnn+fuse" in res else res["cov"]
+    head = res[way]
     out = dict(shard=str(shard), book=info["book"], n=len(items), crops_from=info.get("crops_from"),
-               sim_model=a.sim_model, result=res, flips=flips,
-               headline=dict(way="cnn+fuse" if "cnn+fuse" in res else "cov",
+               sim_model=sim_path, sim_cfg=json.loads(a.sim_cfg) if a.sim_cfg else None, result=res, flips=flips,
+               headline=dict(way=way,
                              near_false_same=head["形近"]["false_same"],
                              near_false_same_rate=head["形近"]["false_same_rate"],
                              variant_false_same=head["异体"]["false_same"]))
