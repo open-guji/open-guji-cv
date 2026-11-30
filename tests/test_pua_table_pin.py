@@ -22,16 +22,28 @@ def shared(tmp_path, monkeypatch):
     monkeypatch.delenv("GUJI_DATA_BRANCH", raising=False)
     monkeypatch.delenv("GUJI_WORKSPACE", raising=False)
     from open_guji_cv.core.workspace import borrowed_root
-    root = borrowed_root(ptp.PUA_WS, "main")
-
     def put(n, rows=ROWS):
         raw = ("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n").encode()
-        d = ptp.version_dir(n, root)
+        d = ptp.version_dir(n, borrowed_root(ptp.pua_ws(n), "main"))
         d.mkdir(parents=True, exist_ok=True)
         (d / ptp.TABLE_FILE).write_bytes(raw)
         (d / ptp.MANIFEST_FILE).write_text(json.dumps({"version": n, "sha256": hashlib.sha256(raw).hexdigest()}), encoding="utf-8")
         return d
     return put
+
+
+def test_pua_ws_by_pin(shared, tmp_path):
+    """v1 在旧工作区 pua-wyg，v2 起在 pua-wenyuange（GM2 规则 2026-11-29）；钉哪版就去哪个工作区的副本读。"""
+    assert (ptp.pua_ws(1), ptp.pua_ws(2), ptp.pua_ws(7)) == ("pua-wyg", "pua-wenyuange", "pua-wenyuange")
+    assert ptp.pua_dir(1) == "config/pua-wyg" and ptp.pua_dir(2) == "config/pua-wenyuange"
+    with pytest.raises(ValueError):
+        ptp.pua_ws(0)
+    d1, d2 = shared(1), shared(2, ROWS[:1])
+    assert d1.parts[-4:] == ("pua-wyg", "config", "pua-wyg", "v1")
+    assert d2.parts[-4:] == ("pua-wenyuange", "config", "pua-wenyuange", "v2")
+    assert ptp.version_dir(1) == d1 and ptp.version_dir(2) == d2      # 不给 root：按版本找工作区
+    assert len(ptp.read_lines(1)) == 2 and len(ptp.read_lines(2)) == 1
+    assert ptp.digest(1).startswith("pua-v1-") and ptp.digest(2).startswith("pua-v2-")
 
 
 def test_parse_pin():

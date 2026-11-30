@@ -382,8 +382,11 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
            "tp": 0, "split": 0, "by_origin": {}, "by_set": {}, "cols": {},
            "coarse_cols": 0, "coarse_edges_ok": 0, "edges": 0, "edge_dy": [], "ink_cut_pred": 0, "ink_cut_gold": 0,
            "pages_missing": [], "missing_cols": 0}
+    from .testset import scored
     for vol, v in meta["vols"].items():
         for page in v["pages"]:
+            if not scored(meta, vol, page):                  # 只冻结、不计分的页（frozen_only，cut_split: none）
+                continue
             pred = _pred_cols(pred_root / vol, page)
             page_missing = pred is None                      # 缺页：该页金标列照样进分母、记错、记缺（CV0 11-30）
             if page_missing:

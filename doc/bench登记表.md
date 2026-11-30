@@ -5,6 +5,8 @@
 
 **切字 bench 要装 torch**（2026-11-29 CV2）：`row_segment` 的切点裁判（`cut_judge=unet`）没 torch 会悄悄退回旧规则。11-28 发的切字基线是在没装 torch 的会话里跑的（当时 bench 带 `--allow-missing-deps`），比生产低（史記 cut-2d 列全对 0.819，装了 torch 0.877），作废重发；起切字 bench 不再放行缺依赖，缺 torch 直接报 failed。
 
+**共用测试页集**（2026-11-30 CV0，`eval/testset.py`）：唯一权威 open-guji-dataset `testsets/<书>/pages.yaml`。金标 `bench.json`／`bench.next.json` 写 `pages_ref`（`testsets/<书>/pages.yaml@<版本>`）和 `pages_sha`，用 `python -m open_guji_cv.eval.testset stamp <金标目录> --dataset <仓根> --ref …` 生成（连 `vols` 一起写）。bench 跑前框架核对：页单 sha 不符、版本不符、金标里有页表没有的页、冻结包（`res.frozen` 的 `manifest.json`）缺页、页图 sha 不符，一律 failed（缺页不走缺样本率容忍）。没写 `pages_ref` 的旧金标照旧放行。`stamp` 只换每册的 `pages`，册里其他字段（source、pack、pack_label、page_image_sha256…）原样保留；页表里 `cut_split: none` 的页（只冻结、不计分，如汉书、朱楓林集供 cut-frame 用的难例页）写进 bench.json `frozen_only`，照样进缺页检查，但切字打分（`cut_bench.score_dir`）跳过，各 bench 用 `testset.scored(meta, 册, 页)` 判。
+
 **可信门**（2026-11-30 CV0，`eval/bench.py` `trust_check`，所有 bench 统一）：有结论的结果（ok／regressed）再过三条，任一不过改判 **failed**（护栏按不过算），原因写进 `reason`、明细写进 `result.json` 的 `trust`：① 主指标没出数（登记表写了 `primary_none_ok` 理由的除外，如 cut-gate、decide-gate 在金标没有坏样本时检出率无定义）；② 0 个样本且主指标没数；③ 缺样本率超过 `max_missing`（缺省 5%；取 `metrics.missing_rate`，没有就按 `missing / n`）。缺页一律不崩：切字 `cut_bench.score_dir` 遇缺 `row_segment` 产物的页，该页金标列照样进分母、记错、记 `missing`。起因：v0.10.9 护栏汉书 cut-2e-frame 246 格全缺、iou90 0.0 仍判 ok，cut-2d 缺 p0006 直接崩。各 bench 报缺样本请用 `missing`（整数，与 n 同口径）或 `missing_rate`。
 
 **按书真实配置跑**（2026-11-30 CV0 定，所有 bench）：bench 用到的 Step 参数一律取这册书生产里实际生效的那份——经 `guji-cv pipeline` 跑的自然如此；直接调内部函数或包 `scripts/eval_*.py` 的，用 `ctx.real_params(<Step>, <册>)` 取（同生产 `resolve_params`：Step 默认＜套书缺省＜册配置＜`--params`），再传给脚本，**不许在脚本里写死缺省值**。要量非生产组合（A/B）走 `--params`，结果里如实记参数。起因：v0.10.9 `read-3a-e2e` 写死 knn_k=10、per_char=0（生产 15／3），殿本 novel 误放误报变坏。
@@ -47,6 +49,23 @@
 |---|---|---|---|
 | 2026-11-29 | `cut-2d` | 列全对口径 v2（CV0 定，`metrics.scoring`）：格只比 y（左右重叠过半、整格／半格同类才配对，上下 IoU ≥0.75），x 偏差单报 `x_iou_mean`、不进主指标与护栏；雙行小注半宽格上下沿 ≤0.25×本列中位字高也算对；冻结金标不动；旧口径留作 `col_exact_strict`；`cut-gate` 真值仍按旧口径。四书基线重发、旧基线作废 | 有 torch 新基线（旧口径）：史記 42 0.8903（0.8774）、全唐文 053 0.891（0.891）、殿本 vol01 0.967（0.958）、脉经 1 0.8833（0.8833）、汉书 26／02 0.9957（0.9957）；旧 cut-2d 结果已 void |
 | 2026-11-29 | `read-3b-near` | near_knn（`_guard` 伪组）判字口径缺省由 `vote` 改为 `settle`（CV0 定；cv #2161 引入参数、本次改缺省）。`vote`＝3a 各字近邻票份额最高的字、不弃权，但 near_knn 在 3b 只出量，产线第四步会过门槛后才判；`settle`＝照第四步拿 3a 前两字调 `near_knn_settle`，skip 字组弃权。旧口径用 `--params '{"near_knn_pick":"vote"}'`。三书基线已重发 | 全唐文 046：组内误判 308／4123、判出准确率 92.16% → 18、98.98%（near_knn:_guard 判出 3148 错 297 → 判出 985 错 7）；史記 05：0（388 判出，100%）不变；殿本 vol04：1（143 判出，99.30%）不变（两书没挂 near_knn） |
+| 2026-11-30 | `read-3a-e2e` `read-3a-advset` `read-3a-damaged` `read-3a-nearform` `read-3a-sim` `read-3c-cands` `read-3d-traits` `read-3e-vis` `read-final` | 按书的真实配置跑（CV0 定，见下「按书配置」一节）：算法参数从书层＋册层配置解析（`eval/book_cfg.py`），不再在 bench 里写死 | e2e：写死 knn_k=10、不限额、不带 sim_model、不套 stages、共识只按 cov／分差／人裁数手算 → 这本书的 glyph_match 全套参数，判决走产线 `glyph_rules.decide`＋`stages`；advset／damaged／nearform／sim：按书写死模型表（全唐文 glyph_sim_qtw，殿本史記覆盖分）→ 读书配置 `glyph_match.sim_model`（全唐文现役 qtw_v2、史記 glyph_sim_shiji）。**旧基线不可比，要重出** |
+
+## 按书配置（CV0，2026-11-30）
+
+**bench 一律按书的真实配置跑**：算法参数（门槛、k、模型、开关）读书层和册层配置，不在脚本里写死。入口 `open_guji_cv/eval/book_cfg.py`：`ctx_kv(ctx, "<step>")` 给这本书该 Step 显式写出来的参数（解析与 `guji pipeline` 同一份），bench 只填资源（字形库路径、输出目录）。登记项 `needs` 要带 `config`；结果里记 `config_src`（`book:<书>/<册>`／`step-default`／`arg:…`）。缺省取这次跑的第一册的配置，`--arg cfg_vol=<册>` 点名。A/B 的运行覆盖叠在书配置之上。
+
+确实不按书配置量的，在这里登记理由：
+
+| bench | 不按书配置的地方 | 理由 |
+|---|---|---|
+| `read-3b-near` | 组与方法用 `glyph-near/bench3b/bench.json` 里冻结的表，不读书的 `glyph_near` | 量的是「方法」本身（准入用）：三书里只有殿本开了 gong 一组，按书配置跑史記、全唐文没有样本。`read-3e-vis`、`read-final` 的 3b 那一路沿用同一份冻结表 |
+| `read-3a-pairs` | 操作点在脚本里扫（`--cov-high`、`MISS_WMAX`） | 量判据曲线、挑操作点，不是量某本书的现役门槛 |
+| `read-normalize` | 归一化 golden，无算法参数 | 回归门 |
+| `read-3d-traits` | 判「亮」的 0.5 | 是量法（原始分 0.5≈现行门槛），不是书参数；`residue_touch` 读书配置 |
+| `read-3c-cands` | `extra_min_sim`、`sim_mode` | 4b 补字的量法旋钮，产线没有对应的 Step 参数；`topk`／`fam_*`／`w` 读书配置 |
+| `read-rare` `read-rare-firstseen` | `--k 10` | 旧步，量法 |
+| `read-3a-vol` `read-3d-vol` | — | 本来就走 `guji-cv pipeline`，读沙箱里冻结的书配置 |
 
 ## 第三步 L7 基线（CV3，2026-11-28）
 

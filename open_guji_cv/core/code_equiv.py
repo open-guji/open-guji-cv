@@ -3938,6 +3938,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new='47aa315bbaeeb6ce3544b72c44424b1e827a1f1e60ecc72999e8b9302f780549',
           old='886f791f194aa7f69ef5d18d0dae9264626fe50240d487efda2b03abf759bcc5',
           evidence='row_segment 在 2 67 页（--pages 1…67）上与 origin/dev 产物逐字节相同；脉经第 2 册（cut-bench 冻结份，无人裁；含 21 字列、19 字列、小注页、职名列页）；base＝origin/dev d4ca81c'),
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='b97d6013979b08ec237a9d1174237753a18ef8d692c06b0cc92303bb252dda85',
+          old='886f791f194aa7f69ef5d18d0dae9264626fe50240d487efda2b03abf759bcc5',
+          evidence='row_segment 在 2 67 页（--pages 1…67）上与 origin/dev 产物逐字节相同；脉经第 2 册（cut-bench 冻结份，无人裁）；只加 col_slots 表头检查与 col_slots_version（开关关着不进）；base＝origin/dev 5fa154cd'),
 )
 
 
