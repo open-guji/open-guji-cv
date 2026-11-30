@@ -14,10 +14,11 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
 from pathlib import Path
 
-_DIR = Path(__file__).resolve().parents[2] / "config" / "variants"
+_DIR = cv_root() / "config" / "variants"
 #: 两形里较常见的一形至少放行这么多格才算「有常见形」；否则放库首位（库的刻形证据）。
 FREQ_MIN = 20
 #: 至少几个异体来源（`variants.BRIDGE_SOURCES` 里的）才自动认。

@@ -60,6 +60,13 @@ def test_only_candidate_cols_and_missing_cells():
     assert shifted_alt_cols(_page(main, [_cell(1, None, 500, 600)]), {10}) == set()   # 配不到主切法格不判
 
 
+def test_mid_column_shift_not_flagged():
+    # 75:3／69:5 一类：备选在列中段劈字／并字，格号从第 6 格起后挪 ≥10 格，但不是列头多一格——不拦
+    main = _col(20)
+    alt = _col(5) + [_cell(i + 2, None, 400 + i * 100, 500 + i * 100) for i in range(15)]
+    assert shifted_alt_cols(_page(main, alt), {10}) == set()
+
+
 def test_param_off_not_in_dump():
     d = SeedAdmitParams().model_dump()
     assert "alt_slot_guard" not in d

@@ -9,11 +9,12 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import json
 from functools import lru_cache
 from pathlib import Path
 
-DEFAULT_GLOSS_PATH = (Path(__file__).resolve().parents[1]
+DEFAULT_GLOSS_PATH = (cv_root()
                       / "config" / "gloss" / "gloss.json")
 
 

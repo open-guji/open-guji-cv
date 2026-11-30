@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import functools
 from pathlib import Path
 
@@ -47,7 +48,7 @@ def _net():
 
 
 def model_path(name: str) -> Path:
-    return Path(__file__).resolve().parents[3] / "models" / name / "model.pt"
+    return cv_root() / "models" / name / "model.pt"
 
 
 @functools.lru_cache(maxsize=4)

@@ -134,6 +134,29 @@ def missing_from_products(root: Path) -> dict:
     return {"cells": cells, "missing_cells": miss, "missing_rate": round(miss / cells, 6) if cells else None, "by_method": dict(by)}
 
 
+def l2_unavailable_from_products(root: Path) -> dict:
+    """文意 L2 编码器没加载上（缺 transformers／权重）而悄悄弃权的格数。→ {cells, l2_unavailable, l2_ran}。
+    只数跑过 L2 的格（trail 里有 via 含 ctx_l2 的解法，或带 `l2_unavailable` 标记）：没配 L2 小头、不要文意的书两项都是 0，不误报。"""
+    cells = bad = ran = 0
+    for f in _pages(root).values():
+        cs, _ = _cells(f)
+        cells += len(cs)
+        for c in cs.values():
+            tr = ((c.get("evidence") or {}).get("group") or {}).get("solvers") or []
+            hit = [t for t in tr if t.get("l2_unavailable") or t.get("why") == "abstain:no_encoder"]
+            if hit:
+                bad += 1
+            elif any("ctx_l2" in str(t.get("via") or "") for t in tr):
+                ran += 1
+    return {"cells": cells, "l2_unavailable": bad, "l2_ran": ran}
+
+
+def l2_metrics(roots: list[Path]) -> dict:
+    """bench 指标键 `l2_unavailable`（必须 0；Guard）、`l2_ran`。多册相加。"""
+    ms = [l2_unavailable_from_products(r) for r in roots]
+    return {"l2_unavailable": sum(x["l2_unavailable"] for x in ms), "l2_ran": sum(x["l2_ran"] for x in ms)}
+
+
 def d4_metrics(ref_roots: list[Path], act_roots: list[Path], trace: Path | None) -> dict:
     """`decide --arg d4=…` 的指标合并：键前缀 `d4_ev_`。给了参照＋现役才有逐格一致；只有追踪＝只有占比。多册：计数相加后重算比率。"""
     m: dict = {}

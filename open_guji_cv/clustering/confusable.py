@@ -54,12 +54,13 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import json
 import os
 from functools import lru_cache
 from pathlib import Path
 
-_CFG = Path(__file__).resolve().parents[2] / "config"
+_CFG = cv_root() / "config"
 
 FONT_TABLE = _CFG / "confusable_font_degraded.json"
 FONT_TAU = 0.988

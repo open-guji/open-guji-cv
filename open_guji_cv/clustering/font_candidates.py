@@ -38,6 +38,7 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import glob
 import os
 from dataclasses import dataclass
@@ -89,7 +90,7 @@ class FontHit:
 
 
 #: 引擎仓根（`…/open-guji-cv`）——字体随仓走，不随调用方的 cwd 走。
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = cv_root()
 
 
 def _font_files(root: str = "fonts") -> list[str]:

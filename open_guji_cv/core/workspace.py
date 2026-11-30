@@ -48,12 +48,13 @@ pytest tests/ -s -p no:cacheprovider
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import os
 import re
 from contextvars import ContextVar
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+REPO_ROOT = cv_root()
 
 # 工作区内的约定布局（与仓内 output/ 保持一致，迁移时不必改结构）
 GLYPH_DB_REL = "output/glyph.db"

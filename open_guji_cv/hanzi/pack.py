@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 import json
 import os
@@ -20,7 +21,7 @@ from . import importers as I
 from . import schema as S
 from .build import HANZI_CFG, data_root, sha256_file
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = cv_root()
 BLOB_URL = "https://blob.open-guji.com"
 
 

@@ -181,6 +181,7 @@ _RETIRED.update(_CONSTANTS)
 #: 这样没开某开关的书 `params_hash` 与加字段前逐位相同、产物不过期。新加书级参数照这个口径加一行。
 #: 缺省开的开关（symbol_review、rare_ref、shadow_veto、context_guard_*）关着时开关本身留在 dump 里（显式 False），
 #: 只去附属字段——否则 dump 再读回来会变回缺省的开。条件只看参数本身，行与行之间没有先后依赖。
+#: 2026-11-30 起再加 `solo_ctx_veto`（0.0→0.5）、`match_ref_diff_guard`（False→True）同口径；
 #: 2026-11-25 CV4 改了缺省的 5 个参数（Sheldon 11-24 定：缺省改成三本主力书都设的值）：参数指纹仍按**旧缺省**去键，
 #: 写了旧缺省值的册（殿本、全唐文写死照旧）与没改缺省前逐位相同。只在算指纹时去（`params_hash`／`param_parts` 传
 #: `context={"hash": True}`）；普通 dump 保留这几个键——`step.py` 等处用 `type(p)(**p.model_dump(), …)` 重建参数，
@@ -193,6 +194,8 @@ _DUMP_DROP_HASH: tuple = (
     (lambda p: not p.human_unbound_shift_ok, ("human_unbound_shift_ok",)),
     (lambda p: not p.group_flow_ctx_agree, ("group_flow_ctx_agree",)),
     (lambda p: p.edge_pair_group_seam, ("edge_pair_group_seam",)),
+    (lambda p: not p.solo_ctx_veto, ("solo_ctx_veto",)),
+    (lambda p: not p.match_ref_diff_guard, ("match_ref_diff_guard",)),
 )
 
 _DUMP_DROP: tuple = (
@@ -277,7 +280,6 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.rare_ref, ("rare_ref_nf", "rare_ref_nf_max_n", "rare_ref_nf_cov")),
     (lambda p: not p.shadow_veto, ("shadow_model", "shadow_model_fingerprint")),
     (lambda p: not p.approx_fingerprint, ("approx_fingerprint",)),
-    (lambda p: not p.solo_ctx_veto, ("solo_ctx_veto",)),
     (lambda p: not p.seal_blank_page, ("seal_blank_page", "seal_blank_thr", "seal_blank_overlap", "seal_blank_ink_out")),
     (lambda p: not p.lane_coord_codepoint_variant,
      ("lane_coord_codepoint_variant", "lane_coord_codepoint_gap", "lane_coord_codepoint_skip")),
@@ -316,7 +318,6 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.pair_form, ("pair_form", "pair_form_fingerprint")),
     (lambda p: not p.lane_shape_first, ("lane_shape_first", "lane_shape_first_fingerprint")),
     (lambda p: not p.stroke_veto, ("stroke_veto", "stroke_veto_fingerprint")),
-    (lambda p: not p.match_ref_diff_guard, ("match_ref_diff_guard",)),
     (lambda p: not p.lane_seal_title_tolerance, ("lane_seal_title_tolerance", "lane_seal_title_prefix")),
     (lambda p: not p.juan_rule, ("juan_rule", "juan_cov")),
     (lambda p: p.patch_missing == 'error', ("patch_missing",)),
@@ -876,9 +877,9 @@ class SeedAdmitParams(BaseModel):
     主切法劈成「貝丁口」，备选两字整格，待审 4→3、背书 2→3；卷一只多换这一列、卷二不变。"""
     alt_slot_guard: bool = False
     """`align_ref.alt_select="admit"` 备选列格号错位护栏（书级，缺省关、关时不进参数 dump；CV4 2026-11-30，脉经 2:23:10 类，CV2 报）：
-    备选列的格与主切法的格按页内 y 位置配对，同一物理位置上备选格号（slot，不看 a/b）不在配到的主切法格号里，这一列不进候选（留主切法，
-    不挑备选）。起因：备选多出／少了一格时整列格 id 错一格，match_ref 照样放行，39 格静默错放。主切法一格、备选并排 a/b 小注（同 slot）
-    的对列不拦（`seed_admit_altcut.shifted_alt_cols`）。"""
+    备选列的格与主切法的格按页内 y 位置配对，备选格号（slot，不看 a/b）比配到的主切法格号偏大的格 ≥10 个、且错位从列头（格号 ≤2）开始，
+    这一列不进候选（留主切法，不挑备选）。起因：备选列头多出一格（版框上沿墨）时整列格 id 错一格，match_ref 照样放行，39 格静默错放。
+    主切法一格、备选并排 a/b 小注（同 slot）、备选少切头部格、列中段才开始的局部错位（备选劈字／并字）都不拦（`seed_admit_altcut.shifted_alt_cols`）。"""
     alt_inherit_rare: bool = False
     """`align_ref.alt_select="admit"` 备选那遍读 5-b 生僻字候选（书级，缺省关、关时不进参数 dump；CV4 2026-11-29，脉经 2:25:4）：
     备选列的格框与主切法同号格一维 IoU ≥ `alt_inherit_iou` 时，这一格继承主切法的 5-b 记录（rare_ref、symbol_review 等读口照读），
@@ -992,7 +993,7 @@ class SeedAdmitParams(BaseModel):
     # 文意取整理本。两册人审位实测 整理本≡库top1 10/10、==上下文 4/4，全部 1,1xx 条
     # 人裁真值上反例 0。同时让「义定形未定」的位在库 top1 属组内形时直接取它当形
     # （evidence.form.state=guess，判据 E 会把它算进抽审分母）。
-    match_ref_diff_guard: bool = False
+    match_ref_diff_guard: bool = True
     """match_ref 通道不放库判 diff 的格（A24 2026-11-06，书级开关，缺省关；sheldon 点头后殿本开）。match_ref 的 equal 层
     只要「现役对位字＝库首位候选」就放，不看库分与 verdict；对位滑格时库只拿整理本字去比、判了 diff 也照放
     （vol05:66:9:15 冻结包：列格数 18＜整理本 19 走 coord_fallback，现役对位给「字」，库 字 0.73 diff，图上是「不」）。
@@ -1042,7 +1043,7 @@ class SeedAdmitParams(BaseModel):
     # 书级 `codepoints` 认过这一对的照放。**直接边（双向、单向）行为一概不变**。
     # 实测（四庫 vol01–04 快照 + 全唐文 v006–v010 快照，见 #178 评论）：靠异体等价放行的
     # 1,321 格里间接路径 2 格，都是 `𢑴`→`彝`→`彞`，1 格存形错；其余全是直接边。
-    solo_ctx_veto: float = 0.0
+    solo_ctx_veto: float = 0.5
     """match_solo 系的上下文否决（2026-10-09，overview#450）：`context_decide.ranked` 第一名与
     放行字**语义不同**（异体码点差不算），且第一名概率 ≥ 此值，就不单独放行，记 doubt
     `solo_ctx_veto`、落人审。起因：vol05 `147:9:9` 金标士，库候选 土 0.9955／士 0.9813（纯形状），

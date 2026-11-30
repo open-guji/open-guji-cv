@@ -21,6 +21,7 @@ import hashlib
 import json
 import logging
 import math
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -79,6 +80,10 @@ class Encoder:
         return res
 
 
+class EncoderUnavailable(RuntimeError):
+    """文意 L2 编码器加载不了，且设了环境变量 `GUJI_CV_L2_STRICT`（评测、任务库用，不许悄悄弃权）。"""
+
+
 _ENC_WARNED: set = set()
 _log = logging.getLogger(__name__)
 
@@ -117,7 +122,11 @@ def judge(head: dict, left: str, right: str, members, encoder=None) -> GroupVerd
         if name not in _ENC_WARNED:
             _ENC_WARNED.add(name)
             _log.warning("文意 L2 编码器加载失败（%s）：本进程 ctx_l2 全部弃权 abstain:no_encoder；查网络（huggingface.co）或本地缓存", name)
-        return GroupVerdict(None, why="abstain:no_encoder", via="ctx_l2")
+        if os.environ.get("GUJI_CV_L2_STRICT", "").lower() not in ("", "0", "false", "no"):
+            raise EncoderUnavailable(f"文意 L2 编码器不可用（{name}）：缺 torch／transformers 或权重拉不到；"
+                                     "GUJI_CV_L2_STRICT 已开，不许悄悄弃权。装 `pip install -e .[torch]`（transformers）并备好 HF 缓存")
+        # l2_unavailable 进 extra，CtxOnline 覆盖理由后仍留痕（evidence.group.solvers），评测数它
+        return GroupVerdict(None, why="abstain:no_encoder", via="ctx_l2", extra={"l2_unavailable": True})
     oth = (head.get("other") or {}).get("chars", "")
     chars = "".join(dict.fromkeys(head["feat_chars"] + oth + "".join(c for c in head["classes"] if len(c) == 1)))
     hidden, lp = enc.encode(left or "", right or "", chars)

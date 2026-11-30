@@ -22,6 +22,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 import logging
 import os
@@ -90,7 +91,7 @@ ESCALATE_BLOB = 100
 （`research/touch_resolve/verify_prod_judge.py`）：δ=0 改选 81 条（变好 47 / 变差 34），δ=0.005 改选 47 条
 （36 / 11），大块错都是 5.6%→1.9%，≤20px 85.7%→86.8%——同样的收益，少引入三分之二的小倒退。"""
 
-DEFAULT_CKPT = Path(__file__).resolve().parents[2] / "models" / "partition_unet_v2" / "model.pt"
+DEFAULT_CKPT = cv_root() / "models" / "partition_unet_v2" / "model.pt"
 
 GUIDED_BAND = 45
 """L3 扩池：U-Net 引导缝的走廊半宽。升级切点的正确缝常在现役直线 25–35 px 外（文言 −25、學亦 +24），

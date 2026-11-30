@@ -64,6 +64,7 @@ vol07 p46（矩形把抬头框的框线圈了进来，那是真墨，0.290 → �
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from pathlib import Path
 from typing import Callable
 
@@ -362,7 +363,7 @@ def sample_body_baseline(book, pages: list[int], *, window_h: int = BASELINE_WIN
 
 # ── 产物落盘 ────────────────────────────────────────────────────────
 def precleaned_root(repo_root: Path | None = None) -> Path:
-    base = Path(repo_root) if repo_root else Path(__file__).resolve().parents[2]
+    base = Path(repo_root) if repo_root else cv_root()
     return base / PRECLEANED_DIRNAME
 
 

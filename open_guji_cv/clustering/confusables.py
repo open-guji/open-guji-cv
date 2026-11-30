@@ -9,10 +9,11 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
 from pathlib import Path
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = cv_root()
 DEFAULT_TABLE = _REPO / "config" / "ids" / "confusable_pairs_v1.tsv"
 
 

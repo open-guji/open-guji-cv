@@ -34,6 +34,7 @@ verify 会给结构无关的合体字虚高 cov）：
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -50,7 +51,7 @@ MIN_INK_AREA = 10
 DISC_MARGIN = 2.0
 DISC_MIN_INSTANCES = 2
 
-_CONFIG = Path(__file__).resolve().parents[2] / "config" / "iron_extra_confusable.json"
+_CONFIG = cv_root() / "config" / "iron_extra_confusable.json"
 
 
 @lru_cache(maxsize=1)

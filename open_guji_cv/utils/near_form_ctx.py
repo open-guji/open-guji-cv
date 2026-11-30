@@ -12,11 +12,12 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import json
 from functools import lru_cache
 from pathlib import Path
 
-CONFIG = Path(__file__).resolve().parents[2] / "config" / "near_form_ctx_jys.json"
+CONFIG = cv_root() / "config" / "near_form_ctx_jys.json"
 _ORDER = ((2, 2), (1, 1), (2, 0), (0, 2), (1, 0), (0, 1))
 _FAM = "己已巳"
 

@@ -21,9 +21,10 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from pathlib import Path
 
-_DICTS = Path(__file__).resolve().parents[2] / "config" / "dicts"
+_DICTS = cv_root() / "config" / "dicts"
 DEFAULT_VARIANTS_PATH = _DICTS / "variants.tsv"          # 手工表（覆盖）
 DEFAULT_AUTO_PATH = _DICTS / "variants.auto.tsv"         # 派生表
 NEVER_GROUP_PATH = _DICTS.parent / "variants" / "never_group.json"   # 永不并组（人工审定）

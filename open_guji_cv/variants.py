@@ -28,10 +28,11 @@ twedu 既收 㕔~廳，也收古文 上~二、人~几；kSemanticVariant 既给 
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from dataclasses import dataclass
 from pathlib import Path
 
-DEFAULT_VARIANTS_JSON = (Path(__file__).resolve().parents[1]
+DEFAULT_VARIANTS_JSON = (cv_root()
                          / "config" / "variants" / "variants.json")
 
 #: ``variant_group()`` 默认采信的高置信来源——用于**候选池展开**（字形库同义

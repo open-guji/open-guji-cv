@@ -30,13 +30,14 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import json
 import sys
 from pathlib import Path
 
 import numpy as np
 
-MODEL_DIR = Path(__file__).resolve().parents[2] / "models" / "stroke_evidence_v1"
+MODEL_DIR = cv_root() / "models" / "stroke_evidence_v1"
 NC = 6                 # 横 竖 撇 捺/点 提 折
 DET_THR = 0.3          # 检测分数门槛
 DEDUP_PX = 4.0         # 同类笔段三点平均距小于它（128 图像素）算重复检出
