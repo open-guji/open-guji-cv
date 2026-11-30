@@ -1165,8 +1165,9 @@ class RowSegmentParams(BaseModel):
     #: **空栏列出空格网**（2026-11-30 CV2，CV0 定做通用修法；脉经第 1 册 p8 空栏页）：弹性 DP 无解、而列图内容窗里没有字墨
     #: （最大连通墨 < `BLANK_COL_MAX_CC`×ref_w²、墨总量 < `BLANK_COL_MAX_INK`×ref_w²）的列，不报「弹性 DP 无解」，按版框上下
     #: 等分 n 格、全记空，列旗 `blank_column`。空栏页（只有界行、无字）页级字距是瞎估的（p8 估 70，真值≈158），DP 必然无解。
-    #: 只改原本报错的列，其余列逐字节不变。False＝关（缺省，不进参数哈希）。
-    blank_column_grid: bool = False
+    #: 只改原本报错的列，其余列逐字节不变。2026-11-30 起缺省开（CV0 定；四书 cut-2d A/B 指标全同）。没写的书与写 false 的书
+    #: 不进参数哈希（不过期）；书层显式写 true 才进哈希——有空栏列要重切的册写 true 让它过期。
+    blank_column_grid: bool = True
     #: **切点修整串一键开**（2026-11-18 A22 统一优化 U2）：史記 r76–r80 定下、脉经照抄的五个切点开关一组开，
     #: 没单写的项取 `CUT_REPAIR` 里的值（单写了的照单写的）。书配置只写 `cut_repair: true` 一行。缺省关（不进参数哈希）。
     cut_repair: bool = False
@@ -1268,7 +1269,7 @@ class RowSegmentParams(BaseModel):
         return self
 
     @model_serializer(mode="wrap")
-    def _drop_off_switches(self, handler):
+    def _drop_off_switches(self, handler, info):
         """缺省关的开关不进 dump（同 `border_detect`）：没开的书 `params_hash` 与加这些字段之前（v0.4.5）逐位相同，
         冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）。开着时照常进指纹。"""
         d = handler(self)
@@ -1360,8 +1361,12 @@ class RowSegmentParams(BaseModel):
                 d.pop("jiazhu_edge_trim", None)
             if not self.jiazhu_pair_check:
                 d.pop("jiazhu_pair_check", None)
-            if not self.blank_column_grid:
-                d.pop("blank_column_grid", None)
+            if "blank_column_grid" not in self.model_fields_set or not self.blank_column_grid:
+                # 缺省开（11-30 CV0）只在弹性 DP 无解的空栏列起作用：没写这个键的书、书层写 false 的书，指纹都与缺省关时相同，
+                # 不判过期；书层显式写 true 的书（真有空栏列要重切的，如朱楓林集 1 册 p113）进指纹、照常过期。
+                # 写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
+                if self.blank_column_grid or (info.context or {}).get("hash"):
+                    d.pop("blank_column_grid", None)
             d.pop("cut_repair", None)          # 展开后的各项照常进 dump，开关本身不进（同值的老写法指纹一致）
             if self.page_map == "off":
                 d.pop("page_map", None)

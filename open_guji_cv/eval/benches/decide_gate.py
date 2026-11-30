@@ -70,7 +70,7 @@ register(BenchSpec(
 
 # ---------------------------------------------------------------- decide-guards（史記自查 ②③，2026-11-29）
 def _case_files(gold: Path, book: str) -> list:
-    """回归例：`gate-cases/*.jsonl` 里 `book`（工作区 id）等于本书的行（史記 shiji-incidents、脉经 mj-incidents 等）。"""
+    """回归例：`gate-cases/*.jsonl` 里 `book`（工作区 id）等于本书的行（史記 shiji-incidents、脉经 mj-incidents、全唐文新册 qtw-newvol-human 等）。"""
     out = []
     for f in sorted(Path(gold).glob("*.jsonl")):
         for l in f.read_text(encoding="utf-8").splitlines():
@@ -126,6 +126,19 @@ def _guards_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "human_changed": s(lambda r: r["human_changed"]["n"]), "human_checked": s(lambda r: r["human_changed"]["checked"]),
          "cross_machine_diff": s(lambda r: r["cross_machine"]["n"]) if any("cross_machine" in r for r in ok_v.values()) else None,
          "cases_judged": judged, "cases_ok": okc, "cases_known": known, "cases_bad": judged - okc - known}
+    # 放行抽查按通道（回归例 category=wrong_admit_audit／audit_bad_char，如 qtw-newvol-audit）：放行通道精度与送审首选对率分开报
+    aud = [(v, ch, t) for v, r in ok_v.items() for ch, t in (r.get("channel_audit") or {}).items()]
+    if aud:
+        from ..decide_bench.guards_check import AUDIT_REVIEW
+        adm = [t for _, ch, t in aud if ch != AUDIT_REVIEW]
+        rev = [t for _, ch, t in aud if ch == AUDIT_REVIEW]
+        top1_n = sum(t["top1_n"] for t in rev)
+        m.update({"audit_admit_n": sum(t["admit_n"] for t in adm), "audit_admit_wrong": sum(t["admit_wrong"] - t["known"] for t in adm),
+                  "audit_admit_wrong_known": sum(t["known"] for t in adm), "audit_review_n": sum(t["n"] for t in rev),
+                  "audit_review_top1_rate": round(sum(t["top1_ok"] for t in rev) / top1_n, 4) if top1_n else None})
+        cols = ["vol", "channel", "n", "admit_n", "admit_ok", "admit_wrong", "known", "review", "top1_ok", "top1_n", "wrong_rate_upper95"]
+        (ctx.work / "channel_audit.tsv").write_text("\n".join(["\t".join(cols)] + ["\t".join(str(({"vol": v, "channel": ch, **t})[c]) for c in cols)
+                                                                              for v, ch, t in aud]) + "\n", encoding="utf-8")
     items = [{"id": f"{x['cell']}", "ok": False, "cat": x["category"]} for r in ok_v.values() for x in r["cases"]["bad"]]
     items += [{"id": f"{x['cell']}", "ok": False, "cat": x["category"], "known": x["known"]} for r in ok_v.values() for x in r["cases"].get("known", [])]
     return BenchResult("decide-guards", ctx.book, list(d), m, "cases_bad", items=items, n=judged)
@@ -133,7 +146,7 @@ def _guards_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 register(BenchSpec(
     id="decide-guards", title="decide 通用护栏与史記事故回归例（页错误、人裁被改、跨机一致、回归例）",
-    steps=("decide_gate",), owner="CV4", gold={"988g3f0wsu": "decide-bench/gate-cases", "99k3i35yww": "decide-bench/gate-cases"}, needs=("gold", "products"),
+    steps=("decide_gate",), owner="CV4", gold={"988g3f0wsu": "decide-bench/gate-cases", "99k3i35yww": "decide-bench/gate-cases", "995ejelvk0": "decide-bench/gate-cases"}, needs=("gold", "products"),
     primary="cases_bad", mode="read", run=_guards_run, score=_guards_score, cost="light",
     guards=(Guard("page_errors", "max", 0), Guard("human_changed", "max", 0), Guard("cases_bad", "max", 0)),
     plan=_guards_plan,

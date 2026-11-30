@@ -191,3 +191,21 @@ def test_skip_policy_gold_page_does_not_count_vlines_or_cols():
     assert r["policy"]["wrong_keep"] is True            # 页型判错照计
     body = dict(gold, policy="standard", page_type="body")
     assert lm.page_metrics(body, pred)["vlines"] is not None
+
+
+def test_guard_overrides_per_book():
+    """殿本已登记基线按书覆盖护栏阈值（CV1 11-30）：殿本 lost_pages 2／missed_seals 1／above_pages_30 6 不红，多一个就红；别的书仍是 0。"""
+    from open_guji_cv.eval import bench as B
+    reg = B.REGISTRY if hasattr(B, "REGISTRY") else None
+    get = (lambda i: reg[i]) if reg is not None else B.get
+    def run(bid, book, m):
+        spec = get(bid)
+        r = B.BenchResult(bid, book, [], dict(m), spec.primary)
+        return B.apply_guards(spec, r).status
+    assert run("page-type", "siku-zongmu", {"lost_pages": 2}) == "ok"
+    assert run("page-type", "siku-zongmu", {"lost_pages": 3}) == "regressed"
+    assert run("page-type", "99k3i35yww", {"lost_pages": 1}) == "regressed"
+    assert run("seal-box", "siku-zongmu", {"missed_seals": 1}) == "ok"
+    assert run("seal-box", "siku-zongmu", {"missed_seals": 2}) == "regressed"
+    assert run("bottom-border", "siku-zongmu", {"above_pages_30": 6}) == "ok"
+    assert run("bottom-border", "siku-zongmu", {"above_pages_30": 7}) == "regressed"

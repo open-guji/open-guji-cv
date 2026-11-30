@@ -55,6 +55,9 @@ class BenchSpec:
     score: Callable[["BenchCtx", Path], "BenchResult"]
     mode: str = "run"                       # read：只读现成产物；run：从冻结输入跑
     guards: tuple[Guard, ...] = ()
+    #: 按书改护栏阈值：`{书id: {指标: limit}}`，只覆盖 `guards` 里同名指标的 limit（方向不变）。
+    #: 用于该书有已知、已登记的基线（如殿本 page-type 裸分类器 lost_pages=2，管线出口闸已救回）。
+    guard_overrides: dict = field(default_factory=dict)
     #: light：一本书 10 分钟内；heavy：要 GPU、大库或更久。可按书写 `{书id: "heavy", "default": "light"}`
     #: （CV3 11-28：全唐文跑 CNN 20 分钟、殿本 30 秒）；取用一律走 `cost_of(书)`
     cost: str | dict = "light"
@@ -219,7 +222,10 @@ def skipped(spec: BenchSpec, ctx: BenchCtx, reason: str, status: str = "skipped"
 
 def apply_guards(spec: BenchSpec, r: BenchResult) -> BenchResult:
     """按登记的护栏逐条判；任一条越线 → regressed。护栏阈值以 dataset `guards/` 为准时由调用方传进 extra。"""
+    ov = spec.guard_overrides.get(r.book) or {}
     for g in spec.guards:
+        if g.metric in ov:
+            g = Guard(g.metric, g.dir, ov[g.metric])
         v = r.metrics.get(g.metric)
         # 翻转类护栏只在带 --against 时有意义；不带就记 n/a（不是 ok，也不算没验到）
         st = "n/a" if (v is None and g.metric.startswith("flip_") and r.against is None) else g.check(v)

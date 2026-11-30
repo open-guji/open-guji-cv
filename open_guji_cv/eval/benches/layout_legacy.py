@@ -306,7 +306,7 @@ def score_bottom(ctx: BenchCtx, pred: Path) -> BenchResult:
     worst = np.array([r["worst"] for r in rows])
     ok = (worst >= -slack) & (worst <= tol)
     errs = np.abs(np.array([[r["dl"], r["dr"]] for r in rows])).ravel()
-    m = {"oneside_ok_rate": round(float(ok.mean()), 4), "above_pages": int((worst < -slack).sum()), "above_pages_strict": int((worst < 0).sum()), "slack": slack,
+    m = {"oneside_ok_rate": round(float(ok.mean()), 4), "above_pages": int((worst < -slack).sum()), "above_pages_strict": int((worst < 0).sum()), "above_pages_30": int((worst < -30).sum()), "slack": slack,
          "too_low_pages": int((worst > tol).sum()),
          "above_depth_max_px": round(float(-worst.min()), 1) if (worst < 0).any() else 0.0, "worst_median_px": round(float(np.median(worst)), 1),
          "endpoint_err_mean_px": round(float(errs.mean()), 1), "endpoint_err_p90_px": round(float(np.percentile(errs, 90)), 1),
@@ -418,13 +418,16 @@ register(BenchSpec(
     id="page-type", title="1a 页型闸门（该切却跳过必须 0）", steps=("page_survey",),
     owner="CV1", gold={**_ONLY("page-type/expected.json"), **{ws: "page-type/items.jsonl" for ws in NEW_BOOKS}},
     needs=("gold", "config", "code", "raw"), primary="policy_accuracy", run=run_pagetype, score=score_pagetype,
-    guards=(Guard("lost_pages", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout",), plan=plan_pt))
+    guards=(Guard("lost_pages", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout",), plan=plan_pt,
+    # 殿本 vol01/59、vol07/89：裸分类器丢、管线出口闸 grid_overrides_skip 救回，金标没错（CV1 11-30，CV0 定基线 2）
+    guard_overrides={BOOK: {"lost_pages": 2}}))
 
 register(BenchSpec(
     id="bottom-border", title="1b 下版框位置（单侧口径，宁下勿上）", steps=("border_detect",),
     owner="CV1", gold=_ONLY("border-detection/bottom-offset/frozen_current.jsonl"), needs=("gold", "config", "raw"),
     primary="oneside_ok_rate", run=_no_run, score=score_bottom,
-    guards=(Guard("above_pages", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout",),
+    # 只量偏上 >30px（真切字；≤30px 属金标口径差），殿本基线 6（CV1 11-30，CV0 定）；above_pages（>slack）仍记在指标里不当护栏
+    guards=(Guard("above_pages_30", "max", 6), Guard("flip_worse", "max", 0)), suites=("layout",),
     args={"tol": "下方容差 px（缺省 30）", "slack": "配准误差余量 px（缺省 10）", "rescue": "0＝关跨页先验救援对照", "hard_only": "1＝只跑 bottom_border_hard 子集"},
     plan=plan_bb))
 

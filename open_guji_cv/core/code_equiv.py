@@ -3240,6 +3240,13 @@ ENTRIES: tuple[Equiv, ...] = (
           new='a19adbd64a2e7aefb004df72e9b1af5932c9aa495c801164f23f63e345cae527',
           old='fe3d9465f14ded8062effe5cc54b89ce3f6548bf4678d02886f29396868d2a70',
           evidence='row_segment 在 2 5 页（--pages 6,15,16,27,50）上与 origin/dev 产物逐字节相同；脉经第 2 册 5 页（有雙行小注段，含开关开时会动的 16 页）：row_segment 加书级开关 jiazhu_pair_check（雙行小注段摘左右结构大字），缺省关＝同旧，jiazhu_split 只加函数（2026-11-30，CV2）'),
+    # CV2 11-30：row_segment.blank_column_grid 转缺省开（CV0 定）；没写键／写 false 的书指纹不变
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='861aba90527982b737a9cea5201748e5ef4d83d364131653fd30ba9eb7d1ac58',
+          old='b1e7805b46f128914c19dd8b4b1bcf4b7f43e9f072daa9d45b606d98228e5c50',
+          evidence='row_segment 在 2 3 页（--pages 22,70,48）上与 origin/dev 产物逐字节相同；脉经第 2 册正文页（缺省开不触发）。'
+                   '另 cut-2d 同代码两臂：殿本 01、史記 42、全唐文 053 指标全同，朱楓林集 1 册 55 页 54 页逐字节同（只 p113 空栏列变）；'
+                   '只在弹性 DP 无解的空栏列起作用，现行包史記 01/02/42、全唐文 001/053/054 无此类列（2026-11-30，CV2）'),
     # CV2 11-30：脉经第 2 册抹界行吃字竖笔，column_band 加 stroke_guard（缺省 0）；第 1 册 p8 空栏页，row_segment 加 blank_column_grid（缺省关）
     Equiv(module='open_guji_cv.steps.column_band',
           new='513678f4d122b0db385569b0c399154d79fac4b905cd07cce57395f920a92527',
@@ -3531,6 +3538,16 @@ ENTRIES: tuple[Equiv, ...] = (
                    "全唐文 83 页（撤 cover 的 61 页＋4 册各 5 页随机）、脈經 01/05 册 68 页，共 873 页，与 origin/dev(HEAD) 版逐页输出（Seal.model_dump）"
                    "相同，SealDetectParams 缺省 dump 相同；另殿本 04/20/35/01/21/46/75 七册 1484 页开 unified 也与旧版逐页相同（旧路径已认出的 crisp 不动）。"
                    "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包）；CV1 2026-11-30，脚本思路见 ai-team domain/CV/A21/印章统一算法-分块设计-2026-11-30.md"),
+    # CV1 11-30：seal_detect.unified 转缺省开（用户 11-30 定新缺省标准）；没写键／写 false 的书指纹不变
+    Equiv(module="open_guji_cv.steps.seal_detect",
+          new="0b095b12602856764f35495f261c91da535201690ca9b6ab781ae9c30b37a2bc",
+          old="a0f357bdffd57a8b080c889e460eef44c08cfa09e30c653c6e08100cdeacb9cb",
+          evidence="seal_detect.unified 缺省关→开：只改字段缺省与序列化（没写键、写 false 的书不进指纹；显式 true 照旧进）；检出代码不动，"
+                   "unified=false 走 `if not p.unified: return out` 之前的旧路径，输出与旧版逐页相同（单测断言）。缺省开后的输出影响沿用 CV1 11-29/30 A/B："
+                   "殿本 04/20/35/01/21/46/75 七册 1484 页开着逐页同旧版（旧路径已认出的 crisp 不动）；全唐文 83 页、脈經 68 页关/开 0 翻转；"
+                   "史記 100 页翻 40（全是人核大印页，史記书层已写 true）、汉书金标印 3/7→7/7（汉书已开）。"
+                   "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包）；CV1 2026-11-30，数据见 ai-team domain/CV/A21/印章big_seal-AB-2026-11-30.md。"
+                   "另朱楓林集册1 113 页、北行册1 54 页（任务库 #18945／#18946）seal_detect 产物 json sha256 逐页全同、params_hash 同（GM2 11-30 diff 两个包）"),
     Equiv(module="open_guji_cv.steps.cell_shrink",
           new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
           old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
@@ -3880,6 +3897,27 @@ ENTRIES: tuple[Equiv, ...] = (
           new='9dfaff73fede6c0b74ab9de550abd53945a88c90b106708c7a902f414e3b88e1',
           old='fbced2adde554dc77ac3bbbf4b481b7a79356a0d2f5a9b1eaa4a8fcdaabf2746',
           evidence='cv_root(#2263)：ids_online 等只把仓根写法改调 cv_root()，没设 GUJI_CV_ROOT 时取值与旧写法同；stages 产物逐字节不变（按构造成立，tests/test_cv_root.py）'),
+    # human_u_prefer／rebound_u_mismatch 缺省关（CV4 2026-11-30，cv #2262 之后补登）
+    Equiv(module='open_guji_cv.gates.decide_gate',
+          new='12f44902e824d7982974b7e412353d806962edc66d1a0c43c0027678c4329040',
+          old='ddb52d2f5c6f7d087478d19cca85942c0563e03b34d743e1e3649a3aabb9a215',
+          evidence='char_decide 出口闸 decide_gate 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 c31ddf3（#2262 合并前 dev）产物逐字节相同；朱楓林集册1；human_by_u 缺省关，绑定缓存无 rebound_u_mismatch 行时 decide_gate 产物不变（开着 human_by_u 的书才会多 G10 flag）'),
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='a5776612b4b9a747fd120fa7beb2ea425e73cc30ab54d1680e68fdda1736f21c',
+          old='70fd0773594d6241a4abbadc462b458450fa5cd3693fe90e50496544ed26bc2e',
+          evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 c31ddf3（#2262 合并前 dev）产物逐字节相同；朱楓林集册1 15 页（序页、目录、卷一正文、含冷启动人裁页 38、102、103）；human_u_prefer／human_by_u 缺省关'),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='0db4d9658ad9d9dc67eb26156d2eca8eca12ec25b02d754e590d48dbacb36020',
+          old='69c83f3988cda1cbc111576785ef1d4b3484921940f0148e62400367d7fb8beb',
+          evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 c31ddf3（#2262 合并前 dev）产物逐字节相同；朱楓林集册1 15 页（序页、目录、卷一正文、含冷启动人裁页 38、102、103）；human_u_prefer／human_by_u 缺省关'),
+    Equiv(module='open_guji_cv.feedback.lookup',
+          new='1fb632507cd9a98e93fd3ef1913d44521d532361f0a65cc57b3c021bcf0d8687',
+          old='1be271eeb1c2695c2e3873a376e6b6c042a1a6d1052dfecdc16e85b94a6be5d2',
+          evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 c31ddf3（#2262 合并前 dev）产物逐字节相同；朱楓林集册1 15 页（序页、目录、卷一正文、含冷启动人裁页 38、102、103）；human_u_prefer／human_by_u 缺省关'),
+    Equiv(module='open_guji_cv.feedback.bindings',
+          new='d23aaa7e7a0ac208c2e00b6a31d17935355ff8fe34a50de0e4a223a945a963b6',
+          old='5c03162d0f96809ff16ff20a8b63a1375043c21ef2e7705344c1637ed646e7f6',
+          evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 c31ddf3（#2262 合并前 dev）产物逐字节相同；朱楓林集册1 15 页（序页、目录、卷一正文、含冷启动人裁页 38、102、103）；human_u_prefer／human_by_u 缺省关'),
 )
 
 

@@ -7,6 +7,8 @@ manager 出人工页（`review_pages/layering.py`）等下游读这里，不再�
     wenyi.groups()        # {"jys": ("己","已","巳"), "ry": ("日","曰"), "wm": ("未","末")}
     wenyi.chars()         # frozenset("己已巳日曰未末")
     wenyi.is_wenyi("曰")  # True
+    wenyi.uncertain("jys")   # "llm_majority"：拿不准也不出人工页，多数票定、低置信
+    wenyi.no_human_groups()  # frozenset({"jys"})
 
 本模块与 `wenyi.json` 不在任何 Step 的 `code_deps` 里，改动不让产物过期。
 """
@@ -42,3 +44,28 @@ def chars(path: str | Path | None = None) -> frozenset[str]:
 
 def is_wenyi(ch: str, path: str | Path | None = None) -> bool:
     return ch in chars(path)
+
+
+UNCERTAIN = ("human", "llm_majority")
+
+
+@lru_cache(maxsize=4)
+def _uncertain(path: str) -> dict[str, str]:
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    out = {}
+    for g, v in d["groups"].items():
+        u = v.get("uncertain", "human")
+        if u not in UNCERTAIN:
+            raise ValueError(f"wenyi.json 组 {g} 的 uncertain={u!r}，只认 {UNCERTAIN}")
+        out[g] = u
+    return out
+
+
+def uncertain(group: str, path: str | Path | None = None) -> str:
+    """LLM 拿不准的格去哪：human＝出人工页；llm_majority＝不出人工页，多数票定、低置信、不进金标评测。"""
+    return _uncertain(str(path or _path()))[group]
+
+
+def no_human_groups(path: str | Path | None = None) -> frozenset[str]:
+    """拿不准也一律不出人工页的组（Sheldon 11-30：己已巳）。"""
+    return frozenset(g for g, u in _uncertain(str(path or _path())).items() if u == "llm_majority")

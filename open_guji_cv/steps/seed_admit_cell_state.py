@@ -531,6 +531,45 @@ def _seg_box_pass(ctx: RunContext, page: int, out: list, kinds,
     return n
 
 
+
+def foreign_holds(ctx: RunContext, page: int) -> dict[str, dict]:
+    """出口闸字框外来墨**高置信档**（cv `CutGateParams.foreign_hold_nb`，`row_segment_gate_manifest.columns[].cells_foreign[].hold`）
+    → {格号: {nb, out, hl_rows}}。没有出口闸产物、旧产物没有 `cells_foreign`、书层把档关了（`foreign_hold_nb: 0`）都是空。"""
+    if not ctx.has_product("row_segment_gate_manifest", page):
+        return {}
+    try:
+        man = ctx.product("row_segment_gate_manifest", page)
+    except Exception:  # noqa: BLE001 — 读不出当没有，不挡收尾
+        return {}
+    return {f.char_id: {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
+            for col in getattr(man, "columns", None) or [] for f in getattr(col, "cells_foreign", None) or []
+            if getattr(f, "hold", False) and f.char_id}
+
+
+def _foreign_hold_pass(ctx: RunContext, page: int, out: list, holds: dict[str, dict]) -> int:
+    """字框外来墨高置信闸（只降级；CV0 2026-11-30，Sheldon 定「高置信时拦下」）。→ 降级格数。
+    出口闸标了 `hold` 的格（字框里带进上下邻字一大截）送审：doubt 码 `seg_defect`（待审原因归 seg_defect），
+    `evidence.seg_kind`＝bleed，`evidence.foreign_ink` 记分。人裁不动。开关在 cut_gate（`foreign_hold_nb`，书层写 0 关）。"""
+    if not holds:
+        return 0
+    n = 0
+    hits: list[str] = []
+    for col in out:
+        for rec in col.chars or []:
+            f = holds.get(rec.id)
+            if f is None or rec.provenance == "human" or rec.channel == "human":
+                continue
+            rec.evidence = {**(rec.evidence or {}), "foreign_ink": f, "seg_kind": "bleed"}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect"]))
+            if rec.admit:
+                _demote(rec, "foreign_hold")
+                hits.append(f"{rec.id}「{rec.char}」nb {f['nb']:.2f}")
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 字框外来墨高置信 {len(hits)} 格退回待审（doubt seg_defect）：{'；'.join(hits)}")
+    return n
+
 #: 墨点格与同列（横向有重叠的）非墨点字框纵向相距不到这么多×本页字宽中位数，就当切坏的半字（朱楓林集 53:5:8「夫」上一竖贴着下半，-10px；
 #: 孤立墨点 ≥44px，两个相邻墨点 25:9:8/9 互不算）
 SPECK_HALF_GAP = 0.2

@@ -21,3 +21,11 @@ def test_wenyi_matches_registry():
     only_ctx = {gid for gid, grp in reg.groups.items()
                 if reg.handling_of(gid)["context"] and not reg.handling_of(gid)["methods"]}
     assert only_ctx <= set(g), only_ctx - set(g)
+
+
+def test_jys_never_goes_to_human_page():
+    """Sheldon 11-30：己已巳他也判不了，拿不准的也不出人工页。"""
+    from open_guji_cv.groups import wenyi
+    assert wenyi.uncertain("jys") == "llm_majority"
+    assert wenyi.no_human_groups() == frozenset({"jys"})
+    assert wenyi.uncertain("ry") == "human"

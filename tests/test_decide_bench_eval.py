@@ -261,3 +261,22 @@ def test_cell_state_metrics_boxed_human_layers(tmp_path):
     assert m["c4_h_seal_recall"] == 1.0 and m["c4_h_occ_flagged"] == 1.0
     assert m["c4_h_rand_press_n"] == 1 and m["c4_h_rand_press_flagged"] == 0 and m["c4_h_press_missed_ids"] == ["01:1:1:3"]
     assert m["c4_h_rand_press_rate_w"] == 0.5 and m["c4_h_unbound"] == 1
+
+
+def test_ab_params_runs_b_arm_only(tmp_path, monkeypatch):
+    """small／large 带 params（guji bench ab 的 B 臂）：只起 run.py 的 `--b-only`，产物按 A 的文件名读；不带 params 命令不变。"""
+    from open_guji_cv.eval import bench as B
+    from open_guji_cv.eval.benches import decide as D
+    sh = tmp_path / "decide-bench" / "small"
+    sh.mkdir(parents=True)
+    (sh / "bench.yaml").write_text("books:\n  - {ws: w1, vol: '01'}\n", encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(D, "_call", lambda cmd, ctx, log, env=None: calls.append(cmd))
+    monkeypatch.setattr(D, "_group_check", lambda *a, **k: None)
+    res = {"dataset": tmp_path, "ws": tmp_path}
+    ctx = B.BenchCtx(book="w1", vols=[], work=tmp_path, res=res, args={"set": "small"}, params={"seed_admit": {"x": 1}})
+    out = D.run(ctx)
+    assert out.name == "bench-A.jsonl" and "--b-only" in calls[0] and "--params" in calls[0]
+    ctx2 = B.BenchCtx(book="w1", vols=[], work=tmp_path, res=res, args={"set": "small"})
+    D.run(ctx2)
+    assert "--b-only" not in calls[1] and "--params" not in calls[1]

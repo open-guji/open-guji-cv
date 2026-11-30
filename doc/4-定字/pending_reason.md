@@ -53,7 +53,7 @@
 | 读产物对象 | `steps.decide_final.read_final(ctx, page)`、`products.final_read.read_final_store(store, book, key)` |
 | 参数 | `params.char_decide.*` 与 `params.seed_admit.*` 都认（册配置、管线 yaml、套书缺省、`--params`／`--override`）；同一层同时写报错 |
 | 事件 | `feedback.decide_events.decided_view`／`ruling_by_u`／`invalidate_final`：`target.step` 两个名字当同一步，后到覆盖按写入时间，失效两个目录都标；D1 历史事件不改写 |
-| 迁移 | `guji-cv decide migrate-name <册>`：改名不删、换算指纹、sha 清单存 `<产物根>/<册>/_migrate_char_decide.json`；本版只能 `--dry-run` |
+| 迁移 | `guji-cv decide migrate-name <册>`：改名不删、换算指纹、sha 清单存 `<产物根>/<册>/_migrate_char_decide.json`；0.10.5 起可实跑，`--dry-run` 只看计划 |
 | 导入 | `steps.char_decide.CharDecideStep`＝`steps.seed_admit.SeedAdmitStep` 同一个类（代码仍在 `steps/seed_admit.py`，类名不变） |
 | 步名 | `STEPS["seed_admit"]`、`resolve_step_id`、`--from/--to`、管线 `slice` 都把 `seed_admit` 当 `char_decide` |
 | manager | 以上都经 `manager_api` 导出（`read_final`、`decided_view`、`ADMIT_STEPS`、`fold_admit_params` 等） |

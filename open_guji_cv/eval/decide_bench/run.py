@@ -32,6 +32,17 @@ def _group_pages(shard, wsid, vol, n):
     return sorted({p for p, _ in sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))[:n]} | _pinned_pages(shard, wsid, vol))
 
 
+def _gold_pages(shard, wsid, vol):
+    """有 active 金标的页（金标稀疏的新册用，qtw-new）。"""
+    pg = set()
+    for line in open(Path(shard) / "items.jsonl", encoding="utf-8"):
+        r = json.loads(line)
+        an = r.get("anchor") or {}
+        if an.get("ws") == wsid and str(an.get("book")) == str(vol) and r.get("status", "active") == "active":
+            pg.add(an["page"])
+    return sorted(pg)
+
+
 _vn = lambda v: str(int(re.search(r"\d+", str(v)).group())) if re.search(r"\d+", str(v)) else str(v)   # 册号按数值比（11-27 册号位数统一）
 
 ap = argparse.ArgumentParser()
@@ -42,11 +53,13 @@ ap.add_argument("--name", required=True)
 ap.add_argument("--params")
 ap.add_argument("--params-a", help="变体 A 也加这些参数（对比「同一判法本地现算 vs 读 3b」这类，A 不能是现行空参数时用；要同时给 --params）")
 ap.add_argument("--against")
+ap.add_argument("--b-only", action="store_true", help="只跑 --params 的那个变体（不跑 A），产物当作 A 打分（guji bench ab decide 的 B 臂用，省一半耗时）")
 ap.add_argument("--books")
 ap.add_argument("--jobs", default="4")
 ap.add_argument("--warm-cv", help="11-25 切字拆步前的 cv 检出（如 73133d89 的 worktree）：本工作目录缓存里没有某册字块图时，先用它跑一遍补字块")
 ap.add_argument("--group-pages", type=int, default=0,
                 help="只跑最多 N 页：挑金标字属于形近字组的格最多的页（按格数降序、页号升序，确定性抽样）；0＝全部页。字组 benchmark 用，单书压到 10 分钟内")
+ap.add_argument("--gold-pages", action="store_true", help="只跑有金标（active）的页，页内整页照跑；金标稀疏的新册（全唐文 qtw-new）用，score 只对这些页打分")
 ap.add_argument("--no-warm-check", action="store_true", help="cv≥#1952（dev 17888d4）后冻结包可直接跑，不再要求字块缓存/--warm-cv")
 ap.add_argument("--guji", default=str(Path(sys.executable).with_name("guji")))
 a = ap.parse_args()
@@ -88,6 +101,9 @@ for b in bench["books"]:
     if a.group_pages:
         pages = _group_pages(shard, b["ws"], vol, a.group_pages)
         sel_pages[(b["ws"], str(vol))] = set(pages)
+    elif a.gold_pages:
+        pages = _gold_pages(shard, b["ws"], vol)
+        sel_pages[(b["ws"], str(vol))] = set(pages)
     cfg = {"name": f"{a.name}-{b['ws']}-{vol}", "books": [vol], "snapshot": str(snap), "from": bench["from"], "to": bench["to"],
            "pages": pages, "book_params": "keep", "match": "exact", "eval": bench["eval"],
            "variants": ({"P": {"params": json.loads(a.params_a)}, "Q": {"params": json.loads(a.params)}} if a.params_a else {"B": {"params": json.loads(a.params) if a.params else {}}})}
@@ -98,6 +114,8 @@ for b in bench["books"]:
         cmd += ["--only", "A"]
     elif a.params_a:
         cmd += ["--only", "P", "--only", "Q"]
+    elif a.b_only:
+        cmd += ["--only", "B"]
     if not a.no_warm_check and not (Path(env["GUJI_CACHE_DIR"]) / vol / "char_patch" / "_stamps.json").exists():
         if not a.warm_cv and not a.no_warm_check:
             raise SystemExit(f"{vol}：缓存里没有字块图。冻结包早于 11-25 切字拆步、缺 column_bands，现行代码再生不出字块；"
@@ -113,7 +131,7 @@ for b in bench["books"]:
     _t0 = _time.monotonic()
     subprocess.run(cmd, check=True, env={**env, "GUJI_WORKSPACE": str(ws)}, cwd=ws)
     _tick("exp_run", _t0)
-    for v, k in ((("P", "A"), ("Q", "B")) if a.params_a else (("A", "A"), ("B", "B")) if a.params else (("A", "A"),)):
+    for v, k in ((("P", "A"), ("Q", "B")) if a.params_a else (("B", "A"),) if (a.b_only and a.params) else (("A", "A"), ("B", "B")) if a.params else (("A", "A"),)):
         runs[k].append(f"{b['ws']}/{vol}={work / 'exp' / cfg['name'] / v / vol}")
 
 items = str(shard / "items.jsonl")
@@ -130,7 +148,7 @@ score = [sys.executable, str(here / "score.py"), "--items", items]
 outA = work / f"{a.name}-A.jsonl"
 subprocess.run(score + sum([["--run", r] for r in runs["A"]], []) + ["--out", str(outA)]
                + (["--against", a.against, "--flips", str(work / f"{a.name}-A-flips.tsv")] if a.against else []), check=True)
-if a.params:
+if a.params and not a.b_only:
     print("\n== 变体 B（A＋参数）对 A")
     subprocess.run(score + sum([["--run", r] for r in runs["B"]], []) + ["--out", str(work / f"{a.name}-B.jsonl"),
                    "--against", str(outA), "--flips", str(work / f"{a.name}-B-flips.tsv")], check=True)

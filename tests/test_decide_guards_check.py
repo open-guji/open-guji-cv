@@ -125,3 +125,24 @@ def test_known_exception_listed_apart_not_bad(tmp_path):
     only_known = tmp_path / "k.jsonl"
     only_known.write_text(cs.read_text(encoding="utf-8").splitlines()[0] + "\n", encoding="utf-8")
     assert G.check(a, cases=str(only_known))["pass"] is True
+
+
+def test_channel_audit_split_admit_and_review(tmp_path):
+    """放行抽查：送审格单看首选对率，放行通道按抽样通道报精度；放行点错带 known_exception 不算 bad。"""
+    a = tmp_path / "a"
+    _page(a, 1, [_rec("ws:03:1:1:1", "甲"), _rec("ws:03:1:1:2", "乙"), _rec("ws:03:1:1:3", "丙", admit=False),
+                 _rec("ws:03:1:1:4", "丁", admit=False), _rec("ws:03:1:1:5", "戊")])
+    cs = tmp_path / "c.jsonl"
+    rows = [
+        {"cell": "3:1:1:1", "category": "wrong_admit_audit", "channel": "rare_ref", "human": "甲", "expect": "x"},
+        {"cell": "3:1:1:2", "category": "audit_bad_char", "channel": "rare_ref", "written": "乙", "expect": "x", "known_exception": "待补"},
+        {"cell": "3:1:1:3", "category": "wrong_admit_audit", "channel": "送审(未放行)", "human": "丙", "expect": "x"},
+        {"cell": "3:1:1:4", "category": "audit_bad_char", "channel": "送审(未放行)", "written": "丁", "expect": "x"},
+        {"cell": "3:1:1:5", "category": "audit_bad_char", "channel": "iron", "written": "戊", "expect": "x"}]
+    cs.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in rows), encoding="utf-8")
+    r = G.check(a, cases=str(cs))
+    ca = r["channel_audit"]
+    assert ca["rare_ref"]["admit_n"] == 2 and ca["rare_ref"]["admit_wrong"] == 1 and ca["rare_ref"]["known"] == 1
+    assert ca["rare_ref"]["wrong_rate_upper95"] > 0.5
+    assert ca["送审(未放行)"]["n"] == 2 and ca["送审(未放行)"]["top1_ok"] == 1 and ca["送审(未放行)"]["wrong_rate_upper95"] is None
+    assert [x["cell"] for x in r["cases"]["bad"]] == ["3:1:1:5"] and len(r["cases"]["known"]) == 1

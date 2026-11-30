@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import logging
 import statistics
 
 import numpy as np
@@ -24,10 +25,14 @@ from ..seg.side_cut import side_cut_points
 from ..impl.keben.column_pair_merge import has_pair_merged
 from ..products.kinds.columns import PageWindows
 from ..products.kinds.gate import GateColumn, GateManifest
+from ..products.kinds.row_segment_gate import CellForeign
 from ..steps._colview import merged_windows
 from ..steps.column_geometry import TABLE_COLUMN_REJECT
+from .cell_foreign import foreign_ink, page_threshold, to_tl
 from .column_gate import COLUMN_GATE_SPEC
 from .row_segment_gate import ROW_SEGMENT_GATE_SPEC
+
+_log = logging.getLogger(__name__)
 
 
 
@@ -102,6 +107,10 @@ class CutGateParams(BaseModel):
     #: 那是双线里的细内线（墨 0.24），探针认不出，旧切点切在细线里侧反而对。`band` 仍是旧算法的值（`column_band.side_cut`
     #: 只多抹切点以外），本项照旧比 `band` 与探针。
     cut_inward_max_px: float = 10.0
+    #: `cut_too_inward` 的探针认双线版框（文武边）的细内线（2026-11-30，CV2；QTW 报全唐文 031–060 现包 154 列被拒、抽 20 列真错 0，
+    #: 几乎全是贴版框的第 1 列右侧、第 9 列左侧）：探针切点落在粗外框与细内线之间，实际切点在细内线里侧，被算成「靠里 30–40px」。
+    #: 开着时探针切点之后若紧跟一条窄墨脊（宽 ≤ 6% 列宽、整列高度上其后有全空的谷）就把探针挪到脊后再比。false＝旧行为。
+    cut_inward_inner_rule: bool = True
     cut_probe_margin: int = 60
     #: **写本书级旗档阈值**（2026-11-29，CV2，四期 P4；缺省全关，关时不进参数 dump、产物逐字节不变）。
     #: 写本笔画粘连多，`cut_touching`（R2s）／`cut_improvable`（R2）几乎每列都有：史記 cut-gate 310 列旗档误报 84.7%，
@@ -134,6 +143,20 @@ class CutGateParams(BaseModel):
     tall_cell_ratio: float = 0.0
     jiazhu_lone: bool = False
     split_pair_ratio: float = 0.0
+    #: **字框外来墨自检**（2026-11-30，CV2；Sheldon 定缺省开，只记旗不拦）：读 `char_index` 紧框与原图，逐格量框里
+    #: 带进的外来墨（`gates/cell_foreign.py`）。格级旗记在本列：`cell_foreign_ink`（邻字墨占框内墨 ≥ `foreign_nb_min`）、
+    #: `cell_frame_ink`（不在任何字框的墨——版框、界行、污渍——≥ `foreign_out_min`）、`cell_frame_line`（框上下沿有横线
+    #: 穿出框两边、框里连着 ≥ `frame_line_rows` 行）。阈值标定见 `cell_foreign` 模块头。`foreign_ink: false` 关（关时不进参数 dump）。
+    foreign_ink: bool = True
+    foreign_nb_min: float = 0.1
+    foreign_out_min: float = 0.03
+    frame_line_rows: int = 3
+    #: **高置信拦截档**（2026-11-30，CV0；Sheldon 定「高置信时拦下」）：邻字墨 nb ≥ `foreign_hold_nb` 的格在
+    #: `cells_foreign` 里记 `hold: true`，定字收尾（`char_decide`，`seed_admit_cell_state._foreign_hold_pass`）把这格（含已机器放行的）降回待审，doubt seg_defect（`pending_reason`＝seg_defect）、
+    #: 细分 bleed。0＝关（只记旗）。标定：人审 186 张里 nb≥0.3 史記 6/6、全唐文 4/4、脉经 2/5、朱楓林集 0/1，
+    #: 全册约 0.1% 格（ai-team domain/CV/A22/字框怀疑分-2026-11-30/）；脉经书层关。框线墨 out、横线 hl_rows 各书查准都
+    #: 不到 0.8，暂不拦。缺省值时不进参数 dump。
+    foreign_hold_nb: float = 0.3
 
 
     @model_serializer(mode="wrap")
@@ -151,6 +174,13 @@ class CutGateParams(BaseModel):
             if not self.judge_net:
                 d.pop("judge_net", None)
                 d.pop("judge_min", None)
+            if self.cut_inward_inner_rule:
+                d.pop("cut_inward_inner_rule", None)     # 缺省开：开着不进 dump（参数指纹同加参数前），写 false 才进
+            if self.foreign_hold_nb == 0.3:
+                d.pop("foreign_hold_nb", None)
+            if not self.foreign_ink:
+                for k in ("foreign_ink", "foreign_nb_min", "foreign_out_min", "frame_line_rows", "foreign_hold_nb"):
+                    d.pop(k, None)
         return d
 
 
@@ -160,11 +190,12 @@ class CutGateStep(Step):
         id="cut_gate", title="2 切字出口闸（列级质量＋格级判据）", version="1.0", unit="column",
         consumes=("column_geometry", "column_windows", "column_bands", "column_ends", "column_image", "column_raw", "cells",
                   "border_detect_gate_manifest"),
-        optional_consumes=("line_index",),
+        optional_consumes=("line_index", "char_index", "raw_page"),
         produces=("gate_manifest", "row_segment_gate_manifest"),
         params=CutGateParams,
         code_deps=("open_guji_cv.impl.keben.column_pair_merge", "open_guji_cv.gates.row_segment_gate", "open_guji_cv.seg.side_cut",
-                   "open_guji_cv.impl.keben.jiazhu_split", "open_guji_cv.steps._colview", "open_guji_cv.impl.keben.boundary_net"),
+                   "open_guji_cv.impl.keben.jiazhu_split", "open_guji_cv.steps._colview", "open_guji_cv.impl.keben.boundary_net",
+                   "open_guji_cv.gates.cell_foreign"),
         book_deps=("period_prior", "expected_cols", "chars_per_line"),
     )
 
@@ -285,6 +316,9 @@ class CutGateStep(Step):
                 pts = (side_cut_points(raw, c.border_top_in_column, c.border_bottom_in_column, p.ink_threshold,
                                        p.cut_probe_margin) if raw is not None else None)
                 if pts is not None:
+                    if p.cut_inward_inner_rule:
+                        pts = inner_rule_points(raw, pts, c.border_top_in_column, c.border_bottom_in_column,
+                                                p.ink_threshold, p.cut_probe_margin)
                     d_l, d_r = c.band[0] - pts[0], pts[1] - c.band[1]
                     if max(d_l, d_r) > p.cut_inward_max_px:
                         side = "左" if d_l >= d_r else "右"
@@ -340,7 +374,95 @@ class CutGateStep(Step):
                 except Exception:
                     return None
             book_flag_thresholds(out["row_segment_gate_manifest"], cells, p, col_img)
+        if p.foreign_ink:
+            if ctx.has_product("char_index", page):
+                foreign_flags(ctx, page, out["row_segment_gate_manifest"], cells, p)
+            else:
+                _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），字框外来墨旗不加", page)
         return out
+
+
+#: 细内线判据：脊的墨占比至少这么多才算线（网点图里细线是点状的，全唐文 053 p148c9 峰值 0.26）
+INNER_RULE_PEAK = 0.05
+#: 脊最宽占列宽这么多（再宽就是字了）；脊后要有这么多像素的全空谷（整列高度上所有字在同一 x 都留空，只有线后才会）
+INNER_RULE_W = 0.06
+INNER_RULE_GAP = 4
+#: 探针切点之后这么宽（列宽比例）以内找脊
+INNER_RULE_REACH = 0.2
+INNER_RULE_LOW = 0.01
+
+
+def inner_rule_points(raw, pts, top: float, bottom: float, ink_threshold: int = 128, row_margin: int = 60,
+                      inset: int = 2) -> tuple[int, int]:
+    """`side_cut_points` 的探针切点 → 认了细内线之后的探针切点（没有细内线的一侧原样返回）。
+
+    投影口径同探针（上下边框之间、各留 `row_margin` 行）。从探针切点往里：先是空的，然后一条窄脊（峰 ≥ `INNER_RULE_PEAK`、
+    宽 ≤ `INNER_RULE_W`×列宽），脊后连着 ≥ `INNER_RULE_GAP` 像素墨占比 ≤ `INNER_RULE_LOW` → 这是版框的细内线，切点挪到脊后。
+    """
+    h, w = raw.shape[:2]
+    y0, y1 = int(max(0, top)) + row_margin, int(min(h, bottom)) - row_margin
+    if y1 - y0 < 200:
+        return pts
+    prof = (raw[y0:y1] < ink_threshold).mean(axis=0)
+    out = []
+    for side, x in (("L", pts[0]), ("R", w - pts[1])):       # x：从该侧边缘数起的探针切点
+        q = prof if side == "L" else prof[::-1]
+        lim = min(len(q), x + int(INNER_RULE_REACH * w))
+        i = x
+        while i < lim and q[i] <= INNER_RULE_LOW:
+            i += 1
+        j = i
+        while j < lim and q[j] > INNER_RULE_LOW:
+            j += 1
+        ok = (i < lim and j < lim and j - i <= max(8, int(INNER_RULE_W * w)) and float(q[i:j].max()) >= INNER_RULE_PEAK
+              and j + INNER_RULE_GAP <= len(q) and float(q[j:j + INNER_RULE_GAP].max()) <= INNER_RULE_LOW)
+        out.append(j + inset if ok else x)
+    return out[0], w - out[1]
+
+
+def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
+    """字框外来墨自检（见 `CutGateParams.foreign_ink`）：就地给格级闸各列加旗，只加旗、不动拦。"""
+    try:
+        chars = ctx.product("char_index", page)
+        gray = ctx.raw_page(page)
+    except Exception:
+        return
+    if gray is None or getattr(gray, "ndim", 0) != 2:
+        return
+    W = gray.shape[1]
+    thr = page_threshold(gray)
+    periods = {cc.col: cc.period for cc in (cells.columns if cells is not None else [])}
+    found: dict[int, dict[str, list[str]]] = {}
+    per_cell: dict[int, list[CellForeign]] = {}
+    for col in chars.columns:
+        chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
+        boxes = [to_tl(c.bbox_page, W) for c in chs]
+        for i, c in enumerate(chs):
+            f = foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr)
+            tag = f"{c.slot}{c.sub or ''}"
+            hit = found.setdefault(col.col, {})
+            names = []
+            if f["nb"] >= p.foreign_nb_min:
+                hit.setdefault("cell_foreign_ink", []).append(f"{tag}（{f['nb']:.2f}）")
+                names.append("cell_foreign_ink")
+            if f["out"] >= p.foreign_out_min:
+                hit.setdefault("cell_frame_ink", []).append(f"{tag}（{f['out']:.2f}）")
+                names.append("cell_frame_ink")
+            if f["hl_rows"] >= p.frame_line_rows:
+                hit.setdefault("cell_frame_line", []).append(f"{tag}（{f['hl_rows']} 行）")
+                names.append("cell_frame_line")
+            if names:
+                per_cell.setdefault(col.col, []).append(CellForeign(
+                    slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
+                    bbox_page=[round(float(v), 1) for v in c.bbox_page],
+                    nb=round(f["nb"], 4), out=round(f["out"], 4), hl_rows=int(f["hl_rows"]), hits=names,
+                    hold=bool(p.foreign_hold_nb and f["nb"] >= p.foreign_hold_nb)))
+    desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
+            "cell_frame_line": "字框上下沿压进横框线"}
+    for rc in man.columns:
+        rc.cells_foreign = per_cell.get(rc.col, [])
+        for name, slots in (found.get(rc.col) or {}).items():
+            rc.flags.append(f"{name}：slot {'、'.join(slots[:8])}{' 等' if len(slots) > 8 else ''} {desc[name]}（flag 不算错）")
 
 
 def judge_min_score(net: str, img, content_x, cells, period: float):
@@ -460,6 +582,15 @@ CUT_GATE_SPEC = GateSpec(
         GateLevel(id="L4j", unit="column",
                   desc="字间界线判官给本列某条正文字间切线的分过低（书级开关，缺省关）——flag，不拦（写本上切线落进字内）",
                   name="cut_judge_low"),
+        GateLevel(id="L4f", unit="column",
+                  desc="字框里带进上下邻字的墨（缺省开）——flag，不拦（邻字长笔伸进矩形框、切偏）",
+                  name="cell_foreign_ink"),
+        GateLevel(id="L4o", unit="column",
+                  desc="字框里带进不属任何字的墨：版框、界行、污渍（缺省开）——flag，不拦",
+                  name="cell_frame_ink"),
+        GateLevel(id="L4h", unit="column",
+                  desc="字框上下沿压进穿出框两边的横框线（缺省开）——flag，不拦",
+                  name="cell_frame_line"),
     ),
 )
 attach_gate("cell_shrink", CUT_GATE_SPEC)

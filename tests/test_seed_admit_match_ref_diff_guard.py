@@ -33,9 +33,13 @@ def _run(tmp_path, monkeypatch, *, verdict: str, params: dict | None = None):
     return r
 
 
-def test_default_off_still_admits_diff(tmp_path, monkeypatch):
-    assert SeedAdmitParams().match_ref_diff_guard is False
-    r = _run(tmp_path, monkeypatch, verdict="diff")
+def test_default_on_blocks_diff():
+    assert SeedAdmitParams().match_ref_diff_guard is True      # 2026-11-30 起缺省开
+
+
+def test_explicit_off_still_admits_diff(tmp_path, monkeypatch):
+    """显式关：与改缺省前的缺省行为逐位相同。"""
+    r = _run(tmp_path, monkeypatch, verdict="diff", params={"match_ref_diff_guard": False})
     assert r.admit is True and r.channel == "match_ref" and r.char == "字"
 
 
@@ -53,6 +57,8 @@ def test_on_keeps_unsure(tmp_path, monkeypatch):
 
 def test_dump_and_lane_hard():
     from open_guji_cv.steps.seed_admit import _LANE_HARD
-    assert "match_ref_diff_guard" not in SeedAdmitParams().model_dump()      # 缺省关不进 dump，产物不过期
-    assert SeedAdmitParams(match_ref_diff_guard=True).model_dump()["match_ref_diff_guard"] is True
+    off = SeedAdmitParams(match_ref_diff_guard=False)
+    assert off.model_dump()["match_ref_diff_guard"] is False                      # 普通 dump 保留显式关，重建参数不回到新缺省
+    assert "match_ref_diff_guard" not in off.model_dump(context={"hash": True})   # 参数指纹仍按旧口径去键：写 false 的册指纹不变
+    assert SeedAdmitParams().model_dump(context={"hash": True})["match_ref_diff_guard"] is True
     assert "match_ref_diff" in _LANE_HARD
