@@ -3642,6 +3642,12 @@ ENTRIES: tuple[Equiv, ...] = (
           new='4aec801e3c2f8910427c6d497d5a96dcf0e5155f1919748569829e9ce90bcb65',
           old='fe93efc675386ed4fb74ecc92dd19be6f9d2949c07c342ad741b4bf1ddde5765',
           evidence=_BNET_SWAP_1130),
+    # ink_trim 扁条字不收短边 flat_ratio、宽高按收掉像素减（CV2 11-30，MBJ 报「一」被 seg_box_check 当框线；缺省 None 不调）
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="502da8dabec285c86f2aa1728f7845ae13345af0cd2cd89dfc8c3eb4a4f33513",
+          old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
+          evidence="cell_shrink.ink_trim 加 flat_ratio、改宽高算法（开关缺省 None，_trim_ink 不调）：史記 42 册 cut-bench 32 页、汉书 02 册 12 页、26 册 15 页"
+                   "上与 dev d1d5ed7 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）"),
 )
 
 

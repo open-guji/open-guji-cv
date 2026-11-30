@@ -95,6 +95,10 @@ class InkTrimParams(BaseModel):
     stroke_aspect: float = 2.0
     """长轴（像素二阶矩 4σ）≥ `stroke_len` 像素、长短轴比 ≥ `stroke_aspect` 的小块是断开的笔画尖（汉书细笔二值化后断成段：「人」撇尾、「音」长横头、「與」左短横），
     不当墨点。墨点是圆的、短的。字身之上、横向居中（中间 60%）的点也不当墨点（白、主、言的頭點）。"""
+    flat_ratio: float = 0.25
+    """扁条字不收短边：墨的高宽比 < 此值（「一」）上下不收、宽高比 < 此值（「丨」）左右不收，照旧留 TIGHT_MARGIN。
+    贴墨后「一」高只剩 12px 左右，低于 4c 字框几何闸 `seg_box_check` frame_line 的 0.12 格高，被当成框线残段退回待审
+    （朱楓林集 1 册 5 格，MBJ 11-30 报）。0＝不护。"""
 
 
 def ink_trim_box(ink: np.ndarray, p: InkTrimParams) -> tuple[int, int, int, int]:
@@ -138,7 +142,14 @@ def ink_trim_box(ink: np.ndarray, p: InkTrimParams) -> tuple[int, int, int, int]
                 gap = gaps(keep)
     # 墨点原是最外的墨的那几边（去掉后空白变宽）整段收；其余边最多 max_px
     lim = [gap[i] if gap[i] > g0[i] else p.max_px for i in range(4)]
-    return tuple(max(0, min(lim[i], gap[i] - p.keep_px)) for i in range(4))  # type: ignore[return-value]
+    out = [max(0, min(lim[i], gap[i] - p.keep_px)) for i in range(4)]
+    if p.flat_ratio > 0:
+        ih, iw = h - gap[1] - gap[3], w - gap[0] - gap[2]   # 去墨点后的墨外接框
+        if ih < p.flat_ratio * iw:
+            out[1] = out[3] = 0
+        if iw < p.flat_ratio * ih:
+            out[0] = out[2] = 0
+    return tuple(out)  # type: ignore[return-value]
 
 
 def _trim_ink(ctx: RunContext, page: int, cols: list, p: InkTrimParams) -> None:
@@ -161,7 +172,8 @@ def _trim_ink(ctx: RunContext, page: int, cols: list, p: InkTrimParams) -> None:
                 continue
             nb = (x0 + dr, y0 + dt, x1 - dl, y1 - db)          # 原图左边收 dl ＝ 右上坐标 x1 减 dl
             r.bbox_page = tuple(round(float(v), 2) for v in nb)
-            r.width, r.height = float(nb[2] - nb[0]), float(nb[3] - nb[1])
+            # 宽高是列图口径（拉直后），不等于页上外接框的差；按收掉的像素减，免得斜列的格被算高（seg_box_check tall）
+            r.width, r.height = max(1.0, float(r.width) - dl - dr), max(1.0, float(r.height) - dt - db)
 
 
 #: 骑线字（row_segment `straddle_merge` 打的格旗）：`straddle:<左列>:<左格>` 记在右列（先读的那列）那一格上，

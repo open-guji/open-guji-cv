@@ -71,3 +71,13 @@ def test_top_center_dot_kept_corner_dot_dropped():
     ink[5:8, 19:22] = False
     ink[5:8, 34:37] = True                      # 右上角的墨点：去掉，上边整段收到字身
     assert ink_trim_box(ink, InkTrimParams(keep_px=0))[1] == 20
+
+
+def test_flat_glyph_keeps_short_side_margin():
+    ink = _box(16, 100)
+    ink[2:14, 2:98] = True                      # 「一」：墨高 12、宽 96
+    assert ink_trim_box(ink, InkTrimParams(keep_px=0)) == (2, 0, 2, 0)          # 上下不收，免得高低于 seg_box_check 框线阈
+    assert ink_trim_box(ink, InkTrimParams(keep_px=0, flat_ratio=0)) == (2, 2, 2, 2)
+    tall = _box(100, 16)
+    tall[2:98, 2:14] = True                     # 「丨」：左右不收
+    assert ink_trim_box(tall, InkTrimParams(keep_px=0)) == (0, 2, 0, 2)
