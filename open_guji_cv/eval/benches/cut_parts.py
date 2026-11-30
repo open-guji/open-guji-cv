@@ -23,7 +23,7 @@ from pathlib import Path
 
 from .. import cut_frame as CF
 from .. import cut_ink as CI
-from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
+from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register, gold_rows
 from . import cut as C
 
 STEPS = ("column_warp", "column_band", "column_end", "row_segment", "cell_shrink")
@@ -86,7 +86,7 @@ register(BenchSpec(
 def _frame_score(bench_id: str, shard: str, junk_tol: float | None):
     def score(ctx: BenchCtx, pred: Path) -> BenchResult:
         root = _products(pred)
-        rows = [r for r in _shard(Path(ctx.res["gold"]), shard) if r.get("tight") and str(r["vol"]) in ctx.vols]
+        rows = gold_rows(ctx, [r for r in _shard(Path(ctx.res["gold"]), shard) if r.get("tight")])
         r = CF.score(rows, CF.load_pred(root), 2.0, junk_tol, CF.load_cells(root))
         a = r["groups"].get("all") or {"cells": 0, "iou_ok": 0, "cut": 0, "junk": 0, "missing": 0, "misaligned": 0, "iou_sum": 0.0}
         n = a["cells"] or 1
@@ -122,7 +122,7 @@ register(BenchSpec(
 
 # ---------------------------------------------------------------- 2b 字带
 def _band_score(ctx: BenchCtx, pred: Path) -> BenchResult:
-    rows = [r for r in _shard(Path(ctx.res["gold"]), "band-ink") if str(r["vol"]) in ctx.vols]
+    rows = gold_rows(ctx, _shard(Path(ctx.res["gold"]), "band-ink"))
     r = CI.band_score(rows, _products(pred))
     a = r["groups"].get("all") or {"cols": 0, "cells": 0, "erase": 0, "erase_cols": 0, "missing": 0, "margin_px": {}}
     m = {"erase": a["erase"], "erase_cols": a["erase_cols"], "missing": a["missing"], "cells": a["cells"], "cols": a["cols"],
@@ -221,7 +221,7 @@ def _lattice_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     short = Path(ctx.res["gold"]).name
     split = _lattice_split(ctx)
     S = _lattice_mod(ds)
-    items = [r for r in _lattice_items(ds, short, split) if str(r["vol"]) in ctx.vols]
+    items = gold_rows(ctx, _lattice_items(ds, short, split))
     miss = sorted({f'{r["vol"]}:{r["page"]}' for r in items
                    if not (_products(pred) / str(r["vol"]) / "row_segment" / f'p{int(r["page"]):04d}.json').exists()})
     if miss:          # 切字整页失败（如缺 torch）时少打的列不能当没这些列，否则出个 n=2 的「ok」（2026-11-29 实遇）

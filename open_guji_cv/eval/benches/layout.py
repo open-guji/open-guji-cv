@@ -23,7 +23,7 @@ from .. import layout_bench as lb
 from .. import layout_metrics as lm
 from .. import seal_bench as sb
 from .. import survey_bench as vb
-from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
+from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register, vol_fn
 
 #: 书 id（工作区 id）→ 金标册别名前缀
 PREFIX = {"siku-zongmu": "vol", "988g3f0wsu": "sj", "995ejelvk0": "qtw", "99k3i35yww": "mj", "988g89tszv": "hs"}
@@ -44,7 +44,8 @@ def _read(gold: Path) -> list[dict]:
     return [json.loads(l) for l in Path(gold).read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
-def _items(gold, book: str, vols=None, human_only: bool = False) -> list[dict]:
+def _items(gold, book: str, vols=None, human_only: bool = False, vmap=None) -> list[dict]:
+    """金标条目。`vmap`（`BenchCtx.vol_of_gold`）给了就按它认册，册名换成 ctx.vols 的写法（返回副本）；不给按 `vols` 字面过滤（plan 用）。"""
     pre = PREFIX.get(book)
     out = []
     for it in _read(gold):
@@ -53,15 +54,22 @@ def _items(gold, book: str, vols=None, human_only: bool = False) -> list[dict]:
             continue
         if human_only and it.get("label_origin", "human") != "human":
             continue
-        if vols and vol_of(a["book"]) not in vols:
+        if vmap is not None:
+            v0 = vol_of(a["book"])
+            nv = vmap(v0)
+            if nv is None:
+                continue
+            if nv != v0:                                   # 册改过名（殿本 vol01→01）：金标不改，这里换成现行册名
+                it = {**it, "anchor": {**a, "book": nv}}
+        elif vols and vol_of(a["book"]) not in vols:
             continue
         out.append(it)
     return out
 
 
-def _plan(gold: Path, book: str, vols: list, human_only: bool = False) -> dict:
+def _plan(gold: Path, book: str, vols: list, human_only: bool = False, vmap=None) -> dict:
     out: dict[str, set] = {}
-    for it in _items(gold, book, vols, human_only):
+    for it in _items(gold, book, vols, human_only, vmap):
         out.setdefault(vol_of(it["anchor"]["book"]), set()).add(int(it["anchor"]["page"]))
     return {v: sorted(p) for v, p in out.items()}
 
@@ -102,14 +110,14 @@ def _run_layout(ctx: BenchCtx, plan: dict) -> Path:
 # ───────────────────────── layout（1b）─────────────────────────
 
 def run_layout(ctx: BenchCtx) -> Path:
-    return _run_layout(ctx, _plan(Path(ctx.res["gold"]), ctx.book, ctx.vols))
+    return _run_layout(ctx, _plan(Path(ctx.res["gold"]), ctx.book, ctx.vols, vmap=vol_fn(ctx)))
 
 
 def score_layout(ctx: BenchCtx, pred: Path) -> BenchResult:
     products = pred / "products"
     per, items, missing = [], [], []
     blank_skips, real_wrong_skips = [], []
-    for it in _items(ctx.res["gold"], ctx.book, ctx.vols):
+    for it in _items(ctx.res["gold"], ctx.book, ctx.vols, vmap=vol_fn(ctx)):
         a = it["anchor"]
         key = f"{a['book']}:{a['page']}"
         d = lb.pred_doc(products, vol_of(a["book"]), int(a["page"]))
@@ -159,7 +167,7 @@ def run_survey(ctx: BenchCtx) -> Path:
 
 
 def score_survey(ctx: BenchCtx, pred: Path) -> BenchResult:
-    its = _items(ctx.res["gold"], ctx.book, ctx.vols)
+    its = _items(ctx.res["gold"], ctx.book, ctx.vols, vmap=vol_fn(ctx))
     rep = vb.run(its)
     flips = set(rep["flips"])
     items = [{"id": r["key"], "ok": r["gold_odd"] == r["pred_odd"] and r["gold_kind"] == r["pred_kind"],
@@ -179,12 +187,12 @@ def score_survey(ctx: BenchCtx, pred: Path) -> BenchResult:
 # ───────────────────────── seal-box（1c）─────────────────────────
 
 def run_seal(ctx: BenchCtx) -> Path:
-    return _run_layout(ctx, _plan(Path(ctx.res["gold"]), ctx.book, ctx.vols, human_only=True))
+    return _run_layout(ctx, _plan(Path(ctx.res["gold"]), ctx.book, ctx.vols, human_only=True, vmap=vol_fn(ctx)))
 
 
 def score_seal(ctx: BenchCtx, pred: Path) -> BenchResult:
     thr = float(ctx.args.get("iou", 0.5))
-    its = _items(ctx.res["gold"], ctx.book, ctx.vols, human_only=True)
+    its = _items(ctx.res["gold"], ctx.book, ctx.vols, human_only=True, vmap=vol_fn(ctx))
     rep = sb.run(pred / "products", [dict(i, anchor={"book": vol_of(i["anchor"]["book"]), "page": i["anchor"]["page"]})
                                      for i in its], thr)
     s = rep["summary"].get("全部") or {}
