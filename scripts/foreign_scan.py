@@ -1,0 +1,128 @@
+"""离线扫描字框外来墨（`gates/cell_foreign.py`），不跑 Step、不写产物、不动指纹。
+
+给已出 v0.1、按规矩不重跑的册用（CV0 2026-11-30，Sheldon 定）：读本机已有的 `cell_shrink` 产物（`char_index` 紧框）与原图，
+逐格算 nb（带进邻字墨）／out（带进版框、界行、污渍）／hl_rows（压进的横线行数），过任一「记旗」阈值的格写一行 TSV，
+另标出是否过「高置信」档（`--hold-*`，缺省同 cut_gate `foreign_hold_nb`）。有 `char_decide`（或旧名 `seed_admit`）产物时
+顺带写机器字与是否已放行，方便按书研究。
+
+用法::
+
+    python scripts/foreign_scan.py -w <工作区> --book <册> [--pages 1-50] [--products <产物根>] --out <册>.foreign.tsv
+
+产物根缺省 `<工作区>/products`。原图按 `RunContext.raw_page`（读序空间，横排书已转好），与 cut_gate 同口径。
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+FIELDS = ("book", "page", "col", "slot", "sub", "id", "char", "admit", "kind", "nb", "out", "hl_rows", "hold", "why")
+
+
+def _layer(path: Path, key: str) -> dict | None:
+    if not path.exists():
+        return None
+    d = json.loads(path.read_text(encoding="utf-8"))
+    return d.get(key, d) if isinstance(d, dict) else None
+
+
+def _decide(root: Path, name: str) -> dict:
+    for step, key in (("char_decide", "char_decide"), ("seed_admit", "seed_admit")):
+        d = _layer(root / step / name, key)
+        if d:
+            return {c["id"]: c for col in d.get("columns") or [] for c in col.get("chars") or []}
+    return {}
+
+
+def scan_page(gray, char_index: dict, periods: dict, thr: int) -> list[dict]:
+    """一页 → 每个正文字格的分数（不筛）。`char_index` 是 json 字典（PageChars 口径）。"""
+    from open_guji_cv.gates.cell_foreign import foreign_ink, to_tl
+    W = gray.shape[1]
+    out = []
+    for col in char_index.get("columns") or []:
+        chs = [c for c in col.get("chars") or [] if c.get("cell_type") == "char" and c.get("bbox_page")]
+        boxes = [to_tl(c["bbox_page"], W) for c in chs]
+        for i, c in enumerate(chs):
+            f = foreign_ink(gray, boxes[i], boxes, i, periods.get(col["col"]), thr)
+            out.append({"col": col["col"], "slot": c["slot"], "sub": c.get("sub") or "", "id": c["id"],
+                        "kind": c.get("step3_kind") or "", **f})
+    return out
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("-w", "--workspace", required=True)
+    ap.add_argument("--book", required=True)
+    ap.add_argument("--products", default=None)
+    ap.add_argument("--pages", default="")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--nb-min", type=float, default=0.1)
+    ap.add_argument("--out-min", type=float, default=0.03)
+    ap.add_argument("--hl-min", type=int, default=3)
+    ap.add_argument("--hold-nb", type=float, default=0.3, help="高置信档：nb ≥ 它（同 cut_gate.foreign_hold_nb）")
+    ap.add_argument("--hold-out", type=float, default=0.0, help="高置信档：out ≥ 它（0＝不算）")
+    ap.add_argument("--hold-hl", type=int, default=0, help="高置信档：hl_rows ≥ 它（0＝不算）")
+    ap.add_argument("--all", action="store_true", help="每格都写（定阈值用），缺省只写过记旗阈值的")
+    a = ap.parse_args(argv)
+    os.environ.setdefault("GUJI_WORKSPACE", a.workspace)
+    prod = Path(a.products or Path(a.workspace) / "products")
+    os.chdir(a.workspace)
+    from open_guji_cv.core.book import _expand_pages, load_book
+    from open_guji_cv.core.step import RunContext
+    from open_guji_cv.gates.cell_foreign import page_threshold
+    from open_guji_cv.products import kinds as _k  # noqa: F401
+    from open_guji_cv.products.cache import ImageCache
+    from open_guji_cv.products.store import ProductStore
+
+    root = prod / a.book
+    pages = set(_expand_pages(a.pages)) if a.pages else None
+    ctx = RunContext(load_book(a.book), ProductStore(), ImageCache(), log=lambda s: None)
+    ctx.step_id = "cut_gate"
+    n_cell = n_row = n_hold = 0
+    t0 = time.perf_counter()
+    with open(a.out, "w", encoding="utf-8", newline="") as fo:
+        w = csv.DictWriter(fo, FIELDS, delimiter="\t", extrasaction="ignore")
+        w.writeheader()
+        for f in sorted((root / "cell_shrink").glob("p*.json")):
+            page = int(f.stem[1:])
+            if pages is not None and page not in pages:
+                continue
+            ci = _layer(f, "char_index")
+            if not ci:
+                continue
+            try:
+                gray = ctx.raw_page(page)
+            except Exception as e:  # noqa: BLE001
+                print(f"p{page}: 原图取不到（{e}），跳过", file=sys.stderr)
+                continue
+            if gray is None or getattr(gray, "ndim", 0) != 2:
+                continue
+            rs = _layer(root / "row_segment" / f.name, "cells") or {}
+            periods = {c["col"]: c.get("period") for c in rs.get("columns") or []}
+            dec = _decide(root, f.name)
+            for r in scan_page(gray, ci, periods, page_threshold(gray)):
+                n_cell += 1
+                why = [k for k, ok in (("nb", r["nb"] >= a.nb_min), ("out", r["out"] >= a.out_min),
+                                       ("hl", r["hl_rows"] >= a.hl_min)) if ok]
+                hold = ((a.hold_nb and r["nb"] >= a.hold_nb) or (a.hold_out and r["out"] >= a.hold_out)
+                        or (a.hold_hl and r["hl_rows"] >= a.hold_hl))
+                if not (why or a.all):
+                    continue
+                d = dec.get(r["id"]) or {}
+                n_row += 1
+                n_hold += hold
+                w.writerow({**r, "book": a.book, "page": page, "char": d.get("char") or "",
+                            "admit": "" if not d else int(bool(d.get("admit"))),
+                            "nb": f"{r['nb']:.3f}", "out": f"{r['out']:.3f}", "hold": int(hold), "why": ",".join(why)})
+    dt = time.perf_counter() - t0
+    print(f"{a.book}: {n_cell} 格，旗 {n_row}（{n_row / max(1, n_cell):.2%}），高置信 {n_hold}；{dt:.0f}s", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
