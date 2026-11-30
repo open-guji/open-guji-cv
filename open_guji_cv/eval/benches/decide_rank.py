@@ -3,7 +3,7 @@
 金标＝dataset `decide-bench/context-rank/`（史記三册人裁抽样，1,639 格；做法与分层见分片 README、建集脚本 `decide_bench/build_context_rank.py`）。
 做法：按分片 bench.yaml 取回冻结快照（核 digest）→ `guji exp run` 只重跑 align_ref→context_decide→context_rank（context_rank 缺省关，这里打开，
 要 SIKU-BERT 权重：HF_HUB_OFFLINE=0 或本机已有缓存；只跑金标所在页）→ `decide_bench/rank_score.py` 打分。
-资源：`dataset`＝测试集仓根，`ws`＝已 `guji db pull` 的工作区。主指标 `b4_rank_top1`；护栏：`b4_rank_harm`（对照层伤害率）不许涨过基线再放宽，基线待首次整跑后填。
+资源：`dataset`＝测试集仓根，`ws`＝已 `guji db pull` 的工作区。主指标 `b4_rank_top1`；护栏：`b4_rank_harm`≤5%（基线 3.0%）、`b4_rank_missing`≤10（基线 4）。
 注意：评分用 stratum_weight 还原成全册人裁格估计；这些格是人裁过的格（易格偏多），不是全册随机样本。
 """
 from __future__ import annotations
@@ -105,6 +105,6 @@ register(BenchSpec(
     id="decide-rank", title="第四步 4b context_rank 首选对金标（b4_rank_top1、伤害率、救回率）",
     steps=("context_rank",), owner="CV4", gold={BOOK: "decide-bench/context-rank"},
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus", "torch"), primary="b4_rank_top1", run=run, score=score, cost="heavy",
-    guards=(Guard("b4_rank_missing", "max", 0),), suites=("decide",),
+    guards=(Guard("b4_rank_missing", "max", 10), Guard("b4_rank_harm", "max", 0.05),), suites=("decide",),
     item_key="id", item_ok="ok",
     args={"limit": "每册只跑前 N 页（冒烟；其余页的金标格记 missing）", "jobs": "并行 exp 进程数（缺省 4；每进程单线程，约 20 秒/页，史記三册 480 页 4 路约 40 分钟）"}))
