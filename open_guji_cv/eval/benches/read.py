@@ -891,12 +891,25 @@ TRAITS_FEC = "char-segmentation/frame-end-crop"
 TRAITS_THR = 0.5                                         # 原始分 0.5≈现行判法门槛（不是概率）
 #: 待审卡上人裁的非字状态 → 3d 哪个键该亮（`seg` 切坏→cut；插图／非字／残损→blank）
 TRAITS_CARD = {"seg": "cut", "figure": "blank", "notchar": "blank", "damaged": "blank"}
+#: dataset 3d 人裁金标（Sheldon 11-29，每键一个子目录，v1.1 起带冻结字块图）
+TRAITS_GOLD = "cell-traits/gold"
+#: A/B 可调的判法参数（`--params '{"residue_touch": true}'`，也认 `{"cell_traits": {...}}`）
+TRAITS_PARAMS = ("residue_touch",)
 
 
-def _traits_score(patch, end=None, ref=None):
+def _traits_params(ctx: BenchCtx) -> dict:
+    p = dict(ctx.params or {})
+    p = dict(p.get("cell_traits") or p)
+    bad = set(p) - set(TRAITS_PARAMS)
+    if bad:
+        raise ValueError(f"read-3d-traits 不认的参数：{sorted(bad)}（只认 {TRAITS_PARAMS}）")
+    return p
+
+
+def _traits_score(patch, end=None, ref=None, residue_touch=False):
     from ...clustering import cell_traits as T
-    sh = T.patch_shape(patch)
-    s, _ev = T.score_cell(patch, sh, end=end, ref=ref, period=1.0 if ref else 0.0)
+    sh = T.patch_shape(patch, residue_touch)
+    s, _ev = T.score_cell(patch, sh, end=end, ref=ref, period=1.0 if ref else 0.0, residue_touch=residue_touch)
     return s, sh
 
 
@@ -905,12 +918,16 @@ def traits_run(ctx: BenchCtx) -> Path:
     - 殿本 `frame-end-crop`（列端字块，Sheldon 11-04/05 看图单点：干净／带框／切笔）：border 用 img 口径（只看图），
       cut 用 ref 口径（尺子给的全册同字墨高比当参照；产线只取本页参照，偏乐观）；
     - 三书 `char-candidates` 乙层（发过待审卡、之后有人裁的格，卡上那张单格图）：人裁「切坏」→ cut、「插图／非字／残损」
-      → blank，人裁是字的格当负例。只看图（没有切线穿墨、同字参照、格高），cut 在这一路基本量不出，照实报。"""
+      → blank，人裁是字的格当负例。只看图（没有切线穿墨、同字参照、格高），cut 在这一路基本量不出，照实报；
+    - `cell-traits/gold`（史記、殿本，Sheldon 11-29 逐键看图点是／否）：冻结字块图只看图，量各键 ≥0.5 的检出／误报
+      （stain 靠整页墨点密度与印框，只看图量不出，不报）。"""
     import cv2
 
     from ...utils.image_io import imread
     ds = Path(ctx.res.get("dataset") or Path(ctx.res["gold"]).parents[1])
     lim = int(ctx.args.get("limit", 0) or 0)
+    tp = _traits_params(ctx)
+    rt = bool(tp.get("residue_touch"))
     rows: list[dict] = []
     fec = ds / TRAITS_FEC
     if FINAL_ITEM_BOOK.get(ctx.book) == SIKU and (fec / "items.jsonl").is_file():
@@ -923,10 +940,10 @@ def traits_run(ctx: BenchCtx) -> Path:
                 g = imread(str(fec / c["file"]), cv2.IMREAD_GRAYSCALE)
                 if g is None:
                     continue
-                s_img, sh = _traits_score(g, end=end)
+                s_img, sh = _traits_score(g, end=end, residue_touch=rt)
                 ratio = it["input"].get(f"ratio_{ver}")
                 ref = (sh["h"] / ratio, 0.0, 5, 0.0) if ratio and sh["h"] else None
-                s_ref = _traits_score(g, end=end, ref=ref)[0] if ref else None
+                s_ref = _traits_score(g, end=end, ref=ref, residue_touch=rt)[0] if ref else None
                 rows.append({"id": f"F:{it['id']}:{ver}", "set": "fec", "label": lab, "img": s_img, "ref": s_ref})
     cc = ds / FINAL_GOLD
     bk = FINAL_ITEM_BOOK.get(ctx.book, ctx.book)
@@ -941,7 +958,22 @@ def traits_run(ctx: BenchCtx) -> Path:
             g = imread(str(ds / r["crop"]["path"]), cv2.IMREAD_GRAYSCALE)
             if g is None:
                 continue
-            rows.append({"id": f"K:{r['id']}", "set": "card", "label": st, "img": _traits_score(g)[0], "ref": None})
+            rows.append({"id": f"K:{r['id']}", "set": "card", "label": st, "img": _traits_score(g, residue_touch=rt)[0], "ref": None})
+    tg = ds / TRAITS_GOLD
+    for key in ("border", "residue", "cut", "merged", "blank"):
+        f = tg / key / "items.jsonl"
+        if not f.is_file():
+            continue
+        for r in _read_jsonl(f):
+            if r["book"] != bk or r.get("label") is None or not r.get("crop"):
+                continue
+            g = imread(str(tg / key / r["crop"]["path"]), cv2.IMREAD_GRAYSCALE)
+            if g is None:
+                continue
+            sc, sh = _traits_score(g, residue_touch=rt)
+            rows.append({"id": f"G:{key}:{r['book']}:{r['cell']}", "set": "gold", "key": key, "label": bool(r["label"]),
+                         "img": sc, "ref": None, "w": float(r.get("stratum_weight") or 1.0), "seen_as": r.get("seen_as"),
+                         "speck": sh.get("speck")})
     if not rows:
         raise LookupError("no_gold")
     out = Path(ctx.work) / "traits.json"
@@ -983,13 +1015,26 @@ def traits_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     for x in k:
         key = TRAITS_CARD.get(x["label"])
         items.append({"id": x["id"], "ok": (x["img"][key] >= t) if key else max(x["img"].values()) < t, "label": x["label"]})
+    gd = [x for x in rows if x["set"] == "gold"]
+    for key in sorted({x["key"] for x in gd}):
+        xs = [x for x in gd if x["key"] == key]
+        pos, neg = [x for x in xs if x["label"]], [x for x in xs if not x["label"]]
+        hit = [x for x in xs if x["img"][key] >= t]
+        m[f"金标·{key} n"] = len(xs)
+        m[f"金标·{key} 检出"] = rate(pos, lambda x, key=key: x["img"][key] >= t)
+        m[f"金标·{key} 误报"] = rate(neg, lambda x, key=key: x["img"][key] >= t)
+        m[f"金标·{key} 亮格"] = len(hit)
+        if key == "residue":                             # 看图复核为污点的格（seen_as，CV3 非人裁）亮了几格
+            m["金标·residue 亮格中污点"] = sum(1 for x in hit if x.get("seen_as") == "stain")
+        for x in xs:
+            items.append({"id": x["id"], "ok": (x["img"][key] >= t) == x["label"], "label": f"{key}:{x['label']}"})
     return BenchResult("read-3d-traits", ctx.book, ctx.vols, m, "卡·误报率", items=items, n=len(items))
 
 
 register(BenchSpec(
     id="read-3d-traits", title="3d 其他特征 cell_traits（最小测试集：殿本列端尺子＋三书待审卡人裁非字格；原始分 ≥0.5 的检出／误报）",
     steps=("cell_traits",), owner="CV3", gold={SIKU: TRAITS_FEC, "siku-zongmu": TRAITS_FEC, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
-    gold_extra=(FINAL_GOLD, *FINAL_CROPS), needs=("gold",), primary="卡·误报率", run=traits_run, score=traits_score, mode="run",
+    gold_extra=(FINAL_GOLD, *FINAL_CROPS, TRAITS_GOLD), needs=("gold",), primary="卡·误报率", run=traits_run, score=traits_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
     args={"limit": "待审卡那一路只取前 N 张（冒烟）"}))
 

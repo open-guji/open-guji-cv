@@ -495,3 +495,109 @@ def adopt_run_tails(runs: dict[int, float], patches: dict[int, np.ndarray],
             runs[t] = float(runs[e])
             tail_a.add(t)
     return runs, tail_a
+
+
+# ── 左右结构大字被当成并排两小字（`row_segment.jiazhu_pair_check`，2026-11-30 CV2，脉经第 2 册）──
+# 左右结构的正文大字（鹹、指、刺、脉＝月＋永）中缝干净，`gap_center` 量得出缝、`link_runs`／段端收编把它收进雙行小注段，
+# 一个大字被劈成 a/b 两个半字。并排两小字和左右结构大字的分别：小字两半各是一个**独立的字**，上下有字距白带或不满格高；
+# 大字的两半是同一个字的偏旁，各自从格顶通到格底、中段没有横向白带。只看格图块分不开的（小字「脉｜明」左窄、
+# 每半上下两字粘连）由调用方再按段上下文挑（见 `whole_char_cells`）。书级开关，缺省关。
+PAIR_FULL_H = 0.92     # 两半自家墨高都≥格高这么多＝整字（鹹、指、刺）
+PAIR_TALL_H = 0.82     # 两半都≥这么多、且左半窄（缝在墨宽 PAIR_NARROW_L 以左）＝窄偏旁整字（脉＝月＋永）
+PAIR_NARROW_L = 0.38
+PAIR_BAND = 0.05       # 半内中段（格高 20%–80%）横向白带≥格高这么多＝上下两个小字
+PAIR_EDGE_CC_H = 0.25  # 碰格顶／格底、高不到格高这么多的连通块＝邻格探进来的笔画，不算
+PAIR_SEAM_LO, PAIR_SEAM_HI = 0.30, 0.70
+
+
+def _own_rows(b: np.ndarray, h: int) -> np.ndarray:
+    n, lab, st, _ = cv2.connectedComponentsWithStats(b.astype(np.uint8), connectivity=8)
+    keep = np.zeros(n, bool)
+    for i in range(1, n):
+        y, hh = st[i, cv2.CC_STAT_TOP], st[i, cv2.CC_STAT_HEIGHT]
+        if st[i, cv2.CC_STAT_AREA] < 4:
+            continue
+        if (y == 0 or y + hh >= h) and hh < PAIR_EDGE_CC_H * h:
+            continue
+        keep[i] = True
+    return np.flatnonzero(keep[lab].any(1))
+
+
+def pair_geometry(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> dict | None:
+    """格图块按墨最少的竖线分两半，量两半各自的「自家墨」高（÷格高）、中段最宽横白带（÷格高）、缝在墨宽里的位置。
+    量不出（太矮、没墨、有一半没自家墨）返回 None。"""
+    b = patch < ink_threshold
+    h, w = b.shape
+    xp = b.sum(0)
+    ink = np.flatnonzero(xp > 1)
+    if h < 10 or ink.size < 5:
+        return None
+    L, R = int(ink[0]), int(ink[-1])
+    lo, hi = L + int(PAIR_SEAM_LO * (R - L)), L + int(PAIR_SEAM_HI * (R - L)) + 1
+    s = lo + int(np.argmin(xp[lo:hi]))
+    hs, bands = [], []
+    for half in (b[:, :max(1, s - 2)], b[:, s + 2:]):
+        r = _own_rows(half, h)
+        if r.size == 0:
+            return None
+        mid = r[(r >= 0.2 * h) & (r <= 0.8 * h)]
+        rr = np.concatenate([[max(r[0], int(0.2 * h))], mid, [min(r[-1], int(0.8 * h))]])
+        bands.append(float(max(0, np.diff(rr).max() - 1)) / h)
+        hs.append(float(r[-1] - r[0]) / h)
+    return {"h_min": min(hs), "band_max": max(bands), "seam": (s - L) / max(1, R - L)}
+
+
+def pair_is_whole_char(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> bool:
+    """这一格的「两半」是不是一个左右结构的整字（True＝整字，不该拆）。"""
+    g = pair_geometry(patch, ink_threshold)
+    if g is None or g["band_max"] >= PAIR_BAND:
+        return False
+    if g["h_min"] >= PAIR_FULL_H:
+        return True
+    return g["h_min"] >= PAIR_TALL_H and g["seam"] <= PAIR_NARROW_L
+
+
+PAIR_SW_MIN = 0.81     # 候选格笔画宽÷本列正文大字笔画宽中位 低于这么多＝小字（脉经第 2 册：小字「脉｜明」0.58、「別｜撰」0.49、
+                       # 每半上下两字粘连 0.57–0.79；大字 0.83–1.14）
+PAIR_SW_MIN_N = 3      # 本列可比的正文大字格少于这么多就不摘（量不准宁可不动）
+PAIR_SW_MIN_INK = 300  # 拿来比的正文格总墨下限（px），滤掉碎点、小「一」
+
+
+def stroke_width(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> float | None:
+    """笔画平均宽（px）≈ 2×墨面积÷轮廓周长（细长笔画周长≈两倍笔画长）。墨太少返回 None。"""
+    b = (patch < ink_threshold).astype(np.uint8)
+    a = int(b.sum())
+    if a < 50:
+        return None
+    cs, _ = cv2.findContours(b, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+    per = sum(cv2.arcLength(c, True) for c in cs)
+    return 2.0 * a / max(per, 1.0)
+
+
+def whole_char_cells(runs: dict[int, float], tail_a: set[int], patches: dict[int, np.ndarray],
+                     ink_threshold: int = INK_THRESHOLD, body: set[int] | None = None) -> set[int]:
+    """段里判成左右结构整字的格号（段尾收编的右半单字不查）。
+
+    两道：①格图块几何（`pair_is_whole_char`：两半都通格高、中段无横白带）；②段上下文——笔画宽要接近本列正文大字
+    （`body`＝本列不在段里的有字格）。小字刻得细，「脉｜明」左窄、每半上下两字粘连的小字格几何上像整字，笔画宽只有大字的
+    0.49–0.79（大字 0.83 起）。本列可比的正文格不到 `PAIR_SW_MIN_N` 格时不摘。"""
+    cand = [p for p in runs if p not in tail_a and p in patches and pair_is_whole_char(patches[p], ink_threshold)]
+    if not cand:
+        return set()
+    ref = []
+    for q in (body or ()):
+        pt = patches.get(q)
+        if q in runs or pt is None or int((pt < ink_threshold).sum()) < PAIR_SW_MIN_INK:
+            continue
+        w = stroke_width(pt, ink_threshold)
+        if w is not None:
+            ref.append(w)
+    if len(ref) < PAIR_SW_MIN_N:
+        return set()
+    big = float(np.median(ref))
+    out = set()
+    for p in cand:
+        w = stroke_width(patches[p], ink_threshold)
+        if w is not None and w >= PAIR_SW_MIN * big:
+            out.add(p)
+    return out

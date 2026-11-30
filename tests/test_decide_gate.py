@@ -180,3 +180,13 @@ def test_human_conflict_unanchored_is_flag_only():
     by = {c.name: c for c in res.checks if c.name.startswith("human_conflict")}
     assert by["human_conflict_unanchored"].level == "flag" and by["human_conflict_unanchored"].key.endswith(":1")
     assert by["human_conflict"].level == "fail" and by["human_conflict"].key.endswith(":2")
+
+
+def test_human_conflict_unanchored_with_u_is_fail():
+    # 带 u 锚却没绑上（status=unanchored，事件在 u_events 里）：fail human_conflict（CV0 11-29）；无 u 的仍 flag
+    recs = [_rec(1, TEXT[0], evidence={"human_unbound": {"char": "地", "event": "e1", "status": "unanchored"}}),
+            _rec(2, TEXT[1], evidence={"human_unbound": {"char": "天", "event": "e2", "status": "unanchored"}})]
+    res = detect_page(PAGE, _page(recs), align=_align(), match=_match(), u_events=frozenset({"e1"}))
+    by = {c.name: c for c in res.checks if c.name.startswith("human_conflict")}
+    assert by["human_conflict"].level == "fail" and by["human_conflict"].key.endswith(":1")
+    assert by["human_conflict_unanchored"].level == "flag" and by["human_conflict_unanchored"].key.endswith(":2")
