@@ -27,6 +27,7 @@ import yaml
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 
 SETS = ("small", "large")
+NEW_SETS = ("qtw-new",)               # --set qtw-new：全唐文新册 031、046（金标稀疏，只跑有金标的页；不进 dyn／decide-groups 的 SETS）
 ROUGH = "rough"                       # --set rough：粗校基准（dataset rough-bench，只有殿本 vol04–10），并进 decide 的第三个集
 ROUGH_BOOK = "96mid1ogzk"
 REVIEW_TOL = 0.002                    # 粗校：正文送审率比冻结基线高出这么多算回归（同旧入口）
@@ -50,8 +51,8 @@ def _shard(ctx: BenchCtx) -> Path:
     s = ctx.args.get("set", "small")
     if s == ROUGH:
         return Path(ctx.res["dataset"]) / "rough-bench"
-    if s not in SETS:
-        raise ValueError(f"decide 的 set 只有 {SETS + (ROUGH,)}")
+    if s not in SETS + NEW_SETS:
+        raise ValueError(f"decide 的 set 只有 {SETS + NEW_SETS + (ROUGH,)}")
     return Path(ctx.res["dataset"]) / "decide-bench" / s
 
 
@@ -65,7 +66,7 @@ def _book_vols(shard: Path, book: str, vols: list) -> list[str]:
 def plan(gold: Path, book: str, vols: list) -> dict:
     """册清单（small＋large 都算，manager 按它建钉版字形库）；不用原图，页是 None。"""
     out: dict = {}
-    for s in SETS:
+    for s in SETS + NEW_SETS:
         p = Path(gold).parent / s
         if (p / "bench.yaml").exists():
             out.update({v: None for v in _book_vols(p, book, vols)})
@@ -140,13 +141,22 @@ def run(ctx: BenchCtx) -> Path:
            "--work", str(ctx.work), "--name", "bench", "--books", ",".join(vols), "--no-warm-check", "--guji", _guji()]
     if ctx.args.get("group_pages"):          # decide-groups：只跑组内格最多的 N 页（抽样，压耗时）
         cmd += ["--group-pages", str(int(ctx.args["group_pages"]))]
+    if ctx.args.get("set") in NEW_SETS:      # 金标稀疏：只跑有金标的页，score 也只对这些页打分
+        cmd += ["--gold-pages"]
     if ctx.params:     # ab 的 B 臂：只跑加了参数的变体（A 臂是另一次不带 params 的 run），产物当 A 打分
         _call(cmd + ["--params", json.dumps(ctx.params), "--b-only"], ctx, "run.log")
         _group_check(ctx, vols)
         return ctx.work / "bench-A.jsonl"
     d4 = _d4(ctx)
     if d4 == "compare":     # P＝参照（全本地现算），Q＝现役（缺省读 3b）；打分、人裁核对都按现役 Q
-        _call(cmd + ["--params-a", json.dumps(D4_REF_PARAMS), "--params", "{}"], ctx, "run.log", _d4_env(ctx))
+        pa, pb = D4_REF_PARAMS, {}
+        cfg = _shard(ctx) / "d4_3b_config.json"     # 分片自带 3b 方法配法（册配置里没挂 3b 方法的书，如全唐文新册，现役也是全本地现算，对照无意义）
+        if cfg.exists():
+            c = json.loads(cfg.read_text(encoding="utf-8"))
+            base = {"glyph_near": c["glyph_near"], "char_decide": dict(c["char_decide"])}
+            pa = {**base, "char_decide": {**base["char_decide"], "group_flow_near_from_3b": []}}
+            pb = {**base, "char_decide": {**base["char_decide"], "group_flow_near_from_3b": c["from3b"]}}
+        _call(cmd + ["--params-a", json.dumps(pa), "--params", json.dumps(pb)], ctx, "run.log", _d4_env(ctx))
         _group_check(ctx, vols, "Q")
         return ctx.work / "bench-B.jsonl"
     _call(cmd, ctx, "run.log", _d4_env(ctx) if d4 else None)
@@ -480,6 +490,6 @@ register(BenchSpec(
     guards=(Guard("wrong_admit", "max", 0), Guard("missing_rate", "max", 0.01), Guard("flip_worse", "max", 0)),
     suites=("decide",),
     item_key="id", item_ok="ok", plan=plan,
-    args={"set": "small｜large｜rough（缺省 small；rough＝粗校基准，只有殿本，wrong_admit＝新增错放）", "layer": "frozen｜dyn（缺省 frozen；dyn 取现行 main 包，金标 small＋large）",
+    args={"set": "small｜large｜qtw-new｜rough（缺省 small；qtw-new＝全唐文新册 031、046，只跑有金标的页；rough＝粗校基准，只有殿本，wrong_admit＝新增错放）", "layer": "frozen｜dyn（缺省 frozen；dyn 取现行 main 包，金标 small＋large）",
           "d4": "trace｜compare（只对 frozen 的 small／large：trace＝追踪看图判法结果的来源，出本地现算占比与证据缺失；compare＝再跑参照"
                 "（group_flow_near_from_3b 清空，全本地现算）出逐格一致率；键前缀 d4_ev_）"}))

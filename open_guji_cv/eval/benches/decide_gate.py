@@ -70,7 +70,7 @@ register(BenchSpec(
 
 # ---------------------------------------------------------------- decide-guards（史記自查 ②③，2026-11-29）
 def _case_files(gold: Path, book: str) -> list:
-    """回归例：`gate-cases/*.jsonl` 里 `book`（工作区 id）等于本书的行（史記 shiji-incidents、脉经 mj-incidents 等）。"""
+    """回归例：`gate-cases/*.jsonl` 里 `book`（工作区 id）等于本书的行（史記 shiji-incidents、脉经 mj-incidents、全唐文新册 qtw-newvol-human 等）。"""
     out = []
     for f in sorted(Path(gold).glob("*.jsonl")):
         for l in f.read_text(encoding="utf-8").splitlines():
@@ -133,7 +133,7 @@ def _guards_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 register(BenchSpec(
     id="decide-guards", title="decide 通用护栏与史記事故回归例（页错误、人裁被改、跨机一致、回归例）",
-    steps=("decide_gate",), owner="CV4", gold={"988g3f0wsu": "decide-bench/gate-cases", "99k3i35yww": "decide-bench/gate-cases"}, needs=("gold", "products"),
+    steps=("decide_gate",), owner="CV4", gold={"988g3f0wsu": "decide-bench/gate-cases", "99k3i35yww": "decide-bench/gate-cases", "995ejelvk0": "decide-bench/gate-cases"}, needs=("gold", "products"),
     primary="cases_bad", mode="read", run=_guards_run, score=_guards_score, cost="light",
     guards=(Guard("page_errors", "max", 0), Guard("human_changed", "max", 0), Guard("cases_bad", "max", 0)),
     plan=_guards_plan,

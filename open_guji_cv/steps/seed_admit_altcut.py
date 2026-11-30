@@ -223,6 +223,47 @@ def _same_box_conflicts(main: PageAdmit, alt: PageAdmit, col: int, same_ids) -> 
     return sum(1 for r in ca.chars if r.id in same_ids and r.admit and r.char and r.id in m and m[r.id].char != r.char)
 
 
+#: `alt_slot_guard`：备选格号比主切法同位置格号**大**的格至少这么多、且错位从列头开始（最小的错位格号 ≤ `ALT_SHIFT_HEAD`），
+#: 才算整列错位（备选列头多出一格——版框上沿墨——后面格号整体后挪）。脉经第 2 册 cv0.10.5 错放包：23:10 36 格、
+#: 14:7、23:6、24:3 都是从第 2 格起错位；列中段才开始错位的（备选把一个字劈成两格或并两字：75:3、69:5 备选读对，
+#: 21:9、10:6 表本身不对，由修表解决）不拦。偏小（备选少切头部格）、少量偏移也不拦。
+ALT_SHIFT_MIN = 10
+
+
+ALT_SHIFT_HEAD = 2
+
+
+def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT_SHIFT_MIN,
+                     head_max: int = ALT_SHIFT_HEAD) -> set[int]:
+    """`alt_slot_guard`：备选列头多出一格、整列格号后挪的列。
+    按页内一维 y 位置把备选格与主切法格配对（重叠 ≥ 较矮那格的 `overlap_min`）；备选格号（slot，不看 a/b）**大于**配到的主切法最小格号、
+    且不在配到的格号里的格有 ≥ `shift_min` 个，并且这些错位格里最小的备选格号 ≤ `head_max`（错位从列头开始），这一列算错位：
+    整列 id 与主切法对不上，match_ref 照 id 放行（脉经 2:23:10）。主切法一格、备选并排 a/b 小注（同 slot）不算；
+    备选格号偏小、少量偏移、列中段才开始的错位（备选劈字／并字，格号只在局部后挪）不算。
+    `cells`＝`PageCells`；取不到格就返回空（不拦）。"""
+    if cells is None:
+        return set()
+    main = {c.col: c for c in (getattr(cells, "columns", None) or [])}
+    out: set[int] = set()
+    for ac in getattr(cells, "alt_columns", None) or []:
+        if ac.col not in cols or ac.col not in main:
+            continue
+        ms = [(float(x.y0), float(x.y1), x.slot) for x in main[ac.col].cells
+              if getattr(x, "y0", None) is not None and getattr(x, "y1", None) is not None]
+        bad: list[int] = []
+        for a in ac.cells:
+            if getattr(a, "y0", None) is None or getattr(a, "y1", None) is None:
+                continue
+            a0, a1 = float(a.y0), float(a.y1)
+            slots = sorted({sl for m0, m1, sl in ms
+                            if min(a1, m1) - max(a0, m0) >= overlap_min * min(a1 - a0, m1 - m0) > 0})
+            if slots and a.slot not in slots and a.slot > slots[0]:
+                bad.append(a.slot)
+        if len(bad) >= shift_min and min(bad) <= head_max:
+            out.add(ac.col)
+    return out
+
+
 def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, chars_main, chars_alt,
                    require_matched: bool = False, backed_gain: int = 0, note_region: bool = False,
                    same_ids=None) -> list[int]:

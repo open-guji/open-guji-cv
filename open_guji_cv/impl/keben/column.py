@@ -56,7 +56,10 @@ def strip_column_rules(warped_gray: np.ndarray, ink_threshold: int = 128,
     else:
         n = max(1, round(h / slab_rows))
         bounds = [(int(i * h / n), int((i + 1) * h / n)) for i in range(n)]
-    for lo, hi in bounds:
+    ink = warped_gray < ink_threshold if kwargs.get("stroke_guard") else None
+    for i, (lo, hi) in enumerate(bounds):
+        if ink is not None:       # `stroke_guard`：判窄条像不像界行，看本条连同上下各一条的竖直投影
+            kwargs["bar_context"] = ink[bounds[max(0, i - 1)][0]:bounds[min(len(bounds) - 1, i + 1)][1]].mean(axis=0)
         left, right = column_text_band(warped_gray[lo:hi], ink_threshold, **kwargs)
         out[lo:hi, :left] = 255
         out[lo:hi, right:] = 255
@@ -525,7 +528,7 @@ def clean_column(warped_gray: np.ndarray, ink_threshold: int = 128,
     五小步拆分（2026-11-25）后刻本链的 Step 分开调 `band_strip`（2b）与 `trim_ends`（2c）；这个合起来的入口
     留给评测、脚本和测试。**顺序是有讲究的**：定带在抹白之前，削端在抹白之后只看文字带宽度内。
     """
-    bar_kw = {k: kwargs.pop(k) for k in ("bar_after_min_peak", "first_valley", "inner_bar_span") if k in kwargs}
+    bar_kw = {k: kwargs.pop(k) for k in ("bar_after_min_peak", "first_valley", "inner_bar_span", "stroke_guard") if k in kwargs}
     denoised, band, no_rules = band_strip(warped_gray, ink_threshold, **bar_kw)
     out, diag = trim_ends(denoised, band, no_rules, ink_threshold, **kwargs)
     return out, {"band": band, **diag}

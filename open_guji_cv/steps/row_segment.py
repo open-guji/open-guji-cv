@@ -884,6 +884,45 @@ def _apply_straddle(pc: PageCells, pairs) -> PageCells:
     return pc.model_copy(update={"columns": cols})
 
 
+#: `blank_column_grid`：列旗；判空栏的两个门槛（×ref_w²）。p8 空栏列最大连通墨 18–495px、总墨 18–649px（ref_w 183），
+#: 最小的字「一」也在 1500px 以上
+BLANK_COLUMN_FLAG = "blank_column"
+BLANK_COL_MAX_CC = 0.03
+BLANK_COL_MAX_INK = 0.06
+
+
+def _blank_column(img, gc, ref_w, ink_threshold: int) -> bool:
+    """列图内容窗（版框上下之间）里没有字墨：最大连通墨、墨总量都在门槛下（`blank_column_grid`）。"""
+    import cv2
+    if not ref_w:
+        return False
+    x0, x1 = (int(v) for v in (gc.content_x or (0, img.shape[1])))
+    y0, y1 = int(max(0, gc.border_top)), int(min(img.shape[0], gc.border_bottom))
+    ink = (img[y0:y1, x0:x1] < ink_threshold).astype(np.uint8)
+    if ink.size == 0:
+        return False
+    total = int(ink.sum())
+    area = float(ref_w) ** 2
+    if total >= BLANK_COL_MAX_INK * area:
+        return False
+    n, _l, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    return n <= 1 or int(st[1:, cv2.CC_STAT_AREA].max()) < BLANK_COL_MAX_CC * area
+
+
+def _blank_grid(RB, gc, n_slots: int, width: int):
+    """空栏列：版框上下等分 `n_slots` 格、全记空（`blank_column_grid`）。"""
+    top, bot = float(gc.border_top), float(gc.border_bottom)
+    n = max(1, int(n_slots))
+    bounds = [top + (bot - top) * k / n for k in range(n + 1)]
+    cx = tuple(float(v) for v in (gc.content_x or (0, width)))
+    from ..impl.keben import row_boundaries as _rb0
+    Cell_, Res_ = getattr(RB, "Cell", _rb0.Cell), getattr(RB, "RowBoundaryResult", _rb0.RowBoundaryResult)
+    cells = [Cell_(slot=k + 1, y0=bounds[k], y1=bounds[k + 1], x0=cx[0], x1=cx[1], kind="blank", order=k + 1)
+             for k in range(n)]
+    return Res_(boundaries=bounds, blank_intervals=[], valleys=[], period=(bot - top) / n,
+                                cells=cells, content_x=cx)
+
+
 class RowSegmentParams(BaseModel):
     n_body_slots: int | None = None      # None = Book.chars_per_line
     n_raised: int = 0                    # 抬头多出的格数；版式先验，raised 不自动推
@@ -1123,6 +1162,12 @@ class RowSegmentParams(BaseModel):
     #: **雙行小注段摘左右结构大字**（2026-11-30 CV2，脉经第 2 册，`jiazhu_split.whole_char_cells`）：段里两半各自从格顶通到格底、
     #: 中段没有横向白带的格是左右结构的正文大字（鹹、指、刺、脉），不是并排两小字，从段里摘掉按整格切。书级；False＝关（缺省，不进参数哈希）。
     jiazhu_pair_check: bool = False
+    #: **空栏列出空格网**（2026-11-30 CV2，CV0 定做通用修法；脉经第 1 册 p8 空栏页）：弹性 DP 无解、而列图内容窗里没有字墨
+    #: （最大连通墨 < `BLANK_COL_MAX_CC`×ref_w²、墨总量 < `BLANK_COL_MAX_INK`×ref_w²）的列，不报「弹性 DP 无解」，按版框上下
+    #: 等分 n 格、全记空，列旗 `blank_column`。空栏页（只有界行、无字）页级字距是瞎估的（p8 估 70，真值≈158），DP 必然无解。
+    #: 只改原本报错的列，其余列逐字节不变。2026-11-30 起缺省开（CV0 定；四书 cut-2d A/B 指标全同）。没写的书与写 false 的书
+    #: 不进参数哈希（不过期）；书层显式写 true 才进哈希——有空栏列要重切的册写 true 让它过期。
+    blank_column_grid: bool = True
     #: **切点修整串一键开**（2026-11-18 A22 统一优化 U2）：史記 r76–r80 定下、脉经照抄的五个切点开关一组开，
     #: 没单写的项取 `CUT_REPAIR` 里的值（单写了的照单写的）。书配置只写 `cut_repair: true` 一行。缺省关（不进参数哈希）。
     cut_repair: bool = False
@@ -1224,7 +1269,7 @@ class RowSegmentParams(BaseModel):
         return self
 
     @model_serializer(mode="wrap")
-    def _drop_off_switches(self, handler):
+    def _drop_off_switches(self, handler, info):
         """缺省关的开关不进 dump（同 `border_detect`）：没开的书 `params_hash` 与加这些字段之前（v0.4.5）逐位相同，
         冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）。开着时照常进指纹。"""
         d = handler(self)
@@ -1316,6 +1361,12 @@ class RowSegmentParams(BaseModel):
                 d.pop("jiazhu_edge_trim", None)
             if not self.jiazhu_pair_check:
                 d.pop("jiazhu_pair_check", None)
+            if "blank_column_grid" not in self.model_fields_set or not self.blank_column_grid:
+                # 缺省开（11-30 CV0）只在弹性 DP 无解的空栏列起作用：没写这个键的书、书层写 false 的书，指纹都与缺省关时相同，
+                # 不判过期；书层显式写 true 的书（真有空栏列要重切的，如朱楓林集 1 册 p113）进指纹、照常过期。
+                # 写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
+                if self.blank_column_grid or (info.context or {}).get("hash"):
+                    d.pop("blank_column_grid", None)
             d.pop("cut_repair", None)          # 展开后的各项照常进 dump，开关本身不进（同值的老写法指纹一致）
             if self.page_map == "off":
                 d.pop("page_map", None)
@@ -1911,6 +1962,11 @@ class RowSegmentStep(Step):
                         lay = _lay_of(why)
                 if junk[best]:
                     prior_flags.append(f"layout_frame_junk：列端 {junk[best]} 格的墨不像字（框线／碎墨／越界墨／印框），记空")
+            if r is None and p.blank_column_grid and _blank_column(img, gc, gate.ref_w, p.ink_threshold):
+                r = _blank_grid(RB, gc, n_body_col, img.shape[1])
+                prior_flags = list(prior_flags) + [BLANK_COLUMN_FLAG]
+                base = dict(base, n_raised=0)
+                n_raised_col = 0
             if r is None:
                 out.append(ColumnCells(ok=False, error="弹性 DP 无解", **base))
                 continue

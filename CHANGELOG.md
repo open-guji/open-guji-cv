@@ -5,7 +5,24 @@
 
 ## [未发版]
 
+- PATCH（缺省关、code_equiv 已登、指纹不变；CV4 11-30，MJ 看图后收窄）：`seed_admit.alt_slot_guard` 只拦错位从列头开始的列（备选列头多一格幻影格：23:10、14:7、23:6、24:3），列中段劈字／并字（75:3、69:5 备选读对）不拦；10:6、21:9 是表本身的问题，由修表解决。
+- PATCH（缺省关、code_equiv 已登、指纹不变；CV4 11-30，CV2 报）：`seed_admit.alt_slot_guard`——备选列格号与主切法同一物理位置错位（按 y 配对、比 slot）的列不挑备选。脉经第 2 册 2:23:10、2:10:6 备选表顶格多一格／小注劈格，整列 id 错一格、match_ref 照放，39 格静默错放；书层先开。
+- MINOR（待用户点头，随下一个 MINOR 发，不单发 PATCH；code_equiv 已登、未写键的书指纹不变；CV2，CV0 定）：`row_segment.blank_column_grid` 转缺省开。只在弹性 DP 无解的空栏列起作用；没写、写 false 的书参数哈希同前，不过期；书层显式写 true 的册（有空栏列要重切的）进哈希、照常过期。限制：已有 DP 无解列的旧产物不会自动过期（`guji seg check` 提示，manager #1403）；殿本 99 册 16516 页、史記 3 册、全唐文 3 册现行包无此类列
+
+- PATCH：cell_shrink 加书级开关 `speck_clean`（字格背景污点去噪，只改 char_patch，缺省关，关时逐字节等价已登 code_equiv）；新 bench `cut-2e-denoise`（CV2）。
+
+## [0.10.5] - 2026-11-30
+
+- PATCH（缺省关、code_equiv 已登、指纹不变；CV2 #2252）：`column_band.stroke_guard`（窄条像界行才抹，护无界行／点线界行书贴边字竖笔；脉经第 2 册填 0.35）、`row_segment.blank_column_grid`（空栏页弹性 DP 无解时出空格网，脉经第 1 册 p8）
+- PATCH（patch 线，从 main v0.10.4 切、只摘 #2251、#2252；CV3）：3a 摘自证认册旧名。`match._cell_parts` 加可选 `amap`，`GlyphMatcher._same_cell_rows` 与 `CnnCandidates._real_index` 按册 yaml `aliases`（`core.volume_alias`）把库里挂旧名的刻例（`vol01:…`、`v2:bxgb:…`）认作改名后的同一册。修册改名后整册自证放行（殿本 01 用 g24 重跑 3a，24396 格里 12644 格命中本格自己）。没写 aliases 的书逐位不变，`clustering.match`、`clustering.cnn_candidates` 已登记 code_equiv，各步指纹不变。
+
+## [0.10.4] - 2026-11-30
+
+- PATCH（缺省空表、code_equiv 已登；CV4 #2241）：`seed_admit.group_flow_provisional_skip` 书级开关，按书关掉字组暂归一（史記填 `[sui]`）；非空进参数 dump／指纹
+- PATCH（只改 eval；CV3/CV4 #2238 #2239 #2240）：decide-guards 回归例按书读（脉经 1「千放成干」）、known_exception 单列；cands bench 加书级金标 C 层（朱楓林集生僻字）
+- PATCH（文档；#2242–#2246、#2244）：候选字开关与缺省说明、识字开关盘点；新行为缺省策略改为「效果一致缺省开，版式差异大挑样本测过缺省开，个别书书层关」（用户 11-30）
 - PATCH（11-30，CV3，CV0 定；指纹不变：只改 `core/parallel.py` 登记表，不在任何 Step 的 code_deps 里，37 个 Step 的 code_hash 逐个同 dev）：`cell_traits`（3d）登记页级并行。漢書 01、史記 42 各 40 页串行／4 进程产物 sha 逐页相同；字块缓存冷时（要重生字块）40 页 1,720 s → 281 s。
+
 ## [0.10.3] - 2026-11-30
 
 - PATCH（缺省关、code_equiv 已登、指纹不变；GUJI-778，#2233）：`align_ref` 补缺本接口 `use: fill`，缺字位按上下文找字

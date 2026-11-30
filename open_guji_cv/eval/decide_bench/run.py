@@ -32,6 +32,17 @@ def _group_pages(shard, wsid, vol, n):
     return sorted({p for p, _ in sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))[:n]} | _pinned_pages(shard, wsid, vol))
 
 
+def _gold_pages(shard, wsid, vol):
+    """有 active 金标的页（金标稀疏的新册用，qtw-new）。"""
+    pg = set()
+    for line in open(Path(shard) / "items.jsonl", encoding="utf-8"):
+        r = json.loads(line)
+        an = r.get("anchor") or {}
+        if an.get("ws") == wsid and str(an.get("book")) == str(vol) and r.get("status", "active") == "active":
+            pg.add(an["page"])
+    return sorted(pg)
+
+
 _vn = lambda v: str(int(re.search(r"\d+", str(v)).group())) if re.search(r"\d+", str(v)) else str(v)   # 册号按数值比（11-27 册号位数统一）
 
 ap = argparse.ArgumentParser()
@@ -48,6 +59,7 @@ ap.add_argument("--jobs", default="4")
 ap.add_argument("--warm-cv", help="11-25 切字拆步前的 cv 检出（如 73133d89 的 worktree）：本工作目录缓存里没有某册字块图时，先用它跑一遍补字块")
 ap.add_argument("--group-pages", type=int, default=0,
                 help="只跑最多 N 页：挑金标字属于形近字组的格最多的页（按格数降序、页号升序，确定性抽样）；0＝全部页。字组 benchmark 用，单书压到 10 分钟内")
+ap.add_argument("--gold-pages", action="store_true", help="只跑有金标（active）的页，页内整页照跑；金标稀疏的新册（全唐文 qtw-new）用，score 只对这些页打分")
 ap.add_argument("--no-warm-check", action="store_true", help="cv≥#1952（dev 17888d4）后冻结包可直接跑，不再要求字块缓存/--warm-cv")
 ap.add_argument("--guji", default=str(Path(sys.executable).with_name("guji")))
 a = ap.parse_args()
@@ -88,6 +100,9 @@ for b in bench["books"]:
     pages = "all"
     if a.group_pages:
         pages = _group_pages(shard, b["ws"], vol, a.group_pages)
+        sel_pages[(b["ws"], str(vol))] = set(pages)
+    elif a.gold_pages:
+        pages = _gold_pages(shard, b["ws"], vol)
         sel_pages[(b["ws"], str(vol))] = set(pages)
     cfg = {"name": f"{a.name}-{b['ws']}-{vol}", "books": [vol], "snapshot": str(snap), "from": bench["from"], "to": bench["to"],
            "pages": pages, "book_params": "keep", "match": "exact", "eval": bench["eval"],
