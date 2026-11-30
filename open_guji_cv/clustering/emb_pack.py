@@ -48,6 +48,7 @@ int8 排第 1 95.5%（fp32 95.3%）、前 5 99.1%（同）；以字找字 414 �
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 import inspect
 import io
@@ -56,7 +57,7 @@ from pathlib import Path
 
 import numpy as np
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = cv_root()
 EMB_DIR = REPO / "config" / "hanzi" / "emb"
 FILES = ("chars.txt", "failed.txt")       # 另有 <精度>/vectors-NN.npy 等，见清单 files
 PRECISIONS = ("int8", "fp16", "fp32")

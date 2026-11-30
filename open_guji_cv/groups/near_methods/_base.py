@@ -2,6 +2,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 import inspect
 import json
@@ -11,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = cv_root()
 
 
 SIZE = 64

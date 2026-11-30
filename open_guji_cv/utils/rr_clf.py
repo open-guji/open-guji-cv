@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 from functools import lru_cache
 from pathlib import Path
@@ -19,7 +20,7 @@ import numpy as np
 CLASSES = "人入八"
 LABELS = ("人", "入", "八", "其他")
 N = 24
-MODEL_DIR = Path(__file__).resolve().parents[2] / "models" / "rr_clf"
+MODEL_DIR = cv_root() / "models" / "rr_clf"
 
 
 def _cv2():

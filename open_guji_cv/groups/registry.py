@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import dataclasses as _dc
 import hashlib
 import json
@@ -592,7 +593,7 @@ for _d in (_GROUPS_FLOWS, _CODEPOINT_FLOWS, _SHAPE_FLOWS):
 
 #: 组数据的真源（结构拆分 A5，2026-11-28 从本文件搬出）：每组 id、次序 `order`、归哪张表 `table`、名字、成员、类型、后端、解法、
 #: 配置目录、共用 `overlaps`、`ref_free`、说明。判法与策略（`FlowSpec`）仍在本文件上面四张 `_*_FLOWS` 里按 id 写，两边 id 必须一一对上。
-DATA_PATH = Path(__file__).resolve().parents[2] / "config" / "near_groups" / "registry.json"
+DATA_PATH = cv_root() / "config" / "near_groups" / "registry.json"
 #: registry.json 内容的指纹（`data_sha`，按解析后的内容算，不受换行符影响）。**改了组数据必须同步改这一行**：数据不在代码里，
 #: 靠这一行让组数据的改动进各步代码指纹（产物照常判过期）；载入时核对，对不上报错。
 DATA_SHA = "8582eab2471a3b88"

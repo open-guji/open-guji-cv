@@ -22,6 +22,7 @@ global／group 层清单放中心库共用工作区。本模块不引 ``datastor
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 import json
 import os
@@ -32,7 +33,7 @@ from pathlib import Path
 PACK_DIR = "config/model-pack"
 SCHEMA = "model-pack/1"
 CARD_SCHEMA = "model/1"
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = cv_root()
 DRIFT_ENV = "GUJI_MODEL_DRIFT"
 
 #: 殿本（武英殿刻本四庫全書總目）的书 ID：在它上面训的模型归这本书（按从哪里来）。

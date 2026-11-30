@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 import json
 from dataclasses import dataclass
@@ -15,7 +16,7 @@ from pathlib import Path
 from .signals import SIGNAL_VERSION
 
 FORMAT = 1
-DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "pagetype" / "pagetype_v1.joblib"
+DEFAULT_MODEL = cv_root() / "models" / "pagetype" / "pagetype_v1.joblib"
 
 
 class PageTypeModelError(RuntimeError):

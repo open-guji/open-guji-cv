@@ -205,7 +205,8 @@ def test_group_pages_picks_most_group_cells_deterministically(tmp_path):
     ns: dict = {}
     start = src.index("def _group_pages")
     end = src.index("_vn = lambda")
-    exec("import json\nfrom pathlib import Path\n" + src[start:end], ns)
+    exec("import json\nfrom pathlib import Path\n"
+         "from open_guji_cv.eval.decide_bench.guards_check import pinned_pages as _pinned_pages\n" + src[start:end], ns)
     from open_guji_cv.groups.registry import FLOW_GROUPS
     ch = sorted({c for g in FLOW_GROUPS.values() for c in g.members})[0]
     rows = [("w", "1", 5, ch)] * 3 + [("w", "1", 2, ch)] * 3 + [("w", "1", 9, ch)] + [("w", "2", 1, ch)] * 5 + [("w", "1", 7, "非")] * 4

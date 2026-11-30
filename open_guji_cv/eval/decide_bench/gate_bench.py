@@ -17,6 +17,7 @@
   误报率＝「放对」格里被标的比例（盖回读法）、以及全册非人裁放行格被标的比例（真产物，几乎都对：放行抽查 0/180 错）。
 页级：fail 页占比（gate 的 fail 要人看，页数太多等于噪声）。
 """
+from open_guji_cv.cv_root import cv_root
 import argparse
 import collections
 import json
@@ -25,7 +26,7 @@ import sys
 from pathlib import Path
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--cv", default=str(Path(__file__).resolve().parents[3]))
+ap.add_argument("--cv", default=str(cv_root()))
 ap.add_argument("--run", action="append", required=True, help="工作区id/册=产物根/册")
 ap.add_argument("--baseline", action="append", required=True)
 ap.add_argument("--overlay", action="store_true")

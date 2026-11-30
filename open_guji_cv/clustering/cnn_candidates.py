@@ -25,6 +25,7 @@ rare-char 21 条上 CNN 单独 top-10 100%。
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 import os
 
@@ -70,7 +71,7 @@ def _resolve_default_ckpt() -> Path:
     # False，生僻字面板于是**返回空候选而不报错**（CNN 不可用时本该退回 HOG，
     # 但 `_fuse` 走的是「两边都空 → 空列表」那条路）。控制台碰巧在引擎仓下起，
     # 所以网页上是好的、脚本里是空的，差一个 cwd。
-    here = Path(__file__).resolve().parents[2]          # …/open-guji-cv
+    here = cv_root()          # …/open-guji-cv
     # r5 优先（2026-09-17 起现役，见下方 DEFAULT_CKPT 文档）；找不到才退回 r4。
     for rel in ("models/glyph_cnn_r5/best.pt",
                 "cache/glyph_cnn_r4/best.pt", "models/glyph_cnn_r4/best.pt"):
@@ -109,7 +110,7 @@ r5 的组内定形 top1−top2 差比 r4 小 3.8 倍（0.048 vs 0.184），沿�
 def _resolve_gw_catalog() -> Path:
     """GlyphWiki 变体形目录（`scripts/build_glyphwiki_catalog.py` 的产物，不进 git）：
     先认 cwd，再认引擎仓——与 `_resolve_default_ckpt` 同一条口径。找不到 → 引擎仓路径（不存在）。"""
-    here = Path(__file__).resolve().parents[2]
+    here = cv_root()
     for base in (Path.cwd(), here):
         cand = base / "cache/glyphwiki/catalog_64.npz"
         if cand.exists():
@@ -226,7 +227,7 @@ def book_real_proto(font: dict | None) -> tuple[bool, tuple[str, ...]]:
     enabled = bool(cfg.get("enabled", False))
     stores = cfg.get("stores") or ["output/glyph_store"]
     from ..core.workspace import workspace_root
-    base = workspace_root() or Path(__file__).resolve().parents[2]
+    base = workspace_root() or cv_root()
     specs = []
     for s in stores:
         p = Path(s)
@@ -333,7 +334,7 @@ def _portable_store_label(spec: str) -> str:
     一致，路径前缀是唯一的机器差异。"""
     from ..core.workspace import workspace_root
     d = Path(spec.split(":", 1)[1])
-    base = workspace_root() or Path(__file__).resolve().parents[2]
+    base = workspace_root() or cv_root()
     try:
         return "store:" + d.relative_to(base).as_posix()
     except ValueError:
