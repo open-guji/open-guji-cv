@@ -8,10 +8,11 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import json
 from pathlib import Path
 
-REPO_FILE = Path(__file__).resolve().parents[2] / "config" / "pua" / "siku_qiefen_v2_codes.json"
+REPO_FILE = cv_root() / "config" / "pua" / "siku_qiefen_v2_codes.json"
 _PREFIX = "siku-qiefen-v2:U+"
 _DZG = "daizhige:U+"
 _MULTI = {"multi", "多字"}   # pua_table.verdict：一码多字（私用码线程 sheldon 逐格看图）

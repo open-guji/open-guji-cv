@@ -9,13 +9,14 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import re
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import product
 from pathlib import Path
 
-_CFG = Path(__file__).resolve().parents[2] / "config"
+_CFG = cv_root() / "config"
 IDS_TABLE = _CFG / "ids" / "ids_lv1.txt"
 _REGION = re.compile(r"\([^)]*\)")
 ARITY = {c: 2 for c in "⿰⿱⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽⿾⿿"}

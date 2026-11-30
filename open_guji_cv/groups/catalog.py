@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import json
 import re
 import sys
@@ -24,7 +25,7 @@ from pathlib import Path
 
 from . import near_registry as NR
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = cv_root()
 DOC_DIR = ROOT / "doc" / "4-定字" / "字组"
 OUT = DOC_DIR / "字组总表.md"
 REGISTRY_JSON = ROOT / "config" / "near_groups" / "registry.json"

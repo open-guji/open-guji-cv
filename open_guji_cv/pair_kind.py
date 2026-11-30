@@ -13,10 +13,11 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
 from pathlib import Path
 
-PAIR_KIND_PATH = Path(__file__).resolve().parents[1] / "config" / "dicts" / "variants.pairkind.tsv"
+PAIR_KIND_PATH = cv_root() / "config" / "dicts" / "variants.pairkind.tsv"
 V, C = "V", "C"
 TAG = "local:pairkind"          # 关系图里这类边的来源标签（算异体来源、高置信）
 

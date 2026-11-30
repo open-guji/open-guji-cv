@@ -34,6 +34,7 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
 from pathlib import Path
 from typing import Iterable
@@ -155,7 +156,7 @@ def _known_chars(rid: str, rec, match_rec, ctx_rec, text_ref: dict, coord_ref: d
 def _edge_variants() -> frozenset:
     """`config/hanzi/core/edges.tsv` 里 relation=variant 的字对（无向）；文件不在（装成包时）返回空。
     變／𬽠、策／䇿 这类不在 `variants` 图里，只在边表里（decide-bench 打分口径同）。"""
-    f = Path(__file__).resolve().parents[2] / "config" / "hanzi" / "core" / "edges.tsv"
+    f = cv_root() / "config" / "hanzi" / "core" / "edges.tsv"
     out: set = set()
     if f.exists():
         for line in f.read_text(encoding="utf-8").splitlines():

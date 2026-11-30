@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 import importlib
 import inspect
@@ -337,7 +338,7 @@ def _lib_store_token(font: dict) -> str:
     （相对路径按工作区根）；写在 core 里是因为 core 不许反过来 import clustering。库不存在时是 `none`。"""
     from .workspace import workspace_root
     stores = ((font.get("real_proto") or {}).get("stores")) or ["output/glyph_store"]
-    base = workspace_root() or Path(__file__).resolve().parents[2]
+    base = workspace_root() or cv_root()
     parts = []
     for st in stores:
         d = Path(st)

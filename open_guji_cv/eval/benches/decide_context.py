@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 import json
 import subprocess
@@ -23,7 +24,7 @@ from pathlib import Path
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 
 BOOK = "96mid1ogzk"
-REPO = Path(__file__).resolve().parents[3]
+REPO = cv_root()
 EVALSET = REPO / "output" / "llm_context_evalset" / "evalset.json"
 DEFAULT_MODEL, DEFAULT_PROMPT = "glm-4-plus", "candidates"
 

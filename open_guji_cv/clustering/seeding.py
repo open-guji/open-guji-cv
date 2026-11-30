@@ -28,6 +28,7 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import functools
 import json
 from collections import Counter, defaultdict
@@ -453,7 +454,7 @@ def detect_nonchar(gray: "np.ndarray", ocr: dict | None,
 @functools.lru_cache(maxsize=1)
 def _simplified_refs() -> frozenset[str]:
     """人工审定的「纯简体字」清单（参考文本里混入的简体，库与干净繁体本都不用）。"""
-    p = Path(__file__).resolve().parents[2] / "config" / "dicts" / "simplified_refs.txt"
+    p = cv_root() / "config" / "dicts" / "simplified_refs.txt"
     if not p.exists():
         return frozenset()
     return frozenset(

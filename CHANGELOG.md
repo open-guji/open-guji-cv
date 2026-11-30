@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（缺省行为不变、code_equiv 已登、指纹不变；CV4 11-30，CV0 定）：新增 `open_guji_cv/cv_root.py::cv_root()`，环境变量 `GUJI_CV_ROOT` 指向 cv 仓根（含 config/、models/、fonts/）；没设时与旧写法同值（源码所在仓根）。58 个文件里各处 `Path(__file__)…parents[N]` 找仓根的写法改调它——服务器上 cv 以包装入、`__file__` 在 site-packages 时用环境变量根修「缺 config」，不再靠软链。模块级常量 import 时取值，变量要在进程启动前设。30 个 code_deps 模块与 glyph_stages 合算键逐一登 code_equiv（朱楓林集册1 15 页 13 步逐字节相同）。
 - PATCH（code_equiv 已登、编码器可用时产物逐字节不变；CV4 11-30）：文意 L2 编码器取不到不再悄悄弃权——`ctx_l2` 缺编码器时 extra 记 `l2_unavailable`（CtxOnline 覆盖理由后仍保留，`evidence.group.solvers` 里查得到）；`GUJI_CV_L2_STRICT=1` 直接抛 `EncoderUnavailable`；decide／decide-groups 评测缺省开严格并出 `l2_unavailable`／`l2_ran` 指标（Guard：>0 退步，没配 L2 的书恒 0）。动了 `ctx_l2`、`groups.methods`：seed_admit／char_decide 指纹按登记换回，不过期。
 - PATCH（缺省关、code_equiv 已登、指纹不变；CV4 11-30，MJ 看图后收窄）：`seed_admit.alt_slot_guard` 只拦错位从列头开始的列（备选列头多一格幻影格：23:10、14:7、23:6、24:3），列中段劈字／并字（75:3、69:5 备选读对）不拦；10:6、21:9 是表本身的问题，由修表解决。
 - PATCH（缺省关、code_equiv 已登、指纹不变；CV4 11-30，CV2 报）：`seed_admit.alt_slot_guard`——备选列格号与主切法同一物理位置错位（按 y 配对、比 slot）的列不挑备选。脉经第 2 册 2:23:10、2:10:6 备选表顶格多一格／小注劈格，整列 id 错一格、match_ref 照放，39 格静默错放；书层先开。

@@ -19,6 +19,7 @@ checkpoint 走 CPU 前向）。
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -633,7 +634,7 @@ def char_hint(ch: str) -> dict:
 def _gloss() -> dict:
     """单字速查释义表（`config/gloss/README.md` 列了各源授权）。8 MB，进程内只读一次。"""
     import json
-    f = Path(__file__).resolve().parent.parent.parent / "config" / "gloss" / "gloss.json"
+    f = cv_root() / "config" / "gloss" / "gloss.json"
     if not f.exists():
         return {}
     try:

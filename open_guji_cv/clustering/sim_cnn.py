@@ -37,6 +37,7 @@ CNN 余弦和 cov 尺度不同，而下游 seed_admit／align_ref 有约 30 个�
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,7 +46,7 @@ import numpy as np
 
 from .verify import PairVerdict
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = cv_root()
 
 
 def resolve_model(path: str) -> Path:

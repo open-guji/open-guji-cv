@@ -59,6 +59,7 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
 from pathlib import Path
 
@@ -318,7 +319,7 @@ def page_occluded(ctx, page: int, p) -> dict[tuple[int, int, str], float]:
 # （无坐标字 ∧ 未被强通道放行），缺一不可——印压真字的页（vol02 p188、vol03 p110、vol10 p175）
 # 命中了模板，但框内是字，不能整列判空。判空本身在 seed_admit（`_seal_blank_flip`）做。
 
-SEAL_TPL_DIR = Path(__file__).resolve().parents[2] / "config" / "seal_templates"
+SEAL_TPL_DIR = cv_root() / "config" / "seal_templates"
 #: 模板左上角的搜索先验：x∈[830−150, 830+150]、y∈[330−150, 330+150]（按已有 4 册页图标定）
 SEAL_WIN_XY = (830, 330)
 SEAL_WIN_HALF = 150

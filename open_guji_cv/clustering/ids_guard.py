@@ -47,11 +47,12 @@ zi.tools 同款拆字表，102,031 字。取 lv1 档：笔形差异（丶/乀）
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import re
 from functools import lru_cache
 from pathlib import Path
 
-_CFG = Path(__file__).resolve().parents[2] / "config"
+_CFG = cv_root() / "config"
 IDS_TABLE = _CFG / "ids" / "ids_lv1.txt"
 
 # 表意文字描述字符（IDC）：⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻ 及扩展

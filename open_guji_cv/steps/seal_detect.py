@@ -51,6 +51,7 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
 from pathlib import Path
 
@@ -62,10 +63,10 @@ from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.seals import PageSeals, Seal
 
-SEAL_TPL_DIR = Path(__file__).resolve().parents[2] / "config" / "seal_templates"
+SEAL_TPL_DIR = cv_root() / "config" / "seal_templates"
 #: 写本大印模板（`big_seal` 用）：史記文淵閣本卷末「乾隆御覽之寶」实线轮廓大印，原分辨率二值笔画（黑字白底），
 #: 不同册、不同页的印大小只差在 0.30–0.40 倍页宽之间，按页宽比例多尺度搜
-BIG_TPL_DIR = Path(__file__).resolve().parents[2] / "config" / "seal_templates_big"
+BIG_TPL_DIR = cv_root() / "config" / "seal_templates_big"
 
 DOT_AREA = (3, 150)    # 中等墨点的面积（像素），同 occlusion.OCC_AREA_MIN/MAX
 GRID = 150             # 墨点计数网格（像素）
