@@ -14,12 +14,13 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import sys
 from pathlib import Path
 from .decide_names import ADMIT_STEP_ACTIVE
 
 PACK_DIR = "corpus-pack"
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = cv_root()
 
 #: (分组, 根, 相对根的通配)。根："repo" = 本仓，"ws" = 工作区。通配按 `Path.glob`，目录递归用 `**/*`。
 ITEMS: tuple[tuple[str, str, str], ...] = (

@@ -19,6 +19,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import argparse
 import base64
 import hashlib
@@ -33,7 +34,7 @@ import numpy as np
 from .protocol import GroupVerdict
 
 VERSION = 1
-_ROOT = Path(__file__).resolve().parents[2]
+_ROOT = cv_root()
 
 
 @dataclass(frozen=True)

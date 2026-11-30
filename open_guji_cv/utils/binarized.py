@@ -50,6 +50,7 @@ Step1 当初不得不上网格模式的原因（见 `01-step2界行识别.md`）
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from pathlib import Path
 from typing import Callable
 
@@ -120,7 +121,7 @@ def binarized_root(repo_root: Path | None = None) -> Path:
     if repo_root:
         return Path(repo_root) / BINARIZED_DIRNAME
     ws = workspace_root()
-    base = Path(ws) if ws else Path(__file__).resolve().parents[2]
+    base = Path(ws) if ws else cv_root()
     return base / BINARIZED_DIRNAME
 
 

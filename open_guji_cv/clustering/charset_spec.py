@@ -88,13 +88,14 @@ RRF 只看**名次**，拼在后面的升级档一律从第 11 位起，权重 `
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
 from pathlib import Path
 
 from ..hanzi.symbols import is_symbol, symbols
 from ..utils.cjk_compat import fold_compat, fold_unique
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = cv_root()
 
 #: 内置基集。值是 (起, 止) 码位区间列表，闭区间。
 #: 取名尽量贴 Unicode 的官方块名，别自造缩写。

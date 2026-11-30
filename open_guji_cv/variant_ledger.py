@@ -37,13 +37,14 @@ LM / 准入用的代表字，从前两层派生）。
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import json
 import re
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
-LEDGER_DIR = Path(__file__).resolve().parents[1] / "config" / "variants" / "books"
+LEDGER_DIR = cv_root() / "config" / "variants" / "books"
 SCHEMA_VERSION = 1
 
 #: 本项目现在只有一套书：武英殿本《欽定四庫全書總目》卷首（vol01 / vol02）。

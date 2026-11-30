@@ -6,10 +6,11 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
 from pathlib import Path
 
-TSV = Path(__file__).resolve().parents[2] / "config" / "charset" / "symbols.tsv"
+TSV = cv_root() / "config" / "charset" / "symbols.tsv"
 
 #: 字块图与符号模板的 CNN 余弦门槛：最像的符号 ≥ 它、且高过同格最像的汉字，才当这格可能是符号。
 #: 10-21 殿本 vol04–10 待审 1255 格实测：真符号 0.94–0.97，其余最高 0.84；曰、日 对 □ 也能过 0.93，

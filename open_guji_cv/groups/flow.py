@@ -45,6 +45,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -1152,7 +1153,7 @@ def group_flow_pass(seq: list, amap: dict, cands_of: Callable[[str], list], bloc
 # —— 文意（离线建表与评测用；管线里走 `methods.CTX` 子数组，两者同一口径）：L1 规则先行，弃权再查 L2 答案表 ——
 #    窗口由调用方给（`seed_admit._clf_ctx`，宽 `context.WIDTH`），建表（`research/m7/ctx/l2_make_book.py`）须用同一取法。
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = cv_root()
 _L1: dict = {}
 _L2: dict = {}
 

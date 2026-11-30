@@ -34,6 +34,7 @@ ngram」（那样上线后 key 失效谁也不知道，任务书 §二明确禁�
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 import json
 import os
@@ -80,7 +81,7 @@ def _api_keys_cfg_path() -> Path:
     override = os.environ.get("GUJI_API_KEYS_CFG")
     if override:
         return Path(override)
-    repo_root = Path(__file__).resolve().parents[2]     # open-guji-cv 仓根
+    repo_root = cv_root()     # open-guji-cv 仓根
     return repo_root.parent / "overview" / ".secret" / "api-keys.cfg"
 
 

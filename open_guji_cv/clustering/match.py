@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import dataclasses
 import os
 import time
@@ -86,7 +87,7 @@ _SHAPE_BOX: dict[frozenset, tuple[int, int, int, int]] = {
     frozenset(("并", "幷")): (6, 36, 0, 64),
 }
 
-_FONTS_DIR = Path(__file__).resolve().parents[2] / "fonts" / "jigmo"
+_FONTS_DIR = cv_root() / "fonts" / "jigmo"
 
 
 @lru_cache(maxsize=16)

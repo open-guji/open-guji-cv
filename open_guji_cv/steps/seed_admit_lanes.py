@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from .seed_admit_cell_state import SEG_BOX_CRITERIA  # noqa: F401  2026-11-28 搬到 cell_state；seed_admit_params 的 seg_box_check 校验仍从这里取
 
 from .seed_admit_params import SeedAdmitParams  # noqa: F401  注解用
@@ -68,7 +69,7 @@ def jp_new_forms() -> frozenset:
     global _JP_NEW
     if _JP_NEW is None:
         from pathlib import Path
-        p = Path(__file__).resolve().parents[2] / "config" / "dicts" / "jp_shinjitai.tsv"
+        p = cv_root() / "config" / "dicts" / "jp_shinjitai.tsv"
         rows = [ln.split("\t") for ln in p.read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")]
         _JP_NEW = frozenset(r[1].strip() for r in rows if len(r) >= 2 and r[1].strip() and r[1].strip() != r[0].strip())
     return _JP_NEW
@@ -83,7 +84,7 @@ def simp_pairs() -> frozenset:
     global _SIMP
     if _SIMP is None:
         from pathlib import Path
-        p = Path(__file__).resolve().parents[2] / "config" / "hanzi" / "core" / "edges.tsv"
+        p = cv_root() / "config" / "hanzi" / "core" / "edges.tsv"
         src: dict = {}
         for ln in p.read_text(encoding="utf-8").splitlines():
             t = ln.split("\t")

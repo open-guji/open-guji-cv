@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import json
 import os
 import subprocess
@@ -35,7 +36,7 @@ from ..bench import (  # noqa: F401
     skipped,
 )
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = cv_root()
 SCRIPTS = REPO / "scripts"
 #: 殿本用书 id 96mid1ogzk（同 cut-2d、decide；dataset 里有的地方记旧工作区名 siku-zongmu）
 SIKU, SHIJI, QTW = "96mid1ogzk", "988g3f0wsu", "995ejelvk0"
