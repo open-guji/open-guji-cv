@@ -5,6 +5,12 @@
 
 ## [未发版]
 
+## [0.10.2] - 2026-11-30
+
+- PATCH（ink_trim 开着才有的行为变化，缺省关、code_equiv 登记；CV2 11-30）：`cell_shrink.ink_trim` 加 `flat_ratio`（0.25）扁条字不收短边——贴墨后「一」高 16→12px 低于 `seg_box_check` frame_line 阈，朱楓林集 1 册 5 格被退回待审；收框后宽高改按收掉的像素减（原来用页上外接框差，斜列会把格算高、误触 tall）。整册扫 seg_box 新增：朱楓林集 5→0、史記 42 册 1→0、汉书 02 册 7→5（剩 3 格本就是坏切分、2 格「三人」小字对）。
+- PATCH（只加 eval，不动 Step、无指纹变化；11-30，CV3）：新 bench `read-3a-vol`、`read-3d-vol`（`eval/benches/read_vol.py`，套 `@read-vol`）——识字整册体检，无金标、heavy、要 `--vol`：仿 `cut-vol` 冻结整册产物包进沙箱，只重跑 `glyph_match`／`cell_traits`（3d 体检强制 `enabled`），3a 报三档分布、same 与参校字不符率、与现役一致率，3d 报各键亮格率（列端／列中、放行／未放行）；逐格翻转清单。
+- PATCH（缺省关、code_equiv 登记，指纹不变；CV2 11-30）：row_segment 字间判官两个扩展 `boundary_net_mixed`（带雙行小注列的正文段也重排）、`boundary_net_swap`（换格：去一条判官低分线、在高格里补一条，格数不变）；只在开了 `boundary_net` 的书生效。
+
 ## [0.10.1] - 2026-11-29
 
 - PATCH（缺省关，code_equiv 登记）：cell_shrink 新开关 `end_frame_refit`——列首尾字框在原图上贴内框线重收（补回被 2a 削掉的字脚、收回压过线的外扩框、补列窗外的字头点），旗 `end_refit:*`。殿本 cut-2e-frame iou90 0.84→1.0（CV2，11-30）。另 `cut-2e-frame` bench 登记加脉经、殿本。

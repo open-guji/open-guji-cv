@@ -1067,6 +1067,13 @@ class RowSegmentParams(BaseModel):
     #: 治写本高字字内白缝当字缝（史記 42:66:4「而｜佗」等）。书级（模型按书训，名字带版本号）；空＝关（缺省，不进参数哈希）。
     boundary_net: str = ""
     boundary_net_p: float = 0.05         # boundary_net：现线判官分低于此才许挪到另一条缝
+    #: **判官换格**（2026-11-30，CV2；写本「一段多切一格、旁边少切一格」，史記 cut-2d 43:4 等）：开了 `boundary_net` 时，
+    #: 挪线之后至多做这么多次换格——去掉一条判官分 < `boundary_net_p` 的线（并起来的格不高于 1.45 格距）、在一个高格（≥1.3 格距）里
+    #: 判官分 ≥0.9 的行墨谷补一条，格数不变，两线之间的格号整体挪一位（`boundary_net._swap`）。0＝关。
+    boundary_net_swap: int = 0
+    #: **判官管带小注的列**（2026-11-30，CV2；史記 cut-2d 46:3、46:5、69:3、135:5）：开了 `boundary_net` 时，有雙行小注等非正文格的列
+    #: 也重排，只动连着 ≥3 个正文字那几段的内部线（段首尾线、小注格不动）。关＝只做整列全是正文字的列（原样）。
+    boundary_net_mixed: bool = False
     #: **等距格网末线外推到末字墨外沿**（2026-11-09，殿本 vol28 列尾下溢，`row_boundaries.fit_grid_end`）：末线是列尾、不是字缝，
     #: 有的册版面两端字距被拉开、末字坐在下版框细线上（vol28 末字心偏下 0.09 格、字高 1.06 倍，r6 旧图、r8 新图都有），
     #: 等距末线切进末字下半截。开着时中选格网定下后（只在最后重切那一遍，不影响挑格网）末线下有墨就顺墨往下走到第一段白行或
@@ -1284,6 +1291,10 @@ class RowSegmentParams(BaseModel):
             if not self.boundary_net:
                 d.pop("boundary_net", None)
                 d.pop("boundary_net_p", None)
+            if not self.boundary_net_swap:
+                d.pop("boundary_net_swap", None)
+            if not self.boundary_net_mixed:
+                d.pop("boundary_net_mixed", None)
             if not self.grid_end_fit:
                 d.pop("grid_end_fit", None)
             if not self.snap_cut:
@@ -1658,14 +1669,17 @@ class RowSegmentStep(Step):
                 if p.boundary_net and lay_cuts is None and not human_col:
                     # 字间界线判官：只重排正文字｜正文字的内部线，格数不变（见参数说明）
                     rb_ = _bnet.refine_bounds(p.boundary_net, img, res.content_x or gc.content_x, res.cells, gate.period,
-                                              p.boundary_net_p)
+                                              p.boundary_net_p, swap=p.boundary_net_swap,
+                                              mixed=p.boundary_net_mixed)
                     if rb_ is not None:
                         moves, log_ = rb_
                         body_ = sorted((c for c in res.cells if c.kind != "blank"), key=lambda c: c.y0)
-                        nb = list(res.boundaries)
+                        ob_ = list(res.boundaries)
+                        nb = list(ob_)
                         for j_, y_ in moves:
+                            # 按改之前的线找下标（换格会让新线落在旁边那条旧线上，不能就着改过的表找）
                             old_ = body_[j_].y1
-                            k_ = min(range(len(nb)), key=lambda k: abs(nb[k] - old_))
+                            k_ = min(range(len(ob_)), key=lambda k: abs(ob_[k] - old_))
                             nb[k_] = y_
                         if all(b2 > b1 for b1, b2 in zip(nb, nb[1:])):
                             bounds, grid = nb, False
