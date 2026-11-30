@@ -3552,6 +3552,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new="ae931fc271939bc109b6aa79cea1215e96f001bd06be94e1fe555a4e2d46a9d3",
           old="c8565a7229ff9256438535b5a452ad86be56f1d0a25f5b246101e9d08f243102",
           evidence=_MBJ_ENDS_1130),
+    # 按字形条件浅修字框 ink_trim（CV2 11-30，缺省 None 不调、不进 dump）
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="32d44d9a6b9f26a9cbaf016609120cbe6784b5d68e860b587e5e34b55f6c9c58",
+          old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
+          evidence="cell_shrink 加书级开关 ink_trim（缺省 None：_trim_ink 不调，InkTrimParams 不进参数 dump）：史記 42 册 cut-bench 32 页"
+                   "（--pages 2,3,14,25,27,33,34,38,40,43,46,59,64,66,69,73,78,79,81,82,93,94,96,98,99,100,102,106,116,117,120,135）、"
+                   "汉书 02 册 12 页（4,10,13,14,47,59,101,118,142,157,159,164）、26 册 15 页（6,10,18,50,54,57,62,67,75,95,97,119,140,151,153）"
+                   "上与 cf629dd、合 #2213 后又与 dev b954ebb 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）"),
 )
 
 
