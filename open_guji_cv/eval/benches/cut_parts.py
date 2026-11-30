@@ -70,6 +70,7 @@ def _gate_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"any_recall": t["any"]["recall"], "any_false_alarm": t["any"]["false_alarm_rate"], "any_precision": t["any"]["precision"],
          "block_recall": t["block"]["recall"], "block_false_alarm": t["block"]["false_alarm_rate"],
          "bad": r["bad"], "good": r["good"], "columns": r["columns"], "pages_no_gate": len(r["pages_no_gate"]),
+         "missing": r["missing"], "missing_rate": round(r["missing"] / (r["columns"] + r["missing"]), 4) if r["columns"] + r["missing"] else None,
          "by_reason": r["by_reason"], "by_set": r["by_set"]}
     items = [{"id": k, "ok": v["bad"] == v["any"], "bad": v["bad"], "block": v["block"], "any": v["any"], "set": v["set"]}
              for k, v in sorted(r["cols"].items())]
@@ -79,7 +80,8 @@ def _gate_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="cut-gate", title="2 切字出口闸 cut_gate：坏列检出率、好列误报率（真值＝2d 列全对）", steps=("cut_gate",),
     owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="any_recall",
-    run=C.run, score=_gate_score, guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=C.plan))
+    run=C.run, score=_gate_score, guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=C.plan,
+    primary_none_ok="金标里没有坏列时检出率无定义（如朱楓林集 2d 列全对）"))
 
 
 # ---------------------------------------------------------------- 2e 紧框（cut-frame、shrink-ink）

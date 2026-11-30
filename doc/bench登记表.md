@@ -7,6 +7,10 @@
 
 **共用测试页集**（2026-11-30 CV0，`eval/testset.py`）：唯一权威 open-guji-dataset `testsets/<书>/pages.yaml`。金标 `bench.json`／`bench.next.json` 写 `pages_ref`（`testsets/<书>/pages.yaml@<版本>`）和 `pages_sha`，用 `python -m open_guji_cv.eval.testset stamp <金标目录> --dataset <仓根> --ref …` 生成（连 `vols` 一起写）。bench 跑前框架核对：页单 sha 不符、版本不符、金标里有页表没有的页、冻结包（`res.frozen` 的 `manifest.json`）缺页、页图 sha 不符，一律 failed（缺页不走缺样本率容忍）。没写 `pages_ref` 的旧金标照旧放行。
 
+**可信门**（2026-11-30 CV0，`eval/bench.py` `trust_check`，所有 bench 统一）：有结论的结果（ok／regressed）再过三条，任一不过改判 **failed**（护栏按不过算），原因写进 `reason`、明细写进 `result.json` 的 `trust`：① 主指标没出数（登记表写了 `primary_none_ok` 理由的除外，如 cut-gate、decide-gate 在金标没有坏样本时检出率无定义）；② 0 个样本且主指标没数；③ 缺样本率超过 `max_missing`（缺省 5%；取 `metrics.missing_rate`，没有就按 `missing / n`）。缺页一律不崩：切字 `cut_bench.score_dir` 遇缺 `row_segment` 产物的页，该页金标列照样进分母、记错、记 `missing`。起因：v0.10.9 护栏汉书 cut-2e-frame 246 格全缺、iou90 0.0 仍判 ok，cut-2d 缺 p0006 直接崩。各 bench 报缺样本请用 `missing`（整数，与 n 同口径）或 `missing_rate`。
+
+**按书真实配置跑**（2026-11-30 CV0 定，所有 bench）：bench 用到的 Step 参数一律取这册书生产里实际生效的那份——经 `guji-cv pipeline` 跑的自然如此；直接调内部函数或包 `scripts/eval_*.py` 的，用 `ctx.real_params(<Step>, <册>)` 取（同生产 `resolve_params`：Step 默认＜套书缺省＜册配置＜`--params`），再传给脚本，**不许在脚本里写死缺省值**。要量非生产组合（A/B）走 `--params`，结果里如实记参数。起因：v0.10.9 `read-3a-e2e` 写死 knn_k=10、per_char=0（生产 15／3），殿本 novel 误放误报变坏。
+
 | 小步 | Step id | bench id | 负责 | bench（命令或脚本） | 住处 | 主指标 | 护栏（必须为 0／不增） | 测试集（dataset 分片） | 覆盖的书 | 基线报告 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1a 页面预检 | `page_survey`、`invert_detect` | `page-survey`、`page-type`、`unsupported-layout` | CV1 | `guji bench run page-survey --book <书id>`（尺寸判据；旧口径 `python -m open_guji_cv.eval.survey_bench`；页型 `page-type` 11-28 起原生：殿本读 `expected.json` 现跑 `classify_page_type`，史記、全唐文、脈經、汉书 11-30 起读 `page-type/items.jsonl`（dataset #164，130 页，带原图 sha256，不符的页不评）现跑第一大步、量正式闸 `border_detect_gate` 给的页型；版式未支持闸 `unsupported-layout` 只有殿本金标；反色带暂无） | cv `eval/` | 异常页召回、精确率、形态对率 | 正常页判异常（false_alarm）=0 | page-survey（种子，rule 快照，待人核）；page-type（殿本 460 页＋非殿本 130 页） | 殿本、史記、全唐文、脈經（样本尺寸表） | [doc/1-版面/基线报告.md](1-版面/基线报告.md) 第三节 |

@@ -8,7 +8,19 @@
 
 - PATCH（新开关，缺省空＝不变；关着 row_segment 产物逐字节不变、已登记等价，各书不过期；CV2 Q2）：`row_segment.col_slots` 按「逐列字数表」定正文格数——脉经每列实刻 19–22 字、按册格数 20 切会劈字或两字并一格。表由 `scripts/ref_col_slots.py` 拿上一遍产物的识字候选与参校本逐页对位得出（只收纯正文、切满、两头钉住、只有一处增减且紧挨读不上格的列）；套表前图像复核（多一格须在读不上那格附近见到叠字高格，否则 `col_slots_rejected`），表的格数 DP 无解退回册格数（`col_slots_unfit`）。人裁逐列字数、钉子列优先于表。脉经第 2 册首跑包出表 16 列（整册 864 列），表涉及的 17 列人钉列列全对 0→8、0 列变坏；第 1 册金标页零翻转。
 - PATCH（改缺省，缺省输出变）：切字八个开关改缺省开（CV2 切字开关盘点，六书按版式 A/B）——`cell_shrink.ink_trim`／`end_dash_row`／`long_rule_outer_only`／`tail_one_abs`／`ink_blob_empty`／`manual_ink_fit_foreign`、`row_segment.cut_repair`／`jiazhu_pair_check`。没写这些键的书 row_segment、cell_shrink 指纹变（判过期，出过 v0.1 的册只标过期不重跑）；书层写关（`false`）指纹与改前逐位相同。书层关：朱楓林集 `end_dash_row: false`、全唐文 `ink_trim: false`（不能写 null：params 里 null 是删键、回落缺省开）。
-## [0.10.9] - 测试中
+## [0.10.9] - 2026-11-30
+
+> 发版说明（CV4 主持，CV0 定）：从 dev 整体切 rc，PATCH 线新规（开关改缺省照常发 PATCH）后的第一个缺省开合集。rc 头 3e277a81，GM2 manager 全套 3038 过 0 红；发版护栏 103 张 96 过、7 不过，均已归因、不挡发版（总表 ai-team `domain/GM/GM2/发版护栏/cv-v0.10.9-护栏总表.md`）。
+> - **各书过期**：`cut_gate`（#2283、#2288、#2295）各书从 cut_gate 起判过期；`glyph_match`（#2285）、`seed_admit`（#2260）起过期。出过 v0.1 的册不重跑、只标过期。
+> - **缺省开**：#2284 `seal_detect.unified`（实线大印不分大小，CV1；没写键的书不进指纹、不过期，史記／汉书已显式写 true）、#2285、#2260、#2253 `row_segment.blank_column_grid`、#2283／#2288／#2295。
+> - **新增、缺省关**：#2262 `seed_admit.human_u_prefer`（需同开 `human_by_u`），缺省开另待 MINOR。
+> - **#19049 殿本 read-3a-e2e novel 误放 1→13 不是产物变坏**：`scripts/eval_match_bench.py` 写死 kNN10／不限额，共识门槛却取 `GlyphMatchParams` 缺省，#2285 放宽共识后 bench 量的是没有书在跑的混搭。CV3 本机按殿本生产值（`--knn-k 15 --per-char 3 --per-char-top 10`）：novel 误放 1（过门）、same 错 18、same 精度 96.33（门 96.3）；殿本书层不用改。bench 修复（kNN 缺省跟 `GlyphMatchParams`）与基线按新口径重量随下一版。
+> - **#19020 朱楓林集 cut-rulers R2 34/9126→37/9202**：#2253 空栏列出空格网，p113 的 5 列 DP 无解，多 76 格，预期变化。
+> - 汉书切字 5 张护栏崩是书仓 `code/roster_segment.py` 旧签名与 cv 不配（非回归，v0.10.8 同崩）。
+> - 本版 rc 的 PR：#2229 #2247 #2250 #2251 #2252 #2253 #2255 #2256 #2257 #2258 #2259 #2260 #2262 #2263 #2264 #2265 #2267 #2269 #2270 #2273 #2274 #2276 #2278 #2279 #2280 #2282 #2283 #2284 #2285 #2286 #2288 #2289 #2290 #2291 #2292 #2294 #2295 #2296 #2297 #2298。
+> - 顺延下一版：#2287（切字八项缺省开；全唐文升钉到含它的版本时书层写 `ink_trim: false`，**写 false 不是 null**——null＝删键、回落缺省开）、#2293 stain_fit（合前 ZM 先在殿本书层写 `stain_fit: false`）、#2303 cut_gate own_h、eval_match_bench 修复。
+
+- PATCH（缺省开，用户 11-30 新缺省标准；CV1）：`seal_detect.unified`（统一检出实线大印，原 `big_seal`）缺省关→开。书层写 `unified: false` 可关，关着逐字节同旧版；没写键、写 false 的书不进参数指纹、不判过期，显式写 true 的书（史記、汉书）照旧进指纹。证据：殿本 7 册 1484 页逐页同旧版；史記 100 页翻 40（人核大印页，金标 12/40→40/40）；汉书金标印 3/7→7/7；全唐文、脈經金标页 0 翻转；朱楓林集、北行整册逐格 0 变化。#2284
 
 - PATCH（缺省开、只少拒不多拒，随 cut_gate 本版已有的过期；CV2 11-30，QTW 报）：出口闸 `cut_too_inward` 的探针认双线版框（文武边）的细内线——探针切点之后紧跟一条窄墨脊（宽 ≤6% 列宽、峰 ≥0.05、脊后整列全空）就把探针挪到脊后再比（`cut_gate.cut_inward_inner_rule`，缺省 true、开着不进参数 dump；false＝旧行为）。全唐文 031–060 现包（cv 0.9.4）此项拒 154 列、抽 20 列真错 0，几乎全是贴版框的第 1 列右侧、第 9 列左侧（探针落在粗外框与细内线之间，实际切点在细内线里侧，算成靠里 30–40px）。四书 cut-bench 1183 列：旧拒 1（全唐文 053 p148c9，误报）→ 新拒 0，探针只在 4 列挪动、只会更靠里。
 - PATCH（只改命令层，不动 Step 与指纹；CV3）：`MIN_MANAGER_VERSION["recheck"]` 0.3.1→0.7.44。manager 0.7.44 起 `guji recheck --glyph-diff`（`ops/glyph_diff.py`，任务库 job 也经它调）读 `shape_pair_rerank` 改 getattr（manager #1427）；配上本版删了该参数的 cv，旧 manager 会 AttributeError，版本不够就不认这条命令、提示更新。
