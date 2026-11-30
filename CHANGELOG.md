@@ -5,6 +5,11 @@
 
 ## [未发版]
 
+- PATCH（11-30，CV3，CV0 定；指纹不变：只改 `core/parallel.py` 登记表，不在任何 Step 的 code_deps 里，37 个 Step 的 code_hash 逐个同 dev）：`cell_traits`（3d）登记页级并行。漢書 01、史記 42 各 40 页串行／4 进程产物 sha 逐页相同；字块缓存冷时（要重生字块）40 页 1,720 s → 281 s。
+## [0.10.3] - 2026-11-30
+
+- PATCH（缺省关、code_equiv 已登、指纹不变；GUJI-778，#2233）：`align_ref` 补缺本接口 `use: fill`，缺字位按上下文找字
+
 ## [0.10.2] - 2026-11-30
 
 - PATCH（ink_trim 开着才有的行为变化，缺省关、code_equiv 登记；CV2 11-30）：`cell_shrink.ink_trim` 加 `flat_ratio`（0.25）扁条字不收短边——贴墨后「一」高 16→12px 低于 `seg_box_check` frame_line 阈，朱楓林集 1 册 5 格被退回待审；收框后宽高改按收掉的像素减（原来用页上外接框差，斜列会把格算高、误触 tall）。整册扫 seg_box 新增：朱楓林集 5→0、史記 42 册 1→0、汉书 02 册 7→5（剩 3 格本就是坏切分、2 格「三人」小字对）。
