@@ -3589,6 +3589,11 @@ ENTRIES: tuple[Equiv, ...] = (
                    "（--pages 2,3,14,25,27,33,34,38,40,43,46,59,64,66,69,73,78,79,81,82,93,94,96,98,99,100,102,106,116,117,120,135）、"
                    "汉书 02 册 12 页（4,10,13,14,47,59,101,118,142,157,159,164）、26 册 15 页（6,10,18,50,54,57,62,67,75,95,97,119,140,151,153）"
                    "上与 cf629dd、合 #2213 后又与 dev b954ebb 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）"),
+    # alt_columns 4c/4d 合 dev（#2214/#2213 后）重证：朱楓林集 1 的 15 页 cell_state／group_decision 逐字节相同（CV4 11-30）
+    Equiv(module='open_guji_cv.steps.cell_state',
+          new='02795519f048c4db6576dd89a8e3237a004fd32897009b31f52e0f20b6576efb',
+          old='f6074ea9bc285b3ff7f72bdfe8d6aa5a6a0f413209493563641c256ff70d74c1',
+          evidence='cell_state 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 origin/dev 产物逐字节相同'),
 )
 
 
