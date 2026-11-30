@@ -12,7 +12,6 @@
 - PATCH（只改 eval，不动产物、无开关；CV4，CV0 定 11-30）：decide-guards 加「按通道的放行抽查精度」——回归例新类别 `wrong_admit_audit`（放行则字须＝金标）、`audit_bad_char`（点错无正字：不放行或字≠错字），`guards_check.check` 出 `channel_audit`（每通道 抽到／放行对／放行错／已知例外／Wilson 95% 上限，**送审格单列「送审(未放行)」只报首选对率、不并入放行错率**），bench 指标 `audit_admit_n／audit_admit_wrong／audit_admit_wrong_known／audit_review_n／audit_review_top1_rate`，另写 `channel_audit.tsv`。起因：全唐文 031/046 抽查「review 通道错 9/20」实为送审格首选字不对（admit=false），不是放行错；真放行错 191 格 7（rare_ref 2、iron、coord_fallback、consensus_lib、vis_ruling、near_knn 各 1）。回归例 dataset `decide-bench/gate-cases/qtw-newvol-audit.jsonl`。
 - PATCH（缺省开，Sheldon 11-30 定；用户 11-30 确认开关改缺省照常发 PATCH；CV2）：出口闸 `cut_gate` 加字框外来墨自检（`gates/cell_foreign.py`，`cut_gate.foreign_ink` 缺省 true）——读 `char_index` 紧框与原图，逐格量框里带进的外来墨，只加格级旗不拦（`row_segment_gate_manifest` 每列另有按格的 `cells_foreign`=[{slot, sub, char_id, bbox_page, nb, out, hl_rows, hits}]，只放过了任一阈值的格，空时不落盘）：`cell_foreign_ink`（邻字墨占框内墨 ≥ `foreign_nb_min` 0.1）、`cell_frame_ink`（版框／界行／污渍墨 ≥ `foreign_out_min` 0.03）、`cell_frame_line`（框上下沿压进穿出框两边的横线 ≥ `frame_line_rows` 3 行）。各书 cut_gate 产物（`row_segment_gate_manifest` 旗）起过期；写 `foreign_ink: false` 的书参数 dump 与旧版相同。2–5 ms/格。人审 186 张标定（史記 nb 17/25、全唐文 8/11 真带邻字；朱楓林集、脉经 out 各 6/10、朱 hl≥3 行 9/14），ai-team `domain/CV/A22/字框怀疑分-2026-11-30/`。
 - PATCH（缺省开，CV0 11-30；随上一条同版）：cut_gate `foreign_hold_nb`（缺省 0.3）——字框外来墨高置信档，`cells_foreign[].hold`，定字收尾 char_decide 读它降回待审（doubt seg_defect，细分 bleed；char_decide 加可选上游 `row_segment_gate_manifest`，4c／4d／char_decide 指纹变）。
-- 测试（无档位，不动产物）：`tests/test_bench_gold_vol_alias.py`（#2273 带进）不再写字面工作区名，改用 `ll.BOOK`／`layout.PREFIX` 取殿本 id，`test_suite_hygiene::test_no_paths_outside_this_repo` 转绿。
 - PATCH（只改文档；CV4，CV0 定）：开关登记表 `group_flow_dissent_keep`／`_dissent_l1`／`_ref_pair`／`_ref_pair_coord` 四行标「降级待删」（殿本 01 全册带文意编码器 24,396 格 0 变，ai-team `domain/CV/A24/旧开关按组重测-2026-11-30/`）；先不删，下个 MINOR 清理开关时问用户。
 - 新增（缺省关；code_equiv 已登（朱楓林集册1 15 页 char_decide 与 decide_gate 逐字节相同），指纹不变；CV4 11-30，CV0 定）：`seed_admit.human_u_prefer`（书级，需同开 `human_by_u`）——带 `anchor.u` 且字格身份账查得到现格的人裁，有框也按 u 绑、框作旁证（bindings 行记 `box_bound`／`box_iou`）；`human_by_u` 开着时按框绑到的格与 u 所指格不同记 `warn=rebound_u_mismatch`（只报不改），decide_gate 新增 G10 检测项（读本页绑定缓存；开着 human_by_u 的书才会多这个 flag）。缺省开（`human_by_u`、`human_u_prefer`）属 MINOR，随下个 MINOR，前提正式站已上线 web v0.2.50。#2262
 - PATCH（缺省行为不变、code_equiv 已登、指纹不变；CV4 11-30，CV0 定）：新增 `open_guji_cv/cv_root.py::cv_root()`，环境变量 `GUJI_CV_ROOT` 指向 cv 仓根（含 config/、models/、fonts/）；没设时与旧写法同值（源码所在仓根）。58 个文件里各处 `Path(__file__)…parents[N]` 找仓根的写法改调它——服务器上 cv 以包装入、`__file__` 在 site-packages 时用环境变量根修「缺 config」，不再靠软链。模块级常量 import 时取值，变量要在进程启动前设。30 个 code_deps 模块与 glyph_stages 合算键逐一登 code_equiv（朱楓林集册1 15 页 13 步逐字节相同）。
@@ -22,7 +21,11 @@
 - **MINOR**（待 CV0 点头随下一个 MINOR 发；CV4）：seed_admit 两个只会少放的护栏转缺省开——`match_ref_diff_guard: true`（match_ref 库判 diff 不放）、`solo_ctx_veto: 0.5`（match_solo 系上下文第一名反对且概率≥0.5 不放）。显式写旧缺省（false／0）的册行为与指纹不变（同 11-25 口径，`_DUMP_DROP_HASH`）；没写的册 seed_admit 起过期，要重跑。A/B（decide-bench small／large，含文意编码器）：史記 03、全唐文 004、殿本 01、脉经 1 金标 0 翻转、放错字不变；全格对比殿本 01 全册 24,396 格 mrdg 只改 1 格通道、scv 0；全唐文 scv 改 1 格通道、脉经 scv 改 3 格通道、朱楓林集 37 页 scv 少放 1 格（畧）。清单 ai-team `domain/CV/A24/旧开关按组重测-2026-11-30/`。
 - MINOR（待用户点头，随下一个 MINOR 发，不单发 PATCH；code_equiv 已登、未写键的书指纹不变；CV2，CV0 定）：`row_segment.blank_column_grid` 转缺省开。只在弹性 DP 无解的空栏列起作用；没写、写 false 的书参数哈希同前，不过期；书层显式写 true 的册（有空栏列要重切的）进哈希、照常过期。限制：已有 DP 无解列的旧产物不会自动过期（`guji seg check` 提示，manager #1403）；殿本 99 册 16516 页、史記 3 册、全唐文 3 册现行包无此类列
 
-- PATCH：cell_shrink 加书级开关 `speck_clean`（字格背景污点去噪，只改 char_patch，缺省关，关时逐字节等价已登 code_equiv）；新 bench `cut-2e-denoise`（CV2）。
+## [0.10.8] - 2026-11-30
+
+- PATCH（不进步骤指纹；摘自 dev 的 patch 线，CV0 定）：按文意判的字组登记 `config/near_groups/wenyi.json`＋读口 `groups.wenyi`（manager_api 导出），让 manager v0.7.44 的 `--skip-groups` 生效。#2278
+- 测试（无档位，不动产物）：`tests/test_bench_gold_vol_alias.py`（#2273 带进）不再写字面工作区名，改用 `ll.BOOK`／`layout.PREFIX` 取殿本 id，`test_suite_hygiene::test_no_paths_outside_this_repo` 转绿。
+- PATCH：cell_shrink 加书级开关 `speck_clean`（字格背景污点去噪，只改 char_patch，缺省关，关时逐字节等价已登 code_equiv）；新 bench `cut-2e-denoise`（CV2）。 摘自 dev 的 patch 线（从 main v0.10.7 切，只摘 #2247 与 f40ba3a3；CV0 定）。
 
 ## [0.10.7] - 2026-11-30
 
