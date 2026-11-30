@@ -601,7 +601,7 @@ def _superseded_events(evs: list, bound: dict[str, dict], pre: str) -> set[str]:
 
 def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 bind: bool | None = None, lost: dict[str, dict] | None = None,
-                pages: list[int] | None = None, by_u: bool = False) -> dict[str, str]:
+                pages: list[int] | None = None, by_u: bool | str = False) -> dict[str, str]:
     """人在定字台上定过的字 → `{裸 id: 字}`，同一位**后到覆盖**。
 
     只有字形（2026-09-26 取消读法）。唯一的例外是**老事件**里的 己/已/巳：当时允许「看着像 X、
@@ -644,8 +644,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     if bind:
         try:
             from .bindings import book_bindings
-            bound = (book_bindings(book, log, pages=pages, by_u=True) if by_u and pages is not None
-                     else book_bindings(book, log, by_u=True) if by_u
+            bound = (book_bindings(book, log, pages=pages, by_u=by_u) if by_u and pages is not None
+                     else book_bindings(book, log, by_u=by_u) if by_u
                      else book_bindings(book, log, pages=pages) if pages is not None else book_bindings(book, log))
         except Exception as e:
             if not _lenient():

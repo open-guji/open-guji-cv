@@ -59,3 +59,49 @@ def test_page_umap_needs_u_event_and_ledger(monkeypatch, tmp_path):
     assert B.page_umap("1", 38, [_ev("1:38:4:1", 2131)], "abc+d") == {"1:38:4:1": 2131}
     assert B.page_umap("1", 38, [_ev("1:38:4:1", None)], "abc+d") == {}
     assert B.page_umap("1", 38, [_ev("1:38:4:1", 2131)], "zzz") == {}
+
+
+# ── u 优先（human_u_prefer）与 rebound_u_mismatch（脉经 1:11:12:4 例，2026-11-30）──────────
+
+def _ev_box(key, u, bbox, seq=1):
+    e = _ev(key, u, seq)
+    e.target.anchor = {"u": u, "bbox": bbox}
+    return e
+
+
+def _run2(monkeypatch, evs, umap, prefer):
+    cur = _cells({(4, 1): (0, 0, 100, 100), (4, 2): (0, 100, 100, 200)})
+    monkeypatch.setattr(B, "_cells_versions", lambda *a, **k: [("current", B._ts("2026-11-28T00:00:00Z"), float("inf"), cur)])
+    kw = dict(store=object(), cache=NS(get=lambda *a, **k: None), glyph_db=None, backfill={}, umap=umap, u_prefer=prefer)
+    return B.compute_page("1", 38, evs, **kw)
+
+
+# 事件目标 4:2、u=971 在账里是 4:2；框却落在 4:1（包与 book-text 格号不一致的情形）
+_BOX_ON_1 = [0, 0, 100, 100]
+
+
+def test_prefer_u_over_box(monkeypatch):
+    r = _run2(monkeypatch, [_ev_box("1:38:4:2", 971, _BOX_ON_1)], {"1:38:4:2": 971, "1:38:4:1": 969}, True)[0]
+    assert (r["status"], r["bound"], r["anchor"]) == ("valid", "1:38:4:2", "u")
+    assert r["box_bound"] == "1:38:4:1" and r["warn"] == "rebound_u_mismatch"
+
+
+def test_off_binds_by_box_and_only_warns(monkeypatch):
+    r = _run2(monkeypatch, [_ev_box("1:38:4:2", 971, _BOX_ON_1)], {"1:38:4:2": 971, "1:38:4:1": 969}, False)[0]
+    assert r["bound"] == "1:38:4:1" and r["status"] == "rebound"      # 照旧按框
+    assert r["warn"] == "rebound_u_mismatch" and r["u_bound"] == "1:38:4:2"
+
+
+def test_no_umap_unchanged(monkeypatch):
+    r = _run2(monkeypatch, [_ev_box("1:38:4:2", 971, _BOX_ON_1)], {}, True)[0]
+    assert r["bound"] == "1:38:4:1" and "warn" not in r and "u_bound" not in r
+
+
+def test_prefer_u_not_in_ledger_falls_back_to_box(monkeypatch):
+    r = _run2(monkeypatch, [_ev_box("1:38:4:2", 971, _BOX_ON_1)], {"1:38:4:1": 969}, True)[0]
+    assert r["bound"] == "1:38:4:1" and r["anchor"] != "u"
+
+
+def test_prefer_agree_no_warn(monkeypatch):
+    r = _run2(monkeypatch, [_ev_box("1:38:4:1", 969, _BOX_ON_1)], {"1:38:4:1": 969}, True)[0]
+    assert (r["status"], r["bound"]) == ("valid", "1:38:4:1") and "warn" not in r
