@@ -38,3 +38,14 @@ def test_roundtrip_keeps_explicit_off():
     p = _p(**OLD)
     q = type(p)(**p.model_dump())
     assert {k: getattr(q, k) for k in OLD} == OLD
+
+
+def test_shape_pair_rerank_retired():
+    """2026-11-30 删：写 false 照读、写 true 报错；dump 补回固定 false，参数指纹与删前同。"""
+    import pytest
+    assert _p(shape_pair_rerank=False).model_dump(context={"hash": True})["shape_pair_rerank"] is False
+    assert params_hash(_p(shape_pair_rerank=False)) == params_hash(_p())
+    with pytest.raises(ValueError):
+        _p(shape_pair_rerank=True)
+    q = _p()
+    assert type(q)(**q.model_dump()).model_dump() == q.model_dump()

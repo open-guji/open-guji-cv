@@ -93,7 +93,7 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, model_serializer
+from pydantic import BaseModel, model_serializer, model_validator
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
@@ -263,12 +263,6 @@ class GlyphMatchParams(BaseModel):
     knn_per_char_top: int = 10
     """首选字的限额（0＝同 `knn_per_char`）。比对基准上 `knn_per_char: 2, knn_per_char_top: 5` 最好；三书 11-07 起用 3／10，
     2026-11-30 起缺省 10（写 0 不进参数指纹）。"""
-    shape_pair_rerank: bool = False
-    """按形区分四对（强/強、却/卻、回/囘、并/幷，字形库 11 §〇用户裁定）局部
-    部件决胜，见 `clustering.match.GlyphMatcher.local_shape_rerank`。缺省关，
-    只在候选首位落在这 8 个字上时改候选排序，别的字不受影响（任务书
-    R-形近四对：「别动全局阈值」）。书级 yaml `params: {glyph_match: {shape_pair_rerank: true}}`
-    可开。"""
     near_shape: dict | bool | None = True
     """近形决胜（`clustering.near_shape`，2026-10-01 M5）。**2026-11-30 起缺省开**（CV3 重测：殿本 02、史記 42、脉经 1
     三种版式只增 same、0 真错）；写 None/false = 关（不进参数指纹，与改缺省前的缺省逐位相同）；`true` 或 `{}` = 按默认值开；`{tau: 0.9, ...}` 覆盖 `NearShapeConfig` 的个别字段。
@@ -328,6 +322,17 @@ class GlyphMatchParams(BaseModel):
     `true` 或 `{}` 按缺省值开：`cov: 0.98, margin: 0.03, min_n: 0, family: true`（GUJI-726，用户 10-21 定 T98 方向）。
     **会改产物**：命中强的格不再看字体字形，候选与个别格的判决会变。数字见 GUJI-726。"""
 
+    @model_validator(mode="before")
+    @classmethod
+    def _retired_shape_pair_rerank(cls, data):
+        # `shape_pair_rerank`（强強/却卻/回囘/并幷 局部决胜）2026-11-30 删（CV3 重测：史記 42、殿本 02、脉经 1 都 0 格变化，
+        # 无书开过；CV0 同意）。老配置写 false 照读、写 true 报错；dump 里仍补 `shape_pair_rerank: false`，参数指纹不变。
+        if isinstance(data, dict) and "shape_pair_rerank" in data:
+            data = dict(data)
+            if data.pop("shape_pair_rerank"):
+                raise ValueError("glyph_match.shape_pair_rerank 已删（2026-11-30），书配置里删掉这一键")
+        return data
+
     @model_serializer(mode="wrap")
     def _drop_unset_near_shape(self, handler, info):
         # 没开时不进 model_dump：params_hash 靠它算，否则加这个字段就会把全部现役产物判过期。
@@ -336,6 +341,7 @@ class GlyphMatchParams(BaseModel):
         # 写了旧缺省值的册与改缺省前逐位相同（同 seed_admit `_DUMP_DROP_HASH` 口径）。
         d = handler(self)
         if isinstance(d, dict):
+            d["shape_pair_rerank"] = False      # 已删的开关：补回固定值，参数指纹与删前逐位相同
             hashing = bool((info.context or {}).get("hash"))
             if hashing and d.get("near_shape") in (None, False):
                 d.pop("near_shape", None)
@@ -461,7 +467,7 @@ class GlyphMatchStep(Step):
         # 产物里记的 db_fingerprint 三处必须是同一个值，否则边跑边审时三者会各说各话
         matcher, _chars = cached_matcher_from_db(
             p.db_path, p.db_fingerprint, edition=p.edition, knn_k=p.knn_k,
-            norm_stroke=p.norm_stroke, local_shape_rerank=p.shape_pair_rerank,
+            norm_stroke=p.norm_stroke, local_shape_rerank=False,
             near_shape=NearShapeConfig.from_any(p.near_shape))
         if p.same_cov is not None or p.same_wmax is not None:
             matcher = _with_same_gate(matcher, p.same_cov, p.same_wmax)
