@@ -513,15 +513,31 @@ class PageAlignRef(BaseModel):
     # {格 id → 整理本字}。只作点校候选，不是放行证据（下游不得据此放行）；关着或空不落盘。
     #: 有对位但无字形证据、不给 `coord` 的整理本字 `{格 id: 字}`；只作点校候选，不是放行证据。
     ref_hint: dict[str, str] = Field(default_factory=dict)
+    # 补缺字参校本（册配置 `references[].use: fill`，GUJI-778 2026-11-30）：主参校本在这格是缺字占位（〓／▣／□／私用码）、
+    # 补缺本按上下文找到的字 {格 id → RefFillRec}。只作点校候选，不是放行证据；没配补缺本或空不落盘。
+    #: 主参校本缺字位上补缺本给的字 `{格 id: RefFillRec}`；只作点校候选，不是放行证据。
+    ref_fill: dict[str, "RefFillRec"] = Field(default_factory=dict)
 
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("alt_cols", "alt_cand", "alt_draft", "ref_kind", "ref_hint", "none_cols"):
+            for k in ("alt_cols", "alt_cand", "alt_draft", "ref_kind", "ref_hint", "none_cols", "ref_fill"):
                 if not d.get(k):
                     d.pop(k, None)
         return d
+
+
+class RefFillRec(BaseModel):
+    """补缺本在主参校本缺字位上给的字（`PageAlignRef.ref_fill`，GUJI-778）。"""
+    #: 补缺本这一位的字（补缺本原字形，不归一）。
+    char: str
+    #: 哪份补缺本（`references[]` 的 label，没有写 file）。
+    src: str
+    #: 上下文里对上的字数（两边各取至多 8 字，异体归一后比）。
+    match: int
+    #: 上下文里参与比的字数（不含别的缺字位）。
+    ctx: int
 
 
 class AltDraft(BaseModel):
