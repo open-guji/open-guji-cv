@@ -66,3 +66,14 @@ def test_denoise_bench_judge():
     sub = np.zeros_like(E); sub[1, 1] = True
     assert judge(sub, E, "cut", S)["ok"] and judge(E, E, "cut", S)["cut"]
     assert judge(none, E, "stain")["ok"]                                       # 污渍格不要求擦全
+
+
+def test_thick_dot_kept_by_thin_guard():
+    g = np.full((100, 100), 255, np.uint8)
+    g[30:80, 47:53] = 0                         # 笔画粗 6px 的竖
+    g[30:36, 20:70] = 0                         # 横
+    g[88:94, 10:16] = 0                         # 离字身远、和笔画一样粗的点（灬、丶）：不擦
+    g[5, 90] = g[6, 91] = 0                     # 细碎墨点：擦
+    m = speck_clean_mask(g, SpeckCleanParams())
+    assert not m[88:94, 10:16].any() and m[5, 90] and m[6, 91]
+    assert speck_clean_mask(g, SpeckCleanParams(thin=0))[88:94, 10:16].all()

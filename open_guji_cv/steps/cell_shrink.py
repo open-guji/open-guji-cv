@@ -169,6 +169,9 @@ class SpeckCleanParams(BaseModel):
     """长轴（4σ）≥ stroke_len×s 且长短轴比 ≥ stroke_aspect 的细长块是断开的笔画尖，不擦（同 `InkTrimParams.stroke_*` 的道理）。"""
     top_dot: bool = True
     """字身之上、横向落在字身中间 60% 的块（白、主、言、文的頭點）不擦。"""
+    thin: float = 0.8
+    """块的最大内切半径 ≥ 此比例×字身笔画半径（字身墨像素到白底距离的 75 分位）就不擦：灬、氵、丶这类点和笔画一样粗，
+    纸面污点、印泥碎点多比笔画细。汉书小字（雙行小注、两字并在一格）的点离字身远、面积又小，只靠距离和面积会擦掉（人审 v1 前 CV2 看图筛出，汉书 19 格）。0＝不看粗细。"""
 
 
 def speck_clean_mask(gray: np.ndarray, p: SpeckCleanParams) -> np.ndarray:
@@ -189,11 +192,15 @@ def speck_clean_mask(gray: np.ndarray, p: SpeckCleanParams) -> np.ndarray:
     s = float(min(h, w))
     bx0, by0 = min(st[i, 0] for i in body), min(st[i, 1] for i in body)
     bx1 = max(st[i, 0] + st[i, 2] for i in body)
+    rad = cv2.distanceTransform(ink, cv2.DIST_L2, 3) if p.thin > 0 else None
+    r_body = float(np.percentile(rad[bm], 75)) if rad is not None else 0.0
     for i in range(1, n):
         if i in body or st[i, 4] > p.area * h * w:
             continue
         m = lab[st[i, 1]:st[i, 1] + st[i, 3], st[i, 0]:st[i, 0] + st[i, 2]] == i
         if float(dist[st[i, 1]:st[i, 1] + st[i, 3], st[i, 0]:st[i, 0] + st[i, 2]][m].min()) < p.gap * s:
+            continue
+        if rad is not None and float(rad[st[i, 1]:st[i, 1] + st[i, 3], st[i, 0]:st[i, 0] + st[i, 2]][m].max()) >= p.thin * r_body:
             continue
         if p.top_dot:
             cx = st[i, 0] + st[i, 2] / 2
