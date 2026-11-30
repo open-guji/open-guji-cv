@@ -37,3 +37,26 @@ def test_no_group_p_or_disabled_is_empty():
     assert G._near_p_map(_p(), _ctx(_rec({}, {"jys": {"p": {"日": 0.9}}})), 1) == {}      # 组没配 near_p 门槛不读
     assert G._near_p_map(SimpleNamespace(group_flow_near_p={}), _ctx(_rec({}, NEAR)), 1) == {}
     assert G._near_p_map(_p(), None, 1) == {}
+
+
+# —— 组 id 对账（CV0 11-30）：group_flow_near_p 的组必须在 glyph_near.groups 里 ——
+
+def _ctx_params(rec, groups):
+    c = _ctx(rec)
+    c.params_for = lambda step: SimpleNamespace(groups=groups)
+    return c
+
+
+def test_group_id_matches_glyph_near_groups_ok():
+    r = G._near_p_map(_p(), _ctx_params(_rec({}, NEAR), {"guan": {}}), 1)
+    assert r == {"v:1:1:1": {"官": 0.01, "宫": 0.99}}
+
+
+def test_group_id_missing_in_glyph_near_raises():
+    import pytest
+    with pytest.raises(ValueError, match="guan"):
+        G._near_p_map(_p(), _ctx_params(_rec({}, NEAR), {"gong": {}}), 1)
+
+
+def test_switch_off_not_affected_even_if_mismatch():
+    assert G._near_p_map(SimpleNamespace(group_flow_near_p={}), _ctx_params(_rec({}, NEAR), {"gong": {}}), 1) == {}

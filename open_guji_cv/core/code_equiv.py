@@ -3930,6 +3930,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new='d650978e7ffb9275b2bd74fd5ffc642cdb2c6d0328dc0dc107f7bf7da5c20499',
           old='57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351',
           evidence='_near_p_map 由读 cands[].p 改读 near[组].p（只取 group_flow_near_p 配了的组；CV3 Q8 前置，影子期两者同值）：char_decide 在 1 15 页（--pages 5,10,15,20,28,35,41,50,60,68,78,85,90,102,109）上与 origin/dev 67da24f 产物逐字节相同；朱楓林集册1 cv0.10.2 newhuman-1130 包上游。注：该包没有 glyph_analyzer 产物（_near_p_map 本就返空），读口等价由 tests/test_near_p_map.py 守；CV4 2026-11-30'),
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='4e467daddb7023ae88757fb7474be9e093a40428b4603a9c0e3fd138bccd26d0',
+          old='57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351',
+          evidence='_near_p_map 开 group_flow_near_p 时加组 id 对账（配的组不在 glyph_near.groups 里 → ValueError；没开开关不进）：char_decide 在 1 15 页（--pages 5,10,15,20,28,35,41,50,60,68,78,85,90,102,109）上与 origin/dev 6f3490b 产物逐字节相同；朱楓林集册1 cv0.10.2 newhuman-1130 包上游（该书没开 near_p）；CV4 2026-11-30'),
 )
 
 
