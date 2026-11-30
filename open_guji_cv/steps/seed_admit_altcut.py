@@ -223,6 +223,41 @@ def _same_box_conflicts(main: PageAdmit, alt: PageAdmit, col: int, same_ids) -> 
     return sum(1 for r in ca.chars if r.id in same_ids and r.admit and r.char and r.id in m and m[r.id].char != r.char)
 
 
+#: `alt_slot_guard`：备选格号比主切法同位置格号**大**的格至少这么多，才算整列错位（备选多出一格——版框上沿墨、小注劈成两格——
+#: 后面格号整体后挪）。脉经第 2 册 cv0.10.5 错放包：23:10 36 格、10:6 15 格；包里被挑上的另 17 列里偏大的只有 21:9（12）、75:3（16）
+#: 两列、读出「一賾乍土」「一濕作」之类的多余字，其余偏大的 ≤8 格、偏小的（备选少切了头部格）不拦。
+ALT_SHIFT_MIN = 10
+
+
+def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT_SHIFT_MIN) -> set[int]:
+    """`alt_slot_guard`：备选列多出一格、后面格号整体后挪的列。
+    按页内一维 y 位置把备选格与主切法格配对（重叠 ≥ 较矮那格的 `overlap_min`）；备选格号（slot，不看 a/b）**大于**配到的主切法最小格号、
+    且不在配到的格号里的格有 ≥ `shift_min` 个，这一列算错位：整列 id 与主切法对不上，match_ref 照 id 放行（脉经 2:23:10、2:10:6）。
+    主切法一格、备选并排 a/b 小注（同 slot）不算；备选格号偏小（备选少切头部格）、少量偏移（尾部多一格）不算。
+    `cells`＝`PageCells`；取不到格就返回空（不拦）。"""
+    if cells is None:
+        return set()
+    main = {c.col: c for c in (getattr(cells, "columns", None) or [])}
+    out: set[int] = set()
+    for ac in getattr(cells, "alt_columns", None) or []:
+        if ac.col not in cols or ac.col not in main:
+            continue
+        ms = [(float(x.y0), float(x.y1), x.slot) for x in main[ac.col].cells
+              if getattr(x, "y0", None) is not None and getattr(x, "y1", None) is not None]
+        n = 0
+        for a in ac.cells:
+            if getattr(a, "y0", None) is None or getattr(a, "y1", None) is None:
+                continue
+            a0, a1 = float(a.y0), float(a.y1)
+            slots = sorted({sl for m0, m1, sl in ms
+                            if min(a1, m1) - max(a0, m0) >= overlap_min * min(a1 - a0, m1 - m0) > 0})
+            if slots and a.slot not in slots and a.slot > slots[0]:
+                n += 1
+        if n >= shift_min:
+            out.add(ac.col)
+    return out
+
+
 def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, chars_main, chars_alt,
                    require_matched: bool = False, backed_gain: int = 0, note_region: bool = False,
                    same_ids=None) -> list[int]:

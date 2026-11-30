@@ -445,6 +445,16 @@ class SeedAdmitStep(Step):
             cand = list(getattr(ctx.product("align_ref", page), "alt_cand", None) or ())
         except Exception:                      # noqa: BLE001 —— 没有 align_ref 就没有候选
             cand = []
+        if cand and ctx.params_for(self).alt_slot_guard:
+            # alt_slot_guard：备选列格号与主切法同一物理位置错位的列不挑（整列 id 会错一格）
+            from .seed_admit_altcut import shifted_alt_cols
+            try:
+                bad = shifted_alt_cols(ctx.product("cells", page), set(cand))
+            except Exception:                  # noqa: BLE001
+                bad = set()
+            if bad:
+                ctx.log(f"seed_admit p{page}: alt_slot_guard 备选格号错位的列不挑 {sorted(bad)}")
+                cand = [c for c in cand if c not in bad]
         if not cand:
             av = AltView(ctx)
             token = _ALT_SCOPE.set((ctx.book.id, av))
