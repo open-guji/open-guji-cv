@@ -225,6 +225,9 @@ def run_one(gid: str, rows: list[dict], bk: str, bgid: str | None, mname: str | 
                         cells=[to_cell(c) for c in use]) if use else []
         for c, out in zip(use, outs):
             gr = gold_by_cell.get((fit_vol, c["id"]))
+            if gr is not None and gr["split"] == "test":
+                src["skip_gold_test"] += 1           # 金标 test 格落在 fit 册：只进 test，不进拟合
+                continue
             t = gr["truth"] if gr is not None else EN.truth(c, circular)
             t = EN.canon(t, fd) if t else t
             sims = out.get("sims") or {}
