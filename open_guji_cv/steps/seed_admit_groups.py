@@ -708,6 +708,7 @@ def _entry_config(p):
                       lift_ref_guard=True, provisional=p.group_flow_provisional, coord_outside_skip=True,
                       pv_ref_gap=p.group_flow_pv_ref_gap, pv_ref_cov=p.group_flow_pv_ref_cov,
                       provisional_to=dict(p.group_flow_provisional_to),
+                      provisional_skip=frozenset(p.group_flow_provisional_skip),
                       lift_shape_ref=p._rt_lift_shape_ref(),
                       top1_cov=p.group_flow_top1_cov)
 
@@ -751,6 +752,7 @@ def _flow_config(p, ctx=None, page: int = 0, gate=None):
                      lift_ref_guard=True, provisional=p.group_flow_provisional,
                      coord_outside_skip=True,
                      provisional_to=dict(p.group_flow_provisional_to),
+                     provisional_skip=frozenset(p.group_flow_provisional_skip),
                      pv_ref_gap=p.group_flow_pv_ref_gap, pv_ref_cov=p.group_flow_pv_ref_cov,
                      # 文意 L2 表的键按码位归一再比：邻格放行字／整理本字只差书级码位时不算上下文变了
                      canon=(ctx.book.canonical_char if (ctx is not None and ctx.book.codepoints) else None),

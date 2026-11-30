@@ -3665,12 +3665,30 @@ ENTRIES: tuple[Equiv, ...] = (
           old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
           evidence="cell_shrink.ink_trim 加 flat_ratio、改宽高算法（开关缺省 None，_trim_ink 不调）：史記 42 册 cut-bench 32 页、汉书 02 册 12 页、26 册 15 页"
                    "上与 dev d1d5ed7 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）"),
+    # speck_clean 字格背景污点去噪（CV2 11-30；缺省 None，_extract_column 不调）
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="02a815600dbb0696cf78aaf896fa339337055b1c8172cc197e609acb62d674d3",
+          old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
+          evidence="cell_shrink 加 speck_clean（开关缺省 None，不进 dump、不调）：史記 42 册 cut-bench 32 页上与 dev a12664f 产物逐字节相同；"
+                   "scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）"),
     Equiv(module="open_guji_cv.steps.align_ref",
           new="0f5bc435418e40cf948e9fa483e755120e772f24fba745d4bc6009df554c5d15",
           old="6cb7c3ee1e08ec54e925006fba054ac34f8f6d546256ae40c87cf24a16c4d065",
           evidence="补缺本 use: fill（GUJI-778，缺省关：册里没有 use: fill 的参校本时 fill_fingerprint 为空、不进参数 dump，"
                    "run_page 多一句恒假的判断）：任务库 #18569 旧 dev 4fec33d 对 #18570 新 19e2c9c，align_ref→align_ref 全册，"
                    "GUJI_CORPUS_DRIFT=warn，史記 03 232 页、殿本 28（#18567／#18568）193 页 align_ref 产物逐页 JSON 全同（CV0 2026-11-30）"),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='56a973dc43443286608d176a7e33d398d858cf89acfd235dd9dc9c4616f331fe',
+          old='0b56603836a5475b1ec9d4c716a0fbd1d4f3e94f276a2a3d2133bb01c21a469f',
+          evidence='char_decide 在朱楓林集册1 15页（2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 origin/dev 产物逐字节相同；史記03 真书 A/B（任务单 #18576／#18577）除 char_decide 29 格（match→human，两臂间中心库人裁 4568→4597 恰好 +29，属输入漂移）外 4180 文件逐 sha 全同；provisional_skip 缺省空'),
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='239c3d06cb9acae85d0cd1f47b0e4a9646b16d674e8789d0f6383bd6e8687fe1',
+          old='debb5ca7ad91a382a5a9d68f5b5b4da774c5159176c7f4f403d1b9fb937f9739',
+          evidence='同上'),
+    Equiv(module='open_guji_cv.groups.flow',
+          new='752b0554c88c8cbeef32069753f7275536e55dbd1a8dd354370ce69bef493049',
+          old='e49fff670043cab4a4ea6b9700ec009929cd0d57d3b30cf1c0514980fa982f59',
+          evidence='同上'),
 )
 
 
