@@ -1,0 +1,73 @@
+"""cell_shrink `ink_trim`（按字形条件浅修字框，CV2 2026-11-30）：判据 `ink_trim_box` 与开关不进 dump。"""
+import numpy as np
+
+from open_guji_cv.steps.cell_shrink import CellShrinkParams, InkTrimParams, ink_trim_box
+
+
+def _box(h=40, w=30):
+    return np.zeros((h, w), dtype=bool)
+
+
+def test_margin_trimmed_only_where_edge_blank():
+    ink = _box()
+    ink[2:38, 2:28] = True                      # 四周各留 2px（TIGHT_MARGIN）
+    assert ink_trim_box(ink, InkTrimParams(keep_px=0)) == (2, 2, 2, 2)
+    ink[:, 0] = False
+    ink[10:20, 0:2] = True                      # 左边笔画贴边：左边不收，其余照收
+    assert ink_trim_box(ink, InkTrimParams(keep_px=0)) == (0, 2, 2, 2)
+
+
+def test_max_px_and_keep_px():
+    ink = _box()
+    ink[5:35, 6:24] = True                      # 离边 5–6px：最多收 max_px
+    assert ink_trim_box(ink, InkTrimParams(keep_px=0)) == (2, 2, 2, 2)
+    assert ink_trim_box(ink, InkTrimParams(max_px=9, keep_px=1)) == (5, 4, 5, 4)
+
+
+def test_speck_outside_body_trimmed_whole():
+    ink = _box(60, 40)
+    ink[10:50, 2:30] = True                     # 字身
+    ink[1:3, 36:38] = True                      # 右上角孤立墨点 4px：整段收到字身
+    # 上边、右边原本最外的墨是墨点：去掉后整段收到字身（上 10、右 10）；左、下照常最多 2px
+    assert ink_trim_box(ink, InkTrimParams(keep_px=0)) == (2, 10, 10, 2)
+
+
+def test_speck_off_and_small_char_kept():
+    ink = _box(60, 40)
+    ink[10:50, 2:30] = True
+    ink[1:3, 36:38] = True
+    assert ink_trim_box(ink, InkTrimParams(keep_px=0, speck_px=0)) == (2, 1, 2, 2)
+    tiny = _box(20, 20)
+    tiny[8:11, 8:12] = True                     # 整格只有一个小墨块：没有字身，不当墨点
+    assert ink_trim_box(tiny, InkTrimParams(keep_px=0)) == (2, 2, 2, 2)
+
+
+def test_off_by_default_not_in_dump():
+    assert "ink_trim" not in CellShrinkParams().model_dump()
+    assert CellShrinkParams(ink_trim=InkTrimParams()).model_dump()["ink_trim"]["keep_px"] == 2
+
+
+def test_default_keeps_margin_drops_speck():
+    ink = _box(60, 40)
+    ink[10:50, 2:30] = True
+    ink[1:3, 36:38] = True                      # 右上角墨点
+    assert ink_trim_box(ink, InkTrimParams()) == (0, 8, 8, 2)   # 缺省留 2px 边：墨点那两边收到离字身 2px；下边空 10px，照常最多收 2
+
+
+def test_broken_stroke_tip_kept():
+    ink = _box(60, 60)
+    ink[10:50, 20:50] = True                    # 字身
+    for k in range(12):                         # 左下一段斜笔尖（外接框是方的，但很细长）：不当墨点
+        ink[38 + k, 16 - k] = True
+    assert ink_trim_box(ink, InkTrimParams(keep_px=0))[0] == 2      # 笔尖贴着框边以内 5px：左边只收 max_px，不整段收到字身
+    assert ink_trim_box(ink, InkTrimParams(keep_px=0, stroke_len=100))[0] > 2   # 不认笔尖时会当墨点整段收
+
+
+def test_top_center_dot_kept_corner_dot_dropped():
+    ink = _box(60, 40)
+    ink[20:58, 2:38] = True                     # 字身
+    ink[5:8, 19:22] = True                      # 字头居中的點（白、主）：留
+    assert ink_trim_box(ink, InkTrimParams(keep_px=0))[1] == 2
+    ink[5:8, 19:22] = False
+    ink[5:8, 34:37] = True                      # 右上角的墨点：去掉，上边整段收到字身
+    assert ink_trim_box(ink, InkTrimParams(keep_px=0))[1] == 20
