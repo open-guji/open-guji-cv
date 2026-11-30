@@ -815,6 +815,8 @@ _MBJ_ENDS_1130 = ("朱楓林集列首尾字粘粗版框四个书级开关（CV2 
                   "scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）")
 _BNET_SWAP_1130 = ('row_segment 在史記 42 册 cut-bench 40 页（--pages 2,3,7,14,17,18,25,27,33,34,38,40,43,46,54,55,59,64,66,69,70,73,78,79,81,82,93,94,96,98,99,100,102,106,114,116,117,120,135,137）上与 origin/dev 6f720af、合 dev 后再与 6fc3c2e 产物逐字节相同（boundary_net 关）；boundary_net 模块拆出 _refine_run、加 _swap，score()/load() 不变（cut_gate 判官分旗只调 score，judge_net 缺省空不调）；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）')
 
+_ALT_SLOT_GUARD_1130 = ("seed_admit.alt_slot_guard（CV4 2026-11-30，缺省关；备选列多出一格、格号整体后挪的列不挑备选；新参数关时不进参数 dump）：脉经第2册 cv0.10.5.dev13pg1f2f5a1eadc1-c2-g-224a04-k2-sg035-altv4-shift39 包 5,6,10,21,23,69,75 共 7 页（含被拦列所在页 10:6、21:9、23:10、69:5、75:3）char_decide 与 origin/dev 7070383 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30")
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -3704,6 +3706,18 @@ ENTRIES: tuple[Equiv, ...] = (
           new='7eb48cdda52a970a64f8b7efd4b112e468bcd5f4f57c41c6cfc28c8aff50d45f',
           old='f65058caf059fff6dbf2dde610a1086a027672532a920d500eb62b1c3b1ac472',
           evidence='同上口径改 _real_index._excluded：只在 real_exclude_ids 非空时读 aliases，产线各 Step 都不传（缺省空集），按构造逐位相同；2026-11-30（CV3）'),
+    Equiv(module="open_guji_cv.steps.seed_admit",
+          new="f927c910d68cd249dabbd3c61e76ed5f9da4063a0a456e815c25da480b641b90",
+          old="70fd0773594d6241a4abbadc462b458450fa5cd3693fe90e50496544ed26bc2e",
+          evidence=_ALT_SLOT_GUARD_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="146b8f1dc107787e266e451e5a096ea7211aeea30b33db64059b548e33d3366b",
+          old="657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7",
+          evidence=_ALT_SLOT_GUARD_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit_altcut",
+          new="687c9314fc33c7eb13e75561f6ae9de6b25b81b77dbcd24d4d4ad127eaea60d7",
+          old="7586d369fa7828d84a5ea7cc37632047c5cd26a1a86512d4ab29bbd2da659c58",
+          evidence=_ALT_SLOT_GUARD_1130),
 )
 
 
