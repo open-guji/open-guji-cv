@@ -3654,6 +3654,18 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence="补缺本 use: fill（GUJI-778，缺省关：册里没有 use: fill 的参校本时 fill_fingerprint 为空、不进参数 dump，"
                    "run_page 多一句恒假的判断）：任务库 #18569 旧 dev 4fec33d 对 #18570 新 19e2c9c，align_ref→align_ref 全册，"
                    "GUJI_CORPUS_DRIFT=warn，史記 03 232 页、殿本 28（#18567／#18568）193 页 align_ref 产物逐页 JSON 全同（CV0 2026-11-30）"),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='56a973dc43443286608d176a7e33d398d858cf89acfd235dd9dc9c4616f331fe',
+          old='657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7',
+          evidence='char_decide 在朱楓林集册1 15页上与 origin/dev 产物逐字节相同；provisional_skip 缺省空'),
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='239c3d06cb9acae85d0cd1f47b0e4a9646b16d674e8789d0f6383bd6e8687fe1',
+          old='57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351',
+          evidence='同上'),
+    Equiv(module='open_guji_cv.groups.flow',
+          new='752b0554c88c8cbeef32069753f7275536e55dbd1a8dd354370ce69bef493049',
+          old='729efea8115af2e1c2a509fb8fcca614fe39665bcf6074ae00dbd2f15d9bdccb',
+          evidence='同上'),
 )
 
 
