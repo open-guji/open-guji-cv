@@ -31,7 +31,8 @@ def _body(sw: int) -> np.ndarray:
 
 def test_default_off_not_in_dump_and_signature():
     from open_guji_cv.impl.keben import row_boundaries as RB
-    assert "jiazhu_pair_check" not in RowSegmentParams().model_dump()
+    assert "jiazhu_pair_check" not in RowSegmentParams(jiazhu_pair_check=False).model_dump(context={"hash": True})
+    assert RowSegmentParams().jiazhu_pair_check is True                                   # 11-30 起缺省开
     assert RowSegmentParams(jiazhu_pair_check=True).model_dump()["jiazhu_pair_check"] is True
     assert "jiazhu_pair_check" in inspect.signature(RB.segment_column).parameters
 

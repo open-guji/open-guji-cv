@@ -43,7 +43,8 @@ def test_speck_off_and_small_char_kept():
 
 
 def test_off_by_default_not_in_dump():
-    assert "ink_trim" not in CellShrinkParams().model_dump()
+    assert "ink_trim" not in CellShrinkParams(ink_trim=None).model_dump(context={"hash": True})   # 书层 null 关＝改缺省前指纹
+    assert CellShrinkParams().ink_trim == InkTrimParams()                                 # 11-30 起缺省开
     assert CellShrinkParams(ink_trim=InkTrimParams()).model_dump()["ink_trim"]["keep_px"] == 0
 
 
