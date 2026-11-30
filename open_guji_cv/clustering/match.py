@@ -150,8 +150,13 @@ class MatchResult:
                 **({"near_shape": self.near_shape} if self.near_shape is not None else {})}
 
 
-def _cell_parts(iid: str):
+def _cell_parts(iid: str, amap: dict[str, str] | None = None):
     """实例 / 字位 id → (册, 页, 列, 格号, 格号是否精确)。
+
+    `amap`：册旧名→新名（`core.volume_alias.alias_map`，册 yaml 的 `aliases`）。给了就把册名
+    换成新名再返回，库里挂旧名的刻例（`vol01:…`、`v2:bxgb:…`）与改名后的格（`01:…`、`1:…`）
+    认作同一册——不换的话摘自证按字面比册名，改名后整册自证放行（2026-11-30，殿本 01 实测
+    24396 格里 12644 格命中本格自己）。
 
     `v2:`（人裁）与裸 `<册>:页:列:格号`（现管线播种/机器准入）都是重键后的
     **格号坐标**，精确（`exact=True`）。`v1:` 前缀（四庫旧管线约 250 例没对上
@@ -168,6 +173,8 @@ def _cell_parts(iid: str):
     if len(p) != 4:
         return None
     b, pg, col, sl = p
+    if amap:
+        b = amap.get(b, b)
     sl = sl.rstrip("ab")
     if not (pg.isdigit() and col.isdigit() and sl.isdigit()):
         return None
@@ -287,6 +294,19 @@ class GlyphMatcher:
             self._F = F
         return F
 
+    def _vol_aliases(self) -> dict[str, str]:
+        """册旧名→新名（读当前工作区 `books/*.yaml` 的 `aliases`，每个 matcher 读一次）。
+        没有工作区或没有任何册写 aliases 时是空表，摘自证与改名前逐位相同。"""
+        amap = getattr(self, "_amap", None)      # getattr：测试里有绕过 __init__ 构造的 matcher
+        if amap is None:
+            from ..core.volume_alias import alias_map
+            try:
+                amap = alias_map(None)
+            except (OSError, ValueError):
+                amap = {}
+            self._amap = amap
+        return amap
+
     def _same_cell_rows(self, cell_id: str) -> set[int]:
         """库里与 ``cell_id`` 是**同一个物理格**的所有行（2026-09-26，字形库 08；
         2026-09-27 v1 重键后收紧，字形库 12 §六）。
@@ -299,7 +319,8 @@ class GlyphMatcher:
         idx 换算来的、没经形状确认，**这些仍按 ±2 兜底**）。所以：只要 ``cell_id`` 与某一行
         两边都是精确坐标，格号差必须 ``=0``；只要有一边是未确认的 ``v1:``，保留 ±2 容差。
         """
-        q = _cell_parts(cell_id)
+        amap = self._vol_aliases()
+        q = _cell_parts(cell_id, amap)
         if q is None:
             return {j for j, iid in enumerate(self._ids) if iid == cell_id}
         # 按 (册, 页, 列) 分桶（2026-10-20，提速）：原来每格把整库 1.8 万条 id 扫一遍，
@@ -308,7 +329,7 @@ class GlyphMatcher:
         if index is None or getattr(self, "_cell_index_n", -1) != len(self._ids):
             index = {}
             for j, iid in enumerate(self._ids):
-                k = _cell_parts(iid)
+                k = _cell_parts(iid, amap)
                 if k is not None:
                     index.setdefault(k[:3], []).append((j, k))
             self._cell_index = index
