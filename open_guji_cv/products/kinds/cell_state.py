@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 
 from ...core.spec import COLUMN_PX, ProductKindSpec
 from ...core.step import register_kind
@@ -53,6 +53,61 @@ class PageCellState(BaseModel):
     """{列号: [[首格, 末格]…]}。"""
     header_lines: dict[str, str] = Field(default_factory=dict)
     """{列号: 整理本行}。"""
+    alt: "PageCellState | None" = None
+    """备选切法（row_segment `alt_cut`）的列的格况（步参数 `alt_columns` 开着才有；2026-11-29，CV4）：按备选字块图、字框算，**只含备选列**的条目，
+    格 id 与主切法同号同 id。不和主切法的条目混放；读备选先 `with_alt`。没开的书不落盘，产物逐字节不变。"""
+    alt_ran: bool = False
+    """步开了 `alt_columns` 且这页真跑了备选那遍（备选可能因没有探测命中而为空）。`alt_view.view` 靠它认「备选列有自己的产物」，
+    没有记录也要把主切法同号 id 的条目丢掉。没跑为 False、不落盘。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_alt_off(self, handler):
+        d = handler(self)
+        if isinstance(d, dict):
+            for k in ("alt", "alt_ran"):
+                if not d.get(k):
+                    d.pop(k, None)
+        return d
+
+    def pick_cols(self, cols, keep: bool = True) -> "PageCellState":
+        """只留（`keep`）或去掉 `cols` 这几列的条目。id 键取 `book:page:col:…` 的列号，列键本身就是列号。"""
+        cols = set(cols)
+
+        def cid(k):
+            try:
+                return int(str(k).split(":")[2])
+            except (IndexError, ValueError):
+                return None
+        ok = (lambda c: c in cols) if keep else (lambda c: c not in cols)
+        return self.model_copy(update={
+            "cells": [r for r in self.cells if ok(r.col)],
+            "occluded": {k: v for k, v in self.occluded.items() if ok(cid(k))},
+            "seal_blank": [d for d in self.seal_blank if ok(d["col"])],
+            "seg_box": {k: v for k, v in self.seg_box.items() if ok(cid(k))},
+            "ink_flags": {k: v for k, v in self.ink_flags.items() if ok(cid(k))},
+            "speck_half": [k for k in self.speck_half if ok(cid(k))],
+            "jiazhu_uneven": {k: v for k, v in self.jiazhu_uneven.items() if ok(int(k))},
+            "header_lines": {k: v for k, v in self.header_lines.items() if ok(int(k))},
+            "alt": None, "alt_ran": False})
+
+    def with_alt(self, cols) -> "PageCellState":
+        """`cols` 里的列换成备选那份；没有备选条目的列也丢掉主切法的（不留主切法记录）。`cols` 空原样返回。"""
+        cols = set(cols or ())
+        if not cols:
+            return self
+        base = self.pick_cols(cols, keep=False)
+        a = self.alt.pick_cols(cols, keep=True) if self.alt is not None else None
+        if a is None:
+            return base
+        return base.model_copy(update={
+            "cells": sorted(base.cells + a.cells, key=lambda r: (r.col, r.slot, r.sub or "")),
+            "occluded": {**base.occluded, **a.occluded},
+            "seal_blank": base.seal_blank + a.seal_blank,
+            "seg_box": {**base.seg_box, **a.seg_box},
+            "ink_flags": {**base.ink_flags, **a.ink_flags},
+            "speck_half": sorted(set(base.speck_half) | set(a.speck_half)),
+            "jiazhu_uneven": {**base.jiazhu_uneven, **a.jiazhu_uneven},
+            "header_lines": {**base.header_lines, **a.header_lines}})
 
     def by_id(self) -> dict[str, CellStateRec]:
         return {r.id: r for r in self.cells}

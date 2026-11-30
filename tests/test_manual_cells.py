@@ -98,6 +98,29 @@ def test_manual_ink_fit_keeps_own_stroke_crossing_box():
     assert (p[:, 46:50] < 128).sum() == 10 * 4     # 撇只留框内那截（y 70–80）
 
 
+def test_manual_ink_fit_foreign_drops_neighbour_tail_inside_box():
+    """manual_ink_fit_foreign：邻字伸进本框的那截（连通墨框内不到三成）也抹白、不撑墨框；相连两字（框内三成以上）不动。"""
+    import numpy as np
+    from open_guji_cv.steps.cell_shrink import CellShrinkParams, _manual_fit_crop
+    img = np.full((300, 80), 255, np.uint8)
+    img[30:70, 20:60] = 0          # 本格字身（框 0–80）
+    img[70:110, 66:70] = 0         # 下格的长撇：框内 10 行、框外 30 行（框内 1/4）
+    img[110:140, 40:70] = 0        # 撇连着下格字身
+    _, p, iw, ih = _manual_fit_crop(img, (0, 0, 80, 80), 0.0)
+    assert (p < 128).sum() > 40 * 40                      # 旧行为：撇那截留着、撑宽墨框
+    _, p2, iw2, ih2 = _manual_fit_crop(img, (0, 0, 80, 80), 0.0, drop_foreign=True)
+    assert (iw2, ih2) == (40.0, 40.0) and p2.shape == (40, 40) and (p2 < 128).all()
+    img2 = np.full((300, 80), 255, np.uint8)
+    img2[30:90, 20:60] = 0         # 本格字身下沿伸到 90，跟下格字连成一块（框内约一半）
+    img2[90:150, 20:60] = 0
+    _, p3, _, _ = _manual_fit_crop(img2, (0, 0, 80, 80), 0.0, drop_foreign=True)
+    _, p4, _, _ = _manual_fit_crop(img2, (0, 0, 80, 80), 0.0)
+    assert (p3 == p4).all()
+    assert "manual_ink_fit_foreign" not in CellShrinkParams(manual_ink_fit_foreign=True).model_dump(mode="json")
+    assert "manual_ink_fit_foreign" not in CellShrinkParams(manual_ink_fit=True).model_dump(mode="json")
+    assert CellShrinkParams(manual_ink_fit=True, manual_ink_fit_foreign=True).model_dump(mode="json")["manual_ink_fit_foreign"] is True
+
+
 def test_manual_ink_fit_rev_only_in_dump_when_on():
     from open_guji_cv.steps.cell_shrink import MANUAL_INK_FIT_REV, CellShrinkParams
     assert "manual_ink_fit_rev" not in CellShrinkParams().model_dump(mode="json")

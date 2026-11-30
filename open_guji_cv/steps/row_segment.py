@@ -1067,6 +1067,13 @@ class RowSegmentParams(BaseModel):
     #: 治写本高字字内白缝当字缝（史記 42:66:4「而｜佗」等）。书级（模型按书训，名字带版本号）；空＝关（缺省，不进参数哈希）。
     boundary_net: str = ""
     boundary_net_p: float = 0.05         # boundary_net：现线判官分低于此才许挪到另一条缝
+    #: **判官换格**（2026-11-30，CV2；写本「一段多切一格、旁边少切一格」，史記 cut-2d 43:4 等）：开了 `boundary_net` 时，
+    #: 挪线之后至多做这么多次换格——去掉一条判官分 < `boundary_net_p` 的线（并起来的格不高于 1.45 格距）、在一个高格（≥1.3 格距）里
+    #: 判官分 ≥0.9 的行墨谷补一条，格数不变，两线之间的格号整体挪一位（`boundary_net._swap`）。0＝关。
+    boundary_net_swap: int = 0
+    #: **判官管带小注的列**（2026-11-30，CV2；史記 cut-2d 46:3、46:5、69:3、135:5）：开了 `boundary_net` 时，有雙行小注等非正文格的列
+    #: 也重排，只动连着 ≥3 个正文字那几段的内部线（段首尾线、小注格不动）。关＝只做整列全是正文字的列（原样）。
+    boundary_net_mixed: bool = False
     #: **等距格网末线外推到末字墨外沿**（2026-11-09，殿本 vol28 列尾下溢，`row_boundaries.fit_grid_end`）：末线是列尾、不是字缝，
     #: 有的册版面两端字距被拉开、末字坐在下版框细线上（vol28 末字心偏下 0.09 格、字高 1.06 倍，r6 旧图、r8 新图都有），
     #: 等距末线切进末字下半截。开着时中选格网定下后（只在最后重切那一遍，不影响挑格网）末线下有墨就顺墨往下走到第一段白行或
@@ -1113,6 +1120,9 @@ class RowSegmentParams(BaseModel):
     #: ×格高再量一次。格线相位偏几像素、上一字的字脚伸进本格顶上，整宽的字脚把中缝填死，这一格量不出缝（053 75:3「學」脚压住
     #: 「字闕」，整段小注少一格）。书级；0＝关（缺省，不进参数哈希）。
     jiazhu_edge_trim: float = 0.0
+    #: **雙行小注段摘左右结构大字**（2026-11-30 CV2，脉经第 2 册，`jiazhu_split.whole_char_cells`）：段里两半各自从格顶通到格底、
+    #: 中段没有横向白带的格是左右结构的正文大字（鹹、指、刺、脉），不是并排两小字，从段里摘掉按整格切。书级；False＝关（缺省，不进参数哈希）。
+    jiazhu_pair_check: bool = False
     #: **切点修整串一键开**（2026-11-18 A22 统一优化 U2）：史記 r76–r80 定下、脉经照抄的五个切点开关一组开，
     #: 没单写的项取 `CUT_REPAIR` 里的值（单写了的照单写的）。书配置只写 `cut_repair: true` 一行。缺省关（不进参数哈希）。
     cut_repair: bool = False
@@ -1281,6 +1291,10 @@ class RowSegmentParams(BaseModel):
             if not self.boundary_net:
                 d.pop("boundary_net", None)
                 d.pop("boundary_net_p", None)
+            if not self.boundary_net_swap:
+                d.pop("boundary_net_swap", None)
+            if not self.boundary_net_mixed:
+                d.pop("boundary_net_mixed", None)
             if not self.grid_end_fit:
                 d.pop("grid_end_fit", None)
             if not self.snap_cut:
@@ -1300,6 +1314,8 @@ class RowSegmentParams(BaseModel):
                 d.pop("jiazhu_span_t", None)
             if not self.jiazhu_edge_trim:
                 d.pop("jiazhu_edge_trim", None)
+            if not self.jiazhu_pair_check:
+                d.pop("jiazhu_pair_check", None)
             d.pop("cut_repair", None)          # 展开后的各项照常进 dump，开关本身不进（同值的老写法指纹一致）
             if self.page_map == "off":
                 d.pop("page_map", None)
@@ -1444,6 +1460,8 @@ class RowSegmentStep(Step):
             raise ValueError(f"row_segment.jiazhu_span_t：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_edge_trim and "jiazhu_edge_trim" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.jiazhu_edge_trim：本册套书的 {RB.__name__}.segment_column 没有这个参数")
+        if p.jiazhu_pair_check and "jiazhu_pair_check" not in inspect.signature(segment_column).parameters:
+            raise ValueError(f"row_segment.jiazhu_pair_check：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel"):
             if getattr(p, k_) and k_ not in inspect.signature(segment_column).parameters:
                 raise ValueError(f"row_segment.{k_}：本册套书的 {RB.__name__}.segment_column 没有这个参数")
@@ -1629,6 +1647,7 @@ class RowSegmentStep(Step):
                     **({"jiazhu_cc_min": p.jiazhu_cc_min} if p.jiazhu_cc_min != 500 else {}),
                     **({"jiazhu_span_t": p.jiazhu_span_t} if p.jiazhu_span_t != 0.75 else {}),
                     **({"jiazhu_edge_trim": p.jiazhu_edge_trim} if p.jiazhu_edge_trim else {}),
+                    **({"jiazhu_pair_check": True} if p.jiazhu_pair_check else {}),
                     **({} if slot_override is None or slot_override.uniform
                        else {"lam": NONUNIFORM_LAM}))
                 if res is not None and not final:
@@ -1650,14 +1669,17 @@ class RowSegmentStep(Step):
                 if p.boundary_net and lay_cuts is None and not human_col:
                     # 字间界线判官：只重排正文字｜正文字的内部线，格数不变（见参数说明）
                     rb_ = _bnet.refine_bounds(p.boundary_net, img, res.content_x or gc.content_x, res.cells, gate.period,
-                                              p.boundary_net_p)
+                                              p.boundary_net_p, swap=p.boundary_net_swap,
+                                              mixed=p.boundary_net_mixed)
                     if rb_ is not None:
                         moves, log_ = rb_
                         body_ = sorted((c for c in res.cells if c.kind != "blank"), key=lambda c: c.y0)
-                        nb = list(res.boundaries)
+                        ob_ = list(res.boundaries)
+                        nb = list(ob_)
                         for j_, y_ in moves:
+                            # 按改之前的线找下标（换格会让新线落在旁边那条旧线上，不能就着改过的表找）
                             old_ = body_[j_].y1
-                            k_ = min(range(len(nb)), key=lambda k: abs(nb[k] - old_))
+                            k_ = min(range(len(ob_)), key=lambda k: abs(ob_[k] - old_))
                             nb[k_] = y_
                         if all(b2 > b1 for b1, b2 in zip(nb, nb[1:])):
                             bounds, grid = nb, False

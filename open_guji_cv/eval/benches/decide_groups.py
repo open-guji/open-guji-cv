@@ -119,7 +119,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 register(BenchSpec(
     id="decide-groups", title="形近字组 benchmark（组内首选对率、弃权率、放错字必须 0；按书按组）",
-    steps=("group_decision", "char_decide"), owner="CV4", gold={b: "decide-bench/small" for b in D.BOOKS},
+    steps=("group_decision", "char_decide"), owner="CV4", gold={b: "decide-bench/small" for b in D.BOOKS}, gold_extra=("decide-bench/large",),
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="wrong_admit", run=run, score=score,
     cost="heavy", guards=(Guard("wrong_admit", "max", 0), Guard("flip_worse", "max", 0)),
     item_key="id", item_ok="ok", plan=plan,
