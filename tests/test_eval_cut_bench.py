@@ -89,7 +89,7 @@ def test_clean_ink_box():
     ink[120:170, 60:90] = True                            # 格内一笔：干净
     quad = _quad(W - 120, 100, W - 40, 200)                # 页坐标（x 从右量）：图像 x 40–120
     box, why = cut_ink.clean_ink_box(ink, W, quad)
-    assert why == "ok" and box == [W - 90.0, 120.0, W - 60.0, 170.0]
+    assert why == "ok" and box == [W - 1 - 90.0, 120.0, W - 1 - 60.0, 170.0]   # 右上坐标按产物口径 W−1−x
     ink[190:230, 70:75] = True                            # 跨下格界：不干净
     assert cut_ink.clean_ink_box(ink, W, quad) == (None, "跨格界")
 
