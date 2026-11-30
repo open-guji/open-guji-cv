@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（code_equiv 已登、编码器可用时产物逐字节不变；CV4 11-30）：文意 L2 编码器取不到不再悄悄弃权——`ctx_l2` 缺编码器时 extra 记 `l2_unavailable`（CtxOnline 覆盖理由后仍保留，`evidence.group.solvers` 里查得到）；`GUJI_CV_L2_STRICT=1` 直接抛 `EncoderUnavailable`；decide／decide-groups 评测缺省开严格并出 `l2_unavailable`／`l2_ran` 指标（Guard：>0 退步，没配 L2 的书恒 0）。动了 `ctx_l2`、`groups.methods`：seed_admit／char_decide 指纹按登记换回，不过期。
 - PATCH（缺省关、code_equiv 已登、指纹不变；CV4 11-30，MJ 看图后收窄）：`seed_admit.alt_slot_guard` 只拦错位从列头开始的列（备选列头多一格幻影格：23:10、14:7、23:6、24:3），列中段劈字／并字（75:3、69:5 备选读对）不拦；10:6、21:9 是表本身的问题，由修表解决。
 - PATCH（缺省关、code_equiv 已登、指纹不变；CV4 11-30，CV2 报）：`seed_admit.alt_slot_guard`——备选列格号与主切法同一物理位置错位（按 y 配对、比 slot）的列不挑备选。脉经第 2 册 2:23:10、2:10:6 备选表顶格多一格／小注劈格，整列 id 错一格、match_ref 照放，39 格静默错放；书层先开。
 - MINOR（待用户点头，随下一个 MINOR 发，不单发 PATCH；code_equiv 已登、未写键的书指纹不变；CV2，CV0 定）：`row_segment.blank_column_grid` 转缺省开。只在弹性 DP 无解的空栏列起作用；没写、写 false 的书参数哈希同前，不过期；书层显式写 true 的册（有空栏列要重切的）进哈希、照常过期。限制：已有 DP 无解列的旧产物不会自动过期（`guji seg check` 提示，manager #1403）；殿本 99 册 16516 页、史記 3 册、全唐文 3 册现行包无此类列
