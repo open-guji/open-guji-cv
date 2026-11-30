@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- **MINOR**（待 CV0 点头随下一个 MINOR 发；CV4）：seed_admit 两个只会少放的护栏转缺省开——`match_ref_diff_guard: true`（match_ref 库判 diff 不放）、`solo_ctx_veto: 0.5`（match_solo 系上下文第一名反对且概率≥0.5 不放）。显式写旧缺省（false／0）的册行为与指纹不变（同 11-25 口径，`_DUMP_DROP_HASH`）；没写的册 seed_admit 起过期，要重跑。A/B（decide-bench small／large，含文意编码器）：史記 03、全唐文 004、殿本 01、脉经 1 金标 0 翻转、放错字不变；全格对比殿本 01 全册 24,396 格 mrdg 只改 1 格通道、scv 0；全唐文 scv 改 1 格通道、脉经 scv 改 3 格通道、朱楓林集 37 页 scv 少放 1 格（畧）。清单 ai-team `domain/CV/A24/旧开关按组重测-2026-11-30/`。
 - MINOR（待用户点头，随下一个 MINOR 发，不单发 PATCH；code_equiv 已登、未写键的书指纹不变；CV2，CV0 定）：`row_segment.blank_column_grid` 转缺省开。只在弹性 DP 无解的空栏列起作用；没写、写 false 的书参数哈希同前，不过期；书层显式写 true 的册（有空栏列要重切的）进哈希、照常过期。限制：已有 DP 无解列的旧产物不会自动过期（`guji seg check` 提示，manager #1403）；殿本 99 册 16516 页、史記 3 册、全唐文 3 册现行包无此类列
 
 - PATCH（缺省关、code_equiv 已登、指纹不变；CV2）：`column_band.stroke_guard`（窄条像界行才抹，护无界行／点线界行书贴边字竖笔；脉经第 2 册填 0.35）、`row_segment.blank_column_grid`（空栏页弹性 DP 无解时出空格网，脉经第 1 册 p8）

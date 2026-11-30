@@ -39,9 +39,14 @@ WEAK = [("士", 0.40), ("土", 0.38)]
 VARIANT = [("為", 0.9), ("土", 0.05)]      # 為/爲 同语义（异体表）：码位差不算分歧
 
 
-def test_default_off_admits(tmp_path, monkeypatch):
-    r = _run(tmp_path, monkeypatch, ranked=AGAINST, params=SKIP)
-    assert r.admit and r.channel == "match_solo" and r.char == "土"
+def test_explicit_off_admits(tmp_path, monkeypatch):
+    """显式关（0）：与改缺省前的缺省行为逐位相同（放行、无 doubt）。"""
+    r = _run(tmp_path, monkeypatch, ranked=AGAINST, params={**SKIP, "solo_ctx_veto": 0.0})
+    assert r.admit and r.channel == "match_solo" and r.char == "土" and "solo_ctx_veto" not in r.doubts
+
+
+def test_default_is_on():
+    assert SeedAdmitParams().solo_ctx_veto == 0.5          # 2026-11-30 起缺省 0.5（脉经、史記、全唐文、殿本 A/B 0 变坏）
 
 
 def test_context_against_goes_to_review(tmp_path, monkeypatch):
@@ -69,9 +74,13 @@ def test_no_ranked_untouched(tmp_path, monkeypatch):
     assert r.admit and r.channel == "match_solo"
 
 
-def test_off_params_dump_unchanged():
-    assert "solo_ctx_veto" not in SeedAdmitParams().model_dump()
-    assert SeedAdmitParams(solo_ctx_veto=0.5).model_dump()["solo_ctx_veto"] == 0.5
+def test_params_dump_and_hash_keep_old_fingerprints():
+    """显式关（旧缺省 0）：普通 dump 保留键（重建参数不会回到新缺省），参数指纹仍按旧口径去键——写 0 的册指纹与改缺省前逐位相同。"""
+    off = SeedAdmitParams(solo_ctx_veto=0.0)
+    assert off.model_dump()["solo_ctx_veto"] == 0.0
+    assert "solo_ctx_veto" not in off.model_dump(context={"hash": True})
+    assert SeedAdmitParams().model_dump(context={"hash": True})["solo_ctx_veto"] == 0.5
+    assert SeedAdmitParams(solo_ctx_veto=0.5).model_dump(context={"hash": True})["solo_ctx_veto"] == 0.5
 
 
 # ── _solo_ctx_vetoed 边界：直接测函数，用最小替身（不走整页流水线）──────
