@@ -119,6 +119,14 @@ AUDITED: dict[str, ParallelAudit] = {
              "落盘都是带 pid 的临时文件 + os.replace；每页单独组批、eval 模式无随机。前置：emb 索引在 fork 前已在盘上"
              "（`RareCandidatesStep.parallel_warm` 在主进程建，缺盘时只建一次）；跑批期间不改字形库、checkpoint、fonts、册 yaml。"
              "第四册 46 页串行／4 进程产物 sha 逐页相同，墙钟 65 s → 23.5 s，单进程 1.06 GB（2026-10-20）。"),
+    "cell_traits": ParallelAudit(
+        mem_gb=1.0,
+        note="3d：run_page 只读本页 char_index／glyph_match／cells／seals 产物、本页原图与本页字块图（`ctx.image` 缺图时惰性重生写的是本页的键），"
+             "同字参照与墨量中位都只取本页（模块头「同字参照只取本页」）；clustering.cell_traits／extractor 无模块级可变状态"
+             "（extractor 里两个缓存是函数内局部的）。不写缓存以外的东西、不写别的产物。"
+             "整册体检 read-3d-vol 查出它串行、每页约 40 秒（2026-11-30）。"
+             "漢書 01（字块缓存全冷、要惰性重生）与史記 42（缓存已热）各 40 页串行／4 进程产物 sha 逐页相同（`scripts/parallel_equivalence.py`）；"
+             "墙钟：漢書 40 页约 1,720 s → 281 s（并行效率 0.97，耗时几乎全在重生字块），史記热缓存 40 页 3 s（3d 本身每页约 0.1 s）（2026-11-30）。"),
     "char_decide": ParallelAudit(   # 原 seed_admit（2026-11-28 改名）
         mem_gb=2.0, warm_first=True,
         note="审查（2026-10-20）：run_page 不写事件／台账／人裁，只读；模块级缓存都按输入键记忆。"
