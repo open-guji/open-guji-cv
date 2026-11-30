@@ -5,6 +5,8 @@
 
 **切字 bench 要装 torch**（2026-11-29 CV2）：`row_segment` 的切点裁判（`cut_judge=unet`）没 torch 会悄悄退回旧规则。11-28 发的切字基线是在没装 torch 的会话里跑的（当时 bench 带 `--allow-missing-deps`），比生产低（史記 cut-2d 列全对 0.819，装了 torch 0.877），作废重发；起切字 bench 不再放行缺依赖，缺 torch 直接报 failed。
 
+**共用测试页集**（2026-11-30 CV0，`eval/testset.py`）：唯一权威 open-guji-dataset `testsets/<书>/pages.yaml`。金标 `bench.json`／`bench.next.json` 写 `pages_ref`（`testsets/<书>/pages.yaml@<版本>`）和 `pages_sha`，用 `python -m open_guji_cv.eval.testset stamp <金标目录> --dataset <仓根> --ref …` 生成（连 `vols` 一起写）。bench 跑前框架核对：页单 sha 不符、版本不符、金标里有页表没有的页、冻结包（`res.frozen` 的 `manifest.json`）缺页、页图 sha 不符，一律 failed（缺页不走缺样本率容忍）。没写 `pages_ref` 的旧金标照旧放行。
+
 | 小步 | Step id | bench id | 负责 | bench（命令或脚本） | 住处 | 主指标 | 护栏（必须为 0／不增） | 测试集（dataset 分片） | 覆盖的书 | 基线报告 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1a 页面预检 | `page_survey`、`invert_detect` | `page-survey`、`page-type`、`unsupported-layout` | CV1 | `guji bench run page-survey --book <书id>`（尺寸判据；旧口径 `python -m open_guji_cv.eval.survey_bench`；页型 `page-type` 11-28 起原生：殿本读 `expected.json` 现跑 `classify_page_type`，史記、全唐文、脈經、汉书 11-30 起读 `page-type/items.jsonl`（dataset #164，130 页，带原图 sha256，不符的页不评）现跑第一大步、量正式闸 `border_detect_gate` 给的页型；版式未支持闸 `unsupported-layout` 只有殿本金标；反色带暂无） | cv `eval/` | 异常页召回、精确率、形态对率 | 正常页判异常（false_alarm）=0 | page-survey（种子，rule 快照，待人核）；page-type（殿本 460 页＋非殿本 130 页） | 殿本、史記、全唐文、脈經（样本尺寸表） | [doc/1-版面/基线报告.md](1-版面/基线报告.md) 第三节 |

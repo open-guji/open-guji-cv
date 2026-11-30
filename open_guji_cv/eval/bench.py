@@ -292,6 +292,13 @@ def apply_dataset_guards(r: BenchResult, ctx: BenchCtx) -> BenchResult:
 def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> BenchResult:
     """跑一次：run → score → 对照 → 护栏。缺资源由调用方先判（manager），这里只兜异常不兜假通过。"""
     t0 = time.time()
+    from .testset import preflight
+    # 共用测试页集：页单与 pages.yaml 不符、冻结包缺页、页图 sha 不符 → failed（不走缺样本率容忍）
+    why = preflight(ctx.res.get("gold"), ctx.res.get("dataset"), ctx.res.get("frozen"))
+    if why:
+        r = skipped(spec, ctx, why, status="failed")
+        r.seconds = time.time() - t0
+        return r
     pred = spec.run(ctx)
     r = spec.score(ctx, pred)
     r.env = {**ctx.env, **r.env}
