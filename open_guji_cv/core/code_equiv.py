@@ -746,6 +746,10 @@ _WYG_GATE_1129 = ("cut_gate 加写本书级旗档阈值与判官分旗（touchin
                   "7 页（--pages 2,3,17,27,64,99,114,141，有 torch 的切字产物）上与 origin/dev 产物逐字节相同；"
                   "scripts/code_equiv.py check --gate cut_gate，2026-11-29（CV2）")
 
+_FRAME_STRIP_1129 = ("column_warp 加 top_layers、column_end 加 strip_layers（不填＝跟册 frame_layers、不填不进参数 dump）：框型声明与切字剥线拆开。"
+                     "不填时 column_warp、column_end 在史記 42 7 页（--pages 2,3,17,27,64,99,114）上与 origin/dev 产物逐字节相同；"
+                     "scripts/code_equiv.py check --step column_warp／column_end，2026-11-29（CV2）")
+
 _CROSS_STOP_1129 = ("cell_shrink 加 inner_frame_cross_stop（缺省关、关时不进参数 dump）：压线笔画只留到线的字侧沿、紧框外扩不越内框线。"
                     "关着时 cell_shrink 在史記 42 7 页（--pages 2,3,17,27,64,99,114，书配置开着 inner_frame_keep_cross）上与 origin/dev "
                     "产物逐字节相同；scripts/code_equiv.py check --step cell_shrink，2026-11-29（CV2）")
@@ -797,6 +801,14 @@ _WENBEN_ROSTER = ("史記书仓 code/ k28 roster_segment 搬进 cv impl/wenben/r
 
 _ALT_COLS_1129 = ('第三步各小步加备选切法列开关 alt_columns（缺省关、关时不进参数 dump；PageCand／PageNear／PageTraits／PageFinal 加 alt_columns 空不落盘；cell_traits 把逐格量抽成内层函数 measure、主切法路径语句不变）：**合成页**对照（tests/helpers 造的 3 格一列、含备选列在而开关关的一份）{mod} 与 origin/dev 产物 JSON 逐字节相同（scripts/equiv_synth_alt_columns.py 同一批输入在 origin/dev 检出与工作区各跑 3b／3c／3d／收尾，sha256 全同）；未能在真书包上跑 `scripts/code_equiv.py check`（云端容器没有这几步的上游 char_index／字块缓存），请 CV0 评审时在有包的机器补跑一次（CV3 2026-11-29）')
 _ALT_COLS_4CD_1129 = ('4c cell_state／4d group_decision 加备选切法列开关 alt_columns（缺省关、关时不进参数 dump；PageCellState／PageGroupDecision 加 alt／alt_ran，空不落盘与 pick_cols／with_alt）：{mod} 在脉经 02 的 37 页（--pages 5,6,7,8,9,10,11,12,14,16,17,18,19,21,22,23,24,25,28,29,30,32,36,39,41,43,45,50,55,60,62,63,64,70,71,74,76，cv0.9.20 F8 包上游）上与 origin/dev 产物逐字节相同（`scripts/code_equiv.py check --step cell_state／group_decision` 两步都过；char_decide 70 个指纹模块代码没变，不用登记）（CV4 2026-11-29）')
+_SEAL_NOISE_OFF_1130 = ("4c 加书级 occluded_seal_noise_off（缺省关、关时不进参数 dump；cell_state.SEED_FIELDS 加一项、_drop_clean_cells 关时多一个恒假判断）：殿本 01 页 1,5,13,40,67,88,171,203（含大印页 p1、盖章页 p203）cell_state 与 char_decide 与 origin/dev 逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV4）")
+
+_MBJ_ENDS_1130 = ("朱楓林集列首尾字粘粗版框四个书级开关（CV2 2026-11-30，缺省全关、关时不进参数 dump）：cell_shrink 加 frame_band_dense、frame_line_tail_all"
+                  "（extractor frame_band_inner(dense_walk)、strip_frame_line(tail_all) 缺省 False 时走旧路）；column_end 加 e_fringe_max、b_margin"
+                  "（impl.keben.column column_border_trim 两参数缺省 None／False 时走旧路，多算一个逐行碰边数组不进结果）。"
+                  "关着时 column_end 在朱楓林集 1 册 13 页（--pages 42,43,48,52,53,59,62,64,71,72,85,104,110）、cell_shrink 在朱楓林集 1 册 14 页"
+                  "（--pages 42,43,44,48,52,53,59,62,64,71,72,85,104,110）与汉书 02 册 27 页（cut-frame 冻结页）上与 origin/dev e8d3351 产物逐字节相同；"
+                  "scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）")
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -830,6 +842,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
           old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
           evidence=_CROSS_STOP_1129),
+    Equiv(module="open_guji_cv.steps.column_warp",
+          new="39494986806c7f33257178d8ad1a004d0b307a18235c1524089b91f89e92d814",
+          old="18cef7d2ba3a258aae2057ab103133a381f82ddd08da46674207019e8d9e4f29",
+          evidence=_FRAME_STRIP_1129),
+    Equiv(module="open_guji_cv.steps.column_end",
+          new="65129424255a7b879ef77eb1a448ade3b4e3ee9adce0ad26f2a7e462dae304c2",
+          old="52cc8c91c4dde6974a4983fc034368ff9fc95a6d3cabec344f18366b4c263522",
+          evidence=_FRAME_STRIP_1129),
     Equiv(module="open_guji_cv.steps.page_survey",
           new="97e54ab117a488a226cb87bf8ecb6e7dcdfc29f810e6b0138e0be0acb526268a",
           old="e3631db3429c6dc5d63ee80f2515de9511641b5c7be582671e68ef1782657c03",
@@ -3519,6 +3539,56 @@ ENTRIES: tuple[Equiv, ...] = (
           new="7952c409abde152c1c75ca2ee9427d5f6d54d7ca96233cf089e46124889e6c38",
           old="5dc43c98d741830637465f5455ccd75896f3d568f7dcd0574eb8d1ae04b59a70",
           evidence=_ALT_COLS_4CD_1129.format(mod="products.kinds.group_decision")),
+    # human_by_u 缺省关（CV4 2026-11-29，cv #2205）：只带 u 的人裁按字格身份账绑现格，书级开关
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='e0afbb019f52515145338734b39b6fc82473a292bd1250528fe026f5e5c32033',
+          old='70fd0773594d6241a4abbadc462b458450fa5cd3693fe90e50496544ed26bc2e',
+          evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 origin/dev 产物逐字节相同；朱楓林集 1 册序页、目录、卷一正文、含冷启动人裁页（38,102,103）；human_by_u 缺省关'),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='0b56603836a5475b1ec9d4c716a0fbd1d4f3e94f276a2a3d2133bb01c21a469f',
+          old='657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7',
+          evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 origin/dev 产物逐字节相同；朱楓林集 1 册序页、目录、卷一正文、含冷启动人裁页（38,102,103）；human_by_u 缺省关'),
+    Equiv(module='open_guji_cv.feedback.lookup',
+          new='2375b7dd0c0f5293626866a459869e372615d7714fa9bf8a1d5afc739bddf7a5',
+          old='1be271eeb1c2695c2e3873a376e6b6c042a1a6d1052dfecdc16e85b94a6be5d2',
+          evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 origin/dev 产物逐字节相同；朱楓林集 1 册序页、目录、卷一正文、含冷启动人裁页（38,102,103）；human_by_u 缺省关'),
+    Equiv(module='open_guji_cv.feedback.bindings',
+          new='5bbaba52c029d691d4afddd49b8af598063a54ed19c03842f4515c731bc1b0aa',
+          old='5c03162d0f96809ff16ff20a8b63a1375043c21ef2e7705344c1637ed646e7f6',
+          evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 origin/dev 产物逐字节相同；朱楓林集 1 册序页、目录、卷一正文、含冷启动人裁页（38,102,103）；human_by_u 缺省关'),
+    Equiv(module="open_guji_cv.steps.cell_state",
+          new="d23ae9f8d6fdd483d6057652a5e6abf45b4c4315835deec656efc8f828a122ad",
+          old="f6074ea9bc285b3ff7f72bdfe8d6aa5a6a0f413209493563641c256ff70d74c1", evidence=_SEAL_NOISE_OFF_1130),
+    Equiv(module="open_guji_cv.steps.occlusion",
+          new="bce03680682bd7b4725f0b0d07ac1b77c8b602eacde79443a22c77c6ceab1f6b",
+          old="f6bca92ca76fa606dea3de96e7627e1f3c48899a7e3fd98d5cd5800b66054e21", evidence=_SEAL_NOISE_OFF_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="0794ae2190cf8acfa0b54d7792dfcebf07d64b0e8d6aa3fe020b59a120cfcc72",
+          old="657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7", evidence=_SEAL_NOISE_OFF_1130),
+    Equiv(module="open_guji_cv.steps.column_end",
+          new="316248b4861343fdd28b82d45f0067cd1ec3ac335f735cd5f463c0694a8a9d35",
+          old="52cc8c91c4dde6974a4983fc034368ff9fc95a6d3cabec344f18366b4c263522",
+          evidence=_MBJ_ENDS_1130),
+    Equiv(module="open_guji_cv.impl.keben.column",
+          new="2523b8e11dfc3731c48117b42d583fcac6ee8dbb7bf0eb72eaf2e953cd83ed6f",
+          old="44575183941b9f59f2bde80a4ed4f57056962bf3661ba454ddc915988ba0e562",
+          evidence=_MBJ_ENDS_1130),
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="65473322c24f8dc36add8b4c861c3657d7956cc4820f9a9855f9e41ece62b5c3",
+          old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
+          evidence=_MBJ_ENDS_1130),
+    Equiv(module="open_guji_cv.clustering.extractor",
+          new="ae931fc271939bc109b6aa79cea1215e96f001bd06be94e1fe555a4e2d46a9d3",
+          old="c8565a7229ff9256438535b5a452ad86be56f1d0a25f5b246101e9d08f243102",
+          evidence=_MBJ_ENDS_1130),
+    # 按字形条件浅修字框 ink_trim（CV2 11-30，缺省 None 不调、不进 dump）
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="32d44d9a6b9f26a9cbaf016609120cbe6784b5d68e860b587e5e34b55f6c9c58",
+          old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
+          evidence="cell_shrink 加书级开关 ink_trim（缺省 None：_trim_ink 不调，InkTrimParams 不进参数 dump）：史記 42 册 cut-bench 32 页"
+                   "（--pages 2,3,14,25,27,33,34,38,40,43,46,59,64,66,69,73,78,79,81,82,93,94,96,98,99,100,102,106,116,117,120,135）、"
+                   "汉书 02 册 12 页（4,10,13,14,47,59,101,118,142,157,159,164）、26 册 15 页（6,10,18,50,54,57,62,67,75,95,97,119,140,151,153）"
+                   "上与 cf629dd、合 #2213 后又与 dev b954ebb 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）"),
 )
 
 
