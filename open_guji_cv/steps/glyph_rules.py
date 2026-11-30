@@ -136,7 +136,6 @@ class Rule(StrEnum):
     ELASTIC_VERIFY = "elastic_verify"
     GUARD_CONFLICT = "guard_conflict"
     GUARD_NEVER_MATCH = "guard_never_match"
-    SHAPE_PAIR_RERANK = "shape_pair_rerank"
     NEAR_SHAPE_DECIDE = "near_shape_decide"
     BORROWED_DEMOTE = "borrowed_demote"
     CONSENSUS = "consensus"
@@ -155,7 +154,6 @@ RULE_LABELS: dict[Rule, str] = {
     Rule.ELASTIC_VERIFY: "Elastic verify",
     Rule.GUARD_CONFLICT: "Conflict guard",
     Rule.GUARD_NEVER_MATCH: "Never-match guard",
-    Rule.SHAPE_PAIR_RERANK: "Pair rerank",
     Rule.NEAR_SHAPE_DECIDE: "Near-shape",
     Rule.BORROWED_DEMOTE: "Borrow demote",
     Rule.CONSENSUS: "Consensus",
@@ -261,8 +259,6 @@ RULES: tuple[RuleSpec, ...] = (
     RuleSpec(Rule.GUARD_NEVER_MATCH, Stage.MATCHER, 70,
              "same 字在形近护栏表里有对手（库里也有）→ 降 unsure，对手补进候选，guard=never_match",
              constants=("clustering.confusable.NEVER_MATCH_FAMILIES / _PARTNER",), impl=f"{_M}._match（护栏 1）"),
-    RuleSpec(Rule.SHAPE_PAIR_RERANK, Stage.MATCHER, 80, "强/強、却/卻、回/囘、并/幷 首位落在这 8 字时按部件局部决胜重排候选",
-             params=("shape_pair_rerank",), impl=f"{_M}._apply_shape_rerank"),
     RuleSpec(Rule.NEAR_SHAPE_DECIDE, Stage.MATCHER, 90, "首选与次优异字 cov 差 < 0.03 时用两字人裁刻例求差异区局部决胜，胜者挪首位",
              params=("near_shape",), impl=f"{_M}._apply_near_shape（clustering.near_shape）"),
     # ── 判决层：本模块，decide() 按此顺序执行 ──
