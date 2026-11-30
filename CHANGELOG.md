@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH：cell_shrink 加书级开关 `speck_clean`（字格背景污点去噪，只改 char_patch，缺省关，关时逐字节等价已登 code_equiv）；新 bench `cut-2e-denoise`（CV2）。
+
 ## [0.10.3] - 2026-11-30
 
 - PATCH（缺省关、code_equiv 已登、指纹不变；GUJI-778，#2233）：`align_ref` 补缺本接口 `use: fill`，缺字位按上下文找字
