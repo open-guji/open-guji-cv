@@ -245,14 +245,33 @@ def test_unified_switch_finds_solid_outline_big_seal_default_off():
     assert not [x for x in detect_seals(img, SealDetectParams()) if x.kind == "stain" and x.source == "template"]   # 缺省关：不认
 
 
-def test_legacy_big_seal_keys_are_read_but_ignored():
-    """组配置 wenyuange@4 还写着 `big_seal: true`、五个 `big_seal*` 键：能读、不报错、不影响检出、不进参数 dump。"""
+def test_legacy_big_seal_true_is_an_alias_of_unified_and_other_keys_are_ignored():
+    """组配置 wenyuange@4 还写着 `big_seal: true`：当 `unified: true` 的别名（只写旧键的书照样认大印）；矛盾报错；
+    其余四个 `big_seal_*` 键读了不用；缺省参数 dump 不变。"""
+    import pytest
+    from open_guji_cv.steps import seal_detect as sd
     img = _big_seal_page(int(W * 0.33), 700, 90)
-    legacy = SealDetectParams(big_seal=True, big_seal_min_score=0.99, big_seal_width=(0.01, 0.02), big_seal_top=0.0)
-    assert detect_seals(img, legacy) == detect_seals(img, SealDetectParams())   # 不开 unified：键不起作用
-    assert SealDetectParams(big_seal=True).model_dump() == SealDetectParams().model_dump()
-    assert "unified" not in SealDetectParams().model_dump()            # 缺省不进参数 dump，所有书 seal_detect 指纹不变
-    assert SealDetectParams(unified=True).model_dump()["unified"] is True
+    orig = sd.crisp_seals
+    try:
+        sd.crisp_seals = lambda *a, **k: []
+        a = detect_seals(img, SealDetectParams(unified=True))
+        b = detect_seals(img, SealDetectParams(big_seal=True))                       # 只写旧键：命中与 unified 相同
+        c = detect_seals(img, SealDetectParams(big_seal=True, big_seal_min_score=0.99, big_seal_width=(0.01, 0.02),
+                                               big_seal_top=0.0))                  # 其余四键读了不用
+        off = detect_seals(img, SealDetectParams(big_seal=False, big_seal_min_score=0.99))
+    finally:
+        sd.crisp_seals = orig
+    assert a and a == b == c
+    assert not [x for x in off if x.kind == "stain" and x.source == "template"]
+    assert SealDetectParams(big_seal=True).unified is True
+    assert SealDetectParams(big_seal=True, unified=True).unified is True
+    with pytest.raises(ValueError):
+        SealDetectParams(big_seal=True, unified=False)
+    with pytest.raises(ValueError):
+        SealDetectParams(big_seal=False, unified=True)
+    assert SealDetectParams(big_seal=False).model_dump() == SealDetectParams().model_dump()
+    assert "unified" not in SealDetectParams().model_dump()                        # 缺省不进参数 dump
+    assert SealDetectParams(big_seal=True).model_dump()["unified"] is True
     assert not any(k.startswith("big_seal") for k in SealDetectParams(big_seal=True).model_dump())
 
 

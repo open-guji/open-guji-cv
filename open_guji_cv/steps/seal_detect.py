@@ -55,7 +55,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from pydantic import BaseModel, Field, model_serializer
+from pydantic import BaseModel, Field, model_serializer, model_validator
 
 from ..core.anchor import bbox_tl_to_tr
 from ..core.spec import StepSpec
@@ -107,11 +107,25 @@ class SealDetectParams(BaseModel):
     的「乾隆御覽之寶」），分数 ≥ `BIG_MIN_SCORE` 且笔画覆盖 ≥ `BIG_MIN_COVER` 记一方 `stain`（不带 template，下游据此分大小印），
     取代同页的密度大印与重叠的小印；旧路径已按殿本小印模板认出同一方 crisp 的页不动。关着时所有书逐字节同旧版。"""
     big_seal: bool = False
-    """**已退役**（原书级开关，并入 `unified`）：读了不用、不进参数 dump——组配置 wenyuange@4 还写着，不能让它报错。"""
+    """**已退役**（原书级开关，并入 `unified`）：旧键 `big_seal: true` 当 `unified: true` 的别名（组配置 wenyuange@4 还钉着），
+    与 `unified` 同写且矛盾报错；不进参数 dump。其余四个 `big_seal_*` 键读了不用。"""
     big_seal_min_score: float = 0.28
     big_seal_min_cover: float = 0.5
     big_seal_width: tuple[float, float] = (0.28, 0.44)
     big_seal_top: float = 0.075
+
+    @model_validator(mode="before")
+    @classmethod
+    def _big_seal_is_unified(cls, data):
+        """旧键 `big_seal: true` 是 `unified: true` 的别名（组配置 wenyuange@4 还钉着：只写 `big_seal` 的书不能一个大印都检不出）。
+        两者同写且矛盾（一真一假）报错；其余四个 `big_seal_*` 键读了不用。"""
+        if isinstance(data, dict) and "big_seal" in data:
+            data = dict(data)
+            old = bool(data.pop("big_seal"))
+            if "unified" in data and bool(data["unified"]) != old:
+                raise ValueError(f"seal_detect.big_seal（旧键，等同 unified）与 unified 矛盾：{old} vs {bool(data['unified'])}")
+            data["unified"] = bool(data.get("unified", old))
+        return data
 
     @model_serializer(mode="wrap")
     def _drop_default(self, handler):
