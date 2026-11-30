@@ -34,6 +34,14 @@ def test_adopt_half_tails():
     assert runs == {3: 90.0, 4: 90.0, 5: 90.0, 7: 85.0} and tail_a == {5, 7}     # 只收段尾下一格；右半单字后面不再收
 
 
+def test_adopt_half_isolated_and_in_run():
+    runs, tail_a = {3: 90.0, 4: 90.0, 9: 80.0}, set()
+    N.adopt_half_tails({1: HALF, 4: HALF, 9: HALF, 12: HALF}, runs, tail_a, keep={9},
+                       split_center=lambda pos: 70.0 if pos == 1 else None)
+    # 孤格 1 收成右半单字；段里的 4 改成右半单字；人指认的 9 不动；12 取不到缝不收
+    assert runs == {1: 70.0, 3: 90.0, 4: 90.0, 9: 80.0} and tail_a == {1, 4}
+
+
 def test_cell_patch_pads_and_shape():
     col = np.full((300, 120), 255, np.uint8)
     col[0:40] = 0

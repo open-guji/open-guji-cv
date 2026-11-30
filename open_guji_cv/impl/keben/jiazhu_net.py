@@ -8,7 +8,8 @@
 用法（`segment_column` 里，开了才调）：
 - **补**：判据没认出、分类器判「並排两小字」≥ `P_ADD` 的格并进段（缝取单格判据量到的，没有就取中段墨最少的竖线）；
 - **摘**：判据认下的段里，分类器判「大字」≥ `P_VETO` 的格从段里摘掉，段端收编也不许收它；
-- **半格**：段尾下一格分类器判「只有右半」≥ `P_ADD`、收编判据没收的，收成段尾右半单字。
+- **半格**：分类器判「只有右半」≥ `P_ADD` 的格收成右半单字（段尾下一格、段里被当成並排两小字的格、小注跨列落在列首／列尾的孤格，
+  如全唐文「闕 N 字」跨列剩下的「字」）。
 人指认的（forced_jiazhu／forced_main）照旧赢。
 
 模型：`models/<名>/model.pt`（state_dict，结构见 `_net`）。输入＝内容窗口宽 × 本格上下各带半格，缩 48×96，灰度反相。
@@ -109,10 +110,25 @@ def second_opinion(probs: dict[int, np.ndarray], runs: dict[int, float], *, meas
     return big
 
 
-def adopt_half_tails(probs: dict[int, np.ndarray], runs: dict[int, float], tail_a: set[int]) -> None:
-    """段尾（不是右半单字的格）下一格，分类器判「只有右半有字」的收成段尾右半单字（原地改 `runs`、`tail_a`）。"""
+def adopt_half_tails(probs: dict[int, np.ndarray], runs: dict[int, float], tail_a: set[int], *,
+                     keep: set[int] = frozenset(), split_center=None) -> None:
+    """分类器判「只有右半有字」≥ `P_ADD` 的格收成右半单字（原地改 `runs`、`tail_a`）：
+
+    - 段尾（不是右半单字的格）下一格：缝跟段尾；
+    - 段里的格（判据当成並排两小字的，如列尾「闕一／字」的「一」）：改成右半单字，缝不动；
+    - 不挨着段的孤格（小注跨列，列首只剩一个「字」、列尾只有一个「闕」）：缝取 `split_center(格号)`，取不了就不收。
+    `keep`＝人指认为雙行小注的格，不改。"""
     for e in [q for q in sorted(runs) if q not in tail_a and q + 1 not in runs]:
         t = e + 1
         if t in probs and probs[t][HALF] >= P_ADD:
             runs[t] = float(runs[e])
             tail_a.add(t)
+    for pos in sorted(probs):
+        if probs[pos][HALF] < P_ADD or pos in tail_a or pos in keep:
+            continue
+        if pos not in runs:
+            cx = split_center(pos) if split_center is not None else None
+            if cx is None:
+                continue
+            runs[pos] = float(cx)
+        tail_a.add(pos)
