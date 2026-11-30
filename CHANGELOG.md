@@ -3,6 +3,7 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下加一行（档位写明）。
 
+- PATCH（缺省开，CV0 11-30）：`cell_foreign.foreign_ink` 多出 `own_h`（扣掉外来墨后本字墨行跨度÷框高），`cells_foreign[].own_h` 落盘；cut_gate `foreign_hold_min_own_h`（缺省 0.45）——own_h 低于它的格不进高置信档（「一二三六」扁字撑框、顶笔粘连的误报，殿本 hold 里约 25%）。cut_gate 指纹变（随 #2283／#2288 同版）。
 ## [未发版]
 
 - PATCH（改缺省，缺省输出变）：切字八个开关改缺省开（CV2 切字开关盘点，六书按版式 A/B）——`cell_shrink.ink_trim`／`end_dash_row`／`long_rule_outer_only`／`tail_one_abs`／`ink_blob_empty`／`manual_ink_fit_foreign`、`row_segment.cut_repair`／`jiazhu_pair_check`。没写这些键的书 row_segment、cell_shrink 指纹变（判过期，出过 v0.1 的册只标过期不重跑）；书层写关（`false`）指纹与改前逐位相同。书层关：朱楓林集 `end_dash_row: false`、全唐文 `ink_trim: false`（不能写 null：params 里 null 是删键、回落缺省开）。

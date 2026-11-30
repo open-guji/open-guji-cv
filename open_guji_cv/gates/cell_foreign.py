@@ -58,14 +58,14 @@ def _owner_map(shape, boxes, off) -> np.ndarray:
 
 def foreign_ink(gray: np.ndarray, box, col_boxes, own_i: int, period: float | None, thr: int = 128) -> dict:
     """一格的外来墨与横线分。`box`、`col_boxes` 是左上原点整数框；`own_i` 是本格在 `col_boxes` 里的下标。
-    返回 {nb, out, hline, hl_rows, ink}。"""
+    返回 {nb, out, hline, hl_rows, ink, own_h}；own_h＝扣掉外来墨后本字墨的行跨度÷框高（扁字被撑高的框很小）。"""
     H, W = gray.shape
     x0, y0, x1, y1 = box
     w, h = max(1, x1 - x0), max(1, y1 - y0)
     p = period or h
     wy0, wy1 = max(0, y0 - int(p)), min(H, y1 + int(p))
     wx0, wx1 = max(0, x0 - int(0.6 * w)), min(W, x1 + int(0.6 * w))
-    res = {"nb": 0.0, "out": 0.0, "hline": 0.0, "hl_rows": 0, "ink": 0}
+    res = {"nb": 0.0, "out": 0.0, "hline": 0.0, "hl_rows": 0, "ink": 0, "own_h": 1.0}
     if wy1 - wy0 < 2 or wx1 - wx0 < 2 or x1 <= x0 or y1 <= y0:
         return res
     win = gray[wy0:wy1, wx0:wx1] < thr
@@ -93,20 +93,27 @@ def foreign_ink(gray: np.ndarray, box, col_boxes, own_i: int, period: float | No
     area = comb.sum(1)
     obox = owner[by0:by1, bx0:bx1]
     nb = out = 0
+    own = np.zeros(h, bool)          # 本字墨（扣掉外来墨）占了哪几行：own_h
     for i in np.nonzero(inpx)[0]:
-        if i == 0 or inpx[i] / max(1, area[i]) >= 0.5:
+        if i == 0:
             continue
         cm = inbox == i
+        if inpx[i] / max(1, area[i]) >= 0.5:
+            own |= cm.any(1)
+            continue
         rr = np.nonzero(cm.any(1))[0]
         depth = min(rr.max() + 1, h - rr.min())
         if depth > 0.4 * h:
             nb += int((cm & (obox > 0)).sum())
+            own |= (cm & (obox == 0)).any(1)
         elif comb[i, 1:].sum() > comb[i, 0]:
             nb += int(inpx[i])
         else:
             out += int(inpx[i])
     res["nb"] = nb / tot
     res["out"] = out / tot
+    rows = np.nonzero(own)[0]
+    res["own_h"] = float((rows.max() - rows.min() + 1) / h) if rows.size else 0.0
     # 横线
     mw = max(2, int(0.3 * w))
     L = win[by0:by1, max(0, bx0 - mw):bx0]

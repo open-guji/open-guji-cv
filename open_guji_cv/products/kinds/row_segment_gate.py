@@ -34,6 +34,8 @@ class CellForeign(BaseModel):
     """框内墨里版框／界行／污渍的比例。"""
     hl_rows: int
     """框上下沿里横线穿框的连续行数。"""
+    own_h: float | None = None
+    """扣掉外来墨后本字墨的行跨度÷框高（CV0 11-30）；「一二三」这类扁字的框被撑高、罩进邻字末笔时很小。旧产物没有。"""
     hits: list[str] = Field(default_factory=list)
     """过了阈值的旗名（cell_foreign_ink／cell_frame_ink／cell_frame_line）。"""
     hold: bool = False
