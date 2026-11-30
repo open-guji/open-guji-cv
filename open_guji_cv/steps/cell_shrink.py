@@ -284,6 +284,17 @@ class CellShrinkParams(BaseModel):
     （extractor `strip_dash_row`）。缺省关＝旧行为。开（史記）：短划两三段连成一截过不了框渣剥离的面积闸、或字的勾
     越过虚线往下伸，短划整排留下，紧框横着拉宽去圈它（cut-frame 42:43:5「宗」、42:27:5「事」；CV2 11-27）。"""
 
+    frame_band_dense: bool = False
+    """列尾／列首按版框提示定框带内缘时，往字那边只延密行（行墨 ≥ grid_segment.FRAME_ROW_T）
+    （extractor `frame_band_inner(dense_walk=True)`）。缺省关＝旧行为：行墨过第二档、又有一段长横的行也延，
+    字脚粘在粗版框上（四周單邊、墨重的刻本）时字脚几行被当框带，条带在字里截断、底笔切掉
+    （朱楓林集 cut-frame 71:3:20「愈」、72:6:20「地」；CV2 11-30）。"""
+
+    frame_line_tail_all: bool = False
+    """列端格剥框线（extractor `strip_frame_line`）判「线外有墨」时数到图块端、不只数到下一段线行
+    （`tail_all=True`）。缺省关＝旧行为：字里挨着的两三行宽横（「德」心的卧钩与点）被认成两段线，前一段线外只数到后一段、
+    几乎没墨，连同下面整个部件抹掉（朱楓林集 cut-frame 85:9:20「德」切掉 29 行；CV2 11-30）。"""
+
     manual_ink_fit: bool = False
     """人工定框列（Step3 `manual_cells`，格级钉子）每格先在框内收到墨迹、再外扩 padding，框外的像素抹白
     （`_manual_fit_crop`）。缺省关＝旧行为（按框外扩 padding 直接裁）。开（史記）：正文定框多是满宽、上下相接的
@@ -343,6 +354,10 @@ class CellShrinkParams(BaseModel):
             d.pop("manual_ink_fit", None)
         if isinstance(d, dict) and not self.end_dash_row:
             d.pop("end_dash_row", None)
+        if isinstance(d, dict) and not self.frame_band_dense:
+            d.pop("frame_band_dense", None)
+        if isinstance(d, dict) and not self.frame_line_tail_all:
+            d.pop("frame_line_tail_all", None)
         if isinstance(d, dict) and not self.end_frame_refit:
             d.pop("end_frame_refit", None)
         if isinstance(d, dict) and self.manual_ink_fit:
@@ -1102,7 +1117,9 @@ class CellShrinkStep(Step):
                      **({"long_rule_outer": True} if p.long_rule_outer_only else {}),
                      **({"tail_one_abs": True} if p.tail_one_abs else {}),
                      **({"ink_blob_empty": True} if p.ink_blob_empty else {}),
-                     **({"end_dash_row": True} if p.end_dash_row else {})},
+                     **({"end_dash_row": True} if p.end_dash_row else {}),
+                     **({"frame_band_dense": True} if p.frame_band_dense else {}),
+                     **({"frame_line_tail_all": True} if p.frame_line_tail_all else {})},
             "columns": [{"index": cc.col, "left_x": float(x0), "right_x": float(x1),
                          "cell_left_x": float(x0), "cell_right_x": float(x1), "cells": cells}],
         }
