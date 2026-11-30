@@ -1228,7 +1228,7 @@ MIN_MANAGER_VERSION: dict[str, str] = {
     "char-diff": "0.3.1",
     "db": "0.3.1",
     "store": "0.3.1",
-    "recheck": "0.3.1",
+    "recheck": "0.7.44",  # glyph_diff 读 shape_pair_rerank 改 getattr（manager #1427；cv #2289 删了该参数）
     "glyphlib": "0.3.1",
     "rekey-cells": "0.3.1",
     "promote": "0.3.1",
