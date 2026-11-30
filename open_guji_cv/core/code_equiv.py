@@ -3502,6 +3502,13 @@ ENTRIES: tuple[Equiv, ...] = (
           new="55d9c5dafed08204ebc467c46e0e22c5b095a7ea4baff9f5248bbadb6ab02033",
           old="a450c14406875f89232785bac38a39dfa3f7f3bd376d08143a824e8e54ee0219",
           evidence=_ALT_COLS_1129.format(mod="glyph_analyzer")),
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="3145c700e0cbfb05fa34f8139b6550bd719e863691d1e5447bc504f1a113085f",
+          old="d7914794283cc70fa547e6dc003a410dda62e962684123b63eccfcce169d975c",
+          evidence="书级开关 end_frame_refit（缺省 False，不进参数 dump；列首尾字框贴内框线重收 refit_end_box、页级后处理 _apply_end_refit）："
+                   "cell_shrink 在殿本 01 12 页（--pages 4,10,25,32,48,66,85,87,88,129,144,189）、脉经 1 23 页"
+                   "（--pages 5,6,9,16,18,26,28,31,32,38,39,40,42,43,47,52,55,57,58,60,62,63,64）上与 origin/dev 产物逐字节相同；"
+                   "scripts/code_equiv.py check，GUJI_MODEL_DRIFT=warn，2026-11-30（CV2）"),
 )
 
 
