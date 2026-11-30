@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（11-30，CV2；缺省关，指纹不变：column_end／impl.keben.column／cell_shrink／clustering.extractor 四个新哈希登 code_equiv，朱楓林集 13–14 页、汉书 27 页逐字节同 dev）：朱楓林集列首尾字粘版框四个书级开关——2e `cell_shrink.frame_band_dense`、`frame_line_tail_all`，2c `column_end.e_fringe_max`、`b_margin`（只管列首）。朱楓林集 cut-2e-frame（cut-frame 0.5.0）0.810→0.921、切笔 5→0，好转 9、变坏 0（含旧金标错 4 格，dataset #173 已改）。`doc/2-切字/步骤与产物.md` 重生成。manager 全套：GM2 待跑。
 - PATCH（只改 eval）：`eval/cut_ink.py` 派生 shrink-ink 金标右上坐标按产物口径 W−1−x（原 W−x，整体偏 1px；CV0 11-30 定，dataset shrink-ink 0.3.1 同步）。
 - PATCH（11-30，来源三字段清理，用户定「`level` 以 `by` 身份为准」）：`events.level` 批次覆盖表 `LEVEL_BATCH_OVERRIDES`（SJ-settle-1127／SJ-circle-1127／SJ-lac-1129／SJ-pua-1129 四族 402 条改判 ai）、`is_ai_by`、`provenance()` 的 level=human 时 by 不得是 AI 名的校验、`GUJI_PROVENANCE_STRICT` 严格开关（缺省关，`~u`／`~r` 批次豁免）；`HUMAN_MODEL_BATCHES` 冻结；规范 §4.1 同步。不改产物、不改指纹。
 - 补记（文档，不动代码；11-30，清理审计）：下面两条**非等价**行为改动 11-29 已随 **v0.10.0** 发出，当时 CHANGELOG 没记（v0.10.0 的 tag 说明只写了「指纹变更：…char_decide…」）。

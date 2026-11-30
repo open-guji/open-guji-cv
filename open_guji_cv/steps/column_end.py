@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..core.spec import StepSpec, column_key, parse_key
 from ..core.step import RunContext, Step, register_step
@@ -73,6 +73,22 @@ def frame_residue(cleaned: np.ndarray, band: tuple[int, int],
 
 class ColumnEndParams(BaseModel):
     ink_threshold: int = 128          # 二值门槛：灰度 < 此值算墨（找上下端框线用）
+    #: 上端 e 档「框 → 过渡 → 天头」的过渡行超过这么多行，只切到框末（过渡段是粘着框的首字顶横）。缺省 None＝不限（旧行为），
+    #: 不进 dump。朱楓林集 64:6:1「及」（CV2 11-30）。见 impl.keben.column.column_border_trim。
+    e_fringe_max: int | None = None
+    #: 上端 b 档（框粘着字）削到伸进文字带外边距的满宽段为止，不再只削 3 行。缺省关＝旧行为，不进 dump。
+    #: 朱楓林集 110:4:1「道」、64:8:1「則」首字框带进上框（CV2 11-30）。
+    b_margin: bool = False
+
+    @model_serializer(mode="wrap")
+    def _drop_off_switches(self, handler):
+        """缺省关的开关不进 dump：没开的书 `params_hash` 与加字段之前逐位相同。"""
+        d = handler(self)
+        if isinstance(d, dict) and self.e_fringe_max is None:
+            d.pop("e_fringe_max", None)
+        if isinstance(d, dict) and not self.b_margin:
+            d.pop("b_margin", None)
+        return d
 
 
 def _legacy_band(ctx: RunContext, page: int, col: int) -> tuple[int, int] | None:
@@ -118,7 +134,9 @@ class ColumnEndStep(Step):
             denoised, band, banded, p.ink_threshold,
             layers=(int(fl.get("top", 1)), int(fl.get("bottom", 1))),
             layer_gap=(og.get("top"), og.get("bottom")),
-            inner_bottom=inner_bottom)
+            inner_bottom=inner_bottom,
+            **({"e_fringe_max": p.e_fringe_max} if p.e_fringe_max is not None else {}),
+            **({"b_margin": True} if p.b_margin else {}))
         return raw, out, diag, band
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
