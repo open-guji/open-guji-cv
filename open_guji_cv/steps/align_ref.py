@@ -153,7 +153,7 @@ from ..clustering.align_eval import GRAM, WINDOW_PAD
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..core.workspace import corpus_path
-from ..products.kinds.recog import AltDraft, AlignRec, PageAlignRef, PageMatch, PageOcr
+from ..products.kinds.recog import AltDraft, AlignRec, PageAlignRef, PageMatch, PageOcr, RefFillRec
 from ..utils.jiazhu_order import sort_by_reading
 
 # ⚠️ 走 `core.workspace.corpus_path`，不要再写死 "corpus/xxx.txt" 这种相对
@@ -432,6 +432,10 @@ class AlignRefParams(BaseModel):
       （原始字形比较，不歸一），逐字位在锚定成功的证人里按 `accuracy` 加权
       多数表决；只有一家覆盖的字位直接用它，别的证人在这一位缺席不算票。
     """
+    fill_fingerprint: str = ""
+    """补缺本（册配置 `references[].use: fill`，GUJI-778）的文件指纹：册里有补缺本时由
+    `core/step.py::_with_fill_fingerprint` 自动填，非空才在主参校本缺字位上找补缺字（`PageAlignRef.ref_fill`）。
+    空＝不补（缺省，不进参数 dump，没配补缺本的册 `params_hash` 不变）。"""
     witness_fingerprint: str = ""
     """多证人策略用的证人文件指纹，`witness_strategy != "legacy"` 才填——
     legacy 只有单一 `corpus`，继续用 `corpus_fingerprint`。留空自动填，见
@@ -710,6 +714,8 @@ class AlignRefParams(BaseModel):
             d.pop("coord_consensus_not_same", None)
         if isinstance(d, dict) and not self.coord_blank_ink:
             d.pop("coord_blank_ink", None)
+        if isinstance(d, dict) and not self.fill_fingerprint:
+            d.pop("fill_fingerprint", None)
         if isinstance(d, dict) and not self.coord_legacy_line_guard:
             d.pop("coord_legacy_line_guard", None)
         if isinstance(d, dict) and self.alt_select == "align":
@@ -908,6 +914,10 @@ class AlignRefStep(Step):
         nc = _none_cols(ctx.book, page)
         if nc and "align_ref" in out:
             _strip_none_cols(out["align_ref"], nc)
+        p = ctx.params_for(self)
+        if getattr(p, "fill_fingerprint", "") and "align_ref" in out and out["align_ref"].coord:
+            fills = [(src, *_fill_text(str(corpus_path(f)))) for src, f in fill_refs(ctx.book)]
+            attach_ref_fill(out["align_ref"], [x for x in fills if x[1]])
         return out
 
     def _run_page_kind(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
@@ -2130,3 +2140,118 @@ def _coord_conflict(recs, legacy: dict, same: dict, title: bool = False, trust: 
         i, ch, lc = strong[0] if strong else (weak[0], next(r[3] for r in recs if r[0] == weak[0]), legacy[weak[0]].align_char)
         return f"与现役对位冲突（{i} 坐标 {ch or '空'} / 现役 {lc}）"
     return ""
+
+
+# ── 补缺本（GUJI-778，2026-11-30 CV0）────────────────────────────────────────────────
+# 主参校本（references[0]）在某格是缺字占位（〓／▣／□／私用码）时，到册配置里 `use: fill` 的参校本
+# 按上下文找这一位的字：取缺字位两边各至多 FILL_CTX 个主参校本字（别的缺字位当通配），异体归一后
+# 先用连续 FILL_ANCHOR 字的锚在补缺本里找候选位，再逐位比上下文，对上 ≥ FILL_MIN_MATCH 字且
+# ≥ FILL_MIN_FRAC 才收；几处候选给的字（归一后）不一致就不收。只按坐标对位（`coord`）的页做。
+# 结果只写进 `PageAlignRef.ref_fill` 作点校候选，不进放行（准入不读它）。设计：doc/design/多参校本补缺字.md
+
+FILL_CTX = 8
+FILL_ANCHOR = 4
+FILL_MIN_MATCH = 11
+FILL_MIN_FRAC = 0.8
+FILL_MAX_HITS = 64      # 一个锚在补缺本里命中太多（套语）就不用它
+
+
+def fill_refs(book) -> list[tuple[str, str]]:
+    """册配置里的补缺本 [(label 或 file, file)]，按 `references[]` 顺序。"""
+    out = []
+    for r in (getattr(book, "references", None) or [])[1:]:
+        if isinstance(r, dict) and r.get("use") == "fill" and r.get("file"):
+            out.append((str(r.get("label") or r["file"]), str(r["file"])))
+    return out
+
+
+def _is_lacuna(ch: str) -> bool:
+    """主参校本这位是缺字占位：〓、▣、□（阙字）或私用码（`char_decide_reasons.ref_missing` 再加 □）。"""
+    return bool(ch) and (ch in ("〓", "▣", "□") or any(
+        0x1000 <= ord(c) <= 0x109F or 0xE000 <= ord(c) <= 0xF8FF or ord(c) >= 0xF0000 for c in ch))
+
+
+@lru_cache(maxsize=1)
+def _fill_vmap():
+    from ..clustering.variants import VariantMap
+    return VariantMap.load()
+
+
+@lru_cache(maxsize=4)
+def _fill_text(path: str) -> tuple[str, str]:
+    """补缺本 → (原字流, 异体归一字流)，两条逐位等长。读不到给 ("", "")。"""
+    raw = _corpus_text(path)
+    vm = _fill_vmap()
+    norm = "".join(s if len(s := vm.semantic(c)) == 1 else c for c in raw)
+    return raw, norm
+
+
+def _anchor(side: list, from_end: bool) -> tuple[str, int] | None:
+    """`side` 里离缺字位最近的连续 FILL_ANCHOR 个非通配字 → (锚串, 锚首字到缺字位的距离)。"""
+    n = len(side)
+    for k in range(n - FILL_ANCHOR, -1, -1) if from_end else range(0, n - FILL_ANCHOR + 1):
+        w = side[k:k + FILL_ANCHOR]
+        if None not in w:
+            return "".join(w), (n - k if from_end else -(k + 1))
+    return None
+
+
+def _find_all(text: str, sub: str) -> list[int]:
+    out, i = [], text.find(sub)
+    while i >= 0:
+        out.append(i)
+        if len(out) > FILL_MAX_HITS:
+            return []
+        i = text.find(sub, i + 1)
+    return out
+
+
+def fill_one(left: list, right: list, raw: str, norm: str) -> tuple[str, int, int] | None:
+    """一处缺字位在一份补缺本里找字 → (字, 对上数, 参与数)；找不到或几处说法不一给 None。
+    `left`／`right`：缺字位左（前）右（后）的主参校本字（已归一），通配位为 None。"""
+    cands = set()
+    for side, from_end in ((left, True), (right, False)):
+        a = _anchor(side, from_end)
+        if a is not None:
+            sub, dist = a
+            cands.update(q + dist for q in _find_all(norm, sub))
+    hits = []
+    for q in cands:
+        if not (0 <= q < len(norm)):
+            continue
+        n = m = 0
+        for d, t in enumerate(reversed(left), 1):
+            if t is not None:
+                n += 1
+                m += q - d >= 0 and norm[q - d] == t
+        for d, t in enumerate(right, 1):
+            if t is not None:
+                n += 1
+                m += q + d < len(norm) and norm[q + d] == t
+        if m >= FILL_MIN_MATCH and m >= FILL_MIN_FRAC * n:
+            hits.append((m, n, q))
+    if not hits or len({norm[q] for _, _, q in hits}) > 1:
+        return None
+    m, n, q = max(hits)
+    return raw[q], m, n
+
+
+def attach_ref_fill(ar: PageAlignRef, fills: list[tuple[str, str, str]]) -> None:
+    """按坐标对位的整理本字（`ar.coord`，阅读顺序）找缺字位，逐份补缺本（`[(src, raw, norm)]`）找字，写 `ar.ref_fill`。"""
+    if not fills:
+        return
+    seq = []
+    for col in sorted({c.col for c in ar.coord}):
+        seq += sort_by_reading([c for c in ar.coord if c.col == col])
+    seq = [c for c in seq if c.ref_char]
+    vm = _fill_vmap()
+    toks = [None if _is_lacuna(c.ref_char) else vm.semantic(c.ref_char) for c in seq]
+    for i, c in enumerate(seq):
+        if toks[i] is not None:
+            continue
+        left, right = toks[max(0, i - FILL_CTX):i], toks[i + 1:i + 1 + FILL_CTX]
+        for src, raw, norm in fills:
+            r = fill_one(left, right, raw, norm)
+            if r is not None:
+                ar.ref_fill[c.id] = RefFillRec(char=r[0], src=src, match=r[1], ctx=r[2])
+                break
