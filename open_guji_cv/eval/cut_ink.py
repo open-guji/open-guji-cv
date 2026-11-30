@@ -81,7 +81,8 @@ def clean_ink_box(ink, W: int, quad) -> tuple[list[float] | None, str]:
     gx1 = max(b[2] for b in boxes) + a0
     gy0 = min(b[1] for b in boxes) + b0
     gy1 = max(b[3] for b in boxes) + b0
-    return [round(float(W - gx1), 1), round(float(gy0), 1), round(float(W - gx0), 1), round(float(gy1), 1)], "ok"
+    # 右上坐标按产物口径 W−1−x（cell_shrink bbox_page 同；shrink-ink 0.3.1 起，CV0 11-30 定）
+    return [round(float(W - 1 - gx1), 1), round(float(gy0), 1), round(float(W - 1 - gx0), 1), round(float(gy1), 1)], "ok"
 
 
 def _raw_page(bench: Path, vol: str, page: int):

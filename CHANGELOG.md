@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（只改 eval）：`eval/cut_ink.py` 派生 shrink-ink 金标右上坐标按产物口径 W−1−x（原 W−x，整体偏 1px；CV0 11-30 定，dataset shrink-ink 0.3.1 同步）。
 - 补记（文档，不动代码；11-30，清理审计）：下面两条**非等价**行为改动 11-29 已随 **v0.10.0** 发出，当时 CHANGELOG 没记（v0.10.0 的 tag 说明只写了「指纹变更：…char_decide…」）。
   - MINOR 级影响（缺省行为变，`GUJI_PIN_LEVELS=0` 退回）：`feedback/lookup.py human_chars`「**人裁 > AI**」缺省开——同一格已有人裁字，之后写的 AI 钉不覆盖它，除非事件带 `payload.override_human=true`，或批次名在 `feedback/events.AI_OVERRIDE_BATCH_PREFIXES`（`confirm-recheck-`、`confirm-ya-`、`hc-fix-1104-redo`、`r65-diff`、`r18-misanchor-fix-`、`r16-104-8-fix`）或含 `-codepoint-unify-`。按中心库 11-29 实算 104 格「人裁后又被 AI 写成不同字」里 102 格属放行批次，会变的只有史記 `42:34:2:2`（闗变回關）。**没有在真册产物上验证。字形库路径（`seed_admit` 里 `hs or ht`）优先于 `human_chars`，不受这条约束。**
   - PATCH 级影响（`GUJI_VOIDS=0` 退回）：`human_chars` 跳过 `feedback/lists/u_void/*.jsonl` 里现在有效的作废事件（`bindings.voided_event_ids`；`u_unvoid` 撤销、`u_review` 不算）。实际多出来的作废约 172 条，其中 11 格这条作废件是该格唯一的钉，跳过后该格失去人裁字（回落到机器／待审，不会变成旧字）；用户 11-30 定「11 格就丢掉」。
