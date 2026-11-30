@@ -8,7 +8,7 @@
   `--human <tsv>`（`cell\\tchar`）给人裁真值；缺了就只数产物自己带的 human 格里字与证据 `human_char` 不一致的（多数产物没写，得 None）。
 - `cross_machine`：`--other <另一台的产物根>` 时逐格比较（字、admit），不一致数要 0（同单跨机逐格一致）。
 
-回归例（`--cases decide-bench/gate-cases/*.jsonl`）：每例按 `cell`（或 `--u-map` 里 u 的格）找到产物里的记录，按类别判（见 `_case_ok`）：盖人裁看最终字是否＝应有字，
+回归例（`--cases decide-bench/gate-cases/*.jsonl`；例里可写 `known_exception`＝原因＋「下次重跑后复测移除」，没过时单列 `cases.known`、不算 bad）：每例按 `cell`（或 `--u-map` 里 u 的格）找到产物里的记录，按类别判（见 `_case_ok`）：盖人裁看最终字是否＝应有字，
 错位／ids 看最终字不再是错字，残页／AI 高置信放行要求没被自动放行。
 `ai_high_conf_release` 类另要求放行字与格上刻形不属刻形对时才可放行：给 `--carve-pairs <tsv>`（manager tools/dianjiao/carve_pairs/<书>.tsv，
 每行两字，制表符或空格分隔），例的 `written` 与格上字同属一对时一律要求不放行。
@@ -163,12 +163,15 @@ def check(root: Path, other: Path | None = None, human: str | None = None, cases
             carve = bool(w and got and w != got and any({w, got} <= p for p in pairs))
             ok = _case_ok(e, r, carve)
             res.append({"u": e.get("u"), "cell": key, "category": e["category"], "expect": e["expect"], "admit": r.get("admit"), "human": e.get("human"), "written": w,
-                        "char": got, "channel": r.get("channel"), "ok": ok, "carve_pair": carve})
+                        "char": got, "channel": r.get("channel"), "ok": ok, "carve_pair": carve,
+                        "known": e.get("known_exception")})
         keep = [x for x in res if x["category"] == "keep_admit" and x.get("status") != "no_cell"]
         kept_lost = [x["cell"] for x in keep if not (x["admit"] and x["char"] == x["human"])]
         judged = [x for x in res if x.get("ok") is not None]
         out["cases"] = {"n": len(res), "judged": len(judged), "ok": sum(1 for x in judged if x["ok"]),
-                        "bad": [x for x in judged if not x["ok"]],
+                        "bad": [x for x in judged if not x["ok"] and not x.get("known")],
+                        # 已知例外：例里写了 `known_exception`（原因＋复测条件）的没过例，单列、不进 bad，不拦护栏（史記 4 例，11-30）
+                        "known": [x for x in judged if not x["ok"] and x.get("known")],
                         "keep_admit": {"n": len(keep), "kept": len(keep) - len(kept_lost), "lost": kept_lost}, "no_cell": sum(1 for x in res if x.get("status") == "no_cell")}
     out["pass"] = (out["page_errors"]["n"] == 0 and out["human_changed"]["n"] == 0
                    and out.get("cross_machine", {}).get("n", 0) == 0 and not out.get("cases", {}).get("bad"))

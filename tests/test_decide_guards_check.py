@@ -107,3 +107,21 @@ def test_pinned_pages_from_gate_cases(tmp_path):
         {"book": "W", "vol": "2", "anchor": {"page": 9}}, {"book": "V", "vol": "1", "anchor": {"page": 7}}]), encoding="utf-8")
     assert G.pinned_pages(tmp_path / "large", "W", "1") == {24, 35}
     assert G.pinned_pages(tmp_path / "large", "W", "3") == set()
+
+
+def test_known_exception_listed_apart_not_bad(tmp_path):
+    """例里写了 `known_exception` 的没过例：单列 cases.known，不进 bad、不拦 pass；没写的照旧算 bad（史記 4 例，11-30）。"""
+    a = tmp_path / "a"
+    _page(a, 5, [_rec("ws:20:5:8:4", "巻", admit=True), _rec("ws:20:5:8:5", "字", admit=True)])
+    cs = tmp_path / "c.jsonl"
+    cs.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in [
+        {"cell": "20:5:8:4", "u": "1", "category": "damaged_page", "expect": "block_or_review",
+         "known_exception": "现役包是旧产物；人裁已落库；下次重跑后复测移除"},
+        {"cell": "20:5:8:5", "u": "2", "category": "damaged_page", "expect": "block_or_review"}]), encoding="utf-8")
+    r = G.check(a, cases=str(cs))
+    assert r["cases"]["judged"] == 2 and r["cases"]["ok"] == 0
+    assert [x["cell"] for x in r["cases"]["known"]] == ["20:5:8:4"]
+    assert [x["cell"] for x in r["cases"]["bad"]] == ["20:5:8:5"] and not r["pass"]
+    only_known = tmp_path / "k.jsonl"
+    only_known.write_text(cs.read_text(encoding="utf-8").splitlines()[0] + "\n", encoding="utf-8")
+    assert G.check(a, cases=str(only_known))["pass"] is True

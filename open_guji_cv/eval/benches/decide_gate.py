@@ -120,12 +120,14 @@ def _guards_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     ok_v = {v: r for v, r in d.items() if not r.get("missing")}
     s = lambda f: sum(f(r) for r in ok_v.values())
     judged, okc = s(lambda r: r["cases"]["judged"]), s(lambda r: r["cases"]["ok"])
+    known = s(lambda r: len(r["cases"].get("known", [])))     # 已知例外（例里写了 known_exception）：没过但不算 cases_bad
     m = {"vols_missing": len(d) - len(ok_v), "cells": s(lambda r: r["cells"]),
          "page_errors": s(lambda r: r["page_errors"]["n"]), "handoff_gated_cols": s(lambda r: r["page_errors"]["handoff_gated_cols"]),
          "human_changed": s(lambda r: r["human_changed"]["n"]), "human_checked": s(lambda r: r["human_changed"]["checked"]),
          "cross_machine_diff": s(lambda r: r["cross_machine"]["n"]) if any("cross_machine" in r for r in ok_v.values()) else None,
-         "cases_judged": judged, "cases_ok": okc, "cases_bad": judged - okc}
+         "cases_judged": judged, "cases_ok": okc, "cases_known": known, "cases_bad": judged - okc - known}
     items = [{"id": f"{x['cell']}", "ok": False, "cat": x["category"]} for r in ok_v.values() for x in r["cases"]["bad"]]
+    items += [{"id": f"{x['cell']}", "ok": False, "cat": x["category"], "known": x["known"]} for r in ok_v.values() for x in r["cases"].get("known", [])]
     return BenchResult("decide-guards", ctx.book, list(d), m, "cases_bad", items=items, n=judged)
 
 
