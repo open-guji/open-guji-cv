@@ -113,7 +113,7 @@ class SealDetectParams(BaseModel):
     写本卷首污迹比版框正方形小一圈（汉书 3 页人核框：左缘少约 105px、右缘少约 60–75px、底边少约 100–165px），多出来的边会
     压到印外的正文字格。开着时，框内中等墨点（`ink_dots`）横纵坐标各取 1%–99% 分位作外框；汉书 hs06:2、hs02:2、hs01:38
     三页对人核框 IoU 0.97–0.98（正方形 0.80–0.83）。只改 `source="frame"` 的大印框，模板检出的框不动；点太少（< `FIT_MIN_DOTS`）
-    就保留正方形。**殿本约定就是版框正方形（Sheldon 10-22），开着殿本大印页的框会变（本机 11 页 frame 大印框对人核框 IoU 0.89–1.0 → 0.89–0.97，多数略降），殿本书层须写 `stain_fit: false`**。缺省开不进参数 dump，写法同 `unified`：没写键、写 false 的书指纹不变，显式写 true 的才进。"""
+    就保留正方形。**殿本约定就是版框正方形（Sheldon 10-22），开着殿本大印页的框会变（本机 8 页 frame 大印框对人核框 IoU 0.89–1.0 → 0.89–0.97，多数略降），殿本书层须写 `stain_fit: false`**。缺省开不进参数 dump，写法同 `unified`：没写键、写 false 的书指纹不变，显式写 true 的才进。"""
     big_seal: bool = False
     """**已退役**（原书级开关，并入 `unified`）：旧键 `big_seal: true` 当 `unified: true` 的别名（组配置 wenyuange@4 还钉着），
     与 `unified` 同写且矛盾报错；不进参数 dump。其余四个 `big_seal_*` 键读了不用。"""
