@@ -488,11 +488,12 @@ class EventLog:
                      "…" if len(batches) > 3 else "")
 
     def _strict_provenance(self, events: list[Event]) -> None:
-        """严格模式（环境变量 `GUJI_PROVENANCE_STRICT` 设为 1/true/yes/on；**缺省关＝只告警，行为同改前**）：
-        定字类 confirm（`target.unit=cell`、`payload.v` 属 `STRICT_PROVENANCE_VERBS`）缺 `level／by／channel`、取值非法、
-        或 `level=human` 而 `by` 是 AI 名 → `ValueError`，列出事件 id 与缺什么。批次名以 `~u`（u_migrate 的抄件）或 `~r`
-        （rebase 的换算件）结尾的不拒：它们复制原 payload，存量 98% 没有三字段。"""
-        if os.environ.get("GUJI_PROVENANCE_STRICT", "").strip().lower() not in ("1", "true", "yes", "on"):
+        """严格模式（**缺省开**，用户 2026-11-30 定「严格直接开」；环境变量 `GUJI_PROVENANCE_STRICT` 设为 0/false/no/off 才关）：
+        定字类 confirm（`target.unit=cell`、`payload.v` 属 `STRICT_PROVENANCE_VERBS`）缺 `level／by／channel` 或取值非法 →
+        `ValueError`，列出事件 id 与缺什么。**只查三个字段在不在、取值合不合法**；`level` 取 human 还是 ai 不拦（用户 11-30：
+        具体 human 还是 ai 不重要，不再动）。批次名以 `~u`（u_migrate 的抄件）或 `~r`（rebase 的换算件）结尾的不拒：
+        它们复制原 payload，存量 98% 没有三字段。用 `provenance()` 生成三字段即可过。"""
+        if os.environ.get("GUJI_PROVENANCE_STRICT", "").strip().lower() in ("0", "false", "no", "off"):
             return
         bad: list[str] = []
         for e in events:
@@ -500,14 +501,11 @@ class EventLog:
                 continue
             if str(e.batch or "").endswith(STRICT_EXEMPT_BATCH_SUFFIXES):
                 continue
-            p = e.payload or {}
             miss = missing_provenance(e)
-            if not miss and p.get("level") == "human" and is_ai_by(p.get("by")):
-                miss = [f"by（level=human 而 by={p.get('by')!r} 是 AI 名）"]
             if miss:
                 bad.append(f"{e.id}（缺/非法 {'、'.join(miss)}）")
         if bad:
-            raise ValueError(f"GUJI_PROVENANCE_STRICT 已开，{len(bad)} 条裁定事件来源三字段不合格，拒绝写入："
+            raise ValueError(f"来源三字段不合格（严格模式缺省开，GUJI_PROVENANCE_STRICT=0 可关），{len(bad)} 条裁定事件拒绝写入："
                              + "；".join(bad[:10]) + ("…" if len(bad) > 10 else "")
                              + "。见 doc/formats/裁定事件规范.md §4.1，用 `provenance()` 生成")
 

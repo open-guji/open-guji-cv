@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""来源三字段口径（2026-11-30，用户定）：level 以 by 的身份为准；批次覆盖表；provenance() 校验；GUJI_PROVENANCE_STRICT 严格开关。"""
+"""来源三字段口径（2026-11-30，用户定）：level 以 by 的身份为准；批次覆盖表；provenance() 校验；GUJI_PROVENANCE_STRICT 严格开关（2026-11-30 起缺省开）。"""
 from __future__ import annotations
 
 import pytest
@@ -67,11 +67,15 @@ def _bare(batch="b", seq=1, v="confirm"):
     return _ev(batch, seq, {"v": v, "shape": "字"})
 
 
-def test_strict_off_by_default(log, monkeypatch):
+def test_strict_on_by_default_and_switch_off(log, monkeypatch):
+    """用户 2026-11-30 定「严格直接开」：缺省开；GUJI_PROVENANCE_STRICT=0／false／no／off 才关。"""
     monkeypatch.delenv("GUJI_PROVENANCE_STRICT", raising=False)
-    assert log.append([_bare()]) == 1
-    monkeypatch.setenv("GUJI_PROVENANCE_STRICT", "0")
-    assert log.append([_bare(seq=2)]) == 1
+    with pytest.raises(ValueError, match="b-1"):
+        log.append([_bare()])
+    assert log.read("b", raw=True) == []
+    for i, val in enumerate(("0", "false", "No", "OFF"), start=2):
+        monkeypatch.setenv("GUJI_PROVENANCE_STRICT", val)
+        assert log.append([_bare(seq=i)]) == 1
 
 
 @pytest.mark.parametrize("val", ["1", "true", "YES", "on"])
@@ -98,14 +102,17 @@ def test_strict_accepts_complete_and_ignores_other(log, monkeypatch):
     assert log.append([ok, ai, other_v, page]) == 4
 
 
-def test_strict_rejects_human_with_ai_by_and_bad_values(log, monkeypatch):
+def test_strict_checks_presence_and_values_not_human_vs_ai(log, monkeypatch):
+    """严格模式只查三字段在不在、取值合不合法；level 是 human 还是 ai 不拦（用户 11-30：具体 human／ai 不重要，不再动）。"""
     monkeypatch.setenv("GUJI_PROVENANCE_STRICT", "1")
-    bad = _ev("b", 1, {"v": "confirm", "shape": "字", "level": "human", "by": "claude-x", "channel": "script"})
-    with pytest.raises(ValueError, match="AI 名"):
-        log.append([bad])
+    human_ai_by = _ev("b", 1, {"v": "confirm", "shape": "字", "level": "human", "by": "claude-x", "channel": "script"})
+    assert log.append([human_ai_by]) == 1                       # level=human 而 by 是 AI 名：严格模式不拦（provenance() 辅助函数仍会拒，那是脚本主动调用的）
     badval = _ev("b", 2, {"v": "confirm", "shape": "字", "level": "bogus", "by": "a", "channel": "console"})
     with pytest.raises(ValueError, match="level"):
         log.append([badval])
+    nochan = _ev("b", 3, {"v": "confirm", "shape": "字", "level": "ai", "by": "claude-x"})
+    with pytest.raises(ValueError, match="channel"):
+        log.append([nochan])
 
 
 @pytest.mark.parametrize("batch", ["X-1~u", "X-1~r"])
