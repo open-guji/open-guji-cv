@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（code_equiv 已登、编码器可用时产物逐字节不变；CV4 11-30）：文意 L2 编码器取不到不再悄悄弃权——`ctx_l2` 缺编码器时 extra 记 `l2_unavailable`（CtxOnline 覆盖理由后仍保留，`evidence.group.solvers` 里查得到）；`GUJI_CV_L2_STRICT=1` 直接抛 `EncoderUnavailable`；decide／decide-groups 评测缺省开严格并出 `l2_unavailable`／`l2_ran` 指标（Guard：>0 退步，没配 L2 的书恒 0）。动了 `ctx_l2`、`groups.methods`：seed_admit／char_decide 指纹按登记换回，不过期。
 - PATCH（缺省关、code_equiv 已登、指纹不变；CV4 11-30，MJ 看图后收窄）：`seed_admit.alt_slot_guard` 只拦错位从列头开始的列（备选列头多一格幻影格：23:10、14:7、23:6、24:3），列中段劈字／并字（75:3、69:5 备选读对）不拦；10:6、21:9 是表本身的问题，由修表解决。
 - PATCH（缺省关、code_equiv 已登、指纹不变；CV4 11-30，CV2 报）：`seed_admit.alt_slot_guard`——备选列格号与主切法同一物理位置错位（按 y 配对、比 slot）的列不挑备选。脉经第 2 册 2:23:10、2:10:6 备选表顶格多一格／小注劈格，整列 id 错一格、match_ref 照放，39 格静默错放；书层先开。
 - **MINOR**（待 CV0 点头随下一个 MINOR 发；CV4）：seed_admit 两个只会少放的护栏转缺省开——`match_ref_diff_guard: true`（match_ref 库判 diff 不放）、`solo_ctx_veto: 0.5`（match_solo 系上下文第一名反对且概率≥0.5 不放）。显式写旧缺省（false／0）的册行为与指纹不变（同 11-25 口径，`_DUMP_DROP_HASH`）；没写的册 seed_admit 起过期，要重跑。A/B（decide-bench small／large，含文意编码器）：史記 03、全唐文 004、殿本 01、脉经 1 金标 0 翻转、放错字不变；全格对比殿本 01 全册 24,396 格 mrdg 只改 1 格通道、scv 0；全唐文 scv 改 1 格通道、脉经 scv 改 3 格通道、朱楓林集 37 页 scv 少放 1 格（畧）。清单 ai-team `domain/CV/A24/旧开关按组重测-2026-11-30/`。
