@@ -664,6 +664,9 @@ def restore_trimmed_ends(img: np.ndarray, raw: np.ndarray, wrec, inner: dict, ma
 #: 纯函数，不读产物；坐标：入参出参的框都是 `[x0, y0, x1, y1]`，x 右上原点（同 `CharRec.bbox_page`）。
 END_INK_T = 128
 END_LINE_COV = 0.85        # 线行：墨占本格列宽的比例（字底长横占 0.6–0.8，殿本内框细线 0.9 以上）
+END_DOT_LINE_COV = 0.25   # 虚线行：墨占列宽下限（另要两头有墨、断成几段）
+END_EDGE_FRAC = 0.08      # 「列宽两头」各取这么宽
+END_DOT_RUNS = 3          # 虚线行至少断成这么多段
 END_FRINGE_COV = 0.5      # 线行往字那边连着的毛边行（墨占列宽 ≥ 这个）算线
 END_BLANK_COV = 0.02      # 字与线之间的空行
 END_TOUCH_EXT = 2         # 字脚压到线上：框下沿到线沿再进这么多行（人画框的口径）
@@ -675,22 +678,35 @@ END_GROW_MIN = 6           # 字身往线那边多出这么多像素才算有字
 END_DOT_MAX_AREA = 0.03    # 离开字身的小块（点）面积上限：格高² 的这个比例
 END_DOT_MIN_AREA = 0.003   # 点的面积下限（格高² 的比例）：再小的是磨剩的框线碎点
 END_DOT_NEAR = 0.25        # 点离字身最远这么多格高
+END_DOT_ASPECT = 1.5      # 点的宽不超过高的这么多倍
 END_DOT_LINE_GAP = 3       # 点离线至少这么多行（贴线的是框渣）
 END_SIDE_MARGIN = 0.1      # 补进来的墨，x 只认字身左右再外扩这么多格高以内
 
 
+def _end_line_rows(ink: np.ndarray) -> np.ndarray:
+    """每行像不像框线：墨占列宽 ≥ `END_LINE_COV`（实线），或 ≥ `END_DOT_LINE_COV` 且列宽两头（各 `END_EDGE_FRAC`）都有墨、
+    墨断成 ≥ `END_DOT_RUNS` 段（磨成虚线的内框细线；字的横画到不了列宽两头）。"""
+    h, w = ink.shape
+    cov = ink.mean(axis=1)
+    e = max(1, int(round(w * END_EDGE_FRAC)))
+    both = ink[:, :e].any(axis=1) & ink[:, w - e:].any(axis=1)
+    runs = (np.diff(ink.astype(np.int8), axis=1) == 1).sum(axis=1) + ink[:, 0]
+    return (cov >= END_LINE_COV) | ((cov >= END_DOT_LINE_COV) & both & (runs >= END_DOT_RUNS))
+
+
 def _end_line_edge(ink: np.ndarray, start: int, stop: int, step: int) -> int | None:
-    """从 `start` 行往 `step` 方向扫到 `stop`（不含），第一条线的字侧边沿行号；没有返回 None。"""
+    """从 `start` 行往 `step` 方向扫到 `stop`（不含），第一条线（实线或虚线）的字侧边沿行号；没有返回 None。"""
     h = ink.shape[0]
     cov = ink.mean(axis=1)
+    like = _end_line_rows(ink)
     y = start
     while (y < stop if step > 0 else y > stop):
-        if 0 <= y < h and cov[y] >= END_LINE_COV:
+        if 0 <= y < h and like[y]:
             run, k = 0, y
-            while 0 <= k < h and cov[k] >= 0.5:
+            while 0 <= k < h and (like[k] or cov[k] >= END_FRINGE_COV):
                 run, k = run + 1, k + step
             if run >= END_LINE_MIN_ROWS:
-                while 0 <= y - step < h and cov[y - step] >= END_FRINGE_COV:   # 线的毛边（半行墨）也算线
+                while 0 <= y - step < h and (like[y - step] or cov[y - step] >= END_FRINGE_COV):   # 线的毛边（半行墨）也算线
                     y -= step
                 return y
         y += step
@@ -757,8 +773,16 @@ def refit_end_box(gray: np.ndarray, quad_tr, box_tr, end: str, period: float, pa
         between = (gy0 > ky1 and gy1 < line - END_DOT_LINE_GAP) if tail else (gy1 < ky0 and gy0 > line + END_DOT_LINE_GAP)
         near = (gy0 - ky1 if tail else ky0 - gy1) <= END_DOT_NEAR * period
         xc = rx0 + x + w / 2.0
-        if between and near and a >= END_DOT_MIN_AREA * period * period and kx0 <= xc <= kx1:
-            keep[i] = True
+        if not (between and near and a >= END_DOT_MIN_AREA * period * period and kx0 <= xc <= kx1):
+            continue
+        if w > END_DOT_ASPECT * h:          # 横的短划：磨成虚线的框线
+            continue
+        # 同一高度、字宽以外还有墨：是一排虚线／框渣里的一段，不是字的点
+        band = ink_cols[gy0:gy1 + 1]
+        lo, hi = max(0, int(kx0) - cx0), min(band.shape[1], int(kx1) - cx0 + 1)
+        if band[:, :lo].any() or band[:, hi:].any():
+            continue
+        keep[i] = True
     mask = keep[lab]
     if not mask.any():
         return None
