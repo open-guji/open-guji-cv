@@ -599,11 +599,16 @@ PATCH_STEP_KIND = "char_patch"
 
 def compute_page(book: str, page: int, events: list, store=None, cache=None, glyph_db=None,
                  return_events: list | None = None, backfill: dict | None = None,
-                 patch_stamp: str | None = None, render=None, umap: dict | None = None) -> list[dict]:
+                 patch_stamp: str | None = None, render=None, umap: dict | None = None,
+                 u_prefer: bool = False) -> list[dict]:
     """一页裁决的绑定（不读不写缓存）。
 
     `umap`：本页现行切分的字格身份账 `{格号: u}`（`page_umap`，缺省 None＝不按 u 认，行为与以前逐字节相同；`by_u` 开才算）。只带 `anchor.u`、没有框也没有补锚档的人裁（冷启动字卡、
     `~u` 抄件）几何上无从绑，改按 u 认现在的格（`anchor="u"`）；账里没有这个 u（格被并掉／删掉）照旧走下面的老路径。
+
+    `u_prefer`（缺省关，需 `umap`；脉经 1:11:12:4 例，2026-11-30）：带 `anchor.u` 且账里查得到现格的人裁**无论有没有框**一律按 u 绑（`anchor="u"`），
+    框只作旁证：记 `box_bound`／`box_iou`，框落的格与 u 格不同另记 `warn="rebound_u_mismatch"`。账里查不到 u（格被并掉／删掉）回退按框。
+    不开时，按框绑定的行若 u 所指格号不同，只加 `warn="rebound_u_mismatch"`、`u_bound`（先只报不改）；没 `umap`（by_u 关）完全不变。
 
     `return_events`：这一页的 `cutline`／`n_body_slots`／`return_resolve` 事件（列级/结案，
     `_verdict_events` 收不到——它只收 `confirm`+`unit=cell`）。给了就顺带把打回字段
@@ -657,8 +662,23 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
         evid = (ev.target.anchor or {}).get("evidence")
         if anchor is None:
             anchor = backfill.get(ev.id)
+        uc_all = _u_cell(ev, u_inv, cur_idx) if u_inv else None
+        if u_prefer and uc_all is not None and anchor is not None and anchor.get("bbox"):
+            bkey = f"{book}:{page}:{uc_all[0]}:{uc_all[1]}{uc_all[2]}"
+            row = {"event": ev.id, "key": ev.target.key, "ts": ev.ts, "bound": bkey,
+                   "shape": (ev.payload or {}).get("shape") or None,
+                   "status": "valid" if uc_all == (col, slot, sub) else "rebound", "iou": 0.0, "sim": None,
+                   "anchor": "u"}
+            bc, biou = _best_cell(anchor["bbox"], cur_idx)
+            row["box_iou"] = round(biou, 3)
+            if bc is not None:
+                row["box_bound"] = f"{book}:{page}:{bc[0]}:{bc[1]}{bc[2]}"
+                if bc != uc_all:
+                    row["warn"] = "rebound_u_mismatch"
+            rows.append(row)
+            continue
         if anchor is None and u_inv:
-            uc = _u_cell(ev, u_inv, cur_idx)
+            uc = uc_all
             if uc is not None:
                 bkey = f"{book}:{page}:{uc[0]}:{uc[1]}{uc[2]}"
                 rows.append({"event": ev.id, "key": ev.target.key, "ts": ev.ts, "bound": bkey,
@@ -762,6 +782,20 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             row["status"] = "review"
         rows.append(row)
 
+    if u_inv:
+        # 按框绑到的格与 u 所指格不同 → 只报不改（`u_prefer` 开时已在上面按 u 绑，不进这里）
+        ev_by_id = {e.id: e for e in events}
+        for r in rows:
+            if r.get("anchor") == "u" or not r.get("bound"):
+                continue
+            uc = _u_cell(ev_by_id[r["event"]], u_inv, cur_idx) if r["event"] in ev_by_id else None
+            if uc is None:
+                continue
+            ukey = f"{book}:{page}:{uc[0]}:{uc[1]}{uc[2]}"
+            if ukey != r["bound"]:
+                r["warn"] = "rebound_u_mismatch"
+                r["u_bound"] = ukey
+
     if strict:
         _col_shift_gate(rows)
 
@@ -837,7 +871,7 @@ def _sig(events, return_events: list | None = None, backfill: dict | None = None
 def page_bindings(book: str, page: int, events: list, store=None, cache=None, glyph_db=None,
                   refresh: bool = False, return_events: list | None = None,
                   backfill: dict | None = None, cells_sha: str | None = None, render=None,
-                  by_u: bool = False) -> list[dict]:
+                  by_u: bool | str = False) -> list[dict]:
     """读缓存；Step3 产物、本页裁决或打回相关事件变了就重算并写回。
     `cells_sha` 调用方（`book_bindings`）已按页算好就传进来（Step3 与字块两份 sha，见 `page_state`）。"""
     from ..products.store import ProductStore
@@ -851,8 +885,9 @@ def page_bindings(book: str, page: int, events: list, store=None, cache=None, gl
         backfill = load_backfill(book)
     umap = page_umap(book, page, events, cells_sha) if by_u else {}
     sig = _sig(events, return_events, backfill)
+    u_prefer = by_u == "prefer"
     if umap:
-        sig += f"|u:{len(umap)}:{hash(tuple(sorted(umap.items()))) & 0xffffffff:x}"
+        sig += ("|up" if u_prefer else "") + f"|u:{len(umap)}:{hash(tuple(sorted(umap.items()))) & 0xffffffff:x}"
     if not refresh and f.exists():
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
@@ -863,7 +898,7 @@ def page_bindings(book: str, page: int, events: list, store=None, cache=None, gl
             pass
     rows = compute_page(book, page, events, store=store, cache=cache, glyph_db=glyph_db,
                        return_events=return_events, backfill=backfill, patch_stamp=patch_stamp or None,
-                       render=render, umap=umap)
+                       render=render, umap=umap, u_prefer=u_prefer)
     f.parent.mkdir(parents=True, exist_ok=True)
     # 先写带进程号的临时文件再换上去（2026-10-20）：Step7 并行时几个 worker 可能同时重算同一页的
     # 绑定，直接 write_text 会让别的进程读到半个文件（读坏会被上面吞掉重算，但写本身会互相截断）。
@@ -877,7 +912,7 @@ def page_bindings(book: str, page: int, events: list, store=None, cache=None, gl
 
 
 def book_bindings(book: str, log=None, store=None, refresh: bool = False,
-                  pages: list[int] | None = None, by_u: bool = False) -> dict[str, dict]:
+                  pages: list[int] | None = None, by_u: bool | str = False) -> dict[str, dict]:
     """全书（或指定页）裁决事件 → 绑定行，`{event_id: row}`。
 
     `by_u`（缺省关）：只带 `anchor.u`、无框的人裁按字格身份账绑现格，见 `compute_page`。"""
@@ -902,7 +937,7 @@ def book_bindings(book: str, log=None, store=None, refresh: bool = False,
     page_sig = {pg: (_sig(by_page.get(pg, []), by_page_returns.get(pg), backfill),
                      "+".join(x or "" for x in page_state(book, pg, store, step3))) for pg in want}
     sig = (book, str(store.root), tuple((pg, *page_sig[pg]) for pg in want),
-           tuple(pages) if pages is not None else None) + ((("by_u",)) if by_u else ())
+           tuple(pages) if pages is not None else None) + ((("by_u", by_u)) if by_u else ())
     hit = _MEMO.get(sig)
     if hit and not refresh and time.time() - hit[0] < 120:
         return hit[1]
@@ -918,13 +953,13 @@ def book_bindings(book: str, log=None, store=None, refresh: bool = False,
         psig, cells_sha = page_sig[page]
         pkey = (book, str(store.root), page)
         pm = _PAGE_MEMO.get(pkey)
-        if pm and not refresh and pm[0] == cells_sha and pm[1] == psig + ("|byu" if by_u else ""):
+        if pm and not refresh and pm[0] == cells_sha and pm[1] == psig + ("|byu" + ("p" if by_u == "prefer" else "") if by_u else ""):
             rows = pm[2]                     # 这一页没动：不用再读盘上的缓存
         else:
             rows = page_bindings(book, page, evs, store=store, cache=cache, glyph_db=gdb, refresh=refresh,
                                  return_events=by_page_returns.get(page), backfill=backfill,
                                  cells_sha=cells_sha, render=render, by_u=by_u)
-            _PAGE_MEMO[pkey] = (cells_sha, psig + ("|byu" if by_u else ""), rows)
+            _PAGE_MEMO[pkey] = (cells_sha, psig + ("|byu" + ("p" if by_u == "prefer" else "") if by_u else ""), rows)
         for r in rows:
             out[r["event"]] = r
     _MEMO.clear()
@@ -945,7 +980,7 @@ def usable(row: dict | None, event_ts: str | None = None) -> str | None:
 
 def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
                           lost: dict[str, dict] | None = None,
-                          relabeled_at: dict[str, str] | None = None, by_u: bool = False) -> dict[str, str]:
+                          relabeled_at: dict[str, str] | None = None, by_u: bool | str = False) -> dict[str, str]:
     """字形库人裁（`seed_admit._human_shapes`，按入库时的编号）→ 现在该落的编号。
 
     以该编号**最后一条**裁决事件的绑定状态为准：仍有效照旧、顺移了改绑、其余丢掉。
@@ -963,7 +998,7 @@ def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
     """
     relabeled_at = relabeled_at or {}
     try:
-        b = book_bindings(book, log, by_u=True) if by_u else book_bindings(book, log)
+        b = book_bindings(book, log, by_u=by_u) if by_u else book_bindings(book, log)
     except Exception:
         return shapes
     latest: dict[str, dict] = {}

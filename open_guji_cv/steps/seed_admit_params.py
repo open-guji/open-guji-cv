@@ -220,6 +220,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.ruling_anchor_loose, ("ruling_anchor_loose",)),
     (lambda p: not p.ruling_by_u, ("ruling_by_u",)),
     (lambda p: not p.human_by_u, ("human_by_u",)),
+    (lambda p: not p.human_u_prefer, ("human_u_prefer",)),
     (lambda p: not p.codepoint_no_exempt, ("codepoint_no_exempt",)),
     (lambda p: not p.group_flow_ruling_first, ("group_flow_ruling_first",)),
     (lambda p: not p.p_ref_admit, ("p_ref_admit",)),
@@ -571,6 +572,11 @@ class SeedAdmitParams(BaseModel):
     """人裁绑定认字格永久编号 u（CV4 2026-11-29；书级，缺省关、关时不进参数 dump、行为不变）。开：事件只带 `anchor.u`、没有框也没有补锚档的人裁
     （冷启动字卡、`~u` 抄件）按本册字格身份账（`<feedback>/uid/<册>.jsonl`）在本页当前 cells_sha 下反查现格，同号 valid、格号变了 rebound；
     账里没有该 u 照旧。开的册 seed_admit 起往下过期，L1；账不进指纹，变了要 force 重放。朱楓林集 1 册 226 条此类人裁原全 `unanchored`。"""
+    human_u_prefer: bool = False
+    """人裁绑定 u 优先（CV4 2026-11-30，脉经 1:11:12:4 例；书级，缺省关、关时不进参数 dump、行为不变；需同时开 `human_by_u`，否则无效）。
+    开：带 `anchor.u` 且账里查得到现格的人裁，**有框也按 u 绑**，框只作旁证（bindings 行记 `box_bound`／`box_iou`、框与 u 不一致记 `warn=rebound_u_mismatch`）；
+    账里查不到 u 回退按框。关：照旧（有框按框绑）。脉经 1 册 11:12:4 的「第」u=971，按框 IoU 0.988 绑到 11:12:2（u=969「虚」），整册重算把虚写成第。
+    开的册 seed_admit 起往下过期，L1。待 `human_by_u` 转缺省开时一并转（MINOR 总表）。"""
     ruling_by_u: bool = False
     """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q；书级，缺省关、关时不进参数 dump、行为不变；
     开的册 seed_admit 起往下过期，L1）。开：`_vis_ruling_pass` 与 fold 遍在窗口键、版本等价、格锚点都没中之后再查一档——

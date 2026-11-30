@@ -206,9 +206,10 @@ def _shift_runs(cells: list, refs: dict[tuple[int, str, int], str], k: int) -> l
 
 def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=None,
                 group_chars: Iterable[str] = (), params: DecideGateParams | None = None,
-                u_events: frozenset | None = None) -> PageDecideGate:
+                u_events: frozenset | None = None, u_mismatch: list | None = None) -> PageDecideGate:
     """纯函数：一页的第四步产物 → 检测清单。不碰磁盘、不改入参。
 
+    `u_mismatch`：本页人裁绑定里 `warn=rebound_u_mismatch` 的行（按框绑到的格与 u 所指格不同；run_page 读绑定缓存，None／空＝没有，不进 metrics）。
     `u_events`：带 `anchor.u` 的人裁事件 id 集合（run_page 从事件日志取；None＝不知道，按无 u 锚处理，与旧口径一致）。"""
     p = params or DecideGateParams()
     checks: list[GateCheck] = []
@@ -341,10 +342,31 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
            for c in pr.columns if getattr(c, "error", None) or getattr(c, "ok", True) is False]
     if bad:
         add("upstream_error", "flag", "page", page, "识字或上下文有列报错：" + "、".join(bad[:8]), cols=bad)
+    mx = {}
+    if u_mismatch:
+        mx["u_mismatch"] = len(u_mismatch)
+        for r in u_mismatch:
+            add("rebound_u_mismatch", "flag", "cell", r.get("key"),
+                f"人裁按框绑到 {r.get('bound') or r.get('box_bound')}，u 指向 {r.get('u_bound') or r.get('bound')}", event=r.get("event"))
     return PageDecideGate(
         page=page, passed=not any(c.level == "fail" for c in checks), checks=checks,
         metrics={"n_cells": n_cells, "n_admit": n_admit, "admit_rate": round(n_admit / n_cells, 4) if n_cells else None,
-                 "missing": missing})
+                 "missing": missing, **mx})
+
+
+def _u_mismatch_rows(book: str, page: int) -> list | None:
+    """本页绑定缓存里 `warn=rebound_u_mismatch` 的行（seed_admit 在 `human_by_u` 开着时算并写的缓存）；没有缓存、读不到 → None。"""
+    try:
+        import json
+
+        from ..feedback.bindings import _bindings_dir
+        f = _bindings_dir(book) / f"p{page:04d}.json"
+        if not f.exists():
+            return None
+        rows = json.loads(f.read_text(encoding="utf-8")).get("rows") or []
+        return [r for r in rows if r.get("warn") == "rebound_u_mismatch"] or None
+    except Exception:
+        return None
 
 
 def _u_event_ids(book: str, admit) -> frozenset | None:
@@ -373,7 +395,7 @@ class DecideGateStep(Step):
         produces=("decide_gate",),
         params=DecideGateParams,
         code_deps=("open_guji_cv.products.kinds.decide_gate", "open_guji_cv.variants", "open_guji_cv.groups.edge_pairs",
-                   "open_guji_cv.groups.registry", "open_guji_cv.feedback.events"),
+                   "open_guji_cv.groups.registry", "open_guji_cv.feedback.events", "open_guji_cv.feedback.bindings"),
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
@@ -389,7 +411,7 @@ class DecideGateStep(Step):
         u_events = _u_event_ids(ctx.book.id, admit)
         res = detect_page(page, admit, align=opt["align_ref"], match=opt["glyph_match"],
                           ctxdec=opt["context_decision"], chars=opt["char_index"], group_chars=gset, params=p,
-                          u_events=u_events)
+                          u_events=u_events, u_mismatch=_u_mismatch_rows(ctx.book.id, page))
         return {"decide_gate": res}
 
 
@@ -405,6 +427,7 @@ DECIDE_GATE_SPEC = GateSpec(
         GateLevel(id="G7", unit="cell", name="rare_codepoint", desc="放行字≠参校本字，且是参校本常用字的罕用异体码位——flag"),
         GateLevel(id="G8", unit="cell", name="human_unbound", desc="人裁绑丢或与放行字冲突——flag"),
         GateLevel(id="G9", unit="cell", name="group_without_4d", desc="放行字在启用的字组里却没经字组流程——flag"),
+        GateLevel(id="G10", unit="cell", name="rebound_u_mismatch", desc="人裁按框绑到的格与 u 所指格不同（包与 book-text 格号不一致）——flag，只报不改"),
     ),
 )
 attach_gate(ADMIT_STEP_ACTIVE, DECIDE_GATE_SPEC)

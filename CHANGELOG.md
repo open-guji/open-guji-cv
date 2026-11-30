@@ -5,6 +5,11 @@
 
 ## [未发版]
 
+- 新增（缺省关；指纹变更：char_decide 起过期——seed_admit／cell_state／group_decision／decide_gate 代码变，书层不开则产物不变；CV4 11-30，CV0 定）：`seed_admit.human_u_prefer`（书级，需同开 `human_by_u`）——带 `anchor.u` 且字格身份账查得到现格的人裁，有框也按 u 绑、框作旁证（bindings 行记 `box_bound`／`box_iou`）；`human_by_u` 开着时按框绑到的格与 u 所指格不同记 `warn=rebound_u_mismatch`（只报不改），decide_gate 新增 G10 检测项（`code_deps` 加 `feedback.bindings`）。缺省开（`human_by_u`、`human_u_prefer`）属 MINOR，随下个 MINOR，前提正式站已上线 web v0.2.50。#2262
+- PATCH（缺省行为不变、code_equiv 已登、指纹不变；CV4 11-30，CV0 定）：新增 `open_guji_cv/cv_root.py::cv_root()`，环境变量 `GUJI_CV_ROOT` 指向 cv 仓根（含 config/、models/、fonts/）；没设时与旧写法同值（源码所在仓根）。58 个文件里各处 `Path(__file__)…parents[N]` 找仓根的写法改调它——服务器上 cv 以包装入、`__file__` 在 site-packages 时用环境变量根修「缺 config」，不再靠软链。模块级常量 import 时取值，变量要在进程启动前设。30 个 code_deps 模块与 glyph_stages 合算键逐一登 code_equiv（朱楓林集册1 15 页 13 步逐字节相同）。
+- PATCH（code_equiv 已登、编码器可用时产物逐字节不变；CV4 11-30）：文意 L2 编码器取不到不再悄悄弃权——`ctx_l2` 缺编码器时 extra 记 `l2_unavailable`（CtxOnline 覆盖理由后仍保留，`evidence.group.solvers` 里查得到）；`GUJI_CV_L2_STRICT=1` 直接抛 `EncoderUnavailable`；decide／decide-groups 评测缺省开严格并出 `l2_unavailable`／`l2_ran` 指标（Guard：>0 退步，没配 L2 的书恒 0）。动了 `ctx_l2`、`groups.methods`：seed_admit／char_decide 指纹按登记换回，不过期。
+- PATCH（缺省关、code_equiv 已登、指纹不变；CV4 11-30，MJ 看图后收窄）：`seed_admit.alt_slot_guard` 只拦错位从列头开始的列（备选列头多一格幻影格：23:10、14:7、23:6、24:3），列中段劈字／并字（75:3、69:5 备选读对）不拦；10:6、21:9 是表本身的问题，由修表解决。
+- PATCH（缺省关、code_equiv 已登、指纹不变；CV4 11-30，CV2 报）：`seed_admit.alt_slot_guard`——备选列格号与主切法同一物理位置错位（按 y 配对、比 slot）的列不挑备选。脉经第 2 册 2:23:10、2:10:6 备选表顶格多一格／小注劈格，整列 id 错一格、match_ref 照放，39 格静默错放；书层先开。
 - **MINOR**（待 CV0 点头随下一个 MINOR 发；CV4）：seed_admit 两个只会少放的护栏转缺省开——`match_ref_diff_guard: true`（match_ref 库判 diff 不放）、`solo_ctx_veto: 0.5`（match_solo 系上下文第一名反对且概率≥0.5 不放）。显式写旧缺省（false／0）的册行为与指纹不变（同 11-25 口径，`_DUMP_DROP_HASH`）；没写的册 seed_admit 起过期，要重跑。A/B（decide-bench small／large，含文意编码器）：史記 03、全唐文 004、殿本 01、脉经 1 金标 0 翻转、放错字不变；全格对比殿本 01 全册 24,396 格 mrdg 只改 1 格通道、scv 0；全唐文 scv 改 1 格通道、脉经 scv 改 3 格通道、朱楓林集 37 页 scv 少放 1 格（畧）。清单 ai-team `domain/CV/A24/旧开关按组重测-2026-11-30/`。
 - MINOR（待用户点头，随下一个 MINOR 发，不单发 PATCH；code_equiv 已登、未写键的书指纹不变；CV2，CV0 定）：`row_segment.blank_column_grid` 转缺省开。只在弹性 DP 无解的空栏列起作用；没写、写 false 的书参数哈希同前，不过期；书层显式写 true 的册（有空栏列要重切的）进哈希、照常过期。限制：已有 DP 无解列的旧产物不会自动过期（`guji seg check` 提示，manager #1403）；殿本 99 册 16516 页、史記 3 册、全唐文 3 册现行包无此类列
 
