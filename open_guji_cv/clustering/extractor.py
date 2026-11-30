@@ -1722,7 +1722,8 @@ def page_frame_line_offsets(columns: list[tuple[np.ndarray, float, float, float]
 def strip_frame_line(patch: np.ndarray, cell_top: float, cell_bot: float,
                      win_x0: float, win_x1: float, bottom: bool = True,
                      gap: bool = False, line_ys: tuple[tuple[float, float], ...] = (),
-                     frame_reach: tuple[float, float] | None = None, grow: bool = False) -> np.ndarray:
+                     frame_reach: tuple[float, float] | None = None, grow: bool = False,
+                     tail_all: bool = False) -> np.ndarray:
     """列尾格（bottom=True）／列首格的版框细线连同线外一并抹白。
 
     cell_top/cell_bot 为格界、win_x0/win_x1 为列内容窗口，都在图块坐标系里。线内侧（字那边）
@@ -1735,14 +1736,17 @@ def strip_frame_line(patch: np.ndarray, cell_top: float, cell_bot: float,
     也会被认成线、连同线外的字脚抹掉——史記 02 册 100 页 7 列「冀」）；None＝不限。
     grow=True（书级开关 cell_shrink.frame_line_grow）：认出的线行段往上下连着长，覆盖到 FRAME_LINE_COV 的行
     不看跨度也算线行。粗版框（全唐文嘉慶本 20 行厚）只有中间几行跨度够满宽，上下毛边各十来行覆盖够、跨度不够，
-    原来只认中间几行，毛边被当「线外有墨」整条不剥（全唐文 06p11「時」、05p126「功」头顶的上框）。"""
+    原来只认中间几行，毛边被当「线外有墨」整条不剥（全唐文 06p11「時」、05p126「功」头顶的上框）。
+    tail_all=True（书级开关 cell_shrink.frame_line_tail_all）：数「线外有墨」时一直数到图块端（别的线行及其毛边不计），
+    不只数到下一段线行为止。字里两三行够宽的横（「德」心的卧钩、两点连着）被认成两段挨着的「线」，前一段只数到后一段、
+    线外几乎没墨，连同下面整个心抹掉（朱楓林集 85:9:20「德」切掉 29 行；CV2 11-30）。"""
     if not bottom:      # 列首格上下翻转同解
         h = patch.shape[0]
         flip = patch[::-1]
         out = strip_frame_line(flip, h - cell_bot, h - cell_top, win_x0, win_x1, gap=True,
                                line_ys=tuple((h - ly, th) for ly, th in line_ys),
                                frame_reach=None if frame_reach is None else (h - frame_reach[0], frame_reach[1]),
-                               grow=grow)
+                               grow=grow, tail_all=tail_all)
         return patch if out is flip else np.ascontiguousarray(out[::-1])
     h, w = patch.shape[:2]
     a = int(round(win_x0 + FRAME_LINE_INNER * (win_x1 - win_x0)))
@@ -1811,6 +1815,8 @@ def strip_frame_line(patch: np.ndarray, cell_top: float, cell_bot: float,
         if bar and float(ink[y0:y1].mean()) < FRAME_BAR_COV:
             continue
         nxt = runs[k + 1][0] if k + 1 < len(runs) else h
+        if tail_all and ink[y1:][~edge[y1:]].sum() > FRAME_LINE_TAIL * (b - a):
+            continue
         if ink[y1:nxt].sum() > FRAME_LINE_TAIL * (b - a):
             # 线外有墨。双边框两道之间的连墨（粗框的毛边、内外框间的竖向连墨）不算：线跟字之间隔着白行
             # （线是框、不是压在框上的字脚），线的毛边以外到下一道线的墨又不多，照样是框（vol05 p92「乾」）。
@@ -2906,6 +2912,9 @@ def _has_char_ink(page: np.ndarray, x0: int, x1: int,
 #: （含 frame_residue 标出的 10 列：残框仍在带里，照旧被这把尺认出来）。
 FRAME_BAND_COV = 0.85
 FRAME_BAND_MIN_RUN = 3
+#: frame_band_inner(dense_walk=True)：密行之外最多这么多行第二档行算框的毛边（朱楓林集粗框毛边 1–2 行；
+#: 字脚粘框的那段第二档行 8–9 行）
+FRAME_BAND_FRINGE = 3
 
 
 def _nearest_bar(is_bar, hint: int, h: int, tol: int = FRAME_HINT_TOL, skip=None) -> int | None:
@@ -2941,7 +2950,7 @@ def frame_band_inner(page: np.ndarray,
                      bottom_hint: float | None = None,
                      strategy: str = "side_gap",
                      band: tuple[int, int] | None = None,
-                     hint_tol: int = FRAME_HINT_TOL) -> tuple[int, int]:
+                     hint_tol: int = FRAME_HINT_TOL, dense_walk: bool = False) -> tuple[int, int]:
     """整页上下版框带的**内缘**行号 (top_inner, bot_inner)。检不出给页界。
 
     `strategy`（2026-09-19）：`border_line` 时改用「满宽连续段」认框（见 FRAME_BAND_COV
@@ -2956,7 +2965,12 @@ def frame_band_inner(page: np.ndarray,
 
     blank_max：没有提示时的兜底——上框候选行与图像顶边之间若有 ≥ 此行数的**连续
     空白段**，候选不是框线而是字的顶横（见 FRAME_PIN_BLANK_MAX 注）。只管上框：
-    下框之下 v2 列图常留 30~50 行空白，同一把尺会把真下框也否掉。"""
+    下框之下 v2 列图常留 30~50 行空白，同一把尺会把真下框也否掉。
+
+    dense_walk（书级 cell_shrink.frame_band_dense，缺省关）：找到框线行后往字那边延框带时，密行（行墨 ≥FRAME_ROW_T）
+    以外只再延不超过 FRAME_BAND_FRINGE 行的第二档行（框的毛边）；超过就只延到密行为止。旧行为第二档（行墨 ≥FRAME_ROW_T2
+    且最长横段 ≥FRAME_RUN_T）一路延：字脚粘在粗框上、底横又长时，字脚那几行整段被当框带，条带在字里截断、底笔切掉（朱楓林集 71:3:20「愈」心底 8 行、
+    72:6:20「地」底横 9 行；CV2 11-30）。"""
     from .grid_segment import (BINARY_THRESHOLD, FRAME_ROW_T, FRAME_ROW_T2,
                                FRAME_RUN_T, measure_row_frames)
     if page.ndim == 3:
@@ -3028,12 +3042,24 @@ def frame_band_inner(page: np.ndarray,
         y = int(ft)
         while y + 1 < h and y - ft < FRAME_BAND_MAX and is_bar(y + 1):
             y += 1
+        if dense_walk:
+            yd = int(ft)
+            while yd + 1 < h and yd - ft < FRAME_BAND_MAX and rowink[yd + 1] >= FRAME_ROW_T:
+                yd += 1
+            if y - yd > FRAME_BAND_FRINGE:
+                y = yd
         top = y + 1
     bot = h
     if fb is not None:
         y = int(fb)
         while y - 1 >= 0 and fb - y < FRAME_BAND_MAX and is_bar(y - 1):
             y -= 1
+        if dense_walk:
+            yd = int(fb)
+            while yd - 1 >= 0 and fb - yd < FRAME_BAND_MAX and rowink[yd - 1] >= FRAME_ROW_T:
+                yd -= 1
+            if yd - y > FRAME_BAND_FRINGE:
+                y = yd
         bot = y
     return top, bot
 
@@ -3114,7 +3140,7 @@ class CharExtractor:
             hint_tol=(int(round(FRAME_HINT_TOL_CELL * cell_h_grid)) if cell_h_grid > 0 else FRAME_HINT_TOL),
             top_hint=None if frame_top_hint is None else float(frame_top_hint),
             bottom_hint=None if frame_bottom_hint is None else float(frame_bottom_hint),
-            strategy=fbi_strategy, band=fbi_band)
+            strategy=fbi_strategy, band=fbi_band, dense_walk=bool(gmeta.get("frame_band_dense")))
         n_head_rows = int((grid.get("grid") or {}).get("head_raise_rows") or 0)
         # 夹注跨度的尺子：列距（书级刚性常量）。老产物没有就退回图块宽度
         jz_ref_w = float((grid.get("grid") or {}).get("period") or 0.0) or None
@@ -3377,7 +3403,8 @@ class CharExtractor:
                                              bottom=idx == tail_cell,
                                              line_ys=tuple((float(v) - (sy0 + y0), float(th)) for v, th in lys),
                                              frame_reach=f_reach,
-                                             grow=bool(gmeta.get("frame_line_grow")))
+                                             grow=bool(gmeta.get("frame_line_grow")),
+                                             tail_all=bool(gmeta.get("frame_line_tail_all")))
                     if jz_rules and paired:
                         # 每半格各认一道框线（写本内框细线在两行之间断开，整格判不出）
                         k = int(round(float(cell["jiazhu_cx"]) - sx0))
