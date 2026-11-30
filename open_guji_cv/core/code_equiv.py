@@ -3556,14 +3556,6 @@ ENTRIES: tuple[Equiv, ...] = (
                    "开着只改 source=frame 的大印框：汉书 hs06:2／hs02:2／hs01:38 对人核框 IoU 0.80–0.83→0.97–0.98，殿本 8 页框变（IoU 0.89–1.0→0.89–0.97，多数略降，"
                    "殿本约定是版框正方形，书层须写 stain_fit: false），全唐文 3 页、脈經 4 页的 frame 大印是金标外的误报框（开关不改有无，只改大小）。"
                    "注意：缺省开后没写键的书在重跑时 frame 大印框会变小，但指纹不变（旧产物不判过期）；直接比 detect_seals 输出，未走 scripts/code_equiv.py check，整册补跑见 PR；CV1 2026-11-30"),
-    # CV1 12-01：frame 大印要求密度块贴页顶且近方（BIG_TOP_MAX／BIG_AR_*），去掉全唐文／脈經的误报框
-    Equiv(module="open_guji_cv.steps.seal_detect",
-          new="8e9fe01289e967deaa53b6ae885a2ead5d6867ae132787acf54381a066a60841",
-          old="8639fcea12b9ad0b3e507b0ccd95dd2ca48bb22207a428e771b8db2a7fef7f8e",
-          evidence="本机 169 张人核金标原图（殿本、汉书、史記、全唐文、脈經；带近似版框）上 detect_seals 缺省参数新旧逐次输出比：只有 7 页不同——"
-                   "全唐文 qtw077:190／095:168／096:180、脈經 mj01_1／02_1／03_1／05_5 的 source=frame 大印框（金标外的误报，块顶 600–1950 或高宽比 0.56–1.51）被去掉；"
-                   "其余 162 页（含殿本 8 页、汉书 hs01:38／02:2／06:2 三页真 frame 大印，块顶 0、高宽比 0.93–1.09）逐位相同。"
-                   "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包）；CV1 2026-12-01"),
     Equiv(module="open_guji_cv.steps.cell_shrink",
           new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
           old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
