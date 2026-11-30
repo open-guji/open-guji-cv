@@ -244,7 +244,7 @@ OCC_SEAL_MAX_INK = 0.5
 def _drop_clean_cells(ctx, page: int, cells, occ: dict, p) -> dict:
     """大印框内但格内背景干净（噪点密度低、不是整块黑）的格不算遮挡。读不到原图就原样返回。"""
     thr = float(getattr(p, "occluded_seal_min_noise", OCC_SEAL_MIN_NOISE) or 0.0)
-    if not occ or thr <= 0:
+    if not occ or thr <= 0 or getattr(p, "occluded_seal_noise_off", False):
         return occ
     try:
         gray = ctx.raw_page(page)[:, ::-1]   # 原图左上原点、格框右上原点（规范空间）：翻成同一坐标系

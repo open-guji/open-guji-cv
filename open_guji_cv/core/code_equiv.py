@@ -796,6 +796,8 @@ _WENBEN_ROSTER = ("史記书仓 code/ k28 roster_segment 搬进 cv impl/wenben/r
                   "（缺省 None＝原 _ANCHOR_RE）、新函数 anchor_re：" + _WENBEN_EVID)
 
 _ALT_COLS_1129 = ('第三步各小步加备选切法列开关 alt_columns（缺省关、关时不进参数 dump；PageCand／PageNear／PageTraits／PageFinal 加 alt_columns 空不落盘；cell_traits 把逐格量抽成内层函数 measure、主切法路径语句不变）：**合成页**对照（tests/helpers 造的 3 格一列、含备选列在而开关关的一份）{mod} 与 origin/dev 产物 JSON 逐字节相同（scripts/equiv_synth_alt_columns.py 同一批输入在 origin/dev 检出与工作区各跑 3b／3c／3d／收尾，sha256 全同）；未能在真书包上跑 `scripts/code_equiv.py check`（云端容器没有这几步的上游 char_index／字块缓存），请 CV0 评审时在有包的机器补跑一次（CV3 2026-11-29）')
+_SEAL_NOISE_OFF_1130 = ("4c 加书级 occluded_seal_noise_off（缺省关、关时不进参数 dump；cell_state.SEED_FIELDS 加一项、_drop_clean_cells 关时多一个恒假判断）：殿本 01 页 1,5,13,40,67,88,171,203（含大印页 p1、盖章页 p203）cell_state 与 char_decide 与 origin/dev 逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV4）")
+
 _MBJ_ENDS_1130 = ("朱楓林集列首尾字粘粗版框四个书级开关（CV2 2026-11-30，缺省全关、关时不进参数 dump）：cell_shrink 加 frame_band_dense、frame_line_tail_all"
                   "（extractor frame_band_inner(dense_walk)、strip_frame_line(tail_all) 缺省 False 时走旧路）；column_end 加 e_fringe_max、b_margin"
                   "（impl.keben.column column_border_trim 两参数缺省 None／False 时走旧路，多算一个逐行碰边数组不进结果）。"
@@ -3514,7 +3516,7 @@ ENTRIES: tuple[Equiv, ...] = (
           old='70fd0773594d6241a4abbadc462b458450fa5cd3693fe90e50496544ed26bc2e',
           evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 origin/dev 产物逐字节相同；朱楓林集 1 册序页、目录、卷一正文、含冷启动人裁页（38,102,103）；human_by_u 缺省关'),
     Equiv(module='open_guji_cv.steps.seed_admit_params',
-          new='ccf63525b5c8c24a3ad0f5053467f92fe274b09584845e24a0cfff334a52b882',
+          new='0b56603836a5475b1ec9d4c716a0fbd1d4f3e94f276a2a3d2133bb01c21a469f',
           old='657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7',
           evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 origin/dev 产物逐字节相同；朱楓林集 1 册序页、目录、卷一正文、含冷启动人裁页（38,102,103）；human_by_u 缺省关'),
     Equiv(module='open_guji_cv.feedback.lookup',
@@ -3525,6 +3527,15 @@ ENTRIES: tuple[Equiv, ...] = (
           new='5bbaba52c029d691d4afddd49b8af598063a54ed19c03842f4515c731bc1b0aa',
           old='5c03162d0f96809ff16ff20a8b63a1375043c21ef2e7705344c1637ed646e7f6',
           evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 origin/dev 产物逐字节相同；朱楓林集 1 册序页、目录、卷一正文、含冷启动人裁页（38,102,103）；human_by_u 缺省关'),
+    Equiv(module="open_guji_cv.steps.cell_state",
+          new="d23ae9f8d6fdd483d6057652a5e6abf45b4c4315835deec656efc8f828a122ad",
+          old="f6074ea9bc285b3ff7f72bdfe8d6aa5a6a0f413209493563641c256ff70d74c1", evidence=_SEAL_NOISE_OFF_1130),
+    Equiv(module="open_guji_cv.steps.occlusion",
+          new="bce03680682bd7b4725f0b0d07ac1b77c8b602eacde79443a22c77c6ceab1f6b",
+          old="f6bca92ca76fa606dea3de96e7627e1f3c48899a7e3fd98d5cd5800b66054e21", evidence=_SEAL_NOISE_OFF_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="0794ae2190cf8acfa0b54d7792dfcebf07d64b0e8d6aa3fe020b59a120cfcc72",
+          old="657cce84ff7282f0a3c2953f22a55318f4aa529df547bbad9871e2943b489ab7", evidence=_SEAL_NOISE_OFF_1130),
     Equiv(module="open_guji_cv.steps.column_end",
           new="316248b4861343fdd28b82d45f0067cd1ec3ac335f735cd5f463c0694a8a9d35",
           old="52cc8c91c4dde6974a4983fc034368ff9fc95a6d3cabec344f18366b4c263522",
