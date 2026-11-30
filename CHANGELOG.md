@@ -5,6 +5,12 @@
 
 ## [未发版]
 
+## [0.10.8] - 2026-11-30
+
+- PATCH（不进步骤指纹；摘自 dev 的 patch 线，CV0 定）：按文意判的字组登记 `config/near_groups/wenyi.json`＋读口 `groups.wenyi`（manager_api 导出），让 manager v0.7.44 的 `--skip-groups` 生效。#2278
+- 测试（无档位，不动产物）：`tests/test_bench_gold_vol_alias.py`（#2273 带进）不再写字面工作区名，改用 `ll.BOOK`／`layout.PREFIX` 取殿本 id，`test_suite_hygiene::test_no_paths_outside_this_repo` 转绿。
+- PATCH：cell_shrink 加书级开关 `speck_clean`（字格背景污点去噪，只改 char_patch，缺省关，关时逐字节等价已登 code_equiv）；新 bench `cut-2e-denoise`（CV2）。 摘自 dev 的 patch 线（从 main v0.10.7 切，只摘 #2247 与 f40ba3a3；CV0 定）。
+
 ## [0.10.7] - 2026-11-30
 
 - PATCH（只改评测，不进任何 Step 指纹；GM2 11-30，CV0 定）：bench 读金标时册名归一——新增 `BenchCtx.vol_of_gold`／`gold_rows`（`eval.bench.vol_mapper`：字面 > 册 yaml `aliases` > 册序数值），layout_legacy（page-type、bottom-border、unsupported-layout、page-geometry）、layout（layout、page-survey、seal-box）、cut_parts（cut-2e-frame／ink、cut-2b-band、cut-lattice）全部经它认册（rc 线没有 cut-2e-denoise）。殿本 vol01→01 改名后金标仍写 vol02，manager 给 vols=02，原来精确比 0 行、报「金标页都没有原图：[]」failed（#18723）。layout_legacy 一行点名册都没取到时报 `no_gold`（manager 护栏对有金标却 no_gold 照样按不过）。
@@ -31,6 +37,7 @@
 - PATCH（只改 eval；CV3/CV4 #2238 #2239 #2240）：decide-guards 回归例按书读（脉经 1「千放成干」）、known_exception 单列；cands bench 加书级金标 C 层（朱楓林集生僻字）
 - PATCH（文档；#2242–#2246、#2244）：候选字开关与缺省说明、识字开关盘点；新行为缺省策略改为「效果一致缺省开，版式差异大挑样本测过缺省开，个别书书层关」（用户 11-30）
 - PATCH（11-30，CV3，CV0 定；指纹不变：只改 `core/parallel.py` 登记表，不在任何 Step 的 code_deps 里，37 个 Step 的 code_hash 逐个同 dev）：`cell_traits`（3d）登记页级并行。漢書 01、史記 42 各 40 页串行／4 进程产物 sha 逐页相同；字块缓存冷时（要重生字块）40 页 1,720 s → 281 s。
+
 ## [0.10.3] - 2026-11-30
 
 - PATCH（缺省关、code_equiv 已登、指纹不变；GUJI-778，#2233）：`align_ref` 补缺本接口 `use: fill`，缺字位按上下文找字
