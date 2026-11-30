@@ -196,3 +196,16 @@ def test_trust_check_keeps_regressed_reason(tmp_path):
     s = _spec_m({"acc": 0.5, "bad": 3, "missing": 9}, n=10, guards=(B.Guard("bad", "max", 0),))
     r = B.execute(s, _ctx(tmp_path, []))
     assert r.status == "failed" and "原 regressed" in r.reason
+
+
+def test_real_params_reads_book_config(tmp_path):
+    """bench 按书真实配置取参数（不写死）：册配置 params 盖 Step 默认，--params 再盖册配置。"""
+    books = tmp_path / "data" / "books"
+    books.mkdir(parents=True)
+    (books / "01.yaml").write_text("id: '01'\nraw_dir: raw\nparams:\n  glyph_match:\n    knn_k: 7\n", encoding="utf-8")
+    ctx = B.BenchCtx("bk", ["01"], tmp_path / "w", {"data": str(tmp_path / "data")})
+    p = ctx.real_params("glyph_match")
+    assert p.knn_k == 7 and p.knn_per_char == type(p)().knn_per_char
+    ctx.params = {"glyph_match": {"knn_per_char": 1}}
+    p = ctx.real_params("glyph_match", "01")
+    assert (p.knn_k, p.knn_per_char) == (7, 1)

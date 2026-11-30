@@ -122,6 +122,23 @@ class BenchCtx:
     args: dict[str, str] = field(default_factory=dict)
     env: dict[str, Any] = field(default_factory=dict)   # 资源版本、cv／manager 版本，原样进结果
 
+    def real_params(self, step: str, vol: str | None = None):
+        """这册书在生产里这个 Step 实际用的参数对象（CV0 2026-11-30 原则「bench 一律按书的真实配置跑，不写死」）。
+
+        层同生产 `core.pipeline.resolve_params`：Step 默认 < 管线 yaml < 套书缺省 < 册配置（含基础配置、运行覆盖）
+        < 本次 `--params`。册配置从 `res["data"]`／`res["ws"]` 的 `books/` 读，`vol` 缺省取第一册。
+        直接调内部函数（不经 `guji-cv pipeline`）的 bench 必须从这里取参数，不许自己写死缺省值
+        （v0.10.9 护栏 read-3a-e2e 写死 knn_k=10、per_char=0，生产是 15／3，殿本 novel 误放误报变坏）。"""
+        from ..core.book import load_book
+        from ..core.pipeline import pipeline_for, resolve_params
+        from ..core.step import STEPS
+        v = vol or (self.vols[0] if self.vols else None)
+        if v is None:
+            raise ValueError("real_params 要知道是哪一册（ctx.vols 为空时传 vol）")
+        book = load_book(str(v), _books_dir(self.res))
+        ps = resolve_params(pipeline_for(book), book, self.params or None)
+        return ps.get(step) or STEPS[step].spec.params()
+
     def vol_of_gold(self, name) -> str | None:
         """金标里的册名 → `self.vols` 里同一册的写法；不是点名的册返回 None。
 
