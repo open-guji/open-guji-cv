@@ -44,11 +44,12 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import json
 from functools import lru_cache
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = cv_root()
 DEFAULT_LEXICON = REPO / "config" / "jiazhu" / "version_notes.json"
 
 #: 按位命中率下限。0.70 = 10 格的段允许 3 格对不上（小字 + 生僻人名地名很常见）。

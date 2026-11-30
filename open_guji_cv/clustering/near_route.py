@@ -77,6 +77,7 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import json
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -84,7 +85,7 @@ from pathlib import Path
 
 import numpy as np
 
-_CFG = Path(__file__).resolve().parents[2] / "config"
+_CFG = cv_root() / "config"
 TABLE = _CFG / "near_groups.json"
 CORE_NEAR = 0.985
 WIDE_NEAR = 0.975

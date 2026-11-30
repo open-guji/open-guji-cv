@@ -15,6 +15,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
 from pathlib import Path
 
@@ -33,7 +34,7 @@ LAM = 0.6
 #: 第二刀（取深层叶子）在段内的先验位置
 SUB_PRIOR = 0.45
 
-_ROOT = Path(__file__).resolve().parents[2]
+_ROOT = cv_root()
 
 
 @lru_cache(maxsize=32)

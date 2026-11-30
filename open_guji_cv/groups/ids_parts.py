@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .ids_segment import ink_of, polylines_to_mask, straight_baseline
 
-_ROOT = Path(__file__).resolve().parents[2]
+_ROOT = cv_root()
 FONT_FILES = (
     "fonts/jigmo/Jigmo.ttf", "fonts/jigmo/Jigmo2.ttf", "fonts/iming/I.Ming-8.10.ttf",
     "fonts/genmin/GenRyuMin2TC-R.otf",

@@ -7,6 +7,7 @@ decide 金标行（按原图框锚定的人裁，不新增金标；定向金标�
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import dataclasses
 import json
 from pathlib import Path
@@ -78,7 +79,7 @@ def _is_var():
     except Exception:       # noqa: BLE001
         are_variants = lambda a, b: False       # noqa: E731
     edges = set()
-    ef = Path(__file__).resolve().parents[3] / "config/hanzi/core/edges.tsv"
+    ef = cv_root() / "config/hanzi/core/edges.tsv"
     if ef.exists():
         for l in ef.read_text(encoding="utf-8").splitlines():
             t = l.split("\t")

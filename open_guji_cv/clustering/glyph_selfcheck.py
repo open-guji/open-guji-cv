@@ -43,6 +43,7 @@ summary.json 的 `db_fp`，每张卡另记本例与本书对手的图块 sha。�
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 import json
 import time
@@ -91,7 +92,7 @@ FONT_FAR = 0.80            # 本字在所有字体里的最优 cov 都低于此 
 def _font_root() -> Path:
     import os
     env = os.environ.get("GUJI_FONT_DIR")
-    return Path(env) if env else Path(__file__).resolve().parents[2] / "fonts"
+    return Path(env) if env else cv_root() / "fonts"
 
 
 _RENDERERS: dict = {}

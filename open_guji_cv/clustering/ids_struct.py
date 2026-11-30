@@ -30,6 +30,7 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import hashlib
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -37,7 +38,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Iterable
 
-_CFG = Path(__file__).resolve().parent.parent.parent / "config"
+_CFG = cv_root() / "config"
 IDS_TABLE = _CFG / "ids" / "ids_lv1.txt"
 VOCAB_FILE = _CFG / "ids" / "components_v1.tsv"
 

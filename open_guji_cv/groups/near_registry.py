@@ -41,6 +41,7 @@
 """
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import json
 from dataclasses import dataclass, field
 import logging
@@ -49,7 +50,7 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = cv_root()
 DEFAULT_PATH = REPO / "config" / "near_groups" / "v2.json"
 FORMAT = "near_groups/2"
 TYPES = ("near", "variant")

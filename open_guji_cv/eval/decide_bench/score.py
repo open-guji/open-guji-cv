@@ -13,6 +13,7 @@
 指标：wrong_admit（放错字，必须 0）、variant_admit、admit_rate、review_top1_ok。
 --against：和上一次逐格比，结果变了的列成翻转清单（好转／变坏／其它）。
 """
+from open_guji_cv.cv_root import cv_root
 import argparse, re, collections, glob, json, os, sys
 from pathlib import Path
 
@@ -26,7 +27,7 @@ ap.add_argument("--rebind", action="store_true", help="按金标原图框对现�
 ap.add_argument("--only-present", action="store_true", help="只评产物里有这一页的金标格（中途停掉的部分跑用；缺页的格不计缺格）")
 ap.add_argument("--no-substeps", action="store_true", help="不出子步指标与错因位置列（只出收尾口径）")
 ap.add_argument("--max-missing", type=float, default=0.01, help="缺格率上限（缺省 1%%）：超了就不算通过，打印后以退出码 3 结束。收尾大面积失败时 wrong_admit=0 是假通过")
-ap.add_argument("--cv", default=os.environ.get("GUJI_CV_REPO", str(Path(__file__).resolve().parents[3])))
+ap.add_argument("--cv", default=os.environ.get("GUJI_CV_REPO", str(cv_root())))
 a = ap.parse_args()
 
 FOLD = [set("己已巳"), set("日曰")]

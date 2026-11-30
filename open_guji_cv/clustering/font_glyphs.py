@@ -22,6 +22,7 @@
 
 from __future__ import annotations
 
+from open_guji_cv.cv_root import cv_root
 import json
 import time
 from dataclasses import dataclass
@@ -308,7 +309,7 @@ def load_manifest(path: str | Path) -> tuple[list[FontSpec], dict]:
     # 未設 GUJI_FONT_DIR 時指向倉庫自帶的 fonts/（見 fonts/README.md）
     env = dict(os.environ)
     env.setdefault("GUJI_FONT_DIR",
-                   str(Path(__file__).resolve().parents[2] / "fonts"))
+                   str(cv_root() / "fonts"))
     specs = []
     for f in data.get("fonts", []):
         paths = [Path(os.path.expandvars(p) if "$" not in p
