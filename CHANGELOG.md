@@ -5,7 +5,7 @@
 
 ## [未发版]
 
-- PATCH（11-30，CV2；缺省关，指纹不变：column_end／impl.keben.column／cell_shrink／clustering.extractor 四个新哈希登 code_equiv，朱楓林集 13–14 页、汉书 27 页逐字节同 dev）：朱楓林集列首尾字粘版框四个书级开关——2e `cell_shrink.frame_band_dense`、`frame_line_tail_all`，2c `column_end.e_fringe_max`、`b_margin`（只管列首）。朱楓林集 cut-frame 修好 6 个坏格（71:3、72:6、85:9 尾，110:4、64:6、64:8 首），另 4 格翻坏疑旧金标错、待确认。`doc/2-切字/步骤与产物.md` 重生成。manager 全套：GM2 待跑。
+- PATCH（11-30，CV2；缺省关，指纹不变：column_end／impl.keben.column／cell_shrink／clustering.extractor 四个新哈希登 code_equiv，朱楓林集 13–14 页、汉书 27 页逐字节同 dev）：朱楓林集列首尾字粘版框四个书级开关——2e `cell_shrink.frame_band_dense`、`frame_line_tail_all`，2c `column_end.e_fringe_max`、`b_margin`（只管列首）。朱楓林集 cut-2e-frame（cut-frame 0.5.0）0.810→0.921、切笔 5→0，好转 9、变坏 0（含旧金标错 4 格，dataset #173 已改）。`doc/2-切字/步骤与产物.md` 重生成。manager 全套：GM2 待跑。
 - PATCH（只改 eval）：`eval/cut_ink.py` 派生 shrink-ink 金标右上坐标按产物口径 W−1−x（原 W−x，整体偏 1px；CV0 11-30 定，dataset shrink-ink 0.3.1 同步）。
 - 补记（文档，不动代码；11-30，清理审计）：下面两条**非等价**行为改动 11-29 已随 **v0.10.0** 发出，当时 CHANGELOG 没记（v0.10.0 的 tag 说明只写了「指纹变更：…char_decide…」）。
   - MINOR 级影响（缺省行为变，`GUJI_PIN_LEVELS=0` 退回）：`feedback/lookup.py human_chars`「**人裁 > AI**」缺省开——同一格已有人裁字，之后写的 AI 钉不覆盖它，除非事件带 `payload.override_human=true`，或批次名在 `feedback/events.AI_OVERRIDE_BATCH_PREFIXES`（`confirm-recheck-`、`confirm-ya-`、`hc-fix-1104-redo`、`r65-diff`、`r18-misanchor-fix-`、`r16-104-8-fix`）或含 `-codepoint-unify-`。按中心库 11-29 实算 104 格「人裁后又被 AI 写成不同字」里 102 格属放行批次，会变的只有史記 `42:34:2:2`（闗变回關）。**没有在真册产物上验证。字形库路径（`seed_admit` 里 `hs or ht`）优先于 `human_chars`，不受这条约束。**
