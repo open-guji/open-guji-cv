@@ -736,6 +736,12 @@ _FLOW_SOLVER_1128 = ('4d 清理（CV3 2026-11-28，CV4 提议）：3b 加 flow_s
 _HANDLING_READ_1128 = ("收尾 char_decide 加缺省关开关 seed_admit.handling_read（按 4d group_decision.handling 快照选证据，字组流程各遍加 gate 参数缺省 None、groups.flow 加 skip_solvers 缺省空）：史記 03 本地冻结包上游（含 4c／4d 产物）14 页（1,5,10,20,40,60,80,100,120,140,160,180,200,220）char_decide 与 origin/dev 228a122 产物逐字节相同；另 decide-bench small／large（史記 03／01／02、殿本 vol01／02／04）833 页 handling_read 开与关全产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-11-28（CV4）")
 _WENYI_READ_1130 = ("收尾 char_decide 加缺省关开关 seed_admit.wenyi_read（读文意缓存 <feedback>/wenyi/，新遍 _wenyi_cache_pass 与 _wenyi_umap，SeedAdmitParams 加 wenyi_* 字段、关时不进参数 dump）：史記 03（冻结包 cv0.7.59-c10-g23-m2-k25-job5107-a3，decide-bench small 配置，关人裁、不装 torch）全册 231 页从 align_ref 起用基线 80761f5 与现行各跑一遍，char_decide（227 页，另 4 页两边同报 PatchUnavailable 字块再生不出）、cell_state、group_decision 逐页产物 diff -r 逐字节相同（仅 _manifest.jsonl 的代码哈希行不同）；scripts/code_equiv.py hash，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）")
 
+_U_MISS_LOG_1201 = ("按 u 查的读口缺 u 时只打日志（seed_admit_groups._warn_u_miss、feedback.rulings.u_miss／UidLedger.miss_reason，不改放行、不写产物）："
+                    "史記 03（冻结包 cv0.7.59-c10-g23-m2-k25-job5107-a3，decide-bench small 配置，关人裁、不装 torch）全册 231 页从 align_ref 起用基线 8118f1a 与 36ae9c6 各跑一遍，"
+                    "char_decide（227 页，另 4 页两边同报 PatchUnavailable）、cell_state、group_decision 逐页产物 diff -r 逐字节相同（仅 _manifest.jsonl 不同）；"
+                    "合入 dev 后（624ecbf 对 origin/dev 280d4f2）再抽 14 页（1,5,10,20,40,60,80,100,120,140,160,180,200,220）同样逐字节相同；"
+                    "scripts/code_equiv.py hash，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）")
+
 _CALIB_TMP_1129 = ("3b 临时校准表改名 .calib.tmp.json（CV3 11-29，CV0 批；旧 cv 不认 temporary）：near_methods._base 加 _sibling_calib_tmp，"
                    "_load_calib 没有正式表时才读临时表、_dir_fingerprint 只在临时表文件存在时多算它；rr_shape 改用 _load_calib（正式表读法与原内联逐字同）。"
                    "没有 .calib.tmp.json 的书（现在全部）：读到的表、方法指纹与之前逐字相同，按构造成立；另 read-3b-near 全唐文 046 冻结册 "
@@ -843,6 +849,8 @@ _GROUP_DISC_1201 = ("Q4 通用组内分类器（CV3 2026-12-01，CV4 看过预�
                     "near_methods.group_disc，运行逻辑不变——没配 group_disc 的书产物逐字节不变按构造成立；near_methods 经 SPLITS 合回原一项。"
                     "登记表 v2.json 各组 handling.methods 多许一个 group_disc（只是许可，别的键逐组核过不变）。本机缺 manager 备料跑不了 "
                     "scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变；tests 相关 1502 passed。")
+
+_AGREE_1201 = ("glyph_match.agree 近邻一致度升档与证据（缺省 None，不进参数 dump；run_page 把归一图取成局部变量、多三处恒假分支，判决层多一条 agree 为 None 即原样返回的规则 rule_agree；MatchRec.agree 为 None 不落盘）：史記 20 八页（6,16,26,36,46,56,66,76；main 包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130，库删本册刻例）、全唐文 014 八页（6,21,36,51,66,81,96,111；main 包 cv0.7.104-c82-g-640c04-k11-qtw0xx-vj1-a2，库删本册刻例，开 stages）glyph_match 与 origin/dev 949077e 产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q1）")
 
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
@@ -3492,6 +3500,18 @@ ENTRIES: tuple[Equiv, ...] = (
           new="8b705c0db301c8695f57e144374e4ad55b71364b1a13a5b8a368b334fb8348f8",
           old="4e467daddb7023ae88757fb7474be9e093a40428b4603a9c0e3fd138bccd26d0",
           evidence=_WENYI_READ_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit",
+          new="30994282c5be7b34b8a60716dfe77b123e3f2e53f1f6e3a3b24d2a33770338d8",
+          old="3c9bcc4191a5dba0afbd840d7204e5bfb61f590f99278025e029bbbbbc360551",
+          evidence=_U_MISS_LOG_1201),
+    Equiv(module="open_guji_cv.steps.seed_admit_groups",
+          new="4ec85d3a54637a4596c33594cd22b027c7f99dca414d1615bffd60e3a643538e",
+          old="8b705c0db301c8695f57e144374e4ad55b71364b1a13a5b8a368b334fb8348f8",
+          evidence=_U_MISS_LOG_1201),
+    Equiv(module="open_guji_cv.feedback.rulings",
+          new="b2413737e5c436e927a1975506319c9e258e46b33e057563025869df019b63cb",
+          old="515edb292d4fb83c5decdc0465df9a61489c5a6769936f62bdcf68e5b97bbf84",
+          evidence=_U_MISS_LOG_1201),
     Equiv(module='open_guji_cv.steps.glyph_analyzer',
           new='a450c14406875f89232785bac38a39dfa3f7f3bd376d08143a824e8e54ee0219',
           old='53cd126b147700f72f56dc83a5311a018c9c8c0c38dfa3a2ba371967439ed0e1',
@@ -4091,6 +4111,14 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence="group_disc（cv #2349 当天加的 3b 方法，没有任何书配置用它）改成只用档 2–3 的对：影子评测里档 1 的对很不准（殿本 天夭 33 格全错）。"
                    "只动这个方法自己的判法，别的方法与四步的运行路径不变；没配 group_disc 的书产物逐字节不变按构造成立。"
                    "本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变（CV3 2026-12-01）"),
+    Equiv(module="open_guji_cv.steps.glyph_match",
+          new="734264df9ee3652a36a40a01aa04981fd82b92a2c47641d21529174675de6fe2",
+          old="1cdcee53a5bafa2bce9ede0be36eed3d5536e6ee87fb081be02809d8f3ab42f2",
+          evidence=_AGREE_1201),
+    Equiv(module="open_guji_cv.steps.glyph_rules",
+          new="d367f1a7eafc26b8734e608c8d95ed39bef342806c40bcc1ad60e3480a9c60ea",
+          old="35fe7d85a3cf1f59e1177a3306ad76de0111f1b4e036d8987f68d7156acefa47",
+          evidence=_AGREE_1201),
     Equiv(module='open_guji_cv.steps.row_segment',
           new='552240ba126ba8a9ee59195fc788a2f4de42acbcdd6b56e585a7820a75bdf8fa',
           old='886f791f194aa7f69ef5d18d0dae9264626fe50240d487efda2b03abf759bcc5',
