@@ -3,9 +3,8 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
 import numpy as np
+import pytest
 
 from open_guji_cv.eval import cut_bench, cut_frame, cut_ink
 
@@ -291,3 +290,34 @@ def test_denoise_params_from_book_config(tmp_path):
     ctx.params = {"row_segment": {}}
     with pytest.raises(ValueError):
         D._params(ctx, "01")
+
+
+def test_freeze_page_map_pins_pack_result(tmp_path):
+    """冻结时把产物包整册配页的结果钉进 bench：配上的钉半叶、没配上的钉 null，strict 改 loose，重拷 corpus 后能补回。"""
+    import json
+
+    from open_guji_cv.eval import cut_bench as CB
+    out, pack = tmp_path / "bench", tmp_path / "pack"
+    for vol, rows in (("039", [{"page": 77, "head": None, "confident": False}]),
+                      ("046", [{"page": 34, "head": "H-34a", "confident": True},
+                               {"page": 35, "head": "H-35a", "confident": False},
+                               {"page": 36, "head": "H-36a", "confident": True}])):
+        (pack / vol / "row_segment").mkdir(parents=True)
+        (pack / vol / "row_segment" / "_page_map.json").write_text(json.dumps({"how": "column_text", "rows": rows}))
+        (out / "books").mkdir(parents=True, exist_ok=True)
+        (out / "books" / f"{vol}.yaml").write_text(
+            "params:\n  row_segment:\n    page_map: strict\n    page_map_pins: pins.jsonl\n")
+    (out / "corpus").mkdir()
+    human = '{"book": "046", "page": 36, "head": "HUMAN"}\n'
+    (out / "corpus" / "pins.jsonl").write_text(human)
+    assert CB._freeze_page_map(out, pack / "039", "039", [77]) == 1
+    (out / "corpus" / "pins.jsonl").write_text(human)          # 下一册冻结会重拷 corpus
+    assert CB._freeze_page_map(out, pack / "046", "046", [34, 35, 36, 99]) == 3
+    got = {(r["book"], r["page"]): r["head"] for r in map(json.loads, (out / "corpus" / "pins.jsonl").read_text().splitlines())}
+    assert got == {("046", 36): "HUMAN", ("039", 77): None, ("046", 34): "H-34a", ("046", 35): None}
+    assert "page_map: loose" in (out / "books" / "039.yaml").read_text()
+    # 不是逐列参照配页的包：不动
+    (pack / "046" / "row_segment" / "_page_map.json").write_text(json.dumps({"how": "pins", "rows": []}))
+    (out / "books" / "046.yaml").write_text("params:\n  row_segment:\n    page_map: strict\n    page_map_pins: pins.jsonl\n")
+    assert CB._freeze_page_map(out, pack / "046", "046", [34]) == 0
+    assert "page_map: strict" in (out / "books" / "046.yaml").read_text()
