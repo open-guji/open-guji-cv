@@ -170,7 +170,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"col_exact": round(r["L2_col_exact"] / n, 4), "col_exact_strict": round(r["L2_col_exact_strict"] / n, 4),
          "x_iou_mean": r["x_iou_mean"], "scoring": SCORING, "count_ok": round(r["L1_count_ok"] / n, 4),
          "kinds_ok": round(r["L1_kinds_ok"] / n, 4), "cell_F1": r["cell_F1"], "cell_P": r["cell_P"], "cell_R": r["cell_R"],
-         "split": r["split"], "coarse_col_ok": round(r["coarse_cols"] / n, 4), "edge_dy_px": r["edge_dy_px"],
+         "split": r["split"], "lost_cols": r["lost_cols"], "lost_list": r["lost_list"], "coarse_col_ok": round(r["coarse_cols"] / n, 4), "edge_dy_px": r["edge_dy_px"],
          "columns": r["columns"], "by_set": r["by_set"], "by_pinned": by_pinned(r["by_pinned"]),
          "pinned_columns": r["by_pinned"]["pinned"]["columns"],
          "missing": r["missing_cols"], "pages_missing": len(r["pages_missing"]), "pages_missing_list": r["pages_missing"][:20]}
@@ -184,5 +184,8 @@ register(BenchSpec(
     id="cut-2d", title="第二步切字整步（列全对〔只比 y，小注粗档〕、字数全对、格 F1）", steps=("column_warp", "column_band", "column_end",
                                                                     "row_segment", "cell_shrink"),
     owner="CV2", gold=GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="col_exact",
-    run=run, score=score, guards=(Guard("flip_worse", "max", 0),), suites=("cut",),
+    run=run, score=score, guards=(Guard("flip_worse", "max", 0), Guard("lost_cols", "max", 0)), suites=("cut",),
+    # 整列跟丢列数的上限＝当前基线（CV0 2026-12-01）：缺省 0；有基线的书写在这里（全唐文 4：046:87:2 名下小字卷次、053:28:5、053:128:3、058:115:1，
+    # 后三列是格位表与书影不合；其余书待基线 GM2 跑后补）
+    guard_overrides={"995ejelvk0": {"lost_cols": 4}},
     args={"pipeline": "管线（缺省 guji_default）"}, plan=plan))
