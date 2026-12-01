@@ -201,3 +201,40 @@ def test_ctx_llm_judge_uses_u_cache(tmp_path):
     finally:
         UMAP_SCOPE.reset(tok)
     assert v.char == "末" and v.extra.get("cached") and v.extra.get("ruling_key") == "u" and v.extra.get("u") == 105
+
+
+# —— 缺 u 的原因与计数（日志、报表共用，CV0 12-01） ——
+
+def test_u_miss_reasons(tmp_path, monkeypatch):
+    from open_guji_cv.feedback import rulings as R
+    _ledger(tmp_path, [{"v": 1, "book": BOOK, "page": 1, "cells_sha": "s1", "map": {CELL: 3}, "src": "advance"}])
+    led = UidLedger(tmp_path)
+    sha = {"v": "s1"}
+    monkeypatch.setattr(R, "page_cells_sha", lambda b, p, st: sha["v"])
+    assert R.u_miss(BOOK, 1, None, [CELL], led) is None
+    r = R.u_miss(BOOK, 1, None, [CELL, "x:1:1:2"], led)
+    assert (r["n"], r["total"], r["reason"]) == (1, 2, "账里这页缺这些格")
+    sha["v"] = "s9"
+    assert R.u_miss(BOOK, 1, None, [CELL], led)["reason"].startswith("cells_sha 不在账里")
+    assert R.u_miss(BOOK, 5, None, [CELL], led)["reason"] == "账里没有这页"
+    assert R.u_miss("nobook", 1, None, [CELL], led)["reason"] == "这册没有身份账"
+    sha["v"] = None
+    assert R.u_miss(BOOK, 1, None, [CELL], led)["reason"].startswith("这页取不到 cells_sha")
+
+
+def test_warn_u_miss_once_per_page(tmp_path, monkeypatch, caplog):
+    import logging
+    from types import SimpleNamespace as NS
+    from open_guji_cv.feedback import rulings as R
+    from open_guji_cv.steps import seed_admit_groups as SG
+    _ledger(tmp_path, [{"v": 1, "book": BOOK, "page": 1, "cells_sha": "s1", "map": {CELL: 3}, "src": "advance"}])
+    monkeypatch.setattr(R, "page_cells_sha", lambda b, p, st: "s9")
+    monkeypatch.setattr(SG, "_vis_cache", lambda: NS(store_=NS(uid_ledger=lambda: UidLedger(tmp_path))))
+    monkeypatch.setattr(SG, "_U_MISS_WARNED", set())
+    ctx = NS(book=NS(id=BOOK), store=None)
+    out = [NS(chars=[NS(id=CELL), NS(id="x:1:1:2")])]
+    with caplog.at_level(logging.WARNING, logger="open_guji_cv.steps.seed_admit"):
+        SG._warn_u_miss(ctx, 1, out)
+        SG._warn_u_miss(ctx, 1, out)
+    msgs = [r.getMessage() for r in caplog.records if "u_miss" in r.getMessage()]
+    assert len(msgs) == 1 and f"{BOOK}:1" in msgs[0] and "2／2" in msgs[0] and "cells_sha 不在账里" in msgs[0]

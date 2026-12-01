@@ -354,6 +354,25 @@ def _uid_map(p, ctx, page: int) -> dict | None:
     return st.uid_ledger().lookup(ctx.book.id, page, sha) or None
 
 
+_U_MISS_WARNED: set = set()
+
+
+def _warn_u_miss(ctx, page: int, out: list) -> None:
+    """按 u 查的读口（`ruling_by_u`、`wenyi_read`）共用：这页有格取不到 u 时打**一行** warning（册:页、缺 u 的格数、原因、cells_sha），
+    每页每进程只打一次。只是日志，不改放行、不进产物与指纹（CV0 2026-12-01）。"""
+    if ctx is None or (ctx.book.id, page) in _U_MISS_WARNED:
+        return
+    _U_MISS_WARNED.add((ctx.book.id, page))
+    from ..feedback.rulings import u_miss
+    try:
+        r = u_miss(ctx.book.id, page, ctx.store, [x.id for c in out for x in c.chars], _vis_cache().store_.uid_ledger())
+    except Exception as e:  # noqa: BLE001 —— 日志不许把这页弄崩
+        _log.warning("u_miss %s:%s 查身份账出错：%s: %s", ctx.book.id, page, type(e).__name__, e)
+        return
+    if r:
+        _log.warning("u_miss %s:%s 缺 u %d／%d 格：%s（cells_sha=%s）", r["book"], r["page"], r["n"], r["total"], r["reason"], r["cells_sha"])
+
+
 def _anchor_cand_ok(ch: str, cid: str, ref: str | None, mmap: dict | None) -> bool:
     """格锚点命中的附加条件：裁定字＝整理本对位字，或在这格库候选里。"""
     if ref and ch == ref:
