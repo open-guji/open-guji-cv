@@ -747,6 +747,11 @@ _WENYI_STABLE_CTX_1201 = ("文意缓存读口（seed_admit.wenyi_read，缺省�
                           "（1,5,10,20,40,60,80,100,120,140,160,180,200,220）从 align_ref 起，本分支（合入 dev ae93f3c 后）对 origin/dev fc5af98 各跑一遍，char_decide、cell_state、group_decision "
                           "逐页产物 diff -r 逐字节相同（仅 _manifest.jsonl 不同）；scripts/code_equiv.py hash，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）")
 
+_VIS_STABLE_CTX_1201 = ("收尾 char_decide 加缺省关开关 seed_admit.vis_ruling_stable_ctx（vis_ruling 窗口键改取上游稳定字 ref_or_3a，过渡期先新后旧；_vis_ruling_pass 加 stable 参数、"
+                        "新函数 _stable_ctx，RulingStore.put 加 ctx_src 缺省 None，SeedAdmitParams 加字段、关时不进参数 dump）：史記 03（冻结包 cv0.7.59-c10-g23-m2-k25-job5107-a3，"
+                        "decide-bench small 配置，关人裁、不装 torch）14 页（1,5,10,20,40,60,80,100,120,140,160,180,200,220）从 align_ref 起，d2510da 对 origin/dev 9dd2a42 各跑一遍，"
+                        "char_decide、cell_state、group_decision 逐页产物 diff -r 逐字节相同（仅 _manifest.jsonl 不同）；scripts/code_equiv.py hash，GUJI_CORPUS_DRIFT=warn（只用于本地核对），2026-12-01（CV4）")
+
 _CALIB_TMP_1129 = ("3b 临时校准表改名 .calib.tmp.json（CV3 11-29，CV0 批；旧 cv 不认 temporary）：near_methods._base 加 _sibling_calib_tmp，"
                    "_load_calib 没有正式表时才读临时表、_dir_fingerprint 只在临时表文件存在时多算它；rr_shape 改用 _load_calib（正式表读法与原内联逐字同）。"
                    "没有 .calib.tmp.json 的书（现在全部）：读到的表、方法指纹与之前逐字相同，按构造成立；另 read-3b-near 全唐文 046 冻结册 "
@@ -3506,6 +3511,22 @@ ENTRIES: tuple[Equiv, ...] = (
           old="4e467daddb7023ae88757fb7474be9e093a40428b4603a9c0e3fd138bccd26d0",
           evidence=_WENYI_READ_1130),
     Equiv(module="open_guji_cv.steps.seed_admit",
+          new="1960e47bc5952d99b9f33aa897805a09ef88fb10dbddc7b6ddf84393dcd32dfa",
+          old="9001f86a1561aa427a8b92c5079a7c47685fda5dd4f0f4e159fff11b74aa76ab",
+          evidence=_VIS_STABLE_CTX_1201),
+    Equiv(module="open_guji_cv.steps.seed_admit_groups",
+          new="d3ce845aa444c7cc2730ad82ed716146139d75da370c178415de33c4569296cd",
+          old="d8ff75ece011d856e964224ea2991a3a9d2698b565400108f96cb1c1087be165",
+          evidence=_VIS_STABLE_CTX_1201),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="8ead8734f1eb249f5874100818ae256083cff37f3ae838bbbd000c87e4207974",
+          old="bc602bb4f261aaec7b357b3a032498675363d9ae4c88200e8e15b665f7754eb0",
+          evidence=_VIS_STABLE_CTX_1201),
+    Equiv(module="open_guji_cv.feedback.rulings",
+          new="1f3535098a4f7d665a938952acc4da848a7e09f42253d3278f852cbca6bd0d5d",
+          old="b2413737e5c436e927a1975506319c9e258e46b33e057563025869df019b63cb",
+          evidence=_VIS_STABLE_CTX_1201),
+    Equiv(module="open_guji_cv.steps.seed_admit",
           new="9001f86a1561aa427a8b92c5079a7c47685fda5dd4f0f4e159fff11b74aa76ab",
           old="30994282c5be7b34b8a60716dfe77b123e3f2e53f1f6e3a3b24d2a33770338d8",
           evidence=_WENYI_STABLE_CTX_1201),
@@ -4140,6 +4161,23 @@ ENTRIES: tuple[Equiv, ...] = (
           new='5ca43392e306ec08da532259230f3ae8a0174b181ff23b4e23897eeea7b01b95',
           old='9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f',
           evidence='cell_shrink 在脉经册 1 12 页（5,6,9,13,14,18,22,29,32,43,57,63，带备选表备选列）、史記册 42 10 页（2,7,14,25,34,46,64,79,94,117，带 alt_cut 备选列）上与 origin/dev 产物逐字节相同；alt_k 整列多备选（缺省 0 关：四个参数不进 dump，新字段 None 不落盘，_alt_k 不走；cell_shrink 多一句只认 alt_id 为空或 a1 的过滤）；base＝origin/dev 7dc18ed，scripts/code_equiv.py check，2026-12-01（CV2 Q5，cv #2352）'),
+    # 2026-12-01 CV4 符号圈通道 symbol_shape（关着产物逐字节同）
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='083c78c5608057b7d5dee90b72a966adc0628eb8ced86ecab973ea71e2c843a9',
+          old='f5f960bb7ef7fb1e5e43ca3a19e61a27d554e2a2d70c55f17b24da67bebb42a2',
+          evidence='seed_admit 新增符号圈通道 symbol_shape（缺省空＝关；seed_admit_params 加 symbol_shape* 参数且关着不进 dump，seed_admit_cell_state 加 circle_shape／_symbol_shape_pass，seed_admit 加一支 if p.symbol_shape）：汉书 01 十页（3,27,31,60,100,124,141,149,166,181，含 ○ 页，冻结包 cv0.10.7-pins1130b 当上游）cell_state、group_decision、char_decide 三步产物与 origin/dev 逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
+    Equiv(module='open_guji_cv.steps.seed_admit_cell_state',
+          new='5d4871cd7a1e056cfe80f3d1e73626b61a24da9bde1e46f13337639a7959b37a',
+          old='b7693fa74e85dbc303d1bfd39bd406bb23de6b63415952a723e1185c17b3cd44',
+          evidence='seed_admit 新增符号圈通道 symbol_shape（缺省空＝关；seed_admit_params 加 symbol_shape* 参数且关着不进 dump，seed_admit_cell_state 加 circle_shape／_symbol_shape_pass，seed_admit 加一支 if p.symbol_shape）：汉书 01 十页（3,27,31,60,100,124,141,149,166,181，含 ○ 页，冻结包 cv0.10.7-pins1130b 当上游）cell_state、group_decision、char_decide 三步产物与 origin/dev 逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='3b924857cb7bc6bce7df960b9679bccc7c3bdd931ea225789c87549071c9b35a',
+          old='69c83f3988cda1cbc111576785ef1d4b3484921940f0148e62400367d7fb8beb',
+          evidence='seed_admit 新增符号圈通道 symbol_shape（缺省空＝关；seed_admit_params 加 symbol_shape* 参数且关着不进 dump，seed_admit_cell_state 加 circle_shape／_symbol_shape_pass，seed_admit 加一支 if p.symbol_shape）：汉书 01 十页（3,27,31,60,100,124,141,149,166,181，含 ○ 页，冻结包 cv0.10.7-pins1130b 当上游）cell_state、group_decision、char_decide 三步产物与 origin/dev 逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='2a3a4daf927bfff5e587343fd0b051a74aeb0f0e3f56b6b868c609124e1c2923',
+          old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
+          evidence='row_segment 在 2 67 页（--pages 1…67）上与 origin/dev 产物逐字节相同；脉经第 2 册（cut-bench 冻结份，无人裁）；只加 col_slots 第二道复核（开关关着不进）；base＝origin/dev 6738290a'),
     Equiv(module='open_guji_cv.steps.glyph_match',
           new='76e1d65337f9739f563cd3c390257c35f29bb2808868d9bd40d9046f78bee528',
           old='1cdcee53a5bafa2bce9ede0be36eed3d5536e6ee87fb081be02809d8f3ab42f2',

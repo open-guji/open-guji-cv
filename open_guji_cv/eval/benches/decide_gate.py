@@ -139,6 +139,10 @@ def _guards_score(ctx: BenchCtx, pred: Path) -> BenchResult:
         cols = ["vol", "channel", "n", "admit_n", "admit_ok", "admit_wrong", "known", "review", "top1_ok", "top1_n", "wrong_rate_upper95"]
         (ctx.work / "channel_audit.tsv").write_text("\n".join(["\t".join(cols)] + ["\t".join(str(({"vol": v, "channel": ch, **t})[c]) for c in cols)
                                                                               for v, ch, t in aud]) + "\n", encoding="utf-8")
+    if any("vis_ctx_hit" in r for r in ok_v.values()):     # 只报数：vis_ruling 窗口键命中的新旧口径（vis_ruling_stable_ctx 开着的册）
+        g = lambda k: s(lambda r: r.get("vis_ctx_hit", {}).get(k, 0))
+        m.update({"vis_ctx_hit_new": g("new"), "vis_ctx_hit_old": g("old"), "vis_ctx_hit_diff": g("diff"),
+                  "vis_ctx_old_share": round(g("old") / (g("new") + g("old")), 4)})
     if any("u_miss" in r for r in ok_v.values()):     # 只报数：按 u 查的读口（ruling_by_u、wenyi_read）在这些页上拿不到 u
         m.update({"u_miss_pages": s(lambda r: r.get("u_miss", {}).get("pages", 0)), "u_miss_cells": s(lambda r: r.get("u_miss", {}).get("cells", 0))})
     items = [{"id": f"{x['cell']}", "ok": False, "cat": x["category"]} for r in ok_v.values() for x in r["cases"]["bad"]]

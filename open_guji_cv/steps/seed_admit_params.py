@@ -220,6 +220,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.vis_ruling_ctx_subclasses, ("vis_ruling_ctx_subclasses",)),
     (lambda p: not p.ruling_anchor_loose, ("ruling_anchor_loose",)),
     (lambda p: not p.ruling_by_u, ("ruling_by_u",)),
+    (lambda p: not p.vis_ruling_stable_ctx, ("vis_ruling_stable_ctx",)),
     (lambda p: not p.human_by_u, ("human_by_u",)),
     (lambda p: not p.human_u_prefer, ("human_u_prefer",)),
     (lambda p: not p.codepoint_no_exempt, ("codepoint_no_exempt",)),
@@ -259,6 +260,9 @@ _DUMP_DROP: tuple = (
     (lambda p: not (p.symbol_ref_blank and p.symbol_ref_blank_from), ("symbol_ref_blank_from",)),
     (lambda p: not (p.symbol_ref_blank and p.symbol_ref_gap),
      ("symbol_ref_gap", "symbol_ref_gap_cov", "symbol_ref_gap_min_col")),
+    (lambda p: not p.symbol_shape,
+     ("symbol_shape", "symbol_shape_broken", "symbol_shape_from", "symbol_shape_in_band", "symbol_shape_center_max",
+      "symbol_shape_ring_cov", "symbol_shape_broken_cov")),
     (lambda p: not p.shadow_veto, ("shadow_conf", "shadow_veto_variant_abstain")),
     (lambda p: p.lane_group_img_veto is None, ("lane_group_img_veto",)),
     (lambda p: not p.witness3_knn_veto, ("witness3_knn_veto",)),
@@ -585,6 +589,14 @@ class SeedAdmitParams(BaseModel):
     开：带 `anchor.u` 且账里查得到现格的人裁，**有框也按 u 绑**，框只作旁证（bindings 行记 `box_bound`／`box_iou`、框与 u 不一致记 `warn=rebound_u_mismatch`）；
     账里查不到 u 回退按框。关：照旧（有框按框绑）。脉经 1 册 11:12:4 的「第」u=971，按框 IoU 0.988 绑到 11:12:2（u=969「虚」），整册重算把虚写成第。
     开的册 seed_admit 起往下过期，L1。待 `human_by_u` 转缺省开时一并转（MINOR 总表）。"""
+    vis_ruling_stable_ctx: bool = False
+    """看图判裁定（`vis_ruling` 通道）窗口键的新口径（CV0 2026-12-01；书级，缺省关、关时不进参数 dump、行为与产物不变；开的册 seed_admit 起往下过期）。
+    旧口径的窗口取邻格**放行中途**的字（已放行用现字、否则整理本字），邻格被别的遍放行或改字，键就漂、缓存读不中
+    （同文意缓存 史記 37:83:1:14 的毛病）。开：窗口改取上游稳定字（`wenyi.CTX_SRC`＝`ref_or_3a`：整理本对位字，没有用 3a 首位，
+    都没有记 □；`wenyi.stable_maps`），过渡期**先查新口径、查不中再查旧口径**，一格只取先命中的那条、不合并；
+    命中记 `evidence.vis_ruling.ctx_hit`＝new|old，每个待审格另记 `evidence.vis_ctx_stable`＝{left,right,src} 供写方按新口径写键。
+    只管窗口精确键（含版本等价）；格锚点、按 u、src-1 降审、ref_lead_fail 仍用旧窗口。给判法看的上下文（`_clf_ctx`）不动。
+    去掉旧口径的条件：各书 `ruling_by_u` 都开了，或 decide-guards 报的 old 占比连续两个版本为 0。见 `doc/4-定字/看图判裁定窗口键.md`。"""
     ruling_by_u: bool = False
     """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q；书级，缺省关、关时不进参数 dump、行为不变；
     开的册 seed_admit 起往下过期，L1）。开：`_vis_ruling_pass` 与 fold 遍在窗口键、版本等价、格锚点都没中之后再查一档——
@@ -784,6 +796,22 @@ class SeedAdmitParams(BaseModel):
     库首位也在这串字里、库前三名里有 `symbol_ref_blank` 的符号且 cov ≥ 门槛、与库首位 cov 差 ≤ 0.03、整理本此位空（或 `symbol_ref_gap` 放宽后无对位）→ 放行为该符号。
     起因：史記 17/40/41 册约 14 格 ○ 被判口（GUJI-777，SJ 11-27）。遮挡、人裁、排除名单照旧不动；证据 lane 记 `from`。**没做单圈形状检测**（本通道拿不到字块图），
     靠「整理本此位空＋库前三含○＋cov 近」收口；日／目误报风险由这三条挡。需 `symbol_ref_blank` 非空才生效。"""
+    symbol_shape: str = ""
+    """书级，缺省空（关，不进参数 dump，行为不变）。符号圈通道（2026-12-01 CV4，判形原型 WYG）：这串字里的符号（目前只有 `○`）——整理本对位字是它、字块判形为
+    闭合圈（`symbol_shape_broken` 开时断口圈也算）→ 放行为该符号，通道 `symbol_shape`，不走库匹配（库对 ○ 的近邻口／日／曰总是 unsure）。
+    排在 `symbol_review`／`symbol_ref_blank` 之后；不碰人裁格与 occluded／excluded 格。汉书 01–02 册待审里 ○ 约 28%。放错 0 才开（channel_audit 单列）。"""
+    symbol_shape_broken: bool = True
+    """`symbol_shape` 的断口圈（环带覆盖 ≥ `symbol_shape_broken_cov`）也放行；关则只放闭合圈。"""
+    symbol_shape_from: str = "口囗□日曰四〇◯"
+    """`symbol_shape` 的近形混淆集：格的放行字／库首位落在这些字上（圈号 ○ 被配成它们），整理本此位又没字或就是该符号时，也交判形。"""
+    symbol_shape_in_band: float = 0.90
+    """判形阈值：环带 [0.7r,1.3r] 内的墨占全部墨 ≥ 此值（圈外无别的字或大块噪点）。"""
+    symbol_shape_center_max: float = 0.02
+    """判形阈值：圆心附近（< 0.45r）墨占比上限（空心）。"""
+    symbol_shape_ring_cov: float = 0.97
+    """判形阈值：环带 36 个角格有墨占比 ≥ 此值为闭合圈。"""
+    symbol_shape_broken_cov: float = 0.72
+    """判形阈值：环带角格覆盖 ≥ 此值为断口圈。"""
     symbol_ref_gap: bool = False
     """`symbol_ref_blank` 放宽到「整理本这里没字」（坐标对位没有这一位的条目，`coord.get(id) is None`，不是空格 `""`；
     A24 第 5 轮，长期计划线程转 SJ 史記 r9：ref_gap 里 17 格库首位是 ○、cov 0.92–0.999）。需 `symbol_ref_blank` 非空才生效。
