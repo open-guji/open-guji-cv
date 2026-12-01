@@ -12,6 +12,14 @@
 - PATCH（新开关 `border_detect.head_raise_pretrack`，**缺省开**、缺省进参数 dump（CV0 12-01 口径）、没写键的书起判过期、写 false 的指纹与没写键的不同；指纹变更：border_detect 起过期，开着 vline_track 的册抬头页可能多判出抬头，未出 v0.1 的册重跑，已出 v0.1 的册只标过期不重跑；CV1 12-01）：vline_track 的追踪竖线在上框之上外推，把抬头窗口与「墙线」判据带歪，殿本 03:98 第 7 列抬头被判没（head_raise 1→0）。开着 vline_track 时抬头探测改用追踪前的竖线（`impl/keben/border.detect_borders(head_raise_pretrack=…)`）。书级写 false＝旧行为。新测 `test_head_raise_pretrack_default_on_keeps_fingerprint`。
 - PATCH（只改评测框架与冻结包索引，不动 Step；CV0 12-01）：`env.frozen_config_drift` 收窄成只比**书层显式写的参数**——冻结包索引 `sources.<册>.param_parts` 新记打包时逐字段参数短哈希，bench 只对 `ctx.real_kv` 里的键逐字段比；cv 缺省变了不再算（v0.10.12 护栏首版比整份 params_hash，缺省进 dump 的改动让 76 张单全报）。没记 param_parts 的旧冻结包不报，重冻后生效。
 - PATCH（只改脚本，不动 Step；CV3）：`scripts/build_pair_clf.py --borrow-config` 改为给来源书的数据目录根，逐册走管线同一份参数合成（`eval.book_cfg.step_kv`：组层／书层／册层）取 `glyph_match.sim_model`，不再自己读 yaml。原先只读 `book_defaults.yaml`，sim 模型写在组层的书（文渊阁本史記、汉书，wenyuange@7）会被判成没配、一律 `sim_mismatch`，借库档建不出来。各册模型不一致当对不上；钉了组而本机没有组配置副本报错；有书级代码的书另给 `--borrow-ws`。
+
+## [0.10.13] - 2026-12-01
+
+> 发版说明（CV0）：
+> - **缺省开且进指纹**：`seed_admit.gd_alt_ids_guard`（#2442，CV4）缺省 true——备选列不读 4d 主切法入口归属，修脉经备选格网错位、组判断套到错格（絶/候放错）；`group_decision` 自带 `alt_columns` 时不拦。**从 char_decide 起过期，cell_state、group_decision 跟着变**；旧值写 `false` 退回旧行为。出过 v0.1 的册只标过期、不重跑。CV4 扫描：脉经册 2 现行包疑似 1 格，册 1、汉书 4 册、史記有 4d 产物的 3 册、全唐文 60 册为 0；殿本没扫，请 ZM 自己跑 `domain/CV/CV4/脉经絶放错-2026-12-01/scan_alt_group_flow.py`。
+> - 其余为纯评测／文档：#2438（认 train_overlap）、#2433（可信门 human_leak）、#2441（cut-2d lost_cols）、#2443 等，各步指纹 0 变。
+> - 沿用 v0.10.12 的缺省开项与旧值总表，仍然有效；`vis_ruling_stable_ctx` 仍暂不准按书开。
+
 - PATCH（只改文档）：开关登记表 `glyph_match.open_set` 行加开启前提——先查库里有无避讳缺笔形（史記 20 整册影子 9 格误降的来由），史記不开，殿本、全唐文可开（CV0 12-01）。
 
 - PATCH（只改评测与研究脚本，不动 Step；CV3，CV0 12-01「按册留出建刻例库」立项第一批）：`research/char_groups/near_knn_train.py train`、`book_knn_train.py` 加 `--testset <dataset>/splits/testset.yaml --book <书id>`（test 册、页的格不进库；book_knn 另加 `--exclude-human`），库文件写可选的 `source` 段（格 id、各册格数、扣了什么；`research/char_groups/lib_source.py`，现役读口不读）。`scripts/eval_near.py`：库带 `source` 时 `test_in_lib` 按 id 数（`test_in_lib_how: ids`，另报 `lib_cells_from_vol`），被评册不在库里且扣了人裁才取消 `guard_only`；不带的库照旧只当护栏。现役库文件没重建，指纹不变。
@@ -20,7 +28,6 @@
 - PATCH（只改评测框架，不动 Step；CV0 12-01）：可信门加第四条——bench 报 `metrics.human_leak`（被评产物走了人裁来源又在金标里的格数）> 0 判 failed，拿人裁评人裁精度虚高（CV4 定字评测核查：seed_admit vis_ruling 读人判裁定）。没报这个指标的 bench 不受影响。
 - 不涉产物（只改评测计分；CV3 12-01，CV0 定）：评测认 dataset 的 `train_overlap` 打标——疑与模型训练例是同一个物理字的格不计分、剔掉数单报（`read-rare`／`rare_*` 的 metrics「剔训练重叠」，`read-3c-cands`、`read-final` 的非字格表「剔训练重叠」）。现在只有殿本甲层 57 格对 r5（004 分片 rare.jsonl 与 char-candidates 甲层，dataset 同日打标）；**殿本 `rare_siku_v2`／`read-rare`、殿本 `read-3c-cands` 甲层基线要按新金标重标**，史記、全唐文不变。
 
-## [0.10.12] - 测试中
 ## [0.10.12] - 2026-12-01
 
 > 发版说明（CV0）：
