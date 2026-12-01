@@ -31,6 +31,7 @@ from pydantic import BaseModel, model_serializer
 from ..clustering import ctx_fill
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
+from ..hanzi.slices import BASELINE_FAMILY, family_digest
 from ..products.kinds.decide import ColumnCtx, CtxRec, PageCtx
 from ..utils.jiazhu_order import sort_by_reading
 
@@ -48,10 +49,15 @@ class ContextRankParams(BaseModel):
     依赖 `align_ref`（可选上游）；缺产物、没有参校字的格不受影响。只在参校本可靠的书开。"""
     model: str = ""
     """填空模型与权重版本，**自动填**（`ctx_fill.model_version`），进参数指纹。"""
+    hanzi: str = ""
+    """语义分取「字及其异体族成员」最大值，族读的那一片库内容的摘要（`hanzi.slices.family_digest`），**自动填**，yaml 里不用写；
+    与接入时的基线相同就不进参数指纹（已有产物逐位不变），库的这一片变了才进、产物才过期。"""
 
     @model_serializer(mode="wrap")
     def _drop_ref_guard_old(self, handler, info):
         d = handler(self)
+        if isinstance(d, dict) and d.get("hanzi", "") in ("", BASELINE_FAMILY):
+            d.pop("hanzi", None)
         # 同 #2260 口径：普通 dump 保留 true／false，重建参数不会落回新缺省；只在算指纹时去掉旧值 false，
         # 显式写 `ref_guard: false` 的册与加开关前逐位相同；没写的（新缺省 true）才进哈希、起过期。
         if isinstance(d, dict) and bool((info.context or {}).get("hash")) and not d.get("ref_guard"):
@@ -61,6 +67,8 @@ class ContextRankParams(BaseModel):
     def model_post_init(self, _ctx) -> None:
         if self.enabled and not self.model:
             object.__setattr__(self, "model", ctx_fill.model_version(self.w))
+        if self.enabled and not self.hanzi:
+            object.__setattr__(self, "hanzi", family_digest())
 
 
 def _opt(ctx: RunContext, kind: str, page: int):
