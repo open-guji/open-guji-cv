@@ -660,13 +660,13 @@ def test_fit_head_raise_terminates_on_noop_update():
     assert r[1].inner_y == 88.0
 
 
-def test_head_raise_pretrack_default_on_keeps_fingerprint():
-    """`head_raise_pretrack` 缺省开（2026-12-01）：没写键、写 false 的书指纹同加字段之前；写 false 的普通 dump 留着，重建参数不落回缺省开；显式 true 进指纹。"""
+def test_head_raise_pretrack_default_on_false_enters_dump_and_hash():
+    """`head_raise_pretrack` 缺省开（2026-12-01，#2403 口径）：没写键不进 dump；写 false 进 dump、params_hash 与缺省不同；重建参数不落回缺省。"""
+    from open_guji_cv.core.engine import params_hash
     from open_guji_cv.steps.border_detect import BorderDetectParams
-    h = {"hash": True}
-    assert BorderDetectParams().head_raise_pretrack is True
-    assert "head_raise_pretrack" not in BorderDetectParams().model_dump()
-    assert BorderDetectParams(head_raise_pretrack=False).model_dump(context=h) == BorderDetectParams().model_dump(context=h)
-    assert BorderDetectParams(head_raise_pretrack=False).model_dump()["head_raise_pretrack"] is False
-    assert BorderDetectParams(**BorderDetectParams(head_raise_pretrack=False).model_dump()).head_raise_pretrack is False
-    assert BorderDetectParams(head_raise_pretrack=True).model_dump()["head_raise_pretrack"] is True
+    P = BorderDetectParams
+    assert P().head_raise_pretrack is True
+    assert "head_raise_pretrack" not in P().model_dump()
+    assert P(head_raise_pretrack=False).model_dump()["head_raise_pretrack"] is False
+    assert params_hash(P(head_raise_pretrack=False)) != params_hash(P())
+    assert P(**P(head_raise_pretrack=False).model_dump()).head_raise_pretrack is False

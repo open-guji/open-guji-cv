@@ -527,10 +527,9 @@ class BorderDetectParams(BaseModel):
     def _drop_off_merge(self, handler, info):
         """缺省关时不进 dump：没开的书 `params_hash` 与加这个字段之前逐位相同。"""
         d = handler(self)
-        if isinstance(d, dict) and ("head_raise_pretrack" not in self.model_fields_set or not self.head_raise_pretrack):
-            # 缺省开（12-01）：没写键、写 false 的书指纹与加这个字段之前相同；写 false 的只在算指纹时去键，普通 dump 留着，重建参数不落回缺省开
-            if self.head_raise_pretrack or (info.context or {}).get("hash"):
-                d.pop("head_raise_pretrack", None)
+        if isinstance(d, dict) and self.head_raise_pretrack and "head_raise_pretrack" not in self.model_fields_set:
+            # 缺省开（12-01，#2403 口径）：没写键不进 dump；写 false 进 dump、指纹变
+            d.pop("head_raise_pretrack", None)
         if isinstance(d, dict) and not self.column_grid_pages:
             d.pop("column_grid_pages", None)
             d.pop("grid_col_pitch", None)
