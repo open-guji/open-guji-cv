@@ -160,3 +160,18 @@ def test_channel_audit_wenyi_listed_apart(tmp_path):
     ca = G.check(a, cases=str(cs))["channel_audit"]
     assert ca["wenyi"]["admit_n"] == 1 and ca["wenyi"]["admit_wrong"] == 0
     assert ca["vis_ruling"]["admit_n"] == 1 and "送审(未放行)" not in ca
+
+
+def test_u_miss_count_reported_not_gating(tmp_path, monkeypatch):
+    from open_guji_cv.feedback import rulings as R
+    a = tmp_path / "03"
+    _page(a, 1, [_rec("03:1:1:1", "甲"), _rec("03:1:1:2", "乙")])
+    _page(a, 2, [_rec("03:2:1:1", "丙")])
+    (tmp_path / "fb" / "uid").mkdir(parents=True)
+    (tmp_path / "fb" / "uid" / "03.jsonl").write_text(
+        json.dumps({"v": 1, "book": "03", "page": 1, "cells_sha": "s1", "map": {"03:1:1:1": 5, "03:1:1:2": 6}}) + "\n", encoding="utf-8")
+    monkeypatch.setattr(R, "page_cells_sha", lambda b, p, st: "s1")
+    r = G.check(a, uid_root=str(tmp_path / "fb"))
+    assert r["pass"] and (r["u_miss"]["pages"], r["u_miss"]["cells"], r["u_miss"]["total_cells"]) == (1, 1, 3)
+    assert r["u_miss"]["reasons"] == {"账里没有这页": 1}
+    assert "u_miss" not in G.check(a)

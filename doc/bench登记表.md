@@ -44,6 +44,7 @@
 | 3d 其他特征 | `cell_traits` | `read-3d-traits` | CV3 | `guji bench run read-3d-traits --book <书>`（只拿冻结字块图跑 `clustering.cell_traits.score_cell`，不要整页产物） | cv `eval/benches/read.py` | 待审卡人裁是字的格里有键 ≥0.5 的比例（`卡·误报率`）；殿本列端 border 检出／误报、cut 检出（参照口径） | 翻转清单变坏为 0 | 殿本 `char-segmentation/frame-end-crop`（677 块：干净／带框／切笔，人点）；三书 `char-candidates` 乙层人裁非字格（切坏→cut、插图／非字→blank）与是字的格当负例。**单格卡图只看图，cut、blank 量不出（检出 0），要整页产物或人标**，已列进「要用户标的」 | 殿本、史記、全唐文 | 本表下「第三步 L7 基线（11-28）」 |
 | 3 识字整册体检 | `glyph_match`、`cell_traits` | `read-3a-vol` `read-3d-vol` | CV3 | `guji bench run read-3a-vol｜read-3d-vol --book <书> --vol <册>`（heavy，整册冻结产物包、沙箱里只重跑这一步；建议 `--job`；`--arg max_pages=N` 冒烟） | cv `eval/benches/read_vol.py` | 3a：same 里与参校字不符的比例（`same·参校不符率`，疑似错上界）；3d：放行格里有键 ≥0.5 的比例（`放行格 亮格率`，误报上界） | 翻转清单变坏为 0（3a：新多出的 same≠参校字格；3d：新亮的格） | 无金标（体检）；参校字取产物包 `align_ref` 坐标对位字，放行取产物包 `seed_admit`；另报三档分布、与产物包现役 3a 一致率、3d 各键每万格与分位数 | 任何有产物包的书 | 本表下「识字整册体检基线（11-30）」 |
 | 3 识字实页端到端 | `glyph_match` | `read-3a-page` | CV3 | `guji bench run read-3a-page --book <书> --vol <测试册>`（heavy；冻结产物包切字、只重跑 3a；`--arg cut=rerun` 本机 cv 从切字重跑并带人定切分，`--arg lib=current` 不留出；`--arg pages=…` 冒烟） | cv `eval/benches/read_page.py`，折叠口径 `eval/char_fold.py` | 首位命中（`首位`，严格码位，只算 human＋agree 档、库内有的字） | 翻转清单变坏为 0（首位由对变错的格，键 `册:u<u>`） | dataset `char-segmentation/cut-bench/<短名>/chars.jsonl`（与 cut-2d 同页单；`hold` 档不计分）；缺省 `lib=heldout`＝库里删掉本册刻例；另报 same 覆盖／精度／错格、前五、库外误认 same、框数不对、按切线越界与库内例数分层、文意组折叠参考列 | 史記 42、全唐文 053（11-30）；其余册待补金标 | ai-team `domain/CV/CV3/Q9-实页识字bench-2026-11-30/第一期结果.md` |
+| 3 离线 `3-lib-selfcheck` 字形库自检 | `glyph_match`（用库的步；自检本身不是 Step） | `lib-selfcheck` | CV3 | `guji bench run lib-selfcheck --book <书>`（heavy；`--arg refs=<别的书 glyph.db,…>` 加跨书库参照，`--arg det=loo｜vote｜font｜combo`，`--arg seeds=0,1`） | cv `eval/benches/lib_selfcheck.py`、算法与注入 `clustering/lib_selfcheck.py` | `recall`：往库里注入四类已知错（邻格换标、形近字、异体码、半字图，各 0.4%，按本字例数分层），送审数＝注入数时查出的比例；另报各算法、按错类、按本字例数 | 无（先攒基线） | 无金标（注入集，按种子可复现） | 任何有字形库的书 | 本表下「字形库自检基线」 |
 | 3e 看图大模型 | `glyph_vis` | `read-3e-vis` | CV3 | `guji bench run read-3e-vis --book <书> [--arg vis_root=<feedback>/vis_glyph --arg models=…]`（3b bench 冻结册上按缺省参数算 3e 触发；**不问模型**，答案缺省读冻结的 `glyph-near/bench3b/vis3e/answers.jsonl`，本机缓存只补冻结里没有的格） | cv `eval/benches/read.py`（`scripts/eval_near.py --vis-rows`） | 触发格（每千格触发、按记号）；最小测试集 50 格的真字在候选里、答对率 | 翻转清单变坏为 0 | `glyph-near/bench3b` test 册里触发了的、有标签的格，按 id 取前 50（人裁优先，其次放行字 silver）；104 格答案已冻进分片 `vis3e/answers.jsonl`（11-28 问一遍，id／img_sha／prompt_sha／候选四样对上才认），改了触发或候选要重问的格报「待问」，离线问法 `llm_queue vis-export／vis-import` | 殿本、史記、全唐文（bench3b 里与缺省可问组相交的只有 men、yh、zy） | 同上 |
 | 识字收尾 | `glyph_analyzer` | `read-final` | CV3 | `guji bench run read-final --book <书>`（产线 `merge_cell` 汇总冻结的 3a＋现场 3c；p 那一路过 `scripts/eval_near.py --final-rows`） | cv `eval/benches/read.py` | 未定格（待审卡回放，金标人裁）前 1／3／10；收尾 p 的 ECE（整步口径与组内口径分报） | 翻转清单变坏为 0 | `char-candidates` 乙层（发卡时冻结的 3a 库前 5，无泄漏）＋甲层难格（只 3c）；ECE 用 `glyph-near/bench3b` test 册（silver 标签）。**正式校准表只有殿本宫官，史記、全唐文只有临时表（只排序展示、不放行），定向金标暂停，ECE 只能如实报临时表** | 殿本、史記、全唐文 | 同上 |
 | 4a 参照对位 | `align_ref` | `decide` | CV4 | `python -m open_guji_cv.eval.decide_bench.score` 子步指标（`run` 一键） | cv `eval/decide_bench/` | 错位格数 | 好列被换坏 | decide-bench/small、large（金标按原图框锚定）；**shiji-multi v1**（史記 02／03／18，2,453 格，按 u 锚＋页图 sha，含 GM4 u-only 436 人裁回归；dataset #193，11-30） | 殿本 vol01／vol02／vol04、史記 01–03、18、全唐文 004／005／008、脉经 01 | [4-定字/基线-2026-11-28.md](4-定字/基线-2026-11-28.md) |
@@ -118,4 +119,16 @@ cv `cv3/l7-read` 分支在云端会话直接调 `bench.execute` 跑（中心库�
 - **翻转清单**：`score --against <上次结果>` 出好转／变坏／其它；`run --params` 出 B 对 A 的翻转。变坏格数 0 才自合。
 - **干净环境**：`run` 要备好工作区（册配置、书仓 `code/`、模型、钉版字形库、原图），见 dataset `decide-bench/README.md`；`score`、`gate_bench` 只读产物目录。`tests/test_decide_bench_eval.py` 守脚本能起、cell-state 构建可重复。
 - **cell-state 分片**：`build_cell_state` 从 small 与 instances 已有人裁生成，不新增标注。
+
+## 字形库自检基线（lib-selfcheck，2026-11-30 CV3）
+
+注入四类各 0.4%（按本字例数分层），两粒种子取平均，送审数＝注入数时查出的比例。参照库＝另两本书加汉书；带字体模板。种子间极差约 1 个点。
+
+| 书 | 刻例 | 注入 | combo | loo | vote | font | 邻格换标 | 形近字 | 异体码 | 半字图 | 本字 1 例 | 2 例 | 3–9 例 | 10+ 例 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 史記 988g3f0wsu | 69,384 | 1,109 | 0.779 | 0.678 | 0.656 | 0.766 | 1.000 | 0.726 | 0.421 | 0.969 | 0.784 | 0.587 | 0.713 | 0.862 |
+| 全唐文 995ejelvk0 | 76,223 | 1,216 | 0.803 | 0.721 | 0.703 | 0.752 | 1.000 | 0.684 | 0.543 | 0.984 | 0.815 | 0.664 | 0.762 | 0.850 |
+| 殿本 siku-zongmu | 51,753 | 829 | 0.726 | 0.630 | 0.581 | 0.684 | 0.990 | 0.614 | 0.391 | 0.906 | 0.657 | 0.450 | 0.748 | 0.859 |
+
+库是 11-28 拉的各书现行库（未钉 g 版）；殿本本机副本是册改名前的。向量第一次要现嵌（每库约 13 分钟），之后读缓存，三分钟一本。
 
