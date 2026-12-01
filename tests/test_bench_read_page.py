@@ -65,13 +65,20 @@ def test_hold_out_and_plan(tmp_path):
     c.execute("create table instances(instance_id text, label text)")
     c.execute("create table derived(instance_id text, x int)")
     c.execute("create table other(k text)")
-    c.executemany("insert into instances values(?,?)", [("v2:42:1:1:1", "甲"), ("v2:42:1:1:2", "乙"), ("v2:05:1:1:1", "甲")])
+    c.executemany("insert into instances values(?,?)", [("v2:42:1:1:1", "甲"), ("v2:42:1:1:2", "乙"), ("v2:05:1:1:1", "甲"),
+                                                         ("vol01:3:1:1", "丙"), ("v1:01:3:1:2", "丙"), ("01:3:1:3", "丙"),
+                                                         ("988x:v2:01:3:1:1", "丙"), ("v2:011:1:1:1", "丙")])
     c.execute("insert into derived values('v2:42:1:1:1', 1)")
     c.commit()
     c.close()
     assert P.hold_out(db, "42") == 2
     c = sqlite3.connect(db)
-    assert c.execute("select count(*) from instances").fetchone()[0] == 1 and c.execute("select count(*) from derived").fetchone()[0] == 0
+    assert c.execute("select count(*) from instances").fetchone()[0] == 6 and c.execute("select count(*) from derived").fetchone()[0] == 0
+    c.close()
+    # 裸键、v1 键、册旧名都删；借来的（<书 id>:v2:…）和别册（011）不动
+    assert P.hold_out(db, "01", ("vol01",)) == 3
+    c = sqlite3.connect(db)
+    assert sorted(r[0] for r in c.execute("select instance_id from instances")) == ["988x:v2:01:3:1:1", "v2:011:1:1:1", "v2:05:1:1:1"]
     c.close()
     g = tmp_path / "gold"
     g.mkdir()

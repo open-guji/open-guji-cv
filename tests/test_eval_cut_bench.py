@@ -494,3 +494,14 @@ def test_perturb_compare_and_summarize(tmp_path):
     h = P.summarize({"v1": r, "v1@hold": r})                                   # 带记账的臂另算，不进 keep
     assert (h["worse"], h["keep"], h["worse_hold"], h["keep_hold"], h["moved_hold"]) == (1, round(2 / 3, 4), 1, round(2 / 3, 4), 2)
     assert P.parse_arm("hs2@hold") == ("hs", 2)
+
+
+def test_is_lost_flags_column_with_half_bad_cells_or_many_splits():
+    """整列跟丢（lost_cols）：劈字或错切格 ≥ 一半，或劈字 ≥ 10；一两格错、整列少一格都不算。"""
+    from open_guji_cv.eval.cut_bench import is_lost
+    assert not is_lost(22, 22, 0) and not is_lost(22, 20, 2) and not is_lost(22, 12, 3)   # 好列、错两格、错 10 格
+    assert is_lost(22, 11, 0)            # 错切格 ≥ 一半
+    assert is_lost(22, 22, 11)           # 劈字 ≥ 一半
+    assert is_lost(40, 40, 10)           # 劈字 ≥ 10（不到一半也算）
+    assert not is_lost(40, 40, 9)
+    assert not is_lost(0, 0, 0)          # 没有金标格

@@ -1,6 +1,11 @@
 """字组书级刻形近邻判法训练与按册留出（`groups.book_knn`）→ `config/groups/book_knn/<组>.json`。
 
     python research/char_groups/book_knn_train.py <组 id> <cells.json> <字块目录> <输出.json> [--exclude id,id]
+        [--testset <dataset>/splits/testset.yaml --book <书id>] [--exclude-human]
+
+- **按册留出建库**（CV0 2026-12-01）：`--testset … --book …` 把清单里这本书 test 册、test 页的格（刻例与背景）扣掉；`--exclude-human`
+  扣人裁放行格（cells.json 里 `provenance == "human"` 或 `channel == "human"`）。库文件写 `source` 段（见 `lib_source.py`）。
+  评测用的库两个都要带；没有 `source` 段、或没扣人裁的库在 `read-3b-near` 里只当护栏。
 
 - `cells.json`：[{id, vol, admit, char, ref}]，已放行且 char 是组员的格当刻例（放行字当标签，方法论 2.7）；
   `ref` 是整理本对位字（align_ref 的 align_char，B 档要用）；看图确认放错的格用 --exclude 去掉。
@@ -20,6 +25,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from open_guji_cv.groups import book_knn, rr_shape  # noqa: E402
 from open_guji_cv.groups.registry import FLOW_GROUPS  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lib_source  # noqa: E402
 
 PCA_K = 60
 
@@ -38,6 +45,9 @@ def main():
     ap.add_argument("group"); ap.add_argument("cells"); ap.add_argument("patches"); ap.add_argument("out")
     ap.add_argument("--exclude", default="")
     ap.add_argument("--bg", default="", help="背景刻例 cells.json（本书随机已放行格＋易混组外字；组员字自动剔除）")
+    ap.add_argument("--testset", default="", help="open-guji-dataset splits/testset.yaml：这本书 test 册、页的格不进库")
+    ap.add_argument("--book", default="", help="书 id（配 --testset）")
+    ap.add_argument("--exclude-human", action="store_true", help="不收人裁放行格（provenance／channel 为 human）")
     ap.add_argument("--min-n", type=int, default=5)
     ap.add_argument("--k", type=int, default=7)
     ap.add_argument("--votes-min", type=int, default=6)
@@ -48,13 +58,25 @@ def main():
     import cv2
     members = FLOW_GROUPS[a.group].members
     ex = set(filter(None, a.exclude.split(",")))
+    ts = lib_source.load_testset(a.testset) if a.testset else None
+    if ts is not None and not a.book:
+        raise SystemExit("--testset 要同时给 --book <书id>")
+
+    def usable(c: dict) -> bool:
+        return not (a.exclude_human and "human" in (c.get("provenance"), c.get("channel")))
+
     cells = [c for c in json.load(open(a.cells, encoding="utf-8"))
-             if c["admit"] and c["char"] in members and c["id"] not in ex]
+             if c["admit"] and c["char"] in members and c["id"] not in ex and usable(c)]
+    n_all = len(cells)
+    cells = [c for c, k in zip(cells, lib_source.keep_mask([c["id"] for c in cells], ts, a.book)) if k]
+    n_drop = n_all - len(cells)
     n = Counter(c["char"] for c in cells)
     cells = [c for c in cells if n[c["char"]] >= a.min_n]
     if a.bg:
-        cells += [{**c, "char": book_knn.BACKGROUND, "bg_char": c["char"], "ref": None}
-                  for c in json.load(open(a.bg, encoding="utf-8")) if c["char"] not in members]
+        bg = [c for c in json.load(open(a.bg, encoding="utf-8")) if c["char"] not in members and usable(c)]
+        kb = lib_source.keep_mask([c["id"] for c in bg], ts, a.book)
+        n_drop += len(bg) - sum(kb)
+        cells += [{**c, "char": book_knn.BACKGROUND, "bg_char": c["char"], "ref": None} for c, k in zip(bg, kb) if k]
     F, keep = [], []
     for c in cells:
         g = cv2.imread(str(Path(a.patches) / (c["id"].replace(":", "_") + ".png")), cv2.IMREAD_GRAYSCALE)
@@ -90,6 +112,8 @@ def main():
     m.update(guard=guard, note=f"{a.group} 刻例 {len(F)}（{dict(Counter(lab.tolist()).most_common(12))}…）；{msg}")
     m = {k: (v.round(4).tolist() if isinstance(v, np.ndarray) and v.dtype.kind == "f" else
              v.tolist() if isinstance(v, np.ndarray) else v) for k, v in m.items()}
+    m["source"] = lib_source.source_block([c["id"] for c in keep], book=a.book, ts=ts, n_dropped=n_drop,
+                                          human=a.exclude_human, script="research/char_groups/book_knn_train.py")
     Path(a.out).write_text(json.dumps(m, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("写", a.out, f"{Path(a.out).stat().st_size / 1e6:.1f} MB")
 

@@ -146,3 +146,14 @@ def test_seed_admit_simp_hanzi_only_when_flag_on():
     assert params_hash(SeedAdmitParams(**on.model_dump())) == params_hash(on)
     # 没开：手填了也不进指纹
     assert params_hash(SeedAdmitParams(simp_hanzi="simp-000000000000")) == params_hash(off)
+
+
+def test_follow_ref_skip_simplified_itself_changes_params_hash():
+    """开关本身进指纹（书级写 true 会让 seed_admit 判过期，这是对的）；`simp_hanzi` 只管库那一片偏离接入版基线。
+    GM2 核对说的「开着开关时前后指纹不变」是**新旧代码**之间不变，不是开关开／关之间。"""
+    from open_guji_cv.core.engine import params_hash
+    from open_guji_cv.steps.seed_admit import SeedAdmitParams
+    off = SeedAdmitParams()
+    on = SeedAdmitParams(follow_ref_skip_simplified=True)
+    assert params_hash(on) != params_hash(off)
+    assert on.model_dump()["follow_ref_skip_simplified"] is True and "simp_hanzi" not in on.model_dump()

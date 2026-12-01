@@ -193,8 +193,10 @@ def compute(a, log=print) -> dict:
     parts = set(a.part.split(","))
     nonchar = collections.Counter((r["layer"], r["expected"]["status"]) for r in rows if r["expected"]["status"] != "char")
     nocrop = sum(1 for r in rows if not r.get("crop"))          # 金标有、图没裁到的格（旧切分的人裁没带 bbox）：不量，只报个数
+    # 疑与模型训练例是同一个物理字的格（dataset 打标 `stratum.train_overlap`，殿本甲层 57 格对 r5；CV0 2026-12-01）：不计分，只报个数
+    n_overlap = sum(1 for r in rows if r["expected"]["status"] == "char" and r["stratum"].get("train_overlap"))
     rows = [r for r in rows if r["expected"]["status"] == "char" and r["expected"].get("char")
-            and not r["stratum"].get("selfcheck_flag") and r.get("crop")]
+            and not r["stratum"].get("selfcheck_flag") and not r["stratum"].get("train_overlap") and r.get("crop")]
     img = Image(root)
     S = img.sims(rows)
     lm = None if a.no_mlm or not ({"4b", "card"} & parts) else LM()
@@ -281,6 +283,8 @@ def compute(a, log=print) -> dict:
         if i % 1000 == 0:
             log(f"  {i}/{len(rows)} {time.time() - t0:.0f}s")
     nonchar[("-", "无图未量")] = nocrop
+    if n_overlap:
+        nonchar[("-", "剔训练重叠")] = n_overlap
     return {"per": per, "rows": rows, "nonchar": nonchar, "img": img, "lm": lm, "parts": parts, "t0": t0}
 
 

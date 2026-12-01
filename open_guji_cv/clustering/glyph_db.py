@@ -1137,6 +1137,9 @@ def rebuild_from_store(store_dir: str | Path, db_path: str | Path,
 
     ``jobs``（2026-10-20，GUJI-647）：派生表示（解码 → 归一 → 骨架 → HOG）是每例图的纯函数，多进程先算好、
     主进程按原顺序写库，库内容与单进程逐位相同。殿本 1.85 万例单进程约 4 分钟，是新容器冷启动的一大块。
+
+    **悬空范本不装**（2026-12-01）：本书真源 ``exemplars.jsonl`` 里同 id 没有实例装进来的行跳过，
+    条数记在返回值 ``dangling_exemplars``（没有时不带这个键）。没有悬空行的真源，建出的库与以前逐字节相同。
     """
     store = Path(store_dir)
     db_file = Path(db_path)
@@ -1225,6 +1228,13 @@ def rebuild_from_store(store_dir: str | Path, db_path: str | Path,
                 (r["edition_tag"], r["char"])).fetchone()
             if row is None:
                 continue
+            if not borrowed and not cur.execute("SELECT 1 FROM instances WHERE instance_id=?",
+                                                (r["instance_id"],)).fetchone():
+                # 悬空范本（2026-12-01，闸 b）：真源 exemplars.jsonl 里有行、同 id 的实例没装进来（实例行或字块图没了）。
+                # 匹配器取不到图，留着没用；装进库再 export_store 导出、推回中心库，会把已删的范本行复活
+                # （殿本 vol04 63 行就是这样被反复推回的）。不装，数进返回值 ``dangling_exemplars``。
+                n_dangling[0] += 1
+                continue
             cur.execute("INSERT OR REPLACE INTO exemplars VALUES (?,?,?,?)",
                         (row[0], r["instance_id"], r["role"], r["added_at"]))
             n_ex += 1
@@ -1270,6 +1280,7 @@ def rebuild_from_store(store_dir: str | Path, db_path: str | Path,
                             (k, json.dumps(v, ensure_ascii=False)))
         return n_inst, n_der, n_ex
 
+    n_dangling = [0]
     n_inst, n_der, n_ex = load(store, borrowed=False)
     own_ids = _self_ids(store, db, self_ids)
     n_borrowed = 0
@@ -1285,6 +1296,8 @@ def rebuild_from_store(store_dir: str | Path, db_path: str | Path,
            "exemplars": n_ex, **stats}
     if extra_stores:
         out["borrowed_instances"] = n_borrowed
+    if n_dangling[0]:
+        out["dangling_exemplars"] = n_dangling[0]
     return out
 
 

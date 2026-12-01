@@ -349,7 +349,9 @@ def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
     只看有结论的结果（ok／regressed），三条任一不过 → failed（护栏按不过算），原因进 `reason`、明细进 `trust`：
     1. 主指标没出数（None），且登记表没写 `primary_none_ok`；
     2. 一个样本都没有（n＝0）且主指标没数；
-    3. 缺样本率 > `max_missing`（缺页、缺产物、金标对不上产物）。"""
+    3. 缺样本率 > `max_missing`（缺页、缺产物、金标对不上产物）；
+    4. 人裁泄漏 `metrics.human_leak` > 0（CV0 2026-12-01）：被评产物里有格走了人裁来源（admit:human、vis_ruling
+       读到人判裁定等）又在金标里，拿人裁评人裁，精度虚高。报不报由各 bench 定，没报不拦。"""
     if r.status not in ("ok", "regressed"):
         return r
     bad = []
@@ -363,6 +365,9 @@ def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
         r.metrics.setdefault("missing_rate", mr)
         if spec.max_missing is not None and mr > spec.max_missing:
             bad.append(f"缺样本率 {mr:.2%} > {spec.max_missing:.0%}")
+    hl = r.metrics.get("human_leak")
+    if isinstance(hl, (int, float)) and hl > 0:
+        bad.append(f"人裁泄漏 {hl} 格（被评产物走了人裁又在金标里）")
     r.trust = {"ok": not bad, "missing_rate": mr, "max_missing": spec.max_missing, "why": bad}
     if bad:
         was = f"（原 {r.status}{'：' + r.reason if r.reason else ''}）" if (r.status != "ok" or r.reason) else ""
@@ -370,6 +375,48 @@ def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
         r.status = "failed"
     return r
 
+
+def frozen_config_drift(ctx: "BenchCtx") -> dict[str, list[str]]:
+    """冻结包打包时 vs 现在，这本书**书层显式写的参数**有没有变（CV0 2026-12-01）：{册: [变了的步…]}。
+
+    冻结包是从当时的生产产物打的；之后书层改了上游参数（汉书 12-01 书层写 `vline_track: false`，冻结的
+    after-layout 仍是开着的版面），下游 bench 量的就不是这本书的现状。只看书层（含本次 `--params`）显式写出的键
+    （`ctx.real_kv`），逐字段比冻结包索引 `sources.<册>.param_parts` 里打包时的字段短哈希：cv 缺省变了不算
+    （v0.10.12 首版比整份 params_hash，缺省进 dump 的改动让 76 张单全报，太宽）。打包时没记 param_parts 的旧包不报。
+    只记不判 failed，进 `env.frozen_config_drift`，护栏总表归「书层换钉·需重冻」。取不到的步跳过。"""
+    fz = ctx.res.get("frozen")
+    if not fz or _books_dir(ctx.res) is None or not Path(fz).is_dir():
+        return {}
+    from ..core.engine import param_parts
+    from ..core.step import STEPS
+    from .frozen_pack import load_indexes
+    out: dict[str, list[str]] = {}
+    for idx in load_indexes(fz):
+        for v, src in sorted((idx.get("sources") or {}).items()):
+            old_all = (src or {}).get("param_parts") or {}
+            for step, old in sorted(old_all.items()):
+                if step not in STEPS:
+                    continue
+                spec = STEPS[step].spec
+                try:
+                    kv = ctx.real_kv(step, v)
+                    now = param_parts(ctx.real_params(step, v), spec.soft_params, spec.path_params)
+                    dflt = param_parts(spec.params(), spec.soft_params, spec.path_params)
+                except Exception:                    # noqa: BLE001 — 取不到就不报，不拦 bench
+                    continue
+                changed = False
+                for k in kv:
+                    if k not in now:
+                        continue
+                    if k in old:
+                        changed = now[k] not in old[k]
+                    else:                            # 打包时该字段没进 dump（缺省关不进 dump 的开关）：现在写成非缺省才算变
+                        changed = now[k] != dflt.get(k)
+                    if changed:
+                        break
+                if changed and step not in out.get(v, []):
+                    out.setdefault(v, []).append(step)
+    return out
 
 def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> BenchResult:
     """跑一次：run → score → 对照 → 护栏。缺资源由调用方先判（manager），这里只兜异常不兜假通过。"""
@@ -388,6 +435,10 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
     pred = spec.run(ctx)
     r = spec.score(ctx, pred)
     r.env = {**ctx.env, **r.env}
+    if "config" in spec.needs:
+        drift = frozen_config_drift(ctx)
+        if drift:
+            r.env["frozen_config_drift"] = drift
     r.n = r.n or len(r.items)
     # 从按步冻结包起跑、包里缺上游产物而跳过的页（bench 的 run 记进 ctx.env["skipped_pages"]＝{册: [页…]}）：
     # 不计分、不记 0、不记通过，只在这里报数，manager 护栏总表「有跳过页」一节读 metrics.skipped_pages

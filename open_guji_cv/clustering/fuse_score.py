@@ -15,7 +15,7 @@
      "w": {特征名: 权重},              # 候选项，特征名见 `CAND_FEATS`
      "w_other": {特征名: 权重},        # 「其他」项，特征名见 `OTHER_FEATS`
      "other_shift": 0.0,              # 库外先验平移：加在「其他」项的分上（换一本书的首见字率只改它，不用重拟）
-     "calib": {"x": […], "y": […]},   # 可选：首位 p 的保序校准（分段线性，x 升序）；其余项按比例缩放，和仍为 1
+     "calib": {"x": […], "y": […]},   # 可选：首位 p 的保序校准（分段线性，x 升序）；其余项按比例缩放、不越过首位（校准不改首位字），和仍为 1
      "labels": {…}}                   # 拟合用的标签快照（册、包或中心库 rev、cv 版本），只记录不参与计算
 
 ## 适用范围（写给读 `fuse` 的人）
@@ -187,6 +187,7 @@ def score(candidates, agree: dict | None, table: FuseTable, is_variant=None) -> 
         rest = 1.0 - old
         scale = (1.0 - new) / rest if rest > 1e-12 else 0.0
         for k, it in enumerate(merged):
-            it[1] = new if k == i else it[1] * scale
+            # 其余候选放大后不许越过首位（低分段首位往下压时会换首位字）；削掉的部分落到 p_other
+            it[1] = new if k == i else min(it[1] * scale, max(0.0, new - 1e-6))
     p = {c: round(v, 6) for c, v in merged}
     return {"p": p, "p_other": round(max(0.0, 1.0 - sum(p.values())), 6), "src": table.src}
