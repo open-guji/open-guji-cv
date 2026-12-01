@@ -948,9 +948,9 @@ def _alt_same_ink_cells(main_cells, alt_cells) -> bool:
 
 
 #: `cut_repair: true` 展开的切点修整串（史記 k24–k26 书配置原值；脉经同值）：零墨缝护栏 → 零墨折线 → 换线不劈新字 →
-#: 整行白 → 按连通块归属画线。见各参数注。
+#: 整行白 → 按连通块归属画线 → 折线贴块（`cut_blob_settle`，2026-12-01 并入，CV0 同意缺省开）。见各参数注。
 CUT_REPAIR = {"cut_gap_guard": 0.08, "cut_free_seam": 0.35, "cut_gap_keep_glyph": True,
-              "cut_white_row": 0.35, "cut_glyph_line": 0.35}
+              "cut_white_row": 0.35, "cut_glyph_line": 0.35, "cut_blob_settle": 0.35}
 
 
 class StraddleMergeParams(BaseModel):
