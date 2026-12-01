@@ -159,7 +159,7 @@ class GlyphNearParams(BaseModel):
 
 GUARD_GROUP = "_guard"
 """保留伪组 id：`trigger: guard` 的方法（near_knn）挂在它上面，不对应登记表里的组（`expand_refs` 遇到带 `ref` 的报错）。"""
-GUARD_KINDS = ("conflict", "never_match")
+GUARD_KINDS = ("conflict", "never_match", "open_set")
 
 
 def _near_form_chars() -> frozenset:
