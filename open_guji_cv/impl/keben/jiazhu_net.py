@@ -69,6 +69,18 @@ def cell_patch(gcol: np.ndarray, y0: float, y1: float) -> np.ndarray | None:
     return cv2.resize(win, (PW, PH), interpolation=cv2.INTER_AREA)
 
 
+def to_ink(patches: np.ndarray) -> np.ndarray:
+    """uint8 灰度图块 [B, PH, PW] → 墨量 float32（0 白、1 墨），逐块按自身的底色与墨色拉伸。
+
+    训练样本从原图裁（灰底、墨不全黑），管线里的列图是清洗过的（白底、黑墨）；不拉伸的话同一个字两边判得不一样
+    （2026-12-01 脉经 1 册：左右结构大字在管线里被判成並排两小字）。底色取 90 分位、墨色取 2 分位；对比太小的块（空格）不放大。"""
+    x = patches.reshape(len(patches), -1).astype(np.float32)
+    hi = np.percentile(x, 90, axis=1, keepdims=True)
+    lo = np.percentile(x, 2, axis=1, keepdims=True)
+    ink = np.clip((hi - x) / np.maximum(hi - lo, 60.0), 0.0, 1.0)      # 从底色往下量：空格全 0
+    return ink.reshape(patches.shape)
+
+
 def classify(name: str, gcol: np.ndarray, spans: dict[int, tuple[float, float]]) -> dict[int, np.ndarray]:
     """`spans`＝{格号: (y0, y1)} → {格号: [p大字, p並排两小字, p只有右半]}；量不了的格不在返回里。"""
     import torch
@@ -82,7 +94,7 @@ def classify(name: str, gcol: np.ndarray, spans: dict[int, tuple[float, float]])
             xs.append(p)
     if not keys:
         return {}
-    x = torch.from_numpy(1.0 - np.stack(xs).astype(np.float32) / 255.0).unsqueeze(1)
+    x = torch.from_numpy(to_ink(np.stack(xs))).unsqueeze(1)
     with torch.no_grad():
         pr = torch.softmax(load(name)(x), 1).numpy()
     return {k: pr[i] for i, k in enumerate(keys)}

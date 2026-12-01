@@ -164,7 +164,12 @@ def augment(x):
     th[:, 1, 2] = 0.20 * (torch.rand(B) - 0.5)
     out = F.grid_sample(x, F.affine_grid(th, x.shape, align_corners=False), align_corners=False)
     g = 0.7 + 0.6 * torch.rand(B, 1, 1, 1)
-    return out.clamp(0, 1) ** g
+    out = out.clamp(0, 1) ** g
+    # 一半样本模拟清洗过的列图：墨量过一条陡的 S 曲线（白底、黑墨）
+    kk = torch.empty(len(out), 1, 1, 1).uniform_(4.0, 14.0)
+    tt = torch.empty(len(out), 1, 1, 1).uniform_(0.3, 0.6)
+    sharp = torch.sigmoid((out - tt) * kk)
+    return torch.where(torch.rand(len(out), 1, 1, 1) < 0.5, sharp, out)
 
 
 def predict(m, X, bs=1024):
@@ -173,7 +178,7 @@ def predict(m, X, bs=1024):
     out = []
     with torch.no_grad():
         for i in range(0, len(X), bs):
-            x = (1 - torch.from_numpy(X[i:i + bs]).float() / 255.0).unsqueeze(1)
+            x = torch.from_numpy(JN.to_ink(X[i:i + bs])).unsqueeze(1)
             out.append(torch.softmax(m(x), 1).numpy())
     return np.concatenate(out)
 
@@ -209,7 +214,7 @@ def cmd_train(a) -> None:
         tot = 0.0
         for i in range(0, len(tr), 128):
             b = tr[i:i + 128]
-            x = augment((1 - Xt[torch.as_tensor(b)].float() / 255.0).unsqueeze(1))
+            x = augment(torch.from_numpy(JN.to_ink(X[np.asarray(b)])).unsqueeze(1))
             opt.zero_grad(); loss = lossf(m(x), torch.as_tensor(Y[b])); loss.backward(); opt.step(); sched.step()
             tot += float(loss) * len(b)
         msg = f"轮 {ep} loss {tot / len(tr):.4f}"
