@@ -2,6 +2,7 @@
 
 给已出 v0.1、按规矩不重跑的册，和定阈值、挑人审样本用（CV2 2026-11-30）：读本机已有的 `cell_shrink` 产物（`char_index` 紧框）
 与原图，一页一批过字框质量模型，每格四个分 foreign／trunc／merge／split。缺省只写四个分里最大 ≥ `--min` 的格；
+人钉的格（row_segment 里整列人定框或带 manual 旗）不打分（`manual`＝1、分数 0）；
 `--cols` 另写一张列级表（每列：过 `--flag` 的格数、最大分、分数和）。
 
 用法::
@@ -21,7 +22,7 @@ import sys
 import time
 from pathlib import Path
 
-FIELDS = ("book", "page", "col", "slot", "sub", "id", "foreign", "trunc", "merge", "split", "max", "bbox_page")
+FIELDS = ("book", "page", "col", "slot", "sub", "id", "manual", "foreign", "trunc", "merge", "split", "max", "bbox_page")
 COL_FIELDS = ("book", "page", "col", "n_cells", "n_flag", "col_score", "max", "sum")
 
 
@@ -32,25 +33,42 @@ def _layer(path: Path, key: str) -> dict | None:
     return d.get(key, d) if isinstance(d, dict) else None
 
 
-def scan_page(net: str, gray, char_index: dict, periods: dict, calib: dict | None = None) -> list[dict]:
-    """一页 → 每个字格一行（不筛）。`char_index` 是 json 字典（PageChars 口径）。给了列级判官系数表时每行带本列的 `col_score`。"""
+def manual_keys(row_segment: dict) -> set[tuple]:
+    """人钉的格（同 `cut_gate.manual_cell_keys`，读 json 字典）：整列人定框记 (col, None, None)，单格带 manual 旗记 (col, slot, sub)。"""
+    out: set[tuple] = set()
+    for cc in row_segment.get("columns") or []:
+        if "manual_cells" in (cc.get("flags") or []):
+            out.add((cc["col"], None, None))
+        for c in cc.get("cells") or []:
+            if "manual" in (c.get("flags") or []):
+                out.add((cc["col"], c.get("slot"), c.get("sub") or None))
+    return out
+
+
+def scan_page(net: str, gray, char_index: dict, periods: dict, calib: dict | None = None,
+              pinned: set[tuple] | None = None) -> list[dict]:
+    """一页 → 每个字格一行（不筛）。`char_index` 是 json 字典（PageChars 口径）。给了列级判官系数表时每行带本列的 `col_score`。
+    `pinned`（`manual_keys`）里的人钉格不进模型，分数记 0，行里 `manual`＝1。"""
     from open_guji_cv.gates import cell_quality as cq
     from open_guji_cv.gates.cell_foreign import to_tl
     W = gray.shape[1]
     cols, metas = [], []
     for col in char_index.get("columns") or []:
         chs = [c for c in col.get("chars") or [] if c.get("cell_type") == "char" and c.get("bbox_page")]
+        pinned = pinned or set()
         cols.append({"boxes": [to_tl(c["bbox_page"], W) for c in chs], "subs": [bool(c.get("sub")) for c in chs],
-                     "period": periods.get(col["col"])})
+                     "period": periods.get(col["col"]),
+                     "skip": [(col["col"], None, None) in pinned or (col["col"], c.get("slot"), c.get("sub") or None) in pinned
+                              for c in chs]})
         metas.append((col["col"], chs))
     out = []
     if calib is not None:
         scores, wrong = cq.score_page(net, gray, cols, calib=calib)
     else:
         scores, wrong = cq.score_page(net, gray, cols), [None] * len(cols)
-    for (cno, chs), sc, pw in zip(metas, scores, wrong):
-        for c, s in zip(chs, sc):
-            out.append({"col": cno, "slot": c["slot"], "sub": c.get("sub") or "", "id": c.get("id") or "",
+    for (cno, chs), cc, sc, pw in zip(metas, cols, scores, wrong):
+        for c, s, sk in zip(chs, sc, cc["skip"]):
+            out.append({"col": cno, "slot": c["slot"], "sub": c.get("sub") or "", "id": c.get("id") or "", "manual": int(sk),
                         "col_score": "" if pw is None else round(1.0 - pw, 3),
                         **{h: round(float(v), 3) for h, v in zip(cq.HEADS, s)}, "max": round(float(s.max()), 3),
                         "bbox_page": json.dumps([round(float(v), 1) for v in c["bbox_page"]])})
@@ -68,7 +86,7 @@ def main(argv=None) -> int:
     ap.add_argument("--cols", default=None, help="另写列级表")
     ap.add_argument("--min", type=float, default=0.3, help="只写最大分 ≥ 它的格（0＝全写）")
     ap.add_argument("--flag", type=float, default=0.5, help="列级表里算「过旗」的门槛（同 cut_gate.quality_flag_min）")
-    ap.add_argument("--calib", default="keben", help="列级判官系数表名（同 cut_gate.quality_calib；空或没有这份表＝不出 col_score）")
+    ap.add_argument("--calib", default="", help="列级判官系数表名（同 cut_gate.quality_calib；缺省空＝不出 col_score。随 #2307 带的 keben 表标定有泄漏，不要用）")
     ap.add_argument("--col-flag", type=float, default=0.15, help="列级旗：切错概率 ≥ 它（同 cut_gate.quality_col_flag）")
     a = ap.parse_args(argv)
     os.environ.setdefault("GUJI_WORKSPACE", a.workspace)
@@ -117,7 +135,7 @@ def main(argv=None) -> int:
             periods = {c["col"]: c.get("period") for c in rs.get("columns") or []}
             by_col: dict[int, list[float]] = {}
             col_score: dict[int, object] = {}
-            for r in scan_page(a.net, gray, ci, periods, calib):
+            for r in scan_page(a.net, gray, ci, periods, calib, manual_keys(rs)):
                 n_cell += 1
                 by_col.setdefault(r["col"], []).append(r["max"])
                 col_score[r["col"]] = r["col_score"]
