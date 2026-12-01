@@ -135,6 +135,40 @@ def _layout_cuts(lay: dict, col_h: int, n_raised: int) -> "list[float] | None":
     return ys
 
 
+def _alt_row_follow(row: dict, col_h: int, border_bottom: "float | None") -> "dict | None":
+    """备选表行（`alt_cuts`，行里 `cuts` 或 `cells` 的 y 都是列图坐标）对上本列列图，必要时跟着版框平移。
+
+    旧规矩：列图高与表里 `col_h` 差不超过 `LAYOUT_CUTS_H_TOL` 才套，否则整列不套。上游改了上框（脉经第 2 册 `top_snap_bar`：
+    把第一格字顶的横墨带当成上框的错判改正，上框上移 20–60px、列窗变高）后，列图只在顶端多出一截，字相对下框的位置没动，
+    可高度一变整册备选表就大面积失效。
+    表行若带 `border_bottom`（出表时本列下版框在列图里的 y，`yolo_alt_cells.py`／`yolo_alt_cuts.py` 新出的表自带，
+    `scripts/alt_table_anchor.py` 给老表补），就按下框比：下框到列图底边的距离没变（差 ≤ TOL）才认「只是顶端变了」，
+    所有 y 平移两次下框 y 之差（＝列图增高量）；下框这头也变了就不套（同旧规矩）。没带锚点的行行为与加这条之前逐位相同。
+    返回 `{"dy": 平移量, "row": 平移后的行（y 与 col_h 已换成本列的）}`；对不上返回 None。"""
+    h0 = int(row.get("col_h") or -99)
+    bb0 = row.get("border_bottom")
+    if bb0 is None or border_bottom is None:
+        return {"dy": 0.0, "row": row} if abs(h0 - int(col_h)) <= LAYOUT_CUTS_H_TOL else None
+    if abs((col_h - float(border_bottom)) - (h0 - float(bb0))) > LAYOUT_CUTS_H_TOL:
+        return None
+    dy = round(float(border_bottom) - float(bb0), 1)
+    if dy == 0.0 and h0 == int(col_h):
+        return {"dy": 0.0, "row": row}
+    out = {**row, "col_h": int(col_h), "border_bottom": float(border_bottom)}
+    if row.get("cells"):
+        out["cells"] = [{**c, "y0": round(float(c["y0"]) + dy, 1), "y1": round(float(c["y1"]) + dy, 1)}
+                        for c in row["cells"]]
+    cuts = row.get("cuts")
+    if isinstance(cuts, (list, tuple)) and len(cuts) >= 2:
+        ys = [float(y) + dy for y in cuts]
+        if float(cuts[0]) == 0.0:
+            ys[0] = 0.0
+        if float(cuts[-1]) == float(h0):
+            ys[-1] = float(col_h)
+        out["cuts"] = ys
+    return {"dy": dy, "row": out}
+
+
 _FP_CACHE: dict[tuple, str] = {}
 
 
@@ -2426,6 +2460,13 @@ class RowSegmentStep(Step):
                     if not _alt_same_ink_cells(out[-1].cells, cn.cells):
                         alt_out.append(cn)
             row_ac = alt_cuts_tab.get((page, gc.col)) if alt_cuts_tab else None
+            ac_dy = 0.0
+            if row_ac is not None and not human_col and r is not None and lay_cuts is None:
+                fol = _alt_row_follow(row_ac, img.shape[0], gc.border_bottom)
+                if fol is None:
+                    row_ac = row_ac if not row_ac.get("cells") else None  # 有 cells 的行高度对不上：不套；cuts 行交给下面 _layout_cuts 去拒
+                else:
+                    row_ac, ac_dy = fol["row"], fol["dy"]
             if (row_ac is not None and row_ac.get("cells") and not human_col and r is not None and lay_cuts is None
                     and abs(int(row_ac.get("col_h") or -99) - img.shape[0]) <= LAYOUT_CUTS_H_TOL
                     and (p.alt_cells_first or all(a_.col != gc.col for a_ in alt_out))):
@@ -2433,7 +2474,8 @@ class RowSegmentStep(Step):
                 one = PageCells(page=page, period=gate.period, ref_w=gate.ref_w, columns=[out[-1]])
                 cc_ = _apply_manual_cells(one, {gc.col: row_ac["cells"]}, gate, wins).columns[0]
                 if cc_ is not out[-1] and not _alt_same_ink_cells(out[-1].cells, cc_.cells):
-                    cc_ = cc_.model_copy(update={"flags": [*cc_.flags, ALT_CELLS_FLAG]})
+                    cc_ = cc_.model_copy(update={"flags": [*cc_.flags, ALT_CELLS_FLAG,
+                                                           *([f"alt_follow：备选表按版框平移 {ac_dy:+g}px"] if ac_dy else [])]})
                     alt_out = [a_ for a_ in alt_out if a_.col != gc.col] + [cc_]
             elif (row_ac is not None and not row_ac.get("cells") and not human_col and r is not None and lay_cuts is None
                     and all(a_.col != gc.col for a_ in alt_out)):
@@ -2442,7 +2484,9 @@ class RowSegmentStep(Step):
                     n_ac = len(ac) - 1 - n_raised_col
                     ry = _seg(n_ac, bounds=ac, final=True)
                     if ry is not None:
-                        cy = _emit(ry, dict(base, n_body_slots=n_ac), [*prior_flags, ALT_CUTS_FLAG], lay, occ, n_raised_col)
+                        cy = _emit(ry, dict(base, n_body_slots=n_ac), [*prior_flags, ALT_CUTS_FLAG,
+                                                                *([f"alt_follow：备选表按版框平移 {ac_dy:+g}px"] if ac_dy else [])],
+                                   lay, occ, n_raised_col)
                         if not _alt_same_ink_cells(out[-1].cells, cy.cells):
                             alt_out.append(cy)
             if p.alt_k > 0 and r is not None and not human_col and lay_cuts is None and out[-1].ok:

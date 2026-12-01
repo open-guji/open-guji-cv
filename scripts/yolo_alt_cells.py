@@ -529,6 +529,12 @@ def _ctx(book: str):
     return ctx
 
 
+def anchor_of(col: dict) -> dict:
+    """版框锚点（本列下版框在列图里的 y）：表行带上它，上游改了上框、列图顶端变高后 row_segment 能把表跟着平移（`_alt_row_follow`）。"""
+    bb = col.get("border_bottom")
+    return {"border_bottom": round(float(bb), 1)} if bb is not None else {}
+
+
 def cmd_gen(a) -> None:
     from open_guji_cv.core.book import _expand_pages
     from open_guji_cv.core.spec import column_key
@@ -548,7 +554,8 @@ def cmd_gen(a) -> None:
             if not cells:
                 continue
             n_note += any(c["sub"] for c in cells)
-            rows.append({"vol": a.book, "page": page, "col": col["col"], "col_h": int(img.shape[0]), "cells": cells})
+            rows.append({"vol": a.book, "page": page, "col": col["col"], "col_h": int(img.shape[0]),
+                         **anchor_of(col), "cells": cells})
     Path(a.out).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     print(a.book, f"{len(rows)} 列（其中带小注 {n_note}）→", a.out)
 
