@@ -742,6 +742,11 @@ _U_MISS_LOG_1201 = ("按 u 查的读口缺 u 时只打日志（seed_admit_groups
                     "合入 dev 后（624ecbf 对 origin/dev 280d4f2）再抽 14 页（1,5,10,20,40,60,80,100,120,140,160,180,200,220）同样逐字节相同；"
                     "scripts/code_equiv.py hash，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）")
 
+_WENYI_STABLE_CTX_1201 = ("文意缓存读口（seed_admit.wenyi_read，缺省关）键上下文改用上游稳定字 ref_or_3a（_wenyi_cache_pass 加 stable 参数、seed_admit 只在 wenyi_read 开时取 wenyi.stable_maps）："
+                          "读口关着的路径按构造不变；史記 03（冻结包 cv0.7.59-c10-g23-m2-k25-job5107-a3，decide-bench small 配置，关人裁、不装 torch）14 页"
+                          "（1,5,10,20,40,60,80,100,120,140,160,180,200,220）从 align_ref 起，d827a70 对 origin/dev fc5af98 各跑一遍，char_decide、cell_state、group_decision "
+                          "逐页产物 diff -r 逐字节相同（仅 _manifest.jsonl 不同）；scripts/code_equiv.py hash，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）")
+
 _CALIB_TMP_1129 = ("3b 临时校准表改名 .calib.tmp.json（CV3 11-29，CV0 批；旧 cv 不认 temporary）：near_methods._base 加 _sibling_calib_tmp，"
                    "_load_calib 没有正式表时才读临时表、_dir_fingerprint 只在临时表文件存在时多算它；rr_shape 改用 _load_calib（正式表读法与原内联逐字同）。"
                    "没有 .calib.tmp.json 的书（现在全部）：读到的表、方法指纹与之前逐字相同，按构造成立；另 read-3b-near 全唐文 046 冻结册 "
@@ -3500,6 +3505,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new="8b705c0db301c8695f57e144374e4ad55b71364b1a13a5b8a368b334fb8348f8",
           old="4e467daddb7023ae88757fb7474be9e093a40428b4603a9c0e3fd138bccd26d0",
           evidence=_WENYI_READ_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit",
+          new="0c05db85a1520452b14136e34c8eb7482ebc04b08c40cbcabf89d25f832b1005",
+          old="30994282c5be7b34b8a60716dfe77b123e3f2e53f1f6e3a3b24d2a33770338d8",
+          evidence=_WENYI_STABLE_CTX_1201),
+    Equiv(module="open_guji_cv.steps.seed_admit_groups",
+          new="6925e8a5620c948ce7460b70485b5032526826277a4400e61e53f59909e2712e",
+          old="4ec85d3a54637a4596c33594cd22b027c7f99dca414d1615bffd60e3a643538e",
+          evidence=_WENYI_STABLE_CTX_1201),
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="30994282c5be7b34b8a60716dfe77b123e3f2e53f1f6e3a3b24d2a33770338d8",
           old="3c9bcc4191a5dba0afbd840d7204e5bfb61f590f99278025e029bbbbbc360551",
