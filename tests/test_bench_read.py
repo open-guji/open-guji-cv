@@ -287,7 +287,7 @@ def test_e2e_score(tmp_path):
     ctx = _ctx(tmp_path, book=R.SHIJI, guards=[])
     sh = R.E2E_SHARD[R.SHIJI]
     d = {sh: {"headline": {"n_ans": 10, "n_novel": 2, "same_prec": 0.99, "same_cov": 0.8, "same_err": 1, "rank1": 0.9,
-                           "rank5": 0.95, "auroc": 0.97, "novel_false_same_n": 0, "recall@P0.999": {"recall": 0.5}},
+                           "rank5": 0.95, "auroc": 0.97, "novel_false_same_n": 0, "novel_false_same_variant_n": 0, "recall@P0.999": {"recall": 0.5}},
               "hard_pair": {"rank1": 0.5}, "perturb": {"shift3": {"perturbed": {"rank1": 0.8}}}}}
     pred = tmp_path / "work" / "e2e.json"
     pred.write_text(json.dumps(d), encoding="utf-8")
@@ -297,7 +297,7 @@ def test_e2e_score(tmp_path):
     (tmp_path / "work" / f"e2e-rows.{sh}.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows),
                                                           encoding="utf-8")
     r = R.e2e_score(ctx, pred)
-    assert r.metrics["same 精度"] == 99.0 and r.metrics["novel 误放"] == 0 and r.metrics["扰动 rank1"] == {"shift3": 80.0}
+    assert r.metrics["same 精度"] == 99.0 and r.metrics["novel 误放"] == 0 and r.metrics["novel 误放·同形异码"] == 0 and r.metrics["扰动 rank1"] == {"shift3": 80.0}
     assert [(x["id"], x["ok"]) for x in r.items] == [("a", True), ("b", False)]
 
 
@@ -357,6 +357,13 @@ def test_match_bench_holdout_and_openset_metrics():
     assert o["by_lib_n"]["1-5"]["n"] == 2 and o["by_lib_n"]["1-5"]["false_same_n"] == 1 and o["by_lib_n"]["21+"]["false_same_n"] == 1
     assert o["by_via"] == {"consensus": 1, "matcher": 1} and o["pairs"][0] == {"pair": "之→乏", "n": 2, "variant": False}
     assert o["no_hard"]["n"] == 3
+    # e2e 报表：novel 误放与 same 错格里「同形异码」单列，只报不扣
+    M._is_variant = lambda a, b: {a, b} == {"渺", "𣺌"}
+    e = lambda ans, v, g, c: {"answerable": ans, "verdict": v, "gold": g, "char": c, "cand": [(c, 0.99)] if c else [], "ms": 1.0, "n_verified": 1}
+    h = M.metrics([e(False, "same", "𣺌", "渺"), e(False, "same", "乏", "之"), e(False, "unsure", "乏", None),
+                   e(True, "same", "渺", "𣺌"), e(True, "same", "之", "之")])
+    assert h["novel_false_same_n"] == 2 and h["novel_false_same_variant_n"] == 1
+    assert h["novel_false_same_variant_pairs"] == ["𣺌→渺"] and h["same_err"] == 1 and h["same_err_variant"] == 1
 
 
 def test_final_calib_dir_defaults_to_frozen(tmp_path):
