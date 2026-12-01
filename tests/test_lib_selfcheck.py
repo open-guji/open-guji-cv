@@ -102,3 +102,18 @@ def test_flag_rows():
     rows = L.flag_rows(bad, ft, L.det_loo(ft), 100)
     assert rows[0]["instance_id"] == lib.ids[0] and rows[0]["suggest"] == lib.labs[0] and rows[0]["rank"] == 1
     assert len(L.flag_rows(bad, ft, L.det_loo(ft), 500)) == len(bad) // 2
+
+
+def test_sanity_refuses_degenerate():
+    import pytest
+    lib = _lib(n_chars=30, per=8)
+    ft = L.features(lib)
+    ok = L.sanity(lib, ft, L.det_loo(ft))
+    assert ok["labels"] == 30 and ok["z_nan"] == 0
+    zero = L.Lib(lib.ids, lib.labs, np.zeros_like(lib.Z))                 # 向量没嵌出来
+    with pytest.raises(ValueError, match="向量没嵌好"):
+        L.sanity(zero, L.features(zero), L.det_loo(L.features(zero)))
+    same = L.Lib(lib.ids, ["丁"] * len(lib), lib.Z)                       # 标签全一样
+    fs = L.features(same)
+    with pytest.raises(ValueError, match="只有一种标签"):
+        L.sanity(same, fs, L.det_loo(fs))

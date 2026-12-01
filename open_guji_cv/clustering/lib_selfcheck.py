@@ -430,6 +430,30 @@ def flag_rows(lib: Lib, ft: Feats, score: np.ndarray, per_1000: float, vols=None
     return rows
 
 
+def sanity(lib: Lib, ft: Feats, score: np.ndarray) -> dict:
+    """库和特征有没有退化：向量没嵌出来（全 0／NaN）、标签全一样、分数几乎全相同（没有排序信号），一律不能出清单。
+    注意「前 K 近邻里没有异字」在干净的库里是常态（史記 84%），不是退化信号。
+    返回诊断量（进 run.json）；退化时抛 `ValueError`，写明哪一项。"""
+    n = len(lib)
+    nz = np.linalg.norm(lib.Z, axis=1)
+    d = {"n": n, "labels": len(set(lib.labs)), "z_norm_min": round(float(nz.min()), 4) if n else 0.0,
+         "z_nan": int(np.isnan(lib.Z).sum()), "no_other_nbr": round(float((ft.ob <= -9).mean()), 4) if n else 1.0,
+         "multi_example_labels": int((ft.n_lab > 1).sum()), "score_distinct": int(len(np.unique(np.round(score, 4)))),
+         "score_min": round(float(score.min()), 4) if n else 0.0, "score_max": round(float(score.max()), 4) if n else 0.0}
+    bad = []
+    if n < 100:
+        bad.append(f"库只有 {n} 例")
+    if d["z_nan"] or d["z_norm_min"] < 0.5:
+        bad.append(f"向量没嵌好（NaN {d['z_nan']} 个，行范数最小 {d['z_norm_min']}）：多半是 CNN 权重没取到，先 guji model fetch")
+    if d["labels"] < 2:
+        bad.append("库里只有一种标签（label 列读空了？）")
+    if d["score_distinct"] < max(10, n // 100):
+        bad.append(f"分数只有 {d['score_distinct']} 种取值，没有排序信号")
+    if bad:
+        raise ValueError("自检结果退化，不出清单：" + "；".join(bad) + f"（诊断：{d}）")
+    return d
+
+
 def main(argv=None):
     """`python -m open_guji_cv.clustering.lib_selfcheck --db <glyph.db> --out <目录>`：只读库，不写库，出 `flagged.tsv`。
 
@@ -461,13 +485,19 @@ def main(argv=None):
     ft = features(lib, font, refs, partner=partners())
     if a.det not in available(ft):
         raise SystemExit(f"det {a.det} 不可用（可用：{available(ft)}；pair／font 要字体模板）")
-    rows = flag_rows(lib, ft, DETECTORS[a.det][0](ft), a.per_1000)
+    score = DETECTORS[a.det][0](ft)
+    try:
+        diag = sanity(lib, ft, score)
+    except ValueError as e:
+        (out / "run.json").write_text(json.dumps({"db": str(a.db), "error": str(e)}, ensure_ascii=False), encoding="utf-8")
+        raise SystemExit(str(e))
+    rows = flag_rows(lib, ft, score, a.per_1000)
     with open(out / "flagged.tsv", "w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, list(rows[0]), delimiter="\t")
         w.writeheader()
         w.writerows(rows)
     (out / "run.json").write_text(json.dumps({"db": str(a.db), "n": len(lib), "refs": [len(r) for r in refs], "det": a.det,
-                                              "font": font is not None, "per_1000": a.per_1000, "flagged": len(rows)},
+                                              "font": font is not None, "per_1000": a.per_1000, "flagged": len(rows), "sanity": diag},
                                              ensure_ascii=False), encoding="utf-8")
     print(f"库 {len(lib)} 例，参照 {[len(r) for r in refs]}，算法 {a.det}，出 {len(rows)} 例 → {out/'flagged.tsv'}")
 
