@@ -132,8 +132,7 @@ def test_sim_model_reads_book_config(tmp_path):
     c.res["ws"] = str(ws)
     cfg, src = R._sim_cfg(c)
     assert cfg == {"path": "models/x/model.pt", "fuse": "mean"} and src == "book:995ejelvk0/1"
-    from open_guji_cv.eval.book_cfg import ctx_kv
-    kv, _ = ctx_kv(c, "glyph_match")
+    kv = c.real_kv("glyph_match")
     assert kv["knn_k"] == 7 and "db_path" not in kv and "sim_model_sha" not in kv
     # 没给工作区：照实记 step-default，不偷偷套某本书的模型
     assert R._sim_cfg(_ctx(tmp_path, book="995ejelvk0")) == (None, "step-default")
