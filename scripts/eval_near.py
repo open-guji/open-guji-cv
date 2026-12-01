@@ -470,6 +470,10 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
                       "labeled_abstain_rate": round(st["labeled_abstain"] / st["labeled"], 4) if st["labeled"] else None,
                       "errors": errs_l, "ms_per_cell": round(1000 * dt / len(pats), 2) if pats else None,
                       "seconds": round(dt, 2), "repeat_equal": rep_eq}
+                tl = lib_self_hits(m, pats)
+                if tl is not None:                 # 刻例库方法：只当护栏，另报查到自己的格数（见 lib_self_hits）
+                    mr["guard_only"] = True
+                    mr["test_in_lib"] = tl
                 if conf:
                     mr["calib"] = {"n": len(conf), "ece": ece(conf, okl), "brier": round(float(np.mean(briers)), 4),
                                    "version": ((getattr(m, "calib", None) or {}).get("version")),
@@ -480,6 +484,30 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
         per_vol[vol] = vrep
     rep["per_vol"] = per_vol
     return rep, {"fit": fit_rows, "test": test_rows, "methods": methods, "groups": groups, "n_test_cells": n_test_cells}
+
+
+LIB_SELF_EPS = 1e-3
+
+
+def lib_self_hits(m, pats: list) -> int | None:
+    """书级刻例库方法（`lib = True`：book_knn、near_knn）：这批字块图里有几张**原样在库里**（降维后到最近库格的距离 ≤ LIB_SELF_EPS）。
+    库文件不带格 id，只能这样数；切分改过、字块图变了的格数不到，所以是下限。不是刻例库方法 → None。
+
+    这两个方法的库是拿本书已放行格（含人裁放行）建的，建库时没有扣掉 test 册：test 册的格查库会查到自己，
+    判对率是「库里有答案」的判对率（结构性泄漏，CV0 2026-12-01 定）。按册留出建库之前，这两项**只当护栏**
+    （`guard_only`：组内误判照数，判对率不当精度引用），`test_in_lib` 报出来给读数的人看泄漏有多大。"""
+    if not getattr(m, "lib", False):
+        return None
+    from open_guji_cv.groups.rr_shape import features
+    model, n = m.model, 0
+    for g in pats:
+        f = features(g)[0]
+        if f is None:
+            continue
+        z = (np.asarray(f, np.float32) - model["pca_mean"]) @ model["pca"].T
+        d2 = ((model["bank"] - z) ** 2).sum(1)
+        n += bool(np.isfinite(d2).all() and float(np.sqrt(d2.min())) <= LIB_SELF_EPS)
+    return n
 
 
 def agreement(rows_by: dict) -> dict:
@@ -801,7 +829,8 @@ def headline(rep: dict) -> list[dict]:
                                 "right": mr["right"], "wrong": mr["wrong"], "acc": mr["acc"],
                                 "abstain_rate": mr["abstain_rate"], "ms_per_cell": mr["ms_per_cell"],
                                 "coverage": (g.get("coverage") or {}).get("silver"),
-                                "ece": cal.get("ece"), "ece_n": cal.get("n"), "calib_version": cal.get("version")})
+                                "ece": cal.get("ece"), "ece_n": cal.get("n"), "calib_version": cal.get("version"),
+                                **({"guard_only": True, "test_in_lib": mr.get("test_in_lib")} if mr.get("guard_only") else {})})
     return out
 
 
@@ -821,7 +850,8 @@ def summary(rep: dict) -> None:
                     cal = mr.get("calib")
                     print(f"      {name}: 判 {mr['scored']} 弃 {mr['abstain_rate']} 有标 {mr['labeled']} 准 {mr['acc']}"
                           f"（错 {mr['wrong']}） {mr['ms_per_cell']}ms/格 重打一致 {mr['repeat_equal']}"
-                          + (f" ECE {cal['ece']}（n {cal['n']}，{cal['version']}）" if cal else ""))
+                          + (f" ECE {cal['ece']}（n {cal['n']}，{cal['version']}）" if cal else "")
+                          + (f" 【只当护栏：库里有本格原图 {mr['test_in_lib']} 格】" if mr.get("guard_only") else ""))
     for bk, c in (rep.get("temp_calib") or {}).get("books", {}).items():
         for k, v in c.items():
             print(f"  calib {bk} {k}: {v.get('status')} n={v.get('n_fit', v.get('n'))} holdout={v.get('holdout')}")

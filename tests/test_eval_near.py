@@ -121,3 +121,40 @@ def test_knn_settle_top2_and_skip(tmp_path):
     assert ev.knn_settle(m3, out, cell3) == {"char": None, "why": "abstain:skip"}
     assert ev.knn_settle(m, {"evidence": {"error": "patch_missing"}}, cell) == {"char": None, "why": "abstain:error"}
     near_knn.load.cache_clear()
+
+
+def test_lib_self_hits_counts_patches_that_are_in_the_bank():
+    """刻例库方法：查询图原样在库里的格要数出来（test_in_lib）；不是刻例库方法 → None。"""
+    import pytest
+    cv2 = pytest.importorskip("cv2")
+    from types import SimpleNamespace as NS
+    from open_guji_cv.groups.rr_shape import features
+
+    def img(seed):
+        rng = np.random.default_rng(seed)
+        g = np.full((70, 60), 255, np.uint8)
+        for _ in range(5):
+            x0, y0, x1, y1 = (int(v) for v in rng.integers(5, 55, 4))
+            cv2.line(g, (x0, y0), (x1, y1), 0, 4)
+        return g
+
+    imgs = [img(s) for s in range(6)]
+    F = np.stack([np.asarray(features(g)[0], np.float32) for g in imgs])
+    mean = F[:4].mean(0)
+    pca = np.linalg.svd(F[:4] - mean, full_matrices=False)[2][:3]
+    model = {"pca_mean": mean, "pca": pca, "bank": (F[:4] - mean) @ pca.T}       # 库＝前 4 张
+    m = NS(lib=True, model=model)
+    assert ev.lib_self_hits(m, imgs[:4]) == 4
+    assert ev.lib_self_hits(m, imgs[4:]) == 0
+    assert ev.lib_self_hits(m, []) == 0
+    assert ev.lib_self_hits(NS(model=model), imgs) is None
+
+
+def test_headline_marks_guard_only_methods():
+    mr = {"scored": 3, "decided": 3, "right": 3, "wrong": 0, "acc": 1.0, "abstain_rate": 0.0, "ms_per_cell": 1.0}
+    rep = {"books": {"b": {"per_vol": {"1": {"role": "test", "cells": 9, "groups": {
+        "men": {"triggered": 3, "methods": {"book_knn": {**mr, "guard_only": True, "test_in_lib": 2}}},
+        "rr": {"triggered": 3, "methods": {"rr_shape": mr}}}}}}}}
+    hl = {h["method"]: h for h in ev.headline(rep)}
+    assert hl["book_knn"]["guard_only"] is True and hl["book_knn"]["test_in_lib"] == 2
+    assert "guard_only" not in hl["rr_shape"]

@@ -69,6 +69,7 @@
 | 日期 | bench | 变更 | 前 → 后 |
 |---|---|---|---|
 | 2026-11-29 | `cut-2d` | 列全对口径 v2（CV0 定，`metrics.scoring`）：格只比 y（左右重叠过半、整格／半格同类才配对，上下 IoU ≥0.75），x 偏差单报 `x_iou_mean`、不进主指标与护栏；雙行小注半宽格上下沿 ≤0.25×本列中位字高也算对；冻结金标不动；旧口径留作 `col_exact_strict`；`cut-gate` 真值仍按旧口径。四书基线重发、旧基线作废 | 有 torch 新基线（旧口径）：史記 42 0.8903（0.8774）、全唐文 053 0.891（0.891）、殿本 vol01 0.967（0.958）、脉经 1 0.8833（0.8833）、汉书 26／02 0.9957（0.9957）；旧 cut-2d 结果已 void |
+| 2026-12-01 | `read-3b-near` | 刻例库方法（`book_knn:*`、`near_knn:_guard`）只当护栏（CV0 定：库含 test 册与已放行格、不记来源，结构性泄漏）：`准确率`／`判对`／`判出` 不再算它们，`组内误判` 照数；新报 `只当护栏的方法`、`test_in_lib`（字块图原样在库里的格数，下限）。见 `doc/3-识字/3b整体benchmark.md` | 准确率含刻例库方法 → 不含 |
 | 2026-11-29 | `read-3b-near` | near_knn（`_guard` 伪组）判字口径缺省由 `vote` 改为 `settle`（CV0 定；cv #2161 引入参数、本次改缺省）。`vote`＝3a 各字近邻票份额最高的字、不弃权，但 near_knn 在 3b 只出量，产线第四步会过门槛后才判；`settle`＝照第四步拿 3a 前两字调 `near_knn_settle`，skip 字组弃权。旧口径用 `--params '{"near_knn_pick":"vote"}'`。三书基线已重发 | 全唐文 046：组内误判 308／4123、判出准确率 92.16% → 18、98.98%（near_knn:_guard 判出 3148 错 297 → 判出 985 错 7）；史記 05：0（388 判出，100%）不变；殿本 vol04：1（143 判出，99.30%）不变（两书没挂 near_knn） |
 | 2026-11-30 | `read-3a-e2e` `read-3a-advset` `read-3a-damaged` `read-3a-nearform` `read-3a-sim` `read-3c-cands` `read-3d-traits` `read-3e-vis` `read-final` | 按书的真实配置跑（CV0 定，见下「按书配置」一节）：算法参数从书层＋册层配置解析（`eval/book_cfg.py`），不再在 bench 里写死 | e2e：写死 knn_k=10、不限额、不带 sim_model、不套 stages、共识只按 cov／分差／人裁数手算 → 这本书的 glyph_match 全套参数，判决走产线 `glyph_rules.decide`＋`stages`；advset／damaged／nearform／sim：按书写死模型表（全唐文 glyph_sim_qtw，殿本史記覆盖分）→ 读书配置 `glyph_match.sim_model`（全唐文现役 qtw_v2、史記 glyph_sim_shiji）。**旧基线不可比，要重出** |
 
