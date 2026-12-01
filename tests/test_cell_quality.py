@@ -54,12 +54,14 @@ def test_unusable_and_sha_for_unknown_net():
     assert why and ("torch" in why or "权重" in why)
 
 
-def test_params_dump_off_by_default_and_sha_when_on():
-    """缺省关：相关键都不进参数 dump（指纹同加参数前）；开了进 dump，另带权重 sha。"""
+def test_params_dump_on_by_default_and_off_when_empty():
+    """2026-12-01 起缺省开（cellq_v1），dump 带权重 sha；书层关（空）时相关键都不进 dump。"""
     from open_guji_cv.gates.cut_gate import CutGateParams
-    d = CutGateParams().model_dump()
+    d = CutGateParams(cell_quality="").model_dump()
     assert not [k for k in d if k.startswith("quality_") or k.startswith("cell_quality")]
+    assert CutGateParams().cell_quality == "cellq_v1"
     d = CutGateParams(cell_quality="cellq_v1").model_dump()
+    assert d["quality_hold_heads"] == "foreign,merge,trunc"
     assert d["cell_quality"] == "cellq_v1" and d["quality_hold_cell"] == 0.9 and "cell_quality_sha" in d
     assert d["quality_calib"] == "keben" and "quality_calib_sha" in d and d["quality_col_flag"] == 0.15
     assert "quality_calib_sha" not in CutGateParams(cell_quality="cellq_v1", quality_calib="").model_dump()
@@ -119,6 +121,16 @@ def test_quality_hold_column_rule_and_off(monkeypatch):
     assert [q.hold for q in rc.cells_quality] == [True, True] and len(rc.cells_foreign) == 2
     rc = _fake_gate(monkeypatch, [[0.95, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], quality_hold_cell=0)
     assert not rc.cells_foreign and rc.cells_quality[0].hold is False
+
+
+def test_split_head_not_held_by_default(monkeypatch):
+    """split 头高（笔画简单的字常被判成半个字）只记旗不拦；改 quality_hold_heads 才拦。"""
+    sc = [[0.0, 0.0, 0.0, 0.97], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+    rc = _fake_gate(monkeypatch, sc)
+    assert not rc.cells_foreign and rc.cells_quality[0].hold is False
+    assert any(f.startswith("cell_quality_low：slot 1") for f in rc.flags)
+    rc = _fake_gate(monkeypatch, sc, quality_hold_heads="foreign,trunc,merge,split")
+    assert rc.cells_quality[0].hold is True and rc.cells_foreign[0].hold is True
 
 
 def test_col_score_from_column_judge(monkeypatch):

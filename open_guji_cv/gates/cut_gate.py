@@ -162,7 +162,7 @@ class CutGateParams(BaseModel):
     #: 撑成近方框、罩进上一字末笔，或本字顶笔与上一字末笔粘连被算成外来墨，nb 高却不是切分问题（殿本全量 hold 833 格里扁字约 25%）。
     #: 殿本 84/87/93 册 hold 75 格：扁字 own_h 0.17–0.44（一、二全在 0.31 以下），其余字最低 0.50（CV0 11-30）。0＝不看。缺省值不进参数 dump。
     foreign_hold_min_own_h: float = 0.45
-    #: **字框质量模型**（2026-11-30，CV2；缺省关，关时相关键都不进参数 dump、不调模型、产物逐字节不变）：
+    #: **字框质量模型**（2026-11-30，CV2；12-01 起缺省开，书层写空串关，关时相关键都不进参数 dump、不调模型）：
     #: `cell_quality`＝models 目录名（如 `cellq_v1`），空＝关。开了就读 `char_index` 紧框与原图，一页一批过小 CNN
     #: （`gates/cell_quality.py`），每格四个分 foreign／trunc／merge／split。四个分里最大的 ≥ 0.3 的格记进本列
     #: `cells_quality`，列级 `quality_sum`＝这些格最大分之和。旗（不算错）：格级 `cell_quality_low`（最大分 ≥ `quality_flag_min`）、
@@ -176,7 +176,12 @@ class CutGateParams(BaseModel):
     #: 标定（留一组交叉验证，正例＝dataset cut-errors 人钉切错列）：切错概率 ≥0.15（col_score ≤0.85）时，全唐文 046／050／053／054
     #: 5601 列报 107 列、其中 94 列是人钉错列（召回 94/105）；脉经 1 册 695 列报 51、对 43（召回 43/45）；脉经 2 册 847 列报 70、
     #: 对 43（召回 43/51）。现行规则旗同样召回要报 742／148／193 列（ai-team domain/CV/A22/字框怀疑分-2026-11-30/字框质量模型.md）。
-    cell_quality: str = ""
+    #: 拦截只看这几个头（逗号分隔，取它们的最大分比 hold 门槛）。缺省不含 split：殿本 05 册单格 ≥0.9 的 19 格里 split 头 10 格，
+    #: 多是「五下上工井卜」这类笔画简单的字被判成半个字、框其实对；全唐文「二」「八」同样（CV0 2026-12-01，ai-team
+    #: domain/CV/CV0/字框质量模型-按版式AB-2026-12-01/）。split 头仍记分、记旗，只是不拦。
+    #: 2026-12-01 起缺省开（`cellq_v1`，CV0 按版式 A/B：汉书、全唐文、殿本各 2 册）；个别书不对在书层关（`cell_quality: ""`）。
+    cell_quality: str = "cellq_v1"
+    quality_hold_heads: str = "foreign,merge,trunc"
     quality_calib: str = "keben"
     quality_col_flag: float = 0.15
     quality_flag_min: float = 0.5
@@ -207,7 +212,7 @@ class CutGateParams(BaseModel):
             if self.foreign_hold_min_own_h == 0.45:
                 d.pop("foreign_hold_min_own_h", None)
             if not self.cell_quality:
-                for k in ("cell_quality", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
+                for k in ("cell_quality", "quality_hold_heads", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
                           "quality_hold_col_n", "quality_hold_col_min"):
                     d.pop(k, None)
             else:
@@ -511,6 +516,8 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
 #: 进 `cells_quality` 的最低分；列级旗「一格就算」的门槛
 QUALITY_KEEP = 0.3
 QUALITY_COL_ONE = 0.9
+#: 模型四个头的次序（`cell_quality.score_page` 每格四个分）
+QUALITY_HEADS = ("foreign", "trunc", "merge", "split")
 
 
 def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
@@ -532,6 +539,7 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     else:
         scores, wrong = cellq.score_page(p.cell_quality, gray, cols), None
     thr = None
+    hold_idx = [QUALITY_HEADS.index(h.strip()) for h in p.quality_hold_heads.split(",") if h.strip()]
     by_col = {rc.col: rc for rc in man.columns}
     for k, ((cno, chs), cc, sc) in enumerate(zip(metas, cols, scores)):
         rc = by_col.get(cno)
@@ -541,9 +549,10 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         if pw is not None:
             rc.col_score = round(1.0 - pw, 3)
         mx = sc.max(axis=1) if len(sc) else np.zeros(0)
-        hold = (mx >= p.quality_hold_cell) if p.quality_hold_cell > 0 else np.zeros(len(mx), bool)
-        if p.quality_hold_col_n > 0 and int((mx >= p.quality_hold_col_min).sum()) >= p.quality_hold_col_n:
-            hold = hold | (mx >= p.quality_hold_col_min)
+        mh = sc[:, hold_idx].max(axis=1) if len(sc) and hold_idx else np.zeros(len(mx))
+        hold = (mh >= p.quality_hold_cell) if p.quality_hold_cell > 0 else np.zeros(len(mx), bool)
+        if p.quality_hold_col_n > 0 and int((mh >= p.quality_hold_col_min).sum()) >= p.quality_hold_col_n:
+            hold = hold | (mh >= p.quality_hold_col_min)
         recs = []
         for i, c in enumerate(chs):
             if mx[i] < QUALITY_KEEP:
