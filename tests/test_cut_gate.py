@@ -21,9 +21,7 @@ def _chain(tmp_path, xs=None):
 
 
 def test_cut_gate_matches_legacy_gates(tmp_path):
-    from open_guji_cv.gates.cut_gate import CutGateParams
     ctx, out = _chain(tmp_path)
-    ctx.params["cut_gate"] = CutGateParams(cell_quality="")      # 字框质量模型是 cut_gate 新加的格级分，旧闸没有，比对时关掉
     res = STEPS["cut_gate"].run_page(ctx, PAGE)
     assert res["gate_manifest"].model_dump() == out["gate_manifest"].model_dump()
     legacy = STEPS["row_segment_gate"].run_page(ctx, PAGE)["row_segment_gate_manifest"]

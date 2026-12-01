@@ -167,27 +167,30 @@ class CutGateParams(BaseModel):
     #: 撑成近方框、罩进上一字末笔，或本字顶笔与上一字末笔粘连被算成外来墨，nb 高却不是切分问题（殿本全量 hold 833 格里扁字约 25%）。
     #: 殿本 84/87/93 册 hold 75 格：扁字 own_h 0.17–0.44（一、二全在 0.31 以下），其余字最低 0.50（CV0 11-30）。0＝不看。缺省值不进参数 dump。
     foreign_hold_min_own_h: float = 0.45
-    #: **字框质量模型**（2026-11-30，CV2；12-01 起缺省开，书层写空串关，关时相关键都不进参数 dump、不调模型）：
+    #: **字框质量模型**（2026-11-30，CV2；缺省关，关时相关键都不进参数 dump、不调模型、产物逐字节不变）：
     #: `cell_quality`＝models 目录名（如 `cellq_v1`），空＝关。开了就读 `char_index` 紧框与原图，一页一批过小 CNN
     #: （`gates/cell_quality.py`），每格四个分 foreign／trunc／merge／split。四个分里最大的 ≥ 0.3 的格记进本列
     #: `cells_quality`，列级 `quality_sum`＝这些格最大分之和。旗（不算错）：格级 `cell_quality_low`（最大分 ≥ `quality_flag_min`）、
     #: 列级 `col_quality_low`（有列级判官时＝切错概率 ≥ `quality_col_flag`；没有时＝本列 ≥ `quality_flag_min` 的格有两个以上，或有一格 ≥ 0.9）。
-    #: **列级判官**：`quality_calib`＝系数表名（`models/<cell_quality>/col_<名>.json`，按组校准；缺省 `keben` 刻本组，空或没有这份表＝不出），
+    #: **列级判官**：`quality_calib`＝系数表名（`models/<cell_quality>/col_<名>.json`；缺省空＝不出，没有这份表也不出），
     #: 把本列各格的分聚成特征过逻辑回归，落 `col_score`＝「本列切对」的概率（0–1，只用第二步内的特征；影子键，下游先只读不用，
     #: 与识字、对位的融合归第四步——跨板块接口对齐 2026-11-30 第二节）。
+    #: **2026-12-01 更正**：随 #2307 带的 `keben` 系数表标定有泄漏，不要用——正例取的是人钉列，而评测包里这些列已按钉子切好，
+    #: 人钉框不收缩、模型普遍给高分，回归学到的是「认人钉列」（六册 175 个人钉列报 174；没钉的列上已知错 27、报 43、对 7）。
+    #: 所以缺省改空、人钉格不再打分（`manual_cell_keys`）。按不带钉子的 cut-bench 产物对金标重量（真值＝列全对为假；页多数被格模型
+    #: 训练取过干净格，偏乐观）：「一格最大分 ≥0.5」史記 42 报 56 列对 22（召回 22/39）、全唐文 053 报 14 对 13（13/26）、
+    #: 脉经 1 报 50 对 22（22/31）；现闸规则旗召回 1.00／0.50／0.87、查准 0.18／0.15／0.11。留一书重拟的列级回归不比
+    #: 「一格最大分」好，新系数表等非测试册重训后再出（ai-team domain/CV/A22/字框怀疑分-2026-11-30/字框质量模型.md 12-01 节）。
     #: 拦截（CV0 定口径，只拦格本身）：最大分 ≥ `quality_hold_cell` 的格；另本列 ≥ `quality_hold_col_min` 的格有
     #: `quality_hold_col_n` 个以上时拦这些格（0＝不用这条）。拦的格并进 `cells_foreign` 的 `hold`（`char_decide` 只读它）。
+    #: 人钉的格（整列人定框或单格带 `manual` 旗）不打分、不旗、不拦。
     #: 权重 sha（模型表）进参数 dump：权重一换产物就判过期。开着而缺 torch 或权重时报错，不悄悄不算。
-    #: 标定（留一组交叉验证，正例＝dataset cut-errors 人钉切错列）：切错概率 ≥0.15（col_score ≤0.85）时，全唐文 046／050／053／054
-    #: 5601 列报 107 列、其中 94 列是人钉错列（召回 94/105）；脉经 1 册 695 列报 51、对 43（召回 43/45）；脉经 2 册 847 列报 70、
-    #: 对 43（召回 43/51）。现行规则旗同样召回要报 742／148／193 列（ai-team domain/CV/A22/字框怀疑分-2026-11-30/字框质量模型.md）。
     #: 拦截只看这几个头（逗号分隔，取它们的最大分比 hold 门槛）。缺省不含 split：殿本 05 册单格 ≥0.9 的 19 格里 split 头 10 格，
     #: 多是「五下上工井卜」这类笔画简单的字被判成半个字、框其实对；全唐文「二」「八」同样（CV0 2026-12-01，ai-team
-    #: domain/CV/CV0/字框质量模型-按版式AB-2026-12-01/）。split 头仍记分、记旗，只是不拦。
-    #: 2026-12-01 起缺省开（`cellq_v1`，CV0 按版式 A/B：汉书、全唐文、殿本各 2 册）；个别书不对在书层关（`cell_quality: ""`）。
-    cell_quality: str = "cellq_v1"
+    #: domain/CV/CV0/字框质量模型-按版式AB-2026-12-01/）。split 头仍记分、记旗，只是不拦。缺省值不进参数 dump。
+    cell_quality: str = ""
     quality_hold_heads: str = "foreign,merge,trunc"
-    quality_calib: str = "keben"
+    quality_calib: str = ""
     quality_col_flag: float = 0.15
     quality_flag_min: float = 0.5
     quality_hold_cell: float = 0.9
@@ -223,6 +226,8 @@ class CutGateParams(BaseModel):
                           "quality_hold_col_n", "quality_hold_col_min"):
                     d.pop(k, None)
             else:
+                if self.quality_hold_heads == "foreign,merge,trunc":
+                    d.pop("quality_hold_heads", None)
                 d["cell_quality_sha"] = cellq.weight_sha(self.cell_quality)
                 if self.quality_calib:
                     d["quality_calib_sha"] = cellq.calib_sha(self.cell_quality, self.quality_calib)
@@ -569,6 +574,21 @@ QUALITY_COL_ONE = 0.9
 QUALITY_HEADS = ("foreign", "trunc", "merge", "split")
 
 
+def manual_cell_keys(cells) -> set[tuple]:
+    """人钉的格：整列人定框（列旗 `manual_cells`）记 `(col, None, None)`，单格带 `manual` 旗的记 `(col, slot, sub)`。
+
+    人钉的框是人定的、不收缩（雙行小注左右两框还会重叠），字框质量模型对这种框普遍给高分——那不是切错。
+    2026-12-01 实测：全唐文 046／050／053／054 现行包里三头 ≥0.9 的 608 格有 586 格是人钉格。所以人钉格不打分、不旗、不拦。"""
+    out: set[tuple] = set()
+    for cc in (cells.columns if cells is not None else []):
+        if "manual_cells" in (getattr(cc, "flags", None) or []):
+            out.add((cc.col, None, None))
+        for c in getattr(cc, "cells", None) or []:
+            if "manual" in (getattr(c, "flags", None) or []):
+                out.add((cc.col, c.slot, c.sub or None))
+    return out
+
+
 def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
     """字框质量模型（见 `CutGateParams.cell_quality`）：就地给格级闸各列记 `cells_quality`／`quality_sum`、加旗、并拦截档。"""
     chars = ctx.product("char_index", page)
@@ -577,10 +597,12 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         raise RuntimeError(f"cut_gate p{page:04d}：cell_quality 开着但取不到灰度原图")
     W = gray.shape[1]
     periods = {cc.col: cc.period for cc in (cells.columns if cells is not None else [])}
+    pinned = manual_cell_keys(cells)
     cols, metas = [], []
     for col in chars.columns:
         chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
-        cols.append({"boxes": [to_tl(c.bbox_page, W) for c in chs], "subs": [bool(c.sub) for c in chs], "period": periods.get(col.col)})
+        cols.append({"boxes": [to_tl(c.bbox_page, W) for c in chs], "subs": [bool(c.sub) for c in chs], "period": periods.get(col.col),
+                     "skip": [(col.col, None, None) in pinned or (col.col, c.slot, c.sub or None) in pinned for c in chs]})
         metas.append((col.col, chs))
     calib = cellq.load_calib(p.cell_quality, p.quality_calib)
     if calib is not None:
