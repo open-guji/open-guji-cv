@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（第四步认 3a `guard=open_set`；产物逐字节不变——现网没有 open_set 格，等价登记见 code_equiv；CV4 12-01）：`open_set` 升为已知 guard，格上 guard=open_set 时依赖 3a 字的通道（match_solo、iron、via=agree、group_flow 等）关；参校类通道（match_ref、coord_fallback、rare_ref、follow_ref）照常但放行字须既≠`open_set.claim`、也不是它的直接异体（`variants.are_variants`），否则进人审；邻格上下文只认整理本字、没有当未知（context_decide.open_set_ref，缺省关、关时当未知，开了才读 align_ref）。语义写进 doc/参考/跨板块接口.md 第十一节，单测 tests/test_open_set_guard.py。
 - PATCH（`glyph_match.open_set` 仍缺省关，关着产物逐字节不变、code_equiv 已登记；**开着 open_set 的产物指纹变**——现无书开；CV3 Q2 12-01，CV0／CV4 同日定，跨板块接口第十一节）：①降档格 `guard` 由复用 never_match 改成独立值 `"open_set"`（殿本 01 回放：never_match 时铁证通道照放、拦不住；第四步语义见 CV4 #2409）。②被认成的字的异体（`variants.are_variants` 直接边）不当库外反证，证据加 `oos_var`；参数加 `variant_graph_fingerprint`（开着才填）。全唐文 004 整册影子 11 格误降里 10 格（㫖／旨）由此消掉。
 
 ## [0.10.11] - 2026-12-01
