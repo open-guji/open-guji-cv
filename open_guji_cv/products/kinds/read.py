@@ -205,6 +205,10 @@ class FinalRec(BaseModel):
     #: cache_hit, legacy, img_sha}`（几个组都触发时另有 `groups`）。**不是概率、不出 p**；答出字时那个候选另有
     #: `evidence.v = {conf, model, prompt_sha, cache_hit, legacy}`。没跑、没触发为空，空的不落盘（没开 3e 的书收尾产物逐字节不变）
     vis: dict = Field(default_factory=dict)
+    #: **影子键**（2026-12-01，Q8；`doc/参考/跨板块接口.md`）：统一概率打分器这一格的分布
+    #: `{p: {字: 概率}, p_other, src: "fuse:<打分器版本>@<表版本>"}`，各字 p 加 `p_other` 和为 1，按异体族给。
+    #: 只看图；只在 3a 有候选且落了 `agree` 的格出。**不改** `cands[].p`／`p_src`／候选次序。没开为空，空的不落盘
+    fuse: dict = Field(default_factory=dict)
 
     def near_groups(self) -> dict[str, dict]:
         """`near` 按组 → `{组: {trigger, methods, …}}`；旧形状（`{group, trigger, methods}`，glyph_analyzer 0.1）也转成这样。"""
@@ -223,6 +227,8 @@ class FinalRec(BaseModel):
                 d.pop("near", None)
             if not d.get("vis"):
                 d.pop("vis", None)
+            if not d.get("fuse"):
+                d.pop("fuse", None)
             if d.get("p_other") is None:
                 d.pop("p_other", None)
         return d
