@@ -100,6 +100,17 @@ def open_set_unsure(match):
     return match.model_copy(update={"columns": new_cols, "alt_columns": new_alt} if new_alt is not None else {"columns": new_cols})
 
 
+def open_set_ref_chars(ctx, page: int) -> dict[str, str]:
+    """本页 {格 id: 整理本单字}（排除空格位占位），给 open_set 格当邻格上下文用。读 align_ref，缺了给空表。"""
+    from ..utils.gap import is_gap
+    out: dict[str, str] = {}
+    for i, v in ref_view(_opt(ctx, "align_ref", page)).items():
+        c = v.get("ref")
+        if isinstance(c, str) and len(c) == 1 and not is_gap(c):
+            out[i] = c
+    return out
+
+
 def _same_char(a: str, b: str) -> bool:
     """放行字与 claim 比较前先按异体折叠：相同或有直接异体关系（现有异体表 `variants.are_variants`）都算相等。
     异体表读不到 → fail-closed 返回 True（当相同，进人审）。"""

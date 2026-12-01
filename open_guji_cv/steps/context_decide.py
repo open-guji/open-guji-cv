@@ -98,8 +98,7 @@ from ..products.alt_id import carry_alt_id
 from ..products.kinds.recog import (AiEvidence, ColumnDecision, DecisionRec,
                                     GroupRec, PageDecision, PageMatch)
 from ..utils.jiazhu_order import sort_by_reading
-from ..utils.gap import is_gap
-from .decide import OPEN_SET_GUARD, _opt, agree_unsure, open_set_claims
+from .decide import OPEN_SET_GUARD, agree_unsure, open_set_claims, open_set_ref_chars
 
 # ⚠️ 走 core.workspace.corpus_path，不要写死相对路径——见 align_ref.py 模块头
 # 「2026-09-11」一节，硬编码相对路径曾导致读到仓内过期样本而非工作区真语料。
@@ -469,13 +468,7 @@ class ContextDecideStep(Step):
             rmap = topk_src_map(ctx, page, p.rare_topk, p.read_3c)
         # guard=open_set 的格（3a 库外拒识降档）：3a 字不可信，当邻格上下文时有整理本字用整理本字、没有当未知，
         # 不用 3a 原字（`open_set.claim` 只作诊断）。没有 open_set 格时 `os_ref` 恒空、行为不变。`open_set_ref` 开着才读 align_ref（进 consumes）
-        os_ref: dict[str, str] = {}
-        if p.open_set_ref and open_set_claims(match):
-            from .decide import ref_view
-            for _i, _v in ref_view(_opt(ctx, "align_ref", page)).items():
-                _c = _v.get("ref")
-                if isinstance(_c, str) and len(_c) == 1 and not is_gap(_c):
-                    os_ref[_i] = _c
+        os_ref: dict[str, str] = (open_set_ref_chars(ctx, page) if p.open_set_ref and open_set_claims(match) else {})
 
         def _decide_column(cc, rmap, ai_map) -> ColumnDecision:
             if not cc.ok:
