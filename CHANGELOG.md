@@ -8,6 +8,7 @@
 - PATCH（`glyph_match.open_set` 仍缺省关，关着产物逐字节不变、code_equiv 已登记；**开着 open_set 的产物指纹变**——现无书开；CV3 Q2 12-01，CV0／CV4 同日定，跨板块接口第十一节）：①降档格 `guard` 由复用 never_match 改成独立值 `"open_set"`（殿本 01 回放：never_match 时铁证通道照放、拦不住；第四步语义见 CV4 #2409）。②被认成的字的异体（`variants.are_variants` 直接边）不当库外反证，证据加 `oos_var`；参数加 `variant_graph_fingerprint`（开着才填）。全唐文 004 整册影子 11 格误降里 10 格（㫖／旨）由此消掉。
 
 ## [0.10.11] - 测试中
+## [0.10.11] - 2026-12-01
 
 > 发版说明（CV4 12-01，CV0 定）：**修 v0.10.10 的回归（#2411）**——v0.10.10 起缺省开的 `ink_blob_empty` 把 Step3 夹注段尾单字记空，夹注半格冷缓存再生可能页级失败；修在 #2411（`cell_shrink` 不判夹注格）。有夹注的书（史記、全唐文等）`cell_shrink` 判过期；用 v0.10.10 跑出的夹注格产物别当最终，等本版重跑；绕开办法：书层写 `ink_blob_empty: false`。
 > - 本版其余条目见下（以 git log 为准）：标「缺省开／有意改行为」的是行为变更（`clustering/glyph_db`、`context_rank.ref_guard`、`cut_gate` 缺省开项、折线贴块、#2287 的 `ink_trim` false 非 null 等），各书升钉时按各条写旧值；其余多为缺省关的新开关、评测与文档，关着产物逐字节不变。底库是否升号以发版时 `check_base_corpus` 为准。已出 v0.1 的册不重跑，只标过期。
