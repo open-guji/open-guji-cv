@@ -15,7 +15,7 @@ from __future__ import annotations
 import numpy as np
 from pydantic import Field, field_validator, BaseModel, model_serializer
 
-from ..core.spec import StepSpec, alt_cell_key, cell_key, column_key, parse_key, split_alt_key
+from ..core.spec import StepSpec, alt_cell_key, cell_key, column_key, parse_alt_key, parse_key
 from ..core.step import RunContext, Step, register_step
 from ..products.alt_id import alt_col
 from ..products.kinds.cells import ColumnCells, CutPointCandidates, PageCells
@@ -1409,8 +1409,10 @@ class CellShrinkStep(Step):
         inner = self._inner_frame_lines(ctx, page, cells, wins) if ctx.params_for(self).inner_frame_cut else {}  # type: ignore[attr-defined]
         out: list[ColumnChars] = [self._column_chars(ctx, page, cc, wins, page_w, frame_lines, seal, inner=inner)
                                   for cc in cells.columns]
-        alt = [self._column_chars(ctx, page, cc, wins, page_w, frame_lines, seal, alt=True, inner=inner)
-               for cc in cells.alt_columns if cc.alt_id in (None, "a1")]   # 多备选（row_segment `alt_k`）先只给每列第一份出字块，a2 起等下游按 alt_id 分键
+        # 多备选（row_segment `alt_k`）：每份备选都出字块。a1（与没有 alt_id 的单份备选）的键、产物同旧；a2 起字块键接序号
+        # （`alt_cell_key(…, alt_id)`→ …alt2）、ColumnChars 带 alt_id，第三步按 alt_id 分组各跑一遍（cv #2376）。
+        alt = [self._column_chars(ctx, page, cc, wins, page_w, frame_lines, seal, alt=True, inner=inner, alt_id=_extra_alt_id(cc))
+               for cc in cells.alt_columns]
         if any(_straddle_partner(c) for cc in cells.columns for c in cc.cells):
             _apply_straddle(ctx, page, cells, out, ctx.params_for(self).padding_ratio)  # type: ignore[attr-defined]
         if ctx.params_for(self).end_frame_refit:  # type: ignore[attr-defined]
@@ -1424,10 +1426,12 @@ class CellShrinkStep(Step):
         return {"char_index": PageChars(page=page, columns=out)}
 
     def _column_chars(self, ctx: RunContext, page: int, cc: ColumnCells, wins: PageWindows, page_w,
-                      frame_lines: dict, seal: dict, alt: bool = False, inner: dict | None = None) -> ColumnChars:
-        """一列字格 → ColumnChars。`alt`：row_segment `alt_cut` 的备选切法，字块键用 `alt_cell_key`、不做试切候选。"""
+                      frame_lines: dict, seal: dict, alt: bool = False, inner: dict | None = None,
+                      alt_id: str | None = None) -> ColumnChars:
+        """一列字格 → ColumnChars。`alt`：row_segment `alt_cut` 的备选切法，字块键用 `alt_cell_key`、不做试切候选。
+        `alt_id`：一列多份备选里第二份起的号（a2…），字块键接序号、产出列带 alt_id；a1 与单份备选传 None（同旧）。"""
         if not cc.ok:
-            return ColumnChars(col=cc.col, ok=False, error=cc.error)
+            return ColumnChars(col=cc.col, ok=False, error=cc.error, alt_id=alt_id)
         img = ctx.image("column_image", column_key(page, cc.col))
         wrec = wins.column(cc.col)
         mapper = (ColumnMapper.of(page_w, wrec) if wrec else None)
@@ -1469,7 +1473,7 @@ class CellShrinkStep(Step):
         for inst, patch in self._extract_column(ctx, page, cc, img, frame_lines):
             pos = int(inst.idx) + 1
             slot = pos_to_slot.get(pos, pos)
-            key = (alt_cell_key if alt else cell_key)(page, cc.col, slot) + (inst.sub or "")
+            key = (alt_cell_key(page, cc.col, slot, alt_id) if alt else cell_key(page, cc.col, slot)) + (inst.sub or "")
             patch_key = None
             bbox = tuple(float(v) for v in inst.bbox)
             has_patch = patch is not None and getattr(patch, "size", 0) > 0
@@ -1523,7 +1527,7 @@ class CellShrinkStep(Step):
                 flags=flags, patch_key=patch_key,
                 cand_variants=cand_variants,
             ))
-        return ColumnChars(col=cc.col, ok=True, n_instances=len(recs), chars=recs)
+        return ColumnChars(col=cc.col, ok=True, n_instances=len(recs), chars=recs, alt_id=alt_id)
 
 
     @staticmethod
@@ -1566,7 +1570,7 @@ class CellShrinkStep(Step):
         return memo
 
     def _extracted(self, ctx: RunContext, page: int, col: int, cc: ColumnCells, img: np.ndarray, cells: PageCells,
-                   alt: bool = False):
+                   alt: "bool | str" = False):
         """`render` 用：整列抽字的结果按列记忆（2026-11-03，全唐文 CPU 提速）。
 
         缓存丢了、下游（glyph_match 等）逐格再生字块时，每一格都要把全页框线线位（读 9 列列图）和整列抽字
@@ -1584,7 +1588,9 @@ class CellShrinkStep(Step):
         return [(inst, None if patch is None else patch.copy()) for inst, patch in got]
 
     def render(self, ctx: RunContext, kind_id: str, key: str) -> np.ndarray:
-        key, alt, sub = split_alt_key(key)
+        full_key = key
+        key, alt_id, sub = parse_alt_key(key)
+        alt = alt_id or False            # 记忆键：主切法 False、备选按号（a1、a2…）分开记
         page, col, slot = parse_key(key)
         if col is None or slot is None:
             raise ValueError(f"char_patch 的键必须带列号与 slot: {key}")
@@ -1597,7 +1603,7 @@ class CellShrinkStep(Step):
             cells = ctx.product("cells", page)
             if memo is not None:
                 memo["cells"] = cells
-        cc = (alt_col(cells.alt_columns, col) if alt else cells.column(col))
+        cc = (alt_col(cells.alt_columns, col, alt_id) if alt else cells.column(col))
         if cc is None or not cc.ok:
             raise KeyError(f"第 {page} 页第 {col} 列没有可用的字格")
         if not alt and not sub and any(c.slot == slot and _straddle_partner(c) for c in cc.cells):
@@ -1638,7 +1644,13 @@ class CellShrinkStep(Step):
                 if pos in seams and not sub:
                     patch, _ = _apply_seam(img, patch, tuple(float(v) for v in inst.bbox), *seams[pos])
                 return patch
-        raise KeyError(f"再生不出字块: {key}{'alt' if alt else ''}{sub}")
+        raise KeyError(f"再生不出字块: {full_key}")
+
+
+def _extra_alt_id(cc: ColumnCells) -> str | None:
+    """备选列在字块键、ColumnChars 上用的号：a2 起原样给；a1 与没有 alt_id 的（单份备选）给 None——键仍是 …alt、
+    产出列不带 alt_id，和只有一份备选时逐字节相同。"""
+    return cc.alt_id if cc.alt_id not in (None, "a1") else None
 
 
 def _patch_clean_hook(ctx: RunContext):
@@ -1701,6 +1713,7 @@ def _manual_fit_crop(img: np.ndarray, box: tuple[float, float, float, float],
     bx1, by1 = min(w, int(round(box[2]))), min(h, int(round(box[3])))
     ix0, iy0, ix1, iy1 = bx0, by0, bx1, by1
     spare = None                                   # (rx0, ry0, 掩码)：框外要留的本格笔画
+    foreign = None                                 # 框内要抹白的邻字墨；退化框（宽或高为 0）不进下面的分支，也得有值
     if bx1 > bx0 and by1 > by0:
         mx = int(round(_SPARE_EXT * (bx1 - bx0))) + 1
         my = int(round(_SPARE_EXT * (by1 - by0))) + 1
@@ -1723,7 +1736,6 @@ def _manual_fit_crop(img: np.ndarray, box: tuple[float, float, float, float],
                             if cy1 < ry1 or ry1 == h:
                                 keep_ids.append(i)
         ink = (img[by0:by1, bx0:bx1] < 128).astype(np.uint8)
-        foreign = None
         if drop_foreign and ids.size:
             areas = st[ids, cv2.CC_STAT_AREA]
             fids = ids[cnt <= _FOREIGN_IN_MAX * areas]

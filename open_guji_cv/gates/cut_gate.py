@@ -117,6 +117,14 @@ class CutGateParams(BaseModel):
     #: （界行残段：逐行墨宽都细、上下延伸超过列高两成）→ 这一侧不算靠里。字被切进去时切线必压着墨，过不了第一条；
     #: 整块切掉的偏旁不细也不长，过不了第二条。false＝旧行为。
     cut_inward_gap_exempt: bool = True
+    #: 空谷豁免按连通块判（2026-12-01，CV2；ZM 殿本 03／04／05／16／17 五册试跑，`cut_too_inward` 拒 18 列、看图 17 列没切到字，
+    #: CV0 复核：切点与探针之间都是白纸，旧判据被缝里的小墨点、短的界行残段、版框上的鼓包挡住）：切点与探针之间那一条、连同切点
+    #: 里侧 4px，里面每个连通块都得是「不是字」的三种之一才豁免——细竖线（任意长度的界行残段、裂纹）、小墨点、连着版框只鼓进来
+    #: 一点的包（见 `inward_gap_exempt`）。有一块伸进里侧去的字身、或者不细不小的独立块（可能是切掉的偏旁）就不豁免。
+    #: 不再要求切点里侧整列全空（污点页上零星噪点就过不了那条）。false＝#2328 的旧判据（整列空谷＋细长竖线）。
+    #: 标定：那 18 列放过 13 列，仍拒的 5 列全在卷首污点页（其中 17:1:6 是真切到「無」的横画）；同批页好列把切点人为往里挪
+    #: 12–45px 的 1152 次里，豁免而实际切到字身的 0 次。
+    cut_inward_gap_blob: bool = True
     cut_probe_margin: int = 60
     #: **写本书级旗档阈值**（2026-11-29，CV2，四期 P4；缺省全关，关时不进参数 dump、产物逐字节不变）。
     #: 写本笔画粘连多，`cut_touching`（R2s）／`cut_improvable`（R2）几乎每列都有：史記 cut-gate 310 列旗档误报 84.7%，
@@ -221,6 +229,8 @@ class CutGateParams(BaseModel):
                 d.pop("cut_inward_inner_rule", None)     # 缺省开：开着不进 dump（参数指纹同加参数前），写 false 才进
             if self.cut_inward_gap_exempt:
                 d.pop("cut_inward_gap_exempt", None)     # 同上
+            if self.cut_inward_gap_blob:
+                d.pop("cut_inward_gap_blob", None)       # 同上
             if self.foreign_hold_nb == 0.3:
                 d.pop("foreign_hold_nb", None)
             if self.foreign_hold_min_own_h == 0.45:
@@ -268,6 +278,9 @@ class CutGateStep(Step):
         wins: PageWindows = merged_windows(ctx, page)
         cols = wins.columns
         gcols = {g.col: g for g in geom.columns}
+        # 人钉的列不算（整列人定框的列带 `manual_cells` 旗；听人的，不当切错）
+        n_cut = {cc.col: sum(1 for x in cc.cells if x.kind != "blank")
+                 for cc in (cells.columns if cells is not None else []) if "manual_cells" not in (cc.flags or [])}
         expected = p.expected_cols_pages.get(page) or p.expected_cols or ctx.book.expected_cols
         page_gate1 = ctx.product("border_detect_gate_manifest", page)
         if has_pair_merged(page_gate1.flags) and page_gate1.expected_cols == expected - 1:
@@ -382,7 +395,8 @@ class CutGateStep(Step):
                     d_l, d_r = c.band[0] - pts[0], pts[1] - c.band[1]
                     if p.cut_inward_gap_exempt and max(d_l, d_r) > p.cut_inward_max_px:
                         ex_l, ex_r = inward_gap_exempt(raw, c.band, pts, c.border_top_in_column,
-                                                       c.border_bottom_in_column, p.ink_threshold, p.cut_probe_margin)
+                                                       c.border_bottom_in_column, p.ink_threshold, p.cut_probe_margin,
+                                                       blob=p.cut_inward_gap_blob)
                         d_l, d_r = (0 if ex_l else d_l), (0 if ex_r else d_r)
                     if max(d_l, d_r) > p.cut_inward_max_px:
                         side = "左" if d_l >= d_r else "右"
@@ -414,6 +428,13 @@ class CutGateStep(Step):
                 flags.append("frame_residue：" + "、".join(
                     f"{end}端残留满宽段 {run} 行" for end, run in residue)
                     + f"（≥{p.frame_residue_min_run} 行判为版框没削干净，flag 不算错）")
+            gk = gcols[c.col].col_kind
+            if gk not in (None, "body", "table") and n_cut.get(c.col, 0):
+                # 非正文列被切出字框（2026-12-01，CV2 Q12）：`column_geometry.col_kind_guess` 认出本列位不是正文（版心、假竖线
+                # 劈开的半列；第一步判的也算），而 row_segment 仍给它切出了字框（没开 `col_kind_route`）。整列人钉的不记。flag 不拦。
+                label = {"banxin": "版心", "split": "假竖线劈开的半列", "edge": "版框外页边"}.get(gk, gk)
+                flags.append(f"nonbody_cut：本列位判为{label}（{gcols[c.col].col_kind_src}），不是正文，却切出了 "
+                             f"{n_cut[c.col]} 个字框")
             if c.col in remapped:
                 # 人钉的格按列图几何变化换算过（row_segment 1.54 起，v0.9.6 钉子护栏），只记不拦，口径同 row_segment_gate
                 flags.append("manual_cells_remapped：人钉的格按列图几何变化换算到新列图，位移超过 3px，待人核")
@@ -497,11 +518,56 @@ INWARD_LINE_W = 0.02
 INWARD_LINE_SPAN = 0.2
 
 
-def inward_gap_exempt(raw, band, pts, top: float, bottom: float, ink_threshold: int = 128,
-                      row_margin: int = 60) -> tuple[bool, bool]:
-    """`cut_too_inward` 各侧（左、右）能不能豁免：切点切在整列全空的谷边上，且切点以外到探针之间没有字的墨。
+#: 按连通块判的空谷豁免（`cut_inward_gap_blob`）。量都按列宽 w 折算（殿本列宽约 186px）。
+#: 细竖线：块的逐行墨宽 95 分位 ≤ max(6px, 这么多×w)，且高 ≥ 3 倍宽——界行残段、裂纹，长短不论（殿本竖画宽约 13px，过不了）
+BLOB_LINE_THIN = 0.045
+#: 粗一点的线（界行残墨连成 9–11px 宽）：逐行墨宽 ≤ 这么多×w，但要比一个列宽还高（比任何一笔都长）
+BLOB_LINE_WIDE = 0.065
+#: 小墨点：面积 ≤ 这么多×w²（约 200px²）且长边 ≤ `BLOB_SPECK_SIDE`×w（约 22px）
+BLOB_SPECK_AREA = 0.006
+BLOB_SPECK_SIDE = 0.12
+#: 版框上的鼓包：块连到探针外侧（版框那边），伸进切点里侧不超过 这么多×w（约 9px；殿本 04:31:7 版框上一个 17×21 的墨点伸进 6px）。粘在版框上的字会伸进去几十像素，不算
+BLOB_BUMP_DEPTH = 0.05
 
-    投影口径同探针。一侧豁免要两条都满足：切点里侧 `INNER_RULE_GAP` 像素墨占比都 ≤ `INNER_RULE_LOW`（切线没压着墨）；
+
+def _gap_blob_exempt(ink: np.ndarray, band, pts, w: int) -> tuple[bool, bool]:
+    """`inward_gap_exempt` 的连通块判据：`ink`＝参与投影的那些行的墨（bool），返回左、右能不能豁免。"""
+    import cv2
+
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    out = []
+    for side, a, b in (("L", int(pts[0]), int(band[0])), ("R", int(band[1]), int(pts[1]))):
+        if b <= a:
+            out.append(False)
+            continue
+        z0, z1 = (a, min(w, b + INNER_RULE_GAP)) if side == "L" else (max(0, a - INNER_RULE_GAP), b)
+        ok = True
+        for i in np.unique(lab[:, z0:z1]):
+            if i == 0:
+                continue
+            x, y, wd, hh, area = (int(v) for v in st[i])
+            rows = (lab[y:y + hh, x:x + wd] == i).sum(axis=1)
+            rw = float(np.percentile(rows[rows > 0], 95))
+            depth = (x + wd - b) if side == "L" else (a - x)          # 伸进切点里侧多少
+            outer = (x < a) if side == "L" else (x + wd > b)          # 连到探针外侧
+            line = ((rw <= max(6.0, BLOB_LINE_THIN * w) and hh >= 3 * max(rw, 4.0))
+                    or (rw <= BLOB_LINE_WIDE * w and hh >= w))
+            speck = area <= BLOB_SPECK_AREA * w * w and max(hh, wd) <= BLOB_SPECK_SIDE * w
+            bump = outer and depth <= BLOB_BUMP_DEPTH * w
+            if not (line or speck or bump):
+                ok = False
+                break
+        out.append(ok)
+    return out[0], out[1]
+
+
+def inward_gap_exempt(raw, band, pts, top: float, bottom: float, ink_threshold: int = 128,
+                      row_margin: int = 60, blob: bool = True) -> tuple[bool, bool]:
+    """`cut_too_inward` 各侧（左、右）能不能豁免：切点以外到探针之间没有字的墨，切线也没压着字。
+
+    投影口径同探针。`blob`（缺省，`cut_inward_gap_blob`）：切点与探针之间那一条连同切点里侧 `INNER_RULE_GAP` 像素里，
+    每个连通块都是细竖线、小墨点或版框上的鼓包（`BLOB_*`）才豁免；块按整列的墨连通，伸进里侧的字身一看就不是这三种。
+    `blob=False`＝旧判据，一侧豁免要两条都满足：切点里侧 `INNER_RULE_GAP` 像素墨占比都 ≤ `INNER_RULE_LOW`（切线没压着墨）；
     切点与探针之间那一条没有墨（有墨行 ≤ `INWARD_EMPTY_ROWS`），或者只有细长竖线（见 `INWARD_LINE_W`、`INWARD_LINE_SPAN`）。
     """
     h, w = raw.shape[:2]
@@ -509,6 +575,8 @@ def inward_gap_exempt(raw, band, pts, top: float, bottom: float, ink_threshold: 
     if y1 - y0 < 200:
         return False, False
     ink = raw[y0:y1] < ink_threshold
+    if blob:
+        return _gap_blob_exempt(ink, band, pts, w)
     prof = ink.mean(axis=0)
     out = []
     for a, b, inside in ((int(pts[0]), int(band[0]), prof[int(band[0]):int(band[0]) + INNER_RULE_GAP]),
