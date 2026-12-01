@@ -6,6 +6,7 @@
 - PATCH（缺省开，CV0 11-30）：`cell_foreign.foreign_ink` 多出 `own_h`（扣掉外来墨后本字墨行跨度÷框高），`cells_foreign[].own_h` 落盘；cut_gate `foreign_hold_min_own_h`（缺省 0.45）——own_h 低于它的格不进高置信档（「一二三六」扁字撑框、顶笔粘连的误报，殿本 hold 里约 25%）。cut_gate 指纹变（随 #2283／#2288 同版）。
 ## [未发版]
 
+- PATCH（缺省行为不变，缺省值不进参数指纹，五步 code_equiv 已登（史記 03）；CV4 12-01，CV0 定合并顺序：manager #1454 → 本 PR → CV3 #2359 agree 本体）：3a 一致度升档 same（`via=agree:<一致度>`）第四步缺省按升档前的 unsure 用——`seed_admit`／`context_decide`／`align_ref` 各加 `agree_as_unsure`（缺省 true；seed_admit 的 4c／4d／收尾共用 `_consensus_fallback`，agree same 一律退 unsure、不看整理本字）；`seed_admit` 加放行通道 `agree_admit`（缺省关、按书开，须配 agree_as_unsure；护栏同 consensus_lib，另要求有整理本字时同字）；`decide-guards` 的 `channel_audit` 增 `agree_admit` 行（放行错 0 且抽到≥150 格才 `open_ok`）。开 agree_admit 前须四书回放放错不增、翻转格全抽看图无错。
 - PATCH（新开关，缺省 0＝关；关着 row_segment、cell_shrink 产物逐字节不变、已登记 code_equiv，各书不过期；CV2 12-01，Q5，跨板块接口第二节）：`row_segment.alt_k` 整列多备选——`alt_columns` 一列至多 k 份，每份带 `alt_id`／`origin`／`cut_score`（主切列也带 `cut_score`），出之前过格号一致性自检（列首尾版框墨块当格、小注行把一格劈成两个半格），不过的不出、主切列记 `alt_rejected` 旗；配 `alt_origins`（缺省只 `col_slots`）、`alt_trigger`、`alt_judge`。`PageCells.alt_of(col, alt_id)` 读口；`cell_shrink` 在下游分键前只给 `a1` 出字块。新 bench `cut-alt-cover`（主切法错的列里备选含一份列全对切法的比例；史記 42 现状 1/31、脉经册 1 17/52）。文档 `doc/2-切字/切分多备选.md`「整列多备选」。
 
 - PATCH（新参数，缺省不出；不开时收尾产物逐字节不变；CV3 Q8）：收尾 `glyph_analyzer` 加影子键 `FinalRec.fuse`（统一概率打分器 `fuse-score/1`，`clustering/fuse_score.py`；参数 `glyph_analyzer.fuse` 写打分表路径才出，缺省不出、产物逐字节不变；`cands[].p`／`p_src`／候选次序不变）；拟合脚本 `scripts/fit_fuse_score.py`。要 3a `MatchRec.agree`。

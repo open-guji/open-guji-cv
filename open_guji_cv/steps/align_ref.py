@@ -154,6 +154,7 @@ from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..core.workspace import corpus_path
 from ..products.kinds.recog import AltDraft, AlignRec, PageAlignRef, PageMatch, PageOcr, RefFillRec
+from .decide import agree_unsure
 from ..utils.jiazhu_order import sort_by_reading
 
 # ⚠️ 走 `core.workspace.corpus_path`，不要再写死 "corpus/xxx.txt" 这种相对
@@ -666,6 +667,10 @@ class AlignRefParams(BaseModel):
     由 seed_admit `blank_ink_nonchar` 判非字或留审。起因：vol19 p155–158 满文页整列退回（S02 11 格＋S01 31 格）、
     vol10 p86 大印漏认的印文格。False＝关（缺省，不进参数哈希）。"""
 
+    agree_as_unsure: bool = True
+    """3a 一致度升档的 same（`via="agree:<一致度>"`）按升档前的 unsure 用：锚定、坐标对位都不当库 same（2026-12-01，CV4；缺省开）。
+    缺省值 true 不进参数 dump，写 false 才进。"""
+
     coord_consensus_not_same: bool = False
     """坐标对位的冲突闸不把 5a 共识升档的 same（`via="consensus:<n>"`）当库 same（2026-11-07，A23；缺省关、关时不进参数 dump）。
     共识只看库、不看版面，「○」这类空格位上的圈点也会被升成 same，触发「空格位上库认出了字」整列退回——史記 r18
@@ -712,6 +717,8 @@ class AlignRefParams(BaseModel):
             d.pop("coord_conflict_drop_bad", None)
         if isinstance(d, dict) and not self.coord_consensus_not_same:
             d.pop("coord_consensus_not_same", None)
+        if isinstance(d, dict) and self.agree_as_unsure:
+            d.pop("agree_as_unsure", None)
         if isinstance(d, dict) and not self.coord_blank_ink:
             d.pop("coord_blank_ink", None)
         if isinstance(d, dict) and not self.fill_fingerprint:
@@ -878,7 +885,9 @@ class AlignRefStep(Step):
                    "open_guji_cv.clustering.variants",
                    "open_guji_cv.steps.align_ref_coord",
                    # 2026-11-06 补登记（2.8 起 import，当时漏列）：对位字流留哪些汉字。指纹靠 code_equiv.SPLITS 不变
-                   "open_guji_cv.utils.han_ranges"),
+                   "open_guji_cv.utils.han_ranges",
+                   # 2026-12-01 补登记（#2345 agree_as_unsure 起 import agree_unsure）。指纹靠 code_equiv.SPLITS 不变
+                   "open_guji_cv.steps.decide"),
         # `corpus` 缺省是仓内绝对路径（2026-09-29 K238），内容由 `corpus_fingerprint` 把关。
         path_params=("corpus",),
         # 参校本属性（册配置 reference_profile，B 块 2026-11-08）：声明了 none／text 的页按页进指纹，见 `_ref_kind`
@@ -929,6 +938,8 @@ class AlignRefStep(Step):
             return {"align_ref": PageAlignRef(page=page, anchored=False, corpus_fingerprint=p.corpus_fingerprint,
                                               note=REF_NONE_NOTE, ref_kind="none")}
         match: PageMatch | None = _opt(ctx, "glyph_match", page)
+        if p.agree_as_unsure:
+            match = agree_unsure(match)
         ocr: PageOcr | None = None          # Step5-c 已删（2026-10-18）：OCR 这一路恒缺席
         rare = (topk_src_map(ctx, page, p.rare_topk, p.read_3c)
                 if p.rare_topk else None)
@@ -949,6 +960,8 @@ class AlignRefStep(Step):
                     if _ref_kind(ctx.book, nb):     # 无参照／不分列的邻页不拿来借位
                         continue
                     m = _opt(ctx, "glyph_match", nb)
+                    if p.agree_as_unsure:
+                        m = agree_unsure(m)
                     if m is not None:
                         yield nb - page, m, (topk_src_map(ctx, nb, p.rare_topk, p.read_3c)
                                              if p.rare_topk else None)
