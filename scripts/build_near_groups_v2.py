@@ -16,8 +16,13 @@
 - 字对来源（手工、人裁、字体 τ≥`confusable.FONT_TAU`、`near_groups.json`、书级 pair_clf）按无序对去重，`src` 记全部来源；
   两个字同在某个注册组里的对挂到那个组（同在几个组就挂几个）的 `pairs` 下，其余每对单立一组，id 为 `p:<两字按码位序>`；
 - 剔除名单 `config/near_groups_drop.tsv` 里的对，没有手工／人裁／刻形（shape）来源的不收（同 `build_near_groups.py merge`）；
-- 单立字对组的类型按规则定（`near_groups.json` 的 src 有 variant → variant，否则 near），`config/near_groups/type_override.json`
-  人定覆盖（2026-11-28 Sheldon：pair_clf 来的 侣侶 记 variant、凊淸 保持 near）；
+- 单立字对组的类型**派生**（2026-11-30 Sheldon 同意，不再从「`near_groups.json` 的 src 有没有 variant」推）：这一对的
+  `dict.class` 是 `same`（人定字对表判 V，或关系库里 ≥2 个字典家族认异体，或有刻本实证边）→ variant，其余 → near；
+  `config/near_groups/type_override.json` 是最后一层人工覆盖（2026-11-28 Sheldon：pair_clf 来的 侣侶 记 variant、凊淸 保持 near）；
+- 每个字对带两个派生字段（同日）：`dict`＝字典与人定怎么说（`pair_dict`），`scope`＝这对字为什么像、在多大范围内像
+  （`pair_scope`：font 字体级／ids 结构级／books 只在 `scope_books` 这几部书的刻形里近／hand 人工登记／none）。
+  证据来自人定字对表 `config/dicts/variants.pairkind.tsv`、关系库核心包 `config/hanzi/core/edges.tsv`（按来源家族去重，
+  `hanzi/families.py`）、字体形近表全表与 `config/ids/` 两张形近对表；**这几张表改了也要重跑本脚本**。现役读口不读这三样；
 - 来源 7（2026-11-28）`config/near_groups/shape_pairs.json`：第四步书级刻形判法挂着、别处没登记的字对（史记 之矣），
   src＝`shape`，只为 3b `glyph_near` 的书配置能 `ref` 到一个组；现役读口按 src 取 hand／human／font，不读它。
 - 类型只有 `variant`（异体，同义异码）与 `near`（形近异义）两类（2026-11-28 Sheldon 定，不再有 fold）：注册组 kind=variant →
@@ -51,6 +56,18 @@ ADMIT_METHODS = frozenset({"cnn_small", "rr_shape", "wu_shape", "hou_shape", "pa
 FLOW_IMG_EXTRA = frozenset({"near_p"})
 HANDLING = ROOT / "config" / "near_groups" / "handling.json"
 PAIR_PREFIX = "p:"
+#: `dict.class` 的取值（字典与人定对一对字的说法，次序即 `n_pairs_by_class` 的次序）
+DICT_CLASSES = {"same": "同一个字：人定字对表判 V，或 ≥2 个字典家族认异体，或有刻本实证边",
+                "one": "只有一个字典家族认异体（要人看）",
+                "related": "有关系但不等同：简繁、部件类推、通假、形近易混，或只有非字典来源说是异体",
+                "veto": "人定不是同一个字（字对表判 C，或有永不并组的负边）；这时若 fams／other 非空，就是字典把它列成了异体",
+                "none": "字典没有任何关系"}
+#: `scope` 的取值（这对字为什么像，按这个次序取第一个成立的）
+SCOPES = {"font": "字体级：字体形近表里有（任何书都像）",
+          "ids": "结构级：IDS 形近对表里有",
+          "books": "只在 scope_books 这几部书的刻形里近（从该书字形库挖出，或该书按对分类器登记）",
+          "hand": "人工登记（手工表、人裁表、刻形判法字对），没有上面几种证据",
+          "none": "没有字形证据（只因异体关系登记）"}
 DOC = ("形近字组登记表（scripts/build_near_groups_v2.py 生成，勿手改；读口 open_guji_cv/groups/near_registry.py，"
        "schema 与来源见 doc/3-识字/形近字组登记表.md）。groups 的键是组 id：注册字组表的组 id 照旧，其余字对单立 p:<两字>。"
        "src：registry＝注册字组表、hand＝config/near_groups/hand.json（手工核过的形近否决对）、human＝config/confusable_human.json、"
@@ -58,6 +75,9 @@ DOC = ("形近字组登记表（scripts/build_near_groups_v2.py 生成，勿手�
        "shape＝config/near_groups/shape_pairs.json（第四步书级刻形判法的字对，只给 3b ref，现役护栏与分流不读）、"
        "pair_clf:<书>＝该书的按对分类器文件。"
        "type 只有 near（形近异义）与 variant（异体，同义异码）两类；fold＝组内异体 → 它归的字（near 组里的异体归并）。"
+       "单立字对组的 type 从该对的 dict.class 派生（same → variant，其余 near；type_override.json 人定覆盖）。"
+       "字对的派生字段：dict＝字典与人定怎么说（class 见 dict_classes；fams 认异体的字典家族、human 人定字对表 V／C、"
+       "distinct 有永不并组负边、other 别的关系）；scope＝为什么像（见 scopes），scope 为 books 时 scope_books 列出是哪几部书。"
        "methods＝第四步 group_flow 的方法数组（按顺序）；handling＝本组处理方式：handling.methods 允许用的 3b 看图方法"
        "（[]＝不做字形区分）、context 收尾走不走文意、aspect 4d 宽高比一路开不开、action admit（看图结论可放行／改字）或 evidence"
        "（只出证据）、threshold 组门槛（null 未定）；缺省规则见文档，人定值在 config/near_groups/handling.json。"
@@ -119,6 +139,100 @@ def repo_pair_sources(root: Path = ROOT) -> dict[str, dict]:
             add(str(e["a"]), str(e["b"]), "shape")
     drop = read_drop(cfg / "near_groups_drop.tsv")
     return {k: e for k, e in acc.items() if not (k in drop and not {"hand", "human", "shape"} & e["src"])}
+
+
+def repo_pair_evidence(keys, root: Path = ROOT) -> dict[str, dict]:
+    """字对 → 仓内各表对它的说法 `{fams, other, distinct, human, font, ids}`（只含非空的键），给 `build(evidence=)`。
+
+    - `fams`／`other`／`distinct`：关系库核心包 `config/hanzi/core/edges.tsv`（`hanzi.families.pair_evidence`）；
+    - `human`：人定字对表 `config/dicts/variants.pairkind.tsv` 的 V／C；
+    - `font`：字体形近表全表里的分（表只存 ≥ 它的 cutoff 的对，不看 `FONT_TAU`）；`ids`：`config/ids/` 两张形近对表里有。"""
+    from open_guji_cv.hanzi.families import pair_evidence
+    from open_guji_cv.hanzi.schema import NEAR_FILES
+    from open_guji_cv.pair_kind import load_pair_kinds
+    cfg = root / "config"
+    keys = sorted(set(keys))
+    want = {frozenset(k) for k in keys}
+    ev = pair_evidence(want, cfg / "hanzi" / "core" / "edges.tsv")
+    kinds = load_pair_kinds(cfg / "dicts" / "variants.pairkind.tsv")
+    font = {frozenset(k): float(v) for k, v in
+            (json.loads((cfg / "confusable_font_degraded.json").read_text(encoding="utf-8")).get("pairs") or {}).items()
+            if len(k) == 2}
+    ids: set[frozenset] = set()
+    for rel in NEAR_FILES.values():
+        f = root / rel
+        if not f.exists():
+            continue
+        with f.open(encoding="utf-8") as fh:
+            for line in fh:
+                c = line.split("\t", 2)
+                if len(c) >= 2 and frozenset((c[0], c[1])) in want:
+                    ids.add(frozenset((c[0], c[1])))
+    out: dict[str, dict] = {}
+    for key in keys:
+        k = frozenset(key)
+        e = ev.get(k)
+        rec: dict = {}
+        if e and e.fams:
+            rec["fams"] = list(e.fams)
+        if e and e.other:
+            rec["other"] = list(e.other)
+        if e and e.distinct:
+            rec["distinct"] = True
+        if k in kinds:
+            rec["human"] = kinds[k]
+        if k in font:
+            rec["font"] = round(font[k], 4)
+        if k in ids:
+            rec["ids"] = True
+        if rec:
+            out[key] = rec
+    return out
+
+
+def pair_dict(ev: dict | None) -> dict:
+    """一对字的 `dict` 字段：字典与人定怎么说。`class` 见 `DICT_CLASSES`；其余键只在非空时带。
+    人定优先：字对表判 C 或有永不并组负边 → veto（哪怕字典多家说是异体）；判 V → same。"""
+    from open_guji_cv.hanzi.families import confirmed
+    ev = ev or {}
+    fams, other = list(ev.get("fams") or ()), list(ev.get("other") or ())
+    if ev.get("human") == "C" or ev.get("distinct"):
+        cls = "veto"
+    elif ev.get("human") == "V" or confirmed(fams):
+        cls = "same"
+    elif fams:
+        cls = "one"
+    elif other:
+        cls = "related"
+    else:
+        cls = "none"
+    out: dict = {"class": cls}
+    if fams:
+        out["fams"] = fams
+    if ev.get("human"):
+        out["human"] = ev["human"]
+    if ev.get("distinct"):
+        out["distinct"] = True
+    if other:
+        out["other"] = other
+    return out
+
+
+def pair_scope(e: dict, ev: dict | None) -> tuple[str, list[str]]:
+    """一对字的 `scope`（见 `SCOPES`，按次序取第一个成立的）与 `scope_books`（只在 scope 为 books 时非空）。
+    书来自 `near_groups.json` 的 `lib:<书>`（该书字形库挖出）和书级的 `pair_clf:<书>`。"""
+    ev = ev or {}
+    src = set(e.get("src") or ()) | set(e.get("ng_src") or ())
+    if ev.get("font") or e.get("font"):
+        return "font", []
+    if ev.get("ids"):
+        return "ids", []
+    books = sorted({s.split(":", 1)[1] for s in src if s.startswith(("lib:", "pair_clf:"))})
+    if books:
+        return "books", books
+    if src & {"hand", "human", "shape"}:
+        return "hand", []
+    return "none", []
 
 
 def registry_groups() -> list[dict]:
@@ -286,18 +400,22 @@ def _handling(g: dict, over: dict | None, gid: str | None = None) -> dict:
 
 def build(reg: list[dict], pairs: dict[str, dict], book_pairs: dict[str, tuple[dict, dict]] | None = None,
           book_gn: dict[str, dict] | None = None, font_tau: float | None = None,
-          type_override: dict[str, str] | None = None, handling: dict[str, dict] | None = None) -> dict:
+          type_override: dict[str, str] | None = None, handling: dict[str, dict] | None = None,
+          evidence: dict[str, dict] | None = None) -> dict:
     """纯函数：注册组 ＋ 字对来源 ＋ 书级输入 → `near_groups/2` 整张表（dict，键序确定）。
 
     - `reg`：`registry_groups()` 的形状；`pairs`：{对: {"src": {标签}, …}}；
     - `book_pairs`：{书: (字对来源, {对: 档})}；`book_gn`：{书: glyph_near 的 groups dict}；
     - `type_override`：{对: 类型}，单立字对组的类型人定覆盖（只管 `p:` 组；对没进表就不起作用）；
+    - `evidence`：{对: `repo_pair_evidence` 的形状}，字典、人定与字形证据；没给的对当「字典无关系、无额外字形证据」。
+      每个字对由它派生 `dict`／`scope`（`scope_books`），单立字对组的类型由 `dict.class` 派生；
     - `handling`：{组 id: {键: 值}}，处理方式人定值（`read_handling`），盖过 `default_handling`；组 id 不在表里报错
       （书级输入并进来的单立字对组也可以写）。"""
     book_pairs = book_pairs or {}
     handling = handling or {}
     book_gn = book_gn or {}
     type_override = type_override or {}
+    evidence = evidence or {}
     allp: dict[str, dict] = {}
     for k, e in pairs.items():
         _merge_pair(allp.setdefault(k, {}), e)
@@ -319,11 +437,14 @@ def build(reg: list[dict], pairs: dict[str, dict], book_pairs: dict[str, tuple[d
 
     for key in sorted(allp):
         e = allp[key]
+        e["dict"] = pair_dict(evidence.get(key))
+        e["scope"], books = pair_scope(e, evidence.get(key))
+        if books:
+            e["scope_books"] = books
         gids = covering(key)
         if not gids:
             gid = PAIR_PREFIX + key
-            ng = e.get("ng_src") or ()
-            typ = type_override.get(key) or ("variant" if "variant" in ng else "near")
+            typ = type_override.get(key) or ("variant" if e["dict"]["class"] == "same" else "near")
             groups[gid] = {"chars": [key[0], key[1]], "type": typ, "methods": [], "src": []}
             gids = [gid]
         for gid in gids:
@@ -366,13 +487,19 @@ def build(reg: list[dict], pairs: dict[str, dict], book_pairs: dict[str, tuple[d
         for s in g["src"]:
             n_src[s] = n_src.get(s, 0) + 1
     n_pair_src: dict[str, int] = {}
+    n_class = {c: 0 for c in DICT_CLASSES}
+    n_scope = {c: 0 for c in SCOPES}
     for e in allp.values():
         for s in e["src"]:
             n_pair_src[s] = n_pair_src.get(s, 0) + 1
+        n_class[e["dict"]["class"]] += 1
+        n_scope[e["scope"]] += 1
     return {
         "format": FORMAT,
         "_doc": DOC,
         "types": TYPES,
+        "dict_classes": DICT_CLASSES,
+        "scopes": SCOPES,
         "font_tau": font_tau,
         "n_groups": len(groups),
         "n_registry": sum(1 for g in groups.values() if "registry" in g["src"]),
@@ -381,6 +508,8 @@ def build(reg: list[dict], pairs: dict[str, dict], book_pairs: dict[str, tuple[d
         "n_by_type": dict(sorted(n_type.items())),
         "n_groups_by_src": dict(sorted(n_src.items())),
         "n_pairs_by_src": dict(sorted(n_pair_src.items())),
+        "n_pairs_by_class": n_class,
+        "n_pairs_by_scope": n_scope,
         "books": sorted(set(book_pairs) | set(book_gn)),
         "groups": groups,
     }
@@ -390,9 +519,11 @@ def build_from_repo(pair_clf: dict[str, Path] | None = None, glyph_near: dict[st
     from open_guji_cv.clustering.confusable import FONT_TAU
     bp = {b: book_pair_clf(b, p) for b, p in (pair_clf or {}).items()}
     bg = {b: book_glyph_near(p) for b, p in (glyph_near or {}).items()}
-    return build(registry_groups(), repo_pair_sources(ROOT), bp, bg, font_tau=FONT_TAU,
+    pairs = repo_pair_sources(ROOT)
+    keys = set(pairs) | {k for src, _ in bp.values() for k in src}
+    return build(registry_groups(), pairs, bp, bg, font_tau=FONT_TAU,
                  type_override=read_type_override(ROOT / "config" / "near_groups" / "type_override.json"),
-                 handling=read_handling(HANDLING))
+                 handling=read_handling(HANDLING), evidence=repo_pair_evidence(keys, ROOT))
 
 
 def dumps(table: dict) -> str:
