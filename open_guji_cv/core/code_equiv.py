@@ -4016,8 +4016,8 @@ ENTRIES: tuple[Equiv, ...] = (
           old='f6074ea9bc285b3ff7f72bdfe8d6aa5a6a0f413209493563641c256ff70d74c1',
           evidence=_AGREE_1201),
     Equiv(module='open_guji_cv.steps.group_decision',
-          new='64e858d6faf1b546cea4c44aeaad22cfe370f416748cfc1d431b5b59e63eeb3a',
-          old='8f11003467a9ba2c18eaac68a4819cc6f7363461d2407512c8b51b444fa28c1a',
+          new='f9eb8c9b2af2c4b4f93bfdb1c7d9354b3cd7c63e01cdc0562312aba7946d1af9',
+          old='983f02af61dddcf6ad07396781f61995e02ae0402b1586a7f7e5aa76ea2cf029',
           evidence=_AGREE_1201),
     # CV3 12-01（Q4）：3b 加 group_disc 方法，见 _GROUP_DISC_1201
     Equiv(module="open_guji_cv.groups.near_methods",
