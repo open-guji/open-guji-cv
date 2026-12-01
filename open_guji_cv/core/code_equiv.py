@@ -984,6 +984,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new="016d3ca670c147b76d096e60c920251029e9e6c37ea790fa75b125c484631d9d",
           old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
           evidence=_CROP_FIX_1201),
+    Equiv(module="open_guji_cv.steps.border_detect",
+          new="3cf6a8048f6a14de29d325264b783df7182c5f68eee2fbcf1d3279132b949c4b",
+          old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
+          evidence=_CROP_FIX_1201),
     Equiv(module="open_guji_cv.impl.keben.border",
           new="34759d932d09ab73a0a3cca66dd67233f51ea553f72b9ab9a8d5634e51a5006c",
           old="fe76aa1fb0a0a0b7e0f5df19aa17fd3cf324fba29014a8be68d0fe8d559db51e",
@@ -4359,6 +4363,11 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是 border_detect 新加 code_dep impl.keben.crop_fix（页图裁偏的列线修正，border_detect.crop_fix 缺省关、不调；CV1 Q12 2026-12-01，cv#2384）：
+    # 两块都还是这一版时合回 border_detect 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 dev 相同；之后哪块真改了照常过期
+    "open_guji_cv.steps.border_detect": ("3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78", (
+        ("open_guji_cv.steps.border_detect", "3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78"),
+        ("open_guji_cv.impl.keben.crop_fix", "122b64e544102a3338779550b93ded07e6569652a5338abdab125ef4a790e553"))),
     # 不是拆分、是收尾 char_decide 新加 code_dep feedback.wenyi（文意缓存读口算键用 stable_maps／context；seed_admit.wenyi_read 缺省关、关着不调；
     # CV0 定加进 code_deps，CV4 2026-12-01）：两块都还是这一版时合回 seed_admit_groups 一项（规范哈希），指纹与 dev fc5af98 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.seed_admit_groups": ("57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351", (

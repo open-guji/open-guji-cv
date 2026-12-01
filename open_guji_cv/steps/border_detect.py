@@ -570,7 +570,7 @@ class BorderDetectStep(Step):
         consumes=("raw_page",), produces=("borders", "line_index"), params=BorderDetectParams,
         code_deps=("open_guji_cv.impl.keben.border", "open_guji_cv.seg.polyline", "open_guji_cv.seg.frame_types", "open_guji_cv.seg.grid", "open_guji_cv.seg.lines",
                    "open_guji_cv.impl.keben.column_types", "open_guji_cv.impl.keben.column_pair_merge",
-                   "open_guji_cv.impl.keben.pitch_rescue", "open_guji_cv.seg.columns"),
+                   "open_guji_cv.impl.keben.pitch_rescue", "open_guji_cv.seg.columns", "open_guji_cv.impl.keben.crop_fix"),
         # `leaf_layout` 决定要不要标版心（`margin`），改册配置必须让产物过期；
         # `column_grid` / `col_pitch` / `frame_height` / `vline_polyline` 决定竖线
         # 走哪条路、用哪组阈值，同理。
