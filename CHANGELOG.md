@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（只改文档）：开关登记表 `glyph_match.open_set` 行加开启前提——先查库里有无避讳缺笔形（史記 20 整册影子 9 格误降的来由），史記不开，殿本、全唐文可开（CV0 12-01）。
+
 - PATCH（只改评测与研究脚本，不动 Step；CV3，CV0 12-01「按册留出建刻例库」立项第一批）：`research/char_groups/near_knn_train.py train`、`book_knn_train.py` 加 `--testset <dataset>/splits/testset.yaml --book <书id>`（test 册、页的格不进库；book_knn 另加 `--exclude-human`），库文件写可选的 `source` 段（格 id、各册格数、扣了什么；`research/char_groups/lib_source.py`，现役读口不读）。`scripts/eval_near.py`：库带 `source` 时 `test_in_lib` 按 id 数（`test_in_lib_how: ids`，另报 `lib_cells_from_vol`），被评册不在库里且扣了人裁才取消 `guard_only`；不带的库照旧只当护栏。现役库文件没重建，指纹不变。
 - PATCH（只加评测指标与护栏，不动任何 Step，各步指纹 0 变；CV2 12-01 Q9）`cut-2d` 加 `lost_cols`（整列跟丢列数：一列里劈字或错切格占一半以上，或劈字 ≥10）与 `lost_list`，护栏 max＝当前基线（缺省 0，全唐文 4），口径见 doc/bench登记表.md。
 - PATCH（只改评测，不动 Step；CV3，CV0 12-01 定）：`read-3b-near` 的刻例库方法（`book_knn:*`、`near_knn:_guard`）只当护栏——库是本书已放行格建的、没扣 test 册、不记来源，判对率是结构性泄漏口径。`scripts/eval_near.py` 给这类方法报 `guard_only: true` 与 `test_in_lib`（字块图原样在库里的格数，下限）；`read-3b-near` 的 `准确率`／`判对`／`判出` 不再算它们，`组内误判` 照数，另报 `只当护栏的方法`。按册留出建库另立项。
