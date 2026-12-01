@@ -2,7 +2,7 @@
 
 <!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
 > 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 侯俟候𠉀𠋫；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`。
-> 3b 看图方法 `handling.methods`：**hou_shape pair_clf**；文意 开、宽高 关、action `admit`、门槛 —。
+> 3b 看图方法 `handling.methods`：**hou_shape pair_clf group_disc**；文意 开、宽高 关、action `admit`、门槛 —。
 > 第四步 group_flow 方法数组：`ctx`（combine=agree）。
 > 处理方式备注：候𠋫：第四步 _hou_shape_pass 搬进 3b（cv #2007）；现役只改已放行格的字
 <!-- /登记表块 -->

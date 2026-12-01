@@ -30,7 +30,7 @@
 
 ## 各方法
 
-一个方法一个模块（结构拆分 C5，2026-11-28）：`cnn_small`、`rr_shape`、`wu_shape`、`hou_shape`、`part_shape`、`pair_shape`、`book_knn`、`near_knn`、`stroke_veto`、`flow_shape`、`pair_clf`、`flow_solver`（一个模块出 `flow_solver.<解法>` 几个方法名）；各自的判法、sims、证据、指纹、校准写在该模块头。公用的路径解析、指纹、`score` 在 `_base`。本包对外的名字一律从包根导入。
+一个方法一个模块（结构拆分 C5，2026-11-28）：`cnn_small`、`rr_shape`、`wu_shape`、`hou_shape`、`part_shape`、`pair_shape`、`book_knn`、`near_knn`、`stroke_veto`、`flow_shape`、`pair_clf`、`group_disc`、`flow_solver`（一个模块出 `flow_solver.<解法>` 几个方法名）；各自的判法、sims、证据、指纹、校准写在该模块头。公用的路径解析、指纹、`score` 在 `_base`。本包对外的名字一律从包根导入。
 
 """
 from __future__ import annotations
@@ -50,12 +50,13 @@ from .near_knn import NEAR_KNN_KEYS, near_knn_measure, near_knn_settle, NearKnn 
 from .stroke_veto import STROKE_VETO_KEYS, stroke_veto_trail, StrokeVeto  # noqa: F401
 from .flow_shape import FlowShape  # noqa: F401
 from .pair_clf import PairClf  # noqa: F401
+from .group_disc import GroupDisc  # noqa: F401
 from .flow_solver import FLOW_SOLVER_METHODS, FlowSolver  # noqa: F401
 
 
 METHODS = {"cnn_small": CnnSmall, "rr_shape": RrShape, "wu_shape": WuShape, "hou_shape": HouShape,
            "part_shape": PartShape, "pair_shape": PairShape, "book_knn": BookKnn, "near_knn": NearKnn,
-           "stroke_veto": StrokeVeto, "flow_shape": FlowShape, "pair_clf": PairClf, **FLOW_SOLVER_METHODS}
+           "stroke_veto": StrokeVeto, "flow_shape": FlowShape, "pair_clf": PairClf, "group_disc": GroupDisc, **FLOW_SOLVER_METHODS}
 
 
 SPEC_KEYS = ("path", "pair", "group", "sim")
@@ -66,15 +67,15 @@ _CACHE: dict[tuple, object] = {}
 
 def parse_spec(spec) -> tuple[str, dict]:
     """书配置里一个方法的写法 → (模型路径, 其余参数)。字符串＝模型目录或文件；dict＝`{path, pair}` 或 `{path, group}`（不能两个都写），
-    pair_clf 写 `{path, pair, sim}`（`sim`＝相似度模型，同 glyph_match.sim_model 的 path）。"""
+    pair_clf 写 `{path, pair, sim}`、group_disc 写 `{path, group, sim}`（`sim`＝相似度模型，同 glyph_match.sim_model 的 path）。"""
     if isinstance(spec, (str, Path)):
         return str(spec), {}
     if isinstance(spec, dict):
         bad = set(spec) - set(SPEC_KEYS)
         if bad or "path" not in spec or ("pair" in spec and "group" in spec):
             raise ValueError(f"glyph_near 方法写法 {spec!r} 不认识：要 {{path, pair}} 或 {{path, group}}（多了 {sorted(bad)}）")
-        if "sim" in spec and "pair" not in spec:
-            raise ValueError(f"glyph_near 方法写法 {spec!r} 不认识：`sim` 只配 {{path, pair, sim}}（pair_clf）")
+        if "sim" in spec and "pair" not in spec and "group" not in spec:
+            raise ValueError(f"glyph_near 方法写法 {spec!r} 不认识：`sim` 只配 {{path, pair, sim}}（pair_clf）或 {{path, group, sim}}（group_disc）")
         kw = {k: (list(v) if k == "pair" else str(v) if k in ("group", "sim") else v) for k, v in spec.items() if k != "path"}
         return str(spec["path"]), kw
     raise ValueError(f"glyph_near 方法写法 {spec!r} 不认识：写模型路径字符串或 {{path, pair}}")

@@ -65,14 +65,16 @@ def _products(pred: Path) -> Path:
 def _gate_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     from .. import cut_bench as CB
     short = Path(ctx.res["gold"]).name
-    r = CB.gate_metrics(ctx.work / "bench" / short, _products(pred))
+    r = CB.gate_metrics(ctx.work / "bench" / short, _products(pred), pinned=C.pinned(ctx))
     t = r["tiers"]
     m = {"any_recall": t["any"]["recall"], "any_false_alarm": t["any"]["false_alarm_rate"], "any_precision": t["any"]["precision"],
          "block_recall": t["block"]["recall"], "block_false_alarm": t["block"]["false_alarm_rate"],
          "bad": r["bad"], "good": r["good"], "columns": r["columns"], "pages_no_gate": len(r["pages_no_gate"]),
          "missing": r["missing"], "missing_rate": round(r["missing"] / (r["columns"] + r["missing"]), 4) if r["columns"] + r["missing"] else None,
-         "by_reason": r["by_reason"], "by_set": r["by_set"]}
-    items = [{"id": k, "ok": v["bad"] == v["any"], "bad": v["bad"], "block": v["block"], "any": v["any"], "set": v["set"]}
+         "by_reason": r["by_reason"], "by_set": r["by_set"], "by_pinned": r["by_pinned"],
+         "pinned_columns": r["by_pinned"]["columns"]}
+    items = [{"id": k, "ok": v["bad"] == v["any"], "bad": v["bad"], "block": v["block"], "any": v["any"], "set": v["set"],
+              **({"pinned": v["pinned"], "cmp_skip": True} if v.get("pinned") else {})}       # 人定切分的列不进翻转清单
              for k, v in sorted(r["cols"].items())]
     return BenchResult("cut-gate", ctx.book, list(ctx.vols), m, "any_recall", items=items, n=r["columns"])
 
