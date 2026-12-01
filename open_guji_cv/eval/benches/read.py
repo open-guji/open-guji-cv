@@ -58,9 +58,21 @@ def _skipped(spec_id: str, ctx: BenchCtx, pred: Path) -> BenchResult | None:
     return skipped(get(spec_id), ctx, Path(pred).read_text(encoding="utf-8"))
 
 
-def _script(ctx: BenchCtx, name: str, argv: list[str], log: str) -> None:
+def _book_env(ctx: BenchCtx) -> dict:
+    """让子进程按这本书的工作区解析书配置里的相对路径（`stages` 的 config/…、配置组）：同 `guji pipeline -w <工作区>`。"""
+    e = {}
+    if ctx.res.get("ws"):
+        e["GUJI_WORKSPACE"] = str(ctx.res["ws"])
+    dh = ctx.res.get("data_home") or (Path(ctx.res["data"]).parent.parent if ctx.res.get("data") else None)
+    if dh:
+        e["GUJI_DATA_HOME"] = str(dh)
+    return e
+
+
+def _script(ctx: BenchCtx, name: str, argv: list[str], log: str, extra_env: dict | None = None) -> None:
     """跑 `scripts/<name>`（cwd＝cv 仓根，`PYTHONPATH=.`）；不在线问大模型。非零退出抛错（记 failed）。"""
     env = {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}
+    env.update(extra_env or {})
     env["PYTHONPATH"] = str(REPO) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     env.setdefault("PYTHONIOENCODING", "utf-8")
     r = subprocess.run([sys.executable, str(SCRIPTS / name), *argv], cwd=str(REPO), env=env,
@@ -100,25 +112,40 @@ def _read_jsonl(p: Path) -> list[dict]:
 
 # ------------------------------------------------------------------ 3a 库外拒识（advset）
 ADVSET = {SIKU: "glyph-match/advset-siku-v2", SHIJI: "glyph-match/advset-shiji", QTW: "glyph-match/advset-qtw"}
-#: 各书生产判官：全唐文 CNN＋fuse（glyph_sim_qtw），殿本、史記覆盖分（同老评测器；`--arg sim_model=` 换）
-ADVSET_SIM = {QTW: "models/glyph_sim_qtw/model.pt"}
+def _sim_cfg(ctx: BenchCtx) -> tuple[dict | None, str]:
+    """这本书 3a 用的相似度模型配置（`glyph_match.sim_model`：path／fuse／same／low）与来源说明。
+
+    一律读书配置（`ctx.real_kv`；CV0 2026-11-30：不在 bench 里按书写死模型——原来这里写死全唐文 glyph_sim_qtw、
+    殿本史記覆盖分，书换了模型 bench 还在量旧的）。`--arg sim_model=<权重>` 仍可点名（A/B 用；`cov`＝只覆盖分）。"""
+    if "sim_model" in ctx.args:
+        m = ctx.args["sim_model"]
+        return (None if m in ("", "none", "cov") else {"path": m, "fuse": "mean"}), "arg:sim_model"
+    kv, src = ctx.real_kv("glyph_match"), ctx.config_src()
+    v = kv.get("sim_model")
+    return ({"path": v} if isinstance(v, str) else (dict(v) if v else None)), src
 
 
-def _sim_model(ctx: BenchCtx) -> str:
-    m = ctx.args.get("sim_model", ADVSET_SIM.get(ctx.book, ""))
-    return "" if m in ("", "none", "cov") else m
+def _sim_argv(ctx: BenchCtx) -> tuple[list[str], Path | None]:
+    cfg, src = _sim_cfg(ctx)
+    (Path(ctx.work) / "config_src.txt").write_text(src, encoding="utf-8")
+    if not cfg:
+        return [], None
+    return ["--sim-cfg", json.dumps(cfg, ensure_ascii=False)], _need_models(ctx, cfg["path"])
+
+
+def _config_src(ctx: BenchCtx) -> str | None:
+    f = Path(ctx.work) / "config_src.txt"
+    return f.read_text(encoding="utf-8") if f.is_file() else None
 
 
 def advset_run(ctx: BenchCtx) -> Path:
     if (s := _need_script(ctx, "eval_advset.py")):
         return s
-    sim = _sim_model(ctx)
-    if sim and (s := _need_models(ctx, sim)):
+    sim_argv, s = _sim_argv(ctx)
+    if s:
         return s
     out = Path(ctx.work) / "advset.json"
-    argv = [ctx.res["gold"], "--out", str(out), "--workers", ctx.args.get("workers", "4")]
-    if sim:
-        argv += ["--sim-model", sim]
+    argv = [ctx.res["gold"], "--out", str(out), "--workers", ctx.args.get("workers", "4"), *sim_argv]
     _script(ctx, "eval_advset.py", argv, "advset.log")
     return out
 
@@ -134,7 +161,7 @@ def advset_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"形近误认": h["near_false_same"], "形近误认率": _pct(h["near_false_same_rate"]),
          "其中对家": near["partner_false_same"], "异体下 same": h["variant_false_same"],
          "n_query": near["n_query"], "test 形近误认": near["by_split"]["test"], "判官": way,
-         "sim_model": d.get("sim_model")}
+         "sim_model": d.get("sim_model"), "config_src": _config_src(ctx)}
     bad_near = {x.split("|", 1)[0] for x in d["flips"].get(f"{way}|形近", [])}
     bad_var = {x.split("|", 1)[0] for x in d["flips"].get(f"{way}|异体", [])}
     qids = sorted({it["query_id"] for it in _read_jsonl(Path(ctx.res["gold"]) / "items.jsonl")})
@@ -146,9 +173,9 @@ def advset_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 register(BenchSpec(
     id="read-3a-advset", title="3a 库外拒识（库里没有的字被判 same，形近层题数）", steps=("glyph_match",), owner="CV3",
-    gold=ADVSET, needs=("gold",), primary="形近误认", run=advset_run, score=advset_score, mode="run", cost="light",
+    gold=ADVSET, needs=("gold", "config"), primary="形近误认", run=advset_run, score=advset_score, mode="run", cost="light",
     guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
-    args={"sim_model": "相似度模型（缺省按书：全唐文 models/glyph_sim_qtw/model.pt，殿本、史記覆盖分；cov＝只覆盖分）",
+    args={"sim_model": "点名相似度模型权重（缺省读书配置 glyph_match.sim_model；cov＝只覆盖分）", "cfg_vol": "取哪一册的配置（缺省这次跑的第一册）",
           "workers": "进程数（缺省 4）"}))
 
 
@@ -204,12 +231,20 @@ def e2e_run(ctx: BenchCtx) -> Path:
         return s
     shard = E2E_SHARD[ctx.book]
     out, rows = Path(ctx.work) / "e2e.json", Path(ctx.work) / "e2e-rows"
-    argv = ["--book", f"{shard}:{db}", "--dataset", str(Path(ctx.res["gold"])), "--out", str(out), "--rows", str(rows)]
+    sv = _shard_vol(Path(ctx.res["gold"]) / "samples" / shard / "rare.jsonl")
+    kv, src = ctx.real_kv("glyph_match", sv), ctx.config_src(sv)
+    pj = Path(ctx.work) / "glyph_match.params.json"
+    pj.write_text(json.dumps(kv, ensure_ascii=False, indent=1), encoding="utf-8")
+    sm = kv.get("sim_model")
+    if sm and (s := _need_models(ctx, sm if isinstance(sm, str) else sm["path"])):
+        return s
+    argv = ["--book", f"{shard}:{db}", "--dataset", str(Path(ctx.res["gold"])), "--out", str(out), "--rows", str(rows),
+            "--params-json", str(pj), "--config-src", src]
     if ctx.args.get("perturb", "1") not in ("0", "", "no"):
         argv += ["--perturb"]
     if ctx.args.get("limit"):
         argv += ["--limit", str(ctx.args["limit"])]
-    _script(ctx, "eval_match_bench.py", argv, "e2e.log")
+    _script(ctx, "eval_match_bench.py", argv, "e2e.log", _book_env(ctx))
     return out
 
 
@@ -224,7 +259,8 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "same 覆盖": _pct(h.get("same_cov")), "rank1": _pct(h.get("rank1")), "rank5": _pct(h.get("rank5")),
          "auroc": h.get("auroc"), "P0.999 召回": _pct((h.get("recall@P0.999") or {}).get("recall")),
          "same 错格": h.get("same_err"), "answerable n": n_ans, "novel n": h.get("n_novel"), "ms/格 p50": h.get("ms_p50"),
-         "hard_pair rank1": _pct((d[shard].get("hard_pair") or {}).get("rank1"))}
+         "hard_pair rank1": _pct((d[shard].get("hard_pair") or {}).get("rank1")),
+         "config_src": (d.get("protocol") or {}).get("config_src")}
     pert = {k: _pct((v.get("perturbed") or {}).get("rank1"))
             for k, v in (d[shard].get("perturb") or {}).items() if isinstance(v, dict)}
     if pert:
@@ -251,17 +287,28 @@ register(BenchSpec(
 
 
 NEARFORM = {QTW: "glyph-match/nearform-qtw"}
-QTW_SIM = "models/glyph_sim_qtw/model.pt"
+
+
+def _book_sim(ctx: BenchCtx) -> tuple[str | None, Path | None]:
+    """这本书现役的 3a 相似度模型权重（书配置 `glyph_match.sim_model.path`）；书没配就跳过（这两个 bench 量的就是它）。"""
+    cfg, _src = _sim_cfg(ctx)
+    (Path(ctx.work) / "config_src.txt").write_text(_src, encoding="utf-8")
+    if not cfg:
+        return None, _skip(ctx, f"这本书的配置里没有 glyph_match.sim_model（来源 {_src}）；要点名模型用 --arg sim_model=<权重>")
+    return cfg["path"], _need_models(ctx, cfg["path"])
 
 
 def nearform_run(ctx: BenchCtx) -> Path:
-    if (s := _need_script(ctx, "eval_nearform.py")) or (s := _need_models(ctx, QTW_SIM)):
+    if (s := _need_script(ctx, "eval_nearform.py")):
+        return s
+    sim, s = _book_sim(ctx)
+    if s:
         return s
     db, s = _need_db(ctx)
     if s:
         return s
     out = Path(ctx.work) / "nearform.json"
-    _script(ctx, "eval_nearform.py", [ctx.res["gold"], "--db", db, "--sim-model", QTW_SIM, "--out", str(out)], "nearform.log")
+    _script(ctx, "eval_nearform.py", [ctx.res["gold"], "--db", db, "--sim-model", sim, "--out", str(out)], "nearform.log")
     return out
 
 
@@ -277,6 +324,7 @@ def nearform_score(ctx: BenchCtx, pred: Path) -> BenchResult:
             m |= {f"{label}对家误认": x.get("pair_confuse"), f"{label}首位对": x.get("top1"),
                   f"{label}两字间": x.get("two_way"), f"{label}n": x.get("n")}
     m["sim_model"] = d.get("sim_model")
+    m["config_src"] = _config_src(ctx)
     return BenchResult("read-3a-nearform", ctx.book, ctx.vols, m, "对家误认")
 
 
@@ -289,7 +337,10 @@ register(BenchSpec(
 
 
 def sim_run(ctx: BenchCtx) -> Path:
-    if (s := _need_script(ctx, "eval_sim_bench.py")) or (s := _need_models(ctx, QTW_SIM)):
+    if (s := _need_script(ctx, "eval_sim_bench.py")):
+        return s
+    sim, s = _book_sim(ctx)
+    if s:
         return s
     db, s = _need_db(ctx)
     if s:
@@ -297,7 +348,7 @@ def sim_run(ctx: BenchCtx) -> Path:
     out = Path(ctx.work) / "sim.json"
     _script(ctx, "eval_sim_bench.py", ["run", "--work", str(Path(ctx.work) / "sim"), "--db", db,
                                        "--shard", str(Path(ctx.res["gold"]) / "samples" / E2E_SHARD[QTW]),
-                                       "--model", QTW_SIM, "--name", "cnn_qtw", "--out", str(out),
+                                       "--model", sim, "--name", "cnn_qtw", "--out", str(out),
                                        "--procs", ctx.args.get("procs", "4")], "sim.log")
     return out
 
@@ -330,13 +381,11 @@ DAMAGED = {SIKU: "glyph-match/damaged-siku-v2", SHIJI: "glyph-match/damaged-shij
 def damaged_run(ctx: BenchCtx) -> Path:
     if (s := _need_script(ctx, "eval_match_pool.py")):
         return s
-    sim = _sim_model(ctx)
-    if sim and (s := _need_models(ctx, sim)):
+    sim_argv, s = _sim_argv(ctx)
+    if s:
         return s
     out = Path(ctx.work) / "match_pool.json"
-    argv = [ctx.res["gold"], "--out", str(out), "--workers", ctx.args.get("workers", "4")]
-    if sim:
-        argv += ["--sim-model", sim]
+    argv = [ctx.res["gold"], "--out", str(out), "--workers", ctx.args.get("workers", "4"), *sim_argv]
     _script(ctx, "eval_match_pool.py", argv, "match_pool.log")
     return out
 
@@ -347,7 +396,7 @@ def damaged_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     d = json.loads(Path(pred).read_text(encoding="utf-8"))
     h = d["headline"]
     res = d["result"][h["way"]]
-    m = {"误放": h["false_same"], "判官": h["way"]}
+    m = {"误放": h["false_same"], "判官": h["way"], "sim_model": d.get("sim_model"), "config_src": _config_src(ctx)}
     for k in ["全部"] + sorted(x for x in res if x != "全部"):
         v = res[k]
         m[f"{k} 首位"] = _pct(v["rank1_rate"])
@@ -365,7 +414,7 @@ def damaged_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 register(BenchSpec(
     id="read-3a-damaged", title="3a 真实残损格（误放、首位、放行，分残笔／细笔／对照）", steps=("glyph_match",),
-    owner="CV3", gold=DAMAGED, needs=("gold",), primary="误放", run=damaged_run, score=damaged_score, mode="run",
+    owner="CV3", gold=DAMAGED, needs=("gold", "config"), primary="误放", run=damaged_run, score=damaged_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
     args={"sim_model": "同 read-3a-advset", "workers": "进程数（缺省 4）"}))
 
@@ -601,7 +650,8 @@ def vis_run(ctx: BenchCtx) -> Path:
     if key is None:
         raise LookupError("no_gold")
     rows = Path(ctx.work) / "vis-rows.jsonl"
-    vp = (ctx.params or {}).get("glyph_vis", ctx.params or {})
+    base = {k: v for k, v in ctx.real_kv("glyph_vis").items() if k != "enabled"}     # 底子＝这本书的 glyph_vis 配置
+    vp = {**base, **((ctx.params or {}).get("glyph_vis", ctx.params or {}))}
     _script(ctx, "eval_near.py", [str(shard), "--out", str(Path(ctx.work) / "vis-near.json"), "--vis-rows", str(rows),
                                   "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0",
                                   *(["--vis-params", json.dumps(vp, ensure_ascii=False)] if vp else [])], "vis-near.log")
@@ -745,7 +795,8 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
         return []
     img = CB.Image(root.parent)                          # 字块图路径相对 dataset 根
     S = img.sims(rows)
-    gp = GlyphCandidateParams()
+    gp = GlyphCandidateParams(**{k: v for k, v in ctx.real_kv("glyph_candidate").items() if k != "enabled"})
+    a_topk = int(ctx.real_kv("glyph_analyzer").get("topk", 5))      # 收尾列几个 3a 候选：书配置，没写＝Step 默认 5
     out = []
     for r in rows:
         s = S.get(r["id"])
@@ -756,7 +807,7 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
                if r["layer"] == "B" else [])
         cand, fam = rank_cell(s, img.chars, img.pack.index, img.family, gp.topk, gp.fam_top, gp.fam_after)
         mrec = NS(id=r["id"], slot=0, sub="", char=lib[0][0] if lib else None, cov=None, candidates=lib)
-        fr = merge_cell(mrec, None, {}, 5, "frozen", cand_rec=NS(ran=True, cands=cand, fam_of=fam))
+        fr = merge_cell(mrec, None, {}, a_topk, "frozen", cand_rec=NS(ran=True, cands=cand, fam_of=fam))
         final = [x.char for x in fr.cands]
         out.append({"id": r["id"], "layer": r["layer"], "truth": g, "rank": CB.rank(final, g),
                     "rank_a": CB.rank([c for c, _ in lib], g) if lib else None,
@@ -904,7 +955,8 @@ def _traits_params(ctx: BenchCtx) -> dict:
     bad = set(p) - set(TRAITS_PARAMS)
     if bad:
         raise ValueError(f"read-3d-traits 不认的参数：{sorted(bad)}（只认 {TRAITS_PARAMS}）")
-    return p
+    kv = ctx.real_kv("cell_traits")                 # 底子＝这本书的 cell_traits 配置（没给工作区＝Step 默认）
+    return {**{k: v for k, v in kv.items() if k in TRAITS_PARAMS}, **p}
 
 
 def _traits_score(patch, end=None, ref=None, residue_touch=False):
@@ -1035,7 +1087,7 @@ def traits_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="read-3d-traits", title="3d 其他特征 cell_traits（最小测试集：殿本列端尺子＋三书待审卡人裁非字格；原始分 ≥0.5 的检出／误报）",
     steps=("cell_traits",), owner="CV3", gold={SIKU: TRAITS_FEC, "siku-zongmu": TRAITS_FEC, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
-    gold_extra=(FINAL_GOLD, *FINAL_CROPS, TRAITS_GOLD), needs=("gold",), primary="卡·误报率", run=traits_run, score=traits_score, mode="run",
+    gold_extra=(FINAL_GOLD, *FINAL_CROPS, TRAITS_GOLD), needs=("gold", "config"), primary="卡·误报率", run=traits_run, score=traits_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
     args={"limit": "待审卡那一路只取前 N 张（冒烟）"}))
 

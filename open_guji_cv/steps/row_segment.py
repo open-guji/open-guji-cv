@@ -70,6 +70,28 @@ def load_layout(rel: str, book: str) -> dict[tuple[int, int], dict]:
     return _LAYOUT_CACHE[key]
 
 
+#: 逐列字数表（`col_slots`）表头必须有的来源字段（跨板块接口 2026-11-30：离线表要带版本号、记来源，换来源出新版本）
+COL_SLOTS_SOURCE_KEYS = ("pack_label", "cv_version", "ref_sha256")
+
+
+def col_slots_header(rel: str) -> dict:
+    """逐列字数表的表头（首行 `{"_table": "col_slots", "version": …, "source": {…}}`）。没有表头、缺版本号或缺来源
+    的表不收——表是离线从上一遍识字产物出的，不记来源就没法判它过没过期。"""
+    import json
+    p = _layout_path(rel)
+    first = next((ln for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()), "")
+    try:
+        h = json.loads(first) if first else {}
+    except ValueError:
+        h = {}
+    src = h.get("source") if isinstance(h, dict) else None
+    if (not isinstance(h, dict) or h.get("_table") != "col_slots" or not str(h.get("version") or "").strip()
+            or not isinstance(src, dict) or any(not str(src.get(k) or "").strip() for k in COL_SLOTS_SOURCE_KEYS)):
+        raise ValueError(f"col_slots 表缺表头（首行要有 _table=col_slots、version、source.{'/'.join(COL_SLOTS_SOURCE_KEYS)}）："
+                         f"{p}（用 scripts/ref_col_slots.py --table-version 重出）")
+    return dict(h, version=str(h["version"]).strip())
+
+
 def _layout_row(layout: dict, page: int, col: int, gap_empty: bool = False, tail_empty: bool = True) -> dict | None:
     """本列的格位表行。表里有这一页、但列号在这一页最后一列表行之后的，是卷末整列空的列（表只记有字的列），
     给一行「整列空」——印章、墨污落在这种列里也按表空格记空（殿本 vol04 p220、vol05 p188、vol06 p149）。
@@ -1232,9 +1254,12 @@ class RowSegmentParams(BaseModel):
     #: 明显高过本列一般的字（`COL_SLOTS_STACK_INK`），否则不套（列末并排两个小字的小注，参校本数成两个字），
     #: 打旗 `col_slots_rejected`。`uniform: false` 的行 DP 等距先验放宽（同人裁 `uniform`）。
     #: 套了的列打旗 `col_slots`。
-    #: 空＝关（缺省，不进参数 dump）；表内容 sha 自动填进 `col_slots_fingerprint`。
+    #: 空＝关（缺省，不进参数 dump）；表内容 sha 自动填进 `col_slots_fingerprint`，表头版本号填进 `col_slots_version`。
+    #: 表是离线出的书级输入（同 `layout_prior`、`alt_cuts`）：本步运行时只读这张表，不读第三、四步产物；表头必须记
+    #: 版本号与来源（产物包 label、cv 版本、参校本 sha），缺了拒跑。
     col_slots: str = ""
     col_slots_fingerprint: str = ""      # col_slots 表内容 sha，开着时自动填
+    col_slots_version: str = ""          # col_slots 表头的版本号，开着时自动从表头读（手写的值会被表头盖掉）
     #: 表里带 `cells`（整列写定，格式同 manual-cells 的 `expected.cells`）的行出的备选，**顶掉** `alt_nojz` 那份（一列只有一份备选）。
     #: False（缺省，不进参数 dump）＝本列已有 alt_nojz 备选就不出。
     alt_cells_first: bool = False
@@ -1290,6 +1315,8 @@ class RowSegmentParams(BaseModel):
                 import hashlib
                 _FP_CACHE[key] = hashlib.sha256(p.read_bytes()).hexdigest()[:16]
             object.__setattr__(self, "col_slots_fingerprint", _FP_CACHE[key])
+        if self.col_slots:
+            object.__setattr__(self, "col_slots_version", col_slots_header(self.col_slots)["version"])
         return self
 
     @model_validator(mode="after")
@@ -1377,6 +1404,7 @@ class RowSegmentParams(BaseModel):
             if not self.col_slots:
                 d.pop("col_slots", None)
                 d.pop("col_slots_fingerprint", None)
+                d.pop("col_slots_version", None)
             if not self.alt_cells_first:
                 d.pop("alt_cells_first", None)
             if not self.alt_cut:

@@ -74,7 +74,29 @@ def run(ctx: BenchCtx) -> Path:
         (ctx.work / f"run-{vol}.log").write_text(r.stdout + "\n" + r.stderr, encoding="utf-8")
         if r.returncode:
             raise RuntimeError(f"{vol} 切字跑失败（日志 {ctx.work}/run-{vol}.log）：{r.stderr[-500:]}")
+        check_products(ctx, pred, vol, pages, r.stdout + "\n" + r.stderr)
     return pred
+
+
+#: 切字跑完每页必须有的产物（缺了＝这页切字失败）
+MUST_STEPS = ("row_segment", "cell_shrink")
+
+
+def missing_products(pred: Path, vol: str, pages: list, steps=MUST_STEPS) -> dict:
+    """{步: [缺产物的页…]}，只列有缺的步。"""
+    root = Path(pred) / "ws" / "products" / str(vol)
+    out = {st: [int(p) for p in pages if not (root / st / f"p{int(p):04d}.json").exists()] for st in steps}
+    return {st: ps for st, ps in out.items() if ps}
+
+
+def check_products(ctx: BenchCtx, pred: Path, vol: str, pages: list, log: str = "") -> None:
+    """切字跑完记下缺页缺步：缺哪步、哪些页、日志里头几条失败原因，写进 `ctx.env["cut_missing"]`（进结果，查因用）。
+    只记不判：判 failed 归框架可信门（`bench.trust_check`，各 bench 报 `metrics.missing`）。
+    起因是 v0.10.9 护栏：汉书书仓旧 `code/` 与新 cv 接口不合，row_segment 每页 TypeError，结果里只见全缺、不见原因。"""
+    miss = missing_products(pred, vol, pages)
+    if miss:
+        fails = [l.strip()[:300] for l in log.splitlines() if ": 失败 " in l]
+        ctx.env.setdefault("cut_missing", {})[str(vol)] = {**miss, "errors": fails[:3]}
 
 
 #: 打分口径版本（结果 metrics.scoring）。v2（CV0 2026-11-29）：col_exact 只比 y（左右重叠过半才配对，x 偏差另报
@@ -92,8 +114,9 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "x_iou_mean": r["x_iou_mean"], "scoring": SCORING, "count_ok": round(r["L1_count_ok"] / n, 4),
          "kinds_ok": round(r["L1_kinds_ok"] / n, 4), "cell_F1": r["cell_F1"], "cell_P": r["cell_P"], "cell_R": r["cell_R"],
          "split": r["split"], "coarse_col_ok": round(r["coarse_cols"] / n, 4), "edge_dy_px": r["edge_dy_px"],
-         "columns": r["columns"], "by_set": r["by_set"]}
-    items = [{"id": k, "ok": bool(v["exact"]), **{a: v[a] for a in ("exact_strict", "set", "origin", "n_gold", "n_pred", "count_ok", "split")}}
+         "columns": r["columns"], "by_set": r["by_set"],
+         "missing": r["missing_cols"], "pages_missing": len(r["pages_missing"]), "pages_missing_list": r["pages_missing"][:20]}
+    items = [{"id": k, "ok": bool(v["exact"]), **{a: v[a] for a in ("exact_strict", "set", "origin", "n_gold", "n_pred", "count_ok", "split", "missing")}}
              for k, v in sorted(r["cols"].items())]
     return BenchResult("cut-2d", ctx.book, list(_vols(ctx)), m, "col_exact", items=items, n=r["columns"])
 
