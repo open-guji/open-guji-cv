@@ -5,8 +5,11 @@
 
 ## [未发版]
 
+- PATCH（只加评测指标与护栏，不动任何 Step，各步指纹 0 变；CV2 12-01 Q9）`cut-2d` 加 `lost_cols`（整列跟丢列数：一列里劈字或错切格占一半以上，或劈字 ≥10）与 `lost_list`，护栏 max＝当前基线（缺省 0，全唐文 4），口径见 doc/bench登记表.md。
 - PATCH（只改评测，不动 Step；CV3，CV0 12-01 定）：`read-3b-near` 的刻例库方法（`book_knn:*`、`near_knn:_guard`）只当护栏——库是本书已放行格建的、没扣 test 册、不记来源，判对率是结构性泄漏口径。`scripts/eval_near.py` 给这类方法报 `guard_only: true` 与 `test_in_lib`（字块图原样在库里的格数，下限）；`read-3b-near` 的 `准确率`／`判对`／`判出` 不再算它们，`组内误判` 照数，另报 `只当护栏的方法`。按册留出建库另立项。
 - PATCH（只改评测框架，不动 Step；CV0 12-01）：可信门加第四条——bench 报 `metrics.human_leak`（被评产物走了人裁来源又在金标里的格数）> 0 判 failed，拿人裁评人裁精度虚高（CV4 定字评测核查：seed_admit vis_ruling 读人判裁定）。没报这个指标的 bench 不受影响。
+- 不涉产物（只改评测计分；CV3 12-01，CV0 定）：评测认 dataset 的 `train_overlap` 打标——疑与模型训练例是同一个物理字的格不计分、剔掉数单报（`read-rare`／`rare_*` 的 metrics「剔训练重叠」，`read-3c-cands`、`read-final` 的非字格表「剔训练重叠」）。现在只有殿本甲层 57 格对 r5（004 分片 rare.jsonl 与 char-candidates 甲层，dataset 同日打标）；**殿本 `rare_siku_v2`／`read-rare`、殿本 `read-3c-cands` 甲层基线要按新金标重标**，史記、全唐文不变。
+
 - MINOR（缺省关；CV4 12-01，CV3 宫官金标 #289）：`seed_admit.near_p_veto`（`""`／`shadow`／`demote`／`switch`）＋`near_p_veto_min`／`near_p_veto_channels`／`near_p_veto_low`：字形模型（3b 校准 p，同 `group_flow_near_p`）压过各放行通道。放行字所在组里模型最高 p 的字过否决门槛且与放行字不同族 → 通道（rare_ref／witness3／match_ref／group_flow…）降审或改取模型字，p 拿不准时 `near_p_veto_low` 里的通道也降审；`shadow` 只写 `evidence.near_p_veto`。关时不进参数 dump，产物逐字节同。开前要把殿本 3b 组键 `gong` 对齐成 `guan`（见 doc/3-识字/形近字组登记表.md）。回放见 PR。
 
 ## [0.10.11] - 测试中
