@@ -213,13 +213,14 @@ class Feats:
     f_lab: np.ndarray | None = None     # 字体模板：本码分
     f_best: np.ndarray | None = None    # 字体模板：首位分
     f_rank: np.ndarray | None = None    # 字体模板：本码排在第几（0 起）
+    f_part: np.ndarray | None = None    # 字体模板：同组字（形近、异体）里最高分 − 本码分；没有同组字记 0
     xs: np.ndarray | None = None        # 参照库里最近的同字刻例
     xo: np.ndarray | None = None        # 参照库前 K 近邻里最近的异字刻例
     xh: np.ndarray | None = None        # 参照库里有没有同字刻例
 
 
-def features(lib: Lib, font: tuple | None = None, refs: list | None = None, k: int = K) -> Feats:
-    """`font`＝(模板矩阵, {字: 行号})；`refs`＝别的书库 `Lib` 列表（跨书库参照）。"""
+def features(lib: Lib, font: tuple | None = None, refs: list | None = None, k: int = K, partner: dict | None = None) -> Feats:
+    """`font`＝(模板矩阵, {字: 行号})；`refs`＝别的书库 `Lib` 列表（跨书库参照）；`partner`＝`partners()` 的同组字表（算 `f_part` 用）。"""
     n = len(lib)
     Z, labs = lib.Z, lib.labs
     by = collections.defaultdict(list)
@@ -235,7 +236,12 @@ def features(lib: Lib, font: tuple | None = None, refs: list | None = None, k: i
     M = idx = None
     if font is not None:
         M, idx = _unit(font[0]), font[1]
-        f_lab, f_best, f_rank = (np.zeros(n, np.float32) for _ in range(3))
+        f_lab, f_best, f_rank, f_part = (np.zeros(n, np.float32) for _ in range(4))
+        mates: dict = collections.defaultdict(set)
+        for t in (partner or {}).values():
+            for a, bs in t.items():
+                mates[a] |= set(bs)
+        mates = {a: [idx[c] for c in bs if c in idx] for a, bs in mates.items()}
     RZ = RL = rby = None
     if refs:
         RZ = np.concatenate([r.Z for r in refs])
@@ -275,6 +281,8 @@ def features(lib: Lib, font: tuple | None = None, refs: list | None = None, k: i
                 if li is not None:
                     f_lab[i] = F[j, li]
                     f_rank[i] = (F[j] > f_lab[i]).sum()
+                    if mates.get(l):
+                        f_part[i] = float(F[j][mates[l]].max()) - f_lab[i]
             if X is not None:
                 if l in rby:
                     xs[i] = float(X[j][rby[l]].max())
@@ -282,7 +290,7 @@ def features(lib: Lib, font: tuple | None = None, refs: list | None = None, k: i
                 xo[i] = max([float(X[j, x]) for x in xtp[j] if RL[x] != l and not folded(RL[x], l)] or [0.0])
     ft = Feats(n_lab, ob, sb, votes, same_k, suggest)
     if M is not None:
-        ft.f_lab, ft.f_best, ft.f_rank = f_lab, f_best, f_rank
+        ft.f_lab, ft.f_best, ft.f_rank, ft.f_part = f_lab, f_best, f_rank, f_part
     if RZ is not None:
         ft.xs, ft.xo, ft.xh = xs, xo, xh
     return ft
@@ -316,12 +324,19 @@ def det_combo(f: Feats) -> np.ndarray:
     return np.where(has, obx - sbx, np.where(far, obx - 0.8, obx - 1.0))
 
 
+def det_pair(f: Feats) -> np.ndarray:
+    """`combo` 加上同组字的字体模板差：标签在形近字／异体字组里、图更像同组另一个字的字体模板的，往前排。
+    专补 `combo` 查不出的形近字、异体码（本字只有一两例时库里没得比）。"""
+    return det_combo(f) + f.f_part
+
+
 #: 检测算法登记：名 -> (函数, 要的特征)。新算法在这里加一行，bench 自动量。
 DETECTORS: dict = {
     "loo": (det_loo, ()),
     "vote": (det_vote, ()),
     "font": (det_font, ("font",)),
     "combo": (det_combo, ()),
+    "pair": (det_pair, ("font",)),
 }
 
 
