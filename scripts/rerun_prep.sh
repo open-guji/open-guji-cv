@@ -140,7 +140,9 @@ export GUJI_PULL_EXCLUDE=${GUJI_PULL_EXCLUDE-run}
 if [ $RESET = 1 ]; then t db-pull $G db pull -w "$WS" --force; else t db-pull $G db pull -w "$WS"; fi
 # 数据目录里的册配置（db pull 落的）。各书的册号会重名（vol01），按工作区自己的 .central.json 里的 ws id 找，不能取第一个
 WSID=$(sed -n 's/.*"ws": *"\([^"]*\)".*/\1/p' "$WS/.central.json" 2>/dev/null | head -n 1)
-Y=$(ls /root/.guji-data/main/${WSID:-*}/books/"$VOL".yaml | head -n 1)
+# 数据目录按分支分（GUJI_DATA_BRANCH=exp/GUJI-…，目录名里 / 换成 __），不能写死 main（12-01 GUJI-780：实验分支单 prep 找不到册 yaml）
+DDIR="${GUJI_DATA_HOME:-/root/.guji-data}/$(printf '%s' "${GUJI_DATA_BRANCH:-main}" | sed 's#/#__#g')"
+Y=$(ls "$DDIR"/${WSID:-*}/books/"$VOL".yaml | head -n 1)
 # 文意 L2／L3 自检（2026-10-31，A24 查「ctx_l2 没挂上、裁定 no_api_key」）：venv 有没有 anthropic，密钥有没有，L2 小头落没落
 if /opt/guji-venv/bin/python -c "import anthropic" 2>/dev/null; then echo "自检 anthropic：可导入"
 else echo "⚠️ 自检 anthropic：装不上（llm 依赖缺）；有密钥时 L3 会按无密钥弃权，试着补装"
@@ -148,7 +150,7 @@ else echo "⚠️ 自检 anthropic：装不上（llm 依赖缺）；有密钥时
   else echo "  补装失败，请看环境" >&2; fi
 fi
 echo "自检 GUJI_ANTHROPIC_API_KEY：$([ -n "${GUJI_ANTHROPIC_API_KEY:-}" ] && echo 已设 || echo 未设)"
-echo "自检 l2model（数据目录 config/groups/l2model）：$(ls /root/.guji-data/main/${WSID:-*}/config/groups/l2model/ 2>/dev/null | tr '\n' ' ' || true)"
+echo "自检 l2model（数据目录 config/groups/l2model）：$(ls "$DDIR"/${WSID:-*}/config/groups/l2model/ 2>/dev/null | tr '\n' ' ' || true)"
 # 册配置分层后（config/book_defaults.yaml），corpus／glyph_pin／cv_version 可能不在册 yaml 里而在基础配置里。
 eff() { /opt/guji-venv/bin/python -c "import sys;from pathlib import Path;from open_guji_cv.core.book_config import effective_book_dict;d=effective_book_dict(Path(sys.argv[1]));v=d.get(sys.argv[2]);print('' if v is None else v)" "$Y" "$1"; }
 # 改值（2026-11-03）：装的 cv 认运行覆盖（core/book_config.py）就不动册 yaml，改值记进 GUJI_BOOK_OVERRIDE（JSON，
