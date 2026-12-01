@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（改缺省，缺省输出变；CV0 12-01）：`cut_gate.foreign_hold_nb` 缺省 0.3→0（字框外来墨只记旗、不拦格）。按「只算大错」重算拦截档查准（cut-foreign 0.3.0）：史記 6/7、全唐文 3/3 过 0.5；脉经 2/7、朱楓林集 0/4、殿本 1/36 不过。史記、全唐文书层写 `foreign_hold_nb: 0.3` 照旧拦。cut_gate 及下游指纹变（出过 v0.1 的册只标过期不重跑）；书层原写 0 的（脉经）参数 dump 不再带这键。
 - PATCH（修报错，原来跑得过的页产物逐字节不变、已登记 code_equiv（汉书 01 99 页），各书不过期；CV2 12-01 Q12）：`cell_shrink._manual_fit_crop` 遇退化框（人定框宽或高为 0，比如第一步多出版心列位后按列号挂的人钉落到别的列上）报 `UnboundLocalError: foreign`、整页 cell_shrink 失败；`foreign` 提到分支外赋初值，退化框照旧按框本身出裁块。
 - PATCH（只动缺省关的 `row_segment.col_slots`；关着 row_segment 产物逐字节不变、已登记等价；CV2）：逐列字数表说多一格、但按表重切多出的一刀没落在叠字格里时，不再直接不套：保留册格数切出的格线，只在叠字格两字之间的缝上补一刀（缝要够空：中段最低行墨 ≤ 本格平均行墨 0.45 倍），旗 `col_slots：…在叠字格的缝上补一刀`；找不到缝仍不套。脉经第 2 册 73:10（「一」「止」）、44:4（「如」「蜘」）补对，逐线与金标一致；表涉及 14 页主切法列全对 9→19／29、对→错 0（金标 dataset cut-bench 1.6.2）。
 - PATCH（新开关，缺省关，不进参数 dump；关着 column_geometry／cut_gate 产物逐字节不变，code_equiv 已登（汉书 01 前 110 页），各步指纹 0 变；CV2 12-01 Q12，跨板块接口第六节）：列类型的切字侧兜底。`column_geometry.col_kind_guess`——第一步没判出类型的列位，按两条以上独立证据认 `banxin`（贴边＋列宽 ≥1.5 或 ≤0.8 倍本页中位＋列图里有鱼尾）与 `split`（相邻两个列位各 ≤0.7 倍、合起来 0.8–1.2 倍＝一列被假竖线劈开），每列落 `col_kind`／`col_kind_src`（`layout`＝第一步 `line_index.kind`，`config`＝册配置表格列，`cut`＝本步兜底）；只记、不改切分。兜底认出的列仍被切出字框时 `cut_gate` 记列旗 `nonbody_cut`（整列人钉的不记）。`column_geometry.col_kind_route`——兜底认出的列同第一步判的版心一路，拒因 `non_body_column`、不切。判据 `seg/col_kind.py`。六册（汉书 01／02／26、史記 42、全唐文 053、殿本 01）9025 列：命中 7 列（都在汉书、看图全对），误报 0。
