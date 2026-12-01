@@ -614,10 +614,11 @@ class SeedAdmitParams(BaseModel):
     只由 manager 评测口径层（decide-bench 各 `bench.yaml` 的 `eval:`）强制开，生产不开）。人判＝事件 `actor="user"` 或 `payload.level="human"`
     （`RulingStore.put(human_by=…)` 写的快审页点选、人看图核）。读口全经 `RulingStore._load`，所以窗口键、版本等价、格锚点、按 u（`ruling_by_u`、
     `vis_ruling_stable_ctx` 的新口径）、字组文意缓存（`RulingCache`）一并跳过。开了它，`use_human_verdicts=false` 才真去掉「评测包吃人裁」。
-    局限：12-01 之前人判的裁定记成 `actor=model`、没有 level，认不出（等 GM2 回填 level；回填前靠 `eval` 层之外的批名名单另管）。"""
+    来源不明的也跳（CV0 12-01 定）：12-01 之前的老裁定没写 level，认不出是人判还是模型判，评测口径下 level 缺失或 unknown 一律当人判，
+    只读明确 level=ai／machine 的（`RulingStore.put` 模型判的现在明写 level=ai；`rulings.skip_in_eval`）。等 GM2 回填 level 后老裁定里的 AI 判才重新可读。"""
     vis_ruling_mark_human: bool = False
     """审计口径（CV4 2026-12-01）：看图判通道命中的裁定若是人判的（payload.level=human），`evidence.vis_ruling.level` 记 `human`，
-    供评测的 `human_leak` 统计；缺省关、关时不进参数 dump、产物逐字节不变。与 `vis_ruling_skip_human` 配合：skip 开时根本读不到人判，无需 mark；
+    供评测的 `human_leak` 统计（人判记 human、来源不明记 unknown，ai 不写）；缺省关、关时不进参数 dump、产物逐字节不变。与 `vis_ruling_skip_human` 配合：skip 开时根本读不到人判，无需 mark；
     要量「不加 skip 时泄漏了多少」就只开 mark。"""
     ruling_by_u: bool = False
     """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q；书级，缺省关、关时不进参数 dump、行为不变；

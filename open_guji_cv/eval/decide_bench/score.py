@@ -141,7 +141,7 @@ for spec in a.run:
                     from open_guji_cv.feedback.rulings import ctx_hash as _ch
                     WIN[(vnum(vol), ck(_remap.get(x["id"], x["id"])))] = _ch(_vc.get("left") or "", _vc.get("right") or "")
                 _lk = ("channel=human" if x.get("channel") == "human" else "provenance=human" if x.get("provenance") == "human"
-                       else "vis_ruling=human" if (ev.get("vis_ruling") or {}).get("level") == "human" else None)
+                       else "vis_ruling=" + ev["vis_ruling"]["level"] if (ev.get("vis_ruling") or {}).get("level") in ("human", "unknown") else None)
                 if _lk:
                     LEAK[(vnum(vol), ck(_remap.get(x["id"], x["id"])))] = _lk
 vols = {vnum(s.split("=", 1)[0]) for s in a.run}
