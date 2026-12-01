@@ -124,6 +124,25 @@ def test_stacked_near():
     assert not _stacked_near(img, cells, 5, (0, 100))
 
 
+def test_cut_lands_in_stacked_cell():
+    """多出的一刀要落在叠字格中段：落在别处（劈了别的字、叠字还并着）不算。"""
+    import numpy as np
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.row_segment import _cut_lands_in, _stacked_cell
+    img = np.full((500, 100), 255, np.uint8)
+    plain = []
+    for i in range(5):
+        y0 = i * 100
+        img[y0 + 2:y0 + 2 + (95 if i == 2 else 60), 20:80] = 0
+        plain.append(NS(kind="char", y0=float(y0), y1=float(y0 + 100)))
+    tall = _stacked_cell(img, plain, 3, (0, 100))
+    assert tall is plain[2] and _stacked_cell(img, plain, 1, (0, 100)) is None
+    cut = lambda ys: [NS(kind="char", y0=float(a), y1=float(b)) for a, b in zip(ys, ys[1:])]
+    assert _cut_lands_in(cut([0, 100, 200, 250, 300, 400, 500]), tall)          # 刀在叠字格正中
+    assert not _cut_lands_in(cut([0, 50, 100, 200, 300, 400, 500]), tall)       # 刀劈了第 1 格，叠字格没动
+    assert not _cut_lands_in(cut([0, 100, 200, 210, 300, 400, 500]), tall)      # 贴着格边，不算切开
+
+
 # ── 出表脚本 ──────────────────────────────────────────────────────────────────
 def _cells(col, chars, bad=()):
     """一列的格：每格候选就是这个字；bad 里的下标读成别的字。"""
