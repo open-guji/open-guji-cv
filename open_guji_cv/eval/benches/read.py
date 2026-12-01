@@ -260,6 +260,7 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"same 精度": _pct(h.get("same_prec")), "novel 误放": h.get("novel_false_same_n"),
          "same 覆盖": _pct(h.get("same_cov")), "rank1": _pct(h.get("rank1")), "rank5": _pct(h.get("rank5")),
          "auroc": h.get("auroc"), "P0.999 召回": _pct((h.get("recall@P0.999") or {}).get("recall")),
+         "novel 误放·同形异码": h.get("novel_false_same_variant_n"), "same 错格·同形异码": h.get("same_err_variant"),
          "same 错格": h.get("same_err"), "answerable n": n_ans, "novel n": h.get("n_novel"), "ms/格 p50": h.get("ms_p50"),
          "hard_pair rank1": _pct((d[shard].get("hard_pair") or {}).get("rank1")),
          "config_src": (d.get("protocol") or {}).get("config_src")}
