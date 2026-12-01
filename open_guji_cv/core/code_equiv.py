@@ -880,6 +880,13 @@ _GRID_END_1201 = ('row_segment.grid_end_regrow（缺省 0＝关，不进参数 d
                  '全唐文 053 cut-bench 页 row_segment 40 页（2,4,10,12,18,28,29,44,45,49,63,74,75,76,77,81,83,87,89,90,92,94,95,97,98,99,104,105,113,114,116,118,128,129,140,146,148,154,159,160）、cell_shrink 出口 cut_gate 10 页（2,4,10,12,18,28,29,44,45,49）'
                  '与 origin/dev 产物逐字节相同；scripts/code_equiv.py check，2026-12-01（CV2·Q9）')
 
+_UNKNOWN_RULING_1201 = ("评测口径跳过来源不明的老裁定（cv4，CV0 2026-12-01 定；接 #2436）：feedback.rulings 加 payload_level／ruling_level／skip_in_eval，"
+                        "vis_ruling_skip_human 开时跳 level≠ai；RulingStore.put 模型判多写 payload.level=ai／by（只进裁定库事件，不进任何产物）；"
+                        "seed_admit_groups 的 vis_ruling_mark_human 分支（缺省关）改记 human／unknown；seed_admit_params 只改注释。"
+                        "按构造：两个开关缺省关，关着时读口 RulingStore._load 的过滤条件恒假、mark 分支不进，读出的裁定内容与 put 之外的路径一字不动，产物逐字节不变；"
+                        "单测 tests/test_ruling_skip_human.py（unknown 评测被跳、生产不跳、指纹按开关口径）。本机缺 manager 备料跑不了 scripts/code_equiv.py check，"
+                        "请 GM2 在 manager-suite／执行机核 char_decide、cell_state、group_decision 0 步变。")
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -4478,6 +4485,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new='8075c7415369a6d04f18b92a9d65918346a8eeea55a583b51c251ac666de3150',
           old='f21db21d1b6240a5886a9b606c0e102dcffe883808ab5d7570c71141ca849b0f',
           evidence=_SKIP_HUMAN_1201),
+    # 评测口径跳过来源不明的老裁定（cv4 12-01，CV0 定；两开关缺省关）
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='5da7453700dd677edff7d405c64d0a4e263501221cfff9713d419328021503c8',
+          old='233ef60f7dc53f02679bd5df6dee92f5d60a595cd7f6b6248add94249eef61f6',
+          evidence=_UNKNOWN_RULING_1201),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='23c6db8ebf8e031f22f347e728b37fbc8ff661eae6fead8c3eb61fc8e120b7a4',
+          old='22224d0242d808829c6831fba08c1ea634ffb61d6027c9fe43f4d8c6d5774062',
+          evidence=_UNKNOWN_RULING_1201),
+    Equiv(module='open_guji_cv.feedback.rulings',
+          new='a003fecb034bdc2f423c5b05e170020d2f3a83f705d995c96a1d9ae334aa7531',
+          old='8075c7415369a6d04f18b92a9d65918346a8eeea55a583b51c251ac666de3150',
+          evidence=_UNKNOWN_RULING_1201),
     # cut_gate.seam_mask：出口闸按实际字块量（带折线的格先按缝抹墨；缺省关，关着逐字节不变）。
     Equiv(module="open_guji_cv.gates.cut_gate",
           new="3075ba9453183065028387db16698b8b01c0bf1c6188c85e2ae9129b4794abf3",
