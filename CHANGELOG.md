@@ -6,6 +6,8 @@
 - PATCH（缺省开，CV0 11-30）：`cell_foreign.foreign_ink` 多出 `own_h`（扣掉外来墨后本字墨行跨度÷框高），`cells_foreign[].own_h` 落盘；cut_gate `foreign_hold_min_own_h`（缺省 0.45）——own_h 低于它的格不进高置信档（「一二三六」扁字撑框、顶笔粘连的误报，殿本 hold 里约 25%）。cut_gate 指纹变（随 #2283／#2288 同版）。
 ## [未发版]
 
+- PATCH（缺省关，关着产物逐字节不变、已登记 code_equiv；CV2 12-01，CV0 同意）：`cut_gate.foreign_blob`——按字块归属量的邻字墨 `nb_blob`（`cell_foreign.blob_foreign`：字块图贴回列图得每格自己的墨，列图连通块里本格只占小半、其余归邻格的算带入）并排记进 `cells_foreign[].nb_blob`；矩形量没过、nb_blob ≥ `foreign_nb_min` 的格另记一条 hits＝`cell_foreign_blob`。**影子量，不进拦截、不加列旗**。起因：矩形 nb 在上下字笔画交错时必然套进邻字墨，史記 cut-lattice 冻结页 nb≥0.1 的 143 格里字块真带入只 47 格。CV0 量拦截档查准后再定换不换判据。
+
 - PATCH（新开关，缺省 0＝关；关着 row_segment 产物逐字节不变、已登记等价，各书不过期；CV2 Q6 折线）：`row_segment.cut_blob_settle` 切线贴块——切点修整串最后一道（`row_boundaries._blob_settle`）。直线格线定归属，被直线劈开的小截（面积 ≤35%、上下跨 ≤0.3 格高、宽 ≤0.4 格高）整块归回多的那边，现选切线不符的列逐列挪到上格墨之下、下格墨之上（kind `blob_line`，`chosen_by="blob"`）。治字框微小带入上下邻字（上字戈钩、捺尾、竖尾的一小截）。不挪直线、不改格数、格的方框不变。
 - 新增（缺省关；关着产物逐字节不变、code_equiv 已登（史記 03 全册），各书不过期；CV4 12-01，跨板块接口第八节路径①）：收尾 `char_decide` 文意缓存读口 `seed_admit.wenyi_read`——待审格按「册＋u＋本页上下文 sha＋模型＋提示 sha」查 `<feedback>/wenyi/`，只认 `state=settled` 且采样同字，放行沿用 `vis_ruling` 通道、`evidence.wenyi` 留摘要；模型与提示 sha 从书配置 `wenyi_models`／`wenyi_prompt_shas` 读，开时 `wenyi_cache_pin` 进参数 dump。判据见 `doc/4-定字/文意缓存读口.md`。
 - cut-bench 冻结（`eval/cut_bench.py freeze`）：逐列参照配页的册，把产物包里整册配页的结果钉进 bench（配上的页钉半叶、没配上的钉 null），册 yaml 的 `page_map: strict` 改 `loose`。只冻结一两页的册不再因整册配页检查报错（全唐文 039 册），冻结页用的先验与生产一致。只动评测代码。

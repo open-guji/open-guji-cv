@@ -3980,6 +3980,15 @@ ENTRIES: tuple[Equiv, ...] = (
           new="ca217c49c9d0d9b2950c07fee23d10175623b38971afee1c9fc40ca649c045f4",
           old="78f5c57cc4478233c19a103b882904dbff8be2d2bf7536591fcdbc4bbdfc5af0",
           evidence="row_segment 在史記 42 cut-lattice 冻结页 12 页（2,27,34,43,54,64,94,96,99,102,116,135，含开关开时会改线的 34、43、96、102、135）上与 origin/dev 产物逐字节相同；cv #2329 加 cut_blob_settle（缺省 0＝关）"),
+    # cut_gate.foreign_blob：按字块归属量的 nb_blob（影子，缺省关，关着逐字节不变）。
+    Equiv(module="open_guji_cv.gates.cut_gate",
+          new="77a2a8770cc4909acf5252b93b2039e7ed2c76c48848f8ddce13f05213f71670",
+          old="9211d1014bb30f3c1a1f3eeba2ba6b3bc66b1cff834ca932b19091de991218ab",
+          evidence="cell_shrink→cut_gate 在史記 42 cut-lattice 冻结页 8 页（2,27,43,46,94,99,116,135，含 5 个拦截档格所在页）上与 origin/dev 产物逐字节相同；加 cut_gate.foreign_blob（缺省关，CV2 2026-12-01）"),
+    Equiv(module="open_guji_cv.gates.cell_foreign",
+          new="1aacbc5db255da8001cd07a3df41f27e87cdb9c88f596bf452a5ae110fe9ee7e",
+          old="1c02fc78cb85e9967139d1f68b5862e188027f9130d8ca8513e97ca4d800cf47",
+          evidence="cell_shrink→cut_gate 在史記 42 cut-lattice 冻结页 8 页（2,27,43,46,94,99,116,135，含 5 个拦截档格所在页）上与 origin/dev 产物逐字节相同；加 cut_gate.foreign_blob（缺省关，CV2 2026-12-01）"),
 )
 
 
