@@ -35,7 +35,9 @@ from .seed_admit_common import (  # noqa: F401
     _fold_hold,
     _group_img_dissent,
     _hard_blocked,
+    unknown_guard,
     _irregular_ref_gap,
+    _is_agree_same,
     _is_consensus_same,
     _is_han,
     _is_hanzi,
@@ -344,6 +346,47 @@ def consensus_lib_decide(*, raw, doubts, cov_min: float, group_review: bool = Fa
     if raw.guard is not None or _hard_blocked(doubts or [], raw.guard):
         return None
     return ch
+
+
+def agree_admit_decide(*, raw, doubts, ref: str | None, cov_min: float = 0.98, group_review: bool = False) -> str | None:
+    """`SeedAdmitParams.agree_admit` 的判据，纯函数。`raw`：agree 退档前的 glyph_match 记录。→ 放行字或 None。
+    与 `consensus_lib_decide` 同护栏，另加：有整理本字时必须与库字一致（agree 的一致度是库内证据，不替整理本错字背书）。"""
+    if group_review or raw is None or not _is_agree_same(raw) or not raw.char or not raw.candidates:
+        return None
+    top, cov1 = max(raw.candidates, key=lambda t: t[1])
+    ch = raw.char
+    if top != ch or float(cov1) < cov_min or float(raw.cov or 0.0) < cov_min:
+        return None
+    if is_gap(ch) or ch in _JYS or not _is_hanzi(ch):
+        return None
+    if ref and ref != ch:
+        return None
+    if raw.guard is not None or _hard_blocked(doubts or [], raw.guard):
+        return None
+    return ch
+
+
+def _agree_admit_pass(p: "SeedAdmitParams", out: list, mmap_raw: dict, amap: dict | None = None,
+                      coord: dict | None = None) -> int:
+    """一致度升档 same 的库字放行：只把**仍待审**的格升为放行。→ 升级格数。见 `SeedAdmitParams.agree_admit`。"""
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if rec.admit or rec.provenance == "human" or rec.channel == "human":
+                continue
+            raw = mmap_raw.get(rec.id)
+            ref = ((amap or {}).get(rec.id) or (None, None))[0] or (coord or {}).get(rec.id)
+            grp = (rec.evidence or {}).get("group")
+            ch = agree_admit_decide(raw=raw, doubts=rec.doubts, ref=ref,
+                                    group_review=isinstance(grp, dict) and grp.get("decision") == "review")
+            if ch is None:
+                continue
+            rec.admit, rec.channel, rec.provenance, rec.char = True, "agree_admit", "agree_admit", ch
+            rec.doubts = []
+            rec.evidence = {**rec.evidence, "no_glyph_lib": True, "agree_admit": {
+                "lib": ch, "ref": ref, "cov": round(float(raw.cov or 0.0), 4), "via": raw.via}}
+            n += 1
+    return n
 
 
 def _consensus_lib_pass(p: "SeedAdmitParams", out: list, mmap_raw: dict, amap: dict | None = None,
@@ -687,7 +730,7 @@ def seen_pair_decide(*, admit: bool, channel, char, doubts, ref, cands, verdict,
     if allow_conflict and guard == "conflict" and len(cands) >= 2 and len(pair) == 2 and {cands[0][0], cands[1][0]} == pair:
         ds = ds - {"护栏:conflict"}                # 两字字形一样、都判 same：交给整理本文意（`follow_ref_seen_conflict`）
         guard = None
-    if ds & _SEEN_HARD or any(isinstance(d, str) and d.startswith("护栏:") for d in ds) or guard in ("never_match", "conflict", "timeout"):
+    if ds & _SEEN_HARD or any(isinstance(d, str) and d.startswith("护栏:") for d in ds) or guard in ("never_match", "conflict", "timeout") or unknown_guard(guard):
         return None
     if verdict == "diff" or not cands:
         return None

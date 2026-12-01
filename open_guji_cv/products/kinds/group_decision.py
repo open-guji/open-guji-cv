@@ -85,13 +85,16 @@ class PageGroupDecision(BaseModel):
             "solver": [it for it in self.solver if ok(cid(it["k"][0]))],
             "alt": None, "alt_ran": False})
 
-    def with_alt(self, cols) -> "PageGroupDecision":
+    def with_alt(self, cols, alt_id=None) -> "PageGroupDecision":
         """`cols` 里的列换成备选那份；没有备选条目的列也丢掉主切法的。`cols` 空原样返回。"""
         cols = set(cols or ())
         if not cols:
             return self
         base = self.pick_cols(cols, keep=False)
-        a = self.alt.pick_cols(cols, keep=True) if self.alt is not None else None
+        # 备选那份只有 a1（一列多份备选 `alt_k` 时 a2 起这一步还没出）：用 a2 起的列只丢主切法的、不借 a1 的记录
+        from ..alt_id import want_alt_id
+        a1 = {c for c in cols if want_alt_id(alt_id, c) == "a1"}
+        a = self.alt.pick_cols(a1, keep=True) if self.alt is not None and a1 else None
         if a is None:
             return base
         near = {m: base.near.get(m, []) + a.near.get(m, []) for m in dict.fromkeys([*base.near, *a.near])}

@@ -16,6 +16,7 @@ from .seed_admit_common import PatchUnavailable
 from .seed_admit_common import _LANE_HARD
 from .seed_admit_common import _demote
 from .seed_admit_common import _direct_variant_edge
+from .seed_admit_common import _is_agree_same
 from .seed_admit_common import _is_consensus_same
 from .seed_admit_common import _is_hanzi
 from .seed_admit_groups import _ruling_han
@@ -498,12 +499,16 @@ def _pick_char(ok: bool, channel: str | None, align_char: str | None,
     return char
 
 
-def _consensus_fallback(match: PageMatch, amap: dict) -> PageMatch:
+def _consensus_fallback(match: PageMatch, amap: dict, *, consensus: bool = True, agree: bool = False) -> PageMatch:
     """`consensus_fallback`：库字 ≠ 对位整理本字（或没有整理本字）的共识升档 same 退回 unsure（升档前的样子）。
 
+    `agree=True`（`agree_as_unsure`）：3a 一致度升档的 same（`via="agree:<…>"`）一律退回 unsure，不看整理本字
+    （影子期不放行；放行走 `agree_admit` 通道，读退档前的记录）。`consensus=False` 只退 agree、不动共识 same。
     其余格对象原样不动（`is` 相同），没有要退的格时返回原 `match`。"""
     def back(r):
-        if not _is_consensus_same(r):
+        if agree and _is_agree_same(r):
+            return r.model_copy(update={"verdict": "unsure", "char": None, "matched_id": None, "via": None})
+        if not consensus or not _is_consensus_same(r):
             return r
         al = amap.get(r.id)
         if al is not None and al[0] and al[0] == r.char:

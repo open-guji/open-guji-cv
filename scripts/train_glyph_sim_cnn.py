@@ -22,7 +22,8 @@
 - `--init` 从底座权重起步、只用本书刻例微调：本书刻例少（几千例以内）时远好于从零训，攒到两三万例后与合训持平；
 - `--resume`：每轮末在 `<out>.ckpt` 存档，中断后同一条命令接着训（云端容器会被回收；纯 CPU 单线程约 44 张/秒）；
 - `--limit N`：每本书只取 N 例（固定随机序），量「刻例只攒到 N 例」时用；
-- `--exclude` 按物理格号排除，对所有 `--db` 一起生效（各书册名不同，格号不会撞）。
+- `--exclude` 按物理格号排除，对所有 `--db` 一起生效（册名会撞：史記、汉书都是两位册号，史記的评测格号会顺带排掉汉书 56 例，无害）；
+- `--skip-borrowed`：借库的书（汉书借文渊阁组库）库里带着别书的刻例，合训时去掉，免得同一刻例算两遍（2026-12-01，文渊阁组模型）。
 
 训完要做的：`scripts/eval_sim_bench.py` 量逐对分、`scripts/eval_match_bench.py` 端到端标 same 门槛；
 换现役权重走 `models/README.md`（登记表＋R2），并按书重标共识升档门槛。
@@ -41,6 +42,12 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+
+def _borrowed(iid: str) -> bool:
+    """借来的刻例：id 是 `<书 id>:v2:…`（本书的是 `v2:…`／`v1:…`，字体是 `font:…`）。"""
+    head = iid.split(":", 1)[0]
+    return ":" in iid and head not in ("v1", "v2", "font") and not head.isdigit()
 
 
 def _cell(iid: str) -> str:
@@ -106,6 +113,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--per-book-classes", action="store_true", help="合训时每本书的每个字各一类（缺省同码位跨书合一类）")
     ap.add_argument("--limit", type=int, default=0, help="每本书只取这么多例（固定随机序；0＝全用）")
     ap.add_argument("--resume", action="store_true", help="每轮末存档到 <out>.ckpt，有存档就接着训")
+    ap.add_argument("--skip-borrowed", action="store_true",
+                    help="不要借来的刻例（id 带 `<书 id>:` 前缀，如汉书库里借史記的）：组模型合训时借来的例已在原书库里，不重复算")
     ap.add_argument("--threads", type=int, default=0, help="torch 线程数（0＝不设；几个训练并行跑时设 1）")
     a = ap.parse_args(argv)
 
@@ -129,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     for bi, db in enumerate(a.db):
         m, _ = load_matcher_from_db(GlyphDB(db))
         keep = [j for j, iid in enumerate(m._ids) if _cell(str(iid)) not in held and not str(iid).startswith("font:")
-                and m._chars[j] not in held_chars]
+                and m._chars[j] not in held_chars and not (a.skip_borrowed and _borrowed(str(iid)))]
         if a.limit:
             keep = sorted(np.random.default_rng(1).permutation(keep)[:a.limit].tolist())
         xs.append(np.stack([m._patches[j] for j in keep]).astype(np.float32))

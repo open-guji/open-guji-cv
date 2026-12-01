@@ -187,6 +187,7 @@ _RETIRED.update(_CONSTANTS)
 #: `context={"hash": True}`）；普通 dump 保留这几个键——`step.py` 等处用 `type(p)(**p.model_dump(), …)` 重建参数，
 #: 去了键会落回新缺省，写死的旧值就丢了。
 _DUMP_DROP_HASH: tuple = (
+    (lambda p: p.agree_as_unsure, ("agree_as_unsure",)),     # 缺省 true（2026-12-01）：没写或写 true 的书指纹不变
     (lambda p: not p.consensus_fallback, ("consensus_fallback",)),
     (lambda p: not p.note_lexicon_lib_form, ("note_lexicon_lib_form",)),
     (lambda p: not p.ref_lib_coord_dissent, ("ref_lib_coord_dissent",)),
@@ -219,8 +220,10 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.vis_ruling_ctx_subclasses, ("vis_ruling_ctx_subclasses",)),
     (lambda p: not p.ruling_anchor_loose, ("ruling_anchor_loose",)),
     (lambda p: not p.ruling_by_u, ("ruling_by_u",)),
+    (lambda p: not p.vis_ruling_stable_ctx, ("vis_ruling_stable_ctx",)),
     (lambda p: not p.human_by_u, ("human_by_u",)),
     (lambda p: not p.human_u_prefer, ("human_u_prefer",)),
+    (lambda p: not p.stale_follow_rename, ("stale_follow_rename",)),
     (lambda p: not p.codepoint_no_exempt, ("codepoint_no_exempt",)),
     (lambda p: not p.group_flow_ruling_first, ("group_flow_ruling_first",)),
     (lambda p: not p.p_ref_admit, ("p_ref_admit",)),
@@ -235,6 +238,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.alt_backed_gain, ("alt_backed_gain",)),
     (lambda p: not p.alt_slot_guard, ("alt_slot_guard",)),
     (lambda p: not p.alt_inherit_rare, ("alt_inherit_rare", "alt_inherit_iou")),
+    (lambda p: not p.alt_pick_k, ("alt_pick_k", "alt_pick_swap")),
     (lambda p: not p.blank_ink_nonchar,
      ("blank_ink_nonchar", "blank_ink_max_cov", "blank_ink_col_min_agree", "blank_ink_col_min_frac")),
     (lambda p: not p.fold_groups,
@@ -258,6 +262,9 @@ _DUMP_DROP: tuple = (
     (lambda p: not (p.symbol_ref_blank and p.symbol_ref_blank_from), ("symbol_ref_blank_from",)),
     (lambda p: not (p.symbol_ref_blank and p.symbol_ref_gap),
      ("symbol_ref_gap", "symbol_ref_gap_cov", "symbol_ref_gap_min_col")),
+    (lambda p: not p.symbol_shape,
+     ("symbol_shape", "symbol_shape_broken", "symbol_shape_from", "symbol_shape_in_band", "symbol_shape_center_max",
+      "symbol_shape_ring_cov", "symbol_shape_broken_cov")),
     (lambda p: not p.shadow_veto, ("shadow_conf", "shadow_veto_variant_abstain")),
     (lambda p: p.lane_group_img_veto is None, ("lane_group_img_veto",)),
     (lambda p: not p.witness3_knn_veto, ("witness3_knn_veto",)),
@@ -269,6 +276,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.no_ref_params, ("no_ref_params",)),
     (lambda p: not p.ref_accuracy, ("ref_accuracy",)),
     (lambda p: p.consensus_lib_cov is None, ("consensus_lib_cov",)),
+    (lambda p: not p.agree_admit, ("agree_admit",)),
     (lambda p: p.ref_lib_5b_veto is None, ("ref_lib_5b_veto", "ref_lib_5b_veto_lead")),
     (lambda p: p.solo_5b_same_cov is None, ("solo_5b_same_cov",)),
     (lambda p: p.solo_5b_scope == "any", ("solo_5b_scope",)),
@@ -578,11 +586,24 @@ class SeedAdmitParams(BaseModel):
     """人裁绑定认字格永久编号 u（CV4 2026-11-29；书级，缺省关、关时不进参数 dump、行为不变）。开：事件只带 `anchor.u`、没有框也没有补锚档的人裁
     （冷启动字卡、`~u` 抄件）按本册字格身份账（`<feedback>/uid/<册>.jsonl`）在本页当前 cells_sha 下反查现格，同号 valid、格号变了 rebound；
     账里没有该 u 照旧。开的册 seed_admit 起往下过期，L1；账不进指纹，变了要 force 重放。朱楓林集 1 册 226 条此类人裁原全 `unanchored`。"""
+    stale_follow_rename: bool = False
+    """撤下标记认册旧名（CV3 2026-12-01，CV0 定 opt-in；书级，缺省关、关时不进参数 dump、行为不变）。册改过名（册 yaml `aliases`，殿本 vol01→01）后，
+    字形库实例号与作废表 `stale_verdicts.tsv` 的格号还是旧名，按新册名筛对不上，旧名写的撤下标记与「撤库要求重审」都不生效。开：比键前按换名表换成新名
+    （`feedback/lookup.stale_human_rules`／`evict_review_cells`）。开之前先逐格核这本书旧标记会作废哪些现行人裁（11-18 前的旧写法会连对的人裁一起作废，
+    manager #676）；开的册 seed_admit 起往下过期。殿本影响面见 ai-team `domain/CV/CV3/作废标记换名-2026-12-01/`。"""
     human_u_prefer: bool = False
     """人裁绑定 u 优先（CV4 2026-11-30，脉经 1:11:12:4 例；书级，缺省关、关时不进参数 dump、行为不变；需同时开 `human_by_u`，否则无效）。
     开：带 `anchor.u` 且账里查得到现格的人裁，**有框也按 u 绑**，框只作旁证（bindings 行记 `box_bound`／`box_iou`、框与 u 不一致记 `warn=rebound_u_mismatch`）；
     账里查不到 u 回退按框。关：照旧（有框按框绑）。脉经 1 册 11:12:4 的「第」u=971，按框 IoU 0.988 绑到 11:12:2（u=969「虚」），整册重算把虚写成第。
     开的册 seed_admit 起往下过期，L1。待 `human_by_u` 转缺省开时一并转（MINOR 总表）。"""
+    vis_ruling_stable_ctx: bool = False
+    """看图判裁定（`vis_ruling` 通道）窗口键的新口径（CV0 2026-12-01；书级，缺省关、关时不进参数 dump、行为与产物不变；开的册 seed_admit 起往下过期）。
+    旧口径的窗口取邻格**放行中途**的字（已放行用现字、否则整理本字），邻格被别的遍放行或改字，键就漂、缓存读不中
+    （同文意缓存 史記 37:83:1:14 的毛病）。开：窗口改取上游稳定字（`wenyi.CTX_SRC`＝`ref_or_3a`：整理本对位字，没有用 3a 首位，
+    都没有记 □；`wenyi.stable_maps`），过渡期**先查新口径、查不中再查旧口径**，一格只取先命中的那条、不合并；
+    命中记 `evidence.vis_ruling.ctx_hit`＝new|old，每个待审格另记 `evidence.vis_ctx_stable`＝{left,right,src} 供写方按新口径写键。
+    只管窗口精确键（含版本等价）；格锚点、按 u、src-1 降审、ref_lead_fail 仍用旧窗口。给判法看的上下文（`_clf_ctx`）不动。
+    去掉旧口径的条件：各书 `ruling_by_u` 都开了，或 decide-guards 报的 old 占比连续两个版本为 0。见 `doc/4-定字/看图判裁定窗口键.md`。"""
     ruling_by_u: bool = False
     """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q；书级，缺省关、关时不进参数 dump、行为不变；
     开的册 seed_admit 起往下过期，L1）。开：`_vis_ruling_pass` 与 fold 遍在窗口键、版本等价、格锚点都没中之后再查一档——
@@ -782,6 +803,22 @@ class SeedAdmitParams(BaseModel):
     库首位也在这串字里、库前三名里有 `symbol_ref_blank` 的符号且 cov ≥ 门槛、与库首位 cov 差 ≤ 0.03、整理本此位空（或 `symbol_ref_gap` 放宽后无对位）→ 放行为该符号。
     起因：史記 17/40/41 册约 14 格 ○ 被判口（GUJI-777，SJ 11-27）。遮挡、人裁、排除名单照旧不动；证据 lane 记 `from`。**没做单圈形状检测**（本通道拿不到字块图），
     靠「整理本此位空＋库前三含○＋cov 近」收口；日／目误报风险由这三条挡。需 `symbol_ref_blank` 非空才生效。"""
+    symbol_shape: str = ""
+    """书级，缺省空（关，不进参数 dump，行为不变）。符号圈通道（2026-12-01 CV4，判形原型 WYG）：这串字里的符号（目前只有 `○`）——整理本对位字是它、字块判形为
+    闭合圈（`symbol_shape_broken` 开时断口圈也算）→ 放行为该符号，通道 `symbol_shape`，不走库匹配（库对 ○ 的近邻口／日／曰总是 unsure）。
+    排在 `symbol_review`／`symbol_ref_blank` 之后；不碰人裁格与 occluded／excluded 格。汉书 01–02 册待审里 ○ 约 28%。放错 0 才开（channel_audit 单列）。"""
+    symbol_shape_broken: bool = True
+    """`symbol_shape` 的断口圈（环带覆盖 ≥ `symbol_shape_broken_cov`）也放行；关则只放闭合圈。"""
+    symbol_shape_from: str = "口囗□日曰四〇◯"
+    """`symbol_shape` 的近形混淆集：格的放行字／库首位落在这些字上（圈号 ○ 被配成它们），整理本此位又没字或就是该符号时，也交判形。"""
+    symbol_shape_in_band: float = 0.90
+    """判形阈值：环带 [0.7r,1.3r] 内的墨占全部墨 ≥ 此值（圈外无别的字或大块噪点）。"""
+    symbol_shape_center_max: float = 0.02
+    """判形阈值：圆心附近（< 0.45r）墨占比上限（空心）。"""
+    symbol_shape_ring_cov: float = 0.97
+    """判形阈值：环带 36 个角格有墨占比 ≥ 此值为闭合圈。"""
+    symbol_shape_broken_cov: float = 0.72
+    """判形阈值：环带角格覆盖 ≥ 此值为断口圈。"""
     symbol_ref_gap: bool = False
     """`symbol_ref_blank` 放宽到「整理本这里没字」（坐标对位没有这一位的条目，`coord.get(id) is None`，不是空格 `""`；
     A24 第 5 轮，长期计划线程转 SJ 史記 r9：ref_gap 里 17 格库首位是 ○、cov 0.92–0.999）。需 `symbol_ref_blank` 非空才生效。
@@ -891,6 +928,14 @@ class SeedAdmitParams(BaseModel):
     备选列的格框与主切法同号格一维 IoU ≥ `alt_inherit_iou` 时，这一格继承主切法的 5-b 记录（rare_ref、symbol_review 等读口照读），
     框对不上的格仍没有。配 `context_decide.alt_inherit_rare` 一起开。起因：备选切对了的列里靠 5-b 才放行的生僻字（厭聶葉）
     在备选那遍全变待审，整列比较选不上（`products/alt_inherit.py`）。"""
+    alt_pick_k: int = 0
+    """一列多份备选（row_segment `alt_k`）的挑路（书级，缺省 0 关、关时不进参数 dump；CV4 2026-12-01，跨板块接口第二节）：
+    ≥1 时备选那遍对 `a1…a<k>` 每份各跑一遍（用 `align_ref.alt_more` 的 a2 起草稿），逐列各份都过 `_pick_alt_cols` 的同一套门槛
+    （待审少、与坐标字不冲突、墨高一致……护栏 `alt_slot_guard`、`ALT_REQUIRE_BACKED` 原样），过门槛的份里取待审最少者
+    （同数取字形背书多者，再同取序号小者）。0＝只认 a1，与只有一份备选时逐字节相同。`PageAdmit.alt_cols` 因此可记 `{列: alt_id}`。"""
+    alt_pick_swap: bool = False
+    """`alt_pick_k` 的影子开关：False（缺省）＝只记不换，换列结果仍按 a1 算（只多记 `PageAdmit.alt_shadow`＝挑路会选的 `{列: alt_id}`，
+    供翻转清单）；True＝真换。只在 `alt_pick_k` 开时有意义。"""
     alt_inherit_iou: float = 0.85
     """`alt_inherit_rare` 的框重合门槛（只在 `alt_inherit_rare` 开时进参数 dump）。"""
     alt_note_region: bool = False
@@ -915,6 +960,19 @@ class SeedAdmitParams(BaseModel):
     通道 `consensus_lib`，evidence `consensus_lib`（cov、via、整理本字）；不入字形库（C4）。只升不降。
     依据：f4 016–030 待审里这类 88 格，cov≥0.97 的 78 格（𥳑19 刺8 珏8 𠋫6…，其中 35 格整理本是另一个字如 剌）
     逐格看图 0 错、存疑 1；同一门槛下普通库 unsure（非共识）错率 35%，故只认共识升档。"""
+    agree_as_unsure: bool = True
+    """3a 一致度升档的 same（`via="agree:<一致度>"`，CV3 `glyph_match.agree`）按升档前的 unsure 用（2026-12-01，CV4；缺省开，影子期不放行）。
+    与 `consensus_fallback` 同位置退档（4c／4d／收尾共用 `_consensus_fallback`），但**不看整理本字**：agree same 一律退回 unsure
+    （`verdict=unsure`、`char`／`via` 空），走 context／match_ref／coord_fallback 等原通道，与没开 agree 时逐字节相同。
+    关（false）＝agree same 当普通库 same 用（上线前必须过 decide-bench 放错 0，见 `agree_admit`）。
+    缺省没有 agree 格，行为不变；缺省值 true 不进参数指纹（`_DUMP_DROP_HASH`），写 false 才进。"""
+    agree_admit: bool = False
+    """3a 一致度升档 same 的库字放行通道（2026-12-01，CV4；书级，缺省关、关时不进 dump；配 `agree_as_unsure` 开着）。
+    只收**仍待审**、非人裁的格：退档前记录是 agree same、判的字就是库首位且 cov 够、无护栏、无硬疑问（`_hard_blocked`）、
+    字不是 己已巳／〓／非汉字、形近字组没留审；有整理本对位字时须与库字相同（对不上不放，保守）。放库字，通道 `agree_admit`，
+    证据 `agree_admit`（cov、via、整理本字）；不入字形库。排在 `consensus_lib` 之后、笔画反向护栏之前，只升不降。
+    开前须：decide-bench 四书回放金标放错不增；unsure→放行翻转格全抽看图无错；`guards_check` 的 channel_audit 里
+    `agree_admit` 行抽查放行错 0 且报 Wilson 95% 上限，样本不够不开。"""
     blank_ink_nonchar: bool = False
     """整理本空格位上有墨、库又认不出的格判非字放行（A22 S02 深挖 11-06，Sheldon 定「这几列没有必要完全挡住」；
     缺省关、关时不进参数 dump；配 align_ref `coord_blank_ink`）。条件：坐标对位说这一位是空格（`ref_char=""`）、

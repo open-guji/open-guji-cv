@@ -112,8 +112,8 @@ def detect_page(ctx: RunContext, page: int, p) -> PageGroupDecision:
     match = ctx.product("glyph_match", page)
     ref = _opt(ctx, "align_ref", page)
     amap = text_refs(ref)
-    if p.consensus_fallback:
-        match = _consensus_fallback(match, amap)
+    if p.consensus_fallback or p.agree_as_unsure:
+        match = _consensus_fallback(match, amap, consensus=p.consensus_fallback, agree=p.agree_as_unsure)
     coord = coord_refs(ref)
     ran: list[str] = []
     cfg = _entry_config(p)
@@ -180,6 +180,8 @@ class GroupDecisionStep(Step):
             return p
         sp = ctx.params_for(STEPS["seed_admit"])
         seed = {k: getattr(sp, k) for k in seed_fields()}
+        if not sp.agree_as_unsure:        # 缺省 true 不进指纹（#2260 口径）
+            seed["agree_as_unsure"] = False
         q = p if p.seed == seed else p.model_copy(update={"seed": seed})
         res = resolve_handling(q)
         return q if q.resolved == res else q.model_copy(update={"resolved": res})

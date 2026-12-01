@@ -159,3 +159,15 @@ def test_thin_bar_yi_rescued_between_chars():
     junk[10:12, 60:120] = 1
     junk[80:82, 60:120] = 1
     assert not RB._thin_bar(junk, p)
+
+
+def test_effective_body_slots_tol_keeps_full_count_on_fixed_layout_books():
+    """书级 body_slots_tol（全唐文 1.0）：格距估大、版框高只合 21.1–21.45 格的页不再少切一格；缺省不变、不进 dump。"""
+    from open_guji_cv.impl.keben.row_boundaries import effective_body_slots
+    from open_guji_cv.steps.row_segment import RowSegmentParams
+    assert effective_body_slots(22, 0.0, 4471.0, 212.0) == 21               # 全唐文 053:129:1（缺省门槛）
+    assert effective_body_slots(22, 0.0, 4471.0, 212.0, tol=1.0) == 22
+    assert effective_body_slots(22, 0.0, 20.9 * 212.0, 212.0, tol=1.0) == 21   # 真装不下（不到 n−1 格）照减
+    assert RowSegmentParams().body_slots_tol == 0.55
+    assert "body_slots_tol" not in RowSegmentParams().model_dump()
+    assert RowSegmentParams(body_slots_tol=1.0).model_dump()["body_slots_tol"] == 1.0

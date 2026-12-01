@@ -6,6 +6,8 @@
 - `data`：中心库数据目录（`books/`、`config/`、`corpus/`、`feedback/verdicts/char-segmentation/`）；
 - `products`：产物包根（`<册>/border_detect/…`，第一步产物）；
 - `data_home`（可选）：带 `.borrowed/group-*` 组配置的数据目录，跑时整份拷进工作目录。
+- `frozen_root`（可选）：按步冻结包 after-layout 解开的根（`products/<册>/<step>/`，manager ≥0.7.55）。给了就从它取
+  第一步产物；包里没有 `border_detect` 的页记跳过（不计分、不记 0）：`metrics.skipped_pages`＋`skipped_pages_list`。
 跑法同 `cut_bench run`：冻结 → 只跑切字大步（不带人裁）→ `score_dir`。
 """
 from __future__ import annotations
@@ -38,6 +40,38 @@ def _vols(ctx: BenchCtx) -> dict:
     return {v: {"pages": p} for v, p in plan(Path(ctx.res["gold"]), ctx.book, ctx.vols).items()}
 
 
+#: 冻结包里一页起跑切字必须有的第一步产物（其余第一步产物缺了与读产物包时一样：有就拷）
+FROZEN_MUST = ("border_detect",)
+
+
+def frozen_layout(ctx: BenchCtx) -> Path | None:
+    """按步冻结包（after-layout）解开后的 `products/` 目录；manager 没给或不是目录返回 None（照旧读产物包）。"""
+    fr = (ctx.res or {}).get("frozen_root")
+    d = Path(fr) / "products" if fr else None
+    return d if d is not None and d.is_dir() else None
+
+
+def split_frozen(ctx: BenchCtx, vol: str, pages: list) -> list:
+    """从冻结包起跑时，把冻结包里缺第一步产物的页摘出来记进 `ctx.env["skipped_pages"]`，返回留下的页。
+    缺页来源两处：包里真没有这页的 `FROZEN_MUST` 产物；manager 给的 `res["frozen_skip"]`（索引 partial_steps）点了它。"""
+    fl = frozen_layout(ctx)
+    if fl is None:
+        return list(pages)
+    part = ((ctx.res or {}).get("frozen_skip") or {}).get(str(vol)) or {}
+    part = {int(k): set(v) for k, v in part.items()}
+    keep, skip = [], []
+    for p in pages:
+        lack = [st for st in FROZEN_MUST if not (fl / str(vol) / st / f"p{int(p):04d}.json").exists() or st in part.get(int(p), ())]
+        (skip if lack else keep).append(int(p))
+    if skip:
+        ctx.env.setdefault("skipped_pages", {})[str(vol)] = sorted(set(ctx.env.get("skipped_pages", {}).get(str(vol), [])) | set(skip))
+    return keep
+
+
+def is_skipped(ctx: BenchCtx, vol, page) -> bool:
+    return int(page) in ((ctx.env or {}).get("skipped_pages") or {}).get(str(vol), ())
+
+
 def run_env(pred: Path) -> dict:
     """在冻结出的工作区里跑 cv 的环境（切字大步、事后读产物的体检都用）：不在线问大模型，代码漂移只警告。"""
     env = {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}
@@ -51,10 +85,20 @@ def run(ctx: BenchCtx) -> Path:
     gold = Path(ctx.res["gold"])
     short = gold.name
     bench_root = ctx.work / "bench"
+    fl = frozen_layout(ctx)
+    if fl is not None:
+        ctx.env["layout_from"] = "frozen"
+    todo: dict = {}
     for vol, v in _vols(ctx).items():
-        pages = (ctx.pages or {}).get(vol) or v["pages"]
+        pages = split_frozen(ctx, vol, (ctx.pages or {}).get(vol) or v["pages"])
+        if not pages:
+            continue
+        todo[vol] = pages
         CB.freeze(Namespace(ws=ctx.res["ws"], data=ctx.res["data"], pack=ctx.res["products"], book=short, vol=vol,
-                            pages=",".join(map(str, pages)), out=str(bench_root), gold_from=str(gold), overwrite=False))
+                            pages=",".join(map(str, pages)), out=str(bench_root), gold_from=str(gold), overwrite=False,
+                            layout_from=str(fl) if fl is not None else None))
+    if not todo:
+        raise RuntimeError(f"冻结包里没有一页可跑（全部缺 {FROZEN_MUST}）：{ctx.env.get('skipped_pages')}")
     pred = ctx.work / "pred"
     if pred.exists():
         shutil.rmtree(pred)
@@ -63,8 +107,7 @@ def run(ctx: BenchCtx) -> Path:
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
         shutil.copytree(Path(ctx.res["data_home"]) / "main" / ".borrowed", dh / "main" / ".borrowed")
     env = run_env(pred)
-    for vol, v in _vols(ctx).items():
-        pages = (ctx.pages or {}).get(vol) or v["pages"]
+    for vol, pages in todo.items():
         cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", ctx.args.get("pipeline", "guji_default"), vol,
                "-w", str(pred / "ws"), "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, pages)), "--force",
                "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "bench cut-2d"]

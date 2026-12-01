@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, field_serializer, field_validator, model_
 
 from ...core.spec import COLUMN_PX, ProductKindSpec
 from ...core.step import register_kind
+from ..alt_id import alt_by_col
 
 Point = tuple[float, float]
 
@@ -134,6 +135,27 @@ class ColumnCells(BaseModel):
     em: float | None = None            # 现代链：本列字身高估计
     pitch: float | None = None         # 现代链：本列字–字中心距
     flags: list[str] = Field(default_factory=list)   # 现代链列级标记（suspect_jiazhu / empty）
+    # ── 多备选（row_segment `alt_k`，跨板块接口第二节，2026-12-01）。三项都是 None 时**不落盘**（见下），没开 `alt_k` 的产物逐字节不变。
+    alt_id: str | None = None          # 备选列的号：a1、a2…（同一列的备选按出的先后排；主切法那份为 None）
+    origin: str | None = None          # 备选的来源：noprior｜nojz｜table｜col_slots｜n-1｜n+1｜lattice｜judge（见 row_segment.ALT_ORIGINS）
+    cut_score: dict | None = None      # 切法分（三项并存）：{judge_min, judge_mean, split}；开 `alt_k` 时有备选的列主切法那份也带
+    # ── 逐线候选（row_segment `lattice`，影子键，2026-12-01）。None 时**不落盘**，没开的产物逐字节不变。主链不读（tests/test_lattice.py）。
+    lattice: list[dict] | None = None  # 候选切线，落盘是按轨的平行数组（seg/lattice.py `pack`）；逐条读用 `lattice_rows()`
+    lattice_n_hint: int | None = None  # 期望格数提示（＝本列 n_body_slots；逐列字数表开着时就是表里的格数），挑路约束段数用
+
+    def lattice_rows(self) -> list[dict]:
+        """逐线候选逐条：[{lid, track, y, origin, feat: {ink, cross, judge?, seam_ink?}, near_k, removable?}]（没出候选为空表）。"""
+        from ...seg.lattice import unpack
+        return unpack(self.lattice)
+
+    @model_serializer(mode="wrap")
+    def _drop_none_alt(self, handler):
+        d = handler(self)
+        if isinstance(d, dict):
+            for k in ("alt_id", "origin", "cut_score", "lattice", "lattice_n_hint"):
+                if d.get(k) is None:
+                    d.pop(k, None)
+        return d
 
 
 class PageCells(BaseModel):
@@ -154,17 +176,24 @@ class PageCells(BaseModel):
             d.pop("alt_columns", None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """把 `cols` 里列号的列换成备选那份的副本（align_ref 试算、seed_admit 取选中份共用）；`cols` 空就原样返回。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt.get(c.col, c) if c.col in cols else c for c in self.columns],
                                         "alt_columns": []})
 
     def column(self, col: int) -> ColumnCells | None:
         return next((c for c in self.columns if c.col == col), None)
+
+    def alt_of(self, col: int, alt_id: str | None = None) -> ColumnCells | None:
+        """第 `col` 列的备选：给 `alt_id` 取那一份；不给取第一份（旧产物没有 alt_id 的那份读作 a1）。"""
+        for c in self.alt_columns:
+            if c.col == col and (alt_id is None or (c.alt_id or "a1") == alt_id):
+                return c
+        return None
 
 
 CELLS = register_kind(ProductKindSpec(

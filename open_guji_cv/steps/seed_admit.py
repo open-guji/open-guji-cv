@@ -91,6 +91,7 @@ from .seed_admit_common import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _fold_hold,
     _group_img_dissent,
     _hard_blocked,
+    unknown_guard,
     _irregular_ref_gap,
     _is_consensus_same,
     _is_han,
@@ -116,6 +117,7 @@ from .seed_admit_common import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _unbound_shifted,
 )
 from .seed_admit_lanes import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）搬出去的，这里 re-export
+    _agree_admit_pass,
     _consensus_lib_pass,
     _edge_pair_pass,
     _evict_review_pass,
@@ -184,6 +186,7 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     _speck_halves,
     _symbol_ref_blank_pass,
     _symbol_review_pass,
+    _symbol_shape_pass,
     seg_box_defects,
 )
 from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
@@ -224,7 +227,9 @@ from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）�
     _uid_map,
     _vis_cache,
     _vis_ruling_pass,
+    _warn_u_miss,
     _wenyi_cache_pass,
+    _wenyi_stable,
     _wenyi_umap,
 )
 from .seed_admit_pick import (  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
@@ -379,6 +384,7 @@ class SeedAdmitStep(Step):
                    # 候𠋫 书级刻形判法（group_flow_hou_shape，#1729）：补进指纹；经 code_equiv.SPLITS 合回 rr_shape 一项，现有产物不过期（A31 11-20）
                    "open_guji_cv.groups.hou_shape", "open_guji_cv.groups.pair_shape", "open_guji_cv.groups.book_knn", "open_guji_cv.groups.near_knn", "open_guji_cv.groups.pair_attr", "open_guji_cv.groups.ctx_l3", "open_guji_cv.groups.ctx_llm", "open_guji_cv.groups.vis_llm",
                    "open_guji_cv.groups.prompt_template", "open_guji_cv.feedback.rulings",
+                   "open_guji_cv.feedback.wenyi",                # 文意缓存读口算键（stable_maps／context；wenyi_read 缺省关，SPLITS 合回 seed_admit_groups 一项）
                    # 人裁取字与撤下标记、绑定重挂（human_chars／stale_human_rules／rebind_library_shapes）：
                    # 这两处改了，有作废记录或重绑的格输出就变，要让第 7 步判过期（#1673、#1676 之后补，A31 11-18）。
                    # 裁决数据本身照旧不进指纹，靠显式重跑。
@@ -450,17 +456,37 @@ class SeedAdmitStep(Step):
             cand = list(getattr(ctx.product("align_ref", page), "alt_cand", None) or ())
         except Exception:                      # noqa: BLE001 —— 没有 align_ref 就没有候选
             cand = []
-        if cand and ctx.params_for(self).alt_slot_guard:
-            # alt_slot_guard：备选列格号与主切法同一物理位置错位的列不挑（整列 id 会错一格）
+        pk = ctx.params_for(self).alt_pick_k
+        more_cand: dict[str, list[int]] = {}        # a2 起每份的候选列（`alt_pick_k` 开着才读，`align_ref.alt_more`）
+        if pk > 0:
+            try:
+                for aid, mo in (getattr(ctx.product("align_ref", page), "alt_more", None) or {}).items():
+                    if aid[1:].isdigit() and 2 <= int(aid[1:]) <= pk and mo.cand:
+                        more_cand[aid] = list(mo.cand)
+            except Exception:                  # noqa: BLE001
+                more_cand = {}
+        if (cand or more_cand) and ctx.params_for(self).alt_slot_guard:
+            # alt_slot_guard：备选列格号与主切法同一物理位置错位的列不挑（整列 id 会错一格）。一列多份备选按 (列, alt_id) 分开认
             from .seed_admit_altcut import shifted_alt_cols
             try:
-                bad = shifted_alt_cols(ctx.product("cells", page), set(cand))
+                pcells = ctx.product("cells", page)
             except Exception:                  # noqa: BLE001
-                bad = set()
-            if bad:
-                ctx.log(f"seed_admit p{page}: alt_slot_guard 备选格号错位的列不挑 {sorted(bad)}")
-                cand = [c for c in cand if c not in bad]
-        if not cand:
+                pcells = None
+            for aid in ["a1", *more_cand]:
+                cur = cand if aid == "a1" else more_cand[aid]
+                try:
+                    bad = shifted_alt_cols(pcells, set(cur), alt_id=aid) if cur else set()
+                except Exception:              # noqa: BLE001
+                    bad = set()
+                if bad:
+                    ctx.log(f"seed_admit p{page}: alt_slot_guard 备选格号错位的列不挑 {sorted(bad)}" + ("" if aid == "a1" else f"（{aid}）"))
+                    cur = [c for c in cur if c not in bad]
+                if aid == "a1":
+                    cand = cur
+                else:
+                    more_cand[aid] = cur
+            more_cand = {a: c for a, c in more_cand.items() if c}
+        if not cand and not more_cand:
             av = AltView(ctx)
             token = _ALT_SCOPE.set((ctx.book.id, av))
             try:
@@ -473,12 +499,12 @@ class SeedAdmitStep(Step):
         _pp = ctx.params_for(self)
         inh = _pp.alt_inherit_iou if _pp.alt_inherit_rare else None
 
-        def _run_cols(cols, no_p_ref: bool, inherit=None):
+        def _run_cols(cols, no_p_ref: bool, inherit=None, alt_id=None):
             av = AltView(ctx, inherit_rare=inherit)
             token = _ALT_SCOPE.set((ctx.book.id, av))
             tok_p = _NO_P_REF.set(no_p_ref)
             try:
-                with alt_override(ctx.book.id, page, cols):
+                with alt_override(ctx.book.id, page, cols, alt_id):
                     return self._run_page(av if cols else ctx, page)[ADMIT_STEP_ACTIVE]
             finally:
                 _NO_P_REF.reset(tok_p)
@@ -515,12 +541,43 @@ class SeedAdmitStep(Step):
             extra = [c for c in chosen_i if c not in chosen]
             if extra and not same_ids:
                 extra = []                     # 算不出框重合就不加（护栏要有同号格框才成立）
-        if chosen or extra:
-            ctx.log(f"seed_admit p{page}: alt_cut 候选 {cand} → 换 {chosen}" + (f"，继承 5-b 加换 {extra}" if extra else ""))
-        res = _merge_admit(main, alt, chosen)
+        # 一列多份备选（`alt_pick_k`）：a2 起每份各跑一遍（选列用的不跑 p_ref 那遍与结果那遍），过 `_pick_alt_cols` 同一套门槛，
+        # 每列在 a1 与过门槛的各份里取待审最少者。`alt_pick_swap` 关＝影子：只记 `alt_shadow`，换列仍按 a1（与只有一份备选逐字节相同）。
+        final_map: dict[int, str] = {c: "a1" for c in chosen}
+        shadow: dict[int, str] = {}
+        alts_by_id = {"a1": alt}
+        if more_cand:
+            ref_main = ctx.product("align_ref", page)
+            cm = _opt_product(ctx, "char_index", page)
+            options: dict[int, list] = {c: [("a1", sel_alt, ref_alt)] for c in chosen}
+            for aid, cand_x in sorted(more_cand.items()):
+                alt_x = _run_cols(frozenset(cand_x), False, alt_id=aid)
+                sel_x = _run_cols(frozenset(cand_x), True, alt_id=aid) if p_ref else alt_x
+                with alt_override(ctx.book.id, page, frozenset(cand_x), aid):
+                    ref_x = AltView(ctx).product("align_ref", page)
+                    chars_x = AltView(ctx).product("char_index", page)
+                got = _pick_alt_cols(cand_x, sel_main, sel_x, ref_main, ref_x, cm, chars_x, **pick_kw)
+                alts_by_id[aid] = alt_x
+                for c in got:
+                    options.setdefault(c, []).append((aid, sel_x, ref_x))
+            from .seed_admit_altcut import best_alt_per_col
+            best = best_alt_per_col(options, main, ref_main)
+            if _pp.alt_pick_swap:
+                final_map = best
+            else:
+                shadow = {c: a for c, a in best.items() if final_map.get(c) != a}
+        if chosen or extra or final_map:
+            ctx.log(f"seed_admit p{page}: alt_cut 候选 {cand} → 换 {chosen}" + (f"，继承 5-b 加换 {extra}" if extra else "")
+                    + (f"；多份备选{'挑中' if _pp.alt_pick_swap else '影子'} { {c: a for c, a in sorted(best.items())} }" if more_cand else ""))
+        if _pp.alt_pick_swap and more_cand:
+            res = _merge_admit(main, alts_by_id, final_map)
+        else:
+            res = _merge_admit(main, alt, chosen)
         if extra:
             res = _merge_admit(res, alt_i, extra)
             res.alt_cols = sorted(set(chosen) | set(extra))
+        if shadow:
+            res.alt_shadow = shadow
         return {ADMIT_STEP_ACTIVE: res}
 
     def _run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
@@ -566,8 +623,9 @@ class SeedAdmitStep(Step):
         # 没有它——但字是定了的，文本采信不能丢。见 `feedback/lookup.human_chars`。
         from ..feedback.lookup import human_chars
         _lost_ev: dict = {}
-        human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True))
-                       if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev)
+        _sfr = {"stale_follow_rename": True} if p.stale_follow_rename else {}      # 书级 opt-in，关着不传
+        human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True), **_sfr)
+                       if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, **_sfr)
                        if p.use_human_verdicts else {})
         # 人裁绑丢闸（见 `SeedAdmitParams.human_unbound_review`）：绑定后不采信的人裁，按原编号
         human_lost: dict = {}
@@ -579,7 +637,7 @@ class SeedAdmitStep(Step):
         evict_rv: dict = {}
         if p.use_human_verdicts:
             from ..feedback.lookup import evict_review_cells
-            evict_rv = evict_review_cells(ctx.book.id)
+            evict_rv = evict_review_cells(ctx.book.id, **({"follow_rename": True} if p.stale_follow_rename else {}))
         _ex_cache: dict = {}
 
         def _ex_records() -> dict:
@@ -608,12 +666,12 @@ class SeedAdmitStep(Step):
             rtop = topk_src_map(ctx, page, 1, getattr(p, "read_3c", False))
         amap = _align(ctx, page)
         mmap_raw = mmap                   # 共识退档前的 glyph_match 记录（solo_5b_same_cov 认库原判 same）
-        if p.consensus_fallback:
-            match = _consensus_fallback(match, amap)
+        if p.consensus_fallback or p.agree_as_unsure:
+            match = _consensus_fallback(match, amap, consensus=p.consensus_fallback, agree=p.agree_as_unsure)
             n_fb = sum(1 for cc in match.columns if cc.ok for r in cc.chars if r.id in mmap and mmap[r.id] is not r)
             mmap = {r.id: r for cc in match.columns if cc.ok for r in cc.chars}
             if n_fb:
-                ctx.log(f"seed_admit p{page}: 共识升档 same 退回 unsure {n_fb} 格（consensus_fallback）")
+                ctx.log(f"seed_admit p{page}: 共识／一致度升档 same 退回 unsure {n_fb} 格（consensus_fallback／agree_as_unsure）")
         _aref: PageAlignRef | None = _opt(ctx, "align_ref", page)
         coord_conflict = frozenset(_aref.coord_conflict_ids) if _aref else frozenset()
         coord_cache: dict = {}
@@ -1077,7 +1135,7 @@ class SeedAdmitStep(Step):
                 # 增格，一个已有的格都不会变——这是这次转正验证的判据，也是「先不进库」
                 # 那种谨慎口子该配的谨慎版本：铁证闸更擅长的「揪出 dual/match_ref 语义对
                 # 但字形错的位」（王/玉 那类）这次先不做，只扩覆盖率，不动存量判决。
-                if not ok and iron_ctx is not None and "solo_self_exemplar" not in doubts:
+                if not ok and iron_ctx is not None and "solo_self_exemplar" not in doubts and not unknown_guard(r.guard):
                     ex_miss: list[str] = []
                     iron_char = soft_patch(r.id, "iron", _iron_decide, ctx, page, cc.col, r,
                                            iron_ctx, iron_scale, iron_ns,
@@ -1326,12 +1384,21 @@ class SeedAdmitStep(Step):
                 n_auto += d_ca
                 n_review -= d_ca
         # 5c vis_ruling（升）：待审格的窗口命中看图判裁定 → 放行（无组入口，裁定库缓存；放在降审遍之前）
-        d_vr = _vis_ruling_pass(p, out, amap, cells_sha=_anchor_cells_sha(ctx, page), mmap=mmap, umap=_uid_map(p, ctx, page))
+        if p.wenyi_read or (getattr(p, "ruling_by_u", False) and _vis_cache().store_.has_u()):
+            _warn_u_miss(ctx, page, out)     # 只打日志：这页有格取不到 u（两个按 u 查的读口共用）
+        d_vr = _vis_ruling_pass(p, out, amap, cells_sha=_anchor_cells_sha(ctx, page), mmap=mmap, umap=_uid_map(p, ctx, page),
+                                stable=(_wenyi_stable(_aref, ctx.product("glyph_match", page))
+                                        if getattr(p, "vis_ruling_stable_ctx", False) else None))
+        if getattr(p, "vis_ruling_stable_ctx", False):
+            _hk = [(r.evidence or {}).get("vis_ruling", {}).get("ctx_hit") for c in out for r in c.chars]
+            if any(_hk):
+                ctx.log(f"seed_admit p{page}: vis_ruling 窗口键命中 new {_hk.count('new')}／old {_hk.count('old')}")
         n_auto += d_vr
         n_review -= d_vr
         if p.wenyi_read:
             # 5c' 文意缓存读口（升，缺省关）：vis_ruling 之后、只收它没放的待审格；同格不两条都走（已放行的跳过）
-            d_wy = _wenyi_cache_pass(p, out, amap, _wenyi_umap(ctx, page))
+            d_wy = _wenyi_cache_pass(p, out, amap, _wenyi_umap(ctx, page),
+                                     stable=_wenyi_stable(_aref, ctx.product("glyph_match", page)))   # 3a 原始首位，不取共识退档后的
             n_auto += d_wy
             n_review -= d_wy
         if d_vr and p.group_flow_hou_shape_late and p.group_flow and p.group_flow_hou_shape:
@@ -1345,6 +1412,11 @@ class SeedAdmitStep(Step):
             d_srb = _symbol_ref_blank_pass(p, out, mmap, _coord_refs(ctx, page, coord_cache))
             n_auto += d_srb
             n_review -= d_srb
+        if p.symbol_shape:
+            # 符号圈通道（升，缺省关、按书开）：整理本字是 ○、字块判形为圈／断口圈 → 放行 ○（通道 symbol_shape；排在 symbol_review 之后，不被它降回）
+            d_ss = _symbol_shape_pass(ctx, page, p, out, amap, _coord_refs(ctx, page, coord_cache), patch_missing)
+            n_auto += d_ss
+            n_review -= d_ss
         if p.near_knn_gap and p.group_flow and p.group_flow_near_knn:
             # near_knn 入口放宽：排在各补放通道之后，只收它们都没放的格（见 `_near_knn_pass` 的 stage）
             d_ng = _near_knn_pass(p, out, amap, mmap, ctx, page, patch_missing, stage="gap")
@@ -1356,6 +1428,12 @@ class SeedAdmitStep(Step):
             d_cl = _consensus_lib_pass(p, out, mmap_raw, amap, _coord_refs(ctx, page, coord_cache))
             n_auto += d_cl
             n_review -= d_cl
+        if p.agree_admit and p.agree_as_unsure:
+            # agree_admit（升）：3a 一致度升档 same、库字＝库首位、cov 够、无护栏、字组没留审、与整理本字一致 → 放库字（缺省关；
+            # mmap_raw 是退档前的记录；排在 consensus_lib 之后，只收前面通道都没放的格）
+            d_ag = _agree_admit_pass(p, out, mmap_raw, amap, _coord_refs(ctx, page, coord_cache))
+            n_auto += d_ag
+            n_review -= d_ag
         if p.stroke_veto:
             # 笔画反向护栏（降）：已放行非人裁格，笔画判与放行字相反 → 降审（排在各补放通道之后，缺省关）
             d_sv = gated_shape_pass(gate, "stroke_veto", out, lambda: _stroke_veto_pass(p, out, ctx, page, patch_missing), veto=True)

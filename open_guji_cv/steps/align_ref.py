@@ -153,7 +153,9 @@ from ..clustering.align_eval import GRAM, WINDOW_PAD
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..core.workspace import corpus_path
-from ..products.kinds.recog import AltDraft, AlignRec, PageAlignRef, PageMatch, PageOcr, RefFillRec
+from ..products.alt_id import alt_by_col, alt_id_of, alt_groups
+from ..products.kinds.recog import AltDraft, AltMore, AlignRec, PageAlignRef, PageMatch, PageOcr, RefFillRec
+from .decide import agree_unsure
 from ..utils.jiazhu_order import sort_by_reading
 
 # ⚠️ 走 `core.workspace.corpus_path`，不要再写死 "corpus/xxx.txt" 这种相对
@@ -606,6 +608,10 @@ class AlignRefParams(BaseModel):
     "align"＝本步按坐标对位吻合数挑（现行，缺省，不进参数哈希）；"admit"＝本步只出候选列（`alt_cand`）与
     备选那份坐标对位（`alt_draft`），seed_admit 两套都准入后按列定（见 `products.alt_view`）。"""
 
+    alt_more: bool = False
+    """一列多份备选（row_segment `alt_k`）时，a2 起的备选也各出候选列与备选对位草稿（`PageAlignRef.alt_more`，只在 `alt_select="admit"`
+    时有效）；第四步 seed_admit `alt_pick_k` 挑路读它（跨板块接口第二节，CV4 2026-12-01）。False＝关（缺省，不进参数哈希）。"""
+
     alt_text_count_slack: int = -1
     """不分行参照页挑备选候选列的门槛补一条（2026-11-20，脉经 01）：备选那份库匹配高分格（cov≥`ALT_TEXT_COV`）的**个数**
     不比主切法少 slack 个以上，也进候选。按占比算时，漏认的雙行小注拆对后格多了、小字库匹配分又偏低，占比反而降
@@ -666,6 +672,10 @@ class AlignRefParams(BaseModel):
     由 seed_admit `blank_ink_nonchar` 判非字或留审。起因：vol19 p155–158 满文页整列退回（S02 11 格＋S01 31 格）、
     vol10 p86 大印漏认的印文格。False＝关（缺省，不进参数哈希）。"""
 
+    agree_as_unsure: bool = True
+    """3a 一致度升档的 same（`via="agree:<一致度>"`）按升档前的 unsure 用：锚定、坐标对位都不当库 same（2026-12-01，CV4；缺省开）。
+    缺省值 true 不进参数 dump，写 false 才进。"""
+
     coord_consensus_not_same: bool = False
     """坐标对位的冲突闸不把 5a 共识升档的 same（`via="consensus:<n>"`）当库 same（2026-11-07，A23；缺省关、关时不进参数 dump）。
     共识只看库、不看版面，「○」这类空格位上的圈点也会被升成 same，触发「空格位上库认出了字」整列退回——史記 r18
@@ -712,6 +722,8 @@ class AlignRefParams(BaseModel):
             d.pop("coord_conflict_drop_bad", None)
         if isinstance(d, dict) and not self.coord_consensus_not_same:
             d.pop("coord_consensus_not_same", None)
+        if isinstance(d, dict) and self.agree_as_unsure:
+            d.pop("agree_as_unsure", None)
         if isinstance(d, dict) and not self.coord_blank_ink:
             d.pop("coord_blank_ink", None)
         if isinstance(d, dict) and not self.fill_fingerprint:
@@ -722,6 +734,8 @@ class AlignRefParams(BaseModel):
             d.pop("alt_select", None)
         if isinstance(d, dict) and self.alt_text_count_slack < 0:
             d.pop("alt_text_count_slack", None)
+        if isinstance(d, dict) and not self.alt_more:
+            d.pop("alt_more", None)
         return d
 
     def model_post_init(self, _ctx) -> None:
@@ -878,25 +892,29 @@ class AlignRefStep(Step):
                    "open_guji_cv.clustering.variants",
                    "open_guji_cv.steps.align_ref_coord",
                    # 2026-11-06 补登记（2.8 起 import，当时漏列）：对位字流留哪些汉字。指纹靠 code_equiv.SPLITS 不变
-                   "open_guji_cv.utils.han_ranges"),
+                   "open_guji_cv.utils.han_ranges",
+                   # 2026-12-01 补登记（#2345 agree_as_unsure 起 import agree_unsure）。指纹靠 code_equiv.SPLITS 不变
+                   "open_guji_cv.steps.decide"),
         # `corpus` 缺省是仓内绝对路径（2026-09-29 K238），内容由 `corpus_fingerprint` 把关。
         path_params=("corpus",),
         # 参校本属性（册配置 reference_profile，B 块 2026-11-08）：声明了 none／text 的页按页进指纹，见 `_ref_kind`
         ref_profile_aware=True,
     )
 
-    def _text_alt_draft(self, ctx: RunContext, p, page: int, match, ocr, rare, res: PageAlignRef) -> None:
+    def _text_alt_draft(self, ctx: RunContext, p, page: int, match, ocr, rare, res: PageAlignRef,
+                        alt_id: str = "a1") -> None:
         """不分行参照的页（`ref_kind="text"`）也让备选切法参加按列挑（row_segment `alt_nojz`／`alt_cut`，2026-11-19 脉经）：
         候选列逐列换成备选那份重做整页 8-gram 对位，备选列的对位字放进 `alt_draft.chars`，列记 `alt_cand`，
         交 seed_admit 两遍准入后按列定（`alt_select="admit"`）。坐标对位的页不走这里。"""
         cells = _opt(ctx, "cells", page)
         if cells is None or not cells.alt_columns:
             return
-        cols = sorted({c.col for c in match.alt_columns} & {c.col for c in cells.alt_columns})
+        cols = sorted({c.col for c in match.alt_columns if alt_id_of(c) == alt_id}
+                      & {c.col for c in cells.alt_columns if alt_id_of(c) == alt_id})
         # 先按库匹配筛掉备选明显不像字的列（高分格占比比主切法低 ALT_TEXT_SLACK 以上；备选格网乱切的列）。
         # 不分行参照是整页 8-gram 对位，几列一起换会互相带坏，所以每列单换一遍、只取这一列的对位字。
         main_of = {c.col: c for c in match.columns}
-        alt_of = {c.col: c for c in match.alt_columns}
+        alt_of = alt_by_col(match.alt_columns, alt_id)
         cols = [c for c in cols if c in main_of and _alt_text_ok(main_of[c].chars, alt_of[c].chars,
                                                                        getattr(p, "alt_text_count_slack", -1))]
         if not cols:
@@ -904,8 +922,11 @@ class AlignRefStep(Step):
         chars = []
         for col in cols:
             rare_alt = ({k: v for k, v in rare.items() if _id_col(k) != col} if rare else rare)
-            alt = self._run_legacy(ctx, p, page, match.with_alt([col]), ocr, rare_alt)["align_ref"]
+            alt = self._run_legacy(ctx, p, page, match.with_alt([col], alt_id), ocr, rare_alt)["align_ref"]
             chars += [c for c in alt.chars if c.col == col]
+        if alt_id != "a1":
+            res.alt_more[alt_id] = AltMore(cand=cols, draft=AltDraft(chars=chars))
+            return
         res.alt_cand = cols
         res.alt_draft = AltDraft(chars=chars)
 
@@ -929,6 +950,8 @@ class AlignRefStep(Step):
             return {"align_ref": PageAlignRef(page=page, anchored=False, corpus_fingerprint=p.corpus_fingerprint,
                                               note=REF_NONE_NOTE, ref_kind="none")}
         match: PageMatch | None = _opt(ctx, "glyph_match", page)
+        if p.agree_as_unsure:
+            match = agree_unsure(match)
         ocr: PageOcr | None = None          # Step5-c 已删（2026-10-18）：OCR 这一路恒缺席
         rare = (topk_src_map(ctx, page, p.rare_topk, p.read_3c)
                 if p.rare_topk else None)
@@ -939,6 +962,10 @@ class AlignRefStep(Step):
                 out["align_ref"].coord_note = REF_TEXT_COORD_NOTE
             if match is not None and match.alt_columns and getattr(p, "alt_select", "align") == "admit":
                 self._text_alt_draft(ctx, p, page, match, ocr, rare, out["align_ref"])
+                if getattr(p, "alt_more", False):
+                    cells_ = _opt(ctx, "cells", page)
+                    for aid in (_more_alt_ids(match, cells_) if cells_ is not None else ()):
+                        self._text_alt_draft(ctx, p, page, match, ocr, rare, out["align_ref"], alt_id=aid)
             return out
         if _coord_enabled(p, ctx.book) and match is not None and dzg_null_pinned(ctx.book.id, page):
             ar = out["align_ref"]
@@ -949,6 +976,8 @@ class AlignRefStep(Step):
                     if _ref_kind(ctx.book, nb):     # 无参照／不分列的邻页不拿来借位
                         continue
                     m = _opt(ctx, "glyph_match", nb)
+                    if p.agree_as_unsure:
+                        m = agree_unsure(m)
                     if m is not None:
                         yield nb - page, m, (topk_src_map(ctx, nb, p.rare_topk, p.read_3c)
                                              if p.rare_topk else None)
@@ -972,6 +1001,9 @@ class AlignRefStep(Step):
             cells = _opt(ctx, "cells", page)
             if match.alt_columns and cells is not None and cells.alt_columns:
                 _choose_alt(out["align_ref"], ctx.book.id, page, match, ocr, rare, cells, p)
+                if getattr(p, "alt_more", False) and p.alt_select == "admit":
+                    for aid in _more_alt_ids(match, cells):
+                        _choose_alt(out["align_ref"], ctx.book.id, page, match, ocr, rare, cells, p, alt_id=aid)
         return out
 
     def _run_legacy(self, ctx: RunContext, p: "AlignRefParams", page: int,
@@ -1665,7 +1697,13 @@ def _agree(res: PageAlignRef, carrier, match, col: int) -> int:
                and (carrier(r.id) == r.ref_char or r.ref_char in top.get(r.id, ())))
 
 
-def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells, p) -> None:
+def _more_alt_ids(match, cells) -> list[str]:
+    """match 与 cells 都有的 a2 起的备选份（一列多份备选 `alt_k`）：['a2', 'a3', …]；没有（单份备选）为空。"""
+    have = {a for a, _ in alt_groups(match.alt_columns)} & {a for a, _ in alt_groups(cells.alt_columns)}
+    return [a for a, _ in alt_groups(match.alt_columns) if a != "a1" and a in have]
+
+
+def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells, p, alt_id: str = "a1") -> None:
     """row_segment `alt_cut` 的备选切法：两种切法都裁过、都过了库匹配，这里按列挑一种
     （第 7 轮设计，见 doc/design 与 open-guji-cv PR 说明）。
 
@@ -1678,7 +1716,8 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
     （`_shifted` ≥ `ALT_MAX_SHIFT`）一律不换。换了的列：坐标字、退回原因、冲突格都换成备选那份，
     现役 `chars` 里这一列的字删掉（格号已不对应），列号记进 `alt_cols`，下游
     （seed_admit 等）读这一列一律改读 `alt_columns`。没换的备选列不进任何下游。"""
-    cols = sorted({c.col for c in match.alt_columns} & {c.col for c in cells.alt_columns})
+    cols = sorted({c.col for c in match.alt_columns if alt_id_of(c) == alt_id}
+                  & {c.col for c in cells.alt_columns if alt_id_of(c) == alt_id})
     if not cols:
         return
     cset = set(cols)
@@ -1687,7 +1726,7 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
         "coord": [], "coord_cols": [], "coord_fallback": {}, "coord_note": "",
         "coord_conflict_ids": []})
     rare_alt = ({k: v for k, v in rare.items() if _id_col(k) not in cset} if rare else rare)
-    attach_coord(draft, book, page, match.with_alt(cols), ocr, rare_alt, cells.with_alt(cols),
+    attach_coord(draft, book, page, match.with_alt(cols, alt_id), ocr, rare_alt, cells.with_alt(cols, alt_id),
                  p.corpus, title_formula=p.coord_title_formula,
                  pin_line=(page_pin(p, book, page) or (None, None))[1],
                  relaxed=p.coord_relaxed, dp=p.coord_dp, title_trust=p.coord_title_trust,
@@ -1702,7 +1741,7 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
                          **({"consensus_not_same": True} if p.coord_consensus_not_same else {}),
                          **({"dp_skip_cost": p.coord_dp_skip_cost} if p.coord_dp_skip_cost else {}),
                          **({"line_guard": True} if p.coord_legacy_line_guard else {}))
-    alt_match = match.with_alt(cols)
+    alt_match = match.with_alt(cols, alt_id)
     car_main, car_alt = carrier_fn(match, ocr, rare), carrier_fn(alt_match, ocr, rare_alt)
     n_cells = {c.col: len(c.chars) for c in alt_match.columns if c.col in cset}
     if getattr(p, "alt_select", "align") == "admit":
@@ -1710,12 +1749,16 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
         cand = [col for col in cols if _shifted(draft, car_alt, col) < ALT_MAX_SHIFT]
         if cand:
             cs = set(cand)
-            res.alt_cand = cand
-            res.alt_draft = AltDraft(
+            ad = AltDraft(
                 coord=[r for r in draft.coord if r.col in cs],
                 coord_cols=[c for c in draft.coord_cols if c in cs],
                 coord_fallback={k: v for k, v in draft.coord_fallback.items() if int(k) in cs},
                 coord_conflict_ids=[i for i in draft.coord_conflict_ids if _id_col(i) in cs])
+            if alt_id != "a1":
+                res.alt_more[alt_id] = AltMore(cand=cand, draft=ad)
+            else:
+                res.alt_cand = cand
+                res.alt_draft = ad
         return
     chosen = []
     for col in cols:

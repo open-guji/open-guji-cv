@@ -15,7 +15,7 @@
 
 | 字段 | 意思 |
 |---|---|
-| `id` | 规则枚举 `Rule`（值＝规则 id，`.label`＝一两个英文词的短名，见 `RULE_LABELS`）；产物 `MatchRec.via` 的前缀与它对应（`borrowed:` / `consensus:` / `near_shape:`） |
+| `id` | 规则枚举 `Rule`（值＝规则 id，`.label`＝一两个英文词的短名，见 `RULE_LABELS`）；产物 `MatchRec.via` 的前缀与它对应（`borrowed:` / `consensus:` / `near_shape:` / `agree:`） |
 | `stage`、`order` | 哪一层、第几步（同层按 order 执行） |
 | `params` | 管这条规则的 `GlyphMatchParams` 字段（册 yaml `params: {glyph_match: {...}}` 改） |
 | `constants` | 写死在代码里的常数（改它＝改算法，产物过期） |
@@ -34,7 +34,7 @@
    文档表格用 `python -m open_guji_cv.steps.glyph_rules` 生成（`rules_markdown()`），贴进
    `doc/design/5a规则框架.md`。
 
-## 判决层的不变式（现行三条都守）
+## 判决层的不变式（现行各条都守）
 
 - 只改 `unsure` 档；匹配器判了护栏（`m.guard` 非空：never_match / conflict）的格不动（超时格不进判决层）；
 - 借库降档降下来的格（`d.lent`）后面的升档一律不碰——它们看的 cov 正是借来的条目给的；
@@ -140,6 +140,7 @@ class Rule(StrEnum):
     BORROWED_DEMOTE = "borrowed_demote"
     CONSENSUS = "consensus"
     NEAR_SHAPE_PROMOTE = "near_shape_promote"
+    AGREE = "agree"
 
     @property
     def label(self) -> str:
@@ -158,6 +159,7 @@ RULE_LABELS: dict[Rule, str] = {
     Rule.BORROWED_DEMOTE: "Borrow demote",
     Rule.CONSENSUS: "Consensus",
     Rule.NEAR_SHAPE_PROMOTE: "Near-shape promote",
+    Rule.AGREE: "kNN agree",
 }
 
 
@@ -166,6 +168,7 @@ class Via(StrEnum):
     BORROWED = "borrowed"
     CONSENSUS = "consensus"
     NEAR_SHAPE = "near_shape"
+    AGREE = "agree"
 
 
 # ───────────────────────── 框架 ─────────────────────────
@@ -189,6 +192,8 @@ class StepState:
     confirmed: dict = field(default_factory=dict)   # 字 → 人裁例数（consensus_count 口径）
     borrowed: frozenset = frozenset()   # 借来的库条目 id
     near_shape_cfg: object = None       # NearShapeConfig | None
+    agree: object = None                # glyph_agree.AgreeProbe | None（`agree` 参数开了才有）
+    agree_ev: dict | None = None        # 当前这一格的近邻一致度证据（run_page 每格调 decide 前换）
 
 
 def _promotable(m, d: Decision) -> bool:
@@ -216,6 +221,13 @@ def rule_near_shape(m, d: Decision, s: StepState) -> Decision:
     if s.near_shape_cfg is None or not _promotable(m, d) or not ns or not ns.get("winner"):
         return d
     return replace(d, verdict="same", char=ns["winner"], via=f"{Via.NEAR_SHAPE.value}:{ns['score']:+.2f}")
+
+
+def rule_agree(m, d: Decision, s: StepState) -> Decision:
+    if s.agree is None or not _promotable(m, d):
+        return d
+    hit = s.agree.promote(m, s.agree_ev)
+    return replace(d, verdict="same", char=hit[0], via=f"{Via.AGREE.value}:{hit[1]:.2f}") if hit else d
 
 
 @dataclass(frozen=True)
@@ -273,6 +285,10 @@ RULES: tuple[RuleSpec, ...] = (
              constants=("无异字候选时分差按 0.85 算",), via="consensus:<例数>", apply=rule_consensus),
     RuleSpec(Rule.NEAR_SHAPE_PROMOTE, Stage.STEP, 130, "unsure 且无护栏、近形决胜决出了胜者 → same",
              params=("near_shape",), via="near_shape:<分>", apply=rule_near_shape),
+    RuleSpec(Rule.AGREE, Stage.STEP, 140,
+             "unsure 且无护栏：首位分 ≥ agree.fuse、比次优异字高 ≥ agree.margin、CNN 前 k 近邻一致度 ≥ agree.a、首位字不在形近字组登记表 → same",
+             params=("agree",), constants=("无异字候选时次优按 0.85 算", "一致度只折 己已巳、日曰"),
+             via="agree:<一致度>", apply=rule_agree),
 )
 
 STEP_RULES: tuple[RuleSpec, ...] = tuple(sorted((r for r in RULES if r.stage is Stage.STEP), key=lambda r: r.order))

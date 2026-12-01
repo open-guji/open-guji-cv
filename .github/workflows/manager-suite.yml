@@ -1,0 +1,72 @@
+name: manager 测试
+
+# cv 改 Step 的 PR 合 dev 前要过 guji-manager 的测试（11-28 总管定，原来 send.py 请 GM2 手跑；12-01 用户要改成 PR 上自动跑）。
+# 在 PR 的合并提交（＝PR 头并上 dev）上装 cv，配 guji-manager dev，只跑与 cv 相关的核心部分（manager `pytest --cv-core`，
+# 跳过名单见 manager tests/cv_independent.txt）；manager 自己的 CI 照旧跑全套，打 tag 前 GM2 在 rc 头上补跑一次全套。
+# 红了看作业摘要：分「code_deps 登记缺项／门面缺名／性能钩子／其他回归」并给修法（scripts/manager_suite_summary.py）。
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'open_guji_cv/**'
+      - 'config/**'
+      - 'formats/**'
+      - 'pyproject.toml'
+      - 'scripts/manager_suite_summary.py'
+      - '.github/workflows/manager-suite.yml'
+  workflow_dispatch:
+    inputs:
+      manager_ref:
+        description: 'guji-manager 的分支／提交'
+        default: 'dev'
+      full:
+        description: '跑全套（不加 --cv-core）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manager-suite-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manager-suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: cv
+          lfs: false
+      - uses: actions/checkout@v4
+        with:
+          repository: open-guji/guji-manager
+          ref: ${{ inputs.manager_ref || 'dev' }}
+          path: manager
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 装 cv（本 PR）与 manager
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "./cv[dev]"
+          pip install -e "./manager[dev]"
+          # manager tests/from_cv/ 借 cv 仓的 conftest、helpers 与冻结数据
+          ln -sfn "$GITHUB_WORKSPACE/cv" manager/_cv
+      - name: 测试
+        id: t
+        working-directory: manager
+        env:
+          GUJI_FETCH_MIN_FREE_GB: "1"
+          FULL: ${{ inputs.full && '1' || '' }}
+        run: |
+          mode=core; args=(--cv-core)
+          if [ -n "$FULL" ] || [ ! -f tests/cv_independent.txt ]; then mode=full; args=(); fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          python -m pytest tests "${args[@]}" -q -s -p no:cacheprovider -n auto --junitxml="$RUNNER_TEMP/manager.xml" || true
+      - name: 结果
+        run: |
+          python cv/scripts/manager_suite_summary.py "$RUNNER_TEMP/manager.xml" --mode "${{ steps.t.outputs.mode }}" \
+            --cv "$(git -C cv rev-parse HEAD)" --manager "$(git -C manager rev-parse HEAD)"

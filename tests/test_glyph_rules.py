@@ -82,4 +82,4 @@ def test_every_rule_enum_registered_once_with_short_label():
 
 def test_via_prefixes_are_frozen_strings():
     # 落盘字符串，改了下游按通道归因就断
-    assert [v.value for v in Via] == ["borrowed", "consensus", "near_shape"]
+    assert [v.value for v in Via] == ["borrowed", "consensus", "near_shape", "agree"]

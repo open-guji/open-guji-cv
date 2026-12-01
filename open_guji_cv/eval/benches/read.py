@@ -223,14 +223,14 @@ def _need_db(ctx: BenchCtx) -> tuple[str | None, Path | None]:
     return (db, None) if db else (None, _skip(ctx, "没有本书字形库（要 glyph_lib：经 guji bench run／job 备齐，或 --arg db=<glyph.db>）"))
 
 
-def e2e_run(ctx: BenchCtx) -> Path:
+def e2e_run(ctx: BenchCtx, stem: str = "e2e", openset: bool = False) -> Path:
     if (s := _need_script(ctx, "eval_match_bench.py")):
         return s
     db, s = _need_db(ctx)
     if s:
         return s
     shard = E2E_SHARD[ctx.book]
-    out, rows = Path(ctx.work) / "e2e.json", Path(ctx.work) / "e2e-rows"
+    out, rows = Path(ctx.work) / f"{stem}.json", Path(ctx.work) / f"{stem}-rows"
     sv = _shard_vol(Path(ctx.res["gold"]) / "samples" / shard / "rare.jsonl")
     kv, src = ctx.real_kv("glyph_match", sv), ctx.config_src(sv)
     pj = Path(ctx.work) / "glyph_match.params.json"
@@ -240,11 +240,13 @@ def e2e_run(ctx: BenchCtx) -> Path:
         return s
     argv = ["--book", f"{shard}:{db}", "--dataset", str(Path(ctx.res["gold"])), "--out", str(out), "--rows", str(rows),
             "--params-json", str(pj), "--config-src", src]
-    if ctx.args.get("perturb", "1") not in ("0", "", "no"):
+    if openset:
+        argv += ["--openset"]
+    elif ctx.args.get("perturb", "1") not in ("0", "", "no"):
         argv += ["--perturb"]
     if ctx.args.get("limit"):
         argv += ["--limit", str(ctx.args["limit"])]
-    _script(ctx, "eval_match_bench.py", argv, "e2e.log", _book_env(ctx))
+    _script(ctx, "eval_match_bench.py", argv, f"{stem}.log", _book_env(ctx))
     return out
 
 
@@ -284,6 +286,45 @@ register(BenchSpec(
     cost="light", plan=_lib_plan(lambda b: f"samples/{E2E_SHARD.get(b, '')}/rare.jsonl"),
     guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
     args={"db": "字形库路径（缺省用框架按册钉备好的）", "perturb": "受控扰动（缺省 1；0 关）", "limit": "只取前 N 格（试跑）"}))
+
+
+def openset_run(ctx: BenchCtx) -> Path:
+    return e2e_run(ctx, "openset", openset=True)
+
+
+def openset_score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    """库外模拟：主指标＝非异体同形的库外误认格数（全部桶）；长尾桶（字头库内 1–5 例，真会库外的字）单列。"""
+    if (r := _skipped("read-3a-openset", ctx, pred)):
+        return r
+    d = json.loads(Path(pred).read_text(encoding="utf-8"))
+    shard = E2E_SHARD[ctx.book]
+    o = d[shard].get("openset") or {}
+    h = d[shard]["headline"]
+    tail = (o.get("by_lib_n") or {}).get("1-5") or {}
+    m = {"库外误认": o.get("other_n"), "库外误认率": _pct(o.get("other_n") / o["n"]) if o.get("n") else None,
+         "异体同形误认": o.get("variant_n"), "库外模拟 n": o.get("n"),
+         "长尾误认": tail.get("other_n"), "长尾异体同形": tail.get("variant_n"), "长尾 n": tail.get("n"),
+         "same 覆盖": _pct(h.get("same_cov")), "same 精度": _pct(h.get("same_prec")),
+         "来路": o.get("by_via"), "字对": {x["pair"]: x["n"] for x in (o.get("pairs") or [])[:20] if not x["variant"]},
+         "config_src": (d.get("protocol") or {}).get("config_src")}
+    items = []
+    rf = Path(ctx.work) / f"openset-rows.{shard}.jsonl"
+    if rf.is_file():
+        for x in _read_jsonl(rf):
+            if x.get("variant") == "openset":
+                items.append({"id": x["id"], "ok": x["verdict"] != "same", "gold": x["gold"], "claim": x.get("char"),
+                              "via": x.get("via"), "lib_n": x.get("lib_n")})
+    return BenchResult("read-3a-openset", ctx.book, ctx.vols, m, "库外误认", items=items, n=len(items) or None)
+
+
+#: cost：12-01 云端 4 核实测殿本 g24（覆盖分）全量约 5 分；史記（CNN＋fuse）10.5 分，全唐文库更大，两本记 heavy
+register(BenchSpec(
+    id="read-3a-openset", title="3a 库外模拟（三书人裁冻结分片；把金标字整个字头从库里摘掉后重查库重判，判 same 即库外误认）",
+    steps=("glyph_match",), owner="CV3", gold={b: "char-clustering" for b in E2E_SHARD},
+    needs=("gold", "config", "glyph_lib", "torch"), primary="库外误认", run=openset_run, score=openset_score, mode="run",
+    cost={SHIJI: "heavy", QTW: "heavy", "default": "light"}, plan=_lib_plan(lambda b: f"samples/{E2E_SHARD.get(b, '')}/rare.jsonl"),
+    guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
+    args={"db": "字形库路径（缺省用框架按册钉备好的）", "limit": "只取前 N 格（试跑）"}))
 
 
 NEARFORM = {QTW: "glyph-match/nearform-qtw"}

@@ -59,6 +59,7 @@ from pydantic import BaseModel, model_serializer
 
 from ..core.spec import StepSpec
 from ..core.step import STEPS, RunContext, Step, register_step
+from ..hanzi.slices import BASELINE_VARIANT, variant_digest
 from ..products.kinds.read import ColumnFinal, FinalCand, FinalRec, PageFinal
 
 MODEL = "glyph-analyzer/1"
@@ -83,12 +84,17 @@ class GlyphAnalyzerParams(BaseModel):
     缺省 None＝不出影子键 `fuse`，**只在写了时进参数指纹**。要 3a 开 `glyph_match.agree`（没有 `agree` 的格不出）。"""
     fuse_sha: str = ""
     """自动填：打分表文件的 sha256 前 16 位（表一换收尾就过期），yaml 里不用写。"""
+    fuse_hanzi: str = ""
+    """自动填（写了 `fuse` 才填）：打分表按异体族合并时读的那一片库内容的摘要（`hanzi.slices.variant_digest`，单字对的 variant 边）。
+    与接入时的基线相同不进参数指纹；库的这一片变了才进、收尾才过期。"""
 
     def model_post_init(self, _ctx) -> None:
         if self.fuse and not self.fuse_sha:
             from ..clustering.fuse_score import file_sha
             from ..groups.near_methods._base import resolve_dir
             object.__setattr__(self, "fuse_sha", file_sha(resolve_dir(self.fuse)))
+        if self.fuse and not self.fuse_hanzi:
+            object.__setattr__(self, "fuse_hanzi", variant_digest())
 
     @model_serializer(mode="wrap")
     def _drop_default(self, handler, info):
@@ -102,6 +108,9 @@ class GlyphAnalyzerParams(BaseModel):
         if isinstance(d, dict) and not self.fuse:
             d.pop("fuse", None)
             d.pop("fuse_sha", None)
+            d.pop("fuse_hanzi", None)
+        if isinstance(d, dict) and d.get("fuse_hanzi", "") in ("", BASELINE_VARIANT):
+            d.pop("fuse_hanzi", None)
         return d
 
 
@@ -345,18 +354,22 @@ class GlyphAnalyzerStep(Step):
         for step_id, prod in (("glyph_near", near), ("glyph_candidate", cand), ("cell_traits", traits)):
             if prod is not None and not getattr(ctx.params_for(STEPS[step_id]), "alt_columns", False):
                 return []
-        acols = {c.col for c in match.alt_columns}
-        m_a = match.with_alt(acols)
-        near_by = near.with_alt(acols).by_id_all() if near is not None else {}
-        cand_by = cand.with_alt(acols).by_id() if cand is not None else {}
-        traits_by = traits.with_alt(acols).by_id() if traits is not None else {}
+        from ..products.alt_id import alt_groups, carry_alt_id
         out = []
-        for cm in m_a.columns:
-            if cm.col not in acols:
-                continue
-            out.append(ColumnFinal(col=cm.col, chars=[
-                merge_cell(r, near_by.get(r.id), calibrators, p.topk, algo, cand_by.get(r.id),
-                           traits_rec=traits_by.get(r.id), near_models=near.models if near is not None else None,
-                           vis_rec=None, oog=p.oog_norm, fuse_table=ftab)
-                for r in cm.chars]))
+        for aid, grp in alt_groups(match.alt_columns):               # 一列多份备选（`alt_k`）：每份各合一遍，各步都取同一份
+            acols = {c.col for c in grp}
+            m_a = match.with_alt(acols, aid)
+            near_by = near.with_alt(acols, aid).by_id_all() if near is not None else {}
+            cand_by = cand.with_alt(acols, aid).by_id() if cand is not None else {}
+            traits_by = traits.with_alt(acols, aid).by_id() if traits is not None else {}
+            got = []
+            for cm in m_a.columns:
+                if cm.col not in acols:
+                    continue
+                got.append(ColumnFinal(col=cm.col, chars=[
+                    merge_cell(r, near_by.get(r.id), calibrators, p.topk, algo, cand_by.get(r.id),
+                               traits_rec=traits_by.get(r.id), near_models=near.models if near is not None else None,
+                               vis_rec=None, oog=p.oog_norm, fuse_table=ftab)
+                    for r in cm.chars]))
+            out += carry_alt_id(got, grp)
         return out
