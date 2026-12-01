@@ -115,13 +115,12 @@ ADVSET = {SIKU: "glyph-match/advset-siku-v2", SHIJI: "glyph-match/advset-shiji",
 def _sim_cfg(ctx: BenchCtx) -> tuple[dict | None, str]:
     """这本书 3a 用的相似度模型配置（`glyph_match.sim_model`：path／fuse／same／low）与来源说明。
 
-    一律读书配置（`eval.book_cfg`；CV0 2026-11-30：不在 bench 里按书写死模型——原来这里写死全唐文 glyph_sim_qtw、
+    一律读书配置（`ctx.real_kv`；CV0 2026-11-30：不在 bench 里按书写死模型——原来这里写死全唐文 glyph_sim_qtw、
     殿本史記覆盖分，书换了模型 bench 还在量旧的）。`--arg sim_model=<权重>` 仍可点名（A/B 用；`cov`＝只覆盖分）。"""
-    from ..book_cfg import ctx_kv
     if "sim_model" in ctx.args:
         m = ctx.args["sim_model"]
         return (None if m in ("", "none", "cov") else {"path": m, "fuse": "mean"}), "arg:sim_model"
-    kv, src = ctx_kv(ctx, "glyph_match")
+    kv, src = ctx.real_kv("glyph_match"), ctx.config_src()
     v = kv.get("sim_model")
     return ({"path": v} if isinstance(v, str) else (dict(v) if v else None)), src
 
@@ -232,8 +231,8 @@ def e2e_run(ctx: BenchCtx) -> Path:
         return s
     shard = E2E_SHARD[ctx.book]
     out, rows = Path(ctx.work) / "e2e.json", Path(ctx.work) / "e2e-rows"
-    from ..book_cfg import ctx_kv
-    kv, src = ctx_kv(ctx, "glyph_match", vol=_shard_vol(Path(ctx.res["gold"]) / "samples" / shard / "rare.jsonl"))
+    sv = _shard_vol(Path(ctx.res["gold"]) / "samples" / shard / "rare.jsonl")
+    kv, src = ctx.real_kv("glyph_match", sv), ctx.config_src(sv)
     pj = Path(ctx.work) / "glyph_match.params.json"
     pj.write_text(json.dumps(kv, ensure_ascii=False, indent=1), encoding="utf-8")
     sm = kv.get("sim_model")
@@ -397,7 +396,7 @@ def damaged_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     d = json.loads(Path(pred).read_text(encoding="utf-8"))
     h = d["headline"]
     res = d["result"][h["way"]]
-    m = {"误放": h["false_same"], "判官": h["way"]}
+    m = {"误放": h["false_same"], "判官": h["way"], "sim_model": d.get("sim_model"), "config_src": _config_src(ctx)}
     for k in ["全部"] + sorted(x for x in res if x != "全部"):
         v = res[k]
         m[f"{k} 首位"] = _pct(v["rank1_rate"])
@@ -651,8 +650,7 @@ def vis_run(ctx: BenchCtx) -> Path:
     if key is None:
         raise LookupError("no_gold")
     rows = Path(ctx.work) / "vis-rows.jsonl"
-    from ..book_cfg import ctx_kv
-    base = {k: v for k, v in ctx_kv(ctx, "glyph_vis")[0].items() if k != "enabled"}     # 底子＝这本书的 glyph_vis 配置
+    base = {k: v for k, v in ctx.real_kv("glyph_vis").items() if k != "enabled"}     # 底子＝这本书的 glyph_vis 配置
     vp = {**base, **((ctx.params or {}).get("glyph_vis", ctx.params or {}))}
     _script(ctx, "eval_near.py", [str(shard), "--out", str(Path(ctx.work) / "vis-near.json"), "--vis-rows", str(rows),
                                   "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0",
@@ -797,9 +795,8 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
         return []
     img = CB.Image(root.parent)                          # 字块图路径相对 dataset 根
     S = img.sims(rows)
-    from ..book_cfg import ctx_kv
-    gp = GlyphCandidateParams(**{k: v for k, v in ctx_kv(ctx, "glyph_candidate")[0].items() if k != "enabled"})
-    a_topk = int(ctx_kv(ctx, "glyph_analyzer")[0].get("topk", 5))      # 收尾列几个 3a 候选：书配置，没写＝Step 默认 5
+    gp = GlyphCandidateParams(**{k: v for k, v in ctx.real_kv("glyph_candidate").items() if k != "enabled"})
+    a_topk = int(ctx.real_kv("glyph_analyzer").get("topk", 5))      # 收尾列几个 3a 候选：书配置，没写＝Step 默认 5
     out = []
     for r in rows:
         s = S.get(r["id"])
@@ -953,13 +950,12 @@ TRAITS_PARAMS = ("residue_touch",)
 
 
 def _traits_params(ctx: BenchCtx) -> dict:
-    from ..book_cfg import ctx_kv
     p = dict(ctx.params or {})
     p = dict(p.get("cell_traits") or p)
     bad = set(p) - set(TRAITS_PARAMS)
     if bad:
         raise ValueError(f"read-3d-traits 不认的参数：{sorted(bad)}（只认 {TRAITS_PARAMS}）")
-    kv, _src = ctx_kv(ctx, "cell_traits")                 # 底子＝这本书的 cell_traits 配置（没给工作区＝Step 默认）
+    kv = ctx.real_kv("cell_traits")                 # 底子＝这本书的 cell_traits 配置（没给工作区＝Step 默认）
     return {**{k: v for k, v in kv.items() if k in TRAITS_PARAMS}, **p}
 
 

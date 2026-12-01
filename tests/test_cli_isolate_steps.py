@@ -139,8 +139,31 @@ def test_isolated_run_with_failed_pages_does_not_auto_pack(monkeypatch, ws, caps
     packed.clear()
     with pytest.raises(SystemExit) as e:
         cli_v2.main(argv)
-    assert e.value.code == 0 and packed == []
-    assert "border_detect_gate p1" in capsys.readouterr().err
+    assert e.value.code == cli_v2.EXIT_STEP_FAILED and packed == []      # 这批页（只 1 页）全失败：整步失败，非零
+    err = capsys.readouterr().err
+    assert "border_detect_gate p1" in err and "✗ border_detect_gate：1/1 页失败（p1）；首条错误：boom" in err
+
+
+def test_report_failed_steps_exit_codes(capsys):
+    """部分页失败照旧 0（由「⚠ N 页失败」行交跑批方判）；某步全失败或 --strict-pages 有页失败 → 4（CV0 11-30）。"""
+    part = {"row_segment": {"ok": 3, "failed": [6], "error": "Traceback…\nTypeError: x"}}
+    allf = {"column_warp": {"ok": 5, "failed": [], "error": None},
+            "row_segment": {"ok": 0, "failed": [6, 10], "error": "TypeError: header_cols() got an unexpected keyword argument 'anchor'"}}
+    assert cli_v2._report_failed_steps(part, SimpleNamespace()) == 0
+    assert "⚠ row_segment：1/4 页失败（p6）；首条错误：TypeError: x" in capsys.readouterr().err
+    assert cli_v2._report_failed_steps(part, SimpleNamespace(strict_pages=True)) == cli_v2.EXIT_STEP_FAILED
+    capsys.readouterr()
+    assert cli_v2._report_failed_steps(allf, SimpleNamespace()) == cli_v2.EXIT_STEP_FAILED
+    err = capsys.readouterr().err
+    assert "✗ row_segment：2/2 页失败（p6、p10）" in err and "column_warp" not in err
+
+
+def test_step_tally_report_counts_ok_and_failed():
+    O = SimpleNamespace
+    rep = O(outcomes=[O(step="a", page=1, status="ok", error=None), O(step="a", page=2, status="failed", error="e1"),
+                      O(step="a", page=3, status="failed", error="e2"), O(step="b", page=1, status="skipped", error=None)])
+    t = cli_v2._step_tally_report(rep)
+    assert t == {"a": {"ok": 1, "failed": [2, 3], "error": "e1"}}
 
 
 def test_json_is_rejected_with_isolate_steps(ws, capsys):
