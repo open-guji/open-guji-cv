@@ -10,7 +10,9 @@ def test_is_alt_col_id():
     assert not _is_alt_col_id("bad", {5})
 
 
-def test_default_off_not_in_dump():
-    p = SeedAdmitParams()
-    assert p.gd_alt_ids_guard is False
-    assert "gd_alt_ids_guard" not in p.model_dump_for_fingerprint() if hasattr(p, "model_dump_for_fingerprint") else True
+def test_default_on_enters_params_hash():
+    """缺省开（CV0 2026-12-01）：进参数 dump，seed_admit 指纹变；写 false 退回旧行为，指纹再变。"""
+    from open_guji_cv.core.engine import params_hash
+    on, on2, off = SeedAdmitParams(), SeedAdmitParams(gd_alt_ids_guard=True), SeedAdmitParams(gd_alt_ids_guard=False)
+    assert on.gd_alt_ids_guard is True and on.model_dump()["gd_alt_ids_guard"] is True
+    assert params_hash(on) == params_hash(on2) != params_hash(off)
