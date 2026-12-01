@@ -7,6 +7,7 @@
 ## [未发版]
 
 - PATCH（新参数，缺省不出；不开时收尾产物逐字节不变；CV3 Q8）：收尾 `glyph_analyzer` 加影子键 `FinalRec.fuse`（统一概率打分器 `fuse-score/1`，`clustering/fuse_score.py`；参数 `glyph_analyzer.fuse` 写打分表路径才出，缺省不出、产物逐字节不变；`cands[].p`／`p_src`／候选次序不变）；拟合脚本 `scripts/fit_fuse_score.py`。要 3a `MatchRec.agree`。
+- PATCH（新开关，缺省 0＝关；关着 row_segment 产物逐字节不变、已登记等价，各书不过期；CV2 Q6 折线）：`row_segment.cut_blob_settle` 切线贴块——切点修整串最后一道（`row_boundaries._blob_settle`）。直线格线定归属，被直线劈开的小截（面积 ≤35%、上下跨 ≤0.3 格高、宽 ≤0.4 格高）整块归回多的那边，现选切线不符的列逐列挪到上格墨之下、下格墨之上（kind `blob_line`，`chosen_by="blob"`）。治字框微小带入上下邻字（上字戈钩、捺尾、竖尾的一小截）。不挪直线、不改格数、格的方框不变。
 - 新增（缺省关；关着产物逐字节不变、code_equiv 已登（史記 03 全册），各书不过期；CV4 12-01，跨板块接口第八节路径①）：收尾 `char_decide` 文意缓存读口 `seed_admit.wenyi_read`——待审格按「册＋u＋本页上下文 sha＋模型＋提示 sha」查 `<feedback>/wenyi/`，只认 `state=settled` 且采样同字，放行沿用 `vis_ruling` 通道、`evidence.wenyi` 留摘要；模型与提示 sha 从书配置 `wenyi_models`／`wenyi_prompt_shas` 读，开时 `wenyi_cache_pin` 进参数 dump。判据见 `doc/4-定字/文意缓存读口.md`。
 - cut-bench 冻结（`eval/cut_bench.py freeze`）：逐列参照配页的册，把产物包里整册配页的结果钉进 bench（配上的页钉半叶、没配上的钉 null），册 yaml 的 `page_map: strict` 改 `loose`。只冻结一两页的册不再因整册配页检查报错（全唐文 039 册），冻结页用的先验与生产一致。只动评测代码。
 - PATCH（缺省开，CV0 11-30 定；显式写 false 的册指纹不变；CV4）：`context_rank.ref_guard`——参校本字＝图像首位时这一格按纯图像序排（`why=ref_agrees`），不让填空翻。起因：decide-rank 史記三册对照层伤害 18/600 全是「金标＝参校本＝3a 首位＝图像首位」被填空 logp 翻掉。量法：史記三册离线重放伤害 18→0、救回率不变；殿本 01（40 页 393 金标格）好转 11、变坏 0；全唐文 004（30 页 654 格）0／0。`context_rank` 本身缺省关且只排序不放行，不影响放行；已启用 context_rank 的册（没写 ref_guard）从 context_rank 起过期，书层可写 `ref_guard: false` 关回。
@@ -30,6 +31,7 @@
 > - **#19049 殿本 read-3a-e2e novel 误放 1→13 不是产物变坏**：`scripts/eval_match_bench.py` 写死 kNN10／不限额，共识门槛却取 `GlyphMatchParams` 缺省，#2285 放宽共识后 bench 量的是没有书在跑的混搭。CV3 本机按殿本生产值（`--knn-k 15 --per-char 3 --per-char-top 10`）：novel 误放 1（过门）、same 错 18、same 精度 96.33（门 96.3）；殿本书层不用改。bench 修复（kNN 缺省跟 `GlyphMatchParams`）与基线按新口径重量随下一版。
 > - **#19020 朱楓林集 cut-rulers R2 34/9126→37/9202**：#2253 空栏列出空格网，p113 的 5 列 DP 无解，多 76 格，预期变化。
 > - 汉书切字 5 张护栏崩是书仓 `code/roster_segment.py` 旧签名与 cv 不配（非回归，v0.10.8 同崩）。
+> - **各书升钉须写的旧值（#2285；CV0 12-01 补）**：#2285 把 `glyph_match` 的 `near_shape` 改缺省开（旧缺省关）、kNN／共识六键改新缺省（旧缺省 `knn_k` 10、`knn_per_char` 0、`knn_per_char_top` 0、`consensus_cov` 0.99、`consensus_margin` 0.03、`consensus_min_confirmed` 3；新缺省 15／3／10／0.95／0.05／1）。升钉不写旧值则 3a 产物会变。(a) 殿本（除册 02）、史記、全唐文：书层写 `glyph_match.near_shape: false`（写 false 不是 null，null＝删键、回落缺省开），各书自核书层有没有写；(b) 书层没写 kNN 和共识键的书（脉经、朱楓林集、漢書、北行、幼學）要保旧行为，另写上面六个旧值（`near_shape` 同样写 false）；(c) 殿本六键已在 `book_defaults`，不用补。写旧值指纹不变（算指纹时去键）；出过 v0.1 的册不重跑、只标过期。
 > - 本版 rc 的 PR：#2229 #2247 #2250 #2251 #2252 #2253 #2255 #2256 #2257 #2258 #2259 #2260 #2262 #2263 #2264 #2265 #2267 #2269 #2270 #2273 #2274 #2276 #2278 #2279 #2280 #2282 #2283 #2284 #2285 #2286 #2288 #2289 #2290 #2291 #2292 #2294 #2295 #2296 #2297 #2298。
 > - 顺延下一版：#2287（切字八项缺省开；全唐文升钉到含它的版本时书层写 `ink_trim: false`，**写 false 不是 null**——null＝删键、回落缺省开）、#2293 stain_fit（合前 ZM 先在殿本书层写 `stain_fit: false`）、#2303 cut_gate own_h、eval_match_bench 修复。
 
