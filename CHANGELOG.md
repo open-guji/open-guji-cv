@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- 说明（只改文档；CV0 12-01）：`seed_admit.vis_ruling_stable_ctx`（#2375，已随 v0.10.11 发出，缺省关）**暂不准按书开**——CV4 史記 03 开开关整册回放的翻转清单、ctx_old_char 格数、ctx_hit=old 占比、「原来命中现在没命中」格数还没出，开了旧人裁缓存会读不中；清单出来再解禁。
+
 - PATCH（第四步认 3a `guard=open_set`；产物逐字节不变——现网没有 open_set 格，等价登记见 code_equiv；CV4 12-01）：`open_set` 升为已知 guard，格上 guard=open_set 时依赖 3a 字的通道（match_solo、iron、via=agree、group_flow 等）关；参校类通道（match_ref、coord_fallback、rare_ref、follow_ref）照常但放行字须既≠`open_set.claim`、也不是它的直接异体（`variants.are_variants`），否则进人审；邻格上下文只认整理本字、没有当未知（context_decide.open_set_ref，缺省关、关时当未知，开了才读 align_ref）。语义写进 doc/参考/跨板块接口.md 第十一节，单测 tests/test_open_set_guard.py。
 ## [0.10.11] - 2026-12-01
 
