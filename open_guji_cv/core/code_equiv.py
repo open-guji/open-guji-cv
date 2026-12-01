@@ -3954,6 +3954,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new='33f3d03ae6876892852320fca03c26c4a00491a5a0ac1eeee9ca13cc7e00cc52',
           old='d55a94cb503e36d7a86c48ea76c0392bde679a2c7c9f43e62bac79e7470ffcda',
           evidence='score_page 先过 load()／unusable() 再 import torch（缺件报清楚的错）；cell_quality 缺省关不调；同上三页逐字节相同；CV0 2026-12-01'),
+    Equiv(module='open_guji_cv.feedback.events',
+          new='c99768f0272b46e06991392ca162d269ca2495fd39443c912f93af0092903197',
+          old='b86eaa3e44ca9c213ea770467fbd31257181bb2f9ab54bc7b94b47418bba0dd7',
+          evidence='Kind 加 wenyi_glyph（文意缓存事件，event_level 归 ai）：decide_gate（char_decide 出口闸，--gate）在史記 30 全册 191 页（1–191，包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）上与 c7d1b227 产物逐字节相同；char_decide、cell_state、group_decision 同为 191/191（GM2 跑，2026-11-30）'),
 )
 
 
