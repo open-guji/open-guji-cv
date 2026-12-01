@@ -119,6 +119,8 @@ dev = [
     "build>=1.0",
     "twine>=4.0",
     "ruff>=0.4",
+    # 打按步冻结包（eval/frozen_pack.py，.tar.zst）；懒导入，不装只是打不了包
+    "zstandard>=0.22",
 ]
 
 [project.scripts]
