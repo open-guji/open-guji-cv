@@ -42,17 +42,19 @@ class ContextRankParams(BaseModel):
     """融合权重：融合分＝图像分＋w·填空语义分。"""
     topk: int = 10
     """每格留几个候选。"""
-    ref_guard: bool = False
-    """参校本字＝图像首位时不让填空改首位（缺省关，按书开；CV4 11-30）：这一格照样记 `ranked`，但按纯图像分排（w=0），`why=ref_agrees`。
+    ref_guard: bool = True
+    """参校本字＝图像首位时不让填空改首位（缺省开，书层可写 false 关；CV4 11-30，CV0 同意；`context_rank` 本身缺省关，只排序不放行）：这一格照样记 `ranked`，但按纯图像分排（w=0），`why=ref_agrees`。
     起因：decide-rank 对照层伤害 18/600 全是「金标＝参校本字＝3a 首位＝图像首位」被填空 logp 翻掉；离线重放伤害 18→0，救回率不变。
     依赖 `align_ref`（可选上游）；缺产物、没有参校字的格不受影响。只在参校本可靠的书开。"""
     model: str = ""
     """填空模型与权重版本，**自动填**（`ctx_fill.model_version`），进参数指纹。"""
 
     @model_serializer(mode="wrap")
-    def _drop_ref_guard_off(self, handler, _info):
-        d = handler(self)          # 没开时不进 dump／指纹：已启用 context_rank 的册参数指纹不变
-        if isinstance(d, dict) and not d.get("ref_guard"):
+    def _drop_ref_guard_old(self, handler, info):
+        d = handler(self)
+        # 同 #2260 口径：普通 dump 保留 true／false，重建参数不会落回新缺省；只在算指纹时去掉旧值 false，
+        # 显式写 `ref_guard: false` 的册与加开关前逐位相同；没写的（新缺省 true）才进哈希、起过期。
+        if isinstance(d, dict) and bool((info.context or {}).get("hash")) and not d.get("ref_guard"):
             d.pop("ref_guard", None)
         return d
 
@@ -143,7 +145,7 @@ class ContextRankStep(Step):
     spec = StepSpec(
         id="context_rank", title="4b 按上下文排序（候选）", version="0.1", unit="cell",
         consumes=("glyph_match",), optional_consumes=("glyph_analyzer", "context_decision", "align_ref"),
-        optional_consumes_when=(("align_ref", "ref_guard"),),      # 只在开 ref_guard 时读、进指纹；关着与加开关前逐位相同
+        optional_consumes_when=(("align_ref", "ref_guard"),),      # 只在 ref_guard 开着时读、进指纹；显式写 false 的册与加开关前逐位相同
         produces=("context_rank",),
         params=ContextRankParams,
         needs=("model",),
