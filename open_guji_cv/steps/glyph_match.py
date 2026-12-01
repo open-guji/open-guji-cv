@@ -293,6 +293,12 @@ class GlyphMatchParams(BaseModel):
     CNN 前 k 近邻一致度都够、首位字不在形近字组登记表的升 same（`via="agree:<一致度>"`）。`promote: false` 只落证据。"""
     agree_sha: str = ""
     """`agree` 开着时自动填（`glyph_agree.agree_fingerprint`：模块代码哈希＋形近字组登记表哈希）。硬参数。"""
+    open_set: dict | bool | None = None
+    """库外反证（2026-12-01，CV3 Q2，`steps.glyph_openset`）。None（缺省）＝不走，不进参数 dump，逐字节不变。要 r5 权重与全字表向量包（同 3c）。
+    `true` 或 `{lead: 0.03, enforce: false}`：判 same 的格落证据 `MatchRec.open_set`（库外首位字比被认成的字在 r5 全字表上高多少）；
+    `enforce: true` 时 `lead` 超阈的 same 降 unsure（`guard` 暂复用 never_match，`open_set.demoted` 区分）。"""
+    open_set_sha: str = ""
+    """`open_set` 开着时自动填（`glyph_openset.openset_fingerprint`：模块代码哈希＋r5 与向量包版本）。硬参数。"""
 
     borrow_fingerprint: str = ""
     """被借字形库的名字（`borrow_fingerprint()`，留空自动填）。硬参数：借的库换了，这一步判过期。
@@ -365,6 +371,9 @@ class GlyphMatchParams(BaseModel):
             if not d.get("agree"):
                 d.pop("agree", None)
                 d.pop("agree_sha", None)
+            if not d.get("open_set"):
+                d.pop("open_set", None)
+                d.pop("open_set_sha", None)
             if not d.get("batch_knn"):
                 d.pop("batch_knn", None)
             if d.get("font_tier") in (None, False):
@@ -394,6 +403,9 @@ class GlyphMatchParams(BaseModel):
         if self.stages and not self.stages_sha:
             from .glyph_stages import stages_fingerprint
             object.__setattr__(self, "stages_sha", stages_fingerprint(self.stages))
+        if self.open_set and not self.open_set_sha:
+            from .glyph_openset import openset_fingerprint
+            object.__setattr__(self, "open_set_sha", openset_fingerprint(self.open_set))
         if self.agree and not self.agree_sha:
             from .glyph_agree import agree_fingerprint
             object.__setattr__(self, "agree_sha", agree_fingerprint(self.agree))
@@ -499,6 +511,15 @@ class GlyphMatchStep(Step):
             self._stages_hit = (k, matcher, Stages(matcher, StagesConfig.from_any(p.stages)))
         return self._stages_hit[2]
 
+    def _open_set(self, matcher, p):
+        """`open_set`：按（匹配器, 配置）缓存一份探针。"""
+        from .glyph_openset import OpenSetConfig, OpenSetProbe
+        k = (id(matcher), p.open_set_sha, repr(p.open_set))
+        hit = getattr(self, "_open_set_hit", None)
+        if hit is None or hit[0] != k or hit[1] is not matcher:
+            self._open_set_hit = (k, matcher, OpenSetProbe(matcher, OpenSetConfig.from_any(p.open_set)))
+        return self._open_set_hit[2]
+
     def _agree(self, matcher, p):
         """`agree`：按（匹配器, 配置）缓存一份探针。"""
         from .glyph_agree import AgreeConfig, AgreeProbe
@@ -523,6 +544,7 @@ class GlyphMatchStep(Step):
         matcher = self._matcher(p)
         stages = self._stages(matcher, p) if p.stages else None
         agree = self._agree(matcher, p) if p.agree else None
+        open_set = self._open_set(matcher, p) if p.open_set else None
         ns_cfg = NearShapeConfig.from_any(p.near_shape)
         # 共识升档要的人裁例数：一次 run 里几十页共用，按库指纹缓存在 step 实例上
         key = (p.db_path, p.db_fingerprint, p.consensus_count)
@@ -638,6 +660,12 @@ class GlyphMatchStep(Step):
                             char, via = so.char, so.via
                         else:
                             char, matched_id = None, None
+                # 库外反证（open_set）：所有升档之后看最终判 same 的格；enforce 时超阈降 unsure
+                os_ev = None
+                if open_set is not None:
+                    verdict, os_guard, char, cands, os_ev = open_set.settle(verdict, char, cov, cands, norm, p.max_candidates)
+                    if os_guard is not None:
+                        guard, matched_id = os_guard, None
                 recs.append(MatchRec(
                     id=r.id, slot=r.slot, sub=r.sub,
                     verdict=verdict, char=char, matched_id=matched_id,
@@ -645,7 +673,8 @@ class GlyphMatchStep(Step):
                     candidates=[(c, round(float(v), 4))
                                 for c, v in cands[:p.max_candidates]],
                     guard=guard, n_verified=int(m.n_verified), via=via,
-                    cand_variants=cand_variants, near_shape=m.near_shape, stage=stage_ev, agree=agree_ev))
+                    cand_variants=cand_variants, near_shape=m.near_shape, stage=stage_ev, agree=agree_ev,
+                    open_set=os_ev))
             return ColumnMatch(col=cc.col, ok=True, chars=recs)
 
         out: list[ColumnMatch] = [_match_column(cc) for cc in chars.columns]

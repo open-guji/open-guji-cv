@@ -100,9 +100,16 @@ class MatchRec(BaseModel):
     """近邻一致度证据（`steps.glyph_agree`，Step5-a `agree` 参数开了才有）：`{k, model, cands: {字: {a, nn, n, cnn, cov}}}`，
     候选前几个字各自的一致度 a、最近刻例 CNN 原始余弦 nn、刻例数 n、精验最高 CNN 分与覆盖分。为 None 时不落盘。"""
 
+    open_set: dict | None = None
+    """库外反证（`steps.glyph_openset`，Step5-a `open_set` 参数开了、这一格判过 same 才有）：`{model, claim, s_claim, oos: [字, 分], lead}`，
+    r5 全字表上被认成的字 claim 的余弦、库里没有的字里最高的那个、两者之差。被它降成 unsure 的格另有 `demoted: true`
+    （`guard` 暂写 never_match，但对家不在库里，按本栏区分）与 `cand_added`（补进候选的库外首位字）。为 None 时不落盘。"""
+
     @model_serializer(mode="wrap")
     def _drop_unset_near_shape(self, handler):
         d = handler(self)
+        if isinstance(d, dict) and d.get("open_set") is None:
+            d.pop("open_set", None)
         if isinstance(d, dict) and d.get("near_shape") is None:
             d.pop("near_shape", None)
         if isinstance(d, dict) and d.get("agree") is None:
