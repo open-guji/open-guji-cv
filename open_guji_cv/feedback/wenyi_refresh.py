@@ -13,7 +13,7 @@
 命令行（只写本机）：
 
     python -m open_guji_cv.feedback.wenyi_refresh plan   --feedback <feedback 根> --vol 24 --products <…/char_decide> --uid <…/uid/24.jsonl> \\
-        --model session:cv3-opus-1130 --prompt-sha 105a93ea3c97272c [--queue 待判.jsonl]
+        --align-ref <…/align_ref> --glyph-match <…/glyph_match> --model session:cv3-opus-1130 --prompt-sha 105a93ea3c97272c [--queue 待判.jsonl]
     python -m open_guji_cv.feedback.wenyi_refresh import --feedback <feedback 根> --queue 待判.jsonl --answers 答案.jsonl \\
         --model <名> --wenyi-ver <登记过的版本名> --prompt-sha <sha>
 """
@@ -62,19 +62,21 @@ def latest_by_cell(store: W.WenyiStore, vol, model: str | None = None, prompt_sh
 
 
 def plan(store: W.WenyiStore, vol, pages: dict[int, list], umap: dict[str, int], *, model: str, prompt_sha: str,
-         n: int = W.CTX_N) -> dict:
+         char_of=None, n: int = W.CTX_N) -> dict:
     """对账一册。→ `{"keep": [...], "stale": [...], "gone": [...]}`，每项带 `u`、旧记录 `prev`；`stale` 另带新上下文。
 
-    `pages`：`{页号: 本页列}`（现行定字产物，读口开过的也行，内部先 `columns_before_wenyi`）。
+    `pages`：`{页号: 本页列}`（只用来定读序：列、格 id、slot、sub；切字之后哪一步的产物都行）。
+    `char_of`：键的取字函数，正式口径传 `wenyi.stable_char_of(整理本对位字, 3a 首位)`（`CTX_SRC`）。
+    不传是旧口径（用列里的 `char`，先 `columns_before_wenyi`），只留给测试和排查用，算出来的键读口不认。
     `umap`：`{格号: u}`（现行切分的身份账）。键只取本页（与读口同口径）。
     同一个 u 在这组 (model, prompt_sha) 下**任何一条**记录的键与现行上下文相同就算 `keep`（换回旧包也能命中旧答案）。"""
     cell_of = {int(u): c for c, u in umap.items()}
-    cols = {pg: columns_before_wenyi(c) for pg, c in pages.items()}
+    cols = dict(pages) if char_of is not None else {pg: columns_before_wenyi(c) for pg, c in pages.items()}
     out = {"keep": [], "stale": [], "gone": []}
     for u, prev in sorted(latest_by_cell(store, vol, model, prompt_sha).items()):
         cell = cell_of.get(u)
         pg = int(cell.split(":")[1]) if cell else None
-        lr = W.context([cols[pg]], cell, n=n) if cell and pg in cols else None
+        lr = W.context([cols[pg]], cell, n=n, char_of=char_of) if cell and pg in cols else None
         if lr is None:
             out["gone"].append({"u": u, "prev": prev})
             continue
@@ -156,6 +158,22 @@ def _read_products(d: Path) -> dict[int, list]:
     return pages
 
 
+def _read_stable(align_dir: Path | None, match_dir: Path | None):
+    """`CTX_SRC` 口径的取字函数：整理本对位字（`align_ref` 产物 `chars[].align_char`）、3a 首位（`glyph_match` 产物 `candidates[0][0]`）。"""
+    ref: dict[str, str] = {}
+    top: dict[str, str] = {}
+    for f in sorted(align_dir.glob("p*.json")) if align_dir else ():
+        x = json.loads(f.read_text(encoding="utf-8"))
+        x = x.get(align_dir.name, x)
+        ref.update({c["id"]: c["align_char"] for c in x.get("chars") or [] if c.get("align_char")})
+    for f in sorted(match_dir.glob("p*.json")) if match_dir else ():
+        x = json.loads(f.read_text(encoding="utf-8"))
+        x = x.get(match_dir.name, x)
+        for col in x.get("columns") or []:
+            top.update({c["id"]: c["candidates"][0][0] for c in col.get("chars") or [] if c.get("candidates")})
+    return W.stable_char_of(ref, top)
+
+
 def _read_umap(ledger: Path, pages: dict[int, list]) -> tuple[dict[str, int], list[int]]:
     """身份账每页最后一行的 `{格号: u}`。账上这一页的格与产物不一致（不是同一份切分）的页不用，列在第二项里。"""
     last: dict[int, dict] = {}
@@ -181,7 +199,9 @@ def main(argv=None) -> int:
     pp = sub.add_parser("plan", help="按现行产物重算键：keep／stale／gone；--queue 把 stale 导成题目")
     pp.add_argument("--feedback", required=True)
     pp.add_argument("--vol", required=True)
-    pp.add_argument("--products", required=True, help="现行定字产物目录（char_decide 或 seed_admit，里面是 pNNNN.json）")
+    pp.add_argument("--products", required=True, help="现行产物目录，定读序用（char_decide／seed_admit／glyph_match，里面是 pNNNN.json）")
+    pp.add_argument("--align-ref", help="现行 align_ref 产物目录（整理本对位字）；没有整理本的书不给")
+    pp.add_argument("--glyph-match", help="现行 glyph_match 产物目录（3a 首位候选）")
     pp.add_argument("--uid", required=True, help="这一册的身份账 <feedback>/uid/<册>.jsonl")
     pp.add_argument("--model", required=True)
     pp.add_argument("--prompt-sha", required=True)
@@ -199,7 +219,11 @@ def main(argv=None) -> int:
     if a.cmd == "plan":
         pages = _read_products(Path(a.products))
         umap, bad = _read_umap(Path(a.uid), pages)
-        pl = plan(store, a.vol, pages, umap, model=a.model, prompt_sha=a.prompt_sha)
+        if not a.align_ref and not a.glyph_match:
+            print("没给 --align-ref／--glyph-match：按旧口径（定字产物的字）算键，读口不认，只供排查", file=sys.stderr)
+        char_of = _read_stable(Path(a.align_ref) if a.align_ref else None, Path(a.glyph_match) if a.glyph_match else None) \
+            if a.align_ref or a.glyph_match else None
+        pl = plan(store, a.vol, pages, umap, model=a.model, prompt_sha=a.prompt_sha, char_of=char_of)
         print(f"册 {a.vol}：keep {len(pl['keep'])}，stale {len(pl['stale'])}（要重判），gone {len(pl['gone'])}"
               + (f"；身份账与产物不是同一份切分的页 {len(bad)} 个：{bad[:10]}" if bad else ""))
         for s in pl["stale"]:
