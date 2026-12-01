@@ -4461,6 +4461,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new='8075c7415369a6d04f18b92a9d65918346a8eeea55a583b51c251ac666de3150',
           old='f21db21d1b6240a5886a9b606c0e102dcffe883808ab5d7570c71141ca849b0f',
           evidence=_SKIP_HUMAN_1201),
+    # cut_gate.seam_mask：出口闸按实际字块量（带折线的格先按缝抹墨；缺省关，关着逐字节不变）。
+    Equiv(module="open_guji_cv.gates.cut_gate",
+          new="3075ba9453183065028387db16698b8b01c0bf1c6188c85e2ae9129b4794abf3",
+          old="167dfef2f5065701e8986287c20f5458ac92639e9e3580b7097a70528d3da0b6",
+          evidence="cell_shrink 出口闸 cut_gate 在史記 42 cut-2e-frame 冻结页 9 页（2,3,17,27,34,43,59,64,99,114 里有产物的 9 页，含带折线的格与拦截档格）上与 origin/dev 344c3bb 产物逐字节相同；cut_gate.seam_mask 缺省关：不取缝、不抹墨（CV2 2026-12-01）"),
+    Equiv(module="open_guji_cv.gates.cell_foreign",
+          new="ef23bb482551867daf1d209eb3f0b65d52d149d88ba42c23d7cb74bb77d8ca71",
+          old="1c02fc78cb85e9967139d1f68b5862e188027f9130d8ca8513e97ca4d800cf47",
+          evidence="cell_shrink 出口闸 cut_gate 在史記 42 cut-2e-frame 冻结页 9 页（2,3,17,27,34,43,59,64,99,114 里有产物的 9 页，含带折线的格与拦截档格）上与 origin/dev 344c3bb 产物逐字节相同；cut_gate.seam_mask 缺省关：不取缝、不抹墨（CV2 2026-12-01）"),
+    Equiv(module="open_guji_cv.gates.cell_quality",
+          new="48d6dd028f391549b580898357fd870d9af8d4162ecbe947708439f630fa6a2b",
+          old="d55a94cb503e36d7a86c48ea76c0392bde679a2c7c9f43e62bac79e7470ffcda",
+          evidence="cell_shrink 出口闸 cut_gate 在史記 42 cut-2e-frame 冻结页 9 页（2,3,17,27,34,43,59,64,99,114 里有产物的 9 页，含带折线的格与拦截档格）上与 origin/dev 344c3bb 产物逐字节相同；cut_gate.seam_mask 缺省关：不取缝、不抹墨（CV2 2026-12-01）"),
 )
 
 

@@ -1,7 +1,7 @@
 """出口闸字框外来墨自检（gates/cell_foreign）：自造图，量邻字笔画伸进框、框线压进框、干净字三种。"""
 import numpy as np
 
-from open_guji_cv.gates.cell_foreign import foreign_ink, page_threshold, to_tl
+from open_guji_cv.gates.cell_foreign import foreign_ink, page_threshold, seam_erase, to_tl
 
 
 def _page(tail=False):
@@ -120,3 +120,84 @@ def test_foreign_blob_param_and_field_omitted_when_off():
     assert "foreign_blob" not in CutGateParams(foreign_blob=True, foreign_ink=False).model_dump()
     assert "nb_blob" not in CellForeign(slot=1, nb=0.2, out=0.0, hl_rows=0).model_dump(mode="json")
     assert CellForeign(slot=1, nb=0.0, out=0.0, hl_rows=0, nb_blob=0.12, hits=["cell_foreign_blob"]).model_dump(mode="json")["nb_blob"] == 0.12
+
+
+def test_seam_erase_maps_column_seam_to_page_box():
+    """折线（列图坐标）→ 页图框里的掩码：上缝以上、下缝以下为真；列图框与页图框大小不同时按比例对应；没缝返回 None。"""
+    # 列图里格左界 x0=10、字框 [12,100,52,160]；上缝在 x<30 处 y=110、其余 y=100（不抹）；下缝一律 150
+    top = [110] * 20 + [100] * 40
+    bot = [150] * 60
+    m = seam_erase((12, 100, 52, 160), 10.0, top, bot, (200, 300, 240, 360))
+    assert m.shape == (60, 40)
+    assert m[:10, :18].all() and not m[10:50, :18].any()      # 左边 18 列（列图 x 12–29）上面 10 行在缝另一侧
+    assert not m[:50, 18:].any() and m[50:, :].all()          # 右边不抹；下缝以下全抹
+    m2 = seam_erase((12, 100, 52, 160), 10.0, top, None, (200, 300, 280, 420))   # 页图框大一倍
+    assert m2.shape == (120, 80) and m2[:20, :36].all() and not m2[20:, :].any()
+    assert seam_erase((12, 100, 52, 160), 10.0, None, None, (200, 300, 240, 360)) is None
+    assert seam_erase((12, 100, 52, 160), 10.0, [100] * 60, [160] * 60, (200, 300, 240, 360)) is None   # 缝贴着框边，抹不到
+
+
+def _tail_page(x0=100, x1=104, y1=165, ink_y0=170):
+    """上字（框 BOXES[0]）一道长笔伸进下字框（BOXES[1]）但不碰下字的墨。"""
+    g = np.full((400, 200), 255, np.uint8)
+    g[50:100, 80:120] = 0
+    g[100:y1, x0:x1] = 0
+    g[ink_y0:205, 75:125] = 0
+    return g
+
+
+def test_foreign_ink_erase_drops_cut_away_ink_but_keeps_residue():
+    """折线已经抠掉的邻字墨不再算带入；没抠干净留在字块里的残笔（连着邻字主体）照样算。"""
+    g = _tail_page()                      # 长笔在下字框里占 y 150–164
+    box = BOXES[1]
+    rect = foreign_ink(g, box, BOXES, 1, 100.0)
+    assert rect["nb"] > 0.03
+    cut = np.zeros((box[3] - box[1], box[2] - box[0]), bool)
+    cut[:15, :] = True                    # 缝把框顶 15 行都划给上一格：长笔整段抠掉
+    assert foreign_ink(g, box, BOXES, 1, 100.0, erase=cut)["nb"] == 0
+    part = np.zeros_like(cut)
+    part[:6, :] = True                    # 缝只抠掉上面 6 行，下面 9 行残笔还在字块里
+    res = foreign_ink(g, box, BOXES, 1, 100.0, erase=part)
+    assert 0 < res["nb"] < rect["nb"]
+    assert foreign_ink(g, box, BOXES, 1, 100.0, erase=np.zeros_like(cut)) == rect      # 空掩码＝不带掩码
+    assert foreign_ink(g, box, BOXES, 1, 100.0, erase=np.zeros((3, 3), bool)) == rect  # 形状对不上的掩码不用
+
+
+def test_foreign_flags_seam_mask_switch():
+    """出口闸 seam_mask：缺省关＝照矩形量（旗）；开了按缝抹墨再量（缝把邻字长笔抠掉 → 不旗；残笔仍旗）。"""
+    from types import SimpleNamespace
+
+    from open_guji_cv.gates import cut_gate
+    from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
+    g = _tail_page(96, 108, 172, 180)     # 上字的粗长笔伸进下字框 22 行
+    W = g.shape[1]
+    # 列图＝页图左上原点裁片 x 60–140（列图 x＝页图 x−60）；下字的上缝在长笔那几列下压到 y=176
+    chars = [SimpleNamespace(slot=i + 1, sub=None, cell_type="char", id=None, patch_key=None,
+                             bbox_page=[W - 1 - (b[2] - 1), b[1], W - 1 - b[0], b[3] - 1], bbox_col=(b[0] - 60, b[1], b[2] - 60, b[3]))
+             for i, b in enumerate(BOXES)]
+    top = [150] * 80
+    top[30:52] = [176] * 22
+    rs = [SimpleNamespace(slot=1, sub=None, x0=0.0, seam_top=None, seam_bottom=None),
+          SimpleNamespace(slot=2, sub=None, x0=0.0, seam_top=top, seam_bottom=None)]
+    cells = SimpleNamespace(columns=[SimpleNamespace(col=1, period=100.0, cells=rs)])
+    ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=[SimpleNamespace(col=1, chars=chars)]),
+                          raw_page=lambda page: g)
+
+    def run(**kw):
+        man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
+        cut_gate.foreign_flags(ctx, 1, man, cells, cut_gate.CutGateParams(**kw))
+        return man.columns[0]
+    off = run()
+    assert any(f.startswith("cell_foreign_ink") for f in off.flags) and off.cells_foreign[0].slot == 2
+    assert "nb_rect" not in off.cells_foreign[0].model_dump(mode="json")
+    on = run(seam_mask=True)
+    assert not on.flags and not on.cells_foreign
+    # 缝只抠掉上面 8 行：字块里还留 14 行残笔 → 仍旗；拦截档＝照矩形量过档、且抹墨后仍过旗的门槛
+    rs[1].seam_top = [158 if 30 <= x < 52 else 150 for x in range(80)]
+    res = run(seam_mask=True, foreign_hold_nb=0.15, foreign_hold_min_own_h=0.3).cells_foreign[0]
+    assert res.hold and 0.1 <= res.nb < res.nb_rect and res.model_dump(mode="json")["nb_rect"] == res.nb_rect
+    rs[1].seam_top = [168 if 30 <= x < 52 else 150 for x in range(80)]      # 只剩 4 行残笔：抹墨后不到旗的门槛，不记、不拦
+    assert not run(seam_mask=True, foreign_hold_nb=0.15, foreign_hold_min_own_h=0.3).cells_foreign
+    assert "seam_mask" not in cut_gate.CutGateParams().model_dump()
+    assert cut_gate.CutGateParams(seam_mask=True).model_dump()["seam_mask"] is True
+    assert "seam_mask" not in cut_gate.CutGateParams(seam_mask=True, foreign_ink=False).model_dump()

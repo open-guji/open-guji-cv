@@ -29,7 +29,7 @@ from ..products.kinds.row_segment_gate import CellForeign, CellQuality
 from ..steps._colview import merged_windows
 from ..steps.column_geometry import TABLE_COLUMN_REJECT
 from . import cell_quality as cellq
-from .cell_foreign import blob_foreign, foreign_ink, page_threshold, to_tl
+from .cell_foreign import blob_foreign, foreign_ink, page_threshold, seam_erase, to_tl
 from .column_gate import COLUMN_GATE_SPEC
 from .row_segment_gate import ROW_SEGMENT_GATE_SPEC
 
@@ -162,6 +162,13 @@ class CutGateParams(BaseModel):
     #: `cell_frame_ink`（不在任何字框的墨——版框、界行、污渍——≥ `foreign_out_min`）、`cell_frame_line`（框上下沿有横线
     #: 穿出框两边、框里连着 ≥ `frame_line_rows` 行）。阈值标定见 `cell_foreign` 模块头。`foreign_ink: false` 关（关时不进参数 dump）。
     foreign_ink: bool = True
+    #: **按折线抹墨再量**（2026-12-01，CV2；缺省关，关时不进参数 dump、产物逐字节不变）：带折线的格，`cell_shrink` 交给识字的
+    #: 字块已按缝把另一侧的墨抹白，`bbox_page` 只是抹完后的外接矩形，照矩形在原图上量会把已经抠掉的邻字再算成带入。开了以后外来墨
+    #: 自检（`foreign_ink`）与字框质量模型（`cell_quality`）都按同一条缝把框里另一侧的像素划出去（`cell_foreign.seam_erase`），
+    #: 量的是实际字块；折线没抠干净留在字块里的残笔仍算邻字墨。没折线的格不受影响。`cells_foreign` 里 `nb` 记抹墨后的值，
+    #: 另记 `nb_rect`（照矩形量的旧值）。拦截档（`foreign_hold_nb`）两条都要：照矩形量 ≥ `foreign_hold_nb`（阈值是按它标定的）
+    #: 且抹墨后仍 ≥ `foreign_nb_min`（字块里确实还留着邻字墨）。
+    seam_mask: bool = False
     foreign_nb_min: float = 0.1
     foreign_out_min: float = 0.03
     frame_line_rows: int = 3
@@ -231,6 +238,8 @@ class CutGateParams(BaseModel):
                 d.pop("cut_inward_gap_exempt", None)     # 同上
             if self.cut_inward_gap_blob:
                 d.pop("cut_inward_gap_blob", None)       # 同上
+            if not self.seam_mask or not (self.foreign_ink or self.cell_quality):
+                d.pop("seam_mask", None)                 # 缺省关不进 dump；两项自检都关着时这个键没有意义
             if self.foreign_hold_nb == 0.3:
                 d.pop("foreign_hold_nb", None)
             if self.foreign_hold_min_own_h == 0.45:
@@ -613,8 +622,9 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
         boxes = [to_tl(c.bbox_page, W) for c in chs]
         blob = _blob_scores(ctx, page, col.col, chs) if p.foreign_blob else {}
+        erase = _seam_masks(cells, col.col, chs, boxes) if p.seam_mask else [None] * len(chs)
         for i, c in enumerate(chs):
-            f = foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr)
+            f = foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr, erase=erase[i])
             tag = f"{c.slot}{c.sub or ''}"
             hit = found.setdefault(col.col, {})
             names = []
@@ -631,19 +641,34 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             if nbb is not None and nbb >= p.foreign_nb_min and "cell_foreign_ink" not in names:
                 names.append("cell_foreign_blob")          # 影子：只进 cells_foreign，不进列旗
             if names:
+                # 带折线的格：拦截档的阈值是照矩形量标定的，仍按矩形量判，另要抹墨后字块里确实还留着邻字墨
+                fr = f if erase[i] is None else foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr)
                 per_cell.setdefault(col.col, []).append(CellForeign(
                     nb_blob=None if nbb is None else round(nbb, 4),
                     slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
                     bbox_page=[round(float(v), 1) for v in c.bbox_page],
                     nb=round(f["nb"], 4), out=round(f["out"], 4), hl_rows=int(f["hl_rows"]), hits=names,
-                    own_h=round(f["own_h"], 3),
-                    hold=bool(p.foreign_hold_nb and f["nb"] >= p.foreign_hold_nb and f["own_h"] >= p.foreign_hold_min_own_h)))
+                    own_h=round(f["own_h"], 3), nb_rect=None if erase[i] is None else round(fr["nb"], 4),
+                    hold=bool(p.foreign_hold_nb and fr["nb"] >= p.foreign_hold_nb and fr["own_h"] >= p.foreign_hold_min_own_h
+                              and (erase[i] is None or f["nb"] >= p.foreign_nb_min))))
     desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
             "cell_frame_line": "字框上下沿压进横框线"}
     for rc in man.columns:
         rc.cells_foreign = per_cell.get(rc.col, [])
         for name, slots in (found.get(rc.col) or {}).items():
             rc.flags.append(f"{name}：slot {'、'.join(slots[:8])}{' 等' if len(slots) > 8 else ''} {desc[name]}（flag 不算错）")
+
+
+def _seam_masks(cells, col: int, chs, boxes) -> list:
+    """一列各字的折线抹墨掩码（下标同 `chs`；没缝的格 None）。缝取自 `cells` 产物同列同格（slot、sub）。"""
+    cc = next((c for c in (cells.columns if cells is not None else []) if c.col == col), None)
+    rc = {(c.slot, c.sub or None): c for c in (getattr(cc, "cells", None) or [])}
+    out = []
+    for c, box in zip(chs, boxes):
+        r = rc.get((c.slot, c.sub or None))
+        st, sb = getattr(r, "seam_top", None), getattr(r, "seam_bottom", None)
+        out.append(None if st is None and sb is None else seam_erase(getattr(c, "bbox_col", None), r.x0, st, sb, box))
+    return out
 
 
 def _blob_scores(ctx: RunContext, page: int, col: int, chs) -> dict[int, float]:
@@ -699,8 +724,11 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     cols, metas = [], []
     for col in chars.columns:
         chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
-        cols.append({"boxes": [to_tl(c.bbox_page, W) for c in chs], "subs": [bool(c.sub) for c in chs], "period": periods.get(col.col),
+        boxes = [to_tl(c.bbox_page, W) for c in chs]
+        cols.append({"boxes": boxes, "subs": [bool(c.sub) for c in chs], "period": periods.get(col.col),
                      "skip": [(col.col, None, None) in pinned or (col.col, c.slot, c.sub or None) in pinned for c in chs]})
+        if p.seam_mask:
+            cols[-1]["masks"] = _seam_masks(cells, col.col, chs, boxes)
         metas.append((col.col, chs))
     calib = cellq.load_calib(p.cell_quality, p.quality_calib)
     if calib is not None:
@@ -735,7 +763,8 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                 if cf is None:
                     if thr is None:
                         thr = page_threshold(gray)
-                    f = foreign_ink(gray, cc["boxes"][i], cc["boxes"], i, cc["period"], thr)
+                    f = foreign_ink(gray, cc["boxes"][i], cc["boxes"], i, cc["period"], thr,
+                                    erase=(cc.get("masks") or [None] * len(chs))[i])
                     cf = CellForeign(slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
                                      bbox_page=[round(float(v), 1) for v in c.bbox_page], nb=round(f["nb"], 4),
                                      out=round(f["out"], 4), hl_rows=int(f["hl_rows"]), own_h=round(f["own_h"], 3))

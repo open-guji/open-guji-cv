@@ -5,10 +5,21 @@
 
 ## [未发版]
 
+- PATCH（缺省关，关着产物逐字节不变、已登记 code_equiv；CV2 12-01）：`cut_gate.seam_mask`——出口闸按实际字块量。带折线的格，`cell_shrink` 交给识字的字块已按缝把另一侧的墨抹白，`bbox_page` 只是抹完后的外接矩形；外来墨自检与字框质量模型照矩形在原图上量，会把折线已经抠掉的邻字再算成带入（史記 42、脉经 1 现行切法约四成的格带折线）。开了以后两处都先按同一条缝把框里另一侧的像素划出去（`cell_foreign.seam_erase`；`foreign_ink` 加 `erase`、`cell_quality.page_inputs` 的列加 `masks`），连通块仍照原图连，所以没抠干净的残笔照样算邻字墨。`cells_foreign` 多一个可选键 `nb_rect`（照矩形量的旧值，只在开关开且该格带折线时落盘）；拦截档改成「照矩形量 ≥ `foreign_hold_nb` 且抹墨后仍 ≥ `foreign_nb_min`」。四本测试册无人钉切法上 `cell_foreign_ink` 旗 史記 158→62、脉经 43→23、朱 13→7、全唐文 11→10，不再报的 126 格里按字块归属量的残笔 ≥0.1 只 3 格；拦截档 史記 6→6、全唐文 3→3、脉经 5→4。缺省开等第四轮人标（按实际字块判）收回后另提。
+- PATCH（只改评测，不动 Step；CV4 12-01，CV0 定）：decide-bench 主分只算没被裁定覆盖的金标格——起跑前拍裁定快照（`decide_bench/ruling_cover.py`），每格判 `covered`（人判／model／unknown），`decide`／`decide-gate`／`decide-groups` 的 metrics 加 `by_covered` 覆盖档（不计主分、不进翻转护栏），`human_leak` 仍按人判来源计；score.py 加 `--cover`。主分口径变，不可与旧数直比。
+
 - 评测去人裁泄漏（CV4 12-01，CV0 定；PATCH，缺省关、产物逐字节不变，code_equiv 待 GM2 跑后登记）：①`seed_admit.vis_ruling_skip_human`（缺省关、不进参数 dump）：裁定库里人判裁定（actor=user／level=human）一律不读，窗口键、按 u、文意缓存读口都经 `RulingStore._load` 一并跳过；②`seed_admit.vis_ruling_mark_human`（审计口径，缺省关）：命中人判裁定时 `evidence.vis_ruling.level=human`；③`decide_bench/eval_block.py`：decide-bench 的 run／dyn 统一把评测口径盖成 `use_human_verdicts=false`＋`vis_ruling_skip_human=true`；④`decide`、`decide-gate`、`decide-groups` 的 metrics 加 `human_leak`（金标格上被评产物走人裁来源的格数，应 0，缺数据记 None）。12-01 之前人判的裁定记成 actor=model、无 level，认不出，等 GM2 回填 level。
 - PATCH（新开关 `border_detect.head_raise_pretrack`，**缺省开**、缺省进参数 dump（CV0 12-01 口径）、没写键的书起判过期、写 false 的指纹与没写键的不同；指纹变更：border_detect 起过期，开着 vline_track 的册抬头页可能多判出抬头，未出 v0.1 的册重跑，已出 v0.1 的册只标过期不重跑；CV1 12-01）：vline_track 的追踪竖线在上框之上外推，把抬头窗口与「墙线」判据带歪，殿本 03:98 第 7 列抬头被判没（head_raise 1→0）。开着 vline_track 时抬头探测改用追踪前的竖线（`impl/keben/border.detect_borders(head_raise_pretrack=…)`）。书级写 false＝旧行为。新测 `test_head_raise_pretrack_default_on_keeps_fingerprint`。
 - PATCH（只改评测框架与冻结包索引，不动 Step；CV0 12-01）：`env.frozen_config_drift` 收窄成只比**书层显式写的参数**——冻结包索引 `sources.<册>.param_parts` 新记打包时逐字段参数短哈希，bench 只对 `ctx.real_kv` 里的键逐字段比；cv 缺省变了不再算（v0.10.12 护栏首版比整份 params_hash，缺省进 dump 的改动让 76 张单全报）。没记 param_parts 的旧冻结包不报，重冻后生效。
 - PATCH（只改脚本，不动 Step；CV3）：`scripts/build_pair_clf.py --borrow-config` 改为给来源书的数据目录根，逐册走管线同一份参数合成（`eval.book_cfg.step_kv`：组层／书层／册层）取 `glyph_match.sim_model`，不再自己读 yaml。原先只读 `book_defaults.yaml`，sim 模型写在组层的书（文渊阁本史記、汉书，wenyuange@7）会被判成没配、一律 `sim_mismatch`，借库档建不出来。各册模型不一致当对不上；钉了组而本机没有组配置副本报错；有书级代码的书另给 `--borrow-ws`。
+
+## [0.10.13] - 2026-12-01
+
+> 发版说明（CV0）：
+> - **缺省开且进指纹**：`seed_admit.gd_alt_ids_guard`（#2442，CV4）缺省 true——备选列不读 4d 主切法入口归属，修脉经备选格网错位、组判断套到错格（絶/候放错）；`group_decision` 自带 `alt_columns` 时不拦。**从 char_decide 起过期，cell_state、group_decision 跟着变**；旧值写 `false` 退回旧行为。出过 v0.1 的册只标过期、不重跑。CV4 扫描：脉经册 2 现行包疑似 1 格，册 1、汉书 4 册、史記有 4d 产物的 3 册、全唐文 60 册为 0；殿本没扫，请 ZM 自己跑 `domain/CV/CV4/脉经絶放错-2026-12-01/scan_alt_group_flow.py`。
+> - 其余为纯评测／文档：#2438（认 train_overlap）、#2433（可信门 human_leak）、#2441（cut-2d lost_cols）、#2443 等，各步指纹 0 变。
+> - 沿用 v0.10.12 的缺省开项与旧值总表，仍然有效；`vis_ruling_stable_ctx` 仍暂不准按书开。
+
 - PATCH（只改文档）：开关登记表 `glyph_match.open_set` 行加开启前提——先查库里有无避讳缺笔形（史記 20 整册影子 9 格误降的来由），史記不开，殿本、全唐文可开（CV0 12-01）。
 
 - PATCH（只改评测与研究脚本，不动 Step；CV3，CV0 12-01「按册留出建刻例库」立项第一批）：`research/char_groups/near_knn_train.py train`、`book_knn_train.py` 加 `--testset <dataset>/splits/testset.yaml --book <书id>`（test 册、页的格不进库；book_knn 另加 `--exclude-human`），库文件写可选的 `source` 段（格 id、各册格数、扣了什么；`research/char_groups/lib_source.py`，现役读口不读）。`scripts/eval_near.py`：库带 `source` 时 `test_in_lib` 按 id 数（`test_in_lib_how: ids`，另报 `lib_cells_from_vol`），被评册不在库里且扣了人裁才取消 `guard_only`；不带的库照旧只当护栏。现役库文件没重建，指纹不变。

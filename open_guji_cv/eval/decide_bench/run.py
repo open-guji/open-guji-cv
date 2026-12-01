@@ -135,6 +135,16 @@ for b in bench["books"]:
     for v, k in ((("P", "A"), ("Q", "B")) if a.params_a else (("B", "A"),) if (a.b_only and a.params) else (("A", "A"), ("B", "B")) if a.params else (("A", "A"),)):
         runs[k].append(f"{b['ws']}/{vol}={work / 'exp' / cfg['name'] / v / vol}")
 
+# 被裁定覆盖档（CV0 12-01）：起跑前按本次读到的裁定库拍快照，score 按它给每个金标格判 covered（人判／model／没覆盖）
+cover_args: list = []
+for _wsid in sorted({b["ws"] for b in bench["books"] if b["ws"] in wss and (not want or _vn(b["vol"]) in want)}):
+    _cf = work / f"ruling-cover-{_wsid}.json"
+    _r = subprocess.run([sys.executable, "-m", "open_guji_cv.eval.decide_bench.ruling_cover", "--out", str(_cf)],
+                        env={**env, "GUJI_WORKSPACE": str(Path(wss[_wsid]).resolve())}, cwd=str(Path(wss[_wsid]).resolve()))
+    if _r.returncode == 0 and _cf.exists():
+        cover_args += ["--cover", f"{_wsid}={_cf}"]
+    else:
+        print(f"⚠ {_wsid} 裁定快照没拍成：被覆盖档不分（covered=unknown，主分含全部格）", flush=True)
 items = str(shard / "items.jsonl")
 if sel_pages:
     keep = work / "items-pages.jsonl"
@@ -145,7 +155,7 @@ if sel_pages:
             if sp is None or an.get("page") in sp:
                 fo.write(line)
     items = str(keep)
-score = [sys.executable, str(here / "score.py"), "--items", items]
+score = [sys.executable, str(here / "score.py"), "--items", items] + cover_args
 outA = work / f"{a.name}-A.jsonl"
 subprocess.run(score + sum([["--run", r] for r in runs["A"]], []) + ["--out", str(outA)]
                + (["--against", a.against, "--flips", str(work / f"{a.name}-A-flips.tsv")] if a.against else []), check=True)

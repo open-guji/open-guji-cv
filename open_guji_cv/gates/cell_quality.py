@@ -252,11 +252,15 @@ def page_inputs(gray: np.ndarray, cols: list[dict]) -> tuple[np.ndarray, np.ndar
 
     `cols`：每列 `{"boxes": [左上原点整数框…], "subs": [夹注半格标记…], "period": 格距或 None}`，列内顺序任意。
     宽或高 < 6px 的框不进模型（分数记 0）。列里可带 `"skip": [bool…]`：标了的格不进模型、不进列特征（分数记 0），
-    但仍算作别的格的邻框（人钉的格用：框是人定的、不收缩，不该由模型评）。"""
+    但仍算作别的格的邻框（人钉的格用：框是人定的、不收缩，不该由模型评）。
+    列里可带 `"masks": [None 或 框高×框宽的布尔掩码…]`（`cell_foreign.seam_erase`）：带折线的格，缝另一侧的像素先抹成纸色
+    再取图——模型看到的＝管线实际交给识字的字块，不把折线已经抠掉的邻字算进来（只影响本格自己的输入，邻格取图时不抹）。"""
     thr = page_threshold(gray)
     lev = page_levels(gray)
     gray = clean_page(gray, thr, lev[0])
     binimg = gray < thr
+    if any(m is not None for c in cols for m in (c.get("masks") or [])):
+        gray = gray.copy()              # 逐格临时抹、取完还原；别动调用方的原图
     sws = [stroke_w(binimg, b) for c in cols for b, s in zip(c["boxes"], c["subs"]) if not s]
     sws = [v for v in sws if v > 0]
     swref = float(np.median(sws)) if sws else 0.0
@@ -270,17 +274,28 @@ def page_inputs(gray: np.ndarray, cols: list[dict]) -> tuple[np.ndarray, np.ndar
         wref = float(np.median(ws))
         period = float(c.get("period") or 0) or float(np.median([b[3] - b[1] for b in boxes]))
         skip = list(c.get("skip") or [])
+        masks = list(c.get("masks") or [])
         for k, i in enumerate(order):
             box = boxes[i]
             if box[3] - box[1] < 6 or box[2] - box[0] < 6 or (i < len(skip) and skip[i]):
                 continue
             others = [boxes[j] for j in order if j != i]
+            m = masks[i] if i < len(masks) else None
+            if m is not None:
+                y0, y1, x0, x1 = max(0, box[1]), min(gray.shape[0], box[3]), max(0, box[0]), min(gray.shape[1], box[2])
+                m = m[y0 - box[1]:y1 - box[1], x0 - box[0]:x1 - box[0]] if m.shape == (box[3] - box[1], box[2] - box[0]) else None
+            if m is not None:
+                keep_g, keep_b = gray[y0:y1, x0:x1].copy(), binimg[y0:y1, x0:x1].copy()
+                gray[y0:y1, x0:x1][m] = int(lev[0])
+                binimg[y0:y1, x0:x1][m] = False
             sw = stroke_w(binimg, box)
             X.append(norm_crop(gray, lev, box, others, period, wref))
             S.append([(box[3] - box[1]) / max(1.0, period), (box[2] - box[0]) / max(1.0, wref), 1.0 if subs[i] else 0.0,
                       1.0 if k == 0 else 0.0, 1.0 if k == len(order) - 1 else 0.0,
                       min(3.0, sw / swref) if swref > 0 and sw > 0 else 1.0])
             idx.append((ci, i))
+            if m is not None:
+                gray[y0:y1, x0:x1], binimg[y0:y1, x0:x1] = keep_g, keep_b
     if not X:
         return np.zeros((0, 2, OUT_H, OUT_W), np.uint8), np.zeros((0, 6), np.float32), []
     return np.stack(X), np.asarray(S, np.float32), idx
