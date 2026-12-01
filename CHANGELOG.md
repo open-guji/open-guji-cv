@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（只动评测框架，产物与指纹不变；GM2，CV0 12-01 同意）：`BenchSpec.score_rev`（计分口径版本，缺省 1）写进 bench 结果 `env.score_rev`；改计分口径的 PR 要把它 +1，manager 自动升基线见与基线不同就发卡给用户、不自动升。
 - PATCH（缺省关，产物逐字节不变；CV2 Q9，QTW 来信）：`row_segment.grid_end_regrow`（等距格网列端漏字补一格）与 `cut_gate.end_ink_rows`（旗 `cell_end_missing`）。全唐文 031–060 共 29 列版框高 21.0~21.45 格距被判少一格、22 字的列只出 21 格，末（首）字整字没切也不报待审；64 页 bench 开／关只动两列（050:93:2、3，真漏字）。全唐文 031 起新册建议两开关写 60。
 - PATCH（新开关，缺省关、关时不进参数 dump，产物逐字节不变，border_detect 登记 code_equiv；CV1 12-01，脈經册 2）：`border_detect.top_snap_bar`——册声明 `frame_layers.top: 1`（单线版式）时，上框线若落在字顶、上方有厚框条（半高宽 ≥10、横墨峰 ≥1000），改用上方的条；修脈經册 2 十六页被判 double、列窗上沿偏低 50–80px 截首笔（51:4、51:7 等）。书层需同时写 `frame_layers.top: 1` 与 `top_snap_bar: true`。
 - PATCH（登记补漏，无行为改动；CV1 12-01）：#2454 漏登 `impl.keben.border` 的 code_equiv，补登；border_detect／border_detect_gate／column_end／column_warp 指纹与 #2454 前相同，各书不过期。

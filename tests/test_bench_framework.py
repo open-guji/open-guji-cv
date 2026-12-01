@@ -308,3 +308,11 @@ def test_trust_check_human_leak(tmp_path):
     assert r.status == "failed" and "人裁泄漏 3 格" in r.reason
     r = B.execute(_spec_m({"acc": 0.99, "human_leak": 0}, n=10), _ctx(tmp_path, []))
     assert r.status == "ok"
+
+
+def test_score_rev_in_env(tmp_path):
+    """计分口径版本写进结果 env（manager 自动升基线时比，GM2 12-01）。"""
+    r = B.execute(_spec(), _ctx(tmp_path, [{"id": 1, "ok": True}]))
+    assert r.env["score_rev"] == 1
+    r = B.execute(_spec(score_rev=2), _ctx(tmp_path, [{"id": 1, "ok": True}]))
+    assert r.env["score_rev"] == 2 and r.to_json()["env"]["score_rev"] == 2
