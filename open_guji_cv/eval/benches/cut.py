@@ -99,6 +99,20 @@ def check_products(ctx: BenchCtx, pred: Path, vol: str, pages: list, log: str = 
         ctx.env.setdefault("cut_missing", {})[str(vol)] = {**miss, "errors": fails[:3]}
 
 
+def pinned(ctx: BenchCtx) -> dict:
+    """生产里有人定切分的列（`cut_bench.pinned_cols`，读 `res["data"]` 的裁决表，册名归一到金标的写法）。"""
+    from .. import cut_bench as CB
+    from ..bench import vol_fn
+    return CB.pinned_cols(ctx.res.get("data"), vol_fn(ctx))
+
+
+def by_pinned(bp: dict) -> dict:
+    """`score_dir` 的分层计数 → 比率：free＝算法自己切的列（＝主指标的分母），pinned＝生产里人定切分的列（只报不判）。"""
+    return {k: {"columns": v["columns"],
+                "col_exact": round(v["L2_col_exact"] / v["columns"], 4) if v["columns"] else None,
+                "count_ok": round(v["L1_count_ok"] / v["columns"], 4) if v["columns"] else None} for k, v in bp.items()}
+
+
 #: 打分口径版本（结果 metrics.scoring）。v2（CV0 2026-11-29）：col_exact 只比 y（左右重叠过半才配对，x 偏差另报
 #: x_iou_mean，不进主指标与护栏）；雙行小注半宽格上下沿离金标 ≤0.25×本列中位字高算对。旧口径（整框 IoU ≥0.75）留作
 #: col_exact_strict。v1 的基线已作废。
@@ -108,15 +122,17 @@ SCORING = "v2"
 def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     from .. import cut_bench as CB
     short = Path(ctx.res["gold"]).name
-    r = CB.score_dir(ctx.work / "bench" / short, pred / "ws" / "products")
+    r = CB.score_dir(ctx.work / "bench" / short, pred / "ws" / "products", pinned=pinned(ctx))
     n = r["columns"] or 1
     m = {"col_exact": round(r["L2_col_exact"] / n, 4), "col_exact_strict": round(r["L2_col_exact_strict"] / n, 4),
          "x_iou_mean": r["x_iou_mean"], "scoring": SCORING, "count_ok": round(r["L1_count_ok"] / n, 4),
          "kinds_ok": round(r["L1_kinds_ok"] / n, 4), "cell_F1": r["cell_F1"], "cell_P": r["cell_P"], "cell_R": r["cell_R"],
          "split": r["split"], "coarse_col_ok": round(r["coarse_cols"] / n, 4), "edge_dy_px": r["edge_dy_px"],
-         "columns": r["columns"], "by_set": r["by_set"],
+         "columns": r["columns"], "by_set": r["by_set"], "by_pinned": by_pinned(r["by_pinned"]),
+         "pinned_columns": r["by_pinned"]["pinned"]["columns"],
          "missing": r["missing_cols"], "pages_missing": len(r["pages_missing"]), "pages_missing_list": r["pages_missing"][:20]}
-    items = [{"id": k, "ok": bool(v["exact"]), **{a: v[a] for a in ("exact_strict", "set", "origin", "n_gold", "n_pred", "count_ok", "split", "missing")}}
+    items = [{"id": k, "ok": bool(v["exact"]), **{a: v[a] for a in ("exact_strict", "set", "origin", "n_gold", "n_pred", "count_ok", "split", "missing")},
+              **({"pinned": v["pinned"], "cmp_skip": True} if v.get("pinned") else {})}       # 人定切分的列不进翻转清单
              for k, v in sorted(r["cols"].items())]
     return BenchResult("cut-2d", ctx.book, list(_vols(ctx)), m, "col_exact", items=items, n=r["columns"])
 
