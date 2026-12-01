@@ -110,6 +110,15 @@ def test_near_score_and_plan(tmp_path):
     assert r.metrics["组内误判"] == 1 and r.metrics["准确率"] == 50.0 and r.metrics["缺模型"] == 1
     assert r.metrics["by_method"]["cnn_small:gong"]["coverage"] == 0.5 and r.n == 2
     assert r.status == "regressed"                                          # 缺模型 ≤ 0 护栏
+    # 刻例库方法（book_knn、near_knn）只当护栏：误判照数，判对／准确率不算它们（CV0 2026-12-01，库含 test 册与人裁放行格）
+    d = json.loads(pred.read_text(encoding="utf-8"))
+    d["headline"].append({"method": "book_knn", "group": "men", "decided": 10, "right": 9, "wrong": 1, "triggered": 12,
+                          "guard_only": True, "test_in_lib": 7})
+    pred.write_text(json.dumps(d), encoding="utf-8")
+    r = R.near_score(ctx, pred)
+    assert r.metrics["组内误判"] == 2 and r.metrics["判对"] == 1 and r.metrics["判出"] == 2 and r.metrics["准确率"] == 50.0
+    assert r.metrics["只当护栏的方法"] == ["book_knn:men"] and r.metrics["test_in_lib"] == 7
+    assert r.metrics["by_method"]["book_knn:men"]["guard_only"] is True and "guard_only" not in r.metrics["by_method"]["cnn_small:gong"]
 
 
 def test_skip_marker_gives_skipped(tmp_path):
