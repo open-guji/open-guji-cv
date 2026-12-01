@@ -106,7 +106,8 @@ class SealDetectParams(BaseModel):
     stain_pages: list[int] | None = None
     """大印只认这些页（2026-11-02，A32）。None＝每页都找（缺省，殿本）。写本扫描纸面噪点多，整页会被当成大印
     （史記文渊阁 fgon 包：册01 p54、册02 p48–194 等 14 页没有印却判了大印，115 格误判遮挡；真印页与误判页的
-    密度峰值 22–63 互相重叠，调门槛分不开）。史記各册真印只在首叶，书级配 `[2]`。小印不受影响。"""
+    密度峰值 22–63 互相重叠，调门槛分不开）。史記各册真印只在首叶，书级配 `[2]`。小印不受影响；**模板检出的大印框（`source="template"`，unified）也不受影响**
+    （2026-12-01：史記册末人核大印 02:202／09:164／12:126 不在名单，被这条清单整页删掉，bench 量成漏检；模板框自带页内证据，不该再被页清单限制）。"""
 
     unified: bool = True
     """统一检出（缺省开，2026-11-30 起，CV1；书层写 `unified: false` 可关，关着逐字节同旧版）：不分大印小印，旧路径（密度大印、殿本小印模板）照旧先跑，再用
@@ -480,5 +481,5 @@ class SealDetectStep(Step):
         else:
             seals = detect_seals(gray, p, ctx.product("borders", page))
             if p.stain_pages is not None and page not in p.stain_pages:
-                seals = [x for x in seals if x.kind != "stain"]
+                seals = [x for x in seals if x.kind != "stain" or x.source == "template"]   # 模板检出的大印框自带页内证据，不受页清单限制
         return {"seals": PageSeals(page=page, width=W, height=H, seals=seals)}
