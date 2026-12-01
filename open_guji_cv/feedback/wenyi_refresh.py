@@ -158,19 +158,22 @@ def _read_products(d: Path) -> dict[int, list]:
     return pages
 
 
-def _read_stable(align_dir: Path | None, match_dir: Path | None):
-    """`CTX_SRC` 口径的取字函数：整理本对位字（`align_ref` 产物 `chars[].align_char`）、3a 首位（`glyph_match` 产物 `candidates[0][0]`）。"""
+def _read_page(d: Path | None, pg: int):
+    f = d / f"p{pg:04d}.json" if d else None
+    if not f or not f.exists():
+        return None
+    x = json.loads(f.read_text(encoding="utf-8"))
+    return x.get(d.name, x)                              # 有的包外面多包一层步名
+
+
+def _read_stable(align_dir: Path | None, match_dir: Path | None, pages):
+    """`CTX_SRC` 口径的取字函数：逐页读 `align_ref`、`glyph_match` 产物，两张表由 `wenyi.stable_maps` 出（与读口同一处）。"""
     ref: dict[str, str] = {}
     top: dict[str, str] = {}
-    for f in sorted(align_dir.glob("p*.json")) if align_dir else ():
-        x = json.loads(f.read_text(encoding="utf-8"))
-        x = x.get(align_dir.name, x)
-        ref.update({c["id"]: c["align_char"] for c in x.get("chars") or [] if c.get("align_char")})
-    for f in sorted(match_dir.glob("p*.json")) if match_dir else ():
-        x = json.loads(f.read_text(encoding="utf-8"))
-        x = x.get(match_dir.name, x)
-        for col in x.get("columns") or []:
-            top.update({c["id"]: c["candidates"][0][0] for c in col.get("chars") or [] if c.get("candidates")})
+    for pg in pages:
+        r, t = W.stable_maps(_read_page(align_dir, pg), _read_page(match_dir, pg))
+        ref.update(r)
+        top.update(t)
     return W.stable_char_of(ref, top)
 
 
@@ -221,7 +224,7 @@ def main(argv=None) -> int:
         umap, bad = _read_umap(Path(a.uid), pages)
         if not a.align_ref and not a.glyph_match:
             print("没给 --align-ref／--glyph-match：按旧口径（定字产物的字）算键，读口不认，只供排查", file=sys.stderr)
-        char_of = _read_stable(Path(a.align_ref) if a.align_ref else None, Path(a.glyph_match) if a.glyph_match else None) \
+        char_of = _read_stable(Path(a.align_ref) if a.align_ref else None, Path(a.glyph_match) if a.glyph_match else None, pages) \
             if a.align_ref or a.glyph_match else None
         pl = plan(store, a.vol, pages, umap, model=a.model, prompt_sha=a.prompt_sha, char_of=char_of)
         print(f"册 {a.vol}：keep {len(pl['keep'])}，stale {len(pl['stale'])}（要重判），gone {len(pl['gone'])}"

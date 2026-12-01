@@ -245,24 +245,47 @@ CTX_N = 70
 CTX_BLANK = "□"
 
 
+def _get(x, k):
+    return x.get(k) if isinstance(x, dict) else getattr(x, k, None)
+
+
 #: 键的上下文取字口径（记在 `ctx.src`）。`ref_or_3a`＝有整理本对位字（`align_ref` 该格 `align_char`）就用它，没有就用 3a 首位候选
 #: （`glyph_match` 该格 `candidates[0][0]`），都没有记 `CTX_BLANK`。**不用第四步放行中途的字**：第四步重跑、邻格放行状态变了键不漂，
 #: 只有切分、对位或 3a 真变了键才变（2026-12-01，CV0／CV3／CV4 定）。换口径要换这个名字并升 `SCHEMA`。
 CTX_SRC = "ref_or_3a"
 
 
+def stable_maps(align_page, match_page) -> tuple[dict[str, str], dict[str, str]]:
+    """一页的两张取字表 `(ref, top)`，**写方读方共用这一处**（2026-12-01 CV0 定，不要两边各写一份）。
+
+    - `ref`＝`{格 id: 整理本对位字}`：取 `align_ref` 这页的 `chars[].align_char`（非空的）；页没锚定（`anchored` 为假）整页不用对位字；
+    - `top`＝`{格 id: 3a 首位候选}`：取 `glyph_match` 这页 `columns[].chars[].candidates[0][0]`，只收 `ok` 为真的列。
+
+    两个参数都收产物对象或读盘的 dict，没有传 None。"""
+    ref: dict[str, str] = {}
+    top: dict[str, str] = {}
+    if align_page is not None and _get(align_page, "anchored"):
+        for c in _get(align_page, "chars") or ():
+            if _get(c, "align_char"):
+                ref[_get(c, "id")] = _get(c, "align_char")
+    for col in (_get(match_page, "columns") or ()) if match_page is not None else ():
+        if not _get(col, "ok"):
+            continue
+        for c in _get(col, "chars") or ():
+            cands = _get(c, "candidates")
+            if cands:
+                top[_get(c, "id")] = cands[0][0]
+    return ref, top
+
+
 def stable_char_of(ref: dict | None, top: dict | None):
     """`CTX_SRC` 口径的取字函数，给 `context(…, char_of=)` 用。`ref`：`{格 id: 整理本对位字}`；`top`：`{格 id: 3a 首位候选字}`。
-    写方（导入、增量刷新）和读方（`char_decide` 读口）都用它。"""
+    两张表用 `stable_maps` 出。写方（导入、增量刷新）和读方（`char_decide` 读口）都用它。"""
     ref, top = ref or {}, top or {}
 
     def char_of(cell_id):
         return ref.get(cell_id) or top.get(cell_id) or None
     return char_of
-
-
-def _get(x, k):
-    return x.get(k) if isinstance(x, dict) else getattr(x, k, None)
 
 
 def reading_order(columns, char_of=None) -> list[tuple[str, str]]:
