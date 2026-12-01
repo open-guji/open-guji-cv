@@ -4241,6 +4241,12 @@ ENTRIES: tuple[Equiv, ...] = (
           new="b102ebed2cd5d73fb4250d33703a0cb6e3f9c8a9c4ff46df7d037c3f4a31a7ba",
           old="9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f",
           evidence="_manual_fit_crop 把 foreign = None 提到分支外（原来只在框有面积的分支里赋值，退化框报 UnboundLocalError）：原来跑得过的页产物不变，cell_shrink 在汉书 01 99 页（--pages 1-50,62-110，含整列人钉列）上与 origin/dev 产物逐字节相同；原来报错的页（开 crop_fix 后的汉书 01:61、26:10）现在出产物；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，CV2 2026-12-01（Q12）"),
+    Equiv(module='open_guji_cv.steps.glyph_match',
+          new='8fef6afcc27863fc6e5ae9bd79535a9c47b44c475572de4cde07dc9dc312928f',
+          old='1cdcee53a5bafa2bce9ede0be36eed3d5536e6ee87fb081be02809d8f3ab42f2',
+          evidence='glyph_match.open_set 库外反证（缺省 None，不进参数 dump；run_page 多一处 open_set 为 None 即跳过的分支，MatchRec.open_set 为 None 不落盘）：'
+                   '史記 20 八页（6,16,26,36,46,56,66,76；包 cv0.7.112-c11-g30-m2-k27-g30-a2）glyph_match 与 origin/dev 9e413c2c（含 #2376）产物逐字节相同；'
+                   'scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q2）'),
 )
 
 
