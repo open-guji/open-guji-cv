@@ -32,7 +32,8 @@ from functools import lru_cache
 from typing import Any
 
 from ..core.decide_names import ADMIT_STEPS, final_page_dict
-from ..core.spec import ALT_TAG
+from ..core.spec import alt_tag
+from .alt_id import want_alt_id
 
 _PATCH_KEY_RE = re.compile(r"^p(\d{4})c(\d{2})s(-?\d+)([ab]?)$")
 
@@ -50,12 +51,13 @@ DROP_KINDS = frozenset({"rare_candidates", "context_decision"})
 
 
 #: seed_admit 准入一页时钉住的 (册 id, 页, 列)：`alt_cols_of`／`AltView` 对这一页一律用它
-_OVERRIDE: "ContextVar[tuple[str, int, frozenset] | None]" = ContextVar("alt_cut_override", default=None)
+#: 第四项＝这一遍各列用哪一份备选（`alt_id`：一个串、`{列: alt_id}` 或 None＝a1；row_segment `alt_k` 一列多份时用）
+_OVERRIDE: "ContextVar[tuple[str, int, frozenset, Any] | None]" = ContextVar("alt_cut_override", default=None)
 
 
 @contextmanager
-def alt_override(book: str, page: int, cols):
-    token = _OVERRIDE.set((book, page, frozenset(cols)))
+def alt_override(book: str, page: int, cols, alt_id=None):
+    token = _OVERRIDE.set((book, page, frozenset(cols), alt_id))
     try:
         yield
     finally:
@@ -65,6 +67,12 @@ def alt_override(book: str, page: int, cols):
 def _overridden(book: str, page: int):
     o = _OVERRIDE.get()
     return o[2] if o is not None and o[0] == book and o[1] == page else None
+
+
+def _overridden_alt_id(book: str, page: int):
+    """钉住的这一遍用哪一份备选（没钉或没给＝None，即 a1）。"""
+    o = _OVERRIDE.get()
+    return o[3] if o is not None and o[0] == book and o[1] == page else None
 
 
 def merge_alt(res, draft, cols) -> None:
@@ -101,14 +109,15 @@ def with_alt_ref(ref, cols):
     return out
 
 
-def alt_patch_key(key: str, cols) -> str:
-    """主切法字块键 → 这一页 `cols` 里的列换成备选键；别的键原样返回。"""
+def alt_patch_key(key: str, cols, alt_id=None) -> str:
+    """主切法字块键 → 这一页 `cols` 里的列换成备选键；别的键原样返回。`alt_id`（一个串或 `{列: alt_id}`，缺省 a1）
+    指哪一份备选：a1 的键是 `…alt`，a2 起 `…alt2`、`…alt3`（`core.spec.alt_cell_key`）。"""
     if not cols:
         return key
     m = _PATCH_KEY_RE.match(key)
     if not m or int(m.group(2)) not in cols:
         return key
-    return f"p{m.group(1)}c{m.group(2)}s{m.group(3)}{ALT_TAG}{m.group(4)}"
+    return f"p{m.group(1)}c{m.group(2)}s{m.group(3)}{alt_tag(want_alt_id(alt_id, int(m.group(2))))}{m.group(4)}"
 
 
 def _has_alt(obj: Any) -> bool:
@@ -117,14 +126,14 @@ def _has_alt(obj: Any) -> bool:
     return bool(getattr(obj, "alt_columns", None) or getattr(obj, "alt_ran", False))
 
 
-def view(obj: Any, kind: str, cols) -> Any:
-    """产物 → 改用备选切法后的视图（`cols` 空就原样）。"""
+def view(obj: Any, kind: str, cols, alt_id=None) -> Any:
+    """产物 → 改用备选切法后的视图（`cols` 空就原样）。`alt_id`：各列用哪一份备选（缺省 a1）。"""
     if obj is None or not cols:
         return obj
     if kind in VIEW_KINDS and hasattr(obj, "with_alt"):
-        return obj.with_alt(cols)
+        return obj.with_alt(cols) if alt_id is None else obj.with_alt(cols, alt_id)
     if kind in ALT_OWN_KINDS and _has_alt(obj):
-        return obj.with_alt(cols)            # 步开了 alt_columns：备选列有自己的产物（4b 裁决、第三步各小步）
+        return obj.with_alt(cols) if alt_id is None else obj.with_alt(cols, alt_id)            # 步开了 alt_columns：备选列有自己的产物（4b 裁决、第三步各小步）
     if kind in DROP_KINDS and hasattr(obj, "columns"):
         return obj.model_copy(update={"columns": [c for c in obj.columns if c.col not in cols]})
     return obj
@@ -154,13 +163,17 @@ class AltView:
             self._cols[page] = got
         return got
 
+    def alt_id(self, page: int):
+        """这一页各列用哪一份备选：准入／第三步备选那遍用 `alt_override` 钉的；没钉＝None（a1）。"""
+        return _overridden_alt_id(self._ctx.book.id, page) if hasattr(self._ctx, "book") else None
+
     def product(self, kind_id: str, page: int) -> Any:
         obj = self._ctx.product(kind_id, page)
         if kind_id == "align_ref" and getattr(obj, "alt_draft", None) is not None:
             return with_alt_ref(obj, self.alt_cols(page))
         if kind_id in VIEW_KINDS or kind_id in DROP_KINDS or (kind_id in ALT_OWN_KINDS and _has_alt(obj)):
             cols = self.alt_cols(page)
-            out = view(obj, kind_id, cols)
+            out = view(obj, kind_id, cols, self.alt_id(page))
             if self._inherit is not None and kind_id == "rare_candidates" and cols and obj is not None:
                 from .alt_inherit import inherited_ids, rare_with_inherited
                 try:
@@ -177,7 +190,7 @@ class AltView:
         if kind_id != "char_patch":
             return key
         m = _PATCH_KEY_RE.match(key)
-        return alt_patch_key(key, self.alt_cols(int(m.group(1)))) if m else key
+        return alt_patch_key(key, self.alt_cols(int(m.group(1))), self.alt_id(int(m.group(1)))) if m else key
 
     def image(self, kind_id: str, key: str):
         return self._ctx.image(kind_id, self._key(kind_id, key))
