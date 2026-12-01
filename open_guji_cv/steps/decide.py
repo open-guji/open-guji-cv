@@ -101,14 +101,17 @@ def open_set_unsure(match):
 
 
 def _same_char(a: str, b: str) -> bool:
-    """放行字与 claim 比较前先按异体折叠：相同或有直接异体关系（现有异体表 `variants.are_variants`）都算相等。"""
+    """放行字与 claim 比较前先按异体折叠：相同或有直接异体关系（现有异体表 `variants.are_variants`）都算相等。
+    异体表读不到 → fail-closed 返回 True（当相同，进人审）。"""
     if a == b:
         return True
     try:
         from ..variants import are_variants
         return bool(are_variants(a, b))
-    except Exception:       # noqa: BLE001 —— 异体表读不到就只比字面（保守：字面不同才放行，已是现状）
-        return False
+    except Exception as e:  # noqa: BLE001 —— fail-closed：异体表读不到当相同（不放行、进人审），不是当不同字
+        import logging
+        logging.getLogger(__name__).warning("open_set：异体表读不到（%s: %s），参校字与 claim 一律当相同、不放行", type(e).__name__, e)
+        return True
 
 
 def open_set_pass(recs, claims: dict[str, str], same=_same_char) -> int:

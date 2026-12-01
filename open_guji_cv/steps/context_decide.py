@@ -242,6 +242,16 @@ class ContextDecideParams(BaseModel):
     """3a 一致度升档的 same（`via="agree:<一致度>"`）按升档前的 unsure 裁决，不当 db_same 继承（2026-12-01，CV4；缺省开，影子期不放行）。
     与 seed_admit `agree_as_unsure` 同步开关；缺省值 true 不进参数 dump，写 false 才进。"""
 
+    open_set_ref: bool = False
+    """guard=open_set 的格（3a 库外字拒识降档）给邻格当上下文时用整理本字、没有当未知（CV4 12-01，CV0 定）；缺省关、关时不进参数 dump，
+    关着时这类格对邻格一律当未知（不用 3a 原字）。开了才读 align_ref（`optional_consumes_when`），align_ref 改了会判本步过期。
+    CV3 为某本书开 `glyph_match.open_set.enforce` 时，这本书的 context_decide 同时开它。"""
+
+    @property
+    def open_set_ref_on(self) -> bool:
+        """给 `optional_consumes_when` 用：读 align_ref 整理本字当 open_set 格的邻格上下文。"""
+        return self.open_set_ref
+
     @property
     def rare_5b_on(self) -> bool:
         """给 `optional_consumes_when` 用：读 5-b 的开关（`rare_topk` 开且没改读 3c）。"""
@@ -272,6 +282,8 @@ class ContextDecideParams(BaseModel):
             d.pop("rare_weight", None)
         if isinstance(d, dict) and not self.read_3c:
             d.pop("read_3c", None)
+        if isinstance(d, dict) and not self.open_set_ref:
+            d.pop("open_set_ref", None)
         return d
 
     def _corpus_paths(self) -> list[str]:
@@ -316,8 +328,8 @@ def rare_priors(chars: list[str]) -> list[tuple[str, float]]:
 class ContextDecideStep(Step):
     spec = StepSpec(
         id="context_decide", title="4b 上下文裁决", version="1.0", unit="cell",
-        consumes=("glyph_match",), optional_consumes=("rare_candidates", "glyph_candidate"),
-        optional_consumes_when=(("rare_candidates", "rare_5b_on"), ("glyph_candidate", "cand_3c_on")),
+        consumes=("glyph_match",), optional_consumes=("rare_candidates", "glyph_candidate", "align_ref"),
+        optional_consumes_when=(("rare_candidates", "rare_5b_on"), ("glyph_candidate", "cand_3c_on"), ("align_ref", "open_set_ref_on")),
         produces=("context_decision",),
         params=ContextDecideParams,
         needs=("corpus",),
@@ -456,10 +468,9 @@ class ContextDecideStep(Step):
             from .align_ref import topk_src_map
             rmap = topk_src_map(ctx, page, p.rare_topk, p.read_3c)
         # guard=open_set 的格（3a 库外拒识降档）：3a 字不可信，当邻格上下文时有整理本字用整理本字、没有当未知，
-        # 不用 3a 原字（`open_set.claim` 只作诊断）。没有 open_set 格时 `os_ref` 恒空、行为不变。读 align_ref 为懒读、
-        # 不进 consumes（只在本页有 open_set 格时才读）
+        # 不用 3a 原字（`open_set.claim` 只作诊断）。没有 open_set 格时 `os_ref` 恒空、行为不变。`open_set_ref` 开着才读 align_ref（进 consumes）
         os_ref: dict[str, str] = {}
-        if open_set_claims(match):
+        if p.open_set_ref and open_set_claims(match):
             from .decide import ref_view
             for _i, _v in ref_view(_opt(ctx, "align_ref", page)).items():
                 _c = _v.get("ref")

@@ -114,3 +114,18 @@ def test_real_variant_table_pass():
     assert open_set_pass([a], {"1": "㫖"}) == 1 and not a.admit
     b = _rec("2", channel="coord_fallback", char="几")
     assert open_set_pass([b], {"2": "凡"}) == 0 and b.admit
+
+
+def test_variant_table_unreadable_is_fail_closed(monkeypatch):
+    import open_guji_cv.variants as V
+    monkeypatch.setattr(V, "are_variants", lambda a, b: (_ for _ in ()).throw(OSError("no table")))
+    r = _rec("1", channel="match_ref", char="几")
+    assert open_set_pass([r], {"1": "凡"}) == 1 and not r.admit
+
+
+def test_context_decide_open_set_ref_param():
+    from open_guji_cv.steps.context_decide import ContextDecideParams
+    p = ContextDecideParams()
+    assert not p.open_set_ref and "open_set_ref" not in p.model_dump()
+    q = ContextDecideParams(open_set_ref=True)
+    assert q.open_set_ref_on and q.model_dump()["open_set_ref"] is True
