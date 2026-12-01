@@ -117,3 +117,37 @@ def test_sanity_refuses_degenerate():
     fs = L.features(same)
     with pytest.raises(ValueError, match="只有一种标签"):
         L.sanity(same, fs, L.det_loo(fs))
+
+
+def test_load_lib_refuses_empty_embeddings(tmp_path):
+    """CNN 权重没取到时 embed 静默返回 0 行：load_lib 必须报错，不写缓存，不让特征退化成缺省值。"""
+    import sqlite3
+
+    import cv2
+    import pytest
+    db = tmp_path / "glyph.db"
+    c = sqlite3.connect(db)
+    c.executescript("create table instances(instance_id text, label text, patch_png blob);"
+                    "create table exemplars(instance_id text, glyph_id text);"
+                    "create table glyphs(glyph_id text, edition_tag text);"
+                    "create table admissions(instance_id text, provenance text);")
+    png = cv2.imencode(".png", np.full((20, 20), 255, np.uint8))[1].tobytes()
+    for i in range(3):
+        c.execute("insert into instances values (?,?,?)", (f"v2:1:{i}:1:1", "一", png))
+        c.execute("insert into exemplars values (?,?)", (f"v2:1:{i}:1:1", "g"))
+    c.execute("insert into glyphs values ('g','殿本')")
+    c.commit()
+    cache = tmp_path / "emb"
+    with pytest.raises(L.EmbedUnavailable, match="嵌出 0 行"):
+        L.load_lib(db, lambda b: np.zeros((0, 256), np.float32), cache)
+    assert not list(cache.glob("*.npz")) if cache.exists() else True
+    ok = L.load_lib(db, lambda b: np.ones((len(b), 4), np.float32), cache)
+    assert len(ok) == 3 and ok.Z.shape == (3, 4) and len(list(cache.glob("*.npz"))) == 1
+    db2 = tmp_path / "empty.db"
+    c2 = sqlite3.connect(db2)
+    c2.executescript("create table instances(instance_id text, label text, patch_png blob);"
+                     "create table exemplars(instance_id text, glyph_id text);"
+                     "create table glyphs(glyph_id text, edition_tag text);"
+                     "create table admissions(instance_id text, provenance text);")
+    with pytest.raises(L.EmbedUnavailable, match="没有可用刻例"):
+        L.load_lib(db2, lambda b: np.ones((len(b), 4), np.float32))
