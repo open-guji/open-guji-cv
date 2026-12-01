@@ -107,6 +107,10 @@ def test_cut_repair_expands_to_same_params():
     assert a.model_dump() == RowSegmentParams(**CUT_REPAIR).model_dump()
     assert RowSegmentParams(cut_repair=True, cut_free_seam=0.2).cut_free_seam == 0.2
     assert "cut_repair" not in RowSegmentParams().model_dump()
+    assert RowSegmentParams().cut_free_seam == CUT_REPAIR["cut_free_seam"]              # 11-30 起缺省开
+    off = RowSegmentParams(cut_repair=False)
+    assert not off.cut_free_seam and "cut_repair" not in off.model_dump(context={"hash": True})
+    assert RowSegmentParams.model_validate(off.model_dump()).cut_free_seam == 0          # 普通 dump 留着 false，重建不落回缺省开
 
 
 def test_split_blobs_lives_in_seg():

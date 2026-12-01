@@ -21,7 +21,7 @@ import sys
 import time
 from pathlib import Path
 
-FIELDS = ("book", "page", "col", "slot", "sub", "id", "char", "admit", "kind", "nb", "out", "hl_rows", "hold", "why")
+FIELDS = ("book", "page", "col", "slot", "sub", "id", "char", "admit", "kind", "nb", "out", "hl_rows", "own_h", "hold", "why")
 
 
 def _layer(path: Path, key: str) -> dict | None:
@@ -67,6 +67,7 @@ def main(argv=None) -> int:
     ap.add_argument("--hold-nb", type=float, default=0.3, help="高置信档：nb ≥ 它（同 cut_gate.foreign_hold_nb）")
     ap.add_argument("--hold-out", type=float, default=0.0, help="高置信档：out ≥ 它（0＝不算）")
     ap.add_argument("--hold-hl", type=int, default=0, help="高置信档：hl_rows ≥ 它（0＝不算）")
+    ap.add_argument("--hold-own-h", type=float, default=0.45, help="高置信档另要 own_h ≥ 它（同 cut_gate.foreign_hold_min_own_h；0＝不看）")
     ap.add_argument("--all", action="store_true", help="每格都写（定阈值用），缺省只写过记旗阈值的")
     a = ap.parse_args(argv)
     os.environ.setdefault("GUJI_WORKSPACE", a.workspace)
@@ -109,7 +110,7 @@ def main(argv=None) -> int:
                 n_cell += 1
                 why = [k for k, ok in (("nb", r["nb"] >= a.nb_min), ("out", r["out"] >= a.out_min),
                                        ("hl", r["hl_rows"] >= a.hl_min)) if ok]
-                hold = ((a.hold_nb and r["nb"] >= a.hold_nb) or (a.hold_out and r["out"] >= a.hold_out)
+                hold = ((a.hold_nb and r["nb"] >= a.hold_nb and r["own_h"] >= a.hold_own_h) or (a.hold_out and r["out"] >= a.hold_out)
                         or (a.hold_hl and r["hl_rows"] >= a.hold_hl))
                 if not (why or a.all):
                     continue
@@ -118,7 +119,7 @@ def main(argv=None) -> int:
                 n_hold += hold
                 w.writerow({**r, "book": a.book, "page": page, "char": d.get("char") or "",
                             "admit": "" if not d else int(bool(d.get("admit"))),
-                            "nb": f"{r['nb']:.3f}", "out": f"{r['out']:.3f}", "hold": int(hold), "why": ",".join(why)})
+                            "nb": f"{r['nb']:.3f}", "out": f"{r['out']:.3f}", "own_h": f"{r['own_h']:.3f}", "hold": int(hold), "why": ",".join(why)})
     dt = time.perf_counter() - t0
     print(f"{a.book}: {n_cell} 格，旗 {n_row}（{n_row / max(1, n_cell):.2%}），高置信 {n_hold}；{dt:.0f}s", file=sys.stderr)
     return 0

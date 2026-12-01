@@ -75,6 +75,11 @@ class BenchSpec:
     #: 除 `gold` 外还要从测试集仓取的目录（相对 dataset 根），如切字小步的兄弟分片 `char-segmentation/band-ink`。
     #: manager 在干净会话里稀疏克隆测试集仓时一并检出；bench 从 `ctx.res["dataset"]` 下读。
     gold_extra: tuple[str, ...] = ()
+    #: 可信门（CV0 2026-11-30，见 `trust_check`）：缺样本率上限，超了判 failed（缺页、缺产物不许当通过）。
+    #: 缺样本率取 `metrics["missing_rate"]`，没有就按 `metrics["missing"] / n` 算。None＝不查。
+    max_missing: float | None = 0.05
+    #: 主指标可以合法地没数时写理由（如检出率在金标里没有坏样本时无定义）；空＝主指标没出数判 failed。
+    primary_none_ok: str = ""
 
     def __post_init__(self):
         bad = set(self.needs) - set(NEEDS)
@@ -116,6 +121,39 @@ class BenchCtx:
     params: dict | None = None              # 运行覆盖（只给 run 模式）
     args: dict[str, str] = field(default_factory=dict)
     env: dict[str, Any] = field(default_factory=dict)   # 资源版本、cv／manager 版本，原样进结果
+
+    def real_kv(self, step: str, vol: str | None = None) -> dict:
+        """这册书在生产里这个 Step **显式写出来的参数**（可序列化、去掉字形库路径等资源键）：传给子进程脚本用，
+        脚本里 `Params(**kv, 资源…)`。合并同 `real_params`（实现 `eval/book_cfg.py`）。没有册配置时只剩本次 `--params` 那一层。"""
+        from .book_cfg import ctx_kv
+        return ctx_kv(self, step, vol=vol)[0]
+
+    def config_src(self, vol: str | None = None) -> str:
+        """`real_kv`／`real_params` 读的是哪儿：`book:<书>/<册>`，没有册配置是 `step-default`。bench 把它记进结果。"""
+        from .book_cfg import ctx_kv
+        return ctx_kv(self, "page_survey", vol=vol)[1]
+
+    def real_params(self, step: str, vol: str | None = None):
+        """这册书在生产里这个 Step 实际用的参数对象（CV0 2026-11-30 原则「bench 一律按书的真实配置跑，不写死」）。
+
+        层同生产 `core.pipeline.resolve_params`：Step 默认 < 管线 yaml < 套书缺省 < 册配置（含基础配置、运行覆盖）
+        < 本次 `--params`。册配置从 `res["data"]`／`res["ws"]` 的 `books/` 读；`vol` 缺省取 `--arg cfg_vol`、这次跑的第一册、
+        再不行取 `books/` 里排第一的册。直接调内部函数（不经 `guji-cv pipeline`）的 bench 必须从这里（或 `real_kv`）取参数，
+        不许自己写死缺省值（v0.10.9 护栏 read-3a-e2e 写死 knn_k=10、per_char=0，生产是 15／3，殿本 novel 误放误报变坏）。
+        配置里点名的模型文件不在本机时抛带模型名的错（先 `guji model fetch`，或用 `real_kv` 读出名字再取）。"""
+        from ..core.step import STEPS
+        from .book_cfg import ctx_kv
+        kv, src = ctx_kv(self, step, vol=vol)
+        if src == "step-default" and not _books_dir(self.res):
+            raise ValueError("real_params 要册配置（res 里 data／ws 下没有 books/）；散跑想按 Step 默认用 real_kv")
+        cls = STEPS[step].spec.params
+        try:
+            return cls(**kv)
+        except FileNotFoundError as e:
+            names = [str(v.get("path") if isinstance(v, dict) else v) for k, v in kv.items()
+                     if "model" in k and v and not isinstance(v, (bool, int, float))]
+            raise FileNotFoundError(f"{step} 的书配置（{src}）点名的模型不在本机：{names or kv}（{e}）；"
+                                    "先 guji model fetch，或用 ctx.real_kv 读出模型名再取") from e
 
     def vol_of_gold(self, name) -> str | None:
         """金标里的册名 → `self.vols` 里同一册的写法；不是点名的册返回 None。
@@ -208,12 +246,15 @@ class BenchResult:
     against: dict | None = None
     env: dict = field(default_factory=dict)
     seconds: float = 0.0
+    #: 可信门结果（`trust_check`）：{"ok": bool, "missing_rate": …, "max_missing": …, "why": [...]}
+    trust: dict = field(default_factory=dict)
 
     def to_json(self) -> dict:
         return {"bench": self.bench, "schema": SCHEMA, "book": self.book, "vols": self.vols, "n": self.n,
                 "primary": {"name": self.primary, "value": self.metrics.get(self.primary)},
                 "metrics": self.metrics, "guards": self.guards, "status": self.status, "reason": self.reason,
-                "against": self.against, "env": self.env, "seconds": round(self.seconds, 1)}
+                "against": self.against, "env": self.env, "seconds": round(self.seconds, 1),
+                **({"trust": self.trust} if self.trust else {})}
 
 
 def skipped(spec: BenchSpec, ctx: BenchCtx, reason: str, status: str = "skipped") -> BenchResult:
@@ -289,9 +330,57 @@ def apply_dataset_guards(r: BenchResult, ctx: BenchCtx) -> BenchResult:
     return r
 
 
+def missing_rate(r: BenchResult) -> float | None:
+    """缺样本率：bench 报了 `missing_rate` 就用它；否则 `missing`（整数）/ n；都没有返回 None。"""
+    m = r.metrics
+    v = m.get("missing_rate")
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    k = m.get("missing")
+    if isinstance(k, int) and not isinstance(k, bool) and k > 0:
+        return 1.0 if not r.n else round(k / r.n, 4)
+    if isinstance(k, int) and k == 0:
+        return 0.0
+    return None
+
+
+def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
+    """可信门（CV0 2026-11-30，v0.10.9 护栏暴露：汉书 iou90 0.0 因 246 格全缺仍判 ok、缺页直接崩）。
+    只看有结论的结果（ok／regressed），三条任一不过 → failed（护栏按不过算），原因进 `reason`、明细进 `trust`：
+    1. 主指标没出数（None），且登记表没写 `primary_none_ok`；
+    2. 一个样本都没有（n＝0）且主指标没数；
+    3. 缺样本率 > `max_missing`（缺页、缺产物、金标对不上产物）。"""
+    if r.status not in ("ok", "regressed"):
+        return r
+    bad = []
+    pv = r.metrics.get(spec.primary)
+    if pv is None and not spec.primary_none_ok:
+        bad.append(f"主指标 {spec.primary} 没出数")
+    if not r.n and pv is None:
+        bad.append("0 个样本")
+    mr = missing_rate(r)
+    if mr is not None:
+        r.metrics.setdefault("missing_rate", mr)
+        if spec.max_missing is not None and mr > spec.max_missing:
+            bad.append(f"缺样本率 {mr:.2%} > {spec.max_missing:.0%}")
+    r.trust = {"ok": not bad, "missing_rate": mr, "max_missing": spec.max_missing, "why": bad}
+    if bad:
+        was = f"（原 {r.status}{'：' + r.reason if r.reason else ''}）" if (r.status != "ok" or r.reason) else ""
+        r.reason = "不可信：" + "；".join(bad) + was
+        r.status = "failed"
+    return r
+
+
 def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> BenchResult:
     """跑一次：run → score → 对照 → 护栏。缺资源由调用方先判（manager），这里只兜异常不兜假通过。"""
     t0 = time.time()
+    from .testset import preflight
+    # 共用测试页集：页单与 pages.yaml 不符、冻结包缺页、页图 sha 不符 → failed（不走缺样本率容忍）
+    why = preflight(ctx.res.get("gold"), ctx.res.get("dataset"), ctx.res.get("frozen"))
+    if why:
+        r = skipped(spec, ctx, why, status="failed")
+        r.seconds = time.time() - t0
+        return r
     pred = spec.run(ctx)
     r = spec.score(ctx, pred)
     r.env = {**ctx.env, **r.env}
@@ -304,6 +393,7 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
         r._flips = cmp                                   # report.md 用
     apply_guards(spec, r)                                # 对照算完再判，flip_worse 护栏才有值
     apply_dataset_guards(r, ctx)                         # dataset guards/*.yaml 里登记的按书护栏
+    trust_check(spec, r)                                 # 可信门：主指标没数、0 样本、缺样本过多 → failed
     r.seconds = time.time() - t0
     return r
 

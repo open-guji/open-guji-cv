@@ -34,10 +34,38 @@ class CellForeign(BaseModel):
     """框内墨里版框／界行／污渍的比例。"""
     hl_rows: int
     """框上下沿里横线穿框的连续行数。"""
+    own_h: float | None = None
+    """扣掉外来墨后本字墨的行跨度÷框高（CV0 11-30）；「一二三」这类扁字的框被撑高、罩进邻字末笔时很小。旧产物没有。"""
     hits: list[str] = Field(default_factory=list)
     """过了阈值的旗名（cell_foreign_ink／cell_frame_ink／cell_frame_line）。"""
     hold: bool = False
     """高置信拦截（`CutGateParams.foreign_hold_nb`）：定字收尾把这格降回待审（seg_defect／bleed）。False 时不落盘。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_no_hold(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and not d.get("hold"):
+            d.pop("hold", None)
+        return d
+
+
+class CellQuality(BaseModel):
+    """cut_gate 字框质量模型（`gates/cell_quality.py`）四个分里最大的 ≥ 0.3 的一格。"""
+    slot: int
+    sub: str | None = None
+    char_id: str | None = None
+    bbox_page: list[float] | None = None
+    """该字紧框（raw_page_px@top-right）。"""
+    foreign: float
+    """越框带进的墨（邻字、版框线、界行）。"""
+    trunc: float
+    """本字笔画被框切在外面。"""
+    merge: float
+    """整块吞了邻字，或两字并在一格。"""
+    split: float
+    """只是半个字。"""
+    hold: bool = False
+    """过了拦截档（`CutGateParams.quality_hold_*`）；同时记进 `cells_foreign` 的 `hold`。False 时不落盘。"""
 
     @model_serializer(mode="wrap")
     def _drop_no_hold(self, handler):
@@ -74,11 +102,26 @@ class RowSegmentGateColumn(BaseModel):
     cells_foreign: list[CellForeign] = Field(default_factory=list)
     """cut_gate 字框外来墨：过了任一阈值的格（按格读，别解析 `flags` 文字）。空时不落盘，产物与加字段前相同。"""
 
+    cells_quality: list[CellQuality] = Field(default_factory=list)
+    """cut_gate 字框质量模型：最大分 ≥ 0.3 的格。开关关着（缺省）或没有这样的格时不落盘。"""
+    quality_sum: float | None = None
+    """本列 `cells_quality` 各格最大分之和；没算（开关关着）为 None、不落盘。"""
+    col_score: float | None = None
+    """cut_gate 列级判官估的「本列切对」的概率（0–1，按组校准；只用第二步内的特征）。影子键：下游先只读不用。
+    没算（字框质量模型关着、或没有这组的系数表、或本列没有字）为 None、不落盘。"""
+
     @model_serializer(mode="wrap")
     def _drop_empty_foreign(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and not d.get("cells_foreign"):
-            d.pop("cells_foreign", None)
+        if isinstance(d, dict):
+            if not d.get("cells_foreign"):
+                d.pop("cells_foreign", None)
+            if not d.get("cells_quality"):
+                d.pop("cells_quality", None)
+            if d.get("quality_sum") is None:
+                d.pop("quality_sum", None)
+            if d.get("col_score") is None:
+                d.pop("col_score", None)
         return d
 
 

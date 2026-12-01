@@ -117,7 +117,7 @@ def test_manual_ink_fit_foreign_drops_neighbour_tail_inside_box():
     _, p4, _, _ = _manual_fit_crop(img2, (0, 0, 80, 80), 0.0)
     assert (p3 == p4).all()
     assert "manual_ink_fit_foreign" not in CellShrinkParams(manual_ink_fit_foreign=True).model_dump(mode="json")
-    assert "manual_ink_fit_foreign" not in CellShrinkParams(manual_ink_fit=True).model_dump(mode="json")
+    assert "manual_ink_fit_foreign" not in CellShrinkParams(manual_ink_fit=True, manual_ink_fit_foreign=False).model_dump(mode="json", context={"hash": True})
     assert CellShrinkParams(manual_ink_fit=True, manual_ink_fit_foreign=True).model_dump(mode="json")["manual_ink_fit_foreign"] is True
 
 

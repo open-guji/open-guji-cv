@@ -13,7 +13,7 @@ P0 的已知简化：Step3 已拆好的夹注 a/b 半格在这里合成一个满
 from __future__ import annotations
 
 import numpy as np
-from pydantic import BaseModel, model_serializer
+from pydantic import Field, field_validator, BaseModel, model_serializer
 
 from ..core.spec import StepSpec, alt_cell_key, cell_key, column_key, parse_key, split_alt_key
 from ..core.step import RunContext, Step, register_step
@@ -386,7 +386,7 @@ class CellShrinkParams(BaseModel):
     `grow`）。缺省关＝旧行为。开（全唐文嘉慶本）：版框粗到 20 行，只有中间几行跨度满宽，毛边当「线外有墨」，
     第 1 列、列首、列尾格的字块整条带着框线，库首选认歪（功→可、明→所；Sheldon 11-03 标 9 格）。"""
 
-    long_rule_outer_only: bool = False
+    long_rule_outer_only: bool = True
     """剥界行／版框竖线（extractor.strip_long_rule）只认贴着图块外沿 LONG_RULE_OUTER 宽以内的一段。缺省关＝旧行为。
     开（全唐文）：单字成列（「制」「敕」）时字缘就是这个字自己，刂 落在字缘外、列首又是列尾，长竖钩连到格底，
     被当拐角框线整条抹掉（009:33:7:5、009:40:4:5，台账 R038）。"""
@@ -440,16 +440,16 @@ class CellShrinkParams(BaseModel):
     落在线中间，上半截贴着字脚留下（vol95 p108「前」、p202「著」，vol88 p171、p118）。字脚只占线的一小段；字底一横压线时连着的墨超过补抹上限，一行不补。
     缺省关＝旧行为。"""
 
-    tail_one_abs: bool = False
+    tail_one_abs: bool = True
     """列端渣格闸的孤「一」逃生口加一道不看格高的绝对量判据（extractor `is_end_cell_junk(one_abs=True)`，
     见 `TAIL_ONE_ABS_*`）。缺省关＝旧行为。开（全唐文嘉慶本）：列端格高 205–240px，列尾、列首的「一」只高
     25–32px，过不了按格高算的两道逃生口，被当框渣记空，整列少一字（切分线，2026-11-05）。"""
 
-    ink_blob_empty: bool = False
+    ink_blob_empty: bool = True
     """一整团实心墨（墨点、污渍）的格记空，旗 `ink_blob`（extractor `is_ink_blob`，见 `INK_BLOB_*`）。缺省关＝旧行为。
     开（全唐文 S6）：011:68:1:14 是夹在空格里的一团墨，列端渣格闸够不着，被当字（2026-11-05）。"""
 
-    end_dash_row: bool = False
+    end_dash_row: bool = True
     """列首／列尾格端区里成排的虚线短划（写本内框细线印成一串短划、整页拟不出内线的页）整排抹白
     （extractor `strip_dash_row`）。缺省关＝旧行为。开（史記）：短划两三段连成一截过不了框渣剥离的面积闸、或字的勾
     越过虚线往下伸，短划整排留下，紧框横着拉宽去圈它（cut-frame 42:43:5「宗」、42:27:5「事」；CV2 11-27）。"""
@@ -475,17 +475,17 @@ class CellShrinkParams(BaseModel):
     开（殿本）：从字那一端往外找内框线，字脚被 2a 削框连带削掉的补回（「儲」「幾」「尾」「書」）、字与线之间有空行而外扩框压过线的
     收到空行（「傳」「瑢」）、列窗外字头的点补进框（「主」）；改了的格旗 `end_refit:<feet|clip|head>`、字块换成原图上裁的那块。
     找不到线或没什么要改的格不动（cut-frame 0.4.1 殿本 25 格只动人判坏的 7 格，脉经 36 格不动）。"""
-    ink_trim: InkTrimParams | None = None
+    ink_trim: InkTrimParams | None = Field(default_factory=InkTrimParams)
     """按字形条件浅修字框（CV2 2026-11-30，shrink-ink 新金标）：框边孤立小墨点（`speck_px`，不细长、不是字头居中的點）不算字，
     墨点那一截空白收掉；原图上最外一条没墨的边才往里收（收到离墨 `keep_px`、最多 `max_px`），笔画贴边的边不动。
     缺省框贴着墨（keep_px 0，Sheldon 11-29 定不留 2px 边）。只改 `bbox_page`／宽高，字块不动（仍留 TIGHT_MARGIN）。
-    缺省 None＝关，不进 dump。判据见 `InkTrimParams`、`ink_trim_box`。"""
+    2026-11-30 起缺省开（CV2 切字开关盘点，六书按版式 A/B）；书层写 `ink_trim: false` 关（全唐文；**不能写 null**：册配置 params 里的 null 是「删键、回落缺省」，会落回缺省开），关时不进参数哈希。判据见 `InkTrimParams`、`ink_trim_box`。"""
     speck_clean: SpeckCleanParams | None = None
     """字格背景污点去噪（CV2 2026-11-30）：出字块前把与字身不连通、离字身够远的小墨点（纸面污点、大印印泥碎点）抹白，
     只改 `char_patch`（3a 读的图），格框、`bbox_page`、`ink_ratio` 都不动。判据见 `SpeckCleanParams`、`speck_clean_mask`。
     走 `_extract_column`（逐列抽字与 `render` 再生两条路一致）；骑线字、列端重收、职名列、试切候选字块不擦。
     缺省 None＝关，不进 dump；按书开。"""
-    manual_ink_fit_foreign: bool = False
+    manual_ink_fit_foreign: bool = True
     """`manual_ink_fit` 开着时再把**框内的邻字残笔**抹白（`_manual_fit_crop(drop_foreign=True)`）：框外扩 0.3 倍框高宽的窗口里，
     一块连通墨在框内的不到三成（`_FOREIGN_IN_MAX`），就算邻字的笔画，它落在框内的那截抹白、不撑墨框（框内墨被抹得只剩不到两成时整格不抹）。
     缺省关＝旧行为（只抹框外，框内的邻字残笔留在图块里）。开（脉经，CV2 2026-11-29）：钉子切缝贴着邻字，
@@ -498,21 +498,33 @@ class CellShrinkParams(BaseModel):
     `ink_speck`（墨点：墨量 < speck_ink×参考字宽²且宽高比 < speck_aspect，扁的「一」不中）。参考字宽 `char_w`（px）不写就取本页正文字框宽中位数。
     只打旗、不改框与字块。缺省 None＝关，不进 dump。判据与阈值见 `InkMarkParams`、`ink_mark_flags`。"""
 
+    @field_validator("ink_trim", mode="before")
+    @classmethod
+    def _ink_trim_false_is_off(cls, v):
+        """书层写 `ink_trim: false` 关（2026-11-30 起缺省开）。"""
+        return None if v is False else v
+
     @model_serializer(mode="wrap")
-    def _drop_off_switches(self, handler):
-        """缺省关的开关不进 dump：没开的书 `params_hash` 与加字段之前逐位相同。"""
+    def _drop_off_switches(self, handler, info):
+        """缺省关的开关不进 dump：没开的书 `params_hash` 与加字段之前逐位相同。
+        `DEFAULT_ON` 里 2026-11-30 改缺省开的几项：关着时只在算指纹时去键（书层写关＝与改缺省前逐位相同）；
+        普通 dump 留着关的值，重建参数时才不会落回缺省开。"""
         d = handler(self)
+        hashing = bool((info.context or {}).get("hash"))
         if isinstance(d, dict) and self.ink_marks is None:
             d.pop("ink_marks", None)
         if isinstance(d, dict) and self.ink_trim is None:
-            d.pop("ink_trim", None)
+            if hashing:
+                d.pop("ink_trim", None)
+            else:
+                d["ink_trim"] = False          # 普通 dump 写 false 不写 null：null 叠配置时是删键、会落回缺省开
         if isinstance(d, dict) and self.speck_clean is None:
             d.pop("speck_clean", None)
         if isinstance(d, dict) and not self.frame_line_max_off:
             d.pop("frame_line_max_off", None)
         if isinstance(d, dict) and not self.frame_line_grow:
             d.pop("frame_line_grow", None)
-        if isinstance(d, dict) and not self.long_rule_outer_only:
+        if isinstance(d, dict) and not self.long_rule_outer_only and hashing:
             d.pop("long_rule_outer_only", None)
         if isinstance(d, dict) and not self.jiazhu_end_halves:
             d.pop("jiazhu_end_halves", None)
@@ -534,17 +546,17 @@ class CellShrinkParams(BaseModel):
             d.pop("inner_frame_fit2", None)
         if isinstance(d, dict) and not self.inner_frame_snap:
             d.pop("inner_frame_snap", None)
-        if isinstance(d, dict) and not self.tail_one_abs:
+        if isinstance(d, dict) and not self.tail_one_abs and hashing:
             d.pop("tail_one_abs", None)
-        if isinstance(d, dict) and not self.ink_blob_empty:
+        if isinstance(d, dict) and not self.ink_blob_empty and hashing:
             d.pop("ink_blob_empty", None)
         if isinstance(d, dict) and not self.inner_frame_keep_cross:
             d.pop("inner_frame_keep_cross", None)
         if isinstance(d, dict) and not self.manual_ink_fit:
             d.pop("manual_ink_fit", None)
-        if isinstance(d, dict) and not (self.manual_ink_fit and self.manual_ink_fit_foreign):
-            d.pop("manual_ink_fit_foreign", None)
-        if isinstance(d, dict) and not self.end_dash_row:
+        if isinstance(d, dict) and (not self.manual_ink_fit or (not self.manual_ink_fit_foreign and hashing)):
+            d.pop("manual_ink_fit_foreign", None)   # 只在 manual_ink_fit 开着时起作用
+        if isinstance(d, dict) and not self.end_dash_row and hashing:
             d.pop("end_dash_row", None)
         if isinstance(d, dict) and not self.frame_band_dense:
             d.pop("frame_band_dense", None)

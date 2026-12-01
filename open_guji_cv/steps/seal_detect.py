@@ -89,6 +89,12 @@ SCALE_TOL = 0.15
 #: 版框上边往下一条（高 GRID）的墨点密度（每 GRID² 个数）≥ 这个数才是大印。殿本 vol04–99 新图源普查：真大印 19.7–124
 #: （最淡的是 vol75 p1、vol74 p1 卷首印 19.7、24.3），正文页误判的 0–13.9（vol29 p158 顶格抬头字）
 TOP_BAND = 16.0
+#: 大印（source=frame）的密度块形状：真大印是紧贴页顶的方块（殿本 8 页、汉书 3 页：块顶＝0，高宽比 0.93–1.09）。
+#: 全唐文／脈經的误报块要么不在页顶（块顶 600–1950）、要么是半页到整页的长块（高宽比 0.56–1.51），
+#: 版框方块又大到盖住大半页（边长 2.3–3.2k px）。块顶 > BIG_TOP_MAX 或高宽比出 [BIG_AR_LO, BIG_AR_HI] 的不当大印（CV1 2026-12-01，19 页人核金标原图量）
+BIG_TOP_MAX = 150
+BIG_AR_LO = 0.8
+BIG_AR_HI = 1.25
 
 
 class SealDetectParams(BaseModel):
@@ -108,6 +114,12 @@ class SealDetectParams(BaseModel):
     的「乾隆御覽之寶」），分数 ≥ `BIG_MIN_SCORE` 且笔画覆盖 ≥ `BIG_MIN_COVER` 记一方 `stain`（不带 template，下游据此分大小印），
     取代同页的密度大印与重叠的小印；旧路径已按殿本小印模板认出同一方 crisp 的页不动。关着时所有书逐字节同旧版。
     缺省开不进参数 dump：没写键、写 false 的书指纹与缺省关时相同（不判过期；证据见 `code_equiv` 登记），书层／组层显式写 true 的书照常进指纹。"""
+    stain_fit: bool = True
+    """大印外框贴真污迹（缺省开，2026-11-30，CV1，CV0 定汉书 01:38；书层写 `stain_fit: false` 关）：大印本来取版框右上角起、边长＝版框宽的正方形（殿本约定）；
+    写本卷首污迹比版框正方形小一圈（汉书 3 页人核框：左缘少约 105px、右缘少约 60–75px、底边少约 100–165px），多出来的边会
+    压到印外的正文字格。开着时，框内中等墨点（`ink_dots`）横纵坐标各取 1%–99% 分位作外框；汉书 hs06:2、hs02:2、hs01:38
+    三页对人核框 IoU 0.97–0.98（正方形 0.80–0.83）。只改 `source="frame"` 的大印框，模板检出的框不动；点太少（< `FIT_MIN_DOTS`）
+    就保留正方形。**殿本约定就是版框正方形（Sheldon 10-22），开着殿本大印页的框会变（本机 8 页 frame 大印框对人核框 IoU 0.89–1.0 → 0.89–0.97，多数略降），殿本书层须写 `stain_fit: false`**。缺省开不进参数 dump，写法同 `unified`：没写键、写 false 的书指纹不变，显式写 true 的才进。"""
     big_seal: bool = False
     """**已退役**（原书级开关，并入 `unified`）：旧键 `big_seal: true` 当 `unified: true` 的别名（组配置 wenyuange@4 还钉着），
     与 `unified` 同写且矛盾报错；不进参数 dump。其余四个 `big_seal_*` 键读了不用。"""
@@ -140,6 +152,9 @@ class SealDetectParams(BaseModel):
                 # 显式写 true 的书（史記、汉书）进指纹。写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
                 if self.unified or (info.context or {}).get("hash"):
                     d.pop("unified", None)
+            if "stain_fit" not in self.model_fields_set or not self.stain_fit:
+                if self.stain_fit or (info.context or {}).get("hash"):
+                    d.pop("stain_fit", None)
             # `big_seal*` 五个键已退役（并入 `unified`）：读了不用，组配置 wenyuange@4 还写着，不能让它报错；不进参数 dump
             for k in ("big_seal", "big_seal_min_score", "big_seal_min_cover", "big_seal_width", "big_seal_top"):
                 d.pop(k, None)
@@ -310,6 +325,23 @@ def top_band_density(dots: np.ndarray, square, width: int) -> float:
     return n * GRID / (xl - xr)
 
 
+FIT_Q = 1.0            # `stain_fit`：墨点坐标取的分位（百分）
+FIT_MIN_DOTS = 200     # `stain_fit`：版框正方形里至少这么多墨点才贴，否则保留正方形
+
+
+def fit_stain(dots: np.ndarray, square: tuple[float, float, float, float], W: int):
+    """贴真污迹：版框正方形（右上原点）里的中等墨点，横纵各取 `FIT_Q`%–(100−`FIT_Q`)% 分位当外框（规范空间）。
+    点太少、或贴出来比正方形还大时返回 None（保留正方形）。"""
+    x0, y0, x1, y1 = square
+    xl, xr = W - x1, W - x0                       # 规范空间 → 左上原点
+    sel = dots[(dots[:, 0] >= xl) & (dots[:, 0] <= xr) & (dots[:, 1] >= y0) & (dots[:, 1] <= y1)]
+    if len(sel) < FIT_MIN_DOTS:
+        return None
+    lo_x, hi_x = np.percentile(sel[:, 0], [FIT_Q, 100 - FIT_Q])
+    lo_y, hi_y = np.percentile(sel[:, 1], [FIT_Q, 100 - FIT_Q])
+    return (float(W - hi_x), float(lo_y), float(W - lo_x), float(hi_y))
+
+
 def stain_square(borders) -> tuple[float, float, float, float] | None:
     """大印外框（右上原点）：版框右上角起、边长＝版框宽的正方形。量在上框处；读不到上框或竖线返回 None。"""
     if borders is None or borders.top is None or len(borders.verticals) < 2:
@@ -394,9 +426,11 @@ def detect_seals(gray: np.ndarray, p: SealDetectParams, borders=None) -> list[Se
         out += [Seal(kind="stain", bbox=bbox_tl_to_tr(b, W), score=s, source="density") for b, s in stains]
     else:
         fw = square[2] - square[0]
-        big = [s for b, s in stains if b[2] - b[0] >= BIG_FRAC * fw]
+        big = [s for b, s in stains if b[2] - b[0] >= BIG_FRAC * fw and b[1] <= BIG_TOP_MAX
+               and BIG_AR_LO <= (b[3] - b[1]) / (b[2] - b[0]) <= BIG_AR_HI]
         if big and top_band_density(dots, square, W) >= TOP_BAND:   # 一页只有一方大印，位置按版框定、紧贴上边
-            out.append(Seal(kind="stain", bbox=square, score=max(big), source="frame"))
+            fit = fit_stain(dots, square, W) if p.stain_fit else None
+            out.append(Seal(kind="stain", bbox=fit or square, score=max(big), source="frame"))
         bottom = getattr(getattr(borders, "bottom", None), "y_at_right", None)
         frame = (square[0], square[1], square[2], float(bottom) if bottom is not None else float(gray.shape[0]))
         if not crisp:

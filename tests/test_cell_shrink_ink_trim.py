@@ -43,7 +43,14 @@ def test_speck_off_and_small_char_kept():
 
 
 def test_off_by_default_not_in_dump():
-    assert "ink_trim" not in CellShrinkParams().model_dump()
+    assert "ink_trim" not in CellShrinkParams(ink_trim=None).model_dump(context={"hash": True})   # 书层 null 关＝改缺省前指纹
+    assert CellShrinkParams().ink_trim == InkTrimParams()                                 # 11-30 起缺省开
+    off = CellShrinkParams(ink_trim=False)                                              # 书层写 false 关
+    assert off.ink_trim is None and "ink_trim" not in off.model_dump(context={"hash": True})
+    assert CellShrinkParams.model_validate(off.model_dump(mode="json")).ink_trim is None    # 普通 dump 写 false，重建仍关
+    from open_guji_cv.core.book_config import merge
+    lay = merge({"params": {"cell_shrink": {}}}, {"params": {"cell_shrink": {"ink_trim": False}}})
+    assert CellShrinkParams(**lay["params"]["cell_shrink"]).ink_trim is None
     assert CellShrinkParams(ink_trim=InkTrimParams()).model_dump()["ink_trim"]["keep_px"] == 0
 
 

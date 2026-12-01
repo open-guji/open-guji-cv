@@ -157,3 +157,91 @@ def test_cost_per_book():
     assert _spec().cost_of("x") == "light"
     with pytest.raises(ValueError):
         _spec(cost={"qtw": "slow"})
+
+
+def _spec_m(metrics, primary="acc", n=None, **kw):
+    def score(ctx, pred):
+        return B.BenchResult("t", ctx.book, ctx.vols, dict(metrics), primary, n=n if n is not None else 10)
+    return _spec(score=score, primary=primary, **kw)
+
+
+def test_trust_check_primary_none_fails(tmp_path):
+    r = B.execute(_spec_m({"acc": None}), _ctx(tmp_path, []))
+    assert r.status == "failed" and "主指标 acc 没出数" in r.reason and r.trust["ok"] is False
+    r = B.execute(_spec_m({"acc": None}, primary_none_ok="无坏样本时无定义"), _ctx(tmp_path, []))
+    assert r.status == "ok" and r.trust["ok"]
+
+
+def test_trust_check_zero_samples(tmp_path):
+    r = B.execute(_spec_m({"acc": None}, n=0, primary_none_ok="x"), _ctx(tmp_path, []))
+    assert r.status == "failed" and "0 个样本" in r.reason
+    r = B.execute(_spec_m({"acc": 619}, n=0), _ctx(tmp_path, []))   # 有数没报 n 的不算
+    assert r.status == "ok"
+
+
+def test_trust_check_missing_rate(tmp_path):
+    # 汉书 cut-2e-frame：246 格全缺，iou90 0.0 不许当 ok
+    r = B.execute(_spec_m({"acc": 0.0, "missing": 246}, n=246), _ctx(tmp_path, []))
+    assert r.status == "failed" and "缺样本率 100.00%" in r.reason and r.metrics["missing_rate"] == 1.0
+    r = B.execute(_spec_m({"acc": 0.9, "missing": 2}, n=150), _ctx(tmp_path, []))
+    assert r.status == "ok" and r.metrics["missing_rate"] == round(2 / 150, 4)
+    r = B.execute(_spec_m({"acc": 0.9, "missing_rate": 0.3}), _ctx(tmp_path, []))
+    assert r.status == "failed"
+    r = B.execute(_spec_m({"acc": 0.9, "missing_rate": 0.3}, max_missing=None), _ctx(tmp_path, []))
+    assert r.status == "ok"
+    assert r.to_json()["trust"]["max_missing"] is None
+
+
+def test_trust_check_keeps_regressed_reason(tmp_path):
+    s = _spec_m({"acc": 0.5, "bad": 3, "missing": 9}, n=10, guards=(B.Guard("bad", "max", 0),))
+    r = B.execute(s, _ctx(tmp_path, []))
+    assert r.status == "failed" and "原 regressed" in r.reason
+
+
+def test_real_params_reads_book_config(tmp_path):
+    """bench 按书真实配置取参数（不写死）：册配置 params 盖 Step 默认，--params 再盖册配置。"""
+    books = tmp_path / "data" / "books"
+    books.mkdir(parents=True)
+    (books / "01.yaml").write_text("id: '01'\nraw_dir: raw\nparams:\n  glyph_match:\n    knn_k: 7\n", encoding="utf-8")
+    ctx = B.BenchCtx("bk", ["01"], tmp_path / "w", {"data": str(tmp_path / "data")})
+    p = ctx.real_params("glyph_match")
+    assert p.knn_k == 7 and p.knn_per_char == type(p)().knn_per_char
+    ctx.params = {"glyph_match": {"knn_per_char": 1}}
+    p = ctx.real_params("glyph_match", "01")
+    assert (p.knn_k, p.knn_per_char) == (7, 1)
+
+
+def test_real_kv_equals_resolve_params(tmp_path):
+    """`eval/book_cfg` 的合并（不建对象）与生产 `resolve_params` 相等：同一份册配置＋运行覆盖，各 Step 建出的参数对象一样。"""
+    import open_guji_cv.steps  # noqa: F401
+    from open_guji_cv.core.book import load_book
+    from open_guji_cv.core.pipeline import pipeline_for, resolve_params
+    from open_guji_cv.core.step import STEPS
+    books = tmp_path / "data" / "books"
+    books.mkdir(parents=True)
+    (books / "01.yaml").write_text(
+        "id: '01'\nraw_dir: raw\nnorm_stroke: 3\nparams:\n  glyph_match:\n    knn_k: 7\n    consensus_margin: null\n"
+        "  cell_traits: {enabled: true, residue_touch: true}\n  column_warp: {tight_rule_band: true}\n", encoding="utf-8")
+    ov = {"glyph_match": {"knn_per_char": 1}, "cell_shrink": {"speck_clean": {}}, "near_knn_pick": "vote"}   # 末项是 bench 自己的平铺旋钮
+    ctx = B.BenchCtx("bk", [], tmp_path / "w", {"data": str(tmp_path / "data")}, params=ov)
+    book = load_book("01", books)
+    want = resolve_params(pipeline_for(book), book, {k: v for k, v in ov.items() if k in STEPS})
+    for sid in ("glyph_match", "cell_traits", "cell_shrink", "column_band", "column_warp", "row_segment"):
+        exp = want.get(sid) or STEPS[sid].spec.params()
+        if sid == "glyph_match":                      # 册级 norm_stroke 并进参数（同 run_page）
+            exp = exp.model_copy(update={"norm_stroke": 3})
+        assert ctx.real_params(sid) == exp, sid
+        assert STEPS[sid].spec.params(**ctx.real_kv(sid)) == exp, sid
+    assert ctx.config_src() == "book:bk/01"           # vols 为空：取 books/ 里第一册
+    assert "db_path" not in ctx.real_kv("glyph_match")
+
+
+def test_real_params_missing_model_names_it(tmp_path):
+    books = tmp_path / "data" / "books"
+    books.mkdir(parents=True)
+    (books / "01.yaml").write_text("id: '01'\nraw_dir: raw\nparams:\n  glyph_match:\n    sim_model: {path: models/nope/model.pt}\n",
+                                   encoding="utf-8")
+    ctx = B.BenchCtx("bk", ["01"], tmp_path / "w", {"data": str(tmp_path / "data")})
+    assert ctx.real_kv("glyph_match")["sim_model"]["path"] == "models/nope/model.pt"      # 读名字不要文件在
+    with pytest.raises(FileNotFoundError, match="models/nope/model.pt"):
+        ctx.real_params("glyph_match")

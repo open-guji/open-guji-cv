@@ -642,15 +642,51 @@ def _resolve_data_path(v: str) -> str:
     return str((workspace_root() or REPO_ROOT) / q)
 
 
+def _check_near_p_groups(p, ctx) -> None:
+    """`group_flow_near_p` 配的组 id 必须是 3b `glyph_near.groups` 里配了的组 id（产物 `near[组]` 的键就是它）：对不上就报错，
+    不静默取空（CV0 11-30 要求）。例：殿本 3b 组叫 gong、字组流程组叫 guan，开 near_p 要把 3b 组改名 guan。
+    取不到 glyph_near 的参数（测试替身、没这一步）不检查。"""
+    pf = getattr(ctx, "params_for", None)
+    if pf is None:
+        return
+    try:
+        from ..core.step import STEPS
+        gn = pf(STEPS["glyph_near"])
+    except Exception:                      # noqa: BLE001 —— 取不到参数就不检
+        return
+    have = getattr(gn, "groups", None)
+    if not isinstance(have, dict):
+        return
+    miss = sorted(g for g in p.group_flow_near_p if g not in have)
+    if miss:
+        raise ValueError(f"group_flow_near_p 配了组 {miss}，但 glyph_near.groups 里没有这个组 id（现有：{sorted(have)}）；"
+                         f"3b 组 id 必须与字组流程组 id 一致（near_p 读产物 near[组].p）")
+
+
 def _near_p_map(p, ctx, page: int) -> dict:
-    """第三步收尾 `glyph_analyzer` 的组内校准概率：{格 id: {字: p}}（只收 p 不为 None 的候选）。没开 `group_flow_near_p` 或没产物 → 空。"""
+    """第三步收尾 `glyph_analyzer` 的组内校准概率：{格 id: {字: p}}，读 `near[组].p`（只取 `group_flow_near_p` 里配了门槛的组，只收 p 不为 None 的字）。
+
+    语义固定为「该组自己的 p」，**不读 `cands[].p`**、不按 `p_src` 前缀过滤（CV3 Q8 把 `cands[].p` 换成全格校准概率后这里不受影响；
+    影子期两者同值，产物逐字节同）。
+    注意：`near[组]` 的键是书配置 `glyph_near.groups` 里的组 id，必须与 `group_flow_near_p` 的组 id 一致（殿本现配的 3b 组叫 gong、字组流程组叫 guan，开 near_p 时要把 3b 组改名 guan，或另写别名）。没开 `group_flow_near_p` 或没产物 → 空；配的组 id 不在 `glyph_near.groups` 里 → ValueError。"""
     if not p.group_flow_near_p or ctx is None:
         return {}
     pf = _opt(ctx, "glyph_analyzer", page)
     if pf is None:
         return {}
-    return {rec.id: {c.char: c.p for c in rec.cands if c.p is not None}
-            for col in pf.columns for rec in col.chars if any(c.p is not None for c in rec.cands)}
+    _check_near_p_groups(p, ctx)
+    out: dict = {}
+    for col in pf.columns:
+        for rec in col.chars:
+            ng = rec.near_groups()
+            m: dict = {}
+            for g in p.group_flow_near_p:
+                for c, v in ((ng.get(g) or {}).get("p") or {}).items():
+                    if v is not None:
+                        m[c] = v
+            if m:
+                out[rec.id] = m
+    return out
 
 
 def _solver_3b_map(ctx, page: int, p, use_gd: bool = True) -> dict:

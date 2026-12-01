@@ -1,0 +1,220 @@
+"""出口闸字框质量模型（gates/cell_quality）：归一化与标量自造图核对；闸里的记分、加旗、并拦截档用假分数核对（不要 torch）。"""
+import importlib.util
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from open_guji_cv.gates import cell_quality as cq
+
+
+def _page():
+    g = np.full((600, 300), 255, np.uint8)
+    g[100:180, 100:160] = 0        # 字 1：实心块
+    g[220:300, 100:160] = 0        # 字 2
+    g[340:345, 100:160] = 0        # 字 3：一道横（高 5px，不进模型）
+    return g
+
+
+BOXES = [(100, 100, 160, 180), (100, 220, 160, 300), (100, 340, 160, 345)]
+
+
+def test_norm_crop_piecewise_mapping():
+    """框内映到中间 64×40：实心字整块是墨；上下留边是纸；通道 1 标出本列别的框。"""
+    x = cq.norm_crop(_page(), (255.0, 0.0), BOXES[0], [BOXES[1]], 120.0, 60.0)
+    assert x.shape == (2, cq.OUT_H, cq.OUT_W) and x.dtype == np.uint8
+    inner = x[0, cq.H_M:cq.H_M + cq.H_IN, cq.W_M:cq.W_M + cq.W_IN]
+    assert inner[2:-2, 2:-2].min() >= 250 and inner.min() >= 150      # 框内全是墨（贴边一圈被缩小前的模糊带淡）
+    assert x[0, :cq.H_M - 1].max() == 0                         # 上边 0.5 格距内是纸
+    assert x[0, cq.H_M + cq.H_IN + 18:, cq.W_M:cq.W_M + cq.W_IN].max() >= 250     # 下边 0.5 格距（60px）里露出字 2 的头（从 40px 起）
+    assert x[1, :cq.H_M + cq.H_IN].max() == 0 and x[1, cq.H_M + cq.H_IN + 18:, cq.W_M + 2:cq.W_M + cq.W_IN - 2].min() == 255
+
+
+def test_page_inputs_scalars_and_small_box_skipped():
+    cols = [{"boxes": BOXES, "subs": [False, False, False], "period": 120.0}]
+    X, S, idx = cq.page_inputs(_page(), cols)
+    assert idx == [(0, 0), (0, 1)] and X.shape == (2, 2, cq.OUT_H, cq.OUT_W)
+    h_p, w_r, sub, first, last, sw = S[0]
+    assert abs(h_p - 80 / 120) < 1e-6 and abs(w_r - 1.0) < 1e-6 and sub == 0 and first == 1 and last == 0
+    assert S[1][3] == 0 and S[1][4] == 0           # 字 2 不是列尾（列尾是被跳过的那格）
+    assert 0.5 < sw < 2.0
+
+
+def test_clean_page_removes_specks_only():
+    g = _page()
+    g[400:403, 50:53] = 0          # 9px 墨点
+    out = cq.clean_page(g, 128, 255.0)
+    assert out[401, 51] == 255 and out[150, 130] == 0
+    assert cq.clean_page(_page(), 128, 255.0) is not None
+
+
+def test_unusable_and_sha_for_unknown_net():
+    assert cq.weight_sha("cellq_no_such_v0") == ""
+    why = cq.unusable("cellq_no_such_v0")
+    assert why and ("torch" in why or "权重" in why)
+
+
+def test_params_dump_off_by_default_and_sha_when_on():
+    """缺省关：相关键都不进参数 dump（指纹同加参数前）；开了进 dump，另带权重 sha。"""
+    from open_guji_cv.gates.cut_gate import CutGateParams
+    d = CutGateParams().model_dump()
+    assert not [k for k in d if k.startswith("quality_") or k.startswith("cell_quality")]
+    d = CutGateParams(cell_quality="cellq_v1").model_dump()
+    assert d["cell_quality"] == "cellq_v1" and d["quality_hold_cell"] == 0.9 and "cell_quality_sha" in d
+    assert d["quality_calib"] == "" and "quality_calib_sha" not in d and d["quality_col_flag"] == 0.15     # 缺省不出列级判官
+    assert "quality_calib_sha" in CutGateParams(cell_quality="cellq_v1", quality_calib="keben").model_dump()
+
+
+def test_cells_quality_dump_omitted_when_empty():
+    from open_guji_cv.products.kinds.row_segment_gate import CellQuality, RowSegmentGateColumn
+    c = RowSegmentGateColumn(col=3, admitted=True)
+    d = c.model_dump(mode="json")
+    assert "cells_quality" not in d and "quality_sum" not in d and "col_score" not in d
+    c.cells_quality = [CellQuality(slot=5, foreign=0.8, trunc=0.0, merge=0.7, split=0.0)]
+    c.quality_sum = 0.8
+    d = c.model_dump(mode="json")
+    assert d["cells_quality"][0] == {"slot": 5, "sub": None, "char_id": None, "bbox_page": None,
+                                     "foreign": 0.8, "trunc": 0.0, "merge": 0.7, "split": 0.0}
+    assert RowSegmentGateColumn.model_validate(d).quality_sum == 0.8
+    c.col_score = 0.412
+    assert RowSegmentGateColumn.model_validate(c.model_dump(mode="json")).col_score == 0.412
+
+
+def _fake_gate(monkeypatch, scores, wrong=None, **params):
+    from open_guji_cv.gates import cut_gate
+    from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
+    g = _page()
+    W = g.shape[1]
+    chars = [SimpleNamespace(slot=i + 1, sub=None, cell_type="char", id=f"v:1:1:{i}",
+                             bbox_page=[W - b[2], b[1], W - b[0], b[3]]) for i, b in enumerate(BOXES)]
+    ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=[SimpleNamespace(col=1, chars=chars)]),
+                          raw_page=lambda page: g)
+    man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
+    cells = SimpleNamespace(columns=[SimpleNamespace(col=1, period=120.0)])
+    sc = [np.asarray(scores, np.float32)]
+    monkeypatch.setattr(cut_gate.cellq, "load_calib", lambda net, calib: None if wrong is None else {"fake": True})
+    monkeypatch.setattr(cut_gate.cellq, "score_page",
+                        lambda net, gray, cols, calib=None: sc if calib is None else (sc, [wrong]))
+    p = cut_gate.CutGateParams(cell_quality="cellq_v1", **params)
+    cut_gate.quality_flags(ctx, 1, man, cells, p)
+    return man.columns[0]
+
+
+def test_quality_flags_records_flags_and_hold(monkeypatch):
+    rc = _fake_gate(monkeypatch, [[0.95, 0.0, 0.9, 0.0], [0.1, 0.35, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]])
+    assert [(q.slot, q.hold) for q in rc.cells_quality] == [(1, True), (2, False)]      # 第 3 格最大分 < 0.3 不记
+    assert rc.quality_sum == pytest.approx(0.95 + 0.35, abs=1e-3)
+    assert any(f.startswith("cell_quality_low：slot 1（0.95）") for f in rc.flags)
+    assert any(f.startswith("col_quality_low") for f in rc.flags)                       # 一格 ≥0.9 就记列级旗
+    assert [(f.slot, f.hold, f.hits) for f in rc.cells_foreign] == [(1, True, ["cell_quality_low"])]
+    assert rc.cells_foreign[0].model_dump(mode="json")["hold"] is True
+
+
+def test_quality_hold_column_rule_and_off(monkeypatch):
+    sc = [[0.6, 0.0, 0.0, 0.0], [0.0, 0.55, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+    rc = _fake_gate(monkeypatch, sc)
+    assert not rc.cells_foreign and [q.hold for q in rc.cells_quality] == [False, False]      # 缺省只拦单格 ≥0.9
+    assert any(f.startswith("col_quality_low") for f in rc.flags)                             # 两格 ≥0.5
+    rc = _fake_gate(monkeypatch, sc, quality_hold_col_n=2)
+    assert [q.hold for q in rc.cells_quality] == [True, True] and len(rc.cells_foreign) == 2
+    rc = _fake_gate(monkeypatch, [[0.95, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], quality_hold_cell=0)
+    assert not rc.cells_foreign and rc.cells_quality[0].hold is False
+
+
+def test_col_score_from_column_judge(monkeypatch):
+    """有列级判官系数表：落 col_score＝1−切错概率，列级旗按 quality_col_flag 判（不再按格数）。"""
+    sc = [[0.6, 0.0, 0.0, 0.0], [0.0, 0.55, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+    rc = _fake_gate(monkeypatch, sc, wrong=0.7)
+    assert rc.col_score == pytest.approx(0.3) and any(f.startswith("col_quality_low：列级判官") for f in rc.flags)
+    rc = _fake_gate(monkeypatch, sc, wrong=0.05)
+    assert rc.col_score == pytest.approx(0.95) and not any(f.startswith("col_quality_low") for f in rc.flags)
+    assert any(f.startswith("cell_quality_low") for f in rc.flags)                 # 格级旗照记
+    rc = _fake_gate(monkeypatch, sc, wrong=0.05, quality_col_flag=0.04)
+    assert any(f.startswith("col_quality_low") for f in rc.flags)
+    assert _fake_gate(monkeypatch, sc).col_score is None                           # 没有系数表：不出 col_score
+
+
+def test_col_feats_and_wrong_p():
+    S = np.array([[1.0, 1, 0, 1, 0, 1], [1.5, 1, 0, 0, 0, 1], [0.5, 1, 1, 0, 1, 1]], np.float32)
+    P = np.array([[0.95, 0, 0.9, 0], [0.1, 0.6, 0, 0.2], [0, 0, 0, 0]], np.float32)
+    f = dict(zip(cq.COL_FEATS, cq.col_feats(P, S)))
+    assert len(cq.col_feats(P, S)) == len(cq.COL_FEATS)
+    assert f["top1"] == pytest.approx(0.95) and f["top2"] == pytest.approx(0.6) and f["top3"] == 0
+    assert f["sum3"] == pytest.approx(np.log1p(1.55)) and f["n5"] == pytest.approx(np.log1p(2)) and f["n9"] == pytest.approx(np.log1p(1))
+    assert f["f_max"] == pytest.approx(0.95) and f["t_sum"] == pytest.approx(np.log1p(0.6)) and f["s_sum"] == 0
+    assert f["ln_n"] == pytest.approx(np.log(3)) and f["ln_sub"] == pytest.approx(np.log1p(1))
+    assert f["hp_max"] == pytest.approx(1.5) and f["hp_min"] == pytest.approx(1.0) and f["hp_out"] == pytest.approx(0.5)   # 夹注半格不算格高
+    n = len(cq.COL_FEATS)
+    calib = {"feats": list(cq.COL_FEATS), "mu": [0.0] * n, "sd": [1.0] * n, "w": [1.0] + [0.0] * (n - 1), "b": -0.5}
+    assert cq.col_wrong_p(calib, P, S) == pytest.approx(1 / (1 + np.exp(-0.45)))
+    assert cq.col_wrong_p(calib, P[:0], S[:0]) == 0.0
+    assert cq.load_calib("cellq_no_such_v0", "keben") is None and cq.load_calib("cellq_v1", "") is None
+
+
+def test_repo_calib_matches_code():
+    """仓里带的系数表（取回了才测）特征表与代码一版；分数类特征系数非负，所以高分格越多切错概率越高。"""
+    c = cq.load_calib("cellq_v1", "keben")
+    if c is None:
+        pytest.skip("没取回 cellq_v1 系数表")
+    S = np.tile(np.array([[1.0, 1, 0, 0, 0, 1]], np.float32), (20, 1))
+
+    def p(k, v):
+        P = np.zeros((20, 4), np.float32)
+        P[:k, 0] = v
+        P[:k, 2] = v
+        return cq.col_wrong_p(c, P, S)
+
+    assert p(0, 0) < 0.02 and p(1, 0.9) < p(4, 0.9) < p(8, 0.9) < p(16, 0.9) and p(16, 0.9) > 0.9
+    assert all(w >= 0 for f, w in zip(c["feats"], c["w"]) if f not in ("ln_n", "ln_sub", "hp_min"))
+
+
+@pytest.mark.skipif(importlib.util.find_spec("torch") is None or not cq.model_path("cellq_v1").is_file(),
+                    reason="要 torch 与 cellq_v1 权重")
+def test_score_page_shape_and_range():
+    cols = [{"boxes": BOXES, "subs": [False, False, False], "period": 120.0}, {"boxes": [], "subs": [], "period": None}]
+    out = cq.score_page("cellq_v1", _page(), cols)
+    assert [o.shape for o in out] == [(3, 4), (0, 4)]
+    assert float(out[0].min()) >= 0 and float(out[0].max()) <= 1
+    assert float(out[0][2].max()) == 0          # 高不到 6px 的框不进模型，记 0
+    n = len(cq.COL_FEATS)
+    calib = {"feats": list(cq.COL_FEATS), "mu": [0.0] * n, "sd": [1.0] * n, "w": [0.0] * n, "b": 0.0}
+    out2, wrong = cq.score_page("cellq_v1", _page(), cols, calib=calib)
+    assert np.allclose(out2[0], out[0]) and wrong == [0.5, 0.0]      # 没有字的列记 0
+
+
+def test_manual_cells_are_not_scored(monkeypatch):
+    """人钉的格（整列人定框，或单格带 manual 旗）不进模型：框是人定的、不收缩，模型对它普遍给高分，那不是切错。"""
+    from open_guji_cv.gates import cut_gate
+    cells = SimpleNamespace(columns=[
+        SimpleNamespace(col=1, period=120.0, flags=["roster", "manual_cells"], cells=[]),
+        SimpleNamespace(col=2, period=120.0, flags=[], cells=[SimpleNamespace(slot=2, sub=None, flags=["manual"]),
+                                                              SimpleNamespace(slot=3, sub="a", flags=[])]),
+    ])
+    assert cut_gate.manual_cell_keys(cells) == {(1, None, None), (2, 2, None)}
+    assert cut_gate.manual_cell_keys(None) == set()
+    # page_inputs：skip 的格不出样本，但仍是邻框
+    g = _page()
+    X, S, idx = cq.page_inputs(g, [{"boxes": BOXES, "subs": [False] * len(BOXES), "period": 120.0,
+                                    "skip": [True] + [False] * (len(BOXES) - 1)}])
+    X0, _S0, idx0 = cq.page_inputs(g, [{"boxes": BOXES, "subs": [False] * len(BOXES), "period": 120.0}])
+    assert (0, 0) in idx0 and idx == [k for k in idx0 if k != (0, 0)]
+    keep = [n for n, k in enumerate(idx0) if k != (0, 0)]
+    assert np.array_equal(X0[keep], X)                                   # 别的格的输入不因 skip 而变
+    # quality_flags：整列人钉 → 传给模型的 skip 全真
+    seen = {}
+
+    def fake_score(net, gray, cols, calib=None):
+        seen["skip"] = [c["skip"] for c in cols]
+        return [np.zeros((len(c["boxes"]), 4), np.float32) for c in cols]
+    W = g.shape[1]
+    chars = [SimpleNamespace(slot=i + 1, sub=None, cell_type="char", id=f"v:1:1:{i}",
+                             bbox_page=[W - b[2], b[1], W - b[0], b[3]]) for i, b in enumerate(BOXES)]
+    ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=[SimpleNamespace(col=1, chars=chars),
+                                                                               SimpleNamespace(col=2, chars=chars)]),
+                          raw_page=lambda page: g)
+    from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
+    man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True), RowSegmentGateColumn(col=2, admitted=True)])
+    monkeypatch.setattr(cut_gate.cellq, "score_page", fake_score)
+    cut_gate.quality_flags(ctx, 1, man, cells, cut_gate.CutGateParams(cell_quality="cellq_v1"))
+    assert seen["skip"][0] == [True] * len(BOXES)
+    assert seen["skip"][1] == [False, True] + [False] * (len(BOXES) - 2)

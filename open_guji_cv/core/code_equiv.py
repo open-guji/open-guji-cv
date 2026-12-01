@@ -3548,6 +3548,14 @@ ENTRIES: tuple[Equiv, ...] = (
                    "史記 100 页翻 40（全是人核大印页，史記书层已写 true）、汉书金标印 3/7→7/7（汉书已开）。"
                    "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包）；CV1 2026-11-30，数据见 ai-team domain/CV/A21/印章big_seal-AB-2026-11-30.md。"
                    "另朱楓林集册1 113 页、北行册1 54 页（任务库 #18945／#18946）seal_detect 产物 json sha256 逐页全同、params_hash 同（GM2 11-30 diff 两个包）"),
+    # CV1 11-30：seal_detect.stain_fit（缺省开；没写键／写 false 的书指纹不变，显式 true 进指纹，写法同 unified）
+    Equiv(module="open_guji_cv.steps.seal_detect",
+          new="8639fcea12b9ad0b3e507b0ccd95dd2ca48bb22207a428e771b8db2a7fef7f8e",
+          old="0b095b12602856764f35495f261c91da535201690ca9b6ab781ae9c30b37a2bc",
+          evidence="新书级开关 stain_fit：关着（写 false）时 detect_seals 在本机 169 张人核金标原图（殿本、汉书、史記、全唐文、脈經；带近似版框）上与 origin/dev 版逐次输出相同；"
+                   "开着只改 source=frame 的大印框：汉书 hs06:2／hs02:2／hs01:38 对人核框 IoU 0.80–0.83→0.97–0.98，殿本 8 页框变（IoU 0.89–1.0→0.89–0.97，多数略降，"
+                   "殿本约定是版框正方形，书层须写 stain_fit: false），全唐文 3 页、脈經 4 页的 frame 大印是金标外的误报框（开关不改有无，只改大小）。"
+                   "注意：缺省开后没写键的书在重跑时 frame 大印框会变小，但指纹不变（旧产物不判过期）；直接比 detect_seals 输出，未走 scripts/code_equiv.py check，整册补跑见 PR；CV1 2026-11-30"),
     Equiv(module="open_guji_cv.steps.cell_shrink",
           new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
           old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
@@ -3918,6 +3926,26 @@ ENTRIES: tuple[Equiv, ...] = (
           new='d23aaa7e7a0ac208c2e00b6a31d17935355ff8fe34a50de0e4a223a945a963b6',
           old='5c03162d0f96809ff16ff20a8b63a1375043c21ef2e7705344c1637ed646e7f6',
           evidence='char_decide 在 1 15 页（--pages 2,5,9,12,20,38,45,50,60,75,86,102,103,104,110）上与 c31ddf3（#2262 合并前 dev）产物逐字节相同；朱楓林集册1 15 页（序页、目录、卷一正文、含冷启动人裁页 38、102、103）；human_u_prefer／human_by_u 缺省关'),
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='d650978e7ffb9275b2bd74fd5ffc642cdb2c6d0328dc0dc107f7bf7da5c20499',
+          old='57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351',
+          evidence='_near_p_map 由读 cands[].p 改读 near[组].p（只取 group_flow_near_p 配了的组；CV3 Q8 前置，影子期两者同值）：char_decide 在 1 15 页（--pages 5,10,15,20,28,35,41,50,60,68,78,85,90,102,109）上与 origin/dev 67da24f 产物逐字节相同；朱楓林集册1 cv0.10.2 newhuman-1130 包上游。注：该包没有 glyph_analyzer 产物（_near_p_map 本就返空），读口等价由 tests/test_near_p_map.py 守；CV4 2026-11-30'),
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='4e467daddb7023ae88757fb7474be9e093a40428b4603a9c0e3fd138bccd26d0',
+          old='57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351',
+          evidence='_near_p_map 开 group_flow_near_p 时加组 id 对账（配的组不在 glyph_near.groups 里 → ValueError；没开开关不进）：char_decide 在 1 15 页（--pages 5,10,15,20,28,35,41,50,60,68,78,85,90,102,109）上与 origin/dev 6f3490b 产物逐字节相同；朱楓林集册1 cv0.10.2 newhuman-1130 包上游（该书没开 near_p）；CV4 2026-11-30'),
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='47aa315bbaeeb6ce3544b72c44424b1e827a1f1e60ecc72999e8b9302f780549',
+          old='886f791f194aa7f69ef5d18d0dae9264626fe50240d487efda2b03abf759bcc5',
+          evidence='row_segment 在 2 67 页（--pages 1…67）上与 origin/dev 产物逐字节相同；脉经第 2 册（cut-bench 冻结份，无人裁；含 21 字列、19 字列、小注页、职名列页）；base＝origin/dev d4ca81c'),
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='b97d6013979b08ec237a9d1174237753a18ef8d692c06b0cc92303bb252dda85',
+          old='886f791f194aa7f69ef5d18d0dae9264626fe50240d487efda2b03abf759bcc5',
+          evidence='row_segment 在 2 67 页（--pages 1…67）上与 origin/dev 产物逐字节相同；脉经第 2 册（cut-bench 冻结份，无人裁）；只加 col_slots 表头检查与 col_slots_version（开关关着不进）；base＝origin/dev 5fa154cd'),
+    Equiv(module='open_guji_cv.gates.cut_gate',
+          new='7f224e3fa6c1ea2fd353a19e07b44d2a09f179de295494162e8b9323eec222e1',
+          old='8fb396dd43bcd4854bb24a591a0a43bb16b25c9f29809651d59c5d3d65a67d1b',
+          evidence='加字框质量模型开关 cut_gate.cell_quality（缺省空＝关：不 import torch、不读权重，参数 dump 不带这几项）：cell_shrink→cut_gate 在史記 42 7 页（--pages 2,3,17,27,64,99,114）上与 origin/dev 72e0ddd 产物逐字节相同；scripts/code_equiv.py check --gate cut_gate；CV2 2026-11-30'),
 )
 
 
@@ -4001,11 +4029,14 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     "open_guji_cv.groups.flow": ("729efea8115af2e1c2a509fb8fcca614fe39665bcf6074ae00dbd2f15d9bdccb", (
         ("open_guji_cv.groups.flow", "729efea8115af2e1c2a509fb8fcca614fe39665bcf6074ae00dbd2f15d9bdccb"),
         ("open_guji_cv.groups.flow_solver", "81a4373699ae18d98835bf2acac38c659317dcb9e1642634a1e8c930e0bfd46d"))),
-    # 不是拆分、是 cut_gate 新加了一个 code_dep（判官分旗 judge_net 读 impl.keben.boundary_net，缺省空、不调；CV2 2026-11-29）：
-    # 两块都还是这一版时合回 cut_gate 一项，指纹不变；之后哪块真改了照常过期
-    "open_guji_cv.gates.cut_gate": ("f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065", (
-        ("open_guji_cv.gates.cut_gate", "f91957b70ddd5e767f5361d6f1c0fb33ffe433f9c3e92a03ffbd447df3404065"),
-        ("open_guji_cv.impl.keben.boundary_net", "fe93efc675386ed4fb74ecc92dd19be6f9d2949c07c342ad741b4bf1ddde5765"))),
+    # 不是拆分、是 cut_gate 新加 code_dep。历史：2026-11-29 加 impl.keben.boundary_net（判官分旗 judge_net，缺省空、不调；当时登的
+    # 是 cut_gate f91957b7…＋boundary_net fe93efc6… 合回 f91957b7…）；之后 cut_gate 真改过（外来墨旗 #2283 等，指纹照常变），那一项已合不上。
+    # 2026-11-30（CV2）再加 gates.cell_quality（字框质量模型，cut_gate.cell_quality 缺省空、不调）：字典一个旧名只能有一项，换成现行这一版——
+    # cut_gate（规范哈希，上面 ENTRIES 已把加开关后的换算回来）＋cell_quality 都还是这一版时合回 cut_gate 一项，指纹与 dev 72e0ddd 相同；
+    # boundary_net 照旧单列一项。之后哪块真改了照常过期
+    "open_guji_cv.gates.cut_gate": ("8fb396dd43bcd4854bb24a591a0a43bb16b25c9f29809651d59c5d3d65a67d1b", (
+        ("open_guji_cv.gates.cut_gate", "8fb396dd43bcd4854bb24a591a0a43bb16b25c9f29809651d59c5d3d65a67d1b"),
+        ("open_guji_cv.gates.cell_quality", "1a8bafe067be70b63d0035a8a73a5e65893109a247dbfbb19dfc3cb13c93736f"))),
     # 结构拆分 C5（CV3 2026-11-28）：groups/near_methods.py（3b 方法登记表）拆成包——一方法一模块（cnn_small … pair_clf）、公用的 _base、
     # 包根留 METHODS／parse_spec／load_method／method_fingerprint 并转出口全部旧名。纯搬家：顶层定义搬前搬后 ast.dump 逐个相同（相对 import 多一层点），
     # 唯一改动 REPO＝parents[2]→parents[3]（文件深一层，值相同）。用到它的四步（glyph_near、glyph_analyzer、glyph_vis、group_decision）

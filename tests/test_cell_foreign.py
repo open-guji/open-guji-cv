@@ -77,3 +77,20 @@ def test_foreign_hold_pass_demotes_admitted_not_human():
     assert a.evidence["demoted_from"]["by"] == "foreign_hold"
     assert h.admit and c.admit and not c.doubts
     assert _foreign_hold_pass(ctx, 1, out, {}) == 0
+
+
+def test_own_h_flat_box_not_held():
+    """扁字被撑高的框：框上半是上一字的末笔（伸进来、大半在框外），本字只一横 → own_h 小；
+    cut_gate 的 hold 判据另要 own_h ≥ foreign_hold_min_own_h。"""
+    import numpy as np
+    from open_guji_cv.gates.cell_foreign import foreign_ink
+    from open_guji_cv.gates.cut_gate import CutGateParams
+    g = np.full((300, 120), 255, np.uint8)
+    g[20:110, 50:58] = 0            # 上一字的竖笔，伸进本框上部
+    g[180:188, 20:100] = 0          # 本字：一横
+    boxes = [(20, 10, 100, 100), (20, 95, 100, 190)]
+    f = foreign_ink(g, boxes[1], boxes, 1, 90.0)
+    assert f["nb"] > 0.1 and f["own_h"] < 0.2
+    p = CutGateParams()
+    assert p.foreign_hold_min_own_h == 0.45 and "foreign_hold_min_own_h" not in p.model_dump()
+    assert CutGateParams(foreign_hold_min_own_h=0).model_dump()["foreign_hold_min_own_h"] == 0

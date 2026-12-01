@@ -82,7 +82,7 @@ def plan_seal(gold: Path, book: str, vols: list) -> dict:
     return _plan(gold, book, vols, human_only=True)       # 只有待核底稿＝没金标，manager 报 no_gold
 
 
-def _run_layout(ctx: BenchCtx, plan: dict) -> Path:
+def _run_layout(ctx: BenchCtx, plan: dict, params: dict | None = None) -> Path:
     """在书仓里对金标页现跑第一大步，产物写到 `<work>/pred/products`（`GUJI_PRODUCTS_DIR`），不动正式产物。"""
     pred = ctx.work / "pred"
     (pred / "products").mkdir(parents=True, exist_ok=True)
@@ -95,8 +95,9 @@ def _run_layout(ctx: BenchCtx, plan: dict) -> Path:
         cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", ctx.args.get("pipeline", "guji_default"), vol,
                "-w", str(ctx.res["ws"]), "--from", "layout", "--to", "layout", "--pages", ",".join(map(str, pages)),
                "--force", "--no-pack", "--allow-cv-mismatch", "--why", "bench layout", "--allow-missing-deps"]
-        if ctx.params:
-            cmd += ["--params", json.dumps(ctx.params, ensure_ascii=False)]
+        pr = ctx.params if params is None else params
+        if pr:
+            cmd += ["--params", json.dumps(pr, ensure_ascii=False)]
         r = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
         (ctx.work / f"run-{vol}.log").write_text(r.stdout + "\n" + r.stderr, encoding="utf-8")
         if r.returncode:
@@ -186,8 +187,20 @@ def score_survey(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 # ───────────────────────── seal-box（1c）─────────────────────────
 
+def seal_run_params(params: dict | None) -> dict:
+    """seal-box 现跑的运行覆盖：在调用方给的参数上清空 `seal_detect.overrides`。
+    书级 overrides 是人核结果（人核框直接当产物），不是算法配置；不清的话 bench 量的是人核框自己（qtw090:152 的 overreach 就是这么来的，
+    CV0 11-30 定）。书的其余真实配置（如殿本 `stain_fit: false`）照常生效；运行覆盖按字段合并，`overrides: {}` 整个换掉书级那份。"""
+    out = {k: (dict(v) if isinstance(v, dict) else v) for k, v in (params or {}).items()}
+    sd = dict(out.get("seal_detect") or {})
+    sd["overrides"] = {}
+    out["seal_detect"] = sd
+    return out
+
+
 def run_seal(ctx: BenchCtx) -> Path:
-    return _run_layout(ctx, _plan(Path(ctx.res["gold"]), ctx.book, ctx.vols, human_only=True, vmap=vol_fn(ctx)))
+    return _run_layout(ctx, _plan(Path(ctx.res["gold"]), ctx.book, ctx.vols, human_only=True, vmap=vol_fn(ctx)),
+                       params=seal_run_params(ctx.params))
 
 
 def score_seal(ctx: BenchCtx, pred: Path) -> BenchResult:
@@ -199,10 +212,13 @@ def score_seal(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {f"recall@iou{thr}": s.get(f"recall@iou{thr}"), f"precision@iou{thr}": s.get(f"precision@iou{thr}"),
          "iou_median": s.get("iou_median"), "kind_acc": s.get("kind_acc"), "gold_seals": s.get("gold_seals", 0),
          "missed_seals": len(s.get("missed_seals", [])), "extra_seals": len(s.get("extra_seals", [])),
+         "overreach_seals": len(s.get("overreach_seals", [])),
          "pages": s.get("pages", 0)}
     missed = set(x.rsplit("#", 1)[0] for x in s.get("missed_seals", []))
+    over = set(x.rsplit("#", 1)[0] for x in s.get("overreach_seals", []))
     items = [{"id": f"{i['anchor']['book']}:{i['anchor']['page']}",
-              "ok": f"{vol_of(i['anchor']['book'])}:{i['anchor']['page']}" not in missed} for i in its]
+              "ok": (f"{vol_of(i['anchor']['book'])}:{i['anchor']['page']}" not in missed
+                     and f"{vol_of(i['anchor']['book'])}:{i['anchor']['page']}" not in over)} for i in its]
     return BenchResult("seal-box", ctx.book, ctx.vols, m, f"recall@iou{thr}", items=items, n=len(items))
 
 
@@ -225,7 +241,7 @@ register(BenchSpec(
     # 脈經整项移出护栏（CV0 11-30，印章不再追；bench登记表）
     needs=("gold", "config", "code", "raw"),
     primary="recall@iou0.5", run=run_seal, score=score_seal,
-    guards=(Guard("missed_seals", "max", 0), Guard("flip_worse", "max", 0)),
+    guards=(Guard("missed_seals", "max", 0), Guard("overreach_seals", "max", 0), Guard("flip_worse", "max", 0)),
     # 殿本漏 vol20:282（11-29 漏认复核批的大印，算法本来就漏认；unified 也修不了），基线 1（CV1 11-30，CV0 定）
     guard_overrides={"siku-zongmu": {"missed_seals": 1}},
     suites=("layout",), args={"iou": "IoU 门限（缺省 0.5）", "pipeline": "管线（缺省 guji_default）"}, plan=plan_seal))
