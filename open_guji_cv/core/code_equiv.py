@@ -4529,6 +4529,15 @@ ENTRIES: tuple[Equiv, ...] = (
           old="153685dbdb395b154bb5ed762245991f3ddc808115b40489b580f72d70e69bbb",
           evidence="detect_borders 加 top_snap_bar（缺省 False）与未被调用的 snap_top_to_bar：关时 `top_snap_bar and ...` 为假、不走新分支。"
                    "对拍：脈經册 2 的 5 页（6、51、7、25、9）× frame_layers 有/无，在 497874ec 与现树上 detect_borders 整个结果（dataclasses.asdict）逐字节相同；CV1 2026-12-01"),
+    # CV2 12-01：序列化去键改表驱动（RowSegmentParams／CellShrinkParams._drop_off_switches），只动参数 dump 的组装方式、dump 逐字节不变
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="ee5d7e4699e0819393f6ff1baf92a3cb5ff64390a74c5d6b744b0ad2044f6105",
+          old="9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f",
+          evidence="cell_shrink 在脉经第 2 册 12 页上与 origin/dev 663e7aac 产物逐字节相同；脉经第 2 册 12 页（3、6、10、15、22、25、28、33、40、50、60、70），产物包 cv0.10.14.dev26-c2-snap-off 当上游、书层 frame_layers 对齐包；另有 4000 组随机参数（model_construct）的 dump／params_hash 逐字节相同、全量测试同 dev；CV2 2026-12-01"),
+    Equiv(module="open_guji_cv.steps.row_segment",
+          new="3f99e9fe86d91e52ddbb1c111d798af5817e69b89e23c966eac63ddd906f5449",
+          old="e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4",
+          evidence="row_segment 在脉经第 2 册 12 页上与 origin/dev 663e7aac 产物逐字节相同；脉经第 2 册 12 页（3、6、10、15、22、25、28、33、40、50、60、70），产物包 cv0.10.14.dev26-c2-snap-off 当上游、书层 frame_layers 对齐包；另有 4000 组随机参数（model_construct）的 dump／params_hash 逐字节相同、全量测试同 dev；CV2 2026-12-01"),
 )
 
 
