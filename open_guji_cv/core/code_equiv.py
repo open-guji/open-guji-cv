@@ -4377,6 +4377,13 @@ ENTRIES: tuple[Equiv, ...] = (
                    'lookup.stale_human_rules／evict_review_cells 的换名表 amap 恒为空、rename_key 原样返回，键与结果逐项相同，产物逐字节不变。'
                    '开了才把库实例号、作废表格号里的旧册名换成新名再比（行为变化，开的册 seed_admit 起自然过期，不靠本登记）。'
                    '单测 tests/test_human_chars_lookup.py::test_stale_marks_follow_volume_rename（缺省关＝旧行为）；CV3 2026-12-01（CV0 定 opt-in）'),
+    # CV3 12-01：人判的裁定写 actor=user／level=human（RulingStore.put 新可选参数 human_by，缺省不给）
+    Equiv(module='open_guji_cv.feedback.rulings',
+          new='1840bbef31d0b834c61714cb10b2801178d8e9378debd3d67e1dfea39382fac6',
+          old='1f3535098a4f7d665a938952acc4da848a7e09f42253d3278f852cbca6bd0d5d',
+          evidence='按构造：diff 只在写口 RulingStore.put 加可选参数 human_by（缺省 None）；不给时 payload 不多键、事件仍 actor="model"，'
+                   '与改前逐字节同；管线各步（seed_admit 经 groups.ctx_llm／RulingCache）都不传这个参数，读口（_load／get／by_u／lookup）一行没动。'
+                   '单测 tests/test_ruling_human_by.py::test_default_is_model_and_payload_unchanged；CV3 2026-12-01（CV0／GM2 定口径）'),
 )
 
 
