@@ -734,6 +734,7 @@ _OOG_1128 = ("glyph_analyzer 加书级参数 oog_norm（P4 连组外一起归一
 _FLOW_SOLVER_1128 = ('4d 清理（CV3 2026-11-28，CV4 提议）：3b 加 flow_solver.<解法>（group_flow 只看图的解法 ids／bars／yr_bars／ss_bars／rr_img 逐个包成 3b 方法，缺省没有书配置用它）。near_methods 包根只多 import 一个模块、METHODS 并进五个新名字，已有方法的代码一字不动；四步（glyph_near、glyph_analyzer、glyph_vis、group_decision）只在 code_deps 里 near_methods 那串后加 near_methods.flow_solver，运行逻辑不变——没配 flow_solver.* 的书产物逐字节不变按构造成立；near_methods 经 SPLITS（块表加 flow_solver）合回旧哈希，37 步 code_hash 与 origin/dev 逐位相同')
 
 _HANDLING_READ_1128 = ("收尾 char_decide 加缺省关开关 seed_admit.handling_read（按 4d group_decision.handling 快照选证据，字组流程各遍加 gate 参数缺省 None、groups.flow 加 skip_solvers 缺省空）：史記 03 本地冻结包上游（含 4c／4d 产物）14 页（1,5,10,20,40,60,80,100,120,140,160,180,200,220）char_decide 与 origin/dev 228a122 产物逐字节相同；另 decide-bench small／large（史記 03／01／02、殿本 vol01／02／04）833 页 handling_read 开与关全产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-11-28（CV4）")
+_WENYI_READ_1130 = ("收尾 char_decide 加缺省关开关 seed_admit.wenyi_read（读文意缓存 <feedback>/wenyi/，新遍 _wenyi_cache_pass 与 _wenyi_umap，SeedAdmitParams 加 wenyi_* 字段、关时不进参数 dump）：史記 03（冻结包 cv0.7.59-c10-g23-m2-k25-job5107-a3，decide-bench small 配置，关人裁、不装 torch）全册 231 页从 align_ref 起用基线 80761f5 与现行各跑一遍，char_decide（227 页，另 4 页两边同报 PatchUnavailable 字块再生不出）、cell_state、group_decision 逐页产物 diff -r 逐字节相同（仅 _manifest.jsonl 的代码哈希行不同）；scripts/code_equiv.py hash，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）")
 
 _CALIB_TMP_1129 = ("3b 临时校准表改名 .calib.tmp.json（CV3 11-29，CV0 批；旧 cv 不认 temporary）：near_methods._base 加 _sibling_calib_tmp，"
                    "_load_calib 没有正式表时才读临时表、_dir_fingerprint 只在临时表文件存在时多算它；rr_shape 改用 _load_calib（正式表读法与原内联逐字同）。"
@@ -3464,6 +3465,18 @@ ENTRIES: tuple[Equiv, ...] = (
           new="c3caf76b3a382025505df5b95cfb88f5168d88e03e5bc5af4295a2dff13070a9",
           old="b6ae0679d9b0386810e0e2a144e6d8a3624023cb37c34fd13c706a7d82cc3c9e",
           evidence=_HANDLING_READ_1128),
+    Equiv(module="open_guji_cv.steps.seed_admit",
+          new="e9c3ab84805ac9fe98afd24c81367abe2ef8e126f3901bb12441f92e2bb557be",
+          old="f5f960bb7ef7fb1e5e43ca3a19e61a27d554e2a2d70c55f17b24da67bebb42a2",
+          evidence=_WENYI_READ_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="ad34f4feeb2e9f2e1b4571cd6754574686f04c3dc558a0c7d0b9ab0761fecc47",
+          old="0db4d9658ad9d9dc67eb26156d2eca8eca12ec25b02d754e590d48dbacb36020",
+          evidence=_WENYI_READ_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit_groups",
+          new="8b705c0db301c8695f57e144374e4ad55b71364b1a13a5b8a368b334fb8348f8",
+          old="4e467daddb7023ae88757fb7474be9e093a40428b4603a9c0e3fd138bccd26d0",
+          evidence=_WENYI_READ_1130),
     Equiv(module='open_guji_cv.steps.glyph_analyzer',
           new='a450c14406875f89232785bac38a39dfa3f7f3bd376d08143a824e8e54ee0219',
           old='53cd126b147700f72f56dc83a5311a018c9c8c0c38dfa3a2ba371967439ed0e1',
@@ -3958,6 +3971,15 @@ ENTRIES: tuple[Equiv, ...] = (
           new='c99768f0272b46e06991392ca162d269ca2495fd39443c912f93af0092903197',
           old='b86eaa3e44ca9c213ea770467fbd31257181bb2f9ab54bc7b94b47418bba0dd7',
           evidence='Kind 加 wenyi_glyph（文意缓存事件，event_level 归 ai）：decide_gate（char_decide 出口闸，--gate）在史記 30 全册 191 页（1–191，包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）上与 c7d1b227 产物逐字节相同；char_decide、cell_state、group_decision 同为 191/191（GM2 跑，2026-11-30）'),
+    # cv #2329：row_segment.cut_blob_settle 折线贴块（缺省关，关着逐字节不变）。
+    Equiv(module="open_guji_cv.steps.row_segment",
+          new="77bd5a25195d2db10e2fc21c07588602bdb07901f64ebf87e0c5d57e0b9d0b48",
+          old="886f791f194aa7f69ef5d18d0dae9264626fe50240d487efda2b03abf759bcc5",
+          evidence="row_segment 在史記 42 cut-lattice 冻结页 12 页（2,27,34,43,54,64,94,96,99,102,116,135，含开关开时会改线的 34、43、96、102、135）上与 origin/dev 产物逐字节相同；cv #2329 加 cut_blob_settle（缺省 0＝关）"),
+    Equiv(module="open_guji_cv.impl.keben.row_boundaries",
+          new="ca217c49c9d0d9b2950c07fee23d10175623b38971afee1c9fc40ca649c045f4",
+          old="78f5c57cc4478233c19a103b882904dbff8be2d2bf7536591fcdbc4bbdfc5af0",
+          evidence="row_segment 在史記 42 cut-lattice 冻结页 12 页（2,27,34,43,54,64,94,96,99,102,116,135，含开关开时会改线的 34、43、96、102、135）上与 origin/dev 产物逐字节相同；cv #2329 加 cut_blob_settle（缺省 0＝关）"),
     # cut_gate.foreign_blob：按字块归属量的 nb_blob（影子，缺省关，关着逐字节不变）。
     Equiv(module="open_guji_cv.gates.cut_gate",
           new="77a2a8770cc4909acf5252b93b2039e7ed2c76c48848f8ddce13f05213f71670",
