@@ -345,7 +345,7 @@ def apply_head_raise_verdicts(res, verdicts: dict[int, int], n_rows: int, scale:
     return done
 
 
-def _apply_vline_override(res, xs: list[float], chord_slope: bool = False) -> None:
+def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robust_slope: bool = False) -> None:
     """`vline_overrides`：用人核界行替换探到的竖线（按直线），`vline_filled` 全记人核（False）。
     斜率借最近的探测线。`chord_slope`（`vline_track` 开时传）：借弦斜率（版框上下两端连线），不借第一段斜率——
     折线的第一段斜率套成整条直线会斜出去十几 px（殿本 vol01 p100）。"""
@@ -358,9 +358,15 @@ def _apply_vline_override(res, xs: list[float], chord_slope: bool = False) -> No
         old = [(float(v.x_at(y_mid)), float((v.x_at(bot_y) - v.x_at(top_y)) / (bot_y - top_y))) for v in res.verticals]
     else:
         old = [(float(v.x_at(y_mid)), float(v.slope)) for v in res.verticals]
+    if robust_slope and len(old) >= 3:   # 借斜率只在斜率不离群的探测线里挑：版心侧误探线斜率可达 0.0157（邻线 0.0014），整条人核线会被带歪几十 px
+        _sl = sorted(t[1] for t in old)
+        _med = _sl[len(_sl) // 2]
+        _ok = [t for t in old if abs(t[1] - _med) <= 0.005] or old
+    else:
+        _ok = old
     new = []
     for x in sorted(float(x) for x in xs):
-        sl = min(old, key=lambda t: abs(t[0] - x))[1] if old else 0.0
+        sl = min(_ok, key=lambda t: abs(t[0] - x))[1] if _ok else 0.0
         new.append(VLine(x_at_top=x - sl * y_mid, slope=sl))
     res.verticals = new
     res.verticals_straight = list(new)
@@ -482,6 +488,8 @@ class BorderDetectParams(BaseModel):
     """按页列数（2026-11-12，殿本 vol01 p100：图上 10 列、版框只探出 9 列，参校本质检）：`{页: 本页列数}`，覆盖册级 `expected_cols`。
     职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
     column_gate 三处都要写同一张表。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
+    vline_override_robust_slope: bool = False
+    """`vline_overrides` 借斜率时只在斜率不离群（离中位 ≤0.005）的探测线里挑最近的（CV1 12-01，全唐文 043:47：版心侧误探线斜率 0.0157，人核线借它整条歪 35px）。缺省关、关时不进参数 dump，产物逐字节不变。"""
     vline_overrides: dict[int, list[float]] = {}
     """页级人核竖线（2026-11-02，史記文淵閣本 06 p63、04 p122 类）：自由／网格模式在右（左）外框被扫描裁掉、
     小注双行带内多出一条假界行的页上都挑不对界行（整列漏掉、小注缝被当成列界）。点名的页用人核给的界行
@@ -527,6 +535,8 @@ class BorderDetectParams(BaseModel):
     def _drop_off_merge(self, handler, info):
         """缺省关的开关关着时不进 dump：没开的书 `params_hash` 与加这个字段之前逐位相同。"""
         d = handler(self)
+        if isinstance(d, dict) and not self.vline_override_robust_slope:
+            d.pop("vline_override_robust_slope", None)
         if isinstance(d, dict) and not self.column_grid_pages:
             d.pop("column_grid_pages", None)
             d.pop("grid_col_pitch", None)
@@ -750,7 +760,8 @@ class BorderDetectStep(Step):
             crop_fixed = fix_cropped(res, gray, n_cols=cols, ink_threshold=p.ink_threshold,
                                      outer_side=_side if _side in ("left", "right") else None)
         if page in p.vline_overrides:
-            _apply_vline_override(res, p.vline_overrides[page], **({"chord_slope": True} if p.vline_track else {}))
+            _apply_vline_override(res, p.vline_overrides[page], **({"chord_slope": True} if p.vline_track else {}),
+                                  **({"robust_slope": True} if p.vline_override_robust_slope else {}))
         # 人裁逐列抬头（`lookup.resolved_head_raise`）：补 Step1 漏认的抬头框／去掉认错的。本页没有裁决时不动
         from ..feedback.lookup import resolved_head_raise
         hr_verdicts = {c: n for (pg, c), n in resolved_head_raise(ctx.book.id).items() if pg == page}

@@ -4474,6 +4474,12 @@ ENTRIES: tuple[Equiv, ...] = (
           new="48d6dd028f391549b580898357fd870d9af8d4162ecbe947708439f630fa6a2b",
           old="d55a94cb503e36d7a86c48ea76c0392bde679a2c7c9f43e62bac79e7470ffcda",
           evidence="cell_shrink 出口闸 cut_gate 在史記 42 cut-2e-frame 冻结页 9 页（2,3,17,27,34,43,59,64,99,114 里有产物的 9 页，含带折线的格与拦截档格）上与 origin/dev 344c3bb 产物逐字节相同；cut_gate.seam_mask 缺省关：不取缝、不抹墨（CV2 2026-12-01）"),
+    # CV1 12-01：border_detect.vline_override_robust_slope（缺省关、关时不进 dump，关时 _apply_vline_override 走原借最近线的一支）
+    Equiv(module="open_guji_cv.steps.border_detect",
+          new="1ca9e10b9fd76a3f0257fe20713925fbd8b384506f0b4ccca41032ca37dde846",
+          old="9794e239b6caa096457f2e26b82f385640c23b558fe09fce0c333f86a80e08da",
+          evidence="新书级开关 vline_override_robust_slope：缺省 False，关时 _apply_vline_override 的 robust_slope 不传、_ok=old，与旧式逐行相同（单测：关时借最近线、离群斜率照借；不进参数 dump）；"
+                   "只多一个参数与一个关着的分支，检测代码不动；CV1 2026-12-01"),
 )
 
 
