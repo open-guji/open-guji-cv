@@ -862,6 +862,8 @@ _GROUP_DISC_1201 = ("Q4 通用组内分类器（CV3 2026-12-01，CV4 看过预�
 
 _AGREE_1201 = ("glyph_match.agree 近邻一致度升档与证据（缺省 None，不进参数 dump；run_page 把归一图取成局部变量、多三处恒假分支，判决层多一条 agree 为 None 即原样返回的规则 rule_agree；MatchRec.agree 为 None 不落盘）：史記 20 八页（6,16,26,36,46,56,66,76；main 包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130，库删本册刻例）、全唐文 014 八页（6,21,36,51,66,81,96,111；main 包 cv0.7.104-c82-g-640c04-k11-qtw0xx-vj1-a2，库删本册刻例，开 stages）glyph_match 与 origin/dev 949077e 产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q1）")
 
+_JZNET_1201 = ('row_segment 在脉经册 1 8 页（--pages 5,6,11,13,16,22,38,63，cut-bench 冻结份，含雙行小注页）上与 origin/dev 产物逐字节相同（jiazhu_net 关）；'
+               'scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-12-01（CV2）')
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -4161,6 +4163,16 @@ ENTRIES: tuple[Equiv, ...] = (
           new='5ca43392e306ec08da532259230f3ae8a0174b181ff23b4e23897eeea7b01b95',
           old='9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f',
           evidence='cell_shrink 在脉经册 1 12 页（5,6,9,13,14,18,22,29,32,43,57,63，带备选表备选列）、史記册 42 10 页（2,7,14,25,34,46,64,79,94,117，带 alt_cut 备选列）上与 origin/dev 产物逐字节相同；alt_k 整列多备选（缺省 0 关：四个参数不进 dump，新字段 None 不落盘，_alt_k 不走；cell_shrink 多一句只认 alt_id 为空或 a1 的过滤）；base＝origin/dev 7dc18ed，scripts/code_equiv.py check，2026-12-01（CV2 Q5，cv #2352）'),
+    # row_segment 加 jiazhu_net（小注格类型分类器当雙行小注段判据的第二意见，缺省空＝关），关时不进参数 dump、不调模型（CV2 12-01，Q3，cv #2308）；
+    # 新 code_dep impl.keben.jiazhu_net 经 SPLITS 合回 boundary_net
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='f6f0c9a41513d60013c909f21c493f02de37aab9e502591a37c62a617ac00303',
+          old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
+          evidence=_JZNET_1201),
+    Equiv(module='open_guji_cv.impl.keben.row_boundaries',
+          new='0e8897339d75079eb4cbfed153c9256a6c0a475b3e9741e45ef9fb7fa90298a3',
+          old='78f5c57cc4478233c19a103b882904dbff8be2d2bf7536591fcdbc4bbdfc5af0',
+          evidence=_JZNET_1201),
     # 2026-12-01 CV4 符号圈通道 symbol_shape（关着产物逐字节同）
     Equiv(module='open_guji_cv.steps.seed_admit',
           new='083c78c5608057b7d5dee90b72a966adc0628eb8ced86ecab973ea71e2c843a9',
@@ -4482,6 +4494,12 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("open_guji_cv.steps.decide", "dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858"))),
     # （seed_admit 原有一条 seed_admit＋utils.pua_v2_codes 合回 af7627… 的登记：seed_admit 之后早已改过、不再生效，
     #  键与上面 2026-11-23 那条同名，dict 只能留一条，2026-11-23 CV4 删去。）
+    # 不是拆分、是 row_segment 新加了一个 code_dep（小注格类型分类器 impl.keben.jiazhu_net，`jiazhu_net` 参数缺省空、不调；
+    # CV2 2026-12-01，cv #2308）：boundary_net 与 jiazhu_net 都还是这一版时合回 boundary_net 一项，再由下面 seg_overrides 那项合回。
+    # 必须排在 seg_overrides 那项之前；cut_gate 的模块表里没有 jiazhu_net，这条对它不生效；之后哪块真改了照常过期
+    "open_guji_cv.impl.keben.boundary_net": ("fe93efc675386ed4fb74ecc92dd19be6f9d2949c07c342ad741b4bf1ddde5765", (
+        ("open_guji_cv.impl.keben.boundary_net", "fe93efc675386ed4fb74ecc92dd19be6f9d2949c07c342ad741b4bf1ddde5765"),
+        ("open_guji_cv.impl.keben.jiazhu_net", "6c99cd7a714c3753e8fecc3b9716b2dd73550c72c8c650ca6f5d6ac8f180156c"))),
     # 不是拆分、是 row_segment 新加了一个 code_dep（字间界线判官 impl.keben.boundary_net，`boundary_net` 参数缺省空、不调；
     # CV2 2026-11-26）：seg_overrides 与 boundary_net 都还是这一版时合回 seg_overrides 一项，再由下面 seal_ink 那项合回。
     # 必须排在 seal_ink 那项之前；之后哪块真改了照常过期

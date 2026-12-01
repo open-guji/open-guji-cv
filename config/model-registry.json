@@ -617,6 +617,14 @@
    "level": "book",
    "owner": "988g3f0wsu"
   },
+   {
+    "kind": "jiazhu_net",
+    "path": "models/jiazhu_net_v3/model.pt",
+    "size": 610065,
+    "sha256": "e400c6e99845ae4d5dc8108066ceabeb7e38f439e019c6fe7fd6d35f5917809a",
+    "level": "global",
+    "owner": "global"
+   },
   {
    "kind": "cellq",
    "path": "models/cellq_v1/col_keben.json",
