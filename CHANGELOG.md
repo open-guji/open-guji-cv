@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（只动评测，不动 Step，产物指纹不变；CV2）：切字 bench（cut-2d 及借它跑法的 cut-gate、cut-alt-cover、cut-2e-frame、cut-2e-ink、cut-2b-band、cut-rulers、cut-lattice）可从按步冻结包起跑：manager 给了 `res["frozen_root"]`（after-layout 解开的根）就从它取第一步产物，包里缺 `border_detect` 的页跳过、不计分，报 `metrics.skipped_pages`／`skipped_pages_list`；没给照旧读产物包。参照用的第二步产物与整册配页仍读产物包。朱楓林集 cut-2d 读包与不读包 165 个产物逐格相同。
 - PATCH（未知 guard 值一律失败就关，已知 never_match／conflict／timeout 行为不变；seed_admit／char_decide_reasons／glyph_near 的 code_hash 会变，待 GM2 代跑 code_equiv check 后登记；CV4 12-01，CV0 定）：3a 新增 guard（如 CV3 的 open_set）时，规则 A／follow_ref／follow_ref_seen／rr_shape 补放／铁证都不放行，待审原因落 near_form_guard 兜底，near_knn 照触发；加 tests/test_unknown_guard_fail_closed.py。
 - PATCH（修报错，原来跑得过的页产物逐字节不变、已登记 code_equiv（汉书 01 99 页），各书不过期；CV2 12-01 Q12）：`cell_shrink._manual_fit_crop` 遇退化框（人定框宽或高为 0，比如第一步多出版心列位后按列号挂的人钉落到别的列上）报 `UnboundLocalError: foreign`、整页 cell_shrink 失败；`foreign` 提到分支外赋初值，退化框照旧按框本身出裁块。
 - PATCH（只动缺省关的 `row_segment.col_slots`；关着 row_segment 产物逐字节不变、已登记等价；CV2）：逐列字数表说多一格、但按表重切多出的一刀没落在叠字格里时，不再直接不套：保留册格数切出的格线，只在叠字格两字之间的缝上补一刀（缝要够空：中段最低行墨 ≤ 本格平均行墨 0.45 倍），旗 `col_slots：…在叠字格的缝上补一刀`；找不到缝仍不套。脉经第 2 册 73:10（「一」「止」）、44:4（「如」「蜘」）补对，逐线与金标一致；表涉及 14 页主切法列全对 9→19／29、对→错 0（金标 dataset cut-bench 1.6.2）。
