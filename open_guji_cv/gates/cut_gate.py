@@ -21,6 +21,7 @@ from ..core.book import _expand_pages
 from ..core.spec import GateLevel, GateSpec, StepSpec, column_key
 from ..core.step import STEPS, RunContext, Step, attach_gate, register_step
 from ..impl.keben import jiazhu_split
+from ..seg.end_ink import END_FRAME_MARGIN, end_ink_rows
 from ..seg.side_cut import side_cut_points
 from ..impl.keben.column_pair_merge import has_pair_merged
 from ..products.kinds.columns import PageWindows
@@ -157,6 +158,10 @@ class CutGateParams(BaseModel):
     tall_cell_ratio: float = 0.0
     jiazhu_lone: bool = False
     split_pair_ratio: float = 0.0
+    #: `end_ink_rows`（2026-12-01，CV2 Q9；0＝关，缺省关，关时不进参数 dump、产物逐字节不变）：最末格下沿以下（或最首格上沿以上、
+    #: 未抬头的列）、离框线 25 行以外，列宽中间 70% 里有墨的行数 ≥ 此值 → 旗 `cell_end_missing`：列端有整个字没切进任何格
+    #: （等距格网少给一格，全唐文 031–060 共 29 列）。好列这一段最多约 30 行，漏字列 ≥ 120 行，取 60。
+    end_ink_rows: int = 0
     #: **字框外来墨自检**（2026-11-30，CV2；Sheldon 定缺省开，只记旗不拦）：读 `char_index` 紧框与原图，逐格量框里
     #: 带进的外来墨（`gates/cell_foreign.py`）。格级旗记在本列：`cell_foreign_ink`（邻字墨占框内墨 ≥ `foreign_nb_min`）、
     #: `cell_frame_ink`（不在任何字框的墨——版框、界行、污渍——≥ `foreign_out_min`）、`cell_frame_line`（框上下沿有横线
@@ -226,7 +231,8 @@ class CutGateParams(BaseModel):
             if not self.table_cols:
                 d.pop("table_cols", None)
             for k, off in (("touching_min", 1), ("improvable_min", 1), ("short_cell_ratio", 0.0),
-                           ("tall_cell_ratio", 0.0), ("jiazhu_lone", False), ("split_pair_ratio", 0.0)):
+                           ("tall_cell_ratio", 0.0), ("jiazhu_lone", False), ("split_pair_ratio", 0.0),
+                           ("end_ink_rows", 0)):
                 if getattr(self, k) == off:
                     d.pop(k, None)
             if not self.judge_net:
@@ -274,7 +280,7 @@ class CutGateStep(Step):
         params=CutGateParams,
         code_deps=("open_guji_cv.impl.keben.column_pair_merge", "open_guji_cv.gates.row_segment_gate", "open_guji_cv.seg.side_cut",
                    "open_guji_cv.impl.keben.jiazhu_split", "open_guji_cv.steps._colview", "open_guji_cv.impl.keben.boundary_net",
-                   "open_guji_cv.gates.cell_foreign", "open_guji_cv.gates.cell_quality"),
+                   "open_guji_cv.gates.cell_foreign", "open_guji_cv.gates.cell_quality", "open_guji_cv.seg.end_ink"),
         book_deps=("period_prior", "expected_cols", "chars_per_line"),
     )
 
@@ -461,7 +467,7 @@ class CutGateStep(Step):
         out: dict[str, BaseModel] = {"gate_manifest": manifest}
         out.update(STEPS["row_segment_gate"].run_page(ctx, page))     # 格级判据，实现沿用
         if (p.touching_min != 1 or p.improvable_min != 1 or p.short_cell_ratio > 0 or p.judge_net
-                or p.tall_cell_ratio > 0 or p.jiazhu_lone or p.split_pair_ratio > 0):
+                or p.tall_cell_ratio > 0 or p.jiazhu_lone or p.split_pair_ratio > 0 or p.end_ink_rows):
             def col_img(col):
                 try:
                     return ctx.image("column_image", column_key(page, col))
@@ -872,6 +878,19 @@ def book_flag_thresholds(man, cells, p: CutGateParams, col_img=None) -> None:
             if slots:
                 flags.append(f"jiazhu_lone：正文字格 slot {'、'.join(map(str, slots[:5]))} 墨呈双列小字"
                              "（书级判据：疑似孤格夹注没认出、当一个正文字切了，待人核）")
+        if (p.end_ink_rows and col_img is not None and rc.admitted and cc is not None and cc.ok
+                and cc.border_bottom is not None and "roster" not in (cc.flags or [])):
+            body = [c for c in cc.cells if c.kind != "blank" or c.sub]
+            if body:
+                img_ = col_img(rc.col)
+                if img_ is not None:
+                    y0_, y1_ = min(c.y0 for c in cc.cells), max(c.y1 for c in cc.cells)
+                    tail = end_ink_rows(img_, cc.content_x, y1_, cc.border_bottom - END_FRAME_MARGIN, p.ink_threshold)
+                    head = 0 if cc.n_raised else end_ink_rows(img_, cc.content_x, (cc.border_top or 0.0) + END_FRAME_MARGIN,
+                                                               y0_, p.ink_threshold)
+                    if max(head, tail) >= p.end_ink_rows:
+                        flags.append(f"cell_end_missing：{'末' if tail >= head else '首'}格之外还有 {max(head, tail)} 行墨"
+                                     f"（≥ {p.end_ink_rows}；书级判据：列端有整个字没切进格，待人核）")
         if (p.judge_net and col_img is not None and rc.admitted and cc is not None and cc.ok and (cc.period or 0) > 0
                 and "roster" not in (cc.flags or [])):
             r = judge_min_score(p.judge_net, col_img(rc.col), cc.content_x, cc.cells, cc.period)
@@ -900,6 +919,9 @@ CUT_GATE_SPEC = GateSpec(
         GateLevel(id="L4p", unit="column",
                   desc="相邻两正文字格都矮、合起来约一个字高（书级开关，缺省关）——flag，不拦（一个字被横劈成两格）",
                   name="cell_split_pair"),
+        GateLevel(id="L4e", unit="column",
+                  desc="最末格下沿以下或最首格上沿以上还有整字的墨（书级开关，缺省关）——flag，不拦（等距格网少给一格、列端字没切）",
+                  name="cell_end_missing"),
         GateLevel(id="L4j", unit="column",
                   desc="字间界线判官给本列某条正文字间切线的分过低（书级开关，缺省关）——flag，不拦（写本上切线落进字内）",
                   name="cut_judge_low"),
