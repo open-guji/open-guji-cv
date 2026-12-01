@@ -5,6 +5,11 @@
 
 ## [未发版]
 
+## [0.10.12] - 测试中
+
+> 发版说明（CV4 12-01，CV0／CV3 定）：**`glyph_match.open_set` 库外反证可按书开了**（#2409 第四步 `guard=open_set` 语义＋#2415 3a 侧 enforce，均已在本版）。**按书开需两项一起写**：`glyph_match.open_set: {enforce: true, lead: 0.03}` ＋ `context_decide.open_set_ref: true`；开的册 `glyph_match` 起过期（下游随之）；**史記不开**。缺省全关、没写的书产物逐字节不变。
+> - 本版其余条目见下（以 git log 为准），多为缺省关的新开关、评测与文档；标「缺省开／有意改行为」的各书升钉按条写旧值。已出 v0.1 的册不重跑。
+
 - 说明（只改文档；CV4 12-01，CV0 定）：`doc/参考/跨板块接口.md` 第二节记一条前置——第四步真换列（`seed_admit.alt_pick_swap`）的前提是 4c／4d 能按 `alt_id` 出备选；做完之前 `alt_pick_k`／`align_ref.alt_more` 各书不开，也不排 `alt_trigger=all` 加页的影子。
 - 不涉产物（只改评测结果的 env，不动 Step、不改指标；CV3 12-01，CV0 派）：用字形库的读字 bench（`read-3a-e2e`、`read-3a-openset`、`read-3a-nearform`、`read-3a-sim`、`lib-selfcheck`）在结果 `env.glyph_lib` 记所用字形库 `{pin, sha, file, src[, by_vol]}`（库号 g<N>、库文件 sha256 前 16 位）；库号优先读 manager 在 `res["glyph_lib"]` 传的（manager #1514），没传退回按 `env.glyph_pin` 找。核基线注记用（史記基线曾错注成 g28）。
 
