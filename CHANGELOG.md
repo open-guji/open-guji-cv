@@ -29,6 +29,7 @@
 > - **#19049 殿本 read-3a-e2e novel 误放 1→13 不是产物变坏**：`scripts/eval_match_bench.py` 写死 kNN10／不限额，共识门槛却取 `GlyphMatchParams` 缺省，#2285 放宽共识后 bench 量的是没有书在跑的混搭。CV3 本机按殿本生产值（`--knn-k 15 --per-char 3 --per-char-top 10`）：novel 误放 1（过门）、same 错 18、same 精度 96.33（门 96.3）；殿本书层不用改。bench 修复（kNN 缺省跟 `GlyphMatchParams`）与基线按新口径重量随下一版。
 > - **#19020 朱楓林集 cut-rulers R2 34/9126→37/9202**：#2253 空栏列出空格网，p113 的 5 列 DP 无解，多 76 格，预期变化。
 > - 汉书切字 5 张护栏崩是书仓 `code/roster_segment.py` 旧签名与 cv 不配（非回归，v0.10.8 同崩）。
+> - **各书升钉须写的旧值（#2285；CV0 12-01 补）**：#2285 把 `glyph_match` 的 `near_shape` 改缺省开（旧缺省关）、kNN／共识六键改新缺省（旧缺省 `knn_k` 10、`knn_per_char` 0、`knn_per_char_top` 0、`consensus_cov` 0.99、`consensus_margin` 0.03、`consensus_min_confirmed` 3；新缺省 15／3／10／0.95／0.05／1）。升钉不写旧值则 3a 产物会变。(a) 殿本（除册 02）、史記、全唐文：书层写 `glyph_match.near_shape: false`（写 false 不是 null，null＝删键、回落缺省开），各书自核书层有没有写；(b) 书层没写 kNN 和共识键的书（脉经、朱楓林集、漢書、北行、幼學）要保旧行为，另写上面六个旧值（`near_shape` 同样写 false）；(c) 殿本六键已在 `book_defaults`，不用补。写旧值指纹不变（算指纹时去键）；出过 v0.1 的册不重跑、只标过期。
 > - 本版 rc 的 PR：#2229 #2247 #2250 #2251 #2252 #2253 #2255 #2256 #2257 #2258 #2259 #2260 #2262 #2263 #2264 #2265 #2267 #2269 #2270 #2273 #2274 #2276 #2278 #2279 #2280 #2282 #2283 #2284 #2285 #2286 #2288 #2289 #2290 #2291 #2292 #2294 #2295 #2296 #2297 #2298。
 > - 顺延下一版：#2287（切字八项缺省开；全唐文升钉到含它的版本时书层写 `ink_trim: false`，**写 false 不是 null**——null＝删键、回落缺省开）、#2293 stain_fit（合前 ZM 先在殿本书层写 `stain_fit: false`）、#2303 cut_gate own_h、eval_match_bench 修复。
 
