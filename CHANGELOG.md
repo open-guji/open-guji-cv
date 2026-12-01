@@ -5,7 +5,7 @@
 
 ## [未发版]
 
-- PATCH（只动评测框架，产物与指纹不变；GM2，CV0 12-01 同意）：`BenchSpec.score_rev`（计分口径版本，缺省 1）写进 bench 结果 `env.score_rev`；改计分口径的 PR 要把它 +1，manager 自动升基线见与基线不同就发卡给用户、不自动升。
+- PATCH（只动评测框架，产物与指纹不变；GM2，CV0 12-01 同意）：`BenchSpec.score_rev`（计分口径版本，缺省 1）写进 bench 结果 `env.score_rev`；改计分口径的 PR 要把它 +1，manager 自动升基线见与基线不同就发卡给用户、不自动升。decide／decide-gate／decide-groups 按 #2449 口径写 2（v0.10.14 起的基线没记 score_rev，按 1 算，v0.10.15 这三项会出一次卡）。
 - PATCH（改缺省，缺省输出变；CV0 12-01）：`cut_gate.foreign_hold_nb` 缺省 0.3→0（字框外来墨只记旗、不拦格）。按「只算大错」重算拦截档查准（cut-foreign 0.3.0）：史記 6/7、全唐文 3/3 过 0.5；脉经 2/7、朱楓林集 0/4、殿本 1/36 不过。史記、全唐文书层写 `foreign_hold_nb: 0.3` 照旧拦。cut_gate 及下游指纹变（出过 v0.1 的册只标过期不重跑）；书层原写 0 的（脉经）参数 dump 不再带这键。
 - PATCH（缺省关的 `follow_ref_skip_simplified` 才用到；库仍是接入版时 SeedAdmitParams 的 dump／指纹逐位不变，`seed_admit_params` 已登 code_equiv（按构造，diff 只有参数类；GM2 在执行机核过：全唐文 020 的 16 页、殿本 28 的 13 页 char_decide 逐字节相同，开着开关时新旧代码的参数指纹也一位没变），各步指纹 0 变；hanzi 拆仓线 V1b，接 V1a）：`seed_admit.simp_hanzi`——`follow_ref_skip_simplified` 开着时，把简繁对那片库内容（`simp_pairs()` 读的：至少两个简繁来源都给了的 (繁,简) 集合）的摘要放进参数指纹；与接入版基线相同不进指纹，库这一片变了才进、开着这个开关的册才过期。`hanzi.slices.simp_digest`，测试核对口径与 `simp_pairs()` 一致。`decide_gate` 的 variant 对另待 CV0 确认。
 - PATCH（缺省关，产物逐字节不变；CV2 Q9，QTW 来信）：`row_segment.grid_end_regrow`（等距格网列端漏字补一格）与 `cut_gate.end_ink_rows`（旗 `cell_end_missing`）。全唐文 031–060 共 29 列版框高 21.0~21.45 格距被判少一格、22 字的列只出 21 格，末（首）字整字没切也不报待审；64 页 bench 开／关只动两列（050:93:2、3，真漏字）。全唐文 031 起新册建议两开关写 60。
