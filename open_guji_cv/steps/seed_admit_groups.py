@@ -510,6 +510,12 @@ def _wenyi_umap(ctx, page: int) -> dict | None:
 _WENYI_BLOCK = frozenset({"near_form", "occluded", "excluded", "glyph_timeout", "llm_lowconf"})
 
 
+def _wenyi_stable(align_page, match_page) -> tuple:
+    """读口算键用的两张稳定取字表 `(ref, top)`：`wenyi.stable_maps`（写方读方同一处）。"""
+    from ..feedback import wenyi as wy
+    return wy.stable_maps(align_page, match_page)
+
+
 def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, stable: tuple | None = None) -> int:
     """文意缓存读口（`SeedAdmitParams.wenyi_read`，缺省关；cv 跨板块接口第八节路径①）。→ 放行格净增数。
     条件见 `wenyi_read` 字段说明。键的上下文用**上游稳定字**（`wenyi.CTX_SRC`＝`ref_or_3a`：整理本对位字，没有用 3a 首位候选；
@@ -544,9 +550,15 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, 
     ovr = p.ruling_override_groups
     for r, sha in todo:
         ref_ = (amap.get(r.id) or (None,))[0]
-        rec = next((x for m in p.wenyi_models for ps in p.wenyi_prompt_shas
-                    for x in [wstore.lookup(_cell_book(r.id), umap[r.id], sha, m, ps)] if x), None)
-        if rec is None:
+        # 同格多套（模型, 提示）并存：按 `wenyi_models`×`wenyi_prompt_shas` 的书写顺序取第一条命中的当主记录（它没定就不放，不往后找）；
+        # 后面命中的记录里有 settled 而字不同的 → 两套模型打架，不放
+        hits = [x for m in p.wenyi_models for ps in p.wenyi_prompt_shas
+                for x in [wstore.lookup(_cell_book(r.id), umap[r.id], sha, m, ps)] if x]
+        if not hits:
+            continue
+        rec = hits[0]
+        if any(x.get("state") == "settled" and x.get("char") != rec.get("char") for x in hits[1:]):
+            r.evidence = {**(r.evidence or {}), "wenyi_seen": {"state": "conflict", "u": umap[r.id]}}   # 只记，不改放行
             continue
         st = rec.get("state")
         if st in ("variant", "blank"):

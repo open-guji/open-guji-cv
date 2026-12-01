@@ -112,3 +112,24 @@ def test_ctx_uses_stable_chars_not_inpass(tmp_path):
     assert n == 1 and r[2].evidence["wenyi"]["ctx_src"] == wy.CTX_SRC
     assert _run(tmp_path, CELLS, {**AMAP, 1: "丁"})[0] == 0                      # 对位字真变了：键变，不中
     assert _run(tmp_path, CELLS, {**AMAP, 1: None})[0] == 1                     # 没有对位字：落到 3a 首位（甲），键不变
+
+
+def test_two_models_order_and_conflict(tmp_path):
+    """同格两套模型并存：按配置顺序取第一条命中的；后面有 settled 而字不同的 → 打架不放。"""
+    def run(root, models):
+        recs = _recs(CELLS)
+        p = SeedAdmitParams(db_path="x", wenyi_read=True, wenyi_models=models, wenyi_prompt_shas=[PSHA], wenyi_cache_pin="t")
+        am = {f"{VOL}:1:1:{s}": (c, None) for s, c in AMAP.items()}
+        um = {f"{VOL}:1:1:{s}": s * 10 for s in CELLS}
+        n = _wenyi_cache_pass(p, [ColumnAdmit(col=1, chars=recs)], am, um, wy.WenyiStore(root), stable=_stable(CELLS, AMAP))
+        return n, {r.slot: r for r in recs}
+    a = tmp_path / "a"                                                           # 主记录 settled，另一套低置信：放
+    _put(a, CELLS, 2, _smp("曰"), model="big")
+    _put(a, CELLS, 2, _smp("曰"), state="llm_lowconf", model="small")
+    assert run(a, ["big", "small"])[0] == 1
+    assert run(a, ["small", "big"])[0] == 0                                      # 主记录没定：不往后找
+    b = tmp_path / "b"                                                           # 两套都 settled 而字不同：不放
+    _put(b, CELLS, 2, _smp("曰"), model="big")
+    _put(b, CELLS, 2, _smp("日"), char="日", model="small")
+    n, r = run(b, ["big", "small"])
+    assert n == 0 and r[2].evidence["wenyi_seen"]["state"] == "conflict"

@@ -3506,11 +3506,11 @@ ENTRIES: tuple[Equiv, ...] = (
           old="4e467daddb7023ae88757fb7474be9e093a40428b4603a9c0e3fd138bccd26d0",
           evidence=_WENYI_READ_1130),
     Equiv(module="open_guji_cv.steps.seed_admit",
-          new="0c05db85a1520452b14136e34c8eb7482ebc04b08c40cbcabf89d25f832b1005",
+          new="9001f86a1561aa427a8b92c5079a7c47685fda5dd4f0f4e159fff11b74aa76ab",
           old="30994282c5be7b34b8a60716dfe77b123e3f2e53f1f6e3a3b24d2a33770338d8",
           evidence=_WENYI_STABLE_CTX_1201),
     Equiv(module="open_guji_cv.steps.seed_admit_groups",
-          new="6925e8a5620c948ce7460b70485b5032526826277a4400e61e53f59909e2712e",
+          new="d8ff75ece011d856e964224ea2991a3a9d2698b565400108f96cb1c1087be165",
           old="4ec85d3a54637a4596c33594cd22b027c7f99dca414d1615bffd60e3a643538e",
           evidence=_WENYI_STABLE_CTX_1201),
     Equiv(module="open_guji_cv.steps.seed_admit",
@@ -4217,6 +4217,11 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是收尾 char_decide 新加 code_dep feedback.wenyi（文意缓存读口算键用 stable_maps／context；seed_admit.wenyi_read 缺省关、关着不调；
+    # CV0 定加进 code_deps，CV4 2026-12-01）：两块都还是这一版时合回 seed_admit_groups 一项（规范哈希），指纹与 dev fc5af98 相同；之后哪块真改了照常过期
+    "open_guji_cv.steps.seed_admit_groups": ("57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351", (
+        ("open_guji_cv.steps.seed_admit_groups", "57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351"),
+        ("open_guji_cv.feedback.wenyi", "fcf3df209968c61b1d49f983cf3e95f3461dd4d4453385e9d524d4043f11387f"))),
     # 不是拆分、是收尾 glyph_analyzer 新加 code_dep clustering.fuse_score（统一概率打分器，glyph_analyzer.fuse 缺省 None、不调；CV3 Q8 2026-12-01）：
     # 两块都还是这一版时合回 glyph_analyzer 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev d31a8a3 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.glyph_analyzer": ("534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74", (

@@ -227,6 +227,7 @@ from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）�
     _vis_ruling_pass,
     _warn_u_miss,
     _wenyi_cache_pass,
+    _wenyi_stable,
     _wenyi_umap,
 )
 from .seed_admit_pick import (  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
@@ -381,6 +382,7 @@ class SeedAdmitStep(Step):
                    # 候𠋫 书级刻形判法（group_flow_hou_shape，#1729）：补进指纹；经 code_equiv.SPLITS 合回 rr_shape 一项，现有产物不过期（A31 11-20）
                    "open_guji_cv.groups.hou_shape", "open_guji_cv.groups.pair_shape", "open_guji_cv.groups.book_knn", "open_guji_cv.groups.near_knn", "open_guji_cv.groups.pair_attr", "open_guji_cv.groups.ctx_l3", "open_guji_cv.groups.ctx_llm", "open_guji_cv.groups.vis_llm",
                    "open_guji_cv.groups.prompt_template", "open_guji_cv.feedback.rulings",
+                   "open_guji_cv.feedback.wenyi",                # 文意缓存读口算键（stable_maps／context；wenyi_read 缺省关，SPLITS 合回 seed_admit_groups 一项）
                    # 人裁取字与撤下标记、绑定重挂（human_chars／stale_human_rules／rebind_library_shapes）：
                    # 这两处改了，有作废记录或重绑的格输出就变，要让第 7 步判过期（#1673、#1676 之后补，A31 11-18）。
                    # 裁决数据本身照旧不进指纹，靠显式重跑。
@@ -1335,9 +1337,8 @@ class SeedAdmitStep(Step):
         n_review -= d_vr
         if p.wenyi_read:
             # 5c' 文意缓存读口（升，缺省关）：vis_ruling 之后、只收它没放的待审格；同格不两条都走（已放行的跳过）
-            from ..feedback.wenyi import stable_maps as _wy_stable_maps
             d_wy = _wenyi_cache_pass(p, out, amap, _wenyi_umap(ctx, page),
-                                     stable=_wy_stable_maps(_aref, ctx.product("glyph_match", page)))   # 3a 原始首位，不取共识退档后的
+                                     stable=_wenyi_stable(_aref, ctx.product("glyph_match", page)))   # 3a 原始首位，不取共识退档后的
             n_auto += d_wy
             n_review -= d_wy
         if d_vr and p.group_flow_hou_shape_late and p.group_flow and p.group_flow_hou_shape:
