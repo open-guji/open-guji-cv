@@ -4178,6 +4178,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new='2a3a4daf927bfff5e587343fd0b051a74aeb0f0e3f56b6b868c609124e1c2923',
           old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
           evidence='row_segment 在 2 67 页（--pages 1…67）上与 origin/dev 产物逐字节相同；脉经第 2 册（cut-bench 冻结份，无人裁）；只加 col_slots 第二道复核（开关关着不进）；base＝origin/dev 6738290a'),
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='8ea09b9916f661313530365190d7b53caa374d178f6ecf8cd44873c5dd073643',
+          old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
+          evidence='row_segment 在 2 67 页（--pages 1…67）上与 origin/dev 产物逐字节相同；脉经第 2 册（cut-bench 冻结份，无人裁）；只加 col_slots 叠字格补刀（开关关着不进）；base＝origin/dev 9e413c2c'),
     Equiv(module='open_guji_cv.steps.glyph_match',
           new='5f45840a8efb4411da69a153749501375ec882e245d1fc95feef9272626b42f4',
           old='1cdcee53a5bafa2bce9ede0be36eed3d5536e6ee87fb081be02809d8f3ab42f2',
@@ -4198,6 +4202,15 @@ ENTRIES: tuple[Equiv, ...] = (
           new='fd6159dc6edd654349aae6d3fa2ee540fbf6a47d8aad07904c61cd4243f5ce70',
           old='534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74',
           evidence='第三步按 alt_id 分键（row_segment alt_k 一列多份备选，跨板块接口第二节）：备选列按 alt_id 分组各跑一遍、产出列带来源列的 alt_id（来源没有 alt_id 就不带、None 不落盘）；只有一份备选（现有全部产物）时仍是原来那一遍。glyph_analyzer 在脉经册 1 12 页（5,6,9,13,14,18,22,29,32,43,57,63，产物包 cv0.9.11-c1-g-577c2a-k2-cover8 当上游，12 页都带 alt_cut 备选列，沙箱册配置开 alt_columns，备选列 2,568 格）上与 origin/dev 产物逐字节相同；另在史記册 30 5 页（5,8,14,34,45，都带 alt_cut 备选列，产物包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130 当上游，同样开 alt_columns；备选列 933 格、3b 37 条）上逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q9）'),
+    # 列类型兜底（CV2 Q12，跨板块接口第六节）：缺省关，关着逐字节不变。column_geometry 新 code_dep seg.col_kind 经 SPLITS 合回。
+    Equiv(module="open_guji_cv.steps.column_geometry",
+          new="16a0c4de3934adb288afe309e3ae296f1e3ad803f7d0b51aab9e39d961c6319a",
+          old="de718735a257853f416228480a6cc7174d2d1f6b39a977ea6d48233a6a3f5fad",
+          evidence="加列类型兜底 column_geometry.col_kind_guess／col_kind_route 与 cut_gate 旗 nonbody_cut（缺省关，关着两键不进参数 dump、col_kind／col_kind_src 不落盘）：汉书 01 前 110 页（卷首、目录职名页、正文）column_geometry 与 origin/dev 8e7a102 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，CV2 2026-12-01（Q12）"),
+    Equiv(module="open_guji_cv.gates.cut_gate",
+          new="66ff30dcb75b1fe9d63f971db38410fb6a42cbc8d23e68e417ec3e71e9c34386",
+          old="9211d1014bb30f3c1a1f3eeba2ba6b3bc66b1cff834ca932b19091de991218ab",
+          evidence="加列类型兜底 column_geometry.col_kind_guess／col_kind_route 与 cut_gate 旗 nonbody_cut（缺省关，关着两键不进参数 dump、col_kind／col_kind_src 不落盘）：汉书 01 前 110 页（卷首、目录职名页、正文）cell_shrink→cut_gate 与 origin/dev 8e7a102 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，CV2 2026-12-01（Q12）"),
     Equiv(module='open_guji_cv.steps.glyph_match',
           new='8fef6afcc27863fc6e5ae9bd79535a9c47b44c475572de4cde07dc9dc312928f',
           old='1cdcee53a5bafa2bce9ede0be36eed3d5536e6ee87fb081be02809d8f3ab42f2',
@@ -4286,6 +4299,11 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     "open_guji_cv.steps.seed_admit_groups": ("57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351", (
         ("open_guji_cv.steps.seed_admit_groups", "57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351"),
         ("open_guji_cv.feedback.wenyi", "fcf3df209968c61b1d49f983cf3e95f3461dd4d4453385e9d524d4043f11387f"))),
+    # 不是拆分、是 column_geometry 新加 code_dep seg.col_kind（列类型兜底，col_kind_guess 缺省关、不调；CV2 Q12 2026-12-01）：
+    # 两块都还是这一版时合回 column_geometry 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 dev 8e7a102 相同；之后哪块真改了照常过期
+    "open_guji_cv.steps.column_geometry": ("de718735a257853f416228480a6cc7174d2d1f6b39a977ea6d48233a6a3f5fad", (
+        ("open_guji_cv.steps.column_geometry", "de718735a257853f416228480a6cc7174d2d1f6b39a977ea6d48233a6a3f5fad"),
+        ("open_guji_cv.seg.col_kind", "b721c3257a5ecfc9bf3738d330e9a33d80d3cb63f3e1c3c4d4691216ad1068c5"))),
     # 不是拆分、是收尾 glyph_analyzer 新加 code_dep clustering.fuse_score（统一概率打分器，glyph_analyzer.fuse 缺省 None、不调；CV3 Q8 2026-12-01）：
     # 两块都还是这一版时合回 glyph_analyzer 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev d31a8a3 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.glyph_analyzer": ("534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74", (
