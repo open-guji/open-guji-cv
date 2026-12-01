@@ -95,6 +95,13 @@ def _is_human(r: dict) -> bool:
     return r.get("provenance") == "human" or r.get("channel") == "human"
 
 
+_FOLD = {"宮": "宫"}     # 殿本官宫金标：宮宫同字（Sheldon 11-27 定，宮点宫）
+
+
+def _same_char(a, b) -> bool:
+    return _FOLD.get(a, a) == _FOLD.get(b, b)
+
+
 def _case_ok(e: dict, r: dict, carve: bool):
     """按类别判一例：True 通过、False 不通过、None 只报不判。
     ai_over_human：SJ 复核「保留人裁」→ 最终字须＝人裁字；「保留 AI」→ 最终字须＝AI 字；待 Sheldon 不判。
@@ -118,7 +125,7 @@ def _case_ok(e: dict, r: dict, carve: bool):
     if cat == "audit_bad_char":
         return (not adm) or got != e.get("written")
     if cat.startswith("wrong_admit"):
-        return (not adm) or got == e.get("human")
+        return (not adm) or _same_char(got, e.get("human"))
     if cat == "keep_admit":
         return None
     return not adm
