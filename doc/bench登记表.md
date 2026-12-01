@@ -7,7 +7,7 @@
 
 **共用测试页集**（2026-11-30 CV0，`eval/testset.py`）：唯一权威 open-guji-dataset `testsets/<书>/pages.yaml`。金标 `bench.json`／`bench.next.json` 写 `pages_ref`（`testsets/<书>/pages.yaml@<版本>`）和 `pages_sha`，用 `python -m open_guji_cv.eval.testset stamp <金标目录> --dataset <仓根> --ref …` 生成（连 `vols` 一起写）。bench 跑前框架核对：页单 sha 不符、版本不符、金标里有页表没有的页、冻结包（`res.frozen` 的 `manifest.json`）缺页、页图 sha 不符，一律 failed（缺页不走缺样本率容忍）。没写 `pages_ref` 的旧金标照旧放行。`stamp` 只换每册的 `pages`，册里其他字段（source、pack、pack_label、page_image_sha256…）原样保留；页表里 `cut_split: none` 的页（只冻结、不计分，如汉书、朱楓林集供 cut-frame 用的难例页）写进 bench.json `frozen_only`，照样进缺页检查，但切字打分（`cut_bench.score_dir`）跳过，各 bench 用 `testset.scored(meta, 册, 页)` 判。
 
-**冻结包与书层配置**（2026-12-01 CV0，`bench.frozen_config_drift`）：`needs` 含 `config` 的 bench 若给了 `res.frozen`，框架逐册逐步比冻结包索引的 `params_hash` 与现行书层配置的指纹，不符的记 `env.frozen_config_drift`＝{册: [步…]}。上游代码缺省变了同样会不符（那正是冻结包要隔开的），所以只记不判；护栏总表见到它归「书层换钉·需重冻」，由切字线按现行书层重切重冻。
+**冻结包与书层配置**（2026-12-01 CV0，`bench.frozen_config_drift`）：`needs` 含 `config` 的 bench 若给了 `res.frozen`，框架逐册逐步只看书层（含本次 `--params`）显式写的键，与冻结包索引 `sources.<册>.param_parts`（打包时逐字段参数短哈希）比，变了的记 `env.frozen_config_drift`＝{册: [步…]}；cv 缺省变了不算。打包时没记 param_parts 的旧包不报。只记不判；护栏总表见到它归「书层换钉·需重冻」，由切字线按现行书层重冻。
 
 **人裁泄漏**（2026-12-01 CV0）：用人裁当金标的 bench，若被评产物里的格也走了人裁来源（admit:human、vis_ruling 读到人判裁定等），请在 metrics 报 `human_leak`＝这类格数；>0 可信门判 failed。要么关人裁从上游重跑，要么打分时剔掉这些格（剔掉数另报，不计 human_leak）。
 
