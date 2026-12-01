@@ -38,10 +38,14 @@ def config_vol(books_dir: Path | str | None, vols=None, want: str | None = None)
     """取哪一册的配置：点名的 `want` > bench 这次跑的第一册 > `books/` 里排第一的册 yaml。没有册 yaml 返回 None。"""
     books = Path(books_dir) if books_dir else None
     have = sorted(p.stem for p in books.glob("*.yaml")) if books and books.is_dir() else []
+    if not have:
+        return None
+    from .bench import vol_mapper
+    canon = vol_mapper(have, books)                      # 金标里的旧册名（殿本 vol02）按册 yaml aliases 归到现名（02）
     for v in (want, *(vols or [])):
-        if v and str(v) in have:
-            return str(v)
-    return have[0] if have else None
+        if v and (c := canon(str(v))) in have:
+            return c
+    return have[0]
 
 
 def step_kv(books_dir: Path | str, vol: str, step: str, overrides: dict | None = None, *,
