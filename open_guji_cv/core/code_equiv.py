@@ -747,6 +747,11 @@ _WENYI_STABLE_CTX_1201 = ("文意缓存读口（seed_admit.wenyi_read，缺省�
                           "（1,5,10,20,40,60,80,100,120,140,160,180,200,220）从 align_ref 起，本分支（合入 dev ae93f3c 后）对 origin/dev fc5af98 各跑一遍，char_decide、cell_state、group_decision "
                           "逐页产物 diff -r 逐字节相同（仅 _manifest.jsonl 不同）；scripts/code_equiv.py hash，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）")
 
+_VIS_STABLE_CTX_1201 = ("收尾 char_decide 加缺省关开关 seed_admit.vis_ruling_stable_ctx（vis_ruling 窗口键改取上游稳定字 ref_or_3a，过渡期先新后旧；_vis_ruling_pass 加 stable 参数、"
+                        "新函数 _stable_ctx，RulingStore.put 加 ctx_src 缺省 None，SeedAdmitParams 加字段、关时不进参数 dump）：史記 03（冻结包 cv0.7.59-c10-g23-m2-k25-job5107-a3，"
+                        "decide-bench small 配置，关人裁、不装 torch）14 页（1,5,10,20,40,60,80,100,120,140,160,180,200,220）从 align_ref 起，d2510da 对 origin/dev 9dd2a42 各跑一遍，"
+                        "char_decide、cell_state、group_decision 逐页产物 diff -r 逐字节相同（仅 _manifest.jsonl 不同）；scripts/code_equiv.py hash，GUJI_CORPUS_DRIFT=warn（只用于本地核对），2026-12-01（CV4）")
+
 _CALIB_TMP_1129 = ("3b 临时校准表改名 .calib.tmp.json（CV3 11-29，CV0 批；旧 cv 不认 temporary）：near_methods._base 加 _sibling_calib_tmp，"
                    "_load_calib 没有正式表时才读临时表、_dir_fingerprint 只在临时表文件存在时多算它；rr_shape 改用 _load_calib（正式表读法与原内联逐字同）。"
                    "没有 .calib.tmp.json 的书（现在全部）：读到的表、方法指纹与之前逐字相同，按构造成立；另 read-3b-near 全唐文 046 冻结册 "
@@ -3505,6 +3510,22 @@ ENTRIES: tuple[Equiv, ...] = (
           new="8b705c0db301c8695f57e144374e4ad55b71364b1a13a5b8a368b334fb8348f8",
           old="4e467daddb7023ae88757fb7474be9e093a40428b4603a9c0e3fd138bccd26d0",
           evidence=_WENYI_READ_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit",
+          new="1960e47bc5952d99b9f33aa897805a09ef88fb10dbddc7b6ddf84393dcd32dfa",
+          old="9001f86a1561aa427a8b92c5079a7c47685fda5dd4f0f4e159fff11b74aa76ab",
+          evidence=_VIS_STABLE_CTX_1201),
+    Equiv(module="open_guji_cv.steps.seed_admit_groups",
+          new="d3ce845aa444c7cc2730ad82ed716146139d75da370c178415de33c4569296cd",
+          old="d8ff75ece011d856e964224ea2991a3a9d2698b565400108f96cb1c1087be165",
+          evidence=_VIS_STABLE_CTX_1201),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="8ead8734f1eb249f5874100818ae256083cff37f3ae838bbbd000c87e4207974",
+          old="bc602bb4f261aaec7b357b3a032498675363d9ae4c88200e8e15b665f7754eb0",
+          evidence=_VIS_STABLE_CTX_1201),
+    Equiv(module="open_guji_cv.feedback.rulings",
+          new="1f3535098a4f7d665a938952acc4da848a7e09f42253d3278f852cbca6bd0d5d",
+          old="b2413737e5c436e927a1975506319c9e258e46b33e057563025869df019b63cb",
+          evidence=_VIS_STABLE_CTX_1201),
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="9001f86a1561aa427a8b92c5079a7c47685fda5dd4f0f4e159fff11b74aa76ab",
           old="30994282c5be7b34b8a60716dfe77b123e3f2e53f1f6e3a3b24d2a33770338d8",
