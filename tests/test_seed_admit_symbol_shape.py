@@ -1,0 +1,87 @@
+# -*- coding: utf-8 -*-
+"""符号圈通道（`symbol_shape`，通道 `symbol_shape`）：判形函数 `circle_shape` 与 `_symbol_shape_pass`，数据自造。"""
+from __future__ import annotations
+
+from types import SimpleNamespace as NS
+
+import numpy as np
+import pytest
+
+from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit
+from open_guji_cv.steps import seed_admit_cell_state as scs
+from open_guji_cv.steps.seed_admit import SeedAdmitParams
+
+B = "tbook:1"
+
+
+def _ring(n=60, r=22, t=4, gap=0):
+    yy, xx = np.mgrid[:n, :n]
+    d = np.hypot(yy - n / 2, xx - n / 2)
+    ink = (d >= r - t / 2) & (d <= r + t / 2)
+    if gap:                                   # 右侧挖一个缺口（角度宽 gap 度）
+        ang = np.degrees(np.arctan2(yy - n / 2, xx - n / 2))
+        ink &= ~(np.abs(ang) < gap / 2)
+    return ink
+
+
+def _gray(ink):
+    return np.where(ink, 0, 255).astype(np.uint8)
+
+
+def test_circle_shape_labels():
+    assert scs.circle_shape(_ring())[0] == "ring"
+    assert scs.circle_shape(_ring(gap=60))[0] == "broken_ring"       # 缺口 1/6 → cov≈0.83
+    assert scs.circle_shape(_ring(gap=200))[0] == "other"
+    ri = _ring()
+    ri[28:32, 28:32] = True                                            # 圈心有墨点（不空心）
+    ri[26:34, 26:34] = True
+    assert scs.circle_shape(ri)[0] == "other"
+    assert scs.circle_shape(np.zeros((60, 60), bool))[0] == "other"
+
+
+def _run(cells, ref, imgs, monkeypatch, **params):
+    p = SeedAdmitParams(db_path="x", symbol_shape="○", **params)
+    recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=c.get("admit", False), char=c.get("char"),
+                     doubts=list(c.get("doubts", [])), channel=c.get("channel"),
+                     provenance=c.get("provenance", ""), evidence=c.get("evidence") or {})
+            for s, c in cells.items()]
+    monkeypatch.setattr("open_guji_cv.steps.seed_admit_common._page_patch",
+                        lambda ctx, page, col, slot, sub: imgs[slot])
+    amap = {f"{B}:1:{s}": (c, "equal") for s, c in ref.items()}
+    n = scs._symbol_shape_pass(NS(), 1, p, [ColumnAdmit(col=1, chars=recs)], amap, {}, {})
+    return n, {r.slot: r for r in recs}
+
+
+def test_admits_ring_on_circle_ref(monkeypatch):
+    n, r = _run({1: {"char": "口", "doubts": ["symbol", "near_form"]}, 2: {}, 3: {}, 4: {}},
+                {1: "○", 2: "○", 3: "口", 4: "○"},
+                {1: _gray(_ring()), 2: _gray(_ring(gap=60)), 3: _gray(_ring()), 4: _gray(np.eye(60, dtype=bool))},
+                monkeypatch)
+    assert n == 2
+    assert (r[1].admit, r[1].channel, r[1].char, r[1].provenance) == (True, "symbol_shape", "○", "match")
+    assert r[1].evidence["symbol_shape"]["shape"] == "ring" and r[1].doubts == []
+    assert r[2].admit and r[2].evidence["symbol_shape"]["shape"] == "broken_ring"
+    assert not r[3].admit          # 整理本字不是 ○：圈图也不放
+    assert not r[4].admit          # 图不是圈
+
+
+def test_skips_human_occluded_and_broken_off(monkeypatch):
+    cells = {1: {"admit": True, "char": "日", "channel": "human", "provenance": "human"},
+             2: {"doubts": ["occluded"]}, 3: {}}
+    n, r = _run(cells, {1: "○", 2: "○", 3: "○"}, {i: _gray(_ring()) for i in (1, 2, 3)}, monkeypatch)
+    assert n == 1 and r[1].char == "日" and not r[2].admit and r[3].admit
+    n, r = _run({1: {}}, {1: "○"}, {1: _gray(_ring(gap=60))}, monkeypatch, symbol_shape_broken=False)
+    assert n == 0 and not r[1].admit
+
+
+def test_override_admitted_other_char_not_counted(monkeypatch):
+    n, r = _run({1: {"admit": True, "char": "口", "channel": "match_ref"}}, {1: "○"}, {1: _gray(_ring())}, monkeypatch)
+    assert n == 0 and r[1].char == "○" and r[1].channel == "symbol_shape"
+    assert r[1].evidence["demoted_from"] == {"channel": "match_ref", "by": "symbol_shape"}
+
+
+def test_params_off_by_default_and_dump():
+    assert "symbol_shape" not in SeedAdmitParams(db_path="x").model_dump()
+    assert "symbol_shape_ring_cov" not in SeedAdmitParams(db_path="x").model_dump()
+    d = SeedAdmitParams(db_path="x", symbol_shape="○").model_dump()
+    assert d["symbol_shape_ring_cov"] == 0.97 and d["symbol_shape_broken"] is True

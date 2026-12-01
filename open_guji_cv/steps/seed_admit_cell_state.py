@@ -342,6 +342,106 @@ def _symbol_ref_blank_pass(p: "SeedAdmitParams", out: list, mmap: dict, coord: d
     return n
 
 
+# ── 符号圈通道（`symbol_shape`，CV4 2026-12-01；判形原型 WYG ai-team 全书整理/汉书/圈判形/circle_shape.py）──
+_CIRCLE_ASPECT = (0.70, 1.45)      # 墨外框宽高比
+_CIRCLE_BAND = 0.30                # 环带 [r(1-BAND), r(1+BAND)]
+_CIRCLE_MIN_INK = 150              # 墨点数下限
+_CIRCLE_MIN_SIDE = 20              # 字块短边下限（像素）
+_CIRCLE_SECTORS = 36               # 环带角度分格数
+
+
+def circle_shape(ink, *, in_band_min: float = 0.90, center_max: float = 0.02,
+                 ring_cov: float = 0.97, broken_cov: float = 0.72) -> tuple[str, dict]:
+    """格内二值墨（True=墨，二维 numpy）→ ("ring" 闭合圈 | "broken_ring" 断口圈 | "other", 特征)。只用几何，不看字形库、不看整理本字。
+
+    ①墨外框宽高比 0.70–1.45；②以墨质心为圆心、墨到圆心的平均半径 r 为准，环带 [0.7r,1.3r] 内的墨占全部墨 ≥ `in_band_min`（圈外无别的字或大块噪点）；
+    ③圆心附近（< 0.45r）墨占比 ≤ `center_max`（空心）；④环带内 36 个角格有墨的占比 cov：≥ `ring_cov` ring，≥ `broken_cov` broken_ring。"""
+    import numpy as np
+    h, w = ink.shape
+    f: dict = {"w": int(w), "h": int(h)}
+    tot = int(ink.sum())
+    if min(h, w) < _CIRCLE_MIN_SIDE or tot < _CIRCLE_MIN_INK:
+        return "other", f
+    ys, xs = np.nonzero(ink)
+    asp = (xs.max() - xs.min() + 1) / (ys.max() - ys.min() + 1)
+    f["aspect"] = round(float(asp), 3)
+    cy, cx = ys.mean(), xs.mean()
+    d = np.hypot(ys - cy, xs - cx)
+    r = float(d.mean())
+    f["r"] = round(r, 1)
+    sel = (d >= r * (1 - _CIRCLE_BAND)) & (d <= r * (1 + _CIRCLE_BAND))
+    in_band = float(sel.mean())
+    center = float((d < r * 0.45).mean())
+    ang = (np.arctan2(ys - cy, xs - cx) + np.pi) / (2 * np.pi)
+    cov = len(set((ang[sel] * _CIRCLE_SECTORS).astype(int).tolist())) / _CIRCLE_SECTORS
+    f.update(in_band=round(in_band, 3), center=round(center, 3), cov=round(cov, 3))
+    if not (_CIRCLE_ASPECT[0] <= asp <= _CIRCLE_ASPECT[1]) or in_band < in_band_min or center > center_max:
+        return "other", f
+    if cov >= ring_cov:
+        return "ring", f
+    if cov >= broken_cov:
+        return "broken_ring", f
+    return "other", f
+
+
+def _patch_ink(img):
+    """字块灰度图 → 二值墨（True=墨）；暗底的块反相。"""
+    import numpy as np
+    g = np.asarray(img)
+    if g.ndim == 3:
+        g = g[..., :3].mean(axis=2)
+    ink = g < 128
+    return ~ink if ink.mean() > 0.5 else ink
+
+
+def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: list, amap: dict, coord: dict,
+                       patch_missing: dict) -> int:
+    """符号圈通道（`symbol_shape`，缺省关、按书开）：整理本对位字是名单里的符号（目前只有 ○）、字块判形为闭合圈（或断口圈）→ 放行为该符号，
+    通道 `symbol_shape`，不走库匹配（库对 ○ 的近邻口／日／曰总是 unsure）。排在 `symbol_review`／`symbol_ref_blank` 之后，故不会被前者降回去。
+    不碰人裁格、不碰 occluded／excluded 格。已放行成别字的格（整理本是 ○、图是圈）也改放 ○，原放行记在 `evidence.demoted_from`。
+    → 净新增放行格数（原已放行的格改字不计）。"""
+    from .seed_admit_common import PatchUnavailable, _page_patch
+    syms = frozenset(p.symbol_shape)
+    allow_broken = bool(p.symbol_shape_broken)
+    kw = dict(in_band_min=p.symbol_shape_in_band, center_max=p.symbol_shape_center_max,
+              ring_cov=p.symbol_shape_ring_cov, broken_cov=p.symbol_shape_broken_cov)
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if rec.provenance == "human" or rec.channel == "human":
+                continue
+            ref = (amap.get(rec.id) or (None,))[0] or coord.get(rec.id)
+            if ref not in syms:
+                continue
+            ds = {d for d in (rec.doubts or []) if isinstance(d, str)}
+            if "occluded" in ds or "excluded" in ds or (rec.evidence or {}).get("occluded"):
+                continue
+            if rec.admit and rec.char == ref:
+                continue
+            try:
+                img = _page_patch(ctx, page, col.col, rec.slot, rec.sub)
+            except PatchUnavailable:
+                if p.patch_missing != "skip":
+                    raise
+                patch_missing.setdefault(rec.id, []).append("symbol_shape")
+                continue
+            label, feat = circle_shape(_patch_ink(img), **kw)
+            if label != "ring" and not (allow_broken and label == "broken_ring"):
+                continue
+            was = rec.admit
+            _demote(rec, "symbol_shape")
+            ev = dict(rec.evidence or {})
+            ev["symbol_shape"] = {"sym": ref, "shape": label, "prev": rec.char, "prev_doubts": list(rec.doubts or []),
+                                  **{k: feat[k] for k in ("aspect", "in_band", "center", "cov") if k in feat}}
+            ev.pop("symbol", None)
+            rec.evidence = ev
+            rec.admit, rec.channel, rec.provenance, rec.char = True, "symbol_shape", "match", ref
+            rec.doubts = []
+            if not was:
+                n += 1
+    return n
+
+
 def _blank_ink_pass(p: "SeedAdmitParams", out: list, mmap: dict, coord: dict, conflict: frozenset, vmap) -> int:
     """`blank_ink_nonchar`：整理本空格位上有墨、库认不出的格判非字放行。→ 放行格数。只升不降。"""
     n = 0
