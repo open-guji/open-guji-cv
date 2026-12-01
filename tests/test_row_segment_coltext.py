@@ -106,3 +106,34 @@ def test_params_default_dump_unchanged():
     import pytest
     with pytest.raises(ValueError):
         RowSegmentParams(page_map="strict", page_map_ref="column_text")
+
+
+def test_choose_expect_breaks_ties_by_expected_ink():
+    """page_map_expect：有墨格数打平时按字位该有的墨量挑段（作者名下小字卷次「崔融<一>」：上面空格带一点框线墨）。"""
+    from open_guji_cv.steps.align_ref_coord import parse_lines
+    ink = np.zeros(NS, dtype=np.float32)
+    ink[:4] = [0.046, 0.15, 0.163, 0.044]              # 全唐文 057:91:2 实测：框线墨、崔、融、小字一
+    good = [2, 3]
+    assert CT.choose(good, 3, ink, NS) == [1, 2, 3]                       # 关着：只比墨量和，偏上一格
+    for line in ("崔融<一>", "崔融一"):                                    # 半格小注、正文细字都算墨少的字位
+        light = CT.light_units(parse_lines("#@ x\n" + line)[0].units)
+        assert light == [False, False, True]
+        assert CT.choose(good, 3, ink, NS, light) == [2, 3, 4]
+    # 有墨格数不打平时不看预期：照旧取有墨格最多的一段
+    ink2 = np.zeros(NS, dtype=np.float32)
+    ink2[4:8] = 0.15
+    assert CT.choose([5, 6, 7, 8], 4, ink2, NS, [False, False, False, True]) == [5, 6, 7, 8]
+
+
+def test_mask_seals_zeroes_slots_under_seal_box():
+    """印框（规范空间，右上原点）盖住一半以上的格墨量记 0，别的格不动。"""
+    g = np.full((2, NS), 0.1, dtype=np.float32)
+    cols = [(800.0, 1000.0, 0.0, 2200.0), (600.0, 800.0, 0.0, 2200.0)]     # 图像坐标，从右到左两列；页宽 1000
+    out = CT.mask_seals(g, cols, [(0.0, 1900.0, 190.0, 2200.0)], 1000)      # 印框盖第 1 列（规范 x 0–200）末 3 格
+    assert out[0, 19:].tolist() == [0.0, 0.0, 0.0] and float(out[0, 18]) == float(g[0, 18])
+    assert np.array_equal(out[1], g[1]) and np.array_equal(CT.mask_seals(g, cols, [], 1000), g)
+
+
+def test_page_map_expect_off_by_default_and_not_in_dump():
+    assert RowSegmentParams().page_map_expect is False
+    assert "page_map_expect" not in RowSegmentParams().model_dump()
