@@ -212,3 +212,15 @@ def test_stale_marks_follow_volume_rename(tmp_path, monkeypatch):
     assert human_chars("01", log) == {"01:85:9:11": "曰", "01:7:1:3": "乙"}, "缺省关：标记不生效，人裁照用"
     assert human_chars("01", log, stale_follow_rename=True) == {"01:7:1:3": "乙"}
     assert evict_review_cells("01", log) == {} and set(evict_review_cells("01", log, follow_rename=True)) == {"01:9:9:9"}
+
+
+def test_stale_follow_rename_enters_params_hash_only_when_on():
+    """书层写 `stale_follow_rename: true` 时参数进 dump、seed_admit 的 params_hash 变（开的册从 seed_admit 起判过期）；
+    缺省关不进 dump、指纹与加参数前相同（CV0 2026-12-01 的合并条件）。"""
+    from open_guji_cv.core.engine import params_hash
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+    off, off2, on = SeedAdmitParams(), SeedAdmitParams(stale_follow_rename=False), SeedAdmitParams(stale_follow_rename=True)
+    assert "stale_follow_rename" not in off.model_dump()
+    assert on.model_dump()["stale_follow_rename"] is True
+    assert on.model_dump(mode="json", context={"hash": True})["stale_follow_rename"] is True
+    assert params_hash(off) == params_hash(off2) != params_hash(on)
