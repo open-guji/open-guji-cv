@@ -18,14 +18,13 @@ ID = "lib-selfcheck"
 
 
 def _embedder():
-    from ...clustering.cnn_candidates import shared
-    return shared().embed
+    from ...clustering.lib_selfcheck import require_cnn
+    return require_cnn()
 
 
 def _font():
-    from ...clustering.emb_pack import load_current
-    p = load_current(download=False)
-    return p.mat, p.index
+    from ...clustering.lib_selfcheck import load_font
+    return load_font()
 
 
 def run(ctx: BenchCtx) -> Path:

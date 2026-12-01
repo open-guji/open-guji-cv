@@ -55,6 +55,30 @@ def _unit(Z):
     return Z / (np.linalg.norm(Z, axis=1, keepdims=True) + 1e-9)
 
 
+class EmbedUnavailable(RuntimeError):
+    """向量嵌不出来（CNN 权重没取到时 `CnnCandidates.embed` 静默返回 0 行，不抛错）。"""
+
+
+def require_cnn() -> Callable[[list], np.ndarray]:
+    """取共用 CNN 的 `embed`；权重不可用就报错并写明怎么办。依赖：`glyph_cnn_r5` checkpoint（`cnn_candidates.DEFAULT_CKPT`，
+    `guji model fetch` 取）。"""
+    from .cnn_candidates import shared
+    c = shared()
+    if not c._ensure():
+        raise EmbedUnavailable("CNN 权重不可用（cnn_candidates.DEFAULT_CKPT 没取到或 torch 没装）：先 guji model fetch，"
+                               "并确认 python -c 'import torch' 能过；不能带着空向量出清单")
+    return c.embed
+
+
+def load_font() -> tuple:
+    """字体模板（emb 包，现役规格）：`(矩阵, {字: 行号})`。本机没有就报错并写明 `--font 0` 的代价。"""
+    from .emb_pack import load_current
+    pk = load_current(download=False)
+    if pk is None:
+        raise EmbedUnavailable("本机没有现役规格的字体模板 emb 包：先 guji model fetch；实在没有可加 --font 0（不用字体模板，pair/font 算法不可用，查全会降）")
+    return pk.mat, pk.index
+
+
 def load_lib(db: str | Path, embed: Callable[[list], np.ndarray], cache: Path | None = None) -> Lib:
     """读 glyph.db 里本书自己的刻例（不含字体、借库）并嵌入。`embed(字图列表) -> 向量`；`cache` 给了就按库文件 sha 存向量。"""
     import hashlib
@@ -93,12 +117,16 @@ def load_lib(db: str | Path, embed: Callable[[list], np.ndarray], cache: Path | 
         f = Path(cache) / f"lib-{h.hexdigest()[:16]}.npz"
     if f is not None and f.is_file():
         d = np.load(f, allow_pickle=False)
-        if list(d["ids"]) == ids:
+        if list(d["ids"]) == ids and d["Z"].shape[0] == len(ids):
             return Lib(ids, [r[1] for r in rows], d["Z"], [r[2] or "" for r in rows], patch)
+    if not ids:
+        raise EmbedUnavailable(f"库里没有可用刻例（instances 联 exemplars／glyphs 后为空，排除字体与借库）：{db}")
     Z = []
     for i0 in range(0, len(ids), 256):
         Z.append(embed([normalize_patch(patch(i)) for i in range(i0, min(i0 + 256, len(ids)))]))
-    Z = _unit(np.concatenate(Z)) if Z else np.zeros((0, 1), np.float32)
+    Z = _unit(np.concatenate(Z))
+    if Z.shape[0] != len(ids):
+        raise EmbedUnavailable(f"嵌出 {Z.shape[0]} 行向量，库有 {len(ids)} 例：CNN 权重不可用时 embed 会静默返回 0 行，先 guji model fetch；缓存没写")
     if f is not None:
         f.parent.mkdir(parents=True, exist_ok=True)
         np.savez(f, ids=np.array(ids), Z=Z)
@@ -470,18 +498,21 @@ def main(argv=None):
     ap.add_argument("--per-1000", type=float, default=20.0)
     ap.add_argument("--cache", default=None)
     a = ap.parse_args(argv)
-    from .cnn_candidates import shared
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    embed = shared().embed
+    try:
+        embed = require_cnn()
+    except EmbedUnavailable as e:
+        (out / "run.json").write_text(json.dumps({"db": str(a.db), "error": str(e)}, ensure_ascii=False), encoding="utf-8")
+        raise SystemExit(str(e))
     cache = Path(a.cache) if a.cache else out / "emb"
-    lib = load_lib(a.db, embed, cache)
-    refs = [load_lib(p, embed, cache) for p in a.refs.split(",") if p]
-    font = None
-    if a.font != "0":
-        from .emb_pack import load_current
-        pk = load_current(download=False)
-        font = (pk.mat, pk.index)
+    try:
+        lib = load_lib(a.db, embed, cache)
+        refs = [load_lib(p, embed, cache) for p in a.refs.split(",") if p]
+        font = load_font() if a.font != "0" else None
+    except EmbedUnavailable as e:
+        (out / "run.json").write_text(json.dumps({"db": str(a.db), "error": str(e)}, ensure_ascii=False), encoding="utf-8")
+        raise SystemExit(str(e))
     ft = features(lib, font, refs, partner=partners())
     if a.det not in available(ft):
         raise SystemExit(f"det {a.det} 不可用（可用：{available(ft)}；pair／font 要字体模板）")
