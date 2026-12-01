@@ -209,3 +209,26 @@ def test_guard_overrides_per_book():
     assert run("seal-box", "siku-zongmu", {"missed_seals": 2}) == "regressed"
     assert run("bottom-border", "siku-zongmu", {"above_pages_30": 6}) == "ok"
     assert run("bottom-border", "siku-zongmu", {"above_pages_30": 7}) == "regressed"
+
+
+def test_seal_run_params_clear_book_overrides_keep_other_keys():
+    """seal-box 现跑清空书级 seal_detect.overrides（人核结果不是算法配置），其余参数照旧（CV0 11-30）。"""
+    from open_guji_cv.eval.benches.layout import seal_run_params
+    given = {"seal_detect": {"unified": True}, "cell_shrink": {"x": 1}}
+    out = seal_run_params(given)
+    assert out["seal_detect"] == {"unified": True, "overrides": {}} and out["cell_shrink"] == {"x": 1}
+    assert given["seal_detect"] == {"unified": True}                       # 不改调用方的字典
+    assert seal_run_params(None) == {"seal_detect": {"overrides": {}}}
+
+
+def test_seal_run_params_replace_book_level_overrides_in_resolved_params():
+    """运行覆盖按字段合并：`overrides: {}` 整个换掉册配置里写的那份，册配置的其他 seal_detect 字段不动。"""
+    from types import SimpleNamespace as NS
+    from unittest import mock
+
+    from open_guji_cv.core import pipeline as pl
+    from open_guji_cv.eval.benches.layout import seal_run_params
+    book = NS(params={"seal_detect": {"stain_fit": False, "overrides": {90: [{"kind": "crisp", "bbox": [1, 2, 3, 4]}]}}})
+    with mock.patch.object(pl, "base_params", return_value={}):
+        r = pl.resolve_params(None, book, seal_run_params(None))["seal_detect"]
+    assert r.overrides == {} and r.stain_fit is False

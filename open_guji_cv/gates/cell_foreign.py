@@ -15,6 +15,10 @@ CV2 2026-11-30（Sheldon 定：进 cut_gate 做 guardrail、缺省开；只记�
 标定（人审 186 张，四书 cut-bench 现行切法，ai-team `domain/CV/A22/字框怀疑分-2026-11-30/`）：
 nb≥0.1 史記 17/25、全唐文 8/11 真带邻字，朱楓林集、脉经只 2/13、5/25；out≥0.03 朱 6/10、脉经 6/10；
 hl_rows≥3 朱 9/14。全册旗率约 1–1.5% 格。切错后半个邻字整块落进格里的看不出（归 2d 判据）。
+
+按字块归属量的 `nb_blob`（`blob_foreign`，CV2 2026-12-01，影子量、不进拦截）：`nb` 按矩形量，上下字笔画交错时矩形必然
+套进邻字的墨，字块图其实干净（史記 cut-lattice 冻结页 nb≥0.1 的 146 格里字块真带入只 61 格）。`nb_blob` 把各字块图贴回
+列图得每格自己的墨，列图连通块里本格只占小半、其余归邻格的那部分（伸进本格不深）算带入，÷本格墨。
 """
 from __future__ import annotations
 
@@ -140,3 +144,43 @@ def foreign_ink(gray: np.ndarray, box, col_boxes, own_i: int, period: float | No
         best = max(best, k)
     res["hl_rows"] = best
     return res
+
+
+def blob_foreign(col_gray: np.ndarray, cells: list[tuple[tuple[int, int], np.ndarray]], thr: int = 128) -> list[float]:
+    """按字块归属量邻字墨。`cells`＝本列各字的（字块图贴回列图的左上角 (x0, y0)，字块灰度图），列内从上到下。
+    返回每格的 nb_blob＝本格字块里「所在连通块大半归别的格」的墨÷本格墨（伸进本格深过 0.4 字块高的＝两字粘成一块，不算）。"""
+    H, W = col_gray.shape
+    ink = col_gray < thr
+    lab, n = ndimage.label(ink, _ST8)
+    areas = np.bincount(lab.ravel(), minlength=n + 1)
+    owner = np.zeros((H, W), np.int32)
+    geo = []
+    for k, ((x0, y0), patch) in enumerate(cells, 1):
+        x0, y0 = max(0, int(x0)), max(0, int(y0))
+        hh, ww = max(0, min(patch.shape[0], H - y0)), max(0, min(patch.shape[1], W - x0))
+        if hh and ww:
+            sub = owner[y0:y0 + hh, x0:x0 + ww]
+            sub[(patch[:hh, :ww] < thr) & ink[y0:y0 + hh, x0:x0 + ww] & (sub == 0)] = k
+        geo.append((x0, y0, hh, ww))
+    K = len(cells) + 1
+    comb = np.bincount((lab.astype(np.int64) * K + owner).ravel(), minlength=(n + 1) * K).reshape(n + 1, K)
+    out = []
+    for k, (x0, y0, hh, ww) in enumerate(geo, 1):
+        tot = int(comb[1:, k].sum())
+        if not tot:
+            out.append(0.0)
+            continue
+        own = owner[y0:y0 + hh, x0:x0 + ww] == k
+        sl = lab[y0:y0 + hh, x0:x0 + ww]
+        nb = 0
+        for i in np.nonzero(comb[:, k])[0]:
+            if i == 0 or areas[i] < MIN_AREA:
+                continue
+            mine = int(comb[i, k])
+            if mine >= 0.5 * areas[i] or int(comb[i, 1:].sum()) - mine <= mine:
+                continue
+            rr = np.nonzero((own & (sl == i)).any(1))[0]
+            if min(rr.max() + 1, hh - rr.min()) <= 0.4 * hh:
+                nb += mine
+        out.append(nb / tot)
+    return out

@@ -251,7 +251,8 @@ def page_inputs(gray: np.ndarray, cols: list[dict]) -> tuple[np.ndarray, np.ndar
     """一页 → (X uint8 [n,2,112,64], S float32 [n,6], [(列下标, 列内下标)…])。
 
     `cols`：每列 `{"boxes": [左上原点整数框…], "subs": [夹注半格标记…], "period": 格距或 None}`，列内顺序任意。
-    宽或高 < 6px 的框不进模型（分数记 0）。"""
+    宽或高 < 6px 的框不进模型（分数记 0）。列里可带 `"skip": [bool…]`：标了的格不进模型、不进列特征（分数记 0），
+    但仍算作别的格的邻框（人钉的格用：框是人定的、不收缩，不该由模型评）。"""
     thr = page_threshold(gray)
     lev = page_levels(gray)
     gray = clean_page(gray, thr, lev[0])
@@ -268,9 +269,10 @@ def page_inputs(gray: np.ndarray, cols: list[dict]) -> tuple[np.ndarray, np.ndar
         ws = [boxes[i][2] - boxes[i][0] for i in order if not subs[i]] or [b[2] - b[0] for b in boxes]
         wref = float(np.median(ws))
         period = float(c.get("period") or 0) or float(np.median([b[3] - b[1] for b in boxes]))
+        skip = list(c.get("skip") or [])
         for k, i in enumerate(order):
             box = boxes[i]
-            if box[3] - box[1] < 6 or box[2] - box[0] < 6:
+            if box[3] - box[1] < 6 or box[2] - box[0] < 6 or (i < len(skip) and skip[i]):
                 continue
             others = [boxes[j] for j in order if j != i]
             sw = stroke_w(binimg, box)
@@ -288,8 +290,8 @@ def score_page(name: str, gray: np.ndarray, cols: list[dict], batch: int = 256,
                calib: dict | None = None) -> list[np.ndarray] | tuple[list[np.ndarray], list[float]]:
     """一页所有列一批进模型 → 每列一个 [格数, 4] 的分数数组（列序、格序同 `cols`；头的顺序见 `HEADS`）。
     给了 `calib`（`load_calib`）时返回 (分数, 每列「切错」概率)。"""
+    net = load(name)              # 先过 unusable()：缺 torch／权重报清楚的错，不是裸 ModuleNotFoundError
     import torch
-    net = load(name)
     X, S, idx = page_inputs(gray, cols)
     out = [np.zeros((len(c["boxes"]), len(HEADS)), np.float32) for c in cols]
     if not idx:
