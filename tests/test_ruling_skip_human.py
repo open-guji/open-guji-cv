@@ -53,3 +53,11 @@ def test_eval_block_forces_human_off():
     b = eval_block({"use_human_verdicts": True, "params": {"seed_admit": {"x": 1, "vis_ruling_skip_human": False}}})
     assert b["use_human_verdicts"] is False and b["params"]["seed_admit"] == {"x": 1, "vis_ruling_skip_human": True}
     assert eval_block(None)["params"]["seed_admit"]["vis_ruling_skip_human"] is True
+
+
+def test_param_on_changes_dump_and_fingerprint_off_does_not():
+    from open_guji_cv.core.engine import params_hash
+    base = SeedAdmitParams(db_path="x")
+    assert params_hash(base) == params_hash(SeedAdmitParams(db_path="x", vis_ruling_skip_human=False, vis_ruling_mark_human=False))
+    assert params_hash(base) != params_hash(SeedAdmitParams(db_path="x", vis_ruling_skip_human=True))
+    assert params_hash(base) != params_hash(SeedAdmitParams(db_path="x", vis_ruling_mark_human=True))
