@@ -517,6 +517,8 @@ class BorderDetectParams(BaseModel):
     支撑才收；磨没的线不动。不看页级 w80 门槛、也不看书级 `vline_polyline`。79 页版面金标上偏 >5px 的线 88→19。
     换了线的直线页整页转三段格式。逐行追不到细墨的淡线再看灰度暗度分段找（淡线兜底，11-25）。
     2026-11-25 起缺省开（用户定），进参数 dump；不要就在册配置写 false。"""
+    vline_chord: bool = False
+    """实验开关（CV1 12-01，拆因用，不进 dev）：追线后的竖线折线收成弦（上下版框处两端点连线，直线），下游按直线拉直。关＝逐字节不变，不进 dump。"""
     head_raise_pretrack: bool = True
     """抬头框探测用逐线追墨（`vline_track`）**之前**的竖线（`impl/keben/border.detect_borders(head_raise_pretrack=True)`，2026-12-01，CV1）：
     追墨后的竖线外推到上版框上方会偏几 px，抬头列的墙线判据对窗口位置很敏感，殿本 03:98 第 7 列（「世祖章皇…」）因此丢抬头、
@@ -527,6 +529,8 @@ class BorderDetectParams(BaseModel):
     def _drop_off_merge(self, handler, info):
         """缺省关的开关关着时不进 dump：没开的书 `params_hash` 与加这个字段之前逐位相同。"""
         d = handler(self)
+        if isinstance(d, dict) and not self.vline_chord:
+            d.pop("vline_chord", None)
         if isinstance(d, dict) and not self.column_grid_pages:
             d.pop("column_grid_pages", None)
             d.pop("grid_col_pitch", None)
@@ -756,6 +760,20 @@ class BorderDetectStep(Step):
         hr_verdicts = {c: n for (pg, c), n in resolved_head_raise(ctx.book.id).items() if pg == page}
         hr_done = apply_head_raise_verdicts(res, hr_verdicts, ctx.book.chars_per_line or 21,
                                             p.head_raise_scale) if hr_verdicts else {}
+        if p.vline_chord and res.verticals and res.top is not None and res.bottom is not None:
+            from ..seg.frame_types import VLine as _VL
+            _new = []
+            for v in res.verticals:
+                xm = float(v.x_at(0.0))
+                ty, by = float(res.top.y_at(xm)), float(res.bottom.y_at(xm))
+                for _ in range(2):                       # 版框 y 取线所在 x 处，x 随 y 变，迭代一次
+                    xt, xb = float(v.x_at(ty)), float(v.x_at(by))
+                    ty, by = float(res.top.y_at(xt)), float(res.bottom.y_at(xb))
+                xt, xb = float(v.x_at(ty)), float(v.x_at(by))
+                sl = (xb - xt) / (by - ty) if by > ty else float(v.slope)
+                _new.append(_VL(x_at_top=xt - sl * ty, slope=sl))
+            res.verticals = _new
+            res.vline_segments = 1
         borders = Borders.from_result(res, cols)
 
         # 列类型：`borders.verticals` 已是右上原点空间、x 升序（右→左），与
