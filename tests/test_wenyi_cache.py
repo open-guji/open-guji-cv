@@ -137,3 +137,12 @@ def test_reading_order_accepts_objects():
     from types import SimpleNamespace as NS
     cols = [NS(col=1, chars=[NS(id="v:1:1:1", slot=1, sub=None, char="天"), NS(id="v:1:1:2", slot=2, sub=None, char=None)])]
     assert W.reading_order(cols) == [("v:1:1:1", "天"), ("v:1:1:2", "□")]
+
+
+def test_ctx_seen_kept_but_not_in_key(tmp_path):
+    st = W.WenyiStore(tmp_path)
+    p = _put(st, ctx_seen={"left": "前页的字雖", "right": "籍没後页的字", "n": 70})
+    assert p["ctx_seen"]["left"] == "前页的字雖" and p["ctx"]["sha"] == W.ctx_sha("雖", "籍没")
+    hit = W.WenyiStore(tmp_path).lookup("046", 31371, W.ctx_sha("雖", "籍没"), "claude-opus", PS)
+    assert hit["ctx_seen"]["n"] == 70
+    assert "ctx_seen" not in _put(W.WenyiStore(tmp_path / "b"))
