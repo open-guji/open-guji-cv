@@ -25,7 +25,8 @@
 指标（每书 × 每档 × 每扰动；己已巳、日曰折叠）：
 - `cov`：answerable 里判 same 的占比；`prec`：same 里字对的占比；`recall`：same 且字对的占比；
 - `rank1/rank5`：answerable 里候选（含 same 的字）首位／前五有金标字的占比；
-- `novelFS`：novel 里判 same 的占比（越低越好）；
+- `novelFS`：novel 里判 same 的占比（越低越好）；其中认成的字与金标是有据同形异码的另列 `novel_false_same_variant_n`／
+  `_pairs`（answerable 的 same 错格同理 `same_err_variant`），只报、不从总数里扣；
 - 阈值无关：以首位候选分为置信度，`R@P.999`、`R@P.99`（精度达标时最大召回）与 `auroc`
   （首位字对 / 错的可分性）；
 - `verdict` 为生产最终口径：匹配器 same ＋ 共识升档（缺省 0.99/0.03/≥3 例人裁，按留一）；
@@ -249,6 +250,7 @@ def metrics(rows: list[dict]) -> dict:
         out.update(same_cov=round(len(same) / len(ans), 4),
                    same_prec=round(len(ok) / len(same), 4) if same else None,
                    same_err=len(same) - len(ok), recall=round(len(ok) / len(ans), 4),
+                   same_err_variant=sum(_is_variant(r["gold"], r["char"]) for r in same if r["char"] != r["gold"]),
                    rank1=round(sum(bool(r["cand"]) and r["cand"][0][0] == r["gold"] for r in ans) / len(ans), 4),
                    rank5=round(sum(r["gold"] in [c for c, _ in r["cand"][:5]] for r in ans) / len(ans), 4))
         conf = [(r["cand"][0][1], r["cand"][0][0] == r["gold"]) for r in ans if r["cand"]]
@@ -258,6 +260,10 @@ def metrics(rows: list[dict]) -> dict:
     if nov:
         out["novel_false_same"] = round(sum(r["verdict"] == "same" for r in nov) / len(nov), 4)
         out["novel_false_same_n"] = sum(r["verdict"] == "same" for r in nov)
+        # 只报不改计数（ZM 12-01）：误放里「认成的字与金标是有据的同形异码」（渺／𣺌 一类，相似度分不开，归库口径）单列
+        var = [r for r in nov if r["verdict"] == "same" and _is_variant(r["gold"], r["char"])]
+        out["novel_false_same_variant_n"] = len(var)
+        out["novel_false_same_variant_pairs"] = sorted({f'{r["gold"]}→{r["char"]}' for r in var})
     ms = sorted(r["ms"] for r in rows)
     if ms:
         out["ms_p50"] = round(ms[len(ms) // 2], 1)
