@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（只改脚本，不动 Step；CV3）：`scripts/build_pair_clf.py --borrow-config` 改为给来源书的数据目录根，逐册走管线同一份参数合成（`eval.book_cfg.step_kv`：组层／书层／册层）取 `glyph_match.sim_model`，不再自己读 yaml。原先只读 `book_defaults.yaml`，sim 模型写在组层的书（文渊阁本史記、汉书，wenyuange@7）会被判成没配、一律 `sim_mismatch`，借库档建不出来。各册模型不一致当对不上；钉了组而本机没有组配置副本报错；有书级代码的书另给 `--borrow-ws`。
 - PATCH（只改文档）：开关登记表 `glyph_match.open_set` 行加开启前提——先查库里有无避讳缺笔形（史記 20 整册影子 9 格误降的来由），史記不开，殿本、全唐文可开（CV0 12-01）。
 
 - PATCH（只改评测与研究脚本，不动 Step；CV3，CV0 12-01「按册留出建刻例库」立项第一批）：`research/char_groups/near_knn_train.py train`、`book_knn_train.py` 加 `--testset <dataset>/splits/testset.yaml --book <书id>`（test 册、页的格不进库；book_knn 另加 `--exclude-human`），库文件写可选的 `source` 段（格 id、各册格数、扣了什么；`research/char_groups/lib_source.py`，现役读口不读）。`scripts/eval_near.py`：库带 `source` 时 `test_in_lib` 按 id 数（`test_in_lib_how: ids`，另报 `lib_cells_from_vol`），被评册不在库里且扣了人裁才取消 `guard_only`；不带的库照旧只当护栏。现役库文件没重建，指纹不变。
