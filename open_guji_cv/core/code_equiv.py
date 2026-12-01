@@ -611,6 +611,10 @@ _OUTER_SCALE_1126 = ("border_detect 加开关 outer_scale（CV1 2026-11-26，缺
                      "另 layout-gold 79 页（殿本 vol01–10/30、脈經 01–06、全唐文 005/060/120/190、史記 05/20/40 的金标页）关着跑 border_detect 与 dev 逐页 json 全同。"
                      "开了只动列距 >220px 的页（全唐文）。2026-11-26 CV1")
 
+_CROP_FIX_1201 = ("border_detect 加书级开关 crop_fix（CV1 2026-12-01，Q12；缺省关、关时不进参数 dump、关时不调 impl/keben/crop_fix）："
+                  "汉书 01 24 页（1–10,50–56,60–62,100,150,179,190）border_detect 与 origin/dev fc5af98 产物逐字节相同（scripts/code_equiv.py check）；"
+                  "另汉书 01／02／06／26 全 694 页关着跑与开着跑只差 01:52/53/54/61 与 26:10 五页。2026-12-01 CV1")
+
 _EVENT_LEVEL_1126 = ("feedback/events.py 分事件级别（CV0 2026-11-26，GM4 批量规则）：lookup.py／bindings.py 的读者由 counts_as_human 改调 "
                      "counts_as_pin（＝原 counts_as_human 口径，人裁或已放行 AI 钉），events.py 不在 seed_admit code_deps 里。"
                      "seed_admit 在史記 02 25 页（4,7,8,9,19,21,24,25,29,33,41,44,53,86,95,102,104,105,106,114,141,173,180,185,199）、"
@@ -966,6 +970,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new="49cd0268f8136c2778937cb96c9068380ec9b89059695ce23b3db13370fe1904",
           old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
           evidence=_OUTER_SCALE_1126),
+    Equiv(module="open_guji_cv.steps.border_detect",
+          new="016d3ca670c147b76d096e60c920251029e9e6c37ea790fa75b125c484631d9d",
+          old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
+          evidence=_CROP_FIX_1201),
     Equiv(module="open_guji_cv.impl.keben.border",
           new="34759d932d09ab73a0a3cca66dd67233f51ea553f72b9ab9a8d5634e51a5006c",
           old="fe76aa1fb0a0a0b7e0f5df19aa17fd3cf324fba29014a8be68d0fe8d559db51e",
