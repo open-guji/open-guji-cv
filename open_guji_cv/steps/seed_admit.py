@@ -91,6 +91,7 @@ from .seed_admit_common import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _fold_hold,
     _group_img_dissent,
     _hard_blocked,
+    unknown_guard,
     _irregular_ref_gap,
     _is_consensus_same,
     _is_han,
@@ -1081,7 +1082,7 @@ class SeedAdmitStep(Step):
                 # 增格，一个已有的格都不会变——这是这次转正验证的判据，也是「先不进库」
                 # 那种谨慎口子该配的谨慎版本：铁证闸更擅长的「揪出 dual/match_ref 语义对
                 # 但字形错的位」（王/玉 那类）这次先不做，只扩覆盖率，不动存量判决。
-                if not ok and iron_ctx is not None and "solo_self_exemplar" not in doubts:
+                if not ok and iron_ctx is not None and "solo_self_exemplar" not in doubts and not unknown_guard(r.guard):
                     ex_miss: list[str] = []
                     iron_char = soft_patch(r.id, "iron", _iron_decide, ctx, page, cc.col, r,
                                            iron_ctx, iron_scale, iron_ns,
