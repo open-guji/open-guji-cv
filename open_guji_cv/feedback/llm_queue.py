@@ -77,8 +77,10 @@ def collect(page_files) -> list[dict]:
     return sorted(rows.values(), key=lambda x: (x["group"] or "", x["cells"][0] or ""))
 
 
-def import_answers(rows, *, model: str, batch: str | None = None, store=None) -> dict:
-    """答案行（导出行＋char/conf/why）→ 写进裁定库。→ {written, skipped}。"""
+def import_answers(rows, *, model: str, batch: str | None = None, store=None, human_by: str | None = None) -> dict:
+    """答案行（导出行＋char/conf/why）→ 写进裁定库。→ {written, skipped}。
+
+    `human_by`：答案是人判的（快审页点选、人看图核）时给判的人名，裁定记 actor=user、level=human（见 `RulingStore.put`）。"""
     from .rulings import OTHER, RulingStore
     st = store if store is not None else RulingStore()
     if batch:
@@ -91,7 +93,8 @@ def import_answers(rows, *, model: str, batch: str | None = None, store=None) ->
             skip += 1
             continue
         st.put(a["group"], a["ver"], a.get("l") or "", a.get("r") or "", char=ch, conf=conf, why=a.get("why") or "",
-               model=model, cell=(a.get("cells") or [None])[0], pending_reason=a.get("pending_reason"))
+               model=model, cell=(a.get("cells") or [None])[0], pending_reason=a.get("pending_reason"),
+               **({"human_by": human_by} if human_by else {}))
         n += 1
     return {"written": n, "skipped": skip}
 
@@ -111,6 +114,8 @@ def main(argv=None) -> int:
     i.add_argument("answers")
     i.add_argument("--model", default="session", help="记进裁定的 model 字段（谁判的）")
     i.add_argument("--batch", default=None, help="裁定批次名（feedback/rulings/<批次>.jsonl），缺省 llm-ctx-<日期>")
+    i.add_argument("--human-by", default=None, metavar="人名",
+                   help="答案是人判的（快审页点选、人看图核）：裁定记 actor=user、level=human、by=<人名>；--model 照填来路")
     ve = sub.add_parser("vis-export", help="第三步 glyph_vis 的 pending ask → 题图 PNG＋manifest（feedback/vis_queue）")
     ve.add_argument("books", nargs="+", help="册号")
     ve.add_argument("-w", "--workspace", default=None, help="书的工作区（缺省读 GUJI_WORKSPACE）")
@@ -138,7 +143,7 @@ def main(argv=None) -> int:
         Path(a.out).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
         print(f"{len(files)} 页 → 待裁 {len(rows)} 问（{sum(len(r['cells']) for r in rows)} 格）→ {a.out}", file=sys.stderr)
     else:
-        res = import_answers(_read_jsonl(Path(a.answers)), model=a.model, batch=a.batch)
+        res = import_answers(_read_jsonl(Path(a.answers)), model=a.model, batch=a.batch, human_by=a.human_by)
         print(json.dumps(res, ensure_ascii=False))
     return 0
 
