@@ -22,7 +22,8 @@ def _pack(root, vol, pages, steps, self_hash=lambda s: f"h-{s}", skip=()):
                 continue
             (vd / s / f"p{p:04d}.json").write_text(json.dumps({"step": s, "page": p}))
             e = {"key": f"p{p:04d}", "fingerprint": f"f-{s}-{p}", "sha256": f"sha-{s}-{p}", "self_hash": self_hash(s),
-                 "params_hash": "ph", "cv_version": "0.0.1", "code_rev": "abc", "status": "ok"}
+                 "params_hash": "ph", "cv_version": "0.0.1", "code_rev": "abc", "status": "ok",
+                 "param_parts": {"k": f"h-{s}"}}
             if s == "row_segment":
                 e["upstream"] = {"column_image": f"colimg-{p}"}
             lines.append(json.dumps(e))
@@ -59,6 +60,7 @@ def test_build_layout_and_cut(tmp_path):
     assert info["pages"] == 2 and man["fingerprint"] == fpr == fp.dir_fingerprint({s: v["self_hash"] for s, v in man["steps"].items()})
     assert [(p["vol"], p["page"]) for p in man["pages"]] == [("7", 3), ("7", 4)]
     assert man["pages"][1]["cut_split"] == "none" and man["pages"][0]["col_img_sha"] == "colimg-3"
+    assert man["sources"]["7"]["param_parts"]["border_detect"] == {"k": ["h-border_detect"]}   # bench 判书层换参数用
     assert check_frozen(rows, d) is None
     raw = zstandard.ZstdDecompressor().decompress(blob)
     with tarfile.open(fileobj=io.BytesIO(raw)) as tf:

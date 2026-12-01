@@ -6,6 +6,7 @@
 ## [未发版]
 
 - PATCH（新开关 `border_detect.head_raise_pretrack`，**缺省开**、缺省进参数 dump（CV0 12-01 口径）、没写键的书起判过期、写 false 的指纹与没写键的不同；指纹变更：border_detect 起过期，开着 vline_track 的册抬头页可能多判出抬头，未出 v0.1 的册重跑，已出 v0.1 的册只标过期不重跑；CV1 12-01）：vline_track 的追踪竖线在上框之上外推，把抬头窗口与「墙线」判据带歪，殿本 03:98 第 7 列抬头被判没（head_raise 1→0）。开着 vline_track 时抬头探测改用追踪前的竖线（`impl/keben/border.detect_borders(head_raise_pretrack=…)`）。书级写 false＝旧行为。新测 `test_head_raise_pretrack_default_on_keeps_fingerprint`。
+- PATCH（只改评测框架与冻结包索引，不动 Step；CV0 12-01）：`env.frozen_config_drift` 收窄成只比**书层显式写的参数**——冻结包索引 `sources.<册>.param_parts` 新记打包时逐字段参数短哈希，bench 只对 `ctx.real_kv` 里的键逐字段比；cv 缺省变了不再算（v0.10.12 护栏首版比整份 params_hash，缺省进 dump 的改动让 76 张单全报）。没记 param_parts 的旧冻结包不报，重冻后生效。
 - PATCH（只改脚本，不动 Step；CV3）：`scripts/build_pair_clf.py --borrow-config` 改为给来源书的数据目录根，逐册走管线同一份参数合成（`eval.book_cfg.step_kv`：组层／书层／册层）取 `glyph_match.sim_model`，不再自己读 yaml。原先只读 `book_defaults.yaml`，sim 模型写在组层的书（文渊阁本史記、汉书，wenyuange@7）会被判成没配、一律 `sim_mismatch`，借库档建不出来。各册模型不一致当对不上；钉了组而本机没有组配置副本报错；有书级代码的书另给 `--borrow-ws`。
 - PATCH（只改文档）：开关登记表 `glyph_match.open_set` 行加开启前提——先查库里有无避讳缺笔形（史記 20 整册影子 9 格误降的来由），史記不开，殿本、全唐文可开（CV0 12-01）。
 
