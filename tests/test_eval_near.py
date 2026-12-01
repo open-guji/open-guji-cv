@@ -144,10 +144,30 @@ def test_lib_self_hits_counts_patches_that_are_in_the_bank():
     pca = np.linalg.svd(F[:4] - mean, full_matrices=False)[2][:3]
     model = {"pca_mean": mean, "pca": pca, "bank": (F[:4] - mean) @ pca.T}       # 库＝前 4 张
     m = NS(lib=True, model=model)
-    assert ev.lib_self_hits(m, imgs[:4]) == 4
-    assert ev.lib_self_hits(m, imgs[4:]) == 0
-    assert ev.lib_self_hits(m, []) == 0
-    assert ev.lib_self_hits(NS(model=model), imgs) is None
+    cells = [{"id": f"vol04:1:1:{i}"} for i in range(6)]
+    r = ev.lib_leak(m, imgs[:4], cells[:4], "vol04")
+    assert r == {"test_in_lib": 4, "test_in_lib_how": "exact_patch", "guard_only": True}
+    assert ev.lib_leak(m, imgs[4:], cells[4:], "vol04")["test_in_lib"] == 0
+    assert ev.lib_leak(m, [], [], "vol04")["guard_only"] is True           # 库不记来源：数到 0 也只当护栏
+    assert ev.lib_leak(NS(model=model), imgs, cells, "vol04") is None
+
+
+def test_lib_leak_counts_by_id_when_lib_records_source():
+    """库带 `source` 段：按 id、按册数；这一册一格不在库里且建库扣了人裁，才不只当护栏。册号按数值比（vol04＝04＝4）。"""
+    from types import SimpleNamespace as NS
+    cells = [{"id": "vol04:1:1:1"}, {"id": "vol04:1:1:2"}]
+
+    def lib(ids, human=True):
+        vols = {}
+        for i in ids:
+            vols[i.split(":")[0]] = vols.get(i.split(":")[0], 0) + 1
+        return NS(lib=True, model={"source": {"ids": ids, "vols": vols, "excluded": {"human": human}}})
+
+    clean = ev.lib_leak(lib(["06:1:1:1", "07:2:1:1"]), [], cells, "vol04")
+    assert clean == {"test_in_lib": 0, "test_in_lib_how": "ids", "lib_cells_from_vol": 0, "lib_excludes_human": True, "guard_only": False}
+    hit = ev.lib_leak(lib(["4:1:1:2", "04:9:9:9", "06:1:1:1"]), [], cells, "vol04")
+    assert hit["test_in_lib"] == 1 and hit["lib_cells_from_vol"] == 2 and hit["guard_only"] is True
+    assert ev.lib_leak(lib(["06:1:1:1"], human=False), [], cells, "vol04")["guard_only"] is True   # 没扣人裁放行格
 
 
 def test_headline_marks_guard_only_methods():
@@ -158,3 +178,7 @@ def test_headline_marks_guard_only_methods():
     hl = {h["method"]: h for h in ev.headline(rep)}
     assert hl["book_knn"]["guard_only"] is True and hl["book_knn"]["test_in_lib"] == 2
     assert "guard_only" not in hl["rr_shape"]
+    rep["books"]["b"]["per_vol"]["1"]["groups"]["men"]["methods"]["book_knn"] = {
+        **mr, "guard_only": False, "test_in_lib": 0, "test_in_lib_how": "ids", "lib_cells_from_vol": 0}
+    h = {x["method"]: x for x in ev.headline(rep)}["book_knn"]
+    assert h["guard_only"] is False and h["test_in_lib_how"] == "ids" and h["lib_cells_from_vol"] == 0
