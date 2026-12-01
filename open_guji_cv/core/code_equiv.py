@@ -4149,6 +4149,12 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence='glyph_analyzer 在殿本 04 15 页（--pages 5,10,15,20,28,35,41,50,60,68,78,85,90,102,109）上与 origin/dev d31a8a3 产物逐字节相同（合进 #2349 的 group_disc code_dep 后重跑）；'
                    '上游＝cv0.7.116-c25-g24-m2-rename 包（只有 glyph_match，没有 3b／3d 产物，带 near／traits 的路径由 tests/test_glyph_near_analyzer.py、'
                    'test_glyph_near_multi_group.py、test_fuse_score.py 守）；新 code_dep clustering.fuse_score 经 SPLITS 合回；scripts/code_equiv.py check，CV3 2026-12-01'),
+    Equiv(module='open_guji_cv.clustering.fuse_score',
+          new='eaf7cd630be7cf1ab8f5b148677e49f2c6847a1bf1391b5ad4b3c1f0c223fd87',
+          old='5dc7b568ab70694052e634e8e364e17903a4a9a0e6ecd8b6ce5fde2e36e10316',
+          evidence='打分表带 calib 时其余候选放大后不越过首位（校准不改首位字）；glyph_analyzer.fuse 缺省 None、没有书在产线写它（影子键），'
+                   '不写时不调本模块：殿本 04 15 页（5,10,15,20,28,35,41,50,60,68,78,85,90,102,109）glyph_analyzer 与 origin/dev 0299c96 逐字节同；'
+                   '写了带 calib 的表的沙箱产物会变（有意）；scripts/code_equiv.py check，CV3 2026-12-01'),
     # cut_gate.foreign_blob：按字块归属量的 nb_blob（影子，缺省关，关着逐字节不变）。
     Equiv(module="open_guji_cv.gates.cut_gate",
           new="77a2a8770cc4909acf5252b93b2039e7ed2c76c48848f8ddce13f05213f71670",
