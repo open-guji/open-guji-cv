@@ -291,6 +291,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.vis3_shadow, ("vis3_shadow",)),
     (lambda p: not p.group_flow_vis3_agree, ("group_flow_vis3_agree", "group_flow_vis3_agree_support", "group_flow_vis3_agree_conf")),
     (lambda p: not p.handling_read, ("handling_read",)),
+    (lambda p: not p.wenyi_read, ("wenyi_read", "wenyi_groups", "wenyi_models", "wenyi_prompt_shas", "wenyi_cache_pin")),
     (lambda p: not p.group_flow_hou_shape_late, ("group_flow_hou_shape_late",)),
     (lambda p: p.reference_trust == 'none', ("reference_trust",)),
     (lambda p: not p.ref_topk_follow, ("ref_topk_follow",)),
@@ -520,6 +521,11 @@ class SeedAdmitParams(BaseModel):
     group_flow_vis3_agree_conf: str = "high"  # 一致采纳要 3e 答案置信度不低于它（high｜mid｜low）：离线 104 格一致格 high 51/51 对、mid 18/19 对（错的一格是殿本 删/刪，人裁 刪）
     vis3_shadow: bool = False  # 影子：读同页 glyph_analyzer 的 FinalRec.vis（3e glyph_vis，vis3）与现行 vis_llm 看图结论逐格对比，只写 evidence.vis3_shadow、不改放行；缺省关、关时不进参数 dump、不读产物（CV4 11-28，P1）。推荐层级：书级，仅评估时按书开（不是放行开关，不进各书册配置主分支，走实验分支或任务单 override）。
     handling_read: bool = False   # 收尾按 4d `group_decision` 产物里的 handling 快照选证据（CV4 B1 后半，2026-11-28）：快照里各组的 `action`（evidence＝看图判法的结论只出证据、不放行不改字不降审，图像路 `IMG_SOLVERS`／`near_p` 在字组流程里不跑）、`context`（false＝字组流程不问文意、折叠组不用裁定缓存与文意）、`aspect`（false＝折叠组不用字框宽高）、`methods`（看图遍只在组 `methods` 里有它的组里生效）。快照里没有的组（书没配 `group_flow`／`fold_groups`、登记表没有）不受影响；`near_knn` 挂伪组 `_guard`、不按组，不受影响。**快照只在 4d `group_decision` 产物里（4d 缺省开、必需上游），收尾不现算**。缺省关、关时不进参数 dump，逐字节同；开时放行结果与关逐格相同才算合格（登记表初值＝现役行为，有翻转＝初值或书配置要改，先报）。
+    wenyi_read: bool = False   # 收尾读文意缓存 `<feedback>/wenyi/` 放行（路径①，CV3 写缓存、CV4 读，2026-11-30，见 doc/4-定字/文意缓存读口.md）。待审格（非人裁、无硬护栏、非夹注半格、非遮挡、有字格永久编号 u）按「册＋u＋前后文哈希＋模型＋提示 sha」五样全对查缓存（上下文由 `wenyi.context` 从**本页当前产物**取、取不到或长度不同＝键对不上＝没缓存，不回退 `lookup_cell`），**只认 `state=settled`**（两次独立判断一致且都高置信）、采样字全同、字与格现字／整理本字同属一个文意组（`wenyi_groups`）、是汉字、越过整理本须过 `ruling_override_groups` → 放行成该字（通道沿用 `vis_ruling`，`evidence.wenyi` 留摘要，不另造通道）。`llm_lowconf`／`pending`／`misread` 一律不动、留人审（路径②，GM4 写 level=ai confirm 事件）；`variant`／`blank` 只记 `evidence.wenyi_seen`、不改放行。同格已放行的不碰；人裁永远优先。缺省关、关时不进参数 dump，逐字节同；开时 `wenyi_cache_pin`（缓存全部记录哈希）进参数 dump，导新缓存＝本步过期
+    wenyi_groups: list[str] = Field(default_factory=lambda: ["ry", "wm"])   # 读缓存放行的文意组 id，见 `config/near_groups/wenyi.json`。缺省不含 jys（己已巳多数票低置信，只走路径②）
+    wenyi_models: list[str] = Field(default_factory=list)       # 认的缓存记录模型名，键里有 model 须精确，空则不放行任何格。
+    wenyi_prompt_shas: list[str] = Field(default_factory=list)  # 认的缓存记录提示 sha，同模型名，空则不放行任何格。
+    wenyi_cache_pin: str = ""      # 开读口时自动填缓存哈希，缓存变了本步就过期，不用手填。
     group_flow_wu_shape: str = ""            # 嗚鳴 书级刻形判法模型（`groups.wu_shape`，缺省找 config/groups/wu_shape.json；没有＝不跑，行为不变；全唐文 11-14）。
     group_flow_hou_shape: str = ""           # 候𠋫 书级刻形判法（`groups.hou_shape`，几何量判 亻 右边第二竖长短；缺省找 config/groups/hou_shape.json；没有＝不跑，行为不变；全唐文 11-20）。
     group_flow_part_shape: str = ""          # 书级部件刻形判法模型（`groups.part_shape`，剌刺／疎踈 等差在一块部件的字对，一份文件挂多对；缺省空＝不跑，不自动找文件；全唐文 11-15）。
@@ -1784,6 +1790,9 @@ class SeedAdmitParams(BaseModel):
                                file_fingerprint(_shadow_model_path(self)) or "missing")
         if not self.approx_fingerprint:
             object.__setattr__(self, "approx_fingerprint", _approx_fingerprint(self.db_path))
+        if self.wenyi_read and not self.wenyi_cache_pin:
+            from ..feedback.wenyi import open_store as _wy_open
+            object.__setattr__(self, "wenyi_cache_pin", _wy_open().cache_pin() or "empty")
         if self.book_lanes and not self.book_lanes_fingerprint:
             data = self.book_lanes.get("data") or []
             if isinstance(data, str) or not all(isinstance(x, str) for x in data):

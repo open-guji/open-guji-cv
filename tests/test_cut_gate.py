@@ -114,3 +114,37 @@ def test_inner_rule_points_moves_probe_past_thin_inner_line():
     raw2[:, 28:40] = 255
     q = side_cut_points(raw2, 0, h, 128, 60)
     assert inner_rule_points(raw2, q, 0, h, 128, 60) == q
+
+
+def test_inward_gap_exempt_only_when_nothing_of_a_char_is_cut():
+    """空谷豁免：切点落在整列全空的谷边上、切点以外没有墨或只有细长竖线（界行残段）才豁免；
+    切线压着字、或者谷外是整块偏旁，都不豁免。"""
+    import numpy as np
+    from open_guji_cv.gates.cut_gate import inward_gap_exempt
+    h, w = 1200, 400
+    base = np.full((h, w), 255, np.uint8)
+    for y in range(100, 1100, 100):                   # 字：x 110–310
+        base[y:y + 70, 110:310] = 0
+    pts = (4, 396)                                    # 探针切点（两侧贴边）
+    # 1. 切点在字外的空白里（左 30、右 370），切点以外没有墨 → 两侧都豁免
+    assert inward_gap_exempt(base, (30, 370), pts, 0, h) == (True, True)
+    # 2. 左切点切进字里（x=130，切线压着墨）→ 左不豁免，右照旧
+    assert inward_gap_exempt(base, (130, 370), pts, 0, h) == (False, True)
+    # 3. 谷外有一块偏旁（20×25，不细也不长）→ 不豁免
+    blob = base.copy()
+    blob[300:325, 40:60] = 0
+    assert inward_gap_exempt(blob, (70, 370), pts, 0, h) == (False, True)
+    # 4. 谷外只有一段点状细竖线（界行残段，只占下半列）→ 豁免
+    rule = base.copy()
+    rule[600:1150:3, 20:24] = 0
+    assert inward_gap_exempt(rule, (30, 370), pts, 0, h) == (True, True)
+    # 5. 同一段细线，但很短（不到列高两成）→ 当作字的笔画，不豁免
+    short = base.copy()
+    short[600:700:3, 20:24] = 0
+    assert inward_gap_exempt(short, (30, 370), pts, 0, h) == (False, True)
+
+
+def test_cut_inward_gap_exempt_default_not_in_dump():
+    from open_guji_cv.gates.cut_gate import CutGateParams
+    assert "cut_inward_gap_exempt" not in CutGateParams().model_dump()
+    assert CutGateParams(cut_inward_gap_exempt=False).model_dump()["cut_inward_gap_exempt"] is False
