@@ -232,3 +232,20 @@ def test_seal_run_params_replace_book_level_overrides_in_resolved_params():
     with mock.patch.object(pl, "base_params", return_value={}):
         r = pl.resolve_params(None, book, seal_run_params(None))["seal_detect"]
     assert r.overrides == {} and r.stain_fit is False
+
+
+def test_score_seal_reports_overreach_rate(tmp_path):
+    """seal-box 指标里带 pred_seals 与 overreach_rate（压出去的框 ÷ 预测框；无预测框为 0.0）。"""
+    from types import SimpleNamespace as NS
+    from unittest import mock
+
+    from open_guji_cv.eval.benches import layout as L
+    rep = {"summary": {"全部": {"recall@iou0.5": 1.0, "precision@iou0.5": 1.0, "gold_seals": 4, "pred_seals": 4,
+                              "overreach_seals": ["a#0", "b#0"], "missed_seals": [], "extra_seals": [], "pages": 4}}}
+    ctx = NS(res={"gold": "g"}, book="b", vols=[], args={})
+    with mock.patch.object(L, "_items", return_value=[]), mock.patch.object(L.sb, "run", return_value=rep):
+        r = L.score_seal(ctx, tmp_path)
+    assert r.metrics["pred_seals"] == 4 and r.metrics["overreach_rate"] == 0.5
+    rep["summary"]["全部"].update(pred_seals=0, overreach_seals=[])
+    with mock.patch.object(L, "_items", return_value=[]), mock.patch.object(L.sb, "run", return_value=rep):
+        assert L.score_seal(ctx, tmp_path).metrics["overreach_rate"] == 0.0

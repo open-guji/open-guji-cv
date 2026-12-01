@@ -213,7 +213,10 @@ def score_seal(ctx: BenchCtx, pred: Path) -> BenchResult:
          "iou_median": s.get("iou_median"), "kind_acc": s.get("kind_acc"), "gold_seals": s.get("gold_seals", 0),
          "missed_seals": len(s.get("missed_seals", [])), "extra_seals": len(s.get("extra_seals", [])),
          "overreach_seals": len(s.get("overreach_seals", [])),
+         "pred_seals": s.get("pred_seals", 0),
          "pages": s.get("pages", 0)}
+    # 比例口径（CV0 12-01 定）：overreach 率＝压出去的框数 ÷ 预测框数，金标分母变了也可比；无预测框记 0.0
+    m["overreach_rate"] = round(m["overreach_seals"] / m["pred_seals"], 4) if m["pred_seals"] else 0.0
     missed = set(x.rsplit("#", 1)[0] for x in s.get("missed_seals", []))
     over = set(x.rsplit("#", 1)[0] for x in s.get("overreach_seals", []))
     items = [{"id": f"{i['anchor']['book']}:{i['anchor']['page']}",
