@@ -377,6 +377,10 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
     from .testset import preflight
     # 共用测试页集：页单与 pages.yaml 不符、冻结包缺页、页图 sha 不符 → failed（不走缺样本率容忍）
     why = preflight(ctx.res.get("gold"), ctx.res.get("dataset"), ctx.res.get("frozen"))
+    if not why and "config" in spec.needs and _books_dir(ctx.res) is None:
+        # 按书真实配置跑（CV0 11-30）：要书配置的 bench 没拿到 books/ 就会悄悄按 Step 缺省跑（殿本 read-3a-e2e
+        # config_src=step-default、near_shape 缺省开，novel 多 1 格），这种结果不可信，直接 failed
+        why = "没取到书配置（res.data／res.ws 下没有 books/），不按 Step 缺省代跑"
     if why:
         r = skipped(spec, ctx, why, status="failed")
         r.seconds = time.time() - t0

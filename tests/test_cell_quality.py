@@ -55,14 +55,16 @@ def test_unusable_and_sha_for_unknown_net():
 
 
 def test_params_dump_off_by_default_and_sha_when_on():
-    """缺省关：相关键都不进参数 dump（指纹同加参数前）；开了进 dump，另带权重 sha。"""
+    """缺省关：相关键都不进参数 dump（指纹同加参数前）；开了进 dump，另带权重 sha；拦截头取缺省值时不进 dump。"""
     from open_guji_cv.gates.cut_gate import CutGateParams
     d = CutGateParams().model_dump()
     assert not [k for k in d if k.startswith("quality_") or k.startswith("cell_quality")]
     d = CutGateParams(cell_quality="cellq_v1").model_dump()
+    assert "quality_hold_heads" not in d
+    assert CutGateParams(cell_quality="cellq_v1", quality_hold_heads="foreign").model_dump()["quality_hold_heads"] == "foreign"
     assert d["cell_quality"] == "cellq_v1" and d["quality_hold_cell"] == 0.9 and "cell_quality_sha" in d
-    assert d["quality_calib"] == "keben" and "quality_calib_sha" in d and d["quality_col_flag"] == 0.15
-    assert "quality_calib_sha" not in CutGateParams(cell_quality="cellq_v1", quality_calib="").model_dump()
+    assert d["quality_calib"] == "" and "quality_calib_sha" not in d and d["quality_col_flag"] == 0.15     # 缺省不出列级判官
+    assert "quality_calib_sha" in CutGateParams(cell_quality="cellq_v1", quality_calib="keben").model_dump()
 
 
 def test_cells_quality_dump_omitted_when_empty():
@@ -119,6 +121,16 @@ def test_quality_hold_column_rule_and_off(monkeypatch):
     assert [q.hold for q in rc.cells_quality] == [True, True] and len(rc.cells_foreign) == 2
     rc = _fake_gate(monkeypatch, [[0.95, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], quality_hold_cell=0)
     assert not rc.cells_foreign and rc.cells_quality[0].hold is False
+
+
+def test_split_head_not_held_by_default(monkeypatch):
+    """split 头高（笔画简单的字常被判成半个字）只记旗不拦；改 quality_hold_heads 才拦。"""
+    sc = [[0.0, 0.0, 0.0, 0.97], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+    rc = _fake_gate(monkeypatch, sc)
+    assert not rc.cells_foreign and rc.cells_quality[0].hold is False
+    assert any(f.startswith("cell_quality_low：slot 1") for f in rc.flags)
+    rc = _fake_gate(monkeypatch, sc, quality_hold_heads="foreign,trunc,merge,split")
+    assert rc.cells_quality[0].hold is True and rc.cells_foreign[0].hold is True
 
 
 def test_col_score_from_column_judge(monkeypatch):
@@ -180,3 +192,41 @@ def test_score_page_shape_and_range():
     calib = {"feats": list(cq.COL_FEATS), "mu": [0.0] * n, "sd": [1.0] * n, "w": [0.0] * n, "b": 0.0}
     out2, wrong = cq.score_page("cellq_v1", _page(), cols, calib=calib)
     assert np.allclose(out2[0], out[0]) and wrong == [0.5, 0.0]      # 没有字的列记 0
+
+
+def test_manual_cells_are_not_scored(monkeypatch):
+    """人钉的格（整列人定框，或单格带 manual 旗）不进模型：框是人定的、不收缩，模型对它普遍给高分，那不是切错。"""
+    from open_guji_cv.gates import cut_gate
+    cells = SimpleNamespace(columns=[
+        SimpleNamespace(col=1, period=120.0, flags=["roster", "manual_cells"], cells=[]),
+        SimpleNamespace(col=2, period=120.0, flags=[], cells=[SimpleNamespace(slot=2, sub=None, flags=["manual"]),
+                                                              SimpleNamespace(slot=3, sub="a", flags=[])]),
+    ])
+    assert cut_gate.manual_cell_keys(cells) == {(1, None, None), (2, 2, None)}
+    assert cut_gate.manual_cell_keys(None) == set()
+    # page_inputs：skip 的格不出样本，但仍是邻框
+    g = _page()
+    X, S, idx = cq.page_inputs(g, [{"boxes": BOXES, "subs": [False] * len(BOXES), "period": 120.0,
+                                    "skip": [True] + [False] * (len(BOXES) - 1)}])
+    X0, _S0, idx0 = cq.page_inputs(g, [{"boxes": BOXES, "subs": [False] * len(BOXES), "period": 120.0}])
+    assert (0, 0) in idx0 and idx == [k for k in idx0 if k != (0, 0)]
+    keep = [n for n, k in enumerate(idx0) if k != (0, 0)]
+    assert np.array_equal(X0[keep], X)                                   # 别的格的输入不因 skip 而变
+    # quality_flags：整列人钉 → 传给模型的 skip 全真
+    seen = {}
+
+    def fake_score(net, gray, cols, calib=None):
+        seen["skip"] = [c["skip"] for c in cols]
+        return [np.zeros((len(c["boxes"]), 4), np.float32) for c in cols]
+    W = g.shape[1]
+    chars = [SimpleNamespace(slot=i + 1, sub=None, cell_type="char", id=f"v:1:1:{i}",
+                             bbox_page=[W - b[2], b[1], W - b[0], b[3]]) for i, b in enumerate(BOXES)]
+    ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=[SimpleNamespace(col=1, chars=chars),
+                                                                               SimpleNamespace(col=2, chars=chars)]),
+                          raw_page=lambda page: g)
+    from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
+    man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True), RowSegmentGateColumn(col=2, admitted=True)])
+    monkeypatch.setattr(cut_gate.cellq, "score_page", fake_score)
+    cut_gate.quality_flags(ctx, 1, man, cells, cut_gate.CutGateParams(cell_quality="cellq_v1"))
+    assert seen["skip"][0] == [True] * len(BOXES)
+    assert seen["skip"][1] == [False, True] + [False] * (len(BOXES) - 2)
