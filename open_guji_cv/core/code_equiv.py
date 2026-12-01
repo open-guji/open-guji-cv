@@ -3658,6 +3658,14 @@ ENTRIES: tuple[Equiv, ...] = (
                    "开着只改 source=frame 的大印框：汉书 hs06:2／hs02:2／hs01:38 对人核框 IoU 0.80–0.83→0.97–0.98，殿本 8 页框变（IoU 0.89–1.0→0.89–0.97，多数略降，"
                    "殿本约定是版框正方形，书层须写 stain_fit: false），全唐文 3 页、脈經 4 页的 frame 大印是金标外的误报框（开关不改有无，只改大小）。"
                    "注意：缺省开后没写键的书在重跑时 frame 大印框会变小，但指纹不变（旧产物不判过期）；直接比 detect_seals 输出，未走 scripts/code_equiv.py check，整册补跑见 PR；CV1 2026-11-30"),
+    # CV1 11-30：border_detect.outer_scale 转缺省开（用户 11-30 新缺省标准）；没写键／写 false 的书指纹不变
+    Equiv(module="open_guji_cv.steps.border_detect",
+          new="db843bedcd091e54eca8a5554ae6a3de17c8fca218235d4a9c7bfa183926e912",
+          old="3cf6a8048f6a14de29d325264b783df7182c5f68eee2fbcf1d3279132b949c4b",
+          evidence="border_detect.outer_scale 缺省关→开：只改字段缺省与序列化（没写键、写 false 的书不进指纹；显式 true 照旧进），检测代码不动；"
+                   "outer_scale=false 与旧版逐字节同（单测：列距 ≤220 的页开不开结果全同）。缺省开后只有列距 >220px 的页（全唐文大图）外框探测量变（layout-gold 79 页：框型判对 287→289、殿本／史記 0 页变）；"
+                   "任务库 ab（border_detect→row_segment 整册，对比 main）殿本01、史記05、脈經1、朱楓林集1、北行1、全唐文005 列／格／状态／几何变了的列均 0。"
+                   "直接比 border_detect 产物 json 未做（本会话无 R2 直读）；CV1 2026-11-30"),
     Equiv(module="open_guji_cv.steps.cell_shrink",
           new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
           old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
@@ -3692,7 +3700,7 @@ ENTRIES: tuple[Equiv, ...] = (
           old="7e31f48f4541b14df3cd3fe5123f1204b69e70a13765b493c54f48f4852c83a5",
           evidence=_WENBEN_ROSTER),
     Equiv(module="open_guji_cv.steps.border_detect",
-          new="1d254bde227eaa927582e4af3929aad5a27ac35743dbbc6ececcccc5a03d7b46",
+          new="3cf6a8048f6a14de29d325264b783df7182c5f68eee2fbcf1d3279132b949c4b",
           old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
           evidence="border_detect 在 史記 05 的 5 页（--pages 3,8,58,10,14）上与 origin/dev 产物逐字节相同；frame_declared 缺省不写（CV1 2026-11-29）"),
     Equiv(module="open_guji_cv.steps.cell_traits",
@@ -4282,11 +4290,11 @@ ENTRIES: tuple[Equiv, ...] = (
                    '史記 20 八页（6,16,26,36,46,56,66,76；包 cv0.7.112-c11-g30-m2-k27-g30-a2）glyph_match 与 origin/dev 9e413c2c（含 #2376）产物逐字节相同；'
                    'scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q2）'),
     Equiv(module='open_guji_cv.steps.glyph_match',
-          new='880642e73f819c2313d0f488141973fe8bf418ad0ef689133de0712f7de07fcb',
+          new='fe963862a46bb92775b724fce34d9e6910c179d12db546aaef4668796518ffdf',
           old='1cdcee53a5bafa2bce9ede0be36eed3d5536e6ee87fb081be02809d8f3ab42f2',
-          evidence='glyph_match.guard_pairs 组／书级追加形近护栏（缺省空，不进参数 dump；run_page 多一处空表即跳过的分支）：'
-                   '汉书 01 十页（--pages 4-13，read-3a-vol bench 缓存，包 cv0.10.7-c6-g-e3b0c4-swap-cv0107-wy5-pins1130b）glyph_match 与 origin/dev 产物逐字节相同；'
-                   'scripts/code_equiv.py check，2026-12-01（CV3，文渊阁组合训模型上线）'),
+          evidence='open_set 缺省关时不变（guard 常量改 open_set、被认成的字的异体不当库外反证、参数 variant_graph_fingerprint 只在开着时填）：'
+                   '史記 20 八页（6,16,26,36,46,56,66,76；包 cv0.7.112-c11-g30-m2-k27-g30-a2）glyph_match 与 origin/dev 4a209fb4 产物逐字节相同；'
+                   'scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q2）'),
     Equiv(module='open_guji_cv.steps.row_segment',
           new='3c267372b6c79faf74b2b95318418871c039850e4b5f186c6c66a1e9902e260e',
           old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
@@ -4425,6 +4433,13 @@ ENTRIES: tuple[Equiv, ...] = (
           new='7ff56972135a58d25b9753b082da6f649ce575cac9fb6b2dfcda67c50d2066d7',
           old='0535f4d658fddff0e8898c65a27d1de5503d0a7e6a6bf41ed4e11ce55918f553',
           evidence='glyph_near 在 01 14 页（--pages 1,2,13,28,50,64,76,78,88,95,105,141,160,187）上与 origin/dev 产物逐字节相同；殿本 01 影子 3a 产物上游（无 open_set guard 格）；第四步认 guard=open_set（缺省没有 open_set 格，行为不变）；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
+    # CV3 12-01：人判的裁定写 actor=user／level=human（RulingStore.put 新可选参数 human_by，缺省不给）
+    Equiv(module='open_guji_cv.feedback.rulings',
+          new='1840bbef31d0b834c61714cb10b2801178d8e9378debd3d67e1dfea39382fac6',
+          old='1f3535098a4f7d665a938952acc4da848a7e09f42253d3278f852cbca6bd0d5d',
+          evidence='按构造：diff 只在写口 RulingStore.put 加可选参数 human_by（缺省 None）；不给时 payload 不多键、事件仍 actor="model"，'
+                   '与改前逐字节同；管线各步（seed_admit 经 groups.ctx_llm／RulingCache）都不传这个参数，读口（_load／get／by_u／lookup）一行没动。'
+                   '单测 tests/test_ruling_human_by.py::test_default_is_model_and_payload_unchanged；CV3 2026-12-01（CV0／GM2 定口径）'),
 )
 
 
