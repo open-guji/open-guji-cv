@@ -264,3 +264,34 @@ def test_config_vol_follows_aliases(tmp_path):
     assert config_vol(books, ["vol02"]) == "02"
     assert config_vol(books, ["02"]) == "02"
     assert config_vol(books, ["zz"]) == "01"
+
+
+def test_frozen_config_drift_recorded(tmp_path):
+    """冻结包上游步的参数指纹与现行书层配置不符 → env.frozen_config_drift 点名册与步（CV0 12-01，汉书 vline_track 书层关后
+    after-layout 冻结包仍是开着的版面）；只记不判 failed。"""
+    import open_guji_cv.steps  # noqa: F401
+    from open_guji_cv.core.engine import params_hash
+    from open_guji_cv.core.step import STEPS
+    sp = STEPS["glyph_match"].spec
+    h0 = params_hash(sp.params(), sp.soft_params, sp.path_params)
+    fz = tmp_path / "frozen"
+    fz.mkdir()
+    (fz / "abc.json").write_text(json.dumps({"fingerprint": "abc", "pages": [{"vol": "01", "page": 3}],
+                                             "steps": {"glyph_match": {"params_hash": [h0]}, "nope_step": {"params_hash": ["x"]}}}),
+                                 encoding="utf-8")
+    books = tmp_path / "data" / "books"
+    books.mkdir(parents=True)
+    y = books / "01.yaml"
+    y.write_text("id: '01'\nraw_dir: raw\n", encoding="utf-8")
+    w = tmp_path / "w"
+    w.mkdir()
+    (w / "items.json").write_text(json.dumps([{"id": 1, "ok": True}]), encoding="utf-8")
+    res = {"data": str(tmp_path / "data"), "frozen": str(fz)}
+    s = _spec(needs=("gold", "config"))
+    r = B.execute(s, B.BenchCtx("bk", ["01"], w, res))
+    assert r.status == "ok" and "frozen_config_drift" not in r.env
+    y.write_text("id: '01'\nraw_dir: raw\nparams:\n  glyph_match: {knn_k: 7}\n", encoding="utf-8")
+    r = B.execute(s, B.BenchCtx("bk", ["01"], w, res))
+    assert r.status == "ok" and r.env["frozen_config_drift"] == {"01": ["glyph_match"]}
+    r = B.execute(_spec(), B.BenchCtx("bk", ["01"], w, res))          # 不要书配置的 bench 不查
+    assert "frozen_config_drift" not in r.env

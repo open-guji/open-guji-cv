@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（只改评测框架，不动 Step；CV0 12-01）：要书配置的 bench 从冻结包起跑时，框架比冻结包索引里上游各步的 `params_hash` 与这本书现行书层配置（`ctx.real_params`）算出的指纹，不符的册与步记进结果 `env.frozen_config_drift`（汉书书层关 `vline_track` 后 after-layout 冻结包仍是开着的版面，cut-2d 0.9478 不是现状）。只记不判 failed，护栏总表归「书层换钉·需重冻」。
 - PATCH（只改评测报表，不动 Step、不改计数；ZM 12-01 要的）：`read-3a-e2e`（`scripts/eval_match_bench.py`）headline 多 `novel_false_same_variant_n`／`_pairs`、`same_err_variant`——误放／错格里认成的字与金标是有据同形异码（渺／𣺌 一类，口径同 read-3a-openset 的 `_is_variant`）的单列，bench 指标多「novel 误放·同形异码」「same 错格·同形异码」；主指标与护栏不变。
 
 - 说明（只改文档；CV0 12-01）：`seed_admit.vis_ruling_stable_ctx`（#2375，已随 v0.10.11 发出，缺省关）**暂不准按书开**——CV4 史記 03 开开关整册回放的翻转清单、ctx_old_char 格数、ctx_hit=old 占比、「原来命中现在没命中」格数还没出，开了旧人裁缓存会读不中；清单出来再解禁。
