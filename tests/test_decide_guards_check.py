@@ -146,3 +146,17 @@ def test_channel_audit_split_admit_and_review(tmp_path):
     assert ca["rare_ref"]["wrong_rate_upper95"] > 0.5
     assert ca["送审(未放行)"]["n"] == 2 and ca["送审(未放行)"]["top1_ok"] == 1 and ca["送审(未放行)"]["wrong_rate_upper95"] is None
     assert [x["cell"] for x in r["cases"]["bad"]] == ["3:1:1:5"] and len(r["cases"]["known"]) == 1
+
+
+def test_channel_audit_wenyi_listed_apart(tmp_path):
+    """经文意缓存读口放行的格（evidence.wenyi，通道名仍是 vis_ruling）在放行抽查里单列 wenyi，不混进抽样时的通道。"""
+    a = tmp_path / "a"
+    wy = {**_rec("ws:03:1:1:1", "已"), "channel": "vis_ruling", "evidence": {"wenyi": {"char": "已", "group": "jys"}}}
+    _page(a, 1, [wy, {**_rec("ws:03:1:1:2", "乙"), "channel": "vis_ruling"}])
+    cs = tmp_path / "c.jsonl"
+    rows = [{"cell": "3:1:1:1", "category": "wrong_admit_audit", "channel": "送审(未放行)", "human": "已", "expect": "x"},
+            {"cell": "3:1:1:2", "category": "wrong_admit_audit", "channel": "vis_ruling", "human": "乙", "expect": "x"}]
+    cs.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in rows), encoding="utf-8")
+    ca = G.check(a, cases=str(cs))["channel_audit"]
+    assert ca["wenyi"]["admit_n"] == 1 and ca["wenyi"]["admit_wrong"] == 0
+    assert ca["vis_ruling"]["admit_n"] == 1 and "送审(未放行)" not in ca
