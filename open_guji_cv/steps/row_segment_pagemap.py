@@ -440,6 +440,17 @@ def _corpus_lines(rel: str, key: str, book: str) -> list[dict]:
     return out
 
 
+def _seal_boxes(ctx, page: int) -> list[tuple[float, float, float, float]]:
+    """本页印章定位的印框（规范空间）；没有印章产物给空表。"""
+    from ..core.spec import page_key
+    try:
+        sid = ctx.producer("seals").spec.id
+    except Exception:
+        return []
+    ps = ctx.store.read(ctx.book.id, sid, page_key(page), "seals")
+    return [tuple(float(v) for v in s.bbox) for s in ps.seals] if ps is not None else []
+
+
 def _coltext_fingerprint(book: str, pins_path: str, ref: dict) -> str:
     """逐列文本内容＋本册钉位行＋本册改格行＋本模块与 `row_segment_coltext` 的算法版本与代码。"""
     from ..core.engine import code_hash_of_module
@@ -450,6 +461,8 @@ def _coltext_fingerprint(book: str, pins_path: str, ref: dict) -> str:
     sha.update(json.dumps(_corpus_lines(pins_path, "book", book), ensure_ascii=False, sort_keys=True).encode())
     sha.update(json.dumps(_corpus_lines(ref.get("overrides", ""), "vol", book), ensure_ascii=False,
                           sort_keys=True).encode())
+    if ref.get("expect"):                  # 关着不进指纹：没开的册逐位不变
+        sha.update(b"|expect")
     return sha.hexdigest()[:16]
 
 
@@ -481,12 +494,17 @@ def _ensure_coltext(ctx, strategy: str, pins_path: str, ref: dict, skip=()) -> d
             grids.append(None)
             continue
         gray = ctx.raw_page(p)
-        grids.append(CT.ink_grid(gray, _page_columns(win, gray.shape[1]), n_slots))
+        cols = _page_columns(win, gray.shape[1])
+        g = CT.ink_grid(gray, cols, n_slots)
+        if ref.get("expect"):
+            g = CT.mask_seals(g, cols, _seal_boxes(ctx, p), gray.shape[1])
+        grids.append(g)
     pins = {int(r["page"]): r.get("head") for r in _corpus_lines(pins_path, "book", ctx.book.id)}
     _check_pin_conflict(ctx.book.id, [p for p, h in pins.items() if h], skip)
     if strategy == "pins" and not pins:
         raise ValueError(f"{ctx.book.id} 在钉位表 {pins_path} 里没有一行（page_map: pins）：先补本册钉位")
-    d = CT.build(ctx.book.id, pages, grids, _ref_path(ref), pins, strategy, n_slots, ncol, skip=skip)
+    d = CT.build(ctx.book.id, pages, grids, _ref_path(ref), pins, strategy, n_slots, ncol, skip=skip,
+                 expect=bool(ref.get("expect")))
     d["layout"] = CT.apply_overrides(d["layout"], _corpus_lines(ref.get("overrides", ""), "vol", ctx.book.id), as_vol=ctx.book.id)
     d.update(key=key, version=ALGO_VERSION, how="column_text")
     path.parent.mkdir(parents=True, exist_ok=True)

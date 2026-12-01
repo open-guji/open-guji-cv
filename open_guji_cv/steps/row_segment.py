@@ -1495,6 +1495,11 @@ class RowSegmentParams(BaseModel):
     page_map_ref: Literal["column_slots", "column_text"] = "column_slots"
     page_map_ref_file: str = ""          # column_text 参照的逐列文本文件（corpus 下）
     page_map_overrides: str = ""         # 自动配页人核改格表（corpus 下 jsonl，`drop: true` 删列）
+    #: `column_text` 定格位时用参照各字位的墨量预期（2026-12-01，CV2 Q9）：①印框盖住一半以上的格不算有墨
+    #: （卷末藏书印压着的空格不去配参照的字）；②几段连续格有墨格数打平时，先比「墨该少的字位（只有右半的小注、
+    #: 一二三）落在墨少的格、其余字位落在有墨格」的个数，再比墨量和。作者名下的小字卷次（参照写「崔融<一>」）、
+    #: 列首低一格的短列不再被挑到偏上一格或印章上。缺省关（不进参数 dump，指纹不变）。
+    page_map_expect: bool = False
     page_map_fingerprint: str = ""       # daizhige＋本册钉页、改格＋算法版本，`RowSegmentStep.book_params` 填
 
     @model_validator(mode="after")
@@ -1694,6 +1699,8 @@ class RowSegmentParams(BaseModel):
                 d.pop("page_map_ref_file", None)
             if not self.page_map_overrides:
                 d.pop("page_map_overrides", None)
+            if not self.page_map_expect:
+                d.pop("page_map_expect", None)
         return d
 
     @field_validator("cut_judge_scale")
@@ -3061,7 +3068,8 @@ def _pm_pins(p: "RowSegmentParams") -> str:
 def _pm_ref(p: "RowSegmentParams") -> dict | None:
     """自动配页的参照类型（`row_segment_pagemap` 按它分派）；缺省 `column_slots` 给 None，走原路径。"""
     if p.page_map_ref == "column_text":
-        return {"kind": "column_text", "file": p.page_map_ref_file, "overrides": p.page_map_overrides}
+        return {"kind": "column_text", "file": p.page_map_ref_file, "overrides": p.page_map_overrides,
+                **({"expect": True} if p.page_map_expect else {})}
     return None
 
 
