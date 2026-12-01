@@ -70,17 +70,22 @@ def _alt_remap(root, sa_file, sa):
         return {}
     cells = json.load(open(f))["cells"]
 
-    def boxes(cols, only=None):
+    # 备选列一列可有多份（alt_id a1、a2…）：按 (列, alt_id) 取，缺省 a1（PageAdmit.alt_cols 新形状 {列: alt_id}，旧形状 [列]）
+    want = sa["alt_cols"] if isinstance(sa["alt_cols"], dict) else {}
+
+    def boxes(cols, only=None, alt=False):
         out = {}
         for col in cols:
             if only is not None and col["col"] not in only:
+                continue
+            if alt and (col.get("alt_id") or "a1") != (want.get(col["col"]) or "a1"):
                 continue
             for cl in col.get("cells") or []:
                 if cl.get("quad_page") and cl.get("kind") not in ("blank", None):
                     out[f"{col['col']}:{cl['slot']}{cl.get('sub') or ''}"] = _box(cl["quad_page"])
         return out
     alt_cols = set(sa["alt_cols"])
-    main, alt = boxes(cells["columns"], alt_cols), boxes(cells.get("alt_columns") or [], alt_cols)
+    main, alt = boxes(cells["columns"], alt_cols), boxes(cells.get("alt_columns") or [], alt_cols, alt=True)
     remap = {}
     for k, b in alt.items():
         best = max(((_iou(b, mb), mk) for mk, mb in main.items()), default=(0, None))

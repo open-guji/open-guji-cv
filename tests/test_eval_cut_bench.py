@@ -42,6 +42,34 @@ def test_score_dir_counts_and_sets(tmp_path):
     assert r["cols"]["01:5:1"]["exact"] is False
 
 
+def test_alt_cover(tmp_path):
+    """A 层候选覆盖：坏列 1 的备选里有一份全对（covered）；好列 2 多出一份错的备选（风险面）；来源从旗或 origin 字段认。"""
+    b, prod = _bench(tmp_path)
+    f = prod / "row_segment" / "p0005.json"
+    d = json.loads(f.read_text())
+    good = d["cells"]["columns"][1]["cells"]
+    col1 = [dict(c, quad_page=_quad(100, 100 * c["slot"], 180, 100 * c["slot"] + 100)) for c in good]
+    d["cells"]["alt_columns"] = [
+        {"col": 1, "cells": col1[:1], "flags": ["alt_cut：不带先验的备选格网"]},            # 错的一份
+        {"col": 1, "cells": col1, "origin": "n+1", "alt_id": "a2"},                         # 对的一份
+        {"col": 2, "cells": good[:2], "flags": ["alt_nojz：…"]}]                            # 好列上的错备选
+    f.write_text(json.dumps(d))
+    r = cut_bench.alt_cover(b, prod.parent)
+    assert (r["wrong"], r["wrong_with_alt"], r["covered"], r["cover"]) == (1, 1, 1, 1.0)
+    assert (r["good"], r["good_with_alt"], r["alts_on_good"], r["alts_on_good_exact"]) == (3, 1, 1, 0)
+    assert r["by_origin"]["n+1"] == {"alts": 1, "on_wrong": 1, "hit_wrong": 1, "on_good": 0}
+    assert r["by_origin"]["alt_cut"]["hit_wrong"] == 0 and r["by_origin"]["alt_nojz"]["on_good"] == 1
+    assert r["oracle_col_exact"] == 1.0 and r["cand_ratio"] == 1.75
+    assert r["cols"]["01:5:1"]["hit"] == ["n+1"]
+    # 统一接口：逐列 ok＝主切法或备选里有一份全对
+    from open_guji_cv.eval.benches import cut_parts
+    work = tmp_path / "work" / "bench"
+    work.mkdir(parents=True)
+    (work / "bk").symlink_to(b)
+    br = cut_parts._alt_cover_score(_ctx(tmp_path, b), tmp_path / "run")
+    assert br.metrics["cover"] == 1.0 and all(x["ok"] for x in br.items)
+
+
 def test_gate_metrics_recall_and_false_alarm(tmp_path):
     b, prod = _bench(tmp_path)
     (prod / "cut_gate").mkdir()
@@ -290,6 +318,38 @@ def test_denoise_params_from_book_config(tmp_path):
     ctx.params = {"row_segment": {}}
     with pytest.raises(ValueError):
         D._params(ctx, "01")
+
+
+def test_pinned_cols_layered_out_of_main(tmp_path):
+    """生产里人定切分的列（manual-cells 等）单独分层 by_pinned，不进主指标、闸的检出率与翻转清单（CV0 11-30）。"""
+    b, prod = _bench(tmp_path)
+    d = tmp_path / "data" / "feedback" / "verdicts" / "char-segmentation"
+    (d / "manual-cells").mkdir(parents=True)
+    (d / "touching-cuts").mkdir()
+    (d / "manual-cells" / "items.jsonl").write_text(
+        json.dumps({"anchor": {"book": "01", "page": 5, "col": 1}, "status": "active"}) + "\n"
+        + json.dumps({"anchor": {"book": "01", "page": 5, "col": 2}, "status": "stale"}) + "\n")
+    (d / "touching-cuts" / "items.jsonl").write_text(
+        json.dumps({"anchor": {"book": "01", "page": 5, "col": 1, "slot": 2}, "status": "active"}) + "\n"
+        + json.dumps({"anchor": {"book": "09", "page": 5, "col": 3}}) + "\n")
+    pins = cut_bench.pinned_cols(tmp_path / "data")
+    assert pins == {"01:5:1": ["manual-cells", "touching-cuts"], "09:5:3": ["touching-cuts"]}
+    assert cut_bench.pinned_cols(tmp_path / "nowhere") == {}
+    r = cut_bench.score_dir(b, prod.parent, pinned=pins)
+    assert r["columns"] == 3 and r["L2_col_exact"] == 3            # 坏列（第 1 列）是人钉列，不进主指标
+    assert r["by_pinned"] == {"free": {"columns": 3, "L1_count_ok": 3, "L2_col_exact": 3},
+                              "pinned": {"columns": 1, "L1_count_ok": 0, "L2_col_exact": 0}}
+    assert r["cols"]["01:5:1"]["pinned"] == ["manual-cells", "touching-cuts"] and "pinned" not in r["cols"]["01:5:2"]
+    (prod / "cut_gate").mkdir()
+    gm = {"page": 5, "admitted": True, "columns": [{"col": c, "admitted": True, "reject": [], "flags": ["x"] if c == 1 else []}
+                                                   for c in range(1, 5)]}
+    (prod / "cut_gate" / "p0005.json").write_text(json.dumps({"gate_manifest": gm}))
+    g = cut_bench.gate_metrics(b, prod.parent, pinned=pins)
+    assert (g["columns"], g["bad"], g["good"]) == (3, 0, 3)
+    assert g["by_pinned"] == {"columns": 1, "bad": 1, "any_hit_bad": 1, "any_hit_good": 0}
+    assert g["cols"]["01:5:1"]["pinned"]
+    r0 = cut_bench.score_dir(b, prod.parent)                         # 不给 pinned：同以前
+    assert r0["columns"] == 4 and r0["by_pinned"]["pinned"]["columns"] == 0
 
 
 def test_freeze_page_map_pins_pack_result(tmp_path):

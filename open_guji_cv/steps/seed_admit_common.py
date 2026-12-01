@@ -497,6 +497,11 @@ def _page_patch(src, page: int, col: int, slot, sub):
         raise PatchUnavailable(f"p{page} 字块 {key} 读不到: {type(e).__name__}: {e}") from e
 
 
+def _is_agree_same(r) -> bool:
+    """3a 一致度升档的 same（`via="agree:<一致度>"`，CV3 `glyph_agree`）。第四步缺省按升档前的 unsure 用（`agree_as_unsure`）。"""
+    return r.verdict == "same" and str(getattr(r, "via", None) or "").startswith("agree")
+
+
 def _is_consensus_same(r) -> bool:
     return r.verdict == "same" and str(getattr(r, "via", None) or "").startswith("consensus")
 

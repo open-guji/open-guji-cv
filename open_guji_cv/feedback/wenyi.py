@@ -41,8 +41,9 @@ KIND = "wenyi_glyph"
 SUBDIR = "wenyi"
 SOURCE = "llm"
 TARGET_UNIT = "cell_u"
-#: payload 的格式版本。加字段不升；改字段含义、改键的算法才升，升了旧记录读不中（要重导）
-SCHEMA = "wenyi-cache/1"
+#: payload 的格式版本。/2（2026-12-01）：键的上下文改用上游稳定字（`CTX_SRC`），/1 的记录不再读（要按新口径重导）。
+#: 加字段不升；改字段含义、改键的算法才升，升了旧记录读不中（要重导）
+SCHEMA = "wenyi-cache/2"
 #: `state` 取值。settled＝两次独立判断一致且都高置信；llm_lowconf＝多数票定、低置信（不进金标评测）；
 #: pending＝没定、要人看；misread／variant／blank＝不是文意问题（机器认错、异体写法、空格）
 STATES = ("settled", "llm_lowconf", "pending", "misread", "variant", "blank")
@@ -161,13 +162,14 @@ class WenyiStore:
     def put(self, *, vol, u: int, left: str, right: str, group: str | None, cands, samples: list[dict], state: str,
             char: str | None, model: str, wenyi_ver: str, prompt_sha: str, notes: dict, conf: float | None = None,
             low_conf: bool | None = None, cell: str | None = None, machine_char: str | None = None,
-            ctx_seen: dict | None = None,
+            ctx_seen: dict | None = None, migrated_from: str | None = None,
             registered: frozenset[str] | None | str = "check", batch: str | None = None, ts: str | None = None) -> dict:
         """写一格的一条记录，返回 payload。
 
         `model`／`wenyi_ver`／`prompt_sha` 是这条记录的键（定字那一轮用的）；各次采样自己的写在 `samples` 里，可以不同。
         `left`／`right` 是键用的上下文（`context([本页列], 格, n=CTX_N)` 口径，只取本页）；模型当时实际看到的若不是这一份
         （早期批次上下文跨页、长度不同），原样放 `ctx_seen`（`{left, right, …}`），不进键、读口不比它。
+        `migrated_from`：从旧格式版本换键搬来的记录写旧版本名（如 `"wenyi-cache/1"`）；只有新旧口径下上下文串一字不差才许搬，变了的要重判。
         `registered`：缺省 `"check"` 读 `ver_equiv.yaml` 核 `wenyi_ver` 与各采样的版本名；传集合用它核；传 None 不核。"""
         if state not in STATES:
             raise ValueError(f"state={state!r}，只认 {STATES}")
@@ -188,12 +190,14 @@ class WenyiStore:
             low_conf = state != "settled"
         payload = {"schema": SCHEMA, "source": SOURCE, "vol": str(vol), "u": int(u), "cell": cell, "group": group,
                    "cands": list(cands or ()), "machine_char": machine_char,
-                   "ctx": {"left": left, "right": right, "sha": ctx_sha(left, right)},
+                   "ctx": {"left": left, "right": right, "sha": ctx_sha(left, right), "src": CTX_SRC},
                    "model": model, "wenyi_ver": wenyi_ver, "prompt_sha": prompt_sha,
                    "samples": samples, "state": state, "char": char, "conf": None if conf is None else float(conf),
                    "low_conf": bool(low_conf), "ai_notes": notes}
         if ctx_seen:
             payload["ctx_seen"] = dict(ctx_seen)
+        if migrated_from:
+            payload["migrated_from"] = migrated_from     # 旧格式版本的记录换键搬来（新旧口径下上下文一字不差才许搬）
         self._load()
         self._idx[_key(payload)] = payload
         self._by_cell.setdefault(cell_key(vol, u), []).insert(0, payload)
@@ -248,18 +252,58 @@ def _get(x, k):
     return x.get(k) if isinstance(x, dict) else getattr(x, k, None)
 
 
-def reading_order(columns) -> list[tuple[str, str]]:
+#: 键的上下文取字口径（记在 `ctx.src`）。`ref_or_3a`＝有整理本对位字（`align_ref` 该格 `align_char`）就用它，没有就用 3a 首位候选
+#: （`glyph_match` 该格 `candidates[0][0]`），都没有记 `CTX_BLANK`。**不用第四步放行中途的字**：第四步重跑、邻格放行状态变了键不漂，
+#: 只有切分、对位或 3a 真变了键才变（2026-12-01，CV0／CV3／CV4 定）。换口径要换这个名字并升 `SCHEMA`。
+CTX_SRC = "ref_or_3a"
+
+
+def stable_maps(align_page, match_page) -> tuple[dict[str, str], dict[str, str]]:
+    """一页的两张取字表 `(ref, top)`，**写方读方共用这一处**（2026-12-01 CV0 定，不要两边各写一份）。
+
+    - `ref`＝`{格 id: 整理本对位字}`：取 `align_ref` 这页的 `chars[].align_char`（非空的）；页没锚定（`anchored` 为假）整页不用对位字；
+    - `top`＝`{格 id: 3a 首位候选}`：取 `glyph_match` 这页 `columns[].chars[].candidates[0][0]`，只收 `ok` 为真的列。
+
+    两个参数都收产物对象或读盘的 dict，没有传 None。"""
+    ref: dict[str, str] = {}
+    top: dict[str, str] = {}
+    if align_page is not None and _get(align_page, "anchored"):
+        for c in _get(align_page, "chars") or ():
+            if _get(c, "align_char"):
+                ref[_get(c, "id")] = _get(c, "align_char")
+    for col in (_get(match_page, "columns") or ()) if match_page is not None else ():
+        if not _get(col, "ok"):
+            continue
+        for c in _get(col, "chars") or ():
+            cands = _get(c, "candidates")
+            if cands:
+                top[_get(c, "id")] = cands[0][0]
+    return ref, top
+
+
+def stable_char_of(ref: dict | None, top: dict | None):
+    """`CTX_SRC` 口径的取字函数，给 `context(…, char_of=)` 用。`ref`：`{格 id: 整理本对位字}`；`top`：`{格 id: 3a 首位候选字}`。
+    两张表用 `stable_maps` 出。写方（导入、增量刷新）和读方（`char_decide` 读口）都用它。"""
+    ref, top = ref or {}, top or {}
+
+    def char_of(cell_id):
+        return ref.get(cell_id) or top.get(cell_id) or None
+    return char_of
+
+
+def reading_order(columns, char_of=None) -> list[tuple[str, str]]:
     """一页的读序 `[(格 id, 字)]`：列号升序；列内按格号，连续的 a／b 双行小注段先读完 a 行再读 b 行。
 
     `columns` 是定字产物（`seed_admit`／`char_decide`）一页的列，dict 或产物对象都行：列有 `col`、`chars`，
-    格有 `id`、`slot`、`sub`、`char`。没字的格记 `CTX_BLANK`。"""
+    格有 `id`、`slot`、`sub`、`char`。没字的格记 `CTX_BLANK`。
+    `char_of`：`格 id → 字或 None`，给了就用它取字、不看格的 `char`（算键用 `stable_char_of`）；不给用格的 `char`（给模型看的上下文）。"""
     out: list[tuple[str, str]] = []
     for c in sorted(columns, key=lambda c: _get(c, "col")):
         cells = sorted(_get(c, "chars") or [], key=lambda x: (_get(x, "slot"), _get(x, "sub") or ""))
         run_a: list = []
         run_b: list = []
         for x in cells:
-            item = (_get(x, "id"), _get(x, "char") or CTX_BLANK)
+            item = (_get(x, "id"), (char_of(_get(x, "id")) if char_of is not None else _get(x, "char")) or CTX_BLANK)
             sub = _get(x, "sub")
             if sub == "a":
                 run_a.append(item)
@@ -272,14 +316,14 @@ def reading_order(columns) -> list[tuple[str, str]]:
     return out
 
 
-def context(pages, cell_id: str, n: int = CTX_N) -> tuple[str, str] | None:
+def context(pages, cell_id: str, n: int = CTX_N, char_of=None) -> tuple[str, str] | None:
     """目标格的前文、后文（各至多 `n` 字，按读序，跨页）。找不到这一格返回 None。
 
     `pages`：按页序给的若干页的列（通常是 前一页、本页、后一页；缺页就不给），每页是 `reading_order` 收的那种列表。
     `cell_id`：格 id 全名（`册:页:列:格`）或去掉册的后半（`页:列:格`）。"""
     seq: list[tuple[str, str]] = []
     for cols in pages:
-        seq += reading_order(cols)
+        seq += reading_order(cols, char_of)
     k = next((j for j, (i, _) in enumerate(seq) if i == cell_id or str(i).split(":", 1)[-1] == cell_id), None)
     if k is None:
         return None

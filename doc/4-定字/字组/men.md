@@ -2,7 +2,7 @@
 
 <!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
 > 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 問聞門閉開閎閏閑閒間閔閣閨閩閭閱閶閻闇闈闌闕闚關闞闡闢；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`；共用成员 wj guanm。
-> 3b 看图方法 `handling.methods`：**book_knn flow_shape flow_solver.ids pair_clf**；文意 开、宽高 关、action `admit`、门槛 —。
+> 3b 看图方法 `handling.methods`：**book_knn flow_shape flow_solver.ids pair_clf group_disc**；文意 开、宽高 关、action `admit`、门槛 —。
 > 第四步 group_flow 方法数组：`ids→ctx`（combine=first）。
 > 处理方式备注：门族（閒間 等）：全唐文书级刻例近邻 _book_knn_pass 搬进 3b（cv #2019）；5a.2 字组看图判法 flow_shape（结构拆分 A4）
 <!-- /登记表块 -->
