@@ -660,6 +660,16 @@ def test_fit_head_raise_terminates_on_noop_update():
     assert r[1].inner_y == 88.0
 
 
+def test_head_raise_pretrack_default_on_enters_dump_and_hash():
+    """`head_raise_pretrack` 缺省开且进 dump（2026-12-01 CV0 口径）：没写键的书从 border_detect 起判过期；写 false 进 dump、params_hash 与缺省不同；重建参数不落回缺省。"""
+    from open_guji_cv.core.engine import params_hash
+    from open_guji_cv.steps.border_detect import BorderDetectParams
+    P = BorderDetectParams
+    assert P().head_raise_pretrack is True
+    assert P().model_dump()["head_raise_pretrack"] is True
+    assert P(head_raise_pretrack=False).model_dump()["head_raise_pretrack"] is False
+    assert params_hash(P(head_raise_pretrack=False)) != params_hash(P())
+    assert P(**P(head_raise_pretrack=False).model_dump()).head_raise_pretrack is False
 def test_outer_scale_default_on_enters_fingerprint():
     """`outer_scale` 缺省开且进指纹（2026-12-01 CV0 口径）：没写键的书 params_hash 与写 false（旧缺省）不同；写 false 的 dump 保留、不落回缺省开。"""
     from open_guji_cv.core.engine import params_hash
