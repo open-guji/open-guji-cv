@@ -383,3 +383,41 @@ def test_final_and_traits_fetch_crop_shards():
         assert set(R.RARE.values()) | set(R.RARE_FIRSTSEEN.values()) <= ex, bid
     assert R.NEAR_SHARD in B.get("read-final").gold_extra
     assert R.FINAL_GOLD in B.get("read-3d-traits").gold_extra
+
+
+def test_glyph_lib_recorded_in_env(tmp_path):
+    """用字形库的读字 bench 把库号与库文件 sha 记进结果 env（CV0 2026-12-01）：manager 传 res.glyph_lib 优先，
+    没传按 env.glyph_pin 在工作区找，`--arg db=` 盖的库号记 None。"""
+    import hashlib
+    ws = tmp_path / "ws"
+    (ws / "output").mkdir(parents=True)
+    g28, cur = ws / "output" / "glyph-g28.db", ws / "output" / "glyph.db"
+    g28.write_bytes(b"g28")
+    cur.write_bytes(b"current")
+    sha = lambda b: hashlib.sha256(b).hexdigest()[:16]                       # noqa: E731
+
+    c = _ctx(tmp_path)                                                       # manager 传的（多册钉不同带 by_vol）
+    c.res["glyph_lib"] = {"pin": 28, "db": str(g28),
+                          "by_vol": {"02": {"pin": 28, "db": str(g28)}, "42": {"pin": None, "db": str(cur)}}}
+    assert R._glyph_db(c) == str(g28)
+    assert c.env["glyph_lib"] == {"pin": 28, "sha": sha(b"g28"), "file": "glyph-g28.db", "src": "res",
+                                  "by_vol": {"02": {"pin": 28, "sha": sha(b"g28"), "file": "glyph-g28.db"},
+                                             "42": {"pin": None, "sha": sha(b"current"), "file": "glyph.db"}}}
+
+    c = _ctx(tmp_path)                                                       # 老 manager：只有 env.glyph_pin
+    c.res["ws"] = str(ws)
+    c.env["glyph_pin"] = {"02": 28}
+    assert R._glyph_db(c) == str(g28)
+    assert c.env["glyph_lib"] == {"pin": 28, "sha": sha(b"g28"), "file": "glyph-g28.db", "src": "env.glyph_pin"}
+    c.env["glyph_pin"] = {"02": None}                                        # 没钉：现行库
+    assert R._glyph_db(c) == str(cur) and c.env["glyph_lib"]["pin"] is None and c.env["glyph_lib"]["sha"] == sha(b"current")
+
+    c = _ctx(tmp_path, args={"db": str(cur)})                                # --arg db= 盖：库号不知道
+    c.res["glyph_lib"] = {"pin": 28, "db": str(g28)}
+    assert R._glyph_db(c) == str(cur)
+    assert c.env["glyph_lib"] == {"pin": None, "sha": sha(b"current"), "file": "glyph.db", "src": "arg"}
+
+    c = _ctx(tmp_path)                                                       # 没库：不记
+    c.res["ws"] = str(ws)
+    c.env["glyph_pin"] = {"02": 99}
+    assert R._glyph_db(c) is None and "glyph_lib" not in c.env
