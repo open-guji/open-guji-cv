@@ -187,6 +187,7 @@ _RETIRED.update(_CONSTANTS)
 #: `context={"hash": True}`）；普通 dump 保留这几个键——`step.py` 等处用 `type(p)(**p.model_dump(), …)` 重建参数，
 #: 去了键会落回新缺省，写死的旧值就丢了。
 _DUMP_DROP_HASH: tuple = (
+    (lambda p: p.agree_as_unsure, ("agree_as_unsure",)),     # 缺省 true（2026-12-01）：没写或写 true 的书指纹不变
     (lambda p: not p.consensus_fallback, ("consensus_fallback",)),
     (lambda p: not p.note_lexicon_lib_form, ("note_lexicon_lib_form",)),
     (lambda p: not p.ref_lib_coord_dissent, ("ref_lib_coord_dissent",)),
@@ -269,6 +270,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.no_ref_params, ("no_ref_params",)),
     (lambda p: not p.ref_accuracy, ("ref_accuracy",)),
     (lambda p: p.consensus_lib_cov is None, ("consensus_lib_cov",)),
+    (lambda p: not p.agree_admit, ("agree_admit",)),
     (lambda p: p.ref_lib_5b_veto is None, ("ref_lib_5b_veto", "ref_lib_5b_veto_lead")),
     (lambda p: p.solo_5b_same_cov is None, ("solo_5b_same_cov",)),
     (lambda p: p.solo_5b_scope == "any", ("solo_5b_scope",)),
@@ -915,6 +917,19 @@ class SeedAdmitParams(BaseModel):
     通道 `consensus_lib`，evidence `consensus_lib`（cov、via、整理本字）；不入字形库（C4）。只升不降。
     依据：f4 016–030 待审里这类 88 格，cov≥0.97 的 78 格（𥳑19 刺8 珏8 𠋫6…，其中 35 格整理本是另一个字如 剌）
     逐格看图 0 错、存疑 1；同一门槛下普通库 unsure（非共识）错率 35%，故只认共识升档。"""
+    agree_as_unsure: bool = True
+    """3a 一致度升档的 same（`via="agree:<一致度>"`，CV3 `glyph_match.agree`）按升档前的 unsure 用（2026-12-01，CV4；缺省开，影子期不放行）。
+    与 `consensus_fallback` 同位置退档（4c／4d／收尾共用 `_consensus_fallback`），但**不看整理本字**：agree same 一律退回 unsure
+    （`verdict=unsure`、`char`／`via` 空），走 context／match_ref／coord_fallback 等原通道，与没开 agree 时逐字节相同。
+    关（false）＝agree same 当普通库 same 用（上线前必须过 decide-bench 放错 0，见 `agree_admit`）。
+    缺省没有 agree 格，行为不变；缺省值 true 不进参数指纹（`_DUMP_DROP_HASH`），写 false 才进。"""
+    agree_admit: bool = False
+    """3a 一致度升档 same 的库字放行通道（2026-12-01，CV4；书级，缺省关、关时不进 dump；配 `agree_as_unsure` 开着）。
+    只收**仍待审**、非人裁的格：退档前记录是 agree same、判的字就是库首位且 cov 够、无护栏、无硬疑问（`_hard_blocked`）、
+    字不是 己已巳／〓／非汉字、形近字组没留审；有整理本对位字时须与库字相同（对不上不放，保守）。放库字，通道 `agree_admit`，
+    证据 `agree_admit`（cov、via、整理本字）；不入字形库。排在 `consensus_lib` 之后、笔画反向护栏之前，只升不降。
+    开前须：decide-bench 四书回放金标放错不增；unsure→放行翻转格全抽看图无错；`guards_check` 的 channel_audit 里
+    `agree_admit` 行抽查放行错 0 且报 Wilson 95% 上限，样本不够不开。"""
     blank_ink_nonchar: bool = False
     """整理本空格位上有墨、库又认不出的格判非字放行（A22 S02 深挖 11-06，Sheldon 定「这几列没有必要完全挡住」；
     缺省关、关时不进参数 dump；配 align_ref `coord_blank_ink`）。条件：坐标对位说这一位是空格（`ref_char=""`）、

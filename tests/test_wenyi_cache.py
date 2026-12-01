@@ -146,3 +146,23 @@ def test_ctx_seen_kept_but_not_in_key(tmp_path):
     hit = W.WenyiStore(tmp_path).lookup("046", 31371, W.ctx_sha("雖", "籍没"), "claude-opus", PS)
     assert hit["ctx_seen"]["n"] == 70
     assert "ctx_seen" not in _put(W.WenyiStore(tmp_path / "b"))
+    assert "migrated_from" not in p and _put(W.WenyiStore(tmp_path / "c"), migrated_from="wenyi-cache/1")["migrated_from"] == "wenyi-cache/1"
+
+
+def test_stable_maps_anchored_and_ok():
+    """对位字只在页锚定时用；3a 首位只收 ok 的列（与 seed_admit 读口同条件）。"""
+    al = {"anchored": True, "chars": [{"id": "1:1:1:1", "align_char": "雖"}, {"id": "1:1:1:2", "align_char": ""}, {"id": "1:1:1:3", "align_char": None}]}
+    mt = {"columns": [{"ok": True, "chars": [{"id": "1:1:1:1", "candidates": [["睢", 0.9]]}, {"id": "1:1:1:2", "candidates": [["已", 0.9], ["己", 0.8]]},
+                                              {"id": "1:1:1:3", "candidates": []}]},
+                      {"ok": False, "chars": [{"id": "1:1:2:1", "candidates": [["籍", 0.9]]}]}]}
+    ref, top = W.stable_maps(al, mt)
+    assert ref == {"1:1:1:1": "雖"} and top == {"1:1:1:1": "睢", "1:1:1:2": "已"}
+    cof = W.stable_char_of(ref, top)
+    assert [cof(f"1:1:1:{i}") for i in (1, 2, 3)] == ["雖", "已", None] and cof("1:1:2:1") is None
+    assert W.stable_maps({**al, "anchored": False}, mt)[0] == {} and W.stable_maps(None, None) == ({}, {})
+
+    class O:                                             # 产物对象也行
+        def __init__(self, **k):
+            self.__dict__.update(k)
+    ref, top = W.stable_maps(O(anchored=True, chars=[O(id="a", align_char="雖")]), O(columns=[O(ok=True, chars=[O(id="a", candidates=[("睢", 0.9)])])]))
+    assert ref == {"a": "雖"} and top == {"a": "睢"}

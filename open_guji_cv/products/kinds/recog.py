@@ -26,6 +26,7 @@ from ...utils.cjk_compat import fold_compat
 from ...core.decide_names import ADMIT_STEP_ACTIVE
 from ...core.spec import COLUMN_PX, ProductKindSpec
 from ...core.step import register_kind
+from ..alt_id import alt_by_col
 
 
 def _fold_char(cls, v):
@@ -143,12 +144,12 @@ class PageMatch(BaseModel):
             d.pop("alt_columns", None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """把 `cols` 里列号的列换成备选那份的副本（align_ref 试算、seed_admit 取选中份共用）；`cols` 空就原样返回。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt.get(c.col, c) if c.col in cols else c for c in self.columns],
                                         "alt_columns": []})
 
@@ -343,12 +344,12 @@ class PageDecision(BaseModel):
             d.pop("alt_columns", None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """`cols` 里的列换成备选那份；没有备选裁决的列丢掉（同老的 DROP 口径）。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
                                         "alt_columns": []})
