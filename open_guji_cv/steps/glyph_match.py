@@ -97,6 +97,7 @@ from pydantic import BaseModel, model_serializer, model_validator
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
+from ..products.alt_id import carry_alt_id
 from ..products.kinds.chars import PageChars
 from ..clustering.match import MatchTimeout
 from ..clustering.near_shape import NearShapeConfig
@@ -678,7 +679,7 @@ class GlyphMatchStep(Step):
             return ColumnMatch(col=cc.col, ok=True, chars=recs)
 
         out: list[ColumnMatch] = [_match_column(cc) for cc in chars.columns]
-        alt_out: list[ColumnMatch] = [_match_column(cc, alt=True) for cc in chars.alt_columns]
+        alt_out: list[ColumnMatch] = [carry_alt_id([_match_column(cc, alt=True)], [cc])[0] for cc in chars.alt_columns]
         n_reused, n_total, n_timeout = cnt["reused"], cnt["total"], cnt["timeout"]
         log_reuse(ctx, self, page, n_reused, n_total)
         if tier is not None:
