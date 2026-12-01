@@ -4198,10 +4198,11 @@ ENTRIES: tuple[Equiv, ...] = (
           new='fd6159dc6edd654349aae6d3fa2ee540fbf6a47d8aad07904c61cd4243f5ce70',
           old='534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74',
           evidence='第三步按 alt_id 分键（row_segment alt_k 一列多份备选，跨板块接口第二节）：备选列按 alt_id 分组各跑一遍、产出列带来源列的 alt_id（来源没有 alt_id 就不带、None 不落盘）；只有一份备选（现有全部产物）时仍是原来那一遍。glyph_analyzer 在脉经册 1 12 页（5,6,9,13,14,18,22,29,32,43,57,63，产物包 cv0.9.11-c1-g-577c2a-k2-cover8 当上游，12 页都带 alt_cut 备选列，沙箱册配置开 alt_columns，备选列 2,568 格）上与 origin/dev 产物逐字节相同；另在史記册 30 5 页（5,8,14,34,45，都带 alt_cut 备选列，产物包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130 当上游，同样开 alt_columns；备选列 933 格、3b 37 条）上逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q9）'),
-          new='76e1d65337f9739f563cd3c390257c35f29bb2808868d9bd40d9046f78bee528',
+    Equiv(module='open_guji_cv.steps.glyph_match',
+          new='8fef6afcc27863fc6e5ae9bd79535a9c47b44c475572de4cde07dc9dc312928f',
           old='1cdcee53a5bafa2bce9ede0be36eed3d5536e6ee87fb081be02809d8f3ab42f2',
           evidence='glyph_match.open_set 库外反证（缺省 None，不进参数 dump；run_page 多一处 open_set 为 None 即跳过的分支，MatchRec.open_set 为 None 不落盘）：'
-                   '史記 20 八页（6,16,26,36,46,56,66,76；包 cv0.7.112-c11-g30-m2-k27-g30-a2）glyph_match 与 origin/dev 9dd2a42f 产物逐字节相同；'
+                   '史記 20 八页（6,16,26,36,46,56,66,76；包 cv0.7.112-c11-g30-m2-k27-g30-a2）glyph_match 与 origin/dev 9e413c2c（含 #2376）产物逐字节相同；'
                    'scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q2）'),
 )
 
