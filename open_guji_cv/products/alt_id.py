@@ -10,6 +10,44 @@ from typing import Any, Iterable, Mapping
 DEFAULT_ALT_ID = "a1"
 
 
+class AltCols(frozenset):
+    """改用备选的列（列号集），并带每列用哪一份备选 `ids`（{列: alt_id}，缺省 a1）。是 frozenset 的子类，原来按「列号集」用的读者
+    （`c in cols`、`==`、`sorted`）不受影响；单份备选时 `ids` 全是 a1，与旧形状 `[列]` 逐一相同。"""
+    ids: dict
+
+    def __new__(cls, cols=(), ids: "Mapping[int, str] | None" = None):
+        self = super().__new__(cls, cols)
+        self.ids = {int(c): ((ids or {}).get(c) or DEFAULT_ALT_ID) for c in self}
+        return self
+
+    def multi(self) -> bool:
+        """有列用 a1 以外的备选。"""
+        return any(v != DEFAULT_ALT_ID for v in self.ids.values())
+
+
+def alt_cols_map(raw: Any) -> dict[int, str]:
+    """`PageAdmit.alt_cols` 的两种形状 → {列: alt_id}：新形状 `{列: alt_id}`（落盘键是串）、旧形状 `[列]`（读作 a1）。
+    也认 `AltCols`；空／None → {}。"""
+    if not raw:
+        return {}
+    if isinstance(raw, AltCols):
+        return dict(raw.ids)
+    if isinstance(raw, Mapping):
+        return {int(k): (v or DEFAULT_ALT_ID) for k, v in raw.items()}
+    return {int(c): DEFAULT_ALT_ID for c in raw}
+
+
+def alt_cols_of_raw(raw: Any) -> "AltCols":
+    """同上，返回 `AltCols`（列号集带 alt_id）。"""
+    m = alt_cols_map(raw)
+    return AltCols(m.keys(), m)
+
+
+def alt_ids_of(cols: Any):
+    """`cols` 是 `AltCols` 且有列用了 a1 以外的备选 → 它的 `ids`；否则 None（全 a1，读口走缺省，行为同旧）。"""
+    return cols.ids if isinstance(cols, AltCols) and cols.multi() else None
+
+
 def alt_id_of(col: Any) -> str:
     """备选列自带的 alt_id；产物里没有这个字段（单份备选）当 `a1`。"""
     return getattr(col, "alt_id", None) or DEFAULT_ALT_ID
