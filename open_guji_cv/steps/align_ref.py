@@ -153,6 +153,7 @@ from ..clustering.align_eval import GRAM, WINDOW_PAD
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..core.workspace import corpus_path
+from ..products.alt_id import alt_by_col
 from ..products.kinds.recog import AltDraft, AlignRec, PageAlignRef, PageMatch, PageOcr, RefFillRec
 from .decide import agree_unsure
 from ..utils.jiazhu_order import sort_by_reading
@@ -905,7 +906,7 @@ class AlignRefStep(Step):
         # 先按库匹配筛掉备选明显不像字的列（高分格占比比主切法低 ALT_TEXT_SLACK 以上；备选格网乱切的列）。
         # 不分行参照是整页 8-gram 对位，几列一起换会互相带坏，所以每列单换一遍、只取这一列的对位字。
         main_of = {c.col: c for c in match.columns}
-        alt_of = {c.col: c for c in match.alt_columns}
+        alt_of = alt_by_col(match.alt_columns)
         cols = [c for c in cols if c in main_of and _alt_text_ok(main_of[c].chars, alt_of[c].chars,
                                                                        getattr(p, "alt_text_count_slack", -1))]
         if not cols:

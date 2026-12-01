@@ -17,6 +17,7 @@ from pydantic import Field, field_validator, BaseModel, model_serializer
 
 from ..core.spec import StepSpec, alt_cell_key, cell_key, column_key, parse_key, split_alt_key
 from ..core.step import RunContext, Step, register_step
+from ..products.alt_id import alt_col
 from ..products.kinds.cells import ColumnCells, CutPointCandidates, PageCells
 from ..products.kinds.chars import CandidatePatch, CharRec, ColumnChars, PageChars
 from ..products.kinds.columns import PageWindows
@@ -1596,7 +1597,7 @@ class CellShrinkStep(Step):
             cells = ctx.product("cells", page)
             if memo is not None:
                 memo["cells"] = cells
-        cc = (next((c for c in cells.alt_columns if c.col == col), None) if alt else cells.column(col))
+        cc = (alt_col(cells.alt_columns, col) if alt else cells.column(col))
         if cc is None or not cc.ok:
             raise KeyError(f"第 {page} 页第 {col} 列没有可用的字格")
         if not alt and not sub and any(c.slot == slot and _straddle_partner(c) for c in cc.cells):
