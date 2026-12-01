@@ -1,5 +1,7 @@
 """评测口径 `vis_ruling_skip_human`：裁定库里人判的裁定（actor=user／level=human）一律不读，AI 判的照读；缺省关、不进参数 dump。"""
-from open_guji_cv.feedback.rulings import RulingStore, is_human_ruling
+import json
+
+from open_guji_cv.feedback.rulings import RulingStore, is_human_ruling, ruling_level, skip_in_eval, payload_level
 from open_guji_cv.steps.seed_admit import SeedAdmitParams
 
 
@@ -61,3 +63,49 @@ def test_param_on_changes_dump_and_fingerprint_off_does_not():
     assert params_hash(base) == params_hash(SeedAdmitParams(db_path="x", vis_ruling_skip_human=False, vis_ruling_mark_human=False))
     assert params_hash(base) != params_hash(SeedAdmitParams(db_path="x", vis_ruling_skip_human=True))
     assert params_hash(base) != params_hash(SeedAdmitParams(db_path="x", vis_ruling_mark_human=True))
+
+
+def _strip_level(root, level=None):
+    """把裁定库里每条事件的 payload.level 去掉（或改成 level），模拟 12-01 之前的老裁定。"""
+    for f in (root).rglob("*.jsonl"):
+        out = []
+        for ln in f.read_text(encoding="utf-8").splitlines():
+            d = json.loads(ln)
+            pl = d.get("payload") or {}
+            pl.pop("level", None)
+            pl.pop("by", None)
+            if level:
+                pl["level"] = level
+            out.append(json.dumps(d, ensure_ascii=False))
+        f.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def test_unknown_level_skipped_in_eval_not_in_production(tmp_path):
+    _put(tmp_path, "子", "曰")
+    _strip_level(tmp_path)                                    # 老裁定：无 level
+    assert RulingStore(tmp_path).get("O", "ctx-m1", "子", "學而")["char"] == "曰"                  # 生产口径照读
+    assert RulingStore(tmp_path, skip_human=True).get("O", "ctx-m1", "子", "學而") is None         # 评测口径跳
+
+
+def test_level_unknown_literal_skipped(tmp_path):
+    _put(tmp_path, "子", "曰")
+    _strip_level(tmp_path, "unknown")
+    assert RulingStore(tmp_path).get("O", "ctx-m1", "子", "學而")["char"] == "曰"
+    assert RulingStore(tmp_path, skip_human=True).get("O", "ctx-m1", "子", "學而") is None
+
+
+def test_ai_level_kept_in_eval(tmp_path):
+    _put(tmp_path, "子", "曰")                                # 模型判现在明写 level=ai
+    assert RulingStore(tmp_path, skip_human=True).get("O", "ctx-m1", "子", "學而")["char"] == "曰"
+
+
+def test_ruling_level_classification(tmp_path):
+    _put(tmp_path, "子", "曰", human_by="S")
+    _put(tmp_path, "父", "日")
+    h, a = list(RulingStore(tmp_path).log.iter_all(raw=True))
+    assert (ruling_level(h), ruling_level(a)) == ("human", "ai")
+    assert skip_in_eval(h) and not skip_in_eval(a)
+    assert [payload_level({}), payload_level({"level": "unknown"}), payload_level({"level": "machine"})] == ["unknown", "unknown", "ai"]
+    assert not is_human_ruling(type("E", (), {"actor": "model", "payload": {}})())    # unknown 不算确认人判
+    assert skip_in_eval(type("E", (), {"actor": "model", "payload": {}})())
+

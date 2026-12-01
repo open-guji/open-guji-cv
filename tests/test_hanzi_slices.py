@@ -103,3 +103,57 @@ def test_glyph_analyzer_fuse_hanzi_only_with_fuse():
     assert moved["fuse_hanzi"] == "var-000000000000"
     # 没写 fuse：就算有人手填了也不进 dump
     assert "fuse_hanzi" not in GlyphAnalyzerParams(fuse_hanzi="var-000000000000").model_dump()
+
+
+def test_simp_slice_matches_seed_admit_reader(fake_edges):
+    """简繁那片的口径必须与 `seed_admit_lanes.simp_pairs()` 一致（两处各写一遍，这里核对：来源集合、结果集合）。"""
+    from open_guji_cv.steps import seed_admit_lanes as L
+    assert S.SIMP_SRC == L._SIMP_SRC
+    S._simp_rows.cache_clear()
+    assert S._simp_rows(None) == L.simp_pairs()                      # 真库：同一份边表、同一个口径
+
+
+def test_simp_slice_needs_two_sources(fake_edges):
+    one = [_edge("雖", "虽", "simp", "hydzd")]
+    fake_edges(one)
+    S._simp_rows.cache_clear()
+    d_one = S.simp_digest()
+    fake_edges([*one, _edge("雖", "虽", "simp", "cjkvi-simplified")])
+    S._simp_rows.cache_clear()
+    d_two = S.simp_digest()
+    assert d_two != d_one                                           # 第二个来源给了才进片
+    fake_edges([*one, _edge("雖", "虽", "simp", "cjkvi-simplified"), _edge("雖", "虽", "simp", "yitizi"),
+                _edge("甲", "乙", "variant")])
+    S._simp_rows.cache_clear()
+    assert S.simp_digest() == d_two                                 # 非简繁来源、别的关系不动它
+    S._simp_rows.cache_clear()
+
+
+def test_seed_admit_simp_hanzi_only_when_flag_on():
+    from open_guji_cv.core.engine import params_hash
+    from open_guji_cv.steps.seed_admit import SeedAdmitParams
+    assert S.simp_digest(S.BASELINE_VERSION) == S.BASELINE_SIMP
+    off = SeedAdmitParams()
+    assert off.simp_hanzi == "" and "simp_hanzi" not in off.model_dump()
+    on = SeedAdmitParams(follow_ref_skip_simplified=True)
+    assert on.simp_hanzi == S.simp_digest() and "simp_hanzi" not in on.model_dump()      # 基线：不进指纹
+    base = params_hash(SeedAdmitParams(follow_ref_skip_simplified=True, simp_hanzi=S.BASELINE_SIMP))
+    assert params_hash(on) == base
+    moved = SeedAdmitParams(follow_ref_skip_simplified=True, simp_hanzi="simp-000000000000")
+    assert moved.model_dump()["simp_hanzi"] == "simp-000000000000"
+    assert params_hash(moved) != base
+    assert SeedAdmitParams(**moved.model_dump()).simp_hanzi == "simp-000000000000"      # 用 dump 重建不丢
+    assert params_hash(SeedAdmitParams(**on.model_dump())) == params_hash(on)
+    # 没开：手填了也不进指纹
+    assert params_hash(SeedAdmitParams(simp_hanzi="simp-000000000000")) == params_hash(off)
+
+
+def test_follow_ref_skip_simplified_itself_changes_params_hash():
+    """开关本身进指纹（书级写 true 会让 seed_admit 判过期，这是对的）；`simp_hanzi` 只管库那一片偏离接入版基线。
+    GM2 核对说的「开着开关时前后指纹不变」是**新旧代码**之间不变，不是开关开／关之间。"""
+    from open_guji_cv.core.engine import params_hash
+    from open_guji_cv.steps.seed_admit import SeedAdmitParams
+    off = SeedAdmitParams()
+    on = SeedAdmitParams(follow_ref_skip_simplified=True)
+    assert params_hash(on) != params_hash(off)
+    assert on.model_dump()["follow_ref_skip_simplified"] is True and "simp_hanzi" not in on.model_dump()

@@ -68,6 +68,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from open_guji_cv.impl.keben import jiazhu_net as _jznet   # 绝对导入：书仓分叉本模块时不必带上它
+
 from . import jiazhu_split
 from ...seg import seam as _seam
 
@@ -1894,6 +1896,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_span_t: float = jiazhu_split.SPAN_T,
                     jiazhu_edge_trim: float = 0.0,
                     jiazhu_pair_check: bool = False,
+                    jiazhu_net: str = "",
                     grid_adjust=None,
                     jiazhu_heads=None,
                     half_a_left=None,
@@ -2029,6 +2032,9 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
       折线局部钻进上字字内空隙。某列上下墨重叠、两字粘成一块（块高 >`GLYPH_LINE_TALL` 格、两截都大、少的那截很宽）都不动。
     - `jiazhu_cc_min`（px，缺省 `jiazhu_split.CC_MIN`；2026-11-18 A22 U3）：雙行小注段噪点否决门槛，书级 `row_segment.jiazhu_cc_min`。
     - `jiazhu_span_t`（缺省 `jiazhu_split.SPAN_T`；2026-11-19 MJ）：雙行小注单格判据的墨跨度/列距下限，书级 `row_segment.jiazhu_span_t`。
+    - `jiazhu_net`（模型目录名，空＝关；2026-11-30 CV2）：格类型分类器（`jiazhu_net`）当雙行小注段判据的第二意见——判据没认出、
+      分类器认定並排两小字的格并进段（孤格小注、缝被字脚填死的行）；判据认下、分类器认定是大字的格从段里摘掉（左右结构大字），
+      段端收编也不收它；段尾下一格分类器认定只有右半有字的收成段尾单字。人指认的照旧赢。书级 `row_segment.jiazhu_net`。
     - `jiazhu_edge_trim`（×格高，0＝关；2026-11-28 CV2，全唐文）：单格判据落空时，上下各去掉这么多格高再量一次——
       格线相位偏几像素、上一字的字脚伸进本格顶上时，整宽的字脚把中缝填死（053 75:3「學」脚压住「字闕」）。书级 `row_segment.jiazhu_edge_trim`。
     - `adopt_rel`（倍数，0＝关；2026-11-18，脉经）：L3 扩池后绝对门槛没有可选候选、现选分歧 ≥ `ADOPT_REL_MIN` 时，
@@ -2232,15 +2238,28 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 if cx_forced is not None and (jiazhu_pair_ok is None
                                               or jiazhu_pair_ok(jzp[pos], ink_threshold, forced=True)):
                     runs[pos] = cx_forced
+        # 格类型分类器（`jiazhu_net`，书级开关）：补判据没认出的並排两小字格、摘判据认下的大字格（见 `jiazhu_net` 模块头）。
+        # 在书级 `jiazhu_heads`、段端收编之前：补进来的格也能当段端往下收编；判成大字的格不许被收编。
+        jz_p: dict[int, np.ndarray] = {}
+        jz_big: set[int] = set()
+        if jiazhu_net:
+            jz_p = _jznet.classify(jiazhu_net, col_gray[:, x_lo:x_hi],
+                                   {k + 1: (bounds[k], bounds[k + 1]) for k in range(n_slots) if k + 1 in nonblank})
+            jz_big = _jznet.second_opinion(
+                jz_p, runs, measured={p_: r_[0] for p_, r_ in entries if r_ is not None},
+                keep={pos for pos in nonblank if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu},
+                split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold))
         # 列中间立着一条细竖线（界行墨）= 两列正文被当成了一列（Step1 列切错，vol03 p49c3 / p107c4），
         # 不是夹注列：段端收编不做，免得把两列正文的一行行收成「小注」（用户 09-29 实审点出 49:3:15–16）。
         # 只是护栏，不改 link_runs 自己认下的段；Step1 切对之后这道闸自然不触发。
         if jiazhu_heads is not None and not _mid_rule_line(col_ink):
             runs.update(jiazhu_heads(entries, runs, jzp, eligible=nonblank, ink_threshold=ink_threshold,
                                      ruler=ruler))
+            for pos in jz_big:                  # 书级段头钩子补进来的格里，分类器判成大字的不要
+                runs.pop(pos, None)
         if not _mid_rule_line(col_ink):
             runs, tail_a = jiazhu_split.adopt_run_tails(
-                runs, jzp, eligible=nonblank, ink_threshold=ink_threshold)
+                runs, jzp, eligible=nonblank - jz_big, ink_threshold=ink_threshold)
         # 人指认的整宽正文：从段里摘掉（见 `forced_main` 说明）。放在段端收编之后——收编是从段端往下
         # 一格看，先摘的话被摘格的下一格不会再被收；它被收进来正是要摘掉的那一型（段多延一格）。
         main_pos = {pos for pos in patches if forced_main and _pos_to_slot(pos, n_raised) in forced_main}
@@ -2284,6 +2303,16 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 if _pos_to_slot(pos, n_raised) in half_notes:
                     runs[pos] = solo.pop(pos)
                     one_half.add(pos)
+        # 分类器认定只有右半有字的格（段尾下一格、段里、孤格）收成右半单字。放在單行小注、表定半格之后：
+        # 它们已经认下的格（`solo`、`one_half`）、人指认的整宽正文不碰——写本的段尾半格走 `one_half`＋`free_split`，
+        # 抢在前面收会关掉两行各切（汉书 02:14:1、02:97:4），單行小注被抢成半格会发错半边（02:164:5）
+        if jz_p and not _mid_rule_line(col_ink):
+            _jznet.adopt_half_tails(
+                jz_p, runs, tail_a,
+                keep={pos for pos in nonblank if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu}
+                | set(solo) | one_half | main_pos,
+                split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold),
+                ink_frac=lambda pos: float((jzp[pos] < ink_threshold).mean()))
 
     # 雙行小注两行各切（`jiazhu_rows`，写本开）：连着的夹注段里，a、b 两行各在自己的墨投影上挑格线
     # （seg/seam.fit_row_cuts），段两端仍用共用格线。写本两行各写各的、会错开半格，共用格线时一行切准、

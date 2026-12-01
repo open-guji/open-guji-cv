@@ -5,6 +5,25 @@
 
 ## [未发版]
 
+## [0.10.15] - 2026-12-01
+
+> 发版说明（CV0）：
+> - **缺省改变、进指纹**：`cut_gate.foreign_hold_nb` 缺省 0.3→0（#2391，字框外来墨只记旗、不拦格）。cut_gate 及下游从 cut_gate 起过期；出过 v0.1 的册只标过期、不重跑。要保持旧行为的书在书层写 `cut_gate.foreign_hold_nb: 0.3`：**史記、全唐文须写 0.3**（照旧拦）；殿本、汉书、朱楓林集、脉经按查准不过，新缺省 0 即可，不写旧值。
+> - **decide_gate 指纹变**（#2470，ZM-cmpqc- 批 88 条改判 ai）：各书 decide_gate 标过期，它没有下游；实际行为只影响殿本 01、02 册那 45 格的人裁通道（human_chars 不再当人裁）。出过 v0.1 的册只标过期、不重跑。
+> - **新开关（缺省关，关时逐字节不变）**：`row_segment.jiazhu_net`（#2308，写 `jiazhu_net_v3` 开）；`row_segment.grid_end_regrow`＋`cut_gate.end_ink_rows`（#2456，全唐文 031 起新册建议写 60）。全唐文 061–248 钉本版后在册层／书层显式打开二者，从 row_segment 起局部补跑。
+> - **评测口径变化**：decide／decide-gate／decide-groups 的 `score_rev`=3（#2449 主分只算未覆盖格、#2459、#2461 跳过来源不明老裁定），基线按新口径重标一次，不能与旧数直比。lib_selfcheck 新增真库自检命令与已裁集（#2370 #2463 #2465 #2468 #2469），缺权重／模板／库空时报错不出清单。
+> - 纯重构，产物逐字节不变：#2464（row_segment／cell_shrink 序列化表驱动）、#2393（seed_admit 简繁片摘要，开关关时不进指纹）。
+> - 指纹变更：cut_gate 起过期（#2391 foreign_hold_nb 缺省改 0）；decide_gate 起过期（#2470 events.LEVEL_BATCH_OVERRIDES 加 ZM-cmpqc-）。
+> - 底库：引擎仓底库文件与 b36 一致，不用出新底库。
+
+- PATCH（缺省关，关时产物逐字节不变，code_equiv 已登；CV2 Q3，#2308）：新书级开关 `row_segment.jiazhu_net`（缺省空＝关；写 `jiazhu_net_v3` 开）：小 CNN 格类型分类器（`impl/keben/jiazhu_net`，权重 `models/jiazhu_net_v3`，已入 R2／模型登记）给雙行小注段判据当第二意见（补漏判 PAIR、否决误判、孤格半格要有最少墨）。cut-2d 开关前后对比：脉经 1+2 册好转 13、变坏 0（22:2 为已修金标）；全唐文 12 册 好转 11、变坏 0；汉书 2 册 0/0；史記 42 册 0/0。
+- PATCH（12-01，GM2，用户 12-01 定「降为 AI（按 T1 做法）」）：`events.LEVEL_BATCH_OVERRIDES` 加 `ZM-cmpqc-`（殿本 01／02 册 ZM 会话对校质检写的 88 条，actor=user 没写 level 被推成 human，5 格盖掉了用户更早人裁）改判 ai；与 manager `feedback/levels.py`、中心库 `events.level`（guji-workspace-data `d1/migrations/2026-12-01-events-level-zm-cmpqc.sql`）同表。影响范围：殿本 01、02 册这 45 格的人裁通道（human_chars 不再当人裁）。
+- PATCH（只动评测框架，产物与指纹不变；GM2，CV0 12-01 同意）：`BenchSpec.score_rev`（计分口径版本，缺省 1）写进 bench 结果 `env.score_rev`；改计分口径的 PR 要把它 +1，manager 自动升基线见与基线不同就发卡给用户、不自动升。decide／decide-gate／decide-groups 写 3（#2449 主分口径、#2461 skip_human 判据，CV0 定 v0.10.15 这三条按新口径重新 promote）。
+- PATCH（产物逐字节不变，code_equiv 登记；CV2 切字开关整理第 3 步）：`RowSegmentParams`／`CellShrinkParams` 的序列化去键（`_drop_off_switches`）改成表驱动，参数 dump 与 `params_hash` 逐字节不变（8000 组随机参数对拍），脉经第 2 册 12 页 cell_shrink、row_segment 产物逐字节相同。
+- PATCH（改缺省，缺省输出变；CV0 12-01）：`cut_gate.foreign_hold_nb` 缺省 0.3→0（字框外来墨只记旗、不拦格）。按「只算大错」重算拦截档查准（cut-foreign 0.3.0）：史記 6/7、全唐文 3/3 过 0.5；脉经 2/7、朱楓林集 0/4、殿本 1/36 不过。史記、全唐文书层写 `foreign_hold_nb: 0.3` 照旧拦。cut_gate 及下游指纹变（出过 v0.1 的册只标过期不重跑）；书层原写 0 的（脉经）参数 dump 不再带这键。
+- PATCH（缺省关的 `follow_ref_skip_simplified` 才用到；库仍是接入版时 SeedAdmitParams 的 dump／指纹逐位不变，`seed_admit_params` 已登 code_equiv（按构造，diff 只有参数类；GM2 在执行机核过：全唐文 020 的 16 页、殿本 28 的 13 页 char_decide 逐字节相同，开着开关时新旧代码的参数指纹也一位没变），各步指纹 0 变；hanzi 拆仓线 V1b，接 V1a）：`seed_admit.simp_hanzi`——`follow_ref_skip_simplified` 开着时，把简繁对那片库内容（`simp_pairs()` 读的：至少两个简繁来源都给了的 (繁,简) 集合）的摘要放进参数指纹；与接入版基线相同不进指纹，库这一片变了才进、开着这个开关的册才过期。`hanzi.slices.simp_digest`，测试核对口径与 `simp_pairs()` 一致。`decide_gate` 的 variant 对另待 CV0 确认。
+- PATCH（缺省关，产物逐字节不变；CV2 Q9，QTW 来信）：`row_segment.grid_end_regrow`（等距格网列端漏字补一格）与 `cut_gate.end_ink_rows`（旗 `cell_end_missing`）。全唐文 031–060 共 29 列版框高 21.0~21.45 格距被判少一格、22 字的列只出 21 格，末（首）字整字没切也不报待审；64 页 bench 开／关只动两列（050:93:2、3，真漏字）。全唐文 031 起新册建议两开关写 60。
+
 ## [0.10.14] - 2026-12-01
 
 > 发版说明（CV0）：
@@ -96,7 +115,7 @@
 - PATCH（只加写口的可选参数，缺省不给时裁定事件与 payload 逐字节同；`feedback.rulings` 在 seed_admit 的 code_deps 里，已登记 code_equiv（按构造），37 步 code_hash 与 dev 全同，各书不过期；CV3 12-01，CV0／GM2 定口径）：人判的裁定（快审页点选、人看图核）以后写成人裁——`RulingStore.put(..., human_by=<人名>)`、`python -m open_guji_cv.feedback.llm_queue import … --human-by <人名>`：事件 `actor="user"`、`reviewer=<人名>`，payload `level="human"`、`by=<人名>`；`model` 照旧填来路，不再靠它认人（旧记录里 `model="user-quick-page"`／`"人看图核(形近字线)"` 两类由 GM2 回填）。读口不动。新测试 `tests/test_ruling_human_by.py`。
 - PATCH（**有意改行为，不登 code_equiv**；`clustering/glyph_db.py` 不在任何 Step 的 code_deps 里，37 步 code_hash 与 dev 全同，各书产物不过期；CV3 12-01，CV0 交办「闸 b」）：`rebuild_from_store` 装本书范本时跳过悬空范本（真源 `exemplars.jsonl` 里有行、同 id 的实例没装进来，实例行或字块图没了），条数记返回值 `dangling_exemplars`（没有时不带这个键）。起因：殿本 vol04 63 行悬空范本中心库删过，本机重建库又装进去、`export_store` 导出再推回，行就复活。没有悬空行的真源，建出的库与以前逐字节相同（脉经真库新旧代码各建一遍对比）；有悬空行的库范本表少这些行（殿本 75 行），匹配不受影响（这些行本来就取不到图）。新测试 `tests/test_rebuild_dangling_exemplars.py`。
 - PATCH（两个新书级参数，缺省不变、不进参数 dump；关着 row_segment 产物逐字节不变、已登记等价（全唐文 053 册 40 页），各步指纹 0 变；CV2 12-01 Q9 全唐文专项）`row_segment.body_slots_tol`（版框高装不装得下整列格数的容差，缺省 0.55＝原写死值；全唐文碑誌「闕N字」页格距估大、被少切一格，书层写 1.0）与 `row_segment.page_map_expect`（column_text 格位表挑段：先遮印框，有墨格数打平时按字位该有的墨量挑，作者名下小字卷次「崔融<一>」不再偏一格或落到卷末印章）。
-- PATCH（缺省关的 3c／4b／收尾 fuse 三步多一个自动填的参数；库仍是接入版 hanzi-6793f7864c8f 时三个参数类的 dump／指纹逐位不变，三个 Step 模块 code_equiv 已登（按构造，diff 只有参数类；待 GM2 在执行机核 check_fp_change）；hanzi 拆仓线 V1a）：库的「切片指纹」`hanzi/slices.py`——步骤读哪一片库内容、就把那一片的去重有序摘要进自己的参数指纹，不用整库版本号：`glyph_candidate.hanzi`／`context_rank.hanzi`＝异体族那片（variant／variant_partial／z／related 加 distinct 的 (字,字,关系) 集合，`HanziDB.family()` 读的就是它），`glyph_analyzer.fuse_hanzi`＝单字对 variant 边（`fuse_score` 读的，写了 `fuse` 才填）。摘要与接入时基线（库 hanzi-6793f7864c8f 现算值，常量写在代码里，测试守着）相同就不进指纹；库这一片变了才进、读它的步才过期，别的来源标签、简繁、通假、备注、行序变了都不过期。V1b（seed_admit 简繁对、decide_gate）另一个 PR。
+- PATCH（缺省关的 3c／4b／收尾 fuse 三步多一个自动填的参数；库仍是接入版 hanzi-6793f7864c8f 时三个参数类的 dump／指纹逐位不变，三个 Step 模块 code_equiv 已登（按构造，diff 只有参数类；GM2 12-01 已核：check_fp_change 0 步变，3c／收尾在脉经 1 的 12 页逐字节相同）；hanzi 拆仓线 V1a）：库的「切片指纹」`hanzi/slices.py`——步骤读哪一片库内容、就把那一片的去重有序摘要进自己的参数指纹，不用整库版本号：`glyph_candidate.hanzi`／`context_rank.hanzi`＝异体族那片（variant／variant_partial／z／related 加 distinct 的 (字,字,关系) 集合，`HanziDB.family()` 读的就是它），`glyph_analyzer.fuse_hanzi`＝单字对 variant 边（`fuse_score` 读的，写了 `fuse` 才填）。摘要与接入时基线（库 hanzi-6793f7864c8f 现算值，常量写在代码里，测试守着）相同就不进指纹；库这一片变了才进、读它的步才过期，别的来源标签、简繁、通假、备注、行序变了都不过期。V1b（seed_admit 简繁对、decide_gate）另一个 PR。
 - PATCH（新开关，缺省全关：`seed_admit.alt_pick_k` 缺省 0、`align_ref.alt_more` 缺省 false，关着或一列只有一份备选时产物逐字节不变；已登记 code_equiv 见本条 PR；CV4 12-01，跨板块接口第二节）：第四步多备选挑路。`PageAdmit.alt_cols` 可记 `{列: alt_id}`（旧 `[列]` 读作 a1；全 a1 仍落成 `[列]`），读口 `alt_cols_of`／`resolve_patch_key`／`read_view`／`alt_patch_key` 按它取（`products.alt_id.AltCols`、`alt_cols_map`；manager 经这些读口自动跟上）；`align_ref.alt_more` 开着时 a2 起每份备选也出候选列与坐标对位草稿（`PageAlignRef.alt_more`）；`seed_admit.alt_pick_k` ≥1 时备选那遍对 a1…ak 各跑一遍，逐列各份过同一套 `_pick_alt_cols` 门槛（`alt_slot_guard`、`ALT_REQUIRE_BACKED` 原样），每列取待审最少者；`alt_pick_swap` 缺省关＝影子（只记 `PageAdmit.alt_shadow`，换列仍按 a1）。`alt_slot_guard` 错位检查与 4c `jiazhu_uneven` 列旗改按 (列, alt_id) 分开认，a2／a3 不连带 a1。`cell_state`／`group_decision` 的 `with_alt` 加 `alt_id`（备选那份只有 a1，a2 起的列只丢主切法的记录、不借 a1）。新测试 `tests/test_alt_pick_k.py`。
 - PATCH（缺省开，CV1 11-30）：`border_detect.outer_scale` 缺省关→开（列距 >220px 的页外框探测按列距放大；列距 ≤220 的殿本、脈經、史記正文逐字节不变）。没写键、写 false 的书指纹不变不过期，显式写 true 的进指纹；脈經书层写 false。影响：全唐文大图页外框（上下框 none→double、外延更贴墨），layout-gold 框型判对 287→289。
 

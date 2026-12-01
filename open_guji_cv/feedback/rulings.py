@@ -259,10 +259,29 @@ def _book(cell: str | None) -> str | None:
     return cell.split(":", 1)[0] if cell and ":" in cell else None
 
 
+def payload_level(p) -> str:
+    """裁定 payload 的来源级别：`human`／`ai`（含 `machine`）／`unknown`（无 level、或写了 unknown 或别的值）。"""
+    lv = (p or {}).get("level")
+    return "human" if lv == "human" else "ai" if lv in ("ai", "machine") else "unknown"
+
+
+def ruling_level(e) -> str:
+    """裁定事件的来源级别：`actor="user"` 或 level=human → human；level 是 ai／machine → ai；其余（无 level、unknown）→ unknown。
+    2026-12-01 之前的老裁定没写 level，认不出是人判还是模型判（GM2 回填 level 前的已知缺口），一律 unknown。"""
+    if getattr(e, "actor", None) == "user":
+        return "human"
+    return payload_level(getattr(e, "payload", None))
+
+
 def is_human_ruling(e) -> bool:
-    """裁定事件是不是人判的：`actor="user"`，或 payload 记了 `level="human"`（`put(human_by=…)` 两样都写）。
-    2026-12-01 之前人判的裁定记成 `actor=model`、无 level，认不出（GM2 回填 level 前的已知缺口）。"""
-    return getattr(e, "actor", None) == "user" or (getattr(e, "payload", None) or {}).get("level") == "human"
+    """裁定事件是不是**确认**人判的：`actor="user"`，或 payload 记了 `level="human"`（`put(human_by=…)` 两样都写）。unknown 不算（见 `skip_in_eval`）。"""
+    return ruling_level(e) == "human"
+
+
+def skip_in_eval(e) -> bool:
+    """评测口径要不要跳过这条裁定（CV0 2026-12-01 定）：人判（actor=user／level=human）、以及 level 缺失或 unknown（来源不明）的一律跳，
+    只读明确记了 level=ai／machine 的。生产口径不调它。"""
+    return ruling_level(e) != "ai"
 
 
 class RulingStore:
@@ -271,7 +290,7 @@ class RulingStore:
     def __init__(self, root: str | Path | None = None, persist: bool = True, skip_human: bool = False):
         self.log = RulingLog(Path(root) if root else None)
         self.persist = persist
-        self.skip_human = skip_human      # 评测口径（seed_admit `vis_ruling_skip_human`）：人判裁定不进索引；缺省 False＝与原来逐字节同
+        self.skip_human = skip_human      # 评测口径（seed_admit `vis_ruling_skip_human`）：人判和来源不明（level 缺失／unknown）的裁定不进索引，只读 level=ai／machine；缺省 False＝与原来逐字节同
         self._idx: dict | None = None
         self._equiv: dict | None = None
         self._batch = f"llm-ctx-{time.strftime('%Y%m%d', time.gmtime())}"
@@ -282,7 +301,7 @@ class RulingStore:
             anc: dict = {}
             uix: dict = {}
             if self.log.events_dir.exists():
-                evs = [e for e in self.log.iter_all(raw=True) if e.kind == KIND and not (self.skip_human and is_human_ruling(e))]
+                evs = [e for e in self.log.iter_all(raw=True) if e.kind == KIND and not (self.skip_human and skip_in_eval(e))]
                 for e in sorted(evs, key=replay_key):             # 后到覆盖
                     p = e.payload
                     idx[(p.get("group"), (p.get("ctx") or {}).get("hash"), p.get("prompt_ver"))] = p
@@ -534,6 +553,8 @@ class RulingStore:
             payload["u"] = int(u)
         if human_by:
             payload["level"], payload["by"] = "human", str(human_by)
+        else:
+            payload["level"], payload["by"] = "ai", str(model)      # 模型判的明写 ai（评测口径只读 level=ai／machine，不写就被当来源不明跳过）
         if not (self.skip_human and human_by):      # 评测口径不读人判：内存索引不进（落盘照旧）
             self._load()[(group, payload["ctx"]["hash"], prompt_ver)] = payload
             if u is not None and _book(cell):

@@ -63,6 +63,12 @@ def test_features_font_and_refs():
     assert "font" in L.available(ft)
     assert int(np.argmax(L.det_font(ft))) == 0
     assert ft.xs is not None and int(np.argmax(L.det_combo(ft))) == 0
+    # 同组字的字体模板差：第 1 例标成 4E02、图是 4E01 的；两字同组才有分
+    labs2 = list(lib.labs)
+    labs2[1] = chr(0x4E02)
+    part = {"near": {chr(0x4E02): {chr(0x4E01)}}, "variant": {}}
+    f2 = L.features(L.Lib(lib.ids, labs2, lib.Z), (M, idx), partner=part)
+    assert f2.f_part[1] > 0.5 and (np.delete(f2.f_part, 1) <= 0).all() and "pair" in L.available(f2)
 
 
 def test_bench_registered():
@@ -70,3 +76,90 @@ def test_bench_registered():
     from open_guji_cv.eval import benches  # noqa: F401
     s = {x.id: x for x in B.all_specs()}["lib-selfcheck"]
     assert s.nogold and s.primary == "recall" and "glyph_lib" in s.needs
+
+
+def test_score_adjudicated():
+    lib = _lib(n_chars=6, per=3)
+    shas = {iid: f"s{i}" for i, iid in enumerate(lib.ids)}
+    rng = np.random.default_rng(0)
+    score = rng.random(len(lib))
+    score[2] = 9.0                                       # 第 2 例排第一
+    cur = lib.labs[2]
+    rows = [{"sha": "s2", "cur": cur, "verdict": "relabel", "to": "x"},      # 找到、标签没变：算
+            {"sha": "s5", "cur": "错", "verdict": "relabel", "to": "x"},      # 找到、标签已不是原标：已修
+            {"sha": "nope", "cur": cur, "verdict": "evict", "to": ""}]        # 库里没这张图：已撤
+    r = L.score_adjudicated(lib, shas, score, rows)
+    assert (r["found"], r["fixed"], r["gone"]) == (1, 1, 1) and r["recall@5"] == 1.0
+    assert r["by_verdict"] == {"relabel": {"n": 1, "recall@20": 1.0}}
+
+
+def test_flag_rows():
+    lib = _lib(n_chars=6, per=3)
+    labs = list(lib.labs)
+    labs[0] = chr(0x4E05)                                # 第 0 例其实是别的字的图
+    bad = L.Lib(lib.ids, labs, lib.Z)
+    ft = L.features(bad)
+    rows = L.flag_rows(bad, ft, L.det_loo(ft), 100)
+    assert rows[0]["instance_id"] == lib.ids[0] and rows[0]["suggest"] == lib.labs[0] and rows[0]["rank"] == 1
+    assert len(L.flag_rows(bad, ft, L.det_loo(ft), 500)) == len(bad) // 2
+
+
+def test_sanity_refuses_degenerate():
+    import pytest
+    lib = _lib(n_chars=30, per=8)
+    ft = L.features(lib)
+    ok = L.sanity(lib, ft, L.det_loo(ft))
+    assert ok["labels"] == 30 and ok["z_nan"] == 0
+    zero = L.Lib(lib.ids, lib.labs, np.zeros_like(lib.Z))                 # 向量没嵌出来
+    with pytest.raises(ValueError, match="向量没嵌好"):
+        L.sanity(zero, L.features(zero), L.det_loo(L.features(zero)))
+    same = L.Lib(lib.ids, ["丁"] * len(lib), lib.Z)                       # 标签全一样
+    fs = L.features(same)
+    with pytest.raises(ValueError, match="只有一种标签"):
+        L.sanity(same, fs, L.det_loo(fs))
+
+
+def test_load_lib_refuses_empty_embeddings(tmp_path):
+    """CNN 权重没取到时 embed 静默返回 0 行：load_lib 必须报错，不写缓存，不让特征退化成缺省值。"""
+    import sqlite3
+
+    import cv2
+    import pytest
+    db = tmp_path / "glyph.db"
+    c = sqlite3.connect(db)
+    c.executescript("create table instances(instance_id text, label text, patch_png blob);"
+                    "create table exemplars(instance_id text, glyph_id text);"
+                    "create table glyphs(glyph_id text, edition_tag text);"
+                    "create table admissions(instance_id text, provenance text);")
+    png = cv2.imencode(".png", np.full((20, 20), 255, np.uint8))[1].tobytes()
+    for i in range(3):
+        c.execute("insert into instances values (?,?,?)", (f"v2:1:{i}:1:1", "一", png))
+        c.execute("insert into exemplars values (?,?)", (f"v2:1:{i}:1:1", "g"))
+    c.execute("insert into glyphs values ('g','殿本')")
+    c.commit()
+    cache = tmp_path / "emb"
+    with pytest.raises(L.EmbedUnavailable, match="嵌出 0 行"):
+        L.load_lib(db, lambda b: np.zeros((0, 256), np.float32), cache)
+    assert not list(cache.glob("*.npz")) if cache.exists() else True
+    ok = L.load_lib(db, lambda b: np.ones((len(b), 4), np.float32), cache)
+    assert len(ok) == 3 and ok.Z.shape == (3, 4) and len(list(cache.glob("*.npz"))) == 1
+    db2 = tmp_path / "empty.db"
+    c2 = sqlite3.connect(db2)
+    c2.executescript("create table instances(instance_id text, label text, patch_png blob);"
+                     "create table exemplars(instance_id text, glyph_id text);"
+                     "create table glyphs(glyph_id text, edition_tag text);"
+                     "create table admissions(instance_id text, provenance text);")
+    with pytest.raises(L.EmbedUnavailable, match="没有可用刻例"):
+        L.load_lib(db2, lambda b: np.ones((len(b), 4), np.float32))
+
+
+def test_relation_and_tier():
+    assert L.relation("日", "曰") == "fold" and L.relation("晩", "晚") == "variant"
+    assert L.relation("邑", "晋") == "other" and L.relation("邑", "") == ""
+    lib = _lib(n_chars=6, per=3)
+    labs = list(lib.labs)
+    labs[0] = chr(0x4E05)
+    bad = L.Lib(lib.ids, labs, lib.Z)
+    ft = L.features(bad)
+    top = L.flag_rows(bad, ft, L.det_loo(ft), 100)[0]
+    assert top["tier"] == "A" and top["votes"] >= 2 and top["relation"] in ("other", "near", "variant")

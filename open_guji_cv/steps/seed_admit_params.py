@@ -13,6 +13,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
 
+from ..hanzi.slices import BASELINE_SIMP
+
 _log = logging.getLogger("open_guji_cv.steps.seed_admit")
 
 REFERENCE_TRUST_SHAPE_GROUPS = ("guang", "yh", "fc", "em", "weiw", "lv", "qik", "lih", "jue", "jiao", "weim", "zh")
@@ -342,6 +344,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.semantic_extra, ("semantic_extra",)),
     (lambda p: not p.follow_ref_variants, ("follow_ref_variants",)),
     (lambda p: not p.follow_ref_skip_simplified, ("follow_ref_skip_simplified",)),
+    (lambda p: not p.follow_ref_skip_simplified or p.simp_hanzi in ("", BASELINE_SIMP), ("simp_hanzi",)),
     (lambda p: not p.follow_ref_seen, ("follow_ref_seen",)),
     (lambda p: not (p.follow_ref_seen and p.follow_ref_seen_conflict), ("follow_ref_seen_conflict",)),
     (lambda p: not p.follow_ref and not p.follow_ref_variants and not p.follow_ref_seen,
@@ -611,10 +614,11 @@ class SeedAdmitParams(BaseModel):
     只由 manager 评测口径层（decide-bench 各 `bench.yaml` 的 `eval:`）强制开，生产不开）。人判＝事件 `actor="user"` 或 `payload.level="human"`
     （`RulingStore.put(human_by=…)` 写的快审页点选、人看图核）。读口全经 `RulingStore._load`，所以窗口键、版本等价、格锚点、按 u（`ruling_by_u`、
     `vis_ruling_stable_ctx` 的新口径）、字组文意缓存（`RulingCache`）一并跳过。开了它，`use_human_verdicts=false` 才真去掉「评测包吃人裁」。
-    局限：12-01 之前人判的裁定记成 `actor=model`、没有 level，认不出（等 GM2 回填 level；回填前靠 `eval` 层之外的批名名单另管）。"""
+    来源不明的也跳（CV0 12-01 定）：12-01 之前的老裁定没写 level，认不出是人判还是模型判，评测口径下 level 缺失或 unknown 一律当人判，
+    只读明确 level=ai／machine 的（`RulingStore.put` 模型判的现在明写 level=ai；`rulings.skip_in_eval`）。等 GM2 回填 level 后老裁定里的 AI 判才重新可读。"""
     vis_ruling_mark_human: bool = False
     """审计口径（CV4 2026-12-01）：看图判通道命中的裁定若是人判的（payload.level=human），`evidence.vis_ruling.level` 记 `human`，
-    供评测的 `human_leak` 统计；缺省关、关时不进参数 dump、产物逐字节不变。与 `vis_ruling_skip_human` 配合：skip 开时根本读不到人判，无需 mark；
+    供评测的 `human_leak` 统计（人判记 human、来源不明记 unknown，ai 不写）；缺省关、关时不进参数 dump、产物逐字节不变。与 `vis_ruling_skip_human` 配合：skip 开时根本读不到人判，无需 mark；
     要量「不加 skip 时泄漏了多少」就只开 mark。"""
     ruling_by_u: bool = False
     """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q；书级，缺省关、关时不进参数 dump、行为不变；
@@ -1589,6 +1593,9 @@ class SeedAdmitParams(BaseModel):
     （`config/hanzi/core/edges.tsv` 里 relation=simp、≥2 个简繁来源，如 雖→虽）时不照录，字留在原来放行的库形（`replace_form: lib` 取的刻本字形）。
     只管异体对路径，`follow_ref` 表项不受影响。起因：脉经 2:28:11:7a 刻「雖」，lib 放成雖，随后 follow_ref 照录整理本的简体「虽」改回去。
     副作用：简繁同形的合法繁体（后／後 这类 simp 边里的 后）也不照录，开前看翻转清单。"""
+    simp_hanzi: str = ""
+    """简繁对那片库内容的摘要（`hanzi.slices.simp_digest`；`seed_admit_lanes.simp_pairs()` 读的就是它），**自动填**，只在 `follow_ref_skip_simplified`
+    开着时填，yaml 里不用写；与接入时的基线相同不进参数 dump（开着的册指纹逐位不变），库这一片变了才进、产物才过期。"""
     reference_trust: Literal["none", "high", "very_high"] = "none"
     """**派生，不从册配置读**（2026-11-28 Sheldon 定：参校本四维是唯一入口）：由本页参照的 `references[].accuracy`／`script`／`form`
     推出（`seed_admit_page_params.derive_trust`），册里写了也不采用（迁移期并存，起跑时提示）。下面是这一档的行为说明。
@@ -1817,6 +1824,9 @@ class SeedAdmitParams(BaseModel):
                 or self.context_guard_ref_blank or self.context_guard_ref_prefer)
 
     def model_post_init(self, _ctx) -> None:
+        if self.follow_ref_skip_simplified and not self.simp_hanzi:
+            from ..hanzi.slices import simp_digest
+            object.__setattr__(self, "simp_hanzi", simp_digest())
         from .seed_admit import (_approx_fingerprint, _l3_fingerprint, _l3_groups, _resolve_book_lanes_data,  # noqa: 循环引用，用时再取
                                  _resolve_data_path, _resolve_group_flow_paths, _shadow_model_path)
         if not self.db_path:
