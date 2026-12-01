@@ -79,3 +79,18 @@ def test_lead_of_skips_variant_family(monkeypatch):
     assert "旨" in GO.variant_set("㫖") and GO.same_variant("㫖", "旨") and GO.same_variant("己", "巳")   # 全唐文 004：不降
     assert not GO.same_variant("凡", "儿") and "儿" not in GO.variant_set("凡")                          # 殿本 01：照降
     assert not GO.same_variant(None, "升")
+
+
+def test_variant_graph_fingerprint_follows_variants_json(tmp_path, monkeypatch):
+    """open_set 开着：variants.json 一变，参数里的 variant_graph_fingerprint 跟着变；关着不进 dump。"""
+    import open_guji_cv.variants as V
+    monkeypatch.setattr(GO, "openset_fingerprint", lambda v: "fp")
+    f = tmp_path / "variants.json"
+    monkeypatch.setattr(V, "DEFAULT_VARIANTS_JSON", f)
+    f.write_text('{"pairs": []}', encoding="utf-8")
+    a = GlyphMatchParams(db_path="x.db", open_set=True).model_dump()["variant_graph_fingerprint"]
+    assert a and a == GlyphMatchParams(db_path="x.db", open_set=True).model_dump()["variant_graph_fingerprint"]
+    f.write_text('{"pairs": [["㫖", "旨"]]}', encoding="utf-8")
+    b = GlyphMatchParams(db_path="x.db", open_set=True).model_dump()["variant_graph_fingerprint"]
+    assert b and b != a
+    assert "variant_graph_fingerprint" not in GlyphMatchParams(db_path="x.db").model_dump()
