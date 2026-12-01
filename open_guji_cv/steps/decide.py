@@ -100,8 +100,19 @@ def open_set_unsure(match):
     return match.model_copy(update={"columns": new_cols, "alt_columns": new_alt} if new_alt is not None else {"columns": new_cols})
 
 
-def open_set_pass(recs, claims: dict[str, str]) -> int:
-    """收尾遍（降）：guard=open_set 的格，放行了但通道不是参校类、或放行字＝`open_set.claim`（或空）→ 退回待审。
+def _same_char(a: str, b: str) -> bool:
+    """放行字与 claim 比较前先按异体折叠：相同或有直接异体关系（现有异体表 `variants.are_variants`）都算相等。"""
+    if a == b:
+        return True
+    try:
+        from ..variants import are_variants
+        return bool(are_variants(a, b))
+    except Exception:       # noqa: BLE001 —— 异体表读不到就只比字面（保守：字面不同才放行，已是现状）
+        return False
+
+
+def open_set_pass(recs, claims: dict[str, str], same=_same_char) -> int:
+    """收尾遍（降）：guard=open_set 的格，放行了但通道不是参校类、或放行字＝`open_set.claim`（先按异体折叠，有直接异体关系算相同；或空）→ 退回待审。
     人裁（channel=human）不动。给所有 open_set 格的 evidence 标 `guard=open_set`＋`open_set.claim`。→ 降审格数。"""
     n = 0
     for rec in recs:
@@ -110,7 +121,7 @@ def open_set_pass(recs, claims: dict[str, str]) -> int:
         rec.evidence = {**(rec.evidence or {}), "guard": OPEN_SET_GUARD, "open_set": {"claim": claims[rec.id]}}
         if not rec.admit or rec.channel == "human":
             continue
-        if rec.channel in OPEN_SET_REF_CHANNELS and rec.char and rec.char != claims[rec.id]:
+        if rec.channel in OPEN_SET_REF_CHANNELS and rec.char and not same(rec.char, claims[rec.id]):
             continue
         rec.evidence = {**rec.evidence, "demoted_from": {"channel": rec.channel, "by": "open_set"}}
         rec.admit, rec.channel, rec.provenance = False, None, ""

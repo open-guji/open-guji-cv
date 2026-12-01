@@ -89,3 +89,28 @@ def test_pass_leaves_human_and_other_cells():
     h, o = _rec("1", channel="human", char="總"), _rec("9", channel="iron", char="x")
     assert open_set_pass([h, o], {"1": "總"}) == 0
     assert h.admit and o.admit and "guard" not in o.evidence
+
+
+def test_pass_folds_variants_before_comparing_claim():
+    """参校字与 claim 只差码位异体时不放行（CV3 全唐文 004：㫖／旨、𦫵／升）。"""
+    r = _rec("1", channel="match_ref", char="旨")
+    assert open_set_pass([r], {"1": "㫖"}, same=lambda a, b: a == b or {a, b} == {"旨", "㫖"}) == 1
+    assert not r.admit
+    r2 = _rec("2", channel="match_ref", char="几")          # 折叠后仍不同：放行
+    assert open_set_pass([r2], {"2": "凡"}, same=lambda a, b: a == b or {a, b} == {"旨", "㫖"}) == 0 and r2.admit
+
+
+def test_default_same_uses_variant_table():
+    from open_guji_cv.steps.decide import _same_char
+    from open_guji_cv.variants import are_variants
+    assert _same_char("甲", "甲") and not _same_char("几", "凡")
+    for a, b in [("旨", "㫖"), ("升", "𦫵")]:
+        assert _same_char(a, b) == (a == b or are_variants(a, b))
+
+
+def test_real_variant_table_pass():
+    """真异体表（variants.json 直接边，不做族闭包）：㫖↔旨 不放；殿本 01 的凡↔几 非异体，参校通道照放。"""
+    a = _rec("1", channel="match_ref", char="旨")
+    assert open_set_pass([a], {"1": "㫖"}) == 1 and not a.admit
+    b = _rec("2", channel="coord_fallback", char="几")
+    assert open_set_pass([b], {"2": "凡"}) == 0 and b.admit
