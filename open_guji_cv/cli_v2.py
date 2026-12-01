@@ -254,13 +254,14 @@ def cmd_pipeline(args) -> None:
             print(f"✗ {e}", file=sys.stderr)
             sys.exit(3)
         ok = False
-        if rc == 0:
+        if rc in (0, EXIT_STEP_FAILED):   # 子进程整步全失败也退 4（并停在那一步），父进程照样汇总哪步哪页
             failed = _failed_pages(eng, steps, pages)
             if failed:
                 print(f"  ⚠ {len(failed)} 页失败（如 {'、'.join(failed[:5])}），没自动存包；"
                       f"见上面各步的「失败」行", file=sys.stderr)
+                rc = max(rc, _report_failed_steps(_step_tally_manifest(eng, steps, pages), args))
             else:
-                ok = True
+                ok = rc == 0
         hooks.call("finished", args, eng, steps, ok)
         sys.exit(rc)
     try:
@@ -277,7 +278,76 @@ def cmd_pipeline(args) -> None:
         if n_failed:    # 页级失败不能静默算成功：跑批方（guji_manager 任务库）据这行判单子失败
             print(f"  ⚠ {n_failed} 页失败，没自动存包；见上面各步的「失败」行", file=sys.stderr)
         hooks.call("finished", args, eng, steps, not n_failed)
-    sys.exit(1 if n_failed and args.stop_on_error else 0)
+    if n_failed and args.stop_on_error:
+        sys.exit(1)
+    sys.exit(_report_failed_steps(_step_tally_report(rep), args) if n_failed else 0)
+
+
+#: 有一步这批页全失败（或 `--strict-pages` 下有任一页失败）的退出码。只打「⚠ N 页失败」行、返回 0 的老口径
+#: 让不看 stderr 的调用方（bench、land）把整步全挂当成跑完（v0.10.9 汉书 row_segment 每页 TypeError，bench 判成缺页）。
+EXIT_STEP_FAILED = 4
+
+
+def _step_tally_report(rep) -> dict[str, dict]:
+    """单进程连跑：按步数 ok／failed 页与首条错误。"""
+    out: dict[str, dict] = {}
+    for o in rep.outcomes:
+        if o.status not in ("ok", "failed"):
+            continue
+        d = out.setdefault(o.step, {"ok": 0, "failed": [], "error": None})
+        if o.status == "ok":
+            d["ok"] += 1
+        else:
+            d["failed"].append(o.page)
+            d["error"] = d["error"] or o.error
+    return out
+
+
+def _step_tally_manifest(eng, steps: list[str], pages: list[int]) -> dict[str, dict]:
+    """隔离跑完：读各步（连同挂着的闸）manifest，按步数这批页的 ok／failed 与首条错误。"""
+    from .core.spec import page_key
+    from .core.step import STEPS
+    from .products.store import ProductStore
+    store = ProductStore(eng.store.root)
+    out: dict[str, dict] = {}
+    for sid in steps:
+        gate = eng.pipeline.gate_of(sid) if sid in STEPS and sid in eng.pipeline.steps else None
+        for s in (sid, gate.id) if gate else (sid,):
+            m = store.manifest(eng.book.id, s)
+            d = {"ok": 0, "failed": [], "error": None}
+            for pg in pages:
+                e = m.get(page_key(pg))
+                if e is None:
+                    continue
+                if e.status == "failed":
+                    d["failed"].append(pg)
+                    d["error"] = d["error"] or getattr(e, "error", None)
+                elif e.status == "ok":
+                    d["ok"] += 1
+            if d["ok"] or d["failed"]:
+                out[s] = d
+    return out
+
+
+def _report_failed_steps(tally: dict[str, dict], args) -> int:
+    """逐步列出失败页（哪一步、哪几页、首条错误）；有一步全失败 → `EXIT_STEP_FAILED`，
+    `--strict-pages` 下有页失败也是；否则 0（部分页失败照旧由「⚠ N 页失败」行交跑批方判）。"""
+    rc = 0
+    for sid, d in tally.items():
+        if not d["failed"]:
+            continue
+        n = len(d["failed"]) + d["ok"]
+        allf = not d["ok"]
+        pg = "、".join(f"p{p}" for p in d["failed"][:8]) + ("…" if len(d["failed"]) > 8 else "")
+        err = (str(d["error"] or "").splitlines() or [""])[-1][:200]
+        print(f"  {'✗' if allf else '⚠'} {sid}：{len(d['failed'])}/{n} 页失败（{pg}）{('；首条错误：' + err) if err else ''}",
+              file=sys.stderr)
+        if allf or getattr(args, "strict_pages", False):
+            rc = EXIT_STEP_FAILED
+    if rc:
+        print(f"  ✗ 有步骤整步失败{'或有页失败（--strict-pages）' if getattr(args, 'strict_pages', False) else ''}，退出码 {rc}",
+              file=sys.stderr)
+    return rc
 
 
 def _failed_pages(eng, steps: list[str], pages: list[int]) -> list[str]:
@@ -1081,6 +1151,8 @@ def _add_pages(p: argparse.ArgumentParser) -> None:
                    help="dev_set（默认）| all | 3-6,9 之类的页号表达式")
     p.add_argument("--force", action="store_true", help="无视指纹，强制重跑")
     p.add_argument("--stop-on-error", action="store_true", help="一页失败就停")
+    p.add_argument("--strict-pages", action="store_true",
+                   help=f"有任一页失败就以 {EXIT_STEP_FAILED} 退出（缺省只在某步这批页全失败时非零）")
     p.add_argument("--params", default=None, help='参数覆盖 JSON，如 {"column_gate": {"width_tol": 0.2}}')
     _add_override(p)
     p.add_argument("--json", action="store_true", help="结束时打印 JSON 报告")
