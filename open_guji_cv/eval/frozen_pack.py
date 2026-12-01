@@ -118,6 +118,7 @@ def collect_vol(pack: Path, vol: str, pages: list[dict], steps: list[str]) -> tu
             errs.append(f"{vol}: 产物包没有 {s} 这一步（{vd}）")
     ent = {s: _entries(vd / s) for s in have}
     info: dict[str, dict] = {s: {"self_hash": set(), "params_hash": set(), "cv_version": set(), "code_rev": set()} for s in have}
+    parts: dict[str, dict[str, set]] = {s: {} for s in have}   # 逐字段参数短哈希（bench 判书层是否换过参数用）
     out = []
     for p in pages:
         n = int(p["page"]); key = f"p{n:04d}"
@@ -141,6 +142,8 @@ def collect_vol(pack: Path, vol: str, pages: list[dict], steps: list[str]) -> tu
             for k in info[s]:
                 if e.get(k):
                     info[s][k].add(e[k])
+            for k, h in (e.get("param_parts") or {}).items():
+                parts[s].setdefault(k, set()).add(h)
             col_img = (e.get("upstream") or {}).get("column_image") or col_img
         row = {"vol": vol, "page": n, "page_image_sha256": sha or p.get("page_image_sha256"),
                "tier": p.get("tier"), "split": p.get("split"), "steps": per}
@@ -153,7 +156,8 @@ def collect_vol(pack: Path, vol: str, pages: list[dict], steps: list[str]) -> tu
     npg = {s: sum(1 for it in out if s in it["row"]["steps"]) for s in have}
     meta = {"steps": {s: {k: sorted(v) for k, v in d.items()} for s, d in info.items() if npg[s]},
             "partial": {s: n for s, n in npg.items() if 0 < n < len(out)},
-            "source": {"pack": (vd.parent.name if vd != pack else pack.name), **src}}
+            "source": {"pack": (vd.parent.name if vd != pack else pack.name), **src,
+                       "param_parts": {st: {k: sorted(v) for k, v in sorted(d.items())} for st, d in parts.items() if d}}}
     return meta, out, errs
 
 
