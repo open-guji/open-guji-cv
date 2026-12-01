@@ -27,7 +27,9 @@
 > | `glyph_match.near_shape`（#2285） | 0.10.9 | `false` | 否 | 殿本（除册 02）、史記、全唐文必写；kNN／共识六键旧值：`knn_k` 10、`knn_per_char` 0、`knn_per_char_top` 0、`consensus_cov` 0.99、`consensus_margin` 0.03、`consensus_min_confirmed` 3（脉经、朱楓林集、漢書、北行、幼學要保旧行为就写）；殿本六键已在 `book_defaults` |
 > 
 > 出过 v0.1 的册只标过期、不重跑。写旧值指纹不变（算指纹时去键）。
-> - **open_set 按书开、缺省关**（#2409、#2415）：缺省不变、各书参数 dump 不变；全唐文新册、殿本要开 enforce 须先把书钉到本版。
+> - **open_set 按书开、缺省关**（#2409、#2415）：缺省不变、各书参数 dump 不变；全唐文新册、殿本要开 enforce 须先把书钉到本版。**按书开需两项一起写**：`glyph_match.open_set: {enforce: true, lead: 0.03}` ＋ `context_decide.open_set_ref: true`；开的册 glyph_match 起过期；史記不开。
+> - **`seed_admit.stale_follow_rename`（#2403，缺省关）**：换名作废书级 opt-in；书层写开后从 seed_admit 起过期；殿本等 ZM 按用户批的 133 格核完再开，其余书不开。
+> - **`seed_admit.vis_ruling_stable_ctx`（#2375，缺省关，随 0.10.11 已发）暂不准按书开**：回放清单未出（殿本 01、全唐文 004 回放还在跑），三本齐了才解禁。
 > - 新开关均缺省关：`glyph_match.guard_pairs`（#2423，缺省空）、group_disc 借库档（#2427/#2428）、align_ref 变体图指纹 `variant_graph_fingerprint`（#2421，0 步过期）。文渊阁组 wenyuange v7 依赖 #2419、#2423，史記、汉书改指 v7 前先知会书主。
 > - 人判裁定写成 level=human（#2412，manager 侧 ≥ v0.7.64 配套）；#2402 配 manager #1497。
 > - **暂不准开**：`seed_admit.vis_ruling_stable_ctx`（回放清单未齐）；`row_segment.col_slots` 修正已随 v0.10.11 发出，开前先按脉经册 2 的 cut-bench 验证。
