@@ -849,6 +849,7 @@ _MBJ_ENDS_1130 = ("朱楓林集列首尾字粘粗版框四个书级开关（CV2 
                   "scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）")
 _BNET_SWAP_1130 = ('row_segment 在史記 42 册 cut-bench 40 页（--pages 2,3,7,14,17,18,25,27,33,34,38,40,43,46,54,55,59,64,66,69,70,73,78,79,81,82,93,94,96,98,99,100,102,106,114,116,117,120,135,137）上与 origin/dev 6f720af、合 dev 后再与 6fc3c2e 产物逐字节相同（boundary_net 关）；boundary_net 模块拆出 _refine_run、加 _swap，score()/load() 不变（cut_gate 判官分旗只调 score，judge_net 缺省空不调）；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV2）')
 
+_GD_ALT_IDS_GUARD_1201 = ("seed_admit.gd_alt_ids_guard（CV4 2026-12-01，缺省关；备选列不读 4d group_decision 主切法入口归属；新参数关时不进参数 dump）：脉经第2册 cv0.10.11-c2-g-577c2a-k2-colslots-v1 包 5,6,10,35,51,69 共 6 页 char_decide 与基线 e1ff525 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-12-01")
 _ALT_SLOT_GUARD_1130 = ("seed_admit.alt_slot_guard（CV4 2026-11-30，缺省关；备选列多出一格、格号整体后挪的列不挑备选；新参数关时不进参数 dump）：脉经第2册 cv0.10.5.dev13pg1f2f5a1eadc1-c2-g-224a04-k2-sg035-altv4-shift39 包 5,6,10,21,23,69,75 共 7 页（含被拦列所在页 10:6、21:9、23:10、69:5、75:3）char_decide 与 origin/dev 7070383 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30")
 
 _ALT_SLOT_GUARD_1130B = ("seed_admit.alt_slot_guard 收窄到错位从列头开始（CV4 2026-11-30，缺省关；MJ 看图后）：脉经第2册 cv0.10.5.dev13pg1f2f5a1eadc1-c2-g-224a04-k2-sg035-altv4-shift39 包 10,21,23,69,75 共 5 页 char_decide 与 origin/dev 9e4a25b 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30")
@@ -3857,6 +3858,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new="5740efd161031b60b61fb7627c513ab88e2dd03e8547817c0c207744d3d74af1",
           old="7586d369fa7828d84a5ea7cc37632047c5cd26a1a86512d4ab29bbd2da659c58",
           evidence=_ALT_SLOT_GUARD_1130B),
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="78ecea647f83cd7e9b5a91a2402f36362d6b7e69956e78ec3e00daad52b0be0e",
+          old="69c83f3988cda1cbc111576785ef1d4b3484921940f0148e62400367d7fb8beb",
+          evidence=_GD_ALT_IDS_GUARD_1201),
+    Equiv(module="open_guji_cv.steps.seed_admit_groups",
+          new="8624c899648881a131811f71b1c35883566df3387c629e6bd7a7df275dd02396",
+          old="57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351",
+          evidence=_GD_ALT_IDS_GUARD_1201),
     Equiv(module="open_guji_cv.steps.seal_detect",
           new="d19f2e95d2a06d566fe39ccb617391f80d099a65c5e261c10bfde863df2df534",
           old="a0f357bdffd57a8b080c889e460eef44c08cfa09e30c653c6e08100cdeacb9cb",
