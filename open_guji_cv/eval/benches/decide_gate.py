@@ -109,7 +109,7 @@ def _guards_run(ctx: BenchCtx) -> Path:
             out[v] = {"missing": True}
             continue
         out[v] = G.check(r, Path(other) / v if other else None, ctx.args.get("human"), str(cases), ctx.args.get("u_map"),
-                         ctx.args.get("carve_pairs"))
+                         ctx.args.get("carve_pairs"), ctx.args.get("uid_root"))
     p = ctx.work / "guards.json"
     p.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
     return p
@@ -139,6 +139,8 @@ def _guards_score(ctx: BenchCtx, pred: Path) -> BenchResult:
         cols = ["vol", "channel", "n", "admit_n", "admit_ok", "admit_wrong", "known", "review", "top1_ok", "top1_n", "wrong_rate_upper95"]
         (ctx.work / "channel_audit.tsv").write_text("\n".join(["\t".join(cols)] + ["\t".join(str(({"vol": v, "channel": ch, **t})[c]) for c in cols)
                                                                               for v, ch, t in aud]) + "\n", encoding="utf-8")
+    if any("u_miss" in r for r in ok_v.values()):     # 只报数：按 u 查的读口（ruling_by_u、wenyi_read）在这些页上拿不到 u
+        m.update({"u_miss_pages": s(lambda r: r.get("u_miss", {}).get("pages", 0)), "u_miss_cells": s(lambda r: r.get("u_miss", {}).get("cells", 0))})
     items = [{"id": f"{x['cell']}", "ok": False, "cat": x["category"]} for r in ok_v.values() for x in r["cases"]["bad"]]
     items += [{"id": f"{x['cell']}", "ok": False, "cat": x["category"], "known": x["known"]} for r in ok_v.values() for x in r["cases"].get("known", [])]
     return BenchResult("decide-guards", ctx.book, list(d), m, "cases_bad", items=items, n=judged)
@@ -151,4 +153,5 @@ register(BenchSpec(
     guards=(Guard("page_errors", "max", 0), Guard("human_changed", "max", 0), Guard("cases_bad", "max", 0)),
     plan=_guards_plan,
     args={"human": "人裁真值 TSV（cell\\t人裁字）", "u_map": "u→格号 TSV（cell\\tu）", "carve_pairs": "刻形对表 TSV",
-          "other": "另一台的产物根（含 <册>/），给了就逐格比跨机一致"}))
+          "other": "另一台的产物根（含 <册>/），给了就逐格比跨机一致",
+          "uid_root": "feedback 根（其下 uid/<册>.jsonl）：给了就报缺 u 的页数与格数（u_miss_pages／u_miss_cells，只报数）"}))

@@ -175,8 +175,38 @@ def channel_audit(res: list[dict]) -> dict:
     return tab
 
 
+def u_miss_count(root: Path, uid_root: str | Path) -> dict:
+    """这册各页缺 u 的计数（`uid_root` 是 feedback 根，账在其下 `uid/<册>.jsonl`）：`{pages（缺 u 的页数）, cells（缺 u 的格数）, total_cells,
+    reasons: {原因: 页数}, sample: 前 20 页}`。与管线日志 `u_miss` 同一个函数（`feedback.rulings.u_miss`）。只进报表。"""
+    from ...feedback.rulings import UidLedger, u_miss
+    from ...products.store import ProductStore
+    root = Path(root)
+    book, store, led = root.name, ProductStore(root.parent), UidLedger(uid_root)
+    out: dict = {"pages": 0, "cells": 0, "total_cells": 0, "reasons": {}, "sample": []}
+    for f in _page_files(root):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            body = d.get("char_decide") or d.get("seed_admit") or d
+            ids = [r["id"] for c in body["columns"] for r in c.get("chars", [])]
+            page = int(body.get("page") or re.search(r"\d+", f.stem).group())
+        except Exception:  # noqa: BLE001 —— 读不出的页已在 page_errors 里报
+            continue
+        out["total_cells"] += len(ids)
+        try:
+            r = u_miss(book, page, store, ids, led)
+        except Exception as e:  # noqa: BLE001 —— 只是报数，查不了的页记原因、不让报表崩
+            r = {"n": len(ids), "reason": f"查身份账出错：{type(e).__name__}"}
+        if r:
+            out["pages"] += 1
+            out["cells"] += r["n"]
+            out["reasons"][r["reason"]] = out["reasons"].get(r["reason"], 0) + 1
+            if len(out["sample"]) < 20:
+                out["sample"].append({"page": page, "n": r["n"], "reason": r["reason"]})
+    return out
+
+
 def check(root: Path, other: Path | None = None, human: str | None = None, cases: str | None = None,
-          u_map: str | None = None, carve_pairs: str | None = None) -> dict:
+          u_map: str | None = None, carve_pairs: str | None = None, uid_root: str | None = None) -> dict:
     cells, bad_pages, bad_cols, gated_cols = load_cells(root)
     out: dict = {"cells": len(cells), "page_errors": {"bad_pages": bad_pages, "bad_cols": bad_cols[:50],
                                                        "n": len(bad_pages) + len(bad_cols), "handoff_gated_cols": len(gated_cols)}}
@@ -230,6 +260,8 @@ def check(root: Path, other: Path | None = None, human: str | None = None, cases
         ca = channel_audit(res)
         if ca:
             out["channel_audit"] = ca
+    if uid_root:
+        out["u_miss"] = u_miss_count(root, uid_root)     # 只报数，不进 pass
     out["pass"] = (out["page_errors"]["n"] == 0 and out["human_changed"]["n"] == 0
                    and out.get("cross_machine", {}).get("n", 0) == 0 and not out.get("cases", {}).get("bad"))
     return out
@@ -244,8 +276,9 @@ def main(argv=None) -> int:
     ap.add_argument("--u-map")
     ap.add_argument("--carve-pairs")
     ap.add_argument("--out")
+    ap.add_argument("--uid-root", help="feedback 根（其下 uid/<册>.jsonl）：给了就报各页缺 u 的计数 u_miss")
     a = ap.parse_args(argv)
-    r = check(Path(a.root), Path(a.other) if a.other else None, a.human, a.cases, a.u_map, a.carve_pairs)
+    r = check(Path(a.root), Path(a.other) if a.other else None, a.human, a.cases, a.u_map, a.carve_pairs, a.uid_root)
     s = json.dumps(r, ensure_ascii=False, indent=1)
     if a.out:
         Path(a.out).write_text(s, encoding="utf-8")

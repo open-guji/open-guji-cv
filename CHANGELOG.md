@@ -6,6 +6,7 @@
 - PATCH（缺省开，CV0 11-30）：`cell_foreign.foreign_ink` 多出 `own_h`（扣掉外来墨后本字墨行跨度÷框高），`cells_foreign[].own_h` 落盘；cut_gate `foreign_hold_min_own_h`（缺省 0.45）——own_h 低于它的格不进高置信档（「一二三六」扁字撑框、顶笔粘连的误报，殿本 hold 里约 25%）。cut_gate 指纹变（随 #2283／#2288 同版）。
 ## [未发版]
 
+- PATCH（只加日志与报表，不改放行，产物逐字节不变、已登记 code_equiv；CV4 12-01，CV0 定）：按 u 查的读口（`ruling_by_u`、`wenyi_read`）这页有格取不到 u 时，`char_decide` 每页打一行 warning `u_miss <册>:<页> 缺 u N／M 格：<原因>`；`decide-guards` 给 `uid_root` 就报 `u_miss_pages`／`u_miss_cells`（共用 `feedback.rulings.u_miss`、`UidLedger.miss_reason`）。`doc/4-定字/文意缓存读口.md` 写明身份账只收成了 main 的切分，dev 重切的页要先 `guji uid advance` 进本机账。
 - PATCH（只改 eval 与文档，不动 Step 与指纹；CV2，CV0 定 11-30）：`cut-2d`、`cut-gate` 把生产里有人定切分的列（manual-cells、column-slots、touching-cuts、solo-notes、head-raise-columns 的 active 裁决）单独分层报 `metrics.by_pinned`、`pinned_columns`，不进主指标、闸的检出率／误报率和翻转清单（bench 仍不带人裁跑）。有人钉列的书主指标分母会变小，基线要重发。登记表写明全唐文在书层写 `ink_trim: false` 之前重切要带 `--params`。
 - PATCH（只动 eval 与文档，不动 Step 与指纹，产物不变；CV4 12-01，CV0 定）：`decide-guards` 的 `channel_audit` 把经文意缓存读口放行的格（`evidence.wenyi`）单列为 `wenyi` 通道；`doc/4-定字/文意缓存读口.md` 写明己已巳（jys）的开启条件（缺省不含，按书列、`wenyi` 通道抽查放行错 0 才开）。
 - PATCH（缺省关，关着产物逐字节不变、已登记 code_equiv；CV2 12-01，CV0 同意）：`cut_gate.foreign_blob`——按字块归属量的邻字墨 `nb_blob`（`cell_foreign.blob_foreign`：字块图贴回列图得每格自己的墨，列图连通块里本格只占小半、其余归邻格的算带入）并排记进 `cells_foreign[].nb_blob`；矩形量没过、nb_blob ≥ `foreign_nb_min` 的格另记一条 hits＝`cell_foreign_blob`。**影子量，不进拦截、不加列旗**。起因：矩形 nb 在上下字笔画交错时必然套进邻字墨，史記 cut-lattice 冻结页 nb≥0.1 的 143 格里字块真带入只 47 格。CV0 量拦截档查准后再定换不换判据。
