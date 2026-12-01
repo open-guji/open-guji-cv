@@ -25,6 +25,33 @@ def _opt(ctx: RunContext, kind: str, page: int):
         return None
 
 
+def agree_unsure(match):
+    """3a 一致度升档的 same（`via` 以 `agree` 起头）退回升档前的 unsure（`verdict=unsure`、`char`／`matched_id`／`via` 空）。
+    主列与备选列都处理；没有 agree 格时原样返回同一对象。第四步各读口的 `agree_as_unsure`（缺省开）用。"""
+    if match is None:
+        return match
+
+    def back(r):
+        if r.verdict == "same" and str(getattr(r, "via", None) or "").startswith("agree"):
+            return r.model_copy(update={"verdict": "unsure", "char": None, "matched_id": None, "via": None})
+        return r
+
+    def cols(cs):
+        out, changed = [], False
+        for cc in cs or []:
+            if getattr(cc, "ok", True):
+                chars = [back(r) for r in cc.chars]
+                if any(a is not b for a, b in zip(chars, cc.chars)):
+                    cc, changed = cc.model_copy(update={"chars": chars}), True
+            out.append(cc)
+        return out if changed else cs
+
+    new_cols, new_alt = cols(match.columns), cols(getattr(match, "alt_columns", None))
+    if new_cols is match.columns and new_alt is getattr(match, "alt_columns", None):
+        return match
+    return match.model_copy(update={"columns": new_cols, "alt_columns": new_alt} if new_alt is not None else {"columns": new_cols})
+
+
 def _ref_placeholder_norm(ch: str | None) -> str | None:
     """整理本「以图代字」的缅甸字母占位（U+1000–109F，史記整理本直接留着）当缺字〓看：
     不然 `ctx_guard_ref` 会把占位符当整理本字设成默认字，出单、导出露出 ခ（A24 R01 深挖，

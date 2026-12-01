@@ -806,6 +806,13 @@ _WENBEN_ROSTER = ("史記书仓 code/ k28 roster_segment 搬进 cv impl/wenben/r
 
 _ALT_COLS_1129 = ('第三步各小步加备选切法列开关 alt_columns（缺省关、关时不进参数 dump；PageCand／PageNear／PageTraits／PageFinal 加 alt_columns 空不落盘；cell_traits 把逐格量抽成内层函数 measure、主切法路径语句不变）：**合成页**对照（tests/helpers 造的 3 格一列、含备选列在而开关关的一份）{mod} 与 origin/dev 产物 JSON 逐字节相同（scripts/equiv_synth_alt_columns.py 同一批输入在 origin/dev 检出与工作区各跑 3b／3c／3d／收尾，sha256 全同）；未能在真书包上跑 `scripts/code_equiv.py check`（云端容器没有这几步的上游 char_index／字块缓存），请 CV0 评审时在有包的机器补跑一次（CV3 2026-11-29）')
 _ALT_COLS_4CD_1129 = ('4c cell_state／4d group_decision 加备选切法列开关 alt_columns（缺省关、关时不进参数 dump；PageCellState／PageGroupDecision 加 alt／alt_ran，空不落盘与 pick_cols／with_alt）：{mod} 在脉经 02 的 37 页（--pages 5,6,7,8,9,10,11,12,14,16,17,18,19,21,22,23,24,25,28,29,30,32,36,39,41,43,45,50,55,60,62,63,64,70,71,74,76，cv0.9.20 F8 包上游）上与 origin/dev 产物逐字节相同（`scripts/code_equiv.py check --step cell_state／group_decision` 两步都过；char_decide 70 个指纹模块代码没变，不用登记）（CV4 2026-11-29）')
+_ALT_ID_1201 = ("备选列读口改按 (列, alt_id) 取、缺省 a1（cv #2355 跨板块接口第二节；新增 products/alt_id.py 的 alt_by_col／alt_col，"
+                "按列覆盖 alt_columns 的字典推导（{mod}）换成它；列上没有 alt_id 字段的现产物一律当 a1，一列至多一份时取出的表与旧写法相同）："
+                "未能在真书包上跑 `scripts/code_equiv.py check`（云端容器没有这几步的上游产物）；合成页对照——scripts/equiv_synth_alt_columns.py 同一批输入"
+                "（含备选列在而开关关的一份）在 origin/dev ec7c3b6 检出与工作区各跑 3b／3c／3d／收尾，产物 JSON 的 sha256 全同；"
+                "tests/ 下 test_alt_columns_read／test_alt_columns_4cd／test_alt_cut／test_alt_inherit／test_alt_slot_guard／test_alt_cands 全绿，"
+                "新增 test_alt_id_read 钉一列两份备选取 a1、a2 不互相覆盖。请 GM2 在有包的机器补跑 code_equiv check（CV4 2026-12-01）")
+
 _SEAL_NOISE_OFF_1130 = ("4c 加书级 occluded_seal_noise_off（缺省关、关时不进参数 dump；cell_state.SEED_FIELDS 加一项、_drop_clean_cells 关时多一个恒假判断）：殿本 01 页 1,5,13,40,67,88,171,203（含大印页 p1、盖章页 p203）cell_state 与 char_decide 与 origin/dev 逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV4）")
 
 _MBJ_ENDS_1130 = ("朱楓林集列首尾字粘粗版框四个书级开关（CV2 2026-11-30，缺省全关、关时不进参数 dump）：cell_shrink 加 frame_band_dense、frame_line_tail_all"
@@ -829,6 +836,7 @@ _CV_ROOT_1130 = ("找 cv 仓根的写法统一改调 open_guji_cv.cv_root.cv_roo
                  "2026-11-30（CV4，cv_root 根修）")
 
 
+_AGREE_1201 = ("第四步 agree_as_unsure（缺省开、缺省不进参数 dump）／seed_admit.agree_admit（缺省关）＋guards_check agree 行（cv #2345，CV4）；align_ref、context_decide 补 code_deps steps.decide（由 SPLITS 合回）。上游 glyph_match 无 3a 一致度升档（via=agree）格时行为不变：""史記 30（main 包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130 当上游）24 页（1,2,3,5,8,12,20,30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180,191）align_ref／context_decide／char_decide／cell_state／group_decision 五步各与 740f5105 产物逐字节相同；殿本 28（包 cv0.10.3.dev1pg4fec33d69cc1-c38-g24-m3-a20-reffill-dev）16 页（1,2,3,5,8,12,20,30,45,60,80,100,102,130,160,190）cell_state／group_decision 逐字节相同（其余三步殿本撞语料 v38 CorpusDrift，未绕）；scripts/code_equiv.py check，2026-12-01（GM2）")
 _GROUP_DISC_1201 = ("Q4 通用组内分类器（CV3 2026-12-01，CV4 看过预告无异议）：3b 加方法 group_disc（书级 pair_clf 文件里组内两两的对各判一次、按成员平均；"
                     "缺省没有书配置用它）。near_methods 包根只多 import 一个模块、METHODS 多一个名字、parse_spec 许 {path, group, sim}（原先这种写法直接报错），"
                     "已有方法的代码一字不动；四步（glyph_near、glyph_analyzer、glyph_vis、group_decision）只在 code_deps 里 near_methods.pair_clf 后加 "
@@ -3645,6 +3653,18 @@ ENTRIES: tuple[Equiv, ...] = (
           new="7952c409abde152c1c75ca2ee9427d5f6d54d7ca96233cf089e46124889e6c38",
           old="5dc43c98d741830637465f5455ccd75896f3d568f7dcd0574eb8d1ae04b59a70",
           evidence=_ALT_COLS_4CD_1129.format(mod="products.kinds.group_decision")),
+    Equiv(module="open_guji_cv.steps.cell_traits",
+          new="087e2651c986bf6678891e72b4d760e3d8af3d276b41cccdd3597c5744f82f26",
+          old="04af4f866bc9f2e9716f25d97145e3c17e6f341138d6b0e1a8fdfb8eabd47c89",
+          evidence=_ALT_ID_1201.format(mod="steps.cell_traits")),
+    Equiv(module="open_guji_cv.steps.align_ref",
+          new="61bd37b042c357f715c27fdfc5a3ee9a86bf29f2e5f82a2f8d0292bfc52be6d6",
+          old="cebfc7230003693f081e897bcbeb3712564c9edeeecd725b116cef2acd87c77f",
+          evidence=_ALT_ID_1201.format(mod="steps.align_ref")),
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="8bc4deb2427288aee331e651f7606958dafc75c44d0b5e9fba1fdcda069fbf56",
+          old="9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f",
+          evidence=_ALT_ID_1201.format(mod="steps.cell_shrink")),
     # human_by_u 缺省关（CV4 2026-11-29，cv #2205）：只带 u 的人裁按字格身份账绑现格，书级开关
     Equiv(module='open_guji_cv.steps.seed_admit',
           new='e0afbb019f52515145338734b39b6fc82473a292bd1250528fe026f5e5c32033',
@@ -3978,6 +3998,46 @@ ENTRIES: tuple[Equiv, ...] = (
           new='c99768f0272b46e06991392ca162d269ca2495fd39443c912f93af0092903197',
           old='b86eaa3e44ca9c213ea770467fbd31257181bb2f9ab54bc7b94b47418bba0dd7',
           evidence='Kind 加 wenyi_glyph（文意缓存事件，event_level 归 ai）：decide_gate（char_decide 出口闸，--gate）在史記 30 全册 191 页（1–191，包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）上与 c7d1b227 产物逐字节相同；char_decide、cell_state、group_decision 同为 191/191（GM2 跑，2026-11-30）'),
+    Equiv(module='open_guji_cv.steps.align_ref',
+          new='cebfc7230003693f081e897bcbeb3712564c9edeeecd725b116cef2acd87c77f',
+          old='1c4789b64ad098e05dafbe3e44573e5e0599b8aa240dbb24f9932a26f7614110',
+          evidence=_AGREE_1201),
+    Equiv(module='open_guji_cv.steps.decide',
+          new='bd9f177714e3ea0984c9b7e8f972d0d91211b9ff40e5538a3f980de8b1587a51',
+          old='dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858',
+          evidence=_AGREE_1201),
+    Equiv(module='open_guji_cv.steps.context_decide',
+          new='eb228877b58f8c6338187116c3b9dce509cc84e53f28952b7edc050a4e461d8f',
+          old='442732ff599c28b52a7dca9064ce776441c2f9b4dadf867d9863d380e6a43a1a',
+          evidence=_AGREE_1201),
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='3c9bcc4191a5dba0afbd840d7204e5bfb61f590f99278025e029bbbbbc360551',
+          old='f5f960bb7ef7fb1e5e43ca3a19e61a27d554e2a2d70c55f17b24da67bebb42a2',
+          evidence=_AGREE_1201),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='bc602bb4f261aaec7b357b3a032498675363d9ae4c88200e8e15b665f7754eb0',
+          old='69c83f3988cda1cbc111576785ef1d4b3484921940f0148e62400367d7fb8beb',
+          evidence=_AGREE_1201),
+    Equiv(module='open_guji_cv.steps.seed_admit_common',
+          new='161095e25d30fa307c9769dde0dcb388afa53409d225420ad1214bff4298e0d2',
+          old='424d120d494595641583cea498b84afdb1fe37365365f3e8010f7dfd0425fe96',
+          evidence=_AGREE_1201),
+    Equiv(module='open_guji_cv.steps.seed_admit_lanes',
+          new='c16c7e29aadc18cbf02db35d432ba40e96c63bcb9a21ef8605de14d8aeae7b63',
+          old='c4155594b482b71effbe11be72330af627c1643bc1fff26dffe93817ec7ecb7c',
+          evidence=_AGREE_1201),
+    Equiv(module='open_guji_cv.steps.seed_admit_pick',
+          new='d69c81183c9a09c458d8f39682eeb1b6b2225edfe0ec2943af6fef31fa43afa1',
+          old='f658ffd0219c3aa8692fa0200b6e184f5abad6d4cc8e3613b4424bb015190598',
+          evidence=_AGREE_1201),
+    Equiv(module='open_guji_cv.steps.cell_state',
+          new='b26fc51bf3544834ce3df9fa15820c9b70bf36aff1dd87d3635b6717a1827aa2',
+          old='f6074ea9bc285b3ff7f72bdfe8d6aa5a6a0f413209493563641c256ff70d74c1',
+          evidence=_AGREE_1201),
+    Equiv(module='open_guji_cv.steps.group_decision',
+          new='f9eb8c9b2af2c4b4f93bfdb1c7d9354b3cd7c63e01cdc0562312aba7946d1af9',
+          old='983f02af61dddcf6ad07396781f61995e02ae0402b1586a7f7e5aa76ea2cf029',
+          evidence=_AGREE_1201),
     # CV3 12-01（Q4）：3b 加 group_disc 方法，见 _GROUP_DISC_1201
     Equiv(module="open_guji_cv.groups.near_methods",
           new="c367491cbcb1b916710da6d5bffc5205a0a4997bf6bf6a308426280099665d0c",
@@ -4008,6 +4068,13 @@ ENTRIES: tuple[Equiv, ...] = (
           new="ca217c49c9d0d9b2950c07fee23d10175623b38971afee1c9fc40ca649c045f4",
           old="78f5c57cc4478233c19a103b882904dbff8be2d2bf7536591fcdbc4bbdfc5af0",
           evidence="row_segment 在史記 42 cut-lattice 冻结页 12 页（2,27,34,43,54,64,94,96,99,102,116,135，含开关开时会改线的 34、43、96、102、135）上与 origin/dev 产物逐字节相同；cv #2329 加 cut_blob_settle（缺省 0＝关）"),
+    # 收尾影子键 FinalRec.fuse（统一概率打分器 fuse-score/1，参数 glyph_analyzer.fuse 缺省 None：不进参数 dump、不读打分表、不调打分器；CV3 Q8 2026-12-01）
+    Equiv(module='open_guji_cv.steps.glyph_analyzer',
+          new='269f00b24a1048aca2d6ebcc13236b531f9b6900cca7ad96fde6103dfd58356b',
+          old='534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74',
+          evidence='glyph_analyzer 在殿本 04 15 页（--pages 5,10,15,20,28,35,41,50,60,68,78,85,90,102,109）上与 origin/dev d31a8a3 产物逐字节相同（合进 #2349 的 group_disc code_dep 后重跑）；'
+                   '上游＝cv0.7.116-c25-g24-m2-rename 包（只有 glyph_match，没有 3b／3d 产物，带 near／traits 的路径由 tests/test_glyph_near_analyzer.py、'
+                   'test_glyph_near_multi_group.py、test_fuse_score.py 守）；新 code_dep clustering.fuse_score 经 SPLITS 合回；scripts/code_equiv.py check，CV3 2026-12-01'),
     # cut_gate.foreign_blob：按字块归属量的 nb_blob（影子，缺省关，关着逐字节不变）。
     Equiv(module="open_guji_cv.gates.cut_gate",
           new="77a2a8770cc4909acf5252b93b2039e7ed2c76c48848f8ddce13f05213f71670",
@@ -4017,6 +4084,21 @@ ENTRIES: tuple[Equiv, ...] = (
           new="1aacbc5db255da8001cd07a3df41f27e87cdb9c88f596bf452a5ae110fe9ee7e",
           old="1c02fc78cb85e9967139d1f68b5862e188027f9130d8ca8513e97ca4d800cf47",
           evidence="cell_shrink→cut_gate 在史記 42 cut-lattice 冻结页 8 页（2,27,43,46,94,99,116,135，含 5 个拦截档格所在页）上与 origin/dev 产物逐字节相同；加 cut_gate.foreign_blob（缺省关，CV2 2026-12-01）"),
+    # CV3 12-01（Q4）：group_disc 不再用档 1（类心搭的）的对，只用档 2–3；没有书配这个方法，产物不变按构造成立
+    Equiv(module="open_guji_cv.groups.near_methods.group_disc",
+          new="b72696ea00fd1f5cc77c4fe71cbb27e73b1f058fb184b1dab3e5fe4aff237b38",
+          old="ca03b4c97a6097a6056b828355afd1268f987db508e6e58783cdb7d3bdb57b7f",
+          evidence="group_disc（cv #2349 当天加的 3b 方法，没有任何书配置用它）改成只用档 2–3 的对：影子评测里档 1 的对很不准（殿本 天夭 33 格全错）。"
+                   "只动这个方法自己的判法，别的方法与四步的运行路径不变；没配 group_disc 的书产物逐字节不变按构造成立。"
+                   "本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变（CV3 2026-12-01）"),
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='552240ba126ba8a9ee59195fc788a2f4de42acbcdd6b56e585a7820a75bdf8fa',
+          old='886f791f194aa7f69ef5d18d0dae9264626fe50240d487efda2b03abf759bcc5',
+          evidence='row_segment 在脉经册 1 21 页（5,6,9,11,13,14,16,18,22,26,29,30,32,37,43,51,57,58,61,63,64,65，cut-bench 冻结份）、史記册 42 20 页（2,7,14,17,25,33,34,40,46,55,64,69,73,79,82,94,99,106,117,135，书层开 boundary_net）上与 origin/dev 产物逐字节相同；alt_k 整列多备选（缺省 0 关：四个参数不进 dump，新字段 None 不落盘，_alt_k 不走；cell_shrink 多一句只认 alt_id 为空或 a1 的过滤）；base＝origin/dev 7dc18ed，scripts/code_equiv.py check，2026-12-01（CV2 Q5，cv #2352）'),
+    Equiv(module='open_guji_cv.steps.cell_shrink',
+          new='5ca43392e306ec08da532259230f3ae8a0174b181ff23b4e23897eeea7b01b95',
+          old='9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f',
+          evidence='cell_shrink 在脉经册 1 12 页（5,6,9,13,14,18,22,29,32,43,57,63，带备选表备选列）、史記册 42 10 页（2,7,14,25,34,46,64,79,94,117，带 alt_cut 备选列）上与 origin/dev 产物逐字节相同；alt_k 整列多备选（缺省 0 关：四个参数不进 dump，新字段 None 不落盘，_alt_k 不走；cell_shrink 多一句只认 alt_id 为空或 a1 的过滤）；base＝origin/dev 7dc18ed，scripts/code_equiv.py check，2026-12-01（CV2 Q5，cv #2352）'),
 )
 
 
@@ -4094,6 +4176,11 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是收尾 glyph_analyzer 新加 code_dep clustering.fuse_score（统一概率打分器，glyph_analyzer.fuse 缺省 None、不调；CV3 Q8 2026-12-01）：
+    # 两块都还是这一版时合回 glyph_analyzer 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev d31a8a3 相同；之后哪块真改了照常过期
+    "open_guji_cv.steps.glyph_analyzer": ("534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74", (
+        ("open_guji_cv.steps.glyph_analyzer", "534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74"),
+        ("open_guji_cv.clustering.fuse_score", "5dc7b568ab70694052e634e8e364e17903a4a9a0e6ecd8b6ce5fde2e36e10316"))),
     # 不是拆分、是 4d 读 3b 新加了一个 code_dep（groups/flow_solver：flow_solver 解法的指纹函数，char_decide 与 group_decision 都加；
     # 缺省读 3b、3b 没有就本地现算，产物逐字节不变，见上 ENTRIES 里 flow／seed_admit／group_decision 各行与 scripts/code_equiv.py check 证据；CV4 2026-11-29）：
     # 两块都还是这一版时合回 flow 一项，指纹与 dev 6b82e8d 逐步相同；之后哪块真改了照常过期
@@ -4198,12 +4285,16 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     "open_guji_cv.steps.glyph_match": ("fe823292dd35a88d6d8394f814c215819c784bb1d6fa87f905d12d88171edb32", (
         ("open_guji_cv.steps.glyph_match", "fe823292dd35a88d6d8394f814c215819c784bb1d6fa87f905d12d88171edb32"),
         ("open_guji_cv.steps.glyph_rules", "968766dcb15536599efeb17b95608c3864f82bce0bd6f89014ec01d2407d3ae9"))),
-    # 不是拆分、是补登记漏列的 code_dep（2026-11-06，manager test_code_deps_coverage 红）：align_ref 2.8 起 import
-    # utils.han_ranges、seed_admit 1.37 起 import utils.pua_v2_codes，当时没列进 code_deps。代码早已在跑，现有产物
-    # 就是这版算的，补登记不改行为：Step 模块与新加的块都还是这一版时合回原来一项，指纹不变；之后哪块真改了照常过期。
-    "open_guji_cv.steps.align_ref": ("0daed94e68cea57b475ea01e5239cfdc2095bc5fab8a3acc3dbab09f2368995b", (
-        ("open_guji_cv.steps.align_ref", "358cef6c7b2ab6251654ec64ed6d8a465c2ecc9060c8427a8957535b3025395d"),
-        ("open_guji_cv.utils.han_ranges", "2feaa83bebcaffcb71ccdba148cc77183f402f45fbf1b116da4cddaff77aef8e"))),
+    # （原有一条 align_ref＋utils.han_ranges 合回 0daed9… 的登记（2026-11-06，补登记 han_ranges）：align_ref 之后早已改过、不再生效，
+    #  键与下面 2026-12-01 那条同名，dict 只能留一条，2026-12-01 GM2 换掉；han_ranges 现照常单列一项。）
+    # 不是拆分、是补 code_dep（cv #2345，2026-12-01）：align_ref、context_decide 起 import steps.decide（agree_unsure），
+    # 补进 code_deps。Step 模块与 steps.decide 都还是这一版（经 ENTRIES 换算后）时合回 Step 模块一项，指纹与 740f5105 相同；之后哪块真改了照常过期
+    "open_guji_cv.steps.align_ref": ("1c4789b64ad098e05dafbe3e44573e5e0599b8aa240dbb24f9932a26f7614110", (
+        ("open_guji_cv.steps.align_ref", "1c4789b64ad098e05dafbe3e44573e5e0599b8aa240dbb24f9932a26f7614110"),
+        ("open_guji_cv.steps.decide", "dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858"))),
+    "open_guji_cv.steps.context_decide": ("442732ff599c28b52a7dca9064ce776441c2f9b4dadf867d9863d380e6a43a1a", (
+        ("open_guji_cv.steps.context_decide", "442732ff599c28b52a7dca9064ce776441c2f9b4dadf867d9863d380e6a43a1a"),
+        ("open_guji_cv.steps.decide", "dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858"))),
     # （seed_admit 原有一条 seed_admit＋utils.pua_v2_codes 合回 af7627… 的登记：seed_admit 之后早已改过、不再生效，
     #  键与上面 2026-11-23 那条同名，dict 只能留一条，2026-11-23 CV4 删去。）
     # 不是拆分、是 row_segment 新加了一个 code_dep（字间界线判官 impl.keben.boundary_net，`boundary_net` 参数缺省空、不调；
@@ -4258,6 +4349,26 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
 # tests/test_seg_move.py 的「几块要列全」守卫对这里登记的组合放行。只在这一步生来就没有旧模块、
 # 用不着合回旧哈希时登记（多列一块会白让各书过期）；要合回的照常把几块都列进 code_deps。
 SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
+    ("align_ref", "open_guji_cv.steps.seed_admit"):
+        "只为第四步公共读口 agree_unsure import steps.decide（cv #2345，2026-12-01）；本步不用 seed_admit 那组拆分的其余块，steps.decide 由本步自己的 SPLITS 项（Step 模块＋steps.decide）合回，无可合回 seed_admit（GM2）",
+    ("context_decide", "open_guji_cv.steps.seed_admit"):
+        "只为第四步公共读口 agree_unsure import steps.decide（cv #2345，2026-12-01）；本步不用 seed_admit 那组拆分的其余块，steps.decide 由本步自己的 SPLITS 项（Step 模块＋steps.decide）合回，无可合回 seed_admit（GM2）",
+    ("context_decide", "open_guji_cv.steps.align_ref"):
+        "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
+    ("char_decide", "open_guji_cv.steps.align_ref"):
+        "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
+    ("cell_state", "open_guji_cv.steps.align_ref"):
+        "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
+    ("group_decision", "open_guji_cv.steps.align_ref"):
+        "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
+    ("align_ref", "open_guji_cv.steps.context_decide"):
+        "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
+    ("char_decide", "open_guji_cv.steps.context_decide"):
+        "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
+    ("cell_state", "open_guji_cv.steps.context_decide"):
+        "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
+    ("group_decision", "open_guji_cv.steps.context_decide"):
+        "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
     ("cut_gate", "guji_book.quantangwen.jiazhu_split"):
         "cut_gate（11-27 起）只调 impl.keben.jiazhu_split.column_frac 量夹注列比例，不读人定切分 seg_overrides；"
         "全唐文 k8 起书仓已不 fork jiazhu_split，cut_gate 指纹从没含过旧的书仓 jiazhu_split，无可合回（2026-11-28，CV2）",
