@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（只改数据清单，不改代码；输出可能变，不让产物过期；CV3 12-01，MJ 定、CV4 同意）：`config/dicts/simplified_refs.txt` 加 数、蛰、盖、禄。脉经 2:9:1:5b 底本是「數」，重切后库匹配分 0.9526→0.9465，从 `match_replace`（`replace_form: lib` 取库形）掉到 `match_margin`，这条通道进库字取整理本字，把整理本混入的简体「数」放成了码位。`ref_admit_char` 只在整理本参校字落在清单里、且 3a 库首位恰是它的语义正字时取库字（数→數、蛰→蟄、禄→祿、盖→葢，按 `variants` 映射表）。**指纹：无变化**（清单文件不进任何步的指纹，#486 起如此），各书产物不会因此判过期；只有之后重落 `seed_admit` 的册、且有整理本简体字走 `match_replace`／`match_ref_weak`／`match_margin` 三通道放行的格才会变，史記 20／30／42、全唐文 014／020／053 的包里没有这样的格，脉经第 2 册约 6 格。蛇不进清单（蛇是正字，虵才是异体）；遠逺、涉渉、昂昻、陷䧟 等整理本异体写法不动，等 MJ 看图。发版说明：脉经重落 seed_admit 后这 6 格码位改为库形。
 - PATCH（**改 `config/variants/variants.json`：所有开 `lib_gate` 的书从 align_ref 起判过期，`char_decide` 随 `variant_graph_fingerprint` 过期；开着 `glyph_match.open_set` 的册 glyph_match 也随 `variant_graph_fingerprint` 过期**；已出 v0.1 的册只标过期、不重跑；Sheldon 12-01 22:39Z 同意，CV0 转，CV3 Q2）：异体表补一条手工边 卜↔⺊（`local:keben`，`local_edges.json` 同步）——⺊ 是 卜 的部首形，3a 库外反证把它当库外首位（全唐文 061:136:3:14、004 两格 卜，lead 0.020–0.022）。`VARIANT_GRAPH_BASELINE` 不改，`tests/test_align_ref_variant_graph_fp.py` 现值改 36b39c77552e4a93。
 
 ## [0.10.15] - 2026-12-01
