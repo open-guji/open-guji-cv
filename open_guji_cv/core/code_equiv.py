@@ -4211,6 +4211,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new="66ff30dcb75b1fe9d63f971db38410fb6a42cbc8d23e68e417ec3e71e9c34386",
           old="9211d1014bb30f3c1a1f3eeba2ba6b3bc66b1cff834ca932b19091de991218ab",
           evidence="加列类型兜底 column_geometry.col_kind_guess／col_kind_route 与 cut_gate 旗 nonbody_cut（缺省关，关着两键不进参数 dump、col_kind／col_kind_src 不落盘）：汉书 01 前 110 页（卷首、目录职名页、正文）cell_shrink→cut_gate 与 origin/dev 8e7a102 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，CV2 2026-12-01（Q12）"),
+    # 逐线候选 lattice（CV2 Q5 续，跨板块接口第二节）：影子键，缺省关，关着逐字节不变。seg/lattice.py 不进 code_deps（靠 lattice_rev）。
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='1794f0ea17303cd59defa8b65d6dc935420a02f8f69c28a9615718fe73a8709d',
+          old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
+          evidence='加 row_segment 逐线候选开关 lattice（ColumnCells 上的影子键，缺省关，关着参数不进 dump、键不落盘）：row_segment 在史記 42 册 cut-lattice 26 页'
+                   '（--pages 2,3,14,27,34,38,43,46,54,64,66,69,70,81,82,94,96,98,99,102,106,114,116,117,120,135；bench 冻结的第一步产物，书仓真实配置含 boundary_net）'
+                   '与脉经 1 册 25 页（--pages 9,11,13,14,16,18,28,29,30,31,32,37,38,39,40,44,45,47,51,52,55,57,58,64,65；含雙行小注、col_slots 表）上'
+                   '与 0dde3df 产物逐字节相同（CV2 2026-12-01；0dde3df→dev 4efee2b 之间 row_segment 及其依赖未变）'),
     # 未知 guard 值失败就关（cv #2377，CV4）：已知 guard 值产物逐字节不变。GM2 2026-12-01 代跑 code_equiv check。
     Equiv(module='open_guji_cv.steps.seed_admit',
           new='c399bd916b7e337bf9699eaf9e23e985525ce5557267440e14d2c355907a5d24',
