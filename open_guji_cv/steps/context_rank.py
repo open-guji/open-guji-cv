@@ -33,7 +33,6 @@ from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.decide import ColumnCtx, CtxRec, PageCtx
 from ..utils.jiazhu_order import sort_by_reading
-from .decide import ref_view
 
 
 class ContextRankParams(BaseModel):
@@ -86,6 +85,22 @@ def pool_of(match_rec, final_rec) -> list[tuple[str, float]]:
     return list(out.items())
 
 
+def _ref_chars(ref) -> dict[str, str]:
+    """`align_ref` → {字位: 整理本字}：文本对位（只认锚定了的页）优先，其次坐标对位；没有产物 → 空表。
+    不 import `steps.decide`（不进 code_deps），只读这两处字段。"""
+    out: dict[str, str] = {}
+    if ref is None:
+        return out
+    for c in (ref.coord or []):
+        if c.ref_char:
+            out[c.id] = c.ref_char
+    if ref.anchored:
+        for c in ref.chars:
+            if c.align_char:
+                out[c.id] = c.align_char
+    return out
+
+
 def best_char(match_rec, dec_rec) -> str:
     """邻格的字：context_decide 定字 → 它的第一候选 → 3a 定字／第一候选 → □。"""
     if dec_rec is not None:
@@ -128,6 +143,7 @@ class ContextRankStep(Step):
     spec = StepSpec(
         id="context_rank", title="4b 按上下文排序（候选）", version="0.1", unit="cell",
         consumes=("glyph_match",), optional_consumes=("glyph_analyzer", "context_decision", "align_ref"),
+        optional_consumes_when=(("align_ref", "ref_guard"),),      # 只在开 ref_guard 时读、进指纹；关着与加开关前逐位相同
         produces=("context_rank",),
         params=ContextRankParams,
         needs=("model",),
@@ -143,7 +159,7 @@ class ContextRankStep(Step):
         fin_by = fin.by_id() if fin is not None else {}
         dec_by = ({r.id: r for c in dec.columns for r in c.chars} if dec is not None else {})
         lm = ctx_fill.shared()
-        refs = ref_view(_opt(ctx, "align_ref", page)) if p.ref_guard else {}
+        refs = _ref_chars(_opt(ctx, "align_ref", page)) if p.ref_guard else {}
 
         seq = page_seq(match, dec_by)
         text = [t for _, _, t in seq]
@@ -164,7 +180,7 @@ class ContextRankStep(Step):
                         rec.why = "no_mask"
                     else:
                         rec.ran = True
-                        ref = (refs.get(r.id) or {}).get("ref")
+                        ref = refs.get(r.id)
                         img_top = max(pool, key=lambda x: x[1])[0]
                         if p.ref_guard and ref and ref == img_top:
                             rec.ranked = rank_cell(pool, sem, 0.0, p.topk)      # 参校本与图像首位一致：纯图像序，不让填空翻

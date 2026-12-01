@@ -130,3 +130,12 @@ def test_ref_guard_keeps_image_order_when_ref_equals_image_top(monkeypatch):
 def test_ref_guard_off_is_not_in_dump():
     assert "ref_guard" not in cr.ContextRankParams(enabled=True).model_dump()
     assert cr.ContextRankParams(enabled=True, ref_guard=True).model_dump()["ref_guard"] is True
+
+
+def test_ref_guard_align_ref_only_counts_when_on():
+    from open_guji_cv.core.spec import live_optional_consumes
+    spec = cr.ContextRankStep.spec
+    off = live_optional_consumes(spec, cr.ContextRankParams(enabled=True))
+    on = live_optional_consumes(spec, cr.ContextRankParams(enabled=True, ref_guard=True))
+    assert "align_ref" not in off and "align_ref" in on
+    assert set(off) == {"glyph_analyzer", "context_decision"}          # 关着与加开关前一致，已启用 context_rank 的册指纹不动
