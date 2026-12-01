@@ -297,9 +297,12 @@ class GlyphMatchParams(BaseModel):
     open_set: dict | bool | None = None
     """库外反证（2026-12-01，CV3 Q2，`steps.glyph_openset`）。None（缺省）＝不走，不进参数 dump，逐字节不变。要 r5 权重与全字表向量包（同 3c）。
     `true` 或 `{lead: 0.03, enforce: false}`：判 same 的格落证据 `MatchRec.open_set`（库外首位字比被认成的字在 r5 全字表上高多少）；
-    `enforce: true` 时 `lead` 超阈的 same 降 unsure（`guard` 暂复用 never_match，`open_set.demoted` 区分）。"""
+    `enforce: true` 时 `lead` 超阈的 same 降 unsure（`guard="open_set"`）；被认成的字的异体（`variants.are_variants`）不当库外反证。"""
     open_set_sha: str = ""
     """`open_set` 开着时自动填（`glyph_openset.openset_fingerprint`：模块代码哈希＋r5 与向量包版本）。硬参数。"""
+
+    variant_graph_fingerprint: str = ""
+    """`open_set` 开着时自动填（`config/variants/variants.json` 的语料指纹，算法同 `SeedAdmitParams`）；关着不进 dump。硬参数。"""
 
     borrow_fingerprint: str = ""
     """被借字形库的名字（`borrow_fingerprint()`，留空自动填）。硬参数：借的库换了，这一步判过期。
@@ -375,6 +378,7 @@ class GlyphMatchParams(BaseModel):
             if not d.get("open_set"):
                 d.pop("open_set", None)
                 d.pop("open_set_sha", None)
+                d.pop("variant_graph_fingerprint", None)
             if not d.get("batch_knn"):
                 d.pop("batch_knn", None)
             if d.get("font_tier") in (None, False):
@@ -407,6 +411,9 @@ class GlyphMatchParams(BaseModel):
         if self.open_set and not self.open_set_sha:
             from .glyph_openset import openset_fingerprint
             object.__setattr__(self, "open_set_sha", openset_fingerprint(self.open_set))
+        if self.open_set and not self.variant_graph_fingerprint:
+            from .glyph_openset import variant_graph_fingerprint
+            object.__setattr__(self, "variant_graph_fingerprint", variant_graph_fingerprint())
         if self.agree and not self.agree_sha:
             from .glyph_agree import agree_fingerprint
             object.__setattr__(self, "agree_sha", agree_fingerprint(self.agree))
