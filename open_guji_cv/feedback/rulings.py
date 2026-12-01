@@ -505,14 +505,19 @@ class RulingStore:
         return payload
 
     def put(self, group: str, prompt_ver: str, left: str, right: str, *, char, conf, why: str, model: str,
-            cell: str | None = None, tok: dict | None = None, pending_reason: str | None = None, u: int | None = None) -> dict:
-        """写一条裁定。`u`（字格永久编号，manager 有身份账时给）有值才写进 payload；None 时 payload 与加这个参数前逐字节同。"""
+            cell: str | None = None, tok: dict | None = None, pending_reason: str | None = None, u: int | None = None,
+            ctx_src: str | None = None) -> dict:
+        """写一条裁定。`u`（字格永久编号，manager 有身份账时给）有值才写进 payload；None 时 payload 与加这个参数前逐字节同。
+        `ctx_src`：窗口取字口径，按新口径（产物 `evidence.vis_ctx_stable` 的 left/right）写键时给 `ref_or_3a`，记进 `ctx.src`；
+        不给＝旧口径（`evidence.vis_ctx`），payload 逐字节同。"""
         left, right = (left or "")[-WIDTH:], (right or "")[:WIDTH]
         other = char == OTHER                      # “组内字都不是”：char 留空、other=True（字形字段只收单字）
         payload = {"source": SOURCE, "group": group, "char": None if other else char, "other": other, "conf": conf, "why": (why or "")[:60],
                    "model": model, "prompt_ver": prompt_ver, "cell": cell, "tok": tok or {},
                    "ctx": {"left": left, "right": right, "hash": ctx_hash(left, right)},
                    "pending_reason": pending_reason or "unknown"}   # 问的时候这格的待审原因（doc/design/待审原因PendingReason.md），不知道记 unknown
+        if ctx_src:
+            payload["ctx"]["src"] = ctx_src
         if u is not None:
             payload["u"] = int(u)
         self._load()[(group, payload["ctx"]["hash"], prompt_ver)] = payload
