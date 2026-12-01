@@ -4314,6 +4314,12 @@ ENTRIES: tuple[Equiv, ...] = (
           new='08f1692da431934af2b54e8821b7df8ff4f35e91403f7cc18d44014ec85d4d20',
           old='12f44902e824d7982974b7e412353d806962edc66d1a0c43c0027678c4329040',
           evidence=_ALT_PICK_1201.format(mod='gates.decide_gate')),
+    # column_geometry 加页级 period 记账 period_hold（缺省空＝关，不进 dump；CV2 Q8 线位敏感 12-01）
+    Equiv(module='open_guji_cv.steps.column_geometry',
+          new='15d1b3622a82d12fcf8239544f4424d75280766047e1b1b1275f69b635aa2f33',
+          old='de718735a257853f416228480a6cc7174d2d1f6b39a977ea6d48233a6a3f5fad',
+          evidence='column_geometry 在史記 42 8 页（--pages 3,14,34,59,69,82,96,99）上与 origin/dev 产物逐字节相同；'
+                   'period_hold 缺省空时不读、不进参数 dump（tests/test_column_geometry_period_hold.py）'),
 )
 
 

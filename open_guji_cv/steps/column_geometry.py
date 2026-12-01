@@ -134,6 +134,16 @@ class ColumnGeometryParams(BaseModel):
     #: 不参与页级周期与列宽中位，`row_segment` 不切（ok=False），对位、定字跳过。版心并进正文列的（汉书 01:61:1），这一列里
     #: 的正文字也一并不切，等第一步把列线修对。缺省关。
     col_kind_route: bool = False
+    #: **页级 period 记账**（2026-12-01，CV2 Q8 线位敏感）：`{页: period}`，一般由 `scripts/period_hold.py` 从这册上一遍的
+    #: `column_geometry` 产物出。本页自相关估值与记账值相差不超过 `period_hold_tol` 时沿用记账值（估值不同才打旗
+    #: `period_hold`）；超过了说明这页真变了（换图源、版框认到别处），用估值并打旗 `period_hold_off`。记账值照样过
+    #: `period_prior_tol`；点名 `period_prior_pages` 的页、估不出来的页照旧。
+    #: 起因：页级 period 是逐列自相关取中位，写本上逐列估值散在 81–150px，第一步的竖线挪 1px、版框缩 2px，中位就跳
+    #: （史記 42 册 p82 117→111.5→124、p34 118.5→116.5），而 period 一变，2d 的 DP、等距格网、格高不匀计数跟着变，
+    #: 约六成列的切线挪动超过 5px。period 没有「更准」的取法可换（换成真格高 120 列全对 279→259／310），所以不改估法，
+    #: 只让它在重跑时不跟着上游的小改动跳。缺省空＝关，空时不进参数 dump，产物逐字节不变；记账值等于估值的页产物也逐字节不变。
+    period_hold: dict[int, float] = {}
+    period_hold_tol: float = 0.08
 
 
     @model_serializer(mode="wrap")
@@ -150,6 +160,9 @@ class ColumnGeometryParams(BaseModel):
             if not self.col_kind_guess:
                 d.pop("col_kind_guess", None)
                 d.pop("col_kind_route", None)
+            if not self.period_hold:
+                d.pop("period_hold", None)
+                d.pop("period_hold_tol", None)
         return d
 
 
@@ -315,6 +328,15 @@ class ColumnGeometryStep(Step):
                 try:
                     period = period_est = round(float(estimate_shared_period(
                         projs, borders, dst_ws, period_prior=ctx.book.period_prior)), 2)
+                    # 页级 period 记账（`period_hold`）：估值离记账值不远就沿用记账值，上游线位的小改动不再带着 period 跳
+                    hold = p.period_hold.get(page) if p.period_hold else None
+                    if hold and abs(period / float(hold) - 1) <= p.period_hold_tol:
+                        if period != float(hold):
+                            page_flags.append(f"period_hold：页级周期估值 {period:g}px，沿用记账值 {float(hold):g}px")
+                        period = period_est = float(hold)
+                    elif hold:
+                        page_flags.append(f"period_hold_off：页级周期估值 {period:g}px 偏离记账值 {float(hold):g}px 超过 "
+                                          f"{p.period_hold_tol:.0%}，没沿用")
                     prior = ctx.book.period_prior
                     if p.period_prior_tol and prior and abs(period / prior - 1) > p.period_prior_tol:
                         period = float(prior)
