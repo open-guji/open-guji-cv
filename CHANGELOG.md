@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- 说明（只改文档；CV4 12-01，CV0 定）：`doc/参考/跨板块接口.md` 第二节记一条前置——第四步真换列（`seed_admit.alt_pick_swap`）的前提是 4c／4d 能按 `alt_id` 出备选；做完之前 `alt_pick_k`／`align_ref.alt_more` 各书不开，也不排 `alt_trigger=all` 加页的影子。
 - 不涉产物（只改评测结果的 env，不动 Step、不改指标；CV3 12-01，CV0 派）：用字形库的读字 bench（`read-3a-e2e`、`read-3a-openset`、`read-3a-nearform`、`read-3a-sim`、`lib-selfcheck`）在结果 `env.glyph_lib` 记所用字形库 `{pin, sha, file, src[, by_vol]}`（库号 g<N>、库文件 sha256 前 16 位）；库号优先读 manager 在 `res["glyph_lib"]` 传的（manager #1514），没传退回按 `env.glyph_pin` 找。核基线注记用（史記基线曾错注成 g28）。
 
 - PATCH（只改评测框架，不动 Step；CV0 12-01）：要书配置的 bench 从冻结包起跑时，框架比冻结包索引里上游各步的 `params_hash` 与这本书现行书层配置（`ctx.real_params`）算出的指纹，不符的册与步记进结果 `env.frozen_config_drift`（汉书书层关 `vline_track` 后 after-layout 冻结包仍是开着的版面，cut-2d 0.9478 不是现状）。只记不判 failed，护栏总表归「书层换钉·需重冻」。
