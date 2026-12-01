@@ -680,3 +680,24 @@ def test_outer_scale_default_on_enters_fingerprint():
     assert P(outer_scale=False).model_dump()["outer_scale"] is False
     assert params_hash(P()) != params_hash(P(outer_scale=False))
     assert P(**P(outer_scale=False).model_dump()).outer_scale is False
+
+
+def test_vline_override_robust_slope_skips_outlier_slope_and_default_unchanged():
+    """`vline_override_robust_slope`（CV1 12-01）：借斜率只在不离群的探测线里挑；缺省关＝旧行为（借最近线，哪怕它斜率离群）；缺省关不进 dump。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.seg.frame_types import HLine, VLine
+    from open_guji_cv.steps.border_detect import BorderDetectParams, _apply_vline_override
+
+    def mk():
+        v = [VLine(x_at_top=100.0, slope=0.001), VLine(x_at_top=450.0, slope=0.0012), VLine(x_at_top=800.0, slope=0.001),
+             VLine(x_at_top=1150.0 - 0.0157 * 500, slope=0.0157)]      # 最左一条误探线：斜率离群
+        return NS(top=HLine(0.0, 0.0, "top"), bottom=HLine(1000.0, 0.0, "bottom"), height=1000, verticals=v,
+                  verticals_straight=list(v), vline_segments=1, vline_filled=[False] * 4)
+    a, b = mk(), mk()
+    _apply_vline_override(a, [100, 450, 800, 1250])
+    _apply_vline_override(b, [100, 450, 800, 1250], robust_slope=True)
+    assert abs(a.verticals[3].slope - 0.0157) < 1e-9          # 旧行为：借最近线（离群斜率）
+    assert abs(b.verticals[3].slope - 0.001) < 1e-9           # 开了：借不离群线的斜率
+    assert "vline_override_robust_slope" not in BorderDetectParams().model_dump()
+    assert BorderDetectParams(vline_override_robust_slope=True).model_dump()["vline_override_robust_slope"] is True
