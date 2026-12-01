@@ -472,8 +472,7 @@ class BorderDetectParams(BaseModel):
     开了列距 >220px 的页按 列距/220 放大这些量，列距 ≤220 的页（殿本、脈經、史記正文）逐字节不变。
     layout-gold 79 页：框型判对 287→289，殿本、史記 0 页变。
     2026-11-30 起缺省开（用户定新缺省标准；脈經书层关：列距 >220px 才起作用，脈經两张非正文空白页会多判右侧双框）：
-    没写键、写 false 的书不进参数 dump（同 seal_detect.unified #2284：殿本等列距 ≤220 的书逐字节不变，指纹不变不过期）；
-    册／书配置显式写 true 的书进指纹。写 false 的只在算指纹时去键，普通 dump 留着，重建参数才不落回缺省开。"""
+    缺省开且进参数 dump（12-01 CV0 改口径）：没写键的书从 border_detect 起判过期；升钉写旧值 false 的书（脈經）指纹与没写键的不同。"""
 
     crop_fix: bool = False
     """页图裁偏的列线修正（Q12，2026-12-01；`impl/keben/crop_fix.py`）：①假竖线劈列（外列被裁在页图外、凑数的线落在字身上）→
@@ -550,9 +549,6 @@ class BorderDetectParams(BaseModel):
             d.pop("bottom_lock_reslope", None)
         if isinstance(d, dict) and not self.top_edge_reslope:
             d.pop("top_edge_reslope", None)
-        if isinstance(d, dict) and ("outer_scale" not in self.model_fields_set or not self.outer_scale):
-            if self.outer_scale or (info.context or {}).get("hash"):
-                d.pop("outer_scale", None)
         if isinstance(d, dict) and not self.expected_cols_pages:
             d.pop("expected_cols_pages", None)
         if isinstance(d, dict) and not self.crop_fix:
