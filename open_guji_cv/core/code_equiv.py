@@ -4480,6 +4480,12 @@ ENTRIES: tuple[Equiv, ...] = (
           old="9794e239b6caa096457f2e26b82f385640c23b558fe09fce0c333f86a80e08da",
           evidence="新书级开关 vline_override_robust_slope：缺省 False，关时 _apply_vline_override 的 robust_slope 不传、_ok=old，与旧式逐行相同（单测：关时借最近线、离群斜率照借；不进参数 dump）；"
                    "只多一个参数与一个关着的分支，检测代码不动；CV1 2026-12-01"),
+    # CV1 12-01：border_detect.top_snap_bar（缺省关、关时不进 dump；detect_borders 只在开关开且 frame_layers.top==1 时才多搜一次）
+    Equiv(module="open_guji_cv.steps.border_detect",
+          new="1958218d5a6b4785b3c168f7be40b27507284146fb8c9de7d3cd2410f7cbbbdc",
+          old="1ca9e10b9fd76a3f0257fe20713925fbd8b384506f0b4ccca41032ca37dde846",
+          evidence="新书级开关 top_snap_bar：缺省 False，关时 detect_borders 不进 snap_top_to_bar 分支（`top_snap_bar and frame_layers.top==1` 为假），top_old 与旧式同一对象；"
+                   "不进参数 dump，关时 params_hash 与加字段前相同；脈經册 2 全 78 页关臂 top 与 dev 同（本地对拍）；CV1 2026-12-01"),
 )
 
 

@@ -701,3 +701,18 @@ def test_vline_override_robust_slope_skips_outlier_slope_and_default_unchanged()
     assert abs(b.verticals[3].slope - 0.001) < 1e-9           # 开了：借不离群线的斜率
     assert "vline_override_robust_slope" not in BorderDetectParams().model_dump()
     assert BorderDetectParams(vline_override_robust_slope=True).model_dump()["vline_override_robust_slope"] is True
+
+
+def test_snap_top_to_bar_moves_line_onto_thick_bar_and_keeps_barless_page():
+    """单线版式上框线落在字顶、上方有真框条 → 贴到条上；上方没有条 → 原样（top_snap_bar，CV1 12-01）。"""
+    import numpy as np
+    from open_guji_cv.impl.keben.border import snap_top_to_bar
+    from open_guji_cv.seg.lines import LineMatch
+    h, w = 800, 1200
+    mask = np.zeros((h, w))
+    mask[300:312, 100:1100] = 1.0           # 字顶横墨带（当前的 top）
+    prim = LineMatch(position=305.0, slope=0.0, score=30.0, width=12.0, proj=1000.0)
+    assert snap_top_to_bar(mask, prim) is prim      # 上方没有条
+    mask[150:172, :] = 1.0                           # 真框条
+    out = snap_top_to_bar(mask, prim)
+    assert out is not prim and 148 <= out.position <= 174

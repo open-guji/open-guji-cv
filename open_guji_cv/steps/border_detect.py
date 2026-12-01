@@ -488,6 +488,8 @@ class BorderDetectParams(BaseModel):
     """按页列数（2026-11-12，殿本 vol01 p100：图上 10 列、版框只探出 9 列，参校本质检）：`{页: 本页列数}`，覆盖册级 `expected_cols`。
     职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
     column_gate 三处都要写同一张表。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
+    top_snap_bar: bool = False
+    """单线版式（册 `frame_layers.top: 1`）的上框线若落在字顶、真框条在上方 50–80px，贴到条的内沿（CV1 12-01，脈經册 2 的 16 页被判 double、列顶被截；`snap_top_to_bar`）。缺省关、关时不进参数 dump。"""
     vline_override_robust_slope: bool = False
     """`vline_overrides` 借斜率时只在斜率不离群（离中位 ≤0.005）的探测线里挑最近的（CV1 12-01，全唐文 043:47：版心侧误探线斜率 0.0157，人核线借它整条歪 35px）。缺省关、关时不进参数 dump，产物逐字节不变。"""
     vline_overrides: dict[int, list[float]] = {}
@@ -535,6 +537,8 @@ class BorderDetectParams(BaseModel):
     def _drop_off_merge(self, handler, info):
         """缺省关的开关关着时不进 dump：没开的书 `params_hash` 与加这个字段之前逐位相同。"""
         d = handler(self)
+        if isinstance(d, dict) and not self.top_snap_bar:
+            d.pop("top_snap_bar", None)
         if isinstance(d, dict) and not self.vline_override_robust_slope:
             d.pop("vline_override_robust_slope", None)
         if isinstance(d, dict) and not self.column_grid_pages:
@@ -679,6 +683,7 @@ class BorderDetectStep(Step):
                                   **({"head_raise_notch": True} if p.head_raise_notch else {}),
                                   **({"head_raise_fit": True} if p.head_raise_fit else {}),
                                   **({"outer_scale": True} if p.outer_scale else {}),
+                                  **({"top_snap_bar": True} if p.top_snap_bar else {}),
                                   **({"head_raise_pretrack": True} if p.head_raise_pretrack and p.vline_track else {}),
                                   **hint_kw, **lattice_kw, **bend_kw)
 
