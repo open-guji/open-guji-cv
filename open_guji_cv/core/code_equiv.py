@@ -3658,6 +3658,14 @@ ENTRIES: tuple[Equiv, ...] = (
                    "开着只改 source=frame 的大印框：汉书 hs06:2／hs02:2／hs01:38 对人核框 IoU 0.80–0.83→0.97–0.98，殿本 8 页框变（IoU 0.89–1.0→0.89–0.97，多数略降，"
                    "殿本约定是版框正方形，书层须写 stain_fit: false），全唐文 3 页、脈經 4 页的 frame 大印是金标外的误报框（开关不改有无，只改大小）。"
                    "注意：缺省开后没写键的书在重跑时 frame 大印框会变小，但指纹不变（旧产物不判过期）；直接比 detect_seals 输出，未走 scripts/code_equiv.py check，整册补跑见 PR；CV1 2026-11-30"),
+    # CV1 11-30：border_detect.outer_scale 转缺省开（用户 11-30 新缺省标准）；没写键／写 false 的书指纹不变
+    Equiv(module="open_guji_cv.steps.border_detect",
+          new="db843bedcd091e54eca8a5554ae6a3de17c8fca218235d4a9c7bfa183926e912",
+          old="3cf6a8048f6a14de29d325264b783df7182c5f68eee2fbcf1d3279132b949c4b",
+          evidence="border_detect.outer_scale 缺省关→开：只改字段缺省与序列化（没写键、写 false 的书不进指纹；显式 true 照旧进），检测代码不动；"
+                   "outer_scale=false 与旧版逐字节同（单测：列距 ≤220 的页开不开结果全同）。缺省开后只有列距 >220px 的页（全唐文大图）外框探测量变（layout-gold 79 页：框型判对 287→289、殿本／史記 0 页变）；"
+                   "任务库 ab（border_detect→row_segment 整册，对比 main）殿本01、史記05、脈經1、朱楓林集1、北行1、全唐文005 列／格／状态／几何变了的列均 0。"
+                   "直接比 border_detect 产物 json 未做（本会话无 R2 直读）；CV1 2026-11-30"),
     Equiv(module="open_guji_cv.steps.cell_shrink",
           new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
           old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
@@ -3692,7 +3700,7 @@ ENTRIES: tuple[Equiv, ...] = (
           old="7e31f48f4541b14df3cd3fe5123f1204b69e70a13765b493c54f48f4852c83a5",
           evidence=_WENBEN_ROSTER),
     Equiv(module="open_guji_cv.steps.border_detect",
-          new="1d254bde227eaa927582e4af3929aad5a27ac35743dbbc6ececcccc5a03d7b46",
+          new="3cf6a8048f6a14de29d325264b783df7182c5f68eee2fbcf1d3279132b949c4b",
           old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
           evidence="border_detect 在 史記 05 的 5 页（--pages 3,8,58,10,14）上与 origin/dev 产物逐字节相同；frame_declared 缺省不写（CV1 2026-11-29）"),
     Equiv(module="open_guji_cv.steps.cell_traits",
