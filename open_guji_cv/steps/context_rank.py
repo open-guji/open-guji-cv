@@ -26,13 +26,14 @@
 """
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..clustering import ctx_fill
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.decide import ColumnCtx, CtxRec, PageCtx
 from ..utils.jiazhu_order import sort_by_reading
+from .decide import ref_view
 
 
 class ContextRankParams(BaseModel):
@@ -42,8 +43,19 @@ class ContextRankParams(BaseModel):
     """融合权重：融合分＝图像分＋w·填空语义分。"""
     topk: int = 10
     """每格留几个候选。"""
+    ref_guard: bool = False
+    """参校本字＝图像首位时不让填空改首位（缺省关，按书开；CV4 11-30）：这一格照样记 `ranked`，但按纯图像分排（w=0），`why=ref_agrees`。
+    起因：decide-rank 对照层伤害 18/600 全是「金标＝参校本字＝3a 首位＝图像首位」被填空 logp 翻掉；离线重放伤害 18→0，救回率不变。
+    依赖 `align_ref`（可选上游）；缺产物、没有参校字的格不受影响。只在参校本可靠的书开。"""
     model: str = ""
     """填空模型与权重版本，**自动填**（`ctx_fill.model_version`），进参数指纹。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_ref_guard_off(self, handler, _info):
+        d = handler(self)          # 没开时不进 dump／指纹：已启用 context_rank 的册参数指纹不变
+        if isinstance(d, dict) and not d.get("ref_guard"):
+            d.pop("ref_guard", None)
+        return d
 
     def model_post_init(self, _ctx) -> None:
         if self.enabled and not self.model:
@@ -115,7 +127,7 @@ def rank_cell(pool: list[tuple[str, float]], sem: dict[str, float] | None, w: fl
 class ContextRankStep(Step):
     spec = StepSpec(
         id="context_rank", title="4b 按上下文排序（候选）", version="0.1", unit="cell",
-        consumes=("glyph_match",), optional_consumes=("glyph_analyzer", "context_decision"),
+        consumes=("glyph_match",), optional_consumes=("glyph_analyzer", "context_decision", "align_ref"),
         produces=("context_rank",),
         params=ContextRankParams,
         needs=("model",),
@@ -131,6 +143,7 @@ class ContextRankStep(Step):
         fin_by = fin.by_id() if fin is not None else {}
         dec_by = ({r.id: r for c in dec.columns for r in c.chars} if dec is not None else {})
         lm = ctx_fill.shared()
+        refs = ref_view(_opt(ctx, "align_ref", page)) if p.ref_guard else {}
 
         seq = page_seq(match, dec_by)
         text = [t for _, _, t in seq]
@@ -151,7 +164,13 @@ class ContextRankStep(Step):
                         rec.why = "no_mask"
                     else:
                         rec.ran = True
-                        rec.ranked = rank_cell(pool, sem, p.w, p.topk)
+                        ref = (refs.get(r.id) or {}).get("ref")
+                        img_top = max(pool, key=lambda x: x[1])[0]
+                        if p.ref_guard and ref and ref == img_top:
+                            rec.ranked = rank_cell(pool, sem, 0.0, p.topk)      # 参校本与图像首位一致：纯图像序，不让填空翻
+                            rec.why = "ref_agrees"
+                        else:
+                            rec.ranked = rank_cell(pool, sem, p.w, p.topk)
             recs.setdefault(col, []).append(rec)
         cols = [ColumnCtx(col=c, chars=v) for c, v in sorted(recs.items())]
         return {"context_rank": PageCtx(page=page, model=p.model, columns=cols)}
