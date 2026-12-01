@@ -874,6 +874,8 @@ _AGREE_1201 = ("glyph_match.agree 近邻一致度升档与证据（缺省 None�
 
 _Q9_PARAMS_1201 = ('row_segment 加书级参数 body_slots_tol（缺省 0.55＝原写死的容差，原样传给 effective_body_slots）与 page_map_expect（缺省关：column_text 格位表不遮印框、choose 不看墨量预期，指纹不加 |expect）：全唐文 053 cut-bench 40 页（2,4,10,12,18,28,29,44,45,49,63,74,75,76,77,81,83,87,89,90,92,94,95,97,98,99,104,105,113,114,116,118,128,129,140,146,148,154,159,160；含碑誌闕字页、题列、小注页）row_segment 与 origin/dev b4222c63 产物逐字节相同；scripts/code_equiv.py check，2026-12-01（CV2·Q9）')
 
+_SKIP_HUMAN_1201 = ("第四步 seed_admit.vis_ruling_skip_human／vis_ruling_mark_human（缺省关，cv #2436，CV4）＋feedback.rulings 相应读口：史記 03（包 cv0.10.11-c13-g28-m2-vis2375-A4 当上游）22 页（1,2,3,5,8,12,20,30,35,40,50,60,76,84,96,100,126,138,150,180,200,227）char_decide／cell_state／group_decision 三步各与 origin/dev 181489ce 产物逐字节相同（dev 其后到 9b807d3 未动 open_guji_cv/）；scripts/code_equiv.py check --always，2026-12-01（SJ 跑批线）")
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -4443,6 +4445,22 @@ ENTRIES: tuple[Equiv, ...] = (
           new='93f35d11fd65c84528a24a62ba83ab81e7ebf54533a1039196890b754bdb4f2c',
           old='b72696ea00fd1f5cc77c4fe71cbb27e73b1f058fb184b1dab3e5fe4aff237b38',
           evidence='按构造：group_disc 借库档（书配置方法写法多一个可选键 borrow，缺省关；CV0／CV4 2026-12-01 同意）。parse_spec 不写或写 false 时把这个键去掉，kw、缓存键、spec_fingerprint 与改前相同；GroupDisc 没开时不读分类器文件的 borrowed 段，judge 的 sims／evidence 逐键同前；别的方法一行没动。没有任何书配置写 borrow。单测 tests/test_group_disc_borrowed.py::test_off_by_default_ignores_borrowed_section；CV3 2026-12-01'),
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='90dc421058e7d1643b0cd65f7c8abe84b9201b734c9465ac1d0c4265daa6f7b4',
+          old='f5f960bb7ef7fb1e5e43ca3a19e61a27d554e2a2d70c55f17b24da67bebb42a2',
+          evidence=_SKIP_HUMAN_1201),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='94602847ee01557ec72b0f34f74a96dcd4e1030e2ae9a8ee4fa9fca7aa30d317',
+          old='31cf51b4998d4ee79a570e8b289f9f852c10380f7c04c5bb5bf959d64b5c1278',
+          evidence=_SKIP_HUMAN_1201),
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='233ef60f7dc53f02679bd5df6dee92f5d60a595cd7f6b6248add94249eef61f6',
+          old='8624c899648881a131811f71b1c35883566df3387c629e6bd7a7df275dd02396',
+          evidence=_SKIP_HUMAN_1201),
+    Equiv(module='open_guji_cv.feedback.rulings',
+          new='8075c7415369a6d04f18b92a9d65918346a8eeea55a583b51c251ac666de3150',
+          old='f21db21d1b6240a5886a9b606c0e102dcffe883808ab5d7570c71141ca849b0f',
+          evidence=_SKIP_HUMAN_1201),
 )
 
 
