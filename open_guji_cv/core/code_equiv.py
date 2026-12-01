@@ -4163,7 +4163,6 @@ ENTRIES: tuple[Equiv, ...] = (
           new='5ca43392e306ec08da532259230f3ae8a0174b181ff23b4e23897eeea7b01b95',
           old='9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f',
           evidence='cell_shrink 在脉经册 1 12 页（5,6,9,13,14,18,22,29,32,43,57,63，带备选表备选列）、史記册 42 10 页（2,7,14,25,34,46,64,79,94,117，带 alt_cut 备选列）上与 origin/dev 产物逐字节相同；alt_k 整列多备选（缺省 0 关：四个参数不进 dump，新字段 None 不落盘，_alt_k 不走；cell_shrink 多一句只认 alt_id 为空或 a1 的过滤）；base＝origin/dev 7dc18ed，scripts/code_equiv.py check，2026-12-01（CV2 Q5，cv #2352）'),
-<<<<<<< HEAD
     # row_segment 加 jiazhu_net（小注格类型分类器当雙行小注段判据的第二意见，缺省空＝关），关时不进参数 dump、不调模型（CV2 12-01，Q3，cv #2308）；
     # 新 code_dep impl.keben.jiazhu_net 经 SPLITS 合回 boundary_net
     Equiv(module='open_guji_cv.steps.row_segment',
@@ -4174,7 +4173,6 @@ ENTRIES: tuple[Equiv, ...] = (
           new='0e8897339d75079eb4cbfed153c9256a6c0a475b3e9741e45ef9fb7fa90298a3',
           old='78f5c57cc4478233c19a103b882904dbff8be2d2bf7536591fcdbc4bbdfc5af0',
           evidence=_JZNET_1201),
-=======
     # 2026-12-01 CV4 符号圈通道 symbol_shape（关着产物逐字节同）
     Equiv(module='open_guji_cv.steps.seed_admit',
           new='083c78c5608057b7d5dee90b72a966adc0628eb8ced86ecab973ea71e2c843a9',
@@ -4261,7 +4259,6 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence='glyph_match.open_set 库外反证（缺省 None，不进参数 dump；run_page 多一处 open_set 为 None 即跳过的分支，MatchRec.open_set 为 None 不落盘）：'
                    '史記 20 八页（6,16,26,36,46,56,66,76；包 cv0.7.112-c11-g30-m2-k27-g30-a2）glyph_match 与 origin/dev 9e413c2c（含 #2376）产物逐字节相同；'
                    'scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q2）'),
->>>>>>> origin/dev
 )
 
 
