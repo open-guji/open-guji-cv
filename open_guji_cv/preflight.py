@@ -30,6 +30,12 @@ def check(eng, steps: list[str]) -> list[str]:
             out.append("没装 torch：Step3 row_segment 的切点裁判（cut_judge=unet）会悄悄退回旧规则，产物和装了 torch 的不一样")
         elif not Path(JUDGE_CKPT).is_file():
             out.append(f"缺切点裁判权重 {JUDGE_CKPT}：Step3 会悄悄退回旧规则")
+    cq = _params(eng, "cut_gate", "cell_quality") if ("cell_shrink" in steps or "cut_gate" in steps) else None
+    if cq:
+        from .gates import cell_quality as CQ
+        why = CQ.unusable(cq)
+        if why:
+            out.append(f"册配置开了 cut_gate.cell_quality={cq}，但{why}：出口闸字框质量分算不了（这一步会整页失败）")
     if "line_ocr" in steps and not _have("paddleocr"):
         out.append("没装 paddleocr：自由版式 Step2-b line_ocr 跑不了，Step3 cell_cut 只用规则切字（装 `.[cpu]`）")
     if "rare_candidates" in steps:

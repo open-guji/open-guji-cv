@@ -85,6 +85,49 @@ def gold_from_pack(pack_vol: Path, page: int, pins: dict) -> list[dict]:
     return rows
 
 
+#: 冻结时把产物包的配页结果钉进 bench 的累计文件名（每册冻结都会重拷 corpus，靠它把前面各册的钉位补回去）
+PAGE_MAP_FROZEN = "page_map_frozen.jsonl"
+
+
+def _freeze_page_map(out: Path, pv: Path, vol: str, pages: list[int]) -> int:
+    """逐列参照配页（`page_map_ref: column_text`）的册：把产物包里**整册**配出来的页→半叶钉进 bench。
+
+    配页是拿全册的页去对参照做序列对位；bench 只冻结几页（新增册常只有 1 页），自己重配要么配不上、
+    要么配错，`page_map: strict` 的整册检查还会直接报错（2026-12-01 rc/v0.10.10 全唐文 039 册 1 页）。
+    生产里这几页用的是整册配页的结果，所以冻结时照抄：包的 `row_segment/_page_map.json` 里配上且有把握的页钉到
+    那个半叶，没配上或没把握的页钉成 null（与生产一样不带先验）；册 yaml 的 `page_map: strict` 改成 `loose`
+    （只是不做整册检查，配法、格位表不变）。包里没有配页结果、不是逐列参照、册 yaml 没写钉位表的，原样不动。
+    返回新钉的页数。"""
+    import yaml
+    f, vy = pv / "row_segment" / "_page_map.json", out / "books" / f"{vol}.yaml"
+    if not f.exists() or not vy.exists():
+        return 0
+    d = json.loads(f.read_text(encoding="utf-8"))
+    rs = ((yaml.safe_load(vy.read_text(encoding="utf-8")) or {}).get("params") or {}).get("row_segment") or {}
+    acc = out / PAGE_MAP_FROZEN
+    old = [json.loads(l) for l in acc.read_text(encoding="utf-8").splitlines() if l.strip()] if acc.exists() else []
+    new = []
+    if d.get("how") == "column_text" and rs.get("page_map_pins"):
+        by = {int(r["page"]): r for r in d.get("rows") or []}
+        new = [{"book": vol, "page": p, "head": by[p]["head"] if by[p].get("confident") else None,
+                "pins": rs["page_map_pins"]} for p in pages if p in by]
+        txt = vy.read_text(encoding="utf-8")
+        import re
+        vy.write_text(re.sub(r"(?m)^(\s*page_map:\s*)strict\b", r"\1loose", txt), encoding="utf-8")
+    keep = [r for r in old if not (r["book"] == vol and r["page"] in {x["page"] for x in new})] + new
+    if keep:
+        acc.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in keep), encoding="utf-8")
+    for name in sorted({r["pins"] for r in keep}):
+        pf = out / "corpus" / name
+        rows = [json.loads(l) for l in pf.read_text(encoding="utf-8").splitlines() if l.strip()] if pf.exists() else []
+        have = {(r.get("book"), int(r["page"])) for r in rows if "page" in r}          # 人钉的位置优先，不覆盖
+        add = [{k: r[k] for k in ("book", "page", "head")} for r in keep if r["pins"] == name and (r["book"], r["page"]) not in have]
+        if add:
+            pf.parent.mkdir(parents=True, exist_ok=True)
+            pf.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows + add), encoding="utf-8")
+    return len(new)
+
+
 def freeze(a) -> None:
     ws, data, pack = Path(a.ws), Path(a.data), Path(a.pack)
     out = Path(a.out) / a.book
@@ -150,6 +193,7 @@ def freeze(a) -> None:
             for r in rows:
                 r["vol"] = vol
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    _freeze_page_map(out, pv, vol, pages)
     src_meta = json.loads((pv / "_source.json").read_text()) if (pv / "_source.json").exists() else {}
     meta_f = out / "bench.json"
     meta = json.loads(meta_f.read_text()) if meta_f.exists() else {"book": a.book, "vols": {}}
@@ -382,8 +426,11 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
            "tp": 0, "split": 0, "by_origin": {}, "by_set": {}, "cols": {},
            "coarse_cols": 0, "coarse_edges_ok": 0, "edges": 0, "edge_dy": [], "ink_cut_pred": 0, "ink_cut_gold": 0,
            "pages_missing": [], "missing_cols": 0}
+    from .testset import scored
     for vol, v in meta["vols"].items():
         for page in v["pages"]:
+            if not scored(meta, vol, page):                  # 只冻结、不计分的页（frozen_only，cut_split: none）
+                continue
             pred = _pred_cols(pred_root / vol, page)
             page_missing = pred is None                      # 缺页：该页金标列照样进分母、记错、记缺（CV0 11-30）
             if page_missing:

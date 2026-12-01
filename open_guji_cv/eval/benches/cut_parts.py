@@ -107,19 +107,24 @@ _P_FRAME, _P_INK, _P_BAND = _plan_from("cut-frame"), _plan_from("shrink-ink"), _
 _GOLD2 = {k: v for k, v in C.GOLD.items() if v.endswith(("/shiji", "/qtw", "/mbj", "/hanshu"))}
 # band-ink／shrink-ink 小分片：史記、全唐文、朱楓林集（11-29）、汉书（dataset #165：band-ink 0.3.0、shrink-ink 0.3.0，11-30 接入）
 
+#: iou 类 bench 的最低门槛（CV0 2026-11-30：v0.10.9 护栏汉书 iou90 0.0 没门槛仍判 ok）。绝对下限，只挡「明显坏了」，
+#: 细的回退仍靠 `--against` 翻转清单。取法：11-30 各书基线里最低的再让一档（cut-2e-frame 殿本 0.72、朱楓林集 0.81；
+#: cut-2e-ink 史記 0.90）。
+IOU_FLOOR = {"cut-2e-frame": 0.6, "cut-2e-ink": 0.8}
+
 _GOLD_F = dict(C.GOLD)   # cut-frame 六书全有：另有汉书、脉经、殿本（11-29，0.4.1）
 
 register(BenchSpec(
     id="cut-2e-frame", title="2e 字框压缩·列首列尾紧框（不带框线、不切笔；2c 的结果）", steps=("column_end", "cell_shrink"),
     owner="CV2", gold=_GOLD_F, needs=("gold", "config", "code", "raw", "products", "models"), primary="iou90",
     run=_run_pages(_P_FRAME), gold_extra=("char-segmentation/cut-frame",), score=_frame_score("cut-2e-frame", "cut-frame", None),
-    guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=_P_FRAME))
+    guards=(Guard("iou90", "min", IOU_FLOOR["cut-2e-frame"]), Guard("flip_worse", "max", 0)), suites=("cut",), plan=_P_FRAME))
 
 register(BenchSpec(
     id="cut-2e-ink", title="2e 字框压缩·列中干净字紧框（切笔／带渣，金标 v0.1 由人核格界＋连通域推出）", steps=("cell_shrink",),
     owner="CV2", gold=_GOLD2, needs=("gold", "config", "code", "raw", "products", "models"), primary="iou90",
     run=_run_pages(_P_INK), gold_extra=("char-segmentation/shrink-ink",), score=_frame_score("cut-2e-ink", "shrink-ink", 6.0),
-    guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=_P_INK))
+    guards=(Guard("iou90", "min", IOU_FLOOR["cut-2e-ink"]), Guard("flip_worse", "max", 0)), suites=("cut",), plan=_P_INK))
 
 
 # ---------------------------------------------------------------- 2b 字带
@@ -171,7 +176,10 @@ def _rulers_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m: dict = {k: (round(100.0 * a / b, 2) if b else None) for k, (a, b) in num.items()}
     m.update({f"{k}_num": a for k, (a, b) in num.items()})
     m.update({f"{k}_den": b for k, (a, b) in num.items()})
-    items = [{"id": f"{v}:{p}", "ok": not hits.get(f"{v}:{p}"), **hits.get(f"{v}:{p}", {})}
+    lost = {f"{v}:{p}" for v, ps in pages.items() for p in C.missing_products(pred, v, ps, ("row_segment",)).get("row_segment", [])}
+    m["missing"] = len(lost)                         # 没有切字产物的页（与 n 同口径：页），可信门按它判
+    items = [{"id": f"{v}:{p}", "ok": not hits.get(f"{v}:{p}") and f"{v}:{p}" not in lost, **hits.get(f"{v}:{p}", {}),
+              **({"missing": True} if f"{v}:{p}" in lost else {})}
              for v, ps in sorted(pages.items()) for p in ps]       # 逐页：哪把尺子命中几处（翻转＝页从干净变脏）
     return BenchResult("cut-rulers", ctx.book, list(ctx.vols), m, "R2", items=items, n=len(items))
 

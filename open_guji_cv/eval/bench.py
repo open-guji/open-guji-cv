@@ -122,22 +122,38 @@ class BenchCtx:
     args: dict[str, str] = field(default_factory=dict)
     env: dict[str, Any] = field(default_factory=dict)   # 资源版本、cv／manager 版本，原样进结果
 
+    def real_kv(self, step: str, vol: str | None = None) -> dict:
+        """这册书在生产里这个 Step **显式写出来的参数**（可序列化、去掉字形库路径等资源键）：传给子进程脚本用，
+        脚本里 `Params(**kv, 资源…)`。合并同 `real_params`（实现 `eval/book_cfg.py`）。没有册配置时只剩本次 `--params` 那一层。"""
+        from .book_cfg import ctx_kv
+        return ctx_kv(self, step, vol=vol)[0]
+
+    def config_src(self, vol: str | None = None) -> str:
+        """`real_kv`／`real_params` 读的是哪儿：`book:<书>/<册>`，没有册配置是 `step-default`。bench 把它记进结果。"""
+        from .book_cfg import ctx_kv
+        return ctx_kv(self, "page_survey", vol=vol)[1]
+
     def real_params(self, step: str, vol: str | None = None):
         """这册书在生产里这个 Step 实际用的参数对象（CV0 2026-11-30 原则「bench 一律按书的真实配置跑，不写死」）。
 
         层同生产 `core.pipeline.resolve_params`：Step 默认 < 管线 yaml < 套书缺省 < 册配置（含基础配置、运行覆盖）
-        < 本次 `--params`。册配置从 `res["data"]`／`res["ws"]` 的 `books/` 读，`vol` 缺省取第一册。
-        直接调内部函数（不经 `guji-cv pipeline`）的 bench 必须从这里取参数，不许自己写死缺省值
-        （v0.10.9 护栏 read-3a-e2e 写死 knn_k=10、per_char=0，生产是 15／3，殿本 novel 误放误报变坏）。"""
-        from ..core.book import load_book
-        from ..core.pipeline import pipeline_for, resolve_params
+        < 本次 `--params`。册配置从 `res["data"]`／`res["ws"]` 的 `books/` 读；`vol` 缺省取 `--arg cfg_vol`、这次跑的第一册、
+        再不行取 `books/` 里排第一的册。直接调内部函数（不经 `guji-cv pipeline`）的 bench 必须从这里（或 `real_kv`）取参数，
+        不许自己写死缺省值（v0.10.9 护栏 read-3a-e2e 写死 knn_k=10、per_char=0，生产是 15／3，殿本 novel 误放误报变坏）。
+        配置里点名的模型文件不在本机时抛带模型名的错（先 `guji model fetch`，或用 `real_kv` 读出名字再取）。"""
         from ..core.step import STEPS
-        v = vol or (self.vols[0] if self.vols else None)
-        if v is None:
-            raise ValueError("real_params 要知道是哪一册（ctx.vols 为空时传 vol）")
-        book = load_book(str(v), _books_dir(self.res))
-        ps = resolve_params(pipeline_for(book), book, self.params or None)
-        return ps.get(step) or STEPS[step].spec.params()
+        from .book_cfg import ctx_kv
+        kv, src = ctx_kv(self, step, vol=vol)
+        if src == "step-default" and not _books_dir(self.res):
+            raise ValueError("real_params 要册配置（res 里 data／ws 下没有 books/）；散跑想按 Step 默认用 real_kv")
+        cls = STEPS[step].spec.params
+        try:
+            return cls(**kv)
+        except FileNotFoundError as e:
+            names = [str(v.get("path") if isinstance(v, dict) else v) for k, v in kv.items()
+                     if "model" in k and v and not isinstance(v, (bool, int, float))]
+            raise FileNotFoundError(f"{step} 的书配置（{src}）点名的模型不在本机：{names or kv}（{e}）；"
+                                    "先 guji model fetch，或用 ctx.real_kv 读出模型名再取") from e
 
     def vol_of_gold(self, name) -> str | None:
         """金标里的册名 → `self.vols` 里同一册的写法；不是点名的册返回 None。
@@ -358,6 +374,17 @@ def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
 def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> BenchResult:
     """跑一次：run → score → 对照 → 护栏。缺资源由调用方先判（manager），这里只兜异常不兜假通过。"""
     t0 = time.time()
+    from .testset import preflight
+    # 共用测试页集：页单与 pages.yaml 不符、冻结包缺页、页图 sha 不符 → failed（不走缺样本率容忍）
+    why = preflight(ctx.res.get("gold"), ctx.res.get("dataset"), ctx.res.get("frozen"))
+    if not why and "config" in spec.needs and _books_dir(ctx.res) is None:
+        # 按书真实配置跑（CV0 11-30）：要书配置的 bench 没拿到 books/ 就会悄悄按 Step 缺省跑（殿本 read-3a-e2e
+        # config_src=step-default、near_shape 缺省开，novel 多 1 格），这种结果不可信，直接 failed
+        why = "没取到书配置（res.data／res.ws 下没有 books/），不按 Step 缺省代跑"
+    if why:
+        r = skipped(spec, ctx, why, status="failed")
+        r.seconds = time.time() - t0
+        return r
     pred = spec.run(ctx)
     r = spec.score(ctx, pred)
     r.env = {**ctx.env, **r.env}
