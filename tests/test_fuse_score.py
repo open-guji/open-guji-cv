@@ -70,6 +70,16 @@ def test_calib_maps_top_and_keeps_sum():
         FuseTable({**TABLE, "calib": {"x": [0.0, 1.0], "y": [0.5, 0.1]}})
 
 
+def test_calib_never_changes_top():
+    """首位 p 被校准往下压时，其余候选放大后不越过首位；削掉的落到 p_other。"""
+    plain = score(CANDS, AGREE, FuseTable(TABLE))
+    top = max(plain["p"], key=plain["p"].get)
+    r = score(CANDS, AGREE, FuseTable({**TABLE, "calib": {"x": [0.0, 1.0], "y": [0.0, 0.01]}}))
+    assert max(r["p"], key=r["p"].get) == top
+    assert all(v < r["p"][top] for c, v in r["p"].items() if c != top)
+    assert abs(sum(r["p"].values()) + r["p_other"] - 1.0) < 1e-5
+
+
 def test_table_rejects_unknown_feature_and_format():
     with pytest.raises(ValueError):
         FuseTable({**TABLE, "w": {"nope": 1.0}})

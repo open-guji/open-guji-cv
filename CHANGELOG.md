@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（只影响写了带 `calib` 打分表的沙箱；`glyph_analyzer.fuse` 缺省 None、没有书在产线写它，不写时产物逐字节不变、已登记 code_equiv（殿本 04 册 15 页），各书不过期；CV3 12-01 Q8）：收尾影子键 `fuse` 的保序校准不再改首位字——首位 p 被往下压时其余候选按比例放大，原先个别格会越过首位（史記 42 册 9 格），现在封顶在首位之下，削掉的部分落到 `p_other`。
 - PATCH（只加写口的可选参数，缺省不给时裁定事件与 payload 逐字节同；`feedback.rulings` 在 seed_admit 的 code_deps 里，已登记 code_equiv（按构造），37 步 code_hash 与 dev 全同，各书不过期；CV3 12-01，CV0／GM2 定口径）：人判的裁定（快审页点选、人看图核）以后写成人裁——`RulingStore.put(..., human_by=<人名>)`、`python -m open_guji_cv.feedback.llm_queue import … --human-by <人名>`：事件 `actor="user"`、`reviewer=<人名>`，payload `level="human"`、`by=<人名>`；`model` 照旧填来路，不再靠它认人（旧记录里 `model="user-quick-page"`／`"人看图核(形近字线)"` 两类由 GM2 回填）。读口不动。新测试 `tests/test_ruling_human_by.py`。
 - PATCH（**有意改行为，不登 code_equiv**；`clustering/glyph_db.py` 不在任何 Step 的 code_deps 里，37 步 code_hash 与 dev 全同，各书产物不过期；CV3 12-01，CV0 交办「闸 b」）：`rebuild_from_store` 装本书范本时跳过悬空范本（真源 `exemplars.jsonl` 里有行、同 id 的实例没装进来，实例行或字块图没了），条数记返回值 `dangling_exemplars`（没有时不带这个键）。起因：殿本 vol04 63 行悬空范本中心库删过，本机重建库又装进去、`export_store` 导出再推回，行就复活。没有悬空行的真源，建出的库与以前逐字节相同（脉经真库新旧代码各建一遍对比）；有悬空行的库范本表少这些行（殿本 75 行），匹配不受影响（这些行本来就取不到图）。新测试 `tests/test_rebuild_dangling_exemplars.py`。
 - PATCH（两个新书级参数，缺省不变、不进参数 dump；关着 row_segment 产物逐字节不变、已登记等价（全唐文 053 册 40 页），各步指纹 0 变；CV2 12-01 Q9 全唐文专项）`row_segment.body_slots_tol`（版框高装不装得下整列格数的容差，缺省 0.55＝原写死值；全唐文碑誌「闕N字」页格距估大、被少切一格，书层写 1.0）与 `row_segment.page_map_expect`（column_text 格位表挑段：先遮印框，有墨格数打平时按字位该有的墨量挑，作者名下小字卷次「崔融<一>」不再偏一格或落到卷末印章）。
