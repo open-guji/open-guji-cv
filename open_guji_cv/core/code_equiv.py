@@ -3934,6 +3934,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new='4e467daddb7023ae88757fb7474be9e093a40428b4603a9c0e3fd138bccd26d0',
           old='57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351',
           evidence='_near_p_map 开 group_flow_near_p 时加组 id 对账（配的组不在 glyph_near.groups 里 → ValueError；没开开关不进）：char_decide 在 1 15 页（--pages 5,10,15,20,28,35,41,50,60,68,78,85,90,102,109）上与 origin/dev 6f3490b 产物逐字节相同；朱楓林集册1 cv0.10.2 newhuman-1130 包上游（该书没开 near_p）；CV4 2026-11-30'),
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='47aa315bbaeeb6ce3544b72c44424b1e827a1f1e60ecc72999e8b9302f780549',
+          old='886f791f194aa7f69ef5d18d0dae9264626fe50240d487efda2b03abf759bcc5',
+          evidence='row_segment 在 2 67 页（--pages 1…67）上与 origin/dev 产物逐字节相同；脉经第 2 册（cut-bench 冻结份，无人裁；含 21 字列、19 字列、小注页、职名列页）；base＝origin/dev d4ca81c'),
 )
 
 
