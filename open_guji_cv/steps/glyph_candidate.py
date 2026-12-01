@@ -23,6 +23,7 @@ from __future__ import annotations
 from pydantic import BaseModel, model_serializer
 
 from ..core.spec import StepSpec
+from ..hanzi.slices import BASELINE_FAMILY, family_digest
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.chars import CharRec, PageChars
 from ..products.kinds.read import CandRec, ColumnCand, PageCand
@@ -44,17 +45,24 @@ class GlyphCandidateParams(BaseModel):
     alt_columns: bool = False
     """备选切法列（`char_index.alt_columns`，row_segment `alt_cut`）也出候选（2026-11-29，脉经 2 册 16:8 备选格 幾 读成 饑：
     备选格只有 3a，没有 3c 补候选）。缺省关；**只在开时进参数指纹**，没开的书逐位不变。"""
+    hanzi: str = ""
+    """异体族展开读的那一片库内容的摘要（`hanzi.slices.family_digest`），**自动填**（开着才填），yaml 里不用写；
+    与接入时的基线相同就不进参数指纹（已有产物逐位不变），库的这一片变了才进、产物才过期。"""
 
     @model_serializer(mode="wrap")
-    def _drop_alt_off(self, handler):
+    def _drop_default(self, handler):
         d = handler(self)
         if isinstance(d, dict) and not d.get("alt_columns"):
             d.pop("alt_columns", None)
+        if isinstance(d, dict) and d.get("hanzi", "") in ("", BASELINE_FAMILY):
+            d.pop("hanzi", None)
         return d
 
     def model_post_init(self, _ctx) -> None:
         if self.enabled and not self.model:
             object.__setattr__(self, "model", model_version())
+        if self.enabled and self.fam_top > 0 and not self.hanzi:
+            object.__setattr__(self, "hanzi", family_digest())
 
 
 def model_version() -> str:

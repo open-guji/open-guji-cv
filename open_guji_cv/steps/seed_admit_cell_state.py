@@ -22,12 +22,16 @@ _JIAZHU_UNEVEN_RE = re.compile(r"jiazhu_uneven:(\d+)-(\d+)")
 
 def jiazhu_uneven_spans(ctx: RunContext, page: int) -> dict[int, list[tuple[int, int]]]:
     """列旗 `jiazhu_uneven:<首格>-<末格>` → {列: [(首格, 末格)…]}（只读 Step3 字格的列旗，不看放行状态；4c `cell_state` 的证据）。
-    备选格网（alt_columns）的列旗一并认。读不到字格或没有这面列旗就是空表。"""
+    备选格网（alt_columns）的列旗一并认；一列有多份备选（`alt_k`）时按 (列, alt_id) 分开认：只认这一遍钉住的那份（`AltView.alt_id`，
+    没钉＝a1），a2／a3 的列旗不连带 a1。读不到字格或没有这面列旗就是空表。"""
     cells = _opt(ctx, "cells", page)
     if cells is None:
         return {}
     spans: dict[int, list[tuple[int, int]]] = {}
-    for cc in list(cells.columns) + list(getattr(cells, "alt_columns", None) or []):
+    pinned = ctx.alt_id(page) if hasattr(ctx, "alt_id") else None
+    from ..products.alt_id import alt_id_of, want_alt_id
+    alts = [c for c in (getattr(cells, "alt_columns", None) or []) if alt_id_of(c) == want_alt_id(pinned, c.col)]
+    for cc in list(cells.columns) + alts:
         for fl in cc.flags or []:
             m = _JIAZHU_UNEVEN_RE.match(fl)
             if m:
