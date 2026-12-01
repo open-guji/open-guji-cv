@@ -79,6 +79,22 @@ def test_stain_seal_is_the_square_at_the_frame_top_right():
     assert detect_seals(_page(), SealDetectParams(), borders) == []
 
 
+def test_frame_stain_needs_a_square_block_at_page_top():
+    """全唐文／脈經的误报（CV1 12-01）：密度块不在页顶或高宽比离 1 太远，不当版框大印。"""
+    from types import SimpleNamespace as NS
+    borders = NS(top=NS(y_at_right=330.0),
+                 verticals=[NS(x_at_top=x, slope=0.0) for x in (340.0, 525.0, 2000.0)])
+    sq = _page()
+    _dots(sq, 300, 0, 1800, 1800, 6000)                 # 页顶的方块：真大印
+    assert [x.source for x in detect_seals(sq, SealDetectParams(min_cover=2.0), borders)] == ["frame"]
+    low = _page()
+    _dots(low, 300, 700, 1800, 2200, 6000)              # 块顶 700 > BIG_TOP_MAX：不是
+    assert detect_seals(low, SealDetectParams(min_cover=2.0), borders) == []
+    flat = _page()
+    _dots(flat, 300, 0, 1800, 900, 4000)                # 高宽比 0.6：不是
+    assert detect_seals(flat, SealDetectParams(min_cover=2.0), borders) == []
+
+
 def test_dot_field_not_touching_frame_top_is_not_a_stain():
     """新图源正文页（vol46 p94 等）：字碎成墨点、整页密度过了门槛，但版框上边往下一条是空的——不是大印。"""
     from types import SimpleNamespace as NS
