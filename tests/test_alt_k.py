@@ -160,3 +160,23 @@ def test_half_split_two_short_cells_over_one_main_cell():
     assert why and "半格" in why
     img[141:149, :] = 255                               # 两个小字之间有空行：是两个字
     assert RS._alt_half_split(img, main, alt, 100.0) is None
+
+
+def test_guard_no_by_col_overwrite_of_alt_columns():
+    """守卫（CV0 12-01，跨板块接口第二节「多备选读口」）：一列可有多份备选，`{c.col: c for c in ….alt_columns}` 这种
+    按列建表的写法会后者盖前者。新代码按 alt_id 取（`PageCells.alt_of`），缺省 a1。下面是立规矩时已有的几处，
+    都在第三步（识字产物现在只有 a1 一份），CV3 分键时逐处改掉并从名单里删；名单只减不增。"""
+    import re
+    from pathlib import Path
+    known = {"open_guji_cv/products/kinds/recog.py": 2, "open_guji_cv/products/kinds/read.py": 4,
+             "open_guji_cv/products/kinds/chars.py": 1, "open_guji_cv/steps/cell_traits.py": 1,
+             "open_guji_cv/steps/align_ref.py": 1}
+    pat = re.compile(r"\{[^{}\n]*(?:\.col|\[[\"']col[\"']\])\s*:[^{}\n]*\bfor\b[^{}\n]*alt_columns")
+    root = Path(RS.__file__).resolve().parents[2]
+    bad = []
+    for f in sorted((root / "open_guji_cv").rglob("*.py")):
+        rel = f.relative_to(root).as_posix()
+        n = len(pat.findall(f.read_text(encoding="utf-8")))
+        if n > known.get(rel, 0):
+            bad.append(f"{rel}：{n} 处（名单 {known.get(rel, 0)}）")
+    assert not bad, "按列覆盖 alt_columns 的写法：" + "；".join(bad)

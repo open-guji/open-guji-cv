@@ -2,7 +2,7 @@
 
 <!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
 > 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 大太；类型 **不同义**（`near`）；归 `GROUPS`。
-> 3b 看图方法 `handling.methods`：**pair_shape flow_shape flow_solver.ids pair_clf**；文意 开、宽高 关、action `admit`、门槛 —。
+> 3b 看图方法 `handling.methods`：**pair_shape flow_shape flow_solver.ids pair_clf group_disc**；文意 开、宽高 关、action `admit`、门槛 —。
 > 第四步 group_flow 方法数组：`ctx→ids`（combine=agree）。
 > 处理方式备注：大太：全唐文 pair_shape/2（cv #2015）；5a.2 字组看图判法 flow_shape（结构拆分 A4）
 <!-- /登记表块 -->

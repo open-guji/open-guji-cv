@@ -418,14 +418,49 @@ def iter_gold(bench: Path, only=("human", "checked")):
                 yield vol, page, g
 
 
-def score_dir(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
+#: 生产里「人定切分」的列级／格级裁决（`doc/2-切字/切分覆盖.md` 第 7、8、10–13 条），都按 册:页:列 记
+PIN_KINDS = ("manual-cells", "column-slots", "touching-cuts", "solo-notes", "head-raise-columns")
+
+
+def pinned_cols(data: Path | None, vol_of=None) -> dict:
+    """中心库数据目录 → {"册:页:列": [裁决种类…]}：生产里有人定切分的列（status 不是 active 的不算）。
+    bench 量算法、不带人裁（跑时不读这些裁决），但这些列在生产里听人的，算法切得对不对不代表生产效果，
+    所以打分时单独分层（`by_pinned`），不进主指标与翻转护栏（CV0 2026-11-30 定）。`vol_of`：裁决里的册名 → 金标册名。"""
+    out: dict = {}
+    root = Path(data) / "feedback" / "verdicts" / "char-segmentation" if data else None
+    if root is None or not root.is_dir():
+        return out
+    for kind in PIN_KINDS:
+        f = root / kind / "items.jsonl"
+        if not f.is_file():
+            continue
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            d = json.loads(line)
+            an = d.get("anchor") or {}
+            if d.get("status", "active") != "active" or an.get("page") is None or an.get("col") is None:
+                continue
+            vol = vol_of(an.get("book")) if vol_of else str(an.get("book"))
+            if vol is None:
+                continue
+            ks = out.setdefault(f"{vol}:{int(an['page'])}:{int(an['col'])}", [])
+            if kind not in ks:
+                ks.append(kind)
+    return out
+
+
+def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=None) -> dict:
+    """`pinned`（`pinned_cols` 的结果）里的列只进 `by_pinned`／`cols`（带 `pinned`），不进任何主计数。"""
+    pinned = pinned or {}
     meta = json.loads((bench / "bench.json").read_text())
     split_of = _split_of(meta)
     res = {"columns": 0, "L1_count_ok": 0, "L1_kinds_ok": 0, "L2_col_exact": 0, "L2_col_exact_strict": 0, "x_iou": [],
            "gold_cells": 0, "pred_cells": 0,
            "tp": 0, "split": 0, "by_origin": {}, "by_set": {}, "cols": {},
            "coarse_cols": 0, "coarse_edges_ok": 0, "edges": 0, "edge_dy": [], "ink_cut_pred": 0, "ink_cut_gold": 0,
-           "pages_missing": [], "missing_cols": 0}
+           "pages_missing": [], "missing_cols": 0,
+           "by_pinned": {k: {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0} for k in ("free", "pinned")}}
     from .testset import scored
     for vol, v in meta["vols"].items():
         for page in v["pages"]:
@@ -453,8 +488,17 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
                 half_tol = COARSE_TOL * hs[len(hs) // 2] if hs else None
                 ty, xs = _match_y(cells_k, pc, half_tol=half_tol)
                 exact = ty == g["n"] == len(pc)
-                res["x_iou"] += xs
                 sp = _split_through(g["cells"], pc)
+                ckey = f"{vol}:{page}:{g['col']}"
+                bp = res["by_pinned"]["pinned" if ckey in pinned else "free"]
+                bp["columns"] += 1; bp["L1_count_ok"] += k_ok; bp["L2_col_exact"] += exact
+                if ckey in pinned:                           # 生产里人定切分的列：单独分层，不进主指标（CV0 11-30）
+                    res["cols"][ckey] = {"origin": g["label_origin"], "set": split_of.get((str(vol), int(page)), "-"),
+                                         "n_gold": g["n"], "n_pred": len(pc), "count_ok": k_ok, "exact": exact,
+                                         "exact_strict": strict, "split": sp, "coarse": False, "missing": page_missing,
+                                         "pinned": pinned[ckey]}
+                    continue
+                res["x_iou"] += xs
                 res["columns"] += 1
                 res["L1_count_ok"] += k_ok
                 res["L1_kinds_ok"] += kinds_ok
@@ -645,16 +689,17 @@ def _reason(why: str) -> str:
     return head.split(" ")[0] if not head.startswith(("2列:", "2格:")) else head.split(" ")[0][:40]
 
 
-def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("human", "checked")) -> dict:
+def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("human", "checked"), pinned=None) -> dict:
     """出口闸量法（四大步验收 L5，CV2 2026-11-28）：以 cut-bench 金标对现役切分的打分当真值
     （`truth`＝exact：列全对；count：字数全对），闸的裁决分两档——
     block（admitted 为假，下游不收）、any（block 或 flag）。每档报
     检出率＝闸命中的坏列／坏列，误报率＝闸命中的好列／好列，精确率＝坏列／闸命中列。
     只算有闸产物的页；闸产物与切分产物须是同一次 run（同一份产物根）。"""
-    sc = score_dir(bench, pred_root, only)
+    sc = score_dir(bench, pred_root, only, pinned=pinned)
     res = {"truth": truth, "pages_no_gate": [], "columns": 0, "bad": 0, "good": 0,
            "tiers": {t: {"hit_bad": 0, "hit_good": 0} for t in ("block", "any")}, "by_set": {}, "by_reason": {},
-           "missed": [], "false_alarm": [], "cols": {}}
+           "missed": [], "false_alarm": [], "cols": {},
+           "by_pinned": {"columns": 0, "bad": 0, "any_hit_bad": 0, "any_hit_good": 0}}
     cache: dict = {}
     res["missing"] = sum(1 for c in sc["cols"].values() if c.get("missing"))
     for key, c in sc["cols"].items():
@@ -671,6 +716,12 @@ def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("huma
             continue
         v = g.get(int(col), {"block": [], "flag": []})
         bad = not c["exact_strict" if truth == "exact" else "count_ok"]     # 闸的真值仍按旧严口径（整框 IoU），基线不动
+        if c.get("pinned"):                                  # 人定切分的列：单独分层，不进检出率／误报率（CV0 11-30）
+            hit = bool(v["block"] or v["flag"])
+            bp = res["by_pinned"]
+            bp["columns"] += 1; bp["bad"] += bad; bp["any_hit_bad"] += hit and bad; bp["any_hit_good"] += hit and not bad
+            res["cols"][key] = {"bad": bad, "block": bool(v["block"]), "any": hit, "set": c.get("set", "-"), "pinned": c["pinned"]}
+            continue
         res["columns"] += 1
         res["bad" if bad else "good"] += 1
         res["cols"][key] = {"bad": bad, "block": bool(v["block"]), "any": bool(v["block"] or v["flag"]), "set": c.get("set", "-")}

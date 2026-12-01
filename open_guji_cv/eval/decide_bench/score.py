@@ -80,7 +80,9 @@ def _alt_remap(root, sa_file, sa):
                     out[f"{col['col']}:{cl['slot']}{cl.get('sub') or ''}"] = _box(cl["quad_page"])
         return out
     alt_cols = set(sa["alt_cols"])
-    main, alt = boxes(cells["columns"], alt_cols), boxes(cells.get("alt_columns") or [], alt_cols)
+    # 一列多份备选（row_segment.alt_k）时只认 a1：alt_cols 记到 alt_id 之前，换列换的就是第一份
+    main, alt = boxes(cells["columns"], alt_cols), boxes(
+        [c for c in cells.get("alt_columns") or [] if c.get("alt_id") in (None, "a1")], alt_cols)
     remap = {}
     for k, b in alt.items():
         best = max(((_iou(b, mb), mk) for mk, mb in main.items()), default=(0, None))
