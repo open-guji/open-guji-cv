@@ -16,7 +16,8 @@
 （候选是 (字, 分) 二元组、没有来源栏，来源记在 `open_set.cand_added`）；`enforce: false`（缺省）只落证据、不改判决（影子）。
 
 「库里有没有」按匹配器整库的刻本条目算（不含字体域），己已巳、日曰 折成一组。异体同形（刋刊、別别）r5 也分不开，
-`lead` 接近 0，不归这里管。
+`lead` 接近 0，不归这里管。**被认成的字的异体（`variant_set`＝`variants.are_variants` 直接边）不当库外反证**：库按异体码位收刻例、正字不在库时
+（全唐文 㫖／旨），图自然更像正字的字体模板，那不是认错；跳过的字比 `oos` 更像时另记 `oos_var`。
 
 ## 量出来的（三书人裁分片，`read-3a-openset` 口径，阈 0.03）
 
@@ -82,14 +83,45 @@ def lib_mask(pack_chars, lib_chars) -> np.ndarray:
     return np.array([fold(c) in have for c in pack_chars], dtype=bool)
 
 
-def lead_of(sims: np.ndarray, in_lib: np.ndarray, j_claim: int, chars) -> dict:
-    """一格对全字表的余弦 `sims` → `{s_claim, oos: [字, 分], lead}`。纯函数，测试直接调。"""
+def lead_of(sims: np.ndarray, in_lib: np.ndarray, j_claim: int, chars, skip=()) -> dict:
+    """一格对全字表的余弦 `sims` → `{s_claim, oos: [字, 分], lead}`。纯函数，测试直接调。
+
+    `skip`：全字表下标，这些字不当库外反证（被认成的字的异体）。跳过的字里若有比 `oos` 更像的，另记 `oos_var: [字, 分]`。"""
     s = float(sims[j_claim])
     o = np.where(in_lib, -np.inf, sims)
+    var = None
+    skip = [i for i in skip if np.isfinite(o[i])]
+    if skip:
+        k = max(skip, key=lambda i: o[i])
+        var = [chars[k], round(float(o[k]), 4)]
+        o[skip] = -np.inf
     j = int(o.argmax())
     if not np.isfinite(o[j]):                       # 全字表的字库里都有（只在玩具库出现）
-        return {"s_claim": round(s, 4), "oos": None, "lead": None}
-    return {"s_claim": round(s, 4), "oos": [chars[j], round(float(o[j]), 4)], "lead": round(float(o[j]) - s, 4)}
+        out = {"s_claim": round(s, 4), "oos": None, "lead": None}
+    else:
+        out = {"s_claim": round(s, 4), "oos": [chars[j], round(float(o[j]), 4)], "lead": round(float(o[j]) - s, 4)}
+    if var and (out["oos"] is None or var[1] > out["oos"][1]):
+        out["oos_var"] = var
+    return out
+
+
+_VAR: dict[str, frozenset] = {}
+
+
+def variant_set(c: str) -> frozenset:
+    """c 的异体（`open_guji_cv.variants.are_variants` 的直接边，`config/variants/variants.json`；不做族闭包。CV0 12-01 定，
+    第四步比参校字用同一张表）。不含 c 自己。只给 open_set 判定用，相似度口径不折叠。"""
+    if c not in _VAR:
+        from ..variants import are_variants, variants_of
+        _VAR[c] = frozenset(b for b, _ in variants_of(c) if b != c and are_variants(c, b)) if c else frozenset()
+    return _VAR[c]
+
+
+def same_variant(a: str | None, b: str | None) -> bool:
+    """a、b 按 open_set 的口径算不算同一个字：折叠组相同，或 `are_variants`。"""
+    if not a or not b:
+        return False
+    return fold(a) == fold(b) or b in variant_set(a) or a in variant_set(b)
 
 
 class OpenSetProbe:
@@ -120,7 +152,8 @@ class OpenSetProbe:
             k = fold(absent)
             in_lib = in_lib.copy()
             in_lib[[i for c, i in self._index.items() if fold(c) == k]] = False
-        return {"model": self.model, "claim": char, **lead_of(self._mat @ e[0], in_lib, j, self._chars)}
+        skip = [i for i in (self._index.get(c) for c in variant_set(char)) if i is not None]
+        return {"model": self.model, "claim": char, **lead_of(self._mat @ e[0], in_lib, j, self._chars, skip)}
 
     def settle(self, verdict: str, char: str | None, cov: float, cands, norm: np.ndarray, max_candidates: int,
                absent: str | None = None):
