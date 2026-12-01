@@ -1701,6 +1701,7 @@ def _manual_fit_crop(img: np.ndarray, box: tuple[float, float, float, float],
     bx1, by1 = min(w, int(round(box[2]))), min(h, int(round(box[3])))
     ix0, iy0, ix1, iy1 = bx0, by0, bx1, by1
     spare = None                                   # (rx0, ry0, 掩码)：框外要留的本格笔画
+    foreign = None                                 # 框内要抹白的邻字墨；退化框（宽或高为 0）不进下面的分支，也得有值
     if bx1 > bx0 and by1 > by0:
         mx = int(round(_SPARE_EXT * (bx1 - bx0))) + 1
         my = int(round(_SPARE_EXT * (by1 - by0))) + 1
@@ -1723,7 +1724,6 @@ def _manual_fit_crop(img: np.ndarray, box: tuple[float, float, float, float],
                             if cy1 < ry1 or ry1 == h:
                                 keep_ids.append(i)
         ink = (img[by0:by1, bx0:bx1] < 128).astype(np.uint8)
-        foreign = None
         if drop_foreign and ids.size:
             areas = st[ids, cv2.CC_STAT_AREA]
             fids = ids[cnt <= _FOREIGN_IN_MAX * areas]
