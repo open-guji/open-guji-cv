@@ -313,6 +313,7 @@ def lattice_cover(S, items: list[dict], prod: Path, cache: Path, *, tol: float =
     import numpy as np
 
     from ...seg import lattice as L
+    from ...utils.image_io import imread
     res = {"cols": {}, "wrong": 0, "good": 0, "w_lines": 0, "w_cov": 0, "w_cols_cov": 0, "g_lines": 0, "g_cov": 0,
            "g_cols_cov": 0, "w_cand": 0, "w_cur": 0, "g_cand": 0, "g_cur": 0, "by_origin": {}, "source": {}, "missing": 0}
     pages: dict = {}
@@ -329,7 +330,7 @@ def lattice_cover(S, items: list[dict], prod: Path, cache: Path, *, tol: float =
             continue
         wrong = not S.score_col(it, pc)["line_exact"]
         cells = [NS(**{k: c.get(k) for k in ("y0", "y1", "x0", "x1", "kind", "sub", "slot")}) for c in mc["cells"]]
-        img = cv2.imread(str(cache / vol / "column_image" / f"p{page:04d}c{col:02d}.png"), cv2.IMREAD_GRAYSCALE)
+        img = imread(str(cache / vol / "column_image" / f"p{page:04d}c{col:02d}.png"), cv2.IMREAD_GRAYSCALE)
         lat, src = (L.unpack(mc["lattice"]) if mc.get("lattice") else None), "product"
         if lat is None:
             if img is None:
