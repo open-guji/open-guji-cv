@@ -1,0 +1,252 @@
+"""read-3a-page：实页端到端识字（CV3 Q9，2026-11-30）。在共用测试页（cut-bench 页单）上，按字金标量 3a。
+
+金标：dataset `char-segmentation/cut-bench/<短名>/chars.jsonl`（`scripts/build_cut_bench_chars.py` 出）：一格一行，
+键 `page_image_sha256`＋`bbox_xywh`（原图左上角坐标，金标整格外接框）＋`u`；来源档 `src` human／agree／text／unknown／hold。
+**主指标只算 human＋agree，严格按码位**（`eval/char_fold.py`）；文意组折叠只出参考列；`hold` 单列不计分。
+
+两个可选臂（`--arg`）：
+- `cut=pack`（缺省）：冻结产物包的切字，只重跑 `glyph_match`；`cut=rerun`：版面冻结，本机 cv 从切字重跑到 `glyph_match`。
+  两臂之差＝换切法对识字的影响。重切时把中心库的人定切分（`feedback/verdicts/char-segmentation/`，seg_overrides、manual_cells）
+  一并带进沙箱（`pins=off` 不带，量裸算法）：不带的话人钉过的列裸切必坏（全唐文 053 约 33 格，CV2 11-30 查明），不是产线的样子。
+  别的人裁（字的裁决）一律不带，免得答案漏进 3a。书配置里钉着的切字参数与本机 cv 缺省不合时用 `--params` 显式写
+  （如 cv #2287 之后重切全唐文要 `{"cell_shrink": {"ink_trim": false}}`）。
+- `lib=heldout`（缺省）：沙箱字形库里删掉本册全部刻例（`instance_id` 以 `v2:<册>:` 开头）再跑，量的是「没见过这册」的识字；
+  `lib=current`：现役库。两者之差＝库泄漏量。
+各册按现役书配置跑（走 `guji-cv pipeline`，读沙箱里冻结的册配置）。
+
+预测格与金标格按包含配对：预测紧框面积 ≥50% 落在金标格内的算进这格，取占比最大的一个；`n_pred_in`≠1 即切字框数不对。
+`in_frac`＜1 表示切线越界。逐样本＝金标格（`册:u<u>`），`ok`＝首位命中（严格码位）。
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from .. import char_fold as CF
+from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
+from . import read_vol as RV
+from .cut import GOLD
+
+#: 带 `instance_id` 列、留出时要一并删的表
+_LIB_TABLES = ("derived", "admissions", "evictions", "exemplars", "cluster_members", "approx_labels", "instances")
+MAIN_SRC = ("human", "agree")
+
+
+def load_chars(gold: Path) -> tuple[dict, list[dict]]:
+    lines = (Path(gold) / "chars.jsonl").read_text(encoding="utf-8").splitlines()
+    return json.loads(lines[0]).get("_meta", {}), [json.loads(x) for x in lines[1:] if x.strip()]
+
+
+def plan(gold: Path, book: str, vols: list) -> dict:
+    out: dict[str, set] = defaultdict(set)
+    for r in load_chars(Path(gold))[1]:
+        out[str(r["vol"])].add(int(r["page"]))
+    return {v: sorted(p) for v, p in out.items() if not vols or v in {str(x) for x in vols}}
+
+
+def hold_out(db: Path, vol: str) -> int:
+    """字形库 sqlite 里删掉一册的全部刻例，返回删掉的刻例数。"""
+    c = sqlite3.connect(db)
+    like = f"v2:{vol}:%"
+    n = c.execute("select count(*) from instances where instance_id like ?", (like,)).fetchone()[0]
+    for t in _LIB_TABLES:
+        cols = [r[1] for r in c.execute(f"pragma table_info({t})")]
+        if "instance_id" in cols:
+            c.execute(f"delete from {t} where instance_id like ?", (like,))
+    c.commit()
+    c.execute("vacuum")
+    c.close()
+    return n
+
+
+def run(ctx: BenchCtx) -> Path:
+    cut, lib = ctx.args.get("cut", "pack"), ctx.args.get("lib", "heldout")
+    if cut not in ("pack", "rerun") or lib not in ("heldout", "current"):
+        raise ValueError("--arg cut=pack|rerun、lib=heldout|current")
+    pred = ctx.work / "pred"
+    if pred.exists():
+        shutil.rmtree(pred)
+    want = plan(Path(ctx.res["gold"]), ctx.book, ctx.vols)
+    frozen = RV._freeze(ctx, pred / "ws", "glyph_match", "cell_shrink")
+    todo = {v: [p for p in ps if p in set(want.get(v, []))] for v, ps in frozen.items()}
+    ctx.pages = todo
+    info = {"cut": cut, "lib": lib, "dbs": {}, "pins": False}
+    seg = Path(ctx.res["data"]) / "feedback" / "verdicts" / "char-segmentation" if ctx.res.get("data") else None
+    if cut == "rerun" and ctx.args.get("pins", "on") != "off" and seg and seg.is_dir():
+        shutil.copytree(seg, pred / "ws" / "feedback" / "verdicts" / "char-segmentation", dirs_exist_ok=True)
+        info["pins"] = True
+    for db in sorted((pred / "ws" / "output").glob("glyph*.db")):
+        d = info["dbs"].setdefault(db.name, {})
+        if lib == "heldout":
+            d["removed"] = {v: hold_out(db, v) for v in todo}
+            d["rule"] = "delete instance_id like 'v2:<册>:%'"
+        d["sha256"] = hashlib.sha256(db.read_bytes()).hexdigest()
+    if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
+        shutil.copytree(Path(ctx.res["data_home"]) / "main" / ".borrowed", pred / "datahome" / "main" / ".borrowed")
+    env = RV._env(pred)
+    jobs = str(max(1, min(4, (os.cpu_count() or 2))))
+    for vol, pages in todo.items():
+        if not pages:
+            continue
+        cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", ctx.args.get("pipeline", "guji_default"), vol,
+               "-w", str(pred / "ws"), "--from", "cut" if cut == "rerun" else "glyph_match", "--to", "glyph_match",
+               "--pages", ",".join(map(str, pages)), "--force", "--no-pack", "--no-prep", "--allow-cv-mismatch",
+               "--allow-missing-deps", "--why", "bench read-3a-page", "--jobs", jobs]
+        if ctx.params:
+            cmd += ["--params", json.dumps(ctx.params, ensure_ascii=False)]
+        r = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+        (ctx.work / f"run-{vol}.log").write_text(r.stdout + "\n" + r.stderr, encoding="utf-8")
+        if r.returncode:
+            raise RuntimeError(f"{vol} 跑失败（日志 {ctx.work}/run-{vol}.log）：{(r.stdout[-300:] + r.stderr[-500:])}")
+    (pred / "plan.json").write_text(json.dumps(todo), encoding="utf-8")
+    (pred / "info.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+    return pred
+
+
+def _page_width(ws: Path, data: Path | None, vol: str, page: int) -> int:
+    from PIL import Image
+    rel = RV._raw_rel(data, vol) if data else f"data_full/{vol}"
+    with Image.open(ws / rel / f"{page}.png") as im:
+        return im.size[0]
+
+
+def match_rows(gold_rows: list[dict], cells: list[dict], matches: dict[str, dict], width: float,
+               libn: Counter) -> list[dict]:
+    """一页：金标格 × 预测格（`cell_shrink.char_index` 的格，`bbox_page` 是从右往左的页坐标）× 3a 记录。"""
+    boxes = [(c["id"], c.get("patch_key"), [width - c["bbox_page"][2], c["bbox_page"][1], width - c["bbox_page"][0], c["bbox_page"][3]])
+             for c in cells]
+    rows = []
+    for g in gold_rows:
+        x, y, w, h = g["bbox_xywh"]
+        gb = [x, y, x + w, y + h]
+        hit = []
+        for cid, pk, b in boxes:
+            ix = max(0, min(gb[2], b[2]) - max(gb[0], b[0])) * max(0, min(gb[3], b[3]) - max(gb[1], b[1]))
+            f = ix / max(1e-9, (b[2] - b[0]) * (b[3] - b[1]))
+            if f >= 0.5:
+                hit.append((f, cid, pk, b))
+        hit.sort(key=lambda t: -t[0])
+        gc = g.get("char")
+        r = {"id": f"{g['vol']}:u{g['u']}" if g.get("u") is not None else f"{g['vol']}:p{g['page']}:{x:.0f},{y:.0f}",
+             "vol": str(g["vol"]), "page": g["page"], "u": g.get("u"), "bbox_xywh": g["bbox_xywh"], "gold": gc, "src": g.get("src"),
+             "split": g.get("split"), "tier": g.get("tier"), "kind": g.get("kind"), "n_pred_in": len(hit),
+             "lib_n": libn.get(gc, 0) if gc else None, "answerable": bool(gc and libn.get(gc, 0) > 0), "ok": False}
+        if hit:
+            f, cid, pk, b = hit[0]
+            r.update(cell=cid, patch_key=pk, in_frac=round(f, 3), h_ratio=round((b[3] - b[1]) / max(1e-9, h), 3))
+            c = matches.get(cid)
+            if c:
+                cands = c.get("candidates") or []
+                top = c.get("char") or (cands[0][0] if cands else None)
+                r.update(verdict=c.get("verdict"), char=c.get("char"), via=c.get("via"), guard=c.get("guard"), cov=c.get("cov"),
+                         wmax=c.get("wmax"), cands=cands[:5], top=top, lib_n_top=libn.get(top, 0) if top else None)
+                for mode, key in (("strict", "rank"), ("wenyi", "rank_wy")):
+                    rk = next((i + 1 for i, (ch, _) in enumerate(cands) if CF.same(ch, gc, mode)), None)
+                    if c.get("verdict") == "same" and CF.same(c.get("char"), gc, mode):
+                        rk = 1
+                    r[key] = rk
+                r["ok"] = r.get("rank") == 1
+        rows.append(r)
+    return rows
+
+
+def _p(a, b):
+    return round(100.0 * a / b, 2) if b else None
+
+
+def summarize(rows: list[dict]) -> dict:
+    main = [r for r in rows if r["src"] in MAIN_SRC]
+    ans = [r for r in main if r["answerable"]]
+    nov = [r for r in main if not r["answerable"]]
+    same = [r for r in ans if r.get("verdict") == "same"]
+    ok = [r for r in same if CF.same(r.get("char"), r["gold"])]
+    okw = [r for r in same if CF.same(r.get("char"), r["gold"], "wenyi")]
+    return {"n": len(main), "answerable": len(ans), "novel": len(nov),
+            "same覆盖": _p(len(same), len(ans)), "same精度": _p(len(ok), len(same)), "same错格": len(same) - len(ok),
+            "首位": _p(sum(1 for r in ans if r.get("rank") == 1), len(ans)),
+            "前五": _p(sum(1 for r in ans if r.get("rank") and r["rank"] <= 5), len(ans)),
+            "novel误认same": sum(1 for r in nov if r.get("verdict") == "same"),
+            "无预测格": sum(1 for r in main if "verdict" not in r),
+            "框数不对": sum(1 for r in main if r["n_pred_in"] != 1),
+            "参考·文意组折叠": {"same精度": _p(len(okw), len(same)), "same错格": len(same) - len(okw),
+                          "首位": _p(sum(1 for r in ans if r.get("rank_wy") == 1), len(ans)),
+                          "前五": _p(sum(1 for r in ans if r.get("rank_wy") and r["rank_wy"] <= 5), len(ans))}}
+
+
+def _cut_layer(r: dict) -> str:
+    if r["n_pred_in"] != 1:
+        return "框数不对"
+    f = r.get("in_frac", 1.0)
+    return "越界>10%" if f < 0.9 else "越界2-10%" if f < 0.98 else "框内"
+
+
+def _lib_tier(n) -> str:
+    return "0" if not n else "1-2" if n <= 2 else "3-9" if n <= 9 else "10+"
+
+
+def score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    gold = Path(ctx.res["gold"])
+    meta, chars = load_chars(gold)
+    todo = RV._plan_of(ctx, pred)
+    root = pred / "ws" / "products"
+    data = Path(ctx.res["data"]) if ctx.res.get("data") else None
+    dbs = sorted((pred / "ws" / "output").glob("glyph-g*.db")) or sorted((pred / "ws" / "output").glob("glyph.db"))
+    libn: Counter = Counter()
+    if dbs:
+        c = sqlite3.connect(dbs[0])
+        libn = Counter(r[0] for r in c.execute("select label from instances where label is not null"))
+        c.close()
+    by_page: dict[tuple, list] = defaultdict(list)
+    for g in chars:
+        by_page[(str(g["vol"]), int(g["page"]))].append(g)
+    rows, missing = [], []
+    for (vol, page), gs in sorted(by_page.items()):
+        if page not in set(todo.get(vol, [])):
+            continue
+        gm = RV._load(root / vol / "glyph_match" / f"p{page:04d}.json", "glyph_match")
+        ci = RV._load(root / vol / "cell_shrink" / f"p{page:04d}.json", "char_index")
+        if gm is None or ci is None:
+            missing.append(f"{vol}:{page}")
+            continue
+        w = _page_width(pred / "ws", data, vol, page)
+        rows += match_rows(gs, RV._main_chars(ci), {c["id"]: c for c in RV._main_chars(gm)}, w, libn)
+    m = summarize(rows)
+    info = json.loads((pred / "info.json").read_text(encoding="utf-8")) if (pred / "info.json").exists() else {}
+    m.update(cut=info.get("cut"), lib=info.get("lib"), pins=info.get("pins"), lib_dbs=info.get("dbs"), 口径="严格码位",
+             cut_bench_version=meta.get("cut_bench_version"), pages_ref=meta.get("pages_ref"),
+             hold不计分=sum(1 for r in rows if CF.is_hold(r["src"])), pages=sum(len(v) for v in todo.values()),
+             pages_missing=len(missing), pages_missing_list=missing[:20],
+             by_split={s: summarize([r for r in rows if r["split"] == s]) for s in sorted({r["split"] for r in rows if r["split"]})},
+             by_lib_n={t: summarize([r for r in rows if _lib_tier(r["lib_n"]) == t]) for t in ("1-2", "3-9", "10+")},
+             by_cut={k: {"n": len(v), "首位": _p(sum(1 for r in v if r.get("rank") == 1), len(v)),
+                         "same": _p(sum(1 for r in v if r.get("verdict") == "same"), len(v))}
+                     for k, v in sorted(_group([r for r in rows if r["src"] in MAIN_SRC and r["answerable"]], _cut_layer).items())})
+    items = [r for r in rows if r["src"] in MAIN_SRC and r["answerable"]]
+    return BenchResult("read-3a-page", ctx.book, list(todo), m, "首位", items=items, n=len(items))
+
+
+def _group(rows: list[dict], key) -> dict:
+    out: dict = defaultdict(list)
+    for r in rows:
+        out[key(r)].append(r)
+    return out
+
+
+register(BenchSpec(
+    id="read-3a-page", title="实页端到端识字（cut-bench 页单＋字金标，严格码位）：same 覆盖／精度、首位／前五、切线越界分层；"
+                             "--arg cut=pack|rerun、lib=heldout|current",
+    steps=("glyph_match",), owner="CV3", gold=GOLD,
+    needs=("gold", "config", "code", "raw", "products", "glyph_lib", "models", "torch"),
+    primary="首位", run=run, score=score, mode="run", cost="heavy",
+    guards=(Guard("flip_worse", "max", 0),), suites=("read-page",), plan=plan, item_key="id", item_ok="ok",
+    args={"cut": "pack（缺省，冻结产物包切字只重跑 3a）｜rerun（本机 cv 从切字重跑）",
+          "lib": "heldout（缺省，库里删掉本册刻例）｜current（现役库）",
+          "pins": "on（缺省，cut=rerun 时带人定切分）｜off（裸算法）",
+          "pages": "只跑这些页（逗号分隔，冒烟）", "max_pages": "只跑前 N 页（冒烟）", "pipeline": "管线（缺省 guji_default）"}))

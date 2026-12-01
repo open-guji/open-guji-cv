@@ -41,9 +41,14 @@ def _ns(ctx: BenchCtx, parts: str, no_mlm: bool) -> Namespace:
     bad = set(ctx.params or {}) - set(PARAM_KEYS)
     if bad:
         raise ValueError(f"候选字 bench 的 --params 只认 {PARAM_KEYS}，多了 {sorted(bad)}")
+    # 底子＝这本书的 3c／4b 配置（`eval.book_cfg`；没给工作区＝Step 默认），再叠 --arg 与 --params
+    from ...clustering import ctx_fill
+    base = {k: v for k, v in ctx.real_kv("glyph_candidate").items() if k in ("topk", "fam_top", "fam_after")}
+    base["w"] = ctx.real_kv("context_rank").get("w", ctx_fill.DEFAULT_W)
+    a = {**base, **a}
     a.update({k: v for k, v in (ctx.params or {}).items()})
     return Namespace(shard=Path(ctx.res["gold"]), part=parts, no_mlm=no_mlm, limit=int(a.get("limit", 0)),
-                     w=float(a.get("w", 0.005)), sim_mode=a.get("sim_mode", "max"), ctx_noise=float(a.get("ctx_noise", 0.0)),
+                     w=float(a["w"]), sim_mode=a.get("sim_mode", "max"), ctx_noise=float(a.get("ctx_noise", 0.0)),
                      extra_min_sim=float(a.get("extra_min_sim", 0.70)), book=ITEM_BOOK[ctx.book],
                      **{k: (int(a[k]) if k in a else None) for k in ("topk", "fam_top", "fam_after")})
 
@@ -141,7 +146,7 @@ def score_4b(ctx: BenchCtx, pred: Path) -> BenchResult:
 # 伤害率 ≤6（基线最差 殿本 3.03；难格层 10.7 不进护栏，看报告）。
 register(BenchSpec(
     id="read-3c-cands", title="第三步 3c 按图给候选（甲层难格召回 @1/10/30/50）",
-    steps=("glyph_candidate",), owner="CV3", gold=GOLD, gold_extra=CROP_SHARDS, needs=("gold", "torch"), primary="recall_at_10",
+    steps=("glyph_candidate",), owner="CV3", gold=GOLD, gold_extra=CROP_SHARDS, needs=("gold", "torch", "config"), primary="recall_at_10",
     run=run_3c, score=score_3c, cost="light",
     guards=(Guard("recall_at_10", "min", 93.0), Guard("recall_at_50", "min", 96.0)),
     suites=("cands",),
@@ -149,7 +154,7 @@ register(BenchSpec(
 
 register(BenchSpec(
     id="decide-4b-ctx", title="第四步 4b 按上下文重排与补字（串联首位、融合增益、伤害率）",
-    steps=("context_rank",), owner="CV3", gold=GOLD, gold_extra=CROP_SHARDS, needs=("gold", "torch"), primary="chain_top1",
+    steps=("context_rank",), owner="CV3", gold=GOLD, gold_extra=CROP_SHARDS, needs=("gold", "torch", "config"), primary="chain_top1",
     run=run_4b, score=score_4b, cost="heavy",
     guards=(Guard("chain_top1", "min", 75.0), Guard("gain_top1", "min", 0.0), Guard("harm_rate", "max", 6.0)),
     suites=("cands",),

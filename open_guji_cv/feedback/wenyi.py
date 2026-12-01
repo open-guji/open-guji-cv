@@ -14,7 +14,7 @@
 ## 事件
 
 - `target`：`{step: "wenyi", unit: "cell_u", key: "<册>:u<u>"}`——按字格永久编号寻址，不按页:列:格号
-  （换图源 rev 闸在 `core.event_files.GATE_EXEMPT_KINDS` 里豁免）。
+  （键里没有页号，换图源 rev 闸 `core.event_files.RevGate` 本来就放行，不用另列豁免；cv 侧不动 `event_files.py`，它在 `decide_gate` 的 `code_deps` 里）。
 - `payload`：见 `doc/3-识字/文意缓存.md`。要点：`schema`、键四样（`ctx.sha`、`model`、`prompt_sha` 加上 target 的册＋u）、
   `samples`（**每次采样**都存，不只存多数票）、`state`、`char`、`conf`、`low_conf`、`ai_notes` 原文。
 

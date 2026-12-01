@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from open_guji_cv.core.event_files import GATE_EXEMPT_KINDS
+from open_guji_cv.core.event_files import RevGate
 from open_guji_cv.feedback import wenyi as W
 from open_guji_cv.feedback.events import counts_as_pin, event_level
 
@@ -95,7 +95,8 @@ def test_not_a_pin_and_gate_exempt(tmp_path):
     assert ev.kind == W.KIND and ev.actor == "model" and ev.target.unit == W.TARGET_UNIT and ev.target.key == "046:u31371"
     assert ev.target.page is None and ev.target.book is None       # 键不被当成页:列:格号解析
     assert event_level(ev) is None and not counts_as_pin(ev)
-    assert W.KIND in GATE_EXEMPT_KINDS
+    # 键里没有页号：换图源 rev 闸不拦（不用进 GATE_EXEMPT_KINDS，event_files.py 在 decide_gate 的 code_deps 里，不动它）
+    assert RevGate().admits(ev.kind, ev.target.model_dump()) is True
 
 
 def test_other_schema_not_read(tmp_path):

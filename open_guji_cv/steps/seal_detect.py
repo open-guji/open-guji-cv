@@ -89,6 +89,12 @@ SCALE_TOL = 0.15
 #: 版框上边往下一条（高 GRID）的墨点密度（每 GRID² 个数）≥ 这个数才是大印。殿本 vol04–99 新图源普查：真大印 19.7–124
 #: （最淡的是 vol75 p1、vol74 p1 卷首印 19.7、24.3），正文页误判的 0–13.9（vol29 p158 顶格抬头字）
 TOP_BAND = 16.0
+#: 大印（source=frame）的密度块形状：真大印是紧贴页顶的方块（殿本 8 页、汉书 3 页：块顶＝0，高宽比 0.93–1.09）。
+#: 全唐文／脈經的误报块要么不在页顶（块顶 600–1950）、要么是半页到整页的长块（高宽比 0.56–1.51），
+#: 版框方块又大到盖住大半页（边长 2.3–3.2k px）。块顶 > BIG_TOP_MAX 或高宽比出 [BIG_AR_LO, BIG_AR_HI] 的不当大印（CV1 2026-12-01，19 页人核金标原图量）
+BIG_TOP_MAX = 150
+BIG_AR_LO = 0.8
+BIG_AR_HI = 1.25
 
 
 class SealDetectParams(BaseModel):
@@ -420,7 +426,8 @@ def detect_seals(gray: np.ndarray, p: SealDetectParams, borders=None) -> list[Se
         out += [Seal(kind="stain", bbox=bbox_tl_to_tr(b, W), score=s, source="density") for b, s in stains]
     else:
         fw = square[2] - square[0]
-        big = [s for b, s in stains if b[2] - b[0] >= BIG_FRAC * fw]
+        big = [s for b, s in stains if b[2] - b[0] >= BIG_FRAC * fw and b[1] <= BIG_TOP_MAX
+               and BIG_AR_LO <= (b[3] - b[1]) / (b[2] - b[0]) <= BIG_AR_HI]
         if big and top_band_density(dots, square, W) >= TOP_BAND:   # 一页只有一方大印，位置按版框定、紧贴上边
             fit = fit_stain(dots, square, W) if p.stain_fit else None
             out.append(Seal(kind="stain", bbox=fit or square, score=max(big), source="frame"))
