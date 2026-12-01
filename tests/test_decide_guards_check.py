@@ -175,3 +175,24 @@ def test_u_miss_count_reported_not_gating(tmp_path, monkeypatch):
     assert r["pass"] and (r["u_miss"]["pages"], r["u_miss"]["cells"], r["u_miss"]["total_cells"]) == (1, 1, 3)
     assert r["u_miss"]["reasons"] == {"账里没有这页": 1}
     assert "u_miss" not in G.check(a)
+
+
+def test_wrong_admit_gold_folds_gong(tmp_path):
+    """殿本官宫金标 wrong_admit_gold：不放行不算错；放行必须＝金标字，宮宫同字。"""
+    a = tmp_path / "a"
+    _page(a, 1, [_rec("ws:06:1:1:1", "官"), _rec("ws:06:1:1:2", "宮"), _rec("ws:06:1:1:3", "官"), _rec("ws:06:1:1:4", "官", admit=False)])
+    cases = tmp_path / "c.jsonl"
+    cases.write_text("\n".join(json.dumps({"cell": c, "category": "wrong_admit_gold", "expect": "gold", "human": g})
+                               for c, g in [("06:1:1:1", "官"), ("06:1:1:2", "宫"), ("06:1:1:3", "宫"), ("06:1:1:4", "宫")]), encoding="utf-8")
+    r = G.check(a, cases=str(cases))
+    assert r["cases"]["judged"] == 4 and [x["cell"] for x in r["cases"]["bad"]] == ["6:1:1:3"]
+
+
+def test_vis_ctx_hit_counted(tmp_path):
+    a = tmp_path / "a"
+    rs = [dict(_rec("ws:03:1:1:1", "甲"), evidence={"vis_ruling": {"ctx_hit": "new"}}),
+          dict(_rec("ws:03:1:1:2", "乙"), evidence={"vis_ruling": {"ctx_hit": "old"}}),
+          dict(_rec("ws:03:1:1:3", "丙"), evidence={"vis_ruling": {"ctx_hit": "new", "ctx_old_char": "丁"}})]
+    _page(a, 1, rs)
+    r = G.check(a)
+    assert r["pass"] and r["vis_ctx_hit"] == {"new": 2, "old": 1, "old_share": 0.3333, "diff": 1}
