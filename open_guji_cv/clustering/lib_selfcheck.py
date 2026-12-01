@@ -366,3 +366,111 @@ def score_injection(inj: Injected, score: np.ndarray) -> dict:
             "by_count": {b: part(bk == b) for b in BUCKETS},
             "at_budget": {str(b): round(float((rank[J] < n * b / 1000).mean()), 4) for b in (5, 10, 20, 30)},
             "hit": {int(i): bool(h) for i, h in zip(J, hit)}}
+
+
+# ---------------------------------------------------------------- 已裁集
+
+def png_shas(db: str | Path) -> dict:
+    """本书库每个刻例字图 PNG 字节的 sha256 前 16 位：`{instance_id: sha}`（已裁集按图对位，不按格号）。"""
+    import hashlib
+    import sqlite3
+    c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    return {i: hashlib.sha256(b).hexdigest()[:16] for i, b in c.execute("select instance_id, patch_png from instances")}
+
+
+def read_adjudicated(path: str | Path) -> list:
+    """dataset `lib-selfcheck/<书>/adjudicated.tsv` → [{sha, cur, verdict, to}…]。"""
+    import csv
+    rows = csv.DictReader(open(path, encoding="utf-8"), delimiter="\t")
+    return [{"sha": r["图sha256前16"], "cur": r["原标"], "verdict": r["裁决"], "to": r["改为"]} for r in rows]
+
+
+def score_adjudicated(lib: Lib, shas: dict, score: np.ndarray, rows: list) -> dict:
+    """已裁集上的查全：按图 sha 在库里找到的刻例，看现在的标签还是不是裁决时的原标（已被改标、撤库的不算，库里已经没有了），
+    再看分数排在每千例送审多少以内。只有正例，没有误报率。"""
+    n = len(score)
+    pos = {}
+    for i, iid in enumerate(lib.ids):
+        pos.setdefault(shas.get(iid), i)
+    rank = np.empty(n, int)
+    rank[np.argsort(-score, kind="stable")] = np.arange(n)
+    hit, gone, fixed = [], 0, 0
+    for r in rows:
+        i = pos.get(r["sha"])
+        if i is None:
+            gone += 1
+        elif lib.labs[i] != r["cur"]:
+            fixed += 1
+        else:
+            hit.append((i, r["verdict"]))
+    out = {"n": len(rows), "found": len(hit), "gone": gone, "fixed": fixed}
+    ranks = np.array([rank[i] for i, _ in hit])
+    for b in (5, 10, 20, 30):
+        out[f"recall@{b}"] = round(float((ranks < n * b / 1000).mean()), 4) if len(ranks) else None
+    out["by_verdict"] = {v: {"n": sum(1 for _, x in hit if x == v),
+                             "recall@20": round(float(np.mean([rank[i] < n * 20 / 1000 for i, x in hit if x == v])), 4)}
+                         for v in sorted({x for _, x in hit})}
+    return out
+
+
+# ---------------------------------------------------------------- 命令行：对一个真库出可疑刻例清单
+
+def flag_rows(lib: Lib, ft: Feats, score: np.ndarray, per_1000: float, vols=None) -> list:
+    """分数从高到低取每千例 `per_1000` 例；每行：实例号、标签、建议改成（前 K 近邻票数最多的异字，没有就空）、分与各分量。"""
+    n = len(lib)
+    top = np.argsort(-score, kind="stable")[: max(1, int(n * per_1000 / 1000))]
+    rows = []
+    for rk, i in enumerate(top):
+        sug = ft.suggest[i] if ft.suggest[i] != lib.labs[i] else ""
+        rows.append({"rank": rk + 1, "instance_id": lib.ids[i], "label": lib.labs[i], "suggest": sug,
+                     "votes": int(ft.votes[i]), "score": round(float(score[i]), 4), "n_label": int(ft.n_lab[i]),
+                     "sim_same": round(float(ft.sb[i]), 4), "sim_other": round(float(ft.ob[i]), 4),
+                     "font_part": round(float(ft.f_part[i]), 4) if ft.f_part is not None else "",
+                     "prov": lib.prov[i] if lib.prov else ""})
+    return rows
+
+
+def main(argv=None):
+    """`python -m open_guji_cv.clustering.lib_selfcheck --db <glyph.db> --out <目录>`：只读库，不写库，出 `flagged.tsv`。
+
+    `--refs a.db,b.db` 跨书库参照；`--det pair|combo|loo|vote|font`（缺省 pair，要字体模板）；`--font 0` 不用字体模板；
+    `--per-1000 20` 每千例取多少；`--cache` 向量缓存目录（缺省 `<out>/emb`，按库文件 sha 缓存，同一份库第二次跑只要几分钟）。"""
+    import argparse
+    import csv
+    ap = argparse.ArgumentParser(description=main.__doc__.split("\n")[0])
+    ap.add_argument("--db", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--refs", default="")
+    ap.add_argument("--det", default="pair")
+    ap.add_argument("--font", default="1")
+    ap.add_argument("--per-1000", type=float, default=20.0)
+    ap.add_argument("--cache", default=None)
+    a = ap.parse_args(argv)
+    from .cnn_candidates import shared
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    embed = shared().embed
+    cache = Path(a.cache) if a.cache else out / "emb"
+    lib = load_lib(a.db, embed, cache)
+    refs = [load_lib(p, embed, cache) for p in a.refs.split(",") if p]
+    font = None
+    if a.font != "0":
+        from .emb_pack import load_current
+        pk = load_current(download=False)
+        font = (pk.mat, pk.index)
+    ft = features(lib, font, refs, partner=partners())
+    if a.det not in available(ft):
+        raise SystemExit(f"det {a.det} 不可用（可用：{available(ft)}；pair／font 要字体模板）")
+    rows = flag_rows(lib, ft, DETECTORS[a.det][0](ft), a.per_1000)
+    with open(out / "flagged.tsv", "w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, list(rows[0]), delimiter="\t")
+        w.writeheader()
+        w.writerows(rows)
+    (out / "run.json").write_text(json.dumps({"db": str(a.db), "n": len(lib), "refs": [len(r) for r in refs], "det": a.det,
+                                              "font": font is not None, "per_1000": a.per_1000, "flagged": len(rows)},
+                                             ensure_ascii=False), encoding="utf-8")
+    print(f"库 {len(lib)} 例，参照 {[len(r) for r in refs]}，算法 {a.det}，出 {len(rows)} 例 → {out/'flagged.tsv'}")
+
+
+if __name__ == "__main__":
+    main()

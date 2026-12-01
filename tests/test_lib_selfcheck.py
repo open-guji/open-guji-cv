@@ -76,3 +76,29 @@ def test_bench_registered():
     from open_guji_cv.eval import benches  # noqa: F401
     s = {x.id: x for x in B.all_specs()}["lib-selfcheck"]
     assert s.nogold and s.primary == "recall" and "glyph_lib" in s.needs
+
+
+def test_score_adjudicated():
+    lib = _lib(n_chars=6, per=3)
+    shas = {iid: f"s{i}" for i, iid in enumerate(lib.ids)}
+    rng = np.random.default_rng(0)
+    score = rng.random(len(lib))
+    score[2] = 9.0                                       # 第 2 例排第一
+    cur = lib.labs[2]
+    rows = [{"sha": "s2", "cur": cur, "verdict": "relabel", "to": "x"},      # 找到、标签没变：算
+            {"sha": "s5", "cur": "错", "verdict": "relabel", "to": "x"},      # 找到、标签已不是原标：已修
+            {"sha": "nope", "cur": cur, "verdict": "evict", "to": ""}]        # 库里没这张图：已撤
+    r = L.score_adjudicated(lib, shas, score, rows)
+    assert (r["found"], r["fixed"], r["gone"]) == (1, 1, 1) and r["recall@5"] == 1.0
+    assert r["by_verdict"] == {"relabel": {"n": 1, "recall@20": 1.0}}
+
+
+def test_flag_rows():
+    lib = _lib(n_chars=6, per=3)
+    labs = list(lib.labs)
+    labs[0] = chr(0x4E05)                                # 第 0 例其实是别的字的图
+    bad = L.Lib(lib.ids, labs, lib.Z)
+    ft = L.features(bad)
+    rows = L.flag_rows(bad, ft, L.det_loo(ft), 100)
+    assert rows[0]["instance_id"] == lib.ids[0] and rows[0]["suggest"] == lib.labs[0] and rows[0]["rank"] == 1
+    assert len(L.flag_rows(bad, ft, L.det_loo(ft), 500)) == len(bad) // 2
