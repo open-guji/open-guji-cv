@@ -492,12 +492,19 @@ def stale_human_rules(book: str) -> dict[str, list[tuple[str, dict | None]]]:
         # 库读不到（云端任务机上字形库没建好等）只是缺了库里的标记，下面的作废表 tsv 照读；
         # 以前这里直接 return，tsv 里的作废被整张忽略（vol01 182:9 临时人裁 2026-11-13）
         rows, ev_rows = [], []
+    # 册改过名（册 yaml `aliases`）：库实例号、作废表里的格号还是旧册名（`vol01:…`），事件键读时已换成新名（`01:…`），
+    # 这里也换成新名再比，否则旧名写的撤下标记一条都不生效（殿本 2026-12-01）。没写 aliases 时 amap 空、键原样。
+    from ..core.volume_alias import alias_map, rename_key
+    try:
+        amap = alias_map(None)
+    except Exception:
+        amap = {}
     for iid, prov in rows:
-        key = iid[3:] if iid.startswith("v2:") else iid
+        key = rename_key(iid[3:] if iid.startswith("v2:") else iid, amap)
         if key.startswith(book + ":"):
             rules.setdefault(key, []).append((prov.rsplit("_", 1)[-1], None))
     for iid, ch, at in ev_rows:
-        key = iid[3:] if iid.startswith("v2:") else iid
+        key = rename_key(iid[3:] if iid.startswith("v2:") else iid, amap)
         if key.startswith(book + ":") and at:
             evicted.setdefault(key, []).append((_minute(str(at)), str(ch)))
 
@@ -518,7 +525,7 @@ def stale_human_rules(book: str) -> dict[str, list[tuple[str, dict | None]]]:
             if not line.strip() or line.startswith("#"):
                 continue
             parts = line.split("\t")
-            key, cut = parts[0], parts[1].strip()
+            key, cut = rename_key(parts[0], amap), parts[1].strip()
             why = (parts[2] if len(parts) > 2 else "").split()
             if not key.startswith(book + ":"):
                 continue
@@ -783,13 +790,18 @@ def evict_review_cells(book: str, log=None) -> dict[str, dict]:
     except FileNotFoundError:
         return {}
     pre = f"{book}:"
+    from ..core.volume_alias import alias_map, rename_key
+    try:
+        amap = alias_map(None)
+    except Exception:
+        amap = {}
     out: dict[str, dict] = {}
     for e in sorted(evs, key=lambda e: (e.ts, e.batch, e.seq)):
         p = e.payload or {}
         if e.kind != "glyph_audit" or p.get("v") != "evict" or not p.get("review"):
             continue
         iid = str(p.get("target") or p.get("instance_id") or e.target.key)
-        key = iid[3:] if iid.startswith("v2:") else iid
+        key = rename_key(iid[3:] if iid.startswith("v2:") else iid, amap)      # 实例号是旧册名，换成新名再比
         if key.startswith(pre):
             out[key] = {"char": p.get("char_self"), "event": e.id, "ts": e.ts}
     return out

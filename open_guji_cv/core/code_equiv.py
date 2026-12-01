@@ -4274,6 +4274,15 @@ ENTRIES: tuple[Equiv, ...] = (
           old='de718735a257853f416228480a6cc7174d2d1f6b39a977ea6d48233a6a3f5fad',
           evidence='column_geometry 在史記 42 8 页（--pages 3,14,34,59,69,82,96,99）上与 origin/dev 产物逐字节相同；'
                    'period_hold 缺省空时不读、不进参数 dump（tests/test_column_geometry_period_hold.py）'),
+    # CV3 12-01：撤下标记按册换名表比键（殿本改名后旧名 vol01:… 的作废标记不生效）
+    Equiv(module='open_guji_cv.feedback.lookup',
+          new='31cb1dc09a649d7be79c996ce6684469dfcd11d5c20f527ee5480be76c6639e5',
+          old='1fb632507cd9a98e93fd3ef1913d44521d532361f0a65cc57b3c021bcf0d8687',
+          evidence='按构造：stale_human_rules／evict_review_cells 比键前把库实例号、作废表格号过一遍 volume_alias.rename_key（册 yaml aliases 的旧名→新名）；'
+                   '没有任何册写 aliases 的工作区 amap 为空、rename_key 原样返回，键与结果逐项相同（史記、全唐文等不变）。'
+                   '写了 aliases 的工作区（殿本 99 册 vol01→01 等）是**有意改变**：旧名写的撤下标记重新生效（殿本 335 条标记，179 格现行人裁本该作废，'
+                   '清单 ai-team domain/CV/CV3/作废标记换名-2026-12-01/）；这些册已出版不重跑，不让产物判过期，下次重跑自然按新口径。'
+                   '单测 tests/test_human_chars_lookup.py::test_stale_marks_follow_volume_rename（无换名表时旧行为、有换名表时生效）；CV3 2026-12-01（CV0 派）'),
 )
 
 

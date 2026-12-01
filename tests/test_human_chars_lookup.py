@@ -180,3 +180,29 @@ def test_glyph_audit_relabel_mark_keeps_verdicts_for_the_new_char(tmp_path, monk
     b = _ev("vol01:8:9:13", {"v": "confirm", "shape": "已"}, 2); b.ts = "2026-11-15T03:15:19Z"
     log.append([a, b, *rel])
     assert human_chars("vol01", log) == {"vol01:8:9:12": "日"}
+
+
+def test_stale_marks_follow_volume_rename(tmp_path, monkeypatch):
+    """册改过名（aliases: vol01→01）：作废表、撤例审计、human_stale_* 里旧册名的格号换成新名再比（殿本 2026-12-01：
+    旧名写的 283 条撤下标记按新名筛一条都不生效）。没写 aliases 的册键原样（上面几条测试守着）。"""
+    import sqlite3
+    from open_guji_cv.feedback.lookup import stale_human_rules
+    _stale_env(tmp_path, monkeypatch,
+               "vol01:85:9:11\t20261118T0754\tglyph_audit evict evt_x_000011\n"
+               "vol01:7:1:2\t20261113T1144\t作废\n",
+               [("v2:vol01:85:9:11", "曰", "2026-11-18T07:54:10+00:00")])
+    con = sqlite3.connect(str(tmp_path / "glyph.db"))
+    con.execute("INSERT INTO admissions VALUES ('v2:vol01:3:2:1','甲','human_stale_20261101',NULL,NULL)")
+    con.commit(); con.close()
+    assert stale_human_rules("01") == {}, "没有换名表：旧名的标记不归新名的册"
+    monkeypatch.setattr("open_guji_cv.core.volume_alias.alias_map", lambda books_dir=None: {"vol01": "01"})
+    got = stale_human_rules("01")
+    assert got == {"01:85:9:11": [("20261118T0754", {"evicted": {"曰"}})],
+                   "01:7:1:2": [("20261113T1144", None)],
+                   "01:3:2:1": [("20261101", None)]}
+    assert stale_human_rules("vol01") == {}, "旧名已换走"
+    log = EventLog(tmp_path / "ev")
+    a = _ev("01:85:9:11", {"v": "confirm", "shape": "曰"}, 1); a.ts = "2026-11-10T01:22:14Z"
+    b = _ev("01:7:1:3", {"v": "confirm", "shape": "乙"}, 2); b.ts = "2026-11-10T01:22:14Z"
+    log.append([a, b])
+    assert human_chars("01", log) == {"01:7:1:3": "乙"}
