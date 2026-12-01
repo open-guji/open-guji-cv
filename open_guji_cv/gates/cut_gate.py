@@ -112,6 +112,11 @@ class CutGateParams(BaseModel):
     #: 几乎全是贴版框的第 1 列右侧、第 9 列左侧）：探针切点落在粗外框与细内线之间，实际切点在细内线里侧，被算成「靠里 30–40px」。
     #: 开着时探针切点之后若紧跟一条窄墨脊（宽 ≤ 6% 列宽、整列高度上其后有全空的谷）就把探针挪到脊后再比。false＝旧行为。
     cut_inward_inner_rule: bool = True
+    #: `cut_too_inward` 的空谷豁免（2026-11-30，CV2；QTW 复核 #2295 时全唐文 039 还剩 7:4、165:6 两列假拒，看图都没切到字）：
+    #: 切点里侧紧挨着整列高度上全空的谷（≥4px，切线没有压着墨），且切点与探针之间那一条要么没有墨、要么只有细长的竖线
+    #: （界行残段：逐行墨宽都细、上下延伸超过列高两成）→ 这一侧不算靠里。字被切进去时切线必压着墨，过不了第一条；
+    #: 整块切掉的偏旁不细也不长，过不了第二条。false＝旧行为。
+    cut_inward_gap_exempt: bool = True
     cut_probe_margin: int = 60
     #: **写本书级旗档阈值**（2026-11-29，CV2，四期 P4；缺省全关，关时不进参数 dump、产物逐字节不变）。
     #: 写本笔画粘连多，`cut_touching`（R2s）／`cut_improvable`（R2）几乎每列都有：史記 cut-gate 310 列旗档误报 84.7%，
@@ -202,6 +207,8 @@ class CutGateParams(BaseModel):
                 d.pop("judge_min", None)
             if self.cut_inward_inner_rule:
                 d.pop("cut_inward_inner_rule", None)     # 缺省开：开着不进 dump（参数指纹同加参数前），写 false 才进
+            if self.cut_inward_gap_exempt:
+                d.pop("cut_inward_gap_exempt", None)     # 同上
             if self.foreign_hold_nb == 0.3:
                 d.pop("foreign_hold_nb", None)
             if self.foreign_hold_min_own_h == 0.45:
@@ -357,6 +364,10 @@ class CutGateStep(Step):
                         pts = inner_rule_points(raw, pts, c.border_top_in_column, c.border_bottom_in_column,
                                                 p.ink_threshold, p.cut_probe_margin)
                     d_l, d_r = c.band[0] - pts[0], pts[1] - c.band[1]
+                    if p.cut_inward_gap_exempt and max(d_l, d_r) > p.cut_inward_max_px:
+                        ex_l, ex_r = inward_gap_exempt(raw, c.band, pts, c.border_top_in_column,
+                                                       c.border_bottom_in_column, p.ink_threshold, p.cut_probe_margin)
+                        d_l, d_r = (0 if ex_l else d_l), (0 if ex_r else d_r)
                     if max(d_l, d_r) > p.cut_inward_max_px:
                         side = "左" if d_l >= d_r else "右"
                         reasons.append(
@@ -460,6 +471,44 @@ def inner_rule_points(raw, pts, top: float, bottom: float, ink_threshold: int = 
               and j + INNER_RULE_GAP <= len(q) and float(q[j:j + INNER_RULE_GAP].max()) <= INNER_RULE_LOW)
         out.append(j + inset if ok else x)
     return out[0], w - out[1]
+
+
+#: 空谷豁免：切点与探针之间那一条里有墨的行不到这么多 → 算没有墨
+INWARD_EMPTY_ROWS = 0.002
+#: 细长竖线：有墨的行里 95% 分位的逐行墨宽 ≤ max(6px, 这么多×列宽)（全唐文 039 p165c6 界行残段最宽 5px，同宽一条字身 90% 分位 11px）
+INWARD_LINE_W = 0.02
+#: 细长竖线：有墨的行（去掉两头各 5%）上下跨度 ≥ 这么多×参与投影的行数（一个字约占 1/20）
+INWARD_LINE_SPAN = 0.2
+
+
+def inward_gap_exempt(raw, band, pts, top: float, bottom: float, ink_threshold: int = 128,
+                      row_margin: int = 60) -> tuple[bool, bool]:
+    """`cut_too_inward` 各侧（左、右）能不能豁免：切点切在整列全空的谷边上，且切点以外到探针之间没有字的墨。
+
+    投影口径同探针。一侧豁免要两条都满足：切点里侧 `INNER_RULE_GAP` 像素墨占比都 ≤ `INNER_RULE_LOW`（切线没压着墨）；
+    切点与探针之间那一条没有墨（有墨行 ≤ `INWARD_EMPTY_ROWS`），或者只有细长竖线（见 `INWARD_LINE_W`、`INWARD_LINE_SPAN`）。
+    """
+    h, w = raw.shape[:2]
+    y0, y1 = int(max(0, top)) + row_margin, int(min(h, bottom)) - row_margin
+    if y1 - y0 < 200:
+        return False, False
+    ink = raw[y0:y1] < ink_threshold
+    prof = ink.mean(axis=0)
+    out = []
+    for a, b, inside in ((int(pts[0]), int(band[0]), prof[int(band[0]):int(band[0]) + INNER_RULE_GAP]),
+                         (int(band[1]), int(pts[1]), prof[max(0, int(band[1]) - INNER_RULE_GAP):int(band[1])])):
+        if b <= a or len(inside) < INNER_RULE_GAP or float(inside.max()) > INNER_RULE_LOW:
+            out.append(False)
+            continue
+        cnt = ink[:, a:b].sum(axis=1)
+        ys = np.flatnonzero(cnt)
+        if len(ys) <= INWARD_EMPTY_ROWS * len(cnt):
+            out.append(True)
+            continue
+        thin = float(np.percentile(cnt[ys], 95)) <= max(6.0, INWARD_LINE_W * w)
+        span = float(np.percentile(ys, 95) - np.percentile(ys, 5))
+        out.append(bool(thin and span >= INWARD_LINE_SPAN * len(cnt)))
+    return out[0], out[1]
 
 
 def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
