@@ -110,6 +110,15 @@ def test_near_score_and_plan(tmp_path):
     assert r.metrics["组内误判"] == 1 and r.metrics["准确率"] == 50.0 and r.metrics["缺模型"] == 1
     assert r.metrics["by_method"]["cnn_small:gong"]["coverage"] == 0.5 and r.n == 2
     assert r.status == "regressed"                                          # 缺模型 ≤ 0 护栏
+    # 刻例库方法（book_knn、near_knn）只当护栏：误判照数，判对／准确率不算它们（CV0 2026-12-01，库含 test 册与人裁放行格）
+    d = json.loads(pred.read_text(encoding="utf-8"))
+    d["headline"].append({"method": "book_knn", "group": "men", "decided": 10, "right": 9, "wrong": 1, "triggered": 12,
+                          "guard_only": True, "test_in_lib": 7})
+    pred.write_text(json.dumps(d), encoding="utf-8")
+    r = R.near_score(ctx, pred)
+    assert r.metrics["组内误判"] == 2 and r.metrics["判对"] == 1 and r.metrics["判出"] == 2 and r.metrics["准确率"] == 50.0
+    assert r.metrics["只当护栏的方法"] == ["book_knn:men"] and r.metrics["test_in_lib"] == 7
+    assert r.metrics["by_method"]["book_knn:men"]["guard_only"] is True and "guard_only" not in r.metrics["by_method"]["cnn_small:gong"]
 
 
 def test_skip_marker_gives_skipped(tmp_path):
@@ -421,3 +430,17 @@ def test_glyph_lib_recorded_in_env(tmp_path):
     c.res["ws"] = str(ws)
     c.env["glyph_pin"] = {"02": 99}
     assert R._glyph_db(c) is None and "glyph_lib" not in c.env
+
+
+def test_rare_score_reports_train_overlap(tmp_path):
+    """dataset 打标 train_overlap 的格（疑与模型训练例同一物理字）不计分，剔掉数在 metrics 单报（CV0 2026-12-01）。"""
+    c = _ctx(tmp_path)
+    pred = c.work / "oov.json"
+    _jsonl(c.work / "oov-rows.jsonl", [{"id": "a", "ok": True}])
+    pred.write_text(json.dumps({"n": 3, "n_train_overlap": 57, "ckpt": "r5", "charset": "x",
+                                "result": {"emb": {"top1": 50.0, "top10": 90.0},
+                                           "emb_unseen": {"top1": 40.0, "top10": 80.0}}}), encoding="utf-8")
+    r = R.rare_score(c, pred)
+    assert r.metrics["剔训练重叠"] == 57 and r.metrics["unseen top10"] == 80.0
+    pred.write_text(json.dumps({"n": 3, "result": {"emb": {"top1": 50.0, "top10": 90.0}}}), encoding="utf-8")
+    assert R.rare_score(c, pred).metrics["剔训练重叠"] == 0                # 旧脚本输出没有这个键

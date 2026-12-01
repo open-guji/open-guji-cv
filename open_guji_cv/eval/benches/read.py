@@ -545,14 +545,20 @@ def near_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if "error" in d["books"][bk]:
         raise RuntimeError(d["books"][bk]["error"])
     hl = d.get("headline") or []
-    wrong, right, decided = (sum(h.get(k) or 0 for h in hl) for k in ("wrong", "right", "decided"))
+    # 刻例库方法（book_knn、near_knn）的库含 test 册与人裁放行格：只当护栏（误判照数），不进判对／判出／准确率（CV0 2026-12-01）
+    acc_hl = [h for h in hl if not h.get("guard_only")]
+    wrong = sum(h.get("wrong") or 0 for h in hl)
+    right, decided = (sum(h.get(k) or 0 for h in acc_hl) for k in ("right", "decided"))
     per = {f"{h['method']}:{h['group']}": {k: h.get(k) for k in ("triggered", "scored", "decided", "right", "wrong",
                                                                     "acc", "abstain_rate", "ms_per_cell", "ece")}
-           | {"coverage": (h.get("coverage") or {}).get("rate")} for h in hl}
+           | {"coverage": (h.get("coverage") or {}).get("rate")}
+           | {k: h[k] for k in ("guard_only", "test_in_lib", "test_in_lib_how", "lib_cells_from_vol") if k in h} for h in hl}
     rep = d["books"][bk]
     missing = sorted(k for k, v in (rep.get("models") or {}).items() if "error" in v)
     m = {"组内误判": wrong, "判对": right, "判出": decided, "准确率": _pct(right / decided) if decided else None,
          "方法数": len(hl), "缺模型": len(missing), "跳过方法": len(rep.get("skipped_methods") or []),
+         "只当护栏的方法": sorted(k for k, v in per.items() if v.get("guard_only")),
+         "test_in_lib": sum(h.get("test_in_lib") or 0 for h in hl),
          "by_method": per}
     if missing:
         m["missing_models"] = missing
@@ -618,6 +624,7 @@ def _rare_score(bench_id: str, primary: str, ctx: BenchCtx, pred: Path) -> Bench
         if k.startswith("emb_") and isinstance(v, dict):
             m[f"{k[4:]} top1"], m[f"{k[4:]} top10"] = v.get("top1"), v.get("top10")
     m = {k: (round(v, 2) if isinstance(v, float) else v) for k, v in m.items()}
+    m["剔训练重叠"] = d.get("n_train_overlap", 0)        # dataset 打标 train_overlap 的格：不计分，只报个数
     if d.get("n") and not emb.get("top10"):
         raise RuntimeError("emb top10 为 0：多半向量包坏了（静默假数，判失败）")
     items = _read_jsonl(Path(ctx.work) / "oov-rows.jsonl")
@@ -871,8 +878,11 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
         if r["expected"]["status"] != "char":
             k = f"{r['layer']}:{r['expected']['status']}"
             nonchar[k] = nonchar.get(k, 0) + 1
+    n_ov = sum(1 for r in rows if r["expected"]["status"] == "char" and r["stratum"].get("train_overlap"))
+    if n_ov:
+        nonchar["-:剔训练重叠"] = n_ov                    # 疑与模型训练例同一物理字（dataset 打标）：不计分，只报个数
     rows = [r for r in rows if r["expected"]["status"] == "char" and r["expected"].get("char")
-            and not r["stratum"].get("selfcheck_flag")]
+            and not r["stratum"].get("selfcheck_flag") and not r["stratum"].get("train_overlap")]
     if not rows:
         return []
     img = CB.Image(root.parent)                          # 字块图路径相对 dataset 根

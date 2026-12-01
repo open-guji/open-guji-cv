@@ -2,6 +2,11 @@
 
     python research/char_groups/near_knn_train.py collect <产物根> <原图根> feats.npz [--mirror-x]
     python research/char_groups/near_knn_train.py train feats.npz near_knn.json [--skip-chars 己已巳] [--skip-groups dt,wyu]
+        [--testset <dataset>/splits/testset.yaml --book <书id>]
+
+- **按册留出建库**（CV0 2026-12-01）：`train --testset … --book …` 把清单里这本书 test 册、test 页的格从库里扣掉（待审格也扣，不参与留出报数），
+  库文件写 `source` 段（格 id、各册格数、扣了什么，见 `lib_source.py`）。不带 `--testset` 也写 `source`（记来源），只是不扣。
+  评测用的库必须带 `--testset` 建；没有 `source` 段的库在 `read-3b-near` 里只当护栏。
 
 - collect：`<产物根>/<册>/seed_admit|cell_shrink` 与 `<原图根>/<册>/<页>.png`；刻例＝已放行格（不含 human、book_knn
   通道），全书 ≥ `--min-total` 格的字，每字每册 ≤ `--per-vol`、全书 ≤ `--per-char`；待审格也收（只为报数）。
@@ -23,6 +28,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from open_guji_cv.groups import near_knn, rr_shape  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lib_source  # noqa: E402
 
 PCA_K = 60
 
@@ -88,7 +95,8 @@ def collect(a):
                 continue
             F.append(ft.astype(np.float16))
             M.append({"id": x["id"], "vol": v, "char": x.get("char"), "kind": kind, "ref": amap.get(x["id"])})
-    np.savez_compressed(a.out, f=np.array(F), meta=np.array(json.dumps(M, ensure_ascii=False)))
+    np.savez_compressed(a.out, f=np.array(F), meta=np.array(json.dumps(M, ensure_ascii=False)),
+                        collect=np.array(json.dumps({"exclude_channels": sorted(excl), "human": True}, ensure_ascii=False)))
     print("收", len(M), Counter(m["kind"] for m in M), "字", len(cnt))
 
 
@@ -96,6 +104,15 @@ def train(a):
     z = np.load(a.feats)
     X = z["f"].astype(np.float32)
     M = json.loads(str(z["meta"]))
+    col = json.loads(str(z["collect"])) if "collect" in z.files else {}
+    ts = lib_source.load_testset(a.testset) if a.testset else None
+    if ts is not None and not a.book:
+        raise SystemExit("--testset 要同时给 --book <书id>")
+    keep = lib_source.keep_mask([m["id"] for m in M], ts, a.book)
+    n_drop = sum(1 for m, k in zip(M, keep) if not k and m["kind"] == "b")
+    if ts is not None:
+        X, M = X[np.array(keep, bool)], [m for m, k in zip(M, keep) if k]
+        print(f"按清单扣 test：刻例 -{n_drop}，共扣 {len(keep) - len(M)} 格（含待审）")
     kind = np.array([m["kind"] for m in M])
     B = np.where(kind == "b")[0]
     mu = X[B].mean(0)
@@ -133,7 +150,10 @@ def train(a):
         print("  错", i, "标", y, "判", v["char"], v["votes"], v["ratio"], v["full"], v["full_votes"])
     out = {**base, "guard": guard, "note": f"刻例 {len(B)} 格 {len(model['_by'])} 字；{msg}",
            "pca_mean": near_knn.pack(mu), "pca": near_knn.pack(P), "bank": near_knn.pack(model["bank"]),
-           "labels": lab.tolist()}
+           "labels": lab.tolist(),
+           "source": lib_source.source_block([M[i]["id"] for i in B], book=a.book, ts=ts, n_dropped=n_drop,
+                                             human=bool(col.get("human")), channels=col.get("exclude_channels"),
+                                             script="research/char_groups/near_knn_train.py")}
     Path(a.out).write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("写", a.out, f"{Path(a.out).stat().st_size / 1e6:.1f} MB")
 
@@ -157,6 +177,8 @@ def main():
     t.add_argument("--full-votes-min", type=int, default=4)
     t.add_argument("--min-n", type=int, default=5)
     t.add_argument("--hold-per-char", type=int, default=25)
+    t.add_argument("--testset", default="", help="open-guji-dataset splits/testset.yaml：这本书 test 册、页的格不进库")
+    t.add_argument("--book", default="", help="书 id（配 --testset）")
     t.add_argument("--skip-chars", default="己已巳")
     t.add_argument("--skip-groups", default="jys,dt,wyu,liang,hou")
     a = ap.parse_args()

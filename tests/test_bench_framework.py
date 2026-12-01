@@ -295,3 +295,11 @@ def test_frozen_config_drift_recorded(tmp_path):
     assert r.status == "ok" and r.env["frozen_config_drift"] == {"01": ["glyph_match"]}
     r = B.execute(_spec(), B.BenchCtx("bk", ["01"], w, res))          # 不要书配置的 bench 不查
     assert "frozen_config_drift" not in r.env
+
+
+def test_trust_check_human_leak(tmp_path):
+    """被评产物吃过同批人裁（metrics.human_leak>0）→ failed（CV0 12-01，CV4 定字评测 vis_ruling 读人判裁定）。"""
+    r = B.execute(_spec_m({"acc": 0.99, "human_leak": 3}, n=10), _ctx(tmp_path, []))
+    assert r.status == "failed" and "人裁泄漏 3 格" in r.reason
+    r = B.execute(_spec_m({"acc": 0.99, "human_leak": 0}, n=10), _ctx(tmp_path, []))
+    assert r.status == "ok"
