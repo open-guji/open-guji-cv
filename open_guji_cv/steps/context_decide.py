@@ -98,7 +98,8 @@ from ..products.alt_id import carry_alt_id
 from ..products.kinds.recog import (AiEvidence, ColumnDecision, DecisionRec,
                                     GroupRec, PageDecision, PageMatch)
 from ..utils.jiazhu_order import sort_by_reading
-from .decide import agree_unsure
+from ..utils.gap import is_gap
+from .decide import OPEN_SET_GUARD, _opt, agree_unsure, open_set_claims
 
 # ⚠️ 走 core.workspace.corpus_path，不要写死相对路径——见 align_ref.py 模块头
 # 「2026-09-11」一节，硬编码相对路径曾导致读到仓内过期样本而非工作区真语料。
@@ -454,6 +455,17 @@ class ContextDecideStep(Step):
         if p.rare_topk:
             from .align_ref import topk_src_map
             rmap = topk_src_map(ctx, page, p.rare_topk, p.read_3c)
+        # guard=open_set 的格（3a 库外拒识降档）：3a 字不可信，当邻格上下文时有整理本字用整理本字、没有当未知，
+        # 不用 3a 原字（`open_set.claim` 只作诊断）。没有 open_set 格时 `os_ref` 恒空、行为不变。读 align_ref 为懒读、
+        # 不进 consumes（只在本页有 open_set 格时才读）
+        os_ref: dict[str, str] = {}
+        if open_set_claims(match):
+            from .decide import ref_view
+            for _i, _v in ref_view(_opt(ctx, "align_ref", page)).items():
+                _c = _v.get("ref")
+                if isinstance(_c, str) and len(_c) == 1 and not is_gap(_c):
+                    os_ref[_i] = _c
+
         def _decide_column(cc, rmap, ai_map) -> ColumnDecision:
             if not cc.ok:
                 return ColumnDecision(col=cc.col, ok=False, error=cc.error)
@@ -487,6 +499,8 @@ class ContextDecideStep(Step):
                 if not priors:
                     recs.append(DecisionRec(id=r.id, slot=r.slot, sub=r.sub,
                                             source="none"))
+                    if r.id in os_ref and getattr(r, "guard", None) == OPEN_SET_GUARD:
+                        decided.append((r.slot, os_ref[r.id]))
                     continue
                 context = tuple(c for _s, c in decided[-p.context_window:])
                 res = decider.decide(priors, context=context)
@@ -515,7 +529,11 @@ class ContextDecideStep(Step):
                     used_context=bool(getattr(res.decision, "used_context", False)),
                     ranked=ranked,
                     llm_suggestion=llm_suggestion if llm_suggestion in priors else None))
-                if ok and res.surface:
+                if getattr(r, "guard", None) == OPEN_SET_GUARD:
+                    # open_set 格给邻格当上下文：只认整理本字，自己的上下文判法结果（弱证据链）也不算稳定字
+                    if r.id in os_ref:
+                        decided.append((r.slot, os_ref[r.id]))
+                elif ok and res.surface:
                     decided.append((r.slot, res.surface))
             if ai_map:
                 # 词典+AI 证据只挂上去，不动 char/margin/source/ranked（只进产物、不改放行）
