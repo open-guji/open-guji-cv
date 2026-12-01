@@ -4224,6 +4224,11 @@ ENTRIES: tuple[Equiv, ...] = (
           new="f5ba93625bf903be8205eba7dedd393d788906bc673067ec65d2168ec840c186",
           old="fd6159dc6edd654349aae6d3fa2ee540fbf6a47d8aad07904c61cd4243f5ce70",
           evidence="读库切片指纹（hanzi.slices；GUJI-hanzi V1a）：只给参数类加自动填字段（fuse_hanzi，开着才填；与接入时基线相同不进参数 dump、不进指纹），run_page 与一切运行路径未改（diff 只有 import、参数类字段、model_post_init 两行、序列化丢键）；库仍是接入版 hanzi-6793f7864c8f 时三个参数类的 dump／params_hash 与改前逐位相同（tests/test_hanzi_slices.py 守着）。按构造成立，未另跑产物比对（本机缺中心库产物与 r5 权重）；2026-12-01（hanzi 拆仓线）"),
+    # 读库切片指纹 V1b：seed_admit 简繁对那片（follow_ref_skip_simplified 开着才填），基线相同不进指纹。
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="d324f21706038c879e2c654c8c72508196b3e86b328587e510ac2799ee298f43",
+          old="3b924857cb7bc6bce7df960b9679bccc7c3bdd931ea225789c87549071c9b35a",
+          evidence="读库切片指纹 V1b（hanzi.slices；GUJI-hanzi）：SeedAdmitParams 加自动填字段 simp_hanzi（只在 follow_ref_skip_simplified 开着时填；与接入时基线 simp-7983c32e3c47 相同、或开关没开，都不进参数 dump／指纹）；diff 只有一条 import、一个字段、_DUMP_DROP 一行、model_post_init 开头三行，seed_admit／seed_admit_lanes 等运行路径未改；库仍是接入版 hanzi-6793f7864c8f 时 SeedAdmitParams 的 dump／params_hash 与改前逐位相同（tests/test_hanzi_slices.py 守着，另有 simp_pairs 与摘要口径一致的核对）。按构造成立，未另跑产物比对（本机缺中心库产物）；2026-12-01（hanzi 拆仓线）"),
 )
 
 
