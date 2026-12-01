@@ -13,14 +13,15 @@
 借库档（group_disc 的 `borrow: true` 用，缺省不建；约定见 doc/参考/跨板块接口.md）：
 
     … --borrow-labels 别书刻例.json --borrow-emb 别书嵌入.npz --borrow-from <来源书 id> --borrow-lib <来源库钉的版本，如 g24> \
-      --borrow-config <来源书的 book_defaults.yaml>
+      --borrow-config <来源书的数据目录根，或其 config/book_defaults.yaml>
 
 - 别书刻例与嵌入**只取来源书钉了版本的字形库快照**（`guji glyph-db pin-build --pin N` 建的库），不读它运行时的 glyph.db；
   `--borrow-lib` 写那个版本号，进 `evidence.borrowed.from.lib`。
 - 只给「本书没有可用分类器（档 0／1 或没这一对）、别书两形都 ≥4 例」的对建，**整对都用别书刻例**（不与本书刻例混），写进输出文件的
   `borrowed` 段：`{from, lib, sim_model, set_sha, pairs: {对: {a, b, n, tier: "borrowed", w, bias}}}`。`set_sha`＝用到的别书刻例集
   （格 id、字、嵌入）的 sha256 前 16 位，随文件内容进本书的分类器指纹。
-- **以来源书的书配置为准**：`--borrow-config` 给来源书的书配置，脚本读它的 `glyph_match.sim_model.path`、自己算权重 sha，
+- **以来源书的书配置为准**：`--borrow-config` 给来源书的数据目录根（按组层 ∪ 书层的生效配置读；sim 模型写在组层的书只读
+  `book_defaults.yaml` 看不到），脚本读它的 `glyph_match.sim_model.path`、自己算权重 sha，
   与 `--sim-model`（本书的）不同就不借：输出文件记 `borrow_skip: "sim_mismatch"`，不报错。sha 不收手填的；
   不许拿本书的模型给别书刻例重算嵌入来凑（两书现役 sim 模型不同就是不借，CV0 2026-12-01 定）。
   别书嵌入.npz 若带 `sim_model` 字段（算嵌入时记的模型 sha），也要与书配置的一致，否则同样记 `sim_mismatch`。
@@ -43,7 +44,8 @@ _ORDER = {"context": -1, 0: 0, 1: 1, 2: 2, 3: 3}
 
 
 def donor_sim_sha(config_path: str) -> str:
-    """来源书的书配置 → 它现役相似度模型（`glyph_match.sim_model.path`）权重的 sha256；没配、文件不在 → 空串（当对不上）。"""
+    """来源书的书配置 → 它现役相似度模型（`glyph_match.sim_model.path`）权重的 sha256；没配、文件不在 → 空串（当对不上）。
+    `config_path`：来源书的数据目录根或其中的 `config/book_defaults.yaml`（按组层 ∪ 基础配置解析），或一份单独的 yaml（原样读）。"""
     import yaml
     from open_guji_cv.clustering.sim_cnn import model_sha256, resolve_model
 
@@ -58,7 +60,15 @@ def donor_sim_sha(config_path: str) -> str:
                 if r:
                     return r
         return None
-    path = find(yaml.safe_load(Path(config_path).read_text(encoding="utf-8")) or {})
+    p = Path(config_path)
+    if p.is_dir() or (p.name == "book_defaults.yaml" and p.parent.name == "config"):
+        # 数据目录根（或其 config/book_defaults.yaml）：读书级生效配置＝组层 ∪ 基础配置。sim 模型写在组层的书
+        # （文渊阁本 wenyuange 组的史記、汉书）只读 book_defaults.yaml 看不到；钉了组而本机没拉组配置副本 → 报错，不当成没配
+        from open_guji_cv.core.book_config import effective_defaults
+        cfg = effective_defaults(p if p.is_dir() else p.parent.parent)
+    else:
+        cfg = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    path = find(cfg)
     if not path or not resolve_model(str(path)).exists():
         return ""
     return model_sha256(str(path))

@@ -222,3 +222,29 @@ def test_cli_checks_donor_book_config_not_a_typed_sha(tmp_path):
     assert B.donor_sim_sha(str(tmp_path / "bad.yaml")) == model_sha256(str(sims["theirs"]))
     (tmp_path / "none.yaml").write_text("steps: {}\n", encoding="utf-8")
     assert B.donor_sim_sha(str(tmp_path / "none.yaml")) == ""          # 来源书没配 sim 模型：当对不上
+
+
+def test_donor_sim_from_group_layer(tmp_path, monkeypatch):
+    """来源书的 sim 模型写在组层（文渊阁本 wenyuange 组的史記、汉书）：给数据目录根或其 book_defaults.yaml 都要按组层 ∪ 基础配置读到；
+    只给一份单独的 yaml 则原样读。钉了组、本机没有组配置副本 → 报错，不当成没配。"""
+    from open_guji_cv.clustering.sim_cnn import SimNet, model_sha256
+    from open_guji_cv.core.book_config import BookConfigError
+    B = _script()
+    torch.manual_seed(3)
+    sim = tmp_path / "wyg.pt"
+    torch.save(SimNet().state_dict(), sim)
+    monkeypatch.setenv("GUJI_DATA_HOME", str(tmp_path / "gdh"))
+    root = tmp_path / "gdh" / "main" / "donor"
+    (root / "config").mkdir(parents=True)
+    (root / "config" / "book_defaults.yaml").write_text("groups: {config: grp@2}\nparams:\n  glyph_match: {knn_k: 15}\n", encoding="utf-8")
+    with pytest.raises(BookConfigError):
+        B.donor_sim_sha(str(root))
+    g = tmp_path / "gdh" / "main" / ".borrowed" / "group-grp" / "config" / "group"
+    g.mkdir(parents=True)
+    (g / "v2.yaml").write_text(f"meta: {{note: t}}\nparams:\n  glyph_match:\n    sim_model: {{path: {sim}, fuse: mean}}\n", encoding="utf-8")
+    want = model_sha256(str(sim))
+    assert B.donor_sim_sha(str(root)) == want
+    assert B.donor_sim_sha(str(root / "config" / "book_defaults.yaml")) == want
+    lone = tmp_path / "lone.yaml"
+    lone.write_text("groups: {config: grp@2}\nparams: {}\n", encoding="utf-8")
+    assert B.donor_sim_sha(str(lone)) == ""                       # 单独一份 yaml：原样读，不解析组层
