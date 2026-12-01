@@ -89,7 +89,7 @@
 | `read-3c-cands` | `extra_min_sim`、`sim_mode` | 4b 补字的量法旋钮，产线没有对应的 Step 参数；`topk`／`fam_*`／`w` 读书配置 |
 | `read-rare` `read-rare-firstseen` | `--k 10` | 旧步，量法 |
 | `read-3a-vol` `read-3d-vol` | — | 本来就走 `guji-cv pipeline`，读沙箱里冻结的书配置 |
-| `read-3a-page` | 字形库缺省删掉本册刻例（`lib=heldout`） | 测试册不能拿自己的刻例认自己；`lib=current` 即现役库。其余走 `guji-cv pipeline`，读沙箱里冻结的书配置 |
+| `read-3a-page` | 字形库缺省删掉本册刻例（`lib=heldout`；`v2:`／`v1:`／裸键、册旧名都删，借来的别书刻例不动） | 测试册不能拿自己的刻例认自己；`lib=current` 即现役库。其余走 `guji-cv pipeline`，读沙箱里冻结的书配置 |
 
 ## 第三步 L7 基线（CV3，2026-11-28）
 
