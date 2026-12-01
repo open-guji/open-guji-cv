@@ -660,13 +660,13 @@ def test_fit_head_raise_terminates_on_noop_update():
     assert r[1].inner_y == 88.0
 
 
-def test_outer_scale_default_on_keeps_fingerprint_for_unwritten_and_false():
-    """`outer_scale` 缺省开（2026-11-30）：没写键、写 false 的书指纹同缺省关时；显式写 true 的书进指纹；写 false 的普通 dump 留着，重建参数不落回缺省开。"""
+def test_outer_scale_default_on_enters_fingerprint():
+    """`outer_scale` 缺省开且进指纹（2026-12-01 CV0 口径）：没写键的书 params_hash 与写 false（旧缺省）不同；写 false 的 dump 保留、不落回缺省开。"""
+    from open_guji_cv.core.engine import params_hash
     from open_guji_cv.steps.border_detect import BorderDetectParams
-    h = {"hash": True}
-    assert BorderDetectParams().outer_scale is True
-    assert "outer_scale" not in BorderDetectParams().model_dump()
-    assert BorderDetectParams(outer_scale=False).model_dump(context=h) == BorderDetectParams().model_dump(context=h)
-    assert BorderDetectParams(outer_scale=False).model_dump()["outer_scale"] is False
-    assert BorderDetectParams(**BorderDetectParams(outer_scale=False).model_dump()).outer_scale is False
-    assert BorderDetectParams(outer_scale=True).model_dump()["outer_scale"] is True
+    P = BorderDetectParams
+    assert P().outer_scale is True
+    assert P().model_dump()["outer_scale"] is True
+    assert P(outer_scale=False).model_dump()["outer_scale"] is False
+    assert params_hash(P()) != params_hash(P(outer_scale=False))
+    assert P(**P(outer_scale=False).model_dump()).outer_scale is False
