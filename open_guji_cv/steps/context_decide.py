@@ -322,7 +322,9 @@ class ContextDecideStep(Step):
         code_deps=("open_guji_cv.clustering.context_step",
                    "open_guji_cv.clustering.recognize_flow",
                    "open_guji_cv.clustering.lm",
-                   "open_guji_cv.utils.jiazhu_order"),
+                   "open_guji_cv.utils.jiazhu_order",
+                   # 2026-12-01 补登记（#2345 agree_as_unsure 起 import agree_unsure）。指纹靠 code_equiv.SPLITS 不变
+                   "open_guji_cv.steps.decide"),
         # 路径不进指纹（2026-09-29 K238）：`corpus` 缺省是仓内绝对路径（换机器就变），
         # 内容由 `corpus_fingerprint` 把关（只认文件名 + 内容哈希）；`ai_evidence` 同理
         # 有 `ai_evidence_fingerprint`；`llm_log_dir` 只是调用日志落哪，不影响产物。

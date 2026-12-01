@@ -885,7 +885,9 @@ class AlignRefStep(Step):
                    "open_guji_cv.clustering.variants",
                    "open_guji_cv.steps.align_ref_coord",
                    # 2026-11-06 补登记（2.8 起 import，当时漏列）：对位字流留哪些汉字。指纹靠 code_equiv.SPLITS 不变
-                   "open_guji_cv.utils.han_ranges"),
+                   "open_guji_cv.utils.han_ranges",
+                   # 2026-12-01 补登记（#2345 agree_as_unsure 起 import agree_unsure）。指纹靠 code_equiv.SPLITS 不变
+                   "open_guji_cv.steps.decide"),
         # `corpus` 缺省是仓内绝对路径（2026-09-29 K238），内容由 `corpus_fingerprint` 把关。
         path_params=("corpus",),
         # 参校本属性（册配置 reference_profile，B 块 2026-11-08）：声明了 none／text 的页按页进指纹，见 `_ref_kind`
