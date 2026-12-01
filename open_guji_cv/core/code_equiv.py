@@ -4024,6 +4024,13 @@ ENTRIES: tuple[Equiv, ...] = (
           new="1aacbc5db255da8001cd07a3df41f27e87cdb9c88f596bf452a5ae110fe9ee7e",
           old="1c02fc78cb85e9967139d1f68b5862e188027f9130d8ca8513e97ca4d800cf47",
           evidence="cell_shrink→cut_gate 在史記 42 cut-lattice 冻结页 8 页（2,27,43,46,94,99,116,135，含 5 个拦截档格所在页）上与 origin/dev 产物逐字节相同；加 cut_gate.foreign_blob（缺省关，CV2 2026-12-01）"),
+    # CV3 12-01（Q4）：group_disc 不再用档 1（类心搭的）的对，只用档 2–3；没有书配这个方法，产物不变按构造成立
+    Equiv(module="open_guji_cv.groups.near_methods.group_disc",
+          new="b72696ea00fd1f5cc77c4fe71cbb27e73b1f058fb184b1dab3e5fe4aff237b38",
+          old="ca03b4c97a6097a6056b828355afd1268f987db508e6e58783cdb7d3bdb57b7f",
+          evidence="group_disc（cv #2349 当天加的 3b 方法，没有任何书配置用它）改成只用档 2–3 的对：影子评测里档 1 的对很不准（殿本 天夭 33 格全错）。"
+                   "只动这个方法自己的判法，别的方法与四步的运行路径不变；没配 group_disc 的书产物逐字节不变按构造成立。"
+                   "本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变（CV3 2026-12-01）"),
 )
 
 

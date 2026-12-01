@@ -32,7 +32,7 @@ def files(tmp_path):
     sim = tmp_path / "sim.pt"
     torch.save(SimNet().state_dict(), sim)
     rng = np.random.default_rng(1)
-    pairs = dict([_pair(RR[0], RR[1], rng), _pair(RR[0], RR[2], rng, tier=1), _pair(RR[1], RR[2], rng),
+    pairs = dict([_pair(RR[0], RR[1], rng), _pair(RR[0], RR[2], rng, tier=3), _pair(RR[1], RR[2], rng),
                   _pair(GUAN[0], GUAN[1], rng), _pair(GUAN[0], GUAN[2], rng, tier=0)])
     f = tmp_path / "pair_clf.json"
     f.write_text(json.dumps({"version": 3, "sim_model": model_sha256(str(sim))[:12], "pairs": pairs, "context": []}, ensure_ascii=False), encoding="utf-8")
@@ -56,7 +56,7 @@ def _spec(files, group="rr"):
 def test_spec_and_errors(files):
     f, sim = files
     m = NM.load_method("group_disc", _spec(files))
-    assert m.patch == "char_patch" and m.chars == RR and len(m.ia) == 3 and m.tier_min == 1 and not m.missing
+    assert m.patch == "char_patch" and m.chars == RR and len(m.ia) == 3 and m.tier_min == 2 and not m.missing
     with pytest.raises(ValueError, match="要写"):
         NM.load_method("group_disc", str(f))
     with pytest.raises(ValueError, match="登记表里没有组"):
@@ -88,7 +88,7 @@ def test_mean_of_pairwise_probs(files):
         assert o["sims"] == pytest.approx({c: np.mean(v) for c, v in want.items()}, abs=2e-4)
         assert sum(o["sims"].values()) == pytest.approx(1.5, abs=1e-3)
         ev = o["evidence"]
-        assert ev["method"] == "group_disc" and ev["group"] == "rr" and ev["n_pairs"] == 3 and ev["tier_min"] == 1
+        assert ev["method"] == "group_disc" and ev["group"] == "rr" and ev["n_pairs"] == 3 and ev["tier_min"] == 2
         assert ev["top"] == max(o["sims"], key=lambda c: (o["sims"][c], -ord(c))) or o["sims"][ev["top"]] == max(o["sims"].values())
         assert set(ev["vs"]) == set(RR) - {ev["top"]} and "char" not in ev
         assert m.calibrate(o["sims"]) is None
@@ -102,6 +102,19 @@ def test_two_member_equals_pair_clf_and_missing(files):
     imgs = [_img(s) for s in range(4)]
     for a, b in zip(g.score(imgs, "b", cells=[{} for _ in imgs]), p.score(imgs, "b", cells=[{} for _ in imgs])):
         assert a["sims"] == pytest.approx(b["sims"], abs=1e-4) and a["evidence"]["missing"] == [GUAN[2]]
+
+
+def test_tier1_pairs_are_not_used(files):
+    """有一形不到 4 例的对（档 1，类心搭的）不参与：那个成员记进 missing。"""
+    f, sim = files
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["pairs"][pair_clf.pair_key(RR[0], RR[2])]["tier"] = 1
+    d["pairs"][pair_clf.pair_key(RR[1], RR[2])]["tier"] = 1
+    f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    m = NM.load_method("group_disc", _spec(files))
+    assert len(m.ia) == 1 and m.missing == [RR[2]]
+    (o,) = m.score([_img(0)], "b", cells=[{}])
+    assert set(o["sims"]) == {RR[0], RR[1]} and o["evidence"]["missing"] == [RR[2]]
 
 
 def test_no_usable_pair_gives_no_sims(files):
