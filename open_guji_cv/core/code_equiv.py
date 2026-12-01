@@ -744,7 +744,7 @@ _U_MISS_LOG_1201 = ("按 u 查的读口缺 u 时只打日志（seed_admit_groups
 
 _WENYI_STABLE_CTX_1201 = ("文意缓存读口（seed_admit.wenyi_read，缺省关）键上下文改用上游稳定字 ref_or_3a（_wenyi_cache_pass 加 stable 参数、seed_admit 只在 wenyi_read 开时取 wenyi.stable_maps）："
                           "读口关着的路径按构造不变；史記 03（冻结包 cv0.7.59-c10-g23-m2-k25-job5107-a3，decide-bench small 配置，关人裁、不装 torch）14 页"
-                          "（1,5,10,20,40,60,80,100,120,140,160,180,200,220）从 align_ref 起，d827a70 对 origin/dev fc5af98 各跑一遍，char_decide、cell_state、group_decision "
+                          "（1,5,10,20,40,60,80,100,120,140,160,180,200,220）从 align_ref 起，本分支（合入 dev ae93f3c 后）对 origin/dev fc5af98 各跑一遍，char_decide、cell_state、group_decision "
                           "逐页产物 diff -r 逐字节相同（仅 _manifest.jsonl 不同）；scripts/code_equiv.py hash，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）")
 
 _CALIB_TMP_1129 = ("3b 临时校准表改名 .calib.tmp.json（CV3 11-29，CV0 批；旧 cv 不认 temporary）：near_methods._base 加 _sibling_calib_tmp，"
