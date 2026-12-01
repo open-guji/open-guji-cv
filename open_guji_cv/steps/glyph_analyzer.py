@@ -78,6 +78,18 @@ class GlyphAnalyzerParams(BaseModel):
     """备选切法列也出汇总（2026-11-29）：用 3a／3b／3c／3d 的备选版合成（前面各步有开的，它们的 `alt_columns` 也都要开，缺一就整列不出备选版）。
     缺省关，**只在开时进参数指纹**。"""
 
+    fuse: str | None = None
+    """统一概率打分表（`fuse-score/1`，`clustering/fuse_score.py`）的路径：相对路径先找数据目录（随中心库走）再找仓根。
+    缺省 None＝不出影子键 `fuse`，**只在写了时进参数指纹**。要 3a 开 `glyph_match.agree`（没有 `agree` 的格不出）。"""
+    fuse_sha: str = ""
+    """自动填：打分表文件的 sha256 前 16 位（表一换收尾就过期），yaml 里不用写。"""
+
+    def model_post_init(self, _ctx) -> None:
+        if self.fuse and not self.fuse_sha:
+            from ..clustering.fuse_score import file_sha
+            from ..groups.near_methods._base import resolve_dir
+            object.__setattr__(self, "fuse_sha", file_sha(resolve_dir(self.fuse)))
+
     @model_serializer(mode="wrap")
     def _drop_default(self, handler, info):
         """缺省（开）的 `oog_norm` 不进 dump：没写它的书 `params_hash` 与加字段前逐位相同；只有书级写了 false 才进 dump。
@@ -87,6 +99,9 @@ class GlyphAnalyzerParams(BaseModel):
             d.pop("oog_norm", None)
         if isinstance(d, dict) and not self.alt_columns:
             d.pop("alt_columns", None)
+        if isinstance(d, dict) and not self.fuse:
+            d.pop("fuse", None)
+            d.pop("fuse_sha", None)
         return d
 
 
@@ -111,13 +126,16 @@ def _near_list(near_rec) -> list:
 
 
 def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, cand_rec=None, cand_k: int = 10,
-               traits_rec=None, near_models: dict | None = None, vis_rec=None, oog: bool = True) -> FinalRec:
+               traits_rec=None, near_models: dict | None = None, vis_rec=None, oog: bool = True,
+               fuse_table=None) -> FinalRec:
     """一格：3a 记录 ＋（可选）3b、3c、3d 记录 → FinalRec。`calibrators`：{方法全名: 方法对象}（有 `calibrate`）。
     `near_rec`：这格 3b 各组的 [NearRec…]（`PageNear.by_id_all()` 的一项；单条 NearRec 也认）。
     3d `traits_rec` 的原始分原样放进 `traits`（未校准，不进 `p_map`）。3b 各方法的证据原样放进 `near[组].methods[方法名]`，
     `near_models`（3b 产物的 `PageNear.models`）给了就带上 `model`。多组时 p 怎么合见模块头「一格多组」。
     `vis_rec`：这格 3e 的 `VisRec`（没有为 None），见模块头「3e 看图大模型」。
-    `oog`：连组外一起归一（参数 `oog_norm`，缺省开），校准表带 `in_rate` 的组 p 乘它。"""
+    `oog`：连组外一起归一（参数 `oog_norm`，缺省开），校准表带 `in_rate` 的组 p 乘它。
+    `fuse_table`：统一概率打分表（`fuse_score.FuseTable`）；给了且这格 3a 落了对得上的 `agree` 就写影子键 `fuse`，
+    `cands[].p`、`p_src`、候选次序一概不因它改变。"""
     cands: dict[str, FinalCand] = {}
     order: list[str] = []
     for c, s in (match_rec.candidates or [])[:topk]:
@@ -206,8 +224,12 @@ def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, can
         elif nr.group in group_tmp:
             near[nr.group]["p_tmp"] = dict(group_tmp[nr.group][1])
             near[nr.group]["p_tmp_src"] = group_tmp[nr.group][0]
+    fuse: dict = {}
+    if fuse_table is not None:
+        from ..clustering.fuse_score import is_variant, score
+        fuse = score(match_rec.candidates or [], getattr(match_rec, "agree", None), fuse_table, is_variant) or {}
     return FinalRec(id=match_rec.id, slot=match_rec.slot, sub=match_rec.sub, cands=out, p_src=p_src, traits=traits,
-                    near=near, vis=vis)
+                    near=near, vis=vis, fuse=fuse)
 
 
 def _oog_scale(m, ps: dict, top: str | None = None) -> dict:
@@ -264,7 +286,7 @@ class GlyphAnalyzerStep(Step):
         consumes=("glyph_match",), produces=("glyph_analyzer",),
         optional_consumes=("glyph_near", "glyph_candidate", "cell_traits", "glyph_vis"),
         params=GlyphAnalyzerParams,
-        code_deps=("open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base", "open_guji_cv.groups.near_methods.cnn_small", "open_guji_cv.groups.near_methods.rr_shape", "open_guji_cv.groups.near_methods.wu_shape", "open_guji_cv.groups.near_methods.hou_shape", "open_guji_cv.groups.near_methods.part_shape", "open_guji_cv.groups.near_methods.pair_shape", "open_guji_cv.groups.near_methods.book_knn", "open_guji_cv.groups.near_methods.near_knn", "open_guji_cv.groups.near_methods.stroke_veto", "open_guji_cv.groups.near_methods.flow_shape", "open_guji_cv.groups.near_methods.pair_clf", "open_guji_cv.groups.near_methods.group_disc", "open_guji_cv.groups.near_methods.flow_solver", "open_guji_cv.clustering.sim_cnn"),
+        code_deps=("open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base", "open_guji_cv.groups.near_methods.cnn_small", "open_guji_cv.groups.near_methods.rr_shape", "open_guji_cv.groups.near_methods.wu_shape", "open_guji_cv.groups.near_methods.hou_shape", "open_guji_cv.groups.near_methods.part_shape", "open_guji_cv.groups.near_methods.pair_shape", "open_guji_cv.groups.near_methods.book_knn", "open_guji_cv.groups.near_methods.near_knn", "open_guji_cv.groups.near_methods.stroke_veto", "open_guji_cv.groups.near_methods.flow_shape", "open_guji_cv.groups.near_methods.pair_clf", "open_guji_cv.groups.near_methods.group_disc", "open_guji_cv.groups.near_methods.flow_solver", "open_guji_cv.clustering.sim_cnn", "open_guji_cv.clustering.fuse_score"),
         enabled_by="enabled",
     )
 
@@ -300,18 +322,23 @@ class GlyphAnalyzerStep(Step):
                 for name, mdir in ((spec or {}).get("methods") or {}).items():
                     calibrators[f"{name}:{gid}"] = load_method(name, mdir)
         algo = match_algo(ctx.params_for(STEPS["glyph_match"]))
+        ftab = None
+        if p.fuse:
+            from ..clustering.fuse_score import load_table
+            from ..groups.near_methods._base import resolve_dir
+            ftab = load_table(resolve_dir(p.fuse))
 
         cols = [ColumnFinal(col=cm.col, chars=[merge_cell(r, near_by.get(r.id), calibrators, p.topk, algo, cand_by.get(r.id),
                                                           traits_rec=traits_by.get(r.id),
                                                           near_models=near.models if near is not None else None,
-                                                          vis_rec=vis_by.get(r.id), oog=p.oog_norm)
+                                                          vis_rec=vis_by.get(r.id), oog=p.oog_norm, fuse_table=ftab)
                                                for r in cm.chars])
                 for cm in match.columns]
-        alt = self._alt_cols(ctx, p, match, near, cand, traits, calibrators, algo) if (p.alt_columns and match.alt_columns) else []
+        alt = self._alt_cols(ctx, p, match, near, cand, traits, calibrators, algo, ftab) if (p.alt_columns and match.alt_columns) else []
         return {"glyph_analyzer": PageFinal(page=page, model=MODEL, columns=cols, alt_columns=alt, alt_ran=bool(alt))}
 
     @staticmethod
-    def _alt_cols(ctx, p, match, near, cand, traits, calibrators, algo) -> list:
+    def _alt_cols(ctx, p, match, near, cand, traits, calibrators, algo, ftab=None) -> list:
         """备选列：3a／3b／3c／3d 都取备选版（`with_alt`）再 `merge_cell`，不混主切法同 id 记录。
         前面各步有产物（开着）的，它们自己的 `alt_columns` 参数也必须开，缺一就整页不出备选版（不退回读主切法）。
         3e 看图没有备选版（同号 id 的 vis 是主切法的），备选格不带 vis。"""
@@ -330,6 +357,6 @@ class GlyphAnalyzerStep(Step):
             out.append(ColumnFinal(col=cm.col, chars=[
                 merge_cell(r, near_by.get(r.id), calibrators, p.topk, algo, cand_by.get(r.id),
                            traits_rec=traits_by.get(r.id), near_models=near.models if near is not None else None,
-                           vis_rec=None, oog=p.oog_norm)
+                           vis_rec=None, oog=p.oog_norm, fuse_table=ftab)
                 for r in cm.chars]))
         return out
