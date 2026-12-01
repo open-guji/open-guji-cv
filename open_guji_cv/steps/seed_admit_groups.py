@@ -163,6 +163,14 @@ def _stable_ctx(seq: list, char_of, i: int, step: int, width: int = 30) -> str:
     return "".join(reversed(out)) if step < 0 else "".join(out)
 
 
+def _is_alt_col_id(cid: str, cols) -> bool:
+    """格 id（册:页:列:格[a/b]）的列号在备选列集合里。"""
+    try:
+        return int(cid.split(":")[2]) in cols
+    except (IndexError, ValueError):
+        return False
+
+
 def _resolve_group_flow_paths(p) -> None:
     """`group_flow` 的表路径：相对路径按工作区解释；没给时找工作区约定位置
     （字频 `config/groups/freq.json`、文意 L2 表 `config/groups/l2/<组>.json`），找不到就空着（该解法弃权）。
@@ -1003,6 +1011,12 @@ def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int =
     # 4d（2026-11-28 起缺省开、必需上游）：待审口径格的入口归属读 `group_decision` 产物；已放行格的 review entry 仍在 group_flow_pass 里现算（它读放行状态）。
     _gd = ctx.product("group_decision", page) if ctx is not None else None
     pre_entry = {c.id: c.lift for c in _gd.cells} if (_gd is not None and "entry" in _gd.ran) else None
+    if pre_entry and p.gd_alt_ids_guard and hasattr(ctx, "alt_cols"):
+        # 4d 产物只按主切法出、没有备选版：备选列的格号与主切法同号却可能不是同一格（备选格网剔了列头空白格等），
+        # 读主切法的入口归属会把别的格的字组套到这格上（脉经 2:35:5 候→絶）。备选列的格不读，退回现算。
+        _altc = set(ctx.alt_cols(page) or ())
+        if _altc and not getattr(_gd, "alt_columns", None):
+            pre_entry = {k: v for k, v in pre_entry.items() if not _is_alt_col_id(k, _altc)} or None
     vis3_fn = None
     if p.group_flow_vis3_agree:
         _fin = _opt(ctx, "glyph_analyzer", page) if ctx is not None else None

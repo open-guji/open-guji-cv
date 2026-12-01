@@ -37,10 +37,16 @@ book_knn 收），**建库时没有扣掉 test 册，库文件里也不记格 id
 
 - 报告里这两类方法带 `guard_only: true`；`read-3b-near` 的 `组内误判` 照数它们，`判对`／`判出`／`准确率` 不算它们，`metrics.只当护栏的方法` 列出名字。
   它们的 `acc` 不得当精度对外引用。
-- `test_in_lib`：被评的字块图里**原样在库里**的格数（降维后到最近库格的距离 ≤ 0.001，`eval_near.lib_self_hits`）。库不记 id，只能这样数；
-  建库时的裁块与现在的字块图不同（重切、裁法不同）就数不到，所以是**下限，0 不等于干净**。2026-12-01 三书实跑都是 0
-  （全唐文 046／031、殿本 vol04／vol06；被评格到最近库格的距离分布与「库内格到最近另一库格」相同，没有贴近 0 的一堆），
-  即没有查到「自己查自己」，但同册邻格、人裁放行格在库里的偏差仍在。
+- `test_in_lib`、`test_in_lib_how`（`eval_near.lib_leak`）：
+  - 库文件带 `source` 段 → `how: "ids"`：被评格的 id 在库里的格数，另报 `lib_cells_from_vol`（库里来自这一册的格数，重切后 id 变了也数得到）。
+  - 不带 → `how: "exact_patch"`：只能数字块图**原样在库里**的格（降维后到最近库格的距离 ≤ 0.001）。建库时的裁块与现在的字块图不同
+    （重切、裁法不同）就数不到，是**下限，0 不等于干净**。2026-12-01 三书现役库实跑都是 0（全唐文 046／031、殿本 vol04／vol06；
+    被评格到最近库格的距离分布与「库内格到最近另一库格」相同），即没查到「自己查自己」，但同册邻格、人裁放行格在库里的偏差仍在。
+- **按册留出建库**（`research/char_groups/near_knn_train.py train`、`book_knn_train.py` 加 `--testset <dataset>/splits/testset.yaml --book <书id>`；
+  book_knn 另加 `--exclude-human`，near_knn 的 collect 本来就不收人裁放行格）：清单里这本书 test 册、test 页的格不进库，库文件写 `source` 段
+  （`knn-lib-source/1`：`ids` 与 bank 一一对应、`vols` 各册格数、`excluded` 扣了什么、`built`；`research/char_groups/lib_source.py`）。
+  现役读口不读这一段，老库照用。**`guard_only` 只在库带 `source`、被评册一格都不在库里、且建库扣了人裁放行格时才取消**；
+  评测用的库（按册留出建的）放 dataset `glyph-near/bench3b/libs/<书>/`，与中心库里的生产库分开（口径归 Q9 线程，基线重出后登记）。
 - 宫官 `cnn_small` 不属于这一类：按册号 % 5 分 5 折，评某册用没见过该册的那一折（`fold_by: vol_mod`），test 册（01、04）没有进过给它打分的模型；
   只有校准表是全部留出概率一起拟合的（7,447 格里 test 册 188 格），剔掉重拟后 test 册 4 格的 p 变化超过 0.01、判字不变。
 
