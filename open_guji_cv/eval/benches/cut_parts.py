@@ -86,6 +86,32 @@ register(BenchSpec(
     primary_none_ok="金标里没有坏列时检出率无定义（如朱楓林集 2d 列全对）"))
 
 
+# ---------------------------------------------------------------- cut-alt-cover：备选够不够好（A 层候选覆盖）
+#: A 层目标（跨板块接口第二节）：主切法切错的列里，备选含一份全对切法的比例 ≥ 这个数。现状远低于它，先只报数、不设护栏。
+ALT_COVER_TARGET = 0.9
+
+
+def _alt_cover_score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    from .. import cut_bench as CB
+    short = Path(ctx.res["gold"]).name
+    r = CB.alt_cover(ctx.work / "bench" / short, _products(pred))
+    m = {"cover": r["cover"], "target": ALT_COVER_TARGET, "wrong": r["wrong"], "wrong_with_alt": r["wrong_with_alt"],
+         "covered": r["covered"], "good": r["good"], "good_with_alt": r["good_with_alt"], "alts": r["alts"],
+         "alts_on_good": r["alts_on_good"], "alts_on_good_exact": r["alts_on_good_exact"],
+         "oracle_col_exact": r["oracle_col_exact"], "cand_ratio": r["cand_ratio"], "columns": r["columns"],
+         "by_origin": r["by_origin"], "by_set": r["by_set"], "missing": r["missing_cols"]}
+    # 逐列 ok＝这列有一份切法（主切法或备选）全对；翻转＝原来够得着的列现在够不着
+    items = [{"id": k, "ok": bool(v["main_ok"] or v["covered"]), **v} for k, v in sorted(r["cols"].items())]
+    return BenchResult("cut-alt-cover", ctx.book, list(ctx.vols), m, "cover", items=items, n=r["columns"])
+
+
+register(BenchSpec(
+    id="cut-alt-cover", title="2d 备选够不够好（A 层候选覆盖）：主切法切错的列里，备选 alt_columns 含一份全对切法的比例（目标 ≥0.9）",
+    steps=("row_segment",), owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products", "models"),
+    primary="cover", run=C.run, score=_alt_cover_score, guards=(Guard("flip_worse", "max", 0),), suites=("cut",),
+    plan=C.plan, primary_none_ok="主切法没有切错的列时覆盖率无定义（如朱楓林集 2d 列全对）"))
+
+
 # ---------------------------------------------------------------- 2e 紧框（cut-frame、shrink-ink）
 def _frame_score(bench_id: str, shard: str, junk_tol: float | None):
     def score(ctx: BenchCtx, pred: Path) -> BenchResult:

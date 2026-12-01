@@ -42,6 +42,34 @@ def test_score_dir_counts_and_sets(tmp_path):
     assert r["cols"]["01:5:1"]["exact"] is False
 
 
+def test_alt_cover(tmp_path):
+    """A 层候选覆盖：坏列 1 的备选里有一份全对（covered）；好列 2 多出一份错的备选（风险面）；来源从旗或 origin 字段认。"""
+    b, prod = _bench(tmp_path)
+    f = prod / "row_segment" / "p0005.json"
+    d = json.loads(f.read_text())
+    good = d["cells"]["columns"][1]["cells"]
+    col1 = [dict(c, quad_page=_quad(100, 100 * c["slot"], 180, 100 * c["slot"] + 100)) for c in good]
+    d["cells"]["alt_columns"] = [
+        {"col": 1, "cells": col1[:1], "flags": ["alt_cut：不带先验的备选格网"]},            # 错的一份
+        {"col": 1, "cells": col1, "origin": "n+1", "alt_id": "a2"},                         # 对的一份
+        {"col": 2, "cells": good[:2], "flags": ["alt_nojz：…"]}]                            # 好列上的错备选
+    f.write_text(json.dumps(d))
+    r = cut_bench.alt_cover(b, prod.parent)
+    assert (r["wrong"], r["wrong_with_alt"], r["covered"], r["cover"]) == (1, 1, 1, 1.0)
+    assert (r["good"], r["good_with_alt"], r["alts_on_good"], r["alts_on_good_exact"]) == (3, 1, 1, 0)
+    assert r["by_origin"]["n+1"] == {"alts": 1, "on_wrong": 1, "hit_wrong": 1, "on_good": 0}
+    assert r["by_origin"]["alt_cut"]["hit_wrong"] == 0 and r["by_origin"]["alt_nojz"]["on_good"] == 1
+    assert r["oracle_col_exact"] == 1.0 and r["cand_ratio"] == 1.75
+    assert r["cols"]["01:5:1"]["hit"] == ["n+1"]
+    # 统一接口：逐列 ok＝主切法或备选里有一份全对
+    from open_guji_cv.eval.benches import cut_parts
+    work = tmp_path / "work" / "bench"
+    work.mkdir(parents=True)
+    (work / "bk").symlink_to(b)
+    br = cut_parts._alt_cover_score(_ctx(tmp_path, b), tmp_path / "run")
+    assert br.metrics["cover"] == 1.0 and all(x["ok"] for x in br.items)
+
+
 def test_gate_metrics_recall_and_false_alarm(tmp_path):
     b, prod = _bench(tmp_path)
     (prod / "cut_gate").mkdir()

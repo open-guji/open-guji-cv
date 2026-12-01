@@ -6,6 +6,8 @@
 - PATCH（缺省开，CV0 11-30）：`cell_foreign.foreign_ink` 多出 `own_h`（扣掉外来墨后本字墨行跨度÷框高），`cells_foreign[].own_h` 落盘；cut_gate `foreign_hold_min_own_h`（缺省 0.45）——own_h 低于它的格不进高置信档（「一二三六」扁字撑框、顶笔粘连的误报，殿本 hold 里约 25%）。cut_gate 指纹变（随 #2283／#2288 同版）。
 ## [未发版]
 
+- PATCH（新开关，缺省 0＝关；关着 row_segment、cell_shrink 产物逐字节不变、已登记 code_equiv，各书不过期；CV2 12-01，Q5，跨板块接口第二节）：`row_segment.alt_k` 整列多备选——`alt_columns` 一列至多 k 份，每份带 `alt_id`／`origin`／`cut_score`（主切列也带 `cut_score`），出之前过格号一致性自检（列首尾版框墨块当格、小注行把一格劈成两个半格），不过的不出、主切列记 `alt_rejected` 旗；配 `alt_origins`（缺省只 `col_slots`）、`alt_trigger`、`alt_judge`。`PageCells.alt_of(col, alt_id)` 读口；`cell_shrink` 在下游分键前只给 `a1` 出字块。新 bench `cut-alt-cover`（主切法错的列里备选含一份列全对切法的比例；史記 42 现状 1/31、脉经册 1 17/52）。文档 `doc/2-切字/切分多备选.md`「整列多备选」。
+
 - PATCH（新参数，缺省不出；不开时收尾产物逐字节不变；CV3 Q8）：收尾 `glyph_analyzer` 加影子键 `FinalRec.fuse`（统一概率打分器 `fuse-score/1`，`clustering/fuse_score.py`；参数 `glyph_analyzer.fuse` 写打分表路径才出，缺省不出、产物逐字节不变；`cands[].p`／`p_src`／候选次序不变）；拟合脚本 `scripts/fit_fuse_score.py`。要 3a `MatchRec.agree`。
 - PATCH（只改 eval 与文档，不动 Step 与指纹；CV2，CV0 定 11-30）：`cut-2d`、`cut-gate` 把生产里有人定切分的列（manual-cells、column-slots、touching-cuts、solo-notes、head-raise-columns 的 active 裁决）单独分层报 `metrics.by_pinned`、`pinned_columns`，不进主指标、闸的检出率／误报率和翻转清单（bench 仍不带人裁跑）。有人钉列的书主指标分母会变小，基线要重发。登记表写明全唐文在书层写 `ink_trim: false` 之前重切要带 `--params`。
 - PATCH（只动 eval 与文档，不动 Step 与指纹，产物不变；CV4 12-01，CV0 定）：`decide-guards` 的 `channel_audit` 把经文意缓存读口放行的格（`evidence.wenyi`）单列为 `wenyi` 通道；`doc/4-定字/文意缓存读口.md` 写明己已巳（jys）的开启条件（缺省不含，按书列、`wenyi` 通道抽查放行错 0 才开）。
