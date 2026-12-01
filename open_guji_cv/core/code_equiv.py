@@ -4485,7 +4485,7 @@ ENTRIES: tuple[Equiv, ...] = (
           new="1958218d5a6b4785b3c168f7be40b27507284146fb8c9de7d3cd2410f7cbbbdc",
           old="1ca9e10b9fd76a3f0257fe20713925fbd8b384506f0b4ccca41032ca37dde846",
           evidence="新书级开关 top_snap_bar：缺省 False，关时 detect_borders 不进 snap_top_to_bar 分支（`top_snap_bar and frame_layers.top==1` 为假），top_old 与旧式同一对象；"
-                   "不进参数 dump，关时 params_hash 与加字段前相同；脈經册 2 全 78 页关臂 top 与 dev 同（本地对拍）；CV1 2026-12-01"),
+                   "不进参数 dump，关时 params_hash 与加字段前相同；代码对读：关时没有任何新调用；脈經册 2 打开后 16 页上框拉回框条、其余页不动（本地扫描）；CV1 2026-12-01"),
 )
 
 
