@@ -146,6 +146,7 @@ def test_ctx_seen_kept_but_not_in_key(tmp_path):
     hit = W.WenyiStore(tmp_path).lookup("046", 31371, W.ctx_sha("雖", "籍没"), "claude-opus", PS)
     assert hit["ctx_seen"]["n"] == 70
     assert "ctx_seen" not in _put(W.WenyiStore(tmp_path / "b"))
+    assert "migrated_from" not in p and _put(W.WenyiStore(tmp_path / "c"), migrated_from="wenyi-cache/1")["migrated_from"] == "wenyi-cache/1"
 
 
 def test_stable_maps_anchored_and_ok():

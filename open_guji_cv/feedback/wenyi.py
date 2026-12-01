@@ -162,13 +162,14 @@ class WenyiStore:
     def put(self, *, vol, u: int, left: str, right: str, group: str | None, cands, samples: list[dict], state: str,
             char: str | None, model: str, wenyi_ver: str, prompt_sha: str, notes: dict, conf: float | None = None,
             low_conf: bool | None = None, cell: str | None = None, machine_char: str | None = None,
-            ctx_seen: dict | None = None,
+            ctx_seen: dict | None = None, migrated_from: str | None = None,
             registered: frozenset[str] | None | str = "check", batch: str | None = None, ts: str | None = None) -> dict:
         """写一格的一条记录，返回 payload。
 
         `model`／`wenyi_ver`／`prompt_sha` 是这条记录的键（定字那一轮用的）；各次采样自己的写在 `samples` 里，可以不同。
         `left`／`right` 是键用的上下文（`context([本页列], 格, n=CTX_N)` 口径，只取本页）；模型当时实际看到的若不是这一份
         （早期批次上下文跨页、长度不同），原样放 `ctx_seen`（`{left, right, …}`），不进键、读口不比它。
+        `migrated_from`：从旧格式版本换键搬来的记录写旧版本名（如 `"wenyi-cache/1"`）；只有新旧口径下上下文串一字不差才许搬，变了的要重判。
         `registered`：缺省 `"check"` 读 `ver_equiv.yaml` 核 `wenyi_ver` 与各采样的版本名；传集合用它核；传 None 不核。"""
         if state not in STATES:
             raise ValueError(f"state={state!r}，只认 {STATES}")
@@ -195,6 +196,8 @@ class WenyiStore:
                    "low_conf": bool(low_conf), "ai_notes": notes}
         if ctx_seen:
             payload["ctx_seen"] = dict(ctx_seen)
+        if migrated_from:
+            payload["migrated_from"] = migrated_from     # 旧格式版本的记录换键搬来（新旧口径下上下文一字不差才许搬）
         self._load()
         self._idx[_key(payload)] = payload
         self._by_cell.setdefault(cell_key(vol, u), []).insert(0, payload)
