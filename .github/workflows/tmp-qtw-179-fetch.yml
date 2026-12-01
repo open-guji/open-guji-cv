@@ -1,0 +1,12 @@
+name: tmp-qtw-179-fetch
+on:
+  push:
+    branches: [tmp/qtw-179-fetch]
+jobs:
+  dl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tmp_qtw179/fetch.py
+      - uses: actions/upload-artifact@v4
+        with: { name: "djvu-179", path: out, compression-level: 0 }
