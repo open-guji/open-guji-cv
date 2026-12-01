@@ -25,18 +25,19 @@ def test_is_ai_by_false(by):
     assert not is_ai_by(by)
 
 
-def test_overrides_table_frozen_four_families():
-    assert LEVEL_BATCH_OVERRIDES == ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "SJ-pua-1129-")
+def test_overrides_table_frozen_families():
+    assert LEVEL_BATCH_OVERRIDES == ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "SJ-pua-1129-", "ZM-cmpqc-")
 
 
 @pytest.mark.parametrize("batch", ["SJ-settle-1127-03", "SJ-settle-1127-03~u", "SJ-settle-1127-ai2", "SJ-circle-1127-01",
-                                   "SJ-lac-1129-02~r", "SJ-pua-1129-AI"])
+                                   "SJ-lac-1129-02~r", "SJ-pua-1129-AI",
+                                   "ZM-cmpqc-vol01-2026-11-12", "ZM-cmpqc-vol02-2026-11-12~u"])
 def test_override_batches_are_ai(batch):
     assert event_level(_ev(batch, payload={"v": "confirm", "level": "human", "by": "x@y.com", "channel": "console"})) == "ai"
     assert event_level(_ev(batch)) == "ai"
 
 
-@pytest.mark.parametrize("batch", ["SJ-settle-1128-01", "SJ-settle-1127", "xSJ-lac-1129-01", "SJ-lac-1130-01"])
+@pytest.mark.parametrize("batch", ["SJ-settle-1128-01", "SJ-settle-1127", "xSJ-lac-1129-01", "SJ-lac-1130-01", "ZM-cmpqcx"])
 def test_non_prefix_batches_use_old_logic(batch):
     assert event_level(_ev(batch)) == "human"
     assert event_level(_ev(batch, actor="model")) == "ai"

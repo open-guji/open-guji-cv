@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（12-01，GM2，用户 12-01 定「降为 AI（按 T1 做法）」）：`events.LEVEL_BATCH_OVERRIDES` 加 `ZM-cmpqc-`（殿本 01／02 册 ZM 会话对校质检写的 88 条，actor=user 没写 level 被推成 human，5 格盖掉了用户更早人裁）改判 ai；与 manager `feedback/levels.py`、中心库 `events.level`（guji-workspace-data `d1/migrations/2026-12-01-events-level-zm-cmpqc.sql`）同表。影响范围：殿本 01、02 册这 45 格的人裁通道（human_chars 不再当人裁）。
 - PATCH（只动评测框架，产物与指纹不变；GM2，CV0 12-01 同意）：`BenchSpec.score_rev`（计分口径版本，缺省 1）写进 bench 结果 `env.score_rev`；改计分口径的 PR 要把它 +1，manager 自动升基线见与基线不同就发卡给用户、不自动升。decide／decide-gate／decide-groups 写 3（#2449 主分口径、#2461 skip_human 判据，CV0 定 v0.10.15 这三条按新口径重新 promote）。
 - PATCH（产物逐字节不变，code_equiv 登记；CV2 切字开关整理第 3 步）：`RowSegmentParams`／`CellShrinkParams` 的序列化去键（`_drop_off_switches`）改成表驱动，参数 dump 与 `params_hash` 逐字节不变（8000 组随机参数对拍），脉经第 2 册 12 页 cell_shrink、row_segment 产物逐字节相同。
 - PATCH（改缺省，缺省输出变；CV0 12-01）：`cut_gate.foreign_hold_nb` 缺省 0.3→0（字框外来墨只记旗、不拦格）。按「只算大错」重算拦截档查准（cut-foreign 0.3.0）：史記 6/7、全唐文 3/3 过 0.5；脉经 2/7、朱楓林集 0/4、殿本 1/36 不过。史記、全唐文书层写 `foreign_hold_nb: 0.3` 照旧拦。cut_gate 及下游指纹变（出过 v0.1 的册只标过期不重跑）；书层原写 0 的（脉经）参数 dump 不再带这键。
