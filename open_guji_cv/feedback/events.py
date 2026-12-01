@@ -145,7 +145,8 @@ EVENT_LEVELS = ("human", "ai")
 #: **冻结，只收历史**，新批次一律靠写入点声明 `payload.level`，不往这里加。位置：在「`payload.source` 属模型判断来源→None」之后、
 #: 读 `payload.level` 之前（lac／pua 显式写了 level=human，不先于它改不了）。与 manager `feedback/levels.py`、
 #: 中心库 `events.level` 虚拟列（guji-workspace-data d1/migrations/2026-11-30-events-level-batch-override.sql）三处同表。
-LEVEL_BATCH_OVERRIDES = ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "SJ-pua-1129-")
+#: 12-01 例外加一族（用户 12-01 定「降为 AI（按 T1 做法）」）：`ZM-cmpqc-*` 88 条（殿本 01／02 册 ZM 会话对校质检写的，actor=user 没写 level）。
+LEVEL_BATCH_OVERRIDES = ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "SJ-pua-1129-", "ZM-cmpqc-")
 
 #: 2026-11-29（清理审计第 5 步，用户定「人裁>AI>pipeline」缺省生效）：这些批次的 AI 事件**有意**改正更早的人裁（复审、归一、改锚、重做），
 #: `human_chars` 的「AI 不压人裁」规则对它们放行（等同 `payload.override_human=true`）。按批次名 `~` 前的部分认：前缀 `AI_OVERRIDE_BATCH_PREFIXES`，

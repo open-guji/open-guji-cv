@@ -883,6 +883,13 @@ _GRID_END_1201 = ('row_segment.grid_end_regrow（缺省 0＝关，不进参数 d
                  '全唐文 053 cut-bench 页 row_segment 40 页（2,4,10,12,18,28,29,44,45,49,63,74,75,76,77,81,83,87,89,90,92,94,95,97,98,99,104,105,113,114,116,118,128,129,140,146,148,154,159,160）、cell_shrink 出口 cut_gate 10 页（2,4,10,12,18,28,29,44,45,49）'
                  '与 origin/dev 产物逐字节相同；scripts/code_equiv.py check，2026-12-01（CV2·Q9）')
 
+_UNKNOWN_RULING_1201 = ("评测口径跳过来源不明的老裁定（cv4，CV0 2026-12-01 定；接 #2436）：feedback.rulings 加 payload_level／ruling_level／skip_in_eval，"
+                        "vis_ruling_skip_human 开时跳 level≠ai；RulingStore.put 模型判多写 payload.level=ai／by（只进裁定库事件，不进任何产物）；"
+                        "seed_admit_groups 的 vis_ruling_mark_human 分支（缺省关）改记 human／unknown；seed_admit_params 只改注释。"
+                        "按构造：两个开关缺省关，关着时读口 RulingStore._load 的过滤条件恒假、mark 分支不进，读出的裁定内容与 put 之外的路径一字不动，产物逐字节不变；"
+                        "单测 tests/test_ruling_skip_human.py（unknown 评测被跳、生产不跳、指纹按开关口径）。本机缺 manager 备料跑不了 scripts/code_equiv.py check，"
+                        "请 GM2 在 manager-suite／执行机核 char_decide、cell_state、group_decision 0 步变。")
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -4396,6 +4403,11 @@ ENTRIES: tuple[Equiv, ...] = (
           new="f5ba93625bf903be8205eba7dedd393d788906bc673067ec65d2168ec840c186",
           old="fd6159dc6edd654349aae6d3fa2ee540fbf6a47d8aad07904c61cd4243f5ce70",
           evidence="读库切片指纹（hanzi.slices；GUJI-hanzi V1a）：只给参数类加自动填字段（fuse_hanzi，开着才填；与接入时基线相同不进参数 dump、不进指纹），run_page 与一切运行路径未改（diff 只有 import、参数类字段、model_post_init 两行、序列化丢键）；库仍是接入版 hanzi-6793f7864c8f 时三个参数类的 dump／params_hash 与改前逐位相同（tests/test_hanzi_slices.py 守着）。按构造成立，未另跑产物比对（本机缺中心库产物与 r5 权重）；2026-12-01（hanzi 拆仓线）"),
+    # 读库切片指纹 V1b：seed_admit 简繁对那片（follow_ref_skip_simplified 开着才填），基线相同不进指纹。
+    Equiv(module="open_guji_cv.steps.seed_admit_params",
+          new="22224d0242d808829c6831fba08c1ea634ffb61d6027c9fe43f4d8c6d5774062",
+          old="94602847ee01557ec72b0f34f74a96dcd4e1030e2ae9a8ee4fa9fca7aa30d317",
+          evidence="读库切片指纹 V1b（hanzi.slices；GUJI-hanzi）：SeedAdmitParams 加自动填字段 simp_hanzi（只在 follow_ref_skip_simplified 开着时填；与接入时基线 simp-7983c32e3c47 相同、或开关没开，都不进参数 dump／指纹）；diff 只有一条 import、一个字段、_DUMP_DROP 一行、model_post_init 开头三行，seed_admit／seed_admit_lanes 等运行路径未改；库仍是接入版 hanzi-6793f7864c8f 时 SeedAdmitParams 的 dump／params_hash 与改前逐位相同（tests/test_hanzi_slices.py 守着，另有 simp_pairs 与摘要口径一致的核对）。按构造成立，未另跑产物比对（本机缺中心库产物）；2026-12-01（hanzi 拆仓线）"),
     # CV3 12-01：撤下标记认册旧名，书级 opt-in（seed_admit.stale_follow_rename，缺省关）
     Equiv(module='open_guji_cv.feedback.lookup',
           new='40d6c19a60030436826a505d94ce2a579415bbf54734dae1a856e04a0864116d',
@@ -4486,6 +4498,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new='8075c7415369a6d04f18b92a9d65918346a8eeea55a583b51c251ac666de3150',
           old='f21db21d1b6240a5886a9b606c0e102dcffe883808ab5d7570c71141ca849b0f',
           evidence=_SKIP_HUMAN_1201),
+    # 评测口径跳过来源不明的老裁定（cv4 12-01，CV0 定；两开关缺省关）
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='5da7453700dd677edff7d405c64d0a4e263501221cfff9713d419328021503c8',
+          old='233ef60f7dc53f02679bd5df6dee92f5d60a595cd7f6b6248add94249eef61f6',
+          evidence=_UNKNOWN_RULING_1201),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='23c6db8ebf8e031f22f347e728b37fbc8ff661eae6fead8c3eb61fc8e120b7a4',
+          old='22224d0242d808829c6831fba08c1ea634ffb61d6027c9fe43f4d8c6d5774062',
+          evidence=_UNKNOWN_RULING_1201),
+    Equiv(module='open_guji_cv.feedback.rulings',
+          new='a003fecb034bdc2f423c5b05e170020d2f3a83f705d995c96a1d9ae334aa7531',
+          old='8075c7415369a6d04f18b92a9d65918346a8eeea55a583b51c251ac666de3150',
+          evidence=_UNKNOWN_RULING_1201),
     # cut_gate.seam_mask：出口闸按实际字块量（带折线的格先按缝抹墨；缺省关，关着逐字节不变）。
     Equiv(module="open_guji_cv.gates.cut_gate",
           new="3075ba9453183065028387db16698b8b01c0bf1c6188c85e2ae9129b4794abf3",
@@ -4517,6 +4542,15 @@ ENTRIES: tuple[Equiv, ...] = (
           old="153685dbdb395b154bb5ed762245991f3ddc808115b40489b580f72d70e69bbb",
           evidence="detect_borders 加 top_snap_bar（缺省 False）与未被调用的 snap_top_to_bar：关时 `top_snap_bar and ...` 为假、不走新分支。"
                    "对拍：脈經册 2 的 5 页（6、51、7、25、9）× frame_layers 有/无，在 497874ec 与现树上 detect_borders 整个结果（dataclasses.asdict）逐字节相同；CV1 2026-12-01"),
+    # CV2 12-01：序列化去键改表驱动（RowSegmentParams／CellShrinkParams._drop_off_switches），只动参数 dump 的组装方式、dump 逐字节不变
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="ee5d7e4699e0819393f6ff1baf92a3cb5ff64390a74c5d6b744b0ad2044f6105",
+          old="9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f",
+          evidence="cell_shrink 在脉经第 2 册 12 页上与 origin/dev 663e7aac 产物逐字节相同；脉经第 2 册 12 页（3、6、10、15、22、25、28、33、40、50、60、70），产物包 cv0.10.14.dev26-c2-snap-off 当上游、书层 frame_layers 对齐包；另有 4000 组随机参数（model_construct）的 dump／params_hash 逐字节相同、全量测试同 dev；CV2 2026-12-01"),
+    Equiv(module="open_guji_cv.steps.row_segment",
+          new="3f99e9fe86d91e52ddbb1c111d798af5817e69b89e23c966eac63ddd906f5449",
+          old="e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4",
+          evidence="row_segment 在脉经第 2 册 12 页上与 origin/dev 663e7aac 产物逐字节相同；脉经第 2 册 12 页（3、6、10、15、22、25、28、33、40、50、60、70），产物包 cv0.10.14.dev26-c2-snap-off 当上游、书层 frame_layers 对齐包；另有 4000 组随机参数（model_construct）的 dump／params_hash 逐字节相同、全量测试同 dev；CV2 2026-12-01"),
 )
 
 
@@ -4788,6 +4822,8 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
 # tests/test_seg_move.py 的「几块要列全」守卫对这里登记的组合放行。只在这一步生来就没有旧模块、
 # 用不着合回旧哈希时登记（多列一块会白让各书过期）；要合回的照常把几块都列进 code_deps。
 SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
+    ("cut_gate", "open_guji_cv.steps.row_segment"):
+        "seg.end_ink 只为出口闸 end_ink_rows 判据加的 code_dep（cv #2456，2026-12-01）；出口闸不用 row_segment 那条拆分的其余块，列全会白让各书出口闸判过期。",
     ("cell_state", "open_guji_cv.steps.seed_admit_groups"):
         "feedback.wenyi 是收尾 char_decide 读文意缓存算键才用的 code_dep（cv #2366，2026-12-01）；本步只调 seed_admit_groups 里的探测／字组函数、不读文意缓存，本就只用 seed_admit_groups 一块",
     ("group_decision", "open_guji_cv.steps.seed_admit_groups"):

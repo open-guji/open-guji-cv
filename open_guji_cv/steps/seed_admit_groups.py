@@ -532,8 +532,11 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
         vr.update({k: v[k] for k in ("via", "ref_lead", "ruling_key", "ruling_ver") if v.get(k)})
         if ctx_hit:
             vr.update(ctx_hit)                       # 窗口键命中的是新口径还是旧口径
-        if getattr(p, "vis_ruling_mark_human", False) and v.get("level") == "human":
-            vr["level"] = "human"                    # 审计口径：命中的是人判裁定（评测 human_leak 数它）；缺省关＝不写
+        if getattr(p, "vis_ruling_mark_human", False):
+            from ..feedback.rulings import payload_level
+            _lv = payload_level(v)
+            if _lv != "ai":
+                vr["level"] = _lv                    # 审计口径：命中的是人判（human）或来源不明（unknown）的裁定（评测 human_leak 数它）；ai 不写；缺省关＝不写
         if v.get("ruling_key") == "u":
             vr.update({"u": v.get("u"), "win_sides": v.get("win_sides")})   # 按 u 命中：u 与前后 2 字哪侧相同
         elif v.get("ruling_key") == "anchor":
