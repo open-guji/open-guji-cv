@@ -72,6 +72,8 @@
 
 ## 按书配置（CV0，2026-11-30）
 
+**用字形库的读字 bench 记库号与 sha**（CV0 2026-12-01）：`read-3a-e2e`、`read-3a-openset`、`read-3a-nearform`、`read-3a-sim`、`lib-selfcheck` 在结果 `env.glyph_lib` 记 `{pin, sha, file, src[, by_vol]}`：`pin`＝库号 N（g<N>；`null`＝没钉、用现行 `glyph.db`，或 `--arg db=` 盖的），`sha`＝库文件 sha256 前 16 位，`src`＝`res`（manager 在 `res["glyph_lib"]={pin, db[, by_vol]}` 传的，manager #1514）／`env.glyph_pin`（老 manager：按 `env.glyph_pin` 在工作区找）／`arg`／`GUJI_GLYPH_DB`。基线注记里的库号以它为准。
+
 **bench 一律按书的真实配置跑**：算法参数（门槛、k、模型、开关）读书层和册层配置，不在脚本里写死。入口 `open_guji_cv/eval/book_cfg.py`：`ctx_kv(ctx, "<step>")` 给这本书该 Step 显式写出来的参数（解析与 `guji pipeline` 同一份），bench 只填资源（字形库路径、输出目录）。登记项 `needs` 要带 `config`；结果里记 `config_src`（`book:<书>/<册>`／`step-default`／`arg:…`）。缺省取这次跑的第一册的配置，`--arg cfg_vol=<册>` 点名。A/B 的运行覆盖叠在书配置之上。
 
 确实不按书配置量的，在这里登记理由：

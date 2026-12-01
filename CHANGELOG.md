@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- 不涉产物（只改评测结果的 env，不动 Step、不改指标；CV3 12-01，CV0 派）：用字形库的读字 bench（`read-3a-e2e`、`read-3a-openset`、`read-3a-nearform`、`read-3a-sim`、`lib-selfcheck`）在结果 `env.glyph_lib` 记所用字形库 `{pin, sha, file, src[, by_vol]}`（库号 g<N>、库文件 sha256 前 16 位）；库号优先读 manager 在 `res["glyph_lib"]` 传的（manager #1514），没传退回按 `env.glyph_pin` 找。核基线注记用（史記基线曾错注成 g28）。
+
 - PATCH（只改评测框架，不动 Step；CV0 12-01）：要书配置的 bench 从冻结包起跑时，框架比冻结包索引里上游各步的 `params_hash` 与这本书现行书层配置（`ctx.real_params`）算出的指纹，不符的册与步记进结果 `env.frozen_config_drift`（汉书书层关 `vline_track` 后 after-layout 冻结包仍是开着的版面，cut-2d 0.9478 不是现状）。只记不判 failed，护栏总表归「书层换钉·需重冻」。
 - PATCH（align_ref 补关系层指纹；0 步过期；CV0 12-01，hanzi 分块设计 7.6／7.7）：`AlignRefParams.variant_graph_fingerprint` 自动填 `config/variants/variants.json` 的内容指纹（`lib_gate` 开着才填，`lib_gate` 用 `variants.are_variants` 判异体，此前指纹盯不到这份文件）；等于常量 `VARIANT_GRAPH_BASELINE`（补登当时的值）不进参数 dump，各书现在不过期；以后 variants.json 改了，开着 lib_gate 的书从 align_ref 起判过期。code_equiv 已登记。
 - PATCH（改口径，缺省值进指纹；**指纹变更**：没写键的书 border_detect（outer_scale）／seal_detect（stain_fit）起判过期，出过 v0.1 的册只标过期不重跑；CV0 12-01 定，与 #2408 同版）：`border_detect.outer_scale`（#2305）、`seal_detect.stain_fit` 缺省开不再藏出指纹——缺省 true 进参数 dump，写 false 的书（升钉写旧值：殿本 `stain_fit: false`、脈經 `outer_scale: false`）指纹与没写键的不同；去掉两条对应 code_equiv 登记。发版说明写：outer_scale、stain_fit 缺省开，各书升钉写旧值 false。新测：没写键 hash 与写 false 不同，写 false 的 dump 保留、重建不落回缺省开。
