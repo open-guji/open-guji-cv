@@ -4255,6 +4255,12 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence='glyph_match.open_set 库外反证（缺省 None，不进参数 dump；run_page 多一处 open_set 为 None 即跳过的分支，MatchRec.open_set 为 None 不落盘）：'
                    '史記 20 八页（6,16,26,36,46,56,66,76；包 cv0.7.112-c11-g30-m2-k27-g30-a2）glyph_match 与 origin/dev 9e413c2c（含 #2376）产物逐字节相同；'
                    'scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q2）'),
+    # column_geometry 加页级 period 记账 period_hold（缺省空＝关，不进 dump；CV2 Q8 线位敏感 12-01）
+    Equiv(module='open_guji_cv.steps.column_geometry',
+          new='15d1b3622a82d12fcf8239544f4424d75280766047e1b1b1275f69b635aa2f33',
+          old='de718735a257853f416228480a6cc7174d2d1f6b39a977ea6d48233a6a3f5fad',
+          evidence='column_geometry 在史記 42 8 页（--pages 3,14,34,59,69,82,96,99）上与 origin/dev 产物逐字节相同；'
+                   'period_hold 缺省空时不读、不进参数 dump（tests/test_column_geometry_period_hold.py）'),
 )
 
 
