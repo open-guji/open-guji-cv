@@ -8,6 +8,8 @@
 - 说明（只改文档；CV0 12-01）：`seed_admit.vis_ruling_stable_ctx`（#2375，已随 v0.10.11 发出，缺省关）**暂不准按书开**——CV4 史記 03 开开关整册回放的翻转清单、ctx_old_char 格数、ctx_hit=old 占比、「原来命中现在没命中」格数还没出，开了旧人裁缓存会读不中；清单出来再解禁。
 
 - PATCH（第四步认 3a `guard=open_set`；产物逐字节不变——现网没有 open_set 格，等价登记见 code_equiv；CV4 12-01）：`open_set` 升为已知 guard，格上 guard=open_set 时依赖 3a 字的通道（match_solo、iron、via=agree、group_flow 等）关；参校类通道（match_ref、coord_fallback、rare_ref、follow_ref）照常但放行字须既≠`open_set.claim`、也不是它的直接异体（`variants.are_variants`），否则进人审；邻格上下文只认整理本字、没有当未知（context_decide.open_set_ref，缺省关、关时当未知，开了才读 align_ref）。语义写进 doc/参考/跨板块接口.md 第十一节，单测 tests/test_open_set_guard.py。
+- PATCH（`glyph_match.open_set` 仍缺省关，关着产物逐字节不变、code_equiv 已登记；**开着 open_set 的产物指纹变**——现无书开；CV3 Q2 12-01，CV0／CV4 同日定，跨板块接口第十一节）：①降档格 `guard` 由复用 never_match 改成独立值 `"open_set"`（殿本 01 回放：never_match 时铁证通道照放、拦不住；第四步语义见 CV4 #2409）。②被认成的字的异体（`variants.are_variants` 直接边）不当库外反证，证据加 `oos_var`；参数加 `variant_graph_fingerprint`（开着才填）。全唐文 004 整册影子 11 格误降里 10 格（㫖／旨）由此消掉。
+
 ## [0.10.11] - 2026-12-01
 
 > 发版说明（CV4 12-01，CV0 定）：**修 v0.10.10 的回归（#2411）**——v0.10.10 起缺省开的 `ink_blob_empty` 把 Step3 夹注段尾单字记空，夹注半格冷缓存再生可能页级失败；修在 #2411（`cell_shrink` 不判夹注格）。有夹注的书（史記、全唐文等）`cell_shrink` 判过期；用 v0.10.10 跑出的夹注格产物别当最终，等本版重跑；绕开办法：书层写 `ink_blob_empty: false`。
@@ -15,6 +17,7 @@
 
 - PATCH（**有意改行为，不登 code_equiv**；修 v0.10.10 带入的回归；CV2 12-01，CV0／GM2 定高优先级）：`cell_shrink.ink_blob_empty`（#2287 起缺省开）不再判 Step3 认下的夹注格。段尾单字（只有 a 半）裁紧后是半格宽的一小块、形状像实心团，被记空后 a 半一起丢，冷缓存逐格再生报 `KeyError 再生不出字块`（史記 03 册 p35／76／84／96 共 5 格 `…s12a`／`…s5a`／`…s15a`／`…s10a`／`…s11a`，铺底包 cv0.10.4.dev7 本地冷缓存复现，修后 4 页 1040 格全能再生）。cv 0.10.10 之前的版本（缺省关）无此问题；书层写 `ink_blob_empty: false` 可绕开。史記等有夹注的书 cell_shrink 产物判过期，只在命中这类格时产物才变。
 - PATCH（只影响写了带 `calib` 打分表的沙箱；`glyph_analyzer.fuse` 缺省 None、没有书在产线写它，不写时产物逐字节不变、已登记 code_equiv（殿本 04 册 15 页），各书不过期；CV3 12-01 Q8）：收尾影子键 `fuse` 的保序校准不再改首位字——首位 p 被往下压时其余候选按比例放大，原先个别格会越过首位（史記 42 册 9 格），现在封顶在首位之下，削掉的部分落到 `p_other`。
+
 - PATCH（**有意改行为，不登 code_equiv**；`clustering/glyph_db.py` 不在任何 Step 的 code_deps 里，37 步 code_hash 与 dev 全同，各书产物不过期；CV3 12-01，CV0 交办「闸 b」）：`rebuild_from_store` 装本书范本时跳过悬空范本（真源 `exemplars.jsonl` 里有行、同 id 的实例没装进来，实例行或字块图没了），条数记返回值 `dangling_exemplars`（没有时不带这个键）。起因：殿本 vol04 63 行悬空范本中心库删过，本机重建库又装进去、`export_store` 导出再推回，行就复活。没有悬空行的真源，建出的库与以前逐字节相同（脉经真库新旧代码各建一遍对比）；有悬空行的库范本表少这些行（殿本 75 行），匹配不受影响（这些行本来就取不到图）。新测试 `tests/test_rebuild_dangling_exemplars.py`。
 - PATCH（两个新书级参数，缺省不变、不进参数 dump；关着 row_segment 产物逐字节不变、已登记等价（全唐文 053 册 40 页），各步指纹 0 变；CV2 12-01 Q9 全唐文专项）`row_segment.body_slots_tol`（版框高装不装得下整列格数的容差，缺省 0.55＝原写死值；全唐文碑誌「闕N字」页格距估大、被少切一格，书层写 1.0）与 `row_segment.page_map_expect`（column_text 格位表挑段：先遮印框，有墨格数打平时按字位该有的墨量挑，作者名下小字卷次「崔融<一>」不再偏一格或落到卷末印章）。
 - PATCH（缺省关的 3c／4b／收尾 fuse 三步多一个自动填的参数；库仍是接入版 hanzi-6793f7864c8f 时三个参数类的 dump／指纹逐位不变，三个 Step 模块 code_equiv 已登（按构造，diff 只有参数类；待 GM2 在执行机核 check_fp_change）；hanzi 拆仓线 V1a）：库的「切片指纹」`hanzi/slices.py`——步骤读哪一片库内容、就把那一片的去重有序摘要进自己的参数指纹，不用整库版本号：`glyph_candidate.hanzi`／`context_rank.hanzi`＝异体族那片（variant／variant_partial／z／related 加 distinct 的 (字,字,关系) 集合，`HanziDB.family()` 读的就是它），`glyph_analyzer.fuse_hanzi`＝单字对 variant 边（`fuse_score` 读的，写了 `fuse` 才填）。摘要与接入时基线（库 hanzi-6793f7864c8f 现算值，常量写在代码里，测试守着）相同就不进指纹；库这一片变了才进、读它的步才过期，别的来源标签、简繁、通假、备注、行序变了都不过期。V1b（seed_admit 简繁对、decide_gate）另一个 PR。
