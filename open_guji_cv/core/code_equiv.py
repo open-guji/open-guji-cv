@@ -4010,6 +4010,13 @@ ENTRIES: tuple[Equiv, ...] = (
           new="ca217c49c9d0d9b2950c07fee23d10175623b38971afee1c9fc40ca649c045f4",
           old="78f5c57cc4478233c19a103b882904dbff8be2d2bf7536591fcdbc4bbdfc5af0",
           evidence="row_segment 在史記 42 cut-lattice 冻结页 12 页（2,27,34,43,54,64,94,96,99,102,116,135，含开关开时会改线的 34、43、96、102、135）上与 origin/dev 产物逐字节相同；cv #2329 加 cut_blob_settle（缺省 0＝关）"),
+    # 收尾影子键 FinalRec.fuse（统一概率打分器 fuse-score/1，参数 glyph_analyzer.fuse 缺省 None：不进参数 dump、不读打分表、不调打分器；CV3 Q8 2026-12-01）
+    Equiv(module='open_guji_cv.steps.glyph_analyzer',
+          new='269f00b24a1048aca2d6ebcc13236b531f9b6900cca7ad96fde6103dfd58356b',
+          old='534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74',
+          evidence='glyph_analyzer 在殿本 04 15 页（--pages 5,10,15,20,28,35,41,50,60,68,78,85,90,102,109）上与 origin/dev d31a8a3 产物逐字节相同（合进 #2349 的 group_disc code_dep 后重跑）；'
+                   '上游＝cv0.7.116-c25-g24-m2-rename 包（只有 glyph_match，没有 3b／3d 产物，带 near／traits 的路径由 tests/test_glyph_near_analyzer.py、'
+                   'test_glyph_near_multi_group.py、test_fuse_score.py 守）；新 code_dep clustering.fuse_score 经 SPLITS 合回；scripts/code_equiv.py check，CV3 2026-12-01'),
     # cut_gate.foreign_blob：按字块归属量的 nb_blob（影子，缺省关，关着逐字节不变）。
     Equiv(module="open_guji_cv.gates.cut_gate",
           new="77a2a8770cc4909acf5252b93b2039e7ed2c76c48848f8ddce13f05213f71670",
@@ -4111,6 +4118,11 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是收尾 glyph_analyzer 新加 code_dep clustering.fuse_score（统一概率打分器，glyph_analyzer.fuse 缺省 None、不调；CV3 Q8 2026-12-01）：
+    # 两块都还是这一版时合回 glyph_analyzer 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev d31a8a3 相同；之后哪块真改了照常过期
+    "open_guji_cv.steps.glyph_analyzer": ("534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74", (
+        ("open_guji_cv.steps.glyph_analyzer", "534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74"),
+        ("open_guji_cv.clustering.fuse_score", "5dc7b568ab70694052e634e8e364e17903a4a9a0e6ecd8b6ce5fde2e36e10316"))),
     # 不是拆分、是 4d 读 3b 新加了一个 code_dep（groups/flow_solver：flow_solver 解法的指纹函数，char_decide 与 group_decision 都加；
     # 缺省读 3b、3b 没有就本地现算，产物逐字节不变，见上 ENTRIES 里 flow／seed_admit／group_decision 各行与 scripts/code_equiv.py check 证据；CV4 2026-11-29）：
     # 两块都还是这一版时合回 flow 一项，指纹与 dev 6b82e8d 逐步相同；之后哪块真改了照常过期
