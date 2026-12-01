@@ -432,3 +432,65 @@ def test_freeze_takes_layout_from_frozen_pack(tmp_path):
     out = tmp_path / "out" / "bk"
     assert json.loads((out / "products" / "01" / "border_detect" / "p0005.json").read_text()) == {"from": "frozen"}
     assert json.loads((out / "ref_products" / "01" / "row_segment" / "p0005.json").read_text()) == {"from": "pack"}
+
+
+# ---------------------------------------------------------------- cut-2a-perturb（eval/benches/cut_perturb.py）
+def test_perturb_borders_deterministic_and_bounded(tmp_path):
+    """扰动臂：v<d> 每条竖线各自 ±d、vs<d> 同向 +d、hs<d> 版框上下各缩 d；同一种子同一页结果相同，line_index 不动。"""
+    import random
+    from open_guji_cv.eval.benches import cut_perturb as P
+    def page():
+        v = [{"x_at_top": 100.0 * i, "slope": 0.0} for i in range(9)]
+        return {"borders": {"verticals": [dict(x) for x in v], "verticals_straight": [dict(x) for x in v],
+                            "top": {"y_at_right": 50.0}, "bottom": {"y_at_right": 2500.0}},
+                "line_index": {"lines": [{"x0": 1.0}]}}
+    a = P.perturb_borders(page(), "v2", random.Random(7))
+    b = P.perturb_borders(page(), "v2", random.Random(7))
+    assert a == b
+    d = [x["x_at_top"] - 100.0 * i for i, x in enumerate(a["borders"]["verticals"])]
+    assert all(abs(x) <= 2 and x == int(x) for x in d) and any(d)
+    assert [x["x_at_top"] for x in a["borders"]["verticals"]] == [x["x_at_top"] for x in a["borders"]["verticals_straight"]]
+    assert a["line_index"] == page()["line_index"] and a["borders"]["top"]["y_at_right"] == 50.0
+    s = P.perturb_borders(page(), "vs3", random.Random(1))
+    assert all(x["x_at_top"] == 100.0 * i + 3 for i, x in enumerate(s["borders"]["verticals"]))
+    h = P.perturb_borders(page(), "hs2", random.Random(1))
+    assert (h["borders"]["top"]["y_at_right"], h["borders"]["bottom"]["y_at_right"]) == (52.0, 2498.0)
+    with pytest.raises(ValueError):
+        P.parse_arm("x1")
+    d_ = tmp_path / "products" / "01" / "border_detect"
+    d_.mkdir(parents=True)
+    (d_ / "p0005.json").write_text(json.dumps(page()))
+    assert P.perturb_products(tmp_path / "products", "v1", 1130) == 1
+    one = json.loads((d_ / "p0005.json").read_text())
+    (d_ / "p0005.json").write_text(json.dumps(page()))
+    P.perturb_products(tmp_path / "products", "v1", 1130)
+    assert json.loads((d_ / "p0005.json").read_text()) == one
+
+
+def test_perturb_compare_and_summarize(tmp_path):
+    """一臂对基线：第 2 列由对变错（少一格）、第 3 列线挪 20px（列全对的容差内，仍对，但算动了）、第 1 列基线就错；keep 只在基线全对的列里算。"""
+    from open_guji_cv.eval.benches import cut_perturb as P
+    b, prod = _bench(tmp_path)
+    arm = tmp_path / "arm" / "ws" / "products" / "01" / "row_segment"
+    arm.mkdir(parents=True)
+    d = json.loads((prod / "row_segment" / "p0005.json").read_text())
+    cols = d["cells"]["columns"]
+    cols[1]["cells"] = cols[1]["cells"][:2]
+    for c in cols[2]["cells"][1:2]:
+        c["quad_page"] = _quad(300, 220, 380, 300)
+    (arm / "p0005.json").write_text(json.dumps(d))
+    for root, per in ((prod, 120.0), (arm.parent, 118.5)):
+        (root / "column_geometry").mkdir()
+        (root / "column_geometry" / "p0005.json").write_text(json.dumps({"column_geometry": {"period": per}}))
+    r = P.compare(cut_bench, b, prod.parent, arm.parents[1])
+    c = r["cols"]
+    assert (c["01:5:1"]["base_ok"], c["01:5:2"]["base_ok"], c["01:5:2"]["ok"]) == (False, True, False)
+    assert c["01:5:2"]["count_changed"] and c["01:5:3"]["moved"] and c["01:5:3"]["max_dy"] == 20.0
+    assert not c["01:5:4"]["moved"] and (r["period_changed"], r["period_max_d"]) == (1, 1.5)
+    m = P.summarize({"v1": r, "hs2": r})
+    assert m["arms"]["v1"]["worse_list"] == ["01:5:2"] and m["arms"]["v1"]["moved"] == 2
+    assert (m["worse"], m["keep"], m["worse_repeat"]) == (2, round(4 / 6, 4), ["01:5:2"])
+    assert "keep_hold" not in m
+    h = P.summarize({"v1": r, "v1@hold": r})                                   # 带记账的臂另算，不进 keep
+    assert (h["worse"], h["keep"], h["worse_hold"], h["keep_hold"], h["moved_hold"]) == (1, round(2 / 3, 4), 1, round(2 / 3, 4), 2)
+    assert P.parse_arm("hs2@hold") == ("hs", 2)
