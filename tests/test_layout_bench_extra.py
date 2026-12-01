@@ -218,11 +218,11 @@ def test_seal_guard_ratio_thresholds():
     spec = reg["seal-box"] if reg is not None else B.get("seal-box")
     def run(book, m):
         return B.apply_guards(spec, B.BenchResult("seal-box", book, [], dict(m), spec.primary)).status
-    ok = {"recall@iou0.5": 0.9872, "overreach_rate": 0.3766, "missed_seals": 1, "overreach_seals": 29}
+    ok = {"recall@iou0.5": 0.9875, "overreach_rate": 0.3797, "missed_seals": 1, "overreach_seals": 30}
     assert run("988g3f0wsu", ok) == "ok"
-    assert run("988g3f0wsu", dict(ok, **{"recall@iou0.5": 0.9744})) == "ok"          # 再漏 1 个印仍放行
-    assert run("988g3f0wsu", dict(ok, **{"recall@iou0.5": 0.96})) == "regressed"
-    assert run("988g3f0wsu", dict(ok, overreach_rate=0.3896)) == "ok"              # 多 1 个压出去的框仍放行
+    assert run("988g3f0wsu", dict(ok, **{"recall@iou0.5": 0.975})) == "ok"          # 再漏 1 个印仍放行
+    assert run("988g3f0wsu", dict(ok, **{"recall@iou0.5": 0.9625})) == "regressed"
+    assert run("988g3f0wsu", dict(ok, overreach_rate=0.3924)) == "ok"              # 多 1 个压出去的框仍放行
     assert run("988g3f0wsu", dict(ok, overreach_rate=0.40)) == "regressed"
     assert run("988g89tszv", {"recall@iou0.5": 1.0, "overreach_rate": 0.4286, "missed_seals": 0, "overreach_seals": 3}) == "ok"
     assert run("988g89tszv", {"recall@iou0.5": 0.8571, "overreach_rate": 0.5714, "missed_seals": 1, "overreach_seals": 4}) == "ok"

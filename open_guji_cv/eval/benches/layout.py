@@ -252,12 +252,12 @@ register(BenchSpec(
     #   殿本 vol20:282 本来就漏，missed≤1（CV1 11-30）；
     #   史記／汉书改比例：金标分母会变，个数不可比。个数门槛放开，改守 recall 下限与 overreach_rate（压出去的框÷预测框）上限，
     #   各留一档余量（recall 让 1 个印、overreach 多 1 个框）：
-    #   史記 实测 recall 0.9872（78 印 missed 1）、77 框压 29 → recall≥0.974（missed 2）、rate≤0.390（30/77）；
+    #   史記 80 印金标（dataset #286）实测 recall 0.9875（missed 1）、79 框压 30 → recall≥0.975（78/80，再漏 1 印）、rate≤0.3925（31/79＝0.3924，指标取 4 位小数，故写 0.3925；多 1 个框）；
     #   汉书 实测 recall 1.0、7 框压 3 → recall≥0.857（6/7）、rate≤0.572（4/7）。
     #   全唐文：检出器认不出卷末淡印（清 overrides 后 0/92，真漏，已知缺陷「卷末淡印检测」，修好再标门槛）→ recall 只记录不设限，
     #   但 extra_seals＝0、overreach_seals＝0 是实门。
     guard_overrides={"siku-zongmu": {"missed_seals": 1},
-                     "988g3f0wsu": {"missed_seals": 10**9, "overreach_seals": 10**9, "recall@iou0.5": 0.974, "overreach_rate": 0.390},
+                     "988g3f0wsu": {"missed_seals": 10**9, "overreach_seals": 10**9, "recall@iou0.5": 0.975, "overreach_rate": 0.3925},
                      "988g89tszv": {"missed_seals": 10**9, "overreach_seals": 10**9, "recall@iou0.5": 0.857, "overreach_rate": 0.572},
                      "995ejelvk0": {"missed_seals": 10**9, "extra_seals": 0}},
     suites=("layout",), args={"iou": "IoU 门限（缺省 0.5）", "pipeline": "管线（缺省 guji_default）"}, plan=plan_seal))
