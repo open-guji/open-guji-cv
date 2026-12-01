@@ -130,10 +130,10 @@ def adopt_half_tails(probs: dict[int, np.ndarray], runs: dict[int, float], tail_
     - 段尾（不是右半单字的格）下一格：缝跟段尾；
     - 段里的格（判据当成並排两小字的，如列尾「闕一／字」的「一」）：改成右半单字，缝不动；
     - 不挨着段的孤格（小注跨列，列首只剩一个「字」、列尾只有一个「闕」）：缝取 `split_center(格号)`，取不了就不收。
-    `keep`＝人指认为雙行小注的格，不改。"""
-    for e in [q for q in sorted(runs) if q not in tail_a and q + 1 not in runs]:
+    `keep`＝不许动的格（人指认的、已认成單行小注或表定半格的）。"""
+    for e in [q for q in sorted(runs) if q not in tail_a and q not in keep and q + 1 not in runs]:
         t = e + 1
-        if t in probs and probs[t][HALF] >= P_ADD:
+        if t in probs and t not in keep and probs[t][HALF] >= P_ADD:
             runs[t] = float(runs[e])
             tail_a.add(t)
     for pos in sorted(probs):

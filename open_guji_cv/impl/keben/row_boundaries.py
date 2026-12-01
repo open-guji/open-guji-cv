@@ -2260,10 +2260,6 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
         if not _mid_rule_line(col_ink):
             runs, tail_a = jiazhu_split.adopt_run_tails(
                 runs, jzp, eligible=nonblank - jz_big, ink_threshold=ink_threshold)
-            _jznet.adopt_half_tails(                         # 分类器认定只有右半有字的格（段尾下一格、段里、孤格）
-                jz_p, runs, tail_a,
-                keep={pos for pos in nonblank if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu},
-                split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold))
         # 人指认的整宽正文：从段里摘掉（见 `forced_main` 说明）。放在段端收编之后——收编是从段端往下
         # 一格看，先摘的话被摘格的下一格不会再被收；它被收进来正是要摘掉的那一型（段多延一格）。
         main_pos = {pos for pos in patches if forced_main and _pos_to_slot(pos, n_raised) in forced_main}
@@ -2307,6 +2303,15 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 if _pos_to_slot(pos, n_raised) in half_notes:
                     runs[pos] = solo.pop(pos)
                     one_half.add(pos)
+        # 分类器认定只有右半有字的格（段尾下一格、段里、孤格）收成右半单字。放在單行小注、表定半格之后：
+        # 它们已经认下的格（`solo`、`one_half`）、人指认的整宽正文不碰——写本的段尾半格走 `one_half`＋`free_split`，
+        # 抢在前面收会关掉两行各切（汉书 02:14:1、02:97:4），單行小注被抢成半格会发错半边（02:164:5）
+        if jz_p and not _mid_rule_line(col_ink):
+            _jznet.adopt_half_tails(
+                jz_p, runs, tail_a,
+                keep={pos for pos in nonblank if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu}
+                | set(solo) | one_half | main_pos,
+                split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold))
 
     # 雙行小注两行各切（`jiazhu_rows`，写本开）：连着的夹注段里，a、b 两行各在自己的墨投影上挑格线
     # （seg/seam.fit_row_cuts），段两端仍用共用格线。写本两行各写各的、会错开半格，共用格线时一行切准、
