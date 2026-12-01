@@ -10,11 +10,13 @@
 `group` 写登记表（`config/near_groups/v2.json`）的组 id，成员取登记表里该组的 `chars`；`sim` 同 `pair_clf`：必须与 `glyph_match.sim_model`
 是同一个模型（载入时核分类器文件记的嵌入模型，跑的时候再核 3a 的 sim_model）。图、归一、嵌入与 `pair_clf` 同一条路。
 
-- 用哪些对：组内两两、文件里有、档 1–3（有权重）的对。档 0（本书一形没刻例）、归文意（`context` 名单或 `tier: context`）的对不用。
+- 用哪些对：组内两两、文件里有、档 2–3（两形都够 `MIN_PER_FORM` 例、逻辑回归）的对。档 0（本书一形没刻例）、档 1（有一形不到 4 例，
+  只是类心搭的）、归文意（`context` 名单或 `tier: context`）的对不用：档 1 的对在影子评测里很不准（殿本 天夭 33 格全错、偁稱 30 错 22，
+  史記多成员组 xjz 错 0 → 10），一形刻例不够就当这个成员没有分类器，记进 `missing`。
   一个可用的对都没有时载入不报错，`sims` 恒为 `{}`（书的分类器文件重建后自然有）。
 - `sims`：`{成员: 平均概率}`，只含至少有一个可用对的成员；四位小数。成员两两都有分类器时各分之和＝成员数／2。
 - `evidence`：`{method: "group_disc", group, top, margin, n_pairs, tier_min, vs: {对手: top 对它的概率}, missing?: [没有可用对的成员]}`。
-  `top`＝分最高的成员，`margin`＝第一名减第二名，`tier_min`＝用到的对里最低的档（1＝有的对只是类心搭的，只作参考）。
+  `top`＝分最高的成员，`margin`＝第一名减第二名，`tier_min`＝用到的对里最低的档（2 或 3）。
   不带 `char`：本方法不给字，放不放归第四步。
 - 指纹：`spec_fingerprint`＝分类器文件（`pair_clf.fingerprint`）＋组 id＋成员（码位序）＋`sim_cnn.sim_fingerprint(sim)`；`model_sha`＝分类器文件指纹。
 - 校准：没有（`calibrate` 一律 None；分 → p 归收尾统一校准）。
@@ -60,7 +62,7 @@ class GroupDisc(PairClf):
             for b in self.chars[i + 1:]:
                 k = pair_clf.pair_key(a, b)
                 pr = self.model["pairs"].get(k)
-                if pr is None or k in self.model["context"] or pr["w"] is None or pr["tier"] in (0, "context"):
+                if pr is None or k in self.model["context"] or pr["w"] is None or pr["tier"] not in (2, 3):
                     continue
                 rows.append((idx[pr["a"]], idx[pr["b"]], pr["w"], float(pr.get("bias", 0.0)), pr["tier"]))
         self.ia = np.array([r[0] for r in rows], dtype=int)
