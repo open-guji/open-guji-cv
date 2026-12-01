@@ -221,8 +221,11 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.ruling_anchor_loose, ("ruling_anchor_loose",)),
     (lambda p: not p.ruling_by_u, ("ruling_by_u",)),
     (lambda p: not p.vis_ruling_stable_ctx, ("vis_ruling_stable_ctx",)),
+    (lambda p: not p.vis_ruling_skip_human, ("vis_ruling_skip_human",)),
+    (lambda p: not p.vis_ruling_mark_human, ("vis_ruling_mark_human",)),
     (lambda p: not p.human_by_u, ("human_by_u",)),
     (lambda p: not p.human_u_prefer, ("human_u_prefer",)),
+    (lambda p: not p.stale_follow_rename, ("stale_follow_rename",)),
     (lambda p: not p.codepoint_no_exempt, ("codepoint_no_exempt",)),
     (lambda p: not p.group_flow_ruling_first, ("group_flow_ruling_first",)),
     (lambda p: not p.p_ref_admit, ("p_ref_admit",)),
@@ -237,6 +240,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.alt_backed_gain, ("alt_backed_gain",)),
     (lambda p: not p.alt_slot_guard, ("alt_slot_guard",)),
     (lambda p: not p.alt_inherit_rare, ("alt_inherit_rare", "alt_inherit_iou")),
+    (lambda p: not p.alt_pick_k, ("alt_pick_k", "alt_pick_swap")),
     (lambda p: not p.blank_ink_nonchar,
      ("blank_ink_nonchar", "blank_ink_max_cov", "blank_ink_col_min_agree", "blank_ink_col_min_frac")),
     (lambda p: not p.fold_groups,
@@ -584,6 +588,11 @@ class SeedAdmitParams(BaseModel):
     """人裁绑定认字格永久编号 u（CV4 2026-11-29；书级，缺省关、关时不进参数 dump、行为不变）。开：事件只带 `anchor.u`、没有框也没有补锚档的人裁
     （冷启动字卡、`~u` 抄件）按本册字格身份账（`<feedback>/uid/<册>.jsonl`）在本页当前 cells_sha 下反查现格，同号 valid、格号变了 rebound；
     账里没有该 u 照旧。开的册 seed_admit 起往下过期，L1；账不进指纹，变了要 force 重放。朱楓林集 1 册 226 条此类人裁原全 `unanchored`。"""
+    stale_follow_rename: bool = False
+    """撤下标记认册旧名（CV3 2026-12-01，CV0 定 opt-in；书级，缺省关、关时不进参数 dump、行为不变）。册改过名（册 yaml `aliases`，殿本 vol01→01）后，
+    字形库实例号与作废表 `stale_verdicts.tsv` 的格号还是旧名，按新册名筛对不上，旧名写的撤下标记与「撤库要求重审」都不生效。开：比键前按换名表换成新名
+    （`feedback/lookup.stale_human_rules`／`evict_review_cells`）。开之前先逐格核这本书旧标记会作废哪些现行人裁（11-18 前的旧写法会连对的人裁一起作废，
+    manager #676）；开的册 seed_admit 起往下过期。殿本影响面见 ai-team `domain/CV/CV3/作废标记换名-2026-12-01/`。"""
     human_u_prefer: bool = False
     """人裁绑定 u 优先（CV4 2026-11-30，脉经 1:11:12:4 例；书级，缺省关、关时不进参数 dump、行为不变；需同时开 `human_by_u`，否则无效）。
     开：带 `anchor.u` 且账里查得到现格的人裁，**有框也按 u 绑**，框只作旁证（bindings 行记 `box_bound`／`box_iou`、框与 u 不一致记 `warn=rebound_u_mismatch`）；
@@ -597,6 +606,16 @@ class SeedAdmitParams(BaseModel):
     命中记 `evidence.vis_ruling.ctx_hit`＝new|old，每个待审格另记 `evidence.vis_ctx_stable`＝{left,right,src} 供写方按新口径写键。
     只管窗口精确键（含版本等价）；格锚点、按 u、src-1 降审、ref_lead_fail 仍用旧窗口。给判法看的上下文（`_clf_ctx`）不动。
     去掉旧口径的条件：各书 `ruling_by_u` 都开了，或 decide-guards 报的 old 占比连续两个版本为 0。见 `doc/4-定字/看图判裁定窗口键.md`。"""
+    vis_ruling_skip_human: bool = False
+    """评测口径：裁定库（`<feedback>/rulings/`）里**人判**的裁定一律不读（CV4 2026-12-01，CV0 定；缺省关、关时不进参数 dump、行为与产物逐字节不变；
+    只由 manager 评测口径层（decide-bench 各 `bench.yaml` 的 `eval:`）强制开，生产不开）。人判＝事件 `actor="user"` 或 `payload.level="human"`
+    （`RulingStore.put(human_by=…)` 写的快审页点选、人看图核）。读口全经 `RulingStore._load`，所以窗口键、版本等价、格锚点、按 u（`ruling_by_u`、
+    `vis_ruling_stable_ctx` 的新口径）、字组文意缓存（`RulingCache`）一并跳过。开了它，`use_human_verdicts=false` 才真去掉「评测包吃人裁」。
+    局限：12-01 之前人判的裁定记成 `actor=model`、没有 level，认不出（等 GM2 回填 level；回填前靠 `eval` 层之外的批名名单另管）。"""
+    vis_ruling_mark_human: bool = False
+    """审计口径（CV4 2026-12-01）：看图判通道命中的裁定若是人判的（payload.level=human），`evidence.vis_ruling.level` 记 `human`，
+    供评测的 `human_leak` 统计；缺省关、关时不进参数 dump、产物逐字节不变。与 `vis_ruling_skip_human` 配合：skip 开时根本读不到人判，无需 mark；
+    要量「不加 skip 时泄漏了多少」就只开 mark。"""
     ruling_by_u: bool = False
     """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q；书级，缺省关、关时不进参数 dump、行为不变；
     开的册 seed_admit 起往下过期，L1）。开：`_vis_ruling_pass` 与 fold 遍在窗口键、版本等价、格锚点都没中之后再查一档——
@@ -911,6 +930,10 @@ class SeedAdmitParams(BaseModel):
     """`align_ref.alt_select="admit"` 换列再开一条路（书级，缺省 0 关、关时不进参数 dump；脉经 01 10:2 MJ 11-19）：备选那遍这一列
     待审只少 1 格（够不上 `ALT_ADMIT_MIN_GAIN`），但有字形背书的放行格多出 ≥ 这么多、与坐标字冲突的不多，也换。01 10:2 序页句末「則可」
     主切法劈成「貝丁口」，备选两字整格，待审 4→3、背书 2→3；卷一只多换这一列、卷二不变。"""
+    gd_alt_ids_guard: bool = True
+    """收尾读 4d `group_decision` 入口归属（pre_entry）时的备选列护栏（缺省开、进参数 dump；CV4 2026-12-01，CV0 按「缺省全册开」要求，脉经 2:35:5 候→絶）：
+    `group_decision` 只按主切法出、没有备选版，备选列（`alt_cols`）的格号与主切法同号却可能是另一格（备选格网剔了列头空白格，错 2 格），
+    读它会把别格的字组入口套上来（候的字块被套 jue 组、ids 解法放行絶）。开着：备选列的格不读 4d 入口归属，退回现算；`group_decision` 自己出了备选版（有 `alt_columns`）时不拦。这是兜底，治本是 4c/4d 按 alt_id 出备选结果。关（false）＝旧行为。"""
     alt_slot_guard: bool = False
     """`align_ref.alt_select="admit"` 备选列格号错位护栏（书级，缺省关、关时不进参数 dump；CV4 2026-11-30，脉经 2:23:10 类，CV2 报）：
     备选列的格与主切法的格按页内 y 位置配对，备选格号（slot，不看 a/b）比配到的主切法格号偏大的格 ≥10 个、且错位从列头（格号 ≤2）开始，
@@ -921,6 +944,14 @@ class SeedAdmitParams(BaseModel):
     备选列的格框与主切法同号格一维 IoU ≥ `alt_inherit_iou` 时，这一格继承主切法的 5-b 记录（rare_ref、symbol_review 等读口照读），
     框对不上的格仍没有。配 `context_decide.alt_inherit_rare` 一起开。起因：备选切对了的列里靠 5-b 才放行的生僻字（厭聶葉）
     在备选那遍全变待审，整列比较选不上（`products/alt_inherit.py`）。"""
+    alt_pick_k: int = 0
+    """一列多份备选（row_segment `alt_k`）的挑路（书级，缺省 0 关、关时不进参数 dump；CV4 2026-12-01，跨板块接口第二节）：
+    ≥1 时备选那遍对 `a1…a<k>` 每份各跑一遍（用 `align_ref.alt_more` 的 a2 起草稿），逐列各份都过 `_pick_alt_cols` 的同一套门槛
+    （待审少、与坐标字不冲突、墨高一致……护栏 `alt_slot_guard`、`ALT_REQUIRE_BACKED` 原样），过门槛的份里取待审最少者
+    （同数取字形背书多者，再同取序号小者）。0＝只认 a1，与只有一份备选时逐字节相同。`PageAdmit.alt_cols` 因此可记 `{列: alt_id}`。"""
+    alt_pick_swap: bool = False
+    """`alt_pick_k` 的影子开关：False（缺省）＝只记不换，换列结果仍按 a1 算（只多记 `PageAdmit.alt_shadow`＝挑路会选的 `{列: alt_id}`，
+    供翻转清单）；True＝真换。只在 `alt_pick_k` 开时有意义。"""
     alt_inherit_iou: float = 0.85
     """`alt_inherit_rare` 的框重合门槛（只在 `alt_inherit_rare` 开时进参数 dump）。"""
     alt_note_region: bool = False

@@ -110,6 +110,18 @@ from .glyph_rules import (CONSENSUS_GUARDS as _GUARDS, StepState, _family_chars,
 log = logging.getLogger(__name__)
 
 
+def guard_partner_map(pairs) -> dict[str, frozenset[str]]:
+    """`guard_pairs`（`["司可", …]`）→ 字 → 对家集合；空表给空字典。每项要恰好两个不同的字。"""
+    acc: dict[str, set[str]] = {}
+    for pr in pairs or ():
+        pr = str(pr)
+        if len(pr) != 2 or pr[0] == pr[1]:
+            raise ValueError(f"glyph_match.guard_pairs 每项要两个不同的字：{pr!r}")
+        acc.setdefault(pr[0], set()).add(pr[1])
+        acc.setdefault(pr[1], set()).add(pr[0])
+    return {k: frozenset(v) for k, v in acc.items()}
+
+
 def _default_db() -> str:
     """默认库路径。空串表示「按 workspace 解析」——不在导入时定死，
     因为 `GUJI_WORKSPACE` 可能在导入之后才设（测试、控制台切册都会）。"""
@@ -297,9 +309,17 @@ class GlyphMatchParams(BaseModel):
     open_set: dict | bool | None = None
     """库外反证（2026-12-01，CV3 Q2，`steps.glyph_openset`）。None（缺省）＝不走，不进参数 dump，逐字节不变。要 r5 权重与全字表向量包（同 3c）。
     `true` 或 `{lead: 0.03, enforce: false}`：判 same 的格落证据 `MatchRec.open_set`（库外首位字比被认成的字在 r5 全字表上高多少）；
-    `enforce: true` 时 `lead` 超阈的 same 降 unsure（`guard` 暂复用 never_match，`open_set.demoted` 区分）。"""
+    `enforce: true` 时 `lead` 超阈的 same 降 unsure（`guard="open_set"`）；被认成的字的异体（`variants.are_variants`）不当库外反证。"""
     open_set_sha: str = ""
     """`open_set` 开着时自动填（`glyph_openset.openset_fingerprint`：模块代码哈希＋r5 与向量包版本）。硬参数。"""
+    guard_pairs: list[str] = []
+    """组／书级追加的形近护栏对（2026-12-01，CV3，文渊阁组合训模型上线时 Sheldon 定补形近对）。空（缺省）＝不走，
+    不进参数 dump，逐字节不变。每项两个字，如 `["司可", "奔弃"]`：所有判定之后最终判 same 的格，字落在某一对里就降 unsure、
+    `guard=never_match`、对家补进候选末尾（分 0.0），同匹配器护栏 1。只给这一组用，不改全局形近表（全局表一加，
+    各书这两个字的 same 都降档）。"""
+
+    variant_graph_fingerprint: str = ""
+    """`open_set` 开着时自动填（`config/variants/variants.json` 的语料指纹，算法同 `SeedAdmitParams`）；关着不进 dump。硬参数。"""
 
     borrow_fingerprint: str = ""
     """被借字形库的名字（`borrow_fingerprint()`，留空自动填）。硬参数：借的库换了，这一步判过期。
@@ -375,6 +395,9 @@ class GlyphMatchParams(BaseModel):
             if not d.get("open_set"):
                 d.pop("open_set", None)
                 d.pop("open_set_sha", None)
+                d.pop("variant_graph_fingerprint", None)
+            if not d.get("guard_pairs"):
+                d.pop("guard_pairs", None)
             if not d.get("batch_knn"):
                 d.pop("batch_knn", None)
             if d.get("font_tier") in (None, False):
@@ -407,9 +430,13 @@ class GlyphMatchParams(BaseModel):
         if self.open_set and not self.open_set_sha:
             from .glyph_openset import openset_fingerprint
             object.__setattr__(self, "open_set_sha", openset_fingerprint(self.open_set))
+        if self.open_set and not self.variant_graph_fingerprint:
+            from .glyph_openset import variant_graph_fingerprint
+            object.__setattr__(self, "variant_graph_fingerprint", variant_graph_fingerprint())
         if self.agree and not self.agree_sha:
             from .glyph_agree import agree_fingerprint
             object.__setattr__(self, "agree_sha", agree_fingerprint(self.agree))
+        guard_partner_map(self.guard_pairs)          # 写错（不是两个不同的字）在建参数时就报
         if not self.borrow_fingerprint:
             object.__setattr__(self, "borrow_fingerprint", borrow_fingerprint(self.db_path))
         tier = _FontTier.rule(self.font_tier)
@@ -546,6 +573,7 @@ class GlyphMatchStep(Step):
         stages = self._stages(matcher, p) if p.stages else None
         agree = self._agree(matcher, p) if p.agree else None
         open_set = self._open_set(matcher, p) if p.open_set else None
+        extra_partners = guard_partner_map(p.guard_pairs)
         ns_cfg = NearShapeConfig.from_any(p.near_shape)
         # 共识升档要的人裁例数：一次 run 里几十页共用，按库指纹缓存在 step 实例上
         key = (p.db_path, p.db_fingerprint, p.consensus_count)
@@ -667,6 +695,11 @@ class GlyphMatchStep(Step):
                     verdict, os_guard, char, cands, os_ev = open_set.settle(verdict, char, cov, cands, norm, p.max_candidates)
                     if os_guard is not None:
                         guard, matched_id = os_guard, None
+                # 组／书级追加形近护栏（guard_pairs）：最后一道，判 same 且字落表就降 unsure
+                if extra_partners and verdict == "same" and char in extra_partners:
+                    have = {c for c, _ in cands}
+                    cands = list(cands) + [(q, 0.0) for q in sorted(extra_partners[char]) if q not in have]
+                    verdict, guard, char, matched_id = "unsure", "never_match", None, None
                 recs.append(MatchRec(
                     id=r.id, slot=r.slot, sub=r.sub,
                     verdict=verdict, char=char, matched_id=matched_id,

@@ -113,22 +113,37 @@ def test_alt_k_suspect_trigger_dedupe_and_selfcheck():
     assert alt_out == [] and any(f.startswith(RS.ALT_REJECT_FLAG) for f in out[0].flags)
 
 
-def test_cell_shrink_only_first_alt(tmp_path, monkeypatch):
-    """一列多份备选时 cell_shrink 先只给 a1 出字块；`with_alt`／`alt_of` 缺省取第一份。"""
+def test_cell_shrink_every_alt_keyed_by_alt_id(tmp_path, monkeypatch):
+    """一列多份备选时 cell_shrink 每份都出字块：a1 的键仍是 …alt、产出列不带 alt_id（同单份备选）；a2 起键接序号、带 alt_id，
+    `render` 按键里的号取对应那份备选列。`with_alt`／`alt_of` 缺省取第一份。"""
+    from open_guji_cv.core.spec import parse_alt_key
+    from open_guji_cv.core.step import STEPS
     book = make_book(expected_cols=4, chars_per_line=21)
     ctx, out = run_keben_chain(tmp_path, monkeypatch, book=book, through="row_segment_gate", h=2000,
                                n_cols=4, w=500, period=100, col_n_chars={4: 3, 3: 7, 2: 12, 1: 5})
     cells = out["cells"]
     c1 = next(c for c in cells.columns if c.ok and len(c.cells) > 3)
+    one = cells.model_copy(update={"alt_columns": [c1.model_copy()]})            # 单份、没有 alt_id（alt_cut 的旧形状）
+    ctx.store.write(book.id, "row_segment", "p0001", {"cells": one})
+    base = STEPS["cell_shrink"].run_page(ctx, 1)["char_index"]
     a1 = c1.model_copy(update={"alt_id": "a1", "origin": "n-1"})
-    a2 = c1.model_copy(update={"alt_id": "a2", "origin": "n+1"})
+    # a2：把头两格并成一格，格数、字块都与 a1 不同
+    m = [c1.cells[0].model_copy(update={"y1": c1.cells[1].y1})] + [c.model_copy() for c in c1.cells[2:]]
+    a2 = c1.model_copy(update={"alt_id": "a2", "origin": "n+1", "cells": m})
     cells = cells.model_copy(update={"alt_columns": [a1, a2]})
     assert cells.alt_of(c1.col) is a1 and cells.alt_of(c1.col, "a2") is a2
     assert cells.with_alt([c1.col]).column(c1.col) is a1
     ctx.store.write(book.id, "row_segment", "p0001", {"cells": cells})
-    from open_guji_cv.core.step import STEPS
     chars = STEPS["cell_shrink"].run_page(ctx, 1)["char_index"]
-    assert [c.col for c in chars.alt_columns] == [c1.col]
+    assert [(c.col, c.alt_id) for c in chars.alt_columns] == [(c1.col, None), (c1.col, "a2")]
+    assert chars.alt_columns[0].model_dump_json() == base.alt_columns[0].model_dump_json(), "a1 与单份备选逐字节同"
+    assert [c.model_dump_json() for c in chars.columns] == [c.model_dump_json() for c in base.columns]
+    k1 = [r.patch_key for r in chars.alt_columns[0].chars if r.patch_key]
+    k2 = [r.patch_key for r in chars.alt_columns[1].chars if r.patch_key]
+    assert k1 and all(parse_alt_key(k)[1] == "a1" and "alt2" not in k for k in k1)
+    assert k2 and all(parse_alt_key(k)[1] == "a2" for k in k2) and len(k2) == len(k1) - 1
+    p1, p2 = STEPS["cell_shrink"].render(ctx, "char_patch", k1[0]), STEPS["cell_shrink"].render(ctx, "char_patch", k2[0])
+    assert p2.shape[0] > p1.shape[0], "a2 的第一格是两格并的，再生出的字块要按 a2 那份切"
 
 
 def test_phantom_frame_block_in_short_edge_cell():
@@ -178,3 +193,16 @@ def test_guard_no_by_col_overwrite_of_alt_columns():
         if n > known.get(rel, 0):
             bad.append(f"{rel}：{n} 处（名单 {known.get(rel, 0)}）")
     assert not bad, "按列覆盖 alt_columns 的写法：" + "；".join(bad)
+
+
+def test_context_decision_column_carries_alt_id():
+    """4b 上下文裁决的备选列带 `alt_id`（a2 起；没有就不落盘），按 (列, alt_id) 取，不会被同列别的份盖掉。"""
+    from open_guji_cv.products.alt_id import carry_alt_id
+    from open_guji_cv.products.kinds.recog import ColumnDecision, ColumnMatch, PageDecision
+    src = [ColumnMatch(col=3), ColumnMatch(col=3, alt_id="a2")]
+    out = [carry_alt_id([ColumnDecision(col=3)], [s])[0] for s in src]
+    assert [c.alt_id for c in out] == [None, "a2"]
+    assert "alt_id" not in out[0].model_dump() and out[1].model_dump()["alt_id"] == "a2"
+    pd = PageDecision(page=1, strategy="x", corpus_fingerprint="", columns=[ColumnDecision(col=3, ok=False)], alt_columns=out)
+    assert pd.with_alt({3}).columns[0] is out[0]
+    assert pd.with_alt({3}, "a2").columns[0] is out[1]

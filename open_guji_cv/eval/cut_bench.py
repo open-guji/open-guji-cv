@@ -163,6 +163,9 @@ def freeze(a) -> None:
     raw_dir = out / raw_rel
     raw_dir.mkdir(parents=True, exist_ok=True)
     pv = pack / vol
+    # 第一步产物的来源：给了按步冻结包（`layout_from`＝解开根下的 products/，`eval/frozen_pack.py`）就从那里取，
+    # 其余（参照用的第二步产物、整册配页、包来源）仍读产物包
+    lv = Path(a.layout_from) / vol if getattr(a, "layout_from", None) else pv
     pins = set()
     pin_file = data / "feedback/verdicts/char-segmentation/manual-cells/items.jsonl"
     if pin_file.exists():
@@ -181,7 +184,7 @@ def freeze(a) -> None:
         src = ws / raw_rel / f"{p}.png"
         shutil.copy2(src, raw_dir / src.name)
         for st in LAYOUT_STEPS:
-            f = pv / st / _pj(p)
+            f = lv / st / _pj(p)
             if f.exists():
                 (out / "products" / vol / st).mkdir(parents=True, exist_ok=True)
                 shutil.copy2(f, out / "products" / vol / st / f.name)
@@ -341,6 +344,18 @@ def _split_through(gold_cells, pred_cells, frac=0.15) -> int:
 
 #: 粗档（Sheldon 11-25「实际切线在金标上下不远就算对」）：格的上下沿离金标 ≤ COARSE_TOL × 本列金标中位字高
 COARSE_TOL = 0.25
+#: 整列跟丢（`lost_cols`，CV0 2026-12-01 定、CV2 定口径）：一列里「劈字格」或「错切格」占该列金标格数的一半以上，或劈字 ≥ LOST_SPLIT_ABS，
+#: 取先到者。劈字格＝`_split_through`（预测格线落在金标字中间）；错切格＝金标格里 y 没配上预测格的（`n_gold − ty`，同列全对的判法）。
+#: 平均数盖不住 046:79:1 这类灾难列（开竖线跟踪后整列格线逐格切进字里，劈字 0→37，列全对只差 1 列）。
+LOST_FRAC = 0.5
+LOST_SPLIT_ABS = 10
+
+
+def is_lost(n_gold: int, matched: int, split: int) -> bool:
+    """一列是否「整列跟丢」：max(劈字格, 错切格) ≥ ceil(0.5×金标格数)，或劈字 ≥ 10。"""
+    if n_gold <= 0:
+        return False
+    return split >= LOST_SPLIT_ABS or max(split, n_gold - matched) >= LOST_FRAC * n_gold
 #: 细档穿墨：切线所在 ±1 行、本格左右 15% 内收的范围里墨占比 > INK_CUT 算穿墨
 INK_CUT = 0.08
 
@@ -463,7 +478,7 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=No
     split_of = _split_of(meta)
     res = {"columns": 0, "L1_count_ok": 0, "L1_kinds_ok": 0, "L2_col_exact": 0, "L2_col_exact_strict": 0, "x_iou": [],
            "gold_cells": 0, "pred_cells": 0,
-           "tp": 0, "split": 0, "by_origin": {}, "by_set": {}, "cols": {},
+           "tp": 0, "split": 0, "lost_cols": 0, "lost_list": [], "by_origin": {}, "by_set": {}, "cols": {},
            "coarse_cols": 0, "coarse_edges_ok": 0, "edges": 0, "edge_dy": [], "ink_cut_pred": 0, "ink_cut_gold": 0,
            "pages_missing": [], "missing_cols": 0,
            "by_pinned": {k: {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0} for k in ("free", "pinned")}}
@@ -505,6 +520,10 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=No
                                          "pinned": pinned[ckey]}
                     continue
                 res["x_iou"] += xs
+                lost = (not page_missing) and is_lost(g["n"], ty, sp)   # 缺页归可信门，不当跟丢
+                if lost:
+                    res["lost_cols"] += 1
+                    res["lost_list"].append(ckey)
                 res["columns"] += 1
                 res["L1_count_ok"] += k_ok
                 res["L1_kinds_ok"] += kinds_ok
@@ -531,7 +550,7 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=No
                 t["columns"] += 1; t["L1_count_ok"] += k_ok; t["L2_col_exact"] += exact
                 res["cols"][f"{vol}:{page}:{g['col']}"] = {"origin": g["label_origin"], "set": ts, "n_gold": g["n"], "n_pred": len(pc),
                                                          "count_ok": k_ok, "exact": exact, "exact_strict": strict,
-                                                         "split": sp, "coarse": coarse, "missing": page_missing}
+                                                         "split": sp, "coarse": coarse, "missing": page_missing, "lost": lost}
                 res["missing_cols"] += page_missing
     P = res["tp"] / res["pred_cells"] if res["pred_cells"] else 0
     R = res["tp"] / res["gold_cells"] if res["gold_cells"] else 0

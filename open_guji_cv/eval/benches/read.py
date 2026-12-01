@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 from open_guji_cv.cv_root import cv_root
+import hashlib
 import json
 import os
 import subprocess
@@ -205,17 +206,56 @@ def _lib_plan(rel_items):
     return plan
 
 
-def _glyph_db(ctx: BenchCtx) -> str | None:
-    """框架备好的本书字形库：册钉了 glyph_pin 用 `output/glyph-g<N>.db`，没钉用重建过的 `output/glyph.db`；`--arg db=` 可盖。"""
+def _lib_sha(db: str | None) -> str | None:
+    """库文件 sha256 前 16 位（与 `near_methods.lib_fingerprint` 同算法）；文件不在 → None。"""
+    f = Path(db) if db else None
+    if not f or not f.is_file():
+        return None
+    h = hashlib.sha256()
+    with f.open("rb") as fh:
+        for blk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(blk)
+    return h.hexdigest()[:16]
+
+
+def _glyph_lib(ctx: BenchCtx) -> dict | None:
+    """这次用哪份字形库：`{db, pin, src}`。次序：`--arg db=`（src=arg，库号不知道记 None）→ manager 在 res 里传的
+    `res["glyph_lib"]={pin, db[, by_vol]}`（src=res，manager #1514）→ 老办法按 `env["glyph_pin"]` 在工作区 `output/` 下找
+    （src=env.glyph_pin：钉了用 `glyph-g<N>.db`，没钉用重建过的 `glyph.db`）→ 没工作区时 `GUJI_GLYPH_DB`（src=GUJI_GLYPH_DB）。"""
     if ctx.args.get("db"):
-        return ctx.args["db"]
+        return {"db": ctx.args["db"], "pin": None, "src": "arg"}
+    gl = ctx.res.get("glyph_lib")
+    if isinstance(gl, dict) and gl.get("db"):
+        out = {"db": str(gl["db"]), "pin": gl.get("pin"), "src": "res"}
+        if isinstance(gl.get("by_vol"), dict):
+            out["by_vol"] = gl["by_vol"]
+        return out
     ws = ctx.res.get("ws")
     if not ws:
-        return os.environ.get("GUJI_GLYPH_DB")
+        db = os.environ.get("GUJI_GLYPH_DB")
+        return {"db": db, "pin": None, "src": "GUJI_GLYPH_DB"} if db else None
     pins = (ctx.env or {}).get("glyph_pin") or {}
     n = next((x for x in pins.values() if isinstance(x, int)), None)
     f = Path(ws) / "output" / (f"glyph-g{n}.db" if n is not None else "glyph.db")
-    return str(f) if f.is_file() else None
+    return {"db": str(f), "pin": n, "src": "env.glyph_pin"} if f.is_file() else None
+
+
+def _glyph_db(ctx: BenchCtx) -> str | None:
+    """框架备好的本书字形库路径（取法见 `_glyph_lib`），顺手把库号与 sha 记进结果 env：
+    `env["glyph_lib"]={pin, sha, file, src[, by_vol]}`——`pin`＝库号 N（g<N>；None＝没钉、现行 `glyph.db`，或 `--arg db=` 盖的），
+    `sha`＝库文件 sha256 前 16 位，`by_vol`＝多册钉不同时各册的 `{pin, sha, file}`。核基线注记用（CV0 2026-12-01：
+    史記基线曾错注成 g28、殿本 novel 数两边对不上都是说不清用的哪份库）。"""
+    gl = _glyph_lib(ctx)
+    if not gl:
+        return None
+    rec = {"pin": gl["pin"], "sha": _lib_sha(gl["db"]), "file": Path(gl["db"]).name, "src": gl["src"]}
+    if gl.get("by_vol"):
+        rec["by_vol"] = {str(v): {"pin": (x or {}).get("pin"), "sha": _lib_sha((x or {}).get("db")),
+                                  "file": Path(x["db"]).name if (x or {}).get("db") else None}
+                         for v, x in gl["by_vol"].items()}
+    if isinstance(ctx.env, dict):
+        ctx.env["glyph_lib"] = rec
+    return gl["db"]
 
 
 def _need_db(ctx: BenchCtx) -> tuple[str | None, Path | None]:
@@ -260,6 +300,7 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"same 精度": _pct(h.get("same_prec")), "novel 误放": h.get("novel_false_same_n"),
          "same 覆盖": _pct(h.get("same_cov")), "rank1": _pct(h.get("rank1")), "rank5": _pct(h.get("rank5")),
          "auroc": h.get("auroc"), "P0.999 召回": _pct((h.get("recall@P0.999") or {}).get("recall")),
+         "novel 误放·同形异码": h.get("novel_false_same_variant_n"), "same 错格·同形异码": h.get("same_err_variant"),
          "same 错格": h.get("same_err"), "answerable n": n_ans, "novel n": h.get("n_novel"), "ms/格 p50": h.get("ms_p50"),
          "hard_pair rank1": _pct((d[shard].get("hard_pair") or {}).get("rank1")),
          "config_src": (d.get("protocol") or {}).get("config_src")}
@@ -504,14 +545,20 @@ def near_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if "error" in d["books"][bk]:
         raise RuntimeError(d["books"][bk]["error"])
     hl = d.get("headline") or []
-    wrong, right, decided = (sum(h.get(k) or 0 for h in hl) for k in ("wrong", "right", "decided"))
+    # 刻例库方法（book_knn、near_knn）的库含 test 册与人裁放行格：只当护栏（误判照数），不进判对／判出／准确率（CV0 2026-12-01）
+    acc_hl = [h for h in hl if not h.get("guard_only")]
+    wrong = sum(h.get("wrong") or 0 for h in hl)
+    right, decided = (sum(h.get(k) or 0 for h in acc_hl) for k in ("right", "decided"))
     per = {f"{h['method']}:{h['group']}": {k: h.get(k) for k in ("triggered", "scored", "decided", "right", "wrong",
                                                                     "acc", "abstain_rate", "ms_per_cell", "ece")}
-           | {"coverage": (h.get("coverage") or {}).get("rate")} for h in hl}
+           | {"coverage": (h.get("coverage") or {}).get("rate")}
+           | {k: h[k] for k in ("guard_only", "test_in_lib", "test_in_lib_how", "lib_cells_from_vol") if k in h} for h in hl}
     rep = d["books"][bk]
     missing = sorted(k for k, v in (rep.get("models") or {}).items() if "error" in v)
     m = {"组内误判": wrong, "判对": right, "判出": decided, "准确率": _pct(right / decided) if decided else None,
          "方法数": len(hl), "缺模型": len(missing), "跳过方法": len(rep.get("skipped_methods") or []),
+         "只当护栏的方法": sorted(k for k, v in per.items() if v.get("guard_only")),
+         "test_in_lib": sum(h.get("test_in_lib") or 0 for h in hl),
          "by_method": per}
     if missing:
         m["missing_models"] = missing
@@ -577,6 +624,7 @@ def _rare_score(bench_id: str, primary: str, ctx: BenchCtx, pred: Path) -> Bench
         if k.startswith("emb_") and isinstance(v, dict):
             m[f"{k[4:]} top1"], m[f"{k[4:]} top10"] = v.get("top1"), v.get("top10")
     m = {k: (round(v, 2) if isinstance(v, float) else v) for k, v in m.items()}
+    m["剔训练重叠"] = d.get("n_train_overlap", 0)        # dataset 打标 train_overlap 的格：不计分，只报个数
     if d.get("n") and not emb.get("top10"):
         raise RuntimeError("emb top10 为 0：多半向量包坏了（静默假数，判失败）")
     items = _read_jsonl(Path(ctx.work) / "oov-rows.jsonl")
@@ -830,8 +878,11 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
         if r["expected"]["status"] != "char":
             k = f"{r['layer']}:{r['expected']['status']}"
             nonchar[k] = nonchar.get(k, 0) + 1
+    n_ov = sum(1 for r in rows if r["expected"]["status"] == "char" and r["stratum"].get("train_overlap"))
+    if n_ov:
+        nonchar["-:剔训练重叠"] = n_ov                    # 疑与模型训练例同一物理字（dataset 打标）：不计分，只报个数
     rows = [r for r in rows if r["expected"]["status"] == "char" and r["expected"].get("char")
-            and not r["stratum"].get("selfcheck_flag")]
+            and not r["stratum"].get("selfcheck_flag") and not r["stratum"].get("train_overlap")]
     if not rows:
         return []
     img = CB.Image(root.parent)                          # 字块图路径相对 dataset 根

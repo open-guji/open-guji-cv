@@ -163,6 +163,14 @@ def _stable_ctx(seq: list, char_of, i: int, step: int, width: int = 30) -> str:
     return "".join(reversed(out)) if step < 0 else "".join(out)
 
 
+def _is_alt_col_id(cid: str, cols) -> bool:
+    """格 id（册:页:列:格[a/b]）的列号在备选列集合里。"""
+    try:
+        return int(cid.split(":")[2]) in cols
+    except (IndexError, ValueError):
+        return False
+
+
 def _resolve_group_flow_paths(p) -> None:
     """`group_flow` 的表路径：相对路径按工作区解释；没给时找工作区约定位置
     （字频 `config/groups/freq.json`、文意 L2 表 `config/groups/l2/<组>.json`），找不到就空着（该解法弃权）。
@@ -256,7 +264,7 @@ def _l3_online(p) -> dict:
     from ..groups.prompt_template import book_prompt_vars, load_rendered_prompt
     gs = _l3_groups(p)
     root = data_root() or REPO_ROOT
-    key = (gs, str(root))
+    key = (gs, str(root)) + (("skip_human",) if _VIS_SKIP_HUMAN[0] else ())
     if key not in _L3_ONLINE:
         bv = book_prompt_vars()
         d = {}
@@ -268,7 +276,7 @@ def _l3_online(p) -> dict:
             d[g] = {"system": body, "ver": meta.get("ver", "")}
         if d:                  # 问过的窗口存成裁定事件（feedback/rulings，同人裁事件库），下次先查它
             from ..feedback.rulings import RulingCache, RulingStore
-            rc = RulingCache(RulingStore())
+            rc = _vis_cache() if _VIS_SKIP_HUMAN[0] else RulingCache(RulingStore())    # 评测口径：与看图判共用不读人判的那一份
             for o in d.values():
                 o["rulings"] = rc
         _L3_ONLINE[key] = d
@@ -276,13 +284,21 @@ def _l3_online(p) -> dict:
 
 
 _VIS_CACHE: list = []
+_VIS_SKIP_HUMAN: list = [False]
+
+
+def set_vis_skip_human(on: bool) -> None:
+    """按本册参数 `vis_ruling_skip_human` 定裁定库读不读人判裁定（seed_admit 每页开头调；值变了才重建缓存，缺省 False＝与原来同）。"""
+    if bool(on) != _VIS_SKIP_HUMAN[0]:
+        _VIS_SKIP_HUMAN[0] = bool(on)
+        _VIS_CACHE.clear()
 
 
 def _vis_cache():
     """字块图像＋文意 L4 的缓存：同文意 L3，落裁定库（按组、字块哈希、前后文）。"""
     if not _VIS_CACHE:
         from ..feedback.rulings import RulingCache, RulingStore
-        _VIS_CACHE.append(RulingCache(RulingStore()))
+        _VIS_CACHE.append(RulingCache(RulingStore(skip_human=True) if _VIS_SKIP_HUMAN[0] else RulingStore()))
     return _VIS_CACHE[0]
 
 
@@ -295,7 +311,7 @@ def _l3_fingerprint(p) -> str:
 
 
 #: 字组统一流程不碰的格：硬护栏（同规则 A）＋待审补放不碰的＋乱码护栏＋排除、非字、超时；形近护栏除外（见 `blocked`）
-_GROUP_FLOW_OWN_GUARDS = frozenset({"never_match", "conflict"})
+_GROUP_FLOW_OWN_GUARDS = frozenset({"never_match", "conflict", "open_set"})
 
 
 _GROUP_FLOW_OWN_DOUBTS = frozenset({"near_form"} | {f"护栏:{g}" for g in _GROUP_FLOW_OWN_GUARDS})
@@ -516,6 +532,8 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
         vr.update({k: v[k] for k in ("via", "ref_lead", "ruling_key", "ruling_ver") if v.get(k)})
         if ctx_hit:
             vr.update(ctx_hit)                       # 窗口键命中的是新口径还是旧口径
+        if getattr(p, "vis_ruling_mark_human", False) and v.get("level") == "human":
+            vr["level"] = "human"                    # 审计口径：命中的是人判裁定（评测 human_leak 数它）；缺省关＝不写
         if v.get("ruling_key") == "u":
             vr.update({"u": v.get("u"), "win_sides": v.get("win_sides")})   # 按 u 命中：u 与前后 2 字哪侧相同
         elif v.get("ruling_key") == "anchor":
@@ -993,6 +1011,12 @@ def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int =
     # 4d（2026-11-28 起缺省开、必需上游）：待审口径格的入口归属读 `group_decision` 产物；已放行格的 review entry 仍在 group_flow_pass 里现算（它读放行状态）。
     _gd = ctx.product("group_decision", page) if ctx is not None else None
     pre_entry = {c.id: c.lift for c in _gd.cells} if (_gd is not None and "entry" in _gd.ran) else None
+    if pre_entry and p.gd_alt_ids_guard and hasattr(ctx, "alt_cols"):
+        # 4d 产物只按主切法出、没有备选版：备选列的格号与主切法同号却可能不是同一格（备选格网剔了列头空白格等），
+        # 读主切法的入口归属会把别的格的字组套到这格上（脉经 2:35:5 候→絶）。备选列的格不读，退回现算。
+        _altc = set(ctx.alt_cols(page) or ())
+        if _altc and not getattr(_gd, "alt_columns", None):
+            pre_entry = {k: v for k, v in pre_entry.items() if not _is_alt_col_id(k, _altc)} or None
     vis3_fn = None
     if p.group_flow_vis3_agree:
         _fin = _opt(ctx, "glyph_analyzer", page) if ctx is not None else None
