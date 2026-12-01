@@ -91,6 +91,7 @@ from .seed_admit_common import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _fold_hold,
     _group_img_dissent,
     _hard_blocked,
+    unknown_guard,
     _irregular_ref_gap,
     _is_consensus_same,
     _is_han,
@@ -185,6 +186,7 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     _speck_halves,
     _symbol_ref_blank_pass,
     _symbol_review_pass,
+    _symbol_shape_pass,
     seg_box_defects,
 )
 from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
@@ -225,7 +227,9 @@ from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）�
     _uid_map,
     _vis_cache,
     _vis_ruling_pass,
+    _warn_u_miss,
     _wenyi_cache_pass,
+    _wenyi_stable,
     _wenyi_umap,
 )
 from .seed_admit_pick import (  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
@@ -380,6 +384,7 @@ class SeedAdmitStep(Step):
                    # 候𠋫 书级刻形判法（group_flow_hou_shape，#1729）：补进指纹；经 code_equiv.SPLITS 合回 rr_shape 一项，现有产物不过期（A31 11-20）
                    "open_guji_cv.groups.hou_shape", "open_guji_cv.groups.pair_shape", "open_guji_cv.groups.book_knn", "open_guji_cv.groups.near_knn", "open_guji_cv.groups.pair_attr", "open_guji_cv.groups.ctx_l3", "open_guji_cv.groups.ctx_llm", "open_guji_cv.groups.vis_llm",
                    "open_guji_cv.groups.prompt_template", "open_guji_cv.feedback.rulings",
+                   "open_guji_cv.feedback.wenyi",                # 文意缓存读口算键（stable_maps／context；wenyi_read 缺省关，SPLITS 合回 seed_admit_groups 一项）
                    # 人裁取字与撤下标记、绑定重挂（human_chars／stale_human_rules／rebind_library_shapes）：
                    # 这两处改了，有作废记录或重绑的格输出就变，要让第 7 步判过期（#1673、#1676 之后补，A31 11-18）。
                    # 裁决数据本身照旧不进指纹，靠显式重跑。
@@ -1078,7 +1083,7 @@ class SeedAdmitStep(Step):
                 # 增格，一个已有的格都不会变——这是这次转正验证的判据，也是「先不进库」
                 # 那种谨慎口子该配的谨慎版本：铁证闸更擅长的「揪出 dual/match_ref 语义对
                 # 但字形错的位」（王/玉 那类）这次先不做，只扩覆盖率，不动存量判决。
-                if not ok and iron_ctx is not None and "solo_self_exemplar" not in doubts:
+                if not ok and iron_ctx is not None and "solo_self_exemplar" not in doubts and not unknown_guard(r.guard):
                     ex_miss: list[str] = []
                     iron_char = soft_patch(r.id, "iron", _iron_decide, ctx, page, cc.col, r,
                                            iron_ctx, iron_scale, iron_ns,
@@ -1327,12 +1332,21 @@ class SeedAdmitStep(Step):
                 n_auto += d_ca
                 n_review -= d_ca
         # 5c vis_ruling（升）：待审格的窗口命中看图判裁定 → 放行（无组入口，裁定库缓存；放在降审遍之前）
-        d_vr = _vis_ruling_pass(p, out, amap, cells_sha=_anchor_cells_sha(ctx, page), mmap=mmap, umap=_uid_map(p, ctx, page))
+        if p.wenyi_read or (getattr(p, "ruling_by_u", False) and _vis_cache().store_.has_u()):
+            _warn_u_miss(ctx, page, out)     # 只打日志：这页有格取不到 u（两个按 u 查的读口共用）
+        d_vr = _vis_ruling_pass(p, out, amap, cells_sha=_anchor_cells_sha(ctx, page), mmap=mmap, umap=_uid_map(p, ctx, page),
+                                stable=(_wenyi_stable(_aref, ctx.product("glyph_match", page))
+                                        if getattr(p, "vis_ruling_stable_ctx", False) else None))
+        if getattr(p, "vis_ruling_stable_ctx", False):
+            _hk = [(r.evidence or {}).get("vis_ruling", {}).get("ctx_hit") for c in out for r in c.chars]
+            if any(_hk):
+                ctx.log(f"seed_admit p{page}: vis_ruling 窗口键命中 new {_hk.count('new')}／old {_hk.count('old')}")
         n_auto += d_vr
         n_review -= d_vr
         if p.wenyi_read:
             # 5c' 文意缓存读口（升，缺省关）：vis_ruling 之后、只收它没放的待审格；同格不两条都走（已放行的跳过）
-            d_wy = _wenyi_cache_pass(p, out, amap, _wenyi_umap(ctx, page))
+            d_wy = _wenyi_cache_pass(p, out, amap, _wenyi_umap(ctx, page),
+                                     stable=_wenyi_stable(_aref, ctx.product("glyph_match", page)))   # 3a 原始首位，不取共识退档后的
             n_auto += d_wy
             n_review -= d_wy
         if d_vr and p.group_flow_hou_shape_late and p.group_flow and p.group_flow_hou_shape:
@@ -1346,6 +1360,11 @@ class SeedAdmitStep(Step):
             d_srb = _symbol_ref_blank_pass(p, out, mmap, _coord_refs(ctx, page, coord_cache))
             n_auto += d_srb
             n_review -= d_srb
+        if p.symbol_shape:
+            # 符号圈通道（升，缺省关、按书开）：整理本字是 ○、字块判形为圈／断口圈 → 放行 ○（通道 symbol_shape；排在 symbol_review 之后，不被它降回）
+            d_ss = _symbol_shape_pass(ctx, page, p, out, amap, _coord_refs(ctx, page, coord_cache), patch_missing)
+            n_auto += d_ss
+            n_review -= d_ss
         if p.near_knn_gap and p.group_flow and p.group_flow_near_knn:
             # near_knn 入口放宽：排在各补放通道之后，只收它们都没放的格（见 `_near_knn_pass` 的 stage）
             d_ng = _near_knn_pass(p, out, amap, mmap, ctx, page, patch_missing, stage="gap")

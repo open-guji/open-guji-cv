@@ -397,7 +397,7 @@ def _pair_shape_pass(p, out: list, amap: dict, ctx=None, page: int = 0, patch_mi
             nm = nm_5b is not None and ev.get("guard") == "never_match" and nm_5b.get(r.id) in pair
             if any(d in _RR_SHAPE_HARD or d.startswith("护栏:") and d != "护栏:conflict"
                    and not (nm and d == "护栏:never_match") for d in ds) \
-                    or (ev.get("guard") in ("never_match", "timeout") and not nm):
+                    or (ev.get("guard") in ("never_match", "timeout") and not nm) or _C.unknown_guard(ev.get("guard")):
                 continue
             ref = (amap.get(r.id) or (None,))[0] or (coord or {}).get(r.id)     # 现役对位缺这一格时用坐标对位字
             if r.char not in pair and ref not in pair:
@@ -566,7 +566,7 @@ def _near_knn_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int = 0
                 continue
             ev = r.evidence or {}
             ds = list(r.doubts or [])
-            if any(d in _RR_SHAPE_HARD for d in ds) or ev.get("guard") == "timeout":
+            if any(d in _RR_SHAPE_HARD for d in ds) or ev.get("guard") == "timeout" or _C.unknown_guard(ev.get("guard")):
                 continue
             grp = ev.get("group") or {}
             near = ev.get("guard") in ("conflict", "never_match") or bool(_NEAR_CODES & set(ds))

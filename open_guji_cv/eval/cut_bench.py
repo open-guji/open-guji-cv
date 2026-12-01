@@ -111,10 +111,16 @@ def _freeze_page_map(out: Path, pv: Path, vol: str, pages: list[int]) -> int:
         by = {int(r["page"]): r for r in d.get("rows") or []}
         new = [{"book": vol, "page": p, "head": by[p]["head"] if by[p].get("confident") else None,
                 "pins": rs["page_map_pins"]} for p in pages if p in by]
-        txt = vy.read_text(encoding="utf-8")
-        import re
-        vy.write_text(re.sub(r"(?m)^(\s*page_map:\s*)strict\b", r"\1loose", txt), encoding="utf-8")
     keep = [r for r in old if not (r["book"] == vol and r["page"] in {x["page"] for x in new})] + new
+    # 每冻结一册都会把 books/ 整目录重拷一遍，先前改成 loose 的册会被拷回 strict：凡钉过页的册每次都重改
+    import re
+    for v in sorted({r["book"] for r in keep}):
+        y = out / "books" / f"{v}.yaml"
+        if y.exists():
+            txt = y.read_text(encoding="utf-8")
+            fixed = re.sub(r"(?m)^(\s*page_map:\s*)strict\b", r"\1loose", txt)
+            if fixed != txt:
+                y.write_text(fixed, encoding="utf-8")
     if keep:
         acc.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in keep), encoding="utf-8")
     for name in sorted({r["pins"] for r in keep}):
@@ -157,6 +163,9 @@ def freeze(a) -> None:
     raw_dir = out / raw_rel
     raw_dir.mkdir(parents=True, exist_ok=True)
     pv = pack / vol
+    # 第一步产物的来源：给了按步冻结包（`layout_from`＝解开根下的 products/，`eval/frozen_pack.py`）就从那里取，
+    # 其余（参照用的第二步产物、整册配页、包来源）仍读产物包
+    lv = Path(a.layout_from) / vol if getattr(a, "layout_from", None) else pv
     pins = set()
     pin_file = data / "feedback/verdicts/char-segmentation/manual-cells/items.jsonl"
     if pin_file.exists():
@@ -175,7 +184,7 @@ def freeze(a) -> None:
         src = ws / raw_rel / f"{p}.png"
         shutil.copy2(src, raw_dir / src.name)
         for st in LAYOUT_STEPS:
-            f = pv / st / _pj(p)
+            f = lv / st / _pj(p)
             if f.exists():
                 (out / "products" / vol / st).mkdir(parents=True, exist_ok=True)
                 shutil.copy2(f, out / "products" / vol / st / f.name)

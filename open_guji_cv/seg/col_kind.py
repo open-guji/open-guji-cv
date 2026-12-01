@@ -1,0 +1,101 @@
+# -*- coding: utf-8 -*-
+"""列类型的切字侧兜底：第一步没判出类型（`line_index.kind` 全是 `body`）时，第二步自己认两种不是正文的列位。
+
+接口见 `doc/参考/跨板块接口.md` 第六节：`col_kind` 第一步出；没判出时第二步兜底写，并记 `col_kind_src: cut`。
+
+## 只认两种，都要两条独立证据
+
+2026-12-01 汉书册 1 归因（ai-team `domain/CV/A22/Q12-非正文列-2026-12-01/`）：样本全是第一步列线错，
+都伴随页图裁偏，都列宽异常。
+
+- **`banxin`（版心）**：贴边的列（本页第一个或最后一个列位）＋列图里有鱼尾（一块实心黑）＋列宽不像正文列。
+  01:53:1、01:61:1 是右版框线定在图边，版心并进第 1 列（1.7 倍宽）；26:10:8 是版心整条落进版框成了末列（0.65 倍宽）。
+  三条都要：只看鱼尾，正文列里的墨钉、黑块会中；只看贴边列宽，边列带进版框余白的宽列、本来就窄的小字行会中
+  （`cut_gate` 的 `column_width`／`column_narrow` 因此一直只是旗）。
+- **`split`（假竖线劈开的半列）**：相邻两个列位都窄（各不到中位的 `SPLIT_EACH_MAX`）、合起来正好一列宽。
+  01:52:5/6、01:54:1/2 是页图裁掉一列，第一步为凑版式列数在一列中间插了一条假竖线。
+  单独一列窄不认（殿本「X卷採進本」这类小字行本来就窄，读得对）。
+
+别的宽度异常（不贴边的两倍宽列＝两列并一列）不在这里判，`cut_gate.double_width_ratio` 已管。
+
+## 不做的
+
+独立的页码列没有样本：汉书、史記、殿本六册 1151 页里，页码都在版心里随版心一起进来，所以没有「页码列按墨团合框」一路。
+版心宽度和正文列一样、又没被第一步标类型的，这里认不出（要第一步按位置判）。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+#: 鱼尾：边长 `FISHTAIL_WIN`×正文列宽的方窗里墨占比 ≥ `FISHTAIL_DENSITY` 就算有一块实心黑。
+#: 汉书册 1 第 52–54、61 页 32 列实测（窗 0.2 列宽≈40px）：两条版心列 0.98、1.00，正文列最高 0.83（粗笔交叉处）。
+#: 不用「一行里最长连续墨段」：01:53 的鱼尾是网点状的、中间还有一道白缝，逐行最长墨段只有十几像素。
+FISHTAIL_WIN = 0.2
+FISHTAIL_DENSITY = 0.93
+#: 鱼尾不在列两端：离上下版框各留此比例的列高不看（版框条削剩的残段是满宽实心行）。
+FISHTAIL_END_MARGIN = 0.04
+#: 版心并进正文列：列宽 ≥ 此倍数×中位才算宽得不像正文列（汉书 1.71、1.73；边列带余白的正常宽列 ≤1.35）。
+BANXIN_WIDE = 1.5
+#: 版心单独成列：列宽 ≤ 此倍数×中位（汉书 26:10:8 0.65）。
+BANXIN_NARROW = 0.8
+#: 假竖线劈列：两个相邻列位各自 ≤ 此倍数，合起来在 `SPLIT_SUM` 以内（汉书 0.48＋0.54、0.36＋0.57）。
+SPLIT_EACH_MAX = 0.7
+SPLIT_SUM = (0.8, 1.2)
+
+
+@dataclass
+class ColKind:
+    col: int
+    kind: str          # body | banxin | split
+    why: str = ""
+
+
+def has_fishtail(img: np.ndarray, ref_w: float, top: float, bottom: float, ink_threshold: int = 128) -> bool:
+    """列图里有没有鱼尾（上下版框之间的一块实心黑）。`ref_w`＝本页正文列宽中位（px）。"""
+    if img is None or img.size == 0 or not ref_w or ref_w <= 0:
+        return False
+    g = img if img.ndim == 2 else img[..., 0]
+    h = g.shape[0]
+    y0, y1 = max(0, int(top)), min(h, int(bottom))
+    m = int((y1 - y0) * FISHTAIL_END_MARGIN)
+    y0, y1 = y0 + m, y1 - m
+    if y1 - y0 < 8:
+        return False
+    win = max(8, int(FISHTAIL_WIN * ref_w))
+    ink = (g[y0:y1] < ink_threshold).astype(np.float32)
+    if ink.shape[0] < win or ink.shape[1] < win:
+        return False
+    ii = np.pad(ink, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    box = ii[win:, win:] - ii[:-win, win:] - ii[win:, :-win] + ii[:-win, :-win]
+    return bool(box.max() >= FISHTAIL_DENSITY * win * win)
+
+
+def guess_col_kinds(cols: list[int], widths: list[float], fishtail) -> list[ColKind]:
+    """逐列兜底类型。`cols`／`widths`：本页待判的列位（右→左、列号连续的那一串）与其宽度；
+    `fishtail(col) -> bool`：这一列的列图里有没有鱼尾（只对贴边且宽度异常的列才会问）。"""
+    n = len(cols)
+    out = [ColKind(col=c, kind="body") for c in cols]
+    if n < 3:
+        return out
+    med = float(np.median(widths))
+    if med <= 0:
+        return out
+    r = [w / med for w in widths]
+    for i in range(n - 1):
+        if (r[i] <= SPLIT_EACH_MAX and r[i + 1] <= SPLIT_EACH_MAX and SPLIT_SUM[0] <= r[i] + r[i + 1] <= SPLIT_SUM[1]
+                and out[i].kind == "body" and cols[i + 1] == cols[i] + 1):
+            why = (f"相邻两个列位宽 {widths[i]:.0f}、{widths[i + 1]:.0f}px（本页中位 {med:.0f}px 的 {r[i]:.2f}、{r[i + 1]:.2f} 倍），"
+                   f"合起来正好一列，疑是一列被假竖线劈开")
+            out[i] = ColKind(cols[i], "split", why)
+            out[i + 1] = ColKind(cols[i + 1], "split", why)
+    for i in (0, n - 1):
+        if out[i].kind != "body" or not (r[i] >= BANXIN_WIDE or r[i] <= BANXIN_NARROW):
+            continue
+        if fishtail(cols[i]):
+            what = "版心并进了这一列" if r[i] >= BANXIN_WIDE else "这一列是版心"
+            out[i] = ColKind(cols[i], "banxin",
+                             f"贴边、列宽 {widths[i]:.0f}px 是本页中位 {med:.0f}px 的 {r[i]:.2f} 倍、列图里有鱼尾，{what}")
+    return out

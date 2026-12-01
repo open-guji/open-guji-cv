@@ -27,6 +27,7 @@ from ..impl.keben.row_boundaries import estimate_shared_period, row_ink_projecti
 from ..products.kinds.border_detect_gate import BorderDetectGateManifest
 from ..products.kinds.columns import PageWindows
 from ..products.kinds.gate import GateColumn, GateManifest
+from ..seg.col_kind import guess_col_kinds, has_fishtail
 from ._colview import merged_windows
 
 TABLE_COLUMN_REJECT = "table_column"
@@ -123,6 +124,26 @@ class ColumnGeometryParams(BaseModel):
     #: 产物口径：`column_widths` 仍记全部列，`median_width` 只按正文列算。册配置里写 `page_kinds: {table_cols: …}`
     #: （`core/page_kinds.py` 翻成本参数）。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。
     table_cols: dict[int, list[int | str]] = {}
+    #: **列类型兜底**（2026-12-01，CV2 Q12；跨板块接口第六节）：第一步没判出类型的列位，第二步按两条独立证据认
+    #: `banxin`（贴边＋列宽不像正文列＋列图里有鱼尾）与 `split`（相邻两个窄列位合起来正好一列＝假竖线劈列），判据与标定见
+    #: `seg/col_kind.py`。开着时每列落 `col_kind`／`col_kind_src`（`layout`＝第一步判的，`config`＝册配置表格列，`cut`＝本步兜底）。
+    #: **只记不改切分**：页级周期、列宽中位、下游切不切都同关着时一样；兜底认出的列若仍被切出字框，`cut_gate` 记旗 `nonbody_cut`。
+    #: 缺省关，关时不进参数 dump、两键不落盘、产物逐字节不变。
+    col_kind_guess: bool = False
+    #: **按兜底类型分流**（要先开 `col_kind_guess`）：兜底认出的非正文列位同第一步判的版心一路，拒因 `non_body_column`，
+    #: 不参与页级周期与列宽中位，`row_segment` 不切（ok=False），对位、定字跳过。版心并进正文列的（汉书 01:61:1），这一列里
+    #: 的正文字也一并不切，等第一步把列线修对。缺省关。
+    col_kind_route: bool = False
+    #: **页级 period 记账**（2026-12-01，CV2 Q8 线位敏感）：`{页: period}`，一般由 `scripts/period_hold.py` 从这册上一遍的
+    #: `column_geometry` 产物出。本页自相关估值与记账值相差不超过 `period_hold_tol` 时沿用记账值（估值不同才打旗
+    #: `period_hold`）；超过了说明这页真变了（换图源、版框认到别处），用估值并打旗 `period_hold_off`。记账值照样过
+    #: `period_prior_tol`；点名 `period_prior_pages` 的页、估不出来的页照旧。
+    #: 起因：页级 period 是逐列自相关取中位，写本上逐列估值散在 81–150px，第一步的竖线挪 1px、版框缩 2px，中位就跳
+    #: （史記 42 册 p82 117→111.5→124、p34 118.5→116.5），而 period 一变，2d 的 DP、等距格网、格高不匀计数跟着变，
+    #: 约六成列的切线挪动超过 5px。period 没有「更准」的取法可换（换成真格高 120 列全对 279→259／310），所以不改估法，
+    #: 只让它在重跑时不跟着上游的小改动跳。缺省空＝关，空时不进参数 dump，产物逐字节不变；记账值等于估值的页产物也逐字节不变。
+    period_hold: dict[int, float] = {}
+    period_hold_tol: float = 0.08
 
 
     @model_serializer(mode="wrap")
@@ -136,6 +157,12 @@ class ColumnGeometryParams(BaseModel):
                 d.pop("expected_cols_pages", None)
             if not self.table_cols:
                 d.pop("table_cols", None)
+            if not self.col_kind_guess:
+                d.pop("col_kind_guess", None)
+                d.pop("col_kind_route", None)
+            if not self.period_hold:
+                d.pop("period_hold", None)
+                d.pop("period_hold_tol", None)
         return d
 
 
@@ -151,7 +178,7 @@ class ColumnGeometryStep(Step):
         params=ColumnGeometryParams,
         code_deps=("open_guji_cv.impl.keben.row_boundaries", "open_guji_cv.seg.warp", "open_guji_cv.seg.profile",
                    "open_guji_cv.impl.keben.column", "open_guji_cv.impl.keben.column_pair_merge",
-                   "open_guji_cv.steps._colview"),
+                   "open_guji_cv.steps._colview", "open_guji_cv.seg.col_kind"),
         # `period_prior` 既派生自相关窗口、又是空栏页兜底值；`expected_cols` / `chars_per_line` 是参数为 None 时的取值来源
         book_deps=("period_prior", "expected_cols", "chars_per_line"),
     )
@@ -229,6 +256,39 @@ class ColumnGeometryStep(Step):
             if c.col in table_cols and c.col not in non_body:
                 non_body[c.col] = ("table", "")
 
+        # 列类型兜底（`col_kind_guess`）：第一步没判成非正文的列位里，认版心与假竖线劈开的半列。只记；`col_kind_route` 开着才并进 non_body。
+        col_kinds: dict[int, tuple[str, str]] = {}     # col → (col_kind, col_kind_src)
+        guessed: dict[int, str] = {}                   # 兜底认出的列 → 理由
+        if p.col_kind_guess:
+            li_w = {ln.col: float(ln.width) for ln in li.lines if ln.col is not None} if li is not None else {}
+            cand = [c for c in cols if c.col not in non_body]
+            by_col = {c.col: c for c in cols}
+
+            def _fishtail(col: int) -> bool:
+                c = by_col[col]
+                try:
+                    img = ctx.image("column_image", column_key(page, col))
+                except Exception:
+                    return False
+                return has_fishtail(img, med_w or 0.0, c.border_top_in_column, c.border_bottom_in_column, p.ink_threshold)
+
+            for g in guess_col_kinds([c.col for c in cand],
+                                     [li_w.get(c.col, float(c.band[1] - c.band[0])) for c in cand], _fishtail):
+                if g.kind != "body":
+                    guessed[g.col] = g.why
+                    col_kinds[g.col] = (g.kind, "cut")
+            for c in cols:
+                if c.col in col_kinds:
+                    continue
+                if c.col in non_body:
+                    k = non_body[c.col][0]
+                    col_kinds[c.col] = ({"margin": "banxin"}.get(k, k), "config" if k == "table" else "layout")
+                else:
+                    col_kinds[c.col] = ("body", "layout" if li is not None else "cut")
+            if p.col_kind_route:
+                for col, why in guessed.items():
+                    non_body[col] = (col_kinds[col][0], "切字兜底：" + why)
+
         # 逐列：页级先验要用**几何正常的正文列**算。
         # 宽度异常的列多半是把界行圈进了列窗，它的投影带着一条整线；
         # 非正文列（版心只有几个书口小字、页边整片空白）更不该参与——
@@ -268,6 +328,15 @@ class ColumnGeometryStep(Step):
                 try:
                     period = period_est = round(float(estimate_shared_period(
                         projs, borders, dst_ws, period_prior=ctx.book.period_prior)), 2)
+                    # 页级 period 记账（`period_hold`）：估值离记账值不远就沿用记账值，上游线位的小改动不再带着 period 跳
+                    hold = p.period_hold.get(page) if p.period_hold else None
+                    if hold and abs(period / float(hold) - 1) <= p.period_hold_tol:
+                        if period != float(hold):
+                            page_flags.append(f"period_hold：页级周期估值 {period:g}px，沿用记账值 {float(hold):g}px")
+                        period = period_est = float(hold)
+                    elif hold:
+                        page_flags.append(f"period_hold_off：页级周期估值 {period:g}px 偏离记账值 {float(hold):g}px 超过 "
+                                          f"{p.period_hold_tol:.0%}，没沿用")
                     prior = ctx.book.period_prior
                     if p.period_prior_tol and prior and abs(period / prior - 1) > p.period_prior_tol:
                         period = float(prior)
@@ -401,9 +470,13 @@ class ColumnGeometryStep(Step):
                 reasons.append(f"{TABLE_COLUMN_REJECT}：册配置 page_kinds.table_cols 点名本列为表格列，不切")
             elif c.col in non_body:
                 kind, why = non_body[c.col]
-                label = {"margin": "版心（书口）", "edge": "版框外页边"}.get(kind, kind)
-                reasons.append(f"non_body_column：Step1 判定本列位是{label}，非正文"
-                               + (f"——{why}" if why else ""))
+                if c.col in guessed:
+                    label = {"banxin": "版心（书口）", "split": "假竖线劈开的半列"}.get(kind, kind)
+                    reasons.append(f"non_body_column：第一步没判出类型，切字兜底判定本列位是{label}，非正文——{guessed[c.col]}")
+                else:
+                    label = {"margin": "版心（书口）", "edge": "版框外页边"}.get(kind, kind)
+                    reasons.append(f"non_body_column：Step1 判定本列位是{label}，非正文"
+                                   + (f"——{why}" if why else ""))
             if not page_ok:
                 reasons.append("页级未过 L1")
             recs.append(GateColumn(
@@ -421,6 +494,8 @@ class ColumnGeometryStep(Step):
                 frame_residue_top=c.frame_residue_top,
                 frame_residue_bottom=c.frame_residue_bottom,
                 band_width=float(c.band[1] - c.band[0]),
+                col_kind=col_kinds[c.col][0] if c.col in col_kinds else None,
+                col_kind_src=col_kinds[c.col][1] if c.col in col_kinds else None,
             ))
         return {"column_geometry": GateManifest(
             page=page, admitted=page_ok, reject=page_reject, flags=page_flags,

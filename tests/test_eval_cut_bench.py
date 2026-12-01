@@ -372,12 +372,125 @@ def test_freeze_page_map_pins_pack_result(tmp_path):
     (out / "corpus" / "pins.jsonl").write_text(human)
     assert CB._freeze_page_map(out, pack / "039", "039", [77]) == 1
     (out / "corpus" / "pins.jsonl").write_text(human)          # 下一册冻结会重拷 corpus
+    (out / "books" / "039.yaml").write_text(                   # ……也会重拷 books：039 被拷回 strict，要重新改成 loose
+        "params:\n  row_segment:\n    page_map: strict\n    page_map_pins: pins.jsonl\n")
     assert CB._freeze_page_map(out, pack / "046", "046", [34, 35, 36, 99]) == 3
     got = {(r["book"], r["page"]): r["head"] for r in map(json.loads, (out / "corpus" / "pins.jsonl").read_text().splitlines())}
     assert got == {("046", 36): "HUMAN", ("039", 77): None, ("046", 34): "H-34a", ("046", 35): None}
     assert "page_map: loose" in (out / "books" / "039.yaml").read_text()
     # 不是逐列参照配页的包：不动
-    (pack / "046" / "row_segment" / "_page_map.json").write_text(json.dumps({"how": "pins", "rows": []}))
-    (out / "books" / "046.yaml").write_text("params:\n  row_segment:\n    page_map: strict\n    page_map_pins: pins.jsonl\n")
-    assert CB._freeze_page_map(out, pack / "046", "046", [34]) == 0
-    assert "page_map: strict" in (out / "books" / "046.yaml").read_text()
+    (pack / "050" / "row_segment").mkdir(parents=True)
+    (pack / "050" / "row_segment" / "_page_map.json").write_text(json.dumps({"how": "pins", "rows": []}))
+    (out / "books" / "050.yaml").write_text("params:\n  row_segment:\n    page_map: strict\n    page_map_pins: pins.jsonl\n")
+    assert CB._freeze_page_map(out, pack / "050", "050", [34]) == 0
+    assert "page_map: strict" in (out / "books" / "050.yaml").read_text()
+
+
+def test_split_frozen_skips_pages_missing_layout(tmp_path):
+    """从按步冻结包起跑：包里没有 border_detect 的页、索引 partial_steps 点了 border_detect 的页记跳过，其余照跑；
+    没给 frozen_root 时一页不动。分片样本落在跳过页上的不算缺样本。"""
+    from types import SimpleNamespace
+
+    from open_guji_cv.eval.benches import cut as C
+    from open_guji_cv.eval.benches import cut_parts as P
+    root = tmp_path / "frozen"
+    (root / "products" / "42" / "border_detect").mkdir(parents=True)
+    for p in (5, 6, 7):
+        (root / "products" / "42" / "border_detect" / f"p{p:04d}.json").write_text("{}")
+    ctx = SimpleNamespace(env={}, vols=["42"],
+                          res={"frozen_root": str(root), "frozen_skip": {"42": {"7": ["border_detect"], "6": ["cut_gate"]}}})
+    assert C.split_frozen(ctx, "42", [5, 6, 7, 8]) == [5, 6]
+    assert ctx.env["skipped_pages"] == {"42": [7, 8]}
+    assert C.is_skipped(ctx, "42", 8) and not C.is_skipped(ctx, "42", 5)
+    rows = [{"vol": "42", "page": 5, "id": "a"}, {"vol": "42", "page": 8, "id": "b"}]
+    assert [r["id"] for r in P.gold_rows(ctx, rows)] == ["a"]
+    plain = SimpleNamespace(env={}, res={})
+    assert C.split_frozen(plain, "42", [5, 8]) == [5, 8] and "skipped_pages" not in plain.env
+
+
+def test_freeze_takes_layout_from_frozen_pack(tmp_path):
+    """`freeze --layout-from`：第一步产物从冻结包取，参照用的第二步产物仍从产物包取。"""
+    from argparse import Namespace
+
+    import cv2
+
+    from open_guji_cv.eval import cut_bench as CB
+    ws, data, pack, fr, gold = (tmp_path / n for n in ("ws", "data", "pack", "frozen", "gold"))
+    (ws / "raw" / "01").mkdir(parents=True)
+    (ws / "workspace.yaml").write_text("id: x\n")
+    cv2.imwrite(str(ws / "raw" / "01" / "5.png"), np.zeros((4, 4), np.uint8))
+    (data / "books").mkdir(parents=True)
+    (data / "books" / "01.yaml").write_text("raw_dir: raw/01\n")
+    for root, st, body in ((pack, "border_detect", '{"from": "pack"}'), (fr, "border_detect", '{"from": "frozen"}'),
+                           (pack, "row_segment", '{"from": "pack"}')):
+        (root / "01" / st).mkdir(parents=True)
+        (root / "01" / st / "p0005.json").write_text(body)
+    gold.mkdir()
+    (gold / "01-0005.jsonl").write_text("")
+    CB.freeze(Namespace(ws=str(ws), data=str(data), pack=str(pack), book="bk", vol="01", pages="5", out=str(tmp_path / "out"),
+                        gold_from=str(gold), overwrite=False, layout_from=str(fr)))
+    out = tmp_path / "out" / "bk"
+    assert json.loads((out / "products" / "01" / "border_detect" / "p0005.json").read_text()) == {"from": "frozen"}
+    assert json.loads((out / "ref_products" / "01" / "row_segment" / "p0005.json").read_text()) == {"from": "pack"}
+
+
+# ---------------------------------------------------------------- cut-2a-perturb（eval/benches/cut_perturb.py）
+def test_perturb_borders_deterministic_and_bounded(tmp_path):
+    """扰动臂：v<d> 每条竖线各自 ±d、vs<d> 同向 +d、hs<d> 版框上下各缩 d；同一种子同一页结果相同，line_index 不动。"""
+    import random
+    from open_guji_cv.eval.benches import cut_perturb as P
+    def page():
+        v = [{"x_at_top": 100.0 * i, "slope": 0.0} for i in range(9)]
+        return {"borders": {"verticals": [dict(x) for x in v], "verticals_straight": [dict(x) for x in v],
+                            "top": {"y_at_right": 50.0}, "bottom": {"y_at_right": 2500.0}},
+                "line_index": {"lines": [{"x0": 1.0}]}}
+    a = P.perturb_borders(page(), "v2", random.Random(7))
+    b = P.perturb_borders(page(), "v2", random.Random(7))
+    assert a == b
+    d = [x["x_at_top"] - 100.0 * i for i, x in enumerate(a["borders"]["verticals"])]
+    assert all(abs(x) <= 2 and x == int(x) for x in d) and any(d)
+    assert [x["x_at_top"] for x in a["borders"]["verticals"]] == [x["x_at_top"] for x in a["borders"]["verticals_straight"]]
+    assert a["line_index"] == page()["line_index"] and a["borders"]["top"]["y_at_right"] == 50.0
+    s = P.perturb_borders(page(), "vs3", random.Random(1))
+    assert all(x["x_at_top"] == 100.0 * i + 3 for i, x in enumerate(s["borders"]["verticals"]))
+    h = P.perturb_borders(page(), "hs2", random.Random(1))
+    assert (h["borders"]["top"]["y_at_right"], h["borders"]["bottom"]["y_at_right"]) == (52.0, 2498.0)
+    with pytest.raises(ValueError):
+        P.parse_arm("x1")
+    d_ = tmp_path / "products" / "01" / "border_detect"
+    d_.mkdir(parents=True)
+    (d_ / "p0005.json").write_text(json.dumps(page()))
+    assert P.perturb_products(tmp_path / "products", "v1", 1130) == 1
+    one = json.loads((d_ / "p0005.json").read_text())
+    (d_ / "p0005.json").write_text(json.dumps(page()))
+    P.perturb_products(tmp_path / "products", "v1", 1130)
+    assert json.loads((d_ / "p0005.json").read_text()) == one
+
+
+def test_perturb_compare_and_summarize(tmp_path):
+    """一臂对基线：第 2 列由对变错（少一格）、第 3 列线挪 20px（列全对的容差内，仍对，但算动了）、第 1 列基线就错；keep 只在基线全对的列里算。"""
+    from open_guji_cv.eval.benches import cut_perturb as P
+    b, prod = _bench(tmp_path)
+    arm = tmp_path / "arm" / "ws" / "products" / "01" / "row_segment"
+    arm.mkdir(parents=True)
+    d = json.loads((prod / "row_segment" / "p0005.json").read_text())
+    cols = d["cells"]["columns"]
+    cols[1]["cells"] = cols[1]["cells"][:2]
+    for c in cols[2]["cells"][1:2]:
+        c["quad_page"] = _quad(300, 220, 380, 300)
+    (arm / "p0005.json").write_text(json.dumps(d))
+    for root, per in ((prod, 120.0), (arm.parent, 118.5)):
+        (root / "column_geometry").mkdir()
+        (root / "column_geometry" / "p0005.json").write_text(json.dumps({"column_geometry": {"period": per}}))
+    r = P.compare(cut_bench, b, prod.parent, arm.parents[1])
+    c = r["cols"]
+    assert (c["01:5:1"]["base_ok"], c["01:5:2"]["base_ok"], c["01:5:2"]["ok"]) == (False, True, False)
+    assert c["01:5:2"]["count_changed"] and c["01:5:3"]["moved"] and c["01:5:3"]["max_dy"] == 20.0
+    assert not c["01:5:4"]["moved"] and (r["period_changed"], r["period_max_d"]) == (1, 1.5)
+    m = P.summarize({"v1": r, "hs2": r})
+    assert m["arms"]["v1"]["worse_list"] == ["01:5:2"] and m["arms"]["v1"]["moved"] == 2
+    assert (m["worse"], m["keep"], m["worse_repeat"]) == (2, round(4 / 6, 4), ["01:5:2"])
+    assert "keep_hold" not in m
+    h = P.summarize({"v1": r, "v1@hold": r})                                   # 带记账的臂另算，不进 keep
+    assert (h["worse"], h["keep"], h["worse_hold"], h["keep_hold"], h["moved_hold"]) == (1, round(2 / 3, 4), 1, round(2 / 3, 4), 2)
+    assert P.parse_arm("hs2@hold") == ("hs", 2)

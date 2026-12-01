@@ -95,6 +95,13 @@ def _is_human(r: dict) -> bool:
     return r.get("provenance") == "human" or r.get("channel") == "human"
 
 
+_FOLD = {"宮": "宫"}     # 殿本官宫金标：宮宫同字（Sheldon 11-27 定，宮点宫）
+
+
+def _same_char(a, b) -> bool:
+    return _FOLD.get(a, a) == _FOLD.get(b, b)
+
+
 def _case_ok(e: dict, r: dict, carve: bool):
     """按类别判一例：True 通过、False 不通过、None 只报不判。
     ai_over_human：SJ 复核「保留人裁」→ 最终字须＝人裁字；「保留 AI」→ 最终字须＝AI 字；待 Sheldon 不判。
@@ -118,7 +125,7 @@ def _case_ok(e: dict, r: dict, carve: bool):
     if cat == "audit_bad_char":
         return (not adm) or got != e.get("written")
     if cat.startswith("wrong_admit"):
-        return (not adm) or got == e.get("human")
+        return (not adm) or _same_char(got, e.get("human"))
     if cat == "keep_admit":
         return None
     return not adm
@@ -139,6 +146,8 @@ def _wilson_upper(k: int, n: int, z: float = 1.96) -> float | None:
 
 
 WENYI_CHANNEL = "wenyi"
+SYMBOL_SHAPE_CHANNEL = "symbol_shape"
+SYMBOL_SHAPE_MIN_N = 100    # symbol_shape 开关要求的放行抽查格数下限（放行错 0 的前提下）
 
 
 def _audit_channel(e: dict, r: dict) -> str | None:
@@ -146,6 +155,8 @@ def _audit_channel(e: dict, r: dict) -> str | None:
     单列为 `wenyi`，开读口、列 jys 之前按它单独看放行错（CV0 2026-12-01 定）。"""
     if r.get("admit") and (r.get("evidence") or {}).get("wenyi"):
         return WENYI_CHANNEL
+    if r.get("admit") and r.get("channel") == SYMBOL_SHAPE_CHANNEL:      # 符号圈通道（`seed_admit.symbol_shape`）单列
+        return SYMBOL_SHAPE_CHANNEL
     return e.get("channel")
 
 
@@ -171,6 +182,8 @@ def channel_audit(res: list[dict]) -> dict:
             t["known"] += int(bool(x.get("known")))
     if tab:      # agree_admit 通道（3a 一致度升档放行，缺省关）：没抽到也留一行，方便看「样本不够」
         tab.setdefault("agree_admit", {"n": 0, "admit_ok": 0, "admit_wrong": 0, "known": 0, "review": 0, "top1_ok": 0, "top1_n": 0})
+    if tab:      # symbol_shape 通道（符号圈判形放行，缺省关）：同上，没抽到也留一行
+        tab.setdefault(SYMBOL_SHAPE_CHANNEL, {"n": 0, "admit_ok": 0, "admit_wrong": 0, "known": 0, "review": 0, "top1_ok": 0, "top1_n": 0})
     for ch, t in tab.items():
         a = t["admit_ok"] + t["admit_wrong"]
         t["admit_n"] = a
@@ -178,11 +191,44 @@ def channel_audit(res: list[dict]) -> dict:
     if "agree_admit" in tab:
         t = tab["agree_admit"]       # 开关门槛：放行错 0 且抽到的放行格够多（0 错时 Wilson 上限随 n 降，150 格≈2.5%）
         t["open_ok"] = bool(t["admit_wrong"] == 0 and t["admit_n"] >= AGREE_MIN_N)
+    t = tab.get(SYMBOL_SHAPE_CHANNEL)
+    if t is not None:
+        t["open_ok"] = bool(t["admit_wrong"] == 0 and t["admit_n"] >= SYMBOL_SHAPE_MIN_N)
     return tab
 
 
+def u_miss_count(root: Path, uid_root: str | Path) -> dict:
+    """这册各页缺 u 的计数（`uid_root` 是 feedback 根，账在其下 `uid/<册>.jsonl`）：`{pages（缺 u 的页数）, cells（缺 u 的格数）, total_cells,
+    reasons: {原因: 页数}, sample: 前 20 页}`。与管线日志 `u_miss` 同一个函数（`feedback.rulings.u_miss`）。只进报表。"""
+    from ...feedback.rulings import UidLedger, u_miss
+    from ...products.store import ProductStore
+    root = Path(root)
+    book, store, led = root.name, ProductStore(root.parent), UidLedger(uid_root)
+    out: dict = {"pages": 0, "cells": 0, "total_cells": 0, "reasons": {}, "sample": []}
+    for f in _page_files(root):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            body = d.get("char_decide") or d.get("seed_admit") or d
+            ids = [r["id"] for c in body["columns"] for r in c.get("chars", [])]
+            page = int(body.get("page") or re.search(r"\d+", f.stem).group())
+        except Exception:  # noqa: BLE001 —— 读不出的页已在 page_errors 里报
+            continue
+        out["total_cells"] += len(ids)
+        try:
+            r = u_miss(book, page, store, ids, led)
+        except Exception as e:  # noqa: BLE001 —— 只是报数，查不了的页记原因、不让报表崩
+            r = {"n": len(ids), "reason": f"查身份账出错：{type(e).__name__}"}
+        if r:
+            out["pages"] += 1
+            out["cells"] += r["n"]
+            out["reasons"][r["reason"]] = out["reasons"].get(r["reason"], 0) + 1
+            if len(out["sample"]) < 20:
+                out["sample"].append({"page": page, "n": r["n"], "reason": r["reason"]})
+    return out
+
+
 def check(root: Path, other: Path | None = None, human: str | None = None, cases: str | None = None,
-          u_map: str | None = None, carve_pairs: str | None = None) -> dict:
+          u_map: str | None = None, carve_pairs: str | None = None, uid_root: str | None = None) -> dict:
     cells, bad_pages, bad_cols, gated_cols = load_cells(root)
     out: dict = {"cells": len(cells), "page_errors": {"bad_pages": bad_pages, "bad_cols": bad_cols[:50],
                                                        "n": len(bad_pages) + len(bad_cols), "handoff_gated_cols": len(gated_cols)}}
@@ -236,6 +282,13 @@ def check(root: Path, other: Path | None = None, human: str | None = None, cases
         ca = channel_audit(res)
         if ca:
             out["channel_audit"] = ca
+    hk = [((r.get("evidence") or {}).get("vis_ruling") or {}) for r in cells.values()]
+    n_new, n_old = sum(1 for x in hk if x.get("ctx_hit") == "new"), sum(1 for x in hk if x.get("ctx_hit") == "old")
+    if n_new or n_old:      # `vis_ruling_stable_ctx` 开着的册才有：窗口键命中的新旧口径数（old 占比连续两个版本为 0 才能去掉旧口径）；只报数
+        out["vis_ctx_hit"] = {"new": n_new, "old": n_old, "old_share": round(n_old / (n_new + n_old), 4),
+                              "diff": sum(1 for x in hk if x.get("ctx_old_char"))}
+    if uid_root:
+        out["u_miss"] = u_miss_count(root, uid_root)     # 只报数，不进 pass
     out["pass"] = (out["page_errors"]["n"] == 0 and out["human_changed"]["n"] == 0
                    and out.get("cross_machine", {}).get("n", 0) == 0 and not out.get("cases", {}).get("bad"))
     return out
@@ -250,8 +303,9 @@ def main(argv=None) -> int:
     ap.add_argument("--u-map")
     ap.add_argument("--carve-pairs")
     ap.add_argument("--out")
+    ap.add_argument("--uid-root", help="feedback 根（其下 uid/<册>.jsonl）：给了就报各页缺 u 的计数 u_miss")
     a = ap.parse_args(argv)
-    r = check(Path(a.root), Path(a.other) if a.other else None, a.human, a.cases, a.u_map, a.carve_pairs)
+    r = check(Path(a.root), Path(a.other) if a.other else None, a.human, a.cases, a.u_map, a.carve_pairs, a.uid_root)
     s = json.dumps(r, ensure_ascii=False, indent=1)
     if a.out:
         Path(a.out).write_text(s, encoding="utf-8")
