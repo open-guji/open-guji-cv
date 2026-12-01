@@ -85,3 +85,35 @@ def test_split_pair():
     book_flag_thresholds(man, cells, CutGateParams(split_pair_ratio=0.6))
     assert man.columns[0].flags[0].startswith("cell_split_pair：slot 3")
     assert man.columns[1].flags == []                                                            # 矮格不相邻不旗
+
+
+def test_end_ink_rows_flag():
+    """cell_end_missing（2026-12-01 CV2 Q9，全唐文均分格首末字漏切）：末格以下离框线 25 行外有整字的墨才旗；缺省不进 dump。"""
+    import numpy as np
+    assert "end_ink_rows" not in CutGateParams().model_dump()
+    assert CutGateParams(end_ink_rows=60).model_dump()["end_ink_rows"] == 60
+    c1, c2 = _col(1, [100, 100, 100]), _col(2, [100, 100, 100])
+    for c in (c1, c2):
+        c.border_top, c.border_bottom, c.content_x = 0.0, 500.0, (0.0, 50.0)
+    img1 = np.full((500, 50), 255, np.uint8)
+    img1[310:400, 5:45] = 0            # col 1：末格（到 300）以下一个整字
+    img2 = np.full((500, 50), 255, np.uint8)
+    img2[480:500, :] = 0               # col 2：只有框线（离框线 25 行以内）
+    man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True),
+                                                                 RowSegmentGateColumn(col=2, admitted=True)])
+    book_flag_thresholds(man, PageCells(page=1, ref_w=50.0, period=100.0, columns=[c1, c2]),
+                         CutGateParams(end_ink_rows=60), lambda col: img1 if col == 1 else img2)
+    assert man.columns[0].flags[0].startswith("cell_end_missing：末格之外还有 90 行墨")
+    assert man.columns[1].flags == []
+
+
+def test_grid_end_regrow_param_and_ink_rows():
+    """row_segment.grid_end_regrow（缺省关，不进 dump）与列端墨行数量法。"""
+    import numpy as np
+    from open_guji_cv.steps.row_segment import RowSegmentParams, _end_ink_rows
+    assert "grid_end_regrow" not in RowSegmentParams().model_dump()
+    assert RowSegmentParams(grid_end_regrow=60).model_dump()["grid_end_regrow"] == 60
+    img = np.full((500, 50), 255, np.uint8)
+    img[300:390, 5:45] = 0
+    assert _end_ink_rows(img, (0.0, 50.0), 290, 475, 128) == 90
+    assert _end_ink_rows(img, (0.0, 50.0), 400, 475, 128) == 0

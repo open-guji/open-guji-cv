@@ -876,6 +876,10 @@ _Q9_PARAMS_1201 = ('row_segment 加书级参数 body_slots_tol（缺省 0.55＝�
 
 _SKIP_HUMAN_1201 = ("第四步 seed_admit.vis_ruling_skip_human／vis_ruling_mark_human（缺省关，cv #2436，CV4）＋feedback.rulings 相应读口：史記 03（包 cv0.10.11-c13-g28-m2-vis2375-A4 当上游）22 页（1,2,3,5,8,12,20,30,35,40,50,60,76,84,96,100,126,138,150,180,200,227）char_decide／cell_state／group_decision 三步各与 origin/dev 181489ce 产物逐字节相同（dev 其后到 9b807d3 未动 open_guji_cv/）；scripts/code_equiv.py check --always，2026-12-01（SJ 跑批线）")
 
+_GRID_END_1201 = ('row_segment.grid_end_regrow（缺省 0＝关，不进参数 dump；选中等距格网后多一处恒假分支）与 cut_gate.end_ink_rows（缺省 0＝关，不进参数 dump；book_flag_thresholds 多一处恒假分支、GateLevel 多登记 cell_end_missing）：'
+                 '全唐文 053 cut-bench 页 row_segment 40 页（2,4,10,12,18,28,29,44,45,49,63,74,75,76,77,81,83,87,89,90,92,94,95,97,98,99,104,105,113,114,116,118,128,129,140,146,148,154,159,160）、cell_shrink 出口 cut_gate 10 页（2,4,10,12,18,28,29,44,45,49）'
+                 '与 origin/dev 产物逐字节相同；scripts/code_equiv.py check，2026-12-01（CV2·Q9）')
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -4291,6 +4295,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new='b54b773356b69cb513ec7602c476cf14de1ccdbc0bf81c16e93fd0cacda9beb2',
           old='3ef375f764f67717152ebd4e11b234ca338bbb02091dc6d07a3de50bfc52c9f0',
           evidence=_Q9_PARAMS_1201),
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='8277708914ab9b47de012a1419688bdcf925bb3a2943f4cb2cc80d654d77d30f',
+          old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
+          evidence=_GRID_END_1201),
+    Equiv(module='open_guji_cv.gates.cut_gate',
+          new='29f86b4fccee525811a805e6c9a45f3cd6ea9b44a3d21aad612fd9502176adf6',
+          old='167dfef2f5065701e8986287c20f5458ac92639e9e3580b7097a70528d3da0b6',
+          evidence=_GRID_END_1201),
     # cell_shrink 给 alt_k 的每份备选出字块、4b 备选列带 alt_id（CV2 12-01，接 CV3 #2376）：alt_k 关着或只有一份备选时逐字节不变。
     Equiv(module='open_guji_cv.steps.cell_shrink',
           new='1cd6bf75c3ef519aada6fd2bd02086f6ff7bd25d8e394896e50b1e53bde66c97',

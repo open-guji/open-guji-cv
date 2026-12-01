@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（缺省关，产物逐字节不变；CV2 Q9，QTW 来信）：`row_segment.grid_end_regrow`（等距格网列端漏字补一格）与 `cut_gate.end_ink_rows`（旗 `cell_end_missing`）。全唐文 031–060 共 29 列版框高 21.0~21.45 格距被判少一格、22 字的列只出 21 格，末（首）字整字没切也不报待审；64 页 bench 开／关只动两列（050:93:2、3，真漏字）。全唐文 031 起新册建议两开关写 60。
 - PATCH（新开关，缺省关、关时不进参数 dump，产物逐字节不变，border_detect 登记 code_equiv；CV1 12-01，脈經册 2）：`border_detect.top_snap_bar`——册声明 `frame_layers.top: 1`（单线版式）时，上框线若落在字顶、上方有厚框条（半高宽 ≥10、横墨峰 ≥1000），改用上方的条；修脈經册 2 十六页被判 double、列窗上沿偏低 50–80px 截首笔（51:4、51:7 等）。书层需同时写 `frame_layers.top: 1` 与 `top_snap_bar: true`。
 - PATCH（新开关，缺省关、关时不进参数 dump，产物逐字节不变，border_detect 登记 code_equiv；CV1 12-01，全唐文 043:47）：`border_detect.vline_override_robust_slope`——`vline_overrides` 人核界行借斜率时，只在斜率不离群（离中位 ≤0.005）的探测线里挑最近的；版心侧误探线斜率 0.0157（邻线 0.0014）时，人核线不再被带歪几十 px。书层写 true 才生效。
 - PATCH（缺省关，关着产物逐字节不变、已登记 code_equiv；CV2 12-01）：`cut_gate.seam_mask`——出口闸按实际字块量。带折线的格，`cell_shrink` 交给识字的字块已按缝把另一侧的墨抹白，`bbox_page` 只是抹完后的外接矩形；外来墨自检与字框质量模型照矩形在原图上量，会把折线已经抠掉的邻字再算成带入（史記 42、脉经 1 现行切法约四成的格带折线）。开了以后两处都先按同一条缝把框里另一侧的像素划出去（`cell_foreign.seam_erase`；`foreign_ink` 加 `erase`、`cell_quality.page_inputs` 的列加 `masks`），连通块仍照原图连，所以没抠干净的残笔照样算邻字墨。`cells_foreign` 多一个可选键 `nb_rect`（照矩形量的旧值，只在开关开且该格带折线时落盘）；拦截档改成「照矩形量 ≥ `foreign_hold_nb` 且抹墨后仍 ≥ `foreign_nb_min`」。四本测试册无人钉切法上 `cell_foreign_ink` 旗 史記 158→62、脉经 43→23、朱 13→7、全唐文 11→10，不再报的 126 格里按字块归属量的残笔 ≥0.1 只 3 格；拦截档 史記 6→6、全唐文 3→3、脉经 5→4。缺省开等第四轮人标（按实际字块判）收回后另提。

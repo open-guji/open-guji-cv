@@ -1500,6 +1500,11 @@ class RowSegmentParams(BaseModel):
     #: 一二三）落在墨少的格、其余字位落在有墨格」的个数，再比墨量和。作者名下的小字卷次（参照写「崔融<一>」）、
     #: 列首低一格的短列不再被挑到偏上一格或印章上。缺省关（不进参数 dump，指纹不变）。
     page_map_expect: bool = False
+    #: 等距格网列端漏字补一格（2026-12-01，CV2 Q9；缺省 0＝关，不进参数 dump，指纹不变）：版框高 21.0~21.45 个格距的列被
+    #: `effective_body_slots` 判成少一格，真刻 22 字时等距格网只给 21 格，末（首）字落在格网外、整字没切、不报待审
+    #: （全唐文 031–060 共 29 列，037 p166 c4）。选中的是等距格网、且最末格下沿以下（或最首格上沿以上，去掉离框线 25 行以内）
+    #: 有墨行 ≥ 此值时，试按「同一格距多一格」重切；坏格／劈字不比原来多才换。取值 60（好列最多 30，漏字列 ≥ 120）。
+    grid_end_regrow: int = 0
     page_map_fingerprint: str = ""       # daizhige＋本册钉页、改格＋算法版本，`RowSegmentStep.book_params` 填
 
     @model_validator(mode="after")
@@ -1701,6 +1706,8 @@ class RowSegmentParams(BaseModel):
                 d.pop("page_map_overrides", None)
             if not self.page_map_expect:
                 d.pop("page_map_expect", None)
+            if not self.grid_end_regrow:
+                d.pop("grid_end_regrow", None)
         return d
 
     @field_validator("cut_judge_scale")
@@ -2297,6 +2304,14 @@ class RowSegmentStep(Step):
                         if lo_ and scores[lo_[0]][0] <= scores[best][0] + p.layout_off_tol \
                                 and scores[lo_[0]][1:] < scores[best][1:]:
                             best = lo_[0]
+                    # 等距格网列端漏字（`grid_end_regrow`）：见参数说明。多一格的格网沿原格距在漏字那端接一格，其余格线不动
+                    if p.grid_end_regrow and cands[best][4].startswith("uniform_grid") and gc.col in grids and not human_col:
+                        best, grown = _regrow_grid_end(
+                            cands, best, scores, junk, img, gc, grids[gc.col], n_body_col, gate, p, lay, _lay_of, _seg, _score, _junk,
+                            in_seal if cands[best][3] else in_seal_j, _seal_impl)
+                        if grown:
+                            n_body_col = grown
+                            base = dict(base, n_body_slots=grown)
                     # 挤格：选中的格网里有一格挤着两个字（殿本个别列字排得比整页格网密，如挖改处多刻一字）→ 在两字的缝里
                     # 补一条格线、再去掉一条，格数不变；去哪条按 _score 挑，坏格、劈字不多才换
                     for _ in range(MERGE_MAX_FIX):
@@ -3071,6 +3086,57 @@ def _pm_ref(p: "RowSegmentParams") -> dict | None:
         return {"kind": "column_text", "file": p.page_map_ref_file, "overrides": p.page_map_overrides,
                 **({"expect": True} if p.page_map_expect else {})}
     return None
+
+
+def _end_ink_rows(img, content_x, lo: float, hi: float, ink_threshold: int, frac: float = 0.05) -> int:
+    """列图 [lo, hi) 行里、列宽中间 70% 的墨占比 ≥ frac 的行数。"""
+    h, w = img.shape[:2]
+    cx = content_x or (0, w)
+    a, b = int(cx[0] + (cx[1] - cx[0]) * 0.15), int(cx[1] - (cx[1] - cx[0]) * 0.15)
+    lo, hi = max(0, int(lo)), min(h, int(hi))
+    if hi <= lo or b <= a:
+        return 0
+    g = img if img.ndim == 2 else img.mean(axis=2)
+    return int(((g[lo:hi, a:b] < ink_threshold).mean(axis=1) > frac).sum())
+
+
+GRID_END_FRAME_MARGIN = 25
+"""`grid_end_regrow`：离框线这么多行以内的墨不算（框线、框线边的污渍）。"""
+
+
+def _regrow_grid_end(cands, best, scores, junk, img, gc, grid, n_body_col, gate, p, lay, lay_of, seg, score, junkf, in_seal, seal_impl):
+    """选中等距格网时看列端：格网之外还有整字的墨就在那端接一格重切（见 `RowSegmentParams.grid_end_regrow`）。
+    返回 (best, 新正文格数或 0)；成功时把新候选追加进 cands／junk／scores。"""
+    rb, n_rb, t_sb, occ_b, why_b = cands[best]
+    bds = sorted(rb.boundaries)
+    if len(bds) < 3 or gc.border_bottom is None:
+        return best, 0
+    top_lim = (gc.border_top or 0.0) + GRID_END_FRAME_MARGIN
+    bot_lim = gc.border_bottom - GRID_END_FRAME_MARGIN
+    head = _end_ink_rows(img, gc.content_x, top_lim, bds[0], p.ink_threshold) if n_rb == 0 else 0
+    tail = _end_ink_rows(img, gc.content_x, bds[-1], bot_lim, p.ink_threshold)
+    if max(head, tail) < p.grid_end_regrow:
+        return best, 0
+    gb = grid.bounds(n_body_col, n_rb)
+    lay_b = lay_of(why_b)
+    if tail >= head:
+        n2, lines, occ2, lay2 = n_body_col + 1, gb + [gb[-1] + grid.pitch], set(occ_b) | {n_body_col + 1}, lay_b
+    else:
+        occ2 = _shift_occ(occ_b, 1, n_body_col + 1)
+        if occ2 is None:
+            return best, 0
+        n2, lines, occ2, lay2 = n_body_col + 1, [gb[0] - grid.pitch] + gb, occ2 | {1}, _shift_lay(lay_b, 1)
+    r2 = seg(n2, (n_rb, t_sb) + _layout_kw(lay2, occ2, n2, n_rb), bounds=lines)
+    if r2 is None:
+        return best, 0
+    c2 = (r2, n_rb, t_sb, occ2, "grid_end_regrow（" + why_b + "）" if why_b else "grid_end_regrow")
+    s2 = score(c2)
+    if s2[0] > scores[best][0] or s2[1] > scores[best][1]:
+        return best, 0
+    cands.append(c2)
+    junk.append(junkf(r2, occ2, gc.content_x, p.ink_threshold, gate.period, in_seal, seal_impl.GAP_SLOTS_EMPTY))
+    scores.append(s2)
+    return len(cands) - 1, n2
 
 
 def _shift_occ(occ: set, d: int, n_body: int) -> set | None:
