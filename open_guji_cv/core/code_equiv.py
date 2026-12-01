@@ -4426,6 +4426,15 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence='按构造：diff 只在写口 RulingStore.put 加可选参数 human_by（缺省 None）；不给时 payload 不多键、事件仍 actor="model"，'
                    '与改前逐字节同；管线各步（seed_admit 经 groups.ctx_llm／RulingCache）都不传这个参数，读口（_load／get／by_u／lookup）一行没动。'
                    '单测 tests/test_ruling_human_by.py::test_default_is_model_and_payload_unchanged；CV3 2026-12-01（CV0／GM2 定口径）'),
+    # CV3 12-01（Q4 P5）：group_disc 借库档 borrow（缺省关）
+    Equiv(module='open_guji_cv.groups.near_methods',
+          new='117ac97c7adf48fc117eda16606dec0847848975d7e08f9b0f8ef70d9ab3d19b',
+          old='c367491cbcb1b916710da6d5bffc5205a0a4997bf6bf6a308426280099665d0c',
+          evidence='按构造：group_disc 借库档（书配置方法写法多一个可选键 borrow，缺省关；CV0／CV4 2026-12-01 同意）。parse_spec 不写或写 false 时把这个键去掉，kw、缓存键、spec_fingerprint 与改前相同；GroupDisc 没开时不读分类器文件的 borrowed 段，judge 的 sims／evidence 逐键同前；别的方法一行没动。没有任何书配置写 borrow。单测 tests/test_group_disc_borrowed.py::test_off_by_default_ignores_borrowed_section；CV3 2026-12-01'),
+    Equiv(module='open_guji_cv.groups.near_methods.group_disc',
+          new='a6ca140b266d3b778b2854f84cc0dac4dd4fe8a9f054004838c1a2537bdf79a8',
+          old='b72696ea00fd1f5cc77c4fe71cbb27e73b1f058fb184b1dab3e5fe4aff237b38',
+          evidence='按构造：group_disc 借库档（书配置方法写法多一个可选键 borrow，缺省关；CV0／CV4 2026-12-01 同意）。parse_spec 不写或写 false 时把这个键去掉，kw、缓存键、spec_fingerprint 与改前相同；GroupDisc 没开时不读分类器文件的 borrowed 段，judge 的 sims／evidence 逐键同前；别的方法一行没动。没有任何书配置写 borrow。单测 tests/test_group_disc_borrowed.py::test_off_by_default_ignores_borrowed_section；CV3 2026-12-01'),
 )
 
 
