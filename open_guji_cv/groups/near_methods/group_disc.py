@@ -25,8 +25,9 @@
   `{tier: "borrowed", from: {book, lib, sim_model, set_sha}, sims: {成员: 分}, top, margin, n_pairs, vs}`。
   它不进本方法的 `sims`（所以收尾拿不到它去校准，不出 p、不写 p_src），第四步不拿它放行，只当送审时的参考。
   本书刻例够的对照旧用本书的，「一形 ≥4 例才判」不变；一对要么全用本书刻例、要么全用别书刻例，不混（混着判更差，见 Q4 README「P5」）。
-  `borrowed` 段由 `scripts/build_pair_clf.py --borrow-*` 建，刻例只取来源书**钉了版本**的字形库快照；段里记的 sim 模型与本书的对不上
-  就不借，`evidence.borrow_skip = "sim_mismatch"`，不报错。段里 `tier` 不是 `borrowed` 的对不用。
+  `borrowed` 段由 `scripts/build_pair_clf.py --borrow-*` 建，刻例只取来源书**钉了版本**的字形库快照。**两书现役 sim 模型不同就不借**：
+  建文件时按来源书书配置的 `glyph_match.sim_model` 算 sha 与本书的比（不收手填、不许重算嵌入来凑），不同则文件只记 `borrow_skip`；
+  载入时再拿段里记的 sha 与本书的 sim 比一次。两处任一对不上都是 `evidence.borrow_skip = "sim_mismatch"`，不报错。段里 `tier` 不是 `borrowed` 的对不用。
   开了以后 `spec_fingerprint` 多并一段 `|borrow:<来源书>|<库版本>|<sim 模型>|<刻例集 sha>`；没开时指纹与加这个键之前相同。
 - 量法与数（全唐文、史記、殿本按册留出，形近字组 99.5% 以上；多成员组上两两平均与多类逻辑回归判错数相同）：
   ai-team `domain/CV/CV3/Q4-组内判别器-2026-11-30/README.md`。库标签没按刻形分开的异体组先不挂。
@@ -94,8 +95,11 @@ class GroupDisc(PairClf):
         import json
         from ...clustering.sim_cnn import model_sha256
         from .. import pair_clf
-        sec = json.loads(self.path.read_text(encoding="utf-8")).get("borrowed")
+        raw = json.loads(self.path.read_text(encoding="utf-8"))
+        sec = raw.get("borrowed")
         if not isinstance(sec, dict) or not sec.get("pairs"):
+            if raw.get("borrow_skip"):         # 建文件时就没借成（来源书 sim 模型与本书不同）：原因照记
+                self.b_skip = str(raw["borrow_skip"])
             return
         rec = str(sec.get("sim_model") or "").strip().lower()
         if len(rec) < 12 or not model_sha256(self.sim).startswith(rec):

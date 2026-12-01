@@ -168,3 +168,57 @@ def test_build_borrowed_only_for_pairs_without_own_classifier():
     emb[next(iter(labels[a + c]))] = np.ones(8, np.float32) / np.sqrt(8)
     assert B.build_borrowed(own, labels, emb, book="x", lib="g24", sim_model="abcdef012345")["borrowed"]["set_sha"] != sec["set_sha"]
     assert B.build_borrowed(own, labels, emb, book="x", lib="g24", sim_model="999999999999") == {"borrow_skip": "sim_mismatch"}
+
+
+def test_build_time_skip_is_reported_at_load(files):
+    """建文件时就没借成（文件只有 borrow_skip、没有 borrowed 段）：开了 borrow 的方法照记原因，不报错。"""
+    f, sim, d = files
+    d.pop("borrowed")
+    d["borrow_skip"] = "sim_mismatch"
+    f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    assert all(o["evidence"]["borrow_skip"] == "sim_mismatch" and "borrowed" not in o["evidence"] for o in _score(_spec(files, borrow=True)))
+    assert all("borrow_skip" not in o["evidence"] for o in _score(_spec(files)))
+
+
+def test_cli_checks_donor_book_config_not_a_typed_sha(tmp_path):
+    """两书现役 sim 模型以书配置为准：来源书书配置的模型与本书不同 → 文件只记 borrow_skip；相同才建 borrowed 段。
+    别书嵌入就算数值上能用（这里两次用的是同一份嵌入），书配置对不上也不借。"""
+    from open_guji_cv.clustering.sim_cnn import SimNet, model_sha256
+    B = _script()
+    a, b, c = GUAN
+    sims = {}
+    for k, name in enumerate(("mine", "theirs")):
+        torch.manual_seed(k)
+        sims[name] = tmp_path / f"{name}.pt"
+        torch.save(SimNet().state_dict(), sims[name])
+    rng = np.random.default_rng(0)
+    ids, vecs, own_lab, bor_lab = [], [], {a + b: {}}, {a + c: {}}
+    for lab, (x, y), vol in ((own_lab, (a, b), "01"), (bor_lab, (a, c), "09")):
+        for ch, mu in ((x, 1.0), (y, -1.0)):
+            for k in range(6):
+                i = f"{vol}:{x}{y}{ch}{k}"
+                lab[x + y][i] = ch
+                v = rng.normal(mu, 0.3, 128)
+                ids.append(i)
+                vecs.append((v / np.linalg.norm(v)).astype(np.float32))
+    (tmp_path / "own.json").write_text(json.dumps(own_lab, ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "bor.json").write_text(json.dumps(bor_lab, ensure_ascii=False), encoding="utf-8")
+    np.savez(tmp_path / "emb.npz", ids=np.array(ids), E=np.stack(vecs))
+
+    def run(donor_model, out):
+        cfg = tmp_path / f"{out}.yaml"
+        cfg.write_text(f"steps:\n  glyph_match:\n    sim_model: {{path: {donor_model}, fuse: mean}}\n", encoding="utf-8")
+        assert B.main(["--labels", str(tmp_path / "own.json"), "--emb", str(tmp_path / "emb.npz"), "--out", str(tmp_path / f"{out}.json"),
+                       "--sim-model", model_sha256(str(sims["mine"]))[:12], "--borrow-labels", str(tmp_path / "bor.json"),
+                       "--borrow-emb", str(tmp_path / "emb.npz"), "--borrow-from", "donor", "--borrow-lib", "g7",
+                       "--borrow-config", str(cfg)]) == 0
+        return json.loads((tmp_path / f"{out}.json").read_text(encoding="utf-8"))
+
+    bad = run(sims["theirs"], "bad")
+    assert bad.get("borrow_skip") == "sim_mismatch" and "borrowed" not in bad
+    good = run(sims["mine"], "good")
+    assert "borrow_skip" not in good and list(good["borrowed"]["pairs"]) == [pair_clf.pair_key(a, c)]
+    assert good["borrowed"]["lib"] == "g7" and good["borrowed"]["sim_model"] == model_sha256(str(sims["mine"]))[:12]
+    assert B.donor_sim_sha(str(tmp_path / "bad.yaml")) == model_sha256(str(sims["theirs"]))
+    (tmp_path / "none.yaml").write_text("steps: {}\n", encoding="utf-8")
+    assert B.donor_sim_sha(str(tmp_path / "none.yaml")) == ""          # 来源书没配 sim 模型：当对不上
