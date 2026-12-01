@@ -94,6 +94,7 @@ from pydantic import BaseModel, model_serializer
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..core.workspace import corpus_path
+from ..products.alt_id import carry_alt_id
 from ..products.kinds.recog import (AiEvidence, ColumnDecision, DecisionRec,
                                     GroupRec, PageDecision, PageMatch)
 from ..utils.jiazhu_order import sort_by_reading
@@ -526,7 +527,7 @@ class ContextDecideStep(Step):
 
         out = [_decide_column(cc, rmap, ai_map) for cc in match.columns]
         # 备选切法的列（见 `alt_columns` 参数）：格 id 与主切法同号，按 id 取的 5-b 候选、AI 证据不并
-        alt_out = ([_decide_column(cc, {}, {}) for cc in match.alt_columns]
+        alt_out = ([carry_alt_id([_decide_column(cc, {}, {})], [cc])[0] for cc in match.alt_columns]
                    if p.alt_columns and match.alt_columns else [])
         return {"context_decision": PageDecision(
             page=page, strategy=p.strategy,

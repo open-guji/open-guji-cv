@@ -240,11 +240,20 @@ register(BenchSpec(
 
 register(BenchSpec(
     id="seal-box", title="1c 印章定位（框 IoU）", steps=("seal_detect",),
-    owner="CV1", gold={ws: "seal-box/items.jsonl" for ws in PREFIX if ws != "99k3i35yww"},
+    owner="CV1", gold={ws: "seal-box/items.jsonl" for ws in PREFIX if ws not in ("99k3i35yww", "995ejelvk0")},
     # 脈經整项移出护栏（CV0 11-30，印章不再追；bench登记表）
+    # 全唐文也移出（CV0 12-01）：生产在跑印检（册配置有 seal overrides 手补卷末空页印），但检出器认不出卷末淡印，
+    #   清 overrides 后 0/92 是真漏，登记已知缺陷「卷末淡印检测」，修好再标门槛；金标仍在 dataset
     needs=("gold", "config", "code", "raw"),
     primary="recall@iou0.5", run=run_seal, score=score_seal,
-    guards=(Guard("missed_seals", "max", 0), Guard("overreach_seals", "max", 0), Guard("flip_worse", "max", 0)),
-    # 殿本漏 vol20:282（11-29 漏认复核批的大印，算法本来就漏认；unified 也修不了），基线 1（CV1 11-30，CV0 定）
-    guard_overrides={"siku-zongmu": {"missed_seals": 1}},
+    # recall@iou0.5 / overreach_rate 缺省不设限（min 0／max 1），只给按书登记比例门槛的书用；其余书仍按个数门槛
+    guards=(Guard("missed_seals", "max", 0), Guard("overreach_seals", "max", 0),
+            Guard("recall@iou0.5", "min", 0.0), Guard("overreach_rate", "max", 1.0), Guard("flip_worse", "max", 0)),
+    # 按书门槛（CV0 12-01 定；GM2 三本实测 dev acd9695，含 #2372）：
+    #   殿本 vol20:282 本来就漏，missed≤1（CV1 11-30）；
+    #   史記／汉书改比例：金标分母会变，个数不可比。个数门槛放开，改守 recall 下限与 overreach_rate（压出去的框÷预测框）上限；
+    #   史記 recall≥0.987（missed 1）、rate≤0.377（77 框压 29，unified 模板框比人核框宽 100–130px）；汉书 recall≥1.0、rate≤0.429（7 框压 3）
+    guard_overrides={"siku-zongmu": {"missed_seals": 1},
+                     "988g3f0wsu": {"missed_seals": 10**9, "overreach_seals": 10**9, "recall@iou0.5": 0.987, "overreach_rate": 0.377},
+                     "988g89tszv": {"missed_seals": 10**9, "overreach_seals": 10**9, "recall@iou0.5": 1.0, "overreach_rate": 0.429}},
     suites=("layout",), args={"iou": "IoU 门限（缺省 0.5）", "pipeline": "管线（缺省 guji_default）"}, plan=plan_seal))

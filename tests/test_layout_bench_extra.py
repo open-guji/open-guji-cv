@@ -211,6 +211,23 @@ def test_guard_overrides_per_book():
     assert run("bottom-border", "siku-zongmu", {"above_pages_30": 7}) == "regressed"
 
 
+def test_seal_guard_ratio_thresholds():
+    """史記／汉书 seal-box 改比例门槛（CV0 12-01）：recall 下限＋overreach_rate 上限；个数不再卡；别的书仍按个数。"""
+    from open_guji_cv.eval import bench as B
+    reg = B.REGISTRY if hasattr(B, "REGISTRY") else None
+    spec = reg["seal-box"] if reg is not None else B.get("seal-box")
+    def run(book, m):
+        return B.apply_guards(spec, B.BenchResult("seal-box", book, [], dict(m), spec.primary)).status
+    ok = {"recall@iou0.5": 0.9872, "overreach_rate": 0.3766, "missed_seals": 1, "overreach_seals": 29}
+    assert run("988g3f0wsu", ok) == "ok"
+    assert run("988g3f0wsu", dict(ok, **{"recall@iou0.5": 0.98})) == "regressed"
+    assert run("988g3f0wsu", dict(ok, overreach_rate=0.38)) == "regressed"
+    assert run("988g89tszv", {"recall@iou0.5": 1.0, "overreach_rate": 0.4286, "missed_seals": 0, "overreach_seals": 3}) == "ok"
+    assert run("988g89tszv", {"recall@iou0.5": 1.0, "overreach_rate": 0.45, "missed_seals": 0, "overreach_seals": 3}) == "regressed"
+    assert run("siku-zongmu", {"recall@iou0.5": 0.9, "overreach_rate": 0.0, "missed_seals": 1, "overreach_seals": 0}) == "ok"
+    assert run("other-book", {"recall@iou0.5": 1.0, "overreach_rate": 0.0, "missed_seals": 0, "overreach_seals": 1}) == "regressed"
+
+
 def test_seal_run_params_clear_book_overrides_keep_other_keys():
     """seal-box 现跑清空书级 seal_detect.overrides（人核结果不是算法配置），其余参数照旧（CV0 11-30）。"""
     from open_guji_cv.eval.benches.layout import seal_run_params
@@ -249,3 +266,22 @@ def test_score_seal_reports_overreach_rate(tmp_path):
     rep["summary"]["全部"].update(pred_seals=0, overreach_seals=[])
     with mock.patch.object(L, "_items", return_value=[]), mock.patch.object(L.sb, "run", return_value=rep):
         assert L.score_seal(ctx, tmp_path).metrics["overreach_rate"] == 0.0
+
+def test_run_override_null_drops_lower_layer_key():
+    """运行覆盖里值为 null = 去掉下层同名键（回 Step 默认），和册配置层一致；以前报 ValidationError（GM2 #19245）。"""
+    from types import SimpleNamespace as NS
+    from unittest import mock
+
+    from open_guji_cv.core import pipeline as pl
+    book = NS(params={"seal_detect": {"stain_fit": False, "overrides": {90: [{"kind": "crisp", "bbox": [1, 2, 3, 4]}]}}})
+    with mock.patch.object(pl, "base_params", return_value={}):
+        r = pl.resolve_params(None, book, {"seal_detect": {"overrides": None}})["seal_detect"]
+    assert r.overrides == {} and r.stain_fit is False          # overrides 回 Step 默认，其余册配置照旧
+
+
+def test_seal_box_qtw_not_in_gold_map():
+    """全唐文移出 seal-box（CV0 12-01）：生产在跑印检但检出器认不出卷末淡印，修好再设门槛；脈經同。"""
+    from open_guji_cv.eval import bench as B
+    reg = B.REGISTRY if hasattr(B, "REGISTRY") else None
+    spec = reg["seal-box"] if reg is not None else B.get("seal-box")
+    assert "995ejelvk0" not in spec.gold and "99k3i35yww" not in spec.gold and "988g3f0wsu" in spec.gold
