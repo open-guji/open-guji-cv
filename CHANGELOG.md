@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（**改 `config/variants/variants.json`：所有开 `lib_gate` 的书从 align_ref 起判过期，`char_decide` 随 `variant_graph_fingerprint` 过期；开着 `glyph_match.open_set` 的册 glyph_match 也随 `variant_graph_fingerprint` 过期**；已出 v0.1 的册只标过期、不重跑；Sheldon 12-01 22:39Z 同意，CV0 转，CV3 Q2）：异体表补一条手工边 卜↔⺊（`local:keben`，`local_edges.json` 同步）——⺊ 是 卜 的部首形，3a 库外反证把它当库外首位（全唐文 061:136:3:14、004 两格 卜，lead 0.020–0.022）。`VARIANT_GRAPH_BASELINE` 不改，`tests/test_align_ref_variant_graph_fp.py` 现值改 36b39c77552e4a93。
+
 ## [0.10.15] - 2026-12-01
 
 > 发版说明（CV0）：
