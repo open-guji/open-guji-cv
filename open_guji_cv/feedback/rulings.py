@@ -3,6 +3,7 @@
 和人裁、看图结论（`vision.py`）同一个事件库、同一套格式与追加纪律，只是**来源是模型**：`kind="ctx_ruling"`、
 `actor="model"`、`payload.source="llm"`，落 `<feedback>/rulings/<批次>.jsonl`（不进 `events/`——读人裁的地方几十处直接扫
 `events/`，分目录是缺省安全；`events.counts_as_human` 也不认它）。同步走 `datastore.scope`（stream=rulings）。
+人判的裁定（快审页点选、人看图核）走同一个写口，`put(human_by=<人名>)` 记 `actor="user"`、`payload.level="human"`（2026-12-01）。
 
 **管线怎么用**（`groups/ctx_llm.judge`）：先 `RulingStore.get(组, 提示词版本, 前文, 后文)` 查，有就按它的结果走，
 没有才调用大模型，问完 `put` 回来。人裁的字另走 `human_chars`，同一格有人裁就不会走到 L3。
@@ -258,12 +259,19 @@ def _book(cell: str | None) -> str | None:
     return cell.split(":", 1)[0] if cell and ":" in cell else None
 
 
+def is_human_ruling(e) -> bool:
+    """裁定事件是不是人判的：`actor="user"`，或 payload 记了 `level="human"`（`put(human_by=…)` 两样都写）。
+    2026-12-01 之前人判的裁定记成 `actor=model`、无 level，认不出（GM2 回填 level 前的已知缺口）。"""
+    return getattr(e, "actor", None) == "user" or (getattr(e, "payload", None) or {}).get("level") == "human"
+
+
 class RulingStore:
     """读写裁定。`root` 缺省取 `default_feedback_root()`；没有 feedback 目录（没配工作区）时只在内存里记，不落盘。"""
 
-    def __init__(self, root: str | Path | None = None, persist: bool = True):
+    def __init__(self, root: str | Path | None = None, persist: bool = True, skip_human: bool = False):
         self.log = RulingLog(Path(root) if root else None)
         self.persist = persist
+        self.skip_human = skip_human      # 评测口径（seed_admit `vis_ruling_skip_human`）：人判裁定不进索引；缺省 False＝与原来逐字节同
         self._idx: dict | None = None
         self._equiv: dict | None = None
         self._batch = f"llm-ctx-{time.strftime('%Y%m%d', time.gmtime())}"
@@ -274,7 +282,7 @@ class RulingStore:
             anc: dict = {}
             uix: dict = {}
             if self.log.events_dir.exists():
-                evs = [e for e in self.log.iter_all(raw=True) if e.kind == KIND]
+                evs = [e for e in self.log.iter_all(raw=True) if e.kind == KIND and not (self.skip_human and is_human_ruling(e))]
                 for e in sorted(evs, key=replay_key):             # 后到覆盖
                     p = e.payload
                     idx[(p.get("group"), (p.get("ctx") or {}).get("hash"), p.get("prompt_ver"))] = p
@@ -506,8 +514,12 @@ class RulingStore:
 
     def put(self, group: str, prompt_ver: str, left: str, right: str, *, char, conf, why: str, model: str,
             cell: str | None = None, tok: dict | None = None, pending_reason: str | None = None, u: int | None = None,
-            ctx_src: str | None = None) -> dict:
-        """写一条裁定。`u`（字格永久编号，manager 有身份账时给）有值才写进 payload；None 时 payload 与加这个参数前逐字节同。
+            ctx_src: str | None = None, human_by: str | None = None) -> dict:
+        """写一条裁定。`human_by`（2026-12-01，CV0／GM2 定）：这条其实是**人**判的（快审页点选、人看图核）时给判的人名——
+        事件记 `actor="user"`、`reviewer=<人名>`，payload 记 `level="human"`、`by=<人名>`；`model` 照旧填来路（页型或会话名），
+        不再靠它认人。不给＝模型判的，事件与 payload 和加这个参数前逐字节同。
+
+        `u`（字格永久编号，manager 有身份账时给）有值才写进 payload；None 时 payload 与加这个参数前逐字节同。
         `ctx_src`：窗口取字口径，按新口径（产物 `evidence.vis_ctx_stable` 的 left/right）写键时给 `ref_or_3a`，记进 `ctx.src`；
         不给＝旧口径（`evidence.vis_ctx`），payload 逐字节同。"""
         left, right = (left or "")[-WIDTH:], (right or "")[:WIDTH]
@@ -520,17 +532,21 @@ class RulingStore:
             payload["ctx"]["src"] = ctx_src
         if u is not None:
             payload["u"] = int(u)
-        self._load()[(group, payload["ctx"]["hash"], prompt_ver)] = payload
-        if u is not None and _book(cell):
-            rows = self._uix.setdefault((group, _book(cell), int(u)), {})
-            rows.pop(prompt_ver, None)
-            rows[prompt_ver] = payload
-        self._bidx = None
+        if human_by:
+            payload["level"], payload["by"] = "human", str(human_by)
+        if not (self.skip_human and human_by):      # 评测口径不读人判：内存索引不进（落盘照旧）
+            self._load()[(group, payload["ctx"]["hash"], prompt_ver)] = payload
+            if u is not None and _book(cell):
+                rows = self._uix.setdefault((group, _book(cell), int(u)), {})
+                rows.pop(prompt_ver, None)
+                rows[prompt_ver] = payload
+            self._bidx = None
         if self.persist:
             seq = max((e.seq for e in self.log.read(self._batch, raw=True)), default=0) + 1
             key = cell or f"ctx:{payload['ctx']['hash']}"
             ev = make_event(self._batch, seq, KIND, EventTarget(step="seed_admit", unit="cell", key=key,
-                                                                book=_book(cell)), payload, actor="model")
+                                                                book=_book(cell)), payload,
+                            **({"actor": "user", "reviewer": str(human_by)} if human_by else {"actor": "model"}))
             self.log.append([ev], validate=False)
         return payload
 

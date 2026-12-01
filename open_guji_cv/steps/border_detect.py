@@ -345,7 +345,7 @@ def apply_head_raise_verdicts(res, verdicts: dict[int, int], n_rows: int, scale:
     return done
 
 
-def _apply_vline_override(res, xs: list[float], chord_slope: bool = False) -> None:
+def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robust_slope: bool = False) -> None:
     """`vline_overrides`：用人核界行替换探到的竖线（按直线），`vline_filled` 全记人核（False）。
     斜率借最近的探测线。`chord_slope`（`vline_track` 开时传）：借弦斜率（版框上下两端连线），不借第一段斜率——
     折线的第一段斜率套成整条直线会斜出去十几 px（殿本 vol01 p100）。"""
@@ -358,9 +358,15 @@ def _apply_vline_override(res, xs: list[float], chord_slope: bool = False) -> No
         old = [(float(v.x_at(y_mid)), float((v.x_at(bot_y) - v.x_at(top_y)) / (bot_y - top_y))) for v in res.verticals]
     else:
         old = [(float(v.x_at(y_mid)), float(v.slope)) for v in res.verticals]
+    if robust_slope and len(old) >= 3:   # 借斜率只在斜率不离群的探测线里挑：版心侧误探线斜率可达 0.0157（邻线 0.0014），整条人核线会被带歪几十 px
+        _sl = sorted(t[1] for t in old)
+        _med = _sl[len(_sl) // 2]
+        _ok = [t for t in old if abs(t[1] - _med) <= 0.005] or old
+    else:
+        _ok = old
     new = []
     for x in sorted(float(x) for x in xs):
-        sl = min(old, key=lambda t: abs(t[0] - x))[1] if old else 0.0
+        sl = min(_ok, key=lambda t: abs(t[0] - x))[1] if _ok else 0.0
         new.append(VLine(x_at_top=x - sl * y_mid, slope=sl))
     res.verticals = new
     res.verticals_straight = list(new)
@@ -465,18 +471,27 @@ class BorderDetectParams(BaseModel):
     `frame_layers: 2` 的边起作用，估位用册 `outer_gap`。layout-gold 79 页：偏差 >8px 的边 43→38，改善 19 处、回退 2 处（金标本身有歧义的页）。
     2026-11-25 起缺省开（用户定：没问题的开关尽量缺省开），开关都进参数 dump；不要就在册配置写 false。"""
 
-    outer_scale: bool = False
+    outer_scale: bool = True
     """外框探测按列距缩放（`impl/keben/border.detect_outer_borders` 的 `outer_scale`，2026-11-26 CV1）：外框探测的像素量
     （搜索窗上限 78、墨条厚度上限 40、外延刹车、先验窗）是按殿本（列距约 185px）标的；全唐文大图（列距约 350px）外框粗条厚约
     56px、离界行外延约 80~95px，压在窗边或被厚度上限挡掉，上下框判 none 或外延截在 78（046 p93、qtw005:48、qtw120:118）。
     开了列距 >220px 的页按 列距/220 放大这些量，列距 ≤220 的页（殿本、脈經、史記正文）逐字节不变。
-    layout-gold 79 页：框型判对 287→289，殿本、史記 0 页变。缺省关、不进参数 dump（殿本产物不过期，用户 11-26 定殿本不动）；
-    要用在册配置写 `params: {border_detect: {outer_scale: true}}`。"""
+    layout-gold 79 页：框型判对 287→289，殿本、史記 0 页变。
+    2026-11-30 起缺省开（用户定新缺省标准；脈經书层关：列距 >220px 才起作用，脈經两张非正文空白页会多判右侧双框）：
+    缺省开且进参数 dump（12-01 CV0 改口径）：没写键的书从 border_detect 起判过期；升钉写旧值 false 的书（脈經）指纹与没写键的不同。"""
 
+    crop_fix: bool = False
+    """页图裁偏的列线修正（Q12，2026-12-01；`impl/keben/crop_fix.py`）：①假竖线劈列（外列被裁在页图外、凑数的线落在字身上）→
+    并回一列、用页图边补外线；②版心（书口条）并进外列（版心一侧版框线定在页图边）→ 劈出版心段、`line_index.kind=banxin`。
+    只在列数恰为 `expected_cols` 且形态吻合时动，其余页逐位不变。缺省关，不进参数 dump。"""
     expected_cols_pages: dict[int, int] = {}
     """按页列数（2026-11-12，殿本 vol01 p100：图上 10 列、版框只探出 9 列，参校本质检）：`{页: 本页列数}`，覆盖册级 `expected_cols`。
     职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
     column_gate 三处都要写同一张表。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
+    top_snap_bar: bool = False
+    """单线版式（册 `frame_layers.top: 1`）的上框线若落在字顶、真框条在上方 50–80px，贴到条的内沿（CV1 12-01，脈經册 2 的 16 页被判 double、列顶被截；`snap_top_to_bar`）。缺省关、关时不进参数 dump。"""
+    vline_override_robust_slope: bool = False
+    """`vline_overrides` 借斜率时只在斜率不离群（离中位 ≤0.005）的探测线里挑最近的（CV1 12-01，全唐文 043:47：版心侧误探线斜率 0.0157，人核线借它整条歪 35px）。缺省关、关时不进参数 dump，产物逐字节不变。"""
     vline_overrides: dict[int, list[float]] = {}
     """页级人核竖线（2026-11-02，史記文淵閣本 06 p63、04 p122 类）：自由／网格模式在右（左）外框被扫描裁掉、
     小注双行带内多出一条假界行的页上都挑不对界行（整列漏掉、小注缝被当成列界）。点名的页用人核给的界行
@@ -512,11 +527,20 @@ class BorderDetectParams(BaseModel):
     支撑才收；磨没的线不动。不看页级 w80 门槛、也不看书级 `vline_polyline`。79 页版面金标上偏 >5px 的线 88→19。
     换了线的直线页整页转三段格式。逐行追不到细墨的淡线再看灰度暗度分段找（淡线兜底，11-25）。
     2026-11-25 起缺省开（用户定），进参数 dump；不要就在册配置写 false。"""
+    head_raise_pretrack: bool = True
+    """抬头框探测用逐线追墨（`vline_track`）**之前**的竖线（`impl/keben/border.detect_borders(head_raise_pretrack=True)`，2026-12-01，CV1）：
+    追墨后的竖线外推到上版框上方会偏几 px，抬头列的墙线判据对窗口位置很敏感，殿本 03:98 第 7 列（「世祖章皇…」）因此丢抬头、
+    首格「世」落在列图外。只在 `vline_track` 开时有意义；其余（外框、下游竖线）仍用追墨后的线。缺省开且进参数 dump（12-01 CV0 口径）：没写键的书从 border_detect 起判过期；书层写 false 关＝旧行为，写 false 的指纹与没写键的不同。"""
+
 
     @model_serializer(mode="wrap")
-    def _drop_off_merge(self, handler):
-        """缺省关时不进 dump：没开的书 `params_hash` 与加这个字段之前逐位相同。"""
+    def _drop_off_merge(self, handler, info):
+        """缺省关的开关关着时不进 dump：没开的书 `params_hash` 与加这个字段之前逐位相同。"""
         d = handler(self)
+        if isinstance(d, dict) and not self.top_snap_bar:
+            d.pop("top_snap_bar", None)
+        if isinstance(d, dict) and not self.vline_override_robust_slope:
+            d.pop("vline_override_robust_slope", None)
         if isinstance(d, dict) and not self.column_grid_pages:
             d.pop("column_grid_pages", None)
             d.pop("grid_col_pitch", None)
@@ -544,10 +568,10 @@ class BorderDetectParams(BaseModel):
             d.pop("bottom_lock_reslope", None)
         if isinstance(d, dict) and not self.top_edge_reslope:
             d.pop("top_edge_reslope", None)
-        if isinstance(d, dict) and not self.outer_scale:
-            d.pop("outer_scale", None)
         if isinstance(d, dict) and not self.expected_cols_pages:
             d.pop("expected_cols_pages", None)
+        if isinstance(d, dict) and not self.crop_fix:
+            d.pop("crop_fix", None)
         if isinstance(d, dict) and not self.vline_overrides:
             d.pop("vline_overrides", None)
         if isinstance(d, dict) and not self.hline_hints:
@@ -564,7 +588,7 @@ class BorderDetectStep(Step):
         consumes=("raw_page",), produces=("borders", "line_index"), params=BorderDetectParams,
         code_deps=("open_guji_cv.impl.keben.border", "open_guji_cv.seg.polyline", "open_guji_cv.seg.frame_types", "open_guji_cv.seg.grid", "open_guji_cv.seg.lines",
                    "open_guji_cv.impl.keben.column_types", "open_guji_cv.impl.keben.column_pair_merge",
-                   "open_guji_cv.impl.keben.pitch_rescue", "open_guji_cv.seg.columns"),
+                   "open_guji_cv.impl.keben.pitch_rescue", "open_guji_cv.seg.columns", "open_guji_cv.impl.keben.crop_fix"),
         # `leaf_layout` 决定要不要标版心（`margin`），改册配置必须让产物过期；
         # `column_grid` / `col_pitch` / `frame_height` / `vline_polyline` 决定竖线
         # 走哪条路、用哪组阈值，同理。
@@ -659,6 +683,8 @@ class BorderDetectStep(Step):
                                   **({"head_raise_notch": True} if p.head_raise_notch else {}),
                                   **({"head_raise_fit": True} if p.head_raise_fit else {}),
                                   **({"outer_scale": True} if p.outer_scale else {}),
+                                  **({"top_snap_bar": True} if p.top_snap_bar else {}),
+                                  **({"head_raise_pretrack": True} if p.head_raise_pretrack and p.vline_track else {}),
                                   **hint_kw, **lattice_kw, **bend_kw)
 
         res = _detect(cols)
@@ -733,8 +759,14 @@ class BorderDetectStep(Step):
             res = pick
             if n_sliver or n_trim:
                 outer_fixed = f"去窄条补对侧版框 {n_sliver} 处、收外框线 {n_trim} 条"
+        crop_fixed: dict = {}
+        if p.crop_fix and page not in p.vline_overrides:
+            from ..impl.keben.crop_fix import fix_cropped
+            crop_fixed = fix_cropped(res, gray, n_cols=cols, ink_threshold=p.ink_threshold,
+                                     outer_side=_side if _side in ("left", "right") else None)
         if page in p.vline_overrides:
-            _apply_vline_override(res, p.vline_overrides[page], **({"chord_slope": True} if p.vline_track else {}))
+            _apply_vline_override(res, p.vline_overrides[page], **({"chord_slope": True} if p.vline_track else {}),
+                                  **({"robust_slope": True} if p.vline_override_robust_slope else {}))
         # 人裁逐列抬头（`lookup.resolved_head_raise`）：补 Step1 漏认的抬头框／去掉认错的。本页没有裁决时不动
         from ..feedback.lookup import resolved_head_raise
         hr_verdicts = {c: n for (pg, c), n in resolved_head_raise(ctx.book.id).items() if pg == page}
@@ -755,7 +787,7 @@ class BorderDetectStep(Step):
         filled = list(res.vline_filled) or [False] * len(xs)
         # 列宽检查（strict／loose 都做，同交接闸口径）：出带的列打 flag，交接闸据此标页
         col_chk = (check_columns(xs, col_spec, skip={c.col for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout)
-                                                     if c.kind != "body"})
+                                                     if c.kind != "body"} | ({crop_fixed["banxin"]} if crop_fixed.get("banxin") else set()))
                    if col_spec.uniform != "off" else None)
         lines = []
         for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout):
@@ -776,6 +808,16 @@ class BorderDetectStep(Step):
                 flags.append(f"{COL_WIDTH_FLAG}：列宽 {col_chk.ratios[c.col - 1]:.2f} 倍列距，出了带")
             lines.append(LineRec(col=c.col, kind=c.kind, x0=c.x0, x1=c.x1, y0=top_y, y1=bot_y,
                                  width=c.width, flags=flags))
+        if crop_fixed:
+            bx = crop_fixed.get("banxin")
+            for ln in lines:
+                if ln.col == bx:
+                    ln.kind = "banxin"
+                    ln.flags.append("crop_fix：版心并进外列，已在版框线处劈出（kind=banxin）")
+                elif "edge" in crop_fixed and ln.col == (len(lines) if crop_fixed["edge"] == "left" else 1):
+                    ln.flags.append("crop_edge：这一列被页图裁掉大半，外线用页图边补（宽不满一列）")
+                elif "merged" in crop_fixed and ln.col == crop_fixed["merged"]:
+                    ln.flags.append("crop_fix：假竖线劈列，已并回一列")
         n_body = sum(1 for ln in lines if ln.kind == "body")
         return {
             "borders": borders,

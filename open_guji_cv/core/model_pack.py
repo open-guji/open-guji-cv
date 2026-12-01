@@ -72,6 +72,10 @@ KINDS: tuple[Kind, ...] = (
          ("glyph_match",), "全唐文 11-24 字形库重训的 5a 相似度 CNN（model.pt）＋分数校准表（calib.json）；旧版 glyph_sim_qtw 不动"),
     Kind("glyph_sim_shiji", "repo", "models/glyph_sim_shiji/*", "book", SHIJI,
          ("glyph_match",), "史記字形库刻例训的 5a 相似度 CNN（model.pt）＋分数校准表（calib.json）；换权重要重拟校准表"),
+    # 文渊阁本（四库全书文渊阁本，不含总目）共用一份：史記＋汉书字形库合训，组配置 wenyuange 指过来（Sheldon 12-01 定）。
+    # 以后新的文渊阁书并进来重训，出 glyph_sim_wyg_v<N>；归 group 层
+    Kind("glyph_sim_wyg", "repo", "models/glyph_sim_wyg/*", "group", "wenyuange",
+         ("glyph_match",), "文渊阁本组共用的 5a 相似度 CNN（史記＋汉书字形库合训，model.pt）＋分数校准表（calib.json）；换权重要重拟校准表"),
     Kind("glyph_sim_maijing", "repo", "models/glyph_sim_maijing/*", "book", MAIJING,
          ("glyph_match",), "脉经字形库刻例（并借全唐文库）从 glyph_sim_base_v1 微调的 5a 相似度 CNN（model.pt）＋分数校准表（calib.json，单书）；换权重要重拟校准表"),
     # 5a 相似度 CNN 的跨书通用底座：几本书的字形库合训一份（同码位跨书合一类），新书开书直接用。多书混合归 global。

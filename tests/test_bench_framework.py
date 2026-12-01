@@ -264,3 +264,47 @@ def test_config_vol_follows_aliases(tmp_path):
     assert config_vol(books, ["vol02"]) == "02"
     assert config_vol(books, ["02"]) == "02"
     assert config_vol(books, ["zz"]) == "01"
+
+
+def test_frozen_config_drift_recorded(tmp_path):
+    """冻结包打包时 vs 现在，书层显式写的参数变了 → env.frozen_config_drift 点名册与步（CV0 12-01，汉书 vline_track
+    书层关后 after-layout 冻结包仍是开着的版面）；cv 缺省变了、书层没写的字段不算；只记不判 failed。"""
+    import open_guji_cv.steps  # noqa: F401
+    from open_guji_cv.core.engine import param_parts
+    from open_guji_cv.core.step import STEPS
+    sp = STEPS["glyph_match"].spec
+    d0 = param_parts(sp.params(knn_k=7), sp.soft_params, sp.path_params)
+    old = {k: [h] for k, h in d0.items()}
+    old["knn_per_char"] = ["stale-default"]                 # 打包时缺省不同、书层没写：不算
+    fz = tmp_path / "frozen"
+    fz.mkdir()
+    (fz / "abc.json").write_text(json.dumps({"fingerprint": "abc", "pages": [{"vol": "01", "page": 3}],
+                                             "sources": {"01": {"param_parts": {"glyph_match": old, "nope_step": {"x": ["y"]}}}}}),
+                                 encoding="utf-8")
+    books = tmp_path / "data" / "books"
+    books.mkdir(parents=True)
+    y = books / "01.yaml"
+    y.write_text("id: '01'\nraw_dir: raw\nparams:\n  glyph_match: {knn_k: 7}\n", encoding="utf-8")
+    w = tmp_path / "w"
+    w.mkdir()
+    (w / "items.json").write_text(json.dumps([{"id": 1, "ok": True}]), encoding="utf-8")
+    res = {"data": str(tmp_path / "data"), "frozen": str(fz)}
+    s = _spec(needs=("gold", "config"))
+    r = B.execute(s, B.BenchCtx("bk", ["01"], w, res))
+    assert r.status == "ok" and "frozen_config_drift" not in r.env
+    y.write_text("id: '01'\nraw_dir: raw\nparams:\n  glyph_match: {knn_k: 9}\n", encoding="utf-8")
+    r = B.execute(s, B.BenchCtx("bk", ["01"], w, res))
+    assert r.status == "ok" and r.env["frozen_config_drift"] == {"01": ["glyph_match"]}
+    r = B.execute(_spec(), B.BenchCtx("bk", ["01"], w, res))          # 不要书配置的 bench 不查
+    assert "frozen_config_drift" not in r.env
+    (fz / "abc.json").write_text(json.dumps({"fingerprint": "abc", "pages": [{"vol": "01", "page": 3}],
+                                             "steps": {"glyph_match": {"params_hash": ["zz"]}}}), encoding="utf-8")
+    r = B.execute(s, B.BenchCtx("bk", ["01"], w, res))               # 旧包没记 param_parts：不报
+    assert "frozen_config_drift" not in r.env
+
+def test_trust_check_human_leak(tmp_path):
+    """被评产物吃过同批人裁（metrics.human_leak>0）→ failed（CV0 12-01，CV4 定字评测 vis_ruling 读人判裁定）。"""
+    r = B.execute(_spec_m({"acc": 0.99, "human_leak": 3}, n=10), _ctx(tmp_path, []))
+    assert r.status == "failed" and "人裁泄漏 3 格" in r.reason
+    r = B.execute(_spec_m({"acc": 0.99, "human_leak": 0}, n=10), _ctx(tmp_path, []))
+    assert r.status == "ok"

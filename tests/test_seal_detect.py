@@ -227,6 +227,10 @@ def test_stain_pages_keeps_big_seal_only_on_listed_pages(monkeypatch):
     assert run(2, stain_pages=[2]) == ["stain", "crisp"]
     assert "stain_pages" not in SealDetectParams().model_dump()
     assert SealDetectParams(stain_pages=[2]).model_dump()["stain_pages"] == [2]
+    # 模板检出的大印框（source=template，unified）不受页清单限制（CV1 12-01，史記册末 02:202／09:164／12:126）
+    found.append(Seal(kind="stain", bbox=(0, 0, 20, 20), score=0.4, source="template"))
+    assert run(48, stain_pages=[2]) == ["crisp", "stain"]
+    assert run(2, stain_pages=[2]) == ["stain", "crisp", "stain"]
 
 
 def _big_seal_page(w: int, left: int, top: int) -> np.ndarray:
@@ -330,16 +334,18 @@ def test_big_seal_does_not_replace_a_crisp_seal_the_legacy_templates_already_fou
 
 
 def test_stain_fit_tightens_frame_square_and_default_dump_unchanged():
-    """stain_fit（CV1 11-30）：框内墨点 1%–99% 分位当外框；缺省关、不进参数 dump；点太少保留正方形。"""
+    """stain_fit（CV1 11-30）：框内墨点 1%–99% 分位当外框；缺省开且进指纹（12-01 CV0 口径）；点太少保留正方形。"""
     import numpy as np
 
     from open_guji_cv.steps.seal_detect import FIT_MIN_DOTS, SealDetectParams, fit_stain
 
     assert SealDetectParams().stain_fit is True                       # 缺省开
-    assert "stain_fit" not in SealDetectParams().model_dump()         # 没写键不进 dump（同 unified）
+    assert SealDetectParams().model_dump()["stain_fit"] is True       # 缺省开进 dump，没写键的书指纹变
     assert SealDetectParams(stain_fit=True).model_dump()["stain_fit"] is True
     assert SealDetectParams(stain_fit=False).model_dump()["stain_fit"] is False   # 写 false 保留在普通 dump（重建参数不落回缺省开）
-    assert "stain_fit" not in SealDetectParams(stain_fit=False).model_dump(context={"hash": True})
+    from open_guji_cv.core.engine import params_hash
+    assert params_hash(SealDetectParams()) != params_hash(SealDetectParams(stain_fit=False))   # 升钉写 false 的指纹与没写键的不同
+    assert SealDetectParams(**SealDetectParams(stain_fit=False).model_dump()).stain_fit is False
     rng = np.random.default_rng(0)
     W = 1800
     # 污迹在左上原点的 x 200–1600、y 100–1500；版框正方形（规范空间）x 80–1700、y 90–1710

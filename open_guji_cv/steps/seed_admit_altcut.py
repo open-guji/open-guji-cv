@@ -5,6 +5,7 @@ CV4 整理 P1a（2026-11-28）从 seed_admit.py **原样搬来，不改行为**�
 
 from __future__ import annotations
 
+from ..products.alt_id import alt_cols_map, alt_id_of, want_alt_id
 from ..products.kinds.recog import PageAdmit
 from contextvars import ContextVar
 
@@ -234,19 +235,20 @@ ALT_SHIFT_HEAD = 2
 
 
 def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT_SHIFT_MIN,
-                     head_max: int = ALT_SHIFT_HEAD) -> set[int]:
+                     head_max: int = ALT_SHIFT_HEAD, alt_id=None) -> set[int]:
     """`alt_slot_guard`：备选列头多出一格、整列格号后挪的列。
     按页内一维 y 位置把备选格与主切法格配对（重叠 ≥ 较矮那格的 `overlap_min`）；备选格号（slot，不看 a/b）**大于**配到的主切法最小格号、
     且不在配到的格号里的格有 ≥ `shift_min` 个，并且这些错位格里最小的备选格号 ≤ `head_max`（错位从列头开始），这一列算错位：
     整列 id 与主切法对不上，match_ref 照 id 放行（脉经 2:23:10）。主切法一格、备选并排 a/b 小注（同 slot）不算；
     备选格号偏小、少量偏移、列中段才开始的错位（备选劈字／并字，格号只在局部后挪）不算。
+    `alt_id`（一个串或 `{列: alt_id}`，缺省 a1）：一列多份备选（`alt_k`）时只看这一份，a2／a3 的错位不连带 a1（按 (列, alt_id) 分开认）。
     `cells`＝`PageCells`；取不到格就返回空（不拦）。"""
     if cells is None:
         return set()
     main = {c.col: c for c in (getattr(cells, "columns", None) or [])}
     out: set[int] = set()
     for ac in getattr(cells, "alt_columns", None) or []:
-        if ac.col not in cols or ac.col not in main:
+        if ac.col not in cols or ac.col not in main or alt_id_of(ac) != want_alt_id(alt_id, ac.col):
             continue
         ms = [(float(x.y0), float(x.y1), x.slot) for x in main[ac.col].cells
               if getattr(x, "y0", None) is not None and getattr(x, "y1", None) is not None]
@@ -306,11 +308,15 @@ def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, cha
     return out
 
 
-def _merge_admit(main: PageAdmit, alt: PageAdmit, chosen) -> PageAdmit:
-    """主切法那遍为底，`chosen` 列换成备选那遍的；页计数按列差补。"""
+def _merge_admit(main: PageAdmit, alt, chosen) -> PageAdmit:
+    """主切法那遍为底，`chosen` 列换成备选那遍的；页计数按列差补。
+    `alt` 是备选那遍的 `PageAdmit`，或一列多份备选时的 `{alt_id: PageAdmit}`；`chosen` 是 `[列]`（都用 a1）或 `{列: alt_id}`。
+    全 a1 时 `alt_cols` 落成 `[列]`，与单份备选逐字节相同。"""
     if not chosen:
         return main
-    ch = set(chosen)
+    amap = alt_cols_map(chosen)
+    alts = alt if isinstance(alt, dict) else {"a1": alt}
+    ch = set(amap)
 
     def cnt(adm, col):
         c = adm.column(col)
@@ -321,10 +327,25 @@ def _merge_admit(main: PageAdmit, alt: PageAdmit, chosen) -> PageAdmit:
     n_auto, n_review, n_ex = main.n_auto, main.n_review, main.n_excluded
     for col in ch:
         a1, r1, e1 = cnt(main, col)
-        a2, r2, e2 = cnt(alt, col)
+        a2, r2, e2 = cnt(alts[amap[col]], col)
         n_auto += a2 - a1
         n_review += r2 - r1
         n_ex += e2 - e1
-    cols = [alt.column(c.col) if c.col in ch and alt.column(c.col) is not None else c for c in main.columns]
+    cols = [alts[amap[c.col]].column(c.col) if c.col in ch and alts[amap[c.col]].column(c.col) is not None else c
+            for c in main.columns]
+    multi = any(v != "a1" for v in amap.values())
     return PageAdmit(page=main.page, n_auto=n_auto, n_review=n_review, n_excluded=n_ex,
-                     columns=cols, alt_cols=sorted(ch))
+                     columns=cols, alt_cols=(dict(sorted(amap.items())) if multi else sorted(ch)))
+
+
+def best_alt_per_col(options: dict, main: PageAdmit, ref_main) -> dict:
+    """一列多份备选挑路（`alt_pick_k`）：`options` ＝ {列: [(alt_id, 备选那遍选列用的 PageAdmit, 备选那份 align_ref)]}，都是已过
+    `_pick_alt_cols` 门槛的份。每列取待审最少者（同数取字形背书多者，再同取序号小者）→ {列: alt_id}。"""
+    out = {}
+    for col, opts in options.items():
+        def key(o):
+            aid, adm, ref = o
+            r, b, _k = _col_stats(adm, col, ref)
+            return (r, -b, int(aid[1:]) if aid[1:].isdigit() else 0)
+        out[col] = min(opts, key=key)[0]
+    return out

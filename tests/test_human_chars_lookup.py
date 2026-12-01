@@ -180,3 +180,47 @@ def test_glyph_audit_relabel_mark_keeps_verdicts_for_the_new_char(tmp_path, monk
     b = _ev("vol01:8:9:13", {"v": "confirm", "shape": "已"}, 2); b.ts = "2026-11-15T03:15:19Z"
     log.append([a, b, *rel])
     assert human_chars("vol01", log) == {"vol01:8:9:12": "日"}
+
+
+def test_stale_marks_follow_volume_rename(tmp_path, monkeypatch):
+    """册改过名（aliases: vol01→01）：`follow_rename`（书级 seed_admit `stale_follow_rename`，缺省关）开了，作废表、撤例审计、
+    human_stale_* 里旧册名的格号才换成新名再比（殿本 2026-12-01：旧名写的 283 条撤下标记按新名筛一条都不生效）。
+    关着（缺省）即使有换名表也照旧不换——殿本旧标记要逐格核过才能开。"""
+    import sqlite3
+    from open_guji_cv.feedback.lookup import evict_review_cells, stale_human_marks, stale_human_rules
+    _stale_env(tmp_path, monkeypatch,
+               "vol01:85:9:11\t20261118T0754\tglyph_audit evict evt_x_000011\n"
+               "vol01:7:1:2\t20261113T1144\t作废\n",
+               [("v2:vol01:85:9:11", "曰", "2026-11-18T07:54:10+00:00")])
+    con = sqlite3.connect(str(tmp_path / "glyph.db"))
+    con.execute("INSERT INTO admissions VALUES ('v2:vol01:3:2:1','甲','human_stale_20261101',NULL,NULL)")
+    con.commit(); con.close()
+    monkeypatch.setattr("open_guji_cv.core.volume_alias.alias_map", lambda books_dir=None: {"vol01": "01"})
+    assert stale_human_rules("01") == {} and stale_human_marks("01") == {}, "缺省关：有换名表也不换"
+    assert len(stale_human_rules("vol01")) == 3, "缺省关：旧名照旧按旧名筛"
+    got = stale_human_rules("01", follow_rename=True)
+    assert got == {"01:85:9:11": [("20261118T0754", {"evicted": {"曰"}})],
+                   "01:7:1:2": [("20261113T1144", None)],
+                   "01:3:2:1": [("20261101", None)]}
+    assert stale_human_rules("vol01", follow_rename=True) == {}, "开了：旧名已换走"
+    log = EventLog(tmp_path / "ev")
+    a = _ev("01:85:9:11", {"v": "confirm", "shape": "曰"}, 1); a.ts = "2026-11-10T01:22:14Z"
+    b = _ev("01:7:1:3", {"v": "confirm", "shape": "乙"}, 2); b.ts = "2026-11-10T01:22:14Z"
+    c = _ev("01:9:9:9", {"v": "evict", "review": True, "instance_id": "v2:vol01:9:9:9", "char_self": "丙"}, 3)
+    c.kind = "glyph_audit"
+    log.append([a, b, c])
+    assert human_chars("01", log) == {"01:85:9:11": "曰", "01:7:1:3": "乙"}, "缺省关：标记不生效，人裁照用"
+    assert human_chars("01", log, stale_follow_rename=True) == {"01:7:1:3": "乙"}
+    assert evict_review_cells("01", log) == {} and set(evict_review_cells("01", log, follow_rename=True)) == {"01:9:9:9"}
+
+
+def test_stale_follow_rename_enters_params_hash_only_when_on():
+    """书层写 `stale_follow_rename: true` 时参数进 dump、seed_admit 的 params_hash 变（开的册从 seed_admit 起判过期）；
+    缺省关不进 dump、指纹与加参数前相同（CV0 2026-12-01 的合并条件）。"""
+    from open_guji_cv.core.engine import params_hash
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+    off, off2, on = SeedAdmitParams(), SeedAdmitParams(stale_follow_rename=False), SeedAdmitParams(stale_follow_rename=True)
+    assert "stale_follow_rename" not in off.model_dump()
+    assert on.model_dump()["stale_follow_rename"] is True
+    assert on.model_dump(mode="json", context={"hash": True})["stale_follow_rename"] is True
+    assert params_hash(off) == params_hash(off2) != params_hash(on)

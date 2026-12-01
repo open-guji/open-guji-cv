@@ -19,6 +19,13 @@ hl_rows≥3 朱 9/14。全册旗率约 1–1.5% 格。切错后半个邻字整�
 按字块归属量的 `nb_blob`（`blob_foreign`，CV2 2026-12-01，影子量、不进拦截）：`nb` 按矩形量，上下字笔画交错时矩形必然
 套进邻字的墨，字块图其实干净（史記 cut-lattice 冻结页 nb≥0.1 的 146 格里字块真带入只 61 格）。`nb_blob` 把各字块图贴回
 列图得每格自己的墨，列图连通块里本格只占小半、其余归邻格的那部分（伸进本格不深）算带入，÷本格墨。
+
+按折线抹墨（`seam_erase`，CV2 2026-12-01）：带折线的格，`cell_shrink` 已按缝把另一侧的墨抹白再收紧框，`bbox_page` 只是抹完
+后的外接矩形，交给识字的字块里没有那部分墨。原图上照矩形量会把已经抠掉的邻字再算成带入（史記 42、脉经 1 现行切法约四成的格
+带折线；测试册人标 191 格里 67 格被缝抹掉 ≥50px，其中按矩形判「大错」的多数看实际字块是干净或小残留）。`foreign_ink` 的
+`erase` 掩码把缝另一侧的像素划到框外（连通块照原图连，所以折线没抠干净留在字块里的残笔仍算邻字墨）；出口闸里是
+`CutGateParams.seam_mask`（缺省关）。四本测试册无人钉切法上 `cell_foreign_ink` 旗：史記 42 158→62、脉经 1 43→23、朱 1 13→7、
+全唐文 053 11→10；不再报的 126 格里折线线程按字块归属量的残笔 nbp≥0.1 只有 3 格。
 """
 from __future__ import annotations
 
@@ -27,6 +34,27 @@ from scipy import ndimage
 
 MIN_AREA = 30
 _ST8 = np.ones((3, 3), bool)
+
+
+def seam_erase(bbox_col, cell_x0: float, seam_top, seam_bottom, box) -> np.ndarray | None:
+    """带折线的格 → 页图框 `box`（左上原点整数框）里「缝另一侧」的布尔掩码（形状＝框高×框宽）；没缝或缝抹不到框里返回 None。
+
+    折线是列图坐标（每个 x 一个 y，下标从格左界 `cell_x0` 起，见 `seg/seam.py`）；`bbox_col` 是字框在列图里的位置，与
+    `cell_shrink._apply_seam` 抹字块图用的是同一套坐标。列图框到页图框按线性缩放对应（列图是原图的直立裁片，不翻转）。"""
+    if (seam_top is None and seam_bottom is None) or not bbox_col:
+        return None
+    from ..seg.seam import mask_outside
+    bx0, by0, bx1, by1 = (int(round(float(v))) for v in bbox_col)
+    if bx1 - bx0 < 2 or by1 - by0 < 2:
+        return None
+    m = mask_outside(np.zeros((by1 - by0, bx1 - bx0), np.uint8), None if seam_top is None else np.asarray(seam_top),
+                     None if seam_bottom is None else np.asarray(seam_bottom), y0=by0, x0=bx0 - int(round(float(cell_x0)))) > 0
+    h, w = int(box[3] - box[1]), int(box[2] - box[0])
+    if not m.any() or h <= 0 or w <= 0:
+        return None
+    yi = np.minimum(m.shape[0] - 1, ((np.arange(h) + 0.5) * m.shape[0] / h).astype(int))
+    xi = np.minimum(m.shape[1] - 1, ((np.arange(w) + 0.5) * m.shape[1] / w).astype(int))
+    return m[yi][:, xi]
 
 
 def page_threshold(gray: np.ndarray, base: int = 128, k: float = 0.8) -> int:
@@ -60,8 +88,10 @@ def _owner_map(shape, boxes, off) -> np.ndarray:
     return m
 
 
-def foreign_ink(gray: np.ndarray, box, col_boxes, own_i: int, period: float | None, thr: int = 128) -> dict:
+def foreign_ink(gray: np.ndarray, box, col_boxes, own_i: int, period: float | None, thr: int = 128,
+                erase: np.ndarray | None = None) -> dict:
     """一格的外来墨与横线分。`box`、`col_boxes` 是左上原点整数框；`own_i` 是本格在 `col_boxes` 里的下标。
+    `erase`（`seam_erase`）：框内已被折线抹掉的像素，不算在框里（连通块仍照原图连，残笔连着邻字主体照样算外来）。
     返回 {nb, out, hline, hl_rows, ink, own_h}；own_h＝扣掉外来墨后本字墨的行跨度÷框高（扁字被撑高的框很小）。"""
     H, W = gray.shape
     x0, y0, x1, y1 = box
@@ -84,6 +114,10 @@ def foreign_ink(gray: np.ndarray, box, col_boxes, own_i: int, period: float | No
     owner = _owner_map(win.shape, others, (wy0, wx0))
     by0, by1, bx0, bx1 = y0 - wy0, y1 - wy0, x0 - wx0, x1 - wx0
     inbox = lab[by0:by1, bx0:bx1]
+    if erase is not None and erase.shape == inbox.shape:
+        # 抹掉的像素不算在框里，但连通块照原图连：折线没抠干净留下的残笔仍连着邻字主体，照样算外来
+        # （先抹再连通的话残笔成了框里的孤块，会被当成本字的墨）
+        inbox = np.where(erase, 0, inbox)
     h, w = inbox.shape
     if h == 0 or w == 0:
         return res
@@ -122,7 +156,7 @@ def foreign_ink(gray: np.ndarray, box, col_boxes, own_i: int, period: float | No
     mw = max(2, int(0.3 * w))
     L = win[by0:by1, max(0, bx0 - mw):bx0]
     R = win[by0:by1, bx1:bx1 + mw]
-    inrow = win[by0:by1, bx0:bx1].mean(1)
+    inrow = (inbox > 0).mean(1)
     lo = L.mean(1) if L.shape[1] else None
     ro = R.mean(1) if R.shape[1] else None
     if lo is None and ro is None:

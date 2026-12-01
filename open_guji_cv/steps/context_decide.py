@@ -94,10 +94,11 @@ from pydantic import BaseModel, model_serializer
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..core.workspace import corpus_path
+from ..products.alt_id import carry_alt_id
 from ..products.kinds.recog import (AiEvidence, ColumnDecision, DecisionRec,
                                     GroupRec, PageDecision, PageMatch)
 from ..utils.jiazhu_order import sort_by_reading
-from .decide import agree_unsure
+from .decide import OPEN_SET_GUARD, agree_unsure, open_set_claims, open_set_ref_chars
 
 # ⚠️ 走 core.workspace.corpus_path，不要写死相对路径——见 align_ref.py 模块头
 # 「2026-09-11」一节，硬编码相对路径曾导致读到仓内过期样本而非工作区真语料。
@@ -240,6 +241,16 @@ class ContextDecideParams(BaseModel):
     """3a 一致度升档的 same（`via="agree:<一致度>"`）按升档前的 unsure 裁决，不当 db_same 继承（2026-12-01，CV4；缺省开，影子期不放行）。
     与 seed_admit `agree_as_unsure` 同步开关；缺省值 true 不进参数 dump，写 false 才进。"""
 
+    open_set_ref: bool = False
+    """guard=open_set 的格（3a 库外字拒识降档）给邻格当上下文时用整理本字、没有当未知（CV4 12-01，CV0 定）；缺省关、关时不进参数 dump，
+    关着时这类格对邻格一律当未知（不用 3a 原字）。开了才读 align_ref（`optional_consumes_when`），align_ref 改了会判本步过期。
+    CV3 为某本书开 `glyph_match.open_set.enforce` 时，这本书的 context_decide 同时开它。"""
+
+    @property
+    def open_set_ref_on(self) -> bool:
+        """给 `optional_consumes_when` 用：读 align_ref 整理本字当 open_set 格的邻格上下文。"""
+        return self.open_set_ref
+
     @property
     def rare_5b_on(self) -> bool:
         """给 `optional_consumes_when` 用：读 5-b 的开关（`rare_topk` 开且没改读 3c）。"""
@@ -270,6 +281,8 @@ class ContextDecideParams(BaseModel):
             d.pop("rare_weight", None)
         if isinstance(d, dict) and not self.read_3c:
             d.pop("read_3c", None)
+        if isinstance(d, dict) and not self.open_set_ref:
+            d.pop("open_set_ref", None)
         return d
 
     def _corpus_paths(self) -> list[str]:
@@ -314,8 +327,8 @@ def rare_priors(chars: list[str]) -> list[tuple[str, float]]:
 class ContextDecideStep(Step):
     spec = StepSpec(
         id="context_decide", title="4b 上下文裁决", version="1.0", unit="cell",
-        consumes=("glyph_match",), optional_consumes=("rare_candidates", "glyph_candidate"),
-        optional_consumes_when=(("rare_candidates", "rare_5b_on"), ("glyph_candidate", "cand_3c_on")),
+        consumes=("glyph_match",), optional_consumes=("rare_candidates", "glyph_candidate", "align_ref"),
+        optional_consumes_when=(("rare_candidates", "rare_5b_on"), ("glyph_candidate", "cand_3c_on"), ("align_ref", "open_set_ref_on")),
         produces=("context_decision",),
         params=ContextDecideParams,
         needs=("corpus",),
@@ -453,6 +466,10 @@ class ContextDecideStep(Step):
         if p.rare_topk:
             from .align_ref import topk_src_map
             rmap = topk_src_map(ctx, page, p.rare_topk, p.read_3c)
+        # guard=open_set 的格（3a 库外拒识降档）：3a 字不可信，当邻格上下文时有整理本字用整理本字、没有当未知，
+        # 不用 3a 原字（`open_set.claim` 只作诊断）。没有 open_set 格时 `os_ref` 恒空、行为不变。`open_set_ref` 开着才读 align_ref（进 consumes）
+        os_ref: dict[str, str] = (open_set_ref_chars(ctx, page) if p.open_set_ref and open_set_claims(match) else {})
+
         def _decide_column(cc, rmap, ai_map) -> ColumnDecision:
             if not cc.ok:
                 return ColumnDecision(col=cc.col, ok=False, error=cc.error)
@@ -486,6 +503,8 @@ class ContextDecideStep(Step):
                 if not priors:
                     recs.append(DecisionRec(id=r.id, slot=r.slot, sub=r.sub,
                                             source="none"))
+                    if r.id in os_ref and getattr(r, "guard", None) == OPEN_SET_GUARD:
+                        decided.append((r.slot, os_ref[r.id]))
                     continue
                 context = tuple(c for _s, c in decided[-p.context_window:])
                 res = decider.decide(priors, context=context)
@@ -514,7 +533,11 @@ class ContextDecideStep(Step):
                     used_context=bool(getattr(res.decision, "used_context", False)),
                     ranked=ranked,
                     llm_suggestion=llm_suggestion if llm_suggestion in priors else None))
-                if ok and res.surface:
+                if getattr(r, "guard", None) == OPEN_SET_GUARD:
+                    # open_set 格给邻格当上下文：只认整理本字，自己的上下文判法结果（弱证据链）也不算稳定字
+                    if r.id in os_ref:
+                        decided.append((r.slot, os_ref[r.id]))
+                elif ok and res.surface:
                     decided.append((r.slot, res.surface))
             if ai_map:
                 # 词典+AI 证据只挂上去，不动 char/margin/source/ranked（只进产物、不改放行）
@@ -526,7 +549,7 @@ class ContextDecideStep(Step):
 
         out = [_decide_column(cc, rmap, ai_map) for cc in match.columns]
         # 备选切法的列（见 `alt_columns` 参数）：格 id 与主切法同号，按 id 取的 5-b 候选、AI 证据不并
-        alt_out = ([_decide_column(cc, {}, {}) for cc in match.alt_columns]
+        alt_out = ([carry_alt_id([_decide_column(cc, {}, {})], [cc])[0] for cc in match.alt_columns]
                    if p.alt_columns and match.alt_columns else [])
         return {"context_decision": PageDecision(
             page=page, strategy=p.strategy,

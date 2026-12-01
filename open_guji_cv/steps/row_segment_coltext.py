@@ -111,6 +111,29 @@ def ink_grid(gray: np.ndarray, columns: list[tuple[float, float, float, float]],
     return out
 
 
+def mask_seals(grid: np.ndarray, columns: list[tuple[float, float, float, float]], seals, width: int,
+               overlap: float = 0.5) -> np.ndarray:
+    """印框盖住一半以上的格墨量记 0（`page_map_expect`）：卷末藏书印压着的空格不当有字格去配参照。
+    `seals` 是印章定位的印框 (x0, y0, x1, y1)，规范空间（右上原点，x 向左）；`columns` 同 `ink_grid`（图像坐标）。"""
+    if not len(seals):
+        return grid
+    out = grid.copy()
+    n_slots = grid.shape[1]
+    for c, (x0, x1, top, bot) in enumerate(columns):
+        X0, X1 = width - x1, width - x0
+        pitch = (bot - top) / n_slots
+        if X1 <= X0 or pitch <= 0:
+            continue
+        for bx0, by0, bx1, by1 in seals:
+            if min(X1, bx1) - max(X0, bx0) < overlap * (X1 - X0):
+                continue
+            for k in range(n_slots):
+                ya, yb = top + k * pitch, top + (k + 1) * pitch
+                if min(yb, by1) - max(ya, by0) >= overlap * pitch:
+                    out[c, k] = 0.0
+    return out
+
+
 def inked(grid: np.ndarray) -> np.ndarray:
     """墨占比 → 有墨。门槛按本页底色自适应（同 `page_align.binarize`）。"""
     base = min(float(np.percentile(grid, 5)), 0.07) if grid.size else 0.0
@@ -146,18 +169,34 @@ def score_matrix(counts: list[np.ndarray | None], R: np.ndarray) -> np.ndarray:
     return S
 
 
-def choose(good: list[int], n: int, ink: np.ndarray, n_slots: int) -> list[int] | None:
-    """本列参照 n 字落在哪 n 格（格号从 1）：有墨格最多、墨量和次之、偏上再次的一段连续格；配不上给 None。"""
+#: `expect`：墨少的字位（只有右半的小注、「一二三」这类细字）该有的墨量上限，占本列有墨格墨量中位数的比例
+LIGHT_FRAC = 0.6
+LIGHT_CHARS = frozenset("一二三")
+
+
+def light_units(units: list) -> list[bool]:
+    """参照一行各字位「墨该少」：只有右半有字的小注格，或正文细字（一二三）。"""
+    return [(x.kind == "n" and not x.b) or (x.kind == "c" and x.a in LIGHT_CHARS) for x in units]
+
+
+def choose(good: list[int], n: int, ink: np.ndarray, n_slots: int, light: list[bool] | None = None) -> list[int] | None:
+    """本列参照 n 字落在哪 n 格（格号从 1）：有墨格最多、墨量和次之、偏上再次的一段连续格；配不上给 None。
+
+    `light`（`page_map_expect` 开着才给，各字位墨该不该少，见 `light_units`）：有墨格数打平时，先比「墨量与字位相称」
+    的格数——墨该多的字位落在有墨格、墨该少的字位落在墨不过本列有墨格中位数 `LIGHT_FRAC` 的格；再比墨量和。
+    作者名下的小字卷次（「崔融<一>」）、列首低一格的列：上面空格带一点框线墨、下面细字墨少，只比墨量和会挑偏上的一段。"""
     if n <= 0 or n > n_slots:
         return None
     gs = set(good)
     best = None
+    lim = LIGHT_FRAC * float(np.median([ink[x - 1] for x in good])) if light and good else 0.0
     for st in range(1, n_slots - n + 2):
         w = range(st, st + n)
-        key = (sum(1 for x in w if x in gs), float(sum(ink[x - 1] for x in w)), -st)
+        fit = (sum(1 for x, lt in zip(w, light) if (ink[x - 1] <= lim if lt else x in gs)),) if light else ()
+        key = (sum(1 for x in w if x in gs), *fit, float(sum(ink[x - 1] for x in w)), -st)
         if best is None or key > best[0]:
             best = (key, list(w))
-    (k, _, _), keep = best
+    k, keep = best[0][0], best[1]
     # 段内缺墨的格不能太多（细字量不出墨可以；满列或差一格满列的，字数本身就钉住了段，放宽到一半）
     if k < n - max(1, n // 4) and not (n >= n_slots - 1 and k >= n // 2):
         return None
@@ -169,8 +208,9 @@ def choose(good: list[int], n: int, ink: np.ndarray, n_slots: int) -> list[int] 
 
 
 def page_rows(book: str, page: int, grid: np.ndarray, lines: list[list], n_slots: int,
-              head: str = "") -> list[dict]:
-    """一页的格位表行（格式同 `layout_slots.jsonl`）。`grid` 是 `ink_grid`，`lines` 是本页半叶各行的字位单元。"""
+              head: str = "", expect: bool = False) -> list[dict]:
+    """一页的格位表行（格式同 `layout_slots.jsonl`）。`grid` 是 `ink_grid`，`lines` 是本页半叶各行的字位单元。
+    `expect`：挑段时用参照各字位的墨量预期打破平局（见 `choose`）。"""
     b = inked(grid)
     cols = [(c + 1, [k + 1 for k in np.nonzero(b[c])[0]]) for c in range(b.shape[0])]
     rows = [{"vol": book, "page": page, "col": c, "ref": head, "slots": [], "notes": [], "half": [], "raised": 0}
@@ -184,7 +224,8 @@ def page_rows(book: str, page: int, grid: np.ndarray, lines: list[list], n_slots
     ok = {}
     for i in range(A):
         for j in range(B):
-            ok[i, j] = choose(text[i][1], len(lines[j]), grid[text[i][0] - 1], n_slots)
+            ok[i, j] = choose(text[i][1], len(lines[j]), grid[text[i][0] - 1], n_slots,
+                              light_units(lines[j]) if expect else None)
     for i in range(A + 1):
         for j in range(B + 1):
             if cost[i][j] >= INF:
@@ -231,7 +272,7 @@ def apply_overrides(rows: list[dict], lines: list[dict], as_vol: str | None = No
 
 
 def build(book: str, pages: list[int], grids: list[np.ndarray | None], ref_path: Path,
-          pins: dict[int, str | None], strategy: str, n_slots: int, ncol: int, skip=()) -> dict:
+          pins: dict[int, str | None], strategy: str, n_slots: int, ncol: int, skip=(), expect: bool = False) -> dict:
     """本册配页＋格位表（`row_segment_pagemap.ensure` 存进 `_page_map.json`）。
 
     `grids` 各页 `ink_grid`（列数不对或没列窗口为 None）；`pins` 本册钉位 {页: 半叶头或 None}；
@@ -271,7 +312,7 @@ def build(book: str, pages: list[int], grids: list[np.ndarray | None], ref_path:
             h, how, sc, conf = mt
             row.update(head=h, how=how, score=round(sc, 3), confident=conf)
             if conf and g is not None and g.shape[0] == ncol:
-                layout.extend(page_rows(book, p, g, units.get(h, []), n_slots, head=h))
+                layout.extend(page_rows(book, p, g, units.get(h, []), n_slots, head=h, expect=expect))
         rows.append(row)
     text = [p for p in pages if gi.get(p) is not None and int(inked(gi[p]).sum()) >= TEXT_MIN_CELLS
             and p not in skip]

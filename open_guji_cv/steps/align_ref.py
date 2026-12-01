@@ -153,8 +153,8 @@ from ..clustering.align_eval import GRAM, WINDOW_PAD
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..core.workspace import corpus_path
-from ..products.alt_id import alt_by_col
-from ..products.kinds.recog import AltDraft, AlignRec, PageAlignRef, PageMatch, PageOcr, RefFillRec
+from ..products.alt_id import alt_by_col, alt_id_of, alt_groups
+from ..products.kinds.recog import AltDraft, AltMore, AlignRec, PageAlignRef, PageMatch, PageOcr, RefFillRec
 from .decide import agree_unsure
 from ..utils.jiazhu_order import sort_by_reading
 
@@ -410,6 +410,12 @@ def slots_from_evidence(match, ocr, rare: dict[str, list[str]] | None = None
     return slots
 
 
+#: 补登 `variant_graph_fingerprint` 当时（cv dev 2026-12-01）`config/variants/variants.json` 的指纹。
+#: 参数里的值等于它就不进 dump（已有产物逐位不变）；**不随文件改**——改了基线，开着 lib_gate 的书全判过期。
+#: `tests/test_align_ref_variant_graph_fp.py` 守着：基线＝补登当时的现算值（文件改了该测试会提示，改测试里的「现值」而不是这里）。
+VARIANT_GRAPH_BASELINE = "4084cbde2ad67187"
+
+
 class AlignRefParams(BaseModel):
     #: 整理本（参校文本）语料文件路径；路径不进指纹，内容由 `corpus_fingerprint` 把关。
     corpus: str = DEFAULT_CORPUS
@@ -546,6 +552,11 @@ class AlignRefParams(BaseModel):
     几何检查与 `_coord_conflict`）一概照旧。"""
     page_pins_fingerprint: str = ""
     """钉位文件指纹，`page_pins` 非空才填；留空自动填（同 `corpus_fingerprint`）。"""
+    variant_graph_fingerprint: str = ""
+    """自动填：关系层 `config/variants/variants.json` 的内容指纹（算法同 `SeedAdmitParams.variant_graph_fingerprint`），
+    `lib_gate` 开着才填——库证据闸 `lib_gate` 用 `variants.are_variants` 判「库认的字与 gold 是不是异体」，此前指纹盯不到这份文件
+    （hanzi 分块设计 7.6／7.7，CV0 2026-12-01）。与 `VARIANT_GRAPH_BASELINE`（补登当时的值）相同就不进参数 dump，
+    所以补登这一次各书 0 步过期；以后 variants.json 改了才进指纹、align_ref 起判过期。基线是常量，不随文件改。"""
     pin_min_equal_frac: float = 0.15
     """钉位后现役对位 `equal` 字数占载体串的比例低于这个，判「钉了也对不上」（版式不是满行的
     表页、考證页、半叶头钉错），退回未锚定、note 写明；不拿一个对不上的窗口硬出标签。"""
@@ -607,6 +618,10 @@ class AlignRefParams(BaseModel):
     """row_segment `alt_cut` 的备选列在哪一步定（2026-11-04，史记第 9 轮，A22 评审过）：
     "align"＝本步按坐标对位吻合数挑（现行，缺省，不进参数哈希）；"admit"＝本步只出候选列（`alt_cand`）与
     备选那份坐标对位（`alt_draft`），seed_admit 两套都准入后按列定（见 `products.alt_view`）。"""
+
+    alt_more: bool = False
+    """一列多份备选（row_segment `alt_k`）时，a2 起的备选也各出候选列与备选对位草稿（`PageAlignRef.alt_more`，只在 `alt_select="admit"`
+    时有效）；第四步 seed_admit `alt_pick_k` 挑路读它（跨板块接口第二节，CV4 2026-12-01）。False＝关（缺省，不进参数哈希）。"""
 
     alt_text_count_slack: int = -1
     """不分行参照页挑备选候选列的门槛补一条（2026-11-20，脉经 01）：备选那份库匹配高分格（cov≥`ALT_TEXT_COV`）的**个数**
@@ -730,6 +745,10 @@ class AlignRefParams(BaseModel):
             d.pop("alt_select", None)
         if isinstance(d, dict) and self.alt_text_count_slack < 0:
             d.pop("alt_text_count_slack", None)
+        if isinstance(d, dict) and not self.alt_more:
+            d.pop("alt_more", None)
+        if isinstance(d, dict) and d.get("variant_graph_fingerprint", "") in ("", VARIANT_GRAPH_BASELINE):
+            d.pop("variant_graph_fingerprint", None)
         return d
 
     def model_post_init(self, _ctx) -> None:
@@ -741,6 +760,11 @@ class AlignRefParams(BaseModel):
             from .context_decide import corpus_fingerprint
             object.__setattr__(self, "page_pins_fingerprint",
                                corpus_fingerprint([str(corpus_path(self.page_pins))]))
+        if self.lib_gate and not self.variant_graph_fingerprint:
+            from .context_decide import corpus_fingerprint
+            from ..variants import DEFAULT_VARIANTS_JSON
+            object.__setattr__(self, "variant_graph_fingerprint",
+                               corpus_fingerprint([str(DEFAULT_VARIANTS_JSON)]))
 
 
 #: 锚定载体是**刻本字位**：没有标点、没有整理者补的注记。语料这一侧必须同样
@@ -895,18 +919,20 @@ class AlignRefStep(Step):
         ref_profile_aware=True,
     )
 
-    def _text_alt_draft(self, ctx: RunContext, p, page: int, match, ocr, rare, res: PageAlignRef) -> None:
+    def _text_alt_draft(self, ctx: RunContext, p, page: int, match, ocr, rare, res: PageAlignRef,
+                        alt_id: str = "a1") -> None:
         """不分行参照的页（`ref_kind="text"`）也让备选切法参加按列挑（row_segment `alt_nojz`／`alt_cut`，2026-11-19 脉经）：
         候选列逐列换成备选那份重做整页 8-gram 对位，备选列的对位字放进 `alt_draft.chars`，列记 `alt_cand`，
         交 seed_admit 两遍准入后按列定（`alt_select="admit"`）。坐标对位的页不走这里。"""
         cells = _opt(ctx, "cells", page)
         if cells is None or not cells.alt_columns:
             return
-        cols = sorted({c.col for c in match.alt_columns} & {c.col for c in cells.alt_columns})
+        cols = sorted({c.col for c in match.alt_columns if alt_id_of(c) == alt_id}
+                      & {c.col for c in cells.alt_columns if alt_id_of(c) == alt_id})
         # 先按库匹配筛掉备选明显不像字的列（高分格占比比主切法低 ALT_TEXT_SLACK 以上；备选格网乱切的列）。
         # 不分行参照是整页 8-gram 对位，几列一起换会互相带坏，所以每列单换一遍、只取这一列的对位字。
         main_of = {c.col: c for c in match.columns}
-        alt_of = alt_by_col(match.alt_columns)
+        alt_of = alt_by_col(match.alt_columns, alt_id)
         cols = [c for c in cols if c in main_of and _alt_text_ok(main_of[c].chars, alt_of[c].chars,
                                                                        getattr(p, "alt_text_count_slack", -1))]
         if not cols:
@@ -914,8 +940,11 @@ class AlignRefStep(Step):
         chars = []
         for col in cols:
             rare_alt = ({k: v for k, v in rare.items() if _id_col(k) != col} if rare else rare)
-            alt = self._run_legacy(ctx, p, page, match.with_alt([col]), ocr, rare_alt)["align_ref"]
+            alt = self._run_legacy(ctx, p, page, match.with_alt([col], alt_id), ocr, rare_alt)["align_ref"]
             chars += [c for c in alt.chars if c.col == col]
+        if alt_id != "a1":
+            res.alt_more[alt_id] = AltMore(cand=cols, draft=AltDraft(chars=chars))
+            return
         res.alt_cand = cols
         res.alt_draft = AltDraft(chars=chars)
 
@@ -951,6 +980,10 @@ class AlignRefStep(Step):
                 out["align_ref"].coord_note = REF_TEXT_COORD_NOTE
             if match is not None and match.alt_columns and getattr(p, "alt_select", "align") == "admit":
                 self._text_alt_draft(ctx, p, page, match, ocr, rare, out["align_ref"])
+                if getattr(p, "alt_more", False):
+                    cells_ = _opt(ctx, "cells", page)
+                    for aid in (_more_alt_ids(match, cells_) if cells_ is not None else ()):
+                        self._text_alt_draft(ctx, p, page, match, ocr, rare, out["align_ref"], alt_id=aid)
             return out
         if _coord_enabled(p, ctx.book) and match is not None and dzg_null_pinned(ctx.book.id, page):
             ar = out["align_ref"]
@@ -986,6 +1019,9 @@ class AlignRefStep(Step):
             cells = _opt(ctx, "cells", page)
             if match.alt_columns and cells is not None and cells.alt_columns:
                 _choose_alt(out["align_ref"], ctx.book.id, page, match, ocr, rare, cells, p)
+                if getattr(p, "alt_more", False) and p.alt_select == "admit":
+                    for aid in _more_alt_ids(match, cells):
+                        _choose_alt(out["align_ref"], ctx.book.id, page, match, ocr, rare, cells, p, alt_id=aid)
         return out
 
     def _run_legacy(self, ctx: RunContext, p: "AlignRefParams", page: int,
@@ -1679,7 +1715,13 @@ def _agree(res: PageAlignRef, carrier, match, col: int) -> int:
                and (carrier(r.id) == r.ref_char or r.ref_char in top.get(r.id, ())))
 
 
-def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells, p) -> None:
+def _more_alt_ids(match, cells) -> list[str]:
+    """match 与 cells 都有的 a2 起的备选份（一列多份备选 `alt_k`）：['a2', 'a3', …]；没有（单份备选）为空。"""
+    have = {a for a, _ in alt_groups(match.alt_columns)} & {a for a, _ in alt_groups(cells.alt_columns)}
+    return [a for a, _ in alt_groups(match.alt_columns) if a != "a1" and a in have]
+
+
+def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells, p, alt_id: str = "a1") -> None:
     """row_segment `alt_cut` 的备选切法：两种切法都裁过、都过了库匹配，这里按列挑一种
     （第 7 轮设计，见 doc/design 与 open-guji-cv PR 说明）。
 
@@ -1692,7 +1734,8 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
     （`_shifted` ≥ `ALT_MAX_SHIFT`）一律不换。换了的列：坐标字、退回原因、冲突格都换成备选那份，
     现役 `chars` 里这一列的字删掉（格号已不对应），列号记进 `alt_cols`，下游
     （seed_admit 等）读这一列一律改读 `alt_columns`。没换的备选列不进任何下游。"""
-    cols = sorted({c.col for c in match.alt_columns} & {c.col for c in cells.alt_columns})
+    cols = sorted({c.col for c in match.alt_columns if alt_id_of(c) == alt_id}
+                  & {c.col for c in cells.alt_columns if alt_id_of(c) == alt_id})
     if not cols:
         return
     cset = set(cols)
@@ -1701,7 +1744,7 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
         "coord": [], "coord_cols": [], "coord_fallback": {}, "coord_note": "",
         "coord_conflict_ids": []})
     rare_alt = ({k: v for k, v in rare.items() if _id_col(k) not in cset} if rare else rare)
-    attach_coord(draft, book, page, match.with_alt(cols), ocr, rare_alt, cells.with_alt(cols),
+    attach_coord(draft, book, page, match.with_alt(cols, alt_id), ocr, rare_alt, cells.with_alt(cols, alt_id),
                  p.corpus, title_formula=p.coord_title_formula,
                  pin_line=(page_pin(p, book, page) or (None, None))[1],
                  relaxed=p.coord_relaxed, dp=p.coord_dp, title_trust=p.coord_title_trust,
@@ -1716,7 +1759,7 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
                          **({"consensus_not_same": True} if p.coord_consensus_not_same else {}),
                          **({"dp_skip_cost": p.coord_dp_skip_cost} if p.coord_dp_skip_cost else {}),
                          **({"line_guard": True} if p.coord_legacy_line_guard else {}))
-    alt_match = match.with_alt(cols)
+    alt_match = match.with_alt(cols, alt_id)
     car_main, car_alt = carrier_fn(match, ocr, rare), carrier_fn(alt_match, ocr, rare_alt)
     n_cells = {c.col: len(c.chars) for c in alt_match.columns if c.col in cset}
     if getattr(p, "alt_select", "align") == "admit":
@@ -1724,12 +1767,16 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
         cand = [col for col in cols if _shifted(draft, car_alt, col) < ALT_MAX_SHIFT]
         if cand:
             cs = set(cand)
-            res.alt_cand = cand
-            res.alt_draft = AltDraft(
+            ad = AltDraft(
                 coord=[r for r in draft.coord if r.col in cs],
                 coord_cols=[c for c in draft.coord_cols if c in cs],
                 coord_fallback={k: v for k, v in draft.coord_fallback.items() if int(k) in cs},
                 coord_conflict_ids=[i for i in draft.coord_conflict_ids if _id_col(i) in cs])
+            if alt_id != "a1":
+                res.alt_more[alt_id] = AltMore(cand=cand, draft=ad)
+            else:
+                res.alt_cand = cand
+                res.alt_draft = ad
         return
     chosen = []
     for col in cols:

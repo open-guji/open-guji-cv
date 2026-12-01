@@ -106,7 +106,8 @@ class SealDetectParams(BaseModel):
     stain_pages: list[int] | None = None
     """大印只认这些页（2026-11-02，A32）。None＝每页都找（缺省，殿本）。写本扫描纸面噪点多，整页会被当成大印
     （史記文渊阁 fgon 包：册01 p54、册02 p48–194 等 14 页没有印却判了大印，115 格误判遮挡；真印页与误判页的
-    密度峰值 22–63 互相重叠，调门槛分不开）。史記各册真印只在首叶，书级配 `[2]`。小印不受影响。"""
+    密度峰值 22–63 互相重叠，调门槛分不开）。史記各册真印只在首叶，书级配 `[2]`。小印不受影响；**模板检出的大印框（`source="template"`，unified）也不受影响**
+    （2026-12-01：史記册末人核大印 02:202／09:164／12:126 不在名单，被这条清单整页删掉，bench 量成漏检；模板框自带页内证据，不该再被页清单限制）。"""
 
     unified: bool = True
     """统一检出（缺省开，2026-11-30 起，CV1；书层写 `unified: false` 可关，关着逐字节同旧版）：不分大印小印，旧路径（密度大印、殿本小印模板）照旧先跑，再用
@@ -119,7 +120,7 @@ class SealDetectParams(BaseModel):
     写本卷首污迹比版框正方形小一圈（汉书 3 页人核框：左缘少约 105px、右缘少约 60–75px、底边少约 100–165px），多出来的边会
     压到印外的正文字格。开着时，框内中等墨点（`ink_dots`）横纵坐标各取 1%–99% 分位作外框；汉书 hs06:2、hs02:2、hs01:38
     三页对人核框 IoU 0.97–0.98（正方形 0.80–0.83）。只改 `source="frame"` 的大印框，模板检出的框不动；点太少（< `FIT_MIN_DOTS`）
-    就保留正方形。**殿本约定就是版框正方形（Sheldon 10-22），开着殿本大印页的框会变（本机 8 页 frame 大印框对人核框 IoU 0.89–1.0 → 0.89–0.97，多数略降），殿本书层须写 `stain_fit: false`**。缺省开不进参数 dump，写法同 `unified`：没写键、写 false 的书指纹不变，显式写 true 的才进。"""
+    就保留正方形。**殿本约定就是版框正方形（Sheldon 10-22），开着殿本大印页的框会变（本机 8 页 frame 大印框对人核框 IoU 0.89–1.0 → 0.89–0.97，多数略降），殿本书层须写 `stain_fit: false`**。缺省开且进参数 dump（12-01 CV0 改口径）：没写键的书从 seal_detect 起判过期；升钉写旧值 false 的书（殿本）指纹与没写键的不同。"""
     big_seal: bool = False
     """**已退役**（原书级开关，并入 `unified`）：旧键 `big_seal: true` 当 `unified: true` 的别名（组配置 wenyuange@4 还钉着），
     与 `unified` 同写且矛盾报错；不进参数 dump。其余四个 `big_seal_*` 键读了不用。"""
@@ -152,9 +153,6 @@ class SealDetectParams(BaseModel):
                 # 显式写 true 的书（史記、汉书）进指纹。写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
                 if self.unified or (info.context or {}).get("hash"):
                     d.pop("unified", None)
-            if "stain_fit" not in self.model_fields_set or not self.stain_fit:
-                if self.stain_fit or (info.context or {}).get("hash"):
-                    d.pop("stain_fit", None)
             # `big_seal*` 五个键已退役（并入 `unified`）：读了不用，组配置 wenyuange@4 还写着，不能让它报错；不进参数 dump
             for k in ("big_seal", "big_seal_min_score", "big_seal_min_cover", "big_seal_width", "big_seal_top"):
                 d.pop(k, None)
@@ -480,5 +478,5 @@ class SealDetectStep(Step):
         else:
             seals = detect_seals(gray, p, ctx.product("borders", page))
             if p.stain_pages is not None and page not in p.stain_pages:
-                seals = [x for x in seals if x.kind != "stain"]
+                seals = [x for x in seals if x.kind != "stain" or x.source == "template"]   # 模板检出的大印框自带页内证据，不受页清单限制
         return {"seals": PageSeals(page=page, width=W, height=H, seals=seals)}

@@ -280,3 +280,26 @@ def test_ab_params_runs_b_arm_only(tmp_path, monkeypatch):
     ctx2 = B.BenchCtx(book="w1", vols=[], work=tmp_path, res=res, args={"set": "small"})
     D.run(ctx2)
     assert "--b-only" not in calls[1] and "--params" not in calls[1]
+
+
+def test_score_covered_cells_go_to_own_tier(tmp_path):
+    """被裁定覆盖档：覆盖格的放错字不进主分（wrong_admit 只数没覆盖的），行里带 covered；缺快照的工作区记 unknown 且不剔。"""
+    from open_guji_cv.feedback.rulings import RulingStore
+    from open_guji_cv.eval.decide_bench import ruling_cover as RC
+    ip, root = _make_run(tmp_path, n_gold=3, n_cells=3)
+    # 把金标 1 号格改成「放错字」：产物字≠金标字
+    pj = root / "char_decide" / "p0001.json"
+    d = json.loads(pj.read_text(encoding="utf-8"))
+    d["char_decide"]["columns"][0]["chars"][0]["char"] = "错"
+    pj.write_text(json.dumps(d), encoding="utf-8")
+    fb = tmp_path / "fb"
+    RulingStore(fb).put("O", "ctx-m1", "L", "R", char="字", conf="high", why="", model="m", cell="v1:1:1:1")
+    snap = tmp_path / "snap.json"
+    snap.write_text(json.dumps(RC.snapshot(fb)), encoding="utf-8")
+    r = _score(ip, root, "--cover", f"w={snap}", "--out", str(tmp_path / "o.jsonl"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "wrong_admit = 0  ✓" in r.stdout and "model 1" in r.stdout
+    rows = [json.loads(l) for l in (tmp_path / "o.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [x["covered"] for x in rows] == ["model", None, None]
+    r2 = _score(ip, root, "--cover", f"zz={snap}")                      # 快照不是这个工作区的：unknown，放错字照算
+    assert "wrong_admit = 1" in r2.stdout

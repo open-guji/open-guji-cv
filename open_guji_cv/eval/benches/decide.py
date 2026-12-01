@@ -466,18 +466,24 @@ def _l2_section(ctx: BenchCtx) -> dict:
 def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if ctx.args.get("set") == ROUGH:
         return _score_rough(ctx, pred)
-    rows = [json.loads(l) for l in pred.read_text(encoding="utf-8").splitlines() if l.strip()]
+    all_rows = [json.loads(l) for l in pred.read_text(encoding="utf-8").splitlines() if l.strip()]
+    from ..decide_bench.ruling_cover import split_rows
+    rows, cover = split_rows(all_rows)         # 主分只算没被裁定覆盖的格；覆盖档单报（CV0 12-01）
     c = collections.Counter(r["outcome"] for r in rows)
     n = len(rows) or 1
     adm = c["放对"] + c["放成异体"] + c["放错字"]
     rv = c["拦住·首选对"] + c["拦住·首选错"]
-    m = {"wrong_admit": c["放错字"], "variant_admit": c["放成异体"], "admit_rate": round(adm / n, 4),
+    m = {"human_leak": None if (all_rows and "leak" not in all_rows[0]) else sum(1 for r in all_rows if r.get("leak")),     # 金标格上被评产物走人裁来源的格数（评测应 0；CV0 的可信门读它；按人判来源计，不分档）
+         "human_leak_cells": [{"id": r["id"], "why": r["leak"]} for r in all_rows if r.get("leak")][:50],
+         "by_covered": cover,
+         "wrong_admit": c["放错字"], "variant_admit": c["放成异体"], "admit_rate": round(adm / n, 4),
          "review_top1_ok": round(c["拦住·首选对"] / rv, 4) if rv else None, "missing": c["缺格"],
          "missing_rate": round(c["缺格"] / n, 4),
          "outcomes": dict(c), **_sections(rows), **group_check_metrics(pred.parent / "group-check.json"), **_d4_section(ctx), **_l2_section(ctx)}
     items = [{"id": r["id"], "ok": r["outcome"] in OK, "outcome": r["outcome"], "algo": r.get("algo"),
               "truth": r.get("truth"), "rule": r.get("rule"), "errloc": r.get("errloc"),
-              **({"cmp_skip": True} if r["outcome"] == "缺格" else {})} for r in rows]
+              **({"covered": r["covered"]} if r.get("covered") in ("human", "model") else {}),
+              **({"cmp_skip": True} if (r["outcome"] == "缺格" or r.get("covered") in ("human", "model")) else {})} for r in all_rows]
     ds = (ctx.res or {}).get("dataset")
     cs = cell_state_metrics(ctx.work, Path(ds) / "decide-bench" / "cell-state" / dws(ctx.book) / "items.jsonl") if ds else None
     if cs:

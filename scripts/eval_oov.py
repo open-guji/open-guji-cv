@@ -68,6 +68,11 @@ def main() -> int:
              (bench / a.items).read_text(encoding="utf-8").splitlines() if l.strip()]
     if a.no_flagged:
         items = [it for it in items if not it.get("selfcheck_flag")]
+    # 疑与模型训练例是同一个物理字的格（dataset 打标 `train_overlap`，如殿本甲层 57 格对 r5；CV0 2026-12-01）：不计分，剔掉数单报
+    n_overlap = sum(1 for it in items if it.get("train_overlap"))
+    items = [it for it in items if not it.get("train_overlap")]
+    if n_overlap:
+        print(f"剔训练重叠 {n_overlap} 格（train_overlap，不计分）")
     imgs, G, kept = [], [], []
     for it in items:
         im = cv2.imread(str(bench / it["png"]), cv2.IMREAD_GRAYSCALE)
@@ -157,7 +162,7 @@ def main() -> int:
     if a.json:
         Path(a.json).write_text(json.dumps(
             {"charset": a.charset, "ckpt": a.ckpt or str(DEFAULT_CKPT),
-             "n": n, "n_chars": len(set(G)), "result": res,
+             "n": n, "n_chars": len(set(G)), "n_train_overlap": n_overlap, "result": res,
              "real_proto": a.real_proto, "real_proto_store": a.real_proto_store,
              "real_proto_loo": len(real_exclude_ids)},
             ensure_ascii=False, indent=2), encoding="utf-8")
