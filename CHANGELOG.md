@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（改口径，缺省值进指纹；**指纹变更**：没写键的书 border_detect（outer_scale）／seal_detect（stain_fit）起判过期，出过 v0.1 的册只标过期不重跑；CV0 12-01 定，与 #2408 同版）：`border_detect.outer_scale`（#2305）、`seal_detect.stain_fit` 缺省开不再藏出指纹——缺省 true 进参数 dump，写 false 的书（升钉写旧值：殿本 `stain_fit: false`、脈經 `outer_scale: false`）指纹与没写键的不同；去掉两条对应 code_equiv 登记。发版说明写：outer_scale、stain_fit 缺省开，各书升钉写旧值 false。新测：没写键 hash 与写 false 不同，写 false 的 dump 保留、重建不落回缺省开。
 - PATCH（只改评测报表，不动 Step、不改计数；ZM 12-01 要的）：`read-3a-e2e`（`scripts/eval_match_bench.py`）headline 多 `novel_false_same_variant_n`／`_pairs`、`same_err_variant`——误放／错格里认成的字与金标是有据同形异码（渺／𣺌 一类，口径同 read-3a-openset 的 `_is_variant`）的单列，bench 指标多「novel 误放·同形异码」「same 错格·同形异码」；主指标与护栏不变。
 
 - 说明（只改文档；CV0 12-01）：`seed_admit.vis_ruling_stable_ctx`（#2375，已随 v0.10.11 发出，缺省关）**暂不准按书开**——CV4 史記 03 开开关整册回放的翻转清单、ctx_old_char 格数、ctx_hit=old 占比、「原来命中现在没命中」格数还没出，开了旧人裁缓存会读不中；清单出来再解禁。
