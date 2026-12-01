@@ -340,6 +340,15 @@ class ColumnDecision(BaseModel):
     error: str | None = None
     #: 本列各字位的裁决。
     chars: list[DecisionRec] = Field(default_factory=list)
+    #: 备选列的号（同 `ColumnMatch.alt_id`：a2 起才有，主切法的列与第一份备选为 None，**不落盘**）。
+    alt_id: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_none_alt_id(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("alt_id") is None:
+            d.pop("alt_id", None)
+        return d
 
 
 class PageDecision(BaseModel):

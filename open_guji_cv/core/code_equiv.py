@@ -4255,6 +4255,19 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence='glyph_match.open_set 库外反证（缺省 None，不进参数 dump；run_page 多一处 open_set 为 None 即跳过的分支，MatchRec.open_set 为 None 不落盘）：'
                    '史記 20 八页（6,16,26,36,46,56,66,76；包 cv0.7.112-c11-g30-m2-k27-g30-a2）glyph_match 与 origin/dev 9e413c2c（含 #2376）产物逐字节相同；'
                    'scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q2）'),
+    # cell_shrink 给 alt_k 的每份备选出字块、4b 备选列带 alt_id（CV2 12-01，接 CV3 #2376）：alt_k 关着或只有一份备选时逐字节不变。
+    Equiv(module='open_guji_cv.steps.cell_shrink',
+          new='1cd6bf75c3ef519aada6fd2bd02086f6ff7bd25d8e394896e50b1e53bde66c97',
+          old='9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f',
+          evidence='cell_shrink 放开 a2 起的备选字块（按 alt_id 分键；a1 与主切法的键、产物不变）：在史記 42 册 cut-lattice 26 页'
+                   '（--pages 2,3,14,27,34,38,43,46,54,64,66,69,70,81,82,94,96,98,99,102,106,114,116,117,120,135；书仓真实配置，含 alt_cut 出的 a1 备选列）'
+                   '与脉经 1 册 25 页（--pages 9,11,13,14,16,18,28,29,30,31,32,37,38,39,40,44,45,47,51,52,55,57,58,64,65；含雙行小注、备选表出的 a1 备选列）上'
+                   '与 origin/dev 7083830 产物逐字节相同（CV2 2026-12-01）'),
+    Equiv(module='open_guji_cv.steps.context_decide',
+          new='c0461d1a37c5880aa60b7170d8b715c4edc00fefb08caffd29c8bf9d3e94f8b7',
+          old='442732ff599c28b52a7dca9064ce776441c2f9b4dadf867d9863d380e6a43a1a',
+          evidence='context_decide 备选列裁决带 alt_id（a2 起才有，没有不落盘）：在脉经 1 册 8 页（--pages 9,11,13,14,16,18,28,29；'
+                   'context_decide.alt_columns 开着，备选列只有一份）上与 origin/dev 7083830 产物逐字节相同（CV2 2026-12-01）'),
     # column_geometry 加页级 period 记账 period_hold（缺省空＝关，不进 dump；CV2 Q8 线位敏感 12-01）
     Equiv(module='open_guji_cv.steps.column_geometry',
           new='15d1b3622a82d12fcf8239544f4424d75280766047e1b1b1275f69b635aa2f33',
