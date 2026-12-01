@@ -5,6 +5,17 @@
 
 ## [未发版]
 
+## [0.10.15] - 2026-12-01
+
+> 发版说明（CV0）：
+> - **缺省改变、进指纹**：`cut_gate.foreign_hold_nb` 缺省 0.3→0（#2391，字框外来墨只记旗、不拦格）。cut_gate 及下游从 cut_gate 起过期；出过 v0.1 的册只标过期、不重跑。要保持旧行为的书在书层写 `cut_gate.foreign_hold_nb: 0.3`：**史記、全唐文须写 0.3**（照旧拦）；殿本、汉书、朱楓林集、脉经按查准不过，新缺省 0 即可，不写旧值。
+> - **decide_gate 指纹变**（#2470，ZM-cmpqc- 批 88 条改判 ai）：各书 decide_gate 标过期，它没有下游；实际行为只影响殿本 01、02 册那 45 格的人裁通道（human_chars 不再当人裁）。出过 v0.1 的册只标过期、不重跑。
+> - **新开关（缺省关，关时逐字节不变）**：`row_segment.jiazhu_net`（#2308，写 `jiazhu_net_v3` 开）；`row_segment.grid_end_regrow`＋`cut_gate.end_ink_rows`（#2456，全唐文 031 起新册建议写 60）。全唐文 061–248 钉本版后在册层／书层显式打开二者，从 row_segment 起局部补跑。
+> - **评测口径变化**：decide／decide-gate／decide-groups 的 `score_rev`=3（#2449 主分只算未覆盖格、#2459、#2461 跳过来源不明老裁定），基线按新口径重标一次，不能与旧数直比。lib_selfcheck 新增真库自检命令与已裁集（#2370 #2463 #2465 #2468 #2469），缺权重／模板／库空时报错不出清单。
+> - 纯重构，产物逐字节不变：#2464（row_segment／cell_shrink 序列化表驱动）、#2393（seed_admit 简繁片摘要，开关关时不进指纹）。
+> - 指纹变更：cut_gate 起过期（#2391 foreign_hold_nb 缺省改 0）；decide_gate 起过期（#2470 events.LEVEL_BATCH_OVERRIDES 加 ZM-cmpqc-）。
+> - 底库：引擎仓底库文件与 b36 一致，不用出新底库。
+
 - PATCH（缺省关，关时产物逐字节不变，code_equiv 已登；CV2 Q3，#2308）：新书级开关 `row_segment.jiazhu_net`（缺省空＝关；写 `jiazhu_net_v3` 开）：小 CNN 格类型分类器（`impl/keben/jiazhu_net`，权重 `models/jiazhu_net_v3`，已入 R2／模型登记）给雙行小注段判据当第二意见（补漏判 PAIR、否决误判、孤格半格要有最少墨）。cut-2d 开关前后对比：脉经 1+2 册好转 13、变坏 0（22:2 为已修金标）；全唐文 12 册 好转 11、变坏 0；汉书 2 册 0/0；史記 42 册 0/0。
 - PATCH（12-01，GM2，用户 12-01 定「降为 AI（按 T1 做法）」）：`events.LEVEL_BATCH_OVERRIDES` 加 `ZM-cmpqc-`（殿本 01／02 册 ZM 会话对校质检写的 88 条，actor=user 没写 level 被推成 human，5 格盖掉了用户更早人裁）改判 ai；与 manager `feedback/levels.py`、中心库 `events.level`（guji-workspace-data `d1/migrations/2026-12-01-events-level-zm-cmpqc.sql`）同表。影响范围：殿本 01、02 册这 45 格的人裁通道（human_chars 不再当人裁）。
 - PATCH（只动评测框架，产物与指纹不变；GM2，CV0 12-01 同意）：`BenchSpec.score_rev`（计分口径版本，缺省 1）写进 bench 结果 `env.score_rev`；改计分口径的 PR 要把它 +1，manager 自动升基线见与基线不同就发卡给用户、不自动升。decide／decide-gate／decide-groups 写 3（#2449 主分口径、#2461 skip_human 判据，CV0 定 v0.10.15 这三条按新口径重新 promote）。
