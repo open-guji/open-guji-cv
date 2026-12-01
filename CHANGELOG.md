@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（只改文档）：开关登记表 `glyph_match.open_set` 行加开启前提——先查库里有无避讳缺笔形（史記 20 整册影子 9 格误降的来由），史記不开，殿本、全唐文可开（CV0 12-01）。
+
 - PATCH（只加评测指标与护栏，不动任何 Step，各步指纹 0 变；CV2 12-01 Q9）`cut-2d` 加 `lost_cols`（整列跟丢列数：一列里劈字或错切格占一半以上，或劈字 ≥10）与 `lost_list`，护栏 max＝当前基线（缺省 0，全唐文 4），口径见 doc/bench登记表.md。
 - PATCH（只改评测，不动 Step；CV3，CV0 12-01 定）：`read-3b-near` 的刻例库方法（`book_knn:*`、`near_knn:_guard`）只当护栏——库是本书已放行格建的、没扣 test 册、不记来源，判对率是结构性泄漏口径。`scripts/eval_near.py` 给这类方法报 `guard_only: true` 与 `test_in_lib`（字块图原样在库里的格数，下限）；`read-3b-near` 的 `准确率`／`判对`／`判出` 不再算它们，`组内误判` 照数，另报 `只当护栏的方法`。按册留出建库另立项。
 - PATCH（只改评测框架，不动 Step；CV0 12-01）：可信门加第四条——bench 报 `metrics.human_leak`（被评产物走了人裁来源又在金标里的格数）> 0 判 failed，拿人裁评人裁精度虚高（CV4 定字评测核查：seed_admit vis_ruling 读人判裁定）。没报这个指标的 bench 不受影响。
