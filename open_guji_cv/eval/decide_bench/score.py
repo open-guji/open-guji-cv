@@ -115,6 +115,9 @@ def ck(cid):
 
 
 algo = {}
+#: 人裁泄漏（CV4 2026-12-01，CV0 定口径）：被评产物里这一格走了人裁来源——放行通道／provenance 是 human，或 evidence.vis_ruling.level＝human
+#: （看图判通道读到人判裁定；需 seed_admit `vis_ruling_mark_human` 开着才有这个标记）。评测应当 0；金标格才算（行里记 leak，指标 human_leak 在 bench 里数）。
+LEAK = {}
 for spec in a.run:
     vol, root = spec.split("=", 1)
     fs = glob.glob(str(Path(root) / "char_decide" / "p*.json")) or glob.glob(str(Path(root) / "seed_admit" / "p*.json"))   # 11-28 起收尾叫 char_decide，旧册还是 seed_admit
@@ -131,6 +134,10 @@ for spec in a.run:
                 rule = f"admit:{x.get('channel')}" if adm else \
                     "review:" + str(((ev.get("demoted_from") or {}).get("by")) or ((x.get("doubts") or ["?"])[0]))
                 algo[(vnum(vol), ck(_remap.get(x["id"], x["id"])))] = (x.get("char"), adm, rule)
+                _lk = ("channel=human" if x.get("channel") == "human" else "provenance=human" if x.get("provenance") == "human"
+                       else "vis_ruling=human" if (ev.get("vis_ruling") or {}).get("level") == "human" else None)
+                if _lk:
+                    LEAK[(vnum(vol), ck(_remap.get(x["id"], x["id"])))] = _lk
 vols = {vnum(s.split("=", 1)[0]) for s in a.run}
 roots = {vnum(k): r for k, r in (s.split("=", 1) for s in a.run)}
 _cells = {}
@@ -186,6 +193,7 @@ for l in open(a.items):
         else:
             oc = "拦住·首选对" if ch and same(ch, truth) else "拦住·首选错"
     rows.append({"id": it["id"], "book": bk, "truth": truth, "algo": ch, "rule": rule, "outcome": oc,
+                 "leak": LEAK.get((vk, ck(key))) if key else None,
                  "stratum": it.get("stratum"), "_vk": vk, "_key": key})
     M[bk][oc] += 1
 
@@ -195,6 +203,10 @@ for bk, c in M.items():
     n = sum(c.values()); adm = c["放对"] + c["放成异体"] + c["放错字"]; rv = c["拦住·首选对"] + c["拦住·首选错"]
     print(f"{bk}\t" + "\t".join(str(c[k]) for k in cols) + f"\t{adm / n:.4f}\t{(c['拦住·首选对'] / rv if rv else 0):.3f}")
 bad = [r for r in rows if r["outcome"] == "放错字"]
+_leak = [r for r in rows if r.get("leak")]
+print(f"human_leak = {len(_leak)}" + ("  ✗ 被评产物吃了人裁（金标格上），分数虚高" if _leak else "  ✓"))
+for r in _leak[:20]:
+    print("  人裁泄漏", r["id"], r["leak"], r["truth"], "→", r["algo"])
 _miss = sum(1 for r in rows if r["outcome"] == "缺格")
 _miss_rate = _miss / len(rows) if rows else 1.0
 MISS_FAIL = _miss_rate > a.max_missing

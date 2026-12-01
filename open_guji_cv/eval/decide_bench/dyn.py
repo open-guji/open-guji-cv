@@ -51,7 +51,7 @@ for b in books:
     pj = json.load(open(snap / vol / ".pack.json"))
     packs[f"{b['ws']}/{vol}"] = {"label": pj.get("label"), "digest": pj.get("digest")}
     cfg = {"name": f"{a.name}-{vol}", "books": [vol], "snapshot": str(snap), "from": "align_ref", "to": "seed_admit",
-           "pages": "all", "book_params": "keep", "match": "exact", "eval": {"use_human_verdicts": False},
+           "pages": "all", "book_params": "keep", "match": "exact", "eval": eval_block({"use_human_verdicts": False}),
            "variants": {"B": {"params": {}}}}
     y = work / f"{a.name}-{vol}.yaml"
     y.write_text(yaml.safe_dump(cfg, allow_unicode=True))

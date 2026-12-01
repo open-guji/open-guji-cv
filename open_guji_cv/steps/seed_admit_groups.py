@@ -264,7 +264,7 @@ def _l3_online(p) -> dict:
     from ..groups.prompt_template import book_prompt_vars, load_rendered_prompt
     gs = _l3_groups(p)
     root = data_root() or REPO_ROOT
-    key = (gs, str(root))
+    key = (gs, str(root)) + (("skip_human",) if _VIS_SKIP_HUMAN[0] else ())
     if key not in _L3_ONLINE:
         bv = book_prompt_vars()
         d = {}
@@ -276,7 +276,7 @@ def _l3_online(p) -> dict:
             d[g] = {"system": body, "ver": meta.get("ver", "")}
         if d:                  # 问过的窗口存成裁定事件（feedback/rulings，同人裁事件库），下次先查它
             from ..feedback.rulings import RulingCache, RulingStore
-            rc = RulingCache(RulingStore())
+            rc = _vis_cache() if _VIS_SKIP_HUMAN[0] else RulingCache(RulingStore())    # 评测口径：与看图判共用不读人判的那一份
             for o in d.values():
                 o["rulings"] = rc
         _L3_ONLINE[key] = d
@@ -284,13 +284,21 @@ def _l3_online(p) -> dict:
 
 
 _VIS_CACHE: list = []
+_VIS_SKIP_HUMAN: list = [False]
+
+
+def set_vis_skip_human(on: bool) -> None:
+    """按本册参数 `vis_ruling_skip_human` 定裁定库读不读人判裁定（seed_admit 每页开头调；值变了才重建缓存，缺省 False＝与原来同）。"""
+    if bool(on) != _VIS_SKIP_HUMAN[0]:
+        _VIS_SKIP_HUMAN[0] = bool(on)
+        _VIS_CACHE.clear()
 
 
 def _vis_cache():
     """字块图像＋文意 L4 的缓存：同文意 L3，落裁定库（按组、字块哈希、前后文）。"""
     if not _VIS_CACHE:
         from ..feedback.rulings import RulingCache, RulingStore
-        _VIS_CACHE.append(RulingCache(RulingStore()))
+        _VIS_CACHE.append(RulingCache(RulingStore(skip_human=True) if _VIS_SKIP_HUMAN[0] else RulingStore()))
     return _VIS_CACHE[0]
 
 
@@ -524,6 +532,8 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
         vr.update({k: v[k] for k in ("via", "ref_lead", "ruling_key", "ruling_ver") if v.get(k)})
         if ctx_hit:
             vr.update(ctx_hit)                       # 窗口键命中的是新口径还是旧口径
+        if getattr(p, "vis_ruling_mark_human", False) and v.get("level") == "human":
+            vr["level"] = "human"                    # 审计口径：命中的是人判裁定（评测 human_leak 数它）；缺省关＝不写
         if v.get("ruling_key") == "u":
             vr.update({"u": v.get("u"), "win_sides": v.get("win_sides")})   # 按 u 命中：u 与前后 2 字哪侧相同
         elif v.get("ruling_key") == "anchor":

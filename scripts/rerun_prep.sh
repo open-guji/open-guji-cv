@@ -186,7 +186,10 @@ if [ $OVMODE = env ]; then echo "OVERRIDE=${GUJI_BOOK_OVERRIDE:-}"; fi
 GP=$(eff glyph_pin)
 if [ -n "$GP" ]; then
   t 建字形库g$GP $G glyph-db pin-build -w "$WS" --pin "$GP"
-  python3 - "$WS/output/glyph-g$GP.db" <<'PY'
+  # 实验分支上钉版库建在该分支的数据目录（cv core/workspace._branch_local），不在 $WS/output（12-01 GUJI-780 #20235：只读打开不存在的库报 unable to open database file）
+  GDB="$WS/output/glyph-g$GP.db"
+  [ "${GUJI_DATA_BRANCH:-main}" != main ] && [ -n "$WSID" ] && GDB="$DDIR/$WSID/output/glyph-g$GP.db"
+  python3 - "$GDB" <<'PY'
 import sqlite3, sys
 c = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
 n = {t: c.execute(f"select count(*) from {t}").fetchone()[0] for t in ("instances", "exemplars", "glyphs")}

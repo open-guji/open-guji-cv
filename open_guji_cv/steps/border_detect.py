@@ -517,10 +517,15 @@ class BorderDetectParams(BaseModel):
     支撑才收；磨没的线不动。不看页级 w80 门槛、也不看书级 `vline_polyline`。79 页版面金标上偏 >5px 的线 88→19。
     换了线的直线页整页转三段格式。逐行追不到细墨的淡线再看灰度暗度分段找（淡线兜底，11-25）。
     2026-11-25 起缺省开（用户定），进参数 dump；不要就在册配置写 false。"""
+    head_raise_pretrack: bool = True
+    """抬头框探测用逐线追墨（`vline_track`）**之前**的竖线（`impl/keben/border.detect_borders(head_raise_pretrack=True)`，2026-12-01，CV1）：
+    追墨后的竖线外推到上版框上方会偏几 px，抬头列的墙线判据对窗口位置很敏感，殿本 03:98 第 7 列（「世祖章皇…」）因此丢抬头、
+    首格「世」落在列图外。只在 `vline_track` 开时有意义；其余（外框、下游竖线）仍用追墨后的线。缺省开且进参数 dump（12-01 CV0 口径）：没写键的书从 border_detect 起判过期；书层写 false 关＝旧行为，写 false 的指纹与没写键的不同。"""
+
 
     @model_serializer(mode="wrap")
     def _drop_off_merge(self, handler, info):
-        """缺省关时不进 dump：没开的书 `params_hash` 与加这个字段之前逐位相同。"""
+        """缺省关的开关关着时不进 dump：没开的书 `params_hash` 与加这个字段之前逐位相同。"""
         d = handler(self)
         if isinstance(d, dict) and not self.column_grid_pages:
             d.pop("column_grid_pages", None)
@@ -664,6 +669,7 @@ class BorderDetectStep(Step):
                                   **({"head_raise_notch": True} if p.head_raise_notch else {}),
                                   **({"head_raise_fit": True} if p.head_raise_fit else {}),
                                   **({"outer_scale": True} if p.outer_scale else {}),
+                                  **({"head_raise_pretrack": True} if p.head_raise_pretrack and p.vline_track else {}),
                                   **hint_kw, **lattice_kw, **bend_kw)
 
         res = _detect(cols)
