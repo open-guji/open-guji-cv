@@ -39,7 +39,7 @@ def test_hook_tail_goes_back_to_upper():
 
 
 def test_seam_into_upper_glyph_is_pulled_back():
-    """折线钻进上字字内空隙（上字底下两点整块在直线上面）：拉回到两点下面。"""
+    """折线局部钻进上字字内空隙（上字的脚整块在直线上面）：拉回到脚下面。"""
     ink = np.zeros((260, 100), bool)
     ink[20:60, 10:90] = True                   # 上字身
     ink[63:92, 20:35] = True                   # 上字的两只脚（与字身不连）
@@ -47,12 +47,12 @@ def test_seam_into_upper_glyph_is_pulled_back():
     ink[96:104, 40:55] = True                  # 直线 y100 上的一点墨（让直线有墨）
     ink[110:190, 10:90] = True                 # 下字
     seam = np.full(100, 100)
-    seam[15:80] = 61                           # 钻到两只脚上面
+    seam[15:45] = 61                           # 局部钻到左脚上面
     cands, ch, by = rb._blob_settle([_c("straight"), _c("seam_wide", seam.tolist())], 1, "rule", ink, _cc(ink),
                                     100.0, P, 0.35, UP, DN)
     assert by == "blob"
     ys = np.asarray(cands[ch].y)
-    assert np.all(ys[20:35] >= 92) and np.all(ys[60:75] >= 92)
+    assert np.all(ys[20:35] >= 92)
     assert np.all(ys <= 110)
 
 
@@ -87,3 +87,23 @@ def test_small_part_nearer_other_side_follows_current():
     cands, ch, by = rb._blob_settle([_c("straight"), _c("seam_narrow", seam.tolist())], 1, "rule", ink, _cc(ink),
                                     100.0, P, 0.35, UP, DN)
     assert by == "rule" and ch == 1
+
+
+def test_wide_minor_and_moved_line_untouched():
+    """少的那截很宽（粘上来的邻字横画）不归；现选整体挪到脚下面（直线偏高）时不把脚拉给下字。"""
+    ink = np.zeros((260, 100), bool)
+    ink[20:98, 45:55] = True                   # 上字竖
+    ink[98:108, 10:90] = True                  # 粘在竖脚上的下字横画（宽 80）
+    ink[120:190, 10:90] = True
+    cands, ch, by = rb._blob_settle([_c("straight")], 0, "rule", ink, _cc(ink), 100.0, P, 0.35, UP, DN)
+    assert (len(cands), by) == (1, "rule")
+    ink2 = np.zeros((260, 100), bool)
+    ink2[20:80, 10:90] = True                  # 上字身
+    ink2[84:118, 15:30] = True                 # 上字的脚（与字身不连），直线 y90 压在脚上面
+    ink2[84:118, 70:85] = True
+    ink2[88:92, 45:50] = True
+    ink2[130:200, 10:90] = True                # 下字
+    seam = np.full(100, 120)                   # 现选整条在脚下面
+    cands, ch, by = rb._blob_settle([_c("straight"), _c("unet_seam", seam.tolist())], 1, "unet", ink2, _cc(ink2),
+                                    90.0, P, 0.35, UP, DN)
+    assert by == "unet" and ch == 1

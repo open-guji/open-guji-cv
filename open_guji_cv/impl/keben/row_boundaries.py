@@ -2022,11 +2022,11 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
       ≤`GLYPH_LINE_MAJ`）；仍拿不准、被劈块高过 `GLYPH_LINE_TALL` 格（两字粘成一块）、某列上下墨重叠，都不动。
     - `cut_blob_settle`（格高倍数，0＝关；2026-11-30 CV2，字框微小带入上下邻字）：切点修整串的最后一道（`cut_glyph_line` 之后；人裁不动）。
       直线格线定字的归属，折线只负责把被线劈开的小截整块还给本字，不许把整块墨搬到另一格（`_blob_settle`）：以直线为准，
-      被直线劈开、少的那截又小又浅（面积 ≤`SETTLE_MINOR`、上下跨 ≤`SETTLE_SHALLOW` 格高）的连通块整块归多的那边；整块在直线
-      一侧的块留在那侧（小部件离另一侧的墨明显更近时不管，照现选）；现选切线与这些归属不符的列，逐列挪到「上格墨之下、
-      下格墨之上」离现选最近的 y（±这么多格高内），kind `blob_line`，`chosen_by="blob"`。治两类：折线按最少墨钻进上字字内
-      空隙、把上字的点／脚划给下字（史記 94:1 廣｜大）；切线穿过上字戈钩、捺尾的一小截（或下字顶上的点）。某列上下墨
-      重叠、两字粘成一块（块高 >`GLYPH_LINE_TALL` 格、两截都大）都不动。
+      被直线劈开、少的那截又小又浅又窄（面积 ≤`SETTLE_MINOR`、上下跨 ≤`SETTLE_SHALLOW`、左右宽 ≤`SETTLE_NARROW` 格高）的连通块
+      整块归多的那边；整块在直线一侧的块留在那侧（小部件要明显离本侧的墨近才定）；现选整体偏离直线时按现选中位行再定一遍、
+      两遍一致才算定。现选切线与这些归属不符的列，逐列挪到「上格墨之下、下格墨之上」离现选最近的 y（±这么多格高内），
+      kind `blob_line`，`chosen_by="blob"`。治切线穿过上字戈钩、捺尾、竖尾的一小截（或下字顶上伸进上格的一小截）、
+      折线局部钻进上字字内空隙。某列上下墨重叠、两字粘成一块（块高 >`GLYPH_LINE_TALL` 格、两截都大、少的那截很宽）都不动。
     - `jiazhu_cc_min`（px，缺省 `jiazhu_split.CC_MIN`；2026-11-18 A22 U3）：雙行小注段噪点否决门槛，书级 `row_segment.jiazhu_cc_min`。
     - `jiazhu_span_t`（缺省 `jiazhu_split.SPAN_T`；2026-11-19 MJ）：雙行小注单格判据的墨跨度/列距下限，书级 `row_segment.jiazhu_span_t`。
     - `jiazhu_edge_trim`（×格高，0＝关；2026-11-28 CV2，全唐文）：单格判据落空时，上下各去掉这么多格高再量一次——
@@ -3091,6 +3091,7 @@ def _glyph_line(cands, chosen: int, chosen_by: str, ink_bin: np.ndarray, cc, y_l
 
 SETTLE_MINOR = 0.35     # `cut_blob_settle`：被直线劈开的块，少的那截面积比不过这么多才整块归多的那边
 SETTLE_SHALLOW = 0.3    # 同上：少的那截上下跨不过这么多格高
+SETTLE_NARROW = 0.4    # 同上：少的那截左右宽不过这么多格高（钩尾、竖尾是窄的；宽的多半是粘上来的邻字横画，脉经 小｜腸）
 SETTLE_PART = 0.25      # 同上：整块在直线一侧、高不过这么多格高的是小部件（点、钩），按离哪边的墨近再核一次
 SETTLE_MOVED = ("period_up", "period_dn", "white_row")   # 现选是整条挪了位置的线：以它的中位行为准，不以原直线
 
@@ -3117,7 +3118,9 @@ def _blob_sides(lab: np.ndarray, stats: np.ndarray, base: np.ndarray, r0: int, r
             continue
         minor = (up if nu < nd else comp & ~up)
         rr = np.nonzero(minor.any(1))[0]
-        if min(nu, nd) <= SETTLE_MINOR * a and rr[-1] - rr[0] + 1 <= SETTLE_SHALLOW * period:
+        cc_ = np.nonzero(minor.any(0))[0]
+        if (min(nu, nd) <= SETTLE_MINOR * a and rr[-1] - rr[0] + 1 <= SETTLE_SHALLOW * period
+                and cc_[-1] - cc_[0] + 1 <= SETTLE_NARROW * period):
             out[i] = 1 if nu >= nd else 0
     return out
 
@@ -3162,6 +3165,12 @@ def _blob_settle(cands, chosen: int, chosen_by: str, ink_bin: np.ndarray, cc, y_
     r0 = int(max(0, min(lo, cur.min()) - 1))
     r1 = int(min(h, max(hi, cur.max()) + 2))
     side = _blob_sides(lab, stats, base, r0, r1, top, bot, period)
+    ym = int(round(float(np.median(cur))))
+    if side and abs(ym - yb) >= 2:
+        # 现选整体偏离直线（直线偏了、扩池改选挪过）：按现选的中位行再定一遍，两遍说法一致的块才算定了
+        #（脉经 實｜也：直线压在「貝」脚上面，现选绕到脚下面，不能再把脚拉给下字）
+        s2 = _blob_sides(lab, stats, np.full(w, ym, dtype=np.int64), r0, r1, top, bot, period)
+        side = {i: v for i, v in side.items() if s2.get(i) == v}
     if not side:
         return cands, chosen, chosen_by
     sub = lab[r0:r1]
