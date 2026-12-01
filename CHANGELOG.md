@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下加一行（档位写明）。
 
+- cut-bench 冻结（`eval/cut_bench.py freeze`）：逐列参照配页的册，把产物包里整册配页的结果钉进 bench（配上的页钉半叶、没配上的钉 null），册 yaml 的 `page_map: strict` 改 `loose`。只冻结一两页的册不再因整册配页检查报错（全唐文 039 册），冻结页用的先验与生产一致。只动评测代码。
+
 - PATCH（缺省开，CV0 11-30）：`cell_foreign.foreign_ink` 多出 `own_h`（扣掉外来墨后本字墨行跨度÷框高），`cells_foreign[].own_h` 落盘；cut_gate `foreign_hold_min_own_h`（缺省 0.45）——own_h 低于它的格不进高置信档（「一二三六」扁字撑框、顶笔粘连的误报，殿本 hold 里约 25%）。cut_gate 指纹变（随 #2283／#2288 同版）。
 ## [未发版]
 
