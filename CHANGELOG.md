@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（只改评测框架，不动 Step；CV0 12-01）：可信门加第四条——bench 报 `metrics.human_leak`（被评产物走了人裁来源又在金标里的格数）> 0 判 failed，拿人裁评人裁精度虚高（CV4 定字评测核查：seed_admit vis_ruling 读人判裁定）。没报这个指标的 bench 不受影响。
 ## [0.10.12] - 测试中
 
 > 发版说明（CV4 12-01，CV0／CV3 定）：**`glyph_match.open_set` 库外反证可按书开了**（#2409 第四步 `guard=open_set` 语义＋#2415 3a 侧 enforce，均已在本版）。**按书开需两项一起写**：`glyph_match.open_set: {enforce: true, lead: 0.03}` ＋ `context_decide.open_set_ref: true`；开的册 `glyph_match` 起过期（下游随之）；**史記不开**。缺省全关、没写的书产物逐字节不变。

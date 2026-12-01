@@ -9,6 +9,8 @@
 
 **冻结包与书层配置**（2026-12-01 CV0，`bench.frozen_config_drift`）：`needs` 含 `config` 的 bench 若给了 `res.frozen`，框架逐册逐步比冻结包索引的 `params_hash` 与现行书层配置的指纹，不符的记 `env.frozen_config_drift`＝{册: [步…]}。上游代码缺省变了同样会不符（那正是冻结包要隔开的），所以只记不判；护栏总表见到它归「书层换钉·需重冻」，由切字线按现行书层重切重冻。
 
+**人裁泄漏**（2026-12-01 CV0）：用人裁当金标的 bench，若被评产物里的格也走了人裁来源（admit:human、vis_ruling 读到人判裁定等），请在 metrics 报 `human_leak`＝这类格数；>0 可信门判 failed。要么关人裁从上游重跑，要么打分时剔掉这些格（剔掉数另报，不计 human_leak）。
+
 **可信门**（2026-11-30 CV0，`eval/bench.py` `trust_check`，所有 bench 统一）：有结论的结果（ok／regressed）再过三条，任一不过改判 **failed**（护栏按不过算），原因写进 `reason`、明细写进 `result.json` 的 `trust`：① 主指标没出数（登记表写了 `primary_none_ok` 理由的除外，如 cut-gate、decide-gate 在金标没有坏样本时检出率无定义）；② 0 个样本且主指标没数；③ 缺样本率超过 `max_missing`（缺省 5%；取 `metrics.missing_rate`，没有就按 `missing / n`）。缺页一律不崩：切字 `cut_bench.score_dir` 遇缺 `row_segment` 产物的页，该页金标列照样进分母、记错、记 `missing`。起因：v0.10.9 护栏汉书 cut-2e-frame 246 格全缺、iou90 0.0 仍判 ok，cut-2d 缺 p0006 直接崩。各 bench 报缺样本请用 `missing`（整数，与 n 同口径）或 `missing_rate`。
 
 **按书真实配置跑**（2026-11-30 CV0 定，所有 bench）：bench 用到的 Step 参数一律取这册书生产里实际生效的那份——经 `guji-cv pipeline` 跑的自然如此；直接调内部函数或包 `scripts/eval_*.py` 的，用 `ctx.real_params(<Step>, <册>)` 取（同生产 `resolve_params`：Step 默认＜套书缺省＜册配置＜`--params`），再传给脚本，**不许在脚本里写死缺省值**。要量非生产组合（A/B）走 `--params`，结果里如实记参数。起因：v0.10.9 `read-3a-e2e` 写死 knn_k=10、per_char=0（生产 15／3），殿本 novel 误放误报变坏。
