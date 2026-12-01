@@ -9,6 +9,24 @@
 
 > 发版说明（CV0）：
 > - **指纹变更**：`border_detect.outer_scale`、`seal_detect.stain_fit` 缺省开，且缺省值进指纹（#2305、#2422）——没写键的书 border_detect／seal_detect 起判过期；出过 v0.1 的册只标过期、不重跑。各书升钉写旧值：殿本 `stain_fit: false`、脉经 `outer_scale: false`（其余按各书线 A/B 结论）。`border_detect.head_raise_pretrack`（#2408）**不在本版**，仍等六书 A/B；它上线时 border_detect 会再过期一次。
+> 
+> **缺省开项与旧值总表（各书升钉照抄；写 `false`／旧值，不要写 null＝删键）**
+> 
+> | 开关 | 起始版 | 旧缺省（书层要保旧行为就写这个） | 本版是否新增 | 备注 |
+> |---|---|---|---|---|
+> | `border_detect.outer_scale`（#2305/#2422） | 0.10.12 | `false` | **是** | 缺省值进指纹：没写键的书 border_detect 起过期；脉经需写 `false`（两张空白页多判双框） |
+> | `seal_detect.stain_fit`（#2284/#2422） | 0.10.12 | `false` | **是**（进指纹口径） | 没写键的书 seal_detect 起过期；殿本约定版框正方形，须写 `false` |
+> | `row_segment` 折线贴块 `cut_blob_settle`（0.35，并进 `cut_repair`） | 0.10.11 | `0`（或 `cut_repair: false`） | 否 | 从 row_segment 起过期 |
+> | `cut_gate.cut_inward_gap_blob` | 0.10.11 | `false`＝#2328 旧判据 | 否 | 缺省 true 不进 dump；cut_gate 过期 |
+> | `cut_gate.cut_inward_gap_exempt` | 0.10.10 | `false` | 否 | 空谷豁免，缺省 true 不进 dump |
+> | `context_rank.ref_guard` | 0.10.10 | `false` | 否 | 已启用 context_rank 的册从 context_rank 起过期 |
+> | `cell_shrink.ink_blob_empty`（#2287） | 0.10.10 | `false` | 否 | 夹注段尾丢字回归已在 0.10.11 修 |
+> | `ink_trim`（#2287） | 0.10.10 | 全唐文写 `false` | 否 | 其余书按 A/B 无差 |
+> | `end_dash_row`（#2287） | 0.10.10 | 朱楓林集写 `false` | 否 | |
+> | `jiazhu_pair_check`（#2287） | 0.10.10 | 史記写 `false` | 否 | |
+> | `glyph_match.near_shape`（#2285） | 0.10.9 | `false` | 否 | 殿本（除册 02）、史記、全唐文必写；kNN／共识六键旧值：`knn_k` 10、`knn_per_char` 0、`knn_per_char_top` 0、`consensus_cov` 0.99、`consensus_margin` 0.03、`consensus_min_confirmed` 3（脉经、朱楓林集、漢書、北行、幼學要保旧行为就写）；殿本六键已在 `book_defaults` |
+> 
+> 出过 v0.1 的册只标过期、不重跑。写旧值指纹不变（算指纹时去键）。
 > - **open_set 按书开、缺省关**（#2409、#2415）：缺省不变、各书参数 dump 不变；全唐文新册、殿本要开 enforce 须先把书钉到本版。
 > - 新开关均缺省关：`glyph_match.guard_pairs`（#2423，缺省空）、group_disc 借库档（#2427/#2428）、align_ref 变体图指纹 `variant_graph_fingerprint`（#2421，0 步过期）。文渊阁组 wenyuange v7 依赖 #2419、#2423，史記、汉书改指 v7 前先知会书主。
 > - 人判裁定写成 level=human（#2412，manager 侧 ≥ v0.7.64 配套）；#2402 配 manager #1497。
