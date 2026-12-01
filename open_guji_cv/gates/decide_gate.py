@@ -107,24 +107,27 @@ def _col_of(rid: str) -> int | None:
         return None
 
 
-def _ref_maps(align, alt_cols) -> tuple[dict[str, str], dict[str, str]]:
+def _ref_maps(align, alt_cols, alt_ids=None) -> tuple[dict[str, str], dict[str, str]]:
     """参校本字：({格 id: 8-gram 对位字}, {格 id: 坐标对位字（空格不收）})。改用备选切法的列按备选那份读。"""
     if align is None:
         return {}, {}
-    if alt_cols and align.alt_draft is not None and not align.alt_cols:
-        from ..products.alt_view import merge_alt
-        align = align.model_copy(deep=True)
-        merge_alt(align, align.alt_draft, alt_cols)
+    if alt_cols and (align.alt_draft is not None or alt_ids) and not align.alt_cols:
+        from ..products.alt_view import merge_alt, with_alt_ref
+        if alt_ids:
+            align = with_alt_ref(align, alt_cols, alt_ids)        # 一列多份备选：各列按自己那份的草稿
+        else:
+            align = align.model_copy(deep=True)
+            merge_alt(align, align.alt_draft, alt_cols)
     text = {c.id: c.align_char for c in align.chars if c.align_char}
     coord = {c.id: c.ref_char for c in align.coord if c.ref_char}
     return text, coord
 
 
-def _match_by_id(match, alt_cols) -> dict:
+def _match_by_id(match, alt_cols, alt_ids=None) -> dict:
     if match is None:
         return {}
     if alt_cols:
-        match = match.with_alt(alt_cols)
+        match = match.with_alt(alt_cols) if alt_ids is None else match.with_alt(alt_cols, alt_ids)
     return {r.id: r for c in match.columns for r in c.chars}
 
 
@@ -213,13 +216,16 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
     `u_events`：带 `anchor.u` 的人裁事件 id 集合（run_page 从事件日志取；None＝不知道，按无 u 锚处理，与旧口径一致）。"""
     p = params or DecideGateParams()
     checks: list[GateCheck] = []
-    alt_cols = list(admit.alt_cols or [])
-    text_ref, coord_ref = _ref_maps(align, alt_cols)
-    mrec = _match_by_id(match, alt_cols)
+    from ..products.alt_id import alt_cols_map
+    alt_map = alt_cols_map(admit.alt_cols)                  # 旧形状 [列]（a1）与 {列: alt_id} 都认
+    alt_cols = sorted(alt_map)
+    alt_ids = alt_map if any(v != "a1" for v in alt_map.values()) else None     # 全 a1 走缺省，同旧
+    text_ref, coord_ref = _ref_maps(align, alt_cols, alt_ids)
+    mrec = _match_by_id(match, alt_cols, alt_ids)
     crec = {} if ctxdec is None else {r.id: r for c in ctxdec.columns for r in c.chars if _col_of(r.id) not in alt_cols}
     blank = {}
     if chars is not None:
-        cc = chars.with_alt(alt_cols) if alt_cols else chars
+        cc = (chars.with_alt(alt_cols) if alt_ids is None else chars.with_alt(alt_cols, alt_ids)) if alt_cols else chars
         blank = {r.id: r for c in cc.columns for r in c.chars if r.cell_type == "empty" or r.step3_kind == "blank"}
     gset = frozenset(group_chars)
     carve = frozenset(frozenset(x) for x in p.carve_pairs if len(x) == 2 and x[0] != x[1])

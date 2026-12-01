@@ -33,7 +33,7 @@ from typing import Any
 
 from ..core.decide_names import ADMIT_STEPS, final_page_dict
 from ..core.spec import alt_tag
-from .alt_id import want_alt_id
+from .alt_id import AltCols, alt_cols_map, alt_ids_of, want_alt_id
 
 _PATCH_KEY_RE = re.compile(r"^p(\d{4})c(\d{2})s(-?\d+)([ab]?)$")
 
@@ -100,12 +100,34 @@ def merge_alt(res, draft, cols) -> None:
     res.alt_cols = sorted(ch)
 
 
-def with_alt_ref(ref, cols):
-    """align_ref 产物 → 候选列 `cols` 换成备选那份（`alt_select="admit"`）的副本；`cols` 空或没有草稿就原样。"""
-    if ref is None or not cols or getattr(ref, "alt_draft", None) is None:
+def draft_for(ref, alt_id: str = "a1"):
+    """align_ref 产物里 `alt_id` 那份的 (候选列, 备选坐标对位)：a1 是 `alt_cand`／`alt_draft`，a2 起在 `alt_more`；没有 → ([], None)。"""
+    if alt_id == "a1":
+        return list(getattr(ref, "alt_cand", None) or ()), getattr(ref, "alt_draft", None)
+    more = (getattr(ref, "alt_more", None) or {}).get(alt_id)
+    return (list(more.cand), more.draft) if more is not None else ([], None)
+
+
+def with_alt_ref(ref, cols, alt_id=None):
+    """align_ref 产物 → 候选列 `cols` 换成备选那份（`alt_select="admit"`）的副本；`cols` 空或没有草稿就原样。
+    `alt_id`（一个串或 `{列: alt_id}`，缺省 a1）指各列用哪一份备选的草稿（一列多份备选 `alt_k`）；缺省时与单份备选逐一相同。"""
+    if ref is None or not cols:
+        return ref
+    cols = sorted(cols)
+    ids = sorted({want_alt_id(alt_id, c) for c in cols})
+    if not any(draft_for(ref, i)[1] is not None for i in ids):
         return ref
     out = ref.model_copy(deep=True)
-    merge_alt(out, ref.alt_draft, [c for c in sorted(cols) if c in set(ref.alt_cand)])
+    done: list[int] = []
+    for i in ids:
+        cand, draft = draft_for(ref, i)
+        if draft is None:
+            continue
+        use = [c for c in cols if want_alt_id(alt_id, c) == i and c in set(cand)]
+        if use:
+            merge_alt(out, draft, use)
+            done += use
+    out.alt_cols = sorted(done)
     return out
 
 
@@ -114,6 +136,8 @@ def alt_patch_key(key: str, cols, alt_id=None) -> str:
     指哪一份备选：a1 的键是 `…alt`，a2 起 `…alt2`、`…alt3`（`core.spec.alt_cell_key`）。"""
     if not cols:
         return key
+    if alt_id is None:
+        alt_id = alt_ids_of(cols)          # `alt_cols_of` 给的 AltCols 自带各列用哪一份（单份＝None，同旧）
     m = _PATCH_KEY_RE.match(key)
     if not m or int(m.group(2)) not in cols:
         return key
@@ -169,8 +193,8 @@ class AltView:
 
     def product(self, kind_id: str, page: int) -> Any:
         obj = self._ctx.product(kind_id, page)
-        if kind_id == "align_ref" and getattr(obj, "alt_draft", None) is not None:
-            return with_alt_ref(obj, self.alt_cols(page))
+        if kind_id == "align_ref" and (getattr(obj, "alt_draft", None) is not None or getattr(obj, "alt_more", None)):
+            return with_alt_ref(obj, self.alt_cols(page), self.alt_id(page))
         if kind_id in VIEW_KINDS or kind_id in DROP_KINDS or (kind_id in ALT_OWN_KINDS and _has_alt(obj)):
             cols = self.alt_cols(page)
             out = view(obj, kind_id, cols, self.alt_id(page))
@@ -205,14 +229,15 @@ class AltView:
         return getattr(self._ctx, name)
 
 
-def alt_cols_of(book: str, page: int, store=None) -> frozenset:
+def alt_cols_of(book: str, page: int, store=None) -> AltCols:
     """离线读：这一页改用备选切法的列——先读 seed_admit 产物的 `alt_cols`（`alt_select="admit"`），
     没有再读 align_ref 的（没有产物／没换列 → 空）。seed_admit 准入时 `alt_override` 钉住的页按钉的列。
     按产物文件的修改时间缓存（控制台这种长驻进程，重跑后读到的是新的）。"""
     from ..core.spec import page_key
     forced = _overridden(book, page)
     if forced is not None:
-        return forced
+        oid = _overridden_alt_id(book, page)
+        return AltCols(forced, {c: want_alt_id(oid, c) for c in forced}) if oid is not None else forced
     if store is None:
         from .store import ProductStore
         store = ProductStore()
@@ -225,24 +250,25 @@ def alt_cols_of(book: str, page: int, store=None) -> frozenset:
         got = _read_cols(str(path), mtime, step)
         if got:
             return got
-    return frozenset()
+    return AltCols()
 
 
 @lru_cache(maxsize=4096)
-def _read_cols(path: str, _mtime: int, step: str = "align_ref") -> frozenset:
+def _read_cols(path: str, _mtime: int, step: str = "align_ref") -> AltCols:
     import json
     try:
         with open(path, encoding="utf-8") as f:
             raw = json.load(f)
     except (OSError, ValueError):
-        return frozenset()
+        return AltCols()
     if not isinstance(raw, dict):
         d = {}
     elif step in ADMIT_STEPS:
         d = final_page_dict(raw, strict=False)          # 页顶层键新旧都认
     else:
         d = raw.get(step, raw)
-    return frozenset(d.get("alt_cols") or ())
+    m = alt_cols_map(d.get("alt_cols"))          # 旧形状 [列]（读作 a1）与新形状 {列: alt_id} 都认
+    return AltCols(m.keys(), m)
 
 
 def resolve_patch_key(book: str, key: str, store=None) -> str:
@@ -260,4 +286,7 @@ def read_view(store, book: str, step_id: str, key: str, kind_id: str):
     if obj is None or (kind_id not in VIEW_KINDS and kind_id not in DROP_KINDS):
         return obj
     m = re.match(r"^p(\d{4})$", key)
-    return view(obj, kind_id, alt_cols_of(book, int(m.group(1)), store)) if m else obj
+    if not m:
+        return obj
+    cols = alt_cols_of(book, int(m.group(1)), store)
+    return view(obj, kind_id, cols, alt_ids_of(cols))
