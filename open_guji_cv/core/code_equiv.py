@@ -3946,6 +3946,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new='7f224e3fa6c1ea2fd353a19e07b44d2a09f179de295494162e8b9323eec222e1',
           old='8fb396dd43bcd4854bb24a591a0a43bb16b25c9f29809651d59c5d3d65a67d1b',
           evidence='加字框质量模型开关 cut_gate.cell_quality（缺省空＝关：不 import torch、不读权重，参数 dump 不带这几项）：cell_shrink→cut_gate 在史記 42 7 页（--pages 2,3,17,27,64,99,114）上与 origin/dev 72e0ddd 产物逐字节相同；scripts/code_equiv.py check --gate cut_gate；CV2 2026-11-30'),
+    Equiv(module='open_guji_cv.gates.cut_gate',
+          new='bd5588dd37fcac821ec32f5f5cdd7ebe580e3aa171321215213994954b31f8ed',
+          old='9211d1014bb30f3c1a1f3eeba2ba6b3bc66b1cff834ca932b19091de991218ab',
+          evidence='加 cut_gate.quality_hold_heads（cell_quality 缺省关时不进 dump、不调）：cell_shrink→cut_gate 在全唐文 001 3 页（--pages 20,60,120，临时工作区从原图跑到 row_segment）上与 origin/dev 产物逐字节相同；scripts/code_equiv.py check --gate cut_gate；CV0 2026-12-01'),
+    Equiv(module='open_guji_cv.gates.cell_quality',
+          new='33f3d03ae6876892852320fca03c26c4a00491a5a0ac1eeee9ca13cc7e00cc52',
+          old='d55a94cb503e36d7a86c48ea76c0392bde679a2c7c9f43e62bac79e7470ffcda',
+          evidence='score_page 先过 load()／unusable() 再 import torch（缺件报清楚的错）；cell_quality 缺省关不调；同上三页逐字节相同；CV0 2026-12-01'),
 )
 
 
