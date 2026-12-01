@@ -410,6 +410,12 @@ def slots_from_evidence(match, ocr, rare: dict[str, list[str]] | None = None
     return slots
 
 
+#: 补登 `variant_graph_fingerprint` 当时（cv dev 2026-12-01）`config/variants/variants.json` 的指纹。
+#: 参数里的值等于它就不进 dump（已有产物逐位不变）；**不随文件改**——改了基线，开着 lib_gate 的书全判过期。
+#: `tests/test_align_ref_variant_graph_fp.py` 守着：基线＝补登当时的现算值（文件改了该测试会提示，改测试里的「现值」而不是这里）。
+VARIANT_GRAPH_BASELINE = "4084cbde2ad67187"
+
+
 class AlignRefParams(BaseModel):
     #: 整理本（参校文本）语料文件路径；路径不进指纹，内容由 `corpus_fingerprint` 把关。
     corpus: str = DEFAULT_CORPUS
@@ -546,6 +552,11 @@ class AlignRefParams(BaseModel):
     几何检查与 `_coord_conflict`）一概照旧。"""
     page_pins_fingerprint: str = ""
     """钉位文件指纹，`page_pins` 非空才填；留空自动填（同 `corpus_fingerprint`）。"""
+    variant_graph_fingerprint: str = ""
+    """自动填：关系层 `config/variants/variants.json` 的内容指纹（算法同 `SeedAdmitParams.variant_graph_fingerprint`），
+    `lib_gate` 开着才填——库证据闸 `lib_gate` 用 `variants.are_variants` 判「库认的字与 gold 是不是异体」，此前指纹盯不到这份文件
+    （hanzi 分块设计 7.6／7.7，CV0 2026-12-01）。与 `VARIANT_GRAPH_BASELINE`（补登当时的值）相同就不进参数 dump，
+    所以补登这一次各书 0 步过期；以后 variants.json 改了才进指纹、align_ref 起判过期。基线是常量，不随文件改。"""
     pin_min_equal_frac: float = 0.15
     """钉位后现役对位 `equal` 字数占载体串的比例低于这个，判「钉了也对不上」（版式不是满行的
     表页、考證页、半叶头钉错），退回未锚定、note 写明；不拿一个对不上的窗口硬出标签。"""
@@ -736,6 +747,8 @@ class AlignRefParams(BaseModel):
             d.pop("alt_text_count_slack", None)
         if isinstance(d, dict) and not self.alt_more:
             d.pop("alt_more", None)
+        if isinstance(d, dict) and d.get("variant_graph_fingerprint", "") in ("", VARIANT_GRAPH_BASELINE):
+            d.pop("variant_graph_fingerprint", None)
         return d
 
     def model_post_init(self, _ctx) -> None:
@@ -747,6 +760,11 @@ class AlignRefParams(BaseModel):
             from .context_decide import corpus_fingerprint
             object.__setattr__(self, "page_pins_fingerprint",
                                corpus_fingerprint([str(corpus_path(self.page_pins))]))
+        if self.lib_gate and not self.variant_graph_fingerprint:
+            from .context_decide import corpus_fingerprint
+            from ..variants import DEFAULT_VARIANTS_JSON
+            object.__setattr__(self, "variant_graph_fingerprint",
+                               corpus_fingerprint([str(DEFAULT_VARIANTS_JSON)]))
 
 
 #: 锚定载体是**刻本字位**：没有标点、没有整理者补的注记。语料这一侧必须同样
