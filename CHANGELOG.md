@@ -5,6 +5,15 @@
 
 ## [未发版]
 
+## [0.10.12] - 2026-12-01
+
+> 发版说明（CV0）：
+> - **指纹变更**：`border_detect.outer_scale`、`seal_detect.stain_fit` 缺省开，且缺省值进指纹（#2305、#2422）——没写键的书 border_detect／seal_detect 起判过期；出过 v0.1 的册只标过期、不重跑。各书升钉写旧值：殿本 `stain_fit: false`、脉经 `outer_scale: false`（其余按各书线 A/B 结论）。`border_detect.head_raise_pretrack`（#2408）**不在本版**，仍等六书 A/B；它上线时 border_detect 会再过期一次。
+> - **open_set 按书开、缺省关**（#2409、#2415）：缺省不变、各书参数 dump 不变；全唐文新册、殿本要开 enforce 须先把书钉到本版。
+> - 新开关均缺省关：`glyph_match.guard_pairs`（#2423，缺省空）、group_disc 借库档（#2427/#2428）、align_ref 变体图指纹 `variant_graph_fingerprint`（#2421，0 步过期）。文渊阁组 wenyuange v7 依赖 #2419、#2423，史記、汉书改指 v7 前先知会书主。
+> - 人判裁定写成 level=human（#2412，manager 侧 ≥ v0.7.64 配套）；#2402 配 manager #1497。
+> - **暂不准开**：`seed_admit.vis_ruling_stable_ctx`（回放清单未齐）；`row_segment.col_slots` 修正已随 v0.10.11 发出，开前先按脉经册 2 的 cut-bench 验证。
+
 - 说明（只改文档；CV4 12-01，CV0 定）：`doc/参考/跨板块接口.md` 第二节记一条前置——第四步真换列（`seed_admit.alt_pick_swap`）的前提是 4c／4d 能按 `alt_id` 出备选；做完之前 `alt_pick_k`／`align_ref.alt_more` 各书不开，也不排 `alt_trigger=all` 加页的影子。
 - 不涉产物（只改评测结果的 env，不动 Step、不改指标；CV3 12-01，CV0 派）：用字形库的读字 bench（`read-3a-e2e`、`read-3a-openset`、`read-3a-nearform`、`read-3a-sim`、`lib-selfcheck`）在结果 `env.glyph_lib` 记所用字形库 `{pin, sha, file, src[, by_vol]}`（库号 g<N>、库文件 sha256 前 16 位）；库号优先读 manager 在 `res["glyph_lib"]` 传的（manager #1514），没传退回按 `env.glyph_pin` 找。核基线注记用（史記基线曾错注成 g28）。
 
