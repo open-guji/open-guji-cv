@@ -163,6 +163,9 @@ def freeze(a) -> None:
     raw_dir = out / raw_rel
     raw_dir.mkdir(parents=True, exist_ok=True)
     pv = pack / vol
+    # 第一步产物的来源：给了按步冻结包（`layout_from`＝解开根下的 products/，`eval/frozen_pack.py`）就从那里取，
+    # 其余（参照用的第二步产物、整册配页、包来源）仍读产物包
+    lv = Path(a.layout_from) / vol if getattr(a, "layout_from", None) else pv
     pins = set()
     pin_file = data / "feedback/verdicts/char-segmentation/manual-cells/items.jsonl"
     if pin_file.exists():
@@ -181,7 +184,7 @@ def freeze(a) -> None:
         src = ws / raw_rel / f"{p}.png"
         shutil.copy2(src, raw_dir / src.name)
         for st in LAYOUT_STEPS:
-            f = pv / st / _pj(p)
+            f = lv / st / _pj(p)
             if f.exists():
                 (out / "products" / vol / st).mkdir(parents=True, exist_ok=True)
                 shutil.copy2(f, out / "products" / vol / st / f.name)
