@@ -384,3 +384,51 @@ def test_freeze_page_map_pins_pack_result(tmp_path):
     (out / "books" / "050.yaml").write_text("params:\n  row_segment:\n    page_map: strict\n    page_map_pins: pins.jsonl\n")
     assert CB._freeze_page_map(out, pack / "050", "050", [34]) == 0
     assert "page_map: strict" in (out / "books" / "050.yaml").read_text()
+
+
+def test_split_frozen_skips_pages_missing_layout(tmp_path):
+    """从按步冻结包起跑：包里没有 border_detect 的页、索引 partial_steps 点了 border_detect 的页记跳过，其余照跑；
+    没给 frozen_root 时一页不动。分片样本落在跳过页上的不算缺样本。"""
+    from types import SimpleNamespace
+
+    from open_guji_cv.eval.benches import cut as C
+    from open_guji_cv.eval.benches import cut_parts as P
+    root = tmp_path / "frozen"
+    (root / "products" / "42" / "border_detect").mkdir(parents=True)
+    for p in (5, 6, 7):
+        (root / "products" / "42" / "border_detect" / f"p{p:04d}.json").write_text("{}")
+    ctx = SimpleNamespace(env={}, vols=["42"],
+                          res={"frozen_root": str(root), "frozen_skip": {"42": {"7": ["border_detect"], "6": ["cut_gate"]}}})
+    assert C.split_frozen(ctx, "42", [5, 6, 7, 8]) == [5, 6]
+    assert ctx.env["skipped_pages"] == {"42": [7, 8]}
+    assert C.is_skipped(ctx, "42", 8) and not C.is_skipped(ctx, "42", 5)
+    rows = [{"vol": "42", "page": 5, "id": "a"}, {"vol": "42", "page": 8, "id": "b"}]
+    assert [r["id"] for r in P.gold_rows(ctx, rows)] == ["a"]
+    plain = SimpleNamespace(env={}, res={})
+    assert C.split_frozen(plain, "42", [5, 8]) == [5, 8] and "skipped_pages" not in plain.env
+
+
+def test_freeze_takes_layout_from_frozen_pack(tmp_path):
+    """`freeze --layout-from`：第一步产物从冻结包取，参照用的第二步产物仍从产物包取。"""
+    from argparse import Namespace
+
+    import cv2
+
+    from open_guji_cv.eval import cut_bench as CB
+    ws, data, pack, fr, gold = (tmp_path / n for n in ("ws", "data", "pack", "frozen", "gold"))
+    (ws / "raw" / "01").mkdir(parents=True)
+    (ws / "workspace.yaml").write_text("id: x\n")
+    cv2.imwrite(str(ws / "raw" / "01" / "5.png"), np.zeros((4, 4), np.uint8))
+    (data / "books").mkdir(parents=True)
+    (data / "books" / "01.yaml").write_text("raw_dir: raw/01\n")
+    for root, st, body in ((pack, "border_detect", '{"from": "pack"}'), (fr, "border_detect", '{"from": "frozen"}'),
+                           (pack, "row_segment", '{"from": "pack"}')):
+        (root / "01" / st).mkdir(parents=True)
+        (root / "01" / st / "p0005.json").write_text(body)
+    gold.mkdir()
+    (gold / "01-0005.jsonl").write_text("")
+    CB.freeze(Namespace(ws=str(ws), data=str(data), pack=str(pack), book="bk", vol="01", pages="5", out=str(tmp_path / "out"),
+                        gold_from=str(gold), overwrite=False, layout_from=str(fr)))
+    out = tmp_path / "out" / "bk"
+    assert json.loads((out / "products" / "01" / "border_detect" / "p0005.json").read_text()) == {"from": "frozen"}
+    assert json.loads((out / "ref_products" / "01" / "row_segment" / "p0005.json").read_text()) == {"from": "pack"}
