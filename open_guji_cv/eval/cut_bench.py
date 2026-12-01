@@ -111,10 +111,16 @@ def _freeze_page_map(out: Path, pv: Path, vol: str, pages: list[int]) -> int:
         by = {int(r["page"]): r for r in d.get("rows") or []}
         new = [{"book": vol, "page": p, "head": by[p]["head"] if by[p].get("confident") else None,
                 "pins": rs["page_map_pins"]} for p in pages if p in by]
-        txt = vy.read_text(encoding="utf-8")
-        import re
-        vy.write_text(re.sub(r"(?m)^(\s*page_map:\s*)strict\b", r"\1loose", txt), encoding="utf-8")
     keep = [r for r in old if not (r["book"] == vol and r["page"] in {x["page"] for x in new})] + new
+    # 每冻结一册都会把 books/ 整目录重拷一遍，先前改成 loose 的册会被拷回 strict：凡钉过页的册每次都重改
+    import re
+    for v in sorted({r["book"] for r in keep}):
+        y = out / "books" / f"{v}.yaml"
+        if y.exists():
+            txt = y.read_text(encoding="utf-8")
+            fixed = re.sub(r"(?m)^(\s*page_map:\s*)strict\b", r"\1loose", txt)
+            if fixed != txt:
+                y.write_text(fixed, encoding="utf-8")
     if keep:
         acc.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in keep), encoding="utf-8")
     for name in sorted({r["pins"] for r in keep}):
