@@ -396,7 +396,7 @@ def damaged_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     d = json.loads(Path(pred).read_text(encoding="utf-8"))
     h = d["headline"]
     res = d["result"][h["way"]]
-    m = {"误放": h["false_same"], "判官": h["way"]}
+    m = {"误放": h["false_same"], "判官": h["way"], "sim_model": d.get("sim_model"), "config_src": _config_src(ctx)}
     for k in ["全部"] + sorted(x for x in res if x != "全部"):
         v = res[k]
         m[f"{k} 首位"] = _pct(v["rank1_rate"])
