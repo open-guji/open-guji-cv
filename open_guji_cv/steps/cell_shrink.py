@@ -1409,7 +1409,7 @@ class CellShrinkStep(Step):
         out: list[ColumnChars] = [self._column_chars(ctx, page, cc, wins, page_w, frame_lines, seal, inner=inner)
                                   for cc in cells.columns]
         alt = [self._column_chars(ctx, page, cc, wins, page_w, frame_lines, seal, alt=True, inner=inner)
-               for cc in cells.alt_columns]
+               for cc in cells.alt_columns if cc.alt_id in (None, "a1")]   # 多备选（row_segment `alt_k`）先只给每列第一份出字块，a2 起等下游按 alt_id 分键
         if any(_straddle_partner(c) for cc in cells.columns for c in cc.cells):
             _apply_straddle(ctx, page, cells, out, ctx.params_for(self).padding_ratio)  # type: ignore[attr-defined]
         if ctx.params_for(self).end_frame_refit:  # type: ignore[attr-defined]
