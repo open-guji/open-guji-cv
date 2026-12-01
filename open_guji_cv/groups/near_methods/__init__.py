@@ -59,7 +59,7 @@ METHODS = {"cnn_small": CnnSmall, "rr_shape": RrShape, "wu_shape": WuShape, "hou
            "stroke_veto": StrokeVeto, "flow_shape": FlowShape, "pair_clf": PairClf, "group_disc": GroupDisc, **FLOW_SOLVER_METHODS}
 
 
-SPEC_KEYS = ("path", "pair", "group", "sim")
+SPEC_KEYS = ("path", "pair", "group", "sim", "borrow")
 
 
 _CACHE: dict[tuple, object] = {}
@@ -67,7 +67,8 @@ _CACHE: dict[tuple, object] = {}
 
 def parse_spec(spec) -> tuple[str, dict]:
     """书配置里一个方法的写法 → (模型路径, 其余参数)。字符串＝模型目录或文件；dict＝`{path, pair}` 或 `{path, group}`（不能两个都写），
-    pair_clf 写 `{path, pair, sim}`、group_disc 写 `{path, group, sim}`（`sim`＝相似度模型，同 glyph_match.sim_model 的 path）。"""
+    pair_clf 写 `{path, pair, sim}`、group_disc 写 `{path, group, sim}`（`sim`＝相似度模型，同 glyph_match.sim_model 的 path；
+    group_disc 另可写 `borrow: true` 开借库档，缺省关）。"""
     if isinstance(spec, (str, Path)):
         return str(spec), {}
     if isinstance(spec, dict):
@@ -76,7 +77,13 @@ def parse_spec(spec) -> tuple[str, dict]:
             raise ValueError(f"glyph_near 方法写法 {spec!r} 不认识：要 {{path, pair}} 或 {{path, group}}（多了 {sorted(bad)}）")
         if "sim" in spec and "pair" not in spec and "group" not in spec:
             raise ValueError(f"glyph_near 方法写法 {spec!r} 不认识：`sim` 只配 {{path, pair, sim}}（pair_clf）或 {{path, group, sim}}（group_disc）")
+        if "borrow" in spec and "group" not in spec:
+            raise ValueError(f"glyph_near 方法写法 {spec!r} 不认识：`borrow` 只配 group_disc 的 {{path, group, sim, borrow: true}}")
         kw = {k: (list(v) if k == "pair" else str(v) if k in ("group", "sim") else v) for k, v in spec.items() if k != "path"}
+        if not kw.get("borrow"):              # 借库档缺省关：不写、写 false 都当没写（指纹、缓存键与加这个键之前相同）
+            kw.pop("borrow", None)
+        else:
+            kw["borrow"] = True
         return str(spec["path"]), kw
     raise ValueError(f"glyph_near 方法写法 {spec!r} 不认识：写模型路径字符串或 {{path, pair}}")
 

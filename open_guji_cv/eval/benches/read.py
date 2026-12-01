@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 from open_guji_cv.cv_root import cv_root
+import hashlib
 import json
 import os
 import subprocess
@@ -205,17 +206,56 @@ def _lib_plan(rel_items):
     return plan
 
 
-def _glyph_db(ctx: BenchCtx) -> str | None:
-    """框架备好的本书字形库：册钉了 glyph_pin 用 `output/glyph-g<N>.db`，没钉用重建过的 `output/glyph.db`；`--arg db=` 可盖。"""
+def _lib_sha(db: str | None) -> str | None:
+    """库文件 sha256 前 16 位（与 `near_methods.lib_fingerprint` 同算法）；文件不在 → None。"""
+    f = Path(db) if db else None
+    if not f or not f.is_file():
+        return None
+    h = hashlib.sha256()
+    with f.open("rb") as fh:
+        for blk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(blk)
+    return h.hexdigest()[:16]
+
+
+def _glyph_lib(ctx: BenchCtx) -> dict | None:
+    """这次用哪份字形库：`{db, pin, src}`。次序：`--arg db=`（src=arg，库号不知道记 None）→ manager 在 res 里传的
+    `res["glyph_lib"]={pin, db[, by_vol]}`（src=res，manager #1514）→ 老办法按 `env["glyph_pin"]` 在工作区 `output/` 下找
+    （src=env.glyph_pin：钉了用 `glyph-g<N>.db`，没钉用重建过的 `glyph.db`）→ 没工作区时 `GUJI_GLYPH_DB`（src=GUJI_GLYPH_DB）。"""
     if ctx.args.get("db"):
-        return ctx.args["db"]
+        return {"db": ctx.args["db"], "pin": None, "src": "arg"}
+    gl = ctx.res.get("glyph_lib")
+    if isinstance(gl, dict) and gl.get("db"):
+        out = {"db": str(gl["db"]), "pin": gl.get("pin"), "src": "res"}
+        if isinstance(gl.get("by_vol"), dict):
+            out["by_vol"] = gl["by_vol"]
+        return out
     ws = ctx.res.get("ws")
     if not ws:
-        return os.environ.get("GUJI_GLYPH_DB")
+        db = os.environ.get("GUJI_GLYPH_DB")
+        return {"db": db, "pin": None, "src": "GUJI_GLYPH_DB"} if db else None
     pins = (ctx.env or {}).get("glyph_pin") or {}
     n = next((x for x in pins.values() if isinstance(x, int)), None)
     f = Path(ws) / "output" / (f"glyph-g{n}.db" if n is not None else "glyph.db")
-    return str(f) if f.is_file() else None
+    return {"db": str(f), "pin": n, "src": "env.glyph_pin"} if f.is_file() else None
+
+
+def _glyph_db(ctx: BenchCtx) -> str | None:
+    """框架备好的本书字形库路径（取法见 `_glyph_lib`），顺手把库号与 sha 记进结果 env：
+    `env["glyph_lib"]={pin, sha, file, src[, by_vol]}`——`pin`＝库号 N（g<N>；None＝没钉、现行 `glyph.db`，或 `--arg db=` 盖的），
+    `sha`＝库文件 sha256 前 16 位，`by_vol`＝多册钉不同时各册的 `{pin, sha, file}`。核基线注记用（CV0 2026-12-01：
+    史記基线曾错注成 g28、殿本 novel 数两边对不上都是说不清用的哪份库）。"""
+    gl = _glyph_lib(ctx)
+    if not gl:
+        return None
+    rec = {"pin": gl["pin"], "sha": _lib_sha(gl["db"]), "file": Path(gl["db"]).name, "src": gl["src"]}
+    if gl.get("by_vol"):
+        rec["by_vol"] = {str(v): {"pin": (x or {}).get("pin"), "sha": _lib_sha((x or {}).get("db")),
+                                  "file": Path(x["db"]).name if (x or {}).get("db") else None}
+                         for v, x in gl["by_vol"].items()}
+    if isinstance(ctx.env, dict):
+        ctx.env["glyph_lib"] = rec
+    return gl["db"]
 
 
 def _need_db(ctx: BenchCtx) -> tuple[str | None, Path | None]:
@@ -260,6 +300,7 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"same 精度": _pct(h.get("same_prec")), "novel 误放": h.get("novel_false_same_n"),
          "same 覆盖": _pct(h.get("same_cov")), "rank1": _pct(h.get("rank1")), "rank5": _pct(h.get("rank5")),
          "auroc": h.get("auroc"), "P0.999 召回": _pct((h.get("recall@P0.999") or {}).get("recall")),
+         "novel 误放·同形异码": h.get("novel_false_same_variant_n"), "same 错格·同形异码": h.get("same_err_variant"),
          "same 错格": h.get("same_err"), "answerable n": n_ans, "novel n": h.get("n_novel"), "ms/格 p50": h.get("ms_p50"),
          "hard_pair rank1": _pct((d[shard].get("hard_pair") or {}).get("rank1")),
          "config_src": (d.get("protocol") or {}).get("config_src")}

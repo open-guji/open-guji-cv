@@ -465,13 +465,14 @@ class BorderDetectParams(BaseModel):
     `frame_layers: 2` 的边起作用，估位用册 `outer_gap`。layout-gold 79 页：偏差 >8px 的边 43→38，改善 19 处、回退 2 处（金标本身有歧义的页）。
     2026-11-25 起缺省开（用户定：没问题的开关尽量缺省开），开关都进参数 dump；不要就在册配置写 false。"""
 
-    outer_scale: bool = False
+    outer_scale: bool = True
     """外框探测按列距缩放（`impl/keben/border.detect_outer_borders` 的 `outer_scale`，2026-11-26 CV1）：外框探测的像素量
     （搜索窗上限 78、墨条厚度上限 40、外延刹车、先验窗）是按殿本（列距约 185px）标的；全唐文大图（列距约 350px）外框粗条厚约
     56px、离界行外延约 80~95px，压在窗边或被厚度上限挡掉，上下框判 none 或外延截在 78（046 p93、qtw005:48、qtw120:118）。
     开了列距 >220px 的页按 列距/220 放大这些量，列距 ≤220 的页（殿本、脈經、史記正文）逐字节不变。
-    layout-gold 79 页：框型判对 287→289，殿本、史記 0 页变。缺省关、不进参数 dump（殿本产物不过期，用户 11-26 定殿本不动）；
-    要用在册配置写 `params: {border_detect: {outer_scale: true}}`。"""
+    layout-gold 79 页：框型判对 287→289，殿本、史記 0 页变。
+    2026-11-30 起缺省开（用户定新缺省标准；脈經书层关：列距 >220px 才起作用，脈經两张非正文空白页会多判右侧双框）：
+    缺省开且进参数 dump（12-01 CV0 改口径）：没写键的书从 border_detect 起判过期；升钉写旧值 false 的书（脈經）指纹与没写键的不同。"""
 
     crop_fix: bool = False
     """页图裁偏的列线修正（Q12，2026-12-01；`impl/keben/crop_fix.py`）：①假竖线劈列（外列被裁在页图外、凑数的线落在字身上）→
@@ -518,7 +519,7 @@ class BorderDetectParams(BaseModel):
     2026-11-25 起缺省开（用户定），进参数 dump；不要就在册配置写 false。"""
 
     @model_serializer(mode="wrap")
-    def _drop_off_merge(self, handler):
+    def _drop_off_merge(self, handler, info):
         """缺省关时不进 dump：没开的书 `params_hash` 与加这个字段之前逐位相同。"""
         d = handler(self)
         if isinstance(d, dict) and not self.column_grid_pages:
@@ -548,8 +549,6 @@ class BorderDetectParams(BaseModel):
             d.pop("bottom_lock_reslope", None)
         if isinstance(d, dict) and not self.top_edge_reslope:
             d.pop("top_edge_reslope", None)
-        if isinstance(d, dict) and not self.outer_scale:
-            d.pop("outer_scale", None)
         if isinstance(d, dict) and not self.expected_cols_pages:
             d.pop("expected_cols_pages", None)
         if isinstance(d, dict) and not self.crop_fix:
