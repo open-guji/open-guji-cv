@@ -152,6 +152,17 @@ def _clf_ctx(seq: list, amap: dict, i: int, step: int, width: int = 30) -> str:
     return "".join(reversed(out)) if step < 0 else "".join(out)
 
 
+def _stable_ctx(seq: list, char_of, i: int, step: int, width: int = 30) -> str:
+    """第 i 格前／后至多 width 字，读序，字取**上游稳定字**（`wenyi.CTX_SRC`＝`ref_or_3a`：整理本对位字，没有用 3a 首位，都没有记「□」）。
+    只给缓存键用（`vis_ruling` 窗口键新口径）：不看第四步放行中途的状态，邻格放行与否、被别的遍改字都不让键漂。给判法看的上下文仍用 `_clf_ctx`。"""
+    out: list[str] = []
+    j = i + step
+    while 0 <= j < len(seq) and len(out) < width:
+        out.append(char_of(seq[j].id) or "□")
+        j += step
+    return "".join(reversed(out)) if step < 0 else "".join(out)
+
+
 def _resolve_group_flow_paths(p) -> None:
     """`group_flow` 的表路径：相对路径按工作区解释；没给时找工作区约定位置
     （字频 `config/groups/freq.json`、文意 L2 表 `config/groups/l2/<组>.json`），找不到就空着（该解法弃权）。
@@ -382,7 +393,7 @@ def _anchor_cand_ok(ch: str, cid: str, ref: str | None, mmap: dict | None) -> bo
 
 
 def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None = None, mmap: dict | None = None,
-                     umap: dict | None = None) -> int:
+                     umap: dict | None = None, stable: tuple | None = None) -> int:
     """无组格的看图判裁定（`SeedAdmitParams.vis_rulings`）：待审格按前后文窗口（与 `ctx_hash` 同口径，宽 20）查裁定库，
     命中高把握可放的裁定 → 放行成裁定的字（通道 `vis_ruling`，provenance `match`，`evidence.vis_ruling` 留裁定摘要）。
     另：已放行格命中 `route=code_conflict` 的 src-1 裁定（同一私用码在源文本里是另一个字）→ 降回待审（见下）。
@@ -399,6 +410,13 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
         if _VIS_RULING_HARD & {d for d in (r.doubts or []) if isinstance(d, str)} or (r.evidence or {}).get("occluded"):
             continue
         (adm if r.admit else todo).append((r, _clf_ctx(seq, amap, i, -1, WIDTH), _clf_ctx(seq, amap, i, 1, WIDTH)))
+    # 窗口键新口径（`vis_ruling_stable_ctx`，缺省关）：键的前后文改取上游稳定字。过渡期新旧都查——先新后旧，一格只取先命中的那条、不合并，
+    # 命中记 `vis_ruling.ctx_hit`＝new|old（CV0 2026-12-01；去掉旧口径的条件见 doc/4-定字/看图判裁定窗口键.md）
+    swin: dict = {}
+    if getattr(p, "vis_ruling_stable_ctx", False) and stable is not None:
+        from ..feedback import wenyi as _wy
+        _cof = _wy.stable_char_of(*stable)
+        swin = {r.id: (_stable_ctx(seq, _cof, i, -1, WIDTH), _stable_ctx(seq, _cof, i, 1, WIDTH)) for i, r in enumerate(seq)}
     n = 0
     # 降审：已放行（非人裁）格的窗口命中 src-1 的 code_conflict 裁定（该码的唯一字≠现放行字，admit_ok=False）→ 降回待审，
     # doubt `src_code_conflict`。从净增数里减掉；放行遍在后，同格不会被本遍降下来又放回去（它已是 admit 才进 adm）。
@@ -432,10 +450,24 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
         if skip_half and (r.id or "")[-1:] in ("a", "b"):
             continue                                 # 夹注半格不靠终审裁定放行（等金标证据再开）
         # 精确键没中再查版本等价表（`RulingStore.get_equiv`，GM4／CV4 11-24）；护栏照旧，白名单按目标版本 vt 判
-        hit = next(((ver, x) for ver, subs in specs
-                    for x in [rget(_VIS_RULING_GROUP, ver, left, right)]
-                    if x and x.get("admit_ok") and x.get("conf") == "high" and x.get("char") and not x.get("other")
-                    and _ruling_han(x["char"]) and x.get("subclass") in subs), None)
+        def _win_hit(lf, rt):
+            return next(((ver, x) for ver, subs in specs
+                         for x in [rget(_VIS_RULING_GROUP, ver, lf, rt)]
+                         if x and x.get("admit_ok") and x.get("conf") == "high" and x.get("char") and not x.get("other")
+                         and _ruling_han(x["char"]) and x.get("subclass") in subs), None)
+        ctx_hit = None
+        if swin:
+            sl, sr = swin[r.id]
+            r.evidence["vis_ctx_stable"] = {"left": sl, "right": sr, "src": _wy.CTX_SRC}     # 写方按它写新口径的窗口键
+            hit, hit_old = _win_hit(sl, sr), _win_hit(left, right)
+            if hit is not None:
+                ctx_hit = {"ctx_hit": "new"}
+                if hit_old is not None and hit_old[1].get("char") != hit[1].get("char"):
+                    ctx_hit["ctx_old_char"] = hit_old[1].get("char")     # 新旧两条字不同：只取新的，记下供翻转清单核（出现即 bug）
+            elif hit_old is not None:
+                hit, ctx_hit = hit_old, {"ctx_hit": "old"}
+        else:
+            hit = _win_hit(left, right)
         ref_ = (amap.get(r.id) or (None,))[0]
         if hit is None and cells_sha:
             # 格锚点后备键（GM4／CV4 11-24，裁定键长期方案③）：窗口键都没中 → 格号＋写裁定时 cells_sha＋ref 全对，
@@ -482,6 +514,8 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
         vr = {k: v.get(k) for k in ("char", "conf", "why", "model", "prompt_ver", "cell", "subclass", "route")}
         # 终审 ref_lead 证人放行：via=ref_lead（层、领先量）；ruling_key／ruling_ver 只在非窗口精确命中时有
         vr.update({k: v[k] for k in ("via", "ref_lead", "ruling_key", "ruling_ver") if v.get(k)})
+        if ctx_hit:
+            vr.update(ctx_hit)                       # 窗口键命中的是新口径还是旧口径
         if v.get("ruling_key") == "u":
             vr.update({"u": v.get("u"), "win_sides": v.get("win_sides")})   # 按 u 命中：u 与前后 2 字哪侧相同
         elif v.get("ruling_key") == "anchor":
