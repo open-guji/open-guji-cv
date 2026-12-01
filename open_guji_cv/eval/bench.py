@@ -80,6 +80,10 @@ class BenchSpec:
     max_missing: float | None = 0.05
     #: 主指标可以合法地没数时写理由（如检出率在金标里没有坏样本时无定义）；空＝主指标没出数判 failed。
     primary_none_ok: str = ""
+    #: 计分口径版本（GM2 12-01，发版护栏自动升基线用）：改了计分口径（主分算法、样本范围、指标定义，如 #2449
+    #: decide 主分只算未覆盖格）就 +1。写进结果 env.score_rev；manager 见与基线不同就不自动升基线、发卡给用户。
+    #: 只改实现、分数逐位不变的不用加。
+    score_rev: int = 1
 
     def __post_init__(self):
         bad = set(self.needs) - set(NEEDS)
@@ -435,6 +439,7 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
     pred = spec.run(ctx)
     r = spec.score(ctx, pred)
     r.env = {**ctx.env, **r.env}
+    r.env["score_rev"] = spec.score_rev
     if "config" in spec.needs:
         drift = frozen_config_drift(ctx)
         if drift:
