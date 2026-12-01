@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（新开关，缺省空；关着产物逐字节不变、已登记 code_equiv（汉书 01 十页）；CV3 12-01，Sheldon 定文渊阁组补形近对）：`glyph_match.guard_pairs`——组／书级追加形近护栏对（如 `["司可", "奔弃"]`），所有判定之后最终判 same 的字落在某一对里就降 unsure、`guard=never_match`、对家补进候选，同匹配器护栏 1；不改全局形近表（全局一加，各书这些字的 same 都降档）。文渊阁组 v7 拟写四对：司可、奔弃、市帀、睢雎（合训模型在史記 42／汉书 01 的 5 个新错）。
 - PATCH（第四步认 3a `guard=open_set`；产物逐字节不变——现网没有 open_set 格，等价登记见 code_equiv；CV4 12-01）：`open_set` 升为已知 guard，格上 guard=open_set 时依赖 3a 字的通道（match_solo、iron、via=agree、group_flow 等）关；参校类通道（match_ref、coord_fallback、rare_ref、follow_ref）照常但放行字须既≠`open_set.claim`、也不是它的直接异体（`variants.are_variants`），否则进人审；邻格上下文只认整理本字、没有当未知（context_decide.open_set_ref，缺省关、关时当未知，开了才读 align_ref）。语义写进 doc/参考/跨板块接口.md 第十一节，单测 tests/test_open_set_guard.py。
 ## [0.10.11] - 2026-12-01
 

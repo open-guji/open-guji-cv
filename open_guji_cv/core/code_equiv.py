@@ -4281,6 +4281,12 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence='glyph_match.open_set 库外反证（缺省 None，不进参数 dump；run_page 多一处 open_set 为 None 即跳过的分支，MatchRec.open_set 为 None 不落盘）：'
                    '史記 20 八页（6,16,26,36,46,56,66,76；包 cv0.7.112-c11-g30-m2-k27-g30-a2）glyph_match 与 origin/dev 9e413c2c（含 #2376）产物逐字节相同；'
                    'scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q2）'),
+    Equiv(module='open_guji_cv.steps.glyph_match',
+          new='880642e73f819c2313d0f488141973fe8bf418ad0ef689133de0712f7de07fcb',
+          old='1cdcee53a5bafa2bce9ede0be36eed3d5536e6ee87fb081be02809d8f3ab42f2',
+          evidence='glyph_match.guard_pairs 组／书级追加形近护栏（缺省空，不进参数 dump；run_page 多一处空表即跳过的分支）：'
+                   '汉书 01 十页（--pages 4-13，read-3a-vol bench 缓存，包 cv0.10.7-c6-g-e3b0c4-swap-cv0107-wy5-pins1130b）glyph_match 与 origin/dev 产物逐字节相同；'
+                   'scripts/code_equiv.py check，2026-12-01（CV3，文渊阁组合训模型上线）'),
     Equiv(module='open_guji_cv.steps.row_segment',
           new='3c267372b6c79faf74b2b95318418871c039850e4b5f186c6c66a1e9902e260e',
           old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
