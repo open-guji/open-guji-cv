@@ -6,6 +6,7 @@
 - PATCH（缺省开，CV0 11-30）：`cell_foreign.foreign_ink` 多出 `own_h`（扣掉外来墨后本字墨行跨度÷框高），`cells_foreign[].own_h` 落盘；cut_gate `foreign_hold_min_own_h`（缺省 0.45）——own_h 低于它的格不进高置信档（「一二三六」扁字撑框、顶笔粘连的误报，殿本 hold 里约 25%）。cut_gate 指纹变（随 #2283／#2288 同版）。
 ## [未发版]
 
+- PATCH（只动缺省关的 `row_segment.col_slots`；关着 row_segment 产物逐字节不变、已登记等价；CV2）：套逐列字数表加第二道复核——表说多一格时，按表切出来多的那一刀必须落在叠字格（按册格数切时墨高超高的那格）的中段，否则不套、照册格数切，打旗 `col_slots_rejected：…多出的一刀没切在叠字格里`。弹性 DP 只管总格数，可能把刀下在别的字上：脉经第 2 册 73:10（劈「手」、「一止」仍并）、44:4（劈「羹」、「如蜘」仍并）原先格数对了但切得更乱，现在这两列退回册格数；其余 12 列与第 1 册不变。
 - 说明（只改文档；CV0 12-01）：`row_segment.col_slots`（#2306、#2320，已随 v0.10.10 发出，缺省关、无册开着）**暂不准开**——#2306 在脉经 2 册 73:10、44:4 两列套表后多出来的那一刀下错位置（CV2 先前报「看图改对」是看错），按 cut-bench 1.6.x 重算：不开表列全对 7 列、#2306 为 14 列但有 1 列由对变错。修复 #2378（第二道复核：多出的一刀必须落在叠字格中段）等 GM2 全套绿后进 dev，随后续版发出后再开。
 
 - PATCH（缺省关，关着产物逐字节不变、已登记 code_equiv；CV4 12-01，CV0 定）：`seed_admit.vis_ruling_stable_ctx`——看图判裁定窗口键改取上游稳定字（`ref_or_3a`，与文意缓存同一处 `wenyi.stable_maps`），过渡期先查新口径、查不中再查旧口径、一格只取先命中的；命中记 `evidence.vis_ruling.ctx_hit`＝new|old，另记 `evidence.vis_ctx_stable`；`RulingStore.put` 加 `ctx_src`（记 `ctx.src`）；`decide-guards` 报 `vis_ctx_hit_new/old/diff`、`vis_ctx_old_share`。给判法看的上下文（`_clf_ctx` 另两处）不动。
