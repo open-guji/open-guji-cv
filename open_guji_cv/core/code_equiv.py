@@ -736,6 +736,12 @@ _FLOW_SOLVER_1128 = ('4d 清理（CV3 2026-11-28，CV4 提议）：3b 加 flow_s
 _HANDLING_READ_1128 = ("收尾 char_decide 加缺省关开关 seed_admit.handling_read（按 4d group_decision.handling 快照选证据，字组流程各遍加 gate 参数缺省 None、groups.flow 加 skip_solvers 缺省空）：史記 03 本地冻结包上游（含 4c／4d 产物）14 页（1,5,10,20,40,60,80,100,120,140,160,180,200,220）char_decide 与 origin/dev 228a122 产物逐字节相同；另 decide-bench small／large（史記 03／01／02、殿本 vol01／02／04）833 页 handling_read 开与关全产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-11-28（CV4）")
 _WENYI_READ_1130 = ("收尾 char_decide 加缺省关开关 seed_admit.wenyi_read（读文意缓存 <feedback>/wenyi/，新遍 _wenyi_cache_pass 与 _wenyi_umap，SeedAdmitParams 加 wenyi_* 字段、关时不进参数 dump）：史記 03（冻结包 cv0.7.59-c10-g23-m2-k25-job5107-a3，decide-bench small 配置，关人裁、不装 torch）全册 231 页从 align_ref 起用基线 80761f5 与现行各跑一遍，char_decide（227 页，另 4 页两边同报 PatchUnavailable 字块再生不出）、cell_state、group_decision 逐页产物 diff -r 逐字节相同（仅 _manifest.jsonl 的代码哈希行不同）；scripts/code_equiv.py hash，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）")
 
+_U_MISS_LOG_1201 = ("按 u 查的读口缺 u 时只打日志（seed_admit_groups._warn_u_miss、feedback.rulings.u_miss／UidLedger.miss_reason，不改放行、不写产物）："
+                    "史記 03（冻结包 cv0.7.59-c10-g23-m2-k25-job5107-a3，decide-bench small 配置，关人裁、不装 torch）全册 231 页从 align_ref 起用基线 8118f1a 与 36ae9c6 各跑一遍，"
+                    "char_decide（227 页，另 4 页两边同报 PatchUnavailable）、cell_state、group_decision 逐页产物 diff -r 逐字节相同（仅 _manifest.jsonl 不同）；"
+                    "合入 dev 后（624ecbf 对 origin/dev 280d4f2）再抽 14 页（1,5,10,20,40,60,80,100,120,140,160,180,200,220）同样逐字节相同；"
+                    "scripts/code_equiv.py hash，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）")
+
 _CALIB_TMP_1129 = ("3b 临时校准表改名 .calib.tmp.json（CV3 11-29，CV0 批；旧 cv 不认 temporary）：near_methods._base 加 _sibling_calib_tmp，"
                    "_load_calib 没有正式表时才读临时表、_dir_fingerprint 只在临时表文件存在时多算它；rr_shape 改用 _load_calib（正式表读法与原内联逐字同）。"
                    "没有 .calib.tmp.json 的书（现在全部）：读到的表、方法指纹与之前逐字相同，按构造成立；另 read-3b-near 全唐文 046 冻结册 "
@@ -3492,6 +3498,18 @@ ENTRIES: tuple[Equiv, ...] = (
           new="8b705c0db301c8695f57e144374e4ad55b71364b1a13a5b8a368b334fb8348f8",
           old="4e467daddb7023ae88757fb7474be9e093a40428b4603a9c0e3fd138bccd26d0",
           evidence=_WENYI_READ_1130),
+    Equiv(module="open_guji_cv.steps.seed_admit",
+          new="30994282c5be7b34b8a60716dfe77b123e3f2e53f1f6e3a3b24d2a33770338d8",
+          old="3c9bcc4191a5dba0afbd840d7204e5bfb61f590f99278025e029bbbbbc360551",
+          evidence=_U_MISS_LOG_1201),
+    Equiv(module="open_guji_cv.steps.seed_admit_groups",
+          new="4ec85d3a54637a4596c33594cd22b027c7f99dca414d1615bffd60e3a643538e",
+          old="8b705c0db301c8695f57e144374e4ad55b71364b1a13a5b8a368b334fb8348f8",
+          evidence=_U_MISS_LOG_1201),
+    Equiv(module="open_guji_cv.feedback.rulings",
+          new="b2413737e5c436e927a1975506319c9e258e46b33e057563025869df019b63cb",
+          old="515edb292d4fb83c5decdc0465df9a61489c5a6769936f62bdcf68e5b97bbf84",
+          evidence=_U_MISS_LOG_1201),
     Equiv(module='open_guji_cv.steps.glyph_analyzer',
           new='a450c14406875f89232785bac38a39dfa3f7f3bd376d08143a824e8e54ee0219',
           old='53cd126b147700f72f56dc83a5311a018c9c8c0c38dfa3a2ba371967439ed0e1',
