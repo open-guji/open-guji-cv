@@ -168,9 +168,7 @@ def test_guard_no_by_col_overwrite_of_alt_columns():
     都在第三步（识字产物现在只有 a1 一份），CV3 分键时逐处改掉并从名单里删；名单只减不增。"""
     import re
     from pathlib import Path
-    known = {"open_guji_cv/products/kinds/recog.py": 2, "open_guji_cv/products/kinds/read.py": 4,
-             "open_guji_cv/products/kinds/chars.py": 1, "open_guji_cv/steps/cell_traits.py": 1,
-             "open_guji_cv/steps/align_ref.py": 1}
+    known: dict[str, int] = {}               # CV4 12-01（cv #2355 后续）：名单已清空，识字产物读口都改走 products/alt_id.py
     pat = re.compile(r"\{[^{}\n]*(?:\.col|\[[\"']col[\"']\])\s*:[^{}\n]*\bfor\b[^{}\n]*alt_columns")
     root = Path(RS.__file__).resolve().parents[2]
     bad = []
