@@ -232,3 +232,32 @@ def test_seal_run_params_replace_book_level_overrides_in_resolved_params():
     with mock.patch.object(pl, "base_params", return_value={}):
         r = pl.resolve_params(None, book, seal_run_params(None))["seal_detect"]
     assert r.overrides == {} and r.stain_fit is False
+
+
+def test_run_override_null_drops_lower_layer_key():
+    """运行覆盖里值为 null = 去掉下层同名键（回 Step 默认），和册配置层一致；以前报 ValidationError（GM2 #19245）。"""
+    from types import SimpleNamespace as NS
+    from unittest import mock
+
+    from open_guji_cv.core import pipeline as pl
+    book = NS(params={"seal_detect": {"stain_fit": False, "overrides": {90: [{"kind": "crisp", "bbox": [1, 2, 3, 4]}]}}})
+    with mock.patch.object(pl, "base_params", return_value={}):
+        r = pl.resolve_params(None, book, {"seal_detect": {"overrides": None}})["seal_detect"]
+    assert r.overrides == {} and r.stain_fit is False          # overrides 回 Step 默认，其余册配置照旧
+
+def test_seal_box_guard_thresholds_per_book():
+    """seal-box 按书门槛（CV0 12-01）：史記 overreach≤27、汉书≤3、全唐文 missed≤92（召回 0/92 起点只升不降）；多一个就红，别的书仍是 0。"""
+    from open_guji_cv.eval import bench as B
+    reg = B.REGISTRY if hasattr(B, "REGISTRY") else None
+    get = (lambda i: reg[i]) if reg is not None else B.get
+
+    def run(book, m):
+        spec = get("seal-box")
+        return B.apply_guards(spec, B.BenchResult("seal-box", book, [], dict(m), spec.primary)).status
+    assert run("988g3f0wsu", {"overreach_seals": 27}) == "ok"
+    assert run("988g3f0wsu", {"overreach_seals": 28}) == "regressed"
+    assert run("988g89tszv", {"overreach_seals": 3}) == "ok"
+    assert run("988g89tszv", {"overreach_seals": 4}) == "regressed"
+    assert run("995ejelvk0", {"missed_seals": 92}) == "ok"
+    assert run("995ejelvk0", {"missed_seals": 93}) == "regressed"
+    assert run("99k3i35yww", {"overreach_seals": 1}) == "regressed"

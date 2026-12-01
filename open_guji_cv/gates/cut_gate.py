@@ -278,6 +278,9 @@ class CutGateStep(Step):
         wins: PageWindows = merged_windows(ctx, page)
         cols = wins.columns
         gcols = {g.col: g for g in geom.columns}
+        # 人钉的列不算（整列人定框的列带 `manual_cells` 旗；听人的，不当切错）
+        n_cut = {cc.col: sum(1 for x in cc.cells if x.kind != "blank")
+                 for cc in (cells.columns if cells is not None else []) if "manual_cells" not in (cc.flags or [])}
         expected = p.expected_cols_pages.get(page) or p.expected_cols or ctx.book.expected_cols
         page_gate1 = ctx.product("border_detect_gate_manifest", page)
         if has_pair_merged(page_gate1.flags) and page_gate1.expected_cols == expected - 1:
@@ -425,6 +428,13 @@ class CutGateStep(Step):
                 flags.append("frame_residue：" + "、".join(
                     f"{end}端残留满宽段 {run} 行" for end, run in residue)
                     + f"（≥{p.frame_residue_min_run} 行判为版框没削干净，flag 不算错）")
+            gk = gcols[c.col].col_kind
+            if gk not in (None, "body", "table") and n_cut.get(c.col, 0):
+                # 非正文列被切出字框（2026-12-01，CV2 Q12）：`column_geometry.col_kind_guess` 认出本列位不是正文（版心、假竖线
+                # 劈开的半列；第一步判的也算），而 row_segment 仍给它切出了字框（没开 `col_kind_route`）。整列人钉的不记。flag 不拦。
+                label = {"banxin": "版心", "split": "假竖线劈开的半列", "edge": "版框外页边"}.get(gk, gk)
+                flags.append(f"nonbody_cut：本列位判为{label}（{gcols[c.col].col_kind_src}），不是正文，却切出了 "
+                             f"{n_cut[c.col]} 个字框")
             if c.col in remapped:
                 # 人钉的格按列图几何变化换算过（row_segment 1.54 起，v0.9.6 钉子护栏），只记不拦，口径同 row_segment_gate
                 flags.append("manual_cells_remapped：人钉的格按列图几何变化换算到新列图，位移超过 3px，待人核")

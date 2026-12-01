@@ -91,6 +91,7 @@ from .seed_admit_common import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _fold_hold,
     _group_img_dissent,
     _hard_blocked,
+    unknown_guard,
     _irregular_ref_gap,
     _is_consensus_same,
     _is_han,
@@ -185,6 +186,7 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     _speck_halves,
     _symbol_ref_blank_pass,
     _symbol_review_pass,
+    _symbol_shape_pass,
     seg_box_defects,
 )
 from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
@@ -1081,7 +1083,7 @@ class SeedAdmitStep(Step):
                 # 增格，一个已有的格都不会变——这是这次转正验证的判据，也是「先不进库」
                 # 那种谨慎口子该配的谨慎版本：铁证闸更擅长的「揪出 dual/match_ref 语义对
                 # 但字形错的位」（王/玉 那类）这次先不做，只扩覆盖率，不动存量判决。
-                if not ok and iron_ctx is not None and "solo_self_exemplar" not in doubts:
+                if not ok and iron_ctx is not None and "solo_self_exemplar" not in doubts and not unknown_guard(r.guard):
                     ex_miss: list[str] = []
                     iron_char = soft_patch(r.id, "iron", _iron_decide, ctx, page, cc.col, r,
                                            iron_ctx, iron_scale, iron_ns,
@@ -1358,6 +1360,11 @@ class SeedAdmitStep(Step):
             d_srb = _symbol_ref_blank_pass(p, out, mmap, _coord_refs(ctx, page, coord_cache))
             n_auto += d_srb
             n_review -= d_srb
+        if p.symbol_shape:
+            # 符号圈通道（升，缺省关、按书开）：整理本字是 ○、字块判形为圈／断口圈 → 放行 ○（通道 symbol_shape；排在 symbol_review 之后，不被它降回）
+            d_ss = _symbol_shape_pass(ctx, page, p, out, amap, _coord_refs(ctx, page, coord_cache), patch_missing)
+            n_auto += d_ss
+            n_review -= d_ss
         if p.near_knn_gap and p.group_flow and p.group_flow_near_knn:
             # near_knn 入口放宽：排在各补放通道之后，只收它们都没放的格（见 `_near_knn_pass` 的 stage）
             d_ng = _near_knn_pass(p, out, amap, mmap, ctx, page, patch_missing, stage="gap")

@@ -345,18 +345,22 @@ class GlyphAnalyzerStep(Step):
         for step_id, prod in (("glyph_near", near), ("glyph_candidate", cand), ("cell_traits", traits)):
             if prod is not None and not getattr(ctx.params_for(STEPS[step_id]), "alt_columns", False):
                 return []
-        acols = {c.col for c in match.alt_columns}
-        m_a = match.with_alt(acols)
-        near_by = near.with_alt(acols).by_id_all() if near is not None else {}
-        cand_by = cand.with_alt(acols).by_id() if cand is not None else {}
-        traits_by = traits.with_alt(acols).by_id() if traits is not None else {}
+        from ..products.alt_id import alt_groups, carry_alt_id
         out = []
-        for cm in m_a.columns:
-            if cm.col not in acols:
-                continue
-            out.append(ColumnFinal(col=cm.col, chars=[
-                merge_cell(r, near_by.get(r.id), calibrators, p.topk, algo, cand_by.get(r.id),
-                           traits_rec=traits_by.get(r.id), near_models=near.models if near is not None else None,
-                           vis_rec=None, oog=p.oog_norm, fuse_table=ftab)
-                for r in cm.chars]))
+        for aid, grp in alt_groups(match.alt_columns):               # 一列多份备选（`alt_k`）：每份各合一遍，各步都取同一份
+            acols = {c.col for c in grp}
+            m_a = match.with_alt(acols, aid)
+            near_by = near.with_alt(acols, aid).by_id_all() if near is not None else {}
+            cand_by = cand.with_alt(acols, aid).by_id() if cand is not None else {}
+            traits_by = traits.with_alt(acols, aid).by_id() if traits is not None else {}
+            got = []
+            for cm in m_a.columns:
+                if cm.col not in acols:
+                    continue
+                got.append(ColumnFinal(col=cm.col, chars=[
+                    merge_cell(r, near_by.get(r.id), calibrators, p.topk, algo, cand_by.get(r.id),
+                               traits_rec=traits_by.get(r.id), near_models=near.models if near is not None else None,
+                               vis_rec=None, oog=p.oog_norm, fuse_table=ftab)
+                    for r in cm.chars]))
+            out += carry_alt_id(got, grp)
         return out

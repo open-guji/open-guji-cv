@@ -140,7 +140,11 @@ class GlyphCandidateStep(Step):
         cols = self._cands(ctx, p, chars.columns)
         # 备选列与主切法同号同 id，字块键带备选标记（`CharRec.patch_key`）；单独一遍，不进主切法那批
         ran = bool(p.alt_columns and chars.alt_columns)
-        alt = self._cands(ctx, p, chars.alt_columns) if ran else []
+        alt: list = []
+        if ran:
+            from ..products.alt_id import alt_groups, carry_alt_id
+            for _aid, grp in alt_groups(chars.alt_columns):        # 一列多份备选（`alt_k`）：每份各一遍
+                alt += carry_alt_id(self._cands(ctx, p, grp), grp)
         return {"glyph_candidate": PageCand(page=page, model=p.model, columns=cols, alt_columns=alt, alt_ran=ran)}
 
     def _cands(self, ctx: RunContext, p: GlyphCandidateParams, columns) -> list[ColumnCand]:

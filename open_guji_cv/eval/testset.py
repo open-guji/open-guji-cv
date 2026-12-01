@@ -11,8 +11,9 @@ sha 算法（生成方、校验方都只用本模块）：每页取 `vol`（字�
 按 (vol, page) 排序，逐行 `json.dumps(…, ensure_ascii=False, sort_keys=True)` 用换行连起来，取 sha256 前 16 位。
 `added_by`、`why`、`page_image_sha256`、`cut_split` 不进 sha（改说明、补页图 sha 不算改页单）。
 
-冻结包（R2 `testsets/<书>/frozen/after-<layout|cut|read>/<步指纹前 12 位>/`，同目录 `manifest.json`，
-`pages[{vol, page, page_image_sha256}]`）：manager 取到本地后放 `ctx.res["frozen"]`，框架调 `check_frozen` 核对——
+冻结包（索引在 dataset `testsets/<书>/frozen/after-<layout|cut|read>/<指纹前 12 位>.json`，含
+`pages[{vol, page, page_image_sha256}]`；包体在 R2 按内容寻址，见 `eval/frozen_pack.py`）：`ctx.res["frozen"]` 指到
+索引目录（或旧式带 `manifest.json` 的目录），框架调 `check_frozen` 核对——
 pages.yaml 里有、冻结包里没有的页直接 failed（不走缺样本率容忍）；页图 sha 对不上判「页图与页表不符」。
 """
 from __future__ import annotations
@@ -123,9 +124,13 @@ def check_frozen(pages: list[dict], frozen: str | Path | None, split: str | None
     if not frozen:
         return None
     f = Path(frozen) / "manifest.json"
-    if not f.is_file():
-        return f"冻结包没有 manifest.json：{frozen}"
-    man = json.loads(f.read_text(encoding="utf-8"))
+    if f.is_file():
+        man = json.loads(f.read_text(encoding="utf-8"))
+    else:                              # dataset `testsets/<书>/frozen/after-<步>/` 下按指纹分的索引（eval/frozen_pack.py）
+        from .frozen_pack import merge_manifests
+        man = merge_manifests(frozen) if Path(frozen).is_dir() else {}
+        if not man.get("pages"):
+            return f"冻结包没有 manifest.json，也没有 <指纹>.json 索引：{frozen}"
     got = {(str(x["vol"]), int(x["page"])): x for x in man.get("pages") or []}
     want = [p for p in pages if split is None or p.get("split") == split]
     miss = [f"{p['vol']}:{p['page']}" for p in want if (str(p["vol"]), int(p["page"])) not in got]
