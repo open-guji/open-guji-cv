@@ -95,6 +95,13 @@ def _is_human(r: dict) -> bool:
     return r.get("provenance") == "human" or r.get("channel") == "human"
 
 
+_FOLD = {"宮": "宫"}     # 殿本官宫金标：宮宫同字（Sheldon 11-27 定，宮点宫）
+
+
+def _same_char(a, b) -> bool:
+    return _FOLD.get(a, a) == _FOLD.get(b, b)
+
+
 def _case_ok(e: dict, r: dict, carve: bool):
     """按类别判一例：True 通过、False 不通过、None 只报不判。
     ai_over_human：SJ 复核「保留人裁」→ 最终字须＝人裁字；「保留 AI」→ 最终字须＝AI 字；待 Sheldon 不判。
@@ -118,7 +125,7 @@ def _case_ok(e: dict, r: dict, carve: bool):
     if cat == "audit_bad_char":
         return (not adm) or got != e.get("written")
     if cat.startswith("wrong_admit"):
-        return (not adm) or got == e.get("human")
+        return (not adm) or _same_char(got, e.get("human"))
     if cat == "keep_admit":
         return None
     return not adm
@@ -266,6 +273,11 @@ def check(root: Path, other: Path | None = None, human: str | None = None, cases
         ca = channel_audit(res)
         if ca:
             out["channel_audit"] = ca
+    hk = [((r.get("evidence") or {}).get("vis_ruling") or {}) for r in cells.values()]
+    n_new, n_old = sum(1 for x in hk if x.get("ctx_hit") == "new"), sum(1 for x in hk if x.get("ctx_hit") == "old")
+    if n_new or n_old:      # `vis_ruling_stable_ctx` 开着的册才有：窗口键命中的新旧口径数（old 占比连续两个版本为 0 才能去掉旧口径）；只报数
+        out["vis_ctx_hit"] = {"new": n_new, "old": n_old, "old_share": round(n_old / (n_new + n_old), 4),
+                              "diff": sum(1 for x in hk if x.get("ctx_old_char"))}
     if uid_root:
         out["u_miss"] = u_miss_count(root, uid_root)     # 只报数，不进 pass
     out["pass"] = (out["page_errors"]["n"] == 0 and out["human_changed"]["n"] == 0
