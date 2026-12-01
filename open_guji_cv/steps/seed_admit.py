@@ -185,6 +185,7 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     _speck_halves,
     _symbol_ref_blank_pass,
     _symbol_review_pass,
+    _symbol_shape_pass,
     seg_box_defects,
 )
 from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
@@ -1358,6 +1359,11 @@ class SeedAdmitStep(Step):
             d_srb = _symbol_ref_blank_pass(p, out, mmap, _coord_refs(ctx, page, coord_cache))
             n_auto += d_srb
             n_review -= d_srb
+        if p.symbol_shape:
+            # 符号圈通道（升，缺省关、按书开）：整理本字是 ○、字块判形为圈／断口圈 → 放行 ○（通道 symbol_shape；排在 symbol_review 之后，不被它降回）
+            d_ss = _symbol_shape_pass(ctx, page, p, out, amap, _coord_refs(ctx, page, coord_cache), patch_missing)
+            n_auto += d_ss
+            n_review -= d_ss
         if p.near_knn_gap and p.group_flow and p.group_flow_near_knn:
             # near_knn 入口放宽：排在各补放通道之后，只收它们都没放的格（见 `_near_knn_pass` 的 stage）
             d_ng = _near_knn_pass(p, out, amap, mmap, ctx, page, patch_missing, stage="gap")
