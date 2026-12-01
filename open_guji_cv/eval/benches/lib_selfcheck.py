@@ -2,7 +2,7 @@
 
 往本书字形库注入四类已知错（`clustering/lib_selfcheck.py::inject`），量各检测算法在「送审数＝注入数」时查出多少。
 不用金标（`nogold`），不写库。资源：`glyph_lib`（框架备好的本书字形库，或 `--arg db=`）、`models`、`torch`。
-参数：`det`（主指标取哪个算法，缺省 combo）、`seeds`（缺省 0,1，逐粒注入取平均）、`rate`（每类注入比例，缺省 0.004）、
+参数：`det`（主指标取哪个算法，缺省 pair，没字体模板时 combo）、`seeds`（缺省 0,1，逐粒注入取平均）、`rate`（每类注入比例，缺省 0.004）、
 `refs`（跨书库参照：别的书 glyph.db，逗号分开）、`font=0` 不用字体模板、`cache`（向量缓存目录，缺省工作目录）。
 指标：`recall`（主算法）、`recall_<算法>`、`by_type`／`by_count`（主算法，按错类／按本字例数）、`spread`（种子间极差）。
 """
@@ -46,7 +46,7 @@ def run(ctx: BenchCtx) -> Path:
     runs = []
     for sd in seeds:
         inj = L.inject(lib, sd, rate, part, embed)
-        ft = L.features(inj.lib, font, refs)
+        ft = L.features(inj.lib, font, refs, partner=part)
         dets = {}
         for name in L.available(ft):
             r = L.score_injection(inj, L.DETECTORS[name][0](ft))
@@ -70,7 +70,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if d.get("skip"):
         return skipped(SPEC, ctx, d["skip"])
     names = list(d["runs"][0]["dets"])
-    det = ctx.args.get("det") or ("combo" if "combo" in names else names[0])
+    det = ctx.args.get("det") or next(n for n in ("pair", "combo", *names) if n in names)
     if det not in names:
         raise ValueError(f"det 只有 {names}")
     rs = [r["dets"] for r in d["runs"]]
@@ -91,7 +91,7 @@ SPEC = BenchSpec(
     id=ID, title="字形库自检：注入四类已知错（邻格换标、形近字、异体码、半字图），送审数＝注入数时查出的比例",
     steps=("glyph_match",), owner="CV3", gold={}, needs=("glyph_lib", "models", "torch"), primary="recall",
     run=run, score=score, mode="run", cost="heavy", nogold=True, suites=("lib",), max_missing=None,
-    args={"det": "主指标取哪个检测算法（loo／vote／font／combo，缺省 combo）", "seeds": "注入种子，逗号分开（缺省 0,1）",
+    args={"det": "主指标取哪个检测算法（loo／vote／font／combo／pair，缺省 pair，没字体模板时 combo）", "seeds": "注入种子，逗号分开（缺省 0,1）",
           "rate": "每类注入比例（缺省 0.004）", "refs": "跨书库参照：别的书的 glyph.db，逗号分开",
           "font": "0＝不用字体模板", "db": "字形库路径（缺省框架备好的本书库）", "cache": "向量缓存目录"})
 register(SPEC)

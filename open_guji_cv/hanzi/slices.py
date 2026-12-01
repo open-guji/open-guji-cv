@@ -32,6 +32,10 @@ FAMILY_SLICE_RELS = frozenset(S.FAMILY_RELS) | {S.DISTINCT}
 BASELINE_VERSION = "hanzi-6793f7864c8f"
 BASELINE_FAMILY = "fam-35386c2ef497"
 BASELINE_VARIANT = "var-da1103c2acd6"
+BASELINE_SIMP = "simp-7983c32e3c47"
+
+#: 简繁对那片的来源：至少两个都给了才算（与 `steps.seed_admit_lanes.simp_pairs` 同口径，测试核对两处一致）。
+SIMP_SRC = frozenset({"cjkvi-simplified", "hydzd", "unihan:kSimplifiedVariant", "unihan:kTraditionalVariant"})
 
 EDGES_KEY = "core/edges.tsv"
 
@@ -80,6 +84,16 @@ def _variant_rows(version: str | None) -> frozenset:
     return frozenset(out)
 
 
+@lru_cache(maxsize=8)
+def _simp_rows(version: str | None) -> frozenset:
+    _, p = _edges_file(version)
+    src: dict = {}
+    for t in _lines(p):
+        if len(t) > 4 and t[2] == S.SIMP and t[4] in SIMP_SRC and t[0] != t[1]:
+            src.setdefault((t[0], t[1]), set()).add(t[4])
+    return frozenset(k for k, v in src.items() if len(v) >= 2)
+
+
 def family_digest(version: str | None = None) -> str:
     """异体族那片的摘要：去重后的 (小码位字, 大码位字, 关系) 有序集合。`HanziDB.family()` 只读这片。"""
     return _digest("fam", _family_rows(version))
@@ -88,6 +102,11 @@ def family_digest(version: str | None = None) -> str:
 def variant_digest(version: str | None = None) -> str:
     """单字对的 `variant` 边（无向）摘要：`gates.decide_gate._edge_variants`、`clustering.fuse_score._edge_variants` 读这片。"""
     return _digest("var", _variant_rows(version))
+
+
+def simp_digest(version: str | None = None) -> str:
+    """简繁对那片的摘要：有向 (繁, 简) 集合，只含至少两个简繁来源都给了的行。`seed_admit_lanes.simp_pairs()` 读这片。"""
+    return _digest("simp", _simp_rows(version))
 
 
 def drop_baseline(value: str, baseline: str) -> str:

@@ -13,6 +13,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
 
+from ..hanzi.slices import BASELINE_SIMP
+
 _log = logging.getLogger("open_guji_cv.steps.seed_admit")
 
 REFERENCE_TRUST_SHAPE_GROUPS = ("guang", "yh", "fc", "em", "weiw", "lv", "qik", "lih", "jue", "jiao", "weim", "zh")
@@ -343,6 +345,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.semantic_extra, ("semantic_extra",)),
     (lambda p: not p.follow_ref_variants, ("follow_ref_variants",)),
     (lambda p: not p.follow_ref_skip_simplified, ("follow_ref_skip_simplified",)),
+    (lambda p: not p.follow_ref_skip_simplified or p.simp_hanzi in ("", BASELINE_SIMP), ("simp_hanzi",)),
     (lambda p: not p.follow_ref_seen, ("follow_ref_seen",)),
     (lambda p: not (p.follow_ref_seen and p.follow_ref_seen_conflict), ("follow_ref_seen_conflict",)),
     (lambda p: not p.follow_ref and not p.follow_ref_variants and not p.follow_ref_seen,
@@ -1602,6 +1605,9 @@ class SeedAdmitParams(BaseModel):
     （`config/hanzi/core/edges.tsv` 里 relation=simp、≥2 个简繁来源，如 雖→虽）时不照录，字留在原来放行的库形（`replace_form: lib` 取的刻本字形）。
     只管异体对路径，`follow_ref` 表项不受影响。起因：脉经 2:28:11:7a 刻「雖」，lib 放成雖，随后 follow_ref 照录整理本的简体「虽」改回去。
     副作用：简繁同形的合法繁体（后／後 这类 simp 边里的 后）也不照录，开前看翻转清单。"""
+    simp_hanzi: str = ""
+    """简繁对那片库内容的摘要（`hanzi.slices.simp_digest`；`seed_admit_lanes.simp_pairs()` 读的就是它），**自动填**，只在 `follow_ref_skip_simplified`
+    开着时填，yaml 里不用写；与接入时的基线相同不进参数 dump（开着的册指纹逐位不变），库这一片变了才进、产物才过期。"""
     reference_trust: Literal["none", "high", "very_high"] = "none"
     """**派生，不从册配置读**（2026-11-28 Sheldon 定：参校本四维是唯一入口）：由本页参照的 `references[].accuracy`／`script`／`form`
     推出（`seed_admit_page_params.derive_trust`），册里写了也不采用（迁移期并存，起跑时提示）。下面是这一档的行为说明。
@@ -1830,6 +1836,9 @@ class SeedAdmitParams(BaseModel):
                 or self.context_guard_ref_blank or self.context_guard_ref_prefer)
 
     def model_post_init(self, _ctx) -> None:
+        if self.follow_ref_skip_simplified and not self.simp_hanzi:
+            from ..hanzi.slices import simp_digest
+            object.__setattr__(self, "simp_hanzi", simp_digest())
         from .seed_admit import (_approx_fingerprint, _l3_fingerprint, _l3_groups, _resolve_book_lanes_data,  # noqa: 循环引用，用时再取
                                  _resolve_data_path, _resolve_group_flow_paths, _shadow_model_path)
         if not self.db_path:
