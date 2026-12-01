@@ -372,12 +372,15 @@ def test_freeze_page_map_pins_pack_result(tmp_path):
     (out / "corpus" / "pins.jsonl").write_text(human)
     assert CB._freeze_page_map(out, pack / "039", "039", [77]) == 1
     (out / "corpus" / "pins.jsonl").write_text(human)          # 下一册冻结会重拷 corpus
+    (out / "books" / "039.yaml").write_text(                   # ……也会重拷 books：039 被拷回 strict，要重新改成 loose
+        "params:\n  row_segment:\n    page_map: strict\n    page_map_pins: pins.jsonl\n")
     assert CB._freeze_page_map(out, pack / "046", "046", [34, 35, 36, 99]) == 3
     got = {(r["book"], r["page"]): r["head"] for r in map(json.loads, (out / "corpus" / "pins.jsonl").read_text().splitlines())}
     assert got == {("046", 36): "HUMAN", ("039", 77): None, ("046", 34): "H-34a", ("046", 35): None}
     assert "page_map: loose" in (out / "books" / "039.yaml").read_text()
     # 不是逐列参照配页的包：不动
-    (pack / "046" / "row_segment" / "_page_map.json").write_text(json.dumps({"how": "pins", "rows": []}))
-    (out / "books" / "046.yaml").write_text("params:\n  row_segment:\n    page_map: strict\n    page_map_pins: pins.jsonl\n")
-    assert CB._freeze_page_map(out, pack / "046", "046", [34]) == 0
-    assert "page_map: strict" in (out / "books" / "046.yaml").read_text()
+    (pack / "050" / "row_segment").mkdir(parents=True)
+    (pack / "050" / "row_segment" / "_page_map.json").write_text(json.dumps({"how": "pins", "rows": []}))
+    (out / "books" / "050.yaml").write_text("params:\n  row_segment:\n    page_map: strict\n    page_map_pins: pins.jsonl\n")
+    assert CB._freeze_page_map(out, pack / "050", "050", [34]) == 0
+    assert "page_map: strict" in (out / "books" / "050.yaml").read_text()
