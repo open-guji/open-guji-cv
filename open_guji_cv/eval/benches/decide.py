@@ -471,7 +471,9 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     n = len(rows) or 1
     adm = c["放对"] + c["放成异体"] + c["放错字"]
     rv = c["拦住·首选对"] + c["拦住·首选错"]
-    m = {"wrong_admit": c["放错字"], "variant_admit": c["放成异体"], "admit_rate": round(adm / n, 4),
+    m = {"human_leak": None if (rows and "leak" not in rows[0]) else sum(1 for r in rows if r.get("leak")),     # 金标格上被评产物走人裁来源的格数（评测应 0；CV0 的可信门读它）
+         "human_leak_cells": [{"id": r["id"], "why": r["leak"]} for r in rows if r.get("leak")][:50],
+         "wrong_admit": c["放错字"], "variant_admit": c["放成异体"], "admit_rate": round(adm / n, 4),
          "review_top1_ok": round(c["拦住·首选对"] / rv, 4) if rv else None, "missing": c["缺格"],
          "missing_rate": round(c["缺格"] / n, 4),
          "outcomes": dict(c), **_sections(rows), **group_check_metrics(pred.parent / "group-check.json"), **_d4_section(ctx), **_l2_section(ctx)}

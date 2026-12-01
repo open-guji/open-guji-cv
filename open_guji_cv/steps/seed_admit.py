@@ -227,6 +227,7 @@ from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）�
     _uid_map,
     _vis_cache,
     _vis_ruling_pass,
+    set_vis_skip_human as _set_vis_skip_human,
     _warn_u_miss,
     _wenyi_cache_pass,
     _wenyi_stable,
@@ -593,6 +594,7 @@ class SeedAdmitStep(Step):
         p: SeedAdmitParams = ctx.params_for(self)  # type: ignore[assignment]
         p = no_ref_page_params(p, page, ctx.book)
         p = accuracy_page_params(p, page, ctx.book)
+        _set_vis_skip_human(p.vis_ruling_skip_human)
         vmap = VariantMap.load(p.variants or None)
         if p.semantic_extra:
             vmap = _ExtraSemanticMap(vmap, _parse_semantic_extra(p.semantic_extra))

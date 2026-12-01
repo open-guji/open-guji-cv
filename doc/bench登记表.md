@@ -65,6 +65,11 @@
 
 「bench id」列是 `guji bench run <id>` 的 id（`guji bench list` 同名）；一行可对多个，多行可共用一个（`decide` 同时出 4a／4c／4d／收尾的子步指标）。已登记 deprecated、不进本表的：`column-split`、`crop_margin`、`left_cut`、`page_crop`、`right_cut`、`row_boundaries`；第三步（CV3，11-28 试跑后）`match_triplets`、`match_pairs`、`guard_ceiling`、`db_match`、`db_match_books`、`rare_char`、`zero_shot`、`zero_shot_fusion`、`oov`、`degradation`、`struct_rerank`、`struct_heads`（原因见 `guji bench list`）。`tests/test_bench_framework.py` 守着：凡登记且未 deprecated 的 bench 都要在本列出现。
 
+**定字类 bench 的人裁口径（CV4 2026-12-01，核查见 ai-team `domain/CV/CV4/定字评测人裁污染核查-2026-12-01.md`）**：
+- 评测口径层（`decide_bench/eval_block.py`）统一关两处：`use_human_verdicts=false`、`seed_admit.vis_ruling_skip_human=true`（人判裁定不读）；`decide`／`decide-gate`／`decide-groups` 的 metrics 报 `human_leak`（金标格上被评产物走人裁来源的格数，应 0）。
+- **`decide-guards` 与 `shiji-multi` 的护栏路径只当护栏、不当精度**：它们读含人裁的现成 main 产物，事故回归例「放行字＝人裁字」在含人裁产物上必然成立；准确率只引 decide 冻结层（关人裁重跑）的数。
+- 已知仍不独立：字形库近邻刻例（同批人裁入库的邻格）、cell-state 的 non_char 金标与排除名单同源；12-01 之前人判的裁定记成 actor=model，评测认不出（等 GM2 回填 level）。涉及形近字线（宫官、己已巳、日曰、符号圈）的 3b／定字精度对外注「可能含人裁泄漏」。
+
 ## 口径变更
 
 | 日期 | bench | 变更 | 前 → 后 |
