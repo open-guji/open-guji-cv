@@ -69,6 +69,15 @@ class ColumnChars(BaseModel):
     error: str | None = None  # 失败原因
     n_instances: int = 0  # 出了字块的格数
     chars: list[CharRec] = Field(default_factory=list)  # 逐字，按读序
+    #: 备选列的号（a1、a2…；row_segment `alt_k` 一列多份备选时由第二步给，逐步原样带下来）。主切法的列、只有一份备选的旧产物为 None，**不落盘**。
+    alt_id: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_none_alt_id(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("alt_id") is None:
+            d.pop("alt_id", None)
+        return d
 
 
 class PageChars(BaseModel):
