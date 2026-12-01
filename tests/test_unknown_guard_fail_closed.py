@@ -7,7 +7,7 @@ from open_guji_cv.steps.char_decide_reasons import Cell, RULES
 from open_guji_cv.steps.glyph_near import GUARD_KINDS, _guard_how
 from open_guji_cv.steps.seed_admit import follow_ref_decide, rare_ref_decide, rare_sparse_decide, seen_pair_decide
 
-FAKE = ["open_set", "zzz_unknown_guard"]
+FAKE = ["zzz_unknown_guard"]   # open_set 12-01 起是已知 guard（见 test_open_set_guard.py），不再算未知
 
 
 class _Rec:

@@ -260,7 +260,7 @@ def _hard_pair(c: Cell, x: Context) -> bool:
 
 def _near_form(c: Cell, x: Context) -> bool:
     g = c.evidence.get("guard")
-    if g in ("conflict", "never_match"):
+    if g in ("conflict", "never_match", "open_set"):
         return True
     if g and g != "timeout":        # 未知 guard（如 open_set）：兜底落形近护栏，不留空原因
         return True
