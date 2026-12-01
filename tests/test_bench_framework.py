@@ -209,3 +209,39 @@ def test_real_params_reads_book_config(tmp_path):
     ctx.params = {"glyph_match": {"knn_per_char": 1}}
     p = ctx.real_params("glyph_match", "01")
     assert (p.knn_k, p.knn_per_char) == (7, 1)
+
+
+def test_real_kv_equals_resolve_params(tmp_path):
+    """`eval/book_cfg` 的合并（不建对象）与生产 `resolve_params` 相等：同一份册配置＋运行覆盖，各 Step 建出的参数对象一样。"""
+    import open_guji_cv.steps  # noqa: F401
+    from open_guji_cv.core.book import load_book
+    from open_guji_cv.core.pipeline import pipeline_for, resolve_params
+    from open_guji_cv.core.step import STEPS
+    books = tmp_path / "data" / "books"
+    books.mkdir(parents=True)
+    (books / "01.yaml").write_text(
+        "id: '01'\nraw_dir: raw\nnorm_stroke: 3\nparams:\n  glyph_match:\n    knn_k: 7\n    consensus_margin: null\n"
+        "  cell_traits: {enabled: true, residue_touch: true}\n  column_warp: {tight_rule_band: true}\n", encoding="utf-8")
+    ov = {"glyph_match": {"knn_per_char": 1}, "cell_shrink": {"speck_clean": {}}, "near_knn_pick": "vote"}   # 末项是 bench 自己的平铺旋钮
+    ctx = B.BenchCtx("bk", [], tmp_path / "w", {"data": str(tmp_path / "data")}, params=ov)
+    book = load_book("01", books)
+    want = resolve_params(pipeline_for(book), book, {k: v for k, v in ov.items() if k in STEPS})
+    for sid in ("glyph_match", "cell_traits", "cell_shrink", "column_band", "column_warp", "row_segment"):
+        exp = want.get(sid) or STEPS[sid].spec.params()
+        if sid == "glyph_match":                      # 册级 norm_stroke 并进参数（同 run_page）
+            exp = exp.model_copy(update={"norm_stroke": 3})
+        assert ctx.real_params(sid) == exp, sid
+        assert STEPS[sid].spec.params(**ctx.real_kv(sid)) == exp, sid
+    assert ctx.config_src() == "book:bk/01"           # vols 为空：取 books/ 里第一册
+    assert "db_path" not in ctx.real_kv("glyph_match")
+
+
+def test_real_params_missing_model_names_it(tmp_path):
+    books = tmp_path / "data" / "books"
+    books.mkdir(parents=True)
+    (books / "01.yaml").write_text("id: '01'\nraw_dir: raw\nparams:\n  glyph_match:\n    sim_model: {path: models/nope/model.pt}\n",
+                                   encoding="utf-8")
+    ctx = B.BenchCtx("bk", ["01"], tmp_path / "w", {"data": str(tmp_path / "data")})
+    assert ctx.real_kv("glyph_match")["sim_model"]["path"] == "models/nope/model.pt"      # 读名字不要文件在
+    with pytest.raises(FileNotFoundError, match="models/nope/model.pt"):
+        ctx.real_params("glyph_match")
