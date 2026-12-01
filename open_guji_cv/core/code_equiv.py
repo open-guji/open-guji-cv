@@ -992,10 +992,6 @@ ENTRIES: tuple[Equiv, ...] = (
           new="016d3ca670c147b76d096e60c920251029e9e6c37ea790fa75b125c484631d9d",
           old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
           evidence=_CROP_FIX_1201),
-    Equiv(module="open_guji_cv.steps.border_detect",
-          new="3cf6a8048f6a14de29d325264b783df7182c5f68eee2fbcf1d3279132b949c4b",
-          old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
-          evidence=_CROP_FIX_1201),
     Equiv(module="open_guji_cv.impl.keben.border",
           new="34759d932d09ab73a0a3cca66dd67233f51ea553f72b9ab9a8d5634e51a5006c",
           old="fe76aa1fb0a0a0b7e0f5df19aa17fd3cf324fba29014a8be68d0fe8d559db51e",
@@ -3650,22 +3646,6 @@ ENTRIES: tuple[Equiv, ...] = (
                    "史記 100 页翻 40（全是人核大印页，史記书层已写 true）、汉书金标印 3/7→7/7（汉书已开）。"
                    "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包）；CV1 2026-11-30，数据见 ai-team domain/CV/A21/印章big_seal-AB-2026-11-30.md。"
                    "另朱楓林集册1 113 页、北行册1 54 页（任务库 #18945／#18946）seal_detect 产物 json sha256 逐页全同、params_hash 同（GM2 11-30 diff 两个包）"),
-    # CV1 11-30：seal_detect.stain_fit（缺省开；没写键／写 false 的书指纹不变，显式 true 进指纹，写法同 unified）
-    Equiv(module="open_guji_cv.steps.seal_detect",
-          new="8639fcea12b9ad0b3e507b0ccd95dd2ca48bb22207a428e771b8db2a7fef7f8e",
-          old="0b095b12602856764f35495f261c91da535201690ca9b6ab781ae9c30b37a2bc",
-          evidence="新书级开关 stain_fit：关着（写 false）时 detect_seals 在本机 169 张人核金标原图（殿本、汉书、史記、全唐文、脈經；带近似版框）上与 origin/dev 版逐次输出相同；"
-                   "开着只改 source=frame 的大印框：汉书 hs06:2／hs02:2／hs01:38 对人核框 IoU 0.80–0.83→0.97–0.98，殿本 8 页框变（IoU 0.89–1.0→0.89–0.97，多数略降，"
-                   "殿本约定是版框正方形，书层须写 stain_fit: false），全唐文 3 页、脈經 4 页的 frame 大印是金标外的误报框（开关不改有无，只改大小）。"
-                   "注意：缺省开后没写键的书在重跑时 frame 大印框会变小，但指纹不变（旧产物不判过期）；直接比 detect_seals 输出，未走 scripts/code_equiv.py check，整册补跑见 PR；CV1 2026-11-30"),
-    # CV1 11-30：border_detect.outer_scale 转缺省开（用户 11-30 新缺省标准）；没写键／写 false 的书指纹不变
-    Equiv(module="open_guji_cv.steps.border_detect",
-          new="db843bedcd091e54eca8a5554ae6a3de17c8fca218235d4a9c7bfa183926e912",
-          old="3cf6a8048f6a14de29d325264b783df7182c5f68eee2fbcf1d3279132b949c4b",
-          evidence="border_detect.outer_scale 缺省关→开：只改字段缺省与序列化（没写键、写 false 的书不进指纹；显式 true 照旧进），检测代码不动；"
-                   "outer_scale=false 与旧版逐字节同（单测：列距 ≤220 的页开不开结果全同）。缺省开后只有列距 >220px 的页（全唐文大图）外框探测量变（layout-gold 79 页：框型判对 287→289、殿本／史記 0 页变）；"
-                   "任务库 ab（border_detect→row_segment 整册，对比 main）殿本01、史記05、脈經1、朱楓林集1、北行1、全唐文005 列／格／状态／几何变了的列均 0。"
-                   "直接比 border_detect 产物 json 未做（本会话无 R2 直读）；CV1 2026-11-30"),
     Equiv(module="open_guji_cv.steps.cell_shrink",
           new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
           old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
@@ -4295,6 +4275,12 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence='open_set 缺省关时不变（guard 常量改 open_set、被认成的字的异体不当库外反证、参数 variant_graph_fingerprint 只在开着时填）：'
                    '史記 20 八页（6,16,26,36,46,56,66,76；包 cv0.7.112-c11-g30-m2-k27-g30-a2）glyph_match 与 origin/dev 4a209fb4 产物逐字节相同；'
                    'scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q2）'),
+    Equiv(module='open_guji_cv.steps.glyph_match',
+          new='9b2cd5ddcd8f71e542424837e848efbb04188347a79df4df4f327be82d441cef',
+          old='1cdcee53a5bafa2bce9ede0be36eed3d5536e6ee87fb081be02809d8f3ab42f2',
+          evidence='glyph_match.guard_pairs 组／书级追加形近护栏（缺省空，不进参数 dump；run_page 多一处空表即跳过的分支）：'
+                   '汉书 01 十页（--pages 4-13，read-3a-vol bench 缓存，包 cv0.10.7-c6-g-e3b0c4-swap-cv0107-wy5-pins1130b）glyph_match 与 origin/dev（含 #2415）产物逐字节相同；'
+                   'scripts/code_equiv.py check，2026-12-01（CV3，文渊阁组合训模型上线）'),
     Equiv(module='open_guji_cv.steps.row_segment',
           new='3c267372b6c79faf74b2b95318418871c039850e4b5f186c6c66a1e9902e260e',
           old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',

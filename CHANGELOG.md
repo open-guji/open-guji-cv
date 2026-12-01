@@ -6,11 +6,13 @@
 ## [未发版]
 
 - PATCH（只改评测框架，不动 Step；CV0 12-01）：要书配置的 bench 从冻结包起跑时，框架比冻结包索引里上游各步的 `params_hash` 与这本书现行书层配置（`ctx.real_params`）算出的指纹，不符的册与步记进结果 `env.frozen_config_drift`（汉书书层关 `vline_track` 后 after-layout 冻结包仍是开着的版面，cut-2d 0.9478 不是现状）。只记不判 failed，护栏总表归「书层换钉·需重冻」。
+- PATCH（改口径，缺省值进指纹；**指纹变更**：没写键的书 border_detect（outer_scale）／seal_detect（stain_fit）起判过期，出过 v0.1 的册只标过期不重跑；CV0 12-01 定，与 #2408 同版）：`border_detect.outer_scale`（#2305）、`seal_detect.stain_fit` 缺省开不再藏出指纹——缺省 true 进参数 dump，写 false 的书（升钉写旧值：殿本 `stain_fit: false`、脈經 `outer_scale: false`）指纹与没写键的不同；去掉两条对应 code_equiv 登记。发版说明写：outer_scale、stain_fit 缺省开，各书升钉写旧值 false。新测：没写键 hash 与写 false 不同，写 false 的 dump 保留、重建不落回缺省开。
 - PATCH（只改评测报表，不动 Step、不改计数；ZM 12-01 要的）：`read-3a-e2e`（`scripts/eval_match_bench.py`）headline 多 `novel_false_same_variant_n`／`_pairs`、`same_err_variant`——误放／错格里认成的字与金标是有据同形异码（渺／𣺌 一类，口径同 read-3a-openset 的 `_is_variant`）的单列，bench 指标多「novel 误放·同形异码」「same 错格·同形异码」；主指标与护栏不变。
 
 - 说明（只改文档；CV0 12-01）：`seed_admit.vis_ruling_stable_ctx`（#2375，已随 v0.10.11 发出，缺省关）**暂不准按书开**——CV4 史記 03 开开关整册回放的翻转清单、ctx_old_char 格数、ctx_hit=old 占比、「原来命中现在没命中」格数还没出，开了旧人裁缓存会读不中；清单出来再解禁。
 
 - 不涉产物（只加模型表行，不改 Step、不改书配置；CV3 12-01，Sheldon 定）：登记 `glyph_sim_wyg`（文渊阁本组共用的 5a 相似度 CNN：史記＋汉书字形库合训，level group、owner wenyuange；model.pt sha fa31c54d…、calib.json c90c4519… 已传 R2）。组配置 wenyuange 指过来后，史記、汉书等文渊阁书下一轮重跑生效。
+- PATCH（新开关，缺省空；关着产物逐字节不变、已登记 code_equiv（汉书 01 十页）；CV3 12-01，Sheldon 定文渊阁组补形近对）：`glyph_match.guard_pairs`——组／书级追加形近护栏对（如 `["司可", "奔弃"]`），所有判定之后最终判 same 的字落在某一对里就降 unsure、`guard=never_match`、对家补进候选，同匹配器护栏 1；不改全局形近表（全局一加，各书这些字的 same 都降档）。文渊阁组 v7 拟写四对：司可、奔弃、市帀、睢雎（合训模型在史記 42／汉书 01 的 5 个新错）。
 - PATCH（第四步认 3a `guard=open_set`；产物逐字节不变——现网没有 open_set 格，等价登记见 code_equiv；CV4 12-01）：`open_set` 升为已知 guard，格上 guard=open_set 时依赖 3a 字的通道（match_solo、iron、via=agree、group_flow 等）关；参校类通道（match_ref、coord_fallback、rare_ref、follow_ref）照常但放行字须既≠`open_set.claim`、也不是它的直接异体（`variants.are_variants`），否则进人审；邻格上下文只认整理本字、没有当未知（context_decide.open_set_ref，缺省关、关时当未知，开了才读 align_ref）。语义写进 doc/参考/跨板块接口.md 第十一节，单测 tests/test_open_set_guard.py。
 - PATCH（`glyph_match.open_set` 仍缺省关，关着产物逐字节不变、code_equiv 已登记；**开着 open_set 的产物指纹变**——现无书开；CV3 Q2 12-01，CV0／CV4 同日定，跨板块接口第十一节）：①降档格 `guard` 由复用 never_match 改成独立值 `"open_set"`（殿本 01 回放：never_match 时铁证通道照放、拦不住；第四步语义见 CV4 #2409）。②被认成的字的异体（`variants.are_variants` 直接边）不当库外反证，证据加 `oos_var`；参数加 `variant_graph_fingerprint`（开着才填）。全唐文 004 整册影子 11 格误降里 10 格（㫖／旨）由此消掉。
 
