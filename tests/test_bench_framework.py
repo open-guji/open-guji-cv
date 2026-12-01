@@ -245,3 +245,22 @@ def test_real_params_missing_model_names_it(tmp_path):
     assert ctx.real_kv("glyph_match")["sim_model"]["path"] == "models/nope/model.pt"      # 读名字不要文件在
     with pytest.raises(FileNotFoundError, match="models/nope/model.pt"):
         ctx.real_params("glyph_match")
+
+
+def test_needs_config_without_books_fails(tmp_path):
+    """要书配置的 bench 没拿到 books/ 不许按 Step 缺省代跑（殿本 read-3a-e2e config_src=step-default，11-30）。"""
+    ran = []
+    s = _spec(needs=("gold", "config"), run=lambda ctx: ran.append(1))
+    r = B.execute(s, B.BenchCtx("bk", ["01"], tmp_path / "w", {}))
+    assert r.status == "failed" and "没取到书配置" in r.reason and not ran
+
+
+def test_config_vol_follows_aliases(tmp_path):
+    from open_guji_cv.eval.book_cfg import config_vol
+    books = tmp_path / "books"
+    books.mkdir()
+    (books / "01.yaml").write_text("id: '01'\nraw_dir: raw\n", encoding="utf-8")
+    (books / "02.yaml").write_text("id: '02'\nraw_dir: raw\naliases: [vol02]\n", encoding="utf-8")
+    assert config_vol(books, ["vol02"]) == "02"
+    assert config_vol(books, ["02"]) == "02"
+    assert config_vol(books, ["zz"]) == "01"
