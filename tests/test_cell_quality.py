@@ -230,3 +230,24 @@ def test_manual_cells_are_not_scored(monkeypatch):
     cut_gate.quality_flags(ctx, 1, man, cells, cut_gate.CutGateParams(cell_quality="cellq_v1"))
     assert seen["skip"][0] == [True] * len(BOXES)
     assert seen["skip"][1] == [False, True] + [False] * (len(BOXES) - 2)
+
+
+def test_page_inputs_masks_only_change_masked_cell():
+    """带折线的格：缝另一侧的像素先抹成纸色再取图；只动本格自己的输入，别的格、调用方的原图都不变。"""
+    g = _page()
+    g0 = g.copy()
+    cols = [{"boxes": BOXES, "subs": [False] * len(BOXES), "period": 120.0}]
+    X0, S0, idx0 = cq.page_inputs(g, cols)
+    b = BOXES[1]
+    m = np.zeros((b[3] - b[1], b[2] - b[0]), bool)
+    m[: (b[3] - b[1]) // 2] = True                                      # 上半格划给上一格
+    masks = [None] * len(BOXES)
+    masks[1] = m
+    X, S, idx = cq.page_inputs(g, [dict(cols[0], masks=masks)])
+    assert np.array_equal(g, g0) and idx == idx0
+    k = idx.index((0, 1))
+    assert not np.array_equal(X[k, 0], X0[k, 0])                        # 本格的图变了（上半格的墨没了）
+    rest = [n for n in range(len(idx)) if n != k]
+    assert np.array_equal(X[rest], X0[rest]) and np.array_equal(S[rest], S0[rest])
+    masks[1] = np.zeros((3, 3), bool)                                   # 形状对不上的掩码不用
+    assert np.array_equal(cq.page_inputs(g, [dict(cols[0], masks=masks)])[0], X0)
