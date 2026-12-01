@@ -4031,6 +4031,14 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence="group_disc（cv #2349 当天加的 3b 方法，没有任何书配置用它）改成只用档 2–3 的对：影子评测里档 1 的对很不准（殿本 天夭 33 格全错）。"
                    "只动这个方法自己的判法，别的方法与四步的运行路径不变；没配 group_disc 的书产物逐字节不变按构造成立。"
                    "本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变（CV3 2026-12-01）"),
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='552240ba126ba8a9ee59195fc788a2f4de42acbcdd6b56e585a7820a75bdf8fa',
+          old='886f791f194aa7f69ef5d18d0dae9264626fe50240d487efda2b03abf759bcc5',
+          evidence='row_segment 在脉经册 1 21 页（5,6,9,11,13,14,16,18,22,26,29,30,32,37,43,51,57,58,61,63,64,65，cut-bench 冻结份）、史記册 42 20 页（2,7,14,17,25,33,34,40,46,55,64,69,73,79,82,94,99,106,117,135，书层开 boundary_net）上与 origin/dev 产物逐字节相同；alt_k 整列多备选（缺省 0 关：四个参数不进 dump，新字段 None 不落盘，_alt_k 不走；cell_shrink 多一句只认 alt_id 为空或 a1 的过滤）；base＝origin/dev 7dc18ed，scripts/code_equiv.py check，2026-12-01（CV2 Q5，cv #2352）'),
+    Equiv(module='open_guji_cv.steps.cell_shrink',
+          new='5ca43392e306ec08da532259230f3ae8a0174b181ff23b4e23897eeea7b01b95',
+          old='9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f',
+          evidence='cell_shrink 在脉经册 1 12 页（5,6,9,13,14,18,22,29,32,43,57,63，带备选表备选列）、史記册 42 10 页（2,7,14,25,34,46,64,79,94,117，带 alt_cut 备选列）上与 origin/dev 产物逐字节相同；alt_k 整列多备选（缺省 0 关：四个参数不进 dump，新字段 None 不落盘，_alt_k 不走；cell_shrink 多一句只认 alt_id 为空或 a1 的过滤）；base＝origin/dev 7dc18ed，scripts/code_equiv.py check，2026-12-01（CV2 Q5，cv #2352）'),
 )
 
 
