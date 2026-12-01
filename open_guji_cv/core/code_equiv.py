@@ -4384,7 +4384,7 @@ ENTRIES: tuple[Equiv, ...] = (
                    '开了才把库实例号、作废表格号里的旧册名换成新名再比（行为变化，开的册 seed_admit 起自然过期，不靠本登记）。'
                    '单测 tests/test_human_chars_lookup.py::test_stale_marks_follow_volume_rename（缺省关＝旧行为）；CV3 2026-12-01（CV0 定 opt-in）'),
     Equiv(module='open_guji_cv.steps.decide',
-          new='b9fe954bd9b3e9382156d986d45886c44f2e7b5cdd7a4a8224ff819c55e12eca',
+          new='7a933c11f8c13c5d051c6c50ded16f58ac28330c160c783ef6543c6e2473159a',
           old='dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858',
           evidence='align_ref 在 01 14 页（--pages 1,2,13,28,50,64,76,78,88,95,105,141,160,187）上与 origin/dev 产物逐字节相同；殿本 01 影子 3a 产物上游（无 open_set guard 格）；第四步认 guard=open_set（缺省没有 open_set 格，行为不变）；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
     Equiv(module='open_guji_cv.steps.seed_admit',
@@ -4412,7 +4412,7 @@ ENTRIES: tuple[Equiv, ...] = (
           old='416ee4aef7a42fa2ff8a798d7c268c842fa9b118110ad60a0680bb65fe98eb32',
           evidence='char_decide 在 01 14 页（--pages 1,2,13,28,50,64,76,78,88,95,105,141,160,187）上与 origin/dev 产物逐字节相同；殿本 01 影子 3a 产物上游（无 open_set guard 格）；第四步认 guard=open_set（缺省没有 open_set 格，行为不变）；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
     Equiv(module='open_guji_cv.steps.context_decide',
-          new='264ab023cd93f4c2c657e6af2c2707013853d3acbdbacdab8e6920f2cedf8bbd',
+          new='3780afccf02b4476a2d03f5b8943e000477f1e7aea49ca06a2bc7c3d34c49958',
           old='442732ff599c28b52a7dca9064ce776441c2f9b4dadf867d9863d380e6a43a1a',
           evidence='context_decide 在 01 14 页（--pages 1,2,13,28,50,64,76,78,88,95,105,141,160,187）上与 origin/dev 产物逐字节相同；殿本 01 影子 3a 产物上游（无 open_set guard 格）；第四步认 guard=open_set（缺省没有 open_set 格，行为不变）；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
     Equiv(module='open_guji_cv.steps.glyph_near',
