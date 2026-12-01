@@ -4211,6 +4211,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new="66ff30dcb75b1fe9d63f971db38410fb6a42cbc8d23e68e417ec3e71e9c34386",
           old="9211d1014bb30f3c1a1f3eeba2ba6b3bc66b1cff834ca932b19091de991218ab",
           evidence="加列类型兜底 column_geometry.col_kind_guess／col_kind_route 与 cut_gate 旗 nonbody_cut（缺省关，关着两键不进参数 dump、col_kind／col_kind_src 不落盘）：汉书 01 前 110 页（卷首、目录职名页、正文）cell_shrink→cut_gate 与 origin/dev 8e7a102 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，CV2 2026-12-01（Q12）"),
+    # 读库切片指纹 V1a：3c／4b／收尾 fuse 三个缺省关的步，参数类多一个自动填的库切片摘要，基线相同不进指纹。
+    Equiv(module="open_guji_cv.steps.glyph_candidate",
+          new="f834190b8af34198218e9231fcad5fa67c78c7b31e99f5f5be33cfedf6d1c3ce",
+          old="0a8f45a959e432c59848076168e54faad05c268fc4ba329598241e392343a0e5",
+          evidence="读库切片指纹（hanzi.slices；GUJI-hanzi V1a）：只给参数类加自动填字段（hanzi，开着才填；与接入时基线相同不进参数 dump、不进指纹），run_page 与一切运行路径未改（diff 只有 import、参数类字段、model_post_init 两行、序列化丢键）；库仍是接入版 hanzi-6793f7864c8f 时三个参数类的 dump／params_hash 与改前逐位相同（tests/test_hanzi_slices.py 守着）。按构造成立，未另跑产物比对（本机缺中心库产物与 r5 权重）；2026-12-01（hanzi 拆仓线）"),
+    Equiv(module="open_guji_cv.steps.context_rank",
+          new="5512951dec4087aefb98a057982b0cc0f4fe202713f54b067271fd1abbb08d95",
+          old="8a7df29225592c1fc1c5b692111f05dfd3ed8309dded9675ed2c07692ce756b7",
+          evidence="读库切片指纹（hanzi.slices；GUJI-hanzi V1a）：只给参数类加自动填字段（hanzi，开着才填；与接入时基线相同不进参数 dump、不进指纹），run_page 与一切运行路径未改（diff 只有 import、参数类字段、model_post_init 两行、序列化丢键）；库仍是接入版 hanzi-6793f7864c8f 时三个参数类的 dump／params_hash 与改前逐位相同（tests/test_hanzi_slices.py 守着）。按构造成立，未另跑产物比对（本机缺中心库产物与 r5 权重）；2026-12-01（hanzi 拆仓线）"),
+    Equiv(module="open_guji_cv.steps.glyph_analyzer",
+          new="f5ba93625bf903be8205eba7dedd393d788906bc673067ec65d2168ec840c186",
+          old="fd6159dc6edd654349aae6d3fa2ee540fbf6a47d8aad07904c61cd4243f5ce70",
+          evidence="读库切片指纹（hanzi.slices；GUJI-hanzi V1a）：只给参数类加自动填字段（fuse_hanzi，开着才填；与接入时基线相同不进参数 dump、不进指纹），run_page 与一切运行路径未改（diff 只有 import、参数类字段、model_post_init 两行、序列化丢键）；库仍是接入版 hanzi-6793f7864c8f 时三个参数类的 dump／params_hash 与改前逐位相同（tests/test_hanzi_slices.py 守着）。按构造成立，未另跑产物比对（本机缺中心库产物与 r5 权重）；2026-12-01（hanzi 拆仓线）"),
 )
 
 
