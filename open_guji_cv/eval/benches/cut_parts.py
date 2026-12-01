@@ -23,8 +23,14 @@ from pathlib import Path
 
 from .. import cut_frame as CF
 from .. import cut_ink as CI
-from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register, gold_rows
+from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
+from ..bench import gold_rows as _gold_rows
 from . import cut as C
+
+
+def gold_rows(ctx, rows, key: str = "vol") -> list[dict]:
+    """`bench.gold_rows`，再去掉从冻结包起跑时跳过的页上的样本（`C.split_frozen`；这些页没跑，不能算缺样本）。"""
+    return [r for r in _gold_rows(ctx, rows, key) if "page" not in r or not C.is_skipped(ctx, r[key], r["page"])]
 
 STEPS = ("column_warp", "column_band", "column_end", "row_segment", "cell_shrink")
 
@@ -185,7 +191,9 @@ print(json.dumps(out, ensure_ascii=False, default=str))
 
 
 def _rulers_score(ctx: BenchCtx, pred: Path) -> BenchResult:
-    pages = {v: sorted(ps) for v, ps in (ctx.pages or C.plan(Path(ctx.res["gold"]), ctx.book, ctx.vols)).items()}
+    pages = {v: [p for p in sorted(ps) if not C.is_skipped(ctx, v, p)]
+             for v, ps in (ctx.pages or C.plan(Path(ctx.res["gold"]), ctx.book, ctx.vols)).items()}
+    pages = {v: ps for v, ps in pages.items() if ps}
     r = subprocess.run([sys.executable, "-c", _RULERS, json.dumps(pages)], env=C.run_env(pred), capture_output=True,
                        text=True, check=False)
     if r.returncode:
