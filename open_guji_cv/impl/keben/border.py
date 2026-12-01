@@ -1939,12 +1939,15 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
                     bottom_hint: float | None = None,
                     head_raise_notch: bool = False,
                     head_raise_fit: bool = False,
-                    outer_scale: bool = False) -> BorderDetectionResult:
+                    outer_scale: bool = False,
+                    head_raise_pretrack: bool = False) -> BorderDetectionResult:
     """整页边框+界行探测，输出新坐标系约定的结果。
 
     `head_raise_notch`：一个抬头框都没认出的页，查主上框是不是认在了抬头框上（`notch_top`）。缺省关。
     `head_raise_fit`：抬头列认下以后校内框高度（`_fit_head_raise`），量上外框时跳过抬头列。缺省关。
     `outer_scale`：外框探测的像素量按列距缩放（见 `OUTER_REF_PITCH`）。缺省关。
+    `head_raise_pretrack`（只在 `vline_track` 开时有意义）：抬头框探测用逐线追墨**之前**的竖线（上下版框以内的追墨线外推到版框上方会偏几 px，
+    抬头列的墙线判据对窗口位置很敏感，殿本 03:98 第 7 列因此丢抬头）；其余（外框、下游竖线）仍用追墨后的线。缺省关。
 
     `top_hint` / `bottom_hint`：人给的上／下版框大致 y（页面横向中点处的行号），只在附近重找那条线，
     见 `seg/lines.find_horizontal_border` 的 `hint`。下游（折线、抬头框、外框）都在改后的线上算。缺省 None 不传。
@@ -2059,20 +2062,27 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
         **({"single_sides": _ns} if _ns else {}),
         **({"vline_track": True, "gray": gray} if vline_track else {}))
     fit_kw = {"fit": True} if head_raise_fit else {}
-    head_raise = detect_head_raise(mask, top, verticals, w, extend=head_raise_extend,
+    hr_verticals = verticals
+    if head_raise_pretrack and vline_track:
+        # 抬头框探测用追墨前的竖线（同 vline_track 关时）；竖线条数与追墨后相同，列号对得上
+        hr_verticals = _bend_verticals(
+            mask, binm_new, top, bottom, verticals_straight, w, h, vline_polyline, bend_w80_med,
+            **({"outer_bar": True, "outer_side": outer_side} if outer_bar else {}),
+            **({"single_sides": _ns} if _ns else {}))[0]
+    head_raise = detect_head_raise(mask, top, hr_verticals, w, extend=head_raise_extend,
                                    scale=head_raise_scale, **fit_kw)
     if head_raise_notch and not head_raise and top_hint is None:
         # 主上框认在抬头框上、没抬头的列反成缺口（见 NOTCH_*）：挪到缺口列的真上框重探抬头。缺省关不走
-        nt = notch_top(mask, top, verticals, w, extend=head_raise_extend, scale=head_raise_scale, **fit_kw)
+        nt = notch_top(mask, top, hr_verticals, w, extend=head_raise_extend, scale=head_raise_scale, **fit_kw)
         if nt is not None:
             top, head_raise = nt
     skip_kw = {}
     if head_raise_fit and head_raise:
         spans = []
         for b in head_raise:
-            if 1 <= b.col < len(verticals):
+            if 1 <= b.col < len(hr_verticals):
                 y = float(b.inner_y)
-                spans.append(((w - 1) - verticals[b.col - 1].x_at(y), (w - 1) - verticals[b.col].x_at(y)))
+                spans.append(((w - 1) - hr_verticals[b.col - 1].x_at(y), (w - 1) - hr_verticals[b.col].x_at(y)))
         if spans:
             skip_kw = {"skip_top": spans}
     outer = detect_outer_borders(mask, top, bottom, verticals, w, h,
