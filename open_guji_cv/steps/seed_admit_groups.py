@@ -510,10 +510,17 @@ def _wenyi_umap(ctx, page: int) -> dict | None:
 _WENYI_BLOCK = frozenset({"near_form", "occluded", "excluded", "glyph_timeout", "llm_lowconf"})
 
 
-def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None) -> int:
+def _wenyi_stable(align_page, match_page) -> tuple:
+    """读口算键用的两张稳定取字表 `(ref, top)`：`wenyi.stable_maps`（写方读方同一处）。"""
+    from ..feedback import wenyi as wy
+    return wy.stable_maps(align_page, match_page)
+
+
+def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, stable: tuple | None = None) -> int:
     """文意缓存读口（`SeedAdmitParams.wenyi_read`，缺省关；cv 跨板块接口第八节路径①）。→ 放行格净增数。
-    条件见 `wenyi_read` 字段说明。上下文取本页**进遍时**的状态（先整页算好，同 `_vis_ruling_pass`）；
-    只升不降；放行记在现有通道名 `vis_ruling`、`evidence.wenyi`。"""
+    条件见 `wenyi_read` 字段说明。键的上下文用**上游稳定字**（`wenyi.CTX_SRC`＝`ref_or_3a`：整理本对位字，没有用 3a 首位候选；
+    `stable`＝`wenyi.stable_maps(align_ref 页, glyph_match 页)` 的两张表，与写方同一处），不用第四步放行中途的字——
+    邻格被别的遍改字键不漂（2026-12-01，史記 37:83:1:14 因邻格「軰」后改「輩」读不中）。只升不降；放行记在现有通道名 `vis_ruling`、`evidence.wenyi`。"""
     from ..feedback import wenyi as wy
     from ..groups import wenyi as wg
     if not umap or not p.wenyi_models or not p.wenyi_prompt_shas:
@@ -523,7 +530,8 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None) 
     if not gs:
         return 0
     cols = [{"col": c.col, "chars": [{"id": r.id, "slot": r.slot, "sub": (r.id or "")[-1:] if (r.id or "")[-1:] in ("a", "b") else None,
-                                      "char": r.char} for r in c.chars]} for c in out]
+                                      "char": None} for r in c.chars]} for c in out]     # 只定读序；字由 char_of 取
+    char_of = wy.stable_char_of(*(stable or ({}, {})))
     todo = []
     for c in out:
         for r in c.chars:
@@ -535,16 +543,22 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None) 
                 continue
             if not umap.get(r.id):
                 continue
-            lr = wy.context([cols], r.id)
+            lr = wy.context([cols], r.id, char_of=char_of)
             if lr is not None:
                 todo.append((r, wy.ctx_sha(*lr)))
     n = 0
     ovr = p.ruling_override_groups
     for r, sha in todo:
         ref_ = (amap.get(r.id) or (None,))[0]
-        rec = next((x for m in p.wenyi_models for ps in p.wenyi_prompt_shas
-                    for x in [wstore.lookup(_cell_book(r.id), umap[r.id], sha, m, ps)] if x), None)
-        if rec is None:
+        # 同格多套（模型, 提示）并存：按 `wenyi_models`×`wenyi_prompt_shas` 的书写顺序取第一条命中的当主记录（它没定就不放，不往后找）；
+        # 后面命中的记录里有 settled 而字不同的 → 两套模型打架，不放
+        hits = [x for m in p.wenyi_models for ps in p.wenyi_prompt_shas
+                for x in [wstore.lookup(_cell_book(r.id), umap[r.id], sha, m, ps)] if x]
+        if not hits:
+            continue
+        rec = hits[0]
+        if any(x.get("state") == "settled" and x.get("char") != rec.get("char") for x in hits[1:]):
+            r.evidence = {**(r.evidence or {}), "wenyi_seen": {"state": "conflict", "u": umap[r.id]}}   # 只记，不改放行
             continue
         st = rec.get("state")
         if st in ("variant", "blank"):
@@ -564,7 +578,7 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None) 
         ds = list(r.doubts or [])
         r.evidence = {**(r.evidence or {}),
                       "wenyi": {"char": ch, "group": grp, "n": v[ch], "model": rec.get("model"), "wenyi_ver": rec.get("wenyi_ver"),
-                                "prompt_sha": rec.get("prompt_sha"), "u": umap[r.id], "ctx_sha": sha},
+                                "prompt_sha": rec.get("prompt_sha"), "u": umap[r.id], "ctx_sha": sha, "ctx_src": wy.CTX_SRC},
                       "lifted_from": {"char": r.char, "doubts": ds}}
         r.char, r.admit, r.channel, r.provenance, r.doubts = ch, True, "vis_ruling", "match", []
         n += 1
