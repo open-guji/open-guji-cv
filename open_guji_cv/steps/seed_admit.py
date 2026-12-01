@@ -1332,7 +1332,9 @@ class SeedAdmitStep(Step):
         n_review -= d_vr
         if p.wenyi_read:
             # 5c' 文意缓存读口（升，缺省关）：vis_ruling 之后、只收它没放的待审格；同格不两条都走（已放行的跳过）
-            d_wy = _wenyi_cache_pass(p, out, amap, _wenyi_umap(ctx, page))
+            from ..feedback.wenyi import stable_maps as _wy_stable_maps
+            d_wy = _wenyi_cache_pass(p, out, amap, _wenyi_umap(ctx, page),
+                                     stable=_wy_stable_maps(_aref, ctx.product("glyph_match", page)))   # 3a 原始首位，不取共识退档后的
             n_auto += d_wy
             n_review -= d_wy
         if d_vr and p.group_flow_hou_shape_late and p.group_flow and p.group_flow_hou_shape:
