@@ -287,6 +287,13 @@ class GlyphMatchParams(BaseModel):
     stages_sha: str = ""
     """`stages` 开着时自动填（`glyph_stages.stages_fingerprint`：相关模块代码哈希＋形近字组表＋终判组的模板库）。硬参数。"""
 
+    agree: dict | bool | None = None
+    """近邻一致度升档（2026-12-01，CV3 Q1，`steps.glyph_agree`）。None（缺省）＝不走，不进参数 dump，逐字节不变。要先开 `sim_model`。
+    `true` 或 `{fuse: 0.98, a: 1.0, margin: 0.02, k: 10}`：每格落证据 `MatchRec.agree`；unsure 且无护栏的格，首位分、领先量、
+    CNN 前 k 近邻一致度都够、首位字不在形近字组登记表的升 same（`via="agree:<一致度>"`）。`promote: false` 只落证据。"""
+    agree_sha: str = ""
+    """`agree` 开着时自动填（`glyph_agree.agree_fingerprint`：模块代码哈希＋形近字组登记表哈希）。硬参数。"""
+
     borrow_fingerprint: str = ""
     """被借字形库的名字（`borrow_fingerprint()`，留空自动填）。硬参数：借的库换了，这一步判过期。
     没借库时是空串，不进参数 dump（参数哈希与 S6 之前逐位相同）。见模块头「借来的刻例」。"""
@@ -355,6 +362,9 @@ class GlyphMatchParams(BaseModel):
             if not d.get("stages"):
                 d.pop("stages", None)
                 d.pop("stages_sha", None)
+            if not d.get("agree"):
+                d.pop("agree", None)
+                d.pop("agree_sha", None)
             if not d.get("batch_knn"):
                 d.pop("batch_knn", None)
             if d.get("font_tier") in (None, False):
@@ -384,6 +394,9 @@ class GlyphMatchParams(BaseModel):
         if self.stages and not self.stages_sha:
             from .glyph_stages import stages_fingerprint
             object.__setattr__(self, "stages_sha", stages_fingerprint(self.stages))
+        if self.agree and not self.agree_sha:
+            from .glyph_agree import agree_fingerprint
+            object.__setattr__(self, "agree_sha", agree_fingerprint(self.agree))
         if not self.borrow_fingerprint:
             object.__setattr__(self, "borrow_fingerprint", borrow_fingerprint(self.db_path))
         tier = _FontTier.rule(self.font_tier)
@@ -486,6 +499,15 @@ class GlyphMatchStep(Step):
             self._stages_hit = (k, matcher, Stages(matcher, StagesConfig.from_any(p.stages)))
         return self._stages_hit[2]
 
+    def _agree(self, matcher, p):
+        """`agree`：按（匹配器, 配置）缓存一份探针。"""
+        from .glyph_agree import AgreeConfig, AgreeProbe
+        k = (id(matcher), p.agree_sha, repr(p.agree))
+        hit = getattr(self, "_agree_hit", None)
+        if hit is None or hit[0] != k or hit[1] is not matcher:
+            self._agree_hit = (k, matcher, AgreeProbe(matcher, AgreeConfig.from_any(p.agree)))
+        return self._agree_hit[2]
+
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         from ..clustering.normalize import normalize_patch as _normalize_patch
         p: GlyphMatchParams = ctx.params_for(self)  # type: ignore[assignment]
@@ -500,6 +522,7 @@ class GlyphMatchStep(Step):
             p = p.model_copy(update={"edition": f"modern:{ctx.book.id}"})
         matcher = self._matcher(p)
         stages = self._stages(matcher, p) if p.stages else None
+        agree = self._agree(matcher, p) if p.agree else None
         ns_cfg = NearShapeConfig.from_any(p.near_shape)
         # 共识升档要的人裁例数：一次 run 里几十页共用，按库指纹缓存在 step 实例上
         key = (p.db_path, p.db_fingerprint, p.consensus_count)
@@ -513,7 +536,7 @@ class GlyphMatchStep(Step):
             self._borrowed = borrowed_ids(p.db_path) if p.borrow_fingerprint else frozenset()
             self._confirmed_key = key
         state = StepState(params=p, confirmed=self._confirmed,
-                          borrowed=getattr(self, "_borrowed", frozenset()), near_shape_cfg=ns_cfg)
+                          borrowed=getattr(self, "_borrowed", frozenset()), near_shape_cfg=ns_cfg, agree=agree)
 
         def normalize_patch(img, punct: bool = False):
             # 标点走等比归一（见 seed_witness 与 normalize.normalize_patch 的 isotropic 说明）：
@@ -560,13 +583,16 @@ class GlyphMatchStep(Step):
                 # 预算关着就不传 deadline 关键字（老接口的匹配器替身不认它）
                 dl = ({"deadline": time.monotonic() + p.cell_budget_s}
                       if p.cell_budget_s > 0 else {})
+                norm = normalize_patch(img, is_punct)
+                if agree is not None:
+                    agree.begin()
                 try:
-                    m = matcher.match(normalize_patch(img, is_punct),
-                                      exclude_id=(r.id if p.exclude_self else None), **dl)
+                    m = matcher.match(norm, exclude_id=(r.id if p.exclude_self else None), **dl)
                 except MatchTimeout:
                     recs.append(_timeout_rec(r, p.cell_budget_s))
                     cnt["timeout"] += 1
                     continue
+                agree_ev = agree.evidence(m, norm, r.id if p.exclude_self else None) if agree is not None else None
                 cand_variants: list[CandidateMatch] = []
                 timed_out = False
                 for cv in (r.cand_variants or []):
@@ -595,6 +621,7 @@ class GlyphMatchStep(Step):
                     cnt["timeout"] += 1
                     continue
                 # 判决层规则（借库降档 → 共识升档 → 近形升档），顺序与参数见 glyph_rules.RULES
+                state.agree_ev = agree_ev
                 d = decide(m, state)
                 verdict, char, matched_id, cov, wmax, via = d.verdict, d.char, d.matched_id, d.cov, d.wmax, d.via
                 guard, stage_ev, cands = m.guard, None, m.candidates
@@ -618,7 +645,7 @@ class GlyphMatchStep(Step):
                     candidates=[(c, round(float(v), 4))
                                 for c, v in cands[:p.max_candidates]],
                     guard=guard, n_verified=int(m.n_verified), via=via,
-                    cand_variants=cand_variants, near_shape=m.near_shape, stage=stage_ev))
+                    cand_variants=cand_variants, near_shape=m.near_shape, stage=stage_ev, agree=agree_ev))
             return ColumnMatch(col=cc.col, ok=True, chars=recs)
 
         out: list[ColumnMatch] = [_match_column(cc) for cc in chars.columns]

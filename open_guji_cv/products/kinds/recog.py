@@ -96,11 +96,17 @@ class MatchRec(BaseModel):
     `route`（near_group／weak）、首位字、近邻一致度、对家、注册组，5a.2 各组字形方法的留痕 `shape`，
     在这一步定了字的记 `final`（哪一段）。为 None 时不落盘。"""
 
+    agree: dict | None = None
+    """近邻一致度证据（`steps.glyph_agree`，Step5-a `agree` 参数开了才有）：`{k, model, cands: {字: {a, nn, n, cnn, cov}}}`，
+    候选前几个字各自的一致度 a、最近刻例 CNN 原始余弦 nn、刻例数 n、精验最高 CNN 分与覆盖分。为 None 时不落盘。"""
+
     @model_serializer(mode="wrap")
     def _drop_unset_near_shape(self, handler):
         d = handler(self)
         if isinstance(d, dict) and d.get("near_shape") is None:
             d.pop("near_shape", None)
+        if isinstance(d, dict) and d.get("agree") is None:
+            d.pop("agree", None)
         if isinstance(d, dict) and d.get("stage") is None:
             d.pop("stage", None)
         return d
