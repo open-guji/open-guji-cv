@@ -243,5 +243,11 @@ register(BenchSpec(
     primary="recall@iou0.5", run=run_seal, score=score_seal,
     guards=(Guard("missed_seals", "max", 0), Guard("overreach_seals", "max", 0), Guard("flip_worse", "max", 0)),
     # 殿本漏 vol20:282（11-29 漏认复核批的大印，算法本来就漏认；unified 也修不了），基线 1（CV1 11-30，CV0 定）
-    guard_overrides={"siku-zongmu": {"missed_seals": 1}},
+    # 按书门槛（CV0 12-01 定；rc/v0.10.10 护栏总表 #19351–19353）：只动护栏不动产物，收紧印框后同步下调
+    #   史記 overreach≤27（unified 模板框比人核框宽 100–130px，框口径）；汉书 overreach≤3（剩 hs01:188／02:193／06:119 三个模板框）；
+    #   全唐文清空书级 overrides 后检测器认不出卷末淡印，missed≤92 即召回 0/92 为起点只升不降（金标 92 方）
+    guard_overrides={"siku-zongmu": {"missed_seals": 1},
+                     "988g3f0wsu": {"overreach_seals": 27},
+                     "988g89tszv": {"overreach_seals": 3},
+                     "995ejelvk0": {"missed_seals": 92}},
     suites=("layout",), args={"iou": "IoU 门限（缺省 0.5）", "pipeline": "管线（缺省 guji_default）"}, plan=plan_seal))
