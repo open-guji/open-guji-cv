@@ -788,12 +788,16 @@ COL_SLOTS_REJECT_FLAG = "col_slots_rejected：逐列字数表说多一格，图�
 #: `col_slots` 图像复核：并格那格（或上下邻格）的墨高 ≥ 本列正文格墨高中位数的这么多倍，才认「叠着两个字」。
 #: 脉经第 2 册 11 列真并格 1.11–1.50，列末并排小字（73:11「千金」）0.80。
 COL_SLOTS_STACK_INK = 1.05
+#: 套表后新格线要落在叠字格去掉上下各这么多（占格高）后的中段，才算切开了那两个字
+COL_SLOTS_LAND = 0.2
+COL_SLOTS_MISS_FLAG = "col_slots_rejected：逐列字数表多出的一刀没切在叠字格里，没套"
 #: 量墨高时一行要有这么多（占字带宽）的墨才算有墨——界行残段一行只有两三个像素，不算
 COL_SLOTS_ROW_INK = 0.04
 
 
-def _stacked_near(img, cells, at: int, content_x, ink_threshold: int = 128) -> bool:
-    """正文格里第 `at` 格（1 起，按自上而下的字格数）或它的上下邻格，墨高是否明显高过本列一般的字。"""
+def _stacked_cell(img, cells, at: int, content_x, ink_threshold: int = 128):
+    """正文格里第 `at` 格（1 起，按自上而下的字格数）和它的上下邻格里，墨高明显高过本列一般的字的那一格（取最高的）；
+    都不高返回 None。"""
     import numpy as np
     g = img if img.ndim == 2 else img.mean(axis=2)
     x0, x1 = (int(content_x[0]), int(round(content_x[1]))) if content_x else (0, g.shape[1])
@@ -804,10 +808,28 @@ def _stacked_near(img, cells, at: int, content_x, ink_threshold: int = 128) -> b
                           >= COL_SLOTS_ROW_INK * max(1, x1 - x0))[0]
         hs.append(float(rows[-1] - rows[0] + 1) if len(rows) else 0.0)
     if not hs:
-        return False
+        return None
     med = float(np.median(hs))
-    near = hs[max(0, at - 2):at + 1]
-    return bool(near) and med > 0 and max(near) >= COL_SLOTS_STACK_INK * med
+    lo = max(0, at - 2)
+    near = hs[lo:at + 1]
+    if not near or med <= 0 or max(near) < COL_SLOTS_STACK_INK * med:
+        return None
+    return ch[lo + int(np.argmax(near))]
+
+
+def _stacked_near(img, cells, at: int, content_x, ink_threshold: int = 128) -> bool:
+    """正文格里第 `at` 格或它的上下邻格，墨高是否明显高过本列一般的字。"""
+    return _stacked_cell(img, cells, at, content_x, ink_threshold) is not None
+
+
+def _cut_lands_in(cells, tall) -> bool:
+    """按表的格数切出来的格线，有没有一条落在叠字格 `tall`（按册格数切时的那一格）的中段。没有，说明多出来的那一刀
+    切在了别处（劈了别的字）、叠着的两个字还并着——比不套更坏。"""
+    h = tall.y1 - tall.y0
+    lo, hi = tall.y0 + COL_SLOTS_LAND * h, tall.y1 - COL_SLOTS_LAND * h
+    return any(lo <= c.y0 <= hi for c in cells if c.kind == "char")
+
+
 ALT_CUTS_FLAG = "alt_cuts：按备选格线表切的备选（如 YOLO 字框定的格线），下游按列挑"
 ALT_CELLS_FLAG = "alt_cells：备选格线表里整列写定的格（YOLO 框字＋小注分类器），下游按列挑"
 
@@ -2003,8 +2025,12 @@ class RowSegmentStep(Step):
                 # 参校本数成两个字，横着切不开）——不套，照册的格数切，打旗留痕
                 r_plain = (_seg(n_body_plain) if lay_cuts is None and r is not None and n_body_col > n_body_plain
                            and isinstance(auto_slots.get("at"), int) else None)
-                if r_plain is not None and not _stacked_near(img, r_plain.cells, auto_slots["at"], gc.content_x, p.ink_threshold):
-                    prior_flags.append(f"{COL_SLOTS_REJECT_FLAG}（表 {n_body_col} 格）")
+                tall = (_stacked_cell(img, r_plain.cells, auto_slots["at"], gc.content_x, p.ink_threshold)
+                        if r_plain is not None else None)
+                if r_plain is not None and (tall is None or not _cut_lands_in(r.cells, tall)):
+                    # 第二道：按表切出来，多的那一刀要真切在叠字格里。弹性 DP 只管总格数，可能把刀下在别的字上
+                    # （脉经 2 册 73:10：「一止」仍并着，「手」被劈开）
+                    prior_flags.append(f"{COL_SLOTS_REJECT_FLAG if tall is None else COL_SLOTS_MISS_FLAG}（表 {n_body_col} 格）")
                     r, n_body_col, auto_slots = r_plain, n_body_plain, None
                     base = dict(base, n_body_slots=n_body_col)
                 else:
