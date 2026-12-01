@@ -63,6 +63,12 @@ def test_features_font_and_refs():
     assert "font" in L.available(ft)
     assert int(np.argmax(L.det_font(ft))) == 0
     assert ft.xs is not None and int(np.argmax(L.det_combo(ft))) == 0
+    # 同组字的字体模板差：第 1 例标成 4E02、图是 4E01 的；两字同组才有分
+    labs2 = list(lib.labs)
+    labs2[1] = chr(0x4E02)
+    part = {"near": {chr(0x4E02): {chr(0x4E01)}}, "variant": {}}
+    f2 = L.features(L.Lib(lib.ids, labs2, lib.Z), (M, idx), partner=part)
+    assert f2.f_part[1] > 0.5 and (np.delete(f2.f_part, 1) <= 0).all() and "pair" in L.available(f2)
 
 
 def test_bench_registered():

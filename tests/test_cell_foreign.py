@@ -58,8 +58,9 @@ def test_hold_dump_and_param_default():
     assert "hold" not in CellForeign(slot=1, nb=0.2, out=0.0, hl_rows=0).model_dump(mode="json")
     assert CellForeign(slot=1, nb=0.35, out=0.0, hl_rows=0, hold=True).model_dump(mode="json")["hold"] is True
     assert "foreign_hold_nb" not in CutGateParams().model_dump()
-    assert CutGateParams(foreign_hold_nb=0).model_dump()["foreign_hold_nb"] == 0
-    assert "foreign_hold_nb" not in CutGateParams(foreign_ink=False, foreign_hold_nb=0).model_dump()
+    assert CutGateParams().foreign_hold_nb == 0.0                                  # 12-01 起缺省关
+    assert CutGateParams(foreign_hold_nb=0.3).model_dump()["foreign_hold_nb"] == 0.3
+    assert "foreign_hold_nb" not in CutGateParams(foreign_ink=False, foreign_hold_nb=0.3).model_dump()
 
 
 def test_foreign_hold_pass_demotes_admitted_not_human():
