@@ -545,14 +545,20 @@ def near_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if "error" in d["books"][bk]:
         raise RuntimeError(d["books"][bk]["error"])
     hl = d.get("headline") or []
-    wrong, right, decided = (sum(h.get(k) or 0 for h in hl) for k in ("wrong", "right", "decided"))
+    # 刻例库方法（book_knn、near_knn）的库含 test 册与人裁放行格：只当护栏（误判照数），不进判对／判出／准确率（CV0 2026-12-01）
+    acc_hl = [h for h in hl if not h.get("guard_only")]
+    wrong = sum(h.get("wrong") or 0 for h in hl)
+    right, decided = (sum(h.get(k) or 0 for h in acc_hl) for k in ("right", "decided"))
     per = {f"{h['method']}:{h['group']}": {k: h.get(k) for k in ("triggered", "scored", "decided", "right", "wrong",
                                                                     "acc", "abstain_rate", "ms_per_cell", "ece")}
-           | {"coverage": (h.get("coverage") or {}).get("rate")} for h in hl}
+           | {"coverage": (h.get("coverage") or {}).get("rate")}
+           | ({"guard_only": True, "test_in_lib": h.get("test_in_lib")} if h.get("guard_only") else {}) for h in hl}
     rep = d["books"][bk]
     missing = sorted(k for k, v in (rep.get("models") or {}).items() if "error" in v)
     m = {"组内误判": wrong, "判对": right, "判出": decided, "准确率": _pct(right / decided) if decided else None,
          "方法数": len(hl), "缺模型": len(missing), "跳过方法": len(rep.get("skipped_methods") or []),
+         "只当护栏的方法": sorted(k for k, v in per.items() if v.get("guard_only")),
+         "test_in_lib": sum(h.get("test_in_lib") or 0 for h in hl if h.get("guard_only")),
          "by_method": per}
     if missing:
         m["missing_models"] = missing

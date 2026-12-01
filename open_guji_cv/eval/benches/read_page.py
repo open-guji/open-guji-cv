@@ -29,6 +29,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from ...core.volume_alias import alias_map
 from .. import char_fold as CF
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 from . import read_vol as RV
@@ -51,15 +52,20 @@ def plan(gold: Path, book: str, vols: list) -> dict:
     return {v: sorted(p) for v, p in out.items() if not vols or v in {str(x) for x in vols}}
 
 
-def hold_out(db: Path, vol: str) -> int:
-    """字形库 sqlite 里删掉一册的全部刻例，返回删掉的刻例数。"""
+def hold_out(db: Path, vol: str, names: tuple[str, ...] = ()) -> int:
+    """字形库 sqlite 里删掉一册的全部刻例，返回删掉的刻例数。
+
+    `names`：这册的旧名（册 yaml `aliases`，如殿本 01 的 vol01）。实例号三种写法都删：`v2:<册>:…`、`v1:<册>:…`、
+    不带前缀的 `<册>:…`（殿本库有 1.4 万条裸键，只删 v2 前缀的话测试册会认自己，12-01 人裁泄漏自查）。
+    借来的刻例（`<书 id>:v2:…`）是别书的，不动。"""
     c = sqlite3.connect(db)
-    like = f"v2:{vol}:%"
-    n = c.execute("select count(*) from instances where instance_id like ?", (like,)).fetchone()[0]
+    likes = [f"{pre}{n}:%" for n in dict.fromkeys((str(vol), *names)) for pre in ("v2:", "v1:", "")]
+    where = " or ".join("instance_id like ?" for _ in likes)
+    n = c.execute(f"select count(*) from instances where {where}", likes).fetchone()[0]
     for t in _LIB_TABLES:
         cols = [r[1] for r in c.execute(f"pragma table_info({t})")]
         if "instance_id" in cols:
-            c.execute(f"delete from {t} where instance_id like ?", (like,))
+            c.execute(f"delete from {t} where {where}", likes)
     c.commit()
     c.execute("vacuum")
     c.close()
@@ -82,11 +88,14 @@ def run(ctx: BenchCtx) -> Path:
     if cut == "rerun" and ctx.args.get("pins", "on") != "off" and seg and seg.is_dir():
         shutil.copytree(seg, pred / "ws" / "feedback" / "verdicts" / "char-segmentation", dirs_exist_ok=True)
         info["pins"] = True
+    old_names: dict[str, tuple[str, ...]] = {}
+    for old, cur in alias_map(pred / "ws" / "books").items():
+        old_names[cur] = (*old_names.get(cur, ()), old)
     for db in sorted((pred / "ws" / "output").glob("glyph*.db")):
         d = info["dbs"].setdefault(db.name, {})
         if lib == "heldout":
-            d["removed"] = {v: hold_out(db, v) for v in todo}
-            d["rule"] = "delete instance_id like 'v2:<册>:%'"
+            d["removed"] = {v: hold_out(db, v, old_names.get(v, ())) for v in todo}
+            d["rule"] = "delete instance_id like '[v2:|v1:]<册或旧名>:%'"
         d["sha256"] = hashlib.sha256(db.read_bytes()).hexdigest()
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
         shutil.copytree(Path(ctx.res["data_home"]) / "main" / ".borrowed", pred / "datahome" / "main" / ".borrowed")
