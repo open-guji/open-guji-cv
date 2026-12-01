@@ -35,7 +35,7 @@ _RARE_REF_HARD = ("occluded", "excluded", "near_form", "context_blank_cell", "co
 
 #: 3a 护栏 `guard` 里第四步各通道有专门处理的值。其余非空值（如 CV3 新增的 `open_set`）一律「失败就关」：
 #: 当硬护栏、不走铁证／补放通道，按 unsure 走（参校／文意通道照旧），待审原因落兜底（`near_form_guard`）。
-KNOWN_GUARDS = frozenset({"never_match", "conflict", "timeout"})
+KNOWN_GUARDS = frozenset({"never_match", "conflict", "timeout", "open_set"})
 
 
 def unknown_guard(guard) -> bool:
@@ -46,7 +46,7 @@ def unknown_guard(guard) -> bool:
 def _hard_blocked(doubts, guard, allow_near_form: bool = False) -> bool:
     """规则 A／影子升级共用的硬护栏：这些格任何新增通道都不碰。
     `allow_near_form`：规则 A 坐标对位那支放宽 `near_form`（`rare_ref_nf`，见 `_rare_ref_nf_ok`），其余照拦。"""
-    return (guard in ("never_match", "conflict", "timeout") or unknown_guard(guard)
+    return (guard in ("never_match", "conflict", "timeout", "open_set") or unknown_guard(guard)
             or any(d.startswith("护栏:") or (d in _RARE_REF_HARD and not (allow_near_form and d == "near_form"))
                    for d in doubts))
 

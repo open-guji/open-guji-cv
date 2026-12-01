@@ -992,10 +992,6 @@ ENTRIES: tuple[Equiv, ...] = (
           new="016d3ca670c147b76d096e60c920251029e9e6c37ea790fa75b125c484631d9d",
           old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
           evidence=_CROP_FIX_1201),
-    Equiv(module="open_guji_cv.steps.border_detect",
-          new="3cf6a8048f6a14de29d325264b783df7182c5f68eee2fbcf1d3279132b949c4b",
-          old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
-          evidence=_CROP_FIX_1201),
     Equiv(module="open_guji_cv.impl.keben.border",
           new="34759d932d09ab73a0a3cca66dd67233f51ea553f72b9ab9a8d5634e51a5006c",
           old="fe76aa1fb0a0a0b7e0f5df19aa17fd3cf324fba29014a8be68d0fe8d559db51e",
@@ -3650,14 +3646,6 @@ ENTRIES: tuple[Equiv, ...] = (
                    "史記 100 页翻 40（全是人核大印页，史記书层已写 true）、汉书金标印 3/7→7/7（汉书已开）。"
                    "直接比 detect_seals 输出，未走 scripts/code_equiv.py check（本机无整册产物包）；CV1 2026-11-30，数据见 ai-team domain/CV/A21/印章big_seal-AB-2026-11-30.md。"
                    "另朱楓林集册1 113 页、北行册1 54 页（任务库 #18945／#18946）seal_detect 产物 json sha256 逐页全同、params_hash 同（GM2 11-30 diff 两个包）"),
-    # CV1 11-30：seal_detect.stain_fit（缺省开；没写键／写 false 的书指纹不变，显式 true 进指纹，写法同 unified）
-    Equiv(module="open_guji_cv.steps.seal_detect",
-          new="8639fcea12b9ad0b3e507b0ccd95dd2ca48bb22207a428e771b8db2a7fef7f8e",
-          old="0b095b12602856764f35495f261c91da535201690ca9b6ab781ae9c30b37a2bc",
-          evidence="新书级开关 stain_fit：关着（写 false）时 detect_seals 在本机 169 张人核金标原图（殿本、汉书、史記、全唐文、脈經；带近似版框）上与 origin/dev 版逐次输出相同；"
-                   "开着只改 source=frame 的大印框：汉书 hs06:2／hs02:2／hs01:38 对人核框 IoU 0.80–0.83→0.97–0.98，殿本 8 页框变（IoU 0.89–1.0→0.89–0.97，多数略降，"
-                   "殿本约定是版框正方形，书层须写 stain_fit: false），全唐文 3 页、脈經 4 页的 frame 大印是金标外的误报框（开关不改有无，只改大小）。"
-                   "注意：缺省开后没写键的书在重跑时 frame 大印框会变小，但指纹不变（旧产物不判过期）；直接比 detect_seals 输出，未走 scripts/code_equiv.py check，整册补跑见 PR；CV1 2026-11-30"),
     Equiv(module="open_guji_cv.steps.cell_shrink",
           new="855d535f1c601c2a7e16633fd1b4928e17a7a206faabd35af6a8cb1703487610",
           old="f5aa80c86e2f6a23dfbdb68e8b17d5a006cf2bd270366c343d6341f6719375fb",
@@ -3692,7 +3680,7 @@ ENTRIES: tuple[Equiv, ...] = (
           old="7e31f48f4541b14df3cd3fe5123f1204b69e70a13765b493c54f48f4852c83a5",
           evidence=_WENBEN_ROSTER),
     Equiv(module="open_guji_cv.steps.border_detect",
-          new="1d254bde227eaa927582e4af3929aad5a27ac35743dbbc6ececcccc5a03d7b46",
+          new="3cf6a8048f6a14de29d325264b783df7182c5f68eee2fbcf1d3279132b949c4b",
           old="3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78",
           evidence="border_detect 在 史記 05 的 5 页（--pages 3,8,58,10,14）上与 origin/dev 产物逐字节相同；frame_declared 缺省不写（CV1 2026-11-29）"),
     Equiv(module="open_guji_cv.steps.cell_traits",
@@ -4281,6 +4269,18 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence='glyph_match.open_set 库外反证（缺省 None，不进参数 dump；run_page 多一处 open_set 为 None 即跳过的分支，MatchRec.open_set 为 None 不落盘）：'
                    '史記 20 八页（6,16,26,36,46,56,66,76；包 cv0.7.112-c11-g30-m2-k27-g30-a2）glyph_match 与 origin/dev 9e413c2c（含 #2376）产物逐字节相同；'
                    'scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q2）'),
+    Equiv(module='open_guji_cv.steps.glyph_match',
+          new='fe963862a46bb92775b724fce34d9e6910c179d12db546aaef4668796518ffdf',
+          old='1cdcee53a5bafa2bce9ede0be36eed3d5536e6ee87fb081be02809d8f3ab42f2',
+          evidence='open_set 缺省关时不变（guard 常量改 open_set、被认成的字的异体不当库外反证、参数 variant_graph_fingerprint 只在开着时填）：'
+                   '史記 20 八页（6,16,26,36,46,56,66,76；包 cv0.7.112-c11-g30-m2-k27-g30-a2）glyph_match 与 origin/dev 4a209fb4 产物逐字节相同；'
+                   'scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q2）'),
+    Equiv(module='open_guji_cv.steps.glyph_match',
+          new='9b2cd5ddcd8f71e542424837e848efbb04188347a79df4df4f327be82d441cef',
+          old='1cdcee53a5bafa2bce9ede0be36eed3d5536e6ee87fb081be02809d8f3ab42f2',
+          evidence='glyph_match.guard_pairs 组／书级追加形近护栏（缺省空，不进参数 dump；run_page 多一处空表即跳过的分支）：'
+                   '汉书 01 十页（--pages 4-13，read-3a-vol bench 缓存，包 cv0.10.7-c6-g-e3b0c4-swap-cv0107-wy5-pins1130b）glyph_match 与 origin/dev（含 #2415）产物逐字节相同；'
+                   'scripts/code_equiv.py check，2026-12-01（CV3，文渊阁组合训模型上线）'),
     Equiv(module='open_guji_cv.steps.row_segment',
           new='3c267372b6c79faf74b2b95318418871c039850e4b5f186c6c66a1e9902e260e',
           old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
@@ -4383,6 +4383,49 @@ ENTRIES: tuple[Equiv, ...] = (
                    'lookup.stale_human_rules／evict_review_cells 的换名表 amap 恒为空、rename_key 原样返回，键与结果逐项相同，产物逐字节不变。'
                    '开了才把库实例号、作废表格号里的旧册名换成新名再比（行为变化，开的册 seed_admit 起自然过期，不靠本登记）。'
                    '单测 tests/test_human_chars_lookup.py::test_stale_marks_follow_volume_rename（缺省关＝旧行为）；CV3 2026-12-01（CV0 定 opt-in）'),
+    Equiv(module='open_guji_cv.steps.decide',
+          new='7a933c11f8c13c5d051c6c50ded16f58ac28330c160c783ef6543c6e2473159a',
+          old='dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858',
+          evidence='align_ref 在 01 14 页（--pages 1,2,13,28,50,64,76,78,88,95,105,141,160,187）上与 origin/dev 产物逐字节相同；殿本 01 影子 3a 产物上游（无 open_set guard 格）；第四步认 guard=open_set（缺省没有 open_set 格，行为不变）；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='360e09f5746bcdb2b3973da7dc19643d3a906227617a309ed507f38d51c45115',
+          old='f5f960bb7ef7fb1e5e43ca3a19e61a27d554e2a2d70c55f17b24da67bebb42a2',
+          evidence='cell_state 在 01 14 页（--pages 1,2,13,28,50,64,76,78,88,95,105,141,160,187）上与 origin/dev 产物逐字节相同；殿本 01 影子 3a 产物上游（无 open_set guard 格）；第四步认 guard=open_set（缺省没有 open_set 格，行为不变）；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='40897eb7166fd1e16adc9a1d21cfe8fca3fd2b0e5056dbf2115813a4ed556c33',
+          old='57718e6ae8363bfbb6c5f7142c960ca1b874b21284fa26acd83a57f4121ef351',
+          evidence='cell_state 在 01 14 页（--pages 1,2,13,28,50,64,76,78,88,95,105,141,160,187）上与 origin/dev 产物逐字节相同；殿本 01 影子 3a 产物上游（无 open_set guard 格）；第四步认 guard=open_set（缺省没有 open_set 格，行为不变）；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
+    Equiv(module='open_guji_cv.steps.seed_admit_common',
+          new='6d4282048899aff29631d152fe7fb0ae009d148b8cf18916037e9fcea643bd75',
+          old='424d120d494595641583cea498b84afdb1fe37365365f3e8010f7dfd0425fe96',
+          evidence='cell_state 在 01 14 页（--pages 1,2,13,28,50,64,76,78,88,95,105,141,160,187）上与 origin/dev 产物逐字节相同；殿本 01 影子 3a 产物上游（无 open_set guard 格）；第四步认 guard=open_set（缺省没有 open_set 格，行为不变）；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
+    Equiv(module='open_guji_cv.steps.seed_admit_lanes',
+          new='dff492edcd6edc4349ed76cf33da067103de9da49b48449d0645747ef9cbbd5a',
+          old='c4155594b482b71effbe11be72330af627c1643bc1fff26dffe93817ec7ecb7c',
+          evidence='char_decide 在 01 14 页（--pages 1,2,13,28,50,64,76,78,88,95,105,141,160,187）上与 origin/dev 产物逐字节相同；殿本 01 影子 3a 产物上游（无 open_set guard 格）；第四步认 guard=open_set（缺省没有 open_set 格，行为不变）；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
+    Equiv(module='open_guji_cv.steps.seed_admit_shapes',
+          new='556e12f1841631cdbd38da534a20e9e9d975207811d4b120c7cdef4a1eb539d7',
+          old='ebca6a128b8eaebcad13421171fd80bf701f815a642a4e5e315183766e407d77',
+          evidence='char_decide 在 01 14 页（--pages 1,2,13,28,50,64,76,78,88,95,105,141,160,187）上与 origin/dev 产物逐字节相同；殿本 01 影子 3a 产物上游（无 open_set guard 格）；第四步认 guard=open_set（缺省没有 open_set 格，行为不变）；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
+    Equiv(module='open_guji_cv.steps.char_decide_reasons',
+          new='335a1ae69af6d90c5169064f311dbece59e9a5fc956eefa9ba669d74fed439c6',
+          old='416ee4aef7a42fa2ff8a798d7c268c842fa9b118110ad60a0680bb65fe98eb32',
+          evidence='char_decide 在 01 14 页（--pages 1,2,13,28,50,64,76,78,88,95,105,141,160,187）上与 origin/dev 产物逐字节相同；殿本 01 影子 3a 产物上游（无 open_set guard 格）；第四步认 guard=open_set（缺省没有 open_set 格，行为不变）；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
+    Equiv(module='open_guji_cv.steps.context_decide',
+          new='3780afccf02b4476a2d03f5b8943e000477f1e7aea49ca06a2bc7c3d34c49958',
+          old='442732ff599c28b52a7dca9064ce776441c2f9b4dadf867d9863d380e6a43a1a',
+          evidence='context_decide 在 01 14 页（--pages 1,2,13,28,50,64,76,78,88,95,105,141,160,187）上与 origin/dev 产物逐字节相同；殿本 01 影子 3a 产物上游（无 open_set guard 格）；第四步认 guard=open_set（缺省没有 open_set 格，行为不变）；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
+    Equiv(module='open_guji_cv.steps.glyph_near',
+          new='7ff56972135a58d25b9753b082da6f649ce575cac9fb6b2dfcda67c50d2066d7',
+          old='0535f4d658fddff0e8898c65a27d1de5503d0a7e6a6bf41ed4e11ce55918f553',
+          evidence='glyph_near 在 01 14 页（--pages 1,2,13,28,50,64,76,78,88,95,105,141,160,187）上与 origin/dev 产物逐字节相同；殿本 01 影子 3a 产物上游（无 open_set guard 格）；第四步认 guard=open_set（缺省没有 open_set 格，行为不变）；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
+    # CV3 12-01：人判的裁定写 actor=user／level=human（RulingStore.put 新可选参数 human_by，缺省不给）
+    Equiv(module='open_guji_cv.feedback.rulings',
+          new='1840bbef31d0b834c61714cb10b2801178d8e9378debd3d67e1dfea39382fac6',
+          old='1f3535098a4f7d665a938952acc4da848a7e09f42253d3278f852cbca6bd0d5d',
+          evidence='按构造：diff 只在写口 RulingStore.put 加可选参数 human_by（缺省 None）；不给时 payload 不多键、事件仍 actor="model"，'
+                   '与改前逐字节同；管线各步（seed_admit 经 groups.ctx_llm／RulingCache）都不传这个参数，读口（_load／get／by_u／lookup）一行没动。'
+                   '单测 tests/test_ruling_human_by.py::test_default_is_model_and_payload_unchanged；CV3 2026-12-01（CV0／GM2 定口径）'),
 )
 
 

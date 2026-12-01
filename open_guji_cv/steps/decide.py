@@ -52,6 +52,98 @@ def agree_unsure(match):
     return match.model_copy(update={"columns": new_cols, "alt_columns": new_alt} if new_alt is not None else {"columns": new_cols})
 
 
+#: guard 值：3a `glyph_match.open_set` 降档（库外字拒识）。open_set 是**已知 guard**，不走「未知值失败就关」那支。
+OPEN_SET_GUARD = "open_set"
+#: guard=open_set 的格仍可放行的通道：只认参校类（整理本字给的字），且放行字须 ≠ `open_set.claim`（3a 被拒识的那个字）。
+#: 依赖 3a 字的通道（match_solo、iron、via=agree、group_flow 的库字等）一律关。
+OPEN_SET_REF_CHANNELS = frozenset({"match_ref", "coord_fallback", "rare_ref", "follow_ref"})
+
+
+def open_set_claims(match) -> dict[str, str]:
+    """本页 guard=open_set 的格 → {格 id: 3a 被拒识的字（`open_set.claim`，没有记 ""）}。主列与备选列都看。"""
+    out: dict[str, str] = {}
+    for cs in (getattr(match, "columns", None), getattr(match, "alt_columns", None)):
+        for cc in cs or []:
+            if not getattr(cc, "ok", True):
+                continue
+            for r in cc.chars:
+                if getattr(r, "guard", None) == OPEN_SET_GUARD:
+                    out.setdefault(r.id, str((getattr(r, "open_set", None) or {}).get("claim") or ""))
+    return out
+
+
+def open_set_unsure(match):
+    """guard=open_set 的格（3a 已降成 unsure、`char` 空）把 guard 摘掉，当没有 3a 字的普通 unsure 走原通道
+    （参校类通道照常，3a 字依赖的通道本来就没有 same 可用）；放行与否在收尾 `open_set_pass` 里按「参校字≠claim」把关。
+    没有 open_set 格时原样返回同一对象。"""
+    if match is None:
+        return match
+
+    def back(r):
+        if getattr(r, "guard", None) == OPEN_SET_GUARD:
+            return r.model_copy(update={"guard": None, "verdict": "unsure", "char": None, "matched_id": None, "via": None})
+        return r
+
+    def cols(cs):
+        out, changed = [], False
+        for cc in cs or []:
+            if getattr(cc, "ok", True):
+                chars = [back(r) for r in cc.chars]
+                if any(a is not b for a, b in zip(chars, cc.chars)):
+                    cc, changed = cc.model_copy(update={"chars": chars}), True
+            out.append(cc)
+        return out if changed else cs
+
+    new_cols, new_alt = cols(match.columns), cols(getattr(match, "alt_columns", None))
+    if new_cols is match.columns and new_alt is getattr(match, "alt_columns", None):
+        return match
+    return match.model_copy(update={"columns": new_cols, "alt_columns": new_alt} if new_alt is not None else {"columns": new_cols})
+
+
+def open_set_ref_chars(ctx, page: int) -> dict[str, str]:
+    """本页 {格 id: 整理本单字}（排除空格位占位），给 open_set 格当邻格上下文用。读 align_ref，缺了给空表。"""
+    from ..utils.gap import is_gap
+    out: dict[str, str] = {}
+    for i, v in ref_view(_opt(ctx, "align_ref", page)).items():
+        c = v.get("ref")
+        if isinstance(c, str) and len(c) == 1 and not is_gap(c):
+            out[i] = c
+    return out
+
+
+def _same_char(a: str, b: str) -> bool:
+    """放行字与 claim 比较前先按异体折叠：相同或有直接异体关系（现有异体表 `variants.are_variants`）都算相等。
+    异体表读不到 → fail-closed 返回 True（当相同，进人审）。"""
+    if a == b:
+        return True
+    try:
+        from ..variants import are_variants
+        return bool(are_variants(a, b))
+    except Exception as e:  # noqa: BLE001 —— fail-closed：异体表读不到当相同（不放行、进人审），不是当不同字
+        import logging
+        logging.getLogger(__name__).warning("open_set：异体表读不到（%s: %s），参校字与 claim 一律当相同、不放行", type(e).__name__, e)
+        return True
+
+
+def open_set_pass(recs, claims: dict[str, str], same=_same_char) -> int:
+    """收尾遍（降）：guard=open_set 的格，放行了但通道不是参校类、或放行字＝`open_set.claim`（先按异体折叠，有直接异体关系算相同；或空）→ 退回待审。
+    人裁（channel=human）不动。给所有 open_set 格的 evidence 标 `guard=open_set`＋`open_set.claim`。→ 降审格数。"""
+    n = 0
+    for rec in recs:
+        if rec.id not in claims:
+            continue
+        rec.evidence = {**(rec.evidence or {}), "guard": OPEN_SET_GUARD, "open_set": {"claim": claims[rec.id]}}
+        if not rec.admit or rec.channel == "human":
+            continue
+        if rec.channel in OPEN_SET_REF_CHANNELS and rec.char and not same(rec.char, claims[rec.id]):
+            continue
+        rec.evidence = {**rec.evidence, "demoted_from": {"channel": rec.channel, "by": "open_set"}}
+        rec.admit, rec.channel, rec.provenance = False, None, ""
+        rec.doubts = [*(rec.doubts or []), f"护栏:{OPEN_SET_GUARD}"]
+        n += 1
+    return n
+
+
 def _ref_placeholder_norm(ch: str | None) -> str | None:
     """整理本「以图代字」的缅甸字母占位（U+1000–109F，史記整理本直接留着）当缺字〓看：
     不然 `ctx_guard_ref` 会把占位符当整理本字设成默认字，出单、导出露出 ခ（A24 R01 深挖，

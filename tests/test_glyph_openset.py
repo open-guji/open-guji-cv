@@ -56,11 +56,41 @@ def test_probe_evidence_with_fake_pack(monkeypatch):
 def test_off_keeps_params_and_product_bytes(monkeypatch):
     d = GlyphMatchParams(db_path="x.db").model_dump()
     assert "open_set" not in d and "open_set_sha" not in d
+    assert "variant_graph_fingerprint" not in d
     monkeypatch.setattr(GO, "openset_fingerprint", lambda v: "fp")
     d = GlyphMatchParams(db_path="x.db", open_set={"lead": 0.03}).model_dump()
     assert d["open_set"] == {"lead": 0.03} and d["open_set_sha"] == "fp"
+    assert d["variant_graph_fingerprint"]
     r = MatchRec(id="a", slot=0, verdict="same", char="之", cov=0.99, wmax=1.0)
     assert "open_set" not in r.model_dump()
     r = MatchRec(id="a", slot=0, verdict="unsure", cov=0.99, wmax=1.0, guard=GO.OPENSET_GUARD,
                  open_set={"model": "m", "claim": "巴", "s_claim": 0.5, "oos": ["已", 0.6], "lead": 0.1, "demoted": True})
     assert r.model_dump()["open_set"]["demoted"] is True
+
+
+def test_lead_of_skips_variant_family(monkeypatch):
+    chars = ["㫖", "旨", "脂", "甲"]
+    in_lib = np.array([True, False, False, True])
+    sims = np.array([0.90, 0.97, 0.91, 0.5], dtype=np.float32)
+    assert GO.lead_of(sims, in_lib, 0, chars)["oos"][0] == "旨"            # 不跳：旨 领先 0.07
+    ev = GO.lead_of(sims, in_lib, 0, chars, skip=[1])
+    assert ev["oos"][0] == "脂" and ev["lead"] == pytest.approx(0.01, abs=1e-3) and ev["oos_var"][0] == "旨"
+    assert "oos_var" not in GO.lead_of(sims, in_lib, 0, chars, skip=[3])    # 跳过的字库里有：不算
+    assert "旨" in GO.variant_set("㫖") and GO.same_variant("㫖", "旨") and GO.same_variant("己", "巳")   # 全唐文 004：不降
+    assert not GO.same_variant("凡", "儿") and "儿" not in GO.variant_set("凡")                          # 殿本 01：照降
+    assert not GO.same_variant(None, "升")
+
+
+def test_variant_graph_fingerprint_follows_variants_json(tmp_path, monkeypatch):
+    """open_set 开着：variants.json 一变，参数里的 variant_graph_fingerprint 跟着变；关着不进 dump。"""
+    import open_guji_cv.variants as V
+    monkeypatch.setattr(GO, "openset_fingerprint", lambda v: "fp")
+    f = tmp_path / "variants.json"
+    monkeypatch.setattr(V, "DEFAULT_VARIANTS_JSON", f)
+    f.write_text('{"pairs": []}', encoding="utf-8")
+    a = GlyphMatchParams(db_path="x.db", open_set=True).model_dump()["variant_graph_fingerprint"]
+    assert a and a == GlyphMatchParams(db_path="x.db", open_set=True).model_dump()["variant_graph_fingerprint"]
+    f.write_text('{"pairs": [["㫖", "旨"]]}', encoding="utf-8")
+    b = GlyphMatchParams(db_path="x.db", open_set=True).model_dump()["variant_graph_fingerprint"]
+    assert b and b != a
+    assert "variant_graph_fingerprint" not in GlyphMatchParams(db_path="x.db").model_dump()
