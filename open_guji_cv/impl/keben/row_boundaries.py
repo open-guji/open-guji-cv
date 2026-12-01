@@ -1887,6 +1887,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     cut_gap_keep_glyph: bool = False,
                     cut_white_row: float = 0.0,
                     cut_glyph_line: float = 0.0,
+                    cut_blob_settle: float = 0.0,
                     straight_seam_ink: bool = False,
                     adopt_rel: float = 0.0,
                     jiazhu_cc_min: float = jiazhu_split.CC_MIN,
@@ -2019,6 +2020,13 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
       墨多的那边；逐列取「上格墨最低行之下、下格墨最高行之上」离原线最近的 y（±这么多格高内、不越过上格顶下格底往里
       `FREE_SEAM_MARGIN`，不限坡度），kind `glyph_line`，`chosen_by="glyph"`。离两边一样近时按墨多的那边（少的那边
       ≤`GLYPH_LINE_MAJ`）；仍拿不准、被劈块高过 `GLYPH_LINE_TALL` 格（两字粘成一块）、某列上下墨重叠，都不动。
+    - `cut_blob_settle`（格高倍数，0＝关；2026-11-30 CV2，字框微小带入上下邻字）：切点修整串的最后一道（`cut_glyph_line` 之后；人裁不动）。
+      直线格线定字的归属，折线只负责把被线劈开的小截整块还给本字，不许把整块墨搬到另一格（`_blob_settle`）：以直线为准，
+      被直线劈开、少的那截又小又浅又窄（面积 ≤`SETTLE_MINOR`、上下跨 ≤`SETTLE_SHALLOW`、左右宽 ≤`SETTLE_NARROW` 格高）的连通块
+      整块归多的那边；整块在直线一侧的块留在那侧（小部件要明显离本侧的墨近才定）；现选整体偏离直线时按现选中位行再定一遍、
+      两遍一致才算定。现选切线与这些归属不符的列，逐列挪到「上格墨之下、下格墨之上」离现选最近的 y（±这么多格高内），
+      kind `blob_line`，`chosen_by="blob"`。治切线穿过上字戈钩、捺尾、竖尾的一小截（或下字顶上伸进上格的一小截）、
+      折线局部钻进上字字内空隙。某列上下墨重叠、两字粘成一块（块高 >`GLYPH_LINE_TALL` 格、两截都大、少的那截很宽）都不动。
     - `jiazhu_cc_min`（px，缺省 `jiazhu_split.CC_MIN`；2026-11-18 A22 U3）：雙行小注段噪点否决门槛，书级 `row_segment.jiazhu_cc_min`。
     - `jiazhu_span_t`（缺省 `jiazhu_split.SPAN_T`；2026-11-19 MJ）：雙行小注单格判据的墨跨度/列距下限，书级 `row_segment.jiazhu_span_t`。
     - `jiazhu_edge_trim`（×格高，0＝关；2026-11-28 CV2，全唐文）：单格判据落空时，上下各去掉这么多格高再量一次——
@@ -2728,6 +2736,9 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             if cut_glyph_line > 0:
                 cands, chosen, chosen_by = _glyph_line(cands, chosen, chosen_by, ink_bin, _cc(), float(bounds[k]), period,
                                                        cut_glyph_line, up[0], dn[0])
+            if cut_blob_settle > 0:
+                cands, chosen, chosen_by = _blob_settle(cands, chosen, chosen_by, ink_bin, _cc(), float(bounds[k]), period,
+                                                        cut_blob_settle, up[0], dn[0])
             cp = CutPointCandidates(k=k, y=float(bounds[k]),
                                     slot_above=up[0].slot, slot_below=dn[0].slot,
                                     candidates=cands, chosen=chosen, chosen_by=chosen_by,
@@ -3077,6 +3088,108 @@ def _glyph_line(cands, chosen: int, chosen_by: str, ink_bin: np.ndarray, cc, y_l
     new = SeamCandidate(kind="glyph_line", y=[int(v) for v in ys], seam_ink=ink,
                         dev_max=int(np.abs(ys - y_line).max()))
     return list(cands) + [new], len(cands), "glyph"
+
+SETTLE_MINOR = 0.35     # `cut_blob_settle`：被直线劈开的块，少的那截面积比不过这么多才整块归多的那边
+SETTLE_SHALLOW = 0.3    # 同上：少的那截上下跨不过这么多格高
+SETTLE_NARROW = 0.4    # 同上：少的那截左右宽不过这么多格高（钩尾、竖尾是窄的；宽的多半是粘上来的邻字横画，脉经 小｜腸）
+SETTLE_PART = 0.25      # 同上：整块在直线一侧、高不过这么多格高的是小部件（点、钩），按离哪边的墨近再核一次
+SETTLE_MOVED = ("period_up", "period_dn", "white_row")   # 现选是整条挪了位置的线：以它的中位行为准，不以原直线
+
+
+def _blob_sides(lab: np.ndarray, stats: np.ndarray, base: np.ndarray, r0: int, r1: int, top: int, bot: int,
+                period: float) -> dict[int, int]:
+    """`[r0, r1)` 行带里每个连通块该归哪边（1 上、0 下；拿不准的不在返回里），以直线 `base` 为准。"""
+    out: dict[int, int] = {}
+    min_a = FREE_SEAM_MIN_AREA * period * period
+    for i in set(np.unique(lab[r0:r1]).tolist()) - {0}:
+        x, y, cw, ch, a = (int(v) for v in stats[i])
+        if ch > GLYPH_LINE_TALL * period:
+            continue                      # 两字粘成一块（或界行残段）：不定
+        comp = lab[y:y + ch, x:x + cw] == i
+        up = comp & (np.arange(y, y + ch)[:, None] < base[x:x + cw][None, :])
+        nu = int(up.sum())
+        nd = a - nu
+        if nu == 0 or nd == 0:
+            side = 1 if nd == 0 else 0
+            if ch <= SETTLE_PART * period and a < min_a * 4:
+                if _part_nearer(lab, i, x, y, cw, ch, top, bot, period) != side:
+                    continue              # 小部件要明显离本侧的墨近才定；拿不准或离另一侧近（直线可能偏了）照现选
+            out[i] = side
+            continue
+        minor = (up if nu < nd else comp & ~up)
+        rr = np.nonzero(minor.any(1))[0]
+        cc_ = np.nonzero(minor.any(0))[0]
+        if (min(nu, nd) <= SETTLE_MINOR * a and rr[-1] - rr[0] + 1 <= SETTLE_SHALLOW * period
+                and cc_[-1] - cc_[0] + 1 <= SETTLE_NARROW * period):
+            out[i] = 1 if nu >= nd else 0
+    return out
+
+
+def _part_nearer(lab: np.ndarray, i: int, x: int, y: int, cw: int, ch: int, top: int, bot: int, period: float) -> int:
+    """小部件 `i` 离哪边别的墨近：1 上（它顶上方最近的墨）、0 下（它底下方最近的墨）、-1 差不到 `SETTLE_NEAR` 格高或两边都没墨。
+    与 `_settle_side` 不同：只看它正上方、正下方（左右各放宽 `SETTLE_XPAD` 格高）的墨，不看切线。"""
+    w = lab.shape[1]
+    xa, xb = max(0, x - int(SETTLE_XPAD * period)), min(w, x + cw + int(SETTLE_XPAD * period))
+    sub = lab[:, xa:xb]
+    other = ((sub > 0) & (sub != i)).any(1)
+    ru = np.nonzero(other[max(0, top):y])[0]
+    rd = np.nonzero(other[y + ch:bot])[0]
+    if not len(ru) and not len(rd):
+        return -1
+    d_up = y - (max(0, top) + int(ru[-1])) - 1 if len(ru) else 10 ** 9
+    d_dn = int(rd[0]) if len(rd) else 10 ** 9
+    if abs(d_up - d_dn) < SETTLE_NEAR * period:
+        return -1
+    return 1 if d_up < d_dn else 0
+
+
+def _blob_settle(cands, chosen: int, chosen_by: str, ink_bin: np.ndarray, cc, y_line: float, period: float,
+                 band: float, up_c, dn_c):
+    """`cut_blob_settle`（见 segment_column 文档）：直线定归属，折线只把被劈开的小截整块归回去、不搬整块墨。
+    返回 (cands, chosen, chosen_by)。"""
+    if band <= 0 or period <= 0 or chosen_by == "human":
+        return cands, chosen, chosen_by
+    lab, stats = cc
+    h, w = ink_bin.shape
+    if w < 2:
+        return cands, chosen, chosen_by
+    cur = _line_ys(cands[chosen].y, y_line, w)
+    yb = int(round(float(np.median(cur)))) if cands[chosen].kind in SETTLE_MOVED else int(round(y_line))
+    base = np.full(w, yb, dtype=np.int64)
+    m = FREE_SEAM_MARGIN * period
+    top, bot = int(max(0, up_c.y0)), int(min(h, dn_c.y1))
+    lo = int(max(1, np.ceil(yb - band * period), np.ceil(up_c.y0 + m)))
+    hi = int(min(h - 1, np.floor(yb + band * period), np.floor(dn_c.y1 - m)))
+    if hi <= lo:
+        return cands, chosen, chosen_by
+    r0 = int(max(0, min(lo, cur.min()) - 1))
+    r1 = int(min(h, max(hi, cur.max()) + 2))
+    side = _blob_sides(lab, stats, base, r0, r1, top, bot, period)
+    ym = int(round(float(np.median(cur))))
+    if side and abs(ym - yb) >= 2:
+        # 现选整体偏离直线（直线偏了、扩池改选挪过）：按现选的中位行再定一遍，两遍说法一致的块才算定了
+        #（脉经 實｜也：直线压在「貝」脚上面，现选绕到脚下面，不能再把脚拉给下字）
+        s2 = _blob_sides(lab, stats, np.full(w, ym, dtype=np.int64), r0, r1, top, bot, period)
+        side = {i: v for i, v in side.items() if s2.get(i) == v}
+    if not side:
+        return cands, chosen, chosen_by
+    sub = lab[r0:r1]
+    ids = np.zeros(int(lab.max()) + 1, dtype=np.int8)      # 0 不定、1 上、2 下
+    for i, s_ in side.items():
+        ids[i] = 1 if s_ == 1 else 2
+    sd = ids[sub]
+    rows = np.arange(r0, r1)[:, None]
+    up_low = np.where(sd == 1, rows, -1).max(0) + 1          # 归上的墨最低行之下
+    dn_high = np.where(sd == 2, rows, h).min(0)              # 归下的墨最高行
+    ys = np.clip(cur, up_low, np.maximum(up_low, dn_high)).astype(np.int64)
+    # 某列上下墨重叠，或要挪到 ±band 之外（长笔画）：这些列照现选，其余列照挪
+    ys = np.where((up_low > dn_high) | (ys < lo) | (ys > hi), cur, ys)
+    if np.array_equal(ys, cur):
+        return cands, chosen, chosen_by
+    ink = int(ink_bin[np.clip(ys, 0, h - 1), np.arange(w)].sum())
+    new = SeamCandidate(kind="blob_line", y=[int(v) for v in ys], seam_ink=ink,
+                        dev_max=int(np.abs(ys - y_line).max()))
+    return list(cands) + [new], len(cands), "blob"
 
 
 def _slot_to_pos_local(slot: int, n_raised: int) -> int:

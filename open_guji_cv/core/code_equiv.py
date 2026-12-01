@@ -3971,6 +3971,15 @@ ENTRIES: tuple[Equiv, ...] = (
           new='c99768f0272b46e06991392ca162d269ca2495fd39443c912f93af0092903197',
           old='b86eaa3e44ca9c213ea770467fbd31257181bb2f9ab54bc7b94b47418bba0dd7',
           evidence='Kind 加 wenyi_glyph（文意缓存事件，event_level 归 ai）：decide_gate（char_decide 出口闸，--gate）在史記 30 全册 191 页（1–191，包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）上与 c7d1b227 产物逐字节相同；char_decide、cell_state、group_decision 同为 191/191（GM2 跑，2026-11-30）'),
+    # cv #2329：row_segment.cut_blob_settle 折线贴块（缺省关，关着逐字节不变）。
+    Equiv(module="open_guji_cv.steps.row_segment",
+          new="77bd5a25195d2db10e2fc21c07588602bdb07901f64ebf87e0c5d57e0b9d0b48",
+          old="886f791f194aa7f69ef5d18d0dae9264626fe50240d487efda2b03abf759bcc5",
+          evidence="row_segment 在史記 42 cut-lattice 冻结页 12 页（2,27,34,43,54,64,94,96,99,102,116,135，含开关开时会改线的 34、43、96、102、135）上与 origin/dev 产物逐字节相同；cv #2329 加 cut_blob_settle（缺省 0＝关）"),
+    Equiv(module="open_guji_cv.impl.keben.row_boundaries",
+          new="ca217c49c9d0d9b2950c07fee23d10175623b38971afee1c9fc40ca649c045f4",
+          old="78f5c57cc4478233c19a103b882904dbff8be2d2bf7536591fcdbc4bbdfc5af0",
+          evidence="row_segment 在史記 42 cut-lattice 冻结页 12 页（2,27,34,43,54,64,94,96,99,102,116,135，含开关开时会改线的 34、43、96、102、135）上与 origin/dev 产物逐字节相同；cv #2329 加 cut_blob_settle（缺省 0＝关）"),
 )
 
 
