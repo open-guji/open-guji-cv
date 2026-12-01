@@ -4211,6 +4211,11 @@ ENTRIES: tuple[Equiv, ...] = (
           new="66ff30dcb75b1fe9d63f971db38410fb6a42cbc8d23e68e417ec3e71e9c34386",
           old="9211d1014bb30f3c1a1f3eeba2ba6b3bc66b1cff834ca932b19091de991218ab",
           evidence="加列类型兜底 column_geometry.col_kind_guess／col_kind_route 与 cut_gate 旗 nonbody_cut（缺省关，关着两键不进参数 dump、col_kind／col_kind_src 不落盘）：汉书 01 前 110 页（卷首、目录职名页、正文）cell_shrink→cut_gate 与 origin/dev 8e7a102 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，CV2 2026-12-01（Q12）"),
+    # 修报错不改产物（CV2 Q12）：_manual_fit_crop 的 foreign 只在框有面积时赋值，退化框（宽或高为 0）走到出口读它就 UnboundLocalError、整页 cell_shrink 失败。
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="b102ebed2cd5d73fb4250d33703a0cb6e3f9c8a9c4ff46df7d037c3f4a31a7ba",
+          old="9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f",
+          evidence="_manual_fit_crop 把 foreign = None 提到分支外（原来只在框有面积的分支里赋值，退化框报 UnboundLocalError）：原来跑得过的页产物不变，cell_shrink 在汉书 01 99 页（--pages 1-50,62-110，含整列人钉列）上与 origin/dev 产物逐字节相同；原来报错的页（开 crop_fix 后的汉书 01:61、26:10）现在出产物；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，CV2 2026-12-01（Q12）"),
 )
 
 
