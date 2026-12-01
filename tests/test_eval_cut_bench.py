@@ -3,9 +3,8 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
 import numpy as np
+import pytest
 
 from open_guji_cv.eval import cut_bench, cut_frame, cut_ink
 
@@ -222,3 +221,103 @@ def test_col_exact_half_cells_coarse(tmp_path):
     p2 = [p[0] | {"quad_page": _quad(100, 0, 300, 100)}, {"slot": 2, "kind": "char", "quad_page": _quad(100, 100, 300, 160)},
           {"slot": 3, "kind": "char", "quad_page": _quad(100, 160, 300, 260)}]
     assert _one_col(tmp_path / "y", g, kinds, p2)["exact"] is False
+
+
+def test_score_dir_missing_page_counts_not_crash(tmp_path):
+    """缺 row_segment 产物的页不崩（v0.10.9 汉书 p0006 FileNotFoundError）：该页金标列进分母、记错、记缺。"""
+    b, prod = _bench(tmp_path)
+    (prod / "row_segment" / "p0005.json").unlink()
+    r = cut_bench.score_dir(b, prod.parent)
+    assert r["pages_missing"] == ["01:5"] and r["missing_cols"] == 4
+    assert r["columns"] == 4 and r["L2_col_exact"] == 0
+    assert all(c["missing"] for c in r["cols"].values())
+    g = cut_bench.gate_metrics(b, prod.parent)
+    assert g["missing"] == 4 and g["columns"] == 0
+
+
+def test_score_dir_skips_frozen_only_pages(tmp_path):
+    b, prod = _bench(tmp_path)
+    meta = json.loads((b / "bench.json").read_text())
+    meta["vols"]["01"]["pages"].append(9)                   # 只冻结、不计分：没有金标、也没有产物，不许崩、不进分母
+    meta["frozen_only"] = {"01": [9]}
+    (b / "bench.json").write_text(json.dumps(meta))
+    r = cut_bench.score_dir(b, prod.parent)
+    assert r["columns"] == 4 and r["pages_missing"] == []
+def test_check_products_records_missing_pages(tmp_path):
+    """切字跑完缺页缺步：记缺哪步哪页＋日志头几条失败原因进 env（只记不判，判归可信门）。"""
+    from types import SimpleNamespace
+
+    from open_guji_cv.eval.benches import cut as C
+    root = tmp_path / "ws" / "products" / "26"
+    for st, pages in (("row_segment", [10]), ("cell_shrink", [10])):
+        (root / st).mkdir(parents=True)
+        for p in pages:
+            (root / st / f"p{p:04d}.json").write_text("{}")
+    ctx = SimpleNamespace(env={}, work=tmp_path)
+    log = "row_segment p6: 失败 TypeError: header_cols() got an unexpected keyword argument 'anchor'\n完成：row_segment ok 1 / 跳过 0 / 失败 1\n"
+    C.check_products(ctx, tmp_path, "26", [6, 10], log)
+    m = ctx.env["cut_missing"]["26"]
+    assert m["row_segment"] == [6] and m["cell_shrink"] == [6]
+    assert m["errors"] == ["row_segment p6: 失败 TypeError: header_cols() got an unexpected keyword argument 'anchor'"]
+    ctx2 = SimpleNamespace(env={}, work=tmp_path)
+    C.check_products(ctx2, tmp_path, "26", [10], log)
+    assert "cut_missing" not in ctx2.env
+
+
+def test_iou_benches_have_floor_guard():
+    """iou 类 bench 有绝对下限（v0.10.9 护栏：汉书 iou90 0.0 没门槛仍判 ok）。"""
+    from open_guji_cv.eval import bench as B
+    for bid, floor in (("cut-2e-frame", 0.6), ("cut-2e-ink", 0.8)):
+        spec = B.get(bid)
+        g = [x for x in spec.guards if x.metric == "iou90"]
+        assert g and g[0].dir == "min" and g[0].limit == floor
+        r = B.apply_guards(spec, B.BenchResult(bid, "bk", ["1"], {"iou90": 0.0, "missing": 0}, "iou90", n=10))
+        assert r.status == "regressed"
+
+
+def test_denoise_params_from_book_config(tmp_path):
+    """cut-2e-denoise 的 speck_clean 取这册书的真实配置（不写死开关）：册配置开了就有，没开是 None，--params 可盖。"""
+    from open_guji_cv.eval import bench as B
+    from open_guji_cv.eval.benches import cut_denoise as D
+    books = tmp_path / "data" / "books"
+    books.mkdir(parents=True)
+    (books / "01.yaml").write_text("id: '01'\nraw_dir: raw\nparams:\n  cell_shrink:\n    speck_clean: {area: 0.01}\n", encoding="utf-8")
+    (books / "02.yaml").write_text("id: '02'\nraw_dir: raw\n", encoding="utf-8")
+    ctx = B.BenchCtx("bk", ["01", "02"], tmp_path / "w", {"data": str(tmp_path / "data")})
+    assert D._params(ctx, "01").area == 0.01 and D._params(ctx, "02") is None
+    ctx.params = {"speck_clean": {"area": 0.02}}
+    assert D._params(ctx, "02").area == 0.02
+    ctx.params = {"row_segment": {}}
+    with pytest.raises(ValueError):
+        D._params(ctx, "01")
+
+
+def test_freeze_page_map_pins_pack_result(tmp_path):
+    """冻结时把产物包整册配页的结果钉进 bench：配上的钉半叶、没配上的钉 null，strict 改 loose，重拷 corpus 后能补回。"""
+    import json
+
+    from open_guji_cv.eval import cut_bench as CB
+    out, pack = tmp_path / "bench", tmp_path / "pack"
+    for vol, rows in (("039", [{"page": 77, "head": None, "confident": False}]),
+                      ("046", [{"page": 34, "head": "H-34a", "confident": True},
+                               {"page": 35, "head": "H-35a", "confident": False},
+                               {"page": 36, "head": "H-36a", "confident": True}])):
+        (pack / vol / "row_segment").mkdir(parents=True)
+        (pack / vol / "row_segment" / "_page_map.json").write_text(json.dumps({"how": "column_text", "rows": rows}))
+        (out / "books").mkdir(parents=True, exist_ok=True)
+        (out / "books" / f"{vol}.yaml").write_text(
+            "params:\n  row_segment:\n    page_map: strict\n    page_map_pins: pins.jsonl\n")
+    (out / "corpus").mkdir()
+    human = '{"book": "046", "page": 36, "head": "HUMAN"}\n'
+    (out / "corpus" / "pins.jsonl").write_text(human)
+    assert CB._freeze_page_map(out, pack / "039", "039", [77]) == 1
+    (out / "corpus" / "pins.jsonl").write_text(human)          # 下一册冻结会重拷 corpus
+    assert CB._freeze_page_map(out, pack / "046", "046", [34, 35, 36, 99]) == 3
+    got = {(r["book"], r["page"]): r["head"] for r in map(json.loads, (out / "corpus" / "pins.jsonl").read_text().splitlines())}
+    assert got == {("046", 36): "HUMAN", ("039", 77): None, ("046", 34): "H-34a", ("046", 35): None}
+    assert "page_map: loose" in (out / "books" / "039.yaml").read_text()
+    # 不是逐列参照配页的包：不动
+    (pack / "046" / "row_segment" / "_page_map.json").write_text(json.dumps({"how": "pins", "rows": []}))
+    (out / "books" / "046.yaml").write_text("params:\n  row_segment:\n    page_map: strict\n    page_map_pins: pins.jsonl\n")
+    assert CB._freeze_page_map(out, pack / "046", "046", [34]) == 0
+    assert "page_map: strict" in (out / "books" / "046.yaml").read_text()

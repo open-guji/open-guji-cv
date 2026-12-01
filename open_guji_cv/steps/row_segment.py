@@ -70,6 +70,28 @@ def load_layout(rel: str, book: str) -> dict[tuple[int, int], dict]:
     return _LAYOUT_CACHE[key]
 
 
+#: 逐列字数表（`col_slots`）表头必须有的来源字段（跨板块接口 2026-11-30：离线表要带版本号、记来源，换来源出新版本）
+COL_SLOTS_SOURCE_KEYS = ("pack_label", "cv_version", "ref_sha256")
+
+
+def col_slots_header(rel: str) -> dict:
+    """逐列字数表的表头（首行 `{"_table": "col_slots", "version": …, "source": {…}}`）。没有表头、缺版本号或缺来源
+    的表不收——表是离线从上一遍识字产物出的，不记来源就没法判它过没过期。"""
+    import json
+    p = _layout_path(rel)
+    first = next((ln for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()), "")
+    try:
+        h = json.loads(first) if first else {}
+    except ValueError:
+        h = {}
+    src = h.get("source") if isinstance(h, dict) else None
+    if (not isinstance(h, dict) or h.get("_table") != "col_slots" or not str(h.get("version") or "").strip()
+            or not isinstance(src, dict) or any(not str(src.get(k) or "").strip() for k in COL_SLOTS_SOURCE_KEYS)):
+        raise ValueError(f"col_slots 表缺表头（首行要有 _table=col_slots、version、source.{'/'.join(COL_SLOTS_SOURCE_KEYS)}）："
+                         f"{p}（用 scripts/ref_col_slots.py --table-version 重出）")
+    return dict(h, version=str(h["version"]).strip())
+
+
 def _layout_row(layout: dict, page: int, col: int, gap_empty: bool = False, tail_empty: bool = True) -> dict | None:
     """本列的格位表行。表里有这一页、但列号在这一页最后一列表行之后的，是卷末整列空的列（表只记有字的列），
     给一行「整列空」——印章、墨污落在这种列里也按表空格记空（殿本 vol04 p220、vol05 p188、vol06 p149）。
@@ -1169,6 +1191,10 @@ class RowSegmentParams(BaseModel):
     #: 被劈的块按离哪边别的墨近整块归那边，逐列取上格墨之下、下格墨之上离原线最近的 y（± 这么多格高内，不限坡度）。
     #: 上下字交错（上字捺尾伸进下格、下字点画顶进上格）。拿不准归哪边、某列上下墨重叠就不动。书级参数；0＝关（缺省，不进参数哈希）。
     cut_glyph_line: float = 0.0
+    #: **切线贴块**（2026-11-30 CV2，`row_boundaries._blob_settle`）：字框微小带入上下邻字。切点修整串最后一道：直线格线定归属，
+    #: 被直线劈开的小截（面积 ≤35%、上下跨 ≤0.3 格高）整块归多的那边，整块在直线一侧的墨留在那侧；现选切线不符的列逐列挪到
+    #: 上格墨之下、下格墨之上（± 这么多格高内）。治折线钻进上字字内空隙（廣｜大）、切线穿过戈钩捺尾一小截。0＝关（不进参数哈希）。
+    cut_blob_settle: float = 0.0
     #: **大分歧扩池候选相对门槛改选**（2026-11-18，脉经，`row_boundaries._adopt_expanded`）：现选与 U-Net 分歧 ≥ `ADOPT_REL_MIN`（1500px）、
     #: 绝对门槛（`ADOPT_DIS`/`ADOPT_INK`）没有可选的扩池候选时，取分歧 ≤ min(`ADOPT_REL_CAP`, 这么多倍×现选分歧) 的那条（不限穿墨；干净格线仍只换不穿墨的）。
     #: 字大（脉经 ≈156px）、笔画粗时，正确的 U-Net 引导缝常穿墨 20–55px、分歧几十到两百，绝对门槛全挡在外，格线切进下字头（善、黄、痛）。
@@ -1233,9 +1259,12 @@ class RowSegmentParams(BaseModel):
     #: 明显高过本列一般的字（`COL_SLOTS_STACK_INK`），否则不套（列末并排两个小字的小注，参校本数成两个字），
     #: 打旗 `col_slots_rejected`。`uniform: false` 的行 DP 等距先验放宽（同人裁 `uniform`）。
     #: 套了的列打旗 `col_slots`。
-    #: 空＝关（缺省，不进参数 dump）；表内容 sha 自动填进 `col_slots_fingerprint`。
+    #: 空＝关（缺省，不进参数 dump）；表内容 sha 自动填进 `col_slots_fingerprint`，表头版本号填进 `col_slots_version`。
+    #: 表是离线出的书级输入（同 `layout_prior`、`alt_cuts`）：本步运行时只读这张表，不读第三、四步产物；表头必须记
+    #: 版本号与来源（产物包 label、cv 版本、参校本 sha），缺了拒跑。
     col_slots: str = ""
     col_slots_fingerprint: str = ""      # col_slots 表内容 sha，开着时自动填
+    col_slots_version: str = ""          # col_slots 表头的版本号，开着时自动从表头读（手写的值会被表头盖掉）
     #: 表里带 `cells`（整列写定，格式同 manual-cells 的 `expected.cells`）的行出的备选，**顶掉** `alt_nojz` 那份（一列只有一份备选）。
     #: False（缺省，不进参数 dump）＝本列已有 alt_nojz 备选就不出。
     alt_cells_first: bool = False
@@ -1291,6 +1320,8 @@ class RowSegmentParams(BaseModel):
                 import hashlib
                 _FP_CACHE[key] = hashlib.sha256(p.read_bytes()).hexdigest()[:16]
             object.__setattr__(self, "col_slots_fingerprint", _FP_CACHE[key])
+        if self.col_slots:
+            object.__setattr__(self, "col_slots_version", col_slots_header(self.col_slots)["version"])
         return self
 
     @model_validator(mode="after")
@@ -1378,6 +1409,7 @@ class RowSegmentParams(BaseModel):
             if not self.col_slots:
                 d.pop("col_slots", None)
                 d.pop("col_slots_fingerprint", None)
+                d.pop("col_slots_version", None)
             if not self.alt_cells_first:
                 d.pop("alt_cells_first", None)
             if not self.alt_cut:
@@ -1411,7 +1443,7 @@ class RowSegmentParams(BaseModel):
                 d.pop("cut_free_seam", None)
             if self.cut_judge_scale == 1.0:
                 d.pop("cut_judge_scale", None)
-            for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel"):
+            for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel", "cut_blob_settle"):
                 if not getattr(self, k_):
                     d.pop(k_, None)
             if self.jiazhu_cc_min == 500:
@@ -1586,7 +1618,7 @@ class RowSegmentStep(Step):
             raise ValueError(f"row_segment.jiazhu_pair_check：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_net and "jiazhu_net" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.jiazhu_net：本册套书的 {RB.__name__}.segment_column 没有这个参数")
-        for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel"):
+        for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel", "cut_blob_settle"):
             if getattr(p, k_) and k_ not in inspect.signature(segment_column).parameters:
                 raise ValueError(f"row_segment.{k_}：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         gate: GateManifest = ctx.product("column_geometry", page)
@@ -1776,7 +1808,7 @@ class RowSegmentStep(Step):
                     **({"snap_cut": p.snap_cut} if p.snap_cut and final else {}),
                     **({"cut_gap_guard": p.cut_gap_guard} if p.cut_gap_guard and final else {}),
                     **({"cut_free_seam": p.cut_free_seam} if p.cut_free_seam and final else {}),
-                    **{k_: getattr(p, k_) for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel")
+                    **{k_: getattr(p, k_) for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel", "cut_blob_settle")
                        if getattr(p, k_) and final},
                     **({"jiazhu_cc_min": p.jiazhu_cc_min} if p.jiazhu_cc_min != 500 else {}),
                     **({"jiazhu_span_t": p.jiazhu_span_t} if p.jiazhu_span_t != 0.75 else {}),

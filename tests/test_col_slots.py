@@ -18,14 +18,45 @@ def _script():
     return m
 
 
+_SRC = {"pack_label": "cv0.0.0-test", "cv_version": "0.0.0", "ref_sha256": "0" * 64}
+HEAD = json.dumps({"_table": "col_slots", "version": "t1", "source": _SRC}) + "\n"
+
+
+def test_ref_col_slots_header(tmp_path):
+    m = _script()
+    (tmp_path / ".pack.json").write_text(json.dumps({"label": "cv9-x"}), encoding="utf-8")
+    ref = tmp_path / "ref.txt"
+    ref.write_text("甲乙丙", encoding="utf-8")
+    h = m.header(tmp_path, ref, "2", "3")
+    assert h["_table"] == "col_slots" and h["version"] == "3" and "vol" not in h
+    assert h["source"]["pack_label"] == "cv9-x" and len(h["source"]["ref_sha256"]) == 64 and h["source"]["cv_version"]
+    # 表头能过 row_segment 的检查
+    from open_guji_cv.steps.row_segment import col_slots_header
+    t = tmp_path / "t.jsonl"
+    t.write_text(json.dumps(h, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert col_slots_header(str(t))["version"] == "3"
+    (tmp_path / ".pack.json").unlink()
+    with pytest.raises(SystemExit):
+        m.header(tmp_path, ref, "2", "3")
+
+
 def test_col_slots_param_off_by_default_and_fingerprint(tmp_path):
     from open_guji_cv.steps.row_segment import RowSegmentParams
     d = RowSegmentParams(cut_judge="rule").model_dump()
     assert "col_slots" not in d and "col_slots_fingerprint" not in d
     t = tmp_path / "slots.jsonl"
-    t.write_text(json.dumps({"vol": "b", "page": 1, "col": 1, "n": 21}) + "\n", encoding="utf-8")
+    row = json.dumps({"vol": "b", "page": 1, "col": 1, "n": 21}) + "\n"
+    t.write_text(HEAD + row, encoding="utf-8")
     on = RowSegmentParams(cut_judge="rule", col_slots=str(t)).model_dump()
     assert on["col_slots"] == str(t) and len(on["col_slots_fingerprint"]) == 16
+    assert on["col_slots_version"] == "t1"
+    # 没表头、缺版本号、缺来源的表都拒
+    bad = tmp_path / "bad.jsonl"
+    for head in ("", json.dumps({"_table": "col_slots", "source": _SRC}) + "\n",
+                 json.dumps({"_table": "col_slots", "version": "1", "source": {"pack_label": "x"}}) + "\n"):
+        bad.write_text(head + row, encoding="utf-8")
+        with pytest.raises(ValueError, match="表头"):
+            RowSegmentParams(cut_judge="rule", col_slots=str(bad))
     with pytest.raises(ValueError):
         RowSegmentParams(cut_judge="rule", col_slots=str(tmp_path / "missing.jsonl"))
 
@@ -38,7 +69,7 @@ def _run_with_table(tmp_path, monkeypatch, row):
                                n_cols=4, w=500, period=100, col_n_chars={4: 20, 3: 20, 2: 20, 1: 20})
     col = next(c for c in out["cells"].columns if c.ok and c.n_body_slots == 20)
     t = tmp_path / "slots.jsonl"
-    t.write_text(json.dumps({"vol": book.id, "page": 1, "col": col.col, **row}) + "\n", encoding="utf-8")
+    t.write_text(HEAD + json.dumps({"vol": book.id, "page": 1, "col": col.col, **row}) + "\n", encoding="utf-8")
     def run(**kw):
         c2 = RunContext(ctx.book, ctx.store, ctx.cache, params={"row_segment": RowSegmentParams(cut_judge="rule", **kw)},
                         log=lambda s: None)

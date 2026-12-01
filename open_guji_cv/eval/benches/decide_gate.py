@@ -64,7 +64,7 @@ register(BenchSpec(
     steps=("decide_gate",), owner="CV4", gold={b: "decide-bench/small" for b in D.BOOKS},
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="detect_rate", run=run, score=score,
     cost="heavy", guards=(Guard("false_alarm_rate", "max", 0.005), Guard("human_conflict_cells", "max", 0)),
-    item_key="id", item_ok="ok", plan=D.plan,
+    item_key="id", item_ok="ok", plan=D.plan, primary_none_ok="没有放错字时检出率无定义（如史記 small）",
     args={"set": "small｜large（缺省 small）"}))
 
 

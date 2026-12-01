@@ -118,10 +118,34 @@ def test_skip_marker_gives_skipped(tmp_path):
     assert r.status == "skipped" and r.reason == "缺模型 x"
 
 
-def test_sim_model_defaults_and_override(tmp_path):
-    assert R._sim_model(_ctx(tmp_path, book="995ejelvk0")) == "models/glyph_sim_qtw/model.pt"
-    assert R._sim_model(_ctx(tmp_path)) == ""
-    assert R._sim_model(_ctx(tmp_path, book="995ejelvk0", args={"sim_model": "cov"})) == ""
+def _book_ws(tmp_path, body: str):
+    ws = tmp_path / "ws"
+    (ws / "books").mkdir(parents=True)
+    (ws / "books" / "1.yaml").write_text("id: '1'\ntitle: t\nraw_dir: raw\n" + body, encoding="utf-8")
+    return ws
+
+
+def test_sim_model_reads_book_config(tmp_path):
+    """CV0 11-30：bench 按书的真实配置跑。相似度模型读书配置，不在 bench 里按书写死。"""
+    ws = _book_ws(tmp_path, "params:\n  glyph_match:\n    knn_k: 7\n    sim_model: {path: models/x/model.pt, fuse: mean}\n")
+    c = _ctx(tmp_path, book="995ejelvk0")
+    c.res["ws"] = str(ws)
+    cfg, src = R._sim_cfg(c)
+    assert cfg == {"path": "models/x/model.pt", "fuse": "mean"} and src == "book:995ejelvk0/1"
+    kv = c.real_kv("glyph_match")
+    assert kv["knn_k"] == 7 and "db_path" not in kv and "sim_model_sha" not in kv
+    # 没给工作区：照实记 step-default，不偷偷套某本书的模型
+    assert R._sim_cfg(_ctx(tmp_path, book="995ejelvk0")) == (None, "step-default")
+    # 点名仍可用
+    assert R._sim_cfg(_ctx(tmp_path, args={"sim_model": "cov"})) == (None, "arg:sim_model")
+    assert R._sim_cfg(_ctx(tmp_path, args={"sim_model": "models/y.pt"}))[0]["path"] == "models/y.pt"
+
+
+def test_no_per_book_model_tables_in_read_benches():
+    """守卫：识字 bench 里不许再出现按书写死的相似度模型路径（书换模型后 bench 会量旧的）。"""
+    import inspect
+    src = inspect.getsource(R)
+    assert "models/glyph_sim" not in src.replace("如 models/glyph_sim", "")
 
 
 def test_pairs_score(tmp_path):

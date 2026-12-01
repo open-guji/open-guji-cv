@@ -85,6 +85,49 @@ def gold_from_pack(pack_vol: Path, page: int, pins: dict) -> list[dict]:
     return rows
 
 
+#: 冻结时把产物包的配页结果钉进 bench 的累计文件名（每册冻结都会重拷 corpus，靠它把前面各册的钉位补回去）
+PAGE_MAP_FROZEN = "page_map_frozen.jsonl"
+
+
+def _freeze_page_map(out: Path, pv: Path, vol: str, pages: list[int]) -> int:
+    """逐列参照配页（`page_map_ref: column_text`）的册：把产物包里**整册**配出来的页→半叶钉进 bench。
+
+    配页是拿全册的页去对参照做序列对位；bench 只冻结几页（新增册常只有 1 页），自己重配要么配不上、
+    要么配错，`page_map: strict` 的整册检查还会直接报错（2026-12-01 rc/v0.10.10 全唐文 039 册 1 页）。
+    生产里这几页用的是整册配页的结果，所以冻结时照抄：包的 `row_segment/_page_map.json` 里配上且有把握的页钉到
+    那个半叶，没配上或没把握的页钉成 null（与生产一样不带先验）；册 yaml 的 `page_map: strict` 改成 `loose`
+    （只是不做整册检查，配法、格位表不变）。包里没有配页结果、不是逐列参照、册 yaml 没写钉位表的，原样不动。
+    返回新钉的页数。"""
+    import yaml
+    f, vy = pv / "row_segment" / "_page_map.json", out / "books" / f"{vol}.yaml"
+    if not f.exists() or not vy.exists():
+        return 0
+    d = json.loads(f.read_text(encoding="utf-8"))
+    rs = ((yaml.safe_load(vy.read_text(encoding="utf-8")) or {}).get("params") or {}).get("row_segment") or {}
+    acc = out / PAGE_MAP_FROZEN
+    old = [json.loads(l) for l in acc.read_text(encoding="utf-8").splitlines() if l.strip()] if acc.exists() else []
+    new = []
+    if d.get("how") == "column_text" and rs.get("page_map_pins"):
+        by = {int(r["page"]): r for r in d.get("rows") or []}
+        new = [{"book": vol, "page": p, "head": by[p]["head"] if by[p].get("confident") else None,
+                "pins": rs["page_map_pins"]} for p in pages if p in by]
+        txt = vy.read_text(encoding="utf-8")
+        import re
+        vy.write_text(re.sub(r"(?m)^(\s*page_map:\s*)strict\b", r"\1loose", txt), encoding="utf-8")
+    keep = [r for r in old if not (r["book"] == vol and r["page"] in {x["page"] for x in new})] + new
+    if keep:
+        acc.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in keep), encoding="utf-8")
+    for name in sorted({r["pins"] for r in keep}):
+        pf = out / "corpus" / name
+        rows = [json.loads(l) for l in pf.read_text(encoding="utf-8").splitlines() if l.strip()] if pf.exists() else []
+        have = {(r.get("book"), int(r["page"])) for r in rows if "page" in r}          # 人钉的位置优先，不覆盖
+        add = [{k: r[k] for k in ("book", "page", "head")} for r in keep if r["pins"] == name and (r["book"], r["page"]) not in have]
+        if add:
+            pf.parent.mkdir(parents=True, exist_ok=True)
+            pf.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows + add), encoding="utf-8")
+    return len(new)
+
+
 def freeze(a) -> None:
     ws, data, pack = Path(a.ws), Path(a.data), Path(a.pack)
     out = Path(a.out) / a.book
@@ -150,6 +193,7 @@ def freeze(a) -> None:
             for r in rows:
                 r["vol"] = vol
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    _freeze_page_map(out, pv, vol, pages)
     src_meta = json.loads((pv / "_source.json").read_text()) if (pv / "_source.json").exists() else {}
     meta_f = out / "bench.json"
     meta = json.loads(meta_f.read_text()) if meta_f.exists() else {"book": a.book, "vols": {}}
@@ -202,8 +246,12 @@ def _iou(a, b):
     return inter / u if u > 0 else 0.0
 
 
-def _pred_cols(pred_vol: Path, page: int) -> dict:
-    d = json.loads((pred_vol / "row_segment" / _pj(page)).read_text())["cells"]
+def _pred_cols(pred_vol: Path, page: int) -> dict | None:
+    """一页预测的列 → {列号: [非空白格…]}；没有 row_segment 产物返回 None（缺页，调用方记缺、不崩）。"""
+    f = pred_vol / "row_segment" / _pj(page)
+    if not f.exists():
+        return None
+    d = json.loads(f.read_text())["cells"]
     out = {}
     for col in d["columns"]:
         out[col["col"]] = [c for c in col.get("cells", []) if c.get("kind") not in ("blank", None)]
@@ -376,10 +424,18 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
     res = {"columns": 0, "L1_count_ok": 0, "L1_kinds_ok": 0, "L2_col_exact": 0, "L2_col_exact_strict": 0, "x_iou": [],
            "gold_cells": 0, "pred_cells": 0,
            "tp": 0, "split": 0, "by_origin": {}, "by_set": {}, "cols": {},
-           "coarse_cols": 0, "coarse_edges_ok": 0, "edges": 0, "edge_dy": [], "ink_cut_pred": 0, "ink_cut_gold": 0}
+           "coarse_cols": 0, "coarse_edges_ok": 0, "edges": 0, "edge_dy": [], "ink_cut_pred": 0, "ink_cut_gold": 0,
+           "pages_missing": [], "missing_cols": 0}
+    from .testset import scored
     for vol, v in meta["vols"].items():
         for page in v["pages"]:
+            if not scored(meta, vol, page):                  # 只冻结、不计分的页（frozen_only，cut_split: none）
+                continue
             pred = _pred_cols(pred_root / vol, page)
+            page_missing = pred is None                      # 缺页：该页金标列照样进分母、记错、记缺（CV0 11-30）
+            if page_missing:
+                res["pages_missing"].append(f"{vol}:{page}")
+                pred = {}
             ink = _ink_page(bench, vol, page)
             W = ink.shape[1] if ink is not None else 0
             for line in (bench / "gold" / f"{vol}-{page:04d}.jsonl").read_text().splitlines():
@@ -425,7 +481,8 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
                 t["columns"] += 1; t["L1_count_ok"] += k_ok; t["L2_col_exact"] += exact
                 res["cols"][f"{vol}:{page}:{g['col']}"] = {"origin": g["label_origin"], "set": ts, "n_gold": g["n"], "n_pred": len(pc),
                                                          "count_ok": k_ok, "exact": exact, "exact_strict": strict,
-                                                         "split": sp, "coarse": coarse}
+                                                         "split": sp, "coarse": coarse, "missing": page_missing}
+                res["missing_cols"] += page_missing
     P = res["tp"] / res["pred_cells"] if res["pred_cells"] else 0
     R = res["tp"] / res["gold_cells"] if res["gold_cells"] else 0
     res["cell_P"], res["cell_R"] = round(P, 4), round(R, 4)
@@ -511,7 +568,10 @@ def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("huma
            "tiers": {t: {"hit_bad": 0, "hit_good": 0} for t in ("block", "any")}, "by_set": {}, "by_reason": {},
            "missed": [], "false_alarm": [], "cols": {}}
     cache: dict = {}
+    res["missing"] = sum(1 for c in sc["cols"].values() if c.get("missing"))
     for key, c in sc["cols"].items():
+        if c.get("missing"):                                 # 缺切分产物的页不算好坏（另报 missing，交可信门判）
+            continue
         vol, page, col = key.rsplit(":", 2)
         pk = (vol, int(page))
         if pk not in cache:
