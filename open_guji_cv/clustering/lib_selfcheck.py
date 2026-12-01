@@ -443,14 +443,32 @@ def score_adjudicated(lib: Lib, shas: dict, score: np.ndarray, rows: list) -> di
 
 # ---------------------------------------------------------------- 命令行：对一个真库出可疑刻例清单
 
+def relation(a: str, b: str, part: dict | None = None) -> str:
+    """标签 a 与建议字 b 的关系：`fold`（日曰、己已巳）、`variant`（异体，不一定是标错，常是同形多码，归码位核对）、
+    `near`（形近字组）、`other`（无关）；b 为空返回空串。"""
+    if not b:
+        return ""
+    if folded(a, b):
+        return "fold"
+    from ..variants import are_variants
+    part = part if part is not None else partners()
+    if are_variants(a, b) or b in part["variant"].get(a, ()):
+        return "variant"
+    return "near" if b in part["near"].get(a, ()) else "other"
+
+
 def flag_rows(lib: Lib, ft: Feats, score: np.ndarray, per_1000: float, vols=None) -> list:
-    """分数从高到低取每千例 `per_1000` 例；每行：实例号、标签、建议改成（前 K 近邻票数最多的异字，没有就空）、分与各分量。"""
+    """分数从高到低取每千例 `per_1000` 例；每行：实例号、标签、建议改成（前 K 近邻票数最多的异字，没有就空）、分与各分量，
+    另有 `tier` 与 `relation`：`tier` A＝近邻有 ≥2 票指向别的字（有「像别的字」的证据），B＝0–1 票（只因同字不像或字体模板异议被排上来，
+    史記目测几乎都是好刻例，别当错标送审）；`relation` 见 `relation`，`variant` 的多是同形不同码，不是图错。"""
     n = len(lib)
+    part = partners()
     top = np.argsort(-score, kind="stable")[: max(1, int(n * per_1000 / 1000))]
     rows = []
     for rk, i in enumerate(top):
         sug = ft.suggest[i] if ft.suggest[i] != lib.labs[i] else ""
         rows.append({"rank": rk + 1, "instance_id": lib.ids[i], "label": lib.labs[i], "suggest": sug,
+                     "tier": "A" if ft.votes[i] >= 2 else "B", "relation": relation(lib.labs[i], sug, part),
                      "votes": int(ft.votes[i]), "score": round(float(score[i]), 4), "n_label": int(ft.n_lab[i]),
                      "sim_same": round(float(ft.sb[i]), 4), "sim_other": round(float(ft.ob[i]), 4),
                      "font_part": round(float(ft.f_part[i]), 4) if ft.f_part is not None else "",
@@ -528,7 +546,8 @@ def main(argv=None):
         w.writeheader()
         w.writerows(rows)
     (out / "run.json").write_text(json.dumps({"db": str(a.db), "n": len(lib), "refs": [len(r) for r in refs], "det": a.det,
-                                              "font": font is not None, "per_1000": a.per_1000, "flagged": len(rows), "sanity": diag},
+                                              "font": font is not None, "per_1000": a.per_1000, "flagged": len(rows), "sanity": diag,
+                                              "tiers": {f"{t}/{r or '-'}": c for (t, r), c in sorted(collections.Counter((x["tier"], x["relation"]) for x in rows).items())}},
                                              ensure_ascii=False), encoding="utf-8")
     print(f"库 {len(lib)} 例，参照 {[len(r) for r in refs]}，算法 {a.det}，出 {len(rows)} 例 → {out/'flagged.tsv'}")
 

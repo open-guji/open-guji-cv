@@ -151,3 +151,15 @@ def test_load_lib_refuses_empty_embeddings(tmp_path):
                      "create table admissions(instance_id text, provenance text);")
     with pytest.raises(L.EmbedUnavailable, match="没有可用刻例"):
         L.load_lib(db2, lambda b: np.ones((len(b), 4), np.float32))
+
+
+def test_relation_and_tier():
+    assert L.relation("日", "曰") == "fold" and L.relation("晩", "晚") == "variant"
+    assert L.relation("邑", "晋") == "other" and L.relation("邑", "") == ""
+    lib = _lib(n_chars=6, per=3)
+    labs = list(lib.labs)
+    labs[0] = chr(0x4E05)
+    bad = L.Lib(lib.ids, labs, lib.Z)
+    ft = L.features(bad)
+    top = L.flag_rows(bad, ft, L.det_loo(ft), 100)[0]
+    assert top["tier"] == "A" and top["votes"] >= 2 and top["relation"] in ("other", "near", "variant")
