@@ -7,7 +7,7 @@
 
 ## [0.10.10] - 2026-12-01
 
-> 发版说明（CV0）：#2287 切字八个开关改缺省开。各书升钉到本版时须在书层写旧值（否则产物会变）：**全唐文 `ink_trim: false`、朱楓林集 `end_dash_row: false`、史記 `jiazhu_pair_check: false`**；其余书按 A/B 无差。已出 v0.1 的册不重跑，只标过期。seal-box 的 promote（#2317）未进本版，下一版再议。
+> 发版说明（CV0）：#2287 切字八个开关改缺省开。各书升钉到本版时须在书层写旧值（否则产物会变）：**全唐文 `ink_trim: false`、朱楓林集 `end_dash_row: false`、史記 `jiazhu_pair_check: false`**；其余书按 A/B 无差。已出 v0.1 的册不重跑，只标过期。seal-box 的 promote 随本版做（#2317）。
 
 - 修复（`cut_gate.cell_quality` 缺省关，关着产物不变；`cut_gate`、`cell_quality` 代码变，cut_gate 本版已过期；CV2 12-01）：①人钉的格（整列人定框 `manual_cells`，或单格带 `manual` 旗）不进字框质量模型——不打分、不旗、不拦（`cut_gate.manual_cell_keys`、`cell_quality.page_inputs` 的 `skip`；`scripts/cellq_scan.py` 同口径、多一列 `manual`）。人钉框不收缩、雙行小注两框重叠，模型普遍给高分：全唐文 046／050／053／054 现行包三头 ≥0.9 的 608 格里 586 格是人钉格；排除后 053 现行包 ≥0.9 为 0 格。②`quality_calib` 缺省由 `keben` 改空（不出 `col_score`）：随 #2307 带的 `keben` 系数表标定有泄漏，不要用。**更正 #2307 的数字**：当时写的「切错概率 ≥0.15 时全唐文报 107 对 94、脉经报 51 对 43、70 对 43」作废——正例取的是人钉列，评测包里这些列已按钉子切好，回归学到的是「认人钉列」（六册 175 个人钉列报 174；没钉的列上已知错 27、报 43、对 7；Book 在全唐文 053 对 cut-bench 金标量到召回 5/14）。按不带钉子的 cut-bench 产物对金标重量（真值＝列全对为假，页多数被格模型训练取过干净格、偏乐观）：「一格最大分 ≥0.5」史記 42 报 56 列对 22（召回 22/39）、全唐文 053 报 14 对 13（13/26）、脉经 1 报 50 对 22（22/31）；现闸规则旗召回 1.00／0.50／0.87、查准 0.18／0.15／0.11；留一书重拟的列级回归不比「一格最大分」好。
 - PATCH（缺省开，CV0 11-30）：`cell_foreign.foreign_ink` 多出 `own_h`（扣掉外来墨后本字墨行跨度÷框高），`cells_foreign[].own_h` 落盘；cut_gate `foreign_hold_min_own_h`（缺省 0.45）——own_h 低于它的格不进高置信档（「一二三六」扁字撑框、顶笔粘连的误报，殿本 hold 里约 25%）。cut_gate 指纹变（随 #2283／#2288 同版）。
@@ -18,6 +18,7 @@
 - PATCH（改缺省，缺省输出变）：切字八个开关改缺省开（CV2 切字开关盘点，六书按版式 A/B）——`cell_shrink.ink_trim`／`end_dash_row`／`long_rule_outer_only`／`tail_one_abs`／`ink_blob_empty`／`manual_ink_fit_foreign`、`row_segment.cut_repair`／`jiazhu_pair_check`。没写这些键的书 row_segment、cell_shrink 指纹变（判过期，出过 v0.1 的册只标过期不重跑）；书层写关（`false`）指纹与改前逐位相同。书层关：朱楓林集 `end_dash_row: false`、全唐文 `ink_trim: false`（不能写 null：params 里 null 是删键、回落缺省开）。
 - PATCH（改产物，指纹变更：seal_detect 起过期——全唐文、脈經；CV1 #2309）：`seal_detect` frame 大印要求密度块贴页顶且近方（去全唐文／脈經误报框）；GM2 整册 A/B 七册只有脈經1 p0001 变
 - PATCH（只改命令层与 eval，不动 Step；#2322 #2313 #2316 #2312）：管线某步这批页全失败退出 4（`--strict-pages` 有页失败即退）；bench 可信门（主指标没数、0 样本、缺样本过多判 failed）、识字 bench 按书真实配置跑、共用测试页集跑前核对
+- PATCH（只改 bench 现跑，不动 Step，产物不变；CV1 #2317）：seal-box 现跑自动清空书级 `seal_detect.overrides`（护栏量的是算法本身，不被书级补丁带偏）
 - PATCH（只加 doc；#2319 #2321）：第二至四步跨板块接口定稿
 
 ## [0.10.9] - 2026-11-30
