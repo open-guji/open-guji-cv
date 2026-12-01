@@ -29,6 +29,7 @@ PW, PH = 48, 96          # 输入（宽 × 高）；中间 48 行是本格，上
 BIG, PAIR, HALF = 0, 1, 2
 P_ADD = 0.9              # 判「並排两小字／只有右半」到这么多才往段里补
 P_VETO = 0.9             # 判「大字」到这么多才从段里摘
+P_HALF_LONE = 0.98      # 不挨着段的孤格判「只有右半」要到这么多才收（脉经 1 册 16:5 列尾正文「之」0.94）
 
 
 def _net():
@@ -139,6 +140,8 @@ def adopt_half_tails(probs: dict[int, np.ndarray], runs: dict[int, float], tail_
         if probs[pos][HALF] < P_ADD or pos in tail_a or pos in keep:
             continue
         if pos not in runs:
+            if probs[pos][HALF] < P_HALF_LONE:
+                continue
             cx = split_center(pos) if split_center is not None else None
             if cx is None:
                 continue

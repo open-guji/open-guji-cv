@@ -40,6 +40,10 @@ def test_adopt_half_isolated_and_in_run():
                        split_center=lambda pos: 70.0 if pos == 1 else None)
     # 孤格 1 收成右半单字；段里的 4 改成右半单字；人指认的 9 不动；12 取不到缝不收
     assert runs == {1: 70.0, 3: 90.0, 4: 90.0, 9: 80.0} and tail_a == {1, 4}
+    lone = np.array([0.05, 0.0, 0.95], np.float32)     # 孤格门槛更高：0.95 不收
+    runs, tail_a = {}, set()
+    N.adopt_half_tails({1: lone}, runs, tail_a, split_center=lambda pos: 70.0)
+    assert runs == {} and tail_a == set()
 
 
 def test_cell_patch_pads_and_shape():
