@@ -112,8 +112,8 @@ def detect_page(ctx: RunContext, page: int, p) -> PageGroupDecision:
     match = ctx.product("glyph_match", page)
     ref = _opt(ctx, "align_ref", page)
     amap = text_refs(ref)
-    if p.consensus_fallback:
-        match = _consensus_fallback(match, amap)
+    if p.consensus_fallback or p.agree_as_unsure:
+        match = _consensus_fallback(match, amap, consensus=p.consensus_fallback, agree=p.agree_as_unsure)
     coord = coord_refs(ref)
     ran: list[str] = []
     cfg = _entry_config(p)
@@ -170,7 +170,7 @@ class GroupDecisionStep(Step):
                    "open_guji_cv.steps.seed_admit_reasons", "open_guji_cv.steps.seed_admit_page_params", "open_guji_cv.steps.decide",
                    "open_guji_cv.steps.seed_admit_common", "open_guji_cv.steps.seed_admit_params", "open_guji_cv.steps.seed_admit_vis3", "open_guji_cv.steps.cell_state",
                    "open_guji_cv.steps.seed_admit_shapes",   # 读 3b 快照的两个读口住在这里（_near_from_3b／_near_by_model_from_3b）
-                   "open_guji_cv.groups.flow", "open_guji_cv.groups.flow_solver", "open_guji_cv.groups.registry", "open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base", "open_guji_cv.groups.near_methods.cnn_small", "open_guji_cv.groups.near_methods.rr_shape", "open_guji_cv.groups.near_methods.wu_shape", "open_guji_cv.groups.near_methods.hou_shape", "open_guji_cv.groups.near_methods.part_shape", "open_guji_cv.groups.near_methods.pair_shape", "open_guji_cv.groups.near_methods.book_knn", "open_guji_cv.groups.near_methods.near_knn", "open_guji_cv.groups.near_methods.stroke_veto", "open_guji_cv.groups.near_methods.flow_shape", "open_guji_cv.groups.near_methods.pair_clf", "open_guji_cv.groups.near_methods.flow_solver", "open_guji_cv.groups.near_registry",
+                   "open_guji_cv.groups.flow", "open_guji_cv.groups.flow_solver", "open_guji_cv.groups.registry", "open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base", "open_guji_cv.groups.near_methods.cnn_small", "open_guji_cv.groups.near_methods.rr_shape", "open_guji_cv.groups.near_methods.wu_shape", "open_guji_cv.groups.near_methods.hou_shape", "open_guji_cv.groups.near_methods.part_shape", "open_guji_cv.groups.near_methods.pair_shape", "open_guji_cv.groups.near_methods.book_knn", "open_guji_cv.groups.near_methods.near_knn", "open_guji_cv.groups.near_methods.stroke_veto", "open_guji_cv.groups.near_methods.flow_shape", "open_guji_cv.groups.near_methods.pair_clf", "open_guji_cv.groups.near_methods.group_disc", "open_guji_cv.groups.near_methods.flow_solver", "open_guji_cv.groups.near_registry",
                    "open_guji_cv.products.kinds.group_decision"),
         enabled_by="enabled",
     )
@@ -180,6 +180,8 @@ class GroupDecisionStep(Step):
             return p
         sp = ctx.params_for(STEPS["seed_admit"])
         seed = {k: getattr(sp, k) for k in seed_fields()}
+        if not sp.agree_as_unsure:        # 缺省 true 不进指纹（#2260 口径）
+            seed["agree_as_unsure"] = False
         q = p if p.seed == seed else p.model_copy(update={"seed": seed})
         res = resolve_handling(q)
         return q if q.resolved == res else q.model_copy(update={"resolved": res})

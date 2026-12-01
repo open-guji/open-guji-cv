@@ -126,6 +126,7 @@ def _case_ok(e: dict, r: dict, carve: bool):
 
 _AUDIT_CATS = ("wrong_admit_audit", "audit_bad_char")
 AUDIT_REVIEW = "送审(未放行)"
+AGREE_MIN_N = 150       # agree_admit 开关要求的放行抽查格数下限（放行错 0 的前提下）
 
 
 def _wilson_upper(k: int, n: int, z: float = 1.96) -> float | None:
@@ -135,6 +136,17 @@ def _wilson_upper(k: int, n: int, z: float = 1.96) -> float | None:
     p = k / n
     d = 1 + z * z / n
     return round((p + z * z / (2 * n) + z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5)) / d, 4)
+
+
+WENYI_CHANNEL = "wenyi"
+
+
+def _audit_channel(e: dict, r: dict) -> str | None:
+    """抽查例归哪个通道：缺省是抽样时的通道；现行产物里经文意缓存读口放行的格（`evidence.wenyi`，通道名沿用 `vis_ruling`）
+    单列为 `wenyi`，开读口、列 jys 之前按它单独看放行错（CV0 2026-12-01 定）。"""
+    if r.get("admit") and (r.get("evidence") or {}).get("wenyi"):
+        return WENYI_CHANNEL
+    return e.get("channel")
 
 
 def channel_audit(res: list[dict]) -> dict:
@@ -157,10 +169,15 @@ def channel_audit(res: list[dict]) -> dict:
         else:
             t["admit_wrong"] += 1
             t["known"] += int(bool(x.get("known")))
+    if tab:      # agree_admit 通道（3a 一致度升档放行，缺省关）：没抽到也留一行，方便看「样本不够」
+        tab.setdefault("agree_admit", {"n": 0, "admit_ok": 0, "admit_wrong": 0, "known": 0, "review": 0, "top1_ok": 0, "top1_n": 0})
     for ch, t in tab.items():
         a = t["admit_ok"] + t["admit_wrong"]
         t["admit_n"] = a
         t["wrong_rate_upper95"] = _wilson_upper(t["admit_wrong"], a) if ch != AUDIT_REVIEW else None
+    if "agree_admit" in tab:
+        t = tab["agree_admit"]       # 开关门槛：放行错 0 且抽到的放行格够多（0 错时 Wilson 上限随 n 降，150 格≈2.5%）
+        t["open_ok"] = bool(t["admit_wrong"] == 0 and t["admit_n"] >= AGREE_MIN_N)
     return tab
 
 
@@ -207,7 +224,7 @@ def check(root: Path, other: Path | None = None, human: str | None = None, cases
             ok = _case_ok(e, r, carve)
             res.append({"u": e.get("u"), "cell": key, "category": e["category"], "expect": e["expect"], "admit": r.get("admit"), "human": e.get("human"), "written": w,
                         "char": got, "channel": r.get("channel"), "ok": ok, "carve_pair": carve,
-                        "known": e.get("known_exception"), "audit_channel": e.get("channel")})
+                        "known": e.get("known_exception"), "audit_channel": _audit_channel(e, r)})
         keep = [x for x in res if x["category"] == "keep_admit" and x.get("status") != "no_cell"]
         kept_lost = [x["cell"] for x in keep if not (x["admit"] and x["char"] == x["human"])]
         judged = [x for x in res if x.get("ok") is not None]

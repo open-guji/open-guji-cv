@@ -94,3 +94,29 @@ def test_own_h_flat_box_not_held():
     p = CutGateParams()
     assert p.foreign_hold_min_own_h == 0.45 and "foreign_hold_min_own_h" not in p.model_dump()
     assert CutGateParams(foreign_hold_min_own_h=0).model_dump()["foreign_hold_min_own_h"] == 0
+
+
+def test_blob_foreign_counts_only_ink_taken_from_neighbour():
+    """按字块归属量：上字的尾巴被分进下字字块才算；两字块干净时为 0（哪怕矩形互相套进）。"""
+    from open_guji_cv.gates.cell_foreign import blob_foreign
+    col = np.full((200, 60), 255, np.uint8)
+    col[10:80, 10:50] = 0                 # 上字
+    col[80:100, 40:46] = 0                # 上字的尾巴，伸到线（y=90）下面
+    col[110:190, 10:50] = 0               # 下字
+    up, dn = col[0:90].copy(), col[90:200].copy()
+    clean_up = col[0:100].copy()          # 折线贴块后：尾巴整条在上字字块里
+    clean_dn = dn.copy()
+    clean_dn[0:10, 40:46] = 255
+    a = blob_foreign(col, [((0, 0), up), ((0, 90), dn)])
+    assert a[0] == 0.0 and 0.0 < a[1] < 0.05          # 60px 尾巴÷下字墨
+    assert blob_foreign(col, [((0, 0), clean_up), ((0, 90), clean_dn)]) == [0.0, 0.0]
+
+
+def test_foreign_blob_param_and_field_omitted_when_off():
+    from open_guji_cv.gates.cut_gate import CutGateParams
+    from open_guji_cv.products.kinds.row_segment_gate import CellForeign
+    assert "foreign_blob" not in CutGateParams().model_dump()
+    assert CutGateParams(foreign_blob=True).model_dump()["foreign_blob"] is True
+    assert "foreign_blob" not in CutGateParams(foreign_blob=True, foreign_ink=False).model_dump()
+    assert "nb_blob" not in CellForeign(slot=1, nb=0.2, out=0.0, hl_rows=0).model_dump(mode="json")
+    assert CellForeign(slot=1, nb=0.0, out=0.0, hl_rows=0, nb_blob=0.12, hits=["cell_foreign_blob"]).model_dump(mode="json")["nb_blob"] == 0.12

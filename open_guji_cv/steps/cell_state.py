@@ -99,8 +99,8 @@ def detect_page(ctx: RunContext, page: int, p) -> PageCellState:
     match = ctx.product("glyph_match", page)
     ref = _opt(ctx, "align_ref", page)
     amap = text_refs(ref)
-    if p.consensus_fallback:
-        match = _consensus_fallback(match, amap)
+    if p.consensus_fallback or p.agree_as_unsure:
+        match = _consensus_fallback(match, amap, consensus=p.consensus_fallback, agree=p.agree_as_unsure)
     ran: list[str] = []
     occ: dict = {}
     if p.occluded_gate:
@@ -189,6 +189,8 @@ class CellStateStep(Step):
             return p
         sp = ctx.params_for(STEPS[ADMIT_STEP_ACTIVE])
         seed = {k: getattr(sp, k) for k in SEED_FIELDS}
+        if not sp.agree_as_unsure:        # 缺省 true 不进指纹（#2260 口径）
+            seed["agree_as_unsure"] = False
         return p if p.seed == seed else p.model_copy(update={"seed": seed})
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:

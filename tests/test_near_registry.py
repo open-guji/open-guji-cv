@@ -45,7 +45,8 @@ REG = [
 
 def test_build_dedups_pairs_and_merges_src():
     t = B.build(REG, {"未末": _p("hand", "near_groups", core=True), "天夭": _p("near_groups", ng_src=["lib:qtw"]),
-                      "侯𠋫": _p("near_groups", ng_src=["variant"])})
+                      "侯𠋫": _p("near_groups", ng_src=["variant"])},
+                evidence={"侯𠋫": {"fams": ["hydzd", "moe"]}})
     g = t["groups"]
     assert t["format"] == "near_groups/2"
     assert g["wm"]["pairs"]["未末"]["src"] == ["hand", "near_groups"]
@@ -150,6 +151,74 @@ def test_type_override_for_pair_groups(tmp_path):
     bad.write_text(json.dumps({"types": {"甲乙": "weird"}}), encoding="utf-8")
     with pytest.raises(ValueError):
         B.read_type_override(bad)
+
+
+def test_pair_dict_classes_and_derived_type():
+    """字对的 `dict`（2026-11-30）：人定优先于字典；≥2 个字典家族或刻本实证才算同字；单立字对组的类型由它派生。"""
+    assert B.pair_dict(None) == {"class": "none"}
+    assert B.pair_dict({"fams": ["hydzd", "moe"]}) == {"class": "same", "fams": ["hydzd", "moe"]}
+    assert B.pair_dict({"fams": ["keben"]})["class"] == "same"                     # 刻本实证一家就够
+    assert B.pair_dict({"fams": ["yitizi"]})["class"] == "one"
+    assert B.pair_dict({"other": ["simp"]}) == {"class": "related", "other": ["simp"]}
+    assert B.pair_dict({"human": "V"}) == {"class": "same", "human": "V"}
+    veto = B.pair_dict({"fams": ["hydzd", "moe"], "human": "C"})                   # 字典多家说异体，人定不是：人定赢
+    assert veto == {"class": "veto", "fams": ["hydzd", "moe"], "human": "C"}
+    assert B.pair_dict({"fams": ["hydzd", "moe"], "distinct": True})["class"] == "veto"
+    assert set(B.DICT_CLASSES) == {"same", "one", "related", "veto", "none"}
+    ev = {"且旦": {"fams": ["hydzd", "moe"], "human": "C"}, "却卻": {"fams": ["hydzd", "moe"]}, "専專": {"fams": ["yitizi"]}}
+    t = B.build(REG, {k: _p("near_groups", ng_src=["variant"]) for k in [*ev, "天夭"]}, evidence=ev)
+    g = t["groups"]
+    assert [g["p:" + k]["type"] for k in ("且旦", "却卻", "専專", "天夭")] == ["near", "variant", "near", "near"]
+    assert g["p:且旦"]["pairs"]["且旦"]["dict"] == {"class": "veto", "fams": ["hydzd", "moe"], "human": "C"}
+    assert t["n_pairs_by_class"] == {"same": 1, "one": 1, "related": 0, "veto": 1, "none": 1}
+    over = B.build(REG, {"専專": _p("near_groups")}, evidence=ev, type_override={"専專": "variant"})
+    assert over["groups"]["p:専專"]["type"] == "variant"                           # 人定覆盖是最后一层
+    reg = B.build(REG, {"冊册": _p("near_groups")}, evidence={"冊册": {"human": "C"}})["groups"]["ce"]
+    assert reg["type"] == "variant" and reg["pairs"]["冊册"]["dict"]["class"] == "veto"   # 注册组的类型不派生，只把说法记在对上
+
+
+def test_pair_scope_priority():
+    """`scope`：字体级 → 结构级 → 只在几部书里近 → 人工登记 → 无字形证据，取第一条成立的。"""
+    assert B.pair_scope({"src": {"near_groups"}, "ng_src": ["lib:qtw"]}, {"font": 0.95, "ids": True}) == ("font", [])
+    assert B.pair_scope({"src": {"font"}, "font": 0.99}, None) == ("font", [])
+    assert B.pair_scope({"src": {"near_groups"}, "ng_src": ["lib:qtw"]}, {"ids": True}) == ("ids", [])
+    assert B.pair_scope({"src": {"near_groups", "pair_clf:sj"}, "ng_src": ["lib:qtw", "lib:sk", "human"]}, None) == \
+        ("books", ["qtw", "sj", "sk"])
+    assert B.pair_scope({"src": {"hand"}}, {}) == ("hand", [])
+    assert B.pair_scope({"src": {"near_groups"}, "ng_src": ["variant"]}, None) == ("none", [])
+    assert list(B.SCOPES) == ["font", "ids", "books", "hand", "none"]
+    t = B.build(REG, {"仙山": _p("near_groups", ng_src=["lib:qtw"]), "天夭": _p("near_groups", ng_src=["lib:qtw", "lib:sk"])},
+                evidence={"天夭": {"ids": True}})
+    e = t["groups"]["p:仙山"]["pairs"]["仙山"]
+    assert e["scope"] == "books" and e["scope_books"] == ["qtw"]                   # 只在一部书的刻形里近
+    assert "scope_books" not in t["groups"]["p:天夭"]["pairs"]["天夭"]
+    assert t["n_pairs_by_scope"] == {"font": 0, "ids": 1, "books": 1, "hand": 0, "none": 0}
+
+
+def test_repo_pair_evidence_reads_repo_tables(tmp_path):
+    """证据读法：关系库核心包按来源家族去重（Unihan 两个属性算一家）、非字典来源的异体记 `variant?`、负边、人定字对表、字体全表、IDS 形近对表。"""
+    from open_guji_cv.hanzi import families as F
+    cfg = tmp_path / "config"
+    for d in ("hanzi/core", "dicts", "ids"):
+        (cfg / d).mkdir(parents=True)
+    rows = [("甲", "乙", "variant", "0", "unihan:kSemanticVariant"), ("乙", "甲", "z", "0", "unihan:kZVariant"),
+            ("丙", "丁", "variant", "1", "twedu"), ("丁", "丙", "variant", "1", "hydzd"), ("丙", "丁", "simp", "1", "cjkvi-simplified"),
+            ("戊", "己", "variant", "0", "zi:戊"), ("戊", "己", "distinct", "0", "local:never"),
+            ("庚", "辛", "variant", "1", "dypytz")]
+    (cfg / "hanzi" / "core" / "edges.tsv").write_text("".join("\t".join(r) + "\t\t\t\n" for r in rows), encoding="utf-8")
+    (cfg / "dicts" / "variants.pairkind.tsv").write_text("# 注释\n丙\t丁\tC\t人定\t\n", encoding="utf-8")
+    (cfg / "confusable_font_degraded.json").write_text(json.dumps({"pairs": {"甲乙": 0.94}}, ensure_ascii=False), encoding="utf-8")
+    (cfg / "ids" / "confusable_pairs_v1.tsv").write_text("# 头\na\tb\tkind\tcos\tdetail\n辛\t庚\tslot\t0.99\tx\n", encoding="utf-8")
+    k = B.pair_key
+    got = B.repo_pair_evidence([k("甲", "乙"), k("丙", "丁"), k("戊", "己"), k("庚", "辛"), k("壬", "癸")], tmp_path)
+    assert got[k("甲", "乙")] == {"fams": ["unihan"], "font": 0.94}                 # 两个 Unihan 属性只算一家
+    assert got[k("丙", "丁")] == {"fams": ["hydzd", "moe"], "other": ["simp"], "human": "C"}
+    assert got[k("戊", "己")] == {"other": ["variant?"], "distinct": True}
+    assert got[k("庚", "辛")] == {"other": ["variant?"], "ids": True}                # 整理表不算异体字典
+    assert k("壬", "癸") not in got
+    assert B.pair_dict(got[k("甲", "乙")])["class"] == "one" and B.pair_dict(got[k("丙", "丁")])["class"] == "veto"
+    assert F.confirmed(["hydzd", "moe"]) and F.confirmed(["keben"]) and not F.confirmed(["unihan"])
+    assert F.families(["twedu", "unihan:kZVariant", "unihan:kSemanticVariant", "dypytz"]) == ("moe", "unihan")
 
 
 def test_committed_v2_dropped_zhiyi():
@@ -259,11 +328,11 @@ def test_default_handling_follows_current_flow():
     """缺省规则＝现役行为：flow 有 ctx → context；flow 有看图解法（IMG_SOLVERS＋near_p）或挂了会放行的 3b 方法 → admit；aspect 关。"""
     t = B.build(REG, {"天夭": _p("near_groups")})
     h = {gid: g["handling"] for gid, g in t["groups"].items()}
-    assert h["guan"] == {"methods": ["pair_clf"], "context": True, "aspect": False, "action": "admit", "threshold": None}   # near_p；各组都许 pair_clf（A4）
-    assert h["wm"] == {"methods": ["flow_shape", "flow_solver.bars", "pair_clf"], "context": True, "aspect": False, "action": "admit",
+    assert h["guan"] == {"methods": ["pair_clf", "group_disc"], "context": True, "aspect": False, "action": "admit", "threshold": None}   # near_p；各组都许 pair_clf（A4）
+    assert h["wm"] == {"methods": ["flow_shape", "flow_solver.bars", "pair_clf", "group_disc"], "context": True, "aspect": False, "action": "admit",
                        "threshold": None}   # bars；有字形方法 → flow_shape（A4）；主数组的看图解法 → flow_solver.<解法>（4d 清理）
     assert h["sz"]["context"] is False and h["sz"]["action"] == "admit"                                          # ids
-    assert h["p:天夭"] == {"methods": ["pair_clf"], "context": False, "aspect": False, "action": "evidence", "threshold": None}
+    assert h["p:天夭"] == {"methods": ["pair_clf", "group_disc"], "context": False, "aspect": False, "action": "evidence", "threshold": None}
     ctx_only = B.build([_reg("ry", "日曰", methods=["ctx"])], {})["groups"]["ry"]["handling"]
     assert ctx_only["context"] is True and ctx_only["action"] == "evidence"
     assert B.default_handling({"methods": []}, ["stroke_veto"])["action"] == "evidence"     # 只降审的方法不算放行
@@ -312,7 +381,7 @@ def test_committed_v2_two_types_and_handling():
     for gid, g in reg.groups.items():
         h = reg.handling_of(gid)
         assert set(h["methods"]) <= set(METHODS)
-        dflt = (["flow_shape"] if shape_methods(gid) else []) + B.flow_solvers(gid) + ["pair_clf"]   # 有 5a.2 字形方法的注册组缺省挂 flow_shape、主数组看图解法挂 flow_solver.<解法>，各组许 pair_clf
+        dflt = (["flow_shape"] if shape_methods(gid) else []) + B.flow_solvers(gid) + ["pair_clf", "group_disc"]   # 有 5a.2 字形方法的注册组缺省挂 flow_shape、主数组看图解法挂 flow_solver.<解法>，各组许 pair_clf 与 group_disc
         assert h["methods"] == want.get(gid, {}).get("methods", dflt)
         assert h["aspect"] is (gid == "ry")                               # 现役宽高比只有 ry
     assert "cnn_small" in reg.handling_of("guan")["methods"]              # 殿本 gong（宫宮官）挂 cnn_small 不受影响
@@ -344,6 +413,60 @@ def test_type_and_handling_feed_no_current_reader(tmp_path):
         o = legacy.get(gid)
         assert (g.chars, g.fold, g.methods, g.src, g.books, g.pairs) == (o.chars, o.fold, o.methods, o.src, o.books, o.pairs)
         assert new.glyph_near_spec(gid) == legacy.glyph_near_spec(gid)
+        assert {c: g.canon(c) for c in g.chars} == {c: o.canon(c) for c in o.chars}
+    for c in new._by_char:
+        assert [g.id for g in new.groups_of(c)] == [g.id for g in legacy.groups_of(c)]
+    spec = {"gong": {"ref": "guan", "trigger": "member"}, "qg": {"ref": "zy", "chars": ["千", "干"]}}
+    assert new.expand(spec, "bk") == legacy.expand(spec, "bk")
+
+
+def test_committed_v2_derived_type_dict_scope():
+    """仓里的表（2026-11-30 Sheldon 同意类型改派生）：单立字对组的类型＝`dict.class` 是不是 same（人定覆盖除外）；
+    人定纯形近的 且旦、土士 一类不再记成异体，字典多家认同字的 却卻、強强 记成异体；每个字对都有 dict 与 scope。"""
+    raw = json.loads((REPO / "config" / "near_groups" / "v2.json").read_text(encoding="utf-8"))
+    ov = B.read_type_override(B.ROOT / "config" / "near_groups" / "type_override.json")
+    seen: dict[str, dict] = {}
+    for gid, g in raw["groups"].items():
+        for k, e in (g.get("pairs") or {}).items():
+            assert e["dict"]["class"] in B.DICT_CLASSES and e["scope"] in B.SCOPES
+            assert ("scope_books" in e) == (e["scope"] == "books") and e.get("scope_books", ["x"])
+            assert seen.setdefault(k, e) == e                                       # 同一对挂在几个组里，说法一样
+        if gid.startswith(B.PAIR_PREFIX):
+            k = gid[len(B.PAIR_PREFIX):]
+            assert g["type"] == ov.get(k, "variant" if g["pairs"][k]["dict"]["class"] == "same" else "near")
+    assert sum(raw["n_pairs_by_class"].values()) == raw["n_pairs"] == sum(raw["n_pairs_by_scope"].values()) == len(seen)
+    typ = {gid[2:]: g["type"] for gid, g in raw["groups"].items() if gid.startswith("p:")}
+    assert [typ[k] for k in ("且旦", "丹舟", "刀刁", "壬王", "東柬")] == ["near"] * 5
+    assert [typ[k] for k in ("却卻", "強强", "冰氷", "乗乘")] == ["variant"] * 4
+    assert seen["且旦"]["dict"]["class"] == "veto" and seen["且旦"]["dict"]["fams"]   # 字典把它列成了异体，人定压住
+    assert seen["仙山"]["scope"] == "books" and seen["仙山"]["scope_books"] == ["qtw"]
+
+
+def test_derived_fields_feed_no_current_reader(tmp_path):
+    """类型派生与 dict／scope 不改任何现役读口：把单立字对组的类型全翻过来、去掉字对的派生字段，
+    `registry_pairs`（→ NEVER_MATCH_FAMILIES／partners／NEAR_FORM_CHARS／manager N01）、`glyph_near_spec`、`handling_of`、
+    `groups_of`、`canon`、`expand` 逐项相同。"""
+    from open_guji_cv.clustering import confusable as C
+    from open_guji_cv.groups import near_registry as NR
+    raw = json.loads((REPO / "config" / "near_groups" / "v2.json").read_text(encoding="utf-8"))
+    old = json.loads(json.dumps(raw))
+    for gid, g in old["groups"].items():
+        if gid.startswith(B.PAIR_PREFIX):
+            g["type"] = "near" if g["type"] == "variant" else "variant"
+        for e in (g.get("pairs") or {}).values():
+            for f in ("dict", "scope", "scope_books"):
+                e.pop(f, None)
+    p_old = tmp_path / "old.json"
+    p_old.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+    new, legacy = NR.load(), NR.load(p_old)
+    for src in ("hand", "human", "font", "near_groups", "shape"):
+        assert C.registry_pairs(src) == C.registry_pairs(src, path=p_old)
+    assert list(new.groups) == list(legacy.groups)
+    for gid, g in new.groups.items():
+        o = legacy.get(gid)
+        assert (g.chars, g.fold, g.methods, g.src, g.books) == (o.chars, o.fold, o.methods, o.src, o.books)
+        assert {k: e["src"] for k, e in g.pairs.items()} == {k: e["src"] for k, e in o.pairs.items()}
+        assert new.glyph_near_spec(gid) == legacy.glyph_near_spec(gid) and new.handling_of(gid) == legacy.handling_of(gid)
         assert {c: g.canon(c) for c in g.chars} == {c: o.canon(c) for c in o.chars}
     for c in new._by_char:
         assert [g.id for g in new.groups_of(c)] == [g.id for g in legacy.groups_of(c)]

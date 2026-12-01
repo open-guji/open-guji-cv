@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+from .alt_id import alt_by_col
+
 ALT_INHERIT_IOU = 0.85
 
 
@@ -34,7 +36,7 @@ def inherited_ids(cells, match, iou_min: float = ALT_INHERIT_IOU) -> set[str]:
     if cells is None or match is None or not getattr(match, "alt_columns", None):
         return set()
     main = _spans(getattr(cells, "columns", None))
-    alt = _spans(getattr(cells, "alt_columns", None))
+    alt = _spans(alt_by_col(getattr(cells, "alt_columns", None)).values())
     out: set[str] = set()
     for cc in match.alt_columns:
         for r in cc.chars:

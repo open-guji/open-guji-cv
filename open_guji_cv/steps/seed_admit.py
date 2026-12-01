@@ -116,6 +116,7 @@ from .seed_admit_common import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _unbound_shifted,
 )
 from .seed_admit_lanes import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）搬出去的，这里 re-export
+    _agree_admit_pass,
     _consensus_lib_pass,
     _edge_pair_pass,
     _evict_review_pass,
@@ -224,6 +225,8 @@ from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）�
     _uid_map,
     _vis_cache,
     _vis_ruling_pass,
+    _wenyi_cache_pass,
+    _wenyi_umap,
 )
 from .seed_admit_pick import (  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
     _ADMIT_LANES,
@@ -606,12 +609,12 @@ class SeedAdmitStep(Step):
             rtop = topk_src_map(ctx, page, 1, getattr(p, "read_3c", False))
         amap = _align(ctx, page)
         mmap_raw = mmap                   # 共识退档前的 glyph_match 记录（solo_5b_same_cov 认库原判 same）
-        if p.consensus_fallback:
-            match = _consensus_fallback(match, amap)
+        if p.consensus_fallback or p.agree_as_unsure:
+            match = _consensus_fallback(match, amap, consensus=p.consensus_fallback, agree=p.agree_as_unsure)
             n_fb = sum(1 for cc in match.columns if cc.ok for r in cc.chars if r.id in mmap and mmap[r.id] is not r)
             mmap = {r.id: r for cc in match.columns if cc.ok for r in cc.chars}
             if n_fb:
-                ctx.log(f"seed_admit p{page}: 共识升档 same 退回 unsure {n_fb} 格（consensus_fallback）")
+                ctx.log(f"seed_admit p{page}: 共识／一致度升档 same 退回 unsure {n_fb} 格（consensus_fallback／agree_as_unsure）")
         _aref: PageAlignRef | None = _opt(ctx, "align_ref", page)
         coord_conflict = frozenset(_aref.coord_conflict_ids) if _aref else frozenset()
         coord_cache: dict = {}
@@ -1327,6 +1330,11 @@ class SeedAdmitStep(Step):
         d_vr = _vis_ruling_pass(p, out, amap, cells_sha=_anchor_cells_sha(ctx, page), mmap=mmap, umap=_uid_map(p, ctx, page))
         n_auto += d_vr
         n_review -= d_vr
+        if p.wenyi_read:
+            # 5c' 文意缓存读口（升，缺省关）：vis_ruling 之后、只收它没放的待审格；同格不两条都走（已放行的跳过）
+            d_wy = _wenyi_cache_pass(p, out, amap, _wenyi_umap(ctx, page))
+            n_auto += d_wy
+            n_review -= d_wy
         if d_vr and p.group_flow_hou_shape_late and p.group_flow and p.group_flow_hou_shape:
             # 5c 补放的 候／𠋫 格补跑刻形判（只判还没判过的格；只改字、不改放行）
             gated_shape_pass(gate, "hou_shape", out, lambda: _hou_shape_pass(p, out, ctx, page, patch_missing, only_unjudged=True))
@@ -1349,6 +1357,12 @@ class SeedAdmitStep(Step):
             d_cl = _consensus_lib_pass(p, out, mmap_raw, amap, _coord_refs(ctx, page, coord_cache))
             n_auto += d_cl
             n_review -= d_cl
+        if p.agree_admit and p.agree_as_unsure:
+            # agree_admit（升）：3a 一致度升档 same、库字＝库首位、cov 够、无护栏、字组没留审、与整理本字一致 → 放库字（缺省关；
+            # mmap_raw 是退档前的记录；排在 consensus_lib 之后，只收前面通道都没放的格）
+            d_ag = _agree_admit_pass(p, out, mmap_raw, amap, _coord_refs(ctx, page, coord_cache))
+            n_auto += d_ag
+            n_review -= d_ag
         if p.stroke_veto:
             # 笔画反向护栏（降）：已放行非人裁格，笔画判与放行字相反 → 降审（排在各补放通道之后，缺省关）
             d_sv = gated_shape_pass(gate, "stroke_veto", out, lambda: _stroke_veto_pass(p, out, ctx, page, patch_missing), veto=True)
