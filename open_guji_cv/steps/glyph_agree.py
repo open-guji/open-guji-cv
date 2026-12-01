@@ -17,6 +17,9 @@ dev 册实页（留出本册刻例，各 24 页）：史記 20＋30 same 覆盖 
 - 证据落 `MatchRec.agree`＝`{k, model, cands: {字: {a, nn, n, cnn, cov}}}`：只写候选前 `top_n` 个字；
   `nn`＝该字最近刻例的原始余弦，`n`＝摘掉本格后该字刻例数，`cnn`／`cov`＝精验里该字各刻例的最高校准后 CNN 分／覆盖分
   （没走融合时没有 `cov`；精验没碰到的字没有这两项）。
+- `agree.k` 与匹配器的 `knn_k` 无关：`knn_k` 是 HOG 特征取前几名进精验（再经 `knn_per_char` 限额），本模块的近邻另算，
+  是这格的 CNN 嵌入对**整个刻本库**的余弦排序，取前 `agree.k`（缺省 10）。`knn_k` 是 8 还是 15 都不影响 a、nn、n。
+- `a`、`nn`、`n` 按整库刻例算；`cnn`、`cov` 只来自本次精验碰过的那一批刻例（受 `knn_k`／`knn_per_char`／`font_tier` 影响）。
 
 ## 指纹
 
