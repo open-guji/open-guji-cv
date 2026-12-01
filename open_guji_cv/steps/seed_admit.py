@@ -225,6 +225,7 @@ from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）�
     _uid_map,
     _vis_cache,
     _vis_ruling_pass,
+    _warn_u_miss,
     _wenyi_cache_pass,
     _wenyi_umap,
 )
@@ -1327,6 +1328,8 @@ class SeedAdmitStep(Step):
                 n_auto += d_ca
                 n_review -= d_ca
         # 5c vis_ruling（升）：待审格的窗口命中看图判裁定 → 放行（无组入口，裁定库缓存；放在降审遍之前）
+        if p.wenyi_read or (getattr(p, "ruling_by_u", False) and _vis_cache().store_.has_u()):
+            _warn_u_miss(ctx, page, out)     # 只打日志：这页有格取不到 u（两个按 u 查的读口共用）
         d_vr = _vis_ruling_pass(p, out, amap, cells_sha=_anchor_cells_sha(ctx, page), mmap=mmap, umap=_uid_map(p, ctx, page))
         n_auto += d_vr
         n_review -= d_vr
