@@ -4348,6 +4348,14 @@ ENTRIES: tuple[Equiv, ...] = (
           old='de718735a257853f416228480a6cc7174d2d1f6b39a977ea6d48233a6a3f5fad',
           evidence='column_geometry 在史記 42 8 页（--pages 3,14,34,59,69,82,96,99）上与 origin/dev 产物逐字节相同；'
                    'period_hold 缺省空时不读、不进参数 dump（tests/test_column_geometry_period_hold.py）'),
+    # align_ref 补关系层指纹（hanzi 分块设计 7.7，CV0 12-01）：参数类多一个自动填字段，与基线相同不进 dump。
+    Equiv(module="open_guji_cv.steps.align_ref",
+          new="a72f65b5a350195edf0783c97efdfa0b2aec3fb93e35be86bf5de4b4cf0f563e",
+          old="466c66bcf5eba50e4e141878c2cb40c1281743af7661aa98e2e01088871dcc57",
+          evidence="align_ref 补关系层指纹 variant_graph_fingerprint（lib_gate 读 config/variants/variants.json）：只给 AlignRefParams 加一个自动填字段"
+                   "（lib_gate 开着才填；等于模块常量 VARIANT_GRAPH_BASELINE＝补登当时 variants.json 的现算值就不进参数 dump），run_page 与一切运行路径未改"
+                   "（diff 只有一个常量、参数字段、model_post_init 四行、序列化丢键两行）；variants.json 仍是补登版时各书 params_hash 与改前逐位相同"
+                   "（tests/test_align_ref_variant_graph_fp.py 守着）。按构造成立，未另跑产物比对；2026-12-01（CV0）"),
     # 读库切片指纹 V1a：3c／4b／收尾 fuse 三个缺省关的步，参数类多一个自动填的库切片摘要，基线相同不进指纹。
     Equiv(module="open_guji_cv.steps.glyph_candidate",
           new="f834190b8af34198218e9231fcad5fa67c78c7b31e99f5f5be33cfedf6d1c3ce",
