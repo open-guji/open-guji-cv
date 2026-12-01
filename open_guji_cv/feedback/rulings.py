@@ -259,12 +259,19 @@ def _book(cell: str | None) -> str | None:
     return cell.split(":", 1)[0] if cell and ":" in cell else None
 
 
+def is_human_ruling(e) -> bool:
+    """裁定事件是不是人判的：`actor="user"`，或 payload 记了 `level="human"`（`put(human_by=…)` 两样都写）。
+    2026-12-01 之前人判的裁定记成 `actor=model`、无 level，认不出（GM2 回填 level 前的已知缺口）。"""
+    return getattr(e, "actor", None) == "user" or (getattr(e, "payload", None) or {}).get("level") == "human"
+
+
 class RulingStore:
     """读写裁定。`root` 缺省取 `default_feedback_root()`；没有 feedback 目录（没配工作区）时只在内存里记，不落盘。"""
 
-    def __init__(self, root: str | Path | None = None, persist: bool = True):
+    def __init__(self, root: str | Path | None = None, persist: bool = True, skip_human: bool = False):
         self.log = RulingLog(Path(root) if root else None)
         self.persist = persist
+        self.skip_human = skip_human      # 评测口径（seed_admit `vis_ruling_skip_human`）：人判裁定不进索引；缺省 False＝与原来逐字节同
         self._idx: dict | None = None
         self._equiv: dict | None = None
         self._batch = f"llm-ctx-{time.strftime('%Y%m%d', time.gmtime())}"
@@ -275,7 +282,7 @@ class RulingStore:
             anc: dict = {}
             uix: dict = {}
             if self.log.events_dir.exists():
-                evs = [e for e in self.log.iter_all(raw=True) if e.kind == KIND]
+                evs = [e for e in self.log.iter_all(raw=True) if e.kind == KIND and not (self.skip_human and is_human_ruling(e))]
                 for e in sorted(evs, key=replay_key):             # 后到覆盖
                     p = e.payload
                     idx[(p.get("group"), (p.get("ctx") or {}).get("hash"), p.get("prompt_ver"))] = p
@@ -527,12 +534,13 @@ class RulingStore:
             payload["u"] = int(u)
         if human_by:
             payload["level"], payload["by"] = "human", str(human_by)
-        self._load()[(group, payload["ctx"]["hash"], prompt_ver)] = payload
-        if u is not None and _book(cell):
-            rows = self._uix.setdefault((group, _book(cell), int(u)), {})
-            rows.pop(prompt_ver, None)
-            rows[prompt_ver] = payload
-        self._bidx = None
+        if not (self.skip_human and human_by):      # 评测口径不读人判：内存索引不进（落盘照旧）
+            self._load()[(group, payload["ctx"]["hash"], prompt_ver)] = payload
+            if u is not None and _book(cell):
+                rows = self._uix.setdefault((group, _book(cell), int(u)), {})
+                rows.pop(prompt_ver, None)
+                rows[prompt_ver] = payload
+            self._bidx = None
         if self.persist:
             seq = max((e.seq for e in self.log.read(self._batch, raw=True)), default=0) + 1
             key = cell or f"ctx:{payload['ctx']['hash']}"

@@ -47,6 +47,10 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m["human_conflict_cells"] = None if hits is None else sum(sum((c.get("human_conflict") or {}).values()) for c in hits.values())
     m["human_conflict_unanchored_cells"] = None if hits is None else sum(
         sum((c.get("human_conflict_unanchored") or {}).values()) for c in hits.values())
+    ba = ctx.work / "bench-A.jsonl"         # decide 冻结层逐格结果（含 leak）；缺＝None
+    if ba.exists():
+        _rows = [json.loads(l) for l in ba.read_text(encoding="utf-8").splitlines() if l.strip()]
+        m["human_leak"] = None if (_rows and "leak" not in _rows[0]) else sum(1 for x in _rows if x.get("leak"))
     items = []
     tsv = ctx.work / "gate-cells.tsv"
 

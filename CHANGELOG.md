@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- 评测去人裁泄漏（CV4 12-01，CV0 定；PATCH，缺省关、产物逐字节不变，code_equiv 待 GM2 跑后登记）：①`seed_admit.vis_ruling_skip_human`（缺省关、不进参数 dump）：裁定库里人判裁定（actor=user／level=human）一律不读，窗口键、按 u、文意缓存读口都经 `RulingStore._load` 一并跳过；②`seed_admit.vis_ruling_mark_human`（审计口径，缺省关）：命中人判裁定时 `evidence.vis_ruling.level=human`；③`decide_bench/eval_block.py`：decide-bench 的 run／dyn 统一把评测口径盖成 `use_human_verdicts=false`＋`vis_ruling_skip_human=true`；④`decide`、`decide-gate`、`decide-groups` 的 metrics 加 `human_leak`（金标格上被评产物走人裁来源的格数，应 0，缺数据记 None）。12-01 之前人判的裁定记成 actor=model、无 level，认不出，等 GM2 回填 level。
+
 ## [0.10.12] - 测试中
 
 > 发版说明（CV4 12-01，CV0／CV3 定）：**`glyph_match.open_set` 库外反证可按书开了**（#2409 第四步 `guard=open_set` 语义＋#2415 3a 侧 enforce，均已在本版）。**按书开需两项一起写**：`glyph_match.open_set: {enforce: true, lead: 0.03}` ＋ `context_decide.open_set_ref: true`；开的册 `glyph_match` 起过期（下游随之）；**史記不开**。缺省全关、没写的书产物逐字节不变。

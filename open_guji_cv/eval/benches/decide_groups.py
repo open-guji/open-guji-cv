@@ -105,7 +105,8 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     res = G.score_groups(cells, lab, groups, _is_var(), drift_filter=False)
     labels = G.load_labels(Path(ctx.res["dataset"]) / LABELS, vols)
     un = G.totals(G.score_groups(_cells(roots), labels, groups, _is_var())["by_group"])
-    m = {**G.totals(res["by_group"]), "gold_cells": len(lab), "by_group": res["by_group"],
+    m = {"human_leak": None if (rows and "leak" not in rows[0]) else sum(1 for r in rows if r.get("leak")),   # 金标格上被评产物走人裁来源的格数（应 0）
+         **G.totals(res["by_group"]), "gold_cells": len(lab), "by_group": res["by_group"],
          "groups_no_data": res["no_data"], "groups_small_n": res["small_n"], "groups_total": len(groups),
          "unified_labelled": len(labels), "unified_judged": un["group_cells"], "unified_drift": un["drift"], "unified_absent": un["absent"],
          **E_l2([Path(r) for r in roots])}

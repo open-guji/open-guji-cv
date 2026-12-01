@@ -15,6 +15,7 @@ import argparse, json, os, subprocess, sys
 from pathlib import Path
 import yaml
 from open_guji_cv.eval.decide_bench.guards_check import pinned_pages as _pinned_pages
+from open_guji_cv.eval.decide_bench.eval_block import eval_block
 
 
 def _group_pages(shard, wsid, vol, n):
@@ -105,7 +106,7 @@ for b in bench["books"]:
         pages = _gold_pages(shard, b["ws"], vol)
         sel_pages[(b["ws"], str(vol))] = set(pages)
     cfg = {"name": f"{a.name}-{b['ws']}-{vol}", "books": [vol], "snapshot": str(snap), "from": bench["from"], "to": bench["to"],
-           "pages": pages, "book_params": "keep", "match": "exact", "eval": bench["eval"],
+           "pages": pages, "book_params": "keep", "match": "exact", "eval": eval_block(bench["eval"]),
            "variants": ({"P": {"params": json.loads(a.params_a)}, "Q": {"params": json.loads(a.params)}} if a.params_a else {"B": {"params": json.loads(a.params) if a.params else {}}})}
     y = work / f"{a.name}-{b['ws']}-{vol}.yaml"
     y.write_text(yaml.safe_dump(cfg, allow_unicode=True))
