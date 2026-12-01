@@ -79,6 +79,7 @@ def test_lead_of_skips_variant_family(monkeypatch):
     assert "旨" in GO.variant_set("㫖") and GO.same_variant("㫖", "旨") and GO.same_variant("己", "巳")   # 全唐文 004：不降
     assert not GO.same_variant("凡", "儿") and "儿" not in GO.variant_set("凡")                          # 殿本 01：照降
     assert not GO.same_variant(None, "升")
+    assert GO.same_variant("卜", "⺊")           # 全唐文 061／004：库外首位 ⺊ 是卜的部首形，不当反证
 
 
 def test_variant_graph_fingerprint_follows_variants_json(tmp_path, monkeypatch):

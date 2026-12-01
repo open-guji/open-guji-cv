@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（**改 `config/variants/variants.json`：所有开 `lib_gate` 的书从 align_ref 起判过期，`char_decide` 随 `variant_graph_fingerprint` 过期；开着 `glyph_match.open_set` 的册 glyph_match 也随 `variant_graph_fingerprint` 过期**；已出 v0.1 的册只标过期、不重跑；Sheldon 12-01 22:39Z 同意，CV0 转，CV3 Q2）：异体表补一条手工边 卜↔⺊（`local:keben`，`local_edges.json` 同步）——⺊ 是 卜 的部首形，3a 库外反证把它当库外首位（全唐文 061:136:3:14、004 两格 卜，lead 0.020–0.022）。`VARIANT_GRAPH_BASELINE` 不改，`tests/test_align_ref_variant_graph_fp.py` 现值改 36b39c77552e4a93。
+
 - PATCH（缺省关，关时产物逐字节不变，code_equiv 已登；CV2 Q3，#2308）：新书级开关 `row_segment.jiazhu_net`（缺省空＝关；写 `jiazhu_net_v3` 开）：小 CNN 格类型分类器（`impl/keben/jiazhu_net`，权重 `models/jiazhu_net_v3`，已入 R2／模型登记）给雙行小注段判据当第二意见（补漏判 PAIR、否决误判、孤格半格要有最少墨）。cut-2d 开关前后对比：脉经 1+2 册好转 13、变坏 0（22:2 为已修金标）；全唐文 12 册 好转 11、变坏 0；汉书 2 册 0/0；史記 42 册 0/0。
 - PATCH（12-01，GM2，用户 12-01 定「降为 AI（按 T1 做法）」）：`events.LEVEL_BATCH_OVERRIDES` 加 `ZM-cmpqc-`（殿本 01／02 册 ZM 会话对校质检写的 88 条，actor=user 没写 level 被推成 human，5 格盖掉了用户更早人裁）改判 ai；与 manager `feedback/levels.py`、中心库 `events.level`（guji-workspace-data `d1/migrations/2026-12-01-events-level-zm-cmpqc.sql`）同表。影响范围：殿本 01、02 册这 45 格的人裁通道（human_chars 不再当人裁）。
 - PATCH（只动评测框架，产物与指纹不变；GM2，CV0 12-01 同意）：`BenchSpec.score_rev`（计分口径版本，缺省 1）写进 bench 结果 `env.score_rev`；改计分口径的 PR 要把它 +1，manager 自动升基线见与基线不同就发卡给用户、不自动升。decide／decide-gate／decide-groups 写 3（#2449 主分口径、#2461 skip_human 判据，CV0 定 v0.10.15 这三条按新口径重新 promote）。
