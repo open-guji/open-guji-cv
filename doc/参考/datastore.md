@@ -117,6 +117,8 @@ guji db import --from exp/GUJI-606-try -w <工作区> --dry-run   # 实验结论
   从本地缓存取，缺的经 `/v1/assets/sign-batch` 一次签 1000 张再下载（旧版 Worker 退回逐张签）。
   还原到 `<工作区>/output/central/<分支>/output/glyph_store/`，再走与 `guji glyph-db rebuild --no-replay --no-borrow`
   相同的 `rebuild_from_store`。工作区里 git 管着的 `output/glyph_store/` 不动。
+  `rebuild_from_store` 不装悬空范本（`exemplars.jsonl` 里有行、同 id 的实例没装进来），条数在返回值 `dangling_exemplars`；
+  这样重建的库再导出、推回时不会把中心库已删的范本行带回去（2026-12-01）。
 - 读的过程中该工作区有新写入就重读（最多 3 次），保证拿到的是同一个版本。
 - `glyph.db.central.json`（库旁）记分支、rev、拉取时间，`status` 用它算落后几条。
 - 图缓存：`GUJI_DATA_CACHE`，缺省 `~/.cache/guji-data`，按 sha 存、取回时核 sha，同一张图只下一次。
