@@ -807,9 +807,9 @@ _WENBEN_ROSTER = ("史記书仓 code/ k28 roster_segment 搬进 cv impl/wenben/r
 _ALT_COLS_1129 = ('第三步各小步加备选切法列开关 alt_columns（缺省关、关时不进参数 dump；PageCand／PageNear／PageTraits／PageFinal 加 alt_columns 空不落盘；cell_traits 把逐格量抽成内层函数 measure、主切法路径语句不变）：**合成页**对照（tests/helpers 造的 3 格一列、含备选列在而开关关的一份）{mod} 与 origin/dev 产物 JSON 逐字节相同（scripts/equiv_synth_alt_columns.py 同一批输入在 origin/dev 检出与工作区各跑 3b／3c／3d／收尾，sha256 全同）；未能在真书包上跑 `scripts/code_equiv.py check`（云端容器没有这几步的上游 char_index／字块缓存），请 CV0 评审时在有包的机器补跑一次（CV3 2026-11-29）')
 _ALT_COLS_4CD_1129 = ('4c cell_state／4d group_decision 加备选切法列开关 alt_columns（缺省关、关时不进参数 dump；PageCellState／PageGroupDecision 加 alt／alt_ran，空不落盘与 pick_cols／with_alt）：{mod} 在脉经 02 的 37 页（--pages 5,6,7,8,9,10,11,12,14,16,17,18,19,21,22,23,24,25,28,29,30,32,36,39,41,43,45,50,55,60,62,63,64,70,71,74,76，cv0.9.20 F8 包上游）上与 origin/dev 产物逐字节相同（`scripts/code_equiv.py check --step cell_state／group_decision` 两步都过；char_decide 70 个指纹模块代码没变，不用登记）（CV4 2026-11-29）')
 _ALT_ID_1201 = ("备选列读口改按 (列, alt_id) 取、缺省 a1（cv #2355 跨板块接口第二节；新增 products/alt_id.py 的 alt_by_col／alt_col，"
-                "{{c.col: c for c in …alt_columns}} 按列覆盖的写法（{mod}）换成它；列上没有 alt_id 字段的现产物一律当 a1，一列至多一份时取出的表与旧写法相同）："
+                "按列覆盖 alt_columns 的字典推导（{mod}）换成它；列上没有 alt_id 字段的现产物一律当 a1，一列至多一份时取出的表与旧写法相同）："
                 "未能在真书包上跑 `scripts/code_equiv.py check`（云端容器没有这几步的上游产物）；合成页对照——scripts/equiv_synth_alt_columns.py 同一批输入"
-                "（含备选列在而开关关的一份）在 origin/dev 8118f1a 检出与工作区各跑 3b／3c／3d／收尾，产物 JSON 的 sha256 全同；"
+                "（含备选列在而开关关的一份）在 origin/dev ec7c3b6 检出与工作区各跑 3b／3c／3d／收尾，产物 JSON 的 sha256 全同；"
                 "tests/ 下 test_alt_columns_read／test_alt_columns_4cd／test_alt_cut／test_alt_inherit／test_alt_slot_guard／test_alt_cands 全绿，"
                 "新增 test_alt_id_read 钉一列两份备选取 a1、a2 不互相覆盖。请 GM2 在有包的机器补跑 code_equiv check（CV4 2026-12-01）")
 
@@ -3662,7 +3662,7 @@ ENTRIES: tuple[Equiv, ...] = (
           old="0f5bc435418e40cf948e9fa483e755120e772f24fba745d4bc6009df554c5d15",
           evidence=_ALT_ID_1201.format(mod="steps.align_ref")),
     Equiv(module="open_guji_cv.steps.cell_shrink",
-          new="1522b77779ad23d1de5da69b4dda57b15fa45c77c290ef462138f1923282fde1",
+          new="8bc4deb2427288aee331e651f7606958dafc75c44d0b5e9fba1fdcda069fbf56",
           old="9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f",
           evidence=_ALT_ID_1201.format(mod="steps.cell_shrink")),
     # human_by_u 缺省关（CV4 2026-11-29，cv #2205）：只带 u 的人裁按字格身份账绑现格，书级开关
