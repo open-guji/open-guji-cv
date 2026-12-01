@@ -227,6 +227,10 @@ def test_stain_pages_keeps_big_seal_only_on_listed_pages(monkeypatch):
     assert run(2, stain_pages=[2]) == ["stain", "crisp"]
     assert "stain_pages" not in SealDetectParams().model_dump()
     assert SealDetectParams(stain_pages=[2]).model_dump()["stain_pages"] == [2]
+    # 模板检出的大印框（source=template，unified）不受页清单限制（CV1 12-01，史記册末 02:202／09:164／12:126）
+    found.append(Seal(kind="stain", bbox=(0, 0, 20, 20), score=0.4, source="template"))
+    assert run(48, stain_pages=[2]) == ["crisp", "stain"]
+    assert run(2, stain_pages=[2]) == ["stain", "crisp", "stain"]
 
 
 def _big_seal_page(w: int, left: int, top: int) -> np.ndarray:

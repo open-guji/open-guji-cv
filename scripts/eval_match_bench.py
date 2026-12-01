@@ -341,6 +341,11 @@ def run_matcher(rt: dict, q: dict, norm: np.ndarray, variant: str) -> dict:
         if so.verdict is not None:
             verdict, guard = so.verdict, so.guard
             char, via = (so.char, so.via) if so.verdict == "same" else (None, via)
+    os_ev = None
+    if rt.get("open_set") is not None:
+        verdict, os_guard, char, cands, os_ev = rt["open_set"].settle(verdict, char, d.cov, cands, norm, p.max_candidates,
+                                                                      absent=q.get("absent"))
+        guard = os_guard or guard
     ms = (time.perf_counter() - t0) * 1000
     cand = [(c, round(float(v), 4)) for c, v in cands[:5]]
     if verdict == "same" and char and not any(c == char for c, _ in cand):
@@ -348,7 +353,7 @@ def run_matcher(rt: dict, q: dict, norm: np.ndarray, variant: str) -> dict:
     return {"id": q["id"], "variant": variant, "gold": q["gold"], "flags": q["flags"],
             "answerable": q["answerable"], "hard": q["hard"], "sc_flag": q["sc_flag"],
             "verdict": verdict, "char": char, "guard": guard, "via": via, "cov": round(float(d.cov), 4),
-            "n_verified": m.n_verified, "ms": round(ms, 2), "cand": cand}
+            "n_verified": m.n_verified, "ms": round(ms, 2), "cand": cand, **({"open_set": os_ev} if os_ev else {})}
 
 
 class _HoldOut:
@@ -472,7 +477,8 @@ def build_runtime(db: str, kv: dict | None = None) -> tuple[dict, int]:
         confirmed = human_confirmed_counts(p.db_path, p.consensus_count)
     rt = {"params": p, "matcher": matcher, "stages": stages, "confirmed": confirmed,
           "borrowed": borrowed_ids(p.db_path) if p.borrow_fingerprint else frozenset(),
-          "near_shape_cfg": NearShapeConfig.from_any(p.near_shape)}
+          "near_shape_cfg": NearShapeConfig.from_any(p.near_shape),
+          "open_set": step._open_set(full, p) if p.open_set else None}
     return rt, len(full)
 
 
@@ -610,7 +616,7 @@ def main() -> int:
             sub = [q for q in qs if q["answerable"] and not q["sc_flag"]]
             for i, q in enumerate(sub):
                 with hold.char(q["gold"]):
-                    r = run_matcher(rt, q, q["norm"], "openset")
+                    r = run_matcher(rt, {**q, "absent": q["gold"]}, q["norm"], "openset")
                 rows.append({**r, "answerable": False, "lib_n": q["lib_n"]})
                 if (i + 1) % 500 == 0:
                     print(f"  库外模拟 {i + 1}/{len(sub)}  {time.time() - t0:.0f}s", flush=True)

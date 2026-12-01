@@ -4211,6 +4211,50 @@ ENTRIES: tuple[Equiv, ...] = (
           new="66ff30dcb75b1fe9d63f971db38410fb6a42cbc8d23e68e417ec3e71e9c34386",
           old="9211d1014bb30f3c1a1f3eeba2ba6b3bc66b1cff834ca932b19091de991218ab",
           evidence="加列类型兜底 column_geometry.col_kind_guess／col_kind_route 与 cut_gate 旗 nonbody_cut（缺省关，关着两键不进参数 dump、col_kind／col_kind_src 不落盘）：汉书 01 前 110 页（卷首、目录职名页、正文）cell_shrink→cut_gate 与 origin/dev 8e7a102 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，CV2 2026-12-01（Q12）"),
+    # 逐线候选 lattice（CV2 Q5 续，跨板块接口第二节）：影子键，缺省关，关着逐字节不变。seg/lattice.py 不进 code_deps（靠 lattice_rev）。
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='1794f0ea17303cd59defa8b65d6dc935420a02f8f69c28a9615718fe73a8709d',
+          old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
+          evidence='加 row_segment 逐线候选开关 lattice（ColumnCells 上的影子键，缺省关，关着参数不进 dump、键不落盘）：row_segment 在史記 42 册 cut-lattice 26 页'
+                   '（--pages 2,3,14,27,34,38,43,46,54,64,66,69,70,81,82,94,96,98,99,102,106,114,116,117,120,135；bench 冻结的第一步产物，书仓真实配置含 boundary_net）'
+                   '与脉经 1 册 25 页（--pages 9,11,13,14,16,18,28,29,30,31,32,37,38,39,40,44,45,47,51,52,55,57,58,64,65；含雙行小注、col_slots 表）上'
+                   '与 0dde3df 产物逐字节相同（CV2 2026-12-01；0dde3df→dev 4efee2b 之间 row_segment 及其依赖未变）'),
+    # 未知 guard 值失败就关（cv #2377，CV4）：已知 guard 值产物逐字节不变。GM2 2026-12-01 代跑 code_equiv check。
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='c399bd916b7e337bf9699eaf9e23e985525ce5557267440e14d2c355907a5d24',
+          old='f5f960bb7ef7fb1e5e43ca3a19e61a27d554e2a2d70c55f17b24da67bebb42a2',
+          evidence='char_decide 在 史記 42 11 页（1,2,10,30,50,84,97,110,121,140,145；包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）；cell_state 在 史記 42 11 页（1,2,10,30,50,84,97,110,121,140,145；包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）、北行日錄 1 9 页（1,4,9,15,22,30,38,46,53,56 中跑成的 9 页，另 1 页两臂同失败；包 cv0.10.8.dev69pg67da24f0d254-c2-g-3b5673-outer-scale-on）；group_decision 在 史記 42 11 页（1,2,10,30,50,84,97,110,121,140,145；包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）、北行日錄 1 9 页（1,4,9,15,22,30,38,46,53,56 中跑成的 9 页，另 1 页两臂同失败；包 cv0.10.8.dev69pg67da24f0d254-c2-g-3b5673-outer-scale-on） 上与 0dde3dfa 产物逐字节相同（scripts/code_equiv.py check，PR 头 eb6ae15a，2026-12-01 GM2）；char_decide 第二本书殿本 99、北行 1、全唐文 100 撞语料漂移护栏两臂都拒跑，未绕'),
+    Equiv(module='open_guji_cv.steps.seed_admit_common',
+          new='027ba8ca4a92b699b56793eb52acb46b796596553cf2be65c26d2ff9df7ca790',
+          old='424d120d494595641583cea498b84afdb1fe37365365f3e8010f7dfd0425fe96',
+          evidence='char_decide 在 史記 42 11 页（1,2,10,30,50,84,97,110,121,140,145；包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）；cell_state 在 史記 42 11 页（1,2,10,30,50,84,97,110,121,140,145；包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）、北行日錄 1 9 页（1,4,9,15,22,30,38,46,53,56 中跑成的 9 页，另 1 页两臂同失败；包 cv0.10.8.dev69pg67da24f0d254-c2-g-3b5673-outer-scale-on）；group_decision 在 史記 42 11 页（1,2,10,30,50,84,97,110,121,140,145；包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）、北行日錄 1 9 页（1,4,9,15,22,30,38,46,53,56 中跑成的 9 页，另 1 页两臂同失败；包 cv0.10.8.dev69pg67da24f0d254-c2-g-3b5673-outer-scale-on） 上与 0dde3dfa 产物逐字节相同（scripts/code_equiv.py check，PR 头 eb6ae15a，2026-12-01 GM2）；char_decide 第二本书殿本 99、北行 1、全唐文 100 撞语料漂移护栏两臂都拒跑，未绕'),
+    Equiv(module='open_guji_cv.steps.seed_admit_lanes',
+          new='28eab24102c9f7afd7b79f52ef953c879f88b5a478a69ef04abbfda75b0607b7',
+          old='c4155594b482b71effbe11be72330af627c1643bc1fff26dffe93817ec7ecb7c',
+          evidence='char_decide 在 史記 42 11 页（1,2,10,30,50,84,97,110,121,140,145；包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130） 上与 0dde3dfa 产物逐字节相同（scripts/code_equiv.py check，PR 头 eb6ae15a，2026-12-01 GM2）；char_decide 第二本书殿本 99、北行 1、全唐文 100 撞语料漂移护栏两臂都拒跑，未绕'),
+    Equiv(module='open_guji_cv.steps.seed_admit_shapes',
+          new='686cb59117eb1b6d478f6f47a2df4b11ec3c8f632b3b4de5e9f1c20d7d1a9b69',
+          old='ebca6a128b8eaebcad13421171fd80bf701f815a642a4e5e315183766e407d77',
+          evidence='char_decide 在 史記 42 11 页（1,2,10,30,50,84,97,110,121,140,145；包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）；group_decision 在 史記 42 11 页（1,2,10,30,50,84,97,110,121,140,145；包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）、北行日錄 1 9 页（1,4,9,15,22,30,38,46,53,56 中跑成的 9 页，另 1 页两臂同失败；包 cv0.10.8.dev69pg67da24f0d254-c2-g-3b5673-outer-scale-on） 上与 0dde3dfa 产物逐字节相同（scripts/code_equiv.py check，PR 头 eb6ae15a，2026-12-01 GM2）；char_decide 第二本书殿本 99、北行 1、全唐文 100 撞语料漂移护栏两臂都拒跑，未绕'),
+    Equiv(module='open_guji_cv.steps.char_decide_reasons',
+          new='9a2d2379ac815ddee6f30768947b05a82bc21168c7b6bd18c383f67223f352d1',
+          old='416ee4aef7a42fa2ff8a798d7c268c842fa9b118110ad60a0680bb65fe98eb32',
+          evidence='char_decide 在 史記 42 11 页（1,2,10,30,50,84,97,110,121,140,145；包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130） 上与 0dde3dfa 产物逐字节相同（scripts/code_equiv.py check，PR 头 eb6ae15a，2026-12-01 GM2）；char_decide 第二本书殿本 99、北行 1、全唐文 100 撞语料漂移护栏两臂都拒跑，未绕'),
+    Equiv(module='open_guji_cv.steps.glyph_near',
+          new='a9c2895942ed0b4087e467b3c67329a456a0d6b58dfe74ef0130ad75188a4587',
+          old='0535f4d658fddff0e8898c65a27d1de5503d0a7e6a6bf41ed4e11ce55918f553',
+          evidence='glyph_near 在 史記 42 11 页（1,2,10,30,50,84,97,110,121,140,145；包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）、北行日錄 1 9 页（1,4,9,15,22,30,38,46,53,56 中跑成的 9 页，另 1 页两臂同失败；包 cv0.10.8.dev69pg67da24f0d254-c2-g-3b5673-outer-scale-on） 上与 0dde3dfa 产物逐字节相同（scripts/code_equiv.py check，PR 头 eb6ae15a，2026-12-01 GM2）'),
+    # 修报错不改产物（CV2 Q12）：_manual_fit_crop 的 foreign 只在框有面积时赋值，退化框（宽或高为 0）走到出口读它就 UnboundLocalError、整页 cell_shrink 失败。
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="b102ebed2cd5d73fb4250d33703a0cb6e3f9c8a9c4ff46df7d037c3f4a31a7ba",
+          old="9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f",
+          evidence="_manual_fit_crop 把 foreign = None 提到分支外（原来只在框有面积的分支里赋值，退化框报 UnboundLocalError）：原来跑得过的页产物不变，cell_shrink 在汉书 01 99 页（--pages 1-50,62-110，含整列人钉列）上与 origin/dev 产物逐字节相同；原来报错的页（开 crop_fix 后的汉书 01:61、26:10）现在出产物；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，CV2 2026-12-01（Q12）"),
+    Equiv(module='open_guji_cv.steps.glyph_match',
+          new='8fef6afcc27863fc6e5ae9bd79535a9c47b44c475572de4cde07dc9dc312928f',
+          old='1cdcee53a5bafa2bce9ede0be36eed3d5536e6ee87fb081be02809d8f3ab42f2',
+          evidence='glyph_match.open_set 库外反证（缺省 None，不进参数 dump；run_page 多一处 open_set 为 None 即跳过的分支，MatchRec.open_set 为 None 不落盘）：'
+                   '史記 20 八页（6,16,26,36,46,56,66,76；包 cv0.7.112-c11-g30-m2-k27-g30-a2）glyph_match 与 origin/dev 9e413c2c（含 #2376）产物逐字节相同；'
+                   'scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q2）'),
     # 读库切片指纹 V1a：3c／4b／收尾 fuse 三个缺省关的步，参数类多一个自动填的库切片摘要，基线相同不进指纹。
     Equiv(module="open_guji_cv.steps.glyph_candidate",
           new="f834190b8af34198218e9231fcad5fa67c78c7b31e99f5f5be33cfedf6d1c3ce",
