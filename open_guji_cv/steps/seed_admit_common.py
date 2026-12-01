@@ -491,7 +491,7 @@ def _page_patch(src, page: int, col: int, slot, sub):
         scope = _ALT_SCOPE.get()
         if scope is not None and scope[0] == src:
             from ..products.alt_view import alt_patch_key
-            key = alt_patch_key(key, scope[1].alt_cols(page))
+            key = alt_patch_key(key, scope[1].alt_cols(page), scope[1].alt_id(page))
         elif scope is None:                 # 离线审计脚本：读产物仓里的 align_ref
             from ..products.alt_view import resolve_patch_key
             key = resolve_patch_key(src, key)

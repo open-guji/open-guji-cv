@@ -456,17 +456,37 @@ class SeedAdmitStep(Step):
             cand = list(getattr(ctx.product("align_ref", page), "alt_cand", None) or ())
         except Exception:                      # noqa: BLE001 —— 没有 align_ref 就没有候选
             cand = []
-        if cand and ctx.params_for(self).alt_slot_guard:
-            # alt_slot_guard：备选列格号与主切法同一物理位置错位的列不挑（整列 id 会错一格）
+        pk = ctx.params_for(self).alt_pick_k
+        more_cand: dict[str, list[int]] = {}        # a2 起每份的候选列（`alt_pick_k` 开着才读，`align_ref.alt_more`）
+        if pk > 0:
+            try:
+                for aid, mo in (getattr(ctx.product("align_ref", page), "alt_more", None) or {}).items():
+                    if aid[1:].isdigit() and 2 <= int(aid[1:]) <= pk and mo.cand:
+                        more_cand[aid] = list(mo.cand)
+            except Exception:                  # noqa: BLE001
+                more_cand = {}
+        if (cand or more_cand) and ctx.params_for(self).alt_slot_guard:
+            # alt_slot_guard：备选列格号与主切法同一物理位置错位的列不挑（整列 id 会错一格）。一列多份备选按 (列, alt_id) 分开认
             from .seed_admit_altcut import shifted_alt_cols
             try:
-                bad = shifted_alt_cols(ctx.product("cells", page), set(cand))
+                pcells = ctx.product("cells", page)
             except Exception:                  # noqa: BLE001
-                bad = set()
-            if bad:
-                ctx.log(f"seed_admit p{page}: alt_slot_guard 备选格号错位的列不挑 {sorted(bad)}")
-                cand = [c for c in cand if c not in bad]
-        if not cand:
+                pcells = None
+            for aid in ["a1", *more_cand]:
+                cur = cand if aid == "a1" else more_cand[aid]
+                try:
+                    bad = shifted_alt_cols(pcells, set(cur), alt_id=aid) if cur else set()
+                except Exception:              # noqa: BLE001
+                    bad = set()
+                if bad:
+                    ctx.log(f"seed_admit p{page}: alt_slot_guard 备选格号错位的列不挑 {sorted(bad)}" + ("" if aid == "a1" else f"（{aid}）"))
+                    cur = [c for c in cur if c not in bad]
+                if aid == "a1":
+                    cand = cur
+                else:
+                    more_cand[aid] = cur
+            more_cand = {a: c for a, c in more_cand.items() if c}
+        if not cand and not more_cand:
             av = AltView(ctx)
             token = _ALT_SCOPE.set((ctx.book.id, av))
             try:
@@ -479,12 +499,12 @@ class SeedAdmitStep(Step):
         _pp = ctx.params_for(self)
         inh = _pp.alt_inherit_iou if _pp.alt_inherit_rare else None
 
-        def _run_cols(cols, no_p_ref: bool, inherit=None):
+        def _run_cols(cols, no_p_ref: bool, inherit=None, alt_id=None):
             av = AltView(ctx, inherit_rare=inherit)
             token = _ALT_SCOPE.set((ctx.book.id, av))
             tok_p = _NO_P_REF.set(no_p_ref)
             try:
-                with alt_override(ctx.book.id, page, cols):
+                with alt_override(ctx.book.id, page, cols, alt_id):
                     return self._run_page(av if cols else ctx, page)[ADMIT_STEP_ACTIVE]
             finally:
                 _NO_P_REF.reset(tok_p)
@@ -521,12 +541,43 @@ class SeedAdmitStep(Step):
             extra = [c for c in chosen_i if c not in chosen]
             if extra and not same_ids:
                 extra = []                     # 算不出框重合就不加（护栏要有同号格框才成立）
-        if chosen or extra:
-            ctx.log(f"seed_admit p{page}: alt_cut 候选 {cand} → 换 {chosen}" + (f"，继承 5-b 加换 {extra}" if extra else ""))
-        res = _merge_admit(main, alt, chosen)
+        # 一列多份备选（`alt_pick_k`）：a2 起每份各跑一遍（选列用的不跑 p_ref 那遍与结果那遍），过 `_pick_alt_cols` 同一套门槛，
+        # 每列在 a1 与过门槛的各份里取待审最少者。`alt_pick_swap` 关＝影子：只记 `alt_shadow`，换列仍按 a1（与只有一份备选逐字节相同）。
+        final_map: dict[int, str] = {c: "a1" for c in chosen}
+        shadow: dict[int, str] = {}
+        alts_by_id = {"a1": alt}
+        if more_cand:
+            ref_main = ctx.product("align_ref", page)
+            cm = _opt_product(ctx, "char_index", page)
+            options: dict[int, list] = {c: [("a1", sel_alt, ref_alt)] for c in chosen}
+            for aid, cand_x in sorted(more_cand.items()):
+                alt_x = _run_cols(frozenset(cand_x), False, alt_id=aid)
+                sel_x = _run_cols(frozenset(cand_x), True, alt_id=aid) if p_ref else alt_x
+                with alt_override(ctx.book.id, page, frozenset(cand_x), aid):
+                    ref_x = AltView(ctx).product("align_ref", page)
+                    chars_x = AltView(ctx).product("char_index", page)
+                got = _pick_alt_cols(cand_x, sel_main, sel_x, ref_main, ref_x, cm, chars_x, **pick_kw)
+                alts_by_id[aid] = alt_x
+                for c in got:
+                    options.setdefault(c, []).append((aid, sel_x, ref_x))
+            from .seed_admit_altcut import best_alt_per_col
+            best = best_alt_per_col(options, main, ref_main)
+            if _pp.alt_pick_swap:
+                final_map = best
+            else:
+                shadow = {c: a for c, a in best.items() if final_map.get(c) != a}
+        if chosen or extra or final_map:
+            ctx.log(f"seed_admit p{page}: alt_cut 候选 {cand} → 换 {chosen}" + (f"，继承 5-b 加换 {extra}" if extra else "")
+                    + (f"；多份备选{'挑中' if _pp.alt_pick_swap else '影子'} { {c: a for c, a in sorted(best.items())} }" if more_cand else ""))
+        if _pp.alt_pick_swap and more_cand:
+            res = _merge_admit(main, alts_by_id, final_map)
+        else:
+            res = _merge_admit(main, alt, chosen)
         if extra:
             res = _merge_admit(res, alt_i, extra)
             res.alt_cols = sorted(set(chosen) | set(extra))
+        if shadow:
+            res.alt_shadow = shadow
         return {ADMIT_STEP_ACTIVE: res}
 
     def _run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:

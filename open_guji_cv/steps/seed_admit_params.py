@@ -238,6 +238,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.alt_backed_gain, ("alt_backed_gain",)),
     (lambda p: not p.alt_slot_guard, ("alt_slot_guard",)),
     (lambda p: not p.alt_inherit_rare, ("alt_inherit_rare", "alt_inherit_iou")),
+    (lambda p: not p.alt_pick_k, ("alt_pick_k", "alt_pick_swap")),
     (lambda p: not p.blank_ink_nonchar,
      ("blank_ink_nonchar", "blank_ink_max_cov", "blank_ink_col_min_agree", "blank_ink_col_min_frac")),
     (lambda p: not p.fold_groups,
@@ -927,6 +928,14 @@ class SeedAdmitParams(BaseModel):
     备选列的格框与主切法同号格一维 IoU ≥ `alt_inherit_iou` 时，这一格继承主切法的 5-b 记录（rare_ref、symbol_review 等读口照读），
     框对不上的格仍没有。配 `context_decide.alt_inherit_rare` 一起开。起因：备选切对了的列里靠 5-b 才放行的生僻字（厭聶葉）
     在备选那遍全变待审，整列比较选不上（`products/alt_inherit.py`）。"""
+    alt_pick_k: int = 0
+    """一列多份备选（row_segment `alt_k`）的挑路（书级，缺省 0 关、关时不进参数 dump；CV4 2026-12-01，跨板块接口第二节）：
+    ≥1 时备选那遍对 `a1…a<k>` 每份各跑一遍（用 `align_ref.alt_more` 的 a2 起草稿），逐列各份都过 `_pick_alt_cols` 的同一套门槛
+    （待审少、与坐标字不冲突、墨高一致……护栏 `alt_slot_guard`、`ALT_REQUIRE_BACKED` 原样），过门槛的份里取待审最少者
+    （同数取字形背书多者，再同取序号小者）。0＝只认 a1，与只有一份备选时逐字节相同。`PageAdmit.alt_cols` 因此可记 `{列: alt_id}`。"""
+    alt_pick_swap: bool = False
+    """`alt_pick_k` 的影子开关：False（缺省）＝只记不换，换列结果仍按 a1 算（只多记 `PageAdmit.alt_shadow`＝挑路会选的 `{列: alt_id}`，
+    供翻转清单）；True＝真换。只在 `alt_pick_k` 开时有意义。"""
     alt_inherit_iou: float = 0.85
     """`alt_inherit_rare` 的框重合门槛（只在 `alt_inherit_rare` 开时进参数 dump）。"""
     alt_note_region: bool = False
