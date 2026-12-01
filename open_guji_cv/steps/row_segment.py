@@ -1149,6 +1149,28 @@ def _blank_grid(RB, gc, n_slots: int, width: int):
                                 cells=cells, content_x=cx)
 
 
+#: `RowSegmentParams` 序列化去键表（缺省关的开关不进 dump，没开的书 `params_hash` 与加这些字段之前（v0.4.5）逐位相同，
+#: 冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）；开着时照常进指纹）。
+#: 值为假就去键，值是连带一起去掉的键（指纹、版本号一类只在开关开着时才有的）。
+_DROP_IF_OFF: dict[str, tuple[str, ...]] = {
+    "roster_seal_despeckle": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "header_ref_flag": (),
+    "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
+    "layout_title_fit": (), "jiazhu_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
+    "jiazhu_half_a": (), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
+    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (),
+    "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
+    "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "grid_end_fit": (), "snap_cut": (),
+    "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (), "straight_seam_ink": (),
+    "cut_glyph_line": (), "adopt_rel": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
+    "page_map_expect": (), "grid_end_regrow": (),
+}
+#: 缺省开的开关：开着不进 dump。
+_DROP_IF_ON = ("layout_raise_box", "layout_tail_empty")
+#: 等于缺省值就去键。
+_DROP_IF_DEFAULT: dict[str, object] = {"row_pitch": "uniform", "frame_edge_near": 0.2, "cut_judge_scale": 1.0,
+                                       "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75, "body_slots_tol": 0.55}
+
+
 class RowSegmentParams(BaseModel):
     n_body_slots: int | None = None      # None = Book.chars_per_line
     n_raised: int = 0                    # 抬头多出的格数；版式先验，raised 不自动推
@@ -1584,131 +1606,54 @@ class RowSegmentParams(BaseModel):
         冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）。开着时照常进指纹。"""
         d = handler(self)
         hashing = bool((info.context or {}).get("hash"))
-        if isinstance(d, dict):
-            if self.straddle_merge is None:
-                d.pop("straddle_merge", None)
-            if not (self.roster_ref_corpus and self.roster_ref_pins):
-                for k in ("roster_ref_corpus", "roster_ref_pins", "roster_ref_fingerprint"):
-                    d.pop(k, None)
-            if not self.roster_seal_despeckle:
-                d.pop("roster_seal_despeckle", None)
-            if not self.roster_seal_trim_extra:
-                d.pop("roster_seal_trim_extra", None)
-            if not self.roster_top_dash:
-                d.pop("roster_top_dash", None)
-            if not self.header_ref_flag:
-                d.pop("header_ref_flag", None)
-            if not self.roster_title_anchor:
-                d.pop("roster_title_anchor", None)
-            if not self.layout_prior:
-                d.pop("layout_prior", None)
-                d.pop("layout_fingerprint", None)
-            if not self.layout_slots_grow:
-                d.pop("layout_slots_grow", None)
-            if not self.layout_gap_cols_empty:
-                d.pop("layout_gap_cols_empty", None)
-            if self.layout_raise_box:
-                d.pop("layout_raise_box", None)
-            if not self.layout_title_fit:
-                d.pop("layout_title_fit", None)
-            if self.layout_tail_empty:
-                d.pop("layout_tail_empty", None)
-            if not self.jiazhu_rows:
-                d.pop("jiazhu_rows", None)
-            if not self.roster_cols:
-                d.pop("roster_cols", None)
-            if not self.roster_grid_slots:
-                d.pop("roster_grid_slots", None)
-            if not self.jiazhu_single_head:
-                d.pop("jiazhu_single_head", None)
-            if not self.jiazhu_half_a:
-                d.pop("jiazhu_half_a", None)
-            if not self.alt_nojz:
-                d.pop("alt_nojz", None)
-            if not self.alt_cuts:
-                d.pop("alt_cuts", None)
-                d.pop("alt_cuts_fingerprint", None)
-            if not self.col_slots:
-                d.pop("col_slots", None)
-                d.pop("col_slots_fingerprint", None)
-                d.pop("col_slots_version", None)
-            if not self.alt_cells_first:
-                d.pop("alt_cells_first", None)
-            if not self.alt_k:
-                for k_ in ("alt_k", "alt_origins", "alt_trigger", "alt_judge"):
+        if not isinstance(d, dict):
+            return d
+        if self.straddle_merge is None:
+            d.pop("straddle_merge", None)
+        if not (self.roster_ref_corpus and self.roster_ref_pins):
+            for k in ("roster_ref_corpus", "roster_ref_pins", "roster_ref_fingerprint"):
+                d.pop(k, None)
+        for k, extra in _DROP_IF_OFF.items():
+            if not getattr(self, k):
+                d.pop(k, None)
+                for k_ in extra:
                     d.pop(k_, None)
-            if not self.lattice:
-                for k_ in ("lattice", "lattice_win", "lattice_per_win", "lattice_max_mult", "lattice_keep", "lattice_judge",
-                           "lattice_n_alt"):
-                    d.pop(k_, None)
-            else:
-                d["lattice_rev"] = _lattice.LATTICE_REV      # 候选出法一改，只让开了的书判过期
-            if not self.alt_cut:
-                d.pop("alt_cut", None)
-            else:
-                # 开了的书改备选出法要重切：修订号进 dump，只让开了的书判过期（关着的书 dump 不变，代码改动登 code_equiv）。
-                # 2：有字格全同（只差空格框、格号）不出备选（`_alt_same_ink_cells`，史記 r43 09:194:5）
-                d["alt_cut_rev"] = ALT_CUT_REV
-            if self.row_pitch == "uniform":
-                d.pop("row_pitch", None)
-            if not self.layout_off_tol:
-                d.pop("layout_off_tol", None)
-            if self.frame_edge_near == 0.2:
-                d.pop("frame_edge_near", None)
-            if not self.layout_off_always:
-                d.pop("layout_off_always", None)
-            if not self.boundary_net:
-                d.pop("boundary_net", None)
-                d.pop("boundary_net_p", None)
-            if not self.boundary_net_swap:
-                d.pop("boundary_net_swap", None)
-            if not self.boundary_net_mixed:
-                d.pop("boundary_net_mixed", None)
-            if not self.grid_end_fit:
-                d.pop("grid_end_fit", None)
-            if not self.snap_cut:
-                d.pop("snap_cut", None)
-            if not self.cut_gap_guard:
-                d.pop("cut_gap_guard", None)
-            if not self.cut_free_seam:
-                d.pop("cut_free_seam", None)
-            if self.cut_judge_scale == 1.0:
-                d.pop("cut_judge_scale", None)
-            for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel", "cut_blob_settle"):
-                if not getattr(self, k_):
-                    d.pop(k_, None)
-            if self.jiazhu_cc_min == 500:
-                d.pop("jiazhu_cc_min", None)
-            if self.jiazhu_span_t == 0.75:
-                d.pop("jiazhu_span_t", None)
-            if not self.jiazhu_edge_trim:
-                d.pop("jiazhu_edge_trim", None)
-            if not self.jiazhu_pair_check and hashing:
-                d.pop("jiazhu_pair_check", None)
-            if "blank_column_grid" not in self.model_fields_set or not self.blank_column_grid:
-                # 缺省开（11-30 CV0）只在弹性 DP 无解的空栏列起作用：没写这个键的书、书层写 false 的书，指纹都与缺省关时相同，
-                # 不判过期；书层显式写 true 的书（真有空栏列要重切的，如朱楓林集 1 册 p113）进指纹、照常过期。
-                # 写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
-                if self.blank_column_grid or (info.context or {}).get("hash"):
-                    d.pop("blank_column_grid", None)
-            if self.cut_repair or hashing:
-                d.pop("cut_repair", None)      # 展开后的各项照常进 dump，开关本身不进（同值的老写法指纹一致）；写 false 的普通 dump 留着，重建时不落回缺省开
-            if self.body_slots_tol == 0.55:
-                d.pop("body_slots_tol", None)
-            if self.page_map == "off":
-                d.pop("page_map", None)
-                d.pop("page_map_fingerprint", None)
-            if self.page_map != "pins" and self.page_map_ref != "column_text":
-                d.pop("page_map_pins", None)
-            if self.page_map_ref == "column_slots":
-                d.pop("page_map_ref", None)
-                d.pop("page_map_ref_file", None)
-            if not self.page_map_overrides:
-                d.pop("page_map_overrides", None)
-            if not self.page_map_expect:
-                d.pop("page_map_expect", None)
-            if not self.grid_end_regrow:
-                d.pop("grid_end_regrow", None)
+        for k in _DROP_IF_ON:
+            if getattr(self, k):
+                d.pop(k, None)
+        for k, v in _DROP_IF_DEFAULT.items():
+            if getattr(self, k) == v:
+                d.pop(k, None)
+        if not self.lattice:
+            for k_ in ("lattice", "lattice_win", "lattice_per_win", "lattice_max_mult", "lattice_keep", "lattice_judge",
+                       "lattice_n_alt"):
+                d.pop(k_, None)
+        else:
+            d["lattice_rev"] = _lattice.LATTICE_REV      # 候选出法一改，只让开了的书判过期
+        if not self.alt_cut:
+            d.pop("alt_cut", None)
+        else:
+            # 开了的书改备选出法要重切：修订号进 dump，只让开了的书判过期（关着的书 dump 不变，代码改动登 code_equiv）。
+            # 2：有字格全同（只差空格框、格号）不出备选（`_alt_same_ink_cells`，史記 r43 09:194:5）
+            d["alt_cut_rev"] = ALT_CUT_REV
+        if not self.jiazhu_pair_check and hashing:
+            d.pop("jiazhu_pair_check", None)
+        if "blank_column_grid" not in self.model_fields_set or not self.blank_column_grid:
+            # 缺省开（11-30 CV0）只在弹性 DP 无解的空栏列起作用：没写这个键的书、书层写 false 的书，指纹都与缺省关时相同，
+            # 不判过期；书层显式写 true 的书（真有空栏列要重切的，如朱楓林集 1 册 p113）进指纹、照常过期。
+            # 写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
+            if self.blank_column_grid or hashing:
+                d.pop("blank_column_grid", None)
+        if self.cut_repair or hashing:
+            d.pop("cut_repair", None)      # 展开后的各项照常进 dump，开关本身不进（同值的老写法指纹一致）；写 false 的普通 dump 留着，重建时不落回缺省开
+        if self.page_map == "off":
+            d.pop("page_map", None)
+            d.pop("page_map_fingerprint", None)
+        if self.page_map != "pins" and self.page_map_ref != "column_text":
+            d.pop("page_map_pins", None)
+        if self.page_map_ref == "column_slots":
+            d.pop("page_map_ref", None)
+            d.pop("page_map_ref_file", None)
         return d
 
     @field_validator("cut_judge_scale")
