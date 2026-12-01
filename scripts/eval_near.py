@@ -37,6 +37,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -470,6 +471,7 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
                       "labeled_abstain_rate": round(st["labeled_abstain"] / st["labeled"], 4) if st["labeled"] else None,
                       "errors": errs_l, "ms_per_cell": round(1000 * dt / len(pats), 2) if pats else None,
                       "seconds": round(dt, 2), "repeat_equal": rep_eq}
+                mr.update(lib_leak(m, pats, use, vol) or {})   # 刻例库方法：泄漏口径（见 lib_leak）
                 if conf:
                     mr["calib"] = {"n": len(conf), "ece": ece(conf, okl), "brier": round(float(np.mean(briers)), 4),
                                    "version": ((getattr(m, "calib", None) or {}).get("version")),
@@ -480,6 +482,56 @@ def run_book(shard: Path, bk: str, spec: dict, data: Path, circular: set, calib_
         per_vol[vol] = vrep
     rep["per_vol"] = per_vol
     return rep, {"fit": fit_rows, "test": test_rows, "methods": methods, "groups": groups, "n_test_cells": n_test_cells}
+
+
+LIB_SELF_EPS = 1e-3
+
+
+def _vol_key(v) -> str:
+    m = re.search(r"(\d+)$", str(v))
+    return str(int(m.group(1))) if m else str(v)
+
+
+def _id_key(cell_id: str) -> str:
+    """`册:页:列:格…` → 册号按数值后的键（"vol04:1:2:3"＝"04:1:2:3"＝"4:1:2:3"）。"""
+    v, _, rest = str(cell_id).partition(":")
+    return f"{_vol_key(v)}:{rest}"
+
+
+def lib_leak(m, pats: list, cells: list, vol: str) -> dict | None:
+    """书级刻例库方法（`lib = True`：book_knn、near_knn）在这一册上的泄漏口径；不是刻例库方法 → None。
+
+    这两个方法的库是拿本书已放行格建的。库里有被评册的格，判对率就是「库里有答案」的判对率（结构性泄漏，CV0 2026-12-01 定），
+    `use_human_verdicts` 一类开关管不到。出：
+
+    - `test_in_lib`、`test_in_lib_how`：
+      - 库文件带 `source` 段（`research/char_groups/lib_source.py`，按册留出建库时写）→ `how: "ids"`，`test_in_lib`＝被评格的 id 在库里的格数，
+        `lib_cells_from_vol`＝库里来自这一册的格数（重切后 id 变了也数得到）。
+      - 不带 → `how: "exact_patch"`，只能数字块图**原样在库里**的格（降维后到最近库格的距离 ≤ LIB_SELF_EPS）；建库时的裁块与现在的
+        字块图不同就数不到，是下限，**0 不等于干净**。
+    - `guard_only`：只当护栏（组内误判照数，判对率不当精度引用）。只有库带 `source`、这一册一格都不在库里、且建库时扣了人裁放行格
+      （`source.excluded.human`）才是 False。"""
+    if not getattr(m, "lib", False):
+        return None
+    model = m.model
+    src = model.get("source") if isinstance(model, dict) else None
+    if isinstance(src, dict) and isinstance(src.get("ids"), list):
+        have = {_id_key(i) for i in src["ids"]}
+        n = sum(_id_key(c["id"]) in have for c in cells)
+        from_vol = sum(int(k) for v, k in (src.get("vols") or {}).items() if _vol_key(v) == _vol_key(vol))
+        human_out = bool((src.get("excluded") or {}).get("human"))
+        return {"test_in_lib": n, "test_in_lib_how": "ids", "lib_cells_from_vol": from_vol, "lib_excludes_human": human_out,
+                "guard_only": bool(n or from_vol or not human_out)}
+    from open_guji_cv.groups.rr_shape import features
+    n = 0
+    for g in pats:
+        f = features(g)[0]
+        if f is None:
+            continue
+        z = (np.asarray(f, np.float32) - model["pca_mean"]) @ model["pca"].T
+        d2 = ((model["bank"] - z) ** 2).sum(1)
+        n += bool(np.isfinite(d2).all() and float(np.sqrt(d2.min())) <= LIB_SELF_EPS)
+    return {"test_in_lib": n, "test_in_lib_how": "exact_patch", "guard_only": True}
 
 
 def agreement(rows_by: dict) -> dict:
@@ -801,7 +853,8 @@ def headline(rep: dict) -> list[dict]:
                                 "right": mr["right"], "wrong": mr["wrong"], "acc": mr["acc"],
                                 "abstain_rate": mr["abstain_rate"], "ms_per_cell": mr["ms_per_cell"],
                                 "coverage": (g.get("coverage") or {}).get("silver"),
-                                "ece": cal.get("ece"), "ece_n": cal.get("n"), "calib_version": cal.get("version")})
+                                "ece": cal.get("ece"), "ece_n": cal.get("n"), "calib_version": cal.get("version"),
+                                **{k: mr[k] for k in ("guard_only", "test_in_lib", "test_in_lib_how", "lib_cells_from_vol") if k in mr}})
     return out
 
 
@@ -821,7 +874,9 @@ def summary(rep: dict) -> None:
                     cal = mr.get("calib")
                     print(f"      {name}: 判 {mr['scored']} 弃 {mr['abstain_rate']} 有标 {mr['labeled']} 准 {mr['acc']}"
                           f"（错 {mr['wrong']}） {mr['ms_per_cell']}ms/格 重打一致 {mr['repeat_equal']}"
-                          + (f" ECE {cal['ece']}（n {cal['n']}，{cal['version']}）" if cal else ""))
+                          + (f" ECE {cal['ece']}（n {cal['n']}，{cal['version']}）" if cal else "")
+                          + (f" 【{'只当护栏' if mr['guard_only'] else '库已按册留出'}：test_in_lib {mr['test_in_lib']}（{mr['test_in_lib_how']}）】"
+                             if "guard_only" in mr else ""))
     for bk, c in (rep.get("temp_calib") or {}).get("books", {}).items():
         for k, v in c.items():
             print(f"  calib {bk} {k}: {v.get('status')} n={v.get('n_fit', v.get('n'))} holdout={v.get('holdout')}")

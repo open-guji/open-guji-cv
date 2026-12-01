@@ -4348,6 +4348,14 @@ ENTRIES: tuple[Equiv, ...] = (
           old='de718735a257853f416228480a6cc7174d2d1f6b39a977ea6d48233a6a3f5fad',
           evidence='column_geometry 在史記 42 8 页（--pages 3,14,34,59,69,82,96,99）上与 origin/dev 产物逐字节相同；'
                    'period_hold 缺省空时不读、不进参数 dump（tests/test_column_geometry_period_hold.py）'),
+    # align_ref 补关系层指纹（hanzi 分块设计 7.7，CV0 12-01）：参数类多一个自动填字段，与基线相同不进 dump。
+    Equiv(module="open_guji_cv.steps.align_ref",
+          new="a72f65b5a350195edf0783c97efdfa0b2aec3fb93e35be86bf5de4b4cf0f563e",
+          old="466c66bcf5eba50e4e141878c2cb40c1281743af7661aa98e2e01088871dcc57",
+          evidence="align_ref 补关系层指纹 variant_graph_fingerprint（lib_gate 读 config/variants/variants.json）：只给 AlignRefParams 加一个自动填字段"
+                   "（lib_gate 开着才填；等于模块常量 VARIANT_GRAPH_BASELINE＝补登当时 variants.json 的现算值就不进参数 dump），run_page 与一切运行路径未改"
+                   "（diff 只有一个常量、参数字段、model_post_init 四行、序列化丢键两行）；variants.json 仍是补登版时各书 params_hash 与改前逐位相同"
+                   "（tests/test_align_ref_variant_graph_fp.py 守着）。按构造成立，未另跑产物比对；2026-12-01（CV0）"),
     # 读库切片指纹 V1a：3c／4b／收尾 fuse 三个缺省关的步，参数类多一个自动填的库切片摘要，基线相同不进指纹。
     Equiv(module="open_guji_cv.steps.glyph_candidate",
           new="f834190b8af34198218e9231fcad5fa67c78c7b31e99f5f5be33cfedf6d1c3ce",
@@ -4426,6 +4434,15 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence='按构造：diff 只在写口 RulingStore.put 加可选参数 human_by（缺省 None）；不给时 payload 不多键、事件仍 actor="model"，'
                    '与改前逐字节同；管线各步（seed_admit 经 groups.ctx_llm／RulingCache）都不传这个参数，读口（_load／get／by_u／lookup）一行没动。'
                    '单测 tests/test_ruling_human_by.py::test_default_is_model_and_payload_unchanged；CV3 2026-12-01（CV0／GM2 定口径）'),
+    # CV3 12-01（Q4 P5）：group_disc 借库档 borrow（缺省关）
+    Equiv(module='open_guji_cv.groups.near_methods',
+          new='117ac97c7adf48fc117eda16606dec0847848975d7e08f9b0f8ef70d9ab3d19b',
+          old='c367491cbcb1b916710da6d5bffc5205a0a4997bf6bf6a308426280099665d0c',
+          evidence='按构造：group_disc 借库档（书配置方法写法多一个可选键 borrow，缺省关；CV0／CV4 2026-12-01 同意）。parse_spec 不写或写 false 时把这个键去掉，kw、缓存键、spec_fingerprint 与改前相同；GroupDisc 没开时不读分类器文件的 borrowed 段，judge 的 sims／evidence 逐键同前；别的方法一行没动。没有任何书配置写 borrow。单测 tests/test_group_disc_borrowed.py::test_off_by_default_ignores_borrowed_section；CV3 2026-12-01'),
+    Equiv(module='open_guji_cv.groups.near_methods.group_disc',
+          new='93f35d11fd65c84528a24a62ba83ab81e7ebf54533a1039196890b754bdb4f2c',
+          old='b72696ea00fd1f5cc77c4fe71cbb27e73b1f058fb184b1dab3e5fe4aff237b38',
+          evidence='按构造：group_disc 借库档（书配置方法写法多一个可选键 borrow，缺省关；CV0／CV4 2026-12-01 同意）。parse_spec 不写或写 false 时把这个键去掉，kw、缓存键、spec_fingerprint 与改前相同；GroupDisc 没开时不读分类器文件的 borrowed 段，judge 的 sims／evidence 逐键同前；别的方法一行没动。没有任何书配置写 borrow。单测 tests/test_group_disc_borrowed.py::test_off_by_default_ignores_borrowed_section；CV3 2026-12-01'),
 )
 
 

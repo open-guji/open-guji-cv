@@ -23,10 +23,32 @@ open-guji-dataset `glyph-near/bench3b/`：
 `books.<书>.per_vol.<册>.groups.<组>`：`triggered`／`by_trigger`、`coverage.{silver,gold}`（标签字在组内的格被这组触发的比例）、
 `methods.<方法>`：`scored`、`abstain_rate`、`labeled`、`acc`（判出字的格）、`labeled_abstain_rate`、`errors`（前 20）、`ms_per_cell`、
 `repeat_equal`（同批格再打一遍是否逐位相同）、`calib.{ece,brier,version,temporary}`（有校准表时）。
+刻例库方法（`book_knn`、`near_knn`）另有 `guard_only: true`、`test_in_lib`，见下「刻例库方法只当护栏」。
 `per_vol.<册>.agreement`：方法两两、方法对 3a 首位、方法对标签的一致率。`models`：指纹、`model_sha`、sha256 与钉的是否一致。
 `headline`：test 册每个「方法:组」一行（manager `guji eval run @near` 取数）。`methods_sha`：各书方法指纹。
 `--calib-dir` 覆盖的校准表只记在 `models.<方法:组>.calib`，不进 `methods_sha`（指纹按数据目录里的模型文件算；表真放到模型旁时指纹才变）。
 2026-11-28 三书基线与临时表清单见数据集 `glyph-near/bench3b/README.md`。
+
+## 刻例库方法只当护栏（CV0 2026-12-01）
+
+`book_knn`（各组）、`near_knn`（`_guard`）的刻例库是拿本书已放行格建的（`research/char_groups/*_knn_train.py`；near_knn 不收 human 通道，
+book_knn 收），**建库时没有扣掉 test 册，库文件里也不记格 id 和册**，所以无法证明 test 册的格不在库里：这两类方法的判对率是结构性泄漏口径，
+`use_human_verdicts`、`vis_ruling_skip_human` 一类开关都管不到。按册留出建库（test 册不入库、库文件记来源册）之前：
+
+- 报告里这两类方法带 `guard_only: true`；`read-3b-near` 的 `组内误判` 照数它们，`判对`／`判出`／`准确率` 不算它们，`metrics.只当护栏的方法` 列出名字。
+  它们的 `acc` 不得当精度对外引用。
+- `test_in_lib`、`test_in_lib_how`（`eval_near.lib_leak`）：
+  - 库文件带 `source` 段 → `how: "ids"`：被评格的 id 在库里的格数，另报 `lib_cells_from_vol`（库里来自这一册的格数，重切后 id 变了也数得到）。
+  - 不带 → `how: "exact_patch"`：只能数字块图**原样在库里**的格（降维后到最近库格的距离 ≤ 0.001）。建库时的裁块与现在的字块图不同
+    （重切、裁法不同）就数不到，是**下限，0 不等于干净**。2026-12-01 三书现役库实跑都是 0（全唐文 046／031、殿本 vol04／vol06；
+    被评格到最近库格的距离分布与「库内格到最近另一库格」相同），即没查到「自己查自己」，但同册邻格、人裁放行格在库里的偏差仍在。
+- **按册留出建库**（`research/char_groups/near_knn_train.py train`、`book_knn_train.py` 加 `--testset <dataset>/splits/testset.yaml --book <书id>`；
+  book_knn 另加 `--exclude-human`，near_knn 的 collect 本来就不收人裁放行格）：清单里这本书 test 册、test 页的格不进库，库文件写 `source` 段
+  （`knn-lib-source/1`：`ids` 与 bank 一一对应、`vols` 各册格数、`excluded` 扣了什么、`built`；`research/char_groups/lib_source.py`）。
+  现役读口不读这一段，老库照用。**`guard_only` 只在库带 `source`、被评册一格都不在库里、且建库扣了人裁放行格时才取消**；
+  评测用的库（按册留出建的）放 dataset `glyph-near/bench3b/libs/<书>/`，与中心库里的生产库分开（口径归 Q9 线程，基线重出后登记）。
+- 宫官 `cnn_small` 不属于这一类：按册号 % 5 分 5 折，评某册用没见过该册的那一折（`fold_by: vol_mod`），test 册（01、04）没有进过给它打分的模型；
+  只有校准表是全部留出概率一起拟合的（7,447 格里 test 册 188 格），剔掉重拟后 test 册 4 格的 p 变化超过 0.01、判字不变。
 
 ## 临时校准表（`--fit-calib DIR`）
 

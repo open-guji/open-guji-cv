@@ -7,6 +7,10 @@
 
 **共用测试页集**（2026-11-30 CV0，`eval/testset.py`）：唯一权威 open-guji-dataset `testsets/<书>/pages.yaml`。金标 `bench.json`／`bench.next.json` 写 `pages_ref`（`testsets/<书>/pages.yaml@<版本>`）和 `pages_sha`，用 `python -m open_guji_cv.eval.testset stamp <金标目录> --dataset <仓根> --ref …` 生成（连 `vols` 一起写）。bench 跑前框架核对：页单 sha 不符、版本不符、金标里有页表没有的页、冻结包（`res.frozen` 的 `manifest.json`）缺页、页图 sha 不符，一律 failed（缺页不走缺样本率容忍）。没写 `pages_ref` 的旧金标照旧放行。`stamp` 只换每册的 `pages`，册里其他字段（source、pack、pack_label、page_image_sha256…）原样保留；页表里 `cut_split: none` 的页（只冻结、不计分，如汉书、朱楓林集供 cut-frame 用的难例页）写进 bench.json `frozen_only`，照样进缺页检查，但切字打分（`cut_bench.score_dir`）跳过，各 bench 用 `testset.scored(meta, 册, 页)` 判。
 
+**冻结包与书层配置**（2026-12-01 CV0，`bench.frozen_config_drift`）：`needs` 含 `config` 的 bench 若给了 `res.frozen`，框架逐册逐步比冻结包索引的 `params_hash` 与现行书层配置的指纹，不符的记 `env.frozen_config_drift`＝{册: [步…]}。上游代码缺省变了同样会不符（那正是冻结包要隔开的），所以只记不判；护栏总表见到它归「书层换钉·需重冻」，由切字线按现行书层重切重冻。
+
+**人裁泄漏**（2026-12-01 CV0）：用人裁当金标的 bench，若被评产物里的格也走了人裁来源（admit:human、vis_ruling 读到人判裁定等），请在 metrics 报 `human_leak`＝这类格数；>0 可信门判 failed。要么关人裁从上游重跑，要么打分时剔掉这些格（剔掉数另报，不计 human_leak）。
+
 **可信门**（2026-11-30 CV0，`eval/bench.py` `trust_check`，所有 bench 统一）：有结论的结果（ok／regressed）再过三条，任一不过改判 **failed**（护栏按不过算），原因写进 `reason`、明细写进 `result.json` 的 `trust`：① 主指标没出数（登记表写了 `primary_none_ok` 理由的除外，如 cut-gate、decide-gate 在金标没有坏样本时检出率无定义）；② 0 个样本且主指标没数；③ 缺样本率超过 `max_missing`（缺省 5%；取 `metrics.missing_rate`，没有就按 `missing / n`）。缺页一律不崩：切字 `cut_bench.score_dir` 遇缺 `row_segment` 产物的页，该页金标列照样进分母、记错、记 `missing`。起因：v0.10.9 护栏汉书 cut-2e-frame 246 格全缺、iou90 0.0 仍判 ok，cut-2d 缺 p0006 直接崩。各 bench 报缺样本请用 `missing`（整数，与 n 同口径）或 `missing_rate`。
 
 **按书真实配置跑**（2026-11-30 CV0 定，所有 bench）：bench 用到的 Step 参数一律取这册书生产里实际生效的那份——经 `guji-cv pipeline` 跑的自然如此；直接调内部函数或包 `scripts/eval_*.py` 的，用 `ctx.real_params(<Step>, <册>)` 取（同生产 `resolve_params`：Step 默认＜套书缺省＜册配置＜`--params`），再传给脚本，**不许在脚本里写死缺省值**。要量非生产组合（A/B）走 `--params`，结果里如实记参数。起因：v0.10.9 `read-3a-e2e` 写死 knn_k=10、per_char=0（生产 15／3），殿本 novel 误放误报变坏。
@@ -18,6 +22,7 @@
 - **人定切分的列单独分层**（CV0 2026-11-30 定）：bench 量算法、不带人裁，这条不改；但生产里有人定切分的列（中心库 `feedback/verdicts/char-segmentation/` 下 manual-cells、column-slots、touching-cuts、solo-notes、head-raise-columns 的 active 条目，按 册:页:列）在 `cut-2d`、`cut-gate` 里单独报 `metrics.by_pinned`（`cut-2d`：free／pinned 各自的列数、列全对、字数全对；`cut-gate`：人钉列数、坏列数、闸命中数），**不进主指标、检出率／误报率和翻转护栏**（逐样本带 `pinned`、`cmp_skip`）。这些列在生产里听人的，算法切得对不对不代表生产效果。要模拟生产整册效果（带人定切分跑）的对照另开一臂并标明，不和主指标混。
 - **汉书 cut-bench 金标是银标**（CV2 2026-12-01，CV0 同意）：dataset `char-segmentation/cut-bench/hanshu`（02、26 两册 230 列）＝2026-11-29 在旧主包（cv0.7.114 第一步）上的切字产物，人只按整列看过好坏（`label_origin: checked`，count 级），没逐线核。在生成它的上游上重跑接近 1（0.9957），那是自己对自己，不是准确率；换上游就掉（cv0.10.7 主包 0.930，书层关 `border_detect.vline_track` 后 0.965，基线按 0.965）。掉的列里有金标线穿字、新切法反而对的（关 vline_track 后剩 8 列中 4 列）。**以后汉书换上游或 cut-2d 掉分：先把与金标不一致的列抽出来看图、量线上压墨，分成金标错／真变坏／两可，再谈改算法**；切字稳不稳用扰动一致性（`cut-2a-perturb`）量，不用对银标的列全对量。26:10:3、26:119:4、26:95:8、26:6:1、26:151:8 五列在逐线人核，核完出金标补丁版。记录 ai-team `domain/CV/A22/汉书格网取舍-2026-12-01/`。
 - **全唐文重切**：#2287 把 `cell_shrink.ink_trim` 改成缺省开，全唐文定的是关。全唐文书层写上 `ink_trim: false` 之前，拿含 #2287 的 cv 跑全唐文的切字 bench 或重切，要带 `--params '{"cell_shrink":{"ink_trim":false}}'`（写 false，不是 null：null 是删键、回落缺省开），否则量的不是全唐文在用的配置。
+- **`cut-2d` 的 `lost_cols`**（整列跟丢列数，CV0 2026-12-01 定、CV2 定口径，护栏 max）：一列里劈字格（预测格线落在金标字中间，离字上下沿 >15%）或错切格（金标格 y 没配上预测格）占该列金标格数一半以上，或劈字 ≥10，取先到者；只数计分的自由列（人定列、缺页不数）；`metrics.lost_list` 列出列号。平均数盖不住 046:79:1 这类灾难列（开竖线跟踪后整列格线逐格切进字里，劈字 0→37，列全对只差 1 列），以后改第一步的开关（`vline_track` 等）都看它。门＝当前基线值（缺省 0，`guard_overrides` 按书改）：全唐文 4（046:87:2 名下小字卷次，053:28:5／053:128:3／058:115:1 格位表与书影不合）；其余书基线 GM2 跑后补。
 - 打分口径是常数、不是算法参数：紧框容差 `tol` 2px、`cut-2e-ink` 带渣容差 6px、列全对口径 v2、`cut-lattice` 的 split。
 - 缺页缺步：切字跑完缺 `row_segment`／`cell_shrink` 产物的页连同日志头几条失败原因记进 `env.cut_missing`；各 bench 报 `metrics.missing`（与 n 同口径：`cut-rulers` 是页，紧框类是格，`cut-2d`／`cut-gate` 是列），判 failed 归可信门。
 - iou 类最低门槛（`BenchSpec.guards`，绝对下限，只挡明显坏了；细的回退看翻转清单）：`cut-2e-frame` iou90 ≥0.6、`cut-2e-ink` iou90 ≥0.8（11-30 各书基线最低：殿本 0.72、史記 0.90）。
@@ -65,10 +70,13 @@
 | 日期 | bench | 变更 | 前 → 后 |
 |---|---|---|---|
 | 2026-11-29 | `cut-2d` | 列全对口径 v2（CV0 定，`metrics.scoring`）：格只比 y（左右重叠过半、整格／半格同类才配对，上下 IoU ≥0.75），x 偏差单报 `x_iou_mean`、不进主指标与护栏；雙行小注半宽格上下沿 ≤0.25×本列中位字高也算对；冻结金标不动；旧口径留作 `col_exact_strict`；`cut-gate` 真值仍按旧口径。四书基线重发、旧基线作废 | 有 torch 新基线（旧口径）：史記 42 0.8903（0.8774）、全唐文 053 0.891（0.891）、殿本 vol01 0.967（0.958）、脉经 1 0.8833（0.8833）、汉书 26／02 0.9957（0.9957）；旧 cut-2d 结果已 void |
+| 2026-12-01 | `read-3b-near` | 刻例库方法（`book_knn:*`、`near_knn:_guard`）只当护栏（CV0 定：库含 test 册与已放行格、不记来源，结构性泄漏）：`准确率`／`判对`／`判出` 不再算它们，`组内误判` 照数；新报 `只当护栏的方法`、`test_in_lib`（字块图原样在库里的格数，下限）。见 `doc/3-识字/3b整体benchmark.md` | 准确率含刻例库方法 → 不含 |
 | 2026-11-29 | `read-3b-near` | near_knn（`_guard` 伪组）判字口径缺省由 `vote` 改为 `settle`（CV0 定；cv #2161 引入参数、本次改缺省）。`vote`＝3a 各字近邻票份额最高的字、不弃权，但 near_knn 在 3b 只出量，产线第四步会过门槛后才判；`settle`＝照第四步拿 3a 前两字调 `near_knn_settle`，skip 字组弃权。旧口径用 `--params '{"near_knn_pick":"vote"}'`。三书基线已重发 | 全唐文 046：组内误判 308／4123、判出准确率 92.16% → 18、98.98%（near_knn:_guard 判出 3148 错 297 → 判出 985 错 7）；史記 05：0（388 判出，100%）不变；殿本 vol04：1（143 判出，99.30%）不变（两书没挂 near_knn） |
 | 2026-11-30 | `read-3a-e2e` `read-3a-advset` `read-3a-damaged` `read-3a-nearform` `read-3a-sim` `read-3c-cands` `read-3d-traits` `read-3e-vis` `read-final` | 按书的真实配置跑（CV0 定，见下「按书配置」一节）：算法参数从书层＋册层配置解析（`eval/book_cfg.py`），不再在 bench 里写死 | e2e：写死 knn_k=10、不限额、不带 sim_model、不套 stages、共识只按 cov／分差／人裁数手算 → 这本书的 glyph_match 全套参数，判决走产线 `glyph_rules.decide`＋`stages`；advset／damaged／nearform／sim：按书写死模型表（全唐文 glyph_sim_qtw，殿本史記覆盖分）→ 读书配置 `glyph_match.sim_model`（全唐文现役 qtw_v2、史記 glyph_sim_shiji）。**旧基线不可比，要重出** |
 
 ## 按书配置（CV0，2026-11-30）
+
+**用字形库的读字 bench 记库号与 sha**（CV0 2026-12-01）：`read-3a-e2e`、`read-3a-openset`、`read-3a-nearform`、`read-3a-sim`、`lib-selfcheck` 在结果 `env.glyph_lib` 记 `{pin, sha, file, src[, by_vol]}`：`pin`＝库号 N（g<N>；`null`＝没钉、用现行 `glyph.db`，或 `--arg db=` 盖的），`sha`＝库文件 sha256 前 16 位，`src`＝`res`（manager 在 `res["glyph_lib"]={pin, db[, by_vol]}` 传的，manager #1514）／`env.glyph_pin`（老 manager：按 `env.glyph_pin` 在工作区找）／`arg`／`GUJI_GLYPH_DB`。基线注记里的库号以它为准。
 
 **bench 一律按书的真实配置跑**：算法参数（门槛、k、模型、开关）读书层和册层配置，不在脚本里写死。入口 `open_guji_cv/eval/book_cfg.py`：`ctx_kv(ctx, "<step>")` 给这本书该 Step 显式写出来的参数（解析与 `guji pipeline` 同一份），bench 只填资源（字形库路径、输出目录）。登记项 `needs` 要带 `config`；结果里记 `config_src`（`book:<书>/<册>`／`step-default`／`arg:…`）。缺省取这次跑的第一册的配置，`--arg cfg_vol=<册>` 点名。A/B 的运行覆盖叠在书配置之上。
 
@@ -83,7 +91,7 @@
 | `read-3c-cands` | `extra_min_sim`、`sim_mode` | 4b 补字的量法旋钮，产线没有对应的 Step 参数；`topk`／`fam_*`／`w` 读书配置 |
 | `read-rare` `read-rare-firstseen` | `--k 10` | 旧步，量法 |
 | `read-3a-vol` `read-3d-vol` | — | 本来就走 `guji-cv pipeline`，读沙箱里冻结的书配置 |
-| `read-3a-page` | 字形库缺省删掉本册刻例（`lib=heldout`） | 测试册不能拿自己的刻例认自己；`lib=current` 即现役库。其余走 `guji-cv pipeline`，读沙箱里冻结的书配置 |
+| `read-3a-page` | 字形库缺省删掉本册刻例（`lib=heldout`；`v2:`／`v1:`／裸键、册旧名都删，借来的别书刻例不动） | 测试册不能拿自己的刻例认自己；`lib=current` 即现役库。其余走 `guji-cv pipeline`，读沙箱里冻结的书配置 |
 
 ## 第三步 L7 基线（CV3，2026-11-28）
 

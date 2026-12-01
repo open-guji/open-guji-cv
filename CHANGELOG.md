@@ -6,6 +6,51 @@
 ## [未发版]
 
 - PATCH（新开关 `border_detect.head_raise_pretrack`，**缺省开**、缺省进参数 dump（CV0 12-01 口径）、没写键的书起判过期、写 false 的指纹与没写键的不同；指纹变更：border_detect 起过期，开着 vline_track 的册抬头页可能多判出抬头，未出 v0.1 的册重跑，已出 v0.1 的册只标过期不重跑；CV1 12-01）：vline_track 的追踪竖线在上框之上外推，把抬头窗口与「墙线」判据带歪，殿本 03:98 第 7 列抬头被判没（head_raise 1→0）。开着 vline_track 时抬头探测改用追踪前的竖线（`impl/keben/border.detect_borders(head_raise_pretrack=…)`）。书级写 false＝旧行为。新测 `test_head_raise_pretrack_default_on_keeps_fingerprint`。
+- PATCH（只改脚本，不动 Step；CV3）：`scripts/build_pair_clf.py --borrow-config` 改为给来源书的数据目录根，逐册走管线同一份参数合成（`eval.book_cfg.step_kv`：组层／书层／册层）取 `glyph_match.sim_model`，不再自己读 yaml。原先只读 `book_defaults.yaml`，sim 模型写在组层的书（文渊阁本史記、汉书，wenyuange@7）会被判成没配、一律 `sim_mismatch`，借库档建不出来。各册模型不一致当对不上；钉了组而本机没有组配置副本报错；有书级代码的书另给 `--borrow-ws`。
+- PATCH（只改文档）：开关登记表 `glyph_match.open_set` 行加开启前提——先查库里有无避讳缺笔形（史記 20 整册影子 9 格误降的来由），史記不开，殿本、全唐文可开（CV0 12-01）。
+
+- PATCH（只改评测与研究脚本，不动 Step；CV3，CV0 12-01「按册留出建刻例库」立项第一批）：`research/char_groups/near_knn_train.py train`、`book_knn_train.py` 加 `--testset <dataset>/splits/testset.yaml --book <书id>`（test 册、页的格不进库；book_knn 另加 `--exclude-human`），库文件写可选的 `source` 段（格 id、各册格数、扣了什么；`research/char_groups/lib_source.py`，现役读口不读）。`scripts/eval_near.py`：库带 `source` 时 `test_in_lib` 按 id 数（`test_in_lib_how: ids`，另报 `lib_cells_from_vol`），被评册不在库里且扣了人裁才取消 `guard_only`；不带的库照旧只当护栏。现役库文件没重建，指纹不变。
+- PATCH（只加评测指标与护栏，不动任何 Step，各步指纹 0 变；CV2 12-01 Q9）`cut-2d` 加 `lost_cols`（整列跟丢列数：一列里劈字或错切格占一半以上，或劈字 ≥10）与 `lost_list`，护栏 max＝当前基线（缺省 0，全唐文 4），口径见 doc/bench登记表.md。
+- PATCH（只改评测，不动 Step；CV3，CV0 12-01 定）：`read-3b-near` 的刻例库方法（`book_knn:*`、`near_knn:_guard`）只当护栏——库是本书已放行格建的、没扣 test 册、不记来源，判对率是结构性泄漏口径。`scripts/eval_near.py` 给这类方法报 `guard_only: true` 与 `test_in_lib`（字块图原样在库里的格数，下限）；`read-3b-near` 的 `准确率`／`判对`／`判出` 不再算它们，`组内误判` 照数，另报 `只当护栏的方法`。按册留出建库另立项。
+- PATCH（只改评测框架，不动 Step；CV0 12-01）：可信门加第四条——bench 报 `metrics.human_leak`（被评产物走了人裁来源又在金标里的格数）> 0 判 failed，拿人裁评人裁精度虚高（CV4 定字评测核查：seed_admit vis_ruling 读人判裁定）。没报这个指标的 bench 不受影响。
+- 不涉产物（只改评测计分；CV3 12-01，CV0 定）：评测认 dataset 的 `train_overlap` 打标——疑与模型训练例是同一个物理字的格不计分、剔掉数单报（`read-rare`／`rare_*` 的 metrics「剔训练重叠」，`read-3c-cands`、`read-final` 的非字格表「剔训练重叠」）。现在只有殿本甲层 57 格对 r5（004 分片 rare.jsonl 与 char-candidates 甲层，dataset 同日打标）；**殿本 `rare_siku_v2`／`read-rare`、殿本 `read-3c-cands` 甲层基线要按新金标重标**，史記、全唐文不变。
+
+## [0.10.12] - 测试中
+## [0.10.12] - 2026-12-01
+
+> 发版说明（CV0）：
+> - **指纹变更**：`border_detect.outer_scale`、`seal_detect.stain_fit` 缺省开，且缺省值进指纹（#2305、#2422）——没写键的书 border_detect／seal_detect 起判过期；出过 v0.1 的册只标过期、不重跑。各书升钉写旧值：殿本 `stain_fit: false`、脉经 `outer_scale: false`（其余按各书线 A/B 结论）。`border_detect.head_raise_pretrack`（#2408）**不在本版**，仍等六书 A/B；它上线时 border_detect 会再过期一次。
+> 
+> **缺省开项与旧值总表（各书升钉照抄；写 `false`／旧值，不要写 null＝删键）**
+> 
+> | 开关 | 起始版 | 旧缺省（书层要保旧行为就写这个） | 本版是否新增 | 备注 |
+> |---|---|---|---|---|
+> | `border_detect.outer_scale`（#2305/#2422） | 0.10.12 | `false` | **是** | 缺省值进指纹：没写键的书 border_detect 起过期；脉经需写 `false`（两张空白页多判双框） |
+> | `seal_detect.stain_fit`（#2284/#2422） | 0.10.12 | `false` | **是**（进指纹口径） | 没写键的书 seal_detect 起过期；殿本约定版框正方形，须写 `false` |
+> | `row_segment` 折线贴块 `cut_blob_settle`（0.35，并进 `cut_repair`） | 0.10.11 | `0`（或 `cut_repair: false`） | 否 | 从 row_segment 起过期 |
+> | `cut_gate.cut_inward_gap_blob` | 0.10.11 | `false`＝#2328 旧判据 | 否 | 缺省 true 不进 dump；cut_gate 过期 |
+> | `cut_gate.cut_inward_gap_exempt` | 0.10.10 | `false` | 否 | 空谷豁免，缺省 true 不进 dump |
+> | `context_rank.ref_guard` | 0.10.10 | `false` | 否 | 已启用 context_rank 的册从 context_rank 起过期 |
+> | `cell_shrink.ink_blob_empty`（#2287） | 0.10.10 | `false` | 否 | 夹注段尾丢字回归已在 0.10.11 修 |
+> | `ink_trim`（#2287） | 0.10.10 | 全唐文写 `false` | 否 | 其余书按 A/B 无差 |
+> | `end_dash_row`（#2287） | 0.10.10 | 朱楓林集写 `false` | 否 | |
+> | `jiazhu_pair_check`（#2287） | 0.10.10 | 史記写 `false` | 否 | |
+> | `glyph_match.near_shape`（#2285） | 0.10.9 | `false` | 否 | 殿本（除册 02）、史記、全唐文必写；kNN／共识六键旧值：`knn_k` 10、`knn_per_char` 0、`knn_per_char_top` 0、`consensus_cov` 0.99、`consensus_margin` 0.03、`consensus_min_confirmed` 3（脉经、朱楓林集、漢書、北行、幼學要保旧行为就写）；殿本六键已在 `book_defaults` |
+> 
+> 出过 v0.1 的册只标过期、不重跑。写旧值指纹不变（算指纹时去键）。
+> - **open_set 按书开、缺省关**（#2409、#2415）：缺省不变、各书参数 dump 不变；全唐文新册、殿本要开 enforce 须先把书钉到本版。**按书开需两项一起写**：`glyph_match.open_set: {enforce: true, lead: 0.03}` ＋ `context_decide.open_set_ref: true`；开的册 glyph_match 起过期；史記不开。
+> - **`seed_admit.stale_follow_rename`（#2403，缺省关）**：换名作废书级 opt-in；书层写开后从 seed_admit 起过期；殿本等 ZM 按用户批的 133 格核完再开，其余书不开。
+> - **`seed_admit.vis_ruling_stable_ctx`（#2375，缺省关，随 0.10.11 已发）暂不准按书开**：回放清单未出（殿本 01、全唐文 004 回放还在跑），三本齐了才解禁。
+> - 新开关均缺省关：`glyph_match.guard_pairs`（#2423，缺省空）、group_disc 借库档（#2427/#2428）、align_ref 变体图指纹 `variant_graph_fingerprint`（#2421，0 步过期）。文渊阁组 wenyuange v7 依赖 #2419、#2423，史記、汉书改指 v7 前先知会书主。
+> - 人判裁定写成 level=human（#2412，manager 侧 ≥ v0.7.64 配套）；#2402 配 manager #1497。
+> - **暂不准开**：`seed_admit.vis_ruling_stable_ctx`（回放清单未齐）；`row_segment.col_slots` 修正已随 v0.10.11 发出，开前先按脉经册 2 的 cut-bench 验证。
+
+- 说明（只改文档；CV4 12-01，CV0 定）：`doc/参考/跨板块接口.md` 第二节记一条前置——第四步真换列（`seed_admit.alt_pick_swap`）的前提是 4c／4d 能按 `alt_id` 出备选；做完之前 `alt_pick_k`／`align_ref.alt_more` 各书不开，也不排 `alt_trigger=all` 加页的影子。
+- 不涉产物（只改评测结果的 env，不动 Step、不改指标；CV3 12-01，CV0 派）：用字形库的读字 bench（`read-3a-e2e`、`read-3a-openset`、`read-3a-nearform`、`read-3a-sim`、`lib-selfcheck`）在结果 `env.glyph_lib` 记所用字形库 `{pin, sha, file, src[, by_vol]}`（库号 g<N>、库文件 sha256 前 16 位）；库号优先读 manager 在 `res["glyph_lib"]` 传的（manager #1514），没传退回按 `env.glyph_pin` 找。核基线注记用（史記基线曾错注成 g28）。
+
+- PATCH（只改评测框架，不动 Step；CV0 12-01）：要书配置的 bench 从冻结包起跑时，框架比冻结包索引里上游各步的 `params_hash` 与这本书现行书层配置（`ctx.real_params`）算出的指纹，不符的册与步记进结果 `env.frozen_config_drift`（汉书书层关 `vline_track` 后 after-layout 冻结包仍是开着的版面，cut-2d 0.9478 不是现状）。只记不判 failed，护栏总表归「书层换钉·需重冻」。
+- PATCH（align_ref 补关系层指纹；0 步过期；CV0 12-01，hanzi 分块设计 7.6／7.7）：`AlignRefParams.variant_graph_fingerprint` 自动填 `config/variants/variants.json` 的内容指纹（`lib_gate` 开着才填，`lib_gate` 用 `variants.are_variants` 判异体，此前指纹盯不到这份文件）；等于常量 `VARIANT_GRAPH_BASELINE`（补登当时的值）不进参数 dump，各书现在不过期；以后 variants.json 改了，开着 lib_gate 的书从 align_ref 起判过期。code_equiv 已登记。
+- PATCH（新开关，缺省关；不写或写 false 时 3b 方法指纹、参数 dump、产物逐字节同前，`near_methods`／`near_methods.group_disc` 已登记 code_equiv（按构造），37 步 code_hash 与 dev 全同；CV3 12-01 Q4 P5，CV0、CV4 同日同意，约定登在 doc/参考/跨板块接口.md 第十二节）：`group_disc` 借库档——书配置方法写法加 `borrow: true`。本书某一形不到 4 例、组内这一对没有可用分类器时，用分类器文件 `borrowed` 段里整对借别的书刻例训的分类器另判一遍，结果只放 `evidence.borrowed`（`tier: "borrowed"`、`from{book, lib, sim_model, set_sha}`、`sims`、`top`、`margin`、`n_pairs`、`vs`）：不进本方法的 `sims`，收尾不出 p、不写 p_src，第四步不拿它放行。「一形 ≥4 例才判」不动，一对不混用两本书的刻例。来源库 sim 模型与本书不同就不借，记 `evidence.borrow_skip: "sim_mismatch"`，不报错；`borrowed` 段里 `tier` 不是 `borrowed` 的对不用。开了以后来源书、库版本、sim 模型、借来刻例集 sha 进 `glyph_near.methods_sha`。`scripts/build_pair_clf.py` 加 `--borrow-labels／--borrow-emb／--borrow-from／--borrow-lib／--borrow-config` 建 `borrowed` 段（刻例只取来源书钉了版本的字形库快照；两书现役 sim 模型以各自书配置为准，脚本读来源书书配置自己算 sha，不同就只记 `borrow_skip`，不收手填、不许重算嵌入来凑）。量法：整对借 99.7–99.8%、本书刻例 99.9%、混用更差（ai-team Q4 README「P5」）。新测试 `tests/test_group_disc_borrowed.py`。
 - PATCH（改口径，缺省值进指纹；**指纹变更**：没写键的书 border_detect（outer_scale）／seal_detect（stain_fit）起判过期，出过 v0.1 的册只标过期不重跑；CV0 12-01 定，与 #2408 同版）：`border_detect.outer_scale`（#2305）、`seal_detect.stain_fit` 缺省开不再藏出指纹——缺省 true 进参数 dump，写 false 的书（升钉写旧值：殿本 `stain_fit: false`、脈經 `outer_scale: false`）指纹与没写键的不同；去掉两条对应 code_equiv 登记。发版说明写：outer_scale、stain_fit 缺省开，各书升钉写旧值 false。新测：没写键 hash 与写 false 不同，写 false 的 dump 保留、重建不落回缺省开。
 - PATCH（只改评测报表，不动 Step、不改计数；ZM 12-01 要的）：`read-3a-e2e`（`scripts/eval_match_bench.py`）headline 多 `novel_false_same_variant_n`／`_pairs`、`same_err_variant`——误放／错格里认成的字与金标是有据同形异码（渺／𣺌 一类，口径同 read-3a-openset 的 `_is_variant`）的单列，bench 指标多「novel 误放·同形异码」「same 错格·同形异码」；主指标与护栏不变。
 
