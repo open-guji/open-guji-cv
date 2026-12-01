@@ -186,3 +186,13 @@ def test_wrong_admit_gold_folds_gong(tmp_path):
                                for c, g in [("06:1:1:1", "官"), ("06:1:1:2", "宫"), ("06:1:1:3", "宫"), ("06:1:1:4", "宫")]), encoding="utf-8")
     r = G.check(a, cases=str(cases))
     assert r["cases"]["judged"] == 4 and [x["cell"] for x in r["cases"]["bad"]] == ["6:1:1:3"]
+
+
+def test_vis_ctx_hit_counted(tmp_path):
+    a = tmp_path / "a"
+    rs = [dict(_rec("ws:03:1:1:1", "甲"), evidence={"vis_ruling": {"ctx_hit": "new"}}),
+          dict(_rec("ws:03:1:1:2", "乙"), evidence={"vis_ruling": {"ctx_hit": "old"}}),
+          dict(_rec("ws:03:1:1:3", "丙"), evidence={"vis_ruling": {"ctx_hit": "new", "ctx_old_char": "丁"}})]
+    _page(a, 1, rs)
+    r = G.check(a)
+    assert r["pass"] and r["vis_ctx_hit"] == {"new": 2, "old": 1, "old_share": 0.3333, "diff": 1}
