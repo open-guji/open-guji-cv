@@ -473,6 +473,10 @@ class BorderDetectParams(BaseModel):
     layout-gold 79 页：框型判对 287→289，殿本、史記 0 页变。缺省关、不进参数 dump（殿本产物不过期，用户 11-26 定殿本不动）；
     要用在册配置写 `params: {border_detect: {outer_scale: true}}`。"""
 
+    crop_fix: bool = False
+    """页图裁偏的列线修正（Q12，2026-12-01；`impl/keben/crop_fix.py`）：①假竖线劈列（外列被裁在页图外、凑数的线落在字身上）→
+    并回一列、用页图边补外线；②版心（书口条）并进外列（版心一侧版框线定在页图边）→ 劈出版心段、`line_index.kind=banxin`。
+    只在列数恰为 `expected_cols` 且形态吻合时动，其余页逐位不变。缺省关，不进参数 dump。"""
     expected_cols_pages: dict[int, int] = {}
     """按页列数（2026-11-12，殿本 vol01 p100：图上 10 列、版框只探出 9 列，参校本质检）：`{页: 本页列数}`，覆盖册级 `expected_cols`。
     职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
@@ -548,6 +552,8 @@ class BorderDetectParams(BaseModel):
             d.pop("outer_scale", None)
         if isinstance(d, dict) and not self.expected_cols_pages:
             d.pop("expected_cols_pages", None)
+        if isinstance(d, dict) and not self.crop_fix:
+            d.pop("crop_fix", None)
         if isinstance(d, dict) and not self.vline_overrides:
             d.pop("vline_overrides", None)
         if isinstance(d, dict) and not self.hline_hints:
@@ -564,7 +570,7 @@ class BorderDetectStep(Step):
         consumes=("raw_page",), produces=("borders", "line_index"), params=BorderDetectParams,
         code_deps=("open_guji_cv.impl.keben.border", "open_guji_cv.seg.polyline", "open_guji_cv.seg.frame_types", "open_guji_cv.seg.grid", "open_guji_cv.seg.lines",
                    "open_guji_cv.impl.keben.column_types", "open_guji_cv.impl.keben.column_pair_merge",
-                   "open_guji_cv.impl.keben.pitch_rescue", "open_guji_cv.seg.columns"),
+                   "open_guji_cv.impl.keben.pitch_rescue", "open_guji_cv.seg.columns", "open_guji_cv.impl.keben.crop_fix"),
         # `leaf_layout` 决定要不要标版心（`margin`），改册配置必须让产物过期；
         # `column_grid` / `col_pitch` / `frame_height` / `vline_polyline` 决定竖线
         # 走哪条路、用哪组阈值，同理。
@@ -733,6 +739,11 @@ class BorderDetectStep(Step):
             res = pick
             if n_sliver or n_trim:
                 outer_fixed = f"去窄条补对侧版框 {n_sliver} 处、收外框线 {n_trim} 条"
+        crop_fixed: dict = {}
+        if p.crop_fix and page not in p.vline_overrides:
+            from ..impl.keben.crop_fix import fix_cropped
+            crop_fixed = fix_cropped(res, gray, n_cols=cols, ink_threshold=p.ink_threshold,
+                                     outer_side=_side if _side in ("left", "right") else None)
         if page in p.vline_overrides:
             _apply_vline_override(res, p.vline_overrides[page], **({"chord_slope": True} if p.vline_track else {}))
         # 人裁逐列抬头（`lookup.resolved_head_raise`）：补 Step1 漏认的抬头框／去掉认错的。本页没有裁决时不动
@@ -755,7 +766,7 @@ class BorderDetectStep(Step):
         filled = list(res.vline_filled) or [False] * len(xs)
         # 列宽检查（strict／loose 都做，同交接闸口径）：出带的列打 flag，交接闸据此标页
         col_chk = (check_columns(xs, col_spec, skip={c.col for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout)
-                                                     if c.kind != "body"})
+                                                     if c.kind != "body"} | ({crop_fixed["banxin"]} if crop_fixed.get("banxin") else set()))
                    if col_spec.uniform != "off" else None)
         lines = []
         for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout):
@@ -776,6 +787,16 @@ class BorderDetectStep(Step):
                 flags.append(f"{COL_WIDTH_FLAG}：列宽 {col_chk.ratios[c.col - 1]:.2f} 倍列距，出了带")
             lines.append(LineRec(col=c.col, kind=c.kind, x0=c.x0, x1=c.x1, y0=top_y, y1=bot_y,
                                  width=c.width, flags=flags))
+        if crop_fixed:
+            bx = crop_fixed.get("banxin")
+            for ln in lines:
+                if ln.col == bx:
+                    ln.kind = "banxin"
+                    ln.flags.append("crop_fix：版心并进外列，已在版框线处劈出（kind=banxin）")
+                elif "edge" in crop_fixed and ln.col == (len(lines) if crop_fixed["edge"] == "left" else 1):
+                    ln.flags.append("crop_edge：这一列被页图裁掉大半，外线用页图边补（宽不满一列）")
+                elif "merged" in crop_fixed and ln.col == crop_fixed["merged"]:
+                    ln.flags.append("crop_fix：假竖线劈列，已并回一列")
         n_body = sum(1 for ln in lines if ln.kind == "body")
         return {
             "borders": borders,
