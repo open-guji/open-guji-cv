@@ -38,14 +38,20 @@ class CellForeign(BaseModel):
     """扣掉外来墨后本字墨的行跨度÷框高（CV0 11-30）；「一二三」这类扁字的框被撑高、罩进邻字末笔时很小。旧产物没有。"""
     hits: list[str] = Field(default_factory=list)
     """过了阈值的旗名（cell_foreign_ink／cell_frame_ink／cell_frame_line）。"""
+    nb_blob: float | None = None
+    """按字块归属量的邻字墨比例（`cell_foreign.blob_foreign`，`CutGateParams.foreign_blob` 开时才有；影子量，不进拦截）。
+    hits 里只有 cell_foreign_blob 的格＝矩形量没过阈值、按字块量过了。None 不落盘。"""
     hold: bool = False
     """高置信拦截（`CutGateParams.foreign_hold_nb`）：定字收尾把这格降回待审（seg_defect／bleed）。False 时不落盘。"""
 
     @model_serializer(mode="wrap")
     def _drop_no_hold(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and not d.get("hold"):
-            d.pop("hold", None)
+        if isinstance(d, dict):
+            if not d.get("hold"):
+                d.pop("hold", None)
+            if d.get("nb_blob") is None:
+                d.pop("nb_blob", None)
         return d
 
 
