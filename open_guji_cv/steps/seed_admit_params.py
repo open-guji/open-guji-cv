@@ -221,6 +221,8 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.ruling_anchor_loose, ("ruling_anchor_loose",)),
     (lambda p: not p.ruling_by_u, ("ruling_by_u",)),
     (lambda p: not p.vis_ruling_stable_ctx, ("vis_ruling_stable_ctx",)),
+    (lambda p: not p.vis_ruling_skip_human, ("vis_ruling_skip_human",)),
+    (lambda p: not p.vis_ruling_mark_human, ("vis_ruling_mark_human",)),
     (lambda p: not p.human_by_u, ("human_by_u",)),
     (lambda p: not p.human_u_prefer, ("human_u_prefer",)),
     (lambda p: not p.stale_follow_rename, ("stale_follow_rename",)),
@@ -604,6 +606,16 @@ class SeedAdmitParams(BaseModel):
     命中记 `evidence.vis_ruling.ctx_hit`＝new|old，每个待审格另记 `evidence.vis_ctx_stable`＝{left,right,src} 供写方按新口径写键。
     只管窗口精确键（含版本等价）；格锚点、按 u、src-1 降审、ref_lead_fail 仍用旧窗口。给判法看的上下文（`_clf_ctx`）不动。
     去掉旧口径的条件：各书 `ruling_by_u` 都开了，或 decide-guards 报的 old 占比连续两个版本为 0。见 `doc/4-定字/看图判裁定窗口键.md`。"""
+    vis_ruling_skip_human: bool = False
+    """评测口径：裁定库（`<feedback>/rulings/`）里**人判**的裁定一律不读（CV4 2026-12-01，CV0 定；缺省关、关时不进参数 dump、行为与产物逐字节不变；
+    只由 manager 评测口径层（decide-bench 各 `bench.yaml` 的 `eval:`）强制开，生产不开）。人判＝事件 `actor="user"` 或 `payload.level="human"`
+    （`RulingStore.put(human_by=…)` 写的快审页点选、人看图核）。读口全经 `RulingStore._load`，所以窗口键、版本等价、格锚点、按 u（`ruling_by_u`、
+    `vis_ruling_stable_ctx` 的新口径）、字组文意缓存（`RulingCache`）一并跳过。开了它，`use_human_verdicts=false` 才真去掉「评测包吃人裁」。
+    局限：12-01 之前人判的裁定记成 `actor=model`、没有 level，认不出（等 GM2 回填 level；回填前靠 `eval` 层之外的批名名单另管）。"""
+    vis_ruling_mark_human: bool = False
+    """审计口径（CV4 2026-12-01）：看图判通道命中的裁定若是人判的（payload.level=human），`evidence.vis_ruling.level` 记 `human`，
+    供评测的 `human_leak` 统计；缺省关、关时不进参数 dump、产物逐字节不变。与 `vis_ruling_skip_human` 配合：skip 开时根本读不到人判，无需 mark；
+    要量「不加 skip 时泄漏了多少」就只开 mark。"""
     ruling_by_u: bool = False
     """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q；书级，缺省关、关时不进参数 dump、行为不变；
     开的册 seed_admit 起往下过期，L1）。开：`_vis_ruling_pass` 与 fold 遍在窗口键、版本等价、格锚点都没中之后再查一档——

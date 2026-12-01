@@ -180,11 +180,22 @@ def test_build_time_skip_is_reported_at_load(files):
     assert all("borrow_skip" not in o["evidence"] for o in _score(_spec(files)))
 
 
-def test_cli_checks_donor_book_config_not_a_typed_sha(tmp_path):
+def _data_root(root, defaults: str = "", vols: dict | None = None):
+    """造一个最小的书数据目录根：config/book_defaults.yaml（书层）＋ books/<册>.yaml（册层，值是追加的 yaml 文本）。"""
+    (root / "config").mkdir(parents=True, exist_ok=True)
+    (root / "books").mkdir(exist_ok=True)
+    (root / "config" / "book_defaults.yaml").write_text(defaults or "{}\n", encoding="utf-8")
+    for v, extra in (vols or {"1": ""}).items():
+        (root / "books" / f"{v}.yaml").write_text(f"id: '{v}'\ntitle: t\nraw_dir: raw\n{extra}", encoding="utf-8")
+    return root
+
+
+def test_cli_checks_donor_book_config_not_a_typed_sha(tmp_path, monkeypatch):
     """两书现役 sim 模型以书配置为准：来源书书配置的模型与本书不同 → 文件只记 borrow_skip；相同才建 borrowed 段。
     别书嵌入就算数值上能用（这里两次用的是同一份嵌入），书配置对不上也不借。"""
     from open_guji_cv.clustering.sim_cnn import SimNet, model_sha256
     B = _script()
+    monkeypatch.setenv("GUJI_DATA_HOME", str(tmp_path / "gdh"))
     a, b, c = GUAN
     sims = {}
     for k, name in enumerate(("mine", "theirs")):
@@ -206,12 +217,11 @@ def test_cli_checks_donor_book_config_not_a_typed_sha(tmp_path):
     np.savez(tmp_path / "emb.npz", ids=np.array(ids), E=np.stack(vecs))
 
     def run(donor_model, out):
-        cfg = tmp_path / f"{out}.yaml"
-        cfg.write_text(f"steps:\n  glyph_match:\n    sim_model: {{path: {donor_model}, fuse: mean}}\n", encoding="utf-8")
+        root = _data_root(tmp_path / f"root-{out}", f"params:\n  glyph_match:\n    sim_model: {{path: {donor_model}, fuse: mean}}\n")
         assert B.main(["--labels", str(tmp_path / "own.json"), "--emb", str(tmp_path / "emb.npz"), "--out", str(tmp_path / f"{out}.json"),
                        "--sim-model", model_sha256(str(sims["mine"]))[:12], "--borrow-labels", str(tmp_path / "bor.json"),
                        "--borrow-emb", str(tmp_path / "emb.npz"), "--borrow-from", "donor", "--borrow-lib", "g7",
-                       "--borrow-config", str(cfg)]) == 0
+                       "--borrow-config", str(root)]) == 0
         return json.loads((tmp_path / f"{out}.json").read_text(encoding="utf-8"))
 
     bad = run(sims["theirs"], "bad")
@@ -219,6 +229,35 @@ def test_cli_checks_donor_book_config_not_a_typed_sha(tmp_path):
     good = run(sims["mine"], "good")
     assert "borrow_skip" not in good and list(good["borrowed"]["pairs"]) == [pair_clf.pair_key(a, c)]
     assert good["borrowed"]["lib"] == "g7" and good["borrowed"]["sim_model"] == model_sha256(str(sims["mine"]))[:12]
-    assert B.donor_sim_sha(str(tmp_path / "bad.yaml")) == model_sha256(str(sims["theirs"]))
-    (tmp_path / "none.yaml").write_text("steps: {}\n", encoding="utf-8")
-    assert B.donor_sim_sha(str(tmp_path / "none.yaml")) == ""          # 来源书没配 sim 模型：当对不上
+    assert B.donor_sim_sha(str(tmp_path / "root-bad")) == model_sha256(str(sims["theirs"]))
+    assert B.donor_sim_sha(str(_data_root(tmp_path / "none"))) == ""          # 来源书没配 sim 模型：当对不上
+    assert B.donor_sim_sha(str(tmp_path / "没有这个目录")) == ""
+
+
+def test_donor_sim_resolved_by_pipeline_layers(tmp_path, monkeypatch):
+    """来源书的 sim 模型走管线同一份参数合成（组层／书层／册层），不自己读 yaml（CV0 2026-12-01）：
+    只写在组层（文渊阁本 wenyuange 组的史記、汉书）要认出；册层盖过组层；各册不是同一个模型 → 当对不上；
+    钉了组、本机没有组配置副本 → 报错，不当成没配。"""
+    from open_guji_cv.clustering.sim_cnn import SimNet, model_sha256
+    from open_guji_cv.core.book_config import BookConfigError
+    B = _script()
+    sims = {}
+    for k, name in enumerate(("wyg", "other")):
+        torch.manual_seed(3 + k)
+        sims[name] = tmp_path / f"{name}.pt"
+        torch.save(SimNet().state_dict(), sims[name])
+    monkeypatch.setenv("GUJI_DATA_HOME", str(tmp_path / "gdh"))
+    root = _data_root(tmp_path / "gdh" / "main" / "donor", "groups: {config: grp@2}\nparams:\n  glyph_match: {knn_k: 15}\n",
+                      {"1": "", "2": ""})
+    with pytest.raises(BookConfigError):
+        B.donor_sim_sha(str(root))
+    g = tmp_path / "gdh" / "main" / ".borrowed" / "group-grp" / "config" / "group"
+    g.mkdir(parents=True)
+    (g / "v2.yaml").write_text(f"meta: {{note: t}}\nparams:\n  glyph_match:\n    sim_model: {{path: {sims['wyg']}, fuse: mean}}\n",
+                               encoding="utf-8")
+    assert B.donor_sim_sha(str(root)) == model_sha256(str(sims["wyg"]))            # 只写在组层：认出
+    over = f"params:\n  glyph_match:\n    sim_model: {{path: {sims['other']}, fuse: mean}}\n"
+    (root / "books" / "2.yaml").write_text(f"id: '2'\ntitle: t\nraw_dir: raw\n{over}", encoding="utf-8")
+    assert B.donor_sim_sha(str(root)) == ""                                         # 两册模型不同：当对不上
+    (root / "books" / "1.yaml").write_text(f"id: '1'\ntitle: t\nraw_dir: raw\n{over}", encoding="utf-8")
+    assert B.donor_sim_sha(str(root)) == model_sha256(str(sims["other"]))          # 册层盖过组层

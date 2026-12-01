@@ -660,6 +660,16 @@ def test_fit_head_raise_terminates_on_noop_update():
     assert r[1].inner_y == 88.0
 
 
+def test_head_raise_pretrack_default_on_enters_dump_and_hash():
+    """`head_raise_pretrack` 缺省开且进 dump（2026-12-01 CV0 口径）：没写键的书从 border_detect 起判过期；写 false 进 dump、params_hash 与缺省不同；重建参数不落回缺省。"""
+    from open_guji_cv.core.engine import params_hash
+    from open_guji_cv.steps.border_detect import BorderDetectParams
+    P = BorderDetectParams
+    assert P().head_raise_pretrack is True
+    assert P().model_dump()["head_raise_pretrack"] is True
+    assert P(head_raise_pretrack=False).model_dump()["head_raise_pretrack"] is False
+    assert params_hash(P(head_raise_pretrack=False)) != params_hash(P())
+    assert P(**P(head_raise_pretrack=False).model_dump()).head_raise_pretrack is False
 def test_outer_scale_default_on_enters_fingerprint():
     """`outer_scale` 缺省开且进指纹（2026-12-01 CV0 口径）：没写键的书 params_hash 与写 false（旧缺省）不同；写 false 的 dump 保留、不落回缺省开。"""
     from open_guji_cv.core.engine import params_hash
@@ -670,3 +680,39 @@ def test_outer_scale_default_on_enters_fingerprint():
     assert P(outer_scale=False).model_dump()["outer_scale"] is False
     assert params_hash(P()) != params_hash(P(outer_scale=False))
     assert P(**P(outer_scale=False).model_dump()).outer_scale is False
+
+
+def test_vline_override_robust_slope_skips_outlier_slope_and_default_unchanged():
+    """`vline_override_robust_slope`（CV1 12-01）：借斜率只在不离群的探测线里挑；缺省关＝旧行为（借最近线，哪怕它斜率离群）；缺省关不进 dump。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.seg.frame_types import HLine, VLine
+    from open_guji_cv.steps.border_detect import BorderDetectParams, _apply_vline_override
+
+    def mk():
+        v = [VLine(x_at_top=100.0, slope=0.001), VLine(x_at_top=450.0, slope=0.0012), VLine(x_at_top=800.0, slope=0.001),
+             VLine(x_at_top=1150.0 - 0.0157 * 500, slope=0.0157)]      # 最左一条误探线：斜率离群
+        return NS(top=HLine(0.0, 0.0, "top"), bottom=HLine(1000.0, 0.0, "bottom"), height=1000, verticals=v,
+                  verticals_straight=list(v), vline_segments=1, vline_filled=[False] * 4)
+    a, b = mk(), mk()
+    _apply_vline_override(a, [100, 450, 800, 1250])
+    _apply_vline_override(b, [100, 450, 800, 1250], robust_slope=True)
+    assert abs(a.verticals[3].slope - 0.0157) < 1e-9          # 旧行为：借最近线（离群斜率）
+    assert abs(b.verticals[3].slope - 0.001) < 1e-9           # 开了：借不离群线的斜率
+    assert "vline_override_robust_slope" not in BorderDetectParams().model_dump()
+    assert BorderDetectParams(vline_override_robust_slope=True).model_dump()["vline_override_robust_slope"] is True
+
+
+def test_snap_top_to_bar_moves_line_onto_thick_bar_and_keeps_barless_page():
+    """单线版式上框线落在字顶、上方有真框条 → 贴到条上；上方没有条 → 原样（top_snap_bar，CV1 12-01）。"""
+    import numpy as np
+    from open_guji_cv.impl.keben.border import snap_top_to_bar
+    from open_guji_cv.seg.lines import LineMatch
+    h, w = 800, 1200
+    mask = np.zeros((h, w))
+    mask[300:312, 100:1100] = 1.0           # 字顶横墨带（当前的 top）
+    prim = LineMatch(position=305.0, slope=0.0, score=30.0, width=12.0, proj=1000.0)
+    assert snap_top_to_bar(mask, prim) is prim      # 上方没有条
+    mask[150:172, :] = 1.0                           # 真框条
+    out = snap_top_to_bar(mask, prim)
+    assert out is not prim and 148 <= out.position <= 174
