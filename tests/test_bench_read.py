@@ -421,3 +421,17 @@ def test_glyph_lib_recorded_in_env(tmp_path):
     c.res["ws"] = str(ws)
     c.env["glyph_pin"] = {"02": 99}
     assert R._glyph_db(c) is None and "glyph_lib" not in c.env
+
+
+def test_rare_score_reports_train_overlap(tmp_path):
+    """dataset 打标 train_overlap 的格（疑与模型训练例同一物理字）不计分，剔掉数在 metrics 单报（CV0 2026-12-01）。"""
+    c = _ctx(tmp_path)
+    pred = c.work / "oov.json"
+    _jsonl(c.work / "oov-rows.jsonl", [{"id": "a", "ok": True}])
+    pred.write_text(json.dumps({"n": 3, "n_train_overlap": 57, "ckpt": "r5", "charset": "x",
+                                "result": {"emb": {"top1": 50.0, "top10": 90.0},
+                                           "emb_unseen": {"top1": 40.0, "top10": 80.0}}}), encoding="utf-8")
+    r = R.rare_score(c, pred)
+    assert r.metrics["剔训练重叠"] == 57 and r.metrics["unseen top10"] == 80.0
+    pred.write_text(json.dumps({"n": 3, "result": {"emb": {"top1": 50.0, "top10": 90.0}}}), encoding="utf-8")
+    assert R.rare_score(c, pred).metrics["剔训练重叠"] == 0                # 旧脚本输出没有这个键

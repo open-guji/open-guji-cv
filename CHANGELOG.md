@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- 不涉产物（只改评测计分；CV3 12-01，CV0 定）：评测认 dataset 的 `train_overlap` 打标——疑与模型训练例是同一个物理字的格不计分、剔掉数单报（`read-rare`／`rare_*` 的 metrics「剔训练重叠」，`read-3c-cands`、`read-final` 的非字格表「剔训练重叠」）。现在只有殿本甲层 57 格对 r5（004 分片 rare.jsonl 与 char-candidates 甲层，dataset 同日打标）；**殿本 `rare_siku_v2`／`read-rare`、殿本 `read-3c-cands` 甲层基线要按新金标重标**，史記、全唐文不变。
+
 - PATCH（只改评测框架，不动 Step；CV0 12-01）：可信门加第四条——bench 报 `metrics.human_leak`（被评产物走了人裁来源又在金标里的格数）> 0 判 failed，拿人裁评人裁精度虚高（CV4 定字评测核查：seed_admit vis_ruling 读人判裁定）。没报这个指标的 bench 不受影响。
 ## [0.10.12] - 测试中
 ## [0.10.12] - 2026-12-01

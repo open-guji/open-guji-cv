@@ -618,6 +618,7 @@ def _rare_score(bench_id: str, primary: str, ctx: BenchCtx, pred: Path) -> Bench
         if k.startswith("emb_") and isinstance(v, dict):
             m[f"{k[4:]} top1"], m[f"{k[4:]} top10"] = v.get("top1"), v.get("top10")
     m = {k: (round(v, 2) if isinstance(v, float) else v) for k, v in m.items()}
+    m["剔训练重叠"] = d.get("n_train_overlap", 0)        # dataset 打标 train_overlap 的格：不计分，只报个数
     if d.get("n") and not emb.get("top10"):
         raise RuntimeError("emb top10 为 0：多半向量包坏了（静默假数，判失败）")
     items = _read_jsonl(Path(ctx.work) / "oov-rows.jsonl")
@@ -871,8 +872,11 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
         if r["expected"]["status"] != "char":
             k = f"{r['layer']}:{r['expected']['status']}"
             nonchar[k] = nonchar.get(k, 0) + 1
+    n_ov = sum(1 for r in rows if r["expected"]["status"] == "char" and r["stratum"].get("train_overlap"))
+    if n_ov:
+        nonchar["-:剔训练重叠"] = n_ov                    # 疑与模型训练例同一物理字（dataset 打标）：不计分，只报个数
     rows = [r for r in rows if r["expected"]["status"] == "char" and r["expected"].get("char")
-            and not r["stratum"].get("selfcheck_flag")]
+            and not r["stratum"].get("selfcheck_flag") and not r["stratum"].get("train_overlap")]
     if not rows:
         return []
     img = CB.Image(root.parent)                          # 字块图路径相对 dataset 根
