@@ -26,11 +26,12 @@
 """
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..clustering import ctx_fill
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
+from ..hanzi.slices import BASELINE_FAMILY, family_digest
 from ..products.kinds.decide import ColumnCtx, CtxRec, PageCtx
 from ..utils.jiazhu_order import sort_by_reading
 
@@ -42,12 +43,32 @@ class ContextRankParams(BaseModel):
     """融合权重：融合分＝图像分＋w·填空语义分。"""
     topk: int = 10
     """每格留几个候选。"""
+    ref_guard: bool = True
+    """参校本字＝图像首位时不让填空改首位（缺省开，书层可写 false 关；CV4 11-30，CV0 同意；`context_rank` 本身缺省关，只排序不放行）：这一格照样记 `ranked`，但按纯图像分排（w=0），`why=ref_agrees`。
+    起因：decide-rank 对照层伤害 18/600 全是「金标＝参校本字＝3a 首位＝图像首位」被填空 logp 翻掉；离线重放伤害 18→0，救回率不变。
+    依赖 `align_ref`（可选上游）；缺产物、没有参校字的格不受影响。只在参校本可靠的书开。"""
     model: str = ""
     """填空模型与权重版本，**自动填**（`ctx_fill.model_version`），进参数指纹。"""
+    hanzi: str = ""
+    """语义分取「字及其异体族成员」最大值，族读的那一片库内容的摘要（`hanzi.slices.family_digest`），**自动填**，yaml 里不用写；
+    与接入时的基线相同就不进参数指纹（已有产物逐位不变），库的这一片变了才进、产物才过期。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_ref_guard_old(self, handler, info):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("hanzi", "") in ("", BASELINE_FAMILY):
+            d.pop("hanzi", None)
+        # 同 #2260 口径：普通 dump 保留 true／false，重建参数不会落回新缺省；只在算指纹时去掉旧值 false，
+        # 显式写 `ref_guard: false` 的册与加开关前逐位相同；没写的（新缺省 true）才进哈希、起过期。
+        if isinstance(d, dict) and bool((info.context or {}).get("hash")) and not d.get("ref_guard"):
+            d.pop("ref_guard", None)
+        return d
 
     def model_post_init(self, _ctx) -> None:
         if self.enabled and not self.model:
             object.__setattr__(self, "model", ctx_fill.model_version(self.w))
+        if self.enabled and not self.hanzi:
+            object.__setattr__(self, "hanzi", family_digest())
 
 
 def _opt(ctx: RunContext, kind: str, page: int):
@@ -72,6 +93,22 @@ def pool_of(match_rec, final_rec) -> list[tuple[str, float]]:
         if match_rec.char and match_rec.char not in out:
             out[match_rec.char] = float(match_rec.cov or 0.0)
     return list(out.items())
+
+
+def _ref_chars(ref) -> dict[str, str]:
+    """`align_ref` → {字位: 整理本字}：文本对位（只认锚定了的页）优先，其次坐标对位；没有产物 → 空表。
+    不 import `steps.decide`（不进 code_deps），只读这两处字段。"""
+    out: dict[str, str] = {}
+    if ref is None:
+        return out
+    for c in (ref.coord or []):
+        if c.ref_char:
+            out[c.id] = c.ref_char
+    if ref.anchored:
+        for c in ref.chars:
+            if c.align_char:
+                out[c.id] = c.align_char
+    return out
 
 
 def best_char(match_rec, dec_rec) -> str:
@@ -115,7 +152,8 @@ def rank_cell(pool: list[tuple[str, float]], sem: dict[str, float] | None, w: fl
 class ContextRankStep(Step):
     spec = StepSpec(
         id="context_rank", title="4b 按上下文排序（候选）", version="0.1", unit="cell",
-        consumes=("glyph_match",), optional_consumes=("glyph_analyzer", "context_decision"),
+        consumes=("glyph_match",), optional_consumes=("glyph_analyzer", "context_decision", "align_ref"),
+        optional_consumes_when=(("align_ref", "ref_guard"),),      # 只在 ref_guard 开着时读、进指纹；显式写 false 的册与加开关前逐位相同
         produces=("context_rank",),
         params=ContextRankParams,
         needs=("model",),
@@ -131,6 +169,7 @@ class ContextRankStep(Step):
         fin_by = fin.by_id() if fin is not None else {}
         dec_by = ({r.id: r for c in dec.columns for r in c.chars} if dec is not None else {})
         lm = ctx_fill.shared()
+        refs = _ref_chars(_opt(ctx, "align_ref", page)) if p.ref_guard else {}
 
         seq = page_seq(match, dec_by)
         text = [t for _, _, t in seq]
@@ -151,7 +190,13 @@ class ContextRankStep(Step):
                         rec.why = "no_mask"
                     else:
                         rec.ran = True
-                        rec.ranked = rank_cell(pool, sem, p.w, p.topk)
+                        ref = refs.get(r.id)
+                        img_top = max(pool, key=lambda x: x[1])[0]
+                        if p.ref_guard and ref and ref == img_top:
+                            rec.ranked = rank_cell(pool, sem, 0.0, p.topk)      # 参校本与图像首位一致：纯图像序，不让填空翻
+                            rec.why = "ref_agrees"
+                        else:
+                            rec.ranked = rank_cell(pool, sem, p.w, p.topk)
             recs.setdefault(col, []).append(rec)
         cols = [ColumnCtx(col=c, chars=v) for c, v in sorted(recs.items())]
         return {"context_rank": PageCtx(page=page, model=p.model, columns=cols)}

@@ -194,3 +194,36 @@ def test_returns_classify_main_as_jiazhu_split():
         ("row_segment", "jiazhu_split")
 
 
+
+
+def _tail_blob_column():
+    """0 正文；1–3 雙行小注；4 段尾单字：右行（a）一个密实的小字（实心团形状），左行空。"""
+    import cv2
+    img = np.full((6 * int(P) + 40, W), 255, np.uint8)
+    img[30:48, 36:144] = 0
+    img[30:120, 86:94] = 0
+    for k in (1, 2, 3):
+        _small_pair(img, 20 + k * int(P))
+    cv2.circle(img, (SEAM + 45, 20 + 4 * int(P) + 57), 26, 0, -1)
+    return img
+
+
+def test_ink_blob_gate_skips_step3_jiazhu_tail_cell():
+    """ink_blob_empty（11-30 起缺省开）不判 Step3 认下的夹注格：段尾单字裁紧后是半格宽的一小块、形状像实心团，
+    判空会把 a 半一起丢（史記 03:76:4:5「民」，冷缓存再生不出 sub=a 字块）。"""
+    s3 = {**S3_RUN, 4: ["a"]}
+    grid = _grid(s3, True)
+    grid["grid"]["ink_blob_empty"] = True
+    res = CharExtractor().extract_page(_tail_blob_column(), grid, "t", "1")
+    tail = [(i, p) for i, p in res if int(i.idx) == 4]
+    assert [i.sub for i, _ in tail] == ["a"]
+    assert all(i.cell_type == "char" and "ink_blob" not in i.flags for i, _ in tail)
+
+
+def test_ink_blob_gate_still_empties_plain_blob_cell():
+    """对照：不是 Step3 夹注格的实心团照旧记空（全唐文 S6 墨点）。"""
+    grid = _grid({1: ["a", "b"], 2: ["a", "b"], 3: ["a", "b"]}, True)
+    grid["grid"]["ink_blob_empty"] = True
+    res = CharExtractor().extract_page(_tail_blob_column(), grid, "t", "1")
+    blob = [i for i, _ in res if int(i.idx) == 4]
+    assert blob and blob[0].cell_type == "empty" and "ink_blob" in blob[0].flags

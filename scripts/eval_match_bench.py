@@ -38,6 +38,13 @@
         --book 006-qtw-human:<全唐文 glyph.db> --perturb --out bench.json
 
 `--limit N` 每书只取前 N 个（试跑）；`--no-fold` 回旧口径。
+
+库外模拟（`--openset`，2026-12-01，CV3 Q2）：自然的 novel 格每书只有几十到几百格，量不出「库里没有这个字时会不会被
+形近字认走」。对每个 answerable 查询再跑一遍 `openset`：把金标字（按折叠组）在库里的刻例**整个摘掉后重新查库重判**
+（只从候选里去掉真字的近似法两个方向都会错），判 same 即库外误认。报 `openset` 一节：总数、按「字头在库里的刻例数」
+分桶（1–5 是真会库外的长尾字，作头条；高频字被摘掉是人造情形，单列）、按来路（匹配器直判／共识升档／近形升档）、
+按是否异体同形（`_is_variant`：异体字表里有据的同形异码，相似度分不开，归库口径）、误认字对排行。
+`stages`（书开了才有）里各小步自己查库的地方不受摘字头影响，开 `stages` 的书这一节略偏乐观。
 """
 
 from __future__ import annotations
@@ -334,6 +341,11 @@ def run_matcher(rt: dict, q: dict, norm: np.ndarray, variant: str) -> dict:
         if so.verdict is not None:
             verdict, guard = so.verdict, so.guard
             char, via = (so.char, so.via) if so.verdict == "same" else (None, via)
+    os_ev = None
+    if rt.get("open_set") is not None:
+        verdict, os_guard, char, cands, os_ev = rt["open_set"].settle(verdict, char, d.cov, cands, norm, p.max_candidates,
+                                                                      absent=q.get("absent"))
+        guard = os_guard or guard
     ms = (time.perf_counter() - t0) * 1000
     cand = [(c, round(float(v), 4)) for c, v in cands[:5]]
     if verdict == "same" and char and not any(c == char for c, _ in cand):
@@ -341,7 +353,92 @@ def run_matcher(rt: dict, q: dict, norm: np.ndarray, variant: str) -> dict:
     return {"id": q["id"], "variant": variant, "gold": q["gold"], "flags": q["flags"],
             "answerable": q["answerable"], "hard": q["hard"], "sc_flag": q["sc_flag"],
             "verdict": verdict, "char": char, "guard": guard, "via": via, "cov": round(float(d.cov), 4),
-            "n_verified": m.n_verified, "ms": round(ms, 2), "cand": cand}
+            "n_verified": m.n_verified, "ms": round(ms, 2), "cand": cand, **({"open_set": os_ev} if os_ev else {})}
+
+
+class _HoldOut:
+    """库外模拟：`with hold.char(字)` 期间，匹配器（整库与刻本子库）留一时把这个字（折叠组）的刻例一并排除。
+
+    靠包一层 `_same_cell_rows`（留一用的「同一物理格的行」）：匹配器按它返回的行号从粗排与精验里排除。"""
+
+    def __init__(self, matcher):
+        ms = [getattr(matcher, "_full", matcher)]
+        sub = getattr(matcher, "_sub", None)
+        if sub is not None and sub is not ms[0]:
+            ms.append(sub)
+        self._ms, self._extra = [], {}
+        for m in ms:
+            by: dict[str, set[int]] = {}
+            for j, c in enumerate(m._chars):
+                by.setdefault(fold_char(c), set()).add(j)
+            orig = m._same_cell_rows
+            m._same_cell_rows = (lambda cid, o=orig, k=id(m): set(o(cid)) | self._extra.get(k, set()))
+            self._ms.append((m, by))
+
+    def char(self, ch: str):
+        import contextlib
+
+        @contextlib.contextmanager
+        def cm():
+            k = fold_char(ch)
+            for m, by in self._ms:
+                self._extra[id(m)] = by.get(k, set())
+            try:
+                yield
+            finally:
+                self._extra.clear()
+        return cm()
+
+
+_HZ = None
+
+
+def _is_variant(a: str, b: str) -> bool:
+    """a、b 是不是有据的异体同形（同形异码）：异体字表（yitizi／Unihan）记 variant，或构件库判同构件（related）。
+
+    只有 zi／twedu／hydzd 一类来源记 variant 的不算（宇字、太大、兩雨 都在里面）。汉字库打不开时一律 False。"""
+    global _HZ
+    if _HZ is None:
+        try:
+            from open_guji_cv.hanzi.db import shared
+            _HZ = shared()
+        except Exception:   # noqa: BLE001
+            _HZ = False
+    if not _HZ or not a or not b:
+        return False
+    try:
+        es = _HZ.family(a).get(b, []) + _HZ.family(b).get(a, [])
+    except Exception:   # noqa: BLE001
+        return False
+    return any((e.rel == "variant" and (e.src == "yitizi" or e.src.startswith("unihan")))
+               or (e.rel == "related" and e.src.startswith("charcomp")) for e in es)
+
+
+OPENSET_BUCKETS = (("1-5", 1, 5), ("6-20", 6, 20), ("21+", 21, 10 ** 9))
+
+
+def openset_metrics(rows: list[dict]) -> dict:
+    """`openset` 遍（未折叠的行）：库外误认总数与分桶。`rows` 须带 `lib_n`（摘字头前库里的同字刻例数）。"""
+    def part(xs):
+        fa = [r for r in xs if r["verdict"] == "same"]
+        var = sum(_is_variant(r["gold"], r["char"]) for r in fa)
+        return {"n": len(xs), "false_same_n": len(fa), "false_same": round(len(fa) / len(xs), 4) if xs else None,
+                "variant_n": var, "other_n": len(fa) - var}
+    out = part(rows)
+    out["by_lib_n"] = {name: part([r for r in rows if lo <= r.get("lib_n", 0) <= hi]) for name, lo, hi in OPENSET_BUCKETS}
+    out["no_hard"] = part([r for r in rows if not r["hard"]])
+    via: dict[str, int] = {}
+    pairs: dict[str, int] = {}
+    for r in rows:
+        if r["verdict"] == "same":
+            k = (r.get("via") or "matcher").split(":")[0]
+            via[k] = via.get(k, 0) + 1
+            pk = f'{r["gold"]}→{r["char"]}'
+            pairs[pk] = pairs.get(pk, 0) + 1
+    out["by_via"] = dict(sorted(via.items(), key=lambda kv: -kv[1]))
+    out["pairs"] = [{"pair": k, "n": n, "variant": _is_variant(*k.split("→"))}
+                    for k, n in sorted(pairs.items(), key=lambda kv: -kv[1])[:60]]
+    return out
 
 
 def mark_answerable(matcher, qs: list[dict]) -> None:
@@ -380,7 +477,8 @@ def build_runtime(db: str, kv: dict | None = None) -> tuple[dict, int]:
         confirmed = human_confirmed_counts(p.db_path, p.consensus_count)
     rt = {"params": p, "matcher": matcher, "stages": stages, "confirmed": confirmed,
           "borrowed": borrowed_ids(p.db_path) if p.borrow_fingerprint else frozenset(),
-          "near_shape_cfg": NearShapeConfig.from_any(p.near_shape)}
+          "near_shape_cfg": NearShapeConfig.from_any(p.near_shape),
+          "open_set": step._open_set(full, p) if p.open_set else None}
     return rt, len(full)
 
 
@@ -391,6 +489,7 @@ def build_matcher(db: str, kv: dict | None = None):
 
 
 def report_for(rows: list[dict], fold: bool) -> dict:
+    raw = rows
     rows = [fold_row(r) for r in rows] if fold else rows
     base = [r for r in rows if r["variant"] == "orig"]
     clean_pop = [r for r in base if not r["hard"] and not r["sc_flag"]]
@@ -399,7 +498,10 @@ def report_for(rows: list[dict], fold: bool) -> dict:
     rep["hard_pair"] = metrics([r for r in base if r["hard"] and not r["sc_flag"]])
     rep["selfcheck_flagged"] = metrics([r for r in base if r["sc_flag"]])
     pert = {}
-    for v in sorted({r["variant"] for r in rows} - {"orig"}):
+    ops = [r for r in raw if r["variant"] == "openset"]   # 不折叠：异体判定要原码位
+    if ops:
+        rep["openset"] = openset_metrics(ops)
+    for v in sorted({r["variant"] for r in rows} - {"orig", "openset"}):
         pr = [r for r in rows if r["variant"] == v]
         ids = {r["id"] for r in pr}
         pert[v] = {"perturbed": metrics(pr),
@@ -440,6 +542,12 @@ def print_report(shard: str, rep: dict) -> None:
     for v, d in rep.get("perturb", {}).items():
         line(f"扰动·{v}", d["perturbed"])
         line("  (同批原图)", d["orig_same_queries"])
+    if (o := rep.get("openset")):
+        print(f'库外模拟（摘字头重查库）：{o["n"]} 格，误认 {o["false_same_n"]}（{_fmt(o["false_same"]).strip()}%；'
+              f'异体同形 {o["variant_n"]}、其余 {o["other_n"]}）；来路 {o["by_via"]}')
+        for name, b in o["by_lib_n"].items():
+            print(f'  字头库内刻例 {name:<5} {b["n"]:>5} 格，误认 {b["false_same_n"]:>4}（异体同形 {b["variant_n"]}、其余 {b["other_n"]}）')
+        print("  字对：" + " ".join(f'{x["pair"]}{x["n"]}{"(异)" if x["variant"] else ""}' for x in o["pairs"][:20]))
 
 
 def main() -> int:
@@ -450,6 +558,8 @@ def main() -> int:
     ap.add_argument("--perturb", action="store_true", help="加受控扰动子集")
     ap.add_argument("--perturb-n", type=int, default=300, help="每书扰动子样本数（answerable，抽样）")
     ap.add_argument("--perturb-only", default=None, help="逗号分隔，只跑这几种扰动")
+    ap.add_argument("--openset", action="store_true",
+                    help="库外模拟：每个 answerable 查询再跑一遍，把金标字整个字头从库里摘掉后重查库重判（见模块头）")
     ap.add_argument("--no-fold", action="store_true")
     ap.add_argument("--fold-variants", action="store_true",
                     help="评测再折叠同形异码（SAME_SHAPE）与语义异体表；头条另给「严格口径」不变")
@@ -472,7 +582,8 @@ def main() -> int:
     kv = json.loads(Path(a.params_json).read_text(encoding="utf-8")) if a.params_json else {}
     kv.update(json.loads(a.params) if a.params else {})
     report: dict = {"protocol": {"config_src": a.config_src if (a.params_json or a.params) else "step-default", "glyph_match": kv,
-                                 "fold": not a.no_fold, "perturb": kinds if a.perturb else [], "perturb_n": a.perturb_n}}
+                                 "fold": not a.no_fold, "perturb": kinds if a.perturb else [], "perturb_n": a.perturb_n,
+                                 "openset": bool(a.openset)}}
     for spec in a.book:
         shard, _, db = spec.partition(":")   # 缺 db = 留空，按 GUJI_GLYPH_DB / GUJI_WORKSPACE 解析（登记表用这个）
         qs = load_queries(samples / shard, a.limit)
@@ -500,6 +611,15 @@ def main() -> int:
                 for q in sub:
                     rows.append(run_matcher(rt, q, PERTURB[name](q["norm"], rng), name))
                 print(f"  扰动 {name}: {len(sub)} 条  {time.time() - t0:.0f}s", flush=True)
+        if a.openset:
+            hold = _HoldOut(rt["matcher"])
+            sub = [q for q in qs if q["answerable"] and not q["sc_flag"]]
+            for i, q in enumerate(sub):
+                with hold.char(q["gold"]):
+                    r = run_matcher(rt, {**q, "absent": q["gold"]}, q["norm"], "openset")
+                rows.append({**r, "answerable": False, "lib_n": q["lib_n"]})
+                if (i + 1) % 500 == 0:
+                    print(f"  库外模拟 {i + 1}/{len(sub)}  {time.time() - t0:.0f}s", flush=True)
         if a.rows:
             with open(f"{a.rows}.{shard}.jsonl", "w", encoding="utf-8") as f:
                 for r in rows:

@@ -250,22 +250,47 @@ def cell_key(page: int, col: int, slot: int) -> str:
 
 
 ALT_TAG = "alt"
+_ALT_KEY_RE = re.compile(r"^(.*?)" + ALT_TAG + r"(\d*)([ab]?)$")
 
 
-def alt_cell_key(page: int, col: int, slot: int) -> str:
-    """备选切法（row_segment `alt_cut`）字块的缓存键：主切法的键后接 `alt`（p0012c03s5alt、半格再接 a/b）。
-    与主切法的键不撞；`parse_key`／`_KEY_RE` 不认它，解析走 `split_alt_key`。"""
-    return cell_key(page, col, slot) + ALT_TAG
+def alt_tag(alt_id: str | None = None) -> str:
+    """备选号 → 字块键里的那一段：a1（或不给）＝`alt`，a2 起＝`alt2`、`alt3`…（跨板块接口第二节，CV0 2026-12-01 定）。"""
+    n = alt_no(alt_id)
+    return ALT_TAG if n == 1 else f"{ALT_TAG}{n}"
+
+
+def alt_no(alt_id: str | None) -> int:
+    """a1／None → 1，a2 → 2…；写法不对报错。"""
+    if alt_id in (None, "", "a1"):
+        return 1
+    m = re.fullmatch(r"a([1-9]\d*)", str(alt_id))
+    if not m:
+        raise ValueError(f"非法备选号: {alt_id!r}")
+    return int(m.group(1))
+
+
+def alt_cell_key(page: int, col: int, slot: int, alt_id: str | None = None) -> str:
+    """备选切法（row_segment `alt_cut`／`alt_k`）字块的缓存键：主切法的键后接 `alt`（p0012c03s5alt、半格再接 a/b）；
+    一列多份备选时 a2 起接序号（p0012c03s5alt2、p0012c03s5alt2a），a1 与只有一份时逐字节相同。
+    与主切法的键不撞；`parse_key`／`_KEY_RE` 不认它，解析走 `parse_alt_key`。"""
+    return cell_key(page, col, slot) + alt_tag(alt_id)
+
+
+def parse_alt_key(key: str) -> tuple[str, str | None, str]:
+    """字块键拆成（主切法单位键, 备选号或 None, 半格 sub）：p0012c03s5alta → ("p0012c03s5", "a1", "a")；
+    p0012c03s5alt2 → ("p0012c03s5", "a2", "")；主切法的键 p0012c03s5a → ("p0012c03s5", None, "a")。"""
+    m = _ALT_KEY_RE.match(key or "")
+    if m:
+        return m.group(1), f"a{int(m.group(2) or 1)}", m.group(3)
+    if key and key[-1] in "ab":
+        return key[:-1], None, key[-1]
+    return key, None, ""
 
 
 def split_alt_key(key: str) -> tuple[str, bool, str]:
-    """字块键拆成（主切法单位键, 是否备选, 半格 sub）：p0012c03s5alta → ("p0012c03s5", True, "a")。"""
-    sub = ""
-    if key and key[-1] in "ab" and not key.endswith(ALT_TAG):
-        key, sub = key[:-1], key[-1]
-    if key.endswith(ALT_TAG):
-        return key[: -len(ALT_TAG)], True, sub
-    return key, False, sub
+    """字块键拆成（主切法单位键, 是否备选, 半格 sub）：p0012c03s5alta → ("p0012c03s5", True, "a")。要备选号用 `parse_alt_key`。"""
+    base, alt_id, sub = parse_alt_key(key)
+    return base, alt_id is not None, sub
 
 
 def parse_key(key: str) -> tuple[int, int | None, int | None]:

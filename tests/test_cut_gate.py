@@ -114,3 +114,93 @@ def test_inner_rule_points_moves_probe_past_thin_inner_line():
     raw2[:, 28:40] = 255
     q = side_cut_points(raw2, 0, h, 128, 60)
     assert inner_rule_points(raw2, q, 0, h, 128, 60) == q
+
+
+def test_inward_gap_exempt_only_when_nothing_of_a_char_is_cut():
+    """空谷豁免（旧判据，`blob=False`）：切点落在整列全空的谷边上、切点以外没有墨或只有细长竖线（界行残段）才豁免；
+    切线压着字、或者谷外是整块偏旁，都不豁免。"""
+    import numpy as np
+    from open_guji_cv.gates.cut_gate import inward_gap_exempt
+    h, w = 1200, 400
+    base = np.full((h, w), 255, np.uint8)
+    for y in range(100, 1100, 100):                   # 字：x 110–310
+        base[y:y + 70, 110:310] = 0
+    pts = (4, 396)                                    # 探针切点（两侧贴边）
+    old = dict(blob=False)
+    # 1. 切点在字外的空白里（左 30、右 370），切点以外没有墨 → 两侧都豁免
+    assert inward_gap_exempt(base, (30, 370), pts, 0, h, **old) == (True, True)
+    # 2. 左切点切进字里（x=130，切线压着墨）→ 左不豁免，右照旧
+    assert inward_gap_exempt(base, (130, 370), pts, 0, h, **old) == (False, True)
+    # 3. 谷外有一块偏旁（20×25，不细也不长）→ 不豁免
+    blob = base.copy()
+    blob[300:325, 40:60] = 0
+    assert inward_gap_exempt(blob, (70, 370), pts, 0, h, **old) == (False, True)
+    # 4. 谷外只有一段点状细竖线（界行残段，只占下半列）→ 豁免
+    rule = base.copy()
+    rule[600:1150:3, 20:24] = 0
+    assert inward_gap_exempt(rule, (30, 370), pts, 0, h, **old) == (True, True)
+    # 5. 同一段细线，但很短（不到列高两成）→ 当作字的笔画，不豁免
+    short = base.copy()
+    short[600:700:3, 20:24] = 0
+    assert inward_gap_exempt(short, (30, 370), pts, 0, h, **old) == (False, True)
+
+
+def test_inward_gap_exempt_blob_tells_char_ink_from_specks_and_rules():
+    """空谷豁免（按连通块，缺省）：缝里只有细竖线（长短不论）、小墨点、版框上的鼓包 → 豁免；
+    切线压着字身、缝里有不细不小的独立块（切掉的偏旁）、粘在版框上伸进来的字 → 不豁免。"""
+    import numpy as np
+    from open_guji_cv.gates.cut_gate import inward_gap_exempt
+    h, w = 1200, 200
+    base = np.full((h, w), 255, np.uint8)
+    for y in range(100, 1100, 100):                   # 字：x 50–150，各一块
+        base[y:y + 70, 50:150] = 0
+    pts = (6, 194)
+    band = (30, 170)
+    assert inward_gap_exempt(base, band, pts, 0, h) == (True, True)
+    # 切线压着字身 → 不豁免
+    assert inward_gap_exempt(base, (60, 170), pts, 0, h) == (False, True)
+    # 短的细竖线段（界行残段，40px 高、4px 宽）＋零星小点 → 豁免（旧判据嫌它短）
+    a = base.copy()
+    a[600:640, 14:18] = 0
+    a[300:306, 20:25] = 0
+    a[820:824, 10:13] = 0
+    assert inward_gap_exempt(a, band, pts, 0, h) == (True, True)
+    a2 = base.copy()
+    a2[600:640, 14:18] = 0                            # 只有那段短线：旧判据嫌它短，新判据豁免
+    assert inward_gap_exempt(a2, band, pts, 0, h) == (True, True)
+    assert inward_gap_exempt(a2, band, pts, 0, h, blob=False) == (False, True)
+    # 噪点落在切线上、但不连字（整列空谷那条会被它挡住的情形；这里只有一个小点）→ 豁免
+    b = base.copy()
+    b[500:510, 26:34] = 0
+    assert inward_gap_exempt(b, band, pts, 0, h) == (True, True)
+    # 弯的、粗一点的长界行残段（11px 宽、500px 高）→ 豁免
+    c = base.copy()
+    for y in range(150, 650):
+        x = 10 + (y // 100) % 3
+        c[y, x:x + 11] = 0
+    assert inward_gap_exempt(c, band, pts, 0, h) == (True, True)
+    # 版框（探针外侧 x<6 的竖条）上鼓进来一个包，伸不到切点里侧 → 豁免
+    d = base.copy()
+    d[:, 0:5] = 0
+    d[400:520, 5:28] = 0
+    assert inward_gap_exempt(d, band, pts, 0, h) == (True, True)
+    # 缝里一块偏旁（16×30，不细不小、不连版框）→ 不豁免
+    e = base.copy()
+    e[320:350, 10:26] = 0
+    assert inward_gap_exempt(e, band, pts, 0, h) == (False, True)
+    # 字的横画一直伸过切线（连着字身）→ 不豁免
+    f = base.copy()
+    f[330:336, 12:50] = 0
+    assert inward_gap_exempt(f, band, pts, 0, h) == (False, True)
+    # 右侧同理：一笔短竖（13px 宽、60px 高，像字的竖画）独立在缝里 → 不豁免
+    g = base.copy()
+    g[420:480, 176:189] = 0
+    assert inward_gap_exempt(g, band, pts, 0, h) == (True, False)
+
+
+def test_cut_inward_gap_exempt_default_not_in_dump():
+    from open_guji_cv.gates.cut_gate import CutGateParams
+    assert "cut_inward_gap_exempt" not in CutGateParams().model_dump()
+    assert CutGateParams(cut_inward_gap_exempt=False).model_dump()["cut_inward_gap_exempt"] is False
+    assert "cut_inward_gap_blob" not in CutGateParams().model_dump()
+    assert CutGateParams(cut_inward_gap_blob=False).model_dump()["cut_inward_gap_blob"] is False

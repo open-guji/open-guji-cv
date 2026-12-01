@@ -109,6 +109,10 @@ Kind = Literal[
     "vis_glyph",      # 大模型**只看字块图**判的「刻形像哪个候选」（payload: source="llm", img_sha, prompt_sha, cands, char|None,
                       #   other, conf, why, model, cell, legacy）。**不是人裁、不算钉**：actor="model"，按图寻址
                       #   （target unit="glyph_img"、key=img_sha，格号只在 payload.cell），存 `<feedback>/vis_glyph/`，不进 events/、rulings/。
+    # ── 文意判字的答案缓存（2026-11-30，CV3；跨板块接口第八节）。见 feedback/wenyi.py。
+    "wenyi_glyph",    # 大模型按文意判的字（己已巳、日曰、未末等；payload: schema, source="llm", vol, u, ctx{left,right,sha},
+                      #   model, wenyi_ver, prompt_sha, samples[每次采样], state, char, conf, low_conf, ai_notes）。**证据缓存，
+                      #   不是裁定、不算钉**：actor="model"，按册＋u 寻址（target unit="cell_u"），存 `<feedback>/wenyi/`。
     # ── 插图块（GUJI-740，2026-10-24）。见 feedback/figures.py。
     "figure_region",  # 控制台在页上画的插图框：占若干列、半页或整页的图（payload: box=[x,y,w,h] canvas 像素、
                       #   col（图块右边第一列）、span、alt、fig（图 id，可空）；v="delete" 撤掉）。
@@ -228,7 +232,7 @@ def event_level(e) -> str | None:
 
     先认 `payload.level`（`machine` 给 None）；没有的：`actor` 不是 model 的算 human，是 model 的按批次名查
     `HUMAN_MODEL_BATCHES`（在表里算 human，其余算 ai）。"""
-    if getattr(e, "kind", None) in ("vision_check", "ctx_ruling", "vis_glyph"):
+    if getattr(e, "kind", None) in ("vision_check", "ctx_ruling", "vis_glyph", "wenyi_glyph"):
         return None
     p = getattr(e, "payload", None) or {}
     if p.get("source") in MODEL_JUDGMENT_SOURCES:

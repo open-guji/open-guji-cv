@@ -26,6 +26,7 @@ from ...utils.cjk_compat import fold_compat
 from ...core.decide_names import ADMIT_STEP_ACTIVE
 from ...core.spec import COLUMN_PX, ProductKindSpec
 from ...core.step import register_kind
+from ..alt_id import alt_by_col
 
 
 def _fold_char(cls, v):
@@ -95,11 +96,24 @@ class MatchRec(BaseModel):
     `route`（near_group／weak）、首位字、近邻一致度、对家、注册组，5a.2 各组字形方法的留痕 `shape`，
     在这一步定了字的记 `final`（哪一段）。为 None 时不落盘。"""
 
+    agree: dict | None = None
+    """近邻一致度证据（`steps.glyph_agree`，Step5-a `agree` 参数开了才有）：`{k, model, cands: {字: {a, nn, n, cnn, cov}}}`，
+    候选前几个字各自的一致度 a、最近刻例 CNN 原始余弦 nn、刻例数 n、精验最高 CNN 分与覆盖分。为 None 时不落盘。"""
+
+    open_set: dict | None = None
+    """库外反证（`steps.glyph_openset`，Step5-a `open_set` 参数开了、这一格判过 same 才有）：`{model, claim, s_claim, oos: [字, 分], lead}`，
+    r5 全字表上被认成的字 claim 的余弦、库里没有的字里最高的那个、两者之差。被它降成 unsure 的格另有 `demoted: true`
+    （`guard` 暂写 never_match，但对家不在库里，按本栏区分）与 `cand_added`（补进候选的库外首位字）。为 None 时不落盘。"""
+
     @model_serializer(mode="wrap")
     def _drop_unset_near_shape(self, handler):
         d = handler(self)
+        if isinstance(d, dict) and d.get("open_set") is None:
+            d.pop("open_set", None)
         if isinstance(d, dict) and d.get("near_shape") is None:
             d.pop("near_shape", None)
+        if isinstance(d, dict) and d.get("agree") is None:
+            d.pop("agree", None)
         if isinstance(d, dict) and d.get("stage") is None:
             d.pop("stage", None)
         return d
@@ -116,6 +130,15 @@ class ColumnMatch(BaseModel):
     error: str | None = None
     #: 本列各格的判决，按格号
     chars: list[MatchRec] = Field(default_factory=list)
+    #: 备选列的号（a1、a2…；row_segment `alt_k` 一列多份备选时由第二步给，逐步原样带下来）。主切法的列、只有一份备选的旧产物为 None，**不落盘**。
+    alt_id: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_none_alt_id(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("alt_id") is None:
+            d.pop("alt_id", None)
+        return d
 
 
 class PageMatch(BaseModel):
@@ -137,12 +160,12 @@ class PageMatch(BaseModel):
             d.pop("alt_columns", None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """把 `cols` 里列号的列换成备选那份的副本（align_ref 试算、seed_admit 取选中份共用）；`cols` 空就原样返回。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt.get(c.col, c) if c.col in cols else c for c in self.columns],
                                         "alt_columns": []})
 
@@ -317,6 +340,15 @@ class ColumnDecision(BaseModel):
     error: str | None = None
     #: 本列各字位的裁决。
     chars: list[DecisionRec] = Field(default_factory=list)
+    #: 备选列的号（同 `ColumnMatch.alt_id`：a2 起才有，主切法的列与第一份备选为 None，**不落盘**）。
+    alt_id: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_none_alt_id(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("alt_id") is None:
+            d.pop("alt_id", None)
+        return d
 
 
 class PageDecision(BaseModel):
@@ -337,12 +369,12 @@ class PageDecision(BaseModel):
             d.pop("alt_columns", None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """`cols` 里的列换成备选那份；没有备选裁决的列丢掉（同老的 DROP 口径）。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
                                         "alt_columns": []})
@@ -410,15 +442,26 @@ class PageAdmit(BaseModel):
     n_excluded: int = 0        # 命中排除名单（图块切坏/非字）：不进库也不出审查卡
     #: 各列放行裁决。
     columns: list[ColumnAdmit] = Field(default_factory=list)
-    alt_cols: list[int] = Field(default_factory=list)   # alt_select="admit"：准入后定下改用备选切法的列；空不落盘
+    #: alt_select="admit"：准入后定下改用备选切法的列；空不落盘。形状两种：`[列]`（旧形状，读作都用 a1）与 `{列: alt_id}`
+    #: （一列有多份备选、第四步挑了 a2／a3 时，跨板块接口第二节）。全 a1 一律落成 `[列]`，没开 `alt_k` 的产物逐字节不变。
+    #: 读一律用 `products.alt_id.alt_cols_map`。
+    alt_cols: "list[int] | dict[int, str]" = Field(default_factory=list)
+    #: `seed_admit.alt_pick_k` 影子（`alt_pick_swap` 关）：一列多份备选挑路**会选**的 `{列: alt_id}`，只记不换（换列仍按 a1）；空不落盘。
+    alt_shadow: dict[int, str] = Field(default_factory=dict)
     n_code_fix: int = 0        # pua_code_table：按私用码表改了字的格数；0 不落盘
     n_code_mismatch: int = 0   # pua_code_table：这一遍之后放行字仍≠码表字的格数（人裁与码表冲突等）；0 不落盘
 
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
         d = handler(self)
+        if isinstance(d, dict) and not d.get("alt_shadow"):
+            d.pop("alt_shadow", None)
         if isinstance(d, dict) and not d.get("alt_cols"):
             d.pop("alt_cols", None)
+        elif isinstance(d, dict) and isinstance(d.get("alt_cols"), dict):
+            ac = d["alt_cols"]
+            d["alt_cols"] = (sorted(int(k) for k in ac) if all((v or "a1") == "a1" for v in ac.values())
+                             else {str(k): v for k, v in sorted(ac.items(), key=lambda kv: int(kv[0]))})
         for k in ("n_code_fix", "n_code_mismatch"):
             if isinstance(d, dict) and not d.get(k):
                 d.pop(k, None)
@@ -501,6 +544,9 @@ class PageAlignRef(BaseModel):
     alt_cand: list[int] = Field(default_factory=list)
     #: 候选列按备选切法重做的坐标对位。
     alt_draft: "AltDraft | None" = None
+    #: 一列多份备选（row_segment `alt_k`，`AlignRefParams.alt_more`）：a2 起每份的候选列与备选坐标对位 `{alt_id: AltMore}`；a1 仍在
+    #: `alt_cand`／`alt_draft`。空不落盘。
+    alt_more: "dict[str, AltMore]" = Field(default_factory=dict)
     # 册配置 `reference_profile` 声明的本页参照形态（参校本属性 B 块，2026-11-08）：`"none"`（无参照，不对位）／
     # `"text"`（不分行全文，不做坐标对位）；column 与未声明为空、不落盘（旧书产物逐字节不变）。
     # 下游（seed_admit、manager）认这个字段，不认 note 文字。
@@ -522,7 +568,7 @@ class PageAlignRef(BaseModel):
     def _drop_empty_alt(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("alt_cols", "alt_cand", "alt_draft", "ref_kind", "ref_hint", "none_cols", "ref_fill"):
+            for k in ("alt_cols", "alt_cand", "alt_draft", "alt_more", "ref_kind", "ref_hint", "none_cols", "ref_fill"):
                 if not d.get(k):
                     d.pop(k, None)
         return d
@@ -560,6 +606,12 @@ class AltDraft(BaseModel):
         if isinstance(d, dict) and not d.get("chars"):
             d.pop("chars", None)
         return d
+
+
+class AltMore(BaseModel):
+    """a2 起一份备选的候选列与备选坐标对位（`PageAlignRef.alt_more[alt_id]`）；`draft` 与 `alt_draft` 同形。"""
+    cand: list[int] = Field(default_factory=list)
+    draft: AltDraft | None = None
 
 
 PageAlignRef.model_rebuild()

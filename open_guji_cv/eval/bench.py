@@ -377,6 +377,10 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
     from .testset import preflight
     # 共用测试页集：页单与 pages.yaml 不符、冻结包缺页、页图 sha 不符 → failed（不走缺样本率容忍）
     why = preflight(ctx.res.get("gold"), ctx.res.get("dataset"), ctx.res.get("frozen"))
+    if not why and "config" in spec.needs and _books_dir(ctx.res) is None:
+        # 按书真实配置跑（CV0 11-30）：要书配置的 bench 没拿到 books/ 就会悄悄按 Step 缺省跑（殿本 read-3a-e2e
+        # config_src=step-default、near_shape 缺省开，novel 多 1 格），这种结果不可信，直接 failed
+        why = "没取到书配置（res.data／res.ws 下没有 books/），不按 Step 缺省代跑"
     if why:
         r = skipped(spec, ctx, why, status="failed")
         r.seconds = time.time() - t0
@@ -385,6 +389,12 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
     r = spec.score(ctx, pred)
     r.env = {**ctx.env, **r.env}
     r.n = r.n or len(r.items)
+    # 从按步冻结包起跑、包里缺上游产物而跳过的页（bench 的 run 记进 ctx.env["skipped_pages"]＝{册: [页…]}）：
+    # 不计分、不记 0、不记通过，只在这里报数，manager 护栏总表「有跳过页」一节读 metrics.skipped_pages
+    sk = ctx.env.get("skipped_pages") if isinstance(ctx.env.get("skipped_pages"), dict) else None
+    if sk and any(sk.values()):
+        r.metrics.setdefault("skipped_pages", sum(len(v) for v in sk.values()))
+        r.metrics.setdefault("skipped_pages_list", [f"{v}:{p}" for v, ps in sorted(sk.items()) for p in ps][:50])
     if against is not None:
         cmp = compare(spec, r.items, load_items(against))
         r.against = {"result": str(against), **{k: v for k, v in cmp.items() if not k.endswith("_items")}}

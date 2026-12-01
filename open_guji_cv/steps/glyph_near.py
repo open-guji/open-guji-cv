@@ -171,7 +171,8 @@ def _near_form_chars() -> frozenset:
 def _guard_how(ranked: list, top_char: str | None, g: dict, rec) -> str | None:
     """`trigger: guard`（见模块头）：3a 护栏 conflict／never_match → `guard`；首位＋前三名里有手工形近表的字 → `near_form`；
     `gap: true` 时 3a 没判 same → `gap`；都不是 → None。"""
-    if rec is not None and getattr(rec, "guard", None) in GUARD_KINDS:
+    rg = getattr(rec, "guard", None) if rec is not None else None
+    if rg in GUARD_KINDS or (rg and rg != "timeout"):      # 未知 guard 值也触发（失败就关）
         return "guard"
     if ({c for c, _ in ranked[:3]} | ({top_char} if top_char else set())) & _near_form_chars():
         return "near_form"
@@ -237,7 +238,7 @@ class GlyphNearStep(Step):
         consumes=("glyph_match", "char_index", "char_patch"), produces=("glyph_near",),
         params=GlyphNearParams,
         needs=("model",),
-        code_deps=("open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base", "open_guji_cv.groups.near_methods.cnn_small", "open_guji_cv.groups.near_methods.rr_shape", "open_guji_cv.groups.near_methods.wu_shape", "open_guji_cv.groups.near_methods.hou_shape", "open_guji_cv.groups.near_methods.part_shape", "open_guji_cv.groups.near_methods.pair_shape", "open_guji_cv.groups.near_methods.book_knn", "open_guji_cv.groups.near_methods.near_knn", "open_guji_cv.groups.near_methods.stroke_veto", "open_guji_cv.groups.near_methods.flow_shape", "open_guji_cv.groups.near_methods.pair_clf", "open_guji_cv.groups.near_methods.flow_solver", "open_guji_cv.groups.near_registry",
+        code_deps=("open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base", "open_guji_cv.groups.near_methods.cnn_small", "open_guji_cv.groups.near_methods.rr_shape", "open_guji_cv.groups.near_methods.wu_shape", "open_guji_cv.groups.near_methods.hou_shape", "open_guji_cv.groups.near_methods.part_shape", "open_guji_cv.groups.near_methods.pair_shape", "open_guji_cv.groups.near_methods.book_knn", "open_guji_cv.groups.near_methods.near_knn", "open_guji_cv.groups.near_methods.stroke_veto", "open_guji_cv.groups.near_methods.flow_shape", "open_guji_cv.groups.near_methods.pair_clf", "open_guji_cv.groups.near_methods.group_disc", "open_guji_cv.groups.near_methods.flow_solver", "open_guji_cv.groups.near_registry",
                    "open_guji_cv.groups.book_knn", "open_guji_cv.groups.near_knn", "open_guji_cv.clustering.match",
                    "open_guji_cv.groups.hou_shape", "open_guji_cv.groups.pair_shape", "open_guji_cv.groups.part_shape",
                    "open_guji_cv.groups.rr_shape", "open_guji_cv.groups.stroke_veto", "open_guji_cv.groups.wu_shape",
@@ -265,14 +266,19 @@ class GlyphNearStep(Step):
         ran = bool(p.alt_columns and match.alt_columns and chars.alt_columns)
         if ran:
             from ..products.alt_view import AltView, alt_override
-            acols = {c.col for c in match.alt_columns} & {c.col for c in chars.alt_columns}
-            # 备选那遍：ctx 换成「全部备选列」视图，方法里 `ctx.product`／`ctx.image` 读到的才是备选那份（id 与主切法同号）
-            with alt_override(ctx.book.id, page, acols):
-                alt, amodels = self._pass(AltView(ctx), page, p,
-                                          [c for c in match.alt_columns if c.col in acols],
-                                          [c for c in chars.alt_columns if c.col in acols])
-            for k, v in amodels.items():
-                models.setdefault(k, v)
+            from ..products.alt_id import alt_groups, carry_alt_id
+            cgrp = dict(alt_groups(chars.alt_columns))
+            for aid, mcols in alt_groups(match.alt_columns):        # 一列多份备选（`alt_k`）：每份各一遍
+                ccols = cgrp.get(aid, [])
+                acols = {c.col for c in mcols} & {c.col for c in ccols}
+                # 备选那遍：ctx 换成「全部备选列」视图，方法里 `ctx.product`／`ctx.image` 读到的才是备选那份（id 与主切法同号）
+                with alt_override(ctx.book.id, page, acols, None if aid == "a1" else aid):
+                    got, amodels = self._pass(AltView(ctx), page, p,
+                                              [c for c in mcols if c.col in acols],
+                                              [c for c in ccols if c.col in acols])
+                alt += carry_alt_id(got, mcols)
+                for k, v in amodels.items():
+                    models.setdefault(k, v)
         return {"glyph_near": PageNear(page=page, methods_sha=p.methods_sha, columns=cols, alt_columns=alt, alt_ran=ran,
                                        models=models, skipped_methods=skipped)}
 

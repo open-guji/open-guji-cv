@@ -33,10 +33,20 @@ def _demote(rec, by: str) -> None:
 _RARE_REF_HARD = ("occluded", "excluded", "near_form", "context_blank_cell", "context_tall_cell", "form_open", "approx_exemplar")
 
 
+#: 3a 护栏 `guard` 里第四步各通道有专门处理的值。其余非空值（如 CV3 新增的 `open_set`）一律「失败就关」：
+#: 当硬护栏、不走铁证／补放通道，按 unsure 走（参校／文意通道照旧），待审原因落兜底（`near_form_guard`）。
+KNOWN_GUARDS = frozenset({"never_match", "conflict", "timeout"})
+
+
+def unknown_guard(guard) -> bool:
+    """`guard` 非空且不是 `KNOWN_GUARDS` 里的值。"""
+    return bool(guard) and guard not in KNOWN_GUARDS
+
+
 def _hard_blocked(doubts, guard, allow_near_form: bool = False) -> bool:
     """规则 A／影子升级共用的硬护栏：这些格任何新增通道都不碰。
     `allow_near_form`：规则 A 坐标对位那支放宽 `near_form`（`rare_ref_nf`，见 `_rare_ref_nf_ok`），其余照拦。"""
-    return (guard in ("never_match", "conflict", "timeout")
+    return (guard in ("never_match", "conflict", "timeout") or unknown_guard(guard)
             or any(d.startswith("护栏:") or (d in _RARE_REF_HARD and not (allow_near_form and d == "near_form"))
                    for d in doubts))
 
@@ -481,7 +491,7 @@ def _page_patch(src, page: int, col: int, slot, sub):
         scope = _ALT_SCOPE.get()
         if scope is not None and scope[0] == src:
             from ..products.alt_view import alt_patch_key
-            key = alt_patch_key(key, scope[1].alt_cols(page))
+            key = alt_patch_key(key, scope[1].alt_cols(page), scope[1].alt_id(page))
         elif scope is None:                 # 离线审计脚本：读产物仓里的 align_ref
             from ..products.alt_view import resolve_patch_key
             key = resolve_patch_key(src, key)
@@ -495,6 +505,11 @@ def _page_patch(src, page: int, col: int, slot, sub):
         return cv_imread(str(path), cv2.IMREAD_GRAYSCALE, strict=True)
     except Exception as e:                  # noqa: BLE001 —— 换成带页号与键的错误再抛，不吞
         raise PatchUnavailable(f"p{page} 字块 {key} 读不到: {type(e).__name__}: {e}") from e
+
+
+def _is_agree_same(r) -> bool:
+    """3a 一致度升档的 same（`via="agree:<一致度>"`，CV3 `glyph_agree`）。第四步缺省按升档前的 unsure 用（`agree_as_unsure`）。"""
+    return r.verdict == "same" and str(getattr(r, "via", None) or "").startswith("agree")
 
 
 def _is_consensus_same(r) -> bool:

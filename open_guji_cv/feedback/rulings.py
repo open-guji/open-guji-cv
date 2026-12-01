@@ -241,6 +241,19 @@ def page_cells_sha(book: str, page: int, store) -> str | None:
     return f"{cells}+{patch or ''}" if cells else None
 
 
+def u_miss(book: str, page: int, store, cell_ids, ledger: "UidLedger") -> dict | None:
+    """这页缺 u 的情况：`{book, page, n（缺 u 的格数）, total, reason, cells_sha}`；每格都有 u → None。
+    `seed_admit` 的 `ruling_by_u`／`wenyi_read` 打日志、decide-guards 报表计数共用（只进日志与报表，不进产物与指纹）。"""
+    sha = page_cells_sha(book, page, store)
+    m = ledger.lookup(book, page, sha)
+    ids = [c for c in cell_ids if c]
+    lack = [c for c in ids if c not in m]
+    if not lack:
+        return None
+    return {"book": book, "page": int(page), "n": len(lack), "total": len(ids), "cells_sha": sha,
+            "reason": ledger.miss_reason(book, page, sha) or "账里这页缺这些格"}
+
+
 def _book(cell: str | None) -> str | None:
     return cell.split(":", 1)[0] if cell and ":" in cell else None
 
@@ -492,14 +505,19 @@ class RulingStore:
         return payload
 
     def put(self, group: str, prompt_ver: str, left: str, right: str, *, char, conf, why: str, model: str,
-            cell: str | None = None, tok: dict | None = None, pending_reason: str | None = None, u: int | None = None) -> dict:
-        """写一条裁定。`u`（字格永久编号，manager 有身份账时给）有值才写进 payload；None 时 payload 与加这个参数前逐字节同。"""
+            cell: str | None = None, tok: dict | None = None, pending_reason: str | None = None, u: int | None = None,
+            ctx_src: str | None = None) -> dict:
+        """写一条裁定。`u`（字格永久编号，manager 有身份账时给）有值才写进 payload；None 时 payload 与加这个参数前逐字节同。
+        `ctx_src`：窗口取字口径，按新口径（产物 `evidence.vis_ctx_stable` 的 left/right）写键时给 `ref_or_3a`，记进 `ctx.src`；
+        不给＝旧口径（`evidence.vis_ctx`），payload 逐字节同。"""
         left, right = (left or "")[-WIDTH:], (right or "")[:WIDTH]
         other = char == OTHER                      # “组内字都不是”：char 留空、other=True（字形字段只收单字）
         payload = {"source": SOURCE, "group": group, "char": None if other else char, "other": other, "conf": conf, "why": (why or "")[:60],
                    "model": model, "prompt_ver": prompt_ver, "cell": cell, "tok": tok or {},
                    "ctx": {"left": left, "right": right, "hash": ctx_hash(left, right)},
                    "pending_reason": pending_reason or "unknown"}   # 问的时候这格的待审原因（doc/design/待审原因PendingReason.md），不知道记 unknown
+        if ctx_src:
+            payload["ctx"]["src"] = ctx_src
         if u is not None:
             payload["u"] = int(u)
         self._load()[(group, payload["ctx"]["hash"], prompt_ver)] = payload
@@ -579,6 +597,21 @@ class UidLedger:
                                     if isinstance(v, int) and not isinstance(v, bool) and v > 0}
             self._books[book] = d
         return self._books[book]
+
+    def miss_reason(self, book: str, page: int, cells_sha: str | None) -> str | None:
+        """这页为什么查不到 u（给日志、报表用；查得到 → None）。身份账只收成了 main 的切分：dev 从切字步重切的页不在账里，
+        要用得先 `guji uid advance` 进本机账。"""
+        if not cells_sha:
+            return "这页取不到 cells_sha（缺切分或字块产物）"
+        p = self.path(book)
+        if p is None or not p.exists():
+            return "这册没有身份账"
+        rows = self._book_rows(book)
+        if (int(page), cells_sha) in rows:
+            return None
+        if any(pg == int(page) for pg, _ in rows):
+            return "cells_sha 不在账里（这页现行切分没进账）"
+        return "账里没有这页"
 
     def lookup(self, book: str, page: int, cells_sha: str | None) -> dict[str, int]:
         """本页当前切分（`cells_sha`）的 {格号: u}；账里没有这一页这一切分 → {}。"""

@@ -146,3 +146,53 @@ def test_channel_audit_split_admit_and_review(tmp_path):
     assert ca["rare_ref"]["wrong_rate_upper95"] > 0.5
     assert ca["送审(未放行)"]["n"] == 2 and ca["送审(未放行)"]["top1_ok"] == 1 and ca["送审(未放行)"]["wrong_rate_upper95"] is None
     assert [x["cell"] for x in r["cases"]["bad"]] == ["3:1:1:5"] and len(r["cases"]["known"]) == 1
+
+
+def test_channel_audit_wenyi_listed_apart(tmp_path):
+    """经文意缓存读口放行的格（evidence.wenyi，通道名仍是 vis_ruling）在放行抽查里单列 wenyi，不混进抽样时的通道。"""
+    a = tmp_path / "a"
+    wy = {**_rec("ws:03:1:1:1", "已"), "channel": "vis_ruling", "evidence": {"wenyi": {"char": "已", "group": "jys"}}}
+    _page(a, 1, [wy, {**_rec("ws:03:1:1:2", "乙"), "channel": "vis_ruling"}])
+    cs = tmp_path / "c.jsonl"
+    rows = [{"cell": "3:1:1:1", "category": "wrong_admit_audit", "channel": "送审(未放行)", "human": "已", "expect": "x"},
+            {"cell": "3:1:1:2", "category": "wrong_admit_audit", "channel": "vis_ruling", "human": "乙", "expect": "x"}]
+    cs.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in rows), encoding="utf-8")
+    ca = G.check(a, cases=str(cs))["channel_audit"]
+    assert ca["wenyi"]["admit_n"] == 1 and ca["wenyi"]["admit_wrong"] == 0
+    assert ca["vis_ruling"]["admit_n"] == 1 and "送审(未放行)" not in ca
+
+
+def test_u_miss_count_reported_not_gating(tmp_path, monkeypatch):
+    from open_guji_cv.feedback import rulings as R
+    a = tmp_path / "03"
+    _page(a, 1, [_rec("03:1:1:1", "甲"), _rec("03:1:1:2", "乙")])
+    _page(a, 2, [_rec("03:2:1:1", "丙")])
+    (tmp_path / "fb" / "uid").mkdir(parents=True)
+    (tmp_path / "fb" / "uid" / "03.jsonl").write_text(
+        json.dumps({"v": 1, "book": "03", "page": 1, "cells_sha": "s1", "map": {"03:1:1:1": 5, "03:1:1:2": 6}}) + "\n", encoding="utf-8")
+    monkeypatch.setattr(R, "page_cells_sha", lambda b, p, st: "s1")
+    r = G.check(a, uid_root=str(tmp_path / "fb"))
+    assert r["pass"] and (r["u_miss"]["pages"], r["u_miss"]["cells"], r["u_miss"]["total_cells"]) == (1, 1, 3)
+    assert r["u_miss"]["reasons"] == {"账里没有这页": 1}
+    assert "u_miss" not in G.check(a)
+
+
+def test_wrong_admit_gold_folds_gong(tmp_path):
+    """殿本官宫金标 wrong_admit_gold：不放行不算错；放行必须＝金标字，宮宫同字。"""
+    a = tmp_path / "a"
+    _page(a, 1, [_rec("ws:06:1:1:1", "官"), _rec("ws:06:1:1:2", "宮"), _rec("ws:06:1:1:3", "官"), _rec("ws:06:1:1:4", "官", admit=False)])
+    cases = tmp_path / "c.jsonl"
+    cases.write_text("\n".join(json.dumps({"cell": c, "category": "wrong_admit_gold", "expect": "gold", "human": g})
+                               for c, g in [("06:1:1:1", "官"), ("06:1:1:2", "宫"), ("06:1:1:3", "宫"), ("06:1:1:4", "宫")]), encoding="utf-8")
+    r = G.check(a, cases=str(cases))
+    assert r["cases"]["judged"] == 4 and [x["cell"] for x in r["cases"]["bad"]] == ["6:1:1:3"]
+
+
+def test_vis_ctx_hit_counted(tmp_path):
+    a = tmp_path / "a"
+    rs = [dict(_rec("ws:03:1:1:1", "甲"), evidence={"vis_ruling": {"ctx_hit": "new"}}),
+          dict(_rec("ws:03:1:1:2", "乙"), evidence={"vis_ruling": {"ctx_hit": "old"}}),
+          dict(_rec("ws:03:1:1:3", "丙"), evidence={"vis_ruling": {"ctx_hit": "new", "ctx_old_char": "丁"}})]
+    _page(a, 1, rs)
+    r = G.check(a)
+    assert r["pass"] and r["vis_ctx_hit"] == {"new": 2, "old": 1, "old_share": 0.3333, "diff": 1}

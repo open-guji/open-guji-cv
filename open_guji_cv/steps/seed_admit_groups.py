@@ -152,6 +152,17 @@ def _clf_ctx(seq: list, amap: dict, i: int, step: int, width: int = 30) -> str:
     return "".join(reversed(out)) if step < 0 else "".join(out)
 
 
+def _stable_ctx(seq: list, char_of, i: int, step: int, width: int = 30) -> str:
+    """第 i 格前／后至多 width 字，读序，字取**上游稳定字**（`wenyi.CTX_SRC`＝`ref_or_3a`：整理本对位字，没有用 3a 首位，都没有记「□」）。
+    只给缓存键用（`vis_ruling` 窗口键新口径）：不看第四步放行中途的状态，邻格放行与否、被别的遍改字都不让键漂。给判法看的上下文仍用 `_clf_ctx`。"""
+    out: list[str] = []
+    j = i + step
+    while 0 <= j < len(seq) and len(out) < width:
+        out.append(char_of(seq[j].id) or "□")
+        j += step
+    return "".join(reversed(out)) if step < 0 else "".join(out)
+
+
 def _resolve_group_flow_paths(p) -> None:
     """`group_flow` 的表路径：相对路径按工作区解释；没给时找工作区约定位置
     （字频 `config/groups/freq.json`、文意 L2 表 `config/groups/l2/<组>.json`），找不到就空着（该解法弃权）。
@@ -354,6 +365,25 @@ def _uid_map(p, ctx, page: int) -> dict | None:
     return st.uid_ledger().lookup(ctx.book.id, page, sha) or None
 
 
+_U_MISS_WARNED: set = set()
+
+
+def _warn_u_miss(ctx, page: int, out: list) -> None:
+    """按 u 查的读口（`ruling_by_u`、`wenyi_read`）共用：这页有格取不到 u 时打**一行** warning（册:页、缺 u 的格数、原因、cells_sha），
+    每页每进程只打一次。只是日志，不改放行、不进产物与指纹（CV0 2026-12-01）。"""
+    if ctx is None or (ctx.book.id, page) in _U_MISS_WARNED:
+        return
+    _U_MISS_WARNED.add((ctx.book.id, page))
+    from ..feedback.rulings import u_miss
+    try:
+        r = u_miss(ctx.book.id, page, ctx.store, [x.id for c in out for x in c.chars], _vis_cache().store_.uid_ledger())
+    except Exception as e:  # noqa: BLE001 —— 日志不许把这页弄崩
+        _log.warning("u_miss %s:%s 查身份账出错：%s: %s", ctx.book.id, page, type(e).__name__, e)
+        return
+    if r:
+        _log.warning("u_miss %s:%s 缺 u %d／%d 格：%s（cells_sha=%s）", r["book"], r["page"], r["n"], r["total"], r["reason"], r["cells_sha"])
+
+
 def _anchor_cand_ok(ch: str, cid: str, ref: str | None, mmap: dict | None) -> bool:
     """格锚点命中的附加条件：裁定字＝整理本对位字，或在这格库候选里。"""
     if ref and ch == ref:
@@ -363,7 +393,7 @@ def _anchor_cand_ok(ch: str, cid: str, ref: str | None, mmap: dict | None) -> bo
 
 
 def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None = None, mmap: dict | None = None,
-                     umap: dict | None = None) -> int:
+                     umap: dict | None = None, stable: tuple | None = None) -> int:
     """无组格的看图判裁定（`SeedAdmitParams.vis_rulings`）：待审格按前后文窗口（与 `ctx_hash` 同口径，宽 20）查裁定库，
     命中高把握可放的裁定 → 放行成裁定的字（通道 `vis_ruling`，provenance `match`，`evidence.vis_ruling` 留裁定摘要）。
     另：已放行格命中 `route=code_conflict` 的 src-1 裁定（同一私用码在源文本里是另一个字）→ 降回待审（见下）。
@@ -380,6 +410,13 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
         if _VIS_RULING_HARD & {d for d in (r.doubts or []) if isinstance(d, str)} or (r.evidence or {}).get("occluded"):
             continue
         (adm if r.admit else todo).append((r, _clf_ctx(seq, amap, i, -1, WIDTH), _clf_ctx(seq, amap, i, 1, WIDTH)))
+    # 窗口键新口径（`vis_ruling_stable_ctx`，缺省关）：键的前后文改取上游稳定字。过渡期新旧都查——先新后旧，一格只取先命中的那条、不合并，
+    # 命中记 `vis_ruling.ctx_hit`＝new|old（CV0 2026-12-01；去掉旧口径的条件见 doc/4-定字/看图判裁定窗口键.md）
+    swin: dict = {}
+    if getattr(p, "vis_ruling_stable_ctx", False) and stable is not None:
+        from ..feedback import wenyi as _wy
+        _cof = _wy.stable_char_of(*stable)
+        swin = {r.id: (_stable_ctx(seq, _cof, i, -1, WIDTH), _stable_ctx(seq, _cof, i, 1, WIDTH)) for i, r in enumerate(seq)}
     n = 0
     # 降审：已放行（非人裁）格的窗口命中 src-1 的 code_conflict 裁定（该码的唯一字≠现放行字，admit_ok=False）→ 降回待审，
     # doubt `src_code_conflict`。从净增数里减掉；放行遍在后，同格不会被本遍降下来又放回去（它已是 admit 才进 adm）。
@@ -413,10 +450,24 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
         if skip_half and (r.id or "")[-1:] in ("a", "b"):
             continue                                 # 夹注半格不靠终审裁定放行（等金标证据再开）
         # 精确键没中再查版本等价表（`RulingStore.get_equiv`，GM4／CV4 11-24）；护栏照旧，白名单按目标版本 vt 判
-        hit = next(((ver, x) for ver, subs in specs
-                    for x in [rget(_VIS_RULING_GROUP, ver, left, right)]
-                    if x and x.get("admit_ok") and x.get("conf") == "high" and x.get("char") and not x.get("other")
-                    and _ruling_han(x["char"]) and x.get("subclass") in subs), None)
+        def _win_hit(lf, rt):
+            return next(((ver, x) for ver, subs in specs
+                         for x in [rget(_VIS_RULING_GROUP, ver, lf, rt)]
+                         if x and x.get("admit_ok") and x.get("conf") == "high" and x.get("char") and not x.get("other")
+                         and _ruling_han(x["char"]) and x.get("subclass") in subs), None)
+        ctx_hit = None
+        if swin:
+            sl, sr = swin[r.id]
+            r.evidence["vis_ctx_stable"] = {"left": sl, "right": sr, "src": _wy.CTX_SRC}     # 写方按它写新口径的窗口键
+            hit, hit_old = _win_hit(sl, sr), _win_hit(left, right)
+            if hit is not None:
+                ctx_hit = {"ctx_hit": "new"}
+                if hit_old is not None and hit_old[1].get("char") != hit[1].get("char"):
+                    ctx_hit["ctx_old_char"] = hit_old[1].get("char")     # 新旧两条字不同：只取新的，记下供翻转清单核（出现即 bug）
+            elif hit_old is not None:
+                hit, ctx_hit = hit_old, {"ctx_hit": "old"}
+        else:
+            hit = _win_hit(left, right)
         ref_ = (amap.get(r.id) or (None,))[0]
         if hit is None and cells_sha:
             # 格锚点后备键（GM4／CV4 11-24，裁定键长期方案③）：窗口键都没中 → 格号＋写裁定时 cells_sha＋ref 全对，
@@ -463,6 +514,8 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
         vr = {k: v.get(k) for k in ("char", "conf", "why", "model", "prompt_ver", "cell", "subclass", "route")}
         # 终审 ref_lead 证人放行：via=ref_lead（层、领先量）；ruling_key／ruling_ver 只在非窗口精确命中时有
         vr.update({k: v[k] for k in ("via", "ref_lead", "ruling_key", "ruling_ver") if v.get(k)})
+        if ctx_hit:
+            vr.update(ctx_hit)                       # 窗口键命中的是新口径还是旧口径
         if v.get("ruling_key") == "u":
             vr.update({"u": v.get("u"), "win_sides": v.get("win_sides")})   # 按 u 命中：u 与前后 2 字哪侧相同
         elif v.get("ruling_key") == "anchor":
@@ -475,6 +528,93 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
         if half_ok and is_half:
             r.evidence["half"] = True                # 统计用，字形库可据此排除
         r.char, r.admit, r.channel, r.provenance, r.doubts = v["char"], True, "vis_ruling", "match", []
+        n += 1
+    return n
+
+
+def _wenyi_umap(ctx, page: int) -> dict | None:
+    """`wenyi_read` 用的本页 {格号: u}：同 `_uid_map`，但不要求 `ruling_by_u`、不要求裁定库有带 u 的裁定。没账／没这页这次切分 → None。"""
+    if ctx is None:
+        return None
+    from ..feedback.rulings import page_cells_sha
+    sha = page_cells_sha(ctx.book.id, page, ctx.store)
+    return _vis_cache().store_.uid_ledger().lookup(ctx.book.id, page, sha) or None
+
+
+_WENYI_BLOCK = frozenset({"near_form", "occluded", "excluded", "glyph_timeout", "llm_lowconf"})
+
+
+def _wenyi_stable(align_page, match_page) -> tuple:
+    """读口算键用的两张稳定取字表 `(ref, top)`：`wenyi.stable_maps`（写方读方同一处）。"""
+    from ..feedback import wenyi as wy
+    return wy.stable_maps(align_page, match_page)
+
+
+def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, stable: tuple | None = None) -> int:
+    """文意缓存读口（`SeedAdmitParams.wenyi_read`，缺省关；cv 跨板块接口第八节路径①）。→ 放行格净增数。
+    条件见 `wenyi_read` 字段说明。键的上下文用**上游稳定字**（`wenyi.CTX_SRC`＝`ref_or_3a`：整理本对位字，没有用 3a 首位候选；
+    `stable`＝`wenyi.stable_maps(align_ref 页, glyph_match 页)` 的两张表，与写方同一处），不用第四步放行中途的字——
+    邻格被别的遍改字键不漂（2026-12-01，史記 37:83:1:14 因邻格「軰」后改「輩」读不中）。只升不降；放行记在现有通道名 `vis_ruling`、`evidence.wenyi`。"""
+    from ..feedback import wenyi as wy
+    from ..groups import wenyi as wg
+    if not umap or not p.wenyi_models or not p.wenyi_prompt_shas:
+        return 0
+    wstore = wstore if wstore is not None else wy.open_store()
+    gs = {g: set(cs) for g, cs in wg.groups().items() if g in set(p.wenyi_groups)}
+    if not gs:
+        return 0
+    cols = [{"col": c.col, "chars": [{"id": r.id, "slot": r.slot, "sub": (r.id or "")[-1:] if (r.id or "")[-1:] in ("a", "b") else None,
+                                      "char": None} for r in c.chars]} for c in out]     # 只定读序；字由 char_of 取
+    char_of = wy.stable_char_of(*(stable or ({}, {})))
+    todo = []
+    for c in out:
+        for r in c.chars:
+            if r.admit or r.provenance == "human" or r.channel == "human":
+                continue
+            if (r.id or "")[-1:] in ("a", "b"):
+                continue                                 # 夹注半格一律留人审
+            if _WENYI_BLOCK & {d for d in (r.doubts or []) if isinstance(d, str)} or (r.evidence or {}).get("occluded"):
+                continue
+            if not umap.get(r.id):
+                continue
+            lr = wy.context([cols], r.id, char_of=char_of)
+            if lr is not None:
+                todo.append((r, wy.ctx_sha(*lr)))
+    n = 0
+    ovr = p.ruling_override_groups
+    for r, sha in todo:
+        ref_ = (amap.get(r.id) or (None,))[0]
+        # 同格多套（模型, 提示）并存：按 `wenyi_models`×`wenyi_prompt_shas` 的书写顺序取第一条命中的当主记录（它没定就不放，不往后找）；
+        # 后面命中的记录里有 settled 而字不同的 → 两套模型打架，不放
+        hits = [x for m in p.wenyi_models for ps in p.wenyi_prompt_shas
+                for x in [wstore.lookup(_cell_book(r.id), umap[r.id], sha, m, ps)] if x]
+        if not hits:
+            continue
+        rec = hits[0]
+        if any(x.get("state") == "settled" and x.get("char") != rec.get("char") for x in hits[1:]):
+            r.evidence = {**(r.evidence or {}), "wenyi_seen": {"state": "conflict", "u": umap[r.id]}}   # 只记，不改放行
+            continue
+        st = rec.get("state")
+        if st in ("variant", "blank"):
+            r.evidence = {**(r.evidence or {}), "wenyi_seen": {"state": st, "u": umap[r.id]}}   # 只记，不改放行
+            continue
+        if st != "settled" or rec.get("low_conf"):
+            continue
+        v = wy.votes(rec)
+        ch = rec.get("char")
+        if not ch or len(v) != 1 or v.get(ch, 0) < 2 or not _ruling_han(ch):
+            continue
+        grp = next((g for g, m in gs.items() if ch in m and ((r.char in m) or (ref_ in m))), None)
+        if grp is None:
+            continue                                 # 答案字与格现字、整理本字都不同组：不是文意组问题，不放
+        if ref_ and ch != ref_ and ovr is not None and not _override_ok(ovr, ch, ref_):
+            continue
+        ds = list(r.doubts or [])
+        r.evidence = {**(r.evidence or {}),
+                      "wenyi": {"char": ch, "group": grp, "n": v[ch], "model": rec.get("model"), "wenyi_ver": rec.get("wenyi_ver"),
+                                "prompt_sha": rec.get("prompt_sha"), "u": umap[r.id], "ctx_sha": sha, "ctx_src": wy.CTX_SRC},
+                      "lifted_from": {"char": r.char, "doubts": ds}}
+        r.char, r.admit, r.channel, r.provenance, r.doubts = ch, True, "vis_ruling", "match", []
         n += 1
     return n
 

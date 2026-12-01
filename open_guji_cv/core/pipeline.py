@@ -504,7 +504,7 @@ def resolve_params(pipeline: Pipeline, book, overrides: dict[str, dict] | None =
     """这册书这条管线各 Step 的参数 `{step_id: 参数对象}`（`Engine` 与不经 Engine 直接建的 `RunContext` 同一份）。
 
     层（低 → 高）：Step 默认 < 管线 yaml `params:` < 套书缺省（书仓 `code/defaults.yaml`）< 册配置 `params:`
-    （写 `null` = 去掉下层的值）< 调用方覆盖 `overrides`（CLI `--params`／控制台表单）。没在任何一层出现的 Step 不进表，
+    （写 `null` = 去掉下层的值）< 调用方覆盖 `overrides`（CLI `--params`／控制台表单；写 `null` = 去掉下层的值）。没在任何一层出现的 Step 不进表，
     `RunContext.params_for` 按 Step 默认＋册配置补。"""
     merged: dict[str, dict] = base_params(pipeline, book)
     for sid, kv in rehome_params(getattr(book, "params", None) or {}).items():
@@ -517,5 +517,10 @@ def resolve_params(pipeline: Pipeline, book, overrides: dict[str, dict] | None =
             else:
                 tgt[k] = v
     for sid, override in rehome_params(overrides or {}).items():
-        merged.setdefault(sid, {}).update(override)
+        tgt = merged.setdefault(sid, {})
+        for k, v in override.items():
+            if v is None:           # 运行覆盖写 null = 去掉下层同名键（回 Step 默认），与册配置层、params_provenance 口径一致
+                tgt.pop(k, None)
+            else:
+                tgt[k] = v
     return {sid: STEPS[sid].spec.params(**kv) for sid, kv in merged.items()}

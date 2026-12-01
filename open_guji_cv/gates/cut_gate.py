@@ -29,7 +29,7 @@ from ..products.kinds.row_segment_gate import CellForeign, CellQuality
 from ..steps._colview import merged_windows
 from ..steps.column_geometry import TABLE_COLUMN_REJECT
 from . import cell_quality as cellq
-from .cell_foreign import foreign_ink, page_threshold, to_tl
+from .cell_foreign import blob_foreign, foreign_ink, page_threshold, to_tl
 from .column_gate import COLUMN_GATE_SPEC
 from .row_segment_gate import ROW_SEGMENT_GATE_SPEC
 
@@ -112,6 +112,19 @@ class CutGateParams(BaseModel):
     #: 几乎全是贴版框的第 1 列右侧、第 9 列左侧）：探针切点落在粗外框与细内线之间，实际切点在细内线里侧，被算成「靠里 30–40px」。
     #: 开着时探针切点之后若紧跟一条窄墨脊（宽 ≤ 6% 列宽、整列高度上其后有全空的谷）就把探针挪到脊后再比。false＝旧行为。
     cut_inward_inner_rule: bool = True
+    #: `cut_too_inward` 的空谷豁免（2026-11-30，CV2；QTW 复核 #2295 时全唐文 039 还剩 7:4、165:6 两列假拒，看图都没切到字）：
+    #: 切点里侧紧挨着整列高度上全空的谷（≥4px，切线没有压着墨），且切点与探针之间那一条要么没有墨、要么只有细长的竖线
+    #: （界行残段：逐行墨宽都细、上下延伸超过列高两成）→ 这一侧不算靠里。字被切进去时切线必压着墨，过不了第一条；
+    #: 整块切掉的偏旁不细也不长，过不了第二条。false＝旧行为。
+    cut_inward_gap_exempt: bool = True
+    #: 空谷豁免按连通块判（2026-12-01，CV2；ZM 殿本 03／04／05／16／17 五册试跑，`cut_too_inward` 拒 18 列、看图 17 列没切到字，
+    #: CV0 复核：切点与探针之间都是白纸，旧判据被缝里的小墨点、短的界行残段、版框上的鼓包挡住）：切点与探针之间那一条、连同切点
+    #: 里侧 4px，里面每个连通块都得是「不是字」的三种之一才豁免——细竖线（任意长度的界行残段、裂纹）、小墨点、连着版框只鼓进来
+    #: 一点的包（见 `inward_gap_exempt`）。有一块伸进里侧去的字身、或者不细不小的独立块（可能是切掉的偏旁）就不豁免。
+    #: 不再要求切点里侧整列全空（污点页上零星噪点就过不了那条）。false＝#2328 的旧判据（整列空谷＋细长竖线）。
+    #: 标定：那 18 列放过 13 列，仍拒的 5 列全在卷首污点页（其中 17:1:6 是真切到「無」的横画）；同批页好列把切点人为往里挪
+    #: 12–45px 的 1152 次里，豁免而实际切到字身的 0 次。
+    cut_inward_gap_blob: bool = True
     cut_probe_margin: int = 60
     #: **写本书级旗档阈值**（2026-11-29，CV2，四期 P4；缺省全关，关时不进参数 dump、产物逐字节不变）。
     #: 写本笔画粘连多，`cut_touching`（R2s）／`cut_improvable`（R2）几乎每列都有：史記 cut-gate 310 列旗档误报 84.7%，
@@ -162,6 +175,10 @@ class CutGateParams(BaseModel):
     #: 撑成近方框、罩进上一字末笔，或本字顶笔与上一字末笔粘连被算成外来墨，nb 高却不是切分问题（殿本全量 hold 833 格里扁字约 25%）。
     #: 殿本 84/87/93 册 hold 75 格：扁字 own_h 0.17–0.44（一、二全在 0.31 以下），其余字最低 0.50（CV0 11-30）。0＝不看。缺省值不进参数 dump。
     foreign_hold_min_own_h: float = 0.45
+    #: 按字块归属量的邻字墨 `nb_blob`（`cell_foreign.blob_foreign`，CV2 2026-12-01）并排记进 `cells_foreign`：**影子量，不进拦截、
+    #: 不加列旗**。已进 `cells_foreign` 的格补记 nb_blob；矩形量没过、nb_blob ≥ `foreign_nb_min` 的格另记一条 hits＝
+    #: `cell_foreign_blob`。缺省关（关时不进参数 dump、产物逐字节不变）；CV0 量拦截档查准后再定换不换判据。
+    foreign_blob: bool = False
     #: **字框质量模型**（2026-11-30，CV2；缺省关，关时相关键都不进参数 dump、不调模型、产物逐字节不变）：
     #: `cell_quality`＝models 目录名（如 `cellq_v1`），空＝关。开了就读 `char_index` 紧框与原图，一页一批过小 CNN
     #: （`gates/cell_quality.py`），每格四个分 foreign／trunc／merge／split。四个分里最大的 ≥ 0.3 的格记进本列
@@ -180,7 +197,11 @@ class CutGateParams(BaseModel):
     #: `quality_hold_col_n` 个以上时拦这些格（0＝不用这条）。拦的格并进 `cells_foreign` 的 `hold`（`char_decide` 只读它）。
     #: 人钉的格（整列人定框或单格带 `manual` 旗）不打分、不旗、不拦。
     #: 权重 sha（模型表）进参数 dump：权重一换产物就判过期。开着而缺 torch 或权重时报错，不悄悄不算。
+    #: 拦截只看这几个头（逗号分隔，取它们的最大分比 hold 门槛）。缺省不含 split：殿本 05 册单格 ≥0.9 的 19 格里 split 头 10 格，
+    #: 多是「五下上工井卜」这类笔画简单的字被判成半个字、框其实对；全唐文「二」「八」同样（CV0 2026-12-01，ai-team
+    #: domain/CV/CV0/字框质量模型-按版式AB-2026-12-01/）。split 头仍记分、记旗，只是不拦。缺省值不进参数 dump。
     cell_quality: str = ""
+    quality_hold_heads: str = "foreign,merge,trunc"
     quality_calib: str = ""
     quality_col_flag: float = 0.15
     quality_flag_min: float = 0.5
@@ -206,18 +227,26 @@ class CutGateParams(BaseModel):
                 d.pop("judge_min", None)
             if self.cut_inward_inner_rule:
                 d.pop("cut_inward_inner_rule", None)     # 缺省开：开着不进 dump（参数指纹同加参数前），写 false 才进
+            if self.cut_inward_gap_exempt:
+                d.pop("cut_inward_gap_exempt", None)     # 同上
+            if self.cut_inward_gap_blob:
+                d.pop("cut_inward_gap_blob", None)       # 同上
             if self.foreign_hold_nb == 0.3:
                 d.pop("foreign_hold_nb", None)
             if self.foreign_hold_min_own_h == 0.45:
                 d.pop("foreign_hold_min_own_h", None)
             if not self.cell_quality:
-                for k in ("cell_quality", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
+                for k in ("cell_quality", "quality_hold_heads", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
                           "quality_hold_col_n", "quality_hold_col_min"):
                     d.pop(k, None)
             else:
+                if self.quality_hold_heads == "foreign,merge,trunc":
+                    d.pop("quality_hold_heads", None)
                 d["cell_quality_sha"] = cellq.weight_sha(self.cell_quality)
                 if self.quality_calib:
                     d["quality_calib_sha"] = cellq.calib_sha(self.cell_quality, self.quality_calib)
+            if not (self.foreign_blob and self.foreign_ink):
+                d.pop("foreign_blob", None)
             if not self.foreign_ink:
                 for k in ("foreign_ink", "foreign_nb_min", "foreign_out_min", "frame_line_rows", "foreign_hold_nb",
                           "foreign_hold_min_own_h"):
@@ -249,6 +278,9 @@ class CutGateStep(Step):
         wins: PageWindows = merged_windows(ctx, page)
         cols = wins.columns
         gcols = {g.col: g for g in geom.columns}
+        # 人钉的列不算（整列人定框的列带 `manual_cells` 旗；听人的，不当切错）
+        n_cut = {cc.col: sum(1 for x in cc.cells if x.kind != "blank")
+                 for cc in (cells.columns if cells is not None else []) if "manual_cells" not in (cc.flags or [])}
         expected = p.expected_cols_pages.get(page) or p.expected_cols or ctx.book.expected_cols
         page_gate1 = ctx.product("border_detect_gate_manifest", page)
         if has_pair_merged(page_gate1.flags) and page_gate1.expected_cols == expected - 1:
@@ -361,6 +393,11 @@ class CutGateStep(Step):
                         pts = inner_rule_points(raw, pts, c.border_top_in_column, c.border_bottom_in_column,
                                                 p.ink_threshold, p.cut_probe_margin)
                     d_l, d_r = c.band[0] - pts[0], pts[1] - c.band[1]
+                    if p.cut_inward_gap_exempt and max(d_l, d_r) > p.cut_inward_max_px:
+                        ex_l, ex_r = inward_gap_exempt(raw, c.band, pts, c.border_top_in_column,
+                                                       c.border_bottom_in_column, p.ink_threshold, p.cut_probe_margin,
+                                                       blob=p.cut_inward_gap_blob)
+                        d_l, d_r = (0 if ex_l else d_l), (0 if ex_r else d_r)
                     if max(d_l, d_r) > p.cut_inward_max_px:
                         side = "左" if d_l >= d_r else "右"
                         reasons.append(
@@ -391,6 +428,13 @@ class CutGateStep(Step):
                 flags.append("frame_residue：" + "、".join(
                     f"{end}端残留满宽段 {run} 行" for end, run in residue)
                     + f"（≥{p.frame_residue_min_run} 行判为版框没削干净，flag 不算错）")
+            gk = gcols[c.col].col_kind
+            if gk not in (None, "body", "table") and n_cut.get(c.col, 0):
+                # 非正文列被切出字框（2026-12-01，CV2 Q12）：`column_geometry.col_kind_guess` 认出本列位不是正文（版心、假竖线
+                # 劈开的半列；第一步判的也算），而 row_segment 仍给它切出了字框（没开 `col_kind_route`）。整列人钉的不记。flag 不拦。
+                label = {"banxin": "版心", "split": "假竖线劈开的半列", "edge": "版框外页边"}.get(gk, gk)
+                flags.append(f"nonbody_cut：本列位判为{label}（{gcols[c.col].col_kind_src}），不是正文，却切出了 "
+                             f"{n_cut[c.col]} 个字框")
             if c.col in remapped:
                 # 人钉的格按列图几何变化换算过（row_segment 1.54 起，v0.9.6 钉子护栏），只记不拦，口径同 row_segment_gate
                 flags.append("manual_cells_remapped：人钉的格按列图几何变化换算到新列图，位移超过 3px，待人核")
@@ -466,6 +510,91 @@ def inner_rule_points(raw, pts, top: float, bottom: float, ink_threshold: int = 
     return out[0], w - out[1]
 
 
+#: 空谷豁免：切点与探针之间那一条里有墨的行不到这么多 → 算没有墨
+INWARD_EMPTY_ROWS = 0.002
+#: 细长竖线：有墨的行里 95% 分位的逐行墨宽 ≤ max(6px, 这么多×列宽)（全唐文 039 p165c6 界行残段最宽 5px，同宽一条字身 90% 分位 11px）
+INWARD_LINE_W = 0.02
+#: 细长竖线：有墨的行（去掉两头各 5%）上下跨度 ≥ 这么多×参与投影的行数（一个字约占 1/20）
+INWARD_LINE_SPAN = 0.2
+
+
+#: 按连通块判的空谷豁免（`cut_inward_gap_blob`）。量都按列宽 w 折算（殿本列宽约 186px）。
+#: 细竖线：块的逐行墨宽 95 分位 ≤ max(6px, 这么多×w)，且高 ≥ 3 倍宽——界行残段、裂纹，长短不论（殿本竖画宽约 13px，过不了）
+BLOB_LINE_THIN = 0.045
+#: 粗一点的线（界行残墨连成 9–11px 宽）：逐行墨宽 ≤ 这么多×w，但要比一个列宽还高（比任何一笔都长）
+BLOB_LINE_WIDE = 0.065
+#: 小墨点：面积 ≤ 这么多×w²（约 200px²）且长边 ≤ `BLOB_SPECK_SIDE`×w（约 22px）
+BLOB_SPECK_AREA = 0.006
+BLOB_SPECK_SIDE = 0.12
+#: 版框上的鼓包：块连到探针外侧（版框那边），伸进切点里侧不超过 这么多×w（约 9px；殿本 04:31:7 版框上一个 17×21 的墨点伸进 6px）。粘在版框上的字会伸进去几十像素，不算
+BLOB_BUMP_DEPTH = 0.05
+
+
+def _gap_blob_exempt(ink: np.ndarray, band, pts, w: int) -> tuple[bool, bool]:
+    """`inward_gap_exempt` 的连通块判据：`ink`＝参与投影的那些行的墨（bool），返回左、右能不能豁免。"""
+    import cv2
+
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    out = []
+    for side, a, b in (("L", int(pts[0]), int(band[0])), ("R", int(band[1]), int(pts[1]))):
+        if b <= a:
+            out.append(False)
+            continue
+        z0, z1 = (a, min(w, b + INNER_RULE_GAP)) if side == "L" else (max(0, a - INNER_RULE_GAP), b)
+        ok = True
+        for i in np.unique(lab[:, z0:z1]):
+            if i == 0:
+                continue
+            x, y, wd, hh, area = (int(v) for v in st[i])
+            rows = (lab[y:y + hh, x:x + wd] == i).sum(axis=1)
+            rw = float(np.percentile(rows[rows > 0], 95))
+            depth = (x + wd - b) if side == "L" else (a - x)          # 伸进切点里侧多少
+            outer = (x < a) if side == "L" else (x + wd > b)          # 连到探针外侧
+            line = ((rw <= max(6.0, BLOB_LINE_THIN * w) and hh >= 3 * max(rw, 4.0))
+                    or (rw <= BLOB_LINE_WIDE * w and hh >= w))
+            speck = area <= BLOB_SPECK_AREA * w * w and max(hh, wd) <= BLOB_SPECK_SIDE * w
+            bump = outer and depth <= BLOB_BUMP_DEPTH * w
+            if not (line or speck or bump):
+                ok = False
+                break
+        out.append(ok)
+    return out[0], out[1]
+
+
+def inward_gap_exempt(raw, band, pts, top: float, bottom: float, ink_threshold: int = 128,
+                      row_margin: int = 60, blob: bool = True) -> tuple[bool, bool]:
+    """`cut_too_inward` 各侧（左、右）能不能豁免：切点以外到探针之间没有字的墨，切线也没压着字。
+
+    投影口径同探针。`blob`（缺省，`cut_inward_gap_blob`）：切点与探针之间那一条连同切点里侧 `INNER_RULE_GAP` 像素里，
+    每个连通块都是细竖线、小墨点或版框上的鼓包（`BLOB_*`）才豁免；块按整列的墨连通，伸进里侧的字身一看就不是这三种。
+    `blob=False`＝旧判据，一侧豁免要两条都满足：切点里侧 `INNER_RULE_GAP` 像素墨占比都 ≤ `INNER_RULE_LOW`（切线没压着墨）；
+    切点与探针之间那一条没有墨（有墨行 ≤ `INWARD_EMPTY_ROWS`），或者只有细长竖线（见 `INWARD_LINE_W`、`INWARD_LINE_SPAN`）。
+    """
+    h, w = raw.shape[:2]
+    y0, y1 = int(max(0, top)) + row_margin, int(min(h, bottom)) - row_margin
+    if y1 - y0 < 200:
+        return False, False
+    ink = raw[y0:y1] < ink_threshold
+    if blob:
+        return _gap_blob_exempt(ink, band, pts, w)
+    prof = ink.mean(axis=0)
+    out = []
+    for a, b, inside in ((int(pts[0]), int(band[0]), prof[int(band[0]):int(band[0]) + INNER_RULE_GAP]),
+                         (int(band[1]), int(pts[1]), prof[max(0, int(band[1]) - INNER_RULE_GAP):int(band[1])])):
+        if b <= a or len(inside) < INNER_RULE_GAP or float(inside.max()) > INNER_RULE_LOW:
+            out.append(False)
+            continue
+        cnt = ink[:, a:b].sum(axis=1)
+        ys = np.flatnonzero(cnt)
+        if len(ys) <= INWARD_EMPTY_ROWS * len(cnt):
+            out.append(True)
+            continue
+        thin = float(np.percentile(cnt[ys], 95)) <= max(6.0, INWARD_LINE_W * w)
+        span = float(np.percentile(ys, 95) - np.percentile(ys, 5))
+        out.append(bool(thin and span >= INWARD_LINE_SPAN * len(cnt)))
+    return out[0], out[1]
+
+
 def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
     """字框外来墨自检（见 `CutGateParams.foreign_ink`）：就地给格级闸各列加旗，只加旗、不动拦。"""
     try:
@@ -483,11 +612,13 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     for col in chars.columns:
         chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
         boxes = [to_tl(c.bbox_page, W) for c in chs]
+        blob = _blob_scores(ctx, page, col.col, chs) if p.foreign_blob else {}
         for i, c in enumerate(chs):
             f = foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr)
             tag = f"{c.slot}{c.sub or ''}"
             hit = found.setdefault(col.col, {})
             names = []
+            nbb = blob.get(i)
             if f["nb"] >= p.foreign_nb_min:
                 hit.setdefault("cell_foreign_ink", []).append(f"{tag}（{f['nb']:.2f}）")
                 names.append("cell_foreign_ink")
@@ -497,8 +628,11 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             if f["hl_rows"] >= p.frame_line_rows:
                 hit.setdefault("cell_frame_line", []).append(f"{tag}（{f['hl_rows']} 行）")
                 names.append("cell_frame_line")
+            if nbb is not None and nbb >= p.foreign_nb_min and "cell_foreign_ink" not in names:
+                names.append("cell_foreign_blob")          # 影子：只进 cells_foreign，不进列旗
             if names:
                 per_cell.setdefault(col.col, []).append(CellForeign(
+                    nb_blob=None if nbb is None else round(nbb, 4),
                     slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
                     bbox_page=[round(float(v), 1) for v in c.bbox_page],
                     nb=round(f["nb"], 4), out=round(f["out"], 4), hl_rows=int(f["hl_rows"]), hits=names,
@@ -512,9 +646,30 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             rc.flags.append(f"{name}：slot {'、'.join(slots[:8])}{' 等' if len(slots) > 8 else ''} {desc[name]}（flag 不算错）")
 
 
+def _blob_scores(ctx: RunContext, page: int, col: int, chs) -> dict[int, float]:
+    """一列各字的 nb_blob（下标同 `chs`）；列图或字块图读不出的格不给分。"""
+    try:
+        img = ctx.image("column_image", column_key(page, col))
+    except Exception:  # noqa: BLE001
+        return {}
+    idx, cells = [], []
+    for i, c in enumerate(chs):
+        if not (c.patch_key and c.bbox_col):
+            continue
+        try:
+            patch = ctx.image("char_patch", c.patch_key)
+        except Exception:  # noqa: BLE001
+            continue
+        idx.append(i)
+        cells.append(((int(c.bbox_col[0]), int(c.bbox_col[1])), patch))
+    return dict(zip(idx, blob_foreign(img, cells))) if cells else {}
+
+
 #: 进 `cells_quality` 的最低分；列级旗「一格就算」的门槛
 QUALITY_KEEP = 0.3
 QUALITY_COL_ONE = 0.9
+#: 模型四个头的次序（`cell_quality.score_page` 每格四个分）
+QUALITY_HEADS = ("foreign", "trunc", "merge", "split")
 
 
 def manual_cell_keys(cells) -> set[tuple]:
@@ -553,6 +708,7 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     else:
         scores, wrong = cellq.score_page(p.cell_quality, gray, cols), None
     thr = None
+    hold_idx = [QUALITY_HEADS.index(h.strip()) for h in p.quality_hold_heads.split(",") if h.strip()]
     by_col = {rc.col: rc for rc in man.columns}
     for k, ((cno, chs), cc, sc) in enumerate(zip(metas, cols, scores)):
         rc = by_col.get(cno)
@@ -562,9 +718,10 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         if pw is not None:
             rc.col_score = round(1.0 - pw, 3)
         mx = sc.max(axis=1) if len(sc) else np.zeros(0)
-        hold = (mx >= p.quality_hold_cell) if p.quality_hold_cell > 0 else np.zeros(len(mx), bool)
-        if p.quality_hold_col_n > 0 and int((mx >= p.quality_hold_col_min).sum()) >= p.quality_hold_col_n:
-            hold = hold | (mx >= p.quality_hold_col_min)
+        mh = sc[:, hold_idx].max(axis=1) if len(sc) and hold_idx else np.zeros(len(mx))
+        hold = (mh >= p.quality_hold_cell) if p.quality_hold_cell > 0 else np.zeros(len(mx), bool)
+        if p.quality_hold_col_n > 0 and int((mh >= p.quality_hold_col_min).sum()) >= p.quality_hold_col_n:
+            hold = hold | (mh >= p.quality_hold_col_min)
         recs = []
         for i, c in enumerate(chs):
             if mx[i] < QUALITY_KEEP:
