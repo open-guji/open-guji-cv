@@ -23,6 +23,7 @@ from ..seg.cut_select import ckpt_fingerprint, get_judge, scale_suffix
 from ..seg.profile import frame_only_edge_cells as _frame_only_edge_cells
 from ..impl.keben.row_grid import fit_page_grids
 from ..impl.keben import boundary_net as _bnet
+from ..seg import lattice as _lattice    # 不进 code_deps：只在 `lattice` 开着时调，改它由 lattice_rev 让开了的书判过期
 from ..impl.keben.row_boundaries import slot_mask_from_occupied, _thin_bar, ROW_SPLIT_FLAG, YI_LISTEND_MAX_W, YI_LISTEND_MID
 
 #: 行切分正门（`segment_column` 等）所在的缺省模块。套书可复制一份到 books/<套书>/ 并在 `core/seg_set.OVERRIDES`
@@ -1452,6 +1453,24 @@ class RowSegmentParams(BaseModel):
     alt_trigger: str = "suspect"
     #: `alt_k`：算 `cut_score` 判官分、出 judge 来源备选用的字间界线判官模型名（同 `boundary_net`）。空＝不算判官分、不出 judge 备选。
     alt_judge: str = ""
+    #: **逐线候选**（影子键，2026-12-01 CV2 Q5 续；schema 见 `doc/2-切字/切分多备选.md`，约定见 `doc/参考/跨板块接口.md` 第二节）：
+    #: 每列在 `ColumnCells.lattice` 里出候选切线（现役线＋每条现役线 ±`lattice_win` 格距内的白缝、粘连谷、格距推线，高格里的谷），
+    #: 每条带 `lid`、`track`、`origin`、`near_k`、`feat`（行墨、直线穿墨、折线穿墨、判官分）；列另带 `lattice_n_hint`（期望格数）。
+    #: 落盘是按轨的平行数组，读用 `ColumnCells.lattice_rows()`。
+    #: 第二步只出候选与自己的分，不挑（挑在第四步，段分在第三步）；主链任何 Step 都不读它（`tests/test_lattice.py` 守着）。
+    #: False＝关（缺省，不进参数 dump，产物逐字节不变）。**挑路证明有效之前任何书、组的配置都不开，只在 bench 与实验分支开**（CV0 12-01）。
+    lattice: bool = False
+    #: `lattice`：窗口半宽（格距的倍数）、每条现役线窗内至多几条非现役候选、一轨候选总数上限（现役线数的倍数）。
+    lattice_win: float = 0.6
+    lattice_per_win: int = 4
+    lattice_max_mult: float = 4.0
+    #: `lattice`：非现役候选的留舍分上限（`seg.lattice.column_lattice` 的 `keep`）：候选自身穿墨比例减所归现役线的可疑度 ≤ 它才留。
+    #: 0（缺省）＝现役线干净、格高匀的地方只留白缝；调小更省（−0.05 约少两成候选），调大更全（0.03 接近上限）。覆盖与倍数见 doc。
+    lattice_keep: float = 0.0
+    #: `lattice`：算 `feat.judge` 用的字间界线判官模型名（同 `boundary_net`）。空＝用 `boundary_net`／`alt_judge` 配的那个，都没有就不出判官分。
+    lattice_judge: str = ""
+    #: `lattice`：连着的正文字段另出「少一格／多一格」均分的格位（`slot-1`／`slot+1`）。缺省关（候选多一倍，见 doc 的覆盖表）。
+    lattice_n_alt: bool = False
     #: 表里带 `cells`（整列写定，格式同 manual-cells 的 `expected.cells`）的行出的备选，**顶掉** `alt_nojz` 那份（一列只有一份备选）。
     #: False（缺省，不进参数 dump）＝本列已有 alt_nojz 备选就不出。
     alt_cells_first: bool = False
@@ -1602,6 +1621,12 @@ class RowSegmentParams(BaseModel):
             if not self.alt_k:
                 for k_ in ("alt_k", "alt_origins", "alt_trigger", "alt_judge"):
                     d.pop(k_, None)
+            if not self.lattice:
+                for k_ in ("lattice", "lattice_win", "lattice_per_win", "lattice_max_mult", "lattice_keep", "lattice_judge",
+                           "lattice_n_alt"):
+                    d.pop(k_, None)
+            else:
+                d["lattice_rev"] = _lattice.LATTICE_REV      # 候选出法一改，只让开了的书判过期
             if not self.alt_cut:
                 d.pop("alt_cut", None)
             else:
@@ -2459,7 +2484,27 @@ class RowSegmentStep(Step):
             alt_out = [c for c in alt_out if c.col in keep]
             if alt_out:
                 pc = pc.model_copy(update={"alt_columns": alt_out})
+        if p.lattice:
+            pc = self._lattice(ctx, p, page, pc)
         return {"cells": pc}
+
+    @staticmethod
+    def _lattice(ctx, p, page: int, pc: PageCells) -> PageCells:
+        """逐线候选（`lattice`，影子键）：主切法每列出候选切线，挂 `ColumnCells.lattice`；不动格、不动备选列。"""
+        name = p.lattice_judge or p.boundary_net or p.alt_judge or None
+        judge = (lambda g, ys, per: _bnet.score(name, g, ys, per)) if name else None
+        cols = []
+        for c in pc.columns:
+            if not c.ok or not c.cells:
+                cols.append(c)
+                continue
+            img = ctx.image("column_image", column_key(page, c.col))
+            lat = _lattice.column_lattice(img, c.content_x, c.cells, c.period or pc.period, ink_threshold=p.ink_threshold,
+                                          win=p.lattice_win, per_win=p.lattice_per_win, max_mult=p.lattice_max_mult,
+                                          keep=p.lattice_keep,
+                                          judge=judge, n_alt=p.lattice_n_alt)
+            cols.append(c.model_copy(update={"lattice": _lattice.pack(lat), "lattice_n_hint": c.n_body_slots}) if lat else c)
+        return pc.model_copy(update={"columns": cols})
 
     @staticmethod
     def _alt_k(p, gate, gc, img, out, alt_out, _seg, _emit, base, prior_flags, occ, n_body_col, n_body_plain,
