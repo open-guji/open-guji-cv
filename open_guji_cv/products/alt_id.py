@@ -31,3 +31,19 @@ def alt_col(columns: Iterable | None, col: int, alt_id: "str | Mapping[int, str]
     """取 (col, alt_id) 那一份备选列；没有返回 None。"""
     want = want_alt_id(alt_id, col)
     return next((c for c in (columns or ()) if c.col == col and alt_id_of(c) == want), None)
+
+
+def alt_groups(columns: Iterable | None) -> list[tuple[str, list]]:
+    """备选列按 alt_id 分组：[(alt_id, [这一份的各列])]，按 a1、a2… 排；组内列序不变、一列至多一份。
+    第三步各小步对每组各跑一遍（组内格 id、列号都不重），单份备选（都是 a1）时就是原来那一遍。"""
+    out: dict[str, list] = {}
+    for c in (columns or ()):
+        out.setdefault(alt_id_of(c), []).append(c)
+    return sorted(out.items(), key=lambda kv: int(kv[0][1:]) if kv[0][1:].isdigit() else 0)
+
+
+def carry_alt_id(out_cols: list, src_cols: Iterable | None) -> list:
+    """把来源列（同一组）的 `alt_id` 原样带到同列号的产出列上；来源没有 `alt_id`（单份备选的旧产物）就不动，
+    产出逐字节同旧。"""
+    src = {c.col: getattr(c, "alt_id", None) for c in (src_cols or ())}
+    return [c.model_copy(update={"alt_id": src[c.col]}) if src.get(c.col) else c for c in out_cols]

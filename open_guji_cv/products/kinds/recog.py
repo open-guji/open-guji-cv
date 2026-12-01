@@ -123,6 +123,15 @@ class ColumnMatch(BaseModel):
     error: str | None = None
     #: 本列各格的判决，按格号
     chars: list[MatchRec] = Field(default_factory=list)
+    #: 备选列的号（a1、a2…；row_segment `alt_k` 一列多份备选时由第二步给，逐步原样带下来）。主切法的列、只有一份备选的旧产物为 None，**不落盘**。
+    alt_id: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_none_alt_id(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("alt_id") is None:
+            d.pop("alt_id", None)
+        return d
 
 
 class PageMatch(BaseModel):

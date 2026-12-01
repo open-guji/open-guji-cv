@@ -265,14 +265,19 @@ class GlyphNearStep(Step):
         ran = bool(p.alt_columns and match.alt_columns and chars.alt_columns)
         if ran:
             from ..products.alt_view import AltView, alt_override
-            acols = {c.col for c in match.alt_columns} & {c.col for c in chars.alt_columns}
-            # 备选那遍：ctx 换成「全部备选列」视图，方法里 `ctx.product`／`ctx.image` 读到的才是备选那份（id 与主切法同号）
-            with alt_override(ctx.book.id, page, acols):
-                alt, amodels = self._pass(AltView(ctx), page, p,
-                                          [c for c in match.alt_columns if c.col in acols],
-                                          [c for c in chars.alt_columns if c.col in acols])
-            for k, v in amodels.items():
-                models.setdefault(k, v)
+            from ..products.alt_id import alt_groups, carry_alt_id
+            cgrp = dict(alt_groups(chars.alt_columns))
+            for aid, mcols in alt_groups(match.alt_columns):        # 一列多份备选（`alt_k`）：每份各一遍
+                ccols = cgrp.get(aid, [])
+                acols = {c.col for c in mcols} & {c.col for c in ccols}
+                # 备选那遍：ctx 换成「全部备选列」视图，方法里 `ctx.product`／`ctx.image` 读到的才是备选那份（id 与主切法同号）
+                with alt_override(ctx.book.id, page, acols, None if aid == "a1" else aid):
+                    got, amodels = self._pass(AltView(ctx), page, p,
+                                              [c for c in mcols if c.col in acols],
+                                              [c for c in ccols if c.col in acols])
+                alt += carry_alt_id(got, mcols)
+                for k, v in amodels.items():
+                    models.setdefault(k, v)
         return {"glyph_near": PageNear(page=page, methods_sha=p.methods_sha, columns=cols, alt_columns=alt, alt_ran=ran,
                                        models=models, skipped_methods=skipped)}
 
