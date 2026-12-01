@@ -15,7 +15,7 @@ block 那条 flag」，这道闸自己在 `run_page` 里按判据分别决定写
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 
 from ...core.spec import COLUMN_PX, ProductKindSpec
 from ...core.step import register_kind
@@ -57,6 +57,19 @@ class GateColumn(BaseModel):
     frame_residue_top: int = 0  # 清理后上端残留的满宽连续段行数（frame_residue 判据）
     frame_residue_bottom: int = 0  # 下端同 frame_residue_top
     band_width: float  # 文字带宽（content_x 两端之差，px）
+    #: 列类型（跨板块接口第六节，影子键）：`body`／`banxin`（版心）／`edge`（版框外页边）／`table`（册配置点名的表格列）／
+    #: `split`（一列被假竖线劈开的半列）。`column_geometry.col_kind_guess` 开着才写，关着两键都不落盘。
+    col_kind: str | None = None
+    #: 列类型谁判的：`layout`＝第一步 `line_index.kind`；`config`＝册配置；`cut`＝第一步没判出、第二步兜底（`seg/col_kind.py`）。
+    col_kind_src: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_unset_col_kind(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and self.col_kind is None:
+            d.pop("col_kind", None)
+            d.pop("col_kind_src", None)
+        return d
 
 
 class GateManifest(BaseModel):
