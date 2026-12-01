@@ -4136,7 +4136,7 @@ ENTRIES: tuple[Equiv, ...] = (
           old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
           evidence=_JZNET_1201),
     Equiv(module='open_guji_cv.impl.keben.row_boundaries',
-          new='7f248e395e625a37c3368c388ec7f1c4cdc3d36df2a97a5b7d4a63feea103bc9',
+          new='0e8897339d75079eb4cbfed153c9256a6c0a475b3e9741e45ef9fb7fa90298a3',
           old='78f5c57cc4478233c19a103b882904dbff8be2d2bf7536591fcdbc4bbdfc5af0',
           evidence=_JZNET_1201),
 )
