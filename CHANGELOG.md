@@ -6,6 +6,11 @@
 - PATCH（缺省开，CV0 11-30）：`cell_foreign.foreign_ink` 多出 `own_h`（扣掉外来墨后本字墨行跨度÷框高），`cells_foreign[].own_h` 落盘；cut_gate `foreign_hold_min_own_h`（缺省 0.45）——own_h 低于它的格不进高置信档（「一二三六」扁字撑框、顶笔粘连的误报，殿本 hold 里约 25%）。cut_gate 指纹变（随 #2283／#2288 同版）。
 ## [未发版]
 
+- PATCH（新参数，缺省不出；不开时收尾产物逐字节不变；CV3 Q8）：收尾 `glyph_analyzer` 加影子键 `FinalRec.fuse`（统一概率打分器 `fuse-score/1`，`clustering/fuse_score.py`；参数 `glyph_analyzer.fuse` 写打分表路径才出，缺省不出、产物逐字节不变；`cands[].p`／`p_src`／候选次序不变）；拟合脚本 `scripts/fit_fuse_score.py`。要 3a `MatchRec.agree`。
+- PATCH（只改 eval 与文档，不动 Step 与指纹；CV2，CV0 定 11-30）：`cut-2d`、`cut-gate` 把生产里有人定切分的列（manual-cells、column-slots、touching-cuts、solo-notes、head-raise-columns 的 active 裁决）单独分层报 `metrics.by_pinned`、`pinned_columns`，不进主指标、闸的检出率／误报率和翻转清单（bench 仍不带人裁跑）。有人钉列的书主指标分母会变小，基线要重发。登记表写明全唐文在书层写 `ink_trim: false` 之前重切要带 `--params`。
+- PATCH（只动 eval 与文档，不动 Step 与指纹，产物不变；CV4 12-01，CV0 定）：`decide-guards` 的 `channel_audit` 把经文意缓存读口放行的格（`evidence.wenyi`）单列为 `wenyi` 通道；`doc/4-定字/文意缓存读口.md` 写明己已巳（jys）的开启条件（缺省不含，按书列、`wenyi` 通道抽查放行错 0 才开）。
+- PATCH（缺省关，关着产物逐字节不变、已登记 code_equiv；CV2 12-01，CV0 同意）：`cut_gate.foreign_blob`——按字块归属量的邻字墨 `nb_blob`（`cell_foreign.blob_foreign`：字块图贴回列图得每格自己的墨，列图连通块里本格只占小半、其余归邻格的算带入）并排记进 `cells_foreign[].nb_blob`；矩形量没过、nb_blob ≥ `foreign_nb_min` 的格另记一条 hits＝`cell_foreign_blob`。**影子量，不进拦截、不加列旗**。起因：矩形 nb 在上下字笔画交错时必然套进邻字墨，史記 cut-lattice 冻结页 nb≥0.1 的 143 格里字块真带入只 47 格。CV0 量拦截档查准后再定换不换判据。
+
 - 新 bench（只动评测，不动 Step，各书产物不变；CV3 Q2，12-01）：`read-3a-openset` 库外模拟——`scripts/eval_match_bench.py --openset` 对每个 answerable 格再跑一遍，把金标字整个字头（折叠组）从库里摘掉后重查库重判，判 same 即库外误认；按字头库内刻例数分桶（1–5 长尾单列）、按来路、按是否异体同形报。原型三书基线（现役配置）：殿本 g24 136/2,597、史記 40/2,989、全唐文 123/2,995，八成以上走共识升档。说明见 `doc/bench说明.md`。
 - PATCH（新开关，缺省 0＝关；关着 row_segment 产物逐字节不变、已登记等价，各书不过期；CV2 Q6 折线）：`row_segment.cut_blob_settle` 切线贴块——切点修整串最后一道（`row_boundaries._blob_settle`）。直线格线定归属，被直线劈开的小截（面积 ≤35%、上下跨 ≤0.3 格高、宽 ≤0.4 格高）整块归回多的那边，现选切线不符的列逐列挪到上格墨之下、下格墨之上（kind `blob_line`，`chosen_by="blob"`）。治字框微小带入上下邻字（上字戈钩、捺尾、竖尾的一小截）。不挪直线、不改格数、格的方框不变。
 - 新增（缺省关；关着产物逐字节不变、code_equiv 已登（史記 03 全册），各书不过期；CV4 12-01，跨板块接口第八节路径①）：收尾 `char_decide` 文意缓存读口 `seed_admit.wenyi_read`——待审格按「册＋u＋本页上下文 sha＋模型＋提示 sha」查 `<feedback>/wenyi/`，只认 `state=settled` 且采样同字，放行沿用 `vis_ruling` 通道、`evidence.wenyi` 留摘要；模型与提示 sha 从书配置 `wenyi_models`／`wenyi_prompt_shas` 读，开时 `wenyi_cache_pin` 进参数 dump。判据见 `doc/4-定字/文意缓存读口.md`。

@@ -137,6 +137,17 @@ def _wilson_upper(k: int, n: int, z: float = 1.96) -> float | None:
     return round((p + z * z / (2 * n) + z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5)) / d, 4)
 
 
+WENYI_CHANNEL = "wenyi"
+
+
+def _audit_channel(e: dict, r: dict) -> str | None:
+    """抽查例归哪个通道：缺省是抽样时的通道；现行产物里经文意缓存读口放行的格（`evidence.wenyi`，通道名沿用 `vis_ruling`）
+    单列为 `wenyi`，开读口、列 jys 之前按它单独看放行错（CV0 2026-12-01 定）。"""
+    if r.get("admit") and (r.get("evidence") or {}).get("wenyi"):
+        return WENYI_CHANNEL
+    return e.get("channel")
+
+
 def channel_audit(res: list[dict]) -> dict:
     """放行抽查按通道（抽样时的通道，送审格单列为「送审(未放行)」）：抽到 n、放行对 admit_ok、放行错 admit_wrong（含已知例外 known）、
     送审 review（没放行；其中首选字＝金标的 top1_ok，只对有正字的好格计）、放行错率 Wilson 95% 上限。
@@ -207,7 +218,7 @@ def check(root: Path, other: Path | None = None, human: str | None = None, cases
             ok = _case_ok(e, r, carve)
             res.append({"u": e.get("u"), "cell": key, "category": e["category"], "expect": e["expect"], "admit": r.get("admit"), "human": e.get("human"), "written": w,
                         "char": got, "channel": r.get("channel"), "ok": ok, "carve_pair": carve,
-                        "known": e.get("known_exception"), "audit_channel": e.get("channel")})
+                        "known": e.get("known_exception"), "audit_channel": _audit_channel(e, r)})
         keep = [x for x in res if x["category"] == "keep_admit" and x.get("status") != "no_cell"]
         kept_lost = [x["cell"] for x in keep if not (x["admit"] and x["char"] == x["human"])]
         judged = [x for x in res if x.get("ok") is not None]

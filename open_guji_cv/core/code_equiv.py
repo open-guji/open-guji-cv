@@ -829,6 +829,13 @@ _CV_ROOT_1130 = ("找 cv 仓根的写法统一改调 open_guji_cv.cv_root.cv_roo
                  "2026-11-30（CV4，cv_root 根修）")
 
 
+_GROUP_DISC_1201 = ("Q4 通用组内分类器（CV3 2026-12-01，CV4 看过预告无异议）：3b 加方法 group_disc（书级 pair_clf 文件里组内两两的对各判一次、按成员平均；"
+                    "缺省没有书配置用它）。near_methods 包根只多 import 一个模块、METHODS 多一个名字、parse_spec 许 {path, group, sim}（原先这种写法直接报错），"
+                    "已有方法的代码一字不动；四步（glyph_near、glyph_analyzer、glyph_vis、group_decision）只在 code_deps 里 near_methods.pair_clf 后加 "
+                    "near_methods.group_disc，运行逻辑不变——没配 group_disc 的书产物逐字节不变按构造成立；near_methods 经 SPLITS 合回原一项。"
+                    "登记表 v2.json 各组 handling.methods 多许一个 group_disc（只是许可，别的键逐组核过不变）。本机缺 manager 备料跑不了 "
+                    "scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变；tests 相关 1502 passed。")
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -3971,6 +3978,27 @@ ENTRIES: tuple[Equiv, ...] = (
           new='c99768f0272b46e06991392ca162d269ca2495fd39443c912f93af0092903197',
           old='b86eaa3e44ca9c213ea770467fbd31257181bb2f9ab54bc7b94b47418bba0dd7',
           evidence='Kind 加 wenyi_glyph（文意缓存事件，event_level 归 ai）：decide_gate（char_decide 出口闸，--gate）在史記 30 全册 191 页（1–191，包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）上与 c7d1b227 产物逐字节相同；char_decide、cell_state、group_decision 同为 191/191（GM2 跑，2026-11-30）'),
+    # CV3 12-01（Q4）：3b 加 group_disc 方法，见 _GROUP_DISC_1201
+    Equiv(module="open_guji_cv.groups.near_methods",
+          new="c367491cbcb1b916710da6d5bffc5205a0a4997bf6bf6a308426280099665d0c",
+          old="33581b052092d5fba754e92d857325ab1309dea6c844916e79d09a9052ee147c",
+          evidence=_GROUP_DISC_1201),
+    Equiv(module="open_guji_cv.steps.glyph_near",
+          new="c81cc4b6d81f7cf7db718ab9c3f4c24d028a082a82f78e0ca1cb8f99814e1bf5",
+          old="b129865921667d1033ef2797fec693020734c1c12e3b8b2b17d2a700cce5c9ca",
+          evidence=_GROUP_DISC_1201),
+    Equiv(module="open_guji_cv.steps.glyph_analyzer",
+          new="0f44acff65afb1523197d404991f5ca93fc5a6606872d4aba7482aab490bcea2",
+          old="55d9c5dafed08204ebc467c46e0e22c5b095a7ea4baff9f5248bbadb6ab02033",
+          evidence=_GROUP_DISC_1201),
+    Equiv(module="open_guji_cv.steps.glyph_vis",
+          new="c8ae00e058dd998cc3af3e1c3bd87337c02dae6831937fe4ee86bd911907df47",
+          old="a732a2bb6615206453fd446fb62edea53d4c179cddd84cc9559348a1cb4c34b3",
+          evidence=_GROUP_DISC_1201),
+    Equiv(module="open_guji_cv.steps.group_decision",
+          new="983f02af61dddcf6ad07396781f61995e02ae0402b1586a7f7e5aa76ea2cf029",
+          old="ee490c5e78b1f5091cf37050a95f38ff5034612b5092e0eef4ee36b2ec1f4854",
+          evidence=_GROUP_DISC_1201),
     # cv #2329：row_segment.cut_blob_settle 折线贴块（缺省关，关着逐字节不变）。
     Equiv(module="open_guji_cv.steps.row_segment",
           new="77bd5a25195d2db10e2fc21c07588602bdb07901f64ebf87e0c5d57e0b9d0b48",
@@ -3980,6 +4008,29 @@ ENTRIES: tuple[Equiv, ...] = (
           new="ca217c49c9d0d9b2950c07fee23d10175623b38971afee1c9fc40ca649c045f4",
           old="78f5c57cc4478233c19a103b882904dbff8be2d2bf7536591fcdbc4bbdfc5af0",
           evidence="row_segment 在史記 42 cut-lattice 冻结页 12 页（2,27,34,43,54,64,94,96,99,102,116,135，含开关开时会改线的 34、43、96、102、135）上与 origin/dev 产物逐字节相同；cv #2329 加 cut_blob_settle（缺省 0＝关）"),
+    # 收尾影子键 FinalRec.fuse（统一概率打分器 fuse-score/1，参数 glyph_analyzer.fuse 缺省 None：不进参数 dump、不读打分表、不调打分器；CV3 Q8 2026-12-01）
+    Equiv(module='open_guji_cv.steps.glyph_analyzer',
+          new='269f00b24a1048aca2d6ebcc13236b531f9b6900cca7ad96fde6103dfd58356b',
+          old='534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74',
+          evidence='glyph_analyzer 在殿本 04 15 页（--pages 5,10,15,20,28,35,41,50,60,68,78,85,90,102,109）上与 origin/dev d31a8a3 产物逐字节相同（合进 #2349 的 group_disc code_dep 后重跑）；'
+                   '上游＝cv0.7.116-c25-g24-m2-rename 包（只有 glyph_match，没有 3b／3d 产物，带 near／traits 的路径由 tests/test_glyph_near_analyzer.py、'
+                   'test_glyph_near_multi_group.py、test_fuse_score.py 守）；新 code_dep clustering.fuse_score 经 SPLITS 合回；scripts/code_equiv.py check，CV3 2026-12-01'),
+    # cut_gate.foreign_blob：按字块归属量的 nb_blob（影子，缺省关，关着逐字节不变）。
+    Equiv(module="open_guji_cv.gates.cut_gate",
+          new="77a2a8770cc4909acf5252b93b2039e7ed2c76c48848f8ddce13f05213f71670",
+          old="9211d1014bb30f3c1a1f3eeba2ba6b3bc66b1cff834ca932b19091de991218ab",
+          evidence="cell_shrink→cut_gate 在史記 42 cut-lattice 冻结页 8 页（2,27,43,46,94,99,116,135，含 5 个拦截档格所在页）上与 origin/dev 产物逐字节相同；加 cut_gate.foreign_blob（缺省关，CV2 2026-12-01）"),
+    Equiv(module="open_guji_cv.gates.cell_foreign",
+          new="1aacbc5db255da8001cd07a3df41f27e87cdb9c88f596bf452a5ae110fe9ee7e",
+          old="1c02fc78cb85e9967139d1f68b5862e188027f9130d8ca8513e97ca4d800cf47",
+          evidence="cell_shrink→cut_gate 在史記 42 cut-lattice 冻结页 8 页（2,27,43,46,94,99,116,135，含 5 个拦截档格所在页）上与 origin/dev 产物逐字节相同；加 cut_gate.foreign_blob（缺省关，CV2 2026-12-01）"),
+    # CV3 12-01（Q4）：group_disc 不再用档 1（类心搭的）的对，只用档 2–3；没有书配这个方法，产物不变按构造成立
+    Equiv(module="open_guji_cv.groups.near_methods.group_disc",
+          new="b72696ea00fd1f5cc77c4fe71cbb27e73b1f058fb184b1dab3e5fe4aff237b38",
+          old="ca03b4c97a6097a6056b828355afd1268f987db508e6e58783cdb7d3bdb57b7f",
+          evidence="group_disc（cv #2349 当天加的 3b 方法，没有任何书配置用它）改成只用档 2–3 的对：影子评测里档 1 的对很不准（殿本 天夭 33 格全错）。"
+                   "只动这个方法自己的判法，别的方法与四步的运行路径不变；没配 group_disc 的书产物逐字节不变按构造成立。"
+                   "本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变（CV3 2026-12-01）"),
 )
 
 
@@ -4057,6 +4108,11 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是收尾 glyph_analyzer 新加 code_dep clustering.fuse_score（统一概率打分器，glyph_analyzer.fuse 缺省 None、不调；CV3 Q8 2026-12-01）：
+    # 两块都还是这一版时合回 glyph_analyzer 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev d31a8a3 相同；之后哪块真改了照常过期
+    "open_guji_cv.steps.glyph_analyzer": ("534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74", (
+        ("open_guji_cv.steps.glyph_analyzer", "534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74"),
+        ("open_guji_cv.clustering.fuse_score", "5dc7b568ab70694052e634e8e364e17903a4a9a0e6ecd8b6ce5fde2e36e10316"))),
     # 不是拆分、是 4d 读 3b 新加了一个 code_dep（groups/flow_solver：flow_solver 解法的指纹函数，char_decide 与 group_decision 都加；
     # 缺省读 3b、3b 没有就本地现算，产物逐字节不变，见上 ENTRIES 里 flow／seed_admit／group_decision 各行与 scripts/code_equiv.py check 证据；CV4 2026-11-29）：
     # 两块都还是这一版时合回 flow 一项，指纹与 dev 6b82e8d 逐步相同；之后哪块真改了照常过期
@@ -4090,7 +4146,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("open_guji_cv.groups.near_methods.flow_shape", "ad7e2fa8747a6baf3d345f3e18a5f10fec7ab27fc3f3e3c804200fa0b7dfa8bb"),
         ("open_guji_cv.groups.near_methods.pair_clf", "b0f0fe6719e48640ecaf3381df99d5156275205b3bf38ca8237056783bfd3045"),
         # 4d 清理（CV3 2026-11-28）：新加的 flow_solver 一块（flow_solver.<解法> 五个方法），没书配它时不影响产物，见 _FLOW_SOLVER_1128
-        ("open_guji_cv.groups.near_methods.flow_solver", "1333d6a2b845a4b8a784ef6311367966cfd1901748d0ab80f7134f481345b4cb"),)),
+        ("open_guji_cv.groups.near_methods.flow_solver", "1333d6a2b845a4b8a784ef6311367966cfd1901748d0ab80f7134f481345b4cb"),
+        # Q4（CV3 2026-12-01）：新加的 group_disc 一块（通用组内分类器），没书配它时不影响产物，见 _GROUP_DISC_1201
+        ("open_guji_cv.groups.near_methods.group_disc", "ca03b4c97a6097a6056b828355afd1268f987db508e6e58783cdb7d3bdb57b7f"),)),
     # 2026-11-28 vis3 影子（CV4，cv #2042）：seed_admit 新加 code_dep seed_admit_vis3（缺省关的影子读口，只写 evidence.vis3_shadow），
     # 同时 seed_admit_params 加缺省 false 的 vis3_shadow（不进参数 dump）。两块都还是这一版时合回 seed_admit_params 一项，指纹不变；
     # 证据同上面 seed_admit 那条 Equiv（char_decide 殿本 vol01 3 页与 origin/dev 逐字节相同）。
