@@ -68,7 +68,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import jiazhu_net as _jznet
+from open_guji_cv.impl.keben import jiazhu_net as _jznet   # 绝对导入：书仓分叉本模块时不必带上它
+
 from . import jiazhu_split
 from ...seg import seam as _seam
 

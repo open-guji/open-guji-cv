@@ -208,7 +208,6 @@ def cmd_train(a) -> None:
     steps = a.epochs * (len(tr) // 128 + 1)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, 3e-3, total_steps=steps)
     lossf = nn.CrossEntropyLoss(weight=w)
-    Xt = torch.from_numpy(X)
     for ep in range(a.epochs):
         m.train(); np.random.shuffle(tr)
         tot = 0.0
