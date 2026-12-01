@@ -42,10 +42,9 @@ def _ns(ctx: BenchCtx, parts: str, no_mlm: bool) -> Namespace:
     if bad:
         raise ValueError(f"候选字 bench 的 --params 只认 {PARAM_KEYS}，多了 {sorted(bad)}")
     # 底子＝这本书的 3c／4b 配置（`eval.book_cfg`；没给工作区＝Step 默认），再叠 --arg 与 --params
-    from ..book_cfg import ctx_kv
     from ...clustering import ctx_fill
-    base = {k: v for k, v in ctx_kv(ctx, "glyph_candidate")[0].items() if k in ("topk", "fam_top", "fam_after")}
-    base["w"] = ctx_kv(ctx, "context_rank")[0].get("w", ctx_fill.DEFAULT_W)
+    base = {k: v for k, v in ctx.real_kv("glyph_candidate").items() if k in ("topk", "fam_top", "fam_after")}
+    base["w"] = ctx.real_kv("context_rank").get("w", ctx_fill.DEFAULT_W)
     a = {**base, **a}
     a.update({k: v for k, v in (ctx.params or {}).items()})
     return Namespace(shard=Path(ctx.res["gold"]), part=parts, no_mlm=no_mlm, limit=int(a.get("limit", 0)),

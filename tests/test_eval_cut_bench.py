@@ -244,3 +244,50 @@ def test_score_dir_skips_frozen_only_pages(tmp_path):
     (b / "bench.json").write_text(json.dumps(meta))
     r = cut_bench.score_dir(b, prod.parent)
     assert r["columns"] == 4 and r["pages_missing"] == []
+def test_check_products_records_missing_pages(tmp_path):
+    """切字跑完缺页缺步：记缺哪步哪页＋日志头几条失败原因进 env（只记不判，判归可信门）。"""
+    from types import SimpleNamespace
+
+    from open_guji_cv.eval.benches import cut as C
+    root = tmp_path / "ws" / "products" / "26"
+    for st, pages in (("row_segment", [10]), ("cell_shrink", [10])):
+        (root / st).mkdir(parents=True)
+        for p in pages:
+            (root / st / f"p{p:04d}.json").write_text("{}")
+    ctx = SimpleNamespace(env={}, work=tmp_path)
+    log = "row_segment p6: 失败 TypeError: header_cols() got an unexpected keyword argument 'anchor'\n完成：row_segment ok 1 / 跳过 0 / 失败 1\n"
+    C.check_products(ctx, tmp_path, "26", [6, 10], log)
+    m = ctx.env["cut_missing"]["26"]
+    assert m["row_segment"] == [6] and m["cell_shrink"] == [6]
+    assert m["errors"] == ["row_segment p6: 失败 TypeError: header_cols() got an unexpected keyword argument 'anchor'"]
+    ctx2 = SimpleNamespace(env={}, work=tmp_path)
+    C.check_products(ctx2, tmp_path, "26", [10], log)
+    assert "cut_missing" not in ctx2.env
+
+
+def test_iou_benches_have_floor_guard():
+    """iou 类 bench 有绝对下限（v0.10.9 护栏：汉书 iou90 0.0 没门槛仍判 ok）。"""
+    from open_guji_cv.eval import bench as B
+    for bid, floor in (("cut-2e-frame", 0.6), ("cut-2e-ink", 0.8)):
+        spec = B.get(bid)
+        g = [x for x in spec.guards if x.metric == "iou90"]
+        assert g and g[0].dir == "min" and g[0].limit == floor
+        r = B.apply_guards(spec, B.BenchResult(bid, "bk", ["1"], {"iou90": 0.0, "missing": 0}, "iou90", n=10))
+        assert r.status == "regressed"
+
+
+def test_denoise_params_from_book_config(tmp_path):
+    """cut-2e-denoise 的 speck_clean 取这册书的真实配置（不写死开关）：册配置开了就有，没开是 None，--params 可盖。"""
+    from open_guji_cv.eval import bench as B
+    from open_guji_cv.eval.benches import cut_denoise as D
+    books = tmp_path / "data" / "books"
+    books.mkdir(parents=True)
+    (books / "01.yaml").write_text("id: '01'\nraw_dir: raw\nparams:\n  cell_shrink:\n    speck_clean: {area: 0.01}\n", encoding="utf-8")
+    (books / "02.yaml").write_text("id: '02'\nraw_dir: raw\n", encoding="utf-8")
+    ctx = B.BenchCtx("bk", ["01", "02"], tmp_path / "w", {"data": str(tmp_path / "data")})
+    assert D._params(ctx, "01").area == 0.01 and D._params(ctx, "02") is None
+    ctx.params = {"speck_clean": {"area": 0.02}}
+    assert D._params(ctx, "02").area == 0.02
+    ctx.params = {"row_segment": {}}
+    with pytest.raises(ValueError):
+        D._params(ctx, "01")

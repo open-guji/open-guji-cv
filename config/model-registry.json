@@ -618,6 +618,22 @@
    "owner": "988g3f0wsu"
   },
   {
+   "kind": "cellq",
+   "path": "models/cellq_v1/col_keben.json",
+   "size": 1398,
+   "sha256": "0882f6da5930b8f3400fc5a8c00f29d4ccdb19c5e5c1d21dfe81e6462e028a35",
+   "level": "global",
+   "owner": "global"
+  },
+  {
+   "kind": "cellq",
+   "path": "models/cellq_v1/model.pt",
+   "size": 639595,
+   "sha256": "157f465a2fe86083331e7ca4505308e5a2de725d9e916ef22c8f01d749dc801b",
+   "level": "global",
+   "owner": "global"
+  },
+  {
    "kind": "glyph_cnn",
    "path": "models/glyph_cnn_r4/best.pt",
    "size": 19677074,
