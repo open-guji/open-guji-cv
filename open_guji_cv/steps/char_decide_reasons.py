@@ -403,15 +403,21 @@ def _align_for_seed(alt_cols, align: dict | None) -> dict | None:
     """史記 `alt_cut`：改用备选切法的列，格号与现役对位不对应，这些列改读 align_ref `alt_draft`（同 manager `align_for_seed`）。"""
     if not align:
         return align
-    cols = set(alt_cols or align.get("alt_cols") or [])
-    draft = align.get("alt_draft") or {}
-    if not cols or not draft:
+    from ..products.alt_id import alt_cols_map
+    amap = alt_cols_map(alt_cols or align.get("alt_cols"))     # 旧形状 [列]＝都用 a1；新形状 {列: alt_id}
+    cols = set(amap)
+
+    def _draft_of(aid):
+        return (align.get("alt_draft") if aid == "a1" else ((align.get("alt_more") or {}).get(aid) or {}).get("draft")) or {}
+    drafts = {aid: _draft_of(aid) for aid in set(amap.values())}
+    if not cols or not any(drafts.values()):
         return align
     col_of = lambda cid: int(cid.split(":")[2])  # noqa: E731
     out = dict(align)
     out["chars"] = [c for c in align.get("chars", []) if col_of(c["id"]) not in cols]
     out["coord"] = [c for c in align.get("coord") or [] if col_of(c["id"]) not in cols] + \
-                   [c for c in draft.get("coord") or [] if col_of(c["id"]) in cols]
+                   [c for aid, d in sorted(drafts.items()) for c in d.get("coord") or []
+                    if col_of(c["id"]) in cols and amap[col_of(c["id"])] == aid]
     return out
 
 
