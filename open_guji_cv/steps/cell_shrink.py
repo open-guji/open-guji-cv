@@ -351,6 +351,18 @@ def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, pad
                 lr.flags = [f for f in lr.flags if f != "lost_patch"] + [f"{STRADDLE_INTO_FLAG}{cc.col}:{cell.slot}"]
 
 
+#: `CellShrinkParams` 序列化去键表（缺省关的开关不进 dump，没开的书 `params_hash` 与加字段之前逐位相同）。
+#: 值是 None 才去键（对象开关：开了是个参数对象，`{}` 也算开）。
+_DROP_IF_NONE = ("ink_marks", "speck_clean")
+#: 值为假就去键。
+_DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "inner_frame_cut",
+                "inner_frame_local", "inner_frame_cross_stop", "inner_frame_profile", "inner_frame_only", "inner_frame_fit2",
+                "inner_frame_snap", "inner_frame_keep_cross", "manual_ink_fit", "frame_band_dense", "frame_line_tail_all",
+                "end_frame_refit")
+#: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
+_DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row")
+
+
 class CellShrinkParams(BaseModel):
     strategy: str = "component_owner"     # | padding_box
     padding_ratio: float = 0.08          # 紧框收好后四周外扩 这个比例×格高（字块留边）
@@ -512,60 +524,28 @@ class CellShrinkParams(BaseModel):
         普通 dump 留着关的值，重建参数时才不会落回缺省开。"""
         d = handler(self)
         hashing = bool((info.context or {}).get("hash"))
-        if isinstance(d, dict) and self.ink_marks is None:
-            d.pop("ink_marks", None)
-        if isinstance(d, dict) and self.ink_trim is None:
+        if not isinstance(d, dict):
+            return d
+        for k in _DROP_IF_NONE:
+            if getattr(self, k) is None:
+                d.pop(k, None)
+        if self.ink_trim is None:
             if hashing:
                 d.pop("ink_trim", None)
             else:
                 d["ink_trim"] = False          # 普通 dump 写 false 不写 null：null 叠配置时是删键、会落回缺省开
-        if isinstance(d, dict) and self.speck_clean is None:
-            d.pop("speck_clean", None)
-        if isinstance(d, dict) and not self.frame_line_max_off:
-            d.pop("frame_line_max_off", None)
-        if isinstance(d, dict) and not self.frame_line_grow:
-            d.pop("frame_line_grow", None)
-        if isinstance(d, dict) and not self.long_rule_outer_only and hashing:
-            d.pop("long_rule_outer_only", None)
-        if isinstance(d, dict) and not self.jiazhu_end_halves:
-            d.pop("jiazhu_end_halves", None)
-        if isinstance(d, dict) and not self.jiazhu_strip_rules:
-            d.pop("jiazhu_strip_rules", None)
-        if isinstance(d, dict) and not self.inner_frame_keep_cross:
+        for k in _DROP_IF_OFF:
+            if not getattr(self, k):
+                d.pop(k, None)
+        if hashing:
+            for k in _DROP_IF_OFF_HASHING:
+                if not getattr(self, k):
+                    d.pop(k, None)
+        if not self.inner_frame_keep_cross:
             d.pop("inner_frame_cross_max_w", None)
-        if isinstance(d, dict) and not self.inner_frame_cut:
-            d.pop("inner_frame_cut", None)
-        if isinstance(d, dict) and not self.inner_frame_local:
-            d.pop("inner_frame_local", None)
-        if isinstance(d, dict) and not self.inner_frame_cross_stop:
-            d.pop("inner_frame_cross_stop", None)
-        if isinstance(d, dict) and not self.inner_frame_profile:
-            d.pop("inner_frame_profile", None)
-        if isinstance(d, dict) and not self.inner_frame_only:
-            d.pop("inner_frame_only", None)
-        if isinstance(d, dict) and not self.inner_frame_fit2:
-            d.pop("inner_frame_fit2", None)
-        if isinstance(d, dict) and not self.inner_frame_snap:
-            d.pop("inner_frame_snap", None)
-        if isinstance(d, dict) and not self.tail_one_abs and hashing:
-            d.pop("tail_one_abs", None)
-        if isinstance(d, dict) and not self.ink_blob_empty and hashing:
-            d.pop("ink_blob_empty", None)
-        if isinstance(d, dict) and not self.inner_frame_keep_cross:
-            d.pop("inner_frame_keep_cross", None)
-        if isinstance(d, dict) and not self.manual_ink_fit:
-            d.pop("manual_ink_fit", None)
-        if isinstance(d, dict) and (not self.manual_ink_fit or (not self.manual_ink_fit_foreign and hashing)):
+        if not self.manual_ink_fit or (not self.manual_ink_fit_foreign and hashing):
             d.pop("manual_ink_fit_foreign", None)   # 只在 manual_ink_fit 开着时起作用
-        if isinstance(d, dict) and not self.end_dash_row and hashing:
-            d.pop("end_dash_row", None)
-        if isinstance(d, dict) and not self.frame_band_dense:
-            d.pop("frame_band_dense", None)
-        if isinstance(d, dict) and not self.frame_line_tail_all:
-            d.pop("frame_line_tail_all", None)
-        if isinstance(d, dict) and not self.end_frame_refit:
-            d.pop("end_frame_refit", None)
-        if isinstance(d, dict) and self.manual_ink_fit:
+        if self.manual_ink_fit:
             # 开了的书改裁法要重切：算法修订号进 dump，只让开了的书判过期（关着的书 dump 不变，代码改动登 code_equiv）。
             # 2：跨框笔画大半在框内的整块留下（_manual_fit_crop，SJ cv #1410）
             d["manual_ink_fit_rev"] = MANUAL_INK_FIT_REV
