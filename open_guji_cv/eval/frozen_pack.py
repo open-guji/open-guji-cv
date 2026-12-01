@@ -1,27 +1,31 @@
-"""按步冻结包（跨板块接口第六节）：把各册现行产物包里测试页的某一大步产物，一页打成一个 `.tar.zst`。
+"""按步冻结包（跨板块接口第六节）：把各册现行产物包里测试页的某一大步产物打成包，bench 从同一份输入起跑。
 
-R2 路径 `testsets/<书>/frozen/after-<layout|cut>/<指纹前 12 位>/<册>-<页>.tar.zst`，同目录 `manifest.json`。
-本模块只在本地出目录树（`<out>/after-<大步>/<指纹>/…`），上传另做；第三步后的包归 CV3。
+存放（CV0 2026-12-01 定）：**索引在 open-guji-dataset 的 git 里，包体在 R2，按内容寻址**。
+- 包体：每个指纹一个确定性的 `<指纹>.tar.zst`，按 sha256 经 guji-data Worker 现成的上传口传（同模型文件，键后缀 `EXT`）。
+- 索引：`testsets/<书>/frozen/after-<layout|cut>/<指纹前 12 位>.json`＝manifest＋包体的 `pack{sha256, bytes}`，跟测试页集一起走版本。
+- bench 读索引 → 按 sha 取包体 → 核 sha → 解开（`fetch`）。第三步后的包归 CV3。
 
 包里装什么：
 - after-layout：第一大步各 Step 的 `products/<册>/<step>/p<页4位>.*`，加出口闸（`border_detect_gate`）。
 - after-cut：上面这些，再加第二大步各 Step 与出口闸（`cut_gate` 等）。
 - 每个产物旁带它在产物包 `_manifest.jsonl` 里的那一行（`_manifest.p<页>.json`），读包的人能还原 manifest。
 - 不含原图（按 `page_image_sha256` 去 guji-workspace 取），也不含列图（现行产物包不带 cache）；
-  after-cut 的 manifest 每页记 `col_img_sha`＝切字步条目里上游 `column_image` 的 sha（第三步段分键、lattice 靠它对位）。
+  after-cut 的索引每页记 `col_img_sha`＝切字步条目里上游 `column_image` 的 sha（第三步段分键、lattice 靠它对位）。
 
-目录指纹（CV0 2026-12-01 定）：包里每个 Step 的产物指纹 `self_hash`（code_hash＋参数，管线判过期用的那个，
-取自产物包 manifest 条目）按 Step 名排序，逐行 `<step>=<self_hash，多个用逗号连、已排序>`，换行连起来取 sha256 前 12 位。
-旁支 Step（不是最后一步上游的）改了，目录名一样会变。同一本书各册参数不同就各落各的目录。
-manifest 逐个列出每个 Step 的 `self_hash`，读包时用 `stale_steps` 逐个和当前代码比，哪步过期报哪步。
+指纹：包里每个 Step 的产物指纹 `self_hash`（code_hash＋参数，管线判过期用的那个，取自产物包 manifest 条目）
+按 Step 名排序，逐行 `<step>=<self_hash，多个用逗号连、已排序>`，换行连起来取 sha256 前 12 位。
+旁支 Step（不是最后一步上游的）改了，指纹一样会变。同一本书各册参数不同就各出各的包。
+索引逐个列出每个 Step 的 `self_hash`，读包时用 `stale_steps` 逐个和当前代码比，哪步过期报哪步。
 
 页表里的页（含 `cut_split: none` 只冻结不计分的页）缺主干步（`CORE`）的产物或 manifest 条目、页图 sha 与页表不符，
 一律直接报错，不跳过。主干步以外的步（如 `column_band`／`column_end`／`column_geometry`、出口闸）老产物包里可以整步或
-部分页没有（史記 42 册是 cv 0.7 的包，只有重跑过的页有）：有就装，哪些步不是页页都有记在 manifest `partial_steps`。
+部分页没有（史記 42 册是 cv 0.7 的包，只有重跑过的页有）：有就装，哪些步不是页页都有记在索引 `partial_steps`。
+**bench 读到 `partial_steps` 里的步，没有该步产物的页一律记 skipped：不计分，不记 0 分，也不记通过**（`has_step`）。
 
 用法：
     python -m open_guji_cv.eval.frozen_pack build --book maijing --stage cut \
         --pages-yaml <dataset>/testsets/maijing/pages.yaml --pack 1=<产物包> --pack 2=<产物包> --out <目录>
+出 `<out>/after-<大步>/<指纹>.tar.zst` 与 `<指纹>.json`；`.json` 拷进 dataset，`.tar.zst` 按 sha256 上传。
 `--pack <册>=<目录>`：产物包根（下有 `<册>/<step>/`）或册目录本身。
 """
 from __future__ import annotations
@@ -39,6 +43,8 @@ GATES = {"layout": ("border_detect_gate",), "cut": ("cut_gate", "column_gate", "
 #: 主干步：哪一版管线都有，页表里的页缺了直接报错
 CORE = ("border_detect", "column_warp", "row_segment", "cell_shrink")
 MANIFEST = "_manifest.jsonl"
+#: 包体在 R2 的键后缀（Worker 按它定 content-type；同模型文件 `ops.model_blobs.EXT`）
+EXT = "txt"
 
 
 def stage_steps(stage: str, pipeline: str = "keben_body_v2") -> list[str]:
@@ -55,6 +61,12 @@ def dir_fingerprint(steps: dict[str, list[str]]) -> str:
     """`{step: [self_hash…]}` → 目录指纹（12 位）。"""
     text = "\n".join(f"{k}={','.join(sorted(set(v)))}" for k, v in sorted(steps.items()))
     return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+def has_step(manifest: dict, vol: str, page: int, step: str) -> bool:
+    """这一页在包里有没有 `step` 的产物。没有的页 bench 要记 skipped（不计分、不记 0 分、不记通过）。"""
+    return any(str(p["vol"]) == str(vol) and int(p["page"]) == int(page) and step in (p.get("steps") or {})
+               for p in manifest.get("pages") or [])
 
 
 def stale_steps(manifest: dict, current: dict[str, str]) -> list[str]:
@@ -90,7 +102,8 @@ def _tar_zst(members: list[tuple[str, bytes]]) -> bytes:
             ti = tarfile.TarInfo(name)
             ti.size, ti.mtime, ti.mode = len(data), 0, 0o644
             tf.addfile(ti, io.BytesIO(data))
-    return zstandard.ZstdCompressor(level=10).compress(buf.getvalue())
+    # 固定参数：level 10、单线程、不写校验和与字典号，同一版 zstd 出同样字节
+    return zstandard.ZstdCompressor(level=10, threads=0, write_checksum=False, write_content_size=True).compress(buf.getvalue())
 
 
 def collect_vol(pack: Path, vol: str, pages: list[dict], steps: list[str]) -> tuple[dict, list[dict], list[str]]:
@@ -177,33 +190,60 @@ def build(book: str, stage: str, pages_yaml: Path, packs: dict[str, Path], out: 
     from importlib.metadata import version
     __version__ = version("open-guji-cv")
     res = {}
+    d = out / f"after-{stage}"
+    d.mkdir(parents=True, exist_ok=True)
     for fp, g in groups.items():
-        d = out / f"after-{stage}" / fp
-        d.mkdir(parents=True, exist_ok=True)
-        rows = []
-        for it in g["items"]:
-            r = it["row"]
-            blob = _tar_zst(it["members"])
-            name = f"{r['vol']}-{r['page']}.tar.zst"
-            (d / name).write_bytes(blob)
-            rows.append({**r, "file": name, "sha256": hashlib.sha256(blob).hexdigest(), "bytes": len(blob)})
+        rows = [it["row"] for it in g["items"]]
+        blob = _tar_zst([m for it in g["items"] for m in it["members"]])
+        (d / f"{fp}.tar.zst").write_bytes(blob)
         man = {"schema": 1, "book": book, "stage": stage, "fingerprint": fp,
                "fingerprint_algo": "sha256('\\n'.join('<step>=<self_hash 排序后逗号连>' 按 step 名排序))[:12]",
                "pages_ref": f"testsets/{book}/pages.yaml@{doc.get('version')}", "pipeline": pipeline,
                "packed_by_cv": __version__, "steps": g["steps"], "partial_steps": g["partial"], "sources": g["sources"],
+               "pack": {"sha256": hashlib.sha256(blob).hexdigest(), "bytes": len(blob), "ext": EXT, "format": "tar.zst"},
                "pages": sorted(rows, key=lambda r: (r["vol"], r["page"]))}
-        (d / "manifest.json").write_text(json.dumps(man, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        res[fp] = {"dir": str(d), "pages": len(rows), "bytes": sum(r["bytes"] for r in rows), "vols": sorted(g["sources"]), "partial_steps": g["partial"]}
+        (d / f"{fp}.json").write_text(json.dumps(man, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        res[fp] = {"index": str(d / f"{fp}.json"), "pack": str(d / f"{fp}.tar.zst"), "sha256": man["pack"]["sha256"],
+                   "pages": len(rows), "bytes": len(blob), "vols": sorted(g["sources"]), "partial_steps": g["partial"]}
     return res
 
 
-def merge_manifests(dirs: list[Path]) -> dict:
-    """一本书的页落在多个指纹目录时，合出一份只含 `pages` 的 manifest 给 `testset.check_frozen` 核缺页。"""
-    pages = []
-    for d in dirs:
-        m = json.loads((Path(d) / "manifest.json").read_text(encoding="utf-8"))
-        pages += [{**p, "fingerprint": m["fingerprint"]} for p in m["pages"]]
-    return {"pages": pages}
+def load_indexes(frozen: str | Path) -> list[dict]:
+    """`testsets/<书>/frozen/after-<步>/` 下各指纹的索引（`<指纹>.json`）。"""
+    return [json.loads(f.read_text(encoding="utf-8")) for f in sorted(Path(frozen).glob("*.json")) if f.name != "manifest.json"]
+
+
+def merge_manifests(frozen: str | Path) -> dict:
+    """一本书的页落在多个指纹的包里：合出一份 `pages`（每页带 `fingerprint`）给 `testset.check_frozen` 核缺页。"""
+    return {"pages": [{**p, "fingerprint": m["fingerprint"]} for m in load_indexes(frozen) for p in m["pages"]]}
+
+
+def unpack(index: dict, blob: bytes, dest: Path) -> Path:
+    """核 sha256 后把包体解到 `dest`（`dest/products/<册>/<step>/…`）。sha 不符直接报错，不落盘。"""
+    import zstandard
+    if hashlib.sha256(blob).hexdigest() != index["pack"]["sha256"]:
+        raise ValueError(f"冻结包 {index.get('fingerprint')} 包体 sha256 与索引不符，不解")
+    raw = zstandard.ZstdDecompressor().decompress(blob)
+    dest = Path(dest)
+    with tarfile.open(fileobj=io.BytesIO(raw)) as tf:
+        for m in tf.getmembers():
+            if not m.isfile() or m.name.startswith("/") or ".." in Path(m.name).parts:
+                raise ValueError(f"冻结包里有不该有的成员：{m.name}")
+            t = dest / m.name
+            t.parent.mkdir(parents=True, exist_ok=True)
+            t.write_bytes(tf.extractfile(m).read())
+    return dest
+
+
+def fetch(index: dict, dest: Path) -> Path:
+    """按索引从 R2 取包体（本机缓存有就不取）、核 sha、解到 `dest`。"""
+    from ..datastore.client import BlobCache, WorkerSource
+    sha = index["pack"]["sha256"]
+    cache = BlobCache()
+    got = cache.ensure(WorkerSource(), [sha], ext=index["pack"].get("ext") or EXT)
+    if not cache.has(sha):
+        raise FileNotFoundError(f"R2 里没有冻结包 {index.get('fingerprint')}（sha256 {sha[:12]}…，{got.get('missing')}）")
+    return unpack(index, Path(cache.path(sha)).read_bytes(), dest)
 
 
 def main(argv=None) -> None:
