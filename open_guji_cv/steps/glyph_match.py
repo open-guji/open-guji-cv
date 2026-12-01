@@ -412,9 +412,8 @@ class GlyphMatchParams(BaseModel):
             from .glyph_openset import openset_fingerprint
             object.__setattr__(self, "open_set_sha", openset_fingerprint(self.open_set))
         if self.open_set and not self.variant_graph_fingerprint:
-            from .context_decide import corpus_fingerprint
-            from ..variants import DEFAULT_VARIANTS_JSON
-            object.__setattr__(self, "variant_graph_fingerprint", corpus_fingerprint([str(DEFAULT_VARIANTS_JSON)]))
+            from .glyph_openset import variant_graph_fingerprint
+            object.__setattr__(self, "variant_graph_fingerprint", variant_graph_fingerprint())
         if self.agree and not self.agree_sha:
             from .glyph_agree import agree_fingerprint
             object.__setattr__(self, "agree_sha", agree_fingerprint(self.agree))

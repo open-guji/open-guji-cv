@@ -36,7 +36,7 @@ import numpy as np
 
 FONT_PREFIX = "font:"
 _FOLD = {c: g[0] for g in ("己已巳", "日曰") for c in g}
-OPENSET_CODE_MODS = ("open_guji_cv.steps.glyph_openset",)
+OPENSET_CODE_MODS = ("open_guji_cv.steps.glyph_openset", "open_guji_cv.variants")
 #: 降档时写进 `MatchRec.guard` 的值。独立值（2026-12-01 CV4 殿本 01 回放：复用 never_match 时铁证通道照放、拦不住）。
 #: 意思是「3a 这个字不可信」：第四步关掉依赖 3a 字的通道，参校类通道在参校字≠`open_set.claim` 时照放（跨板块接口第十一节）。
 OPENSET_GUARD = "open_set"
@@ -106,6 +106,13 @@ def lead_of(sims: np.ndarray, in_lib: np.ndarray, j_claim: int, chars, skip=()) 
 
 
 _VAR: dict[str, frozenset] = {}
+
+
+def variant_graph_fingerprint() -> str:
+    """`config/variants/variants.json` 的语料指纹（算法同 `SeedAdmitParams.variant_graph_fingerprint`）。"""
+    from ..variants import DEFAULT_VARIANTS_JSON
+    from .context_decide import corpus_fingerprint
+    return corpus_fingerprint([str(DEFAULT_VARIANTS_JSON)])
 
 
 def variant_set(c: str) -> frozenset:
