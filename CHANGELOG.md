@@ -9,7 +9,7 @@
 
 > 发版说明（CV0）：
 > - **缺省开且进指纹**：`border_detect.head_raise_pretrack`（#2408，CV1）缺省 true，缺省进参数 dump——没写键的书 border_detect 起过期；旧值写 `false`（写 false 与没写键的指纹不同）。开着 vline_track 的册抬头页可能多判出抬头；出过 v0.1 的册只标过期、不重跑。殿本换钉时 03:98 已下人裁，其余书按各自 A/B 结论定。
-> - **脉经册 2 的新开关（缺省关）**：`border_detect.top_snap_bar`（#2454；册声明 `frame_layers.top: 1` 时上框线落字顶改用上方厚框条，册 2 有 16 页）、`border_detect.vline_override_robust_slope`（全唐文 043:47）、`cut_gate.seam_mask`（#？ CV2）；打开前 frame_layers.top=1 的书先做 layout＋切字 bench，一致变好才开。
+> - **脉经册 2 的新开关（缺省关）**：`border_detect.top_snap_bar`（#2454；册声明 `frame_layers.top: 1` 时上框线落字顶改用上方厚框条，册 2 有 16 页）、`border_detect.vline_override_robust_slope`（全唐文 043:47）、`cut_gate.seam_mask`（#2450，CV2）；打开前 frame_layers.top=1 的书先做 layout＋切字 bench，一致变好才开。
 > - **评测口径变化**：decide-bench 主分只算没被裁定覆盖的金标格（#2449），覆盖档 `metrics.by_covered` 单报；`vis_ruling_skip_human`（#2436，缺省关）可让评测不读人判裁定；`frozen_config_drift` 收窄成只比书层显式写的参数（#2446）。基线下一轮按新口径重标，不能与旧数直比。
 > - **订正 v0.10.13 的说明**：「脉经册 2 现行包疑似 1 格」已过时——MJ 看图确认那格（2:32:1:18b）无误，现行包确定套错 0；关人裁重跑时确定套错 1 格（35:5:9）。
 > - 沿用 v0.10.12／v0.10.13 的缺省开项与旧值总表；`vis_ruling_stable_ctx` 仍暂不准按书开。
