@@ -7,11 +7,11 @@ def _events(root):
     return list(RulingStore(root).log.iter_all(raw=True))
 
 
-def test_default_is_model_and_payload_unchanged(tmp_path):
+def test_default_is_model_and_marked_ai(tmp_path):
     p = RulingStore(tmp_path).put("O", "ctx-m1", "子", "學而", char="曰", conf="high", why="", model="m", cell="vol01:1:1:1")
-    assert "level" not in p and "by" not in p
+    assert p["level"] == "ai" and p["by"] == "m"      # 2026-12-01 起模型判的明写 level=ai（评测口径只读 level=ai／machine）
     (e,) = _events(tmp_path)
-    assert e.actor == "model" and e.reviewer is None and "level" not in e.payload
+    assert e.actor == "model" and e.reviewer is None and e.payload["level"] == "ai"
 
 
 def test_human_by_marks_event_as_human(tmp_path):
