@@ -6,6 +6,7 @@
 - PATCH（缺省开，CV0 11-30）：`cell_foreign.foreign_ink` 多出 `own_h`（扣掉外来墨后本字墨行跨度÷框高），`cells_foreign[].own_h` 落盘；cut_gate `foreign_hold_min_own_h`（缺省 0.45）——own_h 低于它的格不进高置信档（「一二三六」扁字撑框、顶笔粘连的误报，殿本 hold 里约 25%）。cut_gate 指纹变（随 #2283／#2288 同版）。
 ## [未发版]
 
+- PATCH（新参数，缺省不出；不开时收尾产物逐字节不变；CV3 Q8）：收尾 `glyph_analyzer` 加影子键 `FinalRec.fuse`（统一概率打分器 `fuse-score/1`，`clustering/fuse_score.py`；参数 `glyph_analyzer.fuse` 写打分表路径才出，缺省不出、产物逐字节不变；`cands[].p`／`p_src`／候选次序不变）；拟合脚本 `scripts/fit_fuse_score.py`。要 3a `MatchRec.agree`。
 - PATCH（新开关，缺省空＝不变；关着 row_segment 产物逐字节不变、已登记等价，各书不过期；CV2 Q2）：`row_segment.col_slots` 按「逐列字数表」定正文格数——脉经每列实刻 19–22 字、按册格数 20 切会劈字或两字并一格。表由 `scripts/ref_col_slots.py` 拿上一遍产物的识字候选与参校本逐页对位得出（只收纯正文、切满、两头钉住、只有一处增减且紧挨读不上格的列）；套表前图像复核（多一格须在读不上那格附近见到叠字高格，否则 `col_slots_rejected`），表的格数 DP 无解退回册格数（`col_slots_unfit`）。人裁逐列字数、钉子列优先于表。脉经第 2 册首跑包出表 16 列（整册 864 列），表涉及的 17 列人钉列列全对 0→8、0 列变坏；第 1 册金标页零翻转。
 - PATCH（改缺省，缺省输出变）：切字八个开关改缺省开（CV2 切字开关盘点，六书按版式 A/B）——`cell_shrink.ink_trim`／`end_dash_row`／`long_rule_outer_only`／`tail_one_abs`／`ink_blob_empty`／`manual_ink_fit_foreign`、`row_segment.cut_repair`／`jiazhu_pair_check`。没写这些键的书 row_segment、cell_shrink 指纹变（判过期，出过 v0.1 的册只标过期不重跑）；书层写关（`false`）指纹与改前逐位相同。书层关：朱楓林集 `end_dash_row: false`、全唐文 `ink_trim: false`（不能写 null：params 里 null 是删键、回落缺省开）。
 ## [0.10.9] - 2026-11-30
