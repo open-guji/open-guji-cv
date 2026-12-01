@@ -25,6 +25,23 @@
 - **`cut-2d` 的 `lost_cols`**（整列跟丢列数，CV0 2026-12-01 定、CV2 定口径，护栏 max）：一列里劈字格（预测格线落在金标字中间，离字上下沿 >15%）或错切格（金标格 y 没配上预测格）占该列金标格数一半以上，或劈字 ≥10，取先到者；只数计分的自由列（人定列、缺页不数）；`metrics.lost_list` 列出列号。平均数盖不住 046:79:1 这类灾难列（开竖线跟踪后整列格线逐格切进字里，劈字 0→37，列全对只差 1 列），以后改第一步的开关（`vline_track` 等）都看它。门＝当前基线值（缺省 0，`guard_overrides` 按书改）：全唐文 4（046:87:2 名下小字卷次，053:28:5／053:128:3／058:115:1 格位表与书影不合）；其余书基线 GM2 跑后补。
 - 打分口径是常数、不是算法参数：紧框容差 `tol` 2px、`cut-2e-ink` 带渣容差 6px、列全对口径 v2、`cut-lattice` 的 split。
 - 缺页缺步：切字跑完缺 `row_segment`／`cell_shrink` 产物的页连同日志头几条失败原因记进 `env.cut_missing`；各 bench 报 `metrics.missing`（与 n 同口径：`cut-rulers` 是页，紧框类是格，`cut-2d`／`cut-gate` 是列），判 failed 归可信门。
+
+**切字主指标与护栏方向**（2026-12-01 CV2，CV0 来信要补，护栏自动升基线要用；以 `eval/benches/cut*.py` 的 `primary`／`Guard` 为准）：「好方向」＝主指标往哪边走算变好；护栏列是代码里登记的绝对护栏（`flip_worse`＝对→错翻转数，所有切字 bench 都设 max 0）。
+
+| bench | 主指标 | 好方向 | 代码里的绝对护栏 |
+|---|---|---|---|
+| `cut-2d` | `col_exact`（列全对率） | 越大越好 | `flip_worse` max 0、`lost_cols` max 0 |
+| `cut-gate` | `any_recall`（坏列检出率） | 越大越好 | `flip_worse` max 0；金标无坏列时无定义（`primary_none_ok`） |
+| `cut-alt-cover` | `cover`（备选覆盖） | 越大越好 | `flip_worse` max 0；主切法没切错的列时无定义 |
+| `cut-lattice` | `lines_ok` | 越大越好 | `flip_worse` max 0 |
+| `cut-lattice-cover` | `cover` | 越大越好 | `flip_worse` max 0、`cand_mult` max（候选倍数上限 `LATTICE_MAX_MULT`） |
+| `cut-2e-frame`、`cut-2e-ink` | `iou90` | 越大越好 | `iou90` min（`IOU_FLOOR` 按 bench 登记的最低门槛）、`flip_worse` max 0 |
+| `cut-2b-band` | `erase`（抹笔格数） | **越小越好** | `erase` max 0、`flip_worse` max 0 |
+| `cut-2e-denoise` | `擦净率` | 越大越好 | `切笔格` max 0、`flip_worse` max 0 |
+| `cut-2a-perturb` | `keep`（扰动后仍对的好列比例） | 越大越好 | 无绝对护栏（`worse` 是变坏列数，越小越好） |
+| `cut-vol` | `clean`（整册无坏列比例，无金标） | 越大越好 | `flip_worse` max 0 |
+| `cut-rulers` | `R2`（格线穿字比例，无金标） | **越小越好**（R1 过闸率则越大越好；R3、R4 方向未核） | `flip_worse` max 0 |
+
 - iou 类最低门槛（`BenchSpec.guards`，绝对下限，只挡明显坏了；细的回退看翻转清单）：`cut-2e-frame` iou90 ≥0.6、`cut-2e-ink` iou90 ≥0.8（11-30 各书基线最低：殿本 0.72、史記 0.90）。
 
 | 小步 | Step id | bench id | 负责 | bench（命令或脚本） | 住处 | 主指标 | 护栏（必须为 0／不增） | 测试集（dataset 分片） | 覆盖的书 | 基线报告 |
