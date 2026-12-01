@@ -12,7 +12,7 @@
 判了 same 的格（含共识／近形／agree 升档来的），把字块图过 r5，对全字表模板取余弦：
 `lead` = 库里**没有**的字里最高的余弦 − 被认成的那个字的余弦。`lead` 大＝图更像某个库外字。
 证据落 `MatchRec.open_set = {model, claim, s_claim, oos: [字, 分], lead}`。`enforce: true` 且 `lead > 阈` 时这格降 unsure、
-`guard=OPENSET_GUARD`（现为 never_match，见常量说明），证据里加 `demoted: true`，被认成的字留在候选里，库外首位字补进候选末尾
+`guard=OPENSET_GUARD`（"open_set"），证据里加 `demoted: true`，被认成的字留在候选里，库外首位字补进候选末尾
 （候选是 (字, 分) 二元组、没有来源栏，来源记在 `open_set.cand_added`）；`enforce: false`（缺省）只落证据、不改判决（影子）。
 
 「库里有没有」按匹配器整库的刻本条目算（不含字体域），己已巳、日曰 折成一组。异体同形（刋刊、別别）r5 也分不开，
@@ -36,9 +36,9 @@ import numpy as np
 FONT_PREFIX = "font:"
 _FOLD = {c: g[0] for g in ("己已巳", "日曰") for c in g}
 OPENSET_CODE_MODS = ("open_guji_cv.steps.glyph_openset",)
-#: 降档时写进 `MatchRec.guard` 的值。第一步复用 never_match（CV4 12-01：第四步 5 处按白名单认 guard 值，新值会漏判），
-#: 靠 `MatchRec.open_set` 非空且 `demoted` 区分；CV4 把第四步改成「未知 guard 值按 unsure 走」后这里改成 "open_set"。
-OPENSET_GUARD = "never_match"
+#: 降档时写进 `MatchRec.guard` 的值。独立值（2026-12-01 CV4 殿本 01 回放：复用 never_match 时铁证通道照放、拦不住）。
+#: 意思是「3a 这个字不可信」：第四步关掉依赖 3a 字的通道，参校类通道在参校字≠`open_set.claim` 时照放（跨板块接口第十一节）。
+OPENSET_GUARD = "open_set"
 
 
 def fold(ch: str) -> str:
