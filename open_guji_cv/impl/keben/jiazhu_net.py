@@ -30,6 +30,7 @@ BIG, PAIR, HALF = 0, 1, 2
 P_ADD = 0.9              # 判「並排两小字／只有右半」到这么多才往段里补
 P_VETO = 0.9             # 判「大字」到这么多才从段里摘
 P_HALF_LONE = 0.98      # 不挨着段的孤格判「只有右半」要到这么多才收（脉经 1 册 16:5 列尾正文「之」0.94）
+MIN_HALF_INK = 0.03     # 孤格半格要有的最少墨占比（真半格 0.04–0.13，空格带框线 0.017）
 
 
 def _net():
@@ -124,12 +125,13 @@ def second_opinion(probs: dict[int, np.ndarray], runs: dict[int, float], *, meas
 
 
 def adopt_half_tails(probs: dict[int, np.ndarray], runs: dict[int, float], tail_a: set[int], *,
-                     keep: set[int] = frozenset(), split_center=None) -> None:
+                     keep: set[int] = frozenset(), split_center=None, ink_frac=None) -> None:
     """分类器判「只有右半有字」≥ `P_ADD` 的格收成右半单字（原地改 `runs`、`tail_a`）：
 
     - 段尾（不是右半单字的格）下一格：缝跟段尾；
     - 段里的格（判据当成並排两小字的，如列尾「闕一／字」的「一」）：改成右半单字，缝不动；
-    - 不挨着段的孤格（小注跨列，列首只剩一个「字」、列尾只有一个「闕」）：缝取 `split_center(格号)`，取不了就不收。
+    - 不挨着段的孤格（小注跨列，列首只剩一个「字」、列尾只有一个「闕」）：缝取 `split_center(格号)`，取不了就不收；
+      墨太少（`ink_frac(格号)` < `MIN_HALF_INK`，近乎空格带一道框线，脉经 2:54:12）也不收。
     `keep`＝不许动的格（人指认的、已认成單行小注或表定半格的）。"""
     for e in [q for q in sorted(runs) if q not in tail_a and q not in keep and q + 1 not in runs]:
         t = e + 1
@@ -144,6 +146,8 @@ def adopt_half_tails(probs: dict[int, np.ndarray], runs: dict[int, float], tail_
                 continue
             cx = split_center(pos) if split_center is not None else None
             if cx is None:
+                continue
+            if ink_frac is not None and ink_frac(pos) < MIN_HALF_INK:
                 continue
             runs[pos] = float(cx)
         tail_a.add(pos)

@@ -2311,7 +2311,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 jz_p, runs, tail_a,
                 keep={pos for pos in nonblank if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu}
                 | set(solo) | one_half | main_pos,
-                split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold))
+                split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold),
+                ink_frac=lambda pos: float((jzp[pos] < ink_threshold).mean()))
 
     # 雙行小注两行各切（`jiazhu_rows`，写本开）：连着的夹注段里，a、b 两行各在自己的墨投影上挑格线
     # （seg/seam.fit_row_cuts），段两端仍用共用格线。写本两行各写各的、会错开半格，共用格线时一行切准、
