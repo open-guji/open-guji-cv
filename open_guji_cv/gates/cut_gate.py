@@ -185,7 +185,11 @@ class CutGateParams(BaseModel):
     #: `quality_hold_col_n` 个以上时拦这些格（0＝不用这条）。拦的格并进 `cells_foreign` 的 `hold`（`char_decide` 只读它）。
     #: 人钉的格（整列人定框或单格带 `manual` 旗）不打分、不旗、不拦。
     #: 权重 sha（模型表）进参数 dump：权重一换产物就判过期。开着而缺 torch 或权重时报错，不悄悄不算。
+    #: 拦截只看这几个头（逗号分隔，取它们的最大分比 hold 门槛）。缺省不含 split：殿本 05 册单格 ≥0.9 的 19 格里 split 头 10 格，
+    #: 多是「五下上工井卜」这类笔画简单的字被判成半个字、框其实对；全唐文「二」「八」同样（CV0 2026-12-01，ai-team
+    #: domain/CV/CV0/字框质量模型-按版式AB-2026-12-01/）。split 头仍记分、记旗，只是不拦。缺省值不进参数 dump。
     cell_quality: str = ""
+    quality_hold_heads: str = "foreign,merge,trunc"
     quality_calib: str = ""
     quality_col_flag: float = 0.15
     quality_flag_min: float = 0.5
@@ -218,10 +222,12 @@ class CutGateParams(BaseModel):
             if self.foreign_hold_min_own_h == 0.45:
                 d.pop("foreign_hold_min_own_h", None)
             if not self.cell_quality:
-                for k in ("cell_quality", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
+                for k in ("cell_quality", "quality_hold_heads", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
                           "quality_hold_col_n", "quality_hold_col_min"):
                     d.pop(k, None)
             else:
+                if self.quality_hold_heads == "foreign,merge,trunc":
+                    d.pop("quality_hold_heads", None)
                 d["cell_quality_sha"] = cellq.weight_sha(self.cell_quality)
                 if self.quality_calib:
                     d["quality_calib_sha"] = cellq.calib_sha(self.cell_quality, self.quality_calib)
@@ -564,6 +570,8 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
 #: 进 `cells_quality` 的最低分；列级旗「一格就算」的门槛
 QUALITY_KEEP = 0.3
 QUALITY_COL_ONE = 0.9
+#: 模型四个头的次序（`cell_quality.score_page` 每格四个分）
+QUALITY_HEADS = ("foreign", "trunc", "merge", "split")
 
 
 def manual_cell_keys(cells) -> set[tuple]:
@@ -602,6 +610,7 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     else:
         scores, wrong = cellq.score_page(p.cell_quality, gray, cols), None
     thr = None
+    hold_idx = [QUALITY_HEADS.index(h.strip()) for h in p.quality_hold_heads.split(",") if h.strip()]
     by_col = {rc.col: rc for rc in man.columns}
     for k, ((cno, chs), cc, sc) in enumerate(zip(metas, cols, scores)):
         rc = by_col.get(cno)
@@ -611,9 +620,10 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         if pw is not None:
             rc.col_score = round(1.0 - pw, 3)
         mx = sc.max(axis=1) if len(sc) else np.zeros(0)
-        hold = (mx >= p.quality_hold_cell) if p.quality_hold_cell > 0 else np.zeros(len(mx), bool)
-        if p.quality_hold_col_n > 0 and int((mx >= p.quality_hold_col_min).sum()) >= p.quality_hold_col_n:
-            hold = hold | (mx >= p.quality_hold_col_min)
+        mh = sc[:, hold_idx].max(axis=1) if len(sc) and hold_idx else np.zeros(len(mx))
+        hold = (mh >= p.quality_hold_cell) if p.quality_hold_cell > 0 else np.zeros(len(mx), bool)
+        if p.quality_hold_col_n > 0 and int((mh >= p.quality_hold_col_min).sum()) >= p.quality_hold_col_n:
+            hold = hold | (mh >= p.quality_hold_col_min)
         recs = []
         for i, c in enumerate(chs):
             if mx[i] < QUALITY_KEEP:

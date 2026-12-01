@@ -290,8 +290,8 @@ def score_page(name: str, gray: np.ndarray, cols: list[dict], batch: int = 256,
                calib: dict | None = None) -> list[np.ndarray] | tuple[list[np.ndarray], list[float]]:
     """一页所有列一批进模型 → 每列一个 [格数, 4] 的分数数组（列序、格序同 `cols`；头的顺序见 `HEADS`）。
     给了 `calib`（`load_calib`）时返回 (分数, 每列「切错」概率)。"""
+    net = load(name)              # 先过 unusable()：缺 torch／权重报清楚的错，不是裸 ModuleNotFoundError
     import torch
-    net = load(name)
     X, S, idx = page_inputs(gray, cols)
     out = [np.zeros((len(c["boxes"]), len(HEADS)), np.float32) for c in cols]
     if not idx:
