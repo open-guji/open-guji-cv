@@ -786,6 +786,22 @@
    "owner": "988g3f0wsu"
   },
   {
+   "kind": "glyph_sim_wyg",
+   "path": "models/glyph_sim_wyg/calib.json",
+   "size": 591,
+   "sha256": "c90c4519ea958ca44c9508b31741ccc9ad62199df5f0e7ff23615d80faba3473",
+   "level": "group",
+   "owner": "wenyuange"
+  },
+  {
+   "kind": "glyph_sim_wyg",
+   "path": "models/glyph_sim_wyg/model.pt",
+   "size": 3774877,
+   "sha256": "fa31c54dadbc495a9c1c1ae5d24e116f276eac4ec0f56963b9bb39810a7325e0",
+   "level": "group",
+   "owner": "wenyuange"
+  },
+  {
    "kind": "pagetype",
    "path": "models/pagetype/pagetype_v1.joblib",
    "size": 57633,
