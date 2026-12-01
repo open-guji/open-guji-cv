@@ -295,7 +295,7 @@ def _l3_fingerprint(p) -> str:
 
 
 #: 字组统一流程不碰的格：硬护栏（同规则 A）＋待审补放不碰的＋乱码护栏＋排除、非字、超时；形近护栏除外（见 `blocked`）
-_GROUP_FLOW_OWN_GUARDS = frozenset({"never_match", "conflict"})
+_GROUP_FLOW_OWN_GUARDS = frozenset({"never_match", "conflict", "open_set"})
 
 
 _GROUP_FLOW_OWN_DOUBTS = frozenset({"near_form"} | {f"护栏:{g}" for g in _GROUP_FLOW_OWN_GUARDS})

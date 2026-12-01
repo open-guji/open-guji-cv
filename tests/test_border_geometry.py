@@ -658,3 +658,15 @@ def test_fit_head_raise_terminates_on_noop_update():
     r = {b.col: b for b in res["r"]}
     assert r[2].inner_y == 97.5 and r[2].estimated
     assert r[1].inner_y == 88.0
+
+
+def test_outer_scale_default_on_enters_fingerprint():
+    """`outer_scale` 缺省开且进指纹（2026-12-01 CV0 口径）：没写键的书 params_hash 与写 false（旧缺省）不同；写 false 的 dump 保留、不落回缺省开。"""
+    from open_guji_cv.core.engine import params_hash
+    from open_guji_cv.steps.border_detect import BorderDetectParams
+    P = BorderDetectParams
+    assert P().outer_scale is True
+    assert P().model_dump()["outer_scale"] is True
+    assert P(outer_scale=False).model_dump()["outer_scale"] is False
+    assert params_hash(P()) != params_hash(P(outer_scale=False))
+    assert P(**P(outer_scale=False).model_dump()).outer_scale is False

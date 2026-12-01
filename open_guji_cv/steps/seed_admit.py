@@ -335,7 +335,7 @@ from .seed_admit_page_params import (  # noqa: F401  CV4 整理 P1a（2026-11-28
     no_ref_page_params,
     ref_accuracy_summary,
 )
-from .decide import _opt, _ref_placeholder_norm, coord_refs as _coord_refs_of, text_refs as _text_refs_of  # noqa: F401  `_opt` 等搬到 decide；本模块的 _align／_coord_refs 仍经本模块的 `_opt` 取产物（测试换它）
+from .decide import _opt, _ref_placeholder_norm, open_set_claims, open_set_pass, open_set_unsure, coord_refs as _coord_refs_of, text_refs as _text_refs_of  # noqa: F401  `_opt` 等搬到 decide；本模块的 _align／_coord_refs 仍经本模块的 `_opt` 取产物（测试换它）
 from . import seed_admit_common as _C
 from .seed_admit_common import _edge_pair_excluded, _page_patch  # noqa: F401  只供 import；本模块经 _C 调用，测试换它要 setattr(seed_admit_common, …)
 
@@ -673,6 +673,13 @@ class SeedAdmitStep(Step):
             mmap = {r.id: r for cc in match.columns if cc.ok for r in cc.chars}
             if n_fb:
                 ctx.log(f"seed_admit p{page}: 共识／一致度升档 same 退回 unsure {n_fb} 格（consensus_fallback／agree_as_unsure）")
+        # guard=open_set（3a 库外字拒识降档，CV3 Q2）：摘掉 guard 当没有 3a 字的普通 unsure 走参校类通道，
+        # 收尾 `open_set_pass` 再按「通道是参校类且字≠open_set.claim」把关。没有 open_set 格时什么都不改
+        os_claims = open_set_claims(match)
+        if os_claims:
+            match = open_set_unsure(match)
+            mmap = {r.id: r for cc in match.columns if cc.ok for r in cc.chars}
+            ctx.log(f"seed_admit p{page}: open_set 降档格 {len(os_claims)} 个按参校类通道判（claim 不放行）")
         _aref: PageAlignRef | None = _opt(ctx, "align_ref", page)
         coord_conflict = frozenset(_aref.coord_conflict_ids) if _aref else frozenset()
         coord_cache: dict = {}
@@ -1136,7 +1143,7 @@ class SeedAdmitStep(Step):
                 # 增格，一个已有的格都不会变——这是这次转正验证的判据，也是「先不进库」
                 # 那种谨慎口子该配的谨慎版本：铁证闸更擅长的「揪出 dual/match_ref 语义对
                 # 但字形错的位」（王/玉 那类）这次先不做，只扩覆盖率，不动存量判决。
-                if not ok and iron_ctx is not None and "solo_self_exemplar" not in doubts and not unknown_guard(r.guard):
+                if not ok and iron_ctx is not None and "solo_self_exemplar" not in doubts and not unknown_guard(r.guard) and r.id not in os_claims:
                     ex_miss: list[str] = []
                     iron_char = soft_patch(r.id, "iron", _iron_decide, ctx, page, cc.col, r,
                                            iron_ctx, iron_scale, iron_ns,
@@ -1477,6 +1484,10 @@ class SeedAdmitStep(Step):
             d_im = _ink_mark_pass(ctx, page, out, amap, cstate.ink_facts())
             n_auto += d_im
             n_review -= d_im
+        if os_claims:
+            d_os = open_set_pass([rec for col in out for rec in (col.chars or [])], os_claims)
+            n_auto -= d_os
+            n_review += d_os
         if ctx.book.codepoints:
             # 放行字落到册指定码位。放在所有后处理遍之后：`group_flow` 的文意 L2 表键是按整理本原字
             # 建的（`_clf_ctx` 取邻格放行字），提前改邻格字会让键对不上、组内格被误降。
