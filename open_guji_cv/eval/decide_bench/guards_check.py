@@ -126,6 +126,7 @@ def _case_ok(e: dict, r: dict, carve: bool):
 
 _AUDIT_CATS = ("wrong_admit_audit", "audit_bad_char")
 AUDIT_REVIEW = "送审(未放行)"
+AGREE_MIN_N = 150       # agree_admit 开关要求的放行抽查格数下限（放行错 0 的前提下）
 
 
 def _wilson_upper(k: int, n: int, z: float = 1.96) -> float | None:
@@ -168,10 +169,15 @@ def channel_audit(res: list[dict]) -> dict:
         else:
             t["admit_wrong"] += 1
             t["known"] += int(bool(x.get("known")))
+    if tab:      # agree_admit 通道（3a 一致度升档放行，缺省关）：没抽到也留一行，方便看「样本不够」
+        tab.setdefault("agree_admit", {"n": 0, "admit_ok": 0, "admit_wrong": 0, "known": 0, "review": 0, "top1_ok": 0, "top1_n": 0})
     for ch, t in tab.items():
         a = t["admit_ok"] + t["admit_wrong"]
         t["admit_n"] = a
         t["wrong_rate_upper95"] = _wilson_upper(t["admit_wrong"], a) if ch != AUDIT_REVIEW else None
+    if "agree_admit" in tab:
+        t = tab["agree_admit"]       # 开关门槛：放行错 0 且抽到的放行格够多（0 错时 Wilson 上限随 n 降，150 格≈2.5%）
+        t["open_ok"] = bool(t["admit_wrong"] == 0 and t["admit_n"] >= AGREE_MIN_N)
     return tab
 
 

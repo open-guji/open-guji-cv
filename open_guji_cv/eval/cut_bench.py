@@ -539,6 +539,94 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=No
     return res
 
 
+def col_exact(g: dict, pc: list) -> bool:
+    """一列预测格（非空白）与金标行是否「列全对」（口径同 `score_dir` 的 L2_col_exact：只比 y、小注半格粗档）。"""
+    cells_k = [dict(c, kind=c.get("kind") or k) for c, k in zip(g["cells"], g["kinds"])]
+    hs = sorted(_poly_box(c["quad"])[3] - _poly_box(c["quad"])[1] for c in cells_k if c["kind"] == "char") \
+        or sorted(_poly_box(c["quad"])[3] - _poly_box(c["quad"])[1] for c in cells_k)
+    half_tol = COARSE_TOL * hs[len(hs) // 2] if hs else None
+    ty, _ = _match_y(cells_k, pc, half_tol=half_tol)
+    return ty == g["n"] == len(pc)
+
+
+def _alt_origin(col: dict) -> str:
+    """一份备选列的来源：有 `origin` 字段用它（多备选 `alt_k`），旧产物从列旗的前缀认（alt_cut／alt_nojz／alt_cuts／alt_cells）。"""
+    if col.get("origin"):
+        return str(col["origin"])
+    for f in col.get("flags") or []:
+        for k in ("alt_cells", "alt_cuts", "alt_nojz", "alt_cut"):
+            if str(f).startswith(k):
+                return k
+    return "?"
+
+
+def _pred_alts(pred_vol: Path, page: int) -> dict:
+    """一页的备选列 → {列号: [(来源, [非空白格…]), …]}（`PageCells.alt_columns`，一列可有多份）。"""
+    f = pred_vol / "row_segment" / _pj(page)
+    if not f.exists():
+        return {}
+    out: dict = {}
+    for col in json.loads(f.read_text())["cells"].get("alt_columns") or []:
+        out.setdefault(col["col"], []).append(
+            (_alt_origin(col), [c for c in col.get("cells", []) if c.get("kind") not in ("blank", None)]))
+    return out
+
+
+def alt_cover(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
+    """A 层候选覆盖（跨板块接口第二节，CV2）：主切法切错的列里，备选（`alt_columns`）含一份「列全对」切法的比例。
+    同时报：有备选的错列数、好列上多出的备选数（下游误换的风险面）、好列的备选里也全对的份数、每份来源的命中数、
+    候选倍数（(列数＋备选份数)／列数）、主切法＋备选里挑最好的那份时的列全对上限（oracle）。"""
+    meta = json.loads((bench / "bench.json").read_text())
+    split_of = _split_of(meta)
+    from .testset import scored
+    res = {"columns": 0, "wrong": 0, "wrong_with_alt": 0, "covered": 0, "good": 0, "good_with_alt": 0, "alts": 0,
+           "alts_on_good": 0, "alts_on_good_exact": 0, "by_origin": {}, "by_set": {}, "cols": {}, "missing_cols": 0}
+    for vol, v in meta["vols"].items():
+        for page in v["pages"]:
+            if not scored(meta, vol, page):
+                continue
+            pred = _pred_cols(pred_root / vol, page)
+            missing = pred is None
+            alts = _pred_alts(pred_root / vol, page)
+            for line in (bench / "gold" / f"{vol}-{page:04d}.jsonl").read_text().splitlines():
+                g = json.loads(line)
+                if g["label_origin"] not in only or g.get("status") in ("retired", "needs_fix"):
+                    continue
+                main_ok = col_exact(g, (pred or {}).get(g["col"], []))
+                al = alts.get(g["col"], [])
+                hit = [o for o, cells in al if col_exact(g, cells)]
+                ts = split_of.get((str(vol), int(page)), "-")
+                t = res["by_set"].setdefault(ts, {"wrong": 0, "wrong_with_alt": 0, "covered": 0, "good": 0, "good_with_alt": 0})
+                res["columns"] += 1
+                res["alts"] += len(al)
+                res["missing_cols"] += missing
+                for o, _c in al:
+                    b = res["by_origin"].setdefault(o, {"alts": 0, "on_wrong": 0, "hit_wrong": 0, "on_good": 0})
+                    b["alts"] += 1
+                    b["on_good" if main_ok else "on_wrong"] += 1
+                for o in set(hit):
+                    if not main_ok:
+                        res["by_origin"][o]["hit_wrong"] += 1
+                if main_ok:
+                    res["good"] += 1; t["good"] += 1
+                    res["good_with_alt"] += bool(al); t["good_with_alt"] += bool(al)
+                    res["alts_on_good"] += len(al)
+                    res["alts_on_good_exact"] += len(hit)
+                else:
+                    res["wrong"] += 1; t["wrong"] += 1
+                    res["wrong_with_alt"] += bool(al); t["wrong_with_alt"] += bool(al)
+                    res["covered"] += bool(hit); t["covered"] += bool(hit)
+                res["cols"][f"{vol}:{page}:{g['col']}"] = {
+                    "main_ok": main_ok, "n_alt": len(al), "covered": bool(hit), "hit": sorted(set(hit)),
+                    "origins": [o for o, _c in al], "set": ts, "origin": g["label_origin"], "n_gold": g["n"],
+                    "n_alt_cells": [len(c) for _o, c in al], "missing": missing}
+    n = res["columns"] or 1
+    res["cover"] = round(res["covered"] / res["wrong"], 4) if res["wrong"] else None
+    res["oracle_col_exact"] = round((res["good"] + res["covered"]) / n, 4)
+    res["cand_ratio"] = round((res["columns"] + res["alts"]) / n, 3)
+    return res
+
+
 def score(a) -> None:
     bench = Path(a.bench) / a.book
     r = score_dir(bench, Path(a.pred) / "ws" / "products")

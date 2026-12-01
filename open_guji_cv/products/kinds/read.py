@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, model_serializer
 
 from ...core.spec import COLUMN_PX, ProductKindSpec
 from ...core.step import register_kind
+from ..alt_id import alt_by_col
 
 
 class NearMethodOut(BaseModel):
@@ -79,12 +80,12 @@ class PageNear(BaseModel):
                     d.pop(k, None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """`cols` 里的列换成备选那份；没有备选版的列（备选里没有触发格）丢掉，不留主切法记录。`cols` 空原样返回。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
                                        "alt_columns": [], "alt_ran": False})
@@ -151,12 +152,12 @@ class PageCand(BaseModel):
             d.pop("alt_ran", None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """`cols` 里的列换成备选那份；没有备选版的列丢掉（不留主切法记录，同 `PageDecision.with_alt`）。`cols` 空原样返回。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
                                        "alt_columns": [], "alt_ran": False})
@@ -278,12 +279,12 @@ class PageTraits(BaseModel):
             d.pop("alt_ran", None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """`cols` 里的列换成备选那份；没有备选版的列丢掉（同 `PageCand.with_alt`）。`cols` 空原样返回。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
                                        "alt_columns": [], "alt_ran": False})
@@ -376,12 +377,12 @@ class PageFinal(BaseModel):
             d.pop("alt_ran", None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """`cols` 里的列换成备选那份；没有备选版的列丢掉（不留主切法记录）。`cols` 空原样返回。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
                                        "alt_columns": [], "alt_ran": False})

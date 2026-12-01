@@ -38,7 +38,8 @@ def test_registered_and_suites():
     ids = {s.id for s in B.all_specs()}
     assert {"read-3a-advset", "read-3a-damaged", "read-3b-near"} <= ids
     assert {s.id for s in B.expand(["@read-3a"])} == {"read-3a-advset", "read-3a-damaged", "read-3a-pairs", "read-normalize",
-                                                         "read-3a-e2e", "read-3a-nearform", "read-3a-sim"}
+                                                         "read-3a-e2e", "read-3a-nearform", "read-3a-sim",
+                                                         "read-3a-openset"}
     s = B.get("read-3a-advset")
     assert s.gold_rel("995ejelvk0") == "glyph-match/advset-qtw" and s.gold_rel("99k3i35yww") is None
     assert B.get("read-3a-damaged").gold_rel("995ejelvk0") is None        # 全唐文没有残损集 → no_gold
@@ -298,6 +299,64 @@ def test_e2e_score(tmp_path):
     r = R.e2e_score(ctx, pred)
     assert r.metrics["same 精度"] == 99.0 and r.metrics["novel 误放"] == 0 and r.metrics["扰动 rank1"] == {"shift3": 80.0}
     assert [(x["id"], x["ok"]) for x in r.items] == [("a", True), ("b", False)]
+
+
+def test_openset_score(tmp_path):
+    ctx = _ctx(tmp_path, book=R.SHIJI, guards=[])
+    sh = R.E2E_SHARD[R.SHIJI]
+    part = lambda n, v, o: {"n": n, "false_same_n": v + o, "false_same": (v + o) / n, "variant_n": v, "other_n": o}
+    d = {sh: {"headline": {"same_prec": 0.99, "same_cov": 0.25},
+              "openset": {**part(200, 2, 3), "by_lib_n": {"1-5": part(20, 0, 1), "6-20": part(80, 1, 1), "21+": part(100, 1, 1)},
+                          "by_via": {"consensus": 4, "matcher": 1},
+                          "pairs": [{"pair": "之→乏", "n": 2, "variant": False}, {"pair": "德→徳", "n": 2, "variant": True}]}}}
+    pred = tmp_path / "work" / "openset.json"
+    pred.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    rows = [{"id": "a", "variant": "orig", "verdict": "same", "char": "之", "gold": "之"},
+            {"id": "a", "variant": "openset", "verdict": "same", "char": "乏", "gold": "之", "via": "consensus", "lib_n": 30},
+            {"id": "b", "variant": "openset", "verdict": "unsure", "char": None, "gold": "乎", "via": None, "lib_n": 2}]
+    (tmp_path / "work" / f"openset-rows.{sh}.jsonl").write_text(
+        "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
+    r = R.openset_score(ctx, pred)
+    assert r.metrics["库外误认"] == 3 and r.metrics["异体同形误认"] == 2 and r.metrics["长尾误认"] == 1 and r.metrics["长尾 n"] == 20
+    assert r.metrics["字对"] == {"之→乏": 2} and r.metrics["库外误认率"] == 1.5
+    assert [(x["id"], x["ok"]) for x in r.items] == [("a", False), ("b", True)]
+
+
+def test_match_bench_holdout_and_openset_metrics():
+    """库外模拟的两块纯逻辑：摘字头（包 `_same_cell_rows`，折叠组一起摘、出 with 复原）与分桶统计。"""
+    import importlib.util
+    import sys
+    from pathlib import Path
+    sp = Path(__file__).resolve().parents[1] / "scripts"
+    sys.path.insert(0, str(sp))
+    try:
+        spec = importlib.util.spec_from_file_location("eval_match_bench_t", sp / "eval_match_bench.py")
+        M = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(M)
+    finally:
+        sys.path.remove(str(sp))
+
+    class Fake:
+        _chars = ["之", "乏", "己", "已", "之"]
+
+        def _same_cell_rows(self, cid):
+            return [0] if cid == "q" else []
+    m = Fake()
+    hold = M._HoldOut(m)
+    assert set(m._same_cell_rows("q")) == {0}
+    with hold.char("之"):
+        assert set(m._same_cell_rows("q")) == {0, 4} and set(m._same_cell_rows("x")) == {0, 4}
+    with hold.char("己"):                      # 己已巳 折叠成一组，一起摘
+        assert set(m._same_cell_rows("x")) == {2, 3}
+    assert set(m._same_cell_rows("x")) == set()
+    M._HZ = False                              # 不依赖汉字库：异体一律判否
+    row = lambda v, c, n, via=None, hard=False: {"verdict": v, "gold": "之", "char": c, "lib_n": n, "via": via, "hard": hard}
+    o = M.openset_metrics([row("same", "乏", 3, "consensus:0.97"), row("unsure", None, 3), row("same", "乏", 40),
+                           row("diff", None, 10, hard=True)])
+    assert o["n"] == 4 and o["false_same_n"] == 2 and o["other_n"] == 2 and o["variant_n"] == 0
+    assert o["by_lib_n"]["1-5"]["n"] == 2 and o["by_lib_n"]["1-5"]["false_same_n"] == 1 and o["by_lib_n"]["21+"]["false_same_n"] == 1
+    assert o["by_via"] == {"consensus": 1, "matcher": 1} and o["pairs"][0] == {"pair": "之→乏", "n": 2, "variant": False}
+    assert o["no_hard"]["n"] == 3
 
 
 def test_final_calib_dir_defaults_to_frozen(tmp_path):
