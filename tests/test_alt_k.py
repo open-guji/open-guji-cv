@@ -78,13 +78,13 @@ def _run_alt_k(p, main, existing=(), seg=None):
 
 def test_alt_k_ids_origins_scores_and_cap():
     """每列都出（all）：n-1／n+1／lattice 三份，k=2 留前两份（按 ALT_ORIGINS 的先后）；带 alt_id、origin、cut_score，主切法也带。"""
-    p = RS.RowSegmentParams(cut_judge="rule", alt_k=2, alt_trigger="all")
+    p = RS.RowSegmentParams(cut_judge="rule", alt_k=2, alt_trigger="all", alt_origins=["n-1", "n+1", "lattice"])
     main, alts = _run_alt_k(p, _col(4))
     assert [(a.alt_id, a.origin) for a in alts] == [("a1", "n-1"), ("a2", "n+1")]
     assert all(set(a.cut_score) == {"judge_min", "judge_mean", "split"} for a in alts) and main.cut_score is not None
     assert [a.n_body_slots for a in alts] == [3, 5]
     # k 放大：三份都留；原有备选（alt_cut 的 noprior）排最前
-    p5 = RS.RowSegmentParams(cut_judge="rule", alt_k=5, alt_trigger="all")
+    p5 = RS.RowSegmentParams(cut_judge="rule", alt_k=5, alt_trigger="all", alt_origins=["n-1", "n+1", "lattice"])
     old = _col(4, 11.0, ["alt_cut：不带先验的备选格网"])
     _m, alts = _run_alt_k(p5, _col(4), [old])
     assert [(a.alt_id, a.origin) for a in alts] == [("a1", "noprior"), ("a2", "n-1"), ("a3", "n+1"), ("a4", "lattice")]
@@ -129,3 +129,34 @@ def test_cell_shrink_only_first_alt(tmp_path, monkeypatch):
     from open_guji_cv.core.step import STEPS
     chars = STEPS["cell_shrink"].run_page(ctx, 1)["char_index"]
     assert [c.col for c in chars.alt_columns] == [c1.col]
+
+
+def test_phantom_frame_block_in_short_edge_cell():
+    """矮顶格里是版框的墨块（满宽墨行成片），主切法把它并进了第一格 → 拦；矮顶格里是真字（满宽墨行没几行）→ 不拦。"""
+    img = np.full((500, 100), 255, np.uint8)
+    img[20:45, :] = 0                                   # 版框墨块，25 行满宽
+    for y in (90, 220, 320):
+        img[y:y + 60, 20:80] = 0
+    main = [_cell(1, 10, 200), _cell(2, 200, 300), _cell(3, 300, 400)]
+    alt = [_cell(1, 0, 60), _cell(2, 60, 200), _cell(3, 200, 300), _cell(4, 300, 400)]
+    why = RS._alt_phantom_edge(img, main, alt, 100.0, (0, 100))
+    assert why and "版框" in why
+    img[:] = 255
+    img[10:50, 25:70] = 0                               # 矮顶格里是字
+    assert RS._alt_phantom_edge(img, main, alt, 100.0, (0, 100)) is None
+
+
+def test_half_split_two_short_cells_over_one_main_cell():
+    """上下两部件没连着的字：备选左行两格都只有半格高、切线上有墨、合起来是主切法的一格 → 拦；切线落在空行上 → 不拦。"""
+    img = np.full((400, 100), 255, np.uint8)
+    img[105:145, 10:40] = 0
+    img[145:195, 14:36] = 0                             # 上下两块，贴着但各算各的（用不同宽度，仍 8 连通；下面另造不连通）
+    img[143:147, :] = 255
+    img[143:147, 24:27] = 0                             # 只留一条细墨穿过切线
+    main = [_cell(1, 100, 200, 50, 100, "jiazhu_a", "a"), _cell(1, 100, 200, 0, 50, "jiazhu_b", "b")]
+    alt = [_cell(1, 100, 200, 50, 100, "jiazhu_a", "a"),
+           _cell(1, 100, 145, 0, 50, "jiazhu_b", "b"), _cell(2, 145, 200, 0, 50, "jiazhu_b", "b")]
+    why = RS._alt_half_split(img, main, alt, 100.0)
+    assert why and "半格" in why
+    img[141:149, :] = 255                               # 两个小字之间有空行：是两个字
+    assert RS._alt_half_split(img, main, alt, 100.0) is None

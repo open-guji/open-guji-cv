@@ -822,6 +822,9 @@ ALT_TALL, ALT_SHORT = 1.3, 0.72
 ALT_PHANTOM_ROWS = 0.22
 #: 满宽横墨：一行的墨占文字带宽超过这个比例算框线行，不算字的墨行
 ALT_FRAME_ROW = 0.8
+ALT_PHANTOM_WIDE = 0.08    # 矮首尾格里满宽墨行（≥ALT_WIDE_ROW）达到这个比例的格距 → 版框墨块
+ALT_WIDE_ROW = 0.6
+ALT_HALF_SHORT = 0.6       # 小注同一行相邻两格都矮过这个比例的格距、合起来正好是主切法的一格 → 多劈了一格
 ALT_REJECT_FLAG = "alt_rejected"
 
 
@@ -860,11 +863,23 @@ def _alt_phantom_edge(img, main_cells, alt_cells, period: float, content_x, ink_
         frac = ink.mean(axis=1)
         return float(((frac > 0.02) & (frac < ALT_FRAME_ROW)).sum())
 
+    def wide(c) -> float:
+        y0, y1 = max(0, int(round(c.y0))), min(g.shape[0], int(round(c.y1)))
+        xa, xb = max(x_lo, int(round(c.x0))), min(x_hi, int(round(c.x1)))
+        if y1 <= y0 or xb <= xa:
+            return 0.0
+        return float(((g[y0:y1, xa:xb] < ink_threshold).mean(axis=1) >= ALT_WIDE_ROW).sum())
+
     for c, side in ((ac[0], "列首"), (ac[-1], "列尾")):
         h = c.y1 - c.y0
         out = (max(0.0, min(c.y1, top) - c.y0) if side == "列首" else max(0.0, c.y1 - max(c.y0, bot)))
         if h > 0 and out / h >= 0.7 and rows(c) < ALT_PHANTOM_ROWS * period:
             return f"{side}多出的格（{c.slot}{c.sub or ''}）里只有框线或碎墨"
+        # 矮的首尾格里满宽墨行成片（版框上下沿的墨块），主切法又没有同样的格：也是幻影格（23:6、23:10、24:3）。
+        # 真字的矮顶格满宽墨行至多两三行。
+        if (0 < h < ALT_SHORT * period and wide(c) >= ALT_PHANTOM_WIDE * period
+                and not any(min(c.y1, m.y1) - max(c.y0, m.y0) >= 0.75 * max(h, m.y1 - m.y0) for m in mc)):
+            return f"{side}的矮格（{c.slot}{c.sub or ''}）里是版框的墨块"
     return None
 
 
@@ -897,6 +912,22 @@ def _alt_half_split(img, main_cells, alt_cells, period: float, ink_threshold: in
                     out.append((a.sub, round((y0 + t + y0 + e) / 2.0)))
                     break
         return out
+    # 连通体没连着的字（「盛」上下两部件）：备选同一行相邻两格都只有半格高、中间没有空行，合起来正好是主切法的一格
+    mh = [c for c in main_cells if c.kind in ("jiazhu_a", "jiazhu_b")]
+    hs = sorted((c for c in alt_cells if c.kind in ("jiazhu_a", "jiazhu_b")), key=lambda c: (c.sub or "", c.y0))
+    for a, b in zip(hs, hs[1:]):
+        if a.sub != b.sub or abs(b.y0 - a.y1) > 2:
+            continue
+        if max(a.y1 - a.y0, b.y1 - b.y0) > ALT_HALF_SHORT * period:
+            continue
+        for m in mh:
+            if (m.sub == a.sub and 0.75 * period <= m.y1 - m.y0 <= ALT_TALL * period
+                    and min(b.y1, m.y1) - max(a.y0, m.y0) >= 0.85 * (b.y1 - a.y0)):
+                xa, xb = int(round(max(0, min(a.x0, b.x0)))), int(round(min(g.shape[1], max(a.x1, b.x1))))
+                y = int(round(b.y0))
+                band = binary[max(0, y - 2):y + 3, xa:xb]
+                if band.size and (band.mean(axis=1) > 0.02).all():
+                    return f"小注 {a.sub} 行把主切法的一格劈成两个半格（y≈{y}）"
     ms = splits(main_cells)
     for sub, yc in splits(alt_cells):
         if not any(s_ == sub and abs(y_ - yc) <= 0.25 * period for s_, y_ in ms):
@@ -1358,7 +1389,7 @@ class RowSegmentParams(BaseModel):
     #: **下游还没按 `alt_id` 分键之前（CV3、CV4 待接），cell_shrink 只给每列第一份（a1）出字块**，所以开它不影响现有挑列，只是产物里多几份。
     alt_k: int = 0
     #: `alt_k` 新加的来源里出哪几种（`ALT_ORIGINS` 后四个加 col_slots 的子集）。
-    alt_origins: list[str] = Field(default_factory=lambda: ["col_slots", "judge", "nojudge", "n-1", "n+1", "lattice"])
+    alt_origins: list[str] = Field(default_factory=lambda: ["col_slots"])
     #: `alt_k`：n-1／n+1／lattice 给哪些列出。`suspect`（缺省）＝本列正文字格有明显高格（≥ALT_TALL×中位）出 n+1 与 lattice、
     #: 有明显矮格（≤ALT_SHORT×中位）出 n-1 与 lattice；`all`＝每列都出（量覆盖上限用，产物大）。
     alt_trigger: str = "suspect"
