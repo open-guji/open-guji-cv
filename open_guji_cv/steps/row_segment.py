@@ -1481,6 +1481,11 @@ class RowSegmentParams(BaseModel):
     #: 第四档 `pins`（2026-10-31）：书有逐页钉位表（`page_map_pins`，corpus 下相对路径），按钉位直接出本册
     #: 格位表、不做墨量配页（史記文淵閣本；见 row_segment_pagemap 模块头）。
     page_map: Literal["off", "loose", "strict", "pins"] = "off"
+    #: 版框装不下册格数时少切一格的门槛（`effective_body_slots` 的 `tol`，2026-12-01 CV2 Q9）：版框高折合的格数落在
+    #: [n−1−tol, n−tol) 就按 n−1 格切。缺省 0.55（殿本个别页版框只有 20.0–20.4 格高）。页格距估大的页（全唐文
+    #: 「闕N字」小注密集页格距估到 207–212、实际约 202）版框高只合 21.1–21.45 格，被当成装不下、整列少切一格；
+    #: 每页格数固定的书写 1.0（版框高不到 n−1 格才减）。书级参数，缺省值不进参数 dump。
+    body_slots_tol: float = 0.55
     page_map_pins: str = ""              # 自动配页的逐页钉位表（corpus 下相对路径），pins 档必填
     #: 自动配页的**参照类型**（2026-11-06，Sheldon 定按文本类型、不按书）：`column_slots`（缺省，逐列带格位：
     #: daizhige 逐列本，表全由参照定）／`column_text`（逐列无格位：`#@ 半叶头`＋一行一列的逐列文本，corpus 下
@@ -1677,6 +1682,8 @@ class RowSegmentParams(BaseModel):
                     d.pop("blank_column_grid", None)
             if self.cut_repair or hashing:
                 d.pop("cut_repair", None)      # 展开后的各项照常进 dump，开关本身不进（同值的老写法指纹一致）；写 false 的普通 dump 留着，重建时不落回缺省开
+            if self.body_slots_tol == 0.55:
+                d.pop("body_slots_tol", None)
             if self.page_map == "off":
                 d.pop("page_map", None)
                 d.pop("page_map_fingerprint", None)
@@ -1912,7 +1919,7 @@ class RowSegmentStep(Step):
                 n_raised_col = hr_verdict
             # 版框装不下 n_body 格的页（vol01/5 只有 20 行）按实际行数切，见
             # row_boundaries.effective_body_slots
-            n_body_col = effective_body_slots(n_body, gc.border_top, gc.border_bottom, gate.period)
+            n_body_col = effective_body_slots(n_body, gc.border_top, gc.border_bottom, gate.period, tol=p.body_slots_tol)
             # 人裁逐列字数覆盖优先于上面两条自动判据——人是终审，跟
             # `_apply_resolved_cut` 里"人裁收敛成功就不再是升级"同一条纪律。
             slot_override = book_slots.get((page, gc.col))
