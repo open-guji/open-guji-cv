@@ -829,6 +829,12 @@ _ALT_ID_1201 = ("备选列读口改按 (列, alt_id) 取、缺省 a1（cv #2355 
                 "tests/ 下 test_alt_columns_read／test_alt_columns_4cd／test_alt_cut／test_alt_inherit／test_alt_slot_guard／test_alt_cands 全绿，"
                 "新增 test_alt_id_read 钉一列两份备选取 a1、a2 不互相覆盖。请 GM2 在有包的机器补跑 code_equiv check（CV4 2026-12-01）")
 
+_ALT_PICK_1201 = ("第四步多备选挑路（CV4 2026-12-01，缺省全关）：PageAdmit.alt_cols 可记 {{列: alt_id}}（全 a1 仍落成 [列]）、PageAlignRef.alt_more／AltMore 空不落盘、"
+                  "align_ref.alt_more 与 seed_admit.alt_pick_k／alt_pick_swap 关时不进参数 dump、_pick_alt_cols 与 AltView 只认 a1 的路径语句不变、alt_slot_guard／jiazhu_uneven_spans "
+                  "按 (列, alt_id) 过滤（单份备选＝a1，选出的列与旧写法相同）、with_alt／alt_patch_key／read_view 多一个可选 alt_id（缺省 None＝a1）：{mod}。"
+                  "未能在真书包上跑 `scripts/code_equiv.py check`（云端容器没有这几步的上游产物）；tests/ 全套（含新增 test_alt_pick_k 钉：单份备选序列化逐字节同旧、同列两份／三份各自正确不互相覆盖）"
+                  "绿，除缺 guji_manager 的环境失败外与 dev 一致。请 GM2 在有包的机器补跑 code_equiv check（脉经 1 册 8 页）（CV4 2026-12-01）")
+
 _SEAL_NOISE_OFF_1130 = ("4c 加书级 occluded_seal_noise_off（缺省关、关时不进参数 dump；cell_state.SEED_FIELDS 加一项、_drop_clean_cells 关时多一个恒假判断）：殿本 01 页 1,5,13,40,67,88,171,203（含大印页 p1、盖章页 p203）cell_state 与 char_decide 与 origin/dev 逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-11-30（CV4）")
 
 _MBJ_ENDS_1130 = ("朱楓林集列首尾字粘粗版框四个书级开关（CV2 2026-11-30，缺省全关、关时不进参数 dump）：cell_shrink 加 frame_band_dense、frame_line_tail_all"
@@ -4268,6 +4274,46 @@ ENTRIES: tuple[Equiv, ...] = (
           old='442732ff599c28b52a7dca9064ce776441c2f9b4dadf867d9863d380e6a43a1a',
           evidence='context_decide 备选列裁决带 alt_id（a2 起才有，没有不落盘）：在脉经 1 册 8 页（--pages 9,11,13,14,16,18,28,29；'
                    'context_decide.alt_columns 开着，备选列只有一份）上与 origin/dev 7083830 产物逐字节相同（CV2 2026-12-01）'),
+    Equiv(module='open_guji_cv.products.kinds.cell_state',
+          new='f72a47dab34acb7a359aa0979e3e9a5a002769aebbe4ec431023c0eef55bb143',
+          old='04bf47e864d287e727888cfab77e84df81be9e74670ab3f997ab13e5e51fd3b9',
+          evidence=_ALT_PICK_1201.format(mod='products.kinds.cell_state')),
+    Equiv(module='open_guji_cv.products.kinds.group_decision',
+          new='3705043ef9b4a82ee26dc4b60c5463a811a2eb81ac415440f0fdf8d241c56c61',
+          old='7952c409abde152c1c75ca2ee9427d5f6d54d7ca96233cf089e46124889e6c38',
+          evidence=_ALT_PICK_1201.format(mod='products.kinds.group_decision')),
+    Equiv(module='open_guji_cv.steps.align_ref',
+          new='466c66bcf5eba50e4e141878c2cb40c1281743af7661aa98e2e01088871dcc57',
+          old='61bd37b042c357f715c27fdfc5a3ee9a86bf29f2e5f82a2f8d0292bfc52be6d6',
+          evidence=_ALT_PICK_1201.format(mod='steps.align_ref')),
+    Equiv(module='open_guji_cv.steps.char_decide_reasons',
+          new='57b0102896b721cdd5c839f680b03c26df3cd156120a8e4b5de3a957247ec597',
+          old='9a2d2379ac815ddee6f30768947b05a82bc21168c7b6bd18c383f67223f352d1',
+          evidence=_ALT_PICK_1201.format(mod='steps.char_decide_reasons')),
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='746632213f7d7adfc3d8fe0ea9bc5fcc2a92601f748aaf661488dc4629586b39',
+          old='c399bd916b7e337bf9699eaf9e23e985525ce5557267440e14d2c355907a5d24',
+          evidence=_ALT_PICK_1201.format(mod='steps.seed_admit')),
+    Equiv(module='open_guji_cv.steps.seed_admit_altcut',
+          new='894308c6980cbb989836b45f86b8c8c3da4cd332c913139bbe1fd5faae420659',
+          old='5740efd161031b60b61fb7627c513ab88e2dd03e8547817c0c207744d3d74af1',
+          evidence=_ALT_PICK_1201.format(mod='steps.seed_admit_altcut')),
+    Equiv(module='open_guji_cv.steps.seed_admit_cell_state',
+          new='f742cdd2d6f15bc93aee951ab51ad347083c7aedb62cdf495191d007e63879cd',
+          old='5d4871cd7a1e056cfe80f3d1e73626b61a24da9bde1e46f13337639a7959b37a',
+          evidence=_ALT_PICK_1201.format(mod='steps.seed_admit_cell_state')),
+    Equiv(module='open_guji_cv.steps.seed_admit_common',
+          new='9c1d6cdbbf61e5f0d3427937569fdfb1094360402e4b33d494ccf84a22575d6a',
+          old='027ba8ca4a92b699b56793eb52acb46b796596553cf2be65c26d2ff9df7ca790',
+          evidence=_ALT_PICK_1201.format(mod='steps.seed_admit_common')),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='1325bfc066ffdb200280c5028dcdb89ffb90e5bc2be9b2b1aa4bf9ca52f1b8a0',
+          old='3b924857cb7bc6bce7df960b9679bccc7c3bdd931ea225789c87549071c9b35a',
+          evidence=_ALT_PICK_1201.format(mod='steps.seed_admit_params')),
+    Equiv(module='open_guji_cv.gates.decide_gate',
+          new='08f1692da431934af2b54e8821b7df8ff4f35e91403f7cc18d44014ec85d4d20',
+          old='12f44902e824d7982974b7e412353d806962edc66d1a0c43c0027678c4329040',
+          evidence=_ALT_PICK_1201.format(mod='gates.decide_gate')),
     # column_geometry 加页级 period 记账 period_hold（缺省空＝关，不进 dump；CV2 Q8 线位敏感 12-01）
     Equiv(module='open_guji_cv.steps.column_geometry',
           new='15d1b3622a82d12fcf8239544f4424d75280766047e1b1b1275f69b635aa2f33',
