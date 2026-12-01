@@ -141,3 +141,16 @@ def test_manual_grid_n_counts_grid_slots_and_flags_overflow():
     assert b.n_body_slots == 28 and "roster_slot_overflow" in b.flags
     off = _apply_manual_cells(pc, {1: gappy}, gate, wins)
     assert off.columns[0].n_body_slots == 3 and "roster_slot_overflow" not in off.columns[0].flags
+
+
+def test_manual_fit_crop_degenerate_box_does_not_crash():
+    """退化框（宽或高为 0，人钉列号落到别的列位上时会出）：不进连通墨分支，照样要能回一个裁块，不报 UnboundLocalError。"""
+    import numpy as np
+    from open_guji_cv.steps.cell_shrink import _manual_fit_crop
+    img = np.full((120, 80), 255, np.uint8)
+    img[30:70, 20:60] = 0
+    for drop in (False, True):
+        for box in ((40, 10, 40, 60), (10, 50, 70, 50)):   # 零宽、零高
+            (x0, y0, x1, y1), p, iw, ih = _manual_fit_crop(img, box, 0.1, drop_foreign=drop)
+            assert x1 >= x0 and y1 >= y0
+            assert not (p < 128).any()          # 没有框内，图块里不留墨

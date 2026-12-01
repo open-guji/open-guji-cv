@@ -4236,6 +4236,11 @@ ENTRIES: tuple[Equiv, ...] = (
           new='a9c2895942ed0b4087e467b3c67329a456a0d6b58dfe74ef0130ad75188a4587',
           old='0535f4d658fddff0e8898c65a27d1de5503d0a7e6a6bf41ed4e11ce55918f553',
           evidence='glyph_near 在 史記 42 11 页（1,2,10,30,50,84,97,110,121,140,145；包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130）、北行日錄 1 9 页（1,4,9,15,22,30,38,46,53,56 中跑成的 9 页，另 1 页两臂同失败；包 cv0.10.8.dev69pg67da24f0d254-c2-g-3b5673-outer-scale-on） 上与 0dde3dfa 产物逐字节相同（scripts/code_equiv.py check，PR 头 eb6ae15a，2026-12-01 GM2）'),
+    # 修报错不改产物（CV2 Q12）：_manual_fit_crop 的 foreign 只在框有面积时赋值，退化框（宽或高为 0）走到出口读它就 UnboundLocalError、整页 cell_shrink 失败。
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="b102ebed2cd5d73fb4250d33703a0cb6e3f9c8a9c4ff46df7d037c3f4a31a7ba",
+          old="9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f",
+          evidence="_manual_fit_crop 把 foreign = None 提到分支外（原来只在框有面积的分支里赋值，退化框报 UnboundLocalError）：原来跑得过的页产物不变，cell_shrink 在汉书 01 99 页（--pages 1-50,62-110，含整列人钉列）上与 origin/dev 产物逐字节相同；原来报错的页（开 crop_fix 后的汉书 01:61、26:10）现在出产物；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，CV2 2026-12-01（Q12）"),
 )
 
 
