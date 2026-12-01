@@ -3566,7 +3566,12 @@ class CharExtractor:
                         inst.flags.append("sliver")
             # 墨团闸（书级 ink_blob_empty，缺省关）：一整团实心墨不是字，见 is_ink_blob
             if gmeta.get("ink_blob_empty"):
-                for inst, pt in results[len(results) - len(col_entries):]:
+                # Step3 认下的夹注格不判：段尾单字（只有 a 半）裁紧后是半格宽的一小块，形状上像实心团（史記 03:76:4:5「民」），
+                # 判空会连 a 半一起丢（再生不出 sub=a 字块，下游整页失败）；夹注半格的字块在拆 a/b 之后才成形，不走这道闸
+                s3_jz = {int(c["index"]) for c in cells if c.get("jiazhu_cx") is not None}
+                for (_i, _c, _e), (inst, pt) in zip(col_entries, results[len(results) - len(col_entries):]):
+                    if _i in s3_jz:
+                        continue
                     if inst.cell_type == "char" and is_ink_blob(pt, cell_h_ref):
                         inst.cell_type = "empty"
                         inst.flags.append("ink_blob")
