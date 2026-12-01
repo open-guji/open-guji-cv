@@ -290,3 +290,150 @@ register(BenchSpec(
     primary="lines_ok", run=_run_pages(_plan_lattice), score=_lattice_score,
     guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=_plan_lattice,       # good 组是 11-25 冻结时的现役，现役已变，不设绝对护栏
     args={"split": "tune（缺省，调参集）／blind（盲测，只在定稿、上线前跑）／all"}, gold_extra=(LATTICE,)))
+
+
+# ---------------------------------------------------------------- cut-lattice-cover：逐线候选够不够（A 层，lattice 影子键）
+#: A 层目标（跨板块接口第二节）：现役切错的列里，每条金标切线附近都有候选线的列占比 ≥ 这个数。
+LATTICE_COVER_TARGET = 0.9
+#: 成本上限（CV0／CV3／CV4 12-01）：一轨候选总数（含现役线）≤ 现役线数的这么多倍。
+LATTICE_MAX_MULT = 4.0
+
+
+def lattice_cover(S, items: list[dict], prod: Path, cache: Path, *, tol: float = 0.15, opts: dict | None = None) -> dict:
+    """逐线候选覆盖。`S`＝dataset `cut-lattice/score.py`（判现役列对错用它的口径），`items`＝cut-lattice 的列。
+
+    候选取产物里的 `ColumnCells.lattice`；产物没有（书没开 `row_segment.lattice`）就拿现役格＋列图现算（同一个函数
+    `seg.lattice.column_lattice`，缺省参数或 `opts`），`source` 记 offline。
+    覆盖：金标线（原图 y 经本列格角点插值到列图）±`tol`×金标线间距中位内有候选，或与某条候选之间行墨都 <0.02（同一条白缝）。
+    有雙行小注的列按金标的两轨各量一遍（正文线两轨都要有）；现役没切出小注的列用整列那一轨量。"""
+    import statistics
+    from types import SimpleNamespace as NS
+
+    import cv2
+    import numpy as np
+
+    from ...seg import lattice as L
+    from ...utils.image_io import imread
+    res = {"cols": {}, "wrong": 0, "good": 0, "w_lines": 0, "w_cov": 0, "w_cols_cov": 0, "g_lines": 0, "g_cov": 0,
+           "g_cols_cov": 0, "w_cand": 0, "w_cur": 0, "g_cand": 0, "g_cur": 0, "by_origin": {}, "source": {}, "missing": 0}
+    pages: dict = {}
+    for it in items:
+        vol, page, col = str(it["vol"]), int(it["page"]), int(it["col"])
+        if (vol, page) not in pages:
+            f = prod / vol / "row_segment" / f"p{page:04d}.json"
+            pages[(vol, page)] = json.loads(f.read_text(encoding="utf-8"))["cells"] if f.exists() else None
+        d = pages[(vol, page)]
+        mc = next((c for c in (d or {}).get("columns", []) if c["col"] == col), None)
+        pc = [c for c in (mc or {}).get("cells", []) if c.get("kind") not in ("blank", None)]
+        if not pc or any(c.get("quad_page") is None for c in pc):
+            res["missing"] += 1
+            continue
+        wrong = not S.score_col(it, pc)["line_exact"]
+        cells = [NS(**{k: c.get(k) for k in ("y0", "y1", "x0", "x1", "kind", "sub", "slot")}) for c in mc["cells"]]
+        img = imread(str(cache / vol / "column_image" / f"p{page:04d}c{col:02d}.png"), cv2.IMREAD_GRAYSCALE)
+        lat, src = (L.unpack(mc["lattice"]) if mc.get("lattice") else None), "product"
+        if lat is None:
+            if img is None:
+                res["missing"] += 1
+                continue
+            lat, src = L.column_lattice(img, mc.get("content_x"), cells, mc.get("period"), **(opts or {})), "offline"
+        res["source"][src] = res["source"].get(src, 0) + 1
+        cy, py = [], []
+        for c in pc:
+            ys = [q[1] for q in c["quad_page"]]
+            cy += [c["y0"], c["y1"]]
+            py += [min(ys), max(ys)]
+        o = np.argsort(py)
+        pys, cys = np.array(py)[o], np.array(cy)[o]
+        sl = (cys[-1] - cys[0]) / max(pys[-1] - pys[0], 1.0)
+
+        def to_col(y: float) -> float:
+            if y < pys[0]:
+                return float(cys[0] + (y - pys[0]) * sl)
+            if y > pys[-1]:
+                return float(cys[-1] + (y - pys[-1]) * sl)
+            return float(np.interp(y, pys, cys))
+
+        ptracks = sorted({r["track"] for r in lat})
+        seqs = L.tracks_of(cells)
+        ink = (img < 128).astype(np.float32) if img is not None else None
+        gjz = sorted({l["track"] for l in it["lines"]} & {"a", "b"})
+        okmap: dict = {}
+        for t in (gjz or ["main"]):
+            gl = sorted((to_col(sum(p[1] for p in l["page_ends"]) / 2), l["track"], l["k"]) for l in it["lines"]
+                        if l["track"] in (t, "main"))
+            gaps = [b[0] - a[0] for a, b in zip(gl, gl[1:])]
+            tl = tol * (statistics.median(gaps) if gaps else 100.0)
+            pt = "main" if "main" in ptracks else f"jiazhu_{'a' if t == 'main' else t}"
+            if pt not in ptracks:
+                pt = ptracks[0] if ptracks else None
+            cand = [r for r in lat if r["track"] == pt]
+            cs = None
+            if ink is not None and pt in seqs:
+                cs = np.convolve(L._row_ink(ink, seqs[pt], mc.get("content_x")), np.ones(5) / 5, mode="same")
+            for y, tt, k in gl:
+                best = min(cand, key=lambda r: abs(r["y"] - y), default=None)
+                ok = best is not None and abs(best["y"] - y) <= tl
+                if not ok and cs is not None:
+                    for r in cand:
+                        if abs(r["y"] - y) < 4 * tl:
+                            a0, b0 = sorted((int(round(r["y"])), int(round(y))))
+                            a0, b0 = max(0, a0), min(len(cs) - 1, b0)
+                            if b0 >= a0 and cs[a0:b0 + 1].max() < L.GAP_INK:
+                                ok, best = True, r
+                                break
+                prev = okmap.get((tt, k))
+                okmap[(tt, k)] = (ok if prev is None else (prev[0] and ok), best["origin"] if ok else None, round(y, 1))
+        n, n_ok = len(okmap), sum(v[0] for v in okmap.values())
+        n_cur = sum(1 for r in lat if "cur" in r["origin"].split("+"))
+        g = "w" if wrong else "g"
+        res["wrong" if wrong else "good"] += 1
+        res[g + "_lines"] += n
+        res[g + "_cov"] += n_ok
+        res[g + "_cols_cov"] += n_ok == n
+        res[g + "_cand"] += len(lat)
+        res[g + "_cur"] += n_cur
+        if wrong:
+            for v in okmap.values():
+                if v[0] and "cur" not in v[1].split("+"):
+                    for oo in v[1].split("+"):
+                        res["by_origin"][oo] = res["by_origin"].get(oo, 0) + 1
+        res["cols"][it["key"]] = {"wrong": wrong, "group": it.get("group"), "split": it.get("split"), "lines": n, "covered": n_ok,
+                                  "cand": len(lat), "cur": n_cur, "jiazhu_gold": bool(gjz), "jiazhu_pred": "main" not in ptracks,
+                                  "miss": [[tt, k, v[2]] for (tt, k), v in sorted(okmap.items()) if not v[0]]}
+    return res
+
+
+def _lattice_cover_score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    ds = Path(ctx.res.get("dataset") or Path(ctx.res["gold"]).parents[2])
+    short = Path(ctx.res["gold"]).name
+    split = _lattice_split(ctx)
+    S = _lattice_mod(ds)
+    items = gold_rows(ctx, _lattice_items(ds, short, split))
+    r = lattice_cover(S, items, _products(pred), pred / "ws" / "cache")
+
+    def rate(a, b):
+        return round(a / b, 4) if b else None
+
+    m = {"cover": rate(r["w_cols_cov"], r["wrong"]), "target": LATTICE_COVER_TARGET,
+         "line_cover": rate(r["w_cov"], r["w_lines"]), "wrong": r["wrong"], "wrong_covered": r["w_cols_cov"],
+         "wrong_lines": r["w_lines"], "wrong_lines_covered": r["w_cov"],
+         "cand_mult": rate(r["w_cand"] + r["g_cand"], r["w_cur"] + r["g_cur"]), "cand_mult_max": LATTICE_MAX_MULT,
+         "good": r["good"], "good_covered": r["g_cols_cov"], "good_line_cover": rate(r["g_cov"], r["g_lines"]),
+         "good_cand_mult": rate(r["g_cand"], r["g_cur"]), "good_cand_per_col": rate(r["g_cand"], r["good"]),
+         "by_origin": r["by_origin"], "source": r["source"], "missing": r["missing"],
+         "missing_rate": rate(r["missing"], len(items)), "split": split, "cols": len(r["cols"])}
+    # 逐列 ok＝这列每条金标线附近都有候选；翻转＝原来够得着的列现在够不着
+    out = [{"id": k, "ok": v["covered"] == v["lines"], **v} for k, v in sorted(r["cols"].items())]
+    return BenchResult("cut-lattice-cover", ctx.book, list(ctx.vols), m, "cover", items=out, n=len(r["cols"]))
+
+
+register(BenchSpec(
+    id="cut-lattice-cover",
+    title="2d 逐线候选够不够（A 层）：现役切错的列里，每条金标线附近都有 lattice 候选线的列占比（目标 ≥0.9，候选 ≤4×现役线；--arg split）",
+    steps=("row_segment",), owner="CV2", gold=_GOLD_L, needs=("gold", "config", "code", "raw", "products", "models"),
+    primary="cover", run=_run_pages(_plan_lattice), score=_lattice_cover_score,
+    guards=(Guard("flip_worse", "max", 0), Guard("cand_mult", "max", LATTICE_MAX_MULT)), suites=("cut",), plan=_plan_lattice,
+    args={"split": "tune（缺省）／blind／all"}, gold_extra=(LATTICE,),
+    primary_none_ok="现役没有切错的列时覆盖率无定义"))
+
