@@ -26,7 +26,7 @@ import numpy as np
 from ...seg.frame_types import BorderDetectionResult, HeadRaiseBorder, HLine, VLine
 from ...seg.lines import (
     LineMatch,
-    find_horizontal_border, TOP_WEAK_RATIO,
+    find_horizontal_border, joint_search_coarse_to_fine, TOP_WEAK_RATIO,
     find_vertical_lines,
     half_height_score_at,
     local_maxima,
@@ -1910,6 +1910,28 @@ def refit_bends(res, gray: np.ndarray, *, ink_threshold: int = 128, vline_polyli
                    bend_w80_max=w80_max, vlines_snapped=int(snapped))
 
 
+
+#: `snap_top_bar`：上方候选线要像一条厚框条——半高宽 ≥ SNAP_BAR_WIDTH、横向墨投影峰 ≥ SNAP_BAR_PROJ
+#: （脈經册 2 实测：真条宽 14–25、峰 1665–2500；没有条的页上方只有噪声峰，宽 1–4、峰 330–580）。
+SNAP_BAR_WIDTH, SNAP_BAR_PROJ, SNAP_BAR_GAP = 10.0, 1000.0, 25
+
+
+def snap_top_to_bar(mask: np.ndarray, top_old):
+    """单线版式（`frame_layers.top: 1`）上框线落在字顶、真框条在它上方的页：改用上方的厚条。
+
+    脈經册 2（2026-12-01）：书级 `top_band_frac` 放宽后，框条淡的页联合搜索峰落到第一格字顶横墨带，
+    真框条在上方 50–80px；外框探测再把条当「外框」记 double，列窗上沿跟着偏低、首格顶笔被截。
+    做法：只在 `top` 之上（至少 SNAP_BAR_GAP px 外）重做一次联合搜索；搜到的线像厚条才换，否则原样返回。
+    左上原点旧坐标，输入输出都是 LineMatch。"""
+    hi = int(top_old.position - SNAP_BAR_GAP)
+    if hi <= 60:
+        return top_old
+    cand = joint_search_coarse_to_fine(mask, "h", 0, hi)
+    if cand.width >= SNAP_BAR_WIDTH and cand.proj >= SNAP_BAR_PROJ:
+        return cand
+    return top_old
+
+
 def detect_borders(gray: np.ndarray, expected_cols: int,
                     ink_threshold: int = 128,
                     book_bottom_gap: float | None = None,
@@ -1940,6 +1962,7 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
                     head_raise_notch: bool = False,
                     head_raise_fit: bool = False,
                     outer_scale: bool = False,
+                    top_snap_bar: bool = False,
                     head_raise_pretrack: bool = False) -> BorderDetectionResult:
     """整页边框+界行探测，输出新坐标系约定的结果。
 
@@ -2027,6 +2050,8 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
         bot_kw["hint"] = float(bottom_hint)
     top_old = find_horizontal_border(mask, "top", weak_top_ratio=top_weak_ratio,
                                      weak_top_floor=top_weak_floor, **top_kw)
+    if top_snap_bar and (frame_layers or {}).get("top") == 1 and top_hint is None:
+        top_old = snap_top_to_bar(mask, top_old)   # 缺省关，见 snap_top_to_bar
     if bottom_weak_ratio > 0:      # 缺省关时不传，与加参数前的调用一模一样
         bot_kw["weak_bottom_ratio"] = float(bottom_weak_ratio)
     if bottom_lock_reslope:        # 同上，缺省关不传
