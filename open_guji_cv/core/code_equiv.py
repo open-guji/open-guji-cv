@@ -4395,6 +4395,10 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
 # tests/test_seg_move.py 的「几块要列全」守卫对这里登记的组合放行。只在这一步生来就没有旧模块、
 # 用不着合回旧哈希时登记（多列一块会白让各书过期）；要合回的照常把几块都列进 code_deps。
 SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
+    ("cell_state", "open_guji_cv.steps.seed_admit_groups"):
+        "feedback.wenyi 是收尾 char_decide 读文意缓存算键才用的 code_dep（cv #2366，2026-12-01）；本步只调 seed_admit_groups 里的探测／字组函数、不读文意缓存，本就只用 seed_admit_groups 一块",
+    ("group_decision", "open_guji_cv.steps.seed_admit_groups"):
+        "feedback.wenyi 是收尾 char_decide 读文意缓存算键才用的 code_dep（cv #2366，2026-12-01）；本步只调 seed_admit_groups 里的探测／字组函数、不读文意缓存，本就只用 seed_admit_groups 一块",
     ("align_ref", "open_guji_cv.steps.seed_admit"):
         "只为第四步公共读口 agree_unsure import steps.decide（cv #2345，2026-12-01）；本步不用 seed_admit 那组拆分的其余块，steps.decide 由本步自己的 SPLITS 项（Step 模块＋steps.decide）合回，无可合回 seed_admit（GM2）",
     ("context_decide", "open_guji_cv.steps.seed_admit"):
