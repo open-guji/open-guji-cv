@@ -27,6 +27,7 @@ ap.add_argument("--rebind", action="store_true", help="按金标原图框对现�
 ap.add_argument("--only-present", action="store_true", help="只评产物里有这一页的金标格（中途停掉的部分跑用；缺页的格不计缺格）")
 ap.add_argument("--no-substeps", action="store_true", help="不出子步指标与错因位置列（只出收尾口径）")
 ap.add_argument("--max-missing", type=float, default=0.01, help="缺格率上限（缺省 1%%）：超了就不算通过，打印后以退出码 3 结束。收尾大面积失败时 wrong_admit=0 是假通过")
+ap.add_argument("--cover", action="append", default=[], help="工作区id=裁定快照.json（ruling_cover 起跑前拍的）：金标格被裁定覆盖的另列覆盖档，主分只算没被覆盖的；不给＝不分档")
 ap.add_argument("--cv", default=os.environ.get("GUJI_CV_REPO", str(cv_root())))
 a = ap.parse_args()
 
@@ -115,6 +116,7 @@ def ck(cid):
 
 
 algo = {}
+WIN = {}     # (册, 格) → 看图判窗口键（待审格 evidence.vis_ctx 的 ctx_hash），被覆盖档判窗口命中用
 #: 人裁泄漏（CV4 2026-12-01，CV0 定口径）：被评产物里这一格走了人裁来源——放行通道／provenance 是 human，或 evidence.vis_ruling.level＝human
 #: （看图判通道读到人判裁定；需 seed_admit `vis_ruling_mark_human` 开着才有这个标记）。评测应当 0；金标格才算（行里记 leak，指标 human_leak 在 bench 里数）。
 LEAK = {}
@@ -134,6 +136,10 @@ for spec in a.run:
                 rule = f"admit:{x.get('channel')}" if adm else \
                     "review:" + str(((ev.get("demoted_from") or {}).get("by")) or ((x.get("doubts") or ["?"])[0]))
                 algo[(vnum(vol), ck(_remap.get(x["id"], x["id"])))] = (x.get("char"), adm, rule)
+                _vc = ev.get("vis_ctx")
+                if _vc and (_vc.get("left") is not None or _vc.get("right") is not None):
+                    from open_guji_cv.feedback.rulings import ctx_hash as _ch
+                    WIN[(vnum(vol), ck(_remap.get(x["id"], x["id"])))] = _ch(_vc.get("left") or "", _vc.get("right") or "")
                 _lk = ("channel=human" if x.get("channel") == "human" else "provenance=human" if x.get("provenance") == "human"
                        else "vis_ruling=human" if (ev.get("vis_ruling") or {}).get("level") == "human" else None)
                 if _lk:
@@ -170,6 +176,10 @@ def rebind(vol, page, bbox):
     return c[0][1]
 
 
+COVER = None
+if a.cover:
+    from open_guji_cv.eval.decide_bench.ruling_cover import Cover
+    COVER = Cover({k: json.load(open(v, encoding="utf-8")) for k, v in (c.split("=", 1) for c in a.cover)})
 rows, M = [], collections.defaultdict(collections.Counter)
 for l in open(a.items):
     it = json.loads(l)
@@ -192,17 +202,27 @@ for l in open(a.items):
             oc = "放对" if same(ch, truth) else ("放成异体" if is_var(ch, truth) else "放错字")
         else:
             oc = "拦住·首选对" if ch and same(ch, truth) else "拦住·首选错"
+    cov = None
+    if COVER is not None:
+        _ws = an.get("ws")
+        cov = COVER.of(_ws, keys=[an.get("key_at_freeze"), key], book=an["book"], u=an.get("u"), win_hash=WIN.get((vk, ck(key))) if key else None) \
+            if _ws in COVER.snaps else "unknown"
     rows.append({"id": it["id"], "book": bk, "truth": truth, "algo": ch, "rule": rule, "outcome": oc,
+                 "covered": cov,
                  "leak": LEAK.get((vk, ck(key))) if key else None,
                  "stratum": it.get("stratum"), "_vk": vk, "_key": key})
-    M[bk][oc] += 1
+    if cov in (None, "unknown"):
+        M[bk][oc] += 1          # 主分只算没被裁定覆盖的格；覆盖档在下面单报
 
 cols = ["放对", "放成异体", "放错字", "拦住·首选对", "拦住·首选错", "缺格"]
 print("书\t" + "\t".join(cols) + "\t放行率\t人审首选对率")
 for bk, c in M.items():
     n = sum(c.values()); adm = c["放对"] + c["放成异体"] + c["放错字"]; rv = c["拦住·首选对"] + c["拦住·首选错"]
     print(f"{bk}\t" + "\t".join(str(c[k]) for k in cols) + f"\t{adm / n:.4f}\t{(c['拦住·首选对'] / rv if rv else 0):.3f}")
-bad = [r for r in rows if r["outcome"] == "放错字"]
+if COVER is not None:
+    _cc = collections.Counter(r["covered"] for r in rows)
+    print(f"被裁定覆盖档：人判 {_cc['human']}、model {_cc['model']}、未知(缺快照) {_cc['unknown']}；主分只算没被覆盖的 {_cc[None]} 格（总 {len(rows)}）。覆盖档单报，不计主分；不可与旧口径的数直比")
+bad = [r for r in rows if r["outcome"] == "放错字" and r.get("covered") in (None, "unknown")]
 _leak = [r for r in rows if r.get("leak")]
 print(f"human_leak = {len(_leak)}" + ("  ✗ 被评产物吃了人裁（金标格上），分数虚高" if _leak else "  ✓"))
 for r in _leak[:20]:

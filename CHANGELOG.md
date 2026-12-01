@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（只改评测，不动 Step；CV4 12-01，CV0 定）：decide-bench 主分只算没被裁定覆盖的金标格——起跑前拍裁定快照（`decide_bench/ruling_cover.py`），每格判 `covered`（人判／model／unknown），`decide`／`decide-gate`／`decide-groups` 的 metrics 加 `by_covered` 覆盖档（不计主分、不进翻转护栏），`human_leak` 仍按人判来源计；score.py 加 `--cover`。主分口径变，不可与旧数直比。
+
 - 评测去人裁泄漏（CV4 12-01，CV0 定；PATCH，缺省关、产物逐字节不变，code_equiv 待 GM2 跑后登记）：①`seed_admit.vis_ruling_skip_human`（缺省关、不进参数 dump）：裁定库里人判裁定（actor=user／level=human）一律不读，窗口键、按 u、文意缓存读口都经 `RulingStore._load` 一并跳过；②`seed_admit.vis_ruling_mark_human`（审计口径，缺省关）：命中人判裁定时 `evidence.vis_ruling.level=human`；③`decide_bench/eval_block.py`：decide-bench 的 run／dyn 统一把评测口径盖成 `use_human_verdicts=false`＋`vis_ruling_skip_human=true`；④`decide`、`decide-gate`、`decide-groups` 的 metrics 加 `human_leak`（金标格上被评产物走人裁来源的格数，应 0，缺数据记 None）。12-01 之前人判的裁定记成 actor=model、无 level，认不出，等 GM2 回填 level。
 - PATCH（新开关 `border_detect.head_raise_pretrack`，**缺省开**、缺省进参数 dump（CV0 12-01 口径）、没写键的书起判过期、写 false 的指纹与没写键的不同；指纹变更：border_detect 起过期，开着 vline_track 的册抬头页可能多判出抬头，未出 v0.1 的册重跑，已出 v0.1 的册只标过期不重跑；CV1 12-01）：vline_track 的追踪竖线在上框之上外推，把抬头窗口与「墙线」判据带歪，殿本 03:98 第 7 列抬头被判没（head_raise 1→0）。开着 vline_track 时抬头探测改用追踪前的竖线（`impl/keben/border.detect_borders(head_raise_pretrack=…)`）。书级写 false＝旧行为。新测 `test_head_raise_pretrack_default_on_keeps_fingerprint`。
 - PATCH（只改评测框架与冻结包索引，不动 Step；CV0 12-01）：`env.frozen_config_drift` 收窄成只比**书层显式写的参数**——冻结包索引 `sources.<册>.param_parts` 新记打包时逐字段参数短哈希，bench 只对 `ctx.real_kv` 里的键逐字段比；cv 缺省变了不再算（v0.10.12 护栏首版比整份 params_hash，缺省进 dump 的改动让 76 张单全报）。没记 param_parts 的旧冻结包不报，重冻后生效。

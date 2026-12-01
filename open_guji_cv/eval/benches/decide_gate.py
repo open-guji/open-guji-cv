@@ -20,6 +20,12 @@ def run(ctx: BenchCtx) -> Path:
     if ctx.args.get("layer", "frozen") != "frozen":
         raise ValueError("decide-gate 只跑 frozen 层")
     pred = D.run(ctx)                                        # work/bench-A.jsonl，产物在 work/exp/
+    from ..decide_bench.ruling_cover import split_rows        # 被裁定覆盖的格不进检出率／误报率的分母（CV0 12-01）；覆盖档在 score 里单报
+    _all = [json.loads(l) for l in pred.read_text(encoding="utf-8").splitlines() if l.strip()]
+    _main, _ = split_rows(_all)
+    if len(_main) != len(_all):
+        (ctx.work / "bench-A-main.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in _main), encoding="utf-8")
+        pred = ctx.work / "bench-A-main.jsonl"
     here = Path(__file__).resolve().parents[1] / "decide_bench"
     runs = []
     for v in D._vols(ctx):
@@ -51,6 +57,8 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if ba.exists():
         _rows = [json.loads(l) for l in ba.read_text(encoding="utf-8").splitlines() if l.strip()]
         m["human_leak"] = None if (_rows and "leak" not in _rows[0]) else sum(1 for x in _rows if x.get("leak"))
+        from ..decide_bench.ruling_cover import split_rows
+        m["by_covered"] = split_rows(_rows)[1]
     items = []
     tsv = ctx.work / "gate-cells.tsv"
 
