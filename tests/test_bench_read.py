@@ -394,7 +394,7 @@ def test_glyph_lib_recorded_in_env(tmp_path):
     g28, cur = ws / "output" / "glyph-g28.db", ws / "output" / "glyph.db"
     g28.write_bytes(b"g28")
     cur.write_bytes(b"current")
-    sha = lambda b: hashlib.sha256(b).hexdigest()[:16]                       # noqa: E731
+    sha = lambda b: hashlib.sha256(b).hexdigest()[:16]
 
     c = _ctx(tmp_path)                                                       # manager 传的（多册钉不同带 by_vol）
     c.res["glyph_lib"] = {"pin": 28, "db": str(g28),
