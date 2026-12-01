@@ -5,6 +5,15 @@
 
 ## [未发版]
 
+## [0.10.14] - 2026-12-01
+
+> 发版说明（CV0）：
+> - **缺省开且进指纹**：`border_detect.head_raise_pretrack`（#2408，CV1）缺省 true，缺省进参数 dump——没写键的书 border_detect 起过期；旧值写 `false`（写 false 与没写键的指纹不同）。开着 vline_track 的册抬头页可能多判出抬头；出过 v0.1 的册只标过期、不重跑。殿本换钉时 03:98 已下人裁，其余书按各自 A/B 结论定。
+> - **脉经册 2 的新开关（缺省关）**：`border_detect.top_snap_bar`（#2454；册声明 `frame_layers.top: 1` 时上框线落字顶改用上方厚框条，册 2 有 16 页）、`border_detect.vline_override_robust_slope`（全唐文 043:47）、`cut_gate.seam_mask`（#？ CV2）；打开前 frame_layers.top=1 的书先做 layout＋切字 bench，一致变好才开。
+> - **评测口径变化**：decide-bench 主分只算没被裁定覆盖的金标格（#2449），覆盖档 `metrics.by_covered` 单报；`vis_ruling_skip_human`（#2436，缺省关）可让评测不读人判裁定；`frozen_config_drift` 收窄成只比书层显式写的参数（#2446）。基线下一轮按新口径重标，不能与旧数直比。
+> - **订正 v0.10.13 的说明**：「脉经册 2 现行包疑似 1 格」已过时——MJ 看图确认那格（2:32:1:18b）无误，现行包确定套错 0；关人裁重跑时确定套错 1 格（35:5:9）。
+> - 沿用 v0.10.12／v0.10.13 的缺省开项与旧值总表；`vis_ruling_stable_ctx` 仍暂不准按书开。
+
 - PATCH（新开关，缺省关、关时不进参数 dump，产物逐字节不变，border_detect 登记 code_equiv；CV1 12-01，脈經册 2）：`border_detect.top_snap_bar`——册声明 `frame_layers.top: 1`（单线版式）时，上框线若落在字顶、上方有厚框条（半高宽 ≥10、横墨峰 ≥1000），改用上方的条；修脈經册 2 十六页被判 double、列窗上沿偏低 50–80px 截首笔（51:4、51:7 等）。书层需同时写 `frame_layers.top: 1` 与 `top_snap_bar: true`。
 - PATCH（登记补漏，无行为改动；CV1 12-01）：#2454 漏登 `impl.keben.border` 的 code_equiv，补登；border_detect／border_detect_gate／column_end／column_warp 指纹与 #2454 前相同，各书不过期。
 - PATCH（新开关，缺省关、关时不进参数 dump，产物逐字节不变，border_detect 登记 code_equiv；CV1 12-01，全唐文 043:47）：`border_detect.vline_override_robust_slope`——`vline_overrides` 人核界行借斜率时，只在斜率不离群（离中位 ≤0.005）的探测线里挑最近的；版心侧误探线斜率 0.0157（邻线 0.0014）时，人核线不再被带歪几十 px。书层写 true 才生效。
