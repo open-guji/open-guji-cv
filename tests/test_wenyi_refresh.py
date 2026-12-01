@@ -102,3 +102,22 @@ def test_cli_plan_and_import(tmp_path, capsys):
     assert R.main(["plan", "--feedback", str(fb), "--vol", "24", "--products", str(prod), "--uid", str(led), "--model", M,
                    "--prompt-sha", PS]) == 0
     assert "keep 1，stale 0" in capsys.readouterr().out
+
+
+def test_stable_ctx_does_not_drift_with_step4_chars(tmp_path):
+    """新口径（CTX_SRC）：键用整理本对位字／3a 首位，第四步放行中途的字变了键不变；对位字变了才变。"""
+    ids = [f"24:5:1:{i}" for i in range(1, 5)]
+    ref = {ids[0]: "雖", ids[2]: "籍"}                       # 第 2、4 格没对位
+    top = {ids[1]: "己", ids[2]: "藉", ids[3]: "没"}
+    cof = W.stable_char_of(ref, top)
+    assert W.context([_page("□□□□")], ids[1], char_of=cof) == ("雖", "籍没")   # 对位字优先于 3a 首位；列里的字不看
+    st = W.WenyiStore(tmp_path)
+    left, right = W.context([_page("□□□□")], ids[1], char_of=cof)
+    ss = [W.sample(char="已", conf=0.95, model=M, wenyi_ver="wenyi-o1", prompt_sha=PS, mode=m) for m in ("text", "vis")]
+    p = st.put(vol="24", u=101, left=left, right=right, group="jys", cands="己已巳", samples=ss, state="settled", char="已",
+               model=M, wenyi_ver="wenyi-o1", prompt_sha=PS, notes=W.ai_notes("x"), registered=REG)
+    assert p["ctx"]["src"] == W.CTX_SRC == "ref_or_3a"
+    for chars in ("雖已籍没", "雖□藉沒"):                    # 第四步怎么放行都不影响
+        assert len(R.plan(st, "24", {5: _page(chars)}, _umap(4), model=M, prompt_sha=PS, char_of=cof)["keep"]) == 1
+    cof2 = W.stable_char_of({**ref, ids[2]: "藉"}, top)      # 对位变了 → stale
+    assert len(R.plan(st, "24", {5: _page("雖已籍没")}, _umap(4), model=M, prompt_sha=PS, char_of=cof2)["stale"]) == 1
