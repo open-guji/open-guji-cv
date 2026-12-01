@@ -813,8 +813,9 @@ ALT_CELLS_FLAG = "alt_cells：备选格线表里整列写定的格（YOLO 框字
 
 
 #: 多备选（`alt_k`）每份备选的来源名（`ColumnCells.origin`）。前四个是原有的备选出法（`alt_cut`／`alt_nojz`／备选表／逐列字数表
-#: 与册格数不同的那一种格数），后四个是 `alt_k` 新加的：格数少一／多一、放宽等距先验让线落墨谷、判官挪线换格。
-ALT_ORIGINS = ("table", "noprior", "nojz", "col_slots", "judge", "n-1", "n+1", "lattice")
+#: 与册格数不同的那一种格数），其余是 `alt_k` 新加的：判官挪线换格（主切法没开判官时）、判官挪线之前的那份（主切法开了判官、
+#: 这列被判官挪过线时）、格数少一／多一、放宽等距先验让线落墨谷。
+ALT_ORIGINS = ("table", "noprior", "nojz", "col_slots", "judge", "nojudge", "n-1", "n+1", "lattice")
 #: `alt_trigger: suspect` 的触发：正文字格有高过本列中位字高这么多倍的 → 出 n+1；有矮过这么多倍的 → 出 n-1
 ALT_TALL, ALT_SHORT = 1.3, 0.72
 #: 格号一致性自检：备选列首（尾）多出来的字格（主切法那一段没有字格）里，去掉满宽横墨（版框线）后的墨行不到这么多个 period → 幻影格
@@ -1357,7 +1358,7 @@ class RowSegmentParams(BaseModel):
     #: **下游还没按 `alt_id` 分键之前（CV3、CV4 待接），cell_shrink 只给每列第一份（a1）出字块**，所以开它不影响现有挑列，只是产物里多几份。
     alt_k: int = 0
     #: `alt_k` 新加的来源里出哪几种（`ALT_ORIGINS` 后四个加 col_slots 的子集）。
-    alt_origins: list[str] = Field(default_factory=lambda: ["col_slots", "judge", "n-1", "n+1", "lattice"])
+    alt_origins: list[str] = Field(default_factory=lambda: ["col_slots", "judge", "nojudge", "n-1", "n+1", "lattice"])
     #: `alt_k`：n-1／n+1／lattice 给哪些列出。`suspect`（缺省）＝本列正文字格有明显高格（≥ALT_TALL×中位）出 n+1 与 lattice、
     #: 有明显矮格（≤ALT_SHORT×中位）出 n-1 与 lattice；`all`＝每列都出（量覆盖上限用，产物大）。
     alt_trigger: str = "suspect"
@@ -2200,8 +2201,9 @@ class RowSegmentStep(Step):
             if r is None:
                 out.append(ColumnCells(ok=False, error="弹性 DP 无解", **base))
                 continue
-            r_explore = getattr(r, "_explore", None)       # 主切法试切时的参数（`alt_k` 的 judge 备选照着重切）
+            r_explore = getattr(r, "_explore", None)       # 主切法试切时的参数（`alt_k` 的 judge／nojudge 备选照着重切）
             r = _finalize(r)
+            judged = bool(bnet_flags)                      # 这列被字间判官挪过线
             if bnet_flags:
                 prior_flags = list(prior_flags) + bnet_flags
                 bnet_flags.clear()
@@ -2336,7 +2338,7 @@ class RowSegmentStep(Step):
             if p.alt_k > 0 and r is not None and not human_col and lay_cuts is None and out[-1].ok:
                 self._alt_k(p, gate, gc, img, out, alt_out, _seg, _emit, base, prior_flags, occ,
                             n_body_col, n_body_plain, n_raised_col, top_slack, forced_jz if lay is None else None,
-                            forced_main if lay is None else None, r_explore,
+                            forced_main if lay is None else None, r_explore if not judged or r_explore is None else (*r_explore, "judged"),
                             col_slots_tab.get((page, gc.col)) if col_slots_tab else None, NONUNIFORM_LAM)
         pc = PageCells(page=page, period=gate.period, ref_w=gate.ref_w, columns=out)
         pc = self._header_columns(ctx, p, page, gate, wins, pc)
@@ -2391,8 +2393,11 @@ class RowSegmentStep(Step):
         if "col_slots" in want and isinstance(n_cs, int) and n_cs > 0 and n_cs != n_body_plain:
             other = n_body_plain if n_body_col == n_cs else n_cs        # 主切法没用的那一种格数
             _try("col_slots", other, f"逐列字数表 {n_cs} 格、册 {n_body_plain} 格，主切法 {n_body_col} 格，这份 {other} 格")
+        if "nojudge" in want and r_explore is not None and len(r_explore) == 5:
+            n0, alt0, grid0, b0, _ = r_explore
+            _try("nojudge", n0, "字间判官挪线之前的那份", alt=alt0, grid=grid0, bounds=b0)
         if "judge" in want and p.alt_judge and not p.boundary_net and r_explore is not None:
-            n0, alt0, _grid0, _b0 = r_explore
+            n0, alt0, _grid0, _b0 = r_explore[:4]
             rb_ = _bnet.refine_bounds(p.alt_judge, img, main.content_x or gc.content_x, main.cells, gate.period,
                                       p.boundary_net_p, swap=max(2, p.boundary_net_swap), mixed=True)
             if rb_ is not None and main.boundaries:
