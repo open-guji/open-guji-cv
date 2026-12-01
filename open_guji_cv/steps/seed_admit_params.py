@@ -260,7 +260,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not (p.symbol_ref_blank and p.symbol_ref_gap),
      ("symbol_ref_gap", "symbol_ref_gap_cov", "symbol_ref_gap_min_col")),
     (lambda p: not p.symbol_shape,
-     ("symbol_shape", "symbol_shape_broken", "symbol_shape_in_band", "symbol_shape_center_max",
+     ("symbol_shape", "symbol_shape_broken", "symbol_shape_from", "symbol_shape_in_band", "symbol_shape_center_max",
       "symbol_shape_ring_cov", "symbol_shape_broken_cov")),
     (lambda p: not p.shadow_veto, ("shadow_conf", "shadow_veto_variant_abstain")),
     (lambda p: p.lane_group_img_veto is None, ("lane_group_img_veto",)),
@@ -793,6 +793,8 @@ class SeedAdmitParams(BaseModel):
     排在 `symbol_review`／`symbol_ref_blank` 之后；不碰人裁格与 occluded／excluded 格。汉书 01–02 册待审里 ○ 约 28%。放错 0 才开（channel_audit 单列）。"""
     symbol_shape_broken: bool = True
     """`symbol_shape` 的断口圈（环带覆盖 ≥ `symbol_shape_broken_cov`）也放行；关则只放闭合圈。"""
+    symbol_shape_from: str = "口囗□日曰四〇◯"
+    """`symbol_shape` 的近形混淆集：格的放行字／库首位落在这些字上（圈号 ○ 被配成它们），整理本此位又没字或就是该符号时，也交判形。"""
     symbol_shape_in_band: float = 0.90
     """判形阈值：环带 [0.7r,1.3r] 内的墨占全部墨 ≥ 此值（圈外无别的字或大块噪点）。"""
     symbol_shape_center_max: float = 0.02

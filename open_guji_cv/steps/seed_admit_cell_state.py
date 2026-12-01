@@ -396,12 +396,14 @@ def _patch_ink(img):
 
 def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: list, amap: dict, coord: dict,
                        patch_missing: dict) -> int:
-    """符号圈通道（`symbol_shape`，缺省关、按书开）：整理本对位字是名单里的符号（目前只有 ○）、字块判形为闭合圈（或断口圈）→ 放行为该符号，
+    """符号圈通道（`symbol_shape`，缺省关、按书开）：整理本此位**没字（缺／空格位）或就是**名单里的符号（目前只有 ○，汉书整理本的 ○ 在对位里常是空格位）、
+    格自己也往符号上靠（库／放行字是 ○，或是 `symbol_shape_from` 里的口囗□日曰四〇◯，或有 symbol 提示）、字块判形为闭合圈（或断口圈）→ 放行为该符号，
     通道 `symbol_shape`，不走库匹配（库对 ○ 的近邻口／日／曰总是 unsure）。排在 `symbol_review`／`symbol_ref_blank` 之后，故不会被前者降回去。
     不碰人裁格、不碰 occluded／excluded 格。已放行成别字的格（整理本是 ○、图是圈）也改放 ○，原放行记在 `evidence.demoted_from`。
     → 净新增放行格数（原已放行的格改字不计）。"""
     from .seed_admit_common import PatchUnavailable, _page_patch
     syms = frozenset(p.symbol_shape)
+    frm = frozenset(p.symbol_shape_from)
     allow_broken = bool(p.symbol_shape_broken)
     kw = dict(in_band_min=p.symbol_shape_in_band, center_max=p.symbol_shape_center_max,
               ring_cov=p.symbol_shape_ring_cov, broken_cov=p.symbol_shape_broken_cov)
@@ -411,12 +413,16 @@ def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: li
             if rec.provenance == "human" or rec.channel == "human":
                 continue
             ref = (amap.get(rec.id) or (None,))[0] or coord.get(rec.id)
-            if ref not in syms:
-                continue
+            if ref and ref not in syms:
+                continue                       # 整理本此位是别的字：不碰（真圈也不改，留人审）
+            sym = ref if ref in syms else (rec.char if rec.char in syms else (rec.evidence or {}).get("symbol"))
+            if sym not in syms and not (rec.char and rec.char in frm):
+                continue                       # 格自己也没往符号上靠（不是 ○、不是 口囗□日曰四〇◯、无 symbol 提示）
+            sym = sym if sym in syms else next(iter(syms))
             ds = {d for d in (rec.doubts or []) if isinstance(d, str)}
             if "occluded" in ds or "excluded" in ds or (rec.evidence or {}).get("occluded"):
                 continue
-            if rec.admit and rec.char == ref:
+            if rec.admit and rec.char == sym:
                 continue
             try:
                 img = _page_patch(ctx, page, col.col, rec.slot, rec.sub)
@@ -431,11 +437,11 @@ def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: li
             was = rec.admit
             _demote(rec, "symbol_shape")
             ev = dict(rec.evidence or {})
-            ev["symbol_shape"] = {"sym": ref, "shape": label, "prev": rec.char, "prev_doubts": list(rec.doubts or []),
+            ev["symbol_shape"] = {"sym": sym, "shape": label, "prev": rec.char, "prev_doubts": list(rec.doubts or []),
                                   **{k: feat[k] for k in ("aspect", "in_band", "center", "cov") if k in feat}}
             ev.pop("symbol", None)
             rec.evidence = ev
-            rec.admit, rec.channel, rec.provenance, rec.char = True, "symbol_shape", "match", ref
+            rec.admit, rec.channel, rec.provenance, rec.char = True, "symbol_shape", "match", sym
             rec.doubts = []
             if not was:
                 n += 1

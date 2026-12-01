@@ -61,7 +61,7 @@ def test_admits_ring_on_circle_ref(monkeypatch):
     assert (r[1].admit, r[1].channel, r[1].char, r[1].provenance) == (True, "symbol_shape", "○", "match")
     assert r[1].evidence["symbol_shape"]["shape"] == "ring" and r[1].doubts == []
     assert r[2].admit and r[2].evidence["symbol_shape"]["shape"] == "broken_ring"
-    assert not r[3].admit          # 整理本字不是 ○：圈图也不放
+    assert not r[3].admit          # 整理本此位是别的字（口）：圈图也不放
     assert not r[4].admit          # 图不是圈
 
 
@@ -85,3 +85,15 @@ def test_params_off_by_default_and_dump():
     assert "symbol_shape_ring_cov" not in SeedAdmitParams(db_path="x").model_dump()
     d = SeedAdmitParams(db_path="x", symbol_shape="○").model_dump()
     assert d["symbol_shape_ring_cov"] == 0.97 and d["symbol_shape_broken"] is True
+
+
+def test_blank_or_missing_ref(monkeypatch):
+    """汉书的 ○ 在对位里常是空格位（coord ""）或无对位条目：格自己往 ○／口 上靠就交判形。"""
+    ring = _gray(_ring())
+    p = SeedAdmitParams(db_path="x", symbol_shape="○")
+    recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=False, char=c, doubts=[], provenance="", evidence=e or {})
+            for s, c, e in ((1, "○", None), (2, "口", None), (3, "天", None), (4, None, {"symbol": "○"}))]
+    import open_guji_cv.steps.seed_admit_common as C
+    monkeypatch.setattr(C, "_page_patch", lambda *a: ring)
+    n = scs._symbol_shape_pass(NS(), 1, p, [ColumnAdmit(col=1, chars=recs)], {}, {f"{B}:1:1": "", f"{B}:1:2": "", f"{B}:1:3": ""}, {})
+    assert n == 3 and [r.admit for r in recs] == [True, True, False, True]
