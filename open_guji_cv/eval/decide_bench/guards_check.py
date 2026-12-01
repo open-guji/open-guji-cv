@@ -146,6 +146,8 @@ def _wilson_upper(k: int, n: int, z: float = 1.96) -> float | None:
 
 
 WENYI_CHANNEL = "wenyi"
+SYMBOL_SHAPE_CHANNEL = "symbol_shape"
+SYMBOL_SHAPE_MIN_N = 100    # symbol_shape 开关要求的放行抽查格数下限（放行错 0 的前提下）
 
 
 def _audit_channel(e: dict, r: dict) -> str | None:
@@ -153,6 +155,8 @@ def _audit_channel(e: dict, r: dict) -> str | None:
     单列为 `wenyi`，开读口、列 jys 之前按它单独看放行错（CV0 2026-12-01 定）。"""
     if r.get("admit") and (r.get("evidence") or {}).get("wenyi"):
         return WENYI_CHANNEL
+    if r.get("admit") and r.get("channel") == SYMBOL_SHAPE_CHANNEL:      # 符号圈通道（`seed_admit.symbol_shape`）单列
+        return SYMBOL_SHAPE_CHANNEL
     return e.get("channel")
 
 
@@ -178,6 +182,8 @@ def channel_audit(res: list[dict]) -> dict:
             t["known"] += int(bool(x.get("known")))
     if tab:      # agree_admit 通道（3a 一致度升档放行，缺省关）：没抽到也留一行，方便看「样本不够」
         tab.setdefault("agree_admit", {"n": 0, "admit_ok": 0, "admit_wrong": 0, "known": 0, "review": 0, "top1_ok": 0, "top1_n": 0})
+    if tab:      # symbol_shape 通道（符号圈判形放行，缺省关）：同上，没抽到也留一行
+        tab.setdefault(SYMBOL_SHAPE_CHANNEL, {"n": 0, "admit_ok": 0, "admit_wrong": 0, "known": 0, "review": 0, "top1_ok": 0, "top1_n": 0})
     for ch, t in tab.items():
         a = t["admit_ok"] + t["admit_wrong"]
         t["admit_n"] = a
@@ -185,6 +191,9 @@ def channel_audit(res: list[dict]) -> dict:
     if "agree_admit" in tab:
         t = tab["agree_admit"]       # 开关门槛：放行错 0 且抽到的放行格够多（0 错时 Wilson 上限随 n 降，150 格≈2.5%）
         t["open_ok"] = bool(t["admit_wrong"] == 0 and t["admit_n"] >= AGREE_MIN_N)
+    t = tab.get(SYMBOL_SHAPE_CHANNEL)
+    if t is not None:
+        t["open_ok"] = bool(t["admit_wrong"] == 0 and t["admit_n"] >= SYMBOL_SHAPE_MIN_N)
     return tab
 
 
