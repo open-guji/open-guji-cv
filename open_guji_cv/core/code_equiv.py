@@ -4343,6 +4343,28 @@ ENTRIES: tuple[Equiv, ...] = (
           new="f5ba93625bf903be8205eba7dedd393d788906bc673067ec65d2168ec840c186",
           old="fd6159dc6edd654349aae6d3fa2ee540fbf6a47d8aad07904c61cd4243f5ce70",
           evidence="读库切片指纹（hanzi.slices；GUJI-hanzi V1a）：只给参数类加自动填字段（fuse_hanzi，开着才填；与接入时基线相同不进参数 dump、不进指纹），run_page 与一切运行路径未改（diff 只有 import、参数类字段、model_post_init 两行、序列化丢键）；库仍是接入版 hanzi-6793f7864c8f 时三个参数类的 dump／params_hash 与改前逐位相同（tests/test_hanzi_slices.py 守着）。按构造成立，未另跑产物比对（本机缺中心库产物与 r5 权重）；2026-12-01（hanzi 拆仓线）"),
+    # CV3 12-01：撤下标记认册旧名，书级 opt-in（seed_admit.stale_follow_rename，缺省关）
+    Equiv(module='open_guji_cv.feedback.lookup',
+          new='40d6c19a60030436826a505d94ce2a579415bbf54734dae1a856e04a0864116d',
+          old='1fb632507cd9a98e93fd3ef1913d44521d532361f0a65cc57b3c021bcf0d8687',
+          evidence='按构造：书级 opt-in 参数 seed_admit.stale_follow_rename（缺省 False、缺省值不进参数 dump）；关着时 seed_admit 调 human_chars／evict_review_cells 不多传参，'
+                   'lookup.stale_human_rules／evict_review_cells 的换名表 amap 恒为空、rename_key 原样返回，键与结果逐项相同，产物逐字节不变。'
+                   '开了才把库实例号、作废表格号里的旧册名换成新名再比（行为变化，开的册 seed_admit 起自然过期，不靠本登记）。'
+                   '单测 tests/test_human_chars_lookup.py::test_stale_marks_follow_volume_rename（缺省关＝旧行为）；CV3 2026-12-01（CV0 定 opt-in）'),
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='54909456327ea5f094c8c1332fbb21b41fe7369b38b8d1ea9626439445dae165',
+          old='746632213f7d7adfc3d8fe0ea9bc5fcc2a92601f748aaf661488dc4629586b39',
+          evidence='按构造：书级 opt-in 参数 seed_admit.stale_follow_rename（缺省 False、缺省值不进参数 dump）；关着时 seed_admit 调 human_chars／evict_review_cells 不多传参，'
+                   'lookup.stale_human_rules／evict_review_cells 的换名表 amap 恒为空、rename_key 原样返回，键与结果逐项相同，产物逐字节不变。'
+                   '开了才把库实例号、作废表格号里的旧册名换成新名再比（行为变化，开的册 seed_admit 起自然过期，不靠本登记）。'
+                   '单测 tests/test_human_chars_lookup.py::test_stale_marks_follow_volume_rename（缺省关＝旧行为）；CV3 2026-12-01（CV0 定 opt-in）'),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='85df4604cf774d895a6b29ae70ab43515fcb4d26d7a7dc166ed06732e06516db',
+          old='1325bfc066ffdb200280c5028dcdb89ffb90e5bc2be9b2b1aa4bf9ca52f1b8a0',
+          evidence='按构造：书级 opt-in 参数 seed_admit.stale_follow_rename（缺省 False、缺省值不进参数 dump）；关着时 seed_admit 调 human_chars／evict_review_cells 不多传参，'
+                   'lookup.stale_human_rules／evict_review_cells 的换名表 amap 恒为空、rename_key 原样返回，键与结果逐项相同，产物逐字节不变。'
+                   '开了才把库实例号、作废表格号里的旧册名换成新名再比（行为变化，开的册 seed_admit 起自然过期，不靠本登记）。'
+                   '单测 tests/test_human_chars_lookup.py::test_stale_marks_follow_volume_rename（缺省关＝旧行为）；CV3 2026-12-01（CV0 定 opt-in）'),
 )
 
 
