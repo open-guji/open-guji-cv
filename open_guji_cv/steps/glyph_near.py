@@ -171,7 +171,8 @@ def _near_form_chars() -> frozenset:
 def _guard_how(ranked: list, top_char: str | None, g: dict, rec) -> str | None:
     """`trigger: guard`（见模块头）：3a 护栏 conflict／never_match → `guard`；首位＋前三名里有手工形近表的字 → `near_form`；
     `gap: true` 时 3a 没判 same → `gap`；都不是 → None。"""
-    if rec is not None and getattr(rec, "guard", None) in GUARD_KINDS:
+    rg = getattr(rec, "guard", None) if rec is not None else None
+    if rg in GUARD_KINDS or (rg and rg != "timeout"):      # 未知 guard 值也触发（失败就关）
         return "guard"
     if ({c for c, _ in ranked[:3]} | ({top_char} if top_char else set())) & _near_form_chars():
         return "near_form"

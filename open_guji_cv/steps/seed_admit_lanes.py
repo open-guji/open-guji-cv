@@ -35,6 +35,7 @@ from .seed_admit_common import (  # noqa: F401
     _fold_hold,
     _group_img_dissent,
     _hard_blocked,
+    unknown_guard,
     _irregular_ref_gap,
     _is_agree_same,
     _is_consensus_same,
@@ -729,7 +730,7 @@ def seen_pair_decide(*, admit: bool, channel, char, doubts, ref, cands, verdict,
     if allow_conflict and guard == "conflict" and len(cands) >= 2 and len(pair) == 2 and {cands[0][0], cands[1][0]} == pair:
         ds = ds - {"护栏:conflict"}                # 两字字形一样、都判 same：交给整理本文意（`follow_ref_seen_conflict`）
         guard = None
-    if ds & _SEEN_HARD or any(isinstance(d, str) and d.startswith("护栏:") for d in ds) or guard in ("never_match", "conflict", "timeout"):
+    if ds & _SEEN_HARD or any(isinstance(d, str) and d.startswith("护栏:") for d in ds) or guard in ("never_match", "conflict", "timeout") or unknown_guard(guard):
         return None
     if verdict == "diff" or not cands:
         return None
