@@ -244,3 +244,20 @@ def test_run_override_null_drops_lower_layer_key():
     with mock.patch.object(pl, "base_params", return_value={}):
         r = pl.resolve_params(None, book, {"seal_detect": {"overrides": None}})["seal_detect"]
     assert r.overrides == {} and r.stain_fit is False          # overrides 回 Step 默认，其余册配置照旧
+
+def test_seal_box_guard_thresholds_per_book():
+    """seal-box 按书门槛（CV0 12-01）：史記 overreach≤27、汉书≤3、全唐文 missed≤92（召回 0/92 起点只升不降）；多一个就红，别的书仍是 0。"""
+    from open_guji_cv.eval import bench as B
+    reg = B.REGISTRY if hasattr(B, "REGISTRY") else None
+    get = (lambda i: reg[i]) if reg is not None else B.get
+
+    def run(book, m):
+        spec = get("seal-box")
+        return B.apply_guards(spec, B.BenchResult("seal-box", book, [], dict(m), spec.primary)).status
+    assert run("988g3f0wsu", {"overreach_seals": 27}) == "ok"
+    assert run("988g3f0wsu", {"overreach_seals": 28}) == "regressed"
+    assert run("988g89tszv", {"overreach_seals": 3}) == "ok"
+    assert run("988g89tszv", {"overreach_seals": 4}) == "regressed"
+    assert run("995ejelvk0", {"missed_seals": 92}) == "ok"
+    assert run("995ejelvk0", {"missed_seals": 93}) == "regressed"
+    assert run("99k3i35yww", {"overreach_seals": 1}) == "regressed"

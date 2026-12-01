@@ -97,6 +97,7 @@ from ..core.workspace import corpus_path
 from ..products.kinds.recog import (AiEvidence, ColumnDecision, DecisionRec,
                                     GroupRec, PageDecision, PageMatch)
 from ..utils.jiazhu_order import sort_by_reading
+from .decide import agree_unsure
 
 # ⚠️ 走 core.workspace.corpus_path，不要写死相对路径——见 align_ref.py 模块头
 # 「2026-09-11」一节，硬编码相对路径曾导致读到仓内过期样本而非工作区真语料。
@@ -235,6 +236,10 @@ class ContextDecideParams(BaseModel):
     开了以后这些格的裁决与没开共识时逐字节相同；配 seed_admit `consensus_fallback` 一起开——准入那边
     库字≠整理本字的共识 same 退回 unsure 走 context 等原通道，要的就是这里的上下文裁决。"""
 
+    agree_as_unsure: bool = True
+    """3a 一致度升档的 same（`via="agree:<一致度>"`）按升档前的 unsure 裁决，不当 db_same 继承（2026-12-01，CV4；缺省开，影子期不放行）。
+    与 seed_admit `agree_as_unsure` 同步开关；缺省值 true 不进参数 dump，写 false 才进。"""
+
     @property
     def rare_5b_on(self) -> bool:
         """给 `optional_consumes_when` 用：读 5-b 的开关（`rare_topk` 开且没改读 3c）。"""
@@ -256,6 +261,8 @@ class ContextDecideParams(BaseModel):
             d.pop("ai_evidence_fingerprint", None)
         if isinstance(d, dict) and not self.consensus_as_unsure:
             d.pop("consensus_as_unsure", None)
+        if isinstance(d, dict) and self.agree_as_unsure:
+            d.pop("agree_as_unsure", None)
         if isinstance(d, dict) and not self.alt_columns:
             d.pop("alt_columns", None)
         if isinstance(d, dict) and not self.rare_topk:
@@ -315,7 +322,9 @@ class ContextDecideStep(Step):
         code_deps=("open_guji_cv.clustering.context_step",
                    "open_guji_cv.clustering.recognize_flow",
                    "open_guji_cv.clustering.lm",
-                   "open_guji_cv.utils.jiazhu_order"),
+                   "open_guji_cv.utils.jiazhu_order",
+                   # 2026-12-01 补登记（#2345 agree_as_unsure 起 import agree_unsure）。指纹靠 code_equiv.SPLITS 不变
+                   "open_guji_cv.steps.decide"),
         # 路径不进指纹（2026-09-29 K238）：`corpus` 缺省是仓内绝对路径（换机器就变），
         # 内容由 `corpus_fingerprint` 把关（只认文件名 + 内容哈希）；`ai_evidence` 同理
         # 有 `ai_evidence_fingerprint`；`llm_log_dir` 只是调用日志落哪，不影响产物。
@@ -433,6 +442,8 @@ class ContextDecideStep(Step):
         # 「人」比「入」常见，于是每个「入」都判成「人」（见 `book_corpus` docstring）。
         p = _with_book_corpus(p, ctx)
         match: PageMatch = ctx.product("glyph_match", page)
+        if p.agree_as_unsure:
+            match = agree_unsure(match)
         decider = self._decider(p)
         ai_map = (load_ai_evidence(p.ai_evidence, p.ai_evidence_fingerprint)
                   if p.ai_evidence else {})

@@ -26,6 +26,7 @@ from ...utils.cjk_compat import fold_compat
 from ...core.decide_names import ADMIT_STEP_ACTIVE
 from ...core.spec import COLUMN_PX, ProductKindSpec
 from ...core.step import register_kind
+from ..alt_id import alt_by_col
 
 
 def _fold_char(cls, v):
@@ -95,11 +96,17 @@ class MatchRec(BaseModel):
     `route`（near_group／weak）、首位字、近邻一致度、对家、注册组，5a.2 各组字形方法的留痕 `shape`，
     在这一步定了字的记 `final`（哪一段）。为 None 时不落盘。"""
 
+    agree: dict | None = None
+    """近邻一致度证据（`steps.glyph_agree`，Step5-a `agree` 参数开了才有）：`{k, model, cands: {字: {a, nn, n, cnn, cov}}}`，
+    候选前几个字各自的一致度 a、最近刻例 CNN 原始余弦 nn、刻例数 n、精验最高 CNN 分与覆盖分。为 None 时不落盘。"""
+
     @model_serializer(mode="wrap")
     def _drop_unset_near_shape(self, handler):
         d = handler(self)
         if isinstance(d, dict) and d.get("near_shape") is None:
             d.pop("near_shape", None)
+        if isinstance(d, dict) and d.get("agree") is None:
+            d.pop("agree", None)
         if isinstance(d, dict) and d.get("stage") is None:
             d.pop("stage", None)
         return d
@@ -116,6 +123,15 @@ class ColumnMatch(BaseModel):
     error: str | None = None
     #: 本列各格的判决，按格号
     chars: list[MatchRec] = Field(default_factory=list)
+    #: 备选列的号（a1、a2…；row_segment `alt_k` 一列多份备选时由第二步给，逐步原样带下来）。主切法的列、只有一份备选的旧产物为 None，**不落盘**。
+    alt_id: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_none_alt_id(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("alt_id") is None:
+            d.pop("alt_id", None)
+        return d
 
 
 class PageMatch(BaseModel):
@@ -137,12 +153,12 @@ class PageMatch(BaseModel):
             d.pop("alt_columns", None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """把 `cols` 里列号的列换成备选那份的副本（align_ref 试算、seed_admit 取选中份共用）；`cols` 空就原样返回。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt.get(c.col, c) if c.col in cols else c for c in self.columns],
                                         "alt_columns": []})
 
@@ -337,12 +353,12 @@ class PageDecision(BaseModel):
             d.pop("alt_columns", None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """`cols` 里的列换成备选那份；没有备选裁决的列丢掉（同老的 DROP 口径）。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
                                         "alt_columns": []})

@@ -85,6 +85,55 @@ def gold_from_pack(pack_vol: Path, page: int, pins: dict) -> list[dict]:
     return rows
 
 
+#: 冻结时把产物包的配页结果钉进 bench 的累计文件名（每册冻结都会重拷 corpus，靠它把前面各册的钉位补回去）
+PAGE_MAP_FROZEN = "page_map_frozen.jsonl"
+
+
+def _freeze_page_map(out: Path, pv: Path, vol: str, pages: list[int]) -> int:
+    """逐列参照配页（`page_map_ref: column_text`）的册：把产物包里**整册**配出来的页→半叶钉进 bench。
+
+    配页是拿全册的页去对参照做序列对位；bench 只冻结几页（新增册常只有 1 页），自己重配要么配不上、
+    要么配错，`page_map: strict` 的整册检查还会直接报错（2026-12-01 rc/v0.10.10 全唐文 039 册 1 页）。
+    生产里这几页用的是整册配页的结果，所以冻结时照抄：包的 `row_segment/_page_map.json` 里配上且有把握的页钉到
+    那个半叶，没配上或没把握的页钉成 null（与生产一样不带先验）；册 yaml 的 `page_map: strict` 改成 `loose`
+    （只是不做整册检查，配法、格位表不变）。包里没有配页结果、不是逐列参照、册 yaml 没写钉位表的，原样不动。
+    返回新钉的页数。"""
+    import yaml
+    f, vy = pv / "row_segment" / "_page_map.json", out / "books" / f"{vol}.yaml"
+    if not f.exists() or not vy.exists():
+        return 0
+    d = json.loads(f.read_text(encoding="utf-8"))
+    rs = ((yaml.safe_load(vy.read_text(encoding="utf-8")) or {}).get("params") or {}).get("row_segment") or {}
+    acc = out / PAGE_MAP_FROZEN
+    old = [json.loads(l) for l in acc.read_text(encoding="utf-8").splitlines() if l.strip()] if acc.exists() else []
+    new = []
+    if d.get("how") == "column_text" and rs.get("page_map_pins"):
+        by = {int(r["page"]): r for r in d.get("rows") or []}
+        new = [{"book": vol, "page": p, "head": by[p]["head"] if by[p].get("confident") else None,
+                "pins": rs["page_map_pins"]} for p in pages if p in by]
+    keep = [r for r in old if not (r["book"] == vol and r["page"] in {x["page"] for x in new})] + new
+    # 每冻结一册都会把 books/ 整目录重拷一遍，先前改成 loose 的册会被拷回 strict：凡钉过页的册每次都重改
+    import re
+    for v in sorted({r["book"] for r in keep}):
+        y = out / "books" / f"{v}.yaml"
+        if y.exists():
+            txt = y.read_text(encoding="utf-8")
+            fixed = re.sub(r"(?m)^(\s*page_map:\s*)strict\b", r"\1loose", txt)
+            if fixed != txt:
+                y.write_text(fixed, encoding="utf-8")
+    if keep:
+        acc.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in keep), encoding="utf-8")
+    for name in sorted({r["pins"] for r in keep}):
+        pf = out / "corpus" / name
+        rows = [json.loads(l) for l in pf.read_text(encoding="utf-8").splitlines() if l.strip()] if pf.exists() else []
+        have = {(r.get("book"), int(r["page"])) for r in rows if "page" in r}          # 人钉的位置优先，不覆盖
+        add = [{k: r[k] for k in ("book", "page", "head")} for r in keep if r["pins"] == name and (r["book"], r["page"]) not in have]
+        if add:
+            pf.parent.mkdir(parents=True, exist_ok=True)
+            pf.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows + add), encoding="utf-8")
+    return len(new)
+
+
 def freeze(a) -> None:
     ws, data, pack = Path(a.ws), Path(a.data), Path(a.pack)
     out = Path(a.out) / a.book
@@ -150,6 +199,7 @@ def freeze(a) -> None:
             for r in rows:
                 r["vol"] = vol
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    _freeze_page_map(out, pv, vol, pages)
     src_meta = json.loads((pv / "_source.json").read_text()) if (pv / "_source.json").exists() else {}
     meta_f = out / "bench.json"
     meta = json.loads(meta_f.read_text()) if meta_f.exists() else {"book": a.book, "vols": {}}
@@ -374,14 +424,49 @@ def iter_gold(bench: Path, only=("human", "checked")):
                 yield vol, page, g
 
 
-def score_dir(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
+#: 生产里「人定切分」的列级／格级裁决（`doc/2-切字/切分覆盖.md` 第 7、8、10–13 条），都按 册:页:列 记
+PIN_KINDS = ("manual-cells", "column-slots", "touching-cuts", "solo-notes", "head-raise-columns")
+
+
+def pinned_cols(data: Path | None, vol_of=None) -> dict:
+    """中心库数据目录 → {"册:页:列": [裁决种类…]}：生产里有人定切分的列（status 不是 active 的不算）。
+    bench 量算法、不带人裁（跑时不读这些裁决），但这些列在生产里听人的，算法切得对不对不代表生产效果，
+    所以打分时单独分层（`by_pinned`），不进主指标与翻转护栏（CV0 2026-11-30 定）。`vol_of`：裁决里的册名 → 金标册名。"""
+    out: dict = {}
+    root = Path(data) / "feedback" / "verdicts" / "char-segmentation" if data else None
+    if root is None or not root.is_dir():
+        return out
+    for kind in PIN_KINDS:
+        f = root / kind / "items.jsonl"
+        if not f.is_file():
+            continue
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            d = json.loads(line)
+            an = d.get("anchor") or {}
+            if d.get("status", "active") != "active" or an.get("page") is None or an.get("col") is None:
+                continue
+            vol = vol_of(an.get("book")) if vol_of else str(an.get("book"))
+            if vol is None:
+                continue
+            ks = out.setdefault(f"{vol}:{int(an['page'])}:{int(an['col'])}", [])
+            if kind not in ks:
+                ks.append(kind)
+    return out
+
+
+def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=None) -> dict:
+    """`pinned`（`pinned_cols` 的结果）里的列只进 `by_pinned`／`cols`（带 `pinned`），不进任何主计数。"""
+    pinned = pinned or {}
     meta = json.loads((bench / "bench.json").read_text())
     split_of = _split_of(meta)
     res = {"columns": 0, "L1_count_ok": 0, "L1_kinds_ok": 0, "L2_col_exact": 0, "L2_col_exact_strict": 0, "x_iou": [],
            "gold_cells": 0, "pred_cells": 0,
            "tp": 0, "split": 0, "by_origin": {}, "by_set": {}, "cols": {},
            "coarse_cols": 0, "coarse_edges_ok": 0, "edges": 0, "edge_dy": [], "ink_cut_pred": 0, "ink_cut_gold": 0,
-           "pages_missing": [], "missing_cols": 0}
+           "pages_missing": [], "missing_cols": 0,
+           "by_pinned": {k: {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0} for k in ("free", "pinned")}}
     from .testset import scored
     for vol, v in meta["vols"].items():
         for page in v["pages"]:
@@ -409,8 +494,17 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
                 half_tol = COARSE_TOL * hs[len(hs) // 2] if hs else None
                 ty, xs = _match_y(cells_k, pc, half_tol=half_tol)
                 exact = ty == g["n"] == len(pc)
-                res["x_iou"] += xs
                 sp = _split_through(g["cells"], pc)
+                ckey = f"{vol}:{page}:{g['col']}"
+                bp = res["by_pinned"]["pinned" if ckey in pinned else "free"]
+                bp["columns"] += 1; bp["L1_count_ok"] += k_ok; bp["L2_col_exact"] += exact
+                if ckey in pinned:                           # 生产里人定切分的列：单独分层，不进主指标（CV0 11-30）
+                    res["cols"][ckey] = {"origin": g["label_origin"], "set": split_of.get((str(vol), int(page)), "-"),
+                                         "n_gold": g["n"], "n_pred": len(pc), "count_ok": k_ok, "exact": exact,
+                                         "exact_strict": strict, "split": sp, "coarse": False, "missing": page_missing,
+                                         "pinned": pinned[ckey]}
+                    continue
+                res["x_iou"] += xs
                 res["columns"] += 1
                 res["L1_count_ok"] += k_ok
                 res["L1_kinds_ok"] += kinds_ok
@@ -448,6 +542,94 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
     dy = sorted(res.pop("edge_dy"))
     q = lambda f: round(dy[min(len(dy) - 1, int(f * len(dy)))], 1) if dy else None
     res["edge_dy_px"] = {"median": q(0.5), "p90": q(0.9), "p99": q(0.99), "mean": round(sum(dy) / len(dy), 1) if dy else None}
+    return res
+
+
+def col_exact(g: dict, pc: list) -> bool:
+    """一列预测格（非空白）与金标行是否「列全对」（口径同 `score_dir` 的 L2_col_exact：只比 y、小注半格粗档）。"""
+    cells_k = [dict(c, kind=c.get("kind") or k) for c, k in zip(g["cells"], g["kinds"])]
+    hs = sorted(_poly_box(c["quad"])[3] - _poly_box(c["quad"])[1] for c in cells_k if c["kind"] == "char") \
+        or sorted(_poly_box(c["quad"])[3] - _poly_box(c["quad"])[1] for c in cells_k)
+    half_tol = COARSE_TOL * hs[len(hs) // 2] if hs else None
+    ty, _ = _match_y(cells_k, pc, half_tol=half_tol)
+    return ty == g["n"] == len(pc)
+
+
+def _alt_origin(col: dict) -> str:
+    """一份备选列的来源：有 `origin` 字段用它（多备选 `alt_k`），旧产物从列旗的前缀认（alt_cut／alt_nojz／alt_cuts／alt_cells）。"""
+    if col.get("origin"):
+        return str(col["origin"])
+    for f in col.get("flags") or []:
+        for k in ("alt_cells", "alt_cuts", "alt_nojz", "alt_cut"):
+            if str(f).startswith(k):
+                return k
+    return "?"
+
+
+def _pred_alts(pred_vol: Path, page: int) -> dict:
+    """一页的备选列 → {列号: [(来源, [非空白格…]), …]}（`PageCells.alt_columns`，一列可有多份）。"""
+    f = pred_vol / "row_segment" / _pj(page)
+    if not f.exists():
+        return {}
+    out: dict = {}
+    for col in json.loads(f.read_text())["cells"].get("alt_columns") or []:
+        out.setdefault(col["col"], []).append(
+            (_alt_origin(col), [c for c in col.get("cells", []) if c.get("kind") not in ("blank", None)]))
+    return out
+
+
+def alt_cover(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
+    """A 层候选覆盖（跨板块接口第二节，CV2）：主切法切错的列里，备选（`alt_columns`）含一份「列全对」切法的比例。
+    同时报：有备选的错列数、好列上多出的备选数（下游误换的风险面）、好列的备选里也全对的份数、每份来源的命中数、
+    候选倍数（(列数＋备选份数)／列数）、主切法＋备选里挑最好的那份时的列全对上限（oracle）。"""
+    meta = json.loads((bench / "bench.json").read_text())
+    split_of = _split_of(meta)
+    from .testset import scored
+    res = {"columns": 0, "wrong": 0, "wrong_with_alt": 0, "covered": 0, "good": 0, "good_with_alt": 0, "alts": 0,
+           "alts_on_good": 0, "alts_on_good_exact": 0, "by_origin": {}, "by_set": {}, "cols": {}, "missing_cols": 0}
+    for vol, v in meta["vols"].items():
+        for page in v["pages"]:
+            if not scored(meta, vol, page):
+                continue
+            pred = _pred_cols(pred_root / vol, page)
+            missing = pred is None
+            alts = _pred_alts(pred_root / vol, page)
+            for line in (bench / "gold" / f"{vol}-{page:04d}.jsonl").read_text().splitlines():
+                g = json.loads(line)
+                if g["label_origin"] not in only or g.get("status") in ("retired", "needs_fix"):
+                    continue
+                main_ok = col_exact(g, (pred or {}).get(g["col"], []))
+                al = alts.get(g["col"], [])
+                hit = [o for o, cells in al if col_exact(g, cells)]
+                ts = split_of.get((str(vol), int(page)), "-")
+                t = res["by_set"].setdefault(ts, {"wrong": 0, "wrong_with_alt": 0, "covered": 0, "good": 0, "good_with_alt": 0})
+                res["columns"] += 1
+                res["alts"] += len(al)
+                res["missing_cols"] += missing
+                for o, _c in al:
+                    b = res["by_origin"].setdefault(o, {"alts": 0, "on_wrong": 0, "hit_wrong": 0, "on_good": 0})
+                    b["alts"] += 1
+                    b["on_good" if main_ok else "on_wrong"] += 1
+                for o in set(hit):
+                    if not main_ok:
+                        res["by_origin"][o]["hit_wrong"] += 1
+                if main_ok:
+                    res["good"] += 1; t["good"] += 1
+                    res["good_with_alt"] += bool(al); t["good_with_alt"] += bool(al)
+                    res["alts_on_good"] += len(al)
+                    res["alts_on_good_exact"] += len(hit)
+                else:
+                    res["wrong"] += 1; t["wrong"] += 1
+                    res["wrong_with_alt"] += bool(al); t["wrong_with_alt"] += bool(al)
+                    res["covered"] += bool(hit); t["covered"] += bool(hit)
+                res["cols"][f"{vol}:{page}:{g['col']}"] = {
+                    "main_ok": main_ok, "n_alt": len(al), "covered": bool(hit), "hit": sorted(set(hit)),
+                    "origins": [o for o, _c in al], "set": ts, "origin": g["label_origin"], "n_gold": g["n"],
+                    "n_alt_cells": [len(c) for _o, c in al], "missing": missing}
+    n = res["columns"] or 1
+    res["cover"] = round(res["covered"] / res["wrong"], 4) if res["wrong"] else None
+    res["oracle_col_exact"] = round((res["good"] + res["covered"]) / n, 4)
+    res["cand_ratio"] = round((res["columns"] + res["alts"]) / n, 3)
     return res
 
 
@@ -513,16 +695,17 @@ def _reason(why: str) -> str:
     return head.split(" ")[0] if not head.startswith(("2列:", "2格:")) else head.split(" ")[0][:40]
 
 
-def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("human", "checked")) -> dict:
+def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("human", "checked"), pinned=None) -> dict:
     """出口闸量法（四大步验收 L5，CV2 2026-11-28）：以 cut-bench 金标对现役切分的打分当真值
     （`truth`＝exact：列全对；count：字数全对），闸的裁决分两档——
     block（admitted 为假，下游不收）、any（block 或 flag）。每档报
     检出率＝闸命中的坏列／坏列，误报率＝闸命中的好列／好列，精确率＝坏列／闸命中列。
     只算有闸产物的页；闸产物与切分产物须是同一次 run（同一份产物根）。"""
-    sc = score_dir(bench, pred_root, only)
+    sc = score_dir(bench, pred_root, only, pinned=pinned)
     res = {"truth": truth, "pages_no_gate": [], "columns": 0, "bad": 0, "good": 0,
            "tiers": {t: {"hit_bad": 0, "hit_good": 0} for t in ("block", "any")}, "by_set": {}, "by_reason": {},
-           "missed": [], "false_alarm": [], "cols": {}}
+           "missed": [], "false_alarm": [], "cols": {},
+           "by_pinned": {"columns": 0, "bad": 0, "any_hit_bad": 0, "any_hit_good": 0}}
     cache: dict = {}
     res["missing"] = sum(1 for c in sc["cols"].values() if c.get("missing"))
     for key, c in sc["cols"].items():
@@ -539,6 +722,12 @@ def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("huma
             continue
         v = g.get(int(col), {"block": [], "flag": []})
         bad = not c["exact_strict" if truth == "exact" else "count_ok"]     # 闸的真值仍按旧严口径（整框 IoU），基线不动
+        if c.get("pinned"):                                  # 人定切分的列：单独分层，不进检出率／误报率（CV0 11-30）
+            hit = bool(v["block"] or v["flag"])
+            bp = res["by_pinned"]
+            bp["columns"] += 1; bp["bad"] += bad; bp["any_hit_bad"] += hit and bad; bp["any_hit_good"] += hit and not bad
+            res["cols"][key] = {"bad": bad, "block": bool(v["block"]), "any": hit, "set": c.get("set", "-"), "pinned": c["pinned"]}
+            continue
         res["columns"] += 1
         res["bad" if bad else "good"] += 1
         res["cols"][key] = {"bad": bad, "block": bool(v["block"]), "any": bool(v["block"] or v["flag"]), "set": c.get("set", "-")}

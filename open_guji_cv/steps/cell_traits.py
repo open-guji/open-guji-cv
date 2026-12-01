@@ -33,6 +33,7 @@ from pydantic import BaseModel, model_serializer
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
+from ..products.alt_id import alt_by_col
 from ..products.kinds.read import ColumnTraits, PageTraits, TraitRec
 
 MODEL = "cell-traits/0"
@@ -221,7 +222,11 @@ class CellTraitsStep(Step):
         ran = bool(p.alt_columns and chars.alt_columns)
         if ran:
             # 备选列：同号同 id，所以 3a／cells 都换成备选那份（`glyph_match.alt_columns`、`cells.alt_columns`），不读主切法的
-            amrec = {r.id: r for c in (match.alt_columns if match else []) for r in c.chars}
-            accells = {c.col: c for c in (cells.alt_columns if cells else [])}
-            alt, _ = measure(chars.alt_columns, amrec, accells, shared)
+            from ..products.alt_id import alt_groups, carry_alt_id
+            mgrp = dict(alt_groups(match.alt_columns if match else []))
+            for aid, grp in alt_groups(chars.alt_columns):          # 一列多份备选（`alt_k`）：每份各一遍，3a／cells 取同一份
+                amrec = {r.id: r for c in mgrp.get(aid, []) for r in c.chars}
+                accells = alt_by_col(cells.alt_columns if cells else [], aid)
+                got, _ = measure(grp, amrec, accells, shared)
+                alt += carry_alt_id(got, grp)
         return {"cell_traits": PageTraits(page=page, model=(MODEL_TOUCH if p.residue_touch else MODEL), columns=cols, alt_columns=alt, alt_ran=ran)}

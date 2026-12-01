@@ -107,3 +107,38 @@ def test_neighbor_texts_reading_order_and_decision_overrides():
     nt = cr.neighbor_texts(m, d)
     assert nt["tbook:1:1:2"] == ("天", "地") and nt["tbook:1:1:1"] == ("", "丙地")
     assert cr.neighbor_texts(m)["tbook:1:1:1"] == ("", "甲地")      # 没有 context_decision：取 3a 第一候选
+
+
+def test_ref_guard_keeps_image_order_when_ref_equals_image_top(monkeypatch):
+    lm = _FakeLM({"乙": -1.0, "甲": -8.0})
+    monkeypatch.setattr(ctx_fill, "shared", lambda: lm)
+    m = page_match(recs=[{"slot": 1, "verdict": "unsure", "candidates": [("甲", 0.80), ("乙", 0.79)]}])
+    ref = SimpleNamespace(anchored=True, anchor_via="text", coord=[], chars=[SimpleNamespace(id=m.columns[0].chars[0].id, align_char="甲", align_op="equal")])
+    ctx = _ctx(m)
+    base = ctx.product
+    ctx.product = lambda kind, page: ref if kind == "align_ref" else base(kind, page)
+    r = cr.ContextRankStep().run_page(ctx, 1)["context_rank"].columns[0].chars[0]
+    assert r.ran and r.why == "ref_agrees" and [x[0] for x in r.ranked] == ["甲", "乙"]       # 参校本＝图像首位：不被填空翻
+    ref.chars[0].align_char = "乙"                                                          # 参校本不是图像首位：照常重排
+    r = cr.ContextRankStep().run_page(ctx, 1)["context_rank"].columns[0].chars[0]
+    assert r.why == "" and [x[0] for x in r.ranked] == ["乙", "甲"]
+    off = _ctx(m, ref_guard=False)                                                          # 关着：不读 align_ref、不改
+    r = cr.ContextRankStep().run_page(off, 1)["context_rank"].columns[0].chars[0]
+    assert r.why == "" and [x[0] for x in r.ranked] == ["乙", "甲"]
+
+
+def test_ref_guard_default_on_and_old_value_keeps_fingerprint():
+    assert cr.ContextRankParams(enabled=True).ref_guard is True
+    on, off = cr.ContextRankParams(enabled=True), cr.ContextRankParams(enabled=True, ref_guard=False)
+    assert on.model_dump()["ref_guard"] is True and off.model_dump()["ref_guard"] is False        # 普通 dump 保留，重建不落回缺省
+    assert "ref_guard" not in off.model_dump(context={"hash": True})                              # 显式旧值：指纹同加开关前
+    assert on.model_dump(context={"hash": True})["ref_guard"] is True                             # 没写的册进哈希、起过期
+
+
+def test_ref_guard_align_ref_only_counts_when_on():
+    from open_guji_cv.core.spec import live_optional_consumes
+    spec = cr.ContextRankStep.spec
+    off = live_optional_consumes(spec, cr.ContextRankParams(enabled=True, ref_guard=False))
+    on = live_optional_consumes(spec, cr.ContextRankParams(enabled=True))
+    assert "align_ref" not in off and "align_ref" in on
+    assert set(off) == {"glyph_analyzer", "context_decision"}          # 关着与加开关前一致，已启用 context_rank 的册指纹不动

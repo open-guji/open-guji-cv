@@ -29,7 +29,7 @@ from ..products.kinds.row_segment_gate import CellForeign, CellQuality
 from ..steps._colview import merged_windows
 from ..steps.column_geometry import TABLE_COLUMN_REJECT
 from . import cell_quality as cellq
-from .cell_foreign import foreign_ink, page_threshold, to_tl
+from .cell_foreign import blob_foreign, foreign_ink, page_threshold, to_tl
 from .column_gate import COLUMN_GATE_SPEC
 from .row_segment_gate import ROW_SEGMENT_GATE_SPEC
 
@@ -167,6 +167,10 @@ class CutGateParams(BaseModel):
     #: 撑成近方框、罩进上一字末笔，或本字顶笔与上一字末笔粘连被算成外来墨，nb 高却不是切分问题（殿本全量 hold 833 格里扁字约 25%）。
     #: 殿本 84/87/93 册 hold 75 格：扁字 own_h 0.17–0.44（一、二全在 0.31 以下），其余字最低 0.50（CV0 11-30）。0＝不看。缺省值不进参数 dump。
     foreign_hold_min_own_h: float = 0.45
+    #: 按字块归属量的邻字墨 `nb_blob`（`cell_foreign.blob_foreign`，CV2 2026-12-01）并排记进 `cells_foreign`：**影子量，不进拦截、
+    #: 不加列旗**。已进 `cells_foreign` 的格补记 nb_blob；矩形量没过、nb_blob ≥ `foreign_nb_min` 的格另记一条 hits＝
+    #: `cell_foreign_blob`。缺省关（关时不进参数 dump、产物逐字节不变）；CV0 量拦截档查准后再定换不换判据。
+    foreign_blob: bool = False
     #: **字框质量模型**（2026-11-30，CV2；缺省关，关时相关键都不进参数 dump、不调模型、产物逐字节不变）：
     #: `cell_quality`＝models 目录名（如 `cellq_v1`），空＝关。开了就读 `char_index` 紧框与原图，一页一批过小 CNN
     #: （`gates/cell_quality.py`），每格四个分 foreign／trunc／merge／split。四个分里最大的 ≥ 0.3 的格记进本列
@@ -231,6 +235,8 @@ class CutGateParams(BaseModel):
                 d["cell_quality_sha"] = cellq.weight_sha(self.cell_quality)
                 if self.quality_calib:
                     d["quality_calib_sha"] = cellq.calib_sha(self.cell_quality, self.quality_calib)
+            if not (self.foreign_blob and self.foreign_ink):
+                d.pop("foreign_blob", None)
             if not self.foreign_ink:
                 for k in ("foreign_ink", "foreign_nb_min", "foreign_out_min", "frame_line_rows", "foreign_hold_nb",
                           "foreign_hold_min_own_h"):
@@ -262,6 +268,9 @@ class CutGateStep(Step):
         wins: PageWindows = merged_windows(ctx, page)
         cols = wins.columns
         gcols = {g.col: g for g in geom.columns}
+        # 人钉的列不算（整列人定框的列带 `manual_cells` 旗；听人的，不当切错）
+        n_cut = {cc.col: sum(1 for x in cc.cells if x.kind != "blank")
+                 for cc in (cells.columns if cells is not None else []) if "manual_cells" not in (cc.flags or [])}
         expected = p.expected_cols_pages.get(page) or p.expected_cols or ctx.book.expected_cols
         page_gate1 = ctx.product("border_detect_gate_manifest", page)
         if has_pair_merged(page_gate1.flags) and page_gate1.expected_cols == expected - 1:
@@ -408,6 +417,13 @@ class CutGateStep(Step):
                 flags.append("frame_residue：" + "、".join(
                     f"{end}端残留满宽段 {run} 行" for end, run in residue)
                     + f"（≥{p.frame_residue_min_run} 行判为版框没削干净，flag 不算错）")
+            gk = gcols[c.col].col_kind
+            if gk not in (None, "body", "table") and n_cut.get(c.col, 0):
+                # 非正文列被切出字框（2026-12-01，CV2 Q12）：`column_geometry.col_kind_guess` 认出本列位不是正文（版心、假竖线
+                # 劈开的半列；第一步判的也算），而 row_segment 仍给它切出了字框（没开 `col_kind_route`）。整列人钉的不记。flag 不拦。
+                label = {"banxin": "版心", "split": "假竖线劈开的半列", "edge": "版框外页边"}.get(gk, gk)
+                flags.append(f"nonbody_cut：本列位判为{label}（{gcols[c.col].col_kind_src}），不是正文，却切出了 "
+                             f"{n_cut[c.col]} 个字框")
             if c.col in remapped:
                 # 人钉的格按列图几何变化换算过（row_segment 1.54 起，v0.9.6 钉子护栏），只记不拦，口径同 row_segment_gate
                 flags.append("manual_cells_remapped：人钉的格按列图几何变化换算到新列图，位移超过 3px，待人核")
@@ -538,11 +554,13 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     for col in chars.columns:
         chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
         boxes = [to_tl(c.bbox_page, W) for c in chs]
+        blob = _blob_scores(ctx, page, col.col, chs) if p.foreign_blob else {}
         for i, c in enumerate(chs):
             f = foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr)
             tag = f"{c.slot}{c.sub or ''}"
             hit = found.setdefault(col.col, {})
             names = []
+            nbb = blob.get(i)
             if f["nb"] >= p.foreign_nb_min:
                 hit.setdefault("cell_foreign_ink", []).append(f"{tag}（{f['nb']:.2f}）")
                 names.append("cell_foreign_ink")
@@ -552,8 +570,11 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             if f["hl_rows"] >= p.frame_line_rows:
                 hit.setdefault("cell_frame_line", []).append(f"{tag}（{f['hl_rows']} 行）")
                 names.append("cell_frame_line")
+            if nbb is not None and nbb >= p.foreign_nb_min and "cell_foreign_ink" not in names:
+                names.append("cell_foreign_blob")          # 影子：只进 cells_foreign，不进列旗
             if names:
                 per_cell.setdefault(col.col, []).append(CellForeign(
+                    nb_blob=None if nbb is None else round(nbb, 4),
                     slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
                     bbox_page=[round(float(v), 1) for v in c.bbox_page],
                     nb=round(f["nb"], 4), out=round(f["out"], 4), hl_rows=int(f["hl_rows"]), hits=names,
@@ -565,6 +586,25 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         rc.cells_foreign = per_cell.get(rc.col, [])
         for name, slots in (found.get(rc.col) or {}).items():
             rc.flags.append(f"{name}：slot {'、'.join(slots[:8])}{' 等' if len(slots) > 8 else ''} {desc[name]}（flag 不算错）")
+
+
+def _blob_scores(ctx: RunContext, page: int, col: int, chs) -> dict[int, float]:
+    """一列各字的 nb_blob（下标同 `chs`）；列图或字块图读不出的格不给分。"""
+    try:
+        img = ctx.image("column_image", column_key(page, col))
+    except Exception:  # noqa: BLE001
+        return {}
+    idx, cells = [], []
+    for i, c in enumerate(chs):
+        if not (c.patch_key and c.bbox_col):
+            continue
+        try:
+            patch = ctx.image("char_patch", c.patch_key)
+        except Exception:  # noqa: BLE001
+            continue
+        idx.append(i)
+        cells.append(((int(c.bbox_col[0]), int(c.bbox_col[1])), patch))
+    return dict(zip(idx, blob_foreign(img, cells))) if cells else {}
 
 
 #: 进 `cells_quality` 的最低分；列级旗「一格就算」的门槛

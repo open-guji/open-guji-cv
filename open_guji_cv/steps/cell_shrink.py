@@ -17,6 +17,7 @@ from pydantic import Field, field_validator, BaseModel, model_serializer
 
 from ..core.spec import StepSpec, alt_cell_key, cell_key, column_key, parse_key, split_alt_key
 from ..core.step import RunContext, Step, register_step
+from ..products.alt_id import alt_col
 from ..products.kinds.cells import ColumnCells, CutPointCandidates, PageCells
 from ..products.kinds.chars import CandidatePatch, CharRec, ColumnChars, PageChars
 from ..products.kinds.columns import PageWindows
@@ -1409,7 +1410,7 @@ class CellShrinkStep(Step):
         out: list[ColumnChars] = [self._column_chars(ctx, page, cc, wins, page_w, frame_lines, seal, inner=inner)
                                   for cc in cells.columns]
         alt = [self._column_chars(ctx, page, cc, wins, page_w, frame_lines, seal, alt=True, inner=inner)
-               for cc in cells.alt_columns]
+               for cc in cells.alt_columns if cc.alt_id in (None, "a1")]   # 多备选（row_segment `alt_k`）先只给每列第一份出字块，a2 起等下游按 alt_id 分键
         if any(_straddle_partner(c) for cc in cells.columns for c in cc.cells):
             _apply_straddle(ctx, page, cells, out, ctx.params_for(self).padding_ratio)  # type: ignore[attr-defined]
         if ctx.params_for(self).end_frame_refit:  # type: ignore[attr-defined]
@@ -1596,7 +1597,7 @@ class CellShrinkStep(Step):
             cells = ctx.product("cells", page)
             if memo is not None:
                 memo["cells"] = cells
-        cc = (next((c for c in cells.alt_columns if c.col == col), None) if alt else cells.column(col))
+        cc = (alt_col(cells.alt_columns, col) if alt else cells.column(col))
         if cc is None or not cc.ok:
             raise KeyError(f"第 {page} 页第 {col} 列没有可用的字格")
         if not alt and not sub and any(c.slot == slot and _straddle_partner(c) for c in cc.cells):

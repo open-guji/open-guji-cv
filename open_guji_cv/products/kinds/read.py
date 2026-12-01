@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, model_serializer
 
 from ...core.spec import COLUMN_PX, ProductKindSpec
 from ...core.step import register_kind
+from ..alt_id import alt_by_col
 
 
 class NearMethodOut(BaseModel):
@@ -47,6 +48,15 @@ class ColumnNear(BaseModel):
     col: int
     #: 本列触发了的格（一格几组就几条）
     chars: list[NearRec] = Field(default_factory=list)
+    #: 备选列的号（a1、a2…；row_segment `alt_k` 一列多份备选时由第二步给，逐步原样带下来）。主切法的列、只有一份备选的旧产物为 None，**不落盘**。
+    alt_id: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_none_alt_id(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("alt_id") is None:
+            d.pop("alt_id", None)
+        return d
 
 
 class PageNear(BaseModel):
@@ -79,12 +89,12 @@ class PageNear(BaseModel):
                     d.pop(k, None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """`cols` 里的列换成备选那份；没有备选版的列（备选里没有触发格）丢掉，不留主切法记录。`cols` 空原样返回。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
                                        "alt_columns": [], "alt_ran": False})
@@ -126,6 +136,15 @@ class ColumnCand(BaseModel):
     col: int
     #: 本列各格
     chars: list[CandRec] = Field(default_factory=list)
+    #: 备选列的号（a1、a2…；row_segment `alt_k` 一列多份备选时由第二步给，逐步原样带下来）。主切法的列、只有一份备选的旧产物为 None，**不落盘**。
+    alt_id: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_none_alt_id(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("alt_id") is None:
+            d.pop("alt_id", None)
+        return d
 
 
 class PageCand(BaseModel):
@@ -151,12 +170,12 @@ class PageCand(BaseModel):
             d.pop("alt_ran", None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """`cols` 里的列换成备选那份；没有备选版的列丢掉（不留主切法记录，同 `PageDecision.with_alt`）。`cols` 空原样返回。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
                                        "alt_columns": [], "alt_ran": False})
@@ -205,6 +224,10 @@ class FinalRec(BaseModel):
     #: cache_hit, legacy, img_sha}`（几个组都触发时另有 `groups`）。**不是概率、不出 p**；答出字时那个候选另有
     #: `evidence.v = {conf, model, prompt_sha, cache_hit, legacy}`。没跑、没触发为空，空的不落盘（没开 3e 的书收尾产物逐字节不变）
     vis: dict = Field(default_factory=dict)
+    #: **影子键**（2026-12-01，Q8；`doc/参考/跨板块接口.md`）：统一概率打分器这一格的分布
+    #: `{p: {字: 概率}, p_other, src: "fuse:<打分器版本>@<表版本>"}`，各字 p 加 `p_other` 和为 1，按异体族给。
+    #: 只看图；只在 3a 有候选且落了 `agree` 的格出。**不改** `cands[].p`／`p_src`／候选次序。没开为空，空的不落盘
+    fuse: dict = Field(default_factory=dict)
 
     def near_groups(self) -> dict[str, dict]:
         """`near` 按组 → `{组: {trigger, methods, …}}`；旧形状（`{group, trigger, methods}`，glyph_analyzer 0.1）也转成这样。"""
@@ -223,6 +246,8 @@ class FinalRec(BaseModel):
                 d.pop("near", None)
             if not d.get("vis"):
                 d.pop("vis", None)
+            if not d.get("fuse"):
+                d.pop("fuse", None)
             if d.get("p_other") is None:
                 d.pop("p_other", None)
         return d
@@ -248,6 +273,15 @@ class ColumnTraits(BaseModel):
     col: int
     #: 本列各格
     chars: list[TraitRec] = Field(default_factory=list)
+    #: 备选列的号（a1、a2…；row_segment `alt_k` 一列多份备选时由第二步给，逐步原样带下来）。主切法的列、只有一份备选的旧产物为 None，**不落盘**。
+    alt_id: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_none_alt_id(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("alt_id") is None:
+            d.pop("alt_id", None)
+        return d
 
 
 class PageTraits(BaseModel):
@@ -272,12 +306,12 @@ class PageTraits(BaseModel):
             d.pop("alt_ran", None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """`cols` 里的列换成备选那份；没有备选版的列丢掉（同 `PageCand.with_alt`）。`cols` 空原样返回。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
                                        "alt_columns": [], "alt_ran": False})
@@ -346,6 +380,15 @@ class ColumnFinal(BaseModel):
     col: int
     #: 本列各格
     chars: list[FinalRec] = Field(default_factory=list)
+    #: 备选列的号（a1、a2…；row_segment `alt_k` 一列多份备选时由第二步给，逐步原样带下来）。主切法的列、只有一份备选的旧产物为 None，**不落盘**。
+    alt_id: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_none_alt_id(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("alt_id") is None:
+            d.pop("alt_id", None)
+        return d
 
 
 class PageFinal(BaseModel):
@@ -370,12 +413,12 @@ class PageFinal(BaseModel):
             d.pop("alt_ran", None)
         return d
 
-    def with_alt(self, cols):
+    def with_alt(self, cols, alt_id=None):
         """`cols` 里的列换成备选那份；没有备选版的列丢掉（不留主切法记录）。`cols` 空原样返回。"""
         cols = set(cols or ())
         if not cols:
             return self
-        alt = {c.col: c for c in self.alt_columns}
+        alt = alt_by_col(self.alt_columns, alt_id)
         return self.model_copy(update={"columns": [alt[c.col] if c.col in cols and c.col in alt else c for c in self.columns
                                                    if c.col not in cols or c.col in alt],
                                        "alt_columns": [], "alt_ran": False})
