@@ -572,8 +572,9 @@ class SeedAdmitStep(Step):
         # 没有它——但字是定了的，文本采信不能丢。见 `feedback/lookup.human_chars`。
         from ..feedback.lookup import human_chars
         _lost_ev: dict = {}
-        human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True))
-                       if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev)
+        _sfr = {"stale_follow_rename": True} if p.stale_follow_rename else {}      # 书级 opt-in，关着不传
+        human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True), **_sfr)
+                       if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, **_sfr)
                        if p.use_human_verdicts else {})
         # 人裁绑丢闸（见 `SeedAdmitParams.human_unbound_review`）：绑定后不采信的人裁，按原编号
         human_lost: dict = {}
@@ -585,7 +586,7 @@ class SeedAdmitStep(Step):
         evict_rv: dict = {}
         if p.use_human_verdicts:
             from ..feedback.lookup import evict_review_cells
-            evict_rv = evict_review_cells(ctx.book.id)
+            evict_rv = evict_review_cells(ctx.book.id, **({"follow_rename": True} if p.stale_follow_rename else {}))
         _ex_cache: dict = {}
 
         def _ex_records() -> dict:

@@ -441,7 +441,7 @@ def resolved_pins(book: str, store=None) -> dict[tuple[int, int, int], float]:
     return out
 
 
-def stale_human_marks(book: str) -> dict[str, str]:
+def stale_human_marks(book: str, follow_rename: bool = False) -> dict[str, str]:
     """字形库里已撤下的人裁：`{裸 id: 撤下时刻 YYYYMMDD 或 YYYYMMDDTHHMM（UTC）}`（`admissions.provenance='human_stale_<日期>'`）。
 
     撤法见 `scripts/check_stale_human.py`（重字签名）与 2026-09-25 的漂移检查
@@ -450,12 +450,12 @@ def stale_human_marks(book: str) -> dict[str, str]:
     同一位有几条标记时取最晚的；要分清每条只作废哪个字，用 `stale_human_rules`。
     """
     out: dict[str, str] = {}
-    for key, rules in stale_human_rules(book).items():
+    for key, rules in stale_human_rules(book, follow_rename).items():
         out[key] = max(c for c, _ in rules)
     return out
 
 
-def stale_human_rules(book: str) -> dict[str, list[tuple[str, dict | None]]]:
+def stale_human_rules(book: str, follow_rename: bool = False) -> dict[str, list[tuple[str, dict | None]]]:
     """撤下标记逐条：`{裸 id: [(撤下时刻, 范围 或 None), …]}`。None＝该时刻及以前该位的人裁事件全部作废。
 
     **库内审阅撤库／改标留的标记不再连现行人裁一起作废**（2026-11-18，ZM 殿本 vol01 21 格）：
@@ -493,12 +493,14 @@ def stale_human_rules(book: str) -> dict[str, list[tuple[str, dict | None]]]:
         # 以前这里直接 return，tsv 里的作废被整张忽略（vol01 182:9 临时人裁 2026-11-13）
         rows, ev_rows = [], []
     # 册改过名（册 yaml `aliases`）：库实例号、作废表里的格号还是旧册名（`vol01:…`），事件键读时已换成新名（`01:…`），
-    # 这里也换成新名再比，否则旧名写的撤下标记一条都不生效（殿本 2026-12-01）。没写 aliases 时 amap 空、键原样。
-    from ..core.volume_alias import alias_map, rename_key
-    try:
+    # 按新册名筛一条都对不上，旧名写的撤下标记不生效（殿本 2026-12-01）。`follow_rename`（书层 seed_admit
+    # `stale_follow_rename`，缺省关）开了才把这些键换成新名再比；关着 amap 空、键原样，与以前逐项相同。
+    # 缺省关的原因：殿本旧标记里有 11-18 前的写法会误作废真人裁（manager #676），要逐格核过才能开（CV0 12-01）。
+    from ..core.volume_alias import rename_key
+    amap: dict[str, str] = {}
+    if follow_rename:
+        from ..core.volume_alias import alias_map
         amap = alias_map(None)
-    except Exception:
-        amap = {}
     for iid, prov in rows:
         key = rename_key(iid[3:] if iid.startswith("v2:") else iid, amap)
         if key.startswith(book + ":"):
@@ -608,7 +610,8 @@ def _superseded_events(evs: list, bound: dict[str, dict], pre: str) -> set[str]:
 
 def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 bind: bool | None = None, lost: dict[str, dict] | None = None,
-                pages: list[int] | None = None, by_u: bool | str = False) -> dict[str, str]:
+                pages: list[int] | None = None, by_u: bool | str = False,
+                stale_follow_rename: bool = False) -> dict[str, str]:
     """人在定字台上定过的字 → `{裸 id: 字}`，同一位**后到覆盖**。
 
     只有字形（2026-09-26 取消读法）。唯一的例外是**老事件**里的 己/已/巳：当时允许「看着像 X、
@@ -632,6 +635,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     按锚在现行切分里找回它现在对应的格：原格仍是那个字照用，整列顺移了改绑到新编号，
     切开/合并/找不到的不采信（回待审）。缺省 `bind=None` = 读工作区事件日志时开、传入测试日志时关。
 
+    ``stale_follow_rename``（CV3 12-01，书级 seed_admit 同名参数，缺省关）：撤下标记里旧册名的键按册换名表换成新名再比，见 `stale_human_rules`。
+
     ``pages``（GM4 11-24）：只算这几页裁决事件的绑定（其余页的事件按原格号用、不重绑）。收单 draft 只关心有票的几页，
     全书重绑定在 QTW 004 上跑了 30 多分钟没完；默认 None＝全书，口径不变。
 
@@ -642,7 +647,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     让机器的新放行顶掉（册2 重跑实测 22:6:7 戕→成、64:9:21 止→什）。
     """
     if stale is None:
-        rules = stale_human_rules(book)
+        rules = stale_human_rules(book, stale_follow_rename)
     else:
         rules = {k: [(c, None)] for k, c in stale.items()}
     if bind is None:
@@ -776,7 +781,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     return out
 
 
-def evict_review_cells(book: str, log=None) -> dict[str, dict]:
+def evict_review_cells(book: str, log=None, follow_rename: bool = False) -> dict[str, dict]:
     """人撤库、要求这一格重新人审的格 → `{裸 id: {"char", "event", "ts"}}`（Sheldon 2026-11-09）。
 
     库内刻例审阅卡上点「撤库」，多半是这块图切坏了、看不出是哪个字：除了出库（`glyph_audit` 消费器）、
@@ -790,11 +795,11 @@ def evict_review_cells(book: str, log=None) -> dict[str, dict]:
     except FileNotFoundError:
         return {}
     pre = f"{book}:"
-    from ..core.volume_alias import alias_map, rename_key
-    try:
+    from ..core.volume_alias import rename_key
+    amap: dict[str, str] = {}
+    if follow_rename:                       # 见 `stale_human_rules`：书层显式开才换名
+        from ..core.volume_alias import alias_map
         amap = alias_map(None)
-    except Exception:
-        amap = {}
     out: dict[str, dict] = {}
     for e in sorted(evs, key=lambda e: (e.ts, e.batch, e.seq)):
         p = e.payload or {}
