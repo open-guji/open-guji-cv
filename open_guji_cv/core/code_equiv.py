@@ -4268,6 +4268,12 @@ ENTRIES: tuple[Equiv, ...] = (
           old='442732ff599c28b52a7dca9064ce776441c2f9b4dadf867d9863d380e6a43a1a',
           evidence='context_decide 备选列裁决带 alt_id（a2 起才有，没有不落盘）：在脉经 1 册 8 页（--pages 9,11,13,14,16,18,28,29；'
                    'context_decide.alt_columns 开着，备选列只有一份）上与 origin/dev 7083830 产物逐字节相同（CV2 2026-12-01）'),
+    # column_geometry 加页级 period 记账 period_hold（缺省空＝关，不进 dump；CV2 Q8 线位敏感 12-01）
+    Equiv(module='open_guji_cv.steps.column_geometry',
+          new='15d1b3622a82d12fcf8239544f4424d75280766047e1b1b1275f69b635aa2f33',
+          old='de718735a257853f416228480a6cc7174d2d1f6b39a977ea6d48233a6a3f5fad',
+          evidence='column_geometry 在史記 42 8 页（--pages 3,14,34,59,69,82,96,99）上与 origin/dev 产物逐字节相同；'
+                   'period_hold 缺省空时不读、不进参数 dump（tests/test_column_geometry_period_hold.py）'),
     # 读库切片指纹 V1a：3c／4b／收尾 fuse 三个缺省关的步，参数类多一个自动填的库切片摘要，基线相同不进指纹。
     Equiv(module="open_guji_cv.steps.glyph_candidate",
           new="f834190b8af34198218e9231fcad5fa67c78c7b31e99f5f5be33cfedf6d1c3ce",
