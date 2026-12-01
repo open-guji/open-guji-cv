@@ -4163,7 +4163,7 @@ ENTRIES: tuple[Equiv, ...] = (
           evidence='cell_shrink 在脉经册 1 12 页（5,6,9,13,14,18,22,29,32,43,57,63，带备选表备选列）、史記册 42 10 页（2,7,14,25,34,46,64,79,94,117，带 alt_cut 备选列）上与 origin/dev 产物逐字节相同；alt_k 整列多备选（缺省 0 关：四个参数不进 dump，新字段 None 不落盘，_alt_k 不走；cell_shrink 多一句只认 alt_id 为空或 a1 的过滤）；base＝origin/dev 7dc18ed，scripts/code_equiv.py check，2026-12-01（CV2 Q5，cv #2352）'),
     # 2026-12-01 CV4 符号圈通道 symbol_shape（关着产物逐字节同）
     Equiv(module='open_guji_cv.steps.seed_admit',
-          new='1417f44549d47561ad2a32c7a798a13c710965cfb8f079aeabb5b04a89cbea36',
+          new='083c78c5608057b7d5dee90b72a966adc0628eb8ced86ecab973ea71e2c843a9',
           old='f5f960bb7ef7fb1e5e43ca3a19e61a27d554e2a2d70c55f17b24da67bebb42a2',
           evidence='seed_admit 新增符号圈通道 symbol_shape（缺省空＝关；seed_admit_params 加 symbol_shape* 参数且关着不进 dump，seed_admit_cell_state 加 circle_shape／_symbol_shape_pass，seed_admit 加一支 if p.symbol_shape）：汉书 01 十页（3,27,31,60,100,124,141,149,166,181，含 ○ 页，冻结包 cv0.10.7-pins1130b 当上游）cell_state、group_decision、char_decide 三步产物与 origin/dev 逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
     Equiv(module='open_guji_cv.steps.seed_admit_cell_state',
@@ -4171,7 +4171,7 @@ ENTRIES: tuple[Equiv, ...] = (
           old='b7693fa74e85dbc303d1bfd39bd406bb23de6b63415952a723e1185c17b3cd44',
           evidence='seed_admit 新增符号圈通道 symbol_shape（缺省空＝关；seed_admit_params 加 symbol_shape* 参数且关着不进 dump，seed_admit_cell_state 加 circle_shape／_symbol_shape_pass，seed_admit 加一支 if p.symbol_shape）：汉书 01 十页（3,27,31,60,100,124,141,149,166,181，含 ○ 页，冻结包 cv0.10.7-pins1130b 当上游）cell_state、group_decision、char_decide 三步产物与 origin/dev 逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
     Equiv(module='open_guji_cv.steps.seed_admit_params',
-          new='e2f9b7d030db43703e27e185a63722e5a17b93a180c7d1ee06f7e6cacd2d8b3d',
+          new='3b924857cb7bc6bce7df960b9679bccc7c3bdd931ea225789c87549071c9b35a',
           old='69c83f3988cda1cbc111576785ef1d4b3484921940f0148e62400367d7fb8beb',
           evidence='seed_admit 新增符号圈通道 symbol_shape（缺省空＝关；seed_admit_params 加 symbol_shape* 参数且关着不进 dump，seed_admit_cell_state 加 circle_shape／_symbol_shape_pass，seed_admit 加一支 if p.symbol_shape）：汉书 01 十页（3,27,31,60,100,124,141,149,166,181，含 ○ 页，冻结包 cv0.10.7-pins1130b 当上游）cell_state、group_decision、char_decide 三步产物与 origin/dev 逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV4）'),
 )
