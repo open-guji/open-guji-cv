@@ -371,6 +371,37 @@ def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
     return r
 
 
+def frozen_config_drift(ctx: "BenchCtx") -> dict[str, list[str]]:
+    """冻结包上游各步的参数指纹 vs 这本书现行书层配置（CV0 2026-12-01）：{册: [配置已变的步…]}。
+
+    冻结包是从当时的生产产物打的；之后书层改了上游参数（汉书 12-01 书层写 `vline_track: false`，冻结的
+    after-layout 仍是开着的版面），下游 bench 量的就不是这本书的现状。只记不判 failed：上游代码缺省变了
+    同样会让指纹不同，那正是冻结包要隔开的东西；记进 `env.frozen_config_drift`，护栏总表归「书层换钉·需重冻」。
+    取不到索引、书配置或参数对象（模型不在本机等）的步跳过，不报。"""
+    fz = ctx.res.get("frozen")
+    if not fz or _books_dir(ctx.res) is None or not Path(fz).is_dir():
+        return {}
+    from ..core.engine import params_hash
+    from ..core.step import STEPS
+    from .frozen_pack import load_indexes
+    out: dict[str, list[str]] = {}
+    for idx in load_indexes(fz):
+        vols = sorted({str(p["vol"]) for p in idx.get("pages") or []})
+        for step, info in sorted((idx.get("steps") or {}).items()):
+            have = set(info.get("params_hash") or [])
+            if not have or step not in STEPS:
+                continue
+            spec = STEPS[step].spec
+            for v in vols:
+                try:
+                    h = params_hash(ctx.real_params(step, v), spec.soft_params, spec.path_params)
+                except Exception:                    # noqa: BLE001 — 取不到就不报，不拦 bench
+                    continue
+                if h not in have and step not in out.get(v, []):
+                    out.setdefault(v, []).append(step)
+    return out
+
+
 def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> BenchResult:
     """跑一次：run → score → 对照 → 护栏。缺资源由调用方先判（manager），这里只兜异常不兜假通过。"""
     t0 = time.time()
@@ -388,6 +419,10 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
     pred = spec.run(ctx)
     r = spec.score(ctx, pred)
     r.env = {**ctx.env, **r.env}
+    if "config" in spec.needs:
+        drift = frozen_config_drift(ctx)
+        if drift:
+            r.env["frozen_config_drift"] = drift
     r.n = r.n or len(r.items)
     # 从按步冻结包起跑、包里缺上游产物而跳过的页（bench 的 run 记进 ctx.env["skipped_pages"]＝{册: [页…]}）：
     # 不计分、不记 0、不记通过，只在这里报数，manager 护栏总表「有跳过页」一节读 metrics.skipped_pages
