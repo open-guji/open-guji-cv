@@ -110,7 +110,8 @@ def test_end_ink_rows_flag():
 def test_grid_end_regrow_param_and_ink_rows():
     """row_segment.grid_end_regrow（缺省关，不进 dump）与列端墨行数量法。"""
     import numpy as np
-    from open_guji_cv.steps.row_segment import RowSegmentParams, _end_ink_rows
+    from open_guji_cv.seg.end_ink import end_ink_rows as _end_ink_rows
+    from open_guji_cv.steps.row_segment import RowSegmentParams
     assert "grid_end_regrow" not in RowSegmentParams().model_dump()
     assert RowSegmentParams(grid_end_regrow=60).model_dump()["grid_end_regrow"] == 60
     img = np.full((500, 50), 255, np.uint8)

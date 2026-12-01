@@ -21,6 +21,7 @@ from ..core.book import _expand_pages
 from ..core.spec import GateLevel, GateSpec, StepSpec, column_key
 from ..core.step import STEPS, RunContext, Step, attach_gate, register_step
 from ..impl.keben import jiazhu_split
+from ..seg.end_ink import END_FRAME_MARGIN, end_ink_rows
 from ..seg.side_cut import side_cut_points
 from ..impl.keben.column_pair_merge import has_pair_merged
 from ..products.kinds.columns import PageWindows
@@ -279,7 +280,7 @@ class CutGateStep(Step):
         params=CutGateParams,
         code_deps=("open_guji_cv.impl.keben.column_pair_merge", "open_guji_cv.gates.row_segment_gate", "open_guji_cv.seg.side_cut",
                    "open_guji_cv.impl.keben.jiazhu_split", "open_guji_cv.steps._colview", "open_guji_cv.impl.keben.boundary_net",
-                   "open_guji_cv.gates.cell_foreign", "open_guji_cv.gates.cell_quality"),
+                   "open_guji_cv.gates.cell_foreign", "open_guji_cv.gates.cell_quality", "open_guji_cv.seg.end_ink"),
         book_deps=("period_prior", "expected_cols", "chars_per_line"),
     )
 
@@ -881,12 +882,11 @@ def book_flag_thresholds(man, cells, p: CutGateParams, col_img=None) -> None:
                 and cc.border_bottom is not None and "roster" not in (cc.flags or [])):
             body = [c for c in cc.cells if c.kind != "blank" or c.sub]
             if body:
-                from ..steps.row_segment import GRID_END_FRAME_MARGIN, _end_ink_rows
                 img_ = col_img(rc.col)
                 if img_ is not None:
                     y0_, y1_ = min(c.y0 for c in cc.cells), max(c.y1 for c in cc.cells)
-                    tail = _end_ink_rows(img_, cc.content_x, y1_, cc.border_bottom - GRID_END_FRAME_MARGIN, p.ink_threshold)
-                    head = 0 if cc.n_raised else _end_ink_rows(img_, cc.content_x, (cc.border_top or 0.0) + GRID_END_FRAME_MARGIN,
+                    tail = end_ink_rows(img_, cc.content_x, y1_, cc.border_bottom - END_FRAME_MARGIN, p.ink_threshold)
+                    head = 0 if cc.n_raised else end_ink_rows(img_, cc.content_x, (cc.border_top or 0.0) + END_FRAME_MARGIN,
                                                                y0_, p.ink_threshold)
                     if max(head, tail) >= p.end_ink_rows:
                         flags.append(f"cell_end_missing：{'末' if tail >= head else '首'}格之外还有 {max(head, tail)} 行墨"
