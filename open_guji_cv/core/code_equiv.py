@@ -4320,6 +4320,19 @@ ENTRIES: tuple[Equiv, ...] = (
           old='de718735a257853f416228480a6cc7174d2d1f6b39a977ea6d48233a6a3f5fad',
           evidence='column_geometry 在史記 42 8 页（--pages 3,14,34,59,69,82,96,99）上与 origin/dev 产物逐字节相同；'
                    'period_hold 缺省空时不读、不进参数 dump（tests/test_column_geometry_period_hold.py）'),
+    # 读库切片指纹 V1a：3c／4b／收尾 fuse 三个缺省关的步，参数类多一个自动填的库切片摘要，基线相同不进指纹。
+    Equiv(module="open_guji_cv.steps.glyph_candidate",
+          new="f834190b8af34198218e9231fcad5fa67c78c7b31e99f5f5be33cfedf6d1c3ce",
+          old="0a8f45a959e432c59848076168e54faad05c268fc4ba329598241e392343a0e5",
+          evidence="读库切片指纹（hanzi.slices；GUJI-hanzi V1a）：只给参数类加自动填字段（hanzi，开着才填；与接入时基线相同不进参数 dump、不进指纹），run_page 与一切运行路径未改（diff 只有 import、参数类字段、model_post_init 两行、序列化丢键）；库仍是接入版 hanzi-6793f7864c8f 时三个参数类的 dump／params_hash 与改前逐位相同（tests/test_hanzi_slices.py 守着）。按构造成立，未另跑产物比对（本机缺中心库产物与 r5 权重）；2026-12-01（hanzi 拆仓线）"),
+    Equiv(module="open_guji_cv.steps.context_rank",
+          new="5512951dec4087aefb98a057982b0cc0f4fe202713f54b067271fd1abbb08d95",
+          old="8a7df29225592c1fc1c5b692111f05dfd3ed8309dded9675ed2c07692ce756b7",
+          evidence="读库切片指纹（hanzi.slices；GUJI-hanzi V1a）：只给参数类加自动填字段（hanzi，开着才填；与接入时基线相同不进参数 dump、不进指纹），run_page 与一切运行路径未改（diff 只有 import、参数类字段、model_post_init 两行、序列化丢键）；库仍是接入版 hanzi-6793f7864c8f 时三个参数类的 dump／params_hash 与改前逐位相同（tests/test_hanzi_slices.py 守着）。按构造成立，未另跑产物比对（本机缺中心库产物与 r5 权重）；2026-12-01（hanzi 拆仓线）"),
+    Equiv(module="open_guji_cv.steps.glyph_analyzer",
+          new="f5ba93625bf903be8205eba7dedd393d788906bc673067ec65d2168ec840c186",
+          old="fd6159dc6edd654349aae6d3fa2ee540fbf6a47d8aad07904c61cd4243f5ce70",
+          evidence="读库切片指纹（hanzi.slices；GUJI-hanzi V1a）：只给参数类加自动填字段（fuse_hanzi，开着才填；与接入时基线相同不进参数 dump、不进指纹），run_page 与一切运行路径未改（diff 只有 import、参数类字段、model_post_init 两行、序列化丢键）；库仍是接入版 hanzi-6793f7864c8f 时三个参数类的 dump／params_hash 与改前逐位相同（tests/test_hanzi_slices.py 守着）。按构造成立，未另跑产物比对（本机缺中心库产物与 r5 权重）；2026-12-01（hanzi 拆仓线）"),
     # CV3 12-01：撤下标记认册旧名，书级 opt-in（seed_admit.stale_follow_rename，缺省关）
     Equiv(module='open_guji_cv.feedback.lookup',
           new='40d6c19a60030436826a505d94ce2a579415bbf54734dae1a856e04a0864116d',
