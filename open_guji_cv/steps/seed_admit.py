@@ -259,6 +259,7 @@ from .seed_admit_pick import (  # noqa: F401  CV4 整理 P1a（2026-11-28）搬�
     _confusable_char,
     _consensus_fallback,
     _context_lib_dissent,
+    _nm_runner_gap,
     _context_variant_tie,
     _follow_ref_rival_hook,
     _hand_variant_pairs,
@@ -942,6 +943,10 @@ class SeedAdmitStep(Step):
                 if ok and channel == "match_ref" and p.match_ref_diff_guard and r.verdict == "diff":
                     ok, channel = False, None
                     doubts.append("match_ref_diff")
+                if (ok and channel == "match_ref" and p.match_ref_nm_gap > 0 and r.guard == "never_match"
+                        and _nm_runner_gap(r.candidates, vm_here) < p.match_ref_nm_gap):
+                    ok, channel = False, None
+                    doubts.append("match_ref_nm_gap")
                 # ── 版本注闭集通道 note_lexicon（2026-09-06）──────────
                 # 走到这里还没放行、而段级匹配给出了读法时补一刀。判据与
                 # match_ref 同构（文本证据 × 形状证据、来源独立），但证据来自
@@ -1116,7 +1121,9 @@ class SeedAdmitStep(Step):
                     elif r.id == page_last_id:
                         doubts.append("context_page_end")
                     elif p.context_lib_dissent_gap > 0 and _context_lib_dissent(
-                            d.char, r.candidates, vm_here, p.context_lib_dissent_gap, p.context_lib_dissent_cov):
+                            d.char, r.candidates, vm_here,
+                            min(p.context_lib_dissent_gap, p.context_lib_dissent_gap_book or p.context_lib_dissent_gap),
+                            p.context_lib_dissent_cov):
                         doubts.append("context_lib_dissent")
                     else:
                         ok, channel, char, prov = True, "context", d.char, "context"
@@ -1127,7 +1134,7 @@ class SeedAdmitStep(Step):
                 # 形取库 top1（它是刻本形）。两册人审位实测（关掉人裁通道的
                 # 产物）整理本≡库top1 10/10、==上下文 4/4；全部人裁真值上反例 0（relax_study）。
                 # 己已巳 不走这里（上面 split_ref 单独处理）。
-                if (not ok and align_char and align_char not in always):
+                if (not ok and align_char and align_char not in always and "match_ref_nm_gap" not in doubts):
                     _top = r.candidates[0][0] if r.candidates else None
                     _d = dmap.get(r.id)
                     if _top and _top not in always and r.verdict == "diff" \
@@ -1160,8 +1167,14 @@ class SeedAdmitStep(Step):
                             if _indirect and "variant_indirect" not in doubts:
                                 doubts.append("variant_indirect")
                     elif _d and _d.char and _d.char == align_char:
-                        ok, channel, prov = True, "ref_ctx", "context"
-                        char = align_char
+                        if p.ref_ctx_lib_dissent and _context_lib_dissent(
+                                align_char, r.candidates, vmap,
+                                min(p.context_lib_dissent_gap, p.context_lib_dissent_gap_book or p.context_lib_dissent_gap),
+                                p.context_lib_dissent_cov):
+                            doubts.append("ref_ctx_lib_dissent")
+                        else:
+                            ok, channel, prov = True, "ref_ctx", "context"
+                            char = align_char
 
                 # 「数字＋卷」（`juan_rule`，Y1）。放在 context／ref_lib 之后、铁证之前：前面都
                 # 没放行才补，不覆盖任何已放行的判决。
