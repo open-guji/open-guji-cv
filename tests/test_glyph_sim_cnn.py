@@ -24,11 +24,12 @@ def _glyph(seed: int) -> np.ndarray:
     return a
 
 
-def test_off_by_default_dump_unchanged(tmp_path):
-    p = GlyphMatchParams(db_path=str(tmp_path / "none.db"), db_fingerprint="x")
-    d = p.model_dump()
+def test_off_dump_unchanged(tmp_path):
+    """2026-12-02 起缺省开（见 test_glyph_match_sim_default_1202）；显式关（false）的指纹 dump 与改缺省前的缺省逐位相同。"""
+    p = GlyphMatchParams(db_path=str(tmp_path / "none.db"), db_fingerprint="x", sim_model=False)
+    d = p.model_dump(mode="json", context={"hash": True})
     assert "sim_model" not in d and "sim_model_sha" not in d
-    assert p.sim_model is None and p.sim_model_sha == ""
+    assert not p.sim_model and p.sim_model_sha == ""
 
 
 @pytest.fixture
