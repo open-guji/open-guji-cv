@@ -650,6 +650,23 @@ class UidLedger:
             return "cells_sha 不在账里（这页现行切分没进账）"
         return "账里没有这页"
 
+    def alt_sibling(self, book: str, page: int, cells_sha: str | None) -> str | None:
+        """账里有没有这页「只差 `@alt…` 后缀」的另一份切分状态（`bindings.page_state` 在页上有备选列时给 Step3 sha 加 `@alt<列>`）：
+        有 → 返回那份的 cells_sha，没有 → None。精确键没中、却有这样一份，说明查账口径与入账口径的 alt 状态不一致
+        （步内读到的是上一轮磁盘产物的 alt，而账是跑完后按定字后的 alt 入的），只读诊断用，不改绑定。"""
+        if not book or not cells_sha:
+            return None
+        import re
+
+        def strip(x: str) -> str:
+            return re.sub(r"@alt[\d,]*(?=\+|$)", "", x)
+
+        base = strip(cells_sha)
+        for pg, sha in self._book_rows(book):
+            if pg == int(page) and sha != cells_sha and strip(sha) == base:
+                return sha
+        return None
+
     def lookup(self, book: str, page: int, cells_sha: str | None) -> dict[str, int]:
         """本页当前切分（`cells_sha`）的 {格号: u}；账里没有这一页这一切分 → {}。"""
         if not book or not cells_sha:

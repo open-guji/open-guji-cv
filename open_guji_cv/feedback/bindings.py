@@ -873,6 +873,26 @@ def _sig(events, return_events: list | None = None, backfill: dict | None = None
     return f"{base}|{len(return_events)}:{return_events[-1].id}"
 
 
+def _flag_ledger_sha_mismatch(book: str, page: int, events: list, rows: list, cells_sha: str | None) -> None:
+    """`by_u` 开着、本页有带 `anchor.u` 的事件，却查不到账（`page_umap` 返回 {}）时，若账里有这页「只差 `@alt` 后缀」的另一份状态，
+    就给这页带 u 的事件的绑定行记 `why="ledger_sha_mismatch"`（行里已有 why 的不动），别让它们静默退回按框绑（2026-12-03，脉经 2 的 37:1:3：
+    步内 cells_sha 无后缀、账是定字后 `@alt10` 入的）。**只报不改**：status／bound 与不记时完全一样。"""
+    try:
+        from ..core.workspace import feedback_root
+        from .rulings import UidLedger
+        sib = UidLedger(feedback_root()).alt_sibling(book, page, cells_sha)
+    except Exception:
+        return
+    if not sib:
+        return
+    u_ids = {e.id for e in events if isinstance((e.target.anchor or {}).get("u"), int)
+             and not isinstance((e.target.anchor or {}).get("u"), bool)}
+    for r in rows:
+        if r.get("event") in u_ids and not r.get("why") and r.get("anchor") != "u":
+            r["why"] = "ledger_sha_mismatch"
+            r["ledger_sha_sibling"] = sib
+
+
 def page_bindings(book: str, page: int, events: list, store=None, cache=None, glyph_db=None,
                   refresh: bool = False, return_events: list | None = None,
                   backfill: dict | None = None, cells_sha: str | None = None, render=None,
@@ -904,6 +924,8 @@ def page_bindings(book: str, page: int, events: list, store=None, cache=None, gl
     rows = compute_page(book, page, events, store=store, cache=cache, glyph_db=glyph_db,
                        return_events=return_events, backfill=backfill, patch_stamp=patch_stamp or None,
                        render=render, umap=umap, u_prefer=u_prefer)
+    if by_u and not umap:
+        _flag_ledger_sha_mismatch(book, page, events, rows, cells_sha)
     f.parent.mkdir(parents=True, exist_ok=True)
     # 先写带进程号的临时文件再换上去（2026-10-20）：Step7 并行时几个 worker 可能同时重算同一页的
     # 绑定，直接 write_text 会让别的进程读到半个文件（读坏会被上面吞掉重算，但写本身会互相截断）。
