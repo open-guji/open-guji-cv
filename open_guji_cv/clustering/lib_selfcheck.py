@@ -457,13 +457,58 @@ def relation(a: str, b: str, part: dict | None = None) -> str:
     return "near" if b in part["near"].get(a, ()) else "other"
 
 
-def flag_rows(lib: Lib, ft: Feats, score: np.ndarray, per_1000: float, vols=None) -> list:
+#: 已有人裁、不用再标出的裁决（`glyph_audit` 的 `ok` 没问题、`near_form` 两个都没错只是形近／异体）。
+SETTLED_VERDICTS = ("ok", "near_form")
+
+
+def _norm_iid(x: str) -> str:
+    """事件里的实例号可能带 `<书id>|` 前缀（审阅页点选转的事件），库里没有；只留后半。"""
+    return str(x or "").rsplit("|", 1)[-1].strip()
+
+
+def read_decided(db: str | Path, path: str | Path | None = None) -> dict:
+    """已裁的卡：`{实例号: {"v": 裁决, "char_self": 当时的标签或 None}}`。读 `glyph_audit` 消费者写在库旁的
+    `glyph_selfcheck/decisions.jsonl`（`path` 可改；后到覆盖，同 `glyph_selfcheck.decisions`）。文件没有就返回空。
+    `char_self` 是裁决当时的标签（manager 记了才有；没有就按「实例没变」处理）。"""
+    p = Path(path) if path else Path(db).parent / "glyph_selfcheck" / "decisions.jsonl"
+    out: dict = {}
+    if not p.exists():
+        return out
+    for line in p.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        iid = _norm_iid(r.get("instance_id") or r.get("key"))
+        if iid:
+            out[iid] = {"v": r.get("v"), "char_self": r.get("char_self") or r.get("old_char")}
+    return out
+
+
+def settled_mask(lib: Lib, decided: dict) -> np.ndarray:
+    """已有人裁（ok／near_form）且实例与标签都没变的刻例：True＝这次不再标出。裁决之后实例撤了（库里已无该号）自然不在 `lib`；
+    改过标签（裁决里记了当时的标签、和现在不同）的重新标出；后来又被裁成 relabel／evict 等的（后到覆盖）不在此列。"""
+    m = np.zeros(len(lib), dtype=bool)
+    for i, iid in enumerate(lib.ids):
+        d = decided.get(_norm_iid(iid))
+        if d and d["v"] in SETTLED_VERDICTS and (not d["char_self"] or d["char_self"] == lib.labs[i]):
+            m[i] = True
+    return m
+
+
+def flag_rows(lib: Lib, ft: Feats, score: np.ndarray, per_1000: float, vols=None, skip: np.ndarray | None = None) -> list:
     """分数从高到低取每千例 `per_1000` 例；每行：实例号、标签、建议改成（前 K 近邻票数最多的异字，没有就空）、分与各分量，
     另有 `tier` 与 `relation`：`tier` A＝近邻有 ≥2 票指向别的字（有「像别的字」的证据），B＝0–1 票（只因同字不像或字体模板异议被排上来，
     史記目测几乎都是好刻例，别当错标送审）；`relation` 见 `relation`，`variant` 的多是同形不同码，不是图错。"""
     n = len(lib)
     part = partners()
-    top = np.argsort(-score, kind="stable")[: max(1, int(n * per_1000 / 1000))]
+    order = np.argsort(-score, kind="stable")
+    if skip is not None and skip.any():
+        order = order[~skip[order]]          # 已裁没问题的不占名额，名额顺延给后面的
+    top = order[: max(1, int(n * per_1000 / 1000))]
     rows = []
     for rk, i in enumerate(top):
         sug = ft.suggest[i] if ft.suggest[i] != lib.labs[i] else ""
@@ -515,6 +560,8 @@ def main(argv=None):
     ap.add_argument("--font", default="1")
     ap.add_argument("--per-1000", type=float, default=20.0)
     ap.add_argument("--cache", default=None)
+    ap.add_argument("--decisions", default=None, help="已裁记录 decisions.jsonl（缺省 <库目录>/glyph_selfcheck/decisions.jsonl）")
+    ap.add_argument("--no-skip-decided", action="store_true", help="不跳过已裁 ok／near_form 的刻例")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -540,13 +587,14 @@ def main(argv=None):
     except ValueError as e:
         (out / "run.json").write_text(json.dumps({"db": str(a.db), "error": str(e)}, ensure_ascii=False), encoding="utf-8")
         raise SystemExit(str(e))
-    rows = flag_rows(lib, ft, score, a.per_1000)
+    skip = None if a.no_skip_decided else settled_mask(lib, read_decided(a.db, a.decisions))
+    rows = flag_rows(lib, ft, score, a.per_1000, skip=skip)
     with open(out / "flagged.tsv", "w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, list(rows[0]), delimiter="\t")
         w.writeheader()
         w.writerows(rows)
     (out / "run.json").write_text(json.dumps({"db": str(a.db), "n": len(lib), "refs": [len(r) for r in refs], "det": a.det,
-                                              "font": font is not None, "per_1000": a.per_1000, "flagged": len(rows), "sanity": diag,
+                                              "font": font is not None, "per_1000": a.per_1000, "flagged": len(rows), "skipped_decided": int(skip.sum()) if skip is not None else 0, "sanity": diag,
                                               "tiers": {f"{t}/{r or '-'}": c for (t, r), c in sorted(collections.Counter((x["tier"], x["relation"]) for x in rows).items())}},
                                              ensure_ascii=False), encoding="utf-8")
     print(f"库 {len(lib)} 例，参照 {[len(r) for r in refs]}，算法 {a.det}，出 {len(rows)} 例 → {out/'flagged.tsv'}")

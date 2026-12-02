@@ -287,6 +287,7 @@ _DUMP_DROP: tuple = (
     (lambda p: p.solo_5b_scope == "any", ("solo_5b_scope",)),
     (lambda p: not p.replace_form_edge_exclude, ("replace_form_edge_exclude",)),
     (lambda p: not p.ref_simplified_lib, ("ref_simplified_lib",)),
+    (lambda p: not p.ref_error_table, ("ref_error_table",)),
     (lambda p: not p.lane_coord_blind_guard,
      ("lane_coord_blind_guard", "lane_coord_blind_min_n", "lane_coord_blind_lib_cov", "lane_coord_blind_gap")),
     (lambda p: not p.rare_ref, ("rare_ref_coord", "rare_ref_coord_min_cov")),
@@ -1197,6 +1198,20 @@ class SeedAdmitParams(BaseModel):
     （数→數、蛰→蟄、禄→祿）。就是 v1 `seeding.ref_admit_char` 的规则；v2 选字不经它，所以清单（#2475）对 v2 一直没用，这个开关把它接上。
     `replace_form: lib` 只管 `match_replace` 且不看清单，两者互不替代；开关与它并开时本规则后跑，只改整理本字在清单里的格。
     形式上只作用于整理本参校字（`align_char`）；库首位就是简体本身（底本真刻简俗写）、库首位是别的字时不动。"""
+    ref_error_table: dict[str, str] = Field(default_factory=dict)
+    """书级词条字表（CV4 2026-12-02；缺省空＝不生效、空时不进参数 dump、逐字节不变）：整理本系统性错字 → 真字，如全唐文 `{矒: 髠}`
+    （整理本把 髠 U+9AE0 写成 矒；注意不是整理本原有的 髡 U+9AE1）。**只拦表里的字**：本格已放行、非人裁、放行字是表里的错字、
+    且这字来自整理本（现役／坐标对位的整理本字就是它）时——库首位已是表里的真字 → 改放真字（`evidence.ref_error_table.via=lib`）；
+    库 same 且首位就是错字 → 图证认它，不动；其余退回待审（doubt `ref_error_table`，`evidence.ref_error_table.via=none`）。
+    作用在 char_decide（seed_admit）后处理最后一遍，排在人裁绑丢闸之前；3a／3b 及以上不变，char_decide 起过期，只含开表的册。
+    表由用户人裁批次定，一字一条；键与值都须是单字。"""
+    @field_validator("ref_error_table")
+    @classmethod
+    def _ref_error_table_one_char(cls, v):
+        bad = [k for k, t in v.items() if len(k) != 1 or len(t) != 1 or k == t]
+        if bad:
+            raise ValueError(f"ref_error_table 键值须是互不相同的单字：{bad}")
+        return v
     ref_lib_coord_dissent: bool = True
     """`ref_lib` 放行前看坐标对位：坐标对位给了实字、与现役对位字语义不同时，不放行，记 doubt
     `ref_lib_coord_dissent`（硬疑问，补放通道不再按现役字放回）、落人审（全唐文 r11 11-05：去借库后本书库缺

@@ -5,11 +5,25 @@
 
 ## [未发版]
 
+- **seed_admit 加书级参数 `ref_error_table`（词条级字表）**（PATCH，缺省空＝不生效、空时不进参数 dump；CV4，全唐文 矒→髠）：整理本系统性错字按字登记 `{错字: 真字}`，**只拦表里的字**。条件：本格已放行、非人裁，放行字是表里的错字，且这字来自整理本（现役／坐标对位的整理本字就是它）。处理：库首位已是表里真字 → 改放真字（`evidence.ref_error_table.via=lib`，保持放行）；库 same 且首位就是错字本身 → 图证认它，不动；其余退回待审（doubt `ref_error_table`、`evidence.ref_error_table.via=none`，记 `demoted_from`）。后处理最后一遍，在人裁绑丢闸之前；L2＝3a／3b 不动，char_decide 起过期，只含开表的册（缺省空表的册指纹不变，已登 code_equiv 三条，待 GM2 核 0 步变）。第一条 `矒→髠`（髠 U+9AE0，不是整理本原有的 髡 U+9AE1）。目的：替代精度仅约 12% 的 witness3 放行护栏（#2503，不缺省开）。待补：CV3 按「册、整理本字、真字、格号例」补候选。
+- PATCH（12-02，GM2，用户 11:21Z 点卡定）：`events.LEVEL_BATCH_OVERRIDES` 加 `SJ-cmp-1201-`、`SJ-歸一-1127`、`SJ-tail-1201-` 改判 ai，与 manager、中心库同表。指纹变更：decide_gate 起过期（code_deps 含 feedback.events）。
+
+- PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
+
+## [0.10.19] - 2026-12-02
+
+> 发版说明（CV0）：PATCH，赶修史記两格。带 #2497（CV4）、#2498／#2499（只改文档）。
+> - **指纹变更：char_decide 起过期**（char_decide、cell_state、group_decision、decide_gate）。产物只在 human_by_u 开着、且无字人裁（figure／not_a_char）格号变了的格上变；史記 22:83:7:9a（u17072）、38:51:3:21a（u11161）两页重算核对。出过 v0.1 的册不重跑。
+> - 更正 v0.10.18：要关通用相似度模型的书（殿本），`sim_model: false` 须与改钉 ≥0.10.18 同一次推库写，旧版 cv 不认 false。
+> - 底库仍 b37。
+
+- PATCH（**修 bug、进指纹**：`seed_admit`（char_decide）与 `feedback.lookup` 改，char_decide 起 cell_state、group_decision、decide_gate 过期；产物只在 human_by_u 开、无字人裁格号变了的格上变；CV4 12-02，史記 22:83:7:9a、38:51:3:21a）：**无字人裁（`v=figure`／`not_a_char`）也按 u 绑**。此前 `human_chars` 处理 figure 只按 `target.key` 弹旧字，不走绑定：用户点「认不出」的 figure 只带 u，格号一变就挂不上，更早的 SJ-wiki-1130 字照旧绑丢、格挂 `human_unbound`（pending ref_lacuna）。现与 skip 同口径（`events.is_user_ruling`）：按 u 找现格，之前的钉（人裁或 AI 钉）作废、之后的 AI 钉压不过；同格更早的绑丢人裁不再记丢；新出参 `human_chars(nochar=…)`。`seed_admit` 对格号变了的无字人裁格按人判图形／非字出（`doubts=["excluded"]`、`evidence.excluded="human:figure|not_a_char"`、`evidence.human_nochar`），与排除名单命中时一致；原编号即现格号的照旧由排除名单处理，结果不变。
+
 ## [0.10.18] - 2026-12-02
 
 > 发版说明（CV0）：PATCH。带 #2482 #2487 #2491 #2492 #2493。
 > - **指纹变更：glyph_match 起过期**（glyph_match、char_decide、cell_state、group_decision 四步指纹变；#2492 改了 glyph_match 代码，所有书都从 3a 起判过期，出过 v0.1 的册不重跑）。
-> - **#2492 识字通用相似度模型缺省开**（glyph_sim_base_v1＋fuse mean）：没写 `sim_model` 的书（北行、幼學）改走通用模型，**执行机要装 torch**（服务器跑这些书先确认）。关法写 `params: {glyph_match: {sim_model: false}}`，写 null 关不掉。殿本书层已写 false（ZM，base_rev 2024059），可照常升钉。北行 1 册 54 页 same 5373→6177，另有 645 格 same→unsure 进待审（不改字），待审量会增加。
+> - **#2492 识字通用相似度模型缺省开**（glyph_sim_base_v1＋fuse mean）：没写 `sim_model` 的书（北行、幼學）改走通用模型，**执行机要装 torch**（服务器跑这些书先确认）。关法写 `params: {glyph_match: {sim_model: false}}`，写 null 关不掉。**更正（12-02 10:46Z）**：殿本书层的 false 已撤回——0.10.17 及更早的 cv 不认 `sim_model: false`（只收 dict／str，报 ValidationError），书层要**和改钉 ≥0.10.18 同一次推库**一起写，不能先写。殿本改钉时不写就会对殿本生效新缺省。北行 1 册 54 页 same 5373→6177，另有 645 格 same→unsure 进待审（不改字），待审量会增加。
 > - **#2493 铁证护栏 iron_cp_tie 缺省开**：同码位组平局不放行、落审（史記 03:177:5:4b 隠／𨼆）。只收紧。
 > - #2482 seed_admit 书级参数 ref_simplified_lib（缺省关，MJ 书层开）。
 > - #2491 decide-bench 异体改严格码位，score_rev decide 4／groups 4／gate 5，各书 decide 基线由 GM2 重标；#2487 decide 三项护栏对脉经缺省取 decide-bench/maijing。只动 eval。
@@ -982,6 +996,8 @@ W1 补发（殿本）：v0.9.2 ＋ #1891 列端剥层第二版（下端第三道
 - 发版说明（A31 11-15，dev 线）：dev 头 `0cb4065`＝v0.7.40 + #1565（`sb-否決-卜-史記` 补 4 条），PATCH。只改 `config/groups/sb/rules.yaml`，代码指纹与 v0.7.40 同。**钉 corpus 的册（殿本、全唐文）改钉前别升含 #1558 的版本（v0.7.40 起）**：先改钉底库 **b27**（Ops 出，rev 1011430；＝b24／b25 只改 sb/rules.yaml，含 #1558＋#1565；**不是 b26**，b26 是史記 patch 线的底库），`guji corpus pin --same-output-as <旧总号> --note '<证据>'`（配 manager ≥0.4.50），五步不过期；还钉 b24/b25 的册在本版上报 CorpusDrift。证据：A22/A24 回测 #1558 殿本五份整理本 0 变化、全唐文 kanripo 23530 处 0 变化；#1565 殿本、全唐文 0 变化。史記两次共 23 处卜判十→弃权。史記走 patch 线 v0.7.41。
 ## [未发版]
 
+- PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
+
 - PATCH：`guji status` 过期原因分出「语料钉变了」（SJ v0.1 预检 11-16，A31）：读语料的步（glyph_match、rare_candidates、align_ref、context_decide、seed_admit 等 `CORPUS_STEPS`）只因册的 `corpus:` 改钉而过期时，原来报「代码或版本变了」，现在报「语料钉变了：corpus 6→8（代码未变）」；代码也变了报「代码或版本变了；语料钉也变了：…」。新条目在 manifest 记 `corpus_pin`／`corpus`（不进指纹）；老条目没记就拿 `self_hash` 逐个旧总号试。只改原因文案，过期判定、`code_ok` 不变（语料变化不算「只是代码变了」）；不改任何 Step 指纹。
 
 ## [0.7.40] - 2026-11-15
@@ -1049,6 +1065,8 @@ W1 补发（殿本）：v0.9.2 ＋ #1891 列端剥层第二版（下端第三道
 - scripts/seg_fork_drift.py 加 `--ws <书仓>`：比书仓 code/ 覆盖模块与 cv 缺省实现（分叉点取书仓文件首次提交时刻），整份同缺省时提示可去掉覆盖。` 下加一行；切 rc 时改成 `## [X.Y.Z] - 测试中`，发版时改成日期（见版本号规矩第三节）。
 
 ## [未发版]
+
+- PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
 
 - PATCH：Step3 行切分书级钩子 `row_hooks` 加 `jiazhu_pair_ok(patch, ink_threshold, forced)`（判一格是不是真并排两字；人指认小注格与段内格各查一次，判否就不拆），`jiazhu_heads` 多传 `ruler`（全唐文 k8 撤掉 row_boundaries／jiazhu_split 整文件 fork 用）。缺省 None 不调，殿本、史記产物和指纹不变；row_segment、row_boundaries、row_hooks 登 code_equiv，全唐文另登两项 SPLITS，各册 row_segment 指纹不变。
 - PATCH：删没书开、关时不进参数 dump 的切分开关（A22 开关收敛 L0 批，A20 11-14 定）：`border_detect.merge_narrow_pair`、`border_detect_gate.pagetype_model`（含 path、fingerprint）、`column_gate.period_edge_fallback`、`row_segment.colgold_prior`／`colgold_fingerprint`、`row_segment.yolo_merge`（含 `yolo_*` 六个）及只在开着时走的代码。四个模块登 code_equiv（殿本 vol01 13 页逐字节同），各书产物不过期。册配置里还写着这些键的会被静默忽略（没有书写）。`pagetype_model` 包、`impl/keben/column_pair_merge`、`yolo_tool_infer` 模块留着（闸认旗、研究脚本还用，且在 code_deps 里）。关时也进 dump 的另一批（page_survey_block、hint_ignore_dash、narrow_reject、dash_blank 等）随统一重跑轮删。
