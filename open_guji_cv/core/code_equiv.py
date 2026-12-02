@@ -4319,6 +4319,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new='745a8c94717bdb2278ecb5d0d01e350d2593d175b36f75e13e79c42eacea1fef',
           old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
           evidence=_GRID_END_1201),
+    # 备选表行带 border_bottom 锚点时随列图增高平移（row_segment._alt_row_follow，CV2 12-02，cv #2474）：不带锚点的表行返回原行对象、旧规矩不变。
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='4fb91f7050485a03a2e9b627605ca08cf3e4e28837e87a209c3397771f65ac2c',
+          old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
+          evidence='row_segment 备选表行可选键 border_bottom（缺省不带，行为不变；无新开关、无新参数）：脉经第 2 册 13 页（--pages 5,6,9,13,21,23,24,25,30,40,51,60,74；'
+                   '包 cv0.10.14-c2-g-577c2a-k2-full，册配置 alt_cuts＝v4.3 备选表）row_segment 与 origin/dev 产物逐字节相同；'
+                   '另在 22 页上把 v4.2 表补锚点后跑新列图，与 MJ 平移的 v4.3 比：237 份备选 y 差 ≤2px、主切法 0 变；'
+                   'scripts/code_equiv.py check，2026-12-02（CV2）'),
     Equiv(module='open_guji_cv.gates.cut_gate',
           new='a48c87a6f32f89de018bbe823b780a4e72b83960f8677c5f0401d11c9c9960cb',
           old='167dfef2f5065701e8986287c20f5458ac92639e9e3580b7097a70528d3da0b6',
