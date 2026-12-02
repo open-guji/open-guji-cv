@@ -3330,6 +3330,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new='fbd806c840ab77027570673b8e37079295bf2d4d0c5f20785a50dc7ce5b11b09',
           old='b1e7805b46f128914c19dd8b4b1bcf4b7f43e9f072daa9d45b606d98228e5c50',
           evidence='row_segment 在 2 3 页（--pages 22,70,8）上与 origin/dev a12664f 产物逐字节相同；脉经第 2 册：row_segment 加书级开关 blank_column_grid（空栏列出空格网），缺省关＝同旧（2026-11-30，CV2）'),
+    # CV2 12-02：殿本清界行丢笔，column_band 再加三个书级参数（缺省同旧）
+    Equiv(module='open_guji_cv.steps.column_band',
+          new='a7129ed366102c089c2dae8286f00b4dd9f65b8ca64d41538b681aa910d5719f',
+          old='dd6c40980a9be9078ee3592d323b12f878d7e1a3d367259950ff8fbd3b886043',
+          evidence='column_band 在 85 3 页（--pages 22,70,48）上与 ad7972c 产物逐字节相同；殿本 85 册；column_band 加 stroke_guard_narrow／first_valley／stroke_guard_rows 书级参数，缺省同旧（2026-12-02，CV2）'),
+    Equiv(module='open_guji_cv.seg.profile',
+          new='b61264d7a304b7151a9b2d078d617af97902e034da350f53d70f3726ce42fa8d',
+          old='cf88eafeacd8a4c224239bc9e7b0e2ec5332319e5022fff13809245cd3ea2f50',
+          evidence='column_band 在 85 3 页（--pages 22,70,48）上与 ad7972c 产物逐字节相同；殿本 85 册；column_band 加 stroke_guard_narrow／first_valley／stroke_guard_rows 书级参数，缺省同旧（2026-12-02，CV2）'),
+    Equiv(module='open_guji_cv.impl.keben.column',
+          new='72b2d65a952cb07d91767da9ed2fdf99a8b39e911075fe3edb6f26cd2ed964ba',
+          old='44575183941b9f59f2bde80a4ed4f57056962bf3661ba454ddc915988ba0e562',
+          evidence='column_band 在 85 3 页（--pages 22,70,48）上与 ad7972c 产物逐字节相同；殿本 85 册；column_band 加 stroke_guard_narrow／first_valley／stroke_guard_rows 书级参数，缺省同旧（2026-12-02，CV2）'),
     # 结构拆分 A4（CV3 11-28）：glyph_stages._code_sha 改查等价登记（合算键 composite:…，见 glyph_stages.composite_key），
     # 改的就是 glyph_stages 自己，开 stages 的书 stages_sha 代码段随之变；只改指纹算法、空表时取值公式不变，
     # 不碰任何判定路径，产物逐字节不变按构造成立。登记行由 scripts/code_equiv.py composite --base origin/dev（1afa3a39）出
