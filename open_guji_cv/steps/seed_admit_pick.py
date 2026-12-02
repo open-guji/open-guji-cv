@@ -297,9 +297,29 @@ def _store_ex_raw(db_path: str, cid: str):
     return img[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 
 
+#: `iron_cp_tie`：铁证首选与次优异字同在一个码位组、cov 差不到这个值就算平局（隠 0.9910／𨼆 0.9880，差 0.003）
+IRON_CP_TIE_GAP = 0.01
+
+
+@lru_cache(maxsize=4096)
+def _cp_group_peer(a: str, b: str) -> bool:
+    """a、b 同在一个码位组（`registry.CODEPOINT_GROUPS`，同刻形两码位，如 隱隠𨼆）。"""
+    from ..groups.registry import CODEPOINT_GROUPS
+    return any(a in s.members and b in s.members for s in CODEPOINT_GROUPS.values())
+
+
+def _iron_cp_ties(winner: str, cands, canon=None) -> list[str]:
+    """铁证首选 `winner` 的同码位组平局字（cov 差 < `IRON_CP_TIE_GAP`、同在一个码位组、册码位表没把两字归成一个）。"""
+    top = max((v for c, v in cands if c == winner), default=0.0)
+    return [c for c, v in cands
+            if c != winner and top - v < IRON_CP_TIE_GAP and _cp_group_peer(winner, c)
+            and (canon is None or canon(c) != canon(winner))]
+
+
 def _iron_decide(book, page: int, col: int, r, iron_ctx, scale: float,
                  norm_stroke: int | None, missing: list | None = None,
-                 store_db: str | None = None) -> str | None:
+                 store_db: str | None = None, ties: list | None = None,
+                 canon=None) -> str | None:
     """这一格铁证放行的字，放不了返回 None。`r` 是 `glyph_match` 产物里的逐格记录
     （`.id/.slot/.sub/.candidates/.verdict/.char/.cov`），候选集重算方式与
     `iron_shadow.py` 的批处理壳完全一致——两边现在都读同一个 `iron_with_disc`。
@@ -353,6 +373,12 @@ def _iron_decide(book, page: int, col: int, r, iron_ctx, scale: float,
 
     winner, _top, _second, _why, _disc = iron_with_disc(
         cands, human_chars_set, partners_map, img, ex_raws, scale)
+    if winner is not None and ties is not None:
+        # `iron_cp_tie`（2026-12-02 CV4，史記 03:177:5:4b 隠／𨼆）：同刻形两码位的字 cov 本来就分不出，
+        # 谁先跨 0.99 只是阈值噪声——不放行，选码交码位表／组判／人审。册已把两码位归一的不拦。
+        ties.extend(_iron_cp_ties(winner, cands, canon))
+        if ties:
+            return None
     return winner
 
 

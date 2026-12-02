@@ -201,6 +201,7 @@ _DUMP_DROP_HASH: tuple = (
     (lambda p: not p.match_ref_diff_guard, ("match_ref_diff_guard",)),
     (lambda p: not p.human_by_u, ("human_by_u",)),            # 缺省开（2026-12-02 CV0 定）：写 false 的册指纹仍按旧口径（关着不进 dump）
     (lambda p: not p.human_u_prefer, ("human_u_prefer",)),
+    (lambda p: p.iron_cp_tie, ("iron_cp_tie",)),              # 缺省开（2026-12-02 CV4）：没写或写 true 的册指纹不变
 )
 
 _DUMP_DROP: tuple = (
@@ -991,6 +992,12 @@ class SeedAdmitParams(BaseModel):
     （`verdict=unsure`、`char`／`via` 空），走 context／match_ref／coord_fallback 等原通道，与没开 agree 时逐字节相同。
     关（false）＝agree same 当普通库 same 用（上线前必须过 decide-bench 放错 0，见 `agree_admit`）。
     缺省没有 agree 格，行为不变；缺省值 true 不进参数指纹（`_DUMP_DROP_HASH`），写 false 才进。"""
+    iron_cp_tie: bool = True
+    """铁证放行遇「同码位组平局」不放行（2026-12-02，CV4；缺省开，写 false 关）。铁证首选与次优异字同在一个码位组
+    （`registry.CODEPOINT_GROUPS`，同刻形两码位，如 隱隠𨼆）、cov 差 < `IRON_CP_TIE_GAP`（0.01）、册的 `codepoints` 又没把两字归成一个，
+    就落审（doubt `iron_cp_tie`，`evidence.iron_cp_tie` 记平手的字）：同刻形两码位 cov 分不出，谁先跨 0.99 是阈值噪声
+    （史記 03:177:5:4b 隠 0.9880／𨼆 0.9910 放成 𨼆，金标 隠；SJ decide-bench 唯一 wrong_admit）。只会收紧：放行→待审，不改任何已放行字；
+    缺省值 true 不进参数指纹（`_DUMP_DROP_HASH`），写 false 才进。"""
     agree_admit: bool = False
     """3a 一致度升档 same 的库字放行通道（2026-12-01，CV4；书级，缺省关、关时不进 dump；配 `agree_as_unsure` 开着）。
     只收**仍待审**、非人裁的格：退档前记录是 agree same、判的字就是库首位且 cov 够、无护栏、无硬疑问（`_hard_blocked`）、

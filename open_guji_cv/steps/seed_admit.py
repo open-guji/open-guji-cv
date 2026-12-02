@@ -701,6 +701,7 @@ class SeedAdmitStep(Step):
         iron_ctx = (_iron_context(p.db_path, iron_ns) if ctx.book.iron_gate else None)
         # 读不到字块：`patch_missing=error` 抛错停页；`skip` 记到 {格 id: [跳过的路]}，落进 evidence。
         patch_missing: dict[str, list[str]] = {}
+        iron_cp_tie: dict[str, str] = {}         # {格 id: 铁证平局的同码位组字}（iron_cp_tie）
         iron_ex_missing: dict[str, int] = {}     # {格 id: 铁证判别时缺的刻例原图数}（iron_ex_missing_guard）
 
         def soft_patch(rid: str, lane: str, fn, *a):
@@ -1161,10 +1162,16 @@ class SeedAdmitStep(Step):
                 # 但字形错的位」（王/玉 那类）这次先不做，只扩覆盖率，不动存量判决。
                 if not ok and iron_ctx is not None and "solo_self_exemplar" not in doubts and not unknown_guard(r.guard) and r.id not in os_claims:
                     ex_miss: list[str] = []
+                    cp_ties: list[str] = []
                     iron_char = soft_patch(r.id, "iron", _iron_decide, ctx, page, cc.col, r,
                                            iron_ctx, iron_scale, iron_ns,
                                            ex_miss,
-                                           p.db_path)
+                                           p.db_path,
+                                           cp_ties if p.iron_cp_tie else None,
+                                           ctx.book.canonical_char)
+                    if cp_ties:
+                        doubts.append("iron_cp_tie")
+                        iron_cp_tie[r.id] = "".join(cp_ties)
                     if iron_char is not None and ex_miss:
                         # 对照刻例原图缺（缓存里没有）：结果随缓存内容变，不放，转待审（overview#554）
                         doubts.append("iron_ex_missing")
@@ -1216,7 +1223,9 @@ class SeedAdmitStep(Step):
                               **({"patch_missing": patch_missing[r.id]}
                                  if r.id in patch_missing else {}),
                               **({"iron_ex_missing": iron_ex_missing[r.id]}
-                                 if r.id in iron_ex_missing else {})}))
+                                 if r.id in iron_ex_missing else {}),
+                              **({"iron_cp_tie": iron_cp_tie[r.id]}
+                                 if r.id in iron_cp_tie else {})}))
             out.append(ColumnAdmit(col=cc.col, ok=True, chars=recs))
         # —— 后处理遍的次序（W5，GUJI-49；改次序＝改产物，别动）——
         #   0 group_flow（字组统一流程，升／降，缺省关）→ 1 rare_ref（升）→ 3 shadow_veto（降）→
