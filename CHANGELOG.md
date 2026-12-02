@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（只动 `page_map_expect` 开着的路径，缺省关逐字节不变；CV2 Q9）：`row_segment_coltext.choose` 在 `page_map_expect` 开着时，段头或尾连续 ≥2 格无墨而参照说墨该多，就不出这一行、让该列走几何切（硬出行会把上面的字劈开凑数）。全唐文 cut-bench 64 页 `page_map_expect`＋`body_slots_tol 1.0` 开：好转 053:28:5、053:128:3、058:115:1，变坏 0，`lost_cols` 3→0。
 ## [0.10.25] - 2026-12-02
 
 > 发版说明（CV0）：PATCH。带 #2526 #2527 #2529。**指纹不变**，升钉不判过期，不改产物。
