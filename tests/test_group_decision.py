@@ -291,7 +291,7 @@ _ORDER_BEFORE_P3C = [
     "_review_lanes_pass", "_blank_ink_pass", "_header_formula_pass", "_pua_rule_pass", "_follow_ref_pass", "_edge_pair_pass",
     "_ref_lib_coord_pass", "_ref_topk_pass", "_rare_ref_pass", "_rare_ref_sparse_pass", "_solo_5b_pass", "_ref_lib_5b_veto_pass",
     "_pua_code_pass", "_pua_code_admit_pass", "_vis_ruling_pass", "_wenyi_cache_pass", "_hou_shape_pass", "_symbol_review_pass", "_symbol_ref_blank_pass", "_symbol_shape_pass",
-    "_near_knn_pass", "_consensus_lib_pass", "_agree_admit_pass", "_stroke_veto_pass", "_pair_form_pass", "_human_unbound_pass", "_evict_review_pass", "_human_skip_pass",
+    "_near_knn_pass", "_consensus_lib_pass", "_agree_admit_pass", "_stroke_veto_pass", "_pair_form_pass", "_ref_error_pass", "_human_unbound_pass", "_evict_review_pass", "_human_skip_pass",
     "_jiazhu_uneven_pass", "_seg_box_pass", "_foreign_hold_pass", "_ink_mark_pass"]
 
 

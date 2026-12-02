@@ -63,11 +63,12 @@ def test_batch_override_is_not_human():
 
 
 def test_anon_by_not_human_unless_allowlisted(monkeypatch):
-    """SJ-cmp-1201：actor=user、level=human、by=anon:SJ-cmp-1201（SJ 自判、批量落定写的）——不认；加进白名单才认。"""
-    e = _ev("2:1:1:1", {"v": "confirm", "shape": "甲", "level": "human", "by": "anon:SJ-cmp-1201",
-                        "channel": "web_vote"}, batch="SJ-cmp-1201-01")
+    """actor=user、level=human、by=anon:…（如 SJ 自判批量落定写的）——不认；加进白名单才认。
+    （原用 SJ-cmp-1201，#2478 已把该批记进批次覆盖表改记 AI，白名单也救不回；此处换一个不在覆盖表的批名。）"""
+    e = _ev("2:1:1:1", {"v": "confirm", "shape": "甲", "level": "human", "by": "anon:SJ-anontest-1202",
+                        "channel": "web_vote"}, batch="SJ-anontest-1202-01")
     assert not is_user_ruling(e)
-    monkeypatch.setattr(E, "U_BIND_ANON_ALLOW", ("anon:SJ-cmp-1201",))
+    monkeypatch.setattr(E, "U_BIND_ANON_ALLOW", ("anon:SJ-anontest-1202",))
     assert is_user_ruling(e)
 
 
