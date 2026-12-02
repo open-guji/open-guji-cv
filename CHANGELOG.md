@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（**修 bug、进指纹**：`seed_admit`（char_decide）与 `feedback.lookup` 改，char_decide 起 cell_state、group_decision、decide_gate 过期；产物只在 human_by_u 开、无字人裁格号变了的格上变；CV4 12-02，史記 22:83:7:9a、38:51:3:21a）：**无字人裁（`v=figure`／`not_a_char`）也按 u 绑**。此前 `human_chars` 处理 figure 只按 `target.key` 弹旧字，不走绑定：用户点「认不出」的 figure 只带 u，格号一变就挂不上，更早的 SJ-wiki-1130 字照旧绑丢、格挂 `human_unbound`（pending ref_lacuna）。现与 skip 同口径（`events.is_user_ruling`）：按 u 找现格，之前的钉（人裁或 AI 钉）作废、之后的 AI 钉压不过；同格更早的绑丢人裁不再记丢；新出参 `human_chars(nochar=…)`。`seed_admit` 对格号变了的无字人裁格按人判图形／非字出（`doubts=["excluded"]`、`evidence.excluded="human:figure|not_a_char"`、`evidence.human_nochar`），与排除名单命中时一致；原编号即现格号的照旧由排除名单处理，结果不变。
+
 ## [0.10.18] - 2026-12-02
 
 > 发版说明（CV0）：PATCH。带 #2482 #2487 #2491 #2492 #2493。
