@@ -135,6 +135,7 @@ def crop_cell_by_key(key: str, page_img: np.ndarray, *, store=None, ctx: int = 0
 
     `page_img` 由调用方给，必须是**这一页的原图坐标系**的图（raw 原图，或与原图同尺寸的页图）；宽度 W 取它自己。
     `ctx`：同列上下各取几格作上下文（>0 时 `mark` 缺省建议开，否则看不出哪格是本格）。"""
+    from .. import steps  # noqa: F401  注册产物种类（单独用本函数时 store.read 才认得 cells）
     from ..core.spec import page_key
     from .anchor import parse_cell_key
     from ..products.store import ProductStore
