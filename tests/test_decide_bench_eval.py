@@ -303,3 +303,20 @@ def test_score_covered_cells_go_to_own_tier(tmp_path):
     assert [x["covered"] for x in rows] == ["model", None, None]
     r2 = _score(ip, root, "--cover", f"zz={snap}")                      # 快照不是这个工作区的：unknown，放错字照算
     assert "wrong_admit = 1" in r2.stdout
+
+
+def test_maijing_default_set_routing(tmp_path):
+    """脉经不在 small 里：decide／decide-gate／decide-groups 不带 --arg set 时落到 decide-bench/maijing（CV0 12-02）；别的书照旧 small。"""
+    from open_guji_cv.eval import bench as B
+    from open_guji_cv.eval.benches import decide as D, decide_gate as DG, decide_groups as DR  # noqa: F401
+    mj = tmp_path / "decide-bench" / "maijing"
+    mj.mkdir(parents=True)
+    (mj / "bench.yaml").write_text("books:\n  - {ws: 99k3i35yww, vol: '1'}\n", encoding="utf-8")
+    ctx = B.BenchCtx(book="99k3i35yww", vols=[], work=tmp_path, res={"dataset": tmp_path}, args={})
+    assert D._shard(ctx) == mj and D._vols(ctx) == ["1"]
+    assert DR._sets(ctx) == ["maijing"]
+    assert D._shard(B.BenchCtx(book="988g3f0wsu", vols=[], work=tmp_path, res={"dataset": tmp_path}, args={})).name == "small"
+    for bid in ("decide", "decide-gate", "decide-groups"):
+        g = B.get(bid).gold
+        assert g["99k3i35yww"] == "decide-bench/maijing" and g["988g3f0wsu"] == "decide-bench/small"
+    assert "1" in D.plan(tmp_path / "decide-bench" / "small", "99k3i35yww", [])
