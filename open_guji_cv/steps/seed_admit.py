@@ -129,6 +129,7 @@ from .seed_admit_lanes import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _pua_rule_pass,
     _rare_ref_pass,
     _rare_ref_sparse_pass,
+    _ref_error_pass,
     _ref_lib_5b_veto_pass,
     _ref_lib_coord_pass,
     _ref_topk_pass,
@@ -1499,6 +1500,11 @@ class SeedAdmitStep(Step):
         if p.pair_form:
             # 放行字按刻形改（升前的字、不降审）：5a.3 在第 5 步给了字的格，放行字是同一对里的另一个字 → 改放刻形字（缺省关）
             _pf_n = _pair_form_pass(p, out, mmap, ctx)
+        if p.ref_error_table:
+            # 书级词条字表（降，CV4 12-02，缺省空＝不生效）：整理本系统性错字不按整理本放行；库首位是真字则改放真字，否则送审
+            d_re = _ref_error_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache))
+            n_auto -= d_re
+            n_review += d_re
         if human_lost:
             # 顺移豁免对位表：现役对位为主，缺格的补坐标对位字（coord_fallback 放行的格没有现役对位；史記 2026-11-03）
             d_hu = _human_unbound_pass(ctx, page, out, human_lost,
