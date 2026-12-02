@@ -617,14 +617,14 @@
    "level": "book",
    "owner": "988g3f0wsu"
   },
-   {
-    "kind": "jiazhu_net",
-    "path": "models/jiazhu_net_v3/model.pt",
-    "size": 610065,
-    "sha256": "e400c6e99845ae4d5dc8108066ceabeb7e38f439e019c6fe7fd6d35f5917809a",
-    "level": "global",
-    "owner": "global"
-   },
+  {
+   "kind": "jiazhu_net",
+   "path": "models/jiazhu_net_v3/model.pt",
+   "size": 610065,
+   "sha256": "e400c6e99845ae4d5dc8108066ceabeb7e38f439e019c6fe7fd6d35f5917809a",
+   "level": "global",
+   "owner": "global"
+  },
   {
    "kind": "cellq",
    "path": "models/cellq_v1/col_keben.json",
@@ -638,6 +638,14 @@
    "path": "models/cellq_v1/model.pt",
    "size": 639595,
    "sha256": "157f465a2fe86083331e7ca4505308e5a2de725d9e916ef22c8f01d749dc801b",
+   "level": "global",
+   "owner": "global"
+  },
+  {
+   "kind": "cellq",
+   "path": "models/cellq_v2/model.pt",
+   "size": 639529,
+   "sha256": "01932e94ae6f36ac6541a43e55b358eeb8673d7046adf9bda4ff871e33ad5816",
    "level": "global",
    "owner": "global"
   },
