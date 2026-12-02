@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（12-02，GM2，用户 11:21Z 点卡定）：`events.LEVEL_BATCH_OVERRIDES` 加 `SJ-cmp-1201-`、`SJ-歸一-1127`、`SJ-tail-1201-` 改判 ai，与 manager、中心库同表。指纹变更：decide_gate 起过期（code_deps 含 feedback.events）。
+
 - PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
 
 ## [0.10.19] - 2026-12-02

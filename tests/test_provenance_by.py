@@ -26,12 +26,15 @@ def test_is_ai_by_false(by):
 
 
 def test_overrides_table_frozen_families():
-    assert LEVEL_BATCH_OVERRIDES == ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "SJ-pua-1129-", "ZM-cmpqc-")
+    assert LEVEL_BATCH_OVERRIDES == ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "SJ-pua-1129-", "ZM-cmpqc-", "SJ-cmp-1201-", "SJ-歸一-1127",
+                                     "SJ-tail-1201-")
 
 
 @pytest.mark.parametrize("batch", ["SJ-settle-1127-03", "SJ-settle-1127-03~u", "SJ-settle-1127-ai2", "SJ-circle-1127-01",
                                    "SJ-lac-1129-02~r", "SJ-pua-1129-AI",
-                                   "ZM-cmpqc-vol01-2026-11-12", "ZM-cmpqc-vol02-2026-11-12~u"])
+                                   "ZM-cmpqc-vol01-2026-11-12", "ZM-cmpqc-vol02-2026-11-12~u",
+                                   "SJ-cmp-1201-01", "SJ-cmp-1201-42~u", "SJ-歸一-1127", "SJ-歸一-1127c~u",
+                                   "SJ-tail-1201-41"])
 def test_override_batches_are_ai(batch):
     assert event_level(_ev(batch, payload={"v": "confirm", "level": "human", "by": "x@y.com", "channel": "console"})) == "ai"
     assert event_level(_ev(batch)) == "ai"
@@ -126,3 +129,4 @@ def test_strict_not_exempt_for_other_suffix(log, monkeypatch):
     monkeypatch.setenv("GUJI_PROVENANCE_STRICT", "1")
     with pytest.raises(ValueError):
         log.append([_bare("X-1~u2")])
+
