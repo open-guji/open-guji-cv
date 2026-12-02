@@ -266,16 +266,20 @@ def payload_level(p) -> str:
 
 
 def ruling_level(e) -> str:
-    """裁定事件的来源级别：`actor="user"` 或 level=human → human；level 是 ai／machine → ai；其余（无 level、unknown）→ unknown。
-    2026-12-01 之前的老裁定没写 level，认不出是人判还是模型判（GM2 回填 level 前的已知缺口），一律 unknown。"""
-    if getattr(e, "actor", None) == "user":
+    """裁定事件的来源级别：人裁（`events.is_user_ruling`：actor=user、level 为 human 或缺失、非 anon（白名单除外）……）→ human；
+    其余明写 level=ai／machine → ai；其余（actor=model 却写 level=human、匿名批、无 level 的模型条）→ unknown。
+    2026-12-02 起与定字钉同一判据（此前 actor=user 一律 human、不看 level／by）。"""
+    from .events import is_user_ruling
+    if is_user_ruling(e):
         return "human"
-    return payload_level(getattr(e, "payload", None))
+    lv = payload_level(getattr(e, "payload", None))
+    return "ai" if lv == "ai" else "unknown"
 
 
 def is_human_ruling(e) -> bool:
-    """裁定事件是不是**确认**人判的：`actor="user"`，或 payload 记了 `level="human"`（`put(human_by=…)` 两样都写）。unknown 不算（见 `skip_in_eval`）。"""
-    return ruling_level(e) == "human"
+    """裁定事件是不是人判的＝`events.is_user_ruling`（全仓统一判据）。unknown 不算（见 `skip_in_eval`）。"""
+    from .events import is_user_ruling
+    return is_user_ruling(e)
 
 
 def skip_in_eval(e) -> bool:

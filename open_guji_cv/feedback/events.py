@@ -163,7 +163,9 @@ def ai_may_override_human(e) -> bool:
     if p.get("override_human"):
         return True
     base = str(getattr(e, "batch", "") or "").split("~", 1)[0]
-    return base.startswith(AI_OVERRIDE_BATCH_PREFIXES) or "-codepoint-unify-" in base
+    # HUMAN_MODEL_BATCHES（人授意的重写／重绑，actor=model）：12-02 起按统一判据不算人裁，但字是人定的、本来就是改正旧裁决，
+    # 照旧允许压过更早的人裁（与改判据前产物一致：史記 r74-v01、殿本 H-mojibake-fix-20260927 等）。
+    return base.startswith(AI_OVERRIDE_BATCH_PREFIXES) or "-codepoint-unify-" in base or base in HUMAN_MODEL_BATCHES
 
 #: 裁定事件的**来源三字段**（2026-11-27，用户定「裁定事件要能区分来源」；规范见 `doc/formats/裁定事件规范.md` §4.1）：
 #: `payload.level`（这个字是谁判的：human／ai／machine）、`payload.by`（具体是谁：人的账号、模型名、脚本名）、
@@ -281,35 +283,47 @@ U_BIND_REQUIRE_LEVEL = False
 
 
 def is_user_ruling(e) -> bool:
-    """**人裁**（按 u 绑格专用的严格口径，CV4 2026-12-02，脉经 2:26:12:18 例）：
+    """**人裁**——全仓唯一的「这条是不是人判的」判据（CV4 2026-12-02 起；口径 CV0 12-02 定，脉经 2:26:12:18 例引出）：
 
-    - `actor == "user"`：actor 缺失／认不出的（unknown）生产不认（评测口径另见下）；actor=model 的不管 `payload.level` 写什么一律不是人裁（史記 `SJ-歸一-1127` 2,131 条 actor=model
-      却写 level=human，属误写）；
-    - `event_level(e) == "human"`：`payload.level` 是 ai／machine 的、批次覆盖表（`LEVEL_BATCH_OVERRIDES`，如 `ZM-cmpqc-`）、
-      看图／文意等模型判断来源一律不是；actor=user 缺 level 的按 `U_BIND_REQUIRE_LEVEL`（缺省认）；
-    - `payload.by` 以 `anon:` 开头的不认，除非在 `U_BIND_ANON_ALLOW` 白名单里。
+    - `actor == "user"`：actor 缺失／认不出的（unknown）生产不认；actor=model 的不管 `payload.level` 写什么一律不是人裁
+      （史記 `SJ-歸一-1127` 2,131 条 actor=model 却写 level=human，属误写）；
+    - `payload.level` 是 human 或缺失（缺失按 `U_BIND_REQUIRE_LEVEL`，缺省认）：ai／machine／别的值一律不是；
+    - 批次覆盖表（`LEVEL_BATCH_OVERRIDES`，如 `ZM-cmpqc-`）、`payload.source` 属模型判断来源（`MODEL_JUDGMENT_SOURCES`）的不是；
+    - `payload.by` 以 `anon:` 开头的不是，除非在 `U_BIND_ANON_ALLOW` 白名单里（批量落定线把 AI 自判记成 by=anon:<批次>）。
 
-    只管**按 u 绑格**和 `human_chars` 的「人跳过」：AI 钉（level=ai）照旧按框／格号走老路径当钉用（`counts_as_pin`），
-    不因本函数改变；它们只是不再借 u 绑到现格（脉经 MJ-ai-1201-look 只带 u 的「鼠」就是这样被绑上、走了 human 通道）。
-    评测口径（decide-bench `vis_ruling_skip_human`，cv #2461）另有规则：level 缺失／unknown 的裁定当人判跳过，与本函数无关。"""
+    不看事件种类：定字钉（confirm）和裁定（`ctx_ruling`，`RulingStore.put(human_by=…)` 写 actor=user、level=human）同一判据。
+    读者：按 u 绑格（`bindings.compute_page`）、`human_chars` 的「人跳过」与「AI 不压人裁」优先级、`counts_as_human`、
+    `rulings.ruling_level`／`is_human_ruling`（评测 `skip_in_eval`、`ruling_cover`）。**会改产物、决定是不是钉的读者仍用 `counts_as_pin`**：
+    AI 钉（level=ai）照旧当钉，只是不算人裁。评测口径另有一条：不是人裁、又没明写 level=ai／machine 的（来源不明）当人判跳过（`rulings.skip_in_eval`）。"""
     if getattr(e, "actor", None) != "user":
         return False
     p = getattr(e, "payload", None) or {}
-    if U_BIND_REQUIRE_LEVEL and p.get("level") != "human":
+    lv = p.get("level")
+    if lv is None:
+        if U_BIND_REQUIRE_LEVEL:
+            return False
+    elif lv != "human":
         return False
-    if event_level(e) != "human":
+    if p.get("source") in MODEL_JUDGMENT_SOURCES and getattr(e, "kind", None) != "ctx_ruling":
+        return False                 # 裁定的 payload.source 恒为 llm（指裁定种类），不按它认来源，只看 actor／level／by
+    base = str(getattr(e, "batch", "") or "").split("~", 1)[0]
+    if base.startswith(LEVEL_BATCH_OVERRIDES):
         return False
     by = str(p.get("by") or "")
     if by.startswith("anon:"):
-        base = str(getattr(e, "batch", "") or "").split("~", 1)[0]
         return any(by.startswith(x) or base.startswith(x) for x in U_BIND_ANON_ALLOW)
     return True
 
 
+#: 同一判据的别名（与 `rulings.is_human_ruling`、manager `feedback.levels` 对齐用）。
+is_human_ruling = is_user_ruling
+
+
 def counts_as_human(e) -> bool:
-    """这条事件是不是**人裁**（严格，`event_level == "human"`）。只给统计、评测这类「人裁有多少、
-    准不准」的读者用；会改产物的读者用 `counts_as_pin`。"""
-    return event_level(e) == "human"
+    """这条事件是不是**人裁钉**：算钉（`counts_as_pin`）且是人裁（`is_user_ruling`，2026-12-02 起统一判据；此前是
+    `event_level == "human"`，会把 actor=model 写 level=human、by=anon:<批次> 的 AI 自判算进来）。只给统计、评测这类
+    「人裁有多少、准不准」的读者用；会改产物的读者用 `counts_as_pin`。"""
+    return counts_as_pin(e) and is_user_ruling(e)
 
 
 class EventTarget(BaseModel):
