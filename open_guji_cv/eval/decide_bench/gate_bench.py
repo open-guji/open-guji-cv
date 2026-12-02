@@ -70,15 +70,7 @@ def load(root: Path, kind: str, page: int, model, key: str | None = None):
 
 FOLD = [set("己已巳"), set("日曰")]
 same = lambda x, y: x == y or any(x in g and y in g for g in FOLD)
-from open_guji_cv.variants import are_variants as _cv_var  # noqa: E402
-EDGES = set()
-_ef = Path(a.cv) / "config/hanzi/core/edges.tsv"
-if _ef.exists():
-    for l in open(_ef, encoding="utf-8"):
-        t = l.split("\t")
-        if len(t) > 2 and t[2] == "variant":
-            EDGES.add((t[0], t[1])); EDGES.add((t[1], t[0]))
-is_var = lambda x, y: bool(x and y) and (_cv_var(x, y) or (x, y) in EDGES)
+from open_guji_cv.eval.decide_bench.variant_judge import strict_var as is_var  # noqa: E402  严格码位：只认生产异体图（score_rev+1）
 
 gold = {}
 for f in a.items:
