@@ -134,19 +134,19 @@ def test_mask_seals_zeroes_slots_under_seal_box():
     assert np.array_equal(out[1], g[1]) and np.array_equal(CT.mask_seals(g, cols, [], 1000), g)
 
 
-def test_page_map_expect_off_by_default_and_not_in_dump():
-    assert RowSegmentParams().page_map_expect is False
+def test_page_map_expect_on_by_default_and_not_in_dump():
+    assert RowSegmentParams().page_map_expect is True            # 12-02 起缺省开；开着不进 dump，写 false 才进
     assert "page_map_expect" not in RowSegmentParams().model_dump()
+    assert RowSegmentParams(page_map_expect=False).model_dump()["page_map_expect"] is False
 
 
 def test_q9_params_written_enter_dump_and_change_params_hash():
     """书层写了值就进 dump、params_hash 变（缺省不进，上一条）。"""
     from open_guji_cv.core.engine import params_hash
     base = params_hash(RowSegmentParams())
-    assert RowSegmentParams(page_map_expect=True).model_dump()["page_map_expect"] is True
     assert RowSegmentParams(body_slots_tol=1.0).model_dump()["body_slots_tol"] == 1.0
     assert "body_slots_tol" not in RowSegmentParams().model_dump()
-    assert params_hash(RowSegmentParams(page_map_expect=True)) != base
+    assert params_hash(RowSegmentParams(page_map_expect=False)) != base
     assert params_hash(RowSegmentParams(body_slots_tol=1.0)) != base
 
 
