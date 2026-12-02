@@ -47,7 +47,10 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"wrong_admit_cells": w, "detect_rate": rate(tot.get("wrong_fail", 0), w), "detect_rate_any": rate(tot.get("wrong_any", 0), w),
          "right_cells": r, "false_alarm_rate": rate(tot.get("right_fail", 0), r), "false_alarm_rate_any": rate(tot.get("right_any", 0), r),
          "pages": tot.get("pages", 0), "pages_fail": tot.get("pages_fail", 0),
-         "fail_page_rate": rate(tot.get("pages_fail", 0), tot.get("pages", 0))}
+         "fail_page_rate": rate(tot.get("pages_fail", 0), tot.get("pages", 0)),
+         # 缺页缺格（CV0 12-02）：金标格在本次 char_decide 里没出现＝缺，不退回读快照里的同名旧产物；trust_check 按 max_missing 判 failed
+         "missing": tot.get("missing", 0), "missing_rate": rate(tot.get("missing", 0), tot.get("base_cells", 0)) or 0.0,
+         "fallback_roots": len(g.get("fallback") or [])}
     # 有人裁没绑上、终字≠人裁字的放行格（gate fail human_conflict，2026-11-29 CV0 定要 0）；hits 缺＝旧报告，记 None
     hits = g.get("hits")
     m["human_conflict_cells"] = None if hits is None else sum(sum((c.get("human_conflict") or {}).values()) for c in hits.values())
@@ -72,11 +75,11 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    score_rev=5,  # 2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：gate_bench 改读本次 char_decide（之前读到快照带进来的旧 seed_admit）并按备选列换格号（CV4 12-02）；5：异体只认生产图（12-02）
+    score_rev=6,  # 6：缺页的金标格记 missing 并入缺样本率，char_decide 缺／空不再退读快照 seed_admit（CV0 12-02，不可与旧值直比）；2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：gate_bench 改读本次 char_decide（之前读到快照带进来的旧 seed_admit）并按备选列换格号（CV4 12-02）；5：异体只认生产图（12-02）
     id="decide-gate", title="decide_gate 检测（放错字检出率、放对误报率）",
     steps=("decide_gate",), owner="CV4", gold=dict(D.GOLD),
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="detect_rate", run=run, score=score,
-    cost="heavy", guards=(Guard("false_alarm_rate", "max", 0.005), Guard("human_conflict_cells", "max", 0)),
+    cost="heavy", guards=(Guard("false_alarm_rate", "max", 0.005), Guard("missing_rate", "max", 0.01), Guard("human_conflict_cells", "max", 0)),
     item_key="id", item_ok="ok", plan=D.plan, primary_none_ok="没有放错字时检出率无定义（如史記 small）",
     args={"set": "small｜large｜maijing（缺省 small，脉经缺省 maijing）"}))
 

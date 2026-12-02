@@ -94,6 +94,8 @@ for b in a.baseline:
         base[cid(r["id"])] = r
 
 per = collections.defaultdict(lambda: collections.Counter())        # 书 → 计数
+fallback: list = []     # 读的是 seed_admit 而非 char_decide 的产物根
+seen: set = set()       # 产物里出现过的金标格键（没出现的＝缺页缺格，记 missing，不许当通过）
 hit = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))   # 书 → 检测项 → 结果类 → 数
 detail, rows = [], []
 for spec in a.run:
@@ -103,7 +105,12 @@ for spec in a.run:
     book = None
     # 收尾 11-28 起叫 char_decide：有就读它。exp 变体目录里的 seed_admit/ 是冻结快照带进来的旧产物（不会被本次重跑覆盖），
     # 读它就是在测快照而不是现行代码（12-02 脉经 decide-gate 查出：旧包 seed_admit 含人裁通道）。旧册只有 seed_admit 的照读。
+    if (root / "char_decide").is_dir() and not any((root / "char_decide").glob("p*.json")):
+        raise SystemExit(f"✗ {root}/char_decide 目录在、却一页产物都没有：收尾整步失败，不检测（不退回读 seed_admit 快照）")
     akind = "char_decide" if any((root / "char_decide").glob("p*.json")) else "seed_admit"
+    if akind == "seed_admit":
+        print(f"⚠ fallback=seed_admit：{root} 没有 char_decide 这一步", file=sys.stderr)
+        fallback.append(str(root))
     pages = sorted(int(re.search(r"p(\d+)", f.name).group(1)) for f in (root / akind).glob("p*.json"))
     gsets = None
     for pg in pages:
@@ -120,6 +127,7 @@ for spec in a.run:
                 k = f"{pre}:{pg}:{_rid(rec.id).split(':', 2)[2]}"
                 if k in base:
                     gold_here[k] = (rec, base[k])
+                    seen.add(k)
         if a.overlay:
             for k, (rec, r) in gold_here.items():
                 rule = r.get("rule") or ""
@@ -178,6 +186,13 @@ for spec in a.run:
                     rows.append({"id": k, "book": bk, "cls": cls, "truth": (g or {}).get("truth"), "algo": rec.char,
                                  "channel": rec.channel, "checks": sorted({f"{x.level}:{x.name}" for x in chs})})
 
+_pres = {(lambda w, _, v: f"{w}/{vnum(v)}" if w else vnum(v))(*spec.split("=", 1)[0].rpartition("/")) for spec in a.run}
+_bk_of = lambda k, r: WS_BOOK.get(k.split("/", 1)[0] if "/" in k.split(":", 1)[0] else "", r.get("book") or "?")   # noqa: E731
+for _k, _r in base.items():
+    if _k.rsplit(":", 3)[0] in _pres and _k not in seen:
+        per[_bk_of(_k, _r)]["missing"] += 1
+for _bk, _c in per.items():
+    _c["base_cells"] = _c["missing"] + sum(1 for _k in seen if _bk_of(_k, base[_k]) == _bk)
 print(f"读法：{'盖回基线（冻结包）' if a.overlay else '直接读产物'}\n")
 print("书\t页\tfail页\t放错字\t检出(fail)\t检出(fail|flag)\t放对\t误报(fail)\t误报(any)\t非人裁放行(未标)\t误报(fail)\t误报(any)")
 for bk, c in per.items():
@@ -196,7 +211,7 @@ for r in miss[:40]:
     print(f"  {r['id']}\t{r['truth']}→{r['algo']}\t{r['channel']}\t{r['checks']}")
 if a.out:
     Path(a.out).write_text(json.dumps({"per_book": {k: dict(v) for k, v in per.items()},
-                                       "hits": {b: {n: dict(c) for n, c in d.items()} for b, d in hit.items()}},
+                                       "fallback": fallback, "hits": {b: {n: dict(c) for n, c in d.items()} for b, d in hit.items()}},
                                       ensure_ascii=False, indent=1))
 if a.tsv:
     Path(a.tsv).write_text("格\t书\t类\t金标\t算法\t通道\t检测\n" + "".join(

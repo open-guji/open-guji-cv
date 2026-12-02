@@ -483,6 +483,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"human_leak": None if (all_rows and "leak" not in all_rows[0]) else sum(1 for r in all_rows if r.get("leak")),     # 金标格上被评产物走人裁来源的格数（评测应 0；CV0 的可信门读它；按人判来源计，不分档）
          "human_leak_cells": [{"id": r["id"], "why": r["leak"]} for r in all_rows if r.get("leak")][:50],
          "by_covered": cover,
+         "fallback_cells": sum(1 for r in all_rows if r.get("fallback")),     # 读的是旧 seed_admit 而非 char_decide 的格数（应 0；>0 不是现行收尾的分）
          "wrong_admit": c["放错字"], "variant_admit": c["放成异体"], "wrong_admit_loose_variant": sum(1 for r in rows if r.get("loose_variant")), "admit_rate": round(adm / n, 4),
          "review_top1_ok": round(c["拦住·首选对"] / rv, 4) if rv else None, "missing": c["缺格"],
          "missing_rate": round(c["缺格"] / n, 4),
@@ -503,7 +504,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    score_rev=4,  # 2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：异体只认生产图，edges.tsv 宽松异体记放错字并单列 wrong_admit_loose_variant（12-02）
+    score_rev=5,  # 5：char_decide 缺／空不再退读快照 seed_admit（目录在页空报错、缺页格记缺格进缺样本率、fallback 单标；CV0 12-02，不可与旧值直比）；2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：异体只认生产图，edges.tsv 宽松异体记放错字并单列 wrong_admit_loose_variant（12-02）
     id="decide", title="第四步定字收尾（放错字必须 0、放行率、人审首选对率）",
     steps=("align_ref", "context_decide", "cell_state", "group_decision", "char_decide"), owner="CV4",
     gold=dict(GOLD), gold_extra=("decide-bench/large",), needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"),
