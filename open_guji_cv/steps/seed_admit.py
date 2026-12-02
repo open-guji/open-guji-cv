@@ -493,7 +493,13 @@ class SeedAdmitStep(Step):
             av = AltView(ctx)
             token = _ALT_SCOPE.set((ctx.book.id, av))
             try:
-                return self._run_page(av if av.alt_cols(page) else ctx, page)
+                # 这一页本步用哪几列备选（align_ref 已定的列；没有就空）钉住，让步内读人裁绑定（feedback.bindings.page_state →
+                # alt_cols_of）按**这个**算 cells_sha，不去读磁盘上一轮 char_decide／align_ref 的 alt_cols（CV3 12-02，脉经 2:37:1:3：
+                # 上一轮留下的备选列让步内 sha 与账不一致，同一事件步内步外绑定不同；见 doc/参考/跨板块接口.md）。
+                # 没有旧产物或旧产物的列与 align_ref 一致时（主流情形）结果不变。
+                cols = av.alt_cols(page)
+                with alt_override(ctx.book.id, page, cols):
+                    return self._run_page(av if cols else ctx, page)
             finally:
                 _ALT_SCOPE.reset(token)
         # align_ref `alt_select="admit"`：准入两遍——主切法一遍、候选列全换成备选一遍，逐列比后定列
