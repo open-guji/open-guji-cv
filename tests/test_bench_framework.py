@@ -310,6 +310,14 @@ def test_trust_check_human_leak(tmp_path):
     assert r.status == "ok"
 
 
+def test_trust_check_fallback(tmp_path):
+    """本步没出产物、读快照旧产物顶替（metrics.fallback_cells>0）→ failed（CV0 12-02）。"""
+    r = B.execute(_spec_m({"acc": 0.99, "fallback_cells": 5}, n=10), _ctx(tmp_path, []))
+    assert r.status == "failed" and "回退旧产物 5 格" in r.reason
+    r = B.execute(_spec_m({"acc": 0.99, "fallback_cells": 0}, n=10), _ctx(tmp_path, []))
+    assert r.status == "ok"
+
+
 def test_score_rev_in_env(tmp_path):
     """计分口径版本写进结果 env（manager 自动升基线时比，GM2 12-01）。"""
     r = B.execute(_spec(), _ctx(tmp_path, [{"id": 1, "ok": True}]))
