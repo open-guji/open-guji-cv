@@ -638,7 +638,70 @@ class Engine:
             return FAILED, entry
         if entry.invalidated:
             return STALE, entry        # 显式失效（人裁落定等），见 ManifestEntry.invalidated
+        if entry.fingerprint == fp and self._unapplied_pins(step, page):
+            return STALE, entry        # 本页有钉子没用上（钉子不进指纹，见 `_unapplied_pins`）
         return (FRESH if entry.fingerprint == fp else STALE), entry
+
+    def _unapplied_pins(self, step: Step, page: int) -> list[int]:
+        """row_segment 本页有 active 钉子（中心库 manual-cells）、产物里该列却没带 `manual_cells` 旗的列号。
+
+        钉子不进指纹（`manual_cells_fingerprint` 是软参数，推钉子只报漂移不判过期：一次推几十列钉子不该让整册过期），
+        于是已经跑过的页再加一列钉子，`guji pipeline --from row_segment` 判「新鲜」跳过，要 `--force` 才生效（MJ 12-02，
+        脉经第 2 册 p50 加 2:50:1 钉子）。这里按页补一道：本页产物没用上的钉子列＝过期，只重跑这一页；
+        页没有钉子、或钉子都已用上的，判定与以前逐位相同。同时认：钉子的格号／框与产物不符（改过钉子；已换算的列只比格号）、钉子已撤而产物仍带旗。"""
+        if step.spec.id != "row_segment":
+            return []
+        memo = getattr(self, "_pcache", None)       # 只活在一次 status()／跑批期间：长驻进程（控制台）下次查状态照样读到新钉子
+        pins = memo.get("__pins__") if memo is not None else None
+        if pins is None:
+            pins = {}
+            try:
+                from ..feedback.lookup import resolved_manual_cells
+                for (pg, col), cells in resolved_manual_cells(self.book.id).items():
+                    pins.setdefault(pg, {})[col] = cells
+            except Exception:  # noqa: BLE001 —— 读不到钉子只是少一道检查，不拦状态
+                pins = {}
+            if memo is not None:
+                memo["__pins__"] = pins
+        if not pins:
+            return []                                # 本册没有（或读不到）钉子：不读产物，判定与以前逐位相同
+        want = pins.get(page) or {}
+        raw = self.store.read_raw(self.book.id, "row_segment", page_key(page)) or {}
+        cols = ((raw.get("cells") or {}).get("columns")) or []
+        # `_apply_manual_cells` 只套交接闸（column_geometry）里有的列，闸里没有的钉子列永远不打旗：别因此永远判过期
+        gate = (self.store.read_raw(self.book.id, "column_geometry", page_key(page)) or {}).get("column_geometry") or {}
+        in_gate = {g.get("col") for g in (gate.get("columns") or []) if g.get("col") is not None}
+        if not in_gate:
+            in_gate = {c.get("col") for c in cols}      # 读不到闸就不筛（保守：照旧按产物列）
+        by_col = {c.get("col"): c for c in cols}
+        bad = set()
+        for col, cells in want.items():
+            if col not in in_gate:
+                continue
+            c = by_col.get(col)
+            if c is None or "manual_cells" not in (c.get("flags") or []) or not Engine._pin_same(cells, c):
+                bad.add(col)                                  # 没用上／钉子改过（格号或框与产物不同）
+        for col, c in by_col.items():
+            if "manual_cells" in (c.get("flags") or []) and col not in want:
+                bad.add(col)                                  # 钉子已撤，产物里还是按钉子切的
+        return sorted(bad)
+
+    #: 钉子框与产物框逐格比对的容差（px）：同 `MANUAL_REMAP_FLAG_PX`——换算位移 ≤ 它的列 cv 不打 remapped 旗。
+    PIN_BOX_TOL = 3.0
+
+    @classmethod
+    def _pin_same(cls, pin: list[dict], col_raw: dict) -> bool:
+        """产物这一列的格与钉子是否对得上：格号（slot＋sub）必须相同；列没打 `manual_cells_remapped` 旗时框也要对上
+        （打了旗＝钉子被换算过，框本来就不逐位相同，只比格号）。"""
+        key = lambda c: (int(c.get("slot", 0)), str(c.get("sub") or ""))      # noqa: E731
+        got = {key(c): c for c in (col_raw.get("cells") or [])}
+        want = {key(c): c for c in pin}
+        if set(got) != set(want):
+            return False
+        if "manual_cells_remapped" in (col_raw.get("flags") or []):
+            return True
+        return all(abs(float(c[a]) - float(got[k][a])) <= cls.PIN_BOX_TOL
+                   for k, c in want.items() for a in ("y0", "y1", "x0", "x1") if a in c and a in got[k])
 
     #: 册改名标记（guji-manager `ops/rename_volume`，11-27 用户定老书 cv 册名「只改、不重跑」）：
     #: `<产物根>/<册>/_renamed.json` 记着改写前后的产物 sha 对照表。
@@ -757,8 +820,11 @@ class Engine:
         if entry.invalidated:
             return f"显式失效：{entry.invalidated}"
         fp, ups, ph = self.fingerprint(step, page)
-        if fp is None or entry.fingerprint == fp:
+        if fp is None:
             return None
+        if entry.fingerprint == fp:
+            miss = self._unapplied_pins(step, page)
+            return f"钉子没用上：第 {'、'.join(map(str, miss))} 列（钉子不进指纹，重跑本页生效）" if miss else None
         now = book_dep_values(step, self.book)
         if now is not None and entry.book is not None and entry.book != now:
             diff = [f"{k} {entry.book.get(k)}→{now.get(k)}" for k in sorted(now)
@@ -1029,7 +1095,8 @@ class Engine:
                 continue
             entry = manifest.get(key)
             if (not force and entry and entry.status == "ok" and entry.fingerprint == fp
-                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)):
+                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)
+                    and not self._unapplied_pins(step, pg)):
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
                 if sp is not None:
                     sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})
@@ -1135,7 +1202,8 @@ class Engine:
                 continue
             entry = manifest.get(key)
             if (not force and entry and entry.status == "ok" and entry.fingerprint == fp
-                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)):
+                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)
+                    and not self._unapplied_pins(step, pg)):
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
                 if sp is not None:
                     sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})
