@@ -655,6 +655,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
     strict = strict_enabled()
     ctx_of = load_backfill_ctx(book) if strict else {}
     u_inv = _u_inverse(umap)
+    from .events import is_user_ruling
     rows = []
     for ev in events:
         _, _, col, slot, sub = parse_cell_key(ev.target.key)
@@ -662,7 +663,10 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
         evid = (ev.target.anchor or {}).get("evidence")
         if anchor is None:
             anchor = backfill.get(ev.id)
-        uc_all = _u_cell(ev, u_inv, cur_idx) if u_inv else None
+        # 只有人裁（`events.is_user_ruling`：actor=user、level 为 human 或缺失、非 anon）才按 u 绑格（CV4 2026-12-02，
+        # 脉经 2:26:12:18：MJ-ai-1201-look 只带 u 的 level=ai「鼠」被 u 绑上、走了 human 通道）。AI 钉等其余事件
+        # 照 human_by_u 关时的老路径（框／补锚／格号），产物与关时相同。
+        uc_all = _u_cell(ev, u_inv, cur_idx) if (u_inv and is_user_ruling(ev)) else None
         if u_prefer and uc_all is not None and anchor is not None and anchor.get("bbox"):
             bkey = f"{book}:{page}:{uc_all[0]}:{uc_all[1]}{uc_all[2]}"
             row = {"event": ev.id, "key": ev.target.key, "ts": ev.ts, "bound": bkey,
@@ -677,7 +681,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                     row["warn"] = "rebound_u_mismatch"
             rows.append(row)
             continue
-        if anchor is None and u_inv:
+        if anchor is None and uc_all is not None:
             uc = uc_all
             if uc is not None:
                 bkey = f"{book}:{page}:{uc[0]}:{uc[1]}{uc[2]}"
@@ -788,7 +792,8 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
         for r in rows:
             if r.get("anchor") == "u" or not r.get("bound"):
                 continue
-            uc = _u_cell(ev_by_id[r["event"]], u_inv, cur_idx) if r["event"] in ev_by_id else None
+            e_ = ev_by_id.get(r["event"])
+            uc = _u_cell(e_, u_inv, cur_idx) if (e_ is not None and is_user_ruling(e_)) else None
             if uc is None:
                 continue
             ukey = f"{book}:{page}:{uc[0]}:{uc[1]}{uc[2]}"
