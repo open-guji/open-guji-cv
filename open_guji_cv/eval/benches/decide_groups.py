@@ -73,19 +73,9 @@ def _cells(roots: list[str]) -> list[dict]:
 
 
 def _is_var():
-    """异体判定同 decide 的 score.py：cv variants 图 ∪ config/hanzi/core/edges.tsv 里 relation=variant 的对（變／𬽠、策／䇿 不在 variants 图里）。"""
-    try:
-        from open_guji_cv.variants import are_variants
-    except Exception:       # noqa: BLE001
-        are_variants = lambda a, b: False       # noqa: E731
-    edges = set()
-    ef = cv_root() / "config/hanzi/core/edges.tsv"
-    if ef.exists():
-        for l in ef.read_text(encoding="utf-8").splitlines():
-            t = l.split("\t")
-            if len(t) > 2 and t[2] == "variant":
-                edges |= {(t[0], t[1]), (t[1], t[0])}
-    return lambda a, b: bool(a and b) and (are_variants(a, b) or (a, b) in edges)
+    """异体判定同 decide 的 score.py：严格码位只认生产异体图（edges.tsv 的宽松异体不算，score_rev 4）。"""
+    from ..decide_bench.variant_judge import strict_var
+    return strict_var
 
 
 def E_l2(roots):
@@ -129,7 +119,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    score_rev=3,  # 2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）
+    score_rev=4,  # 2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：异体只认生产图（12-02）
     id="decide-groups", title="形近字组 benchmark（组内首选对率、弃权率、放错字必须 0；按书按组）",
     steps=("group_decision", "char_decide"), owner="CV4", gold=dict(D.GOLD), gold_extra=("decide-bench/large",),
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="wrong_admit", run=run, score=score,

@@ -33,20 +33,8 @@ a = ap.parse_args()
 
 FOLD = [set("己已巳"), set("日曰")]
 same = lambda x, y: x == y or any(x in g and y in g for g in FOLD)
-try:
-    from open_guji_cv.variants import are_variants as _cv_var
-except Exception:  # noqa: BLE001
-    _cv_var = lambda x, y: False
-EDGES = set()
-ef = Path(a.cv) / "config/hanzi/core/edges.tsv"
-if ef.exists():
-    for l in open(ef, encoding="utf-8"):
-        t = l.split("\t")
-        if len(t) > 2 and t[2] == "variant":
-            EDGES.add((t[0], t[1])); EDGES.add((t[1], t[0]))
-else:
-    print(f"⚠ 找不到 {ef}，异体只认 cv variants 图")
-is_var = lambda x, y: bool(x and y) and (_cv_var(x, y) or (x, y) in EDGES)
+from open_guji_cv.eval.decide_bench.variant_judge import make_loose_only, strict_var as is_var  # 严格码位：只认生产异体图；edges.tsv 宽松异体单列
+loose_only = make_loose_only(a.cv)
 
 def _box(q):
     xs, ys = [p[0] for p in q], [p[1] for p in q]
@@ -178,6 +166,7 @@ for l in open(a.items):
             if _ws in COVER.snaps else "unknown"
     rows.append({"id": it["id"], "book": bk, "truth": truth, "algo": ch, "rule": rule, "outcome": oc,
                  "covered": cov,
+                 "loose_variant": bool(oc == "放错字" and loose_only(ch, truth)),
                  "leak": LEAK.get((vk, ck(key))) if key else None,
                  "stratum": it.get("stratum"), "_vk": vk, "_key": key})
     if cov in (None, "unknown"):
