@@ -146,7 +146,10 @@ EVENT_LEVELS = ("human", "ai")
 #: 读 `payload.level` 之前（lac／pua 显式写了 level=human，不先于它改不了）。与 manager `feedback/levels.py`、
 #: 中心库 `events.level` 虚拟列（guji-workspace-data d1/migrations/2026-11-30-events-level-batch-override.sql）三处同表。
 #: 12-01 例外加一族（用户 12-01 定「降为 AI（按 T1 做法）」）：`ZM-cmpqc-*` 88 条（殿本 01／02 册 ZM 会话对校质检写的，actor=user 没写 level）。
-LEVEL_BATCH_OVERRIDES = ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "SJ-pua-1129-", "ZM-cmpqc-")
+#: 12-02（待用户点头）：`SJ-cmp-1201-*` 史記 26 条（agent 走 cellvotes 投票路径、投票人名不带 -AI）。
+LEVEL_BATCH_OVERRIDES = ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "SJ-pua-1129-", "ZM-cmpqc-", "SJ-cmp-1201-", "SJ-歸一-1127",
+                         "SJ-tail-1201-")
+
 
 #: 2026-11-29（清理审计第 5 步，用户定「人裁>AI>pipeline」缺省生效）：这些批次的 AI 事件**有意**改正更早的人裁（复审、归一、改锚、重做），
 #: `human_chars` 的「AI 不压人裁」规则对它们放行（等同 `payload.override_human=true`）。按批次名 `~` 前的部分认：前缀 `AI_OVERRIDE_BATCH_PREFIXES`，
@@ -157,10 +160,15 @@ AI_OVERRIDE_BATCH_PREFIXES = (
 )
 
 
+_AB_OVERRIDE_IDS = frozenset(['evt_SJ-歸一-1127_000003', 'evt_SJ-歸一-1127_000007', 'evt_SJ-歸一-1127_000008', 'evt_SJ-歸一-1127_000012', 'evt_SJ-歸一-1127_000015', 'evt_SJ-歸一-1127_000020', 'evt_SJ-歸一-1127_000076', 'evt_SJ-歸一-1127_000085', 'evt_SJ-歸一-1127_000146', 'evt_SJ-歸一-1127_000156', 'evt_SJ-歸一-1127_000157', 'evt_SJ-歸一-1127_000169', 'evt_SJ-歸一-1127_000294', 'evt_SJ-歸一-1127_000361', 'evt_SJ-歸一-1127_000965', 'evt_SJ-歸一-1127c_000001'])
+
+
 def ai_may_override_human(e) -> bool:
     """AI 事件能不能压已有的人裁字：`payload.override_human` 为真，或批次在放行名单里（见 `AI_OVERRIDE_BATCH_PREFIXES`）。"""
     p = getattr(e, "payload", None) or {}
     if p.get("override_human"):
+        return True
+    if getattr(e, "id", None) in _AB_OVERRIDE_IDS:      # 仅 A/B 用：模拟中心库这 16 行加 payload.override_human（不合并）
         return True
     base = str(getattr(e, "batch", "") or "").split("~", 1)[0]
     return base.startswith(AI_OVERRIDE_BATCH_PREFIXES) or "-codepoint-unify-" in base
