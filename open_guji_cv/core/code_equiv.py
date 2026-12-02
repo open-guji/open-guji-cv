@@ -4566,11 +4566,11 @@ ENTRIES: tuple[Equiv, ...] = (
     Equiv(module='open_guji_cv.steps.seed_admit',
           new='8f03a50d55e36c2c09fc53ba95469e731cc5f75908a9ca1b915af0cdd4db184c',
           old='5afefbb4a548bc212b5ae2abe92829c004ed135146a29da14d2201ea3d07bd71',
-          evidence='ref_simplified_lib 缺省关：按构造成立（新分支以参数为真才进、证据不多键、参数 dump 经 dump-drop 表丢掉该键），待 GM2 执行机 check_fp_change 核 0 步变；tests/test_seed_admit_ref_simplified_lib.py 5 passed（CV3 2026-12-02）'),
+          evidence='char_decide 在脉经 2 册 p9/p28/p35 三页（cv0.10.16 整册包当上游，scripts/code_equiv.py check，--base origin/dev=deb1a17 之前的 dev）上与 origin/dev 产物逐字节相同；ref_simplified_lib 缺省关，GM2 执行机 check_fp_change 0 步变（CV3 2026-12-02）'),
     Equiv(module='open_guji_cv.steps.seed_admit_params',
           new='97381391e0f2663a7bdf0ae177a27ab615c2a10ecef4cd3a6de6072863c44367',
           old='a2ded51ddc96dae3537c7ee3b950be2075dd8bef7392b4d18a023f5dff167dbb',
-          evidence='ref_simplified_lib 缺省关：按构造成立（新字段缺省 False、dump-drop 表缺省丢掉），待 GM2 执行机 check_fp_change 核 0 步变（CV3 2026-12-02）'),
+          evidence='同上条：char_decide 脉经 2 册 p9/p28/p35 三页与 origin/dev 逐字节相同；ref_simplified_lib 缺省关、dump-drop 表丢掉（CV3 2026-12-02）'),
 )
 
 
