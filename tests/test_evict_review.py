@@ -44,7 +44,7 @@ def _run(tmp_path, monkeypatch, params, cells):
     monkeypatch.setenv("GUJI_PRODUCTS_DIR", str(products))
     monkeypatch.setenv("GUJI_CACHE_DIR", str(cache))
     monkeypatch.setattr(lookup, "evict_review_cells", lambda book, log=None: dict(cells))
-    monkeypatch.setattr(lookup, "human_chars", lambda book, log=None, stale=None, bind=None, lost=None: {})
+    monkeypatch.setattr(lookup, "human_chars", lambda book, log=None, stale=None, bind=None, lost=None, **_kw: {})
     ctx = RunContext(make_book(BOOK), ProductStore(products), ImageCache(cache),
                      params={"char_decide": params}, log=lambda s: None)
     recs = [dict(slot=i + 1, verdict="same", cov=1.0, wmax=0.0, char=c, candidates=[(c, 1.0)])
