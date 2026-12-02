@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- 事件读口页表 rev 闸认兼容 rev（CV0 12-02 定，殿本重新收单前置）：册 yaml 可选 `source_rev_compat`（殿本写 `[3, 4]`），`RevGate.admits` 采信锚里 rev ∈ `{source_rev} ∪ source_rev_compat`，锚里没有 rev 的照旧不采信；没有该字段行为不变。另可写 `source_rev_compat_exclude_pages`（页号或「起-止」，殿本 01 册 87–129 页错位旧人裁用；写坏了兼容整份不开）。新接口 `core.event_files.book_source_rev_compat`／`book_source_rev_compat_exclude_pages`（均登进 manager_api）、`RevGate.sig`；`EventLog._gate_cached` 按 (rev, compat) 判是否重判。`feedback.events` 在 decide_gate 的 `code_deps` 里，已按 code_equiv 登记（无 compat 时逐字节同），指纹不变。PATCH。
+
 ## [0.10.21] - 2026-12-02
 
 > 发版说明（CV0）：PATCH。带 #2509 #2510 #2511。**指纹不变**（与 v0.10.20 比 0 步变），升钉不判过期。

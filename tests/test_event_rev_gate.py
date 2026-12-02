@@ -222,3 +222,88 @@ def test_read_cached_returns_fresh_list(tmp_path):
     a = log.read_cached("b")
     a.clear()                                                            # 调用方改列表不串到缓存
     assert [e.target.key for e in log.read_cached("b")] == ["vol11:3:1:1"]
+
+
+# ── 兼容 rev（source_rev_compat，2026-12-02 CV0 定）────────────────────
+
+def _compat_yaml(d: Path, book: str, body: str) -> None:
+    import os
+    y = d / "books" / f"{book}.yaml"
+    y.write_text(f"id: {book}\n" + body, encoding="utf-8")
+    os.utime(y, ns=(y.stat().st_atime_ns, y.stat().st_mtime_ns + 10**9))
+
+
+def _t(book, rev, page=3):
+    return {"book": book, "page": page, "key": f"{book}:{page}:1:1",
+            "anchor": None if rev is None else {"source_rev": rev}}
+
+
+def test_compat_rev_admitted(tmp_path):
+    """锚里 rev 落在 source_rev_compat 里：采信（字符串也认）。"""
+    d = _data(tmp_path, {})
+    _compat_yaml(d, "vol11", "source_rev: 5\nsource_rev_compat: [3, 4]\n")
+    g = RevGate(d / "books")
+    assert g.admits("confirm", _t("vol11", 5))
+    assert g.admits("confirm", _t("vol11", 3))
+    assert g.admits("confirm", _t("vol11", "4"))
+    assert g.dropped == {}
+    assert g.sig("vol11") == (5, (3, 4), frozenset())
+
+
+def test_compat_rev_outside_dropped(tmp_path):
+    """不在 {source_rev} ∪ compat 里的 rev 照旧丢；单个数写法也认。"""
+    d = _data(tmp_path, {})
+    _compat_yaml(d, "vol11", "source_rev: 4\nsource_rev_compat: 3\n")
+    g = RevGate(d / "books")
+    assert g.admits("confirm", _t("vol11", 3))
+    assert not g.admits("confirm", _t("vol11", 2))
+    assert not g.admits("confirm", _t("vol11", 5))
+    assert g.dropped == {"vol11": 2}
+
+
+def test_compat_no_rev_still_dropped(tmp_path):
+    """锚里没写 rev 的事件：有兼容 rev 也不采信。"""
+    d = _data(tmp_path, {})
+    _compat_yaml(d, "vol11", "source_rev: 5\nsource_rev_compat: [3, 4]\n")
+    g = RevGate(d / "books")
+    assert not g.admits("confirm", _t("vol11", None))
+    assert not g.admits("confirm", {"book": "vol11", "page": 3, "key": "vol11:3:1:1", "anchor": {"space": "page"}})
+    assert g.dropped == {"vol11": 2}
+
+
+def test_compat_absent_unchanged(tmp_path):
+    """没有 source_rev_compat 字段（或没有 source_rev）：与旧判据逐条相同；EventLog 缓存跟着 compat 改动重判。"""
+    d = _data(tmp_path, {"vol11": 5, "vol01": None})
+    g = RevGate(d / "books")
+    assert g.sig("vol11") == (5, (), frozenset())
+    for rev in (5, 4, 3, None):
+        assert g.admits("confirm", _t("vol11", rev)) is (rev == 5)
+    _compat_yaml(d, "vol01", "source_rev_compat: [3]\n")            # 没有 source_rev：compat 不生效、不设判据
+    assert RevGate(d / "books").sig("vol01") == (None, (), frozenset())
+    assert RevGate(d / "books").admits("confirm", _t("vol01", None))
+    log = EventLog(d / "feedback")
+    _write_raw(d, "b", [_ev(1, rev=5), _ev(2, rev=4), _ev(3, rev=None)])
+    keys = lambda: [e.target.key for e in log.iter_all_cached()]
+    assert keys() == ["vol11:3:1:1"]
+    _compat_yaml(d, "vol11", "source_rev: 5\nsource_rev_compat: [4]\n")
+    assert keys() == ["vol11:3:1:1", "vol11:3:1:2"]                    # 加了 compat 立刻重判
+    assert log.dropped == {"b": {"vol11": 1}}
+
+
+def test_compat_exclude_pages(tmp_path):
+    """排除页上只认 source_rev 本身，兼容 rev 不采信；排除页写坏了兼容整份不开。"""
+    from open_guji_cv.core.event_files import book_source_rev_compat, book_source_rev_compat_exclude_pages
+    d = _data(tmp_path, {})
+    _compat_yaml(d, "vol11", 'source_rev: 5\nsource_rev_compat: [3, 4]\nsource_rev_compat_exclude_pages: ["87-129", 140]\n')
+    g = RevGate(d / "books")
+    assert g.admits("confirm", _t("vol11", 3, page=86))
+    assert not g.admits("confirm", _t("vol11", 3, page=87))
+    assert not g.admits("confirm", _t("vol11", 4, page=129))
+    assert g.admits("confirm", _t("vol11", 5, page=100))           # 本 rev 照收
+    assert not g.admits("confirm", _t("vol11", 4, page=140))
+    assert g.admits("confirm", _t("vol11", 4, page=130))
+    assert g.dropped == {"vol11": 3}
+    assert 100 in book_source_rev_compat_exclude_pages("vol11", d / "books")
+    _compat_yaml(d, "vol11", 'source_rev: 5\nsource_rev_compat: [3, 4]\nsource_rev_compat_exclude_pages: ["8x-9"]\n')
+    assert book_source_rev_compat("vol11", d / "books") == ()
+    assert not RevGate(d / "books").admits("confirm", _t("vol11", 3, page=1))
