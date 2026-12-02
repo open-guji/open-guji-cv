@@ -6,6 +6,15 @@
 ## [未发版]
 
 - PATCH（只读探针，缺省不改任何绑定；指纹变更：char_decide 起过期——bindings.py／rulings.py 在 char_decide 的 code_deps 里，绑定行多一个 why；建议与 CV3 的 D 同一个 PATCH 一起过期；CV4 2026-12-03，总管定）：`by_u` 开着、页上有带 `anchor.u` 的事件却查不到字格身份账，且账里有这页「只差 `@alt` 后缀」的另一份状态（`UidLedger.alt_sibling`）时，绑定行记 `why=ledger_sha_mismatch`＋`ledger_sha_sibling`，别静默退回按框绑（脉经 2 的 37:1:3 等 13 格：步内 cells_sha 无后缀、账是定字后 `@alt10` 入的）。只报不改，status／bound 不变，已有 why 的行不动。
+
+## [0.10.25] - 2026-12-02
+
+> 发版说明（CV0）：PATCH。带 #2526 #2527 #2529。**指纹不变**，升钉不判过期，不改产物。
+> - #2526 decide-bench 缺件拒跑、全页失败判失败、收尾缺页记 missing；#2527 可信门 fallback_cells>0 判 failed（只动评测）。
+> - #2529 CLI：没给 `--pages` 只跑 dev_set 时开跑前提示页数；`--force` 帮助写明只管已选的页。
+> - uid 账 @alt「A＋D」（CV3 的 D＋CV4 #2528）不在本版，过四书 A/B 后进 v0.10.26。
+> - 底库仍 b37。
+
 - PATCH（CLI 提示，不碰 Step，指纹不变；GM2 2026-12-02）：`guji step`／`guji pipeline` 没给 `--pages` 时照旧只跑 dev_set，但开跑前在 stderr 提示「只跑 dev_set N 页（全册 M 页）；整册加 --pages all」；`--force` 帮助写明只管已选的页。起因：MJ 脉经第 2 册 `step char_decide --force` 不带 --pages 只重跑了 4 页。
 - PATCH（纯评测，不碰 Step，指纹不变；CV0 2026-12-02）：可信门加第 5 条——`metrics.fallback_cells` > 0（本步没出产物、读了快照旧产物顶替）判 failed。补上 #2526 只标 fallback 不拦的口子。
 - PATCH（纯评测，不碰 Step，指纹不变；CV4 2026-12-02，CV0 定）：decide-bench 缺件拒跑、全页失败判失败、收尾缺页记 missing。`decide_bench/env_check.py`：run.py／dyn.py 起跑查 torch／joblib／CNN 权重／全字表向量索引，缺了退出码 2（`--allow-missing-deps`／`GUJI_ALLOW_MISSING_DEPS=1` 放行）；exp 跑完逐变体查，某步全页失败或 char_decide 缺／空整个变体判失败；score／gate_bench 在 char_decide 目录在而页空时报错，只有变体里根本没有这一步才读 seed_admit 并标 fallback（metrics.fallback_cells）；decide-gate 缺页的金标格记 missing 进缺样本率（新增 Guard missing_rate≤1%），decide-groups 缺格记 missing。decide／decide-gate／decide-groups 的 score_rev 各 +1（5／6／5），**不可与旧值直比**。起因：脉经缺 torch 重放 3c 全失败、下游没写，score 退读快照旧 seed_admit，human_leak 1474/1520。
