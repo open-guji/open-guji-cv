@@ -268,6 +268,47 @@ def counts_as_pin(e) -> bool:
     return event_level(e) is not None
 
 
+#: 按 u 绑格（`bindings.compute_page` 的 `umap`／`u_prefer`，seed_admit `human_by_u`／`human_u_prefer`）只认的人裁里，
+#: `payload.by` 以 `anon:` 开头的一律不认（CV0 12-02：`SJ-cmp-1201` 这类批量落定写成 actor=user＋level=human＋by=anon:…，
+#: 是不是真人投票待核）。这里放**白名单**：`by` 或批次名（`~` 前部分）以表中任一前缀开头的 anon 事件照认。
+#: 12-02 定（CV0 最终定案；SJ-unrec-1130 经用户 06:17Z 本人确认）：史記 SJ-3a-1130（9 格）、SJ-unrec-1130（40 格）算人裁。
+#: 其余仍不认：SJ-cmp-1201、SJ-wiki-1130（GM2 核实为 SJ 自判）、SJ-ref2-1130、SJ-ref2b-1130、SJ-tail-1201、SJ-lac-1129、SJ-pua-1129，
+#: 殿本 H-newchar-1201-f8 的 by=anon:sheldon（6 条）是用户本人票，照认（CV0 12-02 定：白名单三项，不是缺省空）。要加由 CV0 定。
+U_BIND_ANON_ALLOW: tuple[str, ...] = ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130")
+
+#: 按 u 绑格是否要求 `payload.level` 明写 `human`。CV0 12-02 定（更正稿）：人裁＝actor=user 且 level 为 human 或缺失，
+#: 故缺省 False：actor=user 而没写 level 的按 `event_level` 认作人裁（与中心库 `events.level` 虚拟列同口径）——
+#: 2026-11-27 前写的人裁都没有 level（中心库 12-02 实查带 u 的：殿本 9,104、史記 11,325、全唐文 15,522、脉经 1,583、
+#: 朱楓林集冷启动字卡 H-cold-* 等 159），要求明写会让这些全部退回按框绑（殿本 210 格人裁又丢）。改 True 即严格口径。
+U_BIND_REQUIRE_LEVEL = False
+
+
+def is_user_ruling(e) -> bool:
+    """**人裁**（按 u 绑格专用的严格口径，CV4 2026-12-02，脉经 2:26:12:18 例）：
+
+    - `actor == "user"`：actor 缺失／认不出的（unknown）生产不认（评测口径另见下）；actor=model 的不管 `payload.level` 写什么一律不是人裁（史記 `SJ-歸一-1127` 2,131 条 actor=model
+      却写 level=human，属误写）；
+    - `event_level(e) == "human"`：`payload.level` 是 ai／machine 的、批次覆盖表（`LEVEL_BATCH_OVERRIDES`，如 `ZM-cmpqc-`）、
+      看图／文意等模型判断来源一律不是；actor=user 缺 level 的按 `U_BIND_REQUIRE_LEVEL`（缺省认）；
+    - `payload.by` 以 `anon:` 开头的不认，除非在 `U_BIND_ANON_ALLOW` 白名单里。
+
+    只管**按 u 绑格**和 `human_chars` 的「人跳过」：AI 钉（level=ai）照旧按框／格号走老路径当钉用（`counts_as_pin`），
+    不因本函数改变；它们只是不再借 u 绑到现格（脉经 MJ-ai-1201-look 只带 u 的「鼠」就是这样被绑上、走了 human 通道）。
+    评测口径（decide-bench `vis_ruling_skip_human`，cv #2461）另有规则：level 缺失／unknown 的裁定当人判跳过，与本函数无关。"""
+    if getattr(e, "actor", None) != "user":
+        return False
+    p = getattr(e, "payload", None) or {}
+    if U_BIND_REQUIRE_LEVEL and p.get("level") != "human":
+        return False
+    if event_level(e) != "human":
+        return False
+    by = str(p.get("by") or "")
+    if by.startswith("anon:"):
+        base = str(getattr(e, "batch", "") or "").split("~", 1)[0]
+        return any(by.startswith(x) or base.startswith(x) for x in U_BIND_ANON_ALLOW)
+    return True
+
+
 def counts_as_human(e) -> bool:
     """这条事件是不是**人裁**（严格，`event_level == "human"`）。只给统计、评测这类「人裁有多少、
     准不准」的读者用；会改产物的读者用 `counts_as_pin`。"""

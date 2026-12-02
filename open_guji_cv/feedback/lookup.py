@@ -608,10 +608,15 @@ def _superseded_events(evs: list, bound: dict[str, dict], pre: str) -> set[str]:
     return out
 
 
+#: 无字人裁：人判这格不是字（图形／非字），`human_chars` 按 u 绑后记进 `nochar`（human_by_u 开时）。
+NOCHAR_VERDICTS = ("figure", "not_a_char")
+
+
 def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 bind: bool | None = None, lost: dict[str, dict] | None = None,
                 pages: list[int] | None = None, by_u: bool | str = False,
-                stale_follow_rename: bool = False) -> dict[str, str]:
+                stale_follow_rename: bool = False, skipped: dict[str, dict] | None = None,
+                nochar: dict[str, dict] | None = None) -> dict[str, str]:
     """人在定字台上定过的字 → `{裸 id: 字}`，同一位**后到覆盖**。
 
     只有字形（2026-09-26 取消读法）。唯一的例外是**老事件**里的 己/已/巳：当时允许「看着像 X、
@@ -645,6 +650,18 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     又有可采信的裁决（出现在返回值里）的不记。`seed_admit` 拿它做「人裁绑丢」闸：机器在这一格
     放行的字与人当年裁的不一样，就退回待审并报 warning——人裁永远是最高优先级，绑丢了也不许
     让机器的新放行顶掉（册2 重跑实测 22:6:7 戕→成、64:9:21 止→什）。
+
+    **人跳过盖过旧条**（CV4 2026-12-02，脉经 2:26:12:18；随 `by_u` 一起生效，`by_u` 关时行为不变）：同一格（绑定后的现格）
+    更晚一条**人裁**（`events.is_user_ruling`）是 `payload.v="skip"`（人看过、判旧字不对又给不出字）→ 这格之前的钉（人裁或 AI 钉）
+    一律作废、不再采信，该格回待定；之后再有人裁定字照常采信，之后的 AI 钉照「AI 不压人裁」规则不采信。
+    传 `skipped`（空 dict）时把这些格按**现格号**记进去：`{格号: {"event", "ts", "prev"}}`（`prev`＝被盖掉的字），
+    `seed_admit` 据此把这格机器放行的字也退回待审（`human_skip`）。同格多条人裁照旧按时间取最新。
+
+    **无字人裁也按 u 绑**（CV4 2026-12-02，史記 22:83:7:9a、38:51:3:21a；同样只在 `by_u` 开时）：人裁 `payload.v` 是
+    `figure`（图形）或 `not_a_char`（非字）时，与 skip 一样先过绑定表找现格，之前的钉作废、之后的 AI 钉压不过它。
+    传 `nochar`（空 dict）时按现格号记 `{格号: {"event", "ts", "v", "prev", "orig"}}`（`orig`＝事件原编号），
+    `seed_admit` 把这些格按人判的图形／非字处理（同排除名单）。人跳过与无字人裁盖过的格，同格（原编号或现格号）
+    更早的绑丢人裁也不再记进 `lost`。`by_u` 关时 figure 照旧按 `target.key` 作废旧字。
     """
     if stale is None:
         rules = stale_human_rules(book, stale_follow_rename)
@@ -665,8 +682,11 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                                    "或悄悄丢掉；先查原因（原图／glyph.db／字块缓存），确知可忽略时设 GUJI_LOOKUP_LENIENT=1") from e
             _logger.warning("human_chars(%s)：绑定表算不出来，退回按格号（GUJI_LOOKUP_LENIENT）：%r", book, e)
             bound = {}
-    from .events import EventLog, ai_may_override_human, counts_as_pin, event_level, iter_events_readonly
+    from .events import EventLog, ai_may_override_human, counts_as_pin, event_level, is_user_ruling, iter_events_readonly
     out: dict[str, tuple[str, str | None]] = {}
+    skip_at: dict[str, dict] = {}
+    nochar_at: dict[str, dict] = {}         # 现格号 → 最新一条无字人裁（图形／非字，human_by_u 开时）
+    cleared: dict[str, str] = {}            # 格号（原编号与现格号）→ 最晚一条人跳过／无字人裁的时间，清绑丢用
     # 级别优先（GM4 11-26，用户定：人裁>AI>pipeline，同级新覆盖旧；低级覆盖高级要高置信度）。
     # 2026-11-29 起缺省开（清理审计第 5 步）：同一格已有人裁字，之后写的 AI 钉不覆盖它，除非该 AI 事件带 `payload.override_human=true`
     # 或批次在 `events.AI_OVERRIDE_BATCH_PREFIXES`（有意改正旧人裁的批次）。`GUJI_PIN_LEVELS=0` 退回旧行为（后到覆盖），排查用。
@@ -709,6 +729,23 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         if not counts_as_pin(e) or e.id in pins_gone or e.id in voided:     # 删了的钉（pin_state removed）、u 收口作废的也不认
             continue
         p = e.payload or {}
+        if by_u and p.get("v") in NOCHAR_VERDICTS and is_user_ruling(e):
+            # 无字人裁（图形／非字）也按 u 绑（CV4 12-02，史記 22:83:7:9a、38:51:3:21a：用户点「认不出」的 figure 只带 u，
+            # 格号变了以后按 target.key 弹旧字挂不上，旧 SJ-wiki 字照旧绑丢、格挂 human_unbound）。同 skip：之前的钉
+            # （人裁或 AI 钉）作废，之后的 AI 钉压不过它；`nochar` 记下现格号，`seed_admit` 按人判的图形／非字处理。
+            sk = e.target.key
+            if bind:
+                from .bindings import usable
+                sk = usable(bound.get(e.id)) if e.id in bound else sk
+            cleared.setdefault(e.target.key, e.ts)
+            cleared[e.target.key] = max(cleared[e.target.key], e.ts)
+            if sk is not None:
+                prev = out.pop(sk, None)
+                lv_of[sk] = "human"
+                skip_at.pop(sk, None)
+                cleared[sk] = max(cleared.get(sk, ""), e.ts)
+                nochar_at[sk] = {"event": e.id, "ts": e.ts, "v": p["v"], "prev": prev, "orig": e.target.key}
+            continue
         if p.get("v") == "figure":
             # 图片格（GUJI-740）：后来判成图形，先前定的字作废（图上没有这个字）
             out.pop(e.target.key, None)
@@ -718,6 +755,19 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         # **这块图**的毛病，人同时看得出是哪个字时，那个字不该被丢——文本照样出字，
         # 缺陷照样反馈给 Step3（`gold_add` 那边本来就留着 shape，见 consumers.py）。
         # 没填字的 seg_defect 仍然只是缺陷，不在这里出现。
+        if by_u and p.get("v") == "skip" and is_user_ruling(e):
+            sk = e.target.key
+            if bind:
+                from .bindings import usable
+                sk = usable(bound.get(e.id)) if e.id in bound else sk
+            cleared[e.target.key] = max(cleared.get(e.target.key, ""), e.ts)
+            if sk is not None:
+                prev = out.pop(sk, None)
+                lv_of[sk] = "human"           # 之后的 AI 钉压不过这次跳过
+                nochar_at.pop(sk, None)
+                cleared[sk] = max(cleared.get(sk, ""), e.ts)
+                skip_at[sk] = {"event": e.id, "ts": e.ts, "prev": prev}
+            continue
         if p.get("v") not in ("confirm", "seg_defect") or not p.get("shape"):
             continue
         # 撤下标记可以只到日（human_stale_20260917）或到分钟（human_stale_20260925T0712，同一天撤了又重裁时要用）；
@@ -764,9 +814,17 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 continue            # 后写的 AI 不压人裁
             lv_of[key] = lv or "ai"
         out[key] = ch
+        skip_at.pop(key, None)
+        nochar_at.pop(key, None)
     if lost is not None:
-        for k in [k for k in lost if k in out]:
+        # 绑丢的人裁：这格已有字、或同格（原编号／现格号）更晚有人跳过／无字人裁的，不再记丢
+        for k in [k for k in lost if k in out or k in skip_at or k in nochar_at
+                  or (k in cleared and str(lost[k].get("ts") or "") <= cleared[k])]:
             del lost[k]
+    if skipped is not None:
+        skipped.update(skip_at)
+    if nochar is not None:
+        nochar.update(nochar_at)
     miss = sorted({k for k in no_patch if k not in out})
     # 2026-11-10 用户定：默认放行，只设上限——每册 ≤ LOST_HUMAN_DEFAULT_MAX 条落空直接丢（事件不删，只是这轮没采信），
     # 记 warning；超过上限报错拦下，确认要丢再设 GUJI_ALLOW_LOST_HUMAN=1。

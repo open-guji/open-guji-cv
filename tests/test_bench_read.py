@@ -144,8 +144,14 @@ def test_sim_model_reads_book_config(tmp_path):
     assert cfg == {"path": "models/x/model.pt", "fuse": "mean"} and src == "book:995ejelvk0/1"
     kv = c.real_kv("glyph_match")
     assert kv["knn_k"] == 7 and "db_path" not in kv and "sim_model_sha" not in kv
-    # 没给工作区：照实记 step-default，不偷偷套某本书的模型
-    assert R._sim_cfg(_ctx(tmp_path, book="995ejelvk0")) == (None, "step-default")
+    # 没给工作区：照实记 step-default，用 Step 缺省的模型（2026-12-02 起通用底座），不偷偷套某本书的模型
+    assert R._sim_cfg(_ctx(tmp_path, book="995ejelvk0")) == (
+        {"path": "models/glyph_sim_base_v1/model.pt", "fuse": "mean"}, "step-default")
+    # 书配置写 false＝只覆盖分
+    ws2 = _book_ws(tmp_path / "w2", "params:\n  glyph_match:\n    sim_model: false\n")
+    c2 = _ctx(tmp_path, book="995ejelvk0")
+    c2.res["ws"] = str(ws2)
+    assert R._sim_cfg(c2)[0] is None
     # 点名仍可用
     assert R._sim_cfg(_ctx(tmp_path, args={"sim_model": "cov"})) == (None, "arg:sim_model")
     assert R._sim_cfg(_ctx(tmp_path, args={"sim_model": "models/y.pt"}))[0]["path"] == "models/y.pt"

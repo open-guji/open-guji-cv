@@ -70,15 +70,7 @@ def load(root: Path, kind: str, page: int, model, key: str | None = None):
 
 FOLD = [set("己已巳"), set("日曰")]
 same = lambda x, y: x == y or any(x in g and y in g for g in FOLD)
-from open_guji_cv.variants import are_variants as _cv_var  # noqa: E402
-EDGES = set()
-_ef = Path(a.cv) / "config/hanzi/core/edges.tsv"
-if _ef.exists():
-    for l in open(_ef, encoding="utf-8"):
-        t = l.split("\t")
-        if len(t) > 2 and t[2] == "variant":
-            EDGES.add((t[0], t[1])); EDGES.add((t[1], t[0]))
-is_var = lambda x, y: bool(x and y) and (_cv_var(x, y) or (x, y) in EDGES)
+from open_guji_cv.eval.decide_bench.variant_judge import strict_var as is_var  # noqa: E402  严格码位：只认生产异体图（score_rev+1）
 
 gold = {}
 for f in a.items:
@@ -109,17 +101,23 @@ for spec in a.run:
     ws, _, vol = key.rpartition("/")
     root = Path(root)
     book = None
-    pages = sorted(int(re.search(r"p(\d+)", f.name).group(1)) for f in (root / "seed_admit").glob("p*.json"))
+    # 收尾 11-28 起叫 char_decide：有就读它。exp 变体目录里的 seed_admit/ 是冻结快照带进来的旧产物（不会被本次重跑覆盖），
+    # 读它就是在测快照而不是现行代码（12-02 脉经 decide-gate 查出：旧包 seed_admit 含人裁通道）。旧册只有 seed_admit 的照读。
+    akind = "char_decide" if any((root / "char_decide").glob("p*.json")) else "seed_admit"
+    pages = sorted(int(re.search(r"p(\d+)", f.name).group(1)) for f in (root / akind).glob("p*.json"))
     gsets = None
     for pg in pages:
-        adm = load(root, "seed_admit", pg, PageAdmit)
+        adm = load(root, akind, pg, PageAdmit)
         if adm is None:
             continue
+        from open_guji_cv.eval.decide_bench.alt_remap import alt_remap
+        _rm = alt_remap(root, json.load(open(root / akind / f"p{pg:04d}.json"))[akind])     # 备选列格号 → 主切法格号（同 score.py）
+        _rid = lambda i: _rm.get(i, i)                                                       # noqa: E731
         pre = f"{ws}/{vnum(vol)}" if ws else vnum(vol)
         gold_here = {}
         for col in adm.columns:
             for rec in col.chars:
-                k = f"{pre}:{pg}:{rec.id.split(':', 2)[2]}"
+                k = f"{pre}:{pg}:{_rid(rec.id).split(':', 2)[2]}"
                 if k in base:
                     gold_here[k] = (rec, base[k])
         if a.overlay:
@@ -153,7 +151,7 @@ for spec in a.run:
             for rec in col.chars:
                 if not rec.admit:
                     continue
-                k = f"{pre}:{pg}:{rec.id.split(':', 2)[2]}"
+                k = f"{pre}:{pg}:{_rid(rec.id).split(':', 2)[2]}"
                 chs = by_cell.get(rec.id, []) + by_col.get((pre, str(col.col)), [])
                 g = base.get(k)
                 human = rec.channel == "human" or rec.provenance == "human"

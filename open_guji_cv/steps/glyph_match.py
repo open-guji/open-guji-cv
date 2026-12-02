@@ -93,7 +93,7 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, model_serializer, model_validator
+from pydantic import BaseModel, Field, model_serializer, model_validator
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
@@ -221,6 +221,17 @@ def borrow_fingerprint(db_path: str | Path | None = None) -> str:
     return ",".join(sorted(n for n in names if n))
 
 
+#: 2026-12-02 起 `GlyphMatchParams.sim_model` 的缺省（通用底座＋覆盖分平均）；关＝`False`
+DEFAULT_SIM_MODEL: dict = {"path": "models/glyph_sim_base_v1/model.pt", "fuse": "mean"}
+#: 只给测试夹具用（`tests/conftest.py` 的 `_sim_default_off`，manager `tests/from_cv` 借同一份）：造合成书的测试没有权重，
+#: 夹具把缺省关回去；要测真缺省的测试打 `@pytest.mark.real_sim_default`。生产里恒为 True。
+_SIM_DEFAULT_ON: bool = True
+
+
+def _default_sim_model():
+    return dict(DEFAULT_SIM_MODEL) if _SIM_DEFAULT_ON else False
+
+
 class GlyphMatchParams(BaseModel):
     db_path: str = ""
     """字形库路径。**留空 = 运行时按 workspace 解析**（`GUJI_GLYPH_DB` →
@@ -283,11 +294,14 @@ class GlyphMatchParams(BaseModel):
     首位，证据落 `MatchRec.near_shape`；匹配器没判护栏的 unsure 格再升 same（`via="near_shape:<s>"`）。
     书级 yaml `params: {glyph_match: {near_shape: true}}` 可开。"""
 
-    sim_model: dict | str | None = None
-    """精验改用度量学习 CNN 的逐对相似度（2026-11-10，A23，`clustering.sim_cnn`）。None（缺省）＝照旧用覆盖分，
-    不进参数 dump，逐字节不变。`{path: models/glyph_sim_qtw/model.pt, same: 0.90, low: 0.50}`：分数 ≥ same 判 same、
-    ≥ low 判 unsure。**分数尺度与 cov 不同**，开了要按书重标 `consensus_cov`／`consensus_margin`、`font_tier.cov`。
-    书级 yaml `params: {glyph_match: {sim_model: {...}}}` 可开。"""
+    sim_model: dict | str | bool | None = Field(default_factory=_default_sim_model)
+    """精验改用度量学习 CNN 的逐对相似度（2026-11-10，A23，`clustering.sim_cnn`）。**2026-12-02 起缺省开通用底座**
+    `{path: models/glyph_sim_base_v1/model.pt, fuse: mean}`（CV3 重测：殿本 02 前 90 页 same 5500→8707、首位对参校 96.53→97.49%；
+    北行 1 册 same 5373→6177，抽 48 格新增 same 47 对）。**关＝`false`**（册／书配置 `params: {glyph_match: {sim_model: false}}`；
+    写 `null` 在配置层是「去掉这一层的值」、会落回缺省，关不掉；直接建参数对象时 `None`／`false`／`{}` 都是关）。关着的参数指纹
+    与改缺省前逐位相同（`sim_model`／`sim_model_sha` 算指纹时去键）。`{path: models/glyph_sim_qtw/model.pt, same: 0.90, low: 0.50}`：
+    分数 ≥ same 判 same、≥ low 判 unsure。权重旁有 `calib.json` 时分数先映射到 cov 尺度、下游 cov 门槛不用重标；没有表时**分数尺度与 cov 不同**，
+    要按书重标 `consensus_cov`／`consensus_margin`、`font_tier.cov`。书级 yaml 可换成书自己的模型。"""
     sim_model_sha: str = ""
     """`sim_model` 开着时自动填：权重 sha256＋`clustering.sim_cnn` 代码哈希（`sim_cnn.sim_fingerprint`）。
     硬参数：换权重或改 sim_cnn 这一步判过期；sim_cnn 不进 `code_deps`，不开的书不受它影响。"""
@@ -384,7 +398,10 @@ class GlyphMatchParams(BaseModel):
             if not d.get("borrow_fingerprint"):
                 d.pop("borrow_fingerprint", None)
             if not d.get("sim_model"):
-                d.pop("sim_model", None)
+                # 2026-12-02 起缺省开：关着的普通 dump 保留显式关（`type(p)(**p.model_dump())` 重建才不落回缺省），
+                # 只在算指纹时去键，与改缺省前的缺省（关）逐位相同
+                if hashing:
+                    d.pop("sim_model", None)
                 d.pop("sim_model_sha", None)
             if not d.get("stages"):
                 d.pop("stages", None)

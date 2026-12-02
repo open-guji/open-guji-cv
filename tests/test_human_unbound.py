@@ -21,7 +21,7 @@ def _run(tmp_path, monkeypatch, params, lost, coord_only=False):
     monkeypatch.setenv("GUJI_CACHE_DIR", str(cache))
     real = lookup.human_chars
 
-    def fake(book, log=None, stale=None, bind=None, lost=None):
+    def fake(book, log=None, stale=None, bind=None, lost=None, **_kw):
         if lost is not None:
             lost.update(LOST)
         return {}

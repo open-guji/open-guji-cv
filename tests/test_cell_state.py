@@ -101,7 +101,7 @@ def _ctx(tmp_path, monkeypatch, sa_params, cs_params=None):
     products, cache = tmp_path / "products", tmp_path / "cache"
     monkeypatch.setenv("GUJI_PRODUCTS_DIR", str(products))
     monkeypatch.setenv("GUJI_CACHE_DIR", str(cache))
-    monkeypatch.setattr(lookup, "human_chars", lambda book, log=None, stale=None, bind=None, lost=None: {})
+    monkeypatch.setattr(lookup, "human_chars", lambda book, log=None, stale=None, bind=None, lost=None, **_kw: {})
     params = {"char_decide": sa_params}
     if cs_params is not None:
         params["cell_state"] = cs_params
