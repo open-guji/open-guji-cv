@@ -5,6 +5,14 @@
 
 ## [未发版]
 
+## [0.10.21] - 2026-12-02
+
+> 发版说明（CV0）：PATCH。带 #2509 #2510 #2511。**指纹不变**（与 v0.10.20 比 0 步变），升钉不判过期。
+> - #2509（CV2）column_band 清界行丢笔护栏 `stroke_guard_rows`／narrow／first_valley，缺省关；殿本书层开 `{stroke_guard: 0.35, stroke_guard_rows: 0.5}`（ZM 写，须与改钉 ≥0.10.21 同次推库，旧版 cv 不认）。殿本 85 册关时逐字节同，A/B 变坏 0。
+> - #2511（CV4）seed_admit `group_flow_pair_same_skip`：「不能已已」叠字不翻成干支，缺省关；全唐文可在书层开（QTW 定，同样须与改钉同次推库）。
+> - #2510 manager_api 登记 `ai_may_override_human`（manager v0.7.83 撤排除用）。
+> - 底库仍 b37。
+
 - PATCH（不进步骤指纹；GM2）：`manager_api` 登记 `ai_may_override_human`（manager `feedback/consumers.py` 撤排除用，manager #1613／#1617）。
 
 ## [0.10.20] - 2026-12-02
