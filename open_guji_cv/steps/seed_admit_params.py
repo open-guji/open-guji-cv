@@ -288,6 +288,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.replace_form_edge_exclude, ("replace_form_edge_exclude",)),
     (lambda p: not p.ref_simplified_lib, ("ref_simplified_lib",)),
     (lambda p: not p.ref_error_table, ("ref_error_table",)),
+    (lambda p: not p.ref_error_table_autofix, ("ref_error_table_autofix",)),
     (lambda p: not p.lane_coord_blind_guard,
      ("lane_coord_blind_guard", "lane_coord_blind_min_n", "lane_coord_blind_lib_cov", "lane_coord_blind_gap")),
     (lambda p: not p.rare_ref, ("rare_ref_coord", "rare_ref_coord_min_cov")),
@@ -1191,7 +1192,10 @@ class SeedAdmitParams(BaseModel):
     且这字来自整理本（现役／坐标对位的整理本字就是它）时——库首位已是表里的真字 → 改放真字（`evidence.ref_error_table.via=lib`）；
     库 same 且首位就是错字 → 图证认它，不动；其余退回待审（doubt `ref_error_table`，`evidence.ref_error_table.via=none`）。
     作用在 char_decide（seed_admit）后处理最后一遍，排在人裁绑丢闸之前；3a／3b 及以上不变，char_decide 起过期，只含开表的册。
-    表由用户人裁批次定，一字一条；键与值都须是单字。"""
+    表由用户人裁批次定，一字一条；键与值都须是单字。**缺省只送审、不改字**（见 `ref_error_table_autofix`）。"""
+    ref_error_table_autofix: bool = False
+    """`ref_error_table` 的子开关（CV0 2026-12-02 定，缺省关、关时不进参数 dump）：关＝表内错字一律只送审（doubt `ref_error_table`），
+    不自动改真字；书层显式打开后，库首位已是表里真字的格才改放真字（`evidence.ref_error_table.via=lib`）。库 same 认错字本身的格两种都不动。"""
     @field_validator("ref_error_table")
     @classmethod
     def _ref_error_table_one_char(cls, v):

@@ -4593,6 +4593,15 @@ ENTRIES: tuple[Equiv, ...] = (
           new='029068831a9b638016b10ee79fd446047df6583b5afe72d0a82924637ce6d641',
           old='ecb0e2b451dbbe51de5c192e44aae5fc1ccefc6585e9005d00d0314aedf5034b',
           evidence='seed_admit 加书级参数 ref_error_table（缺省空、空时不进参数 dump；CV4 2026-12-02）：空表时 _run_page 里新遍整个不走（`if p.ref_error_table`）、证据不多键、参数 dump 与 params_hash 不变（tests/test_seed_admit_ref_error_table.py），产物逐字节不变按构造成立；本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变（开了该参数的册才会变，目前无）'),
+    # ref_error_table_autofix 子开关（CV4 2026-12-02）：seed_admit_lanes／seed_admit_params 加代码，缺省不影响空表册。
+    Equiv(module='open_guji_cv.steps.seed_admit_lanes',
+          new='30ec42e27afa8dfef32824325dcc48a5d58228eee1a5e505cc45521edbaac77b',
+          old='17763327684a804db2a0ea2716e4dfbca1eaf219fede90a3486e8dc680ac62d3',
+          evidence='seed_admit 的 ref_error_table 加子开关 ref_error_table_autofix（缺省关、关时不进参数 dump；CV4 2026-12-02，CV0 定）：只动 _ref_error_pass 里「库首位是真字才改放」一支的条件和参数表，空表时新遍整个不走，产物逐字节不变按构造成立（tests/test_seed_admit_ref_error_table.py）；本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机核 0 步变'),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='908cae61c151da87c287dd1c07e4c3074d25fe8d9edcc5286eda91469ae606b1',
+          old='029068831a9b638016b10ee79fd446047df6583b5afe72d0a82924637ce6d641',
+          evidence='seed_admit 的 ref_error_table 加子开关 ref_error_table_autofix（缺省关、关时不进参数 dump；CV4 2026-12-02，CV0 定）：只动 _ref_error_pass 里「库首位是真字才改放」一支的条件和参数表，空表时新遍整个不走，产物逐字节不变按构造成立（tests/test_seed_admit_ref_error_table.py）；本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机核 0 步变'),
 )
 
 
