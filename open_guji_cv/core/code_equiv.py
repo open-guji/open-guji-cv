@@ -4615,6 +4615,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new='908cae61c151da87c287dd1c07e4c3074d25fe8d9edcc5286eda91469ae606b1',
           old='029068831a9b638016b10ee79fd446047df6583b5afe72d0a82924637ce6d641',
           evidence='seed_admit 的 ref_error_table 加子开关 ref_error_table_autofix（缺省关、关时不进参数 dump；CV4 2026-12-02，CV0 定）：只动 _ref_error_pass 里「库首位是真字才改放」一支的条件和参数表，空表时新遍整个不走，产物逐字节不变按构造成立（tests/test_seed_admit_ref_error_table.py）；本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机核 0 步变'),
+    # group_flow_pair_same_skip（CV4 2026-12-02）：己已巳 pair 叠字护栏，缺省关。
+    Equiv(module='open_guji_cv.groups.flow',
+          new='10f9c09365b81237d74e4b8d20081454dec173e0f9a599ee1f3cf530610dfc32',
+          old='8fe68d74dfbade8bb2227f4ddc3e350098f442c1f629e1370dcc332a5f991691',
+          evidence='seed_admit 加书级参数 group_flow_pair_same_skip（缺省关、关时不进参数 dump；CV4 2026-12-02）：只在 FlowConfig.pair_same_skip 为真时 `_pair_pos` 多一道同字判断，缺省走原路径；tests/test_group_flow_pair_same_skip.py 守缺省不进 dump。证据：全唐文 004、005、006、016、036、039、040、041、042、043、058 十一册 main 包的 16 个己已巳 pair 页，基线 origin/dev(81f5b3a) 与改后缺省参数逐页重跑 align_ref 之后，char_decide／cell_state／group_decision 产物 diff -rq 除 _manifest.jsonl 外逐字节相同。'),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='3b5c82e2c116145afd0da4a220c14770354f37159214e581b03e26cc5317d8c4',
+          old='908cae61c151da87c287dd1c07e4c3074d25fe8d9edcc5286eda91469ae606b1',
+          evidence='seed_admit 加书级参数 group_flow_pair_same_skip（缺省关、关时不进参数 dump；CV4 2026-12-02）：只在 FlowConfig.pair_same_skip 为真时 `_pair_pos` 多一道同字判断，缺省走原路径；tests/test_group_flow_pair_same_skip.py 守缺省不进 dump。证据：全唐文 004、005、006、016、036、039、040、041、042、043、058 十一册 main 包的 16 个己已巳 pair 页，基线 origin/dev(81f5b3a) 与改后缺省参数逐页重跑 align_ref 之后，char_decide／cell_state／group_decision 产物 diff -rq 除 _manifest.jsonl 外逐字节相同。'),
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='b6f2a8a9d9ffff3a3057110aa18074427dcd4438e744779a21f76bb0df90957c',
+          old='5da7453700dd677edff7d405c64d0a4e263501221cfff9713d419328021503c8',
+          evidence='seed_admit 加书级参数 group_flow_pair_same_skip（缺省关、关时不进参数 dump；CV4 2026-12-02）：只在 FlowConfig.pair_same_skip 为真时 `_pair_pos` 多一道同字判断，缺省走原路径；tests/test_group_flow_pair_same_skip.py 守缺省不进 dump。证据：全唐文 004、005、006、016、036、039、040、041、042、043、058 十一册 main 包的 16 个己已巳 pair 页，基线 origin/dev(81f5b3a) 与改后缺省参数逐页重跑 align_ref 之后，char_decide／cell_state／group_decision 产物 diff -rq 除 _manifest.jsonl 外逐字节相同。'),
 )
 
 
