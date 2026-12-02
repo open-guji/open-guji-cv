@@ -113,6 +113,11 @@ def _read_jsonl(p: Path) -> list[dict]:
 
 # ------------------------------------------------------------------ 3a 库外拒识（advset）
 ADVSET = {SIKU: "glyph-match/advset-siku-v2", SHIJI: "glyph-match/advset-shiji", QTW: "glyph-match/advset-qtw"}
+def _step_default_sim() -> dict:
+    from open_guji_cv.steps.glyph_match import DEFAULT_SIM_MODEL
+    return dict(DEFAULT_SIM_MODEL)
+
+
 def _sim_cfg(ctx: BenchCtx) -> tuple[dict | None, str]:
     """这本书 3a 用的相似度模型配置（`glyph_match.sim_model`：path／fuse／same／low）与来源说明。
 
@@ -122,7 +127,7 @@ def _sim_cfg(ctx: BenchCtx) -> tuple[dict | None, str]:
         m = ctx.args["sim_model"]
         return (None if m in ("", "none", "cov") else {"path": m, "fuse": "mean"}), "arg:sim_model"
     kv, src = ctx.real_kv("glyph_match"), ctx.config_src()
-    v = kv.get("sim_model")
+    v = kv["sim_model"] if "sim_model" in kv else _step_default_sim()     # 没写＝Step 缺省（2026-12-02 起通用底座）；写 false＝只覆盖分
     return ({"path": v} if isinstance(v, str) else (dict(v) if v else None)), src
 
 
@@ -275,7 +280,7 @@ def e2e_run(ctx: BenchCtx, stem: str = "e2e", openset: bool = False) -> Path:
     kv, src = ctx.real_kv("glyph_match", sv), ctx.config_src(sv)
     pj = Path(ctx.work) / "glyph_match.params.json"
     pj.write_text(json.dumps(kv, ensure_ascii=False, indent=1), encoding="utf-8")
-    sm = kv.get("sim_model")
+    sm = kv["sim_model"] if "sim_model" in kv else _step_default_sim()
     if sm and (s := _need_models(ctx, sm if isinstance(sm, str) else sm["path"])):
         return s
     argv = ["--book", f"{shard}:{db}", "--dataset", str(Path(ctx.res["gold"])), "--out", str(out), "--rows", str(rows),

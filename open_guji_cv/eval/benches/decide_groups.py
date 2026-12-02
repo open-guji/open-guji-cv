@@ -24,11 +24,11 @@ def plan(gold: Path, book: str, vols: list) -> dict:
 
 
 def _sets(ctx: BenchCtx) -> list[str]:
-    s = ctx.args.get("set", "small")
+    s = ctx.args.get("set", D.default_set(D.dws(ctx.book)))
     if s == "all":
         return ["small", "large"]
-    if s not in D.SETS:
-        raise ValueError("decide-groups 的 set 只有 small｜large｜all")
+    if s not in D.SETS + ("maijing",):
+        raise ValueError("decide-groups 的 set 只有 small｜large｜maijing｜all")
     return [s]
 
 
@@ -73,19 +73,9 @@ def _cells(roots: list[str]) -> list[dict]:
 
 
 def _is_var():
-    """异体判定同 decide 的 score.py：cv variants 图 ∪ config/hanzi/core/edges.tsv 里 relation=variant 的对（變／𬽠、策／䇿 不在 variants 图里）。"""
-    try:
-        from open_guji_cv.variants import are_variants
-    except Exception:       # noqa: BLE001
-        are_variants = lambda a, b: False       # noqa: E731
-    edges = set()
-    ef = cv_root() / "config/hanzi/core/edges.tsv"
-    if ef.exists():
-        for l in ef.read_text(encoding="utf-8").splitlines():
-            t = l.split("\t")
-            if len(t) > 2 and t[2] == "variant":
-                edges |= {(t[0], t[1]), (t[1], t[0])}
-    return lambda a, b: bool(a and b) and (are_variants(a, b) or (a, b) in edges)
+    """异体判定同 decide 的 score.py：严格码位只认生产异体图（edges.tsv 的宽松异体不算，score_rev 4）。"""
+    from ..decide_bench.variant_judge import strict_var
+    return strict_var
 
 
 def E_l2(roots):
@@ -129,11 +119,11 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    score_rev=3,  # 2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）
+    score_rev=4,  # 2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：异体只认生产图（12-02）
     id="decide-groups", title="形近字组 benchmark（组内首选对率、弃权率、放错字必须 0；按书按组）",
-    steps=("group_decision", "char_decide"), owner="CV4", gold={b: "decide-bench/small" for b in D.BOOKS}, gold_extra=("decide-bench/large",),
+    steps=("group_decision", "char_decide"), owner="CV4", gold=dict(D.GOLD), gold_extra=("decide-bench/large",),
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="wrong_admit", run=run, score=score,
     cost="heavy", guards=(Guard("wrong_admit", "max", 0), Guard("l2_unavailable", "max", 0), Guard("flip_worse", "max", 0)),
     item_key="id", item_ok="ok", plan=plan,
-    args={"set": "small｜large｜all（缺省 small＝殿本 vol01；large＝vol02、vol04；all 两个都跑）",
+    args={"set": "small｜large｜maijing｜all（缺省 small＝殿本 vol01；large＝vol02、vol04；脉经缺省 maijing＝第 1 册测试集；all＝small＋large）",
           "pages": "N｜all：只跑组内格最多的 N 页（缺省 25；史記、全唐文缺省 8，各约 8～10 分钟，抽样）；all＝全部页（史記、全唐文 2 小时级，发版前用）"}))

@@ -33,20 +33,8 @@ a = ap.parse_args()
 
 FOLD = [set("己已巳"), set("日曰")]
 same = lambda x, y: x == y or any(x in g and y in g for g in FOLD)
-try:
-    from open_guji_cv.variants import are_variants as _cv_var
-except Exception:  # noqa: BLE001
-    _cv_var = lambda x, y: False
-EDGES = set()
-ef = Path(a.cv) / "config/hanzi/core/edges.tsv"
-if ef.exists():
-    for l in open(ef, encoding="utf-8"):
-        t = l.split("\t")
-        if len(t) > 2 and t[2] == "variant":
-            EDGES.add((t[0], t[1])); EDGES.add((t[1], t[0]))
-else:
-    print(f"⚠ 找不到 {ef}，异体只认 cv variants 图")
-is_var = lambda x, y: bool(x and y) and (_cv_var(x, y) or (x, y) in EDGES)
+from open_guji_cv.eval.decide_bench.variant_judge import make_loose_only, strict_var as is_var  # 严格码位：只认生产异体图；edges.tsv 宽松异体单列
+loose_only = make_loose_only(a.cv)
 
 def _box(q):
     xs, ys = [p[0] for p in q], [p[1] for p in q]
@@ -60,40 +48,9 @@ def _iou(p, q):
 
 
 def _alt_remap(root, sa_file, sa):
-    """备选切法（alt_cut）换了列的页：seed_admit 里这些列的格号是备选格网的号，与主切法同号却不是同一格
-    （脉经目录页前导空格：备选格网把空格剔了，主切法第 3 格＝备选第 1 格）。按原图框把备选号换成主切法同位置的格号，
-    金标（按主切法冻结格号）才对得上。CV4 11-27。"""
-    if not sa.get("alt_cols"):
-        return {}
-    page = sa["page"]
-    f = Path(root) / "row_segment" / f"p{page:04d}.json"
-    if not f.exists():
-        return {}
-    cells = json.load(open(f))["cells"]
-
-    # 备选列一列可有多份（alt_id a1、a2…）：按 (列, alt_id) 取，缺省 a1（PageAdmit.alt_cols 新形状 {列: alt_id}，旧形状 [列]）
-    want = sa["alt_cols"] if isinstance(sa["alt_cols"], dict) else {}
-
-    def boxes(cols, only=None, alt=False):
-        out = {}
-        for col in cols:
-            if only is not None and col["col"] not in only:
-                continue
-            if alt and (col.get("alt_id") or "a1") != (want.get(col["col"]) or "a1"):
-                continue
-            for cl in col.get("cells") or []:
-                if cl.get("quad_page") and cl.get("kind") not in ("blank", None):
-                    out[f"{col['col']}:{cl['slot']}{cl.get('sub') or ''}"] = _box(cl["quad_page"])
-        return out
-    alt_cols = set(sa["alt_cols"])
-    main, alt = boxes(cells["columns"], alt_cols), boxes(cells.get("alt_columns") or [], alt_cols, alt=True)
-    remap = {}
-    for k, b in alt.items():
-        best = max(((_iou(b, mb), mk) for mk, mb in main.items()), default=(0, None))
-        pre = next((x["id"].rsplit(":", 2)[0] for c in sa["columns"] for x in c["chars"][:1]), None)
-        # 对不上主切法任何格（IoU<0.5）的备选格：号别留着，否则会和主切法同号的另一格撞车
-        remap[f"{pre}:{k}"] = f"{pre}:{best[1]}" if best[0] >= 0.5 else f"alt!{pre}:{k}"
-    return remap
+    """备选切法换列的页：备选格号 → 主切法同位置格号（实现在 `alt_remap.py`，gate_bench 共用）。"""
+    from open_guji_cv.eval.decide_bench.alt_remap import alt_remap
+    return alt_remap(root, sa)
 
 
 _DIG = re.compile(r"\d+")
@@ -209,6 +166,7 @@ for l in open(a.items):
             if _ws in COVER.snaps else "unknown"
     rows.append({"id": it["id"], "book": bk, "truth": truth, "algo": ch, "rule": rule, "outcome": oc,
                  "covered": cov,
+                 "loose_variant": bool(oc == "放错字" and loose_only(ch, truth)),
                  "leak": LEAK.get((vk, ck(key))) if key else None,
                  "stratum": it.get("stratum"), "_vk": vk, "_key": key})
     if cov in (None, "unknown"):
