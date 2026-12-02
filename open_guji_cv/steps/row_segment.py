@@ -143,14 +143,15 @@ def _alt_row_follow(row: dict, col_h: int, border_bottom: "float | None") -> "di
     可高度一变整册备选表就大面积失效。
     表行若带 `border_bottom`（出表时本列下版框在列图里的 y，`yolo_alt_cells.py`／`yolo_alt_cuts.py` 新出的表自带，
     `scripts/alt_table_anchor.py` 给老表补），就按下框比：下框到列图底边的距离没变（差 ≤ TOL）才认「只是顶端变了」，
-    所有 y 平移两次下框 y 之差（＝列图增高量）；下框这头也变了就不套（同旧规矩）。没带锚点的行行为与加这条之前逐位相同。
+    所有 y 平移两次下框 y 之差（＝列图增高量）；下框这头也变了就不平移，按旧规矩办（列图高差 ≤ TOL 照旧套，否则不套）。没带锚点的行行为与加这条之前逐位相同。
     返回 `{"dy": 平移量, "row": 平移后的行（y 与 col_h 已换成本列的）}`；对不上返回 None。"""
     h0 = int(row.get("col_h") or -99)
     bb0 = row.get("border_bottom")
+    same_h = {"dy": 0.0, "row": row} if abs(h0 - int(col_h)) <= LAYOUT_CUTS_H_TOL else None
     if bb0 is None or border_bottom is None:
-        return {"dy": 0.0, "row": row} if abs(h0 - int(col_h)) <= LAYOUT_CUTS_H_TOL else None
+        return same_h
     if abs((col_h - float(border_bottom)) - (h0 - float(bb0))) > LAYOUT_CUTS_H_TOL:
-        return None
+        return same_h            # 下框那头也变了：不平移，列图高仍对得上就照旧套
     dy = round(float(border_bottom) - float(bb0), 1)
     if dy == 0.0 and h0 == int(col_h):
         return {"dy": 0.0, "row": row}

@@ -32,6 +32,8 @@ def test_top_grew_shifts_cells():
 def test_bottom_moved_not_applied():
     r = _cells_row(border_bottom=980.0)
     assert _alt_row_follow(r, 1040, 1000.0) is None
+    # 下框动了但列图高仍在容差内：照旧套（不平移）
+    assert _alt_row_follow(r, 1003, 1010.0)["row"] is r
 
 
 def test_anchor_missing_in_gate_falls_back():
