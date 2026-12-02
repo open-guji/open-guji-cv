@@ -9,7 +9,7 @@
 
 > 发版说明（CV0）：PATCH。带 #2482 #2487 #2491 #2492 #2493。
 > - **指纹变更：glyph_match 起过期**（glyph_match、char_decide、cell_state、group_decision 四步指纹变；#2492 改了 glyph_match 代码，所有书都从 3a 起判过期，出过 v0.1 的册不重跑）。
-> - **#2492 识字通用相似度模型缺省开**（glyph_sim_base_v1＋fuse mean）：没写 `sim_model` 的书（北行、幼學）改走通用模型，**执行机要装 torch**（服务器跑这些书先确认）。关法写 `params: {glyph_match: {sim_model: false}}`，写 null 关不掉。殿本书层已写 false（ZM，base_rev 2024059），可照常升钉。北行 1 册 54 页 same 5373→6177，另有 645 格 same→unsure 进待审（不改字），待审量会增加。
+> - **#2492 识字通用相似度模型缺省开**（glyph_sim_base_v1＋fuse mean）：没写 `sim_model` 的书（北行、幼學）改走通用模型，**执行机要装 torch**（服务器跑这些书先确认）。关法写 `params: {glyph_match: {sim_model: false}}`，写 null 关不掉。**更正（12-02 10:46Z）**：殿本书层的 false 已撤回——0.10.17 及更早的 cv 不认 `sim_model: false`（只收 dict／str，报 ValidationError），书层要**和改钉 ≥0.10.18 同一次推库**一起写，不能先写。殿本改钉时不写就会对殿本生效新缺省。北行 1 册 54 页 same 5373→6177，另有 645 格 same→unsure 进待审（不改字），待审量会增加。
 > - **#2493 铁证护栏 iron_cp_tie 缺省开**：同码位组平局不放行、落审（史記 03:177:5:4b 隠／𨼆）。只收紧。
 > - #2482 seed_admit 书级参数 ref_simplified_lib（缺省关，MJ 书层开）。
 > - #2491 decide-bench 异体改严格码位，score_rev decide 4／groups 4／gate 5，各书 decide 基线由 GM2 重标；#2487 decide 三项护栏对脉经缺省取 decide-bench/maijing。只动 eval。
