@@ -415,3 +415,14 @@ def _auto_4cd_products(request, monkeypatch):
             return STEPS[kind_id].run_page(self, page)[kind_id]
         return orig(self, kind_id, page)
     monkeypatch.setattr(RunContext, "product", product)
+
+
+@pytest.fixture(autouse=True)
+def _sim_default_off(request, monkeypatch):
+    """`glyph_match.sim_model` 2026-12-02 起缺省开通用底座（要权重 `models/glyph_sim_base_v1` 在本机）；造合成书的测试没有权重，
+    也不是在测它，夹具把缺省关回去（＝改缺省前的行为）。manager `tests/from_cv` 借这份 conftest。
+    要测真缺省的打 `@pytest.mark.real_sim_default`。"""
+    if request.node.get_closest_marker("real_sim_default"):
+        return
+    from open_guji_cv.steps import glyph_match
+    monkeypatch.setattr(glyph_match, "_SIM_DEFAULT_ON", False)
