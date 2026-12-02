@@ -4559,6 +4559,15 @@ ENTRIES: tuple[Equiv, ...] = (
           new="3f99e9fe86d91e52ddbb1c111d798af5817e69b89e23c966eac63ddd906f5449",
           old="e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4",
           evidence="row_segment 在脉经第 2 册 12 页上与 origin/dev 663e7aac 产物逐字节相同；脉经第 2 册 12 页（3、6、10、15、22、25、28、33、40、50、60、70），产物包 cv0.10.14.dev26-c2-snap-off 当上游、书层 frame_layers 对齐包；另有 4000 组随机参数（model_construct）的 dump／params_hash 逐字节相同、全量测试同 dev；CV2 2026-12-01"),
+    # CV2 12-02：删死开关 grid_end_fit
+    Equiv(module="open_guji_cv.steps.row_segment",
+          new="1634b67b318369a98ac3dcc53488a7da4ea2541fe689da2d1b1f93d762b242a9",
+          old="e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4",
+          evidence="删死开关 row_segment.grid_end_fit（无任何书在用，QTW／ZM／CV0 12-02 确认）及 row_boundaries.fit_grid_end：开关缺省关、不进参数 dump，关时 segment_column 不收该参数、旧代码里 `if grid_end_fit` 为假不走分支，故按构造逐字节相同；tests/test_row_grid 其余项与 test_architecture 过；2026-12-02 CV2"),
+    Equiv(module="open_guji_cv.impl.keben.row_boundaries",
+          new="e125f15b283fa085705c558d8583f5cbe848d55ea416aa537a80ec94cf23e76e",
+          old="78f5c57cc4478233c19a103b882904dbff8be2d2bf7536591fcdbc4bbdfc5af0",
+          evidence="删死开关 row_segment.grid_end_fit（无任何书在用，QTW／ZM／CV0 12-02 确认）及 row_boundaries.fit_grid_end：开关缺省关、不进参数 dump，关时 segment_column 不收该参数、旧代码里 `if grid_end_fit` 为假不走分支，故按构造逐字节相同；tests/test_row_grid 其余项与 test_architecture 过；2026-12-02 CV2"),
     # 脉经 2:9:1:5b 數被放成数（CV3 2026-12-02）：seed_admit 加书级参数 ref_simplified_lib（缺省 False、不进参数 dump），
     # match_replace/match_ref_weak/match_margin 三通道在整理本字属 simplified_refs 清单且库首位恰是其正字时取库字，并记 evidence.replaced_form。
     # 缺省关时代码路径恒假、证据不多键、参数 dump 不变，产物逐字节不变按构造成立；本机缺 manager 备料跑不了 scripts/code_equiv.py check，
