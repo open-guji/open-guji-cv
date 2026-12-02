@@ -528,7 +528,7 @@ def clean_column(warped_gray: np.ndarray, ink_threshold: int = 128,
     五小步拆分（2026-11-25）后刻本链的 Step 分开调 `band_strip`（2b）与 `trim_ends`（2c）；这个合起来的入口
     留给评测、脚本和测试。**顺序是有讲究的**：定带在抹白之前，削端在抹白之后只看文字带宽度内。
     """
-    bar_kw = {k: kwargs.pop(k) for k in ("bar_after_min_peak", "first_valley", "inner_bar_span", "stroke_guard") if k in kwargs}
+    bar_kw = {k: kwargs.pop(k) for k in ("bar_after_min_peak", "first_valley", "inner_bar_span", "stroke_guard", "guard_narrow", "guard_rows") if k in kwargs}
     denoised, band, no_rules = band_strip(warped_gray, ink_threshold, **bar_kw)
     out, diag = trim_ends(denoised, band, no_rules, ink_threshold, **kwargs)
     return out, {"band": band, **diag}
