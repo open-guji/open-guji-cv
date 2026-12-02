@@ -106,6 +106,21 @@ def test_flag_rows():
     assert len(L.flag_rows(bad, ft, L.det_loo(ft), 500)) == len(bad) // 2
 
 
+def test_simp_only_and_flag_columns(monkeypatch):
+    assert L.simp_only("隐") and L.simp_only("后") and not L.simp_only("隱") and not L.simp_only("人") and not L.simp_only("")
+    assert L.simp_flag("吕", {"吕": 25, "呂": 30}) is False and L.simp_flag("吕", {"吕": 3, "呂": 30}) is True   # 两形都常见不标
+    lib = _lib(n_chars=6, per=3)
+    labs = list(lib.labs)
+    labs[0] = chr(0x4E05)
+    bad = L.Lib(lib.ids, labs, lib.Z)
+    ft = L.features(bad)
+    top = L.flag_rows(bad, ft, L.det_loo(ft), 100)[0]
+    assert top["suggest"] == lib.labs[0] and top["suggest_simp"] == ""
+    monkeypatch.setattr(L, "simp_flag", lambda c, cnt: c == lib.labs[0])           # 建议字是简体独有字：不当默认建议，另列
+    top = L.flag_rows(bad, ft, L.det_loo(ft), 100)[0]
+    assert top["suggest"] == "" and top["suggest_simp"] == lib.labs[0] and top["relation"] == "" and top["label_simp"] == 0
+
+
 def test_skip_decided(tmp_path):
     lib = _lib(n_chars=6, per=3)
     labs = list(lib.labs)
