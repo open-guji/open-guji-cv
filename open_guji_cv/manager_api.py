@@ -126,6 +126,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "counts_as_human": ("feedback.events", "counts_as_human"),
     "counts_as_pin": ("feedback.events", "counts_as_pin"),
     "event_level": ("feedback.events", "event_level"),
+    "ai_may_override_human": ("feedback.events", "ai_may_override_human"),   # manager crop_exclude 撤排除（manager #1613，12-02）
     "BookLedger": ("variant_ledger", "BookLedger"),
     "has_products": ("utils.bootstrap", "has_products"),
     "ImageCache": ("products.cache", "ImageCache"),
