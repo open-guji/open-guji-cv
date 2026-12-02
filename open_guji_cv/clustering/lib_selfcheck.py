@@ -475,6 +475,14 @@ def simp_flag(c: str, cnt: dict) -> bool:
     return not (cnt.get(c, 0) >= SIMP_COMMON and cnt.get(t, 0) >= SIMP_COMMON)
 
 
+def trad_forms(c: str, cnt: dict) -> list:
+    """简体独有字 c 在本库里**实际存在**的繁体码位（库标签里 t2s 后等于 c 的别的字），按例数多到少。一简对多繁时只列库里有的；没有返回空。"""
+    if not simp_only(c):
+        return []
+    t2s = _OC["t2s"]
+    return [t for t, n in sorted(cnt.items(), key=lambda kv: -kv[1]) if t != c and len(t) == 1 and t2s.convert(t) == c]
+
+
 def relation(a: str, b: str, part: dict | None = None) -> str:
     """标签 a 与建议字 b 的关系：`fold`（日曰、己已巳）、`variant`（异体，不一定是标错，常是同形多码，归码位核对）、
     `near`（形近字组）、`other`（无关）；b 为空返回空串。"""
@@ -545,16 +553,17 @@ def flag_rows(lib: Lib, ft: Feats, score: np.ndarray, per_1000: float, vols=None
     rows = []
     for rk, i in enumerate(top):
         sug = ft.suggest[i] if ft.suggest[i] != lib.labs[i] else ""
-        sug_simp = ""
-        if sug and simp_flag(sug, cnt):          # 简体独有字不当默认建议，另列
+        sug_simp = sug_trad = ""
+        if sug and simp_flag(sug, cnt):          # 简体独有字不当默认建议，另列，并列库里实际有的繁体
             sug, sug_simp = "", sug
+            sug_trad = "".join(trad_forms(sug_simp, cnt))
         rows.append({"rank": rk + 1, "instance_id": lib.ids[i], "label": lib.labs[i], "suggest": sug,
                      "tier": "A" if ft.votes[i] >= 2 else "B", "relation": relation(lib.labs[i], sug, part),
                      "votes": int(ft.votes[i]), "score": round(float(score[i]), 4), "n_label": int(ft.n_lab[i]),
                      "sim_same": round(float(ft.sb[i]), 4), "sim_other": round(float(ft.ob[i]), 4),
                      "font_part": round(float(ft.f_part[i]), 4) if ft.f_part is not None else "",
                      "prov": lib.prov[i] if lib.prov else "",
-                     "label_simp": 1 if simp_flag(lib.labs[i], cnt) else 0, "suggest_simp": sug_simp})
+                     "label_simp": 1 if simp_flag(lib.labs[i], cnt) else 0, "suggest_simp": sug_simp, "suggest_trad": sug_trad})
     return rows
 
 
