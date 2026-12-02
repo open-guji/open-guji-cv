@@ -6,6 +6,12 @@
 ## [未发版]
 
 - PATCH（只动 `page_map_expect` 开着的路径，缺省关逐字节不变；CV2 Q9）：`row_segment_coltext.choose` 在 `page_map_expect` 开着时，段头或尾连续 ≥2 格无墨而参照说墨该多，就不出这一行、让该列走几何切（硬出行会把上面的字劈开凑数）。全唐文 cut-bench 64 页 `page_map_expect`＋`body_slots_tol 1.0` 开：好转 053:28:5、053:128:3、058:115:1，变坏 0，`lost_cols` 3→0。
+- PATCH（只加评测，不动 Step，指纹不变；CV2 2026-12-02，Sheldon 定）：新 bench `cut-gate-cell`——出口闸格级检测（字框外来墨规则、字框质量模型）的检出率、误报率、查准。金标 dataset `char-segmentation/cut-gate-cells`（人判过对错的格，连标注时的切分结果一起冻结），bench 不重跑切分，直接在冻结的框上调 `cut_gate.foreign_flags`／`quality_flags`，参数取书的真实配置；切分以后怎么改，这份数只反映检测本身。登记表两条「待接」换成它。
+
+- PATCH（纯评测，不碰 Step，指纹不变；CV2 12-02）：`eval/col_kind_bench.py`——非正文列金标（dataset `char-segmentation/col-kind`）对产物：版心／劈列认出率、负例误报、认出却还切出字框（人钉列不计）；`python -m open_guji_cv.eval.col_kind_bench --items … --products …`。汉书 6 页现 7/7、误报 0、被切出 0。
+
+- PATCH（**缺省开**；指纹变更：column_geometry 起过期，出过 v0.1 的册不重跑只标过期；CV2 12-02，Sheldon 定尽量缺省开）：`column_geometry.col_kind_guess`＋`col_kind_route` 缺省开——第一步没判出类型的版心列位、假竖线劈开的半列，第二步兜底认出、同版心一路不切；六册 9025 列命中 7 列，全是人确认的非正文列、正文列误报 0。关回：书层或册层写 `col_kind_guess: false`（关时逐字节同旧）。拒因文字「non_body_column：第一步没判出类型」不变。
+
 ## [0.10.25] - 2026-12-02
 
 > 发版说明（CV0）：PATCH。带 #2526 #2527 #2529。**指纹不变**，升钉不判过期，不改产物。
