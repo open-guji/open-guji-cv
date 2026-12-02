@@ -171,6 +171,9 @@ def score_matrix(counts: list[np.ndarray | None], R: np.ndarray) -> np.ndarray:
 
 #: `expect`：墨少的字位（只有右半的小注、「一二三」这类细字）该有的墨量上限，占本列有墨格墨量中位数的比例
 LIGHT_FRAC = 0.6
+#: `page_map_expect` 开着时（`light` 非空才走）：段的头或尾连着这么多格没墨、参照却说是墨该多的字，这一行参照与书影对不上（参照分行不同、多出字），
+#: 不出行、让这列走几何切；硬出行会把上面的字劈开凑数（全唐文 053:128:3 参照 18 字、书影 15 字）。
+END_GAP = 2
 LIGHT_CHARS = frozenset("一二三")
 
 
@@ -200,11 +203,26 @@ def choose(good: list[int], n: int, ink: np.ndarray, n_slots: int, light: list[b
     # 段内缺墨的格不能太多（细字量不出墨可以；满列或差一格满列的，字数本身就钉住了段，放宽到一半）
     if k < n - max(1, n // 4) and not (n >= n_slots - 1 and k >= n // 2):
         return None
+    if light and _end_gap(keep, gs, light) >= END_GAP:
+        return None
     drop = [x for x in good if x not in keep]
     if drop and (any(min(abs(x - y) for y in keep) < 2 for x in drop)
                  or (len(drop) > 3 and any(min(abs(x - y) for y in keep) < 3 for x in drop))):
         return None
     return keep
+
+
+def _end_gap(keep: list[int], gs: set[int], light: list[bool]) -> int:
+    """段的头或尾连着几格没墨、而参照说那里是墨该多的字（取头尾里多的一头）。"""
+    def run(pairs) -> int:
+        k = 0
+        for x, lt in pairs:
+            if x in gs or lt:
+                break
+            k += 1
+        return k
+    pairs = list(zip(keep, light))
+    return max(run(pairs), run(reversed(pairs)))
 
 
 def page_rows(book: str, page: int, grid: np.ndarray, lines: list[list], n_slots: int,
