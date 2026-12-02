@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（12-02，GM2，纯评测）：cut-2d `guard_overrides` 加脉经 99k3i35yww lost_cols 4（册 1 四列真跟丢，CV2 看图确认，出处 #21853；回收条件写在 cut.py 注释）。不动产物。
 - PATCH（改缺省，缺省输出变；CV2 Q3，CV0 12-02 定）：`row_segment.jiazhu_net` 缺省 `jiazhu_net_v3`（小注格分类器当雙行小注段判据第二意见）转开；写 `""` 关。cut-2d 开 vs 关变坏均 0：脉经 1+2 册好转 13、全唐文 12 册好转 11、汉书 0/0、史記 0/0、朱楓林集 0/0；殿本待 ZM 跑，出数前书层关。影响：第二步 `row_segment` 起（cell_shrink 及以后）判过期（出过 v0.1 的册只标过期不重跑），L2。套书 segment_column 没有该参数的书缺省当关。
 - PATCH（只加评测，不动 Step，指纹不变；CV2 2026-12-02，Sheldon 定）：新 bench `cut-gate-cell`——出口闸格级检测（字框外来墨规则、字框质量模型）的检出率、误报率、查准。金标 dataset `char-segmentation/cut-gate-cells`（人判过对错的格，连标注时的切分结果一起冻结），bench 不重跑切分，直接在冻结的框上调 `cut_gate.foreign_flags`／`quality_flags`，参数取书的真实配置；切分以后怎么改，这份数只反映检测本身。登记表两条「待接」换成它。
 
