@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- **seed_admit 加书级参数 `ref_simplified_lib`**（PATCH，缺省关、不进参数 dump；CV3，脉经 2:9:1:5b 數被放成数）：开了之后 match_replace／match_ref_weak／match_margin 三通道，整理本字在 `config/dicts/simplified_refs.txt` 且库首位恰是其正字时取库字，证据记 `replaced_form`（src=simplified_refs）。**清单作用范围从 align_ref 扩到 seed_admit 三通道**（CV4 书面同意，前提：只在整理本字在清单、且库首位恰是其正字时取库字；不改底本识别、不进 3a）。指纹：seed_admit、seed_admit_params 代码哈希变，已登 code_equiv（缺省关按构造逐字节不变，待 GM2 核 0 步变）；缺省关的册不过期，MJ 在书层开后 char_decide 起过期（只该册）。
+
 ## [0.10.16] - 2026-12-02
 
 > 发版说明（CV0）：

@@ -993,6 +993,7 @@ class SeedAdmitStep(Step):
                 # 𨽾/𠮓）的组，dual 位还是照写库 unsure 时的整理本形，E 报 82/91 才发现。
                 form_ev = None
                 form_open = False
+                replaced_form = None
                 if ok and align_char and is_corpus_channel and r.verdict != "same":
                     forms = group_forms(ledger, align_char)
                     if len(forms) >= 2:
@@ -1030,6 +1031,15 @@ class SeedAdmitStep(Step):
                         else:
                             ok, channel, prov, char = False, None, "", None
                             doubts = doubts + ["replace_form"]
+                # 纯简体清单兜底（`ref_simplified_lib`，CV3 2026-12-02）：三条整理本通道放行的格，整理本字是清单里的纯简体、
+                # 库首位恰是它的语义正字时放库字（v1 `seeding.ref_admit_char`，v2 选字一直不经它）。只作用于整理本字 `align_char`。
+                if (ok and p.ref_simplified_lib and channel in ("match_replace", "match_ref_weak", "match_margin")
+                        and form_ev is None and r.verdict != "same" and r.candidates and align_char and char == align_char):
+                    from ..clustering.seeding import ref_admit_char as _ref_admit_char
+                    _new = _ref_admit_char(align_char, list(r.candidates), vm_here) or char
+                    if _new != char:
+                        replaced_form = {"from": char, "to": _new, "src": "simplified_refs"}
+                        char = _new
                 # 上下文当第三路：库没定下来、但 Step6 过了门槛，仍可进库
                 # （provenance=context，设计 §3.2 的分级）。字形层照录 —— 这里
                 # 用的是候选内选出的 surface，不引入候选外的字。形未定时不走：
@@ -1196,6 +1206,7 @@ class SeedAdmitStep(Step):
                               "ocr": (o.topk[:3] if o else []),
                               "ctx_margin": (d.margin if d else None),
                               **({"form": form_ev} if form_ev else {}),
+                              **({"replaced_form": replaced_form} if replaced_form else {}),
                               **({"approx": apx_ev} if apx_ev else {}),
                               **({"patch_missing": patch_missing[r.id]}
                                  if r.id in patch_missing else {}),
