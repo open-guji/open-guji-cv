@@ -23,7 +23,10 @@ ap.add_argument("--against")
 ap.add_argument("--jobs", default="4")
 ap.add_argument("--warm-cv", help="11-25 切字拆步前的 cv 检出：包里没有 column_bands（各书 main 包多是钉的 cv 0.7.x 线）时，先用它跑一遍补字块")
 ap.add_argument("--guji", default=str(Path(sys.executable).with_name("guji")))
+ap.add_argument("--allow-missing-deps", action="store_true", help="本机缺 torch／joblib／向量索引也照跑（缺省拒跑）")
 a = ap.parse_args()
+from open_guji_cv.eval.decide_bench.env_check import require_deps, variant_problems
+require_deps(allow=a.allow_missing_deps)      # 缺件起跑就拒（CV0 12-02）
 work = Path(a.work).resolve(); work.mkdir(parents=True, exist_ok=True)
 wss = dict(s.split("=", 1) for s in a.ws)
 want = {_vn(x) for x in a.books.split(",")} if a.books else None
@@ -71,6 +74,9 @@ for b in books:
     subprocess.run(cmd, check=True, env={**env, "GUJI_WORKSPACE": str(ws)}, cwd=ws)
     import shutil
     res = work / "exp" / cfg["name"] / "A" / vol
+    _bad = variant_problems(res, cfg["to"] if isinstance(cfg.get("to"), str) else "char_decide")
+    if _bad:     # 某步全页失败／最终步没产出：整个变体判失败，不往下评
+        raise SystemExit(f"✗ 变体 A（{b['ws']}/{vol}）判失败，不往下评：" + "；".join(_bad))
     keep = work / "keep" / f"{b['ws']}-{vol}"           # 只留打分要的两步，其余连同快照、缓存删掉（每册几百 MB）
     for st in ("seed_admit", "row_segment"):
         shutil.copytree(res / st, keep / st, dirs_exist_ok=True)

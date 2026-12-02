@@ -72,6 +72,7 @@ def ck(cid):
     return f"{pre}{vnum(v)}:{rest}"
 
 
+FALLBACK = []   # 退回读 seed_admit 的产物根（报告里标 fallback）
 algo = {}
 WIN = {}     # (册, 格) → 看图判窗口键（待审格 evidence.vis_ctx 的 ctx_hash），被覆盖档判窗口命中用
 #: 人裁泄漏（CV4 2026-12-01，CV0 定口径）：被评产物里这一格走了人裁来源——放行通道／provenance 是 human，或 evidence.vis_ruling.level＝human
@@ -79,9 +80,19 @@ WIN = {}     # (册, 格) → 看图判窗口键（待审格 evidence.vis_ctx �
 LEAK = {}
 for spec in a.run:
     vol, root = spec.split("=", 1)
-    fs = glob.glob(str(Path(root) / "char_decide" / "p*.json")) or glob.glob(str(Path(root) / "seed_admit" / "p*.json"))   # 11-28 起收尾叫 char_decide，旧册还是 seed_admit
-    if not fs:
-        raise SystemExit(f"{root} 下没有 char_decide／seed_admit 产物")
+    # 11-28 起收尾叫 char_decide。只有变体目录里根本没有 char_decide 这一步（旧册、旧产物根）才退回 seed_admit，并标 fallback；
+    # char_decide 目录在而页空＝收尾没跑出来（缺 torch 等整步失败），必须报错——不许退读冻结快照里带人裁的旧 seed_admit（12-02 脉经 human_leak 1474/1520）
+    _cd = Path(root) / "char_decide"
+    if _cd.is_dir():
+        fs = glob.glob(str(_cd / "p*.json"))
+        if not fs:
+            raise SystemExit(f"✗ {root}/char_decide 目录在、却一页产物都没有：收尾整步失败，不评（不退回读 seed_admit 快照）。先查依赖（python -c \"import torch\"、pull-rare-index）与 exp 日志")
+    else:
+        fs = glob.glob(str(Path(root) / "seed_admit" / "p*.json"))
+        if not fs:
+            raise SystemExit(f"{root} 下没有 char_decide／seed_admit 产物")
+        FALLBACK.append(root)
+        print(f"⚠ fallback=seed_admit：{root} 没有 char_decide 这一步，按旧册读 seed_admit（这不是现行收尾的结果）", file=sys.stderr)
     for f in fs:
         _d = json.load(open(f))
         _sa = _d.get("char_decide") or _d["seed_admit"]
@@ -165,7 +176,7 @@ for l in open(a.items):
         cov = COVER.of(_ws, keys=[an.get("key_at_freeze"), key], book=an["book"], u=an.get("u"), win_hash=WIN.get((vk, ck(key))) if key else None) \
             if _ws in COVER.snaps else "unknown"
     rows.append({"id": it["id"], "book": bk, "truth": truth, "algo": ch, "rule": rule, "outcome": oc,
-                 "covered": cov,
+                 "covered": cov, "fallback": roots[vk] in FALLBACK,
                  "loose_variant": bool(oc == "放错字" and loose_only(ch, truth)),
                  "leak": LEAK.get((vk, ck(key))) if key else None,
                  "stratum": it.get("stratum"), "_vk": vk, "_key": key})
@@ -185,6 +196,8 @@ _leak = [r for r in rows if r.get("leak")]
 print(f"human_leak = {len(_leak)}" + ("  ✗ 被评产物吃了人裁（金标格上），分数虚高" if _leak else "  ✓"))
 for r in _leak[:20]:
     print("  人裁泄漏", r["id"], r["leak"], r["truth"], "→", r["algo"])
+if FALLBACK:
+    print(f"fallback = {len(FALLBACK)} 个产物根读的是 seed_admit（没有 char_decide 步）：{', '.join(FALLBACK)}  ⚠ 不是现行收尾的结果")
 _miss = sum(1 for r in rows if r["outcome"] == "缺格")
 _miss_rate = _miss / len(rows) if rows else 1.0
 MISS_FAIL = _miss_rate > a.max_missing
