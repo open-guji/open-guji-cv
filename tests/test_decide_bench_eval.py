@@ -320,3 +320,92 @@ def test_maijing_default_set_routing(tmp_path):
         g = B.get(bid).gold
         assert g["99k3i35yww"] == "decide-bench/maijing" and g["988g3f0wsu"] == "decide-bench/small"
     assert "1" in D.plan(tmp_path / "decide-bench" / "small", "99k3i35yww", [])
+
+
+# ---------------------------------------------------------------- 缺件拒跑与失败判定（CV4 12-02，CV0 定）
+def _seed_old(root):
+    """冻结快照里带进来的旧 seed_admit（人裁通道）：不许被当成现行收尾的结果读。"""
+    (root / "seed_admit").mkdir(parents=True)
+    chars = [{"id": f"v1:1:1:{i}", "char": "字", "admit": True, "channel": "human", "evidence": {}} for i in range(1, 11)]
+    (root / "seed_admit" / "p0001.json").write_text(json.dumps({"seed_admit": {"page": 1, "columns": [{"col": 1, "chars": chars}]}}), encoding="utf-8")
+
+
+def test_score_char_decide_dir_empty_is_error_not_fallback(tmp_path):
+    ip, root = _make_run(tmp_path, n_gold=10, n_cells=10)
+    (root / "char_decide" / "p0001.json").unlink()            # 目录在、页全空（3c 全失败，下游没写）
+    _seed_old(root)
+    r = _score(ip, root)
+    assert r.returncode != 0 and "char_decide" in (r.stdout + r.stderr) and "human_leak" not in r.stdout, r.stdout + r.stderr
+
+
+def test_score_fallback_only_when_step_absent_and_marked(tmp_path):
+    ip, root = _make_run(tmp_path, n_gold=10, n_cells=10)
+    import shutil
+    shutil.rmtree(root / "char_decide")                        # 变体里根本没有这一步（旧册）：才读 seed_admit，并标 fallback
+    _seed_old(root)
+    r = _score(ip, root)
+    assert "fallback=seed_admit" in r.stderr and "fallback = 1" in r.stdout
+    out = tmp_path / "o.jsonl"
+    _score(ip, root, "--out", str(out))
+    assert all(json.loads(l)["fallback"] for l in out.read_text(encoding="utf-8").splitlines())
+
+
+def test_score_missing_page_cells_count_as_missing(tmp_path):
+    ip, root = _make_run(tmp_path, n_gold=10, n_cells=6)       # 本步缺的格记缺格，进缺格率（不是放错也不是放对）
+    r = _score(ip, root, "--max-missing", "1.0")
+    assert "缺格 4／10" in r.stdout
+
+
+def test_variant_problems_all_pages_failed_step(tmp_path):
+    from open_guji_cv.eval.decide_bench.env_check import variant_problems
+    root = tmp_path / "A" / "v1"
+    (root / "glyph_candidate").mkdir(parents=True)
+    (root / "glyph_candidate" / "_manifest.jsonl").write_text(
+        "".join(json.dumps({"key": f"p{i:04d}", "status": "failed", "error": "No module named 'torch'"}) + "\n" for i in range(1, 4)), encoding="utf-8")
+    (root / "char_decide").mkdir()                              # 下游一页没写
+    bad = variant_problems(root, "char_decide")
+    assert any("glyph_candidate 全部 3 页失败" in b and "torch" in b for b in bad)
+    assert any("char_decide 一页产物都没有" in b for b in bad)
+    # 部分页失败、有页成功：不判整步失败
+    (root / "glyph_candidate" / "_manifest.jsonl").write_text(
+        json.dumps({"key": "p0001", "status": "ok"}) + "\n" + json.dumps({"key": "p0002", "status": "failed"}) + "\n", encoding="utf-8")
+    (root / "char_decide" / "p0001.json").write_text("{}", encoding="utf-8")
+    assert variant_problems(root, "char_decide") == []
+
+
+def test_require_deps_refuses_without_torch(monkeypatch):
+    from open_guji_cv.eval.decide_bench import env_check as E
+    monkeypatch.delenv(E.ALLOW_ENV, raising=False)
+    monkeypatch.setattr(E, "missing_deps", lambda: ["没装 torch"])
+    with pytest.raises(SystemExit) as ei:
+        E.require_deps()
+    assert ei.value.code == 2
+    E.require_deps(allow=True)                                  # 放行只提醒
+    monkeypatch.setenv(E.ALLOW_ENV, "1")
+    E.require_deps()
+
+
+def test_run_py_refuses_when_deps_missing(tmp_path):
+    """run.py 起跑即查依赖：缺件退出码 2，不降级跑（用 GUJI 缺件环境变量无法造缺 torch，这里把 find_spec 打成没有）。"""
+    code = ("import importlib.util as u, sys; _f = u.find_spec; u.find_spec = lambda n, *a, **k: None if n in ('torch', 'joblib') else _f(n, *a, **k); "
+            "sys.argv = ['run', '--shard', 'x', '--ws', 'w=x', '--work', 'x', '--name', 'n']; "
+            "import runpy; runpy.run_module('open_guji_cv.eval.decide_bench.run', run_name='__main__')")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env={k: v for k, v in __import__("os").environ.items() if k != "GUJI_ALLOW_MISSING_DEPS"})
+    assert r.returncode == 2 and "拒跑" in r.stderr, r.stdout + r.stderr
+
+
+def test_gate_bench_missing_pages_and_empty_dir(tmp_path):
+    ip, root = _make_run(tmp_path, n_gold=10, n_cells=10)
+    base = tmp_path / "base.jsonl"
+    rows = [{"id": f"v1:1:1:{i}", "book": "书", "truth": "字", "algo": "字", "rule": "admit:match_ref", "outcome": "放对"} for i in range(1, 11)]
+    base.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
+    (root / "char_decide" / "p0001.json").unlink()
+    r = subprocess.run([sys.executable, "-m", "open_guji_cv.eval.decide_bench.gate_bench", "--run", f"v1={root}", "--baseline", str(base)],
+                       capture_output=True, text=True)
+    assert r.returncode != 0 and "char_decide" in (r.stdout + r.stderr)
+
+
+def test_scorers_bump_score_rev():
+    from open_guji_cv.eval import bench as B
+    from open_guji_cv.eval.benches import decide as D, decide_gate as DG, decide_groups as DR  # noqa: F401
+    assert B.get("decide").score_rev >= 5 and B.get("decide-groups").score_rev >= 5 and B.get("decide-gate").score_rev >= 6

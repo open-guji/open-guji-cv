@@ -63,7 +63,10 @@ ap.add_argument("--group-pages", type=int, default=0,
 ap.add_argument("--gold-pages", action="store_true", help="只跑有金标（active）的页，页内整页照跑；金标稀疏的新册（全唐文 qtw-new）用，score 只对这些页打分")
 ap.add_argument("--no-warm-check", action="store_true", help="cv≥#1952（dev 17888d4）后冻结包可直接跑，不再要求字块缓存/--warm-cv")
 ap.add_argument("--guji", default=str(Path(sys.executable).with_name("guji")))
+ap.add_argument("--allow-missing-deps", action="store_true", help="本机缺 torch／joblib／向量索引也照跑（只提醒；缺省拒跑，退出码 2）")
 a = ap.parse_args()
+from open_guji_cv.eval.decide_bench.env_check import require_deps, variant_problems
+require_deps(allow=a.allow_missing_deps)      # 缺件起跑就拒：不降级跑、不退回读快照里的旧产物（CV0 12-02）
 
 shard, work = Path(a.shard), Path(a.work).resolve()
 bench = yaml.safe_load(open(shard / "bench.yaml"))
@@ -132,6 +135,11 @@ for b in bench["books"]:
     _t0 = _time.monotonic()
     subprocess.run(cmd, check=True, env={**env, "GUJI_WORKSPACE": str(ws)}, cwd=ws)
     _tick("exp_run", _t0)
+    _final = bench["to"] if isinstance(bench.get("to"), str) else "char_decide"
+    for _v in (("P", "Q") if a.params_a else ("B",) if (a.b_only and a.params) else ("A", "B") if a.params else ("A",)):
+        _bad = variant_problems(work / "exp" / cfg["name"] / _v / vol, _final)
+        if _bad:     # 某步全页失败／最终步没产出：整个变体判失败，不往下评（否则 score 会读到快照里的旧产物）
+            raise SystemExit(f"✗ 变体 {_v}（{b['ws']}/{vol}）判失败，不往下评：" + "；".join(_bad))
     for v, k in ((("P", "A"), ("Q", "B")) if a.params_a else (("B", "A"),) if (a.b_only and a.params) else (("A", "A"), ("B", "B")) if a.params else (("A", "A"),)):
         runs[k].append(f"{b['ws']}/{vol}={work / 'exp' / cfg['name'] / v / vol}")
 
