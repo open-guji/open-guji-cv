@@ -234,7 +234,15 @@ def cmd_pipeline(args) -> None:
     _guard_cv_version(eng.book, allow=getattr(args, "allow_cv_mismatch", False), why=getattr(args, "why", None),
                       eng=eng)
     steps = cli_steps(eng, getattr(args, "from_step", None), getattr(args, "to_step", None))
-    pages = eng.book.resolve_pages(args.pages)
+    if args.pages is None:       # 没给 --pages：照旧只跑 dev_set，但说出来（MJ 12-02：--force 不带 --pages 只重跑 4 页）
+        args.pages = "dev_set"
+        pages = eng.book.resolve_pages(args.pages)
+        n_all = len(eng.book.all_pages())
+        if len(pages) < n_all:
+            print(f"⚠ 没给 --pages：只跑 dev_set {len(pages)} 页（全册 {n_all} 页）；整册加 --pages all",
+                  file=sys.stderr, flush=True)
+    else:
+        pages = eng.book.resolve_pages(args.pages)
     if not getattr(args, "no_prep", False):
         _prepare(eng, steps, jobs=max(1, getattr(args, "jobs", 1) or 1))
     _preflight_deps(eng, steps, allow=getattr(args, "allow_missing_deps", False))
@@ -1147,9 +1155,9 @@ def _add_override(p: argparse.ArgumentParser) -> None:
 
 def _add_pages(p: argparse.ArgumentParser) -> None:
     import os
-    p.add_argument("--pages", default="dev_set",
-                   help="dev_set（默认）| all | 3-6,9 之类的页号表达式")
-    p.add_argument("--force", action="store_true", help="无视指纹，强制重跑")
+    p.add_argument("--pages", default=None,
+                   help="dev_set（默认，不给时开跑前提示只跑几页）| all | 3-6,9 之类的页号表达式")
+    p.add_argument("--force", action="store_true", help="无视指纹，强制重跑（只管已选的页；整册重跑要同时 --pages all）")
     p.add_argument("--stop-on-error", action="store_true", help="一页失败就停")
     p.add_argument("--strict-pages", action="store_true",
                    help=f"有任一页失败就以 {EXIT_STEP_FAILED} 退出（缺省只在某步这批页全失败时非零）")
