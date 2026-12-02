@@ -3,17 +3,19 @@
 Sheldon 12-02 定：字框不应带上下边框，**1px 也算带**。做法「框线内缩」：在列端那条边附近认出版框横线所在的行，
 把框边收到线行里侧，再贴墨。只改列端那一边，左右与字间的边不动。
 
-认线（`frame_rows`）：以整列宽为准、框左右各外伸 `ext`×列宽开窗；逐行先去竖笔竖界行（竖向开运算），把 ≤`close_px` 的断口连上
+认线（`frame_rows`）：以整列宽为准、框左右各外伸 `ext`×列宽开窗；逐行先去竖笔竖界行（竖向开运算），把 ≤`close_frac`×半页宽的断口连上
 （磨断的虚线内框），只留长 ≥`run_min`×列宽的横段；一行算线＝整窗长段覆盖 ≥`full_min`、列左右外伸段较少一侧 ≥`side_min`
-且（两侧都 ≥`side_both` 或较多一侧 ≥`side_one`）。线行上下 `fringe_rows` 行内、去竖笔后整窗墨 ≥`fringe_raw` 的毛边并进来（用去竖笔后的墨，免得把压在线上的字脚当毛边：朱楓林集 1:101:3:20「而」两腿）。
+且（两侧都 ≥`side_both` 或较多一侧 ≥`side_one`）。线行上下 `fringe_frac`×半页宽行内、去竖笔后整窗墨 ≥`fringe_raw` 的毛边并进来（用去竖笔后的墨，免得把压在线上的字脚当毛边：朱楓林集 1:101:3:20「而」两腿）。
 字自己的横画只在本列里、外伸段没有长横段，所以不算线；邻列的字墨被竖向开运算与「长段」两道筛掉。
 
 框里的线行只认从列端那条边往里连着的一段（`edge_band`；中间可隔空白行或 1–2 行淡毛边）。更深处的「线行」是字的横画连到邻列，不算。
 
-护栏：要收掉的那截里，不在线行上、又和留下的字墨连着的墨（穿线的笔画，如越过内框的勾）≥ max(`guard_px`, `guard_frac`×框面积)
+护栏：要收掉的那截里，不在线行上、又和留下的字墨连着的墨（穿线的笔画，如越过内框的勾）≥ max((`guard_side`×半页宽)², `guard_frac`×框面积)
 就不收（越框的字按 cut-frame 口径整字进框）。
 
 坐标：`bbox_page` 右上原点，原图上框是 [W−1−x1, W−1−x0) × [y0, y1)，四舍五入取整（同 `cell_shrink._trim_ink`）。
+
+长度阈值一律按半页宽（页图宽 W）的比例记（Sheldon 12-02 通用规矩：换分辨率不错），列宽倍数的照旧。
 """
 from __future__ import annotations
 
@@ -27,17 +29,17 @@ class EndRuleTrimParams(BaseModel):
     """`CellShrinkParams.end_rule_trim` 的判据（CV2 2026-12-02，六书 bench 列端格上量的，见模块头）。"""
     ext: float = 1.5           # 线窗：框（整列宽）左右各外伸几倍列宽
     run_min: float = 0.4       # 长横段：至少几倍列宽
-    close_px: int = 15         # 虚线断口：≤ 这么宽的空隙连上
-    vert_min: int = 15         # 去竖笔：竖向开运算核高 max(vert_min, 0.3×列宽)
+    close_frac: float = 0.008  # 虚线断口：≤ 此比例×半页宽的空隙连上（半页宽 1790px 的史記约 15px）
+    vert_frac: float = 0.008   # 去竖笔：竖向开运算核高 max(此比例×半页宽, 0.3×列宽)
     full_min: float = 0.5
     side_min: float = 0.2
     side_both: float = 0.4
     side_one: float = 0.6
     fringe_raw: float = 0.25
-    fringe_rows: int = 2
+    fringe_frac: float = 0.0011  # 毛边最多长几行：此比例×半页宽（史記约 2 行），至少 1 行
     reach_out: float = 0.6     # 认线的行窗：框外几倍框高
     reach_in: float = 0.35     # 框里几倍框高
-    guard_px: int = 20
+    guard_side: float = 0.0025  # 护栏下限：穿线墨 ≥ (此比例×半页宽)²（史記约 20px）
     guard_frac: float = 0.01
 
 
@@ -45,15 +47,16 @@ def frame_rows(ink: np.ndarray, y_lo: int, y_hi: int, lx0: int, lx1: int, w: flo
     """[y_lo, y_hi) 里的版框横线行（原图行号）。`ink` 0/1 左上原点；[lx0, lx1) 是整列的横向范围，`w` 是参考列宽。"""
     import cv2
     H, W = ink.shape
+    close_px, vert_px = max(3, round(p.close_frac * W)), max(3, round(p.vert_frac * W))
     ext = max(10, int(p.ext * w))
     a, b = max(0, lx0 - ext), min(W, lx1 + ext)
     y_lo, y_hi = max(0, y_lo), min(H, y_hi)
     if y_hi <= y_lo or b - a < 10:
         return set()
     seg = np.ascontiguousarray(ink[y_lo:y_hi, a:b], dtype=np.uint8)
-    vert = cv2.morphologyEx(seg, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(p.vert_min, int(0.3 * w)))))
+    vert = cv2.morphologyEx(seg, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(vert_px, int(0.3 * w)))))
     hseg = seg & (1 - vert)
-    clo = cv2.morphologyEx(hseg, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (p.close_px, 1)))
+    clo = cv2.morphologyEx(hseg, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (close_px, 1)))
     run = cv2.morphologyEx(clo, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(8, int(p.run_min * w)), 1)))
     full, raw = run.mean(1), hseg.mean(1)
     L = run[:, : lx0 - a].mean(1) if lx0 > a else full
@@ -61,7 +64,7 @@ def frame_rows(ink: np.ndarray, y_lo: int, y_hi: int, lx0: int, lx1: int, w: flo
     rows = {y_lo + i for i in range(len(full))
             if full[i] >= p.full_min and min(L[i], R[i]) >= p.side_min
             and (min(L[i], R[i]) >= p.side_both or max(L[i], R[i]) >= p.side_one)}
-    for _ in range(p.fringe_rows):
+    for _ in range(max(1, round(p.fringe_frac * W))):
         for y in list(rows):
             for yy in (y - 1, y + 1):
                 if yy not in rows and y_lo <= yy < y_hi and raw[yy - y_lo] >= p.fringe_raw:
@@ -119,7 +122,7 @@ def end_rule_trim_box(ink: np.ndarray, bbox, end: str, col_x: tuple[int, int], r
         dl, kl = (cc[:cut], cc[cut:]) if end == "head" else (cc[cut:], cc[:cut])
         shared = (set(np.unique(dl).tolist()) & set(np.unique(kl).tolist())) - {0}
         cross = int(sum(int((dl == lab).sum()) for lab in shared))
-        if cross >= max(p.guard_px, p.guard_frac * w * h):
+        if cross >= max((p.guard_side * W) ** 2, p.guard_frac * w * h):
             info["guard"] = cross
             return None, info
     # 贴墨：跳过线行抹掉后没墨的行

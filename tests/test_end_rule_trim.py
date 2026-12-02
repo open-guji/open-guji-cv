@@ -4,7 +4,7 @@ import numpy as np
 from open_guji_cv.seg.end_rule import EndRuleTrimParams, end_rule_trim_box, frame_rows
 
 P = EndRuleTrimParams()
-W, H = 600, 400
+W, H = 1800, 400                                  # 半页宽按真书（史記约 1790px），阈值按它的比例算
 
 
 def _page(line_y=(100, 104), dashed=False):
