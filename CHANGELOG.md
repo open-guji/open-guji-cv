@@ -5,6 +5,18 @@
 
 ## [未发版]
 
+## [0.10.17] - 2026-12-02
+
+> 发版说明（CV0）：**紧急补丁，修 v0.10.16 的 human_by_u 误绑；各书可恢复升钉（直接升 v0.10.17，跳过 v0.10.16）。**
+> - **人裁按 u 绑格只认人裁**（#2483，CV4）：只有 actor=user 且 level 为 human 或缺失（且不在批次覆盖表）的裁定按 u 绑；actor=model、level=ai／machine、actor 缺失都不按 u 绑（照 human_by_u 关时的老路径按框／格号当钉）；`by=anon:…` 只认白名单 anon:sheldon、anon:SJ-3a-1130、anon:SJ-unrec-1130。同格最新一条人裁是 skip 时，旧钉（人裁或 AI 钉）作废、这格退回待审（doubt `human_skip`）。修脉经 2:26:12:18 AI「鼠」被当人裁放行。
+> - 指纹变更：char_decide、cell_state、group_decision、decide_gate 起过期（所有书）。出过 v0.1 的册只标过期、不重跑；已升 v0.10.16 的册（脉经 2 等）升 v0.10.17 后从 char_decide 起局部重跑，重跑后再标 main。
+> - 底库仍 b37（同 v0.10.16）；从 v0.10.15 及更早升上来的册要一起改钉 `--global-ver 37`。
+> - **更正 v0.10.16 说明**：「#2475 脉经第 2 册约 6 格从 seed_admit 起重跑后改取库字形」不成立——v2 seed_admit 没调用 simplified_refs 清单，#2475 实际没生效；修复由 CV3 另出（书级参数、缺省关），随后续版本发。
+> - 纯重构／测试：#2484（core 按步登记过期检查 stale_hooks，钉子判据搬到 steps/row_segment_pins，去掉 engine 向上 import；fp 0 步变；钉子回调要在导入 open_guji_cv.steps 后才登记）、#2485（修 v0.10.15/16 遗留的 cv 测试红：human_chars 桩、cut_gate SPLIT_PARTIAL_OK、重生 corpus-registry）。切 rc 前 cv 全套 5833 过 0 败。
+> - 发版规矩更新（#2486）：不限发版频率；PATCH 不跑护栏整轮；改开关缺省值的 PR 必须带两种版式各一册的端到端用例；人裁口径如上。
+
+- PATCH（**修 bug、进指纹**：`seed_admit`（char_decide）代码改，所有书 char_decide 及下游（cell_state、group_decision、decide_gate 等）判过期；CV0 12-02 定口径，CV4）：`human_by_u`／`human_u_prefer`（v0.10.16 起缺省开）按 u 绑格**只认人裁**，并让同格更晚的「人跳过」盖过旧条。脉经 2:26:12:18：MJ-ai-1201-look 一条只带 u、actor=model、level=ai 的「鼠」被 u 绑上、走 human 通道放行；用户 12-02 00:11Z 更晚的 skip（actor=user、level=human）在 `human_chars` 里被当「没字」忽略。①人裁＝`feedback.events.is_user_ruling`：actor=user 且 level 为 human 或缺失（不在批次覆盖表）；actor=model 不论 level 一律不算（史記 SJ-歸一-1127 2,131 条误写 level=human）；level=ai／machine 不算；actor 缺失不算；by=anon:… 不算，白名单 `events.U_BIND_ANON_ALLOW` 只收 `anon:SJ-3a-1130`、`anon:SJ-unrec-1130`（Sheldon 12-02 确认是本人票）；SJ-cmp-1201、SJ-wiki-1130（GM2 核实为 SJ 自判）、SJ-ref2/ref2b-1130、SJ-tail-1201、SJ-lac/pua-1129、殿本 by=anon:sheldon 仍不认，要加由 CV0 定。另修 `tests/test_ink_marks_straddle.py` 的 human_chars 桩（加 `**_kw`，v0.10.16 起 seed_admit 传 by_u）；actor 缺失／认不出的（unknown）生产不认，评测口径 #2461 照旧当人判跳过。非人裁事件照 human_by_u 关时的老路径（框／补锚／格号），也不再挂 `rebound_u_mismatch`。②`human_by_u` 开时，同格（绑后现格）最新一条人裁是 `skip` → 之前的钉（人裁或 AI 钉）作废、字形库旧字也让位，该格机器放行的退回待审（新 doubt `human_skip`，evidence 记被盖掉的字），之后人再裁照常采信、之后的 AI 钉压不过。同格多条人裁照旧按时间取最新。③`human_by_u` 写 false 的册：绑定与取字逐字节同旧（skip 规则不生效）。评测口径（#2461 `vis_ruling_skip_human`：level 缺失／unknown 当人判跳过）不变。中心库 12-02 实查带 u 的非人裁钉（v0.10.16 会被 u 绑上的）：殿本 615（zm-ai-confirm-20261201 556、ZM-cmpqc 43 等）、史記 5,481、全唐文 553、脉经 8、朱楓林集 117；殿本 210 格 A/B 绑回的全是 actor=user 人裁，补丁后照样绑回。新增 `tests/test_u_bind_user_ruling.py`（含 2:26:12:18 回归）。
+
 ## [0.10.16] - 2026-12-02
 
 > 发版说明（CV0）：

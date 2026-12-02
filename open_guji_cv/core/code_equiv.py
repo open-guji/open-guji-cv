@@ -4830,6 +4830,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
 # tests/test_seg_move.py 的「几块要列全」守卫对这里登记的组合放行。只在这一步生来就没有旧模块、
 # 用不着合回旧哈希时登记（多列一块会白让各书过期）；要合回的照常把几块都列进 code_deps。
 SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
+    ("cut_gate", "open_guji_cv.impl.keben.boundary_net"):
+        "impl.keben.jiazhu_net 只为 row_segment 的 jiazhu_net 加的 code_dep（cv #2308，2026-12-01）；出口闸判官分旗只调 boundary_net，"
+        "本就只用这一块（该 SPLITS 项注释已写明对 cut_gate 不生效），列全会白让各书出口闸判过期（CV0 12-02 补登）。",
     ("cut_gate", "open_guji_cv.steps.row_segment"):
         "seg.end_ink 只为出口闸 end_ink_rows 判据加的 code_dep（cv #2456，2026-12-01）；出口闸不用 row_segment 那条拆分的其余块，列全会白让各书出口闸判过期。",
     ("cell_state", "open_guji_cv.steps.seed_admit_groups"):
