@@ -5,6 +5,20 @@
 
 ## [未发版]
 
+## [0.10.18] - 2026-12-02
+
+> 发版说明（CV0）：PATCH。带 #2482 #2487 #2491 #2492 #2493。
+> - **指纹变更：glyph_match 起过期**（glyph_match、char_decide、cell_state、group_decision 四步指纹变；#2492 改了 glyph_match 代码，所有书都从 3a 起判过期，出过 v0.1 的册不重跑）。
+> - **#2492 识字通用相似度模型缺省开**（glyph_sim_base_v1＋fuse mean）：没写 `sim_model` 的书（北行、幼學）改走通用模型，**执行机要装 torch**（服务器跑这些书先确认）。关法写 `params: {glyph_match: {sim_model: false}}`，写 null 关不掉。殿本书层已写 false（ZM，base_rev 2024059），可照常升钉。北行 1 册 54 页 same 5373→6177，另有 645 格 same→unsure 进待审（不改字），待审量会增加。
+> - **#2493 铁证护栏 iron_cp_tie 缺省开**：同码位组平局不放行、落审（史記 03:177:5:4b 隠／𨼆）。只收紧。
+> - #2482 seed_admit 书级参数 ref_simplified_lib（缺省关，MJ 书层开）。
+> - #2491 decide-bench 异体改严格码位，score_rev decide 4／groups 4／gate 5，各书 decide 基线由 GM2 重标；#2487 decide 三项护栏对脉经缺省取 decide-bench/maijing。只动 eval。
+> - 不带：#2489（is_user_ruling，等用户定）、#2494（cut_blob_settle，待 A/B）。底库仍是 b37，不用改钉。
+
+- PATCH（**改放行、进代码指纹**：`seed_admit`（char_decide）代码改，char_decide 及下游判过期；CV4，史記 03:177:5:4b 隠／𨼆 被 iron 放成 𨼆）：铁证放行新增护栏 `iron_cp_tie`（缺省开，写 `false` 关；缺省值不进参数指纹）——铁证首选与次优异字同在一个码位组（`CODEPOINT_GROUPS`，同刻形两码位，如 隱隠𨼆）、cov 差 < 0.01、册 `codepoints` 又没把两字归一，就不放行、落审（doubt `iron_cp_tie`，`evidence.iron_cp_tie`）。只收紧，不改已放行字。回归例 03:177:5:4b。
+- PATCH（改缺省，CV0／Sheldon 11-30「开关改缺省照常发 PATCH」；CV3）：`glyph_match.sim_model` 缺省开通用底座 `{path: models/glyph_sim_base_v1/model.pt, fuse: mean}`。**关＝`sim_model: false`**（配置层写 `null` 是去掉这一层、落回缺省，关不掉；直接建参数对象 `False`／`None`／`{}` 都是关）。关着的参数指纹与改缺省前逐位相同（算指纹时 `sim_model`／`sim_model_sha` 去键，普通 dump 保留显式关，`type(p)(**p.model_dump())` 不落回缺省；`tests/test_glyph_match_sim_default_1202.py`）。影响：没写 `sim_model` 的书 3a 起判过期并改走通用模型——现役只有殿本（书层须写 `sim_model: false`，ZM 改）、北行、幼學；史記／全唐文／脉经／朱楓林集写了书级模型，不受影响，出过 v0.1 的册不重跑。bench（read-3a-advset 等）没写 `sim_model` 的书按 Step 缺省取模型。A/B（`read-3a-vol`）：殿本 02 前 90 页 same 5500→8707、首位对参校 96.53→97.49%、新增约 6 格真错；北行 1（54 页）same 5373→6177（丢 645、增 1449，同格改字 0）、抽 48 格新增 same 47 对（1 格 王→主 存疑）、67 个参校格 A／B 一致。ai-team `domain/CV/CV3/识字开关重测-2026-11-30/`。
+- 评测（PATCH，只改 eval，不碰 Step、不进指纹、不登 code_equiv）：decide-bench 异体判定改严格码位——`decide`／`decide-gate`／`decide-groups` 的「放成异体」只认生产异体图（`variants.are_variants`），不再并入 `config/hanzi/core/edges.tsv` 的宽松异体（含 charcomp:rt 展示用异体、zi:link 等；脉经 21 格里 胃/胄、太/大、榖/穀×2 是这类）。这类格记「放错字」，计入 `wrong_admit`，另报 `wrong_admit_loose_variant`（decide，是其中只靠 edges 的子集）。新模块 `eval/decide_bench/variant_judge.py`。`score_rev`：decide 3→4、decide-groups 3→4、decide-gate 4→5（各书 decide 基线由 GM2 在下一轮重标）。CV0 12-02 同意。
+
 - **seed_admit 加书级参数 `ref_simplified_lib`**（PATCH，缺省关、不进参数 dump；CV3，脉经 2:9:1:5b 數被放成数）：开了之后 match_replace／match_ref_weak／match_margin 三通道，整理本字在 `config/dicts/simplified_refs.txt` 且库首位恰是其正字时取库字，证据记 `replaced_form`（src=simplified_refs）。**清单作用范围从 align_ref 扩到 seed_admit 三通道**（CV4 书面同意，前提：只在整理本字在清单、且库首位恰是其正字时取库字；不改底本识别、不进 3a）。指纹：seed_admit、seed_admit_params 代码哈希变，已登 code_equiv（缺省关按构造逐字节不变，待 GM2 核 0 步变）；缺省关的册不过期，MJ 在书层开后 char_decide 起过期（只该册）。
 - 评测（PATCH，不碰 Step、不进指纹）：`decide`／`decide-gate`／`decide-groups` 对脉经（99k3i35yww）缺省取 dataset `decide-bench/maijing`（第 1 册 1,520 格，dataset #319），别的书照旧 small；`gate_bench` 改读 `char_decide`（exp 目录里的 `seed_admit/` 是冻结快照带进来的旧产物，之前 decide-gate 实际在测快照）并按备选列换格号（与 score 共用 `decide_bench/alt_remap.py`）。decide、decide-groups 的 score_rev 不变；decide-gate 因改读本次产物 score_rev 3→4（旧基线是快照的数，要重标）。
 
