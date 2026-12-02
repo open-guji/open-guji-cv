@@ -295,10 +295,10 @@ def _trim_end_rule(ctx: RunContext, page: int, cols: list, p: EndRuleTrimParams)
                 kc = np.nonzero(keep.any(axis=0))[0]
                 cc = np.nonzero(cut.any(axis=0))[0]
                 if kc.size and cc.size:
-                    if cc[0] < kc[0]:
-                        dl = int(kc[0] - max(cc[0], 0))
+                    if cc[0] < kc[0]:                       # 这边原是线撑着的：收到余下字墨
+                        dl = int(kc[0])
                     if cc[-1] > kc[-1]:
-                        dr = int(min(cc[-1], keep.shape[1] - 1) - kc[-1])
+                        dr = int(keep.shape[1] - 1 - kc[-1])
                 # 原图左收 dl ＝ 右上坐标 x1 减 dl
                 x0n, x1n = x0 + dr, x1 - dl
                 r.bbox_page = ((round(float(x0n), 2), round(float(ny), 2), round(float(x1n), 2), y1) if end == "head"
