@@ -4628,6 +4628,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new='b6f2a8a9d9ffff3a3057110aa18074427dcd4438e744779a21f76bb0df90957c',
           old='5da7453700dd677edff7d405c64d0a4e263501221cfff9713d419328021503c8',
           evidence='seed_admit 加书级参数 group_flow_pair_same_skip（缺省关、关时不进参数 dump；CV4 2026-12-02）：只在 FlowConfig.pair_same_skip 为真时 `_pair_pos` 多一道同字判断，缺省走原路径；tests/test_group_flow_pair_same_skip.py 守缺省不进 dump。证据：全唐文 004、005、006、016、036、039、040、041、042、043、058 十一册 main 包的 16 个己已巳 pair 页，基线 origin/dev(81f5b3a) 与改后缺省参数逐页重跑 align_ref 之后，char_decide／cell_state／group_decision 产物 diff -rq 除 _manifest.jsonl 外逐字节相同。'),
+    Equiv(module='open_guji_cv.feedback.events',
+          new='6bcdd2e9c721682a466b2ecf015f47e4b5375e565000e4470e999325043183d8',
+          old='d20e0bfdb61f2bbf557f10abab75af3fc15bfc9a43e37008c244258fec38cf38',
+          evidence='RevGate 认兼容 rev（册 yaml 可选 source_rev_compat，缺省空）：EventLog._gate_cached 记忆键由 source_rev 改为 (source_rev, compat)，无 compat 时判据不变。殿本 01 册 12 页（1,5,20,40,60,88,91,100,120,150,180,200；main 包 cv0.7.116-c21-g24-m2-rename-negfix，中心库人裁事件、g24 字形库）char_decide（含 decide_gate 出口闸）与 origin/dev e7df731 前一版产物逐字节相同；scripts/code_equiv.py check --gate decide_gate，GUJI_CORPUS_DRIFT=warn，2026-12-02（CV4）'),
 )
 
 
