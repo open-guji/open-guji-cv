@@ -850,6 +850,69 @@ def _near_p_map(p, ctx, page: int) -> dict:
     return out
 
 
+def _near_p_veto_pass(p, ctx, page: int, out: list) -> int:
+    """字形模型压过各放行通道（`near_p_veto`，CV3 宫官金标 12-01；缺省关、按书开）。→ 降回待审的格数（shadow／switch 恒 0）。
+
+    读 `_near_p_map`（要同时开 `group_flow_near_p`；否决门槛缺省同它，`near_p_veto_min` 可单配更低的——只降不放，门槛可以比放行低）。已放行、非人裁、通道在 `near_p_veto_channels`（空＝全部）、
+    放行字在 `group_flow_near_p` 某组里的格：
+    - 组内模型最高 p 的字 c* 过了 `group_flow_near_p[组][c*]` 门槛、且与放行字不同族（宫＝宮 同族；族见 `FlowSpec.families`）→ 模型否决：
+      `demote` 降审（doubt `near_p_veto`）；`switch` 改取 c*（通道记 `near_p_veto`）；`shadow` 只写 evidence。
+    - 模型各字都没过门槛、且放行通道在 `near_p_veto_low` 里 → 降审（doubt `near_p_low`；`shadow` 只写 evidence）。
+    只写 `evidence.near_p_veto={group, mode, top, p, thr, reason, from, channel}`；模型同意（过门槛且同族）不写。"""
+    mode = p.near_p_veto
+    if not mode or not p.group_flow_near_p:
+        return 0
+    pm = _near_p_map(p, ctx, page)
+    if not pm:
+        return 0
+    from ..groups.registry import FLOW_GROUPS as _FG
+    chans = set(p.near_p_veto_channels or ())
+    low = set(p.near_p_veto_low or ())
+    n = 0
+    for c in out:
+        for r in c.chars or []:
+            if not r.admit or not r.char or r.provenance == "human" or r.channel == "human":
+                continue
+            ps = pm.get(r.id)
+            if not ps:
+                continue
+            gid = next((g for g in p.group_flow_near_p if g in _FG and r.char in _FG[g].members), None)
+            if gid is None:
+                continue
+            thr = p.near_p_veto_min.get(gid, p.group_flow_near_p[gid]) if p.near_p_veto_min else p.group_flow_near_p[gid]
+            fam = _FG[gid].flow.families
+
+            def _same(a, b, fam=fam):
+                return a == b or any(a in f and b in f for f in fam)
+
+            top = max(ps, key=lambda k: ps[k])
+            t = (thr.get(top) if isinstance(thr, dict) else thr)
+            high = t is not None and ps[top] >= t
+            if high and _same(top, r.char):
+                continue                                   # 模型同意
+            if high:
+                if chans and r.channel not in chans:
+                    continue
+                reason = "veto"
+            else:
+                if r.channel not in low:
+                    continue
+                reason = "low"
+            ev = {"group": gid, "mode": mode, "top": top, "p": round(float(ps[top]), 4), "thr": t,
+                  "reason": reason, "from": r.char, "channel": r.channel}
+            r.evidence = {**(r.evidence or {}), "near_p_veto": ev}
+            if mode == "shadow":
+                continue
+            if mode == "switch" and reason == "veto":
+                r.char, r.channel = top, "near_p_veto"
+                continue
+            _demote(r, "near_p_veto")
+            r.admit, r.channel, r.provenance = False, None, ""
+            r.doubts = list(r.doubts or []) + ["near_p_veto" if reason == "veto" else "near_p_low"]
+            n += 1
+    return n
+
+
 def _solver_3b_map(ctx, page: int, p, use_gd: bool = True) -> dict:
     """3b `glyph_near` 里 `flow_solver.<解法>:<组>` 的原样结论：{(格 id, 组 id, 解法): 证据（去 method）}（CV4 11-28，4d 只看图解法改读 3b）。
 

@@ -221,6 +221,7 @@ from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）�
     _l3_groups,
     _l3_online,
     _near_p_map,
+    _near_p_veto_pass,
     _override_ok,
     _provisional_forms,
     _resolve_data_path,
@@ -351,7 +352,7 @@ class SeedAdmitStep(Step):
                            "row_segment_gate_manifest"),   # 出口闸字框外来墨高置信档（CV0 11-30，`_foreign_hold_pass`）
         optional_consumes_when=(("rare_candidates", "rare_ref_5b"), ("rare_candidates", "symbol_review_5b"), ("glyph_candidate", "cand_3c_on"), ("rare_candidates", "rare_ref_sparse"),
                                 ("rare_candidates", "solo_5b_5b"), ("rare_candidates", "book_lanes"),
-                                ("rare_candidates", "ref_lib_5b_veto"), ("glyph_analyzer", "group_flow_near_p"),
+                                ("rare_candidates", "ref_lib_5b_veto"), ("glyph_analyzer", "group_flow_near_p"), ("glyph_analyzer", "near_p_veto"),
                                 ("glyph_near", "group_flow_near_from_3b"), ("glyph_near", "group_flow_solver_from_3b"), ("glyph_analyzer", "vis3_shadow"),
                                 ("glyph_analyzer", "group_flow_vis3_agree")),
         produces=(ADMIT_STEP_ACTIVE,),
@@ -1497,6 +1498,11 @@ class SeedAdmitStep(Step):
             d_sv = gated_shape_pass(gate, "stroke_veto", out, lambda: _stroke_veto_pass(p, out, ctx, page, patch_missing), veto=True)
             n_auto -= d_sv
             n_review += d_sv
+        if p.near_p_veto:
+            # 字形模型压过放行通道（降／改字／影子，CV3 宫官金标 12-01，缺省关）：排在各补放通道与 stroke_veto 之后
+            d_nv = _near_p_veto_pass(p, ctx, page, out)
+            n_auto -= d_nv
+            n_review += d_nv
         if p.pair_form:
             # 放行字按刻形改（升前的字、不降审）：5a.3 在第 5 步给了字的格，放行字是同一对里的另一个字 → 改放刻形字（缺省关）
             _pf_n = _pair_form_pass(p, out, mmap, ctx)

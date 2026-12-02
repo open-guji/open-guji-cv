@@ -301,6 +301,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.group_flow_lift_ref_veto, ("group_flow_lift_ref_veto",)),
     (lambda p: not p.group_flow_lift_shape_ref, ("group_flow_lift_shape_ref",)),
     (lambda p: not p.group_flow_near_p, ("group_flow_near_p",)),
+    (lambda p: not p.near_p_veto, ("near_p_veto", "near_p_veto_min", "near_p_veto_channels", "near_p_veto_low")),
     (lambda p: list(p.group_flow_near_from_3b) == list(NEAR_FROM_3B_DEFAULT), ("group_flow_near_from_3b",)),
     (lambda p: list(p.group_flow_solver_from_3b) == list(SOLVER_FROM_3B_DEFAULT), ("group_flow_solver_from_3b",)),
     (lambda p: not p.vis3_shadow, ("vis3_shadow",)),
@@ -653,6 +654,18 @@ class SeedAdmitParams(BaseModel):
     """书级（Sheldon 2026-11-26）：形近含义不同的字组读第三步收尾（`glyph_analyzer`）给的组内各字校准概率 p，`{"guan": 0.98}`＝组内最高 p ≥ 0.98
     才由字形放行（也可按字给：`{"guan": {"宫": 0.955, "官": 0.999}}`，没列的字不放；官宫的校准表只标定宫、官 p＝1−p宫，官样本多、门槛要高），不够高的照旧交文意（`groups.methods.NearP`；组的方法数组里有 `near_p` 的才用，现在只有 官宫宮 guan）。方法与文意都有答案且不同 → 送审；
     复核时放行字与它的字不同 → 降审（只降不改字）。门槛按人核格定，不用现行文本当真值。空＝不启用（缺省，不进参数 dump、不读 `glyph_analyzer`）。"""
+    near_p_veto: Literal["", "shadow", "demote", "switch"] = ""
+    """书级（CV3 宫官金标 2026-12-01，缺省关）：字形模型压过放行通道。要同时配 `group_flow_near_p`（读同一份 p 与门槛）。已放行、非人裁、
+    放行字在该组里的格，组内模型最高 p 的字过了门槛且与放行字不同族（宫宮同族）→ 通道（rare_ref／witness3／match_ref／group_flow 文意…）不得越过：
+    `demote`＝降审（doubt `near_p_veto`）；`switch`＝改取模型字（通道 `near_p_veto`）；`shadow`＝只在 `evidence.near_p_veto` 留痕、不动放行（先影子）。
+    排在各补放通道与 stroke_veto 之后。空＝不启用（不进参数 dump）。"""
+    near_p_veto_min: dict[str, float | dict[str, float]] = Field(default_factory=dict)
+    """`near_p_veto` 的否决／拿不准门槛（组 id → 数或 {字: 数}，写法同 `group_flow_near_p`）。没列的组沿用 `group_flow_near_p` 的门槛。
+    否决只降审不放行，门槛可以比放行门槛低：殿本官 的放行门槛 0.999，但宫官金标 26 格里模型与人裁不一致时 p 多在 0.81–0.99。"""
+    near_p_veto_channels: list[str] = Field(default_factory=list)
+    """`near_p_veto` 管哪些放行通道（空＝全部非人裁通道）。"""
+    near_p_veto_low: list[str] = Field(default_factory=list)
+    """`near_p_veto` 的低 p 一支：这些通道放行的格，模型各字都没过门槛（拿不准）→ 降审（doubt `near_p_low`；`shadow` 只留痕）。空＝不启用。"""
     group_flow_hou_shape_late: bool = False
     """书级（全唐文 11-21）：5c vis_ruling 放行之后对 候／𠋫 格再跑一遍 `_hou_shape_pass`，只判还没有 `evidence.hou_shape` 的格。
     hou_shape 那一遍排在字组流程里、5c 之前，5c 补放的 候 格没被刻形判过，到最后码位归一（候→𠋫）一律落成 𠋫
