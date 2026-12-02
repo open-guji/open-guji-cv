@@ -91,6 +91,7 @@
 
 | 日期 | bench | 变更 | 前 → 后 |
 |---|---|---|---|
+| 2026-12-02 | `decide`、`decide-gate`、`decide-groups`（CV3；CV0 同意） | **异体判定改严格码位**：「放成异体」只认生产异体图（`variants.are_variants`），不再并入 `config/hanzi/core/edges.tsv` 的宽松异体（charcomp:rt 展示用异体、zi:link 等）；这类格记「放错字」，计入 `wrong_admit`，`decide` 另报 `wrong_admit_loose_variant`（其中只靠 edges 的子集）。只改 eval，不进 Step 指纹。起因：脉经定字集 21 格「放成异体」里 4 格（胃/胄、太/大、榖/穀×2）只靠 edges。基线 GM2 在 v0.10.18 后重标 | score_rev：decide 3→4、decide-groups 3→4、decide-gate 4→5 |
 | 2026-12-01 | `decide`、`decide-gate`、`decide-groups`（CV4；CV0 定） | **主分只算没被裁定覆盖的金标格**：起跑前按本次读到的裁定库拍快照（`decide_bench/ruling_cover.py`，不做静态排除清单），每个金标格按同格号／同 u／待审格看图判窗口键判 `covered`（人判／model／没覆盖，人判优先；缺快照＝unknown 不剔）；覆盖档在 metrics `by_covered` 单报（格数、人判／model、覆盖档 outcome、覆盖档放错字），覆盖格带 `cmp_skip` 不进翻转护栏。`human_leak` 仍按人判来源计、不分档。score.py 加 `--cover 工作区id=快照`。**不可与旧口径的数直比**，下一版按新口径重标基线 | 主分格数少 GM2 T1 对账的覆盖格（small 39／large 75／qtw-new 37／shiji-multi 14，当时静态数）；qtw-new 的人判覆盖 5 格（`wang-sheldon-20261127` 回填 level 后更多） |
 | 2026-11-29 | `cut-2d` | 列全对口径 v2（CV0 定，`metrics.scoring`）：格只比 y（左右重叠过半、整格／半格同类才配对，上下 IoU ≥0.75），x 偏差单报 `x_iou_mean`、不进主指标与护栏；雙行小注半宽格上下沿 ≤0.25×本列中位字高也算对；冻结金标不动；旧口径留作 `col_exact_strict`；`cut-gate` 真值仍按旧口径。四书基线重发、旧基线作废 | 有 torch 新基线（旧口径）：史記 42 0.8903（0.8774）、全唐文 053 0.891（0.891）、殿本 vol01 0.967（0.958）、脉经 1 0.8833（0.8833）、汉书 26／02 0.9957（0.9957）；旧 cut-2d 结果已 void |
 | 2026-12-01 | `read-3b-near` | 刻例库方法（`book_knn:*`、`near_knn:_guard`）只当护栏（CV0 定：库含 test 册与已放行格、不记来源，结构性泄漏）：`准确率`／`判对`／`判出` 不再算它们，`组内误判` 照数；新报 `只当护栏的方法`、`test_in_lib`（字块图原样在库里的格数，下限）。见 `doc/3-识字/3b整体benchmark.md` | 准确率含刻例库方法 → 不含 |
