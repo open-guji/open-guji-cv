@@ -1177,6 +1177,12 @@ class SeedAdmitStep(Step):
                             ok, channel, prov = True, "ref_ctx", "context"
                             char = align_char
 
+                # `match_ref_nm_gap` 延伸到 context／ref_lib／ref_ctx 放行（脉经 1:24:11:13 干/千：整理本、库首位、文意三方都是干，
+                # 库第二名千只差 .008、匹配层护栏 never_match 已报形近；match_ref 被拦后改由 context 放，三方同错不独立）。
+                if (ok and channel in ("context", "ref_lib", "ref_ctx") and p.match_ref_nm_gap > 0
+                        and r.guard == "never_match" and _nm_runner_gap(r.candidates, vm_here) < p.match_ref_nm_gap):
+                    ok, channel = False, None
+                    doubts.append("match_ref_nm_gap")
                 # 「数字＋卷」（`juan_rule`，Y1）。放在 context／ref_lib 之后、铁证之前：前面都
                 # 没放行才补，不覆盖任何已放行的判决。
                 if (not ok and p.juan_rule and not form_open and not r.sub and r.guard is None
