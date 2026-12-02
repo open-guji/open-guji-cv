@@ -10,7 +10,7 @@ def _sem():
 
 def test_other_word_pairs_flagged():
     sem = _sem()
-    for ref, lib in [("笭", "答"), ("過", "遇"), ("兔", "鬼"), ("矒", "髧"), ("辦", "辨"), ("梁", "粱")]:
+    for ref, lib in [("笭", "答"), ("兔", "鬼"), ("矒", "髧"), ("梁", "粱")]:
         assert _lib_other_word(lib, ref, sem), (ref, lib)
 
 
@@ -24,3 +24,9 @@ def test_param_default_off_and_hash_neutral():
     p = SeedAdmitParams()
     assert p.witness3_lib_guard is False
     assert "witness3_lib_guard" not in p.model_dump(context={"hash": True})
+
+
+def test_flow_group_pairs_exempt():
+    sem = _sem()
+    for ref, lib in [("曰", "日"), ("本", "木"), ("日", "目"), ("諭", "論"), ("過", "遇"), ("括", "栝"), ("失", "夫")]:
+        assert not _lib_other_word(lib, ref, sem), (ref, lib)

@@ -899,13 +899,14 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
 
 
 def _lib_other_word(a: str, b: str, sem) -> bool:
-    """a、b 不是同一个字：语义不同（`VariantMap.semantic`），也没同在登记表的同义（`variant`）组里、关系层也没有直接异体边（澗㵎）。"""
+    """a、b 不是同一个字，也不在同一个形近／异体字组：语义不同（`VariantMap.semantic`）、关系层无直接异体边、
+    在登记表（`near_registry`）里没有同属的组（任何类型：曰日、括栝、日目 这类字组流程或形近表已管的对不拦）。"""
     if sem(a) == sem(b) or _direct_variant_edge(a, b):
         return False
     from ..groups import near_registry
     reg = near_registry.load()
-    ga = {g.id for g in reg.groups_of(a, "variant")}
-    return not any(g.id in ga for g in reg.groups_of(b, "variant"))
+    ga = {g.id for g in reg.groups_of(a)}
+    return not any(g.id in ga for g in reg.groups_of(b))
 
 
 def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict,
