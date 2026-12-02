@@ -40,6 +40,9 @@ class ColumnBandParams(BaseModel):
     （`column_text_band` stroke_guard）。起因：脉经无界行／点线界行页，「何」的亻、「間」「胃」「脉」「腸」「呼」的左竖
     被当内框抹了（第 2 册 cv0.10.2 seg check 清界行抹笔 8 列真丢笔；整册 864 列开后变 26 列，救回同类丢笔 20 余处）。"""
 
+    stroke_guard_rows: float = 0.0
+    """`stroke_guard` 开着时再加一条「像界行」判据：窄条在本横条里有墨的行占比 ≥ 它（0＝不用）。贯通整条横条的是线——
+    斜细界行在横条里糊成十几 px 宽、峰只有 0.3，只靠峰与宽会被当字笔留下（殿本 01:117:2）；字笔只占一个字高（扌的竖干占 0.18）。"""
     first_valley: bool = False
     """贴边档取界行衰减后的第一个谷、不取窗口最低点（`tight_rule_band` 里同名那条单拿出来）：界行与字之间没有零墨缝、
     右边字的竖笔比缝还宽时，窗口最低点落在字笔内侧，连笔一起抹（殿本 91:69:8、99:49:4）。缺省关＝旧行为。"""
@@ -66,6 +69,8 @@ class ColumnBandParams(BaseModel):
                     d.pop(k, None)
             if not self.stroke_guard or self.stroke_guard_narrow == INNER_BAR_NARROW:
                 d.pop("stroke_guard_narrow", None)
+            if not self.stroke_guard or not self.stroke_guard_rows:
+                d.pop("stroke_guard_rows", None)
         return d
 
 
@@ -88,7 +93,8 @@ def bar_kwargs(p: ColumnBandParams) -> dict:
     return {**({"bar_after_min_peak": TIGHT_INNER_BAR_PEAK, "first_valley": True} if p.tight_rule_band else {}),
             **({"first_valley": True} if p.first_valley else {}),
             **({"inner_bar_span": True} if p.inner_bar_span else {}),
-            **({"stroke_guard": p.stroke_guard, "guard_narrow": p.stroke_guard_narrow} if p.stroke_guard else {})}
+            **({"stroke_guard": p.stroke_guard, "guard_narrow": p.stroke_guard_narrow,
+                                                  **({"guard_rows": p.stroke_guard_rows} if p.stroke_guard_rows else {})} if p.stroke_guard else {})}
 
 
 @register_step
