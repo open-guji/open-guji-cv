@@ -66,16 +66,19 @@ def test_anon_by_not_human_unless_allowlisted(monkeypatch):
     """SJ-cmp-1201：actor=user、level=human、by=anon:SJ-cmp-1201（批量落定线写的）——核实前不认；白名单入口缺省空。"""
     e = _ev("2:1:1:1", {"v": "confirm", "shape": "甲", "level": "human", "by": "anon:SJ-cmp-1201",
                         "channel": "web_vote"}, batch="SJ-cmp-1201-01")
-    assert not any(x.startswith("anon:SJ") or x.startswith("SJ-") for x in E.U_BIND_ANON_ALLOW)
+    assert E.U_BIND_ANON_ALLOW == ()
     assert not is_user_ruling(e)
     monkeypatch.setattr(E, "U_BIND_ANON_ALLOW", ("SJ-cmp-1201",))
     assert is_user_ruling(e)
 
 
-def test_anon_sheldon_is_human():
-    """审阅页记的 by=anon:sheldon（殿本 H-newchar-1201-f8）是用户本人，预置在白名单里。"""
-    assert is_user_ruling(_ev("2:1:1:1", {"v": "confirm", "shape": "甲", "level": "human", "by": "anon:sheldon",
-                                          "channel": "web_vote"}, batch="H-newchar-1201-f8"))
+def test_anon_allowlist_default_empty(monkeypatch):
+    """白名单缺省空（CV0 12-02）：by=anon:sheldon 也暂不认；加进白名单后认。"""
+    e = _ev("2:1:1:1", {"v": "confirm", "shape": "甲", "level": "human", "by": "anon:sheldon",
+                        "channel": "web_vote"}, batch="H-newchar-1201-f8")
+    assert E.U_BIND_ANON_ALLOW == () and not is_user_ruling(e)
+    monkeypatch.setattr(E, "U_BIND_ANON_ALLOW", ("anon:sheldon",))
+    assert is_user_ruling(e)
 
 
 # ── 按 u 绑格只认人裁 ─────────────────────────────────────────────────────
