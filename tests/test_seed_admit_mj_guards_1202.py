@@ -48,14 +48,14 @@ def test_no_guard_keeps(tmp_path, monkeypatch):
     assert r.channel == "match_ref"
 
 
-def _run_ctx(tmp_path, monkeypatch, *, cands, align, ctx_char, params=None):
+def _run_ctx(tmp_path, monkeypatch, *, cands, align, ctx_char, params=None, guard=None, op="replace"):
     from helpers import page_decision
     ctx = make_ctx(tmp_path, make_book(BOOK, iron_gate=False, seg_impl="wenben"), monkeypatch=monkeypatch)
     write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(
-        PAGE, BOOK, col=COL, recs=[dict(slot=SLOT, verdict="unsure", cov=cands[0][1], wmax=9.0, candidates=cands)]))
+        PAGE, BOOK, col=COL, recs=[dict(slot=SLOT, verdict="unsure", cov=cands[0][1], wmax=9.0, candidates=cands, guard=guard)]))
     write_product(ctx, "align_ref", PAGE, align_ref=PageAlignRef(
         page=PAGE, anchored=True,
-        chars=[AlignRec(id=CID, col=COL, slot=SLOT, align_char=align, align_op="replace")], coord=[]))
+        chars=[AlignRec(id=CID, col=COL, slot=SLOT, align_char=align, align_op=op)], coord=[]))
     write_product(ctx, "context_decide", PAGE, context_decision=page_decision(
         PAGE, BOOK, col=COL, recs=[dict(slot=SLOT, char=ctx_char, margin=0.77, source="context",
                                         ranked=[[ctx_char, 0.89]], used_context=True)]))
@@ -79,3 +79,10 @@ def test_context_gap_book(tmp_path, monkeypatch):
     r1 = _run_ctx(tmp_path, monkeypatch, **c, params={"ref_ctx_lib_dissent": True, "context_lib_dissent_gap_book": 0.02})
     assert r0.admit                                           # 差 .026 < 0.03，旧阈拦不到
     assert not r1.admit
+
+
+def test_nm_gap_also_blocks_context(tmp_path, monkeypatch):
+    c = dict(cands=[("干", 0.9983), ("千", 0.9905)], align="干", ctx_char="干", guard="never_match", op="equal")
+    r0 = _run_ctx(tmp_path, monkeypatch, **c)
+    r = _run_ctx(tmp_path, monkeypatch, **c, params={"match_ref_nm_gap": 0.01})
+    assert r0.admit and not r.admit
