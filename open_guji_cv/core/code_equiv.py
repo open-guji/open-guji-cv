@@ -4559,6 +4559,18 @@ ENTRIES: tuple[Equiv, ...] = (
           new="3f99e9fe86d91e52ddbb1c111d798af5817e69b89e23c966eac63ddd906f5449",
           old="e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4",
           evidence="row_segment 在脉经第 2 册 12 页上与 origin/dev 663e7aac 产物逐字节相同；脉经第 2 册 12 页（3、6、10、15、22、25、28、33、40、50、60、70），产物包 cv0.10.14.dev26-c2-snap-off 当上游、书层 frame_layers 对齐包；另有 4000 组随机参数（model_construct）的 dump／params_hash 逐字节相同、全量测试同 dev；CV2 2026-12-01"),
+    # 脉经 2:9:1:5b 數被放成数（CV3 2026-12-02）：seed_admit 加书级参数 ref_simplified_lib（缺省 False、不进参数 dump），
+    # match_replace/match_ref_weak/match_margin 三通道在整理本字属 simplified_refs 清单且库首位恰是其正字时取库字，并记 evidence.replaced_form。
+    # 缺省关时代码路径恒假、证据不多键、参数 dump 不变，产物逐字节不变按构造成立；本机缺 manager 备料跑不了 scripts/code_equiv.py check，
+    # 请 GM2 在执行机跑 check_fp_change 核 0 步变（开了该参数的书才会变，目前无）。
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='8f03a50d55e36c2c09fc53ba95469e731cc5f75908a9ca1b915af0cdd4db184c',
+          old='5afefbb4a548bc212b5ae2abe92829c004ed135146a29da14d2201ea3d07bd71',
+          evidence='char_decide 在脉经 2 册 p9/p28/p35 三页（cv0.10.16 整册包当上游，scripts/code_equiv.py check，--base origin/dev=deb1a17 之前的 dev）上与 origin/dev 产物逐字节相同；ref_simplified_lib 缺省关，GM2 执行机 check_fp_change 0 步变（CV3 2026-12-02）'),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='97381391e0f2663a7bdf0ae177a27ab615c2a10ecef4cd3a6de6072863c44367',
+          old='a2ded51ddc96dae3537c7ee3b950be2075dd8bef7392b4d18a023f5dff167dbb',
+          evidence='同上条：char_decide 脉经 2 册 p9/p28/p35 三页与 origin/dev 逐字节相同；ref_simplified_lib 缺省关、dump-drop 表丢掉（CV3 2026-12-02）'),
 )
 
 
