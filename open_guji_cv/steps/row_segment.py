@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import inspect
 import numpy as np
 from typing import Literal
@@ -1831,6 +1832,8 @@ class RowSegmentStep(Step):
         jiazhu_pair_check = p.jiazhu_pair_check and "jiazhu_pair_check" in inspect.signature(segment_column).parameters
         if p.jiazhu_pair_check and not jiazhu_pair_check and "jiazhu_pair_check" in p.model_fields_set:
             raise ValueError(f"row_segment.jiazhu_pair_check：本册套书的 {RB.__name__}.segment_column 没有这个参数")
+        if p.jiazhu_net and "jiazhu_net" not in p.model_fields_set and importlib.util.find_spec("torch") is None:
+            p = p.model_copy(update={"jiazhu_net": ""})      # 缺省开、本机没装 torch（只有写了键才要求 torch）：当关
         if p.jiazhu_net and "jiazhu_net" not in inspect.signature(segment_column).parameters:
             if "jiazhu_net" not in p.model_fields_set:
                 p = p.model_copy(update={"jiazhu_net": ""})      # 缺省开、本册套书不支持：当关
