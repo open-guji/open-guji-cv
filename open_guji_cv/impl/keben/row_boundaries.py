@@ -3122,6 +3122,8 @@ SETTLE_MINOR = 0.35     # `cut_blob_settle`：被直线劈开的块，少的那�
 SETTLE_SHALLOW = 0.3    # 同上：少的那截上下跨不过这么多格高
 SETTLE_NARROW = 0.4    # 同上：少的那截左右宽不过这么多格高（钩尾、竖尾是窄的；宽的多半是粘上来的邻字横画，脉经 小｜腸）
 SETTLE_PART = 0.25      # 同上：整块在直线一侧、高不过这么多格高的是小部件（点、钩），按离哪边的墨近再核一次
+SETTLE_TALL_MAX = 1.3   # 同上：高字（驚、輩、歸，1.15～1.3 格高）也算单字，但少的那截面积比不过 SETTLE_TALL_MINOR 才动
+SETTLE_TALL_MINOR = 0.15   # （高过 GLYPH_LINE_TALL 又不到 SETTLE_TALL_MAX 的块，只认脚、竖尾这种很小的一截；史記 25:114:8:20 驚｜曰）
 SETTLE_MOVED = ("period_up", "period_dn", "white_row")   # 现选是整条挪了位置的线：以它的中位行为准，不以原直线
 
 
@@ -3132,12 +3134,14 @@ def _blob_sides(lab: np.ndarray, stats: np.ndarray, base: np.ndarray, r0: int, r
     min_a = FREE_SEAM_MIN_AREA * period * period
     for i in set(np.unique(lab[r0:r1]).tolist()) - {0}:
         x, y, cw, ch, a = (int(v) for v in stats[i])
-        if ch > GLYPH_LINE_TALL * period:
+        if ch > SETTLE_TALL_MAX * period:
             continue                      # 两字粘成一块（或界行残段）：不定
         comp = lab[y:y + ch, x:x + cw] == i
         up = comp & (np.arange(y, y + ch)[:, None] < base[x:x + cw][None, :])
         nu = int(up.sum())
         nd = a - nu
+        if ch > GLYPH_LINE_TALL * period and not 0 < min(nu, nd) <= SETTLE_TALL_MINOR * a:
+            continue                      # 高字：只认被劈开的小截（脚、竖尾），大截的拿不准是不是两字粘连
         if nu == 0 or nd == 0:
             side = 1 if nd == 0 else 0
             if ch <= SETTLE_PART * period and a < min_a * 4:
