@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（不进步骤指纹；GM2）：`manager_api` 登记 `ai_may_override_human`（manager `feedback/consumers.py` 撤排除用，manager #1613／#1617）。
+
 ## [0.10.20] - 2026-12-02
 
 > 发版说明（CV0）：PATCH。带 #2494 #2502 #2478 #2504 #2505 #2506。
