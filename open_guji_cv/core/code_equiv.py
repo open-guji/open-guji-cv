@@ -3330,6 +3330,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new='fbd806c840ab77027570673b8e37079295bf2d4d0c5f20785a50dc7ce5b11b09',
           old='b1e7805b46f128914c19dd8b4b1bcf4b7f43e9f072daa9d45b606d98228e5c50',
           evidence='row_segment 在 2 3 页（--pages 22,70,8）上与 origin/dev a12664f 产物逐字节相同；脉经第 2 册：row_segment 加书级开关 blank_column_grid（空栏列出空格网），缺省关＝同旧（2026-11-30，CV2）'),
+    # CV2 12-02：殿本清界行丢笔，column_band 再加三个书级参数（缺省同旧）
+    Equiv(module='open_guji_cv.steps.column_band',
+          new='a7129ed366102c089c2dae8286f00b4dd9f65b8ca64d41538b681aa910d5719f',
+          old='dd6c40980a9be9078ee3592d323b12f878d7e1a3d367259950ff8fbd3b886043',
+          evidence='column_band 在 85 3 页（--pages 22,70,48）上与 ad7972c 产物逐字节相同；殿本 85 册；column_band 加 stroke_guard_narrow／first_valley／stroke_guard_rows 书级参数，缺省同旧（2026-12-02，CV2）'),
+    Equiv(module='open_guji_cv.seg.profile',
+          new='b61264d7a304b7151a9b2d078d617af97902e034da350f53d70f3726ce42fa8d',
+          old='cf88eafeacd8a4c224239bc9e7b0e2ec5332319e5022fff13809245cd3ea2f50',
+          evidence='column_band 在 85 3 页（--pages 22,70,48）上与 ad7972c 产物逐字节相同；殿本 85 册；column_band 加 stroke_guard_narrow／first_valley／stroke_guard_rows 书级参数，缺省同旧（2026-12-02，CV2）'),
+    Equiv(module='open_guji_cv.impl.keben.column',
+          new='72b2d65a952cb07d91767da9ed2fdf99a8b39e911075fe3edb6f26cd2ed964ba',
+          old='44575183941b9f59f2bde80a4ed4f57056962bf3661ba454ddc915988ba0e562',
+          evidence='column_band 在 85 3 页（--pages 22,70,48）上与 ad7972c 产物逐字节相同；殿本 85 册；column_band 加 stroke_guard_narrow／first_valley／stroke_guard_rows 书级参数，缺省同旧（2026-12-02，CV2）'),
     # 结构拆分 A4（CV3 11-28）：glyph_stages._code_sha 改查等价登记（合算键 composite:…，见 glyph_stages.composite_key），
     # 改的就是 glyph_stages 自己，开 stages 的书 stages_sha 代码段随之变；只改指纹算法、空表时取值公式不变，
     # 不碰任何判定路径，产物逐字节不变按构造成立。登记行由 scripts/code_equiv.py composite --base origin/dev（1afa3a39）出
@@ -4602,6 +4615,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new='908cae61c151da87c287dd1c07e4c3074d25fe8d9edcc5286eda91469ae606b1',
           old='029068831a9b638016b10ee79fd446047df6583b5afe72d0a82924637ce6d641',
           evidence='seed_admit 的 ref_error_table 加子开关 ref_error_table_autofix（缺省关、关时不进参数 dump；CV4 2026-12-02，CV0 定）：只动 _ref_error_pass 里「库首位是真字才改放」一支的条件和参数表，空表时新遍整个不走，产物逐字节不变按构造成立（tests/test_seed_admit_ref_error_table.py）；本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机核 0 步变'),
+    # group_flow_pair_same_skip（CV4 2026-12-02）：己已巳 pair 叠字护栏，缺省关。
+    Equiv(module='open_guji_cv.groups.flow',
+          new='10f9c09365b81237d74e4b8d20081454dec173e0f9a599ee1f3cf530610dfc32',
+          old='8fe68d74dfbade8bb2227f4ddc3e350098f442c1f629e1370dcc332a5f991691',
+          evidence='seed_admit 加书级参数 group_flow_pair_same_skip（缺省关、关时不进参数 dump；CV4 2026-12-02）：只在 FlowConfig.pair_same_skip 为真时 `_pair_pos` 多一道同字判断，缺省走原路径；tests/test_group_flow_pair_same_skip.py 守缺省不进 dump。证据：全唐文 004、005、006、016、036、039、040、041、042、043、058 十一册 main 包的 16 个己已巳 pair 页，基线 origin/dev(81f5b3a) 与改后缺省参数逐页重跑 align_ref 之后，char_decide／cell_state／group_decision 产物 diff -rq 除 _manifest.jsonl 外逐字节相同。'),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='3b5c82e2c116145afd0da4a220c14770354f37159214e581b03e26cc5317d8c4',
+          old='908cae61c151da87c287dd1c07e4c3074d25fe8d9edcc5286eda91469ae606b1',
+          evidence='seed_admit 加书级参数 group_flow_pair_same_skip（缺省关、关时不进参数 dump；CV4 2026-12-02）：只在 FlowConfig.pair_same_skip 为真时 `_pair_pos` 多一道同字判断，缺省走原路径；tests/test_group_flow_pair_same_skip.py 守缺省不进 dump。证据：全唐文 004、005、006、016、036、039、040、041、042、043、058 十一册 main 包的 16 个己已巳 pair 页，基线 origin/dev(81f5b3a) 与改后缺省参数逐页重跑 align_ref 之后，char_decide／cell_state／group_decision 产物 diff -rq 除 _manifest.jsonl 外逐字节相同。'),
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='b6f2a8a9d9ffff3a3057110aa18074427dcd4438e744779a21f76bb0df90957c',
+          old='5da7453700dd677edff7d405c64d0a4e263501221cfff9713d419328021503c8',
+          evidence='seed_admit 加书级参数 group_flow_pair_same_skip（缺省关、关时不进参数 dump；CV4 2026-12-02）：只在 FlowConfig.pair_same_skip 为真时 `_pair_pos` 多一道同字判断，缺省走原路径；tests/test_group_flow_pair_same_skip.py 守缺省不进 dump。证据：全唐文 004、005、006、016、036、039、040、041、042、043、058 十一册 main 包的 16 个己已巳 pair 页，基线 origin/dev(81f5b3a) 与改后缺省参数逐页重跑 align_ref 之后，char_decide／cell_state／group_decision 产物 diff -rq 除 _manifest.jsonl 外逐字节相同。'),
 )
 
 

@@ -32,7 +32,7 @@
   否则留人审（`group_flow_solo_weak`）；坐标对位 〓 不当组外字拦。
 - 组声明了 `lift_ref_veto`（一二）：整理本字是组里另一个字就不补放（`group_flow_ref_dissent`），不论哪个方法给的字。
 - 组声明了 `pair`（己已巳：干支「己巳」）：读序紧挨的两格都进了本组 → 前一格给 `pair[0]`、后一格给 `pair[1]`，不跑方法
-  （留痕 `ctx:pair`）；三格以上连着照常跑方法。
+  （留痕 `ctx:pair`）；三格以上连着照常跑方法。书级 `pair_same_skip` 开时，紧挨两格进组前读到的字（3a 候选首位、整理本对位字、放行字）有一路相同（叠字「不能已已」）不套干支，照常走文意／复核。
 
 **暂归一兜底**（同义组，`registry.PROVISIONAL`，sheldon 2026-10-27）：上面补放留人审、复核要降审的格，若「是这个字」两路都认（`_provisional`：
 库首位与分差内候选、整理本字都在这组的同字写法里；复核时放行字在里面），就放成这组最常见的字形，`evidence.group.decision`
@@ -131,6 +131,7 @@ class FlowConfig:
     review_img_need: frozenset = frozenset()           # 书级：这几组复核别的通道放行的格时，必须有图像解法同意放行字（`_img_check`；seed_admit `group_flow_review_img_need`，CV4 11-29）；`*`＝全部形近组
     review_img_abstain: bool = True                    # 图像全弃权也降审（False＝只拦图像明确给别字）
     review_img_channels: tuple = ("match_ref", "follow_ref", "match_replace")  # `review_img_need` 管的放行通道
+    pair_same_skip: bool = False                       # 书级：声明了 `pair`（己已巳）的组，紧挨两格稳定字相同（叠字 已已／己己）时不套干支「己巳」（seed_admit `group_flow_pair_same_skip`，CV4 12-02）
     ref_pair_coord: bool = False                       # 书级：`ref_pair` 的组联合判卡住、现役对位缺时，坐标对位字＝本组给的字且没有任何解法（含搭档）给别字 → 取它（`_ref_pair_coord_pick`；seed_admit `group_flow_ref_pair_coord`，A24 Z07 11-07）
 
 
@@ -503,8 +504,24 @@ def _pick_form(g: str, ch: str, r, cands, cfg: FlowConfig, patch_fn, trail: list
     return None, "abstain", trail
 
 
-def _pair_pos(entries: dict, i: int, g: str) -> int | None:
-    """组声明了 `pair` 时，第 i 格与读序紧挨的一格都进了本组、且不是三格以上连着 → 0（前一格）或 1（后一格）；否则 None。"""
+def _cell_seen(entries: dict, seq, j: int) -> set:
+    """第 j 格进组前读到的字（`pair_same_skip` 比较用）：3a 候选首位、整理本对位字、已放行的放行字（有哪个取哪个）。"""
+    cands, ref, _ = entries[j]
+    out = set()
+    if cands:
+        out.add(("top", cands[0][0]))
+    if ref and ref not in GAPS:
+        out.add(("ref", ref))
+    r = seq[j] if seq is not None else None
+    if r is not None and getattr(r, "admit", False) and getattr(r, "char", None):
+        out.add(("adm", r.char))
+    return out
+
+
+def _pair_pos(entries: dict, i: int, g: str, *, same_skip: bool = False, seq=None) -> int | None:
+    """组声明了 `pair` 时，第 i 格与读序紧挨的一格都进了本组、且不是三格以上连着 → 0（前一格）或 1（后一格）；否则 None。
+    `same_skip`（`FlowConfig.pair_same_skip`）：紧挨两格进组前读到的字（`_cell_seen`：3a 首位／整理本对位字／放行字）有一路是同一个字——「不能已已」「己己」叠字——不按干支套，
+    返回 None 让这两格照常走文意／复核（弃权即降审）。"""
     if not GROUPS[g].flow.pair:
         return None
     same = lambda j: j in entries and entries[j][2][0] == g
@@ -515,6 +532,9 @@ def _pair_pos(entries: dict, i: int, g: str) -> int | None:
     lo = min(i, j)
     if same(lo - 1) or same(lo + 2):
         return None
+    if same_skip:
+        if _cell_seen(entries, seq, i) & _cell_seen(entries, seq, j):
+            return None
     return 0 if i == lo else 1
 
 
@@ -891,7 +911,7 @@ def group_flow_pass(seq: list, amap: dict, cands_of: Callable[[str], list], bloc
     wins = {}
     for i, (cands, ref, (g, mode)) in entries.items():
         r = seq[i]
-        pos = _pair_pos(entries, i, g)
+        pos = _pair_pos(entries, i, g, same_skip=cfg.pair_same_skip, seq=seq)
         if pos is not None:
             ch = GROUPS[g].flow.pair[pos]
             plans.append((r, g, mode, ch, "agree", [{"solver": "ctx", "char": ch, "why": "agree:pair", "via": "ctx:pair"}], ref))
