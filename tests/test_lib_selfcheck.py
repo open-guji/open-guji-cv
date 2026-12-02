@@ -1,4 +1,6 @@
 """字形库自检的注入集与检测算法（clustering/lib_selfcheck.py）：自造向量，不读真库。"""
+import json
+
 import numpy as np
 
 from open_guji_cv.clustering import lib_selfcheck as L
@@ -102,6 +104,28 @@ def test_flag_rows():
     rows = L.flag_rows(bad, ft, L.det_loo(ft), 100)
     assert rows[0]["instance_id"] == lib.ids[0] and rows[0]["suggest"] == lib.labs[0] and rows[0]["rank"] == 1
     assert len(L.flag_rows(bad, ft, L.det_loo(ft), 500)) == len(bad) // 2
+
+
+def test_skip_decided(tmp_path):
+    lib = _lib(n_chars=6, per=3)
+    labs = list(lib.labs)
+    labs[0] = chr(0x4E05)
+    bad = L.Lib(lib.ids, labs, lib.Z)
+    ft = L.features(bad)
+    db = tmp_path / "glyph.db"
+    d = tmp_path / "glyph_selfcheck"
+    d.mkdir()
+    recs = [{"instance_id": "988g3f0wsu|" + lib.ids[0], "v": "ok"},                  # 带书前缀的事件号、没问题
+            {"instance_id": lib.ids[1], "v": "near_form", "char_self": lib.labs[1]},  # 标签没变
+            {"instance_id": lib.ids[2], "v": "ok", "char_self": "別"},                # 标签后来变了：重新标出
+            {"instance_id": lib.ids[3], "v": "ok"}, {"instance_id": lib.ids[3], "v": "relabel"}]   # 后到覆盖
+    (d / "decisions.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in recs) + "\n", encoding="utf-8")
+    m = L.settled_mask(bad, L.read_decided(db))
+    assert [i for i in range(4) if m[i]] == [0, 1] and not m[4:].any()
+    base = L.flag_rows(bad, ft, L.det_loo(ft), 500)
+    rows = L.flag_rows(bad, ft, L.det_loo(ft), 500, skip=m)
+    assert lib.ids[0] not in {r["instance_id"] for r in rows} and len(rows) == len(base)       # 名额顺延
+    assert L.read_decided(tmp_path / "none" / "glyph.db") == {}
 
 
 def test_sanity_refuses_degenerate():

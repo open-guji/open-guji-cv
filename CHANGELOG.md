@@ -6,6 +6,7 @@
 ## [未发版]
 
 - PATCH（书级参数 `witness3_lib_guard`，**缺省关**、关时不进参数 dump；CV4，全唐文 001–060 witness3 评估）：`lane_witness3` 本要放整理本字 X、库首位 Y 与 X 语义不同、也不在同一个同义（`variant`）字组、关系层也无直接异体边 → 不放，落审（doubt `witness3_lib_other`）。A/B（史記 03、全唐文 004、殿本 01、脉经 1，两臂显式写开关）：金标 wrong_admit 四书都不变，却多送审（放行→待审）史記 582／全唐文 16／殿本 116／脉经 0 格，其中金标放对被误拦 史記 50／全唐文 1／殿本 30，故不缺省开。
+- **seed_admit 加书级参数 `ref_error_table`（词条级字表）**（PATCH，缺省空＝不生效、空时不进参数 dump；CV4，全唐文 矒→髠）：整理本系统性错字按字登记 `{错字: 真字}`，**只拦表里的字**。条件：本格已放行、非人裁，放行字是表里的错字，且这字来自整理本（现役／坐标对位的整理本字就是它）。处理：库首位已是表里真字 → 改放真字（`evidence.ref_error_table.via=lib`，保持放行）；库 same 且首位就是错字本身 → 图证认它，不动；其余退回待审（doubt `ref_error_table`、`evidence.ref_error_table.via=none`，记 `demoted_from`）。后处理最后一遍，在人裁绑丢闸之前；L2＝3a／3b 不动，char_decide 起过期，只含开表的册（缺省空表的册指纹不变，已登 code_equiv 三条，待 GM2 核 0 步变）。第一条 `矒→髠`（髠 U+9AE0，不是整理本原有的 髡 U+9AE1）。目的：替代精度仅约 12% 的 witness3 放行护栏（#2503，不缺省开）。待补：CV3 按「册、整理本字、真字、格号例」补候选。
 - PATCH（12-02，GM2，用户 11:21Z 点卡定）：`events.LEVEL_BATCH_OVERRIDES` 加 `SJ-cmp-1201-`、`SJ-歸一-1127`、`SJ-tail-1201-` 改判 ai，与 manager、中心库同表。指纹变更：decide_gate 起过期（code_deps 含 feedback.events）。
 
 - PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
