@@ -1,0 +1,112 @@
+# -*- coding: utf-8 -*-
+"""按格号取格图（`feedback/cell_image.py`）：右上原点 x→W−1−x 的镜像口径。合成页，不碰真书。"""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from open_guji_cv.feedback.cell_image import cell_boxes, crop_cell, crop_cell_by_key, key_of_u, to_tl_box
+from open_guji_cv.products.kinds.cells import CellRec, ColumnCells, PageCells
+
+W, H = 200, 120
+
+
+def _page():
+    """白底；左上原点 x∈[20,40)、y∈[10,30) 画黑块 A，x∈[150,170)、y∈[50,80) 画灰块 B（不对称，镜像错了必露）。"""
+    img = np.full((H, W), 255, np.uint8)
+    img[10:30, 20:40] = 0
+    img[50:80, 150:170] = 128
+    return img
+
+
+def _tr(x0, x1, y0, y1):
+    """左上原点像素 [x0,x1) → 右上原点框（x 从右量，闭区间像素下标）。"""
+    return [W - x1, y0, W - 1 - x0, y1 - 1]
+
+
+def test_to_tl_box_roundtrip():
+    assert to_tl_box(_tr(20, 40, 10, 30), W) == (20, 10, 40, 30)
+    assert to_tl_box(_tr(150, 170, 50, 80), W) == (150, 50, 170, 80)
+
+
+def test_crop_mirrors_x_known_cells():
+    img = _page()
+    a = crop_cell(img, _tr(20, 40, 10, 30))
+    b = crop_cell(img, _tr(150, 170, 50, 80))
+    assert a.shape == (20, 20) and (a == 0).all()
+    assert b.shape == (30, 20) and (b == 128).all()
+    # 不镜像（x 当左上原点）会裁到白纸——这就是坑
+    wrong = img[10:30, W - 1 - 39:W - 1 - 19]
+    assert (wrong != 0).any()
+
+
+def test_other_width_uses_own_W():
+    """同一格换一张宽度不同的图（如缩放后的页图）：W 取那张图自己的。"""
+    img = np.full((H, 300), 255, np.uint8)
+    img[10:30, 300 - 40:300 - 20] = 0          # 右边距 20 的一块
+    box = [20, 10, 39, 29]                      # 右上原点：距右 20..39
+    assert (crop_cell(img, box) == 0).all()
+
+
+def test_pad_ink_fit_out_h_and_mark():
+    img = _page()
+    box = _tr(15, 45, 5, 35)                    # 比黑块大一圈
+    plain = crop_cell(img, box)
+    assert plain.shape == (30, 30)
+    fit = crop_cell(img, box, ink_fit=True)
+    assert fit.shape == (20, 20) and (fit == 0).all()
+    fitp = crop_cell(img, box, ink_fit=True, pad=2)
+    assert fitp.shape == (24, 24) and fitp[0, 0] == 255 and fitp[2, 2] == 0
+    assert crop_cell(img, box, out_h=60).shape[0] == 60
+    m = crop_cell(img, box, mark=True)
+    assert m.ndim == 3 and tuple(m[0, 0]) == (0, 0, 255)
+    assert (crop_cell(img, box) == plain).all()  # 入参不被改
+
+
+def test_pad_out_of_page_is_white():
+    img = _page()
+    out = crop_cell(img, _tr(0, 10, 0, 10), pad=5)
+    assert out.shape == (20, 20) and out[0, 0] == 255
+
+
+def _cells():
+    def cell(slot, y0, y1):
+        x0, x1 = 20.0, 40.0
+        return CellRec(slot=slot, pos=slot, y0=y0, y1=y1, x0=x0, x1=x1, kind="char", order=slot,
+                       quad_page=[(W - 1 - x1, y0), (W - 1 - x0, y0), (W - 1 - x0, y1), (W - 1 - x1, y1)])
+    col = ColumnCells(col=3, ok=True, n_body_slots=3, cells=[cell(1, 10, 30), cell(2, 30, 50), cell(3, 50, 70)])
+    return PageCells(page=1, period=20.0, ref_w=20.0, columns=[col])
+
+
+def test_cell_boxes_and_ctx():
+    pc = _cells()
+    own, near = cell_boxes(pc, "tbook:1:3:2", ctx=1)
+    assert own[1] == 30 and own[3] == 50 and len(near) == 2
+    assert cell_boxes(pc, "tbook:1:3:9") == (None, [])
+    out = crop_cell(_page(), own, ctx_boxes=near, mark=True)
+    assert out.shape[0] == 61                    # 三格并集 y∈[10,70]，框右下端含像素（to_tl +1）
+
+
+def test_crop_by_key_and_u(tmp_path):
+    from helpers import make_book, make_ctx, write_product
+    from open_guji_cv.core.spec import page_key
+    from open_guji_cv.report.slots import CELLS_KIND, cells_step
+    ctx = make_ctx(tmp_path, make_book("tbook"))
+    pc = _cells()
+    step = cells_step("tbook")
+    write_product(ctx, step, 1, **{CELLS_KIND: pc})
+    out = crop_cell_by_key("tbook:1:3:1", _page(), store=ctx.store)
+    assert out.shape == (21, 21) and (out[:20, :20] == 0).all()    # quad 边界取闭区间，多含一行一列
+    assert crop_cell_by_key("tbook:1:3:9", _page(), store=ctx.store) is None
+    with pytest.raises(ValueError):
+        crop_cell_by_key("乱写", _page(), store=ctx.store)
+
+    import json
+    from open_guji_cv.feedback.rulings import UidLedger
+    sha = ctx.store.sha("tbook", step, page_key(1))
+    (tmp_path / "uid").mkdir()
+    (tmp_path / "uid" / "tbook.jsonl").write_text(json.dumps(
+        {"v": 1, "book": "tbook", "page": 1, "cells_sha": sha, "map": {"tbook:1:3:2": 77}}) + "\n", encoding="utf-8")
+    led = UidLedger(tmp_path)
+    assert key_of_u("tbook", 77, store=ctx.store, ledger=led) == "tbook:1:3:2"
+    assert key_of_u("tbook", 78, store=ctx.store, ledger=led) is None

@@ -55,6 +55,11 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "resolve_pua_code": ("utils.pua_lookup", "resolve_pua_code"),
     "books_dir": ("core.workspace", "books_dir"),
     "imread": ("utils.image_io", "imread"),
+    # 按格号取格图（CV4 2026-12-02，doc/参考/取图口径.md）：右上原点 x→W−1−x 的唯一入口
+    "crop_cell": ("feedback.cell_image", "crop_cell"),
+    "crop_cell_by_key": ("feedback.cell_image", "crop_cell_by_key"),
+    "to_tl_box": ("feedback.cell_image", "to_tl_box"),
+    "key_of_u": ("feedback.cell_image", "key_of_u"),
     "steps": ("steps", None),
     "ProductMissing": ("errors", "ProductMissing"),
     "out": ("cli_v2", "_out"),

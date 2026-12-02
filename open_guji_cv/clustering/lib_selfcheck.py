@@ -443,6 +443,46 @@ def score_adjudicated(lib: Lib, shas: dict, score: np.ndarray, rows: list) -> di
 
 # ---------------------------------------------------------------- 命令行：对一个真库出可疑刻例清单
 
+_OC: dict = {}
+
+
+def simp_only(c: str) -> bool:
+    """是不是「只在简体里有繁体对应」的字（opencc：s2t 会换成别的字、t2s 不变）。史記等繁体书的标签／建议字落在这里要人看一眼：
+    不一定错（干、于、云、后、里、并、占、斗、恒、内…繁体里也正常用），但自检的建议字不当默认建议它们，另列一列。
+    opencc 没装返回 False（`run.json` 里记 `simp_check: false`）。"""
+    if len(c) != 1:
+        return False
+    if not _OC:
+        try:
+            from opencc import OpenCC
+            _OC.update(s2t=OpenCC("s2t"), t2s=OpenCC("t2s"))
+        except ImportError:
+            _OC["none"] = True
+    if "none" in _OC:
+        return False
+    return _OC["s2t"].convert(c) != c and _OC["t2s"].convert(c) == c
+
+
+#: 简体独有字和它的繁体字在本库里都至少这么多例，就当「同字异形、按刻形记」（呂吕、脫脱、宮宫、幷并，SJ 12-02 口径），不标。
+SIMP_COMMON = 20
+
+
+def simp_flag(c: str, cnt: dict) -> bool:
+    """`simp_only(c)` 且不是「两形库里都常见」：繁体对应字在库里少于 `SIMP_COMMON` 例，或 c 自己少于 `SIMP_COMMON` 例才标。"""
+    if not simp_only(c):
+        return False
+    t = _OC["s2t"].convert(c)
+    return not (cnt.get(c, 0) >= SIMP_COMMON and cnt.get(t, 0) >= SIMP_COMMON)
+
+
+def trad_forms(c: str, cnt: dict) -> list:
+    """简体独有字 c 在本库里**实际存在**的繁体码位（库标签里 t2s 后等于 c 的别的字），按例数多到少。一简对多繁时只列库里有的；没有返回空。"""
+    if not simp_only(c):
+        return []
+    t2s = _OC["t2s"]
+    return [t for t, n in sorted(cnt.items(), key=lambda kv: -kv[1]) if t != c and len(t) == 1 and t2s.convert(t) == c]
+
+
 def relation(a: str, b: str, part: dict | None = None) -> str:
     """标签 a 与建议字 b 的关系：`fold`（日曰、己已巳）、`variant`（异体，不一定是标错，常是同形多码，归码位核对）、
     `near`（形近字组）、`other`（无关）；b 为空返回空串。"""
@@ -505,6 +545,7 @@ def flag_rows(lib: Lib, ft: Feats, score: np.ndarray, per_1000: float, vols=None
     史記目测几乎都是好刻例，别当错标送审）；`relation` 见 `relation`，`variant` 的多是同形不同码，不是图错。"""
     n = len(lib)
     part = partners()
+    cnt = collections.Counter(lib.labs)
     order = np.argsort(-score, kind="stable")
     if skip is not None and skip.any():
         order = order[~skip[order]]          # 已裁没问题的不占名额，名额顺延给后面的
@@ -512,12 +553,17 @@ def flag_rows(lib: Lib, ft: Feats, score: np.ndarray, per_1000: float, vols=None
     rows = []
     for rk, i in enumerate(top):
         sug = ft.suggest[i] if ft.suggest[i] != lib.labs[i] else ""
+        sug_simp = sug_trad = ""
+        if sug and simp_flag(sug, cnt):          # 简体独有字不当默认建议，另列，并列库里实际有的繁体
+            sug, sug_simp = "", sug
+            sug_trad = "".join(trad_forms(sug_simp, cnt))
         rows.append({"rank": rk + 1, "instance_id": lib.ids[i], "label": lib.labs[i], "suggest": sug,
                      "tier": "A" if ft.votes[i] >= 2 else "B", "relation": relation(lib.labs[i], sug, part),
                      "votes": int(ft.votes[i]), "score": round(float(score[i]), 4), "n_label": int(ft.n_lab[i]),
                      "sim_same": round(float(ft.sb[i]), 4), "sim_other": round(float(ft.ob[i]), 4),
                      "font_part": round(float(ft.f_part[i]), 4) if ft.f_part is not None else "",
-                     "prov": lib.prov[i] if lib.prov else ""})
+                     "prov": lib.prov[i] if lib.prov else "",
+                     "label_simp": 1 if simp_flag(lib.labs[i], cnt) else 0, "suggest_simp": sug_simp, "suggest_trad": sug_trad})
     return rows
 
 
