@@ -61,9 +61,11 @@ def test_guess_banxin_needs_edge_width_and_fishtail():
 
 
 def test_switch_off_leaves_dump_unchanged():
-    assert "col_kind_guess" not in ColumnGeometryParams().model_dump()
-    assert "col_kind_route" not in ColumnGeometryParams().model_dump()
-    assert ColumnGeometryParams(col_kind_guess=True).model_dump()["col_kind_guess"] is True
+    # 缺省开（2026-12-02）：关回 col_kind_guess 两键都不进 dump，params_hash 同加开关前
+    off = ColumnGeometryParams(col_kind_guess=False).model_dump()
+    assert "col_kind_guess" not in off and "col_kind_route" not in off
+    on = ColumnGeometryParams().model_dump()
+    assert on["col_kind_guess"] is True and on["col_kind_route"] is True
     gc = GateColumn(col=1, admitted=True, content_x=(0.0, 1.0), border_top=0.0, border_bottom=1.0,
                     warped_size=(1, 1), band_width=1.0)
     assert "col_kind" not in gc.model_dump() and "col_kind_src" not in gc.model_dump()
