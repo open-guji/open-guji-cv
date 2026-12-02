@@ -1194,7 +1194,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "jiazhu_half_a": (), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (),
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
-    "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "grid_end_fit": (), "snap_cut": (),
+    "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (), "straight_seam_ink": (),
     "cut_glyph_line": (), "adopt_rel": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
     "page_map_expect": (), "grid_end_regrow": (), "jiazhu_net": (),
@@ -1396,16 +1396,10 @@ class RowSegmentParams(BaseModel):
     #: **判官管带小注的列**（2026-11-30，CV2；史記 cut-2d 46:3、46:5、69:3、135:5）：开了 `boundary_net` 时，有雙行小注等非正文格的列
     #: 也重排，只动连着 ≥3 个正文字那几段的内部线（段首尾线、小注格不动）。关＝只做整列全是正文字的列（原样）。
     boundary_net_mixed: bool = False
-    #: **等距格网末线外推到末字墨外沿**（2026-11-09，殿本 vol28 列尾下溢，`row_boundaries.fit_grid_end`）：末线是列尾、不是字缝，
-    #: 有的册版面两端字距被拉开、末字坐在下版框细线上（vol28 末字心偏下 0.09 格、字高 1.06 倍，r6 旧图、r8 新图都有），
-    #: 等距末线切进末字下半截。开着时中选格网定下后（只在最后重切那一遍，不影响挑格网）末线下有墨就顺墨往下走到第一段白行或
-    #: 框线上沿（版框内、≤0.35 格）。只动等距格网（含表挪一格的派生）的末线；首线、DP 格网、中间格线、格号不变。
-    #: 书级开关；False＝关（缺省，不进参数哈希）。
-    grid_end_fit: bool = False
     #: **按墨块切割量补挪格线**（2026-11-13，史記 r54 少见字页劈字，`row_boundaries.snap_by_cut`）：等距格网的格线只在 ±0.2 格内
     #: 按行墨落缝（`snap_to_gaps`），写本字距不匀、真字缝离名义格线 0.2–0.45 格又常没有干净白行，格线停在字中间（DP 格网同样）。
     #: 给个格高倍数（史記 0.4）就在格线定下后把仍劈着字（切割量 ≥0.025 格高²）的格线在 ±这么多格内挪到切割量最小处（≤原位 1/4 才挪），
-    #: 格数、格号不变，首末线不动。只在挑定格网后的最终那遍切用（同 grid_end_fit，不影响挑格网）。书级参数；0＝关（缺省，不进参数哈希）。
+    #: 格数、格号不变，首末线不动。只在挑定格网后的最终那遍切用（不影响挑格网）。书级参数；0＝关（缺省，不进参数哈希）。
     snap_cut: float = 0.0
     #: **切点白缝护栏**（2026-11-17，史記 r76 扁字收边坏，`row_boundaries._gap_guard`）：切点选定后（规则、U-Net 改选、扩池自动改选），
     #: 选中的那条不在白缝里（逐列白段 10 百分位 < 这么多格高）、候选池里另有一条在白缝里的，改用白走廊最宽的那条。
@@ -1812,9 +1806,6 @@ class RowSegmentStep(Step):
                 if getattr(_hooks, name, None) is not None:
                     hook_kw[name] = getattr(_hooks, name)
         _edge_fo_hook = None if _hooks is None else getattr(_hooks, "edge_frame_only", None)
-        if p.grid_end_fit and "grid_end_fit" not in inspect.signature(segment_column).parameters:
-            raise ValueError("row_segment.grid_end_fit 是殿本套书（siku_zongmu）的开关"
-                             f"（本册套书的 {RB.__name__}.segment_column 没有这个参数）")
         if p.snap_cut and "snap_cut" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.snap_cut：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         # 缺省开的 cut_repair（11-30）展开的项：套书 segment_column 没这个参数、书层也没显式写（cut_repair 或该项本身）时当关，不报错
@@ -2024,7 +2015,6 @@ class RowSegmentStep(Step):
                     **({"jiazhu_single_head": True} if p.jiazhu_single_head and _legacy_qtw else {}),
                     **({"jiazhu_half_a": True} if p.jiazhu_half_a and _legacy_qtw else {}),
                     **hook_kw,
-                    **({"grid_end_fit": True} if p.grid_end_fit and final else {}),
                     **({"snap_cut": p.snap_cut} if p.snap_cut and final else {}),
                     **({"cut_gap_guard": p.cut_gap_guard} if p.cut_gap_guard and final else {}),
                     **({"cut_free_seam": p.cut_free_seam} if p.cut_free_seam and final else {}),

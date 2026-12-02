@@ -1,7 +1,7 @@
 """Step3 行切分的书级钩子（缺省实现：都不做，殿本等书产物不变）。
 
 2026-11-12 A22（Sheldon 定方案《切分三方向》第 5 步）：全唐文书仓为了加三个小函数整份复制了 2485 行的
-`row_boundaries`，复制后殿本那份的修复（下框越图底钳位、`grid_end_fit`…）就跟不上了。改成钩子：书仓 `code/` 只写
+`row_boundaries`，复制后殿本那份的修复（下框越图底钳位…）就跟不上了。改成钩子：书仓 `code/` 只写
 差异，在 `code/code.yaml` 的 `overrides` 写 `keben.row_hooks: <本书模块>`，`row_segment` 取来传给 `segment_column`。
 
 覆盖本模块的书级代码给出下面任意几个同名函数（没给的照旧 None＝不调）：

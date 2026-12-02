@@ -4559,6 +4559,15 @@ ENTRIES: tuple[Equiv, ...] = (
           new="3f99e9fe86d91e52ddbb1c111d798af5817e69b89e23c966eac63ddd906f5449",
           old="e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4",
           evidence="row_segment 在脉经第 2 册 12 页上与 origin/dev 663e7aac 产物逐字节相同；脉经第 2 册 12 页（3、6、10、15、22、25、28、33、40、50、60、70），产物包 cv0.10.14.dev26-c2-snap-off 当上游、书层 frame_layers 对齐包；另有 4000 组随机参数（model_construct）的 dump／params_hash 逐字节相同、全量测试同 dev；CV2 2026-12-01"),
+    # CV2 12-02：删死开关 grid_end_fit
+    Equiv(module="open_guji_cv.steps.row_segment",
+          new="1634b67b318369a98ac3dcc53488a7da4ea2541fe689da2d1b1f93d762b242a9",
+          old="e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4",
+          evidence="删死开关 row_segment.grid_end_fit（无任何书在用，QTW／ZM／CV0 12-02 确认）及 row_boundaries.fit_grid_end：开关缺省关、不进参数 dump，关时 segment_column 不收该参数、旧代码里 `if grid_end_fit` 为假不走分支，故按构造逐字节相同；tests/test_row_grid 其余项与 test_architecture 过；2026-12-02 CV2"),
+    Equiv(module="open_guji_cv.impl.keben.row_boundaries",
+          new="e125f15b283fa085705c558d8583f5cbe848d55ea416aa537a80ec94cf23e76e",
+          old="78f5c57cc4478233c19a103b882904dbff8be2d2bf7536591fcdbc4bbdfc5af0",
+          evidence="删死开关 row_segment.grid_end_fit（无任何书在用，QTW／ZM／CV0 12-02 确认）及 row_boundaries.fit_grid_end：开关缺省关、不进参数 dump，关时 segment_column 不收该参数、旧代码里 `if grid_end_fit` 为假不走分支，故按构造逐字节相同；tests/test_row_grid 其余项与 test_architecture 过；2026-12-02 CV2"),
     # 脉经 2:9:1:5b 數被放成数（CV3 2026-12-02）：seed_admit 加书级参数 ref_simplified_lib（缺省 False、不进参数 dump），
     # match_replace/match_ref_weak/match_margin 三通道在整理本字属 simplified_refs 清单且库首位恰是其正字时取库字，并记 evidence.replaced_form。
     # 缺省关时代码路径恒假、证据不多键、参数 dump 不变，产物逐字节不变按构造成立；本机缺 manager 备料跑不了 scripts/code_equiv.py check，
@@ -4571,6 +4580,28 @@ ENTRIES: tuple[Equiv, ...] = (
           new='97381391e0f2663a7bdf0ae177a27ab615c2a10ecef4cd3a6de6072863c44367',
           old='a2ded51ddc96dae3537c7ee3b950be2075dd8bef7392b4d18a023f5dff167dbb',
           evidence='同上条：char_decide 脉经 2 册 p9/p28/p35 三页与 origin/dev 逐字节相同；ref_simplified_lib 缺省关、dump-drop 表丢掉（CV3 2026-12-02）'),
+    # 书级词条字表 ref_error_table（CV4 2026-12-02，全唐文 矒→髠）：seed_admit／seed_admit_lanes／seed_admit_params 三个模块加代码，缺省空表不生效。
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='ced31a120159cb2dd4784e58adbfd60ea43d06fa9ca018574e747d2b611df9d0',
+          old='510907773cff3281fa6fe1909eff8642e430fb11a8048ec240885c36eee66e5a',
+          evidence='seed_admit 加书级参数 ref_error_table（缺省空、空时不进参数 dump；CV4 2026-12-02）：空表时 _run_page 里新遍整个不走（`if p.ref_error_table`）、证据不多键、参数 dump 与 params_hash 不变（tests/test_seed_admit_ref_error_table.py），产物逐字节不变按构造成立；本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变（开了该参数的册才会变，目前无）'),
+    Equiv(module='open_guji_cv.steps.seed_admit_lanes',
+          new='17763327684a804db2a0ea2716e4dfbca1eaf219fede90a3486e8dc680ac62d3',
+          old='6d8a221815640029231c277e566af3c4b36940753a74945d18b03cc96c1a9e49',
+          evidence='seed_admit 加书级参数 ref_error_table（缺省空、空时不进参数 dump；CV4 2026-12-02）：空表时 _run_page 里新遍整个不走（`if p.ref_error_table`）、证据不多键、参数 dump 与 params_hash 不变（tests/test_seed_admit_ref_error_table.py），产物逐字节不变按构造成立；本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变（开了该参数的册才会变，目前无）'),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='029068831a9b638016b10ee79fd446047df6583b5afe72d0a82924637ce6d641',
+          old='ecb0e2b451dbbe51de5c192e44aae5fc1ccefc6585e9005d00d0314aedf5034b',
+          evidence='seed_admit 加书级参数 ref_error_table（缺省空、空时不进参数 dump；CV4 2026-12-02）：空表时 _run_page 里新遍整个不走（`if p.ref_error_table`）、证据不多键、参数 dump 与 params_hash 不变（tests/test_seed_admit_ref_error_table.py），产物逐字节不变按构造成立；本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变（开了该参数的册才会变，目前无）'),
+    # ref_error_table_autofix 子开关（CV4 2026-12-02）：seed_admit_lanes／seed_admit_params 加代码，缺省不影响空表册。
+    Equiv(module='open_guji_cv.steps.seed_admit_lanes',
+          new='30ec42e27afa8dfef32824325dcc48a5d58228eee1a5e505cc45521edbaac77b',
+          old='17763327684a804db2a0ea2716e4dfbca1eaf219fede90a3486e8dc680ac62d3',
+          evidence='seed_admit 的 ref_error_table 加子开关 ref_error_table_autofix（缺省关、关时不进参数 dump；CV4 2026-12-02，CV0 定）：只动 _ref_error_pass 里「库首位是真字才改放」一支的条件和参数表，空表时新遍整个不走，产物逐字节不变按构造成立（tests/test_seed_admit_ref_error_table.py）；本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机核 0 步变'),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='908cae61c151da87c287dd1c07e4c3074d25fe8d9edcc5286eda91469ae606b1',
+          old='029068831a9b638016b10ee79fd446047df6583b5afe72d0a82924637ce6d641',
+          evidence='seed_admit 的 ref_error_table 加子开关 ref_error_table_autofix（缺省关、关时不进参数 dump；CV4 2026-12-02，CV0 定）：只动 _ref_error_pass 里「库首位是真字才改放」一支的条件和参数表，空表时新遍整个不走，产物逐字节不变按构造成立（tests/test_seed_admit_ref_error_table.py）；本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机核 0 步变'),
 )
 
 
