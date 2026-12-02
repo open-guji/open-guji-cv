@@ -147,7 +147,29 @@ EVENT_LEVELS = ("human", "ai")
 #: 中心库 `events.level` 虚拟列（guji-workspace-data d1/migrations/2026-11-30-events-level-batch-override.sql）三处同表。
 #: 12-01 例外加一族（用户 12-01 定「降为 AI（按 T1 做法）」）：`ZM-cmpqc-*` 88 条（殿本 01／02 册 ZM 会话对校质检写的，actor=user 没写 level）。
 #: 12-02（待用户点头）：`SJ-cmp-1201-*` 史記 26 条（agent 走 cellvotes 投票路径、投票人名不带 -AI）。
-LEVEL_BATCH_OVERRIDES = ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "SJ-pua-1129-", "ZM-cmpqc-", "SJ-cmp-1201-", "SJ-歸一-1127")
+LEVEL_BATCH_OVERRIDES = ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "SJ-pua-1129-", "ZM-cmpqc-", "SJ-cmp-1201-", "SJ-歸一-1127",
+                         "SJ-tail-1201-")
+
+#: 覆盖表例外（12-02 CV0／协调者定，待用户点头）：下面 16 条歸一事件仍按原写法读（payload.level=human），不改 ai——
+#: 它们落实用户 11-26「關、陰异体先归一」规矩，且这些格更早有用户刻形人裁（闗／隂／関），改 ai 会被翻回。三处同表（中心库 events.level 先判 id）。
+LEVEL_OVERRIDE_EXCEPT_IDS = frozenset({
+    "evt_SJ-歸一-1127_000003",
+    "evt_SJ-歸一-1127_000007",
+    "evt_SJ-歸一-1127_000008",
+    "evt_SJ-歸一-1127_000012",
+    "evt_SJ-歸一-1127_000015",
+    "evt_SJ-歸一-1127_000020",
+    "evt_SJ-歸一-1127_000076",
+    "evt_SJ-歸一-1127_000085",
+    "evt_SJ-歸一-1127_000146",
+    "evt_SJ-歸一-1127_000156",
+    "evt_SJ-歸一-1127_000157",
+    "evt_SJ-歸一-1127_000169",
+    "evt_SJ-歸一-1127_000294",
+    "evt_SJ-歸一-1127_000361",
+    "evt_SJ-歸一-1127_000965",
+    "evt_SJ-歸一-1127c_000001",
+})
 
 #: 2026-11-29（清理审计第 5 步，用户定「人裁>AI>pipeline」缺省生效）：这些批次的 AI 事件**有意**改正更早的人裁（复审、归一、改锚、重做），
 #: `human_chars` 的「AI 不压人裁」规则对它们放行（等同 `payload.override_human=true`）。按批次名 `~` 前的部分认：前缀 `AI_OVERRIDE_BATCH_PREFIXES`，
@@ -239,7 +261,8 @@ def event_level(e) -> str | None:
     p = getattr(e, "payload", None) or {}
     if p.get("source") in MODEL_JUDGMENT_SOURCES:
         return None
-    if str(getattr(e, "batch", "") or "").split("~", 1)[0].startswith(LEVEL_BATCH_OVERRIDES):   # 批次覆盖表（冻结）
+    if (str(getattr(e, "batch", "") or "").split("~", 1)[0].startswith(LEVEL_BATCH_OVERRIDES)
+            and getattr(e, "id", None) not in LEVEL_OVERRIDE_EXCEPT_IDS):   # 批次覆盖表（冻结）
         return "ai"
     lv = p.get("level")
     if lv in EVENT_LEVELS:
