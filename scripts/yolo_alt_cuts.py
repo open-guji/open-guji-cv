@@ -143,7 +143,8 @@ def main() -> None:
                 continue
             stats["written"] += 1
             rows.append({"vol": a.book, "page": page, "col": col["col"], "cuts": cuts,
-                         "col_h": int(img.shape[0]), "n_boxes": len(boxes)})
+                         "col_h": int(img.shape[0]), "n_boxes": len(boxes),
+                         **({"border_bottom": round(float(col["border_bottom"]), 1)} if col.get("border_bottom") is not None else {})})
     Path(a.out).write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     print(a.book, stats, "→", a.out)
 
