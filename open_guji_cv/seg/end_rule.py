@@ -5,7 +5,7 @@ Sheldon 12-02 定：字框不应带上下边框，**1px 也算带**。做法「�
 
 认线（`frame_rows`）：以整列宽为准、框左右各外伸 `ext`×列宽开窗；逐行先去竖笔竖界行（竖向开运算），把 ≤`close_px` 的断口连上
 （磨断的虚线内框），只留长 ≥`run_min`×列宽的横段；一行算线＝整窗长段覆盖 ≥`full_min`、列左右外伸段较少一侧 ≥`side_min`
-且（两侧都 ≥`side_both` 或较多一侧 ≥`side_one`）。线行上下 `fringe_rows` 行内、原墨整窗 ≥`fringe_raw` 的毛边并进来。
+且（两侧都 ≥`side_both` 或较多一侧 ≥`side_one`）。线行上下 `fringe_rows` 行内、去竖笔后整窗墨 ≥`fringe_raw` 的毛边并进来（用去竖笔后的墨，免得把压在线上的字脚当毛边：朱楓林集 1:101:3:20「而」两腿）。
 字自己的横画只在本列里、外伸段没有长横段，所以不算线；邻列的字墨被竖向开运算与「长段」两道筛掉。
 
 框里的线行只认从列端那条边往里连着的一段（`edge_band`；中间可隔空白行或 1–2 行淡毛边）。更深处的「线行」是字的横画连到邻列，不算。
@@ -55,7 +55,7 @@ def frame_rows(ink: np.ndarray, y_lo: int, y_hi: int, lx0: int, lx1: int, w: flo
     hseg = seg & (1 - vert)
     clo = cv2.morphologyEx(hseg, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (p.close_px, 1)))
     run = cv2.morphologyEx(clo, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(8, int(p.run_min * w)), 1)))
-    full, raw = run.mean(1), seg.mean(1)
+    full, raw = run.mean(1), hseg.mean(1)
     L = run[:, : lx0 - a].mean(1) if lx0 > a else full
     R = run[:, lx1 - a:].mean(1) if b > lx1 else full
     rows = {y_lo + i for i in range(len(full))
