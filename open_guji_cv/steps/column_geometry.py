@@ -128,12 +128,14 @@ class ColumnGeometryParams(BaseModel):
     #: `banxin`（贴边＋列宽不像正文列＋列图里有鱼尾）与 `split`（相邻两个窄列位合起来正好一列＝假竖线劈列），判据与标定见
     #: `seg/col_kind.py`。开着时每列落 `col_kind`／`col_kind_src`（`layout`＝第一步判的，`config`＝册配置表格列，`cut`＝本步兜底）。
     #: **只记不改切分**：页级周期、列宽中位、下游切不切都同关着时一样；兜底认出的列若仍被切出字框，`cut_gate` 记旗 `nonbody_cut`。
-    #: 缺省关，关时不进参数 dump、两键不落盘、产物逐字节不变。
-    col_kind_guess: bool = False
+    #: **缺省开**（2026-12-02，Sheldon 定尽量缺省开；CV2 Q12）：汉书 01／02／26、史記 42、全唐文 053、殿本 01 六册 9025 列只命中 7 列（汉书
+    #: 版心并进正文列 3、假竖线劈列 4 两对），都是人确认的非正文列，正文列误报 0。关回写 `col_kind_guess: false`（关时不进参数 dump、两键不落盘、产物同旧）。
+    col_kind_guess: bool = True
     #: **按兜底类型分流**（要先开 `col_kind_guess`）：兜底认出的非正文列位同第一步判的版心一路，拒因 `non_body_column`，
     #: 不参与页级周期与列宽中位，`row_segment` 不切（ok=False），对位、定字跳过。版心并进正文列的（汉书 01:61:1），这一列里
-    #: 的正文字也一并不切，等第一步把列线修对。缺省关。
-    col_kind_route: bool = False
+    #: 的正文字也一并不切，等第一步把列线修对。**缺省开**（2026-12-02，同上；兜底列在 progress 里认拒因文字「non_body_column：第一步没判出类型」单独计数，
+    #: 误判的正文列不会静默：整页 `row_segment` 里该列 ok=False 可见）。关回写 `col_kind_route: false`。
+    col_kind_route: bool = True
     #: **页级 period 记账**（2026-12-01，CV2 Q8 线位敏感）：`{页: period}`，一般由 `scripts/period_hold.py` 从这册上一遍的
     #: `column_geometry` 产物出。本页自相关估值与记账值相差不超过 `period_hold_tol` 时沿用记账值（估值不同才打旗
     #: `period_hold`）；超过了说明这页真变了（换图源、版框认到别处），用估值并打旗 `period_hold_off`。记账值照样过
