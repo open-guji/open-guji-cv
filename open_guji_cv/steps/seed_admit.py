@@ -121,6 +121,7 @@ from .seed_admit_lanes import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _consensus_lib_pass,
     _edge_pair_pass,
     _evict_review_pass,
+    _human_skip_pass,
     _follow_ref_pass,
     _human_unbound_pass,
     _p_ref_pass,
@@ -627,10 +628,14 @@ class SeedAdmitStep(Step):
         from ..feedback.lookup import human_chars
         _lost_ev: dict = {}
         _sfr = {"stale_follow_rename": True} if p.stale_follow_rename else {}      # 书级 opt-in，关着不传
-        human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True), **_sfr)
+        human_skip: dict = {}      # 同格更晚的人跳过盖掉的格（human_by_u 开时；CV4 12-02，脉经 2:26:12:18）
+        human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True),
+                                   skipped=human_skip, **_sfr)
                        if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, **_sfr)
                        if p.use_human_verdicts else {})
         # 人裁绑丢闸（见 `SeedAdmitParams.human_unbound_review`）：绑定后不采信的人裁，按原编号
+        for k in human_skip:
+            human_shapes.pop(k, None)           # 字形库里的旧字也让位给更晚的人跳过
         human_lost: dict = {}
         if p.use_human_verdicts:
             human_lost = {**_lost_lib, **_lost_ev}
@@ -994,6 +999,7 @@ class SeedAdmitStep(Step):
                 # 𨽾/𠮓）的组，dual 位还是照写库 unsure 时的整理本形，E 报 82/91 才发现。
                 form_ev = None
                 form_open = False
+                replaced_form = None
                 if ok and align_char and is_corpus_channel and r.verdict != "same":
                     forms = group_forms(ledger, align_char)
                     if len(forms) >= 2:
@@ -1031,6 +1037,15 @@ class SeedAdmitStep(Step):
                         else:
                             ok, channel, prov, char = False, None, "", None
                             doubts = doubts + ["replace_form"]
+                # 纯简体清单兜底（`ref_simplified_lib`，CV3 2026-12-02）：三条整理本通道放行的格，整理本字是清单里的纯简体、
+                # 库首位恰是它的语义正字时放库字（v1 `seeding.ref_admit_char`，v2 选字一直不经它）。只作用于整理本字 `align_char`。
+                if (ok and p.ref_simplified_lib and channel in ("match_replace", "match_ref_weak", "match_margin")
+                        and form_ev is None and r.verdict != "same" and r.candidates and align_char and char == align_char):
+                    from ..clustering.seeding import ref_admit_char as _ref_admit_char
+                    _new = _ref_admit_char(align_char, list(r.candidates), vm_here) or char
+                    if _new != char:
+                        replaced_form = {"from": char, "to": _new, "src": "simplified_refs"}
+                        char = _new
                 # 上下文当第三路：库没定下来、但 Step6 过了门槛，仍可进库
                 # （provenance=context，设计 §3.2 的分级）。字形层照录 —— 这里
                 # 用的是候选内选出的 surface，不引入候选外的字。形未定时不走：
@@ -1197,6 +1212,7 @@ class SeedAdmitStep(Step):
                               "ocr": (o.topk[:3] if o else []),
                               "ctx_margin": (d.margin if d else None),
                               **({"form": form_ev} if form_ev else {}),
+                              **({"replaced_form": replaced_form} if replaced_form else {}),
                               **({"approx": apx_ev} if apx_ev else {}),
                               **({"patch_missing": patch_missing[r.id]}
                                  if r.id in patch_missing else {}),
@@ -1468,6 +1484,10 @@ class SeedAdmitStep(Step):
             d_ev = _evict_review_pass(ctx, page, out, evict_rv)
             n_auto -= d_ev
             n_review += d_ev
+        if human_skip:
+            d_sk = _human_skip_pass(ctx, page, out, human_skip)
+            n_auto -= d_sk
+            n_review += d_sk
         d_ju = _jiazhu_uneven_pass(ctx, page, out, mmap, amap, _coord_refs(ctx, page, coord_cache),
                                    cstate.uneven_spans())
         n_auto -= d_ju

@@ -23,7 +23,7 @@ from typing import Callable
 
 from pydantic import BaseModel
 
-from . import perf as _perf
+from . import perf as _perf, stale_hooks
 from .book import BookSpec
 from .pipeline import Pipeline, _produces, resolve_params
 from .parallel import effective_jobs, is_parallel_safe, warm_first, worker_threads
@@ -638,7 +638,16 @@ class Engine:
             return FAILED, entry
         if entry.invalidated:
             return STALE, entry        # 显式失效（人裁落定等），见 ManifestEntry.invalidated
+        if entry.fingerprint == fp and self._unapplied_pins(step, page):
+            return STALE, entry        # 本页有钉子没用上（钉子不进指纹，见 `_unapplied_pins`）
         return (FRESH if entry.fingerprint == fp else STALE), entry
+
+    def _unapplied_pins(self, step: Step, page: int) -> list[int]:
+        """本步登记了「额外过期检查」（`core/stale_hooks`）的，返回本页要判过期的列号；没登记的步恒为空。
+
+        目前只有 row_segment 登记（钉子不进指纹，判据在 `steps/row_segment_pins.py`）；core 不认识具体的步。"""
+        fn = stale_hooks.get(step.spec.id)
+        return fn(self, step, page) if fn is not None else []
 
     #: 册改名标记（guji-manager `ops/rename_volume`，11-27 用户定老书 cv 册名「只改、不重跑」）：
     #: `<产物根>/<册>/_renamed.json` 记着改写前后的产物 sha 对照表。
@@ -757,8 +766,11 @@ class Engine:
         if entry.invalidated:
             return f"显式失效：{entry.invalidated}"
         fp, ups, ph = self.fingerprint(step, page)
-        if fp is None or entry.fingerprint == fp:
+        if fp is None:
             return None
+        if entry.fingerprint == fp:
+            miss = self._unapplied_pins(step, page)
+            return f"钉子没用上：第 {'、'.join(map(str, miss))} 列（钉子不进指纹，重跑本页生效）" if miss else None
         now = book_dep_values(step, self.book)
         if now is not None and entry.book is not None and entry.book != now:
             diff = [f"{k} {entry.book.get(k)}→{now.get(k)}" for k in sorted(now)
@@ -1029,7 +1041,8 @@ class Engine:
                 continue
             entry = manifest.get(key)
             if (not force and entry and entry.status == "ok" and entry.fingerprint == fp
-                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)):
+                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)
+                    and not self._unapplied_pins(step, pg)):
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
                 if sp is not None:
                     sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})
@@ -1135,7 +1148,8 @@ class Engine:
                 continue
             entry = manifest.get(key)
             if (not force and entry and entry.status == "ok" and entry.fingerprint == fp
-                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)):
+                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)
+                    and not self._unapplied_pins(step, pg)):
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
                 if sp is not None:
                     sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})

@@ -7,17 +7,24 @@ from __future__ import annotations
 from open_guji_cv.steps.align_ref import VARIANT_GRAPH_BASELINE, AlignRefParams
 
 
+CURRENT = "36b39c77552e4a93"     # variants.json 的现值；改了 variants.json 就改这里（2026-12-01 补 卜↔⺊ 一条 local:keben 边）
+
+
 def test_baseline_is_value_at_backfill():
-    # 补登当时 variants.json 的现算值。variants.json 改了这条会红：那是预期——说明开着 lib_gate 的书会判过期；
-    # 把下面的「现值」改成新值即可，**不要**改 align_ref.VARIANT_GRAPH_BASELINE。
+    # 基线＝补登当时 variants.json 的现算值，**不改**。variants.json 改了，现值就与基线不同：开着 lib_gate 的书判过期。
     assert VARIANT_GRAPH_BASELINE == "4084cbde2ad67187"
-    assert AlignRefParams().variant_graph_fingerprint == VARIANT_GRAPH_BASELINE
+    assert AlignRefParams().variant_graph_fingerprint == CURRENT
+
+
+def test_current_differs_from_baseline_enters_dump():
+    p = AlignRefParams()
+    assert p.lib_gate
+    assert CURRENT != VARIANT_GRAPH_BASELINE
+    assert p.model_dump()["variant_graph_fingerprint"] == CURRENT
 
 
 def test_baseline_not_in_dump():
-    p = AlignRefParams()
-    assert p.lib_gate
-    assert "variant_graph_fingerprint" not in p.model_dump()
+    assert "variant_graph_fingerprint" not in AlignRefParams(variant_graph_fingerprint=VARIANT_GRAPH_BASELINE).model_dump()
 
 
 def test_lib_gate_off_not_filled():

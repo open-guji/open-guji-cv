@@ -182,7 +182,10 @@ class CutGateParams(BaseModel):
     #: 细分 bleed。0＝关（只记旗）。标定：人审 186 张里 nb≥0.3 史記 6/6、全唐文 4/4、脉经 2/5、朱楓林集 0/1，
     #: 全册约 0.1% 格（ai-team domain/CV/A22/字框怀疑分-2026-11-30/）；脉经书层关。框线墨 out、横线 hl_rows 各书查准都
     #: 不到 0.8，暂不拦。缺省值时不进参数 dump。
-    foreign_hold_nb: float = 0.3
+    #: **12-01 改缺省关**（CV0）：按「只算大错」口径重算（cut-foreign 0.3.0 人标 467 格，去人钉格与框变了的格）这一档的查准：
+    #: 史記 6/7、全唐文 3/3 过 0.5；脉经 2/7、朱楓林集 0/4、殿本 1/36（ZM 五册看图）不过，汉书 1/2 样本太少。版式差别大，
+    #: 缺省改 0（只记旗），史記、全唐文书层写 `foreign_hold_nb: 0.3` 开。
+    foreign_hold_nb: float = 0.0
     #: 高置信档另要本字墨高（扣掉外来墨后的行跨度÷框高，`cell_foreign` 的 own_h）≥ 它：「一二三六」这类扁字被 cell_shrink
     #: 撑成近方框、罩进上一字末笔，或本字顶笔与上一字末笔粘连被算成外来墨，nb 高却不是切分问题（殿本全量 hold 833 格里扁字约 25%）。
     #: 殿本 84/87/93 册 hold 75 格：扁字 own_h 0.17–0.44（一、二全在 0.31 以下），其余字最低 0.50（CV0 11-30）。0＝不看。缺省值不进参数 dump。
@@ -246,7 +249,7 @@ class CutGateParams(BaseModel):
                 d.pop("cut_inward_gap_blob", None)       # 同上
             if not self.seam_mask or not (self.foreign_ink or self.cell_quality):
                 d.pop("seam_mask", None)                 # 缺省关不进 dump；两项自检都关着时这个键没有意义
-            if self.foreign_hold_nb == 0.3:
+            if self.foreign_hold_nb == 0.0:
                 d.pop("foreign_hold_nb", None)
             if self.foreign_hold_min_own_h == 0.45:
                 d.pop("foreign_hold_min_own_h", None)

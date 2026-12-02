@@ -1165,3 +1165,18 @@ def test_ref_admit_char_prefers_library_orthodox_form():
     assert ref_admit_char("貫", [("貫", 0.99)], vmap) == "貫"
     assert ref_admit_char("贯", None, vmap) == "贯"
     assert ref_admit_char(None, [("貫", 0.99)], vmap) is None
+
+
+def test_ref_admit_char_mj_simplified_refs_use_library_form():
+    """脉经 2:9:1:5b：整理本混入的简体 数／蛰／盖／禄，库首位是它的正字时取库字（真映射表，2026-12-01）。
+    反例：库首位就是简体本身（底本真刻简俗写）、库首位是别的字、蛇（不是简体，是正字）都不能被改。"""
+    from open_guji_cv.clustering.seeding import _simplified_refs, ref_admit_char
+    from open_guji_cv.clustering.variants import VariantMap
+    vmap = VariantMap.load()
+    for simp, trad in (("数", "數"), ("蛰", "蟄"), ("禄", "祿"), ("盖", "葢")):
+        assert simp in _simplified_refs()
+        assert ref_admit_char(simp, [(trad, 0.95)], vmap) == trad
+        assert ref_admit_char(simp, [(simp, 0.95), (trad, 0.90)], vmap) == simp      # 底本真刻简俗写：库首位就是它，不动
+        assert ref_admit_char(simp, [("別", 0.95)], vmap) == simp                      # 库首位是别的字：不动
+    assert "蛇" not in _simplified_refs()                                              # 蛇是正字，虵才是异体，不进清单
+    assert ref_admit_char("蛇", [("虵", 0.95)], vmap) == "蛇"

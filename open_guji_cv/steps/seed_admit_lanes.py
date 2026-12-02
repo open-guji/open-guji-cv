@@ -478,6 +478,31 @@ def _human_unbound_pass(ctx: RunContext, page: int, out: list, lost: dict,
     return n
 
 
+def _human_skip_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
+    """人跳过闸（只降级，CV4 2026-12-02，脉经 2:26:12:18）。→ 降级格数。
+
+    `cells`：`human_chars(skipped=…)` 记的格 `{现格号: {"event", "ts", "prev"}}`——同格最新一条人裁是 skip（人判旧字不对、
+    给不出字），之前的钉已作废。这格机器放行的一律退回待审（`doubts` 记 `human_skip`，evidence 挂 `human_skip`），
+    之后人再裁的照常采信（那时这格不在 `cells` 里）。人裁过的格（channel/provenance=human）不拦。"""
+    n = 0
+    hits: list[str] = []
+    for col in out:
+        for rec in col.chars or []:
+            h = cells.get(rec.id)
+            if h is None or rec.provenance == "human" or rec.channel == "human":
+                continue
+            rec.evidence = {**(rec.evidence or {}), "human_skip": {k: h.get(k) for k in ("event", "prev")}}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["human_skip"]))
+            if rec.admit:
+                _demote(rec, "human_skip")
+                hits.append(f"{rec.id}「{rec.char}」")
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 人跳过 {len(hits)} 格退回待审（doubt human_skip）：{'；'.join(hits)}")
+    return n
+
+
 def _evict_review_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     """撤库重审闸（只降级）。→ 降级格数。见 `SeedAdmitParams.evict_review`。人裁过的格（channel/provenance=human）不拦。"""
     n = 0

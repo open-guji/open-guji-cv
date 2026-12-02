@@ -872,6 +872,9 @@ _GROUP_DISC_1201 = ("Q4 通用组内分类器（CV3 2026-12-01，CV4 看过预�
 
 _AGREE_1201 = ("glyph_match.agree 近邻一致度升档与证据（缺省 None，不进参数 dump；run_page 把归一图取成局部变量、多三处恒假分支，判决层多一条 agree 为 None 即原样返回的规则 rule_agree；MatchRec.agree 为 None 不落盘）：史記 20 八页（6,16,26,36,46,56,66,76；main 包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130，库删本册刻例）、全唐文 014 八页（6,21,36,51,66,81,96,111；main 包 cv0.7.104-c82-g-640c04-k11-qtw0xx-vj1-a2，库删本册刻例，开 stages）glyph_match 与 origin/dev 949077e 产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q1）")
 
+_JZNET_1201 = ('row_segment 在脉经册 1 14 页（--pages 5,6,7,11,13,16,20,22,31,38,45,52,58,63，cut-bench 冻结份，含雙行小注页）上与 origin/dev 产物逐字节相同（jiazhu_net 关）；'
+               'scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-12-01（CV2）')
+
 _Q9_PARAMS_1201 = ('row_segment 加书级参数 body_slots_tol（缺省 0.55＝原写死的容差，原样传给 effective_body_slots）与 page_map_expect（缺省关：column_text 格位表不遮印框、choose 不看墨量预期，指纹不加 |expect）：全唐文 053 cut-bench 40 页（2,4,10,12,18,28,29,44,45,49,63,74,75,76,77,81,83,87,89,90,92,94,95,97,98,99,104,105,113,114,116,118,128,129,140,146,148,154,159,160；含碑誌闕字页、题列、小注页）row_segment 与 origin/dev b4222c63 产物逐字节相同；scripts/code_equiv.py check，2026-12-01（CV2·Q9）')
 
 _SKIP_HUMAN_1201 = ("第四步 seed_admit.vis_ruling_skip_human／vis_ruling_mark_human（缺省关，cv #2436，CV4）＋feedback.rulings 相应读口：史記 03（包 cv0.10.11-c13-g28-m2-vis2375-A4 当上游）22 页（1,2,3,5,8,12,20,30,35,40,50,60,76,84,96,100,126,138,150,180,200,227）char_decide／cell_state／group_decision 三步各与 origin/dev 181489ce 产物逐字节相同（dev 其后到 9b807d3 未动 open_guji_cv/）；scripts/code_equiv.py check --always，2026-12-01（SJ 跑批线）")
@@ -879,6 +882,13 @@ _SKIP_HUMAN_1201 = ("第四步 seed_admit.vis_ruling_skip_human／vis_ruling_mar
 _GRID_END_1201 = ('row_segment.grid_end_regrow（缺省 0＝关，不进参数 dump；选中等距格网后多一处恒假分支）与 cut_gate.end_ink_rows（缺省 0＝关，不进参数 dump；book_flag_thresholds 多一处恒假分支、GateLevel 多登记 cell_end_missing）：'
                  '全唐文 053 cut-bench 页 row_segment 40 页（2,4,10,12,18,28,29,44,45,49,63,74,75,76,77,81,83,87,89,90,92,94,95,97,98,99,104,105,113,114,116,118,128,129,140,146,148,154,159,160）、cell_shrink 出口 cut_gate 10 页（2,4,10,12,18,28,29,44,45,49）'
                  '与 origin/dev 产物逐字节相同；scripts/code_equiv.py check，2026-12-01（CV2·Q9）')
+
+_UNKNOWN_RULING_1201 = ("评测口径跳过来源不明的老裁定（cv4，CV0 2026-12-01 定；接 #2436）：feedback.rulings 加 payload_level／ruling_level／skip_in_eval，"
+                        "vis_ruling_skip_human 开时跳 level≠ai；RulingStore.put 模型判多写 payload.level=ai／by（只进裁定库事件，不进任何产物）；"
+                        "seed_admit_groups 的 vis_ruling_mark_human 分支（缺省关）改记 human／unknown；seed_admit_params 只改注释。"
+                        "按构造：两个开关缺省关，关着时读口 RulingStore._load 的过滤条件恒假、mark 分支不进，读出的裁定内容与 put 之外的路径一字不动，产物逐字节不变；"
+                        "单测 tests/test_ruling_skip_human.py（unknown 评测被跳、生产不跳、指纹按开关口径）。本机缺 manager 备料跑不了 scripts/code_equiv.py check，"
+                        "请 GM2 在 manager-suite／执行机核 char_decide、cell_state、group_decision 0 步变。")
 
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
@@ -4181,6 +4191,16 @@ ENTRIES: tuple[Equiv, ...] = (
           new='5ca43392e306ec08da532259230f3ae8a0174b181ff23b4e23897eeea7b01b95',
           old='9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f',
           evidence='cell_shrink 在脉经册 1 12 页（5,6,9,13,14,18,22,29,32,43,57,63，带备选表备选列）、史記册 42 10 页（2,7,14,25,34,46,64,79,94,117，带 alt_cut 备选列）上与 origin/dev 产物逐字节相同；alt_k 整列多备选（缺省 0 关：四个参数不进 dump，新字段 None 不落盘，_alt_k 不走；cell_shrink 多一句只认 alt_id 为空或 a1 的过滤）；base＝origin/dev 7dc18ed，scripts/code_equiv.py check，2026-12-01（CV2 Q5，cv #2352）'),
+    # row_segment 加 jiazhu_net（小注格类型分类器当雙行小注段判据的第二意见，缺省空＝关），关时不进参数 dump、不调模型（CV2 12-01，Q3，cv #2308）；
+    # 新 code_dep impl.keben.jiazhu_net 经 SPLITS 合回 boundary_net
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='597629a841432c5e0e973eb35c18b4f0ce6dee795b11bd2d53fde8c1da55a370',
+          old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
+          evidence=_JZNET_1201),
+    Equiv(module='open_guji_cv.impl.keben.row_boundaries',
+          new='b9b1c44b1618af1340b44e2fe573f6c74b077904a31af621b440787998844249',
+          old='78f5c57cc4478233c19a103b882904dbff8be2d2bf7536591fcdbc4bbdfc5af0',
+          evidence=_JZNET_1201),
     # 2026-12-01 CV4 符号圈通道 symbol_shape（关着产物逐字节同）
     Equiv(module='open_guji_cv.steps.seed_admit',
           new='083c78c5608057b7d5dee90b72a966adc0628eb8ced86ecab973ea71e2c843a9',
@@ -4299,6 +4319,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new='745a8c94717bdb2278ecb5d0d01e350d2593d175b36f75e13e79c42eacea1fef',
           old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
           evidence=_GRID_END_1201),
+    # 备选表行带 border_bottom 锚点时随列图增高平移（row_segment._alt_row_follow，CV2 12-02，cv #2474）：不带锚点的表行返回原行对象、旧规矩不变。
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='4fb91f7050485a03a2e9b627605ca08cf3e4e28837e87a209c3397771f65ac2c',
+          old='e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4',
+          evidence='row_segment 备选表行可选键 border_bottom（缺省不带，行为不变；无新开关、无新参数）：脉经第 2 册 13 页（--pages 5,6,9,13,21,23,24,25,30,40,51,60,74；'
+                   '包 cv0.10.14-c2-g-577c2a-k2-full，册配置 alt_cuts＝v4.3 备选表）row_segment 与 origin/dev 产物逐字节相同；'
+                   '另在 22 页上把 v4.2 表补锚点后跑新列图，与 MJ 平移的 v4.3 比：237 份备选 y 差 ≤2px、主切法 0 变；'
+                   'scripts/code_equiv.py check，2026-12-02（CV2）'),
     Equiv(module='open_guji_cv.gates.cut_gate',
           new='a48c87a6f32f89de018bbe823b780a4e72b83960f8677c5f0401d11c9c9960cb',
           old='167dfef2f5065701e8986287c20f5458ac92639e9e3580b7097a70528d3da0b6',
@@ -4478,6 +4506,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new='8075c7415369a6d04f18b92a9d65918346a8eeea55a583b51c251ac666de3150',
           old='f21db21d1b6240a5886a9b606c0e102dcffe883808ab5d7570c71141ca849b0f',
           evidence=_SKIP_HUMAN_1201),
+    # 评测口径跳过来源不明的老裁定（cv4 12-01，CV0 定；两开关缺省关）
+    Equiv(module='open_guji_cv.steps.seed_admit_groups',
+          new='5da7453700dd677edff7d405c64d0a4e263501221cfff9713d419328021503c8',
+          old='233ef60f7dc53f02679bd5df6dee92f5d60a595cd7f6b6248add94249eef61f6',
+          evidence=_UNKNOWN_RULING_1201),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='23c6db8ebf8e031f22f347e728b37fbc8ff661eae6fead8c3eb61fc8e120b7a4',
+          old='22224d0242d808829c6831fba08c1ea634ffb61d6027c9fe43f4d8c6d5774062',
+          evidence=_UNKNOWN_RULING_1201),
+    Equiv(module='open_guji_cv.feedback.rulings',
+          new='a003fecb034bdc2f423c5b05e170020d2f3a83f705d995c96a1d9ae334aa7531',
+          old='8075c7415369a6d04f18b92a9d65918346a8eeea55a583b51c251ac666de3150',
+          evidence=_UNKNOWN_RULING_1201),
     # cut_gate.seam_mask：出口闸按实际字块量（带折线的格先按缝抹墨；缺省关，关着逐字节不变）。
     Equiv(module="open_guji_cv.gates.cut_gate",
           new="3075ba9453183065028387db16698b8b01c0bf1c6188c85e2ae9129b4794abf3",
@@ -4509,6 +4550,27 @@ ENTRIES: tuple[Equiv, ...] = (
           old="153685dbdb395b154bb5ed762245991f3ddc808115b40489b580f72d70e69bbb",
           evidence="detect_borders 加 top_snap_bar（缺省 False）与未被调用的 snap_top_to_bar：关时 `top_snap_bar and ...` 为假、不走新分支。"
                    "对拍：脈經册 2 的 5 页（6、51、7、25、9）× frame_layers 有/无，在 497874ec 与现树上 detect_borders 整个结果（dataclasses.asdict）逐字节相同；CV1 2026-12-01"),
+    # CV2 12-01：序列化去键改表驱动（RowSegmentParams／CellShrinkParams._drop_off_switches），只动参数 dump 的组装方式、dump 逐字节不变
+    Equiv(module="open_guji_cv.steps.cell_shrink",
+          new="ee5d7e4699e0819393f6ff1baf92a3cb5ff64390a74c5d6b744b0ad2044f6105",
+          old="9f764586bbc3bf53d2a0adadd617eb07981ecfe15461f2c8c63d63300197db0f",
+          evidence="cell_shrink 在脉经第 2 册 12 页上与 origin/dev 663e7aac 产物逐字节相同；脉经第 2 册 12 页（3、6、10、15、22、25、28、33、40、50、60、70），产物包 cv0.10.14.dev26-c2-snap-off 当上游、书层 frame_layers 对齐包；另有 4000 组随机参数（model_construct）的 dump／params_hash 逐字节相同、全量测试同 dev；CV2 2026-12-01"),
+    Equiv(module="open_guji_cv.steps.row_segment",
+          new="3f99e9fe86d91e52ddbb1c111d798af5817e69b89e23c966eac63ddd906f5449",
+          old="e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4",
+          evidence="row_segment 在脉经第 2 册 12 页上与 origin/dev 663e7aac 产物逐字节相同；脉经第 2 册 12 页（3、6、10、15、22、25、28、33、40、50、60、70），产物包 cv0.10.14.dev26-c2-snap-off 当上游、书层 frame_layers 对齐包；另有 4000 组随机参数（model_construct）的 dump／params_hash 逐字节相同、全量测试同 dev；CV2 2026-12-01"),
+    # 脉经 2:9:1:5b 數被放成数（CV3 2026-12-02）：seed_admit 加书级参数 ref_simplified_lib（缺省 False、不进参数 dump），
+    # match_replace/match_ref_weak/match_margin 三通道在整理本字属 simplified_refs 清单且库首位恰是其正字时取库字，并记 evidence.replaced_form。
+    # 缺省关时代码路径恒假、证据不多键、参数 dump 不变，产物逐字节不变按构造成立；本机缺 manager 备料跑不了 scripts/code_equiv.py check，
+    # 请 GM2 在执行机跑 check_fp_change 核 0 步变（开了该参数的书才会变，目前无）。
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='8f03a50d55e36c2c09fc53ba95469e731cc5f75908a9ca1b915af0cdd4db184c',
+          old='5afefbb4a548bc212b5ae2abe92829c004ed135146a29da14d2201ea3d07bd71',
+          evidence='char_decide 在脉经 2 册 p9/p28/p35 三页（cv0.10.16 整册包当上游，scripts/code_equiv.py check，--base origin/dev=deb1a17 之前的 dev）上与 origin/dev 产物逐字节相同；ref_simplified_lib 缺省关，GM2 执行机 check_fp_change 0 步变（CV3 2026-12-02）'),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='97381391e0f2663a7bdf0ae177a27ab615c2a10ecef4cd3a6de6072863c44367',
+          old='a2ded51ddc96dae3537c7ee3b950be2075dd8bef7392b4d18a023f5dff167dbb',
+          evidence='同上条：char_decide 脉经 2 册 p9/p28/p35 三页与 origin/dev 逐字节相同；ref_simplified_lib 缺省关、dump-drop 表丢掉（CV3 2026-12-02）'),
 )
 
 
@@ -4722,6 +4784,12 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("open_guji_cv.steps.decide", "dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858"))),
     # （seed_admit 原有一条 seed_admit＋utils.pua_v2_codes 合回 af7627… 的登记：seed_admit 之后早已改过、不再生效，
     #  键与上面 2026-11-23 那条同名，dict 只能留一条，2026-11-23 CV4 删去。）
+    # 不是拆分、是 row_segment 新加了一个 code_dep（小注格类型分类器 impl.keben.jiazhu_net，`jiazhu_net` 参数缺省空、不调；
+    # CV2 2026-12-01，cv #2308）：boundary_net 与 jiazhu_net 都还是这一版时合回 boundary_net 一项，再由下面 seg_overrides 那项合回。
+    # 必须排在 seg_overrides 那项之前；cut_gate 的模块表里没有 jiazhu_net，这条对它不生效；之后哪块真改了照常过期
+    "open_guji_cv.impl.keben.boundary_net": ("fe93efc675386ed4fb74ecc92dd19be6f9d2949c07c342ad741b4bf1ddde5765", (
+        ("open_guji_cv.impl.keben.boundary_net", "fe93efc675386ed4fb74ecc92dd19be6f9d2949c07c342ad741b4bf1ddde5765"),
+        ("open_guji_cv.impl.keben.jiazhu_net", "781ec2c88aaef7391043493b2ef18ab047f58773bfd290eda3e250d2c1f952bf"))),
     # 不是拆分、是 row_segment 新加了一个 code_dep（字间界线判官 impl.keben.boundary_net，`boundary_net` 参数缺省空、不调；
     # CV2 2026-11-26）：seg_overrides 与 boundary_net 都还是这一版时合回 seg_overrides 一项，再由下面 seal_ink 那项合回。
     # 必须排在 seal_ink 那项之前；之后哪块真改了照常过期
@@ -4774,6 +4842,11 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
 # tests/test_seg_move.py 的「几块要列全」守卫对这里登记的组合放行。只在这一步生来就没有旧模块、
 # 用不着合回旧哈希时登记（多列一块会白让各书过期）；要合回的照常把几块都列进 code_deps。
 SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
+    ("cut_gate", "open_guji_cv.impl.keben.boundary_net"):
+        "impl.keben.jiazhu_net 只为 row_segment 的 jiazhu_net 加的 code_dep（cv #2308，2026-12-01）；出口闸判官分旗只调 boundary_net，"
+        "本就只用这一块（该 SPLITS 项注释已写明对 cut_gate 不生效），列全会白让各书出口闸判过期（CV0 12-02 补登）。",
+    ("cut_gate", "open_guji_cv.steps.row_segment"):
+        "seg.end_ink 只为出口闸 end_ink_rows 判据加的 code_dep（cv #2456，2026-12-01）；出口闸不用 row_segment 那条拆分的其余块，列全会白让各书出口闸判过期。",
     ("cell_state", "open_guji_cv.steps.seed_admit_groups"):
         "feedback.wenyi 是收尾 char_decide 读文意缓存算键才用的 code_dep（cv #2366，2026-12-01）；本步只调 seed_admit_groups 里的探测／字组函数、不读文意缓存，本就只用 seed_admit_groups 一块",
     ("group_decision", "open_guji_cv.steps.seed_admit_groups"):

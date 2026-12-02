@@ -20,6 +20,7 @@
 - 自由版式转标准字格（`free_to_cells`，2026-11-28，默认链第二期）：[自由版式转标准字格.md](自由版式转标准字格.md)。
 - 切分多备选（候选切线、段分、挑中的路）的 schema：[切分多备选.md](切分多备选.md)。
 - 字间界线判官（`row_segment.boundary_net`，看字挪低分切线、格数不变；模型、借用或单独训、验收）：[字间判官.md](字间判官.md)。
+- 小注格类型分类器（`row_segment.jiazhu_net`，看格图给雙行小注段判据当第二意见：补、摘、半格；模型、训练、验收）：[小注格分类器.md](小注格分类器.md)。
 - 折线（格的 `seam_top`／`seam_bottom`、切点候选 `y`）：内存里每 x 一个 y（从 `content_x[0]` 起），产物 JSON 里存游程 `{"n", "runs": [[x, y], …]}`（2026-11-27 起，无损；旧产物的逐 x 表照读），直接读 JSON 用 `products.kinds.cells.seam_ys()` 展开。
 - 切分代码分层（`seg/` 原语、`impl/` 版式、书仓 `code/`）：[../参考/切分代码结构.md](../参考/切分代码结构.md)。
 - 相关设计：[row_boundaries_design](../design/row_boundaries_design.md)、[step3_touching_and_jiazhu](../design/step3_touching_and_jiazhu.md)、[peak_line_search](../design/peak_line_search.md)、[YOLO 列字数先验](../design/19-yolo-release列字数先验与全书评测-总设计.md)。

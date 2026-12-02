@@ -135,6 +135,41 @@ def _layout_cuts(lay: dict, col_h: int, n_raised: int) -> "list[float] | None":
     return ys
 
 
+def _alt_row_follow(row: dict, col_h: int, border_bottom: "float | None") -> "dict | None":
+    """备选表行（`alt_cuts`，行里 `cuts` 或 `cells` 的 y 都是列图坐标）对上本列列图，必要时跟着版框平移。
+
+    旧规矩：列图高与表里 `col_h` 差不超过 `LAYOUT_CUTS_H_TOL` 才套，否则整列不套。上游改了上框（脉经第 2 册 `top_snap_bar`：
+    把第一格字顶的横墨带当成上框的错判改正，上框上移 20–60px、列窗变高）后，列图只在顶端多出一截，字相对下框的位置没动，
+    可高度一变整册备选表就大面积失效。
+    表行若带 `border_bottom`（出表时本列下版框在列图里的 y，`yolo_alt_cells.py`／`yolo_alt_cuts.py` 新出的表自带，
+    `scripts/alt_table_anchor.py` 给老表补），就按下框比：下框到列图底边的距离没变（差 ≤ TOL）才认「只是顶端变了」，
+    所有 y 平移两次下框 y 之差（＝列图增高量）；下框这头也变了就不平移，按旧规矩办（列图高差 ≤ TOL 照旧套，否则不套）。没带锚点的行行为与加这条之前逐位相同。
+    返回 `{"dy": 平移量, "row": 平移后的行（y 与 col_h 已换成本列的）}`；对不上返回 None。"""
+    h0 = int(row.get("col_h") or -99)
+    bb0 = row.get("border_bottom")
+    same_h = {"dy": 0.0, "row": row} if abs(h0 - int(col_h)) <= LAYOUT_CUTS_H_TOL else None
+    if bb0 is None or border_bottom is None:
+        return same_h
+    if abs((col_h - float(border_bottom)) - (h0 - float(bb0))) > LAYOUT_CUTS_H_TOL:
+        return same_h            # 下框那头也变了：不平移，列图高仍对得上就照旧套
+    dy = round(float(border_bottom) - float(bb0), 1)
+    if dy == 0.0 and h0 == int(col_h):
+        return {"dy": 0.0, "row": row}
+    out = {**row, "col_h": int(col_h), "border_bottom": float(border_bottom)}
+    if row.get("cells"):
+        out["cells"] = [{**c, "y0": round(float(c["y0"]) + dy, 1), "y1": round(float(c["y1"]) + dy, 1)}
+                        for c in row["cells"]]
+    cuts = row.get("cuts")
+    if isinstance(cuts, (list, tuple)) and len(cuts) >= 2:
+        ys = [float(y) + dy for y in cuts]
+        if float(cuts[0]) == 0.0:
+            ys[0] = 0.0
+        if float(cuts[-1]) == float(h0):
+            ys[-1] = float(col_h)
+        out["cuts"] = ys
+    return {"dy": dy, "row": out}
+
+
 _FP_CACHE: dict[tuple, str] = {}
 
 
@@ -1149,6 +1184,28 @@ def _blank_grid(RB, gc, n_slots: int, width: int):
                                 cells=cells, content_x=cx)
 
 
+#: `RowSegmentParams` 序列化去键表（缺省关的开关不进 dump，没开的书 `params_hash` 与加这些字段之前（v0.4.5）逐位相同，
+#: 冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）；开着时照常进指纹）。
+#: 值为假就去键，值是连带一起去掉的键（指纹、版本号一类只在开关开着时才有的）。
+_DROP_IF_OFF: dict[str, tuple[str, ...]] = {
+    "roster_seal_despeckle": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "header_ref_flag": (),
+    "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
+    "layout_title_fit": (), "jiazhu_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
+    "jiazhu_half_a": (), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
+    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (),
+    "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
+    "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "grid_end_fit": (), "snap_cut": (),
+    "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (), "straight_seam_ink": (),
+    "cut_glyph_line": (), "adopt_rel": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
+    "page_map_expect": (), "grid_end_regrow": (), "jiazhu_net": (),
+}
+#: 缺省开的开关：开着不进 dump。
+_DROP_IF_ON = ("layout_raise_box", "layout_tail_empty")
+#: 等于缺省值就去键。
+_DROP_IF_DEFAULT: dict[str, object] = {"row_pitch": "uniform", "frame_edge_near": 0.2, "cut_judge_scale": 1.0,
+                                       "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75, "body_slots_tol": 0.55}
+
+
 class RowSegmentParams(BaseModel):
     n_body_slots: int | None = None      # None = Book.chars_per_line
     n_raised: int = 0                    # 抬头多出的格数；版式先验，raised 不自动推
@@ -1393,6 +1450,11 @@ class RowSegmentParams(BaseModel):
     #: 中段没有横向白带的格是左右结构的正文大字（鹹、指、刺、脉），不是并排两小字，从段里摘掉按整格切。2026-11-30 起缺省开（CV2 切字开关盘点）；
     #: 书层写 false 关（关时不进参数哈希）；套书 `segment_column` 没这个参数时缺省开当关，书层显式写 true 才报错。
     jiazhu_pair_check: bool = True
+    #: **格类型分类器当雙行小注段判据的第二意见**（2026-11-30 CV2，Q3；`impl/keben/jiazhu_net`）：`models/<名>/model.pt` 的小 CNN 看一格
+    #: （上下各带半格），判「大字／並排两小字／只有右半有字」。判据没认出、分类器认定並排两小字的格并进段（孤格小注、缝被字脚填死的行）；
+    #: 判据认下、分类器认定大字的格从段里摘掉（左右结构大字肺、脉、神），段端收编也不收；段尾下一格认定只有右半的收成段尾单字。
+    #: 书级；空＝关（缺省，不进参数哈希、不调模型）。
+    jiazhu_net: str = ""
     #: **空栏列出空格网**（2026-11-30 CV2，CV0 定做通用修法；脉经第 1 册 p8 空栏页）：弹性 DP 无解、而列图内容窗里没有字墨
     #: （最大连通墨 < `BLANK_COL_MAX_CC`×ref_w²、墨总量 < `BLANK_COL_MAX_INK`×ref_w²）的列，不报「弹性 DP 无解」，按版框上下
     #: 等分 n 格、全记空，列旗 `blank_column`。空栏页（只有界行、无字）页级字距是瞎估的（p8 估 70，真值≈158），DP 必然无解。
@@ -1584,131 +1646,54 @@ class RowSegmentParams(BaseModel):
         冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）。开着时照常进指纹。"""
         d = handler(self)
         hashing = bool((info.context or {}).get("hash"))
-        if isinstance(d, dict):
-            if self.straddle_merge is None:
-                d.pop("straddle_merge", None)
-            if not (self.roster_ref_corpus and self.roster_ref_pins):
-                for k in ("roster_ref_corpus", "roster_ref_pins", "roster_ref_fingerprint"):
-                    d.pop(k, None)
-            if not self.roster_seal_despeckle:
-                d.pop("roster_seal_despeckle", None)
-            if not self.roster_seal_trim_extra:
-                d.pop("roster_seal_trim_extra", None)
-            if not self.roster_top_dash:
-                d.pop("roster_top_dash", None)
-            if not self.header_ref_flag:
-                d.pop("header_ref_flag", None)
-            if not self.roster_title_anchor:
-                d.pop("roster_title_anchor", None)
-            if not self.layout_prior:
-                d.pop("layout_prior", None)
-                d.pop("layout_fingerprint", None)
-            if not self.layout_slots_grow:
-                d.pop("layout_slots_grow", None)
-            if not self.layout_gap_cols_empty:
-                d.pop("layout_gap_cols_empty", None)
-            if self.layout_raise_box:
-                d.pop("layout_raise_box", None)
-            if not self.layout_title_fit:
-                d.pop("layout_title_fit", None)
-            if self.layout_tail_empty:
-                d.pop("layout_tail_empty", None)
-            if not self.jiazhu_rows:
-                d.pop("jiazhu_rows", None)
-            if not self.roster_cols:
-                d.pop("roster_cols", None)
-            if not self.roster_grid_slots:
-                d.pop("roster_grid_slots", None)
-            if not self.jiazhu_single_head:
-                d.pop("jiazhu_single_head", None)
-            if not self.jiazhu_half_a:
-                d.pop("jiazhu_half_a", None)
-            if not self.alt_nojz:
-                d.pop("alt_nojz", None)
-            if not self.alt_cuts:
-                d.pop("alt_cuts", None)
-                d.pop("alt_cuts_fingerprint", None)
-            if not self.col_slots:
-                d.pop("col_slots", None)
-                d.pop("col_slots_fingerprint", None)
-                d.pop("col_slots_version", None)
-            if not self.alt_cells_first:
-                d.pop("alt_cells_first", None)
-            if not self.alt_k:
-                for k_ in ("alt_k", "alt_origins", "alt_trigger", "alt_judge"):
+        if not isinstance(d, dict):
+            return d
+        if self.straddle_merge is None:
+            d.pop("straddle_merge", None)
+        if not (self.roster_ref_corpus and self.roster_ref_pins):
+            for k in ("roster_ref_corpus", "roster_ref_pins", "roster_ref_fingerprint"):
+                d.pop(k, None)
+        for k, extra in _DROP_IF_OFF.items():
+            if not getattr(self, k):
+                d.pop(k, None)
+                for k_ in extra:
                     d.pop(k_, None)
-            if not self.lattice:
-                for k_ in ("lattice", "lattice_win", "lattice_per_win", "lattice_max_mult", "lattice_keep", "lattice_judge",
-                           "lattice_n_alt"):
-                    d.pop(k_, None)
-            else:
-                d["lattice_rev"] = _lattice.LATTICE_REV      # 候选出法一改，只让开了的书判过期
-            if not self.alt_cut:
-                d.pop("alt_cut", None)
-            else:
-                # 开了的书改备选出法要重切：修订号进 dump，只让开了的书判过期（关着的书 dump 不变，代码改动登 code_equiv）。
-                # 2：有字格全同（只差空格框、格号）不出备选（`_alt_same_ink_cells`，史記 r43 09:194:5）
-                d["alt_cut_rev"] = ALT_CUT_REV
-            if self.row_pitch == "uniform":
-                d.pop("row_pitch", None)
-            if not self.layout_off_tol:
-                d.pop("layout_off_tol", None)
-            if self.frame_edge_near == 0.2:
-                d.pop("frame_edge_near", None)
-            if not self.layout_off_always:
-                d.pop("layout_off_always", None)
-            if not self.boundary_net:
-                d.pop("boundary_net", None)
-                d.pop("boundary_net_p", None)
-            if not self.boundary_net_swap:
-                d.pop("boundary_net_swap", None)
-            if not self.boundary_net_mixed:
-                d.pop("boundary_net_mixed", None)
-            if not self.grid_end_fit:
-                d.pop("grid_end_fit", None)
-            if not self.snap_cut:
-                d.pop("snap_cut", None)
-            if not self.cut_gap_guard:
-                d.pop("cut_gap_guard", None)
-            if not self.cut_free_seam:
-                d.pop("cut_free_seam", None)
-            if self.cut_judge_scale == 1.0:
-                d.pop("cut_judge_scale", None)
-            for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel", "cut_blob_settle"):
-                if not getattr(self, k_):
-                    d.pop(k_, None)
-            if self.jiazhu_cc_min == 500:
-                d.pop("jiazhu_cc_min", None)
-            if self.jiazhu_span_t == 0.75:
-                d.pop("jiazhu_span_t", None)
-            if not self.jiazhu_edge_trim:
-                d.pop("jiazhu_edge_trim", None)
-            if not self.jiazhu_pair_check and hashing:
-                d.pop("jiazhu_pair_check", None)
-            if "blank_column_grid" not in self.model_fields_set or not self.blank_column_grid:
-                # 缺省开（11-30 CV0）只在弹性 DP 无解的空栏列起作用：没写这个键的书、书层写 false 的书，指纹都与缺省关时相同，
-                # 不判过期；书层显式写 true 的书（真有空栏列要重切的，如朱楓林集 1 册 p113）进指纹、照常过期。
-                # 写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
-                if self.blank_column_grid or (info.context or {}).get("hash"):
-                    d.pop("blank_column_grid", None)
-            if self.cut_repair or hashing:
-                d.pop("cut_repair", None)      # 展开后的各项照常进 dump，开关本身不进（同值的老写法指纹一致）；写 false 的普通 dump 留着，重建时不落回缺省开
-            if self.body_slots_tol == 0.55:
-                d.pop("body_slots_tol", None)
-            if self.page_map == "off":
-                d.pop("page_map", None)
-                d.pop("page_map_fingerprint", None)
-            if self.page_map != "pins" and self.page_map_ref != "column_text":
-                d.pop("page_map_pins", None)
-            if self.page_map_ref == "column_slots":
-                d.pop("page_map_ref", None)
-                d.pop("page_map_ref_file", None)
-            if not self.page_map_overrides:
-                d.pop("page_map_overrides", None)
-            if not self.page_map_expect:
-                d.pop("page_map_expect", None)
-            if not self.grid_end_regrow:
-                d.pop("grid_end_regrow", None)
+        for k in _DROP_IF_ON:
+            if getattr(self, k):
+                d.pop(k, None)
+        for k, v in _DROP_IF_DEFAULT.items():
+            if getattr(self, k) == v:
+                d.pop(k, None)
+        if not self.lattice:
+            for k_ in ("lattice", "lattice_win", "lattice_per_win", "lattice_max_mult", "lattice_keep", "lattice_judge",
+                       "lattice_n_alt"):
+                d.pop(k_, None)
+        else:
+            d["lattice_rev"] = _lattice.LATTICE_REV      # 候选出法一改，只让开了的书判过期
+        if not self.alt_cut:
+            d.pop("alt_cut", None)
+        else:
+            # 开了的书改备选出法要重切：修订号进 dump，只让开了的书判过期（关着的书 dump 不变，代码改动登 code_equiv）。
+            # 2：有字格全同（只差空格框、格号）不出备选（`_alt_same_ink_cells`，史記 r43 09:194:5）
+            d["alt_cut_rev"] = ALT_CUT_REV
+        if not self.jiazhu_pair_check and hashing:
+            d.pop("jiazhu_pair_check", None)
+        if "blank_column_grid" not in self.model_fields_set or not self.blank_column_grid:
+            # 缺省开（11-30 CV0）只在弹性 DP 无解的空栏列起作用：没写这个键的书、书层写 false 的书，指纹都与缺省关时相同，
+            # 不判过期；书层显式写 true 的书（真有空栏列要重切的，如朱楓林集 1 册 p113）进指纹、照常过期。
+            # 写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
+            if self.blank_column_grid or hashing:
+                d.pop("blank_column_grid", None)
+        if self.cut_repair or hashing:
+            d.pop("cut_repair", None)      # 展开后的各项照常进 dump，开关本身不进（同值的老写法指纹一致）；写 false 的普通 dump 留着，重建时不落回缺省开
+        if self.page_map == "off":
+            d.pop("page_map", None)
+            d.pop("page_map_fingerprint", None)
+        if self.page_map != "pins" and self.page_map_ref != "column_text":
+            d.pop("page_map_pins", None)
+        if self.page_map_ref == "column_slots":
+            d.pop("page_map_ref", None)
+            d.pop("page_map_ref_file", None)
         return d
 
     @field_validator("cut_judge_scale")
@@ -1752,7 +1737,7 @@ class RowSegmentStep(Step):
                    "open_guji_cv.utils.page_align", "open_guji_cv.utils.daizhige",
                    "open_guji_cv.impl.keben.jiazhu_step", "open_guji_cv.impl.keben.seal_ink",
                    "open_guji_cv.impl.keben.row_hooks", "open_guji_cv.feedback.seg_overrides",
-                   "open_guji_cv.impl.keben.boundary_net"),
+                   "open_guji_cv.impl.keben.boundary_net", "open_guji_cv.impl.keben.jiazhu_net"),
         soft_params=("roster_glyph_fingerprint", "manual_cells_fingerprint"),
         path_params=("roster_glyph_db", "layout_prior", "roster_ref_corpus", "roster_ref_pins", "page_map_pins",
                      "page_map_ref_file", "page_map_overrides"),
@@ -1851,6 +1836,8 @@ class RowSegmentStep(Step):
         jiazhu_pair_check = p.jiazhu_pair_check and "jiazhu_pair_check" in inspect.signature(segment_column).parameters
         if p.jiazhu_pair_check and not jiazhu_pair_check and "jiazhu_pair_check" in p.model_fields_set:
             raise ValueError(f"row_segment.jiazhu_pair_check：本册套书的 {RB.__name__}.segment_column 没有这个参数")
+        if p.jiazhu_net and "jiazhu_net" not in inspect.signature(segment_column).parameters:
+            raise ValueError(f"row_segment.jiazhu_net：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel", "cut_blob_settle"):
             if getattr(p, k_) and k_ not in inspect.signature(segment_column).parameters:
                 raise ValueError(f"row_segment.{k_}：本册套书的 {RB.__name__}.segment_column 没有这个参数")
@@ -2047,6 +2034,7 @@ class RowSegmentStep(Step):
                     **({"jiazhu_span_t": p.jiazhu_span_t} if p.jiazhu_span_t != 0.75 else {}),
                     **({"jiazhu_edge_trim": p.jiazhu_edge_trim} if p.jiazhu_edge_trim else {}),
                     **({"jiazhu_pair_check": True} if jiazhu_pair_check else {}),
+                    **({"jiazhu_net": p.jiazhu_net} if p.jiazhu_net else {}),
                     **({"lam": lam} if lam is not None else
                        {"lam": NONUNIFORM_LAM} if (slot_override is not None and not slot_override.uniform)
                        or (auto_slots is not None and auto_slots.get("uniform") is False) else {}))
@@ -2473,6 +2461,13 @@ class RowSegmentStep(Step):
                     if not _alt_same_ink_cells(out[-1].cells, cn.cells):
                         alt_out.append(cn)
             row_ac = alt_cuts_tab.get((page, gc.col)) if alt_cuts_tab else None
+            ac_dy = 0.0
+            if row_ac is not None and not human_col and r is not None and lay_cuts is None:
+                fol = _alt_row_follow(row_ac, img.shape[0], gc.border_bottom)
+                if fol is None:
+                    row_ac = row_ac if not row_ac.get("cells") else None  # 有 cells 的行高度对不上：不套；cuts 行交给下面 _layout_cuts 去拒
+                else:
+                    row_ac, ac_dy = fol["row"], fol["dy"]
             if (row_ac is not None and row_ac.get("cells") and not human_col and r is not None and lay_cuts is None
                     and abs(int(row_ac.get("col_h") or -99) - img.shape[0]) <= LAYOUT_CUTS_H_TOL
                     and (p.alt_cells_first or all(a_.col != gc.col for a_ in alt_out))):
@@ -2480,7 +2475,8 @@ class RowSegmentStep(Step):
                 one = PageCells(page=page, period=gate.period, ref_w=gate.ref_w, columns=[out[-1]])
                 cc_ = _apply_manual_cells(one, {gc.col: row_ac["cells"]}, gate, wins).columns[0]
                 if cc_ is not out[-1] and not _alt_same_ink_cells(out[-1].cells, cc_.cells):
-                    cc_ = cc_.model_copy(update={"flags": [*cc_.flags, ALT_CELLS_FLAG]})
+                    cc_ = cc_.model_copy(update={"flags": [*cc_.flags, ALT_CELLS_FLAG,
+                                                           *([f"alt_follow：备选表按版框平移 {ac_dy:+g}px"] if ac_dy else [])]})
                     alt_out = [a_ for a_ in alt_out if a_.col != gc.col] + [cc_]
             elif (row_ac is not None and not row_ac.get("cells") and not human_col and r is not None and lay_cuts is None
                     and all(a_.col != gc.col for a_ in alt_out)):
@@ -2489,7 +2485,9 @@ class RowSegmentStep(Step):
                     n_ac = len(ac) - 1 - n_raised_col
                     ry = _seg(n_ac, bounds=ac, final=True)
                     if ry is not None:
-                        cy = _emit(ry, dict(base, n_body_slots=n_ac), [*prior_flags, ALT_CUTS_FLAG], lay, occ, n_raised_col)
+                        cy = _emit(ry, dict(base, n_body_slots=n_ac), [*prior_flags, ALT_CUTS_FLAG,
+                                                                *([f"alt_follow：备选表按版框平移 {ac_dy:+g}px"] if ac_dy else [])],
+                                   lay, occ, n_raised_col)
                         if not _alt_same_ink_cells(out[-1].cells, cy.cells):
                             alt_out.append(cy)
             if p.alt_k > 0 and r is not None and not human_col and lay_cuts is None and out[-1].ok:
