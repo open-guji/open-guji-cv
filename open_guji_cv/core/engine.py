@@ -638,7 +638,43 @@ class Engine:
             return FAILED, entry
         if entry.invalidated:
             return STALE, entry        # 显式失效（人裁落定等），见 ManifestEntry.invalidated
+        if entry.fingerprint == fp and self._unapplied_pins(step, page):
+            return STALE, entry        # 本页有钉子没用上（钉子不进指纹，见 `_unapplied_pins`）
         return (FRESH if entry.fingerprint == fp else STALE), entry
+
+    def _unapplied_pins(self, step: Step, page: int) -> list[int]:
+        """row_segment 本页有 active 钉子（中心库 manual-cells）、产物里该列却没带 `manual_cells` 旗的列号。
+
+        钉子不进指纹（`manual_cells_fingerprint` 是软参数，推钉子只报漂移不判过期：一次推几十列钉子不该让整册过期），
+        于是已经跑过的页再加一列钉子，`guji pipeline --from row_segment` 判「新鲜」跳过，要 `--force` 才生效（MJ 12-02，
+        脉经第 2 册 p50 加 2:50:1 钉子）。这里按页补一道：本页产物没用上的钉子列＝过期，只重跑这一页；
+        页没有钉子、或钉子都已用上的，判定与以前逐位相同。只认「钉子列没带旗」，不比钉子内容（改已有钉子的框仍要 `--force`）。"""
+        if step.spec.id != "row_segment":
+            return []
+        memo = getattr(self, "_pcache", None)       # 只活在一次 status()／跑批期间：长驻进程（控制台）下次查状态照样读到新钉子
+        pins = memo.get("__pins__") if memo is not None else None
+        if pins is None:
+            pins = {}
+            try:
+                from ..feedback.lookup import resolved_manual_cells
+                for (pg, col) in resolved_manual_cells(self.book.id):
+                    pins.setdefault(pg, set()).add(col)
+            except Exception:  # noqa: BLE001 —— 读不到钉子只是少一道检查，不拦状态
+                pins = {}
+            if memo is not None:
+                memo["__pins__"] = pins
+        want = pins.get(page)
+        if not want:
+            return []
+        raw = self.store.read_raw(self.book.id, "row_segment", page_key(page)) or {}
+        cols = ((raw.get("cells") or {}).get("columns")) or []
+        done = {c.get("col") for c in cols if "manual_cells" in (c.get("flags") or [])}
+        # `_apply_manual_cells` 只套交接闸（column_geometry）里有的列，闸里没有的钉子列永远不打旗：别因此永远判过期
+        gate = (self.store.read_raw(self.book.id, "column_geometry", page_key(page)) or {}).get("column_geometry") or {}
+        in_gate = {g.get("col") for g in (gate.get("columns") or []) if g.get("col") is not None}
+        if not in_gate:
+            in_gate = {c.get("col") for c in cols}      # 读不到闸就不筛（保守：照旧按产物列）
+        return sorted((want & in_gate) - done)
 
     #: 册改名标记（guji-manager `ops/rename_volume`，11-27 用户定老书 cv 册名「只改、不重跑」）：
     #: `<产物根>/<册>/_renamed.json` 记着改写前后的产物 sha 对照表。
@@ -757,8 +793,11 @@ class Engine:
         if entry.invalidated:
             return f"显式失效：{entry.invalidated}"
         fp, ups, ph = self.fingerprint(step, page)
-        if fp is None or entry.fingerprint == fp:
+        if fp is None:
             return None
+        if entry.fingerprint == fp:
+            miss = self._unapplied_pins(step, page)
+            return f"钉子没用上：第 {'、'.join(map(str, miss))} 列（钉子不进指纹，重跑本页生效）" if miss else None
         now = book_dep_values(step, self.book)
         if now is not None and entry.book is not None and entry.book != now:
             diff = [f"{k} {entry.book.get(k)}→{now.get(k)}" for k in sorted(now)
@@ -1029,7 +1068,8 @@ class Engine:
                 continue
             entry = manifest.get(key)
             if (not force and entry and entry.status == "ok" and entry.fingerprint == fp
-                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)):
+                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)
+                    and not self._unapplied_pins(step, pg)):
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
                 if sp is not None:
                     sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})
@@ -1135,7 +1175,8 @@ class Engine:
                 continue
             entry = manifest.get(key)
             if (not force and entry and entry.status == "ok" and entry.fingerprint == fp
-                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)):
+                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)
+                    and not self._unapplied_pins(step, pg)):
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
                 if sp is not None:
                     sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})
