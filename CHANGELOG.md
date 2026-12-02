@@ -5,6 +5,19 @@
 
 ## [未发版]
 
+## [0.10.16] - 2026-12-02
+
+> 发版说明（CV0）：
+> - **配新底库 b37**：本版改了 `config/variants/variants.json`、`local_edges.json`（#2473 卜↔⺊），底库从 b36 升 b37。钉了 b36 的册在本版上起跑会被硬校验拒跑，升钉时一并 `guji corpus pin --vol <册> --global-ver 37`。
+> - **改缺省、进指纹**：`seed_admit.human_by_u`、`human_u_prefer` 缺省 false→true（#2476）。书层／册层没写这两键的册 char_decide、cell_state、group_decision 起过期；写了 false 的指纹不变；殿本书层已写 true，不受影响。史記、全唐文要不要写 false 由书线定（CV4 在做 A/B）。
+> - **异体边 卜↔⺊**（#2473）：所有开 `lib_gate` 的书从 align_ref 起过期、char_decide 随之过期；开 `glyph_match.open_set` 的册（全唐文 061 起等）glyph_match 也过期。过期面大，升钉前心里有数。
+> - **simplified_refs 加 数 蛰 盖 禄**（#2475）：清单不进指纹、不自动过期；同版本重跑前后产物会不同。脉经第 2 册约 6 格要从 seed_admit 起手动局部重跑；史記、全唐文抽查册无受影响格。
+> - **备选表随列图增高平移**（#2474，row_segment 已登 code_equiv）：只影响重生成或补过锚点的脉经备选表，alt_cuts_fingerprint 变，对应册从 row_segment 起过期；其他书没有 alt_cuts。
+> - **钉子判过期补全**（#2477、#2479，fp 0 步变）：本页有钉子而产物没用上、钉子格号／框与产物不符、钉子已撤而产物仍带旗，这三种都判该页过期（status 与 run 的跳过判断一致）。之前「加钉子的页一律带 --force 重跑」的临时提醒作废：加、改、撤钉子都会自动判过期。钉子页按页重跑，出过 v0.1 的册也允许，算局部重跑、不算破例（CV0 定）。汉书 01 p88、p89 升钉后会判过期（真改动），照常局部重跑。有钉子的册 status 每页多读两个文件，大册略慢。
+> - **脉经（给 MJ，一次重跑完）**：升钉 v0.10.16＋改钉底库 b37 后，第 2 册重生成过备选表的页从 row_segment 起过期（#2474）；#2475 那约 6 格从 seed_admit 起；6 格单格 AI 裁定从 char_decide 起——按最早的起点一次局部重跑即可。
+> - 出过 v0.1 的册一律只标过期、不重跑（钉子页按页重跑除外，见上）。
+> - 指纹变更：char_decide、cell_state、group_decision 起过期（#2476 缺省改开）；align_ref／char_decide／glyph_match 随 variant_graph_fingerprint 过期（#2473，按书开关）。
+
 - PATCH（**改缺省、进指纹**：`seed_admit` 的 `human_by_u`、`human_u_prefer` 缺省 false→true；CV0 12-02 定，CV4）：人裁绑定认字格永久编号 u，且 u 优先（有框也按 u 绑，框只作旁证，u 与框不一致记 `warn=rebound_u_mismatch`）。依据（ai-team `domain/CV/A24/ab-human-u-1201/`）：殿本 210 格人裁因「图指纹对不上→status=review」被丢；开后 203 格绑回原格、3 格 rebound 到新格号、4 格仍丢（u 账缺册，非本改动），看图抽查 79 格绑错 0、现状丢错 79/79。**指纹**：没写这两项的册 `seed_admit` params_hash 变（dump 里多 `human_by_u: true`、`human_u_prefer: true`）→ `seed_admit` 及下游（`char_decide`／`cell_state`／`group_decision`／`decide_gate` 等读它产物的步）起判过期；书层显式写 `true` 的册指纹与改前相同；书层写 `false` 的册（算指纹时按旧口径去键）指纹与改前**逐位相同**、行为不变。出过 v0.1 的册只标过期、不重跑。史記、全唐文要不要在书层写 `false` 保旧，由各书线定（两书绑定报告 12-01：史記 140 格、全唐文 13 格同类丢人裁，A/B 后补）。身份账没有该 u 的人裁照旧按框绑；没有 `feedback/uid/<册>.jsonl` 的册行为不变。**不影响**评测口径：#2461 `vis_ruling_skip_human` 等 skip_human 口径不读这两项。新增测试 `tests/test_seed_admit_human_by_u_default.py`（缺省开时生效、书层显式 false 时关、指纹口径）。
 - PATCH（只改数据清单，不改代码；输出可能变，不让产物过期；CV3 12-01，MJ 定、CV4 同意）：`config/dicts/simplified_refs.txt` 加 数、蛰、盖、禄。脉经 2:9:1:5b 底本是「數」，重切后库匹配分 0.9526→0.9465，从 `match_replace`（`replace_form: lib` 取库形）掉到 `match_margin`，这条通道进库字取整理本字，把整理本混入的简体「数」放成了码位。`ref_admit_char` 只在整理本参校字落在清单里、且 3a 库首位恰是它的语义正字时取库字（数→數、蛰→蟄、禄→祿、盖→葢，按 `variants` 映射表）。**指纹：无变化**（清单文件不进任何步的指纹，#486 起如此），各书产物不会因此判过期；只有之后重落 `seed_admit` 的册、且有整理本简体字走 `match_replace`／`match_ref_weak`／`match_margin` 三通道放行的格才会变，史記 20／30／42、全唐文 014／020／053 的包里没有这样的格，脉经第 2 册约 6 格。蛇不进清单（蛇是正字，虵才是异体）；遠逺、涉渉、昂昻、陷䧟 等整理本异体写法不动，等 MJ 看图。发版说明：脉经重落 seed_admit 后这 6 格码位改为库形。
 - PATCH（**改 `config/variants/variants.json`：所有开 `lib_gate` 的书从 align_ref 起判过期，`char_decide` 随 `variant_graph_fingerprint` 过期；开着 `glyph_match.open_set` 的册 glyph_match 也随 `variant_graph_fingerprint` 过期**；已出 v0.1 的册只标过期、不重跑；Sheldon 12-01 22:39Z 同意，CV0 转，CV3 Q2）：异体表补一条手工边 卜↔⺊（`local:keben`，`local_edges.json` 同步）——⺊ 是 卜 的部首形，3a 库外反证把它当库外首位（全唐文 061:136:3:14、004 两格 卜，lead 0.020–0.022）。`VARIANT_GRAPH_BASELINE` 不改，`tests/test_align_ref_variant_graph_fp.py` 现值改 36b39c77552e4a93。
