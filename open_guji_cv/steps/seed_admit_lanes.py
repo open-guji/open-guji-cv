@@ -1244,8 +1244,8 @@ def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
     """书级词条字表：整理本系统性错字不按整理本放行（`SeedAdmitParams.ref_error_table`）。→ 降审格数。
 
     只拦表里的字。条件：本格已放行、非人裁，放行字 `rec.char` 在表的键（错字）里，且这字来自整理本
-    （现役对位或坐标对位的整理本字就是它）。库首位已是表里给的真字 → 改放真字、保持放行
-    （`evidence.ref_error_table.via=lib`）；库 same 且首位就是错字本身 → 图证认它，不动；其余一律退回待审，
+    （现役对位或坐标对位的整理本字就是它）。缺省（`ref_error_table_autofix` 关）一律只送审；autofix 开着时，库首位已是表里给的
+    真字 → 改放真字、保持放行（`evidence.ref_error_table.via=lib`）；库 same 且首位就是错字本身 → 图证认它，不动；其余退回待审，
     记 `doubts: ref_error_table`、`evidence.ref_error_table = {wrong, true, lib_top, via: none}`。"""
     tab = p.ref_error_table
     if not tab:
@@ -1265,7 +1265,7 @@ def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
             if m is not None and m.verdict == "same" and top == rec.char:
                 continue
             ev = {"wrong": rec.char, "true": true, "lib_top": top}
-            if top == true:
+            if top == true and p.ref_error_table_autofix:
                 rec.evidence = {**(rec.evidence or {}), "ref_error_table": {**ev, "via": "lib"}}
                 rec.char = true
                 continue

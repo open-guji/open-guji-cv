@@ -47,6 +47,10 @@ def test_hit_without_image_proof_goes_to_review(tmp_path, monkeypatch, bk):
     assert "ref_error_table" in r.doubts
     assert r.evidence["ref_error_table"] == {"wrong": "矒", "true": "髠", "lib_top": "矒", "via": "none"}
     assert r.evidence["demoted_from"]["by"] == "ref_error_table"
+    # autofix 开着、库首位不是真字：同样只送审
+    r = _run(tmp_path, monkeypatch, cands=[("矒", 0.97), ("別", 0.90)], align_char="矒",
+             params={"ref_error_table": TAB, "ref_error_table_autofix": True}, book_kw=bk)
+    assert not r.admit and "ref_error_table" in r.doubts
 
 
 def _rec(char="矒", **kw):
@@ -60,10 +64,21 @@ def _m(verdict, cands):
     return {CID: MatchRec(id=CID, slot=SLOT, verdict=verdict, cov=cands[0][1], candidates=cands)}
 
 
-def test_pass_lib_top_true_char_admits_true():
+def test_pass_lib_top_true_char_only_review_by_default():
+    """子开关 autofix 缺省关：库首位就是真字也只送审，不自动改字。"""
     from open_guji_cv.steps.seed_admit_lanes import _ref_error_pass
     out = _rec()
     p = SeedAdmitParams(ref_error_table=TAB)
+    assert _ref_error_pass(p, out, _m("unsure", [("髠", 0.97)]), {CID: ("矒", "replace")}, {}) == 1
+    r = out[0].chars[0]
+    assert not r.admit and r.char == "矒" and "ref_error_table" in r.doubts
+    assert r.evidence["ref_error_table"] == {"wrong": "矒", "true": "髠", "lib_top": "髠", "via": "none"}
+
+
+def test_pass_lib_top_true_char_admits_true_when_autofix_on():
+    from open_guji_cv.steps.seed_admit_lanes import _ref_error_pass
+    out = _rec()
+    p = SeedAdmitParams(ref_error_table=TAB, ref_error_table_autofix=True)
     assert _ref_error_pass(p, out, _m("unsure", [("髠", 0.97)]), {CID: ("矒", "replace")}, {}) == 0
     r = out[0].chars[0]
     assert r.admit and r.char == "髠" and r.channel == "witness3"
@@ -110,6 +125,9 @@ def test_param_hash_neutral_and_validation():
     assert "ref_error_table" not in SeedAdmitParams().model_dump(mode="json", context={"hash": True})
     assert SeedAdmitParams(ref_error_table=TAB).model_dump()["ref_error_table"] == TAB
     assert "ref_error_table" in SeedAdmitParams(ref_error_table=TAB).model_dump(mode="json", context={"hash": True})
+    assert "ref_error_table_autofix" not in SeedAdmitParams(ref_error_table=TAB).model_dump(mode="json", context={"hash": True})
+    assert SeedAdmitParams(ref_error_table=TAB, ref_error_table_autofix=True).model_dump(
+        mode="json", context={"hash": True})["ref_error_table_autofix"] is True
     assert "髠" == "髠" and "髡" == "髡"
     for bad in ({"矒矒": "髠"}, {"矒": "矒"}, {"矒": ""}):
         with pytest.raises(ValueError):
