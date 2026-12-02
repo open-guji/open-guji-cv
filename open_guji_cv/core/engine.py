@@ -669,7 +669,12 @@ class Engine:
         raw = self.store.read_raw(self.book.id, "row_segment", page_key(page)) or {}
         cols = ((raw.get("cells") or {}).get("columns")) or []
         done = {c.get("col") for c in cols if "manual_cells" in (c.get("flags") or [])}
-        return sorted(want - done)
+        # `_apply_manual_cells` 只套交接闸（column_geometry）里有的列，闸里没有的钉子列永远不打旗：别因此永远判过期
+        gate = (self.store.read_raw(self.book.id, "column_geometry", page_key(page)) or {}).get("column_geometry") or {}
+        in_gate = {g.get("col") for g in (gate.get("columns") or []) if g.get("col") is not None}
+        if not in_gate:
+            in_gate = {c.get("col") for c in cols}      # 读不到闸就不筛（保守：照旧按产物列）
+        return sorted((want & in_gate) - done)
 
     #: 册改名标记（guji-manager `ops/rename_volume`，11-27 用户定老书 cv 册名「只改、不重跑」）：
     #: `<产物根>/<册>/_renamed.json` 记着改写前后的产物 sha 对照表。
@@ -1063,7 +1068,8 @@ class Engine:
                 continue
             entry = manifest.get(key)
             if (not force and entry and entry.status == "ok" and entry.fingerprint == fp
-                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)):
+                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)
+                    and not self._unapplied_pins(step, pg)):
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
                 if sp is not None:
                     sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})
@@ -1169,7 +1175,8 @@ class Engine:
                 continue
             entry = manifest.get(key)
             if (not force and entry and entry.status == "ok" and entry.fingerprint == fp
-                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)):
+                    and not entry.invalidated and self.store.exists(self.book.id, sid, key)
+                    and not self._unapplied_pins(step, pg)):
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
                 if sp is not None:
                     sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})
