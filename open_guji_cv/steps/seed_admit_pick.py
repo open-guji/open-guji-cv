@@ -450,6 +450,16 @@ def _context_variant_tie(dec, cands, vmap, ratio: float, lib_gap: float, canon=N
     return False
 
 
+def _nm_runner_gap(cands, vmap) -> float:
+    """`match_ref_nm_gap`：库首位与「语义不同的第二名」的 cov 差；没有这样的第二名返回 inf（不拦）。"""
+    if not cands:
+        return float("inf")
+    c1, v1 = max(cands, key=lambda t: t[1])
+    sem = vmap.semantic(c1)
+    v2 = max((v for c, v in cands if vmap.semantic(c) != sem), default=None)
+    return float("inf") if v2 is None else v1 - v2
+
+
 def _context_lib_dissent(ch: str, cands, vmap, gap: float, absent_cov: float) -> bool:
     """`context_lib_dissent_gap`：库 top1 与 context 字语义不同，context 字（含同义异体）在库里落后 ≥ gap，
     或不在库候选里而 top1 cov ≥ absent_cov。没有库候选 = 不拦。"""
