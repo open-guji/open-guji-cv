@@ -9,6 +9,8 @@
 
 **冻结包与书层配置**（2026-12-01 CV0，`bench.frozen_config_drift`）：`needs` 含 `config` 的 bench 若给了 `res.frozen`，框架逐册逐步只看书层（含本次 `--params`）显式写的键，与冻结包索引 `sources.<册>.param_parts`（打包时逐字段参数短哈希）比，变了的记 `env.frozen_config_drift`＝{册: [步…]}；cv 缺省变了不算。打包时没记 param_parts 的旧包不报。只记不判；护栏总表见到它归「书层换钉·需重冻」，由切字线按现行书层重冻。
 
+**回退旧产物**（2026-12-02 CV0）：本步没出产物、打分读了快照里的旧产物顶替时，请在 metrics 报 `fallback_cells`＝这类格数；>0 可信门判 failed（分数不是被评版本的）。
+
 **人裁泄漏**（2026-12-01 CV0）：用人裁当金标的 bench，若被评产物里的格也走了人裁来源（admit:human、vis_ruling 读到人判裁定等），请在 metrics 报 `human_leak`＝这类格数；>0 可信门判 failed。要么关人裁从上游重跑，要么打分时剔掉这些格（剔掉数另报，不计 human_leak）。
 
 **可信门**（2026-11-30 CV0，`eval/bench.py` `trust_check`，所有 bench 统一）：有结论的结果（ok／regressed）再过三条，任一不过改判 **failed**（护栏按不过算），原因写进 `reason`、明细写进 `result.json` 的 `trust`：① 主指标没出数（登记表写了 `primary_none_ok` 理由的除外，如 cut-gate、decide-gate 在金标没有坏样本时检出率无定义）；② 0 个样本且主指标没数；③ 缺样本率超过 `max_missing`（缺省 5%；取 `metrics.missing_rate`，没有就按 `missing / n`）。缺页一律不崩：切字 `cut_bench.score_dir` 遇缺 `row_segment` 产物的页，该页金标列照样进分母、记错、记 `missing`。起因：v0.10.9 护栏汉书 cut-2e-frame 246 格全缺、iou90 0.0 仍判 ok，cut-2d 缺 p0006 直接崩。各 bench 报缺样本请用 `missing`（整数，与 n 同口径）或 `missing_rate`。

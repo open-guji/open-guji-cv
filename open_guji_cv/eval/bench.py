@@ -355,7 +355,9 @@ def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
     2. 一个样本都没有（n＝0）且主指标没数；
     3. 缺样本率 > `max_missing`（缺页、缺产物、金标对不上产物）；
     4. 人裁泄漏 `metrics.human_leak` > 0（CV0 2026-12-01）：被评产物里有格走了人裁来源（admit:human、vis_ruling
-       读到人判裁定等）又在金标里，拿人裁评人裁，精度虚高。报不报由各 bench 定，没报不拦。"""
+       读到人判裁定等）又在金标里，拿人裁评人裁，精度虚高。报不报由各 bench 定，没报不拦。
+    5. 回退旧产物 `metrics.fallback_cells` > 0（CV0 2026-12-02）：本步没出产物、读了快照里的旧产物顶替
+       （如 decide 读旧 seed_admit），分数不是被评版本的；12-02 human_leak 1474 虚惊即此。"""
     if r.status not in ("ok", "regressed"):
         return r
     bad = []
@@ -372,6 +374,9 @@ def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
     hl = r.metrics.get("human_leak")
     if isinstance(hl, (int, float)) and hl > 0:
         bad.append(f"人裁泄漏 {hl} 格（被评产物走了人裁又在金标里）")
+    fb = r.metrics.get("fallback_cells")
+    if isinstance(fb, (int, float)) and fb > 0:
+        bad.append(f"回退旧产物 {fb} 格（本步没出产物，读了快照里的旧产物）")
     r.trust = {"ok": not bad, "missing_rate": mr, "max_missing": spec.max_missing, "why": bad}
     if bad:
         was = f"（原 {r.status}{'：' + r.reason if r.reason else ''}）" if (r.status != "ok" or r.reason) else ""
