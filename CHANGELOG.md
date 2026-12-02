@@ -5,6 +5,14 @@
 
 ## [未发版]
 
+## [0.10.20] - 2026-12-02
+
+> 发版说明（CV0）：PATCH。带 #2494 #2502 #2478 #2504 #2505 #2506。
+> - **指纹变更：column_geometry 起过期**（column_geometry、row_segment、column_gate 及下游；#2494 cut_blob_settle 高字小截归回，五书冻结页 A/B cut-2d 逐位相同；#2502 删死开关 grid_end_fit）。**decide_gate 起过期**（#2478 史記改记 AI 迁移第一步）。**判过期不等于要重跑：出过 v0.1 的册只标过期、不重跑。**
+> - #2505／#2506 seed_admit 书级词条字表 `ref_error_table`（缺省空）＋子开关 `ref_error_table_autofix`（缺省关，关时表内错字只送审）。空表逐字节不变（GM2 全唐文 009 四步 180 页核过）；写本真书端到端待 CV3 出候选后补。
+> - #2504 lib_selfcheck 跳过已裁 ok／near_form 的刻例（离线，不进指纹）。
+> - 不带 #2489（等用户定）。底库仍 b37。
+
 - **`ref_error_table` 加子开关 `ref_error_table_autofix`**（PATCH，缺省关、关时不进参数 dump；CV4，CV0 12-02 定，接 #2505）：缺省表内错字一律只送审（doubt `ref_error_table`），**不自动改字**；书层显式开 `ref_error_table_autofix` 后，库首位已是表里真字的格才改放真字（`evidence.ref_error_table.via=lib`）。库 same 认错字本身的格两种都不动。#2505 里「库首位是真字就改放」的行为现在要开这个子开关才有。指纹：seed_admit_lanes／seed_admit_params 代码哈希变（登 code_equiv，缺省与关表时逐字节不变）；开表的册本来就从 char_decide 起过期，子开关不另过期。
 - **seed_admit 加书级参数 `ref_error_table`（词条级字表）**（PATCH，缺省空＝不生效、空时不进参数 dump；CV4，全唐文 矒→髠）：整理本系统性错字按字登记 `{错字: 真字}`，**只拦表里的字**。条件：本格已放行、非人裁，放行字是表里的错字，且这字来自整理本（现役／坐标对位的整理本字就是它）。处理：库首位已是表里真字 → 改放真字（`evidence.ref_error_table.via=lib`，保持放行）；库 same 且首位就是错字本身 → 图证认它，不动；其余退回待审（doubt `ref_error_table`、`evidence.ref_error_table.via=none`，记 `demoted_from`）。后处理最后一遍，在人裁绑丢闸之前；L2＝3a／3b 不动，char_decide 起过期，只含开表的册（缺省空表的册指纹不变，已登 code_equiv 三条，待 GM2 核 0 步变）。第一条 `矒→髠`（髠 U+9AE0，不是整理本原有的 髡 U+9AE1）。目的：替代精度仅约 12% 的 witness3 放行护栏（#2503，不缺省开）。待补：CV3 按「册、整理本字、真字、格号例」补候选。
 - PATCH（12-02，GM2，用户 11:21Z 点卡定）：`events.LEVEL_BATCH_OVERRIDES` 加 `SJ-cmp-1201-`、`SJ-歸一-1127`、`SJ-tail-1201-` 改判 ai，与 manager、中心库同表。指纹变更：decide_gate 起过期（code_deps 含 feedback.events）。
