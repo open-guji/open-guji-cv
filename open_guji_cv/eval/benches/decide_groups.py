@@ -24,11 +24,11 @@ def plan(gold: Path, book: str, vols: list) -> dict:
 
 
 def _sets(ctx: BenchCtx) -> list[str]:
-    s = ctx.args.get("set", "small")
+    s = ctx.args.get("set", D.default_set(D.dws(ctx.book)))
     if s == "all":
         return ["small", "large"]
-    if s not in D.SETS:
-        raise ValueError("decide-groups 的 set 只有 small｜large｜all")
+    if s not in D.SETS + ("maijing",):
+        raise ValueError("decide-groups 的 set 只有 small｜large｜maijing｜all")
     return [s]
 
 
@@ -131,9 +131,9 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     score_rev=3,  # 2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）
     id="decide-groups", title="形近字组 benchmark（组内首选对率、弃权率、放错字必须 0；按书按组）",
-    steps=("group_decision", "char_decide"), owner="CV4", gold={b: "decide-bench/small" for b in D.BOOKS}, gold_extra=("decide-bench/large",),
+    steps=("group_decision", "char_decide"), owner="CV4", gold=dict(D.GOLD), gold_extra=("decide-bench/large",),
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="wrong_admit", run=run, score=score,
     cost="heavy", guards=(Guard("wrong_admit", "max", 0), Guard("l2_unavailable", "max", 0), Guard("flip_worse", "max", 0)),
     item_key="id", item_ok="ok", plan=plan,
-    args={"set": "small｜large｜all（缺省 small＝殿本 vol01；large＝vol02、vol04；all 两个都跑）",
+    args={"set": "small｜large｜maijing｜all（缺省 small＝殿本 vol01；large＝vol02、vol04；脉经缺省 maijing＝第 1 册测试集；all＝small＋large）",
           "pages": "N｜all：只跑组内格最多的 N 页（缺省 25；史記、全唐文缺省 8，各约 8～10 分钟，抽样）；all＝全部页（史記、全唐文 2 小时级，发版前用）"}))

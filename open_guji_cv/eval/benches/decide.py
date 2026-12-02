@@ -27,7 +27,10 @@ import yaml
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 
 SETS = ("small", "large")
-NEW_SETS = ("qtw-new",)               # --set qtw-new：全唐文新册 031、046（金标稀疏，只跑有金标的页；不进 dyn／decide-groups 的 SETS）
+NEW_SETS = ("qtw-new", "maijing")    # --set qtw-new：全唐文新册 031、046（金标稀疏，只跑有金标的页；不进 dyn／decide-groups 的 SETS）；maijing：脉经第 1 册测试集
+#: 不在 small 里的书，缺省集按书取（护栏不带 --arg set，按这里落到本书的集；CV0 12-02：脉经接进 decide／decide-gate／decide-groups）
+BOOK_SET = {"99k3i35yww": "maijing"}
+GOLD = {b: f"decide-bench/{BOOK_SET.get(b, 'small')}" for b in ("988g3f0wsu", "995ejelvk0", "96mid1ogzk", "99k3i35yww")}
 ROUGH = "rough"                       # --set rough：粗校基准（dataset rough-bench，只有殿本 vol04–10），并进 decide 的第三个集
 ROUGH_BOOK = "96mid1ogzk"
 REVIEW_TOL = 0.002                    # 粗校：正文送审率比冻结基线高出这么多算回归（同旧入口）
@@ -47,8 +50,12 @@ def _same(x, y) -> bool:
     return x == y or any(x in g and y in g for g in _FOLD)
 
 
+def default_set(book: str) -> str:
+    return BOOK_SET.get(book, "small")
+
+
 def _shard(ctx: BenchCtx) -> Path:
-    s = ctx.args.get("set", "small")
+    s = ctx.args.get("set", default_set(ctx.book))
     if s == ROUGH:
         return Path(ctx.res["dataset"]) / "rough-bench"
     if s not in SETS + NEW_SETS:
@@ -142,7 +149,7 @@ def run(ctx: BenchCtx) -> Path:
            "--work", str(ctx.work), "--name", "bench", "--books", ",".join(vols), "--no-warm-check", "--guji", _guji()]
     if ctx.args.get("group_pages"):          # decide-groups：只跑组内格最多的 N 页（抽样，压耗时）
         cmd += ["--group-pages", str(int(ctx.args["group_pages"]))]
-    if ctx.args.get("set") in NEW_SETS:      # 金标稀疏：只跑有金标的页，score 也只对这些页打分
+    if ctx.args.get("set", default_set(ctx.book)) == "qtw-new":      # 金标稀疏：只跑有金标的页，score 也只对这些页打分
         cmd += ["--gold-pages"]
     if ctx.params:     # ab 的 B 臂：只跑加了参数的变体（A 臂是另一次不带 params 的 run），产物当 A 打分
         _call(cmd + ["--params", json.dumps(ctx.params), "--b-only"], ctx, "run.log")
@@ -499,12 +506,12 @@ register(BenchSpec(
     score_rev=3,  # 2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）
     id="decide", title="第四步定字收尾（放错字必须 0、放行率、人审首选对率）",
     steps=("align_ref", "context_decide", "cell_state", "group_decision", "char_decide"), owner="CV4",
-    gold={b: "decide-bench/small" for b in BOOKS}, gold_extra=("decide-bench/large",), needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"),
+    gold=dict(GOLD), gold_extra=("decide-bench/large",), needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"),
     primary="wrong_admit", run=run, score=score, cost="heavy",
     # missing_rate：收尾没跑出来的格（缺原图、上游失败）也是 0 放错字，不拦就成了假通过
     guards=(Guard("wrong_admit", "max", 0), Guard("missing_rate", "max", 0.01), Guard("l2_unavailable", "max", 0), Guard("flip_worse", "max", 0)),
     suites=("decide",),
     item_key="id", item_ok="ok", plan=plan,
-    args={"set": "small｜large｜qtw-new｜rough（缺省 small；qtw-new＝全唐文新册 031、046，只跑有金标的页；rough＝粗校基准，只有殿本，wrong_admit＝新增错放）", "layer": "frozen｜dyn（缺省 frozen；dyn 取现行 main 包，金标 small＋large）",
+    args={"set": "small｜large｜qtw-new｜maijing｜rough（缺省 small，脉经缺省 maijing＝第 1 册测试集；qtw-new＝全唐文新册 031、046，只跑有金标的页；rough＝粗校基准，只有殿本，wrong_admit＝新增错放）", "layer": "frozen｜dyn（缺省 frozen；dyn 取现行 main 包，金标 small＋large）",
           "d4": "trace｜compare（只对 frozen 的 small／large：trace＝追踪看图判法结果的来源，出本地现算占比与证据缺失；compare＝再跑参照"
                 "（group_flow_near_from_3b 清空，全本地现算）出逐格一致率；键前缀 d4_ev_）"}))

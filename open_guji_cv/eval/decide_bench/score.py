@@ -60,40 +60,9 @@ def _iou(p, q):
 
 
 def _alt_remap(root, sa_file, sa):
-    """备选切法（alt_cut）换了列的页：seed_admit 里这些列的格号是备选格网的号，与主切法同号却不是同一格
-    （脉经目录页前导空格：备选格网把空格剔了，主切法第 3 格＝备选第 1 格）。按原图框把备选号换成主切法同位置的格号，
-    金标（按主切法冻结格号）才对得上。CV4 11-27。"""
-    if not sa.get("alt_cols"):
-        return {}
-    page = sa["page"]
-    f = Path(root) / "row_segment" / f"p{page:04d}.json"
-    if not f.exists():
-        return {}
-    cells = json.load(open(f))["cells"]
-
-    # 备选列一列可有多份（alt_id a1、a2…）：按 (列, alt_id) 取，缺省 a1（PageAdmit.alt_cols 新形状 {列: alt_id}，旧形状 [列]）
-    want = sa["alt_cols"] if isinstance(sa["alt_cols"], dict) else {}
-
-    def boxes(cols, only=None, alt=False):
-        out = {}
-        for col in cols:
-            if only is not None and col["col"] not in only:
-                continue
-            if alt and (col.get("alt_id") or "a1") != (want.get(col["col"]) or "a1"):
-                continue
-            for cl in col.get("cells") or []:
-                if cl.get("quad_page") and cl.get("kind") not in ("blank", None):
-                    out[f"{col['col']}:{cl['slot']}{cl.get('sub') or ''}"] = _box(cl["quad_page"])
-        return out
-    alt_cols = set(sa["alt_cols"])
-    main, alt = boxes(cells["columns"], alt_cols), boxes(cells.get("alt_columns") or [], alt_cols, alt=True)
-    remap = {}
-    for k, b in alt.items():
-        best = max(((_iou(b, mb), mk) for mk, mb in main.items()), default=(0, None))
-        pre = next((x["id"].rsplit(":", 2)[0] for c in sa["columns"] for x in c["chars"][:1]), None)
-        # 对不上主切法任何格（IoU<0.5）的备选格：号别留着，否则会和主切法同号的另一格撞车
-        remap[f"{pre}:{k}"] = f"{pre}:{best[1]}" if best[0] >= 0.5 else f"alt!{pre}:{k}"
-    return remap
+    """备选切法换列的页：备选格号 → 主切法同位置格号（实现在 `alt_remap.py`，gate_bench 共用）。"""
+    from open_guji_cv.eval.decide_bench.alt_remap import alt_remap
+    return alt_remap(root, sa)
 
 
 _DIG = re.compile(r"\d+")
