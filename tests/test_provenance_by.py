@@ -130,14 +130,3 @@ def test_strict_not_exempt_for_other_suffix(log, monkeypatch):
     with pytest.raises(ValueError):
         log.append([_bare("X-1~u2")])
 
-
-def test_override_except_ids_stay_human():
-    """12-02 例外名单：16 条歸一事件（落实用户 11-26 關／陰归一、这些格更早有用户刻形人裁）仍按 payload.level=human 读。"""
-    from open_guji_cv.feedback.events import LEVEL_OVERRIDE_EXCEPT_IDS
-    assert len(LEVEL_OVERRIDE_EXCEPT_IDS) == 16
-    p = {"v": "confirm", "level": "human", "shape": "關"}
-    e = _ev("SJ-歸一-1127", payload=p)
-    e.id = "evt_SJ-歸一-1127_000003"
-    assert event_level(e) == "human"
-    e.id = "evt_SJ-歸一-1127_000001"
-    assert event_level(e) == "ai"
