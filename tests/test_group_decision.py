@@ -108,7 +108,7 @@ def _ctx2(tmp_path, monkeypatch, sa_params, gd_params=None):
     products, cache = tmp_path / "products", tmp_path / "cache"
     monkeypatch.setenv("GUJI_PRODUCTS_DIR", str(products))
     monkeypatch.setenv("GUJI_CACHE_DIR", str(cache))
-    monkeypatch.setattr(lookup, "human_chars", lambda book, log=None, stale=None, bind=None, lost=None: {})
+    monkeypatch.setattr(lookup, "human_chars", lambda book, log=None, stale=None, bind=None, lost=None, **_kw: {})
     params = {"char_decide": sa_params}
     if gd_params is not None:
         params["group_decision"] = gd_params
