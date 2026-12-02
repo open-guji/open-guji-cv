@@ -199,6 +199,8 @@ _DUMP_DROP_HASH: tuple = (
     (lambda p: p.edge_pair_group_seam, ("edge_pair_group_seam",)),
     (lambda p: not p.solo_ctx_veto, ("solo_ctx_veto",)),
     (lambda p: not p.match_ref_diff_guard, ("match_ref_diff_guard",)),
+    (lambda p: not p.human_by_u, ("human_by_u",)),            # 缺省开（2026-12-02 CV0 定）：写 false 的册指纹仍按旧口径（关着不进 dump）
+    (lambda p: not p.human_u_prefer, ("human_u_prefer",)),
 )
 
 _DUMP_DROP: tuple = (
@@ -225,8 +227,6 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.vis_ruling_stable_ctx, ("vis_ruling_stable_ctx",)),
     (lambda p: not p.vis_ruling_skip_human, ("vis_ruling_skip_human",)),
     (lambda p: not p.vis_ruling_mark_human, ("vis_ruling_mark_human",)),
-    (lambda p: not p.human_by_u, ("human_by_u",)),
-    (lambda p: not p.human_u_prefer, ("human_u_prefer",)),
     (lambda p: not p.stale_follow_rename, ("stale_follow_rename",)),
     (lambda p: not p.codepoint_no_exempt, ("codepoint_no_exempt",)),
     (lambda p: not p.group_flow_ruling_first, ("group_flow_ruling_first",)),
@@ -587,8 +587,9 @@ class SeedAdmitParams(BaseModel):
     codepoint_no_exempt: tuple = ()
     """书级，缺省空、关时不进参数 dump、行为不变（史記 sui/guanm/yinv/can 统一归一，Sheldon 11-26）。列出的拆判字组 id：册 `codepoints:` 归一时
     不再留「人裁／该组判出的刻形照录」的例外，各出口（match_ref／match_replace／human／字组）放行字都落到册指定码位。"""
-    human_by_u: bool = False
-    """人裁绑定认字格永久编号 u（CV4 2026-11-29；书级，缺省关、关时不进参数 dump、行为不变）。开：事件只带 `anchor.u`、没有框也没有补锚档的人裁
+    human_by_u: bool = True
+    """人裁绑定认字格永久编号 u（CV4 2026-11-29；2026-12-02 起缺省开，CV0 定：殿本 210 格人裁因「图指纹对不上」被丢、按 u 绑回 203＋3 格看图抽查 79 格绑错 0；
+    书级可写 false 保旧——写 false 的册参数指纹与改缺省前逐位相同，没写的册 seed_admit 起往下过期）。开：事件只带 `anchor.u`、没有框也没有补锚档的人裁
     （冷启动字卡、`~u` 抄件）按本册字格身份账（`<feedback>/uid/<册>.jsonl`）在本页当前 cells_sha 下反查现格，同号 valid、格号变了 rebound；
     账里没有该 u 照旧。开的册 seed_admit 起往下过期，L1；账不进指纹，变了要 force 重放。朱楓林集 1 册 226 条此类人裁原全 `unanchored`。"""
     stale_follow_rename: bool = False
@@ -596,11 +597,11 @@ class SeedAdmitParams(BaseModel):
     字形库实例号与作废表 `stale_verdicts.tsv` 的格号还是旧名，按新册名筛对不上，旧名写的撤下标记与「撤库要求重审」都不生效。开：比键前按换名表换成新名
     （`feedback/lookup.stale_human_rules`／`evict_review_cells`）。开之前先逐格核这本书旧标记会作废哪些现行人裁（11-18 前的旧写法会连对的人裁一起作废，
     manager #676）；开的册 seed_admit 起往下过期。殿本影响面见 ai-team `domain/CV/CV3/作废标记换名-2026-12-01/`。"""
-    human_u_prefer: bool = False
-    """人裁绑定 u 优先（CV4 2026-11-30，脉经 1:11:12:4 例；书级，缺省关、关时不进参数 dump、行为不变；需同时开 `human_by_u`，否则无效）。
+    human_u_prefer: bool = True
+    """人裁绑定 u 优先（CV4 2026-11-30，脉经 1:11:12:4 例；2026-12-02 起与 `human_by_u` 一并缺省开，写 false 的册指纹不变；需同时开 `human_by_u`，否则无效）。
     开：带 `anchor.u` 且账里查得到现格的人裁，**有框也按 u 绑**，框只作旁证（bindings 行记 `box_bound`／`box_iou`、框与 u 不一致记 `warn=rebound_u_mismatch`）；
     账里查不到 u 回退按框。关：照旧（有框按框绑）。脉经 1 册 11:12:4 的「第」u=971，按框 IoU 0.988 绑到 11:12:2（u=969「虚」），整册重算把虚写成第。
-    开的册 seed_admit 起往下过期，L1。待 `human_by_u` 转缺省开时一并转（MINOR 总表）。"""
+    改缺省后没写这两项的册 seed_admit 起往下过期，L1。"""
     vis_ruling_stable_ctx: bool = False
     """看图判裁定（`vis_ruling` 通道）窗口键的新口径（CV0 2026-12-01；书级，缺省关、关时不进参数 dump、行为与产物不变；开的册 seed_admit 起往下过期）。
     旧口径的窗口取邻格**放行中途**的字（已放行用现字、否则整理本字），邻格被别的遍放行或改字，键就漂、缓存读不中
