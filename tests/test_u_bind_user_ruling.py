@@ -63,22 +63,28 @@ def test_batch_override_is_not_human():
 
 
 def test_anon_by_not_human_unless_allowlisted(monkeypatch):
-    """SJ-cmp-1201：actor=user、level=human、by=anon:SJ-cmp-1201（批量落定线写的）——核实前不认；白名单入口缺省空。"""
+    """SJ-cmp-1201：actor=user、level=human、by=anon:SJ-cmp-1201（SJ 自判、批量落定写的）——不认；加进白名单才认。"""
     e = _ev("2:1:1:1", {"v": "confirm", "shape": "甲", "level": "human", "by": "anon:SJ-cmp-1201",
                         "channel": "web_vote"}, batch="SJ-cmp-1201-01")
-    assert E.U_BIND_ANON_ALLOW == ()
     assert not is_user_ruling(e)
-    monkeypatch.setattr(E, "U_BIND_ANON_ALLOW", ("SJ-cmp-1201",))
+    monkeypatch.setattr(E, "U_BIND_ANON_ALLOW", ("anon:SJ-cmp-1201",))
     assert is_user_ruling(e)
 
 
-def test_anon_allowlist_default_empty(monkeypatch):
-    """白名单缺省空（CV0 12-02）：by=anon:sheldon 也暂不认；加进白名单后认。"""
-    e = _ev("2:1:1:1", {"v": "confirm", "shape": "甲", "level": "human", "by": "anon:sheldon",
-                        "channel": "web_vote"}, batch="H-newchar-1201-f8")
-    assert E.U_BIND_ANON_ALLOW == () and not is_user_ruling(e)
-    monkeypatch.setattr(E, "U_BIND_ANON_ALLOW", ("anon:sheldon",))
-    assert is_user_ruling(e)
+def test_allowlist_12_02():
+    """12-02 白名单：SJ-3a-1130、SJ-unrec-1130 是用户本人票（认）；其余 SJ anon 批与 anon:sheldon 不认。"""
+    assert E.U_BIND_ANON_ALLOW == ("anon:SJ-3a-1130", "anon:SJ-unrec-1130")
+
+    def ev(by, batch):
+        return _ev("01:1:1:1", {"v": "confirm", "shape": "甲", "level": "human", "by": by, "channel": "web_vote"},
+                   batch=batch, book="01")
+    assert is_user_ruling(ev("anon:SJ-3a-1130", "SJ-3a-1130-01"))
+    assert is_user_ruling(ev("anon:SJ-unrec-1130", "SJ-unrec-1130-07"))
+    for by, batch in (("anon:SJ-cmp-1201", "SJ-cmp-1201-01"), ("anon:SJ-wiki-1130", "SJ-wiki-1130-22"),
+                      ("anon:SJ-ref2-1130", "SJ-ref2-1130-0"), ("anon:SJ-ref2b-1130", "SJ-ref2b-1130-02"),
+                      ("anon:SJ-tail-1201", "SJ-tail-1201-41"), ("anon:SJ-lac-1129-AI", "SJ-lac-1129-24"),
+                      ("anon:SJ-pua-1129-AI", "SJ-pua-1129-30"), ("anon:sheldon", "H-newchar-1201-f8")):
+        assert not is_user_ruling(ev(by, batch)), by
 
 
 # ── 按 u 绑格只认人裁 ─────────────────────────────────────────────────────
@@ -128,6 +134,16 @@ def test_human_event_with_box_prefers_u(monkeypatch):
     h.target.anchor = {"u": 6278, "bbox": [0, 100, 100, 200]}
     r = _bind(monkeypatch, [h], {"2:26:12:18": 6278})[h.id]
     assert r["bound"] == "2:26:12:18" and r["anchor"] == "u" and r["warn"] == "rebound_u_mismatch"
+
+
+def test_allowlisted_anon_binds_by_u_and_others_not(monkeypatch):
+    ok = _ev("2:26:12:18", {"v": "confirm", "shape": "䑕", "level": "human", "by": "anon:SJ-unrec-1130",
+                            "channel": "web_vote"}, batch="SJ-unrec-1130-03", u=6278)
+    no = _ev("2:26:12:18", {"v": "confirm", "shape": "䑕", "level": "human", "by": "anon:SJ-wiki-1130",
+                            "channel": "web_vote"}, batch="SJ-wiki-1130-22", seq=2, u=6278)
+    rows = _bind(monkeypatch, [ok, no], {"2:26:12:18": 6278})
+    assert rows[ok.id]["anchor"] == "u" and rows[ok.id]["bound"] == "2:26:12:18"
+    assert rows[no.id]["anchor"] != "u" and rows[no.id]["bound"] is None
 
 
 # ── 同格更晚的人跳过盖过旧条 ──────────────────────────────────────────────

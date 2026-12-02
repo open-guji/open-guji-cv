@@ -268,9 +268,10 @@ def counts_as_pin(e) -> bool:
 #: 按 u 绑格（`bindings.compute_page` 的 `umap`／`u_prefer`，seed_admit `human_by_u`／`human_u_prefer`）只认的人裁里，
 #: `payload.by` 以 `anon:` 开头的一律不认（CV0 12-02：`SJ-cmp-1201` 这类批量落定写成 actor=user＋level=human＋by=anon:…，
 #: 是不是真人投票待核）。这里放**白名单**：`by` 或批次名（`~` 前部分）以表中任一前缀开头的 anon 事件照认。
-#: 缺省空（CV0 12-02 定）：SJ-cmp-1201、SJ-wiki-1130 等核实前不认；殿本 H-newchar-1201-f8 的 by=anon:sheldon（6 条）也暂按不认，
-#: 要认由 CV0 定后加 `"anon:sheldon"` 等前缀。
-U_BIND_ANON_ALLOW: tuple[str, ...] = ()
+#: 12-02 Sheldon 确认（经 SJ／CV0）：史記 SJ-3a-1130（9 格）、SJ-unrec-1130（40 格）是用户本人的票，算人裁。
+#: 其余仍不认：SJ-cmp-1201、SJ-wiki-1130（GM2 核实为 SJ 自判）、SJ-ref2-1130、SJ-ref2b-1130、SJ-tail-1201、SJ-lac-1129、SJ-pua-1129，
+#: 殿本 H-newchar-1201-f8 的 by=anon:sheldon（6 条）也暂不认。要加由 CV0 定。
+U_BIND_ANON_ALLOW: tuple[str, ...] = ("anon:SJ-3a-1130", "anon:SJ-unrec-1130")
 
 #: 按 u 绑格是否要求 `payload.level` 明写 `human`。CV0 12-02 定（更正稿）：人裁＝actor=user 且 level 为 human 或缺失，
 #: 故缺省 False：actor=user 而没写 level 的按 `event_level` 认作人裁（与中心库 `events.level` 虚拟列同口径）——
