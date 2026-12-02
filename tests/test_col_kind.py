@@ -72,3 +72,24 @@ def test_switch_off_leaves_dump_unchanged():
     d = gc.model_copy(update={"col_kind": "banxin", "col_kind_src": "cut"}).model_dump()
     assert d["col_kind"] == "banxin" and d["col_kind_src"] == "cut"
     assert CutGateParams().model_dump() == CutGateParams().model_dump()
+
+
+def test_col_kind_bench_scores_recall_fp_and_cut(tmp_path):
+    """金标对产物：左右界对列、认出率、负例误报、认出却还切出字框（人钉列不计）。"""
+    import json
+    from open_guji_cv.eval.col_kind_bench import match_col, score
+    lines = [{"col": 1, "x0": 0, "x1": 100}, {"col": 2, "x0": 100, "x1": 300}]
+    assert match_col(lines, (110, 290)) == 2 and match_col(lines, (400, 500)) is None
+    base = tmp_path / "v1"
+    for step in ("border_detect", "column_geometry", "cell_shrink"):
+        (base / step).mkdir(parents=True)
+    (base / "border_detect" / "p0001.json").write_text(json.dumps({"line_index": {"lines": lines}}))
+    (base / "column_geometry" / "p0001.json").write_text(json.dumps({"column_geometry": {"columns": [
+        {"col": 1, "col_kind": "banxin"}, {"col": 2}]}}))
+    (base / "cell_shrink" / "p0001.json").write_text(json.dumps({"char_index": {"columns": [
+        {"col": 1, "chars": [1, 2]}, {"col": 2, "chars": [1]}]}}))
+    it = lambda i, role, x, **k: {"id": i, "vol": "v1", "page": 1, "col_x_top": x, "role": role, **k}  # noqa: E731
+    r = score([it("a", "pos", (0, 100), label_origin="human"), it("b", "neg", (100, 300)),
+               it("c", "pos", (0, 100), pinned=True), it("d", "excluded", (0, 100))], tmp_path)
+    assert r["n_pos"] == 2 and r["n_neg"] == 1 and r["pos_recall"] == 1.0 and r["neg_fp"] == 0
+    assert r["pos_cut"] == ["a"] and r["provisional"] == 2
