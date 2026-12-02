@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（书级参数 `witness3_lib_guard`，**缺省关**、关时不进参数 dump；CV4，全唐文 001–060 witness3 评估）：`lane_witness3` 本要放整理本字 X、库首位 Y 与 X 语义不同、也不在同一个同义（`variant`）字组、关系层也无直接异体边 → 不放，落审（doubt `witness3_lib_other`）。A/B（史記 03、全唐文 004、殿本 01、脉经 1，两臂显式写开关）：金标 wrong_admit 四书都不变，却多送审（放行→待审）史記 582／全唐文 16／殿本 116／脉经 0 格，其中金标放对被误拦 史記 50／全唐文 1／殿本 30，故不缺省开。
 - PATCH（12-02，GM2，用户 11:21Z 点卡定）：`events.LEVEL_BATCH_OVERRIDES` 加 `SJ-cmp-1201-`、`SJ-歸一-1127`、`SJ-tail-1201-` 改判 ai，与 manager、中心库同表。指纹变更：decide_gate 起过期（code_deps 含 feedback.events）。
 
 - PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
