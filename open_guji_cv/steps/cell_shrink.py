@@ -23,6 +23,7 @@ from ..products.kinds.chars import CandidatePatch, CharRec, ColumnChars, PageCha
 from ..products.kinds.columns import PageWindows
 from ._colview import merged_windows
 from ._warpmap import ColumnMapper
+from ..seg.end_rule import EndRuleTrimParams
 
 
 MANUAL_INK_FIT_REV = 2
@@ -251,6 +252,59 @@ def _trim_ink(ctx: RunContext, page: int, cols: list, p: InkTrimParams) -> None:
             r.bbox_page = tuple(round(float(v), 2) for v in nb)
             # 宽高是列图口径（拉直后），不等于页上外接框的差；按收掉的像素减，免得斜列的格被算高（seg_box_check tall）
             r.width, r.height = max(1.0, float(r.width) - dl - dr), max(1.0, float(r.height) - dt - db)
+
+
+def _trim_end_rule(ctx: RunContext, page: int, cols: list, p: EndRuleTrimParams) -> None:
+    """`end_rule_trim`：每列首格（最小格号，夹注 a/b 都算）收上边、尾格（最大格号）收下边，剥掉框里的版框横线行
+    （`seg.end_rule.end_rule_trim_box`）。就地改 `CharRec.bbox_page`／高；字块不动。印章压着的格、骑线字不收。"""
+    from ..seg.end_rule import INK, end_rule_trim_box, tl_box
+    gray = None
+    for c in cols:
+        chs = [r for r in c.chars if r.cell_type == "char" and r.bbox_page]
+        if not chs:
+            continue
+        if gray is None:
+            gray = ctx.raw_page(page)
+            if gray.ndim == 3:
+                gray = np.asarray(gray.mean(axis=2), dtype=gray.dtype)
+            ink = (gray < INK).astype(np.uint8)
+            W = ink.shape[1]
+            ws = sorted(r.bbox_page[2] - r.bbox_page[0] for cc in cols for r in cc.chars
+                        if r.cell_type == "char" and r.bbox_page and not r.sub)
+            ref_w = ws[len(ws) // 2] if ws else None
+        tl = [tl_box(r.bbox_page, W) for r in chs]
+        col_x = (min(t[0] for t in tl), max(t[2] for t in tl))
+        smin, smax = min(r.slot for r in chs), max(r.slot for r in chs)
+        for r in chs:
+            if "seal_region" in r.flags or any(f.startswith(STRADDLE_FLAG) or f.startswith(STRADDLE_INTO_FLAG) for f in r.flags):
+                continue
+            for end in (("head",) if r.slot == smin else ()) + (("tail",) if r.slot == smax else ()):
+                ny, _ = end_rule_trim_box(ink, r.bbox_page, end, col_x, ref_w, p)
+                if ny is None:
+                    continue
+                x0, y0, x1, y1 = r.bbox_page
+                d = (ny - round(y0)) if end == "head" else (round(y1) - ny)
+                if d <= 0:
+                    continue
+                # 紧框原先贴着框线收（线比字宽，左右边被线撑开）：线剥掉后左右边也收回到余下的字墨，只收不放
+                lx0, ya, lx1, yb = tl_box(r.bbox_page, W)
+                ya, yb, iy = max(0, ya), min(ink.shape[0], yb), int(round(ny))
+                keep = ink[iy:yb, lx0:lx1] if end == "head" else ink[ya:iy, lx0:lx1]
+                cut = ink[ya:iy, lx0:lx1] if end == "head" else ink[iy:yb, lx0:lx1]
+                dl = dr = 0
+                kc = np.nonzero(keep.any(axis=0))[0]
+                cc = np.nonzero(cut.any(axis=0))[0]
+                if kc.size and cc.size:
+                    if cc[0] < kc[0]:
+                        dl = int(kc[0] - max(cc[0], 0))
+                    if cc[-1] > kc[-1]:
+                        dr = int(min(cc[-1], keep.shape[1] - 1) - kc[-1])
+                # 原图左收 dl ＝ 右上坐标 x1 减 dl
+                x0n, x1n = x0 + dr, x1 - dl
+                r.bbox_page = ((round(float(x0n), 2), round(float(ny), 2), round(float(x1n), 2), y1) if end == "head"
+                               else (round(float(x0n), 2), y0, round(float(x1n), 2), round(float(ny), 2)))
+                r.height = max(1.0, float(r.height) - d)
+                r.width = max(1.0, float(r.width) - dl - dr)
 
 
 #: 骑线字（row_segment `straddle_merge` 打的格旗）：`straddle:<左列>:<左格>` 记在右列（先读的那列）那一格上，
@@ -493,6 +547,12 @@ class CellShrinkParams(BaseModel):
     墨点那一截空白收掉；原图上最外一条没墨的边才往里收（收到离墨 `keep_px`、最多 `max_px`），笔画贴边的边不动。
     缺省框贴着墨（keep_px 0，Sheldon 11-29 定不留 2px 边）。只改 `bbox_page`／宽高，字块不动（仍留 TIGHT_MARGIN）。
     2026-11-30 起缺省开（CV2 切字开关盘点，六书按版式 A/B）；书层写 `ink_trim: false` 关（全唐文；**不能写 null**：册配置 params 里的 null 是「删键、回落缺省」，会落回缺省开），关时不进参数哈希。判据见 `InkTrimParams`、`ink_trim_box`。"""
+    end_rule_trim: EndRuleTrimParams | None = Field(default_factory=EndRuleTrimParams)
+    """列首／列尾字框剥上下版框线（CV2 2026-12-02，Sheldon 定「带框」1px 也算）：在列端那条边附近认出版框横线所在的行
+    （整列宽开窗、去竖笔、连虚线断口、只认长横段且伸出本列两侧），框里从列端那条边连进来的线行收掉、再贴墨；
+    穿线的笔画（越过内框的勾）连着字的就不收。只改列端那一边的 `bbox_page`／宽高，字块不动；印章压着的格、骑线字不收。
+    在 `ink_trim` 之前跑。缺省开；书层写 `end_rule_trim: false` 关（**不能写 null**，同 `ink_trim`），关时不进参数哈希。
+    判据见 `seg.end_rule`。"""
     speck_clean: SpeckCleanParams | None = None
     """字格背景污点去噪（CV2 2026-11-30）：出字块前把与字身不连通、离字身够远的小墨点（纸面污点、大印印泥碎点）抹白，
     只改 `char_patch`（3a 读的图），格框、`bbox_page`、`ink_ratio` 都不动。判据见 `SpeckCleanParams`、`speck_clean_mask`。
@@ -511,10 +571,10 @@ class CellShrinkParams(BaseModel):
     `ink_speck`（墨点：墨量 < speck_ink×参考字宽²且宽高比 < speck_aspect，扁的「一」不中）。参考字宽 `char_w`（px）不写就取本页正文字框宽中位数。
     只打旗、不改框与字块。缺省 None＝关，不进 dump。判据与阈值见 `InkMarkParams`、`ink_mark_flags`。"""
 
-    @field_validator("ink_trim", mode="before")
+    @field_validator("ink_trim", "end_rule_trim", mode="before")
     @classmethod
     def _ink_trim_false_is_off(cls, v):
-        """书层写 `ink_trim: false` 关（2026-11-30 起缺省开）。"""
+        """书层写 `ink_trim: false`／`end_rule_trim: false` 关（缺省开）。"""
         return None if v is False else v
 
     @model_serializer(mode="wrap")
@@ -529,11 +589,12 @@ class CellShrinkParams(BaseModel):
         for k in _DROP_IF_NONE:
             if getattr(self, k) is None:
                 d.pop(k, None)
-        if self.ink_trim is None:
-            if hashing:
-                d.pop("ink_trim", None)
-            else:
-                d["ink_trim"] = False          # 普通 dump 写 false 不写 null：null 叠配置时是删键、会落回缺省开
+        for k in ("ink_trim", "end_rule_trim"):
+            if getattr(self, k) is None:
+                if hashing:
+                    d.pop(k, None)
+                else:
+                    d[k] = False               # 普通 dump 写 false 不写 null：null 叠配置时是删键、会落回缺省开
         for k in _DROP_IF_OFF:
             if not getattr(self, k):
                 d.pop(k, None)
@@ -1114,7 +1175,7 @@ class CellShrinkStep(Step):
         # 产物还报「新鲜、跳过」，改了等于没改（feedback_fingerprint_book_deps）。
         book_deps=("frame_bar_strategy",),
         code_deps=("open_guji_cv.clustering.extractor", "open_guji_cv.clustering.crop_quality",
-                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line",
+                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule",
                    "open_guji_cv.steps.occlusion", "open_guji_cv.steps.seal_detect",
                    "open_guji_cv.impl.keben.patch_clean", "open_guji_cv.steps._colview"),
     )
@@ -1397,6 +1458,8 @@ class CellShrinkStep(Step):
             _apply_straddle(ctx, page, cells, out, ctx.params_for(self).padding_ratio)  # type: ignore[attr-defined]
         if ctx.params_for(self).end_frame_refit:  # type: ignore[attr-defined]
             _apply_end_refit(ctx, page, cells, out, ctx.params_for(self).padding_ratio)  # type: ignore[attr-defined]
+        if ctx.params_for(self).end_rule_trim is not None:  # type: ignore[attr-defined]
+            _trim_end_rule(ctx, page, out, ctx.params_for(self).end_rule_trim)  # type: ignore[attr-defined]
         if ctx.params_for(self).ink_trim is not None:  # type: ignore[attr-defined]
             _trim_ink(ctx, page, out, ctx.params_for(self).ink_trim)  # type: ignore[attr-defined]
         if ctx.params_for(self).ink_marks is not None:  # type: ignore[attr-defined]
