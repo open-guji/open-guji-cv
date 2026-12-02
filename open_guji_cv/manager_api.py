@@ -390,6 +390,8 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "CENTRAL_MARKER": ("core.workspace", "CENTRAL_MARKER"),
     "borrowed_root": ("core.workspace", "borrowed_root"),
     "RevGate": ("core.event_files", "RevGate"),
+    "book_source_rev_compat": ("core.event_files", "book_source_rev_compat"),
+    "book_source_rev_compat_exclude_pages": ("core.event_files", "book_source_rev_compat_exclude_pages"),
     "push_problems": ("core.corpus_pin", "push_problems"),
     "default_dataset_root": ("gold.store", "default_dataset_root"),
     "rare_for": ("clustering.rare_panel", "rare_for"),

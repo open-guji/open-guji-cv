@@ -405,7 +405,7 @@ def _same_content(a: Event, b: Event) -> bool:
 
 
 #: `EventLog.read_cached` 的解析结果：批次文件路径 → [(大小, mtime_ns), 事件列表, 过闸结果]。
-#: 过闸结果 `(册 yaml 目录, {册: 当时的 source_rev}, 采信的事件, 丢掉的条数)`，见 `_gate_cached`。
+#: 过闸结果 `(册 yaml 目录, {册: 当时的 (source_rev, source_rev_compat)}, 采信的事件, 丢掉的条数)`，见 `_gate_cached`。
 _READ_CACHE: dict[str, list] = {}
 
 
@@ -673,18 +673,18 @@ class EventLog:
         """同 `_gate`，但记住上一次的过闸结果（2026-11-04，seed_admit 每页把全部事件过五遍闸，殿本每页约 0.2 s）。
 
         一条事件采不采信只看它自己（种类、锚）和它那一册 yaml 的 `source_rev`（`RevGate.admits`）。所以记下
-        上一次问过的每一册当时的 rev：这回同一个 yaml 目录、问过的每一册 rev 都没变，结果必然逐条相同，直接用；
+        上一次问过的每一册当时的 rev（连兼容 rev）：这回同一个 yaml 目录、问过的每一册 rev 都没变，结果必然逐条相同，直接用；
         有一册变了（换图源刚切了 yaml）就整批重判。rev 本身按 yaml 的 (mtime, 大小) 缓存，问一遍只 stat。"""
         gate = self._rev_gate(books_dir)
         amap = self._aliases(gate)
         memo = hit[2]
         if (memo is not None and memo[0] == gate.books_dir and memo[4] == amap
-                and all(gate.rev(b) == r for b, r in memo[1].items())):
+                and all(gate.sig(b) == r for b, r in memo[1].items())):
             out, dropped = memo[2], memo[3]
         else:
             out = [e for e in _alias_events(hit[1], amap) if gate.admits(e.kind, _target_dict(e.target))]
             dropped = dict(gate.dropped)
-            hit[2] = (gate.books_dir, dict(gate._rev), out, dropped, amap)
+            hit[2] = (gate.books_dir, {b: gate.sig(b) for b in gate._rev}, out, dropped, amap)
         if dropped:
             self.dropped[batch] = dict(dropped)
         else:

@@ -9,6 +9,12 @@
 原因是换源后页号重编，旧页号的事件会落到新页的同号格上；还开着旧页面的控制台写出来的事件，
 ts 是新的，页号却是旧的。迁移事件锚里写的是新 rev，照常采信。
 
+**兼容 rev**（2026-12-02，CV0 定；殿本 rev3→4→5 页号、列、格恒等）：册 yaml 可另写 `source_rev_compat: [3, 4]`，
+锚里 rev 落在 `{source_rev} ∪ source_rev_compat` 里的都采信。只给「换 rev 但页表编号没变」的册用（由书线查证后写）；
+缺省没有这个字段＝行为不变。锚里没有 rev 的事件照旧不采信（旧页号真重编过的，只能靠 `rekey-cells`／`source_rebase` 迁移）。
+另可写 `source_rev_compat_exclude_pages: ["87-129", 140]`（页号或「起-止」闭区间）：这些页上只认 `source_rev` 本身、不认兼容 rev
+（殿本 01 册 87–129 页旧人裁曾错位改号，CV0 12-02 定排除）。
+
 不受判据管的：
 - 没切的册（yaml 没有 `source_rev`）：行为不变；
 - 不指向页的事件（`unit=book` 之类，key 里没有页号）；
@@ -28,23 +34,34 @@ GATE_EXEMPT_KINDS = frozenset({"glyph_audit", "ctx_ruling",   # 裁定按窗口�
                                "wenyi_glyph"})                 # 文意缓存按册＋u 寻址（2026-11-30，CV3；manager source_rebase 同表，#1434）
 
 
-_REV_CACHE: dict[str, tuple[tuple[int, int], int | None]] = {}
+_REV_CACHE: dict[str, tuple[tuple[int, int], int | None, tuple[int, ...], frozenset[int]]] = {}
 
 
-def book_source_rev(book: str, books_dir: Path | None = None) -> int | None:
-    """册 yaml 的 `source_rev`；没写、找不到册、读不了一律 None（= 不设判据）。
+def _pages_set(v) -> frozenset[int]:
+    """`[87, "90-95", 100]` → 页号集合；写坏的项整份作废（返回空集），不猜。"""
+    out: set[int] = set()
+    for x in (v if isinstance(v, (list, tuple)) else [v] if v is not None else []):
+        if isinstance(x, str) and "-" in x:
+            a, b = (int(t) for t in x.split("-", 1))
+            out.update(range(a, b + 1))
+        else:
+            out.add(int(x))
+    return frozenset(out)
 
-    事件读口每读一批都要问一遍，所以按 yaml 文件的 (mtime_ns, 大小) 记住结果，只 stat 不重解析。"""
+
+def _book_revs(book: str, books_dir: Path | None = None) -> tuple[int | None, tuple[int, ...], frozenset[int]]:
+    """册 yaml 的 `(source_rev, source_rev_compat, source_rev_compat_exclude_pages)`；读不了一律 `(None, (), ∅)`。
+    按 yaml 的 (mtime_ns, 大小) 缓存。"""
     try:
         from .book import _book_yaml_path
         p = _book_yaml_path(book, books_dir)
         st = p.stat()
     except OSError:                     # 没设工作区（FileNotFoundError）、没有这册
-        return None
+        return None, (), frozenset()
     sig, key = (st.st_mtime_ns, st.st_size), str(p)
     hit = _REV_CACHE.get(key)
     if hit is not None and hit[0] == sig:
-        return hit[1]
+        return hit[1], hit[2], hit[3]
     import yaml
     try:
         with open(p, encoding="utf-8") as f:
@@ -52,9 +69,38 @@ def book_source_rev(book: str, books_dir: Path | None = None) -> int | None:
         v = d.get("source_rev") if isinstance(d, dict) else None
         rev = None if v is None else int(v)
     except (OSError, ValueError, TypeError, yaml.YAMLError):
-        rev = None
-    _REV_CACHE[key] = (sig, rev)
-    return rev
+        rev, d = None, None
+    compat: tuple[int, ...] = ()
+    excl: frozenset[int] = frozenset()
+    if rev is not None and isinstance(d, dict):
+        c = d.get("source_rev_compat")
+        try:
+            compat = tuple(sorted({int(x) for x in (c if isinstance(c, (list, tuple)) else [c] if c is not None else [])}))
+        except (ValueError, TypeError):
+            compat = ()
+        try:
+            excl = _pages_set(d.get("source_rev_compat_exclude_pages")) if compat else frozenset()
+        except (ValueError, TypeError):
+            compat, excl = (), frozenset()       # 排除页写坏了：兼容整份不开，免得错位页被放进来
+    _REV_CACHE[key] = (sig, rev, compat, excl)
+    return rev, compat, excl
+
+
+def book_source_rev(book: str, books_dir: Path | None = None) -> int | None:
+    """册 yaml 的 `source_rev`；没写、找不到册、读不了一律 None（= 不设判据）。
+
+    事件读口每读一批都要问一遍，所以按 yaml 文件的 (mtime_ns, 大小) 记住结果，只 stat 不重解析。"""
+    return _book_revs(book, books_dir)[0]
+
+
+def book_source_rev_compat(book: str, books_dir: Path | None = None) -> tuple[int, ...]:
+    """册 yaml 的 `source_rev_compat`（兼容 rev，见模块头）；没写或没有 `source_rev` 时是空。"""
+    return _book_revs(book, books_dir)[1]
+
+
+def book_source_rev_compat_exclude_pages(book: str, books_dir: Path | None = None) -> frozenset[int]:
+    """册 yaml 的 `source_rev_compat_exclude_pages`：这些页不认兼容 rev（见模块头）；没有兼容 rev 时是空。"""
+    return _book_revs(book, books_dir)[2]
 
 
 def _book_page(target: dict) -> tuple[str | None, int | None]:
@@ -74,12 +120,19 @@ class RevGate:
     def __init__(self, books_dir: Path | None = None):
         self.books_dir = books_dir
         self._rev: dict[str, int | None] = {}
+        self._compat: dict[str, tuple[int, ...]] = {}
+        self._excl: dict[str, frozenset[int]] = {}
         self.dropped: dict[str, int] = {}
 
     def rev(self, book: str) -> int | None:
         if book not in self._rev:
-            self._rev[book] = book_source_rev(book, self.books_dir)
+            self._rev[book], self._compat[book], self._excl[book] = _book_revs(book, self.books_dir)
         return self._rev[book]
+
+    def sig(self, book: str) -> tuple[int | None, tuple[int, ...], frozenset[int]]:
+        """这册的判据：`(source_rev, 兼容 rev, 不认兼容的页)`。过闸结果缓存（`EventLog._gate_cached`）按它判是否要重判。"""
+        rev = self.rev(book)
+        return rev, self._compat.get(book, ()), self._excl.get(book, frozenset())
 
     def admits(self, kind: str | None, target: dict) -> bool:
         if kind in GATE_EXEMPT_KINDS:
@@ -92,7 +145,8 @@ class RevGate:
             return True
         got = ((target or {}).get("anchor") or {}).get("source_rev")
         try:
-            ok = got is not None and int(got) == want
+            ok = got is not None and (int(got) == want or (int(got) in self._compat.get(book, ())
+                                                            and int(page) not in self._excl.get(book, ())))
         except (TypeError, ValueError):
             ok = False
         if not ok:

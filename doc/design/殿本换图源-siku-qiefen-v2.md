@@ -81,6 +81,7 @@
 只对 yaml 写了 `source_rev` 的册（切过的册）生效，没切的册行为不变。
 
 - **判据**：事件锚里的 `anchor.source_rev` 等于本册 yaml 的 `source_rev` 才采信；没有这个字段的一律不采信，不看 ts。迁移事件锚里写了新 rev，照常采信。
+- **兼容 rev**（2026-12-02 CV0 定）：册 yaml 可选 `source_rev_compat: [3, 4]`，锚里 rev 落在 `{source_rev} ∪ source_rev_compat` 的都采信；只给换 rev 而页号、列、格恒等的册（殿本 rev3→4→5）用。缺省没有该字段＝判据不变；锚里没有 rev 的照旧不采信。`source_rev_compat_exclude_pages: ["87-129"]` 列出的页只认 `source_rev` 本身（殿本 01 册 87–129 页旧人裁曾错位改号）。
 - **锚 rev 取产物自己的来历，不取册 yaml**（A32）：`cell_anchor`／`_product_anchor` 按算锚时读的那份产物的 `_raw_index.json` 里的 `source_rev` 写（§五）。否则用 `--pack` 取旧图包落旧票时，旧坐标会被盖上新 rev 的章，读口放行，静默钉错格。
 - **写事件的入口加护栏**：`guji cellvotes write` 与控制台写事件时，切过的册若所依产物的 `source_rev` ≠ 册 yaml 的，**拒写并提示**先走迁移工具；`cellvotes draft` 的 meta 记 `source_rev`。网站不写事件，不用改锚；待审单 `pending.json` 顶层加 `source_rev` 只作标注。
 - **`guji db push` 对切过的册拒收无 rev 或旧 rev 的事件**，提示先迁移；`guji db status`／落票命令打印「N 条因页表 rev 不符不采信」，不静默丢。
