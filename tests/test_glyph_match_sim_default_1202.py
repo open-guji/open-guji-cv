@@ -8,6 +8,7 @@ from open_guji_cv.core.engine import params_hash
 from open_guji_cv.steps.glyph_match import DEFAULT_SIM_MODEL, GlyphMatchParams
 
 pytest.importorskip("torch")
+pytestmark = pytest.mark.real_sim_default
 
 
 def _p(**kw):
@@ -58,3 +59,17 @@ def test_spec_params_false_off_missing_default():
     mk = lambda kv: STEPS["glyph_match"].spec.params(db_path="x.db", db_fingerprint="fp", borrow_fingerprint="", **kv)
     assert not mk({"sim_model": False}).sim_model
     assert mk({}).sim_model == DEFAULT_SIM_MODEL
+
+
+@pytest.mark.parametrize("marked", [True])
+def test_fixture_turns_default_off_for_other_tests(marked):
+    """没打 real_sim_default 的测试里缺省是关（合成书测试没有权重）：这里手动验夹具的开关，生产里 `_SIM_DEFAULT_ON` 恒 True。"""
+    from open_guji_cv.steps import glyph_match as gm
+    assert gm._SIM_DEFAULT_ON is True and _p().sim_model == DEFAULT_SIM_MODEL
+    old = gm._SIM_DEFAULT_ON
+    try:
+        gm._SIM_DEFAULT_ON = False
+        p = _p()
+        assert p.sim_model is False and p.sim_model_sha == ""
+    finally:
+        gm._SIM_DEFAULT_ON = old

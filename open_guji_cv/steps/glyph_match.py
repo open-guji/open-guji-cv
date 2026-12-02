@@ -223,6 +223,13 @@ def borrow_fingerprint(db_path: str | Path | None = None) -> str:
 
 #: 2026-12-02 起 `GlyphMatchParams.sim_model` 的缺省（通用底座＋覆盖分平均）；关＝`False`
 DEFAULT_SIM_MODEL: dict = {"path": "models/glyph_sim_base_v1/model.pt", "fuse": "mean"}
+#: 只给测试夹具用（`tests/conftest.py` 的 `_sim_default_off`，manager `tests/from_cv` 借同一份）：造合成书的测试没有权重，
+#: 夹具把缺省关回去；要测真缺省的测试打 `@pytest.mark.real_sim_default`。生产里恒为 True。
+_SIM_DEFAULT_ON: bool = True
+
+
+def _default_sim_model():
+    return dict(DEFAULT_SIM_MODEL) if _SIM_DEFAULT_ON else False
 
 
 class GlyphMatchParams(BaseModel):
@@ -287,7 +294,7 @@ class GlyphMatchParams(BaseModel):
     首位，证据落 `MatchRec.near_shape`；匹配器没判护栏的 unsure 格再升 same（`via="near_shape:<s>"`）。
     书级 yaml `params: {glyph_match: {near_shape: true}}` 可开。"""
 
-    sim_model: dict | str | bool | None = Field(default_factory=lambda: dict(DEFAULT_SIM_MODEL))
+    sim_model: dict | str | bool | None = Field(default_factory=_default_sim_model)
     """精验改用度量学习 CNN 的逐对相似度（2026-11-10，A23，`clustering.sim_cnn`）。**2026-12-02 起缺省开通用底座**
     `{path: models/glyph_sim_base_v1/model.pt, fuse: mean}`（CV3 重测：殿本 02 前 90 页 same 5500→8707、首位对参校 96.53→97.49%；
     北行 1 册 same 5373→6177，抽 48 格新增 same 47 对）。**关＝`false`**（册／书配置 `params: {glyph_match: {sim_model: false}}`；
