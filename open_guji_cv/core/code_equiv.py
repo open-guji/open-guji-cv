@@ -4580,6 +4580,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new='97381391e0f2663a7bdf0ae177a27ab615c2a10ecef4cd3a6de6072863c44367',
           old='a2ded51ddc96dae3537c7ee3b950be2075dd8bef7392b4d18a023f5dff167dbb',
           evidence='同上条：char_decide 脉经 2 册 p9/p28/p35 三页与 origin/dev 逐字节相同；ref_simplified_lib 缺省关、dump-drop 表丢掉（CV3 2026-12-02）'),
+    # 书级词条字表 ref_error_table（CV4 2026-12-02，全唐文 矒→髠）：seed_admit／seed_admit_lanes／seed_admit_params 三个模块加代码，缺省空表不生效。
+    Equiv(module='open_guji_cv.steps.seed_admit',
+          new='ced31a120159cb2dd4784e58adbfd60ea43d06fa9ca018574e747d2b611df9d0',
+          old='510907773cff3281fa6fe1909eff8642e430fb11a8048ec240885c36eee66e5a',
+          evidence='seed_admit 加书级参数 ref_error_table（缺省空、空时不进参数 dump；CV4 2026-12-02）：空表时 _run_page 里新遍整个不走（`if p.ref_error_table`）、证据不多键、参数 dump 与 params_hash 不变（tests/test_seed_admit_ref_error_table.py），产物逐字节不变按构造成立；本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变（开了该参数的册才会变，目前无）'),
+    Equiv(module='open_guji_cv.steps.seed_admit_lanes',
+          new='17763327684a804db2a0ea2716e4dfbca1eaf219fede90a3486e8dc680ac62d3',
+          old='6d8a221815640029231c277e566af3c4b36940753a74945d18b03cc96c1a9e49',
+          evidence='seed_admit 加书级参数 ref_error_table（缺省空、空时不进参数 dump；CV4 2026-12-02）：空表时 _run_page 里新遍整个不走（`if p.ref_error_table`）、证据不多键、参数 dump 与 params_hash 不变（tests/test_seed_admit_ref_error_table.py），产物逐字节不变按构造成立；本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变（开了该参数的册才会变，目前无）'),
+    Equiv(module='open_guji_cv.steps.seed_admit_params',
+          new='029068831a9b638016b10ee79fd446047df6583b5afe72d0a82924637ce6d641',
+          old='ecb0e2b451dbbe51de5c192e44aae5fc1ccefc6585e9005d00d0314aedf5034b',
+          evidence='seed_admit 加书级参数 ref_error_table（缺省空、空时不进参数 dump；CV4 2026-12-02）：空表时 _run_page 里新遍整个不走（`if p.ref_error_table`）、证据不多键、参数 dump 与 params_hash 不变（tests/test_seed_admit_ref_error_table.py），产物逐字节不变按构造成立；本机缺 manager 备料跑不了 scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变（开了该参数的册才会变，目前无）'),
 )
 
 

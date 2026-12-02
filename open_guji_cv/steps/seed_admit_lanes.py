@@ -1238,3 +1238,40 @@ def _pair_form_pass(p, out: list, mmap: dict, ctx=None) -> int:
             rec.char = new
             n += 1
     return n
+
+
+def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict) -> int:
+    """书级词条字表：整理本系统性错字不按整理本放行（`SeedAdmitParams.ref_error_table`）。→ 降审格数。
+
+    只拦表里的字。条件：本格已放行、非人裁，放行字 `rec.char` 在表的键（错字）里，且这字来自整理本
+    （现役对位或坐标对位的整理本字就是它）。库首位已是表里给的真字 → 改放真字、保持放行
+    （`evidence.ref_error_table.via=lib`）；库 same 且首位就是错字本身 → 图证认它，不动；其余一律退回待审，
+    记 `doubts: ref_error_table`、`evidence.ref_error_table = {wrong, true, lib_top, via: none}`。"""
+    tab = p.ref_error_table
+    if not tab:
+        return 0
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            true = tab.get(rec.char) if (rec.admit and rec.char) else None
+            if true is None or rec.provenance == "human" or rec.channel == "human":
+                continue
+            refs = {(amap.get(rec.id) or (None,))[0], coord.get(rec.id)}
+            if rec.char not in refs:
+                continue
+            m = mmap.get(rec.id)
+            cands = list(getattr(m, "candidates", None) or [])
+            top = cands[0][0] if cands else (getattr(m, "char", None) if m is not None else None)
+            if m is not None and m.verdict == "same" and top == rec.char:
+                continue
+            ev = {"wrong": rec.char, "true": true, "lib_top": top}
+            if top == true:
+                rec.evidence = {**(rec.evidence or {}), "ref_error_table": {**ev, "via": "lib"}}
+                rec.char = true
+                continue
+            _demote(rec, "ref_error_table")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            rec.doubts = [*(rec.doubts or []), "ref_error_table"]
+            rec.evidence = {**(rec.evidence or {}), "ref_error_table": {**ev, "via": "none"}}
+            n += 1
+    return n
