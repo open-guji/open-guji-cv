@@ -23,7 +23,10 @@ def _chain(tmp_path, xs=None):
 def test_cut_gate_matches_legacy_gates(tmp_path):
     ctx, out = _chain(tmp_path)
     res = STEPS["cut_gate"].run_page(ctx, PAGE)
-    assert res["gate_manifest"].model_dump() == out["gate_manifest"].model_dump()
+    # #2533 起 col_kind_guess 缺省开：cut_gate 多带列类型两键（col_kind、col_kind_src），旧 column_gate 不带；比对时去掉
+    def _strip(d):
+        return {**d, "columns": [{k: v for k, v in c.items() if k not in ("col_kind", "col_kind_src")} for c in d["columns"]]}
+    assert _strip(res["gate_manifest"].model_dump()) == _strip(out["gate_manifest"].model_dump())
     legacy = STEPS["row_segment_gate"].run_page(ctx, PAGE)["row_segment_gate_manifest"]
     assert res["row_segment_gate_manifest"].model_dump() == legacy.model_dump()
 
