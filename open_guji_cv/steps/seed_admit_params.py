@@ -592,7 +592,10 @@ class SeedAdmitParams(BaseModel):
     """人裁绑定认字格永久编号 u（CV4 2026-11-29；2026-12-02 起缺省开，CV0 定：殿本 210 格人裁因「图指纹对不上」被丢、按 u 绑回 203＋3 格看图抽查 79 格绑错 0；
     书级可写 false 保旧——写 false 的册参数指纹与改缺省前逐位相同，没写的册 seed_admit 起往下过期）。开：事件只带 `anchor.u`、没有框也没有补锚档的人裁
     （冷启动字卡、`~u` 抄件）按本册字格身份账（`<feedback>/uid/<册>.jsonl`）在本页当前 cells_sha 下反查现格，同号 valid、格号变了 rebound；
-    账里没有该 u 照旧。开的册 seed_admit 起往下过期，L1；账不进指纹，变了要 force 重放。朱楓林集 1 册 226 条此类人裁原全 `unanchored`。"""
+    账里没有该 u 照旧。开的册 seed_admit 起往下过期，L1；账不进指纹，变了要 force 重放。朱楓林集 1 册 226 条此类人裁原全 `unanchored`。
+    **只认人裁**（CV4 2026-12-02，脉经 2:26:12:18 例；口径 CV0 定，`feedback.events.is_user_ruling`）：actor=user 且 level 为 human 或缺失、
+    不在批次覆盖表、by 不是 anon:（白名单除外）才按 u 绑；AI 钉（level=ai）、actor=model（不论 level）等照关时的老路径。
+    开时同格（绑后现格）更晚一条人裁是 `skip` → 之前的钉作废、该格回待审（doubt `human_skip`），见 `lookup.human_chars`。"""
     stale_follow_rename: bool = False
     """撤下标记认册旧名（CV3 2026-12-01，CV0 定 opt-in；书级，缺省关、关时不进参数 dump、行为不变）。册改过名（册 yaml `aliases`，殿本 vol01→01）后，
     字形库实例号与作废表 `stale_verdicts.tsv` 的格号还是旧名，按新册名筛对不上，旧名写的撤下标记与「撤库要求重审」都不生效。开：比键前按换名表换成新名

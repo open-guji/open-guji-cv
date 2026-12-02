@@ -4564,12 +4564,12 @@ ENTRIES: tuple[Equiv, ...] = (
     # 缺省关时代码路径恒假、证据不多键、参数 dump 不变，产物逐字节不变按构造成立；本机缺 manager 备料跑不了 scripts/code_equiv.py check，
     # 请 GM2 在执行机跑 check_fp_change 核 0 步变（开了该参数的书才会变，目前无）。
     Equiv(module='open_guji_cv.steps.seed_admit',
-          new='1578aed087938beb54946b5f1199d1520ffac2d8abb6e8ce91cffb2a2a1dbb87',
-          old='90dc421058e7d1643b0cd65f7c8abe84b9201b734c9465ac1d0c4265daa6f7b4',
+          new='8f03a50d55e36c2c09fc53ba95469e731cc5f75908a9ca1b915af0cdd4db184c',
+          old='5afefbb4a548bc212b5ae2abe92829c004ed135146a29da14d2201ea3d07bd71',
           evidence='ref_simplified_lib 缺省关：按构造成立（新分支以参数为真才进、证据不多键、参数 dump 经 dump-drop 表丢掉该键），待 GM2 执行机 check_fp_change 核 0 步变；tests/test_seed_admit_ref_simplified_lib.py 5 passed（CV3 2026-12-02）'),
     Equiv(module='open_guji_cv.steps.seed_admit_params',
-          new='f071560194ed5c79d728a056585781eb049a2ce3fdbe5fe0aa499eb94d665da0',
-          old='05c70376cbbcbd1026bf3af7b6aa8127674a6a45d05a5a12023027d489924590',
+          new='97381391e0f2663a7bdf0ae177a27ab615c2a10ecef4cd3a6de6072863c44367',
+          old='a2ded51ddc96dae3537c7ee3b950be2075dd8bef7392b4d18a023f5dff167dbb',
           evidence='ref_simplified_lib 缺省关：按构造成立（新字段缺省 False、dump-drop 表缺省丢掉），待 GM2 执行机 check_fp_change 核 0 步变（CV3 2026-12-02）'),
 )
 
@@ -4842,6 +4842,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
 # tests/test_seg_move.py 的「几块要列全」守卫对这里登记的组合放行。只在这一步生来就没有旧模块、
 # 用不着合回旧哈希时登记（多列一块会白让各书过期）；要合回的照常把几块都列进 code_deps。
 SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
+    ("cut_gate", "open_guji_cv.impl.keben.boundary_net"):
+        "impl.keben.jiazhu_net 只为 row_segment 的 jiazhu_net 加的 code_dep（cv #2308，2026-12-01）；出口闸判官分旗只调 boundary_net，"
+        "本就只用这一块（该 SPLITS 项注释已写明对 cut_gate 不生效），列全会白让各书出口闸判过期（CV0 12-02 补登）。",
     ("cut_gate", "open_guji_cv.steps.row_segment"):
         "seg.end_ink 只为出口闸 end_ink_rows 判据加的 code_dep（cv #2456，2026-12-01）；出口闸不用 row_segment 那条拆分的其余块，列全会白让各书出口闸判过期。",
     ("cell_state", "open_guji_cv.steps.seed_admit_groups"):
