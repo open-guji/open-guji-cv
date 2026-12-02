@@ -14,6 +14,8 @@
 > - 底库仍 b37。
 
 - PATCH（CLI 提示，不碰 Step，指纹不变；GM2 2026-12-02）：`guji step`／`guji pipeline` 没给 `--pages` 时照旧只跑 dev_set，但开跑前在 stderr 提示「只跑 dev_set N 页（全册 M 页）；整册加 --pages all」；`--force` 帮助写明只管已选的页。起因：MJ 脉经第 2 册 `step char_decide --force` 不带 --pages 只重跑了 4 页。
+- PATCH（改 `steps/seed_admit.py`，**char_decide 起判过期**；与 CV4 #2528 同一个 PATCH 发）：没有候选备选列的页，步内读人裁绑定（`feedback.bindings.page_state`→`alt_cols_of`）改按 align_ref 已定的列算 `cells_sha`（`alt_override` 钉住），不再读磁盘上一轮 char_decide 留下的 `alt_cols`。起因：脉经 2:37:1:3「兩」等 13 格人裁在新包步内查不到字格身份账（`@alt` 后缀与账不一致）→ 退回按框绑 → review；同一事件步内步外绑定不同、还取决于上一轮磁盘状态。史記 20 八页（6,16,…,76）char_decide 与 origin/dev 逐字节相同（`scripts/code_equiv.py check --step char_decide --always`，只作证据、不登记）；测试 `tests/test_alt_cut.py::test_seed_admit_no_cand_pins_alt_cols_not_disk`。账侧（advance 登记 base／@alt 两三份）由 GM2 manager 做，两边都到位 13 格才全绑回。
+
 - PATCH（纯评测，不碰 Step，指纹不变；CV0 2026-12-02）：可信门加第 5 条——`metrics.fallback_cells` > 0（本步没出产物、读了快照旧产物顶替）判 failed。补上 #2526 只标 fallback 不拦的口子。
 - PATCH（纯评测，不碰 Step，指纹不变；CV4 2026-12-02，CV0 定）：decide-bench 缺件拒跑、全页失败判失败、收尾缺页记 missing。`decide_bench/env_check.py`：run.py／dyn.py 起跑查 torch／joblib／CNN 权重／全字表向量索引，缺了退出码 2（`--allow-missing-deps`／`GUJI_ALLOW_MISSING_DEPS=1` 放行）；exp 跑完逐变体查，某步全页失败或 char_decide 缺／空整个变体判失败；score／gate_bench 在 char_decide 目录在而页空时报错，只有变体里根本没有这一步才读 seed_admit 并标 fallback（metrics.fallback_cells）；decide-gate 缺页的金标格记 missing 进缺样本率（新增 Guard missing_rate≤1%），decide-groups 缺格记 missing。decide／decide-gate／decide-groups 的 score_rev 各 +1（5／6／5），**不可与旧值直比**。起因：脉经缺 torch 重放 3c 全失败、下游没写，score 退读快照旧 seed_admit，human_leak 1474/1520。
 
