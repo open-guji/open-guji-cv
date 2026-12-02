@@ -20,7 +20,7 @@ def _ev(key, payload, *, seq=1, actor="user", batch="b", ts="2026-12-01T00:00:00
     _, pg, col, slot = key.split(":")
     return make_event(batch, seq, "confirm",
                       EventTarget(step="seed_admit", unit="cell", key=key, book=book, page=int(pg), col=int(col),
-                                  slot=int(slot), anchor=None if u is None else {"u": u}),
+                                  slot=int(slot.rstrip("ab")), anchor=None if u is None else {"u": u}),
                       payload, actor=actor, source_format="server", ts=ts)
 
 
@@ -224,3 +224,98 @@ def test_human_skip_pass_demotes_machine_admit():
     assert m.evidence["human_skip"] == {"event": "evt_x", "prev": "鼠"}
     assert m.evidence["demoted_from"]["by"] == "human_skip"
     assert h.admit and o.admit and logs
+
+
+# ── 无字人裁（图形／非字）也按 u 绑（CV4 12-02，史記 22:83:7:9a、38:51:3:21a）────────────
+#
+# 史記两格最新人裁是用户在 H-sheldon-1202-sj26 点的「认不出」（v=figure，只带 u）。cv 0.10.17 的 `human_chars` 按
+# `target.key` 弹旧字，不走 u 绑定；格号一变，更早的 SJ-wiki-1130（by=anon 不按 u 绑、按框绑丢）照旧记进 lost，
+# 格挂 human_unbound、pending ref_lacuna。
+
+_WIKI = {"v": "confirm", "level": "human", "by": "anon:SJ-wiki-1130", "channel": "web_vote"}
+_FIG = {"v": "figure", "level": "human", "by": "sheldon"}
+
+
+def _chars_bound(tmp_path, monkeypatch, evs, rows, by_u="prefer"):
+    """绑定表用桩：`rows` = {事件 id: 绑定行}（格号变、u 不变由绑定行表达）。"""
+    log = EventLog(tmp_path)
+    log.append(evs)
+    monkeypatch.setattr(B, "book_bindings", lambda *a, **k: rows)
+    monkeypatch.setattr(B, "strict_enabled", lambda: False)
+    lost: dict = {}
+    sk: dict = {}
+    nc: dict = {}
+    got = human_chars(evs[0].target.book, log, stale={}, bind=True, lost=lost, by_u=by_u, skipped=sk, nochar=nc)
+    return got, lost, sk, nc
+
+
+def _row(ev, bound, status="valid", anchor="u"):
+    return {"event": ev.id, "key": ev.target.key, "ts": ev.ts, "bound": bound, "status": status, "anchor": anchor}
+
+
+def test_shiji_22_83_7_9a_figure_follows_u(tmp_path, monkeypatch):
+    """22:83:7:9a：旧 SJ-wiki「䰛」按框绑丢；用户 figure 按 u 17072 绑到现格（格号变成 22:83:7:9）→ 不再记丢，现格记无字人裁。"""
+    wiki = _ev("22:83:7:9a", {**_WIKI, "shape": "䰛"}, batch="SJ-wiki-1130-22", ts="2026-11-30T05:44:00Z", book="22")
+    fig = _ev("22:83:7:9a", _FIG, batch="H-sheldon-1202-sj26", seq=9, ts="2026-12-02T06:51:03Z", u=17072, book="22")
+    rows = {wiki.id: _row(wiki, None, status="void", anchor="live"), fig.id: _row(fig, "22:83:7:9", status="rebound")}
+    got, lost, sk, nc = _chars_bound(tmp_path, monkeypatch, [wiki, fig], rows)
+    assert got == {} and lost == {} and sk == {}
+    assert nc == {"22:83:7:9": {"event": fig.id, "ts": fig.ts, "v": "figure", "prev": None, "orig": "22:83:7:9a"}}
+
+
+def test_shiji_38_51_3_21a_figure_voids_box_bound_wiki(tmp_path, monkeypatch):
+    """38:51:3:21a：旧 SJ-wiki「䲛」按框绑到现格 38:51:3:20a，用户 figure 按 u 11161 也落 38:51:3:20a → 旧字作废。"""
+    wiki = _ev("38:51:3:21a", {**_WIKI, "shape": "䲛"}, batch="SJ-wiki-1130-38", ts="2026-11-30T05:59:00Z", book="38")
+    fig = _ev("38:51:3:21a", _FIG, batch="H-sheldon-1202-sj26", seq=18, ts="2026-12-02T06:51:13Z", u=11161, book="38")
+    rows = {wiki.id: _row(wiki, "38:51:3:20a", status="rebound", anchor="live"),
+            fig.id: _row(fig, "38:51:3:20a", status="rebound")}
+    got, lost, sk, nc = _chars_bound(tmp_path, monkeypatch, [wiki, fig], rows)
+    assert got == {} and lost == {}
+    assert nc["38:51:3:20a"]["prev"] == "䲛" and nc["38:51:3:20a"]["v"] == "figure"
+
+
+def test_not_a_char_also_follows_u_and_blocks_later_ai(tmp_path, monkeypatch):
+    """非字人裁同样按 u 绑；之前的 AI 钉作废，之后的 AI 钉压不过它；再后的人裁定字照常采信。"""
+    ai0 = _ev("2:1:1:1", _AI, actor="model", batch="MJ-ai", ts="2026-12-01T00:00:00Z")
+    nac = _ev("2:1:1:1", {"v": "not_a_char", "level": "human"}, seq=2, ts="2026-12-01T01:00:00Z", u=7)
+    ai1 = _ev("2:1:1:1", _AI, actor="model", batch="MJ-ai2", seq=3, ts="2026-12-01T02:00:00Z")
+    rows = {ai0.id: _row(ai0, "2:1:1:2", anchor="live"), nac.id: _row(nac, "2:1:1:2", status="rebound"),
+            ai1.id: _row(ai1, "2:1:1:2", anchor="live")}
+    got, lost, _, nc = _chars_bound(tmp_path, monkeypatch, [ai0, nac, ai1], rows)
+    assert got == {} and nc["2:1:1:2"]["v"] == "not_a_char" and nc["2:1:1:2"]["prev"] == "鼠"
+    fix = _ev("2:1:1:1", {"v": "confirm", "shape": "䑕", "level": "human"}, seq=4, ts="2026-12-01T03:00:00Z", u=7)
+    rows[fix.id] = _row(fix, "2:1:1:2", status="rebound")
+    got, lost, _, nc = _chars_bound(tmp_path / "2", monkeypatch, [ai0, nac, ai1, fix], rows)
+    assert got == {"2:1:1:2": "䑕"} and nc == {}
+
+
+def test_ai_figure_is_not_a_human_nochar(tmp_path, monkeypatch):
+    """level=ai 的 figure 不按 u 绑、不记 nochar（照旧按 target.key 作废旧字）。"""
+    h = _ev("2:1:1:1", {"v": "confirm", "shape": "甲"}, ts="2026-12-01T00:00:00Z")
+    f = _ev("2:1:1:1", {"v": "figure", "level": "ai"}, actor="model", seq=2, ts="2026-12-01T01:00:00Z")
+    rows = {h.id: _row(h, "2:1:1:2", status="rebound", anchor="live"), f.id: _row(f, "2:1:1:2", anchor="live")}
+    got, _, _, nc = _chars_bound(tmp_path, monkeypatch, [h, f], rows)
+    assert got == {"2:1:1:2": "甲"} and nc == {}
+
+
+def test_figure_by_u_off_keeps_old_behavior(tmp_path):
+    """human_by_u 关：figure 照旧按 target.key 作废旧字，不记 nochar。"""
+    a = _ev("2:1:1:1", {"v": "confirm", "shape": "甲"}, ts="2026-12-01T00:00:00Z")
+    f = _ev("2:1:1:1", _FIG, seq=2, ts="2026-12-01T01:00:00Z")
+    log = EventLog(tmp_path)
+    log.append([a, f])
+    nc: dict = {}
+    assert human_chars("2", log, stale={}, by_u=False, nochar=nc) == {} and nc == {}
+
+
+def test_human_nochar_renders_as_figure_slot():
+    """seed_admit 给无字人裁格写的 evidence.excluded=human:figure → 文本层当图片格（同排除名单 figure）。"""
+    from open_guji_cv.products.kinds.recog import AdmitRec
+    from open_guji_cv.report.slots import _to_slot
+    rec = AdmitRec(id="22:83:7:9", slot=9, sub=None, admit=False, channel=None, char=None, provenance="",
+                   doubts=["excluded"], evidence={"excluded": "human:figure", "human_nochar": {"event": "e", "prev": None}})
+    s = _to_slot("22", 83, 7, rec, None)
+    assert s.figure and s.char == "□" and s.human and not s.excluded
+    rec2 = AdmitRec(id="22:83:7:10", slot=10, sub=None, admit=False, channel=None, char=None, provenance="",
+                    doubts=["excluded"], evidence={"excluded": "human:not_a_char"})
+    assert _to_slot("22", 83, 7, rec2, None).excluded

@@ -628,16 +628,27 @@ class SeedAdmitStep(Step):
         _lost_ev: dict = {}
         _sfr = {"stale_follow_rename": True} if p.stale_follow_rename else {}      # 书级 opt-in，关着不传
         human_skip: dict = {}      # 同格更晚的人跳过盖掉的格（human_by_u 开时；CV4 12-02，脉经 2:26:12:18）
+        human_nochar: dict = {}    # 同格更晚的无字人裁（图形／非字），按 u 绑后的现格号（human_by_u 开时；CV4 12-02，史記 22:83:7:9a）
         human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True),
-                                   skipped=human_skip, **_sfr)
+                                   skipped=human_skip, nochar=human_nochar, **_sfr)
                        if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, **_sfr)
                        if p.use_human_verdicts else {})
+        # 只管格号变了的：原编号仍是现格号的，排除名单（按事件原编号记）照旧命中，结果与改前相同
+        human_nochar = {k: h for k, h in human_nochar.items() if k != h.get("orig")}
         # 人裁绑丢闸（见 `SeedAdmitParams.human_unbound_review`）：绑定后不采信的人裁，按原编号
-        for k in human_skip:
-            human_shapes.pop(k, None)           # 字形库里的旧字也让位给更晚的人跳过
+        for k in (*human_skip, *human_nochar):
+            human_shapes.pop(k, None)           # 字形库里的旧字也让位给更晚的人跳过／无字人裁
         human_lost: dict = {}
         if p.use_human_verdicts:
             human_lost = {**_lost_lib, **_lost_ev}
+            # 无字人裁盖过的格：同格（现格号或事件原编号）更早绑丢的人裁（含字形库的）不再记丢
+            _nc_ts: dict = {}
+            for k, h in human_nochar.items():
+                for kk in (k, h.get("orig")):
+                    if kk:
+                        _nc_ts[kk] = max(_nc_ts.get(kk, ""), str(h.get("ts") or ""))
+            for k in [k for k, h in human_lost.items() if k in _nc_ts and str(h.get("ts") or "") <= _nc_ts[k]]:
+                del human_lost[k]
             for k in [k for k in human_lost if k in human_shapes or k in human_texts]:
                 del human_lost[k]
 
@@ -776,6 +787,18 @@ class SeedAdmitStep(Step):
                 # 审查卡，只落一行留账（v1 的 seeding 同款处理）。放在最前面——
                 # 后面那些证据都建立在「这块图是完整的一个字」之上，图都不成立
                 # 就没什么可判的。
+                if r.id in human_nochar and r.id not in excluded:
+                    # 无字人裁（按 u 绑到现格，human_by_u 开时）：同排除名单的人判图形／非字——名单按事件原编号记，
+                    # 格号变了挂不上，这里按绑后的现格号补上（CV4 12-02，史記 22:83:7:9a、38:51:3:21a）
+                    n_excluded += 1
+                    hn = human_nochar[r.id]
+                    recs.append(AdmitRec(
+                        id=r.id, slot=r.slot, sub=r.sub, admit=False,
+                        channel=None, char=None, provenance="",
+                        doubts=["excluded"],
+                        evidence={"excluded": f"human:{hn.get('v')}",
+                                  "human_nochar": {k: hn.get(k) for k in ("event", "prev")}}))
+                    continue
                 if r.id in excluded:
                     n_excluded += 1
                     # 原图破损档（2026-09-19）：字位**占住**，文本层出 `□`，

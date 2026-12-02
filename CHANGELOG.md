@@ -5,11 +5,20 @@
 
 ## [未发版]
 
+## [0.10.19] - 2026-12-02
+
+> 发版说明（CV0）：PATCH，赶修史記两格。带 #2497（CV4）、#2498／#2499（只改文档）。
+> - **指纹变更：char_decide 起过期**（char_decide、cell_state、group_decision、decide_gate）。产物只在 human_by_u 开着、且无字人裁（figure／not_a_char）格号变了的格上变；史記 22:83:7:9a（u17072）、38:51:3:21a（u11161）两页重算核对。出过 v0.1 的册不重跑。
+> - 更正 v0.10.18：要关通用相似度模型的书（殿本），`sim_model: false` 须与改钉 ≥0.10.18 同一次推库写，旧版 cv 不认 false。
+> - 底库仍 b37。
+
+- PATCH（**修 bug、进指纹**：`seed_admit`（char_decide）与 `feedback.lookup` 改，char_decide 起 cell_state、group_decision、decide_gate 过期；产物只在 human_by_u 开、无字人裁格号变了的格上变；CV4 12-02，史記 22:83:7:9a、38:51:3:21a）：**无字人裁（`v=figure`／`not_a_char`）也按 u 绑**。此前 `human_chars` 处理 figure 只按 `target.key` 弹旧字，不走绑定：用户点「认不出」的 figure 只带 u，格号一变就挂不上，更早的 SJ-wiki-1130 字照旧绑丢、格挂 `human_unbound`（pending ref_lacuna）。现与 skip 同口径（`events.is_user_ruling`）：按 u 找现格，之前的钉（人裁或 AI 钉）作废、之后的 AI 钉压不过；同格更早的绑丢人裁不再记丢；新出参 `human_chars(nochar=…)`。`seed_admit` 对格号变了的无字人裁格按人判图形／非字出（`doubts=["excluded"]`、`evidence.excluded="human:figure|not_a_char"`、`evidence.human_nochar`），与排除名单命中时一致；原编号即现格号的照旧由排除名单处理，结果不变。
+
 ## [0.10.18] - 2026-12-02
 
 > 发版说明（CV0）：PATCH。带 #2482 #2487 #2491 #2492 #2493。
 > - **指纹变更：glyph_match 起过期**（glyph_match、char_decide、cell_state、group_decision 四步指纹变；#2492 改了 glyph_match 代码，所有书都从 3a 起判过期，出过 v0.1 的册不重跑）。
-> - **#2492 识字通用相似度模型缺省开**（glyph_sim_base_v1＋fuse mean）：没写 `sim_model` 的书（北行、幼學）改走通用模型，**执行机要装 torch**（服务器跑这些书先确认）。关法写 `params: {glyph_match: {sim_model: false}}`，写 null 关不掉。殿本书层已写 false（ZM，base_rev 2024059），可照常升钉。北行 1 册 54 页 same 5373→6177，另有 645 格 same→unsure 进待审（不改字），待审量会增加。
+> - **#2492 识字通用相似度模型缺省开**（glyph_sim_base_v1＋fuse mean）：没写 `sim_model` 的书（北行、幼學）改走通用模型，**执行机要装 torch**（服务器跑这些书先确认）。关法写 `params: {glyph_match: {sim_model: false}}`，写 null 关不掉。**更正（12-02 10:46Z）**：殿本书层的 false 已撤回——0.10.17 及更早的 cv 不认 `sim_model: false`（只收 dict／str，报 ValidationError），书层要**和改钉 ≥0.10.18 同一次推库**一起写，不能先写。殿本改钉时不写就会对殿本生效新缺省。北行 1 册 54 页 same 5373→6177，另有 645 格 same→unsure 进待审（不改字），待审量会增加。
 > - **#2493 铁证护栏 iron_cp_tie 缺省开**：同码位组平局不放行、落审（史記 03:177:5:4b 隠／𨼆）。只收紧。
 > - #2482 seed_admit 书级参数 ref_simplified_lib（缺省关，MJ 书层开）。
 > - #2491 decide-bench 异体改严格码位，score_rev decide 4／groups 4／gate 5，各书 decide 基线由 GM2 重标；#2487 decide 三项护栏对脉经缺省取 decide-bench/maijing。只动 eval。
