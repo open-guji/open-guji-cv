@@ -3,7 +3,7 @@
 - ``strict_var``：只认生产异体图（``open_guji_cv.variants.are_variants``，进 variant_graph_fingerprint 的那份）。
   「放成异体」只记这一类；其余异码一律算「放错字」（Sheldon：严格码位）。
 - ``loose_only``：不在生产图、但在 ``config/hanzi/core/edges.tsv`` 里 type=variant 的对（含 charcomp:rt 部件檢索展示用异体、
-  zi:link 等，来源宽松，如 胄/胃、大/太）。这类格仍记「放错字」，另报计数 ``wrong_admit_loose_variant``，不进主指标。
+  zi:link 等，来源宽松，如 胄/胃、大/太）。这类格仍记「放错字」，计入 wrong_admit，另报子集计数 ``wrong_admit_loose_variant``。
 只改评测，不碰 Step、不进指纹。
 """
 from __future__ import annotations

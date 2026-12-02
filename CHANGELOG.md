@@ -5,7 +5,7 @@
 
 ## [未发版]
 
-- 评测（PATCH，只改 eval，不碰 Step、不进指纹、不登 code_equiv）：decide-bench 异体判定改严格码位——`decide`／`decide-gate`／`decide-groups` 的「放成异体」只认生产异体图（`variants.are_variants`），不再并入 `config/hanzi/core/edges.tsv` 的宽松异体（含 charcomp:rt 展示用异体、zi:link 等；脉经 21 格里 胃/胄、太/大、榖/穀×2 是这类）。这类格记「放错字」，另报 `wrong_admit_loose_variant`（decide，不进主指标）。新模块 `eval/decide_bench/variant_judge.py`。`score_rev`：decide 3→4、decide-groups 3→4、decide-gate 4→5（各书 decide 基线由 GM2 在下一轮重标）。CV0 12-02 同意。
+- 评测（PATCH，只改 eval，不碰 Step、不进指纹、不登 code_equiv）：decide-bench 异体判定改严格码位——`decide`／`decide-gate`／`decide-groups` 的「放成异体」只认生产异体图（`variants.are_variants`），不再并入 `config/hanzi/core/edges.tsv` 的宽松异体（含 charcomp:rt 展示用异体、zi:link 等；脉经 21 格里 胃/胄、太/大、榖/穀×2 是这类）。这类格记「放错字」，计入 `wrong_admit`，另报 `wrong_admit_loose_variant`（decide，是其中只靠 edges 的子集）。新模块 `eval/decide_bench/variant_judge.py`。`score_rev`：decide 3→4、decide-groups 3→4、decide-gate 4→5（各书 decide 基线由 GM2 在下一轮重标）。CV0 12-02 同意。
 
 - 评测（PATCH，不碰 Step、不进指纹）：`decide`／`decide-gate`／`decide-groups` 对脉经（99k3i35yww）缺省取 dataset `decide-bench/maijing`（第 1 册 1,520 格，dataset #319），别的书照旧 small；`gate_bench` 改读 `char_decide`（exp 目录里的 `seed_admit/` 是冻结快照带进来的旧产物，之前 decide-gate 实际在测快照）并按备选列换格号（与 score 共用 `decide_bench/alt_remap.py`）。decide、decide-groups 的 score_rev 不变；decide-gate 因改读本次产物 score_rev 3→4（旧基线是快照的数，要重标）。
 
