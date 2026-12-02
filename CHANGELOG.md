@@ -6,6 +6,7 @@
 ## [未发版]
 
 - PATCH（改 `steps/seed_admit.py`，**char_decide 起判过期**；与 CV4 #2528 同一个 PATCH 发）：没有候选备选列的页，步内读人裁绑定（`feedback.bindings.page_state`→`alt_cols_of`）改按 align_ref 已定的列算 `cells_sha`（`alt_override` 钉住），不再读磁盘上一轮 char_decide 留下的 `alt_cols`。起因：脉经 2:37:1:3「兩」等 13 格人裁在新包步内查不到字格身份账（`@alt` 后缀与账不一致）→ 退回按框绑 → review；同一事件步内步外绑定不同、还取决于上一轮磁盘状态。史記 20 八页（6,16,…,76）char_decide 与 origin/dev 逐字节相同（`scripts/code_equiv.py check --step char_decide --always`，只作证据、不登记）；测试 `tests/test_alt_cut.py::test_seed_admit_no_cand_pins_alt_cols_not_disk`。账侧（advance 登记 base／@alt 两三份）由 GM2 manager 做，两边都到位 13 格才全绑回。
+- PATCH（改缺省，缺省输出变；CV2 Q3，CV0 12-02 定）：`row_segment.jiazhu_net` 缺省 `jiazhu_net_v3`（小注格分类器当雙行小注段判据第二意见）转开；写 `""` 关。cut-2d 开 vs 关变坏均 0：脉经 1+2 册好转 13、全唐文 12 册好转 11、汉书 0/0、史記 0/0、朱楓林集 0/0；殿本待 ZM 跑，出数前书层关。影响：第二步 `row_segment` 起（cell_shrink 及以后）判过期（出过 v0.1 的册只标过期不重跑），L2。套书 segment_column 没有该参数的书缺省当关。
 - PATCH（只加评测，不动 Step，指纹不变；CV2 2026-12-02，Sheldon 定）：新 bench `cut-gate-cell`——出口闸格级检测（字框外来墨规则、字框质量模型）的检出率、误报率、查准。金标 dataset `char-segmentation/cut-gate-cells`（人判过对错的格，连标注时的切分结果一起冻结），bench 不重跑切分，直接在冻结的框上调 `cut_gate.foreign_flags`／`quality_flags`，参数取书的真实配置；切分以后怎么改，这份数只反映检测本身。登记表两条「待接」换成它。
 
 - PATCH（纯评测，不碰 Step，指纹不变；CV2 12-02）：`eval/col_kind_bench.py`——非正文列金标（dataset `char-segmentation/col-kind`）对产物：版心／劈列认出率、负例误报、认出却还切出字框（人钉列不计）；`python -m open_guji_cv.eval.col_kind_bench --items … --products …`。汉书 6 页现 7/7、误报 0、被切出 0。
