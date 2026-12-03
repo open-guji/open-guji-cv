@@ -149,6 +149,8 @@ def run(ctx: BenchCtx) -> Path:
            "--work", str(ctx.work), "--name", "bench", "--books", ",".join(vols), "--no-warm-check", "--guji", _guji()]
     if ctx.args.get("group_pages"):          # decide-groups：只跑组内格最多的 N 页（抽样，压耗时）
         cmd += ["--group-pages", str(int(ctx.args["group_pages"]))]
+    if ctx.args.get("strict_uid"):           # 身份账没覆盖现行切分的页 → 退出码 2；score 也把缺口页数记进 metrics.uid_gap_pages 交可信门（CV0/GM2 12-03）
+        cmd += ["--strict-uid"]
     if ctx.args.get("set", default_set(ctx.book)) == "qtw-new":      # 金标稀疏：只跑有金标的页，score 也只对这些页打分
         cmd += ["--gold-pages"]
     if ctx.params:     # ab 的 B 臂：只跑加了参数的变体（A 臂是另一次不带 params 的 run），产物当 A 打分
@@ -470,6 +472,18 @@ def _l2_section(ctx: BenchCtx) -> dict:
     return E.l2_metrics(roots) if roots else {}
 
 
+def _uid_gap_metrics(ctx: BenchCtx, pred: Path) -> dict:
+    """run.py 写的 `uid_gaps-<名字>.json`（{ws/册/变体: [缺口页…]}）→ metrics.uid_gap_pages（缺口页数，应 0）、uid_gap_strict（本次是否带 strict_uid，
+    可信门只在 strict 时判 failed，避免没打开检查的旧基线一夜全红）。没写文件＝没缺口。"""
+    n = 0
+    try:
+        for f in sorted(Path(pred).parent.glob("uid_gaps-*.json")):
+            n += sum(len(v) for v in json.loads(f.read_text(encoding="utf-8")).values())
+    except (OSError, ValueError):
+        pass
+    return {"uid_gap_pages": n, "uid_gap_strict": bool(ctx.args.get("strict_uid"))}
+
+
 def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if ctx.args.get("set") == ROUGH:
         return _score_rough(ctx, pred)
@@ -483,6 +497,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"human_leak": None if (all_rows and "leak" not in all_rows[0]) else sum(1 for r in all_rows if r.get("leak")),     # 金标格上被评产物走人裁来源的格数（评测应 0；CV0 的可信门读它；按人判来源计，不分档）
          "human_leak_cells": [{"id": r["id"], "why": r["leak"]} for r in all_rows if r.get("leak")][:50],
          "by_covered": cover,
+         **_uid_gap_metrics(ctx, pred),
          "fallback_cells": sum(1 for r in all_rows if r.get("fallback")),     # 读的是旧 seed_admit 而非 char_decide 的格数（应 0；>0 不是现行收尾的分）
          "wrong_admit": c["放错字"], "variant_admit": c["放成异体"], "wrong_admit_loose_variant": sum(1 for r in rows if r.get("loose_variant")), "admit_rate": round(adm / n, 4),
          "review_top1_ok": round(c["拦住·首选对"] / rv, 4) if rv else None, "missing": c["缺格"],
