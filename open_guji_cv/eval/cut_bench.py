@@ -714,15 +714,27 @@ def _reason(why: str) -> str:
     return head.split(" ")[0] if not head.startswith(("2列:", "2格:")) else head.split(" ")[0][:40]
 
 
+#: 只说明图像状况、本身不表示「这列可疑」的列旗（闸的旗文自己写着「图像极限，flag 不算错」）。
+#: 2026-12-03 CV2 实测：脉经 695 列、史記 275 列上，带这两条旗的列的坏列率与全体持平
+#: （脉经粘连 ≥1 条 5.8% 对全体 5.6%，≥5 条 7.9%；条数门槛怎么取都分不开好坏列），
+#: 九成好列带着它，把「拦或旗」这一档冲得没有分辨力。量闸时另报一档 suspect，不计这两条。
+INFO_FLAGS = ("cut_touching", "cut_improvable")
+
+
+def _is_info(why: str) -> bool:
+    return _reason(why).split(":", 1)[-1] in INFO_FLAGS
+
+
 def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("human", "checked"), pinned=None) -> dict:
     """出口闸量法（四大步验收 L5，CV2 2026-11-28）：以 cut-bench 金标对现役切分的打分当真值
-    （`truth`＝exact：列全对；count：字数全对），闸的裁决分两档——
-    block（admitted 为假，下游不收）、any（block 或 flag）。每档报
+    （`truth`＝exact：列全对；count：字数全对），闸的裁决分三档——
+    block（admitted 为假，下游不收）、suspect（block，或带「说明性旗」`INFO_FLAGS` 以外的任一旗）、
+    any（block 或 flag）。每档报
     检出率＝闸命中的坏列／坏列，误报率＝闸命中的好列／好列，精确率＝坏列／闸命中列。
     只算有闸产物的页；闸产物与切分产物须是同一次 run（同一份产物根）。"""
     sc = score_dir(bench, pred_root, only, pinned=pinned)
     res = {"truth": truth, "pages_no_gate": [], "columns": 0, "bad": 0, "good": 0,
-           "tiers": {t: {"hit_bad": 0, "hit_good": 0} for t in ("block", "any")}, "by_set": {}, "by_reason": {},
+           "tiers": {t: {"hit_bad": 0, "hit_good": 0} for t in ("block", "suspect", "any")}, "by_set": {}, "by_reason": {},
            "missed": [], "false_alarm": [], "cols": {},
            "by_pinned": {"columns": 0, "bad": 0, "any_hit_bad": 0, "any_hit_good": 0}}
     cache: dict = {}
@@ -749,14 +761,17 @@ def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("huma
             continue
         res["columns"] += 1
         res["bad" if bad else "good"] += 1
-        res["cols"][key] = {"bad": bad, "block": bool(v["block"]), "any": bool(v["block"] or v["flag"]), "set": c.get("set", "-")}
+        sus = bool(v["block"] or any(not _is_info(w) for w in v["flag"]))
+        res["cols"][key] = {"bad": bad, "block": bool(v["block"]), "suspect": sus, "any": bool(v["block"] or v["flag"]),
+                            "set": c.get("set", "-")}
         s = res["by_set"].setdefault(c.get("set", "-"), {"columns": 0, "bad": 0, "block_hit_bad": 0, "block_hit_good": 0,
                                                        "any_hit_bad": 0, "any_hit_good": 0})
         s["columns"] += 1; s["bad"] += bad
-        for t, hit in (("block", bool(v["block"])), ("any", bool(v["block"] or v["flag"]))):
+        for t, hit in (("block", bool(v["block"])), ("suspect", sus), ("any", bool(v["block"] or v["flag"]))):
             if hit:
                 res["tiers"][t]["hit_bad" if bad else "hit_good"] += 1
-                s[f"{t}_hit_{'bad' if bad else 'good'}"] += 1
+                if t != "suspect":
+                    s[f"{t}_hit_{'bad' if bad else 'good'}"] += 1
         for why in {_reason(w) for w in v["block"] + v["flag"]}:     # 按判据分报：哪条判据在抓坏列、哪条在误报
             br = res["by_reason"].setdefault(why, {"hit_bad": 0, "hit_good": 0})
             br["hit_bad" if bad else "hit_good"] += 1
@@ -780,7 +795,7 @@ def gate(a) -> None:
     r = gate_metrics(bench, Path(a.pred) / "ws" / "products", truth=a.truth)
     print(f"{a.book} 出口闸 cut_gate（真值＝{'列全对' if a.truth == 'exact' else '字数全对'}）：{r['columns']} 列，坏 {r['bad']}、好 {r['good']}")
     for t, x in r["tiers"].items():
-        name = "拦（admitted 假）" if t == "block" else "拦或旗（block＋flag）"
+        name = {"block": "拦（admitted 假）", "suspect": "拦或可疑旗（不计 " + "、".join(INFO_FLAGS) + "）"}.get(t, "拦或旗（block＋flag）")
         print(f"  {name}：检出率 {x['hit_bad']}/{r['bad']}＝{x['recall']}  误报率 {x['hit_good']}/{r['good']}＝{x['false_alarm_rate']}  精确率 {x['precision']}")
     for k, v in sorted(r["by_set"].items()):
         print(f"  测试集 {k}：{v['columns']} 列 坏 {v['bad']}  拦或旗命中 坏 {v['any_hit_bad']}／好 {v['any_hit_good']}")
