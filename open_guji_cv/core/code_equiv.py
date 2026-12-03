@@ -890,6 +890,10 @@ _UNKNOWN_RULING_1201 = ("评测口径跳过来源不明的老裁定（cv4，CV0 
                         "单测 tests/test_ruling_skip_human.py（unknown 评测被跳、生产不跳、指纹按开关口径）。本机缺 manager 备料跑不了 scripts/code_equiv.py check，"
                         "请 GM2 在 manager-suite／执行机核 char_decide、cell_state、group_decision 0 步变。")
 
+_SIDE_CLIP_1203 = ("cut_gate.side_clip_min（缺省 0＝关，不进参数 dump）：foreign_flags 里多一支恒假的判断，CellForeign 加 side（None 不落盘），"
+                   "cell_foreign 加 side_clip 函数（关着不调）。脉经册 2 按册真实配置（带人钉）10 页（--pages 2,5,9,17,18,28,40,52,59,70）"
+                   "cell_shrink→cut_gate 与 origin/dev 4e3b87c6 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-12-03（CV2）")
+
 _DENSE_ROWS_1203 = ("row_segment.jiazhu_dense_rows（缺省关，不进参数 dump）：segment_column 加 dense_rows 参数缺省 None（雙行小注段那一支多一个恒假的或项），"
                     "jiazhu_split 只加新函数 dense_rows（没人调）。脉经册 1 去人钉 18 页（--pages 5,6,7,11,12,13,15,18,20,22,31,32,38,41,45,52,54,63；"
                     "书仓钩子 row_split 照常走，含钩子切过的 p12／p13／p18／p54）row_segment 与 origin/dev 78ce53d0 产物逐字节相同；"
@@ -4654,6 +4658,15 @@ ENTRIES: tuple[Equiv, ...] = (
           new='192f98593fcc37898e14a2b5f40047235dde55f88492dc298b48ecb58cb5aef4',
           old='fe3d9465f14ded8062effe5cc54b89ce3f6548bf4678d02886f29396868d2a70',
           evidence=_DENSE_ROWS_1203),
+    # 2026-12-03 CV2 出口闸列旗 cell_side_clip（side_clip_min 缺省 0＝关，关着产物逐字节同）
+    Equiv(module='open_guji_cv.gates.cut_gate',
+          new='483d81c82878488d0d66f20672a6ad33d45af68be83183da19f575c7eaff5800',
+          old='79e78cffd0c1fc045aabd6565675a7827606029f93c49faa327fad99eff2d461',
+          evidence=_SIDE_CLIP_1203),
+    Equiv(module='open_guji_cv.gates.cell_foreign',
+          new='240757ccac759c4d0febcf9e559fc135a47d7303f406167f4f377a24bd8f6b06',
+          old='a141cf56244c547687d8c3e8698e703ef770e9f25200120d81085c4175999a5e',
+          evidence=_SIDE_CLIP_1203),
 )
 
 
