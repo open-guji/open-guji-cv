@@ -310,6 +310,36 @@ def test_segment_column_row_split_more_cells_than_grid():
     assert [(c.slot, c.sub, c.y0, c.y1) for c in r0.cells] == [(c.slot, c.sub, c.y0, c.y1) for c in base.cells]
 
 
+def test_segment_column_dense_rows_takes_both_rows_and_replaces_row_split():
+    """共用代码的密排分行（`dense_rows`，`row_segment.jiazhu_dense_rows`）：一段两行一起调一次，给了就不再调书级
+    `row_split`；返回的切线照 `row_split` 那一套发格、顺延格号。返回 None＝照旧。"""
+    img = _synth_column_image(jiazhu_slots=(8, 9, 10))
+    base = fit_mod.segment_column(img, period=SLOT_H, n_body_slots=N_SLOTS, ref_w=COL_W, jiazhu_rows=True)
+    calls = []
+
+    def dense(inks, top, bot, n_grid, period):
+        calls.append((sorted(inks), all(v.shape[1] >= 4 and v.dtype == bool for v in inks.values()), n_grid))
+        return {"a": [top + (bot - top) * i / 4 for i in range(5)], "b": [top + (bot - top) * i / 3 for i in range(4)]}
+
+    def never(*a_):
+        raise AssertionError("dense_rows 给了就不该再调书级 row_split")
+
+    r = fit_mod.segment_column(img, period=SLOT_H, n_body_slots=N_SLOTS, ref_w=COL_W, jiazhu_rows=True,
+                               row_split=never, dense_rows=dense)
+    assert calls == [(["a", "b"], True, 3)]
+    assert sorted(c.slot for c in r.cells if c.sub == "a") == [8, 9, 10, 11]
+    assert sorted(c.slot for c in r.cells if c.sub == "b") == [8, 9, 10]
+    assert r.row_split_extra == 1 and len(r.boundaries) == N_SLOTS + 2
+    r0 = fit_mod.segment_column(img, period=SLOT_H, n_body_slots=N_SLOTS, ref_w=COL_W, jiazhu_rows=True,
+                                dense_rows=lambda *a_: None)
+    assert [(c.slot, c.sub, c.y0, c.y1) for c in r0.cells] == [(c.slot, c.sub, c.y0, c.y1) for c in base.cells]
+    # 真函数：造的这段小字与大字同距，不另切
+    from open_guji_cv.impl.keben.jiazhu_split import dense_rows
+    r1 = fit_mod.segment_column(img, period=SLOT_H, n_body_slots=N_SLOTS, ref_w=COL_W, jiazhu_rows=True,
+                                dense_rows=dense_rows)
+    assert [(c.slot, c.sub, c.y0, c.y1) for c in r1.cells] == [(c.slot, c.sub, c.y0, c.y1) for c in base.cells]
+
+
 def test_segment_column_detect_jiazhu_off_keeps_whole_cells():
     img = _synth_column_image(jiazhu_slots=(8, 9, 10, 11))
     r = fit_mod.segment_column(img, period=SLOT_H, n_body_slots=N_SLOTS, ref_w=COL_W,

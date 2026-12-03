@@ -1811,6 +1811,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_rows: bool = False,
                     free_split=None,
                     row_split=None,
+                    dense_rows=None,
                     snap_cut: float = 0.0,
                     snap_gap_ok=None,
                     cut_gap_guard: float = 0.0,
@@ -1923,6 +1924,10 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
       两行都返回 None 就照旧；只一行返回时另一行照旧切 n_grid 格。段内格号照「本行第几字」从段首数，段占
       max(a 行字数, b 行字数) 个格号，段后各格格号整体顺延；`boundaries` 也换成逻辑格线（段内 m 格均分段高），
       `pos`／`slot`／`boundaries` 三者对得上，下游照常按格号认。缺省 None＝不调，别的书逐字节不变。
+    - `dense_rows`（要 `jiazhu_rows`；`row_segment.jiazhu_dense_rows`，2026-12-03 CV2）：共用代码里的密排分行
+      （`jiazhu_split.dense_rows`），雙行小注段**两行一起**调一次，签名 `(inks, top, bot, n_grid, period) -> {行: [格线…]} | None`，
+      `inks`＝{"a": 缝右这一行的二值墨, "b": 缝左}。先判与大字同距（照旧），不同距才另切；给了就不再调书级 `row_split`，
+      发格、格号顺延、逻辑格线、列旗都照 `row_split` 那一套。缺省 None＝不调，别的书逐字节不变。
     - `snap_cut`（书级，2026-11-13，史記写本字距不匀）：格线定下后（等距格网落缝、DP 格网、下版框之后，人钉切线之前），
       还劈着字的格线按墨块切割量在 ±`snap_cut` 格内补挪（`snap_by_cut`；等距格网以名义格线为中心，DP 格网以 DP 格线为中心）；
       0＝关（缺省）。`cut_gap_guard`（格高倍数，0＝关）：切点选定后（规则、U-Net 改选、扩池自动改选之后，人裁不动），
@@ -2256,15 +2261,20 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             else:
                 groups.append([p_])
         for g in groups:
-            if row_split is not None and not (tail_a & set(g)) and not (one_half & set(g)):
+            if (row_split is not None or dense_rows is not None) and not (tail_a & set(g)) and not (one_half & set(g)):
                 cxi = int(round(float(np.median([runs[p_] for p_ in g]))))
                 if cxi >= 4 and x_hi - x_lo - cxi >= 4:
                     top_f, bot_f = float(bounds[g[0] - 1]), float(bounds[g[-1]])
                     by_sub: dict[str, list[float]] = {}
-                    for sub, xs, xe in (("a", cxi, x_hi - x_lo), ("b", 0, cxi)):
-                        cuts = row_split(ink_col[:, xs:xe], top_f, bot_f, len(g), period)
-                        if cuts is not None and len(cuts) >= 2:
-                            by_sub[sub] = [float(y) for y in cuts]
+                    if dense_rows is not None:
+                        got = dense_rows({"a": ink_col[:, cxi:x_hi - x_lo], "b": ink_col[:, :cxi]},
+                                         top_f, bot_f, len(g), period)
+                        by_sub = {sub: [float(y) for y in cuts] for sub, cuts in (got or {}).items() if len(cuts) >= 2}
+                    else:
+                        for sub, xs, xe in (("a", cxi, x_hi - x_lo), ("b", 0, cxi)):
+                            cuts = row_split(ink_col[:, xs:xe], top_f, bot_f, len(g), period)
+                            if cuts is not None and len(cuts) >= 2:
+                                by_sub[sub] = [float(y) for y in cuts]
                     if by_sub:
                         for sub, xs, xe in (("a", cxi, x_hi - x_lo), ("b", 0, cxi)):
                             if sub in by_sub:

@@ -601,3 +601,78 @@ def whole_char_cells(runs: dict[int, float], tail_a: set[int], patches: dict[int
         if w is not None and w >= PAIR_SW_MIN * big:
             out.add(p)
     return out
+
+
+# ── 雙行小注密排分行（2026-12-03，CV2；脉经册 1 p13 c5／c8／c11、p15 c5）──────────────────────
+# 多数雙行小注小字与大字同距：一段每行字数＝段占的大字格数。少数密排小注小字只有大字格距的 0.5–0.9，
+# 一段每行字数多于大字格数，照大字格数切必然并字、劈字。`row_segment.jiazhu_dense_rows` 开了才走。
+#
+# 先判「与大字同距」再谈另切（原脉经书仓钩子 `row_split` 只在另切的字数里挑，自相关一失手就没有
+# 「照旧」这个选项：册 1 人核过的 8 列错 7 列，p18 c12、p54 c6、p12 c12 都是正常小注被多切）：
+#
+# 1. 同距：这一行按大字格数自由切（`seg/seam.fit_row_cuts`，不带锚），切线不压墨、各格高都在均高
+#    ±`DENSE_NORMAL_H` 以内——刻本格网很规整，正常小注行 130 行里 126 行满足，密排行（大字格数 ≥2）一行都不满足。
+# 2. 不同距的行才在密排字距 `DENSE_PITCH`（大字格距的倍数）对应的字数里挑代价最小的：
+#    代价 = `DENSE_INK_W`·Σ切线处墨占比 + Σ(格高/均高 − 1)²；比照大字格数切的代价低才算这一行「密排」。
+# 3. 一段两行一起定：只要有一行密排，另一行也按密排切，字数取那一行的 ±1 里代价最小的
+#    （另一行常因「一曰」这类扁字并进邻字而看着同距；行尾空着的那截切成空格，不发格）。
+# 两行都同距，或只占 1 个大字格（看不出字距）→ None，照旧。
+# 量都按格距、格高的比例记，不写像素。
+DENSE_NORMAL_H = 0.12          # 各格高离均高不超过这么多＝同距
+DENSE_NORMAL_INK = 0.01        # 切线处墨占比之和不超过这么多＝切线不压墨
+DENSE_PITCH = (0.5, 0.9)       # 密排小字字距（大字格距的倍数）
+DENSE_INK_W = 5.0              # 切线压墨的罚分权重
+DENSE_MIN_GRID = 2             # 段至少占这么多个大字格
+
+
+def _dense_fit(rows: np.ndarray, t: int, b: int, k: int) -> dict | None:
+    from ...seg.seam import fit_row_cuts
+    cuts = fit_row_cuts(rows, t, b, k)
+    if cuts is None:
+        return None
+    hs = np.diff(cuts) / ((b - t) / k)
+    ink = float(sum(rows[int(round(y))] for y in cuts[1:-1]))
+    return {"cuts": [float(y) for y in cuts], "ink": ink, "lo": float(hs.min()), "hi": float(hs.max()),
+            "cost": DENSE_INK_W * ink + float(((hs - 1.0) ** 2).sum())}
+
+
+def dense_rows(inks: dict[str, np.ndarray], top: float, bot: float, n_grid: int,
+               period: float) -> dict[str, list[float]] | None:
+    """一段雙行小注两行（`inks`＝{"a": 右行布尔墨图, "b": 左行}，整列高）是不是密排；是就返回 {行: 切线}
+    （含段两端，升序），不是返回 None（照大字格数切）。没墨的行不在返回里。"""
+    t, b = int(round(top)), int(round(bot))
+    L = b - t
+    if n_grid < DENSE_MIN_GRID or period <= 0 or L < n_grid * 2:
+        return None
+    ks = [k for k in range(n_grid + 1, int(L / (DENSE_PITCH[0] * period)) + 1) if L / k <= DENSE_PITCH[1] * period]
+    if not ks:
+        return None
+    rows_of: dict[str, np.ndarray] = {}
+    vote: dict[str, dict] = {}
+    for sub, ink in inks.items():
+        if ink.shape[1] < 1 or not ink[t:b].any():
+            continue
+        rows = ink.sum(axis=1) / float(ink.shape[1])
+        rows_of[sub] = rows
+        f0 = _dense_fit(rows, t, b, n_grid)
+        if f0 is None or (f0["ink"] <= DENSE_NORMAL_INK and f0["lo"] >= 1 - DENSE_NORMAL_H
+                          and f0["hi"] <= 1 + DENSE_NORMAL_H):
+            continue
+        fits = [(k, f) for k in ks if (f := _dense_fit(rows, t, b, k)) is not None]
+        if not fits:
+            continue
+        k_best, f_best = min(fits, key=lambda kf: kf[1]["cost"])
+        if f_best["cost"] < f0["cost"]:
+            vote[sub] = {"k": k_best, "cuts": f_best["cuts"]}
+    if not vote:
+        return None
+    out: dict[str, list[float]] = {}
+    k_ref = next(iter(vote.values()))["k"]
+    for sub, rows in rows_of.items():
+        if sub in vote:
+            out[sub] = vote[sub]["cuts"]
+            continue
+        fits = [f for k in ks if abs(k - k_ref) <= 1 and (f := _dense_fit(rows, t, b, k)) is not None]
+        if fits:
+            out[sub] = min(fits, key=lambda f: f["cost"])["cuts"]
+    return out or None
