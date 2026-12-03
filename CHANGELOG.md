@@ -5,6 +5,12 @@
 
 ## [未发版]
 
+## [0.10.28] - 2026-12-03
+
+> 发版说明（CV0）：PATCH，只修评测。带 #2551：decide-bench 缺件拒跑不再查 read-rare 的 unicode-cjk-ab 索引（v0.10.27 decide 重标 12 单被误拦）。**指纹不变**，各书产物不过期；已钉 v0.10.27 的不必改钉，跑 decide-bench 的执行机用 v0.10.28。
+
+- PATCH（纯评测，不碰 Step，指纹不变；CV0 12-03，GM2 报）：decide-bench 缺件拒跑（#2526）不再查 read-rare 的 unicode-cjk-ab 向量索引，只查 torch、joblib／sklearn、CNN 权重。3c 用的是按书字表的索引，不是那一份；v0.10.27 decide 基线重标 12 单因此全被误拦，而同机 3c 照常全过。索引真缺时 3c 整步失败，仍由 `variant_problems` 判变体失败、不往下评。
+
 ## [0.10.27] - 2026-12-03
 
 > 发版说明（CV0）：PATCH。带 #2532 #2528 #2537 #2539 #2545 #2546 #2547 #2548。
