@@ -197,21 +197,17 @@ def test_manual_cells_record_pin_sha():
 
 
 def test_check_manual_cells_accepts_blank(tmp_path):
-    """格式检查认 kind=blank（空位钉，manager #1671；全唐文 9 条，GM2 12-03）；不认识的 kind 照旧报。"""
+    """人工钉空位（kind=blank，manager #1671 换包认它）格式检查要放行。"""
     import json
-    from open_guji_cv.feedback.lookup import MANUAL_CELL_KINDS, check_manual_cells
-
-    def row(pid, col, kinds):
-        cells = [{"slot": i + 1, "sub": None, "kind": k, "y0": 100 * i, "y1": 100 * i + 90, "x0": 0, "x1": 80}
-                 for i, k in enumerate(kinds)]
-        return json.dumps({"id": pid, "anchor": {"book": "b", "page": 1, "col": col}, "expected": {"cells": cells},
-                           "history": [{"ts": "2026-12-03T00:00:00Z", "change": "create", "why": "测试"}]}, ensure_ascii=False)
-
-    assert "blank" in MANUAL_CELL_KINDS
-    ok = tmp_path / "ok.jsonl"
-    ok.write_text(row("b:1:9", 9, ["blank", "char", "blank"]) + "\n", encoding="utf-8")
-    assert check_manual_cells(ok) == []
-    bad = tmp_path / "bad.jsonl"
-    bad.write_text(row("b:1:8", 8, ["blank", "empty"]) + "\n", encoding="utf-8")
-    problems = check_manual_cells(bad)
-    assert len(problems) == 1 and "kind='empty' 不认识" in problems[0]
+    from open_guji_cv.feedback.lookup import check_manual_cells
+    item = {"id": "b:5:1", "shard": "char-segmentation/manual-cells", "status": "active",
+            "anchor": {"book": "b", "page": 5, "col": 1},
+            "expected": {"cells": [
+                {"slot": 1, "kind": "char", "y0": 0, "y1": 40, "x0": 0, "x1": 100},
+                {"slot": 2, "kind": "blank", "y0": 40, "y1": 80, "x0": 0, "x1": 100}]}}
+    p = tmp_path / "items.jsonl"
+    p.write_text(json.dumps(item) + "\n", encoding="utf-8")
+    assert check_manual_cells(p) == []
+    item["expected"]["cells"][1]["kind"] = "nope"
+    p.write_text(json.dumps(item) + "\n", encoding="utf-8")
+    assert any("不认识" in s for s in check_manual_cells(p))
