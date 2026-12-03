@@ -74,21 +74,31 @@ def _gate_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     r = CB.gate_metrics(ctx.work / "bench" / short, _products(pred), pinned=C.pinned(ctx))
     t = r["tiers"]
     m = {"any_recall": t["any"]["recall"], "any_false_alarm": t["any"]["false_alarm_rate"], "any_precision": t["any"]["precision"],
+         "suspect_recall": t["suspect"]["recall"], "suspect_false_alarm": t["suspect"]["false_alarm_rate"],
+         "suspect_precision": t["suspect"]["precision"],
          "block_recall": t["block"]["recall"], "block_false_alarm": t["block"]["false_alarm_rate"],
          "bad": r["bad"], "good": r["good"], "columns": r["columns"], "pages_no_gate": len(r["pages_no_gate"]),
          "missing": r["missing"], "missing_rate": round(r["missing"] / (r["columns"] + r["missing"]), 4) if r["columns"] + r["missing"] else None,
          "by_reason": r["by_reason"], "by_set": r["by_set"], "by_pinned": r["by_pinned"],
-         "pinned_columns": r["by_pinned"]["columns"]}
+         "pinned_columns": r["by_pinned"]["columns"], "scoring": r["scoring"]}
+    if r.get("rs"):                                          # 旧口径（只看 row_segment 的格）留作副指标，供和旧基线对
+        o = r["rs"]["tiers"]
+        m.update(bad_rs=r["rs"]["bad"], good_rs=r["rs"]["good"], any_recall_rs=o["any"]["recall"],
+                 any_false_alarm_rs=o["any"]["false_alarm_rate"], suspect_recall_rs=o["suspect"]["recall"],
+                 suspect_false_alarm_rs=o["suspect"]["false_alarm_rate"],
+                 dropped_cols=len(r["dropped"]), dropped=r["dropped"][:50], junk_ok_cols=len(r["junk_ok"]))
     items = [{"id": k, "ok": v["bad"] == v["any"], "bad": v["bad"], "block": v["block"], "any": v["any"], "set": v["set"],
+              **({"suspect": v["suspect"]} if "suspect" in v else {}),
               **({"pinned": v["pinned"], "cmp_skip": True} if v.get("pinned") else {})}       # 人定切分的列不进翻转清单
              for k, v in sorted(r["cols"].items())]
     return BenchResult("cut-gate", ctx.book, list(ctx.vols), m, "any_recall", items=items, n=r["columns"])
 
 
 register(BenchSpec(
-    id="cut-gate", title="2 切字出口闸 cut_gate：坏列检出率、好列误报率（真值＝2d 列全对）", steps=("cut_gate",),
+    id="cut-gate", title="2 切字出口闸 cut_gate：坏列检出率、好列误报率（真值＝最终产物的格对金标列全对）", steps=("cut_gate",),
     owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="any_recall",
     run=C.run, score=_gate_score, guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=C.plan,
+    score_rev=2,  # 2：真值按最终产物（cell_shrink 判空的格不算字；金标是字而产物清空记丢字坏列），旧口径留 *_rs（CV0 12-03，不可与旧值直比）
     primary_none_ok="金标里没有坏列时检出率无定义（如朱楓林集 2d 列全对）"))
 
 

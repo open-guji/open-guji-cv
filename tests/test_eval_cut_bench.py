@@ -87,6 +87,56 @@ def test_gate_metrics_recall_and_false_alarm(tmp_path):
     assert {x["col"] for x in r["false_alarm"]} == {"01:5:2", "01:5:4"}
 
 
+def test_gate_metrics_suspect_tier_ignores_info_flags(tmp_path):
+    """suspect 档：只带说明性旗（粘连、可改善）的列不算被闸怀疑；any 档照旧算。"""
+    b, prod = _bench(tmp_path)
+    (prod / "cut_gate").mkdir()
+    gm = {"page": 5, "admitted": True, "columns": [{"col": c, "admitted": True, "reject": [], "flags": []} for c in (1, 2, 3, 4)]}
+    rg = {"page": 5, "admitted": True, "columns": [
+        {"col": 1, "admitted": True, "flags": ["cut_touching：2 条格线真粘连（R2s），图像极限，flag 不算错",
+                                               "cell_foreign_ink：slot 4（0.15） 字框里带进上下邻字的墨（flag 不算错）"]},
+        {"col": 2, "admitted": True, "flags": ["cut_touching：1 条格线真粘连（R2s），图像极限，flag 不算错"]},
+        {"col": 3, "admitted": True, "flags": ["cut_improvable：1 条格线可改善（R2），未修"]},
+        {"col": 4, "admitted": True, "flags": []}]}
+    (prod / "cut_gate" / "p0005.json").write_text(json.dumps({"gate_manifest": gm, "row_segment_gate_manifest": rg}))
+    r = cut_bench.gate_metrics(b, prod.parent)
+    assert (r["bad"], r["good"]) == (1, 3)
+    assert r["tiers"]["any"]["hit_bad"] == 1 and r["tiers"]["any"]["hit_good"] == 2
+    assert r["tiers"]["suspect"]["hit_bad"] == 1 and r["tiers"]["suspect"]["hit_good"] == 0
+    assert r["tiers"]["suspect"]["precision"] == 1.0
+    assert [r["cols"][f"01:5:{c}"]["suspect"] for c in (1, 2, 3, 4)] == [True, False, False, False]
+
+
+def test_gate_metrics_final_truth(tmp_path):
+    """真值按最终产物：cell_shrink 判空的格不算字——金标没有的被清掉＝对，金标是字被清掉＝丢字记坏；旧口径留在 rs。"""
+    b, prod = _bench(tmp_path)
+    (prod / "cut_gate").mkdir()
+    gm = {"page": 5, "admitted": True, "columns": [{"col": c, "admitted": True, "reject": [], "flags": []} for c in (1, 2, 3, 4)]}
+    (prod / "cut_gate" / "p0005.json").write_text(json.dumps({"gate_manifest": gm}))
+    rs = json.loads((prod / "row_segment" / "p0005.json").read_text())
+    cols = {c["col"]: c for c in rs["cells"]["columns"]}
+    base = cut_bench.gate_metrics(b, prod.parent)
+    assert base["scoring"] == "final" and base["rs"]["bad"] == base["bad"] and base["dropped"] == base["junk_ok"] == []
+    good = next(int(k.rsplit(":", 1)[1]) for k, v in base["cols"].items() if not v["bad"])
+    # ① 好列：最终步把一个金标里的字清空 → 丢字，新口径坏、旧口径好
+    cell = next(c for c in cols[good]["cells"] if c.get("kind") not in ("blank", None))
+    (prod / "cell_shrink").mkdir()
+    ci = {"char_index": {"page": 5, "columns": [{"chars": [
+        {"id": f"01:5:{good}:{cell['slot']}", "slot": cell["slot"], "sub": cell.get("sub"), "cell_type": "empty"}]}]}}
+    (prod / "cell_shrink" / "p0005.json").write_text(json.dumps(ci))
+    r = cut_bench.gate_metrics(b, prod.parent)
+    assert r["dropped"] == [f"01:5:{good}"] and r["bad"] == base["bad"] + 1 and r["rs"]["bad"] == base["bad"]
+    # ② 好列：row_segment 多出一格（金标没有），最终步清掉 → 旧口径坏、新口径好
+    junk = dict(cell, slot=99, quad_page=[[p[0], p[1] + 5000] for p in cell["quad_page"]])
+    cols[good]["cells"].append(junk)
+    (prod / "row_segment" / "p0005.json").write_text(json.dumps(rs))
+    ci["char_index"]["columns"][0]["chars"] = [{"id": f"01:5:{good}:99", "slot": 99, "sub": junk.get("sub"), "cell_type": "empty"}]
+    (prod / "cell_shrink" / "p0005.json").write_text(json.dumps(ci))
+    r = cut_bench.gate_metrics(b, prod.parent)
+    assert r["junk_ok"] == [f"01:5:{good}"] and r["bad"] == base["bad"] and r["rs"]["bad"] == base["bad"] + 1
+    assert cut_bench.gate_metrics(b, prod.parent, final=False)["bad"] == base["bad"] + 1
+
+
 def test_gate_metrics_skips_pages_without_gate(tmp_path):
     b, prod = _bench(tmp_path)
     r = cut_bench.gate_metrics(b, prod.parent)
@@ -142,6 +192,8 @@ def test_bench_cut_gate_items(tmp_path):
     (work / "bk").symlink_to(b)
     r = cut_parts._gate_score(_ctx(tmp_path, b), tmp_path / "run")
     assert r.metrics["any_recall"] == 1.0 and r.metrics["block_recall"] == 1.0
+    assert r.metrics["suspect_recall"] == 1.0 and all("suspect" in x for x in r.items)
+    assert r.metrics["scoring"] == "final" and r.metrics["any_recall_rs"] == 1.0 and r.metrics["dropped_cols"] == 0
     assert {x["id"]: x["ok"] for x in r.items} == {"01:5:1": True, "01:5:2": False, "01:5:3": True, "01:5:4": True}
 
 
