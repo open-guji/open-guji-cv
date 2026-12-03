@@ -5,6 +5,10 @@
 
 ## [未发版]
 
+- PATCH（不碰 Step，指纹不变；CV4 2026-12-03，协调者／CV2 提）：`feedback/cell_image.crop_cell_by_key` 加 `box='cell'|'char'`：缺省 `cell`（cells 产物 `quad_page`，旧行为）；`char`＝`char_index` 的字框 `bbox_page`（新增 `char_boxes`，同样 W−1−x 镜像），出标注页画框一律传 `box='char'`（Book 12-03 定）。
+- PATCH（纯工具，不碰 Step，指纹不变；CV2 2026-12-03，总协调定规矩、CV0 批）：新脚本 `scripts/cut_recheck.py`——出标注页／试读页之前的切分复核清单与 1 倍格图（带上下邻格）。进清单：点名要出页的格（`--ids`）、`char_decide` 没放行的格、自动格字框质量模型分 ≥0.9、**人钉格按钉的框（收到框内墨迹）过同一个模型** ≥0.95（出口闸对人钉格不打分，这里补上；不能用最终 `bbox_page`，人定框的裁图框外扩、相邻相叠）。起因：脉经第 2 册试读页 Sheldon 点的 6 格全真错，4 格在 3 个人钉列、1 格界线落在字内空档（线上无墨，只有读字报得出）。脉经第 2 册 pins5 包 15,550 格：不点名时进清单 411 格（没放行 337、人钉格 60、自动格 43，有重叠；A 档 63），6 格中 5 格在内（余下 18:10:1a 邻格 0.88，差一点到 0.9）；人钉 60 格人看真错 15 格 10 列、15 格是列端钉框带版框线。用法见 Wiki「2-切字·出标注页之前」。
+
+- PATCH（**缺省开**；指纹变更：cell_shrink 起过期，书层写 `manual_ink_fit: false` 的书不变；CV2 2026-12-03，Sheldon 定）：`cell_shrink.manual_ink_fit` 缺省改开（只作用于人钉定框列）。关时只在算指纹时去键（同 #2287 做法）。A/B（全唐文 053、朱楓林集、脉经册 1、汉书 02／26）cut-2e-frame／cut-2e-ink／cut-2d 好转 0、变坏 0；史記、脉经、全唐文原本书层已开。`inner_frame_cross_stop` 同批量过：全唐文 cut-2e-frame 变坏 3、史記变坏 11，不转缺省（过程见 ai-team `domain/CV/A22/切字缺省开-cross_stop与manual_ink_fit-2026-12-02/`）。
 - 新功能（**缺省开**；PATCH；指纹变更：cell_shrink 起过期——各书列首／列尾带框线的格框变）：`cell_shrink.end_rule_trim`（新模块 `seg.end_rule`）列首格上沿、列尾格下沿剥掉框里的版框横线行（1px 也算，Sheldon 12-02 定），原紧框左右被线撑开的一并收回到字墨；穿线笔画护栏；印章、骑线格不动；长度阈值按半页宽比例。新 bench `cut-tb-frame`（`eval.cut_tb_frame`：列端格带框格数，按像素量）。书层写 `end_rule_trim: false` 关。A/B 见 PR（CV2）。
 - PATCH（指纹变更：cell_shrink 起过期；缺省输出变，附 A/B；CV2 线，Sheldon 12-02 定）：cell_shrink 新开关 `side_rule_trim` 缺省开——字框左右边带进的界行／版框竖线（从框边连续伸出框外 ≥0.25 框高、线宽 ≤ 页宽 0.74%）收到线内沿再贴墨，只动 `bbox_page`／宽，字块不变，旗 `side_rule_trim`；像素阈值按页宽比例。新 bench `cut-lr-frame`（金标 dataset char-segmentation/cut-lr-frame 0.2.0，Sheldon 人判 190 格，1px 也算带框）。
 - PATCH（指纹变更：row_segment 起过期；#2555，Sheldon 线）：row_segment 1.56，人钉整列格（manual_cells）与职名列的格按落定的格框补算 `ink_ratio`（原落默认 0.0，GM4 报全唐文 030 b9 第 92 页）。不在 v0.10.29，留到下一个改指纹的版本。
