@@ -50,7 +50,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "fail_page_rate": rate(tot.get("pages_fail", 0), tot.get("pages", 0)),
          # 缺页缺格（CV0 12-02）：金标格在本次 char_decide 里没出现＝缺，不退回读快照里的同名旧产物；trust_check 按 max_missing 判 failed
          "missing": tot.get("missing", 0), "missing_rate": rate(tot.get("missing", 0), tot.get("base_cells", 0)) or 0.0,
-         "fallback_roots": len(g.get("fallback") or [])}
+         "fallback_roots": len(g.get("fallback") or []), **D._uid_gap_metrics(ctx)}
     # 有人裁没绑上、终字≠人裁字的放行格（gate fail human_conflict，2026-11-29 CV0 定要 0）；hits 缺＝旧报告，记 None
     hits = g.get("hits")
     m["human_conflict_cells"] = None if hits is None else sum(sum((c.get("human_conflict") or {}).values()) for c in hits.values())

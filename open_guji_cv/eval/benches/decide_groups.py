@@ -104,7 +104,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
          **G.totals(res["by_group"]), "gold_cells": len(lab), "by_group": res["by_group"],
          "groups_no_data": res["no_data"], "groups_small_n": res["small_n"], "groups_total": len(groups),
          "unified_labelled": len(labels), "unified_judged": un["group_cells"], "unified_drift": un["drift"], "unified_absent": un["absent"],
-         **E_l2([Path(r) for r in roots])}
+         **E_l2([Path(r) for r in roots]), **D._uid_gap_metrics(ctx)}
     tm: dict = {}
     for f in sorted(Path(ctx.work).glob("*/timing.json")):          # run.py 写的分段耗时（秒）：pack_fetch、exp_run
         for k, v in json.loads(f.read_text(encoding="utf-8")).items():

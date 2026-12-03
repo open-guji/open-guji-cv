@@ -472,12 +472,13 @@ def _l2_section(ctx: BenchCtx) -> dict:
     return E.l2_metrics(roots) if roots else {}
 
 
-def _uid_gap_metrics(ctx: BenchCtx, pred: Path) -> dict:
+def _uid_gap_metrics(ctx: BenchCtx, pred: Path | None = None) -> dict:
     """run.py 写的 `uid_gaps-<名字>.json`（{ws/册/变体: [缺口页…]}）→ metrics.uid_gap_pages（缺口页数，应 0）、uid_gap_strict（本次是否带 strict_uid，
     可信门只在 strict 时判 failed，避免没打开检查的旧基线一夜全红）。没写文件＝没缺口。"""
     n = 0
     try:
-        for f in sorted(Path(pred).parent.glob("uid_gaps-*.json")):
+        w = Path(ctx.work)       # decide／decide-gate 在 work 下；decide-groups 每个集一个子目录
+        for f in sorted([*w.glob("uid_gaps-*.json"), *w.glob("*/uid_gaps-*.json")]):
             n += sum(len(v) for v in json.loads(f.read_text(encoding="utf-8")).values())
     except (OSError, ValueError):
         pass
@@ -529,5 +530,6 @@ register(BenchSpec(
     suites=("decide",),
     item_key="id", item_ok="ok", plan=plan,
     args={"set": "small｜large｜qtw-new｜maijing｜rough（缺省 small，脉经缺省 maijing＝第 1 册测试集；qtw-new＝全唐文新册 031、046，只跑有金标的页；rough＝粗校基准，只有殿本，wrong_admit＝新增错放）", "layer": "frozen｜dyn（缺省 frozen；dyn 取现行 main 包，金标 small＋large）",
+          "strict_uid": "1＝身份账没覆盖现行切分的页退出码 2，并把缺口页数记 metrics.uid_gap_pages 交可信门（decide／decide-gate／decide-groups 都认；promote 遇缺口一律拒升，与此无关）",
           "d4": "trace｜compare（只对 frozen 的 small／large：trace＝追踪看图判法结果的来源，出本地现算占比与证据缺失；compare＝再跑参照"
                 "（group_flow_near_from_3b 清空，全本地现算）出逐格一致率；键前缀 d4_ev_）"}))
