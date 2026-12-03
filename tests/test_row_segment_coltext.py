@@ -134,17 +134,27 @@ def test_mask_seals_zeroes_slots_under_seal_box():
     assert np.array_equal(out[1], g[1]) and np.array_equal(CT.mask_seals(g, cols, [], 1000), g)
 
 
-def test_page_map_expect_off_by_default_and_not_in_dump():
-    assert RowSegmentParams().page_map_expect is False
+def test_page_map_expect_on_by_default_and_not_in_dump():
+    assert RowSegmentParams().page_map_expect is True            # 12-02 起缺省开；开着不进 dump，写 false 才进
     assert "page_map_expect" not in RowSegmentParams().model_dump()
+    assert RowSegmentParams(page_map_expect=False).model_dump()["page_map_expect"] is False
 
 
 def test_q9_params_written_enter_dump_and_change_params_hash():
     """书层写了值就进 dump、params_hash 变（缺省不进，上一条）。"""
     from open_guji_cv.core.engine import params_hash
     base = params_hash(RowSegmentParams())
-    assert RowSegmentParams(page_map_expect=True).model_dump()["page_map_expect"] is True
     assert RowSegmentParams(body_slots_tol=1.0).model_dump()["body_slots_tol"] == 1.0
     assert "body_slots_tol" not in RowSegmentParams().model_dump()
-    assert params_hash(RowSegmentParams(page_map_expect=True)) != base
+    assert params_hash(RowSegmentParams(page_map_expect=False)) != base
     assert params_hash(RowSegmentParams(body_slots_tol=1.0)) != base
+
+
+def test_choose_end_gap_refuses_row_that_does_not_fit_picture():
+    """page_map_expect 开着（light 给了）时，段头或尾连着 ≥ END_GAP 格没墨、参照说墨该多的字：这一行与书影对不上，不出行。"""
+    ink = np.zeros(NS)
+    ink[2:9] = 0.2                                   # 第 3–9 格有墨；参照 9 字落在 1–9 格，1、2 格空
+    good = list(range(3, 10))
+    assert CT.choose(good, 9, ink, NS) is not None   # 不给 light：老路径照出行
+    assert CT.choose(good, 9, ink, NS, light=[False] * 9) is None
+    assert CT.choose(good, 9, ink, NS, light=[True, True] + [False] * 7) is not None   # 头两个是细字（「一二」）：空着正常

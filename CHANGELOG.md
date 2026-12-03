@@ -7,6 +7,62 @@
 
 - 新功能（**缺省开**；PATCH；指纹变更：cell_shrink 起过期——各书列首／列尾带框线的格框变）：`cell_shrink.end_rule_trim`（新模块 `seg.end_rule`）列首格上沿、列尾格下沿剥掉框里的版框横线行（1px 也算，Sheldon 12-02 定），原紧框左右被线撑开的一并收回到字墨；穿线笔画护栏；印章、骑线格不动；长度阈值按半页宽比例。新 bench `cut-tb-frame`（`eval.cut_tb_frame`：列端格带框格数，按像素量）。书层写 `end_rule_trim: false` 关。A/B 见 PR（CV2）。
 
+- PATCH（改 `steps/seed_admit.py`，**char_decide 起判过期**；与 CV4 #2528 同一个 PATCH 发）：没有候选备选列的页，步内读人裁绑定（`feedback.bindings.page_state`→`alt_cols_of`）改按 align_ref 已定的列算 `cells_sha`（`alt_override` 钉住），不再读磁盘上一轮 char_decide 留下的 `alt_cols`。起因：脉经 2:37:1:3「兩」等 13 格人裁在新包步内查不到字格身份账（`@alt` 后缀与账不一致）→ 退回按框绑 → review；同一事件步内步外绑定不同、还取决于上一轮磁盘状态。史記 20 八页（6,16,…,76）char_decide 与 origin/dev 逐字节相同（`scripts/code_equiv.py check --step char_decide --always`，只作证据、不登记）；测试 `tests/test_alt_cut.py::test_seed_admit_no_cand_pins_alt_cols_not_disk`。账侧（advance 登记 base／@alt 两三份）由 GM2 manager 做，两边都到位 13 格才全绑回。
+
+- PATCH（只读探针，缺省不改任何绑定；指纹变更：char_decide 起过期——bindings.py／rulings.py 在 char_decide 的 code_deps 里，绑定行多一个 why；建议与 CV3 的 D 同一个 PATCH 一起过期；CV4 2026-12-03，总管定）：`by_u` 开着、页上有带 `anchor.u` 的事件却查不到字格身份账，且账里有这页「只差 `@alt` 后缀」的另一份状态（`UidLedger.alt_sibling`）时，绑定行记 `why=ledger_sha_mismatch`＋`ledger_sha_sibling`，别静默退回按框绑（脉经 2 的 37:1:3 等 13 格：步内 cells_sha 无后缀、账是定字后 `@alt10` 入的）。只报不改，status／bound 不变，已有 why 的行不动。
+
+- PATCH（12-02，GM2，纯评测）：cut-2d `guard_overrides` 加脉经 99k3i35yww lost_cols 4（册 1 四列真跟丢，CV2 看图确认，出处 #21853；回收条件写在 cut.py 注释）。不动产物。
+
+- MINOR（指纹变更：row_segment、cut_gate 起过期；CV2 Q9，Sheldon 12-02「开关尽量都直接开」）：`row_segment.page_map_expect`、`row_segment.grid_end_regrow`（60）、`cut_gate.end_ink_rows`（60）改缺省开（开着不进参数 dump，写 false／0 才进）。证据：全唐文 64 页 bench 开比关好转 15 变坏 0（page_map_expect 12＋END_GAP 3）；grid_end_regrow 只动两列（真漏字）；其余书逐字节待 GM2 cut-2d 核。出过 v0.1 的册只标过期不重跑。
+- PATCH（只动 `page_map_expect` 开着的路径，缺省关逐字节不变；CV2 Q9）：`row_segment_coltext.choose` 在 `page_map_expect` 开着时，段头或尾连续 ≥2 格无墨而参照说墨该多，就不出这一行、让该列走几何切（硬出行会把上面的字劈开凑数）。全唐文 cut-bench 64 页 `page_map_expect`＋`body_slots_tol 1.0` 开：好转 053:28:5、053:128:3、058:115:1，变坏 0，`lost_cols` 3→0。
+## [0.10.26] - 2026-12-02
+
+> 发版说明（CV0）：PATCH，**两个开关改缺省开**（11-30「各版式效果一致的直接缺省开、个别书在书层关」）。带 #2533 #2534 #2535 #2536 #2538 #2540 #2541。
+> - **指纹变更：column_geometry 起过期**（column_geometry、row_segment 及全部下游）。已钉的书升钉后**整链过期**；**出过 v0.1 的册只标过期、不重跑**。
+> - #2533 列类型兜底 `col_kind_guess`／`col_kind_route` 缺省开（关：`col_kind_guess: false`）。两版式端到端：史記 42 册 15 页、殿本 01 册 30 页，row_segment／cell_shrink 0 页不同（column_geometry／cut_gate 只多写 col_kind、col_kind_src 两键）；汉书写本 7 列命中均为人确认的非正文列。
+> - #2534 `row_segment.jiazhu_net` 缺省开（jiazhu_net_v3）。脉经、全唐文、汉书、史記、朱楓林集变坏 0；**殿本 01 变坏 3/323 列（jiazhu_solo 邻格被孤格半格规则改成 jiazhu_a，殿本特有版式），殿本书层已关**（`jiazhu_net: ""`，ZM，rev 2034557）。
+> - #2536 row_segment_coltext：`page_map_expect` 开着时段头尾连续无墨格不出行（END_GAP）。
+> - #2538 模型表登记 cellq_v2（缺省不变）；**书层开了 `cell_quality` 的册从 cut_gate 起过期**。建议 SJ、QTW 书层开 `{cell_quality: cellq_v2, seam_mask: true}`（只打标记不拦），其他书暂不开。
+> - #2535 新 bench cut-gate-cell（只动评测）；#2540 #2541 开关登记表。
+> - uid 账 @alt「A＋D」（CV3 的 D＋CV4 #2528）不在本版，随 v0.10.27。底库仍 b37。
+
+- PATCH（只动 `page_map_expect` 开着的路径，缺省关逐字节不变；CV2 Q9）：`row_segment_coltext.choose` 在 `page_map_expect` 开着时，段头或尾连续 ≥2 格无墨而参照说墨该多，就不出这一行、让该列走几何切（硬出行会把上面的字劈开凑数）。全唐文 cut-bench 64 页 `page_map_expect`＋`body_slots_tol 1.0` 开：好转 053:28:5、053:128:3、058:115:1，变坏 0，`lost_cols` 3→0。
+
+- PATCH（只登记模型，不动 Step，缺省不变、指纹不变；CV2 2026-12-02）：模型表登记 `cellq_v2`（字框质量模型第二版：只用非测试册、加人钉列挖出的真实错格、按折线抠墨后的字块训；配 `cut_gate.seam_mask: true` 用）。`cut-gate-cell` 留出册：史記坏格检出 23/74→67/74、好格误报 36→38/1169；全唐文 12/21→21/21、误报不变。`cut_gate.cell_quality` 缺省仍空，哪本书开写在书层。
+
+- PATCH（改缺省，缺省输出变；CV2 Q3，CV0 12-02 定）：`row_segment.jiazhu_net` 缺省 `jiazhu_net_v3`（小注格分类器当雙行小注段判据第二意见）转开；写 `""` 关。cut-2d 开 vs 关变坏均 0：脉经 1+2 册好转 13、全唐文 12 册好转 11、汉书 0/0、史記 0/0、朱楓林集 0/0；殿本待 ZM 跑，出数前书层关。影响：第二步 `row_segment` 起（cell_shrink 及以后）判过期（出过 v0.1 的册只标过期不重跑），L2。套书 segment_column 没有该参数的书缺省当关。
+
+- PATCH（只加评测，不动 Step，指纹不变；CV2 2026-12-02，Sheldon 定）：新 bench `cut-gate-cell`——出口闸格级检测（字框外来墨规则、字框质量模型）的检出率、误报率、查准。金标 dataset `char-segmentation/cut-gate-cells`（人判过对错的格，连标注时的切分结果一起冻结），bench 不重跑切分，直接在冻结的框上调 `cut_gate.foreign_flags`／`quality_flags`，参数取书的真实配置；切分以后怎么改，这份数只反映检测本身。登记表两条「待接」换成它。
+
+- PATCH（纯评测，不碰 Step，指纹不变；CV2 12-02）：`eval/col_kind_bench.py`——非正文列金标（dataset `char-segmentation/col-kind`）对产物：版心／劈列认出率、负例误报、认出却还切出字框（人钉列不计）；`python -m open_guji_cv.eval.col_kind_bench --items … --products …`。汉书 6 页现 7/7、误报 0、被切出 0。
+
+- PATCH（**缺省开**；指纹变更：column_geometry 起过期，出过 v0.1 的册不重跑只标过期；CV2 12-02，Sheldon 定尽量缺省开）：`column_geometry.col_kind_guess`＋`col_kind_route` 缺省开——第一步没判出类型的版心列位、假竖线劈开的半列，第二步兜底认出、同版心一路不切；六册 9025 列命中 7 列，全是人确认的非正文列、正文列误报 0。关回：书层或册层写 `col_kind_guess: false`（关时逐字节同旧）。拒因文字「non_body_column：第一步没判出类型」不变。
+
+## [0.10.25] - 2026-12-02
+
+> 发版说明（CV0）：PATCH。带 #2526 #2527 #2529。**指纹不变**，升钉不判过期，不改产物。
+> - #2526 decide-bench 缺件拒跑、全页失败判失败、收尾缺页记 missing；#2527 可信门 fallback_cells>0 判 failed（只动评测）。
+> - #2529 CLI：没给 `--pages` 只跑 dev_set 时开跑前提示页数；`--force` 帮助写明只管已选的页。
+> - uid 账 @alt「A＋D」（CV3 的 D＋CV4 #2528）不在本版，过四书 A/B 后进 v0.10.26。
+> - 底库仍 b37。
+
+- PATCH（CLI 提示，不碰 Step，指纹不变；GM2 2026-12-02）：`guji step`／`guji pipeline` 没给 `--pages` 时照旧只跑 dev_set，但开跑前在 stderr 提示「只跑 dev_set N 页（全册 M 页）；整册加 --pages all」；`--force` 帮助写明只管已选的页。起因：MJ 脉经第 2 册 `step char_decide --force` 不带 --pages 只重跑了 4 页。
+- PATCH（纯评测，不碰 Step，指纹不变；CV0 2026-12-02）：可信门加第 5 条——`metrics.fallback_cells` > 0（本步没出产物、读了快照旧产物顶替）判 failed。补上 #2526 只标 fallback 不拦的口子。
+- PATCH（纯评测，不碰 Step，指纹不变；CV4 2026-12-02，CV0 定）：decide-bench 缺件拒跑、全页失败判失败、收尾缺页记 missing。`decide_bench/env_check.py`：run.py／dyn.py 起跑查 torch／joblib／CNN 权重／全字表向量索引，缺了退出码 2（`--allow-missing-deps`／`GUJI_ALLOW_MISSING_DEPS=1` 放行）；exp 跑完逐变体查，某步全页失败或 char_decide 缺／空整个变体判失败；score／gate_bench 在 char_decide 目录在而页空时报错，只有变体里根本没有这一步才读 seed_admit 并标 fallback（metrics.fallback_cells）；decide-gate 缺页的金标格记 missing 进缺样本率（新增 Guard missing_rate≤1%），decide-groups 缺格记 missing。decide／decide-gate／decide-groups 的 score_rev 各 +1（5／6／5），**不可与旧值直比**。起因：脉经缺 torch 重放 3c 全失败、下游没写，score 退读快照旧 seed_admit，human_leak 1474/1520。
+
+## [0.10.24] - 2026-12-02
+
+> 发版说明（CV0）：PATCH。带 #2522（CV4）。**指纹不变**，升钉不判过期。
+> - `crop_cell_by_key` 自己注册 cells：独立脚本里直接调用不用先 import `open_guji_cv.steps`（v0.10.23 里会报错）。各线改用 crop_cell 请直接升 0.10.24。
+> - 底库仍 b37。
+
+## [0.10.23] - 2026-12-02
+
+> 发版说明（CV0）：PATCH。带 #2514 #2517 #2519。**指纹不变**（与 v0.10.22 比 0 步变），升钉不判过期，不改任何产物。
+> - #2514（CV4）按格号取格图统一入口 `crop_cell`＋取图口径文档；#2519 补殿本 01/02/03/05 实测（quad 全是右上原点，取图一律 x→W−1−x）。各线取图脚本请改用 `crop_cell`。
+> - #2517（CV3）lib_selfcheck 标简体独有字，建议字不再默认给简体（离线）。
+> - 底库仍 b37。
+
 ## [0.10.22] - 2026-12-02
 
 > 发版说明（CV0）：PATCH。带 #2515（CV4）。**指纹不变**（与 v0.10.21 比 0 步变），升钉不判过期。

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import inspect
 import numpy as np
 from typing import Literal
@@ -1197,13 +1198,13 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (), "straight_seam_ink": (),
     "cut_glyph_line": (), "adopt_rel": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
-    "page_map_expect": (), "grid_end_regrow": (), "jiazhu_net": (),
 }
 #: 缺省开的开关：开着不进 dump。
-_DROP_IF_ON = ("layout_raise_box", "layout_tail_empty")
+_DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {"row_pitch": "uniform", "frame_edge_near": 0.2, "cut_judge_scale": 1.0,
-                                       "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75, "body_slots_tol": 0.55}
+                                       "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75, "body_slots_tol": 0.55,
+                                       "grid_end_regrow": 60}
 
 
 class RowSegmentParams(BaseModel):
@@ -1448,7 +1449,7 @@ class RowSegmentParams(BaseModel):
     #: （上下各带半格），判「大字／並排两小字／只有右半有字」。判据没认出、分类器认定並排两小字的格并进段（孤格小注、缝被字脚填死的行）；
     #: 判据认下、分类器认定大字的格从段里摘掉（左右结构大字肺、脉、神），段端收编也不收；段尾下一格认定只有右半的收成段尾单字。
     #: 书级；空＝关（缺省，不进参数哈希、不调模型）。
-    jiazhu_net: str = ""
+    jiazhu_net: str = "jiazhu_net_v3"
     #: **空栏列出空格网**（2026-11-30 CV2，CV0 定做通用修法；脉经第 1 册 p8 空栏页）：弹性 DP 无解、而列图内容窗里没有字墨
     #: （最大连通墨 < `BLANK_COL_MAX_CC`×ref_w²、墨总量 < `BLANK_COL_MAX_INK`×ref_w²）的列，不报「弹性 DP 无解」，按版框上下
     #: 等分 n 格、全记空，列旗 `blank_column`。空栏页（只有界行、无字）页级字距是瞎估的（p8 估 70，真值≈158），DP 必然无解。
@@ -1556,12 +1557,12 @@ class RowSegmentParams(BaseModel):
     #: （卷末藏书印压着的空格不去配参照的字）；②几段连续格有墨格数打平时，先比「墨该少的字位（只有右半的小注、
     #: 一二三）落在墨少的格、其余字位落在有墨格」的个数，再比墨量和。作者名下的小字卷次（参照写「崔融<一>」）、
     #: 列首低一格的短列不再被挑到偏上一格或印章上。缺省关（不进参数 dump，指纹不变）。
-    page_map_expect: bool = False
+    page_map_expect: bool = True
     #: 等距格网列端漏字补一格（2026-12-01，CV2 Q9；缺省 0＝关，不进参数 dump，指纹不变）：版框高 21.0~21.45 个格距的列被
     #: `effective_body_slots` 判成少一格，真刻 22 字时等距格网只给 21 格，末（首）字落在格网外、整字没切、不报待审
     #: （全唐文 031–060 共 29 列，037 p166 c4）。选中的是等距格网、且最末格下沿以下（或最首格上沿以上，去掉离框线 25 行以内）
     #: 有墨行 ≥ 此值时，试按「同一格距多一格」重切；坏格／劈字不比原来多才换。取值 60（好列最多 30，漏字列 ≥ 120）。
-    grid_end_regrow: int = 0
+    grid_end_regrow: int = 60
     page_map_fingerprint: str = ""       # daizhige＋本册钉页、改格＋算法版本，`RowSegmentStep.book_params` 填
 
     @model_validator(mode="after")
@@ -1678,6 +1679,10 @@ class RowSegmentParams(BaseModel):
             # 写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
             if self.blank_column_grid or hashing:
                 d.pop("blank_column_grid", None)
+        if self.jiazhu_net == "jiazhu_net_v3" or hashing:
+            # 缺省开（12-02 CV2，CV0 定）：没写键／写缺省值的书指纹与缺省关时相同、不判过期（出过 v0.1 的册只标过期不重跑）；
+            # 写空串关掉的书普通 dump 留着 ""，重建参数时才不会落回缺省开，算指纹时去键
+            d.pop("jiazhu_net", None)
         if self.cut_repair or hashing:
             d.pop("cut_repair", None)      # 展开后的各项照常进 dump，开关本身不进（同值的老写法指纹一致）；写 false 的普通 dump 留着，重建时不落回缺省开
         if self.page_map == "off":
@@ -1827,8 +1832,13 @@ class RowSegmentStep(Step):
         jiazhu_pair_check = p.jiazhu_pair_check and "jiazhu_pair_check" in inspect.signature(segment_column).parameters
         if p.jiazhu_pair_check and not jiazhu_pair_check and "jiazhu_pair_check" in p.model_fields_set:
             raise ValueError(f"row_segment.jiazhu_pair_check：本册套书的 {RB.__name__}.segment_column 没有这个参数")
+        if p.jiazhu_net and "jiazhu_net" not in p.model_fields_set and importlib.util.find_spec("torch") is None:
+            p = p.model_copy(update={"jiazhu_net": ""})      # 缺省开、本机没装 torch（只有写了键才要求 torch）：当关
         if p.jiazhu_net and "jiazhu_net" not in inspect.signature(segment_column).parameters:
-            raise ValueError(f"row_segment.jiazhu_net：本册套书的 {RB.__name__}.segment_column 没有这个参数")
+            if "jiazhu_net" not in p.model_fields_set:
+                p = p.model_copy(update={"jiazhu_net": ""})      # 缺省开、本册套书不支持：当关
+            else:
+                raise ValueError(f"row_segment.jiazhu_net：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel", "cut_blob_settle"):
             if getattr(p, k_) and k_ not in inspect.signature(segment_column).parameters:
                 raise ValueError(f"row_segment.{k_}：本册套书的 {RB.__name__}.segment_column 没有这个参数")

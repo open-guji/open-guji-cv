@@ -45,6 +45,7 @@
 ## 环境
 - Python 3.12，用 uv 建 `.venv`：`uv venv .venv --python 3.12 && uv pip install -e ".[torch,dev]"`；整理一册书还要装 manager：`uv pip install -e ../guji-manager`（册钉了字形库／模型／语料时 `guji pipeline` 没 manager 会拒跑）；要控制台再装 `uv pip install -e ../guji-console`（2026-10-28 拆成独立包，`guji console` 由它提供）。仓里旧的 `venv/` 是死的。
 - **装完自检** `python -c "import torch, scipy, cv2"`：缺件不报错，只会悄悄降级。`guji pipeline`／`step` 起跑前会查这次要跑的步骤缺不缺 torch／权重／joblib，缺了拒跑（`--allow-missing-deps` 放行）。
+- **重放评测前再自检一次**（2026-12-02）：`python -c "import torch, joblib"` ＋ `guji cache pull-rare-index --charset unicode-cjk-ab`。decide-bench（`decide_bench/run.py`、`dyn.py`，即 decide／decide-gate／decide-groups）起跑就查这些依赖，缺了退出码 2 拒跑（`--allow-missing-deps` 或 `GUJI_ALLOW_MISSING_DEPS=1` 放行，只提醒，不要在出分的机器上用）；exp 跑完任一步全页失败、或收尾 char_decide 一页没有，整个变体判失败不往下评；score 只在变体里根本没有 char_decide 这一步时才读旧 seed_admit（标 fallback），目录在而页空报错（脉经 12-02 缺 torch 重放曾因此 human_leak 1474/1520 而无人察觉）。
 - 环境变量：`PYTHONIOENCODING=utf-8`（Windows 必设）、`PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True`、`GUJI_WORKSPACE=<书的工作区>`。
 - 带 book 的命令都要 `-w <工作区>`。
 - 产物在 `<工作区>/products/<book>/<step>/p0024.json`，列图和字块在 `cache/`，任务记录在 `runs/`。
