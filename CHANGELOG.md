@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（**缺省开**；指纹变更：cell_shrink 起过期，书层写 `manual_ink_fit: false` 的书不变；CV2 2026-12-03，Sheldon 定）：`cell_shrink.manual_ink_fit` 缺省改开（只作用于人钉定框列）。关时只在算指纹时去键（同 #2287 做法）。A/B（全唐文 053、朱楓林集、脉经册 1、汉书 02／26）cut-2e-frame／cut-2e-ink／cut-2d 好转 0、变坏 0；史記、脉经、全唐文原本书层已开。`inner_frame_cross_stop` 同批量过：全唐文 cut-2e-frame 变坏 3、史記变坏 11，不转缺省（过程见 ai-team `domain/CV/A22/切字缺省开-cross_stop与manual_ink_fit-2026-12-02/`）。
 - 新功能（**缺省开**；PATCH；指纹变更：cell_shrink 起过期——各书列首／列尾带框线的格框变）：`cell_shrink.end_rule_trim`（新模块 `seg.end_rule`）列首格上沿、列尾格下沿剥掉框里的版框横线行（1px 也算，Sheldon 12-02 定），原紧框左右被线撑开的一并收回到字墨；穿线笔画护栏；印章、骑线格不动；长度阈值按半页宽比例。新 bench `cut-tb-frame`（`eval.cut_tb_frame`：列端格带框格数，按像素量）。书层写 `end_rule_trim: false` 关。A/B 见 PR（CV2）。
 - PATCH（指纹变更：row_segment 起过期；#2555，Sheldon 线）：row_segment 1.56，人钉整列格（manual_cells）与职名列的格按落定的格框补算 `ink_ratio`（原落默认 0.0，GM4 报全唐文 030 b9 第 92 页）。不在 v0.10.29，留到下一个改指纹的版本。
 
