@@ -161,7 +161,7 @@ class CutGateParams(BaseModel):
     #: `end_ink_rows`（2026-12-01，CV2 Q9；0＝关，缺省关，关时不进参数 dump、产物逐字节不变）：最末格下沿以下（或最首格上沿以上、
     #: 未抬头的列）、离框线 25 行以外，列宽中间 70% 里有墨的行数 ≥ 此值 → 旗 `cell_end_missing`：列端有整个字没切进任何格
     #: （等距格网少给一格，全唐文 031–060 共 29 列）。好列这一段最多约 30 行，漏字列 ≥ 120 行，取 60。
-    end_ink_rows: int = 0
+    end_ink_rows: int = 60
     #: **字框外来墨自检**（2026-11-30，CV2；Sheldon 定缺省开，只记旗不拦）：读 `char_index` 紧框与原图，逐格量框里
     #: 带进的外来墨（`gates/cell_foreign.py`）。格级旗记在本列：`cell_foreign_ink`（邻字墨占框内墨 ≥ `foreign_nb_min`）、
     #: `cell_frame_ink`（不在任何字框的墨——版框、界行、污渍——≥ `foreign_out_min`）、`cell_frame_line`（框上下沿有横线
@@ -235,7 +235,7 @@ class CutGateParams(BaseModel):
                 d.pop("table_cols", None)
             for k, off in (("touching_min", 1), ("improvable_min", 1), ("short_cell_ratio", 0.0),
                            ("tall_cell_ratio", 0.0), ("jiazhu_lone", False), ("split_pair_ratio", 0.0),
-                           ("end_ink_rows", 0)):
+                           ("end_ink_rows", 60)):
                 if getattr(self, k) == off:
                     d.pop(k, None)
             if not self.judge_net:
