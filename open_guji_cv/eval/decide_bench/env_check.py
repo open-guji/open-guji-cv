@@ -21,6 +21,19 @@ def _have(mod: str) -> bool:
     return importlib.util.find_spec(mod) is not None
 
 
+def glyph_candidate_missing() -> str | None:
+    """3c glyph_candidate 真正用的是 `emb_pack`（全字表向量包，`load_current` 会按版本取）；
+    不是旧 Step5-b 的 `emb_<key>.npz`（`benches.read.rare_index_missing`，查它会把能跑的机器拒掉，2026-12-03 GM2）。
+    只看：CNN 权重在、本机现役规格有对应的已发布包（块缺了 `load_current(download=True)` 会自取）。"""
+    from ...clustering.cnn_candidates import DEFAULT_CKPT, shared
+    from ...clustering.emb_pack import current_spec, find
+    if not shared().available:
+        return f"缺 CNN 权重 {DEFAULT_CKPT}（guji model fetch）"
+    if find(current_spec()) is None:
+        return "本机现役规格没有对应的全字表向量包（emb-*.json）：先 `guji cache pull-rare-index --charset unicode-cjk-ab`，或升到有该包的 cv 版本"
+    return None
+
+
 def missing_deps() -> list[str]:
     """本机缺什么（一条一句人话）；空表＝齐了。"""
     out: list[str] = []
@@ -31,8 +44,7 @@ def missing_deps() -> list[str]:
         out.append(f"没装 {'、'.join(gone)}：shadow_veto 开着时 char_decide 会整页失败（装 `.[shadow]`）")
     if _have("torch"):
         try:
-            from ..benches.read import rare_index_missing
-            why = rare_index_missing()
+            why = glyph_candidate_missing()
         except Exception as e:                                                       # noqa: BLE001
             why = f"查 CNN 权重／向量索引时出错：{type(e).__name__}: {e}"
         if why:

@@ -409,3 +409,18 @@ def test_scorers_bump_score_rev():
     from open_guji_cv.eval import bench as B
     from open_guji_cv.eval.benches import decide as D, decide_gate as DG, decide_groups as DR  # noqa: F401
     assert B.get("decide").score_rev >= 5 and B.get("decide-groups").score_rev >= 5 and B.get("decide-gate").score_rev >= 6
+
+
+def test_env_check_uses_emb_pack_not_legacy_rare_index(monkeypatch):
+    """3c 用 emb_pack；旧 Step5-b 的 emb_<key>.npz 缺了不该拒跑（GM2 2026-12-03）。"""
+    import types
+    from open_guji_cv.clustering import cnn_candidates as cc, emb_pack as ep
+    from open_guji_cv.eval.decide_bench import env_check as E
+    monkeypatch.setattr(cc, "shared", lambda: types.SimpleNamespace(available=True))
+    monkeypatch.setattr(ep, "current_spec", lambda *a, **k: {})
+    monkeypatch.setattr(ep, "find", lambda spec, *a, **k: {"version": "v"})
+    assert E.glyph_candidate_missing() is None
+    monkeypatch.setattr(ep, "find", lambda spec, *a, **k: None)
+    assert "向量包" in E.glyph_candidate_missing()
+    monkeypatch.setattr(cc, "shared", lambda: types.SimpleNamespace(available=False))
+    assert "CNN" in E.glyph_candidate_missing()
