@@ -6,7 +6,24 @@
 ## [未发版]
 
 - PATCH（12-02，GM2，纯评测）：cut-2d `guard_overrides` 加脉经 99k3i35yww lost_cols 4（册 1 四列真跟丢，CV2 看图确认，出处 #21853；回收条件写在 cut.py 注释）。不动产物。
+
+## [0.10.26] - 2026-12-02
+
+> 发版说明（CV0）：PATCH，**两个开关改缺省开**（11-30「各版式效果一致的直接缺省开、个别书在书层关」）。带 #2533 #2534 #2535 #2536 #2538 #2540 #2541。
+> - **指纹变更：column_geometry 起过期**（column_geometry、row_segment 及全部下游）。已钉的书升钉后**整链过期**；**出过 v0.1 的册只标过期、不重跑**。
+> - #2533 列类型兜底 `col_kind_guess`／`col_kind_route` 缺省开（关：`col_kind_guess: false`）。两版式端到端：史記 42 册 15 页、殿本 01 册 30 页，row_segment／cell_shrink 0 页不同（column_geometry／cut_gate 只多写 col_kind、col_kind_src 两键）；汉书写本 7 列命中均为人确认的非正文列。
+> - #2534 `row_segment.jiazhu_net` 缺省开（jiazhu_net_v3）。脉经、全唐文、汉书、史記、朱楓林集变坏 0；**殿本 01 变坏 3/323 列（jiazhu_solo 邻格被孤格半格规则改成 jiazhu_a，殿本特有版式），殿本书层已关**（`jiazhu_net: ""`，ZM，rev 2034557）。
+> - #2536 row_segment_coltext：`page_map_expect` 开着时段头尾连续无墨格不出行（END_GAP）。
+> - #2538 模型表登记 cellq_v2（缺省不变）；**书层开了 `cell_quality` 的册从 cut_gate 起过期**。建议 SJ、QTW 书层开 `{cell_quality: cellq_v2, seam_mask: true}`（只打标记不拦），其他书暂不开。
+> - #2535 新 bench cut-gate-cell（只动评测）；#2540 #2541 开关登记表。
+> - uid 账 @alt「A＋D」（CV3 的 D＋CV4 #2528）不在本版，随 v0.10.27。底库仍 b37。
+
+- PATCH（只动 `page_map_expect` 开着的路径，缺省关逐字节不变；CV2 Q9）：`row_segment_coltext.choose` 在 `page_map_expect` 开着时，段头或尾连续 ≥2 格无墨而参照说墨该多，就不出这一行、让该列走几何切（硬出行会把上面的字劈开凑数）。全唐文 cut-bench 64 页 `page_map_expect`＋`body_slots_tol 1.0` 开：好转 053:28:5、053:128:3、058:115:1，变坏 0，`lost_cols` 3→0。
+
+- PATCH（只登记模型，不动 Step，缺省不变、指纹不变；CV2 2026-12-02）：模型表登记 `cellq_v2`（字框质量模型第二版：只用非测试册、加人钉列挖出的真实错格、按折线抠墨后的字块训；配 `cut_gate.seam_mask: true` 用）。`cut-gate-cell` 留出册：史記坏格检出 23/74→67/74、好格误报 36→38/1169；全唐文 12/21→21/21、误报不变。`cut_gate.cell_quality` 缺省仍空，哪本书开写在书层。
+
 - PATCH（改缺省，缺省输出变；CV2 Q3，CV0 12-02 定）：`row_segment.jiazhu_net` 缺省 `jiazhu_net_v3`（小注格分类器当雙行小注段判据第二意见）转开；写 `""` 关。cut-2d 开 vs 关变坏均 0：脉经 1+2 册好转 13、全唐文 12 册好转 11、汉书 0/0、史記 0/0、朱楓林集 0/0；殿本待 ZM 跑，出数前书层关。影响：第二步 `row_segment` 起（cell_shrink 及以后）判过期（出过 v0.1 的册只标过期不重跑），L2。套书 segment_column 没有该参数的书缺省当关。
+
 - PATCH（只加评测，不动 Step，指纹不变；CV2 2026-12-02，Sheldon 定）：新 bench `cut-gate-cell`——出口闸格级检测（字框外来墨规则、字框质量模型）的检出率、误报率、查准。金标 dataset `char-segmentation/cut-gate-cells`（人判过对错的格，连标注时的切分结果一起冻结），bench 不重跑切分，直接在冻结的框上调 `cut_gate.foreign_flags`／`quality_flags`，参数取书的真实配置；切分以后怎么改，这份数只反映检测本身。登记表两条「待接」换成它。
 
 - PATCH（纯评测，不碰 Step，指纹不变；CV2 12-02）：`eval/col_kind_bench.py`——非正文列金标（dataset `char-segmentation/col-kind`）对产物：版心／劈列认出率、负例误报、认出却还切出字框（人钉列不计）；`python -m open_guji_cv.eval.col_kind_bench --items … --products …`。汉书 6 页现 7/7、误报 0、被切出 0。
