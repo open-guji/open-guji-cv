@@ -149,6 +149,25 @@ def pinned(ctx: BenchCtx) -> dict:
     return CB.pinned_cols(ctx.res.get("data"), vol_fn(ctx))
 
 
+def by_vol(cols: dict, lost_list: list) -> dict:
+    """按册出分（CV0 2026-12-03 定：两册书层配置不同〔如脉经 1 老钉不开判官、2 开〕，总分不能代表任何一册）：
+    `cols` 是 `score_dir` 的逐列结果（键 `册:页:列`），`lost_list` 是它的跟丢列清单。每册报 n、col_exact、lost_cols、lost_list；
+    总分照出，册序按名字排。"""
+    out: dict = {}
+    for k, v in cols.items():
+        d = out.setdefault(str(k).split(":", 1)[0], {"n": 0, "_ok": 0})
+        d["n"] += 1
+        d["_ok"] += 1 if v.get("exact") else 0
+    for k in lost_list:
+        out.setdefault(str(k).split(":", 1)[0], {"n": 0, "_ok": 0})
+    res = {}
+    for vol in sorted(out):
+        ll = sorted(k for k in lost_list if str(k).split(":", 1)[0] == vol)
+        n = out[vol]["n"]
+        res[vol] = {"n": n, "col_exact": round(out[vol]["_ok"] / n, 4) if n else None, "lost_cols": len(ll), "lost_list": ll}
+    return res
+
+
 def by_pinned(bp: dict) -> dict:
     """`score_dir` 的分层计数 → 比率：free＝算法自己切的列（＝主指标的分母），pinned＝生产里人定切分的列（只报不判）。"""
     return {k: {"columns": v["columns"],
@@ -171,7 +190,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "x_iou_mean": r["x_iou_mean"], "scoring": SCORING, "count_ok": round(r["L1_count_ok"] / n, 4),
          "kinds_ok": round(r["L1_kinds_ok"] / n, 4), "cell_F1": r["cell_F1"], "cell_P": r["cell_P"], "cell_R": r["cell_R"],
          "split": r["split"], "lost_cols": r["lost_cols"], "lost_list": r["lost_list"], "coarse_col_ok": round(r["coarse_cols"] / n, 4), "edge_dy_px": r["edge_dy_px"],
-         "columns": r["columns"], "by_set": r["by_set"], "by_pinned": by_pinned(r["by_pinned"]),
+         "columns": r["columns"], "by_vol": by_vol(r["cols"], r["lost_list"]), "by_set": r["by_set"], "by_pinned": by_pinned(r["by_pinned"]),
          "pinned_columns": r["by_pinned"]["pinned"]["columns"],
          "missing": r["missing_cols"], "pages_missing": len(r["pages_missing"]), "pages_missing_list": r["pages_missing"][:20]}
     items = [{"id": k, "ok": bool(v["exact"]), **{a: v[a] for a in ("exact_strict", "set", "origin", "n_gold", "n_pred", "count_ok", "split", "missing")},
@@ -191,5 +210,6 @@ register(BenchSpec(
     #   1:18:6 双行小注当大字（回收：Q3 小注双行识别）；1:37:2 密列漏 6 格（回收：Q2 col_slots）；
     #   1:52:10 「合三焦」处线下偏、并格后错位，1:56:3 「苦」被劈后错位（回收：扁字／粘字的字间切分另一路改法）。
     #   史記、殿本、汉书、朱楓林集同次为 0（#21851／#21852／#21854／#21855），用缺省 0。
+    # 按册写：`{"by_vol": {"册": {"lost_cols": N}}}`（`bench.apply_guards`）：总门＝各册门之和，另给每册一行 `lost_cols@册`；没写的册用缺省 0
     guard_overrides={"995ejelvk0": {"lost_cols": 4}, "99k3i35yww": {"lost_cols": 4}},
     args={"pipeline": "管线（缺省 guji_default）"}, plan=plan))

@@ -268,15 +268,29 @@ def skipped(spec: BenchSpec, ctx: BenchCtx, reason: str, status: str = "skipped"
 def apply_guards(spec: BenchSpec, r: BenchResult) -> BenchResult:
     """按登记的护栏逐条判；任一条越线 → regressed。护栏阈值以 dataset `guards/` 为准时由调用方传进 extra。"""
     ov = spec.guard_overrides.get(r.book) or {}
+    vov = ov.get("by_vol") or {}                 # 按册的门：{"册": {指标: 上限}}，只管 by_vol 里有这个指标的 max 护栏
+    byv = r.metrics.get("by_vol") or {}
     for g in spec.guards:
+        dflt = g.limit
         if g.metric in ov:
             g = Guard(g.metric, g.dir, ov[g.metric])
+        per = {}
+        if vov and g.dir == "max" and any(g.metric in d for d in byv.values()):
+            per = {vol: (vov.get(vol) or {}).get(g.metric, dflt) for vol in byv}
+            g = Guard(g.metric, g.dir, sum(per.values()))          # 总门＝各册门之和（没写的册用护栏缺省）
         v = r.metrics.get(g.metric)
         # 翻转类护栏只在带 --against 时有意义；不带就记 n/a（不是 ok，也不算没验到）
         st = "n/a" if (v is None and g.metric.startswith("flip_") and r.against is None) else g.check(v)
         r.guards.append({"metric": g.metric, "dir": g.dir, "limit": g.limit, "value": v, "status": st})
         if st == "regressed" and r.status == "ok":
             r.status = "regressed"
+        for vol, lim in per.items():                                 # 每册一行，越线同样 regressed
+            pv = (byv.get(vol) or {}).get(g.metric)
+            pg = Guard(g.metric, g.dir, lim)
+            ps = pg.check(pv)
+            r.guards.append({"metric": f"{g.metric}@{vol}", "dir": g.dir, "limit": lim, "value": pv, "status": ps})
+            if ps == "regressed" and r.status == "ok":
+                r.status = "regressed"
     return r
 
 
