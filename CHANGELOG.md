@@ -5,6 +5,15 @@
 
 ## [未发版]
 
+- PATCH（指纹变更：row_segment 起过期；#2555，Sheldon 线）：row_segment 1.56，人钉整列格（manual_cells）与职名列的格按落定的格框补算 `ink_ratio`（原落默认 0.0，GM4 报全唐文 030 b9 第 92 页）。不在 v0.10.29，留到下一个改指纹的版本。
+
+## [0.10.29] - 2026-12-03
+
+> 发版说明（CV0）：PATCH，只动评测与文档，**指纹不变**，各书不用改钉。从 v0.10.28 tag 切、cherry-pick #2556 #2557 #2558 #2559；dev 上的 #2555（row_segment 1.56，人钉整列格补 ink_ratio，row_segment 起过期）不在本版，避免刚升钉 v0.10.27 的书又整链过期，留到下一个改指纹的版本一起发。
+> - #2557 #2558 decide-bench `--strict-uid`：重放后核身份账覆盖现行切分，结果加 `metrics.uid_gap_pages`，可信门第 6 条只在 strict 时判；基线重标统一带 `--strict-uid`。
+> - #2559 cut-2d `by_vol` 与总分同口径（人定列不进分母），另报 `pinned_columns`。
+> - #2556 exp_framework：从切分步起跑的 A/B，两臂重放 char_decide 前先 `guji uid advance`。
+
 - PATCH（纯评测，不碰 Step，指纹不变；CV4 2026-12-03，GM2 提）：decide bench 接 `--arg strict_uid`（转 run.py `--strict-uid`），score 把身份账缺口页数记进 `metrics.uid_gap_pages`（＋`uid_gap_strict`），可信门第 6 条：strict 且缺口>0 判 failed；没带 strict 只记不判。
 - PATCH（纯评测，不碰 Step，指纹不变；CV4 2026-12-03，CV0 要求）：decide-bench 新增 `uid_cover`：重放后核身份账有没有覆盖现行切分（`UidLedger.miss_reason`／`alt_sibling`），没覆盖的页提醒并写 `uid_gaps-<名字>.json`，`--strict-uid` 退出码 2；防试跑产物不进账时带 u 的无框人裁悄悄丢、看着像「少放行」。
 - PATCH（只改文档）：`doc/参考/exp_framework.md` 已知限制补一条：从切分步起跑的开关 A/B，两臂重放 char_decide 前都要先 `guji uid advance`，否则带 u 的人裁悄悄丢（CV2 12-03）。
