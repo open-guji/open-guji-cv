@@ -151,20 +151,24 @@ def pinned(ctx: BenchCtx) -> dict:
 
 def by_vol(cols: dict, lost_list: list) -> dict:
     """按册出分（CV0 2026-12-03 定：两册书层配置不同〔如脉经 1 老钉不开判官、2 开〕，总分不能代表任何一册）：
-    `cols` 是 `score_dir` 的逐列结果（键 `册:页:列`），`lost_list` 是它的跟丢列清单。每册报 n、col_exact、lost_cols、lost_list；
+    `cols` 是 `score_dir` 的逐列结果（键 `册:页:列`），`lost_list` 是它的跟丢列清单。每册报 n、col_exact、lost_cols、lost_list（n 与 col_exact 同总分口径只数算法自己切的列，人定切分的列另报 pinned_columns）；
     总分照出，册序按名字排。"""
     out: dict = {}
     for k, v in cols.items():
-        d = out.setdefault(str(k).split(":", 1)[0], {"n": 0, "_ok": 0})
+        d = out.setdefault(str(k).split(":", 1)[0], {"n": 0, "_ok": 0, "pinned_columns": 0})
+        if v.get("pinned"):                      # 生产里人定切分的列只报不判（同总分口径：分母只数算法自己切的列）
+            d["pinned_columns"] += 1
+            continue
         d["n"] += 1
         d["_ok"] += 1 if v.get("exact") else 0
     for k in lost_list:
-        out.setdefault(str(k).split(":", 1)[0], {"n": 0, "_ok": 0})
+        out.setdefault(str(k).split(":", 1)[0], {"n": 0, "_ok": 0, "pinned_columns": 0})
     res = {}
     for vol in sorted(out):
         ll = sorted(k for k in lost_list if str(k).split(":", 1)[0] == vol)
         n = out[vol]["n"]
-        res[vol] = {"n": n, "col_exact": round(out[vol]["_ok"] / n, 4) if n else None, "lost_cols": len(ll), "lost_list": ll}
+        res[vol] = {"n": n, "col_exact": round(out[vol]["_ok"] / n, 4) if n else None, "lost_cols": len(ll), "lost_list": ll,
+                    "pinned_columns": out[vol]["pinned_columns"]}
     return res
 
 
