@@ -277,15 +277,20 @@ class SideRuleTrimParams(BaseModel):
 
 
 def rule_cols_extend(lab: np.ndarray, st: np.ndarray, l: int, cx0: int, cx1: int, y0: int, y1: int, need: float) -> bool:
-    """墨块 `l` 在像素列 [cx0, cx1) 上伸出框 [y0, y1) 上／下的行数 ≥ `need`：真是那条线的列，不是贴线字笔画的列
-    （汉书 2:159:7 列首「以」左竖碰界行、整块连成长墨块，框里占高够的列其实是字的竖，cv2/side-rule-trim 12-03）。"""
+    """墨块 `l` 在像素列 [cx0, cx1) 上从框上沿往上、或从框下沿往下**连续**伸出 ≥ `need` 行：真是穿出框的那条线，
+    不是贴线字笔画的列（汉书 2:159:7 列首「以」左竖碰界行、下面又连着下一字，整块连成长墨块，
+    框里占高够的列其实是字的竖：它在框边外一行都没有；cv2/side-rule-trim 12-03）。"""
     _, y, _, h, _ = st[l]
-    out = 0
-    if y < y0:
-        out += int((lab[y:y0, cx0:cx1] == l).any(1).sum())
-    if y + h > y1:
-        out += int((lab[y1:y + h, cx0:cx1] == l).any(1).sum())
-    return out >= need
+    band = (lab[y:y + h, cx0:cx1] == l).any(1)          # 行 y..y+h-1
+    up = 0
+    r = y0 - 1 - y
+    while 0 <= r < h and band[r]:
+        up, r = up + 1, r - 1
+    down = 0
+    r = y1 - y
+    while 0 <= r < h and band[r]:
+        down, r = down + 1, r + 1
+    return max(up, down) >= need
 
 
 def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tuple[int, int, int, int],
