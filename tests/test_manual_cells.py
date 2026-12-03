@@ -176,6 +176,16 @@ def test_manual_cells_recompute_ink_ratio():
     assert [c.ink_ratio for c in base.columns[1].cells] == [0.0, 0.0]
 
 
+def test_roster_blank_cell_is_empty_without_patch():
+    """钉成 blank 的格不裁图块、记 empty（全唐文 040:86:9:1 版框被认成「卜」，GM2 12-03）；字格照旧 char。"""
+    from open_guji_cv.steps.cell_shrink import _roster_crops
+    img, cc = _grid_col()
+    cc.cells[0].kind = "blank"
+    (i1, p1), (i2, p2) = _roster_crops("b", 1, cc, img, 0.08)
+    assert i1.cell_type == "empty" and p1 is None
+    assert i2.cell_type == "char" and p2 is not None and p2.size > 0
+
+
 def test_manual_cells_record_pin_sha():
     from open_guji_cv.steps.row_segment_pins import pin_sha
     gate, wins = _env()

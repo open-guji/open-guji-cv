@@ -157,6 +157,9 @@ def test_admit_mode_pick_and_merge():
     ref = PageAlignRef(page=1, coord=[CoordRec(id="b:1:1:1", col=1, slot=1, ref_char="甲")])
     chosen = _pick_alt_cols([1, 2], main, alt, ref, ref, None, None)
     assert chosen == [1]                          # 第 2 列只少 1 格，不换
+    tr: list = []                                 # trace 只写日志用：结果不变，每个候选列一条（列, 结局, 主遍待审, 备选遍待审）
+    assert _pick_alt_cols([1, 2], main, alt, ref, ref, None, None, trace=tr) == chosen
+    assert tr == [(1, "pick", 6, 1), (2, "gain", 6, 5)]
     m = _merge_admit(main, alt, chosen)
     assert (m.n_auto, m.n_review, m.alt_cols) == (13, 7, [1])
     assert m.column(1).chars[8].admit and len(m.column(2).chars) == 10

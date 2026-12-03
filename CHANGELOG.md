@@ -5,6 +5,10 @@
 
 ## [未发版]
 
+- 新功能（**缺省关**，书层开；PATCH；指纹不变——关着时 row_segment 产物逐字节同，已登 code_equiv；CV2 2026-12-03，CV0 批）：`row_segment.jiazhu_dense_rows`（要 `jiazhu_rows`）雙行小注密排分行做进共用代码 `impl/keben/jiazhu_split.dense_rows`，开着时取代脉经书仓钩子 `jiazhu_step.row_split`。一段两行一起判：按大字格数切得规整（切线不压墨、格高都在均高 ±12% 内）＝与大字同距，照旧；不同距的行才在密排字距（大字格距 0.5–0.9）对应的字数里挑代价最小的，另一行跟着按密排切（字数 ±1）；只占 1 个大字格的段不接。起因：原钩子只在「另切」的字数里挑，没有「照旧」这个候选，正常小注被多切（脉经册 1 p18 c12 跟丢、p54 c6「三」劈开、p12 c12 多出空格；人核过的 8 列错 7 列）。脉经册 1、2 去人钉 A/B（cut-bench 金标 780 列，对照原钩子）：跟丢 12→10 列，劈字 327→301 格，字数对的列 731→737，整列全对 682→684（好转 1:15:5、1:54:6、2:22:3；1:18:12、1:32:6 不再跟丢，1:12:12 劈字 6→0；2:67:12 记为变差是金标照抄了原钩子多切的格线，新切法「一」在整格里也对）；金标外 27 页只变 1 列（2:63:4 原钩子多切出一个空格，新切法对）。密排行里带「一曰」这类扁字的仍会并字（1:13:5、1:13:8、1:13:11），要人钉。脉经书层开不开、何时开由 MJ／CV0 按书层 A/B 定，出过 v0.1 的册不重跑。
+- PATCH（只加日志，产物逐字节不变；`seed_admit` 本就在 #2555 起过期之内，不登 code_equiv 或随 v0.10.32 合；CV3 12-03，CV4 同意）：`seed_admit` 选备选列时加一行日志『alt_cut 选列明细』，逐候选列记结局（pick／gain／ink_cv／first_tall／rate／unmatched／same_box）与主遍、备选遍待审数，`_pick_alt_cols(trace=)`；同代码同输入两遍选列不同（史記 03 p36 第4列）时先看这一行。
+- PATCH（修错；指纹变更：cell_shrink（2e）起过期，建议并进 v0.10.30 与 #2555 等改指纹的版本同批，不单发；CV4 2026-12-03，GM2 报）：职名列／人钉整列（`roster` 路径 `_roster_crops`）里 Step3 或人钉成 `kind=blank` 的格，不再裁图块、记 `cell_type=empty`（以前一律记 char 并裁图，版框／印迹被下游认成字：全唐文 040:86:9:1 出「卜」，054:84:9、057:90:9、060:195:9 同；030:92:2:1–3 疑同源）。已出 v0.1 的册不重跑，靠 manager 侧 swap 时 blank 位兜底。
+- PATCH（新开关，缺省关、关时不进参数 dump，产物逐字节不变，cut_gate 登记 code_equiv；CV0 12-03）：`cut_gate.hold_col_flags`——列旗前缀命中的列（如脉经书级钩子 row_split 的 `jiazhu_row_split+N`，人核 8 列错 7 列）正文字格全记 hold，定字收尾降回待审 seg_defect；人钉格不拦。脉经建议书层写 `hold_col_flags: jiazhu_row_split`。
 - PATCH（纯评测，不碰 Step，指纹不变；GM2 2026-12-03，CV0／CV4 定）：decide-bench 身份账两段走：环境变量 `GUJI_BENCH_UID_ADVANCE=1`（manager 只在 bench 一次性副本上设）时，`run.py` 先用现行代码跑 exp，再 `guji uid advance <册> --products <这份产物>` 进副本身份账（不 db sync），只重放收尾步再打分；advance 前后对账写 `uid_gone-<名字>.json`。decide／decide-gate／decide-groups 的 metrics 出 `uid_gone_ruled`（旧 u 接不上又挂人裁／AI 裁定／钉子的格数）、`uid_gone_ruled_cells`、`uid_gone_cells`、`uid_new_cells`；可信门第 7 条 `uid_gone_ruled`>0 判 failed（不分 strict）。decide-gate、decide-groups 也出 `uid_gap_pages`／`uid_gap_strict`（groups 读各金标集子目录）。没设变量行为不变。取代同日方案 A（#2576 只对快照 advance：现行代码选的备选列与快照不同，只补快照不够）。
 - PATCH（修错，纯评测，不碰 Step，指纹不变；CV4 2026-12-03，GM2 报）：decide bench `strict_uid` 不再传给 run.py：v0.10.29 实跑殿本／脉经 6 项 bench 因 run.py 一见账缺口就退出码 2 整跑崩、出不了 `uid_gap_pages`。现 run.py 缺口只提醒＋写 `uid_gaps-*.json`，bench 照常评分并记 `metrics.uid_gap_pages`，`strict_uid` 只让可信门判 failed；独立跑 run.py 带 `--strict-uid` 改为评完分才退出码 2。
 
@@ -41,6 +45,7 @@
 
 - PATCH（纯评测，不碰 Step，指纹不变；CV2 2026-12-03，CV0 定）：`cut-gate` 真值改按最终产物算（`score_rev` 2，不可与旧值直比）：`row_segment` 的格里 `cell_shrink` 判成空格的不算字，剩下的格再对金标；金标是字而产物清空记丢字坏列、留在分母（`dropped`）。旧口径留副指标 `*_rs`。起因：脉经逐格核对，6 列只因列尾框线／污点被 row_segment 记成字而算坏，最终产物其实对。框级错（字框长进邻字、被切）仍归 `cut-gate-cell`：cut-bench 紧框没跟线位订正，直线格线表达不了字间交错，试算史記坏列 9→103，不能用。配 dataset cut-bench 1.7.2（#348）一起重标。
 - PATCH（纯评测，不碰 Step，指纹不变；CV2 2026-12-03）：`cut-gate` 多报一档 `suspect`（`suspect_recall`／`suspect_false_alarm`／`suspect_precision`，逐列 `suspect`）：拦，或带说明性旗 `cut_touching`、`cut_improvable` 以外的任一旗。起因：脉经 695 列、史記 275 列上九成好列带这两条旗，带旗列的坏列率与全体持平（脉经粘连 ≥1 条 5.8% 对全体 5.6%），条数门槛 `touching_min`／`improvable_min` 怎么取都分不开好坏列，「拦或旗」一档因此没有分辨力（好列被旗 0.88／0.90）；不计它们后脉经检出 20/38、好列被旗 0.20，史記 7/9、0.37。主指标 `any_recall` 与护栏不动，基线不用重标。
+- 【PATCH，row_segment 指纹（只开了开关的书）】`row_segment.roster_frag_fix`（缺省开，12-03 总管定；只对配了 `roster_pages` 且给了整理本的写本组书起作用）：题署列块数碰巧等于整理本字数、实则碎块并字（『二』『三』被劈、并『十』）时按块高下限并碎块再补块数；没写键的书指纹不变；汉书 01 册 24 页 A/B 19 列变、变坏 0。
 
 ## [0.10.29] - 2026-12-03
 

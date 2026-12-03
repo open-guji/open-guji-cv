@@ -1978,6 +1978,15 @@ def _roster_crops(book: str, page: int, cc: ColumnCells, img: np.ndarray,
     out: list[tuple[object, np.ndarray | None]] = []
     for c in sorted(cc.cells, key=lambda c: (c.pos, c.sub or "")):
         bw, bh = c.x1 - c.x0, c.y1 - c.y0
+        if c.kind == "blank":
+            # Step3 判（或人钉）成空位的格：不裁图块、记 empty——和正文链一致（`type` 默认 empty）。以前一律记 char 并裁图，
+            # 版框／印迹被下游认成字（全唐文 040:86:9:1 钉 blank 的首格出「卜」，054:84:9、057:90:9、060:195:9 同；GM2 12-03）
+            out.append((CharInstance(
+                id=f"{book}:{page}:{cc.col}:{c.slot}{c.sub or ''}", book=book, page=str(page),
+                col=cc.col, idx=c.pos - 1, bbox=(float(c.x0), float(c.y0), float(c.x1), float(c.y1)),
+                cell_type="empty", ocr_text=None, ocr_confidence=0.0, patch_path="",
+                ink_ratio=0.0, height=float(bh), width=float(bw), flags=[], sub=c.sub), None))
+            continue
         if ink_fit:
             (x0, y0, x1, y1), patch, bw, bh = _manual_fit_crop(img, (c.x0, c.y0, c.x1, c.y1), padding_ratio,
                                                                drop_foreign=drop_foreign)
