@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（指纹变更：cut_gate 起过期，只多旗、不动拦；CV2，QTW 12-02 报的四类漏检里的两类）：出口闸加两条缺省开的旗。①格级 `cell_nonchar_ink`（`nonchar_thick_max` 0.005、`nonchar_stroke_pct` 0.12，随 `foreign_ink`）：字框里的墨经页宽 0.12% 的方核腐蚀后剩不到 0.5%——印章残墨、折痕、污点被当成字，或格里没墨；`cells_foreign[].thick` 记比值。全唐文 031–060 钉子证实不是字的 27 格报 25（留出册 9/9，原规则 0、cellq_v2 2），好格 0/1223；脉经 2、汉书、史記 3 万格只报 3 格折痕。②列级 `cell_overlap`（`overlap_ratio` 0.1）：同道相邻两格上下重叠超过 0.1×格距（人定切分两格的框叠了）；7.8 万列只报 2 列。两条写 0 关，缺省值不进参数 dump。`cut-gate-cell` 的 `by_signal` 加 `cell_nonchar_ink`；全唐文评测份检出 12/30→21/30、误报 13 不变。
+
 - PATCH（改 `steps/seed_admit.py`，**char_decide 起判过期**；与 CV4 #2528 同一个 PATCH 发）：没有候选备选列的页，步内读人裁绑定（`feedback.bindings.page_state`→`alt_cols_of`）改按 align_ref 已定的列算 `cells_sha`（`alt_override` 钉住），不再读磁盘上一轮 char_decide 留下的 `alt_cols`。起因：脉经 2:37:1:3「兩」等 13 格人裁在新包步内查不到字格身份账（`@alt` 后缀与账不一致）→ 退回按框绑 → review；同一事件步内步外绑定不同、还取决于上一轮磁盘状态。史記 20 八页（6,16,…,76）char_decide 与 origin/dev 逐字节相同（`scripts/code_equiv.py check --step char_decide --always`，只作证据、不登记）；测试 `tests/test_alt_cut.py::test_seed_admit_no_cand_pins_alt_cols_not_disk`。账侧（advance 登记 base／@alt 两三份）由 GM2 manager 做，两边都到位 13 格才全绑回。
 
 - PATCH（只读探针，缺省不改任何绑定；指纹变更：char_decide 起过期——bindings.py／rulings.py 在 char_decide 的 code_deps 里，绑定行多一个 why；建议与 CV3 的 D 同一个 PATCH 一起过期；CV4 2026-12-03，总管定）：`by_u` 开着、页上有带 `anchor.u` 的事件却查不到字格身份账，且账里有这页「只差 `@alt` 后缀」的另一份状态（`UidLedger.alt_sibling`）时，绑定行记 `why=ledger_sha_mismatch`＋`ledger_sha_sibling`，别静默退回按框绑（脉经 2 的 37:1:3 等 13 格：步内 cells_sha 无后缀、账是定字后 `@alt10` 入的）。只报不改，status／bound 不变，已有 why 的行不动。

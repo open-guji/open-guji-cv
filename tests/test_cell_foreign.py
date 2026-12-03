@@ -202,3 +202,66 @@ def test_foreign_flags_seam_mask_switch():
     assert "seam_mask" not in cut_gate.CutGateParams().model_dump()
     assert cut_gate.CutGateParams(seam_mask=True).model_dump()["seam_mask"] is True
     assert "seam_mask" not in cut_gate.CutGateParams(seam_mask=True, foreign_ink=False).model_dump()
+
+
+def _speckle(h, w, seed=0):
+    """印章残墨的样子：二值后的碎点，每块 1–2px，没有一处够 3×3。"""
+    rng = np.random.default_rng(seed)
+    a = np.full((h, w), 255, np.uint8)
+    a[rng.random((h, w)) < 0.08] = 0
+    a[1:, :][(a[1:, :] == 0) & (a[:-1, :] == 0)] = 255        # 拆掉竖向相连的，留横向最多两连
+    return a
+
+
+def test_thick_ratio_strokes_vs_speckle():
+    """粗笔占比：有宽度的笔画腐蚀后留得下，碎点、细线一点不剩，没墨记 0；核边长按页宽比例取奇数、至少 3。"""
+    from open_guji_cv.gates.cell_foreign import stroke_kernel, thick_ratio
+    assert [stroke_kernel(w, 0.12) for w in (1774, 2608, 4296, 8000)] == [3, 3, 5, 11]
+    g = np.full((200, 300), 255, np.uint8)
+    g[20:80, 20:80] = np.where(np.arange(60)[:, None] % 12 < 5, 0, 255)       # 字：几道 5px 粗的横
+    g[100:160, 20:80] = _speckle(60, 60)                                      # 印章残墨
+    g[130, 120:180] = 0                                                       # 一条 1px 的折痕
+    assert thick_ratio(g, (20, 20, 80, 80), 3) > 0.3
+    assert thick_ratio(g, (20, 100, 80, 160), 3) == 0.0
+    assert thick_ratio(g, (120, 100, 180, 160), 3) == 0.0
+    assert thick_ratio(g, (200, 20, 260, 80), 3) == 0.0                       # 没墨
+    part = np.zeros((60, 60), bool)
+    part[:30] = True
+    assert thick_ratio(g, (20, 20, 80, 80), 3, erase=part) > 0.3              # 抹掉上半格，剩下的笔画照量
+    assert thick_ratio(g, (20, 20, 80, 80), 3, erase=np.ones((60, 60), bool)) == 0.0
+
+
+def test_foreign_flags_nonchar_ink():
+    """出口闸 cell_nonchar_ink：格里只有碎点的字格报旗、记 thick；真字不报；阈值写 0 关；缺省值不进参数 dump。"""
+    from types import SimpleNamespace
+
+    from open_guji_cv.gates import cut_gate
+    from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
+    g = np.full((400, 200), 255, np.uint8)
+    g[50:100, 80:120] = np.where(np.arange(50)[:, None] % 12 < 5, 0, 255)     # 字 1
+    g[150:210, 70:130] = _speckle(60, 60)                                     # 「字」2：印章残墨
+    W = g.shape[1]
+    chars = [SimpleNamespace(slot=i + 1, sub=None, cell_type="char", id=f"v:1:1:{i + 1}", patch_key=None,
+                             bbox_page=[W - 1 - (b[2] - 1), b[1], W - 1 - b[0], b[3] - 1], bbox_col=None)
+             for i, b in enumerate(BOXES)]
+    ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=[SimpleNamespace(col=1, chars=chars)]),
+                          raw_page=lambda page: g)
+
+    def run(**kw):
+        man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
+        cut_gate.foreign_flags(ctx, 1, man, None, cut_gate.CutGateParams(**kw))
+        return man.columns[0]
+    on = run()
+    assert [f.split("：")[0] for f in on.flags] == ["cell_nonchar_ink"] and "slot 2（0.000）" in on.flags[0]
+    rec = on.cells_foreign[0]
+    assert rec.slot == 2 and rec.hits == ["cell_nonchar_ink"] and rec.thick == 0.0 and not rec.hold
+    assert rec.model_dump(mode="json")["thick"] == 0.0
+    off = run(nonchar_thick_max=0)
+    assert not off.flags and not off.cells_foreign
+    from open_guji_cv.products.kinds.row_segment_gate import CellForeign
+    assert "thick" not in CellForeign(slot=1, nb=0.2, out=0.0, hl_rows=0).model_dump(mode="json")
+    d = cut_gate.CutGateParams().model_dump()
+    assert not {"nonchar_thick_max", "nonchar_stroke_pct", "overlap_ratio"} & set(d)
+    d = cut_gate.CutGateParams(nonchar_thick_max=0.01, nonchar_stroke_pct=0.2, overlap_ratio=0.2).model_dump()
+    assert (d["nonchar_thick_max"], d["nonchar_stroke_pct"], d["overlap_ratio"]) == (0.01, 0.2, 0.2)
+    assert not {"nonchar_thick_max", "nonchar_stroke_pct"} & set(cut_gate.CutGateParams(nonchar_thick_max=0.01, foreign_ink=False).model_dump())
