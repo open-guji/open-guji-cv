@@ -6,6 +6,9 @@
 ## [未发版]
 
 - PATCH（纯评测，不碰 Step，指纹不变；GM2 2026-12-03，CV0 定方案 A）：decide-bench `run.py` 取回冻结快照后，环境变量 `GUJI_BENCH_UID_ADVANCE=1` 时先 `guji uid advance <册> --products <快照>` 把快照切分补进副本身份账（manager 只在 bench 一次性副本上设，不 db sync、不进中心账），再跑 exp；之后身份账覆盖检查仍报的页才是真缺口。没设变量行为不变。
+
+- PATCH（修错，纯评测，不碰 Step，指纹不变；CV4 2026-12-03，GM2 报）：decide bench `strict_uid` 不再传给 run.py：v0.10.29 实跑殿本／脉经 6 项 bench 因 run.py 一见账缺口就退出码 2 整跑崩、出不了 `uid_gap_pages`。现 run.py 缺口只提醒＋写 `uid_gaps-*.json`，bench 照常评分并记 `metrics.uid_gap_pages`，`strict_uid` 只让可信门判 failed；独立跑 run.py 带 `--strict-uid` 改为评完分才退出码 2。
+
 - PATCH（修错，不碰 Step，指纹不变；CV4 2026-12-03，SJ 报）：`cell_image.cell_boxes`／`char_boxes` 的同列上下文框只留与本格纵向间距≤ctx 个本格高的（列尾格后追加了别处的框时，「下邻」曾串到列顶，ctx 条图被拉成整列）。
 - PATCH（不碰 Step，指纹不变；CV4 2026-12-03，协调者／CV2 提）：`feedback/cell_image.crop_cell_by_key` 加 `box='cell'|'char'`：缺省 `cell`（cells 产物 `quad_page`，旧行为）；`char`＝`char_index` 的字框 `bbox_page`（新增 `char_boxes`，同样 W−1−x 镜像），出标注页画框一律传 `box='char'`（Book 12-03 定）。
 - PATCH（纯工具，不碰 Step，指纹不变；CV2 2026-12-03，总协调定规矩、CV0 批）：新脚本 `scripts/cut_recheck.py`——出标注页／试读页之前的切分复核清单与 1 倍格图（带上下邻格）。进清单：点名要出页的格（`--ids`）、`char_decide` 没放行的格、自动格字框质量模型分 ≥0.9、**人钉格按钉的框（收到框内墨迹）过同一个模型** ≥0.95（出口闸对人钉格不打分，这里补上；不能用最终 `bbox_page`，人定框的裁图框外扩、相邻相叠）。起因：脉经第 2 册试读页 Sheldon 点的 6 格全真错，4 格在 3 个人钉列、1 格界线落在字内空档（线上无墨，只有读字报得出）。脉经第 2 册 pins5 包 15,550 格：不点名时进清单 411 格（没放行 337、人钉格 60、自动格 43，有重叠；A 档 63），6 格中 5 格在内（余下 18:10:1a 邻格 0.88，差一点到 0.9）；人钉 60 格人看真错 15 格 10 列、15 格是列端钉框带版框线。用法见 Wiki「2-切字·出标注页之前」。
