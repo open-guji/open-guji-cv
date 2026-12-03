@@ -270,6 +270,8 @@ def apply_guards(spec: BenchSpec, r: BenchResult) -> BenchResult:
     ov = spec.guard_overrides.get(r.book) or {}
     vov = ov.get("by_vol") or {}                 # 按册的门：{"册": {指标: 上限}}，只管 by_vol 里有这个指标的 max 护栏
     byv = r.metrics.get("by_vol") or {}
+    for d in byv.values():
+        d.pop("guards", None)                    # 重判不叠加
     for g in spec.guards:
         dflt = g.limit
         if g.metric in ov:
@@ -284,11 +286,10 @@ def apply_guards(spec: BenchSpec, r: BenchResult) -> BenchResult:
         r.guards.append({"metric": g.metric, "dir": g.dir, "limit": g.limit, "value": v, "status": st})
         if st == "regressed" and r.status == "ok":
             r.status = "regressed"
-        for vol, lim in per.items():                                 # 每册一行，越线同样 regressed
-            pv = (byv.get(vol) or {}).get(g.metric)
-            pg = Guard(g.metric, g.dir, lim)
-            ps = pg.check(pv)
-            r.guards.append({"metric": f"{g.metric}@{vol}", "dir": g.dir, "limit": lim, "value": pv, "status": ps})
+        for vol, lim in per.items():                                 # 每册的门写进 by_vol[册].guards（GM2 约定），越线同样 regressed
+            pv = byv[vol].get(g.metric)
+            ps = Guard(g.metric, g.dir, lim).check(pv)
+            byv[vol].setdefault("guards", []).append({"metric": g.metric, "dir": g.dir, "limit": lim, "value": pv, "status": ps})
             if ps == "regressed" and r.status == "ok":
                 r.status = "regressed"
     return r

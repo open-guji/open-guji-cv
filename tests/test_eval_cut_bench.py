@@ -531,21 +531,22 @@ def _res(by_vol):
 
 
 def test_guard_overrides_by_vol():
-    """按册门：总门＝各册门之和，每册另有一行 `lost_cols@册`；没写的册用护栏缺省 0；册越线整体 regressed。"""
+    """按册门：总门＝各册门之和，各册的门写进 by_vol[册].guards；没写的册用护栏缺省 0；册越线整体 regressed。"""
     from open_guji_cv.eval import bench as B
     bv = {"1": {"n": 10, "col_exact": 0.9, "lost_cols": 4, "lost_list": []}, "2": {"n": 10, "col_exact": 0.9, "lost_cols": 0, "lost_list": []}}
     r = B.apply_guards(_lost_spec({"by_vol": {"1": {"lost_cols": 4}}}), _res(bv))
     g = {x["metric"]: x for x in r.guards}
-    assert r.status == "ok" and g["lost_cols"]["limit"] == 4 and g["lost_cols@1"]["limit"] == 4 and g["lost_cols@2"]["limit"] == 0
+    pv = {v: r.metrics["by_vol"][v]["guards"][0] for v in ("1", "2")}
+    assert r.status == "ok" and g["lost_cols"]["limit"] == 4 and pv["1"]["limit"] == 4 and pv["2"]["limit"] == 0 and pv["2"]["status"] == "ok"
     bv["2"]["lost_cols"] = 1                      # 册 2 本来 0，出了一列：总数 5>4 与册 2 一行都红
     r = B.apply_guards(_lost_spec({"by_vol": {"1": {"lost_cols": 4}}}), _res(bv))
-    assert r.status == "regressed" and {x["metric"]: x["status"] for x in r.guards}["lost_cols@2"] == "regressed"
+    assert r.status == "regressed" and r.metrics["by_vol"]["2"]["guards"][0]["status"] == "regressed"
     bv["1"]["lost_cols"], bv["2"]["lost_cols"] = 3, 1        # 总数 4 没超总门 5、册 2 超了：不能被册 1 的余量盖住
     r = B.apply_guards(_lost_spec({"by_vol": {"1": {"lost_cols": 4}}}), _res(bv))
     assert r.status == "regressed"
     # 没写 by_vol 的旧写法不变：书级 {"lost_cols": 4} 只管总数，不出分册行
     r = B.apply_guards(_lost_spec({"lost_cols": 4}), _res({"1": dict(bv["1"], lost_cols=4), "2": dict(bv["2"], lost_cols=0)}))
-    assert r.status == "ok" and [x["metric"] for x in r.guards] == ["lost_cols"]
+    assert r.status == "ok" and [x["metric"] for x in r.guards] == ["lost_cols"] and "guards" not in r.metrics["by_vol"]["1"]
 
 
 def test_two_volumes_use_their_own_book_config(tmp_path):

@@ -210,6 +210,6 @@ register(BenchSpec(
     #   1:18:6 双行小注当大字（回收：Q3 小注双行识别）；1:37:2 密列漏 6 格（回收：Q2 col_slots）；
     #   1:52:10 「合三焦」处线下偏、并格后错位，1:56:3 「苦」被劈后错位（回收：扁字／粘字的字间切分另一路改法）。
     #   史記、殿本、汉书、朱楓林集同次为 0（#21851／#21852／#21854／#21855），用缺省 0。
-    # 按册写：`{"by_vol": {"册": {"lost_cols": N}}}`（`bench.apply_guards`）：总门＝各册门之和，另给每册一行 `lost_cols@册`；没写的册用缺省 0
-    guard_overrides={"995ejelvk0": {"lost_cols": 4}, "99k3i35yww": {"lost_cols": 4}},
+    # 按册写：`{"by_vol": {"册": {"lost_cols": N}}}`（`bench.apply_guards`）：总门＝各册门之和，各册的门写进 `metrics.by_vol[册].guards`；没写的册用缺省 0
+    guard_overrides={"995ejelvk0": {"lost_cols": 4}, "99k3i35yww": {"by_vol": {"1": {"lost_cols": 4}}}},
     args={"pipeline": "管线（缺省 guji_default）"}, plan=plan))
