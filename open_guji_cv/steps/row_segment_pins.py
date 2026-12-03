@@ -18,6 +18,16 @@ from ..core.spec import page_key
 PIN_BOX_TOL = 3.0
 
 
+def pin_sha(pin: list[dict]) -> str:
+    """钉子内容指纹（换算前；格号、种类、框逐项参与，按格号排序）。产物列的 `pin_sha` 记的是套用时这份钉子的指纹，
+    钉子改了（哪怕只差 1px、哪怕列被换算过）就对不上。"""
+    import hashlib
+    import json
+    rows = sorted(([int(c.get("slot", 0)), str(c.get("sub") or ""), str(c.get("kind") or "char"),
+                    *[round(float(c.get(a, 0.0)), 3) for a in ("y0", "y1", "x0", "x1")]] for c in pin))
+    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()[:12]
+
+
 def pin_same(pin: list[dict], col_raw: dict) -> bool:
     """产物这一列的格与钉子是否对得上：格号（slot＋sub）必须相同；列没打 `manual_cells_remapped` 旗时框也要对上
     （打了旗＝钉子被换算过，框本来就不逐位相同，只比格号）。"""
@@ -64,7 +74,12 @@ def unapplied_pins(engine, step, page: int) -> list[int]:
         if col not in in_gate:
             continue
         c = by_col.get(col)
-        if c is None or "manual_cells" not in (c.get("flags") or []) or not pin_same(cells, c):
+        if c is None or "manual_cells" not in (c.get("flags") or []):
+            bad.add(col)
+        elif c.get("pin_sha"):                            # 新产物：按钉子内容指纹比（不受换算位移影响，改 1px 也认得出）
+            if c["pin_sha"] != pin_sha(cells):
+                bad.add(col)
+        elif not pin_same(cells, c):                      # 旧产物没有指纹：退回格号＋框（≤3px 容差、换算过的列只比格号）
             bad.add(col)                                  # 没用上／钉子改过（格号或框与产物不同）
     for col, c in by_col.items():
         if "manual_cells" in (c.get("flags") or []) and col not in want:

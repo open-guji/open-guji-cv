@@ -174,3 +174,13 @@ def test_manual_cells_recompute_ink_ratio():
     assert [c.ink_ratio for c in out.columns[1].cells] == [0.5, 0.0]
     base = _apply_manual_cells(pc, {2: spec}, gate, wins)      # 不给图＝旧行为
     assert [c.ink_ratio for c in base.columns[1].cells] == [0.0, 0.0]
+
+
+def test_manual_cells_record_pin_sha():
+    from open_guji_cv.steps.row_segment_pins import pin_sha
+    gate, wins = _env()
+    pc = PageCells(page=5, period=100.0, ref_w=200.0, columns=[_col(1), _col(2)])
+    spec = [{"slot": 1, "kind": "char", "y0": 0, "y1": 100, "x0": 0, "x1": 100}]
+    out = _apply_manual_cells(pc, {2: spec}, gate, wins)
+    assert out.columns[1].pin_sha == pin_sha(spec) and out.columns[0].pin_sha is None
+    assert "pin_sha" not in out.columns[0].model_dump(mode="json")                    # None 不落盘
