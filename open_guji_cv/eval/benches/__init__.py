@@ -4,4 +4,4 @@
 `cut_gate_cell`（cut-gate-cell 出口闸格级检测，CV2）、`cut_lr`（cut-lr-frame 字框左右边带框，CV2）、`cut_vol`（cut-vol 整册体检，CV2）、`cut_perturb`（cut-2a-perturb 线位扰动体检，CV2）、`cut_legacy`（切字旧集里 deprecated 的，CV2）、`decide`、`decide-gate`、`decide-groups`（CV4 decide-bench）、`near_form_admit`、
 `cands`（read-3c-cands、decide-4b-ctx，CV3）、`read`（第三步 read-3a-*、read-3b-near、read-rare*，CV3）、`read_vol`（read-3a-vol、read-3d-vol 整册体检，CV3）、`read_page`（read-3a-page 实页端到端识字，CV3）。各线接入见 ai-team `domain/CV/规范/bench统一接口-2026-11-28.md`。
 """
-from . import cands, cut, cut_denoise, cut_gate_cell, cut_legacy, cut_parts, cut_perturb, cut_vol, decide, decide_context, decide_gate, decide_rank, decide_groups, layout, layout_legacy, lib_selfcheck, near_form_admit, read, read_page, read_vol  # noqa: F401
+from . import cands, cut, cut_denoise, cut_gate_cell, cut_legacy, cut_lr, cut_parts, cut_perturb, cut_vol, decide, decide_context, decide_gate, decide_rank, decide_groups, layout, layout_legacy, lib_selfcheck, near_form_admit, read, read_page, read_vol  # noqa: F401
