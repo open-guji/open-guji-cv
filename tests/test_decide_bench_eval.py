@@ -385,6 +385,24 @@ def test_require_deps_refuses_without_torch(monkeypatch):
     E.require_deps()
 
 
+def test_missing_deps_ignores_rare_bench_index(monkeypatch):
+    """3c 用按书字表的索引，不是 read-rare 的 unicode-cjk-ab 那份：后者缺了不拦（CV0 12-03，v0.10.27 重标误拦）；只拦 CNN 权重缺。"""
+    from open_guji_cv.eval.decide_bench import env_check as E
+    from open_guji_cv.clustering import cnn_candidates as C
+    from open_guji_cv.eval.benches import read as R
+    monkeypatch.setattr(E, "_have", lambda m: True)
+    monkeypatch.setattr(R, "_rare_index_missing", lambda: "缺向量模板索引 emb_x.npz")
+    monkeypatch.setattr(R, "rare_index_missing", lambda: "缺向量模板索引 emb_x.npz")
+
+    class _Cnn:
+        available = True
+        def __init__(self, *_a, **_k): pass
+    monkeypatch.setattr(C, "CnnCandidates", _Cnn)
+    assert E.missing_deps() == []
+    _Cnn.available = False
+    assert any("CNN 权重" in m for m in E.missing_deps())
+
+
 def test_run_py_refuses_when_deps_missing(tmp_path):
     """run.py 起跑即查依赖：缺件退出码 2，不降级跑（用 GUJI 缺件环境变量无法造缺 torch，这里把 find_spec 打成没有）。"""
     code = ("import importlib.util as u, sys; _f = u.find_spec; u.find_spec = lambda n, *a, **k: None if n in ('torch', 'joblib') else _f(n, *a, **k); "
@@ -409,3 +427,23 @@ def test_scorers_bump_score_rev():
     from open_guji_cv.eval import bench as B
     from open_guji_cv.eval.benches import decide as D, decide_gate as DG, decide_groups as DR  # noqa: F401
     assert B.get("decide").score_rev >= 5 and B.get("decide-groups").score_rev >= 5 and B.get("decide-gate").score_rev >= 6
+
+
+def test_uid_gaps_reports_uncovered_pages(monkeypatch, tmp_path):
+    """身份账没覆盖现行切分的页要列出来；册没有账不算缺口；只差 @alt 给提示（CV0 2026-12-03）。"""
+    import json
+    from open_guji_cv.eval.decide_bench import uid_cover as U
+    from open_guji_cv.feedback import bindings as B
+    from open_guji_cv.feedback.rulings import UidLedger
+    (tmp_path / "uid").mkdir()
+    (tmp_path / "uid" / "B1.jsonl").write_text(
+        json.dumps({"book": "B1", "page": 1, "cells_sha": "S1+P1", "map": {"1:1:1": 5}}) + "\n"
+        + json.dumps({"book": "B1", "page": 2, "cells_sha": "S2@alt3+P2", "map": {"1:1:1": 6}}) + "\n", encoding="utf-8")
+    shas = {1: ("S1", "P1"), 2: ("S2", "P2"), 3: ("S3", "P3")}
+    monkeypatch.setattr(B, "page_state", lambda book, page, store, cells_from=None: shas[page])
+    led = UidLedger(tmp_path)
+    gaps = U.uid_gaps("B1", [1, 2, 3], None, ledger=led)
+    assert [g["page"] for g in gaps] == [2, 3]
+    assert gaps[0]["alt_sibling"] == "S2@alt3+P2" and gaps[1]["alt_sibling"] is None
+    assert "2 页" in U.format_gaps("B1", gaps)
+    assert U.uid_gaps("无账册", [1], None, ledger=led) == []

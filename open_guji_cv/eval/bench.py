@@ -268,15 +268,30 @@ def skipped(spec: BenchSpec, ctx: BenchCtx, reason: str, status: str = "skipped"
 def apply_guards(spec: BenchSpec, r: BenchResult) -> BenchResult:
     """按登记的护栏逐条判；任一条越线 → regressed。护栏阈值以 dataset `guards/` 为准时由调用方传进 extra。"""
     ov = spec.guard_overrides.get(r.book) or {}
+    vov = ov.get("by_vol") or {}                 # 按册的门：{"册": {指标: 上限}}，只管 by_vol 里有这个指标的 max 护栏
+    byv = r.metrics.get("by_vol") or {}
+    for d in byv.values():
+        d.pop("guards", None)                    # 重判不叠加
     for g in spec.guards:
+        dflt = g.limit
         if g.metric in ov:
             g = Guard(g.metric, g.dir, ov[g.metric])
+        per = {}
+        if vov and g.dir == "max" and any(g.metric in d for d in byv.values()):
+            per = {vol: (vov.get(vol) or {}).get(g.metric, dflt) for vol in byv}
+            g = Guard(g.metric, g.dir, sum(per.values()))          # 总门＝各册门之和（没写的册用护栏缺省）
         v = r.metrics.get(g.metric)
         # 翻转类护栏只在带 --against 时有意义；不带就记 n/a（不是 ok，也不算没验到）
         st = "n/a" if (v is None and g.metric.startswith("flip_") and r.against is None) else g.check(v)
         r.guards.append({"metric": g.metric, "dir": g.dir, "limit": g.limit, "value": v, "status": st})
         if st == "regressed" and r.status == "ok":
             r.status = "regressed"
+        for vol, lim in per.items():                                 # 每册的门写进 by_vol[册].guards（GM2 约定），越线同样 regressed
+            pv = byv[vol].get(g.metric)
+            ps = Guard(g.metric, g.dir, lim).check(pv)
+            byv[vol].setdefault("guards", []).append({"metric": g.metric, "dir": g.dir, "limit": lim, "value": pv, "status": ps})
+            if ps == "regressed" and r.status == "ok":
+                r.status = "regressed"
     return r
 
 
@@ -357,7 +372,9 @@ def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
     4. 人裁泄漏 `metrics.human_leak` > 0（CV0 2026-12-01）：被评产物里有格走了人裁来源（admit:human、vis_ruling
        读到人判裁定等）又在金标里，拿人裁评人裁，精度虚高。报不报由各 bench 定，没报不拦。
     5. 回退旧产物 `metrics.fallback_cells` > 0（CV0 2026-12-02）：本步没出产物、读了快照里的旧产物顶替
-       （如 decide 读旧 seed_admit），分数不是被评版本的；12-02 human_leak 1474 虚惊即此。"""
+       （如 decide 读旧 seed_admit），分数不是被评版本的；12-02 human_leak 1474 虚惊即此。
+    6. 身份账覆盖 `metrics.uid_gap_pages` > 0 且 `uid_gap_strict`（CV4 2026-12-03）：现行切分的 cells_sha 不在字格身份账里，
+       带 u 的无框人裁悄悄丢、看着像「少放行」。只在本次带 strict_uid 时判。"""
     if r.status not in ("ok", "regressed"):
         return r
     bad = []
@@ -377,6 +394,9 @@ def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
     fb = r.metrics.get("fallback_cells")
     if isinstance(fb, (int, float)) and fb > 0:
         bad.append(f"回退旧产物 {fb} 格（本步没出产物，读了快照里的旧产物）")
+    ug = r.metrics.get("uid_gap_pages")
+    if r.metrics.get("uid_gap_strict") and isinstance(ug, (int, float)) and ug > 0:
+        bad.append(f"身份账没覆盖现行切分 {ug} 页（带 u 的无框人裁会悄悄丢，先 guji uid advance；CV0/GM2 2026-12-03）")
     r.trust = {"ok": not bad, "missing_rate": mr, "max_missing": spec.max_missing, "why": bad}
     if bad:
         was = f"（原 {r.status}{'：' + r.reason if r.reason else ''}）" if (r.status != "ok" or r.reason) else ""

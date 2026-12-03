@@ -118,3 +118,24 @@ def test_grid_end_regrow_param_and_ink_rows():
     img[300:390, 5:45] = 0
     assert _end_ink_rows(img, (0.0, 50.0), 290, 475, 128) == 90
     assert _end_ink_rows(img, (0.0, 50.0), 400, 475, 128) == 0
+
+
+def test_cell_overlap_flag():
+    """cell_overlap：同道相邻两格上下重叠超过 0.1×格距报列旗（人定切分逐格给框才会出）；共用切线、夹注左右半格并排都不报；写 0 关。"""
+    from open_guji_cv.gates.cut_gate import overlap_slots
+
+    def rec(slot, y0, y1, kind="char", sub=None):
+        return CellRec(slot=slot, pos=slot, y0=y0, y1=y1, x0=0, x1=50, kind=kind, sub=sub, order=slot)
+    ok = [rec(1, 0, 100), rec(2, 100, 200), rec(3, 200, 300, "jiazhu_a", "a"), rec(3, 200, 300, "jiazhu_b", "b"),
+          rec(4, 300, 400, "jiazhu_a", "a"), rec(4, 303, 400, "jiazhu_b", "b"), rec(5, 400, 500)]
+    assert overlap_slots(ok, 100.0, 0.1) == []
+    bad = [rec(1, 0, 123), rec(2, 100, 200), rec(3, 200, 300, "jiazhu_a", "a"), rec(3, 200, 330, "jiazhu_b", "b"),
+           rec(4, 300, 400, "jiazhu_a", "a"), rec(4, 300, 400, "jiazhu_b", "b"), rec(5, 396, 500)]
+    assert [(t, round(r, 2)) for t, r in overlap_slots(bad, 100.0, 0.1)] == [("1", 0.23), ("3b", 0.3)]
+    col = ColumnCells(col=1, ok=True, n_body_slots=5, period=100.0, cells=bad)
+    man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True)])
+    book_flag_thresholds(man, PageCells(page=1, ref_w=50.0, period=100.0, columns=[col]), CutGateParams(end_ink_rows=0))
+    assert len(man.columns[0].flags) == 1 and man.columns[0].flags[0].startswith("cell_overlap：slot 1（0.23）、3b（0.30）")
+    man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True)])
+    book_flag_thresholds(man, PageCells(page=1, ref_w=50.0, period=100.0, columns=[col]), CutGateParams(end_ink_rows=0, overlap_ratio=0))
+    assert man.columns[0].flags == []
