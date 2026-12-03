@@ -6,6 +6,7 @@
 ## [未发版]
 
 - PATCH（修错；指纹变更：cell_shrink（2e）起过期，建议并进 v0.10.30 与 #2555 等改指纹的版本同批，不单发；CV4 2026-12-03，GM2 报）：职名列／人钉整列（`roster` 路径 `_roster_crops`）里 Step3 或人钉成 `kind=blank` 的格，不再裁图块、记 `cell_type=empty`（以前一律记 char 并裁图，版框／印迹被下游认成字：全唐文 040:86:9:1 出「卜」，054:84:9、057:90:9、060:195:9 同；030:92:2:1–3 疑同源）。已出 v0.1 的册不重跑，靠 manager 侧 swap 时 blank 位兜底。
+- 新功能（**缺省开**；PATCH；指纹变更：cell_shrink 起过期——各书列首／列尾带框线的格框变）：`cell_shrink.end_rule_trim`（新模块 `seg.end_rule`）列首格上沿、列尾格下沿剥掉框里的版框横线行（1px 也算，Sheldon 12-02 定），原紧框左右被线撑开的一并收回到字墨；穿线笔画护栏；印章、骑线格不动；长度阈值按半页宽比例。新 bench `cut-tb-frame`（`eval.cut_tb_frame`：列端格带框格数，按像素量）。书层写 `end_rule_trim: false` 关。A/B 见 PR（CV2）。
 - PATCH（指纹变更：row_segment 起过期；#2555，Sheldon 线）：row_segment 1.56，人钉整列格（manual_cells）与职名列的格按落定的格框补算 `ink_ratio`（原落默认 0.0，GM4 报全唐文 030 b9 第 92 页）。不在 v0.10.29，留到下一个改指纹的版本。
 
 ## [0.10.30] - 2026-12-03
