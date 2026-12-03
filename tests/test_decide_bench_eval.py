@@ -385,6 +385,24 @@ def test_require_deps_refuses_without_torch(monkeypatch):
     E.require_deps()
 
 
+def test_missing_deps_ignores_rare_bench_index(monkeypatch):
+    """3c 用按书字表的索引，不是 read-rare 的 unicode-cjk-ab 那份：后者缺了不拦（CV0 12-03，v0.10.27 重标误拦）；只拦 CNN 权重缺。"""
+    from open_guji_cv.eval.decide_bench import env_check as E
+    from open_guji_cv.clustering import cnn_candidates as C
+    from open_guji_cv.eval.benches import read as R
+    monkeypatch.setattr(E, "_have", lambda m: True)
+    monkeypatch.setattr(R, "_rare_index_missing", lambda: "缺向量模板索引 emb_x.npz")
+    monkeypatch.setattr(R, "rare_index_missing", lambda: "缺向量模板索引 emb_x.npz")
+
+    class _Cnn:
+        available = True
+        def __init__(self, *_a, **_k): pass
+    monkeypatch.setattr(C, "CnnCandidates", _Cnn)
+    assert E.missing_deps() == []
+    _Cnn.available = False
+    assert any("CNN 权重" in m for m in E.missing_deps())
+
+
 def test_run_py_refuses_when_deps_missing(tmp_path):
     """run.py 起跑即查依赖：缺件退出码 2，不降级跑（用 GUJI 缺件环境变量无法造缺 torch，这里把 find_spec 打成没有）。"""
     code = ("import importlib.util as u, sys; _f = u.find_spec; u.find_spec = lambda n, *a, **k: None if n in ('torch', 'joblib') else _f(n, *a, **k); "

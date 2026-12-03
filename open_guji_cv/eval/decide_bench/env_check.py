@@ -30,11 +30,14 @@ def missing_deps() -> list[str]:
     if gone:
         out.append(f"没装 {'、'.join(gone)}：shadow_veto 开着时 char_decide 会整页失败（装 `.[shadow]`）")
     if _have("torch"):
+        # 只查 CNN 权重，不查向量索引（CV0 12-03）：3c 用的是按书算的字表索引（`rare_panel.book_charsets`），
+        # 不是 read-rare bench 的 unicode-cjk-ab 那份；拿后者当前置条件会误拦（v0.10.27 decide 重标 12 单全被拒，
+        # 而同机 3c 照常全过）。索引真缺时 3c 整步失败，由下面 `variant_problems` 判变体失败，不会静默。
         try:
-            from ..benches.read import rare_index_missing
-            why = rare_index_missing()
+            from ...clustering.cnn_candidates import DEFAULT_CKPT, CnnCandidates
+            why = None if CnnCandidates(str(DEFAULT_CKPT)).available else f"缺 CNN 权重 {DEFAULT_CKPT}（guji model fetch）"
         except Exception as e:                                                       # noqa: BLE001
-            why = f"查 CNN 权重／向量索引时出错：{type(e).__name__}: {e}"
+            why = f"查 CNN 权重时出错：{type(e).__name__}: {e}"
         if why:
             out.append(why)
     return out
@@ -51,7 +54,7 @@ def require_deps(allow: bool = False, err=None) -> None:
     print(("⚠ 本机缺依赖（放行，照跑）：" if allow else "✗ 本机缺依赖，decide-bench 拒跑（退出码 2）："), file=err)
     for m in miss:
         print(f"  - {m}", file=err)
-    print("  装齐：uv pip install -e \".[torch,dev,shadow]\"，再 `guji cache pull-rare-index --charset unicode-cjk-ab`；"
+    print("  装齐：uv pip install -e \".[torch,dev,shadow]\"，`guji model fetch`；"
           f"确实要在缺东西的机器上跑设 {ALLOW_ENV}=1", file=err)
     if not allow:
         raise SystemExit(2)
