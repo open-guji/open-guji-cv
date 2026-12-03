@@ -1198,13 +1198,13 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (), "straight_seam_ink": (),
     "cut_glyph_line": (), "adopt_rel": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
-    "page_map_expect": (), "grid_end_regrow": ()
 }
 #: 缺省开的开关：开着不进 dump。
-_DROP_IF_ON = ("layout_raise_box", "layout_tail_empty")
+_DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {"row_pitch": "uniform", "frame_edge_near": 0.2, "cut_judge_scale": 1.0,
-                                       "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75, "body_slots_tol": 0.55}
+                                       "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75, "body_slots_tol": 0.55,
+                                       "grid_end_regrow": 60}
 
 
 class RowSegmentParams(BaseModel):
@@ -1557,12 +1557,12 @@ class RowSegmentParams(BaseModel):
     #: （卷末藏书印压着的空格不去配参照的字）；②几段连续格有墨格数打平时，先比「墨该少的字位（只有右半的小注、
     #: 一二三）落在墨少的格、其余字位落在有墨格」的个数，再比墨量和。作者名下的小字卷次（参照写「崔融<一>」）、
     #: 列首低一格的短列不再被挑到偏上一格或印章上。缺省关（不进参数 dump，指纹不变）。
-    page_map_expect: bool = False
+    page_map_expect: bool = True
     #: 等距格网列端漏字补一格（2026-12-01，CV2 Q9；缺省 0＝关，不进参数 dump，指纹不变）：版框高 21.0~21.45 个格距的列被
     #: `effective_body_slots` 判成少一格，真刻 22 字时等距格网只给 21 格，末（首）字落在格网外、整字没切、不报待审
     #: （全唐文 031–060 共 29 列，037 p166 c4）。选中的是等距格网、且最末格下沿以下（或最首格上沿以上，去掉离框线 25 行以内）
     #: 有墨行 ≥ 此值时，试按「同一格距多一格」重切；坏格／劈字不比原来多才换。取值 60（好列最多 30，漏字列 ≥ 120）。
-    grid_end_regrow: int = 0
+    grid_end_regrow: int = 60
     page_map_fingerprint: str = ""       # daizhige＋本册钉页、改格＋算法版本，`RowSegmentStep.book_params` 填
 
     @model_validator(mode="after")
