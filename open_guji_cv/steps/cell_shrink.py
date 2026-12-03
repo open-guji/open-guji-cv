@@ -545,12 +545,15 @@ _DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "j
                 "end_frame_refit")
 #: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
 _DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row", "manual_ink_fit",
-                        "frame_band_dense", "frame_line_tail_all")   # 12-03 改缺省开（朱楓林集列端粘框，cv2 脉经／史記／汉书 A/B 变坏 0）
+                        "frame_band_dense", "frame_line_tail_all", "own_ink_trim")   # 12-03 改缺省开（朱楓林集列端粘框，cv2 脉经／史記／汉书 A/B 变坏 0）
 
 
 class CellShrinkParams(BaseModel):
     strategy: str = "component_owner"     # | padding_box
     padding_ratio: float = 0.08          # 紧框收好后四周外扩 这个比例×格高（字块留边）
+    own_ink_trim: bool = True
+    """（2026-12-03，缺省开）框只留本格自己的墨：紧框里高≥0.12 格高、质心落在本格行区间之外的连通块算邻字拖进来的，抹白后框收到剩余墨上，只收不放；污点碎屑不动。
+    A/B（cut-2e-frame）：史記 42、汉书 02/26、朱楓林集 1、全唐文 053、脉经 1 变坏 0；汉书 02 难例页动 18 格，全是收掉拖进的邻字笔画。"""
     min_ink_ratio: float = 0.01          # 格内墨占比低于此当空格，不出紧框
     seal_flag: bool = True
     """印章／大片污损遮挡格打 `seal_region` 旗（2026-09-30 L2，overview#318）：判据就是
@@ -1650,6 +1653,8 @@ class CellShrinkStep(Step):
                 multi_below[pa] = cp    # pa 是切点的上格 → 切点在 pa 下方
             if pb is not None:
                 multi_above[pb] = cp    # pb 是切点的下格 → 切点在 pb 上方
+        own_trim = bool(ctx.params_for(self).own_ink_trim)  # type: ignore[attr-defined]
+        cell_by_pos = {c.pos: c for c in cc.cells if c.kind == "char"}
         recs: list[CharRec] = []
         for inst, patch in self._extract_column(ctx, page, cc, img, frame_lines):
             pos = int(inst.idx) + 1
@@ -1660,6 +1665,8 @@ class CellShrinkStep(Step):
             has_patch = patch is not None and getattr(patch, "size", 0) > 0
             if pos in seams and not inst.sub and has_patch:
                 patch, bbox = _apply_seam(img, patch, bbox, *seams[pos])
+            elif has_patch and not inst.sub and own_trim and pos in cell_by_pos:
+                patch, bbox = _own_ink_trim(img, patch, bbox, cell_by_pos[pos])
             if inner_edges:
                 if has_patch:
                     bbox, patch = clip_box_to_inner(bbox, patch, inner_edges)
@@ -1864,6 +1871,35 @@ def _apply_seam(img: np.ndarray, patch: np.ndarray, bbox: tuple, seam_top, seam_
     cols = np.nonzero(ink.any(axis=0))[0]
     if rows.size == 0 or cols.size == 0:
         return masked, bbox
+    r0, r1, c0, c1 = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
+    return masked[r0:r1, c0:c1], (float(x0 + c0), float(y0 + r0), float(x0 + c1), float(y0 + r1))
+
+
+_OWN_MIN_H = 0.12   # own_ink_trim：连通块高占格高这么多以上才可能被当邻字残笔抹掉
+
+
+def _own_ink_trim(img: np.ndarray, patch: np.ndarray, bbox: tuple, cell):
+    """框内连通块质心在本格 [y0,y1] 之外的抹白，框收到剩余墨（只收不放）。"""
+    import cv2
+    x0, y0, x1, y1 = (int(round(v)) for v in bbox)
+    if patch.shape[0] != y1 - y0 or patch.shape[1] != x1 - x0 or patch.ndim != 2:
+        return patch, bbox
+    ink = (patch < 128).astype(np.uint8)
+    n, lab, st, cen = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    if n <= 2:
+        return patch, bbox
+    keep = np.zeros(n, bool)
+    cell_h = float(cell.y1 - cell.y0)
+    for i in range(1, n):
+        cy = y0 + cen[i][1]
+        # 只抹成块的邻字笔画（高≥0.12 格高）；背景污点碎屑（金标口径算在框里）不动
+        small = st[i, cv2.CC_STAT_HEIGHT] < _OWN_MIN_H * cell_h
+        keep[i] = small or (cell.y0 <= cy <= cell.y1)
+    if keep[1:].all() or not keep[1:].any():
+        return patch, bbox
+    masked = np.where(keep[lab], patch, 255).astype(patch.dtype)
+    rows = np.nonzero((masked < 128).any(axis=1))[0]
+    cols = np.nonzero((masked < 128).any(axis=0))[0]
     r0, r1, c0, c1 = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
     return masked[r0:r1, c0:c1], (float(x0 + c0), float(y0 + r0), float(x0 + c1), float(y0 + r1))
 
