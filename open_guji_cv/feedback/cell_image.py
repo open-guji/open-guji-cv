@@ -107,6 +107,18 @@ def _qbox(quad):
     return [min(xs), min(ys), max(xs), max(ys)]
 
 
+def _near_in_column(own, cands, ctx: int):
+    """同列近邻框只留「与本格纵向间距不超过 ctx 个本格高」的（SJ 12-03：列尾格的「下邻」曾串到列顶，条图被拉成整列）。
+    产物里同列的格序不一定就是纵向相邻（夹注 a/b、备选、列尾追加项），按位置滤比按序号切稳。"""
+    h = max(1.0, float(own[3]) - float(own[1]))
+    out = []
+    for b in cands:
+        gap = max(0.0, float(b[1]) - float(own[3]), float(own[1]) - float(b[3]))
+        if gap <= ctx * h:
+            out.append(b)
+    return out
+
+
 def cell_boxes(cells, key_or_parts, ctx: int = 0):
     """`PageCells` 里一格的右上原点框，及同列上下各 `ctx` 格的框（读序近邻，不含本格）。
 
@@ -126,7 +138,8 @@ def cell_boxes(cells, key_or_parts, ctx: int = 0):
         for i, c in enumerate(seq):
             if c.slot == slot and (c.sub or "") == (sub or ""):
                 near = seq[max(0, i - ctx):i] + seq[i + 1:i + 1 + ctx]
-                return _qbox(c.quad_page), [_qbox(n.quad_page) for n in near]
+                own = _qbox(c.quad_page)
+                return own, _near_in_column(own, [_qbox(n.quad_page) for n in near], ctx)
     return None, []
 
 
@@ -149,7 +162,8 @@ def char_boxes(page_chars, key_or_parts, ctx: int = 0):
         for i, c in enumerate(seq):
             if c.slot == slot and (c.sub or "") == (sub or ""):
                 near = seq[max(0, i - ctx):i] + seq[i + 1:i + 1 + ctx]
-                return [float(v) for v in c.bbox_page], [[float(v) for v in n.bbox_page] for n in near]
+                own = [float(v) for v in c.bbox_page]
+                return own, _near_in_column(own, [[float(v) for v in n.bbox_page] for n in near], ctx)
     return None, []
 
 
