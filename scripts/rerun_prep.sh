@@ -232,15 +232,34 @@ if (root / b.id).is_dir():
             n += 1
 print(f"删掉产物目录里页表外的旧页产物 {n} 个")
 PY
-BK=$(basename "$WS"); BK=${BK%%-*}; VN=${VOL#vol}
+# 书 id 取 .central.json 的 ws（WSID）；没有才退回目录名首段（脉经书仓目录 mai-jing 首段是 mai，不是书 id，12-03 #21944）
+BK=${WSID:-$(basename "$WS")}; BK=${BK%%-*}; VN=${VOL#vol}
 t 合扫检查 $G source check "$BK" "$VN" -w "$WS" || echo "⚠️ source check 有报（题签页报疑似合扫属正常），请看上面"
 t 模板索引 $G cache pull-rare-index --book "$VOL" -w "$WS" --precision fp32
+corpus_verify_gate() {
+  local out rc
+  rc=0; out=$($G corpus verify --vol "$VOL" -w "$WS") || rc=$?
+  echo "$out"
+  [ $rc = 0 ] && return 0
+  printf '%s' "$out" | /opt/guji-venv/bin/python -c '
+import json, sys
+try:
+    r = json.loads(sys.stdin.read())
+except ValueError:
+    sys.exit(1)                                   # 不是 JSON（报错退出）：照旧算失败
+bad = (r.get("changed") or []) + (r.get("missing") or [])
+if bad:
+    sys.exit(1)
+print("⚠️ 语料清单外多出文件（只提醒，不挡；pipeline 起跑同此）：%s" % r.get("extra"))'
+}
 # 语料号和这版代码的字组文件对不上：设了 GUJI_CORPUS_DRIFT=warn（跑 pipeline 也照此放行）就只提醒不停
 if [ -n "$CORPUS" ]; then
   if [ "${GUJI_CORPUS_DRIFT:-}" = warn ]; then
     echo "== 语料校验"; $G corpus verify --vol "$VOL" -w "$WS" || echo "⚠️ 语料与代码有漂移，按 GUJI_CORPUS_DRIFT=warn 放行"
   else
-    t 语料校验 $G corpus verify --vol "$VOL" -w "$WS"
+    # 与 pipeline 起跑校验同口径（core/corpus_pin.check_pinned）：只有改了／缺了才拦；清单外多出的文件（extra）只提醒
+    # （12-03 脉经 1 副本钉 b37：工作区多 corpus/maijing_kanripo_sbck_2.txt，verify 报 clean=false 把准备拦死，pipeline 本身只警告）
+    t 语料校验 corpus_verify_gate
   fi
 fi
 [ $BASE = 1 ] && t 基线包 $G products pack fetch "$VOL" --to "$HOME/base/$VOL"
