@@ -40,6 +40,7 @@
 
 - PATCH（纯评测，不碰 Step，指纹不变；CV2 2026-12-03，CV0 定）：`cut-gate` 真值改按最终产物算（`score_rev` 2，不可与旧值直比）：`row_segment` 的格里 `cell_shrink` 判成空格的不算字，剩下的格再对金标；金标是字而产物清空记丢字坏列、留在分母（`dropped`）。旧口径留副指标 `*_rs`。起因：脉经逐格核对，6 列只因列尾框线／污点被 row_segment 记成字而算坏，最终产物其实对。框级错（字框长进邻字、被切）仍归 `cut-gate-cell`：cut-bench 紧框没跟线位订正，直线格线表达不了字间交错，试算史記坏列 9→103，不能用。配 dataset cut-bench 1.7.2（#348）一起重标。
 - PATCH（纯评测，不碰 Step，指纹不变；CV2 2026-12-03）：`cut-gate` 多报一档 `suspect`（`suspect_recall`／`suspect_false_alarm`／`suspect_precision`，逐列 `suspect`）：拦，或带说明性旗 `cut_touching`、`cut_improvable` 以外的任一旗。起因：脉经 695 列、史記 275 列上九成好列带这两条旗，带旗列的坏列率与全体持平（脉经粘连 ≥1 条 5.8% 对全体 5.6%），条数门槛 `touching_min`／`improvable_min` 怎么取都分不开好坏列，「拦或旗」一档因此没有分辨力（好列被旗 0.88／0.90）；不计它们后脉经检出 20/38、好列被旗 0.20，史記 7/9、0.37。主指标 `any_recall` 与护栏不动，基线不用重标。
+- 【PATCH，row_segment 指纹（只开了开关的书）】`row_segment.roster_frag_fix`（缺省开，12-03 总管定；只对配了 `roster_pages` 且给了整理本的写本组书起作用）：题署列块数碰巧等于整理本字数、实则碎块并字（『二』『三』被劈、并『十』）时按块高下限并碎块再补块数；没写键的书指纹不变；汉书 01 册 24 页 A/B 19 列变、变坏 0。
 
 ## [0.10.29] - 2026-12-03
 
