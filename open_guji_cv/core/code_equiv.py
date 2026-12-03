@@ -890,6 +890,11 @@ _UNKNOWN_RULING_1201 = ("评测口径跳过来源不明的老裁定（cv4，CV0 
                         "单测 tests/test_ruling_skip_human.py（unknown 评测被跳、生产不跳、指纹按开关口径）。本机缺 manager 备料跑不了 scripts/code_equiv.py check，"
                         "请 GM2 在 manager-suite／执行机核 char_decide、cell_state、group_decision 0 步变。")
 
+_DENSE_ROWS_1203 = ("row_segment.jiazhu_dense_rows（缺省关，不进参数 dump）：segment_column 加 dense_rows 参数缺省 None（雙行小注段那一支多一个恒假的或项），"
+                    "jiazhu_split 只加新函数 dense_rows（没人调）。脉经册 1 去人钉 18 页（--pages 5,6,7,11,12,13,15,18,20,22,31,32,38,41,45,52,54,63；"
+                    "书仓钩子 row_split 照常走，含钩子切过的 p12／p13／p18／p54）row_segment 与 origin/dev 78ce53d0 产物逐字节相同；"
+                    "别的书没有 row_split 钩子，那一支原本就不进。scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-12-03（CV2）")
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -4636,6 +4641,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new='cc381f95ad60e973147aa258066c865c880777a7a77562bf57675f383f8ccff8',
           old='79e78cffd0c1fc045aabd6565675a7827606029f93c49faa327fad99eff2d461',
           evidence='cut_gate 加列旗拦截 hold_col_flags（缺省空＝关，关时不进参数 dump、不调 col_flag_holds）：全唐文 001 第 35、130 页 cell_shrink→cut_gate 与 origin/dev 产物逐字节相同；scripts/code_equiv.py check（CV0 2026-12-03）'),
+    # 2026-12-03 CV2 雙行小注密排分行 jiazhu_dense_rows（关着产物逐字节同）
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='8b2bfcbddc4537af995ec85f6ba907c071e399c42aa04ed507ade665d3f2f19d',
+          old='679a8e7e14fef36f2b2522cf41574934f58338f1ef73b80eae938e21b8849405',
+          evidence=_DENSE_ROWS_1203),
+    Equiv(module='open_guji_cv.impl.keben.row_boundaries',
+          new='14037f54463abb26f7993c0bb71030b0ee89dc092f838c5dba7b6610d4e103d1',
+          old='61d4e4a60b1ff2f5367c7ac58e88be7de1256f95d30d8456b180a50f759e86a6',
+          evidence=_DENSE_ROWS_1203),
+    Equiv(module='open_guji_cv.impl.keben.jiazhu_split',
+          new='192f98593fcc37898e14a2b5f40047235dde55f88492dc298b48ecb58cb5aef4',
+          old='fe3d9465f14ded8062effe5cc54b89ce3f6548bf4678d02886f29396868d2a70',
+          evidence=_DENSE_ROWS_1203),
 )
 
 
