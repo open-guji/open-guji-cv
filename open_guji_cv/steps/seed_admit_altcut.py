@@ -268,16 +268,23 @@ def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT
 
 def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, chars_main, chars_alt,
                    require_matched: bool = False, backed_gain: int = 0, note_region: bool = False,
-                   same_ids=None) -> list[int]:
+                   same_ids=None, trace: "list | None" = None) -> list[int]:
     """逐列比两遍准入（错格闸已在 align_ref 剔过候选）：待审少 ≥ `ALT_ADMIT_MIN_GAIN`；与坐标字冲突的放行格不多；
     正文整字格墨高一致（够 `ALT_CV_MIN_CELLS` 格才比）；`ALT_REQUIRE_BACKED` 时有字形背书的放行格也不能少；
-    备选首格不能过高（`ALT_FIRST_CELL_MAX`）。"""
+    备选首格不能过高（`ALT_FIRST_CELL_MAX`）。
+    `trace`（只给日志用，不影响结果）：传一个 list 就逐列追加 (列, 结局, 主遍待审, 备选遍待审)，结局是 pick／哪一道门槛拦下。"""
     out = []
+
+    def _t(col, why):
+        if trace is not None:
+            trace.append((col, why, _col_stats(main, col, ref_main)[0], _col_stats(alt, col, ref_alt)[0]))
     for col in cand:
         if same_ids and _same_box_conflicts(main, alt, col, same_ids):
+            _t(col, "same_box")
             continue                      # alt_inherit_rare 开时：框重合的同号格放行字不一致，不换
         if note_region and (_note_region_ok(main, alt, col, ref_main, ref_alt, chars_main, chars_alt)
                             or _big_region_ok(main, alt, col, ref_main, ref_alt, chars_main, chars_alt)):
+            _t(col, "pick:region")
             out.append(col)
             continue
         rm, bm, km = _col_stats(main, col, ref_main)
@@ -290,6 +297,7 @@ def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, cha
             # 备选那份这一列与参照文字逐字相合（equal）的多出 ALT_TEXT_EQ_GAIN、待审不多，也换——大字被劈成小注时半字
             # 常常也是字、照样放行（「肺」→「月」「巿」），只比待审数挑不出来（脉经 02 31:3 待审 3→2）
             if _admit_rate(alt, col) < _admit_rate(main, col) - ALT_TEXT_RATE_SLACK:
+                _t(col, "rate")
                 continue
             em, ea = _eq_count(ref_main, col), _eq_count(ref_alt, col)
             by_text = ea >= em + ALT_TEXT_EQ_GAIN and ra <= rm and ka <= km
@@ -297,13 +305,18 @@ def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, cha
         by_backed = backed_gain > 0 and ra <= rm - 1 and ba >= bm + backed_gain and ka <= km
         if not by_text and not by_backed and not (
                 ra <= rm - ALT_ADMIT_MIN_GAIN and (ba >= bm or not ALT_REQUIRE_BACKED) and ka <= km):
+            _t(col, "gain")
             continue
         if cv_a is not None and cv_m is not None and (cv_a > cv_m * ALT_CV_RATIO or cv_a > ALT_CV_MAX):
+            _t(col, "ink_cv")
             continue
         if _first_cell_tall(chars_alt, col):
+            _t(col, "first_tall")
             continue
         if require_matched and _unmatched(alt, col, ref_alt) > _unmatched(main, col, ref_main):
+            _t(col, "unmatched")
             continue
+        _t(col, "pick")
         out.append(col)
     return out
 
