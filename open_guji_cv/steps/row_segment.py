@@ -3012,7 +3012,17 @@ def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, 
     return out, flagged
 
 
-from .row_segment_pins import pin_sha as _pin_sha  # noqa: E402
+def pin_sha(pin: list[dict]) -> str:
+    """钉子内容指纹（换算前；格号、种类、框逐项参与，按格号排序）。产物列的 `pin_sha` 记的是套用时这份钉子的指纹，
+    钉子改了（哪怕只差 1px、哪怕列被换算过）就对不上。"""
+    import hashlib
+    import json
+    rows = sorted(([int(c.get("slot", 0)), str(c.get("sub") or ""), str(c.get("kind") or "char"),
+                    *[round(float(c.get(a, 0.0)), 3) for a in ("y0", "y1", "x0", "x1")]] for c in pin))
+    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()[:12]
+
+
+_pin_sha = pin_sha
 
 
 def _box_ink_ratio(img, x0: float, y0: float, x1: float, y1: float, ink_threshold: int) -> float:

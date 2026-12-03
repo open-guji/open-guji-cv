@@ -14,18 +14,14 @@ from __future__ import annotations
 from ..core import stale_hooks
 from ..core.spec import page_key
 
+
+def pin_sha(pin):
+    """钉子内容指纹；实现在 row_segment（产物字段，算法要进 code_deps），这里转手。"""
+    from .row_segment import pin_sha as _f
+    return _f(pin)
+
 #: 钉子框与产物框逐格比对的容差（px）：同 `MANUAL_REMAP_FLAG_PX`——换算位移 ≤ 它的列 cv 不打 remapped 旗。
 PIN_BOX_TOL = 3.0
-
-
-def pin_sha(pin: list[dict]) -> str:
-    """钉子内容指纹（换算前；格号、种类、框逐项参与，按格号排序）。产物列的 `pin_sha` 记的是套用时这份钉子的指纹，
-    钉子改了（哪怕只差 1px、哪怕列被换算过）就对不上。"""
-    import hashlib
-    import json
-    rows = sorted(([int(c.get("slot", 0)), str(c.get("sub") or ""), str(c.get("kind") or "char"),
-                    *[round(float(c.get(a, 0.0)), 3) for a in ("y0", "y1", "x0", "x1")]] for c in pin))
-    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()[:12]
 
 
 def pin_same(pin: list[dict], col_raw: dict) -> bool:
