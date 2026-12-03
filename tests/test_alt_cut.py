@@ -609,3 +609,35 @@ def test_snap_big_bounds_moves_off_protruding_stroke_only():
     img[392:408, 40:45] = 0
     got = m.snap_big_bounds(cells, img)
     assert got[2]["y1"] == 400.0
+
+
+def test_seed_admit_no_cand_pins_alt_cols_not_disk(tmp_path, monkeypatch):
+    """CV3 12-02（脉经 2:37:1:3）：没有候选列的页，步内读人裁绑定（page_state→alt_cols_of）按 align_ref 定的列算，
+    不读磁盘上一轮 char_decide 留下的 alt_cols——否则同一事件步内步外绑定不同、结果取决于上一轮磁盘状态。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.alt_view import alt_cols_of
+    from open_guji_cv.products.kinds.recog import PageAdmit, PageAlignRef
+    from open_guji_cv.products.store import ProductStore
+    from open_guji_cv.steps import seed_admit as SA
+    st = ProductStore(tmp_path / "products")
+    st.write("b", "seed_admit", "p0003", {"seed_admit": PageAdmit(page=3, alt_cols=[2])})     # 上一轮磁盘上的陈旧备选列
+    assert alt_cols_of("b", 3, st) == frozenset({2})
+    seen = {}
+
+    class Ctx:
+        book = NS(id="b")
+
+        def product(self, kind, page):
+            return PageAlignRef(page=page)           # 本步上游：没有候选列、没挑列
+
+        def params_for(self, step):
+            return NS(alt_pick_k=0, alt_slot_guard=False)
+
+    def fake_run_page(self, ctx, page):
+        seen["cols"] = alt_cols_of("b", 3, st)
+        return {SA.ADMIT_STEP_ACTIVE: PageAdmit(page=page)}
+    monkeypatch.setattr(SA.SeedAdmitStep, "_run_page", fake_run_page)
+    SA.SeedAdmitStep()._run_page_alt(Ctx(), 3)
+    assert seen["cols"] == frozenset()               # 步内：钉住 align_ref 的列（空），不读磁盘上的 {2}
+    assert alt_cols_of("b", 3, st) == frozenset({2})  # 钉住只在这一页这一遍里

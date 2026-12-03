@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（改 `steps/seed_admit.py`，**char_decide 起判过期**；与 CV4 #2528 同一个 PATCH 发）：没有候选备选列的页，步内读人裁绑定（`feedback.bindings.page_state`→`alt_cols_of`）改按 align_ref 已定的列算 `cells_sha`（`alt_override` 钉住），不再读磁盘上一轮 char_decide 留下的 `alt_cols`。起因：脉经 2:37:1:3「兩」等 13 格人裁在新包步内查不到字格身份账（`@alt` 后缀与账不一致）→ 退回按框绑 → review；同一事件步内步外绑定不同、还取决于上一轮磁盘状态。史記 20 八页（6,16,…,76）char_decide 与 origin/dev 逐字节相同（`scripts/code_equiv.py check --step char_decide --always`，只作证据、不登记）；测试 `tests/test_alt_cut.py::test_seed_admit_no_cand_pins_alt_cols_not_disk`。账侧（advance 登记 base／@alt 两三份）由 GM2 manager 做，两边都到位 13 格才全绑回。
+
 - PATCH（只读探针，缺省不改任何绑定；指纹变更：char_decide 起过期——bindings.py／rulings.py 在 char_decide 的 code_deps 里，绑定行多一个 why；建议与 CV3 的 D 同一个 PATCH 一起过期；CV4 2026-12-03，总管定）：`by_u` 开着、页上有带 `anchor.u` 的事件却查不到字格身份账，且账里有这页「只差 `@alt` 后缀」的另一份状态（`UidLedger.alt_sibling`）时，绑定行记 `why=ledger_sha_mismatch`＋`ledger_sha_sibling`，别静默退回按框绑（脉经 2 的 37:1:3 等 13 格：步内 cells_sha 无后缀、账是定字后 `@alt10` 入的）。只报不改，status／bound 不变，已有 why 的行不动。
 
 - PATCH（12-02，GM2，纯评测）：cut-2d `guard_overrides` 加脉经 99k3i35yww lost_cols 4（册 1 四列真跟丢，CV2 看图确认，出处 #21853；回收条件写在 cut.py 注释）。不动产物。
