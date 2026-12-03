@@ -50,6 +50,12 @@ class ColumnBandParams(BaseModel):
     """`stroke_guard` 开着时「窄条＝界行」的宽度上限 px（缺省 11，点线界行的脉经）。实线界行的书（殿本）写 0：
     只凭上下文峰判，不再因为窄就当界行——扌的竖干 9px 宽、也过窄条判据，被连界行一起抹白（殿本 85:108:9）。"""
 
+    side_cut_keep_blobs: bool = False
+    """切点别切进字里（CV2 2026-12-03，CV0 派；`seg.side_cut.keep_blob_cut`）。缺省关。雙行小注右行的字贴着界行、字笔一路连到界行时，
+    「框线内侧第一个够低处」会落在字笔之间的缝里，把贴界行的那几笔整块抹白（殿本 43:86:5:7a–10a）。开了：先把框线那几列抹掉，
+    再看有没有跨着切点的连通墨块（切点外一半、保留区内一半，保留区内面积够大、高度不超过列高 12%），有就把切点外移到这块墨的最外缘，
+    不越过框线。阈值按列图面积的比例记。"""
+
     side_cut: bool = True
     """左右切掉位置用新算法（`seg.side_cut`，2026-11-25 用户定、缺省开）：只取上下边框之间（各让 60 行）的行做竖直墨量
     投影，认出框线后在框线内侧 15% 列宽内取第一个够低处、往里缩 2px，切点以外整列抹白（在旧算法抹界行的基础上再抹），
@@ -64,7 +70,7 @@ class ColumnBandParams(BaseModel):
         """缺省关的开关不进 dump：没开的书 `params_hash` 不变。"""
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("tight_rule_band", "inner_bar_span", "stroke_guard", "first_valley"):
+            for k in ("tight_rule_band", "inner_bar_span", "stroke_guard", "first_valley", "side_cut_keep_blobs"):
                 if not getattr(self, k):
                     d.pop(k, None)
             if not self.stroke_guard or self.stroke_guard_narrow == INNER_BAR_NARROW:
@@ -80,7 +86,8 @@ def band_and_strip(p: ColumnBandParams, w, raw: np.ndarray
     den, band, no_rules = band_strip(raw, p.ink_threshold, **bar_kwargs(p))
     cut = None
     if p.side_cut:
-        cut = side_cut_points(den, w.border_top_in_column, w.border_bottom_in_column, p.ink_threshold)
+        cut = side_cut_points(den, w.border_top_in_column, w.border_bottom_in_column, p.ink_threshold,
+                              keep_blobs=p.side_cut_keep_blobs)
         if cut is not None:
             no_rules = no_rules.copy()
             no_rules[:, :cut[0]] = 255
