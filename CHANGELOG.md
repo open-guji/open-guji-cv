@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（只读探针，缺省不改任何绑定；指纹变更：char_decide 起过期——bindings.py／rulings.py 在 char_decide 的 code_deps 里，绑定行多一个 why；建议与 CV3 的 D 同一个 PATCH 一起过期；CV4 2026-12-03，总管定）：`by_u` 开着、页上有带 `anchor.u` 的事件却查不到字格身份账，且账里有这页「只差 `@alt` 后缀」的另一份状态（`UidLedger.alt_sibling`）时，绑定行记 `why=ledger_sha_mismatch`＋`ledger_sha_sibling`，别静默退回按框绑（脉经 2 的 37:1:3 等 13 格：步内 cells_sha 无后缀、账是定字后 `@alt10` 入的）。只报不改，status／bound 不变，已有 why 的行不动。
+
 - PATCH（12-02，GM2，纯评测）：cut-2d `guard_overrides` 加脉经 99k3i35yww lost_cols 4（册 1 四列真跟丢，CV2 看图确认，出处 #21853；回收条件写在 cut.py 注释）。不动产物。
 
 - MINOR（指纹变更：row_segment、cut_gate 起过期；CV2 Q9，Sheldon 12-02「开关尽量都直接开」）：`row_segment.page_map_expect`、`row_segment.grid_end_regrow`（60）、`cut_gate.end_ink_rows`（60）改缺省开（开着不进参数 dump，写 false／0 才进）。证据：全唐文 64 页 bench 开比关好转 15 变坏 0（page_map_expect 12＋END_GAP 3）；grid_end_regrow 只动两列（真漏字）；其余书逐字节待 GM2 cut-2d 核。出过 v0.1 的册只标过期不重跑。
