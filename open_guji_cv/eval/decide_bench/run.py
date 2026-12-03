@@ -103,6 +103,17 @@ for b in bench["books"]:
     got = json.load(open(pj)).get("digest")
     if got != b["digest"]:
         raise SystemExit(f"{vol} 快照 digest 不符：{got} ≠ {b['digest']}")
+    if os.environ.get("GUJI_BENCH_UID_ADVANCE") == "1":
+        # 副本账补入快照切分（CV0 12-03 定 A）：冻结快照的切分多半早于身份账、不在中心账里，不补的话带 u 的人裁在收尾全丢、
+        # 身份账覆盖检查满屏缺口。只在 manager 用 bench 一次性副本（GUJI_DATA_HOME 是 bench 缓存，下次 db pull --force 丢弃）
+        # 时设这个变量；只写副本账、不 db sync。补完之后 exp 跑出来仍不在账里的页才是真缺口（现行代码改了切分／备选列）。
+        _t0 = _time.monotonic()
+        _r = subprocess.run([a.guji, "uid", "advance", vol, "-w", str(ws), "--products", str(snap)],
+                            env={**env, "GUJI_WORKSPACE": str(ws)}, cwd=ws, capture_output=True, text=True)
+        _tick("uid_advance", _t0)
+        _line = ((_r.stdout or "").strip().splitlines() or [""])[-1]
+        print(f"▶ 副本账补入快照切分 {b['ws']}/{vol}：" + (_line[:300] if _r.returncode == 0
+              else f"失败（退出码 {_r.returncode}）：{(_r.stderr or _r.stdout).strip()[-300:]}"), flush=True)
     pages = "all"
     if a.group_pages:
         pages = _group_pages(shard, b["ws"], vol, a.group_pages)

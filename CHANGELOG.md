@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（纯评测，不碰 Step，指纹不变；GM2 2026-12-03，CV0 定方案 A）：decide-bench `run.py` 取回冻结快照后，环境变量 `GUJI_BENCH_UID_ADVANCE=1` 时先 `guji uid advance <册> --products <快照>` 把快照切分补进副本身份账（manager 只在 bench 一次性副本上设，不 db sync、不进中心账），再跑 exp；之后身份账覆盖检查仍报的页才是真缺口。没设变量行为不变。
+
 - PATCH（修错，纯评测，不碰 Step，指纹不变；CV4 2026-12-03，GM2 报）：decide bench `strict_uid` 不再传给 run.py：v0.10.29 实跑殿本／脉经 6 项 bench 因 run.py 一见账缺口就退出码 2 整跑崩、出不了 `uid_gap_pages`。现 run.py 缺口只提醒＋写 `uid_gaps-*.json`，bench 照常评分并记 `metrics.uid_gap_pages`，`strict_uid` 只让可信门判 failed；独立跑 run.py 带 `--strict-uid` 改为评完分才退出码 2。
 
 - PATCH（修错，不碰 Step，指纹不变；CV4 2026-12-03，SJ 报）：`cell_image.cell_boxes`／`char_boxes` 的同列上下文框只留与本格纵向间距≤ctx 个本格高的（列尾格后追加了别处的框时，「下邻」曾串到列顶，ctx 条图被拉成整列）。
