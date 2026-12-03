@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（纯评测，不碰 Step，指纹不变；CV2 2026-12-03）：`cut-gate` 多报一档 `suspect`（`suspect_recall`／`suspect_false_alarm`／`suspect_precision`，逐列 `suspect`）：拦，或带说明性旗 `cut_touching`、`cut_improvable` 以外的任一旗。起因：脉经 695 列、史記 275 列上九成好列带这两条旗，带旗列的坏列率与全体持平（脉经粘连 ≥1 条 5.8% 对全体 5.6%），条数门槛 `touching_min`／`improvable_min` 怎么取都分不开好坏列，「拦或旗」一档因此没有分辨力（好列被旗 0.88／0.90）；不计它们后脉经检出 20/38、好列被旗 0.20，史記 7/9、0.37。主指标 `any_recall` 与护栏不动，基线不用重标。
 - PATCH（指纹变更：row_segment 起过期；#2555，Sheldon 线）：row_segment 1.56，人钉整列格（manual_cells）与职名列的格按落定的格框补算 `ink_ratio`（原落默认 0.0，GM4 报全唐文 030 b9 第 92 页）。不在 v0.10.29，留到下一个改指纹的版本。
 
 ## [0.10.29] - 2026-12-03
