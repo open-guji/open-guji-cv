@@ -4667,6 +4667,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new='240757ccac759c4d0febcf9e559fc135a47d7303f406167f4f377a24bd8f6b06',
           old='a141cf56244c547687d8c3e8698e703ef770e9f25200120d81085c4175999a5e',
           evidence=_SIDE_CLIP_1203),
+    # manual-cells 格式检查认 kind=blank（空位钉；CV2 12-03，GM2 报）
+    Equiv(module='open_guji_cv.feedback.lookup',
+          new='70871d779d23bd0d3c36ee4892fc4a63c97f708c2cd027628fb57163e0c02f18',
+          old='25044b701ed4c537cccc6e4b961a6f7bcd6806b3d86690783d37b8c81ab48089',
+          evidence='按构造：只往常量 MANUAL_CELL_KINDS 加 "blank"（另改注释与文档串）。这个常量只有 check_manual_cells 读，'
+                   'check_manual_cells 只被格式检查入口调（scripts/seg_pins_check.py、scripts/zhengli/check_manual_cells.py、manager seg pin），'
+                   '不在任何 Step 路径上；resolved_manual_cells 与 row_segment 套钉子本来就不看这张表（kind 原样套）。'
+                   '单测 tests/test_manual_cells.py::test_check_manual_cells_accepts_blank；origin/dev 69914b20，2026-12-03（CV2）'),
 )
 
 

@@ -194,3 +194,24 @@ def test_manual_cells_record_pin_sha():
     out = _apply_manual_cells(pc, {2: spec}, gate, wins)
     assert out.columns[1].pin_sha == pin_sha(spec) and out.columns[0].pin_sha is None
     assert "pin_sha" not in out.columns[0].model_dump(mode="json")                    # None 不落盘
+
+
+def test_check_manual_cells_accepts_blank(tmp_path):
+    """格式检查认 kind=blank（空位钉，manager #1671；全唐文 9 条，GM2 12-03）；不认识的 kind 照旧报。"""
+    import json
+    from open_guji_cv.feedback.lookup import MANUAL_CELL_KINDS, check_manual_cells
+
+    def row(pid, col, kinds):
+        cells = [{"slot": i + 1, "sub": None, "kind": k, "y0": 100 * i, "y1": 100 * i + 90, "x0": 0, "x1": 80}
+                 for i, k in enumerate(kinds)]
+        return json.dumps({"id": pid, "anchor": {"book": "b", "page": 1, "col": col}, "expected": {"cells": cells},
+                           "history": [{"ts": "2026-12-03T00:00:00Z", "change": "create", "why": "测试"}]}, ensure_ascii=False)
+
+    assert "blank" in MANUAL_CELL_KINDS
+    ok = tmp_path / "ok.jsonl"
+    ok.write_text(row("b:1:9", 9, ["blank", "char", "blank"]) + "\n", encoding="utf-8")
+    assert check_manual_cells(ok) == []
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text(row("b:1:8", 8, ["blank", "empty"]) + "\n", encoding="utf-8")
+    problems = check_manual_cells(bad)
+    assert len(problems) == 1 and "kind='empty' 不认识" in problems[0]

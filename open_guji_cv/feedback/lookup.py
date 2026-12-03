@@ -189,7 +189,9 @@ def resolved_inverted(book: str) -> dict[int, dict]:
     return _r(book)
 
 
-MANUAL_CELL_KINDS = frozenset({"char", "jiazhu_a", "jiazhu_b"})
+#: 人钉整列格认的 kind。`blank`＝空位钉（这一格是版式留白，manager `seg pin` 写；row_segment 照 kind 原样套，
+#: cell_shrink 对 blank 格不裁图块、记 empty，cv #2565）。
+MANUAL_CELL_KINDS = frozenset({"char", "jiazhu_a", "jiazhu_b", "blank"})
 MANUAL_CELL_KEYS = ("slot", "kind", "y0", "y1", "x0", "x1")
 
 
@@ -215,7 +217,7 @@ def check_manual_cells(path) -> list[str]:
     """逐行检查 manual-cells 分片（`feedback/verdicts/char-segmentation/manual-cells/items.jsonl`），返回问题清单；空＝没问题。
 
     查：能否解析成金标条目；anchor 有 book／page／col；`expected.cells` 非空，每格有 slot、kind、y0、y1、x0、x1，
-    kind 在 char／jiazhu_a／jiazhu_b 里，y0<y1、x0<x1；同一列 slot＋sub 不重复；history 每条有 ts、change、why。"""
+    kind 在 char／jiazhu_a／jiazhu_b／blank（空位钉）里，y0<y1、x0<x1；同一列 slot＋sub 不重复；history 每条有 ts、change、why。"""
     import json as _json
     from ..gold.item import GoldItem
     problems: list[str] = []
