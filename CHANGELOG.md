@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（只加日志，产物逐字节不变；`seed_admit` 本就在 #2555 起过期之内，不登 code_equiv 或随 v0.10.32 合；CV3 12-03，CV4 同意）：`seed_admit` 选备选列时加一行日志『alt_cut 选列明细』，逐候选列记结局（pick／gain／ink_cv／first_tall／rate／unmatched／same_box）与主遍、备选遍待审数，`_pick_alt_cols(trace=)`；同代码同输入两遍选列不同（史記 03 p36 第4列）时先看这一行。
 - PATCH（修错；指纹变更：cell_shrink（2e）起过期，建议并进 v0.10.30 与 #2555 等改指纹的版本同批，不单发；CV4 2026-12-03，GM2 报）：职名列／人钉整列（`roster` 路径 `_roster_crops`）里 Step3 或人钉成 `kind=blank` 的格，不再裁图块、记 `cell_type=empty`（以前一律记 char 并裁图，版框／印迹被下游认成字：全唐文 040:86:9:1 出「卜」，054:84:9、057:90:9、060:195:9 同；030:92:2:1–3 疑同源）。已出 v0.1 的册不重跑，靠 manager 侧 swap 时 blank 位兜底。
 - PATCH（新开关，缺省关、关时不进参数 dump，产物逐字节不变，cut_gate 登记 code_equiv；CV0 12-03）：`cut_gate.hold_col_flags`——列旗前缀命中的列（如脉经书级钩子 row_split 的 `jiazhu_row_split+N`，人核 8 列错 7 列）正文字格全记 hold，定字收尾降回待审 seg_defect；人钉格不拦。脉经建议书层写 `hold_col_flags: jiazhu_row_split`。
 - PATCH（纯评测，不碰 Step，指纹不变；GM2 2026-12-03，CV0／CV4 定）：decide-bench 身份账两段走：环境变量 `GUJI_BENCH_UID_ADVANCE=1`（manager 只在 bench 一次性副本上设）时，`run.py` 先用现行代码跑 exp，再 `guji uid advance <册> --products <这份产物>` 进副本身份账（不 db sync），只重放收尾步再打分；advance 前后对账写 `uid_gone-<名字>.json`。decide／decide-gate／decide-groups 的 metrics 出 `uid_gone_ruled`（旧 u 接不上又挂人裁／AI 裁定／钉子的格数）、`uid_gone_ruled_cells`、`uid_gone_cells`、`uid_new_cells`；可信门第 7 条 `uid_gone_ruled`>0 判 failed（不分 strict）。decide-gate、decide-groups 也出 `uid_gap_pages`／`uid_gap_strict`（groups 读各金标集子目录）。没设变量行为不变。取代同日方案 A（#2576 只对快照 advance：现行代码选的备选列与快照不同，只补快照不够）。

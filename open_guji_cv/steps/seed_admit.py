@@ -531,8 +531,11 @@ class SeedAdmitStep(Step):
         pick_kw = dict(require_matched=ctx.params_for(self).alt_require_matched,
                        backed_gain=ctx.params_for(self).alt_backed_gain,
                        note_region=ctx.params_for(self).alt_note_region)
+        _trace: list = []
         chosen = _pick_alt_cols(cand, sel_main, sel_alt, ctx.product("align_ref", page), ref_alt,
-                                _opt_product(ctx, "char_index", page), chars_alt, **pick_kw)
+                                _opt_product(ctx, "char_index", page), chars_alt, trace=_trace, **pick_kw)
+        # 只写日志、不进产物：每个候选列的结局与主遍／备选遍待审数（同代码同输入两遍结果不同时，先看这一行）
+        ctx.log(f"seed_admit p{page}: alt_cut 选列明细（列,结局,主遍待审,备选遍待审） {_trace}")
         extra: list[int] = []
         alt_i = None
         if inh is not None:
