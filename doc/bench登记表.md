@@ -37,7 +37,7 @@
 |---|---|---|---|
 | `cut-2d` | `col_exact`（列全对率） | 越大越好 | `flip_worse` max 0、`lost_cols` max 0 |
 | `cut-gate` | `any_recall`（坏列检出率；`score_rev` 2 起真值按最终产物，旧口径看 `any_recall_rs`） | 越大越好 | `flip_worse` max 0；金标无坏列时无定义（`primary_none_ok`） |
-| `cut-gate-cell` | `recall`（评测份坏格检出率） | 越大越好（同看 `false_alarm` 越小越好） | `flip_worse` max 0；评测份里没有坏格时无定义（`primary_none_ok`） |
+| `cut-gate-cell` | `recall`（评测份坏格检出率；另报 `recall_visible`＝不含「并或劈后像单字」`char_like` 坏格的检出率，那类靠字层兜底，只在 `char_like_reviewed` 的书上有意义） | 越大越好（同看 `false_alarm` 越小越好） | `flip_worse` max 0；评测份里没有坏格时无定义（`primary_none_ok`） |
 | `cut-alt-cover` | `cover`（备选覆盖） | 越大越好 | `flip_worse` max 0；主切法没切错的列时无定义 |
 | `cut-lattice` | `lines_ok` | 越大越好 | `flip_worse` max 0 |
 | `cut-lattice-cover` | `cover` | 越大越好 | `flip_worse` max 0、`cand_mult` max（候选倍数上限 `LATTICE_MAX_MULT`） |

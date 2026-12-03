@@ -109,3 +109,27 @@ def test_prf_counts():
     it = [{"label": "bad", "flag": True}, {"label": "bad", "flag": False}, {"label": "ok", "flag": True}, {"label": "ok", "flag": False}]
     assert G.prf(it) == {"bad": 2, "ok": 2, "hit": 1, "false": 1, "recall": 0.5, "false_alarm": 0.5, "precision": 0.5}
     assert G.prf([])["recall"] is None and G.prf([])["precision"] is None
+
+
+def test_gate_cell_char_like_reported_apart(tmp_path):
+    """「并或劈后像单字」的坏格（kinds 带 char_like）：主指标照数，另报不含这类的 recall_visible，by_kind 单列；
+    金标 bench.json 的 char_like 记这本书看过没有。"""
+    raw = tmp_path / "ws" / "raw" / "01"
+    raw.mkdir(parents=True)
+    cv2.imwrite(str(raw / "3.png"), _page())
+    gold = _gold(tmp_path, hashlib.sha256((raw / "3.png").read_bytes()).hexdigest())
+    ctx = _ctx(tmp_path, gold)
+    m = G.gate_cell_score(ctx, G.gate_cell_run(ctx)).metrics
+    assert m["recall_visible"] == 1.0 and m["visible"] == {"bad": 1, "hit": 1} and m["char_like_reviewed"] is False
+    # 第 3 格（框是对的，检测不会报）改标成「像单字」的坏格：主指标 1/2，不含这类 1/1
+    labs = [json.loads(l) for l in (gold / "labels.jsonl").read_text(encoding="utf-8").splitlines()]
+    labs[2].update(label="bad", kinds=["merge", G.CHAR_LIKE])
+    (gold / "labels.jsonl").write_text("".join(json.dumps(x) + "\n" for x in labs), encoding="utf-8")
+    b = json.loads((gold / "bench.json").read_text(encoding="utf-8"))
+    (gold / "bench.json").write_text(json.dumps({**b, "char_like": "reviewed"}), encoding="utf-8")
+    ctx2 = _ctx(tmp_path, gold)
+    ctx2.work = tmp_path / "w2"
+    m2 = G.gate_cell_score(ctx2, G.gate_cell_run(ctx2)).metrics
+    assert (m2["bad"], m2["hit"], m2["recall"]) == (2, 1, 0.5)
+    assert m2["recall_visible"] == 1.0 and m2["visible"] == {"bad": 1, "hit": 1} and m2["char_like_reviewed"] is True
+    assert m2["by_kind"][G.CHAR_LIKE] == {**m2["by_kind"][G.CHAR_LIKE], "bad": 1, "hit": 0, "recall": 0.0}
