@@ -96,12 +96,26 @@ def test_listed_cell_with_low_scores_is_c():
     assert [(r["col"], r["slot"], r["reasons"], r["prio"]) for r in rows] == [(2, 1, "listed", "C")]
 
 
-def test_tile_is_one_to_one_with_neighbours():
+def _char_index():
+    """列 1 三格的字块（右上原点 bbox_page）：比切行的格小一圈。"""
+    def bb(x0, y0, x1, y1):
+        return [W - 1 - x1, y0, W - 1 - x0, y1]
+    return {"columns": [{"col": 1, "chars": [{"slot": 1, "sub": None, "bbox_page": bb(130, 40, 154, 89)},
+                                             {"slot": 2, "sub": None, "bbox_page": bb(130, 140, 154, 189)}]}]}
+
+
+def test_tile_draws_char_blocks_from_bbox_page():
     gray, rs = _page()
-    t = M.tile(gray, rs, 1, 2, "", pad=4)
-    # 上下邻格连本格：高 = 三格 295 行 + 两边留白（上沿留 4、下沿留 4，右闭端 +1 再取整）；左右两幅并排
-    assert t.ndim == 3 and 295 <= t.shape[0] <= 310
-    assert t.shape[1] == 2 * ((t.shape[1] - 6) // 2) + 6
-    raw = t[:, :(t.shape[1] - 6) // 2]
+    t = M.tile(gray, rs, _char_index(), 1, 2, "", pad=4)
+    half = (t.shape[1] - 6) // 2
+    raw, ov = t[:, :half], t[:, half + 6:]
     assert (raw[..., 0] == raw[..., 2]).all()                    # 左幅是原图，没画框
-    assert M.tile(gray, rs, 9, 1, "") is None and M.tile(gray, rs, 1, 9, "") is None
+    # 裁的范围 = 上一格字块 ∪ 本格切行的格：x 从 120−4 起、y 从 40−4 起；红框画在本格字块 bbox_page 上（不是切行的格）
+    x0, y0 = 120 - 4, 40 - 4
+    assert tuple(ov[140 - y0, 140 - x0]) == (0, 0, 255) and tuple(ov[189 - y0, 140 - x0]) == (0, 0, 255)
+    assert tuple(ov[40 - y0, 140 - x0]) == (255, 0, 0)            # 上一格字块蓝框
+    assert tuple(ov[120 - y0, 140 - x0]) == (0, 160, 0)           # 本格切行的格绿线
+    # 字块被清空的格（char_index 里没有）只有绿框，仍出图
+    t3 = M.tile(gray, rs, _char_index(), 1, 3, "", pad=4)
+    assert t3 is not None and not ((t3[..., 2] == 255) & (t3[..., 0] == 0) & (t3[..., 1] == 0)).any()
+    assert M.tile(gray, rs, None, 9, 1, "") is None and M.tile(gray, rs, None, 1, 9, "") is None

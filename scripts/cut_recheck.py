@@ -6,7 +6,8 @@
 进清单的格（`reasons` 一栏，可多项）：
 
 - `listed`：`--ids` 文件里点名的格（要上标注页的格；每行一个格号 `册:页:列:格[a|b]`）。
-- `unadmit`：读字没放行的格（`char_decide` 的 `admit` 为假；册里没有 `char_decide` 产物就没有这一项）。界线落在字内空档
+- `unadmit`：读字没放行的格（`char_decide` 的 `admit` 为假；旧管线的包没有 `char_decide` 目录就读 `seed_admit`；都没有就没有这一项）。
+  人审收过口的包里没放行的格所剩无几（全唐文 030 b10 包 14 格），这一项要在人审之前的包上跑才有用。界线落在字内空档
   （「營」劈在两个口之间、「氣」字头划给上一格）这类，线上没有墨，规则和模型都可能不报，但字会读错。
 - `cellq`：自动切的格，字框质量模型四个分里最大的 ≥ `--auto-min`（按最终字框 `bbox_page` 打分，同 `cut_gate.cell_quality`）。
 - `pin`：人钉的格（整列人定框或单格带 `manual` 旗），**按钉的框（收到框内墨迹）** 过同一个模型，最大分 ≥ `--pin-min`。
@@ -22,7 +23,8 @@ B＝只有模型报；C＝只是点名或没放行、模型分都低。先看 A�
     python scripts/cut_recheck.py -w <工作区> --book <册> [--products <产物根>] [--pages 1-50] [--ids 要出页的格.txt] \\
         --out <册>.recheck.tsv [--tiles <图目录>] [--raw-dir <原图目录>]
 
-`--tiles` 给了就每格出一张 1 倍图（左：原图；右：本格红框、同列上下各一格蓝框），文件名 `p<页>_c<列>_<格>.png`，
+`--tiles` 给了就每格出一张 1 倍图（左：原图；右：本格字块红框、同列上下各一格字块蓝框，取 `cell_shrink` 的 `bbox_page`；
+本格切行的格绿细线），文件名 `p<页>_c<列>_<格>.png`，
 清单里 `tile` 一栏是文件名。原图缺省按 `RunContext.raw_page`（与 cut_gate 同口径）；`--raw-dir` 改从目录读 `<页>.png`
 （只有产物包、没拉原图时用）。要 torch 与权重（`guji model fetch`）；`--net ""` 不调模型，只出 `listed`／`unadmit`。
 """
@@ -164,34 +166,40 @@ def page_rows(page: int, row_segment: dict, scores: dict[tuple, dict], decide: d
     return rows
 
 
-def tile(page_img, row_segment: dict, col: int, slot, sub: str, pad: int = 14):
-    """一格的 1 倍图：左原图、右叠框（本格红、同列上下各一槽位蓝）。格不在 → None。"""
+def tile(page_img, row_segment: dict, char_index: dict | None, col: int, slot, sub: str, pad: int = 14):
+    """一格的 1 倍图：左原图、右叠框。格不在 → None。
+
+    红＝本格字块、蓝＝同列上下各一槽位的字块，都取 `cell_shrink` 的 `bbox_page`（下游读字裁的就是它；画框规矩见
+    guji-agent「审阅页」：不拿 `bbox_col` 当页坐标，不拿切行的格 `quad_page` 当字框）。绿细线＝本格在 `row_segment` 里切行的格
+    （`quad_page`，看界线落在哪；人钉格即钉的框）。字块被 `cell_shrink` 清空、`char_index` 里没有的格，只有绿框。"""
     import cv2
     import numpy as np
+    from open_guji_cv.feedback.cell_image import to_tl_box
     img = page_img if page_img.ndim == 3 else cv2.cvtColor(page_img, cv2.COLOR_GRAY2BGR)
     H, W = img.shape[:2]
     cc = next((c for c in row_segment.get("columns") or [] if c["col"] == col), None)
-    if cc is None:
+    if cc is None or slot is None:
+        return None
+    cut = next((quad_tl(c["quad_page"], W) for c in cc.get("cells") or []
+                if c.get("quad_page") and c.get("slot") == slot and (c.get("sub") or "") == sub), None)
+    if cut is None:
         return None
     own, near = None, []
-    for c in cc.get("cells") or []:
-        if not c.get("quad_page") or c.get("slot") is None or slot is None:
+    for c in next((x.get("chars") or [] for x in (char_index or {}).get("columns") or [] if x["col"] == col), []):
+        if not c.get("bbox_page") or c.get("slot") is None or abs(c["slot"] - slot) > 1:
             continue
-        b = quad_tl(c["quad_page"], W)
+        b = to_tl_box(c["bbox_page"], W)
         if c["slot"] == slot and (c.get("sub") or "") == sub:
             own = b
-        elif abs(c["slot"] - slot) <= 1:
+        else:
             near.append(b)
-    if own is None:
-        return None
-    bs = near + [own]
+    bs = near + [cut] + ([own] if own else [])
     x0, y0 = max(0, min(b[0] for b in bs) - pad), max(0, min(b[1] for b in bs) - pad)
     x1, y1 = min(W, max(b[2] for b in bs) + pad), min(H, max(b[3] for b in bs) + pad)
     raw = img[y0:y1, x0:x1].copy()
     ov = raw.copy()
-    for b in near:
-        cv2.rectangle(ov, (b[0] - x0, b[1] - y0), (b[2] - 1 - x0, b[3] - 1 - y0), (255, 0, 0), 1)
-    cv2.rectangle(ov, (own[0] - x0, own[1] - y0), (own[2] - 1 - x0, own[3] - 1 - y0), (0, 0, 255), 1)
+    for b, bgr in [(cut, (0, 160, 0))] + [(b, (255, 0, 0)) for b in near] + ([(own, (0, 0, 255))] if own else []):
+        cv2.rectangle(ov, (b[0] - x0, b[1] - y0), (b[2] - 1 - x0, b[3] - 1 - y0), bgr, 1)
     gap = np.full((raw.shape[0], 6, 3), 255, raw.dtype)
     return np.hstack([raw, gap, ov])
 
@@ -243,6 +251,7 @@ def main(argv=None) -> int:
     pages = set(_expand_pages([a.pages])) if a.pages else None
     if tiles_dir:
         tiles_dir.mkdir(parents=True, exist_ok=True)
+    has_cd = (root / "char_decide").is_dir()      # 旧管线的包（cv 0.7）没有 char_decide，定字结果在 seed_admit，同形状
     n = {"A": 0, "B": 0, "C": 0}
     with open(out_path, "w", encoding="utf-8", newline="") as fo:
         w = csv.DictWriter(fo, FIELDS, delimiter="\t", extrasaction="ignore")
@@ -253,7 +262,8 @@ def main(argv=None) -> int:
                 continue
             rs = _scan._layer(f, "cells") or {}
             ci = _scan._layer(root / "cell_shrink" / f.name, "char_index")
-            cd = _scan._layer(root / "char_decide" / f.name, "char_decide")
+            cd = (_scan._layer(root / "char_decide" / f.name, "char_decide") if has_cd
+                  else _scan._layer(root / "seed_admit" / f.name, "seed_admit"))
             gray = bgr = None
             try:
                 if raw_dir is not None:
@@ -272,7 +282,7 @@ def main(argv=None) -> int:
                 r["book"] = a.book
                 r["id"] = f"{a.book}:{page}:{r['col']}:{r['slot']}{r['sub']}"
                 if tiles_dir is not None and gray is not None:
-                    t = tile(bgr if bgr is not None else gray, rs, r["col"], r["slot"], r["sub"])
+                    t = tile(bgr if bgr is not None else gray, rs, ci, r["col"], r["slot"], r["sub"])
                     if t is not None:
                         r["tile"] = f"p{page:04d}_c{r['col']:02d}_{r['slot']}{r['sub']}.png"
                         cv2.imwrite(str(tiles_dir / r["tile"]), t)
