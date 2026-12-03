@@ -6,8 +6,33 @@
 ## [未发版]
 
 - PATCH（修错；指纹变更：cell_shrink（2e）起过期，建议并进 v0.10.30 与 #2555 等改指纹的版本同批，不单发；CV4 2026-12-03，GM2 报）：职名列／人钉整列（`roster` 路径 `_roster_crops`）里 Step3 或人钉成 `kind=blank` 的格，不再裁图块、记 `cell_type=empty`（以前一律记 char 并裁图，版框／印迹被下游认成字：全唐文 040:86:9:1 出「卜」，054:84:9、057:90:9、060:195:9 同；030:92:2:1–3 疑同源）。已出 v0.1 的册不重跑，靠 manager 侧 swap 时 blank 位兜底。
+- PATCH（新开关，缺省关、关时不进参数 dump，产物逐字节不变，cut_gate 登记 code_equiv；CV0 12-03）：`cut_gate.hold_col_flags`——列旗前缀命中的列（如脉经书级钩子 row_split 的 `jiazhu_row_split+N`，人核 8 列错 7 列）正文字格全记 hold，定字收尾降回待审 seg_defect；人钉格不拦。脉经建议书层写 `hold_col_flags: jiazhu_row_split`。
+- PATCH（纯评测，不碰 Step，指纹不变；GM2 2026-12-03，CV0／CV4 定）：decide-bench 身份账两段走：环境变量 `GUJI_BENCH_UID_ADVANCE=1`（manager 只在 bench 一次性副本上设）时，`run.py` 先用现行代码跑 exp，再 `guji uid advance <册> --products <这份产物>` 进副本身份账（不 db sync），只重放收尾步再打分；advance 前后对账写 `uid_gone-<名字>.json`。decide／decide-gate／decide-groups 的 metrics 出 `uid_gone_ruled`（旧 u 接不上又挂人裁／AI 裁定／钉子的格数）、`uid_gone_ruled_cells`、`uid_gone_cells`、`uid_new_cells`；可信门第 7 条 `uid_gone_ruled`>0 判 failed（不分 strict）。decide-gate、decide-groups 也出 `uid_gap_pages`／`uid_gap_strict`（groups 读各金标集子目录）。没设变量行为不变。取代同日方案 A（#2576 只对快照 advance：现行代码选的备选列与快照不同，只补快照不够）。
+- PATCH（修错，纯评测，不碰 Step，指纹不变；CV4 2026-12-03，GM2 报）：decide bench `strict_uid` 不再传给 run.py：v0.10.29 实跑殿本／脉经 6 项 bench 因 run.py 一见账缺口就退出码 2 整跑崩、出不了 `uid_gap_pages`。现 run.py 缺口只提醒＋写 `uid_gaps-*.json`，bench 照常评分并记 `metrics.uid_gap_pages`，`strict_uid` 只让可信门判 failed；独立跑 run.py 带 `--strict-uid` 改为评完分才退出码 2。
+
+- PATCH（修错，不碰 Step，指纹不变；CV4 2026-12-03，SJ 报）：`cell_image.cell_boxes`／`char_boxes` 的同列上下文框只留与本格纵向间距≤ctx 个本格高的（列尾格后追加了别处的框时，「下邻」曾串到列顶，ctx 条图被拉成整列）。
+- PATCH（不碰 Step，指纹不变；CV4 2026-12-03，协调者／CV2 提）：`feedback/cell_image.crop_cell_by_key` 加 `box='cell'|'char'`：缺省 `cell`（cells 产物 `quad_page`，旧行为）；`char`＝`char_index` 的字框 `bbox_page`（新增 `char_boxes`，同样 W−1−x 镜像），出标注页画框一律传 `box='char'`（Book 12-03 定）。
+- PATCH（纯工具，不碰 Step，指纹不变；CV2 2026-12-03，总协调定规矩、CV0 批）：新脚本 `scripts/cut_recheck.py`——出标注页／试读页之前的切分复核清单与 1 倍格图（带上下邻格）。进清单：点名要出页的格（`--ids`）、`char_decide` 没放行的格、自动格字框质量模型分 ≥0.9、**人钉格按钉的框（收到框内墨迹）过同一个模型** ≥0.95（出口闸对人钉格不打分，这里补上；不能用最终 `bbox_page`，人定框的裁图框外扩、相邻相叠）。起因：脉经第 2 册试读页 Sheldon 点的 6 格全真错，4 格在 3 个人钉列、1 格界线落在字内空档（线上无墨，只有读字报得出）。脉经第 2 册 pins5 包 15,550 格：不点名时进清单 411 格（没放行 337、人钉格 60、自动格 43，有重叠；A 档 63），6 格中 5 格在内（余下 18:10:1a 邻格 0.88，差一点到 0.9）；人钉 60 格人看真错 15 格 10 列、15 格是列端钉框带版框线。用法见 Wiki「2-切字·出标注页之前」。
+
+- PATCH（纯工具，不碰 Step，指纹不变；CV2 2026-12-03，MJ 实战反馈）：`scripts/cut_recheck.py` 没有模型时也能排序——新增 `h`／`h_why` 两栏（numpy 就够）：出口闸产物里本格或上下邻格的 `cell_foreign_ink` 旗、界线上有墨穿过、格内墨高偏离格距，三项归一后取最大；本页没有模型分（`--net ""`）时没放行／点名的格 `h` ≥ `--h-min`（0.7）排 A。清单缺省先档位再分数从高到低排（`--sort page` 回页序）。脉经第 2 册没放行的 337 格：无模型 A 档 66 格含 Sheldon 点的 5 格中的 4 格（模型 A 档 63 格也是 4 格），整册 30 秒。人钉格的筛查仍只有模型能做，脚本头写清了依赖（torch 与权重只有 `cellq`／`pin` 两项要）。
+- PATCH（**缺省开**；指纹变更：cell_shrink 起过期，书层写 `manual_ink_fit: false` 的书不变；CV2 2026-12-03，Sheldon 定）：`cell_shrink.manual_ink_fit` 缺省改开（只作用于人钉定框列）。关时只在算指纹时去键（同 #2287 做法）。A/B（全唐文 053、朱楓林集、脉经册 1、汉书 02／26）cut-2e-frame／cut-2e-ink／cut-2d 好转 0、变坏 0；史記、脉经、全唐文原本书层已开。`inner_frame_cross_stop` 同批量过：全唐文 cut-2e-frame 变坏 3、史記变坏 11，不转缺省（过程见 ai-team `domain/CV/A22/切字缺省开-cross_stop与manual_ink_fit-2026-12-02/`）。
 - 新功能（**缺省开**；PATCH；指纹变更：cell_shrink 起过期——各书列首／列尾带框线的格框变）：`cell_shrink.end_rule_trim`（新模块 `seg.end_rule`）列首格上沿、列尾格下沿剥掉框里的版框横线行（1px 也算，Sheldon 12-02 定），原紧框左右被线撑开的一并收回到字墨；穿线笔画护栏；印章、骑线格不动；长度阈值按半页宽比例。新 bench `cut-tb-frame`（`eval.cut_tb_frame`：列端格带框格数，按像素量）。书层写 `end_rule_trim: false` 关。A/B 见 PR（CV2）。
+- PATCH（指纹变更：column_end、cell_shrink 起过期，朱楓林集除外——书层原本就开；CV2）：列端粘框三开关缺省开 `column_end.b_margin`、`cell_shrink.frame_band_dense`、`cell_shrink.frame_line_tail_all`（#2213 起书级）。脉经、史記、汉书、朱楓林集 cut-2e-frame／2e-ink／2d／alt-cover 前后对比变坏 0；`column_end.e_fringe_max` 仍缺省不限、只留朱楓林集书层（脉经开它 cut-2e-frame 变坏 1 格 47:4 列首）。关着（书层写 false）只在算指纹时去键、与改缺省前逐位相同。
 - PATCH（指纹变更：row_segment 起过期；#2555，Sheldon 线）：row_segment 1.56，人钉整列格（manual_cells）与职名列的格按落定的格框补算 `ink_ratio`（原落默认 0.0，GM4 报全唐文 030 b9 第 92 页）。不在 v0.10.29，留到下一个改指纹的版本。
+
+## [0.10.31] - 2026-12-03
+
+> 发版说明（CV0）：PATCH，只动评测与出页工具，**指纹不变**，各书不用改钉。从 v0.10.30 切、cherry-pick #2570 #2573 #2574 #2575 #2576；dev 上改指纹的 #2555 #2544 #2569 #2572 不在本版，另出合并版。
+> - #2575 修 #2557/#2558：带 `strict_uid` 时 decide bench 不再整跑崩；照常评分并记 `metrics.uid_gap_pages`，`strict_uid` 只让可信门判 failed。GM2 用本版重标崩掉的 6 张单。
+> - #2576 decide-bench：`GUJI_BENCH_UID_ADVANCE=1` 时快照切分先补进副本身份账（只写 bench 一次性副本账、不进中心账；manager #1682 在 bench 副本上设）。
+> - #2573 `crop_cell_by_key` 加 `box='cell'|'char'`（缺省 cell 不变）；出标注页画框一律传 `box='char'`。
+> - #2574 同列上下文框按纵向距离过滤（修列尾格的下邻串到列顶）；SJ 列尾格请重新取图。
+> - #2570 新脚本 `scripts/cut_recheck.py`：出标注页前的切分复核清单与 1 倍格图，用法见 Wiki「2-切字·出标注页之前」。
+- PATCH（纯评测，不碰 Step，指纹不变；GM2 2026-12-03，CV0 定方案 A）：decide-bench `run.py` 取回冻结快照后，环境变量 `GUJI_BENCH_UID_ADVANCE=1` 时先 `guji uid advance <册> --products <快照>` 把快照切分补进副本身份账（manager 只在 bench 一次性副本上设，不 db sync、不进中心账），再跑 exp；之后身份账覆盖检查仍报的页才是真缺口。没设变量行为不变。
+- PATCH（修错，纯评测，不碰 Step，指纹不变；CV4 2026-12-03，GM2 报）：decide bench `strict_uid` 不再传给 run.py：v0.10.29 实跑殿本／脉经 6 项 bench 因 run.py 一见账缺口就退出码 2 整跑崩、出不了 `uid_gap_pages`。现 run.py 缺口只提醒＋写 `uid_gaps-*.json`，bench 照常评分并记 `metrics.uid_gap_pages`，`strict_uid` 只让可信门判 failed；独立跑 run.py 带 `--strict-uid` 改为评完分才退出码 2。
+- PATCH（修错，不碰 Step，指纹不变；CV4 2026-12-03，SJ 报）：`cell_image.cell_boxes`／`char_boxes` 的同列上下文框只留与本格纵向间距≤ctx 个本格高的（列尾格后追加了别处的框时，「下邻」曾串到列顶，ctx 条图被拉成整列）。
+- PATCH（不碰 Step，指纹不变；CV4 2026-12-03，协调者／CV2 提）：`feedback/cell_image.crop_cell_by_key` 加 `box='cell'|'char'`：缺省 `cell`（cells 产物 `quad_page`，旧行为）；`char`＝`char_index` 的字框 `bbox_page`（新增 `char_boxes`，同样 W−1−x 镜像），出标注页画框一律传 `box='char'`（Book 12-03 定）。
+- PATCH（纯工具，不碰 Step，指纹不变；CV2 2026-12-03，总协调定规矩、CV0 批）：新脚本 `scripts/cut_recheck.py`——出标注页／试读页之前的切分复核清单与 1 倍格图（带上下邻格）。进清单：点名要出页的格（`--ids`）、`char_decide` 没放行的格、自动格字框质量模型分 ≥0.9、**人钉格按钉的框（收到框内墨迹）过同一个模型** ≥0.95（出口闸对人钉格不打分，这里补上；不能用最终 `bbox_page`，人定框的裁图框外扩、相邻相叠）。起因：脉经第 2 册试读页 Sheldon 点的 6 格全真错，4 格在 3 个人钉列、1 格界线落在字内空档（线上无墨，只有读字报得出）。脉经第 2 册 pins5 包 15,550 格：不点名时进清单 411 格（没放行 337、人钉格 60、自动格 43，有重叠；A 档 63），6 格中 5 格在内（余下 18:10:1a 邻格 0.88，差一点到 0.9）；人钉 60 格人看真错 15 格 10 列、15 格是列端钉框带版框线。用法见 Wiki「2-切字·出标注页之前」。
 
 ## [0.10.30] - 2026-12-03
 
@@ -17,6 +42,7 @@
 
 - PATCH（纯评测，不碰 Step，指纹不变；CV2 2026-12-03，CV0 定）：`cut-gate` 真值改按最终产物算（`score_rev` 2，不可与旧值直比）：`row_segment` 的格里 `cell_shrink` 判成空格的不算字，剩下的格再对金标；金标是字而产物清空记丢字坏列、留在分母（`dropped`）。旧口径留副指标 `*_rs`。起因：脉经逐格核对，6 列只因列尾框线／污点被 row_segment 记成字而算坏，最终产物其实对。框级错（字框长进邻字、被切）仍归 `cut-gate-cell`：cut-bench 紧框没跟线位订正，直线格线表达不了字间交错，试算史記坏列 9→103，不能用。配 dataset cut-bench 1.7.2（#348）一起重标。
 - PATCH（纯评测，不碰 Step，指纹不变；CV2 2026-12-03）：`cut-gate` 多报一档 `suspect`（`suspect_recall`／`suspect_false_alarm`／`suspect_precision`，逐列 `suspect`）：拦，或带说明性旗 `cut_touching`、`cut_improvable` 以外的任一旗。起因：脉经 695 列、史記 275 列上九成好列带这两条旗，带旗列的坏列率与全体持平（脉经粘连 ≥1 条 5.8% 对全体 5.6%），条数门槛 `touching_min`／`improvable_min` 怎么取都分不开好坏列，「拦或旗」一档因此没有分辨力（好列被旗 0.88／0.90）；不计它们后脉经检出 20/38、好列被旗 0.20，史記 7/9、0.37。主指标 `any_recall` 与护栏不动，基线不用重标。
+- 【PATCH，row_segment 指纹（只开了开关的书）】`row_segment.roster_frag_fix`（缺省开，12-03 总管定；只对配了 `roster_pages` 且给了整理本的写本组书起作用）：题署列块数碰巧等于整理本字数、实则碎块并字（『二』『三』被劈、并『十』）时按块高下限并碎块再补块数；没写键的书指纹不变；汉书 01 册 24 页 A/B 19 列变、变坏 0。
 
 ## [0.10.29] - 2026-12-03
 

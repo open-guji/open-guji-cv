@@ -63,7 +63,7 @@ ap.add_argument("--group-pages", type=int, default=0,
 ap.add_argument("--gold-pages", action="store_true", help="只跑有金标（active）的页，页内整页照跑；金标稀疏的新册（全唐文 qtw-new）用，score 只对这些页打分")
 ap.add_argument("--no-warm-check", action="store_true", help="cv≥#1952（dev 17888d4）后冻结包可直接跑，不再要求字块缓存/--warm-cv")
 ap.add_argument("--guji", default=str(Path(sys.executable).with_name("guji")))
-ap.add_argument("--strict-uid", action="store_true", help="身份账没覆盖现行切分的页（带 u 的无框人裁会悄悄丢）→ 退出码 2；缺省只提醒并写 <工作目录>/uid_gaps-<名字>.json（CV0 12-03）")
+ap.add_argument("--strict-uid", action="store_true", help="身份账没覆盖现行切分的页（带 u 的无框人裁会悄悄丢）→ 跑完（评完分）才退出码 2；缺省只提醒并写 <工作目录>/uid_gaps-<名字>.json（CV0 12-03）。经 guji bench 跑时不传它，缺口页数进 metrics.uid_gap_pages 交可信门")
 ap.add_argument("--allow-missing-deps", action="store_true", help="本机缺 torch／joblib／向量索引也照跑（只提醒；缺省拒跑，退出码 2）")
 a = ap.parse_args()
 from open_guji_cv.eval.decide_bench.env_check import require_deps, variant_problems
@@ -78,6 +78,64 @@ env = {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY"
 # 冻结层自己的字块缓存 <工作目录>/cache/<工作区id>/<册>（键只按格号，和动态层／日常跑批或别的书同名册混用会互相覆盖）
 env.setdefault("PYTHONIOENCODING", "utf-8"); env.setdefault("HF_HUB_OFFLINE", "1"); env.setdefault("GUJI_CORPUS_DRIFT", "warn")
 runs = {"A": [], "B": []}
+#: bench 副本两段走（CV0／CV4 12-03）：manager 只在 bench 一次性副本上设 GUJI_BENCH_UID_ADVANCE=1（只写副本账、不 db sync）
+_UID_TWO_STAGE = os.environ.get("GUJI_BENCH_UID_ADVANCE") == "1"
+_replayed: dict = {}         # (exp 名, 变体) → 重放 char_decide 后的产物目录（打分读这里）
+
+
+def _uid_two_stage(b, vol, ws, cfg, v, vroot, final):
+    """现行代码跑完的这份产物 advance 进副本身份账（登现行状态），再只重放收尾步，返回重放后的产物目录。
+    advance 前后对账：旧 u 接不上的（gone）里挂了裁定的记 uid_gone_ruled（真缺口），其余只记数；写 <工作目录>/uid_gone-<名字>.json。"""
+    from open_guji_cv.core.workspace import feedback_root
+    from open_guji_cv.eval.decide_bench.uid_cover import advance_delta, ledger_rows, ruled_refs
+    _old_ws = os.environ.get("GUJI_WORKSPACE")
+    os.environ["GUJI_WORKSPACE"] = str(ws)
+    try:
+        fb = feedback_root()
+    finally:
+        if _old_ws is None:
+            os.environ.pop("GUJI_WORKSPACE", None)
+        else:
+            os.environ["GUJI_WORKSPACE"] = _old_ws
+    led = Path(fb) / "uid" / f"{vol}.jsonl"
+    if not led.is_file():
+        return vroot                     # 这册没有身份账（不用 u）：不两段
+    before = ledger_rows(led)
+    _t0 = _time.monotonic()
+    r = subprocess.run([a.guji, "uid", "advance", vol, "-w", str(ws), "--products", str(vroot.parent)],
+                       env={**env, "GUJI_WORKSPACE": str(ws)}, cwd=ws, capture_output=True, text=True)
+    _tick("uid_advance", _t0)
+    if r.returncode != 0:
+        raise SystemExit(f"✗ {b['ws']}/{vol} 变体 {v}：副本账 advance 失败（退出码 {r.returncode}），不往下评："
+                         f"{(r.stderr or r.stdout).strip()[-400:]}")
+    d = advance_delta(before, ledger_rows(led))
+    refs = ruled_refs(fb, d["gone"])
+    rec = {"gone": len(d["gone"]), "new": len(d["new"]),
+           "ruled": [{"u": u, "page": d["gone"][u], "refs": refs[u]} for u in sorted(refs)]}
+    gf = work / f"uid_gone-{a.name}.json"
+    allg = json.loads(gf.read_text(encoding="utf-8")) if gf.exists() else {}
+    allg[f"{b['ws']}/{vol}/{v}"] = rec
+    gf.write_text(json.dumps(allg, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"▶ 副本账 advance {b['ws']}/{vol}/{v}：gone {rec['gone']}（挂裁定 {len(rec['ruled'])}）、new {rec['new']}", flush=True)
+    # 只重放收尾步：上游取刚跑完的这份产物（exp 的快照＝这个变体的产物根），参数同这个变体
+    name2 = f"{cfg['name']}-r{v}"
+    cfg2 = {**cfg, "name": name2, "snapshot": str(vroot.parent), "from": final, "to": final}
+    y2 = work / f"{name2}.yaml"
+    y2.write_text(yaml.safe_dump(cfg2, allow_unicode=True))
+    cmd2 = [a.guji, "exp", "run", str(y2), "-w", str(ws), "--root", str(work / "exp"), "--jobs", a.jobs,
+            "--no-mlflow", "--no-report", "--only", v]
+    print("▶ 重放收尾", " ".join(cmd2), flush=True)
+    _t0 = _time.monotonic()
+    subprocess.run(cmd2, check=True, env={**env, "GUJI_WORKSPACE": str(ws)}, cwd=ws)
+    _tick("exp_replay", _t0)
+    out = work / "exp" / name2 / v / vol
+    bad = variant_problems(out, final)
+    if bad:
+        raise SystemExit(f"✗ 变体 {v}（{b['ws']}/{vol}）重放收尾判失败，不往下评：" + "；".join(bad))
+    _replayed[(cfg["name"], v)] = out
+    return out
+
+_uid_gap_found = False
 import time as _time
 _timing: dict = {}         # 分段耗时（秒），写 <工作目录>/timing.json；decide-groups 的 score 带进 metrics.timing_s（看远端固定开销花在哪）
 def _tick(k, t0):
@@ -142,6 +200,8 @@ for b in bench["books"]:
         if _bad:     # 某步全页失败／最终步没产出：整个变体判失败，不往下评（否则 score 会读到快照里的旧产物）
             raise SystemExit(f"✗ 变体 {_v}（{b['ws']}/{vol}）判失败，不往下评：" + "；".join(_bad))
         _vroot = work / "exp" / cfg["name"] / _v / vol          # 身份账覆盖检查：现行切分的 cells_sha 在账里吗
+        if _UID_TWO_STAGE:
+            _vroot = _uid_two_stage(b, vol, ws, cfg, _v, _vroot, _final)
         try:
             from open_guji_cv.eval.decide_bench.uid_cover import uid_gaps, format_gaps
             from open_guji_cv.products.store import ProductStore
@@ -156,10 +216,9 @@ for b in bench["books"]:
             _all[f"{b['ws']}/{vol}/{_v}"] = _gaps
             _gf.write_text(json.dumps(_all, ensure_ascii=False, indent=1), encoding="utf-8")
             print("⚠ " + format_gaps(vol, _gaps), flush=True)
-            if a.strict_uid:
-                raise SystemExit(2)
+            _uid_gap_found = True
     for v, k in ((("P", "A"), ("Q", "B")) if a.params_a else (("B", "A"),) if (a.b_only and a.params) else (("A", "A"), ("B", "B")) if a.params else (("A", "A"),)):
-        runs[k].append(f"{b['ws']}/{vol}={work / 'exp' / cfg['name'] / v / vol}")
+        runs[k].append(f"{b['ws']}/{vol}={_replayed.get((cfg['name'], v), work / 'exp' / cfg['name'] / v / vol)}")
 
 # 被裁定覆盖档（CV0 12-01）：起跑前按本次读到的裁定库拍快照，score 按它给每个金标格判 covered（人判／model／没覆盖）
 cover_args: list = []
@@ -189,3 +248,5 @@ if a.params and not a.b_only:
     print("\n== 变体 B（A＋参数）对 A")
     subprocess.run(score + sum([["--run", r] for r in runs["B"]], []) + ["--out", str(work / f"{a.name}-B.jsonl"),
                    "--against", str(outA), "--flips", str(work / f"{a.name}-B-flips.tsv")], check=True)
+if _uid_gap_found and a.strict_uid:          # --strict-uid：评完分才退出码 2（出了产物和 uid_gaps json 再失败，不整跑崩）
+    raise SystemExit(2)

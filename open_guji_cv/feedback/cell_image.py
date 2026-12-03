@@ -10,7 +10,8 @@ cache 里的列图／缩放图宽度不同，换图就换 W，不能拿别处的
 
 - `to_tl_box(bbox, width)`：右上原点框 → 左上原点整数框 `[x0, y0, x1, y1)`。
 - `crop_cell(page_img, bbox, *, pad, ink_fit, ctx_boxes, mark, out_h)`：按框裁图，给调用方自己有框、有页图的场合。
-- `cell_boxes(cells, key)`：从 `PageCells` 取一格的框，及同列上下各 n 格的框。
+- `cell_boxes(cells, key)`：从 `PageCells` 取一格的框（切行时的格 `quad_page`），及同列上下各 n 格的框。
+- `char_boxes(page_chars, key)`：从 `PageChars`（cell_shrink 的 `char_index`）取一格的字框 `bbox_page`（出标注页画框用这个，Book 12-03 定），口径同上。
 - `crop_cell_by_key(key, page_img, *, store, ...)`：册:页:列:格 → 读 cells 产物取框 → 裁。页图由调用方给（ndarray，
   原图或缓存图均可，W 取它自己的）。
 - `key_of_u(book, u, *, store, ledger)`：u → 现行切分下的格号（身份账里本页 `cells_sha` 对得上才认）。
@@ -19,7 +20,7 @@ from __future__ import annotations
 
 import numpy as np
 
-__all__ = ["to_tl_box", "crop_cell", "cell_boxes", "crop_cell_by_key", "key_of_u"]
+__all__ = ["to_tl_box", "crop_cell", "cell_boxes", "char_boxes", "crop_cell_by_key", "key_of_u"]
 
 #: 红框颜色（BGR）与线宽
 MARK_BGR = (0, 0, 255)
@@ -106,6 +107,18 @@ def _qbox(quad):
     return [min(xs), min(ys), max(xs), max(ys)]
 
 
+def _near_in_column(own, cands, ctx: int):
+    """同列近邻框只留「与本格纵向间距不超过 ctx 个本格高」的（SJ 12-03：列尾格的「下邻」曾串到列顶，条图被拉成整列）。
+    产物里同列的格序不一定就是纵向相邻（夹注 a/b、备选、列尾追加项），按位置滤比按序号切稳。"""
+    h = max(1.0, float(own[3]) - float(own[1]))
+    out = []
+    for b in cands:
+        gap = max(0.0, float(b[1]) - float(own[3]), float(own[1]) - float(b[3]))
+        if gap <= ctx * h:
+            out.append(b)
+    return out
+
+
 def cell_boxes(cells, key_or_parts, ctx: int = 0):
     """`PageCells` 里一格的右上原点框，及同列上下各 `ctx` 格的框（读序近邻，不含本格）。
 
@@ -125,13 +138,43 @@ def cell_boxes(cells, key_or_parts, ctx: int = 0):
         for i, c in enumerate(seq):
             if c.slot == slot and (c.sub or "") == (sub or ""):
                 near = seq[max(0, i - ctx):i] + seq[i + 1:i + 1 + ctx]
-                return _qbox(c.quad_page), [_qbox(n.quad_page) for n in near]
+                own = _qbox(c.quad_page)
+                return own, _near_in_column(own, [_qbox(n.quad_page) for n in near], ctx)
+    return None, []
+
+
+def char_boxes(page_chars, key_or_parts, ctx: int = 0):
+    """`PageChars`（`char_index`）里一格的字框 `bbox_page`（右上原点），及同列上下各 `ctx` 格的字框（读序近邻，不含本格）。
+    与 `cell_boxes` 的区别：这里是字块那一步（2e cell_shrink）收紧后的框，不是切行时的格 `quad_page`；`bbox_page` 缺（无映射）的格跳过。
+    → (本格框, [上下文框…])；格不在或无框 → (None, [])。"""
+    if isinstance(key_or_parts, str):
+        from .anchor import parse_cell_key
+        pk = parse_cell_key(key_or_parts)
+        if pk is None:
+            raise ValueError(f"不是格号 册:页:列:格 ：{key_or_parts!r}")
+        col, slot, sub = pk[2], pk[3], pk[4]
+    else:
+        col, slot, sub = key_or_parts
+    for cc in page_chars.columns:
+        if cc.col != col:
+            continue
+        seq = [c for c in cc.chars if c.bbox_page]
+        for i, c in enumerate(seq):
+            if c.slot == slot and (c.sub or "") == (sub or ""):
+                near = seq[max(0, i - ctx):i] + seq[i + 1:i + 1 + ctx]
+                own = [float(v) for v in c.bbox_page]
+                return own, _near_in_column(own, [[float(v) for v in n.bbox_page] for n in near], ctx)
     return None, []
 
 
 def crop_cell_by_key(key: str, page_img: np.ndarray, *, store=None, ctx: int = 0, pad: int = 0,
-                     ink_fit: bool = False, mark: bool = False, out_h: int | None = None) -> np.ndarray | None:
-    """格号 `册:页:列:格` → 读 cells 产物取框 → `crop_cell`。取不到格 → None。
+                     ink_fit: bool = False, mark: bool = False, out_h: int | None = None,
+                     box: str = "cell") -> np.ndarray | None:
+    """格号 `册:页:列:格` → 读产物取框 → `crop_cell`。取不到格 → None。
+
+    `box`：画哪种框（Book 12-03 定：出标注页一律用 `'char'`；缺省 `'cell'` 保持旧行为，manager_api 与各线出页工具都在用）。
+    `'cell'`＝cells 产物的 `quad_page`（切行时的格）；`'char'`＝`char_index` 的 `bbox_page`（字块那一步收紧后的字框）。两种都是右上原点、
+    都按 W−1−x 镜像；`'char'` 读不到字框（没有 char_index 或这格无 `bbox_page`）→ None，不退回 cell。
 
     `page_img` 由调用方给，必须是**这一页的原图坐标系**的图（raw 原图，或与原图同尺寸的页图）；宽度 W 取它自己。
     `ctx`：同列上下各取几格作上下文（>0 时 `mark` 缺省建议开，否则看不出哪格是本格）。"""
@@ -145,10 +188,19 @@ def crop_cell_by_key(key: str, page_img: np.ndarray, *, store=None, ctx: int = 0
         raise ValueError(f"不是格号 册:页:列:格 ：{key!r}")
     book, page = pk[0], pk[1]
     store = store or ProductStore()
-    cells = store.read(book, cells_step(book), page_key(page), CELLS_KIND)
-    if cells is None:
-        return None
-    own, near = cell_boxes(cells, key, ctx)
+    if box == "char":
+        from ..products.kinds.chars import PageChars  # noqa: F401
+        chars = store.read(book, "cell_shrink", page_key(page), "char_index")
+        if chars is None:
+            return None
+        own, near = char_boxes(chars, key, ctx)
+    elif box == "cell":
+        cells = store.read(book, cells_step(book), page_key(page), CELLS_KIND)
+        if cells is None:
+            return None
+        own, near = cell_boxes(cells, key, ctx)
+    else:
+        raise ValueError(f"box 只有 'cell'｜'char'，给的是 {box!r}")
     if own is None:
         return None
     return crop_cell(page_img, own, pad=pad, ink_fit=ink_fit, ctx_boxes=near if ctx else None, mark=mark, out_h=out_h)
