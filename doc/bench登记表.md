@@ -11,6 +11,8 @@
 
 **回退旧产物**（2026-12-02 CV0）：本步没出产物、打分读了快照里的旧产物顶替时，请在 metrics 报 `fallback_cells`＝这类格数；>0 可信门判 failed（分数不是被评版本的）。
 
+**身份账两段走**（2026-12-03 CV0／CV4，GM2）：`decide`／`decide-gate`／`decide-groups` 在 bench 一次性副本上（manager 设 `GUJI_BENCH_UID_ADVANCE=1`）先用现行代码跑 exp，再 `guji uid advance <册> --products <这份产物>` 进**副本**身份账（不 db sync），只重放 char_decide 再打分。advance 时旧 u 接不上（gone）且挂着人裁／AI 裁定／钉子的格报 `uid_gone_ruled`（明细 `uid_gone_ruled_cells`），>0 可信门判 failed、不分 strict、promote 拒升；`uid_gone_cells`、`uid_new_cells` 只给人看；金标格 u 接不上照旧记缺格进缺样本率。`uid_gap_pages` 只在带 `strict_uid` 时判。
+
 **人裁泄漏**（2026-12-01 CV0）：用人裁当金标的 bench，若被评产物里的格也走了人裁来源（admit:human、vis_ruling 读到人判裁定等），请在 metrics 报 `human_leak`＝这类格数；>0 可信门判 failed。要么关人裁从上游重跑，要么打分时剔掉这些格（剔掉数另报，不计 human_leak）。
 
 **可信门**（2026-11-30 CV0，`eval/bench.py` `trust_check`，所有 bench 统一）：有结论的结果（ok／regressed）再过三条，任一不过改判 **failed**（护栏按不过算），原因写进 `reason`、明细写进 `result.json` 的 `trust`：① 主指标没出数（登记表写了 `primary_none_ok` 理由的除外，如 cut-gate、decide-gate 在金标没有坏样本时检出率无定义）；② 0 个样本且主指标没数；③ 缺样本率超过 `max_missing`（缺省 5%；取 `metrics.missing_rate`，没有就按 `missing / n`）。缺页一律不崩：切字 `cut_bench.score_dir` 遇缺 `row_segment` 产物的页，该页金标列照样进分母、记错、记 `missing`。起因：v0.10.9 护栏汉书 cut-2e-frame 246 格全缺、iou90 0.0 仍判 ok，cut-2d 缺 p0006 直接崩。各 bench 报缺样本请用 `missing`（整数，与 n 同口径）或 `missing_rate`。
@@ -40,6 +42,7 @@
 | `cut-lattice` | `lines_ok` | 越大越好 | `flip_worse` max 0 |
 | `cut-lattice-cover` | `cover` | 越大越好 | `flip_worse` max 0、`cand_mult` max（候选倍数上限 `LATTICE_MAX_MULT`） |
 | `cut-2e-frame`、`cut-2e-ink` | `iou90` | 越大越好 | `iou90` min（`IOU_FLOOR` 按 bench 登记的最低门槛）、`flip_worse` max 0 |
+| `cut-tb-frame` | `framed`（列端格带上下版框线的格数，1px 也算） | **越小越好** | `flip_worse` max 0（不带→带算变坏；印章压着的格不比） |
 | `cut-2b-band` | `erase`（抹笔格数） | **越小越好** | `erase` max 0、`flip_worse` max 0 |
 | `cut-2e-denoise` | `擦净率` | 越大越好 | `切笔格` max 0、`flip_worse` max 0 |
 | `cut-2a-perturb` | `keep`（扰动后仍对的好列比例） | 越大越好 | 无绝对护栏（`worse` 是变坏列数，越小越好） |
@@ -56,6 +59,7 @@
 | 2a 拉直 | `column_warp`（现代 `column_crop`、自由版式 `column_trace`） | `cut-2d` | CV2 | `guji bench run cut-2d --book <书>`（经 2d 量；底层 `eval.cut_bench`） | cv `eval/` | 列全对 | 好列改坏（`--against` 对→错翻转） | char-segmentation/cut-bench | 史記、全唐文、殿本、脉经（各 35–40 页）、汉书（30 页 239 列，dataset 1.1.0）；缺朱楓林集 | [2-切字/基线-2026-11-28.md](2-切字/基线-2026-11-28.md) |
 | 2b 字带左右边 | `column_band` | `cut-2b-band` | CV2 | `guji bench run cut-2b-band --book <书>`（底层 `eval.cut_ink band`） | cv `eval/` | 字带余量（中位、p10） | 抹墨格 | char-segmentation/band-ink（v0.1，金标由人核格界＋连通域推出）；殿本旧集 text-band、side-rule | 史記、全唐文各 30 列（band-ink）；殿本（旧集） | [2-切字/基线-2026-11-28.md](2-切字/基线-2026-11-28.md) |
 | 2c 列端字 | `column_end` | `cut-2e-frame` | CV2 | `guji bench run cut-2e-frame --book <书>`（底层 `eval.cut_frame`＋cut-frame） | cv `eval/` | IoU@0.9 | 切笔；新带渣 | char-segmentation/cut-frame、frame-end-crop | 史記、全唐文各 60 列；殿本 451 格（frame-end-crop） | [2-切字/基线-2026-11-28.md](2-切字/基线-2026-11-28.md) |
+| 2e 列端字上下边框 | `cell_shrink`（`end_rule_trim`） | `cut-tb-frame` | CV2 | `guji bench run cut-tb-frame --book <书>`（底层 `python -m open_guji_cv.eval.cut_tb_frame --pred <ws> [--against <ws>]`） | cv `eval/` | 带框格数、带框率（按像素量预测框：列首格上沿／尾格下沿里从边连进来的版框横线行，整列宽窗认线、先去竖笔、虚线连起，尺子参数钉在 `RULER`） | 不带→带翻转；cut-2e-frame 切笔不增 | 页取 char-segmentation/cut-frame 分片的页、量全部列端格（无格级金标也能量）；人判标签 char-segmentation/cut-tb-frame（待收）只校尺子 | 史記、汉书、全唐文、朱楓林集、脉经、殿本 | 12-02 基线（关）：史記 2/586、汉书 2/944、全唐文 31/532、朱楓林集 239/764、脉经 24/572 |
 | 2 列几何、出口闸 | `column_geometry`、`cut_gate` | `cut-gate` | CV2 | `guji bench run cut-gate --book <书>`（底层 `eval.cut_bench gate`） | cv `eval/` | 检出率、误报率（拦 `block`／拦或可疑旗 `suspect`／拦或旗 `any` 三档，按判据分报；`suspect` 不计说明性的 `cut_touching`、`cut_improvable`，12-03 起看报警量以它为准：这两条旗在脉经 695 列、史記 275 列上九成好列都带，带旗列坏列率与全体持平，条数门槛分不开好坏） | | char-segmentation/cut-bench（真值＝2d 列全对） | 史記、全唐文、汉书已量；殿本、脉经可跑未量 | [2-切字/基线-2026-11-28.md](2-切字/基线-2026-11-28.md) |
 | 2d 备选覆盖（A 层） | `row_segment` | `cut-alt-cover` | CV2 | `guji bench run cut-alt-cover --book <书>`（底层 `eval.cut_bench.alt_cover`） | cv `eval/` | 覆盖＝主切法错的列里备选含一份列全对切法的比例（目标 ≥0.9）；另报好列带备选数、按来源命中、候选倍数、oracle 列全对。没有错列时主指标为空（`primary_none_ok`） | | char-segmentation/cut-bench（同 `cut-2d`，口径 v2） | 史記 0.032（1/31）、脉经册 1 0.327（17/52），12-01 临时 | — |
 | 2d 逐线候选覆盖（A 层） | `row_segment` | `cut-lattice-cover` | CV2 | `guji bench run cut-lattice-cover --book <书> [--arg split=tune\|blind\|all]`（底层 `eval.benches.cut_parts.lattice_cover`） | cv `eval/` | 覆盖＝现役切错的列里每条金标线 ±0.15 字高内都有 `lattice` 候选的列占比（目标 ≥0.9）；另报线级覆盖、候选倍数（护栏 ≤4）、好列倍数。书没开 `row_segment.lattice` 时现算（`source: offline`） | | cut-lattice（同 `cut-lattice`） | 史記 0.938（30/32）、脉经册 1 0.886（31/35）、全唐文 053 1.0（20/20）、殿本 01 0.7（7/10），12-01 临时（split=all） | — |

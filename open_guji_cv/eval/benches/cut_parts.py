@@ -164,6 +164,24 @@ register(BenchSpec(
     run=_run_pages(_P_FRAME), gold_extra=("char-segmentation/cut-frame",), score=_frame_score("cut-2e-frame", "cut-frame", None),
     guards=(Guard("iou90", "min", IOU_FLOOR["cut-2e-frame"]), Guard("flip_worse", "max", 0)), suites=("cut",), plan=_P_FRAME))
 
+def _tb_frame_score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    """列首／列尾格带没带上下版框线（按像素量预测框，1px 也算；`eval/cut_tb_frame`）。页＝cut-frame 分片的页。"""
+    from .. import cut_tb_frame as TB
+    pages = {v: {p for p in ps if not C.is_skipped(ctx, v, p)}
+             for v, ps in (ctx.pages or _P_FRAME(Path(ctx.res["gold"]), ctx.book, ctx.vols)).items()}
+    m = TB.measure(pred / "ws", pages)
+    s = TB.summarize(m)
+    items = [{"id": k, "ok": v["rows"] == 0, "rows": v["rows"], "end": v["end"],
+              **({"seal": True, "cmp_skip": True} if v["seal"] else {})} for k, v in sorted(m.items())]
+    return BenchResult("cut-tb-frame", ctx.book, list(ctx.vols), s, "framed", items=items, n=s["cells"])
+
+
+register(BenchSpec(
+    id="cut-tb-frame", title="2e 列首列尾字框带没带上下版框线（按像素量，1px 也算；cut-frame 分片的页、全部列端格）",
+    steps=("column_end", "cell_shrink"), owner="CV2", gold=_GOLD_F, needs=("gold", "config", "code", "raw", "products", "models"),
+    primary="framed", run=_run_pages(_P_FRAME), gold_extra=("char-segmentation/cut-frame",), score=_tb_frame_score,
+    guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=_P_FRAME))
+
 register(BenchSpec(
     id="cut-2e-ink", title="2e 字框压缩·列中干净字紧框（切笔／带渣，金标 v0.1 由人核格界＋连通域推出）", steps=("cell_shrink",),
     owner="CV2", gold=_GOLD2, needs=("gold", "config", "code", "raw", "products", "models"), primary="iou90",

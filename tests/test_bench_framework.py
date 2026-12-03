@@ -334,3 +334,43 @@ def test_score_rev_in_env(tmp_path):
     assert r.env["score_rev"] == 1
     r = B.execute(_spec(score_rev=2), _ctx(tmp_path, [{"id": 1, "ok": True}]))
     assert r.env["score_rev"] == 2 and r.to_json()["env"]["score_rev"] == 2
+
+
+def test_trust_check_uid_gone_ruled(tmp_path):
+    """bench 副本两段走：旧 u 接不上又挂裁定（uid_gone_ruled>0）→ failed，不分 strict；gone 没挂裁定只记数（CV0 12-03）。"""
+    r = B.execute(_spec_m({"acc": 0.99, "uid_gone_ruled": 2, "uid_gone_cells": 80,
+                           "uid_gone_ruled_cells": [{"u": 11748, "page": 11}]}, n=10), _ctx(tmp_path, []))
+    assert r.status == "failed" and "身份账接不上的裁定 2 格" in r.reason and "u11748(p11)" in r.reason
+    r = B.execute(_spec_m({"acc": 0.99, "uid_gone_ruled": 0, "uid_gone_cells": 80, "uid_new_cells": 2}, n=10), _ctx(tmp_path, []))
+    assert r.status == "ok"
+
+
+def _uid_row(id_, page, lineage, src="advance"):
+    return {"id": id_, "page": page, "src": src, "lineage": lineage}
+
+
+def test_uid_two_stage_gone_ruled_reported(tmp_path):
+    """旧 u 挂了裁定、换切法后 advance 接不上 → 必须报成缺口（uid_gone_ruled）；没挂裁定的 gone、新号不算缺口。"""
+    from open_guji_cv.eval.decide_bench.uid_cover import advance_delta, ruled_refs
+    from open_guji_cv.eval.benches.decide import uid_gone_metrics
+    before = [_uid_row("a", 11, [], src="init")]
+    after = before + [_uid_row("b", 11, [{"u": 100, "gone": True}, {"u": 101, "gone": True}, {"u": 900, "new": True}]),
+                      _uid_row("c", 11, [{"u": 102, "gone": True}], src="alt-view"),        # 别名行不算
+                      _uid_row("d", 12, [{"u": 101, "revived": True}])]                     # 别页配回的不算 gone
+    d = advance_delta(before, after)
+    assert d == {"gone": {100: 11}, "new": {900: 11}}
+    fb = tmp_path / "feedback"
+    (fb / "events").mkdir(parents=True)
+    (fb / "uid").mkdir()
+    (fb / "events" / "H-web.jsonl").write_text(json.dumps({"kind": "human", "payload": {"u": 100, "v": "未"}}) + "\n", encoding="utf-8")
+    (fb / "uid" / "1.jsonl").write_text(json.dumps({"u": 100}) + "\n", encoding="utf-8")    # 账自己不算裁定
+    refs = ruled_refs(fb, d["gone"])
+    assert refs == {100: ["events/H-web.jsonl"]}
+    w = tmp_path / "work"
+    (w / "small").mkdir(parents=True)
+    (w / "small" / "uid_gone-bench.json").write_text(json.dumps(
+        {"ws/1/A": {"gone": 1, "new": 1, "ruled": [{"u": 100, "page": 11, "refs": refs[100]}]}}), encoding="utf-8")
+    m = uid_gone_metrics(w)
+    assert m["uid_gone_ruled"] == 1 and m["uid_gone_cells"] == 1 and m["uid_new_cells"] == 1
+    assert m["uid_gone_ruled_cells"][0]["vol"] == "ws/1/A"
+    assert uid_gone_metrics(tmp_path / "nowhere") == {}

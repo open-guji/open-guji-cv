@@ -110,3 +110,56 @@ def test_crop_by_key_and_u(tmp_path):
     led = UidLedger(tmp_path)
     assert key_of_u("tbook", 77, store=ctx.store, ledger=led) == "tbook:1:3:2"
     assert key_of_u("tbook", 78, store=ctx.store, ledger=led) is None
+
+
+def _page_chars():
+    from open_guji_cv.products.kinds.chars import CharRec, ColumnChars, PageChars
+    def rec(slot, y0, y1):
+        # 字框比格框小一圈（x∈[22,38)、y 内缩 2），右上原点
+        x0, x1 = 22.0, 38.0
+        return CharRec(id=f"tbook:1:3:{slot}", slot=slot, pos=slot, idx=slot - 1, cell_type="char", step3_kind="char",
+                       bbox_col=(0.0, 0.0, 1.0, 1.0), bbox_page=(W - 1 - x1, y0 + 2, W - 1 - x0, y1 - 2),
+                       ink_ratio=0.5, height=float(y1 - y0 - 4), width=16.0, flags=[], patch_key=None)
+    col = ColumnChars(col=3, ok=True, n_instances=3, chars=[rec(1, 10, 30), rec(2, 30, 50), rec(3, 50, 70)])
+    return PageChars(page=1, columns=[col])
+
+
+def test_char_boxes_and_ctx():
+    from open_guji_cv.feedback.cell_image import char_boxes
+    pc = _page_chars()
+    own, near = char_boxes(pc, "tbook:1:3:2", ctx=1)
+    assert own[1] == 32 and own[3] == 48 and len(near) == 2
+    assert char_boxes(pc, "tbook:1:3:9") == (None, [])
+
+
+def test_crop_by_key_box_char_vs_cell(tmp_path):
+    """box='char' 画字块的 bbox_page（比格框小），box='cell'（缺省）画 quad_page；两者都镜像；box 乱写报错。"""
+    from helpers import make_book, make_ctx, write_product
+    from open_guji_cv.report.slots import CELLS_KIND, cells_step
+    ctx = make_ctx(tmp_path, make_book("tbook"))
+    write_product(ctx, cells_step("tbook"), 1, **{CELLS_KIND: _cells()})
+    write_product(ctx, "cell_shrink", 1, char_index=_page_chars())
+    img = _page()
+    cell = crop_cell_by_key("tbook:1:3:1", img, store=ctx.store)
+    assert cell.shape == (21, 21) and (cell[:20, :20] == 0).all()
+    assert crop_cell_by_key("tbook:1:3:1", img, store=ctx.store, box="cell").shape == cell.shape   # 缺省＝cell
+    ch = crop_cell_by_key("tbook:1:3:1", img, store=ctx.store, box="char")
+    assert ch.shape == (17, 17) and (ch == 0).all()          # 字框 x∈[22,38]、y∈[12,28]，全落在黑块 A 里（镜像对）
+    assert crop_cell_by_key("tbook:1:3:9", img, store=ctx.store, box="char") is None
+    with pytest.raises(ValueError):
+        crop_cell_by_key("tbook:1:3:1", img, store=ctx.store, box="乱写")
+
+
+def test_ctx_neighbours_filtered_by_vertical_distance():
+    """列尾格后面若追加了别处的框（夹注／备选／列尾追加项），不能当下邻（SJ 12-03：条图被拉成整列）。"""
+    from open_guji_cv.feedback.cell_image import char_boxes
+    from open_guji_cv.products.kinds.chars import CharRec
+    pc = _page_chars()
+    base = pc.columns[0].chars[0]
+    stray = base.model_copy(update={"id": "tbook:1:3:4", "slot": 4, "pos": 4, "bbox_page": (100.0, 900.0, 140.0, 920.0)})
+    far = base.model_copy(update={"id": "tbook:1:3:5", "slot": 5, "pos": 5, "bbox_page": (100.0, 5.0, 140.0, 25.0)})
+    pc.columns[0].chars += [stray, far]
+    own, near = char_boxes(pc, "tbook:1:3:3", ctx=1)       # 第 3 格 y∈[52,68]；后面追加的两个框一个在 900、一个在页顶
+    assert own[1] == 52 and [n[1] for n in near] == [32.0]  # 只剩上邻第 2 格
+    own, near = char_boxes(pc, "tbook:1:3:2", ctx=1)
+    assert sorted(n[1] for n in near) == [12.0, 52.0]      # 中间格上下邻都在 1 个字高内
