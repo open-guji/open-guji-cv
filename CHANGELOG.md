@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（纯工具，不碰 Step，指纹不变；CV2 2026-12-03，MJ 实战反馈）：`scripts/cut_recheck.py` 没有模型时也能排序——新增 `h`／`h_why` 两栏（numpy 就够）：出口闸产物里本格或上下邻格的 `cell_foreign_ink` 旗、界线上有墨穿过、格内墨高偏离格距，三项归一后取最大；本页没有模型分（`--net ""`）时没放行／点名的格 `h` ≥ `--h-min`（0.7）排 A。清单缺省先档位再分数从高到低排（`--sort page` 回页序）。脉经第 2 册没放行的 337 格：无模型 A 档 66 格含 Sheldon 点的 5 格中的 4 格（模型 A 档 63 格也是 4 格），整册 30 秒。人钉格的筛查仍只有模型能做，脚本头写清了依赖（torch 与权重只有 `cellq`／`pin` 两项要）。
 - PATCH（修错，纯评测，不碰 Step，指纹不变；CV4 2026-12-03，GM2 报）：decide bench `strict_uid` 不再传给 run.py：v0.10.29 实跑殿本／脉经 6 项 bench 因 run.py 一见账缺口就退出码 2 整跑崩、出不了 `uid_gap_pages`。现 run.py 缺口只提醒＋写 `uid_gaps-*.json`，bench 照常评分并记 `metrics.uid_gap_pages`，`strict_uid` 只让可信门判 failed；独立跑 run.py 带 `--strict-uid` 改为评完分才退出码 2。
 
 - PATCH（修错，不碰 Step，指纹不变；CV4 2026-12-03，SJ 报）：`cell_image.cell_boxes`／`char_boxes` 的同列上下文框只留与本格纵向间距≤ctx 个本格高的（列尾格后追加了别处的框时，「下邻」曾串到列顶，ctx 条图被拉成整列）。
