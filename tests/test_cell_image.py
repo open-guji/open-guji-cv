@@ -148,3 +148,18 @@ def test_crop_by_key_box_char_vs_cell(tmp_path):
     assert crop_cell_by_key("tbook:1:3:9", img, store=ctx.store, box="char") is None
     with pytest.raises(ValueError):
         crop_cell_by_key("tbook:1:3:1", img, store=ctx.store, box="乱写")
+
+
+def test_ctx_neighbours_filtered_by_vertical_distance():
+    """列尾格后面若追加了别处的框（夹注／备选／列尾追加项），不能当下邻（SJ 12-03：条图被拉成整列）。"""
+    from open_guji_cv.feedback.cell_image import char_boxes
+    from open_guji_cv.products.kinds.chars import CharRec
+    pc = _page_chars()
+    base = pc.columns[0].chars[0]
+    stray = base.model_copy(update={"id": "tbook:1:3:4", "slot": 4, "pos": 4, "bbox_page": (100.0, 900.0, 140.0, 920.0)})
+    far = base.model_copy(update={"id": "tbook:1:3:5", "slot": 5, "pos": 5, "bbox_page": (100.0, 5.0, 140.0, 25.0)})
+    pc.columns[0].chars += [stray, far]
+    own, near = char_boxes(pc, "tbook:1:3:3", ctx=1)       # 第 3 格 y∈[52,68]；后面追加的两个框一个在 900、一个在页顶
+    assert own[1] == 52 and [n[1] for n in near] == [32.0]  # 只剩上邻第 2 格
+    own, near = char_boxes(pc, "tbook:1:3:2", ctx=1)
+    assert sorted(n[1] for n in near) == [12.0, 52.0]      # 中间格上下邻都在 1 个字高内
