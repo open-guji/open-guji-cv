@@ -522,6 +522,17 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
             continue
         if (v.get("ref") or "") != (ref_ or ""):
             continue                                 # 整理本对位字变了：不是当初看的那一格
+        if getattr(p, "ruling_release_gate", True):
+            # AI 放行闸（2026-12-03，用户定「放行要有第二个独立证据」；groups/release_gate）：B（等于机器首选或整理本字）、A（纯文意组）放；
+            # G（形近组内、与二者都不同）须有看图路／检索出处；C（组外）、两路不一致、非 high 不放，留人审并记 `release_gate_hold`
+            from ..groups import release_gate as _rg
+            _m = (mmap or {}).get(r.id)
+            _cands = list(getattr(_m, "candidates", None) or [])
+            _machine = (_cands[0][0] if _cands else None) or r.char or ""
+            _why = _rg.release_gate(v["char"], _machine, ref_ or "", v)
+            if _why:
+                r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": v["char"], "why": _why, "ver": vt}}
+                continue
         if half_ok and is_half and (v.get("cell") != r.id or v["char"] != ref_):
             continue                                 # 半格：裁定的格号须＝当前格号（重切后不落到别的图），且字＝整理本字（不走白名单越过）
         if ovr is not None and vt == "ctx-m1" and ref_ and v["char"] != ref_ and not _override_ok(ovr, v["char"], ref_):
