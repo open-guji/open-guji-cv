@@ -318,6 +318,16 @@ def test_trust_check_fallback(tmp_path):
     assert r.status == "ok"
 
 
+def test_trust_check_uid_gap(tmp_path):
+    """身份账没覆盖现行切分（uid_gap_pages>0）且本次带 strict_uid → failed；没带 strict 只记不判（CV4 12-03）。"""
+    r = B.execute(_spec_m({"acc": 0.99, "uid_gap_pages": 4, "uid_gap_strict": True}, n=10), _ctx(tmp_path, []))
+    assert r.status == "failed" and "身份账没覆盖现行切分 4 页" in r.reason
+    r = B.execute(_spec_m({"acc": 0.99, "uid_gap_pages": 4, "uid_gap_strict": False}, n=10), _ctx(tmp_path, []))
+    assert r.status == "ok"
+    r = B.execute(_spec_m({"acc": 0.99, "uid_gap_pages": 0, "uid_gap_strict": True}, n=10), _ctx(tmp_path, []))
+    assert r.status == "ok"
+
+
 def test_score_rev_in_env(tmp_path):
     """计分口径版本写进结果 env（manager 自动升基线时比，GM2 12-01）。"""
     r = B.execute(_spec(), _ctx(tmp_path, [{"id": 1, "ok": True}]))
