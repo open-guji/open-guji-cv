@@ -512,8 +512,11 @@ def test_by_vol_scores_each_volume_separately():
     from open_guji_cv.eval.benches import cut as C
     cols = {"1:5:1": {"exact": True}, "1:5:2": {"exact": False}, "2:7:1": {"exact": True}, "2:7:2": {"exact": True}, "2:7:3": {"exact": False}}
     r = C.by_vol(cols, ["1:5:2", "2:7:3"])
-    assert r == {"1": {"n": 2, "col_exact": 0.5, "lost_cols": 1, "lost_list": ["1:5:2"]},
-                 "2": {"n": 3, "col_exact": 0.6667, "lost_cols": 1, "lost_list": ["2:7:3"]}}
+    assert r == {"1": {"n": 2, "col_exact": 0.5, "lost_cols": 1, "lost_list": ["1:5:2"], "pinned_columns": 0},
+                 "2": {"n": 3, "col_exact": 0.6667, "lost_cols": 1, "lost_list": ["2:7:3"], "pinned_columns": 0}}
+    cols["2:7:4"] = {"exact": False, "pinned": True}        # 人定切分的列不进分母，另报个数
+    r = C.by_vol(cols, ["1:5:2", "2:7:3"])
+    assert r["2"]["n"] == 3 and r["2"]["col_exact"] == 0.6667 and r["2"]["pinned_columns"] == 1
     assert C.by_vol({}, []) == {}
 
 
