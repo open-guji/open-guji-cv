@@ -187,5 +187,9 @@ register(BenchSpec(
     run=run, score=score, guards=(Guard("flip_worse", "max", 0), Guard("lost_cols", "max", 0)), suites=("cut",),
     # 整列跟丢列数的上限＝当前基线（CV0 2026-12-01）：缺省 0；有基线的书写在这里（全唐文 4：046:87:2 名下小字卷次、053:28:5、053:128:3、058:115:1，
     # 后三列是格位表与书影不合；其余书待基线 GM2 跑后补）
-    guard_overrides={"995ejelvk0": {"lost_cols": 4}},
+    # 脉经 4（册 1，出处 #21853 cv v0.10.25，负责 CV2，12-02 CV2 看图确认都是真跟丢；≤现值，修好一列降一）：
+    #   1:18:6 双行小注当大字（回收：Q3 小注双行识别）；1:37:2 密列漏 6 格（回收：Q2 col_slots）；
+    #   1:52:10 「合三焦」处线下偏、并格后错位，1:56:3 「苦」被劈后错位（回收：扁字／粘字的字间切分另一路改法）。
+    #   史記、殿本、汉书、朱楓林集同次为 0（#21851／#21852／#21854／#21855），用缺省 0。
+    guard_overrides={"995ejelvk0": {"lost_cols": 4}, "99k3i35yww": {"lost_cols": 4}},
     args={"pipeline": "管线（缺省 guji_default）"}, plan=plan))
