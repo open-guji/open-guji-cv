@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ...steps.cell_shrink import rule_cols_extend
 from .. import cut_frame as CF
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 from . import cut as C
@@ -84,6 +85,8 @@ class PageInk:
             cols = np.nonzero((sub == l).sum(0) >= COL_MIN * bh)[0]
             if cols.size == 0 or cols[-1] - cols[0] + 1 > MAX_W * self.W:
                 continue
+            if not rule_cols_extend(self.lab, self.st, l, x0 + int(cols[0]), x0 + int(cols[-1]) + 1, y0, y1, EXT_MIN * bh):
+                continue                     # 占高够的列是贴线字的笔画、不是线本身
             if cols[0] < z:
                 px = max(px, int((cols < z).sum()))
                 side.add("L")

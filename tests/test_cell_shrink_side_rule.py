@@ -68,3 +68,18 @@ def test_bench_judge_frame_and_cut():
     assert not j["frame"] and not j["cut"]
     j = L.judge(pg, gold, tr(30, 35, 50, 85))            # 收进字里
     assert j["cut"]
+
+
+def test_stroke_touching_rule_not_trimmed():
+    """字的竖笔碰界行（墨块连成一条长线），框里占高够的列是笔画不是线：不收（汉书 2:159:7 列首「以」）。"""
+    import cv2
+
+    from open_guji_cv.steps.cell_shrink import SideRuleTrimParams, side_rule_trim_box
+    W, H = 1900, 600
+    ink = np.zeros((H, W), bool)
+    ink[0:H, 100:105] = True                 # 界行在框外左边
+    ink[200:300, 112:121] = True             # 字的左竖（在框内）
+    ink[290:296, 104:113] = True             # 底下一横连到界行
+    ink[210:290, 140:180] = True             # 字的右半
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    assert side_rule_trim_box(ink, lab, st, (108, 195, 185, 305), SideRuleTrimParams()) is None
