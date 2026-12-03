@@ -77,10 +77,15 @@ def test_manual_ink_fit_shrinks_and_whitens_outside_box():
     assert (p1 < 128).any()
 
 
-def test_manual_ink_fit_switch_not_in_dump_when_off():
+def test_manual_ink_fit_default_on_off_not_in_hash():
+    """2026-12-03 起缺省开；书层写 false＝关，普通 dump 留 false（重建参数不落回缺省开），算指纹时去键（＝改缺省前逐位相同）。"""
     from open_guji_cv.steps.cell_shrink import CellShrinkParams
-    assert "manual_ink_fit" not in CellShrinkParams().model_dump(mode="json")
-    assert CellShrinkParams(manual_ink_fit=True).model_dump(mode="json")["manual_ink_fit"] is True
+    assert CellShrinkParams().manual_ink_fit is True
+    assert CellShrinkParams().model_dump(mode="json")["manual_ink_fit"] is True
+    off = CellShrinkParams(manual_ink_fit=False)
+    assert off.model_dump(mode="json")["manual_ink_fit"] is False
+    d = off.model_dump(mode="json", context={"hash": True})
+    assert "manual_ink_fit" not in d and "manual_ink_fit_rev" not in d and "manual_ink_fit_foreign" not in d
 
 
 def test_manual_ink_fit_keeps_own_stroke_crossing_box():
@@ -116,14 +121,14 @@ def test_manual_ink_fit_foreign_drops_neighbour_tail_inside_box():
     _, p3, _, _ = _manual_fit_crop(img2, (0, 0, 80, 80), 0.0, drop_foreign=True)
     _, p4, _, _ = _manual_fit_crop(img2, (0, 0, 80, 80), 0.0)
     assert (p3 == p4).all()
-    assert "manual_ink_fit_foreign" not in CellShrinkParams(manual_ink_fit_foreign=True).model_dump(mode="json")
+    assert "manual_ink_fit_foreign" not in CellShrinkParams(manual_ink_fit=False, manual_ink_fit_foreign=True).model_dump(mode="json")
     assert "manual_ink_fit_foreign" not in CellShrinkParams(manual_ink_fit=True, manual_ink_fit_foreign=False).model_dump(mode="json", context={"hash": True})
     assert CellShrinkParams(manual_ink_fit=True, manual_ink_fit_foreign=True).model_dump(mode="json")["manual_ink_fit_foreign"] is True
 
 
 def test_manual_ink_fit_rev_only_in_dump_when_on():
     from open_guji_cv.steps.cell_shrink import MANUAL_INK_FIT_REV, CellShrinkParams
-    assert "manual_ink_fit_rev" not in CellShrinkParams().model_dump(mode="json")
+    assert "manual_ink_fit_rev" not in CellShrinkParams(manual_ink_fit=False).model_dump(mode="json")
     assert CellShrinkParams(manual_ink_fit=True).model_dump(mode="json")["manual_ink_fit_rev"] == MANUAL_INK_FIT_REV
 
 

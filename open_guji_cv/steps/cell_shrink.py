@@ -411,10 +411,10 @@ _DROP_IF_NONE = ("ink_marks", "speck_clean")
 #: 值为假就去键。
 _DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "inner_frame_cut",
                 "inner_frame_local", "inner_frame_cross_stop", "inner_frame_profile", "inner_frame_only", "inner_frame_fit2",
-                "inner_frame_snap", "inner_frame_keep_cross", "manual_ink_fit", "frame_band_dense", "frame_line_tail_all",
+                "inner_frame_snap", "inner_frame_keep_cross", "frame_band_dense", "frame_line_tail_all",
                 "end_frame_refit")
 #: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
-_DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row")
+_DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row", "manual_ink_fit")
 
 
 class CellShrinkParams(BaseModel):
@@ -532,10 +532,11 @@ class CellShrinkParams(BaseModel):
     （`tail_all=True`）。缺省关＝旧行为：字里挨着的两三行宽横（「德」心的卧钩与点）被认成两段线，前一段线外只数到后一段、
     几乎没墨，连同下面整个部件抹掉（朱楓林集 cut-frame 85:9:20「德」切掉 29 行；CV2 11-30）。"""
 
-    manual_ink_fit: bool = False
+    manual_ink_fit: bool = True
     """人工定框列（Step3 `manual_cells`，格级钉子）每格先在框内收到墨迹、再外扩 padding，框外的像素抹白
     （`_manual_fit_crop`）。缺省关＝旧行为（按框外扩 padding 直接裁）。开（史記）：正文定框多是满宽、上下相接的
-    网格框，外扩的 padding 带进上下邻字，图块认错（08:124:5 连续 7 字、04:122:1、10:2:6；SJ 11-10 报）。"""
+    网格框，外扩的 padding 带进上下邻字，图块认错（08:124:5 连续 7 字、04:122:1、10:2:6；SJ 11-10 报）。
+    2026-12-03 起缺省开（只作用于人钉定框列，其它列不动；史記、全唐文、脉经、朱楓林集、汉书 A/B 变坏 0）；书层写 `manual_ink_fit: false` 关，关时不进参数哈希。"""
 
     end_frame_refit: bool = False
     """列首／列尾字框在原图上贴内框线重收（`_apply_end_refit`→`refit_end_box`，CV2 11-30）。缺省关＝旧行为。
