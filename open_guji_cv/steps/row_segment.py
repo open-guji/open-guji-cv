@@ -1189,7 +1189,7 @@ def _blank_grid(RB, gc, n_slots: int, width: int):
 #: 冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）；开着时照常进指纹）。
 #: 值为假就去键，值是连带一起去掉的键（指纹、版本号一类只在开关开着时才有的）。
 _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
-    "roster_seal_despeckle": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "header_ref_flag": (),
+    "roster_seal_despeckle": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_frag_fix": (), "header_ref_flag": (),
     "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
@@ -1279,6 +1279,11 @@ class RowSegmentParams(BaseModel):
     #: True＝职名分支准备墨时多抹列图上端 5% 内、高 ≤ 8 行、与下块墨隔 ≥ 12 行的第一块墨。只套书实现了 `top_dash` 的
     #: 书（史記 books/shiji_wyg）用得上；False（缺省）＝不抹，产物逐字节不变，也不进参数 dump。
     roster_top_dash: bool = False
+    #: **题署列碎块并字修复**（汉书文淵閣本 01 册，CV2 2026-12-03）：整理本这一列字数已知，几何块数碰巧等于字数、
+    #: 实则碎块并字（65:2「列傳第二十二」：「二」上横单成一块、下一块拿了「二」下横＋「十」）时，
+    #: 按整理本这一位的字估块高下限，低于下限的块并进邻块再劈最高块补回块数（`roster_segment._fix_fragments`）。
+    #: 只对走职名分支且给了整理本的列生效、只套书实现了 `frag_fix` 的书（写本组 `impl/wenben`）。False（缺省）＝不动，产物逐字节不变、不进参数 dump。
+    roster_frag_fix: bool = False
     #: **题列把整理本整行记进列旗**（史記文淵閣本 2026-11-02，目錄页题列）：整理本这一列是题列套语（`史記卷N`、`X第N[篇名]`）的列（不论走格网切还是职名分支），
     #: 列级 flags 追加 `header_ref:<整理本这一行>`，供 `seed_admit.lane_header_formula` 按整行套语放行。
     #: False（缺省）＝不加，产物逐字节不变，也不进参数 dump。
@@ -2785,6 +2790,10 @@ class RowSegmentStep(Step):
                 kw["drops"] = drops
         if p.roster_top_dash:
             kw["top_dash"] = True
+        if p.roster_frag_fix:
+            import inspect
+            if "frag_fix" in inspect.signature(segment_roster_page).parameters:
+                kw["frag_fix"] = True
         if chen_fallback and scorer is not None:
             import inspect
             if "chen_fallback" in inspect.signature(segment_roster_page).parameters:   # 书仓自己的职名实现可以没有
