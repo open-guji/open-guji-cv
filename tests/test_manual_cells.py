@@ -194,3 +194,20 @@ def test_manual_cells_record_pin_sha():
     out = _apply_manual_cells(pc, {2: spec}, gate, wins)
     assert out.columns[1].pin_sha == pin_sha(spec) and out.columns[0].pin_sha is None
     assert "pin_sha" not in out.columns[0].model_dump(mode="json")                    # None 不落盘
+
+
+def test_check_manual_cells_accepts_blank(tmp_path):
+    """人工钉空位（kind=blank，manager #1671 换包认它）格式检查要放行。"""
+    import json
+    from open_guji_cv.feedback.lookup import check_manual_cells
+    item = {"id": "b:5:1", "shard": "char-segmentation/manual-cells", "status": "active",
+            "anchor": {"book": "b", "page": 5, "col": 1},
+            "expected": {"cells": [
+                {"slot": 1, "kind": "char", "y0": 0, "y1": 40, "x0": 0, "x1": 100},
+                {"slot": 2, "kind": "blank", "y0": 40, "y1": 80, "x0": 0, "x1": 100}]}}
+    p = tmp_path / "items.jsonl"
+    p.write_text(json.dumps(item) + "\n", encoding="utf-8")
+    assert check_manual_cells(p) == []
+    item["expected"]["cells"][1]["kind"] = "nope"
+    p.write_text(json.dumps(item) + "\n", encoding="utf-8")
+    assert any("不认识" in s for s in check_manual_cells(p))
