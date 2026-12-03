@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- 新功能（**缺省开**；PATCH；指纹变更：cell_shrink 起过期——各书列首／列尾带框线的格框变）：`cell_shrink.end_rule_trim`（新模块 `seg.end_rule`）列首格上沿、列尾格下沿剥掉框里的版框横线行（1px 也算，Sheldon 12-02 定），原紧框左右被线撑开的一并收回到字墨；穿线笔画护栏；印章、骑线格不动；长度阈值按半页宽比例。新 bench `cut-tb-frame`（`eval.cut_tb_frame`：列端格带框格数，按像素量）。书层写 `end_rule_trim: false` 关。A/B 见 PR（CV2）。
 - PATCH（指纹变更：cell_shrink 起过期；缺省输出变，附 A/B；CV2 线，Sheldon 12-02 定）：cell_shrink 新开关 `side_rule_trim` 缺省开——字框左右边带进的界行／版框竖线（从框边连续伸出框外 ≥0.25 框高、线宽 ≤ 页宽 0.74%）收到线内沿再贴墨，只动 `bbox_page`／宽，字块不变，旗 `side_rule_trim`；像素阈值按页宽比例。新 bench `cut-lr-frame`（金标 dataset char-segmentation/cut-lr-frame 0.2.0，Sheldon 人判 190 格，1px 也算带框）。
 - PATCH（指纹变更：row_segment 起过期；#2555，Sheldon 线）：row_segment 1.56，人钉整列格（manual_cells）与职名列的格按落定的格框补算 `ink_ratio`（原落默认 0.0，GM4 报全唐文 030 b9 第 92 页）。不在 v0.10.29，留到下一个改指纹的版本。
 
