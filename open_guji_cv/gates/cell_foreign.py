@@ -26,6 +26,12 @@ hl_rows≥3 朱 9/14。全册旗率约 1–1.5% 格。切错后半个邻字整�
 `erase` 掩码把缝另一侧的像素划到框外（连通块照原图连，所以折线没抠干净留在字块里的残笔仍算邻字墨）；出口闸里是
 `CutGateParams.seam_mask`（缺省关）。四本测试册无人钉切法上 `cell_foreign_ink` 旗：史記 42 158→62、脉经 1 43→23、朱 1 13→7、
 全唐文 053 11→10；不再报的 126 格里折线线程按字块归属量的残笔 nbp≥0.1 只有 3 格。
+
+不成笔画的墨（`thick_ratio`，CV2 2026-12-02，QTW 报的「空白格记成字」）：框里的墨用边长＝页宽 `pct`% 的方核腐蚀一遍，
+剩下的÷原来的＝粗笔占比。刻本的字笔画有宽度，腐蚀后总留得下一截；藏书印的残墨（二值后成碎点）、纸折痕、细污点一点不剩。
+全唐文 031–060 无人钉切法 15128 格（核 5px）：钉子证实不是字的 27 格里 25 格 ≤0.002，其余 ≤0.005 的 23 格全在印章压住的列；
+墨淡笔细的真字最低 0.0098（052:111 第 8 列一串）。脉经 2、汉书 02／26、史記 42 共 30403 格（核 3px）真字最低 0.17，
+≤0.005 只有脉经 3 格，都是折痕。阈值 0.005；框里没墨也算（比值 0）。
 """
 from __future__ import annotations
 
@@ -67,6 +73,24 @@ def page_threshold(gray: np.ndarray, base: int = 128, k: float = 0.8) -> int:
     mu = np.cumsum(p * np.arange(256))
     sb = (mu[-1] * w - mu) ** 2 / np.maximum(w * (1 - w), 1e-12)
     return int(min(base, k * int(np.argmax(sb))))
+
+
+def stroke_kernel(width: int, pct: float) -> int:
+    """粗笔核的边长（px）：页宽的 `pct`%，取奇数，至少 3。"""
+    return max(3, int(round(pct / 100.0 * width)) | 1)
+
+
+def thick_ratio(gray: np.ndarray, box, k: int, thr: int = 128, erase: np.ndarray | None = None) -> float:
+    """框里粗笔占比：墨经 k×k 方核腐蚀后剩下的像素÷腐蚀前的（模块头「不成笔画的墨」）。框里没墨＝0。
+    `erase`（`seam_erase`）：已被折线抹掉的像素不算。框边按有墨算（笔画贴着框边不因为出框被蚀掉）。"""
+    x0, y0, x1, y1 = box
+    a = gray[max(0, y0):max(0, y1), max(0, x0):max(0, x1)] < thr
+    if erase is not None and erase.shape == a.shape:
+        a = a & ~erase
+    tot = int(a.sum())
+    if tot == 0:
+        return 0.0
+    return float(ndimage.binary_erosion(a, np.ones((k, k), bool), border_value=1).sum()) / tot
 
 
 def to_tl(box, width: int) -> tuple[int, int, int, int]:
