@@ -142,6 +142,8 @@ class ColumnCells(BaseModel):
     # ── 逐线候选（row_segment `lattice`，影子键，2026-12-01）。None 时**不落盘**，没开的产物逐字节不变。主链不读（tests/test_lattice.py）。
     lattice: list[dict] | None = None  # 候选切线，落盘是按轨的平行数组（seg/lattice.py `pack`）；逐条读用 `lattice_rows()`
     lattice_n_hint: int | None = None  # 期望格数提示（＝本列 n_body_slots；逐列字数表开着时就是表里的格数），挑路约束段数用
+    # ── 人钉整列格（manual_cells）：钉子内容指纹（换算前的钉子，`row_segment_pins.pin_sha`），过期判据按它比，换算位移再小的钉子改动也认得出。None 时不落盘。
+    pin_sha: str | None = None
 
     def lattice_rows(self) -> list[dict]:
         """逐线候选逐条：[{lid, track, y, origin, feat: {ink, cross, judge?, seam_ink?}, near_k, removable?}]（没出候选为空表）。"""
@@ -152,7 +154,7 @@ class ColumnCells(BaseModel):
     def _drop_none_alt(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("alt_id", "origin", "cut_score", "lattice", "lattice_n_hint"):
+            for k in ("alt_id", "origin", "cut_score", "lattice", "lattice_n_hint", "pin_sha"):
                 if d.get(k) is None:
                     d.pop(k, None)
         return d

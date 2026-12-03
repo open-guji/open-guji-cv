@@ -14,6 +14,12 @@ from __future__ import annotations
 from ..core import stale_hooks
 from ..core.spec import page_key
 
+
+def pin_sha(pin):
+    """钉子内容指纹；实现在 row_segment（产物字段，算法要进 code_deps），这里转手。"""
+    from .row_segment import pin_sha as _f
+    return _f(pin)
+
 #: 钉子框与产物框逐格比对的容差（px）：同 `MANUAL_REMAP_FLAG_PX`——换算位移 ≤ 它的列 cv 不打 remapped 旗。
 PIN_BOX_TOL = 3.0
 
@@ -64,7 +70,12 @@ def unapplied_pins(engine, step, page: int) -> list[int]:
         if col not in in_gate:
             continue
         c = by_col.get(col)
-        if c is None or "manual_cells" not in (c.get("flags") or []) or not pin_same(cells, c):
+        if c is None or "manual_cells" not in (c.get("flags") or []):
+            bad.add(col)
+        elif c.get("pin_sha"):                            # 新产物：按钉子内容指纹比（不受换算位移影响，改 1px 也认得出）
+            if c["pin_sha"] != pin_sha(cells):
+                bad.add(col)
+        elif not pin_same(cells, c):                      # 旧产物没有指纹：退回格号＋框（≤3px 容差、换算过的列只比格号）
             bad.add(col)                                  # 没用上／钉子改过（格号或框与产物不同）
     for col, c in by_col.items():
         if "manual_cells" in (c.get("flags") or []) and col not in want:
