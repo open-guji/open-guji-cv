@@ -149,8 +149,8 @@ def run(ctx: BenchCtx) -> Path:
            "--work", str(ctx.work), "--name", "bench", "--books", ",".join(vols), "--no-warm-check", "--guji", _guji()]
     if ctx.args.get("group_pages"):          # decide-groups：只跑组内格最多的 N 页（抽样，压耗时）
         cmd += ["--group-pages", str(int(ctx.args["group_pages"]))]
-    if ctx.args.get("strict_uid"):           # 身份账没覆盖现行切分的页 → 退出码 2；score 也把缺口页数记进 metrics.uid_gap_pages 交可信门（CV0/GM2 12-03）
-        cmd += ["--strict-uid"]
+    # strict_uid 不再传给 run.py（12-03 GM2 实跑：run.py 一见缺口就退出码 2，bench 整跑崩、出不了 uid_gap_pages）：
+    # run.py 缺省只提醒并写 uid_gaps-*.json，score 把缺口页数记进 metrics.uid_gap_pages，strict_uid 只决定可信门判不判 failed。
     if ctx.args.get("set", default_set(ctx.book)) == "qtw-new":      # 金标稀疏：只跑有金标的页，score 也只对这些页打分
         cmd += ["--gold-pages"]
     if ctx.params:     # ab 的 B 臂：只跑加了参数的变体（A 臂是另一次不带 params 的 run），产物当 A 打分
