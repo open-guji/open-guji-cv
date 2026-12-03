@@ -6,6 +6,8 @@
 ## [未发版]
 
 - PATCH（纯评测，不碰 Step，指纹不变；CV4 2026-12-03，CV0 要求）：decide-bench 新增 `uid_cover`：重放后核身份账有没有覆盖现行切分（`UidLedger.miss_reason`／`alt_sibling`），没覆盖的页提醒并写 `uid_gaps-<名字>.json`，`--strict-uid` 退出码 2；防试跑产物不进账时带 u 的无框人裁悄悄丢、看着像「少放行」。
+- PATCH（只改文档）：`doc/参考/exp_framework.md` 已知限制补一条：从切分步起跑的开关 A/B，两臂重放 char_decide 前都要先 `guji uid advance`，否则带 u 的人裁悄悄丢（CV2 12-03）。
+
 ## [0.10.28] - 2026-12-03
 
 > 发版说明（CV0）：PATCH，只修评测。带 #2551：decide-bench 缺件拒跑不再查 read-rare 的 unicode-cjk-ab 索引（v0.10.27 decide 重标 12 单被误拦）。**指纹不变**，各书产物不过期；已钉 v0.10.27 的不必改钉，跑 decide-bench 的执行机用 v0.10.28。
