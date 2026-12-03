@@ -148,3 +148,13 @@ def test_q9_params_written_enter_dump_and_change_params_hash():
     assert "body_slots_tol" not in RowSegmentParams().model_dump()
     assert params_hash(RowSegmentParams(page_map_expect=True)) != base
     assert params_hash(RowSegmentParams(body_slots_tol=1.0)) != base
+
+
+def test_choose_end_gap_refuses_row_that_does_not_fit_picture():
+    """page_map_expect 开着（light 给了）时，段头或尾连着 ≥ END_GAP 格没墨、参照说墨该多的字：这一行与书影对不上，不出行。"""
+    ink = np.zeros(NS)
+    ink[2:9] = 0.2                                   # 第 3–9 格有墨；参照 9 字落在 1–9 格，1、2 格空
+    good = list(range(3, 10))
+    assert CT.choose(good, 9, ink, NS) is not None   # 不给 light：老路径照出行
+    assert CT.choose(good, 9, ink, NS, light=[False] * 9) is None
+    assert CT.choose(good, 9, ink, NS, light=[True, True] + [False] * 7) is not None   # 头两个是细字（「一二」）：空着正常
