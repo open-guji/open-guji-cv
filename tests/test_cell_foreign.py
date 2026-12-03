@@ -295,3 +295,70 @@ def test_col_flag_holds_whole_column_except_manual():
     man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
     cut_gate.col_flag_holds(ctx, 1, man, cells, cut_gate.CutGateParams())
     assert not man.columns[0].cells_foreign
+
+
+def _clip_page():
+    """一页三个「字」（几道 5px 粗的横，宽 80）上下排开；页宽 1000 → 贴沿探 2px、实心块核 13px。"""
+    g = np.full((600, 1000), 255, np.uint8)
+    for y in (100, 250, 400):
+        g[y:y + 60, 400:480] = np.where(np.arange(60)[:, None] % 12 < 5, 0, 255)
+    return g
+
+
+def test_side_clip_half_char_vs_line_block_sibling():
+    """左右沿切在字里：框只罩住右 45px → 左侧记框外连着的墨÷框内墨；整字框、框外是界行、是实心墨块、朝着同列另一个框，都记 0。"""
+    from open_guji_cv.gates.cell_foreign import side_clip
+    g = _clip_page()
+    half, full = (435, 100, 480, 160), (400, 100, 480, 160)
+    l, r = side_clip(g, half, [half], 0)
+    assert abs(l - 22 / 45) < 0.02 and r == 0.0                # 往外只看半个框宽（22px）
+    assert side_clip(g, full, [full], 0) == (0.0, 0.0)
+    g2 = g.copy()
+    g2[:, 425:429] = 0                                         # 沿外 6px 处一条通栏竖线：量到线前为止
+    assert side_clip(g2, half, [half], 0)[0] < 0.2
+    g3 = _clip_page()
+    g3[100:160, 380:435] = 0                                   # 框外紧挨着一块实心墨（鱼尾、版框角）
+    assert side_clip(g3, half, [half], 0) == (0.0, 0.0)
+    sib = (400, 100, 433, 160)                                 # 同列另一个框在左边（雙行小注的另一行）
+    assert side_clip(g, half, [half, sib], 0) == (0.0, 0.0)
+    assert side_clip(g, (600, 100, 640, 160), [], 0) == (0.0, 0.0)          # 框里没墨
+
+
+def test_foreign_flags_side_clip():
+    """出口闸 cell_side_clip：缺省关（不进参数 dump、不记）；开了以后截半的格记 side 与 hits，本列够 `side_clip_cells` 格才加列旗；
+    人钉的格、大印下的格不量。"""
+    from types import SimpleNamespace
+
+    from open_guji_cv.gates import cut_gate
+    from open_guji_cv.products.kinds.row_segment_gate import CellForeign, RowSegmentGateColumn
+    g = _clip_page()
+    W = g.shape[1]
+    boxes = [(435, y, 480, y + 60) for y in (100, 250, 400)]
+
+    def run(flags=((), (), ()), manual=(), **kw):
+        chars = [SimpleNamespace(slot=i + 1, sub=None, cell_type="char", id=f"v:1:1:{i + 1}", patch_key=None, flags=list(flags[i]),
+                                 bbox_page=[W - 1 - (b[2] - 1), b[1], W - 1 - b[0], b[3] - 1], bbox_col=None)
+                 for i, b in enumerate(boxes)]
+        ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=[SimpleNamespace(col=1, chars=chars)]),
+                              raw_page=lambda page: g)
+        cells = SimpleNamespace(columns=[SimpleNamespace(col=1, period=150.0, flags=[], cells=[
+            SimpleNamespace(slot=s, sub=None, flags=["manual"]) for s in manual])])
+        man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
+        cut_gate.foreign_flags(ctx, 1, man, cells, cut_gate.CutGateParams(**kw))
+        return man.columns[0]
+    off = run()
+    assert not off.flags and not off.cells_foreign
+    on = run(side_clip_min=0.3)
+    assert [f.split("：")[0] for f in on.flags] == ["cell_side_clip"] and "slot 1（0.49）、2（0.49）、3（0.49）" in on.flags[0]
+    assert [(f.slot, f.hits, f.side, f.hold) for f in on.cells_foreign] == [(s, ["cell_side_clip"], 0.4889, False) for s in (1, 2, 3)]
+    assert on.cells_foreign[0].model_dump(mode="json")["side"] == 0.4889
+    two = run(side_clip_min=0.3, flags=((), ("seal_region",), ()))             # 大印下的格不量：只剩两格，不够列旗
+    assert not two.flags and [f.slot for f in two.cells_foreign] == [1, 3]
+    assert [f.slot for f in run(side_clip_min=0.3, manual=(1, 3)).cells_foreign] == [2]
+    assert [f.split("：")[0] for f in run(side_clip_min=0.3, side_clip_cells=2, manual=(3,)).flags] == ["cell_side_clip"]
+    assert not run(side_clip_min=0.6).cells_foreign
+    assert "side" not in CellForeign(slot=1, nb=0.2, out=0.0, hl_rows=0).model_dump(mode="json")
+    assert not {"side_clip_min", "side_clip_cells"} & set(cut_gate.CutGateParams().model_dump())
+    d = cut_gate.CutGateParams(side_clip_min=0.3).model_dump()
+    assert (d["side_clip_min"], d["side_clip_cells"]) == (0.3, 3)
+    assert "side_clip_min" not in cut_gate.CutGateParams(side_clip_min=0.3, foreign_ink=False).model_dump()

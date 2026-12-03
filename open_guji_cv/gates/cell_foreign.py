@@ -32,6 +32,13 @@ hl_rows≥3 朱 9/14。全册旗率约 1–1.5% 格。切错后半个邻字整�
 全唐文 031–060 无人钉切法 15128 格（核 5px）：钉子证实不是字的 27 格里 25 格 ≤0.002，其余 ≤0.005 的 23 格全在印章压住的列；
 墨淡笔细的真字最低 0.0098（052:111 第 8 列一串）。脉经 2、汉书 02／26、史記 42 共 30403 格（核 3px）真字最低 0.17，
 ≤0.005 只有脉经 3 格，都是折痕。阈值 0.005；框里没墨也算（比值 0）。
+左右沿切在字里（`side_clip`，CV2 2026-12-03，ZM 报的殿本 43 册 p1 第 9 列）：卷首大印把竖线拟合带偏，列窗斜了，下 6 格只框住
+字的右半边。上面几条量的都是框**里**带进了什么，这种「框外还留着半个字」的看不出。量法：框的左／右沿上，框里框外同一行都贴着
+沿有墨（笔画被沿切断）的那些行，顺着框外的连通块数墨，÷框内墨。往外只看半个框宽，碰到竖线（界行、版框：那一列在框上方、下方各
+半格高的窗里都有六成以上的行有墨；列首尾的格看本格这一段近乎通高且往一头接着走）就停；框外连着的是实心大块（鱼尾、版框角）不算；朝着同列另一个框的那一侧不量（雙行小注
+左右两行本来就挨着）。阈值 0.3。
+出口闸里人钉的格（框是人定的、不收缩）、大印下的格（印文碎墨到处压沿）不量。殿本 16 册 11-28 旧包与脉经第 2 册的数字见
+`CutGateParams.side_clip_min`。
 """
 from __future__ import annotations
 
@@ -40,6 +47,17 @@ from scipy import ndimage
 
 MIN_AREA = 30
 _ST8 = np.ones((3, 3), bool)
+#: `side_clip` 的量法常数：贴沿探多宽（页宽的百分比，至少 2px）、往框外看多宽（×框宽）、竖线判据（框上方、下方各半格高的
+#: 窗里，这一列有墨的行占比都 ≥ `SIDE_LINE_FRAC`：线上下都接着往外走，字的笔画不会；列首尾的格线到版框就断，改看本格这一段
+#: 有墨的行占比 ≥ `SIDE_LINE_MID` 且至少往一头接着走）、朝着同列另一个框的那一侧不量（两框上下重叠 ≥ 它×矮的那个框高才算
+#: 「另一个框在这一侧」）
+SIDE_PROBE_PCT = 0.16
+SIDE_REACH = 0.5
+SIDE_LINE_FRAC = 0.6
+SIDE_LINE_MID = 0.85
+SIDE_SIBLING_OVERLAP = 0.3
+#: 框外连着的那片墨里有实心大块（边长＝页宽这个百分比的方核腐蚀后还剩得下）→ 是鱼尾、版框角、墨块，不是字，这一侧记 0
+SIDE_BLOCK_PCT = 0.8
 
 
 def seam_erase(bbox_col, cell_x0: float, seam_top, seam_bottom, box) -> np.ndarray | None:
@@ -242,3 +260,65 @@ def blob_foreign(col_gray: np.ndarray, cells: list[tuple[tuple[int, int], np.nda
                 nb += mine
         out.append(nb / tot)
     return out
+
+
+def side_clip(gray: np.ndarray, box, col_boxes, own_i: int, thr: int = 128) -> tuple[float, float]:
+    """一格左、右沿被切在字里的程度（模块头「左右沿切在字里」）：框外与压在沿上的笔画连成一块的墨 ÷ 框内墨，左右各一个数。
+    `box`、`col_boxes` 是左上原点整数框；`own_i` 是本格在 `col_boxes` 里的下标。沿上没有被切断的笔画＝0。"""
+    H, W = gray.shape
+    x0, y0, x1, y1 = box
+    x0, x1, y0, y1 = max(0, x0), min(W, x1), max(0, y0), min(H, y1)
+    w, h = x1 - x0, y1 - y0
+    if w < 2 or h < 2:
+        return 0.0, 0.0
+    own = int((gray[y0:y1, x0:x1] < thr).sum())
+    if own < MIN_AREA:
+        return 0.0, 0.0
+    probe = max(2, int(round(SIDE_PROBE_PCT / 100.0 * W)))
+    reach = max(probe + 1, int(SIDE_REACH * w))
+    cx = 0.5 * (x0 + x1)
+    ya, yb = max(0, y0 - h // 2), min(H, y1 + h // 2)
+    kb = max(3, int(round(SIDE_BLOCK_PCT / 100.0 * W)) | 1)
+    out = []
+    for sgn in (-1, 1):
+        sib = False
+        for j, (a0, b0, a1, b1) in enumerate(col_boxes):
+            if j == own_i or (0.5 * (a0 + a1) - cx) * sgn <= 0:
+                continue
+            if min(y1, b1) - max(y0, b0) >= SIDE_SIBLING_OVERLAP * max(1, min(h, b1 - b0)):
+                sib = True
+                break
+        lo, hi = (max(0, x0 - reach), x0) if sgn < 0 else (x1, min(W, x1 + reach))
+        if sib or hi - lo <= probe:
+            out.append(0.0)
+            continue
+        # 框外那一条，统一成「第 0 列贴着框沿、往外数」
+        tall = gray[ya:yb, lo:hi] < thr
+        if sgn < 0:
+            tall = tall[:, ::-1]
+        strip = tall[y0 - ya:y1 - ya]
+        # 竖线：框上方、下方的窗里都接着走；或者本格这一段几乎通高、又至少往一头接着走（列首尾的格，线到版框就断了）
+        up, dn = tall[:y0 - ya], tall[y1 - ya:]
+        fu = up.mean(0) if up.shape[0] >= 2 else np.zeros(tall.shape[1])
+        fd = dn.mean(0) if dn.shape[0] >= 2 else np.zeros(tall.shape[1])
+        through = (fu >= SIDE_LINE_FRAC) | (fd >= SIDE_LINE_FRAC)
+        line = np.nonzero(((fu >= SIDE_LINE_FRAC) & (fd >= SIDE_LINE_FRAC)) | ((strip.mean(0) >= SIDE_LINE_MID) & through))[0]
+        if line.size:
+            strip = strip[:, :int(line[0])]
+        if strip.shape[1] <= probe:
+            out.append(0.0)
+            continue
+        inner = gray[y0:y1, x0:x0 + probe] if sgn < 0 else gray[y0:y1, x1 - probe:x1]
+        cross = (inner < thr).any(1) & strip[:, :probe].any(1)
+        if not cross.any():
+            out.append(0.0)
+            continue
+        lab, n = ndimage.label(strip, _ST8)
+        ids = np.unique(lab[:, :probe][cross])
+        ids = ids[ids > 0]
+        ext = np.isin(lab, ids) if ids.size else None
+        if ext is None or ndimage.binary_erosion(ext, np.ones((kb, kb), bool)).any():
+            out.append(0.0)
+            continue
+        out.append(float(ext.sum()) / own)
+    return out[0], out[1]
