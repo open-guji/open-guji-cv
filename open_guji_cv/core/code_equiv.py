@@ -870,6 +870,11 @@ _GROUP_DISC_1201 = ("Q4 通用组内分类器（CV3 2026-12-01，CV4 看过预�
                     "登记表 v2.json 各组 handling.methods 多许一个 group_disc（只是许可，别的键逐组核过不变）。本机缺 manager 备料跑不了 "
                     "scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变；tests 相关 1502 passed。")
 
+_FAMILY_CLF_1203 = ("字族 K 类＋「他」类分类器（QTW 寇／𡨥／冠，CV3 2026-12-03，CV4 同意先写 evidence-only 版）：3b 加方法 family_clf（缺省关，登记表 handling.methods 不挂它，"
+                    "没有书配置用它）。near_methods 包根只多 import 一个模块、METHODS 多一个名字，已有方法的代码一字不动；四步（glyph_near、glyph_analyzer、glyph_vis、group_decision）"
+                    "只在 code_deps 里 near_methods.group_disc 后加 near_methods.family_clf，运行逻辑不变——没配 family_clf 的书产物逐字节不变按构造成立；"
+                    "family_clf 一块经 SPLITS 并入 near_methods 一项。tests 相关 35 passed；真书 code_equiv check 请 GM2 在执行机跑 check_fp_change 核 0 步变。")
+
 _AGREE_1201 = ("glyph_match.agree 近邻一致度升档与证据（缺省 None，不进参数 dump；run_page 把归一图取成局部变量、多三处恒假分支，判决层多一条 agree 为 None 即原样返回的规则 rule_agree；MatchRec.agree 为 None 不落盘）：史記 20 八页（6,16,26,36,46,56,66,76；main 包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130，库删本册刻例）、全唐文 014 八页（6,21,36,51,66,81,96,111；main 包 cv0.7.104-c82-g-640c04-k11-qtw0xx-vj1-a2，库删本册刻例，开 stages）glyph_match 与 origin/dev 949077e 产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q1）")
 
 _JZNET_1201 = ('row_segment 在脉经册 1 14 页（--pages 5,6,7,11,13,16,20,22,31,38,45,52,58,63，cut-bench 冻结份，含雙行小注页）上与 origin/dev 产物逐字节相同（jiazhu_net 关）；'
@@ -4159,6 +4164,27 @@ ENTRIES: tuple[Equiv, ...] = (
           new="983f02af61dddcf6ad07396781f61995e02ae0402b1586a7f7e5aa76ea2cf029",
           old="ee490c5e78b1f5091cf37050a95f38ff5034612b5092e0eef4ee36b2ec1f4854",
           evidence=_GROUP_DISC_1201),
+    # CV3 12-03：3b 加 family_clf 方法，见 _FAMILY_CLF_1203
+    Equiv(module="open_guji_cv.groups.near_methods",
+          new="48180d0ff9eb451c6c4ef8a78b4a26b4a498bfc7e1c1770fccb2c39bab8071c7",
+          old="117ac97c7adf48fc117eda16606dec0847848975d7e08f9b0f8ef70d9ab3d19b",
+          evidence=_FAMILY_CLF_1203),
+    Equiv(module="open_guji_cv.steps.glyph_near",
+          new="52465e1943043b7d67d70352685779af6bd1894909d757aec0bd6e2ce0ae33c3",
+          old="7ff56972135a58d25b9753b082da6f649ce575cac9fb6b2dfcda67c50d2066d7",
+          evidence=_FAMILY_CLF_1203),
+    Equiv(module="open_guji_cv.steps.glyph_analyzer",
+          new="9f93c485a53b432715a3dd63a24f2916999a41fa258e20f87b2e3125dd269e21",
+          old="f5ba93625bf903be8205eba7dedd393d788906bc673067ec65d2168ec840c186",
+          evidence=_FAMILY_CLF_1203),
+    Equiv(module="open_guji_cv.steps.glyph_vis",
+          new="852ddcc251a8d886722abe25ee19ce5410cc8f284ec6410369da97756c83529d",
+          old="c8ae00e058dd998cc3af3e1c3bd87337c02dae6831937fe4ee86bd911907df47",
+          evidence=_FAMILY_CLF_1203),
+    Equiv(module="open_guji_cv.steps.group_decision",
+          new="a521c9a2abe774d505afdf665fb9f95541c55868cf5662f4f5883e7a3cd60692",
+          old="f9eb8c9b2af2c4b4f93bfdb1c7d9354b3cd7c63e01cdc0562312aba7946d1af9",
+          evidence=_FAMILY_CLF_1203),
     # cv #2329：row_segment.cut_blob_settle 折线贴块（缺省关，关着逐字节不变）。
     Equiv(module="open_guji_cv.steps.row_segment",
           new="77bd5a25195d2db10e2fc21c07588602bdb07901f64ebf87e0c5d57e0b9d0b48",
@@ -4807,7 +4833,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         # 4d 清理（CV3 2026-11-28）：新加的 flow_solver 一块（flow_solver.<解法> 五个方法），没书配它时不影响产物，见 _FLOW_SOLVER_1128
         ("open_guji_cv.groups.near_methods.flow_solver", "1333d6a2b845a4b8a784ef6311367966cfd1901748d0ab80f7134f481345b4cb"),
         # Q4（CV3 2026-12-01）：新加的 group_disc 一块（通用组内分类器），没书配它时不影响产物，见 _GROUP_DISC_1201
-        ("open_guji_cv.groups.near_methods.group_disc", "ca03b4c97a6097a6056b828355afd1268f987db508e6e58783cdb7d3bdb57b7f"),)),
+        ("open_guji_cv.groups.near_methods.group_disc", "ca03b4c97a6097a6056b828355afd1268f987db508e6e58783cdb7d3bdb57b7f"),
+        # CV3 12-03：新加的 family_clf 一块（字族 K 类分类器），没书配它时不影响产物，见 _FAMILY_CLF_1203
+        ("open_guji_cv.groups.near_methods.family_clf", "7eb9c192efebb69e94376c3a07606c549f5e58fd6064ba40c04196553c70cfb2"),)),
     # 2026-11-28 vis3 影子（CV4，cv #2042）：seed_admit 新加 code_dep seed_admit_vis3（缺省关的影子读口，只写 evidence.vis3_shadow），
     # 同时 seed_admit_params 加缺省 false 的 vis3_shadow（不进参数 dump）。两块都还是这一版时合回 seed_admit_params 一项，指纹不变；
     # 证据同上面 seed_admit 那条 Equiv（char_decide 殿本 vol01 3 页与 origin/dev 逐字节相同）。
