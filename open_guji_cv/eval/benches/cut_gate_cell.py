@@ -35,7 +35,7 @@ from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 
 SHARD = "char-segmentation/cut-gate-cells"
 GOLD = {"988g3f0wsu": f"{SHARD}/shiji", "995ejelvk0": f"{SHARD}/qtw", "99k3i35yww": f"{SHARD}/maijing"}
-RULE_FLAGS = ("cell_foreign_ink", "cell_frame_ink", "cell_frame_line")
+RULE_FLAGS = ("cell_foreign_ink", "cell_frame_ink", "cell_frame_line", "cell_nonchar_ink")
 HEADS = ("foreign", "trunc", "merge", "split")
 
 

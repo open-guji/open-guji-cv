@@ -255,15 +255,37 @@ def _iou(a, b):
     return inter / u if u > 0 else 0.0
 
 
-def _pred_cols(pred_vol: Path, page: int) -> dict | None:
-    """一页预测的列 → {列号: [非空白格…]}；没有 row_segment 产物返回 None（缺页，调用方记缺、不崩）。"""
+def _final_empty(pred_vol: Path, page: int) -> dict | None:
+    """一页里 `cell_shrink` 判成空格（`cell_type: empty`，多是列尾框线、污点、上一字伸下来的笔脚）的格：
+    {列号: {(slot, sub)…}}；没有 cell_shrink 产物返回 None。"""
+    f = pred_vol / "cell_shrink" / _pj(page)
+    if not f.exists():
+        return None
+    out: dict = {}
+    for col in json.loads(f.read_text()).get("char_index", {}).get("columns", []):
+        for ch in col.get("chars", []):
+            if ch.get("cell_type") == "empty":
+                try:
+                    c = int(str(ch["id"]).split(":")[2])
+                except (KeyError, IndexError, ValueError):
+                    continue
+                out.setdefault(c, set()).add((ch.get("slot"), ch.get("sub")))
+    return out
+
+
+def _pred_cols(pred_vol: Path, page: int, final: bool = False) -> dict | None:
+    """一页预测的列 → {列号: [非空白格…]}；没有 row_segment 产物返回 None（缺页，调用方记缺、不崩）。
+    `final`：按最终产物算——`cell_shrink` 判成空格的格不算字（没有 cell_shrink 产物的页照 row_segment 算）。"""
     f = pred_vol / "row_segment" / _pj(page)
     if not f.exists():
         return None
     d = json.loads(f.read_text())["cells"]
+    empty = (_final_empty(pred_vol, page) or {}) if final else {}
     out = {}
     for col in d["columns"]:
-        out[col["col"]] = [c for c in col.get("cells", []) if c.get("kind") not in ("blank", None)]
+        drop = empty.get(col["col"], ())
+        out[col["col"]] = [c for c in col.get("cells", []) if c.get("kind") not in ("blank", None)
+                           and (c.get("slot"), c.get("sub")) not in drop]
     return out
 
 
@@ -471,8 +493,9 @@ def pinned_cols(data: Path | None, vol_of=None) -> dict:
     return out
 
 
-def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=None) -> dict:
-    """`pinned`（`pinned_cols` 的结果）里的列只进 `by_pinned`／`cols`（带 `pinned`），不进任何主计数。"""
+def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=None, final: bool = False) -> dict:
+    """`pinned`（`pinned_cols` 的结果）里的列只进 `by_pinned`／`cols`（带 `pinned`），不进任何主计数。
+    `final`：预测格按最终产物取（见 `_pred_cols`）；只有出口闸的真值用，cut-2d 量的是 row_segment 本身，不开。"""
     pinned = pinned or {}
     meta = json.loads((bench / "bench.json").read_text())
     split_of = _split_of(meta)
@@ -487,7 +510,7 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=No
         for page in v["pages"]:
             if not scored(meta, vol, page):                  # 只冻结、不计分的页（frozen_only，cut_split: none）
                 continue
-            pred = _pred_cols(pred_root / vol, page)
+            pred = _pred_cols(pred_root / vol, page, final=final)
             page_missing = pred is None                      # 缺页：该页金标列照样进分母、记错、记缺（CV0 11-30）
             if page_missing:
                 res["pages_missing"].append(f"{vol}:{page}")
@@ -714,15 +737,34 @@ def _reason(why: str) -> str:
     return head.split(" ")[0] if not head.startswith(("2列:", "2格:")) else head.split(" ")[0][:40]
 
 
-def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("human", "checked"), pinned=None) -> dict:
+#: 只说明图像状况、本身不表示「这列可疑」的列旗（闸的旗文自己写着「图像极限，flag 不算错」）。
+#: 2026-12-03 CV2 实测：脉经 695 列、史記 275 列上，带这两条旗的列的坏列率与全体持平
+#: （脉经粘连 ≥1 条 5.8% 对全体 5.6%，≥5 条 7.9%；条数门槛怎么取都分不开好坏列），
+#: 九成好列带着它，把「拦或旗」这一档冲得没有分辨力。量闸时另报一档 suspect，不计这两条。
+INFO_FLAGS = ("cut_touching", "cut_improvable")
+
+
+def _is_info(why: str) -> bool:
+    return _reason(why).split(":", 1)[-1] in INFO_FLAGS
+
+
+def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("human", "checked"), pinned=None,
+                 final: bool = True) -> dict:
     """出口闸量法（四大步验收 L5，CV2 2026-11-28）：以 cut-bench 金标对现役切分的打分当真值
-    （`truth`＝exact：列全对；count：字数全对），闸的裁决分两档——
-    block（admitted 为假，下游不收）、any（block 或 flag）。每档报
+    （`truth`＝exact：列全对；count：字数全对），闸的裁决分三档——
+    block（admitted 为假，下游不收）、suspect（block，或带「说明性旗」`INFO_FLAGS` 以外的任一旗）、
+    any（block 或 flag）。每档报
     检出率＝闸命中的坏列／坏列，误报率＝闸命中的好列／好列，精确率＝坏列／闸命中列。
-    只算有闸产物的页；闸产物与切分产物须是同一次 run（同一份产物根）。"""
-    sc = score_dir(bench, pred_root, only, pinned=pinned)
-    res = {"truth": truth, "pages_no_gate": [], "columns": 0, "bad": 0, "good": 0,
-           "tiers": {t: {"hit_bad": 0, "hit_good": 0} for t in ("block", "any")}, "by_set": {}, "by_reason": {},
+    只算有闸产物的页；闸产物与切分产物须是同一次 run（同一份产物根）。
+
+    `final`（2026-12-03 起缺省，CV0 定）：真值按**最终产物**算——`row_segment` 的格里 `cell_shrink` 判成空格的不算字，
+    剩下的格再对金标。金标仍是裁判：金标没有的格被清掉＝对（列尾框线、污点不再把好列算坏）；金标是字而产物清空＝
+    丢字，字数对不上记坏、不从分母拿掉（`dropped`）。旧口径（只看 row_segment）的数留在 `rs` 里当副指标。
+    字框长进邻字、被切这类框级错不在这里判：cut-bench 的紧框没跟着线位订正、直线格线也表达不了字间交错
+    （史記越线 0.3 格高以上的 5 格全是金标线从字中间过），框级真值在 `cut-gate-cell` 的人标格上。"""
+    sc = score_dir(bench, pred_root, only, pinned=pinned, final=final)
+    res = {"truth": truth, "scoring": "final" if final else "row_segment", "pages_no_gate": [], "columns": 0, "bad": 0, "good": 0,
+           "tiers": {t: {"hit_bad": 0, "hit_good": 0} for t in ("block", "suspect", "any")}, "by_set": {}, "by_reason": {},
            "missed": [], "false_alarm": [], "cols": {},
            "by_pinned": {"columns": 0, "bad": 0, "any_hit_bad": 0, "any_hit_good": 0}}
     cache: dict = {}
@@ -740,7 +782,7 @@ def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("huma
         if g is None:
             continue
         v = g.get(int(col), {"block": [], "flag": []})
-        bad = not c["exact_strict" if truth == "exact" else "count_ok"]     # 闸的真值仍按旧严口径（整框 IoU），基线不动
+        bad = not c["exact_strict" if truth == "exact" else "count_ok"]     # 格的比法仍是旧严口径（整框 IoU）
         if c.get("pinned"):                                  # 人定切分的列：单独分层，不进检出率／误报率（CV0 11-30）
             hit = bool(v["block"] or v["flag"])
             bp = res["by_pinned"]
@@ -749,14 +791,17 @@ def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("huma
             continue
         res["columns"] += 1
         res["bad" if bad else "good"] += 1
-        res["cols"][key] = {"bad": bad, "block": bool(v["block"]), "any": bool(v["block"] or v["flag"]), "set": c.get("set", "-")}
+        sus = bool(v["block"] or any(not _is_info(w) for w in v["flag"]))
+        res["cols"][key] = {"bad": bad, "block": bool(v["block"]), "suspect": sus, "any": bool(v["block"] or v["flag"]),
+                            "set": c.get("set", "-")}
         s = res["by_set"].setdefault(c.get("set", "-"), {"columns": 0, "bad": 0, "block_hit_bad": 0, "block_hit_good": 0,
                                                        "any_hit_bad": 0, "any_hit_good": 0})
         s["columns"] += 1; s["bad"] += bad
-        for t, hit in (("block", bool(v["block"])), ("any", bool(v["block"] or v["flag"]))):
+        for t, hit in (("block", bool(v["block"])), ("suspect", sus), ("any", bool(v["block"] or v["flag"]))):
             if hit:
                 res["tiers"][t]["hit_bad" if bad else "hit_good"] += 1
-                s[f"{t}_hit_{'bad' if bad else 'good'}"] += 1
+                if t != "suspect":
+                    s[f"{t}_hit_{'bad' if bad else 'good'}"] += 1
         for why in {_reason(w) for w in v["block"] + v["flag"]}:     # 按判据分报：哪条判据在抓坏列、哪条在误报
             br = res["by_reason"].setdefault(why, {"hit_bad": 0, "hit_good": 0})
             br["hit_bad" if bad else "hit_good"] += 1
@@ -772,15 +817,25 @@ def gate_metrics(bench: Path, pred_root: Path, truth: str = "exact", only=("huma
         x["recall"] = round(x["hit_bad"] / res["bad"], 4) if res["bad"] else None
         x["false_alarm_rate"] = round(x["hit_good"] / res["good"], 4) if res["good"] else None
         x["precision"] = round(x["hit_bad"] / hit, 4) if hit else None
+    if final:                                                # 副指标：旧口径（row_segment 的格对金标）
+        old = gate_metrics(bench, pred_root, truth, only, pinned=pinned, final=False)
+        res["rs"] = {"bad": old["bad"], "good": old["good"], "tiers": old["tiers"]}
+        free = [k for k, v in res["cols"].items() if not v.get("pinned") and k in old["cols"]]
+        res["dropped"] = sorted(k for k in free if res["cols"][k]["bad"] and not old["cols"][k]["bad"])     # 金标是字、产物清空
+        res["junk_ok"] = sorted(k for k in free if not res["cols"][k]["bad"] and old["cols"][k]["bad"])     # 清掉的不是字
     return res
 
 
 def gate(a) -> None:
     bench = Path(a.bench) / a.book
     r = gate_metrics(bench, Path(a.pred) / "ws" / "products", truth=a.truth)
-    print(f"{a.book} 出口闸 cut_gate（真值＝{'列全对' if a.truth == 'exact' else '字数全对'}）：{r['columns']} 列，坏 {r['bad']}、好 {r['good']}")
+    print(f"{a.book} 出口闸 cut_gate（真值＝{'列全对' if a.truth == 'exact' else '字数全对'}，按最终产物）：{r['columns']} 列，坏 {r['bad']}、好 {r['good']}")
+    if r.get("rs"):
+        o = r["rs"]
+        print(f"  旧口径（只看 row_segment）：坏 {o['bad']}、好 {o['good']}，拦或旗检出 {o['tiers']['any']['recall']}、误报 {o['tiers']['any']['false_alarm_rate']}")
+        print(f"  两口径差：丢字（金标是字、产物清空）{len(r['dropped'])} 列 {r['dropped'][:20]}；清掉的不是字 {len(r['junk_ok'])} 列 {r['junk_ok'][:20]}")
     for t, x in r["tiers"].items():
-        name = "拦（admitted 假）" if t == "block" else "拦或旗（block＋flag）"
+        name = {"block": "拦（admitted 假）", "suspect": "拦或可疑旗（不计 " + "、".join(INFO_FLAGS) + "）"}.get(t, "拦或旗（block＋flag）")
         print(f"  {name}：检出率 {x['hit_bad']}/{r['bad']}＝{x['recall']}  误报率 {x['hit_good']}/{r['good']}＝{x['false_alarm_rate']}  精确率 {x['precision']}")
     for k, v in sorted(r["by_set"].items()):
         print(f"  测试集 {k}：{v['columns']} 列 坏 {v['bad']}  拦或旗命中 坏 {v['any_hit_bad']}／好 {v['any_hit_good']}")

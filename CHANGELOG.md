@@ -5,7 +5,46 @@
 
 ## [未发版]
 
+- PATCH（纯评测，不碰 Step，指纹不变；CV2 2026-12-03，CV0 定）：`cut-gate` 真值改按最终产物算（`score_rev` 2，不可与旧值直比）：`row_segment` 的格里 `cell_shrink` 判成空格的不算字，剩下的格再对金标；金标是字而产物清空记丢字坏列、留在分母（`dropped`）。旧口径留副指标 `*_rs`。起因：脉经逐格核对，6 列只因列尾框线／污点被 row_segment 记成字而算坏，最终产物其实对。框级错（字框长进邻字、被切）仍归 `cut-gate-cell`：cut-bench 紧框没跟线位订正，直线格线表达不了字间交错，试算史記坏列 9→103，不能用。配 dataset cut-bench 1.7.2（#348）一起重标。
+- PATCH（纯评测，不碰 Step，指纹不变；CV2 2026-12-03）：`cut-gate` 多报一档 `suspect`（`suspect_recall`／`suspect_false_alarm`／`suspect_precision`，逐列 `suspect`）：拦，或带说明性旗 `cut_touching`、`cut_improvable` 以外的任一旗。起因：脉经 695 列、史記 275 列上九成好列带这两条旗，带旗列的坏列率与全体持平（脉经粘连 ≥1 条 5.8% 对全体 5.6%），条数门槛 `touching_min`／`improvable_min` 怎么取都分不开好坏列，「拦或旗」一档因此没有分辨力（好列被旗 0.88／0.90）；不计它们后脉经检出 20/38、好列被旗 0.20，史記 7/9、0.37。主指标 `any_recall` 与护栏不动，基线不用重标。
+- PATCH（指纹变更：row_segment 起过期；#2555，Sheldon 线）：row_segment 1.56，人钉整列格（manual_cells）与职名列的格按落定的格框补算 `ink_ratio`（原落默认 0.0，GM4 报全唐文 030 b9 第 92 页）。不在 v0.10.29，留到下一个改指纹的版本。
 - 【PATCH，row_segment 指纹（只开了开关的书）】`row_segment.roster_frag_fix`（缺省开，12-03 总管定；只对配了 `roster_pages` 且给了整理本的写本组书起作用）：题署列块数碰巧等于整理本字数、实则碎块并字（『二』『三』被劈、并『十』）时按块高下限并碎块再补块数；没写键的书指纹不变；汉书 01 册 24 页 A/B 19 列变、变坏 0。
+
+## [0.10.29] - 2026-12-03
+
+> 发版说明（CV0）：PATCH，只动评测与文档，**指纹不变**，各书不用改钉。从 v0.10.28 tag 切、cherry-pick #2556 #2557 #2558 #2559；dev 上的 #2555（row_segment 1.56，人钉整列格补 ink_ratio，row_segment 起过期）不在本版，避免刚升钉 v0.10.27 的书又整链过期，留到下一个改指纹的版本一起发。
+> - #2557 #2558 decide-bench `--strict-uid`：重放后核身份账覆盖现行切分，结果加 `metrics.uid_gap_pages`，可信门第 6 条只在 strict 时判；基线重标统一带 `--strict-uid`。
+> - #2559 cut-2d `by_vol` 与总分同口径（人定列不进分母），另报 `pinned_columns`。
+> - #2556 exp_framework：从切分步起跑的 A/B，两臂重放 char_decide 前先 `guji uid advance`。
+
+- PATCH（纯评测，不碰 Step，指纹不变；CV4 2026-12-03，GM2 提）：decide bench 接 `--arg strict_uid`（转 run.py `--strict-uid`），score 把身份账缺口页数记进 `metrics.uid_gap_pages`（＋`uid_gap_strict`），可信门第 6 条：strict 且缺口>0 判 failed；没带 strict 只记不判。
+- PATCH（纯评测，不碰 Step，指纹不变；CV4 2026-12-03，CV0 要求）：decide-bench 新增 `uid_cover`：重放后核身份账有没有覆盖现行切分（`UidLedger.miss_reason`／`alt_sibling`），没覆盖的页提醒并写 `uid_gaps-<名字>.json`，`--strict-uid` 退出码 2；防试跑产物不进账时带 u 的无框人裁悄悄丢、看着像「少放行」。
+- PATCH（只改文档）：`doc/参考/exp_framework.md` 已知限制补一条：从切分步起跑的开关 A/B，两臂重放 char_decide 前都要先 `guji uid advance`，否则带 u 的人裁悄悄丢（CV2 12-03）。
+
+## [0.10.28] - 2026-12-03
+
+> 发版说明（CV0）：PATCH，只修评测。带 #2551：decide-bench 缺件拒跑不再查 read-rare 的 unicode-cjk-ab 索引（v0.10.27 decide 重标 12 单被误拦）。**指纹不变**，各书产物不过期；已钉 v0.10.27 的不必改钉，跑 decide-bench 的执行机用 v0.10.28。
+
+- PATCH（纯评测，不碰 Step，指纹不变；CV0 12-03，GM2 报）：decide-bench 缺件拒跑（#2526）不再查 read-rare 的 unicode-cjk-ab 向量索引，只查 torch、joblib／sklearn、CNN 权重。3c 用的是按书字表的索引，不是那一份；v0.10.27 decide 基线重标 12 单因此全被误拦，而同机 3c 照常全过。索引真缺时 3c 整步失败，仍由 `variant_problems` 判变体失败、不往下评。
+
+## [0.10.27] - 2026-12-03
+
+> 发版说明（CV0）：PATCH。带 #2532 #2528 #2537 #2539 #2545 #2546 #2547 #2548。
+> - **指纹变更：row_segment 起过期**（#2537；另 #2546 cut_gate 起、#2532／#2528 char_decide 起，都在 row_segment 下游）。已钉的书升钉后从 row_segment 起过期；**出过 v0.1 的册只标过期、不重跑**。
+> - uid 账 @alt「A＋D」：CV3 的 D（#2532，seed_admit 无候选列页按 align_ref 定的列绑人裁）＋CV4 #2528（查账/入账 @alt 口径不一致报 why=ledger_sha_mismatch，只读探针）。D 的 A/B 四书逐字节一致（脉经 1 册 68 页、殿本 04 43 页、史記 20 42 页、全唐文 004 42 页，GM2）。
+> - #2537 三开关改缺省开：`row_segment.page_map_expect`、`row_segment.grid_end_regrow`（60）、`cut_gate.end_ink_rows`（60，只记旗）。全唐文 64 页好转 15 变坏 0；史記写本 42 册 40 页开关两臂 border_detect→cut_gate 逐字节 0 差；**殿本书层已关**（`grid_end_regrow: 0`、`cut_gate.end_ink_rows: 0`，ZM，rev 2034727）。CHANGELOG 原写 MINOR，按 11-30「改缺省照常发 PATCH」改为 PATCH。
+> - #2546 出口闸两条新旗 `cell_nonchar_ink`、`cell_overlap`（缺省开、只记不拦，不动放行）。
+> - #2539 #2545 #2547 #2548 只动评测与登记表。底库仍 b37。#2544 end_rule_trim 不在本版。
+
+- PATCH（指纹变更：cut_gate 起过期，只多旗、不动拦；CV2，QTW 12-02 报的四类漏检里的两类）：出口闸加两条缺省开的旗。①格级 `cell_nonchar_ink`（`nonchar_thick_max` 0.005、`nonchar_stroke_pct` 0.12，随 `foreign_ink`）：字框里的墨经页宽 0.12% 的方核腐蚀后剩不到 0.5%——印章残墨、折痕、污点被当成字，或格里没墨；`cells_foreign[].thick` 记比值。全唐文 031–060 钉子证实不是字的 27 格报 25（留出册 9/9，原规则 0、cellq_v2 2），好格 0/1223；脉经 2、汉书、史記 3 万格只报 3 格折痕。②列级 `cell_overlap`（`overlap_ratio` 0.1）：同道相邻两格上下重叠超过 0.1×格距（人定切分两格的框叠了）；7.8 万列只报 2 列。两条写 0 关，缺省值不进参数 dump。`cut-gate-cell` 的 `by_signal` 加 `cell_nonchar_ink`；全唐文评测份检出 12/30→21/30、误报 13 不变。
+
+- PATCH（改 `steps/seed_admit.py`，**char_decide 起判过期**；与 CV4 #2528 同一个 PATCH 发）：没有候选备选列的页，步内读人裁绑定（`feedback.bindings.page_state`→`alt_cols_of`）改按 align_ref 已定的列算 `cells_sha`（`alt_override` 钉住），不再读磁盘上一轮 char_decide 留下的 `alt_cols`。起因：脉经 2:37:1:3「兩」等 13 格人裁在新包步内查不到字格身份账（`@alt` 后缀与账不一致）→ 退回按框绑 → review；同一事件步内步外绑定不同、还取决于上一轮磁盘状态。史記 20 八页（6,16,…,76）char_decide 与 origin/dev 逐字节相同（`scripts/code_equiv.py check --step char_decide --always`，只作证据、不登记）；测试 `tests/test_alt_cut.py::test_seed_admit_no_cand_pins_alt_cols_not_disk`。账侧（advance 登记 base／@alt 两三份）由 GM2 manager 做，两边都到位 13 格才全绑回。
+
+- PATCH（只读探针，缺省不改任何绑定；指纹变更：char_decide 起过期——bindings.py／rulings.py 在 char_decide 的 code_deps 里，绑定行多一个 why；建议与 CV3 的 D 同一个 PATCH 一起过期；CV4 2026-12-03，总管定）：`by_u` 开着、页上有带 `anchor.u` 的事件却查不到字格身份账，且账里有这页「只差 `@alt` 后缀」的另一份状态（`UidLedger.alt_sibling`）时，绑定行记 `why=ledger_sha_mismatch`＋`ledger_sha_sibling`，别静默退回按框绑（脉经 2 的 37:1:3 等 13 格：步内 cells_sha 无后缀、账是定字后 `@alt10` 入的）。只报不改，status／bound 不变，已有 why 的行不动。
+
+- PATCH（12-02，GM2，纯评测）：cut-2d `guard_overrides` 加脉经 99k3i35yww lost_cols 4（册 1 四列真跟丢，CV2 看图确认，出处 #21853；回收条件写在 cut.py 注释）。不动产物。
+
+- PATCH（指纹变更：row_segment、cut_gate 起过期；CV2 Q9，Sheldon 12-02「开关尽量都直接开」）：`row_segment.page_map_expect`、`row_segment.grid_end_regrow`（60）、`cut_gate.end_ink_rows`（60）改缺省开（开着不进参数 dump，写 false／0 才进）。证据：全唐文 64 页 bench 开比关好转 15 变坏 0（page_map_expect 12＋END_GAP 3）；grid_end_regrow 只动两列（真漏字）；其余书逐字节待 GM2 cut-2d 核。出过 v0.1 的册只标过期不重跑。
 
 ## [0.10.26] - 2026-12-02
 

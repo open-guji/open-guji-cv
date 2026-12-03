@@ -87,6 +87,56 @@ def test_gate_metrics_recall_and_false_alarm(tmp_path):
     assert {x["col"] for x in r["false_alarm"]} == {"01:5:2", "01:5:4"}
 
 
+def test_gate_metrics_suspect_tier_ignores_info_flags(tmp_path):
+    """suspect 档：只带说明性旗（粘连、可改善）的列不算被闸怀疑；any 档照旧算。"""
+    b, prod = _bench(tmp_path)
+    (prod / "cut_gate").mkdir()
+    gm = {"page": 5, "admitted": True, "columns": [{"col": c, "admitted": True, "reject": [], "flags": []} for c in (1, 2, 3, 4)]}
+    rg = {"page": 5, "admitted": True, "columns": [
+        {"col": 1, "admitted": True, "flags": ["cut_touching：2 条格线真粘连（R2s），图像极限，flag 不算错",
+                                               "cell_foreign_ink：slot 4（0.15） 字框里带进上下邻字的墨（flag 不算错）"]},
+        {"col": 2, "admitted": True, "flags": ["cut_touching：1 条格线真粘连（R2s），图像极限，flag 不算错"]},
+        {"col": 3, "admitted": True, "flags": ["cut_improvable：1 条格线可改善（R2），未修"]},
+        {"col": 4, "admitted": True, "flags": []}]}
+    (prod / "cut_gate" / "p0005.json").write_text(json.dumps({"gate_manifest": gm, "row_segment_gate_manifest": rg}))
+    r = cut_bench.gate_metrics(b, prod.parent)
+    assert (r["bad"], r["good"]) == (1, 3)
+    assert r["tiers"]["any"]["hit_bad"] == 1 and r["tiers"]["any"]["hit_good"] == 2
+    assert r["tiers"]["suspect"]["hit_bad"] == 1 and r["tiers"]["suspect"]["hit_good"] == 0
+    assert r["tiers"]["suspect"]["precision"] == 1.0
+    assert [r["cols"][f"01:5:{c}"]["suspect"] for c in (1, 2, 3, 4)] == [True, False, False, False]
+
+
+def test_gate_metrics_final_truth(tmp_path):
+    """真值按最终产物：cell_shrink 判空的格不算字——金标没有的被清掉＝对，金标是字被清掉＝丢字记坏；旧口径留在 rs。"""
+    b, prod = _bench(tmp_path)
+    (prod / "cut_gate").mkdir()
+    gm = {"page": 5, "admitted": True, "columns": [{"col": c, "admitted": True, "reject": [], "flags": []} for c in (1, 2, 3, 4)]}
+    (prod / "cut_gate" / "p0005.json").write_text(json.dumps({"gate_manifest": gm}))
+    rs = json.loads((prod / "row_segment" / "p0005.json").read_text())
+    cols = {c["col"]: c for c in rs["cells"]["columns"]}
+    base = cut_bench.gate_metrics(b, prod.parent)
+    assert base["scoring"] == "final" and base["rs"]["bad"] == base["bad"] and base["dropped"] == base["junk_ok"] == []
+    good = next(int(k.rsplit(":", 1)[1]) for k, v in base["cols"].items() if not v["bad"])
+    # ① 好列：最终步把一个金标里的字清空 → 丢字，新口径坏、旧口径好
+    cell = next(c for c in cols[good]["cells"] if c.get("kind") not in ("blank", None))
+    (prod / "cell_shrink").mkdir()
+    ci = {"char_index": {"page": 5, "columns": [{"chars": [
+        {"id": f"01:5:{good}:{cell['slot']}", "slot": cell["slot"], "sub": cell.get("sub"), "cell_type": "empty"}]}]}}
+    (prod / "cell_shrink" / "p0005.json").write_text(json.dumps(ci))
+    r = cut_bench.gate_metrics(b, prod.parent)
+    assert r["dropped"] == [f"01:5:{good}"] and r["bad"] == base["bad"] + 1 and r["rs"]["bad"] == base["bad"]
+    # ② 好列：row_segment 多出一格（金标没有），最终步清掉 → 旧口径坏、新口径好
+    junk = dict(cell, slot=99, quad_page=[[p[0], p[1] + 5000] for p in cell["quad_page"]])
+    cols[good]["cells"].append(junk)
+    (prod / "row_segment" / "p0005.json").write_text(json.dumps(rs))
+    ci["char_index"]["columns"][0]["chars"] = [{"id": f"01:5:{good}:99", "slot": 99, "sub": junk.get("sub"), "cell_type": "empty"}]
+    (prod / "cell_shrink" / "p0005.json").write_text(json.dumps(ci))
+    r = cut_bench.gate_metrics(b, prod.parent)
+    assert r["junk_ok"] == [f"01:5:{good}"] and r["bad"] == base["bad"] and r["rs"]["bad"] == base["bad"] + 1
+    assert cut_bench.gate_metrics(b, prod.parent, final=False)["bad"] == base["bad"] + 1
+
+
 def test_gate_metrics_skips_pages_without_gate(tmp_path):
     b, prod = _bench(tmp_path)
     r = cut_bench.gate_metrics(b, prod.parent)
@@ -142,6 +192,8 @@ def test_bench_cut_gate_items(tmp_path):
     (work / "bk").symlink_to(b)
     r = cut_parts._gate_score(_ctx(tmp_path, b), tmp_path / "run")
     assert r.metrics["any_recall"] == 1.0 and r.metrics["block_recall"] == 1.0
+    assert r.metrics["suspect_recall"] == 1.0 and all("suspect" in x for x in r.items)
+    assert r.metrics["scoring"] == "final" and r.metrics["any_recall_rs"] == 1.0 and r.metrics["dropped_cols"] == 0
     assert {x["id"]: x["ok"] for x in r.items} == {"01:5:1": True, "01:5:2": False, "01:5:3": True, "01:5:4": True}
 
 
@@ -505,3 +557,63 @@ def test_is_lost_flags_column_with_half_bad_cells_or_many_splits():
     assert is_lost(40, 40, 10)           # 劈字 ≥ 10（不到一半也算）
     assert not is_lost(40, 40, 9)
     assert not is_lost(0, 0, 0)          # 没有金标格
+
+
+def test_by_vol_scores_each_volume_separately():
+    """cut-2d 按册出分（CV0 2026-12-03）：总分照出，另给每册 n／col_exact／lost_cols／lost_list。"""
+    from open_guji_cv.eval.benches import cut as C
+    cols = {"1:5:1": {"exact": True}, "1:5:2": {"exact": False}, "2:7:1": {"exact": True}, "2:7:2": {"exact": True}, "2:7:3": {"exact": False}}
+    r = C.by_vol(cols, ["1:5:2", "2:7:3"])
+    assert r == {"1": {"n": 2, "col_exact": 0.5, "lost_cols": 1, "lost_list": ["1:5:2"], "pinned_columns": 0},
+                 "2": {"n": 3, "col_exact": 0.6667, "lost_cols": 1, "lost_list": ["2:7:3"], "pinned_columns": 0}}
+    cols["2:7:4"] = {"exact": False, "pinned": True}        # 人定切分的列不进分母，另报个数
+    r = C.by_vol(cols, ["1:5:2", "2:7:3"])
+    assert r["2"]["n"] == 3 and r["2"]["col_exact"] == 0.6667 and r["2"]["pinned_columns"] == 1
+    assert C.by_vol({}, []) == {}
+
+
+def _lost_spec(overrides):
+    from open_guji_cv.eval import bench as B
+    return B.BenchSpec(id="t-bv", title="t", steps=("s",), owner="CV2", gold="x/y", needs=("gold",), primary="col_exact",
+                       run=lambda c: c.work, score=lambda c, p: None, guards=(B.Guard("lost_cols", "max", 0),),
+                       guard_overrides={"bk": overrides})
+
+
+def _res(by_vol):
+    from open_guji_cv.eval import bench as B
+    m = {"col_exact": 0.9, "lost_cols": sum(v["lost_cols"] for v in by_vol.values()), "by_vol": by_vol}
+    return B.BenchResult("t-bv", "bk", list(by_vol), m, "col_exact")
+
+
+def test_guard_overrides_by_vol():
+    """按册门：总门＝各册门之和，各册的门写进 by_vol[册].guards；没写的册用护栏缺省 0；册越线整体 regressed。"""
+    from open_guji_cv.eval import bench as B
+    bv = {"1": {"n": 10, "col_exact": 0.9, "lost_cols": 4, "lost_list": []}, "2": {"n": 10, "col_exact": 0.9, "lost_cols": 0, "lost_list": []}}
+    r = B.apply_guards(_lost_spec({"by_vol": {"1": {"lost_cols": 4}}}), _res(bv))
+    g = {x["metric"]: x for x in r.guards}
+    pv = {v: r.metrics["by_vol"][v]["guards"][0] for v in ("1", "2")}
+    assert r.status == "ok" and g["lost_cols"]["limit"] == 4 and pv["1"]["limit"] == 4 and pv["2"]["limit"] == 0 and pv["2"]["status"] == "ok"
+    bv["2"]["lost_cols"] = 1                      # 册 2 本来 0，出了一列：总数 5>4 与册 2 一行都红
+    r = B.apply_guards(_lost_spec({"by_vol": {"1": {"lost_cols": 4}}}), _res(bv))
+    assert r.status == "regressed" and r.metrics["by_vol"]["2"]["guards"][0]["status"] == "regressed"
+    bv["1"]["lost_cols"], bv["2"]["lost_cols"] = 3, 1        # 总数 4 没超总门 5、册 2 超了：不能被册 1 的余量盖住
+    r = B.apply_guards(_lost_spec({"by_vol": {"1": {"lost_cols": 4}}}), _res(bv))
+    assert r.status == "regressed"
+    # 没写 by_vol 的旧写法不变：书级 {"lost_cols": 4} 只管总数，不出分册行
+    r = B.apply_guards(_lost_spec({"lost_cols": 4}), _res({"1": dict(bv["1"], lost_cols=4), "2": dict(bv["2"], lost_cols=0)}))
+    assert r.status == "ok" and [x["metric"] for x in r.guards] == ["lost_cols"] and "guards" not in r.metrics["by_vol"]["1"]
+
+
+def test_two_volumes_use_their_own_book_config(tmp_path):
+    """两册书层配置不同时各册用自己的（脉经 1 不开判官、2 开）：`ctx.real_kv(step, 册)` 逐册读 `books/<册>.yaml`，互不串。"""
+    from open_guji_cv.eval import bench as B
+    books = tmp_path / "data" / "books"
+    books.mkdir(parents=True)
+    (books / "1.yaml").write_text("id: '1'\nraw_dir: raw\nparams:\n  row_segment: {boundary_net_p: 0.01}\n", encoding="utf-8")
+    (books / "2.yaml").write_text("id: '2'\nraw_dir: raw\nparams:\n  row_segment: {boundary_net: boundary_net_shiji_v1, boundary_net_p: 0.05}\n",
+                                  encoding="utf-8")
+    ctx = B.BenchCtx("bk", ["1", "2"], tmp_path / "w", {"data": str(tmp_path / "data")})
+    k1, k2 = ctx.real_kv("row_segment", "1"), ctx.real_kv("row_segment", "2")
+    assert "boundary_net" not in k1 and k2["boundary_net"] == "boundary_net_shiji_v1"
+    assert k1["boundary_net_p"] == 0.01 and k2["boundary_net_p"] == 0.05
+    assert ctx.config_src("1") == "book:bk/1" and ctx.config_src("2") == "book:bk/2"

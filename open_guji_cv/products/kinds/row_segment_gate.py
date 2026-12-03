@@ -37,7 +37,9 @@ class CellForeign(BaseModel):
     own_h: float | None = None
     """扣掉外来墨后本字墨的行跨度÷框高（CV0 11-30）；「一二三」这类扁字的框被撑高、罩进邻字末笔时很小。旧产物没有。"""
     hits: list[str] = Field(default_factory=list)
-    """过了阈值的旗名（cell_foreign_ink／cell_frame_ink／cell_frame_line）。"""
+    """过了阈值的旗名（cell_foreign_ink／cell_frame_ink／cell_frame_line／cell_nonchar_ink）。"""
+    thick: float | None = None
+    """框里粗笔占比（`cell_foreign.thick_ratio`）；只在报了 cell_nonchar_ink 的格上记。None 不落盘。"""
     nb_blob: float | None = None
     """按字块归属量的邻字墨比例（`cell_foreign.blob_foreign`，`CutGateParams.foreign_blob` 开时才有；影子量，不进拦截）。
     hits 里只有 cell_foreign_blob 的格＝矩形量没过阈值、按字块量过了。None 不落盘。"""
@@ -56,6 +58,8 @@ class CellForeign(BaseModel):
                 d.pop("nb_blob", None)
             if d.get("nb_rect") is None:
                 d.pop("nb_rect", None)
+            if d.get("thick") is None:
+                d.pop("thick", None)
         return d
 
 

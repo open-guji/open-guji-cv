@@ -154,3 +154,18 @@ def test_manual_fit_crop_degenerate_box_does_not_crash():
             (x0, y0, x1, y1), p, iw, ih = _manual_fit_crop(img, box, 0.1, drop_foreign=drop)
             assert x1 >= x0 and y1 >= y0
             assert not (p < 128).any()          # 没有框内，图块里不留墨
+
+
+def test_manual_cells_recompute_ink_ratio():
+    """钉后格框要重算 ink_ratio（此前一律 0.0）：上格半黑、下格全白。"""
+    import numpy as np
+    gate, wins = _env()
+    img = np.full((200, 100), 255, np.uint8)
+    img[0:50, :] = 0
+    pc = PageCells(page=5, period=100.0, ref_w=200.0, columns=[_col(1), _col(2)])
+    spec = [{"slot": 1, "kind": "char", "y0": 0, "y1": 100, "x0": 0, "x1": 100},
+            {"slot": 2, "kind": "char", "y0": 100, "y1": 200, "x0": 0, "x1": 100}]
+    out = _apply_manual_cells(pc, {2: spec}, gate, wins, img_of=lambda c: img)
+    assert [c.ink_ratio for c in out.columns[1].cells] == [0.5, 0.0]
+    base = _apply_manual_cells(pc, {2: spec}, gate, wins)      # 不给图＝旧行为
+    assert [c.ink_ratio for c in base.columns[1].cells] == [0.0, 0.0]
