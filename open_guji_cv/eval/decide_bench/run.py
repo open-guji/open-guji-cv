@@ -63,6 +63,7 @@ ap.add_argument("--group-pages", type=int, default=0,
 ap.add_argument("--gold-pages", action="store_true", help="只跑有金标（active）的页，页内整页照跑；金标稀疏的新册（全唐文 qtw-new）用，score 只对这些页打分")
 ap.add_argument("--no-warm-check", action="store_true", help="cv≥#1952（dev 17888d4）后冻结包可直接跑，不再要求字块缓存/--warm-cv")
 ap.add_argument("--guji", default=str(Path(sys.executable).with_name("guji")))
+ap.add_argument("--strict-uid", action="store_true", help="身份账没覆盖现行切分的页（带 u 的无框人裁会悄悄丢）→ 退出码 2；缺省只提醒并写 <工作目录>/uid_gaps-<名字>.json（CV0 12-03）")
 ap.add_argument("--allow-missing-deps", action="store_true", help="本机缺 torch／joblib／向量索引也照跑（只提醒；缺省拒跑，退出码 2）")
 a = ap.parse_args()
 from open_guji_cv.eval.decide_bench.env_check import require_deps, variant_problems
@@ -140,6 +141,23 @@ for b in bench["books"]:
         _bad = variant_problems(work / "exp" / cfg["name"] / _v / vol, _final)
         if _bad:     # 某步全页失败／最终步没产出：整个变体判失败，不往下评（否则 score 会读到快照里的旧产物）
             raise SystemExit(f"✗ 变体 {_v}（{b['ws']}/{vol}）判失败，不往下评：" + "；".join(_bad))
+        _vroot = work / "exp" / cfg["name"] / _v / vol          # 身份账覆盖检查：现行切分的 cells_sha 在账里吗
+        try:
+            from open_guji_cv.eval.decide_bench.uid_cover import uid_gaps, format_gaps
+            from open_guji_cv.products.store import ProductStore
+            _pgs = sorted(int(x.stem[1:]) for x in (_vroot / _final).glob("p*.json") if x.stem[1:].isdigit())
+            _gaps = uid_gaps(vol, _pgs, ProductStore(_vroot.parent), cells_from=None)
+        except Exception as _e:                                   # noqa: BLE001 —— 检查本身出错只提醒，不挡评测
+            print(f"⚠ 身份账覆盖检查没跑成（{type(_e).__name__}: {_e}）", flush=True)
+            _gaps = []
+        if _gaps:
+            _gf = work / f"uid_gaps-{a.name}.json"
+            _all = json.loads(_gf.read_text(encoding="utf-8")) if _gf.exists() else {}
+            _all[f"{b['ws']}/{vol}/{_v}"] = _gaps
+            _gf.write_text(json.dumps(_all, ensure_ascii=False, indent=1), encoding="utf-8")
+            print("⚠ " + format_gaps(vol, _gaps), flush=True)
+            if a.strict_uid:
+                raise SystemExit(2)
     for v, k in ((("P", "A"), ("Q", "B")) if a.params_a else (("B", "A"),) if (a.b_only and a.params) else (("A", "A"), ("B", "B")) if a.params else (("A", "A"),)):
         runs[k].append(f"{b['ws']}/{vol}={work / 'exp' / cfg['name'] / v / vol}")
 
