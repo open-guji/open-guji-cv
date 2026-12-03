@@ -254,6 +254,136 @@ def _trim_ink(ctx: RunContext, page: int, cols: list, p: InkTrimParams) -> None:
             r.width, r.height = max(1.0, float(r.width) - dl - dr), max(1.0, float(r.height) - dt - db)
 
 
+class SideRuleTrimParams(BaseModel):
+    """`CellShrinkParams.side_rule_trim` 的判据（CV2 2026-12-02，cut-lr-frame 人判金标上定的，见 `side_rule_trim_box`）。"""
+    zone: float = 0.3
+    """只认落在字框左／右外缘这么宽（占框宽）以内的竖线。"""
+    ext_min: float = 0.25
+    """竖线是页上一整块墨（8 连通），要伸出字框上或下至少这么多倍框高——界行、版框竖线是长的，字的竖画不出框。"""
+    col_min: float = 0.4
+    """该墨块在某像素列上占框高这么多才算线列（量线的内沿）。"""
+    # 下面像素量一律按页图宽（＝半页宽，各书页图都是半页）的比例记，换分辨率不用改（Sheldon 12-02 定）。
+    # 括号里是 1900px 宽（朱楓林集、汉书、殿本、史記约 1750–1950）时的像素值。
+    max_w: float = 0.0074
+    """线列最宽占页宽这么多（≈14px）；更宽的不是线（粗笔、污块），不动。"""
+    mean_w: float = 0.0063
+    """长墨块的平均线宽（面积／高）上限，占页宽（≈12px）：界行、版框 4–7px；字的长竖钩连到邻字（史記 42:59:6 尾「刺」的立刀）、
+    网点底子连成的大块都更粗。"""
+    inset: float = 0.0005
+    """收到线内沿再往里这么多（占页宽，≈1px，至少 1px），再贴墨。"""
+    keep_lost: float = 1.1e-5
+    """保护：收框后框外多出来的「非长线」墨（字的笔画）面积超过页宽²×此值（≈40px²）就不收（史記 42:2:7:6 会丢 493 像素）。"""
+    speck: float = 8.3e-6
+    """贴墨时面积小于页宽²×此值（≈30px²）的连通块不撑框。"""
+
+
+def rule_cols_extend(lab: np.ndarray, st: np.ndarray, l: int, cx0: int, cx1: int, y0: int, y1: int, need: float) -> bool:
+    """墨块 `l` 在像素列 [cx0, cx1) 上从框上沿往上、或从框下沿往下**连续**伸出 ≥ `need` 行：真是穿出框的那条线，
+    不是贴线字笔画的列（汉书 2:159:7 列首「以」左竖碰界行、下面又连着下一字，整块连成长墨块，
+    框里占高够的列其实是字的竖：它在框边外一行都没有；cv2/side-rule-trim 12-03）。"""
+    _, y, _, h, _ = st[l]
+    band = (lab[y:y + h, cx0:cx1] == l).any(1)          # 行 y..y+h-1
+    up = 0
+    r = y0 - 1 - y
+    while 0 <= r < h and band[r]:
+        up, r = up + 1, r - 1
+    down = 0
+    r = y1 - y
+    while 0 <= r < h and band[r]:
+        down, r = down + 1, r + 1
+    return max(up, down) >= need
+
+
+def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tuple[int, int, int, int],
+                       p: SideRuleTrimParams) -> tuple[int, int] | None:
+    """字框左右边带进的界行／版框竖线：收到线的内沿再贴墨。
+
+    `ink` 页图二值墨、`lab`/`st` 其 8 连通标号与统计；`box`＝原图左上坐标 (x0, y0, x1, y1)，右开。
+    → 新的 (x0, x1)（原图左上坐标，右开），不改或不该改时 None。上下不动。
+    判据：框内的墨块若伸出框上／下 ≥ `ext_min`×框高、平均线宽 ≤ `mean_w`（长线），且它占框高 ≥ `col_min` 的像素列整段落在左／右外缘 `zone` 里、
+    宽不超 `max_w`，就把框的这一侧收到线内沿＋`inset`，再按剩下的墨（面积 ≥ `speck`×页宽²）贴墨。
+    收完框外多出的非长线墨 > `keep_lost`×页宽² 不收（线是字的笔画连出去的那种）。像素量都按页宽（半页宽）比例换算。"""
+    x0, y0, x1, y1 = box
+    bw, bh = x1 - x0, y1 - y0
+    if bw < 8 or bh < 8:
+        return None
+    W = ink.shape[1]
+    max_w, mean_w = p.max_w * W, p.mean_w * W
+    inset = max(1, int(round(p.inset * W)))
+    keep_lost, speck = p.keep_lost * W * W, p.speck * W * W
+    sub = lab[y0:y1, x0:x1]
+    z = int(p.zone * bw)
+    nx0, nx1 = x0, x1
+    long_ids = []
+    for l in np.unique(sub):
+        if l == 0:
+            continue
+        _, y, _, h, a = st[l]
+        if max(y0 - y, y + h - y1, 0) < p.ext_min * bh or a / max(1, h) > mean_w:
+            continue
+        long_ids.append(l)
+        colf = (sub == l).sum(0) / bh
+        cols = np.nonzero(colf >= p.col_min)[0]
+        if cols.size == 0:
+            continue
+        c0, c1 = int(cols[0]), int(cols[-1]) + 1
+        if c1 - c0 > max_w or not rule_cols_extend(lab, st, l, x0 + c0, x0 + c1, y0, y1, p.ext_min * bh):
+            continue
+        if c1 <= z:
+            nx0 = max(nx0, x0 + c1 + inset)
+        elif c0 >= bw - z:
+            nx1 = min(nx1, x0 + c0 - inset)
+    if (nx0, nx1) == (x0, x1) or nx1 - nx0 < 8:
+        return None
+    import cv2
+    m = ink[y0:y1, nx0:nx1].astype(np.uint8)
+    n, _, cst, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+    keep = [cst[i] for i in range(1, n) if cst[i, 4] >= speck]
+    if not keep:
+        return None
+    gx0 = nx0 + int(min(k[0] for k in keep))
+    gx1 = nx0 + int(max(k[0] + k[2] for k in keep))
+    if (gx0, gx1) == (x0, x1):
+        return None
+    # 保护：框外多出来的非长线墨
+    lost = sub.copy()
+    lost[:, gx0 - x0:gx1 - x0] = 0
+    lost_px = int(((lost > 0) & ~np.isin(lost, long_ids)).sum())
+    if lost_px > keep_lost:
+        return None
+    return gx0, gx1
+
+
+def _trim_side_rules(ctx: RunContext, page: int, cols: list, p: SideRuleTrimParams) -> None:
+    """`side_rule_trim`：逐个字格去掉左右边带进的界行／版框竖线（就地改 `CharRec.bbox_page`／宽）。字块不动。
+
+    `bbox_page` 右上原点：原图左上 x ＝ W−1−x，框在原图上是 [W−1−x1, W−1−x0] 闭区间。骑线字不收。"""
+    import cv2
+    gray = ctx.raw_page(page)
+    H, W = gray.shape[:2]
+    ink = gray < INNER_INK_THRESHOLD
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    for c in cols:
+        for r in c.chars:
+            if r.cell_type != "char" or not r.bbox_page or any(f.startswith(STRADDLE_FLAG) for f in r.flags):
+                continue
+            x0, y0, x1, y1 = r.bbox_page
+            lx0, lx1 = max(0, int(W - 1 - x1)), min(W, int(W - 1 - x0) + 1)
+            ya, yb = max(0, int(y0)), min(H, int(y1) + 1)
+            got = side_rule_trim_box(ink, lab, st, (lx0, ya, lx1, yb), p)
+            if got is None:
+                continue
+            gx0, gx1 = got
+            dl, dr = gx0 - lx0, lx1 - gx1                     # 原图左边收 dl ＝ 右上坐标 x1 减 dl
+            nb = (x0 + dr, y0, x1 - dl, y1)
+            r.bbox_page = tuple(round(float(v), 2) for v in nb)
+            r.width = max(1.0, float(r.width) - dl - dr)
+            if SIDE_RULE_FLAG not in r.flags:
+                r.flags = list(r.flags) + [SIDE_RULE_FLAG]
+
+
+#: `side_rule_trim` 收过的格打的旗。
+SIDE_RULE_FLAG = "side_rule_trim"
 def _trim_end_rule(ctx: RunContext, page: int, cols: list, p: EndRuleTrimParams) -> None:
     """`end_rule_trim`：每列首格（最小格号，夹注 a/b 都算）收上边、尾格（最大格号）收下边，剥掉框里的版框横线行
     （`seg.end_rule.end_rule_trim_box`）。就地改 `CharRec.bbox_page`／高；字块不动。印章压着的格、骑线字不收。"""
@@ -549,6 +679,10 @@ class CellShrinkParams(BaseModel):
     墨点那一截空白收掉；原图上最外一条没墨的边才往里收（收到离墨 `keep_px`、最多 `max_px`），笔画贴边的边不动。
     缺省框贴着墨（keep_px 0，Sheldon 11-29 定不留 2px 边）。只改 `bbox_page`／宽高，字块不动（仍留 TIGHT_MARGIN）。
     2026-11-30 起缺省开（CV2 切字开关盘点，六书按版式 A/B）；书层写 `ink_trim: false` 关（全唐文；**不能写 null**：册配置 params 里的 null 是「删键、回落缺省」，会落回缺省开），关时不进参数哈希。判据见 `InkTrimParams`、`ink_trim_box`。"""
+    side_rule_trim: SideRuleTrimParams | None = Field(default_factory=SideRuleTrimParams)
+    """字框左右边带进的界行／版框竖线：收到线内沿再贴墨（CV2 2026-12-02，Sheldon 定「2b 之后的字框不应带左右边框，1px 也算」；
+    金标 dataset `char-segmentation/cut-lr-frame`，bench `cut-lr-frame`）。只改 `bbox_page`／宽，字块不动，改了的格打旗 `side_rule_trim`。
+    缺省开；书层写 `side_rule_trim: false` 关（不能写 null，同 `ink_trim`），关时不进参数哈希。判据见 `SideRuleTrimParams`、`side_rule_trim_box`。"""
     end_rule_trim: EndRuleTrimParams | None = Field(default_factory=EndRuleTrimParams)
     """列首／列尾字框剥上下版框线（CV2 2026-12-02，Sheldon 定「带框」1px 也算）：在列端那条边附近认出版框横线所在的行
     （整列宽开窗、去竖笔、连虚线断口、只认长横段且伸出本列两侧），框里从列端那条边连进来的线行收掉、再贴墨；
@@ -573,7 +707,7 @@ class CellShrinkParams(BaseModel):
     `ink_speck`（墨点：墨量 < speck_ink×参考字宽²且宽高比 < speck_aspect，扁的「一」不中）。参考字宽 `char_w`（px）不写就取本页正文字框宽中位数。
     只打旗、不改框与字块。缺省 None＝关，不进 dump。判据与阈值见 `InkMarkParams`、`ink_mark_flags`。"""
 
-    @field_validator("ink_trim", "end_rule_trim", mode="before")
+    @field_validator("ink_trim", "end_rule_trim", "side_rule_trim", mode="before")
     @classmethod
     def _ink_trim_false_is_off(cls, v):
         """书层写 `ink_trim: false`／`end_rule_trim: false` 关（缺省开）。"""
@@ -591,7 +725,7 @@ class CellShrinkParams(BaseModel):
         for k in _DROP_IF_NONE:
             if getattr(self, k) is None:
                 d.pop(k, None)
-        for k in ("ink_trim", "end_rule_trim"):
+        for k in ("ink_trim", "end_rule_trim", "side_rule_trim"):
             if getattr(self, k) is None:
                 if hashing:
                     d.pop(k, None)
@@ -1462,6 +1596,8 @@ class CellShrinkStep(Step):
             _apply_end_refit(ctx, page, cells, out, ctx.params_for(self).padding_ratio)  # type: ignore[attr-defined]
         if ctx.params_for(self).end_rule_trim is not None:  # type: ignore[attr-defined]
             _trim_end_rule(ctx, page, out, ctx.params_for(self).end_rule_trim)  # type: ignore[attr-defined]
+        if ctx.params_for(self).side_rule_trim is not None:  # type: ignore[attr-defined]
+            _trim_side_rules(ctx, page, out, ctx.params_for(self).side_rule_trim)  # type: ignore[attr-defined]
         if ctx.params_for(self).ink_trim is not None:  # type: ignore[attr-defined]
             _trim_ink(ctx, page, out, ctx.params_for(self).ink_trim)  # type: ignore[attr-defined]
         if ctx.params_for(self).ink_marks is not None:  # type: ignore[attr-defined]
