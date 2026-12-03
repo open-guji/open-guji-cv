@@ -427,3 +427,23 @@ def test_scorers_bump_score_rev():
     from open_guji_cv.eval import bench as B
     from open_guji_cv.eval.benches import decide as D, decide_gate as DG, decide_groups as DR  # noqa: F401
     assert B.get("decide").score_rev >= 5 and B.get("decide-groups").score_rev >= 5 and B.get("decide-gate").score_rev >= 6
+
+
+def test_uid_gaps_reports_uncovered_pages(monkeypatch, tmp_path):
+    """身份账没覆盖现行切分的页要列出来；册没有账不算缺口；只差 @alt 给提示（CV0 2026-12-03）。"""
+    import json
+    from open_guji_cv.eval.decide_bench import uid_cover as U
+    from open_guji_cv.feedback import bindings as B
+    from open_guji_cv.feedback.rulings import UidLedger
+    (tmp_path / "uid").mkdir()
+    (tmp_path / "uid" / "B1.jsonl").write_text(
+        json.dumps({"book": "B1", "page": 1, "cells_sha": "S1+P1", "map": {"1:1:1": 5}}) + "\n"
+        + json.dumps({"book": "B1", "page": 2, "cells_sha": "S2@alt3+P2", "map": {"1:1:1": 6}}) + "\n", encoding="utf-8")
+    shas = {1: ("S1", "P1"), 2: ("S2", "P2"), 3: ("S3", "P3")}
+    monkeypatch.setattr(B, "page_state", lambda book, page, store, cells_from=None: shas[page])
+    led = UidLedger(tmp_path)
+    gaps = U.uid_gaps("B1", [1, 2, 3], None, ledger=led)
+    assert [g["page"] for g in gaps] == [2, 3]
+    assert gaps[0]["alt_sibling"] == "S2@alt3+P2" and gaps[1]["alt_sibling"] is None
+    assert "2 页" in U.format_gaps("B1", gaps)
+    assert U.uid_gaps("无账册", [1], None, ledger=led) == []
