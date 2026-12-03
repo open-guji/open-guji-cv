@@ -40,7 +40,7 @@ SHARD = "char-segmentation/cut-gate-cells"
 GOLD = {"988g3f0wsu": f"{SHARD}/shiji", "995ejelvk0": f"{SHARD}/qtw", "99k3i35yww": f"{SHARD}/maijing"}
 #: 「并或劈后像单字」的坏格（labels 的 kinds）：图上看不出错，不算格级检测的漏检，另报
 CHAR_LIKE = "char_like"
-RULE_FLAGS = ("cell_foreign_ink", "cell_frame_ink", "cell_frame_line", "cell_nonchar_ink")
+RULE_FLAGS = ("cell_foreign_ink", "cell_frame_ink", "cell_frame_line", "cell_nonchar_ink", "cell_side_clip")
 HEADS = ("foreign", "trunc", "merge", "split")
 
 
