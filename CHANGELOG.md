@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（纯评测，不碰 Step，指纹不变；CV4 2026-12-03，GM2 提）：decide bench 接 `--arg strict_uid`（转 run.py `--strict-uid`），score 把身份账缺口页数记进 `metrics.uid_gap_pages`（＋`uid_gap_strict`），可信门第 6 条：strict 且缺口>0 判 failed；没带 strict 只记不判。
 - PATCH（纯评测，不碰 Step，指纹不变；CV4 2026-12-03，CV0 要求）：decide-bench 新增 `uid_cover`：重放后核身份账有没有覆盖现行切分（`UidLedger.miss_reason`／`alt_sibling`），没覆盖的页提醒并写 `uid_gaps-<名字>.json`，`--strict-uid` 退出码 2；防试跑产物不进账时带 u 的无框人裁悄悄丢、看着像「少放行」。
 - PATCH（只改文档）：`doc/参考/exp_framework.md` 已知限制补一条：从切分步起跑的开关 A/B，两臂重放 char_decide 前都要先 `guji uid advance`，否则带 u 的人裁悄悄丢（CV2 12-03）。
 
