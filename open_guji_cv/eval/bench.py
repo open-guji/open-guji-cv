@@ -374,7 +374,9 @@ def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
     5. 回退旧产物 `metrics.fallback_cells` > 0（CV0 2026-12-02）：本步没出产物、读了快照里的旧产物顶替
        （如 decide 读旧 seed_admit），分数不是被评版本的；12-02 human_leak 1474 虚惊即此。
     6. 身份账覆盖 `metrics.uid_gap_pages` > 0 且 `uid_gap_strict`（CV4 2026-12-03）：现行切分的 cells_sha 不在字格身份账里，
-       带 u 的无框人裁悄悄丢、看着像「少放行」。只在本次带 strict_uid 时判。"""
+       带 u 的无框人裁悄悄丢、看着像「少放行」。只在本次带 strict_uid 时判。
+    7. 身份账接不上的裁定 `metrics.uid_gone_ruled` > 0（CV0 2026-12-03，GM2）：bench 副本两段走里现行产物 advance 进副本账后，
+       旧 u 接不上（gone）又挂着人裁／AI 裁定／钉子的格——这些裁定在现行切分上落空，分数不可信。不分 strict。"""
     if r.status not in ("ok", "regressed"):
         return r
     bad = []
@@ -397,6 +399,10 @@ def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
     ug = r.metrics.get("uid_gap_pages")
     if r.metrics.get("uid_gap_strict") and isinstance(ug, (int, float)) and ug > 0:
         bad.append(f"身份账没覆盖现行切分 {ug} 页（带 u 的无框人裁会悄悄丢，先 guji uid advance；CV0/GM2 2026-12-03）")
+    gr = r.metrics.get("uid_gone_ruled")
+    if isinstance(gr, (int, float)) and gr > 0:
+        ex = "、".join(f"u{x.get('u')}(p{x.get('page')})" for x in (r.metrics.get("uid_gone_ruled_cells") or [])[:5])
+        bad.append(f"身份账接不上的裁定 {gr} 格（现行切分上旧 u 落空却挂着裁定{('，如 ' + ex) if ex else ''}；CV0/GM2 2026-12-03）")
     r.trust = {"ok": not bad, "missing_rate": mr, "max_missing": spec.max_missing, "why": bad}
     if bad:
         was = f"（原 {r.status}{'：' + r.reason if r.reason else ''}）" if (r.status != "ok" or r.reason) else ""
