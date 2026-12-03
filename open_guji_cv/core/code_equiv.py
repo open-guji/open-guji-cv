@@ -4632,6 +4632,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new='6bcdd2e9c721682a466b2ecf015f47e4b5375e565000e4470e999325043183d8',
           old='d20e0bfdb61f2bbf557f10abab75af3fc15bfc9a43e37008c244258fec38cf38',
           evidence='RevGate 认兼容 rev（册 yaml 可选 source_rev_compat，缺省空）：EventLog._gate_cached 记忆键由 source_rev 改为 (source_rev, compat)，无 compat 时判据不变。殿本 01 册 12 页（1,5,20,40,60,88,91,100,120,150,180,200；main 包 cv0.7.116-c21-g24-m2-rename-negfix，中心库人裁事件、g24 字形库）char_decide（含 decide_gate 出口闸）与 origin/dev e7df731 前一版产物逐字节相同；scripts/code_equiv.py check --gate decide_gate，GUJI_CORPUS_DRIFT=warn，2026-12-02（CV4）'),
+    Equiv(module='open_guji_cv.gates.cut_gate',
+          new='cc381f95ad60e973147aa258066c865c880777a7a77562bf57675f383f8ccff8',
+          old='79e78cffd0c1fc045aabd6565675a7827606029f93c49faa327fad99eff2d461',
+          evidence='cut_gate 加列旗拦截 hold_col_flags（缺省空＝关，关时不进参数 dump、不调 col_flag_holds）：全唐文 001 第 35、130 页 cell_shrink→cut_gate 与 origin/dev 产物逐字节相同；scripts/code_equiv.py check（CV0 2026-12-03）'),
 )
 
 
