@@ -23,10 +23,20 @@ B＝只有模型报；C＝只是点名或没放行、模型分都低。先看 A�
     python scripts/cut_recheck.py -w <工作区> --book <册> [--products <产物根>] [--pages 1-50] [--ids 要出页的格.txt] \\
         --out <册>.recheck.tsv [--tiles <图目录>] [--raw-dir <原图目录>]
 
+没有模型时的排序（`h`、`h_why` 两栏，有没有模型都算，numpy 就够）：`h`＝下面三项各自归一到 0–1 后取最大——
+`gate` 出口闸产物里本格或上下邻格带 `cell_foreign_ink` 旗（带进邻字的墨占比 ÷0.2）；`cross` 本格上下界线上有墨穿过
+（线上墨宽占格宽 ÷0.10）；`size` 格内墨迹高度偏离格距（高于 1.12 或矮于 0.62 倍，偏出量 ÷0.25）。**本页没有模型分时**
+（`--net ""` 或缺原图／产物），没放行／点名的格 `h` ≥ `--h-min`（0.7）排 A。脉经第 2 册没放行的 337 格：`h` ≥0.7 的 67 格
+里有 Sheldon 点的 5 格中的 4 格（模型的 A 档 63 格也是 4 格）；「營」那格两边都排不上来，所以 C 仍要看完。
+**人钉格的筛查只有模型能做**（`pin`）：没装 torch 的机器筛不了人钉列，请到装了 torch 的机器跑，或把包标签发 CV2 代跑。
+
+依赖：`numpy`、`opencv`（读图、出图）必需；`torch` 与权重 `models/cellq_v2/model.pt`（`guji model fetch`）只有 `cellq`／`pin`
+两项要，缺了缺省报错退出（退出码 2），加 `--net ""` 走无模型排序。清单缺省按 `prio`、再按分数从高到低排（`--sort page` 按页序）。
+
 `--tiles` 给了就每格出一张 1 倍图（左：原图；右：本格字块红框、同列上下各一格字块蓝框，取 `cell_shrink` 的 `bbox_page`；
 本格切行的格绿细线），文件名 `p<页>_c<列>_<格>.png`，
 清单里 `tile` 一栏是文件名。原图缺省按 `RunContext.raw_page`（与 cut_gate 同口径）；`--raw-dir` 改从目录读 `<页>.png`
-（只有产物包、没拉原图时用）。要 torch 与权重（`guji model fetch`）；`--net ""` 不调模型，只出 `listed`／`unadmit`。
+（只有产物包、没拉原图时用）。
 """
 from __future__ import annotations
 
@@ -42,7 +52,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cellq_scan as _scan  # noqa: E402
 
 FIELDS = ("book", "page", "col", "slot", "sub", "id", "manual", "reasons", "prio", "char", "doubts",
-          "q_own", "q_head", "q_nb", "basis", "tile")
+          "q_own", "q_head", "q_nb", "basis", "h", "h_why", "tile")
 HEADS = ("foreign", "trunc", "merge", "split")
 _ID = re.compile(r"^(?P<book>[^:]+):(?P<page>\d+):(?P<col>\d+):(?P<slot>\d+)(?P<sub>[ab]?)$")
 
@@ -119,6 +129,51 @@ def page_scores(net: str, gray, char_index: dict, row_segment: dict, score_page=
     return out
 
 
+def gate_hits(manifest: dict | None) -> dict[tuple, float]:
+    """出口闸产物（`row_segment_gate_manifest`）里带 `cell_foreign_ink` 旗的格 → 带进邻字的墨占比 `nb`。键 (列, 格, sub)。"""
+    out: dict[tuple, float] = {}
+    for col in (manifest or {}).get("columns") or []:
+        for x in col.get("cells_foreign") or []:
+            if "cell_foreign_ink" in (x.get("hits") or []):
+                out[(col.get("col"), x.get("slot"), x.get("sub") or "")] = float(x.get("nb") or 0.0)
+    return out
+
+
+#: 无模型排序三项的归一尺度（都是比例，不是像素）：邻字墨占比、线上墨宽占格宽、墨高偏出格距的量；墨高的正常范围
+H_GATE, H_CROSS, H_SIZE, H_TALL, H_SHORT = 0.2, 0.10, 0.25, 1.12, 0.62
+
+
+def heur_page(binimg, row_segment: dict, gate: dict[tuple, float] | None = None) -> dict[tuple, dict]:
+    """一页每格的无模型怀疑分 `h`（0–1）与来由 `why`（见模块头）。`binimg`：墨为真的页图；键 (列, 格, sub)。"""
+    gate = gate or {}
+    H, W = binimg.shape
+    out: dict[tuple, dict] = {}
+    for cc in row_segment.get("columns") or []:
+        cno, per0 = cc["col"], float(cc.get("period") or 0.0)
+        for c in cc.get("cells") or []:
+            if c.get("kind") in ("blank", None) or not c.get("quad_page"):
+                continue
+            x0, y0, x1, y1 = quad_tl(c["quad_page"], W)
+            x0, x1, y0, y1 = max(0, x0), min(W, x1), max(0, y0), min(H, y1 - 1)     # y1：下界线所在行（quad 右闭端）
+            inset = int(0.1 * (x1 - x0))                                           # 两侧各让一成，避开界行与版框竖线
+            xa, xb = x0 + inset, x1 - inset
+            if xb - xa < 8 or y1 - y0 < 8:
+                continue
+            prof = binimg[:, xa:xb].sum(1)
+            cross = max((float(prof[max(0, y - 1):y + 2].min()) for y in (y0, y1) if 0 < y < H - 1), default=0.0) / (xb - xa)
+            ys = prof[y0:y1].nonzero()[0]
+            ink_h = (ys[-1] - ys[0] + 1) / (per0 or (y1 - y0)) if len(ys) else 0.0
+            size = max(ink_h - H_TALL, H_SHORT - ink_h, 0.0) if len(ys) else 0.0
+            slot = c.get("slot")
+            g = max((v for (gc, gs, _), v in gate.items() if gc == cno and gs is not None and slot is not None
+                     and abs(gs - slot) <= 1), default=0.0)
+            parts = [("gate", g, H_GATE), ("cross", cross, H_CROSS), ("size", size, H_SIZE)]
+            h = float(max(min(v / k, 1.0) for _, v, k in parts))
+            why = ",".join(f"{n}:{v:.2f}" for n, v, k in parts if v / k >= 0.3)
+            out[(cno, slot, c.get("sub") or "")] = {"h": round(h, 3), "why": why}
+    return out
+
+
 def decide_rows(char_decide: dict | None) -> dict[tuple, dict]:
     """`char_decide` 一页 → 每格 {admit, char, doubts}。键 (列, 格, sub)。"""
     out: dict[tuple, dict] = {}
@@ -131,8 +186,10 @@ def decide_rows(char_decide: dict | None) -> dict[tuple, dict]:
 
 
 def page_rows(page: int, row_segment: dict, scores: dict[tuple, dict], decide: dict[tuple, dict], listed: set[tuple],
-              auto_min: float, pin_min: float) -> list[dict]:
-    """一页进清单的格（见模块头）。`listed`：本页点名的 (列, 格, sub)。"""
+              auto_min: float, pin_min: float, heur: dict[tuple, dict] | None = None, h_min: float = 0.7) -> list[dict]:
+    """一页进清单的格（见模块头）。`listed`：本页点名的 (列, 格, sub)。`heur`：`heur_page` 的结果；本页没有模型分
+    （`scores` 空）时，没放行／点名的格 `h` ≥ `h_min` 排 A。"""
+    heur = heur or {}
     man = _scan.manual_keys(row_segment)
     rows = []
     for cc in row_segment.get("columns") or []:
@@ -157,12 +214,14 @@ def page_rows(page: int, row_segment: dict, scores: dict[tuple, dict], decide: d
             nb = max((v["q"] for kk, v in scores.items() if kk[0] == cno and kk[1] is not None and c.get("slot") is not None
                       and abs(kk[1] - c["slot"]) <= 1), default=0.0)
             model = "cellq" in why or "pin" in why
-            near = max(float(s.get("q") or 0.0), nb) >= min(auto_min, pin_min)
+            hh = heur.get(k) or {}
+            near = max(float(s.get("q") or 0.0), nb) >= min(auto_min, pin_min) or (not scores and hh.get("h", 0.0) >= h_min)
             prio = "A" if (model and len(why) > 1) or (not model and near) else "B" if model else "C"
             rows.append({"page": page, "col": cno, "slot": c.get("slot"), "sub": c.get("sub") or "", "manual": int(is_man),
                          "reasons": ",".join(why), "prio": prio,
                          "char": d.get("char", ""), "doubts": "；".join(d.get("doubts") or []),
-                         "q_own": s.get("q", ""), "q_head": s.get("head", ""), "q_nb": round(nb, 3), "basis": s.get("basis", "")})
+                         "q_own": s.get("q", ""), "q_head": s.get("head", ""), "q_nb": round(nb, 3), "basis": s.get("basis", ""),
+                         "h": hh.get("h", ""), "h_why": hh.get("why", "")})
     return rows
 
 
@@ -214,6 +273,8 @@ def main(argv=None) -> int:
     ap.add_argument("--net", default="cellq_v2", help="字框质量模型；给空串就不调模型")
     ap.add_argument("--auto-min", type=float, default=0.9, help="自动格模型分 ≥ 它进清单")
     ap.add_argument("--pin-min", type=float, default=0.95, help="人钉格（按钉框打分）模型分 ≥ 它进清单")
+    ap.add_argument("--h-min", type=float, default=0.7, help="本页没有模型分时，没放行／点名的格无模型怀疑分 h ≥ 它排 A")
+    ap.add_argument("--sort", choices=("prio", "page"), default="prio", help="清单排序：prio＝先档位再分数从高到低；page＝页序")
     ap.add_argument("--raw-dir", default="", help="原图目录（<页>.png）；缺省按 RunContext.raw_page")
     ap.add_argument("--tiles", default="", help="出 1 倍格图的目录")
     ap.add_argument("--out", required=True)
@@ -236,7 +297,7 @@ def main(argv=None) -> int:
         from open_guji_cv.gates import cell_quality as cq
         why = cq.unusable(a.net)
         if why:
-            print(f"✗ {why}，算不了（--net \"\" 可只出 listed／unadmit）", file=sys.stderr)
+            print(f"✗ {why}，模型分算不了。加 --net \"\" 走无模型排序（h 栏；人钉格筛不了，见脚本头）", file=sys.stderr)
             return 2
     ctx = None
     if raw_dir is None:
@@ -253,42 +314,53 @@ def main(argv=None) -> int:
         tiles_dir.mkdir(parents=True, exist_ok=True)
     has_cd = (root / "char_decide").is_dir()      # 旧管线的包（cv 0.7）没有 char_decide，定字结果在 seed_admit，同形状
     n = {"A": 0, "B": 0, "C": 0}
+    out_rows: list[dict] = []
+    for f in sorted((root / "row_segment").glob("p*.json")):
+        page = int(f.stem[1:])
+        if pages is not None and page not in pages:
+            continue
+        rs = _scan._layer(f, "cells") or {}
+        ci = _scan._layer(root / "cell_shrink" / f.name, "char_index")
+        cd = (_scan._layer(root / "char_decide" / f.name, "char_decide") if has_cd
+              else _scan._layer(root / "seed_admit" / f.name, "seed_admit"))
+        gray = bgr = None
+        try:
+            if raw_dir is not None:
+                bgr = cv2.imread(str(raw_dir / f"{page}.png"))
+                gray = None if bgr is None else cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+            else:
+                gray = ctx.raw_page(page)
+        except Exception as e:  # noqa: BLE001
+            print(f"p{page}: 原图取不到（{e}）", file=sys.stderr)
+        scores = {}
+        if a.net and ci and gray is not None and getattr(gray, "ndim", 0) == 2:
+            scores = page_scores(a.net, gray, ci, rs)
+        elif a.net:
+            print(f"p{page}: 缺原图或 cell_shrink 产物，本页不出模型分", file=sys.stderr)
+        heur = {}
+        if gray is not None and getattr(gray, "ndim", 0) == 2:
+            from open_guji_cv.gates.cell_foreign import page_threshold
+            gm = (_scan._layer(root / "cut_gate" / f.name, "row_segment_gate_manifest")
+                  or _scan._layer(root / "row_segment_gate" / f.name, "row_segment_gate_manifest"))
+            heur = heur_page(gray < page_threshold(gray), rs, gate_hits(gm))
+        for r in page_rows(page, rs, scores, decide_rows(cd), listed.get(page, set()), a.auto_min, a.pin_min, heur, a.h_min):
+            r["book"] = a.book
+            r["id"] = f"{a.book}:{page}:{r['col']}:{r['slot']}{r['sub']}"
+            if tiles_dir is not None and gray is not None:
+                t = tile(bgr if bgr is not None else gray, rs, ci, r["col"], r["slot"], r["sub"])
+                if t is not None:
+                    r["tile"] = f"p{page:04d}_c{r['col']:02d}_{r['slot']}{r['sub']}.png"
+                    cv2.imwrite(str(tiles_dir / r["tile"]), t)
+            n[r["prio"]] += 1
+            out_rows.append(r)
+    if a.sort == "prio":
+        out_rows.sort(key=lambda r: (r["prio"], -max(float(r["q_own"] or 0.0), float(r["q_nb"] or 0.0), float(r["h"] or 0.0))))
     with open(out_path, "w", encoding="utf-8", newline="") as fo:
         w = csv.DictWriter(fo, FIELDS, delimiter="\t", extrasaction="ignore")
         w.writeheader()
-        for f in sorted((root / "row_segment").glob("p*.json")):
-            page = int(f.stem[1:])
-            if pages is not None and page not in pages:
-                continue
-            rs = _scan._layer(f, "cells") or {}
-            ci = _scan._layer(root / "cell_shrink" / f.name, "char_index")
-            cd = (_scan._layer(root / "char_decide" / f.name, "char_decide") if has_cd
-                  else _scan._layer(root / "seed_admit" / f.name, "seed_admit"))
-            gray = bgr = None
-            try:
-                if raw_dir is not None:
-                    bgr = cv2.imread(str(raw_dir / f"{page}.png"))
-                    gray = None if bgr is None else cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-                else:
-                    gray = ctx.raw_page(page)
-            except Exception as e:  # noqa: BLE001
-                print(f"p{page}: 原图取不到（{e}）", file=sys.stderr)
-            scores = {}
-            if a.net and ci and gray is not None and getattr(gray, "ndim", 0) == 2:
-                scores = page_scores(a.net, gray, ci, rs)
-            elif a.net:
-                print(f"p{page}: 缺原图或 cell_shrink 产物，本页不出模型分", file=sys.stderr)
-            for r in page_rows(page, rs, scores, decide_rows(cd), listed.get(page, set()), a.auto_min, a.pin_min):
-                r["book"] = a.book
-                r["id"] = f"{a.book}:{page}:{r['col']}:{r['slot']}{r['sub']}"
-                if tiles_dir is not None and gray is not None:
-                    t = tile(bgr if bgr is not None else gray, rs, ci, r["col"], r["slot"], r["sub"])
-                    if t is not None:
-                        r["tile"] = f"p{page:04d}_c{r['col']:02d}_{r['slot']}{r['sub']}.png"
-                        cv2.imwrite(str(tiles_dir / r["tile"]), t)
-                n[r["prio"]] += 1
-                w.writerow(r)
-    print(f"{a.book}：进清单 {sum(n.values())} 格（A {n['A']}、B {n['B']}、C {n['C']}）→ {out_path}"
+        w.writerows(out_rows)
+    print(f"{a.book}：进清单 {sum(n.values())} 格（A {n['A']}、B {n['B']}、C {n['C']}）"
+          + ("" if a.net else "【无模型：人钉格没筛，A 档按 h 排】") + f" → {out_path}"
           + (f"；图 {tiles_dir}" if tiles_dir else ""))
     return 0
 
