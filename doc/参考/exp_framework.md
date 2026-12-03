@@ -193,3 +193,4 @@ python scripts/rough_bench.py build --snapshot <各册 main 包取回的产物�
 - 变体只能改参数，不能换代码。要比较两份代码（如 Y1 分支上的 `juan_rule`），等代码合 main，或另开一张卡做 `code: <git ref>` + `git worktree`。
 - 报告只比 `seed_admit`。`to` 是更早的步时，`guji exp run` 照跑，但出报告会报错。
 - 快照与事件的格号要同一次切分：快照比人裁旧或新，重切后格号会漂，对不上的标签记在「产物里找不到」。
+- **重切再比 char_decide 之前，两臂都要先 `guji uid advance`**（CV2 12-03，#2544 踩到）：试跑出的新切分不进字格身份账，带 u 的人裁绑不回新格，会悄悄退回按框绑、丢掉一部分（#2544 第一次因此看到假的「少放行 28」）。从 cut／cell_shrink 等切分步起跑的开关 A/B，两臂各自 `uid advance` 后再重放 char_decide；只跑到切分步、或从 char_decide 起跑的不受影响。
