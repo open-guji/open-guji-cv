@@ -265,3 +265,33 @@ def test_foreign_flags_nonchar_ink():
     d = cut_gate.CutGateParams(nonchar_thick_max=0.01, nonchar_stroke_pct=0.2, overlap_ratio=0.2).model_dump()
     assert (d["nonchar_thick_max"], d["nonchar_stroke_pct"], d["overlap_ratio"]) == (0.01, 0.2, 0.2)
     assert not {"nonchar_thick_max", "nonchar_stroke_pct"} & set(cut_gate.CutGateParams(nonchar_thick_max=0.01, foreign_ink=False).model_dump())
+
+
+def test_col_flag_holds_whole_column_except_manual():
+    """列旗拦截：带 jiazhu_row_split+N 的列，正文字格全记 hold；人钉格、没命中的列不拦；缺省空不进 dump。"""
+    from types import SimpleNamespace
+    from open_guji_cv.gates import cut_gate
+    from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
+    assert "hold_col_flags" not in cut_gate.CutGateParams().model_dump()
+    p = cut_gate.CutGateParams(hold_col_flags="jiazhu_row_split")
+    assert p.model_dump()["hold_col_flags"] == "jiazhu_row_split"
+
+    def ch(col, slot, sub=None, kind="char"):
+        return SimpleNamespace(slot=slot, sub=sub, cell_type=kind, id=f"v:1:{col}:{slot}{sub or ''}", bbox_page=[0, 0, 10, 10])
+    chars = SimpleNamespace(columns=[
+        SimpleNamespace(col=1, chars=[ch(1, 1), ch(1, 2, "a"), ch(1, 2, "b"), ch(1, 3, kind="blank")]),
+        SimpleNamespace(col=2, chars=[ch(2, 1)])])
+    ctx = SimpleNamespace(product=lambda kind, page: chars)
+    cells = SimpleNamespace(columns=[
+        SimpleNamespace(col=1, flags=["jiazhu_row_split+2：雙行小注按小字分行"],
+                        cells=[SimpleNamespace(slot=2, sub="b", flags=["manual"])]),
+        SimpleNamespace(col=2, flags=[], cells=[])])
+    man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True), RowSegmentGateColumn(col=2, admitted=True)])
+    cut_gate.col_flag_holds(ctx, 1, man, cells, p)
+    c1, c2 = man.columns
+    assert [(f.slot, f.sub, f.hold, f.hits) for f in c1.cells_foreign] == [
+        (1, None, True, ["col_flag_hold"]), (2, "a", True, ["col_flag_hold"])]
+    assert c1.cells_foreign[0].char_id == "v:1:1:1" and not c2.cells_foreign
+    man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
+    cut_gate.col_flag_holds(ctx, 1, man, cells, cut_gate.CutGateParams())
+    assert not man.columns[0].cells_foreign

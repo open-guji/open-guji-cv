@@ -356,6 +356,9 @@ _DUMP_DROP: tuple = (
      ("follow_ref", "follow_ref_cov", "follow_ref_gap")),
     (lambda p: not p.context_lib_dissent_gap, ("context_lib_dissent_gap", "context_lib_dissent_cov")),
     (lambda p: not p.context_page_end_review, ("context_page_end_review",)),
+    (lambda p: not p.match_ref_nm_gap, ("match_ref_nm_gap",)),
+    (lambda p: not p.context_lib_dissent_gap_book, ("context_lib_dissent_gap_book",)),
+    (lambda p: not p.ref_ctx_lib_dissent, ("ref_ctx_lib_dissent",)),
     (lambda p: not p._context_guard_on(), ("context_guard_cov",)),
     (lambda p: p.edge_pair_to == "freq", ("edge_pair_to",)),
     (lambda p: p.edge_pair_cov == 0.92, ("edge_pair_cov",)),
@@ -1166,6 +1169,20 @@ class SeedAdmitParams(BaseModel):
     #    `context_guard_diff` 只拦库判 diff 且 cov<0.8；vol14 的错放库判都是 unsure、cov 0.93–0.98（𣏌→相：库 𣏌 0.984／相 0.948；
     #    㳫→書：杳 0.975／書 0.933；牽→事：奉 0.937、事 不在候选）。0 = 关。
     # ── `context_lib_dissent_cov` = 0.93（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
+    match_ref_nm_gap: float = 0.0
+    """书级（CV4 2026-12-02，脉经 1:24:11:13 干/千；缺省 0＝关、关时不进参数 dump、逐字节不变）：`match_ref` 放行的格，匹配层护栏是
+    `never_match`（库首位落在形近表里），且库候选里有语义不同的第二名、cov 与首位相差 < 本值 → 不放，doubt `match_ref_nm_gap`，落人审。
+    `match_ref` 的依据是「整理本字＝库首位」两路互证，可整理本错字与库的形近混淆会同错（脉经 干 .998／千 .990，图上是千，整理本写干）；
+    差距这么小、护栏又已报形近，两路就不再独立。要开先用 `guji bench ab` 看四本金标书的翻转清单。"""
+    context_lib_dissent_gap_book: float = 0.0
+    """书级（CV4 2026-12-02，脉经 1:54:4:11 胃/冐；缺省 0＝关、关时不进参数 dump、逐字节不变）：覆盖常量 `context_lib_dissent_gap`（0.03）。
+    库首位与 context 字语义不同、context 字在库里落后首位的差距 ≥ 本值（比 0.03 小才有意义，如 0.02）→ context 不放，doubt `context_lib_dissent`。
+    脉经 冐 .989／胃 .9625 差 .026，常量 0.03 拦不到，context 把图上的 冐 放成 胃（异体看刻形，库首位才是图上的形）。"""
+    ref_ctx_lib_dissent: bool = False
+    """书级（CV4 2026-12-02，脉经 1:60:7:20 太/大；缺省关、关时不进参数 dump、逐字节不变）：`ref_ctx` 通道（整理本字＝文意字、库首位是别的字）
+    放行前，套用 `context` 通道那条库形互证 `context_lib_dissent`（库首位与该字语义不同、该字在库里落后 ≥ gap 〔缺省 0.03，
+    `context_lib_dissent_gap_book` 设了取小〕或不在候选且首位 cov ≥ 0.93）→ 不放，doubt `ref_ctx_lib_dissent`，落人审。
+    脉经 大.990／太.927，整理本太＋文意太 .89 把图上的大放成太。"""
     context_page_end_review: bool = True
     """每页读序最后一格不走 context 通道（A24 2026-10-23）：Step5-d 对位只收两头被 equal 夹住的 replace 段，页末那一格
     没有后一段，库字与整理本不一致时就拿不到对位字，只剩 context 猜。殿本 v0.5.9 vol12／vol14：页末格放行字变率

@@ -234,6 +234,12 @@ class CutGateParams(BaseModel):
     quality_hold_cell: float = 0.9
     quality_hold_col_n: int = 0
     quality_hold_col_min: float = 0.5
+    #: **列旗拦截**（CV0 2026-12-03）：逗号分隔的列旗前缀（如 `jiazhu_row_split`）。本列切分产物（row_segment）或格级闸
+    #: 带以它开头的旗时，本列正文字格全记 `hold`（并进 `cells_foreign`，`hits` 记 `col_flag_hold`），定字收尾降回待审
+    #: seg_defect。人钉的格不拦（`manual_cell_keys`）。脉经去钉重切金标页：带 `jiazhu_row_split+N` 的人核列 8 列错 7 列
+    #: （书级钩子 row_split 多切、劈字、并格；ai-team domain/CV/A22/出口闸反馈与格级bench-2026-12-02/ 第七节），
+    #: 全书只十来列，拦下代价小。缺省空＝关，关时不进参数 dump。
+    hold_col_flags: str = ""
 
 
     @model_serializer(mode="wrap")
@@ -280,6 +286,8 @@ class CutGateParams(BaseModel):
                 d["cell_quality_sha"] = cellq.weight_sha(self.cell_quality)
                 if self.quality_calib:
                     d["quality_calib_sha"] = cellq.calib_sha(self.cell_quality, self.quality_calib)
+            if not self.hold_col_flags:
+                d.pop("hold_col_flags", None)
             if not (self.foreign_blob and self.foreign_ink):
                 d.pop("foreign_blob", None)
             if not self.foreign_ink:
@@ -505,6 +513,11 @@ class CutGateStep(Step):
                 quality_flags(ctx, page, out["row_segment_gate_manifest"], cells, p)
             else:
                 _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），字框质量分不算", page)
+        if p.hold_col_flags:
+            if ctx.has_product("char_index", page):
+                col_flag_holds(ctx, page, out["row_segment_gate_manifest"], cells, p)
+            else:
+                _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），列旗拦截不做", page)
         return out
 
 
@@ -741,6 +754,43 @@ QUALITY_KEEP = 0.3
 QUALITY_COL_ONE = 0.9
 #: 模型四个头的次序（`cell_quality.score_page` 每格四个分）
 QUALITY_HEADS = ("foreign", "trunc", "merge", "split")
+
+
+def col_flag_holds(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
+    """列旗拦截（见 `CutGateParams.hold_col_flags`）：列旗命中的列，正文字格全记 `hold`。人钉的格不拦。"""
+    pre = tuple(s.strip() for s in p.hold_col_flags.split(",") if s.strip())
+    if not pre:
+        return
+    by_col = {rc.col: rc for rc in man.columns}
+    hit: set[int] = set()
+    for cc in (cells.columns if cells is not None else []):
+        if any(str(f).startswith(pre) for f in (getattr(cc, "flags", None) or [])):
+            hit.add(cc.col)
+    for rc in man.columns:
+        if any(str(f).startswith(pre) for f in (rc.flags or [])):
+            hit.add(rc.col)
+    if not hit:
+        return
+    try:
+        chars = ctx.product("char_index", page)
+    except Exception:
+        return
+    pinned = manual_cell_keys(cells)
+    for col in chars.columns:
+        rc = by_col.get(col.col)
+        if col.col not in hit or rc is None or (col.col, None, None) in pinned:
+            continue
+        for c in col.chars:
+            if c.cell_type != "char" or not c.bbox_page or (col.col, c.slot, c.sub or None) in pinned:
+                continue
+            cf = next((f for f in rc.cells_foreign if f.slot == c.slot and f.sub == c.sub), None)
+            if cf is None:
+                cf = CellForeign(slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
+                                 bbox_page=[round(float(v), 1) for v in c.bbox_page], nb=0.0, out=0.0, hl_rows=0)
+                rc.cells_foreign.append(cf)
+            cf.hold = True
+            if "col_flag_hold" not in cf.hits:
+                cf.hits.append("col_flag_hold")
 
 
 def manual_cell_keys(cells) -> set[tuple]:
