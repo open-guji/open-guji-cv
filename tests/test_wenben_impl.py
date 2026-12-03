@@ -61,9 +61,12 @@ def test_fingerprint_uses_shiji_book_names():
     st = STEPS["row_segment"]
     mods = replace_deps(_book(seg_impl="wenben"), [type(st).__module__, *st.spec.code_deps])
     pairs = dict(engine._collapse_splits(mods))
-    for m in ("roster_segment", "roster_glyph", "jiazhu_step", "seal_ink"):
+    for m in ("roster_glyph", "jiazhu_step", "seal_ink"):
         name, h = code_equiv.MOVED[W + m]
         assert pairs.get(name) == h, m
+    # roster_segment：#2564（roster_frag_fix）改了代码，哈希不再等于搬家时的 k28，不再按书仓名记，
+    # 写本组 row_segment 随 v0.10.32 起过期（CV0 12-03）。
+    assert W + "roster_segment" in pairs and "guji_book.shiji_wyg.roster_segment" not in pairs
     assert "open_guji_cv.impl.keben.row_hooks" not in pairs        # 并进 seal_ink 一项
     for sid, m in (("cell_shrink", "patch_clean"), ("char_decide", "follow_ref_hooks")):
         st = STEPS[sid]
