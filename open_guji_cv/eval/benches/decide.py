@@ -477,11 +477,34 @@ def _uid_gap_metrics(ctx: BenchCtx, pred: Path) -> dict:
     可信门只在 strict 时判 failed，避免没打开检查的旧基线一夜全红）。没写文件＝没缺口。"""
     n = 0
     try:
-        for f in sorted(Path(pred).parent.glob("uid_gaps-*.json")):
+        base = Path(pred).parent
+        for f in sorted([*base.glob("uid_gaps-*.json"), *base.glob("*/uid_gaps-*.json")]):   # decide-groups 在各金标集子目录
             n += sum(len(v) for v in json.loads(f.read_text(encoding="utf-8")).values())
     except (OSError, ValueError):
         pass
     return {"uid_gap_pages": n, "uid_gap_strict": bool(ctx.args.get("strict_uid"))}
+
+
+def uid_gone_metrics(work: Path) -> dict:
+    """run.py 两段走（bench 副本 advance，GUJI_BENCH_UID_ADVANCE=1）写的 `uid_gone-<名字>.json` → metrics：
+    `uid_gone_ruled`（advance 后旧 u 接不上、且挂了人裁／AI 裁定／钉子的格数，应 0；>0 可信门判 failed、promote 拒升）、
+    `uid_gone_ruled_cells`（前 50 个：u、页、引用它的裁定文件）、`uid_gone_cells`／`uid_new_cells`（只给人看）。
+    没两段走（没这个文件）返回空，不出这几个键。decide-gate、decide-groups 也用（groups 的文件在各金标集子目录）。"""
+    files = sorted([*Path(work).glob("uid_gone-*.json"), *Path(work).glob("*/uid_gone-*.json")])
+    if not files:
+        return {}
+    gone = new = 0
+    ruled: list = []
+    for f in files:
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for key, rec in d.items():
+            gone += int(rec.get("gone") or 0)
+            new += int(rec.get("new") or 0)
+            ruled += [{**x, "vol": key} for x in rec.get("ruled") or []]
+    return {"uid_gone_ruled": len(ruled), "uid_gone_ruled_cells": ruled[:50], "uid_gone_cells": gone, "uid_new_cells": new}
 
 
 def score(ctx: BenchCtx, pred: Path) -> BenchResult:
@@ -497,7 +520,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"human_leak": None if (all_rows and "leak" not in all_rows[0]) else sum(1 for r in all_rows if r.get("leak")),     # 金标格上被评产物走人裁来源的格数（评测应 0；CV0 的可信门读它；按人判来源计，不分档）
          "human_leak_cells": [{"id": r["id"], "why": r["leak"]} for r in all_rows if r.get("leak")][:50],
          "by_covered": cover,
-         **_uid_gap_metrics(ctx, pred),
+         **_uid_gap_metrics(ctx, pred), **uid_gone_metrics(Path(pred).parent),
          "fallback_cells": sum(1 for r in all_rows if r.get("fallback")),     # 读的是旧 seed_admit 而非 char_decide 的格数（应 0；>0 不是现行收尾的分）
          "wrong_admit": c["放错字"], "variant_admit": c["放成异体"], "wrong_admit_loose_variant": sum(1 for r in rows if r.get("loose_variant")), "admit_rate": round(adm / n, 4),
          "review_top1_ok": round(c["拦住·首选对"] / rv, 4) if rv else None, "missing": c["缺格"],

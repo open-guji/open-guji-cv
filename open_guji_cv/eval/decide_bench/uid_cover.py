@@ -31,3 +31,74 @@ def format_gaps(book: str, gaps: list[dict], limit: int = 8) -> str:
     rows = [f"  p{g['page']}：{g['reason']}" + (f"（账里有只差 @alt 的 {g['alt_sibling']}）" if g.get("alt_sibling") else "")
             for g in gaps[:limit]]
     return "\n".join([head, *rows] + ([f"  …共 {len(gaps)} 页"] if len(gaps) > limit else []))
+
+
+# ---- bench 副本两段走（CV0／CV4 2026-12-03，GM2 实现）----
+# 冻结快照的切分多半早于身份账；现行代码跑出的切分（含备选列 @alt）又和快照不同。bench 一次性副本里：先用现行代码跑 exp，
+# 再把这份产物 `guji uid advance` 进**副本**账（登现行状态，u 按框重叠沿用），然后只重放 char_decide 再打分。
+# advance 时旧 u 接不上的（lineage 里 gone）分两类：挂了人裁／AI 裁定／钉子的＝真缺口（uid_gone_ruled，可信门判 failed、
+# promote 拒升）；没挂的只给人看（uid_gone_cells）；新发的号（uid_new_cells）无裁定，不算缺口。
+
+def ledger_rows(path) -> list[dict]:
+    """账文件全部行（不存在＝空）。"""
+    import json
+    from pathlib import Path
+    p = Path(path)
+    if not p.is_file():
+        return []
+    return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def advance_delta(before: list[dict], after: list[dict]) -> dict:
+    """advance 前后两份账 → {"gone": {u: 页}, "new": {u: 页}}，只看这次新入的 advance 行的 lineage（别名行不发号、不算）。"""
+    seen = {r.get("id") for r in before}
+    gone: dict[int, int] = {}
+    new: dict[int, int] = {}
+    for r in after:
+        if r.get("id") in seen or r.get("src") not in (None, "advance"):
+            continue
+        for e in r.get("lineage") or []:
+            if not isinstance(e, dict) or not isinstance(e.get("u"), int):
+                continue
+            if e.get("gone"):
+                gone[e["u"]] = int(r.get("page") or 0)
+            elif e.get("new"):
+                new[e["u"]] = int(r.get("page") or 0)
+    # 同一次里先 gone 后在别页 revived 的不算 gone
+    for r in after:
+        if r.get("id") in seen:
+            continue
+        for e in r.get("lineage") or []:
+            if isinstance(e, dict) and e.get("revived") and e.get("u") in gone:
+                gone.pop(e["u"], None)
+    return {"gone": gone, "new": new}
+
+
+def ruled_refs(fb_root, us, limit: int = 5) -> dict[int, list[str]]:
+    """反馈目录（身份账 `uid/` 除外）里引用了这些 u 的裁定：人裁、AI 裁定、钉子、锚点、待审单都按 `"u": N` 认。
+    → {u: [相对路径…]}。只读，按行扫。"""
+    import re
+    from pathlib import Path
+    want = set(int(u) for u in us)
+    out: dict[int, list[str]] = {}
+    root = Path(fb_root) if fb_root else None
+    if not want or root is None or not root.is_dir():
+        return out
+    pat = re.compile(r'"u"\s*:\s*(\d+)')
+    for p in sorted(root.rglob("*")):
+        if not p.is_file() or p.suffix not in (".jsonl", ".json"):
+            continue
+        rel = p.relative_to(root).as_posix()
+        if rel.startswith("uid/"):
+            continue
+        try:
+            txt = p.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for m in pat.finditer(txt):
+            u = int(m.group(1))
+            if u in want:
+                lst = out.setdefault(u, [])
+                if rel not in lst and len(lst) < limit:
+                    lst.append(rel)
+    return out
