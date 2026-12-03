@@ -52,3 +52,13 @@ def test_on_leaves_correct_column_alone():
     rc.items = [RosterItem(y0=a, x0=20, y1=b, x1=100) for a, b in
                 ((10, 130), (140, 260), (270, 390), (400, 450), (480, 600), (700, 760))]
     assert refit_column(rc, ink, "列傳第二十二", em=120.0, frag_fix=True) is False
+
+
+def test_keben_impl_has_no_frag_fix_param():
+    """刻本职名实现（殿本等）没有 frag_fix 参数：row_segment 不传，开着也不走这条路径、产物不变。"""
+    import inspect
+
+    from open_guji_cv.impl.keben import roster_segment as keben
+    from open_guji_cv.impl.wenben import roster_segment as wenben
+    assert "frag_fix" not in inspect.signature(keben.segment_roster_page).parameters
+    assert "frag_fix" in inspect.signature(wenben.segment_roster_page).parameters
