@@ -413,7 +413,6 @@ def check_files(ws: Path, man: dict) -> dict:
 
 def dev_pins(ws: Path) -> list[str]:
     """册 yaml 里写着 ``corpus_dev: true``（语料在开发）的册：只在本机用，不许推中心库（中心库只收正式版本号）。"""
-    import yaml
     d = data_root_books(ws)
     out = []
     for f in sorted(d.glob("*.yaml")) if d is not None and d.is_dir() else []:
