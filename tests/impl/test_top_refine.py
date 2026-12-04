@@ -567,7 +567,6 @@ def test_side_frame_yaml_parse():
 def test_book_fingerprint_unchanged_without_side_frame():
     """没写 side_frame 的册指纹逐位不变；写了才多一个键。borders 的 v_outer_estimated False 不落盘。"""
     from open_guji_cv.core.engine import _self_payload
-    from open_guji_cv.core.book import BookSpec
     from open_guji_cv.steps.border_detect import BorderDetectStep
     from open_guji_cv.products.kinds.borders import Borders, HLineRec
     from helpers import make_book as _mini_book

@@ -115,6 +115,7 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
                       stroke_guard: float = 0.0,
                       guard_narrow: int = INNER_BAR_NARROW,
                       guard_rows: float = 0.0,
+                      guard_narrow_reach: float = 0.0,
                       bar_context: np.ndarray | None = None,
                       ) -> tuple[int, int]:
     """找矫正图里**文字带的左右边界** `(x_left, x_right)`（半开区间，右端不含）。
@@ -189,6 +190,8 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
             return True
         if guard_rows > 0 and float(ink[:, xs].any(axis=1).mean()) >= guard_rows:
             return True                    # 本横条里这几列几乎每行都有墨＝贯通的线（斜线在横条里糊成宽条、峰低），不是字笔
+        if guard_narrow_reach > 0 and int(np.minimum(xs, n - 1 - xs).max()) + 1 > guard_narrow_reach * n:
+            return False                   # 窄条内侧端离边超过这么多列宽：只凭窄不算界行（界行贴边，离边远的窄条是字的竖笔）
         return len(xs) <= (guard_narrow + (INNER_BAR_NARROW_NEAR - INNER_BAR_NARROW) if near and guard_narrow else guard_narrow)    # 窄（点线、淡界行，宽 ≤ 11px）＝界行；字的竖笔连带出锋、斜势，宽 13px 以上
 
     def bar_after(order: np.ndarray, start: int) -> int | None:
