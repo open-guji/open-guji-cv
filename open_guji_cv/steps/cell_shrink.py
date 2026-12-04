@@ -552,9 +552,9 @@ class CellShrinkParams(BaseModel):
     strategy: str = "component_owner"     # | padding_box
     padding_ratio: float = 0.08          # 紧框收好后四周外扩 这个比例×格高（字块留边）
     own_ink_trim: bool = True
-    """（2026-12-03，缺省开）框只留本格自己的墨：紧框里的连通墨按**整块**判归属——高≥0.12 格高、质心落在本格行区间之外、整块大半（>70%）在框外、
-    且框内部分不粗（距离变换峰值<0.02 格高，粗的是本字笔画连着边缘噪点）的，算邻字拖进来的，抹白；框只收被抹的墨探出的那几边、
-    各边收缩都不到 0.03 格高的不动；抹后剩余墨不到原来 0.4 的不动。只收不放。
+    """（2026-12-03，缺省开）框只留本格自己的墨：紧框里的连通墨按**整块**判归属——高≥0.12 格高、质心落在本格行区间之外、整块大半（>70%）在框外的，
+    算邻字拖进来的，抹白；框只收被抹的墨探出的那几边、
+    各边收缩都不到 0.03 格高的不动；抹后剩余墨不到原来 0.8 的不动。只收不放。
     A/B（cut-2e-frame，本版）：史記 42、汉书 02/26、朱楓林集 1、全唐文 053、脉经 1 变坏 0。"""
     min_ink_ratio: float = 0.01          # 格内墨占比低于此当空格，不出紧框
     seal_flag: bool = True
@@ -1880,9 +1880,8 @@ def _apply_seam(img: np.ndarray, patch: np.ndarray, bbox: tuple, seam_top, seam_
 
 _OWN_MIN_H = 0.12      # own_ink_trim：整块连通墨高占格高不到这么多的是污点碎屑，不动（金标把背景污点算在框内）
 _OWN_IN_MAX = 0.30     # 整块连通墨落在本框内的不超过这么多、且质心在本格行区间外，才算邻字探进来的残笔
-_OWN_THICK = 0.02      # 框内要抹的墨里有比这么粗的笔画（距离变换峰值占格高）就整块不抹：那是本字笔画连着边缘噪点（史記 42:2:6:4「唐」撇）
 _OWN_MIN_GAIN = 0.03   # 各边收缩都不到格高这么多的不动（脉经 1:40:7:1 两边各收 2px，金标把边缘墨算在框内）
-_OWN_KEEP = 0.4        # 抹完框内墨不到原来这么多就不动（两字笔画相连的别抹掉本字）
+_OWN_KEEP = 0.8        # 抹完框内墨不到原来这么多就不动（两字笔画相连的别抹掉本字：汉书 02:2:8:18「會」下半「日」连着下字，占框内墨 0.33）
 
 
 def _column_comps(img: np.ndarray):
@@ -1909,7 +1908,6 @@ def _own_ink_trim(img: np.ndarray, patch: np.ndarray, bbox: tuple, cell, comps):
     if ids.size < 2:
         return patch, bbox
     cell_h = float(cell.y1 - cell.y0)
-    import cv2
     drop = []
     for i, k in zip(ids, inside):
         tot = float(st[i, 4])
@@ -1918,9 +1916,6 @@ def _own_ink_trim(img: np.ndarray, patch: np.ndarray, bbox: tuple, cell, comps):
         if cell.y0 <= cen[i][1] <= cell.y1:
             continue
         if k / tot <= _OWN_IN_MAX:
-            m = (sub == i).astype(np.uint8)
-            if cv2.distanceTransform(m, cv2.DIST_L2, 3).max() >= _OWN_THICK * cell_h:
-                continue
             drop.append(i)
     if not drop:
         return patch, bbox

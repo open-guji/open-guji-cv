@@ -35,11 +35,11 @@ def test_drops_neighbor_stroke_and_only_shrinks_touched_side():
     assert q.shape == (130, 60)
 
 
-def test_thick_stroke_kept():
+def test_untouched_sides_keep_original_edge():
     img = _img()
-    img[10:95, 25:33] = 0        # 太粗：当本字笔画连着噪点，不抹
+    img[10:95, 28:30] = 0        # 只有上边探进邻字笔画：左右下边（含本来比墨宽的留白）不动
     _, nb = _run(img)
-    assert nb == tuple(float(v) for v in BOX)
+    assert (nb[0], nb[2], nb[3]) == (5.0, 65.0, 230.0)
 
 
 def test_keeps_small_specks():
