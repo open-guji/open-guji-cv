@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """列端回归 fixture(`tests/fixtures/colend/`,vol02 B 批 231 端,见该目录 README)。
 
-这里只钉两件事,**不断言规则好不好**(质量归 `research/colend_eval/eval_fixture.py`):
+这里只钉两件事,**不断言规则好不好**(质量归 `research/colend_eval/eval_fixture.py`，已存进 cv 分支 archive/repo-cruft-2026-12):
 1. fixture 自身完整(文件在、条数/列数对、标签取值合法、每端的列都在);
 2. **行为钉子**:对冻结的整列跑现行 `clean_column`,每端的 `(档位, 削行数)` 与冻结时一致。
    改 `column_border_trim` / `second_layer` / `strip_column_rules` / `denoise_column` 之后这条变红,

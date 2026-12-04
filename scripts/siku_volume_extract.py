@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""四庫總目整册标点层（A4）＋实体层（A5）流水线。逻辑在 `open_guji_cv/render/siku_extract.py`。
+"""四庫總目整册标点层（A4）＋实体层（A5）流水线。逻辑在 guji-manager `guji_manager/render/siku_extract.py`。
 
     # 跑一册：NNN.punct.json / .entity.json / .rich.md / .new_candidates.tsv / .extract_report.json
     python scripts/siku_volume_extract.py run --vol 2 \\

@@ -576,6 +576,18 @@ class AlignRefParams(BaseModel):
     同书异版、整理本整段录入的书可按册放宽（北行 bxgb 取 12）：两头仍要被 equal 夹住。
     只多给整理本字，放行照旧要 `lib_gate`／seed_admit 的库证据。"""
 
+    replace_edge_relax: str = ""
+    """页边 replace 段放宽：``"end"`` 页末、``"both"`` 页末＋页首，空串＝关（2026-12-04 CV0 接 CV4 半成品；通用，缺省关，不进参数哈希）。
+    全唐文 031–060 页末单格 151 格、页首单格 151 格因窗口多留页外字而不等长，永远拿不到整理本字；
+    放宽后只取贴着 equal 的那几个语料字（见 `align_label.edge_replace_ok`），段长 ≤`replace_max_len`、贴边 equal ≥2，
+    且要库证据佐证（`edge_corroborate`：库字＝参照字、异体、同字组、字对表，或参照字在库候选里），挡掉位置错配。
+    只多给整理本字，放行照旧要 `lib_gate`／收尾的证据。"""
+
+    lib_gate_near: bool = False
+    """库证据闸不丢字组内的对。2026-12-04 CV0 接 CV4 半成品，通用，缺省关：库认的字与整理本字**同属一个注册字组**
+    （`groups.registry.groups_of`）时不丢参照字；组外照丢。全唐文 031–060 库证据闸丢的 466 格里同组的约 330 格，
+    几乎全是 干/千、己/已（纯文意组），丢了参照字收尾的字组就没法按文意判。只多给整理本字，放行照旧要收尾证据。"""
+
     coord_relaxed: bool = False
     """坐标对位的三条补路（2026-10-31，史記文淵閣本册 01–03；见 `align_ref_coord._coord_relaxed`）：
     圈号「○」格不占整理本字位、几何拟不上时按 Step3 格号配、职名分支切的列格数等于字数时按次序配。
@@ -709,6 +721,10 @@ class AlignRefParams(BaseModel):
             d.pop("anchor_merge_gap", None)
         if isinstance(d, dict) and self.replace_max_len == 3:
             d.pop("replace_max_len", None)
+        if isinstance(d, dict) and not self.replace_edge_relax:
+            d.pop("replace_edge_relax", None)
+        if isinstance(d, dict) and not self.lib_gate_near:
+            d.pop("lib_gate_near", None)
         if isinstance(d, dict) and not self.coord_relaxed:
             d.pop("coord_relaxed", None)
         if isinstance(d, dict) and not self.coord_circle_ext:
@@ -912,7 +928,9 @@ class AlignRefStep(Step):
                    # 2026-11-06 补登记（2.8 起 import，当时漏列）：对位字流留哪些汉字。指纹靠 code_equiv.SPLITS 不变
                    "open_guji_cv.utils.han_ranges",
                    # 2026-12-01 补登记（#2345 agree_as_unsure 起 import agree_unsure）。指纹靠 code_equiv.SPLITS 不变
-                   "open_guji_cv.steps.decide"),
+                   "open_guji_cv.steps.decide",
+                   # 2026-12-04 补登记（lib_gate_near 起 import groups.registry 判同字组）。指纹靠 code_equiv.SPLITS 不变
+                   "open_guji_cv.groups.registry"),
         # `corpus` 缺省是仓内绝对路径（2026-09-29 K238），内容由 `corpus_fingerprint` 把关。
         path_params=("corpus",),
         # 参校本属性（册配置 reference_profile，B 块 2026-11-08）：声明了 none／text 的页按页进指纹，见 `_ref_kind`
@@ -1061,14 +1079,16 @@ class AlignRefStep(Step):
         labs, ok = label_page(str(page), slots, ctx.book.id, text,
                               _corpus_index(p.corpus),
                               offset=pin[2] if pin else None,
-                              max_replace_len=p.replace_max_len)
+                              max_replace_len=p.replace_max_len,
+                              edge_relax=p.replace_edge_relax)
         anchor_via = "pin" if pin else "ngram"
         if not ok and not pin and p.anchor_merge_gap > 0:
             off = merged_anchor(slots, _corpus_index(p.corpus), p.anchor_merge_gap)
             if off is not None:
                 labs, ok = label_page(str(page), slots, ctx.book.id, text,
                                       _corpus_index(p.corpus), offset=off,
-                                      max_replace_len=p.replace_max_len)
+                                      max_replace_len=p.replace_max_len,
+                                      edge_relax=p.replace_edge_relax)
                 anchor_via = "merged"
         if pin and not _pin_holds(labs, slots, p):
             return {"align_ref": PageAlignRef(
@@ -1093,9 +1113,11 @@ class AlignRefStep(Step):
                 n_grams=diag.n_grams, n_votes=diag.n_votes,
                 vote_frac=diag.vote_frac, dominance=diag.dominance)}
 
+        if p.replace_edge_relax:
+            labs = edge_corroborate(labs, match)
         n_dropped = 0
         if p.lib_gate and match is not None:
-            labs, n_dropped = lib_gate(labs, match, p.lib_cov_min)
+            labs, n_dropped = lib_gate(labs, match, p.lib_cov_min, near=p.lib_gate_near)
         chars = [AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id),
                           slot=_slot_of(lab.instance_id), sub=_sub_of(lab.instance_id),
                           align_char=lab.char, align_op=lab.op, ref_run=lab.op_run)
@@ -1467,7 +1489,7 @@ def _run_multi_witness(ctx: RunContext, p: AlignRefParams, page: int,
 
     n_dropped = 0
     if p.lib_gate and match is not None:
-        labs, n_dropped = lib_gate(labs, match, p.lib_cov_min)
+        labs, n_dropped = lib_gate(labs, match, p.lib_cov_min, near=p.lib_gate_near)
     chars = [AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id),
                       slot=_slot_of(lab.instance_id), sub=_sub_of(lab.instance_id),
                       align_char=lab.char, align_op=lab.op, ref_run=lab.op_run)
@@ -1487,7 +1509,38 @@ def lib_char_of(m) -> str | None:
     return m.candidates[0][0] if m.candidates else None
 
 
-def lib_gate(labs: list, match: PageMatch, cov_min: float) -> tuple[list, int]:
+def _same_group(a: str, b: str) -> bool:
+    """a、b 同属某个注册字组（异体或形近）。"""
+    from ..groups.registry import groups_of
+    return bool({g.id for g in groups_of(a)} & {g.id for g in groups_of(b)})
+
+
+def edge_corroborate(labs: list, match: PageMatch | None) -> list:
+    """页边段放宽收的参照字（`AlignedLabel.edge`）要库证据佐证才留（2026-12-04）：
+
+    库认的字与参照字相同、互为异体、同属注册字组、在字对关系表里（`look_alike`），或参照字在库候选里。
+    页边位置只靠一侧 equal 站着，全唐文 031–060 扫下来页边收的 413 格里约 80 格（版心「欽定全」、
+    下一页开头的字配给本页末尾杂墨格之类）与库证据毫无关系，就是位置错了，这一闸把它们挡掉。
+    没有识字产物时页边字一律不留。"""
+    if not any(getattr(lab, "edge", False) for lab in labs):
+        return labs
+    from ..variants import are_variants, look_alike
+    mrec = {r.id: r for cc in match.columns for r in cc.chars} if match is not None else {}
+    out = []
+    for lab in labs:
+        if getattr(lab, "edge", False):
+            m = mrec.get(lab.instance_id)
+            x = lib_char_of(m)
+            ok = x is not None and (x == lab.char or are_variants(x, lab.char) or _same_group(x, lab.char)
+                                    or look_alike(x, lab.char)
+                                    or lab.char in {c[0] for c in (m.candidates or [])})
+            if not ok:
+                continue
+        out.append(lab)
+    return out
+
+
+def lib_gate(labs: list, match: PageMatch, cov_min: float, near: bool = False) -> tuple[list, int]:
     """replace 位的库证据闸（模块头 2026-09-22）。
 
     库以 cov ≥ `cov_min` 认下这一格是 X、而整理本给的 gold 既不是 X 也不是 X 的异体
@@ -1501,7 +1554,7 @@ def lib_gate(labs: list, match: PageMatch, cov_min: float) -> tuple[list, int]:
             m = mrec.get(lab.instance_id)
             x = lib_char_of(m)
             if m is not None and x and m.cov >= cov_min and x != lab.char \
-                    and not are_variants(x, lab.char):
+                    and not are_variants(x, lab.char) and not (near and _same_group(x, lab.char)):
                 dropped += 1
                 continue
         out.append(lab)

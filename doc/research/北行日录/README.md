@@ -81,7 +81,7 @@
 
 所以这本刻本**不必从零冷启动**，与考補萃編那本「没有证人」的处境完全相反。
 
-**但不能直接套 `guji witness-align`**。那条命令（`utils/witness_align.py`）是为
+**但不能直接套 `guji witness-align`**。那条命令（`clustering/witness_align.py`）是为
 现代链写死的：读 `row_segment_runs`/`line_detect`（现代链产物）、按逻辑页 2k−1/2k
 找页、且**要求页级列数与校對本行数完全相等**才给标签。本仓三条全不成立：
 
