@@ -1,7 +1,9 @@
 # Changelog
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
-本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下加一行（档位写明）。
+本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`
+- PATCH（纯评测，不碰 Step、指纹不变；CV4 2026-12-04，总管令）：decide bench 加起点参数 `--arg from=<步骤>`／`from_b=<步骤>`（缺省空＝分片起点 align_ref 不变；`from_b` 只在带 params 的 B 臂生效），可从 `glyph_ocr` 起评 3f 外部 OCR 与 `ocr_fuse`；`run.py` 对没打开的可选步骤（如 glyph_vis 缺 glyph_near）的「上游缺失」不再判变体失败（`env_check.optional_off_steps`，只看 `--params`）。本次只加起点，不改测试集、不改缺省。
+ 下加一行（档位写明）。
 
 - 清理 B7（12-04，CV0，GM2 接，**须 guji-manager #1823 先合**）：`scripts/zhengli/` 整理脚本整目录搬进 guji-manager `tools/zhengli/`，测试同搬（14 个 `test_zhengli_*`、`test_backfill_event_reason`、`test_source_switch_old_data`（manager `from_cv` 已有）、wave_report 读 bench 一条）；这里只剩同名转发壳（`_forward.py` 到 manager 检出找同名脚本照原参数跑，约 12-18 删），`ensure_manager.py` 删（只有 zl 开工调它，manager 已装）。`scripts/rerun_prep.sh`、`ensure_manager.sh`、`guji_jobs.sh` 不动。不改产物、不改指纹。
 ## [未发版]
