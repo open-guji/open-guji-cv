@@ -229,6 +229,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.vis_ruling_skip_human, ("vis_ruling_skip_human",)),
     (lambda p: not p.vis_ruling_mark_human, ("vis_ruling_mark_human",)),
     (lambda p: p.ruling_release_gate, ("ruling_release_gate",)),
+    (lambda p: p.ctx_release_gate, ("ctx_release_gate",)),
     (lambda p: not p.ruling_carve_pairs, ("ruling_carve_pairs",)),
     (lambda p: not p.stale_follow_rename, ("stale_follow_rename",)),
     (lambda p: not p.codepoint_no_exempt, ("codepoint_no_exempt",)),
@@ -641,6 +642,11 @@ class SeedAdmitParams(BaseModel):
     """审计口径（CV4 2026-12-01）：看图判通道命中的裁定若是人判的（payload.level=human），`evidence.vis_ruling.level` 记 `human`，
     供评测的 `human_leak` 统计（人判记 human、来源不明记 unknown，ai 不写）；缺省关、关时不进参数 dump、产物逐字节不变。与 `vis_ruling_skip_human` 配合：skip 开时根本读不到人判，无需 mark；
     要量「不加 skip 时泄漏了多少」就只开 mark。"""
+    ctx_release_gate: bool = True
+    """文意放行通道过放行闸（缺省开；2026-12-04，用户「放行要有第二个独立证据」延伸，总管令）：折叠组 `fold_ctx_vias`（`fold.via=ctx`）和字组流程里只靠
+    文意大模型（`ctx_l3`／`ctx_llm`／二审小组）给字的补放，按 `groups/release_gate.ctx_release_gate` 判档——B（等于机器首选或整理本字）、A（纯文意组）放；
+    strong 的 G（形近组内、与二者都不同）须有看图路；非 strong（mid、单遍）只限 A／B 档；C（组外）不放。被拦的留待审并记 `evidence.release_gate_hold`
+    （折叠组）或待审原因 `group_flow_release_gate`（字组流程）。刻形字对表沿用 `ruling_carve_pairs`。关＝回到闸前口径（只用于复现旧包）。缺省值不进参数 dump。"""
     ruling_by_u: bool = False
     """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q；书级，缺省关、关时不进参数 dump、行为不变；
     开的册 seed_admit 起往下过期，L1）。开：`_vis_ruling_pass` 与 fold 遍在窗口键、版本等价、格锚点都没中之后再查一档——
