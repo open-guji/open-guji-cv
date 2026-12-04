@@ -923,6 +923,8 @@ _NESTED_1204 = ('row_segment 在脉经第 2 册全册 78 页（缺省关）上�
 
 _VETO_1204 = ('库匹配否决对去重（GM2 2026-12-04，sheldon 定混用字组 v2 第 8 节）：config/near_groups/hand.json 的 20 对并进注册字组表 registry.json（16 对挂在所属注册组的 veto_pairs，4 对单立对 廣贋 夬夫 匕七 揀棟 放顶层 veto_pair_groups，不进 FLOW_GROUPS），hand.json 删除；confusable.hand_pairs 改读 registry.json（只给生成脚本读），registry.py 只加可省键 veto_pairs（不进 GroupSpec）并改 DATA_SHA。v2.json 重生成逐字节相同（build_near_groups_v2.py --check 一致），NEVER_MATCH_FAMILIES 与原 20 对逐对相等、manager 底库清单 _never_match_hash 同值、FLOW_GROUPS 等逐项同值同序（tests/test_near_registry_readers.py、tests/test_groups_registry_json.py 守）；产物逐字节不变按构造成立（对 origin/dev e1d5579）')
 
+_UNI_OCR_1204 = ('3f 外部单字 OCR（glyph_ocr，缺省关）接入 3c／收尾（CV3 2026-12-04）：glyph_candidate 加参数 ocr_fuse（缺省 0，为 0 不进参数 dump、不读 glyph_ocr、不调 uni_ocr.fuse）、optional_consumes 加 glyph_ocr；glyph_analyzer optional_consumes 加 glyph_ocr、merge_cell 加 ocr_rec（缺省 None，_ocr_of 遇 None 直接返回，不加 evidence.u）。合成页对照 scripts/equiv_synth_alt_columns.py（3b／3c／3d／收尾，备选列在与不在两种输入）旧 origin/dev b5c87ef9 与新代码 8 个产物 sha256 全同；tests/test_glyph_ocr.py 另验 OCR 关时 merge_cell 输出与不传 ocr_rec 逐字段相同；未另跑真书产物比对。2026-12-04（CV3）')
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -4792,6 +4794,15 @@ ENTRIES: tuple[Equiv, ...] = (
           new='f7724180d99248c21134fe24eaa9c2c3589601833fb2f8628a33e9412307962d',
           old='fbced2adde554dc77ac3bbbf4b481b7a79356a0d2f5a9b1eaa4a8fcdaabf2746',
           evidence=_VETO_1204),
+    # CV3 12-04：3f 外部单字 OCR 接入 3c（ocr_fuse，缺省 0）与收尾（evidence.u，没有 glyph_ocr 产物不加），关时逐字节不变
+    Equiv(module="open_guji_cv.steps.glyph_candidate",
+          new="7316805ddc2e9c22abf1b45db18ddf4a0b03217576421bf2a89a70347787a745",
+          old="f834190b8af34198218e9231fcad5fa67c78c7b31e99f5f5be33cfedf6d1c3ce",
+          evidence=_UNI_OCR_1204),
+    Equiv(module="open_guji_cv.steps.glyph_analyzer",
+          new="cde02e4f17e2506a9cdc7b638d72e708793a1819157bfd7dfd549132aebe16f3",
+          old="9f93c485a53b432715a3dd63a24f2916999a41fa258e20f87b2e3125dd269e21",
+          evidence=_UNI_OCR_1204),
 )
 
 
@@ -4869,6 +4880,11 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是 3c glyph_candidate 新加 code_dep clustering.uni_ocr（3f 外部单字 OCR 融合，glyph_candidate.ocr_fuse 缺省 0、不调；CV3 2026-12-04）：
+    # 两块都还是这一版时合回 glyph_candidate 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev b5c87ef9 相同；之后哪块真改了照常过期
+    "open_guji_cv.steps.glyph_candidate": ("69f2fc1b87ab34802cdf4fb2429235580eec436734d3bceffaf598ee404f4712", (
+        ("open_guji_cv.steps.glyph_candidate", "69f2fc1b87ab34802cdf4fb2429235580eec436734d3bceffaf598ee404f4712"),
+        ("open_guji_cv.clustering.uni_ocr", "5fec7b45339220f91da7467b3d62a7cdfc7ee330171675e78b5bc727a4580064"))),
     # 不是拆分、是 column_warp 新加 code_dep seg.edge_expand（列窗外扩，column_warp.edge_expand 缺省关、不调；CV2 2026-12-03）：
     # 两块都还是这一版时合回 column_warp 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 dev 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.column_warp": ("18cef7d2ba3a258aae2057ab103133a381f82ddd08da46674207019e8d9e4f29", (

@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- 新功能（**缺省关**，书层开；PATCH；指纹不变——关着时 glyph_candidate／glyph_analyzer 产物逐字节同、37 步 code_hash 与 dev 逐位相同，已登 code_equiv，新 code_dep `clustering.uni_ocr` 经 SPLITS 合回；CV3 2026-12-04，Sheldon 定）：新小步 3f `glyph_ocr`（外部单字 OCR，fang718 PP-OCRv6 Unicode 模型，模型表 kind `glyph_ocr_unicode`，R2 分 4 片；许可登在 `config/model-provenance.json`），每格存前 50；3c `glyph_candidate.ocr_fuse`（λ，建议 0.01）并进候选重排；收尾 `glyph_analyzer` 读到就加 `evidence.u`。extra `onnx` 加 onnxruntime。全唐文 char-candidates 3c 首位 72.9→78.4。
 - PATCH（纯搬家，指纹不变——registry 已登 code_equiv，fp-check 0 步变；GM2 2026-12-04，混用字组 v2 第 8 节，sheldon 定、Book 派）：库匹配否决对去重，`config/near_groups/hand.json` 删除，20 对并进注册字组表 `registry.json`——16 对挂在所属注册组的新键 `veto_pairs`（jys 3、ry、rr、wm、ly、dt、wj、zh、yh、xz、yt、em、hou、chuo 各 1；一对只登一次），4 对单立对 廣贋 夬夫 匕七 揀棟 放顶层 `veto_pair_groups`（id 同 v2.json 的 `p:` 组；不进 FLOW_GROUPS，免得改字组流程分流），案底 note 原样带过去。`confusable.hand_pairs()` 改读这里（按码位序）；`NEVER_MATCH_FAMILIES` 与原 20 对逐对相等、manager 底库清单 `_never_match_hash` 同值，v2.json 重生成只有 `_doc` 一句变。
 - 新功能（**缺省空**，书层才开；PATCH；指纹不变——没写名单的书 37 步 code_hash 与 dev 逐位相同，已登 code_equiv；CV3 2026-12-04，Sheldon 12-03 采纳）：`glyph_match.stages.pair.final_pairs` 人定终判对名单（如 `["寇𡨥"]`；空＝现行：final 开着时所有档 3 的对都能定字；写了即视同 final 开着，只有名单内的档 3 对能定字）
 - 测试修复（只改 config 登记，不动 Step，指纹不变；CV4 2026-12-04，CV0 报）：#2593 合 dev 后 `test_config_registry` 红（`config/carve_pairs/` 未登记）。`config/registry.yaml` 登记 `carve_pairs/`。（vis_ruling 三条测试红已由 #2597 修。）
