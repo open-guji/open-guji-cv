@@ -406,7 +406,7 @@ def resolved_inverted(book_id: str) -> dict[int, dict]:
     """反色带人审：`page → {"verdict": "yes"|"no", "rules": [{…}, …]}`（`steps/invert_detect.py` 的候选，人点头与否）。
 
     直接读裁决表 `<verdicts>/preprocess/inverted-band/items.jsonl`（金标条目格式，见 `gold/item.py`），
-    不经 `feedback`／`gold`：本模块在 L1，Step 引擎每页都要问（`tests/test_architecture.py` 不许往上 import）。
+    不经 `feedback`／`gold`：本模块在 L1，Step 引擎每页都要问（`tests/guards/test_architecture.py` 不许往上 import）。
     每页每步都问一次，按表文件签名缓存；表不在就是空表。同一页多条以文件里靠后的为准。
     """
     import json

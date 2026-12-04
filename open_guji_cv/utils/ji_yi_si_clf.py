@@ -9,7 +9,7 @@
 
 用户 2026-10-09 四条原则：①不靠字形区分；②自动通过的必须准；③靠前后词定字；④第一候选明显优于第二才放行。
 研究脚本与评测见 `research/char_groups/jys/`；本模块是它的管线内定型版，两处规则以本模块为准
-（`tests/test_ji_yi_si_clf.py` 钉死一致）。
+（`tests/decide/test_ji_yi_si_clf.py` 钉死一致）。
 """
 from __future__ import annotations
 

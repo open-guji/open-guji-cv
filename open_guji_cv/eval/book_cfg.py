@@ -53,7 +53,7 @@ def step_kv(books_dir: Path | str, vol: str, step: str, overrides: dict | None =
     """这册书 `step` **显式写出来的参数**（各层合并后的字典，去掉资源类字段）；`overrides`＝`{step: {键: 值}}` 运行覆盖
     （不是 Step 名的键、值不是字典的项不理：有的 bench 的 `--params` 是它自己的平铺旋钮）。
 
-    合并与 `core.pipeline.resolve_params` 逐行相同（`tests/test_bench_framework.py` 守着两边相等），只是不建参数对象：
+    合并与 `core.pipeline.resolve_params` 逐行相同（`tests/eval/test_bench_framework.py` 守着两边相等），只是不建参数对象：
     建对象要模型文件在本机（`sim_model_sha` 现算），而 bench 得先知道配置里写了哪个模型才能去取。"""
     import open_guji_cv.steps  # noqa: F401  —— 触发 Step 注册
     from ..core.book import load_book

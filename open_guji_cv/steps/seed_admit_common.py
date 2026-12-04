@@ -123,7 +123,7 @@ def _unbound_shifted(rec, h: dict, amap: dict) -> int | None:
 
 
 #: `review.cards` 的类别码（`_CLS_CODES`）照抄一份——那是控制台模块，进 `code_deps` 会让卡片 UI
-#: 的改动也判本步过期。`tests/test_seed_admit_lanes.py` 逐类核两边判得一样。
+#: 的改动也判本步过期。`tests/decide/test_seed_admit_lanes.py` 逐类核两边判得一样。
 _LANE_CLS_CODES = {
     "ref_conflict": {"context_vs_ref", "iron_vs_ref", "signal_conflict"},
     "near_form": {"near_form", "solo_confusable"},

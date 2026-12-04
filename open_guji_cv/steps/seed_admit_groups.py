@@ -655,9 +655,17 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, 
 _FOLD_ASPECT_PAIRS = {"ry": ("日", "曰")}
 
 
+def _rg_carve(p) -> dict:
+    """放行闸的刻形字对表（书级 `ruling_carve_pairs`；`ctx_release_gate` 关或没配＝空）。"""
+    if not getattr(p, "ctx_release_gate", True) or not getattr(p, "ruling_carve_pairs", ""):
+        return {}
+    from ..groups import release_gate as _rg
+    return _rg.carve_pairs(p.ruling_carve_pairs)
+
+
 def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, coord: dict | None = None,
                wh: dict | None = None, dmap: dict | None = None, cells_sha: str | None = None, umap: dict | None = None,
-               aspect: dict | None = None, gate=None) -> int:
+               aspect: dict | None = None, gate=None, same=None) -> int:
     """折叠组（`SeedAdmitParams.fold_groups`）：待审格的字组在名单里、整理本字在组内 → 放整理本字。→ 放行数净增。
     护栏（缺省关）：`fold_ruling_first` 有本组裁定先用裁定字；`fold_lib_top_in_group` 库首位须在组内；
     扩展 `fold_coord_ref`（`coord` 由调用方给）：现役对位缺用坐标对位、未入组格按库首位入折叠组。
@@ -785,6 +793,17 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
                 if (t and t.get("char") in mem and str(t.get("why", "")).startswith("agree")
                         and str(t.get("via") or "ctx").split(":")[-1] in p.fold_ctx_vias and (t.get("strong") or not p.fold_ctx_strong)):
                     ch, via, extra = t["char"], "ctx", {"ctx": t.get("via") or "ctx", **({"strong": True} if t.get("strong") else {})}
+                    if getattr(p, "ctx_release_gate", True):
+                        # 文意通道过放行闸（2026-12-04）：只有文意一路证据，B／A 档放，strong 的 G 要看图路（这里没有）、非 strong 只限 A／B 档；
+                        # 被拦就当文意没给字：往下走整理本字（或待文意），记 `evidence.release_gate_hold`
+                        from ..groups import release_gate as _rg
+                        _m = (mmap or {}).get(r.id)
+                        _cands = list(getattr(_m, "candidates", None) or [])
+                        _why = _rg.ctx_release_gate(ch, (_cands[0][0] if _cands else None) or r.char or "", ref or "",
+                                                    strong=bool(t.get("strong")), same=same, carve=_rg_carve(p))
+                        if _why:
+                            r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": ch, "why": _why, "via": "fold_ctx"}}
+                            ch, via, extra = None, None, {}
             if ch is None:
                 if no_ref:
                     fp = {"group": gid, **({"ctx_veto": veto} if veto else {})}
@@ -908,7 +927,7 @@ def _solver_3b_map(ctx, page: int, p, use_gd: bool = True) -> dict:
 
 def _entry_config(p):
     """只够 `groups.flow.entry` 用的 `FlowConfig`（4d `group_decision` 出入口归属用；CV4 P3c 2026-11-28）：取值与 `_flow_config` 里同名字段逐个相同，
-    但不装文意表、裁定库缓存、字频这些入口不读的东西（`tests/test_group_decision.py` 核对两者入口读的字段一致）。"""
+    但不装文意表、裁定库缓存、字频这些入口不读的东西（`tests/decide/test_group_decision.py` 核对两者入口读的字段一致）。"""
     from ..groups.flow import FlowConfig
     return FlowConfig(groups=tuple(p.group_flow), delta=p.group_flow_delta, min_cov=p.group_flow_min_cov, joint=True,
                       tolerate_extra={g: str(v) for g, v in p.group_flow_tolerate_extra.items()},
@@ -954,6 +973,7 @@ def _flow_config(p, ctx=None, page: int = 0, gate=None):
                      shape_ref_ok=p._rt_shape_ref_ok(),
                      l3_online=_l3_online(p), l3_model=p.group_flow_llm_model, l3_effort=p.group_flow_llm_effort,
                      l3_skip_half=p.group_flow_llm_skip_half, ruling_first=frozenset(p.group_flow_ruling_first), l3_panel=tuple(p.group_flow_llm_panel), l3_panel_groups=tuple(p.group_flow_llm_panel_groups),
+                     ctx_release_gate=getattr(p, "ctx_release_gate", True), ctx_carve=_rg_carve(p),
                      vis_model=(p.group_flow_llm_model if p.group_flow_vis and p.group_flow_llm_model else None),
                      vis_cache=_vis_cache(),
                      vis3_agree=p.group_flow_vis3_agree, vis3_support=p.group_flow_vis3_agree_support, vis3_conf=p.group_flow_vis3_agree_conf,

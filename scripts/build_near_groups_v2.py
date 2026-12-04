@@ -2,13 +2,13 @@
 `doc/3-识字/形近字组登记表.md`，读口 `open_guji_cv/groups/near_registry.py`。
 
     python scripts/build_near_groups_v2.py                     # 重写 config/near_groups/v2.json（只读仓内来源）
-    python scripts/build_near_groups_v2.py --check             # 只比对，与提交的不一致返回 1（tests/test_near_registry.py 同款守卫）
+    python scripts/build_near_groups_v2.py --check             # 只比对，与提交的不一致返回 1（tests/groups/test_near_registry.py 同款守卫）
 
     # 书级版本：再并上一本书的 pair_clf 分类器文件、书配置里的 glyph_near 组（都在数据目录，不进仓），写到仓外
     python scripts/build_near_groups_v2.py --pair-clf <书>=<数据目录>/config/groups/pair_clf.json \\
         --glyph-near <书>=<册配置.yaml 或 groups 的 json> --out <数据目录>/config/near_groups/v2.json
 
-仓内六处来源里五处在仓里（手工表 `config/near_groups/hand.json`、字体表、人裁表、`near_groups.json`、注册字组表），第六处 pair_clf 的对是书级文件，
+仓内六处来源里五处在仓里（手工否决对 `config/near_groups/registry.json` 的 `veto_pairs`／`veto_pair_groups`（原 hand.json，12-04 并入）、字体表、人裁表、`near_groups.json`、注册字组表），第六处 pair_clf 的对是书级文件，
 只在带 `--pair-clf` 时并进来；提交的 v2.json 不带任何书级输入，所以 `books` 全空。
 
 合并规则：
@@ -31,7 +31,7 @@
   再拿人定表 `config/near_groups/handling.json` 逐键盖；字段与规则见 `doc/3-识字/形近字组登记表.md` 第三节。
 
 本脚本只生成表。第二期（2026-11-28）起 `confusable.NEVER_MATCH_FAMILIES`／`partners()` 从本表派生，所以手工表不能再从
-`confusable` 读（会读回自己），改读真源 `config/near_groups/hand.json`；改了任何来源都要重跑本脚本，否则现役护栏跟不上。
+`confusable` 读（会读回自己），改读真源（注册字组表 `config/near_groups/registry.json` 的 `veto_pairs`／`veto_pair_groups`，12-04 起；原 `hand.json`）；改了任何来源都要重跑本脚本，否则现役护栏跟不上。
 """
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ SCOPES = {"font": "字体级：字体形近表里有（任何书都像）",
           "none": "没有字形证据（只因异体关系登记）"}
 DOC = ("形近字组登记表（scripts/build_near_groups_v2.py 生成，勿手改；读口 open_guji_cv/groups/near_registry.py，"
        "schema 与来源见 doc/3-识字/形近字组登记表.md）。groups 的键是组 id：注册字组表的组 id 照旧，其余字对单立 p:<两字>。"
-       "src：registry＝注册字组表、hand＝config/near_groups/hand.json（手工核过的形近否决对）、human＝config/confusable_human.json、"
+       "src：registry＝注册字组表、hand＝config/near_groups/registry.json 的 veto_pairs／veto_pair_groups（手工核过的形近否决对，原 hand.json）、human＝config/confusable_human.json、"
        "font＝字体形近表 τ≥font_tau、near_groups＝config/near_groups.json、"
        "shape＝config/near_groups/shape_pairs.json（第四步书级刻形判法的字对，只给 3b ref，现役护栏与分流不读）、"
        "pair_clf:<书>＝该书的按对分类器文件。"
@@ -116,7 +116,7 @@ def repo_pair_sources(root: Path = ROOT) -> dict[str, dict]:
         e["src"].add(tag)
         e.update(extra)
 
-    for a, b in hand_pairs(cfg / "near_groups" / "hand.json"):   # 手工表真源；confusable.NEVER_MATCH_FAMILIES 反过来从本表派生
+    for a, b in hand_pairs(cfg / "near_groups" / "registry.json"):   # 否决对真源（注册字组表 veto_pairs，原 hand.json）；confusable.NEVER_MATCH_FAMILIES 反过来从本表派生
         add(a, b, "hand")
     human = json.loads((cfg / "confusable_human.json").read_text(encoding="utf-8")).get("pairs", {})
     for k in human:

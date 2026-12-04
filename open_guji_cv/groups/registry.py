@@ -1,13 +1,13 @@
 """字组注册表。加一组＝在 `config/near_groups/registry.json` 加一行组数据（id、次序、归哪张表、名字、成员、类型…，人维护的真源），
 再在本文件对应的 `_*_FLOWS` 里按同一 id 写 `FlowSpec`（判法方法数组＋第四步策略，方法见 `groups/methods.py`），同步改 `DATA_SHA`；
 不碰 `seed_admit`。两边 id 一一对上、次序按 `order`，载入时核对（`load_groups`）。对外的 `GROUPS`／`CODEPOINT_GROUPS`／`SHAPE_GROUPS`／
-`OPT_IN_GROUPS`／`FLOW_GROUPS` 名字、类型、值与次序与搬出前（2026-11-28，结构拆分 A5）逐项相同（`tests/test_groups_registry_json.py`）。
+`OPT_IN_GROUPS`／`FLOW_GROUPS` 名字、类型、值与次序与搬出前（2026-11-28，结构拆分 A5）逐项相同（`tests/groups/test_groups_registry_json.py`）。
 
 `seed_admit` 里字组只有一条路：`group_flow`（`groups/flow.py`）。旧的各组开关（`ji_yi_si_*`、`ry_group`、`rr_clf`、
 `m7_*`、`variant_tie*`）与它们的升降策略 `GroupPolicy`／`apply.py` 已于 2026-10-18 并进 `group_flow` 后删除（方案 S6）。
 
 ⚠ 现有各处还有自己的成员常量（`ji_yi_si_clf.FAMILY`、`rr_clf.CLASSES`…）；
-`tests/test_groups_registry.py` 断言这里的成员与它们一致，防漂移。
+`tests/groups/test_groups_registry.py` 断言这里的成员与它们一致，防漂移。
 """
 from __future__ import annotations
 
@@ -596,10 +596,13 @@ for _d in (_GROUPS_FLOWS, _CODEPOINT_FLOWS, _SHAPE_FLOWS):
 DATA_PATH = cv_root() / "config" / "near_groups" / "registry.json"
 #: registry.json 内容的指纹（`data_sha`，按解析后的内容算，不受换行符影响）。**改了组数据必须同步改这一行**：数据不在代码里，
 #: 靠这一行让组数据的改动进各步代码指纹（产物照常判过期）；载入时核对，对不上报错。
-DATA_SHA = "8582eab2471a3b88"
+DATA_SHA = "62079979ec6639bb"
 _FLOW_TABLES: dict[str, dict[str, FlowSpec]] = {
     "GROUPS": _GROUPS_FLOWS, "CODEPOINT_GROUPS": _CODEPOINT_FLOWS, "SHAPE_GROUPS": _SHAPE_FLOWS, "OPT_IN_GROUPS": _OPT_IN_FLOWS}
-_ROW_KEYS = {"id", "order", "table", "name", "members", "kind", "backends", "solvers", "config_dir", "overlaps", "ref_free", "note"}
+_ROW_KEYS = {"id", "order", "table", "name", "members", "kind", "backends", "solvers", "config_dir", "overlaps", "ref_free", "note",
+             "veto_pairs"}
+#: 可省的键：`ref_free`；`veto_pairs`（库匹配否决对，2026-12-04 由 hand.json 并入，只给 `confusable.hand_pairs` 读，不进 GroupSpec）
+_OPTIONAL_KEYS = {"ref_free", "veto_pairs"}
 
 
 def data_sha(doc: dict) -> str:
@@ -616,8 +619,8 @@ def load_groups(path: Path = DATA_PATH, flows: dict[str, dict[str, FlowSpec]] = 
         raise ValueError(f"{path} 改过（内容指纹 {data_sha(doc)}），registry.py 的 DATA_SHA 还是 {sha}：改组数据要同步改 DATA_SHA")
     rows = doc["groups"]
     for r in rows:
-        if set(r) - _ROW_KEYS or _ROW_KEYS - {"ref_free"} - set(r):
-            raise ValueError(f"{path} 组 {r.get('id')} 的键不对：多 {sorted(set(r) - _ROW_KEYS)} 缺 {sorted(_ROW_KEYS - {'ref_free'} - set(r))}")
+        if set(r) - _ROW_KEYS or _ROW_KEYS - _OPTIONAL_KEYS - set(r):
+            raise ValueError(f"{path} 组 {r.get('id')} 的键不对：多 {sorted(set(r) - _ROW_KEYS)} 缺 {sorted(_ROW_KEYS - _OPTIONAL_KEYS - set(r))}")
         if r["table"] not in flows:
             raise ValueError(f"{path} 组 {r['id']} 的 table={r['table']!r} 不认识（只认 {list(flows)}）")
     for k in ("id", "order"):

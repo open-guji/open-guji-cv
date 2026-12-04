@@ -1,6 +1,6 @@
 # 列内字格纵向边界（row_boundaries）—— 设计记录
 
-代码：`open_guji_cv/utils/row_boundaries.py`；测试：`tests/test_row_boundaries.py`；
+代码：`open_guji_cv/utils/row_boundaries.py`；测试：`tests/impl/test_row_boundaries.py`；
 数据集：`open-guji-dataset/char-segmentation/row-boundaries`（人工核校金标，
 目前 1 页 vol02/135）。**尚未接入生产管线**，跟 `peak_line_search.py` 一样先
 作为独立工具落地，等更多页验证过再考虑要不要接进 `grid_segment.py`。
@@ -248,7 +248,7 @@ vol01_33.json`（9 列，含每列 `n_slots` 与 `raised` 标记）。
 
 本文档记录的实验过程主要在会话临时目录里完成，未随代码库提交（比较
 探索性、版本很多）；`open_guji_cv/utils/row_boundaries.py` 是最终收敛版本
-的干净重写，跟 `tests/test_row_boundaries.py` 里的合成数据测试可以独立
+的干净重写，跟 `tests/impl/test_row_boundaries.py` 里的合成数据测试可以独立
 验证核心逻辑。要在真实页面上复现效果，需要：
 1. 用 `peak_line_search.py`（或 `border_detect.py`）找到页面的竖直界行 +
    上下边框；
