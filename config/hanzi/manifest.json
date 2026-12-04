@@ -1,6 +1,6 @@
 {
  "builder": 3,
- "content_sha": "5cc227822754",
+ "content_sha": "ddd48186044c",
  "edges_by_src_rel": {
   "charcomp:rt|related": 46211,
   "charcomp:rt|variant": 12179,
@@ -10,7 +10,7 @@
   "hydzd|simp": 2260,
   "hydzd|variant": 26883,
   "local:keben|variant": 31,
-  "local:never|distinct": 71,
+  "local:never|distinct": 69,
   "local:zibiao|simp": 4195,
   "local:zibiao|variant": 32940,
   "twedu|variant": 24741,
@@ -67,10 +67,10 @@
  },
  "files": {
   "core/edges.tsv": {
-   "bytes": 9635045,
+   "bytes": 9634713,
    "pack": "core",
-   "rows": 224160,
-   "sha256": "3c398bbaf502201659f14022b962c0013f6ea1b4388761600b2a06a5ddbd24ab",
+   "rows": 224158,
+   "sha256": "64a22af7b9faf37251f0dfb37133f4e34807754b97b2ddfa56f3ae0646ac2656",
    "table": "edges"
   },
   "core/forms.tsv": {
@@ -244,7 +244,7 @@
    "edges": 31
   },
   "local:never": {
-   "edges": 71
+   "edges": 69
   },
   "local:zibiao": {
    "diff_both_pua": 2,
@@ -308,5 +308,5 @@
   }
  },
  "unihan_version": "18.0.0",
- "version": "hanzi-5cc227822754"
+ "version": "hanzi-ddd48186044c"
 }
