@@ -142,7 +142,7 @@ def _heldout(ctx: BenchCtx, shard: Path, ws: Path) -> tuple[Path, Path, dict]:
     whole, pages = test_scope(ts, ctx.book)
     if not whole and not pages:
         raise BenchSkip(f"testset.yaml 里没有 {ctx.book} 的 test 册页，留出无从谈起")
-    from ..core import workspace as W
+    from ...core import workspace as W
     old = os.environ.get("GUJI_WORKSPACE")
     os.environ["GUJI_WORKSPACE"] = str(ws)         # 库在哪由 workspace.glyph_db_path() 按分支／布局解析：main 在工作区里、实验分支在数据目录里
     try:
