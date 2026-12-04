@@ -912,6 +912,10 @@ _DENSE_ROWS_1203 = ("row_segment.jiazhu_dense_rows（缺省关，不进参数 du
                     "书仓钩子 row_split 照常走，含钩子切过的 p12／p13／p18／p54）row_segment 与 origin/dev 78ce53d0 产物逐字节相同；"
                     "别的书没有 row_split 钩子，那一支原本就不进。scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-12-03（CV2）")
 
+_NESTED_PAIR_1204 = ('row_segment 在脉经第 2 册全册 78 页（缺省关）上与 origin/dev 739f7501 产物逐文件 cmp 逐字节相同；'
+                     'row_segment 加书级参数 nested_pair_gate（缺省 0＝关，关时不进参数 dump、segment_column 里的新分支不进），'
+                     'jiazhu_net 只加函数 nested_pair_gate（2026-12-04，CV2）')
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -4731,6 +4735,19 @@ ENTRIES: tuple[Equiv, ...] = (
                    'check_manual_cells 只被格式检查入口调（scripts/seg_pins_check.py、scripts/zhengli/check_manual_cells.py、manager seg pin），'
                    '不在任何 Step 路径上；resolved_manual_cells 与 row_segment 套钉子本来就不看这张表（kind 原样套）。'
                    '单测 tests/test_manual_cells.py::test_check_manual_cells_accepts_blank；改前 dev 69914b20，2026-12-03（CV2）'),
+    # 2026-12-04 CV2 整宽并格规则门 row_segment.nested_pair_gate（缺省 0＝关，关时 segment_column 不进新代码，产物逐字节同）
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='3a20acbad58dd9494c7d20afa16376beb43fd5018912d05c2fa4c27f1d873e62',
+          old='8b2bfcbddc4537af995ec85f6ba907c071e399c42aa04ed507ade665d3f2f19d',
+          evidence=_NESTED_PAIR_1204),
+    Equiv(module='open_guji_cv.impl.keben.row_boundaries',
+          new='e727ef51c0827e59f2196bcdd87b907151f64f29decba0293599fb1ad6a42327',
+          old='14037f54463abb26f7993c0bb71030b0ee89dc092f838c5dba7b6610d4e103d1',
+          evidence=_NESTED_PAIR_1204),
+    Equiv(module='open_guji_cv.impl.keben.jiazhu_net',
+          new='e787c4d7fcb1953791f6222da3651edc9bb31e17dfde060aa02099d7606bd5db',
+          old='781ec2c88aaef7391043493b2ef18ab047f58773bfd290eda3e250d2c1f952bf',
+          evidence=_NESTED_PAIR_1204),
 )
 
 

@@ -32,6 +32,13 @@ P_VETO = 0.9             # 判「大字」到这么多才从段里摘
 P_HALF_LONE = 0.98      # 不挨着段的孤格判「只有右半」要到这么多才收（脉经 1 册 16:5 列尾正文「之」0.94）
 MIN_HALF_INK = 0.03     # 孤格半格要有的最少墨占比（真半格 0.04–0.13，空格带框线 0.017）
 
+# 「整宽格中间有空缝、两侧各有墨」规则门（`row_segment.nested_pair_gate`，2026-12-04 CV2）：分类器只判到中等把握（≥ 门槛，缺省 0.5）、
+# 单格判据又量不出缝（一侧只有「一」之类的稀疏小字）的格，几何上过得了下面几条才补。比例一律按格宽／本页整字宽，不写死像素
+NP_SPAN = 0.8           # 墨跨度 ≥ 本页整字宽（`ruler`）这么多＝整宽格（72:7:9 0.97；窄字、半格不进）
+NP_BAND = (0.25, 0.75)  # 空缝要落在墨跨度的这段之内
+NP_GAP = 0.03           # 空缝（整列无墨）宽 ≥ 格宽这么多（72:7:9 缝 11px／格宽 203＝0.054）
+NP_SIDE = 0.08          # 缝两侧的墨各 ≥ 总墨这么多（72:7:9 右侧只有「一」一横，0.11；简报写 15%，实测不够）
+
 
 def _net():
     from torch import nn
@@ -151,3 +158,45 @@ def adopt_half_tails(probs: dict[int, np.ndarray], runs: dict[int, float], tail_
                 continue
             runs[pos] = float(cx)
         tail_a.add(pos)
+
+
+def nested_pair_gate(probs: dict[int, np.ndarray], runs: dict[int, float], patches: dict[int, np.ndarray], *,
+                     p_min: float, ink_threshold: int, ruler: float, skip: set[int] = frozenset()) -> dict[int, float]:
+    """`row_segment.nested_pair_gate`：分类器判「並排两小字」≥ `p_min`（低于 `P_ADD`）、没进 `runs` 的整宽格，墨的竖向投影在
+    墨跨度中段（`NP_BAND`）有一条 ≥ `NP_GAP`×格宽 的整列空缝、缝两侧各有 ≥ `NP_SIDE` 的墨，就补进段（缝＝空缝中心）。
+    返回 {格号: 缝中心}（不改 `runs`，调用方并进去）。`skip`＝不许补的格（分类器判大字被摘的、人指认的整宽正文）。
+
+    起因：脉经 2 册 72:7:9「寄｜一」——右边的小字是一横，单格判据（要两侧都有成形的连通体）量不出缝，分类器 0.62（< `P_ADD`）。
+    两条件同时过才补：分类器单看不放（19:7:17 0.53、36:5:2 0.80 都是整字，无空缝），几何单看也不放（整册 24 格有这种空缝，
+    分类器全在 0.0＝大字，脉、肺一类）。"""
+    out: dict[int, float] = {}
+    for pos in sorted(probs):
+        if pos in runs or pos in skip or pos not in patches:
+            continue
+        pr = probs[pos]
+        if not (p_min <= pr[PAIR] < P_ADD):
+            continue
+        b = patches[pos] < ink_threshold
+        w = b.shape[1]
+        xp = b.sum(axis=0)
+        ink = np.flatnonzero(xp > 0)
+        if len(ink) < 10 or b.sum() < 80:
+            continue
+        x0, x1 = int(ink[0]), int(ink[-1])
+        span = x1 - x0 + 1
+        if span < NP_SPAN * ruler:
+            continue
+        lo, hi = x0 + int(span * NP_BAND[0]), x0 + int(np.ceil(span * NP_BAND[1]))
+        best, cur, best_end = 0, 0, -1
+        for x in range(lo, hi + 1):
+            cur = cur + 1 if xp[x] == 0 else 0
+            if cur > best:
+                best, best_end = cur, x
+        if best < max(3.0, NP_GAP * w):
+            continue
+        cx = best_end - best / 2.0 + 0.5            # 空缝 [best_end-best+1, best_end] 的中心
+        left = float(b[:, :int(cx)].sum()) / float(b.sum())
+        if min(left, 1.0 - left) < NP_SIDE:
+            continue
+        out[pos] = float(cx)
+    return out

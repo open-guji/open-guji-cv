@@ -1827,6 +1827,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_edge_trim: float = 0.0,
                     jiazhu_pair_check: bool = False,
                     jiazhu_net: str = "",
+                    nested_pair_gate: float = 0.0,
                     grid_adjust=None,
                     jiazhu_heads=None,
                     half_a_left=None,
@@ -1964,6 +1965,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
       折线局部钻进上字字内空隙。某列上下墨重叠、两字粘成一块（块高 >`GLYPH_LINE_TALL` 格、两截都大、少的那截很宽）都不动。
     - `jiazhu_cc_min`（px，缺省 `jiazhu_split.CC_MIN`；2026-11-18 A22 U3）：雙行小注段噪点否决门槛，书级 `row_segment.jiazhu_cc_min`。
     - `jiazhu_span_t`（缺省 `jiazhu_split.SPAN_T`；2026-11-19 MJ）：雙行小注单格判据的墨跨度/列距下限，书级 `row_segment.jiazhu_span_t`。
+    - `nested_pair_gate`（0＝关；2026-12-04 CV2）：配合 `jiazhu_net`，分类器判並排两小字只到这么多（< 放行线 0.9）的整宽格，
+      墨竖向投影中段有空缝、两侧各有墨时也补进段（脉经 72:7:9「寄｜一」，右边只有一横，单格判据量不出缝）。见 `jiazhu_net.nested_pair_gate`。
     - `jiazhu_net`（模型目录名，空＝关；2026-11-30 CV2）：格类型分类器（`jiazhu_net`）当雙行小注段判据的第二意见——判据没认出、
       分类器认定並排两小字的格并进段（孤格小注、缝被字脚填死的行）；判据认下、分类器认定是大字的格从段里摘掉（左右结构大字），
       段端收编也不收它；段尾下一格分类器认定只有右半有字的收成段尾单字。人指认的照旧赢。书级 `row_segment.jiazhu_net`。
@@ -2243,6 +2246,13 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 | set(solo) | one_half | main_pos,
                 split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold),
                 ink_frac=lambda pos: float((jzp[pos] < ink_threshold).mean()))
+        # `nested_pair_gate`：分类器中等把握＋整宽格中间有空缝、两侧有墨的並排两小字格（72:7:9「寄｜一」），见 `jiazhu_net.nested_pair_gate`。
+        # 放在所有判据之后、只补还没被任何判据认下的格：不抢段端收编、半格、單行小注已经认下的格（关时整段不进，逐字节不变）
+        if nested_pair_gate > 0 and jz_p and not _mid_rule_line(col_ink):
+            taken = set(runs) | tail_a | set(solo) | one_half | main_pos | jz_big
+            runs.update(_jznet.nested_pair_gate(
+                jz_p, runs, jzp, p_min=nested_pair_gate, ink_threshold=ink_threshold, ruler=ruler,
+                skip=taken))
 
     # 雙行小注两行各切（`jiazhu_rows`，写本开）：连着的夹注段里，a、b 两行各在自己的墨投影上挑格线
     # （seg/seam.fit_row_cuts），段两端仍用共用格线。写本两行各写各的、会错开半格，共用格线时一行切准、
