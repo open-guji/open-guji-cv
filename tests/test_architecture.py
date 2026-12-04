@@ -45,8 +45,6 @@ LAYER: dict[str, int] = {
     # L4 应用：评测、审阅、快照、运维、实验
     "eval": 4, "ops": 4,
     "preflight": 4,   # 开跑前依赖自检（拆分 P4 从 ops 移出，归 pipeline）
-    # L5 控制台的门面（控制台本体 2026-10-28 拆成独立包 guji-console，C3）
-    "console_api": 5,
     # L6 命令行入口
     "cli_v2": 6,
       # 拆分 P1 从 cli_v2 拆出
@@ -100,10 +98,8 @@ PIPELINE_PKGS: frozenset[str] = frozenset({
     # 取钉版输入（ops.model_blobs、datastore.client）
     "cli_v2", "manager_api", "feedback", "gold", "eval", "report", "ops", "datastore",
 })
-#: 按模块前缀改判（最长前缀优先）。拆分完只剩控制台门面的转发：门面本身在 guji-manager，cv 这份等控制台换完 import 就删。
-SIDE_OVERRIDE: dict[str, str] = {
-    "console_api": SIDE_MANAGER,
-}
+#: 按模块前缀改判（最长前缀优先）。控制台门面的转发 `console_api` 已于 2026-12-04 删掉（清理 B6），现在为空。
+SIDE_OVERRIDE: dict[str, str] = {}
 
 
 def side_of(mod: str) -> str:
@@ -229,10 +225,8 @@ def test_p2m_allowlist_has_no_stale_entries():
 
 
 # ── 控制台拆成独立包（设计：doc/design/拆分-控制台独立成包与上网站.md，用户 2026-10-28 定）──
-#: 控制台已在 guji-console 仓，只经门面 `console_api` 用 cv（守卫在那边）。cv 这边：门面名字都得取得到，
-#: cv 不许反过来 import 控制台。
-
-FACADE = f"{PKG}.console_api"
+#: 控制台已在 guji-console 仓，经 guji-manager 的门面 `guji_manager.console_api` 用 cv（cv 自己那份转发 2026-12-04 删掉）。
+#: cv 这边：不许反过来 import 控制台。
 
 
 def test_cv_does_not_import_console():
@@ -244,16 +238,6 @@ def test_cv_does_not_import_console():
             if any(n == "guji_console" or n.startswith("guji_console.") for n in names):
                 bad.append(f"{p.relative_to(PKG_ROOT)}:{node.lineno}")
     assert not bad, "cv 不能依赖控制台（guji-console）：\n  " + "\n  ".join(bad)
-
-
-def test_console_facade_forwards_to_manager():
-    """拆分 P6：控制台门面在 guji-manager，cv 这份只转发（装了 manager 时取得到同一个对象）。"""
-    import importlib
-    import importlib.util
-    if importlib.util.find_spec("guji_manager.console_api") is None:
-        pytest.skip("没装 guji-manager ≥0.4.0")
-    cv, mg = importlib.import_module(FACADE), importlib.import_module("guji_manager.console_api")
-    assert cv.GlyphDB is mg.GlyphDB and sorted(cv.__all__) == sorted(mg.__all__)
 
 
 @pytest.mark.parametrize("facade_name", [f"{PKG}.manager_api"])
