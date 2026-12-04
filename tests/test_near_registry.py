@@ -101,14 +101,15 @@ def test_repo_pair_sources_drop_list_spares_hand_and_human(tmp_path):
                                                      ensure_ascii=False), encoding="utf-8")
     (cfg / "near_groups_drop.tsv").write_text("# 注释\n甲乙\t人裁过的不受管\n丙丁\t假对\n壬癸\t手工核过的不受管\n", encoding="utf-8")
     (cfg / "near_groups").mkdir()
-    (cfg / "near_groups" / "hand.json").write_text(json.dumps({"pairs": [{"a": "曰", "b": "日"}, {"a": "壬", "b": "癸"}]},
-                                                              ensure_ascii=False), encoding="utf-8")
+    (cfg / "near_groups" / "registry.json").write_text(json.dumps(
+        {"groups": [{"id": "ry", "members": "日曰", "veto_pairs": [{"a": "曰", "b": "日"}]}],
+         "veto_pair_groups": [{"id": "p:壬癸", "a": "壬", "b": "癸"}]}, ensure_ascii=False), encoding="utf-8")
     got = B.repo_pair_sources(tmp_path)
     k = B.pair_key
     assert got[k("甲", "乙")]["src"] == {"human", "near_groups"}
     assert k("丙", "丁") not in got and k("戊", "己") not in got  # 剔除名单／低于 τ
     assert got[k("庚", "辛")]["near"] == {"x": 0.98} and got[k("庚", "辛")]["ng_src"] == ["lib:x"]
-    assert got[k("曰", "日")]["src"] == {"hand"}  # 手工表来自 <root>/config/near_groups/hand.json（第二期起不再从 confusable 读）
+    assert got[k("曰", "日")]["src"] == {"hand"}  # 否决对来自 <root>/config/near_groups/registry.json 的 veto_pairs／veto_pair_groups（12-04 起；原 hand.json）
     assert got[k("壬", "癸")]["src"] == {"hand"}
 
 
@@ -120,7 +121,7 @@ def test_repo_pair_sources_shape_pairs(tmp_path):
                  ("near_groups.json", {"pairs": {"之矣": {"src": ["lib:x"]}}})):
         (cfg / f).write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
     (cfg / "near_groups_drop.tsv").write_text("之矣\t假对\n", encoding="utf-8")
-    (cfg / "near_groups" / "hand.json").write_text(json.dumps({"pairs": []}), encoding="utf-8")
+    (cfg / "near_groups" / "registry.json").write_text(json.dumps({"groups": []}), encoding="utf-8")
     (cfg / "near_groups" / "shape_pairs.json").write_text(json.dumps({"pairs": [{"a": "矣", "b": "之"}]}, ensure_ascii=False),
                                                          encoding="utf-8")
     got = B.repo_pair_sources(tmp_path)
