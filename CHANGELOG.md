@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- 新功能（**缺省关**，书层开；PATCH；指纹不变——关着时 cell_shrink 参数哈希去键、产物逐字节同；CV2 2026-12-04）：`cell_shrink.jiazhu_keep_residue`，列中（非首尾）的雙行小注格不跑界行残条剥离（`strip_rule_residue`），保住与字身分离的偏旁（史記 28:38:8:15a「則」的「刂」被抹、字框只剩「貝」）。cut-2e-frame 史記 42、汉书 02/26、脉经 1 变坏 0。
 - **改指纹（seed_admit 起过期，`feedback.rulings` 在 code_deps；`RulingStore.put` 只多了可选参数，老调用方行为不变；CV4 2026-12-04，CV0 要求；随 #2593／#2597 同批 PATCH）**：`RulingStore.put(admit_ok=True)` 的校验改按档位（#2597 的「凡模型判的都要第二证据」比规则严）。新增可选参数 `machine`（机器首选）、`ref`（整理本字，空串＝无字）：给了任一个，模型判的 `admit_ok=True` 按 `release_tier` 判——B（＝机器首选或整理本字）、A（纯文意组）放，不要第二证据；G 须有看图证据（版本 vis-o1／src-1 或 `ev` 含 vision）否则写 False＋`admit_hold=tier_G_no_vision`；C 写 False＋`tier_C`；「其他」写 False＋`other`；payload 多记 `tier`、`machine`、`ref`。两个都没给：沿用 #2597 口径（须第二证据，缺则 `no_second_evidence`）。人判不校验。manager 写裁定的现有路径（`ctx_ruling` 直接拼 payload、自带 `admit_gate`；`ruling_hits._put_keep_level` 换键不传 `admit_ok`）都不受影响。
 ## [0.10.32] - 2026-12-04
 
