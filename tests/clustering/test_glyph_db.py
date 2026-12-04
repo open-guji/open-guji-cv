@@ -3,10 +3,8 @@
 import pytest
 
 from conftest import seed_glyphs
-from open_guji_cv.clustering.canonical import to_canonical
 from open_guji_cv.clustering.glyph_db import (CONFUSABLE_SAMPLE_CAP, K_MIN,
                                               GlyphDB, _unpng)
-from open_guji_cv.clustering.normalize import normalize_patch
 
 
 @pytest.fixture()

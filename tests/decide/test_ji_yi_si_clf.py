@@ -12,7 +12,6 @@ from helpers import make_book, page_align_ref, page_match, write_product
 from open_guji_cv.core.step import STEPS, RunContext
 from open_guji_cv.products.cache import ImageCache
 from open_guji_cv.products.store import ProductStore
-from open_guji_cv.steps.seed_admit import SeedAdmitParams
 
 BOOK, PAGE, COL = "tbook", 1, 1
 

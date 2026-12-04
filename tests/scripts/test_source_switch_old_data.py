@@ -10,7 +10,7 @@ from pathlib import Path
 
 
 import open_guji_cv.steps  # noqa: F401  注册产物种类
-from open_guji_cv.feedback.events import EventLog, EventTarget, make_event
+from open_guji_cv.feedback.events import EventTarget, make_event
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts" / "zhengli"
 
