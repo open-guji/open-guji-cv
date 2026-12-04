@@ -12,7 +12,7 @@
 候选的 seam 用**列图坐标**（与 `SeamCandidate.y` 同口径，从 content_x[0] 起每 x 一个 y；直线传 None）。
 
 权重：`models/partition_unet_v2/model.pt`（11 MB，与 `glyph_cnn_r4` 同理进 Git——合成对训练 16 轮要 GPU 约 1 小时，
-不可确定性重建）。训练脚本与实验记录在 `research/touch_resolve/train_partition_unet_v2.py`。
+不可确定性重建）。训练脚本与实验记录在 `scripts/touch_resolve/train_partition_unet_v2.py`。
 **换权重会让 Step3 产物过期**：`ckpt_fingerprint()`（mtime_ns:size）进 `RowSegmentParams.judge_fingerprint`。
 
 归属图口径（与实验一致，别改）：
