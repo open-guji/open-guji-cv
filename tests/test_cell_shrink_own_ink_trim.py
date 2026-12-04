@@ -1,35 +1,49 @@
-"""cell_shrink.own_ink_trim：只抹块状邻字笔画，只收不放。"""
+"""cell_shrink.own_ink_trim：整块连通墨判归属，只抹探进框的邻字细笔画，只收被抹的墨探出的那几边。"""
 import numpy as np
 
-from open_guji_cv.steps.cell_shrink import CellShrinkParams, _own_ink_trim
+from open_guji_cv.steps.cell_shrink import CellShrinkParams, _column_comps, _own_ink_trim
 
 
 class _Cell:
-    y0, y1 = 100.0, 200.0
+    y0, y1 = 100.0, 200.0        # 格高 100
 
 
-def _patch(h=160, w=60):
-    p = np.full((h, w), 255, np.uint8)
-    p[30:80, 10:50] = 0          # 本字（y 130–180）
-    return p
+BOX = (5, 70, 65, 230)
+
+
+def _run(img):
+    x0, y0, x1, y1 = BOX
+    patch = img[y0:y1, x0:x1].copy()
+    return _own_ink_trim(img, patch, tuple(float(v) for v in BOX), _Cell(), _column_comps(img))
+
+
+def _img():
+    img = np.full((300, 70), 255, np.uint8)
+    img[100:150, 15:55] = 0      # 本字
+    return img
 
 
 def test_default_on():
     assert CellShrinkParams().own_ink_trim is True
 
 
-def test_drops_big_neighbor_stroke_and_only_shrinks():
-    p = _patch()
-    p[0:25, 20:30] = 0            # 邻字笔画：y 70–95，高 25 > 0.12×100，质心在本格外
-    box = (5.0, 70.0, 65.0, 230.0)
-    q, nb = _own_ink_trim(np.zeros((300, 70), np.uint8), p, box, _Cell())
-    assert nb == (15.0, 100.0, 55.0, 150.0)
-    assert q.shape == (50, 40)
+def test_drops_neighbor_stroke_and_only_shrinks_touched_side():
+    img = _img()
+    img[10:95, 28:30] = 0        # 邻字细笔画：质心 y≈52 在本格外，大半在框外（框起 y=70）
+    q, nb = _run(img)
+    assert nb == (5.0, 100.0, 65.0, 230.0)   # 只收上边，左右下边留原位
+    assert q.shape == (130, 60)
+
+
+def test_thick_stroke_kept():
+    img = _img()
+    img[10:95, 25:33] = 0        # 太粗：当本字笔画连着噪点，不抹
+    _, nb = _run(img)
+    assert nb == tuple(float(v) for v in BOX)
 
 
 def test_keeps_small_specks():
-    p = _patch()
-    p[0:5, 5:8] = 0               # 污点：高 5 < 12，保留
-    box = (5.0, 70.0, 65.0, 230.0)
-    _, nb = _own_ink_trim(np.zeros((300, 70), np.uint8), p, box, _Cell())
-    assert nb == box   # 没有可抹的块，原框不动
+    img = _img()
+    img[70:75, 5:8] = 0          # 污点：高 5 < 12，保留
+    _, nb = _run(img)
+    assert nb == tuple(float(v) for v in BOX)
