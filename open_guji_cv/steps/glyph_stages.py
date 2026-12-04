@@ -19,6 +19,7 @@
           把文件里含首位字的对逐对问一遍，证据记进 `MatchRec.stage.pair`。只有 `pair.final` 开着、有分类器的各对都给了字
           且一致、其中有按册留出验收过的对（档 3）、且没有一对归文意时才定字（`via="pair:<对>"`，字可以不是 CNN 首位）。
           归文意的对（己已巳这类刻本混用的，或刻例够了仍分不开的）只记 `tier: context`。`final` 关着时判决层结论一格不变。
+          `pair.final_pairs`（2026-12-04，Sheldon 采纳、人定名单，缺省空）：写了就只有名单里的对（两字，如 "寇𡨥"）算终判，写了即视同 final 开着；空＝不限（现行）。
     5a.4… 以后的字形方法在 `STAGES` 里往后排，接口同 5a.2：吃 (`StageInput`, 证据 dict) → 可选的定字。
 
 ## 书级配置
@@ -65,6 +66,7 @@ class StagesConfig:
     shape: bool = True
     pair: str | None = None           # 5a.3 分类器文件（已解析成绝对路径）；None＝不跑
     pair_final: bool = False
+    pair_final_pairs: tuple = ()      # 人定的终判对名单（对键＝两字按码位序拼起来）；空＝不限（final 开着时所有档 3 的对都能定字）
     pair_unsure: bool = False         # 5a.3 也给判决层是 unsure 的格出证据（只出证据，不改判决）
 
     @classmethod
@@ -87,17 +89,21 @@ class StagesConfig:
         if final - set(FLOW_GROUPS):
             raise ValueError(f"glyph_match.stages.final 里有没注册的字组：{sorted(final - set(FLOW_GROUPS))}")
         pr = d.get("pair")
-        pair, pair_final, pair_unsure = None, False, False
+        pair, pair_final, pair_unsure, fp = None, False, False, ()
         if pr not in (None, False):
             pr = {} if pr is True else dict(pr)
-            if set(pr) - {"model", "final", "unsure"}:
-                raise ValueError(f"glyph_match.stages.pair 不认识的键：{sorted(set(pr) - {'model', 'final', 'unsure'})}")
+            if set(pr) - {"model", "final", "unsure", "final_pairs"}:
+                raise ValueError(f"glyph_match.stages.pair 不认识的键：{sorted(set(pr) - {'model', 'final', 'unsure', 'final_pairs'})}")
+            fp = tuple(sorted({"".join(sorted(str(x))) for x in (pr.get("final_pairs") or ())}))
+            if any(len(k) != 2 for k in fp):
+                raise ValueError(f"glyph_match.stages.pair.final_pairs 每项要是两个字（如 \"寇𡨥\"）：{list(pr.get('final_pairs') or ())}")
             from ..groups.pair_clf import REL_PATH
             pair, pair_final, pair_unsure = (_resolve(str(pr.get("model") or REL_PATH), "glyph_match.stages.pair.model"),
                                              bool(pr.get("final", False)), bool(pr.get("unsure", False)))
             if not Path(pair).is_file():
                 raise ValueError(f"glyph_match.stages.pair.model 找不到：{pair}")
-        return cls(route=RouteConfig(**r), final=final, shape=bool(d.get("shape", True)), pair=pair, pair_final=pair_final, pair_unsure=pair_unsure)
+        return cls(route=RouteConfig(**r), final=final, shape=bool(d.get("shape", True)), pair=pair, pair_final=pair_final, pair_unsure=pair_unsure,
+                   pair_final_pairs=fp if pair else ())
 
 
 def _resolve(path: str, what: str = "glyph_match.stages.route.table") -> str:
@@ -158,7 +164,7 @@ def stages_fingerprint(v) -> str:
     out = f"{code}:{t}" + (f":{bank}" if bank else "")
     if cfg.pair:
         from ..groups import pair_clf
-        out += f":pair={_code_sha(*PAIR_CODE_MODS)}.{pair_clf.fingerprint(cfg.pair)}.{int(cfg.pair_final)}{'.u' if cfg.pair_unsure else ''}"
+        out += f":pair={_code_sha(*PAIR_CODE_MODS)}.{pair_clf.fingerprint(cfg.pair)}.{int(cfg.pair_final)}{'.u' if cfg.pair_unsure else ''}{'.f' + hashlib.sha256('|'.join(cfg.pair_final_pairs).encode('utf-8')).hexdigest()[:8] if cfg.pair_final_pairs else ''}"
     return out
 
 
@@ -211,7 +217,8 @@ def stage_pair(inp: StageInput, cfg: StagesConfig, flow_cfg) -> tuple[dict, str 
         return {}, None, None
     from ..groups import pair_clf
     model = pair_clf.load(cfg.pair)
-    rows, char, key = pair_clf.decide(model, inp.top, inp.emb, cfg.pair_final)
+    rows, char, key = pair_clf.decide(model, inp.top, inp.emb, cfg.pair_final or bool(cfg.pair_final_pairs),
+                                      frozenset(cfg.pair_final_pairs) if cfg.pair_final_pairs else None)
     return ({"pair": rows} if rows else {}), char, key
 
 
