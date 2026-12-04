@@ -1,7 +1,9 @@
 # Changelog
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
-本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下加一行（档位写明）。
+本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`
+- PATCH（纯评测，不碰 Step、指纹不变；CV4 2026-12-04，总管令）：decide bench 加起点参数 `--arg from=<步骤>`／`from_b=<步骤>`（缺省空＝分片起点 align_ref 不变；`from_b` 只在带 params 的 B 臂生效），可从 `glyph_ocr` 起评 3f 外部 OCR 与 `ocr_fuse`；`run.py` 对没打开的可选步骤（如 glyph_vis 缺 glyph_near）的「上游缺失」不再判变体失败（`env_check.optional_off_steps`，只看 `--params`）。本次只加起点，不改测试集、不改缺省。
+ 下加一行（档位写明）。
 
 - 清理 B5（12-04，CV0；汇 CV1–3、GM2 意见＋五仓扫引用，总表 ai-team `domain/CV/规划/cv深度清理-B5出仓总表-2026-12-04.md`）：零引用或负责线点名的 `scripts/_from_overview/`、`artifacts/` 13 项、`research/` 14 个目录、`output/ocr_summary.md`、6 个散脚本出仓，存进分支 `archive/repo-cruft-2026-12`；人裁结果（`*_verdicts.jsonl`、`marks/`、`qtw_solo_replace` 真值）与有引用的一律留；`research/touch_resolve`、`cutline_eval` 挪到 `scripts/`（CV2 定，留重训能力），`y1_admit/remap_gold.py` 挪成 `scripts/remap_gold.py`、y1_admit 其余脚本出仓（金标／标注数据留，`doc/exp` 按路径读），引用处（`config/model-provenance.json`、文档、测试 docstring）同步改。不改产物、不改指纹。
 ## [未发版]
