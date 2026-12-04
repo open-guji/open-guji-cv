@@ -1,6 +1,5 @@
 """recognize_flow 合成单测：候选融合 / margin / 退化路径 / diff 无库候选。"""
 
-import math
 
 import pytest
 

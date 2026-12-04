@@ -21,7 +21,6 @@ import json
 import random
 from pathlib import Path
 
-import yaml
 
 WS, TITLE = "988g3f0wsu", "史記"
 FOLD = [set("己已巳"), set("日曰")]

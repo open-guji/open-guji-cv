@@ -9,57 +9,9 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 
 import cv2
 import numpy as np
-
-
-
-def build_goldset(book_out_dir: str | Path, min_size: int = 2,
-                  mode: str = "consensus") -> list[dict]:
-    """黄金集：[{cluster, char, size, rep_id}]。
-
-    两种模式（评测不同引擎时须选无偏的那个）：
-
-    - ``consensus``：候选首选同时被 vlm 与 ocr 命中——两个独立来源给出
-      同一个字，几乎确定正确。**但对参与构建的 ocr 引擎有利**，
-      评测 rapidocr 自身时有偏。
-    - ``vlm_only``：只取 vlm 独立给出、且无歧义（单候选、非低置信）的簇。
-      对所有 OCR 引擎都是外部标准，**跨引擎对比应当用这个**。
-    """
-    book = Path(book_out_dir)
-    with open(book / "phase6_labels" / "candidates.json", encoding="utf-8") as f:
-        cands = json.load(f)["clusters"]
-    with open(book / "phase5_clusters" / "clusters.json", encoding="utf-8") as f:
-        clusters = {c["cluster_id"]: c for c in json.load(f)["clusters"]}
-
-    gold = []
-    for x in cands:
-        cs = x["candidates"]
-        if not cs or x["size"] < min_size:
-            continue
-        if mode == "consensus":
-            top = cs[0]
-            if not ({"vlm", "ocr"} <= set(top["sources"])):
-                continue
-            char = top["char"]
-        elif mode == "vlm_only":
-            vlm = [k for k in cs if "vlm" in k["sources"]]
-            # 无歧义：vlm 只给了一个候选（多候选=我当时就不确定）
-            if len(vlm) != 1 or vlm[0]["p"] < 0.5:
-                continue
-            char = vlm[0]["char"]
-        else:
-            raise ValueError(f"未知模式: {mode}")
-        c = clusters.get(x["cluster_id"])
-        if not c:
-            continue
-        gold.append({"cluster": x["cluster_id"], "char": char,
-                     "size": x["size"],
-                     "rep_id": (c["reps"] or c["members"])[0]})
-    return gold
 
 
 # ── 引擎适配器（统一接口：patch → 候选字列表，首个为 top-1）────

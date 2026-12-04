@@ -394,8 +394,16 @@ def score_geometry(ctx: BenchCtx, pred: Path) -> BenchResult:
             if gray.shape[1] != g.image_size["width"] or gray.shape[0] != g.image_size["height"]:
                 skipped.append(f"{g.book}:{g.page} 原图尺寸与金标不符")
                 continue
+            # 刻本链五小步拆分（11-25）后字带在 2b `column_bands`，column_windows 里 band 是空的
+            bands = store.read(g.book, "column_band", page_key(int(g.page)), "column_bands")
+            band_of = {c.col: c.band for c in wins.columns if c.band is not None}
+            if bands is not None:
+                band_of.update({b.col: b.band for b in bands.columns})
+            if any(c.col not in band_of for c in wins.columns):
+                skipped.append(f"{g.book}:{g.page} 缺 column_bands")
+                continue
             fns = [_column_interval_fn(ColumnMapper(wins.page_size[0], c.left_line.to_vline(), c.right_line.to_vline(),
-                                                    c.top_y, c.bottom_y), c.band, wins.page_size[0])
+                                                    c.top_y, c.bottom_y), band_of[c.col], wins.page_size[0])
                    for c in wins.columns]
             pairs.append((g, fns, gray))
     if not pairs:

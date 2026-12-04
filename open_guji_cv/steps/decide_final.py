@@ -24,5 +24,3 @@ def read_final(ctx, page: int) -> PageAdmit | None:
     return read_final_store(ctx.store, ctx.book.id, page_key(page))
 
 
-def has_final(ctx, page: int) -> bool:
-    return any(ctx.store.exists(ctx.book.id, s, page_key(page)) for s in ADMIT_STEPS)
