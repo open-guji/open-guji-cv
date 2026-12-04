@@ -182,3 +182,27 @@ def test_check_sim_model_matches_sha_or_dir_and_rejects_others(tmp_path):
     m.write_bytes(b"weights-v2")                                  # 同目录换了权重：sha 对不上，但目录名仍对得上
     with pytest.raises(ValueError):
         check_sim_model({"sim_model": sha[:12]}, str(m))
+
+
+def test_final_pairs_whitelist(tmp_path):
+    """stages.pair.final_pairs（2026-12-04，人定名单）：缺省空＝现行；写了只有名单里的档 3 对能定字；写了即视同 final 开着。"""
+    X, y, f = _data(80, 60, 2.0)
+    rec3 = PC.build_pair("甲", "乙", X, y, f)
+    path = _model(tmp_path, {"甲乙": rec3})
+    inp = GS.StageInput("b:1:1:1", "甲", (), [("甲", 0.99)], None, X[-1])
+    m = PC.load(path)
+    key = PC.pair_key("甲", "乙")
+    assert PC.decide(m, "乙", X[-1], True, allow=None)[1] == "乙"                        # allow 缺省＝逐字同前
+    assert PC.decide(m, "乙", X[-1], True, allow=frozenset({key}))[1] == "乙"
+    assert PC.decide(m, "乙", X[-1], True, allow=frozenset({"丙丁"}))[1] is None          # 对不在名单：只出证据
+    c = GS.StagesConfig.from_any({"pair": {"model": str(path), "final_pairs": ["乙甲"]}})       # 次序不论
+    assert c.pair_final_pairs == (key,) and not c.pair_final
+    ev, char, k = GS.stage_pair(inp, c, None)
+    assert char == "乙" and k == key                                                    # 名单非空即视同 final 开着
+    other = GS.StagesConfig.from_any({"pair": {"model": str(path), "final_pairs": ["丙丁"]}})
+    assert GS.stage_pair(inp, other, None)[1] is None and GS.stage_pair(inp, other, None)[0]["pair"]
+    with pytest.raises(ValueError, match="两个字"):
+        GS.StagesConfig.from_any({"pair": {"model": str(path), "final_pairs": ["甲"]}})
+    base = GS.stages_fingerprint({"pair": {"model": str(path), "final": True}})
+    assert GS.stages_fingerprint({"pair": {"model": str(path), "final": True, "final_pairs": []}}) == base     # 空名单指纹不变
+    assert GS.stages_fingerprint({"pair": {"model": str(path), "final": True, "final_pairs": ["甲乙"]}}) != base

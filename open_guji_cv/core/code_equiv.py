@@ -875,6 +875,11 @@ _FAMILY_CLF_1203 = ("字族 K 类＋「他」类分类器（QTW 寇／𡨥／冠
                     "只在 code_deps 里 near_methods.group_disc 后加 near_methods.family_clf，运行逻辑不变——没配 family_clf 的书产物逐字节不变按构造成立；"
                     "family_clf 一块经 SPLITS 并入 near_methods 一项。tests 相关 35 passed；真书 code_equiv check 请 GM2 在执行机跑 check_fp_change 核 0 步变。")
 
+_FINAL_PAIRS_1204 = ("5a.3 pair_clf 加人定终判名单 stages.pair.final_pairs（CV3 2026-12-04，Sheldon 12-03 采纳①，缺省空）：pair_clf.decide 多一个缺省 None 的 allow 参数，"
+                     "None 时 finals 的列表式与原来逐字相同；stage_pair 在名单为空时传 allow=None，pair_final 原样；stages_fingerprint 只在名单非空时多一段 .f<sha8>。"
+                     "没写 final_pairs 的书（全部现行书）产物逐字节不变按构造成立；tests/test_pair_clf.py 新增名单用例，10 passed；37 步 code_hash 对比 origin/dev 只有经 "
+                     "groups.pair_clf 这个 code_dep 传到的 glyph_near 一步变（Equiv 登记）。真书 code_equiv check 请 GM2 在执行机跑 check_fp_change。")
+
 _AGREE_1201 = ("glyph_match.agree 近邻一致度升档与证据（缺省 None，不进参数 dump；run_page 把归一图取成局部变量、多三处恒假分支，判决层多一条 agree 为 None 即原样返回的规则 rule_agree；MatchRec.agree 为 None 不落盘）：史記 20 八页（6,16,26,36,46,56,66,76；main 包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130，库删本册刻例）、全唐文 014 八页（6,21,36,51,66,81,96,111；main 包 cv0.7.104-c82-g-640c04-k11-qtw0xx-vj1-a2，库删本册刻例，开 stages）glyph_match 与 origin/dev 949077e 产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q1）")
 
 _JZNET_1201 = ('row_segment 在脉经册 1 14 页（--pages 5,6,7,11,13,16,20,22,31,38,45,52,58,63，cut-bench 冻结份，含雙行小注页）上与 origin/dev 产物逐字节相同（jiazhu_net 关）；'
@@ -4197,6 +4202,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new="a521c9a2abe774d505afdf665fb9f95541c55868cf5662f4f5883e7a3cd60692",
           old="f9eb8c9b2af2c4b4f93bfdb1c7d9354b3cd7c63e01cdc0562312aba7946d1af9",
           evidence=_FAMILY_CLF_1203),
+    # CV3 12-04：stages.pair.final_pairs，见 _FINAL_PAIRS_1204
+    Equiv(module='composite:open_guji_cv.steps.glyph_stages+open_guji_cv.clustering.near_route+open_guji_cv.groups.shape_stage+open_guji_cv.groups.methods+open_guji_cv.groups.ids_online+open_guji_cv.groups.registry',
+          new='de6dac9a9016917b75045e9090759f10fe29e79c8a9924f2286ee6726b4703c9',
+          old='fbced2adde554dc77ac3bbbf4b481b7a79356a0d2f5a9b1eaa4a8fcdaabf2746',
+          evidence=_FINAL_PAIRS_1204),
+    Equiv(module='composite:open_guji_cv.groups.pair_clf',
+          new='3f12dd45d0928b706419f86ddbc780325c00141973482642ae2c17c65d9fd1e8',
+          old='449b50ca828cc2556029768cf717f87da30fb455f85ae25430b0c140bba50a60',
+          evidence=_FINAL_PAIRS_1204),
+    Equiv(module='open_guji_cv.groups.pair_clf',
+          new='3f12dd45d0928b706419f86ddbc780325c00141973482642ae2c17c65d9fd1e8',
+          old='449b50ca828cc2556029768cf717f87da30fb455f85ae25430b0c140bba50a60',
+          evidence=_FINAL_PAIRS_1204),
     # cv #2329：row_segment.cut_blob_settle 折线贴块（缺省关，关着逐字节不变）。
     Equiv(module="open_guji_cv.steps.row_segment",
           new="77bd5a25195d2db10e2fc21c07588602bdb07901f64ebf87e0c5d57e0b9d0b48",
