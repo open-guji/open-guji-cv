@@ -1829,11 +1829,18 @@ class CellShrinkStep(Step):
         pos_to_slot = {c.pos: c.slot for c in cc.cells}
         seams = {c.pos: (c.seam_top, c.seam_bottom, c.x0) for c in cc.cells
                  if c.kind == "char" and (c.seam_top or c.seam_bottom)}
+        own_trim = bool(ctx.params_for(self).own_ink_trim)  # type: ignore[attr-defined]
+        cell_by_pos = {c.pos: c for c in cc.cells if c.kind == "char"}
+        own_comps = None
         for inst, patch in self._extracted(ctx, page, col, cc, img, cells, alt):
             pos = int(inst.idx) + 1
             if pos_to_slot.get(pos) == slot and (inst.sub or "") == sub and patch is not None:
                 if pos in seams and not sub:
                     patch, _ = _apply_seam(img, patch, tuple(float(v) for v in inst.bbox), *seams[pos])
+                elif own_trim and not sub and not inst.sub and getattr(patch, "size", 0) > 0 and pos in cell_by_pos:
+                    # 与 _column_chars 同口径（再生字块要与当初写进缓存的逐像素相同）
+                    own_comps = _column_comps(img)
+                    patch, _ = _own_ink_trim(img, patch, tuple(float(v) for v in inst.bbox), cell_by_pos[pos], own_comps)
                 return patch
         raise KeyError(f"再生不出字块: {full_key}")
 
