@@ -19,7 +19,7 @@ AI_VISION_VERS = ("vis-o1", "src-1")
 
 def carve_pairs(book_table: str = "") -> dict[str, set[str]]:
     """按刻形记的字对表 {字: 成对的字集合}（对称）。`book_table` 是 `config/carve_pairs/<名>.tsv` 的名字（按书配置，只有全唐文有；
-    空＝空表）。单一来源是 manager `tools/dianjiao/carve_pairs/<名>.tsv`，这里是拷贝，两边字对集合必须相等（`tests/test_release_gate.py`），
+    空＝空表）。单一来源是 manager `tools/dianjiao/carve_pairs/<名>.tsv`，这里是拷贝，两边字对集合必须相等（`tests/groups/test_release_gate.py`），
     改表的 PR 要两边同步并写明。"""
     if not book_table:
         return {}

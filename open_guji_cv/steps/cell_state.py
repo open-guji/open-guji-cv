@@ -28,7 +28,7 @@ from .seed_admit_cell_state import (_occluded, header_formula_lines, ink_mark_fa
 from .seed_admit_page_params import accuracy_page_params, no_ref_page_params
 from .seed_admit_pick import _consensus_fallback
 
-#: 探测器读的 `SeedAdmitParams` **字段**（进本步指纹；`tests/test_cell_state.py` 静态扫探测器源码守着，漏一个就红）。
+#: 探测器读的 `SeedAdmitParams` **字段**（进本步指纹；`tests/decide/test_cell_state.py` 静态扫探测器源码守着，漏一个就红）。
 #: 门槛类常量（`seed_admit_params._CONSTANTS`：occluded_min_*、seal_blank_*、occluded_seal_keep_cov 等）不是字段，值在代码里，
 #: 靠 code_deps 的 seed_admit_params 进指纹。
 SEED_FIELDS = (

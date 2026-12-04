@@ -2,8 +2,7 @@
 
 import pytest
 
-from open_guji_cv.clustering.context_step import (GatedNgram, PriorTop1,
-                                                  build_strategy)
+from open_guji_cv.clustering.context_step import (build_strategy)
 from open_guji_cv.clustering.lm import CharNgramLM
 from open_guji_cv.clustering.recognize_flow import (decide_unsure,
                                                     semantic_margin)

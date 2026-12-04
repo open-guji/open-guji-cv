@@ -11,7 +11,7 @@
     python -m open_guji_cv.groups.catalog            # 重写字组总表，并刷新各组卡的登记表块
     python -m open_guji_cv.groups.catalog --check    # 只比对，不一致退出码 1
 
-`tests/test_groups_catalog.py` 守住「真源改了总表和卡块就得重生成」。只读上面两个 json 与 `config/groups/<组>/`
+`tests/scripts/test_groups_catalog.py` 守住「真源改了总表和卡块就得重生成」。只读上面两个 json 与 `config/groups/<组>/`
 下的文件名、模板库的 `source`，不被任何 Step 引用，不影响产物指纹。总表前三列（组、名＝成员串、类型）的格式给
 `scripts/codepoints_audit.py` 解析，别动。
 """

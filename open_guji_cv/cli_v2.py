@@ -24,7 +24,6 @@ import sys
 from pathlib import Path
 
 from .core import hooks
-from .utils.image_io import imread as cv_imread  # 中文路径安全的读图（裸 cv2.imread 遇中文路径静默返回 None）
 
 DEFAULT_PIPELINE = "guji_default"   # 2026-11-28 三链合一；按册的版式展开，旧链 id 仍认
 

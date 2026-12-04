@@ -1,7 +1,7 @@
 """从代码生成四大步的「步骤、产物、参数」速查（doc/<N>-<大步>/步骤与产物.md）。
 
 这几页只写事实（schema），全部从注册表取：步骤的输入输出、闸、代码依赖、参数缺省值，产物的存法与字段。
-改了 Step 或产物定义后重跑一次；`--check` 只比对不写，测试 `tests/test_stage_docs.py` 用它守着文档不过时。
+改了 Step 或产物定义后重跑一次；`--check` 只比对不写，测试 `tests/guards/test_stage_docs.py` 用它守着文档不过时。
 
     python scripts/gen_stage_docs.py          # 重写四页
     python scripts/gen_stage_docs.py --check  # 有出入就退出码 1

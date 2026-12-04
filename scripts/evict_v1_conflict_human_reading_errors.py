@@ -37,7 +37,7 @@ B 段挪绑之前的对位算的；B 段又把人裁往前挪了一格，写死�
 glyph.db，但落盘的事件文件已经是真事件了，不是「预览」）。17:26Z 那次服务器跑
 预览命令，意外往真 feedback 写出了 4 条事件（`inbox/…`「回执」记过，服务器值守
 已把那份文件挪到隔离区，没被消费过）。现在预览分支直接不碰 `EventLog`，
-`tests/test_evict_v1_conflict_human_reading_errors.py` 钉住这条。
+`tests/scripts/test_evict_v1_conflict_human_reading_errors.py` 钉住这条。
 """
 from __future__ import annotations
 

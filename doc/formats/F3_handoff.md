@@ -48,7 +48,7 @@ python -m pytest tests/test_guji_format.py -s -p no:cacheprovider
 
 - vol03 p106（拆页）`check()` 报 3 个框出 canvas：v0.2 交单已记的老问题（p105–108 产物建在旧裁法的图上），该从 Step1 重跑。
   导出照出、报错不吞。
-- 全量测试 2606 过 / 1 败：`tests/test_cut_select.py::test_ckpt_fingerprint_empty_for_missing_file`，本机缺模型检查点，与本道无关
+- 全量测试 2606 过 / 1 败：`tests/seg/test_cut_select.py::test_ckpt_fingerprint_empty_for_missing_file`，本机缺模型检查点，与本道无关
   （本道没碰相关代码）。云端 venv 是现装的（`uv pip install -e . pytest pyyaml pydantic jsonschema pillow scipy fontTools …`）。
 - `check_pages_json_boxes.py` 的逐字判据（原位墨占比 > 四个半框平移）太严，只 9/20、10/20 成立——上下平移常压到邻字；验收看目测 + 均值。
 - 单边夹注 `<…>`（只有 jz_r 或只有 jz_l）md 里分不出左右，`parse_lines_md` 一律记 jz_r；往返不受影响（lane 在 pages.json 里），

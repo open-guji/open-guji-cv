@@ -127,7 +127,7 @@ def _heldout(ctx: BenchCtx, shard: Path, ws: Path) -> tuple[Path, Path, dict]:
     """`--arg lib=heldout`：字形库副本里删掉 splits/testset.yaml 的测试册／页上的本书刻例，分片的起跑步改成 `glyph_match`
     （冻结包里的 3a 是用含测试页刻例的库出的，要在留出库上重跑才干净；3a 之前的产物照用冻结包）。只接 frozen 层、不带 d4 对照；
     副本放 `<work>/ws-heldout`，删掉的实例号写 `<work>/lib_holdout.json`，原工作区与中心库不动。Q9 12-04：脉经测试页本书刻例 2,679 例。"""
-    from ..lib_holdout import heldout_data_home, heldout_workspace, test_scope
+    from ..lib_holdout import heldout_glyph_db, test_scope
     if _d4(ctx) or ctx.args.get("set") == ROUGH:
         raise NotImplementedError("lib=heldout 只接 frozen 层的 small／large／maijing／qtw-new（不含 d4 对照、rough）")
     ts = Path(ctx.res["dataset"]) / "splits" / "testset.yaml"
@@ -136,15 +136,22 @@ def _heldout(ctx: BenchCtx, shard: Path, ws: Path) -> tuple[Path, Path, dict]:
     whole, pages = test_scope(ts, ctx.book)
     if not whole and not pages:
         raise BenchSkip(f"testset.yaml 里没有 {ctx.book} 的 test 册页，留出无从谈起")
-    env: dict = {}
-    if (Path(ws) / ".central.json").is_file() and ctx.res.get("data") and ctx.res.get("data_home"):
-        # 中心库工作区：字形库读数据目录，造一份留出过的数据目录副本、`GUJI_DATA_HOME` 指过去，工作区本身不动
-        dh = ctx.work / "data-heldout"
-        removed = heldout_data_home(Path(ctx.res["data_home"]), Path(ctx.res["data"]), dh, whole, pages)
-        env, hws = {"GUJI_DATA_HOME": str(dh)}, Path(ws)
-    else:
-        removed = heldout_workspace(ws, ctx.work / "ws-heldout", whole, pages, data=ctx.res.get("data"))
-        hws = ctx.work / "ws-heldout"
+    from ..core import workspace as W
+    old = os.environ.get("GUJI_WORKSPACE")
+    os.environ["GUJI_WORKSPACE"] = str(ws)         # 库在哪由 workspace.glyph_db_path() 按分支／布局解析：main 在工作区里、实验分支在数据目录里
+    try:
+        src = W.glyph_db_path()
+    finally:
+        if old is None:
+            os.environ.pop("GUJI_WORKSPACE", None)
+        else:
+            os.environ["GUJI_WORKSPACE"] = old
+    dst = ctx.work / "glyph-heldout" / "glyph.db"
+    n = heldout_glyph_db(src, dst, whole, pages)
+    if not n:
+        raise RuntimeError(f"留出没删到一条刻例（库 {src}，测试册 {sorted(whole)} 页 {len(pages)}）：结果不可信，不出分")
+    env, removed = {"GUJI_GLYPH_DB": str(dst)}, {"glyph.db": n, "src": str(src)}
+    hws = Path(ws)
     sh = ctx.work / "shard-heldout"
     if sh.exists():
         shutil.rmtree(sh)
@@ -573,6 +580,10 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     cs = cell_state_metrics(ctx.work, Path(ds) / "decide-bench" / "cell-state" / dws(ctx.book) / "items.jsonl") if ds else None
     if cs:
         m.update(cs)
+    lh = ctx.work / "lib_holdout.json"
+    if lh.is_file():       # 留出臂：删掉的本书测试页刻例数写进指标，看得出留出有没有生效
+        d = json.loads(lh.read_text(encoding="utf-8"))
+        m["lib_holdout"] = {"removed": (d.get("removed") or {}).get("glyph.db"), "pages": d.get("pages"), "whole_vols": d.get("whole_vols")}
     lm = lm_coverage(ctx.work)
     if lm:
         m.update(lm)           # 只作信息：b4_context_precision 读 context_decide（gated_ngram＋裁定缓存），不用 SIKU-BERT；context_rank 缺省关、无下游

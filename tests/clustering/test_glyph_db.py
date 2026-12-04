@@ -1,13 +1,10 @@
 """GlyphDB 跨书字形数据库测试（库数据一律用 admit_instance 直接造，见 conftest.seed_glyphs）。"""
 
-import numpy as np
 import pytest
 
 from conftest import seed_glyphs
-from open_guji_cv.clustering.canonical import to_canonical
 from open_guji_cv.clustering.glyph_db import (CONFUSABLE_SAMPLE_CAP, K_MIN,
                                               GlyphDB, _unpng)
-from open_guji_cv.clustering.normalize import normalize_patch
 
 
 @pytest.fixture()
