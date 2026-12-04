@@ -3,7 +3,6 @@
 import random
 
 import numpy as np
-import pytest
 
 from open_guji_cv.clustering.audit import (AuditEntry, AuditFinding,
                                            apply_ocr, evict_instance,

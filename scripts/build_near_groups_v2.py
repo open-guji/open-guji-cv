@@ -2,7 +2,7 @@
 `doc/3-识字/形近字组登记表.md`，读口 `open_guji_cv/groups/near_registry.py`。
 
     python scripts/build_near_groups_v2.py                     # 重写 config/near_groups/v2.json（只读仓内来源）
-    python scripts/build_near_groups_v2.py --check             # 只比对，与提交的不一致返回 1（tests/test_near_registry.py 同款守卫）
+    python scripts/build_near_groups_v2.py --check             # 只比对，与提交的不一致返回 1（tests/groups/test_near_registry.py 同款守卫）
 
     # 书级版本：再并上一本书的 pair_clf 分类器文件、书配置里的 glyph_near 组（都在数据目录，不进仓），写到仓外
     python scripts/build_near_groups_v2.py --pair-clf <书>=<数据目录>/config/groups/pair_clf.json \\

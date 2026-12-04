@@ -5,7 +5,7 @@
 - **只加不改**：要换行为就加新函数或新关键字参数（缺省保持旧行为）；真要修原语的 bug，
   所有套书的样页都要对比，每个变化点名；
 - 每个原语有自造数据的单测；
-- 本包不许 import `books`（`tests/test_architecture.py` 守着）。
+- 本包不许 import `books`（`tests/guards/test_architecture.py` 守着）。
 
 进这里的标准：两套书以上在用，或明显是通用的看图操作。只有一套书用的留在 `books/<套书>/` 里。
 设计见《切分模块化：共用原语库＋每套书自管切分》（Claude Doc）。

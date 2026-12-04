@@ -7,7 +7,7 @@
    的 Coons 片，`warp_points` 与 `free_rectify.warp_maps` 同一算式、逐点算，不建整页 map）。
    `steps/_warpmap.ColumnMapper.of` 见到列窗里的 `free_map` 就走这条（`FreeColumnMapper`）。
 
-本模块不进 `cell_cut` 等已有 Step 的 code_deps；改 `free_rectify.warp_maps` 时这里要跟着改（`tests/test_free_to_cells.py` 守两边一致）。
+本模块不进 `cell_cut` 等已有 Step 的 code_deps；改 `free_rectify.warp_maps` 时这里要跟着改（`tests/cut/test_free_to_cells.py` 守两边一致）。
 """
 
 from __future__ import annotations
