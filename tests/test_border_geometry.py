@@ -716,3 +716,11 @@ def test_snap_top_to_bar_moves_line_onto_thick_bar_and_keeps_barless_page():
     mask[150:172, :] = 1.0                           # 真框条
     out = snap_top_to_bar(mask, prim)
     assert out is not prim and 148 <= out.position <= 174
+
+
+def test_head_raise_clip_default_off_not_in_dump():
+    """`head_raise_clip`（CV1 12-04）：缺省关、关时不进参数 dump（params_hash 不变）；开了才进。"""
+    from open_guji_cv.steps.border_detect import BorderDetectParams as P
+    assert P().head_raise_clip is False
+    assert "head_raise_clip" not in P().model_dump()
+    assert P(head_raise_clip=True).model_dump()["head_raise_clip"] is True

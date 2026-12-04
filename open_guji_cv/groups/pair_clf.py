@@ -129,16 +129,18 @@ def judge(model: dict, key: str, emb: np.ndarray) -> dict:
     return ev
 
 
-def decide(model: dict, top: str, emb: np.ndarray, final: bool) -> tuple[list, str | None, str | None]:
+def decide(model: dict, top: str, emb: np.ndarray, final: bool, allow=None) -> tuple[list, str | None, str | None]:
     """一格过所有含首位字的对 → (各对证据, 定的字或 None, 定字的对)。
     定字条件：`final` 开着；没有一对归文意；有分类器的对（档 ≥1）全都给了字且一致；其中至少一对是档 3。
-    档 0 的对（本书有一形还没有刻例）不拦：那一形在本书罕见，等有了刻例重建后自然进来。"""
+    档 0 的对（本书有一形还没有刻例）不拦：那一形在本书罕见，等有了刻例重建后自然进来。
+    `allow`（2026-12-04，人定名单 `stages.pair.final_pairs`）：不是 None 时，档 3 的对只有在名单里才算「终判」（名单里的对键＝`pair_key`）；
+    缺省 None＝所有档 3 的对都算，行为与加这个参数之前逐字相同。"""
     rows = [judge(model, k, emb) for k in pairs_for(model, top)]
     if not final or not rows or any(r["tier"] == "context" for r in rows):
         return rows, None, None
     asked = [r for r in rows if r["tier"] != 0]
     chars = {r.get("char") for r in asked}
-    finals = [r["pair"] for r in asked if r["tier"] == 3]
+    finals = [r["pair"] for r in asked if r["tier"] == 3 and (allow is None or r["pair"] in allow)]
     if len(chars) == 1 and None not in chars and finals:
         return rows, next(iter(chars)), finals[0]
     return rows, None, None

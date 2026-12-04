@@ -119,3 +119,36 @@ def test_tile_draws_char_blocks_from_bbox_page():
     t3 = M.tile(gray, rs, _char_index(), 1, 3, "", pad=4)
     assert t3 is not None and not ((t3[..., 2] == 255) & (t3[..., 0] == 0) & (t3[..., 1] == 0)).any()
     assert M.tile(gray, rs, None, 9, 1, "") is None and M.tile(gray, rs, None, 1, 9, "") is None
+
+
+def test_gate_hits_only_foreign_ink():
+    man = {"columns": [{"col": 2, "cells_foreign": [{"slot": 6, "sub": None, "hits": ["cell_foreign_ink"], "nb": 0.23},
+                                                    {"slot": 18, "sub": "b", "hits": ["cell_frame_ink"], "nb": 0.0}]}]}
+    assert M.gate_hits(man) == {(2, 6, ""): 0.23} and M.gate_hits(None) == {}
+
+
+def test_heur_page_cross_size_gate():
+    gray, rs = _page()
+    gray[108:126, 55:65] = 20          # 列 2：一笔竖画穿过第 1 格下界线（y=115）与第 2 格上界线（y=120）
+    gray[240:290, 50:75] = 230         # 列 2 第 3 格：擦掉原来的墨，只留矮矮一块
+    gray[250:260, 50:75] = 20
+    h = M.heur_page(gray < 128, rs, {(1, 1, ""): 0.2})
+    assert h[(2, 1, "")]["h"] == 1.0 and "cross" in h[(2, 1, "")]["why"]      # 线上墨宽 10/37 ≥ 0.10
+    assert "cross" in h[(2, 2, "")]["why"]
+    assert h[(2, 3, "")]["h"] == 1.0 and "size" in h[(2, 3, "")]["why"]       # 墨高 0.1 格距，矮于 0.62
+    assert h[(1, 1, "")]["h"] == 1.0 and h[(1, 2, "")]["why"].startswith("gate:0.20")  # 本格与邻格带闸旗
+    assert (1, 3, "") in h and h[(1, 3, "")]["why"] == ""                     # 空格：没墨不记 size，离带旗的格两格远
+
+
+def test_no_model_priority_by_h():
+    _, rs = _page()
+    decide = M.decide_rows({"columns": [{"chars": [{"id": "b:7:2:1", "admit": False, "char": "甲"},
+                                                   {"id": "b:7:2:3", "admit": False, "char": "乙"}]}]})
+    heur = {(2, 1, ""): {"h": 0.8, "why": "gate:0.16"}, (2, 3, ""): {"h": 0.2, "why": ""}}
+    rows = {(r["col"], r["slot"]): r for r in M.page_rows(7, rs, {}, decide, set(), 0.9, 0.95, heur, 0.7)}
+    assert rows[(2, 1)]["prio"] == "A" and rows[(2, 1)]["h"] == 0.8 and rows[(2, 1)]["h_why"] == "gate:0.16"
+    assert rows[(2, 3)]["prio"] == "C"
+    # 有模型分的页不用 h 定档（模型说了算）
+    scores = {(2, 1, ""): {"q": 0.1, "head": "foreign", "basis": "bbox"}}
+    rows = {(r["col"], r["slot"]): r for r in M.page_rows(7, rs, scores, decide, set(), 0.9, 0.95, heur, 0.7)}
+    assert rows[(2, 1)]["prio"] == "C" and rows[(2, 1)]["h"] == 0.8

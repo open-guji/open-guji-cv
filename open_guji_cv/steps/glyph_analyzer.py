@@ -51,6 +51,14 @@
 - **不出 p**：大模型的 high／mid／low 没校准；`p`、`p_src`、候选排序一概不因 `vis` 改变。
 - 没开 3e 的书：`vis_rec` 为 None，收尾产物与加 3e 之前逐字节相同（`core/code_equiv.py` 登记，测试 `test_glyph_vis` 守着）。
 
+## 3f 外部单字 OCR（2026-12-04，CV3）
+
+- 3f `glyph_ocr` 这格有记录时：已在 cands 里、又在 OCR 前 10 的候选写 `evidence.glyph_ocr = {rank, s}`（OCR 名次、分）；
+  OCR 首位不在 cands 里就补一条 `FinalCand(char, p=None)` 排在最后（同 3c 补候选）。
+- **不出 p、不改次序**：OCR 分未校准。第四步要用「3a 首位＝OCR 首位」这类一致信号，读 `evidence.glyph_ocr.rank == 1`。
+  实页 bench（留出库）上「same 且一致」或「一致且 OCR 分≥0.99」：史記 42 高把握档 21%→31% 错 0、全唐文 053 48%→71% 错 1。
+- 没开 3f 的书：`ocr_rec` 为 None，收尾产物逐字节不变。
+
 `enabled: false`（缺省）＝不跑（`StepSpec.enabled_by`）。
 """
 from __future__ import annotations
@@ -136,7 +144,7 @@ def _near_list(near_rec) -> list:
 
 def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, cand_rec=None, cand_k: int = 10,
                traits_rec=None, near_models: dict | None = None, vis_rec=None, oog: bool = True,
-               fuse_table=None) -> FinalRec:
+               fuse_table=None, ocr_rec=None) -> FinalRec:
     """一格：3a 记录 ＋（可选）3b、3c、3d 记录 → FinalRec。`calibrators`：{方法全名: 方法对象}（有 `calibrate`）。
     `near_rec`：这格 3b 各组的 [NearRec…]（`PageNear.by_id_all()` 的一项；单条 NearRec 也认）。
     3d `traits_rec` 的原始分原样放进 `traits`（未校准，不进 `p_map`）。3b 各方法的证据原样放进 `near[组].methods[方法名]`，
@@ -209,6 +217,8 @@ def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, can
             if a in cands and b in ps:
                 cands[a].evidence.setdefault("b", {})["same_as"] = b
     vis = _vis_of(vis_rec, cands, order) if vis_rec is not None else {}
+    if ocr_rec is not None and getattr(ocr_rec, "ran", False) and ocr_rec.cands:
+        _ocr_of(ocr_rec, cands, order)
     rank = {c: i for i, c in enumerate(order)}
     # 异体不分的字（same_as）p 记 None：概率只算在它归的字上一次，各候选 p 之和不超过 1
     for fc in cands.values():
@@ -271,6 +281,18 @@ def _p_src(meth: str, m) -> str:
     return f"near:{meth}" + (f"@{ver}" if ver else "")
 
 
+def _ocr_of(o, cands: dict, order: list, k: int = 10) -> None:
+    """3f 一格 → cands 里在 OCR 前 k 的候选写 `evidence.glyph_ocr`；OCR 首位不在 cands 里就补一条（p 为 None）。"""
+    top = str(o.cands[0][0])
+    if top not in cands:
+        cands[top] = FinalCand(char=top)
+        order.append(top)
+    for i, (c, s) in enumerate(o.cands[:k]):
+        fc = cands.get(str(c))
+        if fc is not None:
+            fc.evidence["glyph_ocr"] = {"rank": i + 1, "s": round(float(s), 4)}
+
+
 def _vis_of(v, cands: dict, order: list) -> dict:
     """3e 一格 → `FinalRec.vis`；答出字时给那个候选写 `evidence.v`（不在 cands 里就补一条，p 为 None）。"""
     out = {"group": v.group, "trigger": list(v.trigger), "status": v.status, "char": v.char, "other": v.other,
@@ -293,9 +315,9 @@ class GlyphAnalyzerStep(Step):
     spec = StepSpec(
         id="glyph_analyzer", title="3 识字收尾（汇总）", version="0.3", unit="cell",
         consumes=("glyph_match",), produces=("glyph_analyzer",),
-        optional_consumes=("glyph_near", "glyph_candidate", "cell_traits", "glyph_vis"),
+        optional_consumes=("glyph_near", "glyph_candidate", "cell_traits", "glyph_vis", "glyph_ocr"),
         params=GlyphAnalyzerParams,
-        code_deps=("open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base", "open_guji_cv.groups.near_methods.cnn_small", "open_guji_cv.groups.near_methods.rr_shape", "open_guji_cv.groups.near_methods.wu_shape", "open_guji_cv.groups.near_methods.hou_shape", "open_guji_cv.groups.near_methods.part_shape", "open_guji_cv.groups.near_methods.pair_shape", "open_guji_cv.groups.near_methods.book_knn", "open_guji_cv.groups.near_methods.near_knn", "open_guji_cv.groups.near_methods.stroke_veto", "open_guji_cv.groups.near_methods.flow_shape", "open_guji_cv.groups.near_methods.pair_clf", "open_guji_cv.groups.near_methods.group_disc", "open_guji_cv.groups.near_methods.flow_solver", "open_guji_cv.clustering.sim_cnn", "open_guji_cv.clustering.fuse_score"),
+        code_deps=("open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base", "open_guji_cv.groups.near_methods.cnn_small", "open_guji_cv.groups.near_methods.rr_shape", "open_guji_cv.groups.near_methods.wu_shape", "open_guji_cv.groups.near_methods.hou_shape", "open_guji_cv.groups.near_methods.part_shape", "open_guji_cv.groups.near_methods.pair_shape", "open_guji_cv.groups.near_methods.book_knn", "open_guji_cv.groups.near_methods.near_knn", "open_guji_cv.groups.near_methods.stroke_veto", "open_guji_cv.groups.near_methods.flow_shape", "open_guji_cv.groups.near_methods.pair_clf", "open_guji_cv.groups.near_methods.group_disc", "open_guji_cv.groups.near_methods.family_clf", "open_guji_cv.groups.near_methods.flow_solver", "open_guji_cv.clustering.sim_cnn", "open_guji_cv.clustering.fuse_score"),
         enabled_by="enabled",
     )
 
@@ -322,6 +344,11 @@ class GlyphAnalyzerStep(Step):
         except Exception:  # noqa: BLE001 —— 可选上游：3e 没开或没跑就当没有这一路
             vis = None
         vis_by = vis.by_id() if vis is not None else {}
+        try:
+            ocr = ctx.product("glyph_ocr", page)
+        except Exception:  # noqa: BLE001 —— 可选上游：3f 没开或没跑就当没有这一路
+            ocr = None
+        ocr_by = ocr.by_id() if ocr is not None else {}
 
         calibrators: dict[str, object] = {}
         if near_by or (near is not None and near.alt_columns):
@@ -340,7 +367,8 @@ class GlyphAnalyzerStep(Step):
         cols = [ColumnFinal(col=cm.col, chars=[merge_cell(r, near_by.get(r.id), calibrators, p.topk, algo, cand_by.get(r.id),
                                                           traits_rec=traits_by.get(r.id),
                                                           near_models=near.models if near is not None else None,
-                                                          vis_rec=vis_by.get(r.id), oog=p.oog_norm, fuse_table=ftab)
+                                                          vis_rec=vis_by.get(r.id), oog=p.oog_norm, fuse_table=ftab,
+                                                          ocr_rec=ocr_by.get(r.id))
                                                for r in cm.chars])
                 for cm in match.columns]
         alt = self._alt_cols(ctx, p, match, near, cand, traits, calibrators, algo, ftab) if (p.alt_columns and match.alt_columns) else []

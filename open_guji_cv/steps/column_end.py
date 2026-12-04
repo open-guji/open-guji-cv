@@ -73,12 +73,12 @@ def frame_residue(cleaned: np.ndarray, band: tuple[int, int],
 
 class ColumnEndParams(BaseModel):
     ink_threshold: int = 128          # 二值门槛：灰度 < 此值算墨（找上下端框线用）
-    #: 上端 e 档「框 → 过渡 → 天头」的过渡行超过这么多行，只切到框末（过渡段是粘着框的首字顶横）。缺省 None＝不限（旧行为），
-    #: 不进 dump。朱楓林集 64:6:1「及」（CV2 11-30）。见 impl.keben.column.column_border_trim。
-    e_fringe_max: int | None = None
-    #: 上端 b 档（框粘着字）削到伸进文字带外边距的满宽段为止，不再只削 3 行。缺省关＝旧行为，不进 dump。
-    #: 朱楓林集 110:4:1「道」、64:8:1「則」首字框带进上框（CV2 11-30）。
-    b_margin: bool = False
+    #: 上端 e 档「框 → 过渡 → 天头」的过渡行超过这么多行，只切到框末（过渡段是粘着框的首字顶横）。2026-12-04 起缺省 4
+    #: （书层写 null＝不限、旧行为，关着只在算指纹时去键）。朱楓林集 64:6:1「及」（CV2 11-30）。见 impl.keben.column.column_border_trim。
+    e_fringe_max: int | None = 4
+    #: 上端 b 档（框粘着字）削到伸进文字带外边距的满宽段为止，不再只削 3 行。2026-12-03 起缺省开（书层写 false＝旧行为，
+    #: 关着只在算指纹时去键）。朱楓林集 110:4:1「道」、64:8:1「則」首字框带进上框（CV2 11-30）。
+    b_margin: bool = True
 
     strip_layers: dict[str, int] | None = None
     """列端剥框线按几层剥（`{top: 1, bottom: 2}`，只写要改的边）。不填（缺省）＝跟册配置 `frame_layers`。
@@ -87,13 +87,14 @@ class ColumnEndParams(BaseModel):
     组里声明 `frame_layers: {top: 2, bottom: 2}`、这里写 `{top: 1}`，列端与不声明时相同（CV2 2026-11-29）。不填时不进 dump。"""
 
     @model_serializer(mode="wrap")
-    def _drop_off_switches(self, handler):
-        """缺省关的开关不进 dump：没开的书 `params_hash` 与加字段之前逐位相同。"""
+    def _drop_off_switches(self, handler, info):
+        """缺省关的开关不进 dump：没开的书 `params_hash` 与加字段之前逐位相同。
+        `b_margin` 12-03 改缺省开：关着时只在算指纹时去键（书层写关＝与改缺省前逐位相同），普通 dump 留关值。"""
         d = handler(self)
-        if isinstance(d, dict) and self.e_fringe_max is None:
-            d.pop("e_fringe_max", None)
-        if isinstance(d, dict) and not self.b_margin:
+        if isinstance(d, dict) and not self.b_margin and (info.context or {}).get("hash"):
             d.pop("b_margin", None)
+        if isinstance(d, dict) and self.e_fringe_max is None and (info.context or {}).get("hash"):
+            d.pop("e_fringe_max", None)
         if isinstance(d, dict) and self.strip_layers is None:
             d.pop("strip_layers", None)
         return d

@@ -22,7 +22,7 @@
 `scripts/build_near_groups_v2.py` 生成，见 `doc/3-识字/形近字组登记表.md`）里按字对的 `src` 派生，本模块不再直接读三张表
 （W1 第二期；派生结果与原先逐项相同，`tests/test_near_registry_readers.py` 守着）：
 
-- 手工表（`src=hand`）—— **手工核过的**，每一对都有实审案底（见 `config/near_groups/hand.json` 各条 `note`；
+- 手工表（`src=hand`）—— **手工核过的**，每一对都有实审案底（见注册字组表 `config/near_groups/registry.json` 各组 `veto_pairs`／顶层 `veto_pair_groups` 各条 `note`；
   原先是本模块里的 `NEVER_MATCH_FAMILIES` 字面量，11-28 原样搬过去）。`NEVER_MATCH_FAMILIES` 现在是登记表里
   `src` 含 hand 的对（按码位序），它同时供 `seeding.NEAR_FORM_CHARS` 用：那边一旦命中就**拦掉采信通道**，
   代价高，所以只放核过的。
@@ -69,14 +69,31 @@ FONT_TAU = 0.988
 _ENV = os.environ.get("GUJI_CONFUSABLE", "").strip().lower()
 HUMAN_TABLE = _CFG / "confusable_human.json"
 
-HAND_TABLE = _CFG / "near_groups" / "hand.json"
+#: 库匹配否决对的真源（2026-12-04 起）：注册字组表 `config/near_groups/registry.json` 各组的 `veto_pairs`
+#: 加顶层 `veto_pair_groups`（不在任何注册组里的单立对）。原 `config/near_groups/hand.json` 已并入、删除。
+HAND_TABLE = _CFG / "near_groups" / "registry.json"
 
 
 def hand_pairs(path: str | Path | None = None) -> list[tuple[str, str]]:
-    """手工表**真源**（`config/near_groups/hand.json`）里的对，原顺序原方向。只给生成登记表／`near_groups.json`
-    的脚本读；现役代码用 `NEVER_MATCH_FAMILIES`（从登记表派生）。"""
+    """手工核过的库匹配否决对（**真源**：注册字组表各组 `veto_pairs`＋顶层 `veto_pair_groups`），无序对两端按码位排好、
+    去重后按码位序。只给生成登记表／`near_groups.json` 的脚本读；现役代码用 `NEVER_MATCH_FAMILIES`（从登记表 v2.json 派生）。
+    组上的否决对两个字都得是该组成员，否则报错（免得搬错组）。"""
     p = Path(path) if path else HAND_TABLE
-    return [(str(e["a"]), str(e["b"])) for e in json.loads(p.read_text(encoding="utf-8"))["pairs"]]
+    doc = json.loads(p.read_text(encoding="utf-8"))
+    out: set[tuple[str, str]] = set()
+
+    def put(a: str, b: str, where: str, members: str | None = None) -> None:
+        a, b = str(a), str(b)
+        if len(a) != 1 or len(b) != 1 or a == b or (members is not None and not {a, b} <= set(members)):
+            raise ValueError(f"{p} {where} 的否决对 {a}{b} 不对（须是两个不同的单字{'，且都在组成员里' if members else ''}）")
+        out.add((a, b) if a <= b else (b, a))
+
+    for g in doc.get("groups") or ():
+        for e in g.get("veto_pairs") or ():
+            put(e["a"], e["b"], f"组 {g.get('id')}", g.get("members", ""))
+    for e in doc.get("veto_pair_groups") or ():
+        put(e["a"], e["b"], f"单立对 {e.get('id')}")
+    return sorted(out)
 
 
 def registry_pairs(*srcs: str, path: str | Path | None = None) -> list[tuple[str, str]]:
@@ -92,7 +109,7 @@ def registry_pairs(*srcs: str, path: str | Path | None = None) -> list[tuple[str
     return sorted(out)
 
 
-# 手工核过的形近否决家族：登记表里 `src` 含 hand 的对（真源与各对案底在 config/near_groups/hand.json）。
+# 手工核过的形近否决家族：登记表里 `src` 含 hand 的对（真源与各对案底在 registry.json 的 veto_pairs／veto_pair_groups，原 hand.json）。
 NEVER_MATCH_FAMILIES: list[tuple[str, str]] = registry_pairs("hand")
 
 

@@ -912,6 +912,62 @@
    "sha256": "483cc434cb5c3b478bdc4da619b6e1ec395c998edeb8ca169cbd0a929b71d386",
    "level": "global",
    "owner": "global"
+  },
+  {
+   "kind": "glyph_ocr_unicode",
+   "path": "models/glyph_ocr_unicode_v1/PaddleOCR-Apache-2.0.txt",
+   "size": 11376,
+   "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e",
+   "level": "global",
+   "owner": "global"
+  },
+  {
+   "kind": "glyph_ocr_unicode",
+   "path": "models/glyph_ocr_unicode_v1/THIRD_PARTY_NOTICES.md",
+   "size": 1668,
+   "sha256": "1ed4bd4ece46a289bdeaba10eff1bf696a77902a368d9031138505c465c279c7",
+   "level": "global",
+   "owner": "global"
+  },
+  {
+   "kind": "glyph_ocr_unicode",
+   "path": "models/glyph_ocr_unicode_v1/metadata.json",
+   "size": 788577,
+   "sha256": "684d5c955ac556a8f32737215e4f9d0e12dee6f5a8d8d28c721b1e00c620a61d",
+   "level": "global",
+   "owner": "global"
+  },
+  {
+   "kind": "glyph_ocr_unicode",
+   "path": "models/glyph_ocr_unicode_v1/model.onnx.part000",
+   "size": 36000000,
+   "sha256": "9cc254627cab73e236ca05eabdad37ec5e3f15dd4f16521e9156c30cd3b84da6",
+   "level": "global",
+   "owner": "global"
+  },
+  {
+   "kind": "glyph_ocr_unicode",
+   "path": "models/glyph_ocr_unicode_v1/model.onnx.part001",
+   "size": 36000000,
+   "sha256": "84855370f46bace2193e7fdb85714c3185d850b6993dffcdba5a3ac669d0b75b",
+   "level": "global",
+   "owner": "global"
+  },
+  {
+   "kind": "glyph_ocr_unicode",
+   "path": "models/glyph_ocr_unicode_v1/model.onnx.part002",
+   "size": 36000000,
+   "sha256": "ed8b87dd55f5ee03ad18db4fe3811c08ad22bd1548efc6cd32a8aafb37571cb2",
+   "level": "global",
+   "owner": "global"
+  },
+  {
+   "kind": "glyph_ocr_unicode",
+   "path": "models/glyph_ocr_unicode_v1/model.onnx.part003",
+   "size": 32836271,
+   "sha256": "ccef8deb6acf2d68eeb086c2981179dfaa2ece71ad33c037b6a5a46d814e30f4",
+   "level": "global",
+   "owner": "global"
   }
  ]
 }

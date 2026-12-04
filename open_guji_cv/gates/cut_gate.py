@@ -30,7 +30,7 @@ from ..products.kinds.row_segment_gate import CellForeign, CellQuality
 from ..steps._colview import merged_windows
 from ..steps.column_geometry import TABLE_COLUMN_REJECT
 from . import cell_quality as cellq
-from .cell_foreign import blob_foreign, foreign_ink, page_threshold, seam_erase, stroke_kernel, thick_ratio, to_tl
+from .cell_foreign import blob_foreign, foreign_ink, page_threshold, seam_erase, side_clip, stroke_kernel, thick_ratio, to_tl
 from .column_gate import COLUMN_GATE_SPEC
 from .row_segment_gate import ROW_SEGMENT_GATE_SPEC
 
@@ -188,6 +188,23 @@ class CutGateParams(BaseModel):
     #: 超过 `overlap_ratio`×格距 → 列旗 `cell_overlap`。自动切法相邻格共用一条切线，不会重叠；人定切分逐格给框时才会出
     #: （全唐文 058:181 第 9 列第 16 格压下格 0.23 格距，其余人钉格 ≤0.04；自动切 14825 格 0 例）。0 关；缺省值时不进参数 dump。
     overlap_ratio: float = 0.1
+    #: **字框左右沿切在字里**（2026-12-03，CV2；ZM 报殿本 43 册 p1 第 9 列，CV0 批：缺省关、只记旗不拦，各版式量过查准再谈拦；
+    #: 关时不进参数 dump、产物逐字节不变；随 `foreign_ink` 一起算）：列窗斜了或切点太靠里，字框只框住半个字，框外还留着另一半。
+    #: 逐格量框左／右沿外侧与压沿笔画连着的墨÷框内墨（`cell_foreign.side_clip`，模块头有量法），较大的一侧 ≥ `side_clip_min`
+    #: 的格在 `cells_foreign` 里记 `side` 与 hits `cell_side_clip`；本列这样的格 ≥ `side_clip_cells` 个 → 列旗 `cell_side_clip`。
+    #: 人钉的格、大印下的格（`char_index` 旗 `seal_region`：印文碎墨到处压沿）不量。0＝关，建议 0.3。
+    #: 标定（殿本 16 册 11-28 旧包，去人钉与大印下的格后 24020 列 41.7 万格）：≥0.3 的 35 格，1 倍逐格看图 34 格真截半（多是
+    #: 雙行小注右行被列窗右沿切掉半个字），1 格是印外碎墨；同列 ≥3 格的只有 43:1:9（ZM 报的那列）与 35:165:8（小注右行 5 字全截半），
+    #: 43 册 p1 人核竖线重切后 0 列。脉经第 2 册（灰度扫描、界行贴字）16 格多是笔锋出框或邻列粘连，列旗 0 列——格级查准不够，
+    #: 开之前先量。看图记录 ai-team `domain/CV/A22/出口闸反馈与格级bench-2026-12-02/殿本43-1-9-归因-1203.md`。
+    #: 12-04 改量法压误报（上面是第一版的数）：Book 用第一版扫 v0.1 册现行主包（史記 42 册、全唐文 60 册、脉经册 1）命中 81 格，
+    #: 1 倍逐格看图真截半只有 30 格（全唐文 11、史記 19），其余是上下版框横线被吃进框 15、界行或版框擦边 15、邻列笔画相接 9、
+    #: 鱼尾黑块 7、带进下格字顶 2、别的 3。量法里把横线行、斜／断续的细线、别的字框里的墨、网点黑块先扣掉（`side_clip` 另收
+    #: 本页别列的框）后：81 格里真截半 30 格全留、误报剩 1 格（史記 42:75:2:9a 带进下格字顶，也是真错）；这 59 页 12404 格没有
+    #: 新冒出来的。殿本 16 册 35 → 33 格（丢 43:1:9 第 20 格、碎墨那 1 格；两条列旗都还在），脉经第 2 册 16 → 7 格，44.6 万格
+    #: 0 新增。看图表与试过的阈值 ai-team 同目录 `核对/side-scan-1203/`；标签在 dataset `cut-gate-cells` 0.6.0。
+    side_clip_min: float = 0.0
+    side_clip_cells: int = 3
     #: **高置信拦截档**（2026-11-30，CV0；Sheldon 定「高置信时拦下」）：邻字墨 nb ≥ `foreign_hold_nb` 的格在
     #: `cells_foreign` 里记 `hold: true`，定字收尾（`char_decide`，`seed_admit_cell_state._foreign_hold_pass`）把这格（含已机器放行的）降回待审，doubt seg_defect（`pending_reason`＝seg_defect）、
     #: 细分 bleed。0＝关（只记旗）。标定：人审 186 张里 nb≥0.3 史記 6/6、全唐文 4/4、脉经 2/5、朱楓林集 0/1，
@@ -234,6 +251,12 @@ class CutGateParams(BaseModel):
     quality_hold_cell: float = 0.9
     quality_hold_col_n: int = 0
     quality_hold_col_min: float = 0.5
+    #: **列旗拦截**（CV0 2026-12-03）：逗号分隔的列旗前缀（如 `jiazhu_row_split`）。本列切分产物（row_segment）或格级闸
+    #: 带以它开头的旗时，本列正文字格全记 `hold`（并进 `cells_foreign`，`hits` 记 `col_flag_hold`），定字收尾降回待审
+    #: seg_defect。人钉的格不拦（`manual_cell_keys`）。脉经去钉重切金标页：带 `jiazhu_row_split+N` 的人核列 8 列错 7 列
+    #: （书级钩子 row_split 多切、劈字、并格；ai-team domain/CV/A22/出口闸反馈与格级bench-2026-12-02/ 第七节），
+    #: 全书只十来列，拦下代价小。缺省空＝关，关时不进参数 dump。
+    hold_col_flags: str = ""
 
 
     @model_serializer(mode="wrap")
@@ -270,6 +293,9 @@ class CutGateParams(BaseModel):
                 d.pop("nonchar_stroke_pct", None)
             if self.overlap_ratio == 0.1:
                 d.pop("overlap_ratio", None)
+            if self.side_clip_min <= 0 or not self.foreign_ink:
+                d.pop("side_clip_min", None)
+                d.pop("side_clip_cells", None)
             if not self.cell_quality:
                 for k in ("cell_quality", "quality_hold_heads", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
                           "quality_hold_col_n", "quality_hold_col_min"):
@@ -280,6 +306,8 @@ class CutGateParams(BaseModel):
                 d["cell_quality_sha"] = cellq.weight_sha(self.cell_quality)
                 if self.quality_calib:
                     d["quality_calib_sha"] = cellq.calib_sha(self.cell_quality, self.quality_calib)
+            if not self.hold_col_flags:
+                d.pop("hold_col_flags", None)
             if not (self.foreign_blob and self.foreign_ink):
                 d.pop("foreign_blob", None)
             if not self.foreign_ink:
@@ -505,6 +533,11 @@ class CutGateStep(Step):
                 quality_flags(ctx, page, out["row_segment_gate_manifest"], cells, p)
             else:
                 _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），字框质量分不算", page)
+        if p.hold_col_flags:
+            if ctx.has_product("char_index", page):
+                col_flag_holds(ctx, page, out["row_segment_gate_manifest"], cells, p)
+            else:
+                _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），列旗拦截不做", page)
         return out
 
 
@@ -644,11 +677,17 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     thr = page_threshold(gray)
     periods = {cc.col: cc.period for cc in (cells.columns if cells is not None else [])}
     kern = stroke_kernel(W, p.nonchar_stroke_pct) if p.nonchar_thick_max > 0 else 0
+    pinned = manual_cell_keys(cells) if p.side_clip_min > 0 else set()
+    # 左右沿量法要扣掉落在别的列字框里的墨（邻列的字笔画伸过来接上，不是本格留在外面的半个字）
+    page_boxes = ({col.col: [to_tl(c.bbox_page, W) for c in col.chars if c.cell_type == "char" and c.bbox_page] for col in chars.columns}
+                  if p.side_clip_min > 0 else {})
+    clipped: dict[int, list[str]] = {}
     found: dict[int, dict[str, list[str]]] = {}
     per_cell: dict[int, list[CellForeign]] = {}
     for col in chars.columns:
         chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
         boxes = [to_tl(c.bbox_page, W) for c in chs]
+        others = [bb for k, v in page_boxes.items() if k != col.col for bb in v]
         blob = _blob_scores(ctx, page, col.col, chs) if p.foreign_blob else {}
         erase = _seam_masks(cells, col.col, chs, boxes) if p.seam_mask else [None] * len(chs)
         for i, c in enumerate(chs):
@@ -674,6 +713,15 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                 thick = None
             if nbb is not None and nbb >= p.foreign_nb_min and "cell_foreign_ink" not in names:
                 names.append("cell_foreign_blob")          # 影子：只进 cells_foreign，不进列旗
+            side = None
+            if (p.side_clip_min > 0 and "seal_region" not in (getattr(c, "flags", None) or [])
+                    and not ({(col.col, None, None), (col.col, c.slot, c.sub or None)} & pinned)):
+                side = max(side_clip(gray, boxes[i], boxes, i, thr, others))
+                if side >= p.side_clip_min:
+                    clipped.setdefault(col.col, []).append(f"{tag}（{side:.2f}）")
+                    names.append("cell_side_clip")
+                else:
+                    side = None
             if names:
                 # 带折线的格：拦截档的阈值是照矩形量标定的，仍按矩形量判，另要抹墨后字块里确实还留着邻字墨
                 fr = f if erase[i] is None else foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr)
@@ -684,6 +732,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                     nb=round(f["nb"], 4), out=round(f["out"], 4), hl_rows=int(f["hl_rows"]), hits=names,
                     own_h=round(f["own_h"], 3), nb_rect=None if erase[i] is None else round(fr["nb"], 4),
                     thick=None if thick is None else round(thick, 4),
+                    side=None if side is None else round(side, 4),
                     hold=bool(p.foreign_hold_nb and fr["nb"] >= p.foreign_hold_nb and fr["own_h"] >= p.foreign_hold_min_own_h
                               and (erase[i] is None or f["nb"] >= p.foreign_nb_min))))
     desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
@@ -692,6 +741,10 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         rc.cells_foreign = per_cell.get(rc.col, [])
         for name, slots in (found.get(rc.col) or {}).items():
             rc.flags.append(f"{name}：slot {'、'.join(slots[:8])}{' 等' if len(slots) > 8 else ''} {desc[name]}（flag 不算错）")
+        slots = clipped.get(rc.col) or []
+        if len(slots) >= max(1, p.side_clip_cells):
+            rc.flags.append(f"cell_side_clip：slot {'、'.join(slots[:8])}{' 等' if len(slots) > 8 else ''} "
+                            f"字框左右沿切在字里、框外还留着半个字（列窗斜了或切点太靠里；flag 不算错）")
 
 
 def overlap_slots(cells, period: float, ratio: float) -> list[tuple[str, float]]:
@@ -741,6 +794,43 @@ QUALITY_KEEP = 0.3
 QUALITY_COL_ONE = 0.9
 #: 模型四个头的次序（`cell_quality.score_page` 每格四个分）
 QUALITY_HEADS = ("foreign", "trunc", "merge", "split")
+
+
+def col_flag_holds(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
+    """列旗拦截（见 `CutGateParams.hold_col_flags`）：列旗命中的列，正文字格全记 `hold`。人钉的格不拦。"""
+    pre = tuple(s.strip() for s in p.hold_col_flags.split(",") if s.strip())
+    if not pre:
+        return
+    by_col = {rc.col: rc for rc in man.columns}
+    hit: set[int] = set()
+    for cc in (cells.columns if cells is not None else []):
+        if any(str(f).startswith(pre) for f in (getattr(cc, "flags", None) or [])):
+            hit.add(cc.col)
+    for rc in man.columns:
+        if any(str(f).startswith(pre) for f in (rc.flags or [])):
+            hit.add(rc.col)
+    if not hit:
+        return
+    try:
+        chars = ctx.product("char_index", page)
+    except Exception:
+        return
+    pinned = manual_cell_keys(cells)
+    for col in chars.columns:
+        rc = by_col.get(col.col)
+        if col.col not in hit or rc is None or (col.col, None, None) in pinned:
+            continue
+        for c in col.chars:
+            if c.cell_type != "char" or not c.bbox_page or (col.col, c.slot, c.sub or None) in pinned:
+                continue
+            cf = next((f for f in rc.cells_foreign if f.slot == c.slot and f.sub == c.sub), None)
+            if cf is None:
+                cf = CellForeign(slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
+                                 bbox_page=[round(float(v), 1) for v in c.bbox_page], nb=0.0, out=0.0, hl_rows=0)
+                rc.cells_foreign.append(cf)
+            cf.hold = True
+            if "col_flag_hold" not in cf.hits:
+                cf.hits.append("col_flag_hold")
 
 
 def manual_cell_keys(cells) -> set[tuple]:
@@ -985,6 +1075,9 @@ CUT_GATE_SPEC = GateSpec(
         GateLevel(id="L4v", unit="column",
                   desc="同道相邻两格上下重叠超过 0.1×格距（缺省开）——flag，不拦（人定切分两格的框叠了）",
                   name="cell_overlap"),
+        GateLevel(id="L4q", unit="column",
+                  desc="本列 3 格以上字框左右沿切在字里、框外还留着半个字（书级开关 `side_clip_min`，缺省关）——flag，不拦（列窗斜了或切点太靠里）",
+                  name="cell_side_clip"),
     ),
 )
 attach_gate("cell_shrink", CUT_GATE_SPEC)

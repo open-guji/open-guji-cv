@@ -67,3 +67,21 @@ def test_remapped_col_compares_slots_only(monkeypatch):
 def test_retired_pin_flagged_col_is_stale(monkeypatch):
     e = _eng(monkeypatch, {(50, 8): PIN}, [_col(8), _col(3)])   # 第 3 列的钉子已撤，产物还带旗
     assert _unapplied(e, _step(), 50) == [3]
+
+
+def test_pin_sha_catches_small_edit_and_remapped(monkeypatch):
+    """新产物带 pin_sha：改 1px、列被换算过（框与钉子本就不同）也能认出改钉；没改的不误报。"""
+    from open_guji_cv.steps.row_segment_pins import pin_sha
+    col = _col(8)
+    col["pin_sha"] = pin_sha(PIN)
+    col["flags"].append("manual_cells_remapped")
+    col["cells"] = [dict(c, y0=c["y0"] + 17.0, y1=c["y1"] + 17.0) for c in PIN]      # 换算后框与钉子差 17px
+    e = _eng(monkeypatch, {(50, 8): PIN}, [col])
+    assert _unapplied(e, _step(), 50) == []                                           # 钉子没改：不报
+    tweaked = [dict(PIN[0], y1=PIN[0]["y1"] + 1.0), PIN[1]]                           # 只改 1px
+    e = _eng(monkeypatch, {(50, 8): tweaked}, [col])
+    assert _unapplied(e, _step(), 50) == [8]
+    plain = _col(8)
+    plain["pin_sha"] = pin_sha(PIN)
+    e = _eng(monkeypatch, {(50, 8): tweaked}, [plain])
+    assert _unapplied(e, _step(), 50) == [8]                                          # 未换算的列，1px 也认

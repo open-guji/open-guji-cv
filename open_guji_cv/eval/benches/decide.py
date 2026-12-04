@@ -18,13 +18,14 @@ import collections
 import json
 import re
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import yaml
 
-from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
+from ..bench import BenchCtx, BenchResult, BenchSkip, BenchSpec, Guard, register
 
 SETS = ("small", "large")
 NEW_SETS = ("qtw-new", "maijing")    # --set qtw-new：全唐文新册 031、046（金标稀疏，只跑有金标的页；不进 dyn／decide-groups 的 SETS）；maijing：脉经第 1 册测试集
@@ -122,6 +123,40 @@ def _call(cmd: list, ctx: BenchCtx, log: str, env: dict | None = None) -> None:
         raise RuntimeError(f"decide-bench 跑失败（日志 {ctx.work}/{log}，退出码 {r.returncode}）：{tail}")
 
 
+def _heldout(ctx: BenchCtx, shard: Path, ws: Path) -> tuple[Path, Path, dict]:
+    """`--arg lib=heldout`：字形库副本里删掉 splits/testset.yaml 的测试册／页上的本书刻例，分片的起跑步改成 `glyph_match`
+    （冻结包里的 3a 是用含测试页刻例的库出的，要在留出库上重跑才干净；3a 之前的产物照用冻结包）。只接 frozen 层、不带 d4 对照；
+    副本放 `<work>/ws-heldout`，删掉的实例号写 `<work>/lib_holdout.json`，原工作区与中心库不动。Q9 12-04：脉经测试页本书刻例 2,679 例。"""
+    from ..lib_holdout import heldout_data_home, heldout_workspace, test_scope
+    if _d4(ctx) or ctx.args.get("set") == ROUGH:
+        raise NotImplementedError("lib=heldout 只接 frozen 层的 small／large／maijing／qtw-new（不含 d4 对照、rough）")
+    ts = Path(ctx.res["dataset"]) / "splits" / "testset.yaml"
+    if not ts.is_file():       # 稀疏检出没带 splits/ 等：不是跑崩，按 skipped 报（manager #1767 修取数）
+        raise BenchSkip(f"lib=heldout 要 dataset 的 splits/testset.yaml，没取到（{ts}）")
+    whole, pages = test_scope(ts, ctx.book)
+    if not whole and not pages:
+        raise BenchSkip(f"testset.yaml 里没有 {ctx.book} 的 test 册页，留出无从谈起")
+    env: dict = {}
+    if (Path(ws) / ".central.json").is_file() and ctx.res.get("data") and ctx.res.get("data_home"):
+        # 中心库工作区：字形库读数据目录，造一份留出过的数据目录副本、`GUJI_DATA_HOME` 指过去，工作区本身不动
+        dh = ctx.work / "data-heldout"
+        removed = heldout_data_home(Path(ctx.res["data_home"]), Path(ctx.res["data"]), dh, whole, pages)
+        env, hws = {"GUJI_DATA_HOME": str(dh)}, Path(ws)
+    else:
+        removed = heldout_workspace(ws, ctx.work / "ws-heldout", whole, pages, data=ctx.res.get("data"))
+        hws = ctx.work / "ws-heldout"
+    sh = ctx.work / "shard-heldout"
+    if sh.exists():
+        shutil.rmtree(sh)
+    shutil.copytree(shard, sh)
+    y = yaml.safe_load((sh / "bench.yaml").read_text(encoding="utf-8"))
+    y["from"] = "glyph_match"
+    (sh / "bench.yaml").write_text(yaml.safe_dump(y, allow_unicode=True), encoding="utf-8")
+    (ctx.work / "lib_holdout.json").write_text(json.dumps(
+        {"whole_vols": sorted(whole), "pages": len(pages), "removed": removed}, ensure_ascii=False), encoding="utf-8")
+    return sh, hws, env
+
+
 def run(ctx: BenchCtx) -> Path:
     here = Path(__file__).resolve().parents[1] / "decide_bench"
     layer = ctx.args.get("layer", "frozen")
@@ -145,7 +180,11 @@ def run(ctx: BenchCtx) -> Path:
     vols = _vols(ctx)
     if not vols:
         raise LookupError("no_gold")
-    cmd = [sys.executable, str(here / "run.py"), "--shard", str(_shard(ctx)), "--ws", f"{dws(ctx.book)}={ctx.res['ws']}",
+    shard, ws = _shard(ctx), Path(ctx.res["ws"])
+    ho_env: dict = {}
+    if ctx.args.get("lib", "current") == "heldout":
+        shard, ws, ho_env = _heldout(ctx, shard, ws)
+    cmd = [sys.executable, str(here / "run.py"), "--shard", str(shard), "--ws", f"{dws(ctx.book)}={ws}",
            "--work", str(ctx.work), "--name", "bench", "--books", ",".join(vols), "--no-warm-check", "--guji", _guji()]
     if ctx.args.get("group_pages"):          # decide-groups：只跑组内格最多的 N 页（抽样，压耗时）
         cmd += ["--group-pages", str(int(ctx.args["group_pages"]))]
@@ -169,7 +208,7 @@ def run(ctx: BenchCtx) -> Path:
         _call(cmd + ["--params-a", json.dumps(pa), "--params", json.dumps(pb)], ctx, "run.log", _d4_env(ctx))
         _group_check(ctx, vols, "Q")
         return ctx.work / "bench-B.jsonl"
-    _call(cmd, ctx, "run.log", _d4_env(ctx) if d4 else None)
+    _call(cmd, ctx, "run.log", {**(_d4_env(ctx) if d4 else {}), **ho_env} or None)
     _group_check(ctx, vols)
     return ctx.work / "bench-A.jsonl"
 
@@ -477,11 +516,34 @@ def _uid_gap_metrics(ctx: BenchCtx, pred: Path) -> dict:
     可信门只在 strict 时判 failed，避免没打开检查的旧基线一夜全红）。没写文件＝没缺口。"""
     n = 0
     try:
-        for f in sorted(Path(pred).parent.glob("uid_gaps-*.json")):
+        base = Path(pred).parent
+        for f in sorted([*base.glob("uid_gaps-*.json"), *base.glob("*/uid_gaps-*.json")]):   # decide-groups 在各金标集子目录
             n += sum(len(v) for v in json.loads(f.read_text(encoding="utf-8")).values())
     except (OSError, ValueError):
         pass
     return {"uid_gap_pages": n, "uid_gap_strict": bool(ctx.args.get("strict_uid"))}
+
+
+def uid_gone_metrics(work: Path) -> dict:
+    """run.py 两段走（bench 副本 advance，GUJI_BENCH_UID_ADVANCE=1）写的 `uid_gone-<名字>.json` → metrics：
+    `uid_gone_ruled`（advance 后旧 u 接不上、且挂了人裁／AI 裁定／钉子的格数，应 0；>0 可信门判 failed、promote 拒升）、
+    `uid_gone_ruled_cells`（前 50 个：u、页、引用它的裁定文件）、`uid_gone_cells`／`uid_new_cells`（只给人看）。
+    没两段走（没这个文件）返回空，不出这几个键。decide-gate、decide-groups 也用（groups 的文件在各金标集子目录）。"""
+    files = sorted([*Path(work).glob("uid_gone-*.json"), *Path(work).glob("*/uid_gone-*.json")])
+    if not files:
+        return {}
+    gone = new = 0
+    ruled: list = []
+    for f in files:
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for key, rec in d.items():
+            gone += int(rec.get("gone") or 0)
+            new += int(rec.get("new") or 0)
+            ruled += [{**x, "vol": key} for x in rec.get("ruled") or []]
+    return {"uid_gone_ruled": len(ruled), "uid_gone_ruled_cells": ruled[:50], "uid_gone_cells": gone, "uid_new_cells": new}
 
 
 def score(ctx: BenchCtx, pred: Path) -> BenchResult:
@@ -497,7 +559,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"human_leak": None if (all_rows and "leak" not in all_rows[0]) else sum(1 for r in all_rows if r.get("leak")),     # 金标格上被评产物走人裁来源的格数（评测应 0；CV0 的可信门读它；按人判来源计，不分档）
          "human_leak_cells": [{"id": r["id"], "why": r["leak"]} for r in all_rows if r.get("leak")][:50],
          "by_covered": cover,
-         **_uid_gap_metrics(ctx, pred),
+         **_uid_gap_metrics(ctx, pred), **uid_gone_metrics(Path(pred).parent),
          "fallback_cells": sum(1 for r in all_rows if r.get("fallback")),     # 读的是旧 seed_admit 而非 char_decide 的格数（应 0；>0 不是现行收尾的分）
          "wrong_admit": c["放错字"], "variant_admit": c["放成异体"], "wrong_admit_loose_variant": sum(1 for r in rows if r.get("loose_variant")), "admit_rate": round(adm / n, 4),
          "review_top1_ok": round(c["拦住·首选对"] / rv, 4) if rv else None, "missing": c["缺格"],

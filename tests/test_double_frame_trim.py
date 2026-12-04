@@ -112,3 +112,23 @@ def test_wide_last_char_stroke_is_not_third_layer_after_inner_frame():
     _, d = clean_column(img, layers=(1, 2), layer_gap=(None, 40.0), inner_bottom=343.0)
     assert img.shape[0] - d["bottom"]["px"] >= 336    # 「二」下横不碰
     assert img.shape[0] - d["bottom"]["px"] <= 340    # 内框照剥
+
+
+def test_hairline_after_two_layers_is_stripped_even_far_from_inner():
+    # 2026-11-26 殿本 vol17 p14c9：空列，外框＋内框剥完后底下还有一条 1 行厚、跨度 0.72 的发丝线，离内框线 45 行
+    img = _col()
+    img[298:299, 14:100] = 0               # 发丝线（1 行、跨度约 0.8，离内框线约 45 行）
+    img[340:346, 10:110] = 0               # 内框
+    img[375:392, 8:112] = 0                # 外框
+    _, d = clean_column(img, layers=(1, 2), layer_gap=(None, 40.0), inner_bottom=343.0)
+    assert img.shape[0] - d["bottom"]["px"] <= 298
+
+
+def test_inset_char_stroke_at_top_is_not_first_layer():
+    # 2026-11-26 殿本 vol16 p164c3：「三」首横离顶 9 行（峰 0.48），次横隔 24 行；被当第一、二道框剥掉只剩「一」
+    img = _col()
+    img[9:21, 14:100] = 0                  # 首横（12 行厚，离顶 9 行）
+    img[45:57, 14:100] = 0                 # 次横（隔 24 行）
+    img[75:93, 14:100] = 0                 # 下横
+    _, d = clean_column(img, layers=(2, 1), layer_gap=(40.0, None))
+    assert d["top"]["px"] == 0

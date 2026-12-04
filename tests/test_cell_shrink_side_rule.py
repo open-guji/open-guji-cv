@@ -1,0 +1,85 @@
+"""`cell_shrink.side_rule_trim`（字框左右边带进的界行／版框竖线，CV2 2026-12-02）与 bench `cut-lr-frame` 的判法。数据自造。"""
+import cv2
+import numpy as np
+
+from open_guji_cv.eval.benches import cut_lr as L
+from open_guji_cv.steps.cell_shrink import CellShrinkParams, SideRuleTrimParams, side_rule_trim_box
+
+
+def _page(line_x=None, char=(30, 40, 60, 80), touch=False):
+    g = np.full((200, 1900), 255, np.uint8)     # 页宽 1900（参数按页宽比例）
+    x0, y0, x1, y1 = char
+    g[y0:y1, x0:x1] = 0                                  # 「字」：实心块
+    if line_x is not None:
+        g[0:200, line_x:line_x + 3] = 0                  # 界行：整页高的竖线
+        if touch:
+            g[60:63, x1:line_x] = 0                      # 字的横笔连到线上
+    ink = g < 128
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    return g, ink, lab, st
+
+
+def test_trim_right_rule():
+    _, ink, lab, st = _page(line_x=66)
+    got = side_rule_trim_box(ink, lab, st, (28, 35, 70, 85), SideRuleTrimParams())
+    assert got == (30, 60)
+
+
+def test_no_rule_no_change():
+    _, ink, lab, st = _page()
+    assert side_rule_trim_box(ink, lab, st, (28, 35, 70, 85), SideRuleTrimParams()) is None
+
+
+def test_guard_stroke_connected_to_rule():
+    # 横笔连到线：笔画与线同一墨块，收框只丢线列；字块本身不是「非长线墨」，但块被切开后剩下的仍贴墨收
+    _, ink, lab, st = _page(line_x=66, touch=True)
+    got = side_rule_trim_box(ink, lab, st, (28, 35, 70, 85), SideRuleTrimParams())
+    assert got is None or got[1] <= 66
+
+
+def test_guard_lost_ink():
+    g, _, _, _ = _page(line_x=66)
+    g[40:80, 62:65] = 0                                   # 线内侧紧贴一截不出框的竖笔（字的）：收框会丢掉它
+    g[40:80, 61] = 255
+    ink = g < 128
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    p = SideRuleTrimParams(inset=6 / 1900, keep_lost=10 / 1900 ** 2)
+    assert side_rule_trim_box(ink, lab, st, (28, 35, 70, 85), p) is None
+
+
+def test_params_default_on_and_off_hash():
+    on = CellShrinkParams()
+    assert on.side_rule_trim is not None
+    off = CellShrinkParams(side_rule_trim=False)
+    assert off.side_rule_trim is None
+    assert "side_rule_trim" not in off.model_dump(context={"hash": True})
+    assert off.model_dump()["side_rule_trim"] is False
+
+
+def test_bench_judge_frame_and_cut():
+    g, _, _, _ = _page(line_x=66)
+    pg = L.PageInk(g)
+    W = pg.W
+    def tr(x0, y0, x1, y1):                               # 原图左上右开 → bbox_page 右上原点
+        return [W - x1, y0, W - 1 - x0, y1 - 1]
+    gold = tr(28, 35, 70, 85)
+    assert L.judge(pg, gold, gold)["frame"]
+    j = L.judge(pg, gold, tr(30, 35, 60, 85))
+    assert not j["frame"] and not j["cut"]
+    j = L.judge(pg, gold, tr(30, 35, 50, 85))            # 收进字里
+    assert j["cut"]
+
+
+def test_stroke_touching_rule_not_trimmed():
+    """字的竖笔碰界行（墨块连成一条长线），框里占高够的列是笔画不是线：不收（汉书 2:159:7 列首「以」）。"""
+    import cv2
+
+    from open_guji_cv.steps.cell_shrink import SideRuleTrimParams, side_rule_trim_box
+    W, H = 1900, 600
+    ink = np.zeros((H, W), bool)
+    ink[0:H, 100:105] = True                 # 界行在框外左边
+    ink[200:300, 112:121] = True             # 字的左竖（在框内）
+    ink[290:296, 104:113] = True             # 底下一横连到界行
+    ink[210:290, 140:180] = True             # 字的右半
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    assert side_rule_trim_box(ink, lab, st, (108, 195, 185, 305), SideRuleTrimParams()) is None

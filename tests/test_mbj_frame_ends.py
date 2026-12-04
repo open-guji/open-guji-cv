@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""朱楓林集列首尾字粘粗版框的四个书级开关（CV2 2026-11-30，缺省全关）。数据现造。
+"""朱楓林集列首尾字粘粗版框的四个书级开关（CV2 2026-11-30，12-03 起 frame_band_dense／frame_line_tail_all／b_margin 缺省开，e_fringe_max 仍缺省不限）。数据现造。
 
 - 2e `cell_shrink.frame_band_dense` → `frame_band_inner(dense_walk=True)`：框带往字那边只延密行（＋至多 FRAME_BAND_FRINGE 行毛边）。
 - 2e `cell_shrink.frame_line_tail_all` → `strip_frame_line(tail_all=True)`：「线外有墨」数到图块端。
@@ -111,10 +111,15 @@ def test_b_margin_strips_glued_frame():
     assert t_old == 3 and t_new == 10
 
 
-def test_params_off_not_dumped():
+def test_params_default_on_hash_drops_off():
+    """12-03 起 frame_band_dense／frame_line_tail_all／b_margin 缺省开：关着只在算指纹时去键，普通 dump 留关值（重建参数不落回缺省开）。"""
     d = CellShrinkParams().model_dump()
-    assert "frame_band_dense" not in d and "frame_line_tail_all" not in d
-    assert CellShrinkParams(frame_band_dense=True).model_dump()["frame_band_dense"] is True
+    assert d["frame_band_dense"] is True and d["frame_line_tail_all"] is True
+    h = CellShrinkParams(frame_band_dense=False, frame_line_tail_all=False).model_dump(context={"hash": True})
+    assert "frame_band_dense" not in h and "frame_line_tail_all" not in h
+    assert CellShrinkParams(frame_band_dense=False).model_dump()["frame_band_dense"] is False
     e = ColumnEndParams().model_dump()
-    assert e == {"ink_threshold": 128}
-    assert ColumnEndParams(e_fringe_max=4, b_margin=True).model_dump() == {"ink_threshold": 128, "e_fringe_max": 4, "b_margin": True}
+    assert e == {"ink_threshold": 128, "e_fringe_max": 4, "b_margin": True}
+    off = ColumnEndParams(b_margin=False, e_fringe_max=None)
+    assert off.model_dump() == {"ink_threshold": 128, "e_fringe_max": None, "b_margin": False}
+    assert off.model_dump(context={"hash": True}) == {"ink_threshold": 128}

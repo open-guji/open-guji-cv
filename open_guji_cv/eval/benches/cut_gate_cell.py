@@ -18,6 +18,9 @@
   `split`：`eval` 进主指标；`train`＝字框质量模型训练时见过这些册，只在 `by_split` 里另报（规则旗没有训练，两份都可看）。
 
 逐格判：`flag`＝规则旗或模型旗任一条报了；`hold`＝拦截档。`ok`＝坏格被旗 或 好格没被旗（翻转清单按它）。
+「像单字」的坏格（`kinds` 带 `char_like`：并或劈之后只看框内像一个写得正常的字，如「一止」像「正」）图上看不出错，靠字层兜底
+（CV0 2026-12-03 定）：`by_kind.char_like` 单列，另报不含这类的 `recall_visible`（`visible`：坏格数、报对数）；主指标仍数全部坏格。
+这一类要人逐格看图标，金标 `bench.json` 的 `char_like` 记着这本书看过没有（`char_like_reviewed`，没看过的书没有这一类不等于 0）。
 主指标 `recall`＝评测份坏格里被旗的比例；同时报 `false_alarm`（好格被旗的比例）、`precision`（被旗的格里坏格的比例，
 注意它跟着样本里坏格的占比走：human 是难例挖掘、pin 是人钉列里的全部格，都不是整册随机样本）。
 
@@ -35,7 +38,9 @@ from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 
 SHARD = "char-segmentation/cut-gate-cells"
 GOLD = {"988g3f0wsu": f"{SHARD}/shiji", "995ejelvk0": f"{SHARD}/qtw", "99k3i35yww": f"{SHARD}/maijing"}
-RULE_FLAGS = ("cell_foreign_ink", "cell_frame_ink", "cell_frame_line", "cell_nonchar_ink")
+#: 「并或劈后像单字」的坏格（labels 的 kinds）：图上看不出错，不算格级检测的漏检，另报
+CHAR_LIKE = "char_like"
+RULE_FLAGS = ("cell_foreign_ink", "cell_frame_ink", "cell_frame_line", "cell_nonchar_ink", "cell_side_clip")
 HEADS = ("foreign", "trunc", "merge", "split")
 
 
@@ -175,7 +180,8 @@ def gate_cell_run(ctx: BenchCtx) -> Path:
                         "ok": flag if bad else not flag}, ensure_ascii=False) + "\n")
     ctx.env["gate_cell"] = {"model": {v: p.cell_quality or None for v, p in params.items()},
                             "seam_mask": {v: bool(p.seam_mask) for v, p in params.items()},
-                            "config": {v: ctx.config_src(v) for v in params}, "missing_pages": missing[:50]}
+                            "config": {v: ctx.config_src(v) for v in params}, "missing_pages": missing[:50],
+                            "char_like": json.loads((gold / "bench.json").read_text(encoding="utf-8")).get("char_like")}
     return out
 
 
@@ -197,8 +203,11 @@ def gate_cell_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     ev = [x for x in items if x["split"] == "eval"]
     views = {"flag": "flag", "hold": "hold", "rule": lambda x: bool(x["rule"]), "model": "q_flag"}
     main = prf(ev)
+    vis = prf([x for x in ev if CHAR_LIKE not in x["kinds"]])
     m = {"recall": main["recall"], "false_alarm": main["false_alarm"], "precision": main["precision"],
          "bad": main["bad"], "ok": main["ok"], "hit": main["hit"], "false": main["false"],
+         "recall_visible": vis["recall"], "visible": {"bad": vis["bad"], "hit": vis["hit"]},
+         "char_like_reviewed": bool((ctx.env.get("gate_cell") or {}).get("char_like")),
          "hold": prf(ev, "hold"),
          "by_tier": {t: {n: prf([x for x in ev if x["tier"] == t], k) for n, k in views.items()}
                      for t in sorted({x["tier"] for x in ev if x["tier"]})},

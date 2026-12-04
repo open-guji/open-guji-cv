@@ -260,6 +260,7 @@ from .seed_admit_pick import (  # noqa: F401  CV4 整理 P1a（2026-11-28）搬�
     _confusable_char,
     _consensus_fallback,
     _context_lib_dissent,
+    _nm_runner_gap,
     _context_variant_tie,
     _follow_ref_rival_hook,
     _hand_variant_pairs,
@@ -385,7 +386,7 @@ class SeedAdmitStep(Step):
                    "open_guji_cv.groups.methods",
                    "open_guji_cv.groups.ctx_l1", "open_guji_cv.groups.ctx_l2", "open_guji_cv.groups.rr_shape",
                    # 候𠋫 书级刻形判法（group_flow_hou_shape，#1729）：补进指纹；经 code_equiv.SPLITS 合回 rr_shape 一项，现有产物不过期（A31 11-20）
-                   "open_guji_cv.groups.hou_shape", "open_guji_cv.groups.pair_shape", "open_guji_cv.groups.book_knn", "open_guji_cv.groups.near_knn", "open_guji_cv.groups.pair_attr", "open_guji_cv.groups.ctx_l3", "open_guji_cv.groups.ctx_llm", "open_guji_cv.groups.vis_llm",
+                   "open_guji_cv.groups.hou_shape", "open_guji_cv.groups.pair_shape", "open_guji_cv.groups.book_knn", "open_guji_cv.groups.near_knn", "open_guji_cv.groups.pair_attr", "open_guji_cv.groups.ctx_l3", "open_guji_cv.groups.ctx_llm", "open_guji_cv.groups.vis_llm", "open_guji_cv.groups.release_gate",
                    "open_guji_cv.groups.prompt_template", "open_guji_cv.feedback.rulings",
                    "open_guji_cv.feedback.wenyi",                # 文意缓存读口算键（stable_maps／context；wenyi_read 缺省关，SPLITS 合回 seed_admit_groups 一项）
                    # 人裁取字与撤下标记、绑定重挂（human_chars／stale_human_rules／rebind_library_shapes）：
@@ -530,8 +531,11 @@ class SeedAdmitStep(Step):
         pick_kw = dict(require_matched=ctx.params_for(self).alt_require_matched,
                        backed_gain=ctx.params_for(self).alt_backed_gain,
                        note_region=ctx.params_for(self).alt_note_region)
+        _trace: list = []
         chosen = _pick_alt_cols(cand, sel_main, sel_alt, ctx.product("align_ref", page), ref_alt,
-                                _opt_product(ctx, "char_index", page), chars_alt, **pick_kw)
+                                _opt_product(ctx, "char_index", page), chars_alt, trace=_trace, **pick_kw)
+        # 只写日志、不进产物：每个候选列的结局与主遍／备选遍待审数（同代码同输入两遍结果不同时，先看这一行）
+        ctx.log(f"seed_admit p{page}: alt_cut 选列明细（列,结局,主遍待审,备选遍待审） {_trace}")
         extra: list[int] = []
         alt_i = None
         if inh is not None:
@@ -565,7 +569,9 @@ class SeedAdmitStep(Step):
                 with alt_override(ctx.book.id, page, frozenset(cand_x), aid):
                     ref_x = AltView(ctx).product("align_ref", page)
                     chars_x = AltView(ctx).product("char_index", page)
-                got = _pick_alt_cols(cand_x, sel_main, sel_x, ref_main, ref_x, cm, chars_x, **pick_kw)
+                _trace_x: list = []
+                got = _pick_alt_cols(cand_x, sel_main, sel_x, ref_main, ref_x, cm, chars_x, trace=_trace_x, **pick_kw)
+                ctx.log(f"seed_admit p{page}: alt_cut 选列明细 {aid}（列,结局,主遍待审,备选遍待审） {_trace_x}")
                 alts_by_id[aid] = alt_x
                 for c in got:
                     options.setdefault(c, []).append((aid, sel_x, ref_x))
@@ -949,6 +955,10 @@ class SeedAdmitStep(Step):
                 if ok and channel == "match_ref" and p.match_ref_diff_guard and r.verdict == "diff":
                     ok, channel = False, None
                     doubts.append("match_ref_diff")
+                if (ok and channel == "match_ref" and p.match_ref_nm_gap > 0 and r.guard == "never_match"
+                        and _nm_runner_gap(r.candidates, vm_here) < p.match_ref_nm_gap):
+                    ok, channel = False, None
+                    doubts.append("match_ref_nm_gap")
                 # ── 版本注闭集通道 note_lexicon（2026-09-06）──────────
                 # 走到这里还没放行、而段级匹配给出了读法时补一刀。判据与
                 # match_ref 同构（文本证据 × 形状证据、来源独立），但证据来自
@@ -1123,7 +1133,9 @@ class SeedAdmitStep(Step):
                     elif r.id == page_last_id:
                         doubts.append("context_page_end")
                     elif p.context_lib_dissent_gap > 0 and _context_lib_dissent(
-                            d.char, r.candidates, vm_here, p.context_lib_dissent_gap, p.context_lib_dissent_cov):
+                            d.char, r.candidates, vm_here,
+                            min(p.context_lib_dissent_gap, p.context_lib_dissent_gap_book or p.context_lib_dissent_gap),
+                            p.context_lib_dissent_cov):
                         doubts.append("context_lib_dissent")
                     else:
                         ok, channel, char, prov = True, "context", d.char, "context"
@@ -1134,7 +1146,7 @@ class SeedAdmitStep(Step):
                 # 形取库 top1（它是刻本形）。两册人审位实测（关掉人裁通道的
                 # 产物）整理本≡库top1 10/10、==上下文 4/4；全部人裁真值上反例 0（relax_study）。
                 # 己已巳 不走这里（上面 split_ref 单独处理）。
-                if (not ok and align_char and align_char not in always):
+                if (not ok and align_char and align_char not in always and "match_ref_nm_gap" not in doubts):
                     _top = r.candidates[0][0] if r.candidates else None
                     _d = dmap.get(r.id)
                     if _top and _top not in always and r.verdict == "diff" \
@@ -1167,9 +1179,21 @@ class SeedAdmitStep(Step):
                             if _indirect and "variant_indirect" not in doubts:
                                 doubts.append("variant_indirect")
                     elif _d and _d.char and _d.char == align_char:
-                        ok, channel, prov = True, "ref_ctx", "context"
-                        char = align_char
+                        if p.ref_ctx_lib_dissent and _context_lib_dissent(
+                                align_char, r.candidates, vmap,
+                                min(p.context_lib_dissent_gap, p.context_lib_dissent_gap_book or p.context_lib_dissent_gap),
+                                p.context_lib_dissent_cov):
+                            doubts.append("ref_ctx_lib_dissent")
+                        else:
+                            ok, channel, prov = True, "ref_ctx", "context"
+                            char = align_char
 
+                # `match_ref_nm_gap` 延伸到 context／ref_lib／ref_ctx 放行（脉经 1:24:11:13 干/千：整理本、库首位、文意三方都是干，
+                # 库第二名千只差 .008、匹配层护栏 never_match 已报形近；match_ref 被拦后改由 context 放，三方同错不独立）。
+                if (ok and channel in ("context", "ref_lib", "ref_ctx") and p.match_ref_nm_gap > 0
+                        and r.guard == "never_match" and _nm_runner_gap(r.candidates, vm_here) < p.match_ref_nm_gap):
+                    ok, channel = False, None
+                    doubts.append("match_ref_nm_gap")
                 # 「数字＋卷」（`juan_rule`，Y1）。放在 context／ref_lib 之后、铁证之前：前面都
                 # 没放行才补，不覆盖任何已放行的判决。
                 if (not ok and p.juan_rule and not form_open and not r.sub and r.guard is None
@@ -1333,7 +1357,7 @@ class SeedAdmitStep(Step):
                                   dmap=dmap if p.fold_aspect_ctx_veto is not None else None,
                                   cells_sha=_anchor_cells_sha(ctx, page) if (p.fold_ruling_first or not p.fold_ref_char) else None,
                                   umap=_uid_map(p, ctx, page) if (p.fold_ruling_first or not p.fold_ref_char) else None,
-                                  gate=gate)
+                                  gate=gate, same=ctx.book.codepoint_equal)
                 n_auto += d_fd
                 n_review -= d_fd
         if p.rare_ref:
@@ -1451,6 +1475,7 @@ class SeedAdmitStep(Step):
         if p.wenyi_read or (getattr(p, "ruling_by_u", False) and _vis_cache().store_.has_u()):
             _warn_u_miss(ctx, page, out)     # 只打日志：这页有格取不到 u（两个按 u 查的读口共用）
         d_vr = _vis_ruling_pass(p, out, amap, cells_sha=_anchor_cells_sha(ctx, page), mmap=mmap, umap=_uid_map(p, ctx, page),
+                                same=ctx.book.codepoint_equal,
                                 stable=(_wenyi_stable(_aref, ctx.product("glyph_match", page))
                                         if getattr(p, "vis_ruling_stable_ctx", False) else None))
         if getattr(p, "vis_ruling_stable_ctx", False):

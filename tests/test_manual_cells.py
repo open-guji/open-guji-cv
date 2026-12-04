@@ -77,10 +77,15 @@ def test_manual_ink_fit_shrinks_and_whitens_outside_box():
     assert (p1 < 128).any()
 
 
-def test_manual_ink_fit_switch_not_in_dump_when_off():
+def test_manual_ink_fit_default_on_off_not_in_hash():
+    """2026-12-03 起缺省开；书层写 false＝关，普通 dump 留 false（重建参数不落回缺省开），算指纹时去键（＝改缺省前逐位相同）。"""
     from open_guji_cv.steps.cell_shrink import CellShrinkParams
-    assert "manual_ink_fit" not in CellShrinkParams().model_dump(mode="json")
-    assert CellShrinkParams(manual_ink_fit=True).model_dump(mode="json")["manual_ink_fit"] is True
+    assert CellShrinkParams().manual_ink_fit is True
+    assert CellShrinkParams().model_dump(mode="json")["manual_ink_fit"] is True
+    off = CellShrinkParams(manual_ink_fit=False)
+    assert off.model_dump(mode="json")["manual_ink_fit"] is False
+    d = off.model_dump(mode="json", context={"hash": True})
+    assert "manual_ink_fit" not in d and "manual_ink_fit_rev" not in d and "manual_ink_fit_foreign" not in d
 
 
 def test_manual_ink_fit_keeps_own_stroke_crossing_box():
@@ -116,14 +121,14 @@ def test_manual_ink_fit_foreign_drops_neighbour_tail_inside_box():
     _, p3, _, _ = _manual_fit_crop(img2, (0, 0, 80, 80), 0.0, drop_foreign=True)
     _, p4, _, _ = _manual_fit_crop(img2, (0, 0, 80, 80), 0.0)
     assert (p3 == p4).all()
-    assert "manual_ink_fit_foreign" not in CellShrinkParams(manual_ink_fit_foreign=True).model_dump(mode="json")
+    assert "manual_ink_fit_foreign" not in CellShrinkParams(manual_ink_fit=False, manual_ink_fit_foreign=True).model_dump(mode="json")
     assert "manual_ink_fit_foreign" not in CellShrinkParams(manual_ink_fit=True, manual_ink_fit_foreign=False).model_dump(mode="json", context={"hash": True})
     assert CellShrinkParams(manual_ink_fit=True, manual_ink_fit_foreign=True).model_dump(mode="json")["manual_ink_fit_foreign"] is True
 
 
 def test_manual_ink_fit_rev_only_in_dump_when_on():
     from open_guji_cv.steps.cell_shrink import MANUAL_INK_FIT_REV, CellShrinkParams
-    assert "manual_ink_fit_rev" not in CellShrinkParams().model_dump(mode="json")
+    assert "manual_ink_fit_rev" not in CellShrinkParams(manual_ink_fit=False).model_dump(mode="json")
     assert CellShrinkParams(manual_ink_fit=True).model_dump(mode="json")["manual_ink_fit_rev"] == MANUAL_INK_FIT_REV
 
 
@@ -154,3 +159,55 @@ def test_manual_fit_crop_degenerate_box_does_not_crash():
             (x0, y0, x1, y1), p, iw, ih = _manual_fit_crop(img, box, 0.1, drop_foreign=drop)
             assert x1 >= x0 and y1 >= y0
             assert not (p < 128).any()          # 没有框内，图块里不留墨
+
+
+def test_manual_cells_recompute_ink_ratio():
+    """钉后格框要重算 ink_ratio（此前一律 0.0）：上格半黑、下格全白。"""
+    import numpy as np
+    gate, wins = _env()
+    img = np.full((200, 100), 255, np.uint8)
+    img[0:50, :] = 0
+    pc = PageCells(page=5, period=100.0, ref_w=200.0, columns=[_col(1), _col(2)])
+    spec = [{"slot": 1, "kind": "char", "y0": 0, "y1": 100, "x0": 0, "x1": 100},
+            {"slot": 2, "kind": "char", "y0": 100, "y1": 200, "x0": 0, "x1": 100}]
+    out = _apply_manual_cells(pc, {2: spec}, gate, wins, img_of=lambda c: img)
+    assert [c.ink_ratio for c in out.columns[1].cells] == [0.5, 0.0]
+    base = _apply_manual_cells(pc, {2: spec}, gate, wins)      # 不给图＝旧行为
+    assert [c.ink_ratio for c in base.columns[1].cells] == [0.0, 0.0]
+
+
+def test_roster_blank_cell_is_empty_without_patch():
+    """钉成 blank 的格不裁图块、记 empty（全唐文 040:86:9:1 版框被认成「卜」，GM2 12-03）；字格照旧 char。"""
+    from open_guji_cv.steps.cell_shrink import _roster_crops
+    img, cc = _grid_col()
+    cc.cells[0].kind = "blank"
+    (i1, p1), (i2, p2) = _roster_crops("b", 1, cc, img, 0.08)
+    assert i1.cell_type == "empty" and p1 is None
+    assert i2.cell_type == "char" and p2 is not None and p2.size > 0
+
+
+def test_manual_cells_record_pin_sha():
+    from open_guji_cv.steps.row_segment_pins import pin_sha
+    gate, wins = _env()
+    pc = PageCells(page=5, period=100.0, ref_w=200.0, columns=[_col(1), _col(2)])
+    spec = [{"slot": 1, "kind": "char", "y0": 0, "y1": 100, "x0": 0, "x1": 100}]
+    out = _apply_manual_cells(pc, {2: spec}, gate, wins)
+    assert out.columns[1].pin_sha == pin_sha(spec) and out.columns[0].pin_sha is None
+    assert "pin_sha" not in out.columns[0].model_dump(mode="json")                    # None 不落盘
+
+
+def test_check_manual_cells_accepts_blank(tmp_path):
+    """人工钉空位（kind=blank，manager #1671 换包认它）格式检查要放行。"""
+    import json
+    from open_guji_cv.feedback.lookup import check_manual_cells
+    item = {"id": "b:5:1", "shard": "char-segmentation/manual-cells", "status": "active",
+            "anchor": {"book": "b", "page": 5, "col": 1},
+            "expected": {"cells": [
+                {"slot": 1, "kind": "char", "y0": 0, "y1": 40, "x0": 0, "x1": 100},
+                {"slot": 2, "kind": "blank", "y0": 40, "y1": 80, "x0": 0, "x1": 100}]}}
+    p = tmp_path / "items.jsonl"
+    p.write_text(json.dumps(item) + "\n", encoding="utf-8")
+    assert check_manual_cells(p) == []
+    item["expected"]["cells"][1]["kind"] = "nope"
+    p.write_text(json.dumps(item) + "\n", encoding="utf-8")
+    assert any("不认识" in s for s in check_manual_cells(p))

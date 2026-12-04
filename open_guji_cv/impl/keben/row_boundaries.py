@@ -1811,6 +1811,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_rows: bool = False,
                     free_split=None,
                     row_split=None,
+                    dense_rows=None,
                     snap_cut: float = 0.0,
                     snap_gap_ok=None,
                     cut_gap_guard: float = 0.0,
@@ -1826,6 +1827,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_edge_trim: float = 0.0,
                     jiazhu_pair_check: bool = False,
                     jiazhu_net: str = "",
+                    nested_pair_gate: float = 0.0,
+                    nested_note: bool = False,
                     grid_adjust=None,
                     jiazhu_heads=None,
                     half_a_left=None,
@@ -1923,6 +1926,10 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
       两行都返回 None 就照旧；只一行返回时另一行照旧切 n_grid 格。段内格号照「本行第几字」从段首数，段占
       max(a 行字数, b 行字数) 个格号，段后各格格号整体顺延；`boundaries` 也换成逻辑格线（段内 m 格均分段高），
       `pos`／`slot`／`boundaries` 三者对得上，下游照常按格号认。缺省 None＝不调，别的书逐字节不变。
+    - `dense_rows`（要 `jiazhu_rows`；`row_segment.jiazhu_dense_rows`，2026-12-03 CV2）：共用代码里的密排分行
+      （`jiazhu_split.dense_rows`），雙行小注段**两行一起**调一次，签名 `(inks, top, bot, n_grid, period) -> {行: [格线…]} | None`，
+      `inks`＝{"a": 缝右这一行的二值墨, "b": 缝左}。先判与大字同距（照旧），不同距才另切；给了就不再调书级 `row_split`，
+      发格、格号顺延、逻辑格线、列旗都照 `row_split` 那一套。缺省 None＝不调，别的书逐字节不变。
     - `snap_cut`（书级，2026-11-13，史記写本字距不匀）：格线定下后（等距格网落缝、DP 格网、下版框之后，人钉切线之前），
       还劈着字的格线按墨块切割量在 ±`snap_cut` 格内补挪（`snap_by_cut`；等距格网以名义格线为中心，DP 格网以 DP 格线为中心）；
       0＝关（缺省）。`cut_gap_guard`（格高倍数，0＝关）：切点选定后（规则、U-Net 改选、扩池自动改选之后，人裁不动），
@@ -1959,6 +1966,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
       折线局部钻进上字字内空隙。某列上下墨重叠、两字粘成一块（块高 >`GLYPH_LINE_TALL` 格、两截都大、少的那截很宽）都不动。
     - `jiazhu_cc_min`（px，缺省 `jiazhu_split.CC_MIN`；2026-11-18 A22 U3）：雙行小注段噪点否决门槛，书级 `row_segment.jiazhu_cc_min`。
     - `jiazhu_span_t`（缺省 `jiazhu_split.SPAN_T`；2026-11-19 MJ）：雙行小注单格判据的墨跨度/列距下限，书级 `row_segment.jiazhu_span_t`。
+    - `nested_pair_gate`（0＝关；2026-12-04 CV2）：配合 `jiazhu_net`，分类器判並排两小字只到这么多（< 放行线 0.9）的整宽格，
+      墨竖向投影中段有空缝、两侧各有墨时也补进段（脉经 72:7:9「寄｜一」，右边只有一横，单格判据量不出缝）。见 `jiazhu_net.nested_pair_gate`。
     - `jiazhu_net`（模型目录名，空＝关；2026-11-30 CV2）：格类型分类器（`jiazhu_net`）当雙行小注段判据的第二意见——判据没认出、
       分类器认定並排两小字的格并进段（孤格小注、缝被字脚填死的行）；判据认下、分类器认定是大字的格从段里摘掉（左右结构大字），
       段端收编也不收它；段尾下一格分类器认定只有右半有字的收成段尾单字。人指认的照旧赢。书级 `row_segment.jiazhu_net`。
@@ -2134,6 +2143,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             nonblank.add(pos)
 
     runs: dict[int, float] = {}
+    nested: dict[int, tuple[int, list[float], list[float]]] = {}   # nested_note：pos → (缝, a 行界, b 行界)，行界为列图 y
     tail_a: set[int] = set()
     solo: dict[int, float] = {}
     suspect: set[int] = set()
@@ -2236,8 +2246,30 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 jz_p, runs, tail_a,
                 keep={pos for pos in nonblank if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu}
                 | set(solo) | one_half | main_pos,
+                lone_veto={q for p_ in solo for q in (p_ - 1, p_ + 1)},
                 split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold),
                 ink_frac=lambda pos: float((jzp[pos] < ink_threshold).mean()))
+        # `nested_pair_gate`：分类器中等把握＋整宽格中间有空缝、两侧有墨的並排两小字格（72:7:9「寄｜一」），见 `jiazhu_net.nested_pair_gate`。
+        # 放在所有判据之后、只补还没被任何判据认下的格：不抢段端收编、半格、單行小注已经认下的格（关时整段不进，逐字节不变）
+        if nested_pair_gate > 0 and jz_p and not _mid_rule_line(col_ink):
+            taken = set(runs) | tail_a | set(solo) | one_half | main_pos | jz_big
+            runs.update(_jznet.nested_pair_gate(
+                jz_p, runs, jzp, p_min=nested_pair_gate, ink_threshold=ink_threshold, ruler=ruler,
+                skip=taken))
+        # 嵌套小注并格（`nested_note`，书级，要 `jiazhu_net`）：整宽 char 格里装了 ≥3 个半尺寸小字（2×2，或一侧一个、另一侧上下叠两个），
+        # 拆成 jiazhu_a／jiazhu_b 半格、各侧各自分行（见 `jiazhu_split` 里「嵌套小注并格」一节）。只看没被前面任何一段认下的格，分类器判大字的不收。
+        if nested_note and jz_p:
+            taken = set(runs) | set(solo) | one_half | main_pos | jz_big
+            for pos in sorted(nonblank - taken):
+                pr_ = jz_p.get(pos)
+                if pr_ is None or float(pr_[_jznet.BIG]) > jiazhu_split.NN_P_BIG_MAX:
+                    continue
+                if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu:
+                    continue
+                got = jiazhu_split.nested_find(jzp[pos] < ink_threshold)
+                if got is not None:
+                    y0n = float(max(0, min(h, int(round(bounds[pos - 1])))))
+                    nested[pos] = (got[0], [y0n + y for y in got[1]], [y0n + y for y in got[2]])
 
     # 雙行小注两行各切（`jiazhu_rows`，写本开）：连着的夹注段里，a、b 两行各在自己的墨投影上挑格线
     # （seg/seam.fit_row_cuts），段两端仍用共用格线。写本两行各写各的、会错开半格，共用格线时一行切准、
@@ -2256,15 +2288,20 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             else:
                 groups.append([p_])
         for g in groups:
-            if row_split is not None and not (tail_a & set(g)) and not (one_half & set(g)):
+            if (row_split is not None or dense_rows is not None) and not (tail_a & set(g)) and not (one_half & set(g)):
                 cxi = int(round(float(np.median([runs[p_] for p_ in g]))))
                 if cxi >= 4 and x_hi - x_lo - cxi >= 4:
                     top_f, bot_f = float(bounds[g[0] - 1]), float(bounds[g[-1]])
                     by_sub: dict[str, list[float]] = {}
-                    for sub, xs, xe in (("a", cxi, x_hi - x_lo), ("b", 0, cxi)):
-                        cuts = row_split(ink_col[:, xs:xe], top_f, bot_f, len(g), period)
-                        if cuts is not None and len(cuts) >= 2:
-                            by_sub[sub] = [float(y) for y in cuts]
+                    if dense_rows is not None:
+                        got = dense_rows({"a": ink_col[:, cxi:x_hi - x_lo], "b": ink_col[:, :cxi]},
+                                         top_f, bot_f, len(g), period)
+                        by_sub = {sub: [float(y) for y in cuts] for sub, cuts in (got or {}).items() if len(cuts) >= 2}
+                    else:
+                        for sub, xs, xe in (("a", cxi, x_hi - x_lo), ("b", 0, cxi)):
+                            cuts = row_split(ink_col[:, xs:xe], top_f, bot_f, len(g), period)
+                            if cuts is not None and len(cuts) >= 2:
+                                by_sub[sub] = [float(y) for y in cuts]
                     if by_sub:
                         for sub, xs, xe in (("a", cxi, x_hi - x_lo), ("b", 0, cxi)):
                             if sub in by_sub:
@@ -2301,6 +2338,10 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     continue
                 for i_, p_ in enumerate(g):
                     side_y[(p_, sub)] = (cuts[i_], cuts[i_ + 1])
+
+    for pos_n, (cxi_n, cuts_a_n, cuts_b_n) in nested.items():
+        # 嵌套小注并格：一格一组，走 row_split 同一套发格（split_groups），段首＝本格
+        split_groups[pos_n] = ([pos_n], cxi_n, {"a": cuts_a_n, "b": cuts_b_n})
 
     cells: list[Cell] = []
     in_split = {p_ for g_, _c, _s in split_groups.values() for p_ in g_}

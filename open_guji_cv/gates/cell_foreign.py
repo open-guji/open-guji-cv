@@ -32,6 +32,16 @@ hl_rows≥3 朱 9/14。全册旗率约 1–1.5% 格。切错后半个邻字整�
 全唐文 031–060 无人钉切法 15128 格（核 5px）：钉子证实不是字的 27 格里 25 格 ≤0.002，其余 ≤0.005 的 23 格全在印章压住的列；
 墨淡笔细的真字最低 0.0098（052:111 第 8 列一串）。脉经 2、汉书 02／26、史記 42 共 30403 格（核 3px）真字最低 0.17，
 ≤0.005 只有脉经 3 格，都是折痕。阈值 0.005；框里没墨也算（比值 0）。
+左右沿切在字里（`side_clip`，CV2 2026-12-03，ZM 报的殿本 43 册 p1 第 9 列）：卷首大印把竖线拟合带偏，列窗斜了，下 6 格只框住
+字的右半边。上面几条量的都是框**里**带进了什么，这种「框外还留着半个字」的看不出。量法：框的左／右沿上，框里框外同一行都贴着
+沿有墨（笔画被沿切断）的那些行，顺着框外的连通块数墨，÷框内墨。往外只看半个框宽。下面几样不是「留在外面的半个字」，先扣掉
+（12-04 按 Book 扫史記 42 册、全唐文 60 册、脉经册 1 的 81 格命中逐格看图改的：真截半 30 格，其余 51 格是这几样）：
+竖线（界行、版框：那一列在框上方、下方各半格高的窗里都有六成以上的行有墨；列首尾的格看本格这一段六成以上有墨且往一头接着走；
+斜的、断续的细线另由 `_thin_lines` 按「细而长」认）到线为止；横线行（上下版框、栏线被吃进框里，从左右沿穿出去：框里这一行
+八成以上是墨、框外两侧也是）不算被沿切断的笔画；落在别的字框里的墨（同列别的格、邻列的格）是别的字的；框外连着的是实心大块
+（鱼尾、版框角，方窗里墨占七成以上）整侧不算；朝着同列另一个框的那一侧不量（雙行小注左右两行本来就挨着）。阈值 0.3。
+出口闸里人钉的格（框是人定的、不收缩）、大印下的格（印文碎墨到处压沿）不量。殿本 16 册 11-28 旧包与脉经第 2 册的数字见
+`CutGateParams.side_clip_min`。
 """
 from __future__ import annotations
 
@@ -40,6 +50,28 @@ from scipy import ndimage
 
 MIN_AREA = 30
 _ST8 = np.ones((3, 3), bool)
+#: `side_clip` 的量法常数：贴沿探多宽（页宽的百分比，至少 2px）、往框外看多宽（×框宽）、竖线判据（框上方、下方各半格高的
+#: 窗里，这一列有墨的行占比都 ≥ `SIDE_LINE_FRAC`：线上下都接着往外走，字的笔画不会；列首尾的格线到版框就断，改看本格这一段
+#: 有墨的行占比 ≥ `SIDE_LINE_MID` 且至少往一头接着走）。横线行＝框里、框外两侧这一行的墨占比都 ≥ `SIDE_HLINE_FRAC`（0.6 时
+#: 雙行小注里字的长横连着邻行的墨也会算进去，殿本 35:165:8「內閣中書方」那一列因此少一格、掉了列旗），框外一侧只看到第一条
+#: 墨占比 ≥ `SIDE_LINE_COL` 的竖列为止（首末列的格，横线到竖版框就完了）
+SIDE_PROBE_PCT = 0.16
+SIDE_REACH = 0.5
+SIDE_LINE_FRAC = 0.6
+SIDE_LINE_MID = 0.6
+SIDE_LINE_COL = 0.85
+SIDE_HLINE_FRAC = 0.8
+#: 细竖线（`_thin_lines`）：横向最宽多少算细（页宽的百分比）、竖向断口补多长（×框高）、连起来至少多长才算线（×框高）
+SIDE_LINE_THICK_PCT = 0.25
+SIDE_LINE_RUN = 0.1
+SIDE_LINE_GAP = 0.25
+SIDE_LINE_LEN = 1.5
+#: 朝着同列另一个框的那一侧不量：两框上下重叠 ≥ 它×矮的那个框高才算「另一个框在这一侧」
+SIDE_SIBLING_OVERLAP = 0.3
+#: 框外连着的那片墨里有实心大块（边长＝页宽这个百分比的方窗里墨占比 ≥ `SIDE_BLOCK_FILL`；抖动成网点的黑块腐蚀不剩，所以看
+#: 占比不看腐蚀）→ 是鱼尾、版框角、墨块，不是字，这一侧记 0。笔画粗的字方窗里最多五六成
+SIDE_BLOCK_PCT = 1.6
+SIDE_BLOCK_FILL = 0.7
 
 
 def seam_erase(bbox_col, cell_x0: float, seam_top, seam_bottom, box) -> np.ndarray | None:
@@ -242,3 +274,120 @@ def blob_foreign(col_gray: np.ndarray, cells: list[tuple[tuple[int, int], np.nda
                 nb += mine
         out.append(nb / tot)
     return out
+
+
+def _thin_lines(gray: np.ndarray, win, sgn: int, thr: int, thin: int, gap: int) -> np.ndarray:
+    """框外那一条（`win`＝页坐标 x0,y0,x1,y1；返回同高同宽、已按 `sgn` 翻成「第 0 列贴框沿」）里属于细竖线的像素。
+    细竖线＝横向不超过 `thin` 宽的墨，竖向补上 `gap` 以内的断口后，连成一条比本格高 `SIDE_LINE_LEN` 倍还长的：界行、细版框
+    （斜的、断续的、被字的笔画搭上的都算）。字的竖笔再长也不出本格多少，够不到这个长度。"""
+    H = gray.shape[0]
+    lo, y0, hi, y1 = win
+    h = y1 - y0
+    ext = int(SIDE_LINE_LEN * h)
+    ya, yb = max(0, y0 - ext), min(H, y1 + ext)
+    ink = gray[ya:yb, lo:hi] < thr
+    if sgn < 0:
+        ink = ink[:, ::-1]
+    narrow = ink & ~ndimage.binary_opening(ink, np.ones((1, thin + 1), bool))
+    narrow = ndimage.binary_opening(narrow, np.ones((max(3, int(SIDE_LINE_RUN * h)), 1), bool))   # 只留竖着走的（横笔的边、笔尖不要）
+    pad = np.pad(narrow, ((gap, gap), (0, 0)))
+    joined = ndimage.binary_closing(pad, np.ones((gap, 1), bool))[gap:-gap]
+    lab, n = ndimage.label(joined, _ST8)
+    out = np.zeros_like(ink)
+    for k, sl in enumerate(ndimage.find_objects(lab), 1):
+        if sl is not None and sl[0].stop - sl[0].start >= SIDE_LINE_LEN * h:
+            out |= lab == k
+    if out.any():
+        out = ndimage.binary_dilation(out, np.ones((1, 3), bool)) & ink
+    return out[y0 - ya:y1 - ya]
+
+
+def side_clip(gray: np.ndarray, box, col_boxes, own_i: int, thr: int = 128, others=None) -> tuple[float, float]:
+    """一格左、右沿被切在字里的程度（模块头「左右沿切在字里」）：框外与压在沿上的笔画连成一块的墨 ÷ 框内墨，左右各一个数。
+    `box`、`col_boxes` 是左上原点整数框；`own_i` 是本格在 `col_boxes` 里的下标；`others`＝本页别的列的字框（落在别的框里的墨
+    是别的字的，不算本格留在外面的半个字；不给就只扣本列别的格）。沿上没有被切断的笔画＝0。"""
+    H, W = gray.shape
+    x0, y0, x1, y1 = box
+    x0, x1, y0, y1 = max(0, x0), min(W, x1), max(0, y0), min(H, y1)
+    w, h = x1 - x0, y1 - y0
+    if w < 2 or h < 2:
+        return 0.0, 0.0
+    inbox = gray[y0:y1, x0:x1] < thr
+    own = int(inbox.sum())
+    if own < MIN_AREA:
+        return 0.0, 0.0
+    probe = max(2, int(round(SIDE_PROBE_PCT / 100.0 * W)))
+    reach = max(probe + 1, int(SIDE_REACH * w))
+    thin = max(3, int(round(SIDE_LINE_THICK_PCT / 100.0 * W)))
+    gap = max(3, int(round(SIDE_LINE_GAP * h))) | 1
+    cx = 0.5 * (x0 + x1)
+    ya, yb = max(0, y0 - h // 2), min(H, y1 + h // 2)
+    kb = max(3, int(round(SIDE_BLOCK_PCT / 100.0 * W)) | 1)
+    # 横线行：框里这一行八成以上是墨、框外左右两边也都是（上下版框、栏线被吃进框里，线从左右沿穿出去）。这些行不算「笔画被沿切断」。
+    # 框外一侧只看到竖版框为止（首末列的格，横线到竖框就完了），竖框贴着框沿的那一侧不看
+    def fill(a):
+        return ndimage.maximum_filter1d(a, 3, axis=0).mean(1)
+
+    def outside(a):
+        v = np.nonzero(a.mean(0) >= SIDE_LINE_COL)[0] if a.shape[1] else np.zeros(0, int)
+        a = a[:, :int(v[0])] if v.size else a
+        return fill(a) if a.shape[1] >= probe else np.ones(h)
+
+    lo_l, hi_r = max(0, x0 - reach), min(W, x1 + reach)
+    hrow = ((fill(inbox) >= SIDE_HLINE_FRAC) & (outside((gray[y0:y1, lo_l:x0] < thr)[:, ::-1]) >= SIDE_HLINE_FRAC)
+            & (outside(gray[y0:y1, x1:hi_r] < thr) >= SIDE_HLINE_FRAC))
+    if hrow.any():
+        hrow = ndimage.binary_dilation(hrow, iterations=2)
+    rest = [b for j, b in enumerate(col_boxes) if j != own_i] + list(others or [])
+    out = []
+    for sgn in (-1, 1):
+        sib = False
+        for j, (a0, b0, a1, b1) in enumerate(col_boxes):
+            if j == own_i or (0.5 * (a0 + a1) - cx) * sgn <= 0:
+                continue
+            if min(y1, b1) - max(y0, b0) >= SIDE_SIBLING_OVERLAP * max(1, min(h, b1 - b0)):
+                sib = True
+                break
+        lo, hi = (max(0, x0 - reach), x0) if sgn < 0 else (x1, min(W, x1 + reach))
+        if sib or hi - lo <= probe:
+            out.append(0.0)
+            continue
+        # 框外那一条，统一成「第 0 列贴着框沿、往外数」
+        tall = gray[ya:yb, lo:hi] < thr
+        if sgn < 0:
+            tall = tall[:, ::-1]
+        strip = tall[y0 - ya:y1 - ya].copy()
+        # 竖线一：框上方、下方的窗里都接着走；或者本格这一段几乎通高、又至少往一头接着走（列首尾的格，线到版框就断了）
+        up, dn = tall[:y0 - ya], tall[y1 - ya:]
+        fu = up.mean(0) if up.shape[0] >= 2 else np.zeros(tall.shape[1])
+        fd = dn.mean(0) if dn.shape[0] >= 2 else np.zeros(tall.shape[1])
+        through = (fu >= SIDE_LINE_FRAC) | (fd >= SIDE_LINE_FRAC)
+        line = np.nonzero(((fu >= SIDE_LINE_FRAC) & (fd >= SIDE_LINE_FRAC)) | ((strip.mean(0) >= SIDE_LINE_MID) & through))[0]
+        if line.size:
+            strip = strip[:, :int(line[0])]
+        if strip.shape[1] <= probe:
+            out.append(0.0)
+            continue
+        strip[hrow] = False
+        strip &= ~_thin_lines(gray, (lo, y0, hi, y1), sgn, thr, thin, gap)[:, :strip.shape[1]]
+        for a0, b0, a1, b1 in rest:                       # 别的字框里的墨是别的字的
+            r0, r1 = max(b0, y0) - y0, min(b1, y1) - y0
+            c0, c1 = (x0 - a1, x0 - a0) if sgn < 0 else (a0 - x1, a1 - x1)
+            c0, c1 = max(0, c0), min(strip.shape[1], c1)
+            if r1 > r0 and c1 > c0:
+                strip[r0:r1, c0:c1] = False
+        inner = inbox[:, :probe] if sgn < 0 else inbox[:, w - probe:]
+        cross = inner.any(1) & strip[:, :probe].any(1) & ~hrow
+        if not cross.any():
+            out.append(0.0)
+            continue
+        lab, n = ndimage.label(strip, _ST8)
+        ids = np.unique(lab[:, :probe][cross])
+        ids = ids[ids > 0]
+        ext = np.isin(lab, ids) if ids.size else None
+        # 实心大块（鱼尾、版框角；抖动成网点的黑块腐蚀不剩，改看方窗里的墨占比）
+        if ext is None or ndimage.uniform_filter(ext.astype(np.float32), kb, mode="constant").max() >= SIDE_BLOCK_FILL:
+            out.append(0.0)
+            continue
+        out.append(float(ext.sum()) / own)
+    return out[0], out[1]

@@ -601,3 +601,166 @@ def whole_char_cells(runs: dict[int, float], tail_a: set[int], patches: dict[int
         if w is not None and w >= PAIR_SW_MIN * big:
             out.add(p)
     return out
+
+
+# ── 雙行小注密排分行（2026-12-03，CV2；脉经册 1 p13 c5／c8／c11、p15 c5）──────────────────────
+# 多数雙行小注小字与大字同距：一段每行字数＝段占的大字格数。少数密排小注小字只有大字格距的 0.5–0.9，
+# 一段每行字数多于大字格数，照大字格数切必然并字、劈字。`row_segment.jiazhu_dense_rows` 开了才走。
+#
+# 先判「与大字同距」再谈另切（原脉经书仓钩子 `row_split` 只在另切的字数里挑，自相关一失手就没有
+# 「照旧」这个选项：册 1 人核过的 8 列错 7 列，p18 c12、p54 c6、p12 c12 都是正常小注被多切）：
+#
+# 1. 同距：这一行按大字格数自由切（`seg/seam.fit_row_cuts`，不带锚），切线不压墨、各格高都在均高
+#    ±`DENSE_NORMAL_H` 以内——刻本格网很规整，正常小注行 130 行里 126 行满足，密排行（大字格数 ≥2）一行都不满足。
+# 2. 不同距的行才在密排字距 `DENSE_PITCH`（大字格距的倍数）对应的字数里挑代价最小的：
+#    代价 = `DENSE_INK_W`·Σ切线处墨占比 + Σ(格高/均高 − 1)²；比照大字格数切的代价低才算这一行「密排」。
+# 3. 一段两行一起定：只要有一行密排，另一行也按密排切，字数取那一行的 ±1 里代价最小的
+#    （另一行常因「一曰」这类扁字并进邻字而看着同距；行尾空着的那截切成空格，不发格）。
+# 两行都同距，或只占 1 个大字格（看不出字距）→ None，照旧。
+# 量都按格距、格高的比例记，不写像素。
+DENSE_NORMAL_H = 0.12          # 各格高离均高不超过这么多＝同距
+DENSE_NORMAL_INK = 0.01        # 切线处墨占比之和不超过这么多＝切线不压墨
+DENSE_PITCH = (0.5, 0.9)       # 密排小字字距（大字格距的倍数）
+DENSE_INK_W = 5.0              # 切线压墨的罚分权重
+DENSE_MIN_GRID = 2             # 段至少占这么多个大字格
+
+
+def _dense_fit(rows: np.ndarray, t: int, b: int, k: int) -> dict | None:
+    from ...seg.seam import fit_row_cuts
+    cuts = fit_row_cuts(rows, t, b, k)
+    if cuts is None:
+        return None
+    hs = np.diff(cuts) / ((b - t) / k)
+    ink = float(sum(rows[int(round(y))] for y in cuts[1:-1]))
+    return {"cuts": [float(y) for y in cuts], "ink": ink, "lo": float(hs.min()), "hi": float(hs.max()),
+            "cost": DENSE_INK_W * ink + float(((hs - 1.0) ** 2).sum())}
+
+
+def dense_rows(inks: dict[str, np.ndarray], top: float, bot: float, n_grid: int,
+               period: float) -> dict[str, list[float]] | None:
+    """一段雙行小注两行（`inks`＝{"a": 右行布尔墨图, "b": 左行}，整列高）是不是密排；是就返回 {行: 切线}
+    （含段两端，升序），不是返回 None（照大字格数切）。没墨的行不在返回里。"""
+    t, b = int(round(top)), int(round(bot))
+    L = b - t
+    if n_grid < DENSE_MIN_GRID or period <= 0 or L < n_grid * 2:
+        return None
+    ks = [k for k in range(n_grid + 1, int(L / (DENSE_PITCH[0] * period)) + 1) if L / k <= DENSE_PITCH[1] * period]
+    if not ks:
+        return None
+    rows_of: dict[str, np.ndarray] = {}
+    vote: dict[str, dict] = {}
+    for sub, ink in inks.items():
+        if ink.shape[1] < 1 or not ink[t:b].any():
+            continue
+        rows = ink.sum(axis=1) / float(ink.shape[1])
+        rows_of[sub] = rows
+        f0 = _dense_fit(rows, t, b, n_grid)
+        if f0 is None or (f0["ink"] <= DENSE_NORMAL_INK and f0["lo"] >= 1 - DENSE_NORMAL_H
+                          and f0["hi"] <= 1 + DENSE_NORMAL_H):
+            continue
+        fits = [(k, f) for k in ks if (f := _dense_fit(rows, t, b, k)) is not None]
+        if not fits:
+            continue
+        k_best, f_best = min(fits, key=lambda kf: kf[1]["cost"])
+        if f_best["cost"] < f0["cost"]:
+            vote[sub] = {"k": k_best, "cuts": f_best["cuts"]}
+    if not vote:
+        return None
+    out: dict[str, list[float]] = {}
+    k_ref = next(iter(vote.values()))["k"]
+    for sub, rows in rows_of.items():
+        if sub in vote:
+            out[sub] = vote[sub]["cuts"]
+            continue
+        fits = [f for k in ks if abs(k - k_ref) <= 1 and (f := _dense_fit(rows, t, b, k)) is not None]
+        if fits:
+            out[sub] = min(fits, key=lambda f: f["cost"])["cuts"]
+    return out or None
+
+
+# ---- 嵌套小注并格（2026-12-04，CV2，脉经第 2 册；`row_segment.nested_note_split`；原独立模块 nested_note，并进本模块免得加 code_dep）----
+# 嵌套小注并格（2026-12-04，CV2，脉经第 2 册）：一个整宽 char 格里装了 ≥3 个半尺寸小字，基线没拆。
+# 
+# 两种长相（同一族）：
+# - 2×2：右列「一／本」、左列「玄／不」（脉经 2 册 69:5 第 13 格）；
+# - 1×2：左列一个小字（占大半格高）、右列两个小字上下叠（「一／作」，段尾「一作某」，74:10、75:3），或左右互换。
+# 
+# 判据（`find`，只看一格的墨图，阈值一律按格高／格宽的百分比）：
+# 1. 格中段（33%–67% 宽）有一条竖向白缝（每列墨 ≤ `V_TOL`×格高，宽 ≥ `V_GAP`×格宽）；
+# 2. 缝两侧各按行投影切成被横向白带（≥ `R_GAP`×格高）隔开的块，每侧 1–2 块，全格共 3–4 块；
+# 3. 每块高度 ≤ `H_MAX`×格高（半尺寸小字；整字偏旁几乎总有一块通高）。
+# 
+# 只靠几何会把「病、六、二、一」之类整字误认（左右结构的整字、扁的字，全册 46 格）。调用方再用格类型分类器
+# `jiazhu_net` 的「大字」概率把关：真嵌套格是 0.16／0.36／0.87，所有整字误报都 ≥ 0.97（`P_BIG_MAX` 取 0.95），故本功能要求 `jiazhu_net` 开着。
+# 
+# 发格复用 `row_boundaries` 的 `split_groups`（row_split 同一机制）：一格拆成 jiazhu_a（右）／jiazhu_b（左）半格，每侧各自的行界，
+# 格数 +1（2×2 与 1×2 都是两行），后面格号顺延。切线取两块之间白带里最靠近格中点的位置（每个小字占半格），留 `CUT_MARGIN`×格高（1%）。
+
+NN_V_TOL = 0.035        # 竖缝：每列墨 ≤ 此比例×格高 算白（缝里常有「一」横画探进来，2% 会漏 75:3）
+NN_V_GAP = 0.015        # 竖缝最小宽度（×格宽）
+NN_R_TOL = 0.012        # 行投影：每行墨 ≤ 此比例×半格宽 算白
+NN_R_GAP = 0.06         # 块间横向白带最小高度（×格高）
+NN_H_MAX = 0.74         # 每块最大高度（×格高）
+NN_CUT_MARGIN = 0.01    # 切线离下一块墨的余量（×格高）
+NN_P_BIG_MAX = 0.95     # 调用方用：分类器判「大字」概率高于此不收
+NN_MIN_INK = 400        # 整格墨点数下限（排除空格）
+
+
+def _nn_longest_run(mask: np.ndarray, lo: int, hi: int):
+    best = None
+    i = lo
+    while i < hi:
+        if mask[i]:
+            j = i
+            while j < hi and mask[j]:
+                j += 1
+            if best is None or j - i > best[1] - best[0]:
+                best = (i, j)
+            i = j
+        else:
+            i += 1
+    return best
+
+
+def _nn_pieces(rp: np.ndarray, tol: int, gmin: int) -> list[tuple[int, int]]:
+    ys = np.where(rp > tol)[0]
+    if len(ys) == 0:
+        return []
+    out, t, last = [], int(ys[0]), int(ys[0])
+    for y in ys[1:]:
+        if y - last - 1 >= gmin:
+            out.append((t, last + 1))
+            t = int(y)
+        last = int(y)
+    out.append((t, last + 1))
+    return out
+
+
+def nested_find(ink: np.ndarray):
+    """一格墨图（bool，高×宽）→ `(cx, cuts_a, cuts_b)` 或 None。cx 是竖缝中心（格内 x），cuts_a／cuts_b 是右列／左列的行界
+    （格内 y，含 0 与格高；一块＝`[0, h]`，两块＝`[0, 切线, h]`）。"""
+    h, w = ink.shape
+    if h < 8 or w < 8 or int(ink.sum()) < NN_MIN_INK:
+        return None
+    cp = ink.sum(axis=0)
+    g = _nn_longest_run(cp <= max(1, int(round(NN_V_TOL * h))), int(0.33 * w), int(0.67 * w))
+    if g is None or g[1] - g[0] < max(2, NN_V_GAP * w):
+        return None
+    cx = (g[0] + g[1]) // 2
+    tol_r = max(1, int(round(NN_R_TOL * w)))
+    gmin = max(2, int(NN_R_GAP * h))
+    sides = {"b": _nn_pieces(ink[:, :cx].sum(axis=1), tol_r, gmin), "a": _nn_pieces(ink[:, cx:].sum(axis=1), tol_r, gmin)}
+    na, nb = len(sides["a"]), len(sides["b"])
+    if not na or not nb or not (3 <= na + nb <= 4) or max(na, nb) > 2:
+        return None
+    if any(b - t > NN_H_MAX * h for ps in sides.values() for t, b in ps):
+        return None
+    cuts = {}
+    for sub, ps in sides.items():
+        if len(ps) == 1:
+            cuts[sub] = [0.0, float(h)]
+        else:
+            lo, hi = ps[0][1], ps[1][0]
+            c = min(max(h / 2.0, lo), hi - NN_CUT_MARGIN * h)
+            cuts[sub] = [0.0, float(max(c, lo)), float(h)]
+    return cx, cuts["a"], cuts["b"]
