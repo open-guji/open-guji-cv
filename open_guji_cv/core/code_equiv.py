@@ -902,6 +902,11 @@ _SIDE_CLIP_1203 = ("cut_gate.side_clip_min（缺省 0＝关，不进参数 dump�
                    "cell_foreign 加 side_clip 函数（关着不调）。脉经册 2 按册真实配置（带人钉）10 页（--pages 2,5,9,17,18,28,40,52,59,70）"
                    "cell_shrink→cut_gate 与 origin/dev 4e3b87c6 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-12-03（CV2）")
 
+_SIDE_CLIP_1204 = ("cut_gate.side_clip_min（缺省 0＝关）的量法改动：cell_foreign.side_clip 压误报（横线行、细竖线、别的字框里的墨、网点黑块），"
+                   "foreign_flags 只在 side_clip_min>0 时才攒本页各列的框、才调 side_clip；关着走的还是原来那条路。脉经册 2 去人钉重切"
+                   "（pinmine V2D）10 页（--pages 2,5,9,17,18,28,40,52,59,70）cell_shrink→cut_gate 与 origin/dev b03ef45d 产物逐字节相同；"
+                   "scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-12-04（CV2）。开着 side_clip_min 的册 side 值与列旗会变，要重跑才是新口径")
+
 _DENSE_ROWS_1203 = ("row_segment.jiazhu_dense_rows（缺省关，不进参数 dump）：segment_column 加 dense_rows 参数缺省 None（雙行小注段那一支多一个恒假的或项），"
                     "jiazhu_split 只加新函数 dense_rows（没人调）。脉经册 1 去人钉 18 页（--pages 5,6,7,11,12,13,15,18,20,22,31,32,38,41,45,52,54,63；"
                     "书仓钩子 row_split 照常走，含钩子切过的 p12／p13／p18／p54）row_segment 与 origin/dev 78ce53d0 产物逐字节相同；"
@@ -4696,6 +4701,15 @@ ENTRIES: tuple[Equiv, ...] = (
           new='240757ccac759c4d0febcf9e559fc135a47d7303f406167f4f377a24bd8f6b06',
           old='a141cf56244c547687d8c3e8698e703ef770e9f25200120d81085c4175999a5e',
           evidence=_SIDE_CLIP_1203),
+    # 2026-12-04 CV2 cell_side_clip 改量法压误报（缺省关，关着产物逐字节同）
+    Equiv(module='open_guji_cv.gates.cut_gate',
+          new='d9c254417bc6d714bb1382a7f60db57c3bb9a38ef0325b9466723a81e106bd47',
+          old='79e78cffd0c1fc045aabd6565675a7827606029f93c49faa327fad99eff2d461',
+          evidence=_SIDE_CLIP_1204),
+    Equiv(module='open_guji_cv.gates.cell_foreign',
+          new='318ba2eb43b1437c5f270cd608acf8288f2395fcba54fd59df7b23dc5e18102e',
+          old='a141cf56244c547687d8c3e8698e703ef770e9f25200120d81085c4175999a5e',
+          evidence=_SIDE_CLIP_1204),
     # 2026-12-03 CV2 列窗外扩 column_warp.edge_expand／切点保墨 column_band.side_cut_keep_blobs（都缺省关，关着产物逐字节同）
     Equiv(module='open_guji_cv.steps.column_warp',
           new='b8913be87dd3eaf4ae669190f33c4f06099e98efaf1f1f69d01cfe82acf134c4',
