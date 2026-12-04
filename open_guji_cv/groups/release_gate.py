@@ -10,9 +10,28 @@
 from __future__ import annotations
 
 #: 纯文意字组缺省表（与 manager `CONTEXT_PAIRS_DEFAULT` 同）
-CONTEXT_PAIRS_DEFAULT = (("己", "已"), ("已", "巳"), ("己", "巳"), ("日", "曰"))
+CONTEXT_PAIRS_DEFAULT = (("己", "已"), ("已", "巳"), ("己", "巳"), ("日", "曰"), ("千", "干"))   # 千干 随 manager #1715（GM3 12-04）
 #: 第二个独立证据里「看图路」认的提示词版本
 AI_VISION_VERS = ("vis-o1", "src-1")
+
+
+def carve_pairs(book_table: str = "") -> dict[str, set[str]]:
+    """按刻形记的字对表 {字: 成对的字集合}（对称）。`book_table` 是 `config/carve_pairs/<名>.tsv` 的名字（按书配置，只有全唐文有；
+    空＝空表）。单一来源是 manager `tools/dianjiao/carve_pairs/<名>.tsv`，这里是拷贝，两边字对集合必须相等（`tests/test_release_gate.py`），
+    改表的 PR 要两边同步并写明。"""
+    if not book_table:
+        return {}
+    import csv
+    from pathlib import Path
+    f = Path(__file__).resolve().parents[2] / "config" / "carve_pairs" / f"{book_table}.tsv"
+    m: dict[str, set[str]] = {}
+    with open(f, encoding="utf-8", newline="") as fh:
+        for r in csv.DictReader(fh, delimiter="\t"):
+            a, b = (r.get("a") or "").strip(), (r.get("b") or "").strip()
+            if a and b:
+                m.setdefault(a, set()).add(b)
+                m.setdefault(b, set()).add(a)
+    return m
 
 
 def context_pairs() -> dict[str, set[str]]:

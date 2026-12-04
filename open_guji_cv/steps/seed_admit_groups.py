@@ -529,7 +529,7 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
             _m = (mmap or {}).get(r.id)
             _cands = list(getattr(_m, "candidates", None) or [])
             _machine = (_cands[0][0] if _cands else None) or r.char or ""
-            _why = _rg.release_gate(v["char"], _machine, ref_ or "", v)
+            _why = _rg.release_gate(v["char"], _machine, ref_ or "", v, carve=_rg.carve_pairs(getattr(p, "ruling_carve_pairs", "")))
             if _why:
                 r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": v["char"], "why": _why, "ver": vt}}
                 continue

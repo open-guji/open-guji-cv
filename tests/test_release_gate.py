@@ -47,3 +47,32 @@ def test_carve_pair_blocks_except_tier_a():
 def test_registry_near_group_mates_excludes_variant_groups():
     m = rg.near_group_mates()
     assert m  # 登记表里有形近组
+
+
+def test_carve_pairs_table_loads_and_blocks_non_a_tier():
+    c = rg.carve_pairs("全唐文")
+    assert c["剌"] == {"刺"} and c["刺"] == {"剌"}
+    assert rg.carve_pairs("") == {}
+    assert "刻形" in rg.release_gate("刺", "剌", "剌", H, carve=c, groups={})
+    assert rg.release_gate("日", "曰", "曰", H, carve=c) is None      # A 档不受刻形表拦
+
+
+def test_qiangan_is_pure_context_pair():
+    assert rg.release_gate("千", "干", "", H) is None
+
+
+def test_carve_pairs_copy_equals_manager_table():
+    """单一来源在 manager tools/dianjiao/carve_pairs/全唐文.tsv；cv 是拷贝，两边字对集合必须相等（找不到 manager 仓则跳过）。"""
+    import csv
+    import os
+    from pathlib import Path
+    import pytest
+    cands = [os.environ.get("GUJI_MANAGER_ROOT", ""), str(Path(__file__).resolve().parents[2] / "guji-manager")]
+    f = next((Path(c) / "tools" / "dianjiao" / "carve_pairs" / "全唐文.tsv" for c in cands
+              if c and (Path(c) / "tools" / "dianjiao" / "carve_pairs" / "全唐文.tsv").exists()), None)
+    if f is None:
+        pytest.skip("没有 manager 仓源码（设 GUJI_MANAGER_ROOT）")
+    def _pairs(path):
+        return {frozenset((r["a"].strip(), r["b"].strip())) for r in csv.DictReader(open(path, encoding="utf-8"), delimiter="\t") if r.get("a") and r.get("b")}
+    mine = Path(__file__).resolve().parents[1] / "config" / "carve_pairs" / "全唐文.tsv"
+    assert _pairs(mine) == _pairs(f)
