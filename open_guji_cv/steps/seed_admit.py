@@ -235,7 +235,8 @@ from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）�
     _wenyi_stable,
     _wenyi_umap,
 )
-from .seed_admit_pick import (  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
+from .seed_admit_pick import (
+    _pure_pair_cell,  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
     _ADMIT_LANES,
     _AdmitFacts,
     _CORPUS_CHANNELS,
@@ -1194,6 +1195,11 @@ class SeedAdmitStep(Step):
                         and r.guard == "never_match" and _nm_runner_gap(r.candidates, vm_here) < p.match_ref_nm_gap):
                     ok, channel = False, None
                     doubts.append("match_ref_nm_gap")
+                # 纯文意字对不自动放（`pure_meaning_pairs`）：放行了也改回待审；后面铁证分支也看这条。
+                if p.pure_meaning_pairs and _pure_pair_cell(p.pure_meaning_pairs, align_char, r.candidates):
+                    doubts.append("pure_meaning_pair")
+                    if ok:
+                        ok, channel = False, None
                 # 「数字＋卷」（`juan_rule`，Y1）。放在 context／ref_lib 之后、铁证之前：前面都
                 # 没放行才补，不覆盖任何已放行的判决。
                 if (not ok and p.juan_rule and not form_open and not r.sub and r.guard is None
@@ -1214,7 +1220,7 @@ class SeedAdmitStep(Step):
                 # 增格，一个已有的格都不会变——这是这次转正验证的判据，也是「先不进库」
                 # 那种谨慎口子该配的谨慎版本：铁证闸更擅长的「揪出 dual/match_ref 语义对
                 # 但字形错的位」（王/玉 那类）这次先不做，只扩覆盖率，不动存量判决。
-                if not ok and iron_ctx is not None and "solo_self_exemplar" not in doubts and not unknown_guard(r.guard) and r.id not in os_claims:
+                if not ok and iron_ctx is not None and "solo_self_exemplar" not in doubts and "pure_meaning_pair" not in doubts and not unknown_guard(r.guard) and r.id not in os_claims:
                     ex_miss: list[str] = []
                     cp_ties: list[str] = []
                     iron_char = soft_patch(r.id, "iron", _iron_decide, ctx, page, cc.col, r,
