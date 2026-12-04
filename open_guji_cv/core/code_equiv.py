@@ -4830,6 +4830,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new="c60e5649e11dc97762675a78da8b006b5062d9e3a605cc2e8ab15c64d61fdd0a",
           old="d6a9833299e019224df0e28dd1914d92ab88120156e0f4a7c319a5702f82d765",
           evidence=_HANZI_LOCAL_DATA_1204),
+    # CV2 12-04：殿本 18:107:4:11b 竖笔尾被抹界行吃掉，column_band 加书级参数 stroke_guard_narrow_reach（缺省同旧）
+    Equiv(module='open_guji_cv.steps.column_band',
+          new='932cf9ed0fd3805aa7f5420021f09336c80de901f4f45ea6bc11b5a12b5789c5',
+          old='dd6c40980a9be9078ee3592d323b12f878d7e1a3d367259950ff8fbd3b886043',
+          evidence='column_band 在 18 5 页（--pages 22,53,70,107,12）上与 origin/dev 产物逐字节相同；殿本 18 册（stroke_guard 开）；column_band 加书级参数 stroke_guard_narrow_reach，缺省 0＝同旧（2026-12-04，CV2）'),
+    Equiv(module='open_guji_cv.seg.profile',
+          new='981de367710e2a8a3c5701ebe27701ff852eada8f73586f79a5c57ca5746607d',
+          old='cf88eafeacd8a4c224239bc9e7b0e2ec5332319e5022fff13809245cd3ea2f50',
+          evidence='column_band 在 18 5 页（--pages 22,53,70,107,12）上与 origin/dev 产物逐字节相同；殿本 18 册（stroke_guard 开）；column_band 加书级参数 stroke_guard_narrow_reach，缺省 0＝同旧（2026-12-04，CV2）'),
+    Equiv(module='open_guji_cv.impl.keben.column',
+          new='2b2bf18eae428c6f0fa858e9ffbbc6e72a9c991b9547c63f10396da9e279a144',
+          old='27c55daf798f252322a27538898bdcf2bbde1c04c48d3b2d6b630eff21df6745',
+          evidence='column_band 在 18 5 页（--pages 22,53,70,107,12）上与 origin/dev 产物逐字节相同；殿本 18 册（stroke_guard 开）；column_band 加书级参数 stroke_guard_narrow_reach，缺省 0＝同旧（2026-12-04，CV2）'),
 )
 
 

@@ -416,7 +416,6 @@ def run_selfcheck(db_path: str | Path,
     if font:
         fchars, fnorms = font
         FF = _hog(fnorms)
-        fidx = {ch: i for i, ch in enumerate(fchars)}
 
     cache: dict[tuple[int, int], float] = {}
 

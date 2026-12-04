@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-guji-cv"
-version = "0.10.31"
+version = "0.10.32"
 description = "古籍图像 OCR 分析工具包：逐字识别、版面检测、字符网格"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -152,3 +152,5 @@ markers = [
     "strict_4cd: 不给收尾自动补 4c cell_state／4d group_decision 产物，缺了就报错（测必需上游语义用）",
 ]
 addopts = "-m 'not manual'"
+# 裸跑 `pytest` 只收 tests/（scripts/ 里有 test_ 开头的脚本，不是测试）
+testpaths = ["tests"]
