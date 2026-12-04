@@ -141,7 +141,7 @@ include = ["open_guji_cv*"]
 exclude = ["venv*", "output*", "data*", ".claude*"]
 
 [tool.setuptools.package-data]
-open_guji_cv = ["py.typed", "pipelines/*.yaml", "impl/*/defaults.yaml", "ops/*.json",
+open_guji_cv = ["py.typed", "core/code_equiv_entries.jsonl", "pipelines/*.yaml", "impl/*/defaults.yaml", "ops/*.json",
                 "clustering/review/static/*", "review/*.yaml"]
 
 # ── 测试 ────────────────────────────────────────────────────────────────
