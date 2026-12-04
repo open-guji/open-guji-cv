@@ -85,6 +85,7 @@ def test_any_nonzero_step_stops_and_propagates(monkeypatch):
         assert [c[0] for c in calls] == ["a", "b"]
 
 
+@pytest.mark.needs_r2   # guji pipeline 起跑前按模型表补取缺的模型文件，没令牌就退出
 def test_pipeline_isolates_by_default_but_not_single_step_or_json(ws, monkeypatch):
     from open_guji_cv.core.book import load_book
     from open_guji_cv.core.pipeline import default_pipeline_id
@@ -103,6 +104,7 @@ def test_pipeline_isolates_by_default_but_not_single_step_or_json(ws, monkeypatc
     assert seen == []
 
 
+@pytest.mark.needs_r2   # guji pipeline 起跑前按模型表补取缺的模型文件，没令牌就退出
 def test_crashed_step_makes_pipeline_exit_nonzero(monkeypatch, ws):
     from open_guji_cv.core.book import load_book
     from open_guji_cv.core.pipeline import default_pipeline_id
@@ -166,6 +168,7 @@ def test_step_tally_report_counts_ok_and_failed():
     assert t == {"a": {"ok": 1, "failed": [2, 3], "error": "e1"}}
 
 
+@pytest.mark.needs_r2   # guji pipeline 起跑前按模型表补取缺的模型文件，没令牌就退出
 def test_json_is_rejected_with_isolate_steps(ws, capsys):
     from open_guji_cv.core.pipeline import default_pipeline_id
     from open_guji_cv.core.book import load_book
@@ -185,6 +188,7 @@ def _products(root):
     return out
 
 
+@pytest.mark.needs_r2   # 同上：真跑 guji pipeline
 def test_isolated_run_gives_same_products_as_single_process(ws, tmp_path, monkeypatch):
     """真子进程：前三步（含闸）在两个独立工作区各跑一遍，产物文件集与内容逐字节相同。"""
     from open_guji_cv.core.book import load_book

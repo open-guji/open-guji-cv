@@ -84,11 +84,13 @@ def test_params_off_is_invisible(tmp_path):
 
 
 # ── 通道 ────────────────────────────────────────────────────────────────
+@pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
 def test_off_leaves_cell_in_review(tmp_path, monkeypatch):
     r = _run(tmp_path, monkeypatch, **GOOD)
     assert not r.admit and "solo_5b" not in r.evidence
 
 
+@pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
 def test_admitted_cell_never_enters_glyph_lib(tmp_path, monkeypatch):
     """C4 不自喂：match_solo_5b 放行的格带 evidence.no_glyph_lib，扫尾入库不收。"""
     r = _run(tmp_path, monkeypatch, params=ON, **GOOD)
@@ -100,6 +102,7 @@ def test_trusted_counts_missing_db_is_empty(tmp_path):
     assert sa._trusted_keben_counts(str(tmp_path / "nope.db")) == {}
 
 
+@pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
 def test_on_admits_lib_top_with_evidence(tmp_path, monkeypatch):
     r = _run(tmp_path, monkeypatch, params=ON, **GOOD)
     assert r.admit and r.channel == "match_solo_5b" and r.provenance == "match_solo_5b" and r.char == "百"
@@ -107,6 +110,7 @@ def test_on_admits_lib_top_with_evidence(tmp_path, monkeypatch):
     assert r.evidence["solo_5b"] == {"lib": "百", "cov": 0.985, "gap": 0.035, "rare": "百", "n_trusted": 40}
 
 
+@pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
 @pytest.mark.parametrize("kw", [
     dict(cands=(("古", 0.982), ("舌", 0.945)), rare=["右", "古"]),     # 001:120:9:17：5-b 首位不是库首位
     dict(cands=(("主", 0.983), ("王", 0.978)), rare=["主", "王"]),     # 002:51:5:5：领先第二名不到 0.01
@@ -134,6 +138,7 @@ def test_decide_pure():
                           **{**kw, "are_variants": av}) == ("百", 0.985, 0.035)
 
 
+@pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
 def test_same_cov_lowers_threshold_only_for_same_verdict(tmp_path, monkeypatch):
     """库判 same（consensus）、cov 0.968 的格：开 solo_5b_same_cov 0.95 才放；unsure 的照旧不放。"""
     kw = dict(cands=(("百", 0.968), ("白", 0.93)), rare=["百", "白"])
@@ -144,6 +149,7 @@ def test_same_cov_lowers_threshold_only_for_same_verdict(tmp_path, monkeypatch):
     assert not _run(tmp_path, monkeypatch, params=on2, verdict="unsure", **kw).admit
 
 
+@pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
 def test_same_cov_sees_consensus_same_through_fallback(tmp_path, monkeypatch):
     """全唐文书级开 consensus_fallback：无参照格没有整理本字，共识升档的 same 全被退回 unsure。
     solo_5b_same_cov 要认的就是这批（front5 002/003 实跑一格没多放，11-08），所以按退档前的 verdict 看。"""
@@ -173,12 +179,14 @@ def test_scope_any_is_default_and_invisible():
     assert SeedAdmitParams(solo_5b_cov=0.98, solo_5b_scope="no_ref").model_dump()["solo_5b_scope"] == "no_ref"
 
 
+@pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
 def test_scope_no_ref_skips_referenced_page(tmp_path, monkeypatch):
     """未声明（＝column）的页上、整格没有对位的格：any 放，no_ref 留待审。"""
     assert _run(tmp_path, monkeypatch, params=ON, **GOOD).admit
     assert not _run(tmp_path, monkeypatch, params=SCOPE, **GOOD).admit
 
 
+@pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
 def test_scope_no_ref_admits_on_declared_none_page(tmp_path, monkeypatch):
     r = _run(tmp_path, monkeypatch, params=SCOPE, book_kw={"reference_profile": _prof("none")}, **GOOD)
     assert r.admit and r.channel == "match_solo_5b"
@@ -186,11 +194,13 @@ def test_scope_no_ref_admits_on_declared_none_page(tmp_path, monkeypatch):
     assert not r.admit
 
 
+@pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
 def test_scope_no_ref_admits_on_page_kinds_no_ref(tmp_path, monkeypatch):
     r = _run(tmp_path, monkeypatch, params={**SCOPE, "no_ref_pages": [PAGE]}, **GOOD)
     assert r.admit and r.channel == "match_solo_5b"
 
 
+@pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
 @pytest.mark.parametrize("gap", ["〓", "▣"])
 def test_scope_no_ref_admits_reference_lacuna(tmp_path, monkeypatch, gap):
     """有参校本的页上，坐标对位说参校本这一位是缺字：照放。"""
@@ -199,6 +209,7 @@ def test_scope_no_ref_admits_reference_lacuna(tmp_path, monkeypatch, gap):
 
 
 # ── A7：read_3c 开时「按图首位」读 3c 余弦首位 ──────────────────────────
+@pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
 def test_read_3c_uses_3c_first_char(tmp_path, monkeypatch):
     on = {**ON, "read_3c": True}
     # 5-b 首位不同意、3c 首位同意：读 3c 才放
