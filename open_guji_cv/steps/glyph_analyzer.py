@@ -53,9 +53,9 @@
 
 ## 3f 外部单字 OCR（2026-12-04，CV3）
 
-- 3f `glyph_ocr` 这格有记录时：已在 cands 里、又在 OCR 前 10 的候选写 `evidence.u = {rank, s}`（OCR 名次、分）；
+- 3f `glyph_ocr` 这格有记录时：已在 cands 里、又在 OCR 前 10 的候选写 `evidence.glyph_ocr = {rank, s}`（OCR 名次、分）；
   OCR 首位不在 cands 里就补一条 `FinalCand(char, p=None)` 排在最后（同 3c 补候选）。
-- **不出 p、不改次序**：OCR 分未校准。第四步要用「3a 首位＝OCR 首位」这类一致信号，读 `evidence.u.rank == 1`。
+- **不出 p、不改次序**：OCR 分未校准。第四步要用「3a 首位＝OCR 首位」这类一致信号，读 `evidence.glyph_ocr.rank == 1`。
   实页 bench（留出库）上「same 且一致」或「一致且 OCR 分≥0.99」：史記 42 高把握档 21%→31% 错 0、全唐文 053 48%→71% 错 1。
 - 没开 3f 的书：`ocr_rec` 为 None，收尾产物逐字节不变。
 
@@ -282,7 +282,7 @@ def _p_src(meth: str, m) -> str:
 
 
 def _ocr_of(o, cands: dict, order: list, k: int = 10) -> None:
-    """3f 一格 → cands 里在 OCR 前 k 的候选写 `evidence.u`；OCR 首位不在 cands 里就补一条（p 为 None）。"""
+    """3f 一格 → cands 里在 OCR 前 k 的候选写 `evidence.glyph_ocr`；OCR 首位不在 cands 里就补一条（p 为 None）。"""
     top = str(o.cands[0][0])
     if top not in cands:
         cands[top] = FinalCand(char=top)
@@ -290,7 +290,7 @@ def _ocr_of(o, cands: dict, order: list, k: int = 10) -> None:
     for i, (c, s) in enumerate(o.cands[:k]):
         fc = cands.get(str(c))
         if fc is not None:
-            fc.evidence["u"] = {"rank": i + 1, "s": round(float(s), 4)}
+            fc.evidence["glyph_ocr"] = {"rank": i + 1, "s": round(float(s), 4)}
 
 
 def _vis_of(v, cands: dict, order: list) -> dict:

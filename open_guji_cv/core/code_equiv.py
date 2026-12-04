@@ -4813,6 +4813,11 @@ ENTRIES: tuple[Equiv, ...] = (
           new="cde02e4f17e2506a9cdc7b638d72e708793a1819157bfd7dfd549132aebe16f3",
           old="9f93c485a53b432715a3dd63a24f2916999a41fa258e20f87b2e3125dd269e21",
           evidence=_UNI_OCR_1204),
+    # CV3 12-04（CV0 提）：收尾 3f 证据键 evidence.u 改名 evidence.glyph_ocr（u 撞字格永久编号、ocr 撞待审格已有键）；只在有 glyph_ocr 产物时写，关着时产物逐字节不变
+    Equiv(module="open_guji_cv.steps.glyph_analyzer",
+          new="5047b424d994506ce610baa17987fd182d1bc0b5712a420a113e830d845d42d7",
+          old="cde02e4f17e2506a9cdc7b638d72e708793a1819157bfd7dfd549132aebe16f3",
+          evidence="收尾 _ocr_of 写的证据键 u 改名 glyph_ocr（diff 只有这一个字串与注释）；没有 glyph_ocr 产物时 _ocr_of 遇 None 直接返回、不写这个键，按构造逐字节不变；tests/test_glyph_ocr.py 守着。2026-12-04（CV3）"),
     Equiv(module="open_guji_cv.impl.keben.column",
           new="8f9fbc00b25331e1ec4dbae5ac348a77b8f2a01daa63fe1a4de4cd8d2e985a1c",
           old="90e798460506f5beccafdf211a58bdc544d411adcde4cd4f9784ef356961032e",
@@ -5100,6 +5105,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
 # tests/test_seg_move.py 的「几块要列全」守卫对这里登记的组合放行。只在这一步生来就没有旧模块、
 # 用不着合回旧哈希时登记（多列一块会白让各书过期）；要合回的照常把几块都列进 code_deps。
 SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
+    ("glyph_ocr", "open_guji_cv.steps.glyph_candidate"):
+        "clustering.uni_ocr 是 3c glyph_candidate 为 ocr_fuse 新加的 code_dep（cv #2614，2026-12-04）；3f glyph_ocr 自己的模块就是跑 uni_ocr 的模型，"
+        "不用 glyph_candidate，本就只用 uni_ocr 这一块（CV0 12-04 报 test_seg_move 红，CV3 补登）。",
     ("cut_gate", "open_guji_cv.impl.keben.boundary_net"):
         "impl.keben.jiazhu_net 只为 row_segment 的 jiazhu_net 加的 code_dep（cv #2308，2026-12-01）；出口闸判官分旗只调 boundary_net，"
         "本就只用这一块（该 SPLITS 项注释已写明对 cut_gate 不生效），列全会白让各书出口闸判过期（CV0 12-02 补登）。",
