@@ -96,12 +96,13 @@ def test_ctx_release_gate_param_not_in_default_dump():
     assert SeedAdmitParams(db_path="x", ctx_release_gate=False).model_dump()["ctx_release_gate"] is False
 
 
-def test_put_admit_ok_requires_second_evidence(tmp_path):
+def test_put_admit_ok_old_callers_require_second_evidence(tmp_path):
+    """没给 machine／ref 的老调用方：沿用「须有第二证据」口径。"""
     st = RulingStore(tmp_path)
     p = st.put("O", "ctx-m1", "子", "學而", char="曰", conf="high", why="", model="m", admit_ok=True)
     assert p["admit_ok"] is False and p["admit_hold"] == "no_second_evidence"          # 纯文意（ctx-m1）：写 false
     p = st.put("O", "vis-o1", "子", "學而", char="曰", conf="high", why="", model="m", admit_ok=True)
-    assert p["admit_ok"] is True and "admit_hold" not in p                              # 看图路版本
+    assert p["admit_ok"] is True and "admit_hold" not in p and "tier" not in p          # 看图路版本
     p = st.put("O", "ctx-m1", "子", "學二", char="曰", conf="high", why="", model="m", admit_ok=True, ev="search")
     assert p["admit_ok"] is True and p["ev"] == ["search"]                              # 检索出处
     p = st.put("O", "ctx-m1", "子", "學三", char="曰", conf="high", why="", model="m", admit_ok=True, ev=["vision"])
@@ -112,6 +113,35 @@ def test_put_admit_ok_requires_second_evidence(tmp_path):
     assert p["admit_ok"] is False and "admit_hold" not in p
 
 
+def test_put_admit_ok_by_tier(tmp_path, monkeypatch):
+    """给了 machine／ref：B、A 档不要第二证据；G 档要看图；C 档不放；其他不放。"""
+    import open_guji_cv.groups.release_gate as m
+    monkeypatch.setattr(m, "_near_group_mates", lambda: GROUPS)
+    st = RulingStore(tmp_path)
+
+    def put(i, ch, machine, ref, ver="ctx-m1", **kw):
+        return st.put("O", ver, "子", f"學{i}", char=ch, conf="high", why="", model="m", admit_ok=True, machine=machine, ref=ref, **kw)
+    p = put(1, "大", "大", "太")                                       # B：等于机器首选，无第二证据也放
+    assert p["admit_ok"] is True and p["tier"] == "B" and (p["machine"], p["ref"]) == ("大", "太")
+    p = put(2, "大", "太", "大")                                       # B：等于整理本
+    assert p["admit_ok"] is True and p["tier"] == "B"
+    p = put(3, "曰", "日", "")                                         # A：纯文意组，整理本无字
+    assert p["admit_ok"] is True and p["tier"] == "A" and p["ref"] == ""
+    p = put(4, "大", "太", "太")                                       # G：形近组内、与二者都不同
+    assert p["admit_ok"] is False and p["admit_hold"] == "tier_G_no_vision" and p["tier"] == "G"
+    assert put(5, "大", "太", "太", ev="search")["admit_ok"] is False   # 检索出处不够
+    assert put(6, "大", "太", "太", ev="vision")["admit_ok"] is True
+    assert put(7, "大", "太", "太", ver="vis-o1")["admit_ok"] is True   # 看图路版本
+    p = put(8, "木", "本", "本", ver="vis-o1")                         # C：组外，有看图也不放
+    assert p["admit_ok"] is False and p["admit_hold"] == "tier_C" and p["tier"] == "C"
+    p = st.put("O", "vis-o1", "子", "學9", char="〓", conf="high", why="", model="m", admit_ok=True, machine="大", ref="大")
+    assert p["tier"] == "C" and p["admit_ok"] is False                  # 占位字不在任何组
+    p = st.put("O", "vis-o1", "子", "學10", char="其他", conf="high", why="", model="m", admit_ok=True, machine="大", ref="大")
+    assert p["admit_ok"] is False and p["admit_hold"] == "other" and "tier" not in p
+    p = st.put("O", "ctx-m1", "子", "學11", char="木", conf="high", why="", model="m", admit_ok=True, machine="本", ref="本", human_by="s")
+    assert p["admit_ok"] is True and p["tier"] == "C"                   # 人判不校验（仍记档）
+
+
 def test_put_without_admit_ok_payload_unchanged(tmp_path):
     p = RulingStore(tmp_path).put("O", "ctx-m1", "子", "學而", char="曰", conf="high", why="", model="m")
-    assert "admit_ok" not in p and "ev" not in p and "admit_hold" not in p
+    assert not ({"admit_ok", "ev", "admit_hold", "tier", "machine"} & set(p))
