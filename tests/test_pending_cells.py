@@ -46,27 +46,21 @@ def test_machine_pending_same_rule_as_pending_list(tmp_path):
     assert n == 2 and every == {"1:1:1", "1:1:2", "1:1:3", "1:2:1a"}
 
 
-def test_fps_images_content_addressed_and_written(tmp_path):
+def test_fps_fingerprints_and_no_images(tmp_path):
     prod = make_products(tmp_path)
     read = patches(tmp_path, {"1:1:2": 10, "1:2:1a": 200})
-    out = tmp_path / "out"
-    r = PC.pending_cells(prod, "vol01", read_patch=read, out_dir=out)
+    r = PC.pending_cells(prod, "vol01", read_patch=read)
     assert r["schema"] == PC.SCHEMA and r["no_image"] == [] and r["missing"] == []
     assert r["fps"]["1:1:2"] == hashlib.sha1(read("1:1:2").read_bytes()).hexdigest()
-    names = {c["cell"]: c["img"]["s"] for c in r["cells"]}
-    assert all(n.startswith("c") and n.endswith(".webp") for n in names.values())
-    assert sorted(e["name"] for e in r["sprites"]) == sorted(set(names.values()))
-    for e in r["sprites"]:
-        assert hashlib.sha256((out / e["name"]).read_bytes()).hexdigest() == e["sha256"]
-    assert r["cells"][0]["img"]["x"] == 0 and r["cells"][0]["img"]["w"] <= 96
+    assert "sprites" not in r and all("img" not in c for c in r["cells"])
 
 
 def test_cell_doc_does_not_shift_when_neighbour_added(tmp_path):
     """整页雪碧图的坑：同页多一格，别的格坐标就挪。按内容寻址的单格图下，没变的格 doc 一字不变。"""
     prod = make_products(tmp_path)
     read = patches(tmp_path, {"1:1:2": 10, "1:2:1a": 200, "1:1:1": 90})
-    a = PC.pending_cells(prod, "vol01", read_patch=read, images=True)
-    b = PC.pending_cells(prod, "vol01", read_patch=read, images=True, extra=["vol01:1:1:1"])
+    a = PC.pending_cells(prod, "vol01", read_patch=read)
+    b = PC.pending_cells(prod, "vol01", read_patch=read, extra=["vol01:1:1:1"])
     da = {c["cell"]: c for c in a["cells"]}
     db = {c["cell"]: c for c in b["cells"]}
     assert set(db) - set(da) == {"1:1:1"}
@@ -88,12 +82,6 @@ def test_extra_off_segmentation_with_patch_still_listed(tmp_path):
     read = patches(tmp_path, {"1:1:2": 10, "1:2:1a": 200, "9:9:9": 120})
     r = PC.pending_cells(prod, "vol01", read_patch=read, extra=["9:9:9", "8:8:8"])
     assert r["missing"] == ["8:8:8"] and "9:9:9" in {c["cell"] for c in r["cells"]}
-
-
-def test_no_images_only_fingerprints(tmp_path):
-    prod = make_products(tmp_path)
-    r = PC.pending_cells(prod, "vol01", read_patch=patches(tmp_path, {"1:1:2": 10, "1:2:1a": 200}), images=False)
-    assert len(r["fps"]) == 2 and r["sprites"] == [] and all("img" not in c for c in r["cells"])
 
 
 def test_n_review_mismatch_raises_unless_not_strict(tmp_path):

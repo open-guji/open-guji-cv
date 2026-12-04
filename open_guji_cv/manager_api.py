@@ -445,6 +445,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     # 产物 → 待审格（pipeline 收尾对账待审条目用，GM4 换包按条目对账 2026-11-24）：只读产物与字块图缓存
     "pending_cells": ("feedback.pending_cells", "pending_cells"),
     "machine_pending": ("feedback.pending_cells", "machine_pending"),
+    "patch_reader": ("feedback.pending_cells", "patch_reader"),
 }
 
 __all__ = sorted(_EXPORTS)

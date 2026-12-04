@@ -922,8 +922,14 @@ _NESTED_1204 = ('row_segment 在脉经第 2 册全册 78 页（缺省关）上�
                 'jiazhu_net 只加函数 nested_pair_gate，jiazhu_split 只加 nested_find 一节（2026-12-04，CV2）')
 
 _VETO_1204 = ('库匹配否决对去重（GM2 2026-12-04，sheldon 定混用字组 v2 第 8 节）：config/near_groups/hand.json 的 20 对并进注册字组表 registry.json（16 对挂在所属注册组的 veto_pairs，4 对单立对 廣贋 夬夫 匕七 揀棟 放顶层 veto_pair_groups，不进 FLOW_GROUPS），hand.json 删除；confusable.hand_pairs 改读 registry.json（只给生成脚本读），registry.py 只加可省键 veto_pairs（不进 GroupSpec）并改 DATA_SHA。v2.json 重生成逐字节相同（build_near_groups_v2.py --check 一致），NEVER_MATCH_FAMILIES 与原 20 对逐对相等、manager 底库清单 _never_match_hash 同值、FLOW_GROUPS 等逐项同值同序（tests/test_near_registry_readers.py、tests/test_groups_registry_json.py 守）；产物逐字节不变按构造成立（对 origin/dev e1d5579）')
+_COLEND_HAIRLINE = ("impl/keben/column.py 双线版框下端第三道里通栏发丝线（≤3 行厚、跨度 ≥0.7）直接剥（CV1，CV0 报 vol17 p14c9 空列底留 1px 细线）："
+                    "仍只在 two() 的 glued 且 n_layers>=2 时走到，别的书按构造逐字节不变，殿本靠 engine.FRAME_LAYER_REV=3 进 column_end 指纹判过期。"
+                    "殿本实测（不靠登记）：vol03 全册 108 页对 #1896 版零变化，vol17 前 70 页只 p14c9 一列变（发丝线剥掉），vol02 夹具 231 端零变化。2026-11-26 CV1")
 
 _UNI_OCR_1204 = ('3f 外部单字 OCR（glyph_ocr，缺省关）接入 3c／收尾（CV3 2026-12-04）：glyph_candidate 加参数 ocr_fuse（缺省 0，为 0 不进参数 dump、不读 glyph_ocr、不调 uni_ocr.fuse）、optional_consumes 加 glyph_ocr；glyph_analyzer optional_consumes 加 glyph_ocr、merge_cell 加 ocr_rec（缺省 None，_ocr_of 遇 None 直接返回，不加 evidence.u）。合成页对照 scripts/equiv_synth_alt_columns.py（3b／3c／3d／收尾，备选列在与不在两种输入）旧 origin/dev b5c87ef9 与新代码 8 个产物 sha256 全同；tests/test_glyph_ocr.py 另验 OCR 关时 merge_cell 输出与不传 ocr_rec 逐字段相同；未另跑真书产物比对。2026-12-04（CV3）')
+_COLEND_TOP_STROKE = ("impl/keben/column.py 双线版框上端内缩第一道线（case d、离顶>3 行、峰<0.8）之后 32 行内又见墨（≥0.15）就当字的笔画不剥（CV1，ZM 报 vol16 p164c3「三」→「一」）："
+                      "只在 two() 的非 glued 且 n_layers>=2 时走到，别的书按构造逐字节不变，殿本靠 engine.FRAME_LAYER_REV=4 进 column_end 指纹判过期。"
+                      "殿本实测（不靠登记）：vol03 全册 108 页、vol17 前 70 页、vol16／vol05 前 60 页、vol02 夹具 231 端对 #1908 版零变化；vol16 p164c3 上端 d57→c0。2026-11-26 CV1")
 
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
@@ -4794,6 +4800,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new='f7724180d99248c21134fe24eaa9c2c3589601833fb2f8628a33e9412307962d',
           old='fbced2adde554dc77ac3bbbf4b481b7a79356a0d2f5a9b1eaa4a8fcdaabf2746',
           evidence=_VETO_1204),
+    Equiv(module="open_guji_cv.impl.keben.column",
+          new="90e798460506f5beccafdf211a58bdc544d411adcde4cd4f9784ef356961032e",
+          old="118becc6bfab8f9549b62a8952190a273c5b9356c02848c4d10256c5f4312f1f",
+          evidence=_COLEND_HAIRLINE),
     # CV3 12-04：3f 外部单字 OCR 接入 3c（ocr_fuse，缺省 0）与收尾（evidence.u，没有 glyph_ocr 产物不加），关时逐字节不变
     Equiv(module="open_guji_cv.steps.glyph_candidate",
           new="7316805ddc2e9c22abf1b45db18ddf4a0b03217576421bf2a89a70347787a745",
@@ -4803,6 +4813,10 @@ ENTRIES: tuple[Equiv, ...] = (
           new="cde02e4f17e2506a9cdc7b638d72e708793a1819157bfd7dfd549132aebe16f3",
           old="9f93c485a53b432715a3dd63a24f2916999a41fa258e20f87b2e3125dd269e21",
           evidence=_UNI_OCR_1204),
+    Equiv(module="open_guji_cv.impl.keben.column",
+          new="8f9fbc00b25331e1ec4dbae5ac348a77b8f2a01daa63fe1a4de4cd8d2e985a1c",
+          old="90e798460506f5beccafdf211a58bdc544d411adcde4cd4f9784ef356961032e",
+          evidence=_COLEND_TOP_STROKE),
 )
 
 
