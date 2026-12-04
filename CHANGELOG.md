@@ -3,6 +3,7 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下加一行（档位写明）。
 
+- 清理 B7（12-04，CV0，GM2 接，**须 guji-manager #1823 先合**）：`scripts/zhengli/` 整理脚本整目录搬进 guji-manager `tools/zhengli/`，测试同搬（14 个 `test_zhengli_*`、`test_backfill_event_reason`、`test_source_switch_old_data`（manager `from_cv` 已有）、wave_report 读 bench 一条）；这里只剩同名转发壳（`_forward.py` 到 manager 检出找同名脚本照原参数跑，约 12-18 删），`ensure_manager.py` 删（只有 zl 开工调它，manager 已装）。`scripts/rerun_prep.sh`、`ensure_manager.sh`、`guji_jobs.sh` 不动。不改产物、不改指纹。
 ## [未发版]
 
 - PATCH（只动测试与文档里的测试路径，不进指纹；清理 B3，CV0 2026-12-04）：`tests/` 下 589 个平铺测试按被测代码分进一层子目录——步骤测试按四大步 `layout/ cut/ read/ decide/`，其余按包（`core/ groups/ clustering/ impl/ feedback/ …`），另 `scripts/`（脚本测试）、`e2e/`（从冻结原图真跑的慢用例，自动带新标记 `e2e`，快测 `-m "not e2e"`）、`guards/`（仓库守卫）；索引 `tests/README.md`。只 `git mv` 与修 `Path(__file__)` 深度、`from tests.test_x` 改 `from test_x`，条数前后同为 6136；conftest 把各子目录放进 sys.path；`guards/test_suite_hygiene.py` 加「测试文件名全仓唯一」（挡）与「不在一层子目录」（先提示）。测试里 63 处非 cv 的未用 import 删掉。代码与文档里引用的 `tests/test_*.py` 路径同步改（只改注释与文档，code_only_text 逐个核过不变；CHANGELOG、doc/archive、config、code_equiv 证据不动）。
