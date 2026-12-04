@@ -22,7 +22,7 @@ def test_tier_a_pure_context_pair_released():
 def test_tier_g_needs_second_evidence():
     assert "第二个独立证据" in gate("大", "太", "太")
     assert gate("大", "太", "太", {"conf": "high", "prompt_ver": "vis-o1"}) is None
-    assert gate("大", "太", "太", {"conf": "high", "ev": ["search"]}) is None
+    assert "只认看图路" in gate("大", "太", "太", {"conf": "high", "ev": ["search"]})     # 第 10 节：推翻机器首选只认看图
     assert gate("大", "太", "太", {"conf": "high", "prompt_ver": "ctx-m1"}) is not None
 
 
@@ -87,3 +87,16 @@ def test_same_callable_makes_equivalent_forms_tier_b():
 
 def test_near_group_mates_cached():
     assert rg.near_group_mates() is rg.near_group_mates()
+
+
+def test_g_overturn_machine_subclass_needs_vision_not_search():
+    """GM3 第 10 节：AI 推翻机器首选、整理本无字或＝机器首选 → 第二证据只认看图路。"""
+    search = {"conf": "high", "ev": ["search"]}
+    vision = {"conf": "high", "prompt_ver": "vis-o1"}
+    # 整理本无字、整理本＝机器首选：推翻机器首选
+    for ref in ("", "太"):
+        assert "只认看图路" in gate("大", "太", ref, search)
+        assert gate("大", "太", ref, vision) is None
+    # 整理本是另一个字（≠机器首选）：不算推翻机器首选子类，检索出处仍够（B/G 区分：ref=大 则 B 档直接放，故换成组外 ref 不适用；用 ref 同组第三字）
+    groups = {"大": {"太", "犬"}, "太": {"大", "犬"}, "犬": {"大", "太"}}
+    assert gate("大", "太", "犬", search, groups=groups) is None

@@ -110,8 +110,14 @@ def release_gate(ch: str, machine: str, ref: str, ruling: dict | None, pairs: di
     if tier in ("A", "B"):
         return None
     if tier == "G":
-        if second_evidence(r):
+        ev = second_evidence(r)
+        # 12-04 抽样（GM3 AI放行规则第 10 节）：殿本 G 档错 5/26，其中 4 格是 AI 推翻了「机器首选＝整理本（或整理本无字）」。这一子类只认看图路
+        overturn = bool(machine) and not same(ch, machine) and (not ref or same(ref, machine))
+        if ev and not (overturn and ev != "vision"):
             return None
+        if ev:
+            return (f"AI 字「{ch}」推翻了机器首选「{machine}」（整理本{'无字' if not ref else '同机器首选'}），"
+                    f"这一类只认看图路作第二证据，检索出处不够，留人审")
         return (f"AI 字「{ch}」与机器首选「{machine or '空'}」、整理本「{ref or '空'}」同属形近字组但与二者都不同，"
                 f"AI 单独推翻两个来源，没有第二个独立证据（看图路或检索出处），留人审")
     if not ref:
