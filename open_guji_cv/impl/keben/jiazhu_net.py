@@ -125,13 +125,15 @@ def second_opinion(probs: dict[int, np.ndarray], runs: dict[int, float], *, meas
 
 
 def adopt_half_tails(probs: dict[int, np.ndarray], runs: dict[int, float], tail_a: set[int], *,
-                     keep: set[int] = frozenset(), split_center=None, ink_frac=None) -> None:
+                     keep: set[int] = frozenset(), split_center=None, ink_frac=None,
+                     lone_veto: set[int] = frozenset()) -> None:
     """分类器判「只有右半有字」≥ `P_ADD` 的格收成右半单字（原地改 `runs`、`tail_a`）：
 
     - 段尾（不是右半单字的格）下一格：缝跟段尾；
     - 段里的格（判据当成並排两小字的，如列尾「闕一／字」的「一」）：改成右半单字，缝不动；
     - 不挨着段的孤格（小注跨列，列首只剩一个「字」、列尾只有一个「闕」）：缝取 `split_center(格号)`，取不了就不收；
-      墨太少（`ink_frac(格号)` < `MIN_HALF_INK`，近乎空格带一道框线，脉经 2:54:12）也不收。
+      墨太少（`ink_frac(格号)` < `MIN_HALF_INK`，近乎空格带一道框线，脉经 2:54:12）也不收；
+      `lone_veto`＝不许当孤格收的格号（單行小注 `jiazhu_solo` 的上下邻格：殿本 solo 旁夹的居中小字被误判成右半，01:161:6／162:7／182:1）。
     `keep`＝不许动的格（人指认的、已认成單行小注或表定半格的）。"""
     for e in [q for q in sorted(runs) if q not in tail_a and q not in keep and q + 1 not in runs]:
         t = e + 1
@@ -142,7 +144,7 @@ def adopt_half_tails(probs: dict[int, np.ndarray], runs: dict[int, float], tail_
         if probs[pos][HALF] < P_ADD or pos in tail_a or pos in keep:
             continue
         if pos not in runs:
-            if probs[pos][HALF] < P_HALF_LONE:
+            if probs[pos][HALF] < P_HALF_LONE or pos in lone_veto:
                 continue
             cx = split_center(pos) if split_center is not None else None
             if cx is None:

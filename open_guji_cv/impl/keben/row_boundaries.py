@@ -2241,6 +2241,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 jz_p, runs, tail_a,
                 keep={pos for pos in nonblank if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu}
                 | set(solo) | one_half | main_pos,
+                lone_veto={q for p_ in solo for q in (p_ - 1, p_ + 1)},
                 split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold),
                 ink_frac=lambda pos: float((jzp[pos] < ink_threshold).mean()))
 
