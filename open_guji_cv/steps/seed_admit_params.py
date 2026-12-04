@@ -362,6 +362,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.match_ref_nm_gap, ("match_ref_nm_gap",)),
     (lambda p: not p.context_lib_dissent_gap_book, ("context_lib_dissent_gap_book",)),
     (lambda p: not p.ref_ctx_lib_dissent, ("ref_ctx_lib_dissent",)),
+    (lambda p: not p.pure_meaning_pairs, ("pure_meaning_pairs",)),
     (lambda p: not p._context_guard_on(), ("context_guard_cov",)),
     (lambda p: p.edge_pair_to == "freq", ("edge_pair_to",)),
     (lambda p: p.edge_pair_cov == 0.92, ("edge_pair_cov",)),
@@ -1198,6 +1199,10 @@ class SeedAdmitParams(BaseModel):
     放行前，套用 `context` 通道那条库形互证 `context_lib_dissent`（库首位与该字语义不同、该字在库里落后 ≥ gap 〔缺省 0.03，
     `context_lib_dissent_gap_book` 设了取小〕或不在候选且首位 cov ≥ 0.93）→ 不放，doubt `ref_ctx_lib_dissent`，落人审。
     脉经 大.990／太.927，整理本太＋文意太 .89 把图上的大放成太。"""
+    pure_meaning_pairs: tuple = ()
+    """纯文意字对不自动放（2026-12-04 CV4，脉经 1:24:11:13 千→干、1:22:3:18a 干→千；缺省空＝关、不进参数 dump、逐字节不变）：
+    列表里的字对（如 `("千干",)`）刻本字形分不开，只能看文意；本格整理本字或库首位属某对、另一个字在整理本字或库前三里时，
+    除 `human`（人裁）外所有机器通道（match_ref／context／ref_lib／ref_ctx／铁证等）都不放，doubt `pure_meaning_pair`，落人审。"""
     context_page_end_review: bool = True
     """每页读序最后一格不走 context 通道（A24 2026-10-23）：Step5-d 对位只收两头被 equal 夹住的 replace 段，页末那一格
     没有后一段，库字与整理本不一致时就拿不到对位字，只剩 context 猜。殿本 v0.5.9 vol12／vol14：页末格放行字变率

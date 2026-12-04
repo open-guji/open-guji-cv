@@ -104,23 +104,6 @@ def _fingerprint_name(mod_name: str) -> str:
     return mod_name
 
 
-_legacy_hash_cache: dict[str, str] = {}
-
-
-def _module_source_hash_legacy(mod_name: str) -> str:
-    """2026-09-20 至 10-06 的老公式（整份源码、只做行尾归一）。只给 `guji fp-migrate --code-formula`
-    回放老指纹用：老公式算出来与 manifest 记的逐位相等，才证明代码自那以后没变、可以只改写指纹。"""
-    if mod_name not in _legacy_hash_cache:
-        src = inspect.getsourcefile(importlib.import_module(mod_name))
-        _legacy_hash_cache[mod_name] = (hashlib.sha256(_normalize_eol(Path(src).read_bytes())).hexdigest()
-                                        if src else "nosrc")
-    return _legacy_hash_cache[mod_name]
-
-
-def _normalize_eol(raw: bytes) -> bytes:
-    return raw.replace(b"\r\n", b"\n")
-
-
 def code_only_text(src: str) -> str:
     """源码去掉注释与 docstring、去掉空行与行尾空白后的文本（指纹用，不保证还是合法 Python）。
 
@@ -186,15 +169,13 @@ def code_hash_of_module(mod_name: str) -> str:
     return _module_source_hash(mod_name)[:16]
 
 
-def code_hash(step: Step, legacy: bool = False, book=None) -> str:
-    """`legacy=True` 用 10-06 之前的老公式（见 `_module_source_hash_legacy`）。
-    给了 `book` 时，Step 模块表里被这册所属套书覆盖的模块换成套书自己的（`core/seg_set.replace_deps`）。"""
+def code_hash(step: Step, book=None) -> str:
+    """Step 模块＋`code_deps` 的代码指纹。给了 `book` 时，Step 模块表里被这册所属套书覆盖的模块换成套书自己的（`core/seg_set.replace_deps`）。"""
     mods = [type(step).__module__, *step.spec.code_deps]
     if book is not None:
         from .seg_set import replace_deps
         mods = replace_deps(book, mods)
-    fn = _module_source_hash_legacy if legacy else _module_source_hash
-    pairs = [(m, fn(m)) for m in mods] if legacy else _collapse_splits(mods)
+    pairs = _collapse_splits(mods)
     h = hashlib.sha256()
     for name, mh in pairs:
         h.update(name.encode())
@@ -364,12 +345,12 @@ def _lib_store_token(font: dict) -> str:
 FRAME_LAYER_REV = 4
 
 
-def _self_payload(step: Step, book: BookSpec, ph: str, legacy_code: bool = False) -> dict:
+def _self_payload(step: Step, book: BookSpec, ph: str) -> dict:
     """指纹里**不含上游**的那部分：步 id、版本、参数、代码、册配置。
     `fingerprint` = 它 + 上游 sha；`self_hash` = 只有它（格级复用的判据，见 core/reuse.py）。
     键集与 2026-09-20 之前的 `fingerprint` payload 逐位相同，现有产物指纹不变。"""
     payload = {"step": step.spec.id, "version": step.spec.version, "params": ph,
-               "code": code_hash(step, legacy=legacy_code, book=book)}
+               "code": code_hash(step, book=book)}
     # 册配置里影响产物的字段（`StepSpec.book_deps`）也要进指纹，否则改了
     # yaml 已有产物会照报「新鲜」。空 tuple（绝大多数步）时不写这个键，
     # 保证现有产物的指纹逐位不变、不触发全量重跑。

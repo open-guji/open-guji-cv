@@ -1,5 +1,5 @@
 """铁证首选与证人是已知形近对时不放行（overview#426：vol04 铁证 20 格错 3，曰/日×2、人/八）。"""
-from open_guji_cv.steps.seed_admit import SeedAdmitParams, _iron_confusable_witness
+from open_guji_cv.steps.seed_admit import _iron_confusable_witness
 
 
 class _Ident:

@@ -845,3 +845,16 @@ def _hand_variant_pairs() -> frozenset[tuple[str, str]]:
             if len(parts) >= 2 and parts[0] and parts[1]:
                 pairs.add((parts[0], parts[1]))
     return frozenset(pairs)
+
+
+def _pure_pair_cell(pairs, align_char, cands) -> bool:
+    """本格是否牵涉纯文意字对（`pure_meaning_pairs`）：整理本字或库首位在某对里，且对里另一个字在整理本字或库前三里。"""
+    if not pairs:
+        return False
+    top = [c for c, _ in sorted(cands, key=lambda t: -t[1])[:3]]
+    seen = set(top) | ({align_char} if align_char else set())
+    lead = {align_char} | set(top[:1])
+    for pr in pairs:
+        if len(pr) == 2 and (set(pr) & lead) and all(ch in seen for ch in pr):
+            return True
+    return False

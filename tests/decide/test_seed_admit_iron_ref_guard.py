@@ -1,6 +1,5 @@
 """铁证放行与整理本互证（2026-09-27 整理 Z7：vol03 铁证 11 格错 3，align_ref 都标 replace）。"""
 from open_guji_cv.clustering.seeding import context_conflicts_ref
-from open_guji_cv.steps.seed_admit import SeedAdmitParams
 
 
 class _Ident:

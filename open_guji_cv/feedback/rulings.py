@@ -193,6 +193,22 @@ def validate_payload(payload: dict, equiv: dict | None = None) -> tuple[list[str
 validate = validate_payload          # 公共名（GM4 方案里叫 rulings.validate）
 
 
+def _admit_hold(char: str | None, machine: str | None, ref: str | None, ver: str, ev) -> str | None:
+    """`RulingStore.put(admit_ok=True)` 的放行校验（模型判的）→ 不放的原因，None＝放。规则见 put 的文档。"""
+    from ..groups.release_gate import release_tier, second_evidence
+    if not char:
+        return "other"
+    sec = second_evidence({"prompt_ver": ver, "ev": ev})
+    if machine is None and ref is None:
+        return None if sec else "no_second_evidence"
+    tier = release_tier(char, machine or "", ref or "")
+    if tier in ("A", "B"):
+        return None
+    if tier == "G":
+        return None if sec == "vision" else "tier_G_no_vision"
+    return "tier_C"
+
+
 class RulingLog(EventLog):
     """裁定日志：同 `EventLog` 的格式与追加纪律，落 `<feedback>/rulings/`。
 
@@ -534,7 +550,7 @@ class RulingStore:
     def put(self, group: str, prompt_ver: str, left: str, right: str, *, char, conf, why: str, model: str,
             cell: str | None = None, tok: dict | None = None, pending_reason: str | None = None, u: int | None = None,
             ctx_src: str | None = None, human_by: str | None = None, admit_ok: bool | None = None,
-            ev: list | str | None = None) -> dict:
+            ev: list | str | None = None, machine: str | None = None, ref: str | None = None) -> dict:
         """写一条裁定。`human_by`（2026-12-01，CV0／GM2 定）：这条其实是**人**判的（快审页点选、人看图核）时给判的人名——
         事件记 `actor="user"`、`reviewer=<人名>`，payload 记 `level="human"`、`by=<人名>`；`model` 照旧填来路（页型或会话名），
         不再靠它认人。不给＝模型判的，事件与 payload 和加这个参数前逐字节同。
@@ -543,10 +559,14 @@ class RulingStore:
         `ctx_src`：窗口取字口径，按新口径（产物 `evidence.vis_ctx_stable` 的 left/right）写键时给 `ref_or_3a`，记进 `ctx.src`；
         不给＝旧口径（`evidence.vis_ctx`），payload 逐字节同。
 
-        `admit_ok`（2026-12-04，用户「放行要有第二个独立证据」）：写入方要把这条标成「可放行」时给 True。**模型判的**（没给 `human_by`）写 True 前
-        校验第二证据（`groups.release_gate.second_evidence`：提示词版本是看图路 vis-o1／src-1，或 `ev` 含 vision／search）：缺则写 False，
-        并记 `admit_hold="no_second_evidence"`、不报错——纯文意（如 ctx-m1）的 AI 判不能自己标可放行。人判（`human_by`）不校验。
-        `ev`＝这条的证据来源（"vision"／"search" 或其列表），有值才写进 payload。不给 `admit_ok`、`ev`＝payload 与加这两个参数前逐字节同。"""
+        `admit_ok`（2026-12-04，用户「放行要有第二个独立证据」；12-04 改按档位，CV0 定）：写入方要把这条标成「可放行」时给 True。**模型判的**（没给 `human_by`）
+        写 True 前按 `groups.release_gate.release_tier` 判档，不过的写 False 并记 `admit_hold`（不报错）：
+        - 给了 `machine`（机器首选）／`ref`（整理本字，空串＝无字）任一：B（＝机器首选或整理本字）、A（纯文意组）放，不要第二证据；
+          G（形近组内、与二者都不同）须有看图证据（提示词版本 vis-o1／src-1，或 `ev` 含 vision；检索出处不够）→ 否则 `admit_hold="tier_G_no_vision"`；
+          C（组外）不放 → `admit_hold="tier_C"`；「其他」不放 → `admit_hold="other"`；记 `tier`、`machine`、`ref` 进 payload；
+        - 两个都没给（老调用方）：沿用 12-04 早先口径，须有第二证据（看图路版本，或 `ev` 含 vision／search），缺则 `admit_hold="no_second_evidence"`。
+        人判（`human_by`）不校验。`ev`＝这条的证据来源（"vision"／"search" 或其列表），有值才写进 payload。
+        不给 `admit_ok`、`ev`、`machine`、`ref`＝payload 与加这几个参数前逐字节同（`machine`／`ref` 只在给了 `admit_ok` 时才写）。"""
         left, right = (left or "")[-WIDTH:], (right or "")[:WIDTH]
         other = char == OTHER                      # “组内字都不是”：char 留空、other=True（字形字段只收单字）
         payload = {"source": SOURCE, "group": group, "char": None if other else char, "other": other, "conf": conf, "why": (why or "")[:60],
@@ -561,10 +581,15 @@ class RulingStore:
             payload["ev"] = [ev] if isinstance(ev, str) else list(ev)
         if admit_ok is not None:
             if admit_ok and not human_by:
-                from ..groups.release_gate import second_evidence
-                if not second_evidence({"prompt_ver": base_ver(prompt_ver), "ev": payload.get("ev")}):
-                    admit_ok, payload["admit_hold"] = False, "no_second_evidence"
+                hold = _admit_hold(None if other else char, machine, ref, base_ver(prompt_ver), payload.get("ev"))
+                if hold:
+                    admit_ok, payload["admit_hold"] = False, hold
             payload["admit_ok"] = bool(admit_ok)
+            if machine is not None or ref is not None:
+                payload["machine"], payload["ref"] = machine or "", ref or ""
+                if char and not other:
+                    from ..groups.release_gate import release_tier
+                    payload["tier"] = release_tier(char, machine or "", ref or "")
         if human_by:
             payload["level"], payload["by"] = "human", str(human_by)
         else:

@@ -498,7 +498,7 @@ def test_detect_outer_borders_outer_scale_noop_on_small_pitch():
 
 # ---------------------------------------------------------------- 界行折线
 
-from open_guji_cv.seg.polyline import fit_vlines_polyline, gutter_projection
+from open_guji_cv.seg.polyline import fit_vlines_polyline
 
 
 def _bent_page(w=1400, h=2400, n_cols=6, top_y=300, bot_y=2100, bend=22.0):
