@@ -490,6 +490,8 @@ class BorderDetectParams(BaseModel):
     column_gate 三处都要写同一张表。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
     top_snap_bar: bool = False
     """单线版式（册 `frame_layers.top: 1`）的上框线若落在字顶、真框条在上方 50–80px，贴到条的内沿（CV1 12-01，脈經册 2 的 16 页被判 double、列顶被截；`snap_top_to_bar`）。缺省关、关时不进参数 dump。"""
+    head_raise_clip: bool = False
+    """丢掉内框落在页图顶之外（`inner_y<0`）的抬头框（CV1 12-04，殿本 vol38 p66：`hline_hints.top=75` 把上框挪对后，按旧上框裁的人裁抬头 6–8 列推出 inner_y≈-43 的页外框；在人裁改写之后丢，人裁数据本身不动）。缺省关、关时不进参数 dump，产物逐字节不变。"""
     vline_override_robust_slope: bool = False
     """`vline_overrides` 借斜率时只在斜率不离群（离中位 ≤0.005）的探测线里挑最近的（CV1 12-01，全唐文 043:47：版心侧误探线斜率 0.0157，人核线借它整条歪 35px）。缺省关、关时不进参数 dump，产物逐字节不变。"""
     vline_overrides: dict[int, list[float]] = {}
@@ -568,6 +570,8 @@ class BorderDetectParams(BaseModel):
             d.pop("bottom_lock_reslope", None)
         if isinstance(d, dict) and not self.top_edge_reslope:
             d.pop("top_edge_reslope", None)
+        if isinstance(d, dict) and not self.head_raise_clip:
+            d.pop("head_raise_clip", None)
         if isinstance(d, dict) and not self.expected_cols_pages:
             d.pop("expected_cols_pages", None)
         if isinstance(d, dict) and not self.crop_fix:
@@ -772,6 +776,11 @@ class BorderDetectStep(Step):
         hr_verdicts = {c: n for (pg, c), n in resolved_head_raise(ctx.book.id).items() if pg == page}
         hr_done = apply_head_raise_verdicts(res, hr_verdicts, ctx.book.chars_per_line or 21,
                                             p.head_raise_scale) if hr_verdicts else {}
+        clipped_hr = []
+        if p.head_raise_clip and res.head_raise:
+            # 抬头框内框落在页图顶之外（inner_y<0）不可能：多半是人裁抬头（按旧上框裁的）在 hline_hints.top 挪对上框后推出页外
+            clipped_hr = [h.col for h in res.head_raise if h.inner_y < 0]
+            res.head_raise = [h for h in res.head_raise if h.inner_y >= 0]
         borders = Borders.from_result(res, cols)
 
         # 列类型：`borders.verticals` 已是右上原点空间、x 升序（右→左），与
@@ -798,6 +807,8 @@ class BorderDetectStep(Step):
             if c.col in hr_done:
                 flags.append(f"head_raise_verdict：人裁抬头 {hr_done[c.col]} 格，Step1 的抬头框已按裁决"
                              + ("补上" if hr_done[c.col] else "去掉"))
+            if c.col in clipped_hr:
+                flags.append("head_raise_clipped：抬头框内框落在页图顶之外，已丢弃（head_raise_clip；多半是旧上框下的人裁抬头与 hline_hints.top 对不上）")
             if outer_fixed:
                 flags.append(f"grid_outer_fix：外框线已重定（{outer_fixed}）")
             if free_switched:
