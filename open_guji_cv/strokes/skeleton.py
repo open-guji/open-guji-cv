@@ -48,7 +48,6 @@ def seg_class(vec, length, size):
     """vec=(dy,dx) 已按书写方向。返回 (类, 是否合法书写方向)。"""
     dy, dx = vec
     th = math.degrees(math.atan2(-dy, dx))  # 数学角，向右 0，向上 90
-    short = length < 0.16 * size
     if -22 <= th <= 22:
         c, ok = "横", True
     elif -112 <= th <= -68:
