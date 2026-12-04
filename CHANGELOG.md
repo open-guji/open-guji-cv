@@ -5,7 +5,7 @@
 
 ## [未发版]
 
-## [0.10.32] - 测试中
+## [0.10.32] - 2026-12-04
 
 - 文档（12-04，CV4）：新增 `doc/4-定字/witness3通道.md`，写明 witness3「三证人同源只算一票」与史記／殿本回放数据；纯文档，不动代码、不动指纹。
 - **改指纹（只 `decide_gate` 一步；缺省自动；CV0 2026-12-04，总管令；#2625 已合进 v0.10.32，关系库同步 #2623 已撤回，所以本版摘要等于基线、参数 dump 不变，指纹不变）**：`DecideGateParams` 加自动填字段 `hanzi`＝`hanzi.slices.variant_digest()`（`gates/decide_gate._edge_variants` 读的单字 variant 边那一片），与接入基线 `BASELINE_VARIANT` 相同不进参数指纹，库这一片变了才进、本步产物才过期。起因：#2623 关系库同步后单字异体对摘要 `var-da1103c2acd6`→`var-30dadace7dd1`（新增 2,828 对异体边，含生僻扩展区字），gate 读口变了而指纹没跟（#2623 条目「未覆盖」那句）。影响面：decide_gate 是只检测、产物不被任何步骤读（模块头第 2 条），所以只让各书的 `decide_gate` 产物判过期，别的步骤与产物逐字节不变；`rare_codepoint` 等旗可能略多。fp-check 比 code_hash 看不出参数指纹的变化（0 步变），变化在参数 dump 里。
