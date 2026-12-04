@@ -8,6 +8,11 @@
 #   owner    负责线
 #   todo     要做的事（没有就不写）
 entries:
+  - path: carve_pairs/
+    scope: 来自书:全唐文
+    readers: [groups/release_gate.py（carve_pairs；seed_admit 书级 ruling_carve_pairs）]
+    owner: CV4
+    todo: 单一来源是 manager tools/dianjiao/carve_pairs/<书>.tsv，这里是拷贝，tests/test_release_gate.py 断言字对集合相等；改表两边同步
   - path: charset/
     scope: 通用
     readers: [hanzi/symbols.py]

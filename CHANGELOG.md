@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- 测试修复（只改测试与 config 登记，不动 Step，指纹不变；CV4 2026-12-04，CV0 报）：#2593 合 dev 后 `tests/test_seed_admit_vis_ruling.py` 红 3 条（整理本无字的数据过不了放行闸，被判 C 档 ref_gap 拦下）与 `test_config_registry` 红 1 条（`config/carve_pairs/` 未登记）。三条旧路用例用 `ruling_release_gate=False` 测，另加过闸用例（ref_gap 不放并记 `release_gate_hold`、G 档无看图路不放）；`config/registry.yaml` 登记 `carve_pairs/`。
 - **改指纹（seed_admit 起过期；缺省开；CV4 2026-12-03，总管令、GM3 审口径；随 v0.10.32）**：AI 放行闸下沉 cv（`groups/release_gate.py`：`second_evidence`／`release_tier`／`release_gate`，与 manager `collect.py` 同名同参，manager 可改共用），`vis_ruling` 通道命中裁定后过闸——AI 字等于机器首选或整理本字（B）、纯文意组己已巳日曰（A）放；形近组内但与二者都不同（G）须有看图路（vis-o1／src-1）或检索出处；组外（C）、非 high、`ab`／`conf_ab` 两路不一致不放，记 `evidence.release_gate_hold`。书级开关 `ruling_release_gate`（缺省开，不进参数 dump，只用于复现旧包）。通道 `fold_ctx_vias`、L3 mid／非 strong 另在后续 PR。书级 `ruling_carve_pairs`（缺省空；全唐文设 `全唐文`，`config/carve_pairs/全唐文.tsv` 是 manager 表的拷贝，测试断言两边相等；A 档不受它拦）；纯文意组并入千干（随 manager #1715）。G 档「推翻机器首选」子类（整理本无字或＝机器首选、AI 字≠机器首选）第二证据只认看图路，检索出处不够（GM3 AI放行规则第 10 节，与 manager #1715 同步）。单测 `tests/test_release_gate.py`。
 - 新功能（**缺省关**，书层开；PATCH；指纹不变——关着时 border_detect 产物逐字节同，已登 code_equiv；CV1 2026-12-04，ZM vol38 p66 问）：`border_detect.head_raise_clip`——丢掉内框落在页图顶之外（`inner_y<0`）的抬头框并打列旗 `head_raise_clipped`；殿本 38 p66 人裁抬头（6–8 列，按旧上框裁）在 `hline_hints.top=75` 之后推出页外，开了抬头框清空，人裁数据不动。
 - PATCH（只加日志，产物逐字节不变；`seed_admit` 本就在 #2555 起过期之内；CV3 12-04）：一列多份备选（`alt_pick_k`）时，a2 起每份也写『alt_cut 选列明细 a<N>』日志（列,结局,主遍待审,备选遍待审），与 a1 同口径。

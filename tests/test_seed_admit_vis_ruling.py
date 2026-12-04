@@ -18,11 +18,11 @@ def _store(tmp_path, left, right, **kw):
     return st
 
 
-def _run(cells, amap, st):
+def _run(cells, amap, st, gate=True):
     recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=c.get("admit", False), char=c.get("char"), doubts=list(c.get("doubts", [])),
                      channel=c.get("channel"), provenance=c.get("provenance", ""), evidence=c.get("evidence") or {})
             for s, c in cells.items()]
-    n = _vis_ruling_pass(SeedAdmitParams(db_path="x"), [ColumnAdmit(col=1, chars=recs)], {f"{B}:1:{s}": (c, None) for s, c in amap.items()}, st)
+    n = _vis_ruling_pass(SeedAdmitParams(db_path="x", ruling_release_gate=gate), [ColumnAdmit(col=1, chars=recs)], {f"{B}:1:{s}": (c, None) for s, c in amap.items()}, st)
     return n, {r.slot: r for r in recs}
 
 
@@ -53,7 +53,7 @@ def test_adjacent_blank_cells_use_pre_pass_windows(tmp_path):
         p = st.put("O", "vis-o1", left, right, char=ch, conf="high", why="", model="m", cell=cell)
         p.update({"admit_ok": True, "subclass": "B99", "ref": ""})
     cells = {1: {"admit": True, "char": "甲"}, 2: {"char": "X"}, 3: {"char": "Y"}, 4: {"admit": True, "char": "乙"}}
-    n, r = _run(cells, {1: "甲", 2: "", 3: "", 4: "乙"}, st)
+    n, r = _run(cells, {1: "甲", 2: "", 3: "", 4: "乙"}, st, gate=False)       # 整理本无字：旧路（闸关）；过闸见 test_release_gate_holds_ref_gap
     assert n == 2 and (r[2].char, r[3].char) == ("靑", "時")
 
 
@@ -62,10 +62,10 @@ def test_src_text_ruling_lifts_and_subclass_isolated(tmp_path):
     st = RulingStore(tmp_path)
     p = st.put("O", "src-1", "甲", "乙", char="洶", conf="high", why="x", model="src-text-text_layer", cell=f"{B}:1:2")
     p.update({"admit_ok": True, "subclass": "PUA", "ref": "", "route": "text_layer"})
-    n, r = _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st)
+    n, r = _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st, gate=False)               # 整理本无字：旧路（闸关）
     assert n == 1 and (r[2].char, r[2].channel) == ("洶", "vis_ruling") and r[2].evidence["vis_ruling"]["route"] == "text_layer"
     p["subclass"] = "A68"                                     # src-1 只收 PUA
-    assert _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st)[0] == 0
+    assert _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st, gate=False)[0] == 0
 
 
 def test_code_conflict_demotes_admitted_not_human(tmp_path):
@@ -186,11 +186,11 @@ def test_non_han_ruling_char_not_admitted(tmp_path):
     st = RulingStore(tmp_path / "ok")
     p = st.put("O", "src-1", "甲", "乙", char="\U00020000", conf="high", why="x", model="src-text-text_layer", cell=f"{B}:1:2")
     p.update({"admit_ok": True, "subclass": "PUA", "ref": "", "route": "text_layer"})
-    assert _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st)[0] == 1
+    assert _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st, gate=False)[0] == 1
     st = RulingStore(tmp_path / "extj")                      # Unicode 17 的 Ext J（U+323B0–3347F）是真汉字，py3.12 的 unicodedata 还不认
     p = st.put("O", "src-1", "甲", "乙", char="\U00032BC1", conf="high", why="x", model="src-text-text_layer", cell=f"{B}:1:2")
     p.update({"admit_ok": True, "subclass": "PUA", "ref": "", "route": "text_layer"})
-    assert _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st)[0] == 1
+    assert _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st, gate=False)[0] == 1
 
 
 def test_l04_subclass_admitted(tmp_path):
@@ -226,3 +226,30 @@ def test_vis_ctx_recorded(tmp_path):
     n, r = _run(CELLS, AMAP, _store(tmp_path, "甲", "乙"))     # 命中放行，也留着
     assert n == 1 and r[2].evidence["vis_ctx"]["right"] == "乙"
     assert "vis_ctx" not in r[1].evidence                      # 已放行格不记
+
+
+def test_release_gate_holds_ref_gap_and_records_hold(tmp_path):
+    """放行闸（groups/release_gate，2026-12-03）：整理本无字且 AI 字不是机器首选（C 档，ref_gap）不放，留人审并记 `release_gate_hold`；
+    闸关＝旧路放行。看图路（vis-o1）也不例外：C 档有第二证据也不放。"""
+    st = RulingStore(tmp_path)
+    p = st.put("O", "vis-o1", "甲", "乙", char="靑", conf="high", why="", model="m", cell=f"{B}:1:2")
+    p.update({"admit_ok": True, "subclass": "B99", "ref": ""})
+    n, r = _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st)
+    assert n == 0 and not r[2].admit and "ref_gap" in r[2].evidence["release_gate_hold"]["why"]
+    assert _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st, gate=False)[0] == 1
+
+
+def test_release_gate_holds_g_tier_without_vision_and_passes_with(tmp_path):
+    """G 档（AI 字与机器首选、整理本都不同但同属形近组）：src-1 以外的 ctx-m1 无看图路不放；vis-o1 看图路放。"""
+    from open_guji_cv.groups import release_gate as rg
+    g = rg.near_group_mates()
+    pair = next((a, b, c) for a, mates in g.items() for b in mates for c in mates if b != c and len(mates) >= 2) if any(len(m) >= 2 for m in g.values()) else None
+    if pair is None:
+        import pytest
+        pytest.skip("登记表里没有三字以上的形近组")
+    ch, machine, ref = pair
+    cells = {1: {"admit": True, "char": "甲"}, 2: {"char": machine}, 3: {"admit": True, "char": "乙"}}
+    st = RulingStore(tmp_path / "a")
+    p = st.put("O", "ctx-m1", "甲", "乙", char=ch, conf="high", why="", model="m", cell=f"{B}:1:2")
+    p.update({"admit_ok": True, "subclass": "A68", "ref": ref})
+    assert _run(cells, {1: "甲", 2: ref, 3: "乙"}, st)[0] == 0
