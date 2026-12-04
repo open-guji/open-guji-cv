@@ -921,6 +921,8 @@ _NESTED_1204 = ('row_segment 在脉经第 2 册全册 78 页（缺省关）上�
                 'row_segment 加书级参数 nested_pair_gate（缺省 0＝关）、nested_note_split（缺省 False＝关），关时都不进参数 dump、segment_column 里的新分支不进；'
                 'jiazhu_net 只加函数 nested_pair_gate，jiazhu_split 只加 nested_find 一节（2026-12-04，CV2）')
 
+_VETO_1204 = ('库匹配否决对去重（GM2 2026-12-04，sheldon 定混用字组 v2 第 8 节）：config/near_groups/hand.json 的 20 对并进注册字组表 registry.json（16 对挂在所属注册组的 veto_pairs，4 对单立对 廣贋 夬夫 匕七 揀棟 放顶层 veto_pair_groups，不进 FLOW_GROUPS），hand.json 删除；confusable.hand_pairs 改读 registry.json（只给生成脚本读），registry.py 只加可省键 veto_pairs（不进 GroupSpec）并改 DATA_SHA。v2.json 重生成逐字节相同（build_near_groups_v2.py --check 一致），NEVER_MATCH_FAMILIES 与原 20 对逐对相等、manager 底库清单 _never_match_hash 同值、FLOW_GROUPS 等逐项同值同序（tests/test_near_registry_readers.py、tests/test_groups_registry_json.py 守）；产物逐字节不变按构造成立（对 origin/dev e1d5579）')
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -4776,6 +4778,20 @@ ENTRIES: tuple[Equiv, ...] = (
           new='86b700707c0eeb8240054955e6079bc813e107cd565285662c954d7a844ba166',
           old='192f98593fcc37898e14a2b5f40047235dde55f88492dc298b48ecb58cb5aef4',
           evidence=_NESTED_1204),
+    # 库匹配否决对去重：hand.json 并进 registry.json（GM2 2026-12-04）
+    Equiv(module='open_guji_cv.groups.registry',
+          new='c1ce0c1479a554d1ca1863b707b47c4fe7a325dd5e5f17fe1032528ef9e9ccb6',
+          old='86310590be16701b477353d84ff21775339a724969b8047113b90dd048e05882',
+          evidence=_VETO_1204),
+    Equiv(module='composite:open_guji_cv.steps.glyph_stages+open_guji_cv.clustering.near_route+open_guji_cv.groups.shape_stage+open_guji_cv.groups.methods+open_guji_cv.groups.ids_online+open_guji_cv.groups.registry',
+          new='19dd0da0143432507cd628ce57b8bc594ff5d177e1b1383f919f7a17eaaa0803',
+          old='fbced2adde554dc77ac3bbbf4b481b7a79356a0d2f5a9b1eaa4a8fcdaabf2746',
+          evidence=_VETO_1204),
+    # 同上，合进 dev（带 pair_clf／glyph_stages 新改动）后的合算值
+    Equiv(module='composite:open_guji_cv.steps.glyph_stages+open_guji_cv.clustering.near_route+open_guji_cv.groups.shape_stage+open_guji_cv.groups.methods+open_guji_cv.groups.ids_online+open_guji_cv.groups.registry',
+          new='f7724180d99248c21134fe24eaa9c2c3589601833fb2f8628a33e9412307962d',
+          old='fbced2adde554dc77ac3bbbf4b481b7a79356a0d2f5a9b1eaa4a8fcdaabf2746',
+          evidence=_VETO_1204),
 )
 
 
