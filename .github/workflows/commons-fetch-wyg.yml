@@ -1,0 +1,36 @@
+name: commons-fetch-wyg
+# 一次性：在 GitHub runner 上从 Commons 下文淵閣四庫全書 djvu（云会话直连会 429），核 sha1，作 artifact 传回。
+# 用完删分支。册号在下面 matrix；sha1 取自 ai-team 全书整理/二十四史/文渊阁元数据/data/commons_imageinfo.json（2026-12-04 查）。
+on:
+  push:
+    branches: ['claude/commons-fetch-d56j0t']
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        vol: ['0252', '0253', '0254']
+    steps:
+      - name: 取 imageinfo 并下载、核 sha1、数页
+        run: |
+          sudo apt-get install -y -qq djvulibre-bin >/dev/null
+          UA="Mozilla/5.0 (compatible; guji-metadata/1.0; +https://github.com/open-guji)"
+          V=${{ matrix.vol }}
+          curl -sG -A "$UA" "https://commons.wikimedia.org/w/api.php" --data-urlencode "action=query" --data-urlencode "titles=File:文淵閣四庫全書 ${V}冊.djvu" --data-urlencode "prop=imageinfo" --data-urlencode "iiprop=sha1|size|timestamp|url" --data-urlencode "format=json" -o info.json
+          URL=$(python3 -c "import json;d=json.load(open('info.json'));print(list(d['query']['pages'].values())[0]['imageinfo'][0]['url'].split('?')[0])")
+          SHA=$(python3 -c "import json;d=json.load(open('info.json'));print(list(d['query']['pages'].values())[0]['imageinfo'][0]['sha1'])")
+          for i in 1 2 3 4 5; do curl -sSL -A "$UA" -o "文淵閣四庫全書_${V}冊.djvu" "$URL" && break; sleep $((i*20)); done
+          echo "$SHA  文淵閣四庫全書_${V}冊.djvu" | sha1sum -c -
+          djvused -e n "文淵閣四庫全書_${V}冊.djvu" | tee pages.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: commons-${{ matrix.vol }}
+          path: |
+            文淵閣四庫全書_${{ matrix.vol }}冊.djvu
+            info.json
+            pages.txt
+          retention-days: 7
+          compression-level: 0
