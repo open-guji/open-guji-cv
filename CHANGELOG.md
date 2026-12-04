@@ -7,6 +7,17 @@
 
 ## [0.10.32] - 2026-12-04
 
+> 发版说明（CV0）：PATCH，**改指纹的合并版**（从 dev 8d85a448 切）。配套 manager 下一版（含 #1682 bench 两段走、#1767 splits/ 检出），`decide lib=heldout` 与 decide bench 两段走须两边一起升。
+> - **指纹变更（13 步，check_fp_change 对 v0.10.31）**：column_warp、column_band、column_end、column_geometry、column_crop、column_gate、row_segment、cell_shrink、cell_state、group_decision、char_decide、decide_gate 起过期，另新增 glyph_ocr。实际上**各书从切字段起整段重跑**；出过 v0.1 的册照规矩不重跑。升钉后首跑旧产物没有 pin_sha，要加 `--force`。
+> - **AI 放行闸下沉 cv**（#2593 #2597 #2605）：vis_ruling 与文意通道（fold ctx、ctx_llm、ctx_l3、二审）都过放行闸，与 manager release_gate 同名同参（含 GM3 第 10 节：AI 推翻机器首选只认看图第二证据）。G、C 档降回待审，不多放。「整理本无字」的 src-1／B99 类裁定一律不放，留网站人审。`RulingStore.put` 对模型判的 admit_ok 一律要第二证据，B/A 档暂按更严口径，文意通道覆盖率略降，下一版放回（#2607）。全唐文书配置要加 `ruling_carve_pairs: 全唐文`。史記 03、脉经 01 A/B 两臂逐字节同；降档效果看殿本 release_bench。
+> - **切分改缺省**：#2599 `column_end.e_fringe_max` 缺省 4（书层 `e_fringe_max: null` 关）、jiazhu_net 孤格右半不收单行小注邻格（殿本书层 `jiazhu_net: ""` 可撤，ZM 升钉时定）；#2544 end_rule_trim、#2562 side_rule_trim、#2569 manual_ink_fit 缺省开；#2555 manual-cells 墨比重算；#2564 roster_frag_fix（写本组 row_segment 过期）。脉经 47:4 那格按 #2599 A/B 已不复现，CV2 另线在跟。
+> - **缺省关的新开关**（书层开，开前自己 A/B）：#2594 `column_warp.edge_expand`、`column_band.side_cut_keep_blobs`（史記 02:28/02:44 CV2 逐格验收前先别开，全唐文 061 起也先不开）；#2595 出口闸 side 截半新量法（误报 51→1，开了要自己重跑 cut_gate）；#2598 head_raise_clip；#2601 嵌套小注并格（脉经开）；#2582 jiazhu_dense_rows；#2581 hold_col_flags；#2592 3b family_clf；#2610 pair final_pairs。
+> - **3f glyph_ocr（#2614 #2620，缺省关）**：开 3f 的执行机要装 onnxruntime（`pip install -e .[onnx]`）并 `guji model fetch`（模型已上 R2，A2 批）；证据键 `evidence.glyph_ocr={rank,s}`；3c `glyph_candidate.ocr_fuse` 缺省 0（建议 0.01）。全唐文等 decide-bench 放错 0 后由 QTW 开。
+> - 评测：decide bench 两段走（#2576 #2580），一次多重放 char_decide（脉经约 8 分钟）；`lib=heldout`（#2600 #2606 #2628）需 manager 含 #1767。汉书 cut-lr-frame 不可信（缺 23% 样本），左右框金标待补。史記 03 p36 两臂挑的 alt 列不同，CV3 在查。
+> - 其它：#2589/#2590 manual-cells 认 kind=blank；#2611–#2613 混用字组 v2；#2627 规范 IDS 表 v1；#2622 待审单不再出单格图。#2623 关系库同步已撤回（#2635），与 #2625 一起 v0.10.33 再带。
+> - 不在本版：#2591 own_ink_trim、#2607、#2641、#2643、#2644 → v0.10.33。
+> - 跑 cv 全套要装 shadow extra（joblib、sklearn），缺了 26 条红是环境问题。
+
 - 文档（12-04，CV4）：新增 `doc/4-定字/witness3通道.md`，写明 witness3「三证人同源只算一票」与史記／殿本回放数据；纯文档，不动代码、不动指纹。
 - **改指纹（只 `decide_gate` 一步；缺省自动；CV0 2026-12-04，总管令；#2625 已合进 v0.10.32，关系库同步 #2623 已撤回，所以本版摘要等于基线、参数 dump 不变，指纹不变）**：`DecideGateParams` 加自动填字段 `hanzi`＝`hanzi.slices.variant_digest()`（`gates/decide_gate._edge_variants` 读的单字 variant 边那一片），与接入基线 `BASELINE_VARIANT` 相同不进参数指纹，库这一片变了才进、本步产物才过期。起因：#2623 关系库同步后单字异体对摘要 `var-da1103c2acd6`→`var-30dadace7dd1`（新增 2,828 对异体边，含生僻扩展区字），gate 读口变了而指纹没跟（#2623 条目「未覆盖」那句）。影响面：decide_gate 是只检测、产物不被任何步骤读（模块头第 2 条），所以只让各书的 `decide_gate` 产物判过期，别的步骤与产物逐字节不变；`rare_codepoint` 等旗可能略多。fp-check 比 code_hash 看不出参数指纹的变化（0 步变），变化在参数 dump 里。
 - 文档（12-04，u 迁移清扫）：`doc/参考/字格永久编号u.md` 去掉「没装 manager 才退回 cv 自带 `scripts/export_guji_format.py`」的旧说法（该脚本已不在仓里）；只改文档，指纹不变。
