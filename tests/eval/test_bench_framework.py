@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -308,6 +309,24 @@ def test_trust_check_human_leak(tmp_path):
     assert r.status == "failed" and "人裁泄漏 3 格" in r.reason
     r = B.execute(_spec_m({"acc": 0.99, "human_leak": 0}, n=10), _ctx(tmp_path, []))
     assert r.status == "ok"
+
+
+def test_trust_check_corpus_drift_warn(tmp_path, monkeypatch):
+    """起跑设了 GUJI_CORPUS_DRIFT=warn → failed（CV0 12-04，总管定：bench 不用 warn 绕 CorpusDrift）。"""
+    monkeypatch.setenv("GUJI_CORPUS_DRIFT", "warn")
+    r = B.execute(_spec_m({"acc": 0.99}, n=10), _ctx(tmp_path, []))
+    assert r.status == "failed" and "GUJI_CORPUS_DRIFT=warn" in r.reason and r.env["corpus_drift_warn"] is True
+    monkeypatch.delenv("GUJI_CORPUS_DRIFT")
+    r = B.execute(_spec_m({"acc": 0.99}, n=10), _ctx(tmp_path, []))
+    assert r.status == "ok" and "corpus_drift_warn" not in r.env
+
+
+def test_bench_sources_no_drift_warn_default():
+    """bench 代码不许缺省设 GUJI_CORPUS_DRIFT=warn（CV0 12-04）。"""
+    root = Path(B.__file__).resolve().parent
+    bad = [str(p.relative_to(root)) for p in root.rglob("*.py")
+           if p.name != "bench.py" and "GUJI_CORPUS_DRIFT" in p.read_text(encoding="utf-8")]
+    assert not bad, bad
 
 
 def test_trust_check_fallback(tmp_path):

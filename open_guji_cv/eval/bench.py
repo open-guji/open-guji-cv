@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -381,7 +382,9 @@ def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
     6. 身份账覆盖 `metrics.uid_gap_pages` > 0 且 `uid_gap_strict`（CV4 2026-12-03）：现行切分的 cells_sha 不在字格身份账里，
        带 u 的无框人裁悄悄丢、看着像「少放行」。只在本次带 strict_uid 时判。
     7. 身份账接不上的裁定 `metrics.uid_gone_ruled` > 0（CV0 2026-12-03，GM2）：bench 副本两段走里现行产物 advance 进副本账后，
-       旧 u 接不上（gone）又挂着人裁／AI 裁定／钉子的格——这些裁定在现行切分上落空，分数不可信。不分 strict。"""
+       旧 u 接不上（gone）又挂着人裁／AI 裁定／钉子的格——这些裁定在现行切分上落空，分数不可信。不分 strict。
+    8. 语料漂移放过开关（CV0 2026-12-04，总管定）：起跑时环境里 `GUJI_CORPUS_DRIFT=warn`（钉住的语料与当前文件不符也照跑），
+       结果不是按书的真实钉子跑的，判 failed。dev 上遇 CorpusDrift 走中心库 exp/ 分支或改钉，不用 warn 绕。"""
     if r.status not in ("ok", "regressed"):
         return r
     bad = []
@@ -398,6 +401,8 @@ def trust_check(spec: BenchSpec, r: BenchResult) -> BenchResult:
     hl = r.metrics.get("human_leak")
     if isinstance(hl, (int, float)) and hl > 0:
         bad.append(f"人裁泄漏 {hl} 格（被评产物走了人裁又在金标里）")
+    if (r.env or {}).get("corpus_drift_warn"):
+        bad.append("起跑设了 GUJI_CORPUS_DRIFT=warn（语料漂移被放过，不是按书的钉子跑的）；走中心库 exp/ 分支或改钉")
     fb = r.metrics.get("fallback_cells")
     if isinstance(fb, (int, float)) and fb > 0:
         bad.append(f"回退旧产物 {fb} 格（本步没出产物，读了快照里的旧产物）")
@@ -481,6 +486,8 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
     r = spec.score(ctx, pred)
     r.env = {**ctx.env, **r.env}
     r.env["score_rev"] = spec.score_rev
+    if os.environ.get("GUJI_CORPUS_DRIFT", "").lower() == "warn":
+        r.env["corpus_drift_warn"] = True                # 可信门第 6 条判 failed
     if "config" in spec.needs:
         drift = frozen_config_drift(ctx)
         if drift:

@@ -48,7 +48,7 @@ def run(ctx: BenchCtx) -> Path:
     pred = ctx.work / "products"
     if pred.exists():
         shutil.rmtree(pred)
-    env = dict(os.environ, GUJI_PRODUCTS_DIR=str(pred), GUJI_CORPUS_DRIFT=os.environ.get("GUJI_CORPUS_DRIFT", "warn"))
+    env = dict(os.environ, GUJI_PRODUCTS_DIR=str(pred))
     for vol in vols:
         pv = pack / vol
         pages = _pages(pv)
