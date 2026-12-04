@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-guji-cv"
-version = "0.10.31"
+version = "0.10.32"
 description = "古籍图像 OCR 分析工具包：逐字识别、版面检测、字符网格"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -153,3 +153,5 @@ markers = [
     "needs_r2: 要用 R2 上按 sha 钉死的模型文件（conftest 开跑前取回，要读令牌）；cv 测试 CI 没令牌，用 -m 'not needs_r2' 不选它们，本机全套照跑",
 ]
 addopts = "-m 'not manual'"
+# 裸跑 `pytest` 只收 tests/（scripts/ 里有 test_ 开头的脚本，不是测试）
+testpaths = ["tests"]

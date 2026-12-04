@@ -253,7 +253,6 @@ def _gold_fields(r):
     pg = _page_of(key)
     if not key or key.startswith("alt!") or pg is None:
         return None
-    raw = key.split(":", 1)[1]
     # 产物里的格 id 带原册号写法（vol01:88:6:9b），按册号数值对
     for cid, d in _sub_page(vk, pg).items():
         if ck(cid) == ck(key):
