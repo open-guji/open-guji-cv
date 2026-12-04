@@ -447,3 +447,52 @@ def test_uid_gaps_reports_uncovered_pages(monkeypatch, tmp_path):
     assert gaps[0]["alt_sibling"] == "S2@alt3+P2" and gaps[1]["alt_sibling"] is None
     assert "2 页" in U.format_gaps("B1", gaps)
     assert U.uid_gaps("无账册", [1], None, ledger=led) == []
+
+
+def test_variant_problems_tolerates_missing_upstream_of_off_optional_step(tmp_path):
+    """起跑步早于 3e 时 exp 会点名跑没开的 glyph_vis（缺 glyph_near 全页失败）：optional_off_steps 对「上游缺失」放行，别的失败照判。"""
+    from open_guji_cv.eval.decide_bench.env_check import optional_off_steps, variant_problems
+    root = tmp_path / "B" / "v1"
+    (root / "glyph_vis").mkdir(parents=True)
+    (root / "glyph_vis" / "_manifest.jsonl").write_text(
+        "".join(json.dumps({"key": f"p{i:04d}", "status": "failed", "error": "上游缺失: ['glyph_near']"}) + "\n" for i in range(1, 4)), encoding="utf-8")
+    (root / "char_decide").mkdir()
+    (root / "char_decide" / "p0001.json").write_text("{}", encoding="utf-8")
+    off = optional_off_steps({"glyph_ocr": {"enabled": True}})
+    assert "glyph_vis" in off and "glyph_ocr" not in off
+    assert variant_problems(root, "char_decide") != []                       # 缺省行为不变
+    assert variant_problems(root, "char_decide", off) == []
+    # 打开了的步骤、或别的错误原因，仍判失败
+    assert variant_problems(root, "char_decide", optional_off_steps({"glyph_vis": {"enabled": True}})) != []
+    (root / "glyph_vis" / "_manifest.jsonl").write_text(
+        "".join(json.dumps({"key": f"p{i:04d}", "status": "failed", "error": "No module named 'torch'"}) + "\n" for i in range(1, 4)), encoding="utf-8")
+    assert variant_problems(root, "char_decide", off) != []
+
+
+def test_decide_bench_from_step_arg(tmp_path):
+    """`--arg from` 把分片起跑步提前（拷分片、原分片不动）；`from_b` 只在带 params 的 B 臂生效；非法组合报错。"""
+    import yaml
+    from open_guji_cv.eval import bench as B
+    from open_guji_cv.eval.benches import decide as D
+    shard = tmp_path / "shard"
+    shard.mkdir()
+    (shard / "bench.yaml").write_text(yaml.safe_dump({"from": "align_ref", "to": "seed_admit", "books": []}), encoding="utf-8")
+    (shard / "items.jsonl").write_text("", encoding="utf-8")
+    work = tmp_path / "w"
+    work.mkdir()
+
+    def ctx(args, params=None):
+        return B.BenchCtx("995ejelvk0", [], work, {}, params=params, args=args)
+    assert D._from_step(ctx({})) == ""
+    assert D._from_step(ctx({"from": "glyph_ocr"})) == "glyph_ocr"
+    assert D._from_step(ctx({"from_b": "glyph_ocr"})) == ""                          # A 臂（无 params）不动
+    assert D._from_step(ctx({"from_b": "glyph_ocr"}, {"glyph_ocr": {"enabled": True}})) == "glyph_ocr"
+    with pytest.raises(ValueError):
+        D._from_step(ctx({"from": "glyph_ocr", "from_b": "glyph_ocr"}))
+    with pytest.raises(ValueError):
+        D._from_step(ctx({"from": "不存在的步"}))
+    with pytest.raises(ValueError):
+        D._from_step(ctx({"from": "char_decide"}))
+    sh = D._with_from(ctx({}), shard, "glyph_ocr")
+    assert yaml.safe_load((sh / "bench.yaml").read_text(encoding="utf-8"))["from"] == "glyph_ocr"
+    assert yaml.safe_load((shard / "bench.yaml").read_text(encoding="utf-8"))["from"] == "align_ref"

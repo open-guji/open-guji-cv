@@ -7,7 +7,7 @@ manager 包（`guji_manager/`）**只许** `from open_guji_cv.api import …`（
 cv 这边 `tests/guards/test_architecture.py::test_manager_facade_exports_resolve` 保证登记的名字都取得到。
 
 每批搬迁（P2–P5）把搬过去的代码要用的 cv 名字登记进来；那些名字本身搬去 manager 后从这里删。
-机制同 `console_api`：一张表加 `__getattr__`，按名字现取（惰性、不缓存，monkeypatch 照样生效）。
+机制同 guji-manager 的 `console_api`：一张表加 `__getattr__`，按名字现取（惰性、不缓存，monkeypatch 照样生效）。
 这一层只转发，不放逻辑；不在任何 Step 的 `code_deps` 里，改它不动指纹。
 """
 from __future__ import annotations
@@ -168,7 +168,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "SeedAdmitParams": ("steps.seed_admit", "SeedAdmitParams"),
     "_shadow_model_path": ("steps.seed_admit", "_shadow_model_path"),
     "EventTarget": ("feedback.events", "EventTarget"),
-    "feedback_write_lock": ("feedback.lock", "feedback_write_lock"),
+    "feedback_write_lock": ("core.feedback_lock", "feedback_write_lock"),
     "bindings_usable": ("feedback.bindings", "usable"),
     "load_exclusions": ("clustering.exclusions", "load_exclusions"),
     "default_path": ("clustering.exclusions", "default_path"),
