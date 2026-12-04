@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 #: 纯文意字组缺省表（与 manager `CONTEXT_PAIRS_DEFAULT` 同）
 CONTEXT_PAIRS_DEFAULT = (("己", "已"), ("已", "巳"), ("己", "巳"), ("日", "曰"), ("千", "干"))   # 千干 随 manager #1715（GM3 12-04）
 #: 第二个独立证据里「看图路」认的提示词版本
@@ -42,7 +44,8 @@ def context_pairs() -> dict[str, set[str]]:
     return m
 
 
-def near_group_mates() -> dict[str, set[str]]:
+@lru_cache(maxsize=1)
+def _near_group_mates() -> dict[str, set[str]]:
     """形近字组登记表（FLOW_GROUPS 里 kind=near_form）的组友 {字: 同组其他字}；异体组 variant 不算。"""
     from .registry import FLOW_GROUPS
     m: dict[str, set[str]] = {}
@@ -53,6 +56,11 @@ def near_group_mates() -> dict[str, set[str]]:
         for c in mem:
             m.setdefault(c, set()).update(mem - {c})
     return m
+
+
+def near_group_mates() -> dict[str, set[str]]:
+    """缓存的组友表（登记表进程内不变）；调用方不要改返回值。"""
+    return _near_group_mates()
 
 
 def second_evidence(ruling: dict | None) -> str:

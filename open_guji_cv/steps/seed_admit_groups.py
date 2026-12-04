@@ -409,7 +409,7 @@ def _anchor_cand_ok(ch: str, cid: str, ref: str | None, mmap: dict | None) -> bo
 
 
 def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None = None, mmap: dict | None = None,
-                     umap: dict | None = None, stable: tuple | None = None) -> int:
+                     umap: dict | None = None, stable: tuple | None = None, same=None) -> int:
     """无组格的看图判裁定（`SeedAdmitParams.vis_rulings`）：待审格按前后文窗口（与 `ctx_hash` 同口径，宽 20）查裁定库，
     命中高把握可放的裁定 → 放行成裁定的字（通道 `vis_ruling`，provenance `match`，`evidence.vis_ruling` 留裁定摘要）。
     另：已放行格命中 `route=code_conflict` 的 src-1 裁定（同一私用码在源文本里是另一个字）→ 降回待审（见下）。
@@ -529,7 +529,7 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
             _m = (mmap or {}).get(r.id)
             _cands = list(getattr(_m, "candidates", None) or [])
             _machine = (_cands[0][0] if _cands else None) or r.char or ""
-            _why = _rg.release_gate(v["char"], _machine, ref_ or "", v, carve=_rg.carve_pairs(getattr(p, "ruling_carve_pairs", "")))
+            _why = _rg.release_gate(v["char"], _machine, ref_ or "", v, same=same, carve=_rg.carve_pairs(getattr(p, "ruling_carve_pairs", "")))
             if _why:
                 r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": v["char"], "why": _why, "ver": vt}}
                 continue

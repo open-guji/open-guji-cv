@@ -76,3 +76,14 @@ def test_carve_pairs_copy_equals_manager_table():
         return {frozenset((r["a"].strip(), r["b"].strip())) for r in csv.DictReader(open(path, encoding="utf-8"), delimiter="\t") if r.get("a") and r.get("b")}
     mine = Path(__file__).resolve().parents[1] / "config" / "carve_pairs" / "全唐文.tsv"
     assert _pairs(mine) == _pairs(f)
+
+
+def test_same_callable_makes_equivalent_forms_tier_b():
+    eq = {("宮", "宫"), ("宫", "宮")}
+    same = lambda a, b: a == b or (a, b) in eq      # noqa: E731
+    assert rg.release_gate("宮", "宫", "", H, groups={}, same=same) is None
+    assert rg.release_gate("宮", "宫", "", H, groups={}) is not None
+
+
+def test_near_group_mates_cached():
+    assert rg.near_group_mates() is rg.near_group_mates()
