@@ -67,10 +67,10 @@
  },
  "files": {
   "core/edges.tsv": {
-   "bytes": 9555369,
+   "bytes": 9555334,
    "pack": "core",
-   "rows": 224932,
-   "sha256": "6dfb2b4ec98a4ac99226b50d11b3cc0ca1a23a367a31e1bfe9eee4606d9aba57",
+   "rows": 224931,
+   "sha256": "a5efe445537c265111dde1dd1d43fd0579782e12f8fc477e9e6ea562a18e9f95",
    "table": "edges"
   },
   "core/forms.tsv": {
