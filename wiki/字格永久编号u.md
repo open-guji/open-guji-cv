@@ -67,7 +67,7 @@ params:
 | 史記 patch 线 | v0.7.103 | v0.7.107／v0.7.112 |
 | 全唐文 patch 线 | v0.7.104 | v0.7.109／v0.7.111 |
 
-**整理脚本导出**指整理脚本（`scripts/zhengli/zl.py` 等；`republish.py`、`proof_cycle.py` 已于 2026-11-27 退役删除）出 book-text 用的 char 导出。上表版本起它们改调 guji-manager 的导出器（要 manager ≥0.6.20，`zl` 要 ≥0.6.21），册有身份账时每格带 `u`（char v0.6）。版本不够时出的导出不带 u，推 book-text 会报「旧版已有 u，新版把 u 全丢了」。遇到先升 cv、把 `_cycle/*/export` 重出一遍。这几处只改脚本，产物指纹不变，钉旧版的册不用改钉。
+**整理脚本导出**指整理脚本（`zl.py` 等，2026-12-04 起在 guji-manager `tools/zhengli/`；`republish.py`、`proof_cycle.py` 已于 2026-11-27 退役删除）出 book-text 用的 char 导出。上表版本起它们改调 guji-manager 的导出器（要 manager ≥0.6.20，`zl` 要 ≥0.6.21），册有身份账时每格带 `u`（char v0.6）。版本不够时出的导出不带 u，推 book-text 会报「旧版已有 u，新版把 u 全丢了」。遇到先升 cv、把 `_cycle/*/export` 重出一遍。这几处只改脚本，产物指纹不变，钉旧版的册不用改钉。
 
 ## 两件 cv **不**按 u 做的事
 
