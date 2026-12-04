@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- **PATCH，指纹不变（code_equiv 登记，缺省关）；CV0 2026-12-04**：`align_ref` 加两开关 `replace_edge_relax`（页首／页末 replace 段放宽，须库证据佐证）、`lib_gate_near`（库证据闸不丢字组内的对），起因全唐文 031–060 空参照 2504 格；新 bench `align-ref`（空参照比例＋种子格参照字对错，dataset `align-ref/995ejelvk0/seeds.tsv`）。
 - **改指纹（只 `decide_gate` 一步；缺省自动；CV0 2026-12-04，总管令；排 v0.10.33，不进 v0.10.32；等 GM3 殿本 release_bench A/B 贴上再合）**：`DecideGateParams` 加自动填字段 `hanzi`＝`hanzi.slices.variant_digest()`（`gates/decide_gate._edge_variants` 读的单字 variant 边那一片），与接入基线 `BASELINE_VARIANT` 相同不进参数指纹，库这一片变了才进、本步产物才过期。起因：#2623 关系库同步后单字异体对摘要 `var-da1103c2acd6`→`var-30dadace7dd1`（新增 2,828 对异体边，含生僻扩展区字），gate 读口变了而指纹没跟（#2623 条目「未覆盖」那句）。影响面：decide_gate 是只检测、产物不被任何步骤读（模块头第 2 条），所以只让各书的 `decide_gate` 产物判过期，别的步骤与产物逐字节不变；`rare_codepoint` 等旗可能略多。fp-check 比 code_hash 看不出参数指纹的变化（0 步变），变化在参数 dump 里。
 - 文档（12-04，u 迁移清扫）：`doc/参考/字格永久编号u.md` 去掉「没装 manager 才退回 cv 自带 `scripts/export_guji_format.py`」的旧说法（该脚本已不在仓里）；只改文档，指纹不变。
 - PATCH（撤回 #2623，不进 v0.10.32；CV0 2026-12-04，总管令）：关系库同步 hanzi-80b2bd4ff00f 先从 dev 撤回，`config/hanzi/` 与 `near_groups/v2.json` 等回到 hanzi-6793f7864c8f；原因：它新增 2,828 对单字异体边，会让 `decide_gate` 的 `variant_ok` 多放一些格，而 release_bench 测不到。等 CV4 出 decide_gate 端到端「新放行格」清单（#2623 前后两套边，全唐文、殿本、一册写本各一册）、GM3 看过 0 放错，再随 v0.10.33 带回；#2625 的 `decide_gate.hanzi` 摘要仍在，撤回后摘要等于基线，不进参数 dump（该步指纹回到原样）。
