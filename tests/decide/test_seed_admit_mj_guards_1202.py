@@ -99,3 +99,21 @@ def test_pure_pair_other_char_keeps(tmp_path, monkeypatch):
     r = _run(tmp_path, monkeypatch, cands=[("大", 0.998), ("干", 0.9)], guard=None,
              params={"pure_meaning_pairs": ("千干",)})
     assert r.channel == "match_ref"
+
+
+def test_ref_ctx_carved_form_switch_review_keep(tmp_path, monkeypatch):
+    """`ref_ctx_carved_gap`（全唐文 昵/眤、遙/遥）：缺省关；开后异体组内取库首位刻形，难分送审，整理本字不在候选不动。"""
+    on = {"ref_ctx_carved_gap": 0.02}
+    c = dict(cands=[("遥", 0.9838), ("遙", 0.949)], align="遙", ctx_char="遙")
+    assert _run_ctx(tmp_path, monkeypatch, **c).char == "遙"                      # 缺省关＝旧行为
+    r = _run_ctx(tmp_path, monkeypatch, **c, params=on)
+    assert r.admit and r.channel == "ref_ctx" and r.char == "遥"
+    c2 = dict(cands=[("昵", 0.9646), ("眤", 0.9614)], align="眤", ctx_char="眤")  # 差 .003 < 0.005
+    r2 = _run_ctx(tmp_path, monkeypatch, **c2, params=on)
+    assert not r2.admit and "ref_ctx_variant_form" in r2.doubts
+    c3 = dict(cands=[("洏", 0.9323), ("而", 0.8721)], align="而", ctx_char="而")  # 库首位 cov<0.97：不动（045:88:4:6 图上是而）
+    r3 = _run_ctx(tmp_path, monkeypatch, **c3, params=on)
+    assert r3.admit and r3.char == "而"
+    c4 = dict(cands=[("歳", 0.99), ("歲", 0.95)], align="歲", ctx_char="歲")      # follow_ref 登记的对：不动
+    r4 = _run_ctx(tmp_path, monkeypatch, **c4, params={**on, "follow_ref": "歲=歳,歳=歲"})
+    assert r4.admit and r4.char == "歲"
