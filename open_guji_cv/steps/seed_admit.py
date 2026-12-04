@@ -1355,7 +1355,7 @@ class SeedAdmitStep(Step):
                                   dmap=dmap if p.fold_aspect_ctx_veto is not None else None,
                                   cells_sha=_anchor_cells_sha(ctx, page) if (p.fold_ruling_first or not p.fold_ref_char) else None,
                                   umap=_uid_map(p, ctx, page) if (p.fold_ruling_first or not p.fold_ref_char) else None,
-                                  gate=gate)
+                                  gate=gate, same=ctx.book.codepoint_equal)
                 n_auto += d_fd
                 n_review -= d_fd
         if p.rare_ref:

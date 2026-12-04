@@ -123,3 +123,28 @@ def release_gate(ch: str, machine: str, ref: str, ruling: dict | None, pairs: di
     if not ref:
         return f"整理本无字且 AI 字不是机器首选「{machine or '空'}」（ref_gap）"
     return f"AI 字既不是机器首选「{machine or '空'}」也不是整理本字「{ref}」，与二者也不同属一个形近字组"
+
+
+def ctx_release_gate(ch: str, machine: str, ref: str, *, strong: bool, vision: bool = False,
+                     pairs: dict[str, set[str]] | None = None, same=None, carve: dict[str, set[str]] | None = None,
+                     groups: dict[str, set[str]] | None = None) -> str | None:
+    """文意（L3 大模型）放行通道的闸（2026-12-04，用户「放行要有第二个独立证据」延伸到文意通道）：返回不放的原因，放行返回 None。
+
+    文意通道（折叠组 `fold_ctx_vias`、字组流程 `ctx_llm`／`ctx_l3`／二审小组）只有文意一路证据，没有第二证据，所以只放：
+    - B（等于机器首选或整理本字，没有推翻谁）、A（纯文意组，文意本来就是定字证据）——strong 与否都放；
+    - strong 的 G（形近组内、与二者都不同）须有看图路（`vision=True`；检索出处不算，文意通道上没有）；
+    - 非 strong（mid、单遍）只限 A／B 档，G、C 一律不放；C（组外）一律不放。
+    `strong` 的意思沿用字组流程：多遍同字、至少两遍 high，或二审小组确认。"""
+    ev = {"conf": "high", "ev": ["vision"] if vision else []}
+    if strong:
+        return release_gate(ch, machine, ref, ev, pairs=pairs, same=same, carve=carve, groups=groups)
+    same = same or (lambda a, b: a == b)
+    tier = release_tier(ch, machine, ref, pairs, same, groups)
+    if tier == "A":
+        return None
+    if carve and carve.get(ch, set()) & {x for x in (machine, ref) if x}:
+        return f"「{ch}」与机器首选「{machine}」／整理本「{ref}」是按刻形记的字对，不放（留人看图）"
+    if tier == "B":
+        return None
+    return (f"文意答案不是 strong（mid／单遍），只限纯文意组（A 档）；AI 字「{ch}」对机器首选「{machine or '空'}」、"
+            f"整理本「{ref or '空'}」是 {tier} 档，没有第二个独立证据，留人审")
