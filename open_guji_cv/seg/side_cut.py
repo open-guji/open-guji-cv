@@ -31,8 +31,35 @@ def side_rule_inner_edge(profile: np.ndarray, side: str, rule_ink: float = RULE_
     return i
 
 
+#: `keep_blobs`：切点要保住的「跨着切点的墨块」至少这么大（窗口面积的比例）才算字笔、不是碎墨
+BLOB_AREA = 0.0005
+#: `keep_blobs`：墨块高度超过这个比例的行范围就不是字（竖线、连成片的框线渣）
+BLOB_MAX_H = 0.12
+
+
+def keep_blob_cut(ink: np.ndarray, side_edge: int, cut: int, area_min: float, max_h: float) -> int:
+    """切点别切进字里：`ink` 是**这一侧贴在 0 位**的布尔图（右侧已左右翻转），`side_edge`＝框线结束位置（该侧边缘数起），
+    `cut`＝原切点（从该侧边缘数起，保留 [cut, …)）。框线那几列先抹掉，剩下的连通块里**跨着切点**（一半在切点外、一半在保留区）、
+    保留区内面积够大、不太高的，就是被切半的字笔：把切点外移到这些块的最外缘（不越过框线）。"""
+    import cv2
+    h = ink.shape[0]
+    m = ink.copy()
+    m[:, :side_edge] = False
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8), connectivity=8)
+    new = cut
+    for i in range(1, n):
+        x, y, bw, bh, area = st[i]
+        if not (x < cut < x + bw) or bh > max_h * h:
+            continue
+        if int((lab[y:y + bh, cut:x + bw] == i).sum()) < area_min:
+            continue
+        new = min(new, x)
+    return max(new, side_edge)
+
+
 def side_cut_points(raw: np.ndarray, top: float, bottom: float, ink_threshold: int = 128,
-                    row_margin: int = 60, inset: int = 2, reach: float = REACH) -> tuple[int, int] | None:
+                    row_margin: int = 60, inset: int = 2, reach: float = REACH,
+                    keep_blobs: bool = False) -> tuple[int, int] | None:
     """左右切掉位置 `(x_left, x_right)`（列图坐标，半开区间：保留 [x_left, x_right)）。
 
     整列竖直墨量投影，**只取上下边框之间的行、且离上下边框各留 `row_margin` 行不算**（横框墨、字压框的墨
@@ -58,6 +85,11 @@ def side_cut_points(raw: np.ndarray, top: float, bottom: float, ink_threshold: i
         while i1 + 1 < len(seg) and seg[i1 + 1] <= m + LOW_TOL:     # 这段够低的带
             i1 += 1
         x = lo + min(i0 + inset, i1)
+        if keep_blobs:
+            ink = (raw[y0:y1] < ink_threshold)
+            if side == "R":
+                ink = ink[:, ::-1]
+            x = keep_blob_cut(ink, lo - 1, x, BLOB_AREA * w * (y1 - y0), BLOB_MAX_H)
         out.append(x if side == "L" else w - 1 - x)
     xl, xr = out[0], out[1] + 1
     return (xl, xr) if xr > xl else None

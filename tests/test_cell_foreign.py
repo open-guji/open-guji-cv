@@ -324,6 +324,31 @@ def test_side_clip_half_char_vs_line_block_sibling():
     assert side_clip(g, (600, 100, 640, 160), [], 0) == (0.0, 0.0)          # 框里没墨
 
 
+def test_side_clip_not_half_char():
+    """沿外的墨不是「留在外面的半个字」的几样都记 0（12-04 Book 扫史記、全唐文、脉经的误报归类）：横框线被吃进框里从两沿穿出去、
+    斜的细界行搭着邻列的字、邻列的字贴过来（给了邻列的框）、抖动成网点的黑块。真截半的同样条件下照记。"""
+    from open_guji_cv.gates.cell_foreign import side_clip
+    half, full = (435, 100, 480, 160), (400, 100, 480, 160)
+    g = _clip_page()
+    g[100:106, 300:600] = 0                                    # 上版框吃进框里，从左右沿穿出去
+    assert side_clip(g, full, [full], 0) == (0.0, 0.0)
+    assert side_clip(g, half, [half], 0)[0] > 0.3              # 横线行以外的笔画照量
+    g = _clip_page()
+    g[100:160, 360:397] = np.where(np.arange(60)[:, None] % 12 < 5, 0, 255)   # 邻列的字搭在界行上
+    for y in range(600):                                       # 2px 细界行，每 15 行往左斜 1px（上下窗里哪一列都不到六成）
+        x = 398 - (y - 100) // 15
+        g[y, x - 1:x + 1] = 0
+    assert side_clip(g, full, [full], 0) == (0.0, 0.0)
+    g = _clip_page()
+    g[100:160, 340:400] = np.where(np.arange(60)[:, None] % 12 < 5, 0, 255)   # 邻列的字贴过来，笔画连着
+    assert side_clip(g, full, [full], 0)[0] > 0.3              # 不知道那是别的字：当成留在外面的半个字
+    assert side_clip(g, full, [full], 0, others=[(340, 100, 400, 160)]) == (0.0, 0.0)
+    g = _clip_page()
+    yy, xx = np.mgrid[100:160, 380:435]
+    g[100:160, 380:435] = np.where((yy % 2 == 0) & (xx % 2 == 0), 255, 0)     # 抖动成网点的黑块（腐蚀不剩，墨占比 0.75）
+    assert side_clip(g, half, [half], 0) == (0.0, 0.0)
+
+
 def test_foreign_flags_side_clip():
     """出口闸 cell_side_clip：缺省关（不进参数 dump、不记）；开了以后截半的格记 side 与 hits，本列够 `side_clip_cells` 格才加列旗；
     人钉的格、大印下的格不量。"""
@@ -335,12 +360,17 @@ def test_foreign_flags_side_clip():
     W = g.shape[1]
     boxes = [(435, y, 480, y + 60) for y in (100, 250, 400)]
 
-    def run(flags=((), (), ()), manual=(), **kw):
+    def run(flags=((), (), ()), manual=(), nb_col=False, **kw):
         chars = [SimpleNamespace(slot=i + 1, sub=None, cell_type="char", id=f"v:1:1:{i + 1}", patch_key=None, flags=list(flags[i]),
                                  bbox_page=[W - 1 - (b[2] - 1), b[1], W - 1 - b[0], b[3] - 1], bbox_col=None)
                  for i, b in enumerate(boxes)]
-        ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=[SimpleNamespace(col=1, chars=chars)]),
-                              raw_page=lambda page: g)
+        cols = [SimpleNamespace(col=1, chars=chars)]
+        if nb_col:                                             # 左边紧挨着另一列，它的字框正罩住框外那半边
+            cols.append(SimpleNamespace(col=2, chars=[
+                SimpleNamespace(slot=i + 1, sub=None, cell_type="char", id=f"v:1:2:{i + 1}", patch_key=None, flags=[],
+                                bbox_page=[W - 1 - (b[0] - 1), b[1], W - 1 - 400, b[3] - 1], bbox_col=None)
+                for i, b in enumerate(boxes)]))
+        ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=cols), raw_page=lambda page: g)
         cells = SimpleNamespace(columns=[SimpleNamespace(col=1, period=150.0, flags=[], cells=[
             SimpleNamespace(slot=s, sub=None, flags=["manual"]) for s in manual])])
         man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
@@ -348,6 +378,7 @@ def test_foreign_flags_side_clip():
         return man.columns[0]
     off = run()
     assert not off.flags and not off.cells_foreign
+    assert not run(side_clip_min=0.3, nb_col=True).cells_foreign              # 框外的墨落在邻列的字框里：是别的字的
     on = run(side_clip_min=0.3)
     assert [f.split("：")[0] for f in on.flags] == ["cell_side_clip"] and "slot 1（0.49）、2（0.49）、3（0.49）" in on.flags[0]
     assert [(f.slot, f.hits, f.side, f.hold) for f in on.cells_foreign] == [(s, ["cell_side_clip"], 0.4889, False) for s in (1, 2, 3)]

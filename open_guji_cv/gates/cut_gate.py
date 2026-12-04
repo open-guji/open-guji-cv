@@ -197,6 +197,12 @@ class CutGateParams(BaseModel):
     #: 雙行小注右行被列窗右沿切掉半个字），1 格是印外碎墨；同列 ≥3 格的只有 43:1:9（ZM 报的那列）与 35:165:8（小注右行 5 字全截半），
     #: 43 册 p1 人核竖线重切后 0 列。脉经第 2 册（灰度扫描、界行贴字）16 格多是笔锋出框或邻列粘连，列旗 0 列——格级查准不够，
     #: 开之前先量。看图记录 ai-team `domain/CV/A22/出口闸反馈与格级bench-2026-12-02/殿本43-1-9-归因-1203.md`。
+    #: 12-04 改量法压误报（上面是第一版的数）：Book 用第一版扫 v0.1 册现行主包（史記 42 册、全唐文 60 册、脉经册 1）命中 81 格，
+    #: 1 倍逐格看图真截半只有 30 格（全唐文 11、史記 19），其余是上下版框横线被吃进框 15、界行或版框擦边 15、邻列笔画相接 9、
+    #: 鱼尾黑块 7、带进下格字顶 2、别的 3。量法里把横线行、斜／断续的细线、别的字框里的墨、网点黑块先扣掉（`side_clip` 另收
+    #: 本页别列的框）后：81 格里真截半 30 格全留、误报剩 1 格（史記 42:75:2:9a 带进下格字顶，也是真错）；这 59 页 12404 格没有
+    #: 新冒出来的。殿本 16 册 35 → 33 格（丢 43:1:9 第 20 格、碎墨那 1 格；两条列旗都还在），脉经第 2 册 16 → 7 格，44.6 万格
+    #: 0 新增。看图表与试过的阈值 ai-team 同目录 `核对/side-scan-1203/`；标签在 dataset `cut-gate-cells` 0.6.0。
     side_clip_min: float = 0.0
     side_clip_cells: int = 3
     #: **高置信拦截档**（2026-11-30，CV0；Sheldon 定「高置信时拦下」）：邻字墨 nb ≥ `foreign_hold_nb` 的格在
@@ -672,12 +678,16 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     periods = {cc.col: cc.period for cc in (cells.columns if cells is not None else [])}
     kern = stroke_kernel(W, p.nonchar_stroke_pct) if p.nonchar_thick_max > 0 else 0
     pinned = manual_cell_keys(cells) if p.side_clip_min > 0 else set()
+    # 左右沿量法要扣掉落在别的列字框里的墨（邻列的字笔画伸过来接上，不是本格留在外面的半个字）
+    page_boxes = ({col.col: [to_tl(c.bbox_page, W) for c in col.chars if c.cell_type == "char" and c.bbox_page] for col in chars.columns}
+                  if p.side_clip_min > 0 else {})
     clipped: dict[int, list[str]] = {}
     found: dict[int, dict[str, list[str]]] = {}
     per_cell: dict[int, list[CellForeign]] = {}
     for col in chars.columns:
         chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
         boxes = [to_tl(c.bbox_page, W) for c in chs]
+        others = [bb for k, v in page_boxes.items() if k != col.col for bb in v]
         blob = _blob_scores(ctx, page, col.col, chs) if p.foreign_blob else {}
         erase = _seam_masks(cells, col.col, chs, boxes) if p.seam_mask else [None] * len(chs)
         for i, c in enumerate(chs):
@@ -706,7 +716,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             side = None
             if (p.side_clip_min > 0 and "seal_region" not in (getattr(c, "flags", None) or [])
                     and not ({(col.col, None, None), (col.col, c.slot, c.sub or None)} & pinned)):
-                side = max(side_clip(gray, boxes[i], boxes, i, thr))
+                side = max(side_clip(gray, boxes[i], boxes, i, thr, others))
                 if side >= p.side_clip_min:
                     clipped.setdefault(col.col, []).append(f"{tag}（{side:.2f}）")
                     names.append("cell_side_clip")

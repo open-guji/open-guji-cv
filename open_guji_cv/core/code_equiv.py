@@ -870,6 +870,11 @@ _GROUP_DISC_1201 = ("Q4 通用组内分类器（CV3 2026-12-01，CV4 看过预�
                     "登记表 v2.json 各组 handling.methods 多许一个 group_disc（只是许可，别的键逐组核过不变）。本机缺 manager 备料跑不了 "
                     "scripts/code_equiv.py check，请 GM2 在执行机跑 check_fp_change 核 0 步变；tests 相关 1502 passed。")
 
+_FAMILY_CLF_1203 = ("字族 K 类＋「他」类分类器（QTW 寇／𡨥／冠，CV3 2026-12-03，CV4 同意先写 evidence-only 版）：3b 加方法 family_clf（缺省关，登记表 handling.methods 不挂它，"
+                    "没有书配置用它）。near_methods 包根只多 import 一个模块、METHODS 多一个名字，已有方法的代码一字不动；四步（glyph_near、glyph_analyzer、glyph_vis、group_decision）"
+                    "只在 code_deps 里 near_methods.group_disc 后加 near_methods.family_clf，运行逻辑不变——没配 family_clf 的书产物逐字节不变按构造成立；"
+                    "family_clf 一块经 SPLITS 并入 near_methods 一项。tests 相关 35 passed；真书 code_equiv check 请 GM2 在执行机跑 check_fp_change 核 0 步变。")
+
 _AGREE_1201 = ("glyph_match.agree 近邻一致度升档与证据（缺省 None，不进参数 dump；run_page 把归一图取成局部变量、多三处恒假分支，判决层多一条 agree 为 None 即原样返回的规则 rule_agree；MatchRec.agree 为 None 不落盘）：史記 20 八页（6,16,26,36,46,56,66,76；main 包 cv0.10.3-c13-g30-m2-sj-seg-fix-1130，库删本册刻例）、全唐文 014 八页（6,21,36,51,66,81,96,111；main 包 cv0.7.104-c82-g-640c04-k11-qtw0xx-vj1-a2，库删本册刻例，开 stages）glyph_match 与 origin/dev 949077e 产物逐字节相同；scripts/code_equiv.py check，GUJI_CORPUS_DRIFT=warn，2026-12-01（CV3 Q1）")
 
 _JZNET_1201 = ('row_segment 在脉经册 1 14 页（--pages 5,6,7,11,13,16,20,22,31,38,45,52,58,63，cut-bench 冻结份，含雙行小注页）上与 origin/dev 产物逐字节相同（jiazhu_net 关）；'
@@ -890,14 +895,26 @@ _UNKNOWN_RULING_1201 = ("评测口径跳过来源不明的老裁定（cv4，CV0 
                         "单测 tests/test_ruling_skip_human.py（unknown 评测被跳、生产不跳、指纹按开关口径）。本机缺 manager 备料跑不了 scripts/code_equiv.py check，"
                         "请 GM2 在 manager-suite／执行机核 char_decide、cell_state、group_decision 0 步变。")
 
+_EDGE_EXPAND_1203 = ("column_warp.edge_expand（缺省 0＝关，不进参数 dump；外扩时才读可选上游 seals）、column_band.side_cut_keep_blobs（缺省关，不进 dump；"
+                     "side_cut_points 加 keep_blobs 参数缺省 False，走原路）、新模块 seg.edge_expand（缺省不调）：殿本 vol35 1-30 页（旧包 cv0.7.70 上游）"
+                     "column_warp、column_band 产物与 origin/dev 69914b2 逐字节相同；scripts/code_equiv.py check，2026-12-03（CV2，CV0 派）")
 _SIDE_CLIP_1203 = ("cut_gate.side_clip_min（缺省 0＝关，不进参数 dump）：foreign_flags 里多一支恒假的判断，CellForeign 加 side（None 不落盘），"
                    "cell_foreign 加 side_clip 函数（关着不调）。脉经册 2 按册真实配置（带人钉）10 页（--pages 2,5,9,17,18,28,40,52,59,70）"
                    "cell_shrink→cut_gate 与 origin/dev 4e3b87c6 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-12-03（CV2）")
+
+_SIDE_CLIP_1204 = ("cut_gate.side_clip_min（缺省 0＝关）的量法改动：cell_foreign.side_clip 压误报（横线行、细竖线、别的字框里的墨、网点黑块），"
+                   "foreign_flags 只在 side_clip_min>0 时才攒本页各列的框、才调 side_clip；关着走的还是原来那条路。脉经册 2 去人钉重切"
+                   "（pinmine V2D）10 页（--pages 2,5,9,17,18,28,40,52,59,70）cell_shrink→cut_gate 与 origin/dev b03ef45d 产物逐字节相同；"
+                   "scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-12-04（CV2）。开着 side_clip_min 的册 side 值与列旗会变，要重跑才是新口径")
 
 _DENSE_ROWS_1203 = ("row_segment.jiazhu_dense_rows（缺省关，不进参数 dump）：segment_column 加 dense_rows 参数缺省 None（雙行小注段那一支多一个恒假的或项），"
                     "jiazhu_split 只加新函数 dense_rows（没人调）。脉经册 1 去人钉 18 页（--pages 5,6,7,11,12,13,15,18,20,22,31,32,38,41,45,52,54,63；"
                     "书仓钩子 row_split 照常走，含钩子切过的 p12／p13／p18／p54）row_segment 与 origin/dev 78ce53d0 产物逐字节相同；"
                     "别的书没有 row_split 钩子，那一支原本就不进。scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-12-03（CV2）")
+
+_NESTED_1204 = ('row_segment 在脉经第 2 册全册 78 页（缺省关）上与 origin/dev 739f7501 产物逐文件 cmp 逐字节相同（关臂 vs 基线 0 个不同）；'
+                'row_segment 加书级参数 nested_pair_gate（缺省 0＝关）、nested_note_split（缺省 False＝关），关时都不进参数 dump、segment_column 里的新分支不进；'
+                'jiazhu_net 只加函数 nested_pair_gate，jiazhu_split 只加 nested_find 一节（2026-12-04，CV2）')
 
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
@@ -4159,6 +4176,27 @@ ENTRIES: tuple[Equiv, ...] = (
           new="983f02af61dddcf6ad07396781f61995e02ae0402b1586a7f7e5aa76ea2cf029",
           old="ee490c5e78b1f5091cf37050a95f38ff5034612b5092e0eef4ee36b2ec1f4854",
           evidence=_GROUP_DISC_1201),
+    # CV3 12-03：3b 加 family_clf 方法，见 _FAMILY_CLF_1203
+    Equiv(module="open_guji_cv.groups.near_methods",
+          new="48180d0ff9eb451c6c4ef8a78b4a26b4a498bfc7e1c1770fccb2c39bab8071c7",
+          old="117ac97c7adf48fc117eda16606dec0847848975d7e08f9b0f8ef70d9ab3d19b",
+          evidence=_FAMILY_CLF_1203),
+    Equiv(module="open_guji_cv.steps.glyph_near",
+          new="52465e1943043b7d67d70352685779af6bd1894909d757aec0bd6e2ce0ae33c3",
+          old="7ff56972135a58d25b9753b082da6f649ce575cac9fb6b2dfcda67c50d2066d7",
+          evidence=_FAMILY_CLF_1203),
+    Equiv(module="open_guji_cv.steps.glyph_analyzer",
+          new="9f93c485a53b432715a3dd63a24f2916999a41fa258e20f87b2e3125dd269e21",
+          old="f5ba93625bf903be8205eba7dedd393d788906bc673067ec65d2168ec840c186",
+          evidence=_FAMILY_CLF_1203),
+    Equiv(module="open_guji_cv.steps.glyph_vis",
+          new="852ddcc251a8d886722abe25ee19ce5410cc8f284ec6410369da97756c83529d",
+          old="c8ae00e058dd998cc3af3e1c3bd87337c02dae6831937fe4ee86bd911907df47",
+          evidence=_FAMILY_CLF_1203),
+    Equiv(module="open_guji_cv.steps.group_decision",
+          new="a521c9a2abe774d505afdf665fb9f95541c55868cf5662f4f5883e7a3cd60692",
+          old="f9eb8c9b2af2c4b4f93bfdb1c7d9354b3cd7c63e01cdc0562312aba7946d1af9",
+          evidence=_FAMILY_CLF_1203),
     # cv #2329：row_segment.cut_blob_settle 折线贴块（缺省关，关着逐字节不变）。
     Equiv(module="open_guji_cv.steps.row_segment",
           new="77bd5a25195d2db10e2fc21c07588602bdb07901f64ebf87e0c5d57e0b9d0b48",
@@ -4566,6 +4604,12 @@ ENTRIES: tuple[Equiv, ...] = (
           old="1ca9e10b9fd76a3f0257fe20713925fbd8b384506f0b4ccca41032ca37dde846",
           evidence="新书级开关 top_snap_bar：缺省 False，关时 detect_borders 不进 snap_top_to_bar 分支（`top_snap_bar and frame_layers.top==1` 为假），top_old 与旧式同一对象；"
                    "不进参数 dump，关时 params_hash 与加字段前相同；代码对读：关时没有任何新调用；脈經册 2 打开后 16 页上框拉回框条、其余页不动（本地扫描）；CV1 2026-12-01"),
+    # CV1 12-04：border_detect.head_raise_clip（缺省关、关时不进 dump；只在开关开时才丢 inner_y<0 的抬头框、多一条列旗）
+    Equiv(module="open_guji_cv.steps.border_detect",
+          new="5d2ae62cd7e76d8f92288949eb54d96b46e324ecc7bf29d91274be26712e6ba3",
+          old="1958218d5a6b4785b3c168f7be40b27507284146fb8c9de7d3cd2410f7cbbbdc",
+          evidence="新书级开关 head_raise_clip：缺省 False，关时 `p.head_raise_clip and res.head_raise` 为假、clipped_hr 为空、列旗不加，检测代码不动；不进参数 dump，关时 params_hash 与加字段前相同；"
+                   "对拍：殿本 43 p1、03 p98、38 p66 三页 border_detect 产物与 dev 739f750 逐字节相同（cmp）；CV1 2026-12-04"),
     # CV1 12-01：#2454 漏登的模块 open_guji_cv.impl.keben.border（detect_borders 加 top_snap_bar 分支与 snap_top_to_bar；A30 12-01 报）
     Equiv(module="open_guji_cv.impl.keben.border",
           new="9558bed7e1b57254988868921290a1bc263fe4a11b1fe55f160acb095e7f2f59",
@@ -4667,6 +4711,28 @@ ENTRIES: tuple[Equiv, ...] = (
           new='240757ccac759c4d0febcf9e559fc135a47d7303f406167f4f377a24bd8f6b06',
           old='a141cf56244c547687d8c3e8698e703ef770e9f25200120d81085c4175999a5e',
           evidence=_SIDE_CLIP_1203),
+    # 2026-12-04 CV2 cell_side_clip 改量法压误报（缺省关，关着产物逐字节同）
+    Equiv(module='open_guji_cv.gates.cut_gate',
+          new='d9c254417bc6d714bb1382a7f60db57c3bb9a38ef0325b9466723a81e106bd47',
+          old='79e78cffd0c1fc045aabd6565675a7827606029f93c49faa327fad99eff2d461',
+          evidence=_SIDE_CLIP_1204),
+    Equiv(module='open_guji_cv.gates.cell_foreign',
+          new='318ba2eb43b1437c5f270cd608acf8288f2395fcba54fd59df7b23dc5e18102e',
+          old='a141cf56244c547687d8c3e8698e703ef770e9f25200120d81085c4175999a5e',
+          evidence=_SIDE_CLIP_1204),
+    # 2026-12-03 CV2 列窗外扩 column_warp.edge_expand／切点保墨 column_band.side_cut_keep_blobs（都缺省关，关着产物逐字节同）
+    Equiv(module='open_guji_cv.steps.column_warp',
+          new='b8913be87dd3eaf4ae669190f33c4f06099e98efaf1f1f69d01cfe82acf134c4',
+          old='18cef7d2ba3a258aae2057ab103133a381f82ddd08da46674207019e8d9e4f29',
+          evidence=_EDGE_EXPAND_1203),
+    Equiv(module='open_guji_cv.steps.column_band',
+          new='2d56622abbe32e57f11b4508cadd79557aa9141bf1bea3e81e01a7e4635a6b71',
+          old='dd6c40980a9be9078ee3592d323b12f878d7e1a3d367259950ff8fbd3b886043',
+          evidence=_EDGE_EXPAND_1203),
+    Equiv(module='open_guji_cv.seg.side_cut',
+          new='638288a7d93ccb068941cfa262d782f9b31504fb18c3c3f994aa07f95184c213',
+          old='22017bb0a5ba253e48f15b00253df52d6c7abea485e3076bfc83bdbff8bce1a8',
+          evidence=_EDGE_EXPAND_1203),
     # manual-cells 格式检查认 kind=blank（空位钉，#2589；CV2 12-03 补登）
     Equiv(module='open_guji_cv.feedback.lookup',
           new='70871d779d23bd0d3c36ee4892fc4a63c97f708c2cd027628fb57163e0c02f18',
@@ -4675,6 +4741,23 @@ ENTRIES: tuple[Equiv, ...] = (
                    'check_manual_cells 只被格式检查入口调（scripts/seg_pins_check.py、scripts/zhengli/check_manual_cells.py、manager seg pin），'
                    '不在任何 Step 路径上；resolved_manual_cells 与 row_segment 套钉子本来就不看这张表（kind 原样套）。'
                    '单测 tests/test_manual_cells.py::test_check_manual_cells_accepts_blank；改前 dev 69914b20，2026-12-03（CV2）'),
+    # 2026-12-04 CV2 嵌套小注并格 row_segment.nested_pair_gate／nested_note_split（缺省关，关时 segment_column 不进新代码，产物逐字节同）
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='ad3d6b5e4a953b0792b6e3206fc5305b7e84850ec561cc9baa95490f90f6fc6f',
+          old='8b2bfcbddc4537af995ec85f6ba907c071e399c42aa04ed507ade665d3f2f19d',
+          evidence=_NESTED_1204),
+    Equiv(module='open_guji_cv.impl.keben.row_boundaries',
+          new='e41177f3d709439da040864febcb00437bbb7e85f02b1283635b8b7e60b8a777',
+          old='14037f54463abb26f7993c0bb71030b0ee89dc092f838c5dba7b6610d4e103d1',
+          evidence=_NESTED_1204),
+    Equiv(module='open_guji_cv.impl.keben.jiazhu_net',
+          new='e787c4d7fcb1953791f6222da3651edc9bb31e17dfde060aa02099d7606bd5db',
+          old='781ec2c88aaef7391043493b2ef18ab047f58773bfd290eda3e250d2c1f952bf',
+          evidence=_NESTED_1204),
+    Equiv(module='open_guji_cv.impl.keben.jiazhu_split',
+          new='86b700707c0eeb8240054955e6079bc813e107cd565285662c954d7a844ba166',
+          old='192f98593fcc37898e14a2b5f40047235dde55f88492dc298b48ecb58cb5aef4',
+          evidence=_NESTED_1204),
 )
 
 
@@ -4752,6 +4835,11 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是 column_warp 新加 code_dep seg.edge_expand（列窗外扩，column_warp.edge_expand 缺省关、不调；CV2 2026-12-03）：
+    # 两块都还是这一版时合回 column_warp 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 dev 相同；之后哪块真改了照常过期
+    "open_guji_cv.steps.column_warp": ("18cef7d2ba3a258aae2057ab103133a381f82ddd08da46674207019e8d9e4f29", (
+        ("open_guji_cv.steps.column_warp", "18cef7d2ba3a258aae2057ab103133a381f82ddd08da46674207019e8d9e4f29"),
+        ("open_guji_cv.seg.edge_expand", "3983395ae8857fea667f49ac1557e9a776676f2004ee997162d75fa874b1d6e3"))),
     # 不是拆分、是 border_detect 新加 code_dep impl.keben.crop_fix（页图裁偏的列线修正，border_detect.crop_fix 缺省关、不调；CV1 Q12 2026-12-01，cv#2384）：
     # 两块都还是这一版时合回 border_detect 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 dev 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.border_detect": ("3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78", (
@@ -4807,7 +4895,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         # 4d 清理（CV3 2026-11-28）：新加的 flow_solver 一块（flow_solver.<解法> 五个方法），没书配它时不影响产物，见 _FLOW_SOLVER_1128
         ("open_guji_cv.groups.near_methods.flow_solver", "1333d6a2b845a4b8a784ef6311367966cfd1901748d0ab80f7134f481345b4cb"),
         # Q4（CV3 2026-12-01）：新加的 group_disc 一块（通用组内分类器），没书配它时不影响产物，见 _GROUP_DISC_1201
-        ("open_guji_cv.groups.near_methods.group_disc", "ca03b4c97a6097a6056b828355afd1268f987db508e6e58783cdb7d3bdb57b7f"),)),
+        ("open_guji_cv.groups.near_methods.group_disc", "ca03b4c97a6097a6056b828355afd1268f987db508e6e58783cdb7d3bdb57b7f"),
+        # CV3 12-03：新加的 family_clf 一块（字族 K 类分类器），没书配它时不影响产物，见 _FAMILY_CLF_1203
+        ("open_guji_cv.groups.near_methods.family_clf", "7eb9c192efebb69e94376c3a07606c549f5e58fd6064ba40c04196553c70cfb2"),)),
     # 2026-11-28 vis3 影子（CV4，cv #2042）：seed_admit 新加 code_dep seed_admit_vis3（缺省关的影子读口，只写 evidence.vis3_shadow），
     # 同时 seed_admit_params 加缺省 false 的 vis3_shadow（不进参数 dump）。两块都还是这一版时合回 seed_admit_params 一项，指纹不变；
     # 证据同上面 seed_admit 那条 Equiv（char_decide 殿本 vol01 3 页与 origin/dev 逐字节相同）。

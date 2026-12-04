@@ -228,6 +228,9 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.vis_ruling_stable_ctx, ("vis_ruling_stable_ctx",)),
     (lambda p: not p.vis_ruling_skip_human, ("vis_ruling_skip_human",)),
     (lambda p: not p.vis_ruling_mark_human, ("vis_ruling_mark_human",)),
+    (lambda p: p.ruling_release_gate, ("ruling_release_gate",)),
+    (lambda p: p.ctx_release_gate, ("ctx_release_gate",)),
+    (lambda p: not p.ruling_carve_pairs, ("ruling_carve_pairs",)),
     (lambda p: not p.stale_follow_rename, ("stale_follow_rename",)),
     (lambda p: not p.codepoint_no_exempt, ("codepoint_no_exempt",)),
     (lambda p: not p.group_flow_ruling_first, ("group_flow_ruling_first",)),
@@ -629,9 +632,21 @@ class SeedAdmitParams(BaseModel):
     来源不明的也跳（CV0 12-01 定）：12-01 之前的老裁定没写 level，认不出是人判还是模型判，评测口径下 level 缺失或 unknown 一律当人判，
     只读明确 level=ai／machine 的（`RulingStore.put` 模型判的现在明写 level=ai；`rulings.skip_in_eval`）。等 GM2 回填 level 后老裁定里的 AI 判才重新可读。"""
     vis_ruling_mark_human: bool = False
+    ruling_carve_pairs: str = ""
+    """放行闸的刻形字对表名（书级；`config/carve_pairs/<名>.tsv`，目前只有 `全唐文`；缺省空＝不用）：AI 字与机器首选或整理本字构成按刻形记的字对
+    （剌刺、疎踈…）时不放、留人看图（A 档纯文意组不受它拦）。缺省值不进参数 dump。"""
+    ruling_release_gate: bool = True
+    """AI 裁定放行闸（缺省开；2026-12-03，用户定「放行要有第二个独立证据」，GM3 口径）：`vis_ruling` 通道命中的裁定字按 `groups/release_gate` 判档——
+    等于机器首选或整理本字（B）、纯文意组（A）放；形近组内但与二者都不同（G）须有看图路／检索出处；组外（C）、非 high、两路不一致一律不放，
+    记 `evidence.release_gate_hold`。关＝回到闸前口径（只用于复现旧包，不要在生产册上关）。缺省值不进参数 dump。"""
     """审计口径（CV4 2026-12-01）：看图判通道命中的裁定若是人判的（payload.level=human），`evidence.vis_ruling.level` 记 `human`，
     供评测的 `human_leak` 统计（人判记 human、来源不明记 unknown，ai 不写）；缺省关、关时不进参数 dump、产物逐字节不变。与 `vis_ruling_skip_human` 配合：skip 开时根本读不到人判，无需 mark；
     要量「不加 skip 时泄漏了多少」就只开 mark。"""
+    ctx_release_gate: bool = True
+    """文意放行通道过放行闸（缺省开；2026-12-04，用户「放行要有第二个独立证据」延伸，总管令）：折叠组 `fold_ctx_vias`（`fold.via=ctx`）和字组流程里只靠
+    文意大模型（`ctx_l3`／`ctx_llm`／二审小组）给字的补放，按 `groups/release_gate.ctx_release_gate` 判档——B（等于机器首选或整理本字）、A（纯文意组）放；
+    strong 的 G（形近组内、与二者都不同）须有看图路；非 strong（mid、单遍）只限 A／B 档；C（组外）不放。被拦的留待审并记 `evidence.release_gate_hold`
+    （折叠组）或待审原因 `group_flow_release_gate`（字组流程）。刻形字对表沿用 `ruling_carve_pairs`。关＝回到闸前口径（只用于复现旧包）。缺省值不进参数 dump。"""
     ruling_by_u: bool = False
     """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q；书级，缺省关、关时不进参数 dump、行为不变；
     开的册 seed_admit 起往下过期，L1）。开：`_vis_ruling_pass` 与 fold 遍在窗口键、版本等价、格锚点都没中之后再查一档——

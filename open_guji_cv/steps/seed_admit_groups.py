@@ -409,7 +409,7 @@ def _anchor_cand_ok(ch: str, cid: str, ref: str | None, mmap: dict | None) -> bo
 
 
 def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None = None, mmap: dict | None = None,
-                     umap: dict | None = None, stable: tuple | None = None) -> int:
+                     umap: dict | None = None, stable: tuple | None = None, same=None) -> int:
     """无组格的看图判裁定（`SeedAdmitParams.vis_rulings`）：待审格按前后文窗口（与 `ctx_hash` 同口径，宽 20）查裁定库，
     命中高把握可放的裁定 → 放行成裁定的字（通道 `vis_ruling`，provenance `match`，`evidence.vis_ruling` 留裁定摘要）。
     另：已放行格命中 `route=code_conflict` 的 src-1 裁定（同一私用码在源文本里是另一个字）→ 降回待审（见下）。
@@ -522,6 +522,17 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
             continue
         if (v.get("ref") or "") != (ref_ or ""):
             continue                                 # 整理本对位字变了：不是当初看的那一格
+        if getattr(p, "ruling_release_gate", True):
+            # AI 放行闸（2026-12-03，用户定「放行要有第二个独立证据」；groups/release_gate）：B（等于机器首选或整理本字）、A（纯文意组）放；
+            # G（形近组内、与二者都不同）须有看图路／检索出处；C（组外）、两路不一致、非 high 不放，留人审并记 `release_gate_hold`
+            from ..groups import release_gate as _rg
+            _m = (mmap or {}).get(r.id)
+            _cands = list(getattr(_m, "candidates", None) or [])
+            _machine = (_cands[0][0] if _cands else None) or r.char or ""
+            _why = _rg.release_gate(v["char"], _machine, ref_ or "", v, same=same, carve=_rg.carve_pairs(getattr(p, "ruling_carve_pairs", "")))
+            if _why:
+                r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": v["char"], "why": _why, "ver": vt}}
+                continue
         if half_ok and is_half and (v.get("cell") != r.id or v["char"] != ref_):
             continue                                 # 半格：裁定的格号须＝当前格号（重切后不落到别的图），且字＝整理本字（不走白名单越过）
         if ovr is not None and vt == "ctx-m1" and ref_ and v["char"] != ref_ and not _override_ok(ovr, v["char"], ref_):
@@ -644,9 +655,17 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, 
 _FOLD_ASPECT_PAIRS = {"ry": ("日", "曰")}
 
 
+def _rg_carve(p) -> dict:
+    """放行闸的刻形字对表（书级 `ruling_carve_pairs`；`ctx_release_gate` 关或没配＝空）。"""
+    if not getattr(p, "ctx_release_gate", True) or not getattr(p, "ruling_carve_pairs", ""):
+        return {}
+    from ..groups import release_gate as _rg
+    return _rg.carve_pairs(p.ruling_carve_pairs)
+
+
 def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, coord: dict | None = None,
                wh: dict | None = None, dmap: dict | None = None, cells_sha: str | None = None, umap: dict | None = None,
-               aspect: dict | None = None, gate=None) -> int:
+               aspect: dict | None = None, gate=None, same=None) -> int:
     """折叠组（`SeedAdmitParams.fold_groups`）：待审格的字组在名单里、整理本字在组内 → 放整理本字。→ 放行数净增。
     护栏（缺省关）：`fold_ruling_first` 有本组裁定先用裁定字；`fold_lib_top_in_group` 库首位须在组内；
     扩展 `fold_coord_ref`（`coord` 由调用方给）：现役对位缺用坐标对位、未入组格按库首位入折叠组。
@@ -774,6 +793,17 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
                 if (t and t.get("char") in mem and str(t.get("why", "")).startswith("agree")
                         and str(t.get("via") or "ctx").split(":")[-1] in p.fold_ctx_vias and (t.get("strong") or not p.fold_ctx_strong)):
                     ch, via, extra = t["char"], "ctx", {"ctx": t.get("via") or "ctx", **({"strong": True} if t.get("strong") else {})}
+                    if getattr(p, "ctx_release_gate", True):
+                        # 文意通道过放行闸（2026-12-04）：只有文意一路证据，B／A 档放，strong 的 G 要看图路（这里没有）、非 strong 只限 A／B 档；
+                        # 被拦就当文意没给字：往下走整理本字（或待文意），记 `evidence.release_gate_hold`
+                        from ..groups import release_gate as _rg
+                        _m = (mmap or {}).get(r.id)
+                        _cands = list(getattr(_m, "candidates", None) or [])
+                        _why = _rg.ctx_release_gate(ch, (_cands[0][0] if _cands else None) or r.char or "", ref or "",
+                                                    strong=bool(t.get("strong")), same=same, carve=_rg_carve(p))
+                        if _why:
+                            r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": ch, "why": _why, "via": "fold_ctx"}}
+                            ch, via, extra = None, None, {}
             if ch is None:
                 if no_ref:
                     fp = {"group": gid, **({"ctx_veto": veto} if veto else {})}
@@ -943,6 +973,7 @@ def _flow_config(p, ctx=None, page: int = 0, gate=None):
                      shape_ref_ok=p._rt_shape_ref_ok(),
                      l3_online=_l3_online(p), l3_model=p.group_flow_llm_model, l3_effort=p.group_flow_llm_effort,
                      l3_skip_half=p.group_flow_llm_skip_half, ruling_first=frozenset(p.group_flow_ruling_first), l3_panel=tuple(p.group_flow_llm_panel), l3_panel_groups=tuple(p.group_flow_llm_panel_groups),
+                     ctx_release_gate=getattr(p, "ctx_release_gate", True), ctx_carve=_rg_carve(p),
                      vis_model=(p.group_flow_llm_model if p.group_flow_vis and p.group_flow_llm_model else None),
                      vis_cache=_vis_cache(),
                      vis3_agree=p.group_flow_vis3_agree, vis3_support=p.group_flow_vis3_agree_support, vis3_conf=p.group_flow_vis3_agree_conf,

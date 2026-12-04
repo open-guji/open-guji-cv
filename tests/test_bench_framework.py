@@ -374,3 +374,11 @@ def test_uid_two_stage_gone_ruled_reported(tmp_path):
     assert m["uid_gone_ruled"] == 1 and m["uid_gone_cells"] == 1 and m["uid_new_cells"] == 1
     assert m["uid_gone_ruled_cells"][0]["vol"] == "ws/1/A"
     assert uid_gone_metrics(tmp_path / "nowhere") == {}
+
+
+def test_bench_skip_in_run_is_skipped_not_raised(tmp_path):
+    """run 抛 BenchSkip（缺一份输入、不是跑崩）：execute 写成 skipped、reason 带原文，不抛。"""
+    def run(ctx):
+        raise B.BenchSkip("缺 splits/testset.yaml")
+    r = B.execute(_spec(run=run), _ctx(tmp_path, [{"id": 1, "ok": True}]))
+    assert r.status == "skipped" and "splits/testset.yaml" in r.reason and r.n == 0

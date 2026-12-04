@@ -30,6 +30,11 @@ CELLS = {1: {"admit": True, "char": "甲"}, 2: {"char": "誤"}, 3: {"admit": Tru
 AMAP = {1: "甲", 2: "說", 3: "乙"}
 
 
+def _cells_with(ch):
+    """第 2 格的机器首选＝ch 的 CELLS（放行闸：整理本无字时 AI 字须等于机器首选才放）。"""
+    return {**CELLS, 2: {"char": ch}}
+
+
 def test_hit_lifts(tmp_path):
     n, r = _run(CELLS, AMAP, _store(tmp_path, "甲", "乙"))
     assert n == 1 and (r[2].admit, r[2].char, r[2].channel, r[2].provenance) == (True, "說", "vis_ruling", "match")
@@ -52,7 +57,8 @@ def test_adjacent_blank_cells_use_pre_pass_windows(tmp_path):
     for cell, left, right, ch in (("a", "甲", "□乙", "靑"), ("b", "甲□", "乙", "時")):
         p = st.put("O", "vis-o1", left, right, char=ch, conf="high", why="", model="m", cell=cell)
         p.update({"admit_ok": True, "subclass": "B99", "ref": ""})
-    cells = {1: {"admit": True, "char": "甲"}, 2: {"char": "X"}, 3: {"char": "Y"}, 4: {"admit": True, "char": "乙"}}
+    # 放行闸（#2593）：整理本无字时 AI 字须等于机器首选（B 档），所以格里的机器首选就是裁定字
+    cells = {1: {"admit": True, "char": "甲"}, 2: {"char": "靑"}, 3: {"char": "時"}, 4: {"admit": True, "char": "乙"}}
     n, r = _run(cells, {1: "甲", 2: "", 3: "", 4: "乙"}, st)
     assert n == 2 and (r[2].char, r[3].char) == ("靑", "時")
 
@@ -62,10 +68,11 @@ def test_src_text_ruling_lifts_and_subclass_isolated(tmp_path):
     st = RulingStore(tmp_path)
     p = st.put("O", "src-1", "甲", "乙", char="洶", conf="high", why="x", model="src-text-text_layer", cell=f"{B}:1:2")
     p.update({"admit_ok": True, "subclass": "PUA", "ref": "", "route": "text_layer"})
-    n, r = _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st)
+    cs = _cells_with("洶")                                    # 放行闸：整理本无字时 AI 字须等于机器首选（B 档）
+    n, r = _run(cs, {1: "甲", 2: "", 3: "乙"}, st)
     assert n == 1 and (r[2].char, r[2].channel) == ("洶", "vis_ruling") and r[2].evidence["vis_ruling"]["route"] == "text_layer"
     p["subclass"] = "A68"                                     # src-1 只收 PUA
-    assert _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st)[0] == 0
+    assert _run(cs, {1: "甲", 2: "", 3: "乙"}, st)[0] == 0
 
 
 def test_code_conflict_demotes_admitted_not_human(tmp_path):
@@ -182,15 +189,15 @@ def test_non_han_ruling_char_not_admitted(tmp_path):
         st = RulingStore(tmp_path / ("b" + str(ord(bad))))
         p = st.put("O", "src-1", "甲", "乙", char=bad, conf="high", why="x", model="src-text-text_layer", cell=f"{B}:1:2")
         p.update({"admit_ok": True, "subclass": "PUA", "ref": "", "route": "text_layer"})
-        assert _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st)[0] == 0, bad
+        assert _run(_cells_with(bad), {1: "甲", 2: "", 3: "乙"}, st)[0] == 0, bad
     st = RulingStore(tmp_path / "ok")
     p = st.put("O", "src-1", "甲", "乙", char="\U00020000", conf="high", why="x", model="src-text-text_layer", cell=f"{B}:1:2")
     p.update({"admit_ok": True, "subclass": "PUA", "ref": "", "route": "text_layer"})
-    assert _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st)[0] == 1
+    assert _run(_cells_with("\U00020000"), {1: "甲", 2: "", 3: "乙"}, st)[0] == 1
     st = RulingStore(tmp_path / "extj")                      # Unicode 17 的 Ext J（U+323B0–3347F）是真汉字，py3.12 的 unicodedata 还不认
     p = st.put("O", "src-1", "甲", "乙", char="\U00032BC1", conf="high", why="x", model="src-text-text_layer", cell=f"{B}:1:2")
     p.update({"admit_ok": True, "subclass": "PUA", "ref": "", "route": "text_layer"})
-    assert _run(CELLS, {1: "甲", 2: "", 3: "乙"}, st)[0] == 1
+    assert _run(_cells_with("\U00032BC1"), {1: "甲", 2: "", 3: "乙"}, st)[0] == 1
 
 
 def test_l04_subclass_admitted(tmp_path):

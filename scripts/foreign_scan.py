@@ -49,15 +49,18 @@ def scan_page(gray, char_index: dict, periods: dict, thr: int, side: bool = Fals
     from open_guji_cv.gates.cell_foreign import foreign_ink, side_clip, to_tl
     W = gray.shape[1]
     out = []
+    page_boxes = {col["col"]: [to_tl(c["bbox_page"], W) for c in col.get("chars") or [] if c.get("cell_type") == "char" and c.get("bbox_page")]
+                  for col in char_index.get("columns") or []} if side else {}
     for col in char_index.get("columns") or []:
         chs = [c for c in col.get("chars") or [] if c.get("cell_type") == "char" and c.get("bbox_page")]
         boxes = [to_tl(c["bbox_page"], W) for c in chs]
+        others = [bb for k, v in page_boxes.items() if k != col["col"] for bb in v]
         for i, c in enumerate(chs):
             f = foreign_ink(gray, boxes[i], boxes, i, periods.get(col["col"]), thr)
             sv = None
             if (side and "seal_region" not in (c.get("flags") or [])
                     and not ({(col["col"], None, None), (col["col"], c["slot"], c.get("sub") or None)} & pinned)):
-                sv = max(side_clip(gray, boxes[i], boxes, i, thr))
+                sv = max(side_clip(gray, boxes[i], boxes, i, thr, others))
             out.append({"col": col["col"], "slot": c["slot"], "sub": c.get("sub") or "", "id": c["id"],
                         "kind": c.get("step3_kind") or "", **f, "side": sv})
     return out

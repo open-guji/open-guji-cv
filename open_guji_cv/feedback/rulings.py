@@ -533,14 +533,20 @@ class RulingStore:
 
     def put(self, group: str, prompt_ver: str, left: str, right: str, *, char, conf, why: str, model: str,
             cell: str | None = None, tok: dict | None = None, pending_reason: str | None = None, u: int | None = None,
-            ctx_src: str | None = None, human_by: str | None = None) -> dict:
+            ctx_src: str | None = None, human_by: str | None = None, admit_ok: bool | None = None,
+            ev: list | str | None = None) -> dict:
         """写一条裁定。`human_by`（2026-12-01，CV0／GM2 定）：这条其实是**人**判的（快审页点选、人看图核）时给判的人名——
         事件记 `actor="user"`、`reviewer=<人名>`，payload 记 `level="human"`、`by=<人名>`；`model` 照旧填来路（页型或会话名），
         不再靠它认人。不给＝模型判的，事件与 payload 和加这个参数前逐字节同。
 
         `u`（字格永久编号，manager 有身份账时给）有值才写进 payload；None 时 payload 与加这个参数前逐字节同。
         `ctx_src`：窗口取字口径，按新口径（产物 `evidence.vis_ctx_stable` 的 left/right）写键时给 `ref_or_3a`，记进 `ctx.src`；
-        不给＝旧口径（`evidence.vis_ctx`），payload 逐字节同。"""
+        不给＝旧口径（`evidence.vis_ctx`），payload 逐字节同。
+
+        `admit_ok`（2026-12-04，用户「放行要有第二个独立证据」）：写入方要把这条标成「可放行」时给 True。**模型判的**（没给 `human_by`）写 True 前
+        校验第二证据（`groups.release_gate.second_evidence`：提示词版本是看图路 vis-o1／src-1，或 `ev` 含 vision／search）：缺则写 False，
+        并记 `admit_hold="no_second_evidence"`、不报错——纯文意（如 ctx-m1）的 AI 判不能自己标可放行。人判（`human_by`）不校验。
+        `ev`＝这条的证据来源（"vision"／"search" 或其列表），有值才写进 payload。不给 `admit_ok`、`ev`＝payload 与加这两个参数前逐字节同。"""
         left, right = (left or "")[-WIDTH:], (right or "")[:WIDTH]
         other = char == OTHER                      # “组内字都不是”：char 留空、other=True（字形字段只收单字）
         payload = {"source": SOURCE, "group": group, "char": None if other else char, "other": other, "conf": conf, "why": (why or "")[:60],
@@ -551,6 +557,14 @@ class RulingStore:
             payload["ctx"]["src"] = ctx_src
         if u is not None:
             payload["u"] = int(u)
+        if ev:
+            payload["ev"] = [ev] if isinstance(ev, str) else list(ev)
+        if admit_ok is not None:
+            if admit_ok and not human_by:
+                from ..groups.release_gate import second_evidence
+                if not second_evidence({"prompt_ver": base_ver(prompt_ver), "ev": payload.get("ev")}):
+                    admit_ok, payload["admit_hold"] = False, "no_second_evidence"
+            payload["admit_ok"] = bool(admit_ok)
         if human_by:
             payload["level"], payload["by"] = "human", str(human_by)
         else:

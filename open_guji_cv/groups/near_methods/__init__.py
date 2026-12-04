@@ -50,13 +50,14 @@ from .near_knn import NEAR_KNN_KEYS, near_knn_measure, near_knn_settle, NearKnn 
 from .stroke_veto import STROKE_VETO_KEYS, stroke_veto_trail, StrokeVeto  # noqa: F401
 from .flow_shape import FlowShape  # noqa: F401
 from .pair_clf import PairClf  # noqa: F401
+from .family_clf import FamilyClf  # noqa: F401
 from .group_disc import GroupDisc  # noqa: F401
 from .flow_solver import FLOW_SOLVER_METHODS, FlowSolver  # noqa: F401
 
 
 METHODS = {"cnn_small": CnnSmall, "rr_shape": RrShape, "wu_shape": WuShape, "hou_shape": HouShape,
            "part_shape": PartShape, "pair_shape": PairShape, "book_knn": BookKnn, "near_knn": NearKnn,
-           "stroke_veto": StrokeVeto, "flow_shape": FlowShape, "pair_clf": PairClf, "group_disc": GroupDisc, **FLOW_SOLVER_METHODS}
+           "stroke_veto": StrokeVeto, "flow_shape": FlowShape, "pair_clf": PairClf, "family_clf": FamilyClf, "group_disc": GroupDisc, **FLOW_SOLVER_METHODS}
 
 
 SPEC_KEYS = ("path", "pair", "group", "sim", "borrow")
