@@ -153,7 +153,6 @@ def test_crop_by_key_box_char_vs_cell(tmp_path):
 def test_ctx_neighbours_filtered_by_vertical_distance():
     """列尾格后面若追加了别处的框（夹注／备选／列尾追加项），不能当下邻（SJ 12-03：条图被拉成整列）。"""
     from open_guji_cv.feedback.cell_image import char_boxes
-    from open_guji_cv.products.kinds.chars import CharRec
     pc = _page_chars()
     base = pc.columns[0].chars[0]
     stray = base.model_copy(update={"id": "tbook:1:3:4", "slot": 4, "pos": 4, "bbox_page": (100.0, 900.0, 140.0, 920.0)})

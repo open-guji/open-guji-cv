@@ -14,7 +14,7 @@ from open_guji_cv.clustering.align_eval import build_ngram_index
 from open_guji_cv.clustering.variants import VariantMap
 from open_guji_cv.clustering.witness_cells import witness_readings
 from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit
-from open_guji_cv.steps.seed_admit import SeedAdmitParams, _lane_class, _review_lanes_pass
+from open_guji_cv.steps.seed_admit import SeedAdmitParams, _review_lanes_pass
 
 pytestmark = pytest.mark.usefixtures("no_cnn")   # CNN 通道开不开随环境变，钉成关（overview#407）
 

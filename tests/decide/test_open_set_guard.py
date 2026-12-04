@@ -6,7 +6,6 @@ from types import SimpleNamespace as NS
 import pytest
 
 from open_guji_cv.steps import seed_admit_common as C
-from open_guji_cv.steps.char_decide_reasons import Cell, RULES
 from open_guji_cv.steps.decide import (OPEN_SET_GUARD, OPEN_SET_REF_CHANNELS, open_set_claims, open_set_pass,
                                        open_set_unsure)
 from open_guji_cv.steps.glyph_near import GUARD_KINDS
