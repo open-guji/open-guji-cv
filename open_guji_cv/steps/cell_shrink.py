@@ -545,12 +545,17 @@ _DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "j
                 "end_frame_refit")
 #: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
 _DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row", "manual_ink_fit",
-                        "frame_band_dense", "frame_line_tail_all")   # 12-03 改缺省开（朱楓林集列端粘框，cv2 脉经／史記／汉书 A/B 变坏 0）
+                        "frame_band_dense", "frame_line_tail_all", "own_ink_trim")   # 12-03 改缺省开（朱楓林集列端粘框，cv2 脉经／史記／汉书 A/B 变坏 0）
 
 
 class CellShrinkParams(BaseModel):
     strategy: str = "component_owner"     # | padding_box
     padding_ratio: float = 0.08          # 紧框收好后四周外扩 这个比例×格高（字块留边）
+    own_ink_trim: bool = True
+    """（2026-12-03，缺省开）框只留本格自己的墨：紧框里的连通墨按**整块**判归属——高≥0.12 格高、质心落在本格行区间之外、整块大半（>70%）在框外的，
+    算邻字拖进来的，抹白；框只收被抹的墨探出的那几边、
+    各边收缩都不到 0.03 格高的不动；抹后剩余墨不到原来 0.8 的不动。只收不放。
+    A/B（cut-2e-frame，本版）：史記 42、汉书 02/26、朱楓林集 1、全唐文 053、脉经 1 变坏 0。"""
     min_ink_ratio: float = 0.01          # 格内墨占比低于此当空格，不出紧框
     seal_flag: bool = True
     """印章／大片污损遮挡格打 `seal_region` 旗（2026-09-30 L2，overview#318）：判据就是
@@ -1650,6 +1655,9 @@ class CellShrinkStep(Step):
                 multi_below[pa] = cp    # pa 是切点的上格 → 切点在 pa 下方
             if pb is not None:
                 multi_above[pb] = cp    # pb 是切点的下格 → 切点在 pb 上方
+        own_trim = bool(ctx.params_for(self).own_ink_trim)  # type: ignore[attr-defined]
+        cell_by_pos = {c.pos: c for c in cc.cells if c.kind == "char"}
+        own_comps = _column_comps(img) if own_trim else None
         recs: list[CharRec] = []
         for inst, patch in self._extract_column(ctx, page, cc, img, frame_lines):
             pos = int(inst.idx) + 1
@@ -1660,6 +1668,8 @@ class CellShrinkStep(Step):
             has_patch = patch is not None and getattr(patch, "size", 0) > 0
             if pos in seams and not inst.sub and has_patch:
                 patch, bbox = _apply_seam(img, patch, bbox, *seams[pos])
+            elif has_patch and not inst.sub and own_trim and pos in cell_by_pos:
+                patch, bbox = _own_ink_trim(img, patch, bbox, cell_by_pos[pos], own_comps)
             if inner_edges:
                 if has_patch:
                     bbox, patch = clip_box_to_inner(bbox, patch, inner_edges)
@@ -1819,11 +1829,18 @@ class CellShrinkStep(Step):
         pos_to_slot = {c.pos: c.slot for c in cc.cells}
         seams = {c.pos: (c.seam_top, c.seam_bottom, c.x0) for c in cc.cells
                  if c.kind == "char" and (c.seam_top or c.seam_bottom)}
+        own_trim = bool(ctx.params_for(self).own_ink_trim)  # type: ignore[attr-defined]
+        cell_by_pos = {c.pos: c for c in cc.cells if c.kind == "char"}
+        own_comps = None
         for inst, patch in self._extracted(ctx, page, col, cc, img, cells, alt):
             pos = int(inst.idx) + 1
             if pos_to_slot.get(pos) == slot and (inst.sub or "") == sub and patch is not None:
                 if pos in seams and not sub:
                     patch, _ = _apply_seam(img, patch, tuple(float(v) for v in inst.bbox), *seams[pos])
+                elif own_trim and not sub and not inst.sub and getattr(patch, "size", 0) > 0 and pos in cell_by_pos:
+                    # 与 _column_chars 同口径（再生字块要与当初写进缓存的逐像素相同）
+                    own_comps = _column_comps(img)
+                    patch, _ = _own_ink_trim(img, patch, tuple(float(v) for v in inst.bbox), cell_by_pos[pos], own_comps)
                 return patch
         raise KeyError(f"再生不出字块: {full_key}")
 
@@ -1865,6 +1882,75 @@ def _apply_seam(img: np.ndarray, patch: np.ndarray, bbox: tuple, seam_top, seam_
     if rows.size == 0 or cols.size == 0:
         return masked, bbox
     r0, r1, c0, c1 = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
+    return masked[r0:r1, c0:c1], (float(x0 + c0), float(y0 + r0), float(x0 + c1), float(y0 + r1))
+
+
+_OWN_MIN_H = 0.12      # own_ink_trim：整块连通墨高占格高不到这么多的是污点碎屑，不动（金标把背景污点算在框内）
+_OWN_IN_MAX = 0.30     # 整块连通墨落在本框内的不超过这么多、且质心在本格行区间外，才算邻字探进来的残笔
+_OWN_MIN_GAIN = 0.03   # 各边收缩都不到格高这么多的不动（脉经 1:40:7:1 两边各收 2px，金标把边缘墨算在框内）
+_OWN_KEEP = 0.8        # 抹完框内墨不到原来这么多就不动（两字笔画相连的别抹掉本字：汉书 02:2:8:18「會」下半「日」连着下字，占框内墨 0.33）
+
+
+def _column_comps(img: np.ndarray):
+    """整列图的 8 连通墨块（own_ink_trim 用；整块算质心与面积，不被字框切片截断）。"""
+    import cv2
+    if img.ndim != 2:
+        return None
+    return cv2.connectedComponentsWithStats((img < 128).astype(np.uint8), connectivity=8)
+
+
+def _own_ink_trim(img: np.ndarray, patch: np.ndarray, bbox: tuple, cell, comps):
+    """框内墨块按**整块**判归属：质心落在本格 [y0,y1] 之外、且整块大半在框外的（邻字探进框的笔画，含被框截成薄片的）抹白，
+    框收到剩余墨（只收不放）。"""
+    if comps is None:
+        return patch, bbox
+    x0, y0, x1, y1 = (int(round(v)) for v in bbox)
+    if y1 <= y0 or x1 <= x0:
+        return patch, bbox
+    if patch.shape[:2] != (y1 - y0, x1 - x0):
+        return patch, bbox          # 字块带外扩留白、与框不对应：不动
+    n, lab, st, cen = comps
+    sub = lab[y0:y1, x0:x1]
+    ids, inside = np.unique(sub[sub > 0], return_counts=True)
+    if ids.size < 2:
+        return patch, bbox
+    cell_h = float(cell.y1 - cell.y0)
+    drop = []
+    for i, k in zip(ids, inside):
+        tot = float(st[i, 4])
+        if st[i, 3] < _OWN_MIN_H * cell_h:
+            continue
+        if cell.y0 <= cen[i][1] <= cell.y1:
+            continue
+        if k / tot <= _OWN_IN_MAX:
+            drop.append(i)
+    if not drop:
+        return patch, bbox
+    gone = np.isin(sub, drop)
+    keep_mask = (patch < 128 if patch.ndim == 2 else patch.min(axis=2) < 128) & ~gone
+    if keep_mask.sum() < _OWN_KEEP * float(((patch < 128) if patch.ndim == 2 else (patch.min(axis=2) < 128)).sum()):
+        return patch, bbox
+    if not keep_mask.any():
+        return patch, bbox
+    rows = np.nonzero(keep_mask.any(axis=1))[0]
+    cols = np.nonzero(keep_mask.any(axis=0))[0]
+    r0, r1, c0, c1 = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
+    # 只收被抹的墨确实探出的那几边：抹掉的墨没越过剩余墨的边，这条边留原位（框本来比墨宽的留白、金标算在框内的边缘碎墨不动；史記 42:2:6:4）
+    grows = np.nonzero(gone.any(axis=1))[0]
+    gcols = np.nonzero(gone.any(axis=0))[0]
+    h, w = gone.shape
+    if not grows[0] < r0:
+        r0 = 0
+    if not grows[-1] + 1 > r1:
+        r1 = h
+    if not gcols[0] < c0:
+        c0 = 0
+    if not gcols[-1] + 1 > c1:
+        c1 = w
+    if max(c0, (x1 - x0) - c1, r0, (y1 - y0) - r1) < _OWN_MIN_GAIN * cell_h:
+        return patch, bbox
+    masked = patch.copy()
+    masked[gone] = 255
     return masked[r0:r1, c0:c1], (float(x0 + c0), float(y0 + r0), float(x0 + c1), float(y0 + r1))
 
 
