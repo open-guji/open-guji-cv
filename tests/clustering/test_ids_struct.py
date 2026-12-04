@@ -10,14 +10,13 @@ from __future__ import annotations
 
 import pytest
 
-from open_guji_cv.clustering.ids_struct import (IDC, SINGLE, IdsIndex, Node,
-                                                STRUCT_CLASSES, build_slot_labels,
+from open_guji_cv.clustering.ids_struct import (SINGLE, STRUCT_CLASSES, build_slot_labels,
                                                 component_consistency, slot_keys_of,
                                                 struct_index, struct_rerank,
                                                 load_table, parse_ids,
                                                 pick_primary, shared_index,
                                                 structure_of, tokenize,
-                                                atom_multiset, atom1_pairs,
+                                                atom1_pairs,
                                                 build_confusable_pairs,
                                                 confusable_detail, is_confusable,
                                                 first_level_freq,
