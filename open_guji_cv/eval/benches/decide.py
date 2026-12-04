@@ -123,11 +123,11 @@ def _call(cmd: list, ctx: BenchCtx, log: str, env: dict | None = None) -> None:
         raise RuntimeError(f"decide-bench 跑失败（日志 {ctx.work}/{log}，退出码 {r.returncode}）：{tail}")
 
 
-def _heldout(ctx: BenchCtx, shard: Path, ws: Path) -> tuple[Path, Path]:
+def _heldout(ctx: BenchCtx, shard: Path, ws: Path) -> tuple[Path, Path, dict]:
     """`--arg lib=heldout`：字形库副本里删掉 splits/testset.yaml 的测试册／页上的本书刻例，分片的起跑步改成 `glyph_match`
     （冻结包里的 3a 是用含测试页刻例的库出的，要在留出库上重跑才干净；3a 之前的产物照用冻结包）。只接 frozen 层、不带 d4 对照；
     副本放 `<work>/ws-heldout`，删掉的实例号写 `<work>/lib_holdout.json`，原工作区与中心库不动。Q9 12-04：脉经测试页本书刻例 2,679 例。"""
-    from ..lib_holdout import heldout_workspace, test_scope
+    from ..lib_holdout import heldout_data_home, heldout_workspace, test_scope
     if _d4(ctx) or ctx.args.get("set") == ROUGH:
         raise NotImplementedError("lib=heldout 只接 frozen 层的 small／large／maijing／qtw-new（不含 d4 对照、rough）")
     ts = Path(ctx.res["dataset"]) / "splits" / "testset.yaml"
@@ -136,7 +136,15 @@ def _heldout(ctx: BenchCtx, shard: Path, ws: Path) -> tuple[Path, Path]:
     whole, pages = test_scope(ts, ctx.book)
     if not whole and not pages:
         raise BenchSkip(f"testset.yaml 里没有 {ctx.book} 的 test 册页，留出无从谈起")
-    removed = heldout_workspace(ws, ctx.work / "ws-heldout", whole, pages)
+    env: dict = {}
+    if (Path(ws) / ".central.json").is_file() and ctx.res.get("data") and ctx.res.get("data_home"):
+        # 中心库工作区：字形库读数据目录，造一份留出过的数据目录副本、`GUJI_DATA_HOME` 指过去，工作区本身不动
+        dh = ctx.work / "data-heldout"
+        removed = heldout_data_home(Path(ctx.res["data_home"]), Path(ctx.res["data"]), dh, whole, pages)
+        env, hws = {"GUJI_DATA_HOME": str(dh)}, Path(ws)
+    else:
+        removed = heldout_workspace(ws, ctx.work / "ws-heldout", whole, pages, data=ctx.res.get("data"))
+        hws = ctx.work / "ws-heldout"
     sh = ctx.work / "shard-heldout"
     if sh.exists():
         shutil.rmtree(sh)
@@ -146,7 +154,7 @@ def _heldout(ctx: BenchCtx, shard: Path, ws: Path) -> tuple[Path, Path]:
     (sh / "bench.yaml").write_text(yaml.safe_dump(y, allow_unicode=True), encoding="utf-8")
     (ctx.work / "lib_holdout.json").write_text(json.dumps(
         {"whole_vols": sorted(whole), "pages": len(pages), "removed": removed}, ensure_ascii=False), encoding="utf-8")
-    return sh, ctx.work / "ws-heldout"
+    return sh, hws, env
 
 
 def run(ctx: BenchCtx) -> Path:
@@ -173,8 +181,9 @@ def run(ctx: BenchCtx) -> Path:
     if not vols:
         raise LookupError("no_gold")
     shard, ws = _shard(ctx), Path(ctx.res["ws"])
+    ho_env: dict = {}
     if ctx.args.get("lib", "current") == "heldout":
-        shard, ws = _heldout(ctx, shard, ws)
+        shard, ws, ho_env = _heldout(ctx, shard, ws)
     cmd = [sys.executable, str(here / "run.py"), "--shard", str(shard), "--ws", f"{dws(ctx.book)}={ws}",
            "--work", str(ctx.work), "--name", "bench", "--books", ",".join(vols), "--no-warm-check", "--guji", _guji()]
     if ctx.args.get("group_pages"):          # decide-groups：只跑组内格最多的 N 页（抽样，压耗时）
@@ -199,7 +208,7 @@ def run(ctx: BenchCtx) -> Path:
         _call(cmd + ["--params-a", json.dumps(pa), "--params", json.dumps(pb)], ctx, "run.log", _d4_env(ctx))
         _group_check(ctx, vols, "Q")
         return ctx.work / "bench-B.jsonl"
-    _call(cmd, ctx, "run.log", _d4_env(ctx) if d4 else None)
+    _call(cmd, ctx, "run.log", {**(_d4_env(ctx) if d4 else {}), **ho_env} or None)
     _group_check(ctx, vols)
     return ctx.work / "bench-A.jsonl"
 
