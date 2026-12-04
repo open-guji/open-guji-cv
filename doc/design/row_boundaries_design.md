@@ -1,6 +1,6 @@
 # 列内字格纵向边界（row_boundaries）—— 设计记录
 
-代码：`open_guji_cv/utils/row_boundaries.py`；测试：`tests/test_row_boundaries.py`；
+代码：`open_guji_cv/utils/row_boundaries.py`；测试：`tests/impl/test_row_boundaries.py`；
 数据集：`open-guji-dataset/char-segmentation/row-boundaries`（人工核校金标，
 目前 1 页 vol02/135）。**尚未接入生产管线**，跟 `peak_line_search.py` 一样先
 作为独立工具落地，等更多页验证过再考虑要不要接进 `grid_segment.py`。
@@ -248,7 +248,7 @@ vol01_33.json`（9 列，含每列 `n_slots` 与 `raised` 标记）。
 
 本文档记录的实验过程主要在会话临时目录里完成，未随代码库提交（比较
 探索性、版本很多）；`open_guji_cv/utils/row_boundaries.py` 是最终收敛版本
-的干净重写，跟 `tests/test_row_boundaries.py` 里的合成数据测试可以独立
+的干净重写，跟 `tests/impl/test_row_boundaries.py` 里的合成数据测试可以独立
 验证核心逻辑。要在真实页面上复现效果，需要：
 1. 用 `peak_line_search.py`（或 `border_detect.py`）找到页面的竖直界行 +
    上下边框；
@@ -281,7 +281,7 @@ vol02_135.json`（含每列的矫正几何参数 + 人工核校边界）。
 让裁判再去翻那些，是没评测过的行为。**为什么不让 U-Net 直接出切线**：它边界毛（≤20px 只有 77%），
 几何候选干净；让它当裁判，取两者之长。
 
-**数字**（同一 673 条；`research/touch_resolve/verify_prod_judge.py` 用与 RowSegmentStep 相同入参在内存里跑）：
+**数字**（同一 673 条；`scripts/touch_resolve/verify_prod_judge.py` 用与 RowSegmentStep 相同入参在内存里跑）：
 见 overview 05 卡「一天的总结论」表与本节末尾的落地核对记录。
 
 **代价**：每列多 ~0.1 s（GPU），只在有多候选的切点上前向。torch / 权重不可用时 `get_judge()` 返回 None，
