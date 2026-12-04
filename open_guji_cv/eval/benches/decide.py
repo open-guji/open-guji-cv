@@ -25,7 +25,7 @@ from pathlib import Path
 
 import yaml
 
-from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
+from ..bench import BenchCtx, BenchResult, BenchSkip, BenchSpec, Guard, register
 
 SETS = ("small", "large")
 NEW_SETS = ("qtw-new", "maijing")    # --set qtw-new：全唐文新册 031、046（金标稀疏，只跑有金标的页；不进 dyn／decide-groups 的 SETS）；maijing：脉经第 1 册测试集
@@ -131,11 +131,11 @@ def _heldout(ctx: BenchCtx, shard: Path, ws: Path) -> tuple[Path, Path]:
     if _d4(ctx) or ctx.args.get("set") == ROUGH:
         raise NotImplementedError("lib=heldout 只接 frozen 层的 small／large／maijing／qtw-new（不含 d4 对照、rough）")
     ts = Path(ctx.res["dataset"]) / "splits" / "testset.yaml"
-    if not ts.is_file():
-        raise LookupError(f"lib=heldout 要 dataset 的 splits/testset.yaml（{ts}）")
+    if not ts.is_file():       # 稀疏检出没带 splits/ 等：不是跑崩，按 skipped 报（manager #1767 修取数）
+        raise BenchSkip(f"lib=heldout 要 dataset 的 splits/testset.yaml，没取到（{ts}）")
     whole, pages = test_scope(ts, ctx.book)
     if not whole and not pages:
-        raise LookupError(f"testset.yaml 里没有 {ctx.book} 的 test 册页，留出无从谈起")
+        raise BenchSkip(f"testset.yaml 里没有 {ctx.book} 的 test 册页，留出无从谈起")
     removed = heldout_workspace(ws, ctx.work / "ws-heldout", whole, pages)
     sh = ctx.work / "shard-heldout"
     if sh.exists():

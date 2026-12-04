@@ -261,6 +261,11 @@ class BenchResult:
                 **({"trust": self.trust} if self.trust else {})}
 
 
+class BenchSkip(Exception):
+    """bench 的 `run` 发现缺一份输入、但不是跑崩了（如留出臂要的 splits/testset.yaml 没取到）：`execute` 接住，
+    写成 `skipped`（reason＝异常文字）出 result.json，不抛、不记 failed、不判分。"""
+
+
 def skipped(spec: BenchSpec, ctx: BenchCtx, reason: str, status: str = "skipped") -> BenchResult:
     return BenchResult(spec.id, ctx.book, ctx.vols, {}, spec.primary, status=status, reason=reason, env=ctx.env)
 
@@ -467,7 +472,12 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
         r = skipped(spec, ctx, why, status="failed")
         r.seconds = time.time() - t0
         return r
-    pred = spec.run(ctx)
+    try:
+        pred = spec.run(ctx)
+    except BenchSkip as e:
+        r = skipped(spec, ctx, str(e))
+        r.seconds = time.time() - t0
+        return r
     r = spec.score(ctx, pred)
     r.env = {**ctx.env, **r.env}
     r.env["score_rev"] = spec.score_rev
