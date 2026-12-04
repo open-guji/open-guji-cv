@@ -1398,7 +1398,6 @@ def rigid_bounds(proj: np.ndarray, page_phase: float, cell_h: float,
 
     微调只容忍板歪/扫描形变；空列/稀疏列信号弱时代价面平坦，
     平局偏向页面相位（刻本栏格跨列统一）。"""
-    L = len(proj)
     smooth = _smooth(proj, cell_h)
     r = micro * cell_h
     best_phase, best_cost = max(0.0, page_phase), float("inf")
@@ -2114,7 +2113,6 @@ def cells_from_bounds(col_gray: np.ndarray, bounds: list[float],
     （clip_refit 挪格之后的常见后果，见该函数 docstring）。
     """
     n_chars = len(bounds) - 1
-    w = col_gray.shape[1]
     L = col_gray.shape[0]
     cells: list[dict] = []
     if bounds[0] > 0.5:

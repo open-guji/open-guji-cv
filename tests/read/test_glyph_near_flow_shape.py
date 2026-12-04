@@ -54,7 +54,7 @@ def test_fingerprint_by_group_not_path():
 
 
 @pytest.mark.parametrize("kind", ["入", "人", "八", "blank"])
-@pytest.mark.parametrize("gid", ["rr", "zy", "dt"])
+@pytest.mark.parametrize("gid", [pytest.param("rr", marks=pytest.mark.needs_r2), "zy", "dt"])   # rr 要 R2 上的 models/rr_clf
 def test_same_evidence_as_3a_stage_shape(kind, gid):
     """3a 5a.2 那一行（`MatchRec.stage.shape[]`）与 3b 证据同键同值。"""
     from open_guji_cv.groups.flow import FlowConfig
@@ -94,6 +94,7 @@ def test_registry_handling_allows_flow_shape():
     assert "flow_shape" not in NR.handling_of("jys")["methods"]
 
 
+@pytest.mark.needs_r2   # rr 组要 models/rr_clf/forest.npz
 def test_glyph_near_flow_shape_end_to_end(tmp_path):
     book = make_book("tbook", params={"glyph_near": {"groups": {"rr": {"ref": "rr", "trigger": "cands", "methods": {"flow_shape": SPEC}}}}})
     ctx = make_ctx(tmp_path, book, raw={1: np.full((300, 300), 255, np.uint8)})
