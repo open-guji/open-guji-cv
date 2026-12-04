@@ -46,6 +46,14 @@ def test_adopt_half_isolated_and_in_run():
     assert runs == {} and tail_a == set()
 
 
+def test_adopt_half_lone_veto_next_to_solo():
+    """殿本 01:161:6 等：單行小注 solo 旁夹的居中小字不当孤格右半（lone_veto）；离 solo 远的孤格照收。"""
+    runs, tail_a = {}, set()
+    N.adopt_half_tails({8: HALF, 12: HALF}, runs, tail_a, lone_veto={6, 8},
+                       split_center=lambda pos: 70.0)
+    assert runs == {12: 70.0} and tail_a == {12}
+
+
 def test_cell_patch_pads_and_shape():
     col = np.full((300, 120), 255, np.uint8)
     col[0:40] = 0

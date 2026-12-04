@@ -119,8 +119,7 @@ def test_params_default_on_hash_drops_off():
     assert "frame_band_dense" not in h and "frame_line_tail_all" not in h
     assert CellShrinkParams(frame_band_dense=False).model_dump()["frame_band_dense"] is False
     e = ColumnEndParams().model_dump()
-    assert e == {"ink_threshold": 128, "b_margin": True}
-    off = ColumnEndParams(b_margin=False)
-    assert off.model_dump() == {"ink_threshold": 128, "b_margin": False}
+    assert e == {"ink_threshold": 128, "e_fringe_max": 4, "b_margin": True}
+    off = ColumnEndParams(b_margin=False, e_fringe_max=None)
+    assert off.model_dump() == {"ink_threshold": 128, "e_fringe_max": None, "b_margin": False}
     assert off.model_dump(context={"hash": True}) == {"ink_threshold": 128}
-    assert ColumnEndParams(e_fringe_max=4).model_dump() == {"ink_threshold": 128, "e_fringe_max": 4, "b_margin": True}
