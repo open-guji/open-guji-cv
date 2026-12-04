@@ -6,7 +6,7 @@
 规则：
 1. 每个顶层包 / 顶层模块都必须登记在 `LAYER` 里——新增一个包就得想清它在哪一层；
 2. 低层 import 高层（顶层 import 与函数内的惰性 import 都算）= 违规；
-3. 已有的违规登记在 `ALLOWED_UPWARD`（2026-10-17 的存量）。**只许减不许增**：新增违规会红；
+3. 已有的违规登记在 `ALLOWED_UPWARD`（2026-10-17 的存量 42 条，2026-12-04 清理后剩 7 条）。**只许减不许增**：新增违规会红；
    存量修掉了而没从表里删，也会红（逼着表越来越短）。
 
 修一条存量的办法通常是把被依赖的那段代码下沉到低层，或让调用方把依赖传进来（参数 / 回调），
@@ -38,20 +38,18 @@ LAYER: dict[str, int] = {
     "impl": 2,
     # 书级代码（书仓 code/）能用的公开面（2026-11-09）
     "book_api": 1,
-    # L2 算法与产出：聚类/匹配、金标、报告、渲染
+    # L2 算法：聚类/匹配/播种、金标、Step 汇总、页型模型、形近字／异体字组
     "clustering": 2, "gold": 2, "report": 2, "pagetype_model": 2, "groups": 2,
     # L3 管线：Step、门、影子模型、反馈事件
     "gates": 3, "steps": 3, "shadow": 3, "feedback": 3,
-    # L4 应用：评测、审阅、快照、运维、实验
+    # L4 小应用：评测框架与量尺、取钉版模型（审阅、快照、运维、实验 2026-11-04 起在 guji-manager）
     "eval": 4, "ops": 4,
     "preflight": 4,   # 开跑前依赖自检（拆分 P4 从 ops 移出，归 pipeline）
-    # L6 命令行入口
+    # L6 入口：`guji-cv` 命令（L5 原是控制台门面，2026-12-04 清理 B6 退役，层号留空）
     "cli_v2": 6,
-      # 拆分 P1 从 cli_v2 拆出
-      # 拆分 P4 从 cli_v2 拆出（rerun、pagekinds、cache、product）
     # pipeline 公开面（manager 只许 import 它；2026-10-27 拆分 M1）
     "api": 6,
-    # manager 过渡期用 cv 内部的门面（2026-11-02 拆分 P0）
+    # manager 过渡期用 cv 内部名字的表（2026-11-02 拆分 P0；`_EXPORTS` 由 test_manager_api 守）
     "manager_api": 6,
     # L7 `python -m`
     "__main__": 7,
