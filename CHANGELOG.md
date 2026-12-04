@@ -5,8 +5,10 @@
 
 ## [未发版]
 
+## [0.10.32] - 测试中
+
 - 文档（12-04，CV4）：新增 `doc/4-定字/witness3通道.md`，写明 witness3「三证人同源只算一票」与史記／殿本回放数据；纯文档，不动代码、不动指纹。
-- **改指纹（只 `decide_gate` 一步；缺省自动；CV0 2026-12-04，总管令；排 v0.10.33，不进 v0.10.32；等 GM3 殿本 release_bench A/B 贴上再合）**：`DecideGateParams` 加自动填字段 `hanzi`＝`hanzi.slices.variant_digest()`（`gates/decide_gate._edge_variants` 读的单字 variant 边那一片），与接入基线 `BASELINE_VARIANT` 相同不进参数指纹，库这一片变了才进、本步产物才过期。起因：#2623 关系库同步后单字异体对摘要 `var-da1103c2acd6`→`var-30dadace7dd1`（新增 2,828 对异体边，含生僻扩展区字），gate 读口变了而指纹没跟（#2623 条目「未覆盖」那句）。影响面：decide_gate 是只检测、产物不被任何步骤读（模块头第 2 条），所以只让各书的 `decide_gate` 产物判过期，别的步骤与产物逐字节不变；`rare_codepoint` 等旗可能略多。fp-check 比 code_hash 看不出参数指纹的变化（0 步变），变化在参数 dump 里。
+- **改指纹（只 `decide_gate` 一步；缺省自动；CV0 2026-12-04，总管令；#2625 已合进 v0.10.32，关系库同步 #2623 已撤回，所以本版摘要等于基线、参数 dump 不变，指纹不变）**：`DecideGateParams` 加自动填字段 `hanzi`＝`hanzi.slices.variant_digest()`（`gates/decide_gate._edge_variants` 读的单字 variant 边那一片），与接入基线 `BASELINE_VARIANT` 相同不进参数指纹，库这一片变了才进、本步产物才过期。起因：#2623 关系库同步后单字异体对摘要 `var-da1103c2acd6`→`var-30dadace7dd1`（新增 2,828 对异体边，含生僻扩展区字），gate 读口变了而指纹没跟（#2623 条目「未覆盖」那句）。影响面：decide_gate 是只检测、产物不被任何步骤读（模块头第 2 条），所以只让各书的 `decide_gate` 产物判过期，别的步骤与产物逐字节不变；`rare_codepoint` 等旗可能略多。fp-check 比 code_hash 看不出参数指纹的变化（0 步变），变化在参数 dump 里。
 - 文档（12-04，u 迁移清扫）：`doc/参考/字格永久编号u.md` 去掉「没装 manager 才退回 cv 自带 `scripts/export_guji_format.py`」的旧说法（该脚本已不在仓里）；只改文档，指纹不变。
 - PATCH（撤回 #2623，不进 v0.10.32；CV0 2026-12-04，总管令）：关系库同步 hanzi-80b2bd4ff00f 先从 dev 撤回，`config/hanzi/` 与 `near_groups/v2.json` 等回到 hanzi-6793f7864c8f；原因：它新增 2,828 对单字异体边，会让 `decide_gate` 的 `variant_ok` 多放一些格，而 release_bench 测不到。等 CV4 出 decide_gate 端到端「新放行格」清单（#2623 前后两套边，全唐文、殿本、一册写本各一册）、GM3 看过 0 放错，再随 v0.10.33 带回；#2625 的 `decide_gate.hanzi` 摘要仍在，撤回后摘要等于基线，不进参数 dump（该步指纹回到原样）。
 - 新功能（**缺省关**，书层开；PATCH；指纹不变——关着时 glyph_candidate／glyph_analyzer 产物逐字节同、37 步 code_hash 与 dev 逐位相同，已登 code_equiv，新 code_dep `clustering.uni_ocr` 经 SPLITS 合回；CV3 2026-12-04，Sheldon 定）：新小步 3f `glyph_ocr`（外部单字 OCR，fang718 PP-OCRv6 Unicode 模型，模型表 kind `glyph_ocr_unicode`，R2 分 4 片；许可登在 `config/model-provenance.json`），每格存前 50；3c `glyph_candidate.ocr_fuse`（λ，建议 0.01）并进候选重排；收尾 `glyph_analyzer` 读到就加 `evidence.glyph_ocr`（12-04 由 `u` 改名，免与字格永久编号 u、待审格 `ocr` 撞名）。extra `onnx` 加 onnxruntime。全唐文 char-candidates 3c 首位 72.9→78.4。
