@@ -15,7 +15,7 @@
 | `seg/` `impl/` | 切分原语库、各版式（keben／wenben／free…）与套书代码 | CV2 |
 | `clustering/` `groups/` `hanzi/` `variants/` `gloss/` | 字形库与聚类、字组与形近字方法、汉字关系库 | CV3 |
 | `core/` `cli/` `products/` `feedback/` `gates/` `eval/` `utils/` `datastore/` | 引擎与配置、命令行、产物格式、人裁事件、出口闸、评测、工具 | CV0 与各线 |
-| `scripts/` | `scripts/` 下脚本的测试（含 `zhengli_*`，待搬 guji-manager） | 各脚本作者 |
+| `scripts/` | `scripts/` 下脚本的测试（`scripts/zhengli/` 已搬 guji-manager `tools/zhengli/`，这里只剩转发壳守卫） | 各脚本作者 |
 | `e2e/` | 从冻结原图真跑几步的慢用例，自动带 `e2e` 标记 | CV0 |
 | `guards/` | 守仓库本身：分层、测试卫生、配置登记、指纹与等价登记、文档生成、路径与 IO 纪律 | CV0 |
 

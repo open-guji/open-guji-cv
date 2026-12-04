@@ -97,6 +97,7 @@
 
 **定字类 bench 的人裁口径（CV4 2026-12-01，核查见 ai-team `domain/CV/CV4/定字评测人裁污染核查-2026-12-01.md`）**：
 - 评测口径层（`decide_bench/eval_block.py`）统一关两处：`use_human_verdicts=false`、`seed_admit.vis_ruling_skip_human=true`（人判裁定不读）；`decide`／`decide-gate`／`decide-groups` 的 metrics 报 `human_leak`（金标格上被评产物走人裁来源的格数，应 0）。
+- **`decide --arg from=<步骤>`／`from_b=<步骤>`**（CV4 12-04，缺省空＝起点不变）：把分片起跑步提前（拷分片改 `from`，其后各步在本次代码上重算），评第三步缺省关的新信号用，如 `from=glyph_ocr`（B 臂 `--params` 开 `glyph_ocr.enabled`、`glyph_candidate.enabled/ocr_fuse`、`glyph_analyzer.enabled`）。`from_b` 只作用于带 `--params` 的 B 臂（`guji bench ab` 的 A 臂仍从 align_ref 起，省掉 A 臂白跑 OCR）。exp 对区间内没打开的可选步骤也点名跑，`env_check.optional_off_steps` 对其「上游缺失」放行（只看 `--params`，册层打开的不在此列）。不与 `lib=heldout`、d4 对照同给。
 - **`decide-guards` 与 `shiji-multi` 的护栏路径只当护栏、不当精度**：它们读含人裁的现成 main 产物，事故回归例「放行字＝人裁字」在含人裁产物上必然成立；准确率只引 decide 冻结层（关人裁重跑）的数。
 - 已知仍不独立：字形库近邻刻例（同批人裁入库的邻格）、cell-state 的 non_char 金标与排除名单同源；12-01 之前人判的裁定记成 actor=model，评测认不出（等 GM2 回填 level）。涉及形近字线（宫官、己已巳、日曰、符号圈）的 3b／定字精度对外注「可能含人裁泄漏」。
 
