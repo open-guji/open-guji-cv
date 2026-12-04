@@ -1,4 +1,4 @@
-"""3f `glyph_ocr`（外部单字 OCR，2026-12-04）：融合纯函数、预处理、收尾 evidence.u、3c ocr_fuse 接线、骨架位置、缺省关不进指纹。全部自造数据；
+"""3f `glyph_ocr`（外部单字 OCR，2026-12-04）：融合纯函数、预处理、收尾 evidence.glyph_ocr、3c ocr_fuse 接线、骨架位置、缺省关不进指纹。全部自造数据；
 真模型只在本机有 onnxruntime 和分片时做一次冒烟。"""
 from __future__ import annotations
 
@@ -62,9 +62,9 @@ def test_merge_cell_ocr_evidence_and_appends_top1():
     o = CandRec(id="tbook:1:1:1", slot=1, cands=[["丙", 0.97], ["甲", 0.5], ["子", 0.1]])
     r = merge_cell(_match_rec(), None, {}, 5, "elastic", ocr_rec=o)
     assert [c.char for c in r.cands] == ["甲", "乙", "丙"]                  # 次序不变，OCR 首位补在最后
-    assert r.cands[0].evidence["u"] == {"rank": 2, "s": 0.5}
-    assert r.cands[2].evidence == {"u": {"rank": 1, "s": 0.97}} and r.cands[2].p is None
-    assert "u" not in r.cands[1].evidence
+    assert r.cands[0].evidence["glyph_ocr"] == {"rank": 2, "s": 0.5}
+    assert r.cands[2].evidence == {"glyph_ocr": {"rank": 1, "s": 0.97}} and r.cands[2].p is None
+    assert "glyph_ocr" not in r.cands[1].evidence
 
 
 def test_merge_cell_without_ocr_is_unchanged():
@@ -105,7 +105,7 @@ def test_steps_wire_ocr_into_3c_and_final(tmp_path, monkeypatch):
     c3 = out["glyph_candidate"].columns[0].chars[0].cands
     assert [c for c, _ in c3] == ["乙", "甲"]                 # 余弦 甲 1.0 > 乙 0.9，OCR 把 乙 提到第一
     fin = out["glyph_analyzer"].columns[0].chars[0]
-    assert {c.char: c.evidence.get("u") for c in fin.cands}["乙"] == {"rank": 1, "s": 0.99}
+    assert {c.char: c.evidence.get("glyph_ocr") for c in fin.cands}["乙"] == {"rank": 1, "s": 0.99}
 
 
 @pytest.mark.skipif(importlib.util.find_spec("onnxruntime") is None or not list(uni_ocr.model_dir().glob("model.onnx.part*")),
