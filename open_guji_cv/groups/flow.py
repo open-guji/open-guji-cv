@@ -85,6 +85,8 @@ class FlowConfig:
     ruling_first: frozenset = frozenset()              # 书级：这几组文意先查裁定库，命中就照裁定给字（L1 规则、L2 表／小头都让位；seed_admit `group_flow_ruling_first`，全唐文 11-13）
     l3_panel: tuple = ()                               # L3 二审小组 ("模型:effort", …)：首问不稳时全部同字才给字，记 strong（`ctx_llm.panel_verdict`）；空＝不开
     l3_panel_groups: tuple = ()                        # 哪些组用二审小组（其余组不问）
+    ctx_release_gate: bool = False                     # 文意大模型（ctx_l3／ctx_llm／二审小组）单独给字的补放过放行闸（`release_gate.ctx_release_gate`；seed_admit `ctx_release_gate`，缺省开）
+    ctx_carve: dict = field(default_factory=dict)      # 放行闸的刻形字对表（seed_admit `ruling_carve_pairs`）
     canon: Callable[[str], str] | None = None          # 书级码位归一（L2 表键按它归一再比；None＝逐字比）
     l2_drift: int = 0                                  # L2 表键容许远处差几个字位（`ctx_l3.ctx_drift`；0＝逐字比）
     joint: bool = False                                # 共字组联合补放（`entry` 的 "joint"，见 `decide_joint`）
@@ -429,6 +431,31 @@ def decide(g: str, r, cands, ref, cfg: FlowConfig, left=None, right=None, patch_
     if f.families:
         return _pick_form(g, picks[0], r, cands, cfg, patch_fn, trail)
     return picks[0], "agree", trail
+
+
+_AI_CTX_VIAS = ("ctx_l3", "ctx_llm")
+_REF_SOLVERS = ("form:ref", "ref_pair", "provisional", "release_gate")
+
+
+def _ctx_gate_hold(g: str, r, ch: str, why: str, trail: list, ref: str, cands: list, cfg, norm) -> str | None:
+    """文意大模型单独给字的补放过放行闸（`release_gate.ctx_release_gate`）→ 不放的原因，None＝放。
+    只管「给 ch 的只有文意大模型」：别的非文意解法（字形、ids 等）也给了 ch、或是看图路（why=vis）放的，不归这里；
+    L1 规则、L2 小头、成对字的位置判法不是大模型，不拦。strong＝字组流程的 strong（多遍同字至少两遍 high）或二审小组确认。"""
+    if why == "vis":
+        return None
+    sup = [t for t in trail if t.get("char") == ch and t["solver"] not in _REF_SOLVERS]
+    ctx = [t for t in sup if t["solver"] == "ctx"]
+    if not ctx or any(t["solver"] not in ("ctx", "ctx_panel", "vis", "vis3") for t in sup):
+        return None
+    if not any(str(t.get("via") or "ctx").split(":")[-1] in _AI_CTX_VIAS or t.get("panel") for t in ctx):
+        return None
+    from . import release_gate as _rg
+    strong = any(t.get("strong") for t in ctx) or any(t["solver"] == "ctx_panel" for t in sup)
+    machine = (cands[0][0] if cands else None) or r.char or ""
+    same = lambda a, b: norm(a) == norm(b)          # noqa: E731
+    return _rg.ctx_release_gate(ch, machine, ref if ref not in GAPS else "", strong=strong,
+                                vision=any(t["solver"] in ("vis", "vis3") for t in sup),
+                                same=same, carve=cfg.ctx_carve)
 
 
 def _ctx_firm(t: dict) -> bool:
@@ -1052,7 +1079,12 @@ def group_flow_pass(seq: list, amap: dict, cands_of: Callable[[str], list], bloc
                         trail = trail + [v3item]
                 if vch is not None:
                     ch, why = vch, "vis"
-            pv = None if ch is not None else _provisional(g, mode, r, cands_of(r.id) or [], ref, (veto_refs or {}).get(r.id), cfg, norm, trail)
+            if ch is not None and cfg.ctx_release_gate and mode in ("lift", "joint"):
+                gw = _ctx_gate_hold(g, r, ch, why, trail, ref or (veto_refs or {}).get(r.id) or "", cands_of(r.id) or [], cfg, norm)
+                if gw:
+                    trail = trail + [{"solver": "release_gate", "char": None, "why": f"hold:{gw}"}]
+                    ch, why = None, "release_gate"
+            pv = None if (ch is not None or why == "release_gate") else _provisional(g, mode, r, cands_of(r.id) or [], ref, (veto_refs or {}).get(r.id), cfg, norm, trail)
             if pv is not None:
                 # 暂归一兜底：字认得准、写法拆不开 → 放成这组最常见的字形，留痕记原来没放的原因与证人
                 decision, ch = "provisional", pv[0]
