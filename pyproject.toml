@@ -150,6 +150,7 @@ markers = [
     "manual: 依赖真实工作区产物的人工验收测试（如控制台重构快照），默认排除，需要跑时显式加 -m manual",
     "real_sim_default: 要用 glyph_match.sim_model 的真缺省（通用底座，要权重在本机）；别的测试由 conftest 夹具把缺省关回去",
     "strict_4cd: 不给收尾自动补 4c cell_state／4d group_decision 产物，缺了就报错（测必需上游语义用）",
+    "needs_r2: 要用 R2 上按 sha 钉死的模型文件（conftest 开跑前取回，要读令牌）；cv 测试 CI 没令牌，用 -m 'not needs_r2' 不选它们，本机全套照跑",
 ]
 addopts = "-m 'not manual'"
 # 裸跑 `pytest` 只收 tests/（scripts/ 里有 test_ 开头的脚本，不是测试）
