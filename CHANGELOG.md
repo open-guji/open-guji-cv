@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- 新功能（**缺省关**，书层开；PATCH；指纹不变——关着时 column_warp／column_band 产物逐字节同，待登 code_equiv；CV2 2026-12-03，CV0 派）：殿本雙行小注右行字被列窗右沿切半、切点落进字笔缝里（检测线程 12-03 查出约 18 格，钉不了）。`column_warp.edge_expand`（半页宽比例，建议 0.03；新模块 `seg.edge_expand`，外扩时另读可选上游 `seals` 避开印章）与 `column_band.side_cut_keep_blobs`（`seg.side_cut.keep_blob_cut`）。
 - 新功能（**缺省关**，登记表不挂、书层才开；PATCH；指纹不变——没配它的书 37 步 code_hash 与 dev 逐位相同，已登 code_equiv；CV3 2026-12-03，CV4 同意先写 evidence-only）：3b 方法 `family_clf`（QTW 寇／𡨥／冠 字族 K 类＋「他」类分类器，`shape_family/1` 模型文件；只出证据 `{cls,p,p_other,give,char?}`，不定字不放行）
 - PATCH（修错；指纹不变——只动格式检查，不在 Step 路径上，已按构造登 code_equiv；代码 #2589，CV2 2026-12-03 补文档与登记，GM2 报）：manual-cells 格式检查 `check_manual_cells` 认 `kind=blank`（空位钉，manager #1671；`MANUAL_CELL_KINDS` 加 `blank`）。以前全唐文 9 条空位钉过不了格式检查，`guji seg pin` 起稿自这类钉子会被拒写。row_segment 套钉子本来就照 kind 原样套，cell_shrink 对 blank 格记 empty、不裁图块（#2565），两头不用改。
 - 新功能（**缺省关**，书层开；PATCH；指纹不变——关着时 cut_gate 产物逐字节同，已登 code_equiv；CV2 2026-12-03，ZM 报、CV0 批）：`cut_gate.side_clip_min`（0＝关，建议 0.3）＋`side_clip_cells`（3）出口闸列旗 `cell_side_clip`——字框左右沿切在字里、框外还留着半个字（列窗斜了或切点太靠里；殿本 43 册 p1 第 9 列，旧闸与现有规则都量不到）。逐格量框左／右沿外侧与压沿笔画连着的墨÷框内墨（`cell_foreign.side_clip`），过阈值的格记 `cells_foreign[].side` 与 hits `cell_side_clip`，同列够 3 格加列旗；只记旗不拦，人钉的格、大印下的格不量。殿本 16 册旧包 41.7 万格命中 35 格、看图 34 格真截半，列旗 2 列都是真错。离线扫描 `scripts/foreign_scan.py` 同口径加 `side` 列与 `--side-min`／`--side-cells`（只读现行包，不重跑）；`cut-gate-cell` 的规则旗表加 `cell_side_clip`。单测 `tests/test_cell_foreign.py`。
