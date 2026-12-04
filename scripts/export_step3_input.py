@@ -71,7 +71,7 @@ Step3 准不准。所以这里先立一道准入闸，只把「确实是一列�
    而两种真实污染都不贴边：`vol01/151 c4` 是弯界行只探进列**中段**；
    `vol02/3 c9`（vol02 首次抽样金标测出来的）是**背景印章导致整列散布
    噪点**，同样不集中在边缘。这两种污染 `side_floor` 天生看不见——护栏
-   `tests/test_export_step3_input.py::test_side_floor_cannot_see_whole_column_contamination`
+   `tests/scripts/test_export_step3_input.py::test_side_floor_cannot_see_whole_column_contamination`
    把这条焊死，`test_gate_threshold_still_separates_the_human_verdicts`
    改成了 `xfail(strict=True)`（留活证据：谁要是手滑调阈值让它"又通过了"，
    strict xfail 会立刻报警，而不是被当成判据修好了）。

@@ -62,4 +62,4 @@ IDS 里无码部件写 `{P0123}`。
 ## v1 数字（2026-12-04）
 
 基础部件 1,144 个：核心 472、一般 167、罕用 130（URO＋扩A 用到的共 769），扩展 375；无码部件在 URO＋扩A 里用到的 43 个。
-各表：comp 95,467、base 1,036、atom 1,177。守卫 `tests/test_std_ids.py`。
+各表：comp 95,467、base 1,036、atom 1,177。守卫 `tests/hanzi/test_std_ids.py`。

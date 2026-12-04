@@ -72,7 +72,7 @@ GUARD_GROUP = "_guard"
 
 
 #: 缺省可问的组＝第四步现役 `groups.registry.VIS_GROUPS`（抄一份，不 import registry：免得 registry 进本步指纹；
-#: `tests/test_glyph_vis.py` 守着两边相同）
+#: `tests/read/test_glyph_vis.py` 守着两边相同）
 DEFAULT_GROUPS = ("zy", "yz", "men", "wj", "guanm", "chuo", "yh", "xuan")
 
 
