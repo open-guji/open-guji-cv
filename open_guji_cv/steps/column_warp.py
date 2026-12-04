@@ -17,6 +17,7 @@ from ..products.kinds.borders import Borders, VLineRec
 from ..products.kinds.columns import ColumnWindowRec, PageWindows
 from ..impl.keben.column import refine_top_by_frame
 from ..seg.profile import column_profile, denoise_column, stamp_noise_density
+from ..seg.edge_expand import expand_windows
 from ..seg.warp import ColumnWindow, page_column_windows, warp_column
 
 
@@ -40,6 +41,12 @@ class ColumnWarpParams(BaseModel):
     列首多出一条碎片格、列尾一格装两个字（vol49 p187 c7、vol80 p75 c1、vol81 p113 c1）。纸面字距是匀的，竖向该线性。
     开了下游 Step3/Step4 的列图→原图逆映射（`ColumnMapper.of`）按产物里的 `ruled` 跟着换。"""
 
+    edge_expand: float = 0.0
+    """列窗左右外扩（CV2 2026-12-03，CV0 派，`seg.edge_expand`）。缺省 0＝关；>0 时是每侧至多外扩的量，**按半页宽的比例**记（建议 0.03）。
+    拉直前把窗各向外放宽到这个上限再量一遍：有墨块跨着窗沿、窗外多出一截（雙行小注右行的字、个别宽字被窗沿切半，
+    殿本 09:37:3:20a 等，出口闸 `cell_side_clip`），就把那一侧的窗外扩到刚好含住这块墨（加一点余量）。只外扩不收；竖线、版框横条、
+    碎点、一路连到放宽边上的（邻列、界行）不算。外扩量写进 `column_windows` 的左右线，下游不用动。关时不进 dump。"""
+
     top_layers: int | None = None
     """列窗上界按上框几层处理（只管「单线框才上提列窗上界」`refine_top_by_frame` 做不做：<2 做、≥2 不做）。
     不填（缺省）＝跟册配置 `frame_layers.top`。写本（史記）版面上框是两层（框型 2），但多数页上方没有第二道内线，
@@ -50,6 +57,8 @@ class ColumnWarpParams(BaseModel):
     def _drop_off_switches(self, handler):
         """缺省关的开关不进 dump：没开的书 `params_hash` 与加字段之前逐位相同。"""
         d = handler(self)
+        if isinstance(d, dict) and not self.edge_expand:
+            d.pop("edge_expand", None)
         if isinstance(d, dict) and self.top_layers is None:
             d.pop("top_layers", None)
         if isinstance(d, dict) and not self.ruled_warp:
@@ -71,10 +80,11 @@ class ColumnWarpStep(Step):
     spec = StepSpec(
         id="column_warp", title="2a 单列拉直（射影 + 去噪）", version="2.0", unit="column",   # 2.0：五小步拆分，只留拉直去噪；定字带归 column_band，列端抹框归 column_end
         consumes=("raw_page", "borders", "border_detect_gate_manifest"),
+        optional_consumes=("seals",), optional_consumes_when=(("seals", "edge_expand"),),   # 外扩时避开印章（edge_expand 关着不进指纹）
         produces=("column_windows", "column_raw"),
         params=ColumnWarpParams,
         code_deps=("open_guji_cv.seg.warp", "open_guji_cv.seg.profile", "open_guji_cv.impl.keben.column",
-                   "open_guji_cv.impl.keben.border", "open_guji_cv.seg.polyline", "open_guji_cv.seg.frame_types"),
+                   "open_guji_cv.impl.keben.border", "open_guji_cv.seg.polyline", "open_guji_cv.seg.frame_types", "open_guji_cv.seg.edge_expand"),
     )
 
     # ── 共用的一列计算 ────────────────────────────────────────────────
@@ -93,6 +103,12 @@ class ColumnWarpStep(Step):
         if top_layers < 2:
             for win in wins:
                 refine_top_by_frame(gray, win, det=p.det_warp, **({"ruled": True} if p.ruled_warp else {}))
+        if p.edge_expand:
+            try:
+                seals = [s.bbox for s in ctx.product("seals", page).seals]
+            except Exception:  # noqa: BLE001  没跑印章定位就当没有
+                seals = []
+            expand_windows(gray, wins, p.edge_expand, p.ink_threshold, det=p.det_warp, ruled=p.ruled_warp, avoid=seals)
         return gray, borders, wins
 
     def _images(self, ctx: RunContext, gray: np.ndarray, win: ColumnWindow) -> tuple[np.ndarray, np.ndarray]:

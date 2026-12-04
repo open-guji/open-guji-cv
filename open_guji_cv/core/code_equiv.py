@@ -895,6 +895,9 @@ _UNKNOWN_RULING_1201 = ("评测口径跳过来源不明的老裁定（cv4，CV0 
                         "单测 tests/test_ruling_skip_human.py（unknown 评测被跳、生产不跳、指纹按开关口径）。本机缺 manager 备料跑不了 scripts/code_equiv.py check，"
                         "请 GM2 在 manager-suite／执行机核 char_decide、cell_state、group_decision 0 步变。")
 
+_EDGE_EXPAND_1203 = ("column_warp.edge_expand（缺省 0＝关，不进参数 dump；外扩时才读可选上游 seals）、column_band.side_cut_keep_blobs（缺省关，不进 dump；"
+                     "side_cut_points 加 keep_blobs 参数缺省 False，走原路）、新模块 seg.edge_expand（缺省不调）：殿本 vol35 1-30 页（旧包 cv0.7.70 上游）"
+                     "column_warp、column_band 产物与 origin/dev 69914b2 逐字节相同；scripts/code_equiv.py check，2026-12-03（CV2，CV0 派）")
 _SIDE_CLIP_1203 = ("cut_gate.side_clip_min（缺省 0＝关，不进参数 dump）：foreign_flags 里多一支恒假的判断，CellForeign 加 side（None 不落盘），"
                    "cell_foreign 加 side_clip 函数（关着不调）。脉经册 2 按册真实配置（带人钉）10 页（--pages 2,5,9,17,18,28,40,52,59,70）"
                    "cell_shrink→cut_gate 与 origin/dev 4e3b87c6 产物逐字节相同；scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-12-03（CV2）")
@@ -4693,6 +4696,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new='240757ccac759c4d0febcf9e559fc135a47d7303f406167f4f377a24bd8f6b06',
           old='a141cf56244c547687d8c3e8698e703ef770e9f25200120d81085c4175999a5e',
           evidence=_SIDE_CLIP_1203),
+    # 2026-12-03 CV2 列窗外扩 column_warp.edge_expand／切点保墨 column_band.side_cut_keep_blobs（都缺省关，关着产物逐字节同）
+    Equiv(module='open_guji_cv.steps.column_warp',
+          new='b8913be87dd3eaf4ae669190f33c4f06099e98efaf1f1f69d01cfe82acf134c4',
+          old='18cef7d2ba3a258aae2057ab103133a381f82ddd08da46674207019e8d9e4f29',
+          evidence=_EDGE_EXPAND_1203),
+    Equiv(module='open_guji_cv.steps.column_band',
+          new='2d56622abbe32e57f11b4508cadd79557aa9141bf1bea3e81e01a7e4635a6b71',
+          old='dd6c40980a9be9078ee3592d323b12f878d7e1a3d367259950ff8fbd3b886043',
+          evidence=_EDGE_EXPAND_1203),
+    Equiv(module='open_guji_cv.seg.side_cut',
+          new='638288a7d93ccb068941cfa262d782f9b31504fb18c3c3f994aa07f95184c213',
+          old='22017bb0a5ba253e48f15b00253df52d6c7abea485e3076bfc83bdbff8bce1a8',
+          evidence=_EDGE_EXPAND_1203),
     # manual-cells 格式检查认 kind=blank（空位钉，#2589；CV2 12-03 补登）
     Equiv(module='open_guji_cv.feedback.lookup',
           new='70871d779d23bd0d3c36ee4892fc4a63c97f708c2cd027628fb57163e0c02f18',
@@ -4778,6 +4794,11 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是 column_warp 新加 code_dep seg.edge_expand（列窗外扩，column_warp.edge_expand 缺省关、不调；CV2 2026-12-03）：
+    # 两块都还是这一版时合回 column_warp 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 dev 相同；之后哪块真改了照常过期
+    "open_guji_cv.steps.column_warp": ("18cef7d2ba3a258aae2057ab103133a381f82ddd08da46674207019e8d9e4f29", (
+        ("open_guji_cv.steps.column_warp", "18cef7d2ba3a258aae2057ab103133a381f82ddd08da46674207019e8d9e4f29"),
+        ("open_guji_cv.seg.edge_expand", "3983395ae8857fea667f49ac1557e9a776676f2004ee997162d75fa874b1d6e3"))),
     # 不是拆分、是 border_detect 新加 code_dep impl.keben.crop_fix（页图裁偏的列线修正，border_detect.crop_fix 缺省关、不调；CV1 Q12 2026-12-01，cv#2384）：
     # 两块都还是这一版时合回 border_detect 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 dev 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.border_detect": ("3ae398ba0cfb5484d4e08e9be95bba628765633346bc784eaeb92bce984d3b78", (
