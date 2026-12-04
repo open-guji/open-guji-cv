@@ -43,6 +43,11 @@ class ColumnBandParams(BaseModel):
     stroke_guard_rows: float = 0.0
     """`stroke_guard` 开着时再加一条「像界行」判据：窄条在本横条里有墨的行占比 ≥ 它（0＝不用）。贯通整条横条的是线——
     斜细界行在横条里糊成十几 px 宽、峰只有 0.3，只靠峰与宽会被当字笔留下（殿本 01:117:2）；字笔只占一个字高（扌的竖干占 0.18）。"""
+    stroke_guard_narrow_reach: float = 0.0
+    """`stroke_guard` 开着时，「窄条＝界行」只在条的内侧端离边 ≤ 此值（列宽比例）时凭窄成立（0＝不限＝旧行为）。
+    实线界行的书（殿本）：界行贴边，离边远的窄条是字的竖笔（殿本 18:107:4:11b「本」的竖尾：条离边约 0.22 列宽、
+    本横条里只占 25 行、峰 0.10，宽 9px 过了窄条判据，从该横条起整段抹白，竖笔尾被收掉；CV2 2026-12-04）。
+    比 `stroke_guard_narrow: 0` 保守：近边的点线界行照旧凭窄抹，不多留界行渣。"""
     first_valley: bool = False
     """贴边档取界行衰减后的第一个谷、不取窗口最低点（`tight_rule_band` 里同名那条单拿出来）：界行与字之间没有零墨缝、
     右边字的竖笔比缝还宽时，窗口最低点落在字笔内侧，连笔一起抹（殿本 91:69:8、99:49:4）。缺省关＝旧行为。"""
@@ -77,6 +82,8 @@ class ColumnBandParams(BaseModel):
                 d.pop("stroke_guard_narrow", None)
             if not self.stroke_guard or not self.stroke_guard_rows:
                 d.pop("stroke_guard_rows", None)
+            if not self.stroke_guard or not self.stroke_guard_narrow_reach:
+                d.pop("stroke_guard_narrow_reach", None)
         return d
 
 
@@ -101,7 +108,8 @@ def bar_kwargs(p: ColumnBandParams) -> dict:
             **({"first_valley": True} if p.first_valley else {}),
             **({"inner_bar_span": True} if p.inner_bar_span else {}),
             **({"stroke_guard": p.stroke_guard, "guard_narrow": p.stroke_guard_narrow,
-                                                  **({"guard_rows": p.stroke_guard_rows} if p.stroke_guard_rows else {})} if p.stroke_guard else {})}
+                                                  **({"guard_rows": p.stroke_guard_rows} if p.stroke_guard_rows else {}),
+                                                  **({"guard_narrow_reach": p.stroke_guard_narrow_reach} if p.stroke_guard_narrow_reach else {})} if p.stroke_guard else {})}
 
 
 @register_step
