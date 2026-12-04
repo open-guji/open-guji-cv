@@ -127,3 +127,63 @@ def uncertain(group: str, path: str | Path | None = None) -> str:
 def no_human_groups(path: str | Path | None = None) -> frozenset[str]:
     """拿不准也一律不出人工页的组（Sheldon 11-30：己已巳；只算 layer=global）。"""
     return frozenset(g for g, v in _global(path).items() if v["uncertain"] == "llm_majority")
+
+
+_LAYER_RANK = {"global": 0, "series": 1, "book": 2, "vol": 3}
+
+
+def _hit(e: dict, book: str | None, series: str | None, vol) -> bool:
+    """条目（组或覆盖）的定位键是否都对上这本书／这个系列／这一册；没写的键不限。"""
+    if e.get("series") and e["series"] != series:
+        return False
+    if e.get("book") and e["book"] != book:
+        return False
+    if e.get("vol") is not None and (vol is None or str(e["vol"]) != str(vol)):
+        return False
+    return True
+
+
+def wenyi_groups_for(book: str | None = None, series: str | None = None, vol=None,
+                     path: str | Path | None = None) -> dict[str, dict]:
+    """按书取用的混用字组登记（12-04，混用字组 v2 第 3 步）：组 id → 套完覆盖后的条目副本
+    （键：chars、wenyi_kind、human_page、uncertain、layer 等）。
+
+    - 组本身按层级取：global 都要；series 要 `series` 对上；book 要 `book` 对上；vol 要 `book`、`vol` 都对上。
+    - 再按 series → book → vol 的次序套 `overrides`（低层盖高层，同层按表里先后），`drop: true` 整条撤销。
+    - `series` 由调用方从书配置读（`series: wenyuange`），本模块不认书名到系列的对应。
+    - 只管本表的键，不改 `handling.json`（methods／context／aspect／action），也不改字组流程（FLOW_GROUPS）。
+
+    书名、系列都不给＝只有 global 组（与旧读口 `groups()` 同一批）。"""
+    d = _doc(str(path or _path()))
+    out = {g: dict(v) for g, v in d["groups"].items() if _hit(v, book, series, vol)}
+    ovs = [o for o in d["overrides"] if _hit(o, book, series, vol)]
+    rank = lambda o: 3 if o.get("vol") is not None else 2 if o.get("book") else 1   # noqa: E731
+    for o in sorted(ovs, key=rank):                      # sorted 稳定：同层保持表里先后
+        g = o["group"]
+        if g not in out:
+            continue
+        if o.get("drop"):
+            del out[g]
+            continue
+        for k in ("wenyi_kind", "human_page", "uncertain"):
+            if k in o:
+                out[g][k] = o[k]
+    return out
+
+
+def mixed_pairs_for(book: str | None = None, series: str | None = None, vol=None,
+                    path: str | Path | None = None) -> frozenset[tuple[str, str]]:
+    """这本书的放行 A 档字对：`wenyi_groups_for` 里 wenyi_kind=mixed 的组，组内两两成对（无序对，两端按码位排好）。"""
+    out = set()
+    for v in wenyi_groups_for(book, series, vol, path).values():
+        if v["wenyi_kind"] != "mixed":
+            continue
+        cs = sorted(set(v["chars"]))
+        out |= {(a, b) for i, a in enumerate(cs) for b in cs[i + 1:]}
+    return frozenset(out)
+
+
+def no_page_chars_for(book: str | None = None, series: str | None = None, vol=None,
+                      path: str | Path | None = None) -> frozenset[str]:
+    """这本书不出人工看图页的字（`human_page` 为 false 的组的成员）。"""
+    return frozenset(c for v in wenyi_groups_for(book, series, vol, path).values() if not v["human_page"] for c in v["chars"])

@@ -76,3 +76,40 @@ def test_bad_registry_rejected(tmp_path, bad):
     p.write_text(json.dumps({"format": "wenyi/2", **bad}, ensure_ascii=False), encoding="utf-8")
     with pytest.raises(ValueError):
         wenyi.entries(p)
+
+
+def test_wenyi_groups_for_layers_and_overrides():
+    """按书取：殿本只有 global；文渊阁系列多戍戌；全唐文日曰被覆盖成 partial，退出 A 档字对。"""
+    dian = wenyi.wenyi_groups_for("殿本")
+    assert set(dian) == {"jys", "ry", "wm"} == set(wenyi.wenyi_groups_for())
+    wyg = wenyi.wenyi_groups_for("史記文渊阁", series="wenyuange")
+    assert set(wyg) == {"jys", "ry", "wm", "wushu"}
+    assert wenyi.wenyi_groups_for("全唐文")["ry"]["wenyi_kind"] == "partial"
+    assert wenyi.entries()["ry"]["wenyi_kind"] == "mixed"           # 覆盖不改原条目
+    assert ("日", "曰") in wenyi.mixed_pairs_for("殿本") and ("日", "曰") not in wenyi.mixed_pairs_for("全唐文")
+    assert ("未", "末") not in wenyi.mixed_pairs_for("殿本")          # 未末 partial
+    assert ("戌", "戍") in wenyi.mixed_pairs_for("x", series="wenyuange") and ("戌", "戍") not in wenyi.mixed_pairs_for("殿本")
+    assert wenyi.mixed_pairs_for("殿本") == frozenset({("己", "已"), ("己", "巳"), ("已", "巳"), ("日", "曰")})
+    assert set("未末日曰己已巳") <= wenyi.no_page_chars_for("全唐文") and "戌" not in wenyi.no_page_chars_for("殿本")
+
+
+def test_wenyi_groups_for_override_order(tmp_path):
+    """低层盖高层：series → book → vol；drop 整条撤销；vol 要 book、vol 都对上。"""
+    import json
+    p = tmp_path / "w.json"
+    p.write_text(json.dumps({"format": "wenyi/2", "groups": {
+        "g": {"chars": ["甲", "乙"], "wenyi_kind": "mixed", "layer": "global", "human_page": False},
+        "s": {"chars": ["丙", "丁"], "wenyi_kind": "mixed", "layer": "series", "series": "S", "human_page": False}},
+        "overrides": [{"group": "g", "book": "B", "wenyi_kind": "mixed"},
+                      {"group": "g", "series": "S", "wenyi_kind": "partial"},
+                      {"group": "g", "book": "B", "vol": 3, "drop": True}]}, ensure_ascii=False), encoding="utf-8")
+    assert wenyi.wenyi_groups_for("B", "S", path=p)["g"]["wenyi_kind"] == "mixed"     # book 盖 series
+    assert wenyi.wenyi_groups_for("C", "S", path=p)["g"]["wenyi_kind"] == "partial"
+    assert "g" not in wenyi.wenyi_groups_for("B", "S", vol="3", path=p) and "s" in wenyi.wenyi_groups_for("B", "S", vol=3, path=p)
+    assert set(wenyi.wenyi_groups_for("B", path=p)) == {"g"}
+
+
+def test_manager_api_exports_wenyi_for():
+    from open_guji_cv import manager_api
+    assert manager_api.wenyi_groups_for("殿本") == wenyi.wenyi_groups_for("殿本")
+    assert manager_api.wenyi_mixed_pairs_for("全唐文") == wenyi.mixed_pairs_for("全唐文")
