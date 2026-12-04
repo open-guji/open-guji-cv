@@ -16,7 +16,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
-
 @dataclass
 class LabelState:
     """事件流重放后的标注状态。"""
@@ -142,8 +141,3 @@ def load_events(labels_path: Path) -> list[dict]:
     return events
 
 
-def append_event(labels_path: Path, event: dict) -> None:
-    path = Path(labels_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(event, ensure_ascii=False) + "\n")

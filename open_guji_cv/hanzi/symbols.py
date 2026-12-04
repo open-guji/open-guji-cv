@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
-from pathlib import Path
 
 TSV = cv_root() / "config" / "charset" / "symbols.tsv"
 
