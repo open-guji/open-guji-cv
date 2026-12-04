@@ -78,6 +78,9 @@ KINDS: tuple[Kind, ...] = (
          ("glyph_match",), "文渊阁本组共用的 5a 相似度 CNN（史記＋汉书字形库合训，model.pt）＋分数校准表（calib.json）；换权重要重拟校准表"),
     Kind("glyph_sim_maijing", "repo", "models/glyph_sim_maijing/*", "book", MAIJING,
          ("glyph_match",), "脉经字形库刻例（并借全唐文库）从 glyph_sim_base_v1 微调的 5a 相似度 CNN（model.pt）＋分数校准表（calib.json，单书）；换权重要重拟校准表"),
+    # 3f 外部单字 OCR（`steps/glyph_ocr.py`，2026-12-04 CV3）：fang718 发布的 PP-OCRv6 Unicode 出字模型（ONNX），字体图训的、不含任何书的刻例 → global
+    Kind("glyph_ocr_unicode", "repo", "models/glyph_ocr_unicode_v*/*", "global", "global",
+         ("glyph_ocr",), "外部 Unicode 出字 OCR（model.onnx＋字表 metadata.json＋上游许可声明）；目录名带版本，换版出 v2 不动 v1"),
     # 5a 相似度 CNN 的跨书通用底座：几本书的字形库合训一份（同码位跨书合一类），新书开书直接用。多书混合归 global。
     # 目录名带版本 `glyph_sim_base_v<N>`：重训（并进新书）出下一个目录，旧目录不动，钉着旧版的书不受影响
     Kind("glyph_sim_base", "repo", "models/glyph_sim_base_v*/*", "global", "global",
