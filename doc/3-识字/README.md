@@ -7,7 +7,7 @@
 | 3a 字形库匹配 | `glyph_match` | 每格在本书字形库里的 same／unsure／diff 三档判决与逐实例证据（指纹带库版本） |
 | 3b 形近字组分析 | `glyph_near` | 触发了形近字组的格，按书配置挂的看图方法（`groups/near_methods/`，十一种）给组内各字一个分＋证据；不定字（缺省关） |
 | 3c 按图候选 | `glyph_candidate` | r5 向量全字表前 50＋异体族展开（缺省关） |
-| 3f 外部单字 OCR | `glyph_ocr` | fang718 Unicode 单字 OCR（PP-OCRv6，101,997 类）每格前 50 个 [字, 分]（缺省关，要 extra `onnx` 与模型 `glyph_ocr_unicode`）；3c 开 `ocr_fuse` 时并进候选重排，收尾见到它就给候选加 `evidence.ocr`、缺首位时补一条。只出证据，不定字。量法见 `clustering/uni_ocr.py` 模块头 |
+| 3f 外部单字 OCR | `glyph_ocr` | fang718 Unicode 单字 OCR（PP-OCRv6，101,997 类）每格前 50 个 [字, 分]（缺省关，要 extra `onnx` 与模型 `glyph_ocr_unicode`）；3c 开 `ocr_fuse` 时并进候选重排，收尾见到它就给候选加 `evidence.glyph_ocr`、缺首位时补一条。只出证据，不定字。量法见 `clustering/uni_ocr.py` 模块头 |
 | （旧）生僻字候选 | `rare_candidates` | 字体模板＋CNN 的融合候选；退役中（结构拆分 A7），读口改读 3c |
 | 3d 字块图其他特征 | `cell_traits` | 每格 cut／border／residue／stain／merged／blank 原始分（未校准，缺省关；判法见 `clustering/cell_traits.py` 模块头）；收尾 `glyph_analyzer` 放进 `traits` |
 | 3e 看图大模型（条件） | `glyph_vis` | 3a／3b 不够好的少数格只看字块图问大模型「刻形像哪个候选」（缺省关；`model` 空只读缓存、没命中出 ask）；缓存 `<feedback>/vis_glyph/`（kind `vis_glyph`，不是人裁、不算钉）；结论进收尾 `vis`／`evidence.v`，不出 p。触发、参数、缓存键见 `steps/glyph_vis.py` 模块头 |
