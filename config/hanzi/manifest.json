@@ -1,6 +1,6 @@
 {
- "builder": 2,
- "content_sha": "6793f7864c8f",
+ "builder": 3,
+ "content_sha": "80b2bd4ff00f",
  "edges_by_src_rel": {
   "charcomp:rt|related": 46211,
   "charcomp:rt|variant": 12179,
@@ -9,8 +9,10 @@
   "hydzd-borrowed|borrow": 3198,
   "hydzd|simp": 2260,
   "hydzd|variant": 26883,
-  "local:keben|variant": 1,
-  "local:never|distinct": 54,
+  "local:keben|variant": 31,
+  "local:never|distinct": 69,
+  "local:zibiao|simp": 4200,
+  "local:zibiao|variant": 33709,
   "twedu|variant": 24741,
   "unihan:kSemanticVariant|variant": 2181,
   "unihan:kSimplifiedVariant|simp": 6924,
@@ -65,24 +67,24 @@
  },
  "files": {
   "core/edges.tsv": {
-   "bytes": 8240799,
+   "bytes": 9555369,
    "pack": "core",
-   "rows": 186978,
-   "sha256": "03c4aeeee9cac2c3fb02f185b172c381b435c1679f558476316cd978afb94e04",
+   "rows": 224932,
+   "sha256": "6dfb2b4ec98a4ac99226b50d11b3cc0ca1a23a367a31e1bfe9eee4606d9aba57",
    "table": "edges"
   },
   "core/forms.tsv": {
-   "bytes": 1808275,
+   "bytes": 1813377,
    "pack": "core",
-   "rows": 37826,
-   "sha256": "698c969acacea9c97bcce9f1f4a5e9c7962948111a46017a8341970133625233",
+   "rows": 37960,
+   "sha256": "6bfdeb55ccfc58d13081bd037919be42e7215ae73048545f09d5617f3241cc57",
    "table": "forms"
   },
   "core/sources.tsv": {
-   "bytes": 2998,
+   "bytes": 3313,
    "pack": "core",
-   "rows": 21,
-   "sha256": "5114a12da28d27aa67011412ba27419664ab49e42cdff85e337eaccc874af52b",
+   "rows": 22,
+   "sha256": "f64fae449b296534c1e4cbcb592b6756c9e28b75ae28f48ba26dd39a65f2928a",
    "table": "sources"
   },
   "near:ids-v1": {
@@ -123,6 +125,15 @@
    "table": "ids"
   }
  },
+ "inputs": {
+  "variants/local_edges.json": {
+   "sha256": "8bc86748c33ce116c034dcacd7a76e98c0dfa67066ccaba1b370534be5ec0f4e"
+  },
+  "variants/never_group.json": {
+   "sha256": "75e0610faff791c8ef20022c6232d3d8f35da71a6f4fb2cefe3365cd9b384fd2"
+  }
+ },
+ "prev": "hanzi-6793f7864c8f",
  "raw": {
   "charcomp-dt.jsonl": {
    "bytes": 3223919,
@@ -187,8 +198,13 @@
   "zi-families.jsonl": {
    "bytes": 11012520,
    "sha256": "1b57843cd331f4473ed31585244605c97d99d8db60387dfa82cfb38c63ef17af"
+  },
+  "zibiao.jsonl": {
+   "bytes": 799344,
+   "sha256": "9fcc7fb2be05faf049a84793fe3bf4cd0e1b43691fa2628a8d2737d18cd090fe"
   }
  },
+ "release": "2026.12.1",
  "stats": {
   "charcomp:rt": {
    "edges": 58887,
@@ -225,10 +241,20 @@
    "self_loop": 1
   },
   "local:keben": {
-   "edges": 1
+   "edges": 31
   },
   "local:never": {
-   "edges": 54
+   "edges": 69
+  },
+  "local:zibiao": {
+   "diff_both_pua": 2,
+   "diff_edges": 33709,
+   "diff_forms": 134,
+   "diff_not_cjk": 2,
+   "diff_pua_unusable": 4,
+   "edges": 37909,
+   "forms": 134,
+   "simp_edges": 4200
   },
   "missing": [],
   "near:ids-v1": {
@@ -282,5 +308,5 @@
   }
  },
  "unihan_version": "18.0.0",
- "version": "hanzi-6793f7864c8f"
+ "version": "hanzi-80b2bd4ff00f"
 }
