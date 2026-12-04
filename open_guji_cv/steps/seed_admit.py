@@ -387,7 +387,7 @@ class SeedAdmitStep(Step):
                    "open_guji_cv.groups.methods",
                    "open_guji_cv.groups.ctx_l1", "open_guji_cv.groups.ctx_l2", "open_guji_cv.groups.rr_shape",
                    # 候𠋫 书级刻形判法（group_flow_hou_shape，#1729）：补进指纹；经 code_equiv.SPLITS 合回 rr_shape 一项，现有产物不过期（A31 11-20）
-                   "open_guji_cv.groups.hou_shape", "open_guji_cv.groups.pair_shape", "open_guji_cv.groups.book_knn", "open_guji_cv.groups.near_knn", "open_guji_cv.groups.pair_attr", "open_guji_cv.groups.ctx_l3", "open_guji_cv.groups.ctx_llm", "open_guji_cv.groups.vis_llm",
+                   "open_guji_cv.groups.hou_shape", "open_guji_cv.groups.pair_shape", "open_guji_cv.groups.book_knn", "open_guji_cv.groups.near_knn", "open_guji_cv.groups.pair_attr", "open_guji_cv.groups.ctx_l3", "open_guji_cv.groups.ctx_llm", "open_guji_cv.groups.vis_llm", "open_guji_cv.groups.release_gate",
                    "open_guji_cv.groups.prompt_template", "open_guji_cv.feedback.rulings",
                    "open_guji_cv.feedback.wenyi",                # 文意缓存读口算键（stable_maps／context；wenyi_read 缺省关，SPLITS 合回 seed_admit_groups 一项）
                    # 人裁取字与撤下标记、绑定重挂（human_chars／stale_human_rules／rebind_library_shapes）：
@@ -1481,6 +1481,7 @@ class SeedAdmitStep(Step):
         if p.wenyi_read or (getattr(p, "ruling_by_u", False) and _vis_cache().store_.has_u()):
             _warn_u_miss(ctx, page, out)     # 只打日志：这页有格取不到 u（两个按 u 查的读口共用）
         d_vr = _vis_ruling_pass(p, out, amap, cells_sha=_anchor_cells_sha(ctx, page), mmap=mmap, umap=_uid_map(p, ctx, page),
+                                same=ctx.book.codepoint_equal,
                                 stable=(_wenyi_stable(_aref, ctx.product("glyph_match", page))
                                         if getattr(p, "vis_ruling_stable_ctx", False) else None))
         if getattr(p, "vis_ruling_stable_ctx", False):

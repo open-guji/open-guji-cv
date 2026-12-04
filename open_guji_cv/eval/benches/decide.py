@@ -18,6 +18,7 @@ import collections
 import json
 import re
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -122,6 +123,32 @@ def _call(cmd: list, ctx: BenchCtx, log: str, env: dict | None = None) -> None:
         raise RuntimeError(f"decide-bench 跑失败（日志 {ctx.work}/{log}，退出码 {r.returncode}）：{tail}")
 
 
+def _heldout(ctx: BenchCtx, shard: Path, ws: Path) -> tuple[Path, Path]:
+    """`--arg lib=heldout`：字形库副本里删掉 splits/testset.yaml 的测试册／页上的本书刻例，分片的起跑步改成 `glyph_match`
+    （冻结包里的 3a 是用含测试页刻例的库出的，要在留出库上重跑才干净；3a 之前的产物照用冻结包）。只接 frozen 层、不带 d4 对照；
+    副本放 `<work>/ws-heldout`，删掉的实例号写 `<work>/lib_holdout.json`，原工作区与中心库不动。Q9 12-04：脉经测试页本书刻例 2,679 例。"""
+    from ..lib_holdout import heldout_workspace, test_scope
+    if _d4(ctx) or ctx.args.get("set") == ROUGH:
+        raise NotImplementedError("lib=heldout 只接 frozen 层的 small／large／maijing／qtw-new（不含 d4 对照、rough）")
+    ts = Path(ctx.res["dataset"]) / "splits" / "testset.yaml"
+    if not ts.is_file():
+        raise LookupError(f"lib=heldout 要 dataset 的 splits/testset.yaml（{ts}）")
+    whole, pages = test_scope(ts, ctx.book)
+    if not whole and not pages:
+        raise LookupError(f"testset.yaml 里没有 {ctx.book} 的 test 册页，留出无从谈起")
+    removed = heldout_workspace(ws, ctx.work / "ws-heldout", whole, pages)
+    sh = ctx.work / "shard-heldout"
+    if sh.exists():
+        shutil.rmtree(sh)
+    shutil.copytree(shard, sh)
+    y = yaml.safe_load((sh / "bench.yaml").read_text(encoding="utf-8"))
+    y["from"] = "glyph_match"
+    (sh / "bench.yaml").write_text(yaml.safe_dump(y, allow_unicode=True), encoding="utf-8")
+    (ctx.work / "lib_holdout.json").write_text(json.dumps(
+        {"whole_vols": sorted(whole), "pages": len(pages), "removed": removed}, ensure_ascii=False), encoding="utf-8")
+    return sh, ctx.work / "ws-heldout"
+
+
 def run(ctx: BenchCtx) -> Path:
     here = Path(__file__).resolve().parents[1] / "decide_bench"
     layer = ctx.args.get("layer", "frozen")
@@ -145,7 +172,10 @@ def run(ctx: BenchCtx) -> Path:
     vols = _vols(ctx)
     if not vols:
         raise LookupError("no_gold")
-    cmd = [sys.executable, str(here / "run.py"), "--shard", str(_shard(ctx)), "--ws", f"{dws(ctx.book)}={ctx.res['ws']}",
+    shard, ws = _shard(ctx), Path(ctx.res["ws"])
+    if ctx.args.get("lib", "current") == "heldout":
+        shard, ws = _heldout(ctx, shard, ws)
+    cmd = [sys.executable, str(here / "run.py"), "--shard", str(shard), "--ws", f"{dws(ctx.book)}={ws}",
            "--work", str(ctx.work), "--name", "bench", "--books", ",".join(vols), "--no-warm-check", "--guji", _guji()]
     if ctx.args.get("group_pages"):          # decide-groups：只跑组内格最多的 N 页（抽样，压耗时）
         cmd += ["--group-pages", str(int(ctx.args["group_pages"]))]
