@@ -117,3 +117,21 @@ def test_ref_ctx_carved_form_switch_review_keep(tmp_path, monkeypatch):
     c4 = dict(cands=[("歳", 0.99), ("歲", 0.95)], align="歲", ctx_char="歲")      # follow_ref 登记的对：不动
     r4 = _run_ctx(tmp_path, monkeypatch, **c4, params={**on, "follow_ref": "歲=歳,歳=歲"})
     assert r4.admit and r4.char == "歲"
+
+
+def test_ref_ctx_carved_follow_ref_has_priority(tmp_path, monkeypatch):
+    """书层 follow_ref（全唐文五对：獵𤢪 妃𡚱 賛贊 歲歳 敎教，Sheldon 11-01/02 定照参校本）优先：开关开着也不改字（`_ref_ctx_carved` 第一道闸）。"""
+    from open_guji_cv.steps.seed_admit_common import _direct_variant_edge
+    fr = "獵=𤢪,𤢪=獵,妃=𡚱,𡚱=妃,賛=贊,贊=賛,歲=歳,歳=歲,敎=教,教=敎"
+    n_edge = 0
+    for a, b in ("獵𤢪", "妃𡚱", "賛贊", "歲歳", "敎教"):
+        for ref, top in ((a, b), (b, a)):
+            c = dict(cands=[(top, 0.99), (ref, 0.95)], align=ref, ctx_char=ref)
+            r = _run_ctx(tmp_path, monkeypatch, **c, params={"ref_ctx_carved_gap": 0.02, "follow_ref": fr})
+            assert r.admit and r.char == ref, (ref, top)
+            if _direct_variant_edge(top, ref):          # 对照：没登记 follow_ref 时，走到 ref_ctx 的对会改成刻形
+                r0 = _run_ctx(tmp_path, monkeypatch, **c, params={"ref_ctx_carved_gap": 0.02})
+                if r0.channel == "ref_ctx":             # 语义字已并的对走 ref_lib 分支，不经本开关
+                    n_edge += 1
+                    assert r0.char == top, (ref, top)
+    assert n_edge >= 1
