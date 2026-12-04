@@ -1828,6 +1828,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_pair_check: bool = False,
                     jiazhu_net: str = "",
                     nested_pair_gate: float = 0.0,
+                    nested_note: bool = False,
                     grid_adjust=None,
                     jiazhu_heads=None,
                     half_a_left=None,
@@ -2142,6 +2143,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             nonblank.add(pos)
 
     runs: dict[int, float] = {}
+    nested: dict[int, tuple[int, list[float], list[float]]] = {}   # nested_note：pos → (缝, a 行界, b 行界)，行界为列图 y
     tail_a: set[int] = set()
     solo: dict[int, float] = {}
     suspect: set[int] = set()
@@ -2253,6 +2255,21 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             runs.update(_jznet.nested_pair_gate(
                 jz_p, runs, jzp, p_min=nested_pair_gate, ink_threshold=ink_threshold, ruler=ruler,
                 skip=taken))
+        # 嵌套小注并格（`nested_note`，书级，要 `jiazhu_net`）：整宽 char 格里装了 ≥3 个半尺寸小字（2×2，或一侧一个、另一侧上下叠两个），
+        # 拆成 jiazhu_a／jiazhu_b 半格、各侧各自分行（见 `nested_note` 模块头）。只看没被前面任何一段认下的格，分类器判大字的不收。
+        if nested_note and jz_p:
+            from open_guji_cv.impl.keben import nested_note as _nn
+            taken = set(runs) | set(solo) | one_half | main_pos | jz_big
+            for pos in sorted(nonblank - taken):
+                pr_ = jz_p.get(pos)
+                if pr_ is None or float(pr_[_jznet.BIG]) > _nn.P_BIG_MAX:
+                    continue
+                if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu:
+                    continue
+                got = _nn.find(jzp[pos] < ink_threshold)
+                if got is not None:
+                    y0n = float(max(0, min(h, int(round(bounds[pos - 1])))))
+                    nested[pos] = (got[0], [y0n + y for y in got[1]], [y0n + y for y in got[2]])
 
     # 雙行小注两行各切（`jiazhu_rows`，写本开）：连着的夹注段里，a、b 两行各在自己的墨投影上挑格线
     # （seg/seam.fit_row_cuts），段两端仍用共用格线。写本两行各写各的、会错开半格，共用格线时一行切准、
@@ -2321,6 +2338,10 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     continue
                 for i_, p_ in enumerate(g):
                     side_y[(p_, sub)] = (cuts[i_], cuts[i_ + 1])
+
+    for pos_n, (cxi_n, cuts_a_n, cuts_b_n) in nested.items():
+        # 嵌套小注并格：一格一组，走 row_split 同一套发格（split_groups），段首＝本格
+        split_groups[pos_n] = ([pos_n], cxi_n, {"a": cuts_a_n, "b": cuts_b_n})
 
     cells: list[Cell] = []
     in_split = {p_ for g_, _c, _s in split_groups.values() for p_ in g_}
