@@ -26,3 +26,5 @@
 ## 局限
 只有 vol02(四庫全書總目,雙邊框、frame_layers=2/2)一本书;样本分层超采样,**比例不是全书率**;没有单边框册(如北行)、没有别的字体/版式。
 别的册的列端要有标签后再加新的 fixture 目录。
+
+> `research/colend_eval/` 2026-12-04 出仓（cv 深度清理 B5，CV2 定），全部脚本在 cv 分支 `archive/repo-cruft-2026-12`：`git checkout archive/repo-cruft-2026-12 -- research/colend_eval` 取回再跑。

@@ -1,0 +1,76 @@
+"""切分筛查跑法 `eval/seg_screen_run.py`：拿冻结样页从原图跑到 cell_shrink，整册筛一遍、出报告（清理 B4b，2026-12-04）。
+
+判据本身在 `test_seg_screen*.py` 逐条测；这里只看跑法把产物、缓存图、钉子、跳页、--pages 接对，
+各检查都有表、计数与报告一致。不对样页的筛查结果数目做断言（那是评测的事），只断言结构与不变量。
+"""
+from __future__ import annotations
+
+import pytest
+
+from open_guji_cv.eval import seg_screen_run as SR
+from helpers import run_keben_from_raw
+
+
+@pytest.fixture
+def screened(ws, keben_book, fixture_page, monkeypatch):
+    run_keben_from_raw(ws, monkeypatch, book=keben_book, gray=fixture_page, through="cell_shrink")
+    monkeypatch.setattr(SR, "_pins", lambda book: {})
+    rows, counts = {}, {}
+    SR.screen_book("keben", None, False, rows, counts)
+    return rows, counts
+
+
+def test_screen_book_structure(screened):
+    rows, counts = screened
+    assert set(rows) == set(SR.CHECKS)
+    c = counts["keben"]
+    assert c["pages"] == 1
+    assert c.get("cut_through_off", 0) in (0, 1) and rows["seal_blank"] == []      # 没要 seal_blank
+    for k in SR.CHECKS:
+        assert all(r[0] == "keben" and r[1] == 1 for r in rows[k]), k
+        if k != "colnet_page":                                                    # colnet_page 按页计、按列出行
+            assert c[k] == len(rows[k]), k
+
+
+def test_write_report(screened, tmp_path):
+    rows, counts = screened
+    text = SR.write_report(rows, counts, tmp_path / "rep")
+    assert text.startswith("# 切分筛查") and "| keben | 1 |" in text
+    assert not (tmp_path / "rep" / "seal_blank.tsv").exists()
+    assert (tmp_path / "rep" / "edge_ink.tsv").read_text(encoding="utf-8").startswith("book\tpage\tcol\tvalue\tnote\n")
+    t2 = SR.write_report(rows, {"x": {**counts["keben"], "cut_through_off": 1}}, tmp_path / "rep2", seal_blank=True)
+    assert (tmp_path / "rep2" / "seal_blank.tsv").exists() and "cut_through 没跑" in t2 and "seal_blank" in t2
+
+
+def test_skip_and_pages_filter(ws, keben_book, fixture_page, monkeypatch):
+    run_keben_from_raw(ws, monkeypatch, book=keben_book, gray=fixture_page, through="cell_shrink")
+    monkeypatch.setattr(SR, "_pins", lambda book: {(1, 3): [{"slot": 1}]})
+    rows, counts = {}, {}
+    SR.screen_book("keben", {2}, False, rows, counts)
+    assert counts["keben"]["pages"] == 0
+    SR.screen_book("keben", None, False, rows, counts, skip={1})
+    assert counts["keben"]["pages"] == 0
+    rows, counts = {}, {}
+    SR.screen_book("keben", None, False, rows, counts, cell_checks=False, ref_check=False)
+    assert counts["keben"]["pages"] == 1
+    assert [r[2] for r in rows["pin_stale"]] == [3]          # 有钉子、产物没用上
+
+
+def test_small_helpers():
+    assert SR._page_y(None, 12.4) == "列图 y≈12"
+    assert SR._chain_note(None, []) == ""
+    assert SR._chain_note(None, [{"slot_above": 2, "slot_below": 3, "y": 40}]) == "；同段窄缝线 2|3@列图 y≈40"
+    assert SR._geo_ref_ok({}, set(), 1, {"slot": 1, "sub": ""}) is False
+    rows, c = {"geo_ref_ok": []}, {"geo_ref_ok": 0}
+    SR._geo_exempt(rows, c, "b", 1, 2, "cell_size", [{"slot": 3, "sub": None, "ratio": 1.9}])
+    assert rows["geo_ref_ok"] == [("b", 1, 2, "cell_size", "3×1.9")] and c["geo_ref_ok"] == 1
+
+
+def test_pins_read_failure_is_reported(monkeypatch, capsys):
+    import open_guji_cv.feedback.lookup as L
+
+    def boom(book):
+        raise RuntimeError("库坏了")
+    monkeypatch.setattr(L, "resolved_manual_cells", boom)
+    assert SR._pins("keben") == {}
+    assert "读 manual-cells 失败" in capsys.readouterr().err

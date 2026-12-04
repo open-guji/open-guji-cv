@@ -66,7 +66,7 @@ ap.add_argument("--guji", default=str(Path(sys.executable).with_name("guji")))
 ap.add_argument("--strict-uid", action="store_true", help="身份账没覆盖现行切分的页（带 u 的无框人裁会悄悄丢）→ 跑完（评完分）才退出码 2；缺省只提醒并写 <工作目录>/uid_gaps-<名字>.json（CV0 12-03）。经 guji bench 跑时不传它，缺口页数进 metrics.uid_gap_pages 交可信门")
 ap.add_argument("--allow-missing-deps", action="store_true", help="本机缺 torch／joblib／向量索引也照跑（只提醒；缺省拒跑，退出码 2）")
 a = ap.parse_args()
-from open_guji_cv.eval.decide_bench.env_check import require_deps, variant_problems
+from open_guji_cv.eval.decide_bench.env_check import optional_off_steps, require_deps, variant_problems
 require_deps(allow=a.allow_missing_deps)      # 缺件起跑就拒：不降级跑、不退回读快照里的旧产物（CV0 12-02）
 
 shard, work = Path(a.shard), Path(a.work).resolve()
@@ -196,7 +196,9 @@ for b in bench["books"]:
     _tick("exp_run", _t0)
     _final = bench["to"] if isinstance(bench.get("to"), str) else "char_decide"
     for _v in (("P", "Q") if a.params_a else ("B",) if (a.b_only and a.params) else ("A", "B") if a.params else ("A",)):
-        _bad = variant_problems(work / "exp" / cfg["name"] / _v / vol, _final)
+        _vparams = {"A": json.loads(a.params_a) if a.params_a else {}, "P": json.loads(a.params_a) if a.params_a else {},
+                    "B": json.loads(a.params) if a.params else {}, "Q": json.loads(a.params) if a.params else {}}.get(_v, {})
+        _bad = variant_problems(work / "exp" / cfg["name"] / _v / vol, _final, optional_off_steps(_vparams))
         if _bad:     # 某步全页失败／最终步没产出：整个变体判失败，不往下评（否则 score 会读到快照里的旧产物）
             raise SystemExit(f"✗ 变体 {_v}（{b['ws']}/{vol}）判失败，不往下评：" + "；".join(_bad))
         _vroot = work / "exp" / cfg["name"] / _v / vol          # 身份账覆盖检查：现行切分的 cells_sha 在账里吗

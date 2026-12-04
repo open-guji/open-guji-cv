@@ -67,7 +67,7 @@ python -m pytest tests/ -s -p no:cacheprovider
 ```
 
 - 格式相关 5 个文件：53 passed。
-- 全量（本容器补装 cv2 依赖、httpx 后）：**2598 passed、30 skipped、1 failed**。失败的是 `tests/test_cut_select.py::test_ckpt_fingerprint_empty_for_missing_file`
+- 全量（本容器补装 cv2 依赖、httpx 后）：**2598 passed、30 skipped、1 failed**。失败的是 `tests/seg/test_cut_select.py::test_ckpt_fingerprint_empty_for_missing_file`
   （容器里没有 U-Net checkpoint）——F1 交单记过，在未改动的 main 上同样失败，与本分支无关。
 
 ## 七、边界自查

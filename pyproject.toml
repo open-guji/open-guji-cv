@@ -66,7 +66,7 @@ onnx = [
 # 得由环境定，写死在 dependencies 里会逼所有人拖一个几百 MB 的包。
 #
 # ⚠️ 不装的代价是**测试会静默少覆盖**：2026-09-15 实测本机 venv 没装 torch，
-# tests/test_cnn_candidates.py 5 条全跳过；更早之前守卫只查 checkpoint 不查 torch，
+# tests/clustering/test_cnn_candidates.py 5 条全跳过；更早之前守卫只查 checkpoint 不查 torch，
 # 其中 3 条断言太弱（`len([]) <= 3`）一直在假通过，另 2 条才红出来。
 # 跑测试想覆盖 CNN 那几条就装这个 extra；推理只用 CPU 轮子就够（两处都 CPU/CUDA 自适应）。
 #
@@ -141,7 +141,7 @@ include = ["open_guji_cv*"]
 exclude = ["venv*", "output*", "data*", ".claude*"]
 
 [tool.setuptools.package-data]
-open_guji_cv = ["py.typed", "pipelines/*.yaml", "impl/*/defaults.yaml", "ops/*.json",
+open_guji_cv = ["py.typed", "core/code_equiv_entries.jsonl", "pipelines/*.yaml", "impl/*/defaults.yaml", "ops/*.json",
                 "clustering/review/static/*", "review/*.yaml"]
 
 # ── 测试 ────────────────────────────────────────────────────────────────
@@ -149,6 +149,10 @@ open_guji_cv = ["py.typed", "pipelines/*.yaml", "impl/*/defaults.yaml", "ops/*.j
 markers = [
     "manual: 依赖真实工作区产物的人工验收测试（如控制台重构快照），默认排除，需要跑时显式加 -m manual",
     "real_sim_default: 要用 glyph_match.sim_model 的真缺省（通用底座，要权重在本机）；别的测试由 conftest 夹具把缺省关回去",
+    "e2e: tests/e2e/ 下从冻结原图真跑几步的慢用例（conftest 按目录自动标）；改代码时快测用 -m 'not e2e'，合 PR 前跑全套",
     "strict_4cd: 不给收尾自动补 4c cell_state／4d group_decision 产物，缺了就报错（测必需上游语义用）",
+    "needs_r2: 要用 R2 上按 sha 钉死的模型文件（conftest 开跑前取回，要读令牌）；cv 测试 CI 没令牌，用 -m 'not needs_r2' 不选它们，本机全套照跑",
 ]
 addopts = "-m 'not manual'"
+# 裸跑 `pytest` 只收 tests/（scripts/ 里有 test_ 开头的脚本，不是测试）
+testpaths = ["tests"]

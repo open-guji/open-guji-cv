@@ -5,7 +5,7 @@
 「组、书、册、运行」四层。
 
 **一期只警告、不拦**：真拦的规矩仍在 ``core/book_config.py``（``FORBIDDEN_IN_DEFAULTS``、``FORBIDDEN_IN_GROUP``…），
-本表把它们一并登记，测试守着两边不打架（``tests/test_config_keys.py``）。警告出现在 ``guji-cv book show``。
+本表把它们一并登记，测试守着两边不打架（``tests/core/test_config_keys.py``）。警告出现在 ``guji-cv book show``。
 
 没登记的键不报：缺省「书、册、运行都许、推荐书」。Step 参数按 ``<step>.<field>`` 登在 ``PARAM_RULES``。
 """

@@ -30,7 +30,7 @@
    否则参数哈希变，全部现役产物判过期。
 3. 在 `Rule` 加一个成员、在 `RULE_LABELS` 配一两个英文词的短名（改判有新通道的再在 `Via` 加前缀），
    在 `RULES` 里按位置插一条 `RuleSpec`（写清 params / via / summary）。
-4. `tests/test_glyph_rules.py` 守着：判决层 `apply` 的 order 单调、登记的参数都在 `GlyphMatchParams` 里。
+4. `tests/read/test_glyph_rules.py` 守着：判决层 `apply` 的 order 单调、登记的参数都在 `GlyphMatchParams` 里。
    文档表格用 `python -m open_guji_cv.steps.glyph_rules` 生成（`rules_markdown()`），贴进
    `doc/design/5a规则框架.md`。
 

@@ -13,7 +13,6 @@ import json
 from pathlib import Path
 
 import numpy as np
-import pytest
 
 from open_guji_cv.clustering.canonical import CANON_SIZE, is_canonical
 from open_guji_cv.clustering.font_glyphs import (FontSpec, import_font,
