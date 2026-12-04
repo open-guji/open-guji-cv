@@ -74,8 +74,8 @@ def score_fonts(db, book_id: str, labels: list[dict], cache_root: Path, editions
                 *, k: int = 5, exclude_self: bool = False, log=print) -> list[FontScore]:
     """`exclude_self=True`：留一法——查询字位自己若已在库里（播种过的 `modern:<book>`），
     把它摘掉再检索，否则是自证（cov 1.0、matched 自己），量不出任何东西。"""
-    from ..clustering.canonical import to_canonical
-    from ..clustering.normalize import normalize_patch
+    from .canonical import to_canonical
+    from .normalize import normalize_patch
 
     norms: list[tuple[dict, np.ndarray]] = []
     missing = 0
