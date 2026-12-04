@@ -7,6 +7,7 @@ CV2 归因（脉经 1 top_snap_bar）：列图几何一变、切点候选就重�
   A  on 竖线＋off 其余（上下框、抬头框、外框偏移等）   —— 列图宽度/形状随 on，列图高度随 off
   B  off 竖线＋on 其余                                  —— 反过来
   C  off 竖线形状＋on 的 x_at_top（C2 反过来）—— 只量各列左右边界位置的贡献，不动斜率/折点
+  D  on 臂的 verticals 换成 verticals_straight（追线后、折线拟合前的直线）—— 量折线形状的贡献
   --report 只出两臂 borders 逐页差异（竖线 x 最大差、上下框 y 差、head_raise 是否同），不写产物。
 
 结果读法：杂交臂 split 数落在 off 臂附近＝多 split 的因在被换掉的那一半；落在 on 臂附近＝因在保留的那一半。
@@ -79,6 +80,13 @@ def hybrid(on: dict, off: dict, mode: str) -> dict:
         a, b = ob["verticals"], fb["verticals"]
         if len(a) == len(b):
             fb["verticals"] = [{**x, "x_at_top": y["x_at_top"]} for x, y in zip(a, b)]
+    elif mode == "D":                    # on 臂的竖线换成它折线拟合前的直线（verticals_straight），其余用 on：只量「折线形状」
+        out = copy.deepcopy(on)
+        fb = out["borders"]
+        st = fb.get("verticals_straight") or []
+        if len(st) == len(fb["verticals"]):
+            fb["verticals"] = copy.deepcopy(st)
+            fb["vline_segments"] = 1
     else:
         raise SystemExit(f"未知 mode {mode}")
     return out
@@ -122,7 +130,7 @@ def main() -> int:
     ap.add_argument("--off", required=True, type=Path)
     ap.add_argument("--book", required=True, help="册目录名，如 hs26")
     ap.add_argument("--pages")
-    ap.add_argument("--mode", choices=["A", "B", "C", "C2"])
+    ap.add_argument("--mode", choices=["A", "B", "C", "C2", "D"])
     ap.add_argument("--out", type=Path)
     ap.add_argument("--report", action="store_true")
     a = ap.parse_args()
