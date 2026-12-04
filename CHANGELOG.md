@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（只加日志，产物逐字节不变；`seed_admit` 本就在 #2555 起过期之内；CV3 12-04）：一列多份备选（`alt_pick_k`）时，a2 起每份也写『alt_cut 选列明细 a<N>』日志（列,结局,主遍待审,备选遍待审），与 a1 同口径。
 - PATCH（**缺省关的开关改量法**；指纹不变——`side_clip_min` 关着时 cut_gate 产物逐字节同，已登 code_equiv；开着它的册 `cells_foreign[].side` 与列旗 `cell_side_clip` 会变，要重跑 cut_gate 才是新口径；CV2 2026-12-04，Book 扫 v0.1 册、CV0 派）：出口闸 `cell_side_clip`（字框左右沿切在字里）压误报。Book 用第一版扫史記 42 册、全唐文 60 册、脉经册 1 的现行主包命中 81 格，1 倍逐格看图真截半 30 格，其余是上下版框横线被吃进框、界行或版框擦边、邻列笔画相接、鱼尾黑块。`cell_foreign.side_clip` 先扣掉这几样：框里框外都近乎通栏的横线行、斜或断续的细竖线（`_thin_lines`：细而长）、落在别的字框里的墨（新参数 `others`＝本页别列的框，`cut_gate.foreign_flags` 与 `scripts/foreign_scan.py` 传进去）、抖动成网点的黑块（改看方窗墨占比）。81 格里真 30 格全留、误报 51 → 1（剩的 1 格是带进下格字顶，也是真错），所在 59 页 12404 格没有新冒出来的；殿本 16 册 35 → 33 格（两条列旗不变）、脉经第 2 册 16 → 7 格，44.6 万格 0 新增。标签进 dataset `cut-gate-cells` 0.6.0（#361）。
 - 新功能（**缺省关**，书层开；PATCH；指纹不变——关着时 column_warp／column_band 产物逐字节同，待登 code_equiv；CV2 2026-12-03，CV0 派）：殿本雙行小注右行字被列窗右沿切半、切点落进字笔缝里（检测线程 12-03 查出约 18 格，钉不了）。`column_warp.edge_expand`（半页宽比例，建议 0.03；新模块 `seg.edge_expand`，外扩时另读可选上游 `seals` 避开印章）与 `column_band.side_cut_keep_blobs`（`seg.side_cut.keep_blob_cut`）。
 - 新功能（**缺省关**，登记表不挂、书层才开；PATCH；指纹不变——没配它的书 37 步 code_hash 与 dev 逐位相同，已登 code_equiv；CV3 2026-12-03，CV4 同意先写 evidence-only）：3b 方法 `family_clf`（QTW 寇／𡨥／冠 字族 K 类＋「他」类分类器，`shape_family/1` 模型文件；只出证据 `{cls,p,p_other,give,char?}`，不定字不放行）
