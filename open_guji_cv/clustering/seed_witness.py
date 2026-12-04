@@ -34,7 +34,7 @@ def _prep_one(args):
     """一个字位：读 png → 解码 → 归一。进程池的 worker（模块级函数才能 pickle）。"""
     key, path, isotropic, norm_stroke = args
     import numpy as np
-    from ..clustering.normalize import normalize_patch
+    from .normalize import normalize_patch
     p = Path(path)
     if not p.exists():
         return key, None
@@ -64,7 +64,7 @@ def _binarized_png(gray: "np.ndarray") -> bytes:
     与整页副本 `utils/binarized.binarize_page` **共用同一个二值化**（Sauvola
     31/0.2），所以「库里那张」与「人裁看的那张」是同一把尺子出来的。
     """
-    from .binarized import binarize_page
+    from ..utils.binarized import binarize_page
     ok, buf = cv2.imencode(".png", binarize_page(gray))
     if not ok:
         raise RuntimeError("PNG 编码失败")
@@ -113,7 +113,7 @@ def seed_from_witness(db, book, *, labels_path: Path, cache_root: Path, font_edi
     第一版是边检索边进库——每 `admit_instance` 一条就让 `GlyphDB.query` 的特征缓存失效
     （缓存键含 exemplar 条数），下一次检索重建整张表，25 分钟只进了 4,101 条；
     拆成两阶段后检索 ~15ms/次、进库 ~10ms/条。"""
-    from ..clustering.normalize import normalize_patch
+    from .normalize import normalize_patch
 
     edition = edition_tag or f"modern:{book.id}"
     # 标点也播种（2026-09-15）。此前只收 `kind=char`，于是库里一个逗号句号都没有，
@@ -132,7 +132,7 @@ def seed_from_witness(db, book, *, labels_path: Path, cache_root: Path, font_edi
     # 五例「真错」有三例根子在这。归一后字体 top-1 对这些字全对（见 modern_print_pipeline.md §五.4）。
     matchers: dict[str, object] = {}
     if norm_stroke:
-        from ..clustering.seeding import load_matcher_from_db
+        from .seeding import load_matcher_from_db
         for ed in font_editions:
             # `knn_k=5`：播种只用 top-1（下面 `font_top1` 只读第一名），k 是**精验几个候选**。
             # 每次 match 的开销几乎全在这 k 次 elastic 精验上。北行日錄实测（399 个字位）：
