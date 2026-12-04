@@ -15,6 +15,7 @@ from ..core.step import RunContext
 from ..utils.gap import GAP_CHARS, is_gap
 from ..utils.ji_yi_si import FAMILY as _JYS
 from .seed_admit_params import _RARE_REF_COORD_MIN_COV, _SEAL_LIB_COV
+from .seed_admit_pick import _ref_ctx_carved
 from .seed_admit_common import (  # noqa: F401
     REFERENCE_TRUST_COV,
     REFERENCE_TRUST_GAP,
@@ -1039,7 +1040,19 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                     rs = readings()
                     wc = {name: r.get(rec.id) for name, r in rs}
                     if rs and not any(c in _JYS for c in wc.values() if c) and same(ref, co, *wc.values()):
-                        if variant_pair(lib, ref):
+                        _cv = None
+                        if p.lane_witness3_carved_gap > 0 and lib and lib != ref and not variant_pair(lib, ref):
+                            # 登记表直接异体边、但语义字没并（朢/望、遥/遙）：`variant_pair` 看不见，照刻形取或送审
+                            _mm = mmap.get(rec.id)
+                            _cv = _ref_ctx_carved(
+                                ref, list(getattr(_mm, "candidates", None) or []), p.lane_witness3_carved_gap,
+                                p.lane_witness3_carved_gap, _parse_follow_ref(p.follow_ref), p.ref_ctx_carved_cov)
+                        if _cv is not None and _cv[0] == "switch":
+                            hit = ("witness3", _cv[1], {"cls": cls, "ref": ref, "coord": co, "lib": lib, "guard": guard_of(rec.id),
+                                                        "witnesses": wc, "lib_form": {"from": ref, "via": "carved_edge"}})
+                        elif _cv is not None and _cv[0] == "review":
+                            rec.evidence = {**ev, "lane_skip": {"lane": "witness3", "why": "lib_variant_edge", "lib": lib}}
+                        elif variant_pair(lib, ref):
                             _sf = _shape_first_lib(p, mmap.get(rec.id), lib, ref)
                             if _sf is not None:      # 表里是刻形同字异形、库首位把握够高：放库形（刻本原字）
                                 hit = ("witness3", lib, {"cls": cls, "ref": ref, "coord": co, "lib": lib, "guard": guard_of(rec.id),

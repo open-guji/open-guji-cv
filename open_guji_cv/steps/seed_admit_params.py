@@ -362,7 +362,8 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.match_ref_nm_gap, ("match_ref_nm_gap",)),
     (lambda p: not p.context_lib_dissent_gap_book, ("context_lib_dissent_gap_book",)),
     (lambda p: not p.ref_ctx_lib_dissent, ("ref_ctx_lib_dissent",)),
-    (lambda p: not p.ref_ctx_carved_gap, ("ref_ctx_carved_gap", "ref_ctx_carved_review_gap", "ref_ctx_carved_cov")),
+    (lambda p: not p.lane_witness3_carved_gap, ("lane_witness3_carved_gap",)),
+    (lambda p: not p.ref_ctx_carved_gap and not p.lane_witness3_carved_gap, ("ref_ctx_carved_gap", "ref_ctx_carved_review_gap", "ref_ctx_carved_cov")),
     (lambda p: not p.pure_meaning_pairs, ("pure_meaning_pairs",)),
     (lambda p: not p._context_guard_on(), ("context_guard_cov",)),
     (lambda p: p.edge_pair_to == "freq", ("edge_pair_to",)),
@@ -1207,6 +1208,11 @@ class SeedAdmitParams(BaseModel):
     库首位 cov − A 的 cov ≥ 本值（如 0.02）→ 取 B（刻形），channel 仍 `ref_ctx`、记 `replaced_form={"from":A,"to":B,"src":"ref_ctx_carved"}`；
     差距在 (0, `ref_ctx_carved_review_gap`) 之间 → 刻形难分，不放，doubt `ref_ctx_variant_form`，落人审；A 不在库候选里（库认的是别的字）→ 不动。
     全唐文 001–060 回放见 ai-team domain/CV/A24/ref_ctx取刻形-1204/。"""
+    lane_witness3_carved_gap: float = 0.0
+    """书级（CV4 2026-12-04，全唐文 witness3 365 格 朢→望、遥→遙…；缺省 0＝关、关时不进参数 dump、逐字节不变）：`witness3` 补放取整理本字 A 前，
+    库首位 B 与 A 是关系层直接异体边（`variant_pair` 按语义字看不见：朢/望、遥/遙 的 T1/T2 边没并进语义字）、A 在库候选里、`follow_ref` 没登记这对：
+    B 的 cov − A 的 cov ≥ 本值且 B cov ≥ `ref_ctx_carved_cov` → 放 B（刻形，`lib_form.via=carved_edge`）；0 < 差 < 本值 → 不放，
+    `lane_skip.why=lib_variant_edge`，落人审；其余不动。codepoints 已归一的对语义同字，走原 `variant_pair` 分支，不受影响。推荐 0.02（同 `ref_ctx_carved_gap`）。"""
     ref_ctx_carved_cov: float = 0.97
     """配合 `ref_ctx_carved_gap`：库首位 cov 须 ≥ 本值才改取刻形（只管「改取」，近平手送审不看它）（全唐文 045:88:4:6 图上是「而」、库首位「洏」只有 .932，低置信的异体边不换）。"""
     ref_ctx_carved_review_gap: float = 0.005
