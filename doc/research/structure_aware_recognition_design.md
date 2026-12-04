@@ -439,7 +439,7 @@ M0 全在云端、不用 GPU、不用等本机数据（#3 的评测除外），�
   下一块。
 - 每个候选字典多了 `struct: {top, slots}`（`struct_hint`），审字卡片解释行的数据源；
   现在只有候选侧的结构，查询侧（字块预测的结构）要等 Step A。
-- 测试 `tests/test_rare_ids_fallback.py` 4 条（无图路）。
+- 测试 `tests/clustering/test_rare_ids_fallback.py` 4 条（无图路）。
 
 ### 2026-09-21 · M1 云端侧：Step A 的训练/推理代码（未训练）
 
@@ -603,7 +603,7 @@ glyph_bench `seen_train` 10,585 真刻例 + 4,654 类 × 8 套字体渲染（含
 落地：`CnnCandidates(probe=…)` / `attach_probe()` 外挂头（主干指纹对不上拒挂）、
 `RareCandidatesParams.struct_probe`（文件指纹进 `model_fingerprint`）、`rare_for_batch(struct_probe=)`、
 `eval_struct_heads.py` / `eval_struct_rerank.py --probe`（后者同时扫部件袋头与槽位头两副眼睛）；
-`tests/test_cnn_probe_hook.py`。探针文件 `cache/struct_probe/probe_{linear,mlp}.pt` **不进 git**。
+`tests/clustering/test_cnn_probe_hook.py`。探针文件 `cache/struct_probe/probe_{linear,mlp}.pt` **不进 git**。
 
 ### 2026-09-22 · 云端实测⑤：GlyphWiki 变体形当模板（T4 预实验）、固定退化协议（T5③）、形近对表（T6）
 

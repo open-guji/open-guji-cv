@@ -10,7 +10,7 @@
 3. **证据缺失率** `missing_from_products(root)`：产物里带 `evidence.patch_missing`（读不到字块、`patch_missing=skip` 时跳过了这一路）的格数，
    按方法分。分母是产物全部格。整页没跑出来的是 decide 的 `missing_rate`（缺格），不在这里。
 
-三个函数都只读文件、纯计算，`tests/test_decide_d4_evidence.py` 用自造小数据守住口径。
+三个函数都只读文件、纯计算，`tests/eval/test_decide_d4_evidence.py` 用自造小数据守住口径。
 """
 from __future__ import annotations
 

@@ -66,7 +66,7 @@ ws_code_check() {
     echo "⚠️ 工作区 $1 缺 code/code.yaml（HEAD 有；稀疏检出或旧克隆），请删掉本机那份重跑准备" >&2; return 1
   fi
 }
-# >>> safe_checkout（tests/test_rerun_prep_safe_checkout.py 抽出来单测；规则同 guji-manager jobs/safe_checkout.py）
+# >>> safe_checkout（tests/scripts/test_rerun_prep_safe_checkout.py 抽出来单测；规则同 guji-manager jobs/safe_checkout.py）
 # 切 cv 遇「未跟踪文件会被覆盖／删除」（如 R2 取回的 models/、fonts/ 被要切的版本跟踪）：只处理 git 报出的那几个文件，
 # 先带时间戳备份到工作区外（缺省 ~/.guji-jobs/checkout-bak/<UTC 时间>-<pid>/<仓名>/），再移走，然后重切；备份路径打进日志。
 # 不整仓 clean。清单里有仓外、已跟踪、不存在或带引号的怪路径就一个都不动，照原错失败（CV0 11-27 采纳执行方建议）。

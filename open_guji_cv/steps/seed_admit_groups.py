@@ -927,7 +927,7 @@ def _solver_3b_map(ctx, page: int, p, use_gd: bool = True) -> dict:
 
 def _entry_config(p):
     """只够 `groups.flow.entry` 用的 `FlowConfig`（4d `group_decision` 出入口归属用；CV4 P3c 2026-11-28）：取值与 `_flow_config` 里同名字段逐个相同，
-    但不装文意表、裁定库缓存、字频这些入口不读的东西（`tests/test_group_decision.py` 核对两者入口读的字段一致）。"""
+    但不装文意表、裁定库缓存、字频这些入口不读的东西（`tests/decide/test_group_decision.py` 核对两者入口读的字段一致）。"""
     from ..groups.flow import FlowConfig
     return FlowConfig(groups=tuple(p.group_flow), delta=p.group_flow_delta, min_cov=p.group_flow_min_cov, joint=True,
                       tolerate_extra={g: str(v) for g, v in p.group_flow_tolerate_extra.items()},
