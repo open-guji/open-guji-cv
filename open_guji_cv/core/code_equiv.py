@@ -4822,6 +4822,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new="8f9fbc00b25331e1ec4dbae5ac348a77b8f2a01daa63fe1a4de4cd8d2e985a1c",
           old="90e798460506f5beccafdf211a58bdc544d411adcde4cd4f9784ef356961032e",
           evidence=_COLEND_TOP_STROKE),
+    Equiv(module="open_guji_cv.steps.align_ref",
+          new="fe5ed5e243038bce56487d26dd0ef39d25eb56a594c4e08a08c23c15b5a5cfe7",
+          old="1c4789b64ad098e05dafbe3e44573e5e0599b8aa240dbb24f9932a26f7614110",
+          evidence="align_ref 加两个缺省关的开关 replace_edge_relax（页首／页末 replace 段放宽，须库证据佐证 edge_corroborate）、lib_gate_near（库证据闸不丢字组内的对）；AlignedLabel 加 edge 字段（缺省 False）；code_deps 补 groups.registry（经 SPLITS 合回）。开关关着时：全唐文 039 整册 172 页（包 cv0.9.4-c84-g-a84863-k13-qtw039-fold2）scripts/code_equiv.py check --base 4f6f967 逐字节相同；殿本 04 整册 218 页（包 cv0.10.32.dev87pg4f6f96714983-c26-g24-m2-edge2623-A-dz04，由 4f6f967 出）新代码重跑 align_ref 与包里逐字节相同。2026-12-04 CV0（全唐文 031–060 对位丢参照）"),
+    Equiv(module="open_guji_cv.clustering.align_label",
+          new="2c0a778021aa428dacf126f752c445bf1b10a682902f9ee2a64289eec62e51a3",
+          old="8a7a90114d02eb23dc06eef60b4cf10f8829bd64f7e9318ea691bd26afb8c2c5",
+          evidence="同上（label_page 加 edge_relax 参数缺省空、edge_replace_ok 新函数）"),
     # CV2 12-04：殿本 18:107:4:11b 竖笔尾被抹界行吃掉，column_band 加书级参数 stroke_guard_narrow_reach（缺省同旧）
     Equiv(module='open_guji_cv.steps.column_band',
           new='932cf9ed0fd3805aa7f5420021f09336c80de901f4f45ea6bc11b5a12b5789c5',
@@ -5052,9 +5060,12 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     #  键与下面 2026-12-01 那条同名，dict 只能留一条，2026-12-01 GM2 换掉；han_ranges 现照常单列一项。）
     # 不是拆分、是补 code_dep（cv #2345，2026-12-01）：align_ref、context_decide 起 import steps.decide（agree_unsure），
     # 补进 code_deps。Step 模块与 steps.decide 都还是这一版（经 ENTRIES 换算后）时合回 Step 模块一项，指纹与 740f5105 相同；之后哪块真改了照常过期
+    # 2026-12-04 再补 code_dep groups.registry（cv #2652，align_ref.lib_gate_near 判同字组；开关缺省关）：三块都还是这一版时
+    # 合回 Step 模块一项，指纹与 dev c15d0c58 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.align_ref": ("1c4789b64ad098e05dafbe3e44573e5e0599b8aa240dbb24f9932a26f7614110", (
         ("open_guji_cv.steps.align_ref", "1c4789b64ad098e05dafbe3e44573e5e0599b8aa240dbb24f9932a26f7614110"),
-        ("open_guji_cv.steps.decide", "dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858"))),
+        ("open_guji_cv.steps.decide", "dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858"),
+        ("open_guji_cv.groups.registry", "f878d64c10d110fef8316ea390c3388a4f673e795a310991a4a999f8a85622f2"))),
     "open_guji_cv.steps.context_decide": ("442732ff599c28b52a7dca9064ce776441c2f9b4dadf867d9863d380e6a43a1a", (
         ("open_guji_cv.steps.context_decide", "442732ff599c28b52a7dca9064ce776441c2f9b4dadf867d9863d380e6a43a1a"),
         ("open_guji_cv.steps.decide", "dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858"))),
@@ -5142,6 +5153,10 @@ SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
         "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
     ("group_decision", "open_guji_cv.steps.align_ref"):
         "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
+    ("glyph_near", "open_guji_cv.steps.align_ref"):
+        "groups.registry 同时是 align_ref「补 code_dep」SPLITS 项的一块（cv #2652，2026-12-04，lib_gate_near 判同字组）；本步自己就用字组注册表、不 import align_ref，本就只用 groups.registry 一块（CV0）",
+    ("decide_gate", "open_guji_cv.steps.align_ref"):
+        "groups.registry 同时是 align_ref「补 code_dep」SPLITS 项的一块（cv #2652，2026-12-04，lib_gate_near 判同字组）；本步自己就用字组注册表、不 import align_ref，本就只用 groups.registry 一块（CV0）",
     ("align_ref", "open_guji_cv.steps.context_decide"):
         "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
     ("char_decide", "open_guji_cv.steps.context_decide"):
