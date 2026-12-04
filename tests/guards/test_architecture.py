@@ -66,7 +66,6 @@ ALLOWED_UPWARD: frozenset[str] = frozenset({
     "core.pipeline -> steps",
     "feedback.lookup -> eval.colgeom",
     "gates.row_segment_gate -> eval.rulers",
-    "gold.store -> feedback.lock",
     "utils.binarized -> clustering.normalize",
     "impl.keben.calibrate -> steps",
     "utils.font_calibrate -> clustering.canonical",

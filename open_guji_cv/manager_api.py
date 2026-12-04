@@ -168,7 +168,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "SeedAdmitParams": ("steps.seed_admit", "SeedAdmitParams"),
     "_shadow_model_path": ("steps.seed_admit", "_shadow_model_path"),
     "EventTarget": ("feedback.events", "EventTarget"),
-    "feedback_write_lock": ("feedback.lock", "feedback_write_lock"),
+    "feedback_write_lock": ("core.feedback_lock", "feedback_write_lock"),
     "bindings_usable": ("feedback.bindings", "usable"),
     "load_exclusions": ("clustering.exclusions", "load_exclusions"),
     "default_path": ("clustering.exclusions", "default_path"),
