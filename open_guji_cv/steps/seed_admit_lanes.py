@@ -898,6 +898,13 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
     return n
 
 
+def _vis_backs(ev: dict, ch: str) -> bool:
+    """格上有现行看图结论（`vis_ruling`／字组 vis 判官）且给的字＝ch。"""
+    from .seed_admit_vis3 import cur_vis
+    v = cur_vis(ev)
+    return bool(v and not v.get("ask") and v.get("char") == ch)
+
+
 def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict,
                        vmap, witnesses_fn, canon=None, lib_n: dict | None = None, knn_veto=None,
                        variant_hook=None, rank_hook=None) -> int:
@@ -1132,6 +1139,12 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                 elif vf is not None:    # 图上可能是刻本异体：别把它改成通用字（#433）
                     rec.evidence = {**ev, "lane_skip": {"lane": name, "why": "cand_variant", "form": vf, "char": char}}
                     continue
+            if (p.witness3_jiazhu_lib_agree and name == "witness3" and (rec.id or "")[-1:] in ("a", "b")
+                    and lib and char != lib and not _vis_backs(ev, char)):
+                # 夹注半格：三证人同源只算一票；最终放行字与库首选不同、又没有看图撑腰 → 送审（lib_veto／归一之后才比）
+                rec.evidence = {**ev, "lane_skip": {"lane": "witness3", "why": "jiazhu_lib_differs",
+                                                    "lib": lib, "ref": char}}
+                continue
             rec.admit, rec.channel, rec.provenance, rec.char = True, name, name, char
             rec.evidence = {**ev, "lane": {"lane": name, **lev, "prev_doubts": list(rec.doubts or [])},
                             "no_glyph_lib": True}
