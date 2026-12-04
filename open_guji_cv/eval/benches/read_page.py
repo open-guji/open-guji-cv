@@ -114,6 +114,11 @@ def run(ctx: BenchCtx) -> Path:
         (ctx.work / f"run-{vol}.log").write_text(r.stdout + "\n" + r.stderr, encoding="utf-8")
         if r.returncode:
             raise RuntimeError(f"{vol} 跑失败（日志 {ctx.work}/run-{vol}.log）：{(r.stdout[-300:] + r.stderr[-500:])}")
+    if info["pins"]:                    # 钉账自检（CV0 12-03）：账里有钉而产物人钉格 0 就报错，不量没带钉的结果
+        from ..pin_check import check as _pin_check
+        for vol, pages in todo.items():
+            if pages:
+                _pin_check(seg, pred / "ws" / "products", vol, set(pages))
     (pred / "plan.json").write_text(json.dumps(todo), encoding="utf-8")
     (pred / "info.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
     return pred
