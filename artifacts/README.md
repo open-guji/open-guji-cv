@@ -225,7 +225,7 @@ fallback，page_size 逐位核对是同一张源图），跑 94 个还没金标�
 > 不贴边，天生测不到。测试从硬断言改成了 `xfail(strict=True)`（留活证据，
 > 别人手滑调阈值让它"看起来又过了"会立刻报警），另加一条
 > `test_side_floor_cannot_see_whole_column_contamination` 把这条负结果焊死。
-> 详见 `scripts/export_step3_input.py` 和 `tests/test_export_step3_input.py`。
+> 详见 `scripts/export_step3_input.py` 和 `tests/scripts/test_export_step3_input.py`。
 
 **第三轮已收（vol02 首次抽样，2026-09-02）**：Step2 刚扩页跑完 vol02 27 页
 （见 pipeline_handbook），但 vol02 上一条 Step2 人裁都没有。补标 12 列（按

@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import csv
 import json
-import time
 from pathlib import Path
 
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register

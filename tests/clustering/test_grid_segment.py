@@ -389,7 +389,6 @@ def test_deshear_is_identity_at_zero():
 
 def test_extract_page_applies_grid_shear():
     """chars 必须按 grid.shear 做同样的变换，否则列框整体错位。"""
-    import json
     import numpy as np
     from open_guji_cv.clustering.extractor import CharExtractor
     from open_guji_cv.clustering.grid_segment import deshear
@@ -1042,7 +1041,6 @@ def test_cell_bounds_never_narrower_than_the_text_band():
 
 def test_cell_bounds_stay_outside_a_worn_double_frame():
     """最外列挨着的是版框：双边框加磨损是一条乱带，围栏要停在乱带外面。"""
-    import numpy as np
     from open_guji_cv.clustering.grid_segment import cell_bounds_from_rules
     g = _ruled_page(0.0, w=900, period=180)
     g[:, 360:366] = 0        # 实心内框线

@@ -4830,6 +4830,19 @@ ENTRIES: tuple[Equiv, ...] = (
           new="2c0a778021aa428dacf126f752c445bf1b10a682902f9ee2a64289eec62e51a3",
           old="8a7a90114d02eb23dc06eef60b4cf10f8829bd64f7e9318ea691bd26afb8c2c5",
           evidence="同上（label_page 加 edge_relax 参数缺省空、edge_replace_ok 新函数）"),
+    # CV2 12-04：殿本 18:107:4:11b 竖笔尾被抹界行吃掉，column_band 加书级参数 stroke_guard_narrow_reach（缺省同旧）
+    Equiv(module='open_guji_cv.steps.column_band',
+          new='932cf9ed0fd3805aa7f5420021f09336c80de901f4f45ea6bc11b5a12b5789c5',
+          old='dd6c40980a9be9078ee3592d323b12f878d7e1a3d367259950ff8fbd3b886043',
+          evidence='column_band 在 18 5 页（--pages 22,53,70,107,12）上与 origin/dev 产物逐字节相同；殿本 18 册（stroke_guard 开）；column_band 加书级参数 stroke_guard_narrow_reach，缺省 0＝同旧（2026-12-04，CV2）；CV4 独立核对：史記 28 册最窄带宽 12 页（2,3,5,9,16,25,27,33,38,39,49,95）--base 9824015 对 fa29fe2 逐字节全同'),
+    Equiv(module='open_guji_cv.seg.profile',
+          new='981de367710e2a8a3c5701ebe27701ff852eada8f73586f79a5c57ca5746607d',
+          old='cf88eafeacd8a4c224239bc9e7b0e2ec5332319e5022fff13809245cd3ea2f50',
+          evidence='column_band 在 18 5 页（--pages 22,53,70,107,12）上与 origin/dev 产物逐字节相同；殿本 18 册（stroke_guard 开）；column_band 加书级参数 stroke_guard_narrow_reach，缺省 0＝同旧（2026-12-04，CV2）；CV4 独立核对：史記 28 册最窄带宽 12 页（2,3,5,9,16,25,27,33,38,39,49,95）--base 9824015 对 fa29fe2 逐字节全同'),
+    Equiv(module='open_guji_cv.impl.keben.column',
+          new='2b2bf18eae428c6f0fa858e9ffbbc6e72a9c991b9547c63f10396da9e279a144',
+          old='27c55daf798f252322a27538898bdcf2bbde1c04c48d3b2d6b630eff21df6745',
+          evidence='column_band 在 18 5 页（--pages 22,53,70,107,12）上与 origin/dev 产物逐字节相同；殿本 18 册（stroke_guard 开）；column_band 加书级参数 stroke_guard_narrow_reach，缺省 0＝同旧（2026-12-04，CV2）；CV4 独立核对：史記 28 册最窄带宽 12 页（2,3,5,9,16,25,27,33,38,39,49,95）--base 9824015 对 fa29fe2 逐字节全同'),
 )
 
 

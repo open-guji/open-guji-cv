@@ -412,7 +412,7 @@ def slots_from_evidence(match, ocr, rare: dict[str, list[str]] | None = None
 
 #: 补登 `variant_graph_fingerprint` 当时（cv dev 2026-12-01）`config/variants/variants.json` 的指纹。
 #: 参数里的值等于它就不进 dump（已有产物逐位不变）；**不随文件改**——改了基线，开着 lib_gate 的书全判过期。
-#: `tests/test_align_ref_variant_graph_fp.py` 守着：基线＝补登当时的现算值（文件改了该测试会提示，改测试里的「现值」而不是这里）。
+#: `tests/decide/test_align_ref_variant_graph_fp.py` 守着：基线＝补登当时的现算值（文件改了该测试会提示，改测试里的「现值」而不是这里）。
 VARIANT_GRAPH_BASELINE = "4084cbde2ad67187"
 
 

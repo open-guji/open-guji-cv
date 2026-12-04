@@ -234,7 +234,7 @@ R2x 全书 95 → 33：剩下的 33 条是 dev_set 那 6 条一类（p42 c9、p6
 - 金标：`touching-cuts` 条目多一个 `polyline` 字段（README 已记）。
 - 评测：`eval_touching_cuts` 对折线金标报**现役缝 vs 人工折线**的最大 / 平均纵向偏差
   （折线按 x 插值成每 x 一个 y，与 `Cell.seam_*` 同口径；没有缝就是直线）。
-- 测试：`tests/test_cutline.py`（polyline 进金标、插值与偏差）、`tests/test_seam.py`（缝算法与掩膜）。
+- 测试：`tests/test_cutline.py`（polyline 进金标、插值与偏差）、`tests/seg/test_seam.py`（缝算法与掩膜）。
 
 ## 1.6 切分待办（2026-09-05 盘点）
 
@@ -336,7 +336,7 @@ R2 0.14 / R2s 2.21 / R2x 0.28 / **R2c 35.1%**（57 条直线穿墨格线里 20 �
 修法（`extractor._has_char_ink`，cell_shrink 1.1 → 1.2）：框线行不算字墨。判框线行两步——行内过 grid_segment 双档
 （行墨 ≥0.5，或 ≥0.28 且最长横向段 ≥0.22 宽），再看文字带外侧是否还在走（同 `strip_frame_stub`）；
 v2 列图只剩 3~6px 边距、框线到内容窗口就停，探测窗 <12px 时只认第一档密行（`PIN_PROBE_MIN`）。
-「非」的顶横 0.17、「二」的底横带外无墨，照旧算字。测试 `tests/test_frame_pin.py` +5（框线本身 / 线旁真字 /
+「非」的顶横 0.17、「二」的底横带外无墨，照旧算字。测试 `tests/e2e/test_frame_pin.py` +5（框线本身 / 线旁真字 /
 带外无墨的宽横 / 无探测窗 / 列图窄边距），共 32 过。
 
 全书重跑 cell_shrink（203 页，~4 min）后：

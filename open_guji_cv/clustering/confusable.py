@@ -20,7 +20,7 @@
 
 三张表的**真源**仍各自一份，但现役代码一律从形近字组登记表 `config/near_groups/v2.json`（`near_groups/2`，
 `scripts/build_near_groups_v2.py` 生成，见 `doc/3-识字/形近字组登记表.md`）里按字对的 `src` 派生，本模块不再直接读三张表
-（W1 第二期；派生结果与原先逐项相同，`tests/test_near_registry_readers.py` 守着）：
+（W1 第二期；派生结果与原先逐项相同，`tests/clustering/test_near_registry_readers.py` 守着）：
 
 - 手工表（`src=hand`）—— **手工核过的**，每一对都有实审案底（见注册字组表 `config/near_groups/registry.json` 各组 `veto_pairs`／顶层 `veto_pair_groups` 各条 `note`；
   原先是本模块里的 `NEVER_MATCH_FAMILIES` 字面量，11-28 原样搬过去）。`NEVER_MATCH_FAMILIES` 现在是登记表里
