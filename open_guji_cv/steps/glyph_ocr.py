@@ -2,7 +2,7 @@
 
 只看字块图：每格字块过 Unicode 出字模型（`clustering/uni_ocr.py`，fang718 PP-OCRv6 微调，覆盖 Unicode 17 全部表意字），
 留前 `topk` 个 [[字, 分]]（分＝该字在各时间步的最大概率，未校准）。**不判放行、不改别的小步的结果**。
-用它的地方都是可选的：3c `glyph_candidate.ocr_fuse`（并进候选重排）、收尾 `glyph_analyzer`（候选的 `evidence.u`）。
+用它的地方都是可选的：3c `glyph_candidate.ocr_fuse`（并进候选重排）、收尾 `glyph_analyzer`（候选的 `evidence.glyph_ocr`）。
 
 排在 3c 之前跑（3c 要读它）。产物 kind 与 3c 同形（`PageCand`，`fam_of` 恒空）。
 
