@@ -1,6 +1,6 @@
 {
  "format": "near_groups/2",
- "_doc": "形近字组登记表（scripts/build_near_groups_v2.py 生成，勿手改；读口 open_guji_cv/groups/near_registry.py，schema 与来源见 doc/3-识字/形近字组登记表.md）。groups 的键是组 id：注册字组表的组 id 照旧，其余字对单立 p:<两字>。src：registry＝注册字组表、hand＝config/near_groups/hand.json（手工核过的形近否决对）、human＝config/confusable_human.json、font＝字体形近表 τ≥font_tau、near_groups＝config/near_groups.json、shape＝config/near_groups/shape_pairs.json（第四步书级刻形判法的字对，只给 3b ref，现役护栏与分流不读）、pair_clf:<书>＝该书的按对分类器文件。type 只有 near（形近异义）与 variant（异体，同义异码）两类；fold＝组内异体 → 它归的字（near 组里的异体归并）。单立字对组的 type 从该对的 dict.class 派生（same → variant，其余 near；type_override.json 人定覆盖）。字对的派生字段：dict＝字典与人定怎么说（class 见 dict_classes；fams 认异体的字典家族、human 人定字对表 V／C、distinct 有永不并组负边、other 别的关系）；scope＝为什么像（见 scopes），scope 为 books 时 scope_books 列出是哪几部书。methods＝第四步 group_flow 的方法数组（按顺序）；handling＝本组处理方式：handling.methods 允许用的 3b 看图方法（[]＝不做字形区分）、context 收尾走不走文意、aspect 4d 宽高比一路开不开、action admit（看图结论可放行／改字）或 evidence（只出证据）、threshold 组门槛（null 未定）；缺省规则见文档，人定值在 config/near_groups/handling.json。books＝按书覆盖（哪本书开哪些方法、用哪个模型文件）。",
+ "_doc": "形近字组登记表（scripts/build_near_groups_v2.py 生成，勿手改；读口 open_guji_cv/groups/near_registry.py，schema 与来源见 doc/3-识字/形近字组登记表.md）。groups 的键是组 id：注册字组表的组 id 照旧，其余字对单立 p:<两字>。src：registry＝注册字组表、hand＝config/near_groups/registry.json 的 veto_pairs／veto_pair_groups（手工核过的形近否决对，原 hand.json）、human＝config/confusable_human.json、font＝字体形近表 τ≥font_tau、near_groups＝config/near_groups.json、shape＝config/near_groups/shape_pairs.json（第四步书级刻形判法的字对，只给 3b ref，现役护栏与分流不读）、pair_clf:<书>＝该书的按对分类器文件。type 只有 near（形近异义）与 variant（异体，同义异码）两类；fold＝组内异体 → 它归的字（near 组里的异体归并）。单立字对组的 type 从该对的 dict.class 派生（same → variant，其余 near；type_override.json 人定覆盖）。字对的派生字段：dict＝字典与人定怎么说（class 见 dict_classes；fams 认异体的字典家族、human 人定字对表 V／C、distinct 有永不并组负边、other 别的关系）；scope＝为什么像（见 scopes），scope 为 books 时 scope_books 列出是哪几部书。methods＝第四步 group_flow 的方法数组（按顺序）；handling＝本组处理方式：handling.methods 允许用的 3b 看图方法（[]＝不做字形区分）、context 收尾走不走文意、aspect 4d 宽高比一路开不开、action admit（看图结论可放行／改字）或 evidence（只出证据）、threshold 组门槛（null 未定）；缺省规则见文档，人定值在 config/near_groups/handling.json。books＝按书覆盖（哪本书开哪些方法、用哪个模型文件）。",
  "types": {
   "near": "形近异义（组内是不同的字；组内若另有某字的异体，`fold` 字段把异体归到它归的字）",
   "variant": "异体，同义异码（组内是同一个字的不同码位／写法）"
@@ -25,8 +25,8 @@
  "n_pair_groups": 434,
  "n_pairs": 572,
  "n_by_type": {
-  "near": 341,
-  "variant": 278
+  "near": 340,
+  "variant": 279
  },
  "n_groups_by_src": {
   "font": 68,
@@ -42,11 +42,11 @@
   "near_groups": 572
  },
  "n_pairs_by_class": {
-  "same": 193,
+  "same": 196,
   "one": 15,
-  "related": 39,
+  "related": 38,
   "veto": 76,
-  "none": 249
+  "none": 247
  },
  "n_pairs_by_scope": {
   "font": 123,
@@ -314,7 +314,10 @@
     "㕘叅": {
      "core": true,
      "dict": {
-      "class": "none"
+      "class": "same",
+      "fams": [
+       "keben"
+      ]
      },
      "near": {
       "sk": 0.9754
@@ -1602,7 +1605,8 @@
       ],
       "other": [
        "related",
-       "simp"
+       "simp",
+       "variant?"
       ]
      },
      "near": {
@@ -2709,7 +2713,8 @@
       ],
       "other": [
        "related",
-       "simp"
+       "simp",
+       "variant?"
       ]
      },
      "near": {
@@ -2988,7 +2993,10 @@
     "耶𫆀": {
      "core": true,
      "dict": {
-      "class": "related",
+      "class": "same",
+      "fams": [
+       "keben"
+      ],
       "other": [
        "variant?"
       ]
@@ -3436,6 +3444,7 @@
       ],
       "other": [
        "related",
+       "simp",
        "variant?"
       ]
      },
@@ -3873,6 +3882,7 @@
        "moe"
       ],
       "human": "C",
+      "distinct": true,
       "other": [
        "variant?"
       ]
@@ -3934,6 +3944,7 @@
        "moe"
       ],
       "human": "C",
+      "distinct": true,
       "other": [
        "variant?"
       ]
@@ -4687,6 +4698,7 @@
       ],
       "other": [
        "related",
+       "simp",
        "variant?"
       ]
      },
@@ -4914,7 +4926,8 @@
        "yitizi"
       ],
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -5268,7 +5281,8 @@
        "yitizi"
       ],
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -5453,6 +5467,7 @@
        "moe"
       ],
       "human": "C",
+      "distinct": true,
       "other": [
        "variant?"
       ]
@@ -8252,6 +8267,7 @@
        "moe"
       ],
       "human": "C",
+      "distinct": true,
       "other": [
        "variant?"
       ]
@@ -8545,6 +8561,7 @@
        "moe"
       ],
       "human": "C",
+      "distinct": true,
       "other": [
        "variant?"
       ]
@@ -8569,7 +8586,8 @@
       ],
       "human": "C",
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -8592,6 +8610,7 @@
        "yitizi"
       ],
       "other": [
+       "simp",
        "variant?"
       ]
      },
@@ -8976,7 +8995,8 @@
       ],
       "human": "V",
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -9184,7 +9204,8 @@
      "dict": {
       "class": "related",
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -9203,7 +9224,8 @@
      "dict": {
       "class": "related",
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -10120,7 +10142,10 @@
     "㕔𠫊": {
      "core": true,
      "dict": {
-      "class": "none"
+      "class": "same",
+      "fams": [
+       "keben"
+      ]
      },
      "near": {
       "sk": 0.9523
@@ -10137,7 +10162,7 @@
    "src": [
     "near_groups"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:㝛宿": {
    "chars": [
@@ -10298,7 +10323,8 @@
       ],
       "human": "V",
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -10344,7 +10370,8 @@
       ],
       "human": "V",
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -12168,6 +12195,7 @@
        "yitizi"
       ],
       "human": "C",
+      "distinct": true,
       "other": [
        "variant?"
       ]
@@ -12363,6 +12391,7 @@
       ],
       "human": "C",
       "other": [
+       "simp",
        "variant?"
       ]
      },
@@ -13740,6 +13769,7 @@
        "yitizi"
       ],
       "other": [
+       "simp",
        "variant?"
       ]
      },
@@ -16254,6 +16284,7 @@
        "yitizi"
       ],
       "human": "C",
+      "distinct": true,
       "other": [
        "borrow"
       ]
@@ -16302,7 +16333,8 @@
       ],
       "other": [
        "related",
-       "simp"
+       "simp",
+       "variant?"
       ]
      },
      "near": {
@@ -18199,7 +18231,8 @@
       ],
       "other": [
        "related",
-       "simp"
+       "simp",
+       "variant?"
       ]
      },
      "near": {
@@ -19392,7 +19425,8 @@
       ],
       "other": [
        "related",
-       "simp"
+       "simp",
+       "variant?"
       ]
      },
      "ng_src": [
@@ -20501,7 +20535,8 @@
        "yitizi"
       ],
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -21432,7 +21467,8 @@
      "dict": {
       "class": "related",
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -22034,7 +22070,8 @@
        "yitizi"
       ],
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -23315,7 +23352,8 @@
       ],
       "human": "V",
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -24706,6 +24744,7 @@
        "yitizi"
       ],
       "human": "C",
+      "distinct": true,
       "other": [
        "variant?"
       ]
@@ -25157,7 +25196,8 @@
        "yitizi"
       ],
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -25736,6 +25776,7 @@
        "hydzd"
       ],
       "human": "C",
+      "distinct": true,
       "other": [
        "variant?"
       ]
@@ -26042,7 +26083,8 @@
       ],
       "human": "V",
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {
@@ -27922,6 +27964,7 @@
        "moe"
       ],
       "human": "C",
+      "distinct": true,
       "other": [
        "variant?"
       ]
@@ -28056,7 +28099,8 @@
        "yitizi"
       ],
       "other": [
-       "related"
+       "related",
+       "variant?"
       ]
      },
      "near": {

@@ -49,8 +49,28 @@ def _old_partners(tau, path, env: str) -> dict[str, frozenset[str]]:
 
 
 def test_hand_source_moved_verbatim():
-    """手工表真源搬进 config/near_groups/hand.json：顺序、方向与原字面量一字不差。"""
-    assert C.hand_pairs() == OLD_HAND
+    """否决对真源（11-28 搬进 hand.json，12-04 再并进注册字组表 registry.json 的 veto_pairs／veto_pair_groups）：
+    与原字面量逐对相等（无序对；hand_pairs 现按码位序出）。"""
+    assert C.hand_pairs() == sorted(_unordered(OLD_HAND))
+    assert len(C.hand_pairs()) == len(OLD_HAND)
+
+
+def test_veto_pairs_once_and_inside_group():
+    """12-04 去重：每个否决对在 registry.json 里只登一次；挂在组上的两个字都是该组成员；单立对 id 与 v2.json 的 p: 组同名。"""
+    import json as _json
+    from open_guji_cv.groups import near_registry
+    doc = _json.loads(C.HAND_TABLE.read_text(encoding="utf-8"))
+    seen = []
+    for g in doc["groups"]:
+        for e in g.get("veto_pairs") or ():
+            assert {e["a"], e["b"]} <= set(g["members"]), (g["id"], e)
+            seen.append(frozenset((e["a"], e["b"])))
+    v2 = near_registry.load().groups
+    for e in doc["veto_pair_groups"]:
+        seen.append(frozenset((e["a"], e["b"])))
+        assert e["id"] == "p:" + "".join(sorted((e["a"], e["b"]))) and e["id"] in v2
+    assert len(seen) == len(set(seen)) == len(OLD_HAND)
+    assert not (C._CFG / "near_groups" / "hand.json").exists()
 
 
 def test_never_match_families_equals_old():

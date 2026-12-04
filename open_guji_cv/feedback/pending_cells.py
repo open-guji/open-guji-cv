@@ -9,9 +9,7 @@
 - `cells`：产物里没放行的格（口径同 `scripts/zhengli/pending_list.py`：排除名单上人已定过的不算），每格
   `{"cell": "页:列:格[ab]", "review": "pending"}`；`extra=` 给的复审格等也并进来（现行切分里没有的列进 `missing`）。
 - `fps`：格号 → 图块指纹（字块图 `char_patch` 缓存文件的 sha1，同人裁锚 `content_sha`、同 republish `cell_fingerprints`）。
-- `images=True` 时每格再给一张**按内容寻址**的单格字块图（`c<sha256 前 16 位>.webp`，同 `republish add-cell`），
-  卡片字段 `img={s,x:0,y:0,w,h}`，单头 `sprites=[{name,sha256,md5,bytes}]`；`out_dir` 给了就把图写进去。
-  不用整页雪碧图：雪碧图里每格的坐标随同页其他格增删而挪，reconcile 会把没变的格也判成「改」。
+- 不再出单格字块图（2026-12-04 起网站用整页图＋坐标截取，不用单格图）；`images`／`out_dir`／`max_side` 形参只为兼容旧调用，忽略。
 - `digest`：全册（格号, 指纹）的 sha256。manager 可记下上次落定时的 digest，相同就整册跳过对账。
 
 相似字 `alt`、待审原因、卡片字段（`guji audit alt`、`review/reasons`、`review/proof_fields`）在 manager，不在这里。
@@ -19,7 +17,6 @@
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import re
 from pathlib import Path
@@ -124,31 +121,21 @@ def patch_reader(book: str, products: Path | None = None, *, render: bool = True
     return read
 
 
-def cell_image(raw: bytes, max_side: int = 96) -> tuple[bytes, int, int]:
-    """字块图原文件 → (webp 字节, 宽, 高)，同 `republish add-cell`。"""
-    from PIL import Image
-    im = Image.open(io.BytesIO(raw)).convert("L")
-    im.thumbnail((max_side, max_side))
-    buf = io.BytesIO()
-    im.save(buf, "WEBP", quality=80)
-    return buf.getvalue(), im.width, im.height
-
-
 def digest_of(cells: Iterable[dict], fps: dict[str, str]) -> str:
     rows = sorted((c["cell"], fps.get(c["cell"], "")) for c in cells)
     return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()
 
 
-def pending_cells(products: Path, book: str, *, extra: Iterable[str] = (), images: bool = True,
+def pending_cells(products: Path, book: str, *, extra: Iterable[str] = (), images: bool = False,
                   out_dir: Path | None = None, render: bool = True, max_side: int = 96,
                   read_patch: Callable[[str], Path | None] | None = None, strict: bool = True) -> dict:
-    """本机产物 → 新待审格（见模块头）。只读产物与字块图缓存；只往 `out_dir` 写图。
+    """本机产物 → 新待审格（见模块头）。只读产物与字块图缓存。
 
     - `extra`：额外要上单的格号（复审、撤库重审、同字对照自检等，由 manager 给），带不带 `<册>:` 前缀都行；
       现行切分里没有的进 `missing`，不上单。
     - `strict`：待审格数与页头 `n_review` 不等就抛 ValueError（同 pending_list 退出）。
     - `read_patch`：格号 → 字块图文件，缺省 `patch_reader(book, products, render=render)`（测试可换）。
-    返回 `{schema, book, source_rev, n_review, cells, fps, sprites, missing, no_image, digest}`。"""
+    返回 `{schema, book, source_rev, n_review, cells, fps, missing, no_image, digest}`。"""
     from ..products.store import ProductStore
     products = Path(products)
     cells, n_review, every = machine_pending(products, book)
@@ -172,10 +159,7 @@ def pending_cells(products: Path, book: str, *, extra: Iterable[str] = (), image
         cells.append(_pending_row(cell))
     cells.sort(key=lambda c: cell_sort_key(c["cell"]))
     fps: dict[str, str] = {}
-    sprites: dict[str, dict] = {}
     no_image: list[str] = []
-    if out_dir is not None:
-        Path(out_dir).mkdir(parents=True, exist_ok=True)
     for c in cells:
         p = read(c["cell"])
         if p is None or not Path(p).exists():
@@ -183,25 +167,15 @@ def pending_cells(products: Path, book: str, *, extra: Iterable[str] = (), image
             continue
         raw = Path(p).read_bytes()
         fps[c["cell"]] = hashlib.sha1(raw).hexdigest()
-        if not images:
-            continue
-        data, w, h = cell_image(raw, max_side)
-        sha = hashlib.sha256(data).hexdigest()
-        name = f"c{sha[:16]}.webp"
-        if out_dir is not None:
-            (Path(out_dir) / name).write_bytes(data)
-        sprites[name] = {"name": name, "sha256": sha, "md5": hashlib.md5(data).hexdigest(), "bytes": len(data)}
-        c["img"] = {"s": name, "x": 0, "y": 0, "w": w, "h": h}
     return {"schema": SCHEMA, "book": book, "source_rev": ProductStore(products).source_rev(book),
             "n_review": n_review, "cells": cells, "fps": fps,
-            "sprites": sorted(sprites.values(), key=lambda e: e["name"]),
             "missing": sorted(missing, key=cell_sort_key), "no_image": no_image,
             "digest": digest_of(cells, fps)}
 
 
 def main(argv: list[str] | None = None) -> int:
-    """`python -m open_guji_cv.feedback.pending_cells <册> --products <产物根> [--out <目录>] [--no-images]`：
-    结果 JSON 打到 stdout（或 `--out/pending_cells.json`），图写进 `--out`。调试与计时用。"""
+    """`python -m open_guji_cv.feedback.pending_cells <册> --products <产物根> [--out <目录>]`：
+    结果 JSON 打到 stdout（或 `--out/pending_cells.json`）。调试与计时用。"""
     import argparse
     import sys
     import time
@@ -211,19 +185,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--products", type=Path, default=None)
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--extra", default=None, help="额外上单的格号文件（一行一个，可带 <册>: 前缀）")
-    ap.add_argument("--no-images", action="store_true")
     ap.add_argument("--no-render", action="store_true", help="只读字块图缓存，不现切")
     a = ap.parse_args(argv)
     extra = [ln.split("\t")[0].strip() for ln in a.extra.read_text(encoding="utf-8").splitlines()] if a.extra else []
     t = time.time()
-    r = pending_cells(a.products or products_root(), a.book, extra=[x for x in extra if x], images=not a.no_images,
-                      out_dir=a.out, render=not a.no_render)
+    r = pending_cells(a.products or products_root(), a.book, extra=[x for x in extra if x], render=not a.no_render)
     body = json.dumps(r, ensure_ascii=False, indent=1)
     if a.out:
         (a.out / "pending_cells.json").write_text(body + "\n", encoding="utf-8")
     else:
         print(body)
-    print(f"{a.book}：待审 {len(r['cells'])} 格，指纹 {len(r['fps'])}，图 {len(r['sprites'])}，"
+    print(f"{a.book}：待审 {len(r['cells'])} 格，指纹 {len(r['fps'])}，"
           f"取不到图 {len(r['no_image'])}，复审格不在切分里 {len(r['missing'])}；{time.time() - t:.1f}s", file=sys.stderr)
     return 0
 
