@@ -109,3 +109,6 @@ def simp_digest(version: str | None = None) -> str:
     return _digest("simp", _simp_rows(version))
 
 
+def drop_baseline(value: str, baseline: str) -> str:
+    """与基线相同就返回空（＝不进指纹）。"""
+    return "" if value == baseline else value
