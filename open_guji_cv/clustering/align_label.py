@@ -95,6 +95,7 @@ class AlignedLabel:
     hyp: str         # 转写字：只是对齐载体，不是金标
     op: str          # "equal"（转写与语料一致）| "replace"（转写错，金标以语料为准）
     op_run: int      # 该实例所在对齐段的长度：replace 段越长越可疑，供清洗分层用
+    edge: bool = False  # 页边段放宽收的（`edge_replace_ok`）：位置只靠一侧 equal，调用方须再要库证据佐证
 
 
 @dataclass
@@ -188,7 +189,7 @@ def index_structure(index_path: str | Path,
 def label_page(page: str, slots: list[tuple], book: str,
                corpus: str, corpus_index: dict[str, list[int]],
                window_pad: int = WINDOW_PAD, offset: int | None = None,
-               max_replace_len: int = 3,
+               max_replace_len: int = 3, edge_relax: str = "",
                ) -> tuple[list[AlignedLabel], bool]:
     """单页对齐 → 该页可标注的实例。返回 (标签, 是否锚定成功)。
 
@@ -204,14 +205,24 @@ def label_page(page: str, slots: list[tuple], book: str,
     norm, window, ops = aligned
 
     out: list[AlignedLabel] = []
+    last = len(ops) - 1
     for n, (tag, i1, i2, j1, j2) in enumerate(ops):
         if tag == "equal":
             pass
-        elif tag == "replace" and (i2 - i1) == (j2 - j1):
-            if not replace_len_gate(ops, n, max_replace_len):
-                continue
+        elif tag == "replace" and (i2 - i1) == (j2 - j1) \
+                and replace_len_gate(ops, n, max_replace_len):
+            pass
+        elif edge_relax and edge_replace_ok(ops, n, max_replace_len, edge_relax):
+            # 页边 replace（2026-12-04）：只取贴着 equal 那一侧的等长语料字——
+            # 页末段取语料段开头几字，页首段取语料段末尾几字（见 `edge_replace_ok`）
+            jj0 = j1 if n == last else j2 - (i2 - i1)
+            for k in range(i2 - i1):
+                col, idx, sub, hyp = norm[i1 + k]
+                out.append(AlignedLabel(f"{book}:{page}:{col}:{idx}{sub}", page,
+                                        window[jj0 + k], hyp, tag, i2 - i1, edge=True))
+            continue
         else:
-            # insert/delete/不等长 replace：实例与语料字对不上号，整段丢弃
+            # insert/delete/不等长 replace/没过闸的等长 replace：实例与语料字对不上号，整段丢弃
             continue
         for k in range(i2 - i1):
             col, idx, sub, hyp = norm[i1 + k]
@@ -291,6 +302,27 @@ def replace_len_gate(ops: list[tuple], n: int, max_len: int = 3) -> bool:
         return False
     prev_run, next_run = flank_runs(ops, n)
     return max(prev_run, next_run) >= 2 and min(prev_run, next_run) >= 1
+
+
+def edge_replace_ok(ops: list[tuple], n: int, max_len: int = 3, mode: str = "end") -> bool:
+    """页边 `replace` 段放宽（`align_ref.replace_edge_relax`，缺省关；2026-12-04 全唐文 031–060）。
+
+    页末（最后一段）或页首（``mode="both"`` 时第一段）的 replace 段，外侧没有 equal 可夹，
+    `replace_len_gate` 永不采信；且锚定窗口两头多留了页外的字（页首取簇内最小偏移、页末多给
+    `WINDOW_PAD`），difflib 常把页外字并进这一段，载体与语料两侧不等长。放宽条件：
+    载体侧段长 ≤`max_len`、语料侧不短于载体侧、贴着段的那一侧 equal ≥2 字（页末看左、页首看右）。
+    取字只取贴着 equal 的那几个（页末取语料段开头、页首取语料段末尾），标 `edge=True`；
+    位置只靠一侧 equal，页末常有版心字、杂墨格被配上下一页开头（全唐文 033:70 末三格配成「欽定全」），
+    所以调用方（`align_ref.edge_corroborate`）还要库证据佐证才收。整页只有这一段（两侧都没 equal）不放。"""
+    tag, i1, i2, j1, j2 = ops[n]
+    if tag != "replace" or (j2 - j1) < (i2 - i1) or (i2 - i1) > max_len:
+        return False
+    prev_run, next_run = flank_runs(ops, n)
+    if n == len(ops) - 1 and n > 0:
+        return prev_run >= 2
+    if mode == "both" and n == 0 and len(ops) > 1:
+        return next_run >= 2
+    return False
 
 
 def page_reference(page: str, slots: list[tuple[int, int, str]],

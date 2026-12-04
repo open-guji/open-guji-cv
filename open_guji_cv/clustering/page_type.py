@@ -129,7 +129,7 @@ def line_open(b: np.ndarray, k: int, axis: int) -> np.ndarray:
     为什么逐位相同：二值图上，腐蚀＝「窗口里没有 0」，膨胀＝「窗口里有 1」。OpenCV 腐蚀的
     边界值是最大值、膨胀的是最小值（`morphologyDefaultBorderValue`），即图外不算；计数时
     `BORDER_CONSTANT` 补 0，数「0 的个数」与「1 的个数」，图外同样不算。锚点两者都缺省 k//2。
-    `tests/test_line_open.py` 拿 cv2 原式在随机图（奇偶 k、k 超过边长）上逐位比。"""
+    `tests/clustering/test_line_open.py` 拿 cv2 原式在随机图（奇偶 k、k 超过边长）上逐位比。"""
     if b.ndim != 2:
         raise ValueError("line_open 只收二维 0/1 图")
     ks = (1, k) if axis == 0 else (k, 1)

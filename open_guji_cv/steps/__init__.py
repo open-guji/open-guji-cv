@@ -17,6 +17,7 @@
 """
 
 from ..products import kinds  # noqa: F401  —— 先注册产物种类
+from . import params_hooks  # noqa: F401  —— 参数链里读步骤模块的五环登记进 core.step（清理 S2，core 不反向 import steps）
 from . import page_survey  # noqa: F401  —— Step0 页面预检（任务卡 #54 第22条），排最前
 from . import invert_detect  # noqa: F401  —— Step0 反色带候选（自动认＋送审，2026-10-22）
 from . import seal_detect  # noqa: F401  —— 印章定位（印章系统化，2026-10-22；拓扑上紧跟 border_detect）

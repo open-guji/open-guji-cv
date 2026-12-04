@@ -9,14 +9,14 @@
 数据集与评测在隔壁仓 `open-guji-dataset`；原图在 `guji-workspace`（git，2026-10-19 起只存原图）；册配置、人裁、台账、字形库在**中心库**（`guji db sync`，见 `doc/参考/datastore.md` 第六节）；产物在各机本地。
 
 ## 先看哪份
-文档都在仓根 `doc/`，入口 [doc/README.md](../doc/README.md)。分工（2026-11-22 用户定）：**doc 只写事实与 schema、尽量短；介绍、教程、怎么用写 Wiki（仓里 `wiki/`）**。四个大步各一个目录 `doc/1-版面/`…`doc/4-定字/`，其中 `步骤与产物.md` 由 `scripts/gen_stage_docs.py` 从代码生成，改了 Step 或产物定义要重跑（`tests/test_stage_docs.py` 守着）。
+文档都在仓根 `doc/`，入口 [doc/README.md](../doc/README.md)。分工（2026-11-22 用户定）：**doc 只写事实与 schema、尽量短；介绍、教程、怎么用写 Wiki（仓里 `wiki/`）**。四个大步各一个目录 `doc/1-版面/`…`doc/4-定字/`，其中 `步骤与产物.md` 由 `scripts/gen_stage_docs.py` 从代码生成，改了 Step 或产物定义要重跑（`tests/guards/test_stage_docs.py` 守着）。
 
 | 要做什么 | 读 |
 |---|---|
 | **整理一册书（从开工到交付）、跑批、人审** | guji-manager 的 `doc/` 与 Wiki（按 start／pipeline／text／feedback／output 五步） |
 | 某一大步的步骤、产物、参数 | `doc/1-版面/` … `doc/4-定字/` |
 | 开新书、找数据在哪 | [doc/参考/workspace_layout.md](../doc/参考/workspace_layout.md) |
-| 看包分层、谁能依赖谁、改动前要注意什么 | [doc/参考/module_map.md](../doc/参考/module_map.md)（守卫：`tests/test_architecture.py`） |
+| 看包分层、谁能依赖谁、改动前要注意什么 | [doc/参考/module_map.md](../doc/参考/module_map.md)（守卫：`tests/guards/test_architecture.py`） |
 | 改切分代码（各套书自管、原语库、样页对比） | [doc/参考/切分代码结构.md](../doc/参考/切分代码结构.md) |
 | 让某页／某列／某格按人说的切（15 种人定切分、优先级） | [doc/2-切字/切分覆盖.md](../doc/2-切字/切分覆盖.md) |
 | 改算法之前 | [doc/经验/管线手册-踩坑与负结果.md](../doc/经验/管线手册-踩坑与负结果.md)（踩坑、量法、负结果）、[doc/经验/切分四步-研发记录.md](../doc/经验/切分四步-研发记录.md)（切分四步） |
@@ -37,7 +37,7 @@
 - **分支**（2026-10-20 起，`doc/版本号规矩.md` 第三节）：PR 一律投 **`dev`**；发版时从 dev 切 `rc/vX.Y.Z` 测试，rc 只收本版修复（修复合回 dev），测完 rc 用 merge commit 合进 main，**在 main 的合并提交上打 `vX.Y.Z` 才算发完**，打完跑 `python scripts/check_release_tags.py` 核对。main 不直接收 PR。合之前跑 `python scripts/check_rc_target.py <目标分支>`。
 - **产物指纹**：Step 模块和它的 `code_deps` 一改，各书产物就判过期。动这些文件前想清楚是否值得让各书重算。
   纯提速、产物逐字节不变的改动，用 `scripts/code_equiv.py check` 证明后把它打印的登记行追加到 `core/code_equiv_entries.jsonl`（MOVED／SPLITS 仍在 `core/code_equiv.py`），不让各书过期（见该模块头）。
-- **测试只依赖本仓库、只依赖 `tests/` 下冻结的数据**（例外：cv 表里按 sha 钉死的 R2 文件，模型／字体／底库语料，测试开跑前缺了自动取回，用户 11-04 定）；单元测试自己造数据（`tests/helpers.py`），对真书数据的质量断言归评测（`guji eval run`），不进测试。细则见 `tests/conftest.py` 模块头、`tests/fixtures/README.md`；`tests/test_suite_hygiene.py` 是守卫。
+- **测试只依赖本仓库、只依赖 `tests/` 下冻结的数据**（例外：cv 表里按 sha 钉死的 R2 文件，模型／字体／底库语料，测试开跑前缺了自动取回，用户 11-04 定）；单元测试自己造数据（`tests/helpers.py`），对真书数据的质量断言归评测（`guji eval run`），不进测试。细则见 `tests/conftest.py` 模块头、`tests/fixtures/README.md`；`tests/guards/test_suite_hygiene.py` 是守卫。
 - 跑全量：`.venv/Scripts/python -m pytest tests/ -s -p no:cacheprovider -n auto`（`-s` 必须带；`-n auto` 用 pytest-xdist 按核数并行，随 `[dev]` 装；Windows 下要结果就加 `--junitxml=…` 再解析）。2026-10-25 实测（装 torch、4 核）：原先串行 11 分钟，Step1–4 复用后串行 6 分钟，并行 2 分 23 秒。单跑几个文件不用 `-n`，起 worker 反而慢。
 - 新测试要能并行：不往模块级 `os.environ` 写东西不还原、不写进程外的共享路径；要从原图跑 Step1–4 用 `helpers.run_keben_from_raw`（同进程同输入只真跑一次）。
 - 装了 torch 才跑的约 7 条，装了 `rapidocr-onnxruntime` 才跑的 3 条，缺件是跳过不是失败。

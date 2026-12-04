@@ -121,7 +121,7 @@ def test_clean_patch_whitens_only_foreign_ink():
 
 
 def test_extractor_strategy_switch():
-    from tests.clustering.test_extractor import _make_page_and_grid
+    from test_extractor import _make_page_and_grid
     page, grid = _make_page_and_grid()
     a = CharExtractor(strategy="padding_box").extract_page(page, grid, "b", "1")
     b = CharExtractor(strategy="component_owner").extract_page(page, grid, "b", "1")

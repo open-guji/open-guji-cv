@@ -4,7 +4,7 @@
 重拟一次（满页霉点的 vol43 p1：真线都被扣成负分，DP 无解，只剩 8 列）。第一遍拟得出的页不变。
 
 **2.0（2026-11-03，border_detect 1.16）**：原来的 7 路救援（frame／grid／extend／fuse／snap／pad 及 1.15 的放宽）
-并成一路——`seg/columns.fit_columns` 的 DP。各路当年救的页型都还在测试里（`tests/test_pitch_rescue.py`），
+并成一路——`seg/columns.fit_columns` 的 DP。各路当年救的页型都还在测试里（`tests/impl/test_pitch_rescue.py`），
 现在它们只是候选和打分的不同：
 
 | 候选 | 分 | 当年对应哪一路 |

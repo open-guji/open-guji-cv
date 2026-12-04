@@ -11,7 +11,7 @@ Step 模块与它的 `code_deps` 进产物指纹（`core/engine.py::code_hash`�
 改完代码，用 `scripts/code_equiv.py check` 拿旧版本（`--base`）与工作区现版本在同一批页上
 各跑一遍受影响的步，**产物逐页 sha256 全部相同**才打印登记行（一行 JSON）；把登记行追加到同目录的
 `code_equiv_entries.jsonl` 末尾，同一个 PR 里提交（2026-12-04 清理 S1 起登记在数据文件里，本模块不再写
-`Equiv(...)` 字面量，`tests/test_code_equiv.py` 守着）。登记的意思是「这个模块新代码的指纹 ≡ 旧代码的指纹」：`_module_source_hash`
+`Equiv(...)` 字面量，`tests/guards/test_code_equiv.py` 守着）。登记的意思是「这个模块新代码的指纹 ≡ 旧代码的指纹」：`_module_source_hash`
 算出新哈希后查这张表，换回旧哈希，于是指纹、`self_hash`、`guji status` 都看不出代码变过。
 
 ## 纪律
@@ -19,7 +19,7 @@ Step 模块与它的 `code_deps` 进产物指纹（`core/engine.py::code_hash`�
 - **只登记逐字节相同的改动。** 结果哪怕只差浮点末位，也不许登记——那是算法改动，该重算。
 - 证据写进 `evidence`：哪个基线 commit、哪册哪些页、多少页逐字节相同。页要够杂（正文、
   夹注、难页），一册几十页起步；能多册更好。
-- 本模块不在任何 Step 的 `code_deps` 里（`tests/test_code_equiv.py` 守着），改它不动指纹。
+- 本模块不在任何 Step 的 `code_deps` 里（`tests/guards/test_code_equiv.py` 守着），改它不动指纹。
 - 登记行**只增不删**：删一行，曾经靠它保持新鲜的产物就会全部判过期。
 - 链式：A→B、B→C 都登记了，A 也映到 C（多次提速叠加）。
 """
@@ -41,7 +41,7 @@ class Equiv:
     evidence: str
 
 #: 登记行在包内数据文件 `code_equiv_entries.jsonl`（一行一条 {module, new, old, evidence}，按登记先后；清理 S1，2026-12-04
-#: 从本模块的 Python 字面量原样搬出，890 条）。新登记往文件末尾追加一行，**只增不删**。文件缺了直接报错——
+#: 从本模块的 Python 字面量原样搬出，894 条）。新登记往文件末尾追加一行，**只增不删**。文件缺了直接报错——
 #: 悄悄当空表会让所有登记过的改动重新判过期。
 ENTRIES_FILE = Path(__file__).with_name("code_equiv_entries.jsonl")
 
@@ -276,9 +276,12 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     #  键与下面 2026-12-01 那条同名，dict 只能留一条，2026-12-01 GM2 换掉；han_ranges 现照常单列一项。）
     # 不是拆分、是补 code_dep（cv #2345，2026-12-01）：align_ref、context_decide 起 import steps.decide（agree_unsure），
     # 补进 code_deps。Step 模块与 steps.decide 都还是这一版（经 ENTRIES 换算后）时合回 Step 模块一项，指纹与 740f5105 相同；之后哪块真改了照常过期
+    # 2026-12-04 再补 code_dep groups.registry（cv #2652，align_ref.lib_gate_near 判同字组；开关缺省关）：三块都还是这一版时
+    # 合回 Step 模块一项，指纹与 dev c15d0c58 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.align_ref": ("1c4789b64ad098e05dafbe3e44573e5e0599b8aa240dbb24f9932a26f7614110", (
         ("open_guji_cv.steps.align_ref", "1c4789b64ad098e05dafbe3e44573e5e0599b8aa240dbb24f9932a26f7614110"),
-        ("open_guji_cv.steps.decide", "dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858"))),
+        ("open_guji_cv.steps.decide", "dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858"),
+        ("open_guji_cv.groups.registry", "f878d64c10d110fef8316ea390c3388a4f673e795a310991a4a999f8a85622f2"))),
     "open_guji_cv.steps.context_decide": ("442732ff599c28b52a7dca9064ce776441c2f9b4dadf867d9863d380e6a43a1a", (
         ("open_guji_cv.steps.context_decide", "442732ff599c28b52a7dca9064ce776441c2f9b4dadf867d9863d380e6a43a1a"),
         ("open_guji_cv.steps.decide", "dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858"))),
@@ -366,6 +369,10 @@ SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
         "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
     ("group_decision", "open_guji_cv.steps.align_ref"):
         "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
+    ("glyph_near", "open_guji_cv.steps.align_ref"):
+        "groups.registry 同时是 align_ref「补 code_dep」SPLITS 项的一块（cv #2652，2026-12-04，lib_gate_near 判同字组）；本步自己就用字组注册表、不 import align_ref，本就只用 groups.registry 一块（CV0）",
+    ("decide_gate", "open_guji_cv.steps.align_ref"):
+        "groups.registry 同时是 align_ref「补 code_dep」SPLITS 项的一块（cv #2652，2026-12-04，lib_gate_near 判同字组）；本步自己就用字组注册表、不 import align_ref，本就只用 groups.registry 一块（CV0）",
     ("align_ref", "open_guji_cv.steps.context_decide"):
         "steps.decide 同时是 align_ref、context_decide 两条「补 code_dep」SPLITS 项的一块（cv #2345，2026-12-01）；本步不 import 那一步的 Step 模块，本就只用 steps.decide 一块，按 seed_admit 拆分或自己那项合回（GM2）",
     ("char_decide", "open_guji_cv.steps.context_decide"):

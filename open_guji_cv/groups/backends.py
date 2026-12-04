@@ -9,7 +9,7 @@
 
 窗口只从 `JudgeInput.window` 取（文本类后端各自要的宽度不同：规则／表 30，近形表 2）。
 `GroupClfTableBackend` 原与 `steps.group_decide.lookup` 是两份读法、有对拍测试盯着；Step6b `group_decide`
-已于 2026-10-18 删除（sheldon 定），这里成了唯一实现，`tests/test_groups_backends.py` 改为对写死的逐格答案。
+已于 2026-10-18 删除（sheldon 定），这里成了唯一实现，`tests/utils/test_groups_backends.py` 改为对写死的逐格答案。
 """
 from __future__ import annotations
 
