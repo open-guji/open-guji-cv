@@ -139,7 +139,7 @@ class ColumnCells(BaseModel):
     alt_id: str | None = None          # 备选列的号：a1、a2…（同一列的备选按出的先后排；主切法那份为 None）
     origin: str | None = None          # 备选的来源：noprior｜nojz｜table｜col_slots｜n-1｜n+1｜lattice｜judge（见 row_segment.ALT_ORIGINS）
     cut_score: dict | None = None      # 切法分（三项并存）：{judge_min, judge_mean, split}；开 `alt_k` 时有备选的列主切法那份也带
-    # ── 逐线候选（row_segment `lattice`，影子键，2026-12-01）。None 时**不落盘**，没开的产物逐字节不变。主链不读（tests/test_lattice.py）。
+    # ── 逐线候选（row_segment `lattice`，影子键，2026-12-01）。None 时**不落盘**，没开的产物逐字节不变。主链不读（tests/cut/test_lattice.py）。
     lattice: list[dict] | None = None  # 候选切线，落盘是按轨的平行数组（seg/lattice.py `pack`）；逐条读用 `lattice_rows()`
     lattice_n_hint: int | None = None  # 期望格数提示（＝本列 n_body_slots；逐列字数表开着时就是表里的格数），挑路约束段数用
     # ── 人钉整列格（manual_cells）：钉子内容指纹（换算前的钉子，`row_segment_pins.pin_sha`），过期判据按它比，换算位移再小的钉子改动也认得出。None 时不落盘。

@@ -296,7 +296,7 @@ Fonts_Sung/Kai.zip；授权二选一：政府資料開放授權條款第 1 版 �
   不进 git）；`cnn_candidates.GW_CATALOG` / `_gw_index()` / `emb_topk_batch` 取 max、
   `last_gw_prov` 记来源；`full_fingerprint` 带目录指纹（产物会正确过期）；`rare_for_batch`
   给候选挂 `gw` 字段（名 / 来源 / 余弦 / GlyphWiki 链接），面板显示「变体形·zihai」；
-  `tests/test_gw_templates.py`。总开关 `GW_ENABLED`，目录缺席整条路静默不参与。
+  `tests/clustering/test_gw_templates.py`。总开关 `GW_ENABLED`，目录缺席整条路静默不参与。
 - **还没做**：IDS 命名的 58,091 条进 `IdsIndex`（键空间扩到未收字）、`diff` 档门控（N6）、
   「未收字子集」评测（T12 人裁）。本机要用：`npm i @kurgm/kage-engine`、下 dump、跑一次
   构建脚本（7 万字表约 12 万形，渲染分钟级，embedding GPU 秒级 / CPU 十几分钟）。

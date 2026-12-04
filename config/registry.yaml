@@ -68,6 +68,11 @@ entries:
     scope: 通用
     readers: [hanzi/ids.py, hanzi/build.py]
     owner: CV3
+  - path: std_ids/
+    scope: 通用
+    readers: [hanzi/std_ids.py]
+    owner: CV3
+    note: 规范 IDS 表 v1（基础部件表＋每字一层拆法，#2627）；不进语料库指纹
   - path: iron_extra_confusable.json
     scope: 待查
     readers: [clustering/iron_evidence.py, steps/seed_admit_params.py]

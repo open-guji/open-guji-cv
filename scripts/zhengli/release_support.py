@@ -150,18 +150,8 @@ def _http(url: str, method: str = "GET", timeout: int = 30, first_byte: bool = F
         return r.status, (r.read() if method == "GET" else b"")
 
 
-def _img_ok(url: str) -> int | str:
-    """读者侧查一张图：GET 只取首字节（200／206 都算到）。CDN 新对象 HEAD 常 403 好几分钟、GET 已 200
-    （史記 001-r2／013-r2，11-25），所以不用 HEAD。返回 200 或失败原因。"""
-    try:
-        code, _ = _http(url, first_byte=True)
-    except Exception as e:  # noqa: BLE001
-        return str(e)
-    return 200 if code in (200, 206) else code
-
-
 def smoke(text_id: str, chapter: str, rev: str | None = None, tries: int = 10, wait_s: int = 60) -> list[str]:
-    """读者侧冒烟：单上引用的每张图都取得到（CDN 刚清，旧单可能还要一会儿才换掉）；给了 `rev` 还要线上单就是这一版
+    """读者侧冒烟：线上单取得到（2026-12-04 起不再有单格图／字形图，不查图）；给了 `rev` 还要线上单就是这一版
     （整张换单流程用），`rev=None` 不看版本（各格独立口径，发布闸用）。返回问题列表。
 
     最多等约 10 分钟：册006 r5（10-24）发布跑完后新图 403 了 3 分钟以上，过一会儿全是 200（CDN 生效慢）。"""
@@ -178,11 +168,6 @@ def smoke(text_id: str, chapter: str, rev: str | None = None, tries: int = 10, w
             doc, bad = {}, [f"取不到线上单：{e}"]
         if doc and rev and doc.get("rev") and doc.get("rev") != rev:
             bad = [f"线上单还是 {doc.get('rev')}，不是 {rev}"]
-        elif doc:
-            for name in sorted(_sprite_refs(doc)):
-                code = _img_ok(f"{DATA}/proof/{text_id}/{chapter}/{name}")
-                if code != 200:
-                    bad.append(f"{name} → {code}")
         if not bad:
             return []
         if i < tries - 1:
@@ -196,18 +181,6 @@ def book_text_dir(repo: Path, text_id: str) -> Path:
     if not hit:
         sys.exit(f"✗ {repo} 里没有 Book/…/{text_id}/default")
     return hit[0]
-
-
-def _sprite_refs(doc: dict) -> set[str]:
-    """单子引用的全部图名：格的 `img.s`、相似字的 `alt[].g.s`。"""
-    out: set[str] = set()
-    for c in doc.get("cells") or ():
-        if isinstance(c.get("img"), dict) and c["img"].get("s"):
-            out.add(c["img"]["s"])
-        for x in c.get("alt") or ():
-            if isinstance(x.get("g"), dict) and x["g"].get("s"):
-                out.add(x["g"]["s"])
-    return out
 
 
 def ticket_ledger(ws: Path, book: str, text_id: str, rev: str, votes: list[dict], held=None) -> dict:

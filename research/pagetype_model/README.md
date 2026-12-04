@@ -76,5 +76,5 @@ params:
 
 ## 环境/流程说明
 - **overview 仓挂不上**：`add_repo open-guji-core/overview (push)` 被权限分类器拒绝（"Permission Grant"），按规则没有绕过、没重试。所以**读不到任务卡 #334 / 总方向.md / 16-各步决策改学习模型-盘点.md，也无法在 #334 评论**；本任务只按 prompt 里的描述做。看到这份 HANDOFF 的人请代为转述。dataset（push）、guji-workspace（read）已挂并克隆。
-- 测试：新增 `tests/test_pagetype_model.py`（5 条，自造数据，不依赖仓外），连同 `test_border_detect_gate / test_page_survey / test_shadow_gate / test_suite_hygiene` 共 46 条通过。
+- 测试：新增 `tests/gates/test_pagetype_model.py`（5 条，自造数据，不依赖仓外），连同 `test_border_detect_gate / test_page_survey / test_shadow_gate / test_suite_hygiene` 共 46 条通过。
 - 成本远低于 $8（无 GPU、无整册跑、Step1 共约 400 页 × 3 s）。

@@ -32,7 +32,7 @@
 
 ## 与 IDS 护栏的关系
 
-这里正是 `ids_guard` 该上场的地方（见 `tests/test_ids_guard.py` 里那条负结果
+这里正是 `ids_guard` 该上场的地方（见 `tests/clustering/test_ids_guard.py` 里那条负结果
 记录）：字体候选是**纯形状**证据，没有文本兜底，形近对必须降档交人。
 """
 

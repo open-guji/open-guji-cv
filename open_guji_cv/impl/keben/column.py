@@ -160,6 +160,12 @@ THIRD_GAP_MIN = 8
 #: 第三道候选起点离 Step1 内框线再远过这么多行的也只认边距证据（2026-11-25，CV0 复核 vol04 p207c6、vol05 p149c6）：
 #: 末字下横与内框线隔 13 行白，只靠 THIRD_GAP_MIN 放不过；它离 Step1 线 13~15 行，vol02 的第三道虚线离 Step1 线 2~7 行（仅 145:6 为 12，宁可留残线）。
 THIRD_NEAR_INNER = 10
+#: 第三道里通栏（跨度 ≥HAIRLINE_EXTENT）又只有这么薄的线不看边距证据：字的横画最薄也 6 行（殿本实测），2~3 行厚的通栏线是磨细的框线
+#: （vol17 p14c9 空列，外框内框剥完后底下留一条 2 行的发丝线，边距证据 0.93 差一点）。
+HAIRLINE_ROWS = 3
+HAIRLINE_EXTENT = 0.7
+#: 上端内缩第一道线之后，这么多行内又见墨就当它是字的笔画（天头实测 ≥35 行，三字横画间距 24~30 行）。
+TOP_NEXT_INK = 32
 #: 下端**第三道**线（剥完内外两道之后第二次找）只认边距证据（2026-11-25，ZM 报殿本列末「二/三」被判成「一」）：
 #: 末字的下横（「二」「三」满宽粗横、前面隔白）跨度够 0.85，旧判据把它当第三道线剥掉（vol21 p130c2 剥 82 行、vol03 p64c1
 #: 剥 129 行，正常 43）。真框线横贯整列、在文字带外的边距里也有墨，字止于文字带；位置分不开（Step1 线常落在外框内沿，
@@ -323,10 +329,11 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
             if float(p[j:k].max()) >= inset_min_peak:
                 break
             j = k                                # 噪点段（vol02 p123c9：两道框之间 3 行麻点）：跳过接着找
-        if glued and hint is not None and j > hint + INNER_SEARCH and not (
+        thin = int((np.cumprod(p[j:j + HAIRLINE_ROWS + 1] > ink_eps)).sum()) <= HAIRLINE_ROWS    # 墨段只有发丝线那么厚（见 HAIRLINE_ROWS）
+        if glued and hint is not None and not thin and j > hint + INNER_SEARCH and not (
                 p[max(0, int(hint) - INNER_SEARCH):int(hint) + INNER_SEARCH + 1] > ink_eps).any():
             return None                          # Step1 说内框在这儿、这儿却是白纸（内框磨没了），再往里的墨是字（vol05 p23c7）
-        if glued and hint is not None and j > hint + FAR_FROM_INNER:
+        if glued and hint is not None and not thin and j > hint + FAR_FROM_INNER:
             return None                          # 候选起点远在 Step1 内框线之外 FAR_FROM_INNER 行以上：是字（见该常量注）
         if glued:
             k = line_end(p, j)
@@ -352,6 +359,8 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
             return None                          # 缓起：字的底边，不是线
         cols = np.where(ink2[j:k].any(axis=0))[0]
         extent = (cols[-1] - cols[0] + 1) / bw if len(cols) else 0.0
+        if margin_only and k - j <= HAIRLINE_ROWS and extent >= HAIRLINE_EXTENT:
+            return k                             # 通栏发丝线（≤HAIRLINE_ROWS 行厚）：字的笔画至少 6 行，这是磨出来的框线（vol17 p14c9 空列底）
         if margin_only and (j - cut < THIRD_GAP_MIN or hint is None or j > hint + THIRD_NEAR_INNER):   # 第三道只认边距证据（见 THIRD_MARGIN_T 注）
             if m is not None and float(m[j:k].max()) >= THIRD_MARGIN_T and \
                     float(m[j:k].max()) - float(np.median(m)) >= LAYER2_MARGIN_RISE:
@@ -374,6 +383,16 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
             gap: float | None, hint: float | None = None, glued: bool = False,
             b_cut: bool = False, et: np.ndarray | None = None, fringe: int | None = None) -> tuple[int, str]:
         px, case = one(p, m, b_cut, et, fringe)
+        if n_layers >= 2 and not glued and case == "d" and px and int(np.argmax(p > ink_eps)) > FLUSH_MAX \
+                and float(p[:px].max()) < LAYER2_BOLD:
+            # 上端内缩（离顶 > FLUSH_MAX 行）冒出来的「第一道线」，紧接着 TOP_NEXT_INK 行内又有墨：是首字的一道横画，不是框
+            # （vol16 p164c3「三」首横离顶 9 行、与次横隔 24 行，被当第一、二道框剥掉只剩「一」）。真框残线之后是天头，
+            # 空 ≥35 行（vol03 上端 17 列框残线之后都是空或 150 行外）；粗框条（峰 ≥LAYER2_BOLD，vol03 p98c7 峰 0.95）不算，字的一道横画峰值 ≤0.5
+            k = px
+            while k < len(p) and p[k] < inset_min_peak:
+                k += 1
+            if k < len(p) and k - px <= TOP_NEXT_INK:
+                return 0, "c"
         if n_layers >= 2 and case in ("a", "d", "e") and px:
             # 至多再剥两道：vol02 有的列尾除了内外两道框，最外还压着一截页边/上一道框的残墨
             # （第一刀削掉的是那截，外框粗线与内框虚线都还在，p17c4 实测）
@@ -528,7 +547,7 @@ def clean_column(warped_gray: np.ndarray, ink_threshold: int = 128,
     五小步拆分（2026-11-25）后刻本链的 Step 分开调 `band_strip`（2b）与 `trim_ends`（2c）；这个合起来的入口
     留给评测、脚本和测试。**顺序是有讲究的**：定带在抹白之前，削端在抹白之后只看文字带宽度内。
     """
-    bar_kw = {k: kwargs.pop(k) for k in ("bar_after_min_peak", "first_valley", "inner_bar_span", "stroke_guard", "guard_narrow", "guard_rows") if k in kwargs}
+    bar_kw = {k: kwargs.pop(k) for k in ("bar_after_min_peak", "first_valley", "inner_bar_span", "stroke_guard", "guard_narrow", "guard_rows", "guard_narrow_reach") if k in kwargs}
     denoised, band, no_rules = band_strip(warped_gray, ink_threshold, **bar_kw)
     out, diag = trim_ends(denoised, band, no_rules, ink_threshold, **kwargs)
     return out, {"band": band, **diag}

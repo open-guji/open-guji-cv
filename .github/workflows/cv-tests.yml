@@ -1,0 +1,57 @@
+name: cv 测试
+
+# cv 自己的全套 pytest（清理 B2，CV0 2026-12-04，Sheldon 定「不加密钥，只跑不取 R2 的测试」）。
+# 起因：cv 仓 CI 原先只跑 manager-suite 和 fp-change，cv 测试只靠合前本机跑，v0.10.15/16 因此带出过一批红（#2485）。
+# 不加读令牌：要 R2 上按 sha 钉死的模型文件的测试标了 `needs_r2`，这里用 -m 不选；本机全套（有令牌）照跑它们。
+# 不装 torch（与 manager-suite 同口径）：缺 torch 的测试本来就是跳过。装 [dev,shadow]（shadow 带 scikit-learn／joblib，
+# 收尾 consensus／solo 那批测试要）；装 guji-manager dev（整理脚本 scripts/zhengli 的测试要，清理 B7 搬走后可去掉）。
+# 先不设为合并必过；稳定一段时间再定。
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'open_guji_cv/**'
+      - 'tests/**'
+      - 'config/**'
+      - 'formats/**'
+      - 'scripts/**'
+      - 'pyproject.toml'
+      - '.github/workflows/cv-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cv-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cv-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: cv
+          lfs: false
+      - uses: actions/checkout@v4
+        with:
+          repository: open-guji/guji-manager
+          ref: dev
+          path: manager
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 装 cv（本 PR）与 manager
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "./cv[dev,shadow]"
+          pip install -e ./manager
+      - name: 测试
+        working-directory: cv
+        env:
+          GUJI_FETCH_MIN_FREE_GB: "1"
+        run: |
+          python -m pytest tests -m "not manual and not needs_r2" -q -s -p no:cacheprovider -n auto \
+            --junitxml="$RUNNER_TEMP/cv.xml"

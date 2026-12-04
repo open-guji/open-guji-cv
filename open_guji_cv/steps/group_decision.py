@@ -10,7 +10,7 @@
 
 **不做**（读邻格放行状态，只能在收尾）：补放／改字／降审、字组文意各层（ctx L1／L2／L3、vis）、`fold`／`vis_ruling` 的裁定缓存查询。
 `vis_ruling`（原 5c）及其后各遍的次序、`ask`、`evidence.vis_ctx`、`evidence.group` 的位置一律不动。
-**缺省开（`enabled`，2026-11-28 Sheldon 定）**：收尾 `char_decide` 的必需上游，入口归属与字框宽高只读本产物、缺了报错；3b 看图判法没有的格（没触发、备选切法列、模型指纹不符）收尾仍本地现算（`tests/test_group_decision.py`）。
+**缺省开（`enabled`，2026-11-28 Sheldon 定）**：收尾 `char_decide` 的必需上游，入口归属与字框宽高只读本产物、缺了报错；3b 看图判法没有的格（没触发、备选切法列、模型指纹不符）收尾仍本地现算（`tests/decide/test_group_decision.py`）。
 """
 from __future__ import annotations
 

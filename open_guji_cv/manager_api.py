@@ -4,7 +4,7 @@
 用户 10-27 允许拆分过渡期 manager 直接用 cv 内部；为了让这些用法看得见、cv 改名时当场红，
 manager 包（`guji_manager/`）**只许** `from open_guji_cv.api import …`（pipeline 公开面）
 或 `from open_guji_cv.manager_api import …`；守卫在 guji-manager 仓 `tests/test_cv_surface.py`。
-cv 这边 `tests/test_architecture.py::test_manager_facade_exports_resolve` 保证登记的名字都取得到。
+cv 这边 `tests/guards/test_architecture.py::test_manager_facade_exports_resolve` 保证登记的名字都取得到。
 
 每批搬迁（P2–P5）把搬过去的代码要用的 cv 名字登记进来；那些名字本身搬去 manager 后从这里删。
 机制同 `console_api`：一张表加 `__getattr__`，按名字现取（惰性、不缓存，monkeypatch 照样生效）。
@@ -26,6 +26,8 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     # 按文意判的字组（Sheldon 11-30）：{组 id: (字, …)}，manager 出人工页缺省跳过、改走 LLM 判
     "wenyi_groups": ("groups.wenyi", "groups"),
     "wenyi_no_human_groups": ("groups.wenyi", "no_human_groups"),
+    "wenyi_groups_for": ("groups.wenyi", "wenyi_groups_for"),     # 按书取混用字组（12-04 混用字组 v2 第 3 步）
+    "wenyi_mixed_pairs_for": ("groups.wenyi", "mixed_pairs_for"),  # 这本书的放行 A 档字对（wenyi_kind=mixed）
     # 待审原因码表（manager pending-stats，2026-11-03）
     # opinions（P2 搬去 manager，2026-11-02）
     "data_home": ("core.workspace", "data_home"),
@@ -443,6 +445,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     # 产物 → 待审格（pipeline 收尾对账待审条目用，GM4 换包按条目对账 2026-11-24）：只读产物与字块图缓存
     "pending_cells": ("feedback.pending_cells", "pending_cells"),
     "machine_pending": ("feedback.pending_cells", "machine_pending"),
+    "patch_reader": ("feedback.pending_cells", "patch_reader"),
 }
 
 __all__ = sorted(_EXPORTS)
