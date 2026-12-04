@@ -1536,7 +1536,7 @@ class RowSegmentParams(BaseModel):
     #: 每列在 `ColumnCells.lattice` 里出候选切线（现役线＋每条现役线 ±`lattice_win` 格距内的白缝、粘连谷、格距推线，高格里的谷），
     #: 每条带 `lid`、`track`、`origin`、`near_k`、`feat`（行墨、直线穿墨、折线穿墨、判官分）；列另带 `lattice_n_hint`（期望格数）。
     #: 落盘是按轨的平行数组，读用 `ColumnCells.lattice_rows()`。
-    #: 第二步只出候选与自己的分，不挑（挑在第四步，段分在第三步）；主链任何 Step 都不读它（`tests/test_lattice.py` 守着）。
+    #: 第二步只出候选与自己的分，不挑（挑在第四步，段分在第三步）；主链任何 Step 都不读它（`tests/cut/test_lattice.py` 守着）。
     #: False＝关（缺省，不进参数 dump，产物逐字节不变）。**挑路证明有效之前任何书、组的配置都不开，只在 bench 与实验分支开**（CV0 12-01）。
     lattice: bool = False
     #: `lattice`：窗口半宽（格距的倍数）、每条现役线窗内至多几条非现役候选、一轨候选总数上限（现役线数的倍数）。

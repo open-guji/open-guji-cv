@@ -659,7 +659,6 @@ def test_detect_nonchar_rules():
 
 def test_font_fallback_only_when_woodblock_weak(tmp_path):
     """字体兜底的三条纪律，逐条钉死（十六轮实测接线）。"""
-    import numpy as np
     from open_guji_cv.clustering import seeding
 
     # 纪律 ②：只在刻本库弱时才查

@@ -8,7 +8,7 @@
 
 `move` 只做机械改写：git mv、搬走的文件里的相对 import 重算层数、全仓（open_guji_cv/tests/scripts/research）里指向
 被搬模块的 import 与点号路径（`open_guji_cv.utils.x`）一并改。算法不动。搬完用 `register` 出登记行，再用
-`tests/test_seg_move.py` 与 24 个 Step 的 `code_hash` 前后对比（见 PR 模板）证明指纹逐位不变。
+`tests/cut/test_seg_move.py` 与 24 个 Step 的 `code_hash` 前后对比（见 PR 模板）证明指纹逐位不变。
 """
 
 from __future__ import annotations

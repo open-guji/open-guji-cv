@@ -72,7 +72,7 @@
 - `shadow/`：`SIGNAL_VERSION` 升 "2"（加 `rare_rank`/`rare_top1`/`ref_rare1`/`lib_ref_var` 四个特征 + 候选集加 5-b 名次首位）；`COMPATIBLE_VERSIONS=("1","2")`，
   v1 模型照样加载、候选集按 v1 口径（只开 `shadow_veto` 的书行为不变）；`promote_judge` / `decide_promote`；`models/shadow_admit/shadow_gate_v2.{joblib,json}`（vol02+vol03 人裁 1,737 格训练）。
   缺省模型：只开 veto 用 v1，开了 promote 用 v2。
-- 测试 `tests/test_seed_admit_rare_ref.py`（自造数据）。
+- 测试 `tests/decide/test_seed_admit_rare_ref.py`（自造数据）。
 
 ## 局限
 
