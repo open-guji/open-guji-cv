@@ -77,6 +77,10 @@ LEGACY_TAGS = frozenset({
     "unihan:kSimplifiedVariant", "unihan:kTraditionalVariant", "unihan:kSpoofingVariant",
     "twedu", "hydzd", "hydzd-borrowed", "dypytz", "cjkvi-simplified", "yitizi",
 })
+#: 带 `local:` 前缀、但是**导入的整理数据**而不是人定结论的来源：不进 `variants.json` 导出、
+#: 不算「小表还没进库」、不算 `diff` 报告的人定增删。
+LOCAL_DATA = frozenset({"local:zibiao"})
+
 #: 现役 `directed` 段收的来源（另加 local:*）。
 LEGACY_DIRECTED_TAGS = frozenset({
     "twedu", "hydzd", "dypytz", "cjkvi-simplified",
