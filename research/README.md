@@ -19,7 +19,7 @@
 
 | 目录 | 内容 |
 |---|---|
-| `../scripts/touch_resolve/`（12-04 挪去 scripts/；`seg/cut_select.py` docstring 仍写旧路径，改它会动 row_segment 指纹，故留着） | 切点判官 U-Net 的训练与验证（`utils/cut_select.py` 用的模型） |
+| `../scripts/touch_resolve/`（12-04 挪去 scripts/；`seg/cut_select.py` 里一处属性 docstring（`JUDGE_MARGIN` 的说明）仍写旧路径：属性 docstring 进 row_segment 指纹，故留着） | 切点判官 U-Net 的训练与验证（`utils/cut_select.py` 用的模型） |
 | `metric_loss/` | 字形 CNN `glyph_cnn_r5` 的训练（`clustering/cnn_candidates.py` 用的模型） |
 | `shadow_admit/` | 影子放行模型（梯度提升树）训练、评估与审卡导出（`review/shadow.py`） |
 | `pagetype_model/` | 页型判别模型（`gates/border_detect_gate.py`） |
