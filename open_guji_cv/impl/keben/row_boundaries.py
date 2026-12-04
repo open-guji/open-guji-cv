@@ -2256,17 +2256,16 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 jz_p, runs, jzp, p_min=nested_pair_gate, ink_threshold=ink_threshold, ruler=ruler,
                 skip=taken))
         # 嵌套小注并格（`nested_note`，书级，要 `jiazhu_net`）：整宽 char 格里装了 ≥3 个半尺寸小字（2×2，或一侧一个、另一侧上下叠两个），
-        # 拆成 jiazhu_a／jiazhu_b 半格、各侧各自分行（见 `nested_note` 模块头）。只看没被前面任何一段认下的格，分类器判大字的不收。
+        # 拆成 jiazhu_a／jiazhu_b 半格、各侧各自分行（见 `jiazhu_split` 里「嵌套小注并格」一节）。只看没被前面任何一段认下的格，分类器判大字的不收。
         if nested_note and jz_p:
-            from open_guji_cv.impl.keben import nested_note as _nn
             taken = set(runs) | set(solo) | one_half | main_pos | jz_big
             for pos in sorted(nonblank - taken):
                 pr_ = jz_p.get(pos)
-                if pr_ is None or float(pr_[_jznet.BIG]) > _nn.P_BIG_MAX:
+                if pr_ is None or float(pr_[_jznet.BIG]) > jiazhu_split.NN_P_BIG_MAX:
                     continue
                 if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu:
                     continue
-                got = _nn.find(jzp[pos] < ink_threshold)
+                got = jiazhu_split.nested_find(jzp[pos] < ink_threshold)
                 if got is not None:
                     y0n = float(max(0, min(h, int(round(bounds[pos - 1])))))
                     nested[pos] = (got[0], [y0n + y for y in got[1]], [y0n + y for y in got[2]])
