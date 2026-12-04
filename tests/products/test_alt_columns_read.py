@@ -9,7 +9,7 @@ import numpy as np
 
 from open_guji_cv.products.alt_view import ALT_OWN_KINDS, view
 from open_guji_cv.products.kinds.chars import ColumnChars, PageChars
-from open_guji_cv.products.kinds.read import (ColumnCand, ColumnFinal, ColumnNear, ColumnTraits, FinalRec, PageCand,
+from open_guji_cv.products.kinds.read import (ColumnCand, ColumnFinal, ColumnNear, ColumnTraits, PageCand,
                                               PageFinal, PageNear, PageTraits, TraitRec)
 from open_guji_cv.products.kinds.recog import ColumnMatch, MatchRec, PageMatch
 from open_guji_cv.steps.cell_traits import CellTraitsParams

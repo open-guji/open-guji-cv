@@ -14,7 +14,7 @@ from helpers import make_book, page_align_ref, page_match, patch_seed_admit, wri
 from open_guji_cv.core.step import STEPS, RunContext
 from open_guji_cv.products.cache import ImageCache
 from open_guji_cv.products.kinds.chars import CharRec, ColumnChars, PageChars
-from open_guji_cv.products.kinds.group_decision import (GroupDecisionRec, MODEL_KEYED, PAIR_KEYED, PageGroupDecision, pack_near)
+from open_guji_cv.products.kinds.group_decision import (MODEL_KEYED, PAIR_KEYED, PageGroupDecision, pack_near)
 from open_guji_cv.products.store import ProductStore
 from open_guji_cv.steps import group_decision as gd
 from open_guji_cv.steps import seed_admit_shapes as shapes

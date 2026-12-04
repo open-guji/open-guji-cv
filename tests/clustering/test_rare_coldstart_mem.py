@@ -76,7 +76,6 @@ def test_build_emb_matrix_progress_callback():
 def test_build_emb_matrix_skips_unrenderable_char_without_crashing():
     """字体都渲不出的字（这里拿一个多半没覆盖的 PUA 字试）：直接跳过，不进
     矩阵、不报错——`_emb_index` 靠这个行为在真实字表里滤掉少数渲染失败的字。"""
-    from open_guji_cv.clustering.synth import render_char
 
     cnn = CnnCandidates()
     cnn._ensure()
