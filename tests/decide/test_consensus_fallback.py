@@ -3,6 +3,8 @@
 Step6 `consensus_as_unsure`、准入 `consensus_fallback`、对位 `coord_consensus_not_same`。自造数据。"""
 from __future__ import annotations
 
+import pytest
+
 import open_guji_cv.feedback.lookup as lookup
 import open_guji_cv.steps  # noqa: F401
 from helpers import make_book, make_ctx, page_align_ref, page_decision, page_match, write_product
@@ -112,6 +114,7 @@ def _admit(tmp_path, monkeypatch, on, ctx_on):
     return {r.slot: r for cc in page.columns for r in cc.chars}
 
 
+@pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
 def test_admit_fallback_end_to_end(tmp_path, monkeypatch):
     """整理本缺字的格（全唐文 簡，Kanripo 脱字）：共识升成 same 后 Step6 当 db_same、准入 same 档防线拦；
     两个开关一起开，退回升档前的 context 通道放行，字不变。"""

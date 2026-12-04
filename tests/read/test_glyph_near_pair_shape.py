@@ -77,7 +77,7 @@ def test_score_sims_are_sigmoid_of_score(models, k):
         if v.get("score") is None:
             assert o["sims"] == {}
         else:
-            q = round(1 / (1 + math.exp(-v["score"])), 4)
+            q = round(1 / (1 + math.exp(-min(50.0, max(-50.0, v["score"])))), 4)   # 同方法截到 ±50；造的模型 sd 下限 1e-3，换了 numpy/cv2 版本 s 能到 -800
             assert o["sims"] == {b: q, a: round(1 - q, 4)}
             assert not ({"other", "margin", "top", "nn"} & set(o["sims"]))  # 组外判别只进证据
             if v["char"] is not None:

@@ -9,6 +9,9 @@ import pytest
 from open_guji_cv.core import model_override as mo
 from open_guji_cv.core import model_pack as mp
 
+#: 夹具读真模型文件（glyph_cnn_r5、rr_clf）算 sha，要先从 R2 取回
+pytestmark = pytest.mark.needs_r2
+
 
 def mb_place():
     from open_guji_cv.ops import model_blobs as mb

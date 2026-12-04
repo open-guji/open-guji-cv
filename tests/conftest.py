@@ -88,7 +88,7 @@ def pytest_sessionstart(session):
         try:
             r = mb.fetch_registry(kind)
             print(f"\n[conftest] {kind}：从 R2 取回 {r['placed']} 个文件", flush=True)
-        except Exception as e:  # noqa: BLE001 —— 取不到：用到它的测试照常失败
+        except (Exception, SystemExit) as e:  # noqa: BLE001 —— 取不到（没令牌时 fetch 抛 SystemExit）：用到它的测试照常失败，标了 needs_r2
             print(f"\n[conftest] ⚠️ 缺 {kind} 文件，从 R2 取回失败：{e}", flush=True)
 
 

@@ -3,7 +3,7 @@
 
 现役对位字被库分歧过滤掉时，坐标对位字是唯一的整理本证人；殿本 17 册 main 包里铁证与它语义不同的
 （宫/官、子/予、人/代、木/本、木/水）看图都是错放。整理本的异体写法（會/㑹）有直接异体边，不拦。"""
-from open_guji_cv.steps.seed_admit import SeedAdmitParams, _iron_coord_dissent
+from open_guji_cv.steps.seed_admit import _iron_coord_dissent
 
 
 class _Ident:

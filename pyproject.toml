@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-guji-cv"
-version = "0.10.31"
+version = "0.10.32"
 description = "古籍图像 OCR 分析工具包：逐字识别、版面检测、字符网格"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -151,5 +151,8 @@ markers = [
     "real_sim_default: 要用 glyph_match.sim_model 的真缺省（通用底座，要权重在本机）；别的测试由 conftest 夹具把缺省关回去",
     "e2e: tests/e2e/ 下从冻结原图真跑几步的慢用例（conftest 按目录自动标）；改代码时快测用 -m 'not e2e'，合 PR 前跑全套",
     "strict_4cd: 不给收尾自动补 4c cell_state／4d group_decision 产物，缺了就报错（测必需上游语义用）",
+    "needs_r2: 要用 R2 上按 sha 钉死的模型文件（conftest 开跑前取回，要读令牌）；cv 测试 CI 没令牌，用 -m 'not needs_r2' 不选它们，本机全套照跑",
 ]
 addopts = "-m 'not manual'"
+# 裸跑 `pytest` 只收 tests/（scripts/ 里有 test_ 开头的脚本，不是测试）
+testpaths = ["tests"]

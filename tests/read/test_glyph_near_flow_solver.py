@@ -42,6 +42,8 @@ def _glyph(kind: str) -> np.ndarray:
 
 CASES = [(s, g) for s in SOLVERS for g in ("rr", "ts", "yr", "ss", "wm", "zy", "dt", "men", "yh", "kou")
          if (m := _main_method(g, s)) is not None and m.needs_patch]
+#: rr_img 判 rr 组要读 R2 上的 models/rr_clf/forest.npz
+CASES = [pytest.param(s, g, marks=pytest.mark.needs_r2) if (s, g) == ("rr_img", "rr") else (s, g) for s, g in CASES]
 
 
 def test_registered_names_and_errors():
