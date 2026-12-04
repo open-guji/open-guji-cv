@@ -6,7 +6,7 @@
 规则：
 1. 每个顶层包 / 顶层模块都必须登记在 `LAYER` 里——新增一个包就得想清它在哪一层；
 2. 低层 import 高层（顶层 import 与函数内的惰性 import 都算）= 违规；
-3. 已有的违规登记在 `ALLOWED_UPWARD`（2026-10-17 的存量）。**只许减不许增**：新增违规会红；
+3. 已有的违规登记在 `ALLOWED_UPWARD`（2026-10-17 的存量 42 条，2026-12-04 清理后剩 7 条）。**只许减不许增**：新增违规会红；
    存量修掉了而没从表里删，也会红（逼着表越来越短）。
 
 修一条存量的办法通常是把被依赖的那段代码下沉到低层，或让调用方把依赖传进来（参数 / 回调），
@@ -38,22 +38,18 @@ LAYER: dict[str, int] = {
     "impl": 2,
     # 书级代码（书仓 code/）能用的公开面（2026-11-09）
     "book_api": 1,
-    # L2 算法与产出：聚类/匹配、金标、报告、渲染
+    # L2 算法：聚类/匹配/播种、金标、Step 汇总、页型模型、形近字／异体字组
     "clustering": 2, "gold": 2, "report": 2, "pagetype_model": 2, "groups": 2,
     # L3 管线：Step、门、影子模型、反馈事件
     "gates": 3, "steps": 3, "shadow": 3, "feedback": 3,
-    # L4 应用：评测、审阅、快照、运维、实验
+    # L4 小应用：评测框架与量尺、取钉版模型（审阅、快照、运维、实验 2026-11-04 起在 guji-manager）
     "eval": 4, "ops": 4,
     "preflight": 4,   # 开跑前依赖自检（拆分 P4 从 ops 移出，归 pipeline）
-    # L5 控制台的门面（控制台本体 2026-10-28 拆成独立包 guji-console，C3）
-    "console_api": 5,
-    # L6 命令行入口
+    # L6 入口：`guji-cv` 命令（L5 原是控制台门面，2026-12-04 清理 B6 退役，层号留空）
     "cli_v2": 6,
-      # 拆分 P1 从 cli_v2 拆出
-      # 拆分 P4 从 cli_v2 拆出（rerun、pagekinds、cache、product）
     # pipeline 公开面（manager 只许 import 它；2026-10-27 拆分 M1）
     "api": 6,
-    # manager 过渡期用 cv 内部的门面（2026-11-02 拆分 P0）
+    # manager 过渡期用 cv 内部名字的表（2026-11-02 拆分 P0；`_EXPORTS` 由 test_manager_api 守）
     "manager_api": 6,
     # L7 `python -m`
     "__main__": 7,
@@ -64,24 +60,10 @@ ALLOWED_UPWARD: frozenset[str] = frozenset({
     "clustering.rare_panel -> steps.align_ref",
     "clustering.rare_panel -> steps.glyph_match",
     "core.pipeline -> steps",
-    "core.step -> clustering.cnn_candidates",
-    "core.step -> steps.align_ref",
-    "core.step -> steps.context_decide",
-    "core.step -> steps.rare_candidates",
     "feedback.lookup -> eval.colgeom",
     "gates.row_segment_gate -> eval.rulers",
-    "gold.store -> feedback.lock",
     "utils.binarized -> clustering.normalize",
     "impl.keben.calibrate -> steps",
-    "utils.font_calibrate -> clustering.canonical",
-    "utils.font_calibrate -> clustering.normalize",
-    "utils.font_calibrate_direct -> clustering.canonical",
-    "utils.font_calibrate_direct -> clustering.features",
-    "utils.font_calibrate_direct -> clustering.font_glyphs",
-    "utils.font_calibrate_direct -> clustering.normalize",
-    "utils.font_calibrate_direct -> clustering.verify",
-    "utils.seed_witness -> clustering.normalize",
-    "utils.seed_witness -> clustering.seeding",
 })
 
 
@@ -100,10 +82,8 @@ PIPELINE_PKGS: frozenset[str] = frozenset({
     # 取钉版输入（ops.model_blobs、datastore.client）
     "cli_v2", "manager_api", "feedback", "gold", "eval", "report", "ops", "datastore",
 })
-#: 按模块前缀改判（最长前缀优先）。拆分完只剩控制台门面的转发：门面本身在 guji-manager，cv 这份等控制台换完 import 就删。
-SIDE_OVERRIDE: dict[str, str] = {
-    "console_api": SIDE_MANAGER,
-}
+#: 按模块前缀改判（最长前缀优先）。控制台门面的转发 `console_api` 已于 2026-12-04 删掉（清理 B6），现在为空。
+SIDE_OVERRIDE: dict[str, str] = {}
 
 
 def side_of(mod: str) -> str:
@@ -229,10 +209,8 @@ def test_p2m_allowlist_has_no_stale_entries():
 
 
 # ── 控制台拆成独立包（设计：doc/design/拆分-控制台独立成包与上网站.md，用户 2026-10-28 定）──
-#: 控制台已在 guji-console 仓，只经门面 `console_api` 用 cv（守卫在那边）。cv 这边：门面名字都得取得到，
-#: cv 不许反过来 import 控制台。
-
-FACADE = f"{PKG}.console_api"
+#: 控制台已在 guji-console 仓，经 guji-manager 的门面 `guji_manager.console_api` 用 cv（cv 自己那份转发 2026-12-04 删掉）。
+#: cv 这边：不许反过来 import 控制台。
 
 
 def test_cv_does_not_import_console():
@@ -244,16 +222,6 @@ def test_cv_does_not_import_console():
             if any(n == "guji_console" or n.startswith("guji_console.") for n in names):
                 bad.append(f"{p.relative_to(PKG_ROOT)}:{node.lineno}")
     assert not bad, "cv 不能依赖控制台（guji-console）：\n  " + "\n  ".join(bad)
-
-
-def test_console_facade_forwards_to_manager():
-    """拆分 P6：控制台门面在 guji-manager，cv 这份只转发（装了 manager 时取得到同一个对象）。"""
-    import importlib
-    import importlib.util
-    if importlib.util.find_spec("guji_manager.console_api") is None:
-        pytest.skip("没装 guji-manager ≥0.4.0")
-    cv, mg = importlib.import_module(FACADE), importlib.import_module("guji_manager.console_api")
-    assert cv.GlyphDB is mg.GlyphDB and sorted(cv.__all__) == sorted(mg.__all__)
 
 
 @pytest.mark.parametrize("facade_name", [f"{PKG}.manager_api"])

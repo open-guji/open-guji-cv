@@ -48,7 +48,7 @@ params:
 | 史記 patch 线 | v0.7.103 | v0.7.107 起（`zl` 自 v0.7.112） | ≥0.6.20／≥0.6.21 |
 | 全唐文 patch 线 | v0.7.104 | v0.7.109 起（`zl` 自 v0.7.111） | ≥0.6.20／≥0.6.21 |
 
-**整理脚本导出**：patch 线出 char 导出的整理脚本（`scripts/zhengli/zl.py` 等；`republish.py`、`proof_cycle.py` 已于 2026-11-27 随整张换单退役删除）改走 guji-manager 的 `guji_manager.output.guji_format_export`；册有身份账时 char 每格带 `u`（book-text char v0.6，顶层 `u_max`、`u_retired`）。cv 自带的 `scripts/export_guji_format.py`（旧导出，不写 u）已不在仓里，现在没有不写 u 的导出路径。用旧版（上表版本之前）导出推 book-text，`local_check` 会报「旧版已有 u，新版把 u 全丢了」，`guji feedback swap book-text` 推标点也会报 u 对不上：遇到先查 cv 版本够不够上表、`_cycle/*/export` 是不是旧版出的（要重出）。这几处改动只动脚本，23 步指纹不变，钉旧版的册不用改钉。
+**整理脚本导出**：patch 线出 char 导出的整理脚本（`zl.py` 等，2026-12-04 起在 guji-manager `tools/zhengli/`；`republish.py`、`proof_cycle.py` 已于 2026-11-27 随整张换单退役删除）改走 guji-manager 的 `guji_manager.output.guji_format_export`；册有身份账时 char 每格带 `u`（book-text char v0.6，顶层 `u_max`、`u_retired`）。cv 自带的 `scripts/export_guji_format.py`（旧导出，不写 u）已不在仓里，现在没有不写 u 的导出路径。用旧版（上表版本之前）导出推 book-text，`local_check` 会报「旧版已有 u，新版把 u 全丢了」，`guji feedback swap book-text` 推标点也会报 u 对不上：遇到先查 cv 版本够不够上表、`_cycle/*/export` 是不是旧版出的（要重出）。这几处改动只动脚本，23 步指纹不变，钉旧版的册不用改钉。
 
 ## 五、字形库刻例键为什么不按 u 改
 

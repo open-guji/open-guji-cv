@@ -84,3 +84,50 @@ def test_align_ops_enumerates_ungated_and_len_gate_matches_label_page():
     for n, op in rep:
         p, q = flank_runs(ops, n)
         assert p >= 0 and q >= 0
+
+
+# ── 页边 replace 放宽（`align_ref.replace_edge_relax`，2026-12-04）──────────────
+
+
+def _labeled_edge(hyp: str, corpus: str, mode: str) -> dict[int, tuple[str, str]]:
+    got, ok = label_page("1", _slots(hyp), "t", corpus, build_ngram_index(corpus), edge_relax=mode)
+    assert ok
+    return {int(x.instance_id.split(":")[3]): (x.char, x.hyp) for x in got}
+
+
+def test_edge_relax_page_end_takes_first_corpus_char():
+    """页末最后一格认错、窗口多留了页外的字：语料侧段比载体侧长，等长闸永不采信。
+    放宽后取语料段开头那一字（贴着左侧 equal 的那一字）。全唐文 039:107:9:22 鿄→梁 即此型。"""
+    hyp = TAIL + "甲"
+    ref = TAIL + "梁" + "其後所見多不同" * 3
+    n = len(TAIL) + 1
+    assert n not in _labeled_edge(hyp, ref, ""), "缺省关：行为不变"
+    assert _labeled_edge(hyp, ref, "end").get(n) == ("梁", "甲")
+
+
+def test_edge_relax_page_start_only_in_both_mode():
+    """页首：锚点取簇内最小偏移，窗口往前多留了页外的字。`end` 不管页首，`both` 取语料段末尾那一字。"""
+    pre = "前頁之文"
+    hyp = "甲" + TAIL
+    ref = pre + "梁" + TAIL + "其後所見多不同"
+    from open_guji_cv.clustering.align_label import align_ops
+    _, _, ops = align_ops(_slots(hyp), ref, build_ngram_index(ref), offset=0)
+    assert ops[0][0] == "replace" and ops[0][4] - ops[0][3] > ops[0][2] - ops[0][1]
+    got_end, _ = label_page("1", _slots(hyp), "t", ref, build_ngram_index(ref), offset=0, edge_relax="end")
+    got_both, _ = label_page("1", _slots(hyp), "t", ref, build_ngram_index(ref), offset=0, edge_relax="both")
+    assert not any(x.instance_id.endswith(":1:1") for x in got_end)
+    assert [(x.char, x.hyp) for x in got_both if x.instance_id.endswith(":1:1")] == [("梁", "甲")]
+
+
+def test_edge_relax_needs_two_equal_and_short_run():
+    """贴边 equal 只有 1 字、或载体段 >3 字：照旧不采信。"""
+    from open_guji_cv.clustering.align_label import edge_replace_ok
+    ops = [("equal", 0, 20, 0, 20), ("replace", 20, 21, 20, 30), ("equal", 21, 22, 30, 31), ("replace", 22, 23, 31, 40)]
+    assert not edge_replace_ok(ops, 3, 3, "end"), "左侧 equal 只有 1 字"
+    ops = [("equal", 0, 20, 0, 20), ("replace", 20, 24, 20, 40)]
+    assert not edge_replace_ok(ops, 1, 3, "end"), "载体段 4 字超长"
+    assert edge_replace_ok(ops, 1, 4, "end")
+    ops = [("replace", 0, 1, 0, 3)]
+    assert not edge_replace_ok(ops, 0, 3, "both"), "整页一段、两侧都没 equal 不放"
+    ops = [("equal", 0, 20, 0, 20), ("replace", 20, 22, 20, 21)]
+    assert not edge_replace_ok(ops, 1, 3, "end"), "语料侧比载体短：对不上号"

@@ -61,3 +61,21 @@ def test_canonical_follows_chain_and_survives_cycles(monkeypatch):
     monkeypatch.setattr(code_equiv, "_TABLE", {"m": {a: b, b: a}})
     assert canonical("m", a) in (a, b)          # 登记成环也不死循环
     assert isinstance(Equiv("m", a, b, "x"), Equiv)
+
+
+def test_entries_live_in_data_file_only():
+    """登记行只在 `code_equiv_entries.jsonl`（清理 S1，2026-12-04）：模块里再写 `Equiv(...)` 字面量不会被读到，
+    等于没登记——各册照样判过期，还看不出来。数据文件要在包里（随 pip 包装走），每行四个字段。"""
+    import ast
+    import json
+    from pathlib import Path
+    src = Path(code_equiv.__file__).read_text(encoding="utf-8")
+    calls = [n.lineno for n in ast.walk(ast.parse(src))
+             if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "Equiv" and any(k.arg for k in n.keywords)]
+    assert not calls, f"core/code_equiv.py 第 {calls} 行写了 Equiv(...)：登记行追加到 code_equiv_entries.jsonl"
+    f = code_equiv.ENTRIES_FILE
+    assert f.parent == Path(code_equiv.__file__).parent
+    lines = [x for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+    assert len(lines) == len(code_equiv.ENTRIES)
+    for x in lines:
+        assert set(json.loads(x)) == {"module", "new", "old", "evidence"}

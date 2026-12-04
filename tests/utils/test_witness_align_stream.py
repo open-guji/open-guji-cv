@@ -1,11 +1,11 @@
-"""字流证人对齐（`utils/witness_align_stream.py`）：同书异版、换行对不上时的标签来源。
+"""字流证人对齐（`clustering/witness_align_stream.py`）：同书异版、换行对不上时的标签来源。
 
 要点：标签一律取**证人字**（OCR 只当锚）；只收长度 ≥ min_block 的 `equal` 块；
 `replace` 块（OCR 与证人不一致，可能是 OCR 错也可能是异文）整块跳过，不猜。
 """
 import json
 
-from open_guji_cv.utils.witness_align_stream import (align_stream, book_cell_stream,
+from open_guji_cv.clustering.witness_align_stream import (align_stream, book_cell_stream,
                                                      witness_char_stream, write_labels)
 
 

@@ -29,7 +29,7 @@
 幂等：改完之后库里再也没有 `label = 另一码位` 的本书实例，重跑同一命令
 对照表条数为 0——不需要额外的「已处理」标记。
 
-写库、写事件都在 `feedback.lock.feedback_write_lock` 临界区内（任务书 H·人裁单写者
+写库、写事件都在 `core.feedback_lock.feedback_write_lock` 临界区内（任务书 H·人裁单写者
 定的跨进程锁），与体检、控制台裁决互斥。
 """
 
@@ -145,7 +145,7 @@ def apply(book: str, mapping: dict[str, str], db_path: Path) -> dict:
     from open_guji_cv.core.workspace import feedback_root
     from open_guji_cv.feedback.events import EventLog, EventTarget, make_event, provenance
     from guji_manager.feedback.harvest import parse_card_id
-    from open_guji_cv.feedback.lock import feedback_write_lock
+    from open_guji_cv.core.feedback_lock import feedback_write_lock
 
     result = {"book": book, "pairs": {}}
     with feedback_write_lock(feedback_root()):
