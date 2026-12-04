@@ -596,10 +596,13 @@ for _d in (_GROUPS_FLOWS, _CODEPOINT_FLOWS, _SHAPE_FLOWS):
 DATA_PATH = cv_root() / "config" / "near_groups" / "registry.json"
 #: registry.json 内容的指纹（`data_sha`，按解析后的内容算，不受换行符影响）。**改了组数据必须同步改这一行**：数据不在代码里，
 #: 靠这一行让组数据的改动进各步代码指纹（产物照常判过期）；载入时核对，对不上报错。
-DATA_SHA = "8582eab2471a3b88"
+DATA_SHA = "62079979ec6639bb"
 _FLOW_TABLES: dict[str, dict[str, FlowSpec]] = {
     "GROUPS": _GROUPS_FLOWS, "CODEPOINT_GROUPS": _CODEPOINT_FLOWS, "SHAPE_GROUPS": _SHAPE_FLOWS, "OPT_IN_GROUPS": _OPT_IN_FLOWS}
-_ROW_KEYS = {"id", "order", "table", "name", "members", "kind", "backends", "solvers", "config_dir", "overlaps", "ref_free", "note"}
+_ROW_KEYS = {"id", "order", "table", "name", "members", "kind", "backends", "solvers", "config_dir", "overlaps", "ref_free", "note",
+             "veto_pairs"}
+#: 可省的键：`ref_free`；`veto_pairs`（库匹配否决对，2026-12-04 由 hand.json 并入，只给 `confusable.hand_pairs` 读，不进 GroupSpec）
+_OPTIONAL_KEYS = {"ref_free", "veto_pairs"}
 
 
 def data_sha(doc: dict) -> str:
@@ -616,8 +619,8 @@ def load_groups(path: Path = DATA_PATH, flows: dict[str, dict[str, FlowSpec]] = 
         raise ValueError(f"{path} 改过（内容指纹 {data_sha(doc)}），registry.py 的 DATA_SHA 还是 {sha}：改组数据要同步改 DATA_SHA")
     rows = doc["groups"]
     for r in rows:
-        if set(r) - _ROW_KEYS or _ROW_KEYS - {"ref_free"} - set(r):
-            raise ValueError(f"{path} 组 {r.get('id')} 的键不对：多 {sorted(set(r) - _ROW_KEYS)} 缺 {sorted(_ROW_KEYS - {'ref_free'} - set(r))}")
+        if set(r) - _ROW_KEYS or _ROW_KEYS - _OPTIONAL_KEYS - set(r):
+            raise ValueError(f"{path} 组 {r.get('id')} 的键不对：多 {sorted(set(r) - _ROW_KEYS)} 缺 {sorted(_ROW_KEYS - _OPTIONAL_KEYS - set(r))}")
         if r["table"] not in flows:
             raise ValueError(f"{path} 组 {r['id']} 的 table={r['table']!r} 不认识（只认 {list(flows)}）")
     for k in ("id", "order"):

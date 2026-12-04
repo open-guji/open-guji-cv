@@ -61,21 +61,73 @@ def hold_out_tests(db: Path, whole: set[str], pages: set[tuple[str, int]]) -> li
     return rm
 
 
-def heldout_workspace(ws: Path, dst: Path, whole: set[str], pages: set[tuple[str, int]]) -> dict:
+#: 中心库标记不带进副本：带进去会被认成中心库工作区，字形库改读数据目录里的原库，留出就白做了
+CENTRAL_FILES = (".central.json", ".central-state.json")
+
+
+def heldout_workspace(ws: Path, dst: Path, whole: set[str], pages: set[tuple[str, int]],
+                      data: Path | None = None) -> dict:
     """工作区的轻量副本：除 `output/` 外全部软链回原工作区，`output/` 里的 `glyph*.db` 复制后按测试集删刻例。
-    返回 {库名: 删掉的刻例数}。原工作区不动。"""
+    `ws` 是书仓、没有 `output/` 时（bench 取资源的布局：册配置、字形库在中心库数据目录 `data` 里），
+    `data` 下除 `output/` 外的条目也软链进来，`output/` 取 `data/output`。返回 {库名: 删掉的刻例数}。原工作区与数据目录不动。"""
     ws, dst = Path(ws).resolve(), Path(dst)
+    src_out = ws / "output"
+    if not src_out.is_dir() and data is not None and (Path(data) / "output").is_dir():
+        src_out = Path(data).resolve() / "output"
     if dst.exists():
         shutil.rmtree(dst)
     (dst / "output").mkdir(parents=True)
-    for p in ws.iterdir():
-        if p.name != "output":
-            (dst / p.name).symlink_to(p)
+    roots = [ws] + ([Path(data).resolve()] if data is not None and src_out.parent != ws else [])
+    for root in roots:
+        for p in root.iterdir():
+            if p.name != "output" and p.name not in CENTRAL_FILES and not (dst / p.name).exists():
+                (dst / p.name).symlink_to(p)
+    # 中心库布局里钉子账和清单在 config/corpus-pack/，旧布局（没有中心库标记）读工作区根的 corpus-pack/
+    for root in roots:
+        cp = root / "config" / "corpus-pack"
+        if cp.is_dir() and not (dst / "corpus-pack").exists():
+            (dst / "corpus-pack").symlink_to(cp)
     out = {}
-    for p in (ws / "output").iterdir():
+    for p in src_out.iterdir():
         if p.is_file() and p.name.startswith("glyph") and p.suffix == ".db":
             shutil.copy2(p, dst / "output" / p.name)
             out[p.name] = len(hold_out_tests(dst / "output" / p.name, whole, pages))
         else:
             (dst / "output" / p.name).symlink_to(p)
+    return out
+
+
+def heldout_data_home(data_home: Path, data: Path, dst: Path, whole: set[str], pages: set[tuple[str, int]]) -> dict:
+    """中心库工作区（有 `.central.json`）的留出：字形库在数据目录 `<data_home>/<分支>/<工作区>/output/`，换工作区目录没用。
+    这里造一份轻量数据目录副本 `dst`（`GUJI_DATA_HOME` 指过来）：`data_home` 下除 `data` 所在分支目录外的条目、
+    分支目录里除 `data` 外的条目、`data` 里除 `output/` 外的条目全软链回原处，`output/` 里的 `glyph*.db` 复制后按测试集删刻例。
+    返回 {库名: 删掉的刻例数}。原数据目录不动。"""
+    data_home, data, dst = Path(data_home).resolve(), Path(data).resolve(), Path(dst)
+    rel = data.relative_to(data_home)
+    if len(rel.parts) != 2:
+        raise ValueError(f"数据目录 {data} 不在 {data_home}/<分支>/<工作区> 下")
+    branch_dir = rel.parts[0]
+    if dst.exists():
+        shutil.rmtree(dst)
+    dst.mkdir(parents=True)
+    for p in data_home.iterdir():
+        if p.name != branch_dir:
+            (dst / p.name).symlink_to(p)
+    (dst / branch_dir).mkdir()
+    for p in (data_home / branch_dir).iterdir():
+        if p.name != rel.parts[1]:
+            (dst / branch_dir / p.name).symlink_to(p)
+    wd = dst / branch_dir / rel.parts[1]
+    wd.mkdir()
+    for p in data.iterdir():
+        if p.name != "output":
+            (wd / p.name).symlink_to(p)
+    (wd / "output").mkdir()
+    out = {}
+    for p in (data / "output").iterdir():
+        if p.is_file() and p.name.startswith("glyph") and p.suffix == ".db":
+            shutil.copy2(p, wd / "output" / p.name)
+            out[p.name] = len(hold_out_tests(wd / "output" / p.name, whole, pages))
+        else:
+            (wd / "output" / p.name).symlink_to(p)
     return out
