@@ -39,11 +39,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Iterable
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..core.decide_names import ADMIT_STEP_ACTIVE
 from ..core.spec import GateLevel, GateSpec, StepSpec
 from ..core.step import STEPS, RunContext, Step, attach_gate, register_step
+from ..hanzi.slices import BASELINE_VARIANT
 from ..products.kinds.decide_gate import GateCheck, PageDecideGate
 
 #: 靠参校本／上下文放行的通道（通道名里带 ref、或下面几个）；`unanchored_ref_admit` 用
@@ -70,6 +71,22 @@ class DecideGateParams(BaseModel):
     """是否做 `group_without_4d`。**缺省关**：殿本 vol04 实测 50 页 8,006 个非人裁放行格里 855 格（10.7%）命中，
     绝大多数是字组没触发条件（库 same、整理本一致）的正常放行，不是漏判；等 4d `group_decision` 独立成产物、
     能分清「触发了没经流程」时再开。"""
+    hanzi: str = ""
+    """`variant_ok` 等读的单字对 variant 边那一片关系库内容的摘要（`hanzi.slices.variant_digest`；`_edge_variants` 读的 `config/hanzi/core/edges.tsv`
+    就是这一片），**自动填**，yaml 里不用写；与接入时的基线（`BASELINE_VARIANT`）相同就不进参数指纹，库的这一片变了才进、本步产物才过期
+    （起因：#2623 关系库同步新增 2,828 对异体边，gate 读口变了而指纹没跟）。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_default(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("hanzi", "") in ("", BASELINE_VARIANT):
+            d.pop("hanzi", None)
+        return d
+
+    def model_post_init(self, _ctx) -> None:
+        if not self.hanzi:
+            from ..hanzi.slices import variant_digest
+            object.__setattr__(self, "hanzi", variant_digest())
 
 
 # ── 工具 ─────────────────────────────────────────────────────────────
