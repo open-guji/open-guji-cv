@@ -912,6 +912,10 @@ _DENSE_ROWS_1203 = ("row_segment.jiazhu_dense_rows（缺省关，不进参数 du
                     "书仓钩子 row_split 照常走，含钩子切过的 p12／p13／p18／p54）row_segment 与 origin/dev 78ce53d0 产物逐字节相同；"
                     "别的书没有 row_split 钩子，那一支原本就不进。scripts/code_equiv.py check，GUJI_CODE_DRIFT=warn，2026-12-03（CV2）")
 
+_NESTED_1204 = ('row_segment 在脉经第 2 册全册 78 页（缺省关）上与 origin/dev 739f7501 产物逐文件 cmp 逐字节相同（关臂 vs 基线 0 个不同）；'
+                'row_segment 加书级参数 nested_pair_gate（缺省 0＝关）、nested_note_split（缺省 False＝关），关时都不进参数 dump、segment_column 里的新分支不进；'
+                'jiazhu_net 只加函数 nested_pair_gate，jiazhu_split 只加 nested_find 一节（2026-12-04，CV2）')
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -4600,6 +4604,12 @@ ENTRIES: tuple[Equiv, ...] = (
           old="1ca9e10b9fd76a3f0257fe20713925fbd8b384506f0b4ccca41032ca37dde846",
           evidence="新书级开关 top_snap_bar：缺省 False，关时 detect_borders 不进 snap_top_to_bar 分支（`top_snap_bar and frame_layers.top==1` 为假），top_old 与旧式同一对象；"
                    "不进参数 dump，关时 params_hash 与加字段前相同；代码对读：关时没有任何新调用；脈經册 2 打开后 16 页上框拉回框条、其余页不动（本地扫描）；CV1 2026-12-01"),
+    # CV1 12-04：border_detect.head_raise_clip（缺省关、关时不进 dump；只在开关开时才丢 inner_y<0 的抬头框、多一条列旗）
+    Equiv(module="open_guji_cv.steps.border_detect",
+          new="5d2ae62cd7e76d8f92288949eb54d96b46e324ecc7bf29d91274be26712e6ba3",
+          old="1958218d5a6b4785b3c168f7be40b27507284146fb8c9de7d3cd2410f7cbbbdc",
+          evidence="新书级开关 head_raise_clip：缺省 False，关时 `p.head_raise_clip and res.head_raise` 为假、clipped_hr 为空、列旗不加，检测代码不动；不进参数 dump，关时 params_hash 与加字段前相同；"
+                   "对拍：殿本 43 p1、03 p98、38 p66 三页 border_detect 产物与 dev 739f750 逐字节相同（cmp）；CV1 2026-12-04"),
     # CV1 12-01：#2454 漏登的模块 open_guji_cv.impl.keben.border（detect_borders 加 top_snap_bar 分支与 snap_top_to_bar；A30 12-01 报）
     Equiv(module="open_guji_cv.impl.keben.border",
           new="9558bed7e1b57254988868921290a1bc263fe4a11b1fe55f160acb095e7f2f59",
@@ -4731,6 +4741,23 @@ ENTRIES: tuple[Equiv, ...] = (
                    'check_manual_cells 只被格式检查入口调（scripts/seg_pins_check.py、scripts/zhengli/check_manual_cells.py、manager seg pin），'
                    '不在任何 Step 路径上；resolved_manual_cells 与 row_segment 套钉子本来就不看这张表（kind 原样套）。'
                    '单测 tests/test_manual_cells.py::test_check_manual_cells_accepts_blank；改前 dev 69914b20，2026-12-03（CV2）'),
+    # 2026-12-04 CV2 嵌套小注并格 row_segment.nested_pair_gate／nested_note_split（缺省关，关时 segment_column 不进新代码，产物逐字节同）
+    Equiv(module='open_guji_cv.steps.row_segment',
+          new='ad3d6b5e4a953b0792b6e3206fc5305b7e84850ec561cc9baa95490f90f6fc6f',
+          old='8b2bfcbddc4537af995ec85f6ba907c071e399c42aa04ed507ade665d3f2f19d',
+          evidence=_NESTED_1204),
+    Equiv(module='open_guji_cv.impl.keben.row_boundaries',
+          new='e41177f3d709439da040864febcb00437bbb7e85f02b1283635b8b7e60b8a777',
+          old='14037f54463abb26f7993c0bb71030b0ee89dc092f838c5dba7b6610d4e103d1',
+          evidence=_NESTED_1204),
+    Equiv(module='open_guji_cv.impl.keben.jiazhu_net',
+          new='e787c4d7fcb1953791f6222da3651edc9bb31e17dfde060aa02099d7606bd5db',
+          old='781ec2c88aaef7391043493b2ef18ab047f58773bfd290eda3e250d2c1f952bf',
+          evidence=_NESTED_1204),
+    Equiv(module='open_guji_cv.impl.keben.jiazhu_split',
+          new='86b700707c0eeb8240054955e6079bc813e107cd565285662c954d7a844ba166',
+          old='192f98593fcc37898e14a2b5f40047235dde55f88492dc298b48ecb58cb5aef4',
+          evidence=_NESTED_1204),
 )
 
 
