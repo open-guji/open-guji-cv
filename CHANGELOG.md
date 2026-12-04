@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（只加测试，不进指纹；清理 B4，CV0 2026-12-04）：补关键口径的测试——`tests/eval/test_decide_bench_score_outcomes.py`（decide-bench 打分每格结果：己已巳／日曰组内算对、生产异体图算放成异体、edges.tsv 宽松边仍算放错字并记 loose_variant、拦住两档、人裁泄漏三种来源、册号位数归一、--against 翻转、错因位置 4d／4b／上游3／收尾）、`tests/cut/test_row_segment_pagemap_cache.py`（自动配页 strict 门槛边界、缓存键复用与坏缓存重算、缓存结果照过 strict、没声明跳过页时指纹逐位不变、钉位档两种报错）、`tests/groups/test_textlayer_ref.py`（图源文本层取字：缺字格取字、去离群仿射、±3 页取最像、配不上返回空、指纹）。
 - PATCH（只动测试与文档里的测试路径，不进指纹；清理 B3，CV0 2026-12-04）：`tests/` 下 589 个平铺测试按被测代码分进一层子目录——步骤测试按四大步 `layout/ cut/ read/ decide/`，其余按包（`core/ groups/ clustering/ impl/ feedback/ …`），另 `scripts/`（脚本测试）、`e2e/`（从冻结原图真跑的慢用例，自动带新标记 `e2e`，快测 `-m "not e2e"`）、`guards/`（仓库守卫）；索引 `tests/README.md`。只 `git mv` 与修 `Path(__file__)` 深度、`from tests.test_x` 改 `from test_x`，条数前后同为 6136；conftest 把各子目录放进 sys.path；`guards/test_suite_hygiene.py` 加「测试文件名全仓唯一」（挡）与「不在一层子目录」（先提示）。测试里 63 处非 cv 的未用 import 删掉。代码与文档里引用的 `tests/test_*.py` 路径同步改（只改注释与文档，code_only_text 逐个核过不变；CHANGELOG、doc/archive、config、code_equiv 证据不动）。
 - 文档（12-04，u 迁移清扫）：`doc/参考/字格永久编号u.md` 去掉「没装 manager 才退回 cv 自带 `scripts/export_guji_format.py`」的旧说法（该脚本已不在仓里）；只改文档，指纹不变。
 
