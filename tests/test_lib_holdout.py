@@ -71,3 +71,16 @@ def test_heldout_workspace_leaves_original_alone(tmp_path):
     c.close()
     assert (tmp_path / "ho" / "books").is_symlink() and (tmp_path / "ho" / "output" / "other.txt").is_symlink()
     assert not (tmp_path / "ho" / "output" / "glyph.db").is_symlink()
+
+
+def test_decide_heldout_without_testset_is_skipped(tmp_path):
+    """dataset 没带 splits/testset.yaml（manager 稀疏检出漏了）：lib=heldout 按 skipped 报，不抛 LookupError。"""
+    from open_guji_cv.eval import bench as B
+    from open_guji_cv.eval.benches import decide as D
+    ctx = B.BenchCtx("99k3i35yww", ["1"], tmp_path, {"dataset": str(tmp_path), "ws": str(tmp_path)}, args={"lib": "heldout"})
+    try:
+        D._heldout(ctx, tmp_path, tmp_path)
+    except B.BenchSkip as e:
+        assert "splits/testset.yaml" in str(e)
+    else:
+        raise AssertionError("应抛 BenchSkip")
