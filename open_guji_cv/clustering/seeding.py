@@ -350,7 +350,7 @@ _MATCHER_CACHE: dict[tuple, tuple[GlyphMatcher, set[str]]] = {}
 
 
 #: 标点集合——库里这些字头的条目用等比归一（宽高比是它们的判据）。与
-#: `utils/witness_align.PUNCT` 同一份字面量，改一处要改两处（跨模块不引，避免循环导入）。
+#: `clustering/witness_align.PUNCT` 同一份字面量，改一处要改两处（跨模块不引，避免循环导入）。
 _PUNCT_CHARS = frozenset("，。、；：「」『』（）《》〈〉！？…—·")
 
 

@@ -103,9 +103,9 @@ p36 c12）；「？」被切成钩+点两项（全书 2 处）；卷题页的双
 
 | 命令 | 做什么 | 北行日錄实测 |
 |---|---|---|
-| `guji witness-align <book>` | 列级证人对齐（`utils/witness_align.py`）：整理本一行 = 一列，Step3 项数与该行字符数相等的列，字位与字符一一对应 → `products/<book>/witness_align/labels.jsonl`。项数不等的列整列不给（不猜） | 1,234/1,309 列对齐 → 20,852 个字位标签 |
-| `guji calibrate-font <book> [--manifest … --norm-stroke 3]` | 字体判定（`utils/font_calibrate*.py`）：标签字位在各套字体里检索，recall@1/@5、正确/错误命中 cov 分布、可分性 margin | 见下表 |
-| `guji seed-witness <book> --fonts font:iming,font:simsun` | 播种（`utils/seed_witness.py`）：证人字 × 任一字体 top-1 一致 → `admit_instance(provenance="align", edition="modern:<book>")`，来源 `kind=print`。**两阶段**：先全部检索再全部进库——边检索边进库会让 `GlyphDB.query` 的特征缓存每条失效，25 分钟只进 4,101 条 | 17,269 字位 → 进库 16,279（两套都认 14,013、只一套认 2,266）、字体不认 962（5.6%）；1,976 字头 |
+| `guji witness-align <book>` | 列级证人对齐（`clustering/witness_align.py`）：整理本一行 = 一列，Step3 项数与该行字符数相等的列，字位与字符一一对应 → `products/<book>/witness_align/labels.jsonl`。项数不等的列整列不给（不猜） | 1,234/1,309 列对齐 → 20,852 个字位标签 |
+| `guji calibrate-font <book> [--manifest … --norm-stroke 3]` | 字体判定（`clustering/font_calibrate*.py`）：标签字位在各套字体里检索，recall@1/@5、正确/错误命中 cov 分布、可分性 margin | 见下表 |
+| `guji seed-witness <book> --fonts font:iming,font:simsun` | 播种（`clustering/seed_witness.py`）：证人字 × 任一字体 top-1 一致 → `admit_instance(provenance="align", edition="modern:<book>")`，来源 `kind=print`。**两阶段**：先全部检索再全部进库——边检索边进库会让 `GlyphDB.query` 的特征缓存每条失效，25 分钟只进 4,101 条 | 17,269 字位 → 进库 16,279（两套都认 14,013、只一套认 2,266）、字体不认 962（5.6%）；1,976 字头 |
 
 ### 五.1 字体判定：三种量法，结论一致
 
@@ -122,7 +122,7 @@ p36 c12）；「？」被切成钩+点两项（全书 2 处）；卷题页的双
 三个教训：
 
 1. **原样渲染那一行是在量粗细**：书上字块归一到 64px 后笔画 5.5px，SimSun/I.Ming/Jigmo 渲染
-   3.8px，中华书局宋体/MingLiU/Noto 2.7px，排名与笔宽严格同序（`utils/font_calibrate_direct.py`
+   3.8px，中华书局宋体/MingLiU/Noto 2.7px，排名与笔宽严格同序（`clustering/font_calibrate_direct.py`
    `stroke_width_px`）。匹配栈 2026-08-24 起「不做笔宽归一」是给刻本定的，现代印刷同字同体，
    粗细差反而是主噪声；
 2. **把字体加粗到书的笔宽再比是假象**：七套字体正确/错误命中 cov 全部 0.998～1.000、刻本 same 闸

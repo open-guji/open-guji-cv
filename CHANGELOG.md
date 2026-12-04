@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（架构清理，不进指纹；清理 B6，CV0 2026-12-04）：现代印刷书播种用的五个模块 `witness_align`、`witness_align_stream`、`seed_witness`、`font_calibrate`、`font_calibrate_direct` 从 `utils/`（L1）原样搬到 `clustering/`（L2，它们本来就用聚类的归一化、特征、字体字形）；只改 import 路径，命令 `guji-cv witness-align／witness-align-stream／calibrate-font／seed-witness` 不变。`ALLOWED_UPWARD` 少 9 条（utils → clustering）。
 - 文档（12-04，u 迁移清扫）：`doc/参考/字格永久编号u.md` 去掉「没装 manager 才退回 cv 自带 `scripts/export_guji_format.py`」的旧说法（该脚本已不在仓里）；只改文档，指纹不变。
 
 - PATCH（关系库同步到 hanzi-80b2bd4ff00f（发布号 2026.12.1，上一版 hanzi-6793f7864c8f）；数据与读口护栏，不改任何 Step；`hanzi/db.py` 在 glyph_candidate 的 `code_deps` 里，已登 code_equiv（改的 `export_variants_json` 包内无调用方），fp-check 0 步变；hanzi 拆仓线 H1，Sheldon 12-04 同意同步）：`config/hanzi/` 换成新版（核心包 edges／forms／sources、清单、versions；部件包与形近对表不变）。新版＝旧版＋45 条小表积压边（30 条刻本实证、15 条永不并组）＋项目组字表 `local:zibiao`（37,909 条边：异体 33,709、简繁 4,200；134 条未收字形进 forms）。字表**只当证据**：不进 `SOURCE_FAMILY`、不参与「几家字典确证」，读口 `export_variants_json` 不导出（`schema.LOCAL_DATA`，与 hanzi 仓同一处护栏）。影响面（用 D1 现读册配置核过）：简繁摘要不变；异体族摘要变（`fam-35386c2ef497`→`fam-b52bcaa245bc`，443 个字的族不同）、单字异体对摘要变（`var-da1103c2acd6`→`var-30dadace7dd1`）——开着 `glyph_candidate`／`context_rank`／`fuse` 的册才会因此过期，现有只有脉经 2、朱楓林集 1 开着 glyph_candidate，二者都钉在 cv 0.10.27，跟 dev 的册没有读这两片的，**0 册过期**。**未覆盖**：`gates/decide_gate._edge_variants` 读的是全部单字 variant 边（新增 2,828 对，含 𨧾𨨭 这类生僻扩展区字），该检测只出旗不判字、不进指纹，`rare_codepoint` 旗可能略多（待 CV0 定要不要进指纹）。同时重跑 `scripts/build_near_groups_v2.py`：1 对 near→variant，`dict` 类 same +3／related −1／none −2（现役读口取值不变，测试守着）。测试 `tests/test_hanzi_slices.py` 里「读到基线」那半改成换掉读口造出来，并加一条断言现版已越过异体族基线。

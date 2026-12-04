@@ -695,14 +695,14 @@ def cmd_split(args) -> None:
 
 
 def cmd_witness_align(args) -> None:
-    """列级证人对齐：`line_is_column` 的整理本 → 逐字位候选标签（utils/witness_align.py）。
+    """列级证人对齐：`line_is_column` 的整理本 → 逐字位候选标签（clustering/witness_align.py）。
 
     影印页码与扫描页的对应由 `--first-page`（扫描页 1 对应的影印页码）给；不给则读
     book.yaml `references[0].first_page_no`。
     """
     from .core.book import load_book
     from .core.workspace import corpus_path, products_root
-    from .utils.witness_align import align_book
+    from .clustering.witness_align import align_book
 
     book = load_book(args.book)
     ref = (book.references or [{}])[0]
@@ -717,13 +717,13 @@ def cmd_witness_align(args) -> None:
 
 def cmd_witness_align_stream(args) -> None:
     """字流证人对齐：换行与刻本不同的证人（`line_is_column: false`）→ 逐字位标签
-    （utils/witness_align_stream.py）。同书异版用这条，列级那条对不上。
+    （clustering/witness_align_stream.py）。同书异版用这条，列级那条对不上。
 
     OCR 只当锚，标签一律取证人字；只收长度 ≥ `--min-block` 的 `equal` 块。
     """
     from .core.book import load_book
     from .core.workspace import corpus_path, products_root
-    from .utils.witness_align_stream import align_stream, write_labels
+    from .clustering.witness_align_stream import align_stream, write_labels
 
     book = load_book(args.book)
     ref = (book.references or [{}])[0]
@@ -810,20 +810,20 @@ def cmd_survey(args) -> None:
 
 def cmd_calibrate_font(args) -> None:
     """字体判定（三模式方案 §五.1）：拿 witness-align / 人裁的标签当查询，逐套字体量
-    recall@1/@5 与可分性 margin（utils/font_calibrate.py）。字体字形先用
+    recall@1/@5 与可分性 margin（clustering/font_calibrate.py）。字体字形先用
     `glyph-db import-font --manifest <工作区清单>` 导进工作区库。"""
     from .clustering.glyph_db import GlyphDB
     from .core.book import load_book
     from .core.workspace import cache_root, glyph_db_path, products_root
-    from .utils.font_calibrate import format_table, load_labels, score_fonts
+    from .clustering.font_calibrate import format_table, load_labels, score_fonts
 
     book = load_book(args.book)
     labels_path = Path(args.labels) if args.labels else products_root() / book.id / "witness_align" / "labels.jsonl"
     labels = load_labels(labels_path, max_per_char=args.per_char, max_chars=args.max_chars)
     if args.manifest:
-        # 直接比对（不经库）：字体按书的笔宽加粗后再比，见 utils/font_calibrate_direct.py
+        # 直接比对（不经库）：字体按书的笔宽加粗后再比，见 clustering/font_calibrate_direct.py
         from .clustering.font_glyphs import load_charset, load_manifest
-        from .utils.font_calibrate_direct import score_fonts_direct
+        from .clustering.font_calibrate_direct import score_fonts_direct
         specs, data = load_manifest(args.manifest)
         if args.editions:
             want = args.editions.split(",")
@@ -852,12 +852,12 @@ def cmd_calibrate_font(args) -> None:
 
 
 def cmd_seed_witness(args) -> None:
-    """从证人标签播种字形库（utils/seed_witness.py）：证人字 × 字体 top-1 一致才进
+    """从证人标签播种字形库（clustering/seed_witness.py）：证人字 × 字体 top-1 一致才进
     `modern:<book>`。先跑 witness-align 与 glyph-db import-font。"""
     from .clustering.glyph_db import GlyphDB
     from .core.book import load_book
     from .core.workspace import cache_root, glyph_db_path, products_root
-    from .utils.seed_witness import seed_from_witness
+    from .clustering.seed_witness import seed_from_witness
 
     book = load_book(args.book)
     # 不显式传就用册配置的（与 Step5-a 读同一个字段）——两边必须同一把尺子，
