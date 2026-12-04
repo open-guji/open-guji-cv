@@ -20,39 +20,39 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 619,
+ "n_groups": 624,
  "n_registry": 185,
- "n_pair_groups": 434,
- "n_pairs": 572,
+ "n_pair_groups": 439,
+ "n_pairs": 577,
  "n_by_type": {
-  "near": 341,
-  "variant": 278
+  "near": 345,
+  "variant": 279
  },
  "n_groups_by_src": {
   "font": 68,
   "hand": 20,
-  "human": 38,
+  "human": 43,
   "near_groups": 521,
   "registry": 185
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 20,
-  "human": 42,
+  "human": 47,
   "near_groups": 572
  },
  "n_pairs_by_class": {
   "same": 193,
-  "one": 15,
-  "related": 39,
+  "one": 16,
+  "related": 40,
   "veto": 76,
-  "none": 249
+  "none": 252
  },
  "n_pairs_by_scope": {
   "font": 123,
-  "ids": 262,
+  "ids": 265,
   "books": 95,
-  "hand": 9,
+  "hand": 11,
   "none": 83
  },
  "books": [],
@@ -15576,6 +15576,36 @@
    ],
    "type": "variant"
   },
+  "p:在枉": {
+   "chars": [
+    "在",
+    "枉"
+   ],
+   "handling": {
+    "methods": [],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "在枉：脉经 1 册 3a 近平缺口，CV4 12-04 定 handling 缺省 evidence、methods []、不进 A 档"
+   },
+   "methods": [],
+   "pairs": {
+    "在枉": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "human"
+     ]
+    }
+   },
+   "src": [
+    "human"
+   ],
+   "type": "near"
+  },
   "p:垂埀": {
    "chars": [
     "垂",
@@ -15709,6 +15739,36 @@
     "near_groups"
    ],
    "type": "variant"
+  },
+  "p:塞寒": {
+   "chars": [
+    "塞",
+    "寒"
+   ],
+   "handling": {
+    "methods": [],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "塞寒：脉经 1 册 3a 近平缺口，CV4 12-04 定 handling 缺省 evidence、methods []、不进 A 档"
+   },
+   "methods": [],
+   "pairs": {
+    "塞寒": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "ids",
+     "src": [
+      "human"
+     ]
+    }
+   },
+   "src": [
+    "human"
+   ],
+   "type": "near"
   },
   "p:墆滯": {
    "chars": [
@@ -22884,6 +22944,36 @@
    ],
    "type": "near"
   },
+  "p:灸炙": {
+   "chars": [
+    "灸",
+    "炙"
+   ],
+   "handling": {
+    "methods": [],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "灸炙：脉经 1 册 3a 近平缺口，CV4 12-04 定 handling 缺省 evidence、methods []、不进 A 档"
+   },
+   "methods": [],
+   "pairs": {
+    "灸炙": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "ids",
+     "src": [
+      "human"
+     ]
+    }
+   },
+   "src": [
+    "human"
+   ],
+   "type": "near"
+  },
   "p:烏鳥": {
    "chars": [
     "烏",
@@ -25459,6 +25549,39 @@
     "near_groups"
    ],
    "type": "variant"
+  },
+  "p:胃胄": {
+   "chars": [
+    "胃",
+    "胄"
+   ],
+   "handling": {
+    "methods": [],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "胃胄：脉经 1 册 3a 近平缺口，CV4 12-04 定 handling 缺省 evidence、methods []、不进 A 档"
+   },
+   "methods": [],
+   "pairs": {
+    "胃胄": {
+     "dict": {
+      "class": "related",
+      "other": [
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "human"
+     ]
+    }
+   },
+   "src": [
+    "human"
+   ],
+   "type": "near"
   },
   "p:胎貽": {
    "chars": [
@@ -28459,6 +28582,43 @@
     "near_groups"
    ],
    "type": "near"
+  },
+  "p:關𨵿": {
+   "chars": [
+    "關",
+    "𨵿"
+   ],
+   "handling": {
+    "methods": [],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "關𨵿（variant）：脉经 1 册 3a 近平缺口，CV4 12-04 定 handling 缺省 evidence、methods []、不进 A 档"
+   },
+   "methods": [],
+   "pairs": {
+    "關𨵿": {
+     "dict": {
+      "class": "one",
+      "fams": [
+       "hydzd"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "human"
+     ]
+    }
+   },
+   "src": [
+    "human"
+   ],
+   "type": "variant"
   },
   "p:陣陳": {
    "chars": [
