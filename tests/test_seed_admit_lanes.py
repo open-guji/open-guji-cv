@@ -169,6 +169,16 @@ def test_r1_jiazhu_lib_agree_lets_same_lib_and_vision_through():
     assert n == 1 and r.admit
 
 
+def test_r1_jiazhu_near_only_narrows_to_near_pairs(monkeypatch):
+    import open_guji_cv.steps.seed_admit_lanes as R
+    monkeypatch.setattr(R, "_near_registry_pairs", lambda: frozenset())
+    n, rec = _r1_half("大", witness3_jiazhu_lib_agree=True, witness3_jiazhu_near_only=True)
+    assert n == 1 and rec.admit                      # 大／天 不是登记的形近对：照放
+    monkeypatch.setattr(R, "_near_registry_pairs", lambda: frozenset({("大", "天")}))
+    n, rec = _r1_half("大", witness3_jiazhu_lib_agree=True, witness3_jiazhu_near_only=True)
+    assert n == 0 and not rec.admit and rec.evidence["lane_skip"]["why"] == "jiazhu_lib_differs"
+
+
 def test_r1_jiazhu_lib_agree_ignores_full_cells():
     out, kw = _r1_setup(lib_char="大")
     n, rs = _run(out, lane_witness3=True, witness3_jiazhu_lib_agree=True, **kw)

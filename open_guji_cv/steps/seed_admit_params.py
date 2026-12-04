@@ -277,6 +277,7 @@ _DUMP_DROP: tuple = (
     (lambda p: p.lane_group_img_veto is None, ("lane_group_img_veto",)),
     (lambda p: not p.witness3_knn_veto, ("witness3_knn_veto",)),
     (lambda p: not p.witness3_jiazhu_lib_agree, ("witness3_jiazhu_lib_agree",)),
+    (lambda p: not (p.witness3_jiazhu_lib_agree and p.witness3_jiazhu_near_only), ("witness3_jiazhu_near_only",)),
     (lambda p: not p.near_knn_gap, ("near_knn_gap",)),
     (lambda p: not p.rare_ref_sparse,
      ("rare_ref_sparse", "rare_ref_sparse_max_n", "rare_ref_sparse_lead", "rare_ref_sparse_variant")),
@@ -796,6 +797,10 @@ class SeedAdmitParams(BaseModel):
     `evidence.lane_skip = {lane: witness3, why: jiazhu_lib_differs, lib, ref}`。有看图证据的除外：`evidence` 里现行看图结论
     （`vis_ruling`／字组 `vis` 判官，`seed_admit_vis3.cur_vis`）给的字＝放行字时照放。库首选缺（None）不算「不同」。
     理由：夹注小字三个证人同源（见 `lane_witness3`），整理本又常作异体或错字，库首位是唯一独立证据。"""
+    witness3_jiazhu_near_only: bool = False
+    """`witness3_jiazhu_lib_agree` 的收窄（缺省关；关时不进 dump，`params_hash` 不变；CV4 2026-12-04，GM3 提）：只在放行字与库首选
+    **互为形近对**（形近字登记表 `config/near_groups/registry.json` 里全部二字对，各 src 合并）时才送审；两字毫无字形关系的
+    （库不准的小注格）照放。只有 `witness3_jiazhu_lib_agree` 开时才生效。"""
     near_knn_gap: bool = False
     """near_knn 入口放宽（缺省关；关时不进 dump，`params_hash` 不变；全唐文形近字线 2026-11-04，A24 审过）：`group_flow_near_knn`
     除形近护栏格、字组未定格外，也收「库没把握、库首位≠整理本」的待审格（不在形近护栏、不在字组里；全唐文 r9b 多归 variant_pair）。
