@@ -931,6 +931,9 @@ _COLEND_TOP_STROKE = ("impl/keben/column.py 双线版框上端内缩第一道线
                       "只在 two() 的非 glued 且 n_layers>=2 时走到，别的书按构造逐字节不变，殿本靠 engine.FRAME_LAYER_REV=4 进 column_end 指纹判过期。"
                       "殿本实测（不靠登记）：vol03 全册 108 页、vol17 前 70 页、vol16／vol05 前 60 页、vol02 夹具 231 端对 #1908 版零变化；vol16 p164c3 上端 d57→c0。2026-11-26 CV1")
 
+_HANZI_LOCAL_DATA_1204 = ("hanzi/db.py 只改 export_variants_json 里一行：local: 来源里剔掉 schema.LOCAL_DATA（项目组字表 local:zibiao，导入的整理数据、不是人定结论，不进 variants.json 导出；hanzi 仓同一处护栏）。"
+                          "该方法在 open_guji_cv 包内没有任何调用方（grep export_variants_json 只剩定义与注释；只有测试与 scripts/build_hanzi_db.py 的 A1 重放用），glyph_candidate 等读 HanziDB 的步只走 family／pool／variants_of，这三个函数本次不动，按构造产物逐字节不变。CV 同步线 H1，2026-12-04")
+
 ENTRIES: tuple[Equiv, ...] = (
     Equiv(module="open_guji_cv.steps.seed_admit",
           new="02de8bbd30525b07102a2a154e72777af365537dd65ae2867600565379845d92",
@@ -4817,6 +4820,11 @@ ENTRIES: tuple[Equiv, ...] = (
           new="8f9fbc00b25331e1ec4dbae5ac348a77b8f2a01daa63fe1a4de4cd8d2e985a1c",
           old="90e798460506f5beccafdf211a58bdc544d411adcde4cd4f9784ef356961032e",
           evidence=_COLEND_TOP_STROKE),
+    # 关系库同步 H1：hanzi/db.py 的 export_variants_json 剔掉 LOCAL_DATA，包内无调用方
+    Equiv(module="open_guji_cv.hanzi.db",
+          new="c60e5649e11dc97762675a78da8b006b5062d9e3a605cc2e8ab15c64d61fdd0a",
+          old="d6a9833299e019224df0e28dd1914d92ab88120156e0f4a7c319a5702f82d765",
+          evidence=_HANZI_LOCAL_DATA_1204),
 )
 
 
