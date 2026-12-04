@@ -4884,7 +4884,7 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     # 两块都还是这一版时合回 glyph_candidate 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev b5c87ef9 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.glyph_candidate": ("69f2fc1b87ab34802cdf4fb2429235580eec436734d3bceffaf598ee404f4712", (
         ("open_guji_cv.steps.glyph_candidate", "69f2fc1b87ab34802cdf4fb2429235580eec436734d3bceffaf598ee404f4712"),
-        ("open_guji_cv.clustering.uni_ocr", "5fec7b45339220f91da7467b3d62a7cdfc7ee330171675e78b5bc727a4580064"))),
+        ("open_guji_cv.clustering.uni_ocr", "5d3ad1f60c60f06b08b18cd37ef8fb77764ae643ab594c2cef0c97beb68ade7e"))),
     # 不是拆分、是 column_warp 新加 code_dep seg.edge_expand（列窗外扩，column_warp.edge_expand 缺省关、不调；CV2 2026-12-03）：
     # 两块都还是这一版时合回 column_warp 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 dev 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.column_warp": ("18cef7d2ba3a258aae2057ab103133a381f82ddd08da46674207019e8d9e4f29", (
