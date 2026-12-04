@@ -4600,6 +4600,12 @@ ENTRIES: tuple[Equiv, ...] = (
           old="1ca9e10b9fd76a3f0257fe20713925fbd8b384506f0b4ccca41032ca37dde846",
           evidence="新书级开关 top_snap_bar：缺省 False，关时 detect_borders 不进 snap_top_to_bar 分支（`top_snap_bar and frame_layers.top==1` 为假），top_old 与旧式同一对象；"
                    "不进参数 dump，关时 params_hash 与加字段前相同；代码对读：关时没有任何新调用；脈經册 2 打开后 16 页上框拉回框条、其余页不动（本地扫描）；CV1 2026-12-01"),
+    # CV1 12-04：border_detect.head_raise_clip（缺省关、关时不进 dump；只在开关开时才丢 inner_y<0 的抬头框、多一条列旗）
+    Equiv(module="open_guji_cv.steps.border_detect",
+          new="5d2ae62cd7e76d8f92288949eb54d96b46e324ecc7bf29d91274be26712e6ba3",
+          old="1958218d5a6b4785b3c168f7be40b27507284146fb8c9de7d3cd2410f7cbbbdc",
+          evidence="新书级开关 head_raise_clip：缺省 False，关时 `p.head_raise_clip and res.head_raise` 为假、clipped_hr 为空、列旗不加，检测代码不动；不进参数 dump，关时 params_hash 与加字段前相同；"
+                   "对拍：殿本 43 p1、03 p98、38 p66 三页 border_detect 产物与 dev 739f750 逐字节相同（cmp）；CV1 2026-12-04"),
     # CV1 12-01：#2454 漏登的模块 open_guji_cv.impl.keben.border（detect_borders 加 top_snap_bar 分支与 snap_top_to_bar；A30 12-01 报）
     Equiv(module="open_guji_cv.impl.keben.border",
           new="9558bed7e1b57254988868921290a1bc263fe4a11b1fe55f160acb095e7f2f59",
