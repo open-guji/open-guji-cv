@@ -14,6 +14,13 @@ r5 向量单路全字表 76.9%／95.6%；扩 B 以后的字 3b 首位只有 1.5%
 取首位 5 个字的异体族成员（`hanzi.db.family`），按它们自己的图像余弦排好，插在前 10 之后、其余之前，总数仍是 `topk`。
 扩 B 以后的字前 30 命中 80.1%→93.5%、前 50 88.9%→95.2%，其他层不降；`fam_of` 记并入关系，供收尾只当证据看。
 
+## OCR 来源（2026-12-04，缺省关）
+
+`ocr: true` 时再跑一路 Unicode 单字 OCR（`clustering/uni_ocr.py`，fang718 PP-OCRv6，不训练），**只在本书字表里取**
+（`ocr_charset: book`＝整理本出现过的字；`all`＝整字表，只给对照用）。OCR 前 `ocr_front` 个字放最前，其余 OCR 前 `ocr_topk`
+个插在图像前 `ocr_after` 名之后；并进来的字余弦照算（字表包里没有的记 0）。OCR 的 `[字, 概率]` 另存 `CandRec.ocr`，
+收尾 `evidence.c.ocr` 带出。有 OCR 并进来时 `cands` 不再严格按余弦降序（`ocr_front` 的字可能在最前）。数字见 `doc/3-识字/OCR候选.md`。
+
 ## 缺省关
 
 `enabled: false`（缺省）＝不跑（`StepSpec.enabled_by`），各书产物不受影响；打开后产物进收尾的 `evidence.c`。
@@ -45,6 +52,20 @@ class GlyphCandidateParams(BaseModel):
     alt_columns: bool = False
     """备选切法列（`char_index.alt_columns`，row_segment `alt_cut`）也出候选（2026-11-29，脉经 2 册 16:8 备选格 幾 读成 饑：
     备选格只有 3a，没有 3c 补候选）。缺省关；**只在开时进参数指纹**，没开的书逐位不变。"""
+    ocr: bool = False
+    """OCR 来源（书级）。缺省关；**只在开时进参数指纹**，没开的书逐位不变。"""
+    ocr_charset: str = "book"
+    """OCR 取字范围：`book`＝本书字表（整理本出现过的字，`rare_charset` 语料；缺语料报错）、`all`＝整字表（只给对照）。"""
+    ocr_topk: int = 5
+    """每格留几个 OCR 候选并进 `cands`（也是 `CandRec.ocr` 的长度）。"""
+    ocr_front: int = 1
+    """OCR 前几名放在候选最前面；0＝都不提前（只补在图像前 `ocr_after` 名之后）。"""
+    ocr_after: int = 10
+    """没提前的 OCR 候选插在图像前几名之后。"""
+    ocr_model: str = ""
+    """OCR 模型版本，**自动填**（开着才填），进参数指纹。"""
+    ocr_charset_sha: str = ""
+    """本书字表内容摘要，**自动填**（开着且 `ocr_charset: book` 才填），整理本字表变了产物过期。"""
     hanzi: str = ""
     """异体族展开读的那一片库内容的摘要（`hanzi.slices.family_digest`），**自动填**（开着才填），yaml 里不用写；
     与接入时的基线相同就不进参数指纹（已有产物逐位不变），库的这一片变了才进、产物才过期。"""
@@ -56,6 +77,9 @@ class GlyphCandidateParams(BaseModel):
             d.pop("alt_columns", None)
         if isinstance(d, dict) and d.get("hanzi", "") in ("", BASELINE_FAMILY):
             d.pop("hanzi", None)
+        if isinstance(d, dict) and not d.get("ocr"):
+            for k in ("ocr", "ocr_charset", "ocr_topk", "ocr_front", "ocr_after", "ocr_model", "ocr_charset_sha"):
+                d.pop(k, None)
         return d
 
     def model_post_init(self, _ctx) -> None:
