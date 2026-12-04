@@ -4822,6 +4822,14 @@ ENTRIES: tuple[Equiv, ...] = (
           new="8f9fbc00b25331e1ec4dbae5ac348a77b8f2a01daa63fe1a4de4cd8d2e985a1c",
           old="90e798460506f5beccafdf211a58bdc544d411adcde4cd4f9784ef356961032e",
           evidence=_COLEND_TOP_STROKE),
+    Equiv(module="open_guji_cv.steps.align_ref",
+          new="d52e356734d4b1e06db2140d31bd820e1b8ab9dd62852af088271c2c61790a5b",
+          old="1c4789b64ad098e05dafbe3e44573e5e0599b8aa240dbb24f9932a26f7614110",
+          evidence="align_ref 加两个缺省关的开关 replace_edge_relax（页首／页末 replace 段放宽，须库证据佐证 edge_corroborate）、lib_gate_near（库证据闸不丢字组内的对）；AlignedLabel 加 edge 字段（缺省 False）。开关关着时：全唐文 039 整册 172 页（包 cv0.9.4-c84-g-a84863-k13-qtw039-fold2）scripts/code_equiv.py check --base 4f6f967 逐字节相同；殿本 04 整册 218 页（包 cv0.10.32.dev87pg4f6f96714983-c26-g24-m2-edge2623-A-dz04，由 4f6f967 出）新代码重跑 align_ref 与包里逐字节相同。2026-12-04 CV0（全唐文 031–060 对位丢参照）"),
+    Equiv(module="open_guji_cv.clustering.align_label",
+          new="2c0a778021aa428dacf126f752c445bf1b10a682902f9ee2a64289eec62e51a3",
+          old="8a7a90114d02eb23dc06eef60b4cf10f8829bd64f7e9318ea691bd26afb8c2c5",
+          evidence="同上（label_page 加 edge_relax 参数缺省空、edge_replace_ok 新函数）"),
 )
 
 
