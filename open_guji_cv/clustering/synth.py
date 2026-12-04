@@ -110,33 +110,6 @@ def degrade(glyph: np.ndarray, rng: random.Random,
     return out
 
 
-def make_dataset(n_chars: int, n_per_char: int, seed: int = 0,
-                 wear: float = 0.5, font_path: str | None = None,
-                 charset: str | None = None
-                 ) -> tuple[np.ndarray, np.ndarray]:
-    """生成合成聚类数据集。
-
-    Returns:
-        patches: (n_chars * n_per_char, S, S) uint8 {0,1}
-        labels:  (n_chars * n_per_char,) int —— 真值字 id
-    """
-    rng = random.Random(seed)
-    bases: list[np.ndarray] = []
-    if font_path and charset:
-        for ch in charset[:n_chars]:
-            bases.append(render_char(ch, font_path))
-    else:
-        for i in range(n_chars):
-            bases.append(synthetic_glyph(random.Random(seed * 10007 + i)))
-
-    patches, labels = [], []
-    for label, base in enumerate(bases):
-        for _ in range(n_per_char):
-            patches.append(degrade(base, rng, wear=wear))
-            labels.append(label)
-    return np.stack(patches), np.asarray(labels)
-
-
 def purity(members_by_cluster: list[list[int]], labels: np.ndarray) -> float:
     """聚类纯度：Σ 簇内多数标签数 / 总实例数。保守聚类的硬指标。"""
     total = correct = 0
@@ -150,13 +123,3 @@ def purity(members_by_cluster: list[list[int]], labels: np.ndarray) -> float:
     return correct / max(1, total)
 
 
-def fragmentation(members_by_cluster: list[list[int]],
-                  labels: np.ndarray) -> float:
-    """碎片率：每个真实字平均被拆成的簇数（越接近 1 越好）。"""
-    clusters_per_label: dict[int, set[int]] = {}
-    for ci, members in enumerate(members_by_cluster):
-        for m in members:
-            clusters_per_label.setdefault(int(labels[m]), set()).add(ci)
-    if not clusters_per_label:
-        return 0.0
-    return sum(len(v) for v in clusters_per_label.values()) / len(clusters_per_label)

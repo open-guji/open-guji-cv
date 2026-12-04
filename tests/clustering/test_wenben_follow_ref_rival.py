@@ -56,14 +56,14 @@ def _rank(char, forms, cands=(), cur=None, lib=None):
 
 
 def test_variant_rank_writes_carved_form():
-    """k17／k27 variant_rank 刻形版：库里异体排在参校本字前才放，放异体。"""
+    """k17／k27 variant_rank 刻形版（Sheldon 11-16：圗兾凢来 文字层照刻形写）：库里异体排在参校本字前才放，放异体。"""
     assert _rank("冀", [(2, "兾", 0.93)], cands=["翼", "兾", "冀"], lib="翼") == "兾"
-    assert _rank("冀", [(2, "兾", 0.93)], cands=["翼", "兾"], lib="翼") == "兾"
-    assert _rank("圖", [(3, "圗", 0.95)], cands=["圓", "圖", "圗"], lib="圓") is None
-    assert _rank("圖", [(1, "圗", 0.98)], cands=["圗", "圖"], lib="圗") == "圗"
-    assert _rank("圖", [(0, "圗", None)]) is None
-    assert _rank("說", [(2, "説", 0.94)], cands=["訛", "説"], lib="訛") is None
-    assert _rank("凡", [(2, "凢", 0.94)], cands=["几", "凢"], lib="几") is None
+    assert _rank("冀", [(2, "兾", 0.93)], cands=["翼", "兾"], lib="翼") == "兾"        # 参校本字不在前几名
+    assert _rank("圖", [(3, "圗", 0.95)], cands=["圓", "圖", "圗"], lib="圓") is None  # 参校本字排在异体前：送审
+    assert _rank("圖", [(1, "圗", 0.98)], cands=["圗", "圖"], lib="圗") == "圗"        # 库首位就是刻形
+    assert _rank("圖", [(0, "圗", None)]) is None                                     # 现字不算证据
+    assert _rank("說", [(2, "説", 0.94)], cands=["訛", "説"], lib="訛") is None        # 不在四对里
+    assert _rank("凡", [(2, "凢", 0.94)], cands=["几", "凢"], lib="几") is None        # 库首位是形近不同字
 
 
 def test_k27_new_rank_pairs():

@@ -7,7 +7,6 @@ decide 金标行（按原图框锚定的人裁，不新增金标；定向金标�
 """
 from __future__ import annotations
 
-from open_guji_cv.cv_root import cv_root
 import dataclasses
 import json
 from pathlib import Path
