@@ -1,0 +1,125 @@
+"""AI 放行闸（2026-12-03，用户「放行要有第二个独立证据」，GM3 定口径；规则全文见 guji-manager `doc/3-文意与知识/AI放行规则.md`）。
+
+从 guji-manager `collect.py` 下沉到 cv（cv 不能依赖 manager，manager 依赖 cv）：manager 与 cv 的放行通道共用这一份，
+函数名、参数、返回值与 manager 原版一致。纯函数，不读文件、不读环境变量（刻形字对表 `carve` 由调用方传；cv 内部缺省空）。
+
+- ``second_evidence(ruling)``：除文意外有没有独立的第二证据（看图路／检索出处），返回名字，空串＝没有；
+- ``release_tier(ch, machine, ref, pairs, same, groups)``：B（等于机器首选或整理本字）、A（纯文意组）、G（形近组内但与二者都不同）、C（组外）；
+- ``release_gate(...)``：返回不放的原因，放行返回 None。
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+
+#: 纯文意字组缺省表（与 manager `CONTEXT_PAIRS_DEFAULT` 同）
+CONTEXT_PAIRS_DEFAULT = (("己", "已"), ("已", "巳"), ("己", "巳"), ("日", "曰"), ("千", "干"))   # 千干 随 manager #1715（GM3 12-04）
+#: 第二个独立证据里「看图路」认的提示词版本
+AI_VISION_VERS = ("vis-o1", "src-1")
+
+
+def carve_pairs(book_table: str = "") -> dict[str, set[str]]:
+    """按刻形记的字对表 {字: 成对的字集合}（对称）。`book_table` 是 `config/carve_pairs/<名>.tsv` 的名字（按书配置，只有全唐文有；
+    空＝空表）。单一来源是 manager `tools/dianjiao/carve_pairs/<名>.tsv`，这里是拷贝，两边字对集合必须相等（`tests/test_release_gate.py`），
+    改表的 PR 要两边同步并写明。"""
+    if not book_table:
+        return {}
+    import csv
+    from pathlib import Path
+    f = Path(__file__).resolve().parents[2] / "config" / "carve_pairs" / f"{book_table}.tsv"
+    m: dict[str, set[str]] = {}
+    with open(f, encoding="utf-8", newline="") as fh:
+        for r in csv.DictReader(fh, delimiter="\t"):
+            a, b = (r.get("a") or "").strip(), (r.get("b") or "").strip()
+            if a and b:
+                m.setdefault(a, set()).add(b)
+                m.setdefault(b, set()).add(a)
+    return m
+
+
+def context_pairs() -> dict[str, set[str]]:
+    m: dict[str, set[str]] = {}
+    for a, b in CONTEXT_PAIRS_DEFAULT:
+        m.setdefault(a, set()).add(b)
+        m.setdefault(b, set()).add(a)
+    return m
+
+
+@lru_cache(maxsize=1)
+def _near_group_mates() -> dict[str, set[str]]:
+    """形近字组登记表（FLOW_GROUPS 里 kind=near_form）的组友 {字: 同组其他字}；异体组 variant 不算。"""
+    from .registry import FLOW_GROUPS
+    m: dict[str, set[str]] = {}
+    for g in FLOW_GROUPS.values():
+        if getattr(g, "kind", "near_form") != "near_form":
+            continue
+        mem = set(g.members)
+        for c in mem:
+            m.setdefault(c, set()).update(mem - {c})
+    return m
+
+
+def near_group_mates() -> dict[str, set[str]]:
+    """缓存的组友表（登记表进程内不变）；调用方不要改返回值。"""
+    return _near_group_mates()
+
+
+def second_evidence(ruling: dict | None) -> str:
+    r = ruling or {}
+    if r.get("prompt_ver") in AI_VISION_VERS:
+        return "vision"
+    ev = r.get("ev") or r.get("evidence") or []
+    ev = [ev] if isinstance(ev, str) else list(ev)
+    if "vision" in ev:
+        return "vision"
+    if "search" in ev or r.get("search") or r.get("sources"):
+        return "search"
+    return ""
+
+
+def release_tier(ch: str, machine: str, ref: str, pairs: dict[str, set[str]] | None = None, same=None,
+                 groups: dict[str, set[str]] | None = None) -> str:
+    same = same or (lambda a, b: a == b)
+    pairs = context_pairs() if pairs is None else pairs
+    if (machine and same(ch, machine)) or (ref and same(ch, ref)):
+        return "B"
+    if ch in pairs and ((machine and machine in pairs[ch]) or (ref and ref in pairs[ch])):
+        return "A"
+    gm = (near_group_mates() if groups is None else groups).get(ch, set())
+    if gm and ((machine and machine in gm) or (ref and ref in gm)):
+        return "G"
+    return "C"
+
+
+def release_gate(ch: str, machine: str, ref: str, ruling: dict | None, pairs: dict[str, set[str]] | None = None,
+                 same=None, carve: dict[str, set[str]] | None = None,
+                 groups: dict[str, set[str]] | None = None) -> str | None:
+    same = same or (lambda a, b: a == b)
+    carve = carve or {}
+    r = ruling or {}
+    if r.get("conf") != "high":
+        return f"把握 {r.get('conf')}"
+    ab, cab = r.get("ab"), r.get("conf_ab")
+    if ab is not None or cab is not None:
+        if not (isinstance(ab, list) and len(ab) >= 2 and all(same(x, ch) for x in ab)):
+            return f"两路判字不一致（{ab}）"
+        if not (isinstance(cab, list) and len(cab) >= 2 and all(x == "high" for x in cab)):
+            return f"两路不都是高把握（{cab}）"
+    tier = release_tier(ch, machine, ref, pairs, same, groups)
+    if tier != "A" and carve and carve.get(ch, set()) & {x for x in (machine, ref) if x}:
+        return f"「{ch}」与机器首选「{machine}」／整理本「{ref}」是按刻形记的字对，不放（留人看图）"
+    if tier in ("A", "B"):
+        return None
+    if tier == "G":
+        ev = second_evidence(r)
+        # 12-04 抽样（GM3 AI放行规则第 10 节）：殿本 G 档错 5/26，其中 4 格是 AI 推翻了「机器首选＝整理本（或整理本无字）」。这一子类只认看图路
+        overturn = bool(machine) and not same(ch, machine) and (not ref or same(ref, machine))
+        if ev and not (overturn and ev != "vision"):
+            return None
+        if ev:
+            return (f"AI 字「{ch}」推翻了机器首选「{machine}」（整理本{'无字' if not ref else '同机器首选'}），"
+                    f"这一类只认看图路作第二证据，检索出处不够，留人审")
+        return (f"AI 字「{ch}」与机器首选「{machine or '空'}」、整理本「{ref or '空'}」同属形近字组但与二者都不同，"
+                f"AI 单独推翻两个来源，没有第二个独立证据（看图路或检索出处），留人审")
+    if not ref:
+        return f"整理本无字且 AI 字不是机器首选「{machine or '空'}」（ref_gap）"
+    return f"AI 字既不是机器首选「{machine or '空'}」也不是整理本字「{ref}」，与二者也不同属一个形近字组"
