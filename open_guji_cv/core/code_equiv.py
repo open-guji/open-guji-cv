@@ -4787,6 +4787,11 @@ ENTRIES: tuple[Equiv, ...] = (
           new='19dd0da0143432507cd628ce57b8bc594ff5d177e1b1383f919f7a17eaaa0803',
           old='fbced2adde554dc77ac3bbbf4b481b7a79356a0d2f5a9b1eaa4a8fcdaabf2746',
           evidence=_VETO_1204),
+    # 同上，合进 dev（带 pair_clf／glyph_stages 新改动）后的合算值
+    Equiv(module='composite:open_guji_cv.steps.glyph_stages+open_guji_cv.clustering.near_route+open_guji_cv.groups.shape_stage+open_guji_cv.groups.methods+open_guji_cv.groups.ids_online+open_guji_cv.groups.registry',
+          new='f7724180d99248c21134fe24eaa9c2c3589601833fb2f8628a33e9412307962d',
+          old='fbced2adde554dc77ac3bbbf4b481b7a79356a0d2f5a9b1eaa4a8fcdaabf2746',
+          evidence=_VETO_1204),
 )
 
 
