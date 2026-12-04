@@ -68,15 +68,6 @@ ALLOWED_UPWARD: frozenset[str] = frozenset({
     "gates.row_segment_gate -> eval.rulers",
     "utils.binarized -> clustering.normalize",
     "impl.keben.calibrate -> steps",
-    "utils.font_calibrate -> clustering.canonical",
-    "utils.font_calibrate -> clustering.normalize",
-    "utils.font_calibrate_direct -> clustering.canonical",
-    "utils.font_calibrate_direct -> clustering.features",
-    "utils.font_calibrate_direct -> clustering.font_glyphs",
-    "utils.font_calibrate_direct -> clustering.normalize",
-    "utils.font_calibrate_direct -> clustering.verify",
-    "utils.seed_witness -> clustering.normalize",
-    "utils.seed_witness -> clustering.seeding",
 })
 
 
