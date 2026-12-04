@@ -70,7 +70,6 @@ ALLOWED_UPWARD: frozenset[str] = frozenset({
     "core.step -> steps.rare_candidates",
     "feedback.lookup -> eval.colgeom",
     "gates.row_segment_gate -> eval.rulers",
-    "gold.store -> feedback.lock",
     "utils.binarized -> clustering.normalize",
     "impl.keben.calibrate -> steps",
     "utils.font_calibrate -> clustering.canonical",

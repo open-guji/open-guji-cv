@@ -122,7 +122,7 @@ class GoldStore:
 
         out = list(merged.values())
         if not dry_run:
-            from ..feedback.lock import feedback_write_lock
+            from ..core.feedback_lock import feedback_write_lock
             with feedback_write_lock(self.root):
                 for it in out:
                     if it.status != "uncertain":
@@ -154,7 +154,7 @@ class GoldStore:
         **整读→改→整写**，`self.list` 到 `self._write_all` 之间必须持锁——两个并发
         upsert 各自读到同一版文件、后写覆盖先写，正是并行分工.md §一·1 那类真丢过的坑。
         """
-        from ..feedback.lock import feedback_write_lock
+        from ..core.feedback_lock import feedback_write_lock
         fresh_ids = set(fresh)
         with feedback_write_lock(self.root):
             existing = {i.id: i for i in self.list(shard)}
@@ -186,7 +186,7 @@ class GoldStore:
             return added, updated
 
     def retire(self, shard: str, item_ids: Iterable[str], why: str = "") -> int:
-        from ..feedback.lock import feedback_write_lock
+        from ..core.feedback_lock import feedback_write_lock
         with feedback_write_lock(self.root):
             items = self.list(shard)
             ids = set(item_ids)
@@ -200,7 +200,7 @@ class GoldStore:
             return n
 
     def mark_stale(self, shard: str, item_ids: Iterable[str], why: str = "") -> int:
-        from ..feedback.lock import feedback_write_lock
+        from ..core.feedback_lock import feedback_write_lock
         with feedback_write_lock(self.root):
             items = self.list(shard)
             ids = set(item_ids)

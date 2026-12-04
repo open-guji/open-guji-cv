@@ -3,6 +3,7 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下加一行（档位写明）。
 
+- 清理 S2b（12-04，CV0）：人裁写锁 `feedback/lock.py` 挪到 `core/feedback_lock.py`（只用标准库，同 `core/runlock`），消 `gold.store -> feedback.lock` 向上依赖（`ALLOWED_UPWARD` 8→7）；旧路径留转发供 manager `_cv` 名字表与脚本用，`manager_api` 改指新路径。不改产物、不改指纹。
 ## [未发版]
 
 - **改指纹（只 `decide_gate` 一步；缺省自动；CV0 2026-12-04，总管令；排 v0.10.33，不进 v0.10.32；等 GM3 殿本 release_bench A/B 贴上再合）**：`DecideGateParams` 加自动填字段 `hanzi`＝`hanzi.slices.variant_digest()`（`gates/decide_gate._edge_variants` 读的单字 variant 边那一片），与接入基线 `BASELINE_VARIANT` 相同不进参数指纹，库这一片变了才进、本步产物才过期。起因：#2623 关系库同步后单字异体对摘要 `var-da1103c2acd6`→`var-30dadace7dd1`（新增 2,828 对异体边，含生僻扩展区字），gate 读口变了而指纹没跟（#2623 条目「未覆盖」那句）。影响面：decide_gate 是只检测、产物不被任何步骤读（模块头第 2 条），所以只让各书的 `decide_gate` 产物判过期，别的步骤与产物逐字节不变；`rare_codepoint` 等旗可能略多。fp-check 比 code_hash 看不出参数指纹的变化（0 步变），变化在参数 dump 里。
