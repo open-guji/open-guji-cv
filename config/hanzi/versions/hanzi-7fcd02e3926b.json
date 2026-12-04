@@ -1,6 +1,6 @@
 {
  "builder": 3,
- "content_sha": "80b2bd4ff00f",
+ "content_sha": "7fcd02e3926b",
  "edges_by_src_rel": {
   "charcomp:rt|related": 46211,
   "charcomp:rt|variant": 12179,
@@ -10,9 +10,9 @@
   "hydzd|simp": 2260,
   "hydzd|variant": 26883,
   "local:keben|variant": 31,
-  "local:never|distinct": 69,
-  "local:zibiao|simp": 4200,
-  "local:zibiao|variant": 33709,
+  "local:never|distinct": 71,
+  "local:zibiao|simp": 4195,
+  "local:zibiao|variant": 32939,
   "twedu|variant": 24741,
   "unihan:kSemanticVariant|variant": 2181,
   "unihan:kSimplifiedVariant|simp": 6924,
@@ -67,10 +67,10 @@
  },
  "files": {
   "core/edges.tsv": {
-   "bytes": 9555369,
+   "bytes": 9634946,
    "pack": "core",
-   "rows": 224932,
-   "sha256": "6dfb2b4ec98a4ac99226b50d11b3cc0ca1a23a367a31e1bfe9eee4606d9aba57",
+   "rows": 224159,
+   "sha256": "5a0d65d5bb4e36e4d9dfcaaf2c43f68cf6859dd24bcbf557228f152601652b66",
    "table": "edges"
   },
   "core/forms.tsv": {
@@ -244,7 +244,7 @@
    "edges": 31
   },
   "local:never": {
-   "edges": 69
+   "edges": 71
   },
   "local:zibiao": {
    "diff_both_pua": 2,
@@ -252,7 +252,7 @@
    "diff_forms": 134,
    "diff_not_cjk": 2,
    "diff_pua_unusable": 4,
-   "edges": 37909,
+   "edges": 37134,
    "forms": 134,
    "simp_edges": 4200
   },
@@ -308,5 +308,5 @@
   }
  },
  "unihan_version": "18.0.0",
- "version": "hanzi-80b2bd4ff00f"
+ "version": "hanzi-7fcd02e3926b"
 }
