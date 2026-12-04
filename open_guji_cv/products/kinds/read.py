@@ -431,6 +431,10 @@ GLYPH_CANDIDATE = register_kind(ProductKindSpec(
     id="glyph_candidate", title="3c 按图候选", storage="numeric", unit="cell",
     schema=PageCand, coord_space=COLUMN_PX))
 
+GLYPH_OCR = register_kind(ProductKindSpec(
+    id="glyph_ocr", title="3f 外部单字 OCR", storage="numeric", unit="cell",
+    schema=PageCand, coord_space=COLUMN_PX))
+
 GLYPH_NEAR = register_kind(ProductKindSpec(
     id="glyph_near", title="3b 形近字组分析", storage="numeric", unit="cell",
     schema=PageNear, coord_space=COLUMN_PX))

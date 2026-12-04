@@ -14,6 +14,13 @@ r5 向量单路全字表 76.9%／95.6%；扩 B 以后的字 3b 首位只有 1.5%
 取首位 5 个字的异体族成员（`hanzi.db.family`），按它们自己的图像余弦排好，插在前 10 之后、其余之前，总数仍是 `topk`。
 扩 B 以后的字前 30 命中 80.1%→93.5%、前 50 88.9%→95.2%，其他层不降；`fam_of` 记并入关系，供收尾只当证据看。
 
+## 并进 3f 外部 OCR 候选（`ocr_fuse`，2026-12-04）
+
+`ocr_fuse` > 0 且 3f `glyph_ocr` 有这格时，3c 候选并上 OCR 前 20 个字（补进来的字取它对全字表的真余弦），
+按「余弦＋ocr_fuse·ln(OCR 分)」重排（`uni_ocr.fuse`）；产物里的分仍是 r5 余弦，只改次序、补字。
+char-candidates 实测 λ=0.01：首位 72.9→78.4、前 10 94.1→96.6、前 50 97.3→97.8（ai-team 部首目录 README 第二十二节）。
+缺省 0＝不并，**只在大于 0 时进参数指纹**，没开的书产物逐字节不变。
+
 ## 缺省关
 
 `enabled: false`（缺省）＝不跑（`StepSpec.enabled_by`），各书产物不受影响；打开后产物进收尾的 `evidence.c`。
@@ -45,6 +52,8 @@ class GlyphCandidateParams(BaseModel):
     alt_columns: bool = False
     """备选切法列（`char_index.alt_columns`，row_segment `alt_cut`）也出候选（2026-11-29，脉经 2 册 16:8 备选格 幾 读成 饑：
     备选格只有 3a，没有 3c 补候选）。缺省关；**只在开时进参数指纹**，没开的书逐位不变。"""
+    ocr_fuse: float = 0.0
+    """并进 3f `glyph_ocr` 候选重排的权重 λ（见模块头）；0＝不并。**只在大于 0 时进参数指纹**。"""
     hanzi: str = ""
     """异体族展开读的那一片库内容的摘要（`hanzi.slices.family_digest`），**自动填**（开着才填），yaml 里不用写；
     与接入时的基线相同就不进参数指纹（已有产物逐位不变），库的这一片变了才进、产物才过期。"""
@@ -54,6 +63,8 @@ class GlyphCandidateParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and not d.get("alt_columns"):
             d.pop("alt_columns", None)
+        if isinstance(d, dict) and not d.get("ocr_fuse"):
+            d.pop("ocr_fuse", None)
         if isinstance(d, dict) and d.get("hanzi", "") in ("", BASELINE_FAMILY):
             d.pop("hanzi", None)
         return d
@@ -135,17 +146,24 @@ class GlyphCandidateStep(Step):
     spec = StepSpec(
         id="glyph_candidate", title="3c 按图候选", version="0.1", unit="cell",
         consumes=("char_index", "char_patch"), produces=("glyph_candidate",),
+        optional_consumes=("glyph_ocr",),
         params=GlyphCandidateParams,
         needs=("model",),
         code_deps=("open_guji_cv.clustering.cnn_candidates", "open_guji_cv.clustering.emb_pack",
-                   "open_guji_cv.clustering.normalize", "open_guji_cv.hanzi.db"),
+                   "open_guji_cv.clustering.normalize", "open_guji_cv.hanzi.db", "open_guji_cv.clustering.uni_ocr"),
         enabled_by="enabled",
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: GlyphCandidateParams = ctx.params_for(self)  # type: ignore[assignment]
         chars: PageChars = ctx.product("char_index", page)
-        cols = self._cands(ctx, p, chars.columns)
+        ocr_by: dict = {}
+        if p.ocr_fuse > 0:
+            try:
+                ocr_by = ctx.product("glyph_ocr", page).by_id()
+            except Exception:  # noqa: BLE001 —— 可选上游：3f 没开或没跑就不并
+                ocr_by = {}
+        cols = self._cands(ctx, p, chars.columns, ocr_by)
         # 备选列与主切法同号同 id，字块键带备选标记（`CharRec.patch_key`）；单独一遍，不进主切法那批
         ran = bool(p.alt_columns and chars.alt_columns)
         alt: list = []
@@ -155,7 +173,7 @@ class GlyphCandidateStep(Step):
                 alt += carry_alt_id(self._cands(ctx, p, grp), grp)
         return {"glyph_candidate": PageCand(page=page, model=p.model, columns=cols, alt_columns=alt, alt_ran=ran)}
 
-    def _cands(self, ctx: RunContext, p: GlyphCandidateParams, columns) -> list[ColumnCand]:
+    def _cands(self, ctx: RunContext, p: GlyphCandidateParams, columns, ocr_by: dict | None = None) -> list[ColumnCand]:
         import numpy as np
 
         from ..clustering.normalize import normalize_patch
@@ -182,5 +200,10 @@ class GlyphCandidateStep(Step):
             for (col, r), s in zip(queue, sims):
                 cands, fam_of = rank_cell(np.asarray(s), L["chars"], L["index"], L["family"],
                                           p.topk, p.fam_top, p.fam_after)
+                o = (ocr_by or {}).get(r.id)
+                if o is not None and o.ran and o.cands:
+                    from ..clustering.uni_ocr import fuse
+                    cands = fuse(cands, o.cands, np.asarray(s), L["index"], p.ocr_fuse, topk=p.topk)
+                    fam_of = {k: v for k, v in fam_of.items() if any(c == k for c, _ in cands)}
                 col_recs[col].append(CandRec(id=r.id, slot=r.slot, sub=r.sub, cands=cands, fam_of=fam_of))
         return [ColumnCand(col=cc.col, chars=col_recs.get(cc.col, [])) for cc in columns if cc.ok]

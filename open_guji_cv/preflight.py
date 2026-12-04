@@ -43,6 +43,12 @@ def check(eng, steps: list[str]) -> list[str]:
             out.append("没装 torch：Step5-b rare_candidates 没有 embedding 候选")
         elif not Path(CNN.DEFAULT_CKPT).is_file():
             out.append(f"缺识别权重 {CNN.DEFAULT_CKPT}：Step5-b 没有 embedding 候选")
+    if "glyph_ocr" in steps and _params(eng, "glyph_ocr", "enabled"):
+        from .clustering import uni_ocr as UO
+        if not _have("onnxruntime"):
+            out.append("册配置开了 glyph_ocr，但没装 onnxruntime：3f 外部单字 OCR 会整页失败（装 `.[onnx]`）")
+        elif not list(UO.model_dir().glob("model.onnx.part*")):
+            out.append(f"缺外部 OCR 模型 {UO.model_dir()}/model.onnx.part*：3f 会整页失败（guji model fetch）")
     if ADMIT_STEP_ACTIVE in steps and _params(eng, ADMIT_STEP_ACTIVE, "shadow_veto"):
         gone = [m for m in ("joblib", "sklearn") if not _have(m)]
         if gone:
