@@ -11,7 +11,6 @@ Sheldon 12-02 定：2b 之后的字框不应带左右边框，**1px 也算带**�
 """
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import numpy as np

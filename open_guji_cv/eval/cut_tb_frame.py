@@ -97,18 +97,6 @@ def summarize(m: dict[str, dict]) -> dict:
             "seal_cells": len(m) - len(body), "seal_framed": sum(1 for v in m.values() if v["seal"] and v["rows"] > 0)}
 
 
-def human_agreement(m: dict[str, dict], labels: list[dict]) -> dict | None:
-    """人判标签（`label` frame／clean，键同 measure）→ 尺子与人判一致率。"""
-    got = [(r["label"], m[r["cell"]]["rows"] > 0) for r in labels if r.get("cell") in m and r.get("label") in ("frame", "clean")]
-    if not got:
-        return None
-    tp = sum(1 for lab, f in got if lab == "frame" and f)
-    fp = sum(1 for lab, f in got if lab == "clean" and f)
-    fn = sum(1 for lab, f in got if lab == "frame" and not f)
-    return {"n": len(got), "agree": round(sum(1 for lab, f in got if (lab == "frame") == f) / len(got), 4),
-            "precision": round(tp / (tp + fp), 4) if tp + fp else None, "recall": round(tp / (tp + fn), 4) if tp + fn else None}
-
-
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--pred", type=Path, required=True)

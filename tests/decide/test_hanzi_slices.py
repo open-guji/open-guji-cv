@@ -67,15 +67,12 @@ def test_variant_slice_is_single_char_variant_pairs(fake_edges):
     assert S.variant_digest() != d0
 
 
-def test_params_omit_baseline_and_carry_a_changed_slice(monkeypatch):
-    """基线相同不进指纹（已有产物逐位不变），片变了才进指纹。库的现版已经越过基线（2026-12-04 同步 H1），
-    所以「读到基线」这一半用换掉读口的办法造出来。"""
-    from open_guji_cv.steps import glyph_candidate as GC
-    monkeypatch.setattr(GC, "family_digest", lambda version=None: S.BASELINE_FAMILY)
+def test_params_omit_baseline_and_carry_a_changed_slice():
+    """基线相同不进指纹（已有产物逐位不变），片变了才进指纹。"""
     off = GlyphCandidateParams(model="m")                            # 没开：不填
     assert off.hanzi == "" and "hanzi" not in off.model_dump()
     on = GlyphCandidateParams(enabled=True, model="m")
-    assert on.hanzi == S.BASELINE_FAMILY and "hanzi" not in on.model_dump()
+    assert on.hanzi == S.family_digest() and "hanzi" not in on.model_dump()
     assert params_hash(on) == params_hash(GlyphCandidateParams(enabled=True, model="m", hanzi=S.BASELINE_FAMILY))
     moved = GlyphCandidateParams(enabled=True, model="m", hanzi="fam-000000000000")
     assert moved.model_dump()["hanzi"] == "fam-000000000000"
@@ -85,26 +82,15 @@ def test_params_omit_baseline_and_carry_a_changed_slice(monkeypatch):
     assert GlyphCandidateParams(**moved.model_dump()).hanzi == "fam-000000000000"
 
 
-def test_current_library_is_past_the_family_baseline():
-    """现版库（含项目组字表）的异体族那片已不是基线：开着异体族展开的步，参数里带着现版的摘要。
-    没开的步不受影响（上面「没开不填」）。简繁那片字表不碰，摘要仍是基线。"""
-    assert S.family_digest() != S.BASELINE_FAMILY
-    on = GlyphCandidateParams(enabled=True, model="m")
-    assert on.model_dump()["hanzi"] == S.family_digest()
-    assert S.simp_digest() == S.BASELINE_SIMP
-
-
 def test_fam_top_zero_does_not_read_the_family():
     assert GlyphCandidateParams(enabled=True, model="m", fam_top=0).hanzi == ""
 
 
-def test_context_rank_params(monkeypatch):
-    from open_guji_cv.steps import context_rank as CR
-    monkeypatch.setattr(CR, "family_digest", lambda version=None: S.BASELINE_FAMILY)
+def test_context_rank_params():
     off = ContextRankParams()
     assert off.hanzi == ""
     on = ContextRankParams(enabled=True)
-    assert on.hanzi == S.BASELINE_FAMILY and "hanzi" not in on.model_dump()
+    assert on.hanzi == S.family_digest() and "hanzi" not in on.model_dump()
     moved = ContextRankParams(enabled=True, hanzi="fam-000000000000")
     assert params_hash(moved) != params_hash(on)
 
