@@ -138,6 +138,42 @@ def test_lib_gate_drops_confident_non_variant_replace_but_keeps_variants(tmp_pat
     assert got.get(2) == ("人", "replace") and ar.n_lib_dropped == 0
 
 
+def test_lib_gate_near_keeps_same_group_pairs_only(tmp_path, monkeypatch, ws):
+    """`lib_gate_near`（2026-12-04，缺省关）：库高信度认「干」、整理本「千」——两字同属注册字组 zy——
+    开了不丢参照字（交收尾按字组判）；组外的「宇」/「字」照丢；缺省关时两处都丢（行为不变）。"""
+    from open_guji_cv.groups.registry import groups_of
+    from open_guji_cv.steps.align_ref import AlignRefParams as P
+    assert {g.id for g in groups_of("干")} & {g.id for g in groups_of("千")}
+    assert not ({g.id for g in groups_of("宇")} & {g.id for g in groups_of("字")})
+    col = "文宇華殿大學士臣紀昀等奉敕撰干欽定四庫全書總目卷一"
+    ref = ("文字華殿大學士臣紀昀等奉敕撰千欽定四庫全書總目卷一經部易類一") * 30
+    corpus = tmp_path / "ref.txt"; corpus.write_text(ref, encoding="utf-8")
+
+    def run(near: bool):
+        ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
+        ctx.params["align_ref"] = P(corpus=str(corpus), lib_gate_near=near)
+        recs = [dict(slot=i + 1, verdict="same", char=ch, cov=0.9995, matched_id=f"g{i}")
+                for i, ch in enumerate(col)]
+        write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(PAGE, BOOK, recs=recs, col=COL))
+        ar = STEPS["align_ref"].run_page(ctx, PAGE)["align_ref"]
+        assert ar.anchored, ar.note
+        return ar, {c.slot: (c.align_char, c.align_op) for c in ar.chars if c.col == COL}
+
+    ar, got = run(False)
+    assert 2 not in got and 15 not in got and ar.n_lib_dropped == 2
+    ar, got = run(True)
+    assert 2 not in got, "组外照丢"
+    assert got.get(15) == ("千", "replace") and ar.n_lib_dropped == 1
+
+
+def test_edge_and_near_switches_off_by_default_keep_params_hash():
+    """两开关缺省值不进参数哈希：已有各书 align_ref 产物不因加开关而过期。"""
+    base = params_hash(AlignRefParams())
+    assert params_hash(AlignRefParams(replace_edge_relax="", lib_gate_near=False)) == base
+    assert params_hash(AlignRefParams(replace_edge_relax="end")) != base
+    assert params_hash(AlignRefParams(lib_gate_near=True)) != base
+
+
 # ── 多证人合并（2026-09-27，任务书 D-多证人对齐策略） ─────────────────────
 
 
@@ -429,3 +465,21 @@ def test_uncontested_relax_needs_at_least_min_votes(tmp_path, monkeypatch, ws):
     assert not ar.anchored
     assert ar.anchor_via == "ngram"
 
+
+
+def test_edge_corroborate_keeps_only_lib_backed_edge_refs(tmp_path, monkeypatch, ws):
+    """页边段放宽收的参照字要库证据佐证（`edge_corroborate`）：库字与参照字异体、同组、或参照字在库候选里才留；
+    页末杂墨格被配上下一页开头的字（全唐文 033:70 末格配成「欽」）库证据毫无关系，挡掉。"""
+    from open_guji_cv.clustering.align_label import AlignedLabel
+    from open_guji_cv.steps.align_ref import edge_corroborate
+    recs = [dict(slot=1, verdict="same", char="爲", cov=0.99, matched_id="g1"),
+            dict(slot=2, verdict="same", char="讟", cov=0.99, matched_id="g2"),
+            dict(slot=3, verdict="unsure", char=None, cov=0.6, matched_id=None, candidates=[["舍", 0.6], ["含", 0.5]]),
+            dict(slot=4, verdict="same", char="干", cov=0.99, matched_id="g4")]
+    match = page_match(PAGE, BOOK, recs=recs, col=COL)
+    labs = [AlignedLabel(f"{BOOK}:{PAGE}:{COL}:{i}", str(PAGE), ch, "x", "replace", 1, edge=True)
+            for i, ch in ((1, "為"), (2, "欽"), (3, "含"), (4, "千"))]
+    labs.append(AlignedLabel(f"{BOOK}:{PAGE}:{COL}:5", str(PAGE), "甲", "乙", "replace", 1))   # 非页边：不管
+    kept = {lab.instance_id.split(":")[-1] for lab in edge_corroborate(labs, match)}
+    assert kept == {"1", "3", "4", "5"}
+    assert {lab.instance_id.split(":")[-1] for lab in edge_corroborate(labs, None)} == {"5"}
