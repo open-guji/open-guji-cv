@@ -63,7 +63,7 @@ def build_model(work: Path):
                     n.attribute.remove(a)
                     n.attribute.append(onnx.helper.make_attribute("pads", [0, 0, 1, 1]))
     onnx.save(m, str(work / "model_fix.onnx"))
-    tm = onnx2torch.convert(str(work / "model_fix.onnx"))
+    tm = onnx2torch.convert(onnx.load(str(work / "model_fix.onnx")))  # 传内存模型：路径版在 Windows 上建临时文件会 PermissionError
     for mod in tm.modules():
         if isinstance(mod, nn.LayerNorm):
             mod.normalized_shape = (192,)
