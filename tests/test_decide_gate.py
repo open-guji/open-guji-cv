@@ -190,3 +190,21 @@ def test_human_conflict_unanchored_with_u_is_fail():
     by = {c.name: c for c in res.checks if c.name.startswith("human_conflict")}
     assert by["human_conflict"].level == "fail" and by["human_conflict"].key.endswith(":1")
     assert by["human_conflict_unanchored"].level == "flag" and by["human_conflict_unanchored"].key.endswith(":2")
+
+
+def test_pending_edge_stat_readonly(monkeypatch):
+    """待核边只读统计：机器首选与整理本字落在待核边上的格记进 metrics，不改检测项与放行（CV4 12-04）。"""
+    from open_guji_cv.gates import decide_gate as dg
+    recs = [_rec(i + 1, c) for i, c in enumerate(TEXT)]
+    base = detect_page(PAGE, _page(copy.deepcopy(recs)), align=_align(), match=_match())
+    assert "pending_edge_cells" not in base.metrics                     # 没有待核边表＝无统计
+    ref = TEXT[:4] + "宙" + TEXT[5:]                                      # 第 5 格整理本字 宙，机器首选 宇
+    monkeypatch.setattr(dg, "_pending_edge_rows", lambda: {frozenset("宙宇"): "zibiao"})
+    res = detect_page(PAGE, _page(copy.deepcopy(recs)), align=_align(ref), match=_match())
+    cells = res.metrics["pending_edge_cells"]
+    assert [c["id"] for c in cells] == [f"v:{PAGE}:1:5"] and cells[0]["machine"] == "宇" and cells[0]["ref"] == "宙"
+    assert res.metrics["pending_edge_n"] == 1
+    plain = detect_page(PAGE, _page(copy.deepcopy(recs)), align=_align(ref), match=_match())
+    monkeypatch.setattr(dg, "_pending_edge_rows", lambda: {})
+    nop = detect_page(PAGE, _page(copy.deepcopy(recs)), align=_align(ref), match=_match())
+    assert [c.model_dump() for c in plain.checks] == [c.model_dump() for c in nop.checks]   # 检测项不受统计影响
