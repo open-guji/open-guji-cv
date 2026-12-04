@@ -6,6 +6,7 @@
 ## [未发版]
 
 - **指纹变更（PATCH，缺省关；CV4 2026-12-04，总管令，排 v0.10.33）**：`char_decide`（seed_admit）加 `witness3_jiazhu_lib_agree`（缺省关，关时不进参数 dump，`params_hash` 不变）：开时 `lane_witness3` 要放行的夹注半格（格号 a/b）放行字≠库首选、且无看图结论撑腰 → 送审（`lane_skip.why=jiazhu_lib_differs`）；`lane_witness3` 说明写明三证人同源只算一票。代码改了 `seed_admit_lanes`／`seed_admit_params`，各书 char_decide 判过期，缺省关逐字节不变待真书 `code_equiv` 核对登记。A/B 离线回放：史記 4,587 格翻转（79 确认错放＋94 待查）、殿本 9 册 67 格、全唐文 004/031/057 0 格；建议缺省不改。报告 ai-team `domain/CV/CV4/witness3-夹注半格-AB-1204/`。
+- **改指纹（seed_admit 起过期，`feedback.rulings` 在 code_deps；`RulingStore.put` 只多了可选参数，老调用方行为不变；CV4 2026-12-04，CV0 要求；随 #2593／#2597 同批 PATCH）**：`RulingStore.put(admit_ok=True)` 的校验改按档位（#2597 的「凡模型判的都要第二证据」比规则严）。新增可选参数 `machine`（机器首选）、`ref`（整理本字，空串＝无字）：给了任一个，模型判的 `admit_ok=True` 按 `release_tier` 判——B（＝机器首选或整理本字）、A（纯文意组）放，不要第二证据；G 须有看图证据（版本 vis-o1／src-1 或 `ev` 含 vision）否则写 False＋`admit_hold=tier_G_no_vision`；C 写 False＋`tier_C`；「其他」写 False＋`other`；payload 多记 `tier`、`machine`、`ref`。两个都没给：沿用 #2597 口径（须第二证据，缺则 `no_second_evidence`）。人判不校验。manager 写裁定的现有路径（`ctx_ruling` 直接拼 payload、自带 `admit_gate`；`ruling_hits._put_keep_level` 换键不传 `admit_ok`）都不受影响。
 ## [0.10.32] - 2026-12-04
 
 > 发版说明（CV0）：PATCH，**改指纹的合并版**（从 dev 8d85a448 切）。配套 manager 下一版（含 #1682 bench 两段走、#1767 splits/ 检出），`decide lib=heldout` 与 decide bench 两段走须两边一起升。
