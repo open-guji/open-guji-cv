@@ -92,7 +92,7 @@ def layout_of(book) -> str:
 
 
 #: 各套书自己的缺省参数文件：`books/<套书>/defaults.yaml` 的 `params:`（形状同册配置 `params:`）。
-#: 只读数据文件、不 import books（守卫 `tests/test_architecture.py`）。
+#: 只读数据文件、不 import books（守卫 `tests/guards/test_architecture.py`）。
 BOOKS_DIR = Path(__file__).resolve().parent.parent / "books"
 IMPL_DIR = Path(__file__).resolve().parent.parent / "impl"
 #: 缺省实现的三套书（2026-11-09 由 books/<套书> 改名为 impl/<版式>，套书名在册配置里照旧写）。

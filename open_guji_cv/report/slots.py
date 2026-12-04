@@ -244,7 +244,7 @@ def _to_slot(book: str, page: int, col: int, rec: AdmitRec, cell: CellRec | None
     # （`report/collate.py::_anchor_char`，保持锚定串密度不变，不降低锚定率）。
     # 排除名单（defect/excluded）不走这条——那两类的 `char` 已经是 Step7 自己
     # 给的占位（damaged 的 `□`、seg_defect 的 `None`），不是 `_pick_char` 的
-    # 候选猜测，动它会破坏既有的阙文渲染（见 tests/test_slots_excluded_reason.py）。
+    # 候选猜测，动它会破坏既有的阙文渲染（见 tests/products/test_slots_excluded_reason.py）。
     if not admit and not on_list and not (occ and char):
         guess = guess or char
         char = None

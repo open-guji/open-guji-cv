@@ -2,7 +2,7 @@
 
 代码：`open_guji_cv/utils/peak_line_search.py`（核心算法）+
 `scripts/find_border_lines.py`（CLI / 批量报告）+
-`tests/test_peak_line_search.py`（合成图单测）。
+`tests/seg/test_peak_line_search.py`（合成图单测）。
 
 跟 `border_detect.py`（LSD 检测线段 → 按共线性聚类 `cluster_lines`）是完全
 不同的思路，两者目前**并存**，互不替换——`border_detect.py` 仍是

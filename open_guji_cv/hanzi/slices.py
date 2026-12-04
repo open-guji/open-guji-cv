@@ -15,7 +15,7 @@
 ## 约束
 
 - 本模块和 `hanzi` 包其余部分一样不进 Step 的 `code_deps`（加一项会让组合代码指纹变）。摘要算法**不许改**；
-  真要改，同时换掉各 `BASELINE_*`，读它的那几步会因基线变了而过期（`tests/test_hanzi_slices.py` 守着基线＝接入版现算值）。
+  真要改，同时换掉各 `BASELINE_*`，读它的那几步会因基线变了而过期（`tests/decide/test_hanzi_slices.py` 守着基线＝接入版现算值）。
 - 只用标准库；读的文件是清单点名、核过 sha 的 `core/edges.tsv`（`hanzi.pack.Pack`）。
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ from . import schema as S
 #: 异体族那片：`HanziDB.family` 缺省走的关系（`FAMILY_RELS`）加人审定的负边 `distinct`（它会把成员剔掉）。
 FAMILY_SLICE_RELS = frozenset(S.FAMILY_RELS) | {S.DISTINCT}
 
-#: 接入时库 `hanzi-6793f7864c8f` 的各片摘要（见 `tests/test_hanzi_slices.py`：基线必须等于该版现算的值）。
+#: 接入时库 `hanzi-6793f7864c8f` 的各片摘要（见 `tests/decide/test_hanzi_slices.py`：基线必须等于该版现算的值）。
 BASELINE_VERSION = "hanzi-6793f7864c8f"
 BASELINE_FAMILY = "fam-35386c2ef497"
 BASELINE_VARIANT = "var-da1103c2acd6"

@@ -40,10 +40,6 @@ VARIANT_RELS = frozenset({"variant", "z"})
 DISTINCT_REL = "distinct"
 
 
-def family_of(src: str) -> str | None:
-    return SOURCE_FAMILY.get(src)
-
-
 def families(srcs: Iterable[str]) -> tuple[str, ...]:
     """一组来源标签 → 去重排序后的家族。"""
     return tuple(sorted({SOURCE_FAMILY[s] for s in srcs if s in SOURCE_FAMILY}))

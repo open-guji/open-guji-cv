@@ -1,34 +1,11 @@
-# -*- coding: utf-8 -*-
-"""列出人裁排除名单里「裁决锚点和当前切图对不上」的格（GUJI-659／623）：
-
-    python scripts/zhengli/stale_exclusions.py --book vol02 [--out stale.json]
-
-只报告，不改名单。每条给出：编号、原因（not_text／damaged）、绑定状态、现在该落的编号。
-撤条目走 `scripts/apply_exclusion_recheck.py`。
-"""
-from __future__ import annotations
-
-import argparse
-import json
+"""已搬进 guji-manager `tools/zhengli/stale_exclusions.py`（2026-12-04，cv 深度清理 B7）；这里只转发，约 12-18 删。"""
 import sys
+from pathlib import Path
 
-
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--book", required=True)
-    ap.add_argument("--out", default=None, help="写成 json；不给就打印")
-    a = ap.parse_args(argv)
-    from guji_manager.feedback.exclusion_check import stale_by_binding
-    from open_guji_cv.feedback.bindings import book_bindings
-    rows = stale_by_binding(a.book, book_bindings(a.book))
-    text = json.dumps(rows, ensure_ascii=False, indent=1)
-    if a.out:
-        open(a.out, "w", encoding="utf-8").write(text + "\n")
-    else:
-        print(text)
-    print(f"{a.book}：对不上的排除格 {len(rows)} 个", file=sys.stderr)
-    return 0
-
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _forward import run  # noqa: E402
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run("stale_exclusions")
+else:
+    raise ImportError("scripts/zhengli/stale_exclusions.py 已搬进 guji-manager tools/zhengli/，请从那里导入")
