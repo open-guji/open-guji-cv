@@ -109,7 +109,7 @@ def _uid_two_stage(b, vol, ws, cfg, v, vroot, final):
         raise SystemExit(f"✗ {b['ws']}/{vol} 变体 {v}：副本账 advance 失败（退出码 {r.returncode}），不往下评："
                          f"{(r.stderr or r.stdout).strip()[-400:]}")
     d = advance_delta(before, ledger_rows(led))
-    refs = ruled_refs(fb, d["gone"])
+    refs = ruled_refs(fb, d["gone"], book=vol)   # u 按册独立计数，只数本册的裁定（12-04 脉经 u11884 跨册撞号）
     rec = {"gone": len(d["gone"]), "new": len(d["new"]),
            "ruled": [{"u": u, "page": d["gone"][u], "refs": refs[u]} for u in sorted(refs)]}
     gf = work / f"uid_gone-{a.name}.json"

@@ -376,6 +376,29 @@ def test_uid_two_stage_gone_ruled_reported(tmp_path):
     assert uid_gone_metrics(tmp_path / "nowhere") == {}
 
 
+def test_ruled_refs_filters_by_book(tmp_path):
+    """u 按册独立计数（脉经 1 册／2 册 u11884 是两个格，CV4 12-04）：只有 2 册挂了裁定时，1 册的 gone u11884 不能报 uid_gone_ruled。"""
+    from open_guji_cv.eval.decide_bench.uid_cover import ruled_refs
+    fb = tmp_path / "feedback"
+    (fb / "notes").mkdir(parents=True)
+    (fb / "events").mkdir()
+    (fb / "uid").mkdir()
+    (fb / "notes" / "2.jsonl").write_text(json.dumps({"book": "2", "u": 11884, "cell": "50:1:19a"}) + "\n", encoding="utf-8")
+    (fb / "events" / "H-x.jsonl").write_text(
+        json.dumps({"kind": "confirm", "target": {"book": "2", "anchor": {"u": 11884}}}) + "\n"
+        + json.dumps({"kind": "confirm", "payload": {"book": "2", "u": 11884}}) + "\n", encoding="utf-8")
+    assert ruled_refs(fb, {11884: 12}, book="1") == {}                  # 只有别册挂裁定：不误报
+    assert ruled_refs(fb, {11884: 12}, book="01") == {}                 # "01"／"1" 写法兼容
+    assert ruled_refs(fb, {11884: 50}, book="02") == {11884: ["events/H-x.jsonl", "notes/2.jsonl"]}
+    # 本册挂了裁定：照报（"01" 与 "1" 等价）
+    (fb / "events" / "H-y.jsonl").write_text(json.dumps({"kind": "confirm", "target": {"book": "01"}, "payload": {"u": 11884}}) + "\n", encoding="utf-8")
+    assert ruled_refs(fb, {11884: 12}, book="1") == {11884: ["events/H-y.jsonl"]}
+    # 行里没册号：取不到册，按旧口径照算（宁多报不漏报）
+    (fb / "events" / "H-z.jsonl").write_text(json.dumps({"kind": "confirm", "payload": {"u": 7}}) + "\n", encoding="utf-8")
+    assert ruled_refs(fb, {7: 3}, book="1") == {7: ["events/H-z.jsonl"]}
+    assert ruled_refs(fb, {11884: 12}) != {}                            # 不给 book＝旧行为
+
+
 def test_bench_skip_in_run_is_skipped_not_raised(tmp_path):
     """run 抛 BenchSkip（缺一份输入、不是跑崩）：execute 写成 skipped、reason 带原文，不抛。"""
     def run(ctx):

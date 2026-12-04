@@ -74,9 +74,36 @@ def advance_delta(before: list[dict], after: list[dict]) -> dict:
     return {"gone": gone, "new": new}
 
 
-def ruled_refs(fb_root, us, limit: int = 5) -> dict[int, list[str]]:
+def _norm_book(b) -> str | None:
+    """册号归一："01"／"1"／1 → "1"；非数字（如 "A"）原样；空＝None。"""
+    if b is None or b == "":
+        return None
+    t = str(b).strip()
+    return str(int(t)) if t.isdigit() else t
+
+
+def _line_book(d) -> str | None:
+    """一行裁定／note 自带的册号：顶层 book，或 target.book、payload.book、target.anchor.book。取不到＝None。"""
+    if not isinstance(d, dict):
+        return None
+    for path in (("book",), ("target", "book"), ("payload", "book"), ("target", "anchor", "book")):
+        x = d
+        for k in path:
+            x = x.get(k) if isinstance(x, dict) else None
+        b = _norm_book(x) if isinstance(x, (str, int)) else None
+        if b:
+            return b
+    return None
+
+
+def ruled_refs(fb_root, us, limit: int = 5, book=None) -> dict[int, list[str]]:
     """反馈目录（身份账 `uid/` 除外）里引用了这些 u 的裁定：人裁、AI 裁定、钉子、锚点、待审单都按 `"u": N` 认。
-    → {u: [相对路径…]}。只读，按行扫。"""
+    → {u: [相对路径…]}。只读，按行扫。
+
+    u 是**按册**独立计数的（脉经 1 册与 2 册都从 1 起，u11884 在两册是两个格，CV4 12-04）。给了 `book` 就按册过滤：
+    一行自带册号（book／target.book／payload.book）且与 book 不同＝别册的同号，不算；行里没册号（或整行不是 JSON）
+    则取不到册，按旧口径照算（宁可多报不漏报）。`book` 兼容 "01"／"1" 写法。"""
+    import json
     import re
     from pathlib import Path
     want = set(int(u) for u in us)
@@ -84,6 +111,7 @@ def ruled_refs(fb_root, us, limit: int = 5) -> dict[int, list[str]]:
     root = Path(fb_root) if fb_root else None
     if not want or root is None or not root.is_dir():
         return out
+    bk = _norm_book(book)
     pat = re.compile(r'"u"\s*:\s*(\d+)')
     for p in sorted(root.rglob("*")):
         if not p.is_file() or p.suffix not in (".jsonl", ".json"):
@@ -95,9 +123,19 @@ def ruled_refs(fb_root, us, limit: int = 5) -> dict[int, list[str]]:
             txt = p.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        for m in pat.finditer(txt):
-            u = int(m.group(1))
-            if u in want:
+        for ln in txt.splitlines():
+            ms = [int(m.group(1)) for m in pat.finditer(ln)]
+            hit = [u for u in ms if u in want]
+            if not hit:
+                continue
+            if bk is not None:
+                try:
+                    lb = _line_book(json.loads(ln))
+                except ValueError:
+                    lb = None
+                if lb is not None and lb != bk:
+                    continue
+            for u in hit:
                 lst = out.setdefault(u, [])
                 if rel not in lst and len(lst) < limit:
                     lst.append(rel)
