@@ -569,7 +569,9 @@ class SeedAdmitStep(Step):
                 with alt_override(ctx.book.id, page, frozenset(cand_x), aid):
                     ref_x = AltView(ctx).product("align_ref", page)
                     chars_x = AltView(ctx).product("char_index", page)
-                got = _pick_alt_cols(cand_x, sel_main, sel_x, ref_main, ref_x, cm, chars_x, **pick_kw)
+                _trace_x: list = []
+                got = _pick_alt_cols(cand_x, sel_main, sel_x, ref_main, ref_x, cm, chars_x, trace=_trace_x, **pick_kw)
+                ctx.log(f"seed_admit p{page}: alt_cut 选列明细 {aid}（列,结局,主遍待审,备选遍待审） {_trace_x}")
                 alts_by_id[aid] = alt_x
                 for c in got:
                     options.setdefault(c, []).append((aid, sel_x, ref_x))
