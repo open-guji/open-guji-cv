@@ -4803,6 +4803,11 @@ ENTRIES: tuple[Equiv, ...] = (
           new="cde02e4f17e2506a9cdc7b638d72e708793a1819157bfd7dfd549132aebe16f3",
           old="9f93c485a53b432715a3dd63a24f2916999a41fa258e20f87b2e3125dd269e21",
           evidence=_UNI_OCR_1204),
+    # CV3 12-04（CV0 提）：收尾 3f 证据键 evidence.u 改名 evidence.ocr（u 与字格永久编号撞名）；只在有 glyph_ocr 产物时写，关着时产物逐字节不变
+    Equiv(module="open_guji_cv.steps.glyph_analyzer",
+          new="b569fa053ddb45838cdafc4b2ac6783b62d62aeb661ae309e721ad97b953138e",
+          old="cde02e4f17e2506a9cdc7b638d72e708793a1819157bfd7dfd549132aebe16f3",
+          evidence="收尾 _ocr_of 写的证据键 u 改名 ocr（diff 只有这一个字串与注释）；没有 glyph_ocr 产物时 _ocr_of 遇 None 直接返回、不写这个键，按构造逐字节不变；tests/test_glyph_ocr.py 守着。2026-12-04（CV3）"),
 )
 
 
