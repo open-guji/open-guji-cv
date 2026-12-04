@@ -1,6 +1,6 @@
 {
  "format": "wenyi/2",
- "_doc": "按文意判的字组（Sheldon 2026-11-30：己已巳、日曰、未末这类必须靠上下文判的，不交人看图标，一律先由大模型按文意判，拿不准的才交人）。下游（manager 出人工页、标注页）缺省跳过这些组，改走 LLM 判（CV3 统一负责）。jys、ry 与登记表 handling（context=true、methods=[]）一致，tests/test_near_wenyi.py 守着；wm 登记表配了看图方法（bars），但人看图判不了，按 Sheldon 点名列入。`uncertain` 定 LLM 拿不准的格去哪：缺省 human（出人工页）；llm_majority＝一律不出人工页，按多次判的多数票定、标低置信、不进金标评测（jys：Sheldon 11-30「己已巳我也不会判」）。本文件不进任何 Step 的指纹。 ——2026-12-04 升格为「混用字组登记表」（sheldon 定混用字组规则 v2，ai-team domain/GM/Book/混用字组规则-草案v2-2026-12-04.md）：每组加 `kind`（mixed＝混用、只按文意，只有它进放行 A 档；partial＝偶尔可分，先看图、分不了回文意）、`layer`（global 所有书／series 本子系列（再写 `series`）／book 一部书（再写 `book`）／vol 一册（再写 `book`、`vol`））、`human_page`（false＝不出人工看图页，命中格走 llm 层，拿不准按 `uncertain`；和 kind 是两个独立开关）；可选 `parent`（组是某个注册字组的一部分时写它的 id，如 wushu⊂wxs）。顶层 `overrides` 低层盖高层（book/series/vol 上改 kind、human_page、uncertain 等，或 `drop: true` 整条撤销）。书→系列的真源在各书 book 配置（`series: wenyuange`），本表不硬编码书名对应关系。旧读口 groups()/chars()/no_human_groups() 只出 layer=global 的组（旧 manager 读新 cv 不会把书级组当全书生效）；按书取用 wenyi_groups_for(book)（第 3 步）。日曰 4d 宽高比（aspect）不在本表，照旧在 handling.json（sheldon 11-28：不关、书级可覆盖）。",
+ "_doc": "按文意判的字组（Sheldon 2026-11-30：己已巳、日曰、未末这类必须靠上下文判的，不交人看图标，一律先由大模型按文意判，拿不准的才交人）。下游（manager 出人工页、标注页）缺省跳过这些组，改走 LLM 判（CV3 统一负责）。jys、ry 与登记表 handling（context=true、methods=[]）一致，tests/test_near_wenyi.py 守着；wm 登记表配了看图方法（bars），但人看图判不了，按 Sheldon 点名列入。`uncertain` 定 LLM 拿不准的格去哪：缺省 human（出人工页）；llm_majority＝一律不出人工页，按多次判的多数票定、标低置信、不进金标评测（jys：Sheldon 11-30「己已巳我也不会判」）。本文件不进任何 Step 的指纹。 ——2026-12-04 升格为「混用字组登记表」（sheldon 定混用字组规则 v2，ai-team domain/GM/Book/混用字组规则-草案v2-2026-12-04.md）：每组加 `wenyi_kind`（不叫 kind，免得和 registry.json 的组类型 kind 混；mixed＝混用、只按文意，只有它进放行 A 档；partial＝偶尔可分，先看图、分不了回文意）、`layer`（global 所有书／series 本子系列（再写 `series`）／book 一部书（再写 `book`）／vol 一册（再写 `book`、`vol`））、`human_page`（false＝不出人工看图页，命中格走 llm 层，拿不准按 `uncertain`；和 wenyi_kind 是两个独立开关）；可选 `parent`（组是某个注册字组的一部分时写它的 id，如 wushu⊂wxs）。顶层 `overrides` 低层盖高层（book/series/vol 上改 wenyi_kind、human_page、uncertain 等，或 `drop: true` 整条撤销）。书→系列的真源在各书 book 配置（`series: wenyuange`），本表不硬编码书名对应关系。旧读口 groups()/chars()/no_human_groups() 只出 layer=global 的组（旧 manager 读新 cv 不会把书级组当全书生效）；按书取用 wenyi_groups_for(book)（第 3 步）。本表与 handling.json 互不覆盖：handling（methods／context／aspect／action）照旧管 3b 看图与 2d 放行动作，本表只管放行 A 档（wenyi_kind）与人工看图页（human_page），层级与覆盖也只盖本表的键，不改 handling 的取值；日曰 4d 宽高比（aspect）照旧开着（sheldon 11-28：不关、书级可覆盖）。",
  "groups": {
   "jys": {
    "chars": [
@@ -8,7 +8,7 @@
     "已",
     "巳"
    ],
-   "kind": "mixed",
+   "wenyi_kind": "mixed",
    "layer": "global",
    "human_page": false,
    "uncertain": "llm_majority",
@@ -19,7 +19,7 @@
     "日",
     "曰"
    ],
-   "kind": "mixed",
+   "wenyi_kind": "mixed",
    "layer": "global",
    "human_page": false,
    "uncertain": "human",
@@ -30,7 +30,7 @@
     "未",
     "末"
    ],
-   "kind": "partial",
+   "wenyi_kind": "partial",
    "layer": "global",
    "human_page": false,
    "uncertain": "human",
@@ -41,7 +41,7 @@
     "戍",
     "戌"
    ],
-   "kind": "mixed",
+   "wenyi_kind": "mixed",
    "layer": "series",
    "series": "wenyuange",
    "parent": "wxs",
@@ -54,7 +54,7 @@
   {
    "book": "全唐文",
    "group": "ry",
-   "kind": "partial",
+   "wenyi_kind": "partial",
    "note": "sheldon 12-04：全唐文日曰刻形有一点区分度"
   }
  ]

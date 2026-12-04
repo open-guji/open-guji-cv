@@ -41,14 +41,14 @@ def test_v2_layers_and_kinds():
     """12-04 混用字组 v2（sheldon 定）：己已巳、日曰 global mixed；戍戌 series=wenyuange；未末 partial 但不出人工页；
     全唐文日曰覆盖成 partial。旧读口只出 global（旧 manager 读新 cv 不会把文渊阁戍戌当全书生效）。"""
     e = wenyi.entries()
-    assert (e["jys"]["kind"], e["jys"]["layer"]) == ("mixed", "global")
-    assert (e["ry"]["kind"], e["ry"]["layer"]) == ("mixed", "global")
-    assert (e["wm"]["kind"], e["wm"]["human_page"]) == ("partial", False)
+    assert (e["jys"]["wenyi_kind"], e["jys"]["layer"]) == ("mixed", "global")
+    assert (e["ry"]["wenyi_kind"], e["ry"]["layer"]) == ("mixed", "global")
+    assert (e["wm"]["wenyi_kind"], e["wm"]["human_page"]) == ("partial", False)
     assert (e["wushu"]["layer"], e["wushu"]["series"], set(e["wushu"]["chars"])) == ("series", "wenyuange", set("戍戌"))
     assert all(v["human_page"] is False for v in e.values())
     assert set(wenyi.groups()) == {"jys", "ry", "wm"}
     assert not wenyi.is_wenyi("戌") and not wenyi.is_wenyi("戍")
-    assert {"book": "全唐文", "group": "ry", "kind": "partial"}.items() <= wenyi.overrides()[0].items()
+    assert {"book": "全唐文", "group": "ry", "wenyi_kind": "partial"}.items() <= wenyi.overrides()[0].items()
 
 
 def test_v1_file_still_reads(tmp_path):
@@ -62,13 +62,13 @@ def test_v1_file_still_reads(tmp_path):
 
 
 @pytest.mark.parametrize("bad", [
-    {"groups": {"x": {"chars": ["甲", "乙"], "kind": "fold", "layer": "global", "human_page": False}}},
-    {"groups": {"x": {"chars": ["甲", "乙"], "kind": "mixed", "layer": "series", "human_page": False}}, "format": "wenyi/2"},
-    {"groups": {"x": {"chars": ["甲", "乙"], "kind": "mixed", "layer": "global"}}, "format": "wenyi/2"},
-    {"groups": {"x": {"chars": ["甲", "乙"], "kind": "mixed", "layer": "global", "human_page": False}},
+    {"groups": {"x": {"chars": ["甲", "乙"], "wenyi_kind": "fold", "layer": "global", "human_page": False}}},
+    {"groups": {"x": {"chars": ["甲", "乙"], "wenyi_kind": "mixed", "layer": "series", "human_page": False}}, "format": "wenyi/2"},
+    {"groups": {"x": {"chars": ["甲", "乙"], "wenyi_kind": "mixed", "layer": "global"}}, "format": "wenyi/2"},
+    {"groups": {"x": {"chars": ["甲", "乙"], "wenyi_kind": "mixed", "layer": "global", "human_page": False}},
      "overrides": [{"group": "y", "book": "b"}], "format": "wenyi/2"},
-    {"groups": {"x": {"chars": ["甲", "乙"], "kind": "mixed", "layer": "global", "human_page": False}},
-     "overrides": [{"group": "x", "kind": "partial"}], "format": "wenyi/2"},
+    {"groups": {"x": {"chars": ["甲", "乙"], "wenyi_kind": "mixed", "layer": "global", "human_page": False}},
+     "overrides": [{"group": "x", "wenyi_kind": "partial"}], "format": "wenyi/2"},
 ])
 def test_bad_registry_rejected(tmp_path, bad):
     import json

@@ -10,8 +10,9 @@ manager 出人工页（`review_pages/layering.py`）等下游读这里，不再�
     wenyi.uncertain("jys")   # "llm_majority"：拿不准也不出人工页，多数票定、低置信
     wenyi.no_human_groups()  # frozenset({"jys"})
 
-2026-12-04 起本表也是「混用字组登记表」（sheldon 定混用字组规则 v2）：每组带 `kind`（mixed／partial，只有 mixed 进放行 A 档）、
-`layer`（global／series／book／vol）、`human_page`（是否出人工看图页，与 kind 独立），顶层 `overrides` 低层盖高层。
+2026-12-04 起本表也是「混用字组登记表」（sheldon 定混用字组规则 v2）：每组带 `wenyi_kind`（mixed／partial，只有 mixed 进放行 A 档；不叫 kind，免得和 registry.json 的 kind 混）、
+`layer`（global／series／book／vol）、`human_page`（是否出人工看图页，与 wenyi_kind 独立），顶层 `overrides` 低层盖高层。
+本表与 `handling.json` 互不覆盖：层级与覆盖只盖本表的键，不改 handling（methods／context／aspect／action）。
 上面这几个旧读口**只出 layer=global 的组**；书级、系列级组（如文渊阁戍戌 wushu）要按书取。
 
     wenyi.entries()          # 全部组条目（含书级、未套覆盖）
@@ -36,10 +37,10 @@ def _path() -> Path:
 KINDS = ("mixed", "partial")
 LAYERS = ("global", "series", "book", "vol")
 UNCERTAIN = ("human", "llm_majority")
-#: 每个层级除 `chars`/`kind`/`layer`/`human_page` 外必须写的定位键
+#: 每个层级除 `chars`/`wenyi_kind`/`layer`/`human_page` 外必须写的定位键
 _LAYER_KEYS = {"global": (), "series": ("series",), "book": ("book",), "vol": ("book", "vol")}
-_GROUP_KEYS = {"chars", "kind", "layer", "human_page", "uncertain", "why", "series", "book", "vol", "parent"}
-_OVERRIDE_KEYS = {"group", "series", "book", "vol", "kind", "human_page", "uncertain", "drop", "note"}
+_GROUP_KEYS = {"chars", "wenyi_kind", "layer", "human_page", "uncertain", "why", "series", "book", "vol", "parent"}
+_OVERRIDE_KEYS = {"group", "series", "book", "vol", "wenyi_kind", "human_page", "uncertain", "drop", "note"}
 
 
 def _check(d: dict, path: str) -> dict:
@@ -50,12 +51,12 @@ def _check(d: dict, path: str) -> dict:
     for g, v in groups.items():
         v = dict(v)
         if v1:
-            v.setdefault("kind", "mixed"), v.setdefault("layer", "global"), v.setdefault("human_page", False)
+            v.setdefault("wenyi_kind", "mixed"), v.setdefault("layer", "global"), v.setdefault("human_page", False)
         bad = set(v) - _GROUP_KEYS
         if bad:
             raise ValueError(f"{path} 组 {g} 多了不认识的键 {sorted(bad)}")
-        if v.get("kind") not in KINDS:
-            raise ValueError(f"{path} 组 {g} 的 kind={v.get('kind')!r}，只认 {KINDS}")
+        if v.get("wenyi_kind") not in KINDS:
+            raise ValueError(f"{path} 组 {g} 的 wenyi_kind={v.get('wenyi_kind')!r}，只认 {KINDS}")
         if v.get("layer") not in LAYERS:
             raise ValueError(f"{path} 组 {g} 的 layer={v.get('layer')!r}，只认 {LAYERS}")
         for k in _LAYER_KEYS[v["layer"]]:
@@ -76,8 +77,8 @@ def _check(d: dict, path: str) -> dict:
             raise ValueError(f"{path} overrides[{i}] 不对：多 {sorted(bad)} 或组 {o.get('group')!r} 没登记")
         if not any(o.get(k) for k in ("series", "book")):
             raise ValueError(f"{path} overrides[{i}] 要写 series 或 book（global 层直接改组本身）")
-        if "kind" in o and o["kind"] not in KINDS:
-            raise ValueError(f"{path} overrides[{i}] 的 kind={o['kind']!r}，只认 {KINDS}")
+        if "wenyi_kind" in o and o["wenyi_kind"] not in KINDS:
+            raise ValueError(f"{path} overrides[{i}] 的 wenyi_kind={o['wenyi_kind']!r}，只认 {KINDS}")
         if "uncertain" in o and o["uncertain"] not in UNCERTAIN:
             raise ValueError(f"{path} overrides[{i}] 的 uncertain={o['uncertain']!r}，只认 {UNCERTAIN}")
         if "human_page" in o and not isinstance(o["human_page"], bool):
