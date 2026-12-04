@@ -94,7 +94,7 @@ p28c2、p39c9：`row_segment` 给 `n_raised=1`、`n_body_slots=21`，而 `column
 ## 6. 验证
 
 - **默认关逐字节不变**：同一批参数（关人裁、关排除名单，vol03 全 110 页）下，用 `git worktree` 的 main 代码与本分支代码各跑一遍，**110 页 `seed_admit/p*.json` 逐字节相同**，`params_hash` 均为 `e198735b90133da6`（`_manifest.jsonl` 只差时间戳）。
-- 单测 `tests/test_seed_admit_context_guard.py`（自造数据）7 条：关着时四种形态都被放行（前提）、每条开关各拦各的且有「不该拦」的对照、`〓` 占位弃权、关闭时 dump 里没有任何 `context_guard_*` 字段。
+- 单测 `tests/decide/test_seed_admit_context_guard.py`（自造数据）7 条：关着时四种形态都被放行（前提）、每条开关各拦各的且有「不该拦」的对照、`〓` 占位弃权、关闭时 dump 里没有任何 `context_guard_*` 字段。
 - `tests/test_seed_admit*.py` + `test_suite_hygiene.py` 共 95 条全过。全量 `pytest tests/` 在本沙箱有 15 个模块收集失败（`test_console_*`、`test_review_*`、`test_step8_*` 等，ImportError，环境缺可选依赖），与本改动无关，未逐个排查。
 
 ## 7. 开法

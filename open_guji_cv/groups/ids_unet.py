@@ -134,7 +134,7 @@ def prob_to_polyline2(prob: np.ndarray, orient: str = "h", step: int = 4, smooth
 
 # —— 线上推理：纯 numpy，不需要 torch ——
 # 训练（`train`）仍要 torch；训完 `save_weights` 存成 .npz（约 1.1MB），线上用 `NpNet` 前向，
-# 结果与 torch eval 模式一致（`tests/test_groups_ids_unet_np.py`）。无随机、无 GPU，云端重跑逐字节相同。
+# 结果与 torch eval 模式一致（`tests/groups/test_groups_ids_unet_np.py`）。无随机、无 GPU，云端重跑逐字节相同。
 
 def save_weights(net, path) -> None:
     """torch 网络 → .npz（state_dict 的 float32 数组，键名不变）。"""

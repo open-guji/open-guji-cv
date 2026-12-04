@@ -3,7 +3,6 @@
 重点测「哪些位置**不**该落标」——采信规则的价值全在排除项上。
 """
 
-import pytest
 
 from open_guji_cv.clustering.align_eval import build_ngram_index
 from open_guji_cv.clustering.align_gold import _accept_opcodes, gold_for_page

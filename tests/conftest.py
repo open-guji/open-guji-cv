@@ -21,7 +21,7 @@
 - **要真图像的集成测试用 `tests/fixtures/` 里冻结的样本**（从 `data/` 复制过来的
   三张真页），**长期不动**；改 fixture 等于改所有用它的测试的输入。
 - **任何测试都不读工作区、不读测试集仓、不读仓内生产目录**。
-  `tests/test_suite_hygiene.py` 是这条的守卫，会扫源码拦回去。
+  `tests/guards/test_suite_hygiene.py` 是这条的守卫，会扫源码拦回去。
 
 ## 这份 conftest 提供什么
 
@@ -52,6 +52,12 @@ import pytest
 #: 所在的目录**塞进 sys.path（tests/clustering 那批拿不到 tests/），根 conftest
 #: 最先被导入，在这儿补上。
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+#: 测试按包／大步分在一层子目录里（tests/README.md）；有的测试借别的测试文件里的造数函数
+#: （`from test_pair_shape import a_img`），各子目录也放进 sys.path，搬了目录照样 import 得到。
+#: 测试文件名全仓唯一（tests/guards/test_suite_hygiene.py 守着），不会同名遮挡。
+for _sub in sorted(Path(__file__).resolve().parent.iterdir()):
+    if _sub.is_dir() and any(_sub.glob("test_*.py")) and str(_sub) not in sys.path:
+        sys.path.append(str(_sub))
 
 #: `tests/fixtures/` —— 冻结的测试数据。**只读**：测试要写就先 copy 到 tmp。
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -84,6 +90,16 @@ def pytest_sessionstart(session):
             print(f"\n[conftest] {kind}：从 R2 取回 {r['placed']} 个文件", flush=True)
         except Exception as e:  # noqa: BLE001 —— 取不到：用到它的测试照常失败
             print(f"\n[conftest] ⚠️ 缺 {kind} 文件，从 R2 取回失败：{e}", flush=True)
+
+
+_E2E_DIR = Path(__file__).resolve().parent / "e2e"
+
+
+def pytest_collection_modifyitems(config, items):
+    """`tests/e2e/` 下的用例自动带 `e2e` 标记（从冻结原图真跑几步，单条几十秒）；快测用 `-m "not e2e"`。"""
+    for item in items:
+        if _E2E_DIR in Path(str(item.fspath)).resolve().parents:
+            item.add_marker(pytest.mark.e2e)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -119,7 +135,7 @@ def _isolated_env(monkeypatch, tmp_path):
     # `--force` 在进程里设 GUJI_NO_REUSE=1（cli_v2.cmd_pipeline），不清会漏到后面的测试、关掉它们的格级复用
     monkeypatch.delenv("GUJI_NO_REUSE", raising=False)
     # 隔离环境里没有人裁事件目录：`lookup.human_chars` 缺目录会报错（生产防静默丢人裁），测试里放行；
-    # 测报错本身的用例自己 delenv（tests/test_human_chars_lookup.py）
+    # 测报错本身的用例自己 delenv（tests/feedback/test_human_chars_lookup.py）
     monkeypatch.setenv("GUJI_ALLOW_NO_EVENTS", "1")
     # 来源三字段严格模式缺省开（2026-11-30）：大量测试直接 append 不带来源的裸事件，统一关掉；测严格模式的用例自己 setenv 打开
     monkeypatch.setenv("GUJI_PROVENANCE_STRICT", "0")

@@ -55,5 +55,5 @@ python -m pytest tests/ -s -p no:cacheprovider                                  
 ```
 
 全量（本容器补装 scipy/fastapi/fontTools/opencc 后）：**2582 passed、30 skipped、1 failed**。失败的是
-`tests/test_cut_select.py::test_ckpt_fingerprint_empty_for_missing_file`（容器里没有 U-Net checkpoint，`ckpt_fingerprint()` 返回空串）；
+`tests/seg/test_cut_select.py::test_ckpt_fingerprint_empty_for_missing_file`（容器里没有 U-Net checkpoint，`ckpt_fingerprint()` 返回空串）；
 在未改动的 main 上同样失败，与本分支无关。

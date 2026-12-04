@@ -328,7 +328,7 @@ class GlyphDB:
     # ── 單實例準入（種子協議 §3.5）───────────────────────
 
     #: 没声明 book_edition 且没点名 edition_tag 时拒写（2026-11-01）。测试夹具的小库普遍不声明，
-    #: tests/conftest.py 的 autouse 夹具把它关掉；专测见 tests/test_glyph_book_edition_required.py。
+    #: tests/conftest.py 的 autouse 夹具把它关掉；专测见 tests/clustering/test_glyph_book_edition_required.py。
     require_book_edition = True
 
     def admit_instance(self, instance_id: str, char: str, patch_png: bytes,
