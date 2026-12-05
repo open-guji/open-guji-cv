@@ -59,7 +59,7 @@
   实页 bench（留出库）上「same 且一致」或「一致且 OCR 分≥0.99」：史記 42 高把握档 21%→31% 错 0、全唐文 053 48%→71% 错 1。
 - 没开 3f 的书：`ocr_rec` 为 None，收尾产物逐字节不变。
 
-`enabled: false`（缺省）＝不跑（`StepSpec.enabled_by`）。
+`enabled: false`＝不跑（2026-12-05 起缺省开）（`StepSpec.enabled_by`）。
 """
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ MODEL = "glyph-analyzer/1"
 
 
 class GlyphAnalyzerParams(BaseModel):
-    enabled: bool = False
+    enabled: bool = True
     """开不开收尾（书级）。缺省关。"""
     topk: int = 5
     """3a 候选列几个进 cands。"""
