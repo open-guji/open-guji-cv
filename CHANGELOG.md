@@ -4,6 +4,7 @@
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`下加一行（档位写明）。
 
 ## [未发版]
+- PATCH（只加脚本、测试表头与文档，不进指纹；Book 反馈 B9，CV0 2026-12-05）：新增 `scripts/check_test_env.py`，跑全套前查 torch／joblib／sklearn／scipy／cv2，缺必需件退出码 1 并提示装哪个 extra（缺 torch 时切分静默走旧规则，全套出假红）；`tests/conftest.py` 在 pytest 表头打一行检查结果；`doc/版本号规矩.md` 发版步骤加「先查依赖」，第四节写明云端会话改不了 GitHub Release 页（403）。
 
 ## [0.10.33] - 2026-12-05
 
