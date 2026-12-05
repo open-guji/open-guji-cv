@@ -4,6 +4,7 @@
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`下加一行（档位写明）。
 
 ## [未发版]
+- 新增（纯评测，不动 Step 与指纹；GM2 12-05 代 CV1）：原生 bench `page-type-special`（写本特殊版式页：表页／目录职名页召回＋未点名页判特殊页数），`eval/benches/layout.py`，复用 #2616 `detectors/special_page`；金标 dataset `page-type-silver/hanshu`（银标）；bench登记表加一行。
 - PATCH（只动人裁格式检查，不在 Step 路径上；GM2 12-04，MJ 要）：manual-cells 认 `kind=jiazhu_solo`（單行小注，sub 空；`MANUAL_CELL_KINDS` 加它）。以前钉單行小注只能借 `jiazhu_a` 的壳（脉经 2:6:1 第 8 格「木」）。row_segment 套钉子本来就照 kind 原样套，下游（cell_shrink、manager 出文本 `jiazhu_solo` 分支）早认这一类，不用改。配 manager `seg pin --kind N=solo`。
 - 修复（纯评测，不动 Step 与指纹；GM2 12-04）：decide bench `lib=heldout` 里 `from ..core import workspace` 少一个点（解析成 open_guji_cv.eval.core），#2653 起执行机整跑崩 ModuleNotFoundError（#22071–22073）；改 `from ...core`，加 `tests/eval/test_bench_relative_imports.py` 静态扫 eval/benches 下所有相对 import 都能解析。
 
