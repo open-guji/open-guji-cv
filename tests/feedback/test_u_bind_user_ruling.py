@@ -74,7 +74,7 @@ def test_anon_by_not_human_unless_allowlisted(monkeypatch):
 
 def test_allowlist_12_02():
     """12-02 白名单（CV0 定三项）：anon:sheldon（殿本 H-newchar-1201-f8）、SJ-3a-1130、SJ-unrec-1130 是用户本人票（认）；其余 SJ anon 批不认。"""
-    assert E.U_BIND_ANON_ALLOW == ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130")
+    assert E.U_BIND_ANON_ALLOW == ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130", "anon:010088dcf43c462b")
 
     def ev(by, batch):
         return _ev("01:1:1:1", {"v": "confirm", "shape": "甲", "level": "human", "by": by, "channel": "web_vote"},
@@ -82,6 +82,9 @@ def test_allowlist_12_02():
     assert is_user_ruling(ev("anon:SJ-3a-1130", "SJ-3a-1130-01"))
     assert is_user_ruling(ev("anon:SJ-unrec-1130", "SJ-unrec-1130-07"))
     assert is_user_ruling(ev("anon:sheldon", "H-newchar-1201-f8"))
+    # 12-05：网站匿名投票号（用户本人，CV0 转）；别的匿名网站号照旧不认
+    assert is_user_ruling(ev("anon:010088dcf43c462b", "H-web-15-2026-12-04-1332"))
+    assert not is_user_ruling(ev("anon:573b7b69a2b5ffa4", "H-web-013-2026-12-04-2218"))
     for by, batch in (("anon:SJ-cmp-1201", "SJ-cmp-1201-01"), ("anon:SJ-wiki-1130", "SJ-wiki-1130-22"),
                       ("anon:SJ-ref2-1130", "SJ-ref2-1130-0"), ("anon:SJ-ref2b-1130", "SJ-ref2b-1130-02"),
                       ("anon:SJ-tail-1201", "SJ-tail-1201-41"), ("anon:SJ-lac-1129-AI", "SJ-lac-1129-24"),

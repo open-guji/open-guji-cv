@@ -393,3 +393,24 @@ def test_foreign_flags_side_clip():
     d = cut_gate.CutGateParams(side_clip_min=0.3).model_dump()
     assert (d["side_clip_min"], d["side_clip_cells"]) == (0.3, 3)
     assert "side_clip_min" not in cut_gate.CutGateParams(side_clip_min=0.3, foreign_ink=False).model_dump()
+
+
+def test_foreign_holds_skip_alt_cut_columns():
+    """备选遍（AltView）里换成备选切法的列，不套主切法出口闸的 hold：格号同、框不同（脉经 2:46:6，cellq_v2 hold 把备选对的格压回待审）。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_cell_state import foreign_holds
+
+    def f(cid):
+        return NS(char_id=cid, nb=0.01, out=0.0, hl_rows=[], hold=True)
+    man = NS(columns=[NS(col=5, cells_foreign=[f("2:46:5:1")]), NS(col=6, cells_foreign=[f("2:46:6:4"), f("2:46:6:5")])])
+
+    class Ctx:
+        def has_product(self, kind, page):
+            return True
+
+        def product(self, kind, page):
+            return man
+    ctx = Ctx()
+    assert set(foreign_holds(ctx, 46)) == {"2:46:5:1", "2:46:6:4", "2:46:6:5"}   # 主切法遍：不变
+    ctx.alt_cols = lambda page: frozenset({6})
+    assert set(foreign_holds(ctx, 46)) == {"2:46:5:1"}                           # 备选遍：6 列不套
