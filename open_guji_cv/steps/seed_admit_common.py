@@ -265,6 +265,19 @@ def _parse_follow_ref(spec: str) -> dict[str, str]:
     return out
 
 
+def _parse_carved_pairs(spec: str) -> dict:
+    """`ref_carved_pairs`（刻形字对表）→ {frozenset({甲,乙}): 取哪个}。纯函数。
+
+    写法：逗号分隔，每项「甲乙>取」，如 `望朢>望,別别>别`；两字须不同、取的那个须是其中一个，否则跳过。"""
+    out: dict = {}
+    for item in (spec or "").split(","):
+        pr, _, pick = item.strip().partition(">")
+        pr, pick = pr.strip(), pick.strip()
+        if len(pr) == 2 and pr[0] != pr[1] and len(pick) == 1 and pick in pr:
+            out[frozenset(pr)] = pick
+    return out
+
+
 #: `follow_ref_seen` 仍然不碰的硬疑问：遮挡／排除、乱码、字组解法或文意明确给了别的字（不是弃权）、库判 diff 的 ref_lib 格
 _SEEN_HARD = frozenset({"excluded", "occluded"}) | _LANE_HARD | _LANE_GARBLE
 
