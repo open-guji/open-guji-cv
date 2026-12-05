@@ -119,7 +119,7 @@ def _env(pred: Path) -> dict:
     env = {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}
     env.update(GUJI_WORKSPACE=str(pred / "ws"), GUJI_PRODUCTS_DIR=str(pred / "ws" / "products"),
                GUJI_CACHE_DIR=str(pred / "cache"), GUJI_CODE_DRIFT="warn", GUJI_DATA_HOME=str(pred / "datahome"),
-               PYTHONIOENCODING="utf-8", HF_HUB_OFFLINE="1", GUJI_CORPUS_DRIFT="warn")
+               PYTHONIOENCODING="utf-8", HF_HUB_OFFLINE="1")
     return env
 
 
