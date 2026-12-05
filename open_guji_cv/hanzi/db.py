@@ -341,7 +341,7 @@ class HanziDB:
         for a, b, d, src in self.con.execute("SELECT a, b, directed, src FROM edges WHERE rel != ?",
                                              (S.DISTINCT,)):
             legacy = src in S.LEGACY_TAGS
-            local = src.startswith("local:")
+            local = src.startswith("local:") and src not in S.LOCAL_DATA
             if not (legacy or local):
                 continue
             lo, hi = (a, b) if ord(a) < ord(b) else (b, a)
