@@ -139,9 +139,9 @@ class Fonts:
 
 
 class Mix(torch.utils.data.IterableDataset):
-    def __init__(self, real, real_chars, vocab_chars, fonts, idx, p_real, seed):
+    def __init__(self, real, real_chars, vocab_chars, fonts, idx, p_real, seed, long_tail=0.5):
         self.real, self.real_chars, self.vocab_chars, self.fonts, self.idx = real, real_chars, vocab_chars, fonts, idx
-        self.p_real, self.seed = p_real, seed
+        self.p_real, self.seed, self.long_tail = p_real, seed, long_tail
 
     def __iter__(self):
         wi = torch.utils.data.get_worker_info()
@@ -154,7 +154,7 @@ class Mix(torch.utils.data.IterableDataset):
                     im = degrade(im, r)
             else:
                 # 合成：一半取真刻例里出现过的字，一半取全字表均匀（长尾）
-                ch = r.choice(self.real_chars) if r.random() < .5 else r.choice(self.vocab_chars)
+                ch = r.choice(self.real_chars) if r.random() >= self.long_tail else r.choice(self.vocab_chars)
                 im = self.fonts.render(ch, r)
                 if im is None:
                     continue
@@ -163,7 +163,7 @@ class Mix(torch.utils.data.IterableDataset):
 
 
 @torch.no_grad()
-def topk(model, imgs, dev, k=5):
+def topk(model, imgs, dev, k=10):
     out = []
     for i in range(0, len(imgs), 128):
         x = torch.tensor(np.stack(imgs[i:i + 128])).to(dev)
@@ -179,12 +179,17 @@ def evaluate(tag, model, test, seen_chars, dev, idx, width=64):
     y = np.array([idx.get(c, -1) for _, c, _ in test])
     seen = np.array([c in seen_chars for _, c, _ in test])
     sets = np.array([s for _, _, s in test])
+    cp = np.array([ord(c[0]) for _, c, _ in test])
+    blk = np.where(cp >= 0x20000, "extB+", np.where((cp >= 0x3400) & (cp < 0x4DC0), "extA", "basic"))
     res = {}
     for nm, m in [("all", np.ones(len(y), bool)), ("seen_char", seen), ("unseen_char", ~seen)] + \
+            [("block:" + b, blk == b) for b in ("basic", "extA", "extB+")] + \
+            [("unseen&extB+", (~seen) & (blk == "extB+"))] + \
             [(s, sets == s) for s in sorted(set(sets))]:
         if m.sum():
             res[nm] = {"n": int(m.sum()), "top1": float((t[m, 0] == y[m]).mean()),
-                       "top5": float(np.mean([y[k] in t[k] for k in np.where(m)[0]]))}
+                       "top5": float(np.mean([y[k] in t[k][:5] for k in np.where(m)[0]])),
+                       "top10": float(np.mean([y[k] in t[k] for k in np.where(m)[0]]))}
     print(tag, json.dumps(res, ensure_ascii=False), flush=True)
     return res
 
@@ -200,8 +205,12 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--l2sp", type=float, default=1e-3)
     ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--long_tail", type=float, default=0.5, help="合成样本里从全字表均匀抽的比例（其余取真刻例出现过的字）")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--tag", default="")
     ap.add_argument("--smoke", action="store_true")
     a = ap.parse_args()
+    torch.manual_seed(a.seed)
     work = Path(a.work)
     work.mkdir(parents=True, exist_ok=True)
     fetch(work)
@@ -233,7 +242,7 @@ def main():
     if a.smoke:
         a.steps = 5
     fonts = Fonts(Path(a.fonts))
-    ds = Mix(train, sorted(seen), vocab[1:], fonts, idx, a.p_real, 7)
+    ds = Mix(train, sorted(seen), vocab[1:], fonts, idx, a.p_real, 7 + 1000 * a.seed, a.long_tail)
     dl = torch.utils.data.DataLoader(ds, batch_size=a.bs, num_workers=0 if a.smoke else a.workers)
     W0 = model.get_submodule(head[0]).get_parameter(head[1]).detach().clone()
     hp = model.get_submodule(head[0]).get_parameter(head[1])
@@ -262,12 +271,12 @@ def main():
         opt.zero_grad(set_to_none=True)
         if step % 100 == 0 or a.smoke:
             print(f"step {step} loss {loss.item():.4f} reg {reg.item():.4f} {time.time() - t0:.0f}s", flush=True)
-        if step % 1000 == 0 and not a.smoke:
+        if step % 2500 == 0 and not a.smoke:
             res[f"step{step}"] = evaluate(f"step{step}", model, test, seen, dev, idx)
     res["after"] = evaluate("after", model, test, seen, dev, idx)
-    json.dump(res, open(work / ("smoke.json" if a.smoke else "result.json"), "w"), ensure_ascii=False, indent=1)
+    json.dump(res, open(work / ("smoke.json" if a.smoke else f"result{a.tag}.json"), "w"), ensure_ascii=False, indent=1)
     if not a.smoke:
-        torch.save(model.state_dict(), work / "ft_state.pt")
+        torch.save(model.state_dict(), work / f"ft_state{a.tag}.pt")
 
 
 if __name__ == "__main__":
