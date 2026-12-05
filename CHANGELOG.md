@@ -4,6 +4,7 @@
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`下加一行（档位写明）。
 
 ## [未发版]
+- PATCH（指纹不变，`feedback.events` 登 code_equiv；GM2 12-05，用户经 CV0 定）：按 u 绑格人裁白名单 `U_BIND_ANON_ALLOW` 加网站匿名投票号 `anon:010088dcf43c462b`（用户本人）。中心库 12-05 实查 by=该号 17 条（史記 7、殿本 6、全唐文 3、脉经 1），17 格各一条，账里 u 现格都与事件格号相同，不改任何格的字；史記 15 册 10 页（含投票的 5、103、198）char_decide＋decide_gate 逐字节同。
 - PATCH（只动人裁格式检查，不在 Step 路径上；GM2 12-04，MJ 要）：manual-cells 认 `kind=jiazhu_solo`（單行小注，sub 空；`MANUAL_CELL_KINDS` 加它）。以前钉單行小注只能借 `jiazhu_a` 的壳（脉经 2:6:1 第 8 格「木」）。row_segment 套钉子本来就照 kind 原样套，下游（cell_shrink、manager 出文本 `jiazhu_solo` 分支）早认这一类，不用改。配 manager `seg pin --kind N=solo`。
 - 修复（纯评测，不动 Step 与指纹；GM2 12-04）：decide bench `lib=heldout` 里 `from ..core import workspace` 少一个点（解析成 open_guji_cv.eval.core），#2653 起执行机整跑崩 ModuleNotFoundError（#22071–22073）；改 `from ...core`，加 `tests/eval/test_bench_relative_imports.py` 静态扫 eval/benches 下所有相对 import 都能解析。
 
