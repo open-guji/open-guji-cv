@@ -120,3 +120,19 @@ def test_freshness_relabel_drops_card(lib):
     assert fr["drop"] == {next(r["key"] for r in rows if r["instance_id"] == "bk:1:1:4")}
 
 
+
+
+def test_run_selfcheck_end_to_end_small_lib(lib, capsys):
+    """真跑一遍体检（四例小库，HOG＋弹性验证两秒内）：结果形状、带他书库、`only` 小集不跑清边不变式（清理 B4b，2026-12-04）。"""
+    r = G.run_selfcheck(lib, others=[("ws2", lib)], font_db=lib, progress=True)
+    assert "清边不变式：4 例" in capsys.readouterr().out
+    assert r["n_checked"] == 4 and len(r["all"]) == 4 and r["others"] == ["ws2"]
+    assert r["db_fp"] == G._fingerprint(G.library_rows(lib)) and r["clean_invariant"]["n"] == 4
+    assert r["font_db"] == str(lib) and set(r["params"]) >= {"TH_OUTLIER", "KNN_GLOBAL", "FONT_SETS"}
+    assert r["n_flagged"] == len(r["findings"]) and set(r["inst_sha"]) <= set(G.library_rows(lib))
+    by = {f.instance_id: f for f in r["all"]}
+    assert by["bk:1:1:1"].n_same_self == 1 and by["bk:1:1:3"].n_same_self == 0
+    assert r["singletons_no_peer"] == 2                       # 干、土 本书只有一例
+    assert by["bk:1:1:1"].same_peer in ("bk:1:1:2", "bk:1:1:1")
+    r1 = G.run_selfcheck(lib, only={"bk:1:1:4"}, unihan_variants=False)
+    assert r1["n_checked"] == 1 and r1["clean_invariant"] is None and r1["font_db"] is None

@@ -26,13 +26,14 @@ ap.add_argument("--guji", default=str(Path(sys.executable).with_name("guji")))
 ap.add_argument("--allow-missing-deps", action="store_true", help="本机缺 torch／joblib／向量索引也照跑（缺省拒跑）")
 a = ap.parse_args()
 from open_guji_cv.eval.decide_bench.env_check import require_deps, variant_problems
+from open_guji_cv.eval.decide_bench.eval_block import eval_block
 require_deps(allow=a.allow_missing_deps)      # 缺件起跑就拒（CV0 12-02）
 work = Path(a.work).resolve(); work.mkdir(parents=True, exist_ok=True)
 wss = dict(s.split("=", 1) for s in a.ws)
 want = {_vn(x) for x in a.books.split(",")} if a.books else None
 here = Path(__file__).resolve().parent
 env = {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}
-env.setdefault("PYTHONIOENCODING", "utf-8"); env.setdefault("HF_HUB_OFFLINE", "1"); env.setdefault("GUJI_CORPUS_DRIFT", "warn")
+env.setdefault("PYTHONIOENCODING", "utf-8"); env.setdefault("HF_HUB_OFFLINE", "1")
 books, items = [], work / f"{a.name}-items.jsonl"
 with open(items, "w") as out:
     for sh in a.shard:

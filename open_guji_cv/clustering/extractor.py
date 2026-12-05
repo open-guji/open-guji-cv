@@ -3368,7 +3368,9 @@ class CharExtractor:
                 patch = strip[y0:y1].copy()
                 patch[ink_px[y0:y1] & ~mine[y0:y1]] = 255
 
-                patch = strip_rule_residue(patch, cell_h)
+                if not (gmeta.get("jiazhu_keep_residue") and cell.get("jiazhu_cx") is not None
+                        and idx not in (head_cell, tail_cell)):   # 列首尾的小注格仍剥（汉书 02:159:7 / 26:57:5 列首 a 半格不剥会带框渣）
+                    patch = strip_rule_residue(patch, cell_h)
                 patch = strip_speckle_band(patch, ltop - y0, lbot - y0)
                 # 夹注格（`jiazhu_strip_rules`，写本开）：列端照剥框线、但只认贴着版框的；侧边竖条挪到剥完横框之后剥、长竖线照剥
                 # （列首拐角的竖框连着顶上横框，横框剥掉之前竖框不是细条）

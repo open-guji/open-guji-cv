@@ -42,7 +42,6 @@ def run(ctx: BenchCtx) -> Path:
     guji = str(Path(sys.executable).with_name("guji"))
     env = {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}
     env.setdefault("PYTHONIOENCODING", "utf-8")
-    env.setdefault("GUJI_CORPUS_DRIFT", "warn")
     env["GUJI_WORKSPACE"] = str(ws)
     env["GUJI_CACHE_DIR"] = str(ctx.work / "cache" / BOOK)
     runs = {}

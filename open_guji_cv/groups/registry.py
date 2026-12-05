@@ -1,13 +1,13 @@
 """字组注册表。加一组＝在 `config/near_groups/registry.json` 加一行组数据（id、次序、归哪张表、名字、成员、类型…，人维护的真源），
 再在本文件对应的 `_*_FLOWS` 里按同一 id 写 `FlowSpec`（判法方法数组＋第四步策略，方法见 `groups/methods.py`），同步改 `DATA_SHA`；
 不碰 `seed_admit`。两边 id 一一对上、次序按 `order`，载入时核对（`load_groups`）。对外的 `GROUPS`／`CODEPOINT_GROUPS`／`SHAPE_GROUPS`／
-`OPT_IN_GROUPS`／`FLOW_GROUPS` 名字、类型、值与次序与搬出前（2026-11-28，结构拆分 A5）逐项相同（`tests/test_groups_registry_json.py`）。
+`OPT_IN_GROUPS`／`FLOW_GROUPS` 名字、类型、值与次序与搬出前（2026-11-28，结构拆分 A5）逐项相同（`tests/groups/test_groups_registry_json.py`）。
 
 `seed_admit` 里字组只有一条路：`group_flow`（`groups/flow.py`）。旧的各组开关（`ji_yi_si_*`、`ry_group`、`rr_clf`、
 `m7_*`、`variant_tie*`）与它们的升降策略 `GroupPolicy`／`apply.py` 已于 2026-10-18 并进 `group_flow` 后删除（方案 S6）。
 
 ⚠ 现有各处还有自己的成员常量（`ji_yi_si_clf.FAMILY`、`rr_clf.CLASSES`…）；
-`tests/test_groups_registry.py` 断言这里的成员与它们一致，防漂移。
+`tests/groups/test_groups_registry.py` 断言这里的成员与它们一致，防漂移。
 """
 from __future__ import annotations
 

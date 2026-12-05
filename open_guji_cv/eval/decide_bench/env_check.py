@@ -81,12 +81,32 @@ def step_tally(vol_root: Path) -> dict[str, dict]:
     return out
 
 
-def variant_problems(vol_root: Path, final_step: str = "char_decide") -> list[str]:
-    """一个变体的一册产物目录有什么问题：某步全页失败；最终步目录在而页空、或根本没产出。空表＝可以往下评。"""
+def optional_off_steps(params: dict | None) -> frozenset[str]:
+    """声明了 `StepSpec.enabled_by` 的可选步骤里，这个变体的 `--params` 没打开的那些。
+
+    exp 框架给 `from…to` 区间点名跑所有步骤（不看 enabled），起跑步早于 3f／3c／3e 时，没开的可选步骤会因上游没产物
+    （如 glyph_vis 缺 glyph_near）全页失败。它们本来就不该跑、第四步也不读，`variant_problems` 对它们的「上游缺失」放行。
+    只看 `--params`，册配置自己打开的不在此列（册层打开又缺上游的步骤照旧判失败）。"""
+    from open_guji_cv.core.step import STEPS
+    params = params or {}
+    out = set()
+    for sid, st in STEPS.items():
+        eb = st.spec.enabled_by
+        if eb and not (params.get(sid) or {}).get(eb):
+            out.add(st.spec.id)
+    return frozenset(out)
+
+
+def variant_problems(vol_root: Path, final_step: str = "char_decide", tolerate_missing_upstream: frozenset[str] = frozenset()) -> list[str]:
+    """一个变体的一册产物目录有什么问题：某步全页失败；最终步目录在而页空、或根本没产出。空表＝可以往下评。
+
+    `tolerate_missing_upstream`：这些步骤若失败原因是「上游缺失」不算问题（见 `optional_off_steps`）；缺省空＝同原行为。"""
     vol_root = Path(vol_root)
     bad = []
     for sid, d in step_tally(vol_root).items():
         if d["failed"] and not d["ok"]:
+            if sid in tolerate_missing_upstream and str(d["error"] or "").startswith("上游缺失"):
+                continue
             err = f"（首条错误：{str(d['error'])[:120]}）" if d["error"] else ""
             bad.append(f"{sid} 全部 {d['failed']} 页失败{err}")
     if final_step and not any((vol_root / final_step).glob("p*.json")):
