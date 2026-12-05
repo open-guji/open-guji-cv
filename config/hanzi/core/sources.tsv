@@ -6,6 +6,7 @@ hydzd	cjkvi-variants hydzd（漢語大字典）	https://raw.githubusercontent.co
 hydzd-borrowed	cjkvi-variants hydzd-borrowed（漢語大字典 通假）	https://raw.githubusercontent.com/cjkvi/cjkvi-variants/master/hydzd-borrowed.txt	无 LICENSE（版权声明）	unclear	
 local:keben	本项目刻本实证手工边	config/variants/local_edges.json	自有	own	
 local:never	本项目人审定永不并组	config/variants/never_group.json	自有	own	
+local:zibiao	本项目字表（项目组自己整理的字头异体与简繁，含未收字 PUA 形）	config/hanzi/zibiao.jsonl（原始资料 zibiao.jsonl）	自有	own	整理的数据，不是人审定：不进 variants.json、不进人定结论清单；不算字典家族（只当证据，不参与确证数）
 near:ids-v1	本项目 IDS 形近对表 v1	config/ids/ids_confusable_pairs_v1.tsv	自有	own	
 near:v1	本项目形近对表 v1（IDS＋字体模板余弦）	config/ids/confusable_pairs_v1.tsv	自有	own	
 twedu	cjkvi-variants twedu（台湾教育部異體字字典）	https://raw.githubusercontent.com/cjkvi/cjkvi-variants/master/twedu-variants.txt	无 LICENSE（版权声明）	unclear	

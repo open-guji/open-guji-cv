@@ -33,7 +33,7 @@ wss = dict(s.split("=", 1) for s in a.ws)
 want = {_vn(x) for x in a.books.split(",")} if a.books else None
 here = Path(__file__).resolve().parent
 env = {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}
-env.setdefault("PYTHONIOENCODING", "utf-8"); env.setdefault("HF_HUB_OFFLINE", "1"); env.setdefault("GUJI_CORPUS_DRIFT", "warn")
+env.setdefault("PYTHONIOENCODING", "utf-8"); env.setdefault("HF_HUB_OFFLINE", "1")
 books, items = [], work / f"{a.name}-items.jsonl"
 with open(items, "w") as out:
     for sh in a.shard:
