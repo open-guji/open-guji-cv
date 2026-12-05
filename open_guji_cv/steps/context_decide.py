@@ -233,7 +233,7 @@ class ContextDecideParams(BaseModel):
 
     consensus_as_unsure: bool = True
     """5a 共识升档的 same（`via="consensus:<n>"`）按升档前的 unsure 裁决，不当 db_same 直接继承
-    （A23，全唐文 r15 回退，第 7 轮；2026-12-05 CV0 开关审计转缺省开，缺省值 true 不进参数 dump，写 false 才进）。共识升档用的是同一份候选，
+    （A23，全唐文 r15 回退，第 7 轮；2026-12-05 CV0 开关审计转缺省开；dump 里一律带这个键，已写 true 的书指纹不变，没写的书指纹变）。共识升档用的是同一份候选，
     开了以后这些格的裁决与没开共识时逐字节相同；配 seed_admit `consensus_fallback` 一起开——准入那边
     库字≠整理本字的共识 same 退回 unsure 走 context 等原通道，要的就是这里的上下文裁决。"""
 
@@ -270,8 +270,6 @@ class ContextDecideParams(BaseModel):
         if isinstance(d, dict) and not self.ai_evidence:
             d.pop("ai_evidence", None)
             d.pop("ai_evidence_fingerprint", None)
-        if isinstance(d, dict) and self.consensus_as_unsure:
-            d.pop("consensus_as_unsure", None)
         if isinstance(d, dict) and self.agree_as_unsure:
             d.pop("agree_as_unsure", None)
         if isinstance(d, dict) and not self.alt_columns:
