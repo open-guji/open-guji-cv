@@ -48,9 +48,9 @@ def test_no_guard_keeps(tmp_path, monkeypatch):
     assert r.channel == "match_ref"
 
 
-def _run_ctx(tmp_path, monkeypatch, *, cands, align, ctx_char, params=None, guard=None, op="replace"):
+def _run_ctx(tmp_path, monkeypatch, *, cands, align, ctx_char, params=None, guard=None, op="replace", seg="wenben"):
     from helpers import page_decision
-    ctx = make_ctx(tmp_path, make_book(BOOK, iron_gate=False, seg_impl="wenben"), monkeypatch=monkeypatch)
+    ctx = make_ctx(tmp_path, make_book(BOOK, iron_gate=False, seg_impl=seg), monkeypatch=monkeypatch)
     write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(
         PAGE, BOOK, col=COL, recs=[dict(slot=SLOT, verdict="unsure", cov=cands[0][1], wmax=9.0, candidates=cands, guard=guard)]))
     write_product(ctx, "align_ref", PAGE, align_ref=PageAlignRef(
@@ -135,3 +135,57 @@ def test_ref_ctx_carved_follow_ref_has_priority(tmp_path, monkeypatch):
                     n_edge += 1
                     assert r0.char == top, (ref, top)
     assert n_edge >= 1
+
+
+_PAIRS = "望朢>望,別别>别,遙遥>遥"
+
+
+def test_carved_pairs_parse_and_pure():
+    from open_guji_cv.steps.seed_admit_common import _parse_carved_pairs
+    from open_guji_cv.steps.seed_admit_pick import _ref_ctx_carved
+    t = _parse_carved_pairs(_PAIRS + ",奥奧>X,甲甲>甲,乙丙>丁,")
+    assert t == {frozenset("望朢"): "望", frozenset("別别"): "别", frozenset("遙遥"): "遥"}   # 坏项跳过
+    assert _ref_ctx_carved("遙", [("遥", 0.97), ("遙", 0.96)], 0.0, 0.0, None, 0.97, t) == ("switch", "遥")
+    assert _ref_ctx_carved("望", [("朢", 0.99), ("望", 0.98)], 0.0, 0.0, None, 0.97, t) == ("keep", None)
+    # 表外的对、gap=0 时不动；follow_ref 登记的对优先于表
+    assert _ref_ctx_carved("奧", [("奥", 0.99), ("奧", 0.98)], 0.0, 0.0, None, 0.97, t) == ("keep", None)
+    assert _ref_ctx_carved("遙", [("遥", 0.97), ("遙", 0.96)], 0.0, 0.0, {"遙": "遥"}, 0.97, t) == ("keep", None)
+
+
+def test_carved_pairs_default_off_and_review_gap_default(tmp_path, monkeypatch):
+    """缺省空＝旧行为、参数 dump 不变；开表后表内对按表取，表外不动；`ref_ctx_carved_review_gap` 缺省 0.02：lead<0.02 送审。"""
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams as P
+    from open_guji_cv.steps.seed_admit_params import _DUMP_DROP
+    d = P().model_dump()
+    for cond, keys in _DUMP_DROP:
+        if cond(P()):
+            for k in keys:
+                d.pop(k, None)
+    assert "ref_carved_pairs" not in d and "ref_ctx_carved_review_gap" not in d       # 关着时不进参数 dump：各册指纹不变
+    assert P().ref_ctx_carved_review_gap == 0.02
+    for seg in ("wenben", None):                              # 写本、刻本各一册
+        c = dict(cands=[("遥", 0.9838), ("遙", 0.949)], align="遙", ctx_char="遙", seg=seg)
+        assert _run_ctx(tmp_path, monkeypatch, **c).char == "遙"                              # 缺省关
+        r = _run_ctx(tmp_path, monkeypatch, **c, params={"ref_carved_pairs": _PAIRS})
+        assert r.admit and r.char == "遥" and r.evidence["replaced_form"]["src"] == "ref_ctx_carved"
+        c2 = dict(cands=[("朢", 0.9532), ("望", 0.9516)], align="望", ctx_char="望", seg=seg)
+        r2 = _run_ctx(tmp_path, monkeypatch, **c2, params={"ref_carved_pairs": _PAIRS})
+        assert r2.admit and r2.char == "望"                                                  # 表字＝整理本字：照放
+        c3 = dict(cands=[("奥", 0.9532), ("奧", 0.9516)], align="奧", ctx_char="奧", seg=seg)
+        r3 = _run_ctx(tmp_path, monkeypatch, **c3, params={"ref_carved_pairs": _PAIRS})
+        assert r3.admit and r3.char == "奧"                                                  # 表外的对不动
+        c4 = dict(cands=[("昵", 0.9746), ("眤", 0.9614)], align="眤", ctx_char="眤", seg=seg)  # 领先 .0132：旧 review_gap 放整理本字
+        r4 = _run_ctx(tmp_path, monkeypatch, **c4, params={"ref_ctx_carved_gap": 0.02})
+        assert not r4.admit and "ref_ctx_variant_form" in r4.doubts
+
+
+def test_carved_pairs_any_machine_channel(tmp_path, monkeypatch):
+    """表对所有机器通道放行的字生效（全唐文 別/别 多走 group_flow／match_ref，不止 ref_ctx）；人裁不动。"""
+    kw = dict(cands=[("别", 0.995), ("別", 0.99)], guard=None)
+    r0 = _run(tmp_path, monkeypatch, **kw)
+    assert r0.admit and "replaced_form" not in r0.evidence
+    r = _run(tmp_path, monkeypatch, params={"ref_carved_pairs": _PAIRS}, **kw)
+    if r0.char != "别":
+        assert r.admit and r.char == "别" and r.evidence["replaced_form"] == {"from": r0.char, "to": "别", "src": "ref_carved_pairs"}
+    else:
+        assert r.char == "别"

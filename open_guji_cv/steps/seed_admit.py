@@ -101,6 +101,7 @@ from .seed_admit_common import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _log,
     _never_pairs,
     _pair_facts,
+    _parse_carved_pairs,
     _parse_follow_ref,
     _parse_follow_ref_seen,
     _parse_pua_rules,
@@ -1189,10 +1190,11 @@ class SeedAdmitStep(Step):
                         else:
                             ok, channel, prov = True, "ref_ctx", "context"
                             char = align_char
-                            if p.ref_ctx_carved_gap > 0:
+                            if p.ref_ctx_carved_gap > 0 or p.ref_carved_pairs:
                                 _act, _cb = _ref_ctx_carved(
                                     align_char, r.candidates, p.ref_ctx_carved_gap, p.ref_ctx_carved_review_gap,
-                                    _parse_follow_ref(p.follow_ref), p.ref_ctx_carved_cov)
+                                    _parse_follow_ref(p.follow_ref), p.ref_ctx_carved_cov,
+                                    _parse_carved_pairs(p.ref_carved_pairs))
                                 if _act == "switch":
                                     replaced_form = {"from": align_char, "to": _cb, "src": "ref_ctx_carved"}
                                     char = _cb
@@ -1276,6 +1278,13 @@ class SeedAdmitStep(Step):
                 if r.guard == "timeout":
                     ok, channel, prov = False, None, ""
                     doubts.append("glyph_timeout")
+                # 书级刻形字对表（`ref_carved_pairs`）：任一机器通道放行的字与库首位恰是表里一对 → 取表字（人裁不动）。
+                if ok and p.ref_carved_pairs and channel != "human" and replaced_form is None and r.candidates:
+                    _pick = _parse_carved_pairs(p.ref_carved_pairs).get(
+                        frozenset((char, max(r.candidates, key=lambda t: t[1])[0])))
+                    if _pick and _pick != char:
+                        replaced_form = {"from": char, "to": _pick, "src": "ref_carved_pairs"}
+                        char = _pick
                 if ok:
                     n_auto += 1
                 else:
