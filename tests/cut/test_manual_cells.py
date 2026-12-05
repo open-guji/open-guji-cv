@@ -210,3 +210,17 @@ def test_check_manual_cells_accepts_blank(tmp_path):
     item["expected"]["cells"][1]["kind"] = "nope"
     p.write_text(json.dumps(item) + "\n", encoding="utf-8")
     assert any("不认识" in s for s in check_manual_cells(p))
+
+
+def test_check_manual_cells_accepts_solo(tmp_path):
+    """單行小注钉成 kind=jiazhu_solo（sub 空）格式检查要放行（MJ 12-04 脉经 2:6:1 第 8 格「木」，此前只能借 jiazhu_a 的壳）。"""
+    import json
+    from open_guji_cv.feedback.lookup import check_manual_cells
+    item = {"id": "b:6:1", "shard": "char-segmentation/manual-cells", "status": "active",
+            "anchor": {"book": "b", "page": 6, "col": 1},
+            "expected": {"cells": [
+                {"slot": 1, "kind": "char", "y0": 0, "y1": 40, "x0": 0, "x1": 100},
+                {"slot": 2, "sub": None, "kind": "jiazhu_solo", "y0": 40, "y1": 80, "x0": 50, "x1": 100}]}}
+    p = tmp_path / "items.jsonl"
+    p.write_text(json.dumps(item) + "\n", encoding="utf-8")
+    assert check_manual_cells(p) == []

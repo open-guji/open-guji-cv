@@ -78,24 +78,6 @@ def test_context_guard_registered_and_scored():
     assert m["blocked_right"] == 1 and m["review_rate_diff"] == 0.002 and len(items) == 4
 
 
-def test_wave_report_reads_bench_result(tmp_path):
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("wr", __import__("pathlib").Path(__file__).resolve().parents[2] / "scripts/zhengli/wave_report.py")
-    wr = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(wr)
-    d = tmp_path / "res"
-    d.mkdir()
-    (d / "result.json").write_text(json.dumps({"bench": "decide", "metrics": {"review_rate_body": 0.0145, "review_rate_diff": 0.0025,
-                                                                              "new_wrong_cells": ["v:1:1:1"]}}), encoding="utf-8")
-    v = wr.load_bench(str(d))["variants"]
-    names = list(v)
-    assert v[names[0]]["review_rate_body"] == 0.012 and v[names[1]]["new_wrong"] == ["v:1:1:1"] and v[names[1]]["fixed_wrong"] is None
-    old = {"variants": {"A": {"review_rate_body": 0.01}}}
-    p = tmp_path / "old.json"
-    p.write_text(json.dumps(old))
-    assert wr.load_bench(str(p)) == old               # 旧 eval_rough_bench json 原样
-
-
 def test_corpus_benches_default_to_vol01():
     from open_guji_cv.eval import bench as B
     import open_guji_cv.eval.benches  # noqa: F401

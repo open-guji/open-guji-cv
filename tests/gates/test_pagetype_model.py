@@ -3,7 +3,6 @@
 import numpy as np
 import pytest
 
-from open_guji_cv.gates.border_detect_gate import BorderDetectGateParams
 from open_guji_cv.pagetype_model import signals as S
 from open_guji_cv.products.kinds.border_detect_gate import BorderDetectGateManifest
 

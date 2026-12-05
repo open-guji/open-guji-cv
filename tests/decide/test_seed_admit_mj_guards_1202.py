@@ -86,3 +86,16 @@ def test_nm_gap_also_blocks_context(tmp_path, monkeypatch):
     r0 = _run_ctx(tmp_path, monkeypatch, **c)
     r = _run_ctx(tmp_path, monkeypatch, **c, params={"match_ref_nm_gap": 0.01})
     assert r0.admit and not r.admit
+
+
+def test_pure_pair_review_and_default_off(tmp_path, monkeypatch):
+    kw = dict(cands=[("千", 0.998), ("干", 0.99)], guard="never_match")
+    assert _run(tmp_path, monkeypatch, **kw).channel == "match_ref"
+    r = _run(tmp_path, monkeypatch, params={"pure_meaning_pairs": ("千干",)}, **kw)
+    assert not r.admit and "pure_meaning_pair" in r.doubts
+
+
+def test_pure_pair_other_char_keeps(tmp_path, monkeypatch):
+    r = _run(tmp_path, monkeypatch, cands=[("大", 0.998), ("干", 0.9)], guard=None,
+             params={"pure_meaning_pairs": ("千干",)})
+    assert r.channel == "match_ref"

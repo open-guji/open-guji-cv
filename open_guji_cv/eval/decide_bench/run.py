@@ -66,7 +66,7 @@ ap.add_argument("--guji", default=str(Path(sys.executable).with_name("guji")))
 ap.add_argument("--strict-uid", action="store_true", help="身份账没覆盖现行切分的页（带 u 的无框人裁会悄悄丢）→ 跑完（评完分）才退出码 2；缺省只提醒并写 <工作目录>/uid_gaps-<名字>.json（CV0 12-03）。经 guji bench 跑时不传它，缺口页数进 metrics.uid_gap_pages 交可信门")
 ap.add_argument("--allow-missing-deps", action="store_true", help="本机缺 torch／joblib／向量索引也照跑（只提醒；缺省拒跑，退出码 2）")
 a = ap.parse_args()
-from open_guji_cv.eval.decide_bench.env_check import require_deps, variant_problems
+from open_guji_cv.eval.decide_bench.env_check import optional_off_steps, require_deps, variant_problems
 require_deps(allow=a.allow_missing_deps)      # 缺件起跑就拒：不降级跑、不退回读快照里的旧产物（CV0 12-02）
 
 shard, work = Path(a.shard), Path(a.work).resolve()
@@ -76,7 +76,7 @@ want = {_vn(x) for x in a.books.split(",")} if a.books else None
 here = Path(__file__).resolve().parent
 env = {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}
 # 冻结层自己的字块缓存 <工作目录>/cache/<工作区id>/<册>（键只按格号，和动态层／日常跑批或别的书同名册混用会互相覆盖）
-env.setdefault("PYTHONIOENCODING", "utf-8"); env.setdefault("HF_HUB_OFFLINE", "1"); env.setdefault("GUJI_CORPUS_DRIFT", "warn")
+env.setdefault("PYTHONIOENCODING", "utf-8"); env.setdefault("HF_HUB_OFFLINE", "1")
 runs = {"A": [], "B": []}
 #: bench 副本两段走（CV0／CV4 12-03）：manager 只在 bench 一次性副本上设 GUJI_BENCH_UID_ADVANCE=1（只写副本账、不 db sync）
 _UID_TWO_STAGE = os.environ.get("GUJI_BENCH_UID_ADVANCE") == "1"
@@ -109,7 +109,7 @@ def _uid_two_stage(b, vol, ws, cfg, v, vroot, final):
         raise SystemExit(f"✗ {b['ws']}/{vol} 变体 {v}：副本账 advance 失败（退出码 {r.returncode}），不往下评："
                          f"{(r.stderr or r.stdout).strip()[-400:]}")
     d = advance_delta(before, ledger_rows(led))
-    refs = ruled_refs(fb, d["gone"])
+    refs = ruled_refs(fb, d["gone"], vol=vol)   # u 按册独立计数，只认这一册的裁定（脉经 1、2 册 u 大面积重叠）
     rec = {"gone": len(d["gone"]), "new": len(d["new"]),
            "ruled": [{"u": u, "page": d["gone"][u], "refs": refs[u]} for u in sorted(refs)]}
     gf = work / f"uid_gone-{a.name}.json"
@@ -196,7 +196,9 @@ for b in bench["books"]:
     _tick("exp_run", _t0)
     _final = bench["to"] if isinstance(bench.get("to"), str) else "char_decide"
     for _v in (("P", "Q") if a.params_a else ("B",) if (a.b_only and a.params) else ("A", "B") if a.params else ("A",)):
-        _bad = variant_problems(work / "exp" / cfg["name"] / _v / vol, _final)
+        _vparams = {"A": json.loads(a.params_a) if a.params_a else {}, "P": json.loads(a.params_a) if a.params_a else {},
+                    "B": json.loads(a.params) if a.params else {}, "Q": json.loads(a.params) if a.params else {}}.get(_v, {})
+        _bad = variant_problems(work / "exp" / cfg["name"] / _v / vol, _final, optional_off_steps(_vparams))
         if _bad:     # 某步全页失败／最终步没产出：整个变体判失败，不往下评（否则 score 会读到快照里的旧产物）
             raise SystemExit(f"✗ 变体 {_v}（{b['ws']}/{vol}）判失败，不往下评：" + "；".join(_bad))
         _vroot = work / "exp" / cfg["name"] / _v / vol          # 身份账覆盖检查：现行切分的 cells_sha 在账里吗

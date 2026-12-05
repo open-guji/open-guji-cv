@@ -54,61 +54,15 @@ def test_hold_out_tests_keeps_borrowed_and_other_pages(tmp_path):
     c.close()
 
 
-def test_heldout_workspace_leaves_original_alone(tmp_path):
-    ws = tmp_path / "ws"
-    (ws / "output").mkdir(parents=True)
-    (ws / "books").mkdir()
-    (ws / "workspace.yaml").write_text("x: 1", encoding="utf-8")
-    (ws / "output" / "other.txt").write_text("o", encoding="utf-8")
-    _lib(ws / "output" / "glyph.db", ["v2:01:5:1:1", "v2:01:9:1:1"])
-    out = L.heldout_workspace(ws, tmp_path / "ho", set(), {("1", 5)})
-    assert out == {"glyph.db": 1}
-    c = sqlite3.connect(ws / "output" / "glyph.db")
-    assert c.execute("select count(*) from instances").fetchone()[0] == 2      # 原库不动
-    c.close()
-    c = sqlite3.connect(tmp_path / "ho" / "output" / "glyph.db")
-    assert c.execute("select count(*) from instances").fetchone()[0] == 1
-    c.close()
-    assert (tmp_path / "ho" / "books").is_symlink() and (tmp_path / "ho" / "output" / "other.txt").is_symlink()
-    assert not (tmp_path / "ho" / "output" / "glyph.db").is_symlink()
-
-
-def test_heldout_workspace_book_repo_without_output_uses_data_dir(tmp_path):
-    """bench 取资源的布局：ws 是书仓（没有 output/），册配置和字形库在中心库数据目录 data 里。"""
-    ws, data = tmp_path / "repo", tmp_path / "data"
-    ws.mkdir()
-    (ws / "workspace.yaml").write_text("x: 1", encoding="utf-8")
-    (ws / ".central.json").write_text("{}", encoding="utf-8")
-    (data / "output").mkdir(parents=True)
-    (data / "books").mkdir()
-    _lib(data / "output" / "glyph.db", ["v2:01:5:1:1", "v2:01:9:1:1"])
-    out = L.heldout_workspace(ws, tmp_path / "ho", set(), {("1", 5)}, data=data)
-    assert out == {"glyph.db": 1}
-    assert (tmp_path / "ho" / "workspace.yaml").is_symlink() and (tmp_path / "ho" / "books").is_symlink()
-    assert not (tmp_path / "ho" / ".central.json").exists()      # 不能被认成中心库工作区，否则读原库
-    c = sqlite3.connect(data / "output" / "glyph.db")
-    assert c.execute("select count(*) from instances").fetchone()[0] == 2      # 数据目录里的库不动
-    c.close()
-
-
-def test_heldout_data_home_trims_copy_only(tmp_path):
-    """中心库工作区：字形库在 <data_home>/<分支>/<工作区>/output，留出做在数据目录副本上，原目录不动。"""
-    dh = tmp_path / "dh"
-    data = dh / "exp__B" / "w1"
-    (data / "output").mkdir(parents=True)
-    (data / "books").mkdir()
-    (dh / "_shared").mkdir()
-    (dh / "exp__B" / ".borrowed").mkdir()
-    _lib(data / "output" / "glyph.db", ["v2:01:5:1:1", "v2:01:9:1:1"])
-    (data / "output" / "glyph_store").mkdir()
-    out = L.heldout_data_home(dh, data, tmp_path / "ho", set(), {("1", 5)})
-    assert out == {"glyph.db": 1}
-    new = tmp_path / "ho" / "exp__B" / "w1"
-    assert (new / "books").is_symlink() and (new / "output" / "glyph_store").is_symlink()
-    assert (tmp_path / "ho" / "_shared").is_symlink() and (tmp_path / "ho" / "exp__B" / ".borrowed").is_symlink()
-    for db, n in ((data, 2), (new, 1)):
-        c = sqlite3.connect(db / "output" / "glyph.db")
-        assert c.execute("select count(*) from instances").fetchone()[0] == n
+def test_heldout_glyph_db_trims_copy_only(tmp_path):
+    src = tmp_path / "ws" / "output" / "glyph.db"
+    src.parent.mkdir(parents=True)
+    _lib(src, ["v2:01:5:1:1", "v2:01:9:1:1"])
+    dst = tmp_path / "work" / "glyph-heldout" / "glyph.db"
+    assert L.heldout_glyph_db(src, dst, set(), {("1", 5)}) == 1
+    for db, n in ((src, 2), (dst, 1)):
+        c = sqlite3.connect(db)
+        assert c.execute("select count(*) from instances").fetchone()[0] == n      # 原库不动
         c.close()
 
 

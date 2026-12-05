@@ -37,7 +37,7 @@
                         "coupled": ["书配置 params.glyph_ocr.enabled（3f）、params.glyph_candidate.ocr_fuse（3c 融合权重，实测 0.01）"],
                         "license": "发布方未给模型自己的许可，只带 PaddleOCR 的 Apache-2.0 转换声明（同目录 THIRD_PARTY_NOTICES.md、PaddleOCR-Apache-2.0.txt）；Sheldon 2026-12-04 确认可用、可传 R2",
                         "note": "CV3 2026-12-04 接入。全唐文留出册 32,339 格原样首位按码位 95.5%（库外 95.4%）、前 5 99.4%；并进 3c char-candidates 首位 72.9→78.4。见 ai-team domain/CV/CV3/部首第一层拆分-2026-11-30/README.md 第二十至二十二节"},
-  "partition_unet": {"script": "research/touch_resolve/train_partition_unet_v2.py", "trained_on": "合成粘连对（synth_pairs.py），零人工标注"},
+  "partition_unet": {"script": "scripts/touch_resolve/train_partition_unet_v2.py", "trained_on": "合成粘连对（synth_pairs.py），零人工标注"},
   "pagetype": {"script": "scripts/pagetype_model_train.py", "trained_on": "殿本 vol01、vol02 页型金标", "meta": "models/pagetype/pagetype_v1.json"},
   "shadow_gate": {"script": "scripts/shadow_gate_train.py", "trained_on": "殿本 vol02、vol03 人裁（v2：1,737 格）",
                   "meta": "models/shadow_admit/shadow_gate_v2.json"},

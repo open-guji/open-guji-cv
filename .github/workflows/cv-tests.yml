@@ -4,7 +4,7 @@ name: cv 测试
 # 起因：cv 仓 CI 原先只跑 manager-suite 和 fp-change，cv 测试只靠合前本机跑，v0.10.15/16 因此带出过一批红（#2485）。
 # 不加读令牌：要 R2 上按 sha 钉死的模型文件的测试标了 `needs_r2`，这里用 -m 不选；本机全套（有令牌）照跑它们。
 # 不装 torch（与 manager-suite 同口径）：缺 torch 的测试本来就是跳过。装 [dev,shadow]（shadow 带 scikit-learn／joblib，
-# 收尾 consensus／solo 那批测试要）；装 guji-manager dev（整理脚本 scripts/zhengli 的测试要，清理 B7 搬走后可去掉）。
+# 收尾 consensus／solo 那批测试要）；装 guji-manager dev：清理 B7（12-04）后 cv 测试本身已不依赖 manager，只剩两条可选对账（待审原因枚举、manager_api 名字表，缺了跳过）要它，装上让这两条在 CI 也跑。
 # 先不设为合并必过；稳定一段时间再定。
 on:
   pull_request:

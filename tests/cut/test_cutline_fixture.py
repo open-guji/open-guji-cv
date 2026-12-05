@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """Step3 切线回归 fixture(`tests/fixtures/cutline/`,vol02 A 批 196 条切线金标 + 3 个矮格,见该目录 README)。
 
-只钉两件事,**不断言切线好不好**(质量归 `research/cutline_eval/eval_cutlines.py`):
+只钉两件事,**不断言切线好不好**(质量归 `scripts/cutline_eval/eval_cutlines.py`):
 1. fixture 完整:文件在、条数对、冻结数据自洽(金标与冻结现役切点的一致数、矮格确实是矮格);
 2. **行为钉子(rule-only,不需要 torch)**:对冻结的列图跑现行 `segment_column(cut_judge=None)`,
    boundaries 与冻结的 rule-only 结果逐点一致。改 `row_boundaries`/`seam`/`jiazhu_split` 的规则路径后变红 = Step3 行为变了
-   (预期的就重跑 `research/cutline_eval/build_fixture_cuts.py` 更新冻结值并在 PR 写清;否则是回归)。
+   (预期的就重跑 `scripts/cutline_eval/build_fixture_cuts.py` 更新冻结值并在 PR 写清;否则是回归)。
    U-Net 裁判路径(现役)不在这里钉:它要 torch 与权重,缺件时是**跳过不是通过**——有环境时用 `eval_cutlines.py` 对账。
 """
 from __future__ import annotations

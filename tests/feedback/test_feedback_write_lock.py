@@ -3,7 +3,7 @@
 
 `multiprocessing`（fork，Linux/CI 默认）起真进程而不是线程——线程共享 GIL 与
 `_EVENTS_LOCK` 那类进程内锁本来就管得住，测不出「跨进程」这个词的分量。
-只有真进程才会真的去抢 `feedback/lock.py` 的 flock。
+只有真进程才会真的去抢 `core/feedback_lock.py` 的 flock。
 
 worker 之间**故意让 seq 互相碰撞**（都从 1 开始编号）——这比真实场景里两个
 请求恰好读到同一个 `latest_seq()` 更极端，是对「碰撞后顺延不丢」这条修复

@@ -11,6 +11,12 @@
 `--arg set=rough`：并入原 rough_bench（粗校基准，dataset rough-bench，只有殿本 vol04–10），评分口径仍是 manager `exp.rough_bench`；
 `wrong_admit` 在这个集里指**新增错放**（比冻结基线或 A/B 的 A 多出的有标签错放），送审率比基线高 0.2 个百分点以上算回归；旧入口
 `scripts/eval_rough_bench.py` 留作别名。同模块还登记 `decide-gate`（decide_gate 的检出率与误报率）。
+
+`--arg from=<步骤>`（只 frozen；缺省空＝分片自带起点 align_ref，行为不变）：把分片的起跑步提前到这一步，其后各小步都在本次代码上重算
+（冻结包里该步之前的产物照用）。用来评第三步识字里缺省关的新信号，如 `from=glyph_ocr`（3f 外部单字 OCR）：B 臂 `--params` 打开
+`glyph_ocr.enabled`、`glyph_candidate.enabled/ocr_fuse`、`glyph_analyzer.enabled`。`--arg from_b=<步骤>` 同上但**只作用于带 `--params` 的
+B 臂**（`guji bench ab` 的 A 臂不带 params，仍从 align_ref 起，省掉 A 臂白跑 OCR）；`from` 与 `from_b` 不同给，也不与 `lib=heldout` 同给。
+exp 对 `from…to` 里没打开的可选步骤也点名跑（如 glyph_vis 缺 glyph_near 全页失败），`decide_bench/env_check.optional_off_steps` 对这类「上游缺失」放行。
 """
 from __future__ import annotations
 
@@ -127,7 +133,7 @@ def _heldout(ctx: BenchCtx, shard: Path, ws: Path) -> tuple[Path, Path, dict]:
     """`--arg lib=heldout`：字形库副本里删掉 splits/testset.yaml 的测试册／页上的本书刻例，分片的起跑步改成 `glyph_match`
     （冻结包里的 3a 是用含测试页刻例的库出的，要在留出库上重跑才干净；3a 之前的产物照用冻结包）。只接 frozen 层、不带 d4 对照；
     副本放 `<work>/ws-heldout`，删掉的实例号写 `<work>/lib_holdout.json`，原工作区与中心库不动。Q9 12-04：脉经测试页本书刻例 2,679 例。"""
-    from ..lib_holdout import heldout_data_home, heldout_workspace, test_scope
+    from ..lib_holdout import heldout_glyph_db, test_scope
     if _d4(ctx) or ctx.args.get("set") == ROUGH:
         raise NotImplementedError("lib=heldout 只接 frozen 层的 small／large／maijing／qtw-new（不含 d4 对照、rough）")
     ts = Path(ctx.res["dataset"]) / "splits" / "testset.yaml"
@@ -136,15 +142,22 @@ def _heldout(ctx: BenchCtx, shard: Path, ws: Path) -> tuple[Path, Path, dict]:
     whole, pages = test_scope(ts, ctx.book)
     if not whole and not pages:
         raise BenchSkip(f"testset.yaml 里没有 {ctx.book} 的 test 册页，留出无从谈起")
-    env: dict = {}
-    if (Path(ws) / ".central.json").is_file() and ctx.res.get("data") and ctx.res.get("data_home"):
-        # 中心库工作区：字形库读数据目录，造一份留出过的数据目录副本、`GUJI_DATA_HOME` 指过去，工作区本身不动
-        dh = ctx.work / "data-heldout"
-        removed = heldout_data_home(Path(ctx.res["data_home"]), Path(ctx.res["data"]), dh, whole, pages)
-        env, hws = {"GUJI_DATA_HOME": str(dh)}, Path(ws)
-    else:
-        removed = heldout_workspace(ws, ctx.work / "ws-heldout", whole, pages, data=ctx.res.get("data"))
-        hws = ctx.work / "ws-heldout"
+    from ...core import workspace as W
+    old = os.environ.get("GUJI_WORKSPACE")
+    os.environ["GUJI_WORKSPACE"] = str(ws)         # 库在哪由 workspace.glyph_db_path() 按分支／布局解析：main 在工作区里、实验分支在数据目录里
+    try:
+        src = W.glyph_db_path()
+    finally:
+        if old is None:
+            os.environ.pop("GUJI_WORKSPACE", None)
+        else:
+            os.environ["GUJI_WORKSPACE"] = old
+    dst = ctx.work / "glyph-heldout" / "glyph.db"
+    n = heldout_glyph_db(src, dst, whole, pages)
+    if not n:
+        raise RuntimeError(f"留出没删到一条刻例（库 {src}，测试册 {sorted(whole)} 页 {len(pages)}）：结果不可信，不出分")
+    env, removed = {"GUJI_GLYPH_DB": str(dst)}, {"glyph.db": n, "src": str(src)}
+    hws = Path(ws)
     sh = ctx.work / "shard-heldout"
     if sh.exists():
         shutil.rmtree(sh)
@@ -155,6 +168,32 @@ def _heldout(ctx: BenchCtx, shard: Path, ws: Path) -> tuple[Path, Path, dict]:
     (ctx.work / "lib_holdout.json").write_text(json.dumps(
         {"whole_vols": sorted(whole), "pages": len(pages), "removed": removed}, ensure_ascii=False), encoding="utf-8")
     return sh, hws, env
+
+
+def _from_step(ctx: BenchCtx) -> str:
+    """`--arg from=` 或 `from_b=`（后者只在带 params 的 B 臂生效）；空＝不改分片起点。"""
+    a, b = ctx.args.get("from", ""), ctx.args.get("from_b", "")
+    if a and b:
+        raise ValueError("decide 的 from 与 from_b 不同给")
+    step = a or (b if ctx.params else "")
+    if not step:
+        return ""
+    from ...core.step import STEPS
+    if step not in STEPS or STEPS[step].spec.id == "char_decide":
+        raise ValueError(f"decide 的 from 要是 char_decide 之前的步骤 id：{step!r}")
+    return step
+
+
+def _with_from(ctx: BenchCtx, shard: Path, step: str) -> Path:
+    """分片拷到 `<work>/shard-from`，bench.yaml 的 `from` 改成 `step`（原分片不动）。"""
+    sh = ctx.work / "shard-from"
+    if sh.exists():
+        shutil.rmtree(sh)
+    shutil.copytree(shard, sh)
+    y = yaml.safe_load((sh / "bench.yaml").read_text(encoding="utf-8"))
+    y["from"] = step
+    (sh / "bench.yaml").write_text(yaml.safe_dump(y, allow_unicode=True), encoding="utf-8")
+    return sh
 
 
 def run(ctx: BenchCtx) -> Path:
@@ -183,7 +222,13 @@ def run(ctx: BenchCtx) -> Path:
     shard, ws = _shard(ctx), Path(ctx.res["ws"])
     ho_env: dict = {}
     if ctx.args.get("lib", "current") == "heldout":
+        if ctx.args.get("from") or ctx.args.get("from_b"):
+            raise NotImplementedError("lib=heldout 已把起跑步固定在 glyph_match，不能再给 from／from_b")
         shard, ws, ho_env = _heldout(ctx, shard, ws)
+    elif _from_step(ctx):
+        if _d4(ctx):
+            raise NotImplementedError("from／from_b 不接 d4 对照（d4 对照两臂都按分片起点跑）")
+        shard = _with_from(ctx, shard, _from_step(ctx))
     cmd = [sys.executable, str(here / "run.py"), "--shard", str(shard), "--ws", f"{dws(ctx.book)}={ws}",
            "--work", str(ctx.work), "--name", "bench", "--books", ",".join(vols), "--no-warm-check", "--guji", _guji()]
     if ctx.args.get("group_pages"):          # decide-groups：只跑组内格最多的 N 页（抽样，压耗时）
@@ -573,6 +618,10 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     cs = cell_state_metrics(ctx.work, Path(ds) / "decide-bench" / "cell-state" / dws(ctx.book) / "items.jsonl") if ds else None
     if cs:
         m.update(cs)
+    lh = ctx.work / "lib_holdout.json"
+    if lh.is_file():       # 留出臂：删掉的本书测试页刻例数写进指标，看得出留出有没有生效
+        d = json.loads(lh.read_text(encoding="utf-8"))
+        m["lib_holdout"] = {"removed": (d.get("removed") or {}).get("glyph.db"), "pages": d.get("pages"), "whole_vols": d.get("whole_vols")}
     lm = lm_coverage(ctx.work)
     if lm:
         m.update(lm)           # 只作信息：b4_context_precision 读 context_decide（gated_ngram＋裁定缓存），不用 SIKU-BERT；context_rank 缺省关、无下游

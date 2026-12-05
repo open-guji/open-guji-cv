@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""research/y1_admit/remap_gold.py：整册重跑后格框变了，金标按 IoU 一对一重映射。数据全是自造的。"""
+"""scripts/remap_gold.py（12-04 从 research/y1_admit/ 挪来）：整册重跑后格框变了，金标按 IoU 一对一重映射。数据全是自造的。"""
 from __future__ import annotations
 
 import importlib.util
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-_SRC = Path(__file__).resolve().parents[2] / "research" / "y1_admit" / "remap_gold.py"
+_SRC = Path(__file__).resolve().parents[2] / "scripts" / "remap_gold.py"
 _spec = importlib.util.spec_from_file_location("remap_gold", _SRC)
 rg = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rg)

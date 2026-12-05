@@ -44,3 +44,5 @@ vol04 待审 487→469，vol05 348→339（−27），金标新增放行错 0。
 **预测 +18 没有兑现，诊断错了**：以为拦住 22 个「组表字却没放」格的是 doubts 白名单，其实「库 unsure」「上下文 margin 不足」是收尾才写进 doubts 的，从来不在 `variant_tie` 的白名单之内；真正的拦截是**近邻规则**——top-3 里 cov 与 top1 相差不到 0.03 的候选必须全是组内字，这些格几乎都有一个组外近邻（13:7:17 誠 0.952、110:6:7 家 0.952、45:4:4 傎 0.967、166:7:7 叅 0.964、85:5:14 𧞬/𤋰…）。放宽近邻规则（窗口 0.03→0.02、或把叅、𧞬 等并进组）是放松阈值，按「阈值不许再放松」没做，等裁示。
 
 > **处理（CV 经理，2026-10-08）**：`variant_tie_margin` 代码**未并入 main**，分支 `claude/Y1-variant-tie-margin-1008`（`1b953c1d0e`）留作记录。实测只 +3 格，为此改 `steps/seed_admit.py` 会让各册 seed_admit 及下游再判一次过期，不值。想再放只剩放松近邻规则（窗口 0.03→0.02）或把叅等并进组表，前者是放松阈值不做，后者要按组裁；等下一次用户裁组时带上（叅／參 约 +10）。
+
+> 2026-12-04 cv 深度清理 B5（CV2 定）：本目录脚本出仓（存 cv 分支 `archive/repo-cruft-2026-12`，`git checkout archive/repo-cruft-2026-12 -- research/y1_admit` 取回），`remap_gold.py` 挪到 `scripts/remap_gold.py`（`tests/scripts/test_remap_gold.py` 在测）。金标、标注、裁决数据（`gold*_vol0X.jsonl`、`labels_*`、`group_verdicts.tsv`、`groups.tsv`、`pending_*`）留在这里：`doc/exp/*-vol04-vol05.yaml` 按路径读，且含人裁。
