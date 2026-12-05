@@ -1,5 +1,7 @@
 """eval/lib_holdout.py：按测试集（整册＋按页）留出字形库副本；借来的刻例、别册、册名写法。"""
+import json
 import sqlite3
+from pathlib import Path
 
 import yaml
 
@@ -77,3 +79,29 @@ def test_decide_heldout_without_testset_is_skipped(tmp_path):
         assert "splits/testset.yaml" in str(e)
     else:
         raise AssertionError("应抛 BenchSkip")
+
+
+def test_decide_heldout_success_path_sets_glyph_db_env(tmp_path, monkeypatch):
+    """lib=heldout 走通：解析原库、复制删刻例、GUJI_GLYPH_DB 指过去、lib_holdout.json 写删掉的例数；删 0 条报错。
+    （#2653 的相对 import 写错到执行机才崩，没走通路径的单测挡不住。）"""
+    from open_guji_cv.eval import bench as B
+    from open_guji_cv.eval.benches import decide as D
+    ds, ws, work = tmp_path / "ds", tmp_path / "ws", tmp_path / "work"
+    (ds / "splits").mkdir(parents=True)
+    _ts(ds / "splits" / "testset.yaml")
+    (ws / "output").mkdir(parents=True)
+    work.mkdir()
+    _lib(ws / "output" / "glyph.db", ["v2:01:5:1:1", "v2:01:9:1:1", "v2:7:1:1:1"])
+    shard = tmp_path / "shard"
+    shard.mkdir()
+    (shard / "bench.yaml").write_text(yaml.safe_dump({"from": "glyph_near", "books": []}), encoding="utf-8")
+    for k in ("GUJI_GLYPH_DB", "GUJI_DATA_BRANCH"):
+        monkeypatch.delenv(k, raising=False)
+    ctx = B.BenchCtx("b1", ["1"], work, {"dataset": str(ds), "ws": str(ws)}, args={"lib": "heldout"})
+    sh, hws, env = D._heldout(ctx, shard, ws)
+    assert Path(env["GUJI_GLYPH_DB"]) == work / "glyph-heldout" / "glyph.db" and hws == ws
+    assert yaml.safe_load((sh / "bench.yaml").read_text(encoding="utf-8"))["from"] == "glyph_match"
+    c = sqlite3.connect(env["GUJI_GLYPH_DB"])
+    assert c.execute("select count(*) from instances").fetchone()[0] == 1      # 册 7 整册、册 1 的 5 页删掉，9 页（非测试页）留着
+    c.close()
+    assert json.loads((work / "lib_holdout.json").read_text(encoding="utf-8"))["removed"]["glyph.db"] == 2
