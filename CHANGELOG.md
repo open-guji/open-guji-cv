@@ -4,6 +4,8 @@
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`下加一行（档位写明）。
 
 ## [未发版]
+- PATCH（缺省关，不进指纹 dump；CV2 12-05）：`cell_shrink.jiazhu_tail_whole`——段尾单字（左行空）的雙行小注格拆 a/b 时，跨中缝连通体整块归右行（extractor `_jiazhu_sides(tail_whole)`）。史記 15:105:4:14a「色」字身宽出右行半格，左边 20% 被切在框外。
+- PATCH（缺省空，不进指纹 dump；CV2 12-05）：`row_segment.roster_seal_despeckle_near`（`{页: {列: 比例}}`）——去印点时「离主干多近算字」的半径按页按列点名，缺省 0.15。史記 19／23／25／29 册 p2 第 3 列「漢」「撰」右半细笔画离主干超 0.15 列宽被当印泥抹掉、框只剩左半（SJ 手钉的右沿被削格），点名 0.3 恢复；整书统一放大会撑大噪点框，不做统一值。
 - PATCH（只加脚本、测试表头与文档，不进指纹；Book 反馈 B9，CV0 2026-12-05）：新增 `scripts/check_test_env.py`，跑全套前查 torch／joblib／sklearn／scipy／cv2，缺必需件退出码 1 并提示装哪个 extra（缺 torch 时切分静默走旧规则，全套出假红）；`tests/conftest.py` 在 pytest 表头打一行检查结果；`doc/版本号规矩.md` 发版步骤加「先查依赖」，第四节写明云端会话改不了 GitHub Release 页（403）。
 
 - PATCH（指纹变更：`variants.json` 补三条 local:keben 边 → `variant_graph_fingerprint` 变，开着 lib_gate／open_set 的册相关步判过期，出过 v0.1 的册不重跑只标过期；CV3 12-05，Book 反馈 B6）：补关系边 𢎞↔弘、𤣥↔玄（避讳缺笔形）、𤣩↔玉（偏旁形），open_set 不再把库里收的缺笔形整批当库外反证（史記字形库探针 𢎞 3/3、玉 4/4 被降）；新增 `scripts/openset_shadow_report.py`（整册影子：会降／误降／救回／净收益）与 `scripts/openset_lib_probe.py`（无产物时用字形库人裁实例探批量误降，列出该补边的对）；glyph_openset 模块头加「开 enforce 之前」三步。

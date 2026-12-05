@@ -78,3 +78,21 @@ def test_trim_low_ink_drops_only_faint_extras():
     assert out is not None and len(out) == 5 and items[2] not in out
     assert _trim_low_ink(items, img, 2) is None   # 第二少的格墨足，不动
     assert "roster_seal_trim_extra" not in RowSegmentParams().model_dump()
+
+
+def test_despeckle_near_radius_keeps_far_fine_stroke():
+    """字右半离主干远的细笔画（「撰」的「巽」）默认被抹，`near` 放大后留住；印泥点仍丢。"""
+    img = np.full((200, 200), 255, np.uint8)
+    img[20:100, 20:50] = 0                     # 主干（左半）
+    img[40:48, 120:140] = 0                    # 离主干 70 px 的一横（>0.15×200=30，<0.5×200）
+    assert (_despeckle(img, 6)[40:48, 120:140] < 128).sum() == 0
+    assert (_despeckle(img, 6, near=0.5)[40:48, 120:140] < 128).mean() > 0.9
+    img[170:173, 100:103] = 0                  # 印泥点：开运算就没了
+    assert (_despeckle(img, 6, near=0.5)[160:200] < 128).sum() == 0
+
+
+def test_despeckle_near_off_by_default_not_in_dump():
+    assert RowSegmentParams().roster_seal_despeckle_near == {}
+    assert "roster_seal_despeckle_near" not in RowSegmentParams().model_dump()
+    p = RowSegmentParams(roster_seal_despeckle=6, roster_seal_despeckle_near={2: {3: 0.3}})
+    assert p.model_dump()["roster_seal_despeckle_near"] == {2: {3: 0.3}}
