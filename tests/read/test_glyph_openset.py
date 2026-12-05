@@ -80,6 +80,7 @@ def test_lead_of_skips_variant_family(monkeypatch):
     assert not GO.same_variant("凡", "儿") and "儿" not in GO.variant_set("凡")                          # 殿本 01：照降
     assert not GO.same_variant(None, "升")
     assert GO.same_variant("卜", "⺊")           # 全唐文 061／004：库外首位 ⺊ 是卜的部首形，不当反证
+    assert GO.same_variant("𢎞", "弘") and GO.same_variant("𤣥", "玄") and GO.same_variant("𤣩", "玉")   # 史記：避讳缺笔形、偏旁形，不当反证（B6）
 
 
 def test_variant_graph_fingerprint_follows_variants_json(tmp_path, monkeypatch):

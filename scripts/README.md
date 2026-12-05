@@ -133,6 +133,8 @@
 - `audit_iron_evidence.py`：铁证审计：每个字位只拿**人裁实例**当字形库比对，看「铁证」给的字与现在放行的字是否一致。
 - `audit_iron_recheck_0927.py`：D 铁证复核（2026-09-27 任务书）：把当前 cv main（含 `iron_ref_guard`）跑出来的
 - `audit_ji_yi_si_0927.py`：D 铁证复核（2026-09-27）第 5 条：己/已/巳 一族在 `split_ref`/`ji_yi_si` 通道系统性
+- `openset_shadow_report.py`：open_set 整册影子报告（会降／误降／救回／净收益，缺笔形类逐对），开 enforce 之前看（B6，2026-12-05）。
+- `openset_lib_probe.py`：open_set 库内探针：没有整册产物时用字形库人裁实例找批量误降（避讳缺笔形、偏旁形），列出该补边的对。
 
 ## 标定（4）
 

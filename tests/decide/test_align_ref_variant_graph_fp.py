@@ -7,7 +7,7 @@ from __future__ import annotations
 from open_guji_cv.steps.align_ref import VARIANT_GRAPH_BASELINE, AlignRefParams
 
 
-CURRENT = "36b39c77552e4a93"     # variants.json 的现值；改了 variants.json 就改这里（2026-12-01 补 卜↔⺊ 一条 local:keben 边）
+CURRENT = "90c35483cdf81796"     # variants.json 的现值；改了 variants.json 就改这里（2026-12-05 补 𢎞↔弘、𤣥↔玄、𤣩↔玉 三条 local:keben 边；12-01 补 卜↔⺊）
 
 
 def test_baseline_is_value_at_backfill():
