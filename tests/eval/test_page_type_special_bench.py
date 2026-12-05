@@ -36,7 +36,7 @@ def _setup(tmp: Path, pages):
                      "expected": {"page_type": truth}, "tags": ["unnamed_default"] if truth == "body" else []})
         if draw is None:
             continue
-        raw = tmp / "ws" / "data_full" / "01"
+        raw = tmp / "img"
         raw.mkdir(parents=True, exist_ok=True)
         Image.fromarray(_page(draw)).save(raw / f"{pg}.png")
         bd = tmp / "pred" / "products" / "01" / "border_detect"
@@ -48,7 +48,9 @@ def _setup(tmp: Path, pages):
     return SimpleNamespace(book="988g89tszv", vols=["01"], res={"gold": gold, "ws": tmp / "ws"})
 
 
-def test_special_recall_and_unnamed_flagged(tmp_path):
+def test_special_recall_and_unnamed_flagged(tmp_path, monkeypatch):
+    # 原图路径解析（书仓 raw_dir）另有测试，这里直接指到临时目录
+    monkeypatch.setattr(L, "raw_path", lambda ctx, vol, page: tmp_path / "img" / f"{page}.png")
     ctx = _setup(tmp_path, [(1, "cover", "body"), (2, "table", "table"), (3, "roster", "roster"),
                             (4, "roster", "body"), (5, "body", "body"), (6, "body", "table"), (7, "table", None)])
     assert L.plan_special(ctx.res["gold"], ctx.book, ["01"]) == {"01": [2, 3, 4, 5, 6, 7]}
