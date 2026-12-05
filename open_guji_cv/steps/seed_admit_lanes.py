@@ -45,6 +45,7 @@ from .seed_admit_common import (  # noqa: F401
     _lane_class,
     _lane_variant_rank,
     _log,
+    _parse_carved_pairs,
     _parse_follow_ref,
     _parse_follow_ref_seen,
     _parse_pua_rules,
@@ -1041,12 +1042,13 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                     wc = {name: r.get(rec.id) for name, r in rs}
                     if rs and not any(c in _JYS for c in wc.values() if c) and same(ref, co, *wc.values()):
                         _cv = None
-                        if p.lane_witness3_carved_gap > 0 and lib and lib != ref and not variant_pair(lib, ref):
+                        if (p.lane_witness3_carved_gap > 0 or p.ref_carved_pairs) and lib and lib != ref and not variant_pair(lib, ref):
                             # 登记表直接异体边、但语义字没并（朢/望、遥/遙）：`variant_pair` 看不见，照刻形取或送审
                             _mm = mmap.get(rec.id)
                             _cv = _ref_ctx_carved(
                                 ref, list(getattr(_mm, "candidates", None) or []), p.lane_witness3_carved_gap,
-                                p.lane_witness3_carved_gap, _parse_follow_ref(p.follow_ref), p.ref_ctx_carved_cov)
+                                p.lane_witness3_carved_gap, _parse_follow_ref(p.follow_ref), p.ref_ctx_carved_cov,
+                                _parse_carved_pairs(p.ref_carved_pairs))
                         if _cv is not None and _cv[0] == "switch":
                             hit = ("witness3", _cv[1], {"cls": cls, "ref": ref, "coord": co, "lib": lib, "guard": guard_of(rec.id),
                                                         "witnesses": wc, "lib_form": {"from": ref, "via": "carved_edge"}})

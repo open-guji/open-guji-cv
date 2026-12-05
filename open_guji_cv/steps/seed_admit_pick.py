@@ -861,10 +861,12 @@ def _pure_pair_cell(pairs, align_char, cands) -> bool:
 
 
 def _ref_ctx_carved(align_char: str, cands, gap: float, review_gap: float, follow_ref_pairs=None,
-                    min_cov: float = 0.0) -> tuple:
+                    min_cov: float = 0.0, carved_pairs=None) -> tuple:
     """`ref_ctx_carved_gap`：ref_ctx 放整理本字前，与库首位互为（登记表直接）异体时按刻形取。
 
     返回 ("keep", None) | ("switch", 库首位字) | ("review", 库首位字)。纯函数。
+    `carved_pairs`（`ref_carved_pairs` 解析结果）：整理本字与库首位恰是表里一对 → 直接取表字（不看 gap／cov；
+    表字＝整理本字 keep，＝库首位 switch），在 follow_ref 之后、gap 判定之前；gap<=0 且没命中表 → keep。
     """
     from .seed_admit_common import _direct_variant_edge
     if not cands or not align_char:
@@ -877,6 +879,14 @@ def _ref_ctx_carved(align_char: str, cands, gap: float, review_gap: float, follo
         return "keep", None
     pairs = follow_ref_pairs or {}
     if pairs.get(align_char) == top or pairs.get(top) == align_char:
+        return "keep", None
+    if carved_pairs:
+        _pick = carved_pairs.get(frozenset((top, align_char)))
+        if _pick == align_char:
+            return "keep", None
+        if _pick == top:
+            return "switch", top
+    if gap <= 0:
         return "keep", None
     if not _direct_variant_edge(top, align_char):
         return "keep", None
