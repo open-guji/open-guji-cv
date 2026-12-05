@@ -4,6 +4,7 @@
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`下加一行（档位写明）。
 
 ## [未发版]
+- PATCH（只加 bench、测试与文档，不进任何 Step 指纹；CV2 12-05）：新 bench `cut-2a-warp`（2a 单列拉直直接指标，无新标注：金标字格 y 范围内量窗口对字轴的漂移、窗宽渐变、偏移，占窗宽比例；`eval/benches/cut_warp.py`，阈值临时）；`period_hold` 五书 A/B 结论登记进开关登记表（脉经 1、史記 42、全唐文 053、汉书 02／26、殿本 01，线动列平均少约三成、无一变坏）。
 - PATCH（只加评测登记，不动 Step、不进指纹；CV2 12-05）：`cut-gate-cell` 的金标登记补汉书（988g89tszv）、朱楓林集（98y6h42f41）、殿本（96mid1ogzk）三本，配 dataset cut-gate-cells 0.7.0（open-guji-dataset #380）。汉书与史記同组（文渊阁本）合计看。
 - PATCH（改缺省开，改指纹；CV0 12-05 开关审计）：`char_decide.ruling_by_u` 缺省改开——殿本、全唐文、史記、脉经、北行书层早已开着，汉书、文淵閣其余 21 部史书、朱楓林集、幼學漏开，人裁重切后按 u 找不回。书层写 `false` 关回旧行为；写过 true 的册指纹不变，没写的册 char_decide 起过期。
 - PATCH（缺省关，不进指纹 dump；CV2 12-05）：`cell_shrink.jiazhu_tail_whole`——段尾单字（左行空）的雙行小注格拆 a/b 时，跨中缝连通体整块归右行（extractor `_jiazhu_sides(tail_whole)`）。史記 15:105:4:14a「色」字身宽出右行半格，左边 20% 被切在框外。
