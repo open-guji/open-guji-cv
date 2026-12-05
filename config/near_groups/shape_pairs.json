@@ -1,7 +1,13 @@
 {
  "format": "near_groups_shape/1",
  "_doc": "第四步书级刻形判法挂着、别处没登记的字对（形近字组登记表的来源 7，src=shape；2026-11-28 起）。只进登记表 config/near_groups/v2.json，给 3b glyph_near 的书配置 ref 用；现役护栏（confusable.NEVER_MATCH_FAMILIES／partners()）、5a.1 分流都不读（它们按 src 取 hand／human／font）。改了重跑 python scripts/build_near_groups_v2.py。",
- "pairs": [],
+ "pairs": [
+  {
+   "a": "市",
+   "b": "巿",
+   "note": "2026-12-05 全唐文：市 shi／巿 fu 本非异体、意思不同，只做文意区分、不 admit（CV4 条件，CV3 建）；016–060 册人裁 57 格全选市（Sheldon 11-27 codepoints 规则 巿→市）"
+  }
+ ],
  "_removed": [
   {
    "a": "之",

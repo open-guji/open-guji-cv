@@ -20,12 +20,12 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 619,
+ "n_groups": 620,
  "n_registry": 185,
- "n_pair_groups": 434,
- "n_pairs": 572,
+ "n_pair_groups": 435,
+ "n_pairs": 573,
  "n_by_type": {
-  "near": 340,
+  "near": 341,
   "variant": 279
  },
  "n_groups_by_src": {
@@ -33,24 +33,26 @@
   "hand": 20,
   "human": 38,
   "near_groups": 521,
-  "registry": 185
+  "registry": 185,
+  "shape": 1
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 20,
   "human": 42,
-  "near_groups": 572
+  "near_groups": 572,
+  "shape": 1
  },
  "n_pairs_by_class": {
   "same": 196,
   "one": 15,
   "related": 38,
-  "veto": 76,
+  "veto": 77,
   "none": 247
  },
  "n_pairs_by_scope": {
   "font": 123,
-  "ids": 262,
+  "ids": 263,
   "books": 95,
   "hand": 9,
   "none": 83
@@ -17478,6 +17480,42 @@
    "src": [
     "font",
     "near_groups"
+   ],
+   "type": "near"
+  },
+  "p:巿市": {
+   "chars": [
+    "巿",
+    "市"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "巿市": {
+     "dict": {
+      "class": "veto",
+      "human": "C",
+      "other": [
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
    ],
    "type": "near"
   },
