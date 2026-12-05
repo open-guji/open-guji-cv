@@ -134,6 +134,57 @@ def test_r1_lib_variant_of_ref_stays():
     assert n == 0 and not rs[5].admit and rs[5].evidence["lane_skip"]["why"] == "lib_variant"
 
 
+def _r1_half(lib_char, **params):
+    """夹注半格版 `_r1_setup`：待审格 id 带 `a`，库／对位／坐标按这个 id 登记。"""
+    out, kw = _r1_setup(lib_char=lib_char)
+    rec = out[0].chars[4]
+    rec.id += "a"
+    p = SeedAdmitParams(db_path="x", lane_witness3=True, **params)
+    lib = {rec.id: NS(char=None, candidates=[(lib_char, 0.95)], guard=None, stage=None)}
+    n = _review_lanes_pass(p, out, lib, {rec.id: ("天", "replace")}, {rec.id: "天"}, _vm(), lambda: list(kw["wits"]))
+    return n, rec
+
+
+def test_r1_jiazhu_lib_agree_off_by_default_admits():
+    n, rec = _r1_half("大")
+    assert n == 1 and rec.admit and rec.char == "天"
+
+
+def test_r1_jiazhu_lib_agree_holds_when_lib_differs():
+    n, rec = _r1_half("大", witness3_jiazhu_lib_agree=True)
+    assert n == 0 and not rec.admit
+    assert rec.evidence["lane_skip"] == {"lane": "witness3", "why": "jiazhu_lib_differs", "lib": "大", "ref": "天"}
+
+
+def test_r1_jiazhu_lib_agree_lets_same_lib_and_vision_through():
+    n, rec = _r1_half("天", witness3_jiazhu_lib_agree=True)
+    assert n == 1 and rec.admit
+    out, kw = _r1_setup(lib_char="大")
+    r = out[0].chars[4]
+    r.id += "b"
+    r.evidence = {"vis_ruling": {"char": "天", "conf": "high"}}
+    lib = {r.id: NS(char=None, candidates=[("大", 0.95)], guard=None, stage=None)}
+    p = SeedAdmitParams(db_path="x", lane_witness3=True, witness3_jiazhu_lib_agree=True)
+    n = _review_lanes_pass(p, out, lib, {r.id: ("天", "replace")}, {r.id: "天"}, _vm(), lambda: list(kw["wits"]))
+    assert n == 1 and r.admit
+
+
+def test_r1_jiazhu_near_only_narrows_to_near_pairs(monkeypatch):
+    import open_guji_cv.steps.seed_admit_lanes as R
+    monkeypatch.setattr(R, "_near_registry_pairs", lambda: frozenset())
+    n, rec = _r1_half("大", witness3_jiazhu_lib_agree=True, witness3_jiazhu_near_only=True)
+    assert n == 1 and rec.admit                      # 大／天 不是登记的形近对：照放
+    monkeypatch.setattr(R, "_near_registry_pairs", lambda: frozenset({("大", "天")}))
+    n, rec = _r1_half("大", witness3_jiazhu_lib_agree=True, witness3_jiazhu_near_only=True)
+    assert n == 0 and not rec.admit and rec.evidence["lane_skip"]["why"] == "jiazhu_lib_differs"
+
+
+def test_r1_jiazhu_lib_agree_ignores_full_cells():
+    out, kw = _r1_setup(lib_char="大")
+    n, rs = _run(out, lane_witness3=True, witness3_jiazhu_lib_agree=True, **kw)
+    assert n == 1 and rs[5].admit
+
+
 def test_r1_needs_replace_op_and_r1_class():
     out, kw = _r1_setup()
     kw["amap"] = _ids({5: ("天", "equal")})
