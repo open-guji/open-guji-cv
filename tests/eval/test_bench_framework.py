@@ -376,6 +376,24 @@ def test_uid_two_stage_gone_ruled_reported(tmp_path):
     assert uid_gone_metrics(tmp_path / "nowhere") == {}
 
 
+def test_ruled_refs_filters_by_volume(tmp_path):
+    """u 按册独立计数（脉经 1、2 册号大面积重叠）：传 vol 时别册的裁定不算这册 u 的裁定（脉经 12-04 u11884 假阳性）。"""
+    from open_guji_cv.eval.decide_bench.uid_cover import ruled_refs
+    fb = tmp_path / "feedback"
+    (fb / "notes").mkdir(parents=True)
+    (fb / "events").mkdir()
+    (fb / "uid").mkdir()
+    (fb / "notes" / "1.jsonl").write_text(json.dumps({"book": "1", "u": 7, "cell": "3:1:1"}) + "\n", encoding="utf-8")
+    (fb / "notes" / "2.jsonl").write_text(json.dumps({"book": "2", "u": 7, "cell": "50:1:19a"}) + "\n", encoding="utf-8")
+    (fb / "events" / "keyed.jsonl").write_text(                              # 靠 key 第一段认册
+        json.dumps({"key": "2:19:3:15", "evidence": {"u": 7}}) + "\n" + json.dumps({"key": "1:19:3:15", "evidence": {"u": 7}}) + "\n",
+        encoding="utf-8")
+    (fb / "events" / "unknown.jsonl").write_text(json.dumps({"payload": {"u": 7}}) + "\n", encoding="utf-8")   # 看不出册：保守留着
+    assert ruled_refs(fb, [7], vol="1") == {7: ["events/keyed.jsonl", "events/unknown.jsonl", "notes/1.jsonl"]}
+    assert ruled_refs(fb, [7], vol="2") == {7: ["events/keyed.jsonl", "events/unknown.jsonl", "notes/2.jsonl"]}
+    assert set(ruled_refs(fb, [7])[7]) == {"events/keyed.jsonl", "events/unknown.jsonl", "notes/1.jsonl", "notes/2.jsonl"}   # 不传 vol 照旧
+
+
 def test_bench_skip_in_run_is_skipped_not_raised(tmp_path):
     """run 抛 BenchSkip（缺一份输入、不是跑崩）：execute 写成 skipped、reason 带原文，不抛。"""
     def run(ctx):
