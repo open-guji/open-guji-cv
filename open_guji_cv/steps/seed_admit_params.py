@@ -364,6 +364,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.match_ref_nm_gap, ("match_ref_nm_gap",)),
     (lambda p: not p.context_lib_dissent_gap_book, ("context_lib_dissent_gap_book",)),
     (lambda p: not p.ref_ctx_lib_dissent, ("ref_ctx_lib_dissent",)),
+    (lambda p: not p.ref_ctx_carved_gap, ("ref_ctx_carved_gap", "ref_ctx_carved_review_gap", "ref_ctx_carved_cov")),
     (lambda p: not p.pure_meaning_pairs, ("pure_meaning_pairs",)),
     (lambda p: not p._context_guard_on(), ("context_guard_cov",)),
     (lambda p: p.edge_pair_to == "freq", ("edge_pair_to",)),
@@ -1211,6 +1212,17 @@ class SeedAdmitParams(BaseModel):
     放行前，套用 `context` 通道那条库形互证 `context_lib_dissent`（库首位与该字语义不同、该字在库里落后 ≥ gap 〔缺省 0.03，
     `context_lib_dissent_gap_book` 设了取小〕或不在候选且首位 cov ≥ 0.93）→ 不放，doubt `ref_ctx_lib_dissent`，落人审。
     脉经 大.990／太.927，整理本太＋文意太 .89 把图上的大放成太。"""
+    ref_ctx_carved_gap: float = 0.0
+    """书级（CV4 2026-12-04，全唐文 039:54:9:22b 刻「昵」、整理本「眤」；缺省 0＝关、关时不进参数 dump、逐字节不变）：`ref_ctx` 通道
+    （整理本字＝文意字）原样放整理本字，不看库形。异体「看刻形」：整理本字 A 与库首位 B 是关系层**直接**异体边（`variants._direct_variant_edge`，
+    不含形近易混／通假来源）、书层 `codepoints` 没把两者归一（归一了语义同字、走 ref_lib）、`follow_ref` 没登记这一对，且 A 在库候选里时：
+    库首位 cov − A 的 cov ≥ 本值（如 0.02）→ 取 B（刻形），channel 仍 `ref_ctx`、记 `replaced_form={"from":A,"to":B,"src":"ref_ctx_carved"}`；
+    差距在 (0, `ref_ctx_carved_review_gap`) 之间 → 刻形难分，不放，doubt `ref_ctx_variant_form`，落人审；A 不在库候选里（库认的是别的字）→ 不动。
+    全唐文 001–060 回放见 ai-team domain/CV/A24/ref_ctx取刻形-1204/。"""
+    ref_ctx_carved_cov: float = 0.97
+    """配合 `ref_ctx_carved_gap`：库首位 cov 须 ≥ 本值才改取刻形（只管「改取」，近平手送审不看它）（全唐文 045:88:4:6 图上是「而」、库首位「洏」只有 .932，低置信的异体边不换）。"""
+    ref_ctx_carved_review_gap: float = 0.005
+    """配合 `ref_ctx_carved_gap`：库首位领先整理本字不足本值（但为正）时当作难分，送审。0＝不送审。"""
     pure_meaning_pairs: tuple = ()
     """纯文意字对不自动放（2026-12-04 CV4，脉经 1:24:11:13 千→干、1:22:3:18a 干→千；缺省空＝关、不进参数 dump、逐字节不变）：
     列表里的字对（如 `("千干",)`）刻本字形分不开，只能看文意；本格整理本字或库首位属某对、另一个字在整理本字或库前三里时，

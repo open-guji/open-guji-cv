@@ -4,7 +4,8 @@
 > `open_guji_cv/core/workspace.py` 顶部的 docstring 与其中的 `*_REL` 常量——
 > 改布局要**先改那边、再改这里**，两边不一致时以代码为准。
 >
-> **2026-09-20 迁仓**：各书工作区已并入 **`guji-workspace`** 一个仓（`open-guji/guji-workspace`），
+> **2026-12-05 老总仓下线**：下面的「2026-09-20 迁仓」已成历史——各书早已一书一仓（`guji-workspace` 组织下，仓根即工作区），`open-guji/guji-workspace` 不再使用。
+> **2026-09-20 迁仓（历史）**：各书工作区曾并入 `guji-workspace` 一个仓（`open-guji/guji-workspace`），
 > 一部书一个目录，目录名 = `<book-index id>-<书名>`，如
 > `96mid1ogzk-欽定四庫全書總目武英殿刻本`。`GUJI_WORKSPACE` / `-w` 指到**书目录**那一层，
 > 书目录内部结构不变。`products/`、`cache/`、`output/glyph.db` 仍不进 git（见书目录的
