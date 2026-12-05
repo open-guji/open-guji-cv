@@ -276,6 +276,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.shadow_veto, ("shadow_conf", "shadow_veto_variant_abstain")),
     (lambda p: p.lane_group_img_veto is None, ("lane_group_img_veto",)),
     (lambda p: not p.witness3_knn_veto, ("witness3_knn_veto",)),
+    (lambda p: not p.witness3_lib_guard, ("witness3_lib_guard",)),
     (lambda p: not p.near_knn_gap, ("near_knn_gap",)),
     (lambda p: not p.rare_ref_sparse,
      ("rare_ref_sparse", "rare_ref_sparse_max_n", "rare_ref_sparse_lead", "rare_ref_sparse_variant")),
@@ -784,6 +785,12 @@ class SeedAdmitParams(BaseModel):
     #    仍用表里的答案（证据 `ctx_drift`）；0＝逐字相同才用（2026-10-22 前的行为）。建表后重跑，邻格放行字会变（□→曰、徵→徴），
     #    vol04–10 己已巳／日曰约 40 格因此整条对不上而送审。
     group_flow_fingerprint: str = ""        # 自动填（开关开时）：字频表、规则文件、答案表内容哈希
+    witness3_lib_guard: bool = False
+    """witness3 库首位同词护栏（2026-12-02，CV4，全唐文 001–060 看图线评估；缺省关、关时不进 dump，`params_hash` 不变；缺省值等 A/B 定）：
+    `lane_witness3` 本要放整理本字 X，而库首位 Y≠X、Y 与 X 语义不同（`VariantMap.semantic`）、也没同在登记表同一个同义（`variant`）字组 →
+    不放，留待审并记 `doubts: witness3_lib_other`、`evidence.lane_skip = {lane: witness3, why: lib_other_word, lib, ref}`。
+    挡整理本系统性用错字、库里又没有真字的放行错（矒←髧：整理本把髡写成矒 7 格全错；笭←答、過←遇、兔←鬼、日←目、辦←辨、梁←粱）。
+    只收紧：放行→待审，不改任何已放行字。"""
     witness3_knn_veto: bool = False
     """witness3 本书刻例近邻否决（缺省关；关时不进 dump，`params_hash` 不变；全唐文形近字线 2026-11-04）：`lane_witness3`
     本要放行的格，用 `group_flow_near_knn` 那份本书刻例库在 {库首位, 整理本字} 里判，近邻 ≥ votes_min−1 票指向**库首位**、

@@ -898,6 +898,17 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
     return n
 
 
+def _lib_other_word(a: str, b: str, sem) -> bool:
+    """a、b 不是同一个字，也不在同一个形近／异体字组：语义不同（`VariantMap.semantic`）、关系层无直接异体边、
+    在登记表（`near_registry`）里没有同属的组（任何类型：曰日、括栝、日目 这类字组流程或形近表已管的对不拦）。"""
+    if sem(a) == sem(b) or _direct_variant_edge(a, b):
+        return False
+    from ..groups import near_registry
+    reg = near_registry.load()
+    ga = {g.id for g in reg.groups_of(a)}
+    return not any(g.id in ga for g in reg.groups_of(b))
+
+
 def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict,
                        vmap, witnesses_fn, canon=None, lib_n: dict | None = None, knn_veto=None,
                        variant_hook=None, rank_hook=None) -> int:
@@ -1046,6 +1057,11 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                                                          "witnesses": wc, "lib_form": {"from": ref, "cov": _sf, "via": "shape_first"}})
                             else:
                                 rec.evidence = {**ev, "lane_skip": {"lane": "witness3", "why": "lib_variant", "lib": lib}}
+                        elif p.witness3_lib_guard and lib and lib != ref and _lib_other_word(lib, ref, sem):
+                            # 库首位与整理本字不是同一个字（不同义异体组、语义也不同）：见证字只是整理本一家之言，库里没有它
+                            # （笭←答、過←遇、兔←鬼、矒←髧），不放，送审（`witness3_lib_guard`，2026-12-02，全唐文 001–060 评估）
+                            rec.evidence = {**ev, "lane_skip": {"lane": "witness3", "why": "lib_other_word", "lib": lib, "ref": ref}}
+                            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["witness3_lib_other"]))
                         elif knn_veto is not None and (kv := knn_veto(col.col, rec, lib, ref)):
                             rec.evidence = {**ev, "lane_skip": {"lane": "witness3", "why": "knn_veto", "lib": lib, **kv}}
                             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["witness3_knn_veto"]))
