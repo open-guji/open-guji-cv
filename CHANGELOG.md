@@ -6,6 +6,7 @@
 ## [未发版]
 
 - PATCH（指纹变更：`variants.json` 补三条 local:keben 边 → `variant_graph_fingerprint` 变，开着 lib_gate／open_set 的册相关步判过期，出过 v0.1 的册不重跑只标过期；CV3 12-05，Book 反馈 B6）：补关系边 𢎞↔弘、𤣥↔玄（避讳缺笔形）、𤣩↔玉（偏旁形），open_set 不再把库里收的缺笔形整批当库外反证（史記字形库探针 𢎞 3/3、玉 4/4 被降）；新增 `scripts/openset_shadow_report.py`（整册影子：会降／误降／救回／净收益）与 `scripts/openset_lib_probe.py`（无产物时用字形库人裁实例探批量误降，列出该补边的对）；glyph_openset 模块头加「开 enforce 之前」三步。
+- PATCH（12-05，GM2，Book 反馈清单 A8）：`scripts/seg_pins_check.py` 沙箱重跑有步失败（含上游缺失被拦）或某钉子列 cell_shrink 没出产物时，结论写「缺上游、未检」并以 2 退出，不再给「可以推」。仅脚本，不进任何 Step 指纹。
 ## [0.10.33] - 2026-12-05
 
 > 发版说明（CV0）：PATCH，从 dev 692b29d9 切。**配套 manager ≥ 0.7.98**（#1874 推包／重算闸／实验快照跳过 `_` 开头的册级目录，配 #2669）。

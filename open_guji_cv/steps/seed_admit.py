@@ -261,6 +261,7 @@ from .seed_admit_pick import (
     _confusable_char,
     _consensus_fallback,
     _context_lib_dissent,
+    _ref_ctx_carved,
     _nm_runner_gap,
     _context_variant_tie,
     _follow_ref_rival_hook,
@@ -1188,6 +1189,16 @@ class SeedAdmitStep(Step):
                         else:
                             ok, channel, prov = True, "ref_ctx", "context"
                             char = align_char
+                            if p.ref_ctx_carved_gap > 0:
+                                _act, _cb = _ref_ctx_carved(
+                                    align_char, r.candidates, p.ref_ctx_carved_gap, p.ref_ctx_carved_review_gap,
+                                    _parse_follow_ref(p.follow_ref), p.ref_ctx_carved_cov)
+                                if _act == "switch":
+                                    replaced_form = {"from": align_char, "to": _cb, "src": "ref_ctx_carved"}
+                                    char = _cb
+                                elif _act == "review":
+                                    ok, channel = False, None
+                                    doubts.append("ref_ctx_variant_form")
 
                 # `match_ref_nm_gap` 延伸到 context／ref_lib／ref_ctx 放行（脉经 1:24:11:13 干/千：整理本、库首位、文意三方都是干，
                 # 库第二名千只差 .008、匹配层护栏 never_match 已报形近；match_ref 被拦后改由 context 放，三方同错不独立）。
