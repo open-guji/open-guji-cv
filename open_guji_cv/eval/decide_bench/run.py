@@ -76,7 +76,7 @@ want = {_vn(x) for x in a.books.split(",")} if a.books else None
 here = Path(__file__).resolve().parent
 env = {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}
 # 冻结层自己的字块缓存 <工作目录>/cache/<工作区id>/<册>（键只按格号，和动态层／日常跑批或别的书同名册混用会互相覆盖）
-env.setdefault("PYTHONIOENCODING", "utf-8"); env.setdefault("HF_HUB_OFFLINE", "1"); env.setdefault("GUJI_CORPUS_DRIFT", "warn")
+env.setdefault("PYTHONIOENCODING", "utf-8"); env.setdefault("HF_HUB_OFFLINE", "1")
 runs = {"A": [], "B": []}
 #: bench 副本两段走（CV0／CV4 12-03）：manager 只在 bench 一次性副本上设 GUJI_BENCH_UID_ADVANCE=1（只写副本账、不 db sync）
 _UID_TWO_STAGE = os.environ.get("GUJI_BENCH_UID_ADVANCE") == "1"
@@ -109,7 +109,7 @@ def _uid_two_stage(b, vol, ws, cfg, v, vroot, final):
         raise SystemExit(f"✗ {b['ws']}/{vol} 变体 {v}：副本账 advance 失败（退出码 {r.returncode}），不往下评："
                          f"{(r.stderr or r.stdout).strip()[-400:]}")
     d = advance_delta(before, ledger_rows(led))
-    refs = ruled_refs(fb, d["gone"])
+    refs = ruled_refs(fb, d["gone"], vol=vol)   # u 按册独立计数，只认这一册的裁定（脉经 1、2 册 u 大面积重叠）
     rec = {"gone": len(d["gone"]), "new": len(d["new"]),
            "ruled": [{"u": u, "page": d["gone"][u], "refs": refs[u]} for u in sorted(refs)]}
     gf = work / f"uid_gone-{a.name}.json"
