@@ -1220,9 +1220,9 @@ class SeedAdmitParams(BaseModel):
     """配合 `ref_ctx_carved_gap`：库首位领先整理本字不足本值（但为正）时当作难分，送审。0＝不送审。"""
     ref_carved_pairs: str = ""
     """书级刻形字对表（CV4 2026-12-05，全唐文近平手读回 233 格；缺省空＝关、关时不进参数 dump、逐字节不变）：逗号分隔，
-    每项「甲乙>取」，如 `望朢>望,別别>别`。`ref_ctx`（整理本字＝文意字）与 `witness3` 通道里，整理本字与库首位恰是表里一对 →
-    直接取表字，不看 `ref_ctx_carved_gap`／cov：表字＝整理本字照放，表字＝库首位按刻形放库首位（`replaced_form.src=ref_ctx_carved`；
-    witness3 记 `lib_form.via=carved_edge`）；`follow_ref` 登记的对优先于本表；没命中的格不受影响（`ref_ctx_carved_gap` 为 0 时仍照旧）。
+    每项「甲乙>取」，如 `望朢>望,別别>别`。任一机器通道（人裁除外）放行的字与库首位恰是表里一对 → 取表字，不看
+    `ref_ctx_carved_gap`／cov：表字＝整理本字照放，表字＝库首位按刻形放库首位（`replaced_form.src=ref_carved_pairs`；
+    ref_ctx／witness3 通道内亦认）；`follow_ref` 登记的对优先于本表；没命中的格不受影响。
     只收「读回整簇方向一致、≥8 格」的对；扩表须先用 release_bench 复核（错 0、样本 ≥30）。
     全唐文 061 册起书层可用：`望朢>望,別别>别,遙遥>遥,囘回>囘,㵎澗>澗,隲騭>騭,裦襃>裦`（出处：ai-team
     domain/CV/A24/ref_ctx取刻形-1204/近平手读回分析-1205.md，001–060 读回样本；001–060 已出 v0.1 的册不重跑）。"""
