@@ -30,6 +30,9 @@ def check(eng, steps: list[str]) -> list[str]:
             out.append("没装 torch：Step3 row_segment 的切点裁判（cut_judge=unet）会悄悄退回旧规则，产物和装了 torch 的不一样")
         elif not Path(JUDGE_CKPT).is_file():
             out.append(f"缺切点裁判权重 {JUDGE_CKPT}：Step3 会悄悄退回旧规则")
+    msg = _cv2_version_mismatch(eng, steps)
+    if msg:
+        out.append(msg)
     cq = _params(eng, "cut_gate", "cell_quality") if ("cell_shrink" in steps or "cut_gate" in steps) else None
     if cq:
         from .gates import cell_quality as CQ
@@ -58,6 +61,38 @@ def check(eng, steps: list[str]) -> list[str]:
         if msg:
             out.append(msg)
     return out
+
+
+def _cv2_major() -> int | None:
+    """本机 OpenCV 主版本；没装或读不出返回 None。"""
+    try:
+        import cv2
+        return int(str(cv2.__version__).split(".")[0])
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _cv2_version_mismatch(eng, steps: list[str]) -> str | None:
+    """走了 cv2 浮点实现的步骤，OpenCV 主版本不是 5 就拒跑（cv#1098）。
+
+    OpenCV 4.10 与 5.0 的 warpPerspective／remap／float32 resize 末位不同（2026-12-05 同图实测），
+    列图差 1 级灰度，UNet 距离分量跟着差（全唐文 012:99:1 dis_unet 151/154），挤格判断翻转、同 commit 产物不同。
+    `column_warp.det_warp`（缺省开）与 `row_segment.cut_judge: unet_f64`（缺省）走 numpy 双精度实现，
+    与 OpenCV 版本无关，所以只在两者之一被写成旧行为（det_warp: false／cut_judge: unet）时才查。
+    pyproject 钉了 `opencv-python-headless>=5.0,<5.1`；不是 5 说明这台机器没按锁装。"""
+    legacy = []
+    if "column_warp" in steps and _params(eng, "column_warp", "det_warp") is False:
+        legacy.append("column_warp.det_warp=false")
+    if "row_segment" in steps and _params(eng, "row_segment", "cut_judge") == "unet":
+        legacy.append("row_segment.cut_judge=unet")
+    if not legacy:
+        return None
+    major = _cv2_major()
+    if major is None or major == 5:
+        return None
+    return (f"本机 OpenCV 主版本 {major}，不是执行机的 5.x，而这次要跑的步骤用了依赖 OpenCV 浮点实现的旧行为"
+            f"（{'、'.join(legacy)}）：同 commit 的产物会和执行机不同（cv#1098）。按 uv.lock 装 opencv-python-headless 5.0.x，"
+            "或把这两项改回缺省（det_warp 开、cut_judge: unet_f64，与 OpenCV 版本无关）")
 
 
 def _human_events_missing(db_path) -> str | None:
