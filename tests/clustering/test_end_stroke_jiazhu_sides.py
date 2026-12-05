@@ -67,3 +67,12 @@ def test_jiazhu_tail_whole_off_by_default_not_in_dump():
     assert CellShrinkParams().jiazhu_tail_whole is False
     assert "jiazhu_tail_whole" not in CellShrinkParams().model_dump()
     assert CellShrinkParams(jiazhu_tail_whole=True).model_dump()["jiazhu_tail_whole"] is True
+
+
+def test_jiazhu_sides_tail_whole_b_goes_left():
+    """只有左行有字的格：伸过缝到右边的笔画整块归左行（史記 37:213:3:14b「户」）。"""
+    from open_guji_cv.clustering.extractor import _jiazhu_sides
+    pre = np.full((40, 60), 255, np.uint8)
+    pre[5:15, 10:50] = 0
+    whole = _jiazhu_sides(pre, 30, tail_whole="b")
+    assert not whole[10, 10:50].any()
