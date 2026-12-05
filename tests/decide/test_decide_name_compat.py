@@ -207,14 +207,80 @@ def test_migrate_renames_without_deleting_and_archives_sha(tmp_path):
     assert plan(tmp_path, BOOK)["state"] == "done" and migrate(tmp_path, BOOK)["state"] == "done"          # 幂等
 
 
-def test_migrate_refuses_when_both_dirs_have_pages(tmp_path):
-    _write_old(tmp_path)
-    d = tmp_path / BOOK / "char_decide"
-    d.mkdir()
-    (d / "p0001.json").write_text(json.dumps({"char_decide": {}}), encoding="utf-8")
-    with pytest.raises(RuntimeError, match="并存"):
-        migrate(tmp_path, BOOK)
-    assert (tmp_path / BOOK / "seed_admit" / "p0001.json").exists()
+def _put_new(st: ProductStore, page: int, n_auto: int, *, fp: str = "newfp") -> str:
+    """在 char_decide/ 里写一页（模拟改名版 cv 局部重跑）并登 manifest。"""
+    pg = _page(page)
+    pg.n_auto = n_auto
+    _, sha = st.write(BOOK, "char_decide", f"p{page:04d}", {"char_decide": pg})
+    st.manifest(BOOK, "char_decide").put(ManifestEntry(key=f"p{page:04d}", fingerprint=fp, sha256=sha, params_hash="ph", upstream={"glyph_match": "g"}))
+    return sha
+
+
+def test_migrate_mixed_merges_per_page_three_distributions(tmp_path):
+    """新旧并存三种页分布：只在旧（迁入）、只在新（原样）、两边都有（新的为准，旧页进档案）。"""
+    st = _write_old(tmp_path, pages=(1, 2, 3))                 # 旧：p1 p2 p3
+    sha4 = _put_new(st, 4, 44)                                 # 只在新：p4
+    sha2 = _put_new(st, 2, 77)                                 # 两边都有：p2（新跑过，n_auto=77）
+    # 下游：p1（迁入页）、p2（两边都有页）都挂着旧键 seed_admit
+    for k in ("p0001", "p0002"):
+        st.manifest(BOOK, "decide_gate").put(ManifestEntry(key=k, fingerprint="gfp", sha256="gs",
+                                                           upstream={"seed_admit": st.sha(BOOK, "seed_admit", k)}))
+    pl = plan(tmp_path, BOOK)
+    assert (pl["state"], pl["new_pages"], pl["old_only"], pl["overlap"]) == ("mixed", 2, 2, 1)
+    assert migrate(tmp_path, BOOK, dry_run=True)["state"] == "mixed" and (tmp_path / BOOK / "seed_admit" / "p0001.json").exists()   # dry-run 不动
+
+    rep = migrate(tmp_path, BOOK, convert=lambda sid, k, e: {"fingerprint": f"conv-{sid}-{k}"})
+    assert rep["state"] == "merged" and rep["moved_in"] == 2 and rep["overlap_new_wins"] == ["p0002"] and rep["fingerprint_converted"] == 2
+    nd = tmp_path / BOOK / "char_decide"
+    assert sorted(f.name for f in nd.glob("p*.json")) == ["p0001.json", "p0002.json", "p0003.json", "p0004.json"]
+    assert not (tmp_path / BOOK / "seed_admit").exists() and (tmp_path / BOOK / rep["old_dir_archived_to"] / "p0002.json").exists()   # 旧页没删，进档案
+    assert (tmp_path / BOOK / rep["old_dir_archived_to"] / "p0001.json").exists()
+    st2 = ProductStore(tmp_path)
+    assert read_final_store(st2, BOOK, "p0002").n_auto == 77                       # 两边都有：新的为准
+    assert read_final_store(st2, BOOK, "p0004").n_auto == 44 and read_final_store(st2, BOOK, "p0001").model_dump() == _page(1).model_dump()
+    assert list(json.loads((nd / "p0001.json").read_text(encoding="utf-8"))) == ["char_decide"]
+    m = st2.manifest(BOOK, "char_decide")
+    assert m.get("p0001").fingerprint == "conv-char_decide-p0001" and m.get("p0001").sha256 == st2.sha(BOOK, "char_decide", "p0001")   # 迁入页：指纹换算、sha 取新文件
+    assert m.get("p0003").sha256 == st2.sha(BOOK, "char_decide", "p0003")
+    assert m.get("p0002").fingerprint == "newfp" and m.get("p0002").sha256 == sha2 and m.get("p0004").sha256 == sha4         # 新目录原有条目不动
+    g1, g2 = st2.manifest(BOOK, "decide_gate").get("p0001"), st2.manifest(BOOK, "decide_gate").get("p0002")
+    assert list(g1.upstream) == ["char_decide"] and g1.upstream["char_decide"] == m.get("p0001").sha256      # 迁入页下游：换键换 sha
+    assert list(g2.upstream) == ["seed_admit"] and g2.fingerprint == "gfp"   # 被覆盖页：下游原样，照常过期
+    assert rep["downstream_legacy_upstream_kept"] == {"decide_gate": 1}
+    assert (nd / "_manifest.jsonl.pre-rename").exists() and (tmp_path / BOOK / ARCHIVE_NAME).exists()
+    assert not dn.both_dirs_exist(tmp_path, BOOK) and plan(tmp_path, BOOK)["state"] == "done" and migrate(tmp_path, BOOK)["state"] == "done"   # 幂等
+
+
+def test_migrate_mixed_only_new_pages_all_overlap_and_prev(tmp_path):
+    """边界：旧页全被新页覆盖（迁入 0 页）；旧独有页带 _prev 一并迁。"""
+    st = _write_old(tmp_path, pages=(1, 2))
+    _put_new(st, 1, 11)
+    _put_new(st, 2, 22)
+    rep = migrate(tmp_path, BOOK)
+    assert rep["state"] == "merged" and rep["moved_in"] == 0 and rep["overlap_new_wins"] == ["p0001", "p0002"]
+    assert read_final_store(ProductStore(tmp_path), BOOK, "p0001").n_auto == 11
+
+    root = tmp_path / "b"
+    st = _write_old(root, pages=(1, 2))
+    _put_new(st, 2, 22)
+    st.write(BOOK, "seed_admit", "p0001", {"seed_admit": _page(1)})              # 再写一次，p0001 有了 _prev
+    prev = root / BOOK / "seed_admit" / "_prev" / "p0001.json"
+    assert prev.exists()
+    migrate(root, BOOK)
+    assert list(json.loads((root / BOOK / "char_decide" / "_prev" / "p0001.json").read_text(encoding="utf-8"))) == ["char_decide"]
+
+
+def test_migrate_mixed_resumes_after_interruption(tmp_path):
+    """中途断了（某旧独有页已在新目录、旧目录里还有）再跑：当成两边都有，结果与一次跑完一致，旧页不丢。"""
+    st = _write_old(tmp_path, pages=(1, 2, 3))
+    _put_new(st, 9, 9)
+    import shutil
+    shutil.copy(tmp_path / BOOK / "seed_admit" / "p0001.json", tmp_path / BOOK / "char_decide" / "p0001.json")   # 断点：p1 已复制过去（顶层键还是旧的）
+    rep = migrate(tmp_path, BOOK)
+    assert rep["state"] == "merged"
+    st2 = ProductStore(tmp_path)
+    for p in (1, 2, 3, 9):
+        assert read_final_store(st2, BOOK, f"p{p:04d}") is not None
 
 
 def test_migrate_name_command_registered_and_step_renamed():

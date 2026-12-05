@@ -592,6 +592,12 @@ def cmd_migrate_name(args) -> None:
         print(json.dumps(rep, ensure_ascii=False))
         return
     print(f"{args.book}：{rep['state']}，{rep.get('pages', 0)} 页" + (f"；下游 {', '.join(rep['downstream'])}" if rep.get("downstream") else ""))
+    if rep["state"] == "mixed":
+        print(f"  新旧目录并存：char_decide/ {rep['new_pages']} 页、seed_admit/ 独有 {rep['old_only']} 页、两边都有 {rep['overlap']} 页；"
+              f"去掉 --dry-run 逐页合并（新的为准，旧独有页迁入，旧目录残余挪去 _seed_admit_pre_merge/ 留档）")
+    if rep["state"] == "merged":
+        print(f"  合并：迁入 {rep['moved_in']} 页，换算指纹 {rep['fingerprint_converted']} 条，两边都有 {len(rep['overlap_new_wins'])} 页以新的为准；"
+              f"旧目录已挪到 {rep['old_dir_archived_to']}/")
     if rep["state"] == "migrated":
         print(f"  改键 {rep['pages_changed']} 页，换算指纹 {rep['fingerprint_converted']} 条；sha 清单见 {root / args.book / '_migrate_char_decide.json'}")
 
@@ -611,8 +617,8 @@ def cmd_status(args) -> None:
     print(f"{st['book']} · {st['pipeline']} · {len(pages)} 页")
     from .core.decide_names import ADMIT_STEPS, both_dirs_exist
     if both_dirs_exist(eng.store.root, eng.book.id):
-        print(f"  ⚠ 收尾步新旧目录并存（{' 与 '.join(s + '/' for s in ADMIT_STEPS)}）：读产物以 {ADMIT_STEPS[0]}/ 为准，"
-              f"{ADMIT_STEPS[1]}/ 只在没有新目录时读；查清后删掉多余那份（或 `guji-cv decide migrate-name`）")
+        print(f"  ⚠ 收尾步新旧目录并存（{' 与 '.join(s + '/' for s in ADMIT_STEPS)}）：按页读口新的优先、旧的补缺页，按目录读口只认 {ADMIT_STEPS[0]}/，"
+              f"引擎也只认 {ADMIT_STEPS[0]}/（旧独有页算缺失、下游阻塞）；先 `guji-cv decide migrate-name --dry-run` 看页分布，再去掉 --dry-run 逐页合并")
     if getattr(eng.book, "glyph_pin", None):
         from .core.glyph_pin import pin_state
         ps = pin_state(eng.book) or {}
