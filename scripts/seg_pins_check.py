@@ -101,6 +101,7 @@ def main(argv=None) -> int:
 
     from open_guji_cv.products.cache import ImageCache
     cache = ImageCache()
+    unchecked = False
     if a.no_run:
         store = ProductStore()
         old_store = ProductStore(Path(a.old_products)) if a.old_products else None
@@ -116,6 +117,7 @@ def main(argv=None) -> int:
         errs = pc.run_failures(rep) if rep is not None else []
         lines += [f"- 沙箱重跑失败：{e}" for e in errs]
         bad |= bool(errs)
+        unchecked = bool(errs)       # 沙箱里有步失败（含上游缺失被拦）：下面各节读到的是残缺产物，不能给「可以推」
     lines.append("")
 
     # 1. 钉子 vs cell_shrink
@@ -125,8 +127,9 @@ def main(argv=None) -> int:
         chars = store.read(book, "cell_shrink", page_key(pg), "char_index")
         cc = None if chars is None else next((c for c in chars.columns if c.col == col), None)
         if chars is None:
-            lines.append(f"- {book}:{pg}:{col} cell_shrink 没出产物（重跑失败或上游缺失）")
+            lines.append(f"- {book}:{pg}:{col} cell_shrink 没出产物（重跑失败或上游缺失）：缺上游、未检")
             n1 += 1
+            unchecked = True
             continue
         for p in pc.check_pin_vs_chars(new[(pg, col)], cc):
             lines.append(f"- {book}:{pg}:{col} {p}")
@@ -249,6 +252,12 @@ def main(argv=None) -> int:
                                                         for (e, k), n in sorted(adup.items())))]
     bad |= bool(dup) or bool(adup)
 
+    if unchecked:
+        lines += ["", "结论：**缺上游、未检**——沙箱重跑有步失败或 cell_shrink 没出产物，上面各节读到的是残缺产物，不给「可以推」；"
+                      "补齐上游（先 `guji db pull`／跑上游步）后重跑本预检"]
+        (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print("\n".join(lines))
+        return 2
     lines += ["", f"结论：{'有问题，先处理再推' if bad else '可以推'}"]
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
