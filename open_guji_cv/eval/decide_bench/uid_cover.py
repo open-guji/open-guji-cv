@@ -74,9 +74,42 @@ def advance_delta(before: list[dict], after: list[dict]) -> dict:
     return {"gone": gone, "new": new}
 
 
-def ruled_refs(fb_root, us, limit: int = 5) -> dict[int, list[str]]:
+def _norm_vol(x) -> str | None:
+    if x is None or isinstance(x, bool):
+        return None
+    t = str(x).strip()
+    if not t:
+        return None
+    return str(int(t)) if t.isdigit() else t
+
+
+def _row_vols(obj) -> set[str]:
+    """一行记录自己说的册：`book`／`vol` 字段、`key`（`册:页:列:格`）的第一段；顶层和 `payload`、`anchor`、`evidence` 一层里找。"""
+    out: set[str] = set()
+    if not isinstance(obj, dict):
+        return out
+    for d in (obj, *(obj.get(k) for k in ("payload", "anchor", "evidence"))):
+        if not isinstance(d, dict):
+            continue
+        for k in ("book", "vol"):
+            v = _norm_vol(d.get(k))
+            if v:
+                out.add(v)
+        key = d.get("key")
+        if isinstance(key, str) and ":" in key:
+            v = _norm_vol(key.split(":", 1)[0])
+            if v:
+                out.add(v)
+    return out
+
+
+def ruled_refs(fb_root, us, limit: int = 5, vol: str | None = None) -> dict[int, list[str]]:
     """反馈目录（身份账 `uid/` 除外）里引用了这些 u 的裁定：人裁、AI 裁定、钉子、锚点、待审单都按 `"u": N` 认。
-    → {u: [相对路径…]}。只读，按行扫。"""
+    → {u: [相对路径…]}。只读，按行扫。
+
+    u 按册独立计数（脉经 1、2 册的号大面积重叠），传 `vol` 时只认这一册的：记录自己带 `book`／`vol`／`key` 且不是这册的丢掉，
+    文件名是册号（`notes/2.jsonl`）且不是这册的整个文件丢掉；记录里看不出册的保守留着（宁可多报缺口，不悄悄放过）。"""
+    import json
     import re
     from pathlib import Path
     want = set(int(u) for u in us)
@@ -84,6 +117,7 @@ def ruled_refs(fb_root, us, limit: int = 5) -> dict[int, list[str]]:
     root = Path(fb_root) if fb_root else None
     if not want or root is None or not root.is_dir():
         return out
+    me = _norm_vol(vol)
     pat = re.compile(r'"u"\s*:\s*(\d+)')
     for p in sorted(root.rglob("*")):
         if not p.is_file() or p.suffix not in (".jsonl", ".json"):
@@ -91,13 +125,25 @@ def ruled_refs(fb_root, us, limit: int = 5) -> dict[int, list[str]]:
         rel = p.relative_to(root).as_posix()
         if rel.startswith("uid/"):
             continue
+        if me is not None and p.stem.isdigit() and _norm_vol(p.stem) != me:
+            continue
         try:
             txt = p.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        for m in pat.finditer(txt):
-            u = int(m.group(1))
-            if u in want:
+        for line in (txt.splitlines() if p.suffix == ".jsonl" else [txt]):
+            hits = [int(m.group(1)) for m in pat.finditer(line)]
+            hits = [u for u in hits if u in want]
+            if not hits:
+                continue
+            if me is not None and p.suffix == ".jsonl":
+                try:
+                    vs = _row_vols(json.loads(line))
+                except ValueError:
+                    vs = set()
+                if vs and me not in vs:
+                    continue
+            for u in hits:
                 lst = out.setdefault(u, [])
                 if rel not in lst and len(lst) < limit:
                     lst.append(rel)
