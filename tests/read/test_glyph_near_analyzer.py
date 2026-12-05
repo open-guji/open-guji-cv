@@ -174,10 +174,10 @@ def test_new_steps_off_by_default(tmp_path):
         e = Engine(book, pl, store=ProductStore(tmp_path / "p"), cache=ImageCache(tmp_path / "c"), log=lambda s: None)
         return e._enabled(pl.steps)
 
-    off = enabled(make_book())
-    assert "glyph_near" not in off and "glyph_analyzer" not in off and "glyph_match" in off
-    on = enabled(make_book(params={"glyph_analyzer": {"enabled": True}}))
-    assert "glyph_analyzer" in on and "glyph_near" not in on
+    off = enabled(make_book())      # 2026-12-05 起收尾缺省开；3b 在夹具关掉通用组后 groups 空＝不跑
+    assert "glyph_near" not in off and "glyph_analyzer" in off and "glyph_match" in off
+    off2 = enabled(make_book(params={"glyph_analyzer": {"enabled": False}}))
+    assert "glyph_analyzer" not in off2 and "glyph_near" not in off2
 
 
 # ── 端到端：随机小 CNN ────────────────────────────────────────────────
@@ -236,3 +236,17 @@ def test_p_other_only_serialized_when_set():
     r = FinalRec(id="b:1:1:1", slot=1, p_other=0.05)
     assert r.model_dump(mode="json")["p_other"] == 0.05
     assert FinalRec.model_validate_json(r.model_dump_json()).p_other == 0.05
+
+
+@pytest.mark.real_near_universal
+def test_universal_default_groups():
+    """2026-12-05：`glyph_near.universal` 缺省开，登记表里带 flow_shape 的注册组自动挂；书里同 id 的组盖掉通用的；`universal: false` 全关。"""
+    from open_guji_cv.steps.glyph_near import GlyphNearParams
+    p = GlyphNearParams()
+    assert len(p.groups) >= 70 and p.methods_sha
+    assert all(set(v["methods"]) == {"flow_shape"} and v["trigger"] == "cands" for v in p.groups.values())
+    mine = {"rr": {"ref": "rr", "trigger": "cands", "methods": {"rr_shape": "config/groups/rr_shape.json"}}}
+    q = GlyphNearParams(groups=mine)
+    assert list(q.groups["rr"]["methods"]) == ["rr_shape"] and len(q.groups) == len(p.groups)
+    z = GlyphNearParams(universal=False)
+    assert z.groups == {} and z.methods_sha == ""

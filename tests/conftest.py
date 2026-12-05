@@ -451,3 +451,13 @@ def _sim_default_off(request, monkeypatch):
         return
     from open_guji_cv.steps import glyph_match
     monkeypatch.setattr(glyph_match, "_SIM_DEFAULT_ON", False)
+
+
+@pytest.fixture(autouse=True)
+def _near_universal_off(request, monkeypatch):
+    """`glyph_near.universal` 2026-12-05 起缺省开（79 个通用 flow_shape 组）；合成书的 3b 测试不是在测它，夹具关回去。
+    要测真缺省的打 `@pytest.mark.real_near_universal`。manager `tests/from_cv` 借这份 conftest。"""
+    if request.node.get_closest_marker("real_near_universal"):
+        return
+    from open_guji_cv.steps import glyph_near
+    monkeypatch.setattr(glyph_near, "_UNIVERSAL_ON", False)
