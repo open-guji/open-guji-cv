@@ -160,7 +160,7 @@ def resolved_manual_cells(book: str) -> dict[tuple[int, int], list[dict]]:
     切分算法在这一列上怎么也切不对（职名页雙行相位不齐、压扁密排、正文页挤成半高的卷题）时，
     人对着原图把每个字框定下来，格号（`slot` + `sub`）按定本。`row_segment` 在该页重跑时直接
     采用，不再跑切分；裁决不进指纹，靠该页显式重跑生效（同 `resolved_slots`）。
-    卡片 id `book:page:col`，`expected.cells` 是上面那张表，`kind` 取 char / jiazhu_a / jiazhu_b。
+    卡片 id `book:page:col`，`expected.cells` 是上面那张表，`kind` 取 char / jiazhu_a / jiazhu_b / jiazhu_solo（單行小注，sub 空）/ blank。
     """
     from ..gold.store import verdict_store
     out: dict[tuple[int, int], list[dict]] = {}
@@ -189,7 +189,7 @@ def resolved_inverted(book: str) -> dict[int, dict]:
     return _r(book)
 
 
-MANUAL_CELL_KINDS = frozenset({"char", "jiazhu_a", "jiazhu_b", "blank"})   # blank：空位钉（manager #1671，12-03 加）
+MANUAL_CELL_KINDS = frozenset({"char", "jiazhu_a", "jiazhu_b", "jiazhu_solo", "blank"})   # blank：空位钉（manager #1671，12-03 加）；jiazhu_solo：單行小注（MJ 12-04，此前只能借 jiazhu_a 的壳）
 MANUAL_CELL_KEYS = ("slot", "kind", "y0", "y1", "x0", "x1")
 
 
@@ -215,7 +215,7 @@ def check_manual_cells(path) -> list[str]:
     """逐行检查 manual-cells 分片（`feedback/verdicts/char-segmentation/manual-cells/items.jsonl`），返回问题清单；空＝没问题。
 
     查：能否解析成金标条目；anchor 有 book／page／col；`expected.cells` 非空，每格有 slot、kind、y0、y1、x0、x1，
-    kind 在 char／jiazhu_a／jiazhu_b／blank 里，y0<y1、x0<x1；同一列 slot＋sub 不重复；history 每条有 ts、change、why。"""
+    kind 在 char／jiazhu_a／jiazhu_b／jiazhu_solo／blank 里，y0<y1、x0<x1；同一列 slot＋sub 不重复；history 每条有 ts、change、why。"""
     import json as _json
     from ..gold.item import GoldItem
     problems: list[str] = []

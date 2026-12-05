@@ -9,6 +9,8 @@
 
 **冻结包与书层配置**（2026-12-01 CV0，`bench.frozen_config_drift`）：`needs` 含 `config` 的 bench 若给了 `res.frozen`，框架逐册逐步只看书层（含本次 `--params`）显式写的键，与冻结包索引 `sources.<册>.param_parts`（打包时逐字段参数短哈希）比，变了的记 `env.frozen_config_drift`＝{册: [步…]}；cv 缺省变了不算。打包时没记 param_parts 的旧包不报。只记不判；护栏总表见到它归「书层换钉·需重冻」，由切字线按现行书层重冻。
 
+**语料漂移不绕**（2026-12-04 CV0，总管定）：bench 一律按书钉的语料跑，代码里不许缺省设 `GUJI_CORPUS_DRIFT=warn`（`tests/eval/test_bench_framework.py` 守着）；起跑环境里设了 warn 的结果判 failed。遇 CorpusDrift：书层改钉到与这版 cv 一致的语料版本，或在中心库 exp/ 分支出新语料版本再跑。
+
 **回退旧产物**（2026-12-02 CV0）：本步没出产物、打分读了快照里的旧产物顶替时，请在 metrics 报 `fallback_cells`＝这类格数；>0 可信门判 failed（分数不是被评版本的）。
 
 **身份账两段走**（2026-12-03 CV0／CV4，GM2）：`decide`／`decide-gate`／`decide-groups` 在 bench 一次性副本上（manager 设 `GUJI_BENCH_UID_ADVANCE=1`）先用现行代码跑 exp，再 `guji uid advance <册> --products <这份产物>` 进**副本**身份账（不 db sync），只重放 char_decide 再打分。advance 时旧 u 接不上（gone）且挂着人裁／AI 裁定／钉子的格报 `uid_gone_ruled`（明细 `uid_gone_ruled_cells`），>0 可信门判 failed、不分 strict、promote 拒升；`uid_gone_cells`、`uid_new_cells` 只给人看；金标格 u 接不上照旧记缺格进缺样本率。`uid_gap_pages` 只在带 `strict_uid` 时判。
@@ -95,6 +97,7 @@
 
 **定字类 bench 的人裁口径（CV4 2026-12-01，核查见 ai-team `domain/CV/CV4/定字评测人裁污染核查-2026-12-01.md`）**：
 - 评测口径层（`decide_bench/eval_block.py`）统一关两处：`use_human_verdicts=false`、`seed_admit.vis_ruling_skip_human=true`（人判裁定不读）；`decide`／`decide-gate`／`decide-groups` 的 metrics 报 `human_leak`（金标格上被评产物走人裁来源的格数，应 0）。
+- **`decide --arg from=<步骤>`／`from_b=<步骤>`**（CV4 12-04，缺省空＝起点不变）：把分片起跑步提前（拷分片改 `from`，其后各步在本次代码上重算），评第三步缺省关的新信号用，如 `from=glyph_ocr`（B 臂 `--params` 开 `glyph_ocr.enabled`、`glyph_candidate.enabled/ocr_fuse`、`glyph_analyzer.enabled`）。`from_b` 只作用于带 `--params` 的 B 臂（`guji bench ab` 的 A 臂仍从 align_ref 起，省掉 A 臂白跑 OCR）。exp 对区间内没打开的可选步骤也点名跑，`env_check.optional_off_steps` 对其「上游缺失」放行（只看 `--params`，册层打开的不在此列）。不与 `lib=heldout`、d4 对照同给。
 - **`decide-guards` 与 `shiji-multi` 的护栏路径只当护栏、不当精度**：它们读含人裁的现成 main 产物，事故回归例「放行字＝人裁字」在含人裁产物上必然成立；准确率只引 decide 冻结层（关人裁重跑）的数。
 - 已知仍不独立：字形库近邻刻例（同批人裁入库的邻格）、cell-state 的 non_char 金标与排除名单同源；12-01 之前人判的裁定记成 actor=model，评测认不出（等 GM2 回填 level）。涉及形近字线（宫官、己已巳、日曰、符号圈）的 3b／定字精度对外注「可能含人裁泄漏」。
 
