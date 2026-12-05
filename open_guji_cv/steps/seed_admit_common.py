@@ -153,6 +153,8 @@ _LANE_HARD = frozenset({"context_blank_cell", "context_tall_cell", "form_open", 
                         "match_ref_nm_gap",
                         # ref_ctx 遇库首位高置信异字拦下的格（`ref_ctx_lib_dissent`）：同理
                         "ref_ctx_lib_dissent", "pure_meaning_pair",
+                        # ref_ctx 与库首位互为异体、库形难分拦下的格（`ref_ctx_carved_gap`）：同理
+                        "ref_ctx_variant_form",
                         # 坐标对位与现役对位不一致拦下的 ref_lib 格（`ref_lib_coord_dissent`）：同理
                         "ref_lib_coord_dissent",
                         # 坐标对位与 match_solo 系放行字不一致拦下的格（`solo_coord_dissent`）：同理
