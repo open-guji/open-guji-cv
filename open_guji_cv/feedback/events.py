@@ -274,7 +274,9 @@ def counts_as_pin(e) -> bool:
 #: 12-02 定（CV0 最终定案；SJ-unrec-1130 经用户 06:17Z 本人确认）：史記 SJ-3a-1130（9 格）、SJ-unrec-1130（40 格）算人裁。
 #: 其余仍不认：SJ-cmp-1201、SJ-wiki-1130（GM2 核实为 SJ 自判）、SJ-ref2-1130、SJ-ref2b-1130、SJ-tail-1201、SJ-lac-1129、SJ-pua-1129，
 #: 殿本 H-newchar-1201-f8 的 by=anon:sheldon（6 条）是用户本人票，照认（CV0 12-02 定：白名单三项，不是缺省空）。要加由 CV0 定。
-U_BIND_ANON_ALLOW: tuple[str, ...] = ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130")
+#: 12-05 加网站匿名投票号 anon:010088dcf43c462b（用户 12-05 经 CV0 确认是本人；中心库 12-05 实查 by=该号 17 条：
+#: 史記 7、殿本 6、全唐文 3、脉经 1，17 格各一条，账里 u 现格都与事件格号相同，加入不改任何格的字）。
+U_BIND_ANON_ALLOW: tuple[str, ...] = ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130", "anon:010088dcf43c462b")
 
 #: 按 u 绑格是否要求 `payload.level` 明写 `human`。CV0 12-02 定（更正稿）：人裁＝actor=user 且 level 为 human 或缺失，
 #: 故缺省 False：actor=user 而没写 level 的按 `event_level` 认作人裁（与中心库 `events.level` 虚拟列同口径）——

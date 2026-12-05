@@ -651,8 +651,11 @@ def foreign_holds(ctx: RunContext, page: int) -> dict[str, dict]:
         man = ctx.product("row_segment_gate_manifest", page)
     except Exception:  # noqa: BLE001 — 读不出当没有，不挡收尾
         return {}
+    # 备选遍（AltView）里换成备选切法的列：hold 是主切法格上量的，格号虽同、框不同，不能压到备选格上
+    alt_cols = ctx.alt_cols(page) if hasattr(ctx, "alt_cols") else frozenset()
     return {f.char_id: {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
-            for col in getattr(man, "columns", None) or [] for f in getattr(col, "cells_foreign", None) or []
+            for col in getattr(man, "columns", None) or [] if getattr(col, "col", None) not in alt_cols
+            for f in getattr(col, "cells_foreign", None) or []
             if getattr(f, "hold", False) and f.char_id}
 
 

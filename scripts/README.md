@@ -205,7 +205,7 @@
 - `research_split_scan.py`：调查脚本：全册扫描 _split_touching 的工作面（P2 #12 曲线切分前置量面）。
 - `reshift_cutline_gold.py`：切线金标坐标整体平移：Step2 列窗上界变了，把金标搬到当前坐标系。
 - `resync_human_verdicts.py`：把字形库里的人裁记录对齐到**最新**裁定事件：改判被幂等闸挡住的，撤旧进新。
-- `round_check.py`：一轮审阅的体检（命令行外壳）。判据与阈值在 `open_guji_cv/eval/round_check.py`。
+- `round_check.py`：一轮审阅的体检（命令行外壳）。判据与阈值在 guji-manager `guji_manager/eval/round_check.py`。
 - `run_llm_context_eval.py`：一条命令：出题 → 调外部大模型 API → 算分 → 出报告。
 - `sample_live.py`：无偏 rand 抽样 + **现场提取**（不依赖 phase4 产物，免整册重建）。
 - `sample_self_assess.py`：分层抽样出「切分正确率」判读样本（无偏 rand 层 + 定向富集层）。
@@ -214,7 +214,7 @@
 - `seg_harness.py`：Step3 切分离线复现台：不重跑管线，直接在金标列上量任何改动。
 - `shadow_gate_eval.py`：影子放行闸的离线评估：对一份已落盘的 seed_admit 产物，统计「若开 shadow_veto 会降级哪些格」。
 - `shadow_gate_train.py`：训练影子放行闸的模型文件（带元数据 + 指纹）。
-- `siku_volume_extract.py`：四庫總目整册标点层（A4）＋实体层（A5）流水线。逻辑在 `open_guji_cv/render/siku_extract.py`。
+- `siku_volume_extract.py`：四庫總目整册标点层（A4）＋实体层（A5）流水线。逻辑在 guji-manager `guji_manager/render/siku_extract.py`。
 - `snapshot_recognize_profile.py`：recognize-profile 全量样本巡检（**脚本，不是 pytest 测试**）。
 - `stat_verdict_evidence.py`：只读统计：各书现有裁定事件里带 anchor / bbox / 图像指纹 / 产物版本的比例。
 - `struct_gold_residual.py`：结构金标：把 300 张卡按「模型预测 vs IDS 表全部拆法」分三类，只把真有分歧的留给人裁。
