@@ -35,7 +35,7 @@ guji-cv version --json                                                          
 | [参考/取图口径.md](参考/取图口径.md) | 按格号取格图：三套坐标都是右上原点、x→W−1−x、统一入口 `crop_cell`／`crop_cell_by_key`、常见坑 |
 | [参考/契约.md](参考/契约.md) | cv 与 manager 的接口：命令、`--json`、退出码、磁盘 schema |
 | [参考/跨板块接口.md](参考/跨板块接口.md) | 第二、三、四步之间谁出什么字段、谁读、依赖方向（G1–G3）、联合挑备选、概率与置信度、坏格信号、共用测试页集（2026-11-30 定） |
-| [参考/module_map.md](参考/module_map.md) | 包分层与依赖方向（守卫 `tests/guards/test_architecture.py`） |
+| [参考/module_map.md](参考/module_map.md) | 包分层、各包职责、层间口子、存量向上依赖、两套哈希与自由区、仓里其余目录（守卫 `tests/guards/test_architecture.py`；2026-12-04 按现状重写） |
 | [参考/切分代码结构.md](参考/切分代码结构.md) | `seg/` 原语、`impl/` 版式、书仓 `code/` |
 | [参考/datastore.md](参考/datastore.md)、[参考/data-taxonomy.md](参考/data-taxonomy.md)、[参考/workspace_layout.md](参考/workspace_layout.md) | 数据放在哪、工作区布局 |
 | [参考/受控重跑.md](参考/受控重跑.md)、[参考/性能统计.md](参考/性能统计.md)、[参考/longrun.md](参考/longrun.md) | 重跑分级、耗时、断点续跑 |

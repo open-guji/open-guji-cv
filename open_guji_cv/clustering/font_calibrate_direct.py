@@ -33,8 +33,8 @@ def stroke_width_px(norm01: np.ndarray) -> float:
 def calibrate_stroke(font_paths: list[Path], chars: list[str], target_w: float,
                      candidates=(0, 1, 2, 3, 4, 5, 6, 8)) -> tuple[int, float]:
     """挑一个 PIL stroke_width，让这套字体渲染后归一图的笔宽中位最接近 target_w。"""
-    from ..clustering.font_glyphs import FontRenderer
-    from ..clustering.normalize import normalize_patch
+    from .font_glyphs import FontRenderer
+    from .normalize import normalize_patch
     best_sw, best_gap, best_w = 0, float("inf"), 0.0
     for sw in candidates:
         r = FontRenderer(font_paths, stroke_width=sw)
@@ -63,11 +63,11 @@ def score_fonts_direct(book_id: str, labels: list[dict], cache_root: Path, fonts
     宽度）。**加粗到书的笔宽那条路是饱和的**（2026-09-15 实测：七套字体正确/错误命中 cov 都
     0.998～1.000，同字闸 same 判 644/675）——64px 图上 5px 宽的笔画，差一笔的形近字在软覆盖
     下也几乎全覆盖；细到 3px 再比，看的才是字形。"""
-    from ..clustering.canonical import to_canonical
-    from ..clustering.features import HogFeature
-    from ..clustering.font_glyphs import FontRenderer
-    from ..clustering.normalize import normalize_patch
-    from ..clustering.verify import verify_pair_elastic
+    from .canonical import to_canonical
+    from .features import HogFeature
+    from .font_glyphs import FontRenderer
+    from .normalize import normalize_patch
+    from .verify import verify_pair_elastic
 
     def norm(img):
         return normalize_patch(img, stroke_width=norm_stroke)

@@ -15,8 +15,8 @@
 2. `git worktree add` 一份 `--base` 的检出；
 3. 把 `--products`／`--cache` 各拷两份（旧、新），删掉这一步自己的旧产物（免得格级复用搬旧记录），
    分别用旧代码（`PYTHONPATH=<检出>` 加在原有 PYTHONPATH 之前）与现代码跑 `guji step <step>`；
-4. 逐页比这一步产物的 sha256（`scripts/parallel_equivalence.py`）。全同才打印 `Equiv(...)` 登记行，
-   贴进 `open_guji_cv/core/code_equiv.py::ENTRIES`。任何一页不同就报出来、退出码 1。
+4. 逐页比这一步产物的 sha256（`scripts/parallel_equivalence.py`）。全同才打印登记行（一行 JSON），
+   追加到 `open_guji_cv/core/code_equiv_entries.jsonl` 末尾。任何一页不同就报出来、退出码 1。
 
 只证明「这一批页上逐字节相同」，页要挑得够杂，见 `core/code_equiv.py` 的纪律。
 """
@@ -147,13 +147,18 @@ def cmd_check(args) -> int:
         ev = (f"{args.step} 在 {args.book} {rep['same']} 页（--pages {args.pages}）上与 "
               f"{args.base} 产物逐字节相同；{args.note}".rstrip("；"))
         for m, new, old in changed:
-            print(f"    Equiv(module={m!r},\n          new={new!r},\n          old={old!r},\n"
-                  f"          evidence={ev!r}),")
+            print(_entry_line(m, new, old, ev))
         return 0
     finally:
         if not args.keep:
             subprocess.run(["git", "-C", str(ROOT), "worktree", "remove", "--force", str(base_tree)],
                            check=False)
+
+
+def _entry_line(module: str, new: str, old: str, evidence: str) -> str:
+    """登记行：`open_guji_cv/core/code_equiv_entries.jsonl` 的一行（追加到文件末尾）。"""
+    import json
+    return json.dumps({"module": module, "new": new, "old": old, "evidence": evidence}, ensure_ascii=False)
 
 
 def _src_at(mod: str, rev: str | None) -> str:
@@ -177,8 +182,7 @@ def cmd_composite(args) -> int:
             print(f"{key}：没变")
             continue
         n += 1
-        print(f"    Equiv(module={key!r},\n          new={new!r},\n          old={canonical(key, old)!r},\n"
-              f"          evidence={args.note!r}),")
+        print(_entry_line(key, new, canonical(key, old), args.note))
     return 0
 
 

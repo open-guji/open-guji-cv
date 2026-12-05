@@ -76,17 +76,25 @@ class DecideGateParams(BaseModel):
     就是这一片），**自动填**，yaml 里不用写；与接入时的基线（`BASELINE_VARIANT`）相同就不进参数指纹，库的这一片变了才进、本步产物才过期
     （起因：#2623 关系库同步新增 2,828 对异体边，gate 读口变了而指纹没跟）。"""
 
+    pending_edges: str = ""
+    """待核边表（`config/hanzi/pending/zibiao_pending_edges.tsv`）内容摘要，**自动填**；表不在＝空，空时不进参数指纹。
+    只读统计用（`metrics.pending_edge_cells`），不改任何放行与检测项；表一变，本步产物才过期。"""
+
     @model_serializer(mode="wrap")
     def _drop_default(self, handler):
         d = handler(self)
         if isinstance(d, dict) and d.get("hanzi", "") in ("", BASELINE_VARIANT):
             d.pop("hanzi", None)
+        if isinstance(d, dict) and not d.get("pending_edges"):
+            d.pop("pending_edges", None)
         return d
 
     def model_post_init(self, _ctx) -> None:
         if not self.hanzi:
             from ..hanzi.slices import variant_digest
             object.__setattr__(self, "hanzi", variant_digest())
+        if not self.pending_edges:
+            object.__setattr__(self, "pending_edges", pending_edges_digest())
 
 
 # ── 工具 ─────────────────────────────────────────────────────────────
@@ -185,6 +193,32 @@ def _edge_variants() -> frozenset:
                 out.add((t[0], t[1]))
                 out.add((t[1], t[0]))
     return frozenset(out)
+
+
+PENDING_EDGES_REL = ("config", "hanzi", "pending", "zibiao_pending_edges.tsv")
+
+
+@lru_cache(maxsize=1)
+def _pending_edge_rows() -> dict:
+    """待核边（CV3 核字书时移出主边表、待「碰到再核」的 local:zibiao 新边）：{无序字对: 类别}。表头行（首列是「a」）跳过；
+    文件不在（装成包时、没带这张表的分支）返回空。列：a、b、rel、类别、处置。"""
+    f = cv_root().joinpath(*PENDING_EDGES_REL)
+    out: dict = {}
+    if f.exists():
+        for line in f.read_text(encoding="utf-8").splitlines():
+            t = line.split("\t")
+            if len(t) > 1 and len(t[0]) == 1 and len(t[1]) == 1:
+                out[frozenset((t[0], t[1]))] = t[3] if len(t) > 3 else ""
+    return out
+
+
+def pending_edges_digest() -> str:
+    """待核边表的内容摘要（表不在返回空串，参数序列化时丢掉）。"""
+    f = cv_root().joinpath(*PENDING_EDGES_REL)
+    if not f.exists():
+        return ""
+    import hashlib
+    return "pend-" + hashlib.sha256(f.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:12]
 
 
 def _is_variant(a: str, b: str) -> bool:
@@ -371,6 +405,22 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
         for r in u_mismatch:
             add("rebound_u_mismatch", "flag", "cell", r.get("key"),
                 f"人裁按框绑到 {r.get('bound') or r.get('box_bound')}，u 指向 {r.get('u_bound') or r.get('bound')}", event=r.get("event"))
+    pend = _pending_edge_rows()
+    if pend:
+        cells = []
+        for col in admit.columns:
+            for rec in col.chars:
+                if _is_human(rec):
+                    continue
+                m = mrec.get(rec.id)
+                machine = (m.char or (m.candidates[0][0] if m.candidates else "")) if m is not None else ""
+                ref = coord_ref.get(rec.id) or text_ref.get(rec.id) or ""
+                if machine and ref and machine != ref and (cat := pend.get(frozenset((machine, ref)))) is not None:
+                    cells.append({"id": rec.id, "machine": machine, "ref": ref, "admit": bool(rec.admit),
+                                  "char": rec.char, "class": cat, "channel": rec.channel})
+        if cells:
+            mx["pending_edge_cells"] = cells
+            mx["pending_edge_n"] = len(cells)
     return PageDecideGate(
         page=page, passed=not any(c.level == "fail" for c in checks), checks=checks,
         metrics={"n_cells": n_cells, "n_admit": n_admit, "admit_rate": round(n_admit / n_cells, 4) if n_cells else None,
