@@ -4,6 +4,7 @@
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`下加一行（档位写明）。
 
 ## [未发版]
+- PATCH（只加函数与测试，不进指纹；总管派，CV0 12-06）：「纯数字册名按数值认」（`02`≡`2`≡`002`；带字母的、`102` 与 `02` 不合并）收进 `core/volume_alias.py` 作唯一实现：`same_number`、`match_number`（不唯一给 None 不猜）、`resolve_volume(名, [(现名, 旧名们)])`（现名→旧名→按数值）。manager 的交单核册名、events route 册目录兜底（#1865）随后改调这里（GM2）。
 - PATCH（只动命令行输出，不进指纹；GM2 转，CV0 12-06）：`guji-cv pipeline／step` 开跑时总在标准输出打一行「页：--pages <选择> → N 页（全册 M 页）」，给了 --pages 也打（没给时原有的 dev_set 警告照旧）；`guji-cv status` 表头写明页选择与全册页数，缺省 dev_set 不足全册时提示加 `--pages all`。
 
 - PATCH（行为变更，不改产物、不进指纹 dump；CV2 12-06，CV0 派）：`row_segment.manual_nogeom`（缺省 `refuse`）——整列钉没记列图几何底（`column_basis.geom`）时，重切拒切本页（`ManualPinNoGeom`，报错列出 书:页:列），不再照原坐标套；`allow` 回旧行为。新增 `scripts/pins_geom_backfill.py`（缺省只列无 geom 钉清单，给钉子当时的产物根才算补什么，`--write` 才写，不自动补）。起因：史記 19／23／25／29 册 p2 的 7 条老钉重切后在页面上漂 6–35px。**升级后凡页上有无 geom 钉的册重切会报拒切**：先补 geom 或书层写 `row_segment.manual_nogeom: allow`。
