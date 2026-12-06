@@ -20,11 +20,11 @@ def test_code_sha_without_entry_is_raw(monkeypatch):
 
 
 def test_current_stages_code_maps_to_registered_old():
-    """2026-12-06 并入 ids_whole／ids_parts／ids_segment 后合算键换了，旧键下的登记留作历史；
-    新键没有登记（开 stages 的书 glyph_match 起过期一次），合算值就是原始哈希。"""
+    """2026-12-06 并入 ids_whole／ids_parts／ids_segment：新合算键登记换算回并入前的值，各书不过期。
+    冻结值 fbced2ad… 是 1afa3a39 之前的历史值，现算的合算值要换算到它。"""
     mods = gs.STAGES_CODE_MODS
-    assert gs._code_sha(*mods) == gs.composite_hash(mods, gs._read_module)[:16]
-    assert gs.composite_key(mods) not in {e.module for e in code_equiv.ENTRIES}
+    assert gs._code_sha(*mods) == "fbced2adde554dc7"
+    assert gs._code_sha(*mods) != gs.composite_hash(mods, gs._read_module)[:16]
 
 
 def test_frozen_history_of_old_stages_key():
