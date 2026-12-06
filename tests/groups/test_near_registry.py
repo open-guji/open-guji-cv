@@ -133,7 +133,9 @@ def test_repo_pair_sources_shape_pairs(tmp_path):
 def test_type_override_for_pair_groups(tmp_path):
     """单立字对组的类型人定覆盖（Sheldon 11-28）：pair_clf 来的 侣侶 记 variant、凊淸 保持 near；成员、来源、别的组不变。"""
     ov = B.read_type_override(B.ROOT / "config" / "near_groups" / "type_override.json")
-    assert ov == {"侣侶": "variant", "凊淸": "near"}
+    assert ov["侣侶"] == "variant" and ov["凊淸"] == "near"
+    # 隷隸𨽾 扩充（2026-12-06）：𨽻、𨽹 是另外的字，与组内各字都记 near
+    assert {ov[k] for k in ("隷𨽻", "隷𨽹", "隸𨽻", "隸𨽹", "𨽹𨽻", "𨽹𨽾")} == {"near"}
     f = tmp_path / "clf.json"
     f.write_text(json.dumps({"pairs": {"侣侶": {"a": "侣", "b": "侶", "tier": 2}, "凊淸": {"a": "凊", "b": "淸", "tier": 1},
                                        "戊庚": {"a": "戊", "b": "庚", "tier": 1}}}, ensure_ascii=False), encoding="utf-8")
