@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（改缺省，改指纹；CV2 12-06，CV0／总管定）：`seal_detect.stain_fit` 缺省改回**关**（11-30 起曾缺省开）。史記 19／23／25／29 册 p2 开着时大印框缩 70–120px，最左最右列出印章通道、读字乱；关后框与老包逐位相同。仍进参数 dump：写 `false` 的册（殿本）指纹不变；没写键的册 seal_detect 起指纹变（v0.1 册只标过期不重跑）；**汉书、全唐文、脈經此前依赖缺省开，书层须写 `stain_fit: true` 才保持产物不变**。指纹变更：seal_detect 起过期（随缺省改动）。
+
 - PATCH（行为变更，不改产物、不进指纹 dump；CV2 12-06，CV0 派）：`row_segment.manual_nogeom`（缺省 `refuse`）——整列钉没记列图几何底（`column_basis.geom`）时，重切拒切本页（`ManualPinNoGeom`，报错列出 书:页:列），不再照原坐标套；`allow` 回旧行为。新增 `scripts/pins_geom_backfill.py`（缺省只列无 geom 钉清单，给钉子当时的产物根才算补什么，`--write` 才写，不自动补）。起因：史記 19／23／25／29 册 p2 的 7 条老钉重切后在页面上漂 6–35px。**升级后凡页上有无 geom 钉的册重切会报拒切**：先补 geom 或书层写 `row_segment.manual_nogeom: allow`。
 
 ## [0.10.34] - 2026-12-06

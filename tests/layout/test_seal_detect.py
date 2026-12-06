@@ -69,10 +69,10 @@ def test_stain_seal_is_the_square_at_the_frame_top_right():
                  verticals=[NS(x_at_top=x, slope=0.0) for x in (340.0, 525.0, 2000.0)])
     img = _page()
     _dots(img, 300, 300, 1800, 1800, 6000)
-    (seal,) = detect_seals(img, SealDetectParams(min_cover=2.0, stain_fit=False), borders)   # 殿本约定：stain_fit 关
+    (seal,) = detect_seals(img, SealDetectParams(min_cover=2.0), borders)   # 缺省关（12-06 改回）：版框正方形（殿本约定）
     assert seal.source == "frame" and seal.bbox == (340.0, 330.0, 2000.0, 1990.0)
-    # stain_fit（缺省开）：贴框内墨点的 1%–99% 分位，比正方形小（污迹在 300–1800）
-    (fit,) = detect_seals(img, SealDetectParams(min_cover=2.0), borders)
+    # stain_fit 书层写 true：贴框内墨点的 1%–99% 分位，比正方形小（污迹在 300–1800）
+    (fit,) = detect_seals(img, SealDetectParams(min_cover=2.0, stain_fit=True), borders)
     assert fit.source == "frame" and fit.bbox != seal.bbox
     assert fit.bbox[2] - fit.bbox[0] < seal.bbox[2] - seal.bbox[0]
     # 没有大印的页，有版框也不出框
@@ -333,18 +333,18 @@ def test_big_seal_does_not_replace_a_crisp_seal_the_legacy_templates_already_fou
 
 
 def test_stain_fit_tightens_frame_square_and_default_dump_unchanged():
-    """stain_fit（CV1 11-30）：框内墨点 1%–99% 分位当外框；缺省开且进指纹（12-01 CV0 口径）；点太少保留正方形。"""
+    """stain_fit（CV1 11-30）：框内墨点 1%–99% 分位当外框；12-06 起缺省关（史記 p2 缩框致边列乱读），书层写 true 才开；点太少保留正方形。"""
     import numpy as np
 
     from open_guji_cv.steps.seal_detect import FIT_MIN_DOTS, SealDetectParams, fit_stain
 
-    assert SealDetectParams().stain_fit is True                       # 缺省开
-    assert SealDetectParams().model_dump()["stain_fit"] is True       # 缺省开进 dump，没写键的书指纹变
-    assert SealDetectParams(stain_fit=True).model_dump()["stain_fit"] is True
-    assert SealDetectParams(stain_fit=False).model_dump()["stain_fit"] is False   # 写 false 保留在普通 dump（重建参数不落回缺省开）
+    assert SealDetectParams().stain_fit is False                      # 缺省关
+    assert SealDetectParams().model_dump()["stain_fit"] is False      # 仍进 dump：写 false 的册（殿本）指纹不变，没写键的册指纹随缺省变
+    assert SealDetectParams(stain_fit=True).model_dump()["stain_fit"] is True    # 写 true 的册（汉书等）指纹同 12-01 起的缺省开
     from open_guji_cv.core.engine import params_hash
-    assert params_hash(SealDetectParams()) != params_hash(SealDetectParams(stain_fit=False))   # 升钉写 false 的指纹与没写键的不同
-    assert SealDetectParams(**SealDetectParams(stain_fit=False).model_dump()).stain_fit is False
+    assert params_hash(SealDetectParams()) == params_hash(SealDetectParams(stain_fit=False))
+    assert params_hash(SealDetectParams()) != params_hash(SealDetectParams(stain_fit=True))
+    assert SealDetectParams(**SealDetectParams(stain_fit=True).model_dump()).stain_fit is True
     rng = np.random.default_rng(0)
     W = 1800
     # 污迹在左上原点的 x 200–1600、y 100–1500；版框正方形（规范空间）x 80–1700、y 90–1710
