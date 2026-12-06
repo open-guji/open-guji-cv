@@ -118,3 +118,26 @@ def test_real_model_reads_rendered_char():
     ImageDraw.Draw(im).text((10, 0), "明", font=font, fill=0)
     got = uni_ocr.recognize([np.asarray(im)], k=5)[0]
     assert "明" in [c for c, _ in got]
+
+
+def test_cand_src_tags_sources_adds_carve_partner_and_keeps_order():
+    """GM3 补候选（12-06）：cand_src 只加证据与排末尾的刻形伙伴，已有候选的次序与 p 不变。"""
+    o = CandRec(id="tbook:1:1:1", slot=1, cands=[["丙", 0.97], ["甲", 0.5]])
+    c3 = CandRec(id="tbook:1:1:1", slot=1, cands=[["丁", 0.9], ["甲", 0.8]])
+    base = merge_cell(_match_rec(), None, {}, 5, "elastic", cand_rec=c3, ocr_rec=o)
+    r = merge_cell(_match_rec(), None, {}, 5, "elastic", cand_rec=c3, ocr_rec=o, cand_src=True,
+                   carve_map={"甲": {"戊"}, "戊": {"甲"}}, lib_counts={"甲": 7, "戊": 2})
+    assert [c.char for c in r.cands][:len(base.cands)] == [c.char for c in base.cands]
+    assert [c.char for c in r.cands][-1] == "戊" and r.cands[-1].p is None
+    ev = {c.char: c.evidence for c in r.cands}
+    assert ev["甲"]["cand_src"] == ["lib:1", "r5:2", "ocr:2"] and ev["甲"]["n_ex"] == 7
+    assert ev["丙"]["cand_src"] == ["ocr:1"] and ev["丙"]["n_ex"] == 0
+    assert ev["戊"]["cand_src"] == ["carve:甲"] and ev["戊"]["n_ex"] == 2
+    assert "cand_src" not in base.cands[0].evidence
+
+
+def test_cand_src_params_default_not_in_dump():
+    from open_guji_cv.steps.glyph_analyzer import GlyphAnalyzerParams
+    assert "cand_src" not in GlyphAnalyzerParams().model_dump()
+    assert "carve" not in GlyphAnalyzerParams().model_dump()
+    assert GlyphAnalyzerParams(cand_src=True, carve="全唐文").model_dump()["carve"] == "全唐文"

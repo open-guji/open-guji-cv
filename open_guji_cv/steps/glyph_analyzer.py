@@ -87,6 +87,14 @@ class GlyphAnalyzerParams(BaseModel):
     """备选切法列也出汇总（2026-11-29）：用 3a／3b／3c／3d 的备选版合成（前面各步有开的，它们的 `alt_columns` 也都要开，缺一就整列不出备选版）。
     缺省关，**只在开时进参数指纹**。"""
 
+    cand_src: bool = False
+    """候选来源与库刻例数（2026-12-06，GM3 补候选需求单 R1/R2/R5）：开了每个候选写 `evidence.cand_src`（来源列表，字符串 `lib:名次`、`r5:名次`、
+    `ocr:名次`、`carve:<被伴字>`，一个字可以有多个来源）和 `evidence.n_ex`（该字当时在字形库里的刻例数）。**只加证据、不改 p、不改候选次序**；
+    `carve` 表名不空时再把「3a 候选／OCR 首位／3c 首位」的刻形伙伴并进 cands（排最后，p 为 None，来源 `carve:…`）。
+    缺省关，**只在开时进参数指纹**。"""
+    carve: str = ""
+    """`config/carve_pairs/<名>.tsv` 的名字（按书配置，如全唐文）。非空且 `cand_src` 开时才并刻形伙伴；缺省空，只在写了时进参数指纹。"""
+
     fuse: str | None = None
     """统一概率打分表（`fuse-score/1`，`clustering/fuse_score.py`）的路径：相对路径先找数据目录（随中心库走）再找仓根。
     缺省 None＝不出影子键 `fuse`，**只在写了时进参数指纹**。要 3a 开 `glyph_match.agree`（没有 `agree` 的格不出）。"""
@@ -113,6 +121,9 @@ class GlyphAnalyzerParams(BaseModel):
             d.pop("oog_norm", None)
         if isinstance(d, dict) and not self.alt_columns:
             d.pop("alt_columns", None)
+        if isinstance(d, dict) and not self.cand_src:
+            d.pop("cand_src", None)
+            d.pop("carve", None)
         if isinstance(d, dict) and not self.fuse:
             d.pop("fuse", None)
             d.pop("fuse_sha", None)
@@ -144,7 +155,8 @@ def _near_list(near_rec) -> list:
 
 def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, cand_rec=None, cand_k: int = 10,
                traits_rec=None, near_models: dict | None = None, vis_rec=None, oog: bool = True,
-               fuse_table=None, ocr_rec=None) -> FinalRec:
+               fuse_table=None, ocr_rec=None, cand_src: bool = False, carve_map: dict | None = None,
+               lib_counts: dict | None = None) -> FinalRec:
     """一格：3a 记录 ＋（可选）3b、3c、3d 记录 → FinalRec。`calibrators`：{方法全名: 方法对象}（有 `calibrate`）。
     `near_rec`：这格 3b 各组的 [NearRec…]（`PageNear.by_id_all()` 的一项；单条 NearRec 也认）。
     3d `traits_rec` 的原始分原样放进 `traits`（未校准，不进 `p_map`）。3b 各方法的证据原样放进 `near[组].methods[方法名]`，
@@ -219,6 +231,8 @@ def merge_cell(match_rec, near_rec, calibrators: dict, topk: int, algo: str, can
     vis = _vis_of(vis_rec, cands, order) if vis_rec is not None else {}
     if ocr_rec is not None and getattr(ocr_rec, "ran", False) and ocr_rec.cands:
         _ocr_of(ocr_rec, cands, order)
+    if cand_src:
+        _cand_src_of(match_rec, cand_rec, ocr_rec, cands, order, topk, cand_k, carve_map or {}, lib_counts or {})
     rank = {c: i for i, c in enumerate(order)}
     # 异体不分的字（same_as）p 记 None：概率只算在它归的字上一次，各候选 p 之和不超过 1
     for fc in cands.values():
@@ -281,6 +295,34 @@ def _p_src(meth: str, m) -> str:
     return f"near:{meth}" + (f"@{ver}" if ver else "")
 
 
+def _cand_src_of(match_rec, cand_rec, ocr_rec, cands: dict, order: list, topk: int, cand_k: int,
+                 carve_map: dict, lib_counts: dict) -> None:
+    """`evidence.cand_src`／`evidence.n_ex`，并（给了 carve_map 时）并入刻形伙伴。只加证据与排在最后的补充候选，不动已有候选的 p 与次序。
+    伙伴只取这三路的字：3a 候选、OCR 首位、3c 首位（不取 3c 前 10 全部，免得候选膨胀）。"""
+    src: dict[str, list[str]] = {}
+    for i, (c, _s) in enumerate((match_rec.candidates or [])[:topk]):
+        src.setdefault(str(c), []).append(f"lib:{i + 1}")
+    seeds = [str(c) for c, _ in (match_rec.candidates or [])[:topk]]
+    if cand_rec is not None and cand_rec.ran:
+        for i, (c, _s) in enumerate(cand_rec.cands[:cand_k]):
+            src.setdefault(str(c), []).append(f"r5:{i + 1}")
+        if cand_rec.cands:
+            seeds.append(str(cand_rec.cands[0][0]))
+    if ocr_rec is not None and getattr(ocr_rec, "ran", False) and ocr_rec.cands:
+        for i, (c, _s) in enumerate(ocr_rec.cands[:cand_k]):
+            src.setdefault(str(c), []).append(f"ocr:{i + 1}")
+        seeds.append(str(ocr_rec.cands[0][0]))
+    for c in dict.fromkeys(seeds):
+        for q in sorted(carve_map.get(c, ())):
+            src.setdefault(q, []).append(f"carve:{c}")
+            if q not in cands:
+                cands[q] = FinalCand(char=q)
+                order.append(q)
+    for c, fc in cands.items():
+        fc.evidence["cand_src"] = src.get(c, [])
+        fc.evidence["n_ex"] = int(lib_counts.get(c, 0))
+
+
 def _ocr_of(o, cands: dict, order: list, k: int = 10) -> None:
     """3f 一格 → cands 里在 OCR 前 k 的候选写 `evidence.glyph_ocr`；OCR 首位不在 cands 里就补一条（p 为 None）。"""
     top = str(o.cands[0][0])
@@ -308,6 +350,23 @@ def _vis_of(v, cands: dict, order: list) -> dict:
         fc.evidence["v"] = {"conf": v.conf, "model": v.model, "prompt_sha": v.prompt_sha, "cache_hit": v.cache_hit,
                             "legacy": v.legacy}
     return out
+
+
+_LIB_COUNTS: dict = {}
+
+
+def _lib_counts(gp) -> dict:
+    """字形库（3a 用的那份，同 edition）里各字的刻例数，按 (库路径, 库指纹) 进程级缓存。"""
+    import collections
+    from .glyph_match import live_exemplars
+    k = (str(gp.db_path), str(getattr(gp, "db_fingerprint", "")), getattr(gp, "edition", None))
+    if k not in _LIB_COUNTS:
+        _LIB_COUNTS.clear()
+        cnt: collections.Counter = collections.Counter()
+        for chars in live_exemplars(str(gp.db_path), getattr(gp, "edition", None)).values():
+            cnt.update(chars)
+        _LIB_COUNTS[k] = dict(cnt)
+    return _LIB_COUNTS[k]
 
 
 @register_step
@@ -364,7 +423,14 @@ class GlyphAnalyzerStep(Step):
             from ..groups.near_methods._base import resolve_dir
             ftab = load_table(resolve_dir(p.fuse))
 
+        carve_map = None
+        lib_counts = None
+        if p.cand_src:
+            from ..groups.release_gate import carve_pairs
+            carve_map = carve_pairs(p.carve)
+            lib_counts = _lib_counts(ctx.params_for(STEPS["glyph_match"]))
         cols = [ColumnFinal(col=cm.col, chars=[merge_cell(r, near_by.get(r.id), calibrators, p.topk, algo, cand_by.get(r.id),
+                                                          cand_src=p.cand_src, carve_map=carve_map, lib_counts=lib_counts,
                                                           traits_rec=traits_by.get(r.id),
                                                           near_models=near.models if near is not None else None,
                                                           vis_rec=vis_by.get(r.id), oog=p.oog_norm, fuse_table=ftab,
