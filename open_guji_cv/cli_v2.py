@@ -242,6 +242,8 @@ def cmd_pipeline(args) -> None:
                   file=sys.stderr, flush=True)
     else:
         pages = eng.book.resolve_pages(args.pages)
+    # 每次开跑都说实际跑几页（GM2 12-06：以为跑了整册其实只跑了 dev_set）
+    print(f"  页：--pages {args.pages} → {len(pages)} 页（全册 {len(eng.book.all_pages())} 页）", flush=True)
     if not getattr(args, "no_prep", False):
         _prepare(eng, steps, jobs=max(1, getattr(args, "jobs", 1) or 1))
     _preflight_deps(eng, steps, allow=getattr(args, "allow_missing_deps", False))
@@ -614,7 +616,10 @@ def cmd_status(args) -> None:
     if args.json:
         print(json.dumps(st, ensure_ascii=False))
         return
-    print(f"{st['book']} · {st['pipeline']} · {len(pages)} 页")
+    n_all = len(eng.book.all_pages())
+    print(f"{st['book']} · {st['pipeline']} · {len(pages)} 页（--pages {args.pages}；全册 {n_all} 页）")
+    if len(pages) < n_all and args.pages == "dev_set":
+        print(f"  ⚠ 缺省只看 dev_set；整册状态加 --pages all")
     from .core.decide_names import ADMIT_STEPS, both_dirs_exist
     if both_dirs_exist(eng.store.root, eng.book.id):
         print(f"  ⚠ 收尾步新旧目录并存（{' 与 '.join(s + '/' for s in ADMIT_STEPS)}）：按页读口新的优先、旧的补缺页，按目录读口只认 {ADMIT_STEPS[0]}/，"
