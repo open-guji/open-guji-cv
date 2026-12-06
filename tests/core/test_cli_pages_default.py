@@ -57,3 +57,11 @@ def test_no_pages_without_dev_set_is_whole_book_silent(monkeypatch, capsys):
     _, seen = _run(monkeypatch, None, [], 5)
     assert seen["pages"] == [1, 2, 3, 4, 5]
     assert "没给 --pages" not in capsys.readouterr().err
+
+
+def test_always_prints_actual_page_count(monkeypatch, capsys):
+    """GM2 12-06：每次开跑都在标准输出说实际跑几页，给了 --pages 也说。"""
+    _run(monkeypatch, "3-5", [3, 4], 10)
+    assert "页：--pages 3-5 → 3 页（全册 10 页）" in capsys.readouterr().out
+    _run(monkeypatch, None, [3, 4], 10)
+    assert "页：--pages dev_set → 2 页（全册 10 页）" in capsys.readouterr().out
