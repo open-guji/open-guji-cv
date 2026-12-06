@@ -163,9 +163,12 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("open_guji_cv.seg.col_kind", "b721c3257a5ecfc9bf3738d330e9a33d80d3cb63f3e1c3c4d4691216ad1068c5"))),
     # 不是拆分、是收尾 glyph_analyzer 新加 code_dep clustering.fuse_score（统一概率打分器，glyph_analyzer.fuse 缺省 None、不调；CV3 Q8 2026-12-01）：
     # 两块都还是这一版时合回 glyph_analyzer 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev d31a8a3 相同；之后哪块真改了照常过期
-    "open_guji_cv.steps.glyph_analyzer": ("534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74", (
-        ("open_guji_cv.steps.glyph_analyzer", "534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74"),
-        ("open_guji_cv.clustering.fuse_score", "5dc7b568ab70694052e634e8e364e17903a4a9a0e6ecd8b6ce5fde2e36e10316"))),
+    # #2703（2026-12-06，CV3 补候选，CV4 登）：glyph_analyzer 又新加 code_dep groups.release_gate（carve_pairs 读刻形对表，cand_src／carve 缺省关、不调）。
+    # 上面 fuse_score 那一项的 534f 版 glyph_analyzer 早被 dev 上 3f OCR 那次改动换掉（现行规范哈希是 afc3…，dev 上这一项已合不上），
+    # 所以块表换成「现行 glyph_analyzer＋release_gate」两块，合回 afc3… 一项，指纹与 dev ddd20ac6 相同（code_hash 与 dev 逐位同，已核）；之后哪块真改了照常过期
+    "open_guji_cv.steps.glyph_analyzer": ("afc3c45be1ca3ac3ef858a30fde2b35b1077956a9c5ab138f9dc1731e63b5315", (
+        ("open_guji_cv.steps.glyph_analyzer", "afc3c45be1ca3ac3ef858a30fde2b35b1077956a9c5ab138f9dc1731e63b5315"),
+        ("open_guji_cv.groups.release_gate", "e09877f95ef69e987d1bb5bf9a519dad74c1b13189e8fca47813a326ab1ca215"))),
     # 不是拆分、是 4d 读 3b 新加了一个 code_dep（groups/flow_solver：flow_solver 解法的指纹函数，char_decide 与 group_decision 都加；
     # 缺省读 3b、3b 没有就本地现算，产物逐字节不变，见上 ENTRIES 里 flow／seed_admit／group_decision 各行与 scripts/code_equiv.py check 证据；CV4 2026-11-29）：
     # 两块都还是这一版时合回 flow 一项，指纹与 dev 6b82e8d 逐步相同；之后哪块真改了照常过期
