@@ -358,13 +358,17 @@ _LIB_COUNTS: dict = {}
 def _lib_counts(gp) -> dict:
     """字形库（3a 用的那份，同 edition）里各字的刻例数，按 (库路径, 库指纹) 进程级缓存。"""
     import collections
-    from .glyph_match import live_exemplars
+    import sqlite3
     k = (str(gp.db_path), str(getattr(gp, "db_fingerprint", "")), getattr(gp, "edition", None))
     if k not in _LIB_COUNTS:
         _LIB_COUNTS.clear()
         cnt: collections.Counter = collections.Counter()
-        for chars in live_exemplars(str(gp.db_path), getattr(gp, "edition", None)).values():
-            cnt.update(chars)
+        ed = getattr(gp, "edition", None)
+        sql = "SELECT g.char, COUNT(*) FROM exemplars e JOIN glyphs g ON g.glyph_id = e.glyph_id"   # 口径同 glyph_match.live_exemplars
+        with sqlite3.connect(f"file:{gp.db_path}?mode=ro", uri=True) as c:
+            for ch, n in c.execute(sql + (" WHERE g.edition_tag = ? GROUP BY g.char" if ed else " GROUP BY g.char"),
+                                   (ed,) if ed else ()):
+                cnt[str(ch)] += int(n)
         _LIB_COUNTS[k] = dict(cnt)
     return _LIB_COUNTS[k]
 
@@ -376,7 +380,7 @@ class GlyphAnalyzerStep(Step):
         consumes=("glyph_match",), produces=("glyph_analyzer",),
         optional_consumes=("glyph_near", "glyph_candidate", "cell_traits", "glyph_vis", "glyph_ocr"),
         params=GlyphAnalyzerParams,
-        code_deps=("open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base", "open_guji_cv.groups.near_methods.cnn_small", "open_guji_cv.groups.near_methods.rr_shape", "open_guji_cv.groups.near_methods.wu_shape", "open_guji_cv.groups.near_methods.hou_shape", "open_guji_cv.groups.near_methods.part_shape", "open_guji_cv.groups.near_methods.pair_shape", "open_guji_cv.groups.near_methods.book_knn", "open_guji_cv.groups.near_methods.near_knn", "open_guji_cv.groups.near_methods.stroke_veto", "open_guji_cv.groups.near_methods.flow_shape", "open_guji_cv.groups.near_methods.pair_clf", "open_guji_cv.groups.near_methods.group_disc", "open_guji_cv.groups.near_methods.family_clf", "open_guji_cv.groups.near_methods.flow_solver", "open_guji_cv.clustering.sim_cnn", "open_guji_cv.clustering.fuse_score", "open_guji_cv.groups.release_gate", "open_guji_cv.steps.glyph_match"),
+        code_deps=("open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base", "open_guji_cv.groups.near_methods.cnn_small", "open_guji_cv.groups.near_methods.rr_shape", "open_guji_cv.groups.near_methods.wu_shape", "open_guji_cv.groups.near_methods.hou_shape", "open_guji_cv.groups.near_methods.part_shape", "open_guji_cv.groups.near_methods.pair_shape", "open_guji_cv.groups.near_methods.book_knn", "open_guji_cv.groups.near_methods.near_knn", "open_guji_cv.groups.near_methods.stroke_veto", "open_guji_cv.groups.near_methods.flow_shape", "open_guji_cv.groups.near_methods.pair_clf", "open_guji_cv.groups.near_methods.group_disc", "open_guji_cv.groups.near_methods.family_clf", "open_guji_cv.groups.near_methods.flow_solver", "open_guji_cv.clustering.sim_cnn", "open_guji_cv.clustering.fuse_score", "open_guji_cv.groups.release_gate"),
         enabled_by="enabled",
     )
 
