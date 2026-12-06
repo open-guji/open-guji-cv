@@ -70,7 +70,7 @@ def _fold(via, strong, ch, machine, ref=None, **kw):
     rec = AdmitRec(id=f"{B}:1:1", slot=1, admit=False, char=machine, doubts=[], channel=None, provenance="",
                    evidence={"group": {"id": "ry", "solvers": [{"solver": "ctx", "char": ch, "why": "agree", "via": via,
                                                                 **({"strong": True} if strong else {})}]}})
-    p = SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_ref_char=False, fold_ctx_vias=["ctx_l3"], **kw)
+    p = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",), fold_ref_char=False, fold_ctx_vias=["ctx_l3"], **kw)
     n = _fold_pass(p, [ColumnAdmit(col=1, chars=[rec])], {rec.id: (ref, None)} if ref else {}, None, store=RulingStore.__new__(RulingStore))
     return n, rec
 
