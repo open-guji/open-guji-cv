@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（只动评测打分，不进指纹；GM1，sheldon 12-06 定）：`eval/cut_bench` 分层计分：金标列 `review[]` 里有 `actor_level: ai` 且没有人看过的（体检包回收的 ai 级列，col_exact 循环≈1），**不再进主分**，单独报 `by_actor.ai`（score 命令多打一行）；`score --include-ai` 并回主分。影响：汉书 01（dataset 1.8.0）的 ai 级列不再计入主分与出口闸 `gate_metrics`，基线数会变，重标请 GM2。
+
 ## [0.10.35] - 2026-12-06
 
 > 发版说明（CV0）：PATCH，从 dev 77bddfa0 切。配底库 b38（不变）、manager ≥0.7.98。
