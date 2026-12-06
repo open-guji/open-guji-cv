@@ -96,3 +96,35 @@ def test_pagemap_overrides_old_name_land_on_current_book():
     assert out == [{"vol": "01", "page": 3, "col": 2, "slots": [1, 2], "notes": [], "half": [], "raised": 0}]
     same = apply_overrides([dict(rows[0])], [{"vol": "01", "page": 3, "col": 2, "slots": [5]}])
     assert same[0]["slots"] == [5]
+
+
+# ---- 纯数字册名按数值认（12-06 总管定：唯一实现在 cv） ----
+
+from open_guji_cv.core.volume_alias import match_number, resolve_volume, same_number
+
+
+def test_same_number_only_pure_digits():
+    assert same_number("02", "2") and same_number("002", "2") and same_number("2", "02")
+    assert not same_number("2", "2")                 # 完全相同不算「按数值」
+    assert not same_number("vol02", "2") and not same_number("2a", "2")
+    assert not same_number("102", "02") and not same_number("", "0")
+
+
+def test_match_number_unique_or_none():
+    assert match_number("02", ["1", "2", "3"]) == "2"
+    assert match_number("2", ["01", "02", "10"]) == "02"
+    assert match_number("2", ["2", "02"]) is None     # 两个都对得上：不猜（"2" 自身另由 exact 处理）
+    assert match_number("2", ["02", "002"]) is None
+    assert match_number("vol02", ["2"]) is None and match_number("102", ["02"]) is None
+
+
+def test_resolve_volume_order():
+    books = [("1", ["bxgb"]), ("02", []), ("vol03", ["3"])]
+    assert resolve_volume("02", books) == ("02", "exact")
+    assert resolve_volume("bxgb", books) == ("1", "alias")
+    assert resolve_volume("3", books) == ("vol03", "alias")      # 旧名优先于按数值
+    assert resolve_volume("2", books) == ("02", "number")
+    assert resolve_volume("001", books) == ("1", "number")
+    assert resolve_volume("vol02", books) == (None, "")
+    assert resolve_volume("102", books) == (None, "")
+    assert resolve_volume("2", {"02": [], "1": None}) == ("02", "number")
