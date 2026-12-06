@@ -360,7 +360,7 @@ def write_bank(d: dict, path: Path) -> None:
     path.write_text(json.dumps(d, ensure_ascii=False, indent=0, sort_keys=True) + "\n", encoding="utf-8")
 
 
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=96)   # ≥ 全部注册组的模板库数（2026-12-06：通用组 79 个轮着用，原 16 个会天天换出换进，换出的库还被 ids_whole／ids_parts 的缓存按 id 钉住 → 内存随页数涨）
 def _load_cached(path: str, digest: str) -> dict:
     d = json.loads(Path(path).read_text(encoding="utf-8"))
     if d.get("version") != VERSION:

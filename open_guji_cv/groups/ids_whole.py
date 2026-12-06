@@ -112,6 +112,9 @@ def feature(img: np.ndarray, kind: str, region: tuple) -> np.ndarray:
 
 
 _CACHE: dict = {}
+_CAP = 256
+"""缓存条数上限（2026-12-06）：条目钉着模板库对象（按 id 键），库被 lru 换出后重读会得到新对象、旧条目不再命中却一直占内存；超限丢最旧的（只是重算，结果不变）。"""
+
 
 
 def fit(bank: dict, kind: str, region: tuple, lam: float):
@@ -146,6 +149,8 @@ def fit(bank: dict, kind: str, region: tuple, lam: float):
         reg[-1, -1] = 0.0
         res = (names, np.linalg.solve(x.T @ x + reg, x.T @ np.array(ts)))
     _CACHE[key] = (bank, res)
+    while len(_CACHE) > _CAP:
+        _CACHE.pop(next(iter(_CACHE)))
     return res
 
 
