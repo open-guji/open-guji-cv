@@ -1204,7 +1204,7 @@ _DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {"nested_pair_gate": 0.0, "row_pitch": "uniform", "frame_edge_near": 0.2, "cut_judge_scale": 1.0,
                                        "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75, "body_slots_tol": 0.55,
-                                       "grid_end_regrow": 60}
+                                       "grid_end_regrow": 60, "manual_nogeom": "refuse"}
 
 
 class RowSegmentParams(BaseModel):
@@ -1371,6 +1371,9 @@ class RowSegmentParams(BaseModel):
     #: 最小的，另一行跟着按密排切（字数 ±1）。切过的列照旧挂列旗 `jiazhu_row_split+N`、段后格号顺延。开着时不再调书级
     #: `jiazhu_step.row_split`（脉经书仓原钩子没有「照旧」这个候选，人核过的 8 列错 7 列）。书级开关；False＝关（缺省，不进参数哈希）。
     jiazhu_dense_rows: bool = False
+    #: 整列人钉没记列图几何底（`column_basis.geom`）时重切怎么办：refuse（缺省）＝拒切本页并列出（书／页／列）清单；allow＝照原坐标套（旧行为，列图变了钉框会在页面上漂）。
+    #: 起因：史記 19／23／25／29 册 p2 的 7 条老钉重切后漂 6–35px（2026-12-06）。补 geom 用 `scripts/pins_geom_backfill.py`（不自动补）。
+    manual_nogeom: str = "refuse"
     #: 原 `jiazhu_free_split`（雙行小注两行字数可不等）、`jiazhu_step_split`（雙行小注逐步切）两个书级开关 2026-11-10
     #: 搬进书级代码：缺省实现 `impl/keben/jiazhu_step`（什么都不做），史記书仓 `code/jiazhu_step.py` 覆盖。见 `_RETIRED`。
     #: **一行就完的雙行小注**（2026-11-04，全唐文）：「闕一字」这类小注头一行「字｜闕」并排、第二行只有右半「一」，
@@ -1853,6 +1856,8 @@ class RowSegmentStep(Step):
                 and k_ not in p.model_fields_set}
         if _lax:
             p = p.model_copy(update={k_: type(getattr(p, k_))() for k_ in _lax})
+        if p.manual_nogeom not in ("refuse", "allow"):
+            raise ValueError(f"row_segment.manual_nogeom 只能是 refuse／allow（收到 {p.manual_nogeom!r}）")
         if p.jiazhu_dense_rows and "dense_rows" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.jiazhu_dense_rows：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.cut_gap_guard and "cut_gap_guard" not in inspect.signature(segment_column).parameters:
@@ -1898,7 +1903,8 @@ class RowSegmentStep(Step):
             # 开了 `roster_grid_slots`：人裁整列格的号也是格网号（可跳号），格数按格网算
             grid_n = (p.n_body_slots or ctx.book.chars_per_line or 0) if p.roster_grid_slots else 0
             return {"cells": _apply_manual_cells(pc, manual, gate, wins, grid_n=grid_n, geoms=_page_manual_geom(ctx.book.id, page),
-                                                 img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold)}
+                                                 img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
+                                                 nogeom=p.manual_nogeom, book=ctx.book.id)}
         book_resolved = ov.cuts          # 人裁回流的切点：slot_above → kind，给 segment_column 收敛候选
         book_slots = ov.slots            # 逐列字数＋字距匀不匀（`review/slot_count_cards.py`；p33c19 22 字 vs 常量 21）
         book_solo = ov.solo              # 人指认的單行小注格
@@ -2555,7 +2561,8 @@ class RowSegmentStep(Step):
                 pairs = [t for t in pairs if t[0] not in manual and t[2] not in manual]
             pc = _apply_straddle(pc, pairs)
         pc = _apply_manual_cells(pc, manual, gate, wins, geoms=_page_manual_geom(ctx.book.id, page) if manual else None,
-                                 img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold)
+                                 img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
+                                 nogeom=p.manual_nogeom, book=ctx.book.id)
         if alt_out:
             # 卷端标题列、人工指定的列已换掉主切法，备选不再有意义：只留主切法仍是本步切出来那份的列
             mains = {id(c.cells) for c in out}
@@ -3022,8 +3029,12 @@ def _remap_manual_spec(spec: list[dict], old: ColumnMapper, new: ColumnMapper) -
     return out, worst
 
 
+class ManualPinNoGeom(ValueError):
+    """整列人钉没记列图几何底，重切被拒（`row_segment.manual_nogeom: refuse`）。"""
+
+
 def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, wins: PageWindows,
-                  page: int | None = None) -> tuple[dict[int, list[dict]], set[int]]:
+                  page: int | None = None, nogeom: str = "allow", book: str | None = None) -> tuple[dict[int, list[dict]], set[int]]:
     """按钉子写入时记的列图几何底（manager `column_basis.geom`）把钉子换到现行列图（CV0 11-26 批的钉子护栏）。
 
     - 几何与现行列窗一致（绝大多数）→ 原样，逐字节不变；
@@ -3059,6 +3070,11 @@ def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, 
             flagged.add(col)
             print(f"⚠️ manual-cells p{page}c{col}：列图几何变了，钉子已换算到新列图（最大位移 {worst:.1f}px），送人核",
                   file=sys.stderr)
+    if nobasis and nogeom == "refuse":
+        lst = "、".join(f"{book}:{page}:{c}" for c in sorted(nobasis))
+        raise ManualPinNoGeom(
+            f"row_segment 拒切：整列钉没记列图几何底（geom），列图变了钉框会在页面上漂（如史記 p2 漂 6–35px）：{lst}（书:页:列）。"
+            f"补 geom：scripts/pins_geom_backfill.py（用钉子当时的产物包，不自动补）；确认列窗没变、要照原坐标套：册配置 row_segment.manual_nogeom: allow")
     if nobasis:
         print(f"ℹ️ manual-cells p{page} 列 {sorted(nobasis)}：钉子没记列图几何底，照原坐标套（列图变了不会自动换算；"
               f"manager `guji pipeline seg pins-backfill-geom` 可补）", file=sys.stderr)
@@ -3094,7 +3110,7 @@ def _box_ink_ratio(img, x0: float, y0: float, x1: float, y1: float, ink_threshol
 
 def _apply_manual_cells(pc: PageCells, manual: dict[int, list[dict]], gate: GateManifest,
                         wins: PageWindows, grid_n: int = 0, geoms: dict[int, dict] | None = None,
-                        img_of=None, ink_threshold: int = 128) -> PageCells:
+                        img_of=None, ink_threshold: int = 128, nogeom: str = "allow", book: str | None = None) -> PageCells:
     """人工指定的整列格（`lookup.resolved_manual_cells`）替换算法切出的那一列。
 
     与职名页同一套下游约定：列级 flags 带 `roster`（闸3 不按版式格数拦、Step4 不按格线裁）加 `manual_cells`，
@@ -3107,7 +3123,7 @@ def _apply_manual_cells(pc: PageCells, manual: dict[int, list[dict]], gate: Gate
     if not manual:
         return pc
     pin_src = manual                                       # 换算前的钉子：指纹按它算（过期判据拿中心库里的钉子比）
-    manual, remapped = _remap_manual(manual, geoms, wins, pc.page) if geoms is not None else (manual, set())
+    manual, remapped = _remap_manual(manual, geoms, wins, pc.page, nogeom, book) if geoms is not None else (manual, set())
     page_w = wins.page_size[0]
     cols = []
     for cc in pc.columns:

@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（行为变更，不改产物、不进指纹 dump；CV2 12-06，CV0 派）：`row_segment.manual_nogeom`（缺省 `refuse`）——整列钉没记列图几何底（`column_basis.geom`）时，重切拒切本页（`ManualPinNoGeom`，报错列出 书:页:列），不再照原坐标套；`allow` 回旧行为。新增 `scripts/pins_geom_backfill.py`（缺省只列无 geom 钉清单，给钉子当时的产物根才算补什么，`--write` 才写，不自动补）。起因：史記 19／23／25／29 册 p2 的 7 条老钉重切后在页面上漂 6–35px。**升级后凡页上有无 geom 钉的册重切会报拒切**：先补 geom 或书层写 `row_segment.manual_nogeom: allow`。
+
 ## [0.10.34] - 2026-12-06
 
 > 发版说明（CV0）：PATCH，**改缺省合并版**（开关审计），从 dev 25b1169a 切。**配底库 b38**（#2678 variants 补 𢎞↔弘、𤣥↔玄、𤣩↔玉 三条 keben 边）：钉了老底库的册在本版起跑会被拒，执行线程 `guji corpus pin --global-ver 38` 改钉。配 manager ≥0.7.98。
