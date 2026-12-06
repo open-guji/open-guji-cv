@@ -4,11 +4,12 @@
 #   rerun_prep.sh <册> [--cv <tag/分支/提交>] [--corpus N] [--pin-args "<guji corpus pin 的参数>"]
 #                 [--glyph-pin N] [--ws-glob 96mid1ogzk-*] [--ws-repo owner/repo] [--base] [--reset]
 #
-# --ws-repo：这部书自己一个仓（仓根即工作区，2026-10-30 全唐文起）；缺省走 open-guji/guji-workspace 里 --ws-glob 匹配的目录。
+# --ws-repo（必给）：这部书自己一个仓（仓根即工作区）。老总仓 open-guji/guji-workspace 已于 2026-12-05 下线，不再有 --ws-glob 兜底；
+#   --ws-glob 仍收下但只是书 ID 的载体，不用它找目录。
 # --reset：本机数据目录已被上一次准备改过（册 yaml、钉子账）时先 db pull --force 还原（并重建 glyph.db），再按这次的参数改。
 #          任务库执行方（guji_jobs）在同一会话接第二张单时用；本机有没推的人裁别加。
 #
-# 依次：cv 切到需求单版本 → 克隆 guji-workspace → guji db pull → 改册 yaml（corpus／glyph_pin；给了 --cv 时 cv_version 跟着改）
+# 依次：cv 切到需求单版本 → 克隆书仓 → guji db pull → 改册 yaml（corpus／glyph_pin；给了 --cv 时 cv_version 跟着改）
 # → 追加语料钉子账 → 建钉版字形库并核刻例非 0 → 取原图并合扫检查 → 预拉 Step5-b 模板索引（fp32）
 # → 语料校验 → guji status。每步计时，最后打印汇总和开跑命令。任何一步失败即停（退出码非 0）。
 # 只做准备，不跑 pipeline、不推库、不存包。环境：/opt/guji-cv-seed + /opt/guji-venv（Default 环境快照）。
@@ -101,6 +102,7 @@ ensure_manager
 # 否则 checkpoint 指纹是 nockpt，对不上已发布的向量包（2026-11-10 SJ r32 #1833/#1835/#1839 三单 prep 失败）。取不到只提醒，后面的段会报具体缺什么。
 t 取回模型字体 /opt/guji-venv/bin/python -c "from open_guji_cv.manager_api import ensure_repo_models; ensure_repo_models()" || echo "⚠️ 从 R2 取回 models/fonts 失败（看上面；查 GUJI_DATA_TOKEN／_READ）" >&2
 echo "cv $(git -C $SEED rev-parse --short HEAD) $(git -C $SEED describe --tags 2>/dev/null || true)"
+[ -n "$WSREPO" ] || { echo "⚠️ 缺 --ws-repo <owner/repo>：老总仓已下线，没有兜底；请在任务库 WS_REPOS 登记这部书的仓，或交单时带 --ws-repo（ws_glob=$WSGLOB）" >&2; exit 1; }
 if [ -n "$WSREPO" ]; then
   case "${WSREPO##*/}" in ""|.|..|*[!A-Za-z0-9._-]*) echo "⚠️ 工作区仓名不合规：$WSREPO" >&2; exit 1;; esac
   GW1="$HOME/${WSREPO##*/}"
@@ -115,19 +117,10 @@ if [ -n "$WSREPO" ]; then
   else
     # 不能用 t 包：t 末尾记耗时的赋值总返回 0，克隆失败也当成功（10-31 #1203）
     echo "== 克隆工作区"
-    if ! ws_rebuild "$GW1"; then   # 会话没挂这个仓（迁仓过渡期）：退回旧总仓里同一本书的目录（内容相同）
-      echo "⚠️ 读不了 $WSREPO（会话里 add_repo $WSREPO 就走新仓），退回 open-guji/guji-workspace" >&2
-      WSREPO=
-    fi
+    ws_rebuild "$GW1" || { echo "⚠️ 读不了 $WSREPO（会话里 add_repo $WSREPO）" >&2; exit 1; }
   fi
   ws_clean_bak "$GW1"
-  if [ -n "$WSREPO" ]; then GW=$GW1; WS=$GW; export GUJI_WORKSPACE=$WS; fi
-fi
-if [ -z "$WSREPO" ]; then
-  [ -d $GW/.git ] || t 克隆工作区 git clone -q --depth 1 https://github.com/open-guji/guji-workspace $GW
-  # 快照里的旧克隆没有这之后新建的书目录（GUJI-全唐文 10-28：#891 找不到 995ejelvk0-*），匹配不到就先拉一次
-  ls -d $GW/$WSGLOB >/dev/null 2>&1 || t 更新工作区 git -C $GW pull -q --ff-only origin main
-  WS=$(ls -d $GW/$WSGLOB | head -n 1); export GUJI_WORKSPACE=$WS;
+  GW=$GW1; WS=$GW; export GUJI_WORKSPACE=$WS
 fi
 [ -n "${WS:-}" ] && [ -d "$WS" ] || { echo "⚠️ 没找到册 $VOL 的工作区（ws_glob=$WSGLOB）" >&2; exit 1; }
 ws_code_check "$WS" || exit 1

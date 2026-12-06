@@ -153,6 +153,8 @@ _LANE_HARD = frozenset({"context_blank_cell", "context_tall_cell", "form_open", 
                         "match_ref_nm_gap",
                         # ref_ctx 遇库首位高置信异字拦下的格（`ref_ctx_lib_dissent`）：同理
                         "ref_ctx_lib_dissent", "pure_meaning_pair",
+                        # ref_ctx 与库首位互为异体、库形难分拦下的格（`ref_ctx_carved_gap`）：同理
+                        "ref_ctx_variant_form",
                         # 坐标对位与现役对位不一致拦下的 ref_lib 格（`ref_lib_coord_dissent`）：同理
                         "ref_lib_coord_dissent",
                         # 坐标对位与 match_solo 系放行字不一致拦下的格（`solo_coord_dissent`）：同理
@@ -260,6 +262,19 @@ def _parse_follow_ref(spec: str) -> dict[str, str]:
         a, b = a.strip(), b.strip()
         if len(a) == 1 and len(b) == 1 and a != b:
             out[a] = b
+    return out
+
+
+def _parse_carved_pairs(spec: str) -> dict:
+    """`ref_carved_pairs`（刻形字对表）→ {frozenset({甲,乙}): 取哪个}。纯函数。
+
+    写法：逗号分隔，每项「甲乙>取」，如 `望朢>望,別别>别`；两字须不同、取的那个须是其中一个，否则跳过。"""
+    out: dict = {}
+    for item in (spec or "").split(","):
+        pr, _, pick = item.strip().partition(">")
+        pr, pick = pr.strip(), pick.strip()
+        if len(pr) == 2 and pr[0] != pr[1] and len(pick) == 1 and pick in pr:
+            out[frozenset(pr)] = pick
     return out
 
 

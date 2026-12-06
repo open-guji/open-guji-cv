@@ -561,9 +561,9 @@ def _despeckled_ok(items, img, ink_threshold: int = 128) -> bool:
     return mi > 0 and all(a >= 0.3 * mi or w >= 0.6 * mw for a, w in zip(ink, wid))
 
 
-def _despeckle(img, k: int, ink_threshold: int = 128):
+def _despeckle(img, k: int, ink_threshold: int = 128, near: float = 0.15):
     """去印泥斑点（`roster_seal_despeckle`）：墨做 k×k 开运算；开剩的块里，面积 ≥10k² 的算字的主干，
-    离主干不到 0.15 列宽的块（字的零碎笔画）一并留，其余（印泥残点、印边残段）丢；再膨胀 k+2 回到笔画边，
+    离主干不到 `near`（缺省 0.15）列宽的块（字的零碎笔画）一并留，其余（印泥残点、印边残段）丢；再膨胀 k+2 回到笔画边，
     盖住的墨照原图留，其余抹白（史記 07 册 p2 列图宽约 200 px，k＝6 字形完好、印泥与印边只剩极少细点）。"""
     import cv2
     import numpy as np
@@ -572,9 +572,9 @@ def _despeckle(img, k: int, ink_threshold: int = 128):
     o = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((k, k), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(o, connectivity=8)
     seed = np.isin(lab, [i for i in range(1, n) if st[i, 4] >= 10 * k * k]).astype(np.uint8)
-    r = max(1, int(round(0.15 * g.shape[1])))
-    near = cv2.dilate(seed, np.ones((2 * r + 1, 2 * r + 1), np.uint8)) > 0
-    hit = set(np.unique(lab[near & (o > 0)]).tolist()) - {0}
+    r = max(1, int(round(near * g.shape[1])))
+    close = cv2.dilate(seed, np.ones((2 * r + 1, 2 * r + 1), np.uint8)) > 0
+    hit = set(np.unique(lab[close & (o > 0)]).tolist()) - {0}
     body = np.isin(lab, sorted(hit)).astype(np.uint8)
     keep = (cv2.dilate(body, np.ones((k + 2, k + 2), np.uint8)) > 0) & (ink > 0)
     out = img.copy()
@@ -1189,9 +1189,9 @@ def _blank_grid(RB, gc, n_slots: int, width: int):
 #: 冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）；开着时照常进指纹）。
 #: 值为假就去键，值是连带一起去掉的键（指纹、版本号一类只在开关开着时才有的）。
 _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
-    "roster_seal_despeckle": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "header_ref_flag": (),
+    "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "header_ref_flag": (),
     "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
-    "layout_title_fit": (), "jiazhu_rows": (), "jiazhu_dense_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
+    "layout_title_fit": (), "jiazhu_dense_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (),
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
@@ -1269,6 +1269,11 @@ class RowSegmentParams(BaseModel):
     #: 印泥在二值图上是细碎墨点，字是成片笔画：列图墨先做 k×k 开运算（k＝本值，像素），留下的墨就是字，
     #: 再走职名分支按整理本字数切，印里的块不再丢。0＝关（原样不改，产物逐字节不变）。只对 `header_cols` 认得的列生效。
     roster_seal_despeckle: int = 0
+    #: 去印点时字的零碎笔画「离主干多近算字」的半径（占列宽比例），按页按列点名：`{页: {列: 比例}}`，没点名的列照旧 0.15。
+    #: 字右半的细笔画离左边主干超过 0.15 列宽就被当印泥抹掉（史記 19／23／25／29 册 p2 第 3 列「撰」右半「巽」被削，
+    #: 框只剩左半）；点名放到 0.3 能留住。**不做成整书统一值**：印泥重的列放大半径会把印泥点并进字框（02 册 p2 c4、19 册 p2 c2 实测框被噪点撑大）。
+    #: 空（缺省）＝不改，不进参数 dump、产物逐字节不变。只在 `roster_seal_despeckle` 开着时有用。
+    roster_seal_despeckle_near: dict[int, dict[int, float]] = {}
     #: **去印点列多切的残点格先去掉**（史記文淵閣本 2026-11-03）：格数比整理本字数多、多出不超过本值时，去掉墨最少的
     #: 那几格（须都不到全列格墨中位的一半，否则不动）再过闸；02/04/06 册 p2「漢太史令司馬遷撰」8 字切成 9–12 格。
     #: 0（缺省）＝不去，产物逐字节不变、不进参数 dump。只在 `roster_seal_despeckle` 开着时有用。
@@ -1357,8 +1362,9 @@ class RowSegmentParams(BaseModel):
     #: **雙行小注两行各切**（2026-11-03，史記文淵閣本写本）：连着的夹注段里 a、b 两行各在自己的墨投影上挑格线
     #: （`seg/seam.fit_row_cuts`），段两端仍是共用格线。写本两行各写各的、会错开半格，共用格线时一行被拦腰切
     #: （02:12:6「州上洛縣」、08:11:8「邑侯」）。格号不变，a、b 的 y0/y1 可以不同；只在挑定格网后的最终那遍切用，
-    #: 不影响挑格网。殿本两行逐字对齐，不开。书级开关；False＝关（缺省，不进参数哈希）。
-    jiazhu_rows: bool = False
+    #: 不影响挑格网。**2026-12-06 改缺省开**（CV0 开关审计，CV2 A/B）：殿本 01 册 cut-2d（323 列）、全唐文 12 册 cut-2d（445 列）开／关 好转 0 变坏 0；
+    #: 关着（书层写 false）只在算指纹时去键，普通 dump 留关值；没写键的书指纹与改前相同，书层显式写 true 的书指纹仍带键。
+    jiazhu_rows: bool = True
     #: **雙行小注密排分行**（2026-12-03 CV2，脉经；要 `jiazhu_rows`）：少数密排小注小字只有大字格距的 0.5–0.9，一段每行字数
     #: 多于段占的大字格数（脉经册 1 p13 c5／c8／c11、p15 c5）。开了就对每个雙行小注段两行一起判（`jiazhu_split.dense_rows`）：
     #: 按大字格数切得规整（切线不压墨、格高都在均高 ±12% 内）＝与大字同距，照旧；不同距才在密排字距对应的字数里挑代价
@@ -1694,6 +1700,11 @@ class RowSegmentParams(BaseModel):
             d["alt_cut_rev"] = ALT_CUT_REV
         if not self.jiazhu_pair_check and hashing:
             d.pop("jiazhu_pair_check", None)
+        if "jiazhu_rows" not in self.model_fields_set or not self.jiazhu_rows:
+            # 缺省开（12-06 CV0 开关审计）：没写键的书指纹同缺省关时；书层写 false 的只在算指纹时去键（普通 dump 留关值，重建参数不落回缺省开）；
+            # 书层显式写 true 的书（史記、汉书、文淵閣、脉经）仍带键，指纹不变。
+            if self.jiazhu_rows or hashing:
+                d.pop("jiazhu_rows", None)
         if "blank_column_grid" not in self.model_fields_set or not self.blank_column_grid:
             # 缺省开（11-30 CV0）只在弹性 DP 无解的空栏列起作用：没写这个键的书、书层写 false 的书，指纹都与缺省关时相同，
             # 不判过期；书层显式写 true 的书（真有空栏列要重切的，如朱楓林集 1 册 p113）进指纹、照常过期。
@@ -2793,7 +2804,7 @@ class RowSegmentStep(Step):
         imgs = [(ctx.image("column_image", column_key(page, gc.col)), gc.content_x) for gc in admitted]
         despeckle = despeckle or set()
         if despeckle:
-            imgs = [(_despeckle(im, p.roster_seal_despeckle, p.ink_threshold) if gc.col in despeckle else im, cx)
+            imgs = [(_despeckle(im, p.roster_seal_despeckle, p.ink_threshold, p.roster_seal_despeckle_near.get(page, {}).get(gc.col, 0.15)) if gc.col in despeckle else im, cx)
                     for gc, (im, cx) in zip(admitted, imgs)]
             seals_d = _page_seals(ctx, page)
             for i, gc in enumerate(admitted):

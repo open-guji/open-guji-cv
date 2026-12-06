@@ -92,6 +92,15 @@ def pytest_sessionstart(session):
             print(f"\n[conftest] ⚠️ 缺 {kind} 文件，从 R2 取回失败：{e}", flush=True)
 
 
+def pytest_report_header(config):
+    """表头打一行本机依赖检查（Book B9，12-05）：缺 torch／joblib 等时全套会出假红，一眼看出是环境问题。"""
+    import importlib.util as _u
+    spec = _u.spec_from_file_location("_check_test_env", Path(__file__).resolve().parents[1] / "scripts" / "check_test_env.py")
+    mod = _u.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.summary_line()
+
+
 _E2E_DIR = Path(__file__).resolve().parent / "e2e"
 
 
@@ -442,3 +451,13 @@ def _sim_default_off(request, monkeypatch):
         return
     from open_guji_cv.steps import glyph_match
     monkeypatch.setattr(glyph_match, "_SIM_DEFAULT_ON", False)
+
+
+@pytest.fixture(autouse=True)
+def _near_universal_off(request, monkeypatch):
+    """`glyph_near.universal` 2026-12-05 起缺省开（79 个通用 flow_shape 组）；合成书的 3b 测试不是在测它，夹具关回去。
+    要测真缺省的打 `@pytest.mark.real_near_universal`。manager `tests/from_cv` 借这份 conftest。"""
+    if request.node.get_closest_marker("real_near_universal"):
+        return
+    from open_guji_cv.steps import glyph_near
+    monkeypatch.setattr(glyph_near, "_UNIVERSAL_ON", False)

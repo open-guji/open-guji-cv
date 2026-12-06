@@ -140,12 +140,46 @@ def test_fold_by_u(tmp_path):
 def test_uid_map_off_reads_nothing(monkeypatch):
     from open_guji_cv.steps import seed_admit as sa
     patch_seed_admit(monkeypatch, "_vis_cache", lambda: (_ for _ in ()).throw(AssertionError("关着不该碰裁定库")))
-    assert sa._uid_map(SeedAdmitParams(db_path="x"), NS(), 1) is None
+    assert sa._uid_map(SeedAdmitParams(db_path="x", ruling_by_u=False), NS(), 1) is None
 
 
 def test_param_not_in_dump_when_off():
-    assert "ruling_by_u" not in SeedAdmitParams(db_path="x").model_dump(mode="json")
+    assert "ruling_by_u" not in SeedAdmitParams(db_path="x", ruling_by_u=False).model_dump(mode="json")
     assert SeedAdmitParams(db_path="x", ruling_by_u=True).model_dump(mode="json")["ruling_by_u"] is True
+
+
+def test_default_on_dump_same_as_explicit_true():
+    """12-05 改缺省开：没写的册与原先书层写 true 的册（殿本、全唐文、史記、脉经）参数 dump 逐字相同，后者指纹不变。"""
+    assert SeedAdmitParams(db_path="x").ruling_by_u is True
+    assert SeedAdmitParams(db_path="x").model_dump(mode="json") == SeedAdmitParams(db_path="x", ruling_by_u=True).model_dump(mode="json")
+
+
+@pytest.mark.parametrize("book", ["hanshu_wyg", "zhufenglin_keben"])   # 写本（文淵閣组）、明刻本：两种版式各一册
+def test_default_on_end_to_end(tmp_path, book):
+    """改缺省前（写本／刻本书都没开）：重切后格号变了，人裁按窗口键查不到 → 不放行（错）；改缺省后不写配置也按 u 找回人裁 → 放行（对）。"""
+    global BOOK, OLD, CELL
+    BOOK, OLD, CELL = book, f"{book}:1:9:9", f"{book}:1:1:2"
+    try:
+        st = _put(tmp_path / "before")
+        recs, amap = _page()
+        n0 = _vis_ruling_pass(SeedAdmitParams(db_path="x", ruling_by_u=False), [ColumnAdmit(col=1, chars=recs)], amap, st,
+                              mmap={CELL: NS(candidates=[])}, umap=None)
+        assert n0 == 0 and recs[1].char == "誤" and not recs[1].admit
+        st = _put(tmp_path / "after")
+        recs, amap = _page()
+        p = SeedAdmitParams(db_path="x")                                    # 不写 ruling_by_u：走新缺省
+        n1 = _vis_ruling_pass(p, [ColumnAdmit(col=1, chars=recs)], amap, st, mmap={CELL: NS(candidates=[])},
+                              umap={CELL: 7} if p.ruling_by_u else None)
+        assert n1 == 1 and recs[1].char == "說" and recs[1].evidence["vis_ruling"]["ruling_key"] == "u"
+    finally:
+        BOOK, OLD, CELL = "tbook", "tbook:1:9:9", "tbook:1:1:2"
+
+
+def _page(left="某甲乙", right="丙丁某"):
+    recs = [AdmitRec(id=f"{BOOK}:1:1:1", slot=1, admit=True, char=left, doubts=[], channel=None, provenance="", evidence={}),
+            AdmitRec(id=CELL, slot=2, admit=False, char="誤", doubts=[], channel=None, provenance="", evidence={}),
+            AdmitRec(id=f"{BOOK}:1:1:3", slot=3, admit=True, char=right, doubts=[], channel=None, provenance="", evidence={})]
+    return recs, {f"{BOOK}:1:1:1": (left, None), CELL: ("說", None), f"{BOOK}:1:1:3": (right, None)}
 
 
 def test_put_with_u(tmp_path):

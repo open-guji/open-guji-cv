@@ -11,8 +11,9 @@ from open_guji_cv import cli_v2
 from open_guji_cv import preflight
 
 
-def _eng(cut_judge="unet", shadow_veto=False):
-    vals = {"row_segment": SimpleNamespace(cut_judge=cut_judge), "char_decide": SimpleNamespace(shadow_veto=shadow_veto)}
+def _eng(cut_judge="unet", shadow_veto=False, det_warp=True):
+    vals = {"row_segment": SimpleNamespace(cut_judge=cut_judge), "char_decide": SimpleNamespace(shadow_veto=shadow_veto),
+            "column_warp": SimpleNamespace(det_warp=det_warp)}
     return SimpleNamespace(_params=lambda step: vals.get(step.spec.id, SimpleNamespace()))
 
 
@@ -79,3 +80,19 @@ def test_human_events_missing_checks_dir_and_library(monkeypatch, tmp_path):
     patch_seed_admit(monkeypatch, "_human_shapes", lambda p: {})
     assert preflight._human_events_missing(str(db)) is None             # 库里没人裁（新书）
     assert preflight._human_events_missing(str(tmp_path / "none.db")) is None
+
+
+def test_cv2_major_only_matters_for_legacy_float_paths(monkeypatch):
+    """cv#1098：OpenCV 4 与 5 的浮点 warp/remap 末位不同；det_warp 开且判官 f64 时与版本无关，不查。"""
+    monkeypatch.setattr(preflight, "_have", lambda m: True)
+    monkeypatch.setattr(preflight.Path, "is_file", lambda self: True)
+    monkeypatch.setattr(preflight, "_cv2_major", lambda: 4)
+    steps = ["column_warp", "row_segment"]
+    assert preflight.check(_eng(cut_judge="unet_f64"), steps) == []
+    [m] = preflight.check(_eng(cut_judge="unet_f64", det_warp=False), steps)
+    assert "det_warp=false" in m and "OpenCV" in m
+    [m] = preflight.check(_eng(cut_judge="unet"), steps)
+    assert "cut_judge=unet" in m
+    assert preflight.check(_eng(cut_judge="unet", det_warp=False), ["border_detect"]) == []   # 不跑这两步不查
+    monkeypatch.setattr(preflight, "_cv2_major", lambda: 5)
+    assert preflight.check(_eng(cut_judge="unet", det_warp=False), steps) == []
