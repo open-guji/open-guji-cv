@@ -348,6 +348,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
 # tests/test_seg_move.py 的「几块要列全」守卫对这里登记的组合放行。只在这一步生来就没有旧模块、
 # 用不着合回旧哈希时登记（多列一块会白让各书过期）；要合回的照常把几块都列进 code_deps。
 SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
+    ("char_decide", "open_guji_cv.steps.glyph_analyzer"):
+        "groups.release_gate 是收尾 glyph_analyzer 为 carve 刻形伙伴（cand_src／carve，缺省关）新加的 code_dep（cv #2703，2026-12-06）；"
+        "char_decide 自己早就用 release_gate（放行闸），不读收尾 glyph_analyzer 的候选与证据（CV4 12-06 回放核过），本就只用 release_gate 一块。",
     ("glyph_ocr", "open_guji_cv.steps.glyph_candidate"):
         "clustering.uni_ocr 是 3c glyph_candidate 为 ocr_fuse 新加的 code_dep（cv #2614，2026-12-04）；3f glyph_ocr 自己的模块就是跑 uni_ocr 的模型，"
         "不用 glyph_candidate，本就只用 uni_ocr 这一块（CV0 12-04 报 test_seg_move 红，CV3 补登）。",
