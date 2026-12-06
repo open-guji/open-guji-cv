@@ -101,10 +101,22 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
          # 缺页缺格（CV0 12-02）：本次 char_decide 没出这页／这格的金标格记 missing，trust_check 按 max_missing 判 failed
          "missing": sum(1 for r in rows if r["outcome"] == "缺格"), "missing_rate": round(sum(1 for r in rows if r["outcome"] == "缺格") / len(rows), 4) if rows else 1.0,
          **G.totals(res["by_group"]), "gold_cells": len(lab), "by_group": res["by_group"],
-         "groups_no_data": res["no_data"], "groups_small_n": res["small_n"], "groups_total": len(groups),
+         "groups_no_data": res["no_data"], "groups_small_n": res["small_n"],
+         # A 项（形近字组 bench，CV4 12-06）：无金标的组 no_gold 不算过；<30 格 thin；逐组 gold_n／status 在 by_group
+         "no_gold_groups": res["no_gold"], "thin_groups": res["thin"],
+         "group_gold": [{"group": g, "type": v.get("kind"), "gold_n": v["gold_n"], "status": v["status"]} for g, v in sorted(res["by_group"].items())],
+         "gold_headline": f"{len(res['no_gold'])} 组 no_gold，{len(res['thin'])} 组 thin",
+         "gold_status_counts": {k: sum(1 for v in res["by_group"].values() if v["status"] == k) for k in ("no_gold", "thin", "lt50", "ok")}, "groups_total": len(groups),
          "unified_labelled": len(labels), "unified_judged": un["group_cells"], "unified_drift": un["drift"], "unified_absent": un["absent"],
          **E_l2([Path(r) for r in roots]),
          **D._uid_gap_metrics(ctx, ctx.work / "x"), **D.uid_gone_metrics(ctx.work)}   # 身份账缺口（各金标集子目录，CV0 12-03）
+    lib = ctx.args.get("lib", "current")           # 严格口径 `--arg lib=heldout`：同 decide，字形库副本删测试页上的本书刻例（decide._heldout），各金标集各一份
+    m["lib"] = lib
+    hs = [json.loads(f.read_text(encoding="utf-8")) for f in sorted(Path(ctx.work).glob("*/lib_holdout.json"))]
+    if hs:
+        m["lib_holdout"] = {"removed": sum(int((d.get("removed") or {}).get("glyph.db") or 0) for d in hs),
+                            "pages": sum(len(d.get("pages") or []) if not isinstance(d.get("pages"), int) else d["pages"] for d in hs),
+                            "whole_vols": sorted({str(v) for d in hs for v in (d.get("whole_vols") or [])})}
     tm: dict = {}
     for f in sorted(Path(ctx.work).glob("*/timing.json")):          # run.py 写的分段耗时（秒）：pack_fetch、exp_run
         for k, v in json.loads(f.read_text(encoding="utf-8")).items():
@@ -128,4 +140,5 @@ register(BenchSpec(
     cost="heavy", guards=(Guard("wrong_admit", "max", 0), Guard("l2_unavailable", "max", 0), Guard("flip_worse", "max", 0)),
     item_key="id", item_ok="ok", plan=plan,
     args={"set": "small｜large｜maijing｜all（缺省 small＝殿本 vol01；large＝vol02、vol04；脉经缺省 maijing＝第 1 册测试集；all＝small＋large）",
+          "lib": "current｜heldout：heldout＝严格口径，字形库副本删掉测试页上的本书刻例后从 glyph_match 起重跑（同 decide；起跑步固定，metrics.lib_holdout 记删了多少）",
           "pages": "N｜all：只跑组内格最多的 N 页（缺省 25；史記、全唐文缺省 8，各约 8～10 分钟，抽样）；all＝全部页（史記、全唐文 2 小时级，发版前用）"}))
