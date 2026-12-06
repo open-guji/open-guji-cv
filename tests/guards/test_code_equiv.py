@@ -34,6 +34,9 @@ def test_entries_are_well_formed():
     # 合算的代码哈希（glyph_match 开 stages 时的 stages_sha，结构拆分 A4）：进参数指纹
     from open_guji_cv.steps.glyph_stages import PAIR_CODE_MODS, STAGES_CODE_MODS, composite_key
     mods |= {composite_key(STAGES_CODE_MODS), composite_key(PAIR_CODE_MODS)}
+    # 2026-12-06 前的旧合算键（STAGES_CODE_MODS 当时不含 ids_whole／ids_parts／ids_segment）：登记留作历史
+    # 旧键＝现键的前缀（只追加模块）：每个前缀键下的登记都留作历史，不删孤儿
+    mods |= {composite_key(STAGES_CODE_MODS[:n]) for n in range(1, len(STAGES_CODE_MODS))}
     seen = set()
     for e in code_equiv.ENTRIES:
         assert e.module in mods, f"{e.module} 不在任何 Step 的指纹里，登记它没用"
