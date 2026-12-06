@@ -252,7 +252,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.fold_groups,
      ("fold_groups", "fold_ruling_first", "fold_lib_top_in_group", "fold_coord_ref", "fold_ref_char", "fold_aspect", "fold_occluded", "fold_occluded_lib_max_cov", "fold_aspect_ctx_veto", "fold_ctx_vias", "fold_ctx_strong")),
     (lambda p: not p.fold_ruling_first, ("fold_ruling_first",)),
-    (lambda p: not p.fold_lib_top_in_group, ("fold_lib_top_in_group",)),
+    (lambda p: p.fold_lib_top_in_group, ("fold_lib_top_in_group",)),    # 缺省 true（2026-12-06 起）：写 false 才进 dump／指纹
     (lambda p: not p.fold_coord_ref, ("fold_coord_ref",)),
     (lambda p: not p.fold_occluded, ("fold_occluded",)),
     (lambda p: p.fold_occluded_lib_max_cov is None or not p.fold_occluded, ("fold_occluded_lib_max_cov",)),
@@ -1081,8 +1081,8 @@ class SeedAdmitParams(BaseModel):
     fold_ruling_first: bool = False
     """`fold_groups` 的护栏一（缺省关；全唐文 QTW 要求）：裁定库里有这格本组的文意裁定（高／中把握、字在组内，键＝本组 L3 提示词版本＋前后文窗口）时，
     先用裁定字，不放整理本字；没有裁定才放整理本字。"""
-    fold_lib_top_in_group: bool = False
-    """`fold_groups` 的护栏二（缺省关）：库首位字（`glyph_match` candidates[0]）也必须在本组里才放；首位在组外或没有候选的格留审。"""
+    fold_lib_top_in_group: bool = True
+    """`fold_groups` 的护栏二（缺省开，2026-12-06 CV4 开关审计后改；只在 `fold_groups` 非空时起作用，史記 03 等没开折叠的书是空操作；只会把折叠放行转成送审、不会多放，殿本、全唐文本就写 true）：库首位字（`glyph_match` candidates[0]）也必须在本组里才放；首位在组外或没有候选的格留审。"""
     fold_coord_ref: bool = False
     """`fold_groups` 的扩展（缺省关，只在 fold_groups 非空且开时进 dump；全唐文形近字线 11-05）：
     ① 现役对位缺这一格时用坐标对位字（不取空、〓）当整理本字，`evidence.fold.coord = true`（全唐文日曰格现役对位全空、坐标对位都在）；
