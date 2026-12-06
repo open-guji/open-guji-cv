@@ -4,6 +4,16 @@
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`下加一行（档位写明）。
 
 ## [未发版]
+
+## [0.10.34] - 2026-12-06
+
+> 发版说明（CV0）：PATCH，**改缺省合并版**（开关审计），从 dev 25b1169a 切。**配底库 b38**（#2678 variants 补 𢎞↔弘、𤣥↔玄、𤣩↔玉 三条 keben 边）：钉了老底库的册在本版起跑会被拒，执行线程 `guji corpus pin --global-ver 38` 改钉。配 manager ≥0.7.98。
+> - **指纹变更（7 步，check_fp_change 对 v0.10.33）**：column_band（#2690 inner_bar_span＋stroke_guard 0.35 缺省开）、row_segment（#2689 jiazhu_rows 缺省开）、char_decide／cell_state／group_decision（#2684 ruling_by_u 缺省开、#2691 fold_lib_top_in_group 缺省开、#2680 ref_ctx_carved_review_gap 0.02）、glyph_near／glyph_analyzer（#2683 3b 通用组 79 个 flow_shape 组缺省开、收尾 glyph_analyzer 缺省开，对所有书出新产物）。**出过 v0.1 的册升级后从这些步起显示过期属正常，不重跑、不 `rerun --stale`**。要关：`glyph_near.universal: false`、`glyph_analyzer.enabled: false`；其余开关书层写回旧值。
+> - **preflight**（#2676）：册配置还是旧浮点路径（`det_warp: false` 或 `cut_judge: unet`）时，本机 OpenCV 主版本不是 5 就拒跑（#1098 跨机切线不一致根因）。**殿本 vol01–05 的 yaml 还是旧行为，执行机是 OpenCV 4 的先升 opencv 5.0**。
+> - **字码**：#2678 open_set 补三条关系边（史記回放 decide 0 变化）＋整册影子报告；#2681 near 组 p:巿市（不 admit）。
+> - **缺省关的新开关**：#2654 `ref_ctx_carved_gap`、#2655 `lane_witness3_carved_gap`、#2680 书级 `ref_carved_pairs`（全唐文 061 起书层开）、`cell_shrink.jiazhu_tail_whole`、#2682 `row_segment.roster_seal_despeckle_near`。
+> - **评测与工具**：#2677 decide bench `--params` 点名起跑步上游时报错、read-3a-vol 无参校字记 metrics；#2686 cut-gate-cell 金标补汉书／朱楓林集／殿本；#2688 bench cut-2a-warp；#2670 heldout 单测；#2675 seg_pins_check 缺上游报「未检」；#2673 rerun_prep.sh `--ws-repo` 必给；#2679 `scripts/check_test_env.py`（跑全套前查 torch 等依赖）。
+> - 验证：dev 25b1169a cv 全套（装 torch）6189 过、0 红、5 跳；manager dev 00dc208c 配本 rc 全套 3752 过、0 红、7 跳；底库 b38 已在 rc 提交 d21aaeee 上出，check_base_corpus 一致。
 - PATCH（只加 bench、测试与文档，不进任何 Step 指纹；CV2 12-05）：新 bench `cut-2a-warp`（2a 单列拉直直接指标，无新标注：金标字格 y 范围内量窗口对字轴的漂移、窗宽渐变、偏移，占窗宽比例；`eval/benches/cut_warp.py`，阈值临时）；`period_hold` 五书 A/B 结论登记进开关登记表（脉经 1、史記 42、全唐文 053、汉书 02／26、殿本 01，线动列平均少约三成、无一变坏）。
 - PATCH（只加评测登记，不动 Step、不进指纹；CV2 12-05）：`cut-gate-cell` 的金标登记补汉书（988g89tszv）、朱楓林集（98y6h42f41）、殿本（96mid1ogzk）三本，配 dataset cut-gate-cells 0.7.0（open-guji-dataset #380）。汉书与史記同组（文渊阁本）合计看。
 - PATCH（改缺省开，改指纹；CV0 12-05 开关审计）：`char_decide.ruling_by_u` 缺省改开——殿本、全唐文、史記、脉经、北行书层早已开着，汉书、文淵閣其余 21 部史书、朱楓林集、幼學漏开，人裁重切后按 u 找不回。书层写 `false` 关回旧行为；写过 true 的册指纹不变，没写的册 char_decide 起过期。
