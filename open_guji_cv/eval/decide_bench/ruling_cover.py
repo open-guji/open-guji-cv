@@ -2,7 +2,7 @@
 
 不做静态排除清单（会随裁定库过期）：每次 run 起跑前按**本次读到的裁定库**拍一份快照（`<工作目录>/ruling-cover-<工作区id>.json`），score 按它判每格 `covered`。
 覆盖口径（同 GM2 T1 对账，加窗口键）：同格号（册内 页:列:格，册号按数值）、同 u（金标带 u 才有）、产物里待审格的看图判窗口键（`evidence.vis_ctx` 算 ctx_hash）命中。
-一格有多条按「有人判就算人判」归类：covered ∈ {None, "model", "human"}。人判＝`rulings.skip_in_eval`（actor=user、level=human，以及 level 缺失／unknown 来源不明的一律按人判，CV0 12-01；只有 level=ai／machine 算 model）。
+一格有多条按「有人判就算人判」归类：covered ∈ {None, "model", "human"}。人判＝`rulings.skip_in_eval`（人裁＝`events.is_user_ruling`，以及不是人裁又没明写 level=ai／machine 的来源不明一律按人判，CV0 12-01／12-02；只有明写 level=ai／machine 的非人裁算 model）。
 
   python -m open_guji_cv.eval.decide_bench.ruling_cover --out ruling-cover-xxx.json        # 读 GUJI_WORKSPACE 的裁定库
 """
