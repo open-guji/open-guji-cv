@@ -5,6 +5,21 @@
 
 ## [未发版]
 
+## [0.10.35] - 2026-12-06
+
+> 发版说明（CV0）：PATCH，从 dev 77bddfa0 切。配底库 b38（不变）、manager ≥0.7.98。
+> - **指纹变更（2 步，check_fp_change 对 v0.10.34）**：context_decide、align_ref 起过期——#2685 带的 `consensus_as_unsure`、`coord_consensus_not_same` 转缺省开（开关审计项 2）。出过 v0.1 的册显示过期属正常，不重跑、不 `rerun --stale`；要关在书层写 false。
+> - **glyph_near 内存修复**（#2685＋#2697）：IDS 模板库缓存钉住旧库、每页涨 35–40 MB，汉书 02、后汉书 02/25/10 被 OOM 杀掉；lru 16→96、两份缓存加 256 条上限。产物逐字节相同（code_equiv 已登、CV4 复核：史記 01、全唐文 061 抽页），不过期。
+> - **册名按数值认收进 cv 一处**（#2700）：`core.volume_alias` 新增 `same_number`、`match_number`、`resolve_volume`（02≡2≡002；带字母、102 对 02 不合并；不唯一不猜）。GM2 随后让 manager 交单核册名、events route 册目录兜底改调这里。
+> - **命令行**（#2698）：`guji-cv pipeline／step` 开跑总打「页：--pages … → N 页（全册 M 页）」；`status` 表头写明页选择，缺省 dev_set 不足全册时提示 `--pages all`。
+> - **切分**：#2696 `row_segment.manual_nogeom` 整列钉缺 geom 时拒切，附补 geom 工具。
+> - 其它：#2694 隷隸𨽾 形近组扩 𨽻𨽹；全唐文刻形字对表同步 manager 4 对；开关登记表记史記书层关 stain_fit。
+> - 验证：rc 头 cv 全套（装 torch）6198 过、0 红、5 跳（另一轮 1 条偶发红，重跑两轮不复现）；manager dev d843e381 配本 rc 全套 3915 过、0 红；check_base_corpus 与 b38 一致。
+- PATCH（只加函数与测试，不进指纹；总管派，CV0 12-06）：「纯数字册名按数值认」（`02`≡`2`≡`002`；带字母的、`102` 与 `02` 不合并）收进 `core/volume_alias.py` 作唯一实现：`same_number`、`match_number`（不唯一给 None 不猜）、`resolve_volume(名, [(现名, 旧名们)])`（现名→旧名→按数值）。manager 的交单核册名、events route 册目录兜底（#1865）随后改调这里（GM2）。
+- PATCH（只动命令行输出，不进指纹；GM2 转，CV0 12-06）：`guji-cv pipeline／step` 开跑时总在标准输出打一行「页：--pages <选择> → N 页（全册 M 页）」，给了 --pages 也打（没给时原有的 dev_set 警告照旧）；`guji-cv status` 表头写明页选择与全册页数，缺省 dev_set 不足全册时提示加 `--pages all`。
+
+- PATCH（行为变更，不改产物、不进指纹 dump；CV2 12-06，CV0 派）：`row_segment.manual_nogeom`（缺省 `refuse`）——整列钉没记列图几何底（`column_basis.geom`）时，重切拒切本页（`ManualPinNoGeom`，报错列出 书:页:列），不再照原坐标套；`allow` 回旧行为。新增 `scripts/pins_geom_backfill.py`（缺省只列无 geom 钉清单，给钉子当时的产物根才算补什么，`--write` 才写，不自动补）。起因：史記 19／23／25／29 册 p2 的 7 条老钉重切后在页面上漂 6–35px。**升级后凡页上有无 geom 钉的册重切会报拒切**：先补 geom 或书层写 `row_segment.manual_nogeom: allow`。
+
 ## [0.10.34] - 2026-12-06
 
 > 发版说明（CV0）：PATCH，**改缺省合并版**（开关审计），从 dev 25b1169a 切。**配底库 b38**（#2678 variants 补 𢎞↔弘、𤣥↔玄、𤣩↔玉 三条 keben 边）：钉了老底库的册在本版起跑会被拒，执行线程 `guji corpus pin --global-ver 38` 改钉。配 manager ≥0.7.98。

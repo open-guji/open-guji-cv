@@ -75,3 +75,28 @@ def test_page_manual_geom_reads_basis(tmp_path, monkeypatch):
     monkeypatch.setattr(gs, "verdict_store", lambda: gs.GoldStore(tmp_path))
     assert rs._page_manual_geom("b1", 7) == {3: g}
     assert rs._page_manual_geom("b1", 8) == {}
+
+
+def test_no_geom_refused():
+    """整列钉没记几何底：refuse 拒切并列出 书:页:列（史記 p2 老钉漂 6–35px，2026-12-06）；allow 照旧套。"""
+    import pytest
+    w = _wrec(*BENT)
+    with pytest.raises(rs.ManualPinNoGeom) as e:
+        rs._remap_manual({3: SPEC}, {}, _wins(w), 7, nogeom="refuse", book="19")
+    assert "19:7:3" in str(e.value)
+    out, flagged = rs._remap_manual({3: SPEC}, {}, _wins(w), 7, nogeom="allow", book="19")
+    assert out[3] is SPEC and not flagged
+
+
+def test_refuse_only_lists_pins_without_geom():
+    import pytest
+    w = _wrec(*STRAIGHT)
+    wins = NS(page_size=(PW, 2400), column=lambda c: w)
+    with pytest.raises(rs.ManualPinNoGeom) as e:
+        rs._remap_manual({3: SPEC, 4: SPEC}, {3: _geom(w)}, wins, 7, nogeom="refuse", book="19")
+    assert "19:7:4" in str(e.value) and "19:7:3" not in str(e.value)
+
+
+def test_manual_nogeom_param_default_not_in_dump():
+    p = rs.RowSegmentParams()
+    assert p.manual_nogeom == "refuse" and "manual_nogeom" not in p.model_dump()
