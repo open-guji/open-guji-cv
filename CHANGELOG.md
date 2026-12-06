@@ -13,7 +13,7 @@
 > - **字码**：#2678 open_set 补三条关系边（史記回放 decide 0 变化）＋整册影子报告；#2681 near 组 p:巿市（不 admit）。
 > - **缺省关的新开关**：#2654 `ref_ctx_carved_gap`、#2655 `lane_witness3_carved_gap`、#2680 书级 `ref_carved_pairs`（全唐文 061 起书层开）、`cell_shrink.jiazhu_tail_whole`、#2682 `row_segment.roster_seal_despeckle_near`。
 > - **评测与工具**：#2677 decide bench `--params` 点名起跑步上游时报错、read-3a-vol 无参校字记 metrics；#2686 cut-gate-cell 金标补汉书／朱楓林集／殿本；#2688 bench cut-2a-warp；#2670 heldout 单测；#2675 seg_pins_check 缺上游报「未检」；#2673 rerun_prep.sh `--ws-repo` 必给；#2679 `scripts/check_test_env.py`（跑全套前查 torch 等依赖）。
-> - 验证：dev 25b1169a cv 全套（装 torch）6189 过、0 红、5 跳。
+> - 验证：dev 25b1169a cv 全套（装 torch）6189 过、0 红、5 跳；manager dev 00dc208c 配本 rc 全套 3752 过、0 红、7 跳；底库 b38 已在 rc 提交 d21aaeee 上出，check_base_corpus 一致。
 - PATCH（只加 bench、测试与文档，不进任何 Step 指纹；CV2 12-05）：新 bench `cut-2a-warp`（2a 单列拉直直接指标，无新标注：金标字格 y 范围内量窗口对字轴的漂移、窗宽渐变、偏移，占窗宽比例；`eval/benches/cut_warp.py`，阈值临时）；`period_hold` 五书 A/B 结论登记进开关登记表（脉经 1、史記 42、全唐文 053、汉书 02／26、殿本 01，线动列平均少约三成、无一变坏）。
 - PATCH（只加评测登记，不动 Step、不进指纹；CV2 12-05）：`cut-gate-cell` 的金标登记补汉书（988g89tszv）、朱楓林集（98y6h42f41）、殿本（96mid1ogzk）三本，配 dataset cut-gate-cells 0.7.0（open-guji-dataset #380）。汉书与史記同组（文渊阁本）合计看。
 - PATCH（改缺省开，改指纹；CV0 12-05 开关审计）：`char_decide.ruling_by_u` 缺省改开——殿本、全唐文、史記、脉经、北行书层早已开着，汉书、文淵閣其余 21 部史书、朱楓林集、幼學漏开，人裁重切后按 u 找不回。书层写 `false` 关回旧行为；写过 true 的册指纹不变，没写的册 char_decide 起过期。
