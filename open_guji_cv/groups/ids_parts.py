@@ -127,6 +127,9 @@ def hog(p: np.ndarray, cells: int = 4, bins: int = 8) -> np.ndarray:
 
 
 _HOG_CACHE: dict = {}
+_CAP = 256
+"""缓存条数上限（2026-12-06）：条目钉着模板库对象（按 id 键），库被 lru 换出后重读会得到新对象、旧条目不再命中却一直占内存；超限丢最旧的（只是重算，结果不变）。"""
+
 
 
 def _ridge(templates: dict, names: tuple, lam: float, cells: int = 4):
@@ -142,6 +145,8 @@ def _ridge(templates: dict, names: tuple, lam: float, cells: int = 4):
     X = np.array(xs); reg = lam * np.eye(X.shape[1]); reg[-1, -1] = 0
     w = np.linalg.solve(X.T @ X + reg, X.T @ np.array(ts))
     _HOG_CACHE[key] = (templates, w)
+    while len(_HOG_CACHE) > _CAP:
+        _HOG_CACHE.pop(next(iter(_HOG_CACHE)))
     return w
 
 
