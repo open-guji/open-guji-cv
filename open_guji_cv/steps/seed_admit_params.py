@@ -276,6 +276,8 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.shadow_veto, ("shadow_conf", "shadow_veto_variant_abstain")),
     (lambda p: p.lane_group_img_veto is None, ("lane_group_img_veto",)),
     (lambda p: not p.witness3_knn_veto, ("witness3_knn_veto",)),
+    (lambda p: not p.witness3_jiazhu_lib_agree, ("witness3_jiazhu_lib_agree",)),
+    (lambda p: not (p.witness3_jiazhu_lib_agree and p.witness3_jiazhu_near_only), ("witness3_jiazhu_near_only",)),
     (lambda p: not p.near_knn_gap, ("near_knn_gap",)),
     (lambda p: not p.rare_ref_sparse,
      ("rare_ref_sparse", "rare_ref_sparse_max_n", "rare_ref_sparse_lead", "rare_ref_sparse_variant")),
@@ -795,6 +797,16 @@ class SeedAdmitParams(BaseModel):
     全库近邻多数也是库首位、离库不远 → **不放**，留待审并记 `doubts: witness3_knn_veto`、`evidence.lane_skip = {lane: witness3,
     why: knn_veto}`。异体对（已由 lib_variant 跳过）、模型 `skip_chars`、两字同在 `skip_groups` 某组里（王玉、大太…）不否决；
     没有模型、取不到字块时照旧放（fail-open）。全唐文 r9b：witness3 3,395 格，约 37 格退回，挡掉约 20 格错放（洽→治、有→月…）。"""
+    witness3_jiazhu_lib_agree: bool = False
+    """witness3 夹注半格要库同意（缺省关；关时不进 dump，`params_hash` 不变；CV4 2026-12-04，经总管／CV0）：`lane_witness3`
+    本要放行的格若是夹注半格（格号以 a／b 结尾），放行字（＝整理本字）与库首选字不同 → **不放**，留待审并记
+    `evidence.lane_skip = {lane: witness3, why: jiazhu_lib_differs, lib, ref}`。有看图证据的除外：`evidence` 里现行看图结论
+    （`vis_ruling`／字组 `vis` 判官，`seed_admit_vis3.cur_vis`）给的字＝放行字时照放。库首选缺（None）不算「不同」。
+    理由：夹注小字三个证人同源（见 `lane_witness3`），整理本又常作异体或错字，库首位是唯一独立证据。"""
+    witness3_jiazhu_near_only: bool = False
+    """`witness3_jiazhu_lib_agree` 的收窄（缺省关；关时不进 dump，`params_hash` 不变；CV4 2026-12-04，GM3 提）：只在放行字与库首选
+    **互为形近对**（形近字登记表 `config/near_groups/registry.json` 里全部二字对，各 src 合并）时才送审；两字毫无字形关系的
+    （库不准的小注格）照放。只有 `witness3_jiazhu_lib_agree` 开时才生效。"""
     near_knn_gap: bool = False
     """near_knn 入口放宽（缺省关；关时不进 dump，`params_hash` 不变；全唐文形近字线 2026-11-04，A24 审过）：`group_flow_near_knn`
     除形近护栏格、字组未定格外，也收「库没把握、库首位≠整理本」的待审格（不在形近护栏、不在字组里；全唐文 r9b 多归 variant_pair）。
@@ -1555,7 +1567,10 @@ class SeedAdmitParams(BaseModel):
     与整理本冲突／形近字（`review.cards.card_class` 同口径），而 `lane_witnesses` 里每家证人
     （逐格读法见 `clustering.witness_cells`）、整理本字、坐标对位字语义全同 → 放行，字 = 整理本字。
     护栏：库首位（刻本原字）与整理本字是已知异体对（语义同、字面不同）→ 不放，照旧送审
-    （免得把刻本上的 獘 改成整理本的 弊）。"""
+    （免得把刻本上的 獘 改成整理本的 弊）。
+    **三个证人同源，只算一票**（2026-12-04）：`lane_witnesses` 里的参校本与整理本多半同一底本系统，错字、异体、脱衍会一起错，
+    「三证人一致」不是三份独立证据，只相当于一票；所以它与整理本字一致只说明参照一致，不能当图像证据。
+    夹注半格上要库首选再同意一次的护栏见 `witness3_jiazhu_lib_agree`。"""
     lane_group_img_veto: float | None = None
     """补放三通道的字组图像判官否决（书级，缺省 None＝关、关时不进参数 dump；A23 11-08，A31 Z02 第 7 轮复查）：
     格进过字组流程、字组没定（`evidence.group`），组里**图像判官**（solver 名以 `_img` 结尾，现只有人入八组 `rr_img`）

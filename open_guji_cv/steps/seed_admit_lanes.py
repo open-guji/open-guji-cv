@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import functools
+
 from open_guji_cv.cv_root import cv_root
 from .seed_admit_cell_state import SEG_BOX_CRITERIA  # noqa: F401  2026-11-28 搬到 cell_state；seed_admit_params 的 seg_box_check 校验仍从这里取
 
@@ -900,6 +902,25 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
     return n
 
 
+@functools.lru_cache(maxsize=1)
+def _near_registry_pairs() -> frozenset:
+    """形近字登记表（`config/near_groups/registry.json`）里全部二字对，各 src（near_groups／font／human／hand）合并。"""
+    from ..groups import near_registry
+    return frozenset(tuple(sorted(k)) for g in near_registry.load(None).groups.values() for k in g.pairs if len(k) == 2)
+
+
+def _is_near_pair(a: str, b: str) -> bool:
+    """两字是形近字登记表里的一对（`witness3_jiazhu_near_only`）。"""
+    return tuple(sorted((a, b))) in _near_registry_pairs()
+
+
+def _vis_backs(ev: dict, ch: str) -> bool:
+    """格上有现行看图结论（`vis_ruling`／字组 vis 判官）且给的字＝ch。"""
+    from .seed_admit_vis3 import cur_vis
+    v = cur_vis(ev)
+    return bool(v and not v.get("ask") and v.get("char") == ch)
+
+
 def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict,
                        vmap, witnesses_fn, canon=None, lib_n: dict | None = None, knn_veto=None,
                        variant_hook=None, rank_hook=None) -> int:
@@ -1147,6 +1168,13 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                 elif vf is not None:    # 图上可能是刻本异体：别把它改成通用字（#433）
                     rec.evidence = {**ev, "lane_skip": {"lane": name, "why": "cand_variant", "form": vf, "char": char}}
                     continue
+            if (p.witness3_jiazhu_lib_agree and name == "witness3" and (rec.id or "")[-1:] in ("a", "b")
+                    and lib and char != lib and not _vis_backs(ev, char)
+                    and (not p.witness3_jiazhu_near_only or _is_near_pair(char, lib))):
+                # 夹注半格：三证人同源只算一票；最终放行字与库首选不同、又没有看图撑腰 → 送审（lib_veto／归一之后才比）
+                rec.evidence = {**ev, "lane_skip": {"lane": "witness3", "why": "jiazhu_lib_differs",
+                                                    "lib": lib, "ref": char}}
+                continue
             rec.admit, rec.channel, rec.provenance, rec.char = True, name, name, char
             rec.evidence = {**ev, "lane": {"lane": name, **lev, "prev_doubts": list(rec.doubts or [])},
                             "no_glyph_lib": True}
