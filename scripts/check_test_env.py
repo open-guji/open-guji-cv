@@ -20,6 +20,7 @@ REQUIRED: tuple[tuple[str, str, str], ...] = (
     ("cv2", "（基本依赖）", "图像处理"),
     ("joblib", "shadow", "影子模型；缺了约 26 条红"),
     ("sklearn", "shadow", "影子模型；缺了约 26 条红"),
+    ("guji_manager", "（装 manager）", "scripts／eval 类用例要 import 它；缺了约 1–2 条红（ModuleNotFoundError）；pip install -e ../guji-manager"),
 )
 # 可选：缺了只是对应用例跳过，不是失败。
 OPTIONAL: tuple[tuple[str, str, str], ...] = (
@@ -58,6 +59,8 @@ def main() -> int:
         extras = sorted({m[1] for m in req if not m[1].startswith("（")})
         hint = f'uv pip install -e ".[{",".join(["dev", *extras])}]"' if extras else "uv pip install -e ."
         print(f"\n✗ 缺必需件，全套会出假红或静默改道，先装：{hint}")
+        if any(m[0] == "guji_manager" for m in req):
+            print("  缺 guji_manager：uv pip install -e ../guji-manager")
         return 1
     print("\n✓ 必需件齐全，可以跑全套")
     return 0
