@@ -15,9 +15,17 @@
   "men": {"methods": ["book_knn", "flow_shape", "flow_solver.ids", "pair_clf", "group_disc"], "note": "门族（閒間 等）：全唐文书级刻例近邻 _book_knn_pass 搬进 3b（cv #2019）；5a.2 字组看图判法 flow_shape（结构拆分 A4）"},
   "chuo": {"methods": ["book_knn", "flow_shape", "flow_solver.ids", "pair_clf", "group_disc"], "note": "辶族：书级刻例近邻 book_knn（殿本、全唐文中心库有 config/groups/book_knn/chuo.json，4d 原本地现算；CV4 A3 回放 11-28 开 group_flow_near_from_3b 前补，CV3 定）；5a.2 字组看图判法 flow_shape（结构拆分 A4）"},
   "zy": {"methods": ["stroke_veto", "flow_shape", "flow_solver.ids", "pair_clf", "group_disc"], "note": "于千子干：stroke_veto 的 qg 组（千／干）挂在这里（3b 书配置 ref: zy、chars: [千, 干]），cv #2024；5a.2 字组看图判法 flow_shape（结构拆分 A4）"},
-  "jys": {"methods": [], "context": true, "aspect": false, "action": "evidence",
-          "note": "己已巳：Sheldon 11-27 定只做文意、不做任何字形区分；不配看图方法（cv #2024 给的 stroke_veto 对 jys 的证据去掉），目标值（CV4 11-28）"},
-  "ry": {"methods": [], "context": true, "aspect": true,
-         "note": "日曰：Sheldon 11-27 定不配 3b 看图方法、走文意；4d 宽高比（seed_admit fold_aspect 窄宽判）按现役开着（Sheldon 11-28 订正：这一路不关，各书可在书级覆盖，本值只是缺省）；action 按缺省规则（现役 group_flow 有 ry_shape、宽高比会放行 → admit）"}
+  "jys": {"methods": [], "context": true, "aspect": false, "action": "evidence", "note": "己已巳：Sheldon 11-27 定只做文意、不做任何字形区分；不配看图方法（cv #2024 给的 stroke_veto 对 jys 的证据去掉），目标值（CV4 11-28）"},
+  "ry": {"methods": [], "context": true, "aspect": true, "note": "日曰：Sheldon 11-27 定不配 3b 看图方法、走文意；4d 宽高比（seed_admit fold_aspect 窄宽判）按现役开着（Sheldon 11-28 订正：这一路不关，各书可在书级覆盖，本值只是缺省）；action 按缺省规则（现役 group_flow 有 ry_shape、宽高比会放行 → admit）"},
+  "p:隷隸": {"methods": ["family_clf", "pair_clf", "group_disc"], "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"},
+  "p:隷𨽾": {"methods": ["family_clf", "pair_clf", "group_disc"], "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"},
+  "p:隸𨽻": {"methods": ["family_clf", "pair_clf", "group_disc"], "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"},
+  "p:𨽻𨽾": {"methods": ["family_clf", "pair_clf", "group_disc"], "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"},
+  "p:隷𨽻": {"methods": ["family_clf", "pair_clf", "group_disc"], "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"},
+  "p:隷𨽹": {"methods": ["family_clf", "pair_clf", "group_disc"], "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"},
+  "p:隸𨽹": {"methods": ["family_clf", "pair_clf", "group_disc"], "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"},
+  "p:𨽹𨽻": {"methods": ["family_clf", "pair_clf", "group_disc"], "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"},
+  "p:𨽹𨽾": {"methods": ["family_clf", "pair_clf", "group_disc"], "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"},
+  "li": {"methods": ["flow_shape", "flow_solver.ids", "family_clf", "pair_clf", "group_disc"], "note": "隸𨽾：殿本 IDS 模板判法；全唐文字族 K 类分类器 family_clf 同挂（2026-12-06，隷隸𨽾𨽻𨽹 扩充）"}
  }
 }
