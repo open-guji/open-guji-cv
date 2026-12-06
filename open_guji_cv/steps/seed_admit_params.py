@@ -252,7 +252,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.fold_groups,
      ("fold_groups", "fold_ruling_first", "fold_lib_top_in_group", "fold_coord_ref", "fold_ref_char", "fold_aspect", "fold_occluded", "fold_occluded_lib_max_cov", "fold_aspect_ctx_veto", "fold_ctx_vias", "fold_ctx_strong")),
     (lambda p: not p.fold_ruling_first, ("fold_ruling_first",)),
-    (lambda p: not p.fold_lib_top_in_group, ("fold_lib_top_in_group",)),
+    (lambda p: p.fold_lib_top_in_group, ("fold_lib_top_in_group",)),    # 缺省 true（2026-12-06 起）：写 false 才进 dump／指纹
     (lambda p: not p.fold_coord_ref, ("fold_coord_ref",)),
     (lambda p: not p.fold_occluded, ("fold_occluded",)),
     (lambda p: p.fold_occluded_lib_max_cov is None or not p.fold_occluded, ("fold_occluded_lib_max_cov",)),
@@ -651,9 +651,11 @@ class SeedAdmitParams(BaseModel):
     文意大模型（`ctx_l3`／`ctx_llm`／二审小组）给字的补放，按 `groups/release_gate.ctx_release_gate` 判档——B（等于机器首选或整理本字）、A（纯文意组）放；
     strong 的 G（形近组内、与二者都不同）须有看图路；非 strong（mid、单遍）只限 A／B 档；C（组外）不放。被拦的留待审并记 `evidence.release_gate_hold`
     （折叠组）或待审原因 `group_flow_release_gate`（字组流程）。刻形字对表沿用 `ruling_carve_pairs`。关＝回到闸前口径（只用于复现旧包）。缺省值不进参数 dump。"""
-    ruling_by_u: bool = False
-    """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q；书级，缺省关、关时不进参数 dump、行为不变；
-    开的册 seed_admit 起往下过期，L1）。开：`_vis_ruling_pass` 与 fold 遍在窗口键、版本等价、格锚点都没中之后再查一档——
+    ruling_by_u: bool = True
+    """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q）。
+    **2026-12-05 改缺省开**（CV0 开关审计：殿本、全唐文、史記、脉经、北行书层早已开着，汉书、文淵閣诸史、朱楓林集漏开；Sheldon 12-05「不怕改指纹」）。
+    书层写 `false` 关回旧行为；关时不进参数 dump，所以写 false 的册指纹与改缺省前没写的册相同；原先没写的册 seed_admit／char_decide 起过期（L1），
+    原先写 true 的册指纹不变。开：`_vis_ruling_pass` 与 fold 遍在窗口键、版本等价、格锚点都没中之后再查一档——
     本格的 u 从本册字格身份账（`<feedback>/uid/<册>.jsonl`，`feedback.rulings.UidLedger`）按本页当前 cells_sha 取，
     同组同册同 u 的裁定按格锚点宽松档口径取（`RulingStore.get_by_u`：validate 认的版本减 void、多条取最新、字不一致记 `ruling_conflict` 不放行、
     只收 high、前后 2 字至少一侧相同），且裁定字在库候选或＝整理本对位字；看图判通道其余护栏（ref 一致、子类白名单、越过整理本白名单）照旧。
@@ -1079,8 +1081,8 @@ class SeedAdmitParams(BaseModel):
     fold_ruling_first: bool = False
     """`fold_groups` 的护栏一（缺省关；全唐文 QTW 要求）：裁定库里有这格本组的文意裁定（高／中把握、字在组内，键＝本组 L3 提示词版本＋前后文窗口）时，
     先用裁定字，不放整理本字；没有裁定才放整理本字。"""
-    fold_lib_top_in_group: bool = False
-    """`fold_groups` 的护栏二（缺省关）：库首位字（`glyph_match` candidates[0]）也必须在本组里才放；首位在组外或没有候选的格留审。"""
+    fold_lib_top_in_group: bool = True
+    """`fold_groups` 的护栏二（缺省开，2026-12-06 CV4 开关审计后改；只在 `fold_groups` 非空时起作用，史記 03 等没开折叠的书是空操作；只会把折叠放行转成送审、不会多放，殿本、全唐文本就写 true）：库首位字（`glyph_match` candidates[0]）也必须在本组里才放；首位在组外或没有候选的格留审。"""
     fold_coord_ref: bool = False
     """`fold_groups` 的扩展（缺省关，只在 fold_groups 非空且开时进 dump；全唐文形近字线 11-05）：
     ① 现役对位缺这一格时用坐标对位字（不取空、〓）当整理本字，`evidence.fold.coord = true`（全唐文日曰格现役对位全空、坐标对位都在）；

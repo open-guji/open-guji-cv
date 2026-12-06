@@ -20,13 +20,13 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 620,
+ "n_groups": 625,
  "n_registry": 185,
- "n_pair_groups": 435,
- "n_pairs": 573,
+ "n_pair_groups": 440,
+ "n_pairs": 578,
  "n_by_type": {
-  "near": 341,
-  "variant": 279
+  "near": 347,
+  "variant": 278
  },
  "n_groups_by_src": {
   "font": 68,
@@ -34,27 +34,27 @@
   "human": 38,
   "near_groups": 521,
   "registry": 185,
-  "shape": 1
+  "shape": 6
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 20,
   "human": 42,
   "near_groups": 572,
-  "shape": 1
+  "shape": 6
  },
  "n_pairs_by_class": {
-  "same": 196,
-  "one": 15,
+  "same": 197,
+  "one": 16,
   "related": 38,
   "veto": 77,
-  "none": 247
+  "none": 250
  },
  "n_pairs_by_scope": {
   "font": 123,
-  "ids": 263,
+  "ids": 264,
   "books": 95,
-  "hand": 9,
+  "hand": 13,
   "none": 83
  },
  "books": [],
@@ -5388,13 +5388,15 @@
     "methods": [
      "flow_shape",
      "flow_solver.ids",
+     "family_clf",
      "pair_clf",
      "group_disc"
     ],
     "context": false,
     "aspect": false,
     "action": "admit",
-    "threshold": null
+    "threshold": null,
+    "note": "隸𨽾：殿本 IDS 模板判法；全唐文字族 K 类分类器 family_clf 同挂（2026-12-06，隷隸𨽾𨽻𨽹 扩充）"
    },
    "methods": [
     "ids"
@@ -28684,13 +28686,15 @@
    ],
    "handling": {
     "methods": [
+     "family_clf",
      "pair_clf",
      "group_disc"
     ],
     "context": false,
     "aspect": false,
     "action": "evidence",
-    "threshold": null
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
    },
    "methods": [],
    "pairs": {
@@ -28727,6 +28731,77 @@
    ],
    "type": "variant"
   },
+  "p:隷𨽹": {
+   "chars": [
+    "隷",
+    "𨽹"
+   ],
+   "handling": {
+    "methods": [
+     "family_clf",
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
+   },
+   "methods": [],
+   "pairs": {
+    "隷𨽹": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
+  "p:隷𨽻": {
+   "chars": [
+    "隷",
+    "𨽻"
+   ],
+   "handling": {
+    "methods": [
+     "family_clf",
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
+   },
+   "methods": [],
+   "pairs": {
+    "隷𨽻": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "keben"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
   "p:隷𨽾": {
    "chars": [
     "隷",
@@ -28734,13 +28809,15 @@
    ],
    "handling": {
     "methods": [
+     "family_clf",
      "pair_clf",
      "group_disc"
     ],
     "context": false,
     "aspect": false,
     "action": "evidence",
-    "threshold": null
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
    },
    "methods": [],
    "pairs": {
@@ -28766,6 +28843,47 @@
    ],
    "type": "near"
   },
+  "p:隸𨽹": {
+   "chars": [
+    "隸",
+    "𨽹"
+   ],
+   "handling": {
+    "methods": [
+     "family_clf",
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
+   },
+   "methods": [],
+   "pairs": {
+    "隸𨽹": {
+     "dict": {
+      "class": "one",
+      "fams": [
+       "hydzd"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
   "p:隸𨽻": {
    "chars": [
     "隸",
@@ -28773,13 +28891,15 @@
    ],
    "handling": {
     "methods": [
+     "family_clf",
      "pair_clf",
      "group_disc"
     ],
     "context": false,
     "aspect": false,
     "action": "evidence",
-    "threshold": null
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
    },
    "methods": [],
    "pairs": {
@@ -28811,7 +28931,7 @@
    "src": [
     "near_groups"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:雕離": {
    "chars": [
@@ -29248,6 +29368,74 @@
    ],
    "type": "variant"
   },
+  "p:𨽹𨽻": {
+   "chars": [
+    "𨽹",
+    "𨽻"
+   ],
+   "handling": {
+    "methods": [
+     "family_clf",
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
+   },
+   "methods": [],
+   "pairs": {
+    "𨽹𨽻": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
+  "p:𨽹𨽾": {
+   "chars": [
+    "𨽹",
+    "𨽾"
+   ],
+   "handling": {
+    "methods": [
+     "family_clf",
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
+   },
+   "methods": [],
+   "pairs": {
+    "𨽹𨽾": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
   "p:𨽻𨽾": {
    "chars": [
     "𨽻",
@@ -29255,13 +29443,15 @@
    ],
    "handling": {
     "methods": [
+     "family_clf",
      "pair_clf",
      "group_disc"
     ],
     "context": false,
     "aspect": false,
     "action": "evidence",
-    "threshold": null
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
    },
    "methods": [],
    "pairs": {
