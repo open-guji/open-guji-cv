@@ -1,57 +1,8 @@
-# 云端跑评测（`guji eval run`）
+# 云端跑评测（`guji eval run`，guji-manager 命令）：实测与坑
 
 2026-09-30 E 道实测整理。目标：在没有本机工作区、没有 GPU 的云端容器里，把尽可能多的评测跑起来。
 
-## 1. 环境
-
-```bash
-uv venv .venv --python 3.12
-uv pip install -e '.[console,torch,dev]'
-uv pip install scipy opencc-python-reimplemented   # 缺口：scipy 没进任何 extra（CLAUDE.md 本机步骤里有，pyproject 里没有）
-.venv/bin/python -c "import torch, scipy, cv2, httpx"
-```
-
-三个仓按**同级**摆（评测里大量 `../open-guji-dataset/...` 相对路径按 cwd=引擎仓解析）：
-
-```
-/home/user/open-guji-cv            # 引擎仓，cwd 必须在这
-/home/user/open-guji-dataset       # 测试集仓（可软链；GIT_LFS_SKIP_SMUDGE=1 浅克隆，LFS 只有指针）
-/home/user/guji-workspace          # 工作区仓（浅克隆，约 35k 文件）
-```
-
-## 2. 环境变量
-
-```bash
-export GUJI_WORKSPACE=<overlay 或 guji-workspace/96mid1ogzk-…四庫總目>   # 册定义 books/ 与原图 data_full/ 都从这里找
-export GUJI_PRODUCTS_DIR=<沙箱目录>          # --from-raw 现跑的产物写这里，绝不写工作区正式 products
-export PYTHONIOENCODING=utf-8 PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
-```
-
-### 金标里有两本书：用 overlay 工作区
-
-`page` 类金标锚点既有四庫 `vol01/vol02`，也有北行日錄 `bxgb`（在另一个工作区 `988g7gsqhd-…`）。
-`load_book` 只认一个 `GUJI_WORKSPACE/books/`，所以 bxgb 相关评测（column_warp / instance_quality /
-recrop / touching_cuts）会报「没有这册书的定义」。不改代码的做法——建一个**只含软链**的 overlay：
-
-```bash
-G=/home/user/guji-workspace
-A="$G/96mid1ogzk-欽定四庫全書總目武英殿刻本"; B="$G/988g7gsqhd-北行日錄清乾隆道光間長塘鮑氏刊知不足齋叢書之一"
-O=/tmp/ws_overlay; mkdir -p $O/books $O/data_full
-for f in $A/books/*.yaml; do ln -s "$f" $O/books/; done; ln -s $B/books/bxgb.yaml $O/books/
-ln -s $A/data_full/zongmu $O/data_full/zongmu; ln -s $B/data_full/bxgb_scan $O/data_full/bxgb_scan
-for d in config corpus workspace.yaml; do ln -s "$A/$d" $O/$d; done
-export GUJI_WORKSPACE=$O
-```
-
-## 3. 命令
-
-```bash
-python -m open_guji_cv eval list                       # 每个评测能不能跑、为什么不能
-python -m open_guji_cv eval --from-raw --timeout 3000 run [评测id ...]   # 缺产物就从原图现跑 Step1-3
-```
-
-⚠ **选项必须放在 `run` 之前**（`eval --from-raw run x`），放后面 argparse 报 unrecognized arguments。
-不给 id = 跑全部「轻量」的。`--from-raw` 只补金标页缺的产物，已有的不重跑。
+> 怎么搭环境、设哪些环境变量、overlay 工作区、命令写法（`guji eval` 是 guji-manager 命令）：见 Wiki [运行与运维 · 云端跑评测](https://github.com/open-guji/open-guji-cv/wiki/运行与运维)（仓里 `wiki/运行与运维.md`，2026-12-07 从本篇移去）。下面只留实测事实。
 
 ## 4. 耗时（4 核，无 GPU）
 
