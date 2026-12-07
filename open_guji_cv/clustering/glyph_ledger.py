@@ -732,7 +732,7 @@ def crosscheck(db_path: str | Path, *, book: str | None = None, drift: bool = Fa
             base = {"instance_id": iid, "cell": cell, "char": ch, "provenance": prov, "admitted_at": at,
                     "v1_guess": iid in v1 and iid not in v1_map}
             x = excl.get(cell)
-            if x and x.get("origin") == "human" and x.get("reason") in ("not_a_char", "damaged", "figure"):
+            if x and x.get("origin") == "human" and x.get("reason") in ("not_a_char", "damaged", "figure", "unrec"):
                 findings.append({**base, "check": "excluded", "why": x.get("reason"),
                                  "evidence": x.get("source_event") or x.get("note")})
             v = conf.get(cell)
