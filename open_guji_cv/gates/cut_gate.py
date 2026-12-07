@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import logging
-import statistics
 
 import numpy as np
 from pydantic import BaseModel, model_serializer

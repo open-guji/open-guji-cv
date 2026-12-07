@@ -991,8 +991,7 @@ def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int =
                      patch_missing: dict | None = None, gate=None) -> int:
     """字组统一流程（`SeedAdmitParams.group_flow`）：见 `groups/flow.py`。→ 放行数净增（补放减降级）。"""
     from ..groups.context import WIDTH
-    from ..groups.flow import FlowConfig, group_flow_pass
-    from ..groups.freq import load as _load_freq, load_vols as _load_vols
+    from ..groups.flow import group_flow_pass
     from ..groups.registry import FLOW_GROUPS as GROUPS
     from ..utils.jiazhu_order import sort_by_reading
     # 读序展平，剔除排除名单格（与建 L2 表的 `research/m7/ctx/l2_make_book.py` 同一取法，表键才对得上）

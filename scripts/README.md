@@ -4,6 +4,7 @@
 > 这里的脚本参数约定互不统一，除了下面「runbook 点名」的几个，日常整理不要直接调。
 > 实验和一次性研究在 [../research/](../research/)。
 > 新增脚本时在本文件对应分组加一行；一次性脚本用完请放进 `research/<题目>/`，不要留在这里。
+> 2026-12-07 清理：`audit_iron_evidence`、`audit_iron_recheck_0927`、`audit_ji_yi_si_0927`、`backfill_anchors`、`relabel_vol01_48_2_neg1`、`migrate_manifest_eol`、`migrate_corpus_layers`、`migrate_old_gold` 挪到 [`../research/scripts_oneoff/`](../research/scripts_oneoff/)；`cutline_eval/` 的评测输出挪到 `../research/cutline_eval/out/`。
 
 ## 整理一册书会用到的（runbook 点名）
 
@@ -11,7 +12,7 @@
 - `zhengli/`：整理一册书的执行脚本（`zl.py`、出口报告、待审单、台账等）2026-12-04 已整目录搬进 guji-manager `tools/zhengli/`（cv 深度清理 B7）；这里只剩同名转发壳，约 12-18 删。
 - `relanding/`：重落后核对（`manifest_cmp.py` 比 params_hash／指纹，`relanding_diff.py` 比放行差异与红线格，`products_snapshot.py` 留快照；用法见其 README）。
 
-## 评测（`guji eval run` 调用或手动跑；对真书数据的质量量法，不是测试）（52）
+## 评测（`guji eval run` 调用或手动跑；对真书数据的质量量法，不是测试）（58）
 
 - `eval_align_replace_gate.py`：Step5-d `replace` 段采信闸评测：长度闸（现役） vs 代价闸（emb 余弦 ⊕ IDS/异体关系）。
 - `eval_char_drop.py`：丢字普查：单字墨段有没有被**字格**接住（char-segmentation/char-drop）。
@@ -53,8 +54,26 @@
 - `eval_truncation.py`：字身截断率：格线切进字身多深（char-segmentation/truncation）。
 - `eval_zero_shot.py`：零样本识别评测：字形库 unseen 档上，比较「整字 HOG 检索」与「拆字重排」。
 - `eval_zero_shot_fusion.py`：零样本正面对比：HOG 字体检索 vs CNN 分类 vs 两者融合。同一批样本、同一字表。
+- `eval_advset.py`：3a 子基准 A2「库外拒识」：库外形近字对抗集上，匹配层把库里没有的字判成 same 的比例。
+- `eval_cands.py`：识字候选 benchmark 命令行壳（实现在 `open_guji_cv/eval/cands_bench.py`）。
+- `eval_column_counts.py`：逐列字数（char-segmentation/column-counts）：切分产物每列切出几个字，对不对得上金标。
+- `eval_fold.py`：评测里「图上分不开」的字组折叠（被别的 eval_ 脚本 import 的辅助模块，没有命令行）。
+- `eval_font_family.py`：字体族实测：一本书的人裁刻例当查询，在另一本书的人裁库里做 5a，看「借库」能借到多少。
+- `eval_match_bench.py`：5a 字形比对基准（match_bench）：新图 × 字形库，按难例分档，另加受控扰动。
+- `eval_match_pool.py`：3a 固定候选池分片的通用评测：首位命中、放行、误放，按查询类别分报。
+- `eval_near.py`：3b 形近字组整体 benchmark（CV3，2026-11-28）。
+- `eval_nearform.py`：3a 子基准 A6「形近字组」：人裁过的形近字对格上，库匹配首位是不是对家字。
+- `eval_ref_verify.py`：5b「验证整理本字」评测（长期规划 4.1）。
+- `eval_rough_bench.py`：粗校基准（M9 D6-5，GUJI-669）：在冻结的页与标签上量「人审率变化」和「错放数」。
+- `eval_sim_bench.py`：5a 逐对相似度基准（sim_bench）：只量「查询图 × 库刻例」的相似度函数本身；候选算法在 `sim_algos.py`。
+- `eval_stroke_evidence.py`：量 5b 笔画证据（`font.stroke_evidence`）开关前后的候选名次，按层报首位、前 5、前 k 命中与改对改错。
+- `sim_algos.py`：5a 逐对相似度的候选算法（只给 `eval_sim_bench.py` 用，不进包）。
+- `analyze_match_gate.py`：5a 置信闸离线分析：在 `eval_match_bench.py --rows` 的逐查询结果上比较生产 same 档、全局闸与按形近表分类的两套闸。
+- `check_layout_drop.py`：防丢字检查：格位表（整理本）认作有字的格，到 Step4（cell_shrink）不见了或判成空格的，逐格列出。
+- `w5_demoted_diff.py`：W5 验收脚本（GUJI-49）：比「基线 seed_admit 产物」与「W5 分支同参数产物」。
+- `cutline_eval/`：A 批切线金标 × 现行 Step3 评测与矮格探针（`eval_cutlines.py`、`valley_probe.py`、`runt_cells.py`、`build_fixture_cuts.py` 等；见其 README；输出在 `../research/cutline_eval/out/`）。
 
-## 构建数据集、审查页、字表、对照表（39）
+## 构建数据集、审查页、字表、对照表（62）
 
 - `build_book_variants.py`：本书用字账：从产物 + 字形库 + 整理本语料派生 ``config/variants/books/<edition>.json``。
 - `build_border_gold_reviews.py`：Step1 的三个金标标注页（列探测 / 抬头 / 外框外延）。
@@ -94,8 +113,32 @@
 - `build_side_rule_shard.py`：从产物里挖「侧边界行残余」测试集分片（char-segmentation/side-rule）。
 - `build_struct_gold_review.py`：结构金标裁决台（任务卡 2026-09-22 T3 / 设计稿 M2）：300 条真刻例，人裁「IDS 拆法与图上写法符不符」。
 - `build_variants.py`：P0 异体字关系层：把三个公开数据源合并成「字 ↔ 异体字」无向关系表。
+- `build_book_human_shards.py`：从三本书的中心库人裁冻结 5a/5b 金标分片（A23「修评测链」）。
+- `build_hanzi_db.py`：构建 hanzi 库、发布、上传 R2、跑验收（总设计 §7、B7）。
+- `build_near_bench.py`：冻结 3b 形近字组整体 benchmark 的一册（CV3，2026-11-28）。
+- `build_newchar_review.py`：新字快速确认：待审格里「整理本字的字头完全不在字形库」的格出带图确认页，点完批量写人裁事件、落库。
+- `build_pair_clf.py`：建一本书的形近字对分类器（5a.3，`groups.pair_clf`），每跑完一批册重建一次。
+- `build_pair_kind.py`：生成 `config/dicts/variants.pairkind.tsv`（字对关系表，见 `open_guji_cv/pair_kind.py`）。
+- `build_rare_char_mbj.py`：建朱楓林集生僻字金标 `rare-char/mbj-98y6h42f41`（CV3，2026-11-30）。
+- `build_std_ids.py`：规范 IDS 表 v1 的一次性导入（2026-12-04 定口径，CV3）。
+- `rough_bench.py`：粗校基准建库（M9 D6-5，GUJI-669）：从快照＋中心库人裁／看图结论冻结一版 `rough-bench/`。
+- `char_review_sheet.py`：按字归并的快速审阅表（史记文渊阁冷启动，GUJI-750）；模板 `char_review_sheet.tpl.html`、`char_review_grid.tpl.html`（`--grid`）。
+- `pull_char_review.py`：把快审页后台存的结果（db 集合 review）合并成 `ingest_char_review.py` 吃的 JSON。
+- `ingest_char_review.py`：把快审表（`char_review_sheet.py --grid`）导出的结果写成人审 confirm 事件并落库（GUJI-750）。
+- `dzg_layout.py`：daizhige 逐列本 → 逐列格位表（`row_segment.layout_prior` 读的那张）。
+- `shiji_dzg_layout.py`：史記文淵閣本：daizhige 源记录 + 页钉位 → 逐列格位表与页对照。
+- `dzg_placeholders.py`：整理本占位符区分：现网 `siku_daizhige.txt` 里的 〓 就地改写，并出侧表。
+- `make_page_pins.py`：生成 `align_ref` 的页钉位表 `page_pins.jsonl`（史记文渊阁，GUJI-750）。
+- `ref_col_slots.py`：逐列字数表（row_segment `col_slots`）：拿上一遍产物的识字候选与参校本对位，反推每列实际字数。
+- `yolo_alt_cuts.py`：yolo_tool 单字模型在列图上框字 → 备选格线表（`row_segment.alt_cuts` 读的那张）。
+- `yolo_alt_cells.py`：yolo_tool 框字 + 小注分类器 → 整列备选格表（`row_segment.alt_cuts`，行里带 `cells`）。
+- `alt_table_anchor.py`：给老备选表（`row_segment.alt_cuts`）补版框锚点 `border_bottom`。
+- `period_hold.py`：从一册现成的 `column_geometry` 产物出页级 period 记账表（`column_geometry.period_hold`）。
+- `zi_fetch.py`：按清单针对性地查字统网，攒进本机缓存（总设计 B4）；一次一字、≥3 秒间隔，只存派生事实。
+- `l2_apply_dissent.py`：L2 表异议改表：主模型给了字、复核模型以 high 给了组内另一个字 → 以复核模型为准。
+- `rekey_vis1_to_glyph_vis.py`：一次性：把第四步 L4 的旧看图缓存（`vis1:` 裁定）转成第三步 `glyph_vis` 的 `vis_glyph` 记录（`legacy=true`），供 A/B。
 
-## 导出（格式、审查材料、金标）（11）
+## 导出（格式、审查材料、金标）（5）
 
 - `export_border_review_cards.py`：为 Step1 的三个金标标注页一次性备料（探测跑一遍，出三种卡片素材）。
 - `export_column_warp_gold.py`：把「单列矫正·文字带核校」标注页里的人裁结果导成 column-warp 金标。
@@ -103,7 +146,7 @@
 - `export_step3_input.py`：把 Step2 已经处理好、且**过了金标**的列推给 Step3 当输入。
 - `export_train_bundle.py`：把本机才有的训练/评测数据打成一个包，给没有工作区的机器（云端会话）用。
 
-## 字形库维护（12）
+## 字形库维护（13）
 
 - `glyph_codepoint_census.py`：码位习惯普查：内/內 这类「同字两码」在库、人裁、OCR、整理本里各用哪个（字形库 11，只读）。
 - `glyph_codepoint_review_select.py`：按形区分四对（强/強、却/卻、回/囘、并/幷，字形库 11 §〇）的逐例复核——**选样**这一半。
@@ -115,6 +158,9 @@
 - `glyph_triage_sheet.py`：分诊结果出联系表：每卡一格 = 本例 | 本书对手 | 字体(定的字) | 字体(OCR1) | 字体(CNN1)，下注文字。
 - `glyph_v1_map.py`：四庫 v1 旧管线刻例 → 现在的格：按形状找，不再按「格号 = idx+1」猜（字形库 08，2026-09-26）。
 - `glyph_v1_rekey.py`：四庫 v1 旧刻例 → 现格号：按 `glyph_v1_map.py` 的形状对照表，一次性改 instance_id（字形库 12 / 任务书 H §二）。
+- `char_cov_profile.py`：本书字形库的「字自比／互比」字表（全唐文书仓 `admit_lanes.py` 的 solo_adapt 用，schema `char_cov_profile/1`）。
+- `codepoints_audit.py`：码位归一表入表审（A24，2026-11-10）。
+- `train_glyph_sim_cnn.py`：训 5a 精验用的度量学习 CNN（`clustering.sim_cnn.SimNet`），权重给 `glyph_match.sim_model` 用。
 
 ## 金标与数据迁移（一次性，留作出处）（7）
 
@@ -122,26 +168,31 @@
 - `migrate_font_fingerprint_keys.py`：把用「字体 mtime」算出来的旧 `emb_*.npz` 按新 key（字体内容）改名，不重建。
 - `migrate_labels_after_resegment.py`：重切分之后把旧裁决平移到新字位，避免重复校对。
 - `migrate_page_kinds.py`：册 yaml 老的页型参数（body_pages／table_pages／roster_pages）改写成 `page_kinds`，缺省干跑、每册核逐步 params_hash 不变、不推库（2026-11-04；逻辑在 guji-manager 的 guji_manager/ops/page_kinds_migrate.py，要装 manager）。
-- `migrate_manifest_eol.py`：把「只因行尾翻转而过期」的产物记录迁到行尾归一后的指纹（一次性，2026-09-20）。
+- `regold_bottom_border.py`：殿本下版框金标按口径重配：只改落在粗框条里的端点（CV1，2026-11-29）。
+- `remap_gold.py`：金标重映射：整册重跑后格几何变了，按格框 IoU 把金标搬到新格号。
+- `pins_geom_backfill.py`：给没记列图几何底的整列钉补 `input.column_basis.geom`；缺省只列清单，`--write` 才写。
 
 ## 审计（一次性核查）（5）
 
 - `audit_glyph_consistency.py`：字形库自洽审计：放行错了，库自己把它揪出来。
 - `audit_glyph_db.py`：刻本字形库体检：形离群 + 竞争字 + OCR 异议 → 审查页人裁。
-- `audit_iron_evidence.py`：铁证审计：每个字位只拿**人裁实例**当字形库比对，看「铁证」给的字与现在放行的字是否一致。
-- `audit_iron_recheck_0927.py`：D 铁证复核（2026-09-27 任务书）：把当前 cv main（含 `iron_ref_guard`）跑出来的
-- `audit_ji_yi_si_0927.py`：D 铁证复核（2026-09-27）第 5 条：己/已/巳 一族在 `split_ref`/`ji_yi_si` 通道系统性
 - `openset_shadow_report.py`：open_set 整册影子报告（会降／误降／救回／净收益，缺笔形类逐对），开 enforce 之前看（B6，2026-12-05）。
 - `openset_lib_probe.py`：open_set 库内探针：没有整册产物时用字形库人裁实例找批量误降（避讳缺笔形、偏旁形），列出该补边的对。
+- `check_h_decisions.py`：看图判读文件校验：检查 `index_batchNN.json` 与 `decisions_batchNN.json` 是否对得上。
 
-## 标定（4）
+## 标定（9）
 
 - `calibrate_admission.py`：准入规则标定：用全部历史人裁回放，找「本可自动确认」的空间。
 - `calibrate_elastic.py`：elastic 判据的刻度标定：把原始分搬回 coverage 的数值刻度上。
 - `calibrate_margin.py`：context-margin 准入阈标定（glyph_db_first_design.md §3：context provenance）。
 - `calibrate_variant_form.py`：「义定形未定」定形阈值标定（`clustering/variant_form.py` 的五个常数）。
+- `calibrate_lib_witness.py`：L2 图一致证人「库前五 ≥ t」按书标定。
+- `fit_fuse_score.py`：拟合收尾统一概率打分表 `fuse-score/1`（`clustering/fuse_score.py`）。
+- `fit_glyph_sim_calib.py`：给 5a 相似度 CNN 拟合分数校准表 `calib.json`。
+- `fit_near_calib_gold.py`：3b 形近字组：用 dataset 冻结的定向金标出正式校准表，并对照临时表 A/B。
+- `fold_aspect_dist.py`：fold_aspect 阈值标定：按本书已放行格统计一对形近字的字块宽/高分布，给出书级阈值建议。
 
-## 测量（6）
+## 测量（9）
 
 - `measure_context_ink_gate.py`：D 铁证复核（2026-09-27）第 3 步：context 通道空白弃权闸的阈值要从全书墨量分布
 - `measure_frame_geometry.py`：版框几何常数实测：内框线宽 / 外框条宽 / 内外框间距，按边分开统计。
@@ -149,8 +200,45 @@
 - `measure_llm_online_accuracy.py`：CLI 封装：`open_guji_cv.eval.llm_online_accuracy.compute_report` 的
 - `code_equiv.py`：代码等价登记——旧 commit 与工作区在同一批页上各跑一遍某步、逐页比 sha，全同才出登记行（`core/code_equiv.py`）。
 - `parallel_equivalence.py`：串行与并行（`--jobs N`）跑出的两个产物目录逐步逐页比 sha256；`core/parallel.py` 登记新步前的验收。
+- `alt_pages_count.py`：统计各册现行 main 包里带备选列（alt_cols 非空）的页数。
+- `cellq_scan.py`：离线扫描字框质量分（`gates/cell_quality.py`），不跑 Step、不写产物。
+- `foreign_scan.py`：离线扫描字框外来墨（`gates/cell_foreign.py`），不跑 Step、不写产物。
 
-## 其他（85）
+## 发版、CI 与环境（19）
+
+- `build_release_assets.py`：打发版附件：wheel＋资源包（models/、config/、formats/、precleaned/）＋ `install_release.py` ＋ SHA256SUMS。
+- `install_release.py`：装发版附件（只用标准库＋pip）：wheel 装进当前 Python，资源包解到 open_guji_cv 的上一级目录。
+- `check_base_corpus.py`：发版前核对：引擎仓里属于语料底库的文件与中心库最新底库登记的是否一致。
+- `check_code_equiv_monotonic.py`：code_equiv 登记「只增不减」检查：对给定参照版本都不能丢链。
+- `check_fp_change.py`：发版／合并前查哪几步的代码指纹变了，变了却没写明就挡（CI `fp-change`）。
+- `check_rc_target.py`：合 PR 之前核对目标分支对不对（`doc/版本号规矩.md` 第三节）。
+- `check_release_tags.py`：发版之后核对每个发进 main 的版本都有 tag，且打在发版合并提交上。
+- `check_test_env.py`：跑 cv 全套前查本机依赖。
+- `manager_suite_summary.py`：manager-suite 作业的结果摘要：读 pytest junit，把红的测试分类写进 GitHub 作业摘要。
+- `gen_stage_docs.py`：从代码生成四大步的「步骤、产物、参数」速查（`doc/<N>-<大步>/步骤与产物.md`）。
+- `bootstrap_cloud.sh`：全新云端容器一条命令把 cv 环境装到「自检通过」（GUJI-476）。
+- `ensure_manager.sh`：云端会话缺 guji-manager 时当场克隆安装、每 10 分钟最多拉一次 main（执行机脚本，别动）。
+- `rerun_prep.sh`：云端新会话一条命令备好一册重跑（执行机脚本，别动）。
+- `guji_jobs.sh`：任务库命令外壳（同 `guji job …`，实现在 guji-manager；执行机脚本，别动）。
+- `longrun.sh`：长跑任务的断点续跑包装（GUJI-508；见 `doc/参考/longrun.md`）；`jobs/` 放它的 job 脚本（如 `narrow_pair_2b.job.sh`）。
+- `longrun_fresh_check.py`：longrun 的验证帮手：读 `guji status --json`，要求给定各步每页都 fresh。
+- `longrun_sandbox_ws.sh`：建沙箱工作区（软链指向真工作区只读部分），跑长任务不往真工作区写。
+- `quick_bench.sh`：快循环基准：只在金标涉及的页子集上重跑 chars 并评测（旧 chars 阶段时代）。
+- `run_pipeline.sh`：旧全流程（segment → chars → cluster → label）两册并行、逐阶段计时（旧管线时代）。
+
+## 切分工具（9）
+
+- `cut_recheck.py`：出标注页／试读页之前的切分复核清单与 1 倍格图（离线，不跑 Step、不写产物）。
+- `seg_fork_drift.py`：套书分叉副本漂移检查（三套书切分可共用盘点）。
+- `seg_move.py`：切分模块化的「搬家」工具：模块原样搬进 `open_guji_cv/books/<套书>/`，改 import，算出指纹不变所需登记行。
+- `seg_pins_check.py`：推格级钉子（manual-cells）前的预检（逻辑在 `feedback/pins_check.py`）。
+- `seg_pins_retire.py`：钉子退役报告：哪些格级钉子算法不带钉子也已经能切对。
+- `seg_samples.py`：切分样页对比：改了哪套书的切分，就在那套书的样页上跑改前改后两版逐页比产物。
+- `seg_screen.py`：切分筛查：只读本机产物与列图，列出要看图的列与页。
+- `equiv_synth_alt_columns.py`：合成页逐字节对照：同一批输入在旧／新代码下跑 3b／3c／3d／收尾，打印各产物 sha256。
+- `touch_resolve/`：粘连切点「先认后切」实验与切点判官 U-Net 的训练、验证（`seg/cut_select.py` 用的模型；见其 README）。
+
+## 其他（71）
 
 - `_review_shell.py`：人裁审查页的公共壳：设计令牌 + 状态/自存/复制/进度那一套。
 - `_v2_step4.py`：M1 道 C 组共用件：评测读**现行 v2 链**（Step1→Step4 cell_shrink）的产物。
@@ -159,7 +247,6 @@
 - `add_labelconf_triplets.py`：把「疑似错标裁决台」裁出来的 67 条**确认没标错**收进 triplets。
 - `apply_crop_exclusions.py`：按排除名单把已进库的坏图块撤库。
 - `apply_exclusion_recheck.py`：按复核裁决撤排除名单（配 build_exclusion_recheck_review.py）。
-- `backfill_anchors.py`：老裁决补锚：给没有锚的逐格裁决事件写一份持久补锚档（设计见 `feedback/anchor_backfill.py` 模块头）。
 - `bench_font_glyphs.py`：字体字形 vs 刻本字形：分来源的匹配力实测。
 - `book_lib_auto.py`：机器高可信格进书级库（`source: auto`），与人裁刻例分开记、可整批撤回（H 道，2026-09-27 全唐文 #64）。
 - `book_lib_sync.py`：书级字形库增量回收：裁定事件 → 本书自有库（H 道，2026-09-27 全唐文 #64 起）。**可重复跑、幂等**。
@@ -193,7 +280,6 @@
 - `regen_step2_columns.py`：用 Step 1 的新结果重算 Step 2 的输入（单列矫正图）。
 - `rekey_instances.py`：切分层重建后的金标重键（(col,idx) 按格位面积重叠映射到新网格）。
 - `rekey_triplets_by_patch.py`：三元组集按**自带的图**重键到当前管线（不借外部映射表）。
-- `relabel_vol01_48_2_neg1.py`：`v2:vol01:48:2:-1`：库里存的字是「王」，目视核对后应为「聖」——改字命令。
 - `remap_cutline_gold.py`：切线金标按列窗几何**精确重映射**：旧列图行号 → 页面坐标 → 新列图行号。
 - `render_guji_page_overlay.py`：guji-page 校验图：把字框画回一张图（本页图、源叶、缩放档都行），并量一下对没对准。
 - `render_self_assess.py`：把自评样本渲染成判读表：〔语境图（红框=紧裁框）｜成品图块〕。

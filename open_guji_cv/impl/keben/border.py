@@ -1032,7 +1032,6 @@ def pull_inner_line(binm: np.ndarray, line: HLine, kind: str, verticals: list[VL
             cov[i] = float((binm[yy[ok], xs[ok]] > 0).mean())
     bar = cov >= INNER_BAR_COV
     # 离线（偏移 0）最近的粗条：连续（容 1 行缝）的 ≥INNER_BAR_COV 带
-    z = -lo_o
     cand = None
     i = 0
     while i < len(bar):
@@ -1736,7 +1735,6 @@ def _trk_line(mask01: np.ndarray, v: VLine, yt: float, yb: float, w: int) -> VLi
         if s80 > TRK_STRAIGHT:
             g = np.linspace(yt + 0.08 * span, yb - 0.08 * span, TRK_KNOT_N)
             dist = np.where(ok, obs, 1e9)
-            segs_cache = {}
             for i in range(len(g)):
                 for j in range(i + 1, len(g)):
                     p, q = float(g[i]), float(g[j])

@@ -45,6 +45,6 @@ guji-cv version --json                                                          
 
 ## 其他
 
-- [经验/](经验/)：踩坑、量法、负结果（改算法前先看）。
-- [design/](design/README.md)：各项设计与决定的来由；[research/](research/)：调研与基准；[exp/](exp/)：实验配置与报告。
+- 经验（改算法前先看）：[管线手册-踩坑与负结果.md](经验/管线手册-踩坑与负结果.md)（踩坑、量法、负结果）、[切分四步-研发记录.md](经验/切分四步-研发记录.md)（切分四步）。
+- [design/](design/README.md)：各项设计与决定的来由；[research/](research/README.md)：调研、文献、诊断与负结果；[exp/](exp/README.md)：实验配置与报告。
 - [archive/](archive/)：退役文档（旧 runbook、控制台手册、交接单等），只供查阅。

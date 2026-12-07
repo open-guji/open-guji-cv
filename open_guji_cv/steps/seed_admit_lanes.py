@@ -72,7 +72,6 @@ def jp_new_forms() -> frozenset:
     （史記 隠→隱）照旧照录。"""
     global _JP_NEW
     if _JP_NEW is None:
-        from pathlib import Path
         p = cv_root() / "config" / "dicts" / "jp_shinjitai.tsv"
         rows = [ln.split("\t") for ln in p.read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")]
         _JP_NEW = frozenset(r[1].strip() for r in rows if len(r) >= 2 and r[1].strip() and r[1].strip() != r[0].strip())
@@ -87,7 +86,6 @@ def simp_pairs() -> frozenset:
     `follow_ref_skip_simplified` 用：整理本字是本格字的简体，就不照录（脉经 2:28:11:7a 雖→虽，CV4 2026-11-29，MJ 定方案 a）。"""
     global _SIMP
     if _SIMP is None:
-        from pathlib import Path
         p = cv_root() / "config" / "hanzi" / "core" / "edges.tsv"
         src: dict = {}
         for ln in p.read_text(encoding="utf-8").splitlines():

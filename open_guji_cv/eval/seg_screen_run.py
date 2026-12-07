@@ -91,7 +91,11 @@ def _img(ctx, book: str, kind: str, key: str):
 
 
 def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[str, list], counts: dict,
-                skip: set[int] | None = None, cell_checks: bool = True, ref_check: bool = True) -> None:
+                skip: set[int] | None = None, cell_checks: bool = True, ref_check: bool = True,
+                final_cuts: bool = True) -> None:
+    """`final_cuts`（缺省开）：row_segment／cell_shrink／glyph_match 读「收尾实际选用的切法」——改用备选切法（`alt_cols`）的列
+    取备选那份（同 `alt_view.read_view`），不然筛查只看主切、会把备选已拆对的并格报成错（脉经 5 册首跑，12-07）。
+    没收尾（无 char_decide／align_ref 的 alt_cols）的包 `alt_cols` 为空，读到的与主切逐字相同。"""
     import open_guji_cv.products.kinds  # noqa: F401
     from ..products.final_read import read_final_store
     from ..core.spec import column_key, page_key
@@ -102,6 +106,10 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
         rows.setdefault(k, [])
     eng = _engine(book)
     ctx, store = eng.ctx, eng.store
+    from ..products.alt_view import read_view
+
+    def rd(step_id: str, key: str, kind_id: str):
+        return read_view(store, book, step_id, key, kind_id) if final_cuts else store.read(book, step_id, key, kind_id)
     rs = ctx.params_for(RowSegmentStep())
     layout = {}
     if getattr(rs, "layout_prior", ""):
@@ -124,7 +132,7 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
     margins = {}
     halves = []                                                    # 本册夹注半格宽中位要全册算，先过一遍
     for key in keys:
-        pc = store.read(book, "row_segment", key, "cells")
+        pc = rd("row_segment", key, "cells")
         if pc is not None and int(key[1:]) not in skip:
             halves += [w for cc in pc.columns if cc.ok and "roster" not in cc.flags for _s, _b, w in ss.half_widths(cc)]
     half_med = sorted(halves)[len(halves) // 2] if len(halves) >= 10 else None
@@ -135,7 +143,7 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
             margins[page] = ss.frame_margins(b)
         if (pages and page not in pages) or page in skip:
             continue
-        cells = store.read(book, "row_segment", key, "cells")
+        cells = rd("row_segment", key, "cells")
         if cells is None:
             continue
         c["pages"] += 1
@@ -158,7 +166,7 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
             rows["layout_fallback"].append((book, page, ",".join(map(str, fb)), len(fb), "格位表回退几何切的列"))
             c["layout_fallback"] += 1
         # edge_frame_only 只报 cell_shrink 后还判字（cell_type != empty）的格：判 empty 的下游无害（QTW 11-10 验收）
-        ci = store.read(book, "cell_shrink", key, "char_index")
+        ci = rd("cell_shrink", key, "char_index")
         shrink_char = None if ci is None else {(cc_.col, ch.slot) for cc_ in ci.columns for ch in cc_.chars
                                                if ch.cell_type != "empty"}
         chars_by_col = {} if ci is None else {cc_.col: [ch for ch in cc_.chars if ch.cell_type == "char"]
@@ -168,7 +176,7 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
         win_by_col = {} if wins is None else {w.col: w for w in wins.columns}
         lay_page = {col: r for (pg, col), r in layout.items() if pg == page}
         pitch = ss.page_pitch(cells)
-        glyph_p, aref_p = store.read(book, "glyph_match", key, "glyph_match"), store.read(book, "align_ref", key, "align_ref")
+        glyph_p, aref_p = rd("glyph_match", key, "glyph_match"), store.read(book, "align_ref", key, "align_ref")
         conf = ss.ref_confirmed(glyph_p, aref_p) if ref_check else {}
         adm_p = read_final_store(store, book, key)      # char_decide／seed_admit 新旧目录都认
         adm_by_col = {} if adm_p is None or aref_p is None else {a.col: a for a in adm_p.columns}

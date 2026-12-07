@@ -1,5 +1,7 @@
 """回库前核验：待回库的刻例在本书字形库里会撞上哪些形近常用字（2026-11-18，A22，A31 接 guji-manager `ops/lib_backfill.py`）。
 
+> **已搬 guji-manager**（`guji_manager.ops.backfill_probe`，2026-12-07，manager 0.7.106 之后那一版）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着（旧 manager 经 `_cv` 兜底表直接 import 本模块），**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 ## 为什么
 
 史記 g26 回库 9,678 例（库 7,556→17,234）后，r80 多出 987 格待审，482 格是库首位被回库进来的少见字／异体抢走

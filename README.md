@@ -21,7 +21,7 @@
 
 ### 前置要求
 
-- Python 3.12（`pyproject.toml` 允许 ≥3.10，开发与执行机都用 3.12）
+- Python 3.12（`pyproject.toml` 允许 ≥3.10，开发与执行机都用 3.12；代码须兼容 3.11，守卫 `tests/guards/test_py311_compat.py`）
 - [uv](https://docs.astral.sh/uv/)（改代码时建环境用）
 
 ### 0.（只跑不改代码时）用发版附件安装，不必克隆整仓

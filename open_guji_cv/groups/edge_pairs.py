@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
-from pathlib import Path
 
 _DIR = cv_root() / "config" / "variants"
 #: 两形里较常见的一形至少放行这么多格才算「有常见形」；否则放库首位（库的刻形证据）。
