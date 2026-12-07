@@ -230,6 +230,8 @@ def test_manual_cells_are_not_scored(monkeypatch):
     cut_gate.quality_flags(ctx, 1, man, cells, cut_gate.CutGateParams(cell_quality="cellq_v1"))
     assert seen["skip"][0] == [True] * len(BOXES)
     assert seen["skip"][1] == [False, True] + [False] * (len(BOXES) - 2)
+    assert [(r.slot, r.sub) for r in man.columns[0].quality_skipped] == [(i + 1, None) for i in range(len(BOXES))]
+    assert [(r.slot, r.sub) for r in man.columns[1].quality_skipped] == [(2, None)]
 
 
 def test_page_inputs_masks_only_change_masked_cell():
@@ -251,3 +253,28 @@ def test_page_inputs_masks_only_change_masked_cell():
     assert np.array_equal(X[rest], X0[rest]) and np.array_equal(S[rest], S0[rest])
     masks[1] = np.zeros((3, 3), bool)                                   # 形状对不上的掩码不用
     assert np.array_equal(cq.page_inputs(g, [dict(cols[0], masks=masks)])[0], X0)
+
+
+def test_quality_keep_lowers_record_floor_and_model_tag(monkeypatch):
+    """quality_keep 调低只多记低分格；quality_sum、旗不变；每列记 quality_model；缺省值不进参数 dump。"""
+    from open_guji_cv.gates import cut_gate
+    sc = [[0.95, 0.0, 0.9, 0.0], [0.1, 0.35, 0.0, 0.0], [0.0, 0.08, 0.0, 0.0]]
+    base = _fake_gate(monkeypatch, sc)
+    low = _fake_gate(monkeypatch, sc, quality_keep=0.05)
+    assert [q.slot for q in base.cells_quality] == [1, 2] and [q.slot for q in low.cells_quality] == [1, 2, 3]
+    assert low.quality_sum == base.quality_sum and low.flags == base.flags
+    assert base.quality_model and base.quality_model.startswith("cellq_v1")
+    assert not base.quality_skipped
+    p = cut_gate.CutGateParams(cell_quality="cellq_v1")
+    assert "quality_keep" not in p.model_dump(mode="json")
+    assert cut_gate.CutGateParams(cell_quality="cellq_v1", quality_keep=0.05).model_dump(mode="json")["quality_keep"] == 0.05
+
+
+def test_quality_model_and_skipped_dump_omitted_when_empty():
+    from open_guji_cv.products.kinds.row_segment_gate import CellRef, RowSegmentGateColumn
+    c = RowSegmentGateColumn(col=3, admitted=True)
+    assert "quality_model" not in c.model_dump(mode="json") and "quality_skipped" not in c.model_dump(mode="json")
+    c.quality_model = "cellq_v2:ab12cd34"
+    c.quality_skipped = [CellRef(slot=4, sub="a")]
+    d = RowSegmentGateColumn.model_validate(c.model_dump(mode="json"))
+    assert d.quality_model == "cellq_v2:ab12cd34" and d.quality_skipped[0].slot == 4
