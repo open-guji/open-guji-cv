@@ -609,7 +609,8 @@ def _superseded_events(evs: list, bound: dict[str, dict], pre: str) -> set[str]:
 
 
 #: 无字人裁：人判这格不是字（图形／非字），`human_chars` 按 u 绑后记进 `nochar`（human_by_u 开时）。
-NOCHAR_VERDICTS = ("figure", "not_a_char")
+#: `unrec`（无法识别字，12-06 从 figure＋unk 拆出）与图片格同口径：图上没有可认的已收字。
+NOCHAR_VERDICTS = ("figure", "unrec", "not_a_char")
 
 
 def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
@@ -746,8 +747,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 cleared[sk] = max(cleared.get(sk, ""), e.ts)
                 nochar_at[sk] = {"event": e.id, "ts": e.ts, "v": p["v"], "prev": prev, "orig": e.target.key}
             continue
-        if p.get("v") == "figure":
-            # 图片格（GUJI-740）：后来判成图形，先前定的字作废（图上没有这个字）
+        if p.get("v") in ("figure", "unrec"):
+            # 图片格（GUJI-740）／无法识别字（unrec，12-06 拆出）：后来判成图形，先前定的字作废（图上没有这个字）
             out.pop(e.target.key, None)
             lv_of.pop(e.target.key, None)
             continue

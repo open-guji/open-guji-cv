@@ -737,7 +737,7 @@ def crosscheck(db_path: str | Path, *, book: str | None = None, drift: bool = Fa
                                  "evidence": x.get("source_event") or x.get("note")})
             v = conf.get(cell)
             if human and v and (x is None or x.get("origin") != "human"):
-                if v["v"] in ("not_a_char", "damaged", "skip", "figure"):
+                if v["v"] in ("not_a_char", "damaged", "skip", "figure", "unrec"):
                     findings.append({**base, "check": "verdict", "why": f"latest:{v['v']}",
                                      "evidence": v["event"]})
                 elif v["v"] == "confirm" and v["shape"] and v["shape"] != ch and (v["ts"] or "") > (at or ""):
