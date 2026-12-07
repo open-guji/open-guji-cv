@@ -17,6 +17,9 @@ import math
 
 import numpy as np
 
+#: 判据（`pair_ok`、`find_pairs` 的配法）一改就升这个号：开了 `row_segment.big_head` 的书进参数指纹、判过期，没开的书不受影响。
+BIG_HEAD_REV = 1
+
 
 def _bbox(ink: np.ndarray) -> tuple[int, int, int, int] | None:
     ys, xs = np.where(ink)

@@ -25,6 +25,7 @@ from ..seg.profile import frame_only_edge_cells as _frame_only_edge_cells
 from ..impl.keben.row_grid import fit_page_grids
 from ..seg.end_ink import END_FRAME_MARGIN, end_ink_rows
 from ..impl.keben import boundary_net as _bnet
+from ..seg import big_head as _big_head    # 不进 code_deps：只在 `big_head` 开着时调，改它由 big_head_rev 让开了的书判过期
 from ..seg import lattice as _lattice    # 不进 code_deps：只在 `lattice` 开着时调，改它由 lattice_rev 让开了的书判过期
 from ..impl.keben.row_boundaries import slot_mask_from_occupied, _thin_bar, ROW_SPLIT_FLAG, YI_LISTEND_MAX_W, YI_LISTEND_MID
 
@@ -1187,8 +1188,6 @@ def _merge_big_heads(r, img, p, period: float):
     """
     import dataclasses
 
-    from ..seg.big_head import find_pairs
-
     gray = img if img.ndim == 2 else img.mean(axis=2)
     cands = sorted((c for c in r.cells if c.kind == "char"), key=lambda c: c.y0)
     if len(cands) < 2:
@@ -1199,7 +1198,7 @@ def _merge_big_heads(r, img, p, period: float):
     if len(cands) < 2:
         return r, []
     x_lo, x_hi = int(min(c.x0 for c in cands)), int(max(c.x1 for c in cands))
-    pairs = find_pairs(gray < p.ink_threshold, [(c.y0, c.y1) for c in cands], x_lo, x_hi, period,
+    pairs = _big_head.find_pairs(gray < p.ink_threshold, [(c.y0, c.y1) for c in cands], x_lo, x_hi, period,
                        max_rows=p.big_head_max_rows, min_w_frac=p.big_head_min_w)
     if not pairs:
         return r, []
@@ -1738,6 +1737,8 @@ class RowSegmentParams(BaseModel):
                 d.pop(k_, None)
         else:
             d["lattice_rev"] = _lattice.LATTICE_REV      # 候选出法一改，只让开了的书判过期
+        if self.big_head:
+            d["big_head_rev"] = _big_head.BIG_HEAD_REV   # 并格判据一改，只让开了的书判过期
         if not self.alt_cut:
             d.pop("alt_cut", None)
         else:
