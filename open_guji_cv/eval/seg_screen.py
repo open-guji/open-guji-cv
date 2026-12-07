@@ -557,7 +557,8 @@ def odd_cell_heights(col_cells, *, tall: float = CELL_TALL, short: float = CELL_
 
     殿本 vol01 职名页 ZM 11-12 钉的四列（88:1、88:4、88:6、105:4「講起」「閣領」两字一格）在旧包里格高都是本列中位的
     1.8–1.9 倍；整册 1724 列只有 6 列有 ≥1.7 倍的格，另两列（46:2、117:1）待看。"""
-    cells = sorted((c for c in col_cells.cells if c.kind != "blank"), key=lambda c: c.y0)
+    # 并出来的字头大字（row_segment `big_head`，字典类刻本）本来就占 2 格高，不进中位、不报并格
+    cells = sorted((c for c in col_cells.cells if c.kind != "blank" and "big_head" not in (getattr(c, "flags", None) or ())), key=lambda c: c.y0)
     if len(cells) < min_cells:
         return []
     hs = sorted(c.y1 - c.y0 for c in cells)

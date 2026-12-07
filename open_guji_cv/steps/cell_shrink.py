@@ -1643,6 +1643,7 @@ class CellShrinkStep(Step):
                                   cross_stop=bool(ctx.params_for(self).inner_frame_cross_stop),  # type: ignore[attr-defined]
                                   edges_out=inner_edges)
         step3_kind = {c.pos: ("jiazhu" if c.kind.startswith("jiazhu") else c.kind) for c in cc.cells}
+        big_head_pos = {c.pos for c in cc.cells if "big_head" in c.flags}
         pos_to_slot = {c.pos: c.slot for c in cc.cells}
         slot_to_pos = {c.slot: c.pos for c in cc.cells}
         seams = {c.pos: (c.seam_top, c.seam_bottom, c.x0) for c in cc.cells
@@ -1700,6 +1701,8 @@ class CellShrinkStep(Step):
                 ctx.cache.put(ctx.book.id, "char_patch", key, _upright(ctx, patch))
                 patch_key = key
             flags = list(inst.flags) + (["frame_bar"] if frame_bar else [])
+            if pos in big_head_pos:                  # Step3 并出来的字头大字（row_segment `big_head`）：旗带到字块，下游质检按它豁免「格高离群／并格」
+                flags.append("big_head")
             if (cc.col, slot, inst.sub or "") in seal:
                 flags.append("seal_region")
             s3_kind = step3_kind.get(pos, "char")
