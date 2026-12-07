@@ -1301,6 +1301,13 @@ def _apply_end_refit(ctx: RunContext, page: int, cells: PageCells, out: list, pa
             r.flags = list(r.flags) + [f"{END_REFIT_FLAG}{why}"]
 
 
+def _check_box_order(bbox, where: str) -> None:
+    """字框反框（x1<x0 或 y1<y0）一律报错，不往下游交（汉书 01 p61：人钉格换算后落到列图外，产物出 [200,271,195,400]）。"""
+    if bbox[2] < bbox[0] or bbox[3] < bbox[1]:
+        raise ValueError(f"cell_shrink：{where} 字框反框 bbox_col={list(bbox)}（x1<x0 或 y1<y0）；"
+                         f"多半是整列钉与现行列窗对不上，先查册配置列线／钉子列号")
+
+
 def _is_raised_frame_bar(slot, cell_type: str, bbox, cc) -> bool:
     if cell_type != "char" or slot is None or slot > 1 or not cc.period or not cc.content_x:
         return False
@@ -1689,6 +1696,7 @@ class CellShrinkStep(Step):
                     bbox, patch = clip_box_to_inner(bbox, patch, inner_edges)
                 else:
                     bbox, _ = clip_box_to_inner(bbox, None, inner_edges)
+            _check_box_order(bbox, f"{ctx.book.id}:{page}:{cc.col}:{slot}{inst.sub or ''}")
             tight_bbox = None
             if tight is not None and has_patch:
                 tight_bbox = (max(tight[0], bbox[0]), max(tight[1], bbox[1]), min(tight[2], bbox[2]), min(tight[3], bbox[3]))

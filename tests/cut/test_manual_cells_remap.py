@@ -100,3 +100,21 @@ def test_refuse_only_lists_pins_without_geom():
 def test_manual_nogeom_param_default_not_in_dump():
     p = rs.RowSegmentParams()
     assert p.manual_nogeom == "refuse" and "manual_nogeom" not in p.model_dump()
+
+
+def test_shifted_column_raises_off_window():
+    """列线改了、列号错位：旧第 3 列的钉子换到现行第 3 列（实为旁边一列）落在列图外，拒切（汉书 01 p61，cv 0.10.36）。"""
+    import pytest
+    old_w = _wrec(*STRAIGHT)
+    new_w = _wrec({"x_at_top": 1100.0, "slope": 0.002}, {"x_at_top": 1300.0, "slope": 0.002})
+    with pytest.raises(rs.ManualPinOffWindow) as e:
+        rs._remap_manual({3: SPEC}, {3: _geom(old_w)}, _wins(new_w), 7, book="01")
+    assert "01:7:3" in str(e.value)
+
+
+def test_cell_shrink_inverted_box_raises():
+    import pytest
+    from open_guji_cv.steps.cell_shrink import _check_box_order
+    _check_box_order((1.0, 2.0, 3.0, 4.0), "b:1:1:1")
+    with pytest.raises(ValueError, match="反框"):
+        _check_box_order((200.0, 271.0, 195.0, 400.0), "01:61:2:1")
