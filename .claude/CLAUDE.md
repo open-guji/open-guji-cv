@@ -54,7 +54,7 @@
 - 一本书的字形真源在**中心库**，本机副本在数据目录 `$GUJI_DATA_HOME/<分支>/<工作区 id>/output/glyph_store/`（加 `feedback/events/`）；
   工作区里只留 `workspace.yaml` 和标记 `.central.json`。开工 `guji db sync -w <工作区>`（没迁的先 `guji db migrate`），
   审完再 `guji db sync`。SQLite 索引 `output/glyph.db` 在工作区，拉到新字形库时自动重建。
-- 本仓 `output/glyph_store/` 是没设 `GUJI_WORKSPACE` 时运行兜底用的样本库（测试不许读 `output/`）；根目录早期遗留的跨书 `glyph_store/` 已于 2026-10-06 删除（可从分支 archive/pre-cleanup-2026-10-06 找回）；字体字形不进 git，由 `fonts/` 确定性重建（见 `fonts/README.md`）。
+- 本仓 `output/glyph_store/` 是没设 `GUJI_WORKSPACE` 时运行兜底用的样本库（测试不许读 `output/`）；根目录早期遗留的跨书 `glyph_store/` 已于 2026-10-06 删除（可从分支 archive/pre-cleanup-2026-10-06 找回）；字体字形不进 git，由 `fonts/` 确定性重建（见 `fonts/README.md`）；自由字体文件 2026-12-07 起也不进 git，按 sha 存 R2，`guji font fetch` 取回。
 
 ## 云服务器（2026-09-30 起搁置）
 - 内存额度、systemd 托管控制台等旧说明见 `doc/archive/snap_autoimport.md` 与 overview `机器清单.md`。整理一本书一律在本地做。
