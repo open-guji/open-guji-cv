@@ -33,7 +33,7 @@
 from __future__ import annotations
 
 import hashlib
-import json
+import json  # noqa: F401  留着：本模块代码哈希进 row_segment 的 coltext 参数指纹（不在 code_deps，code_equiv 登记不了），删了用 column_text 的册过期
 from pathlib import Path
 
 import numpy as np

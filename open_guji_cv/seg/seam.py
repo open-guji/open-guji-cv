@@ -41,7 +41,6 @@ def find_seam(ink: np.ndarray, y_c: int, band: int = SEAM_BAND, step: int = SEAM
     if w == 0 or h == 0:
         return np.full(w, y_c, dtype=int)
     lo, hi = max(0, y_c - band), min(h - 1, y_c + band)
-    n = hi - lo + 1
     rows = np.arange(lo, hi + 1)
     tie = 1e-4 * np.abs(rows - y_c)                      # 平局：靠近直线
     col = ink[lo:hi + 1, :].astype(np.float64)

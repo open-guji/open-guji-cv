@@ -16,7 +16,7 @@ from ..core.spec import StepSpec, column_key, parse_key
 from ..core.step import RunContext, Step, register_step
 from ..impl.keben.column import trim_ends
 from ..impl.keben.column_triage import triage_column
-from ..products.kinds.columns import BorderTrim, ColumnEndRec, ColumnTriage, PageBands, PageEnds, PageWindows
+from ..products.kinds.columns import BorderTrim, ColumnEndRec, ColumnTriage, PageEnds, PageWindows
 from ..seg.profile import denoise_column
 
 #: `frame_residue` 判据的三个常数。量的是「清理**之后**上下两端还剩不剩版框墨」，

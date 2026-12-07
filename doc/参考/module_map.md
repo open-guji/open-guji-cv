@@ -27,7 +27,7 @@
 |---|---|---|
 | Step 注册表 | `core.step.STEPS`、`@register_step`、`StepSpec` | `steps/*` 提供；引擎与 CLI 按名字调度，不直接 import 具体 Step |
 | Step 参数钩子 | `core.step.register_param_hook`（`steps/params_hooks.py` 登记五个 `_with_*`） | 引擎给 Step 补书级语料、真原型、参校本指纹等参数；core 不再 import steps（S2，12-04） |
-| 产物仓 | `products.store.ProductStore`、`products.kinds.*` | 所有 Step 读写产物只走它；下游读上游产物也走它，**不 import 上游 Step 的代码** |
+| 产物仓 | `products.store.ProductStore`、`products.kinds.*` | 所有 Step 读写产物只走它；下游读上游产物也走它，**不 import 上游 Step 的代码**（存量 13 对 Step 模块互相 import 登记在 `tests/guards/test_step_cross_imports.py` 的 `ALLOWED`，只许减不许增；2026-12-07） |
 | 图像缓存 | `products.cache.ImageCache` | 列图、字块 |
 | 人裁读取 | `feedback.lookup`、`feedback.bindings`；写锁 `core.feedback_lock` | Step 读人裁；manager 写事件 |
 | manager 钩子 | `core/hooks.py`（manager 经入口点 `guji.hooks` 登记） | `guji pipeline`／`status` 的 manager 行为 |

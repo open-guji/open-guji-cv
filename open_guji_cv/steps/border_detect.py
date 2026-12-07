@@ -79,7 +79,6 @@ def strip_page_edge(gray, ink_threshold: int = 128):
     真版框线只在上下版框之间，天头没有；书口条从天头一直通到页底，二值化以后比细内框线更像「框」，网格模式会把外框
     定在书口边上、内插线整片偏（脉经 03 p42：真内框 x≈2366，网格框到 2428；03 p46 右边 5 条线跟着偏）。只抹页边
     连着的那一束，天头有零星墨、脏页不会一路抹进版心（脉经各册末页书衣实测）。"""
-    import numpy as np
     H, W = gray.shape[:2]
     f = (gray[: max(1, int(H * EDGE_TOP))] < ink_threshold).mean(0)
     lim = int(W * EDGE_SIDE)
@@ -349,7 +348,6 @@ def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robus
     """`vline_overrides`：用人核界行替换探到的竖线（按直线），`vline_filled` 全记人核（False）。
     斜率借最近的探测线。`chord_slope`（`vline_track` 开时传）：借弦斜率（版框上下两端连线），不借第一段斜率——
     折线的第一段斜率套成整条直线会斜出去十几 px（殿本 vol01 p100）。"""
-    import dataclasses
     from ..seg.frame_types import VLine
     top_y = float(res.top.y_at(0.0)) if res.top is not None else 0.0
     bot_y = float(res.bottom.y_at(0.0)) if res.bottom is not None else float(res.height - 1)

@@ -1278,7 +1278,7 @@ def strip_dash_row(patch: np.ndarray, cell_top: float, cell_bot: float, cell_h: 
     for k in range(1, n):
         if k == main:
             continue
-        y, hh, ww = int(st[k, 1]), int(st[k, 3]), int(st[k, 2])
+        y, hh = int(st[k, 1]), int(st[k, 3])
         if hh > DASH_ROW_MAX_H * cell_h:
             continue
         if bottom and y + hh < cell_bot - zone or not bottom and y > cell_top + zone:

@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-import importlib.util
+import importlib.util  # noqa: F401  下面函数里 `import importlib` 后用 importlib.util.find_spec，靠这里先载入子模块
 import inspect
 import numpy as np
 from typing import Literal
@@ -278,7 +278,6 @@ def _blank_frame_junk(img, cells, occ: set, content_x, ink_threshold: int, perio
 
     `seal_gaps`（书级代码 `seal_ink.GAP_SLOTS_EMPTY`）：表首字与末字之间、表说空的格位（字距拉开的题署行）落在印框里的也记空，
     只认 `in_seal`，不跑上面那些墨像不像字的判据。"""
-    import numpy as np
     body = sorted(occ)
     lo, hi = (body[0], body[-1]) if body else (1, 0)
     h, w = img.shape[:2]
@@ -797,10 +796,6 @@ def _n_chars(cells) -> int:
     return sum(1 for c in cells if c.kind != "blank")
 
 
-def _has_jiazhu(cells) -> bool:
-    return any(c.kind.startswith("jiazhu") for c in cells)
-
-
 _JZ_STEP = "open_guji_cv.impl.keben.jiazhu_step"
 _SEAL_INK = "open_guji_cv.impl.keben.seal_ink"
 _ROW_HOOKS = "open_guji_cv.impl.keben.row_hooks"
@@ -936,7 +931,6 @@ def _alt_phantom_edge(img, main_cells, alt_cells, period: float, content_x, ink_
     """格号一致性自检之一：备选在列首或列尾比主切法多出字格（那一段主切法没有字格），而格里去掉版框横线后几乎没墨
     → 幻影格，整列格号会错一位（脉经第 2 册 23:10 顶格是版框上沿的墨，备选表多切一格，定字挑上后 39 格静默错放）。
     真字的顶格（48:12、51:4）墨行够，不拦。返回原因；没问题返回 None。"""
-    import numpy as np
     mc = sorted((c for c in main_cells if c.kind != "blank"), key=lambda c: c.y0)
     ac = sorted((c for c in alt_cells if c.kind != "blank"), key=lambda c: c.y0)
     if not mc or not ac:

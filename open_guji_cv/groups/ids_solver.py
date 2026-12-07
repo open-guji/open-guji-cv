@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .ids import IdsResolver, parse
+from .ids import IdsResolver
 from .ids_parts import choose, choose_hog, window_part
 from .ids_segment import ink_of, polylines_to_mask, right_part, split_parts, straight_baseline, vertical_seam
 
