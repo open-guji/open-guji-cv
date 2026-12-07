@@ -5,6 +5,7 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+- PATCH（缺省输出不变；KX 12-07）：字头大字 `big_head` v5（`BIG_HEAD_REV` 4→5，只影响开了 `params.row_segment.big_head` 的书）——`pair_runs` 兜底对短窗口放宽：收跨中缝的瘦高字（丨亅乀）与一头整宽空白、字整个落在一格里的字头（一二亠云）；拦版框线、偏心墨、多行小注。KX 金标 v03（454 格）对 361→372，召回 79.5%→81.9%，准 92.3%→91.6%。row_segment 改动已登记代码等价（big_head 关时逐字节同）。
 - **PATCH（指纹变更：cell_shrink 起，仅开着 `manual_ink_fit` 的书；CV2 12-07，MJ 脉经 6:31:2:20、3:43:5:20）**：人钉收墨格（`_roster_crops` 的 `manual_ink_fit` 路径）产物 `bbox_page`／宽高改取**贴墨框**（外扩 padding 之前），不再含 padding；字块 `char_patch` 仍带 padding、框外抹白、一字节不变。原来外扩框会把钉框外的版框黑带框进 `bbox_page`，cv 内按 bbox_page 回原图裁的（`glyph_near` raw、标注页／待审出图、网站红框）随之带入。`MANUAL_INK_FIT_REV` 2→3（只让开了的书过期）。未开的书／非人钉格逐字节不变。
 - PATCH（只改文档，不进指纹；CV2 12-07）：开关登记表更正——`cut_gate.foreign_hold_nb: 0.3` 不是可删的缺省（cv 缺省 0.0），史記书层要保留；文渊阁组 wenyuange 已发注释更正版。
 - PATCH（只改文档，不进指纹；CV2 12-07）：开关登记表 `cut_gate.cell_quality` 行记文渊阁组 wenyuange@9（中心库已发）：组层开 `cell_quality: cellq_v2`、`seam_mask`、`quality_hold_cell: 0`，只打旗不拦。
