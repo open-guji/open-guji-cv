@@ -105,7 +105,7 @@ def variant_problems(vol_root: Path, final_step: str = "char_decide", tolerate_m
     bad = []
     for sid, d in step_tally(vol_root).items():
         if d["failed"] and not d["ok"]:
-            if sid in tolerate_missing_upstream and str(d["error"] or "").startswith("上游缺失"):
+            if sid in tolerate_missing_upstream and (str(d["error"] or "").startswith("上游缺失") or "pull-rare-index" in str(d["error"] or "")):   # 没打开的可选步骤（3c）在执行机缺 r5 向量包也不算变体失败
                 continue
             err = f"（首条错误：{str(d['error'])[:120]}）" if d["error"] else ""
             bad.append(f"{sid} 全部 {d['failed']} 页失败{err}")
