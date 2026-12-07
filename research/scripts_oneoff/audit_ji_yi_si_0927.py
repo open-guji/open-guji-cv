@@ -6,7 +6,7 @@
 只读产物现算，不改任何产物/库。
 
     GUJI_PRODUCTS_DIR=<snap dir> PYTHONPATH=. .venv/bin/python \
-        scripts/audit_ji_yi_si_0927.py vol04 --pages 1-218
+        research/scripts_oneoff/audit_ji_yi_si_0927.py vol04 --pages 1-218
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import open_guji_cv.steps  # noqa: E402,F401
 from open_guji_cv.products.store import ProductStore  # noqa: E402

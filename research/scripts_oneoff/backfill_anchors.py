@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """老裁决补锚：给没有锚的逐格裁决事件写一份持久补锚档（设计见 `feedback/anchor_backfill.py` 模块头）。
 
-    PYTHONIOENCODING=utf-8 .venv/bin/python scripts/backfill_anchors.py vol02 -w <工作区> \\
+    PYTHONIOENCODING=utf-8 .venv/bin/python research/scripts_oneoff/backfill_anchors.py vol02 -w <工作区> \\
         [--align-products <另一份产物根>] [--write] [--report 报告.json]
 
 - 不带 `--write` 只算不写，打印「锚上／锚不上」各多少、各是什么原因。
@@ -20,7 +20,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 
 def main() -> None:

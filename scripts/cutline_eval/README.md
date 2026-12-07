@@ -1,5 +1,7 @@
 # cutline_eval:A 批 200 张切线金标 × 现行 Step3(row_segment)评测(#554,Esme,10-11)
 
+> **2026-12-07 清理**：本目录只留脚本；下文提到的评测输出（`*_report.json`、`old_vol02_valley.json`、`overlays/*.png`、`runt_review_10.*`、`runt10_exclusion_proposal.*`、`tail_runt_scan_all.json`、`tail_scan_result.md` 等）已 git mv 到 [`research/cutline_eval/out/`](../../research/cutline_eval/out/)，相对路径不变（如 `overlays/a_batch_nonok.png` → `research/cutline_eval/out/overlays/a_batch_nonok.png`）。`tail_cross_probe.py` 已改为从那里读 `tail_runt_scan_all.json`。
+
 **只评测+提案,没改 `open_guji_cv/steps/*`。** 数据:dataset 分支 `claude/A-cutline-vol02-1011-harvest` `5de7ff2`(`char-segmentation/touching-cuts`,`source=L3-batch` 200 条:196 active+4 uncertain);产物 snap `snap/96mid1ogzk/vol02/20261009T2340`(cv `2356bec`,与金标出卡指纹一致,`fp_match` 全真)。
 
 ## 复现

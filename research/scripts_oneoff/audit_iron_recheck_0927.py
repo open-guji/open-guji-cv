@@ -7,7 +7,7 @@
 只读产物+现算铁证判定的中间量（`_iron_decide` 本身不往外吐 matched_id/second，
 这里复用同一份 `iron_evidence` 积木单独算一遍，不改 `seed_admit.py` 的产物结构）。
 
-    GUJI_WORKSPACE=<ws> PYTHONPATH=. .venv/bin/python scripts/audit_iron_recheck_0927.py \
+    GUJI_WORKSPACE=<ws> PYTHONPATH=. .venv/bin/python research/scripts_oneoff/audit_iron_recheck_0927.py \
         vol03 --pages 1-107 --out /tmp/vol03_iron_recheck.json
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import cv2
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from open_guji_cv.clustering.iron_evidence import iron_with_disc  # noqa: E402
 from open_guji_cv.clustering.normalize import normalize_patch  # noqa: E402

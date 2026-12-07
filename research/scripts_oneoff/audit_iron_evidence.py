@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """铁证审计：每个字位只拿**人裁实例**当字形库比对，看「铁证」给的字与现在放行的字是否一致。
 
-    GUJI_WORKSPACE=<ws> PYTHONPATH=. .venv/bin/python scripts/audit_iron_evidence.py bxgb \
+    GUJI_WORKSPACE=<ws> PYTHONPATH=. .venv/bin/python research/scripts_oneoff/audit_iron_evidence.py bxgb \
         --pages 3-56 --out <json>
 
 设计见 overview `进度/总览/14-准确率优先-Step6与Step7重设计.md` §二。铁证口径（用户 2026-09-25 定）：
@@ -24,7 +24,7 @@ from pathlib import Path
 
 import cv2
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from open_guji_cv.clustering.iron_evidence import (  # noqa: E402
     IRON_COV, IRON_COV_LOW, IRON_SECOND_MAX, human_matcher, iron,

@@ -9,7 +9,7 @@
 输出：`--out-dir` 下 `bottom-offset/frozen_current.jsonl`、`page-geometry/samples_current/<册>_<页>.json`、`report.json`。
 
 用法：
-    GUJI_WORKSPACE=<书仓或工作区> python scripts/migrate_old_gold.py --zip 96mid1ogzk.1.zip \
+    GUJI_WORKSPACE=<书仓或工作区> python research/scripts_oneoff/migrate_old_gold.py --zip 96mid1ogzk.1.zip \
         --pagemap <ai-team>/domain/CV/图源迁移/siku-qiefen-v2/results --dataset ../open-guji-dataset --out-dir /tmp/mig
 """
 from __future__ import annotations
