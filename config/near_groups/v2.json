@@ -23,7 +23,7 @@
  "n_groups": 627,
  "n_registry": 185,
  "n_pair_groups": 442,
- "n_pairs": 580,
+ "n_pairs": 581,
  "n_by_type": {
   "near": 347,
   "variant": 280
@@ -34,17 +34,17 @@
   "human": 38,
   "near_groups": 521,
   "registry": 185,
-  "shape": 8
+  "shape": 9
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 20,
   "human": 42,
   "near_groups": 572,
-  "shape": 8
+  "shape": 9
  },
  "n_pairs_by_class": {
-  "same": 199,
+  "same": 200,
   "one": 16,
   "related": 38,
   "veto": 77,
@@ -52,7 +52,7 @@
  },
  "n_pairs_by_scope": {
   "font": 123,
-  "ids": 264,
+  "ids": 265,
   "books": 95,
   "hand": 15,
   "none": 83
@@ -4286,6 +4286,27 @@
     "ids"
    ],
    "name": "闗關",
+   "pairs": {
+    "闗關": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
    "registry": {
     "table": "SHAPE_GROUPS",
     "kind": "variant",
@@ -4296,7 +4317,8 @@
     "default_flow": true
    },
    "src": [
-    "registry"
+    "registry",
+    "shape"
    ],
    "type": "variant"
   },
