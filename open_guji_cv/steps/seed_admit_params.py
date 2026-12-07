@@ -360,6 +360,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.context_lib_dissent_gap, ("context_lib_dissent_gap", "context_lib_dissent_cov")),
     (lambda p: not p.context_page_end_review, ("context_page_end_review",)),
     (lambda p: not p.match_ref_nm_gap, ("match_ref_nm_gap",)),
+    (lambda p: not p.ref_unsure_min_cov, ("ref_unsure_min_cov",)),
     (lambda p: not p.context_lib_dissent_gap_book, ("context_lib_dissent_gap_book",)),
     (lambda p: not p.ref_ctx_lib_dissent, ("ref_ctx_lib_dissent",)),
     (lambda p: not p.lane_witness3_carved_gap, ("lane_witness3_carved_gap",)),
@@ -1195,6 +1196,13 @@ class SeedAdmitParams(BaseModel):
     `never_match`（库首位落在形近表里），且库候选里有语义不同的第二名、cov 与首位相差 < 本值 → 不放，doubt `match_ref_nm_gap`，落人审。
     `match_ref` 的依据是「整理本字＝库首位」两路互证，可整理本错字与库的形近混淆会同错（脉经 干 .998／千 .990，图上是千，整理本写干）；
     差距这么小、护栏又已报形近，两路就不再独立。要开先用 `guji bench ab` 看四本金标书的翻转清单。"""
+    ref_unsure_min_cov: float = 0.0
+    """书级（CV4 2026-12-07，北行日錄 41:11:19 席→蓆、15:7:12 髮→鬚、16:16:3 圍→圉；缺省 0＝关、关时不进参数 dump、逐字节不变）：
+    `match_ref`／`ref_lib` 放行的格，库判不是 `same`（verdict unsure）且首位 cov < 本值 → 不放，doubt `ref_unsure_cov`，落人审。
+    这两条通道的依据是「整理本字＝库首位」两路互证，没有 cov 下限（库首位 unsure 也算）。整理本是同书异版的现代排印本、
+    用字有出入（`accuracy` 未标＝low），库又薄时，库首位常是与图形近的整理本字（髮→鬚、圍→圉），两路不再独立。
+    北行本书库重跑放行改字 28 格：unsure 档靠整理本放行 9 格错 3（cov .915／.946／.964），库判 same 的格 0 错；本值 0.98 能全拦、
+    误拦 4 格（都只是改送审）。门槛按样本定得很松，开前用 `guji bench ab` 看金标书翻转清单。"""
     context_lib_dissent_gap_book: float = 0.0
     """书级（CV4 2026-12-02，脉经 1:54:4:11 胃/冐；缺省 0＝关、关时不进参数 dump、逐字节不变）：覆盖常量 `context_lib_dissent_gap`（0.03）。
     库首位与 context 字语义不同、context 字在库里落后首位的差距 ≥ 本值（比 0.03 小才有意义，如 0.02）→ context 不放，doubt `context_lib_dissent`。
