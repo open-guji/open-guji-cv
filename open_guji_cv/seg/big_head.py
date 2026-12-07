@@ -1,91 +1,104 @@
-"""字头大字并格：字典类刻本里「占 2 个小字行×整列宽」的大字（字头、圈注的「增」、笔画数圈字）被等距小字格网劈成上下两半，
-把相邻两格并回一个格。
+"""字头大字并格：字典类刻本里「占 2 个小字行×整列宽」的大字（字头、圈注的「增」、笔画数圈字）不落在小字格网上，被等距小字格网劈成上下两半，
+把它压住的相邻整宽 char 格并回一个格。
 
 起因（2026-12-07，KX 康熙字典，GM1）：殿本康熙字典每大列注文是双行小字各 24 字，字头大字占 2 小字行×整列宽。按小字
-`chars_per_line` 24、`period_prior` 92 切后注文每格一字切得准，但字头大字落在连续两个整宽 `char` 格里，各得半个字。
+`chars_per_line` 24、`period_prior` 92 切后注文每格一字切得准，但字头大字被劈成两半。
 
-判据只看图（原语，不认识任何一套书）：给一串候选格（整宽 char 格，自上而下），在**连续相邻**的格里挑「两格并起来是一个大字」的配对：
-并起来的墨外接框的宽 ≥ `min_w_frac`×窗宽（大字占满整列宽）、高宽比在 `aspect` 内（大字近似方的）、总高 ≤ `max_rows`×period，
-且两格都有墨、墨外接框跨过中间那条格线。连续整宽格的一段里用动态规划配对：先让配对数最多，再取高宽比最接近 1 的。
+两步（只看图，不认识任何一套书；纯函数、不读全局状态）：
+1. `detect_heads`：整列找大字——笔画连通块横跨中缝（左缘 <45% 窗宽、右缘 >55%，宽 ≥15px、面积 ≥60、高 ≤2.2 格高）纵向连成段，断成上下
+   两截的并；段高 ≥0.9 格高；横向开运算（1×11，抹书名括线）后中缝 35–65% 有白缝通到底的是括线连起来的两行小注，丢；字身宽不到窗宽
+   55% 的是居中小字，丢。判据来自 KX 的原型（书仓 988mhdsvsz `tools/head_proto/head_detect_cc.py`）。
+2. `assign_heads`：把大字区间对到格——压住的格（重叠 ≥ 半格或格中心在大字上下 0.25 格内）必须全是整宽 char 格、连着、2–3 个，才并。
+   新格上下沿按墨定，不锁小字格网。
 
-只加不改：纯函数、不读任何全局状态。
+v1（两两配对相邻整宽格、看并起来的墨外接框，整册 v03 抽样 76%）已被替掉：它把两行小注、印章空格并成「大字」，字头不落格网时框还偏半格。
+KX 对账 v03 整册 88 页：v1 并 498 个、v2 并 372 个，原型 392 个；v2 随机抽 50 个看图 49 个对。
 """
-
 from __future__ import annotations
 
 import math
 
 import numpy as np
 
-#: 判据（`pair_ok`、`find_pairs` 的配法）一改就升这个号：开了 `row_segment.big_head` 的书进参数指纹、判过期，没开的书不受影响。
-BIG_HEAD_REV = 1
+#: 判据（`detect_heads`、`assign_heads`）一改就升这个号：开了 `row_segment.big_head` 的书进参数指纹、判过期，没开的书不受影响。
+BIG_HEAD_REV = 2
 
 
-def _bbox(ink: np.ndarray) -> tuple[int, int, int, int] | None:
-    ys, xs = np.where(ink)
-    if len(xs) == 0:
-        return None
-    return int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max())
+# ── v2（2026-12-07，KX 整册对账：v1 两两配对 76%、原型 88%）：先在整列找大字，再对到格 ──────────────────────
+# 判据来自 KX 的原型 `head_detect_cc`（书仓 988mhdsvsz `tools/head_proto/`，v03 看图核过）：
+# 笔画连通块横跨中缝（左缘 <45% 窗宽、右缘 >55%，宽 ≥15px、面积 ≥60、高 ≤2.2 格高）纵向连成段，断成上下两截的并；
+# 段高 ≥0.9 格高；横向开运算（1×11，抹书名括线）后中缝 35–65% 有白缝通到底的是括线连起来的两行小注，丢；字身宽不到窗宽 55% 的是居中小字，丢。
 
 
-def pair_ok(ink: np.ndarray, y_top: int, y_mid: int, y_bot: int, x_lo: int, x_hi: int, period: float,
-            *, min_w_frac: float = 0.6, aspect: tuple[float, float] = (0.6, 1.5), max_rows: float = 2.5,
-            min_ink: int = 60) -> float | None:
-    """格 [y_top,y_mid) 与 [y_mid,y_bot) 并起来是不是一个大字。是就返回 |ln 高宽比|（越小越像方字），否则 None。
+def detect_heads(ink: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, period: float, *,
+                 min_w_frac: float = 0.55, max_cc_rows: float = 2.2) -> list[tuple[int, int]]:
+    """整列二值墨里的大字纵向区间 [(a, b)]（列图 y，b 含）。`ink`＝True 为墨；窗 [x_lo,x_hi)×[y_lo,y_hi)（呼叫方已避开上下版框）。"""
+    import cv2
 
-    `ink`：整列二值墨（True＝墨，列图坐标）；窗 [x_lo,x_hi)。
-    """
-    if y_bot - y_top > max_rows * period:
-        return None
-    up = ink[y_top:y_mid, x_lo:x_hi]
-    dn = ink[y_mid:y_bot, x_lo:x_hi]
-    if int(up.sum()) < min_ink or int(dn.sum()) < min_ink:
-        return None
-    bb = _bbox(ink[y_top:y_bot, x_lo:x_hi])
-    if bb is None:
-        return None
-    x0, x1, y0, y1 = bb
-    w, h = x1 - x0 + 1, y1 - y0 + 1
-    if w < min_w_frac * (x_hi - x_lo):
-        return None
-    ar = h / w
-    if not aspect[0] <= ar <= aspect[1]:
-        return None
-    # 墨外接框要跨过中间的格线（上下半都伸过去至少 0.15 格高）
-    if y_top + y0 > y_mid - 0.15 * period or y_top + y1 < y_mid + 0.15 * period:
-        return None
-    return abs(math.log(ar))
-
-
-def find_pairs(ink: np.ndarray, spans: list[tuple[float, float]], x_lo: int, x_hi: int, period: float, **kw) -> list[tuple[int, int]]:
-    """`spans`＝候选格的 (y0, y1)，自上而下、只含整宽 char 格；返回并格配对（下标 i, i+1），互不重叠。
-
-    不连着的格（上一格的下沿与下一格的上沿差 > 3px）不配对。
-    """
-    n = len(spans)
-    ok: dict[int, float] = {}
-    for i in range(n - 1):
-        (a0, a1), (b0, b1) = spans[i], spans[i + 1]
-        if abs(a1 - b0) > 3:
+    if y_hi - y_lo < 3 * period or x_hi - x_lo < 60:
+        return []
+    sub = np.ascontiguousarray(ink[y_lo:y_hi, x_lo:x_hi].astype(np.uint8))
+    h, w = sub.shape
+    n, _lab, st, _ = cv2.connectedComponentsWithStats(sub, connectivity=8)
+    hit = np.zeros(h, bool)
+    for i in range(1, n):
+        cx, cy, cw, ch, area = st[i]
+        if cw < 15 or area < 60:                 # 细竖线（书名括线）、噪点
             continue
-        c = pair_ok(ink, int(round(a0)), int(round((a1 + b0) / 2)), int(round(b1)), x_lo, x_hi, period, **kw)
-        if c is not None:
-            ok[i] = c
-    # best[i] = 前 i 个格里（count, -cost）最大的配法
-    best: list[tuple[int, float]] = [(0, 0.0)] * (n + 1)
-    take: list[bool] = [False] * (n + 1)
-    for i in range(1, n + 1):
-        best[i] = best[i - 1]
-        if i >= 2 and (i - 2) in ok:
-            cand = (best[i - 2][0] + 1, best[i - 2][1] - ok[i - 2])
-            if cand > best[i]:
-                best[i], take[i] = cand, True
-    pairs: list[tuple[int, int]] = []
-    i = n
-    while i > 0:
-        if take[i]:
-            pairs.append((i - 2, i - 1))
-            i -= 2
+        if ch < 14 and cw > 0.7 * w:             # 横贯的细横线（版框、界行残段）
+            continue
+        if cx < 0.45 * w and cx + cw > 0.55 * w:
+            if ch > max_cc_rows * period:        # 太高的是括线连成的框
+                continue
+            hit[cy:cy + ch] = True
+    segs: list[list[int]] = []
+    for y in np.flatnonzero(hit):
+        if segs and y - segs[-1][1] <= int(period * 0.12):
+            segs[-1][1] = int(y)
         else:
-            i -= 1
-    return pairs[::-1]
+            segs.append([int(y), int(y)])
+    merged: list[list[int]] = []
+    for a, b in segs:                            # 一个大字断成上下两截：合起来不超过 2 格高就并
+        if (merged and (b - merged[-1][0]) <= 2.0 * period and (merged[-1][1] - merged[-1][0]) < 1.4 * period
+                and (b - a) < 1.4 * period):
+            merged[-1][1] = b
+        else:
+            merged.append([a, b])
+    opened = cv2.morphologyEx(sub, cv2.MORPH_OPEN, np.ones((1, 11), np.uint8))
+    out: list[tuple[int, int]] = []
+    for a, b in merged:
+        if b - a < period * 0.9:
+            continue
+        prof = opened[a:b + 1].sum(axis=0)
+        if prof[int(w * 0.35):int(w * 0.65)].min() == 0:
+            continue
+        ci = np.flatnonzero(prof > 0)
+        if len(ci) == 0 or (ci[-1] - ci[0]) < min_w_frac * w:
+            continue
+        out.append((y_lo + a, y_lo + b))
+    return out
+
+
+def assign_heads(heads: list[tuple[int, int]], spans: list[tuple[float, float, bool]], period: float, *,
+                 min_overlap: float = 0.5, center_tol: float = 0.25, max_cells: int = 3, pad: int = 3) -> list[tuple[list[int], int, int]]:
+    """把大字区间对到格上。`spans`＝全列非空白格自上而下的 (y0, y1, 是否可并)（可并＝整宽 char 格）。
+
+    一个大字：与它纵向重叠 ≥ `min_overlap`×格高、或格中心落在 [a−`center_tol`×格高, b+`center_tol`×格高] 里的格归它
+    （字头不落小字格网，常有一格只被压住一半）；这些格必须全是可并格、连着、2…`max_cells` 个，否则放弃（多半是小注误报）。
+    返回 [(格下标表, 新 y0, 新 y1)]：新区间按墨边定（上下各留 `pad`px），不锁小字格网，但不越出这些格的并集上下各半格；
+    被压到的邻格让位由呼叫方做。
+    """
+    out: list[tuple[list[int], int, int]] = []
+    used: set[int] = set()
+    for a, b in heads:
+        idx = [i for i, (y0, y1, _ok) in enumerate(spans)
+               if min(b, y1) - max(a, y0) >= min_overlap * (y1 - y0)
+               or a - center_tol * period <= (y0 + y1) / 2 <= b + center_tol * period]
+        if len(idx) < 2 or len(idx) > max_cells or idx != list(range(idx[0], idx[-1] + 1)):
+            continue
+        if any(i in used or not spans[i][2] for i in idx):
+            continue
+        lo, hi = spans[idx[0]][0] - 0.5 * period, spans[idx[-1]][1] + 0.5 * period
+        used.update(idx)
+        out.append((idx, int(round(max(a - pad, lo))), int(round(min(b + pad, hi)))))
+    return out
