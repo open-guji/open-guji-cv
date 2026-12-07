@@ -135,9 +135,10 @@ def select_frame_pair(pool: list[LineMatch], n_lines: int, col_pitch: float | No
     n_gap = n_lines - 1
     thin = [r for r in pool if is_thin_rule(r, min_score, max_width)]
     # half_rules：每列正中还有一条细界行（康熙字典殿本：注文双行之间印线，字头大字处断开），
-    # 按半列距数支持；版框两端只取细线——粗条是版心外缘，真版框在版心字条里侧。
+    # 按半列距数支持；版框两端只取窄细线（半高宽 ≤ max_width/2；版心外缘粗条二值后可能仍算细线），
+    # 同支持按两端较弱那条的投影排——版框是整条不断的线，正中线遇字头就断，投影小。
     n_slot = 2 * n_gap if half_rules else n_gap
-    ends = thin if half_rules else pool
+    ends = [r for r in thin if r.width <= max_width / 2] if half_rules else pool
 
     def support(a: LineMatch, b: LineMatch) -> int:
         p = (b.position - a.position) / n_slot
@@ -158,7 +159,7 @@ def select_frame_pair(pool: list[LineMatch], n_lines: int, col_pitch: float | No
                 # 列距不可能小于候选 NMS 间距（相邻两条线本来就会被合掉）。
                 # 别写成 2×min_dist：那会把 119px 的列距（北行日錄）直接拒掉。
                 continue
-            key = (support(a, b), a.proj + b.proj)
+            key = (support(a, b), min(a.proj, b.proj) if half_rules else a.proj + b.proj)
             if best is None or key > best[0]:
                 best = (key, a, b)
     return None if best is None else (best[1], best[2])
