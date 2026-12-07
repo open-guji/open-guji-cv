@@ -1181,42 +1181,67 @@ def _blank_grid(RB, gc, n_slots: int, width: int):
 
 
 def _merge_big_heads(r, img, p, period: float):
-    """字头大字并格（`seg/big_head`）：把整宽 char 格里「两格并起来是一个大字」的相邻配对并成一格。
+    """字头大字并格（`seg/big_head`）：先在整列找大字（笔画横跨中缝、去括线、去居中小字），再把它覆盖的整宽 char 格并成一格。
 
-    返回 (新结果, 并格后的格号表)。新格：kind=char、slot／y0／seam_top 取上一格，y1／seam_bottom 取下一格，order 取上一格，后面的格
-    读序顺延；被并掉的格的切点候选一并去掉。没有可并的格原样返回（同一个对象）。
+    返回 (新结果, 并格后的格号表)。新格：kind=char、slot／seam_top 取最上一格，seam_bottom 取最下一格，y 取这些格的并集
+    （墨伸出去的一头外延到墨边，被压到的邻格让出：邻格的这一边挪到新边，折线缝作废），order 取最上一格，后面的格读序顺延；
+    被并掉的格的切点候选一并去掉。没有可并的格原样返回（同一个对象）。
     """
     import dataclasses
 
     gray = img if img.ndim == 2 else img.mean(axis=2)
-    cands = sorted((c for c in r.cells if c.kind == "char"), key=lambda c: c.y0)
-    if len(cands) < 2:
+    live = sorted((c for c in r.cells if c.kind != "blank"), key=lambda c: (c.y0, c.x0))
+    if len(live) < 2:
         return r, []
-    widths = [c.x1 - c.x0 for c in cands]
-    w_full = max(widths)
-    cands = [c for c in cands if c.x1 - c.x0 >= 0.9 * w_full]
-    if len(cands) < 2:
+    w_full = max(c.x1 - c.x0 for c in live)
+    x_lo, x_hi = int(min(c.x0 for c in live)) + 6, int(max(c.x1 for c in live)) - 6
+    y_lo, y_hi = int(live[0].y0) + 25, int(live[-1].y1) - 25
+    ink = gray < p.ink_threshold
+    heads = _big_head.detect_heads(ink, x_lo, x_hi, y_lo, y_hi, period, min_w_frac=p.big_head_min_w,
+                                   max_cc_rows=p.big_head_max_rows)
+    if not heads:
         return r, []
-    x_lo, x_hi = int(min(c.x0 for c in cands)), int(max(c.x1 for c in cands))
-    pairs = _big_head.find_pairs(gray < p.ink_threshold, [(c.y0, c.y1) for c in cands], x_lo, x_hi, period,
-                       max_rows=p.big_head_max_rows, min_w_frac=p.big_head_min_w)
-    if not pairs:
+    # 并的候选：整宽 char 格；同一格位的夹注 a/b 半格各占一行 live，不可并（False）
+    spans = [(c.y0, c.y1, c.kind == "char" and c.x1 - c.x0 >= 0.9 * w_full) for c in live]
+    groups = _big_head.assign_heads(heads, spans, period)
+    if not groups:
         return r, []
-    drop = {cands[b].slot for _, b in pairs}
-    merged = {cands[a].slot: cands[b] for a, b in pairs}
+    swap: dict[int, object] = {}                     # id(旧格) → 新格（None＝被并掉）
+    heads_slots: list[int] = []
+    drop_slots: set[int] = set()
+    for idx, y0, y1 in groups:
+        cs = [live[i] for i in idx]
+        top, bot = cs[0], cs[-1]
+        merged = dataclasses.replace(top, y0=float(y0), y1=float(y1), seam_bottom=bot.seam_bottom,
+                                     ink_ratio=round(max(c.ink_ratio for c in cs), 4))
+        swap[id(top)] = merged
+        for c in cs[1:]:
+            swap[id(c)] = None
+            drop_slots.add(c.slot)
+        heads_slots.append(top.slot)
     cells = []
     for c in r.cells:
-        if c.kind == "char" and c.slot in drop and any(cc is c for cc in (m for m in merged.values())):
+        if id(c) in swap:
+            if swap[id(c)] is not None:
+                cells.append(swap[id(c)])
             continue
-        if c.kind == "char" and c.slot in merged:
-            low = merged[c.slot]
-            c = dataclasses.replace(c, y1=low.y1, seam_bottom=low.seam_bottom,
-                                    ink_ratio=round(max(c.ink_ratio, low.ink_ratio), 4))
         cells.append(c)
-    gone = sorted(c.order for c in r.cells if c.kind == "char" and c.slot in drop and any(cc is c for cc in merged.values()))
-    cells = [dataclasses.replace(c, order=c.order - sum(1 for g in gone if g < c.order)) for c in cells]
-    cuts = [cp for cp in r.cut_candidates if not (cp.slot_below in drop and cp.slot_above in merged)]
-    return dataclasses.replace(r, cells=cells, cut_candidates=cuts), sorted(merged)
+    # 墨外延压到的邻格让位（只挪紧挨着的那条边，折线缝作废；剩不到 0.3 格高就不挪）
+    merged_ids = {id(v) for v in swap.values() if v is not None}
+    boxes = [(g[1], g[2]) for g in groups]
+    out_cells = []
+    for c in cells:
+        if id(c) not in merged_ids:
+            for b0, b1 in boxes:
+                if c.y0 < b0 < c.y1 and b0 - c.y0 >= 0.3 * period:
+                    c = dataclasses.replace(c, y1=float(b0), seam_bottom=None)
+                elif c.y0 < b1 < c.y1 and c.y1 - b1 >= 0.3 * period:
+                    c = dataclasses.replace(c, y0=float(b1), seam_top=None)
+        out_cells.append(c)
+    gone = sorted(c.order for c in r.cells if id(c) in swap and swap[id(c)] is None)
+    out_cells = [dataclasses.replace(c, order=c.order - sum(1 for g in gone if g < c.order)) for c in out_cells]
+    cuts = [cp for cp in r.cut_candidates if cp.slot_below not in drop_slots]
+    return dataclasses.replace(r, cells=out_cells, cut_candidates=cuts), sorted(heads_slots)
 
 
 #: `RowSegmentParams` 序列化去键表（缺省关的开关不进 dump，没开的书 `params_hash` 与加这些字段之前（v0.4.5）逐位相同，
@@ -1514,14 +1539,15 @@ class RowSegmentParams(BaseModel):
     #: 两侧各自分行（复用 row_split 的发格，格数 +1，后面格号顺延）。几何判据（竖缝＋每侧横缝＋每块都小）再要分类器判「大字」≤0.95 才收，
     #: 所以要 `jiazhu_net` 开着（空则报错）。书级开关；False＝关（缺省，不进参数哈希，关时产物逐字节不变）。
     nested_note_split: bool = False
-    #: **字头大字并格**（2026-12-07 CV/GM1，康熙字典殿本；`seg/big_head`）：字典类刻本里字头大字（及圈注的「增」、笔画数圈字）占 2 个小字行×整列宽，
-    #: 按小字格网切被劈成上下两半。开了就在整宽 char 格里找「两格并起来是一个大字」的配对（并起来的墨占满窗宽、高宽比近方、总高 ≤ `big_head_max_rows` 格高、
-    #: 墨跨过中间格线），并成一格：kind=char、格号取上一格、读序顺延、格旗 `big_head`，列旗 `big_head+N`（N＝并掉的格数）；`n_body_slots` 不变。
+    #: **字头大字并格**（2026-12-07 CV/GM1，康熙字典殿本；`seg/big_head`）：字典类刻本字头大字（及圈注的「增」、笔画数圈字）占 2 个小字行×整列宽，
+    #: 不落在小字格网上，按小字格网切被劈成上下两半。开了就先在整列找大字（笔画连通块横跨中缝、去书名括线、去居中小字，原型 KX `head_detect_cc`），
+    #: 再把它压住的 2–3 个整宽 char 格并成一格：kind=char、格号取最上一格、读序顺延、格旗 `big_head`，列旗 `big_head+N`（N＝并出的大字数）；
+    #: 新格上下沿按墨定（不锁小字格网），被压到的邻格让位；`n_body_slots` 不变。
     #: 书级开关；False＝关（缺省，不进参数哈希，关时产物逐字节不变）。
     big_head: bool = False
-    big_head_max_rows: float = 2.5
+    big_head_max_rows: float = 2.2
     #: 并起来的墨外接框宽 ≥ 此×窗宽才算大字（占满整列宽）。
-    big_head_min_w: float = 0.6
+    big_head_min_w: float = 0.55
     #: **空栏列出空格网**（2026-11-30 CV2，CV0 定做通用修法；脉经第 1 册 p8 空栏页）：弹性 DP 无解、而列图内容窗里没有字墨
     #: （最大连通墨 < `BLANK_COL_MAX_CC`×ref_w²、墨总量 < `BLANK_COL_MAX_INK`×ref_w²）的列，不报「弹性 DP 无解」，按版框上下
     #: 等分 n 格、全记空，列旗 `blank_column`。空栏页（只有界行、无字）页级字距是瞎估的（p8 估 70，真值≈158），DP 必然无解。

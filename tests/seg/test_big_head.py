@@ -1,43 +1,61 @@
-"""seg/big_head：字头大字（占 2 小字行×整列宽）被小字格网劈成上下两半，并格配对（2026-12-07，康熙字典）。"""
+"""seg/big_head：字头大字（占 2 小字行×整列宽、不落小字格网）的探测与对格（2026-12-07，康熙字典）。"""
 import numpy as np
 
-from open_guji_cv.seg.big_head import find_pairs, pair_ok
+from open_guji_cv.seg.big_head import assign_heads, detect_heads
 
 W, P = 190, 94
 
 
-def _glyph(h_total: int, y0: int, w: int = 160):
-    """整宽方大字：一个实心方块够用（判据只看墨外接框与跨线）。"""
-    g = np.zeros((600, W), bool)
-    g[y0:y0 + h_total, (W - w) // 2:(W - w) // 2 + w] = True
-    return g
+def _col(h=1000):
+    return np.zeros((h, W), bool)
 
 
-def test_pair_ok_big_square_glyph_across_cut():
-    g = _glyph(160, 20)
-    assert pair_ok(g, 0, 100, 200, 0, W, P) is not None
+def _big(g, y0, y1):
+    """横跨中缝的大字：一块实心＋一道通中缝的粗横（判据只看连通块跨中缝与开运算后中缝不留白缝）。"""
+    g[y0:y1, 20:170] = True
 
 
-def test_pair_rejects_narrow_glyph():
-    g = _glyph(160, 20, w=60)          # 窄：不是占满列宽的大字（两个正常小字叠着）
-    assert pair_ok(g, 0, 100, 200, 0, W, P) is None
+def test_detect_big_glyph_across_seam():
+    g = _col()
+    _big(g, 300, 470)
+    assert detect_heads(g, 6, W - 6, 25, 975, P) == [(300, 469)]
 
 
-def test_pair_rejects_glyph_not_crossing_cut():
-    g = np.zeros((600, W), bool)
-    g[10:60, 15:175] = True            # 全在上一格里，下一格没墨
-    assert pair_ok(g, 0, 100, 200, 0, W, P) is None
+def test_detect_ignores_two_lines_of_small_notes_with_seam():
+    g = _col()
+    g[300:480, 30:80] = True           # 右行小字（竖笔）
+    g[300:480, 110:160] = True         # 左行，中缝是白缝，不横跨
+    assert detect_heads(g, 6, W - 6, 25, 975, P) == []
 
 
-def test_find_pairs_two_heads_in_a_run_and_lone_cell():
-    g = np.zeros((900, W), bool)
-    g[10:170, 15:175] = True           # 头 1：格 0+1（0–190）
-    g[200:360, 15:175] = True          # 头 2：格 2+3（190–380）
-    spans = [(0, 100), (100, 190), (190, 290), (290, 380), (380, 470)]
-    assert find_pairs(g, spans, 0, W, P) == [(0, 1), (2, 3)]
+def test_detect_ignores_narrow_centered_glyph():
+    g = _col()
+    g[300:470, 60:130] = True          # 居中小字：宽不到窗宽 55%
+    assert detect_heads(g, 6, W - 6, 25, 975, P) == []
 
 
-def test_find_pairs_ignores_non_adjacent_cells():
-    g = _glyph(160, 20)
-    spans = [(0, 100), (140, 230)]     # 中间隔着别的格：不连着不配
-    assert find_pairs(g, spans, 0, W, P) == []
+def test_detect_ignores_thin_vertical_lines():
+    g = _col()
+    g[100:900, 94:97] = True           # 括线：细竖线，宽 <15
+    assert detect_heads(g, 6, W - 6, 25, 975, P) == []
+
+
+def test_assign_merges_cells_and_sets_edges_by_ink():
+    spans = [(0, 94, False), (94, 188, True), (188, 282, True), (282, 376, False)]
+    # 大字压住中间两格，上沿比格线高一点：并成一格，上下沿按墨定
+    assert assign_heads([(110, 270)], spans, P) == [([1, 2], 107, 273)]
+
+
+def test_assign_one_half_covered_cell_still_joins_by_center():
+    spans = [(0, 77, True), (77, 188, True), (188, 282, False)]
+    assert assign_heads([(40, 180)], spans, P)[0][0] == [0, 1]
+
+
+def test_assign_rejects_when_a_cell_is_jiazhu():
+    spans = [(0, 94, True), (94, 188, False), (188, 282, False)]   # 压住的格里有夹注半格：多半是小注误报
+    assert assign_heads([(10, 180)], spans, P) == []
+
+
+def test_assign_single_cell_is_not_merged():
+    spans = [(0, 94, True), (94, 188, True)]
+    assert assign_heads([(5, 90)], spans, P) == []
