@@ -5,6 +5,21 @@
 
 ## [未发版]
 
+## [0.10.36] - 2026-12-07
+
+> 发版说明（CV0）：PATCH，从 dev 6b2eb282 切。配底库 b38（不变）、manager ≥0.7.98。
+> - **指纹变更（5 步，check_fp_change 对 v0.10.35）**：seal_detect、row_segment、cell_shrink、char_decide、cell_state 起过期——#2708 `seal_detect.stain_fit` 缺省改回 false。**各书吃新缺省 false；确有证据要贴污迹的书在书层写 `true` 并在开关登记表写理由，不要为保指纹写 true。** 出过 v0.1 的册显示过期属正常，不重跑。
+> - **unrec 读口**（#2710，GM4）：读口认 `v=unrec`（无法识别字，第一期）；char_decide、decide_gate 逐字节等价，code_equiv 已登（#2715，CV4 复核），不过期。库里还没有 unrec 事件。
+> - **glyph_stages 合算键**并入 ids_whole／ids_parts／ids_segment（#2702，CV3）：只扩依赖，code_equiv 换算到旧值，不过期。
+> - **3 收尾 glyph_analyzer** 加 cand_src／carve／n_ex（#2703，缺省关，逐字节同，code_equiv 已登）。
+> - **cut_bench 分层计分**（#2707）：ai 级列不进主分，单报 `by_actor.ai`；汉书 01 切分基线从本版起换算，GM2 重交汉书 cut 单。
+> - 其它：#2706 decide-groups 每组 gold_n／status 与 lib=heldout 指标；#2709 形近字组加 嵗𡻕、歲𡻕；#2701 check_test_env 把 guji_manager 列必需件；#2713 开关登记表记北行书层关 inner_frame_cut。
+
+- PATCH（不改缺省、不改指纹；GM4 12-06，用户定「认不出」拆出来）：读口认 `payload.v="unrec"`（无法识别字，从 `figure`＋`unk` 拆出的新写法）：`lookup.NOCHAR_VERDICTS`、`human_chars`（同图片格：先前定的字作废）、`glyph_ledger` 体检、`events.STRICT_PROVENANCE_VERBS`（新写法同样要来源三字段）加 `unrec`。库里还没有 `unrec` 事件，旧事件读回不变；写口在 manager 第二期改。
+
+- PATCH（改缺省，改指纹；CV2 12-06，CV0／总管定）：`seal_detect.stain_fit` 缺省改回**关**（11-30 起曾缺省开）。史記 19／23／25／29 册 p2 开着时大印框缩 70–120px，最左最右列出印章通道、读字乱；关后框与老包逐位相同。仍进参数 dump：写 `false` 的册（殿本）指纹不变；没写键的册 seal_detect 起指纹变（v0.1 册只标过期不重跑）；**各书吃新缺省 false，确有证据要贴污迹的书在书层写 `true` 并在登记表写明理由**。指纹变更：seal_detect 起过期（随缺省改动）。
+- PATCH（只动评测打分，不进指纹；GM1，sheldon 12-06 定）：`eval/cut_bench` 分层计分：金标列 `review[]` 里有 `actor_level: ai` 且没有人看过的（体检包回收的 ai 级列，col_exact 循环≈1），**不再进主分**，单独报 `by_actor.ai`（score 命令多打一行）；`score --include-ai` 并回主分。影响：汉书 01（dataset 1.8.0）的 ai 级列不再计入主分与出口闸 `gate_metrics`，基线数会变，重标请 GM2。
+
 ## [0.10.35] - 2026-12-06
 
 > 发版说明（CV0）：PATCH，从 dev 77bddfa0 切。配底库 b38（不变）、manager ≥0.7.98。

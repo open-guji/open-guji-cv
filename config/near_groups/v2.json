@@ -20,13 +20,13 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 625,
+ "n_groups": 627,
  "n_registry": 185,
- "n_pair_groups": 440,
- "n_pairs": 578,
+ "n_pair_groups": 442,
+ "n_pairs": 580,
  "n_by_type": {
   "near": 347,
-  "variant": 278
+  "variant": 280
  },
  "n_groups_by_src": {
   "font": 68,
@@ -34,17 +34,17 @@
   "human": 38,
   "near_groups": 521,
   "registry": 185,
-  "shape": 6
+  "shape": 8
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 20,
   "human": 42,
   "near_groups": 572,
-  "shape": 6
+  "shape": 8
  },
  "n_pairs_by_class": {
-  "same": 197,
+  "same": 199,
   "one": 16,
   "related": 38,
   "veto": 77,
@@ -54,7 +54,7 @@
   "font": 123,
   "ids": 264,
   "books": 95,
-  "hand": 13,
+  "hand": 15,
   "none": 83
  },
  "books": [],
@@ -17311,6 +17311,41 @@
    ],
    "type": "near"
   },
+  "p:嵗𡻕": {
+   "chars": [
+    "嵗",
+    "𡻕"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "嵗𡻕": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "keben"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
+  },
   "p:嶪業": {
    "chars": [
     "嶪",
@@ -22129,6 +22164,46 @@
    },
    "src": [
     "near_groups"
+   ],
+   "type": "variant"
+  },
+  "p:歲𡻕": {
+   "chars": [
+    "歲",
+    "𡻕"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "歲𡻕": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "unihan",
+       "yitizi"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
    ],
    "type": "variant"
   },

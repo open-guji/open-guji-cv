@@ -444,6 +444,14 @@ def _split_of(meta: dict) -> dict:
     return out
 
 
+def is_ai_level(g: dict) -> bool:
+    """这一列是否只有 AI 看过（金标行 `review[]` 里有 `actor_level: ai`，且没有人看过）。
+    ai 级列常是体检包自己的切分回收成金标（col_exact 必然≈1，循环），sheldon 12-06 定：分层计分，
+    主分只算非 ai 级，ai 级单独报 `by_actor["ai"]` 当回归集；`include_ai=True`（CLI `--include-ai`）才并回主分。"""
+    lv = [str(r.get("actor_level") or "") for r in g.get("review") or []]
+    return "ai" in lv and "human" not in lv
+
+
 def iter_gold(bench: Path, only=("human", "checked")):
     """逐列金标（跳过 retired、needs_fix 与不在 `only` 里的来源）：yield (册, 页, 金标行)。"""
     meta = json.loads((bench / "bench.json").read_text())
@@ -493,7 +501,8 @@ def pinned_cols(data: Path | None, vol_of=None) -> dict:
     return out
 
 
-def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=None, final: bool = False) -> dict:
+def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=None, final: bool = False,
+              include_ai: bool = False) -> dict:
     """`pinned`（`pinned_cols` 的结果）里的列只进 `by_pinned`／`cols`（带 `pinned`），不进任何主计数。
     `final`：预测格按最终产物取（见 `_pred_cols`）；只有出口闸的真值用，cut-2d 量的是 row_segment 本身，不开。"""
     pinned = pinned or {}
@@ -504,7 +513,8 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=No
            "tp": 0, "split": 0, "lost_cols": 0, "lost_list": [], "by_origin": {}, "by_set": {}, "cols": {},
            "coarse_cols": 0, "coarse_edges_ok": 0, "edges": 0, "edge_dy": [], "ink_cut_pred": 0, "ink_cut_gold": 0,
            "pages_missing": [], "missing_cols": 0,
-           "by_pinned": {k: {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0} for k in ("free", "pinned")}}
+           "by_pinned": {k: {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0} for k in ("free", "pinned")},
+           "by_actor": {"ai": {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0}}, "include_ai": include_ai}
     from .testset import scored
     for vol, v in meta["vols"].items():
         for page in v["pages"]:
@@ -534,6 +544,10 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=No
                 exact = ty == g["n"] == len(pc)
                 sp = _split_through(g["cells"], pc)
                 ckey = f"{vol}:{page}:{g['col']}"
+                if is_ai_level(g) and not include_ai:         # ai 级：单独报，不进主指标（sheldon 12-06）
+                    ba = res["by_actor"]["ai"]
+                    ba["columns"] += 1; ba["L1_count_ok"] += k_ok; ba["L2_col_exact"] += exact
+                    continue
                 bp = res["by_pinned"]["pinned" if ckey in pinned else "free"]
                 bp["columns"] += 1; bp["L1_count_ok"] += k_ok; bp["L2_col_exact"] += exact
                 if ckey in pinned:                           # 生产里人定切分的列：单独分层，不进主指标（CV0 11-30）
@@ -677,7 +691,7 @@ def alt_cover(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
 
 def score(a) -> None:
     bench = Path(a.bench) / a.book
-    r = score_dir(bench, Path(a.pred) / "ws" / "products")
+    r = score_dir(bench, Path(a.pred) / "ws" / "products", include_ai=getattr(a, "include_ai", False))
     n = r["columns"]
     print(f"{a.book}：{n} 列")
     print(f"  L1 字数全对 {r['L1_count_ok']}/{n}  类型序列全对 {r['L1_kinds_ok']}/{n}")
@@ -687,10 +701,13 @@ def score(a) -> None:
           f"  穿墨线 预测 {r['ink_cut_pred']} / 金标 {r['ink_cut_gold']}（共 {r['edges']} 条）")
     for o, v in r["by_origin"].items():
         print(f"  [{o}] {v['columns']} 列：字数全对 {v['L1_count_ok']}  列全对 {v['L2_col_exact']}  粗档列对 {v['coarse']}")
+    ba = r["by_actor"]["ai"]
+    if ba["columns"]:
+        print(f"  [ai 级，不进主分，当回归集] {ba['columns']} 列：字数全对 {ba['L1_count_ok']}  列全对 {ba['L2_col_exact']}（循环金标，不能证明达标）")
     for o, v in sorted(r["by_set"].items()):
         print(f"  测试集 {o}：{v['columns']} 列  字数全对 {v['L1_count_ok']}  列全对 {v['L2_col_exact']}")
     if a.against:
-        b = score_dir(bench, Path(a.against) / "ws" / "products")
+        b = score_dir(bench, Path(a.against) / "ws" / "products", include_ai=getattr(a, "include_ai", False))
         flips = [(k, b["cols"][k]["exact"], v["exact"]) for k, v in r["cols"].items() if k in b["cols"] and b["cols"][k]["exact"] != v["exact"]]
         print(f"  对照 {a.against}：列全对 {b['L2_col_exact']} → {r['L2_col_exact']}；粗档列对 {b['coarse_cols']} → {r['coarse_cols']}；翻转 {len(flips)} 列")
         for k, x, y in flips:
@@ -957,6 +974,7 @@ def main(argv=None):
     s = sub.add_parser("score")
     s.add_argument("--bench", required=True); s.add_argument("--book", required=True); s.add_argument("--pred", required=True)
     s.add_argument("--against"); s.add_argument("--json")
+    s.add_argument("--include-ai", dest="include_ai", action="store_true", help="ai 级列并回主分（缺省不并，单独报 by_actor.ai）")
     gt = sub.add_parser("gate")
     gt.add_argument("--bench", required=True); gt.add_argument("--book", required=True); gt.add_argument("--pred", required=True)
     gt.add_argument("--truth", default="exact", choices=["exact", "count"], help="坏列的口径：列全对／字数全对")
