@@ -7,7 +7,7 @@
 
 | 产出 | 位置 |
 |---|---|
-| 规范 v0.1（开头有「v0.1 相对 v0」变更表；v0 规范加了「已由 v0.1 取代」） | `doc/formats/guji_page_v0.1.md` |
+| 规范 v0.1（开头有「v0.1 相对 v0」变更表；v0 规范加了「已由 v0.1 取代」） | `doc/archive/formats/guji_page_v0.1.md` |
 | JSON Schema v0.1 + 册级索引 schema（v0 schema 保留） | `formats/guji_page_v0.1.schema.json`、`formats/guji_layout_index_v0.1.schema.json` |
 | 格式库：canvas、页序换算、几何搬家、IIIF canvas 导出、`zi`、`norm.why`、`strip_ext`、`upgrade`/`read_page`、`volume_index` | `open_guji_cv/formats/guji_page.py` |
 | CV 导出器出 v0.1（按裁剪框表定 canvas；跑批图 ≠ canvas 时整体搬家并记 warning） | `open_guji_cv/formats/guji_page_cv.py`、`scripts/export_guji_page.py`（新参数 `--split-table`、`--index`；`--iiif` 改为开关） |

@@ -6,7 +6,7 @@
 
 | 项 | 位置 | 状态 |
 |---|---|---|
-| 1 对照表与推荐 | `doc/formats/format_merge_a1.md` | 完成。结论：照 CV 总管初判，改两处（锚点只放 pages.json、lines.md 不加显式锚点；cand/channel 另起 proof.json）、补一处（伴生层同时存偏移+字，重切后 `reattach`） |
+| 1 对照表与推荐 | `doc/archive/formats/format_merge_a1.md` | 完成。结论：照 CV 总管初判，改两处（锚点只放 pages.json、lines.md 不加显式锚点；cand/channel 另起 proof.json）、补一处（伴生层同时存偏移+字，重切后 `reattach`） |
 | 2 锚点对账 | `scripts/reconcile_lines_anchors.py`；报告 `doc/formats/samples/guji_format_v0.1/check/anchor_reconcile_vol0{2,3}.json`；结论在对照表 §三 | 完成。数出来的锚点错位：vol02 **1,179/30,402**（修 bug 后 1,071），vol03 **5,599/17,376**（修后 5,459）。主因是行首/列中排除格与留白、抬头格是排除格——lines.md 里不留痕，改 `build_anchor_map` 修不掉 → 锚点由 pages.json 给 |
 | 3 双向转换器 + 测试 | `open_guji_cv/formats/guji_format.py`；`tests/test_guji_format.py`（8 条，自造数据） | 完成。guji-page ↔ lines.md + pages/proof/norm/zi.json，punct/entity 按锚点重挂、原样带回；往返 = `strip_ext(原页)`，format→page→format 逐字节同；两册真数据整章自检也过 |
 | 4 A2 pages.json 生成 | `scripts/export_guji_format.py`（新脚本，不改任何现有导出）；样张 `doc/formats/samples/guji_format_v0.1/vol0{2,3}/`；核对 `check/check_vol0{2,3}.png/.json`、`scripts/check_pages_json_boxes.py` | 完成。vol02 整章 188 页 30,402 格、vol03 整章 110 页 17,376 格云端跑过；抽 40 字画回原图**目测 40/40 对**，图 sha 40/40 对上 |

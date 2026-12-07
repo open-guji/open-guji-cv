@@ -7,7 +7,7 @@
 
 | # | 产出 | 位置 | 状态 |
 |---|---|---|---|
-| 1 | 规范 v0 | `doc/formats/guji_page_v0.md` | ✅ 含与草案 v1.1 逐条对照（§一）、yolo project.json 实况（§九） |
+| 1 | 规范 v0 | `doc/archive/formats/guji_page_v0.md` | ✅ 含与草案 v1.1 逐条对照（§一）、yolo project.json 实况（§九） |
 | 1 | JSON Schema | `formats/guji_page_v0.schema.json` | ✅ 两张样张、yolo 转出的 6 页都过 |
 | 1 | overview 副本 + 草案 v1 文件头「已由 v0 取代」 | — | ❌ **没做**：overview 只拿到只读权限（push 被权限分类器拒），见 §三 |
 | 2 | 样张 2 页 | `doc/formats/samples/guji_page_v0/`（vol03 p3、p107） | ✅ 夹注、抬头、印章遮挡都在 p3；p107 是拆过合扫页的一页 |
@@ -64,5 +64,5 @@ python -m pytest tests/test_guji_page_yolo.py -s -p no:cacheprovider            
 - cv 测试只用自造数据，外加一份冻结的 yolo_tool 真实工程文件第 0 页（`tests/fixtures/yolo_tool/`，51 KB）。yolo_tool 仓零改动。
 - 提交只 add 具体文件。
 - overview 只读：overview 副本与草案文件头那一行，**需要有写权限的会话或用户代办**：
-  - overview：把 `doc/formats/guji_page_v0.md` 复制为 `项目进展/古籍文本/整体设计/2026-10-每字坐标格式-v0.md`，
+  - overview：把 `doc/archive/formats/guji_page_v0.md` 复制为 `项目进展/古籍文本/整体设计/2026-10-每字坐标格式-v0.md`，
     并在 `2026-09-自校文本格式草案.md` 第 1 行下加一行「> **已由 v0 取代**：2026-10-每字坐标格式-v0.md（F1 道，2026-10-02）」
