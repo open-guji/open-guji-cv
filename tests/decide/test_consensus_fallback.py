@@ -120,6 +120,7 @@ def _admit(tmp_path, monkeypatch, on, ctx_on):
 def test_admit_fallback_end_to_end(tmp_path, monkeypatch):
     """整理本缺字的格（全唐文 簡，Kanripo 脱字）：共识升成 same 后 Step6 当 db_same、准入 same 档防线拦；
     两个开关一起开，退回升档前的 context 通道放行，字不变。"""
+    pytest.importorskip("joblib")                      # seed_admit 读影子模型，[shadow] extra
     off = _admit(tmp_path / "a", monkeypatch, False, False)
     assert not off[2].admit and any("库 same 但准入被拦" in x for x in off[2].doubts)
     on = _admit(tmp_path / "b", monkeypatch, True, True)

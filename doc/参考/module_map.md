@@ -9,7 +9,7 @@
 
 | 层 | 包 | 一句话职责 |
 |---|---|---|
-| L0 基础 | `errors` `cv_root` `variants` `variant_ledger` `gloss` `pair_kind` `detectors` `ocr` `hanzi` | 领域错误；**`cv_root`：仓根唯一出处**（`GUJI_CV_ROOT` 优先，config/、models/、fonts/ 一律经它找）；异体关系图与本书用字账；单字释义；字对关系表（V 同义异体／C 纯形近的唯一真源）；OCR 检测器；自建汉字关系库 `hanzi`（离线 sqlite，只用标准库） |
+| L0 基础 | `errors` `cv_root` `variants` `variant_ledger` `pair_kind` `detectors` `ocr` `hanzi` | 领域错误；**`cv_root`：仓根唯一出处**（`GUJI_CV_ROOT` 优先，config/、models/、fonts/ 一律经它找）；异体关系图与本书用字账；字对关系表（V 同义异体／C 纯形近的唯一真源）；OCR 检测器；自建汉字关系库 `hanzi`（离线 sqlite，只用标准库） |
 | L1 设施 | `core` `products` `utils` `datastore` `strokes` `seg` `book_api` | **Step 引擎**（`Step`／`StepSpec`／`STEPS`／`Engine`／指纹 `code_hash`／`code_equiv`）、配置分层、钩子、跑批锁与人裁写锁（`core/feedback_lock`）；**产物仓**（`ProductStore`、`ImageCache`、产物 schema `products/kinds`）；通用工具；取钉版输入的中心库客户端；笔画识别纯算法；**切分共用原语 `seg`**（只看图量东西的纯函数，只加不改）；书仓 `code/` 能用的公开面 |
 | L2 算法 | `impl` `clustering` `gold` `report` `pagetype_model` `groups` | 三条版式的缺省实现（`impl/keben`、`modern`、`free`、`wenben`；书仓 `code/` 可覆盖）；字形匹配／聚类／播种；金标信封与分片仓；Step 汇总；页型模型；形近字／异体字组（注册表、方法、`group_flow`） |
 | L3 管线 | `steps` `gates` `shadow` `feedback` | 各 Step（`import open_guji_cv.steps` 即注册全部）；挂在 Step 上的闸；影子放行；Step 读人裁（`lookup`、`bindings`）与事件日志 `EventLog` |

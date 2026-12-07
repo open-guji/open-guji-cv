@@ -619,7 +619,7 @@ def cmd_status(args) -> None:
     n_all = len(eng.book.all_pages())
     print(f"{st['book']} · {st['pipeline']} · {len(pages)} 页（--pages {args.pages}；全册 {n_all} 页）")
     if len(pages) < n_all and args.pages == "dev_set":
-        print(f"  ⚠ 缺省只看 dev_set；整册状态加 --pages all")
+        print("  ⚠ 缺省只看 dev_set；整册状态加 --pages all")
     from .core.decide_names import ADMIT_STEPS, both_dirs_exist
     if both_dirs_exist(eng.store.root, eng.book.id):
         print(f"  ⚠ 收尾步新旧目录并存（{' 与 '.join(s + '/' for s in ADMIT_STEPS)}）：按页读口新的优先、旧的补缺页，按目录读口只认 {ADMIT_STEPS[0]}/，"

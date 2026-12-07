@@ -74,6 +74,7 @@ def test_preview_finds_target_but_writes_nothing(env, monkeypatch, capsys):
 
 
 def test_apply_writes_one_event_and_evicts_v1_only(env, monkeypatch, capsys):
+    pytest.importorskip("guji_manager")               # --apply 走 manager 的 feedback.consumers
     db_path, m, feedback = env
     _run(monkeypatch, m, "--apply")
     files = _event_files(feedback)

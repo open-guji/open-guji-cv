@@ -66,7 +66,9 @@ def test_status_on_empty_products(ws, capsys):
     import re
     assert re.search(r"border_detect\s+新鲜\s+0\s+过期\s+0\s+缺失\s+2", out)
     assert re.search(r"char_decide\s+新鲜\s+0.*阻塞\s+2", out)
-    assert "收尾闸" in out
+    import importlib.util
+    if importlib.util.find_spec("guji_manager"):     # 收尾闸一行由 manager 注册的状态钩子出
+        assert "收尾闸" in out
 
 
 def test_status_json(ws, capsys):

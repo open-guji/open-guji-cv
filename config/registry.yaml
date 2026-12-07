@@ -52,7 +52,7 @@ entries:
     owner: CV0
   - path: gloss/
     scope: 通用
-    readers: [gloss.py, clustering/rare_panel.py]
+    readers: [clustering/rare_panel.py]
     owner: CV4
   - path: groups/
     scope: 来自书:殿本
