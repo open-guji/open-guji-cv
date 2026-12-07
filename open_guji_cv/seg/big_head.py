@@ -21,7 +21,7 @@ import math
 import numpy as np
 
 #: 判据（`detect_heads`、`assign_heads`）一改就升这个号：开了 `row_segment.big_head` 的书进参数指纹、判过期，没开的书不受影响。
-BIG_HEAD_REV = 3
+BIG_HEAD_REV = 4
 
 
 # ── v2（2026-12-07，KX 整册对账：v1 两两配对 76%、原型 88%）：先在整列找大字，再对到格 ──────────────────────
@@ -130,4 +130,91 @@ def assign_heads(heads: list[tuple[int, int]], spans: list[tuple[float, float, b
         lo, hi = spans[idx[0]][0] - 0.5 * period, spans[idx[-1]][1] + 0.5 * period
         used.update(idx)
         out.append((idx, int(round(max(a - pad, lo))), int(round(min(b + pad, hi)))))
+    return out
+
+
+def _pair_box(ink, spans, i, j, x_lo, x_hi, period, min_w_frac, max_aspect, max_rows, min_ink, pad):
+    """格 i、j（相邻）并起来是不是一个大字：是返回 (|ln 高宽比|, 新 y0, 新 y1)，否则 None。
+    墨只取跨过两格中缝的那一块（上下 ≥4 行全白就断开），紧贴的夹注小字（「古」「文」）不算进大字的高。"""
+    (a0, a1, _), (b0, b1, _) = spans[i], spans[j]
+    if b1 - a0 > max_rows * period:
+        return None
+    w = x_hi - x_lo
+    lo_c, hi_c = x_lo + int(w * 0.15), x_lo + int(w * 0.85)
+    y0, y1 = int(a0), int(b1)
+    reg = ink[y0:y1, lo_c:hi_c]
+    rows = reg.any(axis=1)
+    mid = int(a1) - y0
+    if not rows[max(0, mid - 6):mid + 6].any():
+        return None                                  # 中缝附近一点墨也没有：两个独立的字
+    top = mid
+    gap = 0
+    for y in range(mid, -1, -1):                      # 往上找块的上沿
+        if rows[y]:
+            top, gap = y, 0
+        else:
+            gap += 1
+            if gap >= 4:
+                break
+    bot = mid
+    gap = 0
+    for y in range(mid, len(rows)):
+        if rows[y]:
+            bot, gap = y, 0
+        else:
+            gap += 1
+            if gap >= 4:
+                break
+    blk = reg[top:bot + 1]
+    cut = max(0, min(len(blk), mid - top))
+    if blk[:cut].sum() < min_ink or blk[cut:].sum() < min_ink:
+        return None
+    xs = np.flatnonzero(blk.any(axis=0))
+    ew, eh = xs[-1] - xs[0] + 1, bot - top + 1
+    if ew < min_w_frac * w or eh > max_aspect * ew or eh < 0.9 * period:
+        return None
+    return abs(math.log(eh / ew)), int(max(a0 - 0.5 * period, y0 + top - pad)), int(min(b1 + 0.5 * period, y0 + bot + pad))
+
+
+def pair_runs(ink: np.ndarray, spans: list[tuple[float, float, bool]], used: set[int], x_lo: int, x_hi: int, period: float, *,
+              min_w_frac: float = 0.4, max_aspect: float = 1.6, max_rows: float = 2.5, min_ink: int = 150,
+              pad: int = 3) -> list[tuple[list[int], int, int]]:
+    """探测没找到、但格网已把它劈成两半的大字：连着的整宽 char 格（前后都不是可并格，或列端）一段里，相邻两格并起来像一个大字
+    （都有墨、跨中缝那块墨宽 ≥ `min_w_frac`×窗宽、高/宽 ≤ `max_aspect`、总高 ≤ `max_rows` 格高）的并；段里按配对数最多、最近方挑。
+    起因（2026-12-08，KX 金标 v03：真字头漏了约 20%，多是笔画少、横跨中缝墨少的字——乚、丿、一、二、亥、集、旭）：
+    探测要笔画横跨中缝，这些字不满足，但字典里整宽 char 格本来就只有字头（注文是夹注半格）。
+    """
+    n = len(spans)
+    out: list[tuple[list[int], int, int]] = []
+    i = 0
+    while i < n:
+        if not (spans[i][2] and i not in used):
+            i += 1
+            continue
+        j = i
+        while j + 1 < n and spans[j + 1][2] and (j + 1) not in used and abs(spans[j + 1][0] - spans[j][1]) <= 3:
+            j += 1
+        ok = {}
+        for k in range(i, j):
+            r = _pair_box(ink, spans, k, k + 1, x_lo, x_hi, period, min_w_frac, max_aspect, max_rows, min_ink, pad)
+            if r is not None:
+                ok[k] = r
+        best: dict[int, tuple[int, float]] = {i: (0, 0.0)}
+        take: dict[int, bool] = {}
+        for k in range(i + 1, j + 2):
+            best[k] = best[k - 1]
+            if k - 2 >= i and (k - 2) in ok:
+                cand = (best[k - 2][0] + 1, best[k - 2][1] - ok[k - 2][0])
+                if cand > best[k]:
+                    best[k], take[k] = cand, True
+        k = j + 1
+        while k > i:
+            if take.get(k):
+                r = ok[k - 2]
+                out.append(([k - 2, k - 1], r[1], r[2]))
+                k -= 2
+            else:
+                k -= 1
+        i = j + 1
+    out.sort(key=lambda g: g[0][0])
     return out

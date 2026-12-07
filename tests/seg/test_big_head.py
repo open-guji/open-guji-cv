@@ -1,7 +1,7 @@
 """seg/big_head：字头大字（占 2 小字行×整列宽、不落小字格网）的探测与对格（2026-12-07，康熙字典）。"""
 import numpy as np
 
-from open_guji_cv.seg.big_head import assign_heads, detect_heads
+from open_guji_cv.seg.big_head import assign_heads, detect_heads, pair_runs
 
 W, P = 190, 94
 
@@ -79,3 +79,21 @@ def test_detect_ignores_tall_narrow_stack():
     g = _col()
     g[300:500, 30:150] = True          # 宽 120（够宽）但高 200：高宽比 1.67 >1.6，是上下叠的字不是方大字
     assert detect_heads(g, 6, W - 6, 25, 975, P) == []
+
+
+def test_pair_runs_pairs_two_halves_of_a_few_stroke_head():
+    g = _col()
+    g[300:470, 20:170] = True          # 横跨中缝的整块墨，探测不到时由配对兜底
+    g[385:387, :] = False              # 中缝一道细缝：两半各有墨
+    spans = [(206, 300, False), (300, 388, True), (388, 482, True), (482, 576, False)]
+    out = pair_runs(g, spans, set(), 6, W - 6, P)
+    assert [o[0] for o in out] == [[1, 2]]
+
+
+def test_pair_runs_skips_used_and_narrow_notes():
+    g = _col()
+    g[300:480, 80:110] = True          # 窄字：宽不到窗宽 40%
+    spans = [(300, 388, True), (388, 482, True)]
+    assert pair_runs(g, spans, set(), 6, W - 6, P) == []
+    g[300:480, 20:170] = True
+    assert pair_runs(g, spans, {0}, 6, W - 6, P) == []

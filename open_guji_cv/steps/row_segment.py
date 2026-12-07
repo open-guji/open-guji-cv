@@ -1199,11 +1199,12 @@ def _merge_big_heads(r, img, p, period: float):
     ink = gray < p.ink_threshold
     heads = _big_head.detect_heads(ink, x_lo, x_hi, y_lo, y_hi, period, min_w_frac=p.big_head_min_w,
                                    max_cc_rows=p.big_head_max_rows)
-    if not heads:
-        return r, []
     # 并的候选：整宽 char 格；同一格位的夹注 a/b 半格各占一行 live，不可并（False）
     spans = [(c.y0, c.y1, c.kind == "char" and c.x1 - c.x0 >= 0.9 * w_full) for c in live]
     groups = _big_head.assign_heads(heads, spans, period)
+    used = {i for g in groups for i in g[0]}
+    groups += _big_head.pair_runs(ink, spans, used, x_lo, x_hi, period)     # 探测漏的：恰好两格连着的整宽 char 格
+    groups.sort(key=lambda g: g[0][0])
     if not groups:
         return r, []
     swap: dict[int, object] = {}                     # id(旧格) → 新格（None＝被并掉）
