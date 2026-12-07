@@ -45,6 +45,7 @@ from ..core.step import RunContext, Step, register_step
 from ..products.kinds.recog import (AdmitRec, ColumnAdmit, PageAdmit,
                                     PageAlignRef, PageDecision, PageMatch,
                                     PageOcr)
+from ..utils.image_io import imread as cv_imread  # noqa: F401  留着：manager test_code_deps_coverage 的 NOT_IN_FP 登记了这条依赖
 from ..utils.gap import GAP_CHARS
 from ..utils.ji_yi_si import FAMILY as _JYS
 from .seed_admit_params import (  # noqa: F401  参数与参数表搬到 seed_admit_params（2026-11-23），这里 re-export
