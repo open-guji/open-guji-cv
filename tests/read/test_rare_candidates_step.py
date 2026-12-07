@@ -63,6 +63,7 @@ def test_emb_index_memoized_per_charset_not_recomputed_per_call(cnn_test_ckpt):
         "（逐字重新扫描外部模板目录），见 cnn_candidates.py _emb_index 模块头")
 
 
+@pytest.mark.needs_r2   # 没装 torch（CI）时候选走 font_candidates 的字体模板，fonts/ 按 sha 存 R2、不进 git（2026-12-07）；缺字体时同分并列、排名不定
 def test_rare_for_batch_matches_sequential(monkeypatch, cnn_test_ckpt):
     """`rare_for_batch`（页级批处理，2026-09-10 第二轮提速）必须与逐张调用
     `rare_for` 给出一致的候选排名——允许批处理矩阵运算的浮点求和顺序噪声
