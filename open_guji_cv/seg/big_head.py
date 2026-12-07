@@ -13,6 +13,9 @@
 
 v1（两两配对相邻整宽格、看并起来的墨外接框，整册 v03 抽样 76%）已被替掉：它把两行小注、印章空格并成「大字」，字头不落格网时框还偏半格。
 KX 对账 v03 整册 88 页：v1 并 498 个、v2 并 372 个，原型 392 个；v2 随机抽 50 个看图 49 个对。
+v5（2026-12-07，KX 接手）：`pair_runs` 兜底放宽——瘦高一笔的字头（丨 亅 丫 卜 丩）、字整个落在一格里另一格整宽空白（一 二 亠），
+只在 ≤6 格的短串整宽格里放宽，挡住界行折痕、偏一侧的单行夹注、上下叠的小字。书仓 988mhdsvsz `经验/金标/` 的 v03 金标（外部切分配准，
+中心落格算对）：v4 并 391、对 361；v5 并 406、对 372，准 92%。
 """
 from __future__ import annotations
 
@@ -21,7 +24,7 @@ import math
 import numpy as np
 
 #: 判据（`detect_heads`、`assign_heads`）一改就升这个号：开了 `row_segment.big_head` 的书进参数指纹、判过期，没开的书不受影响。
-BIG_HEAD_REV = 4
+BIG_HEAD_REV = 5
 
 
 # ── v2（2026-12-07，KX 整册对账：v1 两两配对 76%、原型 88%）：先在整列找大字，再对到格 ──────────────────────
@@ -133,9 +136,12 @@ def assign_heads(heads: list[tuple[int, int]], spans: list[tuple[float, float, b
     return out
 
 
-def _pair_box(ink, spans, i, j, x_lo, x_hi, period, min_w_frac, max_aspect, max_rows, min_ink, pad):
+def _pair_box(ink, spans, i, j, x_lo, x_hi, period, min_w_frac, max_aspect, max_rows, min_ink, pad, blank=frozenset(), relax=True):
     """格 i、j（相邻）并起来是不是一个大字：是返回 (|ln 高宽比|, 新 y0, 新 y1)，否则 None。
-    墨只取跨过两格中缝的那一块（上下 ≥4 行全白就断开），紧贴的夹注小字（「古」「文」）不算进大字的高。"""
+    墨只取跨过两格中缝的那一块（上下 ≥4 行全白就断开），紧贴的夹注小字（「古」「文」）不算进大字的高。
+
+    v5（2026-12-07，KX 金标 v03 漏判）：①跨中缝的又高又细的字（丨、亅、乀）：块高 ≥1.3 格高时不要求墨宽；②一头是整宽空白格、
+    字整个落在另一格里（一、二、亠、云）：中缝没墨也收，但字身宽要 ≥0.55 窗宽、高 ≤1.6 格高。"""
     (a0, a1, _), (b0, b1, _) = spans[i], spans[j]
     if b1 - a0 > max_rows * period:
         return None
@@ -144,9 +150,27 @@ def _pair_box(ink, spans, i, j, x_lo, x_hi, period, min_w_frac, max_aspect, max_
     y0, y1 = int(a0), int(b1)
     reg = ink[y0:y1, lo_c:hi_c]
     rows = reg.any(axis=1)
+    if not rows.any():
+        return None
     mid = int(a1) - y0
+    one_blank = relax and (i in blank) != (j in blank)
     if not rows[max(0, mid - 6):mid + 6].any():
-        return None                                  # 中缝附近一点墨也没有：两个独立的字
+        if not one_blank:
+            return None                              # 中缝附近一点墨也没有、两格都有字：两个独立的字
+        ys = np.flatnonzero(rows)                    # 字整个在有字的那一格里
+        top, bot = int(ys[0]), int(ys[-1])
+        blk = reg[top:bot + 1]
+        xs = np.flatnonzero(blk.any(axis=0))
+        ew, eh = xs[-1] - xs[0] + 1, bot - top + 1
+        cx = (lo_c - x_lo + (xs[0] + xs[-1]) / 2) / w
+        if ew < 0.55 * w or eh > 1.6 * period or eh < 8 or blk.sum() < min_ink or not 0.35 <= cx <= 0.65:
+            return None
+        full = ink[y0 + top:y0 + bot + 1, x_lo:x_hi].any(axis=0)
+        if full.mean() > 0.9:
+            return None                              # 横贯整列的是版框、界行横线，不是字
+        c = y0 + (top + bot) / 2                     # 大字框按墨居中、占两格高
+        lo, hi = max(a0, c - period), min(b1, c + period)
+        return abs(math.log(max(eh, 1) / ew)), int(lo), int(hi)
     top = mid
     gap = 0
     for y in range(mid, -1, -1):                      # 往上找块的上沿
@@ -166,19 +190,47 @@ def _pair_box(ink, spans, i, j, x_lo, x_hi, period, min_w_frac, max_aspect, max_
             if gap >= 4:
                 break
     blk = reg[top:bot + 1]
+    if not blk.any():
+        return None
     cut = max(0, min(len(blk), mid - top))
-    if blk[:cut].sum() < min_ink or blk[cut:].sum() < min_ink:
+    if not one_blank and (blk[:cut].sum() < min_ink or blk[cut:].sum() < min_ink):
         return None
     xs = np.flatnonzero(blk.any(axis=0))
     ew, eh = xs[-1] - xs[0] + 1, bot - top + 1
-    if ew < min_w_frac * w or eh > max_aspect * ew or eh < 0.9 * period:
+    if eh < 0.9 * period:
         return None
-    return abs(math.log(eh / ew)), int(max(a0 - 0.5 * period, y0 + top - pad)), int(min(b1 + 0.5 * period, y0 + bot + pad))
+    box = (abs(math.log(eh / ew)), int(max(a0 - 0.5 * period, y0 + top - pad)), int(min(b1 + 0.5 * period, y0 + bot + pad)))
+    if not one_blank and ew >= min_w_frac * w and eh <= max_aspect * ew:
+        return box                                   # v4 判据就收的，照收
+    if not relax:
+        return None                                  # 长串整宽格（单行小字列）只用 v4 的判据
+    # ── v5 放宽（只在短串整宽格里）：瘦高字头（丨 亅 丫 卜 丩）、一头空白格的字头；以下几条挡住放宽带进来的误报 ──
+    if ew < min_w_frac * w and (eh < 1.3 * period or ew < 0.1 * w):
+        return None                                  # 窄且不够高：上下叠的小字；细到 0.1 窗宽以下的是界行、折痕竖线
+    if ew >= min_w_frac * w and eh > 2.2 * ew:
+        return None                                  # 高宽比放到 2.2 为止
+    cx = (lo_c - x_lo + (xs[0] + xs[-1]) / 2) / w
+    if not 0.35 <= cx <= 0.65:
+        return None                                  # 墨块偏在一边的是单行夹注（另一行空着），大字居中
+    widths = np.array([np.flatnonzero(r_)[-1] - np.flatnonzero(r_)[0] + 1 if r_.any() else 0 for r_ in blk])
+    cnt = blk.sum(axis=1)
+    if np.median(widths[widths > 0]) < 14 or np.median(cnt[cnt > 0]) < 10:
+        return None                                  # 一根线：界行、折痕（2–8px；带个墨点也算）
+    if not one_blank:
+        h0, h1 = int(blk[:cut].sum()), int(blk[cut:].sum())
+        if min(h0, h1) < 0.2 * max(h0, h1):
+            return None                              # 墨几乎全在一格里，另一格只是邻字伸过来的一点
+    k0, k1 = max(0, cut - int(0.35 * period)), min(len(widths), cut + int(0.35 * period))
+    if (widths[k0:k1] == 0).any():
+        return None                                  # 中缝上下 0.35 格高内有白行：上下叠的两个字
+    if ew >= min_w_frac * w and widths[k0:k1].min() < 0.2 * np.median(widths[widths > 0]):
+        return None                                  # 中缝处细腰（只连着一笔）：上下叠的两个小字碰在一起
+    return box
 
 
 def pair_runs(ink: np.ndarray, spans: list[tuple[float, float, bool]], used: set[int], x_lo: int, x_hi: int, period: float, *,
               min_w_frac: float = 0.4, max_aspect: float = 1.6, max_rows: float = 2.5, min_ink: int = 150,
-              pad: int = 3) -> list[tuple[list[int], int, int]]:
+              pad: int = 3, blank: frozenset = frozenset(), relax_run: int = 6) -> list[tuple[list[int], int, int]]:
     """探测没找到、但格网已把它劈成两半的大字：连着的整宽 char 格（前后都不是可并格，或列端）一段里，相邻两格并起来像一个大字
     （都有墨、跨中缝那块墨宽 ≥ `min_w_frac`×窗宽、高/宽 ≤ `max_aspect`、总高 ≤ `max_rows` 格高）的并；段里按配对数最多、最近方挑。
     起因（2026-12-08，KX 金标 v03：真字头漏了约 20%，多是笔画少、横跨中缝墨少的字——乚、丿、一、二、亥、集、旭）：
@@ -196,7 +248,12 @@ def pair_runs(ink: np.ndarray, spans: list[tuple[float, float, bool]], used: set
             j += 1
         ok = {}
         for k in range(i, j):
-            r = _pair_box(ink, spans, k, k + 1, x_lo, x_hi, period, min_w_frac, max_aspect, max_rows, min_ink, pad)
+            if k in blank and k + 1 in blank:
+                continue
+            if (k == 0 and k in blank) or (k + 1 == n - 1 and k + 1 in blank):
+                continue                             # 列端的空白格（版框横线、列尾留白）不拿来配大字：字头后面总跟着注文
+            r = _pair_box(ink, spans, k, k + 1, x_lo, x_hi, period, min_w_frac, max_aspect, max_rows, min_ink, pad, blank,
+                          relax=(j - i + 1) <= relax_run)
             if r is not None:
                 ok[k] = r
         best: dict[int, tuple[int, float]] = {i: (0, 0.0)}
