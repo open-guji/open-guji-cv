@@ -36,7 +36,7 @@ cv 只带路径 → sha 表（`config/model-registry.json`、`font-registry.json
 和冻结数据一样不会变；取不到的测试照常失败，不悄悄跳过。
 
 `ws` 给一个隔离的工作区（fixture 册配置 + 冻结原图 + 小语料，可写），
-`keben_book` / `fixture_page` / `gold_root` 是它上面的常用便利层。
+`keben_book` / `fixture_page` 是它上面的常用便利层。
 """
 
 from __future__ import annotations
@@ -211,26 +211,6 @@ def fixture_page(fixture_page_path) -> "object":
     img = cv2.imread(str(fixture_page_path), cv2.IMREAD_GRAYSCALE)
     assert img is not None, f"读不到冻结样页：{fixture_page_path}"
     return img
-
-
-@pytest.fixture
-def gold_root(tmp_path) -> Path:
-    """空的金标根——要哪个分片就在测试里自己写进去（`gold_shard` 便利函数）。"""
-    root = tmp_path / "gold"
-    root.mkdir()
-    return root
-
-
-def write_gold_shard(root: Path, shard: str, items: list[dict]) -> Path:
-    """往金标根里写一个分片，返回分片目录。测试自备金标一律走这里。"""
-    import json
-
-    d = root / shard
-    d.mkdir(parents=True, exist_ok=True)
-    with open(d / "items.jsonl", "w", encoding="utf-8") as f:
-        for it in items:
-            f.write(json.dumps(it, ensure_ascii=False) + "\n")
-    return d
 
 
 @pytest.fixture

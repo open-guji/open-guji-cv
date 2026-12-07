@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import pytest
 
+pytest.importorskip("joblib")                          # seed_admit 读影子模型，[shadow] extra；缺件跳过
+
 import open_guji_cv.steps  # noqa: F401
 from helpers import make_book, make_ctx, page_align_ref, page_decision, page_match, write_product
 from open_guji_cv.core.engine import params_hash
