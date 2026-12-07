@@ -12,6 +12,7 @@
 不做：不拉直、不抹线、不切字（2026-11-22 起归 2 切字）。版面开关 2026-11-25 起五个缺省开（`outer_bar`、`vline_track`、`inner_pull`、`head_raise_fit`、`no_frame_skip`，cv #1892），个别书要关的见 [已知问题.md](已知问题.md)（如史記关 `vline_track`＋`outer_bar`）。验收按 [../验收标准.md](../验收标准.md)，benchmark 登记见 [../bench登记表.md](../bench登记表.md)。
 
 - 各步的输入输出、闸的判据、参数缺省值：[步骤与产物.md](步骤与产物.md)（从代码生成）。
+- `borders` 产物里与外框有关的字段（下游可依赖）：[框型字段.md](框型字段.md)；写本特殊版式页（表页／目录职名页）探测：[特殊版式页探测.md](特殊版式页探测.md)。
 - 本大步的工具命令：`guji-cv layout survey｜preclean｜split｜locate-gutter｜calibrate｜binarize`（`--help` 看参数）。
 - 1b 的实现由版式（`impl/keben|modern|free`）和书仓 `code/` 提供，见 [../参考/切分代码结构.md](../参考/切分代码结构.md)。
 - 人定切分（某页某列按人说的切）：[../2-切字/切分覆盖.md](../2-切字/切分覆盖.md)。
