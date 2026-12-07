@@ -129,7 +129,8 @@ def _uid_two_stage(b, vol, ws, cfg, v, vroot, final):
     subprocess.run(cmd2, check=True, env={**env, "GUJI_WORKSPACE": str(ws)}, cwd=ws)
     _tick("exp_replay", _t0)
     out = work / "exp" / name2 / v / vol
-    bad = variant_problems(out, final)
+    _vp = {"A": a.params_a, "P": a.params_a, "B": a.params, "Q": a.params}.get(v)
+    bad = variant_problems(out, final, optional_off_steps(json.loads(_vp) if _vp else {}))   # 没打开的可选步骤（如缺 r5 向量包的 3c）不算变体失败
     if bad:
         raise SystemExit(f"✗ 变体 {v}（{b['ws']}/{vol}）重放收尾判失败，不往下评：" + "；".join(bad))
     _replayed[(cfg["name"], v)] = out
