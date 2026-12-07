@@ -36,11 +36,6 @@ guji-manager `doc/01-粗校/待审原因/near_form_guard/流程.md` 第二节；
 
 from __future__ import annotations
 
-import logging
-from dataclasses import dataclass
-import re
-from contextvars import ContextVar
-from functools import lru_cache
 
 from pydantic import BaseModel
 
@@ -50,8 +45,7 @@ from ..core.step import RunContext, Step, register_step
 from ..products.kinds.recog import (AdmitRec, ColumnAdmit, PageAdmit,
                                     PageAlignRef, PageDecision, PageMatch,
                                     PageOcr)
-from ..utils.image_io import imread as cv_imread
-from ..utils.gap import GAP_CHARS, GAP_IMAGE, is_gap
+from ..utils.gap import GAP_CHARS
 from ..utils.ji_yi_si import FAMILY as _JYS
 from .seed_admit_params import (  # noqa: F401  参数与参数表搬到 seed_admit_params（2026-11-23），这里 re-export
     REFERENCE_TRUST_SHAPE_GROUPS, REFERENCE_TRUST_ABSTAIN_GROUPS, REFERENCE_TRUST_LIFT_SHAPE_GROUPS,
@@ -238,35 +232,26 @@ from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）�
 )
 from .seed_admit_pick import (
     _pure_pair_cell,  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
-    _ADMIT_LANES,
     _AdmitFacts,
     _CORPUS_CHANNELS,
     _CodepointMap,
     _ExtraSemanticMap,
-    _FOLLOW_REF_HOOKS,
     _JUAN_DOUBTS,
     _JUAN_FORMS,
-    _KEBEN_COUNTS,
-    _NUMERALS,
     _PairAwareMap,
     _SOLO_CHANNELS,
-    _SOLO_COORD_NUMS,
-    _TRUSTED_COUNTS,
     _admit_lanes_hook,
     _after_number,
-    _approx_fingerprint,
+    _approx_fingerprint,  # noqa: F401  再导出：seed_admit_params 用时再取、manager（_cv.py）按 steps.seed_admit 取
     _approx_hit,
     _approx_index,
-    _approx_index_cached,
     _codepoint_exempt,
-    _confusable_char,
     _consensus_fallback,
     _context_lib_dissent,
     _ref_ctx_carved,
     _nm_runner_gap,
     _context_variant_tie,
     _follow_ref_rival_hook,
-    _hand_variant_pairs,
     _image_ranks,
     _iron_confusable_witness,
     _iron_context,
@@ -277,19 +262,15 @@ from .seed_admit_pick import (
     _keben_counts,
     _lane_variant_hook,
     _lane_witnesses,
-    _lib_cov,
     _parse_semantic_extra,
     _pick_char,
     _pua_code_admit_pass,
     _pua_code_pass,
     _pua_pin,
-    _resolve_book_lanes_data,
+    _resolve_book_lanes_data,  # noqa: F401  再导出：seed_admit_params 用时再取
     _same_column_exemplar,
-    _shape_split,
     _solo_coord_dissented,
     _solo_ctx_vetoed,
-    _store_conn,
-    _store_ex_raw,
     _trusted_keben_counts,
     _trusted_variant_edge,
     _variant_indirect,
@@ -601,7 +582,7 @@ class SeedAdmitStep(Step):
     def _run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         from ..clustering.exclusions import excluded_ids
         from ..clustering.note_lexicon import load_lexicon, match_segment
-        from ..clustering.seeding import (MATCH_SOLO_OCR_COV, NEAR_FORM_CHARS,
+        from ..clustering.seeding import (NEAR_FORM_CHARS,
                                           admission_decision)
         from ..clustering.variant_form import decide_form, group_forms
         from ..clustering.variants import VariantMap
