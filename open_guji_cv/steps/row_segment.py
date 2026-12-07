@@ -25,6 +25,7 @@ from ..seg.profile import frame_only_edge_cells as _frame_only_edge_cells
 from ..impl.keben.row_grid import fit_page_grids
 from ..seg.end_ink import END_FRAME_MARGIN, end_ink_rows
 from ..impl.keben import boundary_net as _bnet
+from ..seg import big_head as _big_head    # 不进 code_deps：只在 `big_head` 开着时调，改它由 big_head_rev 让开了的书判过期
 from ..seg import lattice as _lattice    # 不进 code_deps：只在 `lattice` 开着时调，改它由 lattice_rev 让开了的书判过期
 from ..impl.keben.row_boundaries import slot_mask_from_occupied, _thin_bar, ROW_SPLIT_FLAG, YI_LISTEND_MAX_W, YI_LISTEND_MID
 
@@ -1179,6 +1180,45 @@ def _blank_grid(RB, gc, n_slots: int, width: int):
                                 cells=cells, content_x=cx)
 
 
+def _merge_big_heads(r, img, p, period: float):
+    """字头大字并格（`seg/big_head`）：把整宽 char 格里「两格并起来是一个大字」的相邻配对并成一格。
+
+    返回 (新结果, 并格后的格号表)。新格：kind=char、slot／y0／seam_top 取上一格，y1／seam_bottom 取下一格，order 取上一格，后面的格
+    读序顺延；被并掉的格的切点候选一并去掉。没有可并的格原样返回（同一个对象）。
+    """
+    import dataclasses
+
+    gray = img if img.ndim == 2 else img.mean(axis=2)
+    cands = sorted((c for c in r.cells if c.kind == "char"), key=lambda c: c.y0)
+    if len(cands) < 2:
+        return r, []
+    widths = [c.x1 - c.x0 for c in cands]
+    w_full = max(widths)
+    cands = [c for c in cands if c.x1 - c.x0 >= 0.9 * w_full]
+    if len(cands) < 2:
+        return r, []
+    x_lo, x_hi = int(min(c.x0 for c in cands)), int(max(c.x1 for c in cands))
+    pairs = _big_head.find_pairs(gray < p.ink_threshold, [(c.y0, c.y1) for c in cands], x_lo, x_hi, period,
+                       max_rows=p.big_head_max_rows, min_w_frac=p.big_head_min_w)
+    if not pairs:
+        return r, []
+    drop = {cands[b].slot for _, b in pairs}
+    merged = {cands[a].slot: cands[b] for a, b in pairs}
+    cells = []
+    for c in r.cells:
+        if c.kind == "char" and c.slot in drop and any(cc is c for cc in (m for m in merged.values())):
+            continue
+        if c.kind == "char" and c.slot in merged:
+            low = merged[c.slot]
+            c = dataclasses.replace(c, y1=low.y1, seam_bottom=low.seam_bottom,
+                                    ink_ratio=round(max(c.ink_ratio, low.ink_ratio), 4))
+        cells.append(c)
+    gone = sorted(c.order for c in r.cells if c.kind == "char" and c.slot in drop and any(cc is c for cc in merged.values()))
+    cells = [dataclasses.replace(c, order=c.order - sum(1 for g in gone if g < c.order)) for c in cells]
+    cuts = [cp for cp in r.cut_candidates if not (cp.slot_below in drop and cp.slot_above in merged)]
+    return dataclasses.replace(r, cells=cells, cut_candidates=cuts), sorted(merged)
+
+
 #: `RowSegmentParams` 序列化去键表（缺省关的开关不进 dump，没开的书 `params_hash` 与加这些字段之前（v0.4.5）逐位相同，
 #: 冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）；开着时照常进指纹）。
 #: 值为假就去键，值是连带一起去掉的键（指纹、版本号一类只在开关开着时才有的）。
@@ -1186,7 +1226,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "header_ref_flag": (),
     "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
-    "jiazhu_half_a": (), "nested_note_split": (), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
+    "jiazhu_half_a": (), "nested_note_split": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (),
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
@@ -1474,6 +1514,14 @@ class RowSegmentParams(BaseModel):
     #: 两侧各自分行（复用 row_split 的发格，格数 +1，后面格号顺延）。几何判据（竖缝＋每侧横缝＋每块都小）再要分类器判「大字」≤0.95 才收，
     #: 所以要 `jiazhu_net` 开着（空则报错）。书级开关；False＝关（缺省，不进参数哈希，关时产物逐字节不变）。
     nested_note_split: bool = False
+    #: **字头大字并格**（2026-12-07 CV/GM1，康熙字典殿本；`seg/big_head`）：字典类刻本里字头大字（及圈注的「增」、笔画数圈字）占 2 个小字行×整列宽，
+    #: 按小字格网切被劈成上下两半。开了就在整宽 char 格里找「两格并起来是一个大字」的配对（并起来的墨占满窗宽、高宽比近方、总高 ≤ `big_head_max_rows` 格高、
+    #: 墨跨过中间格线），并成一格：kind=char、格号取上一格、读序顺延、格旗 `big_head`，列旗 `big_head+N`（N＝并掉的格数）；`n_body_slots` 不变。
+    #: 书级开关；False＝关（缺省，不进参数哈希，关时产物逐字节不变）。
+    big_head: bool = False
+    big_head_max_rows: float = 2.5
+    #: 并起来的墨外接框宽 ≥ 此×窗宽才算大字（占满整列宽）。
+    big_head_min_w: float = 0.6
     #: **空栏列出空格网**（2026-11-30 CV2，CV0 定做通用修法；脉经第 1 册 p8 空栏页）：弹性 DP 无解、而列图内容窗里没有字墨
     #: （最大连通墨 < `BLANK_COL_MAX_CC`×ref_w²、墨总量 < `BLANK_COL_MAX_INK`×ref_w²）的列，不报「弹性 DP 无解」，按版框上下
     #: 等分 n 格、全记空，列旗 `blank_column`。空栏页（只有界行、无字）页级字距是瞎估的（p8 估 70，真值≈158），DP 必然无解。
@@ -1689,6 +1737,8 @@ class RowSegmentParams(BaseModel):
                 d.pop(k_, None)
         else:
             d["lattice_rev"] = _lattice.LATTICE_REV      # 候选出法一改，只让开了的书判过期
+        if self.big_head:
+            d["big_head_rev"] = _big_head.BIG_HEAD_REV   # 并格判据一改，只让开了的书判过期
         if not self.alt_cut:
             d.pop("alt_cut", None)
         else:
@@ -2436,6 +2486,9 @@ class RowSegmentStep(Step):
                             c.kind = "blank"
                         if same:
                             edge_fo.append(byy[i].slot)
+                big_heads: list[int] = []            # 并格后的字头大字格号（`big_head`）
+                if p.big_head and not human_col:
+                    r, big_heads = _merge_big_heads(r, img, p, gate.period)
                 cells = []
                 for c in r.cells:
                     pos = _slot_to_pos(c.slot, n_raised_col)
@@ -2452,11 +2505,14 @@ class RowSegmentStep(Step):
                                    [(round(x, 2), round(y, 2)) for x, y in mapper.quad_tr(c.x0, c.y0, c.x1, c.y1)]),
                         # 表认下的字格：Step4 的列端渣格闸不再拿图像判据把它判空（「一」「二」在列端形同框线）
                         flags=(["layout_char"] if lay is not None and c.kind != "blank" and c.slot in occ else [])
-                        + (["frame_line"] if c.slot in edge_fo and c.kind == "blank" else []),
+                        + (["frame_line"] if c.slot in edge_fo and c.kind == "blank" else [])
+                        + (["big_head"] if c.slot in big_heads and c.kind == "char" else []),
                     ))
                 flags: list[str] = list(prior_flags)
                 if edge_fo:
                     flags.append(f"edge_frame_only：列端第 {'、'.join(map(str, edge_fo))} 格只有版框线，记空")
+                if big_heads:
+                    flags.append(f"big_head+{len(big_heads)}：字头大字占 2 个小字格，第 {'、'.join(map(str, big_heads))} 格是并起来的大字")
                 extra = int(getattr(r, "row_split_extra", 0) or 0)
                 if extra:
                     # 书级 `jiazhu_step.row_split`：n_body_slots 写逻辑格数（下游「排满」等按格号比），闸3 用 `row_split_extra` 还原物理格数
