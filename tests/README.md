@@ -30,8 +30,8 @@
 | 场景 | 命令 |
 |---|---|
 | 合 PR 前全套（`-s` 必须带） | `python -m pytest tests -s -p no:cacheprovider -n auto` |
-| 改代码时快测（跳过 e2e） | `python -m pytest tests -s -p no:cacheprovider -n auto -m "not manual and not e2e"` |
+| 改代码时快测（跳过 e2e） | `python -m pytest tests -s -p no:cacheprovider -n auto -m "not e2e"` |
 | 某一大步 | `python -m pytest tests/cut -s -p no:cacheprovider` |
-| 没有 R2 读令牌的机器（同 CI `cv 测试`） | `python -m pytest tests -s -p no:cacheprovider -n auto -m "not manual and not needs_r2"` |
+| 没有 R2 读令牌的机器（同 CI `cv 测试`） | `python -m pytest tests -s -p no:cacheprovider -n auto -m "not needs_r2"` |
 
-标记：`manual`（缺省排除）、`e2e`（按目录自动标）、`needs_r2`（要 R2 上钉死的模型）、`real_sim_default`、`strict_4cd`，说明见 `pyproject.toml`。
+标记：`e2e`（按目录自动标；另有几条不在 `e2e/` 下、从原图跑链的用例直接打了 `@pytest.mark.e2e`）、`needs_r2`（要 R2 上钉死的模型）、`real_sim_default`、`strict_4cd`，说明见 `pyproject.toml`。

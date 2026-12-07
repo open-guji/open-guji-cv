@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 torch = pytest.importorskip("torch")
+pytestmark = pytest.mark.needs_r2   # 要 R2 按 sha 钉死的 CNN checkpoint models/glyph_cnn_r5（conftest 开跑前取回，缺了失败不跳过）
 
 
 def _make_probe(tmp_path, backbone: str, n_s=3, n_l=4):
@@ -26,8 +27,6 @@ def _make_probe(tmp_path, backbone: str, n_s=3, n_l=4):
 
 def test_probe_attach_and_probs(tmp_path):
     from open_guji_cv.clustering.cnn_candidates import DEFAULT_CKPT, CnnCandidates, fingerprint
-    if not DEFAULT_CKPT.exists():
-        pytest.skip("仓里没有 checkpoint")
     cnn = CnnCandidates(DEFAULT_CKPT)
     assert cnn.has_struct_heads is False and cnn.struct_source == ""
     assert cnn.attach_probe(_make_probe(tmp_path, fingerprint(DEFAULT_CKPT)))
@@ -43,8 +42,6 @@ def test_probe_attach_and_probs(tmp_path):
 
 def test_probe_refuses_wrong_backbone(tmp_path):
     from open_guji_cv.clustering.cnn_candidates import DEFAULT_CKPT, CnnCandidates
-    if not DEFAULT_CKPT.exists():
-        pytest.skip("仓里没有 checkpoint")
     cnn = CnnCandidates(DEFAULT_CKPT, probe=_make_probe(tmp_path, "deadbeef0000"))
     assert cnn.has_struct_heads is False
     assert cnn.struct_probs_batch([np.zeros((64, 64), np.uint8)]) == [{}]

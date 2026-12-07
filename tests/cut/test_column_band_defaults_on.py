@@ -45,6 +45,7 @@ def test_explicit_on_stays_in_hash():
     assert _dump(ColumnBandParams(stroke_guard=0.5), True)["stroke_guard"] == 0.5   # 史記 02 的 0.5 覆盖不受影响
 
 
+@pytest.mark.e2e     # 从冻结原图真跑（run_keben_from_raw），慢；快测 -m "not e2e" 不选
 def test_e2e_real_page_default_equals_explicit_on(ws, keben_book, fixture_page, monkeypatch, tmp_path):
     import dataclasses
     runs = {}

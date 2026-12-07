@@ -12,15 +12,23 @@ import pytest
 RC = Path(__file__).resolve().parents[2] / "research" / "char_groups"
 
 
-def _mod(name):
-    sys.path.insert(0, str(RC))
-    spec = importlib.util.spec_from_file_location(name, RC / f"{name}.py")
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
+@pytest.fixture
+def rc(monkeypatch):
+    """按路径加载 `research/char_groups/` 下的脚本（被测的就是这些研究脚本本身）。
 
+    脚本彼此 `import lib_source`、模块头还往 sys.path 塞路径；这里先占好 `sys.modules["lib_source"]`，
+    sys.path 与 sys.modules 的改动都经 monkeypatch 在用例结束时还原，不留模块级副作用。"""
+    monkeypatch.syspath_prepend(str(RC))
 
-LS = _mod("lib_source")
+    def load(name):
+        if name != "lib_source" and "lib_source" not in sys.modules:
+            load("lib_source")
+        spec = importlib.util.spec_from_file_location(name, RC / f"{name}.py")
+        m = importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules, name, m)
+        spec.loader.exec_module(m)
+        return m
+    return load
 
 TS = """version: 2
 books:
@@ -39,7 +47,8 @@ def ts(tmp_path):
     return p
 
 
-def test_is_test_whole_vol_pages_and_numeric_vol(ts):
+def test_is_test_whole_vol_pages_and_numeric_vol(ts, rc):
+    LS = rc("lib_source")
     t = LS.load_testset(ts)
     assert LS.is_test(t, "bk", "vol04") and LS.is_test(t, "bk", "4", 7) and LS.is_test(t, "bk", "004")
     assert LS.is_test(t, "bk", "03", 98) and not LS.is_test(t, "bk", "03", 97) and not LS.is_test(t, "bk", "03")
@@ -66,9 +75,9 @@ def _near_feats(tmp_path):
     return f
 
 
-def test_near_knn_train_drops_test_vols_and_records_source(tmp_path, ts, monkeypatch):
+def test_near_knn_train_drops_test_vols_and_records_source(tmp_path, ts, monkeypatch, rc):
     from open_guji_cv.groups import near_knn
-    T = _mod("near_knn_train")
+    T = rc("near_knn_train")
     feats = _near_feats(tmp_path)
 
     def run(out, *extra):
@@ -92,11 +101,11 @@ def test_near_knn_train_drops_test_vols_and_records_source(tmp_path, ts, monkeyp
         run("bad.json", "--testset", str(ts))
 
 
-def test_book_knn_train_drops_test_and_human(tmp_path, ts, monkeypatch):
-    cv2 = pytest.importorskip("cv2")
+def test_book_knn_train_drops_test_and_human(tmp_path, ts, monkeypatch, rc):
+    import cv2
     from open_guji_cv.groups import book_knn
     from open_guji_cv.groups.registry import FLOW_GROUPS
-    T = _mod("book_knn_train")
+    T = rc("book_knn_train")
     a, b = sorted(FLOW_GROUPS["men"].members)[:2]
     rng = np.random.default_rng(1)
     pat = tmp_path / "patches"
