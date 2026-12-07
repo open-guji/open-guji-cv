@@ -87,6 +87,7 @@ def optional_off_steps(params: dict | None) -> frozenset[str]:
     exp 框架给 `from…to` 区间点名跑所有步骤（不看 enabled），起跑步早于 3f／3c／3e 时，没开的可选步骤会因上游没产物
     （如 glyph_vis 缺 glyph_near）全页失败。它们本来就不该跑、第四步也不读，`variant_problems` 对它们的「上游缺失」放行。
     只看 `--params`，册配置自己打开的不在此列（册层打开又缺上游的步骤照旧判失败）。"""
+    import open_guji_cv.steps  # noqa: F401  —— 注册各步骤；run.py 里没先导入时 STEPS 是空的，会把没打开的可选步骤漏掉
     from open_guji_cv.core.step import STEPS
     params = params or {}
     out = set()
