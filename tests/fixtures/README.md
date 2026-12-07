@@ -31,6 +31,10 @@ colend/                    列端(Step2 上/下端版框)回归 fixture:vol02 B 
                            (≈2.5 MB,2026-10-11,Esme;见 colend/README.md)。`cut/test_colend_fixture.py` 钉行为
 inner_gap/R002_sj_r64.json  字内落缝（seg check inner_gap）回归：史記 r64 main 18 列的行墨（逐行墨宽，行程编码）、格、格态
                            与该报的格线（240 KB，2026-11-14，A22；史記台账 R002）。`seg/test_seg_screen.py` 钉行为
+yolo_tool/001_project_p0.json
+                           yolo_tool 真实工程文件（open-guji/yolo_tool `15c5f88`
+                           pdfs_demo/diff/001_project.json）的第 0 页，51 KB；
+                           guji-manager `tests/from_cv/test_guji_page_yolo.py` 的往返一致性输入（2026-10-02）
 cutline/                   Step3 切线回归：vol02 A 批 196 条切线金标涉及的 178 列 1-bit 列图 + manifest
                            (≈2.3 MB,2026-10-11;见 cutline/README.md)。`cut/test_cutline_fixture.py` 钉行为
 slot_mask/split_chars.json 殿本 vol04 三列真实行投影与格位（28 KB，2026-10-19）；合成投影复现不出劈字，
