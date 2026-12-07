@@ -143,3 +143,10 @@ models/**/gw_*.npz
 # `guji model fetch`／`guji pipeline` 起跑前／测试开跑前（tests/conftest.py）／install_release.py 自动按表取回。
 models/**
 !models/README.md
+
+# 字体与外部语料按 sha 存 R2（config/font-registry.json、corpus-registry.json），不进 git（2026-12-07 清理）；
+# `guji font fetch` / `guji corpus fetch` 取回，测试开跑前 conftest 自动取。商业字体 fonts/kangxi/ 不进 R2，仍随仓。
+/fonts/genmin/*.otf
+/fonts/iming/*.ttf
+/fonts/jigmo/*.ttf
+/corpus/external/*.txt
