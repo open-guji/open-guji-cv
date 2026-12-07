@@ -3114,6 +3114,10 @@ def _remap_manual_spec(spec: list[dict], old: ColumnMapper, new: ColumnMapper) -
     return out, worst
 
 
+class ManualPinOffWindow(ValueError):
+    """整列人钉按列图几何换算到现行列窗后，格框中心落在列图之外（列线改了、列号错位：钉子还是旧的第 N 列，现行第 N 列已是别的那一列）。"""
+
+
 class ManualPinNoGeom(ValueError):
     """整列人钉没记列图几何底，重切被拒（`row_segment.manual_nogeom: refuse`）。"""
 
@@ -3131,7 +3135,7 @@ def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, 
         return manual, set()
     geoms = geoms or {}
     page_w = wins.page_size[0]
-    out, flagged, nobasis = dict(manual), set(), []
+    out, flagged, nobasis, offwin = dict(manual), set(), [], []
     for col, spec in manual.items():
         g = geoms.get(col)
         wrec = wins.column(col)
@@ -3149,12 +3153,21 @@ def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, 
         except (KeyError, TypeError, ValueError, IndexError):
             nobasis.append(col)
             continue
-        new_spec, worst = _remap_manual_spec(spec, old, ColumnMapper.of(page_w, wrec))
+        new_mapper = ColumnMapper.of(page_w, wrec)
+        new_spec, worst = _remap_manual_spec(spec, old, new_mapper)
         out[col] = new_spec
+        out_w = float(getattr(new_mapper, "out_w", 0) or 0)
+        if out_w > 0 and any(not 0.0 <= (float(c["x0"]) + float(c["x1"])) / 2.0 <= out_w for c in new_spec):
+            offwin.append(col)
         if worst > MANUAL_REMAP_FLAG_PX:
             flagged.add(col)
             print(f"⚠️ manual-cells p{page}c{col}：列图几何变了，钉子已换算到新列图（最大位移 {worst:.1f}px），送人核",
                   file=sys.stderr)
+    if offwin:
+        lst = "、".join(f"{book}:{page}:{c}" for c in sorted(offwin))
+        raise ManualPinOffWindow(
+            f"row_segment 拒切：整列钉按列图几何换算到现行列窗后落在列图之外（列线改了、列号错位，钉子还是旧的那一列）：{lst}（书:页:列）。"
+            f"先核对册配置 vline_overrides／列数有没有变；列号移位的钉子须按新列号重钉，不要照旧坐标套")
     if nobasis and nogeom == "refuse":
         lst = "、".join(f"{book}:{page}:{c}" for c in sorted(nobasis))
         raise ManualPinNoGeom(
