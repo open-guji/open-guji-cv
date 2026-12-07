@@ -126,12 +126,8 @@
 - PATCH（修错；指纹变更：cell_shrink（2e）起过期，建议并进 v0.10.30 与 #2555 等改指纹的版本同批，不单发；CV4 2026-12-03，GM2 报）：职名列／人钉整列（`roster` 路径 `_roster_crops`）里 Step3 或人钉成 `kind=blank` 的格，不再裁图块、记 `cell_type=empty`（以前一律记 char 并裁图，版框／印迹被下游认成字：全唐文 040:86:9:1 出「卜」，054:84:9、057:90:9、060:195:9 同；030:92:2:1–3 疑同源）。已出 v0.1 的册不重跑，靠 manager 侧 swap 时 blank 位兜底。
 - PATCH（新开关，缺省关、关时不进参数 dump，产物逐字节不变，cut_gate 登记 code_equiv；CV0 12-03）：`cut_gate.hold_col_flags`——列旗前缀命中的列（如脉经书级钩子 row_split 的 `jiazhu_row_split+N`，人核 8 列错 7 列）正文字格全记 hold，定字收尾降回待审 seg_defect；人钉格不拦。脉经建议书层写 `hold_col_flags: jiazhu_row_split`。
 - PATCH（纯评测，不碰 Step，指纹不变；GM2 2026-12-03，CV0／CV4 定）：decide-bench 身份账两段走：环境变量 `GUJI_BENCH_UID_ADVANCE=1`（manager 只在 bench 一次性副本上设）时，`run.py` 先用现行代码跑 exp，再 `guji uid advance <册> --products <这份产物>` 进副本身份账（不 db sync），只重放收尾步再打分；advance 前后对账写 `uid_gone-<名字>.json`。decide／decide-gate／decide-groups 的 metrics 出 `uid_gone_ruled`（旧 u 接不上又挂人裁／AI 裁定／钉子的格数）、`uid_gone_ruled_cells`、`uid_gone_cells`、`uid_new_cells`；可信门第 7 条 `uid_gone_ruled`>0 判 failed（不分 strict）。decide-gate、decide-groups 也出 `uid_gap_pages`／`uid_gap_strict`（groups 读各金标集子目录）。没设变量行为不变。取代同日方案 A（#2576 只对快照 advance：现行代码选的备选列与快照不同，只补快照不够）。
-- PATCH（修错，纯评测，不碰 Step，指纹不变；CV4 2026-12-03，GM2 报）：decide bench `strict_uid` 不再传给 run.py：v0.10.29 实跑殿本／脉经 6 项 bench 因 run.py 一见账缺口就退出码 2 整跑崩、出不了 `uid_gap_pages`。现 run.py 缺口只提醒＋写 `uid_gaps-*.json`，bench 照常评分并记 `metrics.uid_gap_pages`，`strict_uid` 只让可信门判 failed；独立跑 run.py 带 `--strict-uid` 改为评完分才退出码 2。
 
-- PATCH（修错，不碰 Step，指纹不变；CV4 2026-12-03，SJ 报）：`cell_image.cell_boxes`／`char_boxes` 的同列上下文框只留与本格纵向间距≤ctx 个本格高的（列尾格后追加了别处的框时，「下邻」曾串到列顶，ctx 条图被拉成整列）。
-- PATCH（不碰 Step，指纹不变；CV4 2026-12-03，协调者／CV2 提）：`feedback/cell_image.crop_cell_by_key` 加 `box='cell'|'char'`：缺省 `cell`（cells 产物 `quad_page`，旧行为）；`char`＝`char_index` 的字框 `bbox_page`（新增 `char_boxes`，同样 W−1−x 镜像），出标注页画框一律传 `box='char'`（Book 12-03 定）。
 - PATCH（指纹变更：column_end、row_segment 起过期；CV2 2026-12-04，Sheldon 经 CV0 定）：①`row_segment.jiazhu_net` 孤格右半规则加 `lone_veto`：紧挨單行小注 `jiazhu_solo` 的上下邻格不当孤格收成右半（殿本 01:161:6、162:7、182:1 三列变坏的根因），殿本 cut-2d 开 v3 vs 关 好转 0、变坏 0（col_exact 0.9969 两臂同），殿本书层 `jiazhu_net: ""` 可撤；只影响有 solo 的版式，其余书不变。②`column_end.e_fringe_max` 缺省改 4（写 null＝关，关着只在算指纹时去键）：cut-2e-frame 前后对比（开 e_fringe_max=4 vs 现缺省）脉经 1 好转 1、变坏 0（原 47:4 变坏在当前 dev 不复现），殿本 0/0、全唐文 053 0/0，史記、汉书 12-03 已测 0/0，朱楓林集书层原就是 4。
-- PATCH（纯工具，不碰 Step，指纹不变；CV2 2026-12-03，总协调定规矩、CV0 批）：新脚本 `scripts/cut_recheck.py`——出标注页／试读页之前的切分复核清单与 1 倍格图（带上下邻格）。进清单：点名要出页的格（`--ids`）、`char_decide` 没放行的格、自动格字框质量模型分 ≥0.9、**人钉格按钉的框（收到框内墨迹）过同一个模型** ≥0.95（出口闸对人钉格不打分，这里补上；不能用最终 `bbox_page`，人定框的裁图框外扩、相邻相叠）。起因：脉经第 2 册试读页 Sheldon 点的 6 格全真错，4 格在 3 个人钉列、1 格界线落在字内空档（线上无墨，只有读字报得出）。脉经第 2 册 pins5 包 15,550 格：不点名时进清单 411 格（没放行 337、人钉格 60、自动格 43，有重叠；A 档 63），6 格中 5 格在内（余下 18:10:1a 邻格 0.88，差一点到 0.9）；人钉 60 格人看真错 15 格 10 列、15 格是列端钉框带版框线。用法见 Wiki「2-切字·出标注页之前」。
 
 - PATCH（纯工具，不碰 Step，指纹不变；CV2 2026-12-03，MJ 实战反馈）：`scripts/cut_recheck.py` 没有模型时也能排序——新增 `h`／`h_why` 两栏（numpy 就够）：出口闸产物里本格或上下邻格的 `cell_foreign_ink` 旗、界线上有墨穿过、格内墨高偏离格距，三项归一后取最大；本页没有模型分（`--net ""`）时没放行／点名的格 `h` ≥ `--h-min`（0.7）排 A。清单缺省先档位再分数从高到低排（`--sort page` 回页序）。脉经第 2 册没放行的 337 格：无模型 A 档 66 格含 Sheldon 点的 5 格中的 4 格（模型 A 档 63 格也是 4 格），整册 30 秒。人钉格的筛查仍只有模型能做，脚本头写清了依赖（torch 与权重只有 `cellq`／`pin` 两项要）。
 - PATCH（**缺省开**；指纹变更：cell_shrink 起过期，书层写 `manual_ink_fit: false` 的书不变；CV2 2026-12-03，Sheldon 定）：`cell_shrink.manual_ink_fit` 缺省改开（只作用于人钉定框列）。关时只在算指纹时去键（同 #2287 做法）。A/B（全唐文 053、朱楓林集、脉经册 1、汉书 02／26）cut-2e-frame／cut-2e-ink／cut-2d 好转 0、变坏 0；史記、脉经、全唐文原本书层已开。`inner_frame_cross_stop` 同批量过：全唐文 cut-2e-frame 变坏 3、史記变坏 11，不转缺省（过程见 ai-team `domain/CV/A22/切字缺省开-cross_stop与manual_ink_fit-2026-12-02/`）。
@@ -277,8 +273,6 @@
 - **`ref_error_table` 加子开关 `ref_error_table_autofix`**（PATCH，缺省关、关时不进参数 dump；CV4，CV0 12-02 定，接 #2505）：缺省表内错字一律只送审（doubt `ref_error_table`），**不自动改字**；书层显式开 `ref_error_table_autofix` 后，库首位已是表里真字的格才改放真字（`evidence.ref_error_table.via=lib`）。库 same 认错字本身的格两种都不动。#2505 里「库首位是真字就改放」的行为现在要开这个子开关才有。指纹：seed_admit_lanes／seed_admit_params 代码哈希变（登 code_equiv，缺省与关表时逐字节不变）；开表的册本来就从 char_decide 起过期，子开关不另过期。
 - **seed_admit 加书级参数 `ref_error_table`（词条级字表）**（PATCH，缺省空＝不生效、空时不进参数 dump；CV4，全唐文 矒→髠）：整理本系统性错字按字登记 `{错字: 真字}`，**只拦表里的字**。条件：本格已放行、非人裁，放行字是表里的错字，且这字来自整理本（现役／坐标对位的整理本字就是它）。处理：库首位已是表里真字 → 改放真字（`evidence.ref_error_table.via=lib`，保持放行）；库 same 且首位就是错字本身 → 图证认它，不动；其余退回待审（doubt `ref_error_table`、`evidence.ref_error_table.via=none`，记 `demoted_from`）。后处理最后一遍，在人裁绑丢闸之前；L2＝3a／3b 不动，char_decide 起过期，只含开表的册（缺省空表的册指纹不变，已登 code_equiv 三条，待 GM2 核 0 步变）。第一条 `矒→髠`（髠 U+9AE0，不是整理本原有的 髡 U+9AE1）。目的：替代精度仅约 12% 的 witness3 放行护栏（#2503，不缺省开）。待补：CV3 按「册、整理本字、真字、格号例」补候选。
 - PATCH（12-02，GM2，用户 11:21Z 点卡定）：`events.LEVEL_BATCH_OVERRIDES` 加 `SJ-cmp-1201-`、`SJ-歸一-1127`、`SJ-tail-1201-` 改判 ai，与 manager、中心库同表。指纹变更：decide_gate 起过期（code_deps 含 feedback.events）。
-
-- PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
 
 ## [0.10.19] - 2026-12-02
 
@@ -1264,8 +1258,6 @@ W1 补发（殿本）：v0.9.2 ＋ #1891 列端剥层第二版（下端第三道
 - 发版说明（A31 11-15，dev 线）：dev 头 `0cb4065`＝v0.7.40 + #1565（`sb-否決-卜-史記` 补 4 条），PATCH。只改 `config/groups/sb/rules.yaml`，代码指纹与 v0.7.40 同。**钉 corpus 的册（殿本、全唐文）改钉前别升含 #1558 的版本（v0.7.40 起）**：先改钉底库 **b27**（Ops 出，rev 1011430；＝b24／b25 只改 sb/rules.yaml，含 #1558＋#1565；**不是 b26**，b26 是史記 patch 线的底库），`guji corpus pin --same-output-as <旧总号> --note '<证据>'`（配 manager ≥0.4.50），五步不过期；还钉 b24/b25 的册在本版上报 CorpusDrift。证据：A22/A24 回测 #1558 殿本五份整理本 0 变化、全唐文 kanripo 23530 处 0 变化；#1565 殿本、全唐文 0 变化。史記两次共 23 处卜判十→弃权。史記走 patch 线 v0.7.41。
 ## [未发版]
 
-- PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
-
 - PATCH：`guji status` 过期原因分出「语料钉变了」（SJ v0.1 预检 11-16，A31）：读语料的步（glyph_match、rare_candidates、align_ref、context_decide、seed_admit 等 `CORPUS_STEPS`）只因册的 `corpus:` 改钉而过期时，原来报「代码或版本变了」，现在报「语料钉变了：corpus 6→8（代码未变）」；代码也变了报「代码或版本变了；语料钉也变了：…」。新条目在 manifest 记 `corpus_pin`／`corpus`（不进指纹）；老条目没记就拿 `self_hash` 逐个旧总号试。只改原因文案，过期判定、`code_ok` 不变（语料变化不算「只是代码变了」）；不改任何 Step 指纹。
 
 ## [0.7.40] - 2026-11-15
@@ -1330,7 +1322,7 @@ W1 补发（殿本）：v0.9.2 ＋ #1891 列端剥层第二版（下端第三道
 - PATCH：align_ref `coord_dp` 加书级参数 `coord_dp_skip_cost`（缺省 0 不进 dump）：每次跳过扣分＋整理本字在前几名候选里记 0.5 分，不再为一处载体字吻合把整列整理本字错开一格（史記 r53 33:101:5、35:84:2、37:194:3 错放）。align_ref、align_ref_coord 的 code_hash 变，已登记 code_equiv（关着时指纹值不变）（A22 11-13）。
 - PATCH：row_segment 的 pins 档格位表指纹与夹注参照指纹只算本册钉位点名的 daizhige 源文件（史記 0244.jsonl 入库不让 01–17 册过期；#1463）。row_segment、row_segment_pagemap 的 code_hash 变，已登记 code_equiv（指纹值不变）。
 - 切分筛查加 page_pitch（正文格高对本页中位：整列偏 >10%、单格 ≥1.5／≤0.6 倍）、half_width（夹注半格宽对本册中位 0.7–1.4、同号 a/b 宽差 >30%），只读产物、不进指纹（A22 11-12）。
-- scripts/seg_fork_drift.py 加 `--ws <书仓>`：比书仓 code/ 覆盖模块与 cv 缺省实现（分叉点取书仓文件首次提交时刻），整份同缺省时提示可去掉覆盖。` 下加一行；切 rc 时改成 `## [X.Y.Z] - 测试中`，发版时改成日期（见版本号规矩第三节）。
+- scripts/seg_fork_drift.py 加 `--ws <书仓>`：比书仓 code/ 覆盖模块与 cv 缺省实现（分叉点取书仓文件首次提交时刻），整份同缺省时提示可去掉覆盖。
 
 ## [未发版]
 

@@ -5,7 +5,7 @@
 - 挂在 `seed_admit` 出口（`attach_gate`），永远最后跑，照 `cut_gate` 的样子；不出现在 pipeline yaml 的 `steps:` 里。
 - 输入：`seed_admit`（必需）；可选 `align_ref`、`glyph_match`、`context_decision`、`char_index`（缺了对应检测项不做，页级 `metrics.missing` 记下）。
 - 输出：产物 `decide_gate`（一页一份，schema `PageDecideGate`）：`passed`（无 fail）、`checks[{name, level: fail|flag, unit: page|col|cell, key, reason, metrics}]`、`metrics{n_cells, n_admit, admit_rate, missing}`。
-- 纪律：①不改任何格（字、放行、通道都不动）；②没有任何 Step 读它，也没有 Step 把它列进 `consumes`／`code_deps`，所以别的步骤的指纹不变（`tests/test_decide_gate.py` 守着）；③检测出的问题由人和下游决定怎么办，某类检测稳定后要拦，改收尾步的规则，不在这里拦。
+- 纪律：①不改任何格（字、放行、通道都不动）；②没有任何 Step 读它，也没有 Step 把它列进 `consumes`／`code_deps`，所以别的步骤的指纹不变（`tests/decide/test_decide_gate.py` 守着）；③检测出的问题由人和下游决定怎么办，某类检测稳定后要拦，改收尾步的规则，不在这里拦。
 - 谁读：guji-manager 体检（`fail` 汇总）、decide-bench 报告（`ai-team domain/CV/A24/decide-bench/gate_bench.py`）、各书 Project。
 
 ## 检测项（首批）

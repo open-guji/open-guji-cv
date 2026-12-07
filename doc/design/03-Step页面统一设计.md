@@ -2,7 +2,7 @@
 
 - **状态**：设计已定，作为唯一权威规范供各 Step 任务书引用
 - **来源**：用户 2026-09-11，见 [02-页面结构设计.md](../archive/design/02-页面结构设计.md)（原话，一字不改）
-- **前置**：控制台重构 v2（[../finished/控制台重构v2/](../finished/控制台重构v2/)）已完成，
+- **前置**：控制台重构 v2（../finished/控制台重构v2/）已完成，
   路由骨架、状态摘要、产物查看器、各 Step 现有面板都已就位——**本文档是在这个基础上
   补齐结构，不是重新设计控制台**
 
@@ -80,7 +80,7 @@ interface PageRangeSelectorProps {
 这套形状**是对的**，但耦合在 evals 页面里，各 Step 页面拿不到。
 
 **改法**：不是每个 Step 都已经"收成闸"（多数还是"判据已有，未收闸"，见
-[流程与模块.md §1.3](../../流程与模块.md) 的八道闸现状表）。所以
+[流程与模块.md §1.3](流程与模块.md) 的八道闸现状表）。所以
 `ProgressGatePanel` 要能兼容两种数据源：
 
 ```tsx
@@ -134,15 +134,15 @@ interface ProgressGatePanelProps {
 
 ## 三、九步 + 四小步落位表
 
-协调者按 [流程与模块.md](../../流程与模块.md) 与各 Step README 现状初判，
+协调者按 [流程与模块.md](流程与模块.md) 与各 Step README 现状初判，
 **各道开工后核实/修正，以实测为准**。
 
 | Step | ②进度+闸（`customMetrics`/`gateId`） | ③待裁决（现有面板） | ⑤标注 | 备注 |
 |---|---|---|---|---|
 | Step0 预清理 | 已处理页清单 + 闸0 数字（带内墨占比修前→修后，已落地，直接读） | 反色带候选确认（`scan_inverted_bands.py` 产出） | 缺陷类型标注（目前只反色带一类） | 多数书这步全空，页面要能优雅显示"无事可做" |
-| Step1 边框界行 | ✅ 已完成（2026-09-11）。`gateId="border_detect_gate"`——**核实后闸1其实已实现**（本表原写"闸1未收"是滞后信息，实测 `gates/query.py::GATES` 早就登记了它），直接复用 `ProgressGatePanel` 走闸数据路径；`typeBreakdown` 用闸1 L1 判据（探出列数 != 版式列数）分"疑似正文/疑似非正文"两档，不细分封面/职名页（无现成判据，细分需另立方案） | 边框类裁决（cols/head/outer/colborder，已常驻） | 列探测标注、抬头有无标注（已有，`BorderReviewPanel` 的 cols/head 两个 tab 直接满足） | 见 [Step1-边框界行/任务书-页面结构统一.md](../finished/Step1-边框界行/任务书-页面结构统一.md) 完工记录 |
+| Step1 边框界行 | ✅ 已完成（2026-09-11）。`gateId="border_detect_gate"`——**核实后闸1其实已实现**（本表原写"闸1未收"是滞后信息，实测 `gates/query.py::GATES` 早就登记了它），直接复用 `ProgressGatePanel` 走闸数据路径；`typeBreakdown` 用闸1 L1 判据（探出列数 != 版式列数）分"疑似正文/疑似非正文"两档，不细分封面/职名页（无现成判据，细分需另立方案） | 边框类裁决（cols/head/outer/colborder，已常驻） | 列探测标注、抬头有无标注（已有，`BorderReviewPanel` 的 cols/head 两个 tab 直接满足） | 见 Step1-边框界行/任务书-页面结构统一.md 完工记录 |
 | Step2 单列射影 | `gateId="column_gate"`（直接接现成 `GateSummaryPanel` 逻辑；闸1也已实现，见 Step1 行） | 列级 mixed/clean 人裁 | 列级准入候选标注（若有产出） | 闸2 可视化已完成，本次是核对整合进新结构 |
-| Step3 逐字切分 | ✅ 已完成（2026-09-11）。`gateId="row_segment_gate"`——**核实后闸3其实已实现**（本表原写"未收"是滞后信息，跟 Step1 闸1 同样情况），+ `customMetrics` 接 R1/R2/R2s/R2x/R3 尺子（`eval/rulers.py::measure`，随页范围联动） | CutlinePanel + JiazhuPanel（已有，两个 tab，不动） | 核实后 7 类缺陷里 4 类已有入口可标（夹注两类走 JiazhuPanel，界行残段/邻字残墨走 CutlinePanel 干扰标签），3 类（顶部被切/書被劈/范围外）真缺口，涉及新锚点设计，方案见 [finished/Step3-逐字切分/06-缺陷标注入口盘点.md](../finished/Step3-逐字切分/06-缺陷标注入口盘点.md)（已归档，暂不实现） | 见 [finished/Step3-逐字切分/任务书-页面结构统一.md](../finished/Step3-逐字切分/任务书-页面结构统一.md) 完工记录 |
+| Step3 逐字切分 | ✅ 已完成（2026-09-11）。`gateId="row_segment_gate"`——**核实后闸3其实已实现**（本表原写"未收"是滞后信息，跟 Step1 闸1 同样情况），+ `customMetrics` 接 R1/R2/R2s/R2x/R3 尺子（`eval/rulers.py::measure`，随页范围联动） | CutlinePanel + JiazhuPanel（已有，两个 tab，不动） | 核实后 7 类缺陷里 4 类已有入口可标（夹注两类走 JiazhuPanel，界行残段/邻字残墨走 CutlinePanel 干扰标签），3 类（顶部被切/書被劈/范围外）真缺口，涉及新锚点设计，方案见 finished/Step3-逐字切分/06-缺陷标注入口盘点.md（已归档，暂不实现） | 见 finished/Step3-逐字切分/任务书-页面结构统一.md 完工记录 |
 | Step4 字框收缩 | R4 尺子 + flags 分布（truncated/contaminated/boundary_ink/frame_bars） | flags 人工核实（现缺入口，见已有04号卡） | 缝形态标注 | 04号任务卡目标一致，合并处理 |
 | Step5-a 库匹配 | ✅ 已完成（2026-09-11）。匹配档位分布（same/unsure/diff 计数）+ 护栏触发计数（`glyph_match_summary`） | `GlyphMatchPanel` 单点查询调试工具（查询图与库里刻例并排比对，不是人裁交互——候选人裁涉及新准入通道政策，留给下一轮） | — | 先出方案（08号卡）再实现，无头 Chrome 实测通过 |
 | Step5-b 生僻字候选 | ✅ 已完成（2026-09-11）。核实"待判位列表"后结论是不需要——该集合属于 Step7 review 队列口径，重复实现会口径分裂，本次不改代码 | `RarePanel`（已有，查询工具形态） | — | 核实结论见 5b-生僻字候选/03号卡 |

@@ -57,7 +57,6 @@
 ## 构建数据集、审查页、字表、对照表（39）
 
 - `build_book_variants.py`：本书用字账：从产物 + 字形库 + 整理本语料派生 ``config/variants/books/<edition>.json``。
-- `build_border_bottom_review.py`：生成「下版框存墨判读」审查页：某页的下内框到底印上了没有 + 版框几何统计。
 - `build_border_gold_reviews.py`：Step1 的三个金标标注页（列探测 / 抬头 / 外框外延）。
 - `build_char_ocr_gold.py`：建 `char-ocr` 金标分片：单字 OCR 的验收集（换引擎时的尺子）。
 - `build_char_review.py`：按字复核页：把指定几个字的**全部**字位排成一页，大图 + 上下文，**当场就能改**。
@@ -99,7 +98,6 @@
 ## 导出（格式、审查材料、金标）（11）
 
 - `export_border_review_cards.py`：为 Step1 的三个金标标注页一次性备料（探测跑一遍，出三种卡片素材）。
-- `export_column_border_gold.py`：把「单列矫正·上下版框核校」的人裁结果并进 column-warp 金标。
 - `export_column_warp_gold.py`：把「单列矫正·文字带核校」标注页里的人裁结果导成 column-warp 金标。
 - `export_confusable_prompt.py`：把形近对消歧集导成**不含答案**的题面，供大模型（或人）盲测。
 - `export_step3_input.py`：把 Step2 已经处理好、且**过了金标**的列推给 Step3 当输入。
@@ -181,7 +179,6 @@
 - `freeze_bottom_offset_gold.py`：把 `border-detection/bottom-offset` 的 68 条人工金标转成**绝对页面坐标**并冻结。
 - `harvest_shadow_review.py`：把「影子≠现字」审查页（Artifact）上的人裁收回来，写成裁定事件。幂等。
 - `ia_download_zongmu.py`：下载武英殿刻本《钦定四库全书总目》全套扫描（Internet Archive）。全书 99 册两段编号，`--vols 11-20` 按册号选，缺省取 `_tif.zip`（与现有原图逐像素一致）。
-- `ingest_cutline_flip_verdicts.py`：切分裁决台（A/B 盲裁）的裁决 → `char-segmentation/touching-cuts` 金标。
 - `kage_render_glyphwiki.py`：把 GlyphWiki 的 KAGE 字形离线渲染成位图——给「Unicode 未收字」造模板的原型。
 - `kangxi_crossval.py`：康熙字典字頭切圖的交叉驗證：把「可能標錯的字」全部挑出來人審。
 - `kangxi_headwords.py`：康熙字典（CADAL 12 冊 DjVu，中華書局影印同文書局本）字頭切圖。
@@ -202,7 +199,6 @@
 - `render_self_assess.py`：把自评样本渲染成判读表：〔语境图（红框=紧裁框）｜成品图块〕。
 - `repair_seed_queue.py`：种子队列体检 + 修复：唯一性、幽灵行、上下文错位。
 - `replay_recrops.py`：把数据集里的人工重切框重新贴回产物（整册重跑之后必跑）。
-- `report_collate_group.py`：Step8 复核报告：把某一类人裁结论逐处列出（带图、字对、前后各 10 字上下文），出 md + html（+ pdf）。
 - `report_intrusions.py`：版面线侵入全书扫描 → 回流上游（G2 行列识别 / G3 字符网格）的证据报告。
 - `research_split_scan.py`：调查脚本：全册扫描 _split_touching 的工作面（P2 #12 曲线切分前置量面）。
 - `reshift_cutline_gold.py`：切线金标坐标整体平移：Step2 列窗上界变了，把金标搬到当前坐标系。
@@ -217,7 +213,6 @@
 - `shadow_gate_eval.py`：影子放行闸的离线评估：对一份已落盘的 seed_admit 产物，统计「若开 shadow_veto 会降级哪些格」。
 - `shadow_gate_train.py`：训练影子放行闸的模型文件（带元数据 + 指纹）。
 - `siku_volume_extract.py`：四庫總目整册标点层（A4）＋实体层（A5）流水线。逻辑在 guji-manager `guji_manager/render/siku_extract.py`。
-- `snapshot_recognize_profile.py`：recognize-profile 全量样本巡检（**脚本，不是 pytest 测试**）。
 - `stat_verdict_evidence.py`：只读统计：各书现有裁定事件里带 anchor / bbox / 图像指纹 / 产物版本的比例。
 - `struct_gold_residual.py`：结构金标：把 300 张卡按「模型预测 vs IDS 表全部拆法」分三类，只把真有分歧的留给人裁。
 - `survey_review_queue.py`：人审队列普查：谁在队列里、为什么、哪路信号对、哪条新通道能吃掉多少。

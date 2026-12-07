@@ -4,7 +4,7 @@
 > 本仓只剩 pipeline：Step、引擎、产物契约、Step 读人裁（`feedback.lookup/bindings…`、`gold.store`）、取钉版输入（`ops.model_blobs`、`datastore.client`）、Step9 汇总，以及 `guji` 命令行入口（`cli_v2`，pipeline／step／status 等）。
 > 其余命令（db、store、close-check、cache、job…）由 guji-manager 经入口点 `guji.commands` 并进 `guji`；`guji pipeline` 的开跑准备、自动存包、status 报告经 `core/hooks.py` 的钩子（入口点 `guji.hooks`）由 manager 提供。
 > 控制台门面在 `guji_manager.console_api`，本仓 `console_api.py` 只留转发，控制台换完 import 后删。
-> 守卫：`tests/test_architecture.py`（pipeline 不许 import manager，存量 0 条）。搬迁经过：P0 安全网 → P1 拆 cli_v2 → P2 冷的顶层（四批）→ P3 任务库 → P4 中层、钩子 → P5 底层（datastore、消费者、任务库存储）→ P6 收尾，manager 0.1.0–0.4.0、cv #880–#1056；每批 manager 先发版、cv 删除同日合，各册指纹始终不变。
+> 守卫：`tests/guards/test_architecture.py`（pipeline 不许 import manager，存量 0 条）。搬迁经过：P0 安全网 → P1 拆 cli_v2 → P2 冷的顶层（四批）→ P3 任务库 → P4 中层、钩子 → P5 底层（datastore、消费者、任务库存储）→ P6 收尾，manager 0.1.0–0.4.0、cv #880–#1056；每批 manager 先发版、cv 删除同日合，各册指纹始终不变。
 > 下文是当初的设计稿，数字是 10-27 的，保留备查。
 
 > 起因：sheldon 2026-10-26——cv 包太大。拆成两部分：**pipeline**（图像处理、切分、文字识别）和**pipeline manager**（调用 pipeline，并管工作区、原图取图、打包上传中心库、R2、任务库等一切对外交互）。
@@ -62,7 +62,7 @@
 
 ## 三、分界规则（写进守卫测试）
 
-1. **方向**：manager 可以 import pipeline 的**公开面**；pipeline 不许 import manager（含函数内惰性 import）。现有 `tests/test_architecture.py` 的层级机制直接扩展：给每个顶层包加 `side = pipeline | manager`，新增守卫「pipeline → manager 一条都不许」。
+1. **方向**：manager 可以 import pipeline 的**公开面**；pipeline 不许 import manager（含函数内惰性 import）。现有 `tests/guards/test_architecture.py` 的层级机制直接扩展：给每个顶层包加 `side = pipeline | manager`，新增守卫「pipeline → manager 一条都不许」。
 2. **公开面**：pipeline 只导出 `open_guji_cv.api`（新，薄层：跑 pipeline／step、读 status、读 manifest、读册配置、版本信息）和 `open_guji_cv.products.kinds`（schema）。manager 不 import `clustering` `utils` `steps` 的内部。
 3. **不联网**：pipeline 内不得出现 psycopg、R2、HTTP 取图、令牌读取。取不到输入就报「缺 X，请 manager 先 pull」，不要自己去拉（现在 `seeding`、`font_pack` 缺了会自己去 R2 取，见第四节）。
 4. **环境变量**：pipeline 只认路径类（`GUJI_WORKSPACE` 等）与行为开关；`GUJI_DATA_TOKEN` 之类凭据只给 manager。

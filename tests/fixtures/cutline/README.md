@@ -14,7 +14,7 @@
 - 冻结基线:cv main `28a500f`,snap `snap/96mid1ogzk/vol02/20261009T2340`(cv `2356bec`)。
 
 ## 怎么用
-- `tests/test_cutline_fixture.py`:钉**完整性**与 **rule-only 行为**(冻结列图 → 现行 `segment_column(cut_judge=None)` → boundaries 逐点 ≤0.5px 一致)。
+- `tests/cut/test_cutline_fixture.py`:钉**完整性**与 **rule-only 行为**(冻结列图 → 现行 `segment_column(cut_judge=None)` → boundaries 逐点 ≤0.5px 一致)。
   变红 = Step3 规则路径行为变了:预期的就重跑 `scripts/cutline_eval/build_fixture_cuts.py` 更新冻结值并在 PR 写清;否则是回归。
   已做变异验证:`INK_LAM` 0.8→0.4 变红(已还原)。
 - **U-Net 裁判路径(现役)不在测试里钉**:要 torch 与权重。有环境时用 `scripts/cutline_eval/eval_cutlines.py` 对账(金标 vs 现役切点)。
