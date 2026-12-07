@@ -1,17 +1,19 @@
 # Open Guji CV
 
-古籍图像 OCR 分析工具包：对古籍扫描图片进行逐字识别、版面检测与字符网格定位。
+古籍书影逐字识别管线：把扫描图做成逐字带坐标的文本。
 
 ---
 
-## 功能概述
+## 是什么
 
-- **版式自动分析**：自动识别古籍排版特征（边框类型、行列数、筒子页/半页、书脊阴影等）
-- **步骤化预处理**：裁书脊 → 裁边框 → 直线增强 → 倾斜校正 → 拆分半页 → 二值化
-- **版面检测**：检测边框（双层/单层）和列结构，输出带标注的可视化图
-- **字符网格检测**：逐列定位每个字符的边界框，输出结构化 JSON
-- **OCR 识别**：基于 PaddleOCR，支持 CPU 和 GPU 两种模式
-- **表格识别**：针对古籍中的表格页面，提取行列结构与单元格文字
+把一册古籍扫描图做成逐字带坐标的文本，分四大步：
+
+1. **版面**（layout）：版框、界行、列与页型；
+2. **切字**（cut）：每列切成一个个字格；
+3. **识字**（read）：给每格出候选字（参校本对位、字形库、OCR 等）；
+4. **定字**（decide）：合并证据定字，拿不准的送人审。
+
+步骤、产物与参数的事实表见 [doc/README.md](doc/README.md)；介绍与教程见 Wiki（[wiki/Home.md](wiki/Home.md)）。
 
 ---
 
@@ -19,8 +21,8 @@
 
 ### 前置要求
 
-- Python 3.10+
-- （可选）CUDA 12.x + NVIDIA GPU（RTX 3080 实测约 1.5 秒/页）
+- Python 3.12（`pyproject.toml` 允许 ≥3.10，开发与执行机都用 3.12）
+- [uv](https://docs.astral.sh/uv/)（改代码时建环境用）
 
 ### 0.（只跑不改代码时）用发版附件安装，不必克隆整仓
 
@@ -33,42 +35,19 @@ python install_release.py --dir <附件目录> [--extras cpu,datastore]
 
 语料走中心库（`guji db pull`）。**字体（`fonts/`）目前不在包里，`db pull` 也不取字体**：IDS 模板渲染（`groups/ids_parts.py`）和 `clustering/match.py` 缺字体时会静默变差，需自行把 `fonts/jigmo`、`iming`、`genmin` 放到 `open_guji_cv` 的上一级目录（或设 `GUJI_FONT_DIR`，对 match.py 无效）。要改代码才需要下面的克隆方式。
 
-### 1. 克隆仓库并创建虚拟环境
+### 1. 克隆仓库并建虚拟环境
+
+用 uv 建 `.venv`（Python 3.12）：
 
 ```bash
-git clone https://github.com/your-org/open-guji-cv.git
+git clone https://github.com/open-guji/open-guji-cv.git
 cd open-guji-cv
-python -m venv venv
+uv venv .venv --python 3.12 && uv pip install -e ".[torch,dev]"
 ```
 
-### 2a. CPU 模式安装
+整理一册书还要装 guji-manager（`uv pip install -e ../guji-manager`），要控制台再装 guji-console（`uv pip install -e ../guji-console`）。
 
-```bash
-venv/Scripts/pip install -e ".[cpu]"   # Windows
-# 或
-venv/bin/pip install -e ".[cpu]"        # Linux/macOS
-```
-
-### 2b. GPU 模式安装（推荐，速度约 7-8x）
-
-**Windows：**
-```bat
-install_gpu.bat
-```
-
-**Linux：**
-```bash
-bash install_gpu.sh
-```
-
-或手动执行：
-```bash
-# 安装 GPU 版 PaddlePaddle（适配 CUDA 12.x）
-pip install paddlepaddle-gpu -i https://www.paddlepaddle.org.cn/packages/stable/cu123/
-pip install -e ".[gpu]"
-```
-
-### 2c. 核对 opencv 版本（必须 5.0.x）
+### 2. 核对 opencv 版本（必须 5.0.x）
 
 切分结果依赖 opencv 版本：4.10 和 5.0 跑出的 row_segment 产物不同（cv#1098）。执行机与 `uv.lock` 都用 `opencv-python-headless` 5.0.0.93，`pyproject.toml` 钉在 `>=5.0,<5.1`。
 装了 paddle（`.[cpu]`／`.[gpu]`）的环境会顺带装上 `opencv-contrib-python` 4.x，把 headless 盖掉。装完一定核对：
@@ -81,86 +60,17 @@ pip uninstall -y opencv-contrib-python opencv-python && pip install --force-rein
 
 版本不对时本机切分结果和执行机对不上，本机干跑的对比不能作数。
 
-### 3. 设置环境变量（推荐）
-
-```bash
-export PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True   # 跳过模型源连接检查，加快启动
-export PYTHONIOENCODING=utf-8                         # Windows 控制台中文输出必须设置
-```
-
 ---
 
 ## 快速开始
 
-管线是 v2 切分链（`keben_body_v2`），由 `guji` 命令驱动。v1 的 `analyze / preprocess / extract / run` 已于 2026-10-06 退役删除。
-
 ```bash
-export PYTHONIOENCODING=utf-8
-export GUJI_WORKSPACE=<册所在的工作区>   # 册定义（books/*.yaml）从这里读
-
-guji pipeline keben_body_v2 <册> --pages all -w <工作区>   # 跑一册
-guji status <册> -w <工作区>                                # 看各步进度
+guji-cv pipeline guji_default <册> -w <工作区>                      # 四大步全跑
+guji-cv pipeline guji_default <册> --from cut --to cut -w <工作区>   # 只跑一个大步
+guji status <册> -w <工作区>                                         # 看各步进度
 ```
 
-链上前两步与页型相关：
-
-| 步骤 | 作用 |
-|------|------|
-| Step0 `page_survey` / `invert_detect` | 页面尺寸预检；反色带候选（只送审，不自动修） |
-| Step1 `border_detect` | 版框、界行、抬头框与列类型；出口闸判页型（`page_type` / 网格策略） |
-
-页型判别的口径、评测与局限见 `doc/经验/管线手册-踩坑与负结果.md`（§「怎么筛正文页」与 P0/P2 段）；整册操作流程见 `doc/archive/runbook/整理一册书.md`。
-
----
-
-## Python API
-
-```python
-from open_guji_cv.pipeline import GujiPipeline
-from open_guji_cv.profile import BookProfile
-
-pipeline = GujiPipeline(output_dir="output")
-
-# 版式分析
-profile = pipeline.analyze("data/book1/")
-
-# 预处理
-pipeline.process_book("data/book1/", profile=profile)
-
-# 版面检测
-pipeline.detect_layout_book("book1", profile=profile)
-
-# 字符网格检测
-pipeline.detect_char_grid("book1", profile=profile)
-
-# 完整管线（一步到位）
-pipeline.run_all("data/book1/", output_format="combined", clean=True)
-```
-
----
-
-## 测试数据
-
-`data/` 目录下包含 7 本古籍各 10 张样本图片，每本附有 `README.md` 描述排版特征：
-
-| 目录 | 内容 |
-|------|------|
-| `data/book1/` | 手写体，双层边框，每行 21 字 |
-| `data/book2/` | ~ |
-| `data/book3/` | ~ |
-| `data/book4/` | ~ |
-| `data/book5/` | ~ |
-| `data/book6/` | ~ |
-| `data/book7/` | 含表格页面（历法表格） |
-
----
-
-## 性能参考
-
-| 模式 | 配置 | 每页速度 |
-|------|------|----------|
-| CPU | — | ~11.4 秒/页 |
-| GPU | RTX 3080, CUDA 12.x | ~1.5 秒/页（首页约 8 秒含模型加载） |
+管线怎么选、各步做什么见 [wiki/管线全景.md](wiki/管线全景.md)。整册操作流程（新书启动、跑批、人审）见 [guji-manager](https://github.com/open-guji/guji-manager) 的文档与 Wiki。
 
 ---
 

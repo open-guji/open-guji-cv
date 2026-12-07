@@ -98,4 +98,4 @@
 
 ### v0.2（2026-10-17，v0.2.0）
 
-版本号规矩定成 `vX.Y.Z`；包分层守卫 `tests/test_architecture.py` 与 `doc/module_map.md`。
+版本号规矩定成 `vX.Y.Z`；包分层守卫 `tests/guards/test_architecture.py` 与 `doc/module_map.md`。

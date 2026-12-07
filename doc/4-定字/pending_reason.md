@@ -8,7 +8,7 @@
 
 - enum 真源是 guji-manager `review/pending_reasons.yaml`（`PendingReason`，导出 `python -m guji_manager.review.pending_reason --json`）；
   cv 存精简副本 `open_guji_cv/ops/pending_reasons.json`（code、category、route、owner、reviewer、priority），
-  测试 `tests/test_pending_reason_enum.py` 与 manager 导出逐项核对，不一致即失败（改了 yaml 就重新导出副本）。
+  测试 `tests/core/test_pending_reason_enum.py` 与 manager 导出逐项核对，不一致即失败（改了 yaml 就重新导出副本）。
 - cv 只写**第四步名下**的原因（副本里 `owner == "CV4"`，下表 18 个；常量 `core/decide_names.py::FINAL_PENDING_REASONS`）。
   判法在 `steps/char_decide_reasons.py`，逐条搬自 manager `review/reasons.py::classify`：按 priority 从小到大试，第一个命中的是这一格的原因；
   **第一个命中的若归别人**（切分 S、遮挡 D、库刻例 L02／L04、复审 X02–X04……），这格写 `None`，manager 自判类照旧覆盖，缺或 `unknown` 回退 `reasons_for_pending`。

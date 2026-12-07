@@ -7,11 +7,17 @@
 
 | 目录 | 时间 | 内容 |
 |---|---|---|
+| `a24/` | 11-03～06 | A24 研究脚本：整理本缺字按源文本取字与私用码一码一字（`pua_src/`）、私用码映射真字候选表与码表导出（`pua_table/`）、字组格 kNN 重放（`r4/`）、Z02 字组基线（`z02/`） |
 | `char_groups/` | 10-06 | 字组测试集（己已巳/日曰/入人八）建集、现行产物基线、语料搭配统计（overview#437，G0）；数据在 dataset `char-groups/` |
+| `free_layout/` | — | 自由版式管线（`keben_free`）产物叠图脚本：块、列缝、字框按种类着色（只读产物） |
+| `garble_guard/` | — | overview#427（C1）：`seed_admit._garble_guard` 在快照上重放量拦截／误拦；卷末大印方框探测原型（负结果） |
+| `m7/` | 10 月 | M7 形近字组与 IDS 拆字：字组普查与频率、切线／竖切审查页、U-Net 横切＋kNN 端到端评测、金标盘点等 |
+| `near_form/` | — | overview#428（N1）：形近字组（己已巳／日曰／入人八）各通道首选字错率、上下文表与否决规则评测 |
 | `pivot_family/` | 10-19 | 人审「以字找字」：近似字 → 异体族按字块图排序 vs 现役全表检索 vs 不排序（结论见 doc/research/人审找字-以字找字与异体族按图排序.md） |
 | `qtw_solo_replace/` | 09-28 | 几套 seed_admit 书级参数产物对比（overview#155） |
 | `s266_tail_frame/` | 09-29 | vol03 列尾下版框线复现台与 A/B 审查页（overview#266） |
 | `scripts_oneoff/` | 10-06 | 从 `scripts/` 挪来的 21 个一次性脚本：修数据（evict、relabel、backfill、rebind、repair）、迁移（migrate_*）、一次性评测与 A/B（eval_*、*_ab） |
+| `y1_admit/` | 10-06 | overview#454（Y1）：Step7 放行规则批量优化的沙箱重放与结论（README），vol04／vol05 金标与人裁 |
 | `yolo_tool_probe/` | 10-02 | yolo_tool 的 YOLO 模型在四庫 vol03 上的探针（F1） |
 | `yolo_release_compare/` | 10-19 | yolo_tool 切分 release（殿本全书 16,516 页）与 CV 同图对比、列字数先验实验 |
 
@@ -19,14 +25,14 @@
 
 | 目录 | 内容 |
 |---|---|
-| `../scripts/touch_resolve/`（12-04 挪去 scripts/；`seg/cut_select.py` 里一处属性 docstring（`JUDGE_MARGIN` 的说明）仍写旧路径：属性 docstring 进 row_segment 指纹，故留着） | 切点判官 U-Net 的训练与验证（`utils/cut_select.py` 用的模型） |
+| `../scripts/touch_resolve/`（12-04 挪去 scripts/；`seg/cut_select.py` 里一处属性 docstring（`JUDGE_MARGIN` 的说明）仍写旧路径：属性 docstring 进 row_segment 指纹，故留着） | 切点判官 U-Net 的训练与验证（`seg/cut_select.py` 用的模型） |
 | `metric_loss/` | 字形 CNN `glyph_cnn_r5` 的训练（`clustering/cnn_candidates.py` 用的模型） |
-| `shadow_admit/` | 影子放行模型（梯度提升树）训练、评估与审卡导出（`review/shadow.py`） |
+| `shadow_admit/` | 影子放行模型（梯度提升树）训练、评估与审卡导出（`review/shadow.py`，已迁 guji-manager `guji_manager/review/shadow.py`） |
 | `pagetype_model/` | 页型判别模型（`gates/border_detect_gate.py`） |
 | `replace_gate/` | Step5-d `replace` 段采信闸的数据与训练 |
 | `context_guard/` | context 通道护栏的标定 |
 | `rare_downstream/` | 生僻字候选下游消费的沙箱实测（`steps/align_ref.py`） |
 | `align_anchor_recall/` | 整理本锚定召回诊断（`steps/align_ref.py`） |
-| `qtw_libfail/` | 全唐文库缺字诊断（`review/borrow_first.py`） |
-| `seal_nolib/` | 印章遮挡格不进库（`tests/test_seal_nolib.py` 引用） |
+| `qtw_libfail/` | 全唐文库缺字诊断（`review/borrow_first.py`，已迁 guji-manager `guji_manager/review/borrow_first.py`） |
+| `seal_nolib/` | 印章遮挡格不进库（`find_and_evict.py`；原引用它的测试已删） |
 | `verdict_drift_check.py` | 人裁入库图块与现图块的漂移核查（`feedback/lookup.py`） |

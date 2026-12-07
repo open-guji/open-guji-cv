@@ -203,7 +203,7 @@ glyph.db（逐字节不变）和产物，数据目录与提交逐字节相同，
 后成为待推改动并推成功；两台机器之间 pull／push、旧版本被拒、`--force` 重拉、删文件与台账少行被拒、库里删了本地也删；
 新机器 pull 重建的 glyph.db 与从 git 字形库 rebuild 的全部表逐行相同；glyph.db 改了 push 前先导出；两台机器各自追加事件后 sync，两边的行都进库、另一台再 sync 拿到同一份文件，
 书 yaml 两边都改则 `SyncConflict` 且本地不动。
-守卫 `tests/test_central_paths.py`：包内不许从工作区根直接拼这些目录。
+守卫 `tests/guards/test_central_paths.py`：包内不许从工作区根直接拼这些目录。
 
 ### 实验分支（2026-10-19 起）
 

@@ -6,7 +6,7 @@
 本目录存各页的 HTML 快照（可离线看、可回滚）。**真源不是这份 README**——
 批次登记已随控制台重构（2026-09-10，`a200e37`）落地：真源是
 `review/batches/*.json`（批次表），本档由 `GET /api/batches.md` 从那边
-生成（人读用，勿手改条目；生成器见 `open_guji_cv/review/batches.py` 的
+生成（人读用，勿手改条目；生成器见 `guji_manager/review/batches.py`（已从 cv 迁到 guji-manager）的
 `render_registry_markdown`）。要看当下有哪些活跃批次，起控制台走「审查」tab，
 或调 `/api/batches.md`。
 
@@ -30,7 +30,7 @@
 
 | 页面 | URL | 快照/真源 | 再生 |
 |---|---|---|---|
-| **生僻字识别研究台账**（管线现状 / 两份调研 / 十六条想法 / 八次实验 / 六条负结果 / 下一步）| https://claude.ai/artifact/3YN5FD5LJvW8hHRHpiopfU | [research_dossier_2026-09-22.html](research_dossier_2026-09-22.html) | 纯静态页，**不是生成的**：内容的正本是设计稿 `structure_aware_recognition_design.md` §13、两份调研与任务卡；数字变了手改这份快照再**重发布到同一 URL** |
+| **生僻字识别研究台账**（管线现状 / 两份调研 / 十六条想法 / 八次实验 / 六条负结果 / 下一步）| https://claude.ai/artifact/3YN5FD5LJvW8hHRHpiopfU | `research_dossier_2026-09-22.html`（已出仓） | 纯静态页，**不是生成的**：内容的正本是设计稿 `structure_aware_recognition_design.md` §13、两份调研与任务卡；数字变了手改这份快照再**重发布到同一 URL** |
 
 ## 结构金标（Step5 结构感知，M2 / 任务卡 2026-09-22 T3）
 
@@ -42,15 +42,15 @@
 
 | 页面 | URL | 快照/真源 | 再生 |
 |---|---|---|---|
-| **vol03 列尾版框 A/B**（overview#266：列里残留的下版框线当 Step3 下界，改前/改后 100 列盲评，左右随机）| https://claude.ai/artifact/QQKNgCkHJSW5fUYZPrZNv7 | `s266_tail_frame_review.html`（快照已清理）；A/B 映射冻结在 [s266_tail_frame_cards.jsonl](s266_tail_frame_cards.jsonl)（`a_is` = A 边是 base 还是 new）| `research/s266_tail_frame/`（README）；收回 `harvest_verdicts.py`，按 cards 换算新/旧。**发布覆盖同一 URL** |
-| **vol03 小注拆分 A/B**（overview#266 补查：Step3 认下的雙行小注在 Step4 被整格发成正文，改前/改后 18 格盲评）| https://claude.ai/artifact/2DQo7AEHt1EzuDXXYin7oq | `s266_jiazhu_split_review.html`（快照已清理）；A/B 映射 [s266_jiazhu_split_cards.jsonl](s266_jiazhu_split_cards.jsonl) | `research/s266_tail_frame/build_review_jz.py`（先跑 `jz_diff.py`）。**发布覆盖同一 URL** |
-| **vol03 Step1 p49 + 105–108 重切 A/B**（overview#266 批次 b：p49 胖峰假竖线修复；105–108 按版心中线重切）| https://claude.ai/artifact/BESuoDAYjHNPyjThXbGShb | `s266_s1_review.html`（快照已清理）；A/B 映射 [s266_s1_cards.jsonl](s266_s1_cards.jsonl)；列号对应 [s266_col_remap_vol03.json](s266_col_remap_vol03.json) | `research/s266_tail_frame/build_review_s1.py`。**发布覆盖同一 URL** |
+| **vol03 列尾版框 A/B**（overview#266：列里残留的下版框线当 Step3 下界，改前/改后 100 列盲评，左右随机）| https://claude.ai/artifact/QQKNgCkHJSW5fUYZPrZNv7 | `s266_tail_frame_review.html`（快照已清理）；A/B 映射冻结在 `s266_tail_frame_cards.jsonl`（已出仓）（`a_is` = A 边是 base 还是 new）| `research/s266_tail_frame/`（README）；收回 `harvest_verdicts.py`，按 cards 换算新/旧。**发布覆盖同一 URL** |
+| **vol03 小注拆分 A/B**（overview#266 补查：Step3 认下的雙行小注在 Step4 被整格发成正文，改前/改后 18 格盲评）| https://claude.ai/artifact/2DQo7AEHt1EzuDXXYin7oq | `s266_jiazhu_split_review.html`（快照已清理）；A/B 映射 `s266_jiazhu_split_cards.jsonl`（已出仓） | `research/s266_tail_frame/build_review_jz.py`（先跑 `jz_diff.py`）。**发布覆盖同一 URL** |
+| **vol03 Step1 p49 + 105–108 重切 A/B**（overview#266 批次 b：p49 胖峰假竖线修复；105–108 按版心中线重切）| https://claude.ai/artifact/BESuoDAYjHNPyjThXbGShb | `s266_s1_review.html`（快照已清理）；A/B 映射 `s266_s1_cards.jsonl`（已出仓）；列号对应 `s266_col_remap_vol03.json`（已出仓） | `research/s266_tail_frame/build_review_s1.py`。**发布覆盖同一 URL** |
 
 ## 边框判读（Step1）
 
 | 页面 | URL | 快照/真源 | 再生 |
 |---|---|---|---|
-| **下版框存墨判读**（下内框印上了没有）| https://claude.ai/code/artifact/cd2e4252-01ff-46bb-915f-a266f9378a10 | `border_bottom_review.html`（快照已清理） | `python scripts/build_border_bottom_review.py`（默认 vol01 的 24,137,138,141——第一页是印得好的参照）|
+| **下版框存墨判读**（下内框印上了没有）| https://claude.ai/code/artifact/cd2e4252-01ff-46bb-915f-a266f9378a10 | `border_bottom_review.html`（快照已清理） | （脚本已删，页面为历史快照）`python scripts/build_border_bottom_review.py`（默认 vol01 的 24,137,138,141——第一页是印得好的参照）|
 
 **已判：vol01/137、138、141 的下内框都印上了，只是磨得极淡，金标是对的。**
 （此前「138 根本没印上」「141 算法本来就对」两条结论作废。）
@@ -354,7 +354,7 @@ triplets 的 hard 子集是**人裁**出来的（「用户亲眼裁定本例标�
 | 页面 | URL | 快照/真源 | 再生 |
 |---|---|---|---|
 | **图块出库裁决台**（逐块判能不能用，四层分层，**页面自存**）| https://claude.ai/code/artifact/69cdfc83-3117-496f-8209-265887e963af | `glyph_evict_review.html`（快照已清理）（快照）· 卡集 [glyph_evict_cards.jsonl](glyph_evict_cards.jsonl) | `scripts/build_glyph_evict_review.py` |
-| **排除名单复核台**（排除候选按「当初为什么排」分 10 类各抽 10 张，**页面自存**）| https://claude.ai/code/artifact/faf12f8f-4ede-41ce-8b4f-bd7254d003b9 | `exclusion_sample_review.html`（快照已清理）（快照）· 卡集 [exclusion_sample_cards.jsonl](exclusion_sample_cards.jsonl) | `PYTHONPATH=. python scripts/build_exclusion_sample_review.py` |
+| **排除名单复核台**（排除候选按「当初为什么排」分 10 类各抽 10 张，**页面自存**）| https://claude.ai/code/artifact/faf12f8f-4ede-41ce-8b4f-bd7254d003b9 | `exclusion_sample_review.html`（快照已清理）（快照）· 卡集 `exclusion_sample_cards.jsonl`（已出仓） | `PYTHONPATH=. python scripts/build_exclusion_sample_review.py` |
 
 形近误判裁决台第一轮 132 例里 73 例判「标注有误」，用户看完的结论是**大量图块
 本身带残留**（界行线、版框条、邻字整块混入、格线上飘切了半截），标签错只是症状。
@@ -402,7 +402,7 @@ triplets 的 hard 子集是**人裁**出来的（「用户亲眼裁定本例标�
 | vol01 對勘記 | https://claude.ai/code/artifact/cda67c8c-b5e9-48ac-99cb-f769652d71f4 | `vol01_duikanji.html`（快照已清理） | 三栏对照（原图/我的整理/整理本）|
 | 裁边失手体检 | https://claude.ai/code/artifact/717b2081-3e9f-4ea3-818c-50a184abb1b2 | `crop_review.html`（快照已清理） | vol02 抽样 14 页 s3_crop 中间产物：133/135/107 三页裁剪失败残留大片空白，根子在 content_bounds 边框线检测阈值（2026-08-27，浓墨粘连截断专题的新根因线索，待修）|
 | 版框线批量检测 | https://claude.ai/code/artifact/7d730326-db8f-4046-bbee-8162950da09d | **HTML 快照不入库**（5.6MB，原始图+裁剪图各 5 页整页图内嵌 base64）| 生成脚本见下；页面现在是**原始扫描 vs s3 裁剪产物**并排对比（2026-08-28 更新，覆盖同一 URL）。5 个样本页跑 `peak_line_search`（半高宽匹配度 + 位置角度联合搜索，见 [peak_line_search.md](../doc/design/peak_line_search.md)）：4/5 页两种输入结果一致或更好——职名页（vol01/90）在原始图上顶/底边框从裁剪产物的退化结果（宽度=1px）恢复正常，说明退化是 s3 裁剪裁掉边框造成的信息丢失；抬头页（vol01/33）顶部边框被抬头小框干扰的问题两边都在，确认是内容结构性问题跟预处理无关；vol02/133 底部边框比 `border_detect.py` 生产算法偏 41px 两边复现一致。裁剪产物版：`scripts/find_border_lines.py --pages vol02/133:9 vol02/135:9 vol01/33:9 vol01/90:9 vol01/171:9 --root <s3裁剪跳过s4增强产物根目录> --report report.html`；原始图对比版用的是内部脚本 `build_raw_vs_crop_report.py`（未入库，调用同一个 `analyze_page`/`draw_overlay` API，原始图源 `rebuild_src/<book>/<page>.tif`）|
-| 列内字格纵向边界：算法演进 | https://claude.ai/code/artifact/642f222d-c2e9-4f62-98ca-29d6110f2880 | **HTML 快照不入库**（base64 内嵌列图，多轮重发） | vol02/135 九列从"硬分21等分"(36px/102px) 一路试到最终版弹性DP(候选=波谷+页面共享周期先验+间距比例硬界+首尾padding硬界，均值2.5~4.2px/最大8~21px)，中间十几版尝试(独立最近邻snap漏选、纯DP整段滑格、自估周期偏差等)及各自失败模式的可视化记录。产物代码见 `open_guji_cv/utils/row_boundaries.py`，设计记录见 [row_boundaries_design.md](../doc/design/row_boundaries_design.md)，人工核校金标见 `open-guji-dataset/char-segmentation/row-boundaries`（交互标注工具是这轮探索里第一次用 `claude.use('artifact')` 自存能力做的可拖拽标注页）|
+| 列内字格纵向边界：算法演进 | https://claude.ai/code/artifact/642f222d-c2e9-4f62-98ca-29d6110f2880 | **HTML 快照不入库**（base64 内嵌列图，多轮重发） | vol02/135 九列从"硬分21等分"(36px/102px) 一路试到最终版弹性DP(候选=波谷+页面共享周期先验+间距比例硬界+首尾padding硬界，均值2.5~4.2px/最大8~21px)，中间十几版尝试(独立最近邻snap漏选、纯DP整段滑格、自估周期偏差等)及各自失败模式的可视化记录。产物代码见 `open_guji_cv/impl/keben/row_boundaries.py`，设计记录见 [row_boundaries_design.md](../doc/design/row_boundaries_design.md)，人工核校金标见 `open-guji-dataset/char-segmentation/row-boundaries`（交互标注工具是这轮探索里第一次用 `claude.use('artifact')` 自存能力做的可拖拽标注页）|
 | vol01/33 抬头列人工标注 | https://claude.ai/code/artifact/5c51122c-0573-4956-87de-e9a33419a207 | **HTML 快照不入库**（base64 内嵌 9 列图，交互页会自存） | 给"抬头列放宽DP窗口"这个改动配金标：种子取自当时(未修)算法输出，标注过程中发现抬头列分两种——列4抬头但格数不变、列1/2/3抬头到能多塞一个字（第一版工具按统一21格设计，漏了这种情况，补了一版每列可独立设格数的工具才补全）。生成脚本（未入库）`build_annotate_v33_tool.py`/`build_annotate_v33_tool_v2.py`，同上一行的自存标注页是同一套模板 |
 | vol01 新算法逐字框选（十页） | https://claude.ai/code/artifact/6f054ade-34f7-4169-8b81-e5eaf82e0ffd | **HTML 快照不入库**（base64 内嵌 10 页整页图，约 15MB）| `row_boundaries.py` 合并main后的整体效果抽查，vol01 133~142 共10个未进过任何审查工作流的正文页。v1版版框/列线用生产 `phase3_char_grid` 产物；用户指出"列线探测和去斜也该用新算法(`peak_line_search.py`)，更准"——v2版换成竖直界行+上下边框用 `peak_line_search` 逐条线单独找(位置+角度联合搜索)，**每列按自己两条边线的平均斜率单独去斜**(不是全页共享一个shear——同页不同列残余倾角能差到0.008，两千像素高的列头尾错开近20px，共享shear会在偏差大的列上把相邻字连通体判串，v1图上"譜"那列多处两字框成一格的问题根子在此，v2已修，逐列单独调用`CharExtractor.extract_page`纠正)。133/134两页(凡例类短行版式，单列常有大段真空白)仍有已知的长空白区伪框问题(空白区无真实波谷信号，纯合成候选撑可行性)，图上标了提示。生成脚本（未入库）`run_new_algo_pages_v3.py` + `build_new_algo_gallery.py`（v1版`run_new_algo_pages.py`已废弃） |
 | Step1边框探测金标标注 | https://claude.ai/code/artifact/9d721dd1-1e8e-4a91-bdea-e874f9daf880 | **HTML 快照不入库**（base64 内嵌 5 页整页图，约 3.3MB，交互页会自存） | 切分管线重定义（[segmentation_v2_pipeline.md](../doc/经验/切分四步-研发记录.md)）Step1的第一批金标：2普通页(vol01/137、138) + 3抬头页(vol01/32、33、49——32/49是这轮新确认的真实抬头页，此前只深入分析过33)。图源用最原始扫描(`rebuild_src`，不用s3裁剪+s4直线增强产物，用户要求不要预处理)。种子取自 `peak_line_search` 自动探测(10条竖直内边框/界行+上下2条水平内边框，按标准像素坐标存两端点方便拖)；新加**外边框**——上下各一条外层、纸边那一侧(偶数页左/奇数页右，版心装订侧没有)一条竖直外边框，跟对应内边框斜率锁定、单手柄只调偏移量(目前没有外边框自动探测，种子是粗猜的起点)；抬头页额外可以加"抬头框"标记(外/内上边框y值)。导出后用 `border_geometry.py` 的 `from_endpoints` 转成新坐标系(右上角原点/从右到左/从1开始)存进金标。生成脚本（未入库）`gen_border_gold_seed.py` + `build_border_gold_tool.py` |

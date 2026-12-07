@@ -28,17 +28,25 @@ workspace/                 一个最小的工作区（布局同 core/workspace.p
                            黑白、已剪切半页、双层版框有界行、八列二十一字）
   corpus/reference.txt     17 KB 小语料，从 corpus/ 复制
 colend/                    列端(Step2 上/下端版框)回归 fixture:vol02 B 批 231 端的整列 1-bit 图 + 冻结档位 + 人判
-                           (≈2.5 MB,2026-10-11,Esme;见 colend/README.md)。`test_colend_fixture.py` 钉行为
+                           (≈2.5 MB,2026-10-11,Esme;见 colend/README.md)。`cut/test_colend_fixture.py` 钉行为
 inner_gap/R002_sj_r64.json  字内落缝（seg check inner_gap）回归：史記 r64 main 18 列的行墨（逐行墨宽，行程编码）、格、格态
-                           与该报的格线（240 KB，2026-11-14，A22；史記台账 R002）。`test_seg_screen.py` 钉行为
+                           与该报的格线（240 KB，2026-11-14，A22；史記台账 R002）。`seg/test_seg_screen.py` 钉行为
 yolo_tool/001_project_p0.json
                            yolo_tool 真实工程文件（open-guji/yolo_tool `15c5f88`
                            pdfs_demo/diff/001_project.json）的第 0 页，51 KB；
-                           test_guji_page_yolo.py 的往返一致性输入（2026-10-02）
+                           guji-manager `tests/from_cv/test_guji_page_yolo.py` 的往返一致性输入（2026-10-02）
+cutline/                   Step3 切线回归：vol02 A 批 196 条切线金标涉及的 178 列 1-bit 列图 + manifest
+                           (≈2.3 MB,2026-10-11;见 cutline/README.md)。`cut/test_cutline_fixture.py` 钉行为
+slot_mask/split_chars.json 殿本 vol04 三列真实行投影与格位（28 KB，2026-10-19）；合成投影复现不出劈字，
+                           冻住一维投影。`impl/test_row_boundaries_slot_mask.py` 用
+zy/vol28_170_5_7_yu.png    殿本 vol28:170:5:7「于」字块一张（8 KB）；`groups/test_groups_long_tail.py` 的
+                           zy 组笔画判法回归
 ```
 
+整个目录约 5.8 MB（2026-12-07 量）。
+
 为什么复制而不是直接指 `data/` 和 `corpus/`：那两个是生产数据，会换批、会
-重建；测试数据跟着它们变，就又回到「数据一变测试就红」。复制过来一共 1.2 MB，
+重建；测试数据跟着它们变，就又回到「数据一变测试就红」。复制过来的 `workspace/` 约 0.45 MB，
 换来的是这批测试十年不动。
 
 `keben.yaml` 里的 `bottom_gap: 188.0` / `period_prior: 56.0` 是拿这三张图实测的
@@ -54,9 +62,8 @@ yolo_tool/001_project_p0.json
 | `ws` | 一个**可写**的隔离工作区（这份 fixture 复制进 tmp），`GUJI_WORKSPACE` 已指好 |
 | `keben_book` | `load_book("keben")` |
 | `fixture_page` / `fixture_page_path` | 冻结样页 1 的灰度图 / 路径（**只读**） |
-| `gold_root` + `write_gold_shard()` | 空金标根，分片内容测试自己写 |
 
 没有 fixture 覆盖到的，就在测试文件里自己造——产物都是 pydantic 模型，
 `Borders(...)`、`PageCells(...)` 直接构造，不要去扫 `products/` 看碰巧有什么。
 
-`tests/test_suite_hygiene.py` 会扫测试源码，拦住重新长出来的仓外依赖。
+`tests/guards/test_suite_hygiene.py` 会扫测试源码，拦住重新长出来的仓外依赖。

@@ -31,7 +31,7 @@
 > 本机的副本在工作区外的数据目录 `$GUJI_DATA_HOME/<分支>/<工作区 id>/`（缺省 `~/.guji-data`），布局同下表；
 > 工作区根只留 `workspace.yaml` 和标记 `.central.json`。旧工作区用 `guji db migrate -w <工作区>` 迁一次，
 > 之后 `guji db pull` / `guji db push` 同步，细则见 [datastore.md](datastore.md) 第六节。`core/workspace.py`
-> 的路径函数见到标记就指向数据目录，代码里不许从工作区根直接拼这些目录（守卫 `tests/test_central_paths.py`）。
+> 的路径函数见到标记就指向数据目录，代码里不许从工作区根直接拼这些目录（守卫 `tests/guards/test_central_paths.py`）。
 
 | 路径 | 内容 | 存哪 | 由谁写 |
 |---|---|---|---|

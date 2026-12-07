@@ -11,7 +11,7 @@
 | `samples/` | 各版样例数据 |
 
 标点层 `NNN.punct.json`、实体层 `NNN.entity.json` 的字段规范在 `guji-format` 仓（04 标点、05 实体）；
-本仓的产出脚本是 `open_guji_cv/render/{punct_extract,entity_extract,siku_extract}.py`（CLI `scripts/siku_volume_extract.py`）。
+产出模块已迁到 guji-manager：`guji_manager/render/{punct_extract,entity_extract,siku_extract}.py`；本仓 CLI 仍是 `scripts/siku_volume_extract.py`。
 
 ## book-text `original` 的版本号（T67，overview#400，用户 10-05 定）
 

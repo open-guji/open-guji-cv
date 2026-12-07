@@ -11,7 +11,7 @@
 | 规矩（本文） | `doc/4-定字/字组/README.md` | 手写 |
 | 日曰、己已巳按文意定字（旧称折叠组，是 near 组的处理方式，不是类型）：框架、书级参数、每本书怎么标定 | [折叠组.md](折叠组.md) | 手写（2026-11-06） |
 | 方法论：什么样的字组用哪种方法、换书怎么做 | [方法论/README.md](方法论/README.md)（总览＋7 篇分篇） | 手写（2026-11-01 起，并入原 ai-team《形近字组方法与判法规则》） |
-| 有哪些组：成员、类型、3b 看图方法、文意／宽高开关、action、门槛、第四步方法数组、配置文件、模板库 | [字组总表.md](字组总表.md) | 由 `config/near_groups/registry.json`＋`v2.json` 生成：`python -m open_guji_cv.groups.catalog`（同时刷新各组卡标题下的登记表块）。改了真源不重生成，`tests/test_groups_catalog.py` 会红 |
+| 有哪些组：成员、类型、3b 看图方法、文意／宽高开关、action、门槛、第四步方法数组、配置文件、模板库 | [字组总表.md](字组总表.md) | 由 `config/near_groups/registry.json`＋`v2.json` 生成：`python -m open_guji_cv.groups.catalog`（同时刷新各组卡标题下的登记表块）。改了真源不重生成，`tests/scripts/test_groups_catalog.py` 会红 |
 | 一组的来龙去脉：字形差别、为什么这么判、试过的和负结果、人工数据、待办 | `doc/4-定字/字组/<组 id>.md`（一组一张卡） | 手写，模板见第五节 |
 | 各组做得怎么样：出现格、组判率、放行率、送审、人裁核对 | dataset 仓 `char-groups/status/<日期>-<标签>.md`，每组 × 每册明细在同名 `.json` | 每轮重落后跑 `guji groups status`，见第四节 |
 | 人工数据 | dataset 仓 `char-groups/labels/unified.jsonl` 汇总；原件在 `char-groups/variant/<组>/`、`review/` | 见第三节 |
