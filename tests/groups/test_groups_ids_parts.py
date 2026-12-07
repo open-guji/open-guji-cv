@@ -1,13 +1,11 @@
-"""M7 块 C4：字体模板的每段二选一。依赖仓里 fonts/（自由字体）；字体文件缺失时跳过。"""
+"""M7 块 C4：字体模板的每段二选一。依赖仓里 fonts/（自由字体，随 git 走；缺了就失败）。"""
 
 import numpy as np
-import pytest
 
 from open_guji_cv.groups.ids_parts import build_bank, choose, font_parts, fonts_for, norm_part
 
 SL = {"彝": ("彑", "米糸", "廾"), "彞": ("彐", "米糸", "廾"), "彜": ("彑", "米分", "廾"),
       "彛": ("彐", "米分", "廾"), "𢑴": ("彐", "米糸", "大"), "𢑱": ("彑", "米分", "大")}
-pytestmark = pytest.mark.skipif(not fonts_for("彝"), reason="fonts/ 缺失")
 
 
 def test_every_member_has_a_font_and_bank_has_both_options_per_slot():

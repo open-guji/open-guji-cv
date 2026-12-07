@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 torch = pytest.importorskip("torch")
+pytestmark = pytest.mark.needs_r2   # 要 R2 按 sha 钉死的 CNN checkpoint models/glyph_cnn_r5（conftest 开跑前取回，缺了失败不跳过）
 
 _REPO = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location(
@@ -27,8 +28,6 @@ def _ckpt(tmp_path) -> Path:
     tmp ckpt 会让『new_path 是不是刚被这条测试建出来的』这件事被同会话里
     别的测试（用了同一个字表）提前建好而污染，钉不住这个断言。"""
     from open_guji_cv.clustering.cnn_candidates import DEFAULT_CKPT
-    if not DEFAULT_CKPT.exists():
-        pytest.skip("没有 checkpoint")
     p = tmp_path / "best.pt"
     p.write_bytes(DEFAULT_CKPT.read_bytes())
     return p

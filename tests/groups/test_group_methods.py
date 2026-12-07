@@ -104,8 +104,7 @@ def test_image_methods_without_patch_are_pending():
 def test_composite_crop_equals_registered_region(monkeypatch):
     """取框→HOG 与直接按 SPECS 的取框调整字判法结果一致（教敎）。"""
     from open_guji_cv.groups import ids_online
-    if not ids_online.has_bank("jiao"):
-        pytest.skip("没有教敎模板库")
+    assert ids_online.has_bank("jiao"), "缺 config/groups/jiao/ids_bank.json（随 git 走）"
     rng = np.random.default_rng(0)
     img = np.full((60, 60), 255, np.uint8)
     img[10:50, 10:50] = (rng.random((40, 40)) > 0.6) * 255

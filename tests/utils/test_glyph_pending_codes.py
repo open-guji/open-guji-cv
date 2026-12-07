@@ -1,10 +1,14 @@
-"""待收字登记表（research/a24/pua_src/glyph_pending_codes.json）的格式守卫：每项都是「来源:U+XXXX」，
-来源只能是已知的两套码，且不重复前缀（曾写成 daizhige:daizhige:U+…，和回查出的码永远对不上）。"""
+"""待收字登记表的格式守卫：每项都是「来源:U+XXXX」，来源只能是已知的两套码，且不重复前缀
+（曾写成 daizhige:daizhige:U+…，和回查出的码永远对不上）。
+
+读冻结件 `tests/fixtures/pua/glyph_pending_codes.json`（2026-12-07 从 `research/a24/pua_src/` 同名文件
+@89941bc 复制；测试只依赖 tests/ 下冻结的数据）。研究侧重导登记表（`research/a24/pua_table/export_registry.py`）
+后若写法变了，要同步换这份冻结件。"""
 import json
 import re
 from pathlib import Path
 
-REG = Path(__file__).resolve().parents[2] / "research" / "a24" / "pua_src" / "glyph_pending_codes.json"
+REG = Path(__file__).resolve().parents[1] / "fixtures" / "pua" / "glyph_pending_codes.json"
 ITEM = re.compile(r"^(daizhige|siku-qiefen-v2):U\+[0-9A-F]{4,6}$")
 
 

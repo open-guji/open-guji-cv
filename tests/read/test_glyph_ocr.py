@@ -108,8 +108,8 @@ def test_steps_wire_ocr_into_3c_and_final(tmp_path, monkeypatch):
     assert {c.char: c.evidence.get("glyph_ocr") for c in fin.cands}["乙"] == {"rank": 1, "s": 0.99}
 
 
-@pytest.mark.skipif(importlib.util.find_spec("onnxruntime") is None or not list(uni_ocr.model_dir().glob("model.onnx.part*")),
-                    reason="没装 onnxruntime 或没取回 models/glyph_ocr_unicode_v1 分片")
+@pytest.mark.needs_r2   # 要 R2 钉死的 models/glyph_ocr_unicode_v1 分片（缺了失败）
+@pytest.mark.skipif(importlib.util.find_spec("onnxruntime") is None, reason="没装 onnxruntime（可选件）")
 def test_real_model_reads_rendered_char():
     from PIL import Image, ImageDraw, ImageFont
     from open_guji_cv.cv_root import cv_root
