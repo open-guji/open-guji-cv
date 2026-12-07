@@ -2,7 +2,7 @@
 """`v2:vol01:48:2:-1`：库里存的字是「王」，目视核对后应为「聖」——改字命令。
 
     GUJI_GLYPH_DB=<glyph.db> GUJI_FEEDBACK_DIR=<workspace>/feedback \
-        PYTHONPATH=. python scripts/relabel_vol01_48_2_neg1.py [--apply]
+        PYTHONPATH=. python research/scripts_oneoff/relabel_vol01_48_2_neg1.py [--apply]
 
 默认（不带 `--apply`）：只打印当前库里这条实例记的字 + 写一条 `glyph_audit`
 `relabel` 事件（留痕，不改库）+ 过一遍 `dry_run=True` 的路由（同上，glyph_audit
@@ -32,7 +32,7 @@ import argparse
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from guji_manager.feedback.consumers import route_and_consume  # noqa: E402

@@ -2,12 +2,12 @@
 
 分两个阶段，**先 prepare，再 push**，每次只做一件事，重复跑安全：
 
-  python scripts/migrate_corpus_layers.py prepare -w <殿本工作区>
+  python research/scripts_oneoff/migrate_corpus_layers.py prepare -w <殿本工作区>
       只写本机（数据目录）和 R2（按哈希存，只增）：拉最新 → 放 book_prompt.json → 出全局层新版 b<M>
       （不推）→ 出书库新版 v<N>（两级清单）→ 十册各登钉子账 → verify 全部干净 → 大文件上传 R2。
       不改册 yaml、不推中心库。
 
-  python scripts/migrate_corpus_layers.py push -w <殿本工作区> [--yes]
+  python research/scripts_oneoff/migrate_corpus_layers.py push -w <殿本工作区> [--yes]
       把 prepare 出的东西推进中心库：先全局层（corpus-base，升级脚本身份），再殿本工作区
       （书库 v<N>、钉子账、book_prompt.json）。缺省只演练；**真推要 --yes，而且要 sheldon 一句同意**。
 
@@ -24,7 +24,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 BOOK_PROMPT = {"book_desc": "《四庫全書總目》殿本刻本"}

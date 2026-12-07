@@ -3,6 +3,8 @@ __pycache__/
 # .claude/ 曾被整体忽略，但仓库里其实一直跟踪着 23 个文件（settings、doc、
 # scripts）——只有**新增**的文件会被静默漏掉：pipeline_handbook.md 写完
 # 提交时就这么丢过一次。这里是项目的设计文档与协作约定，本来就该入库。
+# 本机的 Claude Code 设置（各人各机不同，不入库）
+.claude/settings.local.json
 dist/
 # 例外：控制台 v2 前端构建产物**要入库**（用户 2026-09-11 定，见 overview 仓
 # 进度/控制台重构v2/方案.md §一/§七：开发工作台与 open-guji-cv 运行环境分离，
