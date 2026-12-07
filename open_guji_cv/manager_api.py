@@ -27,7 +27,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "wenyi_groups": ("groups.wenyi", "groups"),
     "wenyi_no_human_groups": ("groups.wenyi", "no_human_groups"),
     "wenyi_groups_for": ("groups.wenyi", "wenyi_groups_for"),     # 按书取混用字组（12-04 混用字组 v2 第 3 步）
-    "wenyi_mixed_pairs_for": ("groups.wenyi", "mixed_pairs_for"),  # 这本书的放行 A 档字对（wenyi_kind=mixed）
     # 待审原因码表（manager pending-stats，2026-11-03）
     # opinions（P2 搬去 manager，2026-11-02）
     "data_home": ("core.workspace", "data_home"),
@@ -59,9 +58,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "imread": ("utils.image_io", "imread"),
     # 按格号取格图（CV4 2026-12-02，doc/参考/取图口径.md）：右上原点 x→W−1−x 的唯一入口
     "crop_cell": ("feedback.cell_image", "crop_cell"),
-    "crop_cell_by_key": ("feedback.cell_image", "crop_cell_by_key"),
     "to_tl_box": ("feedback.cell_image", "to_tl_box"),
-    "key_of_u": ("feedback.cell_image", "key_of_u"),
     "steps": ("steps", None),
     "ProductMissing": ("errors", "ProductMissing"),
     "out": ("cli_v2", "_out"),
@@ -116,7 +113,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "library_summary": ("clustering.glyph_ledger", "library_summary"),
     "core_model_pack": ("core.model_pack", None),
     "core_book_code": ("core.book_code", None),     # 书级代码 guji code（2026-11-09）
-    "core_lib_pins": ("core.lib_pins", None),
     "core_font_files": ("core.font_files", None),
     "groups_registry": ("groups.registry", None),
     "GROUPS": ("groups", "GROUPS"),
@@ -216,24 +212,14 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "_PARTNER": ("clustering.match", "_PARTNER"),
     "_safe": ("clustering.glyph_db", "_safe"),
     "K_MIN": ("clustering.glyph_db", "K_MIN"),
-    # 参校本属性（D 块 reasons.py 按页读形态，2026-11-08）
-    "RefProfile": ("core.ref_profile", "RefProfile"),
-    "load_reference_profile": ("core.ref_profile", "load_reference_profile"),
-    "ref_profile_lint": ("core.ref_profile", "lint"),
     "KIND_PARAM": ("core.page_kinds", "KIND_PARAM"),
     "load_page_kinds": ("core.page_kinds", "load_page_kinds"),
     "params_hash": ("core.engine", "params_hash"),
     "core_corpus_pin_REPO_ROOT": ("core.corpus_pin", "REPO_ROOT"),
-    "ADMIT_KIND": ("report.slots", "ADMIT_KIND"),
     "ADMIT_STEP": ("report.slots", "ADMIT_STEP"),
     # 收尾步 seed_admit→char_decide 改名的兼容读口（P3a-1，2026-11-28）：新旧名并认
-    "ADMIT_STEPS": ("core.decide_names", "ADMIT_STEPS"),
-    "LEGACY_ADMIT_STEP": ("core.decide_names", "LEGACY_ADMIT_STEP"),
-    "NEW_ADMIT_STEP": ("core.decide_names", "NEW_ADMIT_STEP"),
     "is_admit_step": ("core.decide_names", "is_admit_step"),
-    "same_admit_step": ("core.decide_names", "same_admit_step"),
     "fold_admit_params": ("core.decide_names", "fold_admit_params"),
-    "read_final": ("steps.decide_final", "read_final"),
     "read_final_store": ("products.final_read", "read_final_store"),
     "final_page_dict": ("core.decide_names", "final_page_dict"),
     "final_dir": ("core.decide_names", "final_dir"),
@@ -327,7 +313,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "BASE_DIR": ("core.corpus_pin", "BASE_DIR"),
     "BASE_WS": ("core.corpus_pin", "BASE_WS"),
     "ITEMS": ("core.corpus_pin", "ITEMS"),
-    "PACK_DIR": ("core.corpus_pin", "PACK_DIR"),
     "base_manifest_path": ("core.corpus_pin", "base_manifest_path"),
     "base_versions": ("core.corpus_pin", "base_versions"),
     "check_files": ("core.corpus_pin", "check_files"),
@@ -427,7 +412,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "FORBIDDEN_IN_OVERRIDE": ("core.book_config", "FORBIDDEN_IN_OVERRIDE"),
     # 配置组层（CV0 2026-11-28）：书级生效配置（组∪书）、解析 groups:、组配置禁写检查
     "effective_defaults": ("core.book_config", "effective_defaults"),
-    "book_groups": ("core.book_config", "book_groups"),
     "check_group_layer": ("core.book_config", "check_group_layer"),
     # guji-manager rulings-hits／collect 落 AI 裁定（2026-11-20）
     "RulingLog": ("feedback.rulings", "RulingLog"),
@@ -440,12 +424,19 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "llm_questions_of_page": ("feedback.llm_queue", "questions_of_page"),
     "FLOW_GROUPS": ("groups.registry", "FLOW_GROUPS"),
     "CTX_WIDTH": ("groups.context", "WIDTH"),
-    "seed_admit_clf_ctx": ("steps.seed_admit", "_clf_ctx"),
     "seed_admit_override_ok": ("steps.seed_admit", "_override_ok"),
     # 产物 → 待审格（pipeline 收尾对账待审条目用，GM4 换包按条目对账 2026-11-24）：只读产物与字块图缓存
     "pending_cells": ("feedback.pending_cells", "pending_cells"),
     "machine_pending": ("feedback.pending_cells", "machine_pending"),
     "patch_reader": ("feedback.pending_cells", "patch_reader"),
+    # 第一批「只有 manager 用」的模块搬进 guji-manager（12-07）：radicals、decide_events、backfill_probe、
+    # pending_cells、groups.backends、pua_lookup 在 manager 有自带一份，它们要用的 cv 内部登记在这里
+    "patch_key": ("feedback.anchor", "patch_key"),
+    "anchor_resolved": ("feedback.anchor", "_resolved"),
+    "utils_daizhige": ("utils.daizhige", None),
+    "utils_ji_yi_si_clf": ("utils.ji_yi_si_clf", None),
+    "utils_near_form_ctx": ("utils.near_form_ctx", None),
+    "utils_rr_clf": ("utils.rr_clf", None),
 }
 
 __all__ = sorted(_EXPORTS)

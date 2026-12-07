@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- **PATCH（不改指纹；拆分收尾第一批，用户 12-07 批准）**：`manager_api` 删 16 个 guji-manager／console 都不用的名字（`ADMIT_KIND`、`ADMIT_STEPS`、`LEGACY_ADMIT_STEP`、`NEW_ADMIT_STEP`、`PACK_DIR`、`RefProfile`、`book_groups`、`core_lib_pins`、`crop_cell_by_key`、`key_of_u`、`load_reference_profile`、`read_final`、`ref_profile_lint`、`same_admit_step`、`seed_admit_clf_ctx`、`wenyi_mixed_pairs_for`；底下的模块与函数都还在，旧 manager 经兜底表照样取得到），删 `tests/core/test_ref_profile.py`、`tests/groups/test_near_wenyi.py` 里对应断言；新登记 `patch_key`、`anchor_resolved`、`utils_daizhige`、`utils_ji_yi_si_clf`、`utils_near_form_ctx`、`utils_rr_clf`（manager 自带的搬家模块要用）。只有 manager 用的 `utils/radicals`、`feedback/decide_events`、`clustering/backfill_probe`、`feedback/pending_cells`、`groups/backends`、`utils/pua_lookup` 已在 guji-manager 有自带一份（同日 manager PR），cv 这份**这次不删**、模块头标「已搬，下个 MINOR 删」：旧 manager 经 `_cv` 兜底直接 import 它们，而 `MIN_MANAGER_VERSION` 只按命令名拦，拦不住散在 land／cards／eval groups／lib_backfill／reasons 里的调用（后两处缺模块是静默降级）。
 - **PATCH（评测工具，不进指纹）**：`eval/seg_screen_run.screen_book` 新参数 `final_cuts`（缺省开）、`scripts/seg_screen.py --main-cuts`：切分筛查读收尾实际选用的切法（改用备选 `alt_cols` 的列取备选那份，`alt_view.read_view`），不再只看主切——此前备选已拆对的并格会被报成错（脉经第 5 册首跑，MJ 12-07）。无收尾包读到的与主切相同。脉经第 5 册本机 cell_flags 388→350。
 
 ## [0.10.36] - 2026-12-07
