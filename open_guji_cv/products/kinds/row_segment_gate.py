@@ -67,6 +67,12 @@ class CellForeign(BaseModel):
         return d
 
 
+class CellRef(BaseModel):
+    """一格的键（槽号＋小注子位）。"""
+    slot: int
+    sub: str | None = None
+
+
 class CellQuality(BaseModel):
     """cut_gate 字框质量模型（`gates/cell_quality.py`）四个分里最大的 ≥ 0.3 的一格。"""
     slot: int
@@ -124,6 +130,11 @@ class RowSegmentGateColumn(BaseModel):
     """cut_gate 字框质量模型：最大分 ≥ 0.3 的格。开关关着（缺省）或没有这样的格时不落盘。"""
     quality_sum: float | None = None
     """本列 `cells_quality` 各格最大分之和；没算（开关关着）为 None、不落盘。"""
+    quality_model: str | None = None
+    """打分用的字框质量模型 `<models 目录名>:<权重 sha 前 8 位>`（如 `cellq_v2:ab12cd34`）；开关关着为 None、不落盘。
+    有它而 `cells_quality` 没有某格＝该格四头分都低于 `CutGateParams.quality_keep`（缺省 0.3），除非它在 `quality_skipped` 里。"""
+    quality_skipped: list[CellRef] = Field(default_factory=list)
+    """没打分的格：人钉的格（整列人定框或带 `manual` 旗）。下游按「未评」处理；空时不落盘。"""
     col_score: float | None = None
     """cut_gate 列级判官估的「本列切对」的概率（0–1，按组校准；只用第二步内的特征）。影子键：下游先只读不用。
     没算（字框质量模型关着、或没有这组的系数表、或本列没有字）为 None、不落盘。"""
@@ -136,6 +147,10 @@ class RowSegmentGateColumn(BaseModel):
                 d.pop("cells_foreign", None)
             if not d.get("cells_quality"):
                 d.pop("cells_quality", None)
+            if d.get("quality_model") is None:
+                d.pop("quality_model", None)
+            if not d.get("quality_skipped"):
+                d.pop("quality_skipped", None)
             if d.get("quality_sum") is None:
                 d.pop("quality_sum", None)
             if d.get("col_score") is None:
