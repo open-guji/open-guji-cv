@@ -5,6 +5,7 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+- PATCH（只改文档，不进指纹；CV2 12-07）：开关登记表更正——`cut_gate.foreign_hold_nb: 0.3` 不是可删的缺省（cv 缺省 0.0），史記书层要保留；文渊阁组 wenyuange 已发注释更正版。
 - PATCH（只改文档，不进指纹；CV2 12-07）：开关登记表 `cut_gate.cell_quality` 行记文渊阁组 wenyuange@9（中心库已发）：组层开 `cell_quality: cellq_v2`、`seam_mask`、`quality_hold_cell: 0`，只打旗不拦。
 
 - **PATCH（缺省关、不改指纹；GM1，KX 抽样 4 个错）**：`seg/big_head.detect_heads` 再收紧：①段两头紧挨着的居中单行小字（大字下的「古」「文」）按白缝（≥4 行全白）切块、窄块（中间 70% 里字身宽 <50% 窗宽）去掉，整段都是窄块的整段丢；②高/宽 >1.6（上下叠的小字、整页小字的括线框页）丢。`BIG_HEAD_REV` 升 3。康熙字典 v03 整册并 344 个（原型 392；v2 为 372，多出的主要是居中小注与 60 页小字框误并），随机抽 60 个看图 59 个对（错的是「禮／冬」）。
