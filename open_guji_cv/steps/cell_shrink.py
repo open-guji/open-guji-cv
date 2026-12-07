@@ -26,7 +26,7 @@ from ._warpmap import ColumnMapper
 from ..seg.end_rule import EndRuleTrimParams
 
 
-MANUAL_INK_FIT_REV = 2
+MANUAL_INK_FIT_REV = 3
 """`manual_ink_fit` 裁法修订号（进开了的书的参数 dump）。改 `_manual_fit_crop` 的产物就加 1。"""
 
 
@@ -759,6 +759,7 @@ class CellShrinkParams(BaseModel):
         if self.manual_ink_fit:
             # 开了的书改裁法要重切：算法修订号进 dump，只让开了的书判过期（关着的书 dump 不变，代码改动登 code_equiv）。
             # 2：跨框笔画大半在框内的整块留下（_manual_fit_crop，SJ cv #1410）
+            # 3：产物 bbox_page 贴墨（不含 padding 外扩；12-07 脉经 6:31:2:20 外扩框压版框黑带），字块仍带 padding
             d["manual_ink_fit_rev"] = MANUAL_INK_FIT_REV
         return d
 
@@ -1677,6 +1678,7 @@ class CellShrinkStep(Step):
             key = (alt_cell_key(page, cc.col, slot, alt_id) if alt else cell_key(page, cc.col, slot)) + (inst.sub or "")
             patch_key = None
             bbox = tuple(float(v) for v in inst.bbox)
+            tight = getattr(inst, "tight_box", None)     # 人钉收墨格：产物框取墨框（见 _roster_crops）
             has_patch = patch is not None and getattr(patch, "size", 0) > 0
             if pos in seams and not inst.sub and has_patch:
                 patch, bbox = _apply_seam(img, patch, bbox, *seams[pos])
@@ -1687,6 +1689,11 @@ class CellShrinkStep(Step):
                     bbox, patch = clip_box_to_inner(bbox, patch, inner_edges)
                 else:
                     bbox, _ = clip_box_to_inner(bbox, None, inner_edges)
+            tight_bbox = None
+            if tight is not None and has_patch:
+                tight_bbox = (max(tight[0], bbox[0]), max(tight[1], bbox[1]), min(tight[2], bbox[2]), min(tight[3], bbox[3]))
+                if tight_bbox[2] <= tight_bbox[0] or tight_bbox[3] <= tight_bbox[1]:
+                    tight_bbox = None
             cell_type = inst.cell_type
             # 职名列的框屑 Step3 已剥掉（impl/keben/roster_segment._denoise），首格就是字，不再猜框条
             frame_bar = "roster" not in cc.flags and _is_raised_frame_bar(slot, cell_type, bbox, cc)
@@ -1727,8 +1734,9 @@ class CellShrinkStep(Step):
                 cell_type=cell_type, step3_kind=s3_kind,
                 bbox_col=bbox,
                 bbox_page=(None if mapper is None else
-                           tuple(round(v, 2) for v in mapper.bbox_tr(*bbox))),
-                ink_ratio=float(inst.ink_ratio), height=float(bbox[3] - bbox[1]), width=float(bbox[2] - bbox[0]),
+                           tuple(round(v, 2) for v in mapper.bbox_tr(*(tight_bbox or bbox)))),
+                ink_ratio=float(inst.ink_ratio), height=float((tight_bbox or bbox)[3] - (tight_bbox or bbox)[1]),
+                width=float((tight_bbox or bbox)[2] - (tight_bbox or bbox)[0]),
                 flags=flags, patch_key=patch_key,
                 cand_variants=cand_variants,
             ))
@@ -1977,9 +1985,17 @@ _FOREIGN_IN_MAX = 0.3  # drop_foreign：连通墨在框内的不超过这么多�
 def _manual_fit_crop(img: np.ndarray, box: tuple[float, float, float, float],
                      padding_ratio: float, drop_foreign: bool = False
                      ) -> tuple[tuple[int, int, int, int], np.ndarray, float, float]:
+    """`_manual_fit_crop_ex` 去掉墨框的四元组版（旧调用点）。"""
+    r = _manual_fit_crop_ex(img, box, padding_ratio, drop_foreign)
+    return r[0], r[1], r[2], r[3]
+
+
+def _manual_fit_crop_ex(img: np.ndarray, box: tuple[float, float, float, float],
+                        padding_ratio: float, drop_foreign: bool = False
+                        ) -> tuple[tuple[int, int, int, int], np.ndarray, float, float, tuple[int, int, int, int]]:
     """人工定框格（`manual_ink_fit`）：框内收到墨迹 → 外扩 padding → 框外抹白。
 
-    返回 (裁块 x0,y0,x1,y1, 图块, 墨宽, 墨高)。框内没有够大的墨就按框本身当墨框。小于框面积 0.2%（至少 4 像素）
+    返回 (裁块 x0,y0,x1,y1, 图块, 墨宽, 墨高, 墨框 ix0,iy0,ix1,iy1——外扩 padding 之前，产物 bbox 取它)。框内没有够大的墨就按框本身当墨框。小于框面积 0.2%（至少 4 像素）
     的碎墨不撑墨框（纸屑、邻字飞白），但仍留在图块里。
 
     跨框笔画（2026-11-11 SJ）：人画的框常比字紧一点，本格字的笔画伸出框外一截（田的左竖、正的末横）。
@@ -2058,7 +2074,7 @@ def _manual_fit_crop(img: np.ndarray, box: tuple[float, float, float, float],
             fz[by0:by1, bx0:bx1] = foreign
             outside |= fz[y0:y1, x0:x1]
         patch[outside] = 255
-    return (x0, y0, x1, y1), patch, float(iw), float(ih)
+    return (x0, y0, x1, y1), patch, float(iw), float(ih), (ix0, iy0, ix1, iy1)
 
 
 def _roster_crops(book: str, page: int, cc: ColumnCells, img: np.ndarray,
@@ -2088,8 +2104,8 @@ def _roster_crops(book: str, page: int, cc: ColumnCells, img: np.ndarray,
                 ink_ratio=0.0, height=float(bh), width=float(bw), flags=[], sub=c.sub), None))
             continue
         if ink_fit:
-            (x0, y0, x1, y1), patch, bw, bh = _manual_fit_crop(img, (c.x0, c.y0, c.x1, c.y1), padding_ratio,
-                                                               drop_foreign=drop_foreign)
+            (x0, y0, x1, y1), patch, bw, bh, tight = _manual_fit_crop_ex(
+                img, (c.x0, c.y0, c.x1, c.y1), padding_ratio, drop_foreign=drop_foreign)
         else:
             pad = padding_ratio * max(bw, bh)
             x0, y0 = max(0, int(round(c.x0 - pad))), max(0, int(round(c.y0 - pad)))
@@ -2101,5 +2117,7 @@ def _roster_crops(book: str, page: int, cc: ColumnCells, img: np.ndarray,
             col=cc.col, idx=c.pos - 1, bbox=(float(x0), float(y0), float(x1), float(y1)),
             cell_type="char", ocr_text=None, ocr_confidence=0.0, patch_path="",
             ink_ratio=ink, height=float(bh), width=float(bw), flags=[], sub=c.sub)
+        if ink_fit:
+            inst.tight_box = tuple(float(v) for v in tight)   # 产物 bbox 贴墨：padding 外扩会把钉框外的版框黑带框进来
         out.append((inst, patch))
     return out

@@ -238,3 +238,15 @@ def test_nogeom_refuse_when_page_has_no_geom_at_all():
     assert "01:5:2" in str(e.value)
     out = _apply_manual_cells(pc, {2: spec}, gate, wins, geoms={}, nogeom="allow", book="01")
     assert out.columns[1] is not pc.columns[1]
+
+
+def test_manual_fit_crop_ex_ink_box_is_inside_padded_crop():
+    """产物 bbox 取墨框（不含 padding）：墨框在外扩裁块之内，且不越出人钉框＋跨框笔画。"""
+    import numpy as np
+    from open_guji_cv.steps.cell_shrink import _manual_fit_crop_ex
+    img = np.full((120, 120), 255, np.uint8)
+    img[40:60, 40:60] = 0
+    img[100:110, :] = 0                      # 钉框外的黑带（版框）
+    (x0, y0, x1, y1), p, iw, ih, (ix0, iy0, ix1, iy1) = _manual_fit_crop_ex(img, (30, 30, 80, 98), 0.1)
+    assert (ix0, iy0, ix1, iy1) == (40, 40, 60, 60)
+    assert x0 < ix0 and y0 < iy0 and x1 > ix1 and y1 > iy1 and (iw, ih) == (20.0, 20.0)
