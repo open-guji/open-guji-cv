@@ -39,7 +39,7 @@ page_survey(Step0) → border_detect(Step1) → column_warp(Step2，挂 column_g
 闸：`border_detect_gate`、`column_gate`、`row_segment_gate`（collect_exit.py `GATES`）。
 产物：`<ws>/products/<book>/<step>/pNNNN.json` + `_manifest.jsonl`；图像缓存 `<ws>/cache/<book>/<kind>/`；任务记录 `runs/`。
 
-Step5–7 要点（`doc/design/Step5-7-操作一览.md`）：只有 Step7 定放行；5-a 三档 same(cov≥0.996 & wmax≤12)/unsure(0.85–0.996)/diff；共识升档（cov≥0.99、比次优异字高≥0.03、≥3 例人裁）；5-d 两种对位（8-gram+difflib；`align: coord` 坐标对位，格数对不上退回）；Step6 门槛 margin 0.70，只重排不改字；Step7 十条通道 + 补放（witness3/coord/seal/rare_ref/juan_rule/variant_tie/group_flow…）+ 闸（occluded/nonchar/runt/shadow_veto…）。
+Step5–7 要点（`doc/archive/design/Step5-7-操作一览.md`）：只有 Step7 定放行；5-a 三档 same(cov≥0.996 & wmax≤12)/unsure(0.85–0.996)/diff；共识升档（cov≥0.99、比次优异字高≥0.03、≥3 例人裁）；5-d 两种对位（8-gram+difflib；`align: coord` 坐标对位，格数对不上退回）；Step6 门槛 margin 0.70，只重排不改字；Step7 十条通道 + 补放（witness3/coord/seal/rare_ref/juan_rule/variant_tie/group_flow…）+ 闸（occluded/nonchar/runt/shadow_veto…）。
 
 **指纹（判新鲜）**：sha256(step.version, params, code_hash, 上游产物 sha)。code_hash = 本 Step 模块 + `code_deps` 源码哈希（`doc/console_manual.md` §1）。2026-10-06 起只认代码不认注释。
 **字形库指纹**：`glyph_match.db_fingerprint` 自 2026-09-25 起是 **soft param**——记录、不判过期（`steps/glyph_match.py` 模块头 60–70 行）；要吃新库用 `guji recheck`。`seed_admit` 的 `human_verdicts_fingerprint`、`approx_fingerprint` **是硬参数**（10-19 夜 db sync 引入他人人裁导致 vol04–10 全部 stale 即此，见 §6）；`glyph_pin: N` 把它换成 `glyph-gN`（`doc/受控重跑.md` 一）。
