@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- **PATCH（评测工具，不进指纹）**：`eval/seg_screen_run.screen_book` 新参数 `final_cuts`（缺省开）、`scripts/seg_screen.py --main-cuts`：切分筛查读收尾实际选用的切法（改用备选 `alt_cols` 的列取备选那份，`alt_view.read_view`），不再只看主切——此前备选已拆对的并格会被报成错（脉经第 5 册首跑，MJ 12-07）。无收尾包读到的与主切相同。脉经第 5 册本机 cell_flags 388→350。
+
 ## [0.10.36] - 2026-12-07
 
 > 发版说明（CV0）：PATCH，从 dev 6b2eb282 切。配底库 b38（不变）、manager ≥0.7.98。
