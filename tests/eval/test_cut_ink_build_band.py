@@ -9,6 +9,7 @@ import json
 from argparse import Namespace
 
 import numpy as np
+import pytest
 
 from open_guji_cv.eval import cut_ink
 from open_guji_cv.utils.image_io import imwrite
@@ -67,6 +68,7 @@ def test_build_shards(tmp_path, capsys):
     assert set(json.loads((out / "shrink-ink" / "counts.json").read_text())["shrink_ink"]) == {"bk:tune", "bk:blind"}
 
 
+@pytest.mark.e2e     # 从冻结原图真跑（run_keben_from_raw），慢；快测 -m "not e2e" 不选
 def test_band_score_on_real_products(ws, keben_book, fixture_page, monkeypatch, tmp_path, capsys):
     run_keben_from_raw(ws, monkeypatch, book=keben_book, gray=fixture_page, through="column_band")
     root = ws / "products"

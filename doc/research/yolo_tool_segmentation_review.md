@@ -3,7 +3,7 @@
 > F1 道追加（用户 2026-10-02 问「它有没有详细写 yolo 算法怎么算、值不值得我们的切分参考」）。
 > 读的是 open-guji/yolo_tool `15c5f88`（`core/workers.py`、`train_*.py`、`model/*/type.yaml`、`train_data/`、`runs/detect/*`）。
 > 实测脚本与结果：`research/yolo_tool_probe/`（用仓里的 `best.onnx` + onnxruntime，不装 torch）。
-> yolo_tool 仓**没改**；它的工程文件格式已并进 guji-page v0（`doc/formats/guji_page_v0.md` §九）。
+> yolo_tool 仓**没改**；它的工程文件格式已并进 guji-page v0（`doc/archive/formats/guji_page_v0.md` §九）。
 
 ## 〇、结论
 

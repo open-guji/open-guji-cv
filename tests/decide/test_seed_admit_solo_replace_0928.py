@@ -15,7 +15,8 @@ import open_guji_cv.steps  # noqa: F401
 from helpers import (make_book, make_ctx, page_align_ref, page_decision,
                      page_match, write_product)
 from open_guji_cv.core.step import STEPS
-from open_guji_cv.steps.seed_admit import SeedAdmitParams, _confusable_char
+from open_guji_cv.steps.seed_admit import SeedAdmitParams
+from open_guji_cv.steps.seed_admit_pick import _confusable_char
 
 BOOK, PAGE, COL, SLOT = "tbook", 1, 1, 7
 

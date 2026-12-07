@@ -19,6 +19,8 @@
 - 本大步的工具命令：`guji-cv decide variants`（本书用字账）。
 - 影子闸、第七步回放评测：[shadow_gate.md](shadow_gate.md)、[step7_replay_eval.md](step7_replay_eval.md)。
 - witness3 通道（三证人同源只算一票）：[witness3通道.md](witness3通道.md)。
+- 看图判裁定（`vis_ruling`）的窗口键：[看图判裁定窗口键.md](看图判裁定窗口键.md)。
+- 字组复核／补放里几路解法给不同字（Z02 `group_conflict`）：[字组/判法打架.md](字组/判法打架.md)；长尾文意组 L3 在线＋二审小组推广：[字组/长尾文意组-L3在线推广.md](字组/长尾文意组-L3在线推广.md)。
 - 形近字组：[字组/](字组/README.md)；设计见 [形近字组-5a分流与第7步对接](../design/形近字组-5a分流与第7步对接.md)、[形近字组-按对分类器](../design/形近字组-按对分类器.md)、[variant_strategy](../design/variant_strategy.md)。
 - 字格永久编号 u（裁定按 u 查、书级 `seed_admit.ruling_by_u`、人裁绑定与字形库键）：[../参考/字格永久编号u.md](../参考/字格永久编号u.md)。
 - 相关设计：[14-准确率优先-Step6与Step7重设计](../design/14-准确率优先-Step6与Step7重设计.md)、[降人审漏斗-管线侧对照](../design/降人审漏斗-管线侧对照.md)、[15-人裁锚定与重切后重绑定](../design/15-人裁锚定与重切后重绑定.md)。

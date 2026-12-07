@@ -163,11 +163,11 @@ def test_col_feats_and_wrong_p():
     assert cq.load_calib("cellq_no_such_v0", "keben") is None and cq.load_calib("cellq_v1", "") is None
 
 
+@pytest.mark.needs_r2   # 要 R2 钉死的 models/cellq_v1/col_keben.json
 def test_repo_calib_matches_code():
-    """仓里带的系数表（取回了才测）特征表与代码一版；分数类特征系数非负，所以高分格越多切错概率越高。"""
+    """仓里带的系数表（R2 钉死件，conftest 开跑前取回）特征表与代码一版；分数类特征系数非负，所以高分格越多切错概率越高。"""
     c = cq.load_calib("cellq_v1", "keben")
-    if c is None:
-        pytest.skip("没取回 cellq_v1 系数表")
+    assert c is not None, "缺 models/cellq_v1/col_keben.json"
     S = np.tile(np.array([[1.0, 1, 0, 0, 0, 1]], np.float32), (20, 1))
 
     def p(k, v):
@@ -180,8 +180,8 @@ def test_repo_calib_matches_code():
     assert all(w >= 0 for f, w in zip(c["feats"], c["w"]) if f not in ("ln_n", "ln_sub", "hp_min"))
 
 
-@pytest.mark.skipif(importlib.util.find_spec("torch") is None or not cq.model_path("cellq_v1").is_file(),
-                    reason="要 torch 与 cellq_v1 权重")
+@pytest.mark.needs_r2   # 要 R2 钉死的 models/cellq_v1/model.pt（缺了失败）
+@pytest.mark.skipif(importlib.util.find_spec("torch") is None, reason="要 torch")
 def test_score_page_shape_and_range():
     cols = [{"boxes": BOXES, "subs": [False, False, False], "period": 120.0}, {"boxes": [], "subs": [], "period": None}]
     out = cq.score_page("cellq_v1", _page(), cols)

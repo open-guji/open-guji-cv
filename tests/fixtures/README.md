@@ -41,6 +41,9 @@ slot_mask/split_chars.json 殿本 vol04 三列真实行投影与格位（28 KB�
                            冻住一维投影。`impl/test_row_boundaries_slot_mask.py` 用
 zy/vol28_170_5_7_yu.png    殿本 vol28:170:5:7「于」字块一张（8 KB）；`groups/test_groups_long_tail.py` 的
                            zy 组笔画判法回归
+pua/glyph_pending_codes.json
+                           私用码待收字登记表（5 KB，2026-12-07 从 research/a24/pua_src/ 同名文件 @89941bc 原样复制）；
+                           `utils/test_glyph_pending_codes.py` 的格式守卫输入
 ```
 
 整个目录约 5.8 MB（2026-12-07 量）。

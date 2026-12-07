@@ -155,7 +155,7 @@ from ..core.step import RunContext, Step, register_step
 from ..core.workspace import corpus_path
 from ..products.alt_id import alt_by_col, alt_id_of, alt_groups
 from ..products.kinds.recog import AltDraft, AltMore, AlignRec, PageAlignRef, PageMatch, PageOcr, RefFillRec
-from .decide import agree_unsure
+from .decide import _opt, agree_unsure   # _opt：可选上游取产物，与 decide 同一份（2026-12-07 并掉重复）
 from ..utils.jiazhu_order import sort_by_reading
 
 # ⚠️ 走 `core.workspace.corpus_path`，不要再写死 "corpus/xxx.txt" 这种相对
@@ -1557,14 +1557,6 @@ def lib_gate(labs: list, match: PageMatch, cov_min: float, near: bool = False) -
                 continue
         out.append(lab)
     return out, dropped
-
-
-def _opt(ctx: RunContext, kind: str, page: int):
-    """可选上游：缺了就 None，不炸——OCR 要引擎、上下文要语料，都可能没有。"""
-    try:
-        return ctx.product(kind, page)
-    except Exception:
-        return None
 
 
 def _col_of(instance_id: str) -> int:
