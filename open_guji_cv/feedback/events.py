@@ -176,7 +176,8 @@ PROVENANCE_LEVELS = ("human", "ai", "machine")
 PROVENANCE_CHANNELS = ("console", "web_vote", "opinion", "script", "llm", "vision")
 PROVENANCE_FIELDS = ("level", "by", "channel")
 #: 严格模式（`GUJI_PROVENANCE_STRICT`）只管这些 `payload.v` 的定字类 confirm；批次名以这些后缀结尾的（u_migrate 抄件、rebase 换算件）豁免。
-STRICT_PROVENANCE_VERBS = frozenset({"confirm", "seg_defect", "not_a_char", "damaged", "figure"})
+#: `unrec`＝无法识别字（2026-12-06 用户定从 `figure`＋`unk` 拆出）：新写法同样要求来源三字段；旧的 `figure`＋`unk` 事件照旧按 `figure` 管。
+STRICT_PROVENANCE_VERBS = frozenset({"confirm", "seg_defect", "not_a_char", "damaged", "figure", "unrec"})
 STRICT_EXEMPT_BATCH_SUFFIXES = ("~u", "~r")
 
 _log = logging.getLogger(__name__)

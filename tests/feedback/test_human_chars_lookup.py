@@ -224,3 +224,13 @@ def test_stale_follow_rename_enters_params_hash_only_when_on():
     assert on.model_dump()["stale_follow_rename"] is True
     assert on.model_dump(mode="json", context={"hash": True})["stale_follow_rename"] is True
     assert params_hash(off) == params_hash(off2) != params_hash(on)
+
+
+def test_unrec_voids_earlier_char_like_figure(tmp_path):
+    """12-06 用户定：无法识别字拆成 v=unrec，读口与 v=figure（含旧写法 figure＋unk）同口径：先前定的字作废。"""
+    log = EventLog(tmp_path)
+    log.append([_ev("vol01:4:1:3", {"v": "confirm", "shape": "理"}, 1),
+                _ev("vol01:4:1:3", {"v": "unrec", "unk": "左王右旦"}, 2),
+                _ev("vol01:4:1:4", {"v": "confirm", "shape": "大"}, 3),
+                _ev("vol01:4:1:4", {"v": "figure", "unk": "无法识别"}, 4)])
+    assert human_chars("vol01", log) == {}

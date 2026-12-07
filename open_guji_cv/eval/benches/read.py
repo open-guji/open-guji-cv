@@ -1039,7 +1039,7 @@ register(BenchSpec(
 TRAITS_FEC = "char-segmentation/frame-end-crop"
 TRAITS_THR = 0.5                                         # 原始分 0.5≈现行判法门槛（不是概率）
 #: 待审卡上人裁的非字状态 → 3d 哪个键该亮（`seg` 切坏→cut；插图／非字／残损→blank）
-TRAITS_CARD = {"seg": "cut", "figure": "blank", "notchar": "blank", "damaged": "blank"}
+TRAITS_CARD = {"seg": "cut", "figure": "blank", "unrec": "blank", "notchar": "blank", "damaged": "blank"}
 #: dataset 3d 人裁金标（Sheldon 11-29，每键一个子目录，v1.1 起带冻结字块图）
 TRAITS_GOLD = "cell-traits/gold"
 #: A/B 可调的判法参数（`--params '{"residue_touch": true}'`，也认 `{"cell_traits": {...}}`）
