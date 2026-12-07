@@ -142,7 +142,7 @@ def _pair_box(ink, spans, i, j, x_lo, x_hi, period, min_w_frac, max_aspect, max_
 
     v5（2026-12-07，KX 金标 v03 漏判）：①跨中缝的又高又细的字（丨、亅、乀）：块高 ≥1.3 格高时不要求墨宽；②一头是整宽空白格、
     字整个落在另一格里（一、二、亠、云）：中缝没墨也收，但字身宽要 ≥0.55 窗宽、高 ≤1.6 格高。"""
-    (a0, a1, _), (b0, b1, _) = spans[i], spans[j]
+    (a0, a1, _), (_b0, b1, _) = spans[i], spans[j]
     if b1 - a0 > max_rows * period:
         return None
     w = x_hi - x_lo
