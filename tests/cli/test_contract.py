@@ -84,15 +84,22 @@ def test_plugin_commands_merge_and_builtin_wins(monkeypatch):
 
 
 def test_moved_command_hint(monkeypatch):
-    """搬去 guji-manager 的命令：本机没装 manager 时给装法；装了（已登记）或不是搬走的命令时不拦。"""
+    """不认识的命令：没装 manager 时给装法（通用提示，不再逐条登记）；认识的命令不拦；
+    装了 manager 而命令不认识（多半打错字）交给 argparse；`guji-cv` 提示改用总入口 `guji`。"""
     from open_guji_cv import cli_v2
-    monkeypatch.setitem(cli_v2.MOVED_TO_MANAGER, "demo", "P2")
+    monkeypatch.setattr(cli_v2, "_PLUGIN_ADDED", set())
     assert "guji-manager" in cli_v2.moved_command_hint(["demo", "-w", "x", "--a"], {"pipeline": 1})
     assert cli_v2.moved_command_hint(["demo"], {"demo": 1}) is None
     assert cli_v2.moved_command_hint(["pipeline"], {"pipeline": 1}) is None
     assert cli_v2.moved_command_hint([], {}) is None
+    assert "`guji demo" in cli_v2.moved_command_hint(["demo"], {"pipeline": 1}, prog="guji-cv")
+    monkeypatch.setattr(cli_v2, "_PLUGIN_ADDED", {"recheck"})
+    assert cli_v2.moved_command_hint(["demo"], {"pipeline": 1}) is None
     with pytest.raises(SystemExit) as e:
         cli_v2.main(["demo"])
+    assert e.value.code == 2
+    with pytest.raises(SystemExit) as e:
+        cli_v2.cv_main(["demo"])
     assert e.value.code == 2
 
 
@@ -130,5 +137,5 @@ def test_stale_manager_plugin_is_ignored(monkeypatch):
     pkg.__version__ = "0.2.0"
     assert not cli_v2._plugin_too_old(mod, "demo")
     assert not cli_v2._plugin_too_old(mod, "not-moved")
-    monkeypatch.setitem(cli_v2.MOVED_TO_MANAGER, "demo", "P2")
+    monkeypatch.setattr(cli_v2, "_PLUGIN_ADDED", {"other"})
     assert "版本低于 0.2.0" in cli_v2.moved_command_hint(["demo"], {})
