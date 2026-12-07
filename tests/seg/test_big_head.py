@@ -59,3 +59,23 @@ def test_assign_rejects_when_a_cell_is_jiazhu():
 def test_assign_single_cell_is_not_merged():
     spans = [(0, 94, True), (94, 188, True)]
     assert assign_heads([(5, 90)], spans, P) == []
+
+
+def test_detect_ignores_stacked_centered_small_chars():
+    g = _col()
+    g[300:380, 60:130] = True          # 居中单行小字上下叠两个：每个块宽 70 <45% 窗宽（80），整段都是窄块
+    g[390:470, 60:130] = True
+    assert detect_heads(g, 6, W - 6, 25, 975, P) == []
+
+
+def test_detect_head_extent_stops_before_adjacent_small_note():
+    g = _col()
+    _big(g, 300, 470)
+    g[480:560, 60:130] = True          # 大字下面紧挨着一个居中小字：不并进大字的区间
+    assert detect_heads(g, 6, W - 6, 25, 975, P) == [(300, 469)]
+
+
+def test_detect_ignores_tall_narrow_stack():
+    g = _col()
+    g[300:500, 30:150] = True          # 宽 120（够宽）但高 200：高宽比 1.67 >1.6，是上下叠的字不是方大字
+    assert detect_heads(g, 6, W - 6, 25, 975, P) == []

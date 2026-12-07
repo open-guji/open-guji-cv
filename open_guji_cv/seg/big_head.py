@@ -6,7 +6,7 @@
 
 两步（只看图，不认识任何一套书；纯函数、不读全局状态）：
 1. `detect_heads`：整列找大字——笔画连通块横跨中缝（左缘 <45% 窗宽、右缘 >55%，宽 ≥15px、面积 ≥60、高 ≤2.2 格高）纵向连成段，断成上下
-   两截的并；段高 ≥0.9 格高；横向开运算（1×11，抹书名括线）后中缝 35–65% 有白缝通到底的是括线连起来的两行小注，丢；字身宽不到窗宽
+   两截的并；段两头紧挨着的居中单行小字（字身宽不过窗宽 50% 的块（只看窗中间 70%），按白缝切）去掉，全段都是这样的丢；段高 ≥0.9 格高；高宽比（高/中间 70% 里的墨宽）>1.6 的丢（上下叠的小字）；横向开运算（1×11，抹书名括线）后中缝 35–65% 有白缝通到底的是括线连起来的两行小注，丢；字身宽不到窗宽
    55% 的是居中小字，丢。判据来自 KX 的原型（书仓 988mhdsvsz `tools/head_proto/head_detect_cc.py`）。
 2. `assign_heads`：把大字区间对到格——压住的格（重叠 ≥ 半格或格中心在大字上下 0.25 格内）必须全是整宽 char 格、连着、2–3 个，才并。
    新格上下沿按墨定，不锁小字格网。
@@ -21,7 +21,7 @@ import math
 import numpy as np
 
 #: 判据（`detect_heads`、`assign_heads`）一改就升这个号：开了 `row_segment.big_head` 的书进参数指纹、判过期，没开的书不受影响。
-BIG_HEAD_REV = 2
+BIG_HEAD_REV = 3
 
 
 # ── v2（2026-12-07，KX 整册对账：v1 两两配对 76%、原型 88%）：先在整列找大字，再对到格 ──────────────────────
@@ -31,7 +31,7 @@ BIG_HEAD_REV = 2
 
 
 def detect_heads(ink: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, period: float, *,
-                 min_w_frac: float = 0.55, max_cc_rows: float = 2.2) -> list[tuple[int, int]]:
+                 min_w_frac: float = 0.55, max_cc_rows: float = 2.2, row_w_frac: float = 0.5, max_aspect: float = 1.6) -> list[tuple[int, int]]:
     """整列二值墨里的大字纵向区间 [(a, b)]（列图 y，b 含）。`ink`＝True 为墨；窗 [x_lo,x_hi)×[y_lo,y_hi)（呼叫方已避开上下版框）。"""
     import cv2
 
@@ -67,7 +67,36 @@ def detect_heads(ink: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, pe
     opened = cv2.morphologyEx(sub, cv2.MORPH_OPEN, np.ones((1, 11), np.uint8))
     out: list[tuple[int, int]] = []
     for a, b in merged:
+        # 段两头紧挨着的居中单行小字（大字下的「古」「文」）：按白缝（≥4 行全白）把段切成块，没有一行字身宽过 `row_w_frac`×窗宽的块不要；
+        # 头尾去掉这样的块后才算段高。居中单行小字上下叠几个、整段都是窄块的，整段丢。
+        lo_c, hi_c = int(w * 0.15), int(w * 0.85)          # 只看中间 70%：两侧的书名括线、界行残段不算
+        rs = sub[a:b + 1, lo_c:hi_c]
+        spread = np.array([(np.flatnonzero(r)[-1] - np.flatnonzero(r)[0]) / w if r.any() else 0.0 for r in rs])
+        blank = spread == 0
+        blocks: list[tuple[int, int]] = []
+        i0 = None
+        gap = 0
+        for r_, bl in enumerate(blank):
+            if not bl:
+                if i0 is None:
+                    i0 = r_
+                gap = 0
+                last = r_
+            elif i0 is not None:
+                gap += 1
+                if gap >= 4:
+                    blocks.append((i0, last))
+                    i0 = None
+        if i0 is not None:
+            blocks.append((i0, last))
+        keep = [(x, y) for x, y in blocks if spread[x:y + 1].max() >= row_w_frac]
+        if not keep:
+            continue
+        a, b = a + keep[0][0], a + keep[-1][1]
         if b - a < period * 0.9:
+            continue
+        xs_ = np.flatnonzero(sub[a:b + 1, int(w * 0.15):int(w * 0.85)].any(axis=0))
+        if len(xs_) == 0 or (b - a + 1) > max_aspect * (xs_[-1] - xs_[0] + 1):   # 大字近似方；又高又窄的是上下叠的小字（整页小字的括线框页）
             continue
         prof = opened[a:b + 1].sum(axis=0)
         if prof[int(w * 0.35):int(w * 0.65)].min() == 0:
