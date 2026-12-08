@@ -2579,7 +2579,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             实验十（vol02 152 条升级点）：有金标的 3 条正确缝全部由 unet_seam 进池；扩池后仍与 U-Net 分歧 ≥100 的 33 条
             是整字翻边 / 两字并一格这类结构性错，留给人。"""
             y_line = float(bounds[k_])
-            n = x_hi - x_lo
+            n = ink_bin.shape[1]   # x_hi 越出列图宽（column_grid 外扩列）时切片变窄，不能用 x_hi - x_lo
             extra: list[tuple[str, np.ndarray]] = []
             gs = getattr(cut_judge, "guided_seam", None)
             if gs is not None:
