@@ -1191,6 +1191,11 @@ class SeedAdmitStep(Step):
                         and r.guard == "never_match" and _nm_runner_gap(r.candidates, vm_here) < p.match_ref_nm_gap):
                     ok, channel = False, None
                     doubts.append("match_ref_nm_gap")
+                # `ref_unsure_min_cov`：整理本×库首位互证在库判 unsure 且 cov 不高时不放（北行 髮→鬚／圍→圉／席→蓆，缺省关）。
+                if (ok and channel in ("match_ref", "ref_lib") and p.ref_unsure_min_cov > 0
+                        and r.verdict != "same" and r.cov < p.ref_unsure_min_cov):
+                    ok, channel = False, None
+                    doubts.append("ref_unsure_cov")
                 # 纯文意字对不自动放（`pure_meaning_pairs`）：放行了也改回待审；后面铁证分支也看这条。
                 if p.pure_meaning_pairs and _pure_pair_cell(p.pure_meaning_pairs, align_char, r.candidates):
                     doubts.append("pure_meaning_pair")
