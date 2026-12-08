@@ -66,8 +66,8 @@ ap.add_argument("--guji", default=str(Path(sys.executable).with_name("guji")))
 ap.add_argument("--strict-uid", action="store_true", help="身份账没覆盖现行切分的页（带 u 的无框人裁会悄悄丢）→ 跑完（评完分）才退出码 2；缺省只提醒并写 <工作目录>/uid_gaps-<名字>.json（CV0 12-03）。经 guji bench 跑时不传它，缺口页数进 metrics.uid_gap_pages 交可信门")
 ap.add_argument("--allow-missing-deps", action="store_true", help="本机缺 torch／joblib／向量索引也照跑（只提醒；缺省拒跑，退出码 2）")
 a = ap.parse_args()
-from open_guji_cv.eval.decide_bench.env_check import optional_off_steps, require_deps, variant_problems
-require_deps(allow=a.allow_missing_deps)      # 缺件起跑就拒：不降级跑、不退回读快照里的旧产物（CV0 12-02）
+from open_guji_cv.eval.decide_bench.env_check import optional_off_steps, require_deps, variant_problems, wants_glyph_candidate
+require_deps(allow=a.allow_missing_deps, need_3c=wants_glyph_candidate(a.params, a.params_a))      # 缺件起跑就拒：不降级跑、不退回读快照里的旧产物（CV0 12-02）
 
 shard, work = Path(a.shard), Path(a.work).resolve()
 bench = yaml.safe_load(open(shard / "bench.yaml"))
