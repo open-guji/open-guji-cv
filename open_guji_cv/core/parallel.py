@@ -116,6 +116,14 @@ AUDITED: dict[str, ParallelAudit] = {
              "warm_first：主进程先跑一页把 SikuRoBERTa 载好（约 0.4 GB），fork 后共享。`_logp` 缓存每条是整张词表 logp（约 120 KB），"
              "各 worker 各攒一份，故登记 3.0 GB（串行实测峰值 3.5–9.5 GB 是整册攒满缓存）。不写缓存、不写别的产物。"
              "任务库近 7 天串行 100 h、每页 12 s。串行／并行产物等价见任务库 A/B（PR 里列单号）。"),
+    "glyph_near": ParallelAudit(
+        mem_gb=4.0, warm_first=True,
+        note="3b 形近字判别（2026-12-08，CV0 性能复查）：run_page 只读本页 glyph_match／char_index、本页原图与字块图"
+             "（`ctx.image` 缺图时惰性重生写的是本页的键）；模块级状态只有方法与网络的加载缓存"
+             "（`near_methods._CACHE`、`sim_cnn._NETS`、`groups.methods._HEADS`、`ids_whole._CACHE`、`ids_parts._HOG_CACHE`），"
+             "按路径／参数／输入记忆，加载后只读；不写缓存以外的东西、不写别的产物。warm_first：主进程先跑一页把本页触发的方法载好，"
+             "fork 后共享。任务库近 7 天串行约 33 h、只用 1 核；cv≥0.10.35 单进程峰值 0.4–3.9 GB（全唐文大），"
+             "0.10.34 曾到 10.5 GB（已不复现），按 4 GB 登记只开 2–3 个进程。串行／并行产物等价见任务库 A/B（PR 里列单号）。"),
     "glyph_match": ParallelAudit(
         mem_gb=1.5, warm_first=True,
         note="字形库匹配器走 seeding.cached_matcher_from_db 的进程级缓存；warm_first（2026-10-20 晚）：主进程先跑一页"
