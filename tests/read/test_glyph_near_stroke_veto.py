@@ -11,6 +11,7 @@ import math
 from types import SimpleNamespace as NS
 
 import numpy as np
+import cv2
 import pytest
 
 from open_guji_cv.groups import near_methods as NM
@@ -19,7 +20,6 @@ from open_guji_cv.groups import stroke_veto as sv
 from helpers import make_book, make_ctx, page_chars, page_match, run_steps, write_product
 from test_groups_strokes import glyph as _qg_glyph
 
-cv2 = pytest.importorskip("cv2")
 
 
 # ── 造图、造模型 ───────────────────────────────────────────────────────

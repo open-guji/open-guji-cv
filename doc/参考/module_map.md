@@ -9,9 +9,9 @@
 
 | 层 | 包 | 一句话职责 |
 |---|---|---|
-| L0 基础 | `errors` `cv_root` `variants` `variant_ledger` `gloss` `pair_kind` `detectors` `ocr` `hanzi` | 领域错误；**`cv_root`：仓根唯一出处**（`GUJI_CV_ROOT` 优先，config/、models/、fonts/ 一律经它找）；异体关系图与本书用字账；单字释义；字对关系表（V 同义异体／C 纯形近的唯一真源）；OCR 检测器；自建汉字关系库 `hanzi`（离线 sqlite，只用标准库） |
+| L0 基础 | `errors` `cv_root` `variants` `variant_ledger` `pair_kind` `detectors` `ocr` `hanzi` | 领域错误；**`cv_root`：仓根唯一出处**（`GUJI_CV_ROOT` 优先，config/、models/、fonts/ 一律经它找）；异体关系图与本书用字账；字对关系表（V 同义异体／C 纯形近的唯一真源）；OCR 检测器；自建汉字关系库 `hanzi`（离线 sqlite，只用标准库） |
 | L1 设施 | `core` `products` `utils` `datastore` `strokes` `seg` `book_api` | **Step 引擎**（`Step`／`StepSpec`／`STEPS`／`Engine`／指纹 `code_hash`／`code_equiv`）、配置分层、钩子、跑批锁与人裁写锁（`core/feedback_lock`）；**产物仓**（`ProductStore`、`ImageCache`、产物 schema `products/kinds`）；通用工具；取钉版输入的中心库客户端；笔画识别纯算法；**切分共用原语 `seg`**（只看图量东西的纯函数，只加不改）；书仓 `code/` 能用的公开面 |
-| L2 算法 | `impl` `clustering` `gold` `report` `pagetype_model` `groups` | 三条版式的缺省实现（`impl/keben`、`modern`、`free`、`wenben`；书仓 `code/` 可覆盖）；字形匹配／聚类／播种；金标信封与分片仓；Step 汇总；页型模型；形近字／异体字组（注册表、方法、`group_flow`） |
+| L2 算法 | `impl` `clustering` `gold` `report` `pagetype_model` `groups` | 三条版式的缺省实现（`impl/keben`、`modern`、`free`、`wenben`；书仓 `code/` 可覆盖）；字形匹配／聚类／播种；金标信封与分片仓；Step 汇总；页型模型 `pagetype_model`（**离线工具，不进管线**：只有 `scripts/pagetype_model_train.py` 与 `research/pagetype_model/` 用）；形近字／异体字组（注册表、方法、`group_flow`） |
 | L3 管线 | `steps` `gates` `shadow` `feedback` | 各 Step（`import open_guji_cv.steps` 即注册全部）；挂在 Step 上的闸；影子放行；Step 读人裁（`lookup`、`bindings`）与事件日志 `EventLog` |
 | L4 小应用 | `eval` `ops` `preflight` | 闸与 Step 用的量尺（`eval.rulers`、`colgeom`）、decide-bench 等评测框架；取钉版模型（`ops.model_blobs`）；开跑前依赖自检 |
 | L6 入口 | `cli_v2` `api` `manager_api` | `guji-cv` 命令；pipeline 公开面（manager 只许 import 它）；manager 过渡期用 cv 内部名字的表（`_EXPORTS`，由 `test_manager_api` 守） |
@@ -27,7 +27,7 @@
 |---|---|---|
 | Step 注册表 | `core.step.STEPS`、`@register_step`、`StepSpec` | `steps/*` 提供；引擎与 CLI 按名字调度，不直接 import 具体 Step |
 | Step 参数钩子 | `core.step.register_param_hook`（`steps/params_hooks.py` 登记五个 `_with_*`） | 引擎给 Step 补书级语料、真原型、参校本指纹等参数；core 不再 import steps（S2，12-04） |
-| 产物仓 | `products.store.ProductStore`、`products.kinds.*` | 所有 Step 读写产物只走它；下游读上游产物也走它，**不 import 上游 Step 的代码** |
+| 产物仓 | `products.store.ProductStore`、`products.kinds.*` | 所有 Step 读写产物只走它；下游读上游产物也走它，**不 import 上游 Step 的代码**（存量 13 对 Step 模块互相 import 登记在 `tests/guards/test_step_cross_imports.py` 的 `ALLOWED`，只许减不许增；2026-12-07） |
 | 图像缓存 | `products.cache.ImageCache` | 列图、字块 |
 | 人裁读取 | `feedback.lookup`、`feedback.bindings`；写锁 `core.feedback_lock` | Step 读人裁；manager 写事件 |
 | manager 钩子 | `core/hooks.py`（manager 经入口点 `guji.hooks` 登记） | `guji pipeline`／`status` 的 manager 行为 |

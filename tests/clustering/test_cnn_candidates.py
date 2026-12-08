@@ -16,21 +16,28 @@ r"""CNN 候选源 + RRF 融合 + 「一」兜底规则的回归。
 
 from __future__ import annotations
 
+import importlib.util
 import numpy as np
 import pytest
 
 from open_guji_cv.clustering.candidates import BAR_ASPECT, _bar_rule
-from open_guji_cv.clustering.cnn_candidates import DEFAULT_CKPT, CnnCandidates, rrf
+from open_guji_cv.clustering.cnn_candidates import CnnCandidates, rrf
 
 # 守卫要跟 `CnnCandidates.available` 同一条件——**光看 checkpoint 在不在不够**。
 # torch 是可选依赖（没装时 available=False、topk 返回空，调用方退回 HOG，这是
 # 设计的静默降级，见 test_cnn_unavailable_is_silent）。只守 ckpt 的话，venv 里
 # 没 torch 时这些用例照跑不误，拿到的全是空列表：`len([]) <= 3`、两个空列表相等
 # 之类的弱断言会**假通过**，只有 `0 < len(out)`、`hit/n >= 0.85` 这种才红——
-# 同一批用例一半绿一半红，病因还看不出来。统一守 available。
-CNN_OK = CnnCandidates().available
-needs_cnn = pytest.mark.skipif(
-    not CNN_OK, reason=f"没有 checkpoint（{DEFAULT_CKPT}）或没装 torch")
+# 同一批用例一半绿一半红，病因还看不出来。所以没 torch 一律跳过；有 torch 而缺 checkpoint（R2 钉死件）
+# 则失败、不跳过（2026-12-07，conftest 头的口径）。
+_HAS_TORCH = importlib.util.find_spec("torch") is not None
+
+
+def needs_cnn(f):
+    """要真 CNN 前向：torch 是可选件，没装就跳过；checkpoint 是 R2 按 sha 钉死的 models/glyph_cnn_r5
+    （needs_r2，conftest 开跑前取回），缺了照常失败、不跳过。"""
+    f = pytest.mark.needs_r2(f)
+    return pytest.mark.skipif(not _HAS_TORCH, reason="没装 torch")(f)
 
 
 # ── RRF ──────────────────────────────────────────────────────────
@@ -363,13 +370,13 @@ def test_cls_gate_weight():
     assert cls_gate_weight(["一"], set()) == 0.0
 
 
+@pytest.mark.needs_r2   # R2 按 sha 钉死的 CNN checkpoint models/glyph_cnn_r5（conftest 开跑前取回，缺了失败不跳过）
 def test_comp_probs_batch_contract():
-    """部件袋头的概率输出：键是 checkpoint 里的 `comps`，值在 [0,1]，一图一字典。
-    没 checkpoint 就跳过（needs=model）。"""
+    """部件袋头的概率输出：键是 checkpoint 里的 `comps`，值在 [0,1]，一图一字典。"""
+    pytest.importorskip("torch")          # torch 是可选件，缺了跳过；checkpoint 是 R2 钉死件，缺了就失败
     from open_guji_cv.clustering.cnn_candidates import shared
     cnn = shared()
-    if not cnn.available:
-        pytest.skip("没有 CNN checkpoint")
+    assert cnn.available, "缺 CNN checkpoint"
     q = np.zeros((64, 64), np.uint8); q[16:48, 16:48] = 1
     out = cnn.comp_probs_batch([q, q])
     assert len(out) == 2 and set(out[0]) == set(cnn.comps) and cnn.comps

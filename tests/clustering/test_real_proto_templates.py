@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 torch = pytest.importorskip("torch")
+pytestmark = pytest.mark.needs_r2   # 要 R2 按 sha 钉死的 CNN checkpoint models/glyph_cnn_r5（conftest 开跑前取回，缺了失败不跳过）；字体 fonts/ 在 git 里
 
 
 def _raw_patch(char: str, font_path: str, canvas: int = 200) -> np.ndarray:
@@ -49,8 +50,6 @@ def test_real_proto_hit_and_provenance(tmp_path, monkeypatch, cnn_test_ckpt):
     from open_guji_cv.clustering import cnn_candidates as cc
     from open_guji_cv.clustering.font_candidates import _font_files
     from open_guji_cv.clustering.normalize import normalize_patch
-    if not cc.DEFAULT_CKPT.exists() or not _font_files():
-        pytest.skip("没有 checkpoint / 字体")
 
     raw = _raw_patch("諭", _font_files()[0])
     store = _make_store(tmp_path, [("諭", "vol01:1:1:1", "human", raw)])
@@ -85,8 +84,6 @@ def test_only_human_label_status(tmp_path, monkeypatch):
     """`align`/`match`/`context` 都是算法标的，不算真刻例——不进池子。"""
     from open_guji_cv.clustering import cnn_candidates as cc
     from open_guji_cv.clustering.font_candidates import _font_files
-    if not cc.DEFAULT_CKPT.exists() or not _font_files():
-        pytest.skip("没有 checkpoint / 字体")
 
     raw = _raw_patch("諭", _font_files()[0])
     store = _make_store(tmp_path, [("諭", "vol01:1:1:1", "align", raw)])
@@ -100,8 +97,6 @@ def test_leave_one_out_by_physical_cell(tmp_path, monkeypatch, cnn_test_ckpt):
     from open_guji_cv.clustering import cnn_candidates as cc
     from open_guji_cv.clustering.font_candidates import _font_files
     from open_guji_cv.clustering.normalize import normalize_patch
-    if not cc.DEFAULT_CKPT.exists() or not _font_files():
-        pytest.skip("没有 checkpoint / 字体")
 
     raw = _raw_patch("諭", _font_files()[0])
     store = _make_store(tmp_path, [("諭", "vol01:5:2:10", "human", raw)])
@@ -146,8 +141,6 @@ def test_k_le_3_prototypes(tmp_path, monkeypatch):
     """一个字 5 条人裁真刻例 -> 聚类后 <=3 个原型。"""
     from open_guji_cv.clustering import cnn_candidates as cc
     from open_guji_cv.clustering.font_candidates import _font_files
-    if not cc.DEFAULT_CKPT.exists() or not _font_files():
-        pytest.skip("没有 checkpoint / 字体")
 
     fonts = _font_files()
     entries = []

@@ -44,6 +44,7 @@ def test_pagetype_dianben_path_runs_classifier(ws, tmp_path):
     assert LL.score_pagetype(empty, tmp_path).status == "no_gold"
 
 
+@pytest.mark.e2e     # 从冻结原图真跑（run_keben_from_raw），慢；快测 -m "not e2e" 不选
 def test_pagetype_other_book_reads_gate_products(ws, prod, tmp_path):
     g = tmp_path / "items.jsonl"
     rows = [{"anchor": {"book": "sjkeben", "page": 1}, "expected": {"page_type": "body"}},
@@ -61,6 +62,7 @@ def test_pagetype_other_book_reads_gate_products(ws, prod, tmp_path):
     assert LL.score_pagetype_prod(ctx, tmp_path / "nothing").status == "failed"
 
 
+@pytest.mark.e2e     # 从冻结原图真跑（run_keben_from_raw），慢；快测 -m "not e2e" 不选
 def test_bottom_border(ws, prod, tmp_path):
     from open_guji_cv.products.kinds.borders import Borders
     b = Borders.model_validate(json.loads((prod / "keben" / "border_detect" / "p0001.json").read_text())["borders"])
@@ -81,6 +83,7 @@ def test_bottom_border(ws, prod, tmp_path):
     assert r.status == "failed" and "金标帧与现行原图不符" in r.reason
 
 
+@pytest.mark.e2e     # 从冻结原图真跑（run_keben_from_raw），慢；快测 -m "not e2e" 不选
 def test_unsupported_layout(ws, prod, tmp_path):
     g = _pt_gold(tmp_path)
     r = LL.score_unsupported(_ctx(tmp_path, ws, g, products=str(prod)), tmp_path)
@@ -91,6 +94,7 @@ def test_unsupported_layout(ws, prod, tmp_path):
     assert r.status == "failed"
 
 
+@pytest.mark.e2e     # 从冻结原图真跑（run_keben_from_raw），慢；快测 -m "not e2e" 不选
 def test_page_geometry(ws, prod, tmp_path):
     from open_guji_cv.clustering.page_geometry import BAND_FRACS, PageGeometry, RuleLine
     from open_guji_cv.products.kinds.borders import Borders

@@ -4,9 +4,8 @@
 （登记过 Step0 预清理的页要二值化**修好的那张**）；没生成时调用方能退回灰度。
 """
 import numpy as np
-import pytest
+import cv2
 
-cv2 = pytest.importorskip("cv2")
 
 from open_guji_cv.utils.binarized import (binarize_page, binarized_or_none,
                                           binarized_path, build_binarized)

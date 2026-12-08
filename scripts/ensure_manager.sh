@@ -1,18 +1,27 @@
-# ensure_manager — 开工时把 guji-manager 装好并跟到 main 最新（拆分 P0，2026-11-02）。由 rerun_prep.sh、guji_jobs.sh source。
+# ensure_manager — 开工时把 guji-manager 装好并跟到最新正式 tag（vX.Y.Z，不收 rc／dev、不跟 main）。由 rerun_prep.sh、guji_jobs.sh source。
+# 拆分 P0 2026-11-02；2026-12-07 改为跟正式 tag（sheldon 定：package 一定要用 latest 正式版）。
 #
 # 云端快照的 setup 脚本已把 manager 克隆到 /opt/guji-manager-seed 并 editable 装进 /opt/guji-venv，但快照不会自己更新；
-# 这里每 10 分钟最多拉一次 main。cv 删掉搬走的包之后，没装 manager 的会话会缺命令，所以缺了就当场克隆安装。
+# 这里每 10 分钟最多取一次 tags，切到最大的 vX.Y.Z（工作区有未提交改动时不切）。cv 删掉搬走的包之后，没装 manager 的会话会缺命令，所以缺了就当场克隆安装。
 # 失败只警告、不拦（manager 用旧 cv 也能跑：guji_manager._cv 兜底）。可覆盖：GUJI_MANAGER_DIR、GUJI_MANAGER_PY。
 ensure_manager() {
   local d=${GUJI_MANAGER_DIR:-/opt/guji-manager-seed} py=${GUJI_MANAGER_PY:-/opt/guji-venv/bin/python}
   local stamp=${GUJI_JOBS_HOME:-$HOME/.guji-jobs}/manager_fresh
   mkdir -p "$(dirname "$stamp")"
   if [ ! -d "$d/.git" ]; then
-    git clone -q --depth 1 https://github.com/open-guji/guji-manager "$d" 2>/dev/null \
+    git clone -q --filter=blob:none https://github.com/open-guji/guji-manager "$d" 2>/dev/null \
       || { echo "ⓘ guji-manager 克隆失败（$d），先用 cv 自带的命令" >&2; return 0; }
   elif [ -z "$(find "$stamp" -mmin -10 2>/dev/null)" ]; then
-    { git -C "$d" fetch -q --depth 1 origin main && git -C "$d" checkout -q --detach FETCH_HEAD; } 2>/dev/null \
-      || echo "ⓘ guji-manager 没拉成新的，用 $d 现有的" >&2
+    local t cur
+    git -C "$d" fetch -q --tags origin 2>/dev/null || echo "ⓘ guji-manager 取 tag 失败，用 $d 现有的" >&2
+    t=$(git -C "$d" tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
+    cur=$(git -C "$d" describe --tags --exact-match 2>/dev/null)
+    if [ -z "$t" ]; then echo "ⓘ guji-manager 没有正式 tag，用 $d 现有的" >&2
+    elif [ "$cur" != "$t" ]; then
+      if [ -n "$(git -C "$d" status --porcelain --untracked-files=no)" ]; then
+        echo "ⓘ guji-manager 工作区有未提交改动，不切到 $t（现 ${cur:-非 tag}）" >&2
+      else git -C "$d" checkout -q "$t" 2>/dev/null || echo "ⓘ guji-manager checkout $t 失败" >&2; fi
+    fi
   fi
   touch "$stamp"
   # 已 editable 装在 $d 也要核版本：git 拉新代码不会更新 dist-info，新加的入口点（如 guji.hooks 的 prepare）认不到，

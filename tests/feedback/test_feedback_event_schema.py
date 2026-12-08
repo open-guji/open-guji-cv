@@ -157,8 +157,6 @@ def test_machine_level_is_not_a_pin():
 
 
 def test_schema_accepts_and_checks_provenance_fields(tmp_path):
-    import pytest
-    pytest.importorskip("jsonschema")
     from pathlib import Path
     from jsonschema import Draft202012Validator
     schema = json.loads((Path(__file__).resolve().parents[2] / "formats" /

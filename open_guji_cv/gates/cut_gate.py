@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import logging
-import statistics
 
 import numpy as np
 from pydantic import BaseModel, model_serializer
@@ -26,7 +25,7 @@ from ..seg.side_cut import side_cut_points
 from ..impl.keben.column_pair_merge import has_pair_merged
 from ..products.kinds.columns import PageWindows
 from ..products.kinds.gate import GateColumn, GateManifest
-from ..products.kinds.row_segment_gate import CellForeign, CellQuality
+from ..products.kinds.row_segment_gate import CellForeign, CellQuality, CellRef
 from ..steps._colview import merged_windows
 from ..steps.column_geometry import TABLE_COLUMN_REJECT
 from . import cell_quality as cellq
@@ -251,6 +250,9 @@ class CutGateParams(BaseModel):
     quality_hold_cell: float = 0.9
     quality_hold_col_n: int = 0
     quality_hold_col_min: float = 0.5
+    #: 进 `cells_quality` 的最低分（缺省 0.3＝历来口径，不写进参数 dump、产物逐字节不变）。调低（如 0.05）多记低分格（调高则少记；拦截的格总是记），
+    #: 不影响旗、拦截档与 `quality_sum`（`quality_sum` 仍只加 ≥0.3 的格）。CV3 3d 的 cell_traits 取头分做校准时用（CV2 12-07）。
+    quality_keep: float = 0.3
     #: **列旗拦截**（CV0 2026-12-03）：逗号分隔的列旗前缀（如 `jiazhu_row_split`）。本列切分产物（row_segment）或格级闸
     #: 带以它开头的旗时，本列正文字格全记 `hold`（并进 `cells_foreign`，`hits` 记 `col_flag_hold`），定字收尾降回待审
     #: seg_defect。人钉的格不拦（`manual_cell_keys`）。脉经去钉重切金标页：带 `jiazhu_row_split+N` 的人核列 8 列错 7 列
@@ -298,9 +300,11 @@ class CutGateParams(BaseModel):
                 d.pop("side_clip_cells", None)
             if not self.cell_quality:
                 for k in ("cell_quality", "quality_hold_heads", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
-                          "quality_hold_col_n", "quality_hold_col_min"):
+                          "quality_hold_col_n", "quality_hold_col_min", "quality_keep"):
                     d.pop(k, None)
             else:
+                if self.quality_keep == QUALITY_KEEP:
+                    d.pop("quality_keep", None)
                 if self.quality_hold_heads == "foreign,merge,trunc":
                     d.pop("quality_hold_heads", None)
                 d["cell_quality_sha"] = cellq.weight_sha(self.cell_quality)
@@ -872,6 +876,7 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     else:
         scores, wrong = cellq.score_page(p.cell_quality, gray, cols), None
     thr = None
+    qsha = cellq.weight_sha(p.cell_quality)
     hold_idx = [QUALITY_HEADS.index(h.strip()) for h in p.quality_hold_heads.split(",") if h.strip()]
     by_col = {rc.col: rc for rc in man.columns}
     for k, ((cno, chs), cc, sc) in enumerate(zip(metas, cols, scores)):
@@ -887,8 +892,10 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         if p.quality_hold_col_n > 0 and int((mh >= p.quality_hold_col_min).sum()) >= p.quality_hold_col_n:
             hold = hold | (mh >= p.quality_hold_col_min)
         recs = []
+        rc.quality_model = f"{p.cell_quality}:{qsha[:8]}" if qsha else p.cell_quality
+        rc.quality_skipped = [CellRef(slot=c.slot, sub=c.sub) for i, c in enumerate(chs) if cc["skip"][i]]
         for i, c in enumerate(chs):
-            if mx[i] < QUALITY_KEEP:
+            if mx[i] < p.quality_keep and not hold[i]:
                 continue
             recs.append(CellQuality(slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
                                     bbox_page=[round(float(v), 1) for v in c.bbox_page],
@@ -909,7 +916,7 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                 if "cell_quality_low" not in cf.hits:
                     cf.hits.append("cell_quality_low")
         rc.cells_quality = recs
-        rc.quality_sum = round(float(sum(max(r.foreign, r.trunc, r.merge, r.split) for r in recs)), 3)
+        rc.quality_sum = round(float(sum(m for r in recs if (m := max(r.foreign, r.trunc, r.merge, r.split)) >= QUALITY_KEEP)), 3)
         low = [(f"{c.slot}{c.sub or ''}", float(mx[i])) for i, c in enumerate(chs) if mx[i] >= p.quality_flag_min]
         if low:
             rc.flags.append("cell_quality_low：slot " + "、".join(f"{t}（{v:.2f}）" for t, v in low[:8])

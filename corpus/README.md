@@ -67,8 +67,8 @@ OCR 原始錯誤未清）。
 ## external/ —— 通用古文語料（派生產物）
 
 由 `scripts/prepare_corpus.py` 從殆知閣古代文獻（`garychowcmu/daizhigev20`）
-抽樣、opencc 簡→繁轉換而來。入庫是為了讓 `context-correction` 的實測數字
-可復現；刪掉也能一條命令重建。
+抽樣、opencc 簡→繁轉換而來，用來讓 `context-correction` 的實測數字可復現；刪掉也能一條命令重建。
+**2026-12-07 起不進 git**：按 sha 存 R2（`config/corpus-registry.json`），`guji corpus fetch` 取回（測試開跑前自動取，需讀令牌）。
 
 | 檔案 | 來源 | 字數 | 用途 |
 |---|---|---|---|

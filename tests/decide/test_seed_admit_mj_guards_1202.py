@@ -154,6 +154,11 @@ def test_carved_pairs_parse_and_pure():
 
 def test_carved_pairs_default_off_and_review_gap_default(tmp_path, monkeypatch):
     """缺省空＝旧行为、参数 dump 不变；开表后表内对按表取，表外不动；`ref_ctx_carved_review_gap` 缺省 0.02：lead<0.02 送审。"""
+    # 刻本（seg=None）一册收尾要给各字组算 IDS 指纹（`ids_online.fingerprint`），十次收尾里反复整文件 sha256
+    # 同一批模板库，占了本条九成耗时（约 18 秒）。用例里这些文件不变，按路径记住哈希；断言不受影响。
+    import functools
+    from open_guji_cv.groups import ids_online
+    monkeypatch.setattr(ids_online, "_sha", functools.lru_cache(maxsize=None)(ids_online._sha))
     from open_guji_cv.steps.seed_admit_params import SeedAdmitParams as P
     from open_guji_cv.steps.seed_admit_params import _DUMP_DROP
     d = P().model_dump()

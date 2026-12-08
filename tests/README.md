@@ -15,7 +15,7 @@
 | `seg/` `impl/` | 切分原语库、各版式（keben／wenben／free…）与套书代码 | CV2 |
 | `clustering/` `groups/` `hanzi/` `variants/` `gloss/` | 字形库与聚类、字组与形近字方法、汉字关系库 | CV3 |
 | `core/` `cli/` `products/` `feedback/` `gates/` `eval/` `utils/` `datastore/` | 引擎与配置、命令行、产物格式、人裁事件、出口闸、评测、工具 | CV0 与各线 |
-| `scripts/` | `scripts/` 下脚本的测试（`scripts/zhengli/` 已搬 guji-manager `tools/zhengli/`，这里只剩转发壳守卫） | 各脚本作者 |
+| `scripts/` | `scripts/` 下脚本的测试（`scripts/zhengli/` 已搬 guji-manager `tools/zhengli/`，其测试随之搬走） | 各脚本作者 |
 | `e2e/` | 从冻结原图真跑几步的慢用例，自动带 `e2e` 标记 | CV0 |
 | `guards/` | 守仓库本身：分层、测试卫生、配置登记、指纹与等价登记、文档生成、路径与 IO 纪律 | CV0 |
 
@@ -30,8 +30,8 @@
 | 场景 | 命令 |
 |---|---|
 | 合 PR 前全套（`-s` 必须带） | `python -m pytest tests -s -p no:cacheprovider -n auto` |
-| 改代码时快测（跳过 e2e） | `python -m pytest tests -s -p no:cacheprovider -n auto -m "not manual and not e2e"` |
+| 改代码时快测（跳过 e2e） | `python -m pytest tests -s -p no:cacheprovider -n auto -m "not e2e"` |
 | 某一大步 | `python -m pytest tests/cut -s -p no:cacheprovider` |
-| 没有 R2 读令牌的机器（同 CI `cv 测试`） | `python -m pytest tests -s -p no:cacheprovider -n auto -m "not manual and not needs_r2"` |
+| 没有 R2 读令牌的机器（同 CI `cv 测试`） | `python -m pytest tests -s -p no:cacheprovider -n auto -m "not needs_r2"` |
 
-标记：`manual`（缺省排除）、`e2e`（按目录自动标）、`needs_r2`（要 R2 上钉死的模型）、`real_sim_default`、`strict_4cd`，说明见 `pyproject.toml`。
+标记：`e2e`（按目录自动标；另有几条不在 `e2e/` 下、从原图跑链的用例直接打了 `@pytest.mark.e2e`）、`needs_r2`（要 R2 上钉死的模型）、`real_sim_default`、`strict_4cd`，说明见 `pyproject.toml`。

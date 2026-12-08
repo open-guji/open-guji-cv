@@ -179,7 +179,7 @@ def gutter_projection(binm: np.ndarray, xfn, y0: int, y1: int, w: int
     if pk <= 0:
         return None
     w50 = int((p >= pk / 2.0).sum())
-    total, need = p.sum(), p.sum() * 0.80
+    need = p.sum() * 0.80
     best, run, a = len(p), 0.0, 0
     for b in range(len(p)):
         run += p[b]
