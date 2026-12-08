@@ -1201,25 +1201,33 @@ def _merge_big_heads(r, img, p, period: float):
                                    max_cc_rows=p.big_head_max_rows)
     # 并的候选：整宽 char 格；同一格位的夹注 a/b 半格各占一行 live，不可并（False）
     spans = [(c.y0, c.y1, c.kind == "char" and c.x1 - c.x0 >= 0.9 * w_full) for c in live]
-    groups = _big_head.assign_heads(heads, spans, period)
-    used = {i for g in groups for i in g[0]}
-    groups += _big_head.pair_runs(ink, spans, used, x_lo, x_hi, period)     # 探测漏的：恰好两格连着的整宽 char 格
-    groups.sort(key=lambda g: g[0][0])
+    groups = [([live[i] for i in idx], y0, y1) for idx, y0, y1 in _big_head.assign_heads(heads, spans, period)]
+    used_ids = {id(c) for g in groups for c in g[0]}
+    # 探测漏的：连着的整宽格两两配对。v5：整宽空白格也排进来（字整个落在一格里、另一格空，如「一」「二」），只能和有字的格配
+    full_blank = [c for c in r.cells if c.kind == "blank" and c.x1 - c.x0 >= 0.9 * w_full and live[0].y0 <= c.y0 <= live[-1].y1]
+    live2 = sorted(live + full_blank, key=lambda c: (c.y0, c.x0))
+    spans2 = [(c.y0, c.y1, c.x1 - c.x0 >= 0.9 * w_full and c.kind in ("char", "blank")) for c in live2]
+    blank_idx = frozenset(i for i, c in enumerate(live2) if c.kind == "blank")
+    used2 = {i for i, c in enumerate(live2) if id(c) in used_ids}
+    groups += [([live2[i] for i in idx], y0, y1)
+               for idx, y0, y1 in _big_head.pair_runs(ink, spans2, used2, x_lo, x_hi, period, blank=blank_idx)]
+    groups.sort(key=lambda g: g[0][0].y0)
     if not groups:
         return r, []
     swap: dict[int, object] = {}                     # id(旧格) → 新格（None＝被并掉）
     heads_slots: list[int] = []
     drop_slots: set[int] = set()
-    for idx, y0, y1 in groups:
-        cs = [live[i] for i in idx]
+    for cs, y0, y1 in groups:
         top, bot = cs[0], cs[-1]
-        merged = dataclasses.replace(top, y0=float(y0), y1=float(y1), seam_bottom=bot.seam_bottom,
+        base = next(c for c in cs if c.kind != "blank")   # 并出的格沿用有字的那一格（v5 起可能一头是空白格）的格号、读序、kind
+        merged = dataclasses.replace(base, y0=float(y0), y1=float(y1), seam_top=top.seam_top, seam_bottom=bot.seam_bottom,
                                      ink_ratio=round(max(c.ink_ratio for c in cs), 4))
-        swap[id(top)] = merged
-        for c in cs[1:]:
-            swap[id(c)] = None
-            drop_slots.add(c.slot)
-        heads_slots.append(top.slot)
+        swap[id(base)] = merged
+        for c in cs:
+            if c is not base:
+                swap[id(c)] = None
+                drop_slots.add(c.slot)
+        heads_slots.append(base.slot)
     cells = []
     for c in r.cells:
         if id(c) in swap:
@@ -1239,7 +1247,7 @@ def _merge_big_heads(r, img, p, period: float):
                 elif c.y0 < b1 < c.y1 and c.y1 - b1 >= 0.3 * period:
                     c = dataclasses.replace(c, y0=float(b1), seam_top=None)
         out_cells.append(c)
-    gone = sorted(c.order for c in r.cells if id(c) in swap and swap[id(c)] is None)
+    gone = sorted(c.order for c in r.cells if id(c) in swap and swap[id(c)] is None and c.order is not None)
     out_cells = [dataclasses.replace(c, order=c.order - sum(1 for g in gone if g < c.order)) for c in out_cells]
     cuts = [cp for cp in r.cut_candidates if cp.slot_below not in drop_slots]
     return dataclasses.replace(r, cells=out_cells, cut_candidates=cuts), sorted(heads_slots)

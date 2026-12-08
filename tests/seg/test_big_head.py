@@ -92,8 +92,38 @@ def test_pair_runs_pairs_two_halves_of_a_few_stroke_head():
 
 def test_pair_runs_skips_used_and_narrow_notes():
     g = _col()
-    g[300:480, 80:110] = True          # 窄字：宽不到窗宽 40%
+    g[300:380, 80:110] = True          # 窄的两个小字上下叠，中缝处有白行
+    g[392:480, 80:110] = True
     spans = [(300, 388, True), (388, 482, True)]
     assert pair_runs(g, spans, set(), 6, W - 6, P) == []
     g[300:480, 20:170] = True
     assert pair_runs(g, spans, {0}, 6, W - 6, P) == []
+
+
+def test_pair_runs_v5_thin_tall_head():
+    """v5：瘦高一笔的字头（丨、亅）跨中缝连着、够高，墨宽不到 40% 窗宽也收。"""
+    g = _col()
+    g[300:470, 85:107] = True
+    spans = [(206, 300, False), (300, 388, True), (388, 482, True), (482, 576, False)]
+    assert [o[0] for o in pair_runs(g, spans, set(), 6, W - 6, P)] == [[1, 2]]
+
+
+def test_pair_runs_v5_rejects_rule_line_and_off_center():
+    g = _col()
+    g[300:470, 94:98] = True           # 一根界行／折痕
+    spans = [(206, 300, False), (300, 388, True), (388, 482, True), (482, 576, False)]
+    assert pair_runs(g, spans, set(), 6, W - 6, P) == []
+    g = _col()
+    g[300:470, 120:165] = True         # 偏在一侧的单行夹注
+    assert pair_runs(g, spans, set(), 6, W - 6, P) == []
+
+
+def test_pair_runs_v5_head_in_one_cell_next_to_blank():
+    """v5：字整个落在一格里（「一」「二」），另一格是整宽空白格：中缝没墨也并，框按墨居中占两格高。"""
+    g = _col()
+    g[400:420, 40:150] = True
+    spans = [(206, 300, False), (300, 388, True), (388, 482, True), (482, 576, False)]
+    out = pair_runs(g, spans, set(), 6, W - 6, P, blank=frozenset({1}))
+    assert [o[0] for o in out] == [[1, 2]]
+    assert pair_runs(g, spans, set(), 6, W - 6, P) == []          # 两格都算有字格时不并（两个独立的字）
+    assert pair_runs(g, [(300, 388, True), (388, 482, True)], set(), 6, W - 6, P, blank=frozenset({1})) == []  # 列端空白格不配
