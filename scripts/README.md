@@ -212,6 +212,7 @@
 - `check_code_equiv_monotonic.py`：code_equiv 登记「只增不减」检查：对给定参照版本都不能丢链。
 - `check_fp_change.py`：发版／合并前查哪几步的代码指纹变了，变了却没写明就挡（CI `fp-change`）。
 - `check_rc_target.py`：合 PR 之前核对目标分支对不对（`doc/版本号规矩.md` 第三节）。
+- `premerge_check.py`：合 PR 前一条命令跑齐依赖、目标分支、指纹变化、守卫、全套（`--quick` 只到守卫），末尾输出可贴 PR「验证」节。
 - `check_release_tags.py`：发版之后核对每个发进 main 的版本都有 tag，且打在发版合并提交上。
 - `check_test_env.py`：跑 cv 全套前查本机依赖。
 - `manager_suite_summary.py`：manager-suite 作业的结果摘要：读 pytest junit，把红的测试分类写进 GitHub 作业摘要。
