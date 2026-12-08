@@ -1104,7 +1104,7 @@ class Engine:
         张页是同时提交的，无法半路收回已经在跑的任务。"""
         sid = step.spec.id
         manifest = self.store.manifest(self.book.id, sid)
-        jobs, why = effective_jobs(step, jobs)
+        jobs, why = effective_jobs(step, jobs, self.ctx.params_for(step))
         self.log(f"== {sid} {step.spec.title}：{len(pages)} 页（{jobs} 进程并行"
                  + (f"；{why}，进程数压到 {jobs}" if why else "") + "）")
 
