@@ -93,8 +93,20 @@ safe_checkout() {
   git -C "$repo" checkout -q "$ref"
 }
 # <<< safe_checkout
+# 取 cv 版本：git 偶发退出码 128（网络抖动、残留 .lock）时重试 3 次，并把真实报错打进日志
+# （2026-12-08 全唐文 #23022/#23045 两次「准备 cv 段失败 退出码 128」，日志只剩「== cv」，看不出原因）。
+cv_fetch() {
+  local ref=$1 i err
+  for i in 1 2 3; do
+    # 没有 git 进程在跑时，清掉超过 5 分钟的残留 .lock（被杀的 git 留下的）
+    pgrep -x git >/dev/null 2>&1 || find "$SEED/.git" -maxdepth 3 -name '*.lock' -mmin +5 -print -delete 2>/dev/null | sed 's/^/清掉残留锁 /' >&2
+    if err=$(git -C "$SEED" fetch -q --tags origin "$ref" 2>&1); then return 0; fi
+    echo "cv fetch 第 $i 次失败（$ref）：$err" >&2; sleep $((i * 3))
+  done
+  return 1
+}
 if [ -n "$CV" ]; then
-  t cv git -C $SEED fetch -q --tags origin "$CV"
+  t cv cv_fetch "$CV"
   safe_checkout $SEED "$CV" 2>/dev/null || safe_checkout $SEED FETCH_HEAD
 fi
 ensure_manager
