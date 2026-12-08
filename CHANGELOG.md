@@ -6,8 +6,11 @@
 
 ## [未发版]
 
+- PATCH（指纹变更：cell_traits 起过期；3d 缺省关、没有书开着，实际无册受影响；CV3 12-08，#2767）：3d `cell_traits` 加缺省关的 `cellq`（cut／merged／split 取出口闸 cellq 头分，读 `row_segment_gate_manifest`；`cellq_keep`；证据 `evidence.cellq.state`＝scored／below_keep／unrated；新键 `split`）与 `p_map`（每格 `evidence.p_map`，校准前＝原始分，`calibrated=False`）；只在开时进参数指纹，新增可选字段、旧产物读回不变。
+
 - PATCH（纯工具，指纹 0 变；CV0 12-08 优化清单第 4 项）：`scripts/switch_audit.py` 开关×册生效审计（只读），版本号规矩加「改缺省的版本切 rc 前对大书跑一次」。
 - PATCH（纯工具，指纹 0 变；CV0 12-08 优化清单）：`scripts/premerge_check.py`——合 PR 前一条命令跑齐依赖、目标分支、指纹变化、守卫、全套，输出可贴 PR；PR 模板加一项。
+
 ## [0.10.39] - 2026-12-08
 
 > 发版说明（KX，CV0 同意）：PATCH，从 dev fa430a10 切。配底库 b38（不变）、manager ≥0.7.98。
