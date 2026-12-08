@@ -53,3 +53,18 @@ def test_square_box_char_kept():
     cv2.line(g, (25, 25), (55, 55), 0, 4)
     cv2.line(g, (25, 55), (55, 25), 0, 4)
     assert not frame_strip_mask(g, P).any()
+
+
+def test_gray_fringe_of_erased_frame_is_erased_too():
+    """去框后不留抗锯齿灰边（Sheldon 12-08 标注：黑去掉了、灰残留）。"""
+    g = _glyph()
+    pts = np.array([[15, 1], [65, 1], [78, 14], [78, 66], [65, 78], [15, 78], [1, 66], [1, 14]], np.int32)
+    cv2.polylines(g, [pts], True, 0, 1)
+    ink = (g <= 128).astype(np.uint8)
+    fringe = (cv2.dilate(ink, np.ones((3, 3), np.uint8)) > 0) & (g > 128)
+    g[fringe] = 190                                    # 笔画边的抗锯齿灰
+    o = frame_strip(g, P)
+    ring = np.zeros(o.shape, bool)
+    ring[:6, :] = ring[-6:, :] = ring[:, :6] = ring[:, -6:] = True
+    assert (o[ring] >= 250).all()
+    assert (o[30:50, 30:50] == g[30:50, 30:50]).all()   # 字不动
