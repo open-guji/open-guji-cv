@@ -540,7 +540,7 @@ def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, pad
 #: 值是 None 才去键（对象开关：开了是个参数对象，`{}` 也算开）。
 _DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip")
 #: 值为假就去键。
-_DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "inner_frame_cut",
+_DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "bracket_vline_cut", "inner_frame_cut",
                 "inner_frame_local", "inner_frame_cross_stop", "inner_frame_profile", "inner_frame_only", "inner_frame_fit2",
                 "inner_frame_snap", "inner_frame_keep_cross",
                 "end_frame_refit", "jiazhu_keep_residue", "jiazhu_tail_whole")
@@ -725,6 +725,11 @@ class CellShrinkParams(BaseModel):
     `ink_seal`（藏书印：宽 ≥ seal_w×参考字宽且墨比 ≥ seal_ink，或面积 ≤ frag_px 的碎块 ≥ frag_n 个——框线印的印文碎）、
     `ink_speck`（墨点：墨量 < speck_ink×参考字宽²且宽高比 < speck_aspect，扁的「一」不中）。参考字宽 `char_w`（px）不写就取本页正文字框宽中位数。
     只打旗、不改框与字块。缺省 None＝关，不进 dump。判据与阈值见 `InkMarkParams`、`ink_mark_flags`。"""
+
+    bracket_vline_cut: bool = False
+    """书名框长竖边切格前抹白（extractor `bracket_vline_mask`，KX 12-08）。缺省关＝旧行为。开（殿本康熙字典）：
+    引书名〔廣韻〕〔宋史高宗紀〕套细线框，竖边跨 2–4 字、夹在两行小注之间，切完落在 a 格左缘／b 格右缘
+    （第 3 册字块外缘带竖线 4318／23051 格）。只认 ≥1.3 格高、线宽 ≤ 半页宽 0.26%（≈5px）的细竖线；单格框、拐角钩子、圆圈不管。"""
 
     @field_validator("ink_trim", "end_rule_trim", "side_rule_trim", mode="before")
     @classmethod
@@ -1523,6 +1528,7 @@ class CellShrinkStep(Step):
                      **({"jiazhu_authority": "step3"} if p.jiazhu_from_step3 else {}),
                      **({"jiazhu_end_halves": True} if p.jiazhu_end_halves else {}),
                      **({"jiazhu_rules": True} if p.jiazhu_strip_rules else {}),
+                     **({"bracket_vline": float(merged_windows(ctx, page).page_size[0])} if p.bracket_vline_cut else {}),
                      **({"jiazhu_keep_residue": True} if p.jiazhu_keep_residue else {}),
                      **({"jiazhu_tail_whole": True} if p.jiazhu_tail_whole else {}),
                      **({"frame_line_reach": p.frame_line_max_off} if p.frame_line_max_off else {}),
