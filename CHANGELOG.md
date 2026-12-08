@@ -5,6 +5,7 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+- PATCH（缺省输出不变；KX 12-07）：网格模式加书级开关 `border_detect.grid_half_rules`（缺省关、不进参数 dump）——每列正中还有一条细界行的书（康熙字典殿本）选版框对按半列距数支持、两端只取细线，修整页列线错位（版心字条当一列，v03 约 1/10 页、v20 约 1/4 页）。KX v03 金标大列边对上率 92.0%→99.6%。
 - **PATCH（指纹变更：cut_gate 起；只多字段、判断不变，缺省口径不变；CV2 12-07，CV3 3d cell_traits 复用头分）**：出口闸字框质量模型加三处加性输出——①参数 `cut_gate.quality_keep`（缺省 0.3＝历来口径，缺省不进参数 dump；调低如 0.05 多记低分格进 `cells_quality`，旗、拦截、`quality_sum` 不变）；②每列 `quality_model`（`<models 目录名>:<权重 sha 前 8 位>`，仅开着 `cell_quality` 时落盘）：有它而 `cells_quality` 没有某格＝四头分都低于 quality_keep；③每列 `quality_skipped`（没打分的人钉格 `{slot, sub}`，空不落盘）＝「未评」。`cell_quality` 关着的书产物逐字节不变；开着的书（文渊阁组）因多 `quality_model` 起过期（出过 v0.1 的册只标过期不重跑）。
 - PATCH（只加守卫、正常页逐字节同，code_equiv 已登记 row_segment／cell_shrink；CV2 12-07，WYG 汉书 01 p61）：整列人钉按列图几何换算后格中心落在列图之外（改 `vline_overrides` 致列号左移，钉子仍按旧列号存）→ row_segment 抛 `ManualPinOffWindow` 拒切；cell_shrink 字框反框（x1<x0／y1<y0）抛 ValueError，不再把 [200,271,195,400] 这种框交下游。
 - PATCH（缺省输出不变；KX 12-07）：字头大字 `big_head` v5（`BIG_HEAD_REV` 4→5，只影响开了 `params.row_segment.big_head` 的书）——`pair_runs` 兜底对短窗口放宽：收跨中缝的瘦高字（丨亅乀）与一头整宽空白、字整个落在一格里的字头（一二亠云）；拦版框线、偏心墨、多行小注。KX 金标 v03（454 格）对 361→372，召回 79.5%→81.9%，准 92.3%→91.6%。row_segment 改动已登记代码等价（big_head 关时逐字节同）。
