@@ -192,14 +192,15 @@ def test_orphan_ignores_small_specks_and_side_edges():
 
 
 def test_orphan_ignores_thick_frame_bar_at_column_end():
-    """贴列图下端的粗版框条（宽 0.8 列、高 70）不是漏切；同样的块在列中间照报。"""
-    g, boxes = _orph_col()
-    g[300:400] = 255
-    g[730:800, 10:90] = 0                              # 贴下端，高 70（旧规则只放 ≤60）
+    """贴列图下端的粗版框条（宽 0.8 列、高 70 > 0.2 列，旧规则只放高 ≤60）不是漏切；同样的块在列中间照报。"""
+    g = np.full((800, 300), 255, np.uint8)
+    boxes = [(40, y, 260, y + 100) for y in (100, 200, 400, 500)]
+    for y in (100, 200, 400, 500):
+        g[y + 20:y + 80, 100:200] = 0
+    g2 = g.copy()
+    g[730:800, 30:270] = 0                             # 贴下端，宽 240＝0.8 列，高 70
     assert ss.orphan_ink(g, boxes) == []
-    g2, _ = _orph_col()
-    g2[300:400] = 255
-    g2[320:380, 10:90] = 0                             # 同样的整宽块落在列中间
+    g2[320:390, 30:270] = 0                            # 同样的整宽块落在列中间
     assert len(ss.orphan_ink(g2, boxes)) == 1
 
 
