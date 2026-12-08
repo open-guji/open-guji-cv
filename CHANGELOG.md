@@ -6,6 +6,9 @@
 
 ## [未发版]
 
+- PATCH（指纹对 v0.10.38 不变；KX 12-08，CV0 定）：cell_shrink 新加的 code_dep `seg.frame_strip`（#2753）走 `code_equiv.SPLITS` 合回（同键旧项 94585c＋patch_clean 早已合不上，换掉并留注释），code_deps 去掉重复的 frame_strip，ENTRIES 登 cell_shrink 对 v0.10.38 逐字节同（殿本康熙字典第 3 册 29 页）。
+- PATCH（缺省输出不变；CV2 12-08）：`cell_shrink.frame_strip` 书层开关（缺省关）——字块里与字分离的圆圈、八角／圆角框片剥除（`seg.frame_strip`），保护囗、門外框；康熙字典殿本开。
+
 - PATCH（缺省输出不变；KX 12-08）：`cell_shrink.bracket_vline_cut` 书层开关（缺省关、不进参数 dump）——书名框〔廣韻〕的细长竖边（≥1.3 格高）切格前在条带上抹白（`extractor.bracket_vline_mask`）。KX 第 3 册字块外缘带竖线 4318→2240 格，8 格被竖线劈开的字复原为整字。cell_shrink／extractor 改动已登记代码等价（关时逐字节同）。
 
 ## [0.10.38] - 2026-12-08
