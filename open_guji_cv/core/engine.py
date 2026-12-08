@@ -1010,6 +1010,16 @@ class Engine:
             t_chk = time.perf_counter()
             fp, ups, ph = self.fingerprint(step, pg)
             pct = int(done * 100 / max(total, 1))
+            if fp is None and getattr(self, "_soft_gate", False):
+                # 自动挂在 Step 后面的闸（用户没点名）：上游缺（私有产物目录没带齐、code_equiv／复现跑只拷了部分产物）
+                # 就不跑、不写 failed 清单，只点名缺哪些——原来整批记失败，perf 里看着像闸挂了（12-05～12-07 近 72h
+                # cut_gate 失败页 117，全在 `step cell_shrink` 复现跑里），而错误原因没存，没人知道缺的是什么
+                msg = f"闸未跑，上游缺失: {self.missing_upstream(step, pg)}"
+                self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 跳过（{msg}）")
+                if sp is not None:
+                    sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})
+                report.outcomes.append(PageOutcome(sid, pg, "skipped", error=msg))
+                continue
             if fp is None:
                 msg = f"上游缺失: {self.missing_upstream(step, pg)}"
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 阻塞（{msg}）")
@@ -1117,6 +1127,16 @@ class Engine:
             t_chk = time.perf_counter()
             fp, ups, ph = self.fingerprint(step, pg)
             pct = int(done * 100 / max(total, 1))
+            if fp is None and getattr(self, "_soft_gate", False):
+                # 自动挂在 Step 后面的闸（用户没点名）：上游缺（私有产物目录没带齐、code_equiv／复现跑只拷了部分产物）
+                # 就不跑、不写 failed 清单，只点名缺哪些——原来整批记失败，perf 里看着像闸挂了（12-05～12-07 近 72h
+                # cut_gate 失败页 117，全在 `step cell_shrink` 复现跑里），而错误原因没存，没人知道缺的是什么
+                msg = f"闸未跑，上游缺失: {self.missing_upstream(step, pg)}"
+                self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 跳过（{msg}）")
+                if sp is not None:
+                    sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})
+                report.outcomes.append(PageOutcome(sid, pg, "skipped", error=msg))
+                continue
             if fp is None:
                 msg = f"上游缺失: {self.missing_upstream(step, pg)}"
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 阻塞（{msg}）")
@@ -1304,8 +1324,12 @@ class Engine:
             gate = self.pipeline.gate_of(sid)
             if gate and gate.id not in steps:
                 gate_step = STEPS[gate.id]
-                done, stopped = self._run_one_step(gate_step, pages, report, force,
-                                                    stop_on_error, total, done, jobs)
+                self._soft_gate = True
+                try:
+                    done, stopped = self._run_one_step(gate_step, pages, report, force,
+                                                        stop_on_error, total, done, jobs)
+                finally:
+                    self._soft_gate = False
                 if stopped:
                     report.finished_at = time.time()
                     return report

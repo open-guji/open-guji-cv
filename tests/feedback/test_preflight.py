@@ -124,3 +124,22 @@ def test_glyph_candidate_silent_when_disabled_or_present(monkeypatch):
     monkeypatch.setattr(CNN, "shared", lambda *a, **k: SimpleNamespace(available=True))
     monkeypatch.setattr(EP, "load_current", lambda *a, **k: object())
     assert preflight.check(None, ["glyph_candidate"]) == []
+def test_explicit_glyph_db_missing_refuses(monkeypatch, tmp_path):
+    """GUJI_GLYPH_DB 显式指向不存在的文件：跑 glyph_match／char_decide 拒跑（12-07 沙箱空库放行 0 三起）。"""
+    monkeypatch.setattr(preflight, "_have", lambda m: True)
+    monkeypatch.setenv("GUJI_GLYPH_DB", str(tmp_path / "nope.db"))
+    monkeypatch.delenv("GUJI_ALLOW_MISSING_GLYPH_DB", raising=False)
+    msgs = preflight.check(_eng(cut_judge="rule"), ["glyph_match"])
+    assert len(msgs) == 1 and "GUJI_GLYPH_DB" in msgs[0]
+    assert preflight.check(_eng(cut_judge="rule"), ["border_detect"]) == []     # 不碰库的步骤不查
+    monkeypatch.setenv("GUJI_ALLOW_MISSING_GLYPH_DB", "1")
+    assert preflight.check(_eng(cut_judge="rule"), ["glyph_match"]) == []
+    monkeypatch.delenv("GUJI_ALLOW_MISSING_GLYPH_DB")
+    (tmp_path / "nope.db").write_bytes(b"")
+    assert preflight.check(_eng(cut_judge="rule"), ["glyph_match"]) == []
+
+
+def test_glyph_db_unset_is_not_checked(monkeypatch):
+    monkeypatch.setattr(preflight, "_have", lambda m: True)
+    monkeypatch.delenv("GUJI_GLYPH_DB", raising=False)
+    assert preflight.check(_eng(cut_judge="rule"), ["glyph_match"]) == []
