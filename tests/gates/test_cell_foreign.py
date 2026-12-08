@@ -414,3 +414,20 @@ def test_foreign_holds_skip_alt_cut_columns():
     assert set(foreign_holds(ctx, 46)) == {"2:46:5:1", "2:46:6:4", "2:46:6:5"}   # 主切法遍：不变
     ctx.alt_cols = lambda page: frozenset({6})
     assert set(foreign_holds(ctx, 46)) == {"2:46:5:1"}                           # 备选遍：6 列不套
+
+
+def test_foreign_hold_pass_cut_quality_kind_only_with_q_heads():
+    """cut_quality_detail 开（传 q_heads）：质量分拦截的格 seg_kind=cut_quality:<头>，其余仍 bleed；放行结果同关。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_cell_state import _foreign_hold_pass
+    def mk():
+        a = NS(id="b:1:1:1", char="甲", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
+        b = NS(id="b:1:1:2", char="乙", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
+        return a, b, [NS(chars=[a, b])]
+    holds = {"b:1:1:1": {"nb": 0.0, "out": 0.0, "hl_rows": 0}, "b:1:1:2": {"nb": 0.4, "out": 0.0, "hl_rows": 0}}
+    ctx = NS(log=lambda s: None)
+    a, b, out = mk()
+    assert _foreign_hold_pass(ctx, 1, out, holds, {"b:1:1:1": "merge"}) == 2
+    assert a.evidence["seg_kind"] == "cut_quality:merge" and b.evidence["seg_kind"] == "bleed"
+    a2, b2, out2 = mk()
+    assert _foreign_hold_pass(ctx, 1, out2, holds) == 2 and a2.evidence["seg_kind"] == "bleed"
