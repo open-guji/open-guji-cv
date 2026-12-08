@@ -25,7 +25,7 @@ def test_ring_removed_char_kept():
 
 def test_octagon_corner_removed():
     g = _glyph()
-    pts = np.array([[8, 1], [72, 1], [78, 8], [78, 72], [72, 78], [8, 78], [1, 72], [1, 8]], np.int32)
+    pts = np.array([[15, 1], [65, 1], [78, 14], [78, 66], [65, 78], [15, 78], [1, 66], [1, 14]], np.int32)
     cv2.polylines(g, [pts], True, 0, 1)
     m = frame_strip_mask(g, P)
     assert m[0:3, 40].any() and m[40, 0:3].any() and not m[40, 40]
@@ -44,4 +44,12 @@ def test_single_bar_and_er_not_touched():
 def test_lone_circle_char_kept():
     g = np.full((80, 80), 255, np.uint8)
     cv2.ellipse(g, (40, 40), (39, 39), 0, 0, 360, 0, 3)   # 「○」整格只有圈
+    assert not frame_strip_mask(g, P).any()
+
+
+def test_square_box_char_kept():
+    g = np.full((80, 80), 255, np.uint8)
+    cv2.rectangle(g, (2, 2), (77, 77), 0, 2)           # 「囗」字自己的外框：四角都是方的
+    cv2.line(g, (25, 25), (55, 55), 0, 4)
+    cv2.line(g, (25, 55), (55, 25), 0, 4)
     assert not frame_strip_mask(g, P).any()

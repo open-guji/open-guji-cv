@@ -31,7 +31,11 @@ class FrameStripParams(BaseModel):
     piece_thick: float = 0.045
     bend: float = 0.15         # 拐弯框片两臂的最短伸出（×s）
     bent_thick: float = 0.07   # 拐弯框片的最大粗（×s）
+    square_corner: float = 0.07  # 框片碰到字块四角这么大的方块里（×s）就是方框字，不当书名框
+    square_corners: int = 3      # 碰到几个角就算方框字
     link: float = 0.15         # 直条离拐弯片多近才跟着抹（×s）
+    core_long: float = 0.55    # 抹完剩下的墨外接框长边至少（×s）
+    core_short: float = 0.3    # 短边至少（×s）
     keep_min: float = 0.3      # 抹完剩下的墨至少占原来的几成，否则整格不抹
 
 
@@ -40,16 +44,36 @@ def _ring(ink: np.ndarray, p: FrameStripParams):
     yy, xx = np.mgrid[0:h, 0:w]
     r = np.hypot((xx - (w - 1) / 2) / (w / 2), (yy - (h - 1) / 2) / (h / 2))
     th = np.arctan2(yy - (h - 1) / 2, xx - (w - 1) / 2)
+    import cv2
     best = (0, 0.0)
     for rc in np.arange(0.80, 1.0, 0.01):
-        m = (ink > 0) & (abs(r - rc) < 0.04)
-        nb = np.unique(((th[m] + np.pi) / (2 * np.pi) * 36).astype(int)).size
+        m = ((ink > 0) & (abs(r - rc) < 0.04)).astype(np.uint8)
+        if not m.any():
+            continue
+        n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+        big = 1 + int(np.argmax(st[1:, 4]))                 # 圈是连成一圈的一块；字笔画凑不出一整圈连通块
+        nb = np.unique(((th[lab == big] + np.pi) / (2 * np.pi) * 36).astype(int)).size
         if nb > best[0]:
             best = (nb, float(rc))
     if best[0] >= p.ring_cov * 36:
         rc = best[1]
         return ((ink > 0) & (abs(r - rc) < 0.05)) | ((ink > 0) & (r > rc + 0.04))
     return None
+
+
+def _core_ok(ink: np.ndarray, out: np.ndarray, p: FrameStripParams) -> bool:
+    """抹完剩下的墨要像一个字：墨量 ≥ keep_min 成，外接框长边 ≥ core_long×s、短边 ≥ core_short×s。
+    （抹掉整圈外框只剩框里一横的「日」「自」「國」、只剩一个圈的「○」都不抹。）"""
+    h, w = ink.shape
+    rest = (ink > 0) & ~out
+    if float(rest.sum()) < p.keep_min * float((ink > 0).sum()):
+        return False
+    ys, xs = np.nonzero(rest)
+    if ys.size == 0:
+        return False
+    s = float(min(h, w))
+    bh, bw = ys.max() - ys.min() + 1, xs.max() - xs.min() + 1
+    return max(bh, bw) >= p.core_long * s and min(bh, bw) >= p.core_short * s
 
 
 def frame_strip_mask(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
@@ -66,7 +90,7 @@ def frame_strip_mask(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
         return out
     rm = _ring(ink, p)
     if rm is not None:      # 整格只有一个圈（「○」）不抹
-        return rm if float((ink > 0)[~rm].sum()) >= p.keep_min * float((ink > 0).sum()) else out
+        return rm if _core_ok(ink, rm, p) else out
     s = float(min(h, w))
     b, cz = p.band * s, p.corner * s
     n, lab, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
@@ -127,6 +151,10 @@ def frame_strip_mask(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
         dx = np.minimum(xx, w - 1 - xx)          # 离左右边多远
         dy = np.minimum(yy, h - 1 - yy)          # 离上下边多远
         # 拐弯＝既有贴左右边的墨伸到离上下边 ≥ bend×s 处（竖边），又有贴上下边的墨伸到离左右边 ≥ bend×s 处（横边）
+        cm_i = lab == i
+        c = max(2, int(round(p.square_corner * s)))
+        if sum(bool(cm_i[ys, xs].any()) for ys in (slice(0, c), slice(h - c, h)) for xs in (slice(0, c), slice(w - c, w))) >= p.square_corners:
+            continue        # 框片碰到字块 ≥3 个角＝方框，是字自己的外框（國、圖、囘、門），书名框的角是削掉的、一块最多碰一两个
         if float(rad[lab == i].max()) > p.bent_thick * s / 2:     # 粗的是字的笔画不是框线
             continue
         if ((dx < b) & (dy >= p.bend * s)).any() and ((dy < b) & (dx >= p.bend * s)).any():
@@ -140,7 +168,7 @@ def frame_strip_mask(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
         if m.any() and (bent[m].any() or float(near[m].min()) <= p.link * s):
             keep |= m
     out = keep
-    if float((ink > 0)[~out].sum()) < p.keep_min * float((ink > 0).sum()):
+    if not _core_ok(ink, out, p):
         return np.zeros((h, w), bool)
     return out
 
