@@ -75,7 +75,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "cli_v2": ("cli_v2", None),
     "reports_root": ("core.workspace", "reports_root"),
     "chapter_of": ("core.volume_id", "chapter_of"),
-    "ZiCache": ("clustering.variant_sources", "ZiCache"),
     "human_chars": ("feedback.lookup", "human_chars"),
     "is_exp_branch": ("datastore.client", "is_exp_branch"),
     "data_root": ("core.workspace", "data_root"),
@@ -131,9 +130,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "event_level": ("feedback.events", "event_level"),
     "ai_may_override_human": ("feedback.events", "ai_may_override_human"),   # manager crop_exclude 撤排除（manager #1613，12-02）
     "BookLedger": ("variant_ledger", "BookLedger"),
-    "has_products": ("utils.bootstrap", "has_products"),
     "ImageCache": ("products.cache", "ImageCache"),
-    "ensure_products": ("utils.bootstrap", "ensure_products"),
     "products_kinds": ("products.kinds", None),
     "column_key": ("core.spec", "column_key"),
     "core_step_page_key": ("core.step", "page_key"),
@@ -235,7 +232,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "Witness": ("report.witness", "Witness"),
     "SYM_MIN": ("hanzi.symbols", "SYM_MIN"),
     "symbols_symbols": ("hanzi.symbols", "symbols"),
-    "family_pool": ("clustering.variant_sources", "family_pool"),
     "_book_norm_stroke": ("clustering.rare_panel", "_book_norm_stroke"),
     "rare_patch": ("clustering.rare_panel", "rare_patch"),
     "cnn_candidates_shared": ("clustering.cnn_candidates", "shared"),
@@ -401,7 +397,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "V1_TWIN_COV": ("clustering.glyph_ledger", "V1_TWIN_COV"),
     "v1_twin_ids": ("clustering.glyph_ledger", "v1_twin_ids"),
     "verify_pair_elastic": ("clustering.verify", "verify_pair_elastic"),
-    "encoded_match": ("clustering.ids_lookup", "encoded_match"),
     "corpus_path": ("core.workspace", "corpus_path"),
     "corpus_fingerprint": ("steps.context_decide", "corpus_fingerprint"),
     "label_page": ("clustering.align_label", "label_page"),
@@ -437,6 +432,11 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "utils_ji_yi_si_clf": ("utils.ji_yi_si_clf", None),
     "utils_near_form_ctx": ("utils.near_form_ctx", None),
     "utils_rr_clf": ("utils.rr_clf", None),
+    # 第二批（12-08）：ids_lookup、variant_sources、bootstrap 搬进 manager（旧名 ZiCache、family_pool、encoded_match、
+    # has_products、ensure_products 从这里删），它们要用的 cv 内部登记在这里
+    "ids_struct_load_table": ("clustering.ids_struct", "load_table"),
+    "ids_struct_tokenize": ("clustering.ids_struct", "tokenize"),
+    "HanziDB": ("hanzi", "HanziDB"),
 }
 
 __all__ = sorted(_EXPORTS)

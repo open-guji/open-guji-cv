@@ -31,7 +31,15 @@
       "Bash(guji uid advance:*)",
       "Bash(python3 -m guji_manager.datastore.ruling_void:*)",
       "Bash(python3 -m guji_manager.ops.renumber:*)",
-      "Bash(bookget fetch:*)"
+      "Bash(bookget fetch:*)",
+      "Bash(python3 */guji-dev-secret/gsecrets.py export*)",
+      "Bash(git push origin main:*)",
+      "Bash(git push origin HEAD:main:*)",
+      "Bash(git push origin dev:*)",
+      "Bash(git push origin HEAD:dev:*)",
+      "Bash(git tag:*)",
+      "Bash(git push origin v*:*)",
+      "Bash(python3 process/tag.py:*)"
     ]
   }
 }
