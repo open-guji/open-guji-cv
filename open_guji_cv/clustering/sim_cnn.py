@@ -153,62 +153,6 @@ def embed(net, patches, batch: int = 512) -> np.ndarray:
     return np.concatenate(out).astype(np.float32)
 
 
-_LIB_EMB_KEEP = 4
-
-
-def _lib_emb_dir() -> Path | None:
-    """`cache_root()/glyph_embs/`；`GUJI_LIB_EMB_CACHE=0` 关。"""
-    import os
-    if os.environ.get("GUJI_LIB_EMB_CACHE") == "0":
-        return None
-    try:
-        from ..core.workspace import cache_root
-        return cache_root() / "glyph_embs"
-    except Exception:  # noqa: BLE001 —— 缓存只管提速，定不了位置就现算
-        return None
-
-
-def embed_lib_cached(net, model_path: str, patches: list, batch: int = 512) -> np.ndarray:
-    """整库嵌入，同一库同一权重第二次起直接读盘（冷启动提速；与 `embed(net, patches)` **逐位相同**）。
-
-    为什么整张表认、不按行认：同一张图在不同批大小下嵌入末位会差 1e-7（实测 7 张一批 vs 512 张一批），
-    按行拼接就不再逐位等于现算；整张表只在「权重、torch 版本、全部归一图的字节与顺序」都相同时命中，
-    命中的就是上次整库现算的那张表。库一变（新刻例、改判）键就变，现算一遍。键是各图字节的哈希，不依赖库指纹。
-    存 `<键>.npy`，原子替换；只留最近 `_LIB_EMB_KEEP` 份；读写失败一律退回现算。"""
-    import os
-    d = _lib_emb_dir()
-    if d is None or not len(patches):
-        return embed(net, patches, batch)
-    try:
-        import torch
-        h = hashlib.sha256()
-        h.update(f"v1|{model_sha256(model_path)}|{torch.__version__}|{len(patches)}|{batch}".encode())
-        for x in patches:
-            a = np.ascontiguousarray(x)
-            h.update(a.dtype.str.encode()); h.update(repr(a.shape).encode()); h.update(hashlib.sha1(a.tobytes()).digest())
-        f = d / f"{h.hexdigest()[:32]}.npy"
-        if f.is_file():
-            E = np.load(f)
-            if E.shape == (len(patches), 128) and E.dtype == np.float32:
-                os.utime(f)
-                return E
-    except Exception:  # noqa: BLE001
-        return embed(net, patches, batch)
-    E = embed(net, patches, batch)
-    try:
-        d.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_suffix(f".{os.getpid()}.tmp")
-        with open(tmp, "wb") as fh:
-            np.save(fh, E)
-        os.replace(tmp, f)
-        old = sorted(d.glob("*.npy"), key=lambda q: q.stat().st_mtime, reverse=True)[_LIB_EMB_KEEP:]
-        for q in old:
-            q.unlink(missing_ok=True)
-    except Exception:  # noqa: BLE001
-        pass
-    return E
-
-
 @dataclass(frozen=True)
 class SimModelConfig:
     """`GlyphMatchParams.sim_model` 的解析结果。"""
@@ -259,7 +203,7 @@ class CnnVerifier:
 
     def _lib(self) -> np.ndarray:
         if self._E is None or len(self._row) != len(self._patches):
-            self._E = embed_lib_cached(self.net, self.cfg.path, self._patches)
+            self._E = embed(self.net, self._patches)
             self._row = {id(x): j for j, x in enumerate(self._patches)}
         return self._E
 

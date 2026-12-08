@@ -133,13 +133,14 @@ def test_fuse_mean_averages_with_cov(tmp_path, weights):
 
 def test_lib_embedding_disk_cache_bitwise(weights, tmp_path, monkeypatch):
     """整库嵌入盘缓存（冷启动提速）：第二次读盘，结果与现算逐位相同；库变了键就变；`GUJI_LIB_EMB_CACHE=0` 关。"""
-    from open_guji_cv.clustering import sim_cnn as S
+    from open_guji_cv.clustering import lib_emb_cache as S
+    from open_guji_cv.clustering import sim_cnn as SC
     monkeypatch.setenv("GUJI_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.delenv("GUJI_LIB_EMB_CACHE", raising=False)
     path = str(weights)
-    net = S.load_net(path)
+    net = SC.load_net(path)
     lib = [_glyph(i) for i in range(40)]
-    fresh = S.embed(net, lib)
+    fresh = SC.embed(net, lib)
     a = S.embed_lib_cached(net, path, lib)
     d = tmp_path / "cache" / "glyph_embs"
     assert len(list(d.glob("*.npy"))) == 1 and np.array_equal(a, fresh)

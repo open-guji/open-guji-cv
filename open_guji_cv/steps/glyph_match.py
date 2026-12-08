@@ -871,6 +871,8 @@ def _with_sim_model(matcher, cfg):
         return hit[1]
     g = copy.copy(matcher)
     g._verify = CnnVerifier(c, matcher._patches)
+    from ..clustering.lib_emb_cache import install
+    install(g._verify, c.path)             # 整库嵌入走盘缓存（同库同权重第二次起不重算，结果逐位相同）
     g.verify_method = "cnn"
     _SIM.clear()
     _SIM[k] = (matcher, g)
