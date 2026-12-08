@@ -24,3 +24,12 @@ def test_gray_page_is_not_two_valued():
 def test_switch_off_not_in_dump():
     assert "rebinarize" not in ColumnWarpParams().model_dump()
     assert ColumnWarpParams(rebinarize=True).model_dump()["rebinarize"] is True
+
+
+def test_rebinarized_flag_changes_product_dump_only_when_on():
+    """列图像素不进产物 sha：开关一拨产物要变，下游才判过期（KX 12-08 实测：不带 --force 时下游跳过重算）。"""
+    from open_guji_cv.products.kinds.columns import ColumnWindowRec
+    a = ColumnWindowRec.model_construct(col=1, rebinarized=False)
+    b = ColumnWindowRec.model_construct(col=1, rebinarized=True)
+    da, db = a.model_dump(), b.model_dump()
+    assert "rebinarized" not in da and db["rebinarized"] is True

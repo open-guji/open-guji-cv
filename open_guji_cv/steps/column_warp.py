@@ -153,6 +153,7 @@ class ColumnWarpStep(Step):
                 vline_segments=int(borders.vline_segments), denoised=True, columns=[])}
         gray, borders, wins = self._windows(ctx, page)
         recs: list[ColumnWindowRec] = []
+        rebin = bool(p.rebinarize and is_two_valued(gray))     # 记进产物，下游才知道列图像素变了
         for win in wins:
             raw, warped = self._images(ctx, gray, win)
             key = column_key(page, win.col)
@@ -168,6 +169,7 @@ class ColumnWarpStep(Step):
                 head_raise_inner_y=None if win.head_raise_inner_y is None else float(win.head_raise_inner_y),
                 warped_size=(int(raw.shape[1]), int(raw.shape[0])),
                 **({"ruled": True} if p.ruled_warp else {}),
+                **({"rebinarized": True} if rebin else {}),
                 side_floor=round(side_floor(raw, p.side_floor_look, p.ink_threshold), 4),
                 stamp_noise=round(stamp_noise_density(warped, p.ink_threshold), 4),
             ))
