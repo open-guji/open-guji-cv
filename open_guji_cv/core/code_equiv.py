@@ -136,6 +136,12 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是 cell_shrink 新加 code_dep seg.frame_strip（字块圆圈／八角框剥除，cell_shrink.frame_strip 缺省关、不调；CV2 #2753 2026-12-08）：
+    # 两块都还是这一版时合回 cell_shrink 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 v0.10.38 相同；之后哪块真改了照常过期
+    # （证据：殿本康熙字典第 3 册 29 页 cell_shrink 对 v0.10.38 逐字节同，KX 2026-12-08）
+    "open_guji_cv.steps.cell_shrink": ("cd306dde3cda1976288661015364573371021e9a5b1f4befae8b060138d4293d", (
+        ("open_guji_cv.steps.cell_shrink", "cd306dde3cda1976288661015364573371021e9a5b1f4befae8b060138d4293d"),
+        ("open_guji_cv.seg.frame_strip", "4c952e461ae1454269593719ae119d6124c35217bf1abbe07a3a70814d44f704"))),
     # 不是拆分、是 3c glyph_candidate 新加 code_dep clustering.uni_ocr（3f 外部单字 OCR 融合，glyph_candidate.ocr_fuse 缺省 0、不调；CV3 2026-12-04）：
     # 两块都还是这一版时合回 glyph_candidate 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev b5c87ef9 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.glyph_candidate": ("69f2fc1b87ab34802cdf4fb2429235580eec436734d3bceffaf598ee404f4712", (
@@ -327,9 +333,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("guji_book.shiji_wyg.seal_ink", "ddfdec934a1f07f81a14ab0a0083a6aefc272d8055aff9942b30c23d9f826a25"))),
     # 不是拆分、是 cell_shrink 新加了一个 code_dep（书级钩子 patch_clean「发前清格」，缺省不清；2026-11-10 SJ）：
     # 两块都还是这一版时合回 cell_shrink 一项。史記书仓覆盖了 patch_clean（k3 起）就照常过期，那是要的
-    "open_guji_cv.steps.cell_shrink": ("94585c12504e404e802475389c541753e034d5f1d1e0538847ed8644de669d0e", (
-        ("open_guji_cv.steps.cell_shrink", "94585c12504e404e802475389c541753e034d5f1d1e0538847ed8644de669d0e"),
-        ("open_guji_cv.impl.keben.patch_clean", "44241a22b9f46de4a70feb68662ece757511aa86727cfe2b0034a1d8a56db16e"))),
+    # （原登记 "open_guji_cv.steps.cell_shrink": ("94585c12…", ((cell_shrink, 94585c12…), (impl.keben.patch_clean, 44241a22…)))
+    #  2026-12-08 KX 让位：同一个键只能有一条；cell_shrink 之后真改过算法、规范哈希已是 cd306dde，94585c12 再也算不出来，
+    #  这一条早已合不上，删掉不让任何产物过期。现在 cell_shrink 一项由文件前面 frame_strip 那条接管。）
     # 全唐文 k8（2026-11-13 切分线）：书仓 row_boundaries、jiazhu_split 两份整文件 fork（k6 那一版）撤掉，差异挂成书级钩子
     # guji_book.quantangwen.row_hooks。几块都还是登记时那一版时：cv row_boundaries＋书仓 row_hooks 合回 k6 书仓 row_boundaries
     # 一项，cv jiazhu_split＋seg_overrides 合回 k6 书仓 jiazhu_split 一项，全唐文各册 row_segment 指纹不变（054、115 全册逐字节相同）。
