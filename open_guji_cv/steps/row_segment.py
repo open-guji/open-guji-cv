@@ -1324,6 +1324,7 @@ class RowSegmentParams(BaseModel):
     manual_cells_fingerprint: str = ""
     #: 并行时单 worker 的内存预算（GB，只管开几个进程；`core/parallel.effective_jobs`）。None＝按 parallel 登记值（缺省 1.5）／环境变量。
     #: 大页书（全唐文约 4 GB）在书层 `params.row_segment.mem_gb: 4` 保住；执行机多书混跑，所以不靠环境变量。path_params：不进指纹。
+    #: 只调大不调小，除非实测单 worker 峰值（perf 的 peak_rss_mb）：填太小会并行过多 OOM（CV4 12-08）。
     mem_gb: float | None = None
     straddle_merge: StraddleMergeParams | None = None
     """骑线字合一格（CV2 2026-11-28，朱楓林集 MBJ 报）：卷端「新安」「裔孫」写在两列之间的界行上（界行在此断开），

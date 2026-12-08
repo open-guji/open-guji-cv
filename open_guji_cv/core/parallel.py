@@ -261,7 +261,7 @@ def effective_jobs(step, jobs: int, params=None) -> tuple[int, str | None]:
         mem_gb = audit.mem_gb
         pv = getattr(params, "mem_gb", None)   # 书层参数（如 row_segment.mem_gb）优先于环境变量
         book_mem = float(pv) if isinstance(pv, (int, float)) and not isinstance(pv, bool) and pv > 0 else None
-        # 大页书（全唐文约 4 GB）用环境变量调高，其余机器／书也可调低：GUJI_PARALLEL_MEM_GB_<STEP 大写>（单步）或 GUJI_PARALLEL_MEM_GB（所有步）。
+        # 大页书（全唐文约 4 GB）用环境变量调高，其余机器／书也可调低。只调大不调小，除非实测 peak_rss_mb：填太小会并行过多 OOM：GUJI_PARALLEL_MEM_GB_<STEP 大写>（单步）或 GUJI_PARALLEL_MEM_GB（所有步）。
         for key in (() if book_mem else (f"GUJI_PARALLEL_MEM_GB_{step.spec.id.upper()}", "GUJI_PARALLEL_MEM_GB")):
             try:
                 v = float(os.environ.get(key, ""))

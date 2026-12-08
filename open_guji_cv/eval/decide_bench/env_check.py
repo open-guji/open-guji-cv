@@ -30,7 +30,8 @@ def missing_deps() -> list[str]:
     if gone:
         out.append(f"没装 {'、'.join(gone)}：shadow_veto 开着时 char_decide 会整页失败（装 `.[shadow]`）")
     if _have("torch"):
-        # 只查 CNN 权重，不查向量索引（CV0 12-03）：3c 用的是按书算的字表索引（`rare_panel.book_charsets`），
+        # 只查 CNN 权重，不查按书的向量索引（CV0 12-03）；3c glyph_candidate 要的全字表向量包由 preflight.check 查（CV0 12-08）：
+        # 3c 用的是按书算的字表索引（`rare_panel.book_charsets`），
         # 不是 read-rare bench 的 unicode-cjk-ab 那份；拿后者当前置条件会误拦（v0.10.27 decide 重标 12 单全被拒，
         # 而同机 3c 照常全过）。索引真缺时 3c 整步失败，由下面 `variant_problems` 判变体失败，不会静默。
         try:
@@ -43,12 +44,47 @@ def missing_deps() -> list[str]:
     return out
 
 
-def require_deps(allow: bool = False, err=None) -> None:
-    """缺件就拒跑（退出码 2）。`allow` 或环境变量放行时只提醒。"""
+def emb_pack_problem() -> str | None:
+    """3c glyph_candidate 要的全字表向量包取得到吗；取得到返回 None，否则一句人话说缺什么。
+
+    包按「当前规格」认版本（ckpt／字体集／代码指纹，`emb_pack.find(current_spec())`）。v0.10.37 起字体不进 git（#2725），
+    执行机没跑 `guji font fetch` 时字体集指纹对不上，包「找不到」，3c 整步报「r5 权重或全字表向量包不可用」，
+    bench 跑完前面所有步骤（45–127 分钟）才在 3c 全页失败（12-07 CV4 的 12 个 bench 单、1425 页）。"""
+    try:
+        from ...clustering.cnn_candidates import shared
+        from ...clustering.emb_pack import current_spec, find
+        if not shared().available:
+            return "缺 r5 CNN 权重（guji model fetch）"
+        if find(current_spec()) is None:
+            return ("没有与本机规格相符的全字表向量包（多半没取字体：v0.10.37 起字体不进 git，先 `guji font fetch`，"
+                    "再 `guji model fetch`；规格都齐了还找不到就是新规格的包还没发布）")
+    except Exception as e:                                                       # noqa: BLE001
+        return f"查全字表向量包时出错：{type(e).__name__}: {e}"
+    return None
+
+
+def wants_glyph_candidate(*params_json: str | None) -> bool:
+    """这次 bench 的任一变体 `--params` 是否打开了 3c（`glyph_candidate.enabled`）。册配置自己打开的不在此列（跑完由 `variant_problems` 判）。"""
+    for raw in params_json:
+        try:
+            v = (json.loads(raw) if raw else {}).get("glyph_candidate") or {}
+        except ValueError:
+            continue
+        if isinstance(v, dict) and v.get("enabled"):
+            return True
+    return False
+
+
+def require_deps(allow: bool = False, err=None, need_3c: bool = False) -> None:
+    """缺件就拒跑（退出码 2）。`allow` 或环境变量放行时只提醒。`need_3c`：变体里打开了 3c 时，还查全字表向量包（见 `emb_pack_problem`）。"""
     import sys
     err = err or sys.stderr
     allow = allow or os.environ.get(ALLOW_ENV) == "1"
     miss = missing_deps()
+    if need_3c:
+        why = emb_pack_problem()
+        if why:
+            miss.append(f"变体打开了 3c glyph_candidate：{why}")
     if not miss:
         return
     print(("⚠ 本机缺依赖（放行，照跑）：" if allow else "✗ 本机缺依赖，decide-bench 拒跑（退出码 2）："), file=err)

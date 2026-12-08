@@ -6,6 +6,21 @@
 
 ## [未发版]
 
+## [0.10.39] - 2026-12-08
+
+> 发版说明（KX，CV0 同意）：PATCH，从 dev fa430a10 切。配底库 b38（不变）、manager ≥0.7.98。
+> - **指纹：对 v0.10.38 0 步变**（#2753 新加 code_dep seg.frame_strip 走 SPLITS 合回，#2754、#2755 已登 code_equiv；殿本康熙字典第 3 册 29 页、晉書第 2 册 9 页 cell_shrink 逐字节同）。**各书不用升**，这版只为康熙字典第 3 册。
+> - 新增缺省关开关（只康熙字典殿本开）：`cell_shrink.frame_strip`（#2753，CV2，字块里与字分离的圆圈、八角／圆角框片剥除）、`cell_shrink.bracket_vline_cut`（#2754，KX，书名框长竖边切格前抹白）。
+> - 其它：#2756 special_page 加 classify_zhiming 职名页判据（page_features 加 gap 键，旧键不变，不进指纹，CV1）；#2749 #2752 #2757–#2763 #2765 #2766 等（注释、登记、预检、守卫、工具；以 git log 为准）。
+
+- PATCH（指纹对 v0.10.38 不变；KX 12-08，CV0 定）：cell_shrink 新加的 code_dep `seg.frame_strip`（#2753）走 `code_equiv.SPLITS` 合回（同键旧项 94585c＋patch_clean 早已合不上，换掉并留注释），code_deps 去掉重复的 frame_strip，ENTRIES 登 cell_shrink 对 v0.10.38 逐字节同（殿本康熙字典第 3 册 29 页）。
+- PATCH（缺省输出不变；CV2 12-08）：`cell_shrink.frame_strip` 书层开关（缺省关）——字块里与字分离的圆圈、八角／圆角框片剥除（`seg.frame_strip`），保护囗、門外框；康熙字典殿本开。
+
+- PATCH（纯测试，指纹 0 变；CV0 12-08）：守卫 `tests/guards/test_param_code_hash_pins.py` 钉死 `clustering/sim_cnn.py` 的代码哈希——它不在 code_deps、却经 `sim_fingerprint` 直接进 glyph_match 参数指纹，改了让开 sim_model 的书整书过期而 check_fp_change／code_equiv 都查不出（#2764 险些合入）。
+- PATCH（纯工具，指纹 0 变；CV0 12-08 优化清单第 6 项）：`scripts/code_equiv.py check` 在设了 `GUJI_CORPUS_DRIFT` 的环境里拒出登记证据（#2715 曾被打回），并提醒先 `guji db pull` 用册当前 yaml（#2659 用升钉前旧 yaml）。
+- PATCH（指纹 0 变；CV0 12-08 优化清单第 5、9 项）：`guji pipeline／step` 预检——`GUJI_GLYPH_DB` 显式指向不存在的文件且要跑 glyph_match／char_decide 时拒跑（沙箱空库放行 0，`GUJI_ALLOW_MISSING_GLYPH_DB=1` 放行）；`--params` 整段替换字典字段时在 stderr 点名被丢的下层子键（行为不变）。
+- PATCH（缺省输出不变；KX 12-08）：`cell_shrink.bracket_vline_cut` 书层开关（缺省关、不进参数 dump）——书名框〔廣韻〕的细长竖边（≥1.3 格高）切格前在条带上抹白（`extractor.bracket_vline_mask`）。KX 第 3 册字块外缘带竖线 4318→2240 格，8 格被竖线劈开的字复原为整字。cell_shrink／extractor 改动已登记代码等价（关时逐字节同）。
+
 ## [0.10.38] - 2026-12-08
 
 > 发版说明（CV0）：PATCH，从 dev e320745b 切。配底库 b38（不变）、manager ≥0.7.98。
