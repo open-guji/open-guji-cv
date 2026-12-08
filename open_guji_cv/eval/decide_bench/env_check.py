@@ -30,7 +30,8 @@ def missing_deps() -> list[str]:
     if gone:
         out.append(f"没装 {'、'.join(gone)}：shadow_veto 开着时 char_decide 会整页失败（装 `.[shadow]`）")
     if _have("torch"):
-        # 只查 CNN 权重，不查向量索引（CV0 12-03）：3c 用的是按书算的字表索引（`rare_panel.book_charsets`），
+        # 只查 CNN 权重，不查按书的向量索引（CV0 12-03）；3c glyph_candidate 要的全字表向量包由 preflight.check 查（CV0 12-08）：
+        # 3c 用的是按书算的字表索引（`rare_panel.book_charsets`），
         # 不是 read-rare bench 的 unicode-cjk-ab 那份；拿后者当前置条件会误拦（v0.10.27 decide 重标 12 单全被拒，
         # 而同机 3c 照常全过）。索引真缺时 3c 整步失败，由下面 `variant_problems` 判变体失败，不会静默。
         try:

@@ -98,6 +98,32 @@ def test_cv2_major_only_matters_for_legacy_float_paths(monkeypatch):
     assert preflight.check(_eng(cut_judge="unet", det_warp=False), steps) == []
 
 
+def test_glyph_candidate_refuses_when_vector_pack_or_weights_missing(monkeypatch):
+    """3c glyph_candidate 开着、全字表包或 r5 权重缺，预检就拒（12-08 CV0 定）；没开这一步就不查。"""
+    from open_guji_cv.clustering import cnn_candidates as CNN
+    from open_guji_cv.clustering import emb_pack as EP
+    monkeypatch.setattr(preflight, "_have", lambda m: True)
+    monkeypatch.setattr(preflight, "_params", lambda eng, step, field: True if (step, field) == ("glyph_candidate", "enabled") else None)
+    monkeypatch.setattr(CNN, "shared", lambda *a, **k: SimpleNamespace(available=True))
+    monkeypatch.setattr(EP, "load_current", lambda *a, **k: None)
+    out = preflight.check(None, ["glyph_candidate"])
+    assert any("全字表向量包" in m for m in out)
+    monkeypatch.setattr(CNN, "shared", lambda *a, **k: SimpleNamespace(available=False))
+    monkeypatch.setattr(EP, "load_current", lambda *a, **k: object())
+    assert any("CNN 权重" in m for m in preflight.check(None, ["glyph_candidate"]))
+
+
+def test_glyph_candidate_silent_when_disabled_or_present(monkeypatch):
+    from open_guji_cv.clustering import cnn_candidates as CNN
+    from open_guji_cv.clustering import emb_pack as EP
+    monkeypatch.setattr(preflight, "_have", lambda m: True)
+    monkeypatch.setattr(preflight, "_params", lambda eng, step, field: False if (step, field) == ("glyph_candidate", "enabled") else None)
+    monkeypatch.setattr(EP, "load_current", lambda *a, **k: None)
+    assert preflight.check(None, ["glyph_candidate"]) == []
+    monkeypatch.setattr(preflight, "_params", lambda eng, step, field: True if (step, field) == ("glyph_candidate", "enabled") else None)
+    monkeypatch.setattr(CNN, "shared", lambda *a, **k: SimpleNamespace(available=True))
+    monkeypatch.setattr(EP, "load_current", lambda *a, **k: object())
+    assert preflight.check(None, ["glyph_candidate"]) == []
 def test_explicit_glyph_db_missing_refuses(monkeypatch, tmp_path):
     """GUJI_GLYPH_DB 显式指向不存在的文件：跑 glyph_match／char_decide 拒跑（12-07 沙箱空库放行 0 三起）。"""
     monkeypatch.setattr(preflight, "_have", lambda m: True)
