@@ -191,6 +191,18 @@ def test_orphan_ignores_small_specks_and_side_edges():
     assert ss.orphan_ink(g, boxes) == []
 
 
+def test_orphan_ignores_thick_frame_bar_at_column_end():
+    """贴列图下端的粗版框条（宽 0.8 列、高 70）不是漏切；同样的块在列中间照报。"""
+    g, boxes = _orph_col()
+    g[300:400] = 255
+    g[730:800, 10:90] = 0                              # 贴下端，高 70（旧规则只放 ≤60）
+    assert ss.orphan_ink(g, boxes) == []
+    g2, _ = _orph_col()
+    g2[300:400] = 255
+    g2[320:380, 10:90] = 0                             # 同样的整宽块落在列中间
+    assert len(ss.orphan_ink(g2, boxes)) == 1
+
+
 def _tail_page():
     """两格（格高 100，界线 y=200）：上格字的竖笔拖到 235，下格字从 240 起——y=200 的格线劈了竖笔尾。"""
     cc = _col(1, [1, 2])
