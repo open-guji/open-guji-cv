@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """缺产物时从原图现跑 Step1-3 补齐（公共件，供 `seg_harness.py` 与 `eval run --from-raw` 共用）。
 
+> **已搬 guji-manager**（`guji_manager.eval.bootstrap`，2026-12-08，拆分收尾第二批）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着，**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 云端会话 clone 之后没有 products/ 与 cache/，但原图（data_full/）、金标、册配置都在
 git 里，所以现跑一遍就能开工——dev_set 12 页约 30 秒，比想办法把产物传过去省事得多。
 
