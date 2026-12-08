@@ -1,0 +1,158 @@
+"""字块里圈框／方框剥除（cell_shrink `frame_strip`，CV2 2026-12-08，KX 康熙字典殿本报）。
+
+殿本康熙字典有两类框包着字：①圆圈包大字（「增」、笔画数圈码），一圈一字；②注文出处名（集韻、廣韻、說文、註…）外的八角／圆角方框，
+一框 2–3 小字，切开后每格带框的一段（上下角、竖边、虚线）。只改 `char_patch`（3a 读的图）：把框的像素抹白，格框 `bbox_page` 不动。
+
+判据（全在字块上做，阈值都是字块短边 s 的比例，与分辨率无关）：
+- 圆圈：以字块内切椭圆为准，按半径 ρ∈[0.8,1.0] 扫，同一半径上墨覆盖 ≥ `ring_cov`（36 个角度桶里的比例）就认圈，
+  抹掉圈上与圈外的墨。圈里的字不动。
+- 方框：连通墨块若 ≥ `frame_inband`（比例）像素落在四边 `band`×s 带里、且最长边 ≥ `frame_len`×s，算框片（整块 L／U／八角外框）；
+  贴边的细长块（≥`long_`×边长、粗 ≤ `thin`×s）、贴边一列 ≥3 个窄块（虚线）也算。
+- 小碎片（角上断片、贴边小块）只在同一块里已有强证据（上面三种之一）时才抹，且要粗细 ≤ `piece_thick`×s、离其余墨 ≥ `gap`×s——
+  字自己的点、撇捺尖（言头点、韻尾）不抹。
+- 与字笔画连成一块的框不动（只记旗不改图的话留给后续）。
+"""
+from __future__ import annotations
+
+import numpy as np
+from pydantic import BaseModel
+
+
+class FrameStripParams(BaseModel):
+    ink: int = 128
+    band: float = 0.16
+    corner: float = 0.38
+    gap: float = 0.05
+    thin: float = 0.08
+    long_: float = 0.5
+    ring_cov: float = 0.85
+    frame_inband: float = 0.85
+    frame_len: float = 0.4
+    piece_thick: float = 0.045
+    bend: float = 0.15         # 拐弯框片两臂的最短伸出（×s）
+    bent_thick: float = 0.07   # 拐弯框片的最大粗（×s）
+    link: float = 0.15         # 直条离拐弯片多近才跟着抹（×s）
+    keep_min: float = 0.3      # 抹完剩下的墨至少占原来的几成，否则整格不抹
+
+
+def _ring(ink: np.ndarray, p: FrameStripParams):
+    h, w = ink.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot((xx - (w - 1) / 2) / (w / 2), (yy - (h - 1) / 2) / (h / 2))
+    th = np.arctan2(yy - (h - 1) / 2, xx - (w - 1) / 2)
+    best = (0, 0.0)
+    for rc in np.arange(0.80, 1.0, 0.01):
+        m = (ink > 0) & (abs(r - rc) < 0.04)
+        nb = np.unique(((th[m] + np.pi) / (2 * np.pi) * 36).astype(int)).size
+        if nb > best[0]:
+            best = (nb, float(rc))
+    if best[0] >= p.ring_cov * 36:
+        rc = best[1]
+        return ((ink > 0) & (abs(r - rc) < 0.05)) | ((ink > 0) & (r > rc + 0.04))
+    return None
+
+
+def frame_strip_mask(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
+    """字块（灰度，白底）→ 要抹白的框像素（bool）。"""
+    import cv2
+    if gray is None or getattr(gray, "size", 0) == 0:
+        return np.zeros((0, 0), bool)
+    if gray.ndim == 3:
+        gray = gray.min(axis=2)
+    h, w = gray.shape[:2]
+    ink = (gray < p.ink).astype(np.uint8)
+    out = np.zeros((h, w), bool)
+    if h < 12 or w < 12 or not ink.any():
+        return out
+    rm = _ring(ink, p)
+    if rm is not None:      # 整格只有一个圈（「○」）不抹
+        return rm if float((ink > 0)[~rm].sum()) >= p.keep_min * float((ink > 0).sum()) else out
+    s = float(min(h, w))
+    b, cz = p.band * s, p.corner * s
+    n, lab, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    cand: dict[int, tuple[bool, float]] = {}      # 块号 → (强证据, 平均粗)
+    for i in range(1, n):
+        x, y, cw, ch, a = (int(v) for v in st[i])
+        inL, inR, inT, inB = x + cw <= b, x >= w - b, y + ch <= b, y >= h - b
+        cL, cR, cT, cB = x + cw <= cz, x >= w - cz, y + ch <= cz, y >= h - cz
+        corner_ok = (cL or cR) and (cT or cB) and a < 0.08 * h * w
+        line_v = cw <= p.thin * s and ch >= p.long_ * h and (inL or inR)
+        line_h = ch <= p.thin * s and cw >= p.long_ * w and (inT or inB)
+        small_edge = (inL or inR or inT or inB) and a < 0.05 * h * w
+        yy, xx = np.nonzero(lab[y:y + ch, x:x + cw] == i)
+        yy, xx = yy + y, xx + x
+        inband = float(((xx < b) | (xx >= w - b) | (yy < b) | (yy >= h - b)).mean())
+        frame_like = inband >= p.frame_inband and max(cw, ch) >= p.frame_len * s
+        if corner_ok or line_v or line_h or small_edge or frame_like:
+            cand[i] = (line_v or line_h or frame_like, a / max(cw, ch))
+    # 虚线：贴边一列窄小块（≥3 个，总跨度 ≥ 半边）
+    for side in "LRTB":
+        ds = []
+        for i in range(1, n):
+            x, y, cw, ch, a = (int(v) for v in st[i])
+            if side == "L" and x + cw <= b and cw <= 0.1 * s:
+                ds.append((i, y, y + ch))
+            elif side == "R" and x >= w - b and cw <= 0.1 * s:
+                ds.append((i, y, y + ch))
+            elif side == "T" and y + ch <= b and ch <= 0.1 * s:
+                ds.append((i, x, x + cw))
+            elif side == "B" and y >= h - b and ch <= 0.1 * s:
+                ds.append((i, x, x + cw))
+        span = (h if side in "LR" else w)
+        if len(ds) >= 3 and max(d[2] for d in ds) - min(d[1] for d in ds) >= 0.5 * span:
+            for i, _, _ in ds:
+                cand[i] = (True, 0.0)
+    strong = any(v[0] for v in cand.values())
+    cand = {i: v for i, v in cand.items() if v[0] or (strong and v[1] <= p.piece_thick * s)}
+    if not cand:
+        return out
+    cm = np.isin(lab, list(cand))
+    rest = (ink > 0) & ~cm
+    dist = cv2.distanceTransform((~rest).astype(np.uint8), cv2.DIST_L2, 3) if rest.any() else None
+    for i, (is_strong, _) in cand.items():
+        m = lab == i
+        if dist is None or float(dist[m].min()) >= p.gap * s:
+            out |= m
+    # 框证据：至少一块「拐了弯」的框片（宽高都 ≥ bend×s，贴着横竖各一条边——八角的角、L／U 形外框）才抹；
+    # 直条（线、虚线、小碎片）只抹离拐弯片 ≤ link×s 的。单条直线（书名框中间格的竖边归列图条带层；字自己的刂、亅、底横）
+    # 和只有上下两横的「二」「三」都不算框。
+    bent = np.zeros((h, w), bool)
+    rad = cv2.distanceTransform(ink, cv2.DIST_L2, 3)
+    for i in cand:
+        x, y, cw, ch, _ = (int(v) for v in st[i])
+        if not (lab[y:y + ch, x:x + cw] == i)[out[y:y + ch, x:x + cw]].any():
+            continue
+        yy, xx = np.nonzero(lab[y:y + ch, x:x + cw] == i)
+        yy, xx = yy + y, xx + x
+        dx = np.minimum(xx, w - 1 - xx)          # 离左右边多远
+        dy = np.minimum(yy, h - 1 - yy)          # 离上下边多远
+        # 拐弯＝既有贴左右边的墨伸到离上下边 ≥ bend×s 处（竖边），又有贴上下边的墨伸到离左右边 ≥ bend×s 处（横边）
+        if float(rad[lab == i].max()) > p.bent_thick * s / 2:     # 粗的是字的笔画不是框线
+            continue
+        if ((dx < b) & (dy >= p.bend * s)).any() and ((dy < b) & (dx >= p.bend * s)).any():
+            bent |= lab == i
+    if not bent.any():
+        return np.zeros((h, w), bool)
+    near = cv2.distanceTransform((~bent).astype(np.uint8), cv2.DIST_L2, 3)
+    keep = np.zeros((h, w), bool)
+    for i in cand:
+        m = (lab == i) & out
+        if m.any() and (bent[m].any() or float(near[m].min()) <= p.link * s):
+            keep |= m
+    out = keep
+    if float((ink > 0)[~out].sum()) < p.keep_min * float((ink > 0).sum()):
+        return np.zeros((h, w), bool)
+    return out
+
+
+def frame_strip(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
+    """像素抹白（255）；没有要抹的原样返回（同一对象）。"""
+    m = frame_strip_mask(gray, p)
+    if not m.any():
+        return gray
+    out = gray.copy()
+    if out.ndim == 3:
+        out[m] = 255
+    else:
+        out[m] = 255
+    return out
