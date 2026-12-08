@@ -6,6 +6,13 @@
 
 ## [未发版]
 - PATCH（只标注与 manager_api 改名单，指纹 0 变；12-08）：拆分收尾第二批——`clustering/ids_lookup`、`clustering/variant_sources`（含联网取字统网的 `ZiCache`）、`utils/bootstrap` 在 guji-manager 有了自带一份（manager #2136），cv 这三份头部标注「下个 MINOR 删」；`manager_api` 删 `ZiCache`、`family_pool`、`encoded_match`、`has_products`、`ensure_products` 五个旧名，补 `ids_struct_load_table`、`ids_struct_tokenize`、`HanziDB` 三个 manager 搬走的代码仍要用的名字。
+
+## [0.10.37] - 2026-12-07
+
+> 发版说明（KX，CV0 同意）：PATCH，从 dev af096153 切。配底库 b38（不变，check_base_corpus 通过）、manager ≥0.7.98。
+> - **指纹变更（1 步，check_fp_change 对 v0.10.36）**：cell_shrink 起过期——只影响开着 `manual_ink_fit`（有人钉收墨格）的册（#2732，`MANUAL_INK_FIT_REV` 2→3）；其余册不过期。
+> - 新增缺省关开关：`border_detect.grid_half_rules`（#2739）、`row_segment.big_head` v5（#2738），暂只给康熙字典开，别的书暂不准开（需按版式 A/B）。
+> - #2725：自由字体与 daizhige 语料已出 git，按 sha 从 R2 取回（起跑／测试前自动 fetch，需读令牌 `GUJI_DATA_TOKEN`）。
 - PATCH（缺省输出不变；KX 12-07）：网格模式加书级开关 `border_detect.grid_half_rules`（缺省关、不进参数 dump）——每列正中还有一条细界行的书（康熙字典殿本）选版框对按半列距数支持、两端只取细线，修整页列线错位（版心字条当一列，v03 约 1/10 页、v20 约 1/4 页）。KX v03 金标大列边对上率 92.0%→99.6%。
 - **PATCH（指纹变更：cut_gate 起；只多字段、判断不变，缺省口径不变；CV2 12-07，CV3 3d cell_traits 复用头分）**：出口闸字框质量模型加三处加性输出——①参数 `cut_gate.quality_keep`（缺省 0.3＝历来口径，缺省不进参数 dump；调低如 0.05 多记低分格进 `cells_quality`，旗、拦截、`quality_sum` 不变）；②每列 `quality_model`（`<models 目录名>:<权重 sha 前 8 位>`，仅开着 `cell_quality` 时落盘）：有它而 `cells_quality` 没有某格＝四头分都低于 quality_keep；③每列 `quality_skipped`（没打分的人钉格 `{slot, sub}`，空不落盘）＝「未评」。`cell_quality` 关着的书产物逐字节不变；开着的书（文渊阁组）因多 `quality_model` 起过期（出过 v0.1 的册只标过期不重跑）。
 - PATCH（只加守卫、正常页逐字节同，code_equiv 已登记 row_segment／cell_shrink；CV2 12-07，WYG 汉书 01 p61）：整列人钉按列图几何换算后格中心落在列图之外（改 `vline_overrides` 致列号左移，钉子仍按旧列号存）→ row_segment 抛 `ManualPinOffWindow` 拒切；cell_shrink 字框反框（x1<x0／y1<y0）抛 ValueError，不再把 [200,271,195,400] 这种框交下游。
