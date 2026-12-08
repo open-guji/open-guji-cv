@@ -6,6 +6,8 @@
 
 ## [未发版]
 
+- PATCH（缺省输出不变；KX 12-08）：`cell_shrink.bracket_vline_cut` 书层开关（缺省关、不进参数 dump）——书名框〔廣韻〕的细长竖边（≥1.3 格高）切格前在条带上抹白（`extractor.bracket_vline_mask`）。KX 第 3 册字块外缘带竖线 4318→2240 格，8 格被竖线劈开的字复原为整字。cell_shrink／extractor 改动已登记代码等价（关时逐字节同）。
+
 ## [0.10.38] - 2026-12-08
 
 > 发版说明（CV0）：PATCH，从 dev e320745b 切。配底库 b38（不变）、manager ≥0.7.98。

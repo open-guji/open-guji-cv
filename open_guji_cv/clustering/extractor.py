@@ -1045,6 +1045,65 @@ def column_ink_edges(strip_ink: np.ndarray, rows: list[tuple[float, float]]) -> 
     return (float(np.median(lo)), float(np.median(hi))) if lo else None
 
 
+#: 书名框长竖边（`cell_shrink.bracket_vline_cut`，殿本康熙字典 KX 12-08）：书里引书名〔廣韻〕〔宋史高宗紀〕整段套一个细线框，
+#: 框的竖边夹在两行小注之间（或贴列边）、跨 2–4 个字，切格后落在 a 格左缘／b 格右缘，字块带一道竖线（第 3 册 4318 格）。
+#: 判据：某像素列上断口 ≤ BRACKET_VLINE_GAP 行连起来的墨段长 ≥ BRACKET_VLINE_MIN 格高、段内墨占 ≥ BRACKET_VLINE_DENS（虚线框也认），
+#: 这样的像素列按 x 连片、片宽 ≤ BRACKET_VLINE_MAX_W，且横向墨宽中位数 ≤ BRACKET_VLINE_LINE_W（细线；字头大字的粗竖笔不中）。
+#: 像素量按页图宽（半页宽）的比例记，括号里是殿本 1925px 宽时的像素值。
+#: 单格的框（〔四〕）、框两端的拐角钩子、圆圈不在这里管（CV2 cell_shrink 逐格剥框）。
+BRACKET_VLINE_MIN = 1.3
+BRACKET_VLINE_GAP = 0.0031      # (6px)
+BRACKET_VLINE_DENS = 0.6
+BRACKET_VLINE_MAX_W = 0.0036    # (7px)
+BRACKET_VLINE_LINE_W = 0.0026   # (5px)
+
+
+def bracket_vline_mask(ink: np.ndarray, cell_h: float, page_w: float) -> np.ndarray:
+    """二值墨图（bool，条带）里书名框的细长竖边 → 要抹白的像素（bool，同形）。`page_w` 页图宽（半页），判据见上方常量说明。"""
+    H, W = ink.shape
+    mask = np.zeros((H, W), bool)
+    if H == 0 or W == 0 or cell_h <= 0:
+        return mask
+    gap, max_w = round(BRACKET_VLINE_GAP * page_w), round(BRACKET_VLINE_MAX_W * page_w)
+    line_w = BRACKET_VLINE_LINE_W * page_w
+    need = BRACKET_VLINE_MIN * cell_h
+    cand = np.zeros((H, W), bool)
+    for x in np.flatnonzero(ink.sum(0) >= need * BRACKET_VLINE_DENS):
+        ys = np.flatnonzero(ink[:, x])
+        cut = np.flatnonzero(np.diff(ys) > gap + 1)
+        for a, b in zip(np.r_[0, cut + 1], np.r_[cut, ys.size - 1]):
+            y0, y1 = int(ys[a]), int(ys[b]) + 1
+            if y1 - y0 >= need and (b - a + 1) >= BRACKET_VLINE_DENS * (y1 - y0):
+                cand[y0:y1, x] = True
+    xs = np.flatnonzero(cand.any(0))
+    if xs.size == 0:
+        return mask
+    cut = np.flatnonzero(np.diff(xs) > 1)
+    for a, b in zip(np.r_[0, cut + 1], np.r_[cut, xs.size - 1]):
+        x0, x1 = int(xs[a]), int(xs[b]) + 1
+        if x1 - x0 > max_w:
+            continue
+        ys = np.flatnonzero(cand[:, x0:x1].any(1))
+        cx = (x0 + x1) // 2
+        ws = []
+        for y in ys[::3]:
+            if not ink[y, cx]:
+                continue
+            row = ink[y]
+            l = cx
+            while l > 0 and row[l - 1]:
+                l -= 1
+            r = cx
+            while r < W - 1 and row[r + 1]:
+                r += 1
+            ws.append(r - l + 1)
+        if not ws or float(np.median(ws)) > line_w:
+            continue
+        ya, yb, xa, xb = int(ys[0]), int(ys[-1]) + 1, max(0, x0 - 1), min(W, x1 + 1)
+        mask[ya:yb, xa:xb] = ink[ya:yb, xa:xb]
+    return mask
+
+
 def strip_long_rule(patch: np.ndarray, strip_ink: np.ndarray, y0: int, cell_top: float, cell_bot: float,
                     tail: bool = False, head: bool = False,
                     ink_edges: tuple[float, float] | None = None, through: bool = False,
@@ -3307,6 +3366,12 @@ class CharExtractor:
                     int(round(right_x)) - sx0, cell_h_ref,
                     right_ext=right_delta, left_ext=left_delta,
                     strategy=bar_strategy, top_line=tl, bottom_line=bl)
+            if gmeta.get("bracket_vline"):
+                # 书名框长竖边（`cell_shrink.bracket_vline_cut`）：切格前整条带抹白，免得落进 a／b 格外缘
+                bv = bracket_vline_mask(strip < BINARY_THRESHOLD_PATCH, float(cell_h_ref), float(gmeta["bracket_vline"]))
+                if bv.any():
+                    strip = strip.copy()
+                    strip[bv] = 255
             # 格与格之间的上下边界跟 Step3 走（2026-09-12 用户定，不再用 `_assign_column` 的贪心匹配猜归属）：
             # Step3 选了折线的格界严格按折线分；直格界只多管跨线连通体整块归谁（partition_strip 的三条规则）。
 
