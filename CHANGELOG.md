@@ -5,6 +5,7 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+- PATCH（只标注与 manager_api 改名单，指纹 0 变；12-08）：拆分收尾第三批——`clustering/audit`、`glyph_ledger`、`glyph_selfcheck` 在 guji-manager 有了自带一份（manager #2141），cv 这三份头部标注「下个 MINOR 删」；`manager_api` 删 `crosscheck`、`clustering_glyph_selfcheck`、`evict_shadow_duplicates`、`label_mismatches`、`repair_glyph_heads`、`semantic_disagreements`、`library_summary`、`connect_ro`、`edition_problems`、`evict_instance`、`V1_TWIN_COV`、`v1_twin_ids` 十二个旧名，补 manager 搬走的代码仍要用的十几个 cv 内部名字。
 - PATCH（只标注与 manager_api 改名单，指纹 0 变；12-08）：拆分收尾第二批——`clustering/ids_lookup`、`clustering/variant_sources`（含联网取字统网的 `ZiCache`）、`utils/bootstrap` 在 guji-manager 有了自带一份（manager #2136），cv 这三份头部标注「下个 MINOR 删」；`manager_api` 删 `ZiCache`、`family_pool`、`encoded_match`、`has_products`、`ensure_products` 五个旧名，补 `ids_struct_load_table`、`ids_struct_tokenize`、`HanziDB` 三个 manager 搬走的代码仍要用的名字。
 
 ## [0.10.37] - 2026-12-07

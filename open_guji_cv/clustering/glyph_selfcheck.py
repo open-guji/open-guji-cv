@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """字形库自检：拿本书的每个刻例去和「本书其余刻例 / 另一本书的刻例 / 字体」比。
 
+> **已搬 guji-manager**（`guji_manager.clustering.glyph_selfcheck`，2026-12-08，拆分收尾第三批）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着，**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 正本见 overview 仓 项目进展/图片初步数字化/进度/字形库/03-库自检与审阅台.md。
 
 ## 与 `audit.py` 的关系
