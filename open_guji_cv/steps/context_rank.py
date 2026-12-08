@@ -173,6 +173,9 @@ class ContextRankStep(Step):
 
         seq = page_seq(match, dec_by)
         text = [t for _, _, t in seq]
+        if lm is not None and hasattr(lm, "prefetch"):     # 先把本页要问的前后文成批算好（同长拼批，逐位不变；CV0 12-08）
+            lm.prefetch([("".join(text[:i]), "".join(text[i + 1:])) for i, (_c, r, _t) in enumerate(seq)
+                         if not (r.verdict == "same" and r.char) and len(pool_of(r, fin_by.get(r.id))) >= 2])
         recs: dict[int, list[CtxRec]] = {}
         for i, (col, r, _t) in enumerate(seq):
             rec = CtxRec(id=r.id, slot=r.slot, sub=r.sub, ran=False)
