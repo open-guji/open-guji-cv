@@ -36,6 +36,7 @@ class FrameStripParams(BaseModel):
     link: float = 0.15         # 直条离拐弯片多近才跟着抹（×s）
     core_long: float = 0.55    # 抹完剩下的墨外接框长边至少（×s）
     core_short: float = 0.3    # 短边至少（×s）
+    fringe_grow: int = 2           # 抹后向外吞抗锯齿灰边的圈数（0＝不吞）
     keep_min: float = 0.3      # 抹完剩下的墨至少占原来的几成，否则整格不抹
 
 
@@ -165,7 +166,7 @@ def frame_strip_mask(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
     keep = np.zeros((h, w), bool)
     for i in cand:
         m = (lab == i) & out
-        if m.any() and (bent[m].any() or float(near[m].min()) <= p.link * s):
+        if m.any() and (bent[m].any() or float(near[m].min()) <= p.link * s or _on_framed_side(m, bent, int(np.ceil(b)))):
             keep |= m
     out = keep
     if not _core_ok(ink, out, p):
@@ -173,14 +174,42 @@ def frame_strip_mask(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
     return out
 
 
+def _on_framed_side(m: np.ndarray, bent: np.ndarray, b: int) -> bool:
+    """这块（虚线段、断开的线）整块都在某一边的边带里，且这一边的边带里已有拐弯片的墨＝同一条框线断成几段，跟着抹。"""
+    h, w = m.shape
+    yy, xx = np.nonzero(m)
+    for inside, side in (
+        (xx < b, bent[:, :b].any()), (xx >= w - b, bent[:, w - b:].any()),
+        (yy < b, bent[:b, :].any()), (yy >= h - b, bent[h - b:, :].any()),
+    ):
+        if side and bool(inside.all()):
+            return True
+    return False
+
+
 def frame_strip(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
     """像素抹白（255）；没有要抹的原样返回（同一对象）。"""
     m = frame_strip_mask(gray, p)
     if not m.any():
         return gray
+    m = _grow_fringe(gray, m, p)
     out = gray.copy()
-    if out.ndim == 3:
-        out[m] = 255
-    else:
-        out[m] = 255
+    out[m] = 255
     return out
+
+
+def _grow_fringe(gray: np.ndarray, m: np.ndarray, p: FrameStripParams) -> np.ndarray:
+    """抹掉的框线边缘还有抗锯齿灰边（>ink 阈值、<250），不一并抹会剩一圈灰框（Sheldon 12-08 标注：去框后「黑色去掉了，灰色残留」）。
+    把掩膜向外长 fringe_grow 圈（3×3），只吞灰边像素（<250），且不吞贴着剩余字墨（离剩余墨 ≤1px）的。"""
+    if p.fringe_grow <= 0:
+        return m
+    import cv2
+    g = gray if gray.ndim == 2 else gray.min(axis=2)
+    rest = (g <= p.ink) & ~m
+    protect = cv2.dilate(rest.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    soft = (g < 250) & ~protect
+    k = np.ones((3, 3), np.uint8)
+    cur = m
+    for _ in range(p.fringe_grow):
+        cur = cur | ((cv2.dilate(cur.astype(np.uint8), k) > 0) & soft)
+    return cur
