@@ -96,7 +96,8 @@ AUDITED: dict[str, ParallelAudit] = {
              "缓存在 step 上（`_decider`），打分只读；ai_evidence 按指纹读文件。warm_first：主进程先跑一页建 LM。"
              "在线大模型（enable_online_llm，缺省关）要写盘上缓存与调用日志、按次限流，开着时退回串行。vol06 150 页串行／4 进程产物 sha 逐页相同（2026-10-21）。"),
     "row_segment": ParallelAudit(
-        mem_gb=4.0,   # 2026-11-25：全唐文 001 大页实测单进程约 4 GB（执行机 cgroup 13.4 GB，4 进程 OOM，任务 #17580）；原登记 1.0 压不住
+        mem_gb=1.5,   # 2026-12-08 起 1.5：文渊阁各书实测单 worker 约 0.8 GB，原 4.0 让 16GB/4核机只跑 2 进程（并行效率 0.36）。
+        # 全唐文 001 大页（11-25）实测约 4 GB 会 OOM：这类书设 GUJI_PARALLEL_MEM_GB_ROW_SEGMENT=4 压回去
         note="run_page 只读本页 gate_manifest／column_windows／列图与册级人裁表（lookup，只读），"
              "U-Net 裁判是进程内单例（get_judge），每个 worker 各载一份；列图惰性再生写的是本页的键，"
              "改戳走 ImageCache 的锁。第四册 46 页串行／4 进程产物 sha 逐页相同，墙钟 65 s → 26 s；worker 里 torch 1 线程（2026-10-20）。"),
@@ -257,9 +258,19 @@ def effective_jobs(step, jobs: int) -> tuple[int, str | None]:
     audit = AUDITED.get(step.spec.id)
     avail = available_memory_gb() if audit else None
     if audit and avail is not None:
-        by_mem = max(1, int(avail // audit.mem_gb) - 1)
+        mem_gb = audit.mem_gb
+        # 大页书（全唐文约 4 GB）用环境变量调高，其余机器／书也可调低：GUJI_PARALLEL_MEM_GB_<STEP 大写>（单步）或 GUJI_PARALLEL_MEM_GB（所有步）。
+        for key in (f"GUJI_PARALLEL_MEM_GB_{step.spec.id.upper()}", "GUJI_PARALLEL_MEM_GB"):
+            try:
+                v = float(os.environ.get(key, ""))
+            except ValueError:
+                continue
+            if v > 0:
+                mem_gb = v
+                break
+        by_mem = max(1, int(avail // mem_gb) - 1)
         if by_mem < n:
-            n, why = by_mem, f"可用内存 {avail:.1f} GB，单进程约 {audit.mem_gb:g} GB"
+            n, why = by_mem, f"可用内存 {avail:.1f} GB，单进程约 {mem_gb:g} GB"
     return n, why
 
 

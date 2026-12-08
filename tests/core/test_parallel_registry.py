@@ -60,6 +60,18 @@ def test_effective_jobs_caps_by_memory(monkeypatch):
     assert parallel.effective_jobs(step, 8)[0] == 1
 
 
+def test_effective_jobs_mem_env_override(monkeypatch):
+    step = STEPS["row_segment"]
+    monkeypatch.setattr(parallel.os, "cpu_count", lambda: 4)
+    monkeypatch.setattr(parallel, "available_memory_gb", lambda: 10.0)
+    assert parallel.AUDITED["row_segment"].mem_gb == 1.5
+    assert parallel.effective_jobs(step, 4)[0] == 4          # 10//1.5-1=5 → 受核数 4
+    monkeypatch.setenv("GUJI_PARALLEL_MEM_GB_ROW_SEGMENT", "4")
+    assert parallel.effective_jobs(step, 4)[0] == 1          # 大页书调回 4 GB：10//4-1
+    monkeypatch.setenv("GUJI_PARALLEL_MEM_GB_ROW_SEGMENT", "abc")
+    assert parallel.effective_jobs(step, 4)[0] == 4
+
+
 def test_worker_threads_split_cores(monkeypatch):
     monkeypatch.setattr(parallel.os, "cpu_count", lambda: 8)
     assert parallel.worker_threads(4) == 2
