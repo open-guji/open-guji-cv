@@ -244,7 +244,7 @@ def _cgroup_headroom_gb(root: str = "") -> float | None:
     return None
 
 
-def effective_jobs(step, jobs: int) -> tuple[int, str | None]:
+def effective_jobs(step, jobs: int, params=None) -> tuple[int, str | None]:
     """(这一步实际用几个进程, 被压下来的原因或 None)。
 
     上限三条取最小：调用方给的 `jobs`、页数之外的 CPU 数、可用内存 ÷ 单 worker 峰值。
@@ -259,8 +259,10 @@ def effective_jobs(step, jobs: int) -> tuple[int, str | None]:
     avail = available_memory_gb() if audit else None
     if audit and avail is not None:
         mem_gb = audit.mem_gb
+        pv = getattr(params, "mem_gb", None)   # 书层参数（如 row_segment.mem_gb）优先于环境变量
+        book_mem = float(pv) if isinstance(pv, (int, float)) and not isinstance(pv, bool) and pv > 0 else None
         # 大页书（全唐文约 4 GB）用环境变量调高，其余机器／书也可调低：GUJI_PARALLEL_MEM_GB_<STEP 大写>（单步）或 GUJI_PARALLEL_MEM_GB（所有步）。
-        for key in (f"GUJI_PARALLEL_MEM_GB_{step.spec.id.upper()}", "GUJI_PARALLEL_MEM_GB"):
+        for key in (() if book_mem else (f"GUJI_PARALLEL_MEM_GB_{step.spec.id.upper()}", "GUJI_PARALLEL_MEM_GB")):
             try:
                 v = float(os.environ.get(key, ""))
             except ValueError:
@@ -268,6 +270,8 @@ def effective_jobs(step, jobs: int) -> tuple[int, str | None]:
             if v > 0:
                 mem_gb = v
                 break
+        if book_mem:
+            mem_gb = book_mem
         by_mem = max(1, int(avail // mem_gb) - 1)
         if by_mem < n:
             n, why = by_mem, f"可用内存 {avail:.1f} GB，单进程约 {mem_gb:g} GB"
