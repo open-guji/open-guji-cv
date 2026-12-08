@@ -6,6 +6,7 @@
 
 ## [未发版]
 
+- PATCH（指纹 0 变；CV0 12-08 优化清单第 5、9 项）：`guji pipeline／step` 预检——`GUJI_GLYPH_DB` 显式指向不存在的文件且要跑 glyph_match／char_decide 时拒跑（沙箱空库放行 0，`GUJI_ALLOW_MISSING_GLYPH_DB=1` 放行）；`--params` 整段替换字典字段时在 stderr 点名被丢的下层子键（行为不变）。
 - PATCH（缺省输出不变；KX 12-08）：`cell_shrink.bracket_vline_cut` 书层开关（缺省关、不进参数 dump）——书名框〔廣韻〕的细长竖边（≥1.3 格高）切格前在条带上抹白（`extractor.bracket_vline_mask`）。KX 第 3 册字块外缘带竖线 4318→2240 格，8 格被竖线劈开的字复原为整字。cell_shrink／extractor 改动已登记代码等价（关时逐字节同）。
 
 ## [0.10.38] - 2026-12-08
