@@ -1,5 +1,7 @@
 """刻本字形库体检（glyphdb-audit skill 的核心）。
 
+> **已搬 guji-manager**（`guji_manager.clustering.audit`，2026-12-08，拆分收尾第三批）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着，**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 进库的每个字形都被当作后续匹配的证据，错一个毒一片，所以要能随时
 体检。三路互相独立的怀疑信号（都只是**怀疑**，裁决归人）：
 

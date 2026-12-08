@@ -6,6 +6,17 @@
 
 ## [未发版]
 
+## [0.10.38] - 2026-12-08
+
+> 发版说明（CV0）：PATCH，从 dev e320745b 切。配底库 b38（不变）、manager ≥0.7.98。
+> - **指纹：对 v0.10.37 0 步变**（#2743 的 row_segment 改动、#2748 均已登 code_equiv，CV4 复核）。用 v0.10.36／v0.10.37 出的产物照样有效。
+> - **#2743 row_segment**：列窗口越出列图宽、段底越界不再报错（只修会崩的路径，正常页逐字节同）。
+> - **#2745＋#2748 row_segment 并行内存预算**：单 worker 登记 4.0→1.5 GB（16GB／4 核机从 2 进程提到 3 进程左右）；取值顺序 书层 `params.row_segment.mem_gb`（path_params，不进指纹）＞环境变量 `GUJI_PARALLEL_MEM_GB_ROW_SEGMENT`／`GUJI_PARALLEL_MEM_GB`＞缺省 1.5。**大页书（全唐文约 4 GB）请在书层写 `params.row_segment.mem_gb: 4` 并登进开关登记表**，否则可能 OOM。
+> - 其它：#2741、#2746 拆分收尾第二、三批（只标注与 manager_api 改名单）；#2744 权限规则。
+
+- PATCH（只标注与 manager_api 改名单，指纹 0 变；12-08）：拆分收尾第三批——`clustering/audit`、`glyph_ledger`、`glyph_selfcheck` 在 guji-manager 有了自带一份（manager #2141），cv 这三份头部标注「下个 MINOR 删」；`manager_api` 删 `crosscheck`、`clustering_glyph_selfcheck`、`evict_shadow_duplicates`、`label_mismatches`、`repair_glyph_heads`、`semantic_disagreements`、`library_summary`、`connect_ro`、`edition_problems`、`evict_instance`、`V1_TWIN_COV`、`v1_twin_ids` 十二个旧名，补 manager 搬走的代码仍要用的十几个 cv 内部名字。
+- PATCH（只标注与 manager_api 改名单，指纹 0 变；12-08）：拆分收尾第二批——`clustering/ids_lookup`、`clustering/variant_sources`（含联网取字统网的 `ZiCache`）、`utils/bootstrap` 在 guji-manager 有了自带一份（manager #2136），cv 这三份头部标注「下个 MINOR 删」；`manager_api` 删 `ZiCache`、`family_pool`、`encoded_match`、`has_products`、`ensure_products` 五个旧名，补 `ids_struct_load_table`、`ids_struct_tokenize`、`HanziDB` 三个 manager 搬走的代码仍要用的名字。
+
 ## [0.10.37] - 2026-12-07
 
 > 发版说明（KX，CV0 同意）：PATCH，从 dev af096153 切。配底库 b38（不变，check_base_corpus 通过）、manager ≥0.7.98。

@@ -1322,6 +1322,9 @@ class RowSegmentParams(BaseModel):
     #: 本册格级钉子（manual-cells）的内容指纹，有钉子时 `book_params` 自动填；soft：钉子推了只报漂移（`guji status` 的 drift），
     #: 不判过期——钉子生效要交单从 row_segment 重跑涉及页（A22 F1 方案 A，2026-11-10）
     manual_cells_fingerprint: str = ""
+    #: 并行时单 worker 的内存预算（GB，只管开几个进程；`core/parallel.effective_jobs`）。None＝按 parallel 登记值（缺省 1.5）／环境变量。
+    #: 大页书（全唐文约 4 GB）在书层 `params.row_segment.mem_gb: 4` 保住；执行机多书混跑，所以不靠环境变量。path_params：不进指纹。
+    mem_gb: float | None = None
     straddle_merge: StraddleMergeParams | None = None
     """骑线字合一格（CV2 2026-11-28，朱楓林集 MBJ 报）：卷端「新安」「裔孫」写在两列之间的界行上（界行在此断开），
     照界行切每字劈成左右两半。开了（写 `{}` 用缺省判据）就按 `straddle_pairs` 认出这种格对，合成一格放进右列（先读的那列）
@@ -1854,7 +1857,7 @@ class RowSegmentStep(Step):
                    "open_guji_cv.impl.keben.row_hooks", "open_guji_cv.feedback.seg_overrides",
                    "open_guji_cv.impl.keben.boundary_net", "open_guji_cv.impl.keben.jiazhu_net"),
         soft_params=("roster_glyph_fingerprint", "manual_cells_fingerprint"),
-        path_params=("roster_glyph_db", "layout_prior", "roster_ref_corpus", "roster_ref_pins", "page_map_pins",
+        path_params=("mem_gb", "roster_glyph_db", "layout_prior", "roster_ref_corpus", "roster_ref_pins", "page_map_pins",
                      "page_map_ref_file", "page_map_overrides"),
         # 参校本属性（册配置 reference_profile，B 块 2026-11-08）只影响自动配页（不配哪些页），已并进
         # `page_map_fingerprint`（书级）；离线表照用，所以不按页进指纹（不标 ref_profile_aware）

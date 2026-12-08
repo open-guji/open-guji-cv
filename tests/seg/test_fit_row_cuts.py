@@ -31,3 +31,10 @@ def test_degenerate():
     ink = np.zeros(10)
     assert fit_row_cuts(ink, 0, 10, 1) == [0.0, 10.0]
     assert fit_row_cuts(ink, 0, 3, 4) is None
+
+
+def test_segment_bottom_beyond_rows_returns_none():
+    # 段底越出行投影长度（column_grid 外扩列）：以前在 DP 里 shape 报错，现在排不下返回 None
+    ink = _row([(10, 90), (110, 190)], 200)
+    assert fit_row_cuts(ink, 0, 400, 4) is None
+    assert fit_row_cuts(ink, 0, 400, 1) == [0.0, 400.0]   # 只有一格时不查，行为不变

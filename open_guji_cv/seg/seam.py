@@ -131,6 +131,8 @@ def fit_row_cuts(ink_rows: np.ndarray, top: int, bottom: int, n: int, *,
         return None
     if n == 1:
         return [float(top), float(bottom)]
+    if bottom > len(ink_rows):
+        return None                       # 段底越出行投影长度（以前在 DP 里 shape 报错）
     P = L / n
     lo, hi = max(1, int(np.floor(min_h * P))), int(np.ceil(max_h * P))
     seg = np.asarray(ink_rows[top:bottom], dtype=np.float64)
