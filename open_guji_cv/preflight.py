@@ -56,6 +56,9 @@ def check(eng, steps: list[str]) -> list[str]:
         gone = [m for m in ("joblib", "sklearn") if not _have(m)]
         if gone:
             out.append(f"册配置开了 shadow_veto，但没装 {'、'.join(gone)}：Step7 seed_admit 会整页失败（装 `.[shadow]`）")
+    msg = _glyph_db_missing(eng, steps)
+    if msg:
+        out.append(msg)
     if ADMIT_STEP_ACTIVE in steps and _params(eng, ADMIT_STEP_ACTIVE, "use_human_verdicts"):
         msg = _human_events_missing(_params(eng, ADMIT_STEP_ACTIVE, "db_path"))
         if msg:
@@ -93,6 +96,27 @@ def _cv2_version_mismatch(eng, steps: list[str]) -> str | None:
     return (f"本机 OpenCV 主版本 {major}，不是执行机的 5.x，而这次要跑的步骤用了依赖 OpenCV 浮点实现的旧行为"
             f"（{'、'.join(legacy)}）：同 commit 的产物会和执行机不同（cv#1098）。按 uv.lock 装 opencv-python-headless 5.0.x，"
             "或把这两项改回缺省（det_warp 开、cut_judge: unet_f64，与 OpenCV 版本无关）")
+
+
+def _glyph_db_missing(eng, steps: list[str]) -> str | None:
+    """`GUJI_GLYPH_DB` 显式指向一个不存在的文件 → 拒跑（CV0 优化清单 12-08 第 9 项）。
+
+    文件不存在时 `assert_db_not_silently_empty` 放行（全新工作区、单测临时库不算异常），
+    下游打开时建出一个空库，整册「库里没有这个字」、放行 0，不报错（12-07 文渊阁沙箱借库首跑
+    三起：宋史／明史、遼金元、新唐書）。只查用户**显式设了**环境变量的情形：没设时库路径
+    按工作区解析，新书没库是正常的。确属要对着空库跑，设 `GUJI_ALLOW_MISSING_GLYPH_DB=1`。"""
+    import os
+    env = os.environ.get("GUJI_GLYPH_DB")
+    if not env or os.environ.get("GUJI_ALLOW_MISSING_GLYPH_DB") == "1":
+        return None
+    if not any(s in steps for s in ("glyph_match", ADMIT_STEP_ACTIVE)):
+        return None
+    p = Path(env).expanduser()
+    if p.is_file():
+        return None
+    return (f"GUJI_GLYPH_DB={env} 指向的字形库不存在：glyph_match／{ADMIT_STEP_ACTIVE} 会对着新建的空库跑，"
+            "整册「库里没有这个字」、放行 0。借库沙箱先 `guji db pull` 建库再拷过去（或改指已有的 glyph.db）；"
+            "确属要对着空库跑，设 GUJI_ALLOW_MISSING_GLYPH_DB=1")
 
 
 def _human_events_missing(db_path) -> str | None:
