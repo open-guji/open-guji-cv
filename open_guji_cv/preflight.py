@@ -46,6 +46,12 @@ def check(eng, steps: list[str]) -> list[str]:
             out.append("没装 torch：Step5-b rare_candidates 没有 embedding 候选")
         elif not Path(CNN.DEFAULT_CKPT).is_file():
             out.append(f"缺识别权重 {CNN.DEFAULT_CKPT}：Step5-b 没有 embedding 候选")
+    if "glyph_candidate" in steps and _params(eng, "glyph_candidate", "enabled"):
+        # 3c 按图候选（12-08，CV0 定）：报的「r5 权重或全字表向量包不可用」就是这两样缺一，整步会整页失败、几十分钟后才知道。
+        # 全字表包按 current_spec 找、与书无关（不是 12-03 说的按书字表索引）。
+        msg = _glyph_candidate_missing()
+        if msg:
+            out.append(msg)
     if "glyph_ocr" in steps and _params(eng, "glyph_ocr", "enabled"):
         from .clustering import uni_ocr as UO
         if not _have("onnxruntime"):
@@ -122,3 +128,15 @@ def _params(eng, step_id: str, field: str):
     if step is None:
         return None
     return getattr(eng._params(step), field, None)
+
+
+def _glyph_candidate_missing() -> str | None:
+    """3c glyph_candidate 要的两样：r5 CNN 权重（shared().available）与全字表向量包（load_current）。缺一返回人话。
+    与 steps/glyph_candidate.py:_load 同一判据，所以预检通过＝那一步不会因它们报错。"""
+    from .clustering import cnn_candidates as CNN
+    from .clustering import emb_pack as EP
+    if not CNN.shared().available:
+        return f"开了 3c glyph_candidate，但缺 r5 CNN 权重 {CNN.DEFAULT_CKPT}（guji model fetch）：整步会整页失败"
+    if EP.load_current(download=True) is None:
+        return "开了 3c glyph_candidate，但本机没有现役规格的全字表向量包（guji cache pull-rare-index）：整步会整页失败"
+    return None
