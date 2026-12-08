@@ -20,12 +20,12 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 627,
+ "n_groups": 631,
  "n_registry": 185,
- "n_pair_groups": 442,
- "n_pairs": 581,
+ "n_pair_groups": 446,
+ "n_pairs": 585,
  "n_by_type": {
-  "near": 347,
+  "near": 351,
   "variant": 280
  },
  "n_groups_by_src": {
@@ -34,27 +34,27 @@
   "human": 38,
   "near_groups": 521,
   "registry": 185,
-  "shape": 9
+  "shape": 13
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 20,
   "human": 42,
   "near_groups": 572,
-  "shape": 9
+  "shape": 13
  },
  "n_pairs_by_class": {
   "same": 200,
   "one": 16,
   "related": 38,
   "veto": 77,
-  "none": 250
+  "none": 254
  },
  "n_pairs_by_scope": {
-  "font": 123,
-  "ids": 265,
+  "font": 124,
+  "ids": 267,
   "books": 95,
-  "hand": 15,
+  "hand": 16,
   "none": 83
  },
  "books": [],
@@ -14259,6 +14259,38 @@
    ],
    "type": "near"
   },
+  "p:北比": {
+   "chars": [
+    "北",
+    "比"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "北比": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
   "p:十干": {
    "chars": [
     "十",
@@ -19448,6 +19480,38 @@
    ],
    "type": "near"
   },
+  "p:按探": {
+   "chars": [
+    "按",
+    "探"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "按探": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "font",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
   "p:挺梃": {
    "chars": [
     "挺",
@@ -21804,6 +21868,38 @@
    ],
    "type": "near"
   },
+  "p:析柝": {
+   "chars": [
+    "析",
+    "柝"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "析柝": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
   "p:柏栢": {
    "chars": [
     "柏",
@@ -21853,6 +21949,38 @@
     "near_groups"
    ],
    "type": "variant"
+  },
+  "p:柢祗": {
+   "chars": [
+    "柢",
+    "祗"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "柢祗": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
   },
   "p:柳栁": {
    "chars": [
