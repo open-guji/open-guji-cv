@@ -88,8 +88,22 @@ def cmd_hash(args) -> int:
     return 0
 
 
+def _evidence_env_problems() -> list[str]:
+    """登记证据不许在会改产物或绕护栏的环境里出（CV0 优化清单 12-08 第 6 项：#2715 证据带了
+    `GUJI_CORPUS_DRIFT=warn` 被打回；#2659 用升钉前旧 yaml 核等价，#2668 撤回）。"""
+    out = []
+    if os.environ.get("GUJI_CORPUS_DRIFT"):
+        out.append(f"GUJI_CORPUS_DRIFT={os.environ['GUJI_CORPUS_DRIFT']}：语料与册钉不符时放行，产物不是该册真配置下的")
+    return out
+
+
 def cmd_check(args) -> int:
     from open_guji_cv.core.code_equiv import canonical
+    bad = _evidence_env_problems()
+    if bad:
+        print("拒出登记证据：\n  " + "\n  ".join(bad) + "\n去掉这些环境变量、先 `guji db pull` 拿册当前 yaml 再核。")
+        return 2
+    print("提醒：证据按工作区里的册 yaml 跑，先 `guji db pull` 确认是册当前钉的配置（#2659 用了升钉前旧 yaml）。")
     gate = getattr(args, 'gate', None)
     mods = step_modules(gate or args.step)
     changed = []
