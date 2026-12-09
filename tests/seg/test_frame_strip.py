@@ -16,7 +16,7 @@ def _glyph(h=80, w=80):
 
 def test_ring_removed_char_kept():
     g = _glyph()
-    cv2.ellipse(g, (40, 40), (39, 39), 0, 0, 360, 0, 2)
+    cv2.ellipse(g, (40, 40), (39, 39), 0, 0, 360, 0, 1)
     m = frame_strip_mask(g, P)
     assert m.any() and not m[40, 40] and not m[40, 30]
     out = frame_strip(g, P)
