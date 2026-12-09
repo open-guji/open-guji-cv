@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """按格号取格图的统一入口（CV4，2026-12-02）。口径见 `doc/参考/取图口径.md`。
 
+> **已搬 guji-manager**（`guji_manager.review_pages.cell_image`，2026-12-09，拆分收尾第四批）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着，**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 产物里的页坐标（`CellRec.quad_page`、`CharRec.bbox_page`、事件 `anchor.bbox`、金标 `bbox`）一律是
 `raw_page_px@top-right`：**原点在页图右上角，x 从右往左量**。裁页图（左上原点的 ndarray／PNG）时必须
 x → W−1−x（取整口径与 `gates/cell_foreign.to_tl` 相同）；这里 W 是**所裁那张图自己的宽**——原图（raw）与
