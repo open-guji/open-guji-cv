@@ -2220,17 +2220,44 @@ def has_stroke(patch: np.ndarray) -> bool:
 # 「主连通体内切圆半径 / 外接框长边」最大 0.198（「忝」「心」的点），墨团 0.30。
 # 判据：闭运算（7×7）后最大连通体占全格墨 ≥ INK_BLOB_SHARE、内切圆半径 ≥ INK_BLOB_R × 外接框长边、
 # 长短边比 ≤ INK_BLOB_ASPECT、长边 ≤ INK_BLOB_MAX × 格高（整字大小的实心块交给别的闸，不在这儿判）。
-# 划痕半格（`scratch_empty`，书级 cell_shrink.scratch_empty；2026-12-09 康熙字典殿本第3册 74:2 格4a）：
-# 夹注半格里只剩一道细划痕（纸面刮痕斜穿格子），不是字。判据只看笔画粗细：墨最粗处（距离变换 2×最大值）
-# 不到 SCRATCH_THICK × 格高。刻本最细的字笔画也有 0.06 格高以上（2284 个夹注半格里次细的是 0.0595）。整格（單行小注格）里只剩
-# 书名框上沿细线＋弧角的，同判（殿本第3册 37:2 格2，粗处 0.0508）。
-SCRATCH_THICK = 0.055   # 划痕 0.0415、书名框上沿弧角 0.0508（37:2）；字笔画最细 0.0595
+# 划痕半格（`scratch_empty`，书级 cell_shrink.scratch_empty；2026-12-09 康熙字典殿本第3册 74:2 格4a，KX 整册 A/B 校准）：
+# 夹注半格里只剩一道细长线（纸面刮痕、书名框竖线），不是字。判据：墨最粗处（距离变换 2×最大值）不到 SCRATCH_THICK × 格高，
+# 且是细长竖条（高 ≥ SCRATCH_MIN_H × 格高、高 ≥ SCRATCH_ASPECT × 宽）。只看粗细会把「一」「二」「○」也记空（第3册 67 格里 40 多个真字），
+# 它们是横条或团状，高宽比 ≤1.5；划痕、框竖线 ≥3.3（KX 标 12 个：划痕 62:2:3、74:2:4a，框竖线 18:5:5a 等）。
+SCRATCH_THICK = 0.055
+SCRATCH_MIN_H = 0.5
+SCRATCH_ASPECT = 3.0
+# 單行小注整格里只剩书名框上沿（细横线＋弧角，殿本 37:2 格2）：同样细、且横向撑满整格（宽 ≥ BAR_FULL_W × 格宽、扁）。
+# 真「一」在小注格里宽不到 0.8 格宽。
+BAR_FULL_W = 0.9
+BAR_MAX_ASPECT = 0.3
+
+
+def _thin_box(patch: np.ndarray, cell_h: float):
+    b = (patch < BINARY_THRESHOLD_PATCH).astype(np.uint8)
+    if not b.any():
+        return None
+    ys, xs = np.nonzero(b)
+    t = 2.0 * float(cv2.distanceTransform(b, cv2.DIST_L2, 3).max())
+    return t < SCRATCH_THICK * cell_h, int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)
 
 
 def is_scratch(patch: np.ndarray, cell_h: float) -> bool:
-    """半格里的墨最粗处不到 `SCRATCH_THICK` × 格高：细划痕，不是字（见上）。"""
-    b = (patch < BINARY_THRESHOLD_PATCH).astype(np.uint8)
-    return bool(b.any() and 2.0 * float(cv2.distanceTransform(b, cv2.DIST_L2, 3).max()) < SCRATCH_THICK * cell_h)
+    """半格里的墨是一道细长竖条（见上）。"""
+    r = _thin_box(patch, cell_h)
+    if r is None:
+        return False
+    thin, w, h = r
+    return bool(thin and h >= SCRATCH_MIN_H * cell_h and h >= SCRATCH_ASPECT * w)
+
+
+def is_title_bar(patch: np.ndarray, cell_h: float, cell_w: float) -> bool:
+    """單行小注整格里只有书名框上沿：细、扁、横向撑满整格（见上）。"""
+    r = _thin_box(patch, cell_h)
+    if r is None:
+        return False
+    thin, w, h = r
+    return bool(thin and w >= BAR_FULL_W * cell_w and h <= BAR_MAX_ASPECT * w)
 
 
 INK_BLOB_SHARE = 0.9
@@ -3671,7 +3698,7 @@ class CharExtractor:
                     if inst.cell_type == "char" and is_ink_blob(pt, cell_h_ref):
                         inst.cell_type = "empty"
                         inst.flags.append("ink_blob")
-            # 细墨格（书级 scratch_empty）：整格里墨最粗处不到 SCRATCH_THICK 格高（书名框上沿细线＋弧角），不是字；夹注半格另在拆 a/b 时判
+            # 整格里只剩细长竖条（书级 scratch_empty；夹注半格另在拆 a/b 时判）：列端框线格、整格划痕
             if gmeta.get("scratch_empty"):
                 for (_i, _c, _e), (inst, pt) in zip(col_entries, results[len(results) - len(col_entries):]):
                     if inst.cell_type == "char" and "jiazhu" not in inst.flags and is_scratch(pt, cell_h_ref):
