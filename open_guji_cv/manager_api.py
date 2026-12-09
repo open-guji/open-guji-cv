@@ -57,8 +57,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "books_dir": ("core.workspace", "books_dir"),
     "imread": ("utils.image_io", "imread"),
     # 按格号取格图（CV4 2026-12-02，doc/参考/取图口径.md）：右上原点 x→W−1−x 的唯一入口
-    "crop_cell": ("feedback.cell_image", "crop_cell"),
-    "to_tl_box": ("feedback.cell_image", "to_tl_box"),
     "steps": ("steps", None),
     "ProductMissing": ("errors", "ProductMissing"),
     "out": ("cli_v2", "_out"),
@@ -404,7 +402,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     # 裁定键长期方案（GM4／CV4 2026-11-24）：版本等价表、格锚点 cells_sha 口径
     "page_cells_sha": ("feedback.rulings", "page_cells_sha"),
     "load_ver_equiv": ("feedback.rulings", "load_ver_equiv"),
-    "llm_questions_of_page": ("feedback.llm_queue", "questions_of_page"),
     "FLOW_GROUPS": ("groups.registry", "FLOW_GROUPS"),
     "CTX_WIDTH": ("groups.context", "WIDTH"),
     "seed_admit_override_ok": ("steps.seed_admit", "_override_ok"),
@@ -440,6 +437,17 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "normalize_drop_stray_components": ("clustering.normalize", "_drop_stray_components"),
     "normalize_remove_edge_specks": ("clustering.normalize", "remove_edge_specks"),
     "normalize_sauvola_binarize": ("clustering.normalize", "sauvola_binarize"),
+    # 第四批（12-09）：feedback/llm_queue、vis_queue、cell_image 搬进 manager（crop_cell、to_tl_box、llm_questions_of_page 三个旧名从这里删），它们要用的 cv 内部登记在这里
+    "vis_img_cands_key": ("groups.vis_img", "cands_key"),
+    "groups_vis_img": ("groups.vis_img", None),
+    "vis_glyph_default_root": ("feedback.vis_glyph", "default_root"),
+    "vis_glyph_open_store": ("feedback.vis_glyph", "open_store"),
+    "vis_glyph_VisGlyphStore": ("feedback.vis_glyph", "VisGlyphStore"),
+    "vis_glyph_answer_of": ("feedback.vis_glyph", "answer_of"),
+    "cell_foreign_page_threshold": ("gates.cell_foreign", "page_threshold"),
+    "chars_PageChars": ("products.kinds.chars", "PageChars"),
+    "rulings_UidLedger": ("feedback.rulings", "UidLedger"),
+    "vis_ask_patch": ("ops.vis_ask", "patch_for_ask"),
 }
 
 __all__ = sorted(_EXPORTS)
