@@ -142,7 +142,9 @@ class RowSegmentGateColumn(BaseModel):
     """本列 `cells_quality` 各格最大分之和；没算（开关关着）为 None、不落盘。"""
     quality_model: str | None = None
     """打分用的字框质量模型 `<models 目录名>:<权重 sha 前 8 位>`（如 `cellq_v2:ab12cd34`）；开关关着为 None、不落盘。
-    有它而 `cells_quality` 没有某格＝该格四头分都低于 `CutGateParams.quality_keep`（缺省 0.3），除非它在 `quality_skipped` 里。"""
+    有它而 `cells_quality` 没有某格＝该格四头分都低于 `CutGateParams.quality_keep`（缺省 0.05），除非它在 `quality_skipped` 里。"""
+    quality_keep: float | None = None
+    """打分时 `cut_gate.quality_keep`（进 `cells_quality` 的最低分）：有 `quality_model` 才有；下游（3d）读它，不必另配一份。"""
     quality_skipped: list[CellRef] = Field(default_factory=list)
     """没打分的格：人钉的格（整列人定框或带 `manual` 旗）。下游按「未评」处理；空时不落盘。"""
     col_score: float | None = None
@@ -159,6 +161,8 @@ class RowSegmentGateColumn(BaseModel):
                 d.pop("cells_quality", None)
             if d.get("quality_model") is None:
                 d.pop("quality_model", None)
+            if d.get("quality_keep") is None:
+                d.pop("quality_keep", None)
             if not d.get("quality_skipped"):
                 d.pop("quality_skipped", None)
             if d.get("quality_sum") is None:

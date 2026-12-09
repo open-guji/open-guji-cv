@@ -3,7 +3,7 @@ import numpy as np
 
 from open_guji_cv.gates.cut_gate import CutGateParams
 from open_guji_cv.products.kinds.gate import GateColumn
-from open_guji_cv.seg.col_kind import guess_col_kinds, has_fishtail
+from open_guji_cv.seg.col_kind import guess_col_kinds, has_fishtail, has_fishtail_peak
 from open_guji_cv.steps.column_geometry import ColumnGeometryParams
 
 
@@ -34,6 +34,16 @@ def test_fishtail_speckled_with_gap():
     img[800:850, 200:260] = blk
     img[800:850, 264:324] = blk
     assert has_fishtail(img, 200.0, 20, 2480)
+
+
+def test_fishtail_must_stand_out_from_body_columns():
+    """粗笔画书（朱楓林集册 2）：正文列最浓块本身就 0.9+，右缘正文列不能因绝对密度够就当版心；汉书版心比同页正文高 ≥0.2。"""
+    img = _col(w=350)
+    img[800:850, 200:330] = 0
+    assert has_fishtail(img, 200.0, 20, 2480, others=[0.7, 0.75, 0.8])      # 版心：1.0 比同页 0.75 高得多
+    assert not has_fishtail(img, 200.0, 20, 2480, others=[0.95, 0.97, 0.99])  # 粗笔画书：同页正文列也 0.97
+    assert not has_fishtail_peak(0.92, [0.5])                                # 绝对密度不够
+    assert has_fishtail_peak(0.99, [])                                       # 无参照退回绝对判据
 
 
 def test_guess_split_pair():

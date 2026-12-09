@@ -67,7 +67,7 @@ class CellTraitsParams(BaseModel):
     `cells_quality`＝四头都低于 `cellq_keep`；列没有 `quality_model`、或格在 `quality_skipped`＝未评，该格三键仍用 3d 自己的分
     （`cut`、`merged`；`split` 不出）。缺省关，**只在开时进参数指纹**。"""
     cellq_keep: float = 0.3
-    """cellq 的 `cut_gate.quality_keep`（manifest 不记它）：已评而不在清单的格，三头分记「<它」。须与那本书 cut_gate 的值一致。"""
+    """cellq 的 `cut_gate.quality_keep` 兜底值：manifest 列里有 `quality_keep`（CV2 起，非缺省才落）就读它，否则用这里：已评而不在清单的格，三头分记「<它」。须与那本书 cut_gate 的值一致。"""
     p_map: bool = True
     """每格 `evidence.p_map`＝{键: 分}（CV4 4c 影子读者读它，2026-12-08）。**p 未校准前同键写原始分**，并写 `evidence.calibrated=False`；
     有校准表之后同口径换成概率、`calibrated=True`。缺省关，**只在开时进参数指纹**。"""
@@ -120,7 +120,7 @@ def _cellq_by_col(gm) -> dict[int, dict]:
     for c in (gm.columns if gm is not None else []):
         if not c.quality_model:
             continue
-        out[c.col] = {"model": c.quality_model,
+        out[c.col] = {"model": c.quality_model, "keep": getattr(c, "quality_keep", None),
                       "skipped": {(r.slot, r.sub) for r in c.quality_skipped},
                       "cells": {(q.slot, q.sub): q for q in c.cells_quality}}
     return out
@@ -278,12 +278,14 @@ class CellTraitsStep(Step):
                         seal_ov=(T.seal_overlap(bp, seal_list) if bp is not None and seal_list else None),
                         page_ink_med=ink_med[bool(r.sub)], conf3a=_conf3a(m), residue_touch=p.residue_touch)
                     ev["cut"]["ref_char"] = tc if ref is not None else None
+                    qc = qcols.get(cc.col)
+                    keep = (qc or {}).get("keep") or p.cellq_keep    # manifest 记了该列的 quality_keep 就用它
                     if p.cellq:
-                        apply_cellq(scores, ev, qcols.get(cc.col), r.slot, r.sub, p.cellq_keep)
+                        apply_cellq(scores, ev, qc, r.slot, r.sub, keep)
                     if p.p_map:
                         ev["p_map"] = {k: round(float(v), 4) for k, v in scores.items()}
                         ev["calibrated"] = False
-                        bp = band_p(ev, p.p_bands, p.cellq_keep) if p.cellq else {}
+                        bp = band_p(ev, p.p_bands, keep) if p.cellq else {}
                         if bp:
                             ev["p_map"].update(bp)
                             ev["calibrated_keys"] = sorted(bp)

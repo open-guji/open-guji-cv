@@ -5,6 +5,7 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+- **3d 读每列 manifest 的 `quality_keep`**（CV2 144dee0 起 cut_gate 记；旧产物无此键回落 `cellq_keep`）；指纹已登记 code_equiv，不过期（CV3）
 
 ## [0.10.52] - 2026-12-09
 
@@ -15,6 +16,8 @@
 > - 用例：刻本 晉書第 2 册 9 页每页 0.3–1.5 s（CV0），刻本夹具 3 页每页 0.06–0.09 s（CV3）；写本真书云端无产物未跑，沿用 11-30 基线（亮灯 0.4–2.2%），有产物的线跑 read-3d-vol 有异常 CV3 回退缺省。
 
 - MINOR 倾向（指纹变更：cell_traits 起过期（check_fp_change 只此一步）；缺省改动，Sheldon 12-09 定，CV3）：3d `cell_traits` 缺省开（`enabled`、`cellq`、`p_map` 缺省 true，`p_bands` 缺省＝gold-random v1 分带表，`cellq_keep` 缺省 0.3 与 `cut_gate.quality_keep` 一致）。后面各书跑 process 时每格带 `cell_traits`（cut／border／residue／stain／merged／blank 原始分，已开 cut_gate `cell_quality` 的书另有 `split`／`foreign` 与 `defect`／`foreign` 的整册口径 p）。出过 v0.1 的册显示过期，不重跑。关＝书配置 `cell_traits.enabled: false`。
+- **指纹变更（cut_gate 起过期；CV2 2026-12-09，Sheldon 令「设置全面打开，格子尽量多带 cell-trait」，CV3 要）**：出口闸字框质量打分缺省开。`cut_gate.cell_quality` 缺省 `cellq_v2`、`seam_mask` 缺省开、`quality_keep` 缺省 0.3→0.05（3d 才有整册口径的 p：<0.05 与 0.05–0.3 分得开）；每列 manifest 新键 `quality_keep`（打分时的值，有 `quality_model` 才落，3d 读它免两处配置对不上）。**不多拦格**：配置没写 `cell_quality`（用缺省）且没写 `quality_hold_cell` 时，拦截档缺省 0＝只打分不拦；配置显式写了 `cell_quality` 的书（文渊阁组、史記、脉经 2 等）`quality_hold_cell` 仍缺省 0.9，拦截行为同前。要关打分写 `cut_gate: {cell_quality: ""}`。`quality_sum` 仍只加 ≥0.3 的格。开着要 torch 与 `cellq_v2` 权重（`guji model fetch`），缺了整页失败（preflight 会拒跑，旧书需 `--allow-missing-deps` 才放行）。出过 v0.1 的册只标过期，不重跑。
+
 ## [0.10.51] - 2026-12-09
 
 > 发版说明（CV0）：PATCH，从 dev cce399ef 切。配底库 b38、manager ≥0.7.108。
@@ -243,6 +246,15 @@
 - PATCH（只动测试与文档里的测试路径，不进指纹；清理 B3，CV0 2026-12-04）：`tests/` 下 589 个平铺测试按被测代码分进一层子目录——步骤测试按四大步 `layout/ cut/ read/ decide/`，其余按包（`core/ groups/ clustering/ impl/ feedback/ …`），另 `scripts/`（脚本测试）、`e2e/`（从冻结原图真跑的慢用例，自动带新标记 `e2e`，快测 `-m "not e2e"`）、`guards/`（仓库守卫）；索引 `tests/README.md`。只 `git mv` 与修 `Path(__file__)` 深度、`from tests.test_x` 改 `from test_x`，条数前后同为 6136；conftest 把各子目录放进 sys.path；`guards/test_suite_hygiene.py` 加「测试文件名全仓唯一」（挡）与「不在一层子目录」（先提示）。测试里 63 处非 cv 的未用 import 删掉。代码与文档里引用的 `tests/test_*.py` 路径同步改（只改注释与文档，code_only_text 逐个核过不变；CHANGELOG、doc/archive、config、code_equiv 证据不动）。
 - 清理 B5（12-04，CV0；汇 CV1–3、GM2 意见＋五仓扫引用，总表 ai-team `domain/CV/规划/cv深度清理-B5出仓总表-2026-12-04.md`）：零引用或负责线点名的 `scripts/_from_overview/`、`artifacts/` 13 项、`research/` 14 个目录、`output/ocr_summary.md`、6 个散脚本出仓，存进分支 `archive/repo-cruft-2026-12`；人裁结果（`*_verdicts.jsonl`、`marks/`、`qtw_solo_replace` 真值）与有引用的一律留；`research/touch_resolve`、`cutline_eval` 挪到 `scripts/`（CV2 定，留重训能力），`y1_admit/remap_gold.py` 挪成 `scripts/remap_gold.py`、y1_admit 其余脚本出仓（金标／标注数据留，`doc/exp` 按路径读），引用处（`config/model-provenance.json`、文档、测试 docstring）同步改。不改产物、不改指纹。
 ## [未发版]
+
+## [0.10.53] - 2026-12-09
+
+> 发版说明（CV0）：PATCH，从 dev a77bc91c 切。配底库 b38、manager ≥0.7.108。
+> - **指纹变更：cut_gate 起按产物变处理**（L2；版面、列、cell_shrink 不变；下游 Step 代码指纹不变，只读 hold，hold 不变）。出过 v0.1 的册只标过期、不重跑。
+> - `cut_gate.cell_quality` 缺省开 `cellq_v2` 打分（CV2）：`seam_mask` 缺省开、`quality_keep` 缺省 0.05，每列 manifest 记 `quality_keep`（3d cell_traits 改读它）。**不多拦格**：没写 cell_quality／quality_hold_cell 的书拦截档缺省 0＝只打分；显式写了 cell_quality 的书（文渊阁组、史記、脉经 2）hold 不变，只是 cells_quality 变长。写 `cell_quality: ""` 可关。
+> - 缺 torch／权重：只打分不拦的配置降级为「未评」并打 warning，不整页失败；会拦的配置照旧报错。
+> - 端到端：CV2 刻本全唐文 055、写本史記 42 各 5 页，拦截格 0→0、admitted 列全同，cell_quality_low 旗有增减；cut_gate 每页中位 1.1→4.2 s（全唐文）、0.5→3.5 s（史記）。CV0 晉書第 2 册 9 页（wenyuange@11）从 cell_shrink 跑到 char_decide：除 cut_gate 外各步页产物逐字节同，char_decide／decide_gate 不变。
+> - 新开关 `column_geometry.fishtail_relative`（CV1，缺省关，朱楓林集书层开）：鱼尾须比同页正文列最浓块高 0.10 才认，修粗笔画书右缘正文列被判版心。
 
 - PATCH（指纹 0 变；CV3 12-09，CV0 急件）：`core/code_equiv_entries.jsonl` 登记 `steps.cell_traits`（#2767 cellq／p_map、#2789 foreign，三个参数缺省关）≡ v0.10.39 代码，3d 不因这两处过期；证据是 keben 冻结样页 1–3（435 格）逐字节相同。
 - PATCH（指纹变更：cell_traits 起过期；3d 缺省关、没有书开着，无册受影响；CV3 12-09）：3d `cellq` 开时已评格另出 `foreign` 键（cellq 带入邻字头分）；其余不变。

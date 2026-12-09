@@ -53,24 +53,46 @@ class ColKind:
     why: str = ""
 
 
-def has_fishtail(img: np.ndarray, ref_w: float, top: float, bottom: float, ink_threshold: int = 128) -> bool:
-    """列图里有没有鱼尾（上下版框之间的一块实心黑）。`ref_w`＝本页正文列宽中位（px）。"""
+#: 鱼尾要**比同页正文列里最浓的一块还浓**这么多（密度差）才算。粗笔画书（朱楓林集册 2：二值粗体，正文列里 0.2 列宽方窗
+#: 最浓块就有 0.87–0.99）单看绝对密度会把右缘正文列当版心（p6/28/60 右缘列被兜底判 banxin、整列 0 格，2026-12-09 MBJ 报）；
+#: 汉书版心列 0.96/1.00/1.00，同页正文列中位 0.6–0.8（差 ≥0.2），朱楓林集右缘正文列与同页邻列差 ≤0.07。
+FISHTAIL_MARGIN = 0.10
+
+
+def fishtail_peak(img: np.ndarray, ref_w: float, top: float, bottom: float, ink_threshold: int = 128) -> float:
+    """列图里上下版框之间最浓的 `FISHTAIL_WIN`×`FISHTAIL_WIN`（× 正文列宽）方窗的墨占比（0~1）；图太小返回 0。"""
     if img is None or img.size == 0 or not ref_w or ref_w <= 0:
-        return False
+        return 0.0
     g = img if img.ndim == 2 else img[..., 0]
     h = g.shape[0]
     y0, y1 = max(0, int(top)), min(h, int(bottom))
     m = int((y1 - y0) * FISHTAIL_END_MARGIN)
     y0, y1 = y0 + m, y1 - m
     if y1 - y0 < 8:
-        return False
+        return 0.0
     win = max(8, int(FISHTAIL_WIN * ref_w))
     ink = (g[y0:y1] < ink_threshold).astype(np.float32)
     if ink.shape[0] < win or ink.shape[1] < win:
-        return False
+        return 0.0
     ii = np.pad(ink, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
     box = ii[win:, win:] - ii[:-win, win:] - ii[win:, :-win] + ii[:-win, :-win]
-    return bool(box.max() >= FISHTAIL_DENSITY * win * win)
+    return float(box.max() / (win * win))
+
+
+def has_fishtail_peak(peak: float, others: list[float] | None = None) -> bool:
+    """`fishtail_peak` 的判定：绝对密度够＋（有参照时）比同页正文列中位高出 `FISHTAIL_MARGIN`。"""
+    if peak < FISHTAIL_DENSITY:
+        return False
+    if others:
+        return peak - float(np.median(others)) >= FISHTAIL_MARGIN
+    return True
+
+
+def has_fishtail(img: np.ndarray, ref_w: float, top: float, bottom: float, ink_threshold: int = 128,
+                 others: list[float] | None = None) -> bool:
+    """列图里有没有鱼尾（上下版框之间的一块实心黑）。`ref_w`＝本页正文列宽中位（px）。
+    `others`：同页别的正文列的 `fishtail_peak`；给了，鱼尾还得比它们的中位高出 `FISHTAIL_MARGIN`（相对判据，防粗笔画书误中）。"""
+    return has_fishtail_peak(fishtail_peak(img, ref_w, top, bottom, ink_threshold), others)
 
 
 def guess_col_kinds(cols: list[int], widths: list[float], fishtail) -> list[ColKind]:
