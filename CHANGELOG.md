@@ -6,6 +6,13 @@
 
 ## [未发版]
 
+## [0.10.42] - 2026-12-09
+
+> 发版说明（CV0，SGW 要）：PATCH，从 dev a093ea29 切。配底库 b38、manager ≥0.7.108。
+> - **指纹：对 v0.10.41 0 步变**（border_detect 代码改动已登 code_equiv：全上古文 001 8 页、晉書第 2 册 9 页 grid_text_fit 关时逐字节同）。**各书不用升**；全上古文按书层开 grid_text_fit 重跑。
+> - 新开关（缺省关）：`border_detect.grid_text_fit`——无界行页格网开口段按文字投影谷重拟（CV2，SGW 全上古文）。
+> - 其它：职名页判据跨书量表文档。
+
 ## [0.10.41] - 2026-12-09
 
 > 发版说明（CV0，KX 要）：PATCH，从 dev d7deeb36 切。配底库 b38、manager ≥0.7.108。
