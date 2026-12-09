@@ -6,6 +6,28 @@
 
 ## [未发版]
 
+## [0.10.40] - 2026-12-09
+
+> 发版说明（CV0）：PATCH，从 dev 8ef77fb0 切。配底库 b38（不变）、manager ≥0.7.108。
+> - **指纹变更（3 步，check_fp_change 对 v0.10.39）**：char_decide、cell_state、group_decision 起过期——#2782 圈号○按符号放行（symbol_ref_blank／_from）改**缺省开**，所有书默认放（Sheldon 12-08）。出过 v0.1 的册显示过期属正常，不重跑。
+> - **不过期**（code_equiv 已登，按书真实配置两本以上逐字节同）：cell_shrink（#2770 #2784 frame_strip 抹灰边、断开框，缺省关；殿本 01、全唐文 031、晉書 02）、row_segment（#2785 jiazhu_seam_snap，缺省关；康熙 v03 88 页、晉書 02）、cell_traits（#2767 #2789 cellq／p_map，缺省关；#2790）、glyph_match（#2764 整库嵌入盘缓存，冷启动全唐文 124 s→0.5 s）、column_warp（#2780 rebinarize，缺省关）。
+> - **性能**：#2764 3a 嵌入盘缓存；#2777 读人裁每页 1.7→0.3 s；#2778 cut_gate、context_rank、glyph_near 按页并行；#2779 context_rank 拼批前向；#2776 decide-bench 起跑预检。
+> - 新开关（缺省关）：`row_segment.jiazhu_seam_snap`、`column_warp.rebinarize`（KX 康熙字典书层开）。
+> - 其它：#2667 page-type-special bench、#2771 seg_screen、#2772 premerge_check、#2773 switch_audit、#2774、#2775、#2781、#2783、#2786–#2788 拆分收尾第四批等（以 git log 为准）。
+> - 规矩：12-08 起 cv、manager 不开 PR，直接 commit 推 dev（Sheldon）。
+
+- PATCH（缺省关、指纹 0 变，code_equiv 登记；KX 12-09）：`row_segment.jiazhu_seam_snap`（缺省 0＝关）——夹注段里量不出缝、补进段的格（分类器 second_opinion／段端收编取墨中点缝）缝吸到上下 ±3 格量到的缝中位数（`jiazhu_split.snap_seams`）。康熙字典 v03：右行已空、左行一个字的格被中点缝劈成两半（速审 41 格）；34 页开 0.1 变 66 格，35 个人标错格全复原。同一开关下，段端紧挨着、两小字中间夹着书名框竖边量不出缝的格也并进段（`jiazhu_split.rule_split_cells`，13:5:1「丁｜子」）。
+- PATCH（只加文档，指纹 0 变；12-09）：新增 `doc/参考/待删模块清单.md`：已搬 guji-manager、cv 里等下个 MINOR 再删的模块、删时要一并处理的测试与脚本。
+- PATCH（只标注与 manager_api 改名单，指纹 0 变；12-09）：拆分收尾第四批——`feedback/llm_queue`（待裁清单）、`feedback/vis_queue`（看图待判）、`feedback/cell_image`（按格号取格图）在 guji-manager 有了自带一份（manager #2176），cv 这三份头部标注「下个 MINOR 删」；`manager_api` 删 `crop_cell`、`to_tl_box`、`llm_questions_of_page` 三个旧名，补 manager 搬走的代码仍要用的 cv 内部名字。
+- PATCH（新增公开入口，不在任何 Step `code_deps` 里，指纹 0 变；12-09）：新模块 `ops/vis_ask.py`（`patch_for_ask`）：第三步 `glyph_vis` 离线 ask 取字块图的公开口，给 guji-manager 的看图待判队列用（它搬走 `feedback/vis_queue` 后不再碰 Step 私有名 `GlyphVisStep._patch`）。
+- 新增（纯评测，不动 Step 与指纹；GM2 12-05 代 CV1）：原生 bench `page-type-special`（写本特殊版式页：表页／目录职名页召回＋未点名页判特殊页数），`eval/benches/layout.py`，复用 #2616 `detectors/special_page`；金标 dataset `page-type-silver/hanshu`（银标）；bench登记表加一行。
+- PATCH（同步副本；GM2 12-09）：待审原因副本 `ops/pending_reasons.json` 补 manager #2174 新加的 `symbol_cell`（L06 符号格，owner GM2，不归第四步写），修 `test_pending_reason_enum` 对账红（各 PR 的 cv-tests 都红）。
+
+- PATCH（指纹变更：cell_traits 起过期；3d 缺省关、没有书开着，实际无册受影响；CV3 12-08，#2767）：3d `cell_traits` 加缺省关的 `cellq`（cut／merged／split 取出口闸 cellq 头分，读 `row_segment_gate_manifest`；`cellq_keep`；证据 `evidence.cellq.state`＝scored／below_keep／unrated；新键 `split`）与 `p_map`（每格 `evidence.p_map`，校准前＝原始分，`calibrated=False`）；只在开时进参数指纹，新增可选字段、旧产物读回不变。
+
+- PATCH（纯工具，指纹 0 变；CV0 12-08 优化清单第 4 项）：`scripts/switch_audit.py` 开关×册生效审计（只读），版本号规矩加「改缺省的版本切 rc 前对大书跑一次」。
+- PATCH（纯工具，指纹 0 变；CV0 12-08 优化清单）：`scripts/premerge_check.py`——合 PR 前一条命令跑齐依赖、目标分支、指纹变化、守卫、全套，输出可贴 PR；PR 模板加一项。
+
 ## [0.10.39] - 2026-12-08
 
 > 发版说明（KX，CV0 同意）：PATCH，从 dev fa430a10 切。配底库 b38（不变）、manager ≥0.7.98。
@@ -132,6 +154,8 @@
 - 清理 B5（12-04，CV0；汇 CV1–3、GM2 意见＋五仓扫引用，总表 ai-team `domain/CV/规划/cv深度清理-B5出仓总表-2026-12-04.md`）：零引用或负责线点名的 `scripts/_from_overview/`、`artifacts/` 13 项、`research/` 14 个目录、`output/ocr_summary.md`、6 个散脚本出仓，存进分支 `archive/repo-cruft-2026-12`；人裁结果（`*_verdicts.jsonl`、`marks/`、`qtw_solo_replace` 真值）与有引用的一律留；`research/touch_resolve`、`cutline_eval` 挪到 `scripts/`（CV2 定，留重训能力），`y1_admit/remap_gold.py` 挪成 `scripts/remap_gold.py`、y1_admit 其余脚本出仓（金标／标注数据留，`doc/exp` 按路径读），引用处（`config/model-provenance.json`、文档、测试 docstring）同步改。不改产物、不改指纹。
 ## [未发版]
 
+- PATCH（指纹 0 变；CV3 12-09，CV0 急件）：`core/code_equiv_entries.jsonl` 登记 `steps.cell_traits`（#2767 cellq／p_map、#2789 foreign，三个参数缺省关）≡ v0.10.39 代码，3d 不因这两处过期；证据是 keben 冻结样页 1–3（435 格）逐字节相同。
+- PATCH（指纹变更：cell_traits 起过期；3d 缺省关、没有书开着，无册受影响；CV3 12-09）：3d `cellq` 开时已评格另出 `foreign` 键（cellq 带入邻字头分）；其余不变。
 - PATCH（纯评测，不碰 Step，指纹不变；CV0 2026-12-04，总管定）：bench 不再缺省设 `GUJI_CORPUS_DRIFT=warn`（decide-rank、align-ref、read-3a/3d-vol、decide-bench run／dyn 五处），钉住的语料与当前文件不符照生产报 CorpusDrift；起跑环境里仍设了 warn 的，可信门第 8 条判 failed（`env.corpus_drift_warn`）。dev 上遇 CorpusDrift 走中心库 exp/ 分支或改钉。
 - PATCH（架构清理，不进指纹；清理 S2，CV0 2026-12-04）：`core/step.py` 参数链里要读步骤模块的五环（`_with_book_corpus`、`_with_book_real_proto`、`_with_witness_fingerprint`、`_with_fill_fingerprint`、`_with_book_gw`）原样搬到 `steps/params_hooks.py`，`import open_guji_cv.steps` 时用 `core.step.register_param_hook` 登记回去；`core.step` 里同名函数改为按名转调（steps/align_ref 照旧从那儿取），没登记时原样返回。函数体 AST 与搬家前相同、`params_for` 顺序不变，`check_fp_change` 0 步变；`ALLOWED_UPWARD` 少 4 条（core.step → steps.align_ref／context_decide／rare_candidates、clustering.cnn_candidates）。
 - 清理 B3b（12-04，CV0）：测试里未用的名字 import 删 33 处（ruff F401；只删类与函数名，`import open_guji_cv.steps…` 这类靠副作用注册、测改名兼容的模块 import 一律留）；`test_wenben_follow_ref_rival` 里被同名覆盖、从来不跑的一份重复删掉（两份断言相同）。测试数不变（6132）。

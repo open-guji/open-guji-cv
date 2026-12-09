@@ -136,6 +136,61 @@ def _uid_two_stage(b, vol, ws, cfg, v, vroot, final):
     _replayed[(cfg["name"], v)] = out
     return out
 
+def _uid_preflight(b, vol, ws, snap, from_step):
+    """起跑前预检身份账（CV0 2026-12-08 性能复查）：起点在识字／定字（不重切）时，变体产物里的切分就是快照里的切分，
+    两段走跑完才算出的 uid_gone_ruled 起跑前就定了。先在临时账副本上 advance 快照、对账，挂裁定的旧 u 接不上就直接停，
+    不白跑 1–2 小时再被可信门判 failed（12-01～08 这类 bench 约 25 机时）。只在两段走（GUJI_BENCH_UID_ADVANCE=1）时做；
+    起点在切字或更早、取不到 pipeline、这册没账、预检本身出错都跳过，照旧跑完由可信门判。"""
+    if not _UID_TWO_STAGE or not from_step:
+        return
+    try:
+        from open_guji_cv.core.decide_names import canonical_step
+        from open_guji_cv.core.pipeline import load_pipeline
+        stage = load_pipeline(bench.get("pipeline") or "keben_body_v2").stage_of(canonical_step(from_step))
+    except Exception:  # noqa: BLE001 —— 判不了起点就不预检
+        return
+    if stage not in ("read", "decide"):
+        return
+    import shutil
+    from open_guji_cv.core.workspace import feedback_root
+    from open_guji_cv.eval.decide_bench.uid_cover import advance_delta, ledger_rows, ruled_refs
+    _old_ws = os.environ.get("GUJI_WORKSPACE")
+    os.environ["GUJI_WORKSPACE"] = str(ws)
+    try:
+        fb = Path(feedback_root())
+    finally:
+        if _old_ws is None:
+            os.environ.pop("GUJI_WORKSPACE", None)
+        else:
+            os.environ["GUJI_WORKSPACE"] = _old_ws
+    led = fb / "uid" / f"{vol}.jsonl"
+    if not led.is_file():
+        return
+    tmp = work / "uid_preflight" / b["ws"]
+    shutil.rmtree(tmp, ignore_errors=True)
+    (tmp / "uid").mkdir(parents=True)
+    shutil.copy2(led, tmp / "uid" / led.name)
+    try:
+        r = subprocess.run([a.guji, "uid", "advance", vol, "-w", str(ws), "--products", str(snap)],
+                           env={**env, "GUJI_WORKSPACE": str(ws), "GUJI_FEEDBACK_DIR": str(tmp)}, cwd=ws,
+                           capture_output=True, text=True, timeout=1800)
+        if r.returncode != 0:
+            print(f"⚠ 身份账预检没跑成（advance 退出码 {r.returncode}），照旧跑：{(r.stderr or r.stdout).strip()[-300:]}", flush=True)
+            return
+        d = advance_delta(ledger_rows(led), ledger_rows(tmp / "uid" / led.name))
+        refs = ruled_refs(fb, d["gone"], vol=vol)
+    except Exception as e:  # noqa: BLE001 —— 预检只管省时，出错照旧跑
+        print(f"⚠ 身份账预检没跑成（{type(e).__name__}: {e}），照旧跑", flush=True)
+        return
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    if refs:
+        ex = "、".join(f"u{u}(p{d['gone'][u]})" for u in sorted(refs)[:5])
+        raise SystemExit(f"✗ {b['ws']}/{vol}：身份账接不上的裁定 {len(refs)} 格（快照切分上旧 u 落空却挂着裁定，如 {ex}）；"
+                         "起点不重切，跑完可信门必判 failed，起跑前停下。先清这些裁定或 guji uid retire-into 并账再交")
+    print(f"▶ 身份账预检 {b['ws']}/{vol}：快照切分上 gone {len(d['gone'])}、无挂裁定，照跑", flush=True)
+
+
 _uid_gap_found = False
 import time as _time
 _timing: dict = {}         # 分段耗时（秒），写 <工作目录>/timing.json；decide-groups 的 score 带进 metrics.timing_s（看远端固定开销花在哪）
@@ -191,6 +246,9 @@ for b in bench["books"]:
                         "--no-mlflow", "--no-report", "--only", "A"], check=True,
                        env={**env, "GUJI_WORKSPACE": str(ws), "PYTHONPATH": a.warm_cv}, cwd=ws)
         import shutil; shutil.rmtree(work / "exp" / f"{a.name}-{b['ws']}-{vol}-warm", ignore_errors=True)
+    _t0 = _time.monotonic()
+    _uid_preflight(b, vol, ws, snap, bench.get("from"))
+    _tick("uid_preflight", _t0)
     print("▶", " ".join(cmd), flush=True)
     _t0 = _time.monotonic()
     subprocess.run(cmd, check=True, env={**env, "GUJI_WORKSPACE": str(ws)}, cwd=ws)

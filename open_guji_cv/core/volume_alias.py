@@ -72,7 +72,14 @@ def alias_map(books_dir: Path | None) -> dict[str, str]:
     if not d.is_dir():
         return {}
     out: dict[str, str] = {}
-    for p in sorted(d.glob("*.yaml")):
+    # os.scandir＋按名排序（2026-12-08）：原先 sorted(d.glob(...)) 逐个比 Path，全唐文 250 册每次约 4 ms，热路径上一页调上千次。
+    # 同一目录里 Path 的次序就是文件名的次序（Windows 不分大小写），结果不变。
+    import os
+    with os.scandir(d) as it:
+        names_in = [e.name for e in it if e.name.endswith(".yaml")]
+    names_in.sort(key=(str.lower if os.name == "nt" else None))
+    for fn in names_in:
+        p = d / fn
         try:
             names = _aliases_of(p)
         except OSError:
