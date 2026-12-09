@@ -544,7 +544,7 @@ _DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip")
 _DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "bracket_vline_cut", "inner_frame_cut",
                 "inner_frame_local", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile", "inner_frame_only", "inner_frame_fit2",
                 "inner_frame_snap", "inner_frame_keep_cross",
-                "end_frame_refit", "jiazhu_keep_residue", "jiazhu_tail_whole", "rebinarize", "scratch_empty")
+                "end_frame_refit", "jiazhu_keep_residue", "jiazhu_tail_whole", "rebinarize", "scratch_empty", "partition_head_keep")
 #: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
 _DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row", "manual_ink_fit",
                         "frame_band_dense", "frame_line_tail_all", "own_ink_trim")   # 12-03 改缺省开（朱楓林集列端粘框，cv2 脉经／史記／汉书 A/B 变坏 0）
@@ -671,6 +671,10 @@ class CellShrinkParams(BaseModel):
     ink_blob_empty: bool = True
     """一整团实心墨（墨点、污渍）的格记空，旗 `ink_blob`（extractor `is_ink_blob`，见 `INK_BLOB_*`）。缺省关＝旧行为。
     开（全唐文 S6）：011:68:1:14 是夹在空格里的一团墨，列端渣格闸够不着，被当字（2026-11-05）。"""
+
+    partition_head_keep: bool = False
+    """单字高的连通体只有头上一小截（≤0.25 格高）被格线切进上格、八成以上在下格时，整块归下格（extractor `HEAD_KEEP_*`）。
+    缺省关（关着不进 dump）；康熙字典殿本书层写 `partition_head_keep: true` 开（2026-12-09 第3册 37:2「唐」头被切进书名框上沿格）。"""
 
     scratch_empty: bool = False
     """夹注半格里只剩一道细划痕（墨最粗处不到 0.05 格高）的，记空、旗 `scratch_only`（extractor `SCRATCH_THICK`）。
@@ -1561,6 +1565,7 @@ class CellShrinkStep(Step):
                      **({"tail_one_abs": True} if p.tail_one_abs else {}),
                      **({"ink_blob_empty": True} if p.ink_blob_empty else {}),
                      **({"scratch_empty": True} if p.scratch_empty else {}),
+                     **({"partition_head_keep": True} if p.partition_head_keep else {}),
                      **({"end_dash_row": True} if p.end_dash_row else {}),
                      **({"frame_band_dense": True} if p.frame_band_dense else {}),
                      **({"frame_line_tail_all": True} if p.frame_line_tail_all else {})},

@@ -23,3 +23,10 @@ def test_real_stroke_thickness_is_not_scratch():
 
 def test_blank_patch_is_not_scratch():
     assert not is_scratch(np.full((20, 20), 255, np.uint8), CELL_H)
+
+
+def test_scratch_thick_threshold_covers_title_box_edge():
+    """书名框上沿细线＋弧角（粗处约 0.0508 格高）也算细墨；真笔画 ≥0.0595。"""
+    p = np.full((22, 98), 255, np.uint8)
+    cv2.line(p, (10, 3), (90, 3), 0, 2)
+    assert is_scratch(p, 91.5)
