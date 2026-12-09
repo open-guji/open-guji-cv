@@ -247,3 +247,11 @@ def test_band_p():
     assert band_p({"cellq": {"src": "own", "state": "unrated"}}, bands, 0.05) == {}
     assert band_p(sc(trunc=0.9), None, 0.05) == {}
     assert CellTraitsParams(p_bands=None).model_dump()["p_bands"] is None
+
+
+def test_cellq_reads_manifest_quality_keep():
+    from open_guji_cv.steps.cell_traits import _cellq_by_col
+    from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn, RowSegmentGateManifest
+    mk = lambda **kw: RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True, quality_model="cellq_v2:ab", **kw)])
+    assert _cellq_by_col(mk(quality_keep=0.05))[1]["keep"] == 0.05
+    assert _cellq_by_col(mk())[1]["keep"] is None      # 旧产物没记：回落 CellTraitsParams.cellq_keep

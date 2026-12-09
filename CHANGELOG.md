@@ -5,6 +5,7 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+- **3d 读每列 manifest 的 `quality_keep`**（CV2 144dee0 起 cut_gate 记；旧产物无此键回落 `cellq_keep`）；指纹已登记 code_equiv，不过期（CV3）
 
 ## [0.10.52] - 2026-12-09
 
