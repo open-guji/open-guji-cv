@@ -125,11 +125,12 @@ def apply_cellq(scores: dict, ev: dict, qcol: dict | None, slot: int, sub, keep:
     own = {"cut": scores.get("cut"), "merged": scores.get("merged")}
     if q is None:      # 四头都 < keep：具体值不知道，记上界
         ev["cellq"] = {"src": "cellq", "model": qcol["model"], "state": "below_keep", "keep": keep, "own": own}
-        scores["cut"] = scores["merged"] = scores["split"] = 0.0     # 记 0 表示「<keep」，精确值见 evidence.cellq.keep
+        scores["cut"] = scores["merged"] = scores["split"] = scores["foreign"] = 0.0     # 记 0 表示「<keep」，精确值见 evidence.cellq.keep
         return
     ev["cellq"] = {"src": "cellq", "model": qcol["model"], "state": "scored", "own": own,
                    "foreign": q.foreign, "trunc": q.trunc, "merge": q.merge, "split": q.split, "hold": bool(q.hold)}
     scores["cut"], scores["merged"], scores["split"] = float(q.trunc), float(q.merge), float(q.split)
+    scores["foreign"] = float(q.foreign)      # 带进邻字／版框线／界行的墨（border、residue 的合并口径，3d 自己的两键照旧）
 
 
 def _seam_by_slot(cc_cells) -> dict[int, int]:
