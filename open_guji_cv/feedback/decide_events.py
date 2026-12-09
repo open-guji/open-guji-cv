@@ -1,5 +1,7 @@
 """收尾步事件的读口：`target.step` 的 `seed_admit`／`char_decide` 当同一步（CV4 P3a-1，2026-11-28）。
 
+> **已搬 guji-manager**（`guji_manager.feedback.decide_events`，2026-12-07，manager 0.7.106 之后那一版）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着（旧 manager 经 `_cv` 兜底表直接 import 本模块），**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 承诺（`ai-team domain/CV/A24/P3-接口变更通知-2026-11-28.md` 第四、六节）：
 
 - D1 里历史事件的 `target.step=seed_admit` **永不改写**；读端永久并认两个名字；

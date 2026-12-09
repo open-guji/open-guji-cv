@@ -36,7 +36,6 @@ from __future__ import annotations
 
 from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
-from pathlib import Path
 from typing import Iterable
 
 from pydantic import BaseModel, model_serializer
@@ -119,10 +118,6 @@ def _chars_in(v, out: set[str]) -> None:
     elif isinstance(v, (list, tuple)):
         for x in v:
             _chars_in(x, out)
-
-
-def _sub_key(rec) -> tuple[int, str]:
-    return rec.slot, (rec.sub or "")
 
 
 def _col_of(rid: str) -> int | None:

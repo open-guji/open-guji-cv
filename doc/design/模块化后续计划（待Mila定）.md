@@ -1,7 +1,7 @@
 # 包级模块化：后续计划（待 Mila 定，不执行）
 
 > 2026-10-17，Emerson 起草。用户定：**先不做，留给 Mila，等合适的时机一起做。**
-> 背景与现状见 [../module_map.md](../module_map.md)；守卫 `tests/test_architecture.py` 已合（cv#78），42 条存量违规在它的 `ALLOWED_UPWARD` 里。
+> 背景与现状见 [../module_map.md](../参考/module_map.md)；守卫 `tests/guards/test_architecture.py` 已合（cv#78），42 条存量违规在它的 `ALLOWED_UPWARD` 里。
 > 本文只列「剩下什么、怎么分批、什么时候、怎么证明没改坏」，**不含任何已执行的改动**。
 
 ## 一、一句话
@@ -23,7 +23,7 @@
 | `gates.row_segment_gate` → `eval.rulers` | 1 | | `rulers` 下沉 |
 
 **为什么不能现在做**：这些文件在 `code_deps` 里，改一个字节（去注释、docstring、空行后的代码行）就让对应步的 `code_hash` 变，各册产物判过期；其中 `seed_admit` 单册重跑约 5–12 分钟（沙箱 4 核，引自 B1 窗口清单），十册合计约 1.5 小时。
-**所以要和别的本来就让 `seed_admit` 过期的改动合批**（Evan 的 W2 删死开关、PR2 `ctx_window`；W4 `group_clf` 已退出 10-20 窗口，是未落地的设想，不作前提，以及 [形近字组统一接口设计](形近字组统一接口设计.md) 的 S2），只重跑一次。
+**所以要和别的本来就让 `seed_admit` 过期的改动合批**（Evan 的 W2 删死开关、PR2 `ctx_window`；W4 `group_clf` 已退出 10-20 窗口，是未落地的设想，不作前提，以及 形近字组统一接口设计 的 S2），只重跑一次。
 
 ## 三、24 条不牵涉指纹（可分小批，随时做）
 
@@ -36,7 +36,7 @@
 
 **每批的做法**（照 cv#78 的规矩）：
 1. 先读相关代码，确认改法与改动量，再动手，不先承诺数量；
-2. 修一条就从 `tests/test_architecture.py::ALLOWED_UPWARD` 删一条（不删会红）；
+2. 修一条就从 `tests/guards/test_architecture.py::ALLOWED_UPWARD` 删一条（不删会红）；
 3. 每批跑全量 `pytest tests/ -s`（已验证可在装好 `.[console,torch,dev]` 的环境跑，约 9 分钟）；
 4. 合 cv main 前先 `send.py Mila`：PR 号＋改了哪些 `open_guji_cv/` 文件，她登记并核 19 步 `code_hash`；
 5. **窗口甲前凡碰 `steps/`、`core/`、`code_deps` 先问 Mila。**

@@ -2,16 +2,17 @@
 
 | 档 | 是什么 |
 |---|---|
-| [guji_page_v0.2.md](guji_page_v0.2.md) | 每字带坐标的页面文本格式 guji-page（现行 v0.2；v0、v0.1 留档） |
+| [guji_page_v0.2.md](guji_page_v0.2.md) | 每字带坐标的页面文本格式 guji-page（现行 v0.2；v0、v0.1 已归档到 `../archive/formats/`） |
 | [裁定事件规范.md](裁定事件规范.md)（原「人裁事件规范」，2026-11-27 改名） | 裁定事件（`feedback/events/`、`feedback/vision/`、中心库 `events` 表）的信封、单位键、各 kind 的 payload、排序覆盖、锚与重切漂移、已知问题；机读 schema `formats/guji_feedback_event_v1.schema.json`，体检 `guji events lint` |
 | [std_ids.md](std_ids.md) | 规范 IDS 表 v1：基础部件表（本项目编号 `P0001`…）、每字一层拆法、拆到哪儿停、比对键（读口 `open_guji_cv/hanzi/std_ids.py`） |
 | [缺页.md](缺页.md) | 缺页：册 yaml `gaps:`（只按图片页号记缺在哪张图之后）与导出的 `NNN.gaps.json`、Step9 稿注记、网站显示 |
 | [norm_layer_proposal.md](norm_layer_proposal.md) | 规范层（异体 → 通行字）方案调研 |
-| `F*_handoff.md` | F1／F2 道交接记录 |
-| `samples/` | 各版样例数据 |
+| `samples/` | 各版样例数据：[guji_page_v0.2](samples/guji_page_v0.2/README.md)（现行）、[guji_page_v0.1](samples/guji_page_v0.1/README.md)、[guji_page_v0](samples/guji_page_v0/README.md)、guji_format_v0.1（[vol02](samples/guji_format_v0.1/vol02/002.lines.md)、[vol03](samples/guji_format_v0.1/vol03/003.lines.md)）、`norm_demo/`（规范层演示） |
+
+guji-page v0／v0.1 规范、F1–F3 道交接记录、A1 格式合一对照表（`format_merge_a1.md`）2026-12-07 已移到 [../archive/formats/](../archive/formats/)。
 
 标点层 `NNN.punct.json`、实体层 `NNN.entity.json` 的字段规范在 `guji-format` 仓（04 标点、05 实体）；
-本仓的产出脚本是 `open_guji_cv/render/{punct_extract,entity_extract,siku_extract}.py`（CLI `scripts/siku_volume_extract.py`）。
+产出模块已迁到 guji-manager：`guji_manager/render/{punct_extract,entity_extract,siku_extract}.py`；本仓 CLI 仍是 `scripts/siku_volume_extract.py`。
 
 ## book-text `original` 的版本号（T67，overview#400，用户 10-05 定）
 

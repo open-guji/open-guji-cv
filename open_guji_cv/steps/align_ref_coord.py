@@ -75,7 +75,6 @@ from __future__ import annotations
 
 import bisect
 import math
-import re
 import unicodedata
 from dataclasses import dataclass, field
 from functools import lru_cache

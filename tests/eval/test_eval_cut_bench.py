@@ -617,3 +617,20 @@ def test_two_volumes_use_their_own_book_config(tmp_path):
     assert "boundary_net" not in k1 and k2["boundary_net"] == "boundary_net_shiji_v1"
     assert k1["boundary_net_p"] == 0.01 and k2["boundary_net_p"] == 0.05
     assert ctx.config_src("1") == "book:bk/1" and ctx.config_src("2") == "book:bk/2"
+
+
+def test_ai_level_columns_scored_separately(tmp_path):
+    """ai 级列（review 里 actor_level=ai、无人看过）不进主分，单独报 by_actor.ai；include_ai 并回（sheldon 12-06）。"""
+    b, prod = _bench(tmp_path)
+    f = b / "gold" / "01-0005.jsonl"
+    rows = [json.loads(x) for x in f.read_text().splitlines()]
+    for r in rows[:2]:                       # 第 1 列（坏列）、第 2 列标 ai 级
+        r["label_origin"] = "checked"
+        r["review"] = [{"round": "r1", "label": "ok", "actor_level": "ai"}]
+    rows[2]["review"] = [{"round": "r1", "actor_level": "ai"}, {"round": "r2", "actor_level": "human"}]   # 人也看过：算主分
+    f.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    r = cut_bench.score_dir(b, prod.parent)
+    assert r["columns"] == 2 and r["L2_col_exact"] == 2
+    assert r["by_actor"]["ai"] == {"columns": 2, "L1_count_ok": 1, "L2_col_exact": 1}
+    r2 = cut_bench.score_dir(b, prod.parent, include_ai=True)
+    assert r2["columns"] == 4 and r2["L2_col_exact"] == 3 and r2["by_actor"]["ai"]["columns"] == 0

@@ -26,6 +26,12 @@ from typing import Callable, Iterable
 
 READING_FIRST = frozenset({"jys", "ry"})
 SMALL_N = 30
+MID_N = 50      # 组金标 30–49 格标 lt50（Sheldon 11-27 定每组 test 金标约 30–50 格；A 项 no_gold 口径，CV4 12-06）
+
+
+def gold_status(n: int) -> str:
+    """组金标量状态：0＝no_gold（不算过、不报分）、<30＝thin、<50＝lt50、其余 ok。放错 0 是硬条件，与格数无关。"""
+    return "no_gold" if n == 0 else "thin" if n < SMALL_N else "lt50" if n < MID_N else "ok"
 OUTCOMES = ("放对", "放成异体", "放错字", "拦住·首选对", "拦住·首选错")
 
 
@@ -110,10 +116,13 @@ def score_groups(cells: Iterable[dict], labels: dict[str, dict[str, str]], group
                          **{k: c[k] for k in OUTCOMES}, "wrong_admit": c["wrong_admit"], "wrong_admit_outside": c["wrong_admit_outside"],
                          "admit_rate": rate(adm), "abstain_rate": rate(n - adm),
                          "top1_ok_rate": rate(c["放对"] + c["放成异体"] + c["拦住·首选对"]),
-                         "top1_exact_rate": rate(c["放对"] + c["拦住·首选对"])}
+                         "top1_exact_rate": rate(c["放对"] + c["拦住·首选对"]),
+                         "gold_n": n, "status": gold_status(n)}
     return {"by_group": by_group, "rows": rows,
             "no_data": sorted(g for g, v in by_group.items() if v["n"] == 0),
-            "small_n": sorted(g for g, v in by_group.items() if 0 < v["n"] < SMALL_N)}
+            "small_n": sorted(g for g, v in by_group.items() if 0 < v["n"] < SMALL_N),
+            "no_gold": sorted(g for g, v in by_group.items() if v["status"] == "no_gold"),
+            "thin": sorted(g for g, v in by_group.items() if v["status"] == "thin")}
 
 
 def anchored_inputs(rows: Iterable[dict]) -> tuple[list[dict], dict[str, dict[str, str]]]:

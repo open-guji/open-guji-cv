@@ -29,12 +29,12 @@ class ColumnBandParams(BaseModel):
     起因：写本字贴着界行写，「以」的左竖细高、跟右半「人」之间的缝比界行与字之间的缝还白，
     判带取窗口最低点、或把它当内框，都连界行一起抹白，Step4 拿到的字就缺一笔（SJ r5，02:27:1:4b、02:112:2:2b）。
     （2026-11-25 前叫 `column_warp.tight_rule_band`，册配置里旧名仍有效，见 `core/pipeline.LEGACY_PARAM_HOMES`。）"""
-    inner_bar_span: bool = False
+    inner_bar_span: bool = True
     """贴边界行内侧的「孤立窄条」要像线才抹（全唐文开）：离边超过 0.13 列宽、本横条里有墨的行不到一半的，
     是字贴着界行的竖笔，不当第二道线（`column_text_band` inner_bar_span）。缺省关＝旧行为。
     起因：全唐文「十」的竖、「恪」的忄贴着界行，`strip_column_rules` 按 240 行横条判带，把它们当内框连界行一起抹白，
     Step4 拿到「亠」（001:121:1:6a、001:106:9:6a、014:108:3，台账 R033／R038）。"""
-    stroke_guard: float = 0.0
+    stroke_guard: float = 0.35
     """抹界行护字笔（脉经开 0.35；0＝关＝旧行为）：横条里的「孤立窄条」要像界行才抹——本横条连同上下各一条的竖直投影里
     峰 ≥ 此值，或窄到 ≤11px（点线界行；离边近的 ≤12px）；贴边那段只是笔尖碰边（边上墨 ≤0.05、往里高一倍）又不像界行，就不走贴边档
     （`column_text_band` stroke_guard）。起因：脉经无界行／点线界行页，「何」的亻、「間」「胃」「脉」「腸」「呼」的左竖
@@ -71,11 +71,21 @@ class ColumnBandParams(BaseModel):
     053:148:9），这种列靠旧算法那一遍抹。上下边框之间不足 200 行时只用旧算法。"""
 
     @model_serializer(mode="wrap")
-    def _drop_off_switches(self, handler):
-        """缺省关的开关不进 dump：没开的书 `params_hash` 不变。"""
+    def _drop_off_switches(self, handler, info):
+        """缺省关的开关不进 dump：没开的书 `params_hash` 不变。
+        `inner_bar_span`／`stroke_guard`（0.35）2026-12-06 起缺省开（CV0 开关审计，CV2 A/B：殿本 01、史記 42、脉经 1 cut-2d 变坏 0；
+        两项成对，量过的组合）：没写键的书指纹同改前缺省关（不进 hash）；书层显式写开（含 0.35）的书仍带键、指纹不变；
+        写关的只在算指纹时去键，普通 dump 留关值（重建参数才不落回缺省开）。"""
         d = handler(self)
+        hashing = bool((info.context or {}).get("hash"))
         if isinstance(d, dict):
-            for k in ("tight_rule_band", "inner_bar_span", "stroke_guard", "first_valley", "side_cut_keep_blobs"):
+            for k in ("inner_bar_span", "stroke_guard"):
+                v = getattr(self, k)
+                if v and k not in self.model_fields_set:
+                    d.pop(k, None)
+                elif not v and hashing:
+                    d.pop(k, None)
+            for k in ("tight_rule_band", "first_valley", "side_cut_keep_blobs"):
                 if not getattr(self, k):
                     d.pop(k, None)
             if not self.stroke_guard or self.stroke_guard_narrow == INNER_BAR_NARROW:

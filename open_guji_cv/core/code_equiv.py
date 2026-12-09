@@ -136,6 +136,12 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是 cell_shrink 新加 code_dep seg.frame_strip（字块圆圈／八角框剥除，cell_shrink.frame_strip 缺省关、不调；CV2 #2753 2026-12-08）：
+    # 两块都还是这一版时合回 cell_shrink 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 v0.10.38 相同；之后哪块真改了照常过期
+    # （证据：殿本康熙字典第 3 册 29 页 cell_shrink 对 v0.10.38 逐字节同，KX 2026-12-08）
+    "open_guji_cv.steps.cell_shrink": ("cd306dde3cda1976288661015364573371021e9a5b1f4befae8b060138d4293d", (
+        ("open_guji_cv.steps.cell_shrink", "cd306dde3cda1976288661015364573371021e9a5b1f4befae8b060138d4293d"),
+        ("open_guji_cv.seg.frame_strip", "4c952e461ae1454269593719ae119d6124c35217bf1abbe07a3a70814d44f704"))),
     # 不是拆分、是 3c glyph_candidate 新加 code_dep clustering.uni_ocr（3f 外部单字 OCR 融合，glyph_candidate.ocr_fuse 缺省 0、不调；CV3 2026-12-04）：
     # 两块都还是这一版时合回 glyph_candidate 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev b5c87ef9 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.glyph_candidate": ("69f2fc1b87ab34802cdf4fb2429235580eec436734d3bceffaf598ee404f4712", (
@@ -163,9 +169,12 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("open_guji_cv.seg.col_kind", "b721c3257a5ecfc9bf3738d330e9a33d80d3cb63f3e1c3c4d4691216ad1068c5"))),
     # 不是拆分、是收尾 glyph_analyzer 新加 code_dep clustering.fuse_score（统一概率打分器，glyph_analyzer.fuse 缺省 None、不调；CV3 Q8 2026-12-01）：
     # 两块都还是这一版时合回 glyph_analyzer 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev d31a8a3 相同；之后哪块真改了照常过期
-    "open_guji_cv.steps.glyph_analyzer": ("534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74", (
-        ("open_guji_cv.steps.glyph_analyzer", "534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74"),
-        ("open_guji_cv.clustering.fuse_score", "5dc7b568ab70694052e634e8e364e17903a4a9a0e6ecd8b6ce5fde2e36e10316"))),
+    # #2703（2026-12-06，CV3 补候选，CV4 登）：glyph_analyzer 又新加 code_dep groups.release_gate（carve_pairs 读刻形对表，cand_src／carve 缺省关、不调）。
+    # 上面 fuse_score 那一项的 534f 版 glyph_analyzer 早被 dev 上 3f OCR 那次改动换掉（现行规范哈希是 afc3…，dev 上这一项已合不上），
+    # 所以块表换成「现行 glyph_analyzer＋release_gate」两块，合回 afc3… 一项，指纹与 dev ddd20ac6 相同（code_hash 与 dev 逐位同，已核）；之后哪块真改了照常过期
+    "open_guji_cv.steps.glyph_analyzer": ("afc3c45be1ca3ac3ef858a30fde2b35b1077956a9c5ab138f9dc1731e63b5315", (
+        ("open_guji_cv.steps.glyph_analyzer", "afc3c45be1ca3ac3ef858a30fde2b35b1077956a9c5ab138f9dc1731e63b5315"),
+        ("open_guji_cv.groups.release_gate", "e09877f95ef69e987d1bb5bf9a519dad74c1b13189e8fca47813a326ab1ca215"))),
     # 不是拆分、是 4d 读 3b 新加了一个 code_dep（groups/flow_solver：flow_solver 解法的指纹函数，char_decide 与 group_decision 都加；
     # 缺省读 3b、3b 没有就本地现算，产物逐字节不变，见上 ENTRIES 里 flow／seed_admit／group_decision 各行与 scripts/code_equiv.py check 证据；CV4 2026-11-29）：
     # 两块都还是这一版时合回 flow 一项，指纹与 dev 6b82e8d 逐步相同；之后哪块真改了照常过期
@@ -324,9 +333,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("guji_book.shiji_wyg.seal_ink", "ddfdec934a1f07f81a14ab0a0083a6aefc272d8055aff9942b30c23d9f826a25"))),
     # 不是拆分、是 cell_shrink 新加了一个 code_dep（书级钩子 patch_clean「发前清格」，缺省不清；2026-11-10 SJ）：
     # 两块都还是这一版时合回 cell_shrink 一项。史記书仓覆盖了 patch_clean（k3 起）就照常过期，那是要的
-    "open_guji_cv.steps.cell_shrink": ("94585c12504e404e802475389c541753e034d5f1d1e0538847ed8644de669d0e", (
-        ("open_guji_cv.steps.cell_shrink", "94585c12504e404e802475389c541753e034d5f1d1e0538847ed8644de669d0e"),
-        ("open_guji_cv.impl.keben.patch_clean", "44241a22b9f46de4a70feb68662ece757511aa86727cfe2b0034a1d8a56db16e"))),
+    # （原登记 "open_guji_cv.steps.cell_shrink": ("94585c12…", ((cell_shrink, 94585c12…), (impl.keben.patch_clean, 44241a22…)))
+    #  2026-12-08 KX 让位：同一个键只能有一条；cell_shrink 之后真改过算法、规范哈希已是 cd306dde，94585c12 再也算不出来，
+    #  这一条早已合不上，删掉不让任何产物过期。现在 cell_shrink 一项由文件前面 frame_strip 那条接管。）
     # 全唐文 k8（2026-11-13 切分线）：书仓 row_boundaries、jiazhu_split 两份整文件 fork（k6 那一版）撤掉，差异挂成书级钩子
     # guji_book.quantangwen.row_hooks。几块都还是登记时那一版时：cv row_boundaries＋书仓 row_hooks 合回 k6 书仓 row_boundaries
     # 一项，cv jiazhu_split＋seg_overrides 合回 k6 书仓 jiazhu_split 一项，全唐文各册 row_segment 指纹不变（054、115 全册逐字节相同）。
@@ -345,6 +354,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
 # tests/test_seg_move.py 的「几块要列全」守卫对这里登记的组合放行。只在这一步生来就没有旧模块、
 # 用不着合回旧哈希时登记（多列一块会白让各书过期）；要合回的照常把几块都列进 code_deps。
 SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
+    ("char_decide", "open_guji_cv.steps.glyph_analyzer"):
+        "groups.release_gate 是收尾 glyph_analyzer 为 carve 刻形伙伴（cand_src／carve，缺省关）新加的 code_dep（cv #2703，2026-12-06）；"
+        "char_decide 自己早就用 release_gate（放行闸），不读收尾 glyph_analyzer 的候选与证据（CV4 12-06 回放核过），本就只用 release_gate 一块。",
     ("glyph_ocr", "open_guji_cv.steps.glyph_candidate"):
         "clustering.uni_ocr 是 3c glyph_candidate 为 ocr_fuse 新加的 code_dep（cv #2614，2026-12-04）；3f glyph_ocr 自己的模块就是跑 uni_ocr 的模型，"
         "不用 glyph_candidate，本就只用 uni_ocr 这一块（CV0 12-04 报 test_seg_move 红，CV3 补登）。",

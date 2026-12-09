@@ -43,11 +43,10 @@ def test_signals_empty_columns_counted():
     assert S.extract(g, b)["col_empty_n"] == 9
 
 
-def test_model_roundtrip_and_gate_abstain(tmp_path):
+def test_model_roundtrip(tmp_path):
     pytest.importorskip("sklearn")
     pd = pytest.importorskip("pandas")               # 同属 [shadow] extra；只装 sklearn 的环境跳过
     from sklearn.ensemble import HistGradientBoostingClassifier
-    from open_guji_cv.pagetype_model.gate import PageTypeGate
     from open_guji_cv.pagetype_model.model import file_fingerprint, load_model, save_model
     g1, b1 = _page(); g0, b0 = _page(text=False)
     rows = [S.extract(g1, b1)] * 20 + [S.extract(g0, b0)] * 20
@@ -57,11 +56,7 @@ def test_model_roundtrip_and_gate_abstain(tmp_path):
     p = tmp_path / "m.joblib"
     fp = save_model(p, [{"name": "a", "clf": clf, "features": list(S.FEATURES), "thr": 0.5}], {"model_id": "t"})
     assert fp == file_fingerprint(p) and p.with_suffix(".json").exists()
-    gate = PageTypeGate(load_model(p))
-    assert gate.judge(g0, b0).nonbody and not gate.judge(g1, b1).nonbody
-    v = gate.judge(g0, None)                           # 无 Step1 产物 → 弃权，不拦
-    assert not v.nonbody and v.reason.startswith("abstain")
-    assert not gate.judge(None, b0).nonbody            # 异常 → 弃权
+    assert load_model(p).version
 
 
 

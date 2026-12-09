@@ -30,6 +30,9 @@ def check(eng, steps: list[str]) -> list[str]:
             out.append("没装 torch：Step3 row_segment 的切点裁判（cut_judge=unet）会悄悄退回旧规则，产物和装了 torch 的不一样")
         elif not Path(JUDGE_CKPT).is_file():
             out.append(f"缺切点裁判权重 {JUDGE_CKPT}：Step3 会悄悄退回旧规则")
+    msg = _cv2_version_mismatch(eng, steps)
+    if msg:
+        out.append(msg)
     cq = _params(eng, "cut_gate", "cell_quality") if ("cell_shrink" in steps or "cut_gate" in steps) else None
     if cq:
         from .gates import cell_quality as CQ
@@ -43,6 +46,12 @@ def check(eng, steps: list[str]) -> list[str]:
             out.append("没装 torch：Step5-b rare_candidates 没有 embedding 候选")
         elif not Path(CNN.DEFAULT_CKPT).is_file():
             out.append(f"缺识别权重 {CNN.DEFAULT_CKPT}：Step5-b 没有 embedding 候选")
+    if "glyph_candidate" in steps and _params(eng, "glyph_candidate", "enabled"):
+        # 3c 按图候选（12-08，CV0 定）：报的「r5 权重或全字表向量包不可用」就是这两样缺一，整步会整页失败、几十分钟后才知道。
+        # 全字表包按 current_spec 找、与书无关（不是 12-03 说的按书字表索引）。
+        msg = _glyph_candidate_missing()
+        if msg:
+            out.append(msg)
     if "glyph_ocr" in steps and _params(eng, "glyph_ocr", "enabled"):
         from .clustering import uni_ocr as UO
         if not _have("onnxruntime"):
@@ -53,11 +62,67 @@ def check(eng, steps: list[str]) -> list[str]:
         gone = [m for m in ("joblib", "sklearn") if not _have(m)]
         if gone:
             out.append(f"册配置开了 shadow_veto，但没装 {'、'.join(gone)}：Step7 seed_admit 会整页失败（装 `.[shadow]`）")
+    msg = _glyph_db_missing(eng, steps)
+    if msg:
+        out.append(msg)
     if ADMIT_STEP_ACTIVE in steps and _params(eng, ADMIT_STEP_ACTIVE, "use_human_verdicts"):
         msg = _human_events_missing(_params(eng, ADMIT_STEP_ACTIVE, "db_path"))
         if msg:
             out.append(msg)
     return out
+
+
+def _cv2_major() -> int | None:
+    """本机 OpenCV 主版本；没装或读不出返回 None。"""
+    try:
+        import cv2
+        return int(str(cv2.__version__).split(".")[0])
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _cv2_version_mismatch(eng, steps: list[str]) -> str | None:
+    """走了 cv2 浮点实现的步骤，OpenCV 主版本不是 5 就拒跑（cv#1098）。
+
+    OpenCV 4.10 与 5.0 的 warpPerspective／remap／float32 resize 末位不同（2026-12-05 同图实测），
+    列图差 1 级灰度，UNet 距离分量跟着差（全唐文 012:99:1 dis_unet 151/154），挤格判断翻转、同 commit 产物不同。
+    `column_warp.det_warp`（缺省开）与 `row_segment.cut_judge: unet_f64`（缺省）走 numpy 双精度实现，
+    与 OpenCV 版本无关，所以只在两者之一被写成旧行为（det_warp: false／cut_judge: unet）时才查。
+    pyproject 钉了 `opencv-python-headless>=5.0,<5.1`；不是 5 说明这台机器没按锁装。"""
+    legacy = []
+    if "column_warp" in steps and _params(eng, "column_warp", "det_warp") is False:
+        legacy.append("column_warp.det_warp=false")
+    if "row_segment" in steps and _params(eng, "row_segment", "cut_judge") == "unet":
+        legacy.append("row_segment.cut_judge=unet")
+    if not legacy:
+        return None
+    major = _cv2_major()
+    if major is None or major == 5:
+        return None
+    return (f"本机 OpenCV 主版本 {major}，不是执行机的 5.x，而这次要跑的步骤用了依赖 OpenCV 浮点实现的旧行为"
+            f"（{'、'.join(legacy)}）：同 commit 的产物会和执行机不同（cv#1098）。按 uv.lock 装 opencv-python-headless 5.0.x，"
+            "或把这两项改回缺省（det_warp 开、cut_judge: unet_f64，与 OpenCV 版本无关）")
+
+
+def _glyph_db_missing(eng, steps: list[str]) -> str | None:
+    """`GUJI_GLYPH_DB` 显式指向一个不存在的文件 → 拒跑（CV0 优化清单 12-08 第 9 项）。
+
+    文件不存在时 `assert_db_not_silently_empty` 放行（全新工作区、单测临时库不算异常），
+    下游打开时建出一个空库，整册「库里没有这个字」、放行 0，不报错（12-07 文渊阁沙箱借库首跑
+    三起：宋史／明史、遼金元、新唐書）。只查用户**显式设了**环境变量的情形：没设时库路径
+    按工作区解析，新书没库是正常的。确属要对着空库跑，设 `GUJI_ALLOW_MISSING_GLYPH_DB=1`。"""
+    import os
+    env = os.environ.get("GUJI_GLYPH_DB")
+    if not env or os.environ.get("GUJI_ALLOW_MISSING_GLYPH_DB") == "1":
+        return None
+    if not any(s in steps for s in ("glyph_match", ADMIT_STEP_ACTIVE)):
+        return None
+    p = Path(env).expanduser()
+    if p.is_file():
+        return None
+    return (f"GUJI_GLYPH_DB={env} 指向的字形库不存在：glyph_match／{ADMIT_STEP_ACTIVE} 会对着新建的空库跑，"
+            "整册「库里没有这个字」、放行 0。借库沙箱先 `guji db pull` 建库再拷过去（或改指已有的 glyph.db）；"
+            "确属要对着空库跑，设 GUJI_ALLOW_MISSING_GLYPH_DB=1")
 
 
 def _human_events_missing(db_path) -> str | None:
@@ -87,3 +152,15 @@ def _params(eng, step_id: str, field: str):
     if step is None:
         return None
     return getattr(eng._params(step), field, None)
+
+
+def _glyph_candidate_missing() -> str | None:
+    """3c glyph_candidate 要的两样：r5 CNN 权重（shared().available）与全字表向量包（load_current）。缺一返回人话。
+    与 steps/glyph_candidate.py:_load 同一判据，所以预检通过＝那一步不会因它们报错。"""
+    from .clustering import cnn_candidates as CNN
+    from .clustering import emb_pack as EP
+    if not CNN.shared().available:
+        return f"开了 3c glyph_candidate，但缺 r5 CNN 权重 {CNN.DEFAULT_CKPT}（guji model fetch）：整步会整页失败"
+    if EP.load_current(download=True) is None:
+        return "开了 3c glyph_candidate，但本机没有现役规格的全字表向量包（guji cache pull-rare-index）：整步会整页失败"
+    return None

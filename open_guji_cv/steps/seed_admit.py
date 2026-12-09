@@ -36,11 +36,6 @@ guji-manager `doc/01-粗校/待审原因/near_form_guard/流程.md` 第二节；
 
 from __future__ import annotations
 
-import logging
-from dataclasses import dataclass
-import re
-from contextvars import ContextVar
-from functools import lru_cache
 
 from pydantic import BaseModel
 
@@ -50,8 +45,8 @@ from ..core.step import RunContext, Step, register_step
 from ..products.kinds.recog import (AdmitRec, ColumnAdmit, PageAdmit,
                                     PageAlignRef, PageDecision, PageMatch,
                                     PageOcr)
-from ..utils.image_io import imread as cv_imread
-from ..utils.gap import GAP_CHARS, GAP_IMAGE, is_gap
+from ..utils.image_io import imread as cv_imread  # noqa: F401  留着：manager test_code_deps_coverage 的 NOT_IN_FP 登记了这条依赖
+from ..utils.gap import GAP_CHARS
 from ..utils.ji_yi_si import FAMILY as _JYS
 from .seed_admit_params import (  # noqa: F401  参数与参数表搬到 seed_admit_params（2026-11-23），这里 re-export
     REFERENCE_TRUST_SHAPE_GROUPS, REFERENCE_TRUST_ABSTAIN_GROUPS, REFERENCE_TRUST_LIFT_SHAPE_GROUPS,
@@ -101,6 +96,7 @@ from .seed_admit_common import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _log,
     _never_pairs,
     _pair_facts,
+    _parse_carved_pairs,
     _parse_follow_ref,
     _parse_follow_ref_seen,
     _parse_pua_rules,
@@ -185,6 +181,7 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     _seg_box_pass,
     _foreign_hold_pass,
     foreign_holds,
+    quality_hold_heads,
     _speck_halves,
     _symbol_ref_blank_pass,
     _symbol_review_pass,
@@ -237,34 +234,26 @@ from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）�
 )
 from .seed_admit_pick import (
     _pure_pair_cell,  # noqa: F401  CV4 整理 P1a（2026-11-28）搬出去的，这里 re-export
-    _ADMIT_LANES,
     _AdmitFacts,
     _CORPUS_CHANNELS,
     _CodepointMap,
     _ExtraSemanticMap,
-    _FOLLOW_REF_HOOKS,
     _JUAN_DOUBTS,
     _JUAN_FORMS,
-    _KEBEN_COUNTS,
-    _NUMERALS,
     _PairAwareMap,
     _SOLO_CHANNELS,
-    _SOLO_COORD_NUMS,
-    _TRUSTED_COUNTS,
     _admit_lanes_hook,
     _after_number,
-    _approx_fingerprint,
+    _approx_fingerprint,  # noqa: F401  再导出：seed_admit_params 用时再取、manager（_cv.py）按 steps.seed_admit 取
     _approx_hit,
     _approx_index,
-    _approx_index_cached,
     _codepoint_exempt,
-    _confusable_char,
     _consensus_fallback,
     _context_lib_dissent,
+    _ref_ctx_carved,
     _nm_runner_gap,
     _context_variant_tie,
     _follow_ref_rival_hook,
-    _hand_variant_pairs,
     _image_ranks,
     _iron_confusable_witness,
     _iron_context,
@@ -275,19 +264,15 @@ from .seed_admit_pick import (
     _keben_counts,
     _lane_variant_hook,
     _lane_witnesses,
-    _lib_cov,
     _parse_semantic_extra,
     _pick_char,
     _pua_code_admit_pass,
     _pua_code_pass,
     _pua_pin,
-    _resolve_book_lanes_data,
+    _resolve_book_lanes_data,  # noqa: F401  再导出：seed_admit_params 用时再取
     _same_column_exemplar,
-    _shape_split,
     _solo_coord_dissented,
     _solo_ctx_vetoed,
-    _store_conn,
-    _store_ex_raw,
     _trusted_keben_counts,
     _trusted_variant_edge,
     _variant_indirect,
@@ -599,7 +584,7 @@ class SeedAdmitStep(Step):
     def _run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         from ..clustering.exclusions import excluded_ids
         from ..clustering.note_lexicon import load_lexicon, match_segment
-        from ..clustering.seeding import (MATCH_SOLO_OCR_COV, NEAR_FORM_CHARS,
+        from ..clustering.seeding import (NEAR_FORM_CHARS,
                                           admission_decision)
         from ..clustering.variant_form import decide_form, group_forms
         from ..clustering.variants import VariantMap
@@ -1188,6 +1173,17 @@ class SeedAdmitStep(Step):
                         else:
                             ok, channel, prov = True, "ref_ctx", "context"
                             char = align_char
+                            if p.ref_ctx_carved_gap > 0 or p.ref_carved_pairs:
+                                _act, _cb = _ref_ctx_carved(
+                                    align_char, r.candidates, p.ref_ctx_carved_gap, p.ref_ctx_carved_review_gap,
+                                    _parse_follow_ref(p.follow_ref), p.ref_ctx_carved_cov,
+                                    _parse_carved_pairs(p.ref_carved_pairs))
+                                if _act == "switch":
+                                    replaced_form = {"from": align_char, "to": _cb, "src": "ref_ctx_carved"}
+                                    char = _cb
+                                elif _act == "review":
+                                    ok, channel = False, None
+                                    doubts.append("ref_ctx_variant_form")
 
                 # `match_ref_nm_gap` 延伸到 context／ref_lib／ref_ctx 放行（脉经 1:24:11:13 干/千：整理本、库首位、文意三方都是干，
                 # 库第二名千只差 .008、匹配层护栏 never_match 已报形近；match_ref 被拦后改由 context 放，三方同错不独立）。
@@ -1265,6 +1261,13 @@ class SeedAdmitStep(Step):
                 if r.guard == "timeout":
                     ok, channel, prov = False, None, ""
                     doubts.append("glyph_timeout")
+                # 书级刻形字对表（`ref_carved_pairs`）：任一机器通道放行的字与库首位恰是表里一对 → 取表字（人裁不动）。
+                if ok and p.ref_carved_pairs and channel != "human" and replaced_form is None and r.candidates:
+                    _pick = _parse_carved_pairs(p.ref_carved_pairs).get(
+                        frozenset((char, max(r.candidates, key=lambda t: t[1])[0])))
+                    if _pick and _pick != char:
+                        replaced_form = {"from": char, "to": _pick, "src": "ref_carved_pairs"}
+                        char = _pick
                 if ok:
                     n_auto += 1
                 else:
@@ -1567,7 +1570,8 @@ class SeedAdmitStep(Step):
             n_auto -= d_sb
             n_review += d_sb
         # 字框外来墨高置信闸（降，CV0 11-30，缺省开；开关在 cut_gate.foreign_hold_nb）：出口闸标了 hold 的格送审，归 seg_defect／bleed
-        d_fh = _foreign_hold_pass(ctx, page, out, foreign_holds(ctx, page))
+        d_fh = _foreign_hold_pass(ctx, page, out, foreign_holds(ctx, page),
+                                  quality_hold_heads(ctx, page) if p.cut_quality_detail else None)
         n_auto -= d_fh
         n_review += d_fh
         if p.ink_marks:

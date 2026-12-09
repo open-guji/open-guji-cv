@@ -426,12 +426,14 @@ JIAZHU_SIDE_MINOR = 0.3   # 跨中缝的连通体，少的一侧不到这么多�
 JIAZHU_SIDE_DEPTH = 0.25  # 且少的一侧伸过中缝不超过那侧半宽的这么多（再深就是对侧一行的字，照中缝切）
 
 
-def _jiazhu_sides(pre: np.ndarray, cx: int) -> np.ndarray:
+def _jiazhu_sides(pre: np.ndarray, cx: int, tail_whole: bool | str = False) -> np.ndarray:
     """夹注格拆 a/b：每个像素归右行（True）还是左行。先按中缝 cx 一刀切；跨缝的连通体墨大半在一侧
     （少的一侧 < JIAZHU_SIDE_MINOR）、且少的一侧离中缝浅（伸过中缝 ≤ JIAZHU_SIDE_DEPTH × 那侧半宽）
     就整块归那侧——右行字偏左、笔画越过中缝（GUJI-748 新图 12、15 册右行字被切半），同 cell_shrink
     1.18 跨格界部件整块归墨多的那格。少的一侧伸得深，是两行字笔画相碰连成一块、那侧是另一行的整个
-    小字（史記 02:5:3:13「魏人」），整块归边会把它吞进对侧，照中缝切（cell_shrink 1.24）。"""
+    小字（史記 02:5:3:13「魏人」），整块归边会把它吞进对侧，照中缝切（cell_shrink 1.24）。
+    `tail_whole`（只有一行有字的格：段尾单字右行是 True／"a"，只有左行有字是 "b"）：跨缝的连通体不再论少的一侧占多少、伸多深，
+    整块归有字的那一行（另一行本来就是空的，伸过缝的是这个字自己的笔画）。"""
     h, w = pre.shape[:2]
     right = np.zeros((h, w), dtype=bool)
     right[:, max(0, cx):] = True
@@ -442,14 +444,16 @@ def _jiazhu_sides(pre: np.ndarray, cx: int) -> np.ndarray:
     for k in set(np.unique(lab[:, cx - 1:cx + 1]).tolist()) - {0}:
         m = lab == k
         r, tot = int((m & right).sum()), int(m.sum())
-        if min(r, tot - r) >= JIAZHU_SIDE_MINOR * tot:
+        if not tail_whole and min(r, tot - r) >= JIAZHU_SIDE_MINOR * tot:
             continue
         xs = np.nonzero(m.any(axis=0))[0]
         if r * 2 >= tot:   # 少的一侧在左
             deep = cx - int(xs[0]) > JIAZHU_SIDE_DEPTH * cx
         else:
             deep = int(xs[-1]) + 1 - cx > JIAZHU_SIDE_DEPTH * (w - cx)
-        if not deep:
+        if tail_whole:
+            right[m] = tail_whole != "b"
+        elif not deep:
             right[m] = r * 2 >= tot
     return right
 
@@ -1041,6 +1045,65 @@ def column_ink_edges(strip_ink: np.ndarray, rows: list[tuple[float, float]]) -> 
     return (float(np.median(lo)), float(np.median(hi))) if lo else None
 
 
+#: 书名框长竖边（`cell_shrink.bracket_vline_cut`，殿本康熙字典 KX 12-08）：书里引书名〔廣韻〕〔宋史高宗紀〕整段套一个细线框，
+#: 框的竖边夹在两行小注之间（或贴列边）、跨 2–4 个字，切格后落在 a 格左缘／b 格右缘，字块带一道竖线（第 3 册 4318 格）。
+#: 判据：某像素列上断口 ≤ BRACKET_VLINE_GAP 行连起来的墨段长 ≥ BRACKET_VLINE_MIN 格高、段内墨占 ≥ BRACKET_VLINE_DENS（虚线框也认），
+#: 这样的像素列按 x 连片、片宽 ≤ BRACKET_VLINE_MAX_W，且横向墨宽中位数 ≤ BRACKET_VLINE_LINE_W（细线；字头大字的粗竖笔不中）。
+#: 像素量按页图宽（半页宽）的比例记，括号里是殿本 1925px 宽时的像素值。
+#: 单格的框（〔四〕）、框两端的拐角钩子、圆圈不在这里管（CV2 cell_shrink 逐格剥框）。
+BRACKET_VLINE_MIN = 1.3
+BRACKET_VLINE_GAP = 0.0031      # (6px)
+BRACKET_VLINE_DENS = 0.6
+BRACKET_VLINE_MAX_W = 0.0036    # (7px)
+BRACKET_VLINE_LINE_W = 0.0026   # (5px)
+
+
+def bracket_vline_mask(ink: np.ndarray, cell_h: float, page_w: float) -> np.ndarray:
+    """二值墨图（bool，条带）里书名框的细长竖边 → 要抹白的像素（bool，同形）。`page_w` 页图宽（半页），判据见上方常量说明。"""
+    H, W = ink.shape
+    mask = np.zeros((H, W), bool)
+    if H == 0 or W == 0 or cell_h <= 0:
+        return mask
+    gap, max_w = round(BRACKET_VLINE_GAP * page_w), round(BRACKET_VLINE_MAX_W * page_w)
+    line_w = BRACKET_VLINE_LINE_W * page_w
+    need = BRACKET_VLINE_MIN * cell_h
+    cand = np.zeros((H, W), bool)
+    for x in np.flatnonzero(ink.sum(0) >= need * BRACKET_VLINE_DENS):
+        ys = np.flatnonzero(ink[:, x])
+        cut = np.flatnonzero(np.diff(ys) > gap + 1)
+        for a, b in zip(np.r_[0, cut + 1], np.r_[cut, ys.size - 1]):
+            y0, y1 = int(ys[a]), int(ys[b]) + 1
+            if y1 - y0 >= need and (b - a + 1) >= BRACKET_VLINE_DENS * (y1 - y0):
+                cand[y0:y1, x] = True
+    xs = np.flatnonzero(cand.any(0))
+    if xs.size == 0:
+        return mask
+    cut = np.flatnonzero(np.diff(xs) > 1)
+    for a, b in zip(np.r_[0, cut + 1], np.r_[cut, xs.size - 1]):
+        x0, x1 = int(xs[a]), int(xs[b]) + 1
+        if x1 - x0 > max_w:
+            continue
+        ys = np.flatnonzero(cand[:, x0:x1].any(1))
+        cx = (x0 + x1) // 2
+        ws = []
+        for y in ys[::3]:
+            if not ink[y, cx]:
+                continue
+            row = ink[y]
+            l = cx
+            while l > 0 and row[l - 1]:
+                l -= 1
+            r = cx
+            while r < W - 1 and row[r + 1]:
+                r += 1
+            ws.append(r - l + 1)
+        if not ws or float(np.median(ws)) > line_w:
+            continue
+        ya, yb, xa, xb = int(ys[0]), int(ys[-1]) + 1, max(0, x0 - 1), min(W, x1 + 1)
+        mask[ya:yb, xa:xb] = ink[ya:yb, xa:xb]
+    return mask
+
+
 def strip_long_rule(patch: np.ndarray, strip_ink: np.ndarray, y0: int, cell_top: float, cell_bot: float,
                     tail: bool = False, head: bool = False,
                     ink_edges: tuple[float, float] | None = None, through: bool = False,
@@ -1274,7 +1337,7 @@ def strip_dash_row(patch: np.ndarray, cell_top: float, cell_bot: float, cell_h: 
     for k in range(1, n):
         if k == main:
             continue
-        y, hh, ww = int(st[k, 1]), int(st[k, 3]), int(st[k, 2])
+        y, hh = int(st[k, 1]), int(st[k, 3])
         if hh > DASH_ROW_MAX_H * cell_h:
             continue
         if bottom and y + hh < cell_bot - zone or not bottom and y > cell_top + zone:
@@ -3303,6 +3366,12 @@ class CharExtractor:
                     int(round(right_x)) - sx0, cell_h_ref,
                     right_ext=right_delta, left_ext=left_delta,
                     strategy=bar_strategy, top_line=tl, bottom_line=bl)
+            if gmeta.get("bracket_vline"):
+                # 书名框长竖边（`cell_shrink.bracket_vline_cut`）：切格前整条带抹白，免得落进 a／b 格外缘
+                bv = bracket_vline_mask(strip < BINARY_THRESHOLD_PATCH, float(cell_h_ref), float(gmeta["bracket_vline"]))
+                if bv.any():
+                    strip = strip.copy()
+                    strip[bv] = 255
             # 格与格之间的上下边界跟 Step3 走（2026-09-12 用户定，不再用 `_assign_column` 的贪心匹配猜归属）：
             # Step3 选了折线的格界严格按折线分；直格界只多管跨线连通体整块归谁（partition_strip 的三条规则）。
 
@@ -3368,7 +3437,9 @@ class CharExtractor:
                 patch = strip[y0:y1].copy()
                 patch[ink_px[y0:y1] & ~mine[y0:y1]] = 255
 
-                patch = strip_rule_residue(patch, cell_h)
+                if not (gmeta.get("jiazhu_keep_residue") and cell.get("jiazhu_cx") is not None
+                        and idx not in (head_cell, tail_cell)):   # 列首尾的小注格仍剥（汉书 02:159:7 / 26:57:5 列首 a 半格不剥会带框渣）
+                    patch = strip_rule_residue(patch, cell_h)
                 patch = strip_speckle_band(patch, ltop - y0, lbot - y0)
                 # 夹注格（`jiazhu_strip_rules`，写本开）：列端照剥框线、但只认贴着版框的；侧边竖条挪到剥完横框之后剥、长竖线照剥
                 # （列首拐角的竖框连着顶上横框，横框剥掉之前竖框不是细条）
@@ -3721,7 +3792,13 @@ class CharExtractor:
                     continue
                 pre, ax0, ay0 = jz_pre[i]
                 cx = jz_runs[i]
-                right = _jiazhu_sides(pre, int(round(cx)))
+                tw = False
+                if gmeta.get("jiazhu_tail_whole"):
+                    if i in jz_tail_a or (i in jz_subs and jz_subs[i] == {"a"}):
+                        tw = "a"
+                    elif i in jz_subs and jz_subs[i] == {"b"}:
+                        tw = "b"
+                right = _jiazhu_sides(pre, int(round(cx)), tw)
                 own_y = jz_own_y.get(i) or {}
                 halves = []
                 for sub in ("a", "b"):
@@ -3743,7 +3820,7 @@ class CharExtractor:
                         hy0 = cy0_ + r0
                         if hp.size == 0:
                             continue
-                        r_side = _jiazhu_sides(hp, int(round(cx)))
+                        r_side = _jiazhu_sides(hp, int(round(cx)), tw)
                         hp[~r_side if sub == "a" else r_side] = 255
                     else:
                         hp = pre.copy()

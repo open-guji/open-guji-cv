@@ -1032,7 +1032,6 @@ def pull_inner_line(binm: np.ndarray, line: HLine, kind: str, verticals: list[VL
             cov[i] = float((binm[yy[ok], xs[ok]] > 0).mean())
     bar = cov >= INNER_BAR_COV
     # 离线（偏移 0）最近的粗条：连续（容 1 行缝）的 ≥INNER_BAR_COV 带
-    z = -lo_o
     cand = None
     i = 0
     while i < len(bar):
@@ -1736,7 +1735,6 @@ def _trk_line(mask01: np.ndarray, v: VLine, yt: float, yb: float, w: int) -> VLi
         if s80 > TRK_STRAIGHT:
             g = np.linspace(yt + 0.08 * span, yb - 0.08 * span, TRK_KNOT_N)
             dist = np.where(ok, obs, 1e9)
-            segs_cache = {}
             for i in range(len(g)):
                 for j in range(i + 1, len(g)):
                     p, q = float(g[i]), float(g[j])
@@ -1949,6 +1947,7 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
                     head_raise_extend: bool = True,
                     head_raise_scale: float = 1.0,
                     grid_lattice_fallback: bool = False,
+                    grid_half_rules: bool = False,
                     top_weak_ratio: float = TOP_WEAK_RATIO,
                     top_weak_floor: float | None = None,
                     bottom_weak_ratio: float = 0.0,
@@ -2000,6 +1999,9 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
     `grid_lattice_fallback`：网格模式选不出版框对时按细界行拟网格反推版框
     （`peak_line_search.lattice_frame_pair`）。缺省关，关着逐位不变；只在网格模式下有意义。
 
+    `grid_half_rules`：每列正中还有一条细界行的书，网格模式选版框对按半列距数支持、两端只取细线
+    （`seg/grid.select_frame_pair` 的 `half_rules`）。缺省关，关着逐位不变；只在网格模式下有意义。
+
     `vline_polyline=False`：界行不做三段折线拟合，只量 w80。理由见
     `fit_vlines_polyline` 的 `fit` 参数。
 
@@ -2033,6 +2035,7 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
         vlines_old, filled_old = find_vertical_lines_grid(
             mask, n_lines=expected_cols + 1, col_pitch=col_pitch,
             lattice_fallback=grid_lattice_fallback,
+            **({"half_rules": True} if grid_half_rules else {}),
             **grid_thresholds(col_pitch, frame_height))
     else:
         vlines_old = find_vertical_lines(mask, expected_count=expected_cols + 1,

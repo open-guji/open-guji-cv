@@ -155,7 +155,7 @@ from ..core.step import RunContext, Step, register_step
 from ..core.workspace import corpus_path
 from ..products.alt_id import alt_by_col, alt_id_of, alt_groups
 from ..products.kinds.recog import AltDraft, AltMore, AlignRec, PageAlignRef, PageMatch, PageOcr, RefFillRec
-from .decide import agree_unsure
+from .decide import _opt, agree_unsure   # _opt：可选上游取产物，与 decide 同一份（2026-12-07 并掉重复）
 from ..utils.jiazhu_order import sort_by_reading
 
 # ⚠️ 走 `core.workspace.corpus_path`，不要再写死 "corpus/xxx.txt" 这种相对
@@ -699,8 +699,8 @@ class AlignRefParams(BaseModel):
     """3a 一致度升档的 same（`via="agree:<一致度>"`）按升档前的 unsure 用：锚定、坐标对位都不当库 same（2026-12-01，CV4；缺省开）。
     缺省值 true 不进参数 dump，写 false 才进。"""
 
-    coord_consensus_not_same: bool = False
-    """坐标对位的冲突闸不把 5a 共识升档的 same（`via="consensus:<n>"`）当库 same（2026-11-07，A23；缺省关、关时不进参数 dump）。
+    coord_consensus_not_same: bool = True
+    """坐标对位的冲突闸不把 5a 共识升档的 same（`via="consensus:<n>"`）当库 same（2026-11-07，A23；2026-12-05 CV0 开关审计转缺省开；dump 里一律带这个键，已写 true 的书指纹不变，没写的书指纹变）。
     共识只看库、不看版面，「○」这类空格位上的圈点也会被升成 same，触发「空格位上库认出了字」整列退回——史記 r18
     09:183（`consensus:2`）、04:139 对位丢字。开了以后这类格按升档前的 unsure 看；真 same 照旧。配 context_decide
     `consensus_as_unsure`、seed_admit `consensus_fallback`。"""
@@ -747,8 +747,6 @@ class AlignRefParams(BaseModel):
             d.pop("coord_conflict_pair_only", None)
         if isinstance(d, dict) and not self.coord_conflict_drop_bad:
             d.pop("coord_conflict_drop_bad", None)
-        if isinstance(d, dict) and not self.coord_consensus_not_same:
-            d.pop("coord_consensus_not_same", None)
         if isinstance(d, dict) and self.agree_as_unsure:
             d.pop("agree_as_unsure", None)
         if isinstance(d, dict) and not self.coord_blank_ink:
@@ -1559,14 +1557,6 @@ def lib_gate(labs: list, match: PageMatch, cov_min: float, near: bool = False) -
                 continue
         out.append(lab)
     return out, dropped
-
-
-def _opt(ctx: RunContext, kind: str, page: int):
-    """可选上游：缺了就 None，不炸——OCR 要引擎、上下文要语料，都可能没有。"""
-    try:
-        return ctx.product(kind, page)
-    except Exception:
-        return None
 
 
 def _col_of(instance_id: str) -> int:

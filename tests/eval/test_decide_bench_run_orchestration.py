@@ -31,6 +31,14 @@ FAKE_GUJI = textwrap.dedent('''\
         (to / vol).mkdir(parents=True, exist_ok=True)
         (to / vol / ".pack.json").write_text(json.dumps({"digest": os.environ.get("FAKE_DIGEST", "d1")}))
         sys.exit(0)
+    if args[:2] == ["uid", "advance"]:                  # 往 GUJI_FEEDBACK_DIR 下的账追加一行 advance，lineage 里按 FAKE_UID_GONE 记 gone
+        led = Path(os.environ["GUJI_FEEDBACK_DIR"]) / "uid" / (args[2] + ".jsonl")
+        n = len(led.read_text(encoding="utf-8").splitlines()) if led.exists() else 0
+        gone = [int(x) for x in os.environ.get("FAKE_UID_GONE", "").split(",") if x]
+        with open(led, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"id": f"adv{n}", "page": 1, "src": "advance",
+                                "lineage": [{"u": u, "gone": True} for u in gone]}) + "\\n")
+        sys.exit(0)
     if args[:2] == ["exp", "run"]:
         cfg = yaml.safe_load(open(args[2], encoding="utf-8"))
         root = Path(args[args.index("--root") + 1]) / cfg["name"]
@@ -187,3 +195,45 @@ def test_strict_uid_flag_is_accepted(tmp_path, flag):
     shard, ws, guji = _setup(tmp_path)
     r, _ = _run(tmp_path, shard, ws, guji, flag)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def _uid_fb(tmp_path, ruled: bool) -> Path:
+    fb = tmp_path / "fb"
+    (fb / "uid").mkdir(parents=True)
+    (fb / "uid" / "v1.jsonl").write_text(json.dumps({"id": "l0", "page": 1, "src": "advance", "lineage": []}) + "\n",
+                                          encoding="utf-8")
+    (fb / "events").mkdir()
+    if ruled:
+        (fb / "events" / "e.jsonl").write_text(json.dumps({"u": 7, "book": "v1", "char": "字"}) + "\n", encoding="utf-8")
+    return fb
+
+
+def test_uid_preflight_stops_before_exp_when_gone_u_is_ruled(tmp_path):
+    """两段走、起点不重切：快照切分上挂裁定的旧 u 接不上 → 起跑前就停，不跑 exp（CV0 12-08 性能复查）。"""
+    shard, ws, guji = _setup(tmp_path)
+    fb = _uid_fb(tmp_path, ruled=True)
+    r, calls = _run(tmp_path, shard, ws, guji, env_extra={"GUJI_BENCH_UID_ADVANCE": "1", "GUJI_FEEDBACK_DIR": str(fb),
+                                                           "FAKE_UID_GONE": "7"})
+    assert r.returncode != 0 and "身份账接不上的裁定 1 格" in r.stderr and "u7(p1)" in r.stderr
+    assert any(c[:2] == ["uid", "advance"] for c in calls)
+    assert not any(c[:2] == ["exp", "run"] for c in calls)
+    assert len((fb / "uid" / "v1.jsonl").read_text(encoding="utf-8").splitlines()) == 1      # 真账没被动
+
+
+def test_uid_preflight_passes_when_gone_u_unruled(tmp_path):
+    shard, ws, guji = _setup(tmp_path)
+    fb = _uid_fb(tmp_path, ruled=False)
+    r, calls = _run(tmp_path, shard, ws, guji, env_extra={"GUJI_BENCH_UID_ADVANCE": "1", "GUJI_FEEDBACK_DIR": str(fb),
+                                                           "FAKE_UID_GONE": "7"})
+    assert "身份账预检" in r.stdout, r.stdout + r.stderr
+    i_adv = next(i for i, c in enumerate(calls) if c[:2] == ["uid", "advance"])
+    i_exp = next(i for i, c in enumerate(calls) if c[:2] == ["exp", "run"])
+    assert i_adv < i_exp
+
+
+def test_uid_preflight_skipped_without_two_stage(tmp_path):
+    shard, ws, guji = _setup(tmp_path)
+    fb = _uid_fb(tmp_path, ruled=True)
+    r, calls = _run(tmp_path, shard, ws, guji, env_extra={"GUJI_FEEDBACK_DIR": str(fb), "FAKE_UID_GONE": "7"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not any(c[:2] == ["uid", "advance"] for c in calls)

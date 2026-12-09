@@ -176,7 +176,8 @@ PROVENANCE_LEVELS = ("human", "ai", "machine")
 PROVENANCE_CHANNELS = ("console", "web_vote", "opinion", "script", "llm", "vision")
 PROVENANCE_FIELDS = ("level", "by", "channel")
 #: 严格模式（`GUJI_PROVENANCE_STRICT`）只管这些 `payload.v` 的定字类 confirm；批次名以这些后缀结尾的（u_migrate 抄件、rebase 换算件）豁免。
-STRICT_PROVENANCE_VERBS = frozenset({"confirm", "seg_defect", "not_a_char", "damaged", "figure"})
+#: `unrec`＝无法识别字（2026-12-06 用户定从 `figure`＋`unk` 拆出）：新写法同样要求来源三字段；旧的 `figure`＋`unk` 事件照旧按 `figure` 管。
+STRICT_PROVENANCE_VERBS = frozenset({"confirm", "seg_defect", "not_a_char", "damaged", "figure", "unrec"})
 STRICT_EXEMPT_BATCH_SUFFIXES = ("~u", "~r")
 
 _log = logging.getLogger(__name__)
@@ -274,7 +275,9 @@ def counts_as_pin(e) -> bool:
 #: 12-02 定（CV0 最终定案；SJ-unrec-1130 经用户 06:17Z 本人确认）：史記 SJ-3a-1130（9 格）、SJ-unrec-1130（40 格）算人裁。
 #: 其余仍不认：SJ-cmp-1201、SJ-wiki-1130（GM2 核实为 SJ 自判）、SJ-ref2-1130、SJ-ref2b-1130、SJ-tail-1201、SJ-lac-1129、SJ-pua-1129，
 #: 殿本 H-newchar-1201-f8 的 by=anon:sheldon（6 条）是用户本人票，照认（CV0 12-02 定：白名单三项，不是缺省空）。要加由 CV0 定。
-U_BIND_ANON_ALLOW: tuple[str, ...] = ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130")
+#: 12-05 加网站匿名投票号 anon:010088dcf43c462b（用户 12-05 经 CV0 确认是本人；中心库 12-05 实查 by=该号 17 条：
+#: 史記 7、殿本 6、全唐文 3、脉经 1，17 格各一条，账里 u 现格都与事件格号相同，加入不改任何格的字）。
+U_BIND_ANON_ALLOW: tuple[str, ...] = ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130", "anon:010088dcf43c462b")
 
 #: 按 u 绑格是否要求 `payload.level` 明写 `human`。CV0 12-02 定（更正稿）：人裁＝actor=user 且 level 为 human 或缺失，
 #: 故缺省 False：actor=user 而没写 level 的按 `event_level` 认作人裁（与中心库 `events.level` 虚拟列同口径）——
@@ -656,7 +659,7 @@ class EventLog:
         只读热点用，别的地方照旧 `read()`／`iter_all()`。"""
         return list(self._read_cached(batch, _UNSET))   # 给调用方一份新列表（事件对象仍共享、只读）
 
-    def _read_cached(self, batch: str, books_dir) -> list[Event]:
+    def _read_cached(self, batch: str, books_dir, amap: dict[str, str] | None = None) -> list[Event]:
         path = self.batch_path(batch)
         try:
             st = path.stat()
@@ -667,16 +670,17 @@ class EventLog:
         if hit is None or hit[0] != sig:
             hit = [sig, self.read(batch, raw=True), None]   # 缓存原样解析结果；判据每次现判（册 yaml 可能刚切）
             _READ_CACHE[key] = hit
-        return self._gate_cached(batch, hit, books_dir)
+        return self._gate_cached(batch, hit, books_dir, amap)
 
-    def _gate_cached(self, batch: str, hit: list, books_dir) -> list[Event]:
+    def _gate_cached(self, batch: str, hit: list, books_dir, amap: dict[str, str] | None = None) -> list[Event]:
         """同 `_gate`，但记住上一次的过闸结果（2026-11-04，seed_admit 每页把全部事件过五遍闸，殿本每页约 0.2 s）。
 
         一条事件采不采信只看它自己（种类、锚）和它那一册 yaml 的 `source_rev`（`RevGate.admits`）。所以记下
         上一次问过的每一册当时的 rev（连兼容 rev）：这回同一个 yaml 目录、问过的每一册 rev 都没变，结果必然逐条相同，直接用；
         有一册变了（换图源刚切了 yaml）就整批重判。rev 本身按 yaml 的 (mtime, 大小) 缓存，问一遍只 stat。"""
         gate = self._rev_gate(books_dir)
-        amap = self._aliases(gate)
+        if amap is None:
+            amap = self._aliases(gate)
         memo = hit[2]
         if (memo is not None and memo[0] == gate.books_dir and memo[4] == amap
                 and all(gate.sig(b) == r for b, r in memo[1].items())):
@@ -695,8 +699,11 @@ class EventLog:
         """`iter_all()` 的缓存版，规矩同 `read_cached()`：只读。"""
         from ..core.event_files import sibling_books_dir
         books_dir = sibling_books_dir(self.events_dir)      # 一遍只找一次（每批都一样）
+        # 册旧名表也一遍只算一次（2026-12-08，CV0 性能复查）：原先每批各算一遍，全唐文 537 批×扫 250 个册 yaml，
+        # char_decide 每页读人裁 1.7 s 里约八成在这儿。表只看册 yaml，同一遍里各批本就相同。
+        amap = self._aliases(self._rev_gate(books_dir))
         for b in self.batches():
-            yield from self._read_cached(b, books_dir)
+            yield from self._read_cached(b, books_dir, amap)
 
     def latest_seq(self, batch: str) -> int:
         evs = self.read(batch, raw=True)

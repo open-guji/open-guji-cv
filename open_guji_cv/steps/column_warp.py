@@ -53,6 +53,12 @@ class ColumnWarpParams(BaseModel):
     框型声明不该连带改列窗：组里声明 `frame_layers.top: 2`、这里写 1，列窗与不声明时相同（CV2 2026-11-29，SJ 版面 bench 报）。
     不填时不进 dump。"""
 
+    rebinarize: bool = False
+    """拉直后把列图重新二值（CV2 2026-12-08，Sheldon 定：管线按二值设计，处理一开始就二值）。
+    原图已二值（册 `ink` 二值化／`binarized_input`）时，射影／逐行插值的双线性取样会在笔画边缘重新长出灰度（殿本字块 12% 像素是灰），
+    灰边挂在去框、去污后的字块上成「灰色残留」。开了：页图是两值的才做，拉直后按 `ink_threshold` 重新二值成 {0,255}；
+    页图本身是灰度（没开墨层二值）的书不动。缺省关，关时不进 dump。"""
+
     @model_serializer(mode="wrap")
     def _drop_off_switches(self, handler):
         """缺省关的开关不进 dump：没开的书 `params_hash` 与加字段之前逐位相同。"""
@@ -65,7 +71,19 @@ class ColumnWarpParams(BaseModel):
             d.pop("ruled_warp", None)
         if isinstance(d, dict) and not self.det_warp:
             d.pop("det_warp", None)
+        if isinstance(d, dict) and not self.rebinarize:
+            d.pop("rebinarize", None)
         return d
+
+
+def is_two_valued(img: np.ndarray) -> bool:
+    """整页只有 0 和 255 两种值（已二值）。"""
+    return bool(((img == 0) | (img == 255)).all())
+
+
+def rebinarize(img: np.ndarray, thr: int = 128) -> np.ndarray:
+    """灰度 < thr 记 0，其余 255（与全管线「< ink_threshold 算墨」同口径）。"""
+    return np.where(img < thr, 0, 255).astype(np.uint8)
 
 
 def side_floor(raw: np.ndarray, look: float = 0.25, ink_threshold: int = 128) -> float:
@@ -115,6 +133,8 @@ class ColumnWarpStep(Step):
         """`(去噪后的列图 raw, 去噪前的矫正图 warped)`。"""
         p: ColumnWarpParams = ctx.params_for(self)  # type: ignore[assignment]
         warped = warp_column(gray, win.left, win.right, win.top_y, win.bottom_y, det=p.det_warp, ruled=p.ruled_warp)
+        if p.rebinarize and is_two_valued(gray):
+            warped = rebinarize(warped, p.ink_threshold)
         raw = denoise_column(warped, ink_threshold=p.ink_threshold, min_blob_area=p.min_blob_area)
         return raw, warped
 
@@ -133,6 +153,7 @@ class ColumnWarpStep(Step):
                 vline_segments=int(borders.vline_segments), denoised=True, columns=[])}
         gray, borders, wins = self._windows(ctx, page)
         recs: list[ColumnWindowRec] = []
+        rebin = bool(p.rebinarize and is_two_valued(gray))     # 记进产物，下游才知道列图像素变了
         for win in wins:
             raw, warped = self._images(ctx, gray, win)
             key = column_key(page, win.col)
@@ -148,6 +169,7 @@ class ColumnWarpStep(Step):
                 head_raise_inner_y=None if win.head_raise_inner_y is None else float(win.head_raise_inner_y),
                 warped_size=(int(raw.shape[1]), int(raw.shape[0])),
                 **({"ruled": True} if p.ruled_warp else {}),
+                **({"rebinarized": True} if rebin else {}),
                 side_floor=round(side_floor(raw, p.side_floor_look, p.ink_threshold), 4),
                 stamp_noise=round(stamp_noise_density(warped, p.ink_threshold), 4),
             ))

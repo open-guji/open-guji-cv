@@ -72,6 +72,39 @@ class CtxLM:
         self._cache[key] = val
         return val
 
+    #: 一批最多几句（同长才拼批，不补齐）。CPU 1 线程实测 51 token 的句子 32 句一批每句 175→99 ms，与逐句前向逐位相同。
+    BATCH = 32
+
+    def prefetch(self, pairs) -> None:
+        """把一页要问的 (左文, 右文) 先成批算好放进 `_logp` 的缓存（2026-12-08，CV0 性能复查）。
+
+        只把**分词后长度相同**的句子拼成一批，不补齐、不改注意力掩码，每句的 logits 与逐句前向逐位相同
+        （BERT 各层按行算，批大小只改矩阵行数；本机 1 线程 32 句一批实测 torch.equal 全真）。
+        批量结果只当缓存用：之后 `sem()`／`_logp()` 照旧逐格取，取不到（缓存满被清）就逐句现算，结果一样。"""
+        torch, tok = self.torch, self.tok
+        groups: dict[int, list] = {}
+        for left, right in pairs:
+            key = (left, right)
+            if key in self._cache:
+                continue
+            a = left[-WINDOW:].replace(MISSING, "[UNK]")
+            b = right[:WINDOW].replace(MISSING, "[UNK]")
+            enc = tok(a + tok.mask_token + b, return_tensors="pt", truncation=True, max_length=128)
+            groups.setdefault(int(enc.input_ids.shape[1]), []).append((key, enc))
+        for items in groups.values():
+            for i in range(0, len(items), self.BATCH):
+                chunk = items[i:i + self.BATCH]
+                ids = torch.cat([e.input_ids for _, e in chunk])
+                kw = {k: torch.cat([e[k] for _, e in chunk]) for k in chunk[0][1].keys() if k != "input_ids"}
+                with torch.no_grad():
+                    logits = self.model(input_ids=ids, **kw).logits
+                for j, (key, e) in enumerate(chunk):
+                    mp = (e.input_ids[0] == tok.mask_token_id).nonzero()
+                    val = logits[j, mp[0, 0]].log_softmax(-1) if len(mp) else None
+                    if len(self._cache) > 20000:
+                        self._cache.clear()
+                    self._cache[key] = val
+
     def sem(self, left: str, right: str, chars) -> dict[str, float] | None:
         lg = self._logp(left, right)
         if lg is None:

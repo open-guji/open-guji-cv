@@ -19,7 +19,6 @@ import json
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field
-from enum import Enum
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable

@@ -49,3 +49,30 @@ def test_jiazhu_sides_cuts_at_seam_when_minor_side_is_deep():
     right = _jiazhu_sides(pre, 30)
     assert not right[14, 12:30].any()       # 左行那段留在左行
     assert right[20, 32:58].all()
+
+
+def test_jiazhu_sides_tail_whole_keeps_glued_glyph_on_right():
+    """段尾单字（左行空）：粘连各占一半的连通体也整块归右行（史記 15:105:4:14a「色」），缺省仍照中缝切。"""
+    from open_guji_cv.clustering.extractor import _jiazhu_sides
+    pre = np.full((40, 60), 255, np.uint8)
+    pre[5:15, 10:50] = 0
+    cut = _jiazhu_sides(pre, 30)
+    assert not cut[10, 10:30].any()
+    whole = _jiazhu_sides(pre, 30, tail_whole=True)
+    assert whole[10, 10:50].all()
+
+
+def test_jiazhu_tail_whole_off_by_default_not_in_dump():
+    from open_guji_cv.steps.cell_shrink import CellShrinkParams
+    assert CellShrinkParams().jiazhu_tail_whole is False
+    assert "jiazhu_tail_whole" not in CellShrinkParams().model_dump()
+    assert CellShrinkParams(jiazhu_tail_whole=True).model_dump()["jiazhu_tail_whole"] is True
+
+
+def test_jiazhu_sides_tail_whole_b_goes_left():
+    """只有左行有字的格：伸过缝到右边的笔画整块归左行（史記 37:213:3:14b「户」）。"""
+    from open_guji_cv.clustering.extractor import _jiazhu_sides
+    pre = np.full((40, 60), 255, np.uint8)
+    pre[5:15, 10:50] = 0
+    whole = _jiazhu_sides(pre, 30, tail_whole="b")
+    assert not whole[10, 10:50].any()

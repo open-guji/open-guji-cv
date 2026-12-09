@@ -75,6 +75,13 @@ def test_odd_cell_heights():
     assert ss.odd_cell_heights(N(cells=cells[:3])) == []
 
 
+def test_odd_cell_heights_skips_big_head():
+    from types import SimpleNamespace as N
+    cells = [N(kind="char", slot=i, sub=None, y0=i * 200.0, y1=i * 200.0 + h, flags=["big_head"] if h > 150 else [])
+             for i, h in enumerate([90, 95, 100, 190, 92, 91], 1)]
+    assert ss.odd_cell_heights(N(cells=cells)) == []        # 字头大字并格后 2 格高，不当并格报
+
+
 def test_page_pitch_and_half_width():
     from types import SimpleNamespace as N
 

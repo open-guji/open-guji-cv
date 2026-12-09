@@ -112,4 +112,3 @@ def test_wenyi_groups_for_override_order(tmp_path):
 def test_manager_api_exports_wenyi_for():
     from open_guji_cv import manager_api
     assert manager_api.wenyi_groups_for("殿本") == wenyi.wenyi_groups_for("殿本")
-    assert manager_api.wenyi_mixed_pairs_for("全唐文") == wenyi.mixed_pairs_for("全唐文")

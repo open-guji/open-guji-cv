@@ -79,7 +79,6 @@ def strip_page_edge(gray, ink_threshold: int = 128):
     真版框线只在上下版框之间，天头没有；书口条从天头一直通到页底，二值化以后比细内框线更像「框」，网格模式会把外框
     定在书口边上、内插线整片偏（脉经 03 p42：真内框 x≈2366，网格框到 2428；03 p46 右边 5 条线跟着偏）。只抹页边
     连着的那一束，天头有零星墨、脏页不会一路抹进版心（脉经各册末页书衣实测）。"""
-    import numpy as np
     H, W = gray.shape[:2]
     f = (gray[: max(1, int(H * EDGE_TOP))] < ink_threshold).mean(0)
     lim = int(W * EDGE_SIDE)
@@ -349,7 +348,6 @@ def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robus
     """`vline_overrides`：用人核界行替换探到的竖线（按直线），`vline_filled` 全记人核（False）。
     斜率借最近的探测线。`chord_slope`（`vline_track` 开时传）：借弦斜率（版框上下两端连线），不借第一段斜率——
     折线的第一段斜率套成整条直线会斜出去十几 px（殿本 vol01 p100）。"""
-    import dataclasses
     from ..seg.frame_types import VLine
     top_y = float(res.top.y_at(0.0)) if res.top is not None else 0.0
     bot_y = float(res.bottom.y_at(0.0)) if res.bottom is not None else float(res.height - 1)
@@ -393,6 +391,11 @@ class BorderDetectParams(BaseModel):
     网格模式与自由模式结果相同、只出 8 列。写法
     `params: {border_detect: {column_grid_pages: [139], grid_col_pitch: 133, grid_lattice_fallback: true}}`。
     只管点名页；缺省关不进参数 dump，产物与加字段前逐字节相同。"""
+    grid_half_rules: bool = False
+    """网格模式（书级 `column_grid` 或点名页）下，每列正中还印一条细界行的书（康熙字典殿本：注文双行之间
+    有线、字头大字处断开，2026-12-07）：选版框对时按半列距数支持，版框两端只取细线（粗条是版心外缘）。
+    不开时 v03 约 1/10 页、v20 约 1/4 页选到错位的一对——把版心字条当成一列、真末列丢掉，字头被劈成两行夹注。
+    写法 `params: {border_detect: {grid_half_rules: true}}`。缺省关不进参数 dump，产物与加字段前逐字节相同。"""
     grid_outer_trim: float = 0.0
     """网格模式（书级 `column_grid` 或点名页）下，首／末列宽于内列中位这么多倍就把外框线收到「内邻线往外一个
     中位列距」，先就近找细线、找不到按列距平移（`trim_outer_columns`）。给半叶图书口紧贴版框、网格模式把书口
@@ -556,6 +559,8 @@ class BorderDetectParams(BaseModel):
             d.pop("edge_strip", None)
         if isinstance(d, dict) and not self.grid_lattice_fallback:
             d.pop("grid_lattice_fallback", None)
+        if isinstance(d, dict) and not self.grid_half_rules:
+            d.pop("grid_half_rules", None)
         if isinstance(d, dict) and self.head_raise_scale == 1.0:
             d.pop("head_raise_scale", None)
         if isinstance(d, dict) and not self.head_raise_notch:
@@ -648,6 +653,8 @@ class BorderDetectStep(Step):
             col_pitch = p.grid_col_pitch if p.grid_col_pitch is not None else col_pitch
         # 缺省关时不传这个参数（border_geometry 的缺省就是关），与加字段前的调用一模一样
         lattice_kw = {"grid_lattice_fallback": True} if (grid_page and p.grid_lattice_fallback) else {}
+        if grid and p.grid_half_rules:     # 缺省关不传
+            lattice_kw["grid_half_rules"] = True
         # 弯页门槛：给了才传（缺省＝代码常数，与加字段前的调用一模一样）
         bend_kw = {"bend_w80_med": p.bend_w80_med} if p.bend_w80_med is not None else {}
         if p.outer_bar:            # 缺省关不传

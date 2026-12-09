@@ -22,12 +22,14 @@ def _key(slot):
 
 
 def test_params_dump_hidden_when_off():
-    assert "consensus_as_unsure" not in ContextDecideParams(corpus_fingerprint="x").model_dump()
+    # 2026-12-05 consensus_as_unsure 转缺省开：dump 一律带键（已写 true 的书指纹不变）
+    assert ContextDecideParams(corpus_fingerprint="x").model_dump()["consensus_as_unsure"] is True
+    assert ContextDecideParams(corpus_fingerprint="x").consensus_as_unsure is True
+    assert ContextDecideParams(corpus_fingerprint="x", consensus_as_unsure=False).model_dump()["consensus_as_unsure"] is False
     # 缺省开（CV4 11-25）；dump 仍按旧缺省去键：关时不进、开时进
     assert "consensus_fallback" not in SeedAdmitParams(consensus_fallback=False).model_dump(mode="json", context={"hash": True})
     assert SeedAdmitParams(consensus_fallback=False).model_dump()["consensus_fallback"] is False   # 重建用的 dump 不去键
     assert SeedAdmitParams().model_dump()["consensus_fallback"] is True
-    assert ContextDecideParams(corpus_fingerprint="x", consensus_as_unsure=True).model_dump()["consensus_as_unsure"]
 
 
 # ── 准入：_consensus_fallback ─────────────────────────────
@@ -118,6 +120,7 @@ def _admit(tmp_path, monkeypatch, on, ctx_on):
 def test_admit_fallback_end_to_end(tmp_path, monkeypatch):
     """整理本缺字的格（全唐文 簡，Kanripo 脱字）：共识升成 same 后 Step6 当 db_same、准入 same 档防线拦；
     两个开关一起开，退回升档前的 context 通道放行，字不变。"""
+    pytest.importorskip("joblib")                      # seed_admit 读影子模型，[shadow] extra
     off = _admit(tmp_path / "a", monkeypatch, False, False)
     assert not off[2].admit and any("库 same 但准入被拦" in x for x in off[2].doubts)
     on = _admit(tmp_path / "b", monkeypatch, True, True)
@@ -131,8 +134,10 @@ def test_admit_fallback_end_to_end(tmp_path, monkeypatch):
 
 def test_align_ref_flag_hidden_when_off():
     from open_guji_cv.steps.align_ref import AlignRefParams
-    assert "coord_consensus_not_same" not in AlignRefParams().model_dump()
-    assert AlignRefParams(coord_consensus_not_same=True).model_dump()["coord_consensus_not_same"] is True
+    # 2026-12-05 转缺省开：dump 一律带键（已写 true 的书指纹不变）
+    assert AlignRefParams().model_dump()["coord_consensus_not_same"] is True
+    assert AlignRefParams().coord_consensus_not_same is True
+    assert AlignRefParams(coord_consensus_not_same=False).model_dump()["coord_consensus_not_same"] is False
 
 
 def test_coord_conflict_ignores_consensus_same_on_blank():

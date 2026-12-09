@@ -115,7 +115,7 @@ def select_frame_pair(pool: list[LineMatch], n_lines: int, col_pitch: float | No
                       *, slot_tol: int = GRID_SLOT_TOL, min_score: float = GRID_MIN_SCORE,
                       max_width: float = GRID_MAX_WIDTH,
                       pitch_tol_frac: float = GRID_PITCH_TOL,
-                      min_dist: int = 60) -> tuple[LineMatch, LineMatch] | None:
+                      min_dist: int = 60, half_rules: bool = False) -> tuple[LineMatch, LineMatch] | None:
     """从候选池里选出左右版框那一对。选不出来返回 None。
 
     候选池里两两配对，隐含列距 (b−a)/(n_lines−1) 与 `col_pitch` 差在 `pitch_tol_frac`
@@ -134,15 +134,20 @@ def select_frame_pair(pool: list[LineMatch], n_lines: int, col_pitch: float | No
     """
     n_gap = n_lines - 1
     thin = [r for r in pool if is_thin_rule(r, min_score, max_width)]
+    # half_rules：每列正中还有一条细界行（康熙字典殿本：注文双行之间印线，字头大字处断开），
+    # 按半列距数支持；版框两端只取窄细线（半高宽 ≤ max_width/2；版心外缘粗条二值后可能仍算细线），
+    # 同支持按两端较弱那条的投影排——版框是整条不断的线，正中线遇字头就断，投影小。
+    n_slot = 2 * n_gap if half_rules else n_gap
+    ends = [r for r in thin if r.width <= max_width / 2] if half_rules else pool
 
     def support(a: LineMatch, b: LineMatch) -> int:
-        p = (b.position - a.position) / n_gap
-        return sum(1 for k in range(1, n_gap)
+        p = (b.position - a.position) / n_slot
+        return sum(1 for k in range(1, n_slot)
                    if any(abs(r.position - (a.position + k * p)) <= slot_tol for r in thin))
 
     best: tuple[tuple[int, float], LineMatch, LineMatch] | None = None
-    for a in pool:
-        for b in pool:
+    for a in ends:
+        for b in ends:
             span = b.position - a.position
             if span <= 0:
                 continue
@@ -154,7 +159,7 @@ def select_frame_pair(pool: list[LineMatch], n_lines: int, col_pitch: float | No
                 # 列距不可能小于候选 NMS 间距（相邻两条线本来就会被合掉）。
                 # 别写成 2×min_dist：那会把 119px 的列距（北行日錄）直接拒掉。
                 continue
-            key = (support(a, b), a.proj + b.proj)
+            key = (support(a, b), min(a.proj, b.proj) if half_rules else a.proj + b.proj)
             if best is None or key > best[0]:
                 best = (key, a, b)
     return None if best is None else (best[1], best[2])
@@ -306,7 +311,7 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
                              min_dist: int = 60, nms_percentile: float = 90,
                              edge_margin: int = 200,
                              alpha: float = DEFAULT_ALPHA, hyst: int = DEFAULT_HYST,
-                             lattice_fallback: bool = False
+                             lattice_fallback: bool = False, half_rules: bool = False
                              ) -> tuple[list[LineMatch], list[bool]]:
     """列数已知（`n_lines` = 列数 + 1）、列距均匀的页：返回恰好 `n_lines` 条线
     （按 x 升序）和同长度的 `filled` 标记（True = 该槽位没探到细线、按几何插值）。
@@ -338,7 +343,8 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
 
     pair = select_frame_pair(pool, n_lines, col_pitch, slot_tol=slot_tol,
                              min_score=min_score, max_width=max_width,
-                             pitch_tol_frac=pitch_tol_frac, min_dist=min_dist)
+                             pitch_tol_frac=pitch_tol_frac, min_dist=min_dist,
+                             **({"half_rules": True} if half_rules else {}))
     if pair is None and lattice_fallback and col_pitch is not None:
         lat = lattice_frame_pair(mask, pool, n_lines, col_pitch, bank, slot_tol=slot_tol,
                                  min_score=min_score, max_width=max_width,

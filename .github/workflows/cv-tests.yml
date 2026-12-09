@@ -53,5 +53,5 @@ jobs:
         env:
           GUJI_FETCH_MIN_FREE_GB: "1"
         run: |
-          python -m pytest tests -m "not manual and not needs_r2" -q -s -p no:cacheprovider -n auto \
+          python -m pytest tests -m "not needs_r2" -q -s -p no:cacheprovider -n auto \
             --junitxml="$RUNNER_TEMP/cv.xml"

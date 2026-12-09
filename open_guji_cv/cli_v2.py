@@ -242,6 +242,8 @@ def cmd_pipeline(args) -> None:
                   file=sys.stderr, flush=True)
     else:
         pages = eng.book.resolve_pages(args.pages)
+    # 每次开跑都说实际跑几页（GM2 12-06：以为跑了整册其实只跑了 dev_set）
+    print(f"  页：--pages {args.pages} → {len(pages)} 页（全册 {len(eng.book.all_pages())} 页）", flush=True)
     if not getattr(args, "no_prep", False):
         _prepare(eng, steps, jobs=max(1, getattr(args, "jobs", 1) or 1))
     _preflight_deps(eng, steps, allow=getattr(args, "allow_missing_deps", False))
@@ -592,6 +594,12 @@ def cmd_migrate_name(args) -> None:
         print(json.dumps(rep, ensure_ascii=False))
         return
     print(f"{args.book}：{rep['state']}，{rep.get('pages', 0)} 页" + (f"；下游 {', '.join(rep['downstream'])}" if rep.get("downstream") else ""))
+    if rep["state"] == "mixed":
+        print(f"  新旧目录并存：char_decide/ {rep['new_pages']} 页、seed_admit/ 独有 {rep['old_only']} 页、两边都有 {rep['overlap']} 页；"
+              f"去掉 --dry-run 逐页合并（新的为准，旧独有页迁入，旧目录残余挪去 _seed_admit_pre_merge/ 留档）")
+    if rep["state"] == "merged":
+        print(f"  合并：迁入 {rep['moved_in']} 页，换算指纹 {rep['fingerprint_converted']} 条，两边都有 {len(rep['overlap_new_wins'])} 页以新的为准；"
+              f"旧目录已挪到 {rep['old_dir_archived_to']}/")
     if rep["state"] == "migrated":
         print(f"  改键 {rep['pages_changed']} 页，换算指纹 {rep['fingerprint_converted']} 条；sha 清单见 {root / args.book / '_migrate_char_decide.json'}")
 
@@ -608,11 +616,14 @@ def cmd_status(args) -> None:
     if args.json:
         print(json.dumps(st, ensure_ascii=False))
         return
-    print(f"{st['book']} · {st['pipeline']} · {len(pages)} 页")
+    n_all = len(eng.book.all_pages())
+    print(f"{st['book']} · {st['pipeline']} · {len(pages)} 页（--pages {args.pages}；全册 {n_all} 页）")
+    if len(pages) < n_all and args.pages == "dev_set":
+        print("  ⚠ 缺省只看 dev_set；整册状态加 --pages all")
     from .core.decide_names import ADMIT_STEPS, both_dirs_exist
     if both_dirs_exist(eng.store.root, eng.book.id):
-        print(f"  ⚠ 收尾步新旧目录并存（{' 与 '.join(s + '/' for s in ADMIT_STEPS)}）：读产物以 {ADMIT_STEPS[0]}/ 为准，"
-              f"{ADMIT_STEPS[1]}/ 只在没有新目录时读；查清后删掉多余那份（或 `guji-cv decide migrate-name`）")
+        print(f"  ⚠ 收尾步新旧目录并存（{' 与 '.join(s + '/' for s in ADMIT_STEPS)}）：按页读口新的优先、旧的补缺页，按目录读口只认 {ADMIT_STEPS[0]}/，"
+              f"引擎也只认 {ADMIT_STEPS[0]}/（旧独有页算缺失、下游阻塞）；先 `guji-cv decide migrate-name --dry-run` 看页分布，再去掉 --dry-run 逐页合并")
     if getattr(eng.book, "glyph_pin", None):
         from .core.glyph_pin import pin_state
         ps = pin_state(eng.book) or {}
@@ -1233,52 +1244,6 @@ def load_plugin_commands(sub: argparse._SubParsersAction) -> list[str]:
     return added
 
 
-#: 已搬去 guji-manager 的子命令（拆分 P2–P5，每批 cv 删除 PR 里登记）。没装 manager 时 `guji <它>` 给出装法，
-#: 而不是 argparse 的 invalid choice。只许增不许删（老脚本、老文档还会这么调）。
-MOVED_TO_MANAGER: dict[str, str] = {
-    "opinions": "拆分 P2，2026-11-02；意见池 M11",
-    "source": "拆分 P2 第二批，2026-11-02；原图 R2",
-    "cellvotes": "拆分 P2 第二批，2026-11-02；网站格级投票",
-    "freeze": "拆分 P2 第二批，2026-11-02；冻结登记",
-    "exp": "拆分 P2 第三批，2026-11-04",
-    "snap": "拆分 P2 第三批，2026-11-04",
-    "archive": "拆分 P2 第三批，2026-11-04",
-    "release": "拆分 P2 第三批，2026-11-04",
-    "deploy": "拆分 P2 第三批，2026-11-04",
-    "events": "拆分 P2 第三批，2026-11-04",
-    "gold": "拆分 P2 第三批，2026-11-04",
-    "batch": "拆分 P2 第三批，2026-11-04",
-    "label-batch": "拆分 P2 第三批，2026-11-04",
-    "eval": "拆分 P2 第三批，2026-11-04",
-    "check": "拆分 P2 第三批，2026-11-04",
-    "groups": "拆分 P2 第三批，2026-11-04",
-    "cards": "拆分 P2 第三批，2026-11-04",
-    "progress": "拆分 P2 第三批，2026-11-04",
-    "collate": "拆分 P2 第三批，2026-11-04",
-    "close-check": "拆分 P2 第四批，2026-11-04",
-    "exit-check": "拆分 P2 第四批，2026-11-04",
-    "audit": "拆分 P2 第四批，2026-11-04",
-    "char-diff": "拆分 P2 第四批，2026-11-04",
-    "db": "拆分 P2 第四批，2026-11-04",
-    "store": "拆分 P2 第四批，2026-11-04",
-    "recheck": "拆分 P2 第四批，2026-11-04",
-    "glyphlib": "拆分 P2 第四批，2026-11-04",
-    "rekey-cells": "拆分 P2 第四批，2026-11-04",
-    "promote": "拆分 P2 第四批，2026-11-04",
-    "corpus": "拆分 P2 第四批，2026-11-04",
-    "glyph-db": "拆分 P2 第四批，2026-11-04",
-    "model": "拆分 P2 第四批，2026-11-04",
-    "code": "书级代码，2026-11-09（cv v0.7.0）",
-    "font": "拆分 P2 第四批，2026-11-04",
-    "job": "拆分 P3 jobs，2026-11-04",
-    "rerun": "拆分 P4 第六批，2026-11-04",
-    "pagekinds": "拆分 P4 第六批，2026-11-04",
-    "cache": "拆分 P4 第六批，2026-11-04",
-    "product": "拆分 P4 第六批，2026-11-04",
-    "products": "拆分 P4 第六批，2026-11-04",
-    "perf": "拆分 P4 第六批，2026-11-04",
-    "export": "原 Step9 排版输出，2026-11-23（cv v0.9.0）；现为 guji output export",
-}
 #: 搬走的命令要 guji-manager 至少哪一版（`guji_manager.__version__`）。旧版 manager 里可能留着早先复制的过期副本
 #: （如云端快照 10-27 的种子带着当时的 opinions），版本不够就不认它的这条命令、提示更新，免得悄悄跑旧逻辑。
 MIN_MANAGER_VERSION: dict[str, str] = {
@@ -1329,15 +1294,22 @@ MANAGER_INSTALL_HINT = ("git clone --depth 1 https://github.com/open-guji/guji-m
                         "pip install --no-deps -e <目录>（云端：uv pip install --python /opt/guji-venv/bin/python …）")
 
 
-def moved_command_hint(argv: list[str], registered) -> str | None:
-    """`guji <已搬走的命令>` 而本机没装 manager（命令没登记上）→ 提示文字；否则 None。"""
+def moved_command_hint(argv: list[str], registered, prog: str = "guji") -> str | None:
+    """`<prog> <不认识的命令>`：多半是 guji-manager 的命令（本机没装、版本太旧，或走了只有 cv 命令的 `guji-cv`）→ 提示文字；
+    认识的命令→ None。`guji` 已并进 manager、命令又不在 MIN_MANAGER_VERSION 里（多半打错字）→ None，交给 argparse 列可选命令。
+    （原先逐条登记搬走命令的 MOVED_TO_MANAGER 表 2026-12 删去，改为对所有不认识的命令给这句通用提示。）"""
     cmd = next((a for a in argv if not a.startswith("-")), None)
-    if cmd is None or cmd in registered or cmd not in MOVED_TO_MANAGER:
+    if cmd is None or cmd in registered:
         return None
     need = MIN_MANAGER_VERSION.get(cmd)
-    return (f"`guji {cmd}` 已搬到 guji-manager（{MOVED_TO_MANAGER[cmd]}），本机没装"
+    if prog != "guji":
+        return (f"`{prog} {cmd}` 不是 cv 的命令；若是 guji-manager 的命令，请用总入口 `guji {cmd} …`"
+                f"（要装 guji-manager：{MANAGER_INSTALL_HINT}）。cv 的命令：{'、'.join(sorted(registered))}")
+    if _PLUGIN_ADDED and not need:
+        return None
+    return (f"`guji {cmd}` 不是 cv 的命令，多半是 guji-manager 的命令：本机没装"
             + (f"或版本低于 {need}（已装的就在它的目录 git pull 到 main）" if need else "")
-            + f"。装法：{MANAGER_INSTALL_HINT}；装好后命令不变。")
+            + f"。装法：{MANAGER_INSTALL_HINT}；装好后命令不变。cv 的命令：{'、'.join(sorted(registered))}")
 
 
 def _version_tuple(v: str) -> tuple[int, ...]:
@@ -1597,7 +1569,7 @@ def main(argv: list[str] | None = None, *, prog: str = "guji", plugins: bool = T
                 break
     else:
         argv = strip_stage_prefix(list(argv))
-    hint = moved_command_hint(argv, sub.choices)
+    hint = moved_command_hint(argv, sub.choices, prog=prog)
     if hint:
         print(hint, file=sys.stderr)
         raise SystemExit(2)

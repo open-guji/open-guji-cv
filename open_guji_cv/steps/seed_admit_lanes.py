@@ -15,6 +15,7 @@ from ..core.step import RunContext
 from ..utils.gap import GAP_CHARS, is_gap
 from ..utils.ji_yi_si import FAMILY as _JYS
 from .seed_admit_params import _RARE_REF_COORD_MIN_COV, _SEAL_LIB_COV
+from .seed_admit_pick import _ref_ctx_carved
 from .seed_admit_common import (  # noqa: F401
     REFERENCE_TRUST_COV,
     REFERENCE_TRUST_GAP,
@@ -44,6 +45,7 @@ from .seed_admit_common import (  # noqa: F401
     _lane_class,
     _lane_variant_rank,
     _log,
+    _parse_carved_pairs,
     _parse_follow_ref,
     _parse_follow_ref_seen,
     _parse_pua_rules,
@@ -70,7 +72,6 @@ def jp_new_forms() -> frozenset:
     （史記 隠→隱）照旧照录。"""
     global _JP_NEW
     if _JP_NEW is None:
-        from pathlib import Path
         p = cv_root() / "config" / "dicts" / "jp_shinjitai.tsv"
         rows = [ln.split("\t") for ln in p.read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")]
         _JP_NEW = frozenset(r[1].strip() for r in rows if len(r) >= 2 and r[1].strip() and r[1].strip() != r[0].strip())
@@ -85,7 +86,6 @@ def simp_pairs() -> frozenset:
     `follow_ref_skip_simplified` 用：整理本字是本格字的简体，就不照录（脉经 2:28:11:7a 雖→虽，CV4 2026-11-29，MJ 定方案 a）。"""
     global _SIMP
     if _SIMP is None:
-        from pathlib import Path
         p = cv_root() / "config" / "hanzi" / "core" / "edges.tsv"
         src: dict = {}
         for ln in p.read_text(encoding="utf-8").splitlines():
@@ -1039,7 +1039,20 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                     rs = readings()
                     wc = {name: r.get(rec.id) for name, r in rs}
                     if rs and not any(c in _JYS for c in wc.values() if c) and same(ref, co, *wc.values()):
-                        if variant_pair(lib, ref):
+                        _cv = None
+                        if (p.lane_witness3_carved_gap > 0 or p.ref_carved_pairs) and lib and lib != ref and not variant_pair(lib, ref):
+                            # 登记表直接异体边、但语义字没并（朢/望、遥/遙）：`variant_pair` 看不见，照刻形取或送审
+                            _mm = mmap.get(rec.id)
+                            _cv = _ref_ctx_carved(
+                                ref, list(getattr(_mm, "candidates", None) or []), p.lane_witness3_carved_gap,
+                                p.lane_witness3_carved_gap, _parse_follow_ref(p.follow_ref), p.ref_ctx_carved_cov,
+                                _parse_carved_pairs(p.ref_carved_pairs))
+                        if _cv is not None and _cv[0] == "switch":
+                            hit = ("witness3", _cv[1], {"cls": cls, "ref": ref, "coord": co, "lib": lib, "guard": guard_of(rec.id),
+                                                        "witnesses": wc, "lib_form": {"from": ref, "via": "carved_edge"}})
+                        elif _cv is not None and _cv[0] == "review":
+                            rec.evidence = {**ev, "lane_skip": {"lane": "witness3", "why": "lib_variant_edge", "lib": lib}}
+                        elif variant_pair(lib, ref):
                             _sf = _shape_first_lib(p, mmap.get(rec.id), lib, ref)
                             if _sf is not None:      # 表里是刻形同字异形、库首位把握够高：放库形（刻本原字）
                                 hit = ("witness3", lib, {"cls": cls, "ref": ref, "coord": co, "lib": lib, "guard": guard_of(rec.id),

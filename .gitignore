@@ -3,6 +3,8 @@ __pycache__/
 # .claude/ 曾被整体忽略，但仓库里其实一直跟踪着 23 个文件（settings、doc、
 # scripts）——只有**新增**的文件会被静默漏掉：pipeline_handbook.md 写完
 # 提交时就这么丢过一次。这里是项目的设计文档与协作约定，本来就该入库。
+# 本机的 Claude Code 设置（各人各机不同，不入库）
+.claude/settings.local.json
 dist/
 # 例外：控制台 v2 前端构建产物**要入库**（用户 2026-09-11 定，见 overview 仓
 # 进度/控制台重构v2/方案.md §一/§七：开发工作台与 open-guji-cv 运行环境分离，
@@ -70,7 +72,6 @@ output/*/step3_input/*/
 /config/crop_exclusions*.jsonl
 
 # 临时目录（2026-09-05：git add -A 误带过一次）
-output/_grid_test/
 output/tmp*/
 
 # 对勘报告（guji output collation-report 产物，可再生；分享件在 overview）
@@ -104,7 +105,6 @@ output/*/step3_input/
 output/audit_glyph_*
 
 # 一次性实验产物
-output/corpora_disagree_ids.txt
 output/review_*.html
 
 # 《四庫全書總目》数据已迁 siku-zongmu-workspace 私有仓（2026-09-08）
@@ -112,16 +112,14 @@ output/review_*.html
 /data_full/
 /output/vol*/
 /output/book*/
-/output/hanshu_yiwenzhi/
 /output/self_assess_*/
 /output/review_*/
 /output/border_review/
-/output/inner_probe/
 
 # 粘连切点实验（experiments/touch_resolve/）的产出：图与 json 可由脚本重算，不入库
-experiments/touch_resolve/out/
+scripts/touch_resolve/out/
 # 度量损失实验（experiments/metric_loss/）的产出：checkpoint 与日志可重算，不入库
-experiments/metric_loss/out/
+research/metric_loss/out/
 # embedding 模板索引缓存：`cnn_candidates._emb_index` 按「checkpoint 指纹 + 字表」
 # 落在 checkpoint 旁边（`models/<ckpt>/emb_<key>.npz`）。可由字体/外部源现算重建，
 # 但**单个几十 MB、总量已 482MB**（2026-09-17），而 models/ 是入库目录——
@@ -145,3 +143,10 @@ models/**/gw_*.npz
 # `guji model fetch`／`guji pipeline` 起跑前／测试开跑前（tests/conftest.py）／install_release.py 自动按表取回。
 models/**
 !models/README.md
+
+# 字体与外部语料按 sha 存 R2（config/font-registry.json、corpus-registry.json），不进 git（2026-12-07 清理）；
+# `guji font fetch` / `guji corpus fetch` 取回，测试开跑前 conftest 自动取。商业字体 fonts/kangxi/ 不进 R2，仍随仓。
+/fonts/genmin/*.otf
+/fonts/iming/*.ttf
+/fonts/jigmo/*.ttf
+/corpus/external/*.txt

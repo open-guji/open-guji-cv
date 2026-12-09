@@ -1,15 +1,15 @@
-"""M7 块 C4：字体模板的每段二选一。依赖仓里 fonts/（自由字体）；字体文件缺失时跳过。"""
+"""M7 块 C4：字体模板的每段二选一。依赖 fonts/ 下的自由字体（按 sha 从 R2 取回，标 needs_r2；缺了就失败）。"""
+import pytest
 
 import numpy as np
-import pytest
 
 from open_guji_cv.groups.ids_parts import build_bank, choose, font_parts, fonts_for, norm_part
 
 SL = {"彝": ("彑", "米糸", "廾"), "彞": ("彐", "米糸", "廾"), "彜": ("彑", "米分", "廾"),
       "彛": ("彐", "米分", "廾"), "𢑴": ("彐", "米糸", "大"), "𢑱": ("彑", "米分", "大")}
-pytestmark = pytest.mark.skipif(not fonts_for("彝"), reason="fonts/ 缺失")
 
 
+@pytest.mark.needs_r2   # 读 fonts/ 下的字体，字体按 sha 存 R2、不进 git（2026-12-07）
 def test_every_member_has_a_font_and_bank_has_both_options_per_slot():
     for ch in SL:
         assert fonts_for(ch), ch
@@ -17,6 +17,7 @@ def test_every_member_has_a_font_and_bank_has_both_options_per_slot():
     assert set(bank[0]) == {"彑", "彐"} and set(bank[1]) == {"米糸", "米分"} and set(bank[2]) == {"廾", "大"}
 
 
+@pytest.mark.needs_r2   # 读 fonts/ 下的字体，字体按 sha 存 R2、不进 git（2026-12-07）
 def test_choose_picks_the_matching_template_for_a_known_font_part():
     bank = build_bank(SL)
     fp = fonts_for("彜")[0]
@@ -26,6 +27,7 @@ def test_choose_picks_the_matching_template_for_a_known_font_part():
         assert best == want and margin > 0, (k, scores)
 
 
+@pytest.mark.needs_r2   # 读 fonts/ 下的字体，字体按 sha 存 R2、不进 git（2026-12-07）
 def test_blank_part_abstains_and_min_margin_abstains():
     bank = build_bank(SL)
     assert choose(np.full((20, 20), 255, np.uint8), bank[0])[0] is None

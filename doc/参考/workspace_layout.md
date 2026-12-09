@@ -4,7 +4,8 @@
 > `open_guji_cv/core/workspace.py` 顶部的 docstring 与其中的 `*_REL` 常量——
 > 改布局要**先改那边、再改这里**，两边不一致时以代码为准。
 >
-> **2026-09-20 迁仓**：各书工作区已并入 **`guji-workspace`** 一个仓（`open-guji/guji-workspace`），
+> **2026-12-05 老总仓下线**：下面的「2026-09-20 迁仓」已成历史——各书早已一书一仓（`guji-workspace` 组织下，仓根即工作区），`open-guji/guji-workspace` 不再使用。
+> **2026-09-20 迁仓（历史）**：各书工作区曾并入 `guji-workspace` 一个仓（`open-guji/guji-workspace`），
 > 一部书一个目录，目录名 = `<book-index id>-<书名>`，如
 > `96mid1ogzk-欽定四庫全書總目武英殿刻本`。`GUJI_WORKSPACE` / `-w` 指到**书目录**那一层，
 > 书目录内部结构不变。`products/`、`cache/`、`output/glyph.db` 仍不进 git（见书目录的
@@ -21,8 +22,7 @@
 **工作区 = 一本书（或一套书）的数据仓，引擎仓不落任何一本书的数据。**
 
 目录名不是随便起的：`core/workspace.py` 的 `*_REL` 常量按这些相对路径去找库、
-产物、语料、裁决；控制台**只认工作区总目录（`guji console --workspaces-root`）下有 `books/*.yaml` 的子目录**，
-少这一样它根本不出现在工作区列表里。控制台没有「默认工作区」，不读 `GUJI_WORKSPACE`（2026-09-30）。
+产物、语料、裁决。控制台（guji-console）只列工作区总目录下有 `books/*.yaml` 的子目录、不读 `GUJI_WORKSPACE`；怎么起、怎么指总目录见 Wiki [运行与运维 · 控制台](https://github.com/open-guji/open-guji-cv/wiki/运行与运维)。
 
 ## 二、标准布局
 
@@ -30,7 +30,7 @@
 > 本机的副本在工作区外的数据目录 `$GUJI_DATA_HOME/<分支>/<工作区 id>/`（缺省 `~/.guji-data`），布局同下表；
 > 工作区根只留 `workspace.yaml` 和标记 `.central.json`。旧工作区用 `guji db migrate -w <工作区>` 迁一次，
 > 之后 `guji db pull` / `guji db push` 同步，细则见 [datastore.md](datastore.md) 第六节。`core/workspace.py`
-> 的路径函数见到标记就指向数据目录，代码里不许从工作区根直接拼这些目录（守卫 `tests/test_central_paths.py`）。
+> 的路径函数见到标记就指向数据目录，代码里不许从工作区根直接拼这些目录（守卫 `tests/guards/test_central_paths.py`）。
 
 | 路径 | 内容 | 存哪 | 由谁写 |
 |---|---|---|---|
@@ -156,7 +156,7 @@ R2 页表、book-text 章号、进度表都由 `core/volume_id.py` 从这些字�
 然后写 `books/<book>.yaml`（字段见 `core/book.py` 的 `BookSpec`；
 现代印刷链的新字段见 `modern_print_pipeline.md` §二），
 `guji import-pdf` 把 PDF 抽成 `data_full/<book>_scan/`，
-需要分页再 `guji split <book>`。控制台起来后该工作区就会出现在列表里。
+需要分页再 `guji split <book>`。
 
 **跑正式管线之前先标一下书级先验**（任务卡 #54 第8条）：`period_prior` 没配、
 又碰上空栏页（栏内无字，页级周期推不出来）会被 Step2 交接闸直接拦下，报错里
@@ -244,7 +244,7 @@ python -m open_guji_cv pipeline keben_body_v2 bxgb --from row_segment --pages al
 
 | 环境变量 | 管什么（`core.workspace` 里的函数） | 没设时退到哪 |
 |---|---|---|
-| `GUJI_WORKSPACES_ROOT` | **只给控制台**：工作区总目录（等价 `guji console --workspaces-root`），其下有 `books/` 的子目录可在页面里选；控制台**不读** `GUJI_WORKSPACE` | 没给则控制台拒绝启动 |
+| `GUJI_WORKSPACES_ROOT` | 只给控制台（guji-console）：工作区总目录，用法见 Wiki「运行与运维」 | 没给则控制台拒绝启动 |
 | `GUJI_WORKSPACE` | 工作区仓根本身（`workspace_root()`）；CLI/脚本/测试用，控制台不读；下面各条「没设时」全部以它为基准 | 仓内默认根（引擎仓自己的 `output/`、`corpus/` 等，只够跑单测） |
 | `GUJI_GLYPH_DB` | 字形库 SQLite 索引路径（`glyph_db_path()`） | `<workspace>/output/glyph.db` |
 | `GUJI_GLYPH_STORE` | 字形库真源 PNG+JSONL 目录（`glyph_store_path()`） | `<workspace>/output/glyph_store` |

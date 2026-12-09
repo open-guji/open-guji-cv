@@ -53,7 +53,6 @@ from __future__ import annotations
 
 from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
-from pathlib import Path
 
 import numpy as np
 from pydantic import BaseModel, Field, model_serializer, model_validator
@@ -115,12 +114,13 @@ class SealDetectParams(BaseModel):
     的「乾隆御覽之寶」），分数 ≥ `BIG_MIN_SCORE` 且笔画覆盖 ≥ `BIG_MIN_COVER` 记一方 `stain`（不带 template，下游据此分大小印），
     取代同页的密度大印与重叠的小印；旧路径已按殿本小印模板认出同一方 crisp 的页不动。关着时所有书逐字节同旧版。
     缺省开不进参数 dump：没写键、写 false 的书指纹与缺省关时相同（不判过期；证据见 `code_equiv` 登记），书层／组层显式写 true 的书照常进指纹。"""
-    stain_fit: bool = True
-    """大印外框贴真污迹（缺省开，2026-11-30，CV1，CV0 定汉书 01:38；书层写 `stain_fit: false` 关）：大印本来取版框右上角起、边长＝版框宽的正方形（殿本约定）；
+    stain_fit: bool = False
+    """大印外框贴真污迹（**缺省关**，2026-12-06 CV0／总管改回；2026-11-30 起曾缺省开，CV1，CV0 定汉书 01:38；要贴污迹的书层写 `stain_fit: true`）：大印本来取版框右上角起、边长＝版框宽的正方形（殿本约定）；
     写本卷首污迹比版框正方形小一圈（汉书 3 页人核框：左缘少约 105px、右缘少约 60–75px、底边少约 100–165px），多出来的边会
     压到印外的正文字格。开着时，框内中等墨点（`ink_dots`）横纵坐标各取 1%–99% 分位作外框；汉书 hs06:2、hs02:2、hs01:38
     三页对人核框 IoU 0.97–0.98（正方形 0.80–0.83）。只改 `source="frame"` 的大印框，模板检出的框不动；点太少（< `FIT_MIN_DOTS`）
-    就保留正方形。**殿本约定就是版框正方形（Sheldon 10-22），开着殿本大印页的框会变（本机 8 页 frame 大印框对人核框 IoU 0.89–1.0 → 0.89–0.97，多数略降），殿本书层须写 `stain_fit: false`**。缺省开且进参数 dump（12-01 CV0 改口径）：没写键的书从 seal_detect 起判过期；升钉写旧值 false 的书（殿本）指纹与没写键的不同。"""
+    就保留正方形。**殿本约定就是版框正方形（Sheldon 10-22），开着殿本大印页的框会变（本机 8 页 frame 大印框对人核框 IoU 0.89–1.0 → 0.89–0.97，多数略降）**。
+    **12-06 改回缺省关的原因**：史記 19/23/25/29 册 p2 开着时大印框缩 70–120px，最左最右列出印章通道、读字乱（写本卷首页大印压满整页，缩框把边列排除在外）；关后与老包大印框逐位相同。各书吃新缺省 false；确有证据要贴污迹的书在书层写 `true` 并在登记表写明理由（12-05 开关审计：不再写旧值保指纹）。缺省开且进参数 dump（12-01 CV0 改口径）：没写键的书从 seal_detect 起判过期；升钉写旧值 false 的书（殿本）指纹与没写键的不同。"""
     big_seal: bool = False
     """**已退役**（原书级开关，并入 `unified`）：旧键 `big_seal: true` 当 `unified: true` 的别名（组配置 wenyuange@4 还钉着），
     与 `unified` 同写且矛盾报错；不进参数 dump。其余四个 `big_seal_*` 键读了不用。"""

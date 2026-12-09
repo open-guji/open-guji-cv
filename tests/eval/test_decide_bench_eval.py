@@ -496,3 +496,18 @@ def test_decide_bench_from_step_arg(tmp_path):
     sh = D._with_from(ctx({}), shard, "glyph_ocr")
     assert yaml.safe_load((sh / "bench.yaml").read_text(encoding="utf-8"))["from"] == "glyph_ocr"
     assert yaml.safe_load((shard / "bench.yaml").read_text(encoding="utf-8"))["from"] == "align_ref"
+
+
+def test_require_deps_checks_emb_pack_only_when_3c_on(monkeypatch):
+    """变体打开 3c 时起跑就查全字表向量包（缺字体取回致规格对不上 → 找不到包，12-07 白跑 1425 页）；没开 3c 不查。"""
+    from open_guji_cv.eval.decide_bench import env_check as E
+    monkeypatch.delenv(E.ALLOW_ENV, raising=False)
+    monkeypatch.setattr(E, "missing_deps", lambda: [])
+    monkeypatch.setattr(E, "emb_pack_problem", lambda: "没有与本机规格相符的全字表向量包")
+    E.require_deps()                                            # 没开 3c：不拦
+    with pytest.raises(SystemExit) as ei:
+        E.require_deps(need_3c=True)
+    assert ei.value.code == 2
+    E.require_deps(allow=True, need_3c=True)                    # 放行只提醒
+    assert E.wants_glyph_candidate('{"glyph_candidate": {"enabled": true}}', None)
+    assert not E.wants_glyph_candidate('{"seed_admit": {"x": 1}}', None, "不是json")

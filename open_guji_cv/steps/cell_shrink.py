@@ -24,9 +24,10 @@ from ..products.kinds.columns import PageWindows
 from ._colview import merged_windows
 from ._warpmap import ColumnMapper
 from ..seg.end_rule import EndRuleTrimParams
+from ..seg.frame_strip import FrameStripParams, frame_strip
 
 
-MANUAL_INK_FIT_REV = 2
+MANUAL_INK_FIT_REV = 3
 """`manual_ink_fit` 裁法修订号（进开了的书的参数 dump）。改 `_manual_fit_crop` 的产物就加 1。"""
 
 
@@ -537,12 +538,12 @@ def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, pad
 
 #: `CellShrinkParams` 序列化去键表（缺省关的开关不进 dump，没开的书 `params_hash` 与加字段之前逐位相同）。
 #: 值是 None 才去键（对象开关：开了是个参数对象，`{}` 也算开）。
-_DROP_IF_NONE = ("ink_marks", "speck_clean")
+_DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip")
 #: 值为假就去键。
-_DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "inner_frame_cut",
+_DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "bracket_vline_cut", "inner_frame_cut",
                 "inner_frame_local", "inner_frame_cross_stop", "inner_frame_profile", "inner_frame_only", "inner_frame_fit2",
                 "inner_frame_snap", "inner_frame_keep_cross",
-                "end_frame_refit")
+                "end_frame_refit", "jiazhu_keep_residue", "jiazhu_tail_whole")
 #: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
 _DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row", "manual_ink_fit",
                         "frame_band_dense", "frame_line_tail_all", "own_ink_trim")   # 12-03 改缺省开（朱楓林集列端粘框，cv2 脉经／史記／汉书 A/B 变坏 0）
@@ -584,6 +585,15 @@ class CellShrinkParams(BaseModel):
     （`FRAME_LINE_JZ_REACH`；并排的横画离框总有一段）；侧边竖条挪到剥完横框之后剥，列首拐角的竖框才剥得掉
     （史記列首半格顶上框线、外侧竖框留着，SJ r5）。"""
 
+    jiazhu_keep_residue: bool = False
+    """列中（非首尾）的雙行小注格不跑「界行残条」剥离（extractor `strip_rule_residue`；缺省关＝旧行为）。列首尾小注格仍剥
+    （汉书 02:159:7、26:57:5 列首 a 半格，不剥会带框渣）。起因：史記 28:38:8:15a「則」，
+    右偏旁「刂」是离「貝」8px 的一道短竖（高 0.23 格高、墨 139px），在半格里是最外侧窄跨段，被当磨损界行残条整段抹白，
+    字框只剩左半「貝」。夹注格的字本来就小，偏旁常与字身分离；界行残条另有 `strip_side_rule` 等管。"""
+    jiazhu_tail_whole: bool = False
+    """段尾单字的雙行小注格（左行是空的）拆 a/b 时，跨中缝的连通体整块归右行，不论少的一侧占多少、伸多深（extractor `jiazhu_tail_whole`）。
+    缺省关＝旧行为：少的一侧伸过缝深时照缝切。起因：史記 15:105:4:14a「色」是写在右行的段尾单字、字身宽出右行半格，
+    左边 20% 伸过缝被切在框外；左行本来就空，没有「另一行的字被吞进来」的风险。"""
     frame_line_grow: bool = False
     """列端格剥版框横线时，线行段往上下连着长：覆盖够、跨度不够满宽的毛边行也算线（extractor.strip_frame_line
     `grow`）。缺省关＝旧行为。开（全唐文嘉慶本）：版框粗到 20 行，只有中间几行跨度满宽，毛边当「线外有墨」，
@@ -699,6 +709,10 @@ class CellShrinkParams(BaseModel):
     只改 `char_patch`（3a 读的图），格框、`bbox_page`、`ink_ratio` 都不动。判据见 `SpeckCleanParams`、`speck_clean_mask`。
     走 `_extract_column`（逐列抽字与 `render` 再生两条路一致）；骑线字、列端重收、职名列、试切候选字块不擦。
     缺省 None＝关，不进 dump；按书开。"""
+    frame_strip: FrameStripParams | None = None
+    """字块里圈框／方框剥除（CV2 2026-12-08，KX 康熙字典殿本）：圆圈包大字、八角／圆角方框包小字，把框的像素抹白，只改 `char_patch`，
+    格框、`bbox_page` 不动；与字连成一块的框不动。走 `_extract_column`（逐列抽字与 `render` 再生两条路一致）。判据见 `seg.frame_strip`。
+    缺省 None＝关，不进 dump；按书开（版式差异大，康熙字典殿本书层写 `frame_strip: {}` 开）。"""
     manual_ink_fit_foreign: bool = True
     """`manual_ink_fit` 开着时再把**框内的邻字残笔**抹白（`_manual_fit_crop(drop_foreign=True)`）：框外扩 0.3 倍框高宽的窗口里，
     一块连通墨在框内的不到三成（`_FOREIGN_IN_MAX`），就算邻字的笔画，它落在框内的那截抹白、不撑墨框（框内墨被抹得只剩不到两成时整格不抹）。
@@ -711,6 +725,11 @@ class CellShrinkParams(BaseModel):
     `ink_seal`（藏书印：宽 ≥ seal_w×参考字宽且墨比 ≥ seal_ink，或面积 ≤ frag_px 的碎块 ≥ frag_n 个——框线印的印文碎）、
     `ink_speck`（墨点：墨量 < speck_ink×参考字宽²且宽高比 < speck_aspect，扁的「一」不中）。参考字宽 `char_w`（px）不写就取本页正文字框宽中位数。
     只打旗、不改框与字块。缺省 None＝关，不进 dump。判据与阈值见 `InkMarkParams`、`ink_mark_flags`。"""
+
+    bracket_vline_cut: bool = False
+    """书名框长竖边切格前抹白（extractor `bracket_vline_mask`，KX 12-08）。缺省关＝旧行为。开（殿本康熙字典）：
+    引书名〔廣韻〕〔宋史高宗紀〕套细线框，竖边跨 2–4 字、夹在两行小注之间，切完落在 a 格左缘／b 格右缘
+    （第 3 册字块外缘带竖线 4318／23051 格）。只认 ≥1.3 格高、线宽 ≤ 半页宽 0.26%（≈5px）的细竖线；单格框、拐角钩子、圆圈不管。"""
 
     @field_validator("ink_trim", "end_rule_trim", "side_rule_trim", mode="before")
     @classmethod
@@ -750,6 +769,7 @@ class CellShrinkParams(BaseModel):
         if self.manual_ink_fit:
             # 开了的书改裁法要重切：算法修订号进 dump，只让开了的书判过期（关着的书 dump 不变，代码改动登 code_equiv）。
             # 2：跨框笔画大半在框内的整块留下（_manual_fit_crop，SJ cv #1410）
+            # 3：产物 bbox_page 贴墨（不含 padding 外扩；12-07 脉经 6:31:2:20 外扩框压版框黑带），字块仍带 padding
             d["manual_ink_fit_rev"] = MANUAL_INK_FIT_REV
         return d
 
@@ -1291,6 +1311,13 @@ def _apply_end_refit(ctx: RunContext, page: int, cells: PageCells, out: list, pa
             r.flags = list(r.flags) + [f"{END_REFIT_FLAG}{why}"]
 
 
+def _check_box_order(bbox, where: str) -> None:
+    """字框反框（x1<x0 或 y1<y0）一律报错，不往下游交（汉书 01 p61：人钉格换算后落到列图外，产物出 [200,271,195,400]）。"""
+    if bbox[2] < bbox[0] or bbox[3] < bbox[1]:
+        raise ValueError(f"cell_shrink：{where} 字框反框 bbox_col={list(bbox)}（x1<x0 或 y1<y0）；"
+                         f"多半是整列钉与现行列窗对不上，先查册配置列线／钉子列号")
+
+
 def _is_raised_frame_bar(slot, cell_type: str, bbox, cc) -> bool:
     if cell_type != "char" or slot is None or slot > 1 or not cc.period or not cc.content_x:
         return False
@@ -1316,7 +1343,7 @@ class CellShrinkStep(Step):
         # 产物还报「新鲜、跳过」，改了等于没改（feedback_fingerprint_book_deps）。
         book_deps=("frame_bar_strategy",),
         code_deps=("open_guji_cv.clustering.extractor", "open_guji_cv.clustering.crop_quality",
-                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule",
+                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule", "open_guji_cv.seg.frame_strip",
                    "open_guji_cv.steps.occlusion", "open_guji_cv.steps.seal_detect",
                    "open_guji_cv.impl.keben.patch_clean", "open_guji_cv.steps._colview"),
     )
@@ -1501,6 +1528,9 @@ class CellShrinkStep(Step):
                      **({"jiazhu_authority": "step3"} if p.jiazhu_from_step3 else {}),
                      **({"jiazhu_end_halves": True} if p.jiazhu_end_halves else {}),
                      **({"jiazhu_rules": True} if p.jiazhu_strip_rules else {}),
+                     **({"bracket_vline": float(merged_windows(ctx, page).page_size[0])} if p.bracket_vline_cut else {}),
+                     **({"jiazhu_keep_residue": True} if p.jiazhu_keep_residue else {}),
+                     **({"jiazhu_tail_whole": True} if p.jiazhu_tail_whole else {}),
                      **({"frame_line_reach": p.frame_line_max_off} if p.frame_line_max_off else {}),
                      **({"frame_line_grow": True} if p.frame_line_grow else {}),
                      **({"long_rule_outer": True} if p.long_rule_outer_only else {}),
@@ -1522,6 +1552,8 @@ class CellShrinkStep(Step):
             pairs = clean(img, pairs, ink_threshold=128)
         if p.speck_clean is not None:
             pairs = [(inst, None if pt is None else speck_clean(pt, p.speck_clean)) for inst, pt in pairs]
+        if p.frame_strip is not None:
+            pairs = [(inst, None if pt is None else frame_strip(pt, p.frame_strip)) for inst, pt in pairs]
         return pairs
 
     # ── 多候选试切（Step7「切分裁决」板块要看的数据）────────────────────
@@ -1632,6 +1664,7 @@ class CellShrinkStep(Step):
                                   cross_stop=bool(ctx.params_for(self).inner_frame_cross_stop),  # type: ignore[attr-defined]
                                   edges_out=inner_edges)
         step3_kind = {c.pos: ("jiazhu" if c.kind.startswith("jiazhu") else c.kind) for c in cc.cells}
+        big_head_pos = {c.pos for c in cc.cells if "big_head" in c.flags}
         pos_to_slot = {c.pos: c.slot for c in cc.cells}
         slot_to_pos = {c.slot: c.pos for c in cc.cells}
         seams = {c.pos: (c.seam_top, c.seam_bottom, c.x0) for c in cc.cells
@@ -1665,6 +1698,7 @@ class CellShrinkStep(Step):
             key = (alt_cell_key(page, cc.col, slot, alt_id) if alt else cell_key(page, cc.col, slot)) + (inst.sub or "")
             patch_key = None
             bbox = tuple(float(v) for v in inst.bbox)
+            tight = getattr(inst, "tight_box", None)     # 人钉收墨格：产物框取墨框（见 _roster_crops）
             has_patch = patch is not None and getattr(patch, "size", 0) > 0
             if pos in seams and not inst.sub and has_patch:
                 patch, bbox = _apply_seam(img, patch, bbox, *seams[pos])
@@ -1675,6 +1709,12 @@ class CellShrinkStep(Step):
                     bbox, patch = clip_box_to_inner(bbox, patch, inner_edges)
                 else:
                     bbox, _ = clip_box_to_inner(bbox, None, inner_edges)
+            _check_box_order(bbox, f"{ctx.book.id}:{page}:{cc.col}:{slot}{inst.sub or ''}")
+            tight_bbox = None
+            if tight is not None and has_patch:
+                tight_bbox = (max(tight[0], bbox[0]), max(tight[1], bbox[1]), min(tight[2], bbox[2]), min(tight[3], bbox[3]))
+                if tight_bbox[2] <= tight_bbox[0] or tight_bbox[3] <= tight_bbox[1]:
+                    tight_bbox = None
             cell_type = inst.cell_type
             # 职名列的框屑 Step3 已剥掉（impl/keben/roster_segment._denoise），首格就是字，不再猜框条
             frame_bar = "roster" not in cc.flags and _is_raised_frame_bar(slot, cell_type, bbox, cc)
@@ -1689,6 +1729,8 @@ class CellShrinkStep(Step):
                 ctx.cache.put(ctx.book.id, "char_patch", key, _upright(ctx, patch))
                 patch_key = key
             flags = list(inst.flags) + (["frame_bar"] if frame_bar else [])
+            if pos in big_head_pos:                  # Step3 并出来的字头大字（row_segment `big_head`）：旗带到字块，下游质检按它豁免「格高离群／并格」
+                flags.append("big_head")
             if (cc.col, slot, inst.sub or "") in seal:
                 flags.append("seal_region")
             s3_kind = step3_kind.get(pos, "char")
@@ -1713,8 +1755,9 @@ class CellShrinkStep(Step):
                 cell_type=cell_type, step3_kind=s3_kind,
                 bbox_col=bbox,
                 bbox_page=(None if mapper is None else
-                           tuple(round(v, 2) for v in mapper.bbox_tr(*bbox))),
-                ink_ratio=float(inst.ink_ratio), height=float(bbox[3] - bbox[1]), width=float(bbox[2] - bbox[0]),
+                           tuple(round(v, 2) for v in mapper.bbox_tr(*(tight_bbox or bbox)))),
+                ink_ratio=float(inst.ink_ratio), height=float((tight_bbox or bbox)[3] - (tight_bbox or bbox)[1]),
+                width=float((tight_bbox or bbox)[2] - (tight_bbox or bbox)[0]),
                 flags=flags, patch_key=patch_key,
                 cand_variants=cand_variants,
             ))
@@ -1963,9 +2006,17 @@ _FOREIGN_IN_MAX = 0.3  # drop_foreign：连通墨在框内的不超过这么多�
 def _manual_fit_crop(img: np.ndarray, box: tuple[float, float, float, float],
                      padding_ratio: float, drop_foreign: bool = False
                      ) -> tuple[tuple[int, int, int, int], np.ndarray, float, float]:
+    """`_manual_fit_crop_ex` 去掉墨框的四元组版（旧调用点）。"""
+    r = _manual_fit_crop_ex(img, box, padding_ratio, drop_foreign)
+    return r[0], r[1], r[2], r[3]
+
+
+def _manual_fit_crop_ex(img: np.ndarray, box: tuple[float, float, float, float],
+                        padding_ratio: float, drop_foreign: bool = False
+                        ) -> tuple[tuple[int, int, int, int], np.ndarray, float, float, tuple[int, int, int, int]]:
     """人工定框格（`manual_ink_fit`）：框内收到墨迹 → 外扩 padding → 框外抹白。
 
-    返回 (裁块 x0,y0,x1,y1, 图块, 墨宽, 墨高)。框内没有够大的墨就按框本身当墨框。小于框面积 0.2%（至少 4 像素）
+    返回 (裁块 x0,y0,x1,y1, 图块, 墨宽, 墨高, 墨框 ix0,iy0,ix1,iy1——外扩 padding 之前，产物 bbox 取它)。框内没有够大的墨就按框本身当墨框。小于框面积 0.2%（至少 4 像素）
     的碎墨不撑墨框（纸屑、邻字飞白），但仍留在图块里。
 
     跨框笔画（2026-11-11 SJ）：人画的框常比字紧一点，本格字的笔画伸出框外一截（田的左竖、正的末横）。
@@ -2044,7 +2095,7 @@ def _manual_fit_crop(img: np.ndarray, box: tuple[float, float, float, float],
             fz[by0:by1, bx0:bx1] = foreign
             outside |= fz[y0:y1, x0:x1]
         patch[outside] = 255
-    return (x0, y0, x1, y1), patch, float(iw), float(ih)
+    return (x0, y0, x1, y1), patch, float(iw), float(ih), (ix0, iy0, ix1, iy1)
 
 
 def _roster_crops(book: str, page: int, cc: ColumnCells, img: np.ndarray,
@@ -2074,8 +2125,8 @@ def _roster_crops(book: str, page: int, cc: ColumnCells, img: np.ndarray,
                 ink_ratio=0.0, height=float(bh), width=float(bw), flags=[], sub=c.sub), None))
             continue
         if ink_fit:
-            (x0, y0, x1, y1), patch, bw, bh = _manual_fit_crop(img, (c.x0, c.y0, c.x1, c.y1), padding_ratio,
-                                                               drop_foreign=drop_foreign)
+            (x0, y0, x1, y1), patch, bw, bh, tight = _manual_fit_crop_ex(
+                img, (c.x0, c.y0, c.x1, c.y1), padding_ratio, drop_foreign=drop_foreign)
         else:
             pad = padding_ratio * max(bw, bh)
             x0, y0 = max(0, int(round(c.x0 - pad))), max(0, int(round(c.y0 - pad)))
@@ -2087,5 +2138,7 @@ def _roster_crops(book: str, page: int, cc: ColumnCells, img: np.ndarray,
             col=cc.col, idx=c.pos - 1, bbox=(float(x0), float(y0), float(x1), float(y1)),
             cell_type="char", ocr_text=None, ocr_confidence=0.0, patch_path="",
             ink_ratio=ink, height=float(bh), width=float(bw), flags=[], sub=c.sub)
+        if ink_fit:
+            inst.tight_box = tuple(float(v) for v in tight)   # 产物 bbox 贴墨：padding 外扩会把钉框外的版框黑带框进来
         out.append((inst, patch))
     return out

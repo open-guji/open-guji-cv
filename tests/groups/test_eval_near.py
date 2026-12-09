@@ -125,8 +125,7 @@ def test_knn_settle_top2_and_skip(tmp_path):
 
 def test_lib_self_hits_counts_patches_that_are_in_the_bank():
     """刻例库方法：查询图原样在库里的格要数出来（test_in_lib）；不是刻例库方法 → None。"""
-    import pytest
-    cv2 = pytest.importorskip("cv2")
+    import cv2
     from types import SimpleNamespace as NS
     from open_guji_cv.groups.rr_shape import features
 

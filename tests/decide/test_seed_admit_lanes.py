@@ -849,3 +849,27 @@ def test_lane_shape_first_feeds_lib_veto_pairs(tmp_path):
 
 def test_lane_shape_first_off_not_in_dump():
     assert "lane_shape_first" not in SeedAdmitParams(db_path="x").model_dump()
+
+
+def _w3_edge(lib_cands, ref):
+    """witness3 三证人都给 ref，库候选 lib_cands 首位是 ref 的异体（登记表直接边、语义字没并）。"""
+    chars = BODY[:4] + ref + BODY[5:30]
+    out = _page(chars, {5: dict(doubts=["replace_align", "库 unsure(cov=0.95)"], char=ref)})
+    wits = [_wit(f"{k}.txt", "前" + chars + "後") for k in "dwy"]
+    return out, dict(lib={5: lib_cands}, amap=_ids({5: (ref, "replace")}), coord=_ids({5: ref}), wits=wits)
+
+
+def test_w3_carved_edge_default_off_then_switch_review_keep():
+    """`lane_witness3_carved_gap`（全唐文 朢/望、遥/遙）：缺省关＝照放整理本字；开后库首位领先够多取刻形、近平手送审、整理本字不在候选不动。"""
+    out, kw = _w3_edge([("遥", 0.9838), ("遙", 0.949)], "遙")
+    n, rs = _run(out, lane_witness3=True, **kw)
+    assert n == 1 and rs[5].char == "遙"                                         # 缺省关＝旧行为
+    out, kw = _w3_edge([("遥", 0.9838), ("遙", 0.949)], "遙")
+    n, rs = _run(out, lane_witness3=True, lane_witness3_carved_gap=0.02, **kw)
+    assert n == 1 and rs[5].char == "遥" and rs[5].evidence["lane"]["lib_form"]["via"] == "carved_edge"
+    out, kw = _w3_edge([("朢", 0.9532), ("望", 0.9516)], "望")
+    n, rs = _run(out, lane_witness3=True, lane_witness3_carved_gap=0.02, **kw)
+    assert n == 0 and not rs[5].admit and rs[5].evidence["lane_skip"]["why"] == "lib_variant_edge"
+    out, kw = _w3_edge([("洏", 0.9323), ("扁", 0.8984)], "而")
+    n, rs = _run(out, lane_witness3=True, lane_witness3_carved_gap=0.02, **kw)
+    assert n == 1 and rs[5].char == "而"

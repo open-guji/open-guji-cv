@@ -15,6 +15,10 @@
 - **字形库实例 id 不换**（`v2:vol01:…`、`payload.instance_id`）：字形库不改名，实例 id 是不透明编号，
   换了就对不上库里的实例（如 glyph_audit 撤库事件）。
 - 没有任何册写 `aliases` 时什么都不做（老书行为逐位不变）。
+- **纯数字册名按数值认**（用户 11-27 定册号按数值认；2026-12-06 总管定收进这里作唯一实现）：
+  `2`／`02`／`002` 是同一册；带字母的（`vol02`、`2a`）不按数值合并，`102` 与 `02` 也不是同一册。
+  对外入口 `same_number`、`match_number`、`resolve_volume`；manager 的交单核册名（`resolve_name`）、
+  events route 的册目录兜底（#1865）、旧人裁键都调这里，不各写一份。
 
 只读 yaml，不进任何 Step 的指纹。
 """
@@ -68,7 +72,14 @@ def alias_map(books_dir: Path | None) -> dict[str, str]:
     if not d.is_dir():
         return {}
     out: dict[str, str] = {}
-    for p in sorted(d.glob("*.yaml")):
+    # os.scandir＋按名排序（2026-12-08）：原先 sorted(d.glob(...)) 逐个比 Path，全唐文 250 册每次约 4 ms，热路径上一页调上千次。
+    # 同一目录里 Path 的次序就是文件名的次序（Windows 不分大小写），结果不变。
+    import os
+    with os.scandir(d) as it:
+        names_in = [e.name for e in it if e.name.endswith(".yaml")]
+    names_in.sort(key=(str.lower if os.name == "nt" else None))
+    for fn in names_in:
+        p = d / fn
         try:
             names = _aliases_of(p)
         except OSError:
@@ -130,3 +141,37 @@ def alias_event_dict(e: dict, amap: dict[str, str]) -> dict:
         out = dict(out) if out is e else out
         out["book"] = amap[e["book"]]
     return out
+
+
+def same_number(a: str, b: str) -> bool:
+    """两个册名都是纯数字、且数值相等（`02`≡`2`≡`002`）。带字母、空串的一律 False；完全相同的名字不算在这里。"""
+    a, b = str(a), str(b)
+    return a.isdigit() and b.isdigit() and a != b and int(a) == int(b)
+
+
+def match_number(name: str, candidates) -> str | None:
+    """`candidates` 里与 `name` 按数值相等的那一个（含同名）；没有或不止一个（如同时有 `2` 与 `02`）给 None，不猜。"""
+    name = str(name)
+    if not name.isdigit():
+        return None
+    hit = [str(c) for c in candidates if str(c).isdigit() and int(c) == int(name)]
+    return hit[0] if len(hit) == 1 else None
+
+
+def resolve_volume(name: str, books) -> tuple[str | None, str]:
+    """册名 → 现名。`books` 是 `[(现名, 旧名们)]` 或 `{现名: 旧名们}`。
+
+    依次：就是现名 → `("现名", "exact")`；是某册 `aliases` 里的旧名 → `(新名, "alias")`；
+    纯数字且与唯一一个纯数字现名数值相等 → `(现名, "number")`；都不是 → `(None, "")`。"""
+    pairs = list(books.items()) if isinstance(books, dict) else list(books)
+    names = [str(n) for n, _ in pairs]
+    name = str(name)
+    if name in names:
+        return name, "exact"
+    for n, al in pairs:
+        if name in [str(a) for a in (al or [])]:
+            return str(n), "alias"
+    hit = match_number(name, names)
+    if hit is not None:
+        return hit, "number"
+    return None, ""

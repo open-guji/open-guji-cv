@@ -9,7 +9,6 @@ import pytest
 
 import open_guji_cv.steps  # noqa: F401
 from open_guji_cv.groups import flow
-from open_guji_cv.groups.ctx_l1 import CtxL1Backend
 from open_guji_cv.groups.ctx_l3 import CtxL3Backend, add_verify, merge_runs
 from open_guji_cv.groups.flow import FlowConfig, group_flow_pass
 from open_guji_cv.groups.protocol import GroupVerdict, JudgeInput, window_from_text
@@ -125,22 +124,4 @@ def test_review_cell_with_ctx_against_ref_is_marked(monkeypatch):
     assert "group_flow_ctx_contra" in _LANE_HARD
 
 
-# —— L1 规则 ——
-
-@pytest.mark.parametrize("g,left,right,want", [
-    ("ry", "分十八門又分子", "四百九十有四", None), ("ry", "釐爲子", "以理其緒", None),       # 子目
-    ("ry", "侍孔子坐子", "參先王有至德", "曰"),
-    ("ry", "語見黄氏", "鈔故今之所錄", None), ("ry", "讀易", "鈔", "日"),
-    ("ry", "名字爵號", "月及會之類", None), ("ry", "論語義疏", "本尙有全帙", None),
-    ("ry", "萬厯乙卯", "序言夫子", None), ("ry", "辛巳", "奉", "日"),
-    ("ry", "故", "干祿其例", None),
-    ("ry", "曲禮曰喪事先遠", "註曰葬與練祥", None), ("ry", "曰易", "書曰詩", "曰"),
-    ("rm", "侍孔子坐子", "句下註曰", None), ("rm", "而改題", "五經名實", None), ("rm", "故名", "孔義", None),
-    ("rm", "別標他", "一兩字", None), ("rm", "擬題數", "有單句題", None), ("rm", "分別爲十九", "久無傳本", None),
-    ("rm", "四庫全書總", "", "目"), ("rm", "存", "", "目"), ("rm", "終", "", "日"), ("rm", "", "月之行", "日"),
-    ("rm", "談一", "月令夏小正", None), ("rm", "下曰素", "曰藉", None),
-])
-def test_ry_rm_rules_1024(g, left, right, want):
-    spec = GROUPS[g]
-    be = CtxL1Backend(ROOT / spec.config_dir / "rules.yaml", spec.members)
-    assert be.decide(left, right)[0] == want
+# —— L1 规则：ry／rm 10-24 修订的用例并进 `test_groups_ctx_l1.py::test_l1_rules_table`（批次 ry_rm_1024） ——

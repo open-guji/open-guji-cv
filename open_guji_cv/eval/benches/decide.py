@@ -196,6 +196,41 @@ def _with_from(ctx: BenchCtx, shard: Path, step: str) -> Path:
     return sh
 
 
+def _params_upstream_of_start(params: dict, start: str) -> list[str]:
+    """`--params` 里点名、但在起跑步 `start` **之前**的步骤（B7 12-05，Book）。
+
+    decide bench 从分片起点（缺省 align_ref，`from`／`from_b`／`lib=heldout` 可提前）起只重跑其后各步，起点之前
+    读冻结包里的产物：给 `glyph_match` 等上游步骤的参数不生效，旧行为是静默忽略、分数与不加参数一样。
+    判「在起点之前」＝起点沿 consumes／optional_consumes 能反推到它（起点是它的后代）；只报确定无效的，不判不了的放行。"""
+    from ...core.step import STEPS
+    if start not in STEPS:
+        return []
+    prod: dict[str, set] = {sid: set(st.spec.produces) for sid, st in STEPS.items()}
+    def ups(sid: str) -> set[str]:
+        wants = {*STEPS[sid].spec.consumes, *STEPS[sid].spec.optional_consumes}
+        return {o for o, k in prod.items() if o != sid and k & wants}
+    seen, stack = set(), [start]
+    while stack:
+        for u in ups(stack.pop()):
+            if u not in seen:
+                seen.add(u)
+                stack.append(u)
+    seen.discard(start)
+    return sorted(k for k in (params or {}) if k in seen)
+
+
+def _check_params_reach(ctx: BenchCtx, shard: Path, start: str) -> None:
+    """`--params` 点名了起跑步之前的步骤就报错，不静默忽略。"""
+    if not ctx.params:
+        return
+    start = start or str(yaml.safe_load((Path(shard) / "bench.yaml").read_text(encoding="utf-8")).get("from") or "")
+    bad = _params_upstream_of_start(ctx.params, start)
+    if bad:
+        raise ValueError(
+            f"--params 里的 {'、'.join(bad)} 在起跑步 {start} 之前，decide bench 读冻结包里的上游产物，这些参数不会生效。"
+            f"要评它们：加 --arg from_b={bad[0]}（B 臂从该步重算）；或改用整册体检 read-3a-vol（glyph_match）")
+
+
 def run(ctx: BenchCtx) -> Path:
     here = Path(__file__).resolve().parents[1] / "decide_bench"
     layer = ctx.args.get("layer", "frozen")
@@ -229,6 +264,7 @@ def run(ctx: BenchCtx) -> Path:
         if _d4(ctx):
             raise NotImplementedError("from／from_b 不接 d4 对照（d4 对照两臂都按分片起点跑）")
         shard = _with_from(ctx, shard, _from_step(ctx))
+    _check_params_reach(ctx, shard, "glyph_match" if ho_env else "")
     cmd = [sys.executable, str(here / "run.py"), "--shard", str(shard), "--ws", f"{dws(ctx.book)}={ws}",
            "--work", str(ctx.work), "--name", "bench", "--books", ",".join(vols), "--no-warm-check", "--guji", _guji()]
     if ctx.args.get("group_pages"):          # decide-groups：只跑组内格最多的 N 页（抽样，压耗时）
@@ -633,7 +669,7 @@ register(BenchSpec(
     score_rev=5,  # 5：char_decide 缺／空不再退读快照 seed_admit（目录在页空报错、缺页格记缺格进缺样本率、fallback 单标；CV0 12-02，不可与旧值直比）；2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：异体只认生产图，edges.tsv 宽松异体记放错字并单列 wrong_admit_loose_variant（12-02）
     id="decide", title="第四步定字收尾（放错字必须 0、放行率、人审首选对率）",
     steps=("align_ref", "context_decide", "cell_state", "group_decision", "char_decide"), owner="CV4",
-    gold=dict(GOLD), gold_extra=("decide-bench/large",), needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"),
+    gold=dict(GOLD), gold_extra=("decide-bench/large", "decide-bench/qtw-new", "decide-bench/maijing"), needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"),
     primary="wrong_admit", run=run, score=score, cost="heavy",
     # missing_rate：收尾没跑出来的格（缺原图、上游失败）也是 0 放错字，不拦就成了假通过
     guards=(Guard("wrong_admit", "max", 0), Guard("missing_rate", "max", 0.01), Guard("l2_unavailable", "max", 0), Guard("flip_worse", "max", 0)),

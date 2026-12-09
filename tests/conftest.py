@@ -36,7 +36,7 @@ cv 只带路径 → sha 表（`config/model-registry.json`、`font-registry.json
 和冻结数据一样不会变；取不到的测试照常失败，不悄悄跳过。
 
 `ws` 给一个隔离的工作区（fixture 册配置 + 冻结原图 + 小语料，可写），
-`keben_book` / `fixture_page` / `gold_root` 是它上面的常用便利层。
+`keben_book` / `fixture_page` 是它上面的常用便利层。
 """
 
 from __future__ import annotations
@@ -90,6 +90,15 @@ def pytest_sessionstart(session):
             print(f"\n[conftest] {kind}：从 R2 取回 {r['placed']} 个文件", flush=True)
         except (Exception, SystemExit) as e:  # noqa: BLE001 —— 取不到（没令牌时 fetch 抛 SystemExit）：用到它的测试照常失败，标了 needs_r2
             print(f"\n[conftest] ⚠️ 缺 {kind} 文件，从 R2 取回失败：{e}", flush=True)
+
+
+def pytest_report_header(config):
+    """表头打一行本机依赖检查（Book B9，12-05）：缺 torch／joblib 等时全套会出假红，一眼看出是环境问题。"""
+    import importlib.util as _u
+    spec = _u.spec_from_file_location("_check_test_env", Path(__file__).resolve().parents[1] / "scripts" / "check_test_env.py")
+    mod = _u.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.summary_line()
 
 
 _E2E_DIR = Path(__file__).resolve().parent / "e2e"
@@ -202,26 +211,6 @@ def fixture_page(fixture_page_path) -> "object":
     img = cv2.imread(str(fixture_page_path), cv2.IMREAD_GRAYSCALE)
     assert img is not None, f"读不到冻结样页：{fixture_page_path}"
     return img
-
-
-@pytest.fixture
-def gold_root(tmp_path) -> Path:
-    """空的金标根——要哪个分片就在测试里自己写进去（`gold_shard` 便利函数）。"""
-    root = tmp_path / "gold"
-    root.mkdir()
-    return root
-
-
-def write_gold_shard(root: Path, shard: str, items: list[dict]) -> Path:
-    """往金标根里写一个分片，返回分片目录。测试自备金标一律走这里。"""
-    import json
-
-    d = root / shard
-    d.mkdir(parents=True, exist_ok=True)
-    with open(d / "items.jsonl", "w", encoding="utf-8") as f:
-        for it in items:
-            f.write(json.dumps(it, ensure_ascii=False) + "\n")
-    return d
 
 
 @pytest.fixture
@@ -442,3 +431,13 @@ def _sim_default_off(request, monkeypatch):
         return
     from open_guji_cv.steps import glyph_match
     monkeypatch.setattr(glyph_match, "_SIM_DEFAULT_ON", False)
+
+
+@pytest.fixture(autouse=True)
+def _near_universal_off(request, monkeypatch):
+    """`glyph_near.universal` 2026-12-05 起缺省开（79 个通用 flow_shape 组）；合成书的 3b 测试不是在测它，夹具关回去。
+    要测真缺省的打 `@pytest.mark.real_near_universal`。manager `tests/from_cv` 借这份 conftest。"""
+    if request.node.get_closest_marker("real_near_universal"):
+        return
+    from open_guji_cv.steps import glyph_near
+    monkeypatch.setattr(glyph_near, "_UNIVERSAL_ON", False)

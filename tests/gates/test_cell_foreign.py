@@ -393,3 +393,41 @@ def test_foreign_flags_side_clip():
     d = cut_gate.CutGateParams(side_clip_min=0.3).model_dump()
     assert (d["side_clip_min"], d["side_clip_cells"]) == (0.3, 3)
     assert "side_clip_min" not in cut_gate.CutGateParams(side_clip_min=0.3, foreign_ink=False).model_dump()
+
+
+def test_foreign_holds_skip_alt_cut_columns():
+    """备选遍（AltView）里换成备选切法的列，不套主切法出口闸的 hold：格号同、框不同（脉经 2:46:6，cellq_v2 hold 把备选对的格压回待审）。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_cell_state import foreign_holds
+
+    def f(cid):
+        return NS(char_id=cid, nb=0.01, out=0.0, hl_rows=[], hold=True)
+    man = NS(columns=[NS(col=5, cells_foreign=[f("2:46:5:1")]), NS(col=6, cells_foreign=[f("2:46:6:4"), f("2:46:6:5")])])
+
+    class Ctx:
+        def has_product(self, kind, page):
+            return True
+
+        def product(self, kind, page):
+            return man
+    ctx = Ctx()
+    assert set(foreign_holds(ctx, 46)) == {"2:46:5:1", "2:46:6:4", "2:46:6:5"}   # 主切法遍：不变
+    ctx.alt_cols = lambda page: frozenset({6})
+    assert set(foreign_holds(ctx, 46)) == {"2:46:5:1"}                           # 备选遍：6 列不套
+
+
+def test_foreign_hold_pass_cut_quality_kind_only_with_q_heads():
+    """cut_quality_detail 开（传 q_heads）：质量分拦截的格 seg_kind=cut_quality:<头>，其余仍 bleed；放行结果同关。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_cell_state import _foreign_hold_pass
+    def mk():
+        a = NS(id="b:1:1:1", char="甲", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
+        b = NS(id="b:1:1:2", char="乙", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
+        return a, b, [NS(chars=[a, b])]
+    holds = {"b:1:1:1": {"nb": 0.0, "out": 0.0, "hl_rows": 0}, "b:1:1:2": {"nb": 0.4, "out": 0.0, "hl_rows": 0}}
+    ctx = NS(log=lambda s: None)
+    a, b, out = mk()
+    assert _foreign_hold_pass(ctx, 1, out, holds, {"b:1:1:1": "merge"}) == 2
+    assert a.evidence["seg_kind"] == "cut_quality:merge" and b.evidence["seg_kind"] == "bleed"
+    a2, b2, out2 = mk()
+    assert _foreign_hold_pass(ctx, 1, out2, holds) == 2 and a2.evidence["seg_kind"] == "bleed"

@@ -61,3 +61,18 @@ def test_seg_set_for_run_by_layout():
     assert S.seg_set_for_run(make_book(), "guji_default@print") == "beixing"
     assert S.seg_set_for_run(make_book(), "guji_default", "free") == "zengguang_youxue"
     assert S.seg_set_for_run(make_book(), "guji_default") == "siku_zongmu"
+
+
+def test_params_override_dict_drop_warns(capsys):
+    """`--params` 整段替换字典字段时点名被丢的子键（CV0 优化清单 12-08 第 5 项；行为不变）。"""
+    from open_guji_cv.core import pipeline as P
+    P._WARNED_DROPS.clear()
+    P._warn_dict_override_drops("glyph_match", "stages",
+                                {"route": {"table": "x"}, "shape": True, "pair": {"model": "a", "unsure": True}},
+                                {"pair": {"model": "b"}})
+    err = capsys.readouterr().err
+    assert "glyph_match.stages.route" in err and "glyph_match.stages.shape" in err
+    assert "glyph_match.stages.pair.unsure" in err and "pair.model" not in err
+    P._warn_dict_override_drops("glyph_match", "knn_k", 3, 5)          # 非字典：不提示
+    P._warn_dict_override_drops("glyph_match", "stages", {"a": 1}, {"a": 2, "b": 1})   # 没丢：不提示
+    assert capsys.readouterr().err == ""

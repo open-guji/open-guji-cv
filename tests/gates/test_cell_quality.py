@@ -163,11 +163,11 @@ def test_col_feats_and_wrong_p():
     assert cq.load_calib("cellq_no_such_v0", "keben") is None and cq.load_calib("cellq_v1", "") is None
 
 
+@pytest.mark.needs_r2   # 要 R2 钉死的 models/cellq_v1/col_keben.json
 def test_repo_calib_matches_code():
-    """仓里带的系数表（取回了才测）特征表与代码一版；分数类特征系数非负，所以高分格越多切错概率越高。"""
+    """仓里带的系数表（R2 钉死件，conftest 开跑前取回）特征表与代码一版；分数类特征系数非负，所以高分格越多切错概率越高。"""
     c = cq.load_calib("cellq_v1", "keben")
-    if c is None:
-        pytest.skip("没取回 cellq_v1 系数表")
+    assert c is not None, "缺 models/cellq_v1/col_keben.json"
     S = np.tile(np.array([[1.0, 1, 0, 0, 0, 1]], np.float32), (20, 1))
 
     def p(k, v):
@@ -180,8 +180,8 @@ def test_repo_calib_matches_code():
     assert all(w >= 0 for f, w in zip(c["feats"], c["w"]) if f not in ("ln_n", "ln_sub", "hp_min"))
 
 
-@pytest.mark.skipif(importlib.util.find_spec("torch") is None or not cq.model_path("cellq_v1").is_file(),
-                    reason="要 torch 与 cellq_v1 权重")
+@pytest.mark.needs_r2   # 要 R2 钉死的 models/cellq_v1/model.pt（缺了失败）
+@pytest.mark.skipif(importlib.util.find_spec("torch") is None, reason="要 torch")
 def test_score_page_shape_and_range():
     cols = [{"boxes": BOXES, "subs": [False, False, False], "period": 120.0}, {"boxes": [], "subs": [], "period": None}]
     out = cq.score_page("cellq_v1", _page(), cols)
@@ -230,6 +230,8 @@ def test_manual_cells_are_not_scored(monkeypatch):
     cut_gate.quality_flags(ctx, 1, man, cells, cut_gate.CutGateParams(cell_quality="cellq_v1"))
     assert seen["skip"][0] == [True] * len(BOXES)
     assert seen["skip"][1] == [False, True] + [False] * (len(BOXES) - 2)
+    assert [(r.slot, r.sub) for r in man.columns[0].quality_skipped] == [(i + 1, None) for i in range(len(BOXES))]
+    assert [(r.slot, r.sub) for r in man.columns[1].quality_skipped] == [(2, None)]
 
 
 def test_page_inputs_masks_only_change_masked_cell():
@@ -251,3 +253,28 @@ def test_page_inputs_masks_only_change_masked_cell():
     assert np.array_equal(X[rest], X0[rest]) and np.array_equal(S[rest], S0[rest])
     masks[1] = np.zeros((3, 3), bool)                                   # 形状对不上的掩码不用
     assert np.array_equal(cq.page_inputs(g, [dict(cols[0], masks=masks)])[0], X0)
+
+
+def test_quality_keep_lowers_record_floor_and_model_tag(monkeypatch):
+    """quality_keep 调低只多记低分格；quality_sum、旗不变；每列记 quality_model；缺省值不进参数 dump。"""
+    from open_guji_cv.gates import cut_gate
+    sc = [[0.95, 0.0, 0.9, 0.0], [0.1, 0.35, 0.0, 0.0], [0.0, 0.08, 0.0, 0.0]]
+    base = _fake_gate(monkeypatch, sc)
+    low = _fake_gate(monkeypatch, sc, quality_keep=0.05)
+    assert [q.slot for q in base.cells_quality] == [1, 2] and [q.slot for q in low.cells_quality] == [1, 2, 3]
+    assert low.quality_sum == base.quality_sum and low.flags == base.flags
+    assert base.quality_model and base.quality_model.startswith("cellq_v1")
+    assert not base.quality_skipped
+    p = cut_gate.CutGateParams(cell_quality="cellq_v1")
+    assert "quality_keep" not in p.model_dump(mode="json")
+    assert cut_gate.CutGateParams(cell_quality="cellq_v1", quality_keep=0.05).model_dump(mode="json")["quality_keep"] == 0.05
+
+
+def test_quality_model_and_skipped_dump_omitted_when_empty():
+    from open_guji_cv.products.kinds.row_segment_gate import CellRef, RowSegmentGateColumn
+    c = RowSegmentGateColumn(col=3, admitted=True)
+    assert "quality_model" not in c.model_dump(mode="json") and "quality_skipped" not in c.model_dump(mode="json")
+    c.quality_model = "cellq_v2:ab12cd34"
+    c.quality_skipped = [CellRef(slot=4, sub="a")]
+    d = RowSegmentGateColumn.model_validate(c.model_dump(mode="json"))
+    assert d.quality_model == "cellq_v2:ab12cd34" and d.quality_skipped[0].slot == 4

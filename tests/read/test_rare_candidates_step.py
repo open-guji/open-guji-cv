@@ -24,6 +24,7 @@ def test_registered():
     assert set(STEPS["rare_candidates"].spec.consumes) == {"char_index", "char_patch"}
 
 
+@pytest.mark.needs_r2   # R2 按 sha 钉死的 CNN checkpoint models/glyph_cnn_r5（conftest 开跑前取回，缺了失败不跳过）
 def test_emb_index_memoized_per_charset_not_recomputed_per_call(cnn_test_ckpt):
     """性能回归钉子：同一 charset 连续调用，第二次起必须走内存缓存，
     不能每次都触发 `extra_glyphs.load_many` 的目录扫描/npz 解压。
@@ -38,9 +39,9 @@ def test_emb_index_memoized_per_charset_not_recomputed_per_call(cnn_test_ckpt):
     """
     from open_guji_cv.clustering.cnn_candidates import CnnCandidates
 
+    pytest.importorskip("torch")          # torch 是可选件，缺了跳过；checkpoint 是 R2 钉死件，缺了就失败
     cnn = CnnCandidates(cnn_test_ckpt)
-    if not cnn.available:
-        pytest.skip("没有 CNN checkpoint，跳过（needs=model）")
+    assert cnn.available, "缺 CNN checkpoint"
 
     charset = tuple("一二三十土王")
     q = np.zeros((64, 64), np.uint8)
@@ -62,6 +63,7 @@ def test_emb_index_memoized_per_charset_not_recomputed_per_call(cnn_test_ckpt):
         "（逐字重新扫描外部模板目录），见 cnn_candidates.py _emb_index 模块头")
 
 
+@pytest.mark.needs_r2   # 没装 torch（CI）时候选走 font_candidates 的字体模板，fonts/ 按 sha 存 R2、不进 git（2026-12-07）；缺字体时同分并列、排名不定
 def test_rare_for_batch_matches_sequential(monkeypatch, cnn_test_ckpt):
     """`rare_for_batch`（页级批处理，2026-09-10 第二轮提速）必须与逐张调用
     `rare_for` 给出一致的候选排名——允许批处理矩阵运算的浮点求和顺序噪声
@@ -99,6 +101,7 @@ def test_rare_for_batch_matches_sequential(monkeypatch, cnn_test_ckpt):
             assert abs(hs["score"] - hb["score"]) < 1e-3
 
 
+@pytest.mark.needs_r2   # R2 按 sha 钉死的 CNN checkpoint models/glyph_cnn_r5（conftest 开跑前取回，缺了失败不跳过）
 def test_hog_not_called_when_cnn_available(monkeypatch, cnn_test_ckpt):
     """2026-09-10 第三轮：`HOG_WEIGHT=0.0` 已经让 HOG 对排名零贡献
     （vol01 全量 1934 字实测跑不跑 HOG 结果逐字相同），CNN checkpoint 装了
@@ -112,9 +115,9 @@ def test_hog_not_called_when_cnn_available(monkeypatch, cnn_test_ckpt):
     """
     from open_guji_cv.clustering import cnn_candidates, font_candidates, rare_panel
 
+    pytest.importorskip("torch")          # torch 是可选件，缺了跳过；checkpoint 是 R2 钉死件，缺了就失败
     cnn = cnn_candidates.CnnCandidates(cnn_test_ckpt)
-    if not cnn.available:
-        pytest.skip("没有 CNN checkpoint，跳过（HOG 本来就该被调用，测的是反面）")
+    assert cnn.available, "缺 CNN checkpoint"
     monkeypatch.setattr(cnn_candidates, "shared", lambda *a, **k: cnn)
     monkeypatch.setattr(rare_panel, "book_charsets",
                         lambda book, corpus: (tuple("一二三十土王人之月田"), (),
@@ -201,6 +204,7 @@ def test_book_real_proto_resolves_relative_stores(monkeypatch, tmp_path):
     assert specs2 == (f"store:{tmp_path / 'output' / 'glyph_store'}", "store:/abs/other_store")
 
 
+@pytest.mark.needs_r2   # R2 按 sha 钉死的 CNN checkpoint models/glyph_cnn_r5（conftest 开跑前取回，缺了失败不跳过）
 def test_rare_for_batch_real_proto_off_matches_no_param(monkeypatch, cnn_test_ckpt):
     """`rare_for_batch`/`emb_topk_batch` 加了 `real_proto` 形参不该改变缺省行为：
     显式传 `(False, …)` 与完全不传该参数（旧调用方式）结果必须逐字节相同。
@@ -208,9 +212,9 @@ def test_rare_for_batch_real_proto_off_matches_no_param(monkeypatch, cnn_test_ck
     ⚠️ 用 `cnn_test_ckpt`，理由同 `test_emb_index_memoized_per_charset_not_recomputed_per_call`。"""
     from open_guji_cv.clustering.cnn_candidates import CnnCandidates
 
+    pytest.importorskip("torch")          # torch 是可选件，缺了跳过；checkpoint 是 R2 钉死件，缺了就失败
     cnn = CnnCandidates(cnn_test_ckpt)
-    if not cnn.available:
-        pytest.skip("没有 CNN checkpoint，跳过（needs=model）")
+    assert cnn.available, "缺 CNN checkpoint"
 
     charset = tuple("一二三十土王")
     q = np.zeros((64, 64), np.uint8)

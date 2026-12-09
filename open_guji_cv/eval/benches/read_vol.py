@@ -222,13 +222,17 @@ def m3a_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "有参校字格": n_ref, "same·参校一致": _pct(same_ok, same_ref), "same·参校不符": same_ref - same_ok,
          "same·参校不符率": _pct(same_ref - same_ok, same_ref), "首位·参校一致": _pct(top1_ok, top1_ref),
          "与现役一致": _pct(agree, n_pack), "现役可比格": n_pack}
-    return BenchResult("read-3a-vol", ctx.book, list(plan), m, "same·参校不符率", items=items, n=n)
+    no_ref = n > 0 and n_ref == 0
+    m["无参校字"] = no_ref        # B7 12-05：脉经等书没有参校字，主指标无定义，不是跑崩；只看三档分布与「与现役一致」，items 可用
+    return BenchResult("read-3a-vol", ctx.book, list(plan), m, "same·参校不符率", items=items, n=n,
+                       reason="无参校字：这批格对位没给参校字，same·参校不符率无定义（不判失败）；看三档分布、与现役一致，items 可用" if no_ref else "")
 
 
 register(BenchSpec(
     id="read-3a-vol", title="3a 库匹配整册体检（无金标）：三档分布、same 与参校字一致率、与产物包现役一致率；要 --vol",
     steps=("glyph_match",), owner="CV3", gold={}, needs=("config", "code", "raw", "products", "glyph_lib", "models", "torch"),
     primary="same·参校不符率", run=m3a_run, score=m3a_score, mode="run", cost="heavy", nogold=True,
+    primary_none_ok="书没有参校字（脉经）时 same·参校不符率无定义；结果 metrics.无参校字＝True、reason 说明",
     guards=(Guard("flip_worse", "max", 0),), suites=("read-vol",), plan=_plan, item_key="id", item_ok="ok",
     args={"pages": "只跑这些页（逗号分隔，冒烟）", "max_pages": "只跑前 N 页（冒烟）", "pipeline": "管线（缺省 guji_default）"}))
 

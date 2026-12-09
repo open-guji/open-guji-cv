@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 
 import numpy as np
@@ -22,9 +23,14 @@ import pytest
 from open_guji_cv.clustering.cnn_candidates import (DEFAULT_CKPT, CnnCandidates,
                                                      build_emb_matrix, fingerprint)
 
-CNN_OK = CnnCandidates().available
-needs_cnn = pytest.mark.skipif(
-    not CNN_OK, reason=f"没有 checkpoint（{DEFAULT_CKPT}）或没装 torch")
+_HAS_TORCH = importlib.util.find_spec("torch") is not None
+
+
+def needs_cnn(f):
+    """要真 CNN 前向：torch 是可选件，没装就跳过；checkpoint 是 R2 按 sha 钉死的 models/glyph_cnn_r5
+    （needs_r2，conftest 开跑前取回），缺了照常失败、不跳过。"""
+    f = pytest.mark.needs_r2(f)
+    return pytest.mark.skipif(not _HAS_TORCH, reason="没装 torch")(f)
 
 
 # ── 1. 内容指纹 ──────────────────────────────────────────────────

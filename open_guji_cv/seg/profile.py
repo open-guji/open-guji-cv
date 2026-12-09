@@ -327,3 +327,42 @@ def frame_only_edge_cells(gray: np.ndarray, spans: list[tuple[float, float]], co
         if len(ys) and np.abs(ys - border).max() <= near and row[ys].max() >= FRAME_EDGE_ROW:
             out.append(i)
     return out
+
+def trim_dash_ends(mask: np.ndarray, period: float, run_max_frac: float,
+                   gap_min_frac: float, merge_frac: float) -> tuple[int, int] | None:
+    """行有墨掩码的首尾各剥掉「孤立的虚线残段」，返回剩下的 (首行, 末行)；全无墨 → None。
+
+    列图两端偶尔留着版框内侧那条**虚线**的残段：几行厚的细墨、常成簇（相隔十几行的
+    两三小段），跟正文之间隔着一两格以上的空白。`n_raised_hint` 量的是「首末墨行之间
+    装得下几格」，这簇薄墨把跨度撑大 2 格左右，凭空多出一格抬头（vol03 p28c2：残段在
+    第 19~23 行，首字要到 272 行才起，跨度/period 21.68 → hint=1；剥掉后 19.4）。
+
+    做法：相隔 < `merge_frac×period` 的墨段并成一簇；从端部起，簇的纵向跨度
+    ≤ `run_max_frac×period` **且**到下一簇的空隙 ≥ `gap_min_frac×period` 的簇整簇剥掉，
+    直到碰上第一簇「不像虚线」的墨为止；只剩一簇时不再剥。
+    判据靠**尺寸与孤立度**、不靠墨浓度——实测 vol03 90 个兜底 hint 列：虚线簇跨度
+    ≤29 行、后接空隙 ≥185 行（1.7 格）；真首字簇跨度 ≥147 行或紧贴下一字（空隙 ≤41），
+    两头都有大余量，而残段的峰值墨占比 0.05~0.84 都有（混着满宽版框条残渣），分不开。
+    """
+    idx = np.flatnonzero(mask)
+    if idx.size == 0:
+        return None
+    breaks = np.flatnonzero(np.diff(idx) > 1)
+    starts = np.concatenate(([idx[0]], idx[breaks + 1]))
+    ends = np.concatenate((idx[breaks], [idx[-1]]))
+    merge = merge_frac * period
+    cs, ce = [int(starts[0])], [int(ends[0])]
+    for a, b in zip(starts[1:], ends[1:]):
+        if a - ce[-1] - 1 < merge:
+            ce[-1] = int(b)
+        else:
+            cs.append(int(a))
+            ce.append(int(b))
+    thin_max = run_max_frac * period
+    gap_min = gap_min_frac * period
+    lo, hi = 0, len(cs) - 1
+    while lo < hi and (ce[lo] - cs[lo] + 1) <= thin_max and (cs[lo + 1] - ce[lo] - 1) >= gap_min:
+        lo += 1
+    while hi > lo and (ce[hi] - cs[hi] + 1) <= thin_max and (cs[hi] - ce[hi - 1] - 1) >= gap_min:
+        hi -= 1
+    return cs[lo], ce[hi]

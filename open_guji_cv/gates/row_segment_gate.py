@@ -63,7 +63,7 @@ from pydantic import BaseModel
 
 from ..clustering.page_type import UNSUPPORTED_LAYOUT_ERROR, unsupported_layout_columns
 from ..core.spec import GateLevel, GateSpec, StepSpec
-from ..core.step import RunContext, Step, attach_gate, register_step
+from ..core.step import RunContext, Step, register_step
 from ..eval.rulers import _col_profile, classify_boundary
 from ..products.kinds.border_detect_gate import BorderDetectGateManifest
 from ..products.kinds.cells import PageCells

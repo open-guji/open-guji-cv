@@ -55,13 +55,26 @@ class CellTraitsParams(BaseModel):
     """residue 只认贴着字块上／下边的块，不贴边的孤立墨点记进 stain 证据 `speck`，edge_blob 旗降到 0.3（2026-11-29，
     dataset `cell-traits/gold` v1：Sheldon 人裁 residue 误报多是背景污点）。缺省关，**只在开时进参数指纹**。"""
 
+    cellq: bool = False
+    """cut／merged／split 三键改取第二步出口闸字框质量模型 cellq 的头分（trunc／merge／split，2026-12-08，Sheldon 12-07 定、CV2 同意）：
+    读 `row_segment_gate_manifest.columns[].cells_quality[]`。列有 `quality_model` 且格不在 `quality_skipped`＝已评；已评而不在
+    `cells_quality`＝四头都低于 `cellq_keep`；列没有 `quality_model`、或格在 `quality_skipped`＝未评，该格三键仍用 3d 自己的分
+    （`cut`、`merged`；`split` 不出）。缺省关，**只在开时进参数指纹**。"""
+    cellq_keep: float = 0.3
+    """cellq 的 `cut_gate.quality_keep`（manifest 不记它）：已评而不在清单的格，三头分记「<它」。须与那本书 cut_gate 的值一致。"""
+    p_map: bool = False
+    """每格 `evidence.p_map`＝{键: 分}（CV4 4c 影子读者读它，2026-12-08）。**p 未校准前同键写原始分**，并写 `evidence.calibrated=False`；
+    有校准表之后同口径换成概率、`calibrated=True`。缺省关，**只在开时进参数指纹**。"""
+
     @model_serializer(mode="wrap")
     def _drop_alt_off(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("alt_columns", "residue_touch"):
+            for k in ("alt_columns", "residue_touch", "cellq", "p_map"):
                 if not d.get(k):
                     d.pop(k, None)
+            if not d.get("cellq"):
+                d.pop("cellq_keep", None)
         return d
 
 
@@ -89,6 +102,34 @@ def _top_char(m) -> str | None:
     if m.verdict == "same" and m.char:
         return m.char
     return str(m.candidates[0][0]) if m.candidates else m.char
+
+
+def _cellq_by_col(gm) -> dict[int, dict]:
+    """出口闸 manifest → {列号: {"model", "skipped": {(slot, sub)}, "cells": {(slot, sub): CellQuality}}}；只含有 `quality_model` 的列。"""
+    out: dict[int, dict] = {}
+    for c in (gm.columns if gm is not None else []):
+        if not c.quality_model:
+            continue
+        out[c.col] = {"model": c.quality_model,
+                      "skipped": {(r.slot, r.sub) for r in c.quality_skipped},
+                      "cells": {(q.slot, q.sub): q for q in c.cells_quality}}
+    return out
+
+
+def apply_cellq(scores: dict, ev: dict, qcol: dict | None, slot: int, sub, keep: float) -> None:
+    """cut／merged／split 取 cellq 头分（trunc／merge／split）。未评的格不动（仍是 3d 自己的 cut／merged），证据记 `src=own`。"""
+    if not qcol or (slot, sub) in qcol["skipped"]:
+        ev["cellq"] = {"src": "own", "state": "unrated"}
+        return
+    q = qcol["cells"].get((slot, sub))
+    own = {"cut": scores.get("cut"), "merged": scores.get("merged")}
+    if q is None:      # 四头都 < keep：具体值不知道，记上界
+        ev["cellq"] = {"src": "cellq", "model": qcol["model"], "state": "below_keep", "keep": keep, "own": own}
+        scores["cut"] = scores["merged"] = scores["split"] = 0.0     # 记 0 表示「<keep」，精确值见 evidence.cellq.keep
+        return
+    ev["cellq"] = {"src": "cellq", "model": qcol["model"], "state": "scored", "own": own,
+                   "foreign": q.foreign, "trunc": q.trunc, "merge": q.merge, "split": q.split, "hold": bool(q.hold)}
+    scores["cut"], scores["merged"], scores["split"] = float(q.trunc), float(q.merge), float(q.split)
 
 
 def _seam_by_slot(cc_cells) -> dict[int, int]:
@@ -121,7 +162,7 @@ class CellTraitsStep(Step):
     spec = StepSpec(
         id="cell_traits", title="3d 字块图其他特征", version="0.1", unit="cell",
         consumes=("char_index", "char_patch", "raw_page"),
-        optional_consumes=("glyph_match", "cells", "seals"),
+        optional_consumes=("glyph_match", "cells", "seals", "row_segment_gate_manifest"),
         produces=("cell_traits",),
         params=CellTraitsParams,
         code_deps=("open_guji_cv.clustering.cell_traits", "open_guji_cv.clustering.extractor"),
@@ -136,6 +177,7 @@ class CellTraitsStep(Step):
         match = _opt(ctx, "glyph_match", page)
         cells = _opt(ctx, "cells", page)
         seals = _opt(ctx, "seals", page)
+        qcols = _cellq_by_col(_opt(ctx, "row_segment_gate_manifest", page)) if p.cellq else {}
         seal_list = list(seals.seals) if seals is not None else []
         stain_page = any(s.kind == "stain" for s in seal_list)
         gray = ctx.raw_page(page)
@@ -209,6 +251,11 @@ class CellTraitsStep(Step):
                         seal_ov=(T.seal_overlap(bp, seal_list) if bp is not None and seal_list else None),
                         page_ink_med=ink_med[bool(r.sub)], conf3a=_conf3a(m), residue_touch=p.residue_touch)
                     ev["cut"]["ref_char"] = tc if ref is not None else None
+                    if p.cellq:
+                        apply_cellq(scores, ev, qcols.get(cc.col), r.slot, r.sub, p.cellq_keep)
+                    if p.p_map:
+                        ev["p_map"] = {k: round(float(v), 4) for k, v in scores.items()}
+                        ev["calibrated"] = False
                     if r.id in errs:
                         ev["patch_err"] = errs[r.id]
                     out.append(TraitRec(id=r.id, slot=r.slot, sub=r.sub, scores=scores, evidence=ev))

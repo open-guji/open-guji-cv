@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """字形库总账：一本书「收了哪些字形」的只读口径 + 字头维护。
 
+> **已搬 guji-manager**（`guji_manager.clustering.glyph_ledger`，2026-12-08，拆分收尾第三批）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着，**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 ## 为什么要单列一个模块
 
 `GlyphDB.stats()` 只数表行数。可用户要问的是「这本书收了哪些字」，而库里
@@ -732,12 +734,12 @@ def crosscheck(db_path: str | Path, *, book: str | None = None, drift: bool = Fa
             base = {"instance_id": iid, "cell": cell, "char": ch, "provenance": prov, "admitted_at": at,
                     "v1_guess": iid in v1 and iid not in v1_map}
             x = excl.get(cell)
-            if x and x.get("origin") == "human" and x.get("reason") in ("not_a_char", "damaged", "figure"):
+            if x and x.get("origin") == "human" and x.get("reason") in ("not_a_char", "damaged", "figure", "unrec"):
                 findings.append({**base, "check": "excluded", "why": x.get("reason"),
                                  "evidence": x.get("source_event") or x.get("note")})
             v = conf.get(cell)
             if human and v and (x is None or x.get("origin") != "human"):
-                if v["v"] in ("not_a_char", "damaged", "skip", "figure"):
+                if v["v"] in ("not_a_char", "damaged", "skip", "figure", "unrec"):
                     findings.append({**base, "check": "verdict", "why": f"latest:{v['v']}",
                                      "evidence": v["event"]})
                 elif v["v"] == "confirm" and v["shape"] and v["shape"] != ch and (v["ts"] or "") > (at or ""):

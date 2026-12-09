@@ -20,39 +20,41 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 619,
+ "n_groups": 634,
  "n_registry": 185,
- "n_pair_groups": 434,
- "n_pairs": 572,
+ "n_pair_groups": 449,
+ "n_pairs": 588,
  "n_by_type": {
-  "near": 340,
-  "variant": 279
+  "near": 351,
+  "variant": 283
  },
  "n_groups_by_src": {
   "font": 68,
   "hand": 20,
   "human": 38,
   "near_groups": 521,
-  "registry": 185
+  "registry": 185,
+  "shape": 16
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 20,
   "human": 42,
-  "near_groups": 572
+  "near_groups": 572,
+  "shape": 16
  },
  "n_pairs_by_class": {
-  "same": 196,
-  "one": 15,
+  "same": 203,
+  "one": 16,
   "related": 38,
-  "veto": 76,
-  "none": 247
+  "veto": 77,
+  "none": 254
  },
  "n_pairs_by_scope": {
-  "font": 123,
-  "ids": 262,
+  "font": 124,
+  "ids": 268,
   "books": 95,
-  "hand": 9,
+  "hand": 18,
   "none": 83
  },
  "books": [],
@@ -4284,6 +4286,27 @@
     "ids"
    ],
    "name": "闗關",
+   "pairs": {
+    "闗關": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
    "registry": {
     "table": "SHAPE_GROUPS",
     "kind": "variant",
@@ -4294,7 +4317,8 @@
     "default_flow": true
    },
    "src": [
-    "registry"
+    "registry",
+    "shape"
    ],
    "type": "variant"
   },
@@ -5386,13 +5410,15 @@
     "methods": [
      "flow_shape",
      "flow_solver.ids",
+     "family_clf",
      "pair_clf",
      "group_disc"
     ],
     "context": false,
     "aspect": false,
     "action": "admit",
-    "threshold": null
+    "threshold": null,
+    "note": "隸𨽾：殿本 IDS 模板判法；全唐文字族 K 类分类器 family_clf 同挂（2026-12-06，隷隸𨽾𨽻𨽹 扩充）"
    },
    "methods": [
     "ids"
@@ -11126,6 +11152,49 @@
    ],
    "type": "variant"
   },
+  "p:争爭": {
+   "chars": [
+    "争",
+    "爭"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "争爭": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "other": [
+       "related",
+       "simp",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
+  },
   "p:亍于": {
    "chars": [
     "亍",
@@ -11940,6 +12009,46 @@
     "near_groups"
    ],
    "type": "near"
+  },
+  "p:侯矦": {
+   "chars": [
+    "侯",
+    "矦"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "侯矦": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
   },
   "p:便更": {
    "chars": [
@@ -14230,6 +14339,38 @@
    "src": [
     "font",
     "near_groups"
+   ],
+   "type": "near"
+  },
+  "p:北比": {
+   "chars": [
+    "北",
+    "比"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "北比": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
    ],
    "type": "near"
   },
@@ -17307,6 +17448,41 @@
    ],
    "type": "near"
   },
+  "p:嵗𡻕": {
+   "chars": [
+    "嵗",
+    "𡻕"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "嵗𡻕": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "keben"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
+  },
   "p:嶪業": {
    "chars": [
     "嶪",
@@ -17478,6 +17654,42 @@
    "src": [
     "font",
     "near_groups"
+   ],
+   "type": "near"
+  },
+  "p:巿市": {
+   "chars": [
+    "巿",
+    "市"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "巿市": {
+     "dict": {
+      "class": "veto",
+      "human": "C",
+      "other": [
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
    ],
    "type": "near"
   },
@@ -19348,6 +19560,38 @@
    "src": [
     "font",
     "near_groups"
+   ],
+   "type": "near"
+  },
+  "p:按探": {
+   "chars": [
+    "按",
+    "探"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "按探": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "font",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
    ],
    "type": "near"
   },
@@ -21707,6 +21951,38 @@
    ],
    "type": "near"
   },
+  "p:析柝": {
+   "chars": [
+    "析",
+    "柝"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "析柝": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
   "p:柏栢": {
    "chars": [
     "柏",
@@ -21756,6 +22032,38 @@
     "near_groups"
    ],
    "type": "variant"
+  },
+  "p:柢祗": {
+   "chars": [
+    "柢",
+    "祗"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "柢祗": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
   },
   "p:柳栁": {
    "chars": [
@@ -22092,6 +22400,46 @@
    ],
    "type": "variant"
   },
+  "p:歲𡻕": {
+   "chars": [
+    "歲",
+    "𡻕"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "歲𡻕": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "unihan",
+       "yitizi"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
+  },
   "p:歴歷": {
    "chars": [
     "歴",
@@ -22186,6 +22534,47 @@
     "near_groups"
    ],
    "type": "near"
+  },
+  "p:毀毁": {
+   "chars": [
+    "毀",
+    "毁"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "毀毁": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "yitizi"
+      ],
+      "other": [
+       "related",
+       "simp",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
   },
   "p:毌母": {
    "chars": [
@@ -28646,13 +29035,15 @@
    ],
    "handling": {
     "methods": [
+     "family_clf",
      "pair_clf",
      "group_disc"
     ],
     "context": false,
     "aspect": false,
     "action": "evidence",
-    "threshold": null
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
    },
    "methods": [],
    "pairs": {
@@ -28689,6 +29080,77 @@
    ],
    "type": "variant"
   },
+  "p:隷𨽹": {
+   "chars": [
+    "隷",
+    "𨽹"
+   ],
+   "handling": {
+    "methods": [
+     "family_clf",
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
+   },
+   "methods": [],
+   "pairs": {
+    "隷𨽹": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
+  "p:隷𨽻": {
+   "chars": [
+    "隷",
+    "𨽻"
+   ],
+   "handling": {
+    "methods": [
+     "family_clf",
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
+   },
+   "methods": [],
+   "pairs": {
+    "隷𨽻": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "keben"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
   "p:隷𨽾": {
    "chars": [
     "隷",
@@ -28696,13 +29158,15 @@
    ],
    "handling": {
     "methods": [
+     "family_clf",
      "pair_clf",
      "group_disc"
     ],
     "context": false,
     "aspect": false,
     "action": "evidence",
-    "threshold": null
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
    },
    "methods": [],
    "pairs": {
@@ -28728,6 +29192,47 @@
    ],
    "type": "near"
   },
+  "p:隸𨽹": {
+   "chars": [
+    "隸",
+    "𨽹"
+   ],
+   "handling": {
+    "methods": [
+     "family_clf",
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
+   },
+   "methods": [],
+   "pairs": {
+    "隸𨽹": {
+     "dict": {
+      "class": "one",
+      "fams": [
+       "hydzd"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
   "p:隸𨽻": {
    "chars": [
     "隸",
@@ -28735,13 +29240,15 @@
    ],
    "handling": {
     "methods": [
+     "family_clf",
      "pair_clf",
      "group_disc"
     ],
     "context": false,
     "aspect": false,
     "action": "evidence",
-    "threshold": null
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
    },
    "methods": [],
    "pairs": {
@@ -28773,7 +29280,7 @@
    "src": [
     "near_groups"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:雕離": {
    "chars": [
@@ -29210,6 +29717,74 @@
    ],
    "type": "variant"
   },
+  "p:𨽹𨽻": {
+   "chars": [
+    "𨽹",
+    "𨽻"
+   ],
+   "handling": {
+    "methods": [
+     "family_clf",
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
+   },
+   "methods": [],
+   "pairs": {
+    "𨽹𨽻": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
+  "p:𨽹𨽾": {
+   "chars": [
+    "𨽹",
+    "𨽾"
+   ],
+   "handling": {
+    "methods": [
+     "family_clf",
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
+   },
+   "methods": [],
+   "pairs": {
+    "𨽹𨽾": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
   "p:𨽻𨽾": {
    "chars": [
     "𨽻",
@@ -29217,13 +29792,15 @@
    ],
    "handling": {
     "methods": [
+     "family_clf",
      "pair_clf",
      "group_disc"
     ],
     "context": false,
     "aspect": false,
     "action": "evidence",
-    "threshold": null
+    "threshold": null,
+    "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"
    },
    "methods": [],
    "pairs": {

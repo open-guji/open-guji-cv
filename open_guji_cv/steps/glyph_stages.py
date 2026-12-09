@@ -50,7 +50,7 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, Callable
 
@@ -120,7 +120,9 @@ def _resolve(path: str, what: str = "glyph_match.stages.route.table") -> str:
 
 #: 5a 各段进 `stages_sha` 的模块（次序进哈希，别动）
 STAGES_CODE_MODS = ("open_guji_cv.steps.glyph_stages", "open_guji_cv.clustering.near_route", "open_guji_cv.groups.shape_stage",
-                    "open_guji_cv.groups.methods", "open_guji_cv.groups.ids_online", "open_guji_cv.groups.registry")
+                    "open_guji_cv.groups.methods", "open_guji_cv.groups.ids_online", "open_guji_cv.groups.registry",
+                    # 2026-12-06 并入（CV4 复核指出 ids_online→methods 会用到，改它们 stages 该过期）；开 stages 的书 glyph_match 起过期一次
+                    "open_guji_cv.groups.ids_whole", "open_guji_cv.groups.ids_parts", "open_guji_cv.groups.ids_segment")
 PAIR_CODE_MODS = ("open_guji_cv.groups.pair_clf",)
 
 

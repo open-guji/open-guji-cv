@@ -651,15 +651,40 @@ def foreign_holds(ctx: RunContext, page: int) -> dict[str, dict]:
         man = ctx.product("row_segment_gate_manifest", page)
     except Exception:  # noqa: BLE001 — 读不出当没有，不挡收尾
         return {}
+    # 备选遍（AltView）里换成备选切法的列：hold 是主切法格上量的，格号虽同、框不同，不能压到备选格上
+    alt_cols = ctx.alt_cols(page) if hasattr(ctx, "alt_cols") else frozenset()
     return {f.char_id: {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
-            for col in getattr(man, "columns", None) or [] for f in getattr(col, "cells_foreign", None) or []
+            for col in getattr(man, "columns", None) or [] if getattr(col, "col", None) not in alt_cols
+            for f in getattr(col, "cells_foreign", None) or []
             if getattr(f, "hold", False) and f.char_id}
 
 
-def _foreign_hold_pass(ctx: RunContext, page: int, out: list, holds: dict[str, dict]) -> int:
+def quality_hold_heads(ctx: RunContext, page: int) -> dict[str, str]:
+    """出口闸字框质量分拦截（`cells_quality[].hold`）→ {格号: 最高分的头（foreign/trunc/merge/split）}。
+    `cut_quality_detail` 开时 `_foreign_hold_pass` 用它把待审细分写成 `cut_quality:<头>`。没有产物／备选列同 `foreign_holds`。"""
+    if not ctx.has_product("row_segment_gate_manifest", page):
+        return {}
+    try:
+        man = ctx.product("row_segment_gate_manifest", page)
+    except Exception:  # noqa: BLE001
+        return {}
+    alt_cols = ctx.alt_cols(page) if hasattr(ctx, "alt_cols") else frozenset()
+    heads = ("foreign", "trunc", "merge", "split")
+    out: dict[str, str] = {}
+    for col in getattr(man, "columns", None) or []:
+        if getattr(col, "col", None) in alt_cols:
+            continue
+        for q in getattr(col, "cells_quality", None) or []:
+            if getattr(q, "hold", False) and q.char_id:
+                out[q.char_id] = max(heads, key=lambda h: float(getattr(q, h, 0.0) or 0.0))
+    return out
+
+
+def _foreign_hold_pass(ctx: RunContext, page: int, out: list, holds: dict[str, dict],
+                       q_heads: dict[str, str] | None = None) -> int:
     """字框外来墨高置信闸（只降级；CV0 2026-11-30，Sheldon 定「高置信时拦下」）。→ 降级格数。
     出口闸标了 `hold` 的格（字框里带进上下邻字一大截）送审：doubt 码 `seg_defect`（待审原因归 seg_defect），
-    `evidence.seg_kind`＝bleed，`evidence.foreign_ink` 记分。人裁不动。开关在 cut_gate（`foreign_hold_nb`，书层写 0 关）。"""
+    `evidence.seg_kind`＝bleed（`q_heads` 给了且该格是质量分拦截的，写 `cut_quality:<头>`，CV4 12-08 SGW 要按原因统计），`evidence.foreign_ink` 记分。人裁不动。开关在 cut_gate（`foreign_hold_nb`，书层写 0 关）。"""
     if not holds:
         return 0
     n = 0
@@ -669,7 +694,8 @@ def _foreign_hold_pass(ctx: RunContext, page: int, out: list, holds: dict[str, d
             f = holds.get(rec.id)
             if f is None or rec.provenance == "human" or rec.channel == "human":
                 continue
-            rec.evidence = {**(rec.evidence or {}), "foreign_ink": f, "seg_kind": "bleed"}
+            kind = f"cut_quality:{q_heads[rec.id]}" if q_heads and rec.id in q_heads else "bleed"
+            rec.evidence = {**(rec.evidence or {}), "foreign_ink": f, "seg_kind": kind}
             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect"]))
             if rec.admit:
                 _demote(rec, "foreign_hold")
