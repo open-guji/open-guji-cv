@@ -354,8 +354,20 @@ _CIRCLE_MIN_SIDE = 20              # 字块短边下限（像素）
 _CIRCLE_SECTORS = 36               # 环带角度分格数
 
 
+def _round95(ys, xs) -> float:
+    """墨点协方差白化（消掉椭圆）后，外缘（p95）半径 / 中位半径：圈≈1.0–1.24，方形口≥1.277（史記 28 个方形口、300 个放行 ○ 实测，12-09）。"""
+    import numpy as np
+    p = np.c_[xs - xs.mean(), ys - ys.mean()].astype(float)
+    w, v = np.linalg.eigh(np.cov(p.T))
+    if w.min() <= 1e-9:
+        return 9.0
+    q = p @ (v @ np.diag(w ** -0.5) @ v.T).T
+    d = np.hypot(q[:, 0], q[:, 1])
+    return float(np.percentile(d, 95) / max(float(np.median(d)), 1e-9))
+
+
 def circle_shape(ink, *, in_band_min: float = 0.90, center_max: float = 0.02,
-                 ring_cov: float = 0.97, broken_cov: float = 0.72) -> tuple[str, dict]:
+                 ring_cov: float = 0.97, broken_cov: float = 0.72, round_max: float = 0.0) -> tuple[str, dict]:
     """格内二值墨（True=墨，二维 numpy）→ ("ring" 闭合圈 | "broken_ring" 断口圈 | "other", 特征)。只用几何，不看字形库、不看整理本字。
 
     ①墨外框宽高比 0.70–1.45；②以墨质心为圆心、墨到圆心的平均半径 r 为准，环带 [0.7r,1.3r] 内的墨占全部墨 ≥ `in_band_min`（圈外无别的字或大块噪点）；
@@ -382,6 +394,10 @@ def circle_shape(ink, *, in_band_min: float = 0.90, center_max: float = 0.02,
     if not (_CIRCLE_ASPECT[0] <= asp <= _CIRCLE_ASPECT[1]) or in_band < in_band_min or center > center_max:
         return "other", f
     if cov >= ring_cov:
+        if round_max > 0:                      # 只查闭合圈：断口弧白化后质心偏、比值本就大，不能用
+            f["round95"] = round(_round95(ys, xs), 3)
+            if f["round95"] >= round_max:
+                return "other", f              # 方形（口）：白化后外缘半径比圆大
         return "ring", f
     if cov >= broken_cov:
         return "broken_ring", f
@@ -410,7 +426,8 @@ def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: li
     frm = frozenset(p.symbol_shape_from)
     allow_broken = bool(p.symbol_shape_broken)
     kw = dict(in_band_min=p.symbol_shape_in_band, center_max=p.symbol_shape_center_max,
-              ring_cov=p.symbol_shape_ring_cov, broken_cov=p.symbol_shape_broken_cov)
+              ring_cov=p.symbol_shape_ring_cov, broken_cov=p.symbol_shape_broken_cov,
+              round_max=p.symbol_shape_round_max)
     n = 0
     for col in out:
         for rec in col.chars or []:

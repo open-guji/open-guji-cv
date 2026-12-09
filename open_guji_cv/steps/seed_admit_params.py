@@ -274,6 +274,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.symbol_shape,
      ("symbol_shape", "symbol_shape_broken", "symbol_shape_from", "symbol_shape_in_band", "symbol_shape_center_max",
       "symbol_shape_ring_cov", "symbol_shape_broken_cov")),
+    (lambda p: not (p.symbol_shape and p.symbol_shape_round_max > 0), ("symbol_shape_round_max",)),
     (lambda p: not p.shadow_veto, ("shadow_conf", "shadow_veto_variant_abstain")),
     (lambda p: p.lane_group_img_veto is None, ("lane_group_img_veto",)),
     (lambda p: not p.witness3_knn_veto, ("witness3_knn_veto",)),
@@ -873,6 +874,8 @@ class SeedAdmitParams(BaseModel):
     """判形阈值：环带 36 个角格有墨占比 ≥ 此值为闭合圈。"""
     symbol_shape_broken_cov: float = 0.72
     """判形阈值：环带角格覆盖 ≥ 此值为断口圈。"""
+    symbol_shape_round_max: float = 0.0
+    """方圆判据（缺省 0＝关，关时不进参数 dump）：>0 时字块白化后外缘半径比（round95）≥ 此值判方形、不当圈。建议 1.26（史記 300 个放行 ○ 最大 1.239、358 个口里 28 个方形口最小 1.277）；配 `symbol_shape_in_band` 0.85、`symbol_shape_center_max` 0.05 放宽粗圈用。"""
     symbol_ref_gap: bool = False
     """`symbol_ref_blank` 放宽到「整理本这里没字」（坐标对位没有这一位的条目，`coord.get(id) is None`，不是空格 `""`；
     A24 第 5 轮，长期计划线程转 SJ 史記 r9：ref_gap 里 17 格库首位是 ○、cov 0.92–0.999）。需 `symbol_ref_blank` 非空才生效。
