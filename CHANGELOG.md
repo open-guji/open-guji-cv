@@ -6,6 +6,13 @@
 
 ## [未发版]
 
+## [0.10.51] - 2026-12-09
+
+> 发版说明（CV0）：PATCH，从 dev cce399ef 切。配底库 b38、manager ≥0.7.108。
+> - **指纹变更：cell_state、group_decision、char_decide 起过期**（seed_admit 参数缺省变）。**各书 seed_admit 参数变→显示过期，不重跑、不 rerun --stale**；出过 v0.1 的册照旧不重跑。
+> - `seed_admit.symbol_shape` 缺省开 ○（CV3，GUJI-784，Sheldon 12-09 定）：粗圈放宽＋方圆判据，**只放 ○，其他符号仍送审；通道闸不变**。
+>   端到端（缺省前后同参数 decide-bench，CV4 跑）：史記（写本，small 2935，#23330／#23337）、全唐文（刻本，small 5354＋qtw-new 264）outcomes 全同，wrong_admit 0、human_leak 0、翻转 0；影子数据 史記 358／汉书 2455／脉经 1373／全唐文 2117 真字口囗回日曰四判圈 0。脉经、殿本 01 补测由 CV4 跟，有异常走下个 PATCH 回退。材料 ai-team domain/CV/CV3/符号放行通用化-2026-12-09/现状盘点-v0.md 十八节。
+
 ## [0.10.50] - 2026-12-09
 
 > 发版说明（CV0）：PATCH，从 v0.10.49 切，只 cherry-pick dev 4a4fae69；**不含** dev 9f6d732c（seed_admit 符号放行缺省开，等两版式端到端用例齐了另发）。配底库 b38、manager ≥0.7.108。

@@ -98,11 +98,13 @@ def test_override_admitted_other_char_not_counted(monkeypatch):
     assert r[1].evidence["demoted_from"] == {"channel": "match_ref", "by": "symbol_shape"}
 
 
-def test_params_off_by_default_and_dump():
-    assert "symbol_shape" not in SeedAdmitParams(db_path="x").model_dump()
-    assert "symbol_shape_ring_cov" not in SeedAdmitParams(db_path="x").model_dump()
-    d = SeedAdmitParams(db_path="x", symbol_shape="○").model_dump()
-    assert d["symbol_shape_ring_cov"] == 0.97 and d["symbol_shape_broken"] is True
+def test_params_default_on_and_off_dump():
+    """2026-12-09 起缺省开（GUJI-784）：缺省 dump 里有 ○ 与方圆判据；symbol_shape="" 关时附属键不进 dump。"""
+    d = SeedAdmitParams(db_path="x").model_dump()
+    assert d["symbol_shape"] == "○" and d["symbol_shape_in_band"] == 0.85
+    assert d["symbol_shape_center_max"] == 0.05 and d["symbol_shape_round_max"] == 1.26
+    off = SeedAdmitParams(db_path="x", symbol_shape="").model_dump()
+    assert "symbol_shape_ring_cov" not in off and "symbol_shape_round_max" not in off
 
 
 def test_blank_or_missing_ref(monkeypatch):
@@ -127,3 +129,25 @@ def test_round_max_broken_stays_strict():
     lab_strict = scs.circle_shape(ink, in_band_min=0.85, center_max=0.05)[0]
     lab_round = scs.circle_shape(ink, in_band_min=0.85, center_max=0.05, round_max=1.26)[0]
     assert lab_round in ("other", lab_strict)
+
+
+def _thick_ring(n, r, t):
+    return _ring(n=n, r=r, t=t)
+
+
+def test_default_params_two_layouts(monkeypatch):
+    """缺省参数端到端，两种格尺寸（大格 120px：殿本式；小格 60px：史記／汉书式）：
+    粗圈放行；方框口不放；整理本此位有字（口）不碰。"""
+    for n, r, t in ((120, 44, 7), (60, 22, 5)):
+        ring = _gray(_thick_ring(n, r, t))
+        sq = _gray(_square(n=n, h=r, t=t))
+        p = SeedAdmitParams(db_path="x")          # 全缺省：不显式写 symbol_shape
+        recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=False, char="口", doubts=["symbol"], provenance="", evidence={})
+                for s in (1, 2, 3)]
+        imgs = {1: ring, 2: sq, 3: ring}
+        import open_guji_cv.steps.seed_admit_common as C
+        monkeypatch.setattr(C, "_page_patch", lambda ctx, page, col, slot, sub: imgs[slot])
+        coord = {f"{B}:1:1": "", f"{B}:1:2": "", f"{B}:1:3": "口"}      # 3 号：整理本此位有字
+        nn = scs._symbol_shape_pass(NS(), 1, p, [ColumnAdmit(col=1, chars=recs)], {}, coord, {})
+        assert nn == 1 and [r_.admit for r_ in recs] == [True, False, False], (n, [r_.admit for r_ in recs])
+        assert recs[0].channel == "symbol_shape" and recs[0].char == "○"
