@@ -127,3 +127,25 @@ def test_pair_runs_v5_head_in_one_cell_next_to_blank():
     assert [o[0] for o in out] == [[1, 2]]
     assert pair_runs(g, spans, set(), 6, W - 6, P) == []          # 两格都算有字格时不并（两个独立的字）
     assert pair_runs(g, [(300, 388, True), (388, 482, True)], set(), 6, W - 6, P, blank=frozenset({1})) == []  # 列端空白格不配
+
+
+def test_v7_detect_head_split_into_two_halves_at_seam():
+    g = _col()
+    g[300:450, 25:88] = True           # 丽、門：中缝一道 12px 白缝，左右两半各成一块、都比小字高得多
+    g[300:450, 100:165] = True
+    assert detect_heads(g, 6, W - 6, 25, 975, P) == [(300, 449)]
+
+
+def test_v7_detect_diagonal_head_with_narrow_rows():
+    g = _col()
+    for y in range(300, 440):          # 乀：一道斜笔，每行都窄，但整块高 ≥0.9 格、外接宽够
+        xc = 40 + (y - 300) * 110 // 140
+        g[y, xc - 8:xc + 9] = True
+    assert detect_heads(g, 6, W - 6, 25, 975, P) == [(300, 439)]
+
+
+def test_v7_detect_head_with_dot_above_bar():
+    g = _col()
+    g[300:345, 80:110] = True          # 亠：居中小点
+    g[360:390, 25:165] = True          # 下面一道长横
+    assert detect_heads(g, 6, W - 6, 25, 975, P) == [(300, 389)]

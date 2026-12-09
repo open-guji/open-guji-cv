@@ -400,6 +400,10 @@ class BorderDetectParams(BaseModel):
     """网格模式下，没界行可验的开口段（整页只有版框、或某侧没有细线）的插值线按文字投影谷重拟，
     不再是版框两端按列距硬等分（全上古文 001：约 33 页 89 列整体偏 0.1–0.25 列，列图字贴一侧、夹注误判）。
     `params: {border_detect: {grid_text_fit: true}}`。缺省关不进参数 dump，产物与加字段前逐字节相同。"""
+    grid_pitch_auto: bool = False
+    """网格模式下，每页按竖向投影的自相关实测列距（先验 `col_pitch` ±25% 内取峰；峰不明显就用先验），
+    再拿这个页级列距去选版框对、算阈值。同一书各册页宽／留白不同、`col_pitch` 不必逐册手量（全上古文 100 册页宽 3900–4770px）。
+    `params: {border_detect: {grid_pitch_auto: true}}`，要求书／册已写 `col_pitch`（当先验）。缺省关不进参数 dump。"""
     grid_outer_trim: float = 0.0
     """网格模式（书级 `column_grid` 或点名页）下，首／末列宽于内列中位这么多倍就把外框线收到「内邻线往外一个
     中位列距」，先就近找细线、找不到按列距平移（`trim_outer_columns`）。给半叶图书口紧贴版框、网格模式把书口
@@ -567,6 +571,8 @@ class BorderDetectParams(BaseModel):
             d.pop("grid_half_rules", None)
         if isinstance(d, dict) and not self.grid_text_fit:
             d.pop("grid_text_fit", None)
+        if isinstance(d, dict) and not self.grid_pitch_auto:
+            d.pop("grid_pitch_auto", None)
         if isinstance(d, dict) and self.head_raise_scale == 1.0:
             d.pop("head_raise_scale", None)
         if isinstance(d, dict) and not self.head_raise_notch:
@@ -663,6 +669,8 @@ class BorderDetectStep(Step):
             lattice_kw["grid_half_rules"] = True
         if grid and p.grid_text_fit:       # 缺省关不传
             lattice_kw["grid_text_fit"] = True
+        if grid and p.grid_pitch_auto:     # 缺省关不传
+            lattice_kw["grid_pitch_auto"] = True
         # 弯页门槛：给了才传（缺省＝代码常数，与加字段前的调用一模一样）
         bend_kw = {"bend_w80_med": p.bend_w80_med} if p.bend_w80_med is not None else {}
         if p.outer_bar:            # 缺省关不传
