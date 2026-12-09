@@ -544,7 +544,7 @@ _DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip")
 _DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "bracket_vline_cut", "inner_frame_cut",
                 "inner_frame_local", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile", "inner_frame_only", "inner_frame_fit2",
                 "inner_frame_snap", "inner_frame_keep_cross",
-                "end_frame_refit", "jiazhu_keep_residue", "jiazhu_tail_whole")
+                "end_frame_refit", "jiazhu_keep_residue", "jiazhu_tail_whole", "rebinarize", "scratch_empty")
 #: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
 _DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row", "manual_ink_fit",
                         "frame_band_dense", "frame_line_tail_all", "own_ink_trim")   # 12-03 改缺省开（朱楓林集列端粘框，cv2 脉经／史記／汉书 A/B 变坏 0）
@@ -553,6 +553,10 @@ _DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty"
 class CellShrinkParams(BaseModel):
     strategy: str = "component_owner"     # | padding_box
     padding_ratio: float = 0.08          # 紧框收好后四周外扩 这个比例×格高（字块留边）
+    rebinarize: bool = False
+    """（2026-12-09，缺省关）2e 读列图时先二值化（<128 记 0、其余 255，已两值的不变）：字块 `char_patch` 全是 0／255，
+    没有灰边。只动 2e 读到的图，2d 之前仍读灰度（boundary_net 等按灰度训练，整条链二值会让个别格的折线缝丢，见 NOTES）。
+    关着不进 dump。"""
     own_ink_trim: bool = True
     """（2026-12-03，缺省开）框只留本格自己的墨：紧框里的连通墨按**整块**判归属——高≥0.12 格高、质心落在本格行区间之外、整块大半（>70%）在框外的，
     算邻字拖进来的，抹白；框只收被抹的墨探出的那几边、
@@ -667,6 +671,11 @@ class CellShrinkParams(BaseModel):
     ink_blob_empty: bool = True
     """一整团实心墨（墨点、污渍）的格记空，旗 `ink_blob`（extractor `is_ink_blob`，见 `INK_BLOB_*`）。缺省关＝旧行为。
     开（全唐文 S6）：011:68:1:14 是夹在空格里的一团墨，列端渣格闸够不着，被当字（2026-11-05）。"""
+
+    scratch_empty: bool = False
+    """夹注半格里只剩一道细划痕（墨最粗处不到 0.05 格高）的，记空、旗 `scratch_only`（extractor `SCRATCH_THICK`）。
+    缺省关（关着不进 dump，各书产物不过期）；康熙字典殿本书层写 `scratch_empty: true` 开（2026-12-09 第3册 74:2 格4a：
+    纸面刮痕斜穿半格，被当字进待审、认成「卜」）。"""
 
     end_dash_row: bool = True
     """列首／列尾格端区里成排的虚线短划（写本内框细线印成一串短划、整页拟不出内线的页）整排抹白
@@ -1404,7 +1413,7 @@ class CellShrinkStep(Step):
         if not cols:
             return {}
         cell_h = float(np.median([cc.period for cc in cols]))
-        imgs = {cc.col: ctx.image("column_image", column_key(page, cc.col)) for cc in cols}
+        imgs = {cc.col: _col_image(ctx, column_key(page, cc.col), ctx.params_for(self)) for cc in cols}
         out = {}
         for key, bottom in (("frame_lines_bottom", True), ("frame_lines_top", False)):
             edge = {cc.col: cc.border_bottom if bottom else cc.border_top for cc in cols}
@@ -1453,7 +1462,7 @@ class CellShrinkStep(Step):
                     # 线字侧边沿在列图里的 y（列宽上取最靠字的那端）：extractor 列端剥框渣只剥贴着它的
                     img = imgs.get(cc.col)
                     if img is None:
-                        img = ctx.image("column_image", column_key(page, cc.col))
+                        img = _col_image(ctx, column_key(page, cc.col), ctx.params_for(self))
                     mapper = ColumnMapper.of(wins.page_size[0], wrec)
                     w = img.shape[1]
                     edges = {}
@@ -1551,6 +1560,7 @@ class CellShrinkStep(Step):
                      **({"long_rule_outer": True} if p.long_rule_outer_only else {}),
                      **({"tail_one_abs": True} if p.tail_one_abs else {}),
                      **({"ink_blob_empty": True} if p.ink_blob_empty else {}),
+                     **({"scratch_empty": True} if p.scratch_empty else {}),
                      **({"end_dash_row": True} if p.end_dash_row else {}),
                      **({"frame_band_dense": True} if p.frame_band_dense else {}),
                      **({"frame_line_tail_all": True} if p.frame_line_tail_all else {})},
@@ -1665,7 +1675,7 @@ class CellShrinkStep(Step):
         `alt_id`：一列多份备选里第二份起的号（a2…），字块键接序号、产出列带 alt_id；a1 与单份备选传 None（同旧）。"""
         if not cc.ok:
             return ColumnChars(col=cc.col, ok=False, error=cc.error, alt_id=alt_id)
-        img = ctx.image("column_image", column_key(page, cc.col))
+        img = _col_image(ctx, column_key(page, cc.col), ctx.params_for(self))
         wrec = wins.column(cc.col)
         mapper = (ColumnMapper.of(page_w, wrec) if wrec else None)
         inner_edges: dict | None = {} if (ctx.params_for(self).inner_frame_cross_stop or ctx.params_for(self).inner_frame_clip_pad) else None  # type: ignore[attr-defined]
@@ -1763,7 +1773,7 @@ class CellShrinkStep(Step):
             # 这里没有可交付的图块，但 Step3 认为这里应该有字」的
             # 格位，而不是永远无声无息。
             if (patch_key is None and s3_kind in ("char", "jiazhu") and "lost_patch" not in flags
-                    and not frame_bar):
+                    and not frame_bar and "scratch_only" not in flags):
                 flags.append("lost_patch")
             recs.append(CharRec(
                 id=f"{ctx.book.id}:{page}:{cc.col}:{slot}{inst.sub or ''}",
@@ -1862,7 +1872,7 @@ class CellShrinkStep(Step):
                 return got[0]
         cimg = memo["imgs"].get(col) if memo is not None else None
         if cimg is None:
-            cimg = ctx.image("column_image", column_key(page, col))
+            cimg = _col_image(ctx, column_key(page, col), ctx.params_for(self))
             if memo is not None:
                 memo["imgs"][col] = cimg
         img = cimg.copy()
@@ -1948,6 +1958,14 @@ _OWN_MIN_H = 0.12      # own_ink_trim：整块连通墨高占格高不到这么�
 _OWN_IN_MAX = 0.30     # 整块连通墨落在本框内的不超过这么多、且质心在本格行区间外，才算邻字探进来的残笔
 _OWN_MIN_GAIN = 0.03   # 各边收缩都不到格高这么多的不动（脉经 1:40:7:1 两边各收 2px，金标把边缘墨算在框内）
 _OWN_KEEP = 0.8        # 抹完框内墨不到原来这么多就不动（两字笔画相连的别抹掉本字：汉书 02:2:8:18「會」下半「日」连着下字，占框内墨 0.33）
+
+
+def _col_image(ctx, key, p):
+    """列图；`rebinarize` 开时二值化（见参数说明）。"""
+    img = ctx.image("column_image", key)
+    if getattr(p, "rebinarize", False) and img is not None and img.ndim == 2:
+        img = np.where(img < 128, 0, 255).astype(np.uint8)
+    return img
 
 
 def _column_comps(img: np.ndarray):
