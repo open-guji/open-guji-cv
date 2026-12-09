@@ -1829,6 +1829,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_net: str = "",
                     nested_pair_gate: float = 0.0,
                     nested_note: bool = False,
+                    jiazhu_seam_snap: float = 0.0,
                     grid_adjust=None,
                     jiazhu_heads=None,
                     half_a_left=None,
@@ -2249,6 +2250,14 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 lone_veto={q for p_ in solo for q in (p_ - 1, p_ + 1)},
                 split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold),
                 ink_frac=lambda pos: float((jzp[pos] < ink_threshold).mean()))
+        # 夹注缝吸附（`row_segment.jiazhu_seam_snap`）：量不出缝、补进段的格（分类器 second_opinion／段端收编取 `forced_split_center`），
+        # 缝离上下 ±3 格量到的缝中位数超过容差的吸过去（康熙字典 v03：右行已空、左行一个字的格，中点缝把字劈成两半）。
+        if jiazhu_seam_snap > 0 and runs:
+            runs.update(jiazhu_split.snap_seams(runs, {p_: r_[0] for p_, r_ in entries if r_ is not None},
+                                                tol=jiazhu_seam_snap * ruler))
+            runs.update(jiazhu_split.rule_split_cells(
+                runs, {p_: r_[0] for p_, r_ in entries if r_ is not None}, jzp,
+                cands=nonblank - set(solo) - one_half - main_pos - jz_big - tail_a, ink_threshold=ink_threshold))
         # `nested_pair_gate`：分类器中等把握＋整宽格中间有空缝、两侧有墨的並排两小字格（72:7:9「寄｜一」），见 `jiazhu_net.nested_pair_gate`。
         # 放在所有判据之后、只补还没被任何判据认下的格：不抢段端收编、半格、單行小注已经认下的格（关时整段不进，逐字节不变）
         if nested_pair_gate > 0 and jz_p and not _mid_rule_line(col_ink):
