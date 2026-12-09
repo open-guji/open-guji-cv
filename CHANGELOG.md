@@ -6,6 +6,13 @@
 
 ## [未发版]
 
+## [0.10.49] - 2026-12-09
+
+> 发版说明（CV0，KX 要）：PATCH，从 dev b6d4947b 切。配底库 b38、manager ≥0.7.108。
+> - **指纹：对 v0.10.48 0 步变**（code_equiv 已登；row_segment 由 CV0 在晉書第 2 册 9 页补证）。**各书不用升。**
+> - 新开关 `border_detect.snap_revert_straight`（KX，缺省关）：重定位候选几乎就是直线却被压线护栏拒掉时整条改用直线。
+> - `row_segment.thin_strip_fix` 开着时 `thin_strip_rev` 进参数 dump（CV2），以后改细条判据只让开了的书过期。
+
 ## [0.10.48] - 2026-12-09
 
 > 发版说明（CV0）：PATCH，从 dev 96ca4753 切。配底库 b38、manager ≥0.7.108。
