@@ -371,7 +371,8 @@ def circle_shape(ink, *, in_band_min: float = 0.90, center_max: float = 0.02,
     """格内二值墨（True=墨，二维 numpy）→ ("ring" 闭合圈 | "broken_ring" 断口圈 | "other", 特征)。只用几何，不看字形库、不看整理本字。
 
     ①墨外框宽高比 0.70–1.45；②以墨质心为圆心、墨到圆心的平均半径 r 为准，环带 [0.7r,1.3r] 内的墨占全部墨 ≥ `in_band_min`（圈外无别的字或大块噪点）；
-    ③圆心附近（< 0.45r）墨占比 ≤ `center_max`（空心）；④环带内 36 个角格有墨的占比 cov：≥ `ring_cov` ring，≥ `broken_cov` broken_ring。"""
+    ③圆心附近（< 0.45r）墨占比 ≤ `center_max`（空心）；④环带内 36 个角格有墨的占比 cov：≥ `ring_cov` ring，≥ `broken_cov` broken_ring。
+    `round_max`>0（方圆判据）时：闭合圈要白化外缘半径比 < round_max；断口圈仍须 in_band≥0.90、center≤0.02（放宽粗圈只给闭合圈）。"""
     import numpy as np
     h, w = ink.shape
     f: dict = {"w": int(w), "h": int(h)}
@@ -400,6 +401,8 @@ def circle_shape(ink, *, in_band_min: float = 0.90, center_max: float = 0.02,
                 return "other", f              # 方形（口）：白化后外缘半径比圆大
         return "ring", f
     if cov >= broken_cov:
+        if round_max > 0 and (in_band < 0.90 or center > 0.02):
+            return "other", f                  # 放宽粗圈（in_band／center 调低）只给闭合圈；断口弧仍按严格口径（殿本整格裁图里的杂墨会过松门）
         return "broken_ring", f
     return "other", f
 

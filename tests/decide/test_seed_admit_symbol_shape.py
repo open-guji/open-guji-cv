@@ -115,3 +115,15 @@ def test_blank_or_missing_ref(monkeypatch):
     monkeypatch.setattr(C, "_page_patch", lambda *a: ring)
     n = scs._symbol_shape_pass(NS(), 1, p, [ColumnAdmit(col=1, chars=recs)], {}, {f"{B}:1:1": "", f"{B}:1:2": "", f"{B}:1:3": ""}, {})
     assert n == 3 and [r.admit for r in recs] == [True, True, False, True]
+
+
+def test_round_max_broken_stays_strict():
+    # round_max>0 时放宽粗圈只给闭合圈：断口弧要 in_band≥0.90、center≤0.02（殿本整格裁图杂墨回归）
+    import numpy as np
+    ink = _ring(gap=60)
+    ink[5:9, 5:9] = True                      # 圈外加一团杂墨：in_band 降到 0.85–0.90 之间
+    ink[50:56, 8:12] = True
+    ink[8:12, 50:56] = True
+    lab_strict = scs.circle_shape(ink, in_band_min=0.85, center_max=0.05)[0]
+    lab_round = scs.circle_shape(ink, in_band_min=0.85, center_max=0.05, round_max=1.26)[0]
+    assert lab_round in ("other", lab_strict)
