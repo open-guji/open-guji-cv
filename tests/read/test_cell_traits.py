@@ -223,8 +223,8 @@ def test_cellq_scores_and_unrated():
         s, e = {"cut": .1, "merged": .2}, {}
         apply_cellq(s, e, qcol, slot, None, .3)
         got[slot] = (s, e["cellq"]["state"])
-    assert got[2] == ({"cut": .8, "merged": .2, "split": .4}, "scored")
-    assert got[1] == ({"cut": 0.0, "merged": 0.0, "split": 0.0}, "below_keep")
+    assert got[2] == ({"cut": .8, "merged": .2, "split": .4, "foreign": .1}, "scored")
+    assert got[1] == ({"cut": 0.0, "merged": 0.0, "split": 0.0, "foreign": 0.0}, "below_keep")
     assert got[3] == ({"cut": .1, "merged": .2}, "unrated")
     s, e = {"cut": .1}, {}
     apply_cellq(s, e, None, 1, None, .3)
