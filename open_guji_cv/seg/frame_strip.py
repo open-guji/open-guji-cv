@@ -36,8 +36,13 @@ class FrameStripParams(BaseModel):
     link: float = 0.15         # 直条离拐弯片多近才跟着抹（×s）
     core_long: float = 0.55    # 抹完剩下的墨外接框长边至少（×s）
     core_short: float = 0.3    # 短边至少（×s）
+    split_len: float = 0.25        # 断开的框：横／竖边片至少这么长（×s）
+    split_thin: float = 0.05       # 断开的框：边片的平均线粗（面积／长）至多这么多（×s）
     fringe_grow: int = 2           # 抹后向外吞抗锯齿灰边的圈数（0＝不吞）
     keep_min: float = 0.3      # 抹完剩下的墨至少占原来的几成，否则整格不抹
+
+
+_DBG: list | None = None     # 调试：不为 None 时往里记候选块与判据（只给离线分析用）
 
 
 def _ring(ink: np.ndarray, p: FrameStripParams):
@@ -127,6 +132,8 @@ def frame_strip_mask(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
         if len(ds) >= 3 and max(d[2] for d in ds) - min(d[1] for d in ds) >= 0.5 * span:
             for i, _, _ in ds:
                 cand[i] = (True, 0.0)
+    if _DBG is not None:
+        _DBG.append(("cand", {i: (st[i].tolist(), v) for i, v in cand.items()}, n))
     strong = any(v[0] for v in cand.values())
     cand = {i: v for i, v in cand.items() if v[0] or (strong and v[1] <= p.piece_thick * s)}
     if not cand:
@@ -160,6 +167,10 @@ def frame_strip_mask(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
             continue
         if ((dx < b) & (dy >= p.bend * s)).any() and ((dy < b) & (dx >= p.bend * s)).any():
             bent |= lab == i
+    if _DBG is not None:
+        _DBG.append(("bent", sorted(int(i) for i in cand if bent[lab == i].any()), "out", sorted(int(i) for i in cand if out[lab == i].any())))
+    if not bent.any():
+        bent = _split_frame_evidence(lab, st, cand, out, rad, s, b, cz, p, ink.shape)     # 断成几段的框：一条横边＋一条竖边（或一块角）
     if not bent.any():
         return np.zeros((h, w), bool)
     near = cv2.distanceTransform((~bent).astype(np.uint8), cv2.DIST_L2, 3)
@@ -185,6 +196,39 @@ def _on_framed_side(m: np.ndarray, bent: np.ndarray, b: int) -> bool:
         if side and bool(inside.all()):
             return True
     return False
+
+
+def _split_frame_evidence(lab, st, cand, out, rad, s, b, cz, p, shape) -> np.ndarray:
+    """框断成几段（印得断断续续、被切掉一截）时没有「一块拐弯片」，退一步：候选里**同时**有细而长的横边（贴上／下边带）
+    和细而长的竖边（贴左／右边带），或有一块贴角的细片（八角削角、框角），就认作框，这些片都算拐弯片。
+    只有横边（二、三、字底横）或只有竖边（单竖线归列图条带层）不算；片须是细线（半径 ≤ bent_thick×s/2）、不碰 ≥3 个角、
+    横竖各 ≥ split_len×s 长。"""
+    h, w = shape
+    hs, vs, cs = [], [], []
+    for i in cand:
+        x, y, cw, ch, _ = (int(v) for v in st[i])
+        m = lab == i
+        if not out[m].any():
+            continue
+        if float(rad[m].max()) > p.bent_thick * s / 2:
+            continue
+        c = max(2, int(round(p.square_corner * s)))
+        if sum(bool(m[ys, xs].any()) for ys in (slice(0, c), slice(h - c, h)) for xs in (slice(0, c), slice(w - c, w))) >= p.square_corners:
+            continue
+        inL, inR, inT, inB = x + cw <= b, x >= w - b, y + ch <= b, y >= h - b
+        a = float(st[i][4])
+        mean_t = a / max(cw, ch)                                  # 平均线粗（斜一点的线 bbox 厚度不准，用面积／长）
+        if mean_t <= p.split_thin * s and ch <= 0.2 * s and cw >= p.split_len * s and (inT or inB):
+            hs.append(i)
+        elif mean_t <= p.split_thin * s and cw <= 0.2 * s and ch >= p.split_len * s and (inL or inR):
+            vs.append(i)
+        elif (x + cw <= cz or x >= w - cz) and (y + ch <= cz or y >= h - cz) and max(cw, ch) >= 0.1 * s:
+            cs.append(i)
+    if _DBG is not None:
+        _DBG.append(("split", hs, vs, cs))
+    if not ((hs and vs) or cs):
+        return np.zeros((h, w), bool)
+    return np.isin(lab, hs + vs + cs)
 
 
 def frame_strip(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:

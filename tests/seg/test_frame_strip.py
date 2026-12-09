@@ -68,3 +68,21 @@ def test_gray_fringe_of_erased_frame_is_erased_too():
     ring[:6, :] = ring[-6:, :] = ring[:, :6] = ring[:, -6:] = True
     assert (o[ring] >= 250).all()
     assert (o[30:50, 30:50] == g[30:50, 30:50]).all()   # 字不动
+
+
+def test_broken_frame_pieces_top_bar_and_right_vertical_removed():
+    """断成几段的框（一条横边＋一条竖边，没有一块拐弯片）也认：书名框印得断断续续。"""
+    g = _glyph()
+    cv2.line(g, (4, 2), (40, 2), 0, 2)         # 上边断成两段
+    cv2.line(g, (46, 2), (62, 2), 0, 2)
+    cv2.line(g, (77, 6), (77, 60), 0, 2)       # 右边竖线，与横边不相连
+    m = frame_strip_mask(g, P)
+    assert m[0:4, 10].any() and m[30, 74:79].any() and not m[40, 40]
+
+
+def test_bar_plus_vertical_inside_char_not_taken_for_frame():
+    """字内部的横＋竖（不贴边带）不算框。"""
+    g = np.full((80, 80), 255, np.uint8)
+    cv2.line(g, (20, 30), (60, 30), 0, 3)
+    cv2.line(g, (40, 20), (40, 70), 0, 3)
+    assert not frame_strip_mask(g, P).any()
