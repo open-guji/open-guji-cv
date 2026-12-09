@@ -6,6 +6,13 @@
 
 ## [未发版]
 
+## [0.10.43] - 2026-12-09
+
+> 发版说明（CV0，KX 要）：PATCH，从 dev 85b0eb54 切。配底库 b38、manager ≥0.7.108。
+> - **指纹：对 v0.10.42 0 步变**（border_detect 改动已登 code_equiv：全上古文 001 8 页、晉書第 2 册 9 页 grid_pitch_auto 关时逐字节同）。big_head v7 只改 seg/big_head.py，只让开了 big_head 的康熙字典过期。**各书不用升。**
+> - big_head v7（KX）：中缝两半大字（丽、門）、斜笔大字（乀）、带点大字（亠）。
+> - 新开关（缺省关）：`border_detect.grid_pitch_auto`——网格模式按页实测列距，col_pitch 当先验（CV2）。
+
 ## [0.10.42] - 2026-12-09
 
 > 发版说明（CV0，SGW 要）：PATCH，从 dev a093ea29 切。配底库 b38、manager ≥0.7.108。
