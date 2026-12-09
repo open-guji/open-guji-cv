@@ -677,7 +677,8 @@ class CellShrinkParams(BaseModel):
     缺省关（关着不进 dump）；康熙字典殿本书层写 `partition_head_keep: true` 开（2026-12-09 第3册 37:2「唐」头被切进书名框上沿格）。"""
 
     scratch_empty: bool = False
-    """夹注半格里只剩一道细划痕（墨最粗处不到 0.05 格高）的，记空、旗 `scratch_only`（extractor `SCRATCH_THICK`）。
+    """夹注半格里只剩一道细长竖条（划痕、书名框竖线：墨最粗处<0.055 格高且高宽比≥3），或單行小注整格里只有书名框上沿（细、扁、
+    撑满整格）的，记空、旗 `scratch_only`（extractor `SCRATCH_*`／`BAR_*`；「一」「二」「○」不算，第3册 KX A/B 校准）。
     缺省关（关着不进 dump，各书产物不过期）；康熙字典殿本书层写 `scratch_empty: true` 开（2026-12-09 第3册 74:2 格4a：
     纸面刮痕斜穿半格，被当字进待审、认成「卜」）。"""
 
@@ -1720,6 +1721,7 @@ class CellShrinkStep(Step):
                 multi_above[pb] = cp    # pb 是切点的下格 → 切点在 pb 上方
         own_trim = bool(ctx.params_for(self).own_ink_trim)  # type: ignore[attr-defined]
         cell_by_pos = {c.pos: c for c in cc.cells if c.kind == "char"}
+        cell_any = {c.pos: c for c in cc.cells}
         own_comps = _column_comps(img) if own_trim else None
         recs: list[CharRec] = []
         for inst, patch in self._extract_column(ctx, page, cc, img, frame_lines):
@@ -1751,6 +1753,15 @@ class CellShrinkStep(Step):
             frame_bar = "roster" not in cc.flags and _is_raised_frame_bar(slot, cell_type, bbox, cc)
             if frame_bar:
                 cell_type, has_patch = "empty", False
+            # 單行小注整格里只有书名框上沿（细、扁、撑满整格）：scratch_empty 开时记空（殿本第3册 37:2 格2）
+            title_bar = False
+            if (not frame_bar and has_patch and not inst.sub and cell_type == "char" and pos in cell_any
+                    and step3_kind.get(pos) == "jiazhu" and ctx.params_for(self).scratch_empty):  # type: ignore[attr-defined]
+                from ..clustering.extractor import is_title_bar
+                _c = cell_any[pos]
+                title_bar = is_title_bar(patch, float(cc.period), float(_c.x1 - _c.x0))
+                if title_bar:
+                    cell_type, has_patch = "empty", False
             cand_variants: list[CandidatePatch] = []
             if not alt and not inst.sub and has_patch and cell_type == "char":
                 cand_variants = self._cand_variants(
@@ -1759,7 +1770,7 @@ class CellShrinkStep(Step):
             if has_patch and cell_type == "char":
                 ctx.cache.put(ctx.book.id, "char_patch", key, _upright(ctx, patch))
                 patch_key = key
-            flags = list(inst.flags) + (["frame_bar"] if frame_bar else [])
+            flags = list(inst.flags) + (["frame_bar"] if frame_bar else []) + (["scratch_only"] if title_bar else [])
             if pos in big_head_pos:                  # Step3 并出来的字头大字（row_segment `big_head`）：旗带到字块，下游质检按它豁免「格高离群／并格」
                 flags.append("big_head")
             if (cc.col, slot, inst.sub or "") in seal:

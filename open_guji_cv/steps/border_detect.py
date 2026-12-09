@@ -540,6 +540,9 @@ class BorderDetectParams(BaseModel):
     支撑才收；磨没的线不动。不看页级 w80 门槛、也不看书级 `vline_polyline`。79 页版面金标上偏 >5px 的线 88→19。
     换了线的直线页整页转三段格式。逐行追不到细墨的淡线再看灰度暗度分段找（淡线兜底，11-25）。
     2026-11-25 起缺省开（用户定），进参数 dump；不要就在册配置写 false。"""
+    snap_revert_straight: bool = False
+    """界行重定位被「压界行不许比直线少」护栏拒掉、而现役折线压界行比例比直线还低时，整条退回直线（`impl/keben/border.snap_verticals_to_evidence(revert_straight=True)`，
+    KX 12-09，殿本 v03 p66 相邻三条线上段一起折进字里、c5／c7 右行被裁）。缺省关、关时不进参数 dump，产物逐字节不变。"""
     head_raise_pretrack: bool = True
     """抬头框探测用逐线追墨（`vline_track`）**之前**的竖线（`impl/keben/border.detect_borders(head_raise_pretrack=True)`，2026-12-01，CV1）：
     追墨后的竖线外推到上版框上方会偏几 px，抬头列的墙线判据对窗口位置很敏感，殿本 03:98 第 7 列（「世祖章皇…」）因此丢抬头、
@@ -552,6 +555,8 @@ class BorderDetectParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and not self.top_snap_bar:
             d.pop("top_snap_bar", None)
+        if isinstance(d, dict) and not self.snap_revert_straight:
+            d.pop("snap_revert_straight", None)
         if isinstance(d, dict) and not self.vline_override_robust_slope:
             d.pop("vline_override_robust_slope", None)
         if isinstance(d, dict) and not self.column_grid_pages:
@@ -677,6 +682,8 @@ class BorderDetectStep(Step):
             bend_kw["outer_bar"] = True
         if p.vline_track:          # 缺省关不传
             bend_kw["vline_track"] = True
+        if p.snap_revert_straight:  # 缺省关不传
+            bend_kw["snap_revert_straight"] = True
         # 页级人给版框位置：本页写了才传
         hint = p.hline_hints.get(page) or {}
         bad = set(hint) - {"top", "bottom"}

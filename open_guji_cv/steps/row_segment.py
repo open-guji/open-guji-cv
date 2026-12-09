@@ -1788,6 +1788,9 @@ class RowSegmentParams(BaseModel):
                 d.pop(k_, None)
         else:
             d["lattice_rev"] = _lattice.LATTICE_REV      # 候选出法一改，只让开了的书判过期
+        if self.thin_strip_fix:
+            from ..impl.keben.thin_strip import THIN_STRIP_REV   # 不进 code_deps：开着时才把修订号记进 dump
+            d["thin_strip_rev"] = THIN_STRIP_REV
         if self.big_head:
             d["big_head_rev"] = _big_head.BIG_HEAD_REV   # 并格判据一改，只让开了的书判过期
         if not self.alt_cut:

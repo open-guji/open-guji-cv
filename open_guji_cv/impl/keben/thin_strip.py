@@ -18,6 +18,8 @@ import statistics
 
 import numpy as np
 
+#: 判据一改就加一：只让开了 `thin_strip_fix` 的书判过期（模块不进 code_deps，同 big_head_rev）。
+THIN_STRIP_REV = 1
 THIN_FRAC = 0.43     # 矮格门槛：< 0.43×列内字格高中位数（汉书 01 四例：笔画细条 0.14–0.41，真「二」0.46 不动）
 MIN_FRAC = 0.4       # 挪后两格都不得矮于 0.4×med（真「二」只有字高的一半多）
 GAIN = 0.85          # 偏差和要降到原来的 0.85 倍以内
