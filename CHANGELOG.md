@@ -15,6 +15,8 @@
 > - 用例：刻本 晉書第 2 册 9 页每页 0.3–1.5 s（CV0），刻本夹具 3 页每页 0.06–0.09 s（CV3）；写本真书云端无产物未跑，沿用 11-30 基线（亮灯 0.4–2.2%），有产物的线跑 read-3d-vol 有异常 CV3 回退缺省。
 
 - MINOR 倾向（指纹变更：cell_traits 起过期（check_fp_change 只此一步）；缺省改动，Sheldon 12-09 定，CV3）：3d `cell_traits` 缺省开（`enabled`、`cellq`、`p_map` 缺省 true，`p_bands` 缺省＝gold-random v1 分带表，`cellq_keep` 缺省 0.3 与 `cut_gate.quality_keep` 一致）。后面各书跑 process 时每格带 `cell_traits`（cut／border／residue／stain／merged／blank 原始分，已开 cut_gate `cell_quality` 的书另有 `split`／`foreign` 与 `defect`／`foreign` 的整册口径 p）。出过 v0.1 的册显示过期，不重跑。关＝书配置 `cell_traits.enabled: false`。
+- **指纹变更（cut_gate 起过期；CV2 2026-12-09，Sheldon 令「设置全面打开，格子尽量多带 cell-trait」，CV3 要）**：出口闸字框质量打分缺省开。`cut_gate.cell_quality` 缺省 `cellq_v2`、`seam_mask` 缺省开、`quality_keep` 缺省 0.3→0.05（3d 才有整册口径的 p：<0.05 与 0.05–0.3 分得开）；每列 manifest 新键 `quality_keep`（打分时的值，有 `quality_model` 才落，3d 读它免两处配置对不上）。**不多拦格**：配置没写 `cell_quality`（用缺省）且没写 `quality_hold_cell` 时，拦截档缺省 0＝只打分不拦；配置显式写了 `cell_quality` 的书（文渊阁组、史記、脉经 2 等）`quality_hold_cell` 仍缺省 0.9，拦截行为同前。要关打分写 `cut_gate: {cell_quality: ""}`。`quality_sum` 仍只加 ≥0.3 的格。开着要 torch 与 `cellq_v2` 权重（`guji model fetch`），缺了整页失败（preflight 会拒跑，旧书需 `--allow-missing-deps` 才放行）。出过 v0.1 的册只标过期，不重跑。
+
 ## [0.10.51] - 2026-12-09
 
 > 发版说明（CV0）：PATCH，从 dev cce399ef 切。配底库 b38、manager ≥0.7.108。

@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
-from pydantic import BaseModel, model_serializer
+from pydantic import BaseModel, model_serializer, model_validator
 
 from ..core.book import _expand_pages
 from ..core.spec import GateLevel, GateSpec, StepSpec, column_key
@@ -175,7 +175,7 @@ class CutGateParams(BaseModel):
     #: 量的是实际字块；折线没抠干净留在字块里的残笔仍算邻字墨。没折线的格不受影响。`cells_foreign` 里 `nb` 记抹墨后的值，
     #: 另记 `nb_rect`（照矩形量的旧值）。拦截档（`foreign_hold_nb`）两条都要：照矩形量 ≥ `foreign_hold_nb`（阈值是按它标定的）
     #: 且抹墨后仍 ≥ `foreign_nb_min`（字块里确实还留着邻字墨）。
-    seam_mask: bool = False
+    seam_mask: bool = True
     foreign_nb_min: float = 0.1
     foreign_out_min: float = 0.03
     frame_line_rows: int = 3
@@ -224,7 +224,7 @@ class CutGateParams(BaseModel):
     #: 不加列旗**。已进 `cells_foreign` 的格补记 nb_blob；矩形量没过、nb_blob ≥ `foreign_nb_min` 的格另记一条 hits＝
     #: `cell_foreign_blob`。缺省关（关时不进参数 dump、产物逐字节不变）；CV0 量拦截档查准后再定换不换判据。
     foreign_blob: bool = False
-    #: **字框质量模型**（2026-11-30，CV2；缺省关，关时相关键都不进参数 dump、不调模型、产物逐字节不变）：
+    #: **字框质量模型**（2026-11-30，CV2；**2026-12-09 起缺省开 `cellq_v2`、`seam_mask`、`quality_keep` 0.05，缺省不写 `cell_quality` 的书拦截档为 0＝只打分不拦**；写 `cell_quality: ""` 关，关时相关键都不进参数 dump、不调模型）：
     #: `cell_quality`＝models 目录名（如 `cellq_v1`），空＝关。开了就读 `char_index` 紧框与原图，一页一批过小 CNN
     #: （`gates/cell_quality.py`），每格四个分 foreign／trunc／merge／split。四个分里最大的 ≥ 0.3 的格记进本列
     #: `cells_quality`，列级 `quality_sum`＝这些格最大分之和。旗（不算错）：格级 `cell_quality_low`（最大分 ≥ `quality_flag_min`）、
@@ -245,7 +245,7 @@ class CutGateParams(BaseModel):
     #: 拦截只看这几个头（逗号分隔，取它们的最大分比 hold 门槛）。缺省不含 split：殿本 05 册单格 ≥0.9 的 19 格里 split 头 10 格，
     #: 多是「五下上工井卜」这类笔画简单的字被判成半个字、框其实对；全唐文「二」「八」同样（CV0 2026-12-01，ai-team
     #: domain/CV/CV0/字框质量模型-按版式AB-2026-12-01/）。split 头仍记分、记旗，只是不拦。缺省值不进参数 dump。
-    cell_quality: str = ""
+    cell_quality: str = "cellq_v2"
     quality_hold_heads: str = "foreign,merge,trunc"
     quality_calib: str = ""
     quality_col_flag: float = 0.15
@@ -255,7 +255,7 @@ class CutGateParams(BaseModel):
     quality_hold_col_min: float = 0.5
     #: 进 `cells_quality` 的最低分（缺省 0.3＝历来口径，不写进参数 dump、产物逐字节不变）。调低（如 0.05）多记低分格（调高则少记；拦截的格总是记），
     #: 不影响旗、拦截档与 `quality_sum`（`quality_sum` 仍只加 ≥0.3 的格）。CV3 3d 的 cell_traits 取头分做校准时用（CV2 12-07）。
-    quality_keep: float = 0.3
+    quality_keep: float = 0.05
     #: **列旗拦截**（CV0 2026-12-03）：逗号分隔的列旗前缀（如 `jiazhu_row_split`）。本列切分产物（row_segment）或格级闸
     #: 带以它开头的旗时，本列正文字格全记 `hold`（并进 `cells_foreign`，`hits` 记 `col_flag_hold`），定字收尾降回待审
     #: seg_defect。人钉的格不拦（`manual_cell_keys`）。脉经去钉重切金标页：带 `jiazhu_row_split+N` 的人核列 8 列错 7 列
@@ -269,6 +269,16 @@ class CutGateParams(BaseModel):
     #: 产物 `alt_quality`，收尾在备选那一遍按 (列, alt_id) 读它拦下。
     quality_hold_alt: bool = False
 
+
+    @model_validator(mode="before")
+    @classmethod
+    def _score_only_when_cellq_default(cls, data):
+        """**缺省开 cellq_v2 只打分不拦**（CV2 2026-12-09，Sheldon 令「格子尽量多带 cell-trait」）：配置没写 `cell_quality`（用缺省）
+        又没写 `quality_hold_cell` 时，拦截档缺省 0＝只记分、不拦格，所以缺省开不会让任何书多拦格。
+        配置显式写了 `cell_quality`（文渊阁组、史記、脉经 2 等）的，`quality_hold_cell` 仍缺省 0.9，行为同前。"""
+        if isinstance(data, dict) and "cell_quality" not in data and "quality_hold_cell" not in data:
+            data = {**data, "quality_hold_cell": 0.0}
+        return data
 
     @model_serializer(mode="wrap")
     def _drop_off_overrides(self, handler):
@@ -292,8 +302,8 @@ class CutGateParams(BaseModel):
                 d.pop("cut_inward_gap_exempt", None)     # 同上
             if self.cut_inward_gap_blob:
                 d.pop("cut_inward_gap_blob", None)       # 同上
-            if not self.seam_mask or not (self.foreign_ink or self.cell_quality):
-                d.pop("seam_mask", None)                 # 缺省关不进 dump；两项自检都关着时这个键没有意义
+            if self.seam_mask or not (self.foreign_ink or self.cell_quality):
+                d.pop("seam_mask", None)                 # 缺省开（2026-12-09 起）不进 dump，写 false 才进；两项自检都关着时这个键没有意义
             if self.foreign_hold_nb == 0.0:
                 d.pop("foreign_hold_nb", None)
             if self.foreign_hold_min_own_h == 0.45:
@@ -312,7 +322,7 @@ class CutGateParams(BaseModel):
                           "quality_hold_col_n", "quality_hold_col_min", "quality_keep"):
                     d.pop(k, None)
             else:
-                if self.quality_keep == QUALITY_KEEP:
+                if self.quality_keep == QUALITY_KEEP_DEFAULT:
                     d.pop("quality_keep", None)
                 if self.quality_hold_heads == "foreign,merge,trunc":
                     d.pop("quality_hold_heads", None)
@@ -806,7 +816,8 @@ def _blob_scores(ctx: RunContext, page: int, col: int, chs) -> dict[int, float]:
 
 
 #: 进 `cells_quality` 的最低分；列级旗「一格就算」的门槛
-QUALITY_KEEP = 0.3
+QUALITY_KEEP = 0.3                  # `quality_sum` 只加最大分 ≥ 它的格（与 `quality_keep` 无关）
+QUALITY_KEEP_DEFAULT = 0.05         # `CutGateParams.quality_keep` 缺省（2026-12-09 由 0.3 改，CV3 3d 要整册口径）
 QUALITY_COL_ONE = 0.9
 #: 模型四个头的次序（`cell_quality.score_page` 每格四个分）
 QUALITY_HEADS = ("foreign", "trunc", "merge", "split")
@@ -905,6 +916,7 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             hold = hold | (mh >= p.quality_hold_col_min)
         recs = []
         rc.quality_model = f"{p.cell_quality}:{qsha[:8]}" if qsha else p.cell_quality
+        rc.quality_keep = float(p.quality_keep)
         rc.quality_skipped = [CellRef(slot=c.slot, sub=c.sub) for i, c in enumerate(chs) if cc["skip"][i]]
         for i, c in enumerate(chs):
             if mx[i] < p.quality_keep and not hold[i]:

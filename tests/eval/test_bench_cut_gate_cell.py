@@ -43,6 +43,8 @@ def _gold(tmp_path, sha):
 
 
 def _ctx(tmp_path, gold, params=None):
+    # 2026-12-09 起 cut_gate 缺省开 cellq_v2＋seam_mask：本文件测规则闸，缺省写回关（用例要开的自己传）
+    params = {"cut_gate": {"cell_quality": "", "seam_mask": False, **((params or {}).get("cut_gate") or {})}}
     books = tmp_path / "data" / "books"
     books.mkdir(parents=True, exist_ok=True)
     (books / "01.yaml").write_text("id: '01'\nraw_dir: raw/01\n", encoding="utf-8")
