@@ -366,6 +366,18 @@ def _round95(ys, xs) -> float:
     return float(np.percentile(d, 95) / max(float(np.median(d)), 1e-9))
 
 
+_CIRCLE_CORNER_MAX = 0.03          # 方圆判据②：墨在外框四角（归一化半径 >1.15）的占比上限；圈≈0（实测最大 0.019），理想方框 0.25–0.33
+
+
+def _corner_frac(ys, xs) -> float:
+    """墨点落在墨外框四角（外框归一化后到中心距离 >1.15）的比例：圆圈≈0，方框的角有墨。"""
+    import numpy as np
+    x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
+    u = (xs - (x0 + x1) / 2) / max((x1 - x0) / 2, 1)
+    v = (ys - (y0 + y1) / 2) / max((y1 - y0) / 2, 1)
+    return float((np.hypot(u, v) > 1.15).mean())
+
+
 def circle_shape(ink, *, in_band_min: float = 0.90, center_max: float = 0.02,
                  ring_cov: float = 0.97, broken_cov: float = 0.72, round_max: float = 0.0) -> tuple[str, dict]:
     """格内二值墨（True=墨，二维 numpy）→ ("ring" 闭合圈 | "broken_ring" 断口圈 | "other", 特征)。只用几何，不看字形库、不看整理本字。
@@ -397,8 +409,9 @@ def circle_shape(ink, *, in_band_min: float = 0.90, center_max: float = 0.02,
     if cov >= ring_cov:
         if round_max > 0:                      # 只查闭合圈：断口弧白化后质心偏、比值本就大，不能用
             f["round95"] = round(_round95(ys, xs), 3)
-            if f["round95"] >= round_max:
-                return "other", f              # 方形（口）：白化后外缘半径比圆大
+            f["corner"] = round(_corner_frac(ys, xs), 3)
+            if f["round95"] >= round_max or f["corner"] > _CIRCLE_CORNER_MAX:
+                return "other", f              # 方形（口）：白化后外缘半径比圆大，或四角有墨（理想方框 round95 反而只有 1.25）
         return "ring", f
     if cov >= broken_cov:
         if round_max > 0 and (in_band < 0.90 or center > 0.02):
