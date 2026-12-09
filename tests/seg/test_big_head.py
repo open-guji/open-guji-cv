@@ -149,3 +149,17 @@ def test_v7_detect_head_with_dot_above_bar():
     g[300:345, 80:110] = True          # 亠：居中小点
     g[360:390, 25:165] = True          # 下面一道长横
     assert detect_heads(g, 6, W - 6, 25, 975, P) == [(300, 389)]
+
+
+def test_v8_detect_three_dot_head():
+    g = _col()
+    g[300:348, 78:118] = True          # 上面居中一点（跨中缝）
+    g[366:430, 40:72] = True           # 下面左右各一点，中缝空着，各自不跨中缝
+    g[364:424, 124:166] = True
+    assert detect_heads(g, 6, W - 6, 25, 975, P) == [(300, 429)]
+
+
+def test_v8_short_centered_glyph_without_pair_below_still_ignored():
+    g = _col()
+    g[300:348, 78:118] = True          # 只有一个居中小块，下面没东西：不是大字
+    assert detect_heads(g, 6, W - 6, 25, 975, P) == []

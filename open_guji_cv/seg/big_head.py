@@ -24,7 +24,7 @@ import math
 import numpy as np
 
 #: 判据（`detect_heads`、`assign_heads`）一改就升这个号：开了 `row_segment.big_head` 的书进参数指纹、判过期，没开的书不受影响。
-BIG_HEAD_REV = 7
+BIG_HEAD_REV = 8
 
 
 # ── v2（2026-12-07，KX 整册对账：v1 两两配对 76%、原型 88%）：先在整列找大字，再对到格 ──────────────────────
@@ -89,10 +89,27 @@ def detect_heads(ink: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, pe
             merged[-1][1] = b
         else:
             merged.append([a, b])
+    # v8（KX 12-09，殿本 v03 p37 第 3 列三点字头）：居中的矮段（上面一点）下面紧挨着左右各一块、合起来跨中缝的墨（下两点），
+    # 没有一块横跨中缝、不进 hit；把这段向下延到这些块，合起来不超过 1.6 格高。只改探测，对格时仍要求全是整宽 char 格（夹注 a/b 不并）
+    dotted: set[int] = set()                     # v8 延过的段（记段起点）
+    for seg in merged:
+        a, b = seg
+        if b - a >= 0.9 * period:
+            continue
+        below = [(qx, qy, qw, qh) for qx, qy, qw, qh in comps if 0 < qy - b <= 0.3 * period]
+        if not below:
+            continue
+        lo_x, hi_x = min(q[0] for q in below), max(q[0] + q[2] for q in below)
+        bot = max(q[1] + q[3] for q in below)
+        if lo_x < 0.45 * w and hi_x > 0.55 * w and bot - a <= 1.6 * period and not any(
+                a0 > b and a0 < bot for a0, _b0 in merged):
+            seg[1] = bot - 1
+            dotted.add(a)
     closed = cv2.morphologyEx(sub, cv2.MORPH_CLOSE, np.ones((1, 17), np.uint8))       # v7：中缝 ≤16px 的细白缝（丽、門）补上再量
     opened = cv2.morphologyEx(closed, cv2.MORPH_OPEN, np.ones((1, 11), np.uint8))
     out: list[tuple[int, int]] = []
     for a, b in merged:
+        a0_ = a
         # 段两头紧挨着的居中单行小字（大字下的「古」「文」）：按白缝（≥4 行全白）把段切成块，没有一行字身宽过 `row_w_frac`×窗宽的块不要；
         # 头尾去掉这样的块后才算段高。居中单行小字上下叠几个、整段都是窄块的，整段丢。
         lo_c, hi_c = int(w * 0.15), int(w * 0.85)          # 只看中间 70%：两侧的书名括线、界行残段不算
@@ -143,7 +160,8 @@ def detect_heads(ink: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, pe
         if len(xs_) == 0 or (b - a + 1) > max_aspect * (xs_[-1] - xs_[0] + 1):   # 大字近似方；又高又窄的是上下叠的小字（整页小字的括线框页）
             continue
         prof = opened[a:b + 1].sum(axis=0)
-        if prof[int(w * 0.35):int(w * 0.65)].min() == 0:
+        c_lo, c_hi = (0.45, 0.55) if a0_ in dotted else (0.35, 0.65)   # v8 三点字头：下两点之间中缝本来空，只看上点盖住的正中
+        if prof[int(w * c_lo):int(w * c_hi)].min() == 0:
             continue
         ci = np.flatnonzero(prof > 0)
         if len(ci) == 0 or (ci[-1] - ci[0]) < min_w_frac * w:
