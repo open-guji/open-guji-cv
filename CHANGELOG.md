@@ -5,6 +5,17 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+
+## [0.10.40] - 2026-12-09
+
+> 发版说明（CV0）：PATCH，从 dev 8ef77fb0 切。配底库 b38（不变）、manager ≥0.7.108。
+> - **指纹变更（3 步，check_fp_change 对 v0.10.39）**：char_decide、cell_state、group_decision 起过期——#2782 圈号○按符号放行（symbol_ref_blank／_from）改**缺省开**，所有书默认放（Sheldon 12-08）。出过 v0.1 的册显示过期属正常，不重跑。
+> - **不过期**（code_equiv 已登，按书真实配置两本以上逐字节同）：cell_shrink（#2770 #2784 frame_strip 抹灰边、断开框，缺省关；殿本 01、全唐文 031、晉書 02）、row_segment（#2785 jiazhu_seam_snap，缺省关；康熙 v03 88 页、晉書 02）、cell_traits（#2767 #2789 cellq／p_map，缺省关；#2790）、glyph_match（#2764 整库嵌入盘缓存，冷启动全唐文 124 s→0.5 s）、column_warp（#2780 rebinarize，缺省关）。
+> - **性能**：#2764 3a 嵌入盘缓存；#2777 读人裁每页 1.7→0.3 s；#2778 cut_gate、context_rank、glyph_near 按页并行；#2779 context_rank 拼批前向；#2776 decide-bench 起跑预检。
+> - 新开关（缺省关）：`row_segment.jiazhu_seam_snap`、`column_warp.rebinarize`（KX 康熙字典书层开）。
+> - 其它：#2667 page-type-special bench、#2771 seg_screen、#2772 premerge_check、#2773 switch_audit、#2774、#2775、#2781、#2783、#2786–#2788 拆分收尾第四批等（以 git log 为准）。
+> - 规矩：12-08 起 cv、manager 不开 PR，直接 commit 推 dev（Sheldon）。
+
 - PATCH（缺省关、指纹 0 变，code_equiv 登记；KX 12-09）：`row_segment.jiazhu_seam_snap`（缺省 0＝关）——夹注段里量不出缝、补进段的格（分类器 second_opinion／段端收编取墨中点缝）缝吸到上下 ±3 格量到的缝中位数（`jiazhu_split.snap_seams`）。康熙字典 v03：右行已空、左行一个字的格被中点缝劈成两半（速审 41 格）；34 页开 0.1 变 66 格，35 个人标错格全复原。同一开关下，段端紧挨着、两小字中间夹着书名框竖边量不出缝的格也并进段（`jiazhu_split.rule_split_cells`，13:5:1「丁｜子」）。
 - PATCH（只加文档，指纹 0 变；12-09）：新增 `doc/参考/待删模块清单.md`：已搬 guji-manager、cv 里等下个 MINOR 再删的模块、删时要一并处理的测试与脚本。
 - PATCH（只标注与 manager_api 改名单，指纹 0 变；12-09）：拆分收尾第四批——`feedback/llm_queue`（待裁清单）、`feedback/vis_queue`（看图待判）、`feedback/cell_image`（按格号取格图）在 guji-manager 有了自带一份（manager #2176），cv 这三份头部标注「下个 MINOR 删」；`manager_api` 删 `crop_cell`、`to_tl_box`、`llm_questions_of_page` 三个旧名，补 manager 搬走的代码仍要用的 cv 内部名字。
