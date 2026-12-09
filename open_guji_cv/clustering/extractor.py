@@ -2208,6 +2208,18 @@ def has_stroke(patch: np.ndarray) -> bool:
 # 「主连通体内切圆半径 / 外接框长边」最大 0.198（「忝」「心」的点），墨团 0.30。
 # 判据：闭运算（7×7）后最大连通体占全格墨 ≥ INK_BLOB_SHARE、内切圆半径 ≥ INK_BLOB_R × 外接框长边、
 # 长短边比 ≤ INK_BLOB_ASPECT、长边 ≤ INK_BLOB_MAX × 格高（整字大小的实心块交给别的闸，不在这儿判）。
+# 划痕半格（`scratch_empty`，书级 cell_shrink.scratch_empty；2026-12-09 康熙字典殿本第3册 74:2 格4a）：
+# 夹注半格里只剩一道细划痕（纸面刮痕斜穿格子），不是字。判据只看笔画粗细：墨最粗处（距离变换 2×最大值）
+# 不到 SCRATCH_THICK × 格高。刻本最细的字笔画也有 0.06 格高以上（2284 个夹注半格里次细的是 0.0595），划痕 0.0415。
+SCRATCH_THICK = 0.05
+
+
+def is_scratch(patch: np.ndarray, cell_h: float) -> bool:
+    """半格里的墨最粗处不到 `SCRATCH_THICK` × 格高：细划痕，不是字（见上）。"""
+    b = (patch < BINARY_THRESHOLD_PATCH).astype(np.uint8)
+    return bool(b.any() and 2.0 * float(cv2.distanceTransform(b, cv2.DIST_L2, 3).max()) < SCRATCH_THICK * cell_h)
+
+
 INK_BLOB_SHARE = 0.9
 INK_BLOB_R = 0.25
 INK_BLOB_ASPECT = 2.0
@@ -3833,19 +3845,20 @@ class CharExtractor:
                     ty0 = max(0, int(ty.min()) - TIGHT_MARGIN)
                     ty1 = min(hp.shape[0], int(ty.max()) + 1 + TIGHT_MARGIN)
                     hpatch = hp[ty0:ty1, tx0:tx1]
+                    scratch = bool(gmeta.get("scratch_empty")) and is_scratch(hpatch, cell_h_ref)
                     hinst = CharInstance(
                         id=inst.id + sub,
                         book=inst.book, page=inst.page, col=inst.col,
                         idx=inst.idx,
                         bbox=(ax0 + tx0, hy0 + ty0,
                               ax0 + tx1, hy0 + ty1),
-                        cell_type="char",
+                        cell_type="empty" if scratch else "char",
                         ocr_text=None, ocr_confidence=0.0,
                         patch_path=f"patches/{page}/{col_no}_{i}{sub}.png",
                         ink_ratio=round(_patch_ink_ratio(hpatch), 4),
                         height=round(float(ty1 - ty0), 2),
                         width=round(float(tx1 - tx0), 2),
-                        flags=list(inst.flags), sub=sub)
+                        flags=list(inst.flags) + (["scratch_only"] if scratch else []), sub=sub)
                     halves.append((hinst, hpatch))
                 if halves:
                     jz_replaced.add(inst.id)
