@@ -1200,7 +1200,9 @@ def _merge_big_heads(r, img, p, period: float):
     heads = _big_head.detect_heads(ink, x_lo, x_hi, y_lo, y_hi, period, min_w_frac=p.big_head_min_w,
                                    max_cc_rows=p.big_head_max_rows)
     # 并的候选：整宽 char 格；同一格位的夹注 a/b 半格各占一行 live，不可并（False）
-    spans = [(c.y0, c.y1, c.kind == "char" and c.x1 - c.x0 >= 0.9 * w_full) for c in live]
+    # v6（KX 12-09，殿本 v03 p21 第 1 列「丏」）：大字最下一笔（长竖钩）伸进下一格、被认成單行小注 jiazhu_solo（只占半宽）时，
+    # 这一格也算可并——它与大字区间重叠，是大字的尾巴，不是小注
+    spans = [(c.y0, c.y1, c.kind == "char" and c.x1 - c.x0 >= 0.9 * w_full or c.kind == "jiazhu_solo") for c in live]
     groups = [([live[i] for i in idx], y0, y1) for idx, y0, y1 in _big_head.assign_heads(heads, spans, period)]
     used_ids = {id(c) for g in groups for c in g[0]}
     # 探测漏的：连着的整宽格两两配对。v5：整宽空白格也排进来（字整个落在一格里、另一格空，如「一」「二」），只能和有字的格配

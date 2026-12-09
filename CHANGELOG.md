@@ -5,6 +5,7 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+- PATCH（`big_head` 开着的书；BIG_HEAD_REV 5→6，只让开了 `row_segment.big_head` 的书判过期；KX 12-09）：字头大字最下一笔（长竖钩）伸进下一格、被认成單行小注 `jiazhu_solo`（只占半宽）时，不并进大字，大字被切成上下两个框（sheldon 看整页发现，康熙字典 v03 p21 第 1 列「丏」）。现在 `_merge_big_heads` 把与大字区间重叠的 `jiazhu_solo` 格也算可并格。康熙字典 v03 整册 88 页只有 7 列（18/2、21/1、30/6、41/5、42/2、45/8、59/7）变，都是大字复原成一框、没有别处变动。
 
 ## [0.10.40] - 2026-12-09
 
