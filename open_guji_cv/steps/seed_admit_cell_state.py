@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from contextvars import ContextVar
+
 from ..core.step import RunContext
 from ..products.kinds.recog import PageAlignRef
 from ..products.kinds.recog import PageMatch
@@ -697,10 +699,35 @@ def foreign_holds(ctx: RunContext, page: int) -> dict[str, dict]:
     return out
 
 
+#: 准入选列（主切法一遍、备选一遍逐列比待审数）时置 True：备选那遍先不按备选框压 hold，免得备选列因被拦的格多出待审而不被选中、
+#: 回落到错位的主切法框（后汉书 25:62:7，12-09）。选定后对选中的备选列另补一遍（`alt_hold_pass`）。
+ALT_HOLD_DEFER: "ContextVar[bool]" = ContextVar("alt_hold_defer", default=False)
+
+
+def alt_hold_pass(ctx: RunContext, page: int, res, amap: dict, detail: bool) -> int:
+    """选定备选列后（`amap`＝{列: alt_id}）按出口闸 `alt_quality` 把这些列上被拦的格降回待审；→ 降级格数。人裁不动。"""
+    if not amap or not ctx.has_product("row_segment_gate_manifest", page):
+        return 0
+    try:
+        man = ctx.product("row_segment_gate_manifest", page)
+    except Exception:  # noqa: BLE001
+        return 0
+    from ..products.alt_id import alt_id_of, want_alt_id
+    recs = [r for r in (getattr(man, "alt_quality", None) or []) if r.col in amap and alt_id_of(r) == want_alt_id(amap, r.col)]
+    holds = {f.char_id: {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
+             for r in recs for f in r.cells_foreign if getattr(f, "hold", False) and f.char_id}
+    if not holds:
+        return 0
+    heads = ("foreign", "trunc", "merge", "split")
+    qh = {q.char_id: max(heads, key=lambda h: float(getattr(q, h, 0.0) or 0.0))
+          for r in recs for q in r.cells_quality if getattr(q, "hold", False) and q.char_id} if detail else None
+    return _foreign_hold_pass(ctx, page, res.columns, holds, qh)
+
+
 def _alt_quality_cols(ctx: RunContext, page: int, man, alt_cols) -> list:
     """这一遍改用备选切法的列（`alt_cols`，AltView 钉的）在出口闸 `alt_quality` 里按 (列, alt_id) 对上的记录；没开 `quality_hold_alt` 就是空。"""
     recs = getattr(man, "alt_quality", None) or []
-    if not recs or not alt_cols:
+    if not recs or not alt_cols or ALT_HOLD_DEFER.get():
         return []
     from ..products.alt_id import alt_id_of, want_alt_id
     aid = ctx.alt_id(page) if hasattr(ctx, "alt_id") else None

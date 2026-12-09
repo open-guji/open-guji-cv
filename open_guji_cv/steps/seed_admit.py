@@ -182,6 +182,8 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     _foreign_hold_pass,
     foreign_holds,
     quality_hold_heads,
+    ALT_HOLD_DEFER,
+    alt_hold_pass,
     _speck_halves,
     _symbol_ref_blank_pass,
     _symbol_review_pass,
@@ -499,10 +501,12 @@ class SeedAdmitStep(Step):
             av = AltView(ctx, inherit_rare=inherit)
             token = _ALT_SCOPE.set((ctx.book.id, av))
             tok_p = _NO_P_REF.set(no_p_ref)
+            tok_d = ALT_HOLD_DEFER.set(bool(cols))
             try:
                 with alt_override(ctx.book.id, page, cols, alt_id):
                     return self._run_page(av if cols else ctx, page)[ADMIT_STEP_ACTIVE]
             finally:
+                ALT_HOLD_DEFER.reset(tok_d)
                 _NO_P_REF.reset(tok_p)
                 _ALT_SCOPE.reset(token)
 
@@ -579,6 +583,12 @@ class SeedAdmitStep(Step):
             res.alt_cols = sorted(set(chosen) | set(extra))
         if shadow:
             res.alt_shadow = shadow
+        if res.alt_cols:
+            # 选定备选列后再按备选框的质量拦截降审（选列时没压，见 ALT_HOLD_DEFER）；没开 cut_gate.quality_hold_alt 就没有 alt_quality，此处 0
+            from ..products.alt_id import alt_cols_map
+            d_ah = alt_hold_pass(ctx, page, res, alt_cols_map(res.alt_cols), ctx.params_for(self).cut_quality_detail)
+            res.n_auto -= d_ah
+            res.n_review += d_ah
         return {ADMIT_STEP_ACTIVE: res}
 
     def _run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
