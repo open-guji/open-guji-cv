@@ -24,7 +24,7 @@ import math
 import numpy as np
 
 #: 判据（`detect_heads`、`assign_heads`）一改就升这个号：开了 `row_segment.big_head` 的书进参数指纹、判过期，没开的书不受影响。
-BIG_HEAD_REV = 6
+BIG_HEAD_REV = 7
 
 
 # ── v2（2026-12-07，KX 整册对账：v1 两两配对 76%、原型 88%）：先在整列找大字，再对到格 ──────────────────────
@@ -34,7 +34,8 @@ BIG_HEAD_REV = 6
 
 
 def detect_heads(ink: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, period: float, *,
-                 min_w_frac: float = 0.55, max_cc_rows: float = 2.2, row_w_frac: float = 0.5, max_aspect: float = 1.6) -> list[tuple[int, int]]:
+                 min_w_frac: float = 0.55, max_cc_rows: float = 2.2, row_w_frac: float = 0.5, max_aspect: float = 1.6,
+                 tall_frac: float = 1.15) -> list[tuple[int, int]]:
     """整列二值墨里的大字纵向区间 [(a, b)]（列图 y，b 含）。`ink`＝True 为墨；窗 [x_lo,x_hi)×[y_lo,y_hi)（呼叫方已避开上下版框）。"""
     import cv2
 
@@ -44,16 +45,37 @@ def detect_heads(ink: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, pe
     h, w = sub.shape
     n, _lab, st, _ = cv2.connectedComponentsWithStats(sub, connectivity=8)
     hit = np.zeros(h, bool)
+    tall: list[tuple[int, int, int, int]] = []
+    comps: list[tuple[int, int, int, int]] = []
     for i in range(1, n):
         cx, cy, cw, ch, area = st[i]
         if cw < 15 or area < 60:                 # 细竖线（书名括线）、噪点
             continue
+        comps.append((cx, cy, cw, ch))
         if ch < 14 and cw > 0.7 * w:             # 横贯的细横线（版框、界行残段）
             continue
         if cx < 0.45 * w and cx + cw > 0.55 * w:
             if ch > max_cc_rows * period:        # 太高的是括线连成的框
                 continue
             hit[cy:cy + ch] = True
+        elif tall_frac * period <= ch <= max_cc_rows * period and cw >= 0.2 * w:
+            tall.append((cx, cy, cw, ch))
+    # v7（KX 12-09 sheldon：大字占位近似正方形、高度有范围）：中缝处有细白缝、左右两半各成一块的大字（丽、門），
+    # 没有一块墨横跨中缝；认法：中缝左右各有一块比小注字高得多（≥ tall_frac 格高）的墨、上下重叠 ≥60%、中间缝 ≤ 0.12 窗宽
+    for i, (ax, ay, aw, ah) in enumerate(tall):
+        for bx, by, bw, bh in tall[i + 1:]:
+            (lx, ly, lw, lh), (rx, ry, rw, rh) = sorted([(ax, ay, aw, ah), (bx, by, bw, bh)])
+            ov = min(ly + lh, ry + rh) - max(ly, ry)
+            if (lx + lw / 2 < 0.5 * w < rx + rw / 2 and ov >= 0.6 * min(lh, rh)
+                    and rx - (lx + lw) <= 0.12 * w):
+                y0_, y1_ = min(ly, ry), max(ly + lh, ry + rh)
+                for _ in range(2):              # 同一个字上下挨着的笔画（丽的顶横）：缝 ≤0.15 格高、横向落在两半之间的块并进来
+                    for qx, qy, qw, qh in comps:
+                        if qx >= lx - 0.06 * w and qx + qw <= rx + rw + 0.06 * w and (0 <= y0_ - (qy + qh) <= 0.15 * period
+                                                                          or 0 <= qy - y1_ <= 0.15 * period):
+                            y0_, y1_ = min(y0_, qy), max(y1_, qy + qh)
+                if y1_ - y0_ <= max_cc_rows * period:
+                    hit[y0_:y1_] = True
     segs: list[list[int]] = []
     for y in np.flatnonzero(hit):
         if segs and y - segs[-1][1] <= int(period * 0.12):
@@ -67,7 +89,8 @@ def detect_heads(ink: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, pe
             merged[-1][1] = b
         else:
             merged.append([a, b])
-    opened = cv2.morphologyEx(sub, cv2.MORPH_OPEN, np.ones((1, 11), np.uint8))
+    closed = cv2.morphologyEx(sub, cv2.MORPH_CLOSE, np.ones((1, 17), np.uint8))       # v7：中缝 ≤16px 的细白缝（丽、門）补上再量
+    opened = cv2.morphologyEx(closed, cv2.MORPH_OPEN, np.ones((1, 11), np.uint8))
     out: list[tuple[int, int]] = []
     for a, b in merged:
         # 段两头紧挨着的居中单行小字（大字下的「古」「文」）：按白缝（≥4 行全白）把段切成块，没有一行字身宽过 `row_w_frac`×窗宽的块不要；
@@ -92,7 +115,25 @@ def detect_heads(ink: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, pe
                     i0 = None
         if i0 is not None:
             blocks.append((i0, last))
-        keep = [(x, y) for x, y in blocks if spread[x:y + 1].max() >= row_w_frac]
+        def _wide(x: int, y: int) -> bool:
+            if spread[x:y + 1].max() >= row_w_frac:
+                return True
+            # v7：斜笔大字（乀）每行都窄，但整块占位够大（高 ≥0.9 格、外接宽 ≥0.5 窗宽）也算
+            cols_ = np.flatnonzero(rs[x:y + 1].any(axis=0))
+            return y - x + 1 >= 0.9 * period and len(cols_) > 0 and cols_[-1] - cols_[0] + 1 >= 0.5 * w
+        keep = [(x, y) for x, y in blocks if _wide(x, y)]
+        # v7：大字头上紧挨着的居中小点（亠 的点）：块很矮（<0.6 格）、居中、离保留块 ≤0.3 格，并进来
+        while keep:
+            i_ = blocks.index(keep[0])
+            if i_ == 0:
+                break
+            x, y = blocks[i_ - 1]
+            cols_ = np.flatnonzero(rs[x:y + 1].any(axis=0))
+            mid = (cols_[0] + cols_[-1]) / 2 + lo_c if len(cols_) else 0
+            if y - x + 1 < 0.6 * period and keep[0][0] - y <= 0.3 * period and abs(mid - w / 2) <= 0.1 * w:
+                keep.insert(0, (x, y))
+            else:
+                break
         if not keep:
             continue
         a, b = a + keep[0][0], a + keep[-1][1]
