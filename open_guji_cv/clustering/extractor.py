@@ -785,8 +785,16 @@ NEIGHBOR_PART_DEPTH = 0.10   # 跨格界的连通体伸进一格超过这么深�
 PART_SMALL = 0.25   # 跨格界的连通体不高于这么多 × 列格高，算小部件（点、钩），整块归离得近的那格
 
 
+# 字头被格线切进上格（`head_keep`，书级 cell_shrink.partition_head_keep；2026-12-09 康熙字典殿本第3册 37:2「唐」）：
+# 单字高的连通体（高 ≤ HEAD_KEEP_H 格高）只有头上一小截（≤ HEAD_KEEP_UP 格高）伸进上格、八成以上在下格，
+# 是 2d 格线偏低切进了字头，整块归下格（原按两格都伸进 NEIGHBOR_PART_DEPTH 以上就切开，字头被劈到上格）。
+HEAD_KEEP_H = 1.15
+HEAD_KEEP_UP = 0.25
+HEAD_KEEP_SHARE = 0.75
+
+
 def partition_strip(strip: np.ndarray, bounds: list[tuple[np.ndarray, np.ndarray, bool, bool]],
-                    cell_h: float) -> np.ndarray:
+                    cell_h: float, head_keep: bool = False) -> np.ndarray:
     """整列一次分好每个墨像素归哪一格（2026-10-22，Step4 归属图）。
 
     `bounds` 每格一项 `(top, bot, seam_top, seam_bot)`：`top`/`bot` 是长 W 的逐列行号（条带坐标，
@@ -825,7 +833,11 @@ def partition_strip(strip: np.ndarray, bounds: list[tuple[np.ndarray, np.ndarray
         else:
             ext = {c: np.ptp(np.nonzero((t == c) & comp)[0]) + 1 for c in cs}
             seam = any(bounds[a][3] or bounds[a + 1][2] for a in range(min(cs), max(cs)))
-            if seam or sum(e > deep for e in ext.values()) >= 2:
+            if (head_keep and not seam and len(cs) == 2 and h <= HEAD_KEEP_H * cell_h
+                    and ext[cs[0]] <= HEAD_KEEP_UP * cell_h
+                    and int((comp & (t == cs[1])).sum()) >= HEAD_KEEP_SHARE * int(comp.sum())):
+                win = cs[1]
+            elif seam or sum(e > deep for e in ext.values()) >= 2:
                 win = None
             elif h <= PART_SMALL * cell_h:
                 win = _nearest_cell(binary, terr, lab == k, (x, y, w, h), cs, cell_h)
@@ -2210,8 +2222,9 @@ def has_stroke(patch: np.ndarray) -> bool:
 # 长短边比 ≤ INK_BLOB_ASPECT、长边 ≤ INK_BLOB_MAX × 格高（整字大小的实心块交给别的闸，不在这儿判）。
 # 划痕半格（`scratch_empty`，书级 cell_shrink.scratch_empty；2026-12-09 康熙字典殿本第3册 74:2 格4a）：
 # 夹注半格里只剩一道细划痕（纸面刮痕斜穿格子），不是字。判据只看笔画粗细：墨最粗处（距离变换 2×最大值）
-# 不到 SCRATCH_THICK × 格高。刻本最细的字笔画也有 0.06 格高以上（2284 个夹注半格里次细的是 0.0595），划痕 0.0415。
-SCRATCH_THICK = 0.05
+# 不到 SCRATCH_THICK × 格高。刻本最细的字笔画也有 0.06 格高以上（2284 个夹注半格里次细的是 0.0595）。整格（單行小注格）里只剩
+# 书名框上沿细线＋弧角的，同判（殿本第3册 37:2 格2，粗处 0.0508）。
+SCRATCH_THICK = 0.055   # 划痕 0.0415、书名框上沿弧角 0.0508（37:2）；字笔画最细 0.0595
 
 
 def is_scratch(patch: np.ndarray, cell_h: float) -> bool:
@@ -3429,7 +3442,7 @@ class CharExtractor:
                 t_, b_, st_, sb_ = part_bounds[-1]
                 ext_edges.append((len(part_bounds) - 1, b_.copy(), False))
                 part_bounds[-1] = (t_, np.minimum(b_ + END_EXT_REACH * cell_h_ref, strip.shape[0]), st_, sb_)
-            owner = partition_strip(strip, part_bounds, cell_h_ref)
+            owner = partition_strip(strip, part_bounds, cell_h_ref, head_keep=bool(gmeta.get("partition_head_keep")))
             for ci_, edge_, top_ in ext_edges:
                 drop_end_ext_specks(owner, strip < BINARY_THRESHOLD_PATCH, ci_, edge_, top_, cell_h_ref)
             ink_px = strip < BINARY_THRESHOLD_PATCH
@@ -3658,6 +3671,12 @@ class CharExtractor:
                     if inst.cell_type == "char" and is_ink_blob(pt, cell_h_ref):
                         inst.cell_type = "empty"
                         inst.flags.append("ink_blob")
+            # 细墨格（书级 scratch_empty）：整格里墨最粗处不到 SCRATCH_THICK 格高（书名框上沿细线＋弧角），不是字；夹注半格另在拆 a/b 时判
+            if gmeta.get("scratch_empty"):
+                for (_i, _c, _e), (inst, pt) in zip(col_entries, results[len(results) - len(col_entries):]):
+                    if inst.cell_type == "char" and "jiazhu" not in inst.flags and is_scratch(pt, cell_h_ref):
+                        inst.cell_type = "empty"
+                        inst.flags.append("scratch_only")
             # 列端渣格闸：从两端向内走（各最多 2 格），渣格转 empty +
             # tail_junk 旗，遇到第一格真字停。判据在裁紧前的格框图块上算。
             by_idx = {i: inst for i, _c, inst in col_entries}
