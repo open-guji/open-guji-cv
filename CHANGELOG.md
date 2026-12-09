@@ -6,6 +6,15 @@
 
 ## [未发版]
 
+## [0.10.52] - 2026-12-09
+
+> 发版说明（CV0）：PATCH，从 v0.10.51 切，只 cherry-pick dev aa76c1aa（#2793）；**不含** dev 0137c995（col_kind 兜底，作者写明随下一个本来就让 column_geometry 过期的版本带）。配底库 b38、manager ≥0.7.108。
+> - **指纹变更：只 cell_traits 一步过期**（L1：3d 是旁路产物，定字链不读它）。出过 v0.1 的册显示过期、不重跑；之后各书 process 时格子带上 cell-trait（Sheldon 12-09 要）。
+> - 3d `cell_traits` 缺省全开（CV3）：`enabled`、`cellq`、`p_map` 缺省 true，`p_bands` 缺省 gold-random v1 分带表，`cellq_keep` 0.3。关＝书配置 `cell_traits.enabled: false`。
+> - 没装 torch 或书里没开 `cut_gate.cell_quality` 时不拒跑：cellq 路记「未评」，回落 3d 自己的分。
+> - 用例：刻本 晉書第 2 册 9 页每页 0.3–1.5 s（CV0），刻本夹具 3 页每页 0.06–0.09 s（CV3）；写本真书云端无产物未跑，沿用 11-30 基线（亮灯 0.4–2.2%），有产物的线跑 read-3d-vol 有异常 CV3 回退缺省。
+
+- MINOR 倾向（指纹变更：cell_traits 起过期（check_fp_change 只此一步）；缺省改动，Sheldon 12-09 定，CV3）：3d `cell_traits` 缺省开（`enabled`、`cellq`、`p_map` 缺省 true，`p_bands` 缺省＝gold-random v1 分带表，`cellq_keep` 缺省 0.3 与 `cut_gate.quality_keep` 一致）。后面各书跑 process 时每格带 `cell_traits`（cut／border／residue／stain／merged／blank 原始分，已开 cut_gate `cell_quality` 的书另有 `split`／`foreign` 与 `defect`／`foreign` 的整册口径 p）。出过 v0.1 的册显示过期，不重跑。关＝书配置 `cell_traits.enabled: false`。
 ## [0.10.51] - 2026-12-09
 
 > 发版说明（CV0）：PATCH，从 dev cce399ef 切。配底库 b38、manager ≥0.7.108。

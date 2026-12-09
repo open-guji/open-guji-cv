@@ -157,17 +157,17 @@ def test_merge_cell_puts_raw_scores_in_traits_not_p_map():
 
 # ── 管线 ─────────────────────────────────────────────────────────────
 
-def test_default_off_and_in_read_stage_before_final(tmp_path):
+def test_default_on_and_in_read_stage_before_final(tmp_path):
     from open_guji_cv.core.engine import Engine
     from open_guji_cv.products.cache import ImageCache
     from open_guji_cv.products.store import ProductStore
 
-    assert CellTraitsParams().enabled is False
+    assert CellTraitsParams().enabled is True                   # 2026-12-09 起缺省开（Sheldon 12-09）
     pl = load_pipeline("keben_body_v2")
     read = pl.stages["read"]
     assert read.index("glyph_candidate") < read.index("cell_traits") < read.index("glyph_analyzer") == len(read) - 1
     e = Engine(make_book(), pl, store=ProductStore(tmp_path / "p"), cache=ImageCache(tmp_path / "c"), log=lambda s: None)
-    assert "cell_traits" not in e._enabled(pl.steps)
+    assert "cell_traits" in e._enabled(pl.steps)
 
 
 def test_step_end_to_end_and_analyzer_traits(tmp_path):
@@ -229,8 +229,10 @@ def test_cellq_scores_and_unrated():
     s, e = {"cut": .1}, {}
     apply_cellq(s, e, None, 1, None, .3)
     assert s == {"cut": .1} and e["cellq"]["state"] == "unrated"
-    assert set(CellTraitsParams().model_dump()) == {"enabled", "same_min_ref", "same_margin"}
-    assert CellTraitsParams(cellq=True).model_dump()["cellq_keep"] == 0.3
+    d = CellTraitsParams().model_dump()
+    assert d["cellq"] is True and d["cellq_keep"] == 0.3 and d["p_map"] is True and d["p_bands"]["src"] == "gold-random/v1"
+    assert "alt_columns" not in d and "residue_touch" not in d
+    assert CellTraitsParams.model_validate({"cellq": False}).model_dump()["cellq"] is False   # 关了必须能写回（缺省是开，dump 不能把 False 丢掉）
 
 
 def test_band_p():
@@ -244,4 +246,4 @@ def test_band_p():
     assert band_p({"cellq": {"src": "cellq", "state": "below_keep"}}, bands, 0.3) == {}
     assert band_p({"cellq": {"src": "own", "state": "unrated"}}, bands, 0.05) == {}
     assert band_p(sc(trunc=0.9), None, 0.05) == {}
-    assert "p_bands" not in CellTraitsParams().model_dump()
+    assert CellTraitsParams(p_bands=None).model_dump()["p_bands"] is None
