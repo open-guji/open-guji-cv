@@ -38,6 +38,25 @@ def test_circle_shape_labels():
     assert scs.circle_shape(np.zeros((60, 60), bool))[0] == "other"
 
 
+def _square(n=60, h=22, t=5):
+    yy, xx = np.mgrid[:n, :n]
+    d = np.maximum(np.abs(yy - n / 2), np.abs(xx - n / 2))     # 切比雪夫距离：方环
+    return (d >= h - t / 2) & (d <= h + t / 2)
+
+
+def test_round_max_rejects_square_keeps_ring():
+    # 缺省（round_max=0）不改行为：方环按几何也可能被当圈（回归基线，别误当 bug）
+    assert scs.circle_shape(_ring(), round_max=1.26)[0] == "ring"
+    assert scs.circle_shape(_ring(gap=60), round_max=1.26)[0] == "broken_ring"
+    assert scs.circle_shape(_square(), round_max=1.26)[0] == "other"
+    assert scs._round95(*np.nonzero(_ring())) < 1.26 <= scs._round95(*np.nonzero(_square()))
+
+
+def test_round_max_off_not_in_dump():
+    d = SeedAdmitParams(db_path="x", symbol_shape="○").dump() if hasattr(SeedAdmitParams, "dump") else {}
+    assert "symbol_shape_round_max" not in d
+
+
 def _run(cells, ref, imgs, monkeypatch, **params):
     p = SeedAdmitParams(db_path="x", symbol_shape="○", **params)
     recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=c.get("admit", False), char=c.get("char"),

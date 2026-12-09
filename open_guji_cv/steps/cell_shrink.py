@@ -12,6 +12,7 @@ P0 的已知简化：Step3 已拆好的夹注 a/b 半格在这里合成一个满
 
 from __future__ import annotations
 
+import os
 import numpy as np
 from pydantic import Field, field_validator, BaseModel, model_serializer
 
@@ -541,7 +542,7 @@ def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, pad
 _DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip")
 #: 值为假就去键。
 _DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "bracket_vline_cut", "inner_frame_cut",
-                "inner_frame_local", "inner_frame_cross_stop", "inner_frame_profile", "inner_frame_only", "inner_frame_fit2",
+                "inner_frame_local", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile", "inner_frame_only", "inner_frame_fit2",
                 "inner_frame_snap", "inner_frame_keep_cross",
                 "end_frame_refit", "jiazhu_keep_residue", "jiazhu_tail_whole")
 #: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
@@ -631,6 +632,11 @@ class CellShrinkParams(BaseModel):
     """（跟 inner_frame_keep_cross 一起开）压线笔画只留到**本处线的字侧上沿**，线带里那一截不留（`_local_line_edge`：
     取压线段两侧不压线的像素列上量出的线沿）。旧行为是笔画连同它压着的那一截线一起留到墨断开，紧框就往下伸到线底、框里带进内细框线
     （汉书 02:121:4:21「罰」、02:146:7:21「軍」、02:82:7:21b「師」，Sheldon 11-28 第四版 2e 审页判错；CV2）。
+    缺省关＝旧行为，不进 dump。"""
+    inner_frame_clip_pad: bool = False
+    """（跟 inner_frame_cut 一起开）紧框外扩（padding）不越过内框线，但**只裁 padding、不裁墨**：下框线抹白起点以下、上框线抹白终点以上的
+    部分裁掉，裁到字块自己最外一行墨为止（压线笔画留着的墨不裁）。inner_frame_cross_stop 的「裁外扩」一半会把压线笔画脚连墨一起裁掉
+    （史記 42 11 格列首尾笔画脚被裁 6–14px，iou90 0.9706→0.9412），汉书那 2 格好转（02:118:4、02:157:8 列尾）本来只是 padding 伸进线带。
     缺省关＝旧行为，不进 dump。"""
     inner_frame_local: bool = False
     """（跟 inner_frame_cut 一起开）整页拟出的内线再逐小段贴到本段的真线上（seg.frame_line.localize_inner_line）：
@@ -1011,11 +1017,20 @@ def cut_inner_frame(img: np.ndarray, mapper: ColumnMapper, inner: dict, raised: 
     return img if out is None else out
 
 
-def clip_box_to_inner(bbox: tuple, patch, edges: dict):
+def clip_box_to_inner(bbox: tuple, patch, edges: dict, pad_only: bool = False):
     """inner_frame_cross_stop：紧框外扩（padding）不越过内框线——下框线抹白起点以下、上框线抹白终点以上的部分裁掉，
     字块同步裁掉那几行（那几行在列图上本来就抹白了）。坐标是列图坐标 (x0, y0, x1, y1)。"""
     x0, y0, x1, y1 = bbox
     top, bot = edges.get("top"), edges.get("bottom")
+    if pad_only and patch is not None and getattr(patch, "size", 0) > 0:
+        # 只裁 padding：不越过字块自己最外一行墨（压线笔画留着的墨不裁）
+        rows = np.where((patch < INNER_INK_THRESHOLD).reshape(patch.shape[0], -1).any(axis=1))[0]
+        if rows.size:
+            ink_top, ink_bot = y0 + int(rows[0]), y0 + int(rows[-1]) + 1
+            if top is not None:
+                top = min(top, ink_top)
+            if bot is not None:
+                bot = max(bot, ink_bot)
     cut_top = int(round(top - y0)) if top is not None and y0 < top < y1 else 0
     cut_bot = int(round(y1 - bot)) if bot is not None and y0 < bot < y1 else 0
     if not (cut_top or cut_bot):
@@ -1653,7 +1668,7 @@ class CellShrinkStep(Step):
         img = ctx.image("column_image", column_key(page, cc.col))
         wrec = wins.column(cc.col)
         mapper = (ColumnMapper.of(page_w, wrec) if wrec else None)
-        inner_edges: dict | None = {} if ctx.params_for(self).inner_frame_cross_stop else None  # type: ignore[attr-defined]
+        inner_edges: dict | None = {} if (ctx.params_for(self).inner_frame_cross_stop or ctx.params_for(self).inner_frame_clip_pad) else None  # type: ignore[attr-defined]
         if inner and mapper is not None:
             if ctx.params_for(self).inner_frame_only:  # type: ignore[attr-defined]
                 img = restore_trimmed_ends(img, ctx.image("column_raw", column_key(page, cc.col)), wrec, inner, mapper)
@@ -1705,9 +1720,10 @@ class CellShrinkStep(Step):
             elif has_patch and not inst.sub and own_trim and pos in cell_by_pos:
                 patch, bbox = _own_ink_trim(img, patch, bbox, cell_by_pos[pos], own_comps)
             if inner_edges:
+                pad_only = bool(ctx.params_for(self).inner_frame_clip_pad) and not ctx.params_for(self).inner_frame_cross_stop  # type: ignore[attr-defined]
                 if has_patch:
-                    bbox, patch = clip_box_to_inner(bbox, patch, inner_edges)
-                else:
+                    bbox, patch = clip_box_to_inner(bbox, patch, inner_edges, pad_only=pad_only)
+                elif not pad_only:
                     bbox, _ = clip_box_to_inner(bbox, None, inner_edges)
             _check_box_order(bbox, f"{ctx.book.id}:{page}:{cc.col}:{slot}{inst.sub or ''}")
             tight_bbox = None

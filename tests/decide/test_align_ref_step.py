@@ -482,3 +482,80 @@ def test_edge_corroborate_keeps_only_lib_backed_edge_refs(tmp_path, monkeypatch,
     kept = {lab.instance_id.split(":")[-1] for lab in edge_corroborate(labs, match)}
     assert kept == {"1", "3", "4", "5"}
     assert {lab.instance_id.split(":")[-1] for lab in edge_corroborate(labs, None)} == {"5"}
+
+
+# ---------------------------------------------------------------------------
+# anchor_neighbor（CV4 2026-12-09，全上古文 SGW：整页 8-gram 凑不够票的页借邻页外推）
+# 合成：150 个互不相同的汉字当整理本，5 页各 30 字。第 3 页每 6 字错一个（不留干净 8-gram，常规锚不上）。
+# ---------------------------------------------------------------------------
+_NB_CORPUS = "".join(chr(0x4E00 + 7 * i) for i in range(150))
+
+
+def _nb_ctx(tmp_path, monkeypatch, *, bad_pages=(3,), pages=(1, 2, 3, 4, 5), **params):
+    corpus = tmp_path / "nb.txt"
+    corpus.write_text(_NB_CORPUS, encoding="utf-8")
+    ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
+    ctx.params["align_ref"] = AlignRefParams(corpus=str(corpus), neighbor_min_len=20, **params)
+    for pg in pages:
+        txt = list(_NB_CORPUS[30 * (pg - 1):30 * pg])
+        if pg in bad_pages:
+            for i in range(2, 30, 6):
+                txt[i] = "錯"
+        recs = [dict(slot=i + 1, verdict="same", char=ch, cov=0.999, matched_id=f"g{pg}_{i}")
+                for i, ch in enumerate(txt)]
+        write_product(ctx, "glyph_match", pg, glyph_match=page_match(pg, BOOK, recs=recs, col=COL))
+    return ctx
+
+
+def test_anchor_neighbor_off_by_default():
+    p = AlignRefParams()
+    assert p.anchor_neighbor == 0
+    d = p.model_dump()
+    assert not {"anchor_neighbor", "neighbor_min_frac", "neighbor_min_len", "neighbor_max_spread"} & set(d), \
+        "关着时不进参数 dump（没开的书 params_hash 不变）"
+    assert "anchor_neighbor" in AlignRefParams(anchor_neighbor=3).model_dump()
+
+
+def test_anchor_neighbor_recovers_page_between_anchored_neighbors(tmp_path, monkeypatch, ws):
+    ctx = _nb_ctx(tmp_path, monkeypatch)
+    off = STEPS["align_ref"].run_page(ctx, 3)["align_ref"]
+    assert not off.anchored, "对照：不开时这页锚不上"
+    ctx = _nb_ctx(tmp_path, monkeypatch, anchor_neighbor=3)
+    ar = STEPS["align_ref"].run_page(ctx, 3)["align_ref"]
+    assert ar.anchored and ar.anchor_via == "neighbor"
+    got = {c.slot: c.align_char for c in ar.chars}
+    want = _NB_CORPUS[60:90]
+    assert got and all(want[s - 1] == ch for s, ch in got.items()), "取的是第 3 页对应的整理本字，不错位"
+    assert "錯" not in got.values()
+
+
+def test_anchor_neighbor_leaves_anchored_page_alone(tmp_path, monkeypatch, ws):
+    ctx = _nb_ctx(tmp_path, monkeypatch, anchor_neighbor=3)
+    a = STEPS["align_ref"].run_page(ctx, 2)["align_ref"]
+    assert a.anchored and a.anchor_via == "ngram"
+
+
+def test_anchor_neighbor_abstains_without_anchored_neighbor(tmp_path, monkeypatch, ws):
+    ctx = _nb_ctx(tmp_path, monkeypatch, anchor_neighbor=3, pages=(3,))
+    assert not STEPS["align_ref"].run_page(ctx, 3)["align_ref"].anchored
+
+
+def test_anchor_neighbor_abstains_on_wrong_text(tmp_path, monkeypatch, ws):
+    """邻页外推的位置上命中率不够（这页其实是别的文字）→ 不收。"""
+    ctx = _nb_ctx(tmp_path, monkeypatch, anchor_neighbor=3, bad_pages=())
+    recs = [dict(slot=i + 1, verdict="same", char=chr(0x5000 + 11 * i), cov=0.999, matched_id=f"x{i}")
+            for i in range(30)]
+    write_product(ctx, "glyph_match", 3, glyph_match=page_match(3, BOOK, recs=recs, col=COL))
+    assert not STEPS["align_ref"].run_page(ctx, 3)["align_ref"].anchored
+
+
+def test_anchor_neighbor_abstains_when_neighbors_disagree(tmp_path, monkeypatch, ws):
+    """前后两个邻页各推一个起点，相差超过 neighbor_max_spread → 弃权（页间缺叶、文本不连续）。"""
+    ctx = _nb_ctx(tmp_path, monkeypatch, anchor_neighbor=3, pages=(1, 2, 3))
+    # 第 4 页放成整理本第 5 段（本该是第 4 段后面隔了一整页）：后一侧推出的起点比前一侧远 30 字以上
+    far = _NB_CORPUS[120:150]
+    recs = [dict(slot=i + 1, verdict="same", char=ch, cov=0.999, matched_id=f"f{i}") for i, ch in enumerate(far)]
+    write_product(ctx, "glyph_match", 4, glyph_match=page_match(4, BOOK, recs=recs, col=COL))
+    ctx.params["align_ref"] = AlignRefParams(corpus=ctx.params["align_ref"].corpus, neighbor_min_len=20,
+                                             anchor_neighbor=3, neighbor_max_spread=20)
+    assert not STEPS["align_ref"].run_page(ctx, 3)["align_ref"].anchored

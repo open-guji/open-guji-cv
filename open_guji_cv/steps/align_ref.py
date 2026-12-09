@@ -493,6 +493,24 @@ class AlignRefParams(BaseModel):
     低票页命中率落在 0.58~0.82；门槛设在明显低于这个区间的 0.5，留安全边界。
     未观测到假阳性样本落进 [0.5, 0.58) 这一段，样本量不大，口径偏保守。"""
 
+    anchor_neighbor: int = 0
+    """未锚定页借邻页外推（2026-12-09，CV4，全上古文 SGW 请求：整页 8-gram 0～4 票、凑不够 5 票的页，004 册 41/123 页）。
+    **0＝关（缺省，不进参数哈希）**；N>0＝向前后各最多找 N 页、用已按常规 8-gram 锚上的邻页定位。
+
+    做法：本页常规锚定、`uncontested_relax` 都没救回来、又没有页钉位时，取前后最近的已锚邻页（8-gram 常规判据过线的），
+    按页序把中间各页的载体串字数累加，外推出本页在整理本里的起点（前后都有邻页则两头各推一个，相差超过
+    `neighbor_max_spread` 就弃权）；再在预测点上下几十字里按 difflib 命中数搜最佳起点，命中率不到 `neighbor_min_frac`、
+    或载体串不足 `neighbor_min_len` 字（近空白叶）都不收。收下后字符级仍走 `label_page` 同一套采信闸
+    （equal 全收，等长 replace 要被 equal 夹住）与库证据闸，**没有放松任何单字采信**；放行与否仍由后面的库证据／上下文定。
+    004 册实测：预测与实际起点相差中位 2.7 字；真页命中率 ≥0.47（中位 0.68），把预测点随机挪 200～6000 字的对照命中率 ≤0.17。
+    只对 `witness_strategy == "legacy"` 生效。邻页的 glyph_match 不进本页指纹（同 `coord_neighbor`）。"""
+    neighbor_min_frac: float = 0.35
+    """`anchor_neighbor` 的命中率门槛：外推起点上 difflib 命中字数／载体串字数。真页下限 0.47，随机对照上限 0.17。"""
+    neighbor_min_len: int = 100
+    """`anchor_neighbor` 的载体串最短字数（近空白叶、卷末残页读字太少，命中率不可信）。"""
+    neighbor_max_spread: int = 40
+    """前后两个邻页各自外推的起点相差超过这么多字就弃权（页间缺叶、插页、卷界文本不连续的迹象）。"""
+
     rare_topk: int = 0
     """5-b 生僻字候选并入锚定载体（2026-09-28，D 道 overview#126）：取 `rare_candidates`
     前几名。**0 = 关（缺省）**——不读 5-b、不进指纹（`optional_consumes_when`）、
@@ -719,6 +737,9 @@ class AlignRefParams(BaseModel):
                 d.pop(k, None)
         if isinstance(d, dict) and not self.anchor_merge_gap:
             d.pop("anchor_merge_gap", None)
+        if isinstance(d, dict) and not self.anchor_neighbor:
+            for k in ("anchor_neighbor", "neighbor_min_frac", "neighbor_min_len", "neighbor_max_spread"):
+                d.pop(k, None)
         if isinstance(d, dict) and self.replace_max_len == 3:
             d.pop("replace_max_len", None)
         if isinstance(d, dict) and not self.replace_edge_relax:
@@ -1097,6 +1118,10 @@ class AlignRefStep(Step):
                                         _corpus_index(p.corpus), p)
             if alt:
                 labs, ok, anchor_via = alt, True, "uncontested"
+        if not ok and not pin and p.anchor_neighbor > 0:
+            alt = _neighbor_fallback(ctx, p, page, slots, text, _corpus_index(p.corpus))
+            if alt:
+                labs, ok, anchor_via = alt, True, "neighbor"
         if not ok:
             # label_page 内部已经跑过一次 anchor_page，这里为了拿判据明细
             # 重算一次 anchor_page_diag——多一次 8-gram 投票，索引已缓存，
@@ -1230,6 +1255,68 @@ def _uncontested_fallback(book: str, page: int, slots: list[tuple], corpus: str,
         return None
     labs = _labels_from_ops(book, page, norm, sm.get_opcodes(), window)
     return labs or None
+
+
+def _neighbor_fallback(ctx, p: "AlignRefParams", page: int, slots: list[tuple], corpus: str,
+                       index: dict[str, list[int]]) -> list | None:
+    """`AlignRefParams.anchor_neighbor` 的兜底路径（参数注释里有做法与实测）。
+    返回 `label_page` 的标签列表；弃权返回 `None`（调用方照旧报原有的锚定失败）。"""
+    import difflib
+
+    from ..clustering.align_eval import anchor_page
+    from ..clustering.align_label import label_page
+
+    def query_of(nb: int) -> str | None:
+        if _ref_kind(ctx.book, nb):
+            return None
+        m = _opt(ctx, "glyph_match", nb)
+        if p.agree_as_unsure:
+            m = agree_unsure(m)
+        if m is None:
+            return None
+        rare = topk_src_map(ctx, nb, p.rare_topk, p.read_3c) if p.rare_topk else None
+        sl = slots_from_evidence(m, None, rare)
+        return "".join(t[-1] for t in _norm_slots(sl))
+
+    query = "".join(t[-1] for t in _norm_slots(slots))
+    if len(query) < p.neighbor_min_len:
+        return None
+    est: list[float] = []
+    for sign in (-1, 1):                     # 前一侧、后一侧各取最近的已锚页
+        acc = 0
+        for d in range(1, p.anchor_neighbor + 1):
+            nb = page + sign * d
+            q = query_of(nb)
+            if q is None:
+                break                         # 中间有读不到的页：长度不明，这一侧不推
+            off = anchor_page(q, index)
+            if off is not None:
+                if sign < 0:                  # 前页起点 + 前页起 ~ 本页前一页的载体串字数
+                    est.append(off + acc + len(q))
+                else:                         # 后页起点 − 本页字数 − 中间页字数
+                    est.append(off - acc - len(query))
+                break
+            acc += len(q)
+    if not est:
+        return None
+    if len(est) == 2 and abs(est[0] - est[1]) > p.neighbor_max_spread:
+        return None
+    exp = int(round(sum(est) / len(est)))
+    reach = int(abs(est[0] - est[-1]) / 2) + 30
+    best_eq, best_off = -1, None
+    for off in sorted(range(exp - reach, exp + reach + 1), key=lambda o: abs(o - exp)):
+        if off < 0 or off >= len(corpus):
+            continue
+        win = corpus[off:off + len(query) + 20].replace("\n", "")
+        sm = difflib.SequenceMatcher(None, query, win, autojunk=False)
+        eq = sum(b.size for b in sm.get_matching_blocks())
+        if eq > best_eq:                       # 并列取离预测点近的（按距离排好了序）
+            best_eq, best_off = eq, off
+    if best_off is None or best_eq / len(query) < p.neighbor_min_frac:
+        return None
+    labs, ok = label_page(str(page), slots, ctx.book.id, corpus, index, offset=best_off,
+                          max_replace_len=p.replace_max_len, edge_relax=p.replace_edge_relax)
+    return labs if ok and labs else None
 
 
 def _refs_key(refs: list[dict]) -> tuple:
