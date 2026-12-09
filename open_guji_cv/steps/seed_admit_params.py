@@ -245,6 +245,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.alt_note_region, ("alt_note_region",)),
     (lambda p: not p.alt_backed_gain, ("alt_backed_gain",)),
     (lambda p: not p.alt_slot_guard, ("alt_slot_guard",)),
+    (lambda p: not p.cut_quality_detail, ("cut_quality_detail",)),
     (lambda p: not p.alt_inherit_rare, ("alt_inherit_rare", "alt_inherit_iou")),
     (lambda p: not p.alt_pick_k, ("alt_pick_k", "alt_pick_swap")),
     (lambda p: not p.blank_ink_nonchar,
@@ -843,16 +844,16 @@ class SeedAdmitParams(BaseModel):
     人裁位不动。"""
     #: `symbol_review` 的门槛：本书库里同一符号的人裁条数 ≥ 此值，库匹配通道才可放行符号；`symbol_review` 关时不进 dump。
     symbol_min_human: int = 3
-    symbol_ref_blank: str = ""
+    symbol_ref_blank: str = "○"
     """书级：这些符号（如 `○`，一串字符，每字一个符号）的字块，整理本（坐标对位）在这一位是**空格**、字形库首位就是这个符号
     且 cov ≥ `symbol_ref_blank_cov` → 放行为该符号，通道 `symbol_ref_blank`。
     起因（Sheldon 2026-11-01，史記文淵閣本）：写本篇末／段末的圈号 ○ 整理本不录，对位说这一位是空格、图上是清清楚楚的圆圈；
     `symbol_review` 因本书库里没有 ≥ `symbol_min_human` 条人裁的 ○ 而一律送审（01–10 册约 480 格）。
-    只收符号；遮挡（印章）格、排除名单格、人裁格不动；对位没说空格（整理本这一位有字）的不放。空＝关（不进 dump）。"""
+    只收符号；遮挡（印章）格、排除名单格、人裁格不动；对位没说空格（整理本这一位有字）的不放。2026-12-08 起缺省 `○`（Sheldon 定，所有书默认放；册／书层设空串＝关）。"""
     symbol_ref_blank_cov: float = 0.97
     """`symbol_ref_blank` 的库 cov 下限（库对这个符号的匹配度；本书圈号实测 0.977–0.999）。"""
-    symbol_ref_blank_from: str = ""
-    """书级，缺省空（关，不进参数 dump，行为不变）。`symbol_ref_blank` 再放宽一档：本格字（`rec.char`）在这串字里（如 `口囗□日四`，圈号 ○ 的图被误判成它们）、
+    symbol_ref_blank_from: str = "口囗□日四"
+    """缺省开（2026-12-08 Sheldon 定：圈号 ○ 按符号放行，所有书默认放，不再按册配；缺省值 `口囗□日四`，设空＝关）。`symbol_ref_blank` 再放宽一档：本格字（`rec.char`）在这串字里（如 `口囗□日四`，圈号 ○ 的图被误判成它们）、
     库首位也在这串字里、库前三名里有 `symbol_ref_blank` 的符号且 cov ≥ 门槛、与库首位 cov 差 ≤ 0.03、整理本此位空（或 `symbol_ref_gap` 放宽后无对位）→ 放行为该符号。
     起因：史記 17/40/41 册约 14 格 ○ 被判口（GUJI-777，SJ 11-27）。遮挡、人裁、排除名单照旧不动；证据 lane 记 `from`。**没做单圈形状检测**（本通道拿不到字块图），
     靠「整理本此位空＋库前三含○＋cov 近」收口；日／目误报风险由这三条挡。需 `symbol_ref_blank` 非空才生效。"""
@@ -975,6 +976,10 @@ class SeedAdmitParams(BaseModel):
     """收尾读 4d `group_decision` 入口归属（pre_entry）时的备选列护栏（缺省开、进参数 dump；CV4 2026-12-01，CV0 按「缺省全册开」要求，脉经 2:35:5 候→絶）：
     `group_decision` 只按主切法出、没有备选版，备选列（`alt_cols`）的格号与主切法同号却可能是另一格（备选格网剔了列头空白格，错 2 格），
     读它会把别格的字组入口套上来（候的字块被套 jue 组、ids 解法放行絶）。开着：备选列的格不读 4d 入口归属，退回现算；`group_decision` 自己出了备选版（有 `alt_columns`）时不拦。这是兜底，治本是 4c/4d 按 alt_id 出备选结果。关（false）＝旧行为。"""
+    cut_quality_detail: bool = False
+    """出口闸字框质量分拦截（`cut_gate.quality_hold_*`）的格，待审细分写 `cut_quality:<头>`（头＝foreign/trunc/merge/split 里分最高的）而不是 `bleed`
+    （书级，缺省关、关时不进参数 dump；CV4 2026-12-08，SGW 001/002 要按原因分开统计放行率）。待审原因仍归 seg_defect，不新增取值（GM2/GM3 12-08 定方案 B）；
+    需要 guji-manager `seg_kind_of` 认 `cut_quality:` 前缀。放行与否不变，只改 `evidence.seg_kind` 与 `pending_reason_detail`。"""
     alt_slot_guard: bool = False
     """`align_ref.alt_select="admit"` 备选列格号错位护栏（书级，缺省关、关时不进参数 dump；CV4 2026-11-30，脉经 2:23:10 类，CV2 报）：
     备选列的格与主切法的格按页内 y 位置配对，备选格号（slot，不看 a/b）比配到的主切法格号偏大的格 ≥10 个、且错位从列头（格号 ≤2）开始，

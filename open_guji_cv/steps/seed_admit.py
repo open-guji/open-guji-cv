@@ -181,6 +181,7 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     _seg_box_pass,
     _foreign_hold_pass,
     foreign_holds,
+    quality_hold_heads,
     _speck_halves,
     _symbol_ref_blank_pass,
     _symbol_review_pass,
@@ -1569,7 +1570,8 @@ class SeedAdmitStep(Step):
             n_auto -= d_sb
             n_review += d_sb
         # 字框外来墨高置信闸（降，CV0 11-30，缺省开；开关在 cut_gate.foreign_hold_nb）：出口闸标了 hold 的格送审，归 seg_defect／bleed
-        d_fh = _foreign_hold_pass(ctx, page, out, foreign_holds(ctx, page))
+        d_fh = _foreign_hold_pass(ctx, page, out, foreign_holds(ctx, page),
+                                  quality_hold_heads(ctx, page) if p.cut_quality_detail else None)
         n_auto -= d_fh
         n_review += d_fh
         if p.ink_marks:

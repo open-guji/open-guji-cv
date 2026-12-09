@@ -259,6 +259,8 @@ def orphan_ink(gray: np.ndarray, boxes, ink_threshold: int = 128) -> list[dict]:
             continue                                      # 版框残带
         if bw >= 0.8 * w and bh <= 60 and fill >= 0.25:
             continue                                      # 粗版框黑带（列尾整宽）
+        if bw >= 0.7 * w and bh <= 0.5 * w and (y <= ORPH_EDGE_ROWS or y + bh >= h - ORPH_EDGE_ROWS):
+            continue                                      # 贴列图上下端的整宽条＝粗版框（全上古文：条高 50–90px、宽 0.78–0.9 列、填充 0.2–0.9 不等）
         cx = x + float(np.nonzero(m)[1].mean())
         if (cx >= 0.85 * w or cx <= 0.15 * w) and fill < 0.3:
             continue                                      # 版框折角
@@ -285,6 +287,7 @@ def orphan_ink(gray: np.ndarray, boxes, ink_threshold: int = 128) -> list[dict]:
 # 阈值在全唐文 001/009/014 册 11 页 99 列（b2 包）上定：7 处抹笔（十×5、四、恪）、3 处丢偏旁（制×2、使）全报，误报 0；
 # 001 册 10–60 页另 210 列（开了两个书级开关）只报 使 一处；
 # 页边列双线的虚线段（宽 ≤12px）、版框拐角碎块（高 <20px）不报。
+ORPH_EDGE_ROWS = 40        # 漏切块的整宽条判版框：贴列图上／下端这么多行以内（列图两端留白 30 行）
 ERASE_MIN_PX = 40          # 被抹的一块至少这么多像素
 ERASE_EDGE = 0.05          # 碰到列图左右这么宽（× 列宽）以内的不算：界行本来就在那儿
 ERASE_MIN_W = 13           # 宽、高至少这么多 px：虚线段、框角碎块不算

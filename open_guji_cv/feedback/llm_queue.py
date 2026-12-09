@@ -1,5 +1,7 @@
 """待裁清单：管线不调 API 后，文意 L3 没命中缓存的格怎么交给对话统一审（sheldon 2026-11-05）。
 
+> **已搬 guji-manager**（`guji_manager.feedback.llm_queue`，2026-12-09，拆分收尾第四批）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着，**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 流程：
 1. 管线照常跑：`groups/ctx_llm` 只查裁定库，没命中 → 弃权 `abstain:llm_pending`，并在 seed_admit 产物该格
    `evidence.group.solvers[*].ask` 里记下这一问（提示词版本、前后文窗口）；

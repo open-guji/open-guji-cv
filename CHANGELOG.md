@@ -5,6 +5,23 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+- PATCH（只加文档，指纹 0 变；12-09）：新增 `doc/参考/待删模块清单.md`：已搬 guji-manager、cv 里等下个 MINOR 再删的模块、删时要一并处理的测试与脚本。
+- PATCH（只标注与 manager_api 改名单，指纹 0 变；12-09）：拆分收尾第四批——`feedback/llm_queue`（待裁清单）、`feedback/vis_queue`（看图待判）、`feedback/cell_image`（按格号取格图）在 guji-manager 有了自带一份（manager #2176），cv 这三份头部标注「下个 MINOR 删」；`manager_api` 删 `crop_cell`、`to_tl_box`、`llm_questions_of_page` 三个旧名，补 manager 搬走的代码仍要用的 cv 内部名字。
+- PATCH（新增公开入口，不在任何 Step `code_deps` 里，指纹 0 变；12-09）：新模块 `ops/vis_ask.py`（`patch_for_ask`）：第三步 `glyph_vis` 离线 ask 取字块图的公开口，给 guji-manager 的看图待判队列用（它搬走 `feedback/vis_queue` 后不再碰 Step 私有名 `GlyphVisStep._patch`）。
+- 新增（纯评测，不动 Step 与指纹；GM2 12-05 代 CV1）：原生 bench `page-type-special`（写本特殊版式页：表页／目录职名页召回＋未点名页判特殊页数），`eval/benches/layout.py`，复用 #2616 `detectors/special_page`；金标 dataset `page-type-silver/hanshu`（银标）；bench登记表加一行。
+- PATCH（同步副本；GM2 12-09）：待审原因副本 `ops/pending_reasons.json` 补 manager #2174 新加的 `symbol_cell`（L06 符号格，owner GM2，不归第四步写），修 `test_pending_reason_enum` 对账红（各 PR 的 cv-tests 都红）。
+
+- PATCH（指纹变更：cell_traits 起过期；3d 缺省关、没有书开着，实际无册受影响；CV3 12-08，#2767）：3d `cell_traits` 加缺省关的 `cellq`（cut／merged／split 取出口闸 cellq 头分，读 `row_segment_gate_manifest`；`cellq_keep`；证据 `evidence.cellq.state`＝scored／below_keep／unrated；新键 `split`）与 `p_map`（每格 `evidence.p_map`，校准前＝原始分，`calibrated=False`）；只在开时进参数指纹，新增可选字段、旧产物读回不变。
+
+- PATCH（纯工具，指纹 0 变；CV0 12-08 优化清单第 4 项）：`scripts/switch_audit.py` 开关×册生效审计（只读），版本号规矩加「改缺省的版本切 rc 前对大书跑一次」。
+- PATCH（纯工具，指纹 0 变；CV0 12-08 优化清单）：`scripts/premerge_check.py`——合 PR 前一条命令跑齐依赖、目标分支、指纹变化、守卫、全套，输出可贴 PR；PR 模板加一项。
+
+## [0.10.39] - 2026-12-08
+
+> 发版说明（KX，CV0 同意）：PATCH，从 dev fa430a10 切。配底库 b38（不变）、manager ≥0.7.98。
+> - **指纹：对 v0.10.38 0 步变**（#2753 新加 code_dep seg.frame_strip 走 SPLITS 合回，#2754、#2755 已登 code_equiv；殿本康熙字典第 3 册 29 页、晉書第 2 册 9 页 cell_shrink 逐字节同）。**各书不用升**，这版只为康熙字典第 3 册。
+> - 新增缺省关开关（只康熙字典殿本开）：`cell_shrink.frame_strip`（#2753，CV2，字块里与字分离的圆圈、八角／圆角框片剥除）、`cell_shrink.bracket_vline_cut`（#2754，KX，书名框长竖边切格前抹白）。
+> - 其它：#2756 special_page 加 classify_zhiming 职名页判据（page_features 加 gap 键，旧键不变，不进指纹，CV1）；#2749 #2752 #2757–#2763 #2765 #2766 等（注释、登记、预检、守卫、工具；以 git log 为准）。
 
 - PATCH（指纹对 v0.10.38 不变；KX 12-08，CV0 定）：cell_shrink 新加的 code_dep `seg.frame_strip`（#2753）走 `code_equiv.SPLITS` 合回（同键旧项 94585c＋patch_clean 早已合不上，换掉并留注释），code_deps 去掉重复的 frame_strip，ENTRIES 登 cell_shrink 对 v0.10.38 逐字节同（殿本康熙字典第 3 册 29 页）。
 - PATCH（缺省输出不变；CV2 12-08）：`cell_shrink.frame_strip` 书层开关（缺省关）——字块里与字分离的圆圈、八角／圆角框片剥除（`seg.frame_strip`），保护囗、門外框；康熙字典殿本开。

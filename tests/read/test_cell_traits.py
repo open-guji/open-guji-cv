@@ -208,3 +208,26 @@ def test_residue_touch_param_only_in_dump_when_on():
     assert "residue_touch" not in off.model_dump(mode="json", context={"hash": True})
     assert on.model_dump(mode="json", context={"hash": True})["residue_touch"] is True
     assert params_hash(CellTraitsParams(residue_touch=False)) == params_hash(off) != params_hash(on)
+
+
+def test_cellq_scores_and_unrated():
+    """3d 取 cellq 头分（Sheldon 12-07）：已评取头分、已评而不在清单＝<keep 记 0、未评保持自己的分；默认参数不进 dump。"""
+    from open_guji_cv.products.kinds.row_segment_gate import (
+        CellQuality, CellRef, RowSegmentGateColumn, RowSegmentGateManifest)
+    from open_guji_cv.steps.cell_traits import CellTraitsParams, _cellq_by_col, apply_cellq
+    col = RowSegmentGateColumn(col=1, admitted=True, quality_model="cellq_v2:ab", quality_skipped=[CellRef(slot=3)],
+                               cells_quality=[CellQuality(slot=2, foreign=.1, trunc=.8, merge=.2, split=.4)])
+    qcol = _cellq_by_col(RowSegmentGateManifest(page=1, admitted=True, columns=[col]))[1]
+    got = {}
+    for slot in (1, 2, 3):
+        s, e = {"cut": .1, "merged": .2}, {}
+        apply_cellq(s, e, qcol, slot, None, .3)
+        got[slot] = (s, e["cellq"]["state"])
+    assert got[2] == ({"cut": .8, "merged": .2, "split": .4}, "scored")
+    assert got[1] == ({"cut": 0.0, "merged": 0.0, "split": 0.0}, "below_keep")
+    assert got[3] == ({"cut": .1, "merged": .2}, "unrated")
+    s, e = {"cut": .1}, {}
+    apply_cellq(s, e, None, 1, None, .3)
+    assert s == {"cut": .1} and e["cellq"]["state"] == "unrated"
+    assert set(CellTraitsParams().model_dump()) == {"enabled", "same_min_ref", "same_margin"}
+    assert CellTraitsParams(cellq=True).model_dump()["cellq_keep"] == 0.3
