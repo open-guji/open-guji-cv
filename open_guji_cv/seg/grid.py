@@ -218,6 +218,94 @@ def interpolate_missing(lines: list[LineMatch | None]) -> tuple[list[LineMatch],
     return [ln for ln in out if ln is not None], filled
 
 
+def text_fit_open_runs(mask: np.ndarray, lines: list[LineMatch], filled: list[bool],
+                       *, slot_tol: int, min_score: float, max_width: float,
+                       pitch_tol_frac: float = GRID_PITCH_TOL) -> tuple[list[LineMatch], list[bool]]:
+    """网格模式书级开关 `grid_text_fit`：没界行可验的页（整页只有版框，或某一侧一条细线都没有），
+    插值线只是「版框两端按列距等分」，两端若落在粗版框中心／字缘上，整张格网相对字列就偏了（全上古文 001 p110
+    偏约 0.2 列，列图里字贴一侧、邻列笔画被带进来）。这里把**不被两条已验细线夹住**的那段（开口段）按文字
+    投影重拟：已验细线定死不动；开口段的线从最近的已验线（没有就从整页）按 `pitch'` 等距展开，`pitch'` 在
+    列距 ±`pitch_tol_frac` 内、无锚时整段再平移 ±0.3 列距，取各线落在字列间隙（投影谷）里最深的一组。
+    两端的线（版框）不参与打分、只随格网位置走。纯函数；找不到明显更好的位置就原样返回。"""
+    n = len(lines)
+    if n < 4:
+        return lines, filled
+    lines0 = lines
+    anchors = [i for i in range(n) if not filled[i] and is_thin_rule(lines[i], min_score, max_width)]
+    # 验过的粗版框条端点（宽 > max_width、分数够）也当锚、位置不动：版框是实测的，不能被文字投影挪走
+    for i in (0, n - 1):
+        ln = lines[i]
+        if i not in anchors and not filled[i] and ln.width > max_width and ln.score >= min_score:
+            anchors.append(i)
+    anchors.sort()
+    bar_edge: dict[int, float] = {}
+    h, w = mask.shape
+    rows = mask.sum(1) < 0.5 * w                      # 去掉横向版框／粗条那些整行
+    prof = mask[rows].sum(0) if rows.any() else mask.sum(0)
+    pos = np.array([ln.position for ln in lines])
+    pitch = float(np.median(np.diff(pos)))
+    g = max(2, int(round(0.06 * pitch)))
+    csum = np.concatenate([[0.0], np.cumsum(prof)])
+    base = float(prof.mean())
+
+    def depth(x: float) -> float:
+        lo, hi = int(round(x - g)), int(round(x + g)) + 1
+        if lo < 0 or hi > w:
+            return -1e9
+        return base - float(csum[hi] - csum[lo]) / (hi - lo)
+
+    def score(xs: dict[int, float]) -> float:
+        return sum(depth(x) for i, x in xs.items() if 0 < i < n - 1)
+
+    def solve(idx: list[int], anchor: int | None) -> dict[int, float] | None:
+        """idx：开口段里的线号（升序）。anchor：段紧邻的已验线号（None＝无锚）。"""
+        cur = {i: float(pos[i]) for i in idx}
+        best, best_s = None, score(cur)
+        cur_s = best_s
+        for dp in np.linspace(-pitch_tol_frac, pitch_tol_frac, 65):
+            p2 = pitch * (1 + dp)
+            shifts = np.linspace(-0.3 * pitch, 0.3 * pitch, 25) if anchor is None else [0.0]
+            for sh in shifts:
+                if anchor is None:
+                    x0 = pos[0] + sh
+                    xs = {i: x0 + i * p2 for i in idx}
+                else:
+                    xa = pos[anchor]
+                    xs = {i: xa + (i - anchor) * p2 for i in idx}
+                sc = score(xs)
+                if sc > best_s:
+                    best, best_s = xs, sc
+        if best is None or best_s < cur_s + 0.1 * base:    # 没有明显更好
+            return None
+        return best
+
+    new = {}
+    if not anchors:
+        r = solve(list(range(n)), None)
+        if r:
+            new = r
+    else:
+        if anchors[0] > 0:
+            r = solve(list(range(anchors[0])), anchors[0])
+            if r:
+                new.update(r)
+        if anchors[-1] < n - 1:
+            r = solve(list(range(anchors[-1] + 1, n)), anchors[-1])
+            if r:
+                new.update(r)
+    if not new:
+        return lines0, filled
+    for i, e in bar_edge.items():
+        if i in new:
+            new[i] = max(new[i], e) if i == 0 else min(new[i], e)
+    slope = float(np.median([ln.slope for ln in lines]))
+    out = list(lines)
+    for i, x in new.items():
+        out[i] = LineMatch(position=float(x), slope=lines[i].slope if lines[i].score == 0.0 else slope,
+                           score=0.0, width=0.0, proj=0.0)
+    return out, [True if (i in new) else f for i, f in enumerate(filled)]
+
+
 def lattice_frame_pair(mask: np.ndarray, pool: list[LineMatch], n_lines: int, col_pitch: float,
                        bank: tuple[int, dict[float, np.ndarray]] | None = None,
                        *, slot_tol: int = GRID_SLOT_TOL, min_score: float = GRID_MIN_SCORE,
@@ -311,7 +399,8 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
                              min_dist: int = 60, nms_percentile: float = 90,
                              edge_margin: int = 200,
                              alpha: float = DEFAULT_ALPHA, hyst: int = DEFAULT_HYST,
-                             lattice_fallback: bool = False, half_rules: bool = False
+                             lattice_fallback: bool = False, half_rules: bool = False,
+                             text_fit: bool = False
                              ) -> tuple[list[LineMatch], list[bool]]:
     """列数已知（`n_lines` = 列数 + 1）、列距均匀的页：返回恰好 `n_lines` 条线
     （按 x 升序）和同长度的 `filled` 标记（True = 该槽位没探到细线、按几何插值）。
@@ -333,9 +422,17 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
     不退回截断，改走 `lattice_frame_pair`——按已探到的细界行拟一张等距网格、在图内框出
     `n_lines` 个槽，再照常逐槽验线、缺槽插值。用在版框那条线压根不在候选池里的页
     （殿本换源 vol12 p139：右版框贴图边、被边窗里的界行顶掉，左边带进邻叶版心）。
+
+    `text_fit=True`（缺省关，关着逐位不变，书级 `border_detect.grid_text_fit`）：见 `text_fit_open_runs`。
     """
     if n_lines < 2:
         raise ValueError(f"n_lines must be >= 2, got {n_lines}")
+
+    def _maybe_fit(out, filled):
+        if not text_fit:
+            return out, filled
+        return text_fit_open_runs(mask, out, filled, slot_tol=slot_tol, min_score=min_score,
+                                  max_width=max_width, pitch_tol_frac=pitch_tol_frac)
     pool, bank = _vline_pool(mask, min_dist, nms_percentile, edge_margin, alpha, hyst)
     if len(pool) < 2:
         pool.sort(key=lambda r: r.position)
@@ -355,7 +452,7 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
                                  min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst)
             out, filled = interpolate_missing(lines)
             filled[0], filled[-1] = a_filled, b_filled
-            return out, filled
+            return _maybe_fit(out, filled)
     if pair is None:
         # 没有任何一对满足列距约束——版框本身没探到，退回自由模式的截断，
         # 让闸1 按列数拒掉这一页
@@ -368,5 +465,5 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
     b = _snap_to_inner_rule(mask, b, "left", alpha, hyst)
     lines = verify_slots(mask, a, b, n_lines, bank, slot_tol=slot_tol,
                          min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst)
-    return interpolate_missing(lines)
+    return _maybe_fit(*interpolate_missing(lines))
 
