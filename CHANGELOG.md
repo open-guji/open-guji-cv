@@ -247,6 +247,13 @@
 - 清理 B5（12-04，CV0；汇 CV1–3、GM2 意见＋五仓扫引用，总表 ai-team `domain/CV/规划/cv深度清理-B5出仓总表-2026-12-04.md`）：零引用或负责线点名的 `scripts/_from_overview/`、`artifacts/` 13 项、`research/` 14 个目录、`output/ocr_summary.md`、6 个散脚本出仓，存进分支 `archive/repo-cruft-2026-12`；人裁结果（`*_verdicts.jsonl`、`marks/`、`qtw_solo_replace` 真值）与有引用的一律留；`research/touch_resolve`、`cutline_eval` 挪到 `scripts/`（CV2 定，留重训能力），`y1_admit/remap_gold.py` 挪成 `scripts/remap_gold.py`、y1_admit 其余脚本出仓（金标／标注数据留，`doc/exp` 按路径读），引用处（`config/model-provenance.json`、文档、测试 docstring）同步改。不改产物、不改指纹。
 ## [未发版]
 
+## [0.10.54] - 2026-12-09
+
+> 发版说明（CV0，KX 要）：PATCH，从 dev dab4e01e 切。配底库 b38、manager ≥0.7.108。
+> - **指纹：对 v0.10.53 0 步变**。big_head v9 只让开了 big_head 的康熙过期（BIG_HEAD_REV=9）。**各书不用升。**
+> - big_head v9（KX）：字头上半落进夹注 a/b 半格时也能并（中缝被大字笔画横穿才认）；v04 整册 3 列变、全好，v03 0 变。
+> - `cut_bench.pinned_exact`＋`scripts/pinned_exact.py`（CV2）：出 v0.1 硬闸②按带钉生产产物量钉列，纯评测。
+
 ## [0.10.53] - 2026-12-09
 
 > 发版说明（CV0）：PATCH，从 dev a77bc91c 切。配底库 b38、manager ≥0.7.108。
