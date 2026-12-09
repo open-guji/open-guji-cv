@@ -278,3 +278,68 @@ def test_quality_model_and_skipped_dump_omitted_when_empty():
     c.quality_skipped = [CellRef(slot=4, sub="a")]
     d = RowSegmentGateColumn.model_validate(c.model_dump(mode="json"))
     assert d.quality_model == "cellq_v2:ab12cd34" and d.quality_skipped[0].slot == 4
+
+
+def _alt_gate(monkeypatch, main_scores, alt_scores, **params):
+    """主切法一列＋备选一列（alt_id a1），备选框与主切法同号不同框；返回 man。"""
+    from open_guji_cv.gates import cut_gate
+    from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
+    g = _page()
+    W = g.shape[1]
+    mk = lambda tag: [SimpleNamespace(slot=i + 1, sub=None, cell_type="char", id=f"v:1:1:{i + 1}",
+                                      bbox_page=[W - b[2], b[1], W - b[0], b[3]]) for i, b in enumerate(BOXES)]
+    chars = SimpleNamespace(columns=[SimpleNamespace(col=1, chars=mk("m"))],
+                            alt_columns=[SimpleNamespace(col=1, alt_id="a1", chars=mk("a"))])
+    ctx = SimpleNamespace(product=lambda kind, page: chars, raw_page=lambda page: g)
+    man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)], alt_quality=[])
+    cells = SimpleNamespace(columns=[SimpleNamespace(col=1, period=120.0)],
+                            alt_of=lambda col, alt_id=None: SimpleNamespace(col=col, period=118.0, cells=[]))
+    seq = [[np.asarray(main_scores, np.float32)], [np.asarray(alt_scores, np.float32)]]
+    monkeypatch.setattr(cut_gate.cellq, "load_calib", lambda net, calib: None)
+    monkeypatch.setattr(cut_gate.cellq, "score_page", lambda net, gray, cols, calib=None: seq.pop(0))
+    cut_gate.quality_flags(ctx, 1, man, cells, cut_gate.CutGateParams(cell_quality="cellq_v1", **params))
+    return man
+
+
+def test_quality_hold_alt_scores_alt_boxes_and_records_holds(monkeypatch):
+    """备选列另量：主切法框上第 1 格高分、备选框上第 2 格（trunc）高分、第 3 格只有 split 高（不拦）；只有开 quality_hold_alt 才记。"""
+    main = [[0.95, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+    alt = [[0, 0, 0, 0], [0, 0.97, 0, 0], [0, 0, 0, 0.99]]
+    man = _alt_gate(monkeypatch, main, alt, quality_hold_alt=True)
+    assert [(a.col, a.alt_id, [q.slot for q in a.cells_quality], [f.hold for f in a.cells_foreign]) for a in man.alt_quality] \
+        == [(1, "a1", [2], [True])]
+    assert [q.slot for q in man.columns[0].cells_quality] == [1]                        # 主切法记录不变
+    man = _alt_gate(monkeypatch, main, alt)
+    assert man.alt_quality == []                                                       # 缺省关：不量备选
+
+
+def test_quality_hold_alt_params_and_manifest_dump():
+    from open_guji_cv.gates.cut_gate import CutGateParams
+    from open_guji_cv.products.kinds.row_segment_gate import AltQualityCol, RowSegmentGateManifest
+    assert "quality_hold_alt" not in CutGateParams(cell_quality="cellq_v1").model_dump(mode="json")
+    assert CutGateParams(cell_quality="cellq_v1", quality_hold_alt=True).model_dump(mode="json")["quality_hold_alt"] is True
+    assert "quality_hold_alt" not in CutGateParams(quality_hold_alt=True).model_dump(mode="json")      # 模型关着没意义
+    m = RowSegmentGateManifest(page=1, admitted=True)
+    assert "alt_quality" not in m.model_dump(mode="json")
+    m.alt_quality = [AltQualityCol(col=2, alt_id="a1")]
+    assert RowSegmentGateManifest.model_validate(m.model_dump(mode="json")).alt_quality[0].col == 2
+
+
+def test_foreign_holds_read_alt_records_for_alt_cols():
+    """备选那一遍（ctx.alt_cols 钉住的列）读 alt_quality 里按 (列, alt_id) 对上的拦截；主切法的列照旧读主记录。"""
+    from open_guji_cv.products.kinds.row_segment_gate import (AltQualityCol, CellForeign, CellQuality,
+                                                              RowSegmentGateColumn, RowSegmentGateManifest)
+    from open_guji_cv.steps.seed_admit_cell_state import foreign_holds, quality_hold_heads
+    mk = lambda cid, **kw: dict(slot=1, char_id=cid, nb=0.0, out=0.0, hl_rows=0, hold=True, **kw)
+    col1 = RowSegmentGateColumn(col=1, admitted=True, cells_foreign=[CellForeign(**mk("v:1:1:9"))])
+    col2 = RowSegmentGateColumn(col=2, admitted=True, cells_foreign=[CellForeign(**mk("v:1:2:9"))])
+    alt = [AltQualityCol(col=2, alt_id="a1", cells_foreign=[CellForeign(**mk("v:1:2:5"))],
+                         cells_quality=[CellQuality(slot=1, char_id="v:1:2:5", foreign=0.1, trunc=0.95, merge=0.0, split=0.0, hold=True)]),
+           AltQualityCol(col=2, alt_id="a2", cells_foreign=[CellForeign(**mk("v:1:2:6"))])]
+    man = RowSegmentGateManifest(page=1, admitted=True, columns=[col1, col2], alt_quality=alt)
+    mkctx = lambda cols, aid=None: SimpleNamespace(has_product=lambda k, p: True, product=lambda k, p: man,
+                                                    alt_cols=lambda p: frozenset(cols), alt_id=lambda p: aid)
+    assert set(foreign_holds(mkctx([]), 1)) == {"v:1:1:9", "v:1:2:9"}                    # 主遍：只读主记录
+    assert set(foreign_holds(mkctx([2]), 1)) == {"v:1:1:9", "v:1:2:5"}                    # 备选遍：列 2 换读 a1 的备选记录
+    assert set(foreign_holds(mkctx([2], {2: "a2"}), 1)) == {"v:1:1:9", "v:1:2:6"}        # 钉了 a2 就读 a2
+    assert quality_hold_heads(mkctx([2]), 1) == {"v:1:2:5": "trunc"}

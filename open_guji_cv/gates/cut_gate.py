@@ -259,6 +259,12 @@ class CutGateParams(BaseModel):
     #: （书级钩子 row_split 多切、劈字、并格；ai-team domain/CV/A22/出口闸反馈与格级bench-2026-12-02/ 第七节），
     #: 全书只十来列，拦下代价小。缺省空＝关，关时不进参数 dump。
     hold_col_flags: str = ""
+    #: **备选切法列也量质量分、也拦**（CV2 2026-12-09）。缺省关（关时不进参数 dump，产物逐字节不变）。`cell_quality` 开着才有意义。
+    #: 列改用备选切法（row_segment `alt_cut`）后，定字收尾读的是备选那份框；而上面的 `cells_quality`／`cells_foreign` 是在主切法的框上量的，
+    #: 框不同，所以收尾对备选列一律不压主切法的 hold（`seed_admit_cell_state.foreign_holds`），备选列上分再高的格也放行（后汉书 10:214:5、
+    #: 10:37:1、25:62:7 共 8 格质量分 ≥0.8 仍放行，`quality_hold_cell` 0.8 拦不住）。开了以后备选列按备选框另量一遍，过拦截档的格记进
+    #: 产物 `alt_quality`，收尾在备选那一遍按 (列, alt_id) 读它拦下。
+    quality_hold_alt: bool = False
 
 
     @model_serializer(mode="wrap")
@@ -312,6 +318,8 @@ class CutGateParams(BaseModel):
                     d["quality_calib_sha"] = cellq.calib_sha(self.cell_quality, self.quality_calib)
             if not self.hold_col_flags:
                 d.pop("hold_col_flags", None)
+            if not (self.quality_hold_alt and self.cell_quality):
+                d.pop("quality_hold_alt", None)
             if not (self.foreign_blob and self.foreign_ink):
                 d.pop("foreign_blob", None)
             if not self.foreign_ink:
@@ -762,9 +770,10 @@ def overlap_slots(cells, period: float, ratio: float) -> list[tuple[str, float]]
     return out
 
 
-def _seam_masks(cells, col: int, chs, boxes) -> list:
-    """一列各字的折线抹墨掩码（下标同 `chs`；没缝的格 None）。缝取自 `cells` 产物同列同格（slot、sub）。"""
-    cc = next((c for c in (cells.columns if cells is not None else []) if c.col == col), None)
+def _seam_masks(cells, col: int, chs, boxes, cc=None) -> list:
+    """一列各字的折线抹墨掩码（下标同 `chs`；没缝的格 None）。缝取自 `cells` 产物同列同格（slot、sub）；备选列传它的 `cc`（`ColumnCells`）。"""
+    if cc is None:
+        cc = next((c for c in (cells.columns if cells is not None else []) if c.col == col), None)
     rc = {(c.slot, c.sub or None): c for c in (getattr(cc, "cells", None) or [])}
     out = []
     for c, box in zip(chs, boxes):
@@ -927,6 +936,50 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                                 f"{len(low)} 格字框质量分 ≥ {p.quality_flag_min:g}（flag 不算错）")
         elif len(low) >= 2 or any(v >= QUALITY_COL_ONE for _, v in low):
             rc.flags.append(f"col_quality_low：本列 {len(low)} 格字框质量分 ≥ {p.quality_flag_min:g}，列判官分 {rc.quality_sum:.2f}（flag 不算错）")
+    if p.quality_hold_alt and getattr(chars, "alt_columns", None):
+        man.alt_quality = _alt_quality_holds(chars, cells, gray, p, hold_idx, pinned, to_tl, W)
+
+
+def _alt_quality_holds(chars, cells, gray, p: CutGateParams, hold_idx, pinned, to_tl_fn, W) -> list:
+    """备选切法列（`chars.alt_columns`，一列可有多份 alt_id）按备选框量字框质量分，记过了拦截档的格（`AltQualityCol`）。
+    打分、拦截规则同主切法（`quality_hold_heads`／`quality_hold_cell`／`quality_hold_col_*`）；人钉的格不打分。"""
+    from ..products.kinds.row_segment_gate import AltQualityCol
+    out = []
+    thr = None
+    for acol in chars.alt_columns:
+        chs = [c for c in acol.chars if c.cell_type == "char" and c.bbox_page]
+        if not chs:
+            continue
+        acc = cells.alt_of(acol.col, acol.alt_id) if cells is not None else None
+        boxes = [to_tl_fn(c.bbox_page, W) for c in chs]
+        cc = {"boxes": boxes, "subs": [bool(c.sub) for c in chs], "period": getattr(acc, "period", None),
+              "skip": [(acol.col, None, None) in pinned or (acol.col, c.slot, c.sub or None) in pinned for c in chs]}
+        if p.seam_mask:
+            cc["masks"] = _seam_masks(cells, acol.col, chs, boxes, cc=acc)
+        sc = cellq.score_page(p.cell_quality, gray, [cc])[0]
+        if not len(sc):
+            continue
+        mh = sc[:, hold_idx].max(axis=1) if hold_idx else np.zeros(len(sc))
+        hold = (mh >= p.quality_hold_cell) if p.quality_hold_cell > 0 else np.zeros(len(sc), bool)
+        if p.quality_hold_col_n > 0 and int((mh >= p.quality_hold_col_min).sum()) >= p.quality_hold_col_n:
+            hold = hold | (mh >= p.quality_hold_col_min)
+        rec = AltQualityCol(col=acol.col, alt_id=acol.alt_id)
+        for i, c in enumerate(chs):
+            if not hold[i]:
+                continue
+            bp = [round(float(v), 1) for v in c.bbox_page]
+            rec.cells_quality.append(CellQuality(slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None), bbox_page=bp,
+                                                 foreign=round(float(sc[i, 0]), 3), trunc=round(float(sc[i, 1]), 3),
+                                                 merge=round(float(sc[i, 2]), 3), split=round(float(sc[i, 3]), 3), hold=True))
+            if thr is None:
+                thr = page_threshold(gray)
+            f = foreign_ink(gray, boxes[i], boxes, i, cc["period"], thr, erase=(cc.get("masks") or [None] * len(chs))[i])
+            rec.cells_foreign.append(CellForeign(slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None), bbox_page=bp,
+                                                 nb=round(f["nb"], 4), out=round(f["out"], 4), hl_rows=int(f["hl_rows"]),
+                                                 own_h=round(f["own_h"], 3), hold=True, hits=["cell_quality_low"]))
+        if rec.cells_quality:
+            out.append(rec)
+    return out
 
 
 def judge_min_score(net: str, img, content_x, cells, period: float):

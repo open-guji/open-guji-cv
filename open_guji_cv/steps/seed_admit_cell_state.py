@@ -673,10 +673,25 @@ def foreign_holds(ctx: RunContext, page: int) -> dict[str, dict]:
         return {}
     # 备选遍（AltView）里换成备选切法的列：hold 是主切法格上量的，格号虽同、框不同，不能压到备选格上
     alt_cols = ctx.alt_cols(page) if hasattr(ctx, "alt_cols") else frozenset()
-    return {f.char_id: {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
-            for col in getattr(man, "columns", None) or [] if getattr(col, "col", None) not in alt_cols
-            for f in getattr(col, "cells_foreign", None) or []
-            if getattr(f, "hold", False) and f.char_id}
+    out = {f.char_id: {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
+           for col in getattr(man, "columns", None) or [] if getattr(col, "col", None) not in alt_cols
+           for f in getattr(col, "cells_foreign", None) or []
+           if getattr(f, "hold", False) and f.char_id}
+    for ac in _alt_quality_cols(ctx, page, man, alt_cols):      # 备选列：按备选框量的拦截（cut_gate.quality_hold_alt）
+        for f in ac.cells_foreign:
+            if getattr(f, "hold", False) and f.char_id:
+                out[f.char_id] = {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
+    return out
+
+
+def _alt_quality_cols(ctx: RunContext, page: int, man, alt_cols) -> list:
+    """这一遍改用备选切法的列（`alt_cols`，AltView 钉的）在出口闸 `alt_quality` 里按 (列, alt_id) 对上的记录；没开 `quality_hold_alt` 就是空。"""
+    recs = getattr(man, "alt_quality", None) or []
+    if not recs or not alt_cols:
+        return []
+    from ..products.alt_id import alt_id_of, want_alt_id
+    aid = ctx.alt_id(page) if hasattr(ctx, "alt_id") else None
+    return [r for r in recs if r.col in alt_cols and alt_id_of(r) == want_alt_id(aid, r.col)]
 
 
 def quality_hold_heads(ctx: RunContext, page: int) -> dict[str, str]:
@@ -695,6 +710,10 @@ def quality_hold_heads(ctx: RunContext, page: int) -> dict[str, str]:
         if getattr(col, "col", None) in alt_cols:
             continue
         for q in getattr(col, "cells_quality", None) or []:
+            if getattr(q, "hold", False) and q.char_id:
+                out[q.char_id] = max(heads, key=lambda h: float(getattr(q, h, 0.0) or 0.0))
+    for ac in _alt_quality_cols(ctx, page, man, alt_cols):
+        for q in ac.cells_quality:
             if getattr(q, "hold", False) and q.char_id:
                 out[q.char_id] = max(heads, key=lambda h: float(getattr(q, h, 0.0) or 0.0))
     return out

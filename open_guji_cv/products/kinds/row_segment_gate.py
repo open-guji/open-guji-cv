@@ -99,6 +99,16 @@ class CellQuality(BaseModel):
         return d
 
 
+class AltQualityCol(BaseModel):
+    """备选切法列（`PageChars.alt_columns`）的字框质量拦截记录（`CutGateParams.quality_hold_alt`，CV2 2026-12-09）。
+    主切法的 `cells_quality`／`cells_foreign` 是在主切法的框上量的，列改用备选切法后框不同、格号虽同，不能压过去；
+    所以备选列另量一遍，只记过了拦截档（`hold`）的格。定字收尾在备选那一遍按 (col, alt_id) 读它。"""
+    col: int
+    alt_id: str | None = None
+    cells_quality: list[CellQuality] = Field(default_factory=list)
+    cells_foreign: list[CellForeign] = Field(default_factory=list)
+
+
 class RowSegmentGateColumn(BaseModel):
     col: int
     admitted: bool
@@ -172,6 +182,15 @@ class RowSegmentGateManifest(BaseModel):
     """
     n_unsupported_columns: int = 0
     """本页「弹性 DP 无解」的列数（判据的原始计数，供复核）。"""
+    alt_quality: list[AltQualityCol] = Field(default_factory=list)
+    """备选切法列上过了质量分拦截档的格（`CutGateParams.quality_hold_alt` 开才有）。空时不落盘，产物与加字段前相同。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_alt_quality(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and not d.get("alt_quality"):
+            d.pop("alt_quality", None)
+        return d
 
     def admitted_columns(self) -> list[RowSegmentGateColumn]:
         return [c for c in self.columns if c.admitted] if self.admitted else []
