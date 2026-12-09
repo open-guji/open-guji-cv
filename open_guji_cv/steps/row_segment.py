@@ -1261,7 +1261,7 @@ def _merge_big_heads(r, img, p, period: float):
 _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "header_ref_flag": (),
     "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
-    "layout_title_fit": (), "jiazhu_dense_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
+    "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (),
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
@@ -1445,6 +1445,11 @@ class RowSegmentParams(BaseModel):
     #: 最小的，另一行跟着按密排切（字数 ±1）。切过的列照旧挂列旗 `jiazhu_row_split+N`、段后格号顺延。开着时不再调书级
     #: `jiazhu_step.row_split`（脉经书仓原钩子没有「照旧」这个候选，人核过的 8 列错 7 列）。书级开关；False＝关（缺省，不进参数哈希）。
     jiazhu_dense_rows: bool = False
+    #: **笔画分离字被切成细条**（2026-12-09 CV2，汉书 01 p53:5「二」、p58:3「三」）：几道横画之间的空隙比字间空隙还宽，格线落在笔画间隙，
+    #: 一格只有前一两笔（高不到半个字高）。开了就在整页切完后（人钉之前）逐列看相邻两个正文字格：有一格矮于列内字格高中位数的 0.43 倍，
+    #: 且换到范围内别的「整行无墨」空隙后两格高都 ≥0.4 倍中位数、与中位数的偏差和降到原来的 0.85 倍以内，就把格线挪过去。
+    #: 只挪格线、不增减格（职名列的格号照旧）；两格 x 取并集，打列旗 `thin_strip_fix`。人钉格不动。书级开关；False＝关（缺省，不进参数哈希）。
+    thin_strip_fix: bool = False
     #: 整列人钉没记列图几何底（`column_basis.geom`）时重切怎么办：refuse（缺省）＝拒切本页并列出（书／页／列）清单；allow＝照原坐标套（旧行为，列图变了钉框会在页面上漂）。
     #: 起因：史記 19／23／25／29 册 p2 的 7 条老钉重切后漂 6–35px（2026-12-06）。补 geom 用 `scripts/pins_geom_backfill.py`（不自动补）。
     manual_nogeom: str = "refuse"
@@ -1992,6 +1997,7 @@ class RowSegmentStep(Step):
         manual = ov.page_manual(page)
         if p.roster_pages and page in set(_expand_pages(p.roster_pages)):
             pc = self._run_roster(ctx, p, page, gate, wins)
+            pc = _apply_thin_strip(pc, ctx, p, page, wins)
             # 开了 `roster_grid_slots`：人裁整列格的号也是格网号（可跳号），格数按格网算
             grid_n = (p.n_body_slots or ctx.book.chars_per_line or 0) if p.roster_grid_slots else 0
             return {"cells": _apply_manual_cells(pc, manual, gate, wins, grid_n=grid_n, geoms=_page_manual_geom(ctx.book.id, page),
@@ -2654,6 +2660,7 @@ class RowSegmentStep(Step):
         pc = self._header_columns(ctx, p, page, gate, wins, pc)
         pc = self._header_ref_flags(ctx, p, page, pc)
         pc = self._roster_cols(ctx, p, page, gate, wins, pc)
+        pc = _apply_thin_strip(pc, ctx, p, page, wins)
         if p.straddle_merge is not None:
             pairs = straddle_pairs(ctx.raw_page(page), pc, p.straddle_merge)
             if manual:
@@ -3218,6 +3225,45 @@ def _box_ink_ratio(img, x0: float, y0: float, x1: float, y1: float, ink_threshol
     if patch.size == 0:
         return 0.0
     return round(float((patch < ink_threshold).sum()) / float(patch.size), 4)
+
+
+
+def _apply_thin_strip(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins: PageWindows) -> PageCells:
+    """`thin_strip_fix`：逐列把落在笔画间隙的格线挪到字间隙（`impl/keben/thin_strip`）。关着原样返回。"""
+    if not p.thin_strip_fix:
+        return pc
+    from ..impl.keben import thin_strip
+    page_w = wins.page_size[0]
+    cols, changed = [], False
+    for cc in pc.columns:
+        if not cc.ok or not cc.cells:
+            cols.append(cc)
+            continue
+        img = ctx.image("column_image", column_key(page, cc.col))
+        if img is not None and img.ndim == 3:
+            img = img.mean(axis=2)
+        body = [c for c in cc.cells if c.kind == "char" and not c.sub]
+        moves, log = thin_strip.shift_boundaries(body, img, p.ink_threshold)
+        if not moves:
+            cols.append(cc)
+            continue
+        wrec = wins.column(cc.col)
+        mapper = ColumnMapper.of(page_w, wrec) if wrec is not None else None
+        cells = []
+        for c in cc.cells:
+            m = moves.get(c.slot) if (c.kind == "char" and not c.sub) else None
+            if m is None:
+                cells.append(c)
+                continue
+            y0, y1, x0, x1 = m
+            cells.append(c.model_copy(update=dict(
+                y0=y0, y1=y1, x0=x0, x1=x1,
+                ink_ratio=_box_ink_ratio(img, x0, y0, x1, y1, p.ink_threshold),
+                quad_page=(None if mapper is None else
+                           [(round(x, 2), round(y, 2)) for x, y in mapper.quad_tr(x0, y0, x1, y1)]))))
+        cols.append(cc.model_copy(update=dict(cells=cells, flags=[*cc.flags, *log])))
+        changed = True
+    return pc.model_copy(update=dict(columns=cols)) if changed else pc
 
 
 def _apply_manual_cells(pc: PageCells, manual: dict[int, list[dict]], gate: GateManifest,

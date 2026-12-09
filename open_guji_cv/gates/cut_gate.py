@@ -156,6 +156,9 @@ class CutGateParams(BaseModel):
     #:   单看最矮格分不开（真「一」、密排职名小字也矮），要两格相邻都矮、合起来正好一个字高。
     tall_cell_ratio: float = 0.0
     jiazhu_lone: bool = False
+    #: `jiazhu_lone_roster`（2026-12-09 CV2，汉书 01 p67:4 职名名单「路｜李」「博｜沮」整行两名连成一格；缺省关，关时不进参数 dump）：
+    #: `jiazhu_lone` 缺省不看职名列（`roster` 旗，职名列的格号由整理本定、不是格网切的）；开了也看职名列里的正文字格。要 `jiazhu_lone`。
+    jiazhu_lone_roster: bool = False
     split_pair_ratio: float = 0.0
     #: `end_ink_rows`（2026-12-01，CV2 Q9；0＝关，缺省关，关时不进参数 dump、产物逐字节不变）：最末格下沿以下（或最首格上沿以上、
     #: 未抬头的列）、离框线 25 行以外，列宽中间 70% 里有墨的行数 ≥ 此值 → 旗 `cell_end_missing`：列端有整个字没切进任何格
@@ -276,7 +279,7 @@ class CutGateParams(BaseModel):
             if not self.table_cols:
                 d.pop("table_cols", None)
             for k, off in (("touching_min", 1), ("improvable_min", 1), ("short_cell_ratio", 0.0),
-                           ("tall_cell_ratio", 0.0), ("jiazhu_lone", False), ("split_pair_ratio", 0.0),
+                           ("tall_cell_ratio", 0.0), ("jiazhu_lone", False), ("jiazhu_lone_roster", False), ("split_pair_ratio", 0.0),
                            ("end_ink_rows", 60)):
                 if getattr(self, k) == off:
                     d.pop(k, None)
@@ -1068,7 +1071,7 @@ def book_flag_thresholds(man, cells, p: CutGateParams, col_img=None) -> None:
                 flags.append(f"cell_overlap：slot {'、'.join(f'{t}（{r:.2f}）' for t, r in ov[:5])} 压过下一格上沿超过 "
                              f"{p.overlap_ratio:g}×格距（多半人定切分两格的框叠了，待人核）")
         if (p.jiazhu_lone and col_img is not None and rc.admitted and cc is not None and cc.ok
-                and "roster" not in (cc.flags or [])):
+                and (p.jiazhu_lone_roster or "roster" not in (cc.flags or []))):
             slots = lone_jiazhu_slots(col_img(rc.col), cc.content_x, cc.cells, cc.ref_w)
             if slots:
                 flags.append(f"jiazhu_lone：正文字格 slot {'、'.join(map(str, slots[:5]))} 墨呈双列小字"
