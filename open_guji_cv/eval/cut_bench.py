@@ -501,6 +501,25 @@ def pinned_cols(data: Path | None, vol_of=None) -> dict:
     return out
 
 
+def pinned_exact(bench: Path, products_root: Path, data: Path | None, vol_of=None, include_ai: bool = False) -> dict:
+    """出 v0.1 硬闸②的「钉列 pinned_exact」：对**生产产物包（带人钉）**逐列比金标（GM2 口径，CV0 12-05 定）。
+    与 cut-2d 的 `by_pinned.pinned` 不是一回事：cut-2d 不读人裁、量的是算法裸切在钉列（难列）上的准确率（史記常见 0.4 上下），
+    不能拿来过硬闸；硬闸要的是「钉进去之后」的产物。`products_root`＝`<ws>/products`（`pack fetch --to` 解出的根，含各册 row_segment）。
+    返回 {pinned: {n, exact, bad:[键…]}, free: {…}, whole: {…}}；`bad` 逐列要查清（钉错重钉、金标错改金标）。"""
+    pins = pinned_cols(data, vol_of)
+    r = score_dir(Path(bench), Path(products_root), pinned=pins, include_ai=include_ai)
+    out = {"pinned": {"n": 0, "exact": 0, "bad": []}, "free": {"n": 0, "exact": 0, "bad": []}}
+    for k, v in sorted(r["cols"].items()):
+        d = out["pinned" if v.get("pinned") else "free"]
+        d["n"] += 1
+        d["exact"] += 1 if v["exact"] else 0
+        if not v["exact"]:
+            d["bad"].append(k)
+    out["whole"] = {"n": out["pinned"]["n"] + out["free"]["n"], "exact": out["pinned"]["exact"] + out["free"]["exact"]}
+    out["pages_missing"] = r["pages_missing"]
+    return out
+
+
 def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=None, final: bool = False,
               include_ai: bool = False) -> dict:
     """`pinned`（`pinned_cols` 的结果）里的列只进 `by_pinned`／`cols`（带 `pinned`），不进任何主计数。

@@ -634,3 +634,16 @@ def test_ai_level_columns_scored_separately(tmp_path):
     assert r["by_actor"]["ai"] == {"columns": 2, "L1_count_ok": 1, "L2_col_exact": 1}
     r2 = cut_bench.score_dir(b, prod.parent, include_ai=True)
     assert r2["columns"] == 4 and r2["L2_col_exact"] == 3 and r2["by_actor"]["ai"]["columns"] == 0
+
+
+def test_pinned_exact_on_production_products(tmp_path):
+    """出 v0.1 硬闸②：钉列对生产产物（带钉）逐列比金标；坏列要列名，未钉列单独报，整册另给。"""
+    b, prod = _bench(tmp_path)
+    d = tmp_path / "data" / "feedback" / "verdicts" / "char-segmentation" / "manual-cells"
+    d.mkdir(parents=True)
+    (d / "items.jsonl").write_text(
+        json.dumps({"anchor": {"book": "01", "page": 5, "col": 1}, "status": "active"}) + "\n"
+        + json.dumps({"anchor": {"book": "01", "page": 5, "col": 2}, "status": "active"}) + "\n")
+    r = cut_bench.pinned_exact(b, prod.parent, tmp_path / "data")
+    assert r["pinned"] == {"n": 2, "exact": 1, "bad": ["01:5:1"]}          # 第 1 列产物少一格＝钉没钉对或金标错
+    assert r["free"] == {"n": 2, "exact": 2, "bad": []} and r["whole"] == {"n": 4, "exact": 3}
