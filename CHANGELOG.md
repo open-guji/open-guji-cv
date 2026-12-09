@@ -6,6 +6,12 @@
 
 ## [未发版]
 
+## [0.10.50] - 2026-12-09
+
+> 发版说明（CV0）：PATCH，从 v0.10.49 切，只 cherry-pick dev 4a4fae69；**不含** dev 9f6d732c（seed_admit 符号放行缺省开，等两版式端到端用例齐了另发）。配底库 b38、manager ≥0.7.108。
+> - **指纹：对 v0.10.49 0 步变**（缺省关时逐字节同；CV0 在晉書第 2 册 9 页补证 char_decide）。没开 quality_hold_alt 的书不用升。
+> - `cut_gate.quality_hold_alt` 修回归（CV2）：选列时不压备选 hold，选定备选列后再补压。开了的书（wenyuange@13／@14）升这版后重跑。
+
 ## [0.10.49] - 2026-12-09
 
 > 发版说明（CV0，KX 要）：PATCH，从 dev b6d4947b 切。配底库 b38、manager ≥0.7.108。
