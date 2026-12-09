@@ -163,3 +163,24 @@ def test_v8_short_centered_glyph_without_pair_below_still_ignored():
     g = _col()
     g[300:348, 78:118] = True          # 只有一个居中小块，下面没东西：不是大字
     assert detect_heads(g, 6, W - 6, 25, 975, P) == []
+
+
+def test_v9_assign_joins_jiazhu_halves_when_head_crosses_seam():
+    # 大字上半落在被分成夹注 a/b 的格位（None＝夹注半格），中缝被笔画横穿：a/b 与下面的整宽字格一起并（殿本 v04 p139:3）
+    spans = [(0, 94, False), (94, 188, None), (94, 188, None), (188, 282, True), (282, 376, False)]
+    assert assign_heads([(120, 270)], spans, P, seam_ink=lambda y0, y1: 0.9)[0][0] == [1, 2, 3]
+
+
+def test_v9_assign_keeps_jiazhu_halves_when_seam_is_white():
+    spans = [(0, 94, False), (94, 188, None), (94, 188, None), (188, 282, True)]
+    assert assign_heads([(120, 270)], spans, P, seam_ink=lambda y0, y1: 0.1) == []
+
+
+def test_v9_assign_needs_a_full_width_char_cell():
+    spans = [(94, 188, None), (94, 188, None)]
+    assert assign_heads([(94, 188)], spans, P, seam_ink=lambda y0, y1: 1.0) == []
+
+
+def test_v9_without_seam_ink_jiazhu_halves_stay_hard():
+    spans = [(0, 94, True), (94, 188, None), (94, 188, None)]
+    assert assign_heads([(10, 180)], spans, P) == []

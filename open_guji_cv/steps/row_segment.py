@@ -1202,8 +1202,25 @@ def _merge_big_heads(r, img, p, period: float):
     # 并的候选：整宽 char 格；同一格位的夹注 a/b 半格各占一行 live，不可并（False）
     # v6（KX 12-09，殿本 v03 p21 第 1 列「丏」）：大字最下一笔（长竖钩）伸进下一格、被认成單行小注 jiazhu_solo（只占半宽）时，
     # 这一格也算可并——它与大字区间重叠，是大字的尾巴，不是小注
-    spans = [(c.y0, c.y1, c.kind == "char" and c.x1 - c.x0 >= 0.9 * w_full or c.kind == "jiazhu_solo") for c in live]
-    groups = [([live[i] for i in idx], y0, y1) for idx, y0, y1 in _big_head.assign_heads(heads, spans, period)]
+    spans = [(c.y0, c.y1, True if (c.kind == "char" and c.x1 - c.x0 >= 0.9 * w_full or c.kind == "jiazhu_solo")
+              else (None if c.kind in ("jiazhu_a", "jiazhu_b") else False)) for c in live]
+    # v9：夹注 a/b 半格看中缝有没有被大字笔画横穿（见 big_head.assign_heads）
+    _xm, _hw = (x_lo + x_hi) / 2.0, max(2.0, 0.05 * (x_hi - x_lo))
+    _band = ink[:, int(_xm - _hw):int(_xm + _hw) + 1]
+    # 细竖线（书名框竖边、界行残线）不算横穿：横向开运算抹掉宽 < k 的竖细线，只留横笔与粗笔画
+    _k = max(3, int(round(0.03 * (x_hi - x_lo))))
+    if _band.shape[1] >= _k:
+        _er = np.ones((_band.shape[0], _band.shape[1] - _k + 1), bool)
+        for _j in range(_k):
+            _er &= _band[:, _j:_j + _er.shape[1]]
+        _op = np.zeros_like(_band, dtype=bool)
+        for _j in range(_k):
+            _op[:, _j:_j + _er.shape[1]] |= _er
+        _band = _op
+    def _seam_ink(y0, y1):
+        y0, y1 = int(max(0, y0)), int(min(_band.shape[0], y1))
+        return float(_band[y0:y1].any(axis=1).mean()) if y1 > y0 else 0.0
+    groups = [([live[i] for i in idx], y0, y1) for idx, y0, y1 in _big_head.assign_heads(heads, spans, period, seam_ink=_seam_ink)]
     used_ids = {id(c) for g in groups for c in g[0]}
     # 探测漏的：连着的整宽格两两配对。v5：整宽空白格也排进来（字整个落在一格里、另一格空，如「一」「二」），只能和有字的格配
     full_blank = [c for c in r.cells if c.kind == "blank" and c.x1 - c.x0 >= 0.9 * w_full and live[0].y0 <= c.y0 <= live[-1].y1]
@@ -1221,7 +1238,8 @@ def _merge_big_heads(r, img, p, period: float):
     drop_slots: set[int] = set()
     for cs, y0, y1 in groups:
         top, bot = cs[0], cs[-1]
-        base = next(c for c in cs if c.kind != "blank")   # 并出的格沿用有字的那一格（v5 起可能一头是空白格）的格号、读序、kind
+        # 并出的格沿用有字的那一格（v5 起可能一头是空白格）的格号、读序、kind；v9 起组里可能有夹注 a/b 半格，优先取整宽字格
+        base = next((c for c in cs if c.kind not in ("blank", "jiazhu_a", "jiazhu_b")), None) or next(c for c in cs if c.kind != "blank")
         merged = dataclasses.replace(base, y0=float(y0), y1=float(y1), seam_top=top.seam_top, seam_bottom=bot.seam_bottom,
                                      ink_ratio=round(max(c.ink_ratio for c in cs), 4))
         swap[id(base)] = merged

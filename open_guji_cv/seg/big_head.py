@@ -24,7 +24,7 @@ import math
 import numpy as np
 
 #: 判据（`detect_heads`、`assign_heads`）一改就升这个号：开了 `row_segment.big_head` 的书进参数指纹、判过期，没开的书不受影响。
-BIG_HEAD_REV = 8
+BIG_HEAD_REV = 9
 
 
 # ── v2（2026-12-07，KX 整册对账：v1 两两配对 76%、原型 88%）：先在整列找大字，再对到格 ──────────────────────
@@ -171,14 +171,19 @@ def detect_heads(ink: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, pe
 
 
 def assign_heads(heads: list[tuple[int, int]], spans: list[tuple[float, float, bool]], period: float, *,
-                 min_overlap: float = 0.5, center_tol: float = 0.25, max_cells: int = 3, pad: int = 3) -> list[tuple[list[int], int, int]]:
+                 min_overlap: float = 0.5, center_tol: float = 0.25, max_cells: int = 3, pad: int = 3,
+                 seam_ink=None, seam_min: float = 0.5) -> list[tuple[list[int], int, int]]:
     """把大字区间对到格上。`spans`＝全列非空白格自上而下的 (y0, y1, 是否可并)（可并＝整宽 char 格）。
 
     一个大字：与它纵向重叠 ≥ `min_overlap`×格高、或格中心落在 [a−`center_tol`×格高, b+`center_tol`×格高] 里的格归它
     （字头不落小字格网，常有一格只被压住一半）；这些格必须全是可并格、连着、2…`max_cells` 个，否则放弃（多半是小注误报）。
     返回 [(格下标表, 新 y0, 新 y1)]：新区间按墨边定（上下各留 `pad`px），不锁小字格网，但不越出这些格的并集上下各半格；
     被压到的邻格让位由呼叫方做。
-    """
+
+    v9（KX 12-09，殿本 v04 p139 第 3 列「㑷」）：大字上半落在被分成夹注 a/b 的格位里（字头不落小字格网，上一格位是小注
+    尾巴），a/b 两半都是不可并格，整个大字被放弃、劈成三块。给了 `seam_ink(y0, y1)`（这段行里列中缝 ±5% 宽有墨的行占比）时，
+    同一格位的 a/b 半格算可并，只要大字与它们重叠那段的中缝有墨行 ≥`seam_min`——真夹注两行之间是白缝，大字笔画横穿中缝。
+    `spans` 第 3 项写 None 的格＝夹注半格（软不可并），写 False 的仍硬不可并。"""
     out: list[tuple[list[int], int, int]] = []
     used: set[int] = set()
     for a, b in heads:
@@ -187,8 +192,15 @@ def assign_heads(heads: list[tuple[int, int]], spans: list[tuple[float, float, b
                or a - center_tol * period <= (y0 + y1) / 2 <= b + center_tol * period]
         if len(idx) < 2 or len(idx) > max_cells or idx != list(range(idx[0], idx[-1] + 1)):
             continue
-        if any(i in used or not spans[i][2] for i in idx):
+        def _ok(i):
+            y0, y1, ok = spans[i]
+            if ok:
+                return True
+            return ok is None and seam_ink is not None and seam_ink(max(a, y0), min(b, y1)) >= seam_min
+        if any(i in used or not _ok(i) for i in idx):
             continue
+        if seam_ink is not None and all(spans[i][2] is None for i in idx):
+            continue                      # 全是夹注半格、没有一个整宽字格：不认（防小注误报）
         lo, hi = spans[idx[0]][0] - 0.5 * period, spans[idx[-1]][1] + 0.5 * period
         used.update(idx)
         out.append((idx, int(round(max(a - pad, lo))), int(round(min(b + pad, hi)))))
