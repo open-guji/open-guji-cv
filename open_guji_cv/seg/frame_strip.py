@@ -25,7 +25,8 @@ class FrameStripParams(BaseModel):
     gap: float = 0.05
     thin: float = 0.08
     long_: float = 0.5
-    ring_cov: float = 0.85
+    ring_cov: float = 0.8          # 歪圈（心可偏、可断成几段，但每段须是细线）
+    ring_cov_centered: float = 0.85  # 正圈（原做法）
     frame_inband: float = 0.85
     frame_len: float = 0.4
     piece_thick: float = 0.045
@@ -36,11 +37,20 @@ class FrameStripParams(BaseModel):
     link: float = 0.15         # 直条离拐弯片多近才跟着抹（×s）
     core_long: float = 0.55    # 抹完剩下的墨外接框长边至少（×s）
     core_short: float = 0.3    # 短边至少（×s）
+    ring_shift: float = 0.06       # 圈心可偏离字块中心多远（×s）
+    ring_thin: float = 0.03        # 圈的每一段线粗（半径＝距离变换最大值×2）至多这么多（×s）：圈是细线，字笔画粗
+    ring_seg: float = 0.08         # 圈的每一段至少多长（×s）
+    split_len: float = 0.25        # 断开的框：横／竖边片至少这么长（×s）
+    split_thin: float = 0.05       # 断开的框：边片的平均线粗（面积／长）至多这么多（×s）
     fringe_grow: int = 2           # 抹后向外吞抗锯齿灰边的圈数（0＝不吞）
     keep_min: float = 0.3      # 抹完剩下的墨至少占原来的几成，否则整格不抹
 
 
-def _ring(ink: np.ndarray, p: FrameStripParams):
+_DBG: list | None = None     # 调试：不为 None 时往里记候选块与判据（只给离线分析用）
+
+
+def _ring_centered(ink: np.ndarray, p: FrameStripParams):
+    """正圈：以字块内切椭圆为心，同一半径带里**连成一圈的最大块**盖住 ≥ ring_cov_centered 的角度桶（原做法，2026-12-08）。"""
     h, w = ink.shape
     yy, xx = np.mgrid[0:h, 0:w]
     r = np.hypot((xx - (w - 1) / 2) / (w / 2), (yy - (h - 1) / 2) / (h / 2))
@@ -52,14 +62,76 @@ def _ring(ink: np.ndarray, p: FrameStripParams):
         if not m.any():
             continue
         n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
-        big = 1 + int(np.argmax(st[1:, 4]))                 # 圈是连成一圈的一块；字笔画凑不出一整圈连通块
+        big = 1 + int(np.argmax(st[1:, 4]))
         nb = np.unique(((th[lab == big] + np.pi) / (2 * np.pi) * 36).astype(int)).size
         if nb > best[0]:
             best = (nb, float(rc))
-    if best[0] >= p.ring_cov * 36:
+    if best[0] >= p.ring_cov_centered * 36:
         rc = best[1]
         return ((ink > 0) & (abs(r - rc) < 0.05)) | ((ink > 0) & (r > rc + 0.04))
     return None
+
+
+def _ring(ink: np.ndarray, p: FrameStripParams):
+    rm = _ring_centered(ink, p)
+    return rm if rm is not None else _ring_loose(ink, p)
+
+
+def _ring_loose(ink: np.ndarray, p: FrameStripParams):
+    """歪圈：以字块中心附近（偏移 ≤ ring_shift×s）为心、某半径带里的墨**拼起来**盖住 ≥ ring_cov 的角度桶（圈可断成几段、
+    心可偏一点——殿本「增」的圈是手描的，歪、有缺口）。每段至少 ring_seg×s 长（散点、字笔画碎片不算）。"""
+    import cv2
+    h, w = ink.shape
+    s = float(min(h, w))
+    yy, xx = np.mgrid[0:h, 0:w]
+    step = max(1, int(round(0.03 * s)))
+    sh = int(round(p.ring_shift * s))
+    rad = cv2.distanceTransform(ink.astype(np.uint8), cv2.DIST_L2, 3)
+    outer = (np.hypot((xx - (w - 1) / 2) / (w / 2), (yy - (h - 1) / 2) / (h / 2)) > 0.7) & (ink > 0)
+    if int(outer.sum()) < 36 * 3:            # 外圈一带墨太少，不可能有圈（绝大多数无框字块在此直接返回）
+        return None
+    seg_min = max(6, int(round(p.ring_seg * s)))
+    best = (0, 0.0, 0, 0)
+    for dy in range(-sh, sh + 1, step):
+        for dx in range(-sh, sh + 1, step):
+            cx, cy = (w - 1) / 2 + dx, (h - 1) / 2 + dy
+            r = np.hypot((xx - cx) / (w / 2), (yy - cy) / (h / 2))
+            th = np.arctan2(yy - cy, xx - cx)
+            for rc in np.arange(0.80, 1.02, 0.02):
+                m = ((ink > 0) & (abs(r - rc) < 0.05)).astype(np.uint8)
+                if int(m.sum()) < 36 * 2:
+                    continue
+                n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+                bins: set[int] = set()
+                for i in range(1, n):
+                    if int(st[i, 4]) >= seg_min and float(rad[lab == i].max()) <= p.ring_thin * s / 2:
+                        bins |= set(np.unique(((th[lab == i] + np.pi) / (2 * np.pi) * 36).astype(int)).tolist())
+                if len(bins) > best[0]:
+                    best = (len(bins), float(rc), dx, dy)
+    if best[0] >= p.ring_cov * 36:
+        _, rc, dx, dy = best
+        r = np.hypot((xx - (w - 1) / 2 - dx) / (w / 2), (yy - (h - 1) / 2 - dy) / (h / 2))
+        m = ((ink > 0) & (abs(r - rc) < 0.05)).astype(np.uint8)
+        n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+        ev = np.zeros((h, w), bool)
+        for i in range(1, n):
+            if int(st[i, 4]) >= seg_min and float(rad[lab == i].max()) <= p.ring_thin * s / 2:
+                ev |= lab == i
+        # 只抹「圈的证据片」（细线）及圈外的墨；带里的粗笔画不抹（八角框的削角会冒充圈，旧做法抹整条带会把靠边的字笔画一起抹掉：韻）
+        return ev | ((ink > 0) & (r > rc + 0.05) & ~_thick(ink, p, s))
+    return None
+
+
+def _thick(ink: np.ndarray, p: FrameStripParams, s: float) -> np.ndarray:
+    """粗笔画像素（半径 > ring_thin×s/2 的墨核及其连通块）：字的笔画。"""
+    import cv2
+    rad = cv2.distanceTransform(ink.astype(np.uint8), cv2.DIST_L2, 3)
+    core = (rad > p.ring_thin * s / 2).astype(np.uint8)
+    if not core.any():
+        return np.zeros(ink.shape, bool)
+    n, lab = cv2.connectedComponents(core, connectivity=8)
+    keep = np.isin(lab, np.arange(1, n))
+    return cv2.dilate(keep.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
 
 
 def _core_ok(ink: np.ndarray, out: np.ndarray, p: FrameStripParams) -> bool:
@@ -127,6 +199,8 @@ def frame_strip_mask(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
         if len(ds) >= 3 and max(d[2] for d in ds) - min(d[1] for d in ds) >= 0.5 * span:
             for i, _, _ in ds:
                 cand[i] = (True, 0.0)
+    if _DBG is not None:
+        _DBG.append(("cand", {i: (st[i].tolist(), v) for i, v in cand.items()}, n))
     strong = any(v[0] for v in cand.values())
     cand = {i: v for i, v in cand.items() if v[0] or (strong and v[1] <= p.piece_thick * s)}
     if not cand:
@@ -160,6 +234,10 @@ def frame_strip_mask(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
             continue
         if ((dx < b) & (dy >= p.bend * s)).any() and ((dy < b) & (dx >= p.bend * s)).any():
             bent |= lab == i
+    if _DBG is not None:
+        _DBG.append(("bent", sorted(int(i) for i in cand if bent[lab == i].any()), "out", sorted(int(i) for i in cand if out[lab == i].any())))
+    if not bent.any():
+        bent = _split_frame_evidence(lab, st, cand, out, rad, s, b, cz, p, ink.shape)     # 断成几段的框：一条横边＋一条竖边（或一块角）
     if not bent.any():
         return np.zeros((h, w), bool)
     near = cv2.distanceTransform((~bent).astype(np.uint8), cv2.DIST_L2, 3)
@@ -185,6 +263,39 @@ def _on_framed_side(m: np.ndarray, bent: np.ndarray, b: int) -> bool:
         if side and bool(inside.all()):
             return True
     return False
+
+
+def _split_frame_evidence(lab, st, cand, out, rad, s, b, cz, p, shape) -> np.ndarray:
+    """框断成几段（印得断断续续、被切掉一截）时没有「一块拐弯片」，退一步：候选里**同时**有细而长的横边（贴上／下边带）
+    和细而长的竖边（贴左／右边带），或有一块贴角的细片（八角削角、框角），就认作框，这些片都算拐弯片。
+    只有横边（二、三、字底横）或只有竖边（单竖线归列图条带层）不算；片须是细线（半径 ≤ bent_thick×s/2）、不碰 ≥3 个角、
+    横竖各 ≥ split_len×s 长。"""
+    h, w = shape
+    hs, vs, cs = [], [], []
+    for i in cand:
+        x, y, cw, ch, _ = (int(v) for v in st[i])
+        m = lab == i
+        if not out[m].any():
+            continue
+        if float(rad[m].max()) > p.bent_thick * s / 2:
+            continue
+        c = max(2, int(round(p.square_corner * s)))
+        if sum(bool(m[ys, xs].any()) for ys in (slice(0, c), slice(h - c, h)) for xs in (slice(0, c), slice(w - c, w))) >= p.square_corners:
+            continue
+        inL, inR, inT, inB = x + cw <= b, x >= w - b, y + ch <= b, y >= h - b
+        a = float(st[i][4])
+        mean_t = a / max(cw, ch)                                  # 平均线粗（斜一点的线 bbox 厚度不准，用面积／长）
+        if mean_t <= p.split_thin * s and ch <= 0.2 * s and cw >= p.split_len * s and (inT or inB):
+            hs.append(i)
+        elif mean_t <= p.split_thin * s and cw <= 0.2 * s and ch >= p.split_len * s and (inL or inR):
+            vs.append(i)
+        elif (x + cw <= cz or x >= w - cz) and (y + ch <= cz or y >= h - cz) and max(cw, ch) >= 0.1 * s:
+            cs.append(i)
+    if _DBG is not None:
+        _DBG.append(("split", hs, vs, cs))
+    if not ((hs and vs) or cs):
+        return np.zeros((h, w), bool)
+    return np.isin(lab, hs + vs + cs)
 
 
 def frame_strip(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
