@@ -5,6 +5,7 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+- PATCH（同步副本；GM2 12-09）：待审原因副本 `ops/pending_reasons.json` 补 manager #2174 新加的 `symbol_cell`（L06 符号格，owner GM2，不归第四步写），修 `test_pending_reason_enum` 对账红（各 PR 的 cv-tests 都红）。
 
 - PATCH（指纹变更：cell_traits 起过期；3d 缺省关、没有书开着，实际无册受影响；CV3 12-08，#2767）：3d `cell_traits` 加缺省关的 `cellq`（cut／merged／split 取出口闸 cellq 头分，读 `row_segment_gate_manifest`；`cellq_keep`；证据 `evidence.cellq.state`＝scored／below_keep／unrated；新键 `split`）与 `p_map`（每格 `evidence.p_map`，校准前＝原始分，`calibrated=False`）；只在开时进参数指纹，新增可选字段、旧产物读回不变。
 
