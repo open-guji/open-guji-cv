@@ -231,3 +231,17 @@ def test_cellq_scores_and_unrated():
     assert s == {"cut": .1} and e["cellq"]["state"] == "unrated"
     assert set(CellTraitsParams().model_dump()) == {"enabled", "same_min_ref", "same_margin"}
     assert CellTraitsParams(cellq=True).model_dump()["cellq_keep"] == 0.3
+
+
+def test_band_p():
+    """分带校准表：已评格按 max 四头分落带写 defect／foreign 的 p；未评、keep 太大分不出 s0／s1 时不写。"""
+    from open_guji_cv.steps.cell_traits import CellTraitsParams, band_p
+    bands = {"edges": [0.05, 0.3, 0.7], "defect": [0.006, 0.033, 0.071, 0.39], "foreign": [0.006, 0.025, 0.026, 0.19]}
+    sc = lambda **k: {"cellq": {"src": "cellq", "state": "scored", "foreign": 0, "trunc": 0, "merge": 0, "split": 0, **k}}
+    assert band_p(sc(trunc=0.9), bands, 0.05) == {"defect": 0.39, "foreign": 0.19}
+    assert band_p(sc(foreign=0.1), bands, 0.05) == {"defect": 0.033, "foreign": 0.025}
+    assert band_p({"cellq": {"src": "cellq", "state": "below_keep"}}, bands, 0.05) == {"defect": 0.006, "foreign": 0.006}
+    assert band_p({"cellq": {"src": "cellq", "state": "below_keep"}}, bands, 0.3) == {}
+    assert band_p({"cellq": {"src": "own", "state": "unrated"}}, bands, 0.05) == {}
+    assert band_p(sc(trunc=0.9), None, 0.05) == {}
+    assert "p_bands" not in CellTraitsParams().model_dump()
