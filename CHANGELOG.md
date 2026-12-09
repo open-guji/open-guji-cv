@@ -5,6 +5,7 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+- PATCH（缺省关、指纹 0 变，code_equiv 登记；KX 12-09）：`row_segment.jiazhu_seam_snap`（缺省 0＝关）——夹注段里量不出缝、补进段的格（分类器 second_opinion／段端收编取墨中点缝）缝吸到上下 ±3 格量到的缝中位数（`jiazhu_split.snap_seams`）。康熙字典 v03：右行已空、左行一个字的格被中点缝劈成两半（速审 41 格）；34 页开 0.1 变 66 格，35 个人标错格全复原。同一开关下，段端紧挨着、两小字中间夹着书名框竖边量不出缝的格也并进段（`jiazhu_split.rule_split_cells`，13:5:1「丁｜子」）。
 - PATCH（只加文档，指纹 0 变；12-09）：新增 `doc/参考/待删模块清单.md`：已搬 guji-manager、cv 里等下个 MINOR 再删的模块、删时要一并处理的测试与脚本。
 - PATCH（只标注与 manager_api 改名单，指纹 0 变；12-09）：拆分收尾第四批——`feedback/llm_queue`（待裁清单）、`feedback/vis_queue`（看图待判）、`feedback/cell_image`（按格号取格图）在 guji-manager 有了自带一份（manager #2176），cv 这三份头部标注「下个 MINOR 删」；`manager_api` 删 `crop_cell`、`to_tl_box`、`llm_questions_of_page` 三个旧名，补 manager 搬走的代码仍要用的 cv 内部名字。
 - PATCH（新增公开入口，不在任何 Step `code_deps` 里，指纹 0 变；12-09）：新模块 `ops/vis_ask.py`（`patch_for_ask`）：第三步 `glyph_vis` 离线 ask 取字块图的公开口，给 guji-manager 的看图待判队列用（它搬走 `feedback/vis_queue` 后不再碰 Step 私有名 `GlyphVisStep._patch`）。
