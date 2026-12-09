@@ -6,6 +6,7 @@
 
 ## [未发版]
 
+- MINOR 倾向（指纹变更：cell_traits 起过期（check_fp_change 只此一步）；缺省改动，Sheldon 12-09 定，CV3）：3d `cell_traits` 缺省开（`enabled`、`cellq`、`p_map` 缺省 true，`p_bands` 缺省＝gold-random v1 分带表，`cellq_keep` 缺省 0.3 与 `cut_gate.quality_keep` 一致）。后面各书跑 process 时每格带 `cell_traits`（cut／border／residue／stain／merged／blank 原始分，已开 cut_gate `cell_quality` 的书另有 `split`／`foreign` 与 `defect`／`foreign` 的整册口径 p）。出过 v0.1 的册显示过期，不重跑。关＝书配置 `cell_traits.enabled: false`。
 ## [0.10.51] - 2026-12-09
 
 > 发版说明（CV0）：PATCH，从 dev cce399ef 切。配底库 b38、manager ≥0.7.108。

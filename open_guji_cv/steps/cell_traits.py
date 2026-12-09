@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import statistics
 
-from pydantic import BaseModel, model_serializer
+from pydantic import BaseModel, Field, model_serializer
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
@@ -41,9 +41,15 @@ MODEL = "cell-traits/0"
 MODEL_TOUCH = "cell-traits/0+touch"
 
 
+#: 分带校准表 v1（dataset `cell-traits/gold-random` v1，592 格随机分层金标；ai-team `domain/CV/CV3/3d-calib-random-1209/`）。
+#: 带＝max(cellq 四头分) 的 <0.05／0.05–0.3／0.3–0.7／≥0.7；值＝带内坏格率（defect＝任一类字框坏，foreign＝带入邻字＋框线）。
+P_BANDS_V1 = {"edges": [0.05, 0.3, 0.7], "defect": [0.006, 0.033, 0.071, 0.39], "foreign": [0.006, 0.025, 0.026, 0.19],
+              "src": "gold-random/v1"}
+
+
 class CellTraitsParams(BaseModel):
-    enabled: bool = False
-    """开不开 3d（书级）。缺省关。"""
+    enabled: bool = True
+    """开不开 3d（书级）。**2026-12-09 起缺省开**（Sheldon 12-09：后面的书 process 时格子尽量多带 cell-traits）；关＝`enabled: false`。"""
     same_min_ref: int = 3
     """本页同字参照至少几个才做同字对照（seg_defect 全册取 5；本页取 3）。"""
     same_margin: int = 2
@@ -55,18 +61,18 @@ class CellTraitsParams(BaseModel):
     """residue 只认贴着字块上／下边的块，不贴边的孤立墨点记进 stain 证据 `speck`，edge_blob 旗降到 0.3（2026-11-29，
     dataset `cell-traits/gold` v1：Sheldon 人裁 residue 误报多是背景污点）。缺省关，**只在开时进参数指纹**。"""
 
-    cellq: bool = False
+    cellq: bool = True
     """cut／merged／split 三键改取第二步出口闸字框质量模型 cellq 的头分（trunc／merge／split，2026-12-08，Sheldon 12-07 定、CV2 同意）：
     读 `row_segment_gate_manifest.columns[].cells_quality[]`。列有 `quality_model` 且格不在 `quality_skipped`＝已评；已评而不在
     `cells_quality`＝四头都低于 `cellq_keep`；列没有 `quality_model`、或格在 `quality_skipped`＝未评，该格三键仍用 3d 自己的分
     （`cut`、`merged`；`split` 不出）。缺省关，**只在开时进参数指纹**。"""
     cellq_keep: float = 0.3
     """cellq 的 `cut_gate.quality_keep`（manifest 不记它）：已评而不在清单的格，三头分记「<它」。须与那本书 cut_gate 的值一致。"""
-    p_map: bool = False
+    p_map: bool = True
     """每格 `evidence.p_map`＝{键: 分}（CV4 4c 影子读者读它，2026-12-08）。**p 未校准前同键写原始分**，并写 `evidence.calibrated=False`；
     有校准表之后同口径换成概率、`calibrated=True`。缺省关，**只在开时进参数指纹**。"""
 
-    p_bands: dict | None = None
+    p_bands: dict | None = Field(default_factory=lambda: dict(P_BANDS_V1))
     """分带校准表（2026-12-09，gold-random v1）：{"edges": [0.05, 0.3, 0.7], "defect": [p0,p1,p2,p3], "foreign": [p0,p1,p2,p3], "src": "…"}。
     开 `p_map` 且 `cellq` 且 `cellq_keep` ≤ edges[0] 时，已评格（scored／below_keep）按 max(cellq 四头分) 落带，`evidence.p_map` 里
     `defect`（任一类字框坏）、`foreign`（带入邻字＋框线）写带内坏格率，`evidence.calibrated_keys` 记这两个键、`evidence.p_src` 记来源；
@@ -76,11 +82,9 @@ class CellTraitsParams(BaseModel):
     def _drop_alt_off(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("alt_columns", "residue_touch", "cellq", "p_map", "p_bands"):
+            for k in ("alt_columns", "residue_touch"):
                 if not d.get(k):
                     d.pop(k, None)
-            if not d.get("cellq"):
-                d.pop("cellq_keep", None)
         return d
 
 
