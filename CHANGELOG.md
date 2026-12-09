@@ -247,6 +247,15 @@
 - 清理 B5（12-04，CV0；汇 CV1–3、GM2 意见＋五仓扫引用，总表 ai-team `domain/CV/规划/cv深度清理-B5出仓总表-2026-12-04.md`）：零引用或负责线点名的 `scripts/_from_overview/`、`artifacts/` 13 项、`research/` 14 个目录、`output/ocr_summary.md`、6 个散脚本出仓，存进分支 `archive/repo-cruft-2026-12`；人裁结果（`*_verdicts.jsonl`、`marks/`、`qtw_solo_replace` 真值）与有引用的一律留；`research/touch_resolve`、`cutline_eval` 挪到 `scripts/`（CV2 定，留重训能力），`y1_admit/remap_gold.py` 挪成 `scripts/remap_gold.py`、y1_admit 其余脚本出仓（金标／标注数据留，`doc/exp` 按路径读），引用处（`config/model-provenance.json`、文档、测试 docstring）同步改。不改产物、不改指纹。
 ## [未发版]
 
+## [0.10.53] - 2026-12-09
+
+> 发版说明（CV0）：PATCH，从 dev a77bc91c 切。配底库 b38、manager ≥0.7.108。
+> - **指纹变更：cut_gate 起按产物变处理**（L2；版面、列、cell_shrink 不变；下游 Step 代码指纹不变，只读 hold，hold 不变）。出过 v0.1 的册只标过期、不重跑。
+> - `cut_gate.cell_quality` 缺省开 `cellq_v2` 打分（CV2）：`seam_mask` 缺省开、`quality_keep` 缺省 0.05，每列 manifest 记 `quality_keep`（3d cell_traits 改读它）。**不多拦格**：没写 cell_quality／quality_hold_cell 的书拦截档缺省 0＝只打分；显式写了 cell_quality 的书（文渊阁组、史記、脉经 2）hold 不变，只是 cells_quality 变长。写 `cell_quality: ""` 可关。
+> - 缺 torch／权重：只打分不拦的配置降级为「未评」并打 warning，不整页失败；会拦的配置照旧报错。
+> - 端到端：CV2 刻本全唐文 055、写本史記 42 各 5 页，拦截格 0→0、admitted 列全同，cell_quality_low 旗有增减；cut_gate 每页中位 1.1→4.2 s（全唐文）、0.5→3.5 s（史記）。CV0 晉書第 2 册 9 页（wenyuange@11）从 cell_shrink 跑到 char_decide：除 cut_gate 外各步页产物逐字节同，char_decide／decide_gate 不变。
+> - 新开关 `column_geometry.fishtail_relative`（CV1，缺省关，朱楓林集书层开）：鱼尾须比同页正文列最浓块高 0.10 才认，修粗笔画书右缘正文列被判版心。
+
 - PATCH（指纹 0 变；CV3 12-09，CV0 急件）：`core/code_equiv_entries.jsonl` 登记 `steps.cell_traits`（#2767 cellq／p_map、#2789 foreign，三个参数缺省关）≡ v0.10.39 代码，3d 不因这两处过期；证据是 keben 冻结样页 1–3（435 格）逐字节相同。
 - PATCH（指纹变更：cell_traits 起过期；3d 缺省关、没有书开着，无册受影响；CV3 12-09）：3d `cellq` 开时已评格另出 `foreign` 键（cellq 带入邻字头分）；其余不变。
 - PATCH（纯评测，不碰 Step，指纹不变；CV0 2026-12-04，总管定）：bench 不再缺省设 `GUJI_CORPUS_DRIFT=warn`（decide-rank、align-ref、read-3a/3d-vol、decide-bench run／dyn 五处），钉住的语料与当前文件不符照生产报 CorpusDrift；起跑环境里仍设了 warn 的，可信门第 8 条判 failed（`env.corpus_drift_warn`）。dev 上遇 CorpusDrift 走中心库 exp/ 分支或改钉。
