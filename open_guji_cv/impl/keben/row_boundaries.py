@@ -1822,6 +1822,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     cut_blob_settle: float = 0.0,
                     straight_seam_ink: bool = False,
                     adopt_rel: float = 0.0,
+                    adopt_rel_min: float = 0.0,
                     jiazhu_cc_min: float = jiazhu_split.CC_MIN,
                     jiazhu_span_t: float = jiazhu_split.SPAN_T,
                     jiazhu_edge_trim: float = 0.0,
@@ -1974,6 +1975,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
       段端收编也不收它；段尾下一格分类器认定只有右半有字的收成段尾单字。人指认的照旧赢。书级 `row_segment.jiazhu_net`。
     - `jiazhu_edge_trim`（×格高，0＝关；2026-11-28 CV2，全唐文）：单格判据落空时，上下各去掉这么多格高再量一次——
       格线相位偏几像素、上一字的字脚伸进本格顶上时，整宽的字脚把中缝填死（053 75:3「學」脚压住「字闕」）。书级 `row_segment.jiazhu_edge_trim`。
+    - `adopt_rel_min`（字格面积倍数＝像素÷period²，0＝用 `ADOPT_REL_MIN`＝1500px；12-09 史記 42:43）：`adopt_rel` 起作用的现选分歧下限，
+      换分辨率不用改；脉经标定 1500px≈0.06 period²（period≈156），史記 period≈120 时 1000px≈0.07。
     - `adopt_rel`（倍数，0＝关；2026-11-18，脉经）：L3 扩池后绝对门槛没有可选候选、现选分歧 ≥ `ADOPT_REL_MIN` 时，
       取分歧 ≤ min(`ADOPT_REL_CAP`, adopt_rel×现选分歧) 的扩池候选（干净格线仍只换不穿墨的），见 `_adopt_expanded`。
     - `dp_kwargs`：透传给 `fit_row_boundaries`（`lam`/`lo_ratio`/`hi_ratio`/
@@ -2575,7 +2578,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                   if cands[i].dis_unet is not None and cands[i].dis_unet <= ADOPT_DIS
                   and cands[i].seam_ink <= ink_cap]
             if not ok and adopt_rel > 0:
-                return _adopt_rel_pick(cands, n_old, dis_chosen, ink_cap, adopt_rel)
+                return _adopt_rel_pick(cands, n_old, dis_chosen, ink_cap, adopt_rel,
+                                       adopt_rel_min * period * period if adopt_rel_min > 0 and period > 0 else None)
             if not ok:
                 return None
             return max(ok, key=lambda i: (cands[i].agree or 0.0, -cands[i].seam_ink))
@@ -2760,12 +2764,12 @@ GAP_CORRIDOR_Q = 10   # 白走廊取逐列白段长的这个百分位（容几�
 GAP_INK_COLS = 0.02   # 切线压墨的列数 > max(2, 内容宽 × 这么多) 就不算在白缝里
 
 
-def _adopt_rel_pick(cands, n_old: int, dis_chosen: int, ink_cap: int, adopt_rel: float) -> int | None:
+def _adopt_rel_pick(cands, n_old: int, dis_chosen: int, ink_cap: int, adopt_rel: float, min_px: float | None = None) -> int | None:
     """`adopt_rel` 相对改选（segment_column 文档；2026-11-18 脉经）：现选分歧 ≥ `ADOPT_REL_MIN` 时，扩池候选（下标 ≥ `n_old`）里
     分歧 ≤ min(`ADOPT_REL_CAP`, adopt_rel×现选分歧) 的取分歧最小的那条（同分取穿墨少的）；`ink_cap` 为 0（干净格线）时只认不穿墨的。
     没有返回 None。"""
     from ...seg.cut_select import ADOPT_REL_CAP, ADOPT_REL_MIN
-    if adopt_rel <= 0 or dis_chosen < ADOPT_REL_MIN:
+    if adopt_rel <= 0 or dis_chosen < (ADOPT_REL_MIN if min_px is None else min_px):
         return None
     cap = min(ADOPT_REL_CAP, adopt_rel * dis_chosen)
     ok = [i for i in range(n_old, len(cands))
