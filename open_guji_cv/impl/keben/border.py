@@ -1124,6 +1124,7 @@ SNAP_MIN_DEVIATION = 8.0    # 至少一个横带的证据离现役线 ≥ 这么
 SNAP_RESID = 15.0           # 第一轮拟合后残差超过这个的证据点剔掉再拟一次
 SNAP_MIN_CHANGE = 4.0       # 拟合结果与现役线最大差 < 这个就不换（防抖）
 SNAP_PITCH_LO, SNAP_PITCH_HI = 0.6, 1.4   # 换线后与邻线间距须在列距的这个范围内
+SNAP_REVERT_NEAR = 6.0      # `revert_straight`：被拒的重定位候选离直线处处 ≤ 这么多 px（证据就是直线）⇒ 直接用直线
 
 
 def _rule_offset(binm: np.ndarray, v: VLine, width: int, y0: int, y1: int) -> float | None:
@@ -1184,7 +1185,8 @@ def _gap_target(colp: np.ndarray, xl: int, pitch: float, width: int,
 
 def snap_verticals_to_evidence(binm: np.ndarray, top: HLine, bottom: HLine,
                                verticals: list[VLine], width: int, height: int,
-                               straight: list[VLine] | None = None
+                               straight: list[VLine] | None = None,
+                               revert_straight: bool = False
                                ) -> tuple[list[VLine], int]:
     """界行逐条按横带证据重拟合三段折线。返回 (新线表, 换了几条)。见 SNAP_* 常量注释。
     输入输出都是新坐标系的 VLine；证据在原图坐标里量。
@@ -1196,7 +1198,12 @@ def snap_verticals_to_evidence(binm: np.ndarray, top: HLine, bottom: HLine,
          看不见的横带里会把折点贴到字的竖笔上（vol02 p160 页底 c4~c7 偏 21~37px，而直线
          外推离文字列中心算出的界行 ≤5px）——折点只许在有界行支撑的横带偏离直线。
          没给 `straight` 就退回当前线位。
-    首尾两条外框线只用 1（且只认线就压着的框线）和 3，见 SNAP_* 注释。"""
+    首尾两条外框线只用 1（且只认线就压着的框线）和 3，见 SNAP_* 注释。
+
+    `revert_straight`（缺省关，KX 12-09）：重定位候选被「压界行行数不许比直线少」护栏拒掉、而候选在各横带中心离直线
+    都 ≤`SNAP_REVERT_NEAR`（证据说的就是直线）时，这条线改用直线（三段格式）。那条护栏防的是候选弯 20–70px 斜穿字；
+    候选几乎就是直线时它只因拟合差一两行压线被拒，坏折线反被留下。殿本 v03 p66：相邻三条线在上 1/3 一起被折进字里
+    17–30px（列宽护栏看不出：三条一起弯），另一条折线贴着字的竖笔右缘（压「细墨」行数比直线还多），c5／c7 右行字被裁。"""
     n = len(verticals)
     if n < 4:
         return verticals, 0
@@ -1266,7 +1273,13 @@ def snap_verticals_to_evidence(binm: np.ndarray, top: HLine, bottom: HLine,
         # 某一带被判成「压字」挪去字缝，整条线跟着弯 20–70px 斜穿字（A20 11-03 报 vol84 p101/112、
         # vol21 p68、vol40 p173；11 册沙箱 956 条重定位线里 54 条如此，看图全是斜穿）
         base = straight[vi] if straight and vi < len(straight) else v
-        if _hit_frac(binm, cand.x_at, int(yt), int(yb), width) < _hit_frac(binm, base.x_at, int(yt), int(yb), width):
+        h_base = _hit_frac(binm, base.x_at, int(yt), int(yb), width)
+        if _hit_frac(binm, cand.x_at, int(yt), int(yb), width) < h_base:
+            if (revert_straight and straight and vi < len(straight)
+                    and max(abs(cand.x_at(float(yc)) - base.x_at(float(yc))) for (_, _, yc, _) in bands)
+                    <= SNAP_REVERT_NEAR):
+                s_ = straight[vi]
+                cands[vi] = VLine(s_.x_at_top, s_.slope, s_.slope, s_.slope, ky[1], ky[2])
             continue
         cands[vi] = cand
     # 邻线间距护栏：按邻线的候选量（邻线没候选就按旧线）。整页一起偏的页（p177）
@@ -1851,7 +1864,7 @@ def _bend_verticals(mask: np.ndarray, binm: np.ndarray, top: HLine, bottom: HLin
                     straight: list[VLine], w: int, h: int, vline_polyline: bool,
                     bend_w80_med: float | None = None, outer_bar: bool = False,
                     outer_side: str | None = None, vline_track: bool = False, gray: np.ndarray | None = None,
-                    single_sides: tuple = ()):
+                    single_sides: tuple = (), snap_revert_straight: bool = False):
     """直线竖线 → 本页最终竖线：弯页整页换三段折线（先量 w80 再决定，直线页原样通过），再按横带证据重定位
     （见 SNAP_*），换了线的页统一成三段格式。要在 top/bottom 之后，折点 y 取自这条线跟上下版框的交点。
     返回 (verticals, segments, w80_med, w80_max, snapped)。`detect_borders` 与列宽重拟合后的
@@ -1859,7 +1872,8 @@ def _bend_verticals(mask: np.ndarray, binm: np.ndarray, top: HLine, bottom: HLin
     verticals, vseg, w80_med, w80_max = fit_vlines_polyline(mask, top, bottom, list(straight), w, h,
                                                             fit=vline_polyline, w80_med_min=bend_w80_med)
     verticals, snapped = snap_verticals_to_evidence(binm, top, bottom, verticals, w, h,
-                                                    straight=list(straight))
+                                                    straight=list(straight),
+                                                    **({"revert_straight": True} if snap_revert_straight else {}))
     if outer_bar:                  # 缺省关不走，与加参数前一模一样
         verticals, n_bar = refit_outer_by_bar(mask, top, bottom, verticals, w, h, outer_side=outer_side,
                                                   skip_sides=single_sides)
@@ -1884,7 +1898,7 @@ def _bend_verticals(mask: np.ndarray, binm: np.ndarray, top: HLine, bottom: HLin
 
 def refit_bends(res, gray: np.ndarray, *, ink_threshold: int = 128, vline_polyline: bool = True,
                 bend_w80_med: float | None = None, outer_bar: bool = False, outer_side: str | None = None,
-                vline_track: bool = False):
+                vline_track: bool = False, snap_revert_straight: bool = False):
     """列宽重拟合（`pitch_rescue`）换了线之后，按新的一串直线**重新拟合折线**。
 
     折线拟合的护栏（相邻对列宽沿高度的变化率、拟合失败的线借邻线位移）看的是相邻线；自由模式探出假线、
@@ -1902,7 +1916,8 @@ def refit_bends(res, gray: np.ndarray, *, ink_threshold: int = 128, vline_polyli
     verticals, vseg, w80_med, w80_max, snapped = _bend_verticals(
         mask, binm, res.top, res.bottom, straight, w, h, vline_polyline, bend_w80_med,
         **({"outer_bar": True, "outer_side": outer_side} if outer_bar else {}),
-        **({"vline_track": True, "gray": gray} if vline_track else {}))
+        **({"vline_track": True, "gray": gray} if vline_track else {}),
+        **({"snap_revert_straight": True} if snap_revert_straight else {}))
     from dataclasses import replace
     return replace(res, verticals=verticals, vline_segments=vseg, bend_w80_med=w80_med,
                    bend_w80_max=w80_max, vlines_snapped=int(snapped))
@@ -1964,7 +1979,8 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
                     head_raise_fit: bool = False,
                     outer_scale: bool = False,
                     top_snap_bar: bool = False,
-                    head_raise_pretrack: bool = False) -> BorderDetectionResult:
+                    head_raise_pretrack: bool = False,
+                    snap_revert_straight: bool = False) -> BorderDetectionResult:
     """整页边框+界行探测，输出新坐标系约定的结果。
 
     `head_raise_notch`：一个抬头框都没认出的页，查主上框是不是认在了抬头框上（`notch_top`）。缺省关。
@@ -2094,7 +2110,8 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
         mask, binm_new, top, bottom, verticals_straight, w, h, vline_polyline, bend_w80_med,
         **({"outer_bar": True, "outer_side": outer_side} if outer_bar else {}),
         **({"single_sides": _ns} if _ns else {}),
-        **({"vline_track": True, "gray": gray} if vline_track else {}))
+        **({"vline_track": True, "gray": gray} if vline_track else {}),
+        **({"snap_revert_straight": True} if snap_revert_straight else {}))
     fit_kw = {"fit": True} if head_raise_fit else {}
     hr_verticals = verticals
     if head_raise_pretrack and vline_track:
