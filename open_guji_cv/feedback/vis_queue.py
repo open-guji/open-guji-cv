@@ -1,5 +1,7 @@
 """第三步看图 `glyph_vis` 的离线 ask：导出给对话看图判，答案写回 `vis_glyph` 缓存（CV3 2026-11-28）。
 
+> **已搬 guji-manager**（`guji_manager.feedback.vis_queue`，2026-12-09，拆分收尾第四批）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着，**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 `glyph_vis` 缺省离线（`model` 空或不在线）：只读缓存，没命中的格在产物里记 `status=pending`＋`ask`
 （`{img_sha, prompt, prompt_sha, cands, model}`）。本模块照第四步文意 ask 的 `feedback/llm_queue` 的形状做这一路，
 入口挂在同一个命令组下（`llm_queue vis-export／vis-import`），与第四步 `evidence.group.solvers[*].ask` 那条互不相干：
