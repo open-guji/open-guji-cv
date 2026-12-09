@@ -308,6 +308,29 @@ def solo_notes(patches: dict[int, np.ndarray], runs: dict[int, float],
     return out
 
 
+SNAP_REACH = 3             # 缝吸附看上下几格
+SNAP_MIN_NB = 2            # 至少这么多格量到缝才吸
+
+
+def snap_seams(runs: dict[int, float], measured: dict[int, float], tol: float) -> dict[int, float]:
+    """夹注缝吸附（`row_segment.jiazhu_seam_snap`）：返回要改的 {格号: 新缝中心}，不改 `runs`。
+
+    `runs` 里没在 `measured`（单格判据量到的缝）里的格，缝是别处补的（`forced_split_center` 取墨跨度中点、段尾跟段）；
+    取它上下 `SNAP_REACH` 格里同在段中、量到缝的格的缝中位数，有 ≥`SNAP_MIN_NB` 个可比、且离得超过 `tol`（px）才改。"""
+    out: dict[int, float] = {}
+    for pos in sorted(runs):
+        if pos in measured:
+            continue
+        nb = [measured[q] for q in range(pos - SNAP_REACH, pos + SNAP_REACH + 1)
+              if q != pos and q in measured and q in runs]
+        if len(nb) < SNAP_MIN_NB:
+            continue
+        med = float(np.median(nb))
+        if abs(runs[pos] - med) > tol:
+            out[pos] = med
+    return out
+
+
 def right_half_left_edge(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> float:
     """人裁指认的單行小注格的缝：右半里墨够厚的最左一列（口径同 `solo_notes`
     取 `x0`）。只在右半找——左半的碎墨正是判据落空的原因，不能让它把缝拉过去。
