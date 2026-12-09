@@ -66,11 +66,17 @@ class CellTraitsParams(BaseModel):
     """每格 `evidence.p_map`＝{键: 分}（CV4 4c 影子读者读它，2026-12-08）。**p 未校准前同键写原始分**，并写 `evidence.calibrated=False`；
     有校准表之后同口径换成概率、`calibrated=True`。缺省关，**只在开时进参数指纹**。"""
 
+    p_bands: dict | None = None
+    """分带校准表（2026-12-09，gold-random v1）：{"edges": [0.05, 0.3, 0.7], "defect": [p0,p1,p2,p3], "foreign": [p0,p1,p2,p3], "src": "…"}。
+    开 `p_map` 且 `cellq` 且 `cellq_keep` ≤ edges[0] 时，已评格（scored／below_keep）按 max(cellq 四头分) 落带，`evidence.p_map` 里
+    `defect`（任一类字框坏）、`foreign`（带入邻字＋框线）写带内坏格率，`evidence.calibrated_keys` 记这两个键、`evidence.p_src` 记来源；
+    其余键仍是原始分、`calibrated=False`。未评格或 `cellq_keep` 太大分不出 s0／s1 时不写这两个键。缺省空，**只在开时进参数指纹**。"""
+
     @model_serializer(mode="wrap")
     def _drop_alt_off(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("alt_columns", "residue_touch", "cellq", "p_map"):
+            for k in ("alt_columns", "residue_touch", "cellq", "p_map", "p_bands"):
                 if not d.get(k):
                     d.pop(k, None)
             if not d.get("cellq"):
@@ -131,6 +137,22 @@ def apply_cellq(scores: dict, ev: dict, qcol: dict | None, slot: int, sub, keep:
                    "foreign": q.foreign, "trunc": q.trunc, "merge": q.merge, "split": q.split, "hold": bool(q.hold)}
     scores["cut"], scores["merged"], scores["split"] = float(q.trunc), float(q.merge), float(q.split)
     scores["foreign"] = float(q.foreign)      # 带进邻字／版框线／界行的墨（border、residue 的合并口径，3d 自己的两键照旧）
+
+
+def band_p(ev: dict, bands: dict | None, keep: float) -> dict[str, float]:
+    """cellq 已评格按 max(四头分) 落带，给 {defect, foreign} 的带内坏格率；未评、keep 太大分不出 s0／s1、没表时给 {}。"""
+    q = ev.get("cellq") if bands else None
+    if not q or q.get("src") != "cellq":
+        return {}
+    edges = list(bands["edges"])
+    if q["state"] == "below_keep":
+        if keep > edges[0]:
+            return {}
+        m = 0.0
+    else:
+        m = max(q["foreign"], q["trunc"], q["merge"], q["split"])
+    i = sum(1 for e in edges if m >= e)
+    return {k: float(bands[k][i]) for k in ("defect", "foreign") if k in bands}
 
 
 def _seam_by_slot(cc_cells) -> dict[int, int]:
@@ -257,6 +279,11 @@ class CellTraitsStep(Step):
                     if p.p_map:
                         ev["p_map"] = {k: round(float(v), 4) for k, v in scores.items()}
                         ev["calibrated"] = False
+                        bp = band_p(ev, p.p_bands, p.cellq_keep) if p.cellq else {}
+                        if bp:
+                            ev["p_map"].update(bp)
+                            ev["calibrated_keys"] = sorted(bp)
+                            ev["p_src"] = p.p_bands.get("src", "")
                     if r.id in errs:
                         ev["patch_err"] = errs[r.id]
                     out.append(TraitRec(id=r.id, slot=r.slot, sub=r.sub, scores=scores, evidence=ev))

@@ -6,6 +6,15 @@
 
 ## [未发版]
 
+## [0.10.45] - 2026-12-09
+
+> 发版说明（CV0）：PATCH，从 dev b826896f 切。配底库 b38、manager ≥0.7.108。
+> - **指纹：对 v0.10.44 0 步变**（新开关都缺省关，已登 code_equiv；CV0 另在晉書第 2 册 9 页复核 char_decide 逐字节同）。**各书不用升。**
+> - 新开关 `cut_gate.quality_hold_alt`（CV2，后汉书要）：备选切法列按备选框量质量分并拦，补后汉书 18 格里 8 格备选列漏拦；进组前由 CV2／WYG 先量 4 册备选列误报，按规矩带两版式用例再定。
+> - `symbol_shape`（CV3，GUJI-784）：round_max 开时放宽粗圈只给闭合圈，断口弧仍按严格口径。
+> - `cell_traits.p_bands` 分带校准表（缺省空，#2792）。
+
+- PATCH（指纹 0 变，已登记 code_equiv；CV3 12-09）：3d `cell_traits.p_bands`（缺省空）——开 `p_map`＋`cellq` 时按分带表给 `defect`／`foreign` 写整册口径的 p（gold-random v1），`evidence.calibrated_keys`／`p_src`；缺省产物逐字节不变。
 ## [0.10.44] - 2026-12-09
 
 > 发版说明（CV0）：PATCH，从 dev dade3a49 切。配底库 b38、manager ≥0.7.108。

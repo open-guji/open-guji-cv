@@ -371,7 +371,8 @@ def circle_shape(ink, *, in_band_min: float = 0.90, center_max: float = 0.02,
     """格内二值墨（True=墨，二维 numpy）→ ("ring" 闭合圈 | "broken_ring" 断口圈 | "other", 特征)。只用几何，不看字形库、不看整理本字。
 
     ①墨外框宽高比 0.70–1.45；②以墨质心为圆心、墨到圆心的平均半径 r 为准，环带 [0.7r,1.3r] 内的墨占全部墨 ≥ `in_band_min`（圈外无别的字或大块噪点）；
-    ③圆心附近（< 0.45r）墨占比 ≤ `center_max`（空心）；④环带内 36 个角格有墨的占比 cov：≥ `ring_cov` ring，≥ `broken_cov` broken_ring。"""
+    ③圆心附近（< 0.45r）墨占比 ≤ `center_max`（空心）；④环带内 36 个角格有墨的占比 cov：≥ `ring_cov` ring，≥ `broken_cov` broken_ring。
+    `round_max`>0（方圆判据）时：闭合圈要白化外缘半径比 < round_max；断口圈仍须 in_band≥0.90、center≤0.02（放宽粗圈只给闭合圈）。"""
     import numpy as np
     h, w = ink.shape
     f: dict = {"w": int(w), "h": int(h)}
@@ -400,6 +401,8 @@ def circle_shape(ink, *, in_band_min: float = 0.90, center_max: float = 0.02,
                 return "other", f              # 方形（口）：白化后外缘半径比圆大
         return "ring", f
     if cov >= broken_cov:
+        if round_max > 0 and (in_band < 0.90 or center > 0.02):
+            return "other", f                  # 放宽粗圈（in_band／center 调低）只给闭合圈；断口弧仍按严格口径（殿本整格裁图里的杂墨会过松门）
         return "broken_ring", f
     return "other", f
 
@@ -670,10 +673,25 @@ def foreign_holds(ctx: RunContext, page: int) -> dict[str, dict]:
         return {}
     # 备选遍（AltView）里换成备选切法的列：hold 是主切法格上量的，格号虽同、框不同，不能压到备选格上
     alt_cols = ctx.alt_cols(page) if hasattr(ctx, "alt_cols") else frozenset()
-    return {f.char_id: {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
-            for col in getattr(man, "columns", None) or [] if getattr(col, "col", None) not in alt_cols
-            for f in getattr(col, "cells_foreign", None) or []
-            if getattr(f, "hold", False) and f.char_id}
+    out = {f.char_id: {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
+           for col in getattr(man, "columns", None) or [] if getattr(col, "col", None) not in alt_cols
+           for f in getattr(col, "cells_foreign", None) or []
+           if getattr(f, "hold", False) and f.char_id}
+    for ac in _alt_quality_cols(ctx, page, man, alt_cols):      # 备选列：按备选框量的拦截（cut_gate.quality_hold_alt）
+        for f in ac.cells_foreign:
+            if getattr(f, "hold", False) and f.char_id:
+                out[f.char_id] = {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
+    return out
+
+
+def _alt_quality_cols(ctx: RunContext, page: int, man, alt_cols) -> list:
+    """这一遍改用备选切法的列（`alt_cols`，AltView 钉的）在出口闸 `alt_quality` 里按 (列, alt_id) 对上的记录；没开 `quality_hold_alt` 就是空。"""
+    recs = getattr(man, "alt_quality", None) or []
+    if not recs or not alt_cols:
+        return []
+    from ..products.alt_id import alt_id_of, want_alt_id
+    aid = ctx.alt_id(page) if hasattr(ctx, "alt_id") else None
+    return [r for r in recs if r.col in alt_cols and alt_id_of(r) == want_alt_id(aid, r.col)]
 
 
 def quality_hold_heads(ctx: RunContext, page: int) -> dict[str, str]:
@@ -692,6 +710,10 @@ def quality_hold_heads(ctx: RunContext, page: int) -> dict[str, str]:
         if getattr(col, "col", None) in alt_cols:
             continue
         for q in getattr(col, "cells_quality", None) or []:
+            if getattr(q, "hold", False) and q.char_id:
+                out[q.char_id] = max(heads, key=lambda h: float(getattr(q, h, 0.0) or 0.0))
+    for ac in _alt_quality_cols(ctx, page, man, alt_cols):
+        for q in ac.cells_quality:
             if getattr(q, "hold", False) and q.char_id:
                 out[q.char_id] = max(heads, key=lambda h: float(getattr(q, h, 0.0) or 0.0))
     return out
