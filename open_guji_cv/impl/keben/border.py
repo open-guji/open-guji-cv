@@ -1949,6 +1949,7 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
                     grid_lattice_fallback: bool = False,
                     grid_half_rules: bool = False,
                     grid_text_fit: bool = False,
+                    grid_pitch_auto: bool = False,
                     top_weak_ratio: float = TOP_WEAK_RATIO,
                     top_weak_floor: float | None = None,
                     bottom_weak_ratio: float = 0.0,
@@ -2030,6 +2031,9 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
     # 册声明左／右＝1（四周單邊）：该侧最外线就是版框，不往里找内框、不按粗条补内框（缺省空，逐位不变）
     _ns = tuple(k for k in ("left", "right") if (frame_layers or {}).get(k) == 1)
 
+    if column_grid and grid_pitch_auto and col_pitch:
+        from ...seg.grid import estimate_col_pitch      # 缺省关不走：col_pitch 当先验、按本页实测列距替换
+        col_pitch = estimate_col_pitch(mask, float(col_pitch))
     if column_grid:
         # 阈值按本书的列距/框高换算；两个先验都不给时 grid_thresholds 原样返回
         # 北行日錄那组标定值，与加这套之前逐位相同。

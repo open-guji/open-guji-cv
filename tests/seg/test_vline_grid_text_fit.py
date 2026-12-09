@@ -48,3 +48,29 @@ def test_verified_thin_lines_are_never_moved():
     filled[6] = False
     out, _ = text_fit_open_runs(_text_mask(), lines, filled, slot_tol=20, min_score=20, max_width=12)
     assert out[6] is thin
+
+
+# ── estimate_col_pitch（书级 grid_pitch_auto）─────────────────────────────────
+
+def _periodic_mask(pitch, w=3000, h=400):
+    m = np.zeros((h, w))
+    x = 150.0
+    while x + pitch < w - 100:
+        m[40:h - 40:6, int(x + 0.3 * pitch):int(x + 0.65 * pitch)] = 1.0
+        x += pitch
+    return m
+
+
+def test_estimate_col_pitch_recovers_true_pitch_from_wrong_prior():
+    from open_guji_cv.seg.grid import estimate_col_pitch
+    for true, prior in ((210.0, 236.0), (260.0, 236.0), (236.0, 236.0)):
+        got = estimate_col_pitch(_periodic_mask(true), prior)
+        assert abs(got - true) < 0.02 * true
+
+
+def test_estimate_col_pitch_falls_back_to_prior_when_no_periodicity():
+    from open_guji_cv.seg.grid import estimate_col_pitch
+    assert estimate_col_pitch(np.zeros((400, 3000)), 236.0) == 236.0
+    rng = np.random.default_rng(0)
+    noise = (rng.random((400, 3000)) < 0.02).astype(float)
+    assert estimate_col_pitch(noise, 236.0) == 236.0

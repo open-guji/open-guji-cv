@@ -306,6 +306,36 @@ def text_fit_open_runs(mask: np.ndarray, lines: list[LineMatch], filled: list[bo
     return out, [True if (i in new) else f for i, f in enumerate(filled)]
 
 
+#: `estimate_col_pitch` 的搜索带：先验的 ±这么多（相对量，换分辨率不用改）
+PITCH_EST_BAND = 0.25
+
+
+def estimate_col_pitch(mask: np.ndarray, prior: float, band: float = PITCH_EST_BAND) -> float:
+    """整页按列距估一个页级列距：竖向投影（去掉横向版框整行）去均值后求自相关，
+    在 `prior × [1−band, 1+band]` 的滞后里取最大峰，抛物线细化。峰不明显（自相关 < 0.1）或
+    估出的值贴着搜索带边界就退回 `prior`——宁可用先验，不乱改。书级开关 `grid_pitch_auto` 用：
+    同一书各册页宽／留白／裁边不同（全上古文 3900–4770px），册里写死的 `col_pitch` 不必逐册手量。"""
+    h, w = mask.shape
+    rows = mask.sum(1) < 0.5 * w
+    prof = mask[rows].sum(0) if rows.any() else mask.sum(0)
+    prof = prof - prof.mean()
+    lo, hi = int(round(prior * (1 - band))), int(round(prior * (1 + band)))
+    if hi + 2 >= w or lo < 2 or prof.std() == 0:
+        return float(prior)
+    n = len(prof)
+    f = np.fft.rfft(prof, 2 * n)
+    ac = np.fft.irfft(f * np.conj(f))[:n]
+    ac = ac / ac[0]
+    seg = ac[lo:hi + 1]
+    k = int(seg.argmax()) + lo
+    if ac[k] < 0.1 or k <= lo or k >= hi:
+        return float(prior)
+    y0, y1, y2 = ac[k - 1], ac[k], ac[k + 1]
+    den = y0 - 2 * y1 + y2
+    d = 0.5 * (y0 - y2) / den if den != 0 else 0.0
+    return float(k + d)
+
+
 def lattice_frame_pair(mask: np.ndarray, pool: list[LineMatch], n_lines: int, col_pitch: float,
                        bank: tuple[int, dict[float, np.ndarray]] | None = None,
                        *, slot_tol: int = GRID_SLOT_TOL, min_score: float = GRID_MIN_SCORE,
