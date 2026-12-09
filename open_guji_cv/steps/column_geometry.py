@@ -62,6 +62,10 @@ class ColumnGeometryParams(BaseModel):
     #: 兜底 hint 量跨度前先剥掉两端孤立的薄虚线段（见 `trim_dash_ends`）。**默认关**，
     #: 关着时产物逐字节不变。（2026-10-02 S2 道：vol03 p28c2/p39c9 一类假抬头）
     hint_ignore_dash: bool = False
+    #: **鱼尾相对判据**（2026-12-09，朱楓林集册 2 右缘正文列被判版心整列 0 格，cv 0137c995）：开着时鱼尾峰值还得比同页
+    #: 正文列中位高出 `col_kind.FISHTAIL_MARGIN`；**默认关**（关着时与加这条前逐字节相同，各书 column_geometry 不过期），
+    #: 粗笔画书（朱楓林集）在书层开。
+    fishtail_relative: bool = False
     hint_dash_run_max_frac: float = 0.3    # 虚线簇纵向跨度上限 ×period（实测 ≤29 行 ≈ 0.26；真字簇 ≥147 行）
     hint_dash_gap_min_frac: float = 1.2    # 簇与下一簇墨的最小空隙 ×period（实测 ≥185 行 ≈ 1.67；真字 ≤41）
     hint_dash_merge_frac: float = 0.25     # 相隔小于此 ×period 的墨段并成一簇
@@ -241,7 +245,7 @@ class ColumnGeometryStep(Step):
                 if mine is None:
                     return False
                 # 同页别的正文列（不含两端贴边列）的峰值做参照：鱼尾要明显比正文最浓块还浓（见 col_kind.FISHTAIL_MARGIN）
-                inner = [c.col for c in cand][1:-1] if len(cand) > 3 else []
+                inner = [c.col for c in cand][1:-1] if (p.fishtail_relative and len(cand) > 3) else []
                 others = [v for v in (_peak(k) for k in inner[:6]) if v is not None]
                 return has_fishtail_peak(mine, others)
 
