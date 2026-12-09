@@ -343,3 +343,33 @@ def test_foreign_holds_read_alt_records_for_alt_cols():
     assert set(foreign_holds(mkctx([2]), 1)) == {"v:1:1:9", "v:1:2:5"}                    # 备选遍：列 2 换读 a1 的备选记录
     assert set(foreign_holds(mkctx([2], {2: "a2"}), 1)) == {"v:1:1:9", "v:1:2:6"}        # 钉了 a2 就读 a2
     assert quality_hold_heads(mkctx([2]), 1) == {"v:1:2:5": "trunc"}
+
+
+def test_alt_hold_defer_and_pass(monkeypatch):
+    """选列遍（ALT_HOLD_DEFER）不读备选记录；选定后 alt_hold_pass 只降选中 (列, alt_id) 上被拦且已放行的格，人裁不动。"""
+    from open_guji_cv.products.kinds.row_segment_gate import (AltQualityCol, CellForeign, CellQuality,
+                                                              RowSegmentGateManifest)
+    from open_guji_cv.steps.seed_admit_cell_state import ALT_HOLD_DEFER, _alt_quality_cols, alt_hold_pass
+    cf = lambda cid: CellForeign(slot=1, char_id=cid, nb=0.0, out=0.0, hl_rows=0, hold=True)
+    cq = lambda cid: CellQuality(slot=1, char_id=cid, foreign=0.9, trunc=0.0, merge=0.0, split=0.0, hold=True)
+    man = RowSegmentGateManifest(page=1, admitted=True, alt_quality=[
+        AltQualityCol(col=2, alt_id="a1", cells_foreign=[cf("v:1:2:5")], cells_quality=[cq("v:1:2:5")]),
+        AltQualityCol(col=3, alt_id="a1", cells_foreign=[cf("v:1:3:5")], cells_quality=[cq("v:1:3:5")])])
+    ctx = SimpleNamespace(has_product=lambda k, p: True, product=lambda k, p: man, log=lambda s: None,
+                          alt_cols=lambda p: frozenset({2}), alt_id=lambda p: None)
+    assert len(_alt_quality_cols(ctx, 1, man, frozenset({2}))) == 1
+    tok = ALT_HOLD_DEFER.set(True)
+    try:
+        assert _alt_quality_cols(ctx, 1, man, frozenset({2})) == []
+    finally:
+        ALT_HOLD_DEFER.reset(tok)
+    mk = lambda cid, **kw: SimpleNamespace(id=cid, admit=True, channel="match", provenance="match", char="之", doubts=[],
+                                           evidence=None, **kw)
+    recs = [mk("v:1:2:5"), mk("v:1:3:5"), mk("v:1:2:6")]
+    recs[2].provenance = "human"
+    res = SimpleNamespace(columns=[SimpleNamespace(col=2, chars=recs[:1] + recs[2:]), SimpleNamespace(col=3, chars=recs[1:2])])
+    import open_guji_cv.steps.seed_admit_cell_state as m
+    monkeypatch.setattr(m, "_demote", lambda rec, why: None)
+    assert alt_hold_pass(ctx, 1, res, {2: "a1"}, True) == 1
+    assert [r.admit for r in recs] == [False, True, True]            # 只降列 2 的被拦格；列 3 没选备选、人裁不动
+    assert recs[0].evidence["seg_kind"] == "cut_quality:foreign"
