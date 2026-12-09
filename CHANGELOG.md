@@ -11,7 +11,7 @@
 > 发版说明（CV0）：PATCH，从 dev dade3a49 切。配底库 b38、manager ≥0.7.108。
 > - **指纹：对 v0.10.43 0 步变**（三条新开关都缺省关、已登 code_equiv：cell_shrink、char_decide 在晉書第 2 册 9 页逐字节同，align_ref 在全上古文 001／004 逐字节同）。**各书不用升。**
 > - `cell_shrink.inner_frame_clip_pad`（CV2）：外扩只裁 padding、不裁压线笔画墨；CV2 建议之后 wenyuange 组开（改组配置另按规矩带两版式端到端用例）。
-> - `align_ref.anchor_neighbor`（CV4）：未锚定页借邻页外推，按书开。
+> - 新开关 `align_ref.anchor_neighbor`（CV4，SGW 要）：未锚定页借邻页外推，按书开；报告 ai-team domain/CV/A24/anchor-neighbor-1209/。
 > - `seed_admit.symbol_shape_round_max`（CV3，GUJI-784）：方圆判据，方形口不当圈。
 
 ## [0.10.43] - 2026-12-09
