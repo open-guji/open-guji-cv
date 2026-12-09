@@ -6,6 +6,7 @@
 
 ## [未发版]
 
+- PATCH（指纹 0 变，已登记 code_equiv；CV3 12-09）：3d `cell_traits.p_bands`（缺省空）——开 `p_map`＋`cellq` 时按分带表给 `defect`／`foreign` 写整册口径的 p（gold-random v1），`evidence.calibrated_keys`／`p_src`；缺省产物逐字节不变。
 ## [0.10.44] - 2026-12-09
 
 > 发版说明（CV0）：PATCH，从 dev dade3a49 切。配底库 b38、manager ≥0.7.108。
