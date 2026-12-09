@@ -37,8 +37,11 @@ def check(eng, steps: list[str]) -> list[str]:
     if cq:
         from .gates import cell_quality as CQ
         why = CQ.unusable(cq)
-        if why:
+        hold = (_params(eng, "cut_gate", "quality_hold_cell") or 0) > 0 or (_params(eng, "cut_gate", "quality_hold_col_n") or 0) > 0 \
+            or bool(_params(eng, "cut_gate", "quality_hold_alt"))
+        if why and hold:
             out.append(f"册配置开了 cut_gate.cell_quality={cq}，但{why}：出口闸字框质量分算不了（这一步会整页失败）")
+        # 只打分不拦的配置（含缺省开）缺依赖时降级为未评，不报（cut_gate.quality_flags）
     if "line_ocr" in steps and not _have("paddleocr"):
         out.append("没装 paddleocr：自由版式 Step2-b line_ocr 跑不了，Step3 cell_cut 只用规则切字（装 `.[cpu]`）")
     if "rare_candidates" in steps:

@@ -384,3 +384,17 @@ def test_default_on_cellq_v2_scores_without_holding():
     assert CutGateParams.model_validate({"cell_quality": "cellq_v2"}).quality_hold_cell == 0.9
     assert CutGateParams.model_validate({"quality_hold_cell": 0.8}).quality_hold_cell == 0.8
     assert CutGateParams.model_validate({"cell_quality": ""}).cell_quality == ""
+
+
+def test_score_only_degrades_to_unrated_without_model(monkeypatch):
+    """只打分不拦（缺省开）的配置：没 torch／权重时记未评（不落 quality_model、不拦、不抛）；会拦的配置照旧抛错。"""
+    import pytest
+    from open_guji_cv.gates import cut_gate
+    from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
+    monkeypatch.setattr(cut_gate.cellq, "unusable", lambda name: "没装 torch")
+    man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
+    cut_gate.quality_flags(None, 1, man, None, cut_gate.CutGateParams.model_validate({}))      # ctx=None：降级须在读任何产物前返回
+    c = man.columns[0]
+    assert c.quality_model is None and not c.cells_quality and c.quality_keep is None
+    with pytest.raises(Exception):
+        cut_gate.quality_flags(None, 1, man, None, cut_gate.CutGateParams.model_validate({"cell_quality": "cellq_v2"}))

@@ -877,6 +877,11 @@ def manual_cell_keys(cells) -> set[tuple]:
 
 def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
     """字框质量模型（见 `CutGateParams.cell_quality`）：就地给格级闸各列记 `cells_quality`／`quality_sum`、加旗、并拦截档。"""
+    if p.quality_hold_cell <= 0 and p.quality_hold_col_n <= 0 and not p.quality_hold_alt:
+        why = cellq.unusable(p.cell_quality)
+        if why:      # 只打分不拦的配置（含缺省开）：这台机器算不了就降级为未评（列不落 quality_model），不整页失败、不拦格
+            _log.warning("cut_gate p%04d：%s，字框质量分记为未评（只打分不拦的配置，降级）", page, why)
+            return
     chars = ctx.product("char_index", page)
     gray = ctx.raw_page(page)
     if gray is None or getattr(gray, "ndim", 0) != 2:
