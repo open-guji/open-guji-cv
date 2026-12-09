@@ -6,6 +6,8 @@
 
 ## [未发版]
 - PATCH（缺省关、指纹 0 变，code_equiv 登记；KX 12-09）：`row_segment.jiazhu_seam_snap`（缺省 0＝关）——夹注段里量不出缝、补进段的格（分类器 second_opinion／段端收编取墨中点缝）缝吸到上下 ±3 格量到的缝中位数（`jiazhu_split.snap_seams`）。康熙字典 v03：右行已空、左行一个字的格被中点缝劈成两半（速审 41 格）；34 页开 0.1 变 66 格，35 个人标错格全复原。同一开关下，段端紧挨着、两小字中间夹着书名框竖边量不出缝的格也并进段（`jiazhu_split.rule_split_cells`，13:5:1「丁｜子」）。
+- PATCH（新增公开入口，不在任何 Step `code_deps` 里，指纹 0 变；12-09）：新模块 `ops/vis_ask.py`（`patch_for_ask`）：第三步 `glyph_vis` 离线 ask 取字块图的公开口，给 guji-manager 的看图待判队列用（它搬走 `feedback/vis_queue` 后不再碰 Step 私有名 `GlyphVisStep._patch`）。
+- 新增（纯评测，不动 Step 与指纹；GM2 12-05 代 CV1）：原生 bench `page-type-special`（写本特殊版式页：表页／目录职名页召回＋未点名页判特殊页数），`eval/benches/layout.py`，复用 #2616 `detectors/special_page`；金标 dataset `page-type-silver/hanshu`（银标）；bench登记表加一行。
 - PATCH（同步副本；GM2 12-09）：待审原因副本 `ops/pending_reasons.json` 补 manager #2174 新加的 `symbol_cell`（L06 符号格，owner GM2，不归第四步写），修 `test_pending_reason_enum` 对账红（各 PR 的 cv-tests 都红）。
 
 - PATCH（指纹变更：cell_traits 起过期；3d 缺省关、没有书开着，实际无册受影响；CV3 12-08，#2767）：3d `cell_traits` 加缺省关的 `cellq`（cut／merged／split 取出口闸 cellq 头分，读 `row_segment_gate_manifest`；`cellq_keep`；证据 `evidence.cellq.state`＝scored／below_keep／unrated；新键 `split`）与 `p_map`（每格 `evidence.p_map`，校准前＝原始分，`calibrated=False`）；只在开时进参数指纹，新增可选字段、旧产物读回不变。
