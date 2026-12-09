@@ -331,6 +331,48 @@ def snap_seams(runs: dict[int, float], measured: dict[int, float], tol: float) -
     return out
 
 
+RULE_ADJ_REACH = 15        # 段端邻格：在段缝 ± 这么多 px 里找竖线和空缝
+RULE_LINE_H = 0.7          # 竖线：墨占格高这么多以上的列
+RULE_GAP_TOL = 0.03        # 空缝：每列墨 ≤ 格高这么多算白
+RULE_SIDE_INK = 150        # 两侧各至少这么多墨（px）
+
+
+def rule_split_cells(runs: dict[int, float], measured: dict[int, float], patches: dict[int, np.ndarray],
+                     cands: set[int], ink_threshold: int = INK_THRESHOLD) -> dict[int, float]:
+    """夹注缝吸附的第二半：段端紧挨着、量不出缝的格，若段缝附近立着一道书名框竖线（墨高 ≥ `RULE_LINE_H` 格高、挨着就是空缝），
+    抹掉竖线后段缝 ± `RULE_ADJ_REACH` 里有 ≥`GAP_MIN` 列的空缝、两侧墨都够，就并进段（缝＝段缝中位数）。
+    康熙字典 v03 13:5:1「丁｜子」：两小字中间夹着〔〕括线的竖边，单格判据量不出缝，整格当成一个字。返回 {格号: 缝}。"""
+    out: dict[int, float] = {}
+    for pos in sorted(cands):
+        if pos in runs or pos not in patches or not ((pos - 1) in runs or (pos + 1) in runs):
+            continue
+        nb = [measured[q] for q in range(pos - SNAP_REACH, pos + SNAP_REACH + 1) if q in measured and q in runs]
+        if len(nb) < SNAP_MIN_NB:
+            continue
+        med = float(np.median(nb))
+        b = _binary(patches[pos], ink_threshold).astype(bool)
+        h, w = b.shape
+        lo, hi = max(0, int(med) - RULE_ADJ_REACH), min(w, int(med) + RULE_ADJ_REACH + 1)
+        xp = b.sum(axis=0)
+        line = [x for x in range(lo, hi) if xp[x] >= RULE_LINE_H * h]
+        if not line or max(line) - min(line) > 6:
+            continue
+        xp = xp.copy()
+        xp[min(line):max(line) + 1] = 0
+        white = xp[lo:hi] <= RULE_GAP_TOL * h
+        best = run = 0
+        for v in white:
+            run = run + 1 if v else 0
+            best = max(best, run)
+        if best < GAP_MIN + 2 * (max(line) - min(line) + 1):
+            continue
+        ci = int(round(med))
+        if int(b[:, :ci].sum()) < RULE_SIDE_INK or int(b[:, ci:].sum()) < RULE_SIDE_INK:
+            continue
+        out[pos] = med
+    return out
+
+
 def right_half_left_edge(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> float:
     """人裁指认的單行小注格的缝：右半里墨够厚的最左一列（口径同 `solo_notes`
     取 `x0`）。只在右半找——左半的碎墨正是判据落空的原因，不能让它把缝拉过去。

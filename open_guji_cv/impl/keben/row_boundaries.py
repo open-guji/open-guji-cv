@@ -2255,6 +2255,9 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
         if jiazhu_seam_snap > 0 and runs:
             runs.update(jiazhu_split.snap_seams(runs, {p_: r_[0] for p_, r_ in entries if r_ is not None},
                                                 tol=jiazhu_seam_snap * ruler))
+            runs.update(jiazhu_split.rule_split_cells(
+                runs, {p_: r_[0] for p_, r_ in entries if r_ is not None}, jzp,
+                cands=nonblank - set(solo) - one_half - main_pos - jz_big - tail_a, ink_threshold=ink_threshold))
         # `nested_pair_gate`：分类器中等把握＋整宽格中间有空缝、两侧有墨的並排两小字格（72:7:9「寄｜一」），见 `jiazhu_net.nested_pair_gate`。
         # 放在所有判据之后、只补还没被任何判据认下的格：不抢段端收编、半格、單行小注已经认下的格（关时整段不进，逐字节不变）
         if nested_pair_gate > 0 and jz_p and not _mid_rule_line(col_ink):
