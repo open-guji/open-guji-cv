@@ -6,6 +6,12 @@
 
 ## [未发版]
 
+## [0.10.57] - 2026-12-10
+
+> 发版说明（CV0）：PATCH，从 dev 切；指纹对 v0.10.56 0 步变（c3c0246d 已登 code_equiv）。各书不用升，用 `row_segment.jiazhu_pair_wide_aspect` 的书（全唐文）升。
+- PATCH（CV2）：`jiazhu_pair_wide_aspect` 拆并排两字时，中缝须几乎全白，笔画相连的宽单字不拆（QTW 115:62:7「遺」误拆）；缺省关逐字节不变。
+- PATCH（殿本）：uid_cover 认册看 target.book／key、payload.cell、文件名册号（别册裁定不再拦本册）。
+
 ## [0.10.56] - 2026-12-10
 
 > 发版说明（CV0）：PATCH，从 dev bfe82e2e 切（含 v0.10.55 补丁线合回的内容）。配底库 b38、manager 当前 dev。
