@@ -15,7 +15,7 @@ BOOK = "tbook"
 def _ev(i, slot, ch, ts="2026-10-01T00:00:00Z"):
     return Event(id=f"e{i}", batch="b", seq=i, ts=ts, kind="confirm",
                  target=Target(step="seed_admit", unit="cell", key=f"{BOOK}:1:1:{slot}"),
-                 payload={"v": "confirm", "shape": ch})
+                 payload={"v": "confirm", "shape": ch, "level": "human"})
 
 
 def _state(root, rows):
