@@ -252,6 +252,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.alt_backed_gain, ("alt_backed_gain",)),
     (lambda p: not p.alt_slot_guard, ("alt_slot_guard",)),
     (lambda p: not p.cut_quality_detail, ("cut_quality_detail",)),
+    (lambda p: not p.hold_keep_ref_agree, ("hold_keep_ref_agree",)),
     (lambda p: not p.alt_inherit_rare, ("alt_inherit_rare", "alt_inherit_iou")),
     (lambda p: not p.alt_pick_k, ("alt_pick_k", "alt_pick_swap")),
     (lambda p: not p.blank_ink_nonchar,
@@ -989,6 +990,11 @@ class SeedAdmitParams(BaseModel):
     """出口闸字框质量分拦截（`cut_gate.quality_hold_*`）的格，待审细分写 `cut_quality:<头>`（头＝foreign/trunc/merge/split 里分最高的）而不是 `bleed`
     （书级，缺省关、关时不进参数 dump；CV4 2026-12-08，SGW 001/002 要按原因分开统计放行率）。待审原因仍归 seg_defect，不新增取值（GM2/GM3 12-08 定方案 B）；
     需要 guji-manager `seg_kind_of` 认 `cut_quality:` 前缀。放行与否不变，只改 `evidence.seg_kind` 与 `pending_reason_detail`。"""
+    hold_keep_ref_agree: float = 0.0
+    """撤库重审闸（evict_review）与字框外来墨闸（foreign_hold／bleed）对「机器＝参校」的豁免（书级，缺省 0＝关、关时不进参数 dump；QTW 12-10 随机看图）：
+    已放行、放行字＝整理本字、glyph_match cov ≥ 这个值的格，两道闸不降回待审（只在 `evidence.hold_kept` 记一笔）。不管 cov 以外的条件（人裁照旧不拦）。
+    依据：全唐文 1–120 册留在待审的 seg_defect 159 格里，机器＝参校的 90 格（58 bleed＋32 evict_review）逐格看图 90/90 字对框对：bleed 的 nb 集中在
+    0.29–0.35（阈值 0.3 正好压在长竖笔字 章言書寧黃 的密度峰上），evict_review 是 11-16 对库标错的撤库，格本身没错。建议 0.95。变体对（宮/宫）不豁免。"""
     alt_slot_guard: bool = False
     """`align_ref.alt_select="admit"` 备选列格号错位护栏（书级，缺省关、关时不进参数 dump；CV4 2026-11-30，脉经 2:23:10 类，CV2 报）：
     备选列的格与主切法的格按页内 y 位置配对，备选格号（slot，不看 a/b）比配到的主切法格号偏大的格 ≥10 个、且错位从列头（格号 ≤2）开始，

@@ -431,3 +431,32 @@ def test_foreign_hold_pass_cut_quality_kind_only_with_q_heads():
     assert a.evidence["seg_kind"] == "cut_quality:merge" and b.evidence["seg_kind"] == "bleed"
     a2, b2, out2 = mk()
     assert _foreign_hold_pass(ctx, 1, out2, holds) == 2 and a2.evidence["seg_kind"] == "bleed"
+
+
+def test_hold_keep_ref_agree_skips_foreign_hold_and_evict_review():
+    """hold_keep_ref_agree：机器＝参校且 cov 够的格，字框外来墨闸与撤库重审闸都不降；差一项（字≠参校／cov 低／阈值 0）照降。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_cell_state import _foreign_hold_pass
+    from open_guji_cv.steps.seed_admit_lanes import _evict_review_pass, ref_agree_keep_ids
+
+    def mk():
+        a = NS(id="b:1:1:1", char="章", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])   # 机器＝参校、cov 高：豁免
+        b = NS(id="b:1:1:2", char="言", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])   # 机器≠参校：降
+        c = NS(id="b:1:1:3", char="書", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])   # cov 低：降
+        return [a, b, c], [NS(chars=[a, b, c])]
+    amap = {"b:1:1:1": ("章", None), "b:1:1:2": ("音", None), "b:1:1:3": ("書", None)}
+    mraw = {"b:1:1:1": NS(cov=0.99), "b:1:1:2": NS(cov=0.99), "b:1:1:3": NS(cov=0.90)}
+    holds = {k: {"nb": 0.33, "out": 0.0, "hl_rows": 0} for k in amap}
+    ctx = NS(log=lambda s: None)
+    p = NS(hold_keep_ref_agree=0.95)
+    (a, b, c), out = mk()
+    keep = ref_agree_keep_ids(p, out, mraw, amap)
+    assert keep == {"b:1:1:1"}
+    assert _foreign_hold_pass(ctx, 1, out, holds, None, keep) == 2
+    assert a.admit and a.evidence["hold_kept"] == "foreign_hold" and "seg_defect" not in a.doubts and not b.admit and not c.admit
+    (a, b, c), out = mk()
+    assert _evict_review_pass(ctx, 1, out, {k: {"char": "x", "event": "e"} for k in amap}, keep) == 2
+    assert a.admit and a.evidence["hold_kept"] == "evict_review" and not b.admit
+    (a, b, c), out = mk()                                                     # 阈值 0＝关：全降
+    assert ref_agree_keep_ids(NS(hold_keep_ref_agree=0.0), out, mraw, amap) == frozenset()
+    assert _foreign_hold_pass(ctx, 1, out, holds) == 3
