@@ -1563,9 +1563,10 @@ class SeedAdmitStep(Step):
                                         if p.human_unbound_shift_ok else None))
             n_auto -= d_hu
             n_review += d_hu
-        keep_ids = ref_agree_keep_ids(p, out, mmap_raw, amap)
+        keep_ids = ref_agree_keep_ids(p, out, mmap_raw, amap)                                  # 字框外来墨闸用（hold_keep_ref_agree）
+        keep_evict = ref_agree_keep_ids(p, out, mmap_raw, amap, "evict_keep_ref_agree")        # 撤库闸用（evict_keep_ref_agree，另一个开关）
         if evict_rv:
-            d_ev = _evict_review_pass(ctx, page, out, evict_rv, keep_ids)
+            d_ev = _evict_review_pass(ctx, page, out, evict_rv, keep_evict)
             n_auto -= d_ev
             n_review += d_ev
         if human_skip:

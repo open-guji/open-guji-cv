@@ -478,3 +478,15 @@ def test_hold_keep_ref_agree_needs_lib_top_char_equal():
     holds = {k: {"nb": 0.33, "out": 0.0, "hl_rows": 0} for k in amap}
     assert _foreign_hold_pass(NS(log=lambda s: None), 1, out, holds, None, keep) == 1
     assert "seg_defect" in d.doubts and "hold_kept" not in d.evidence and not a.admit
+
+
+def test_evict_keep_is_separate_switch():
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_lanes import ref_agree_keep_ids
+    a = NS(id="b:1:1:1", char="章", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
+    out = [NS(chars=[a])]
+    amap = {a.id: ("章", None)}
+    mraw = {a.id: NS(cov=0.99, char="章")}
+    p = NS(hold_keep_ref_agree=0.95, evict_keep_ref_agree=0.0)
+    assert ref_agree_keep_ids(p, out, mraw, amap) == {a.id}
+    assert ref_agree_keep_ids(p, out, mraw, amap, "evict_keep_ref_agree") == frozenset()
