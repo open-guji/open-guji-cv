@@ -84,11 +84,11 @@ def _norm_vol(x) -> str | None:
 
 
 def _row_vols(obj) -> set[str]:
-    """一行记录自己说的册：`book`／`vol` 字段、`key`（`册:页:列:格`）的第一段，都没有时再看 `cell`（四段）；顶层和 `payload`、`anchor`、`evidence` 一层里找。"""
+    """一行记录自己说的册：`book`／`vol` 字段、`key`（`册:页:列:格`）的第一段，都没有时再看 `cell`（四段）；顶层和 `payload`、`anchor`、`evidence`、`target`（事件的 target.book／key）一层里找。"""
     out: set[str] = set()
     if not isinstance(obj, dict):
         return out
-    for d in (obj, *(obj.get(k) for k in ("payload", "anchor", "evidence"))):
+    for d in (obj, *(obj.get(k) for k in ("payload", "anchor", "evidence", "target"))):
         if not isinstance(d, dict):
             continue
         for k in ("book", "vol"):
@@ -101,7 +101,7 @@ def _row_vols(obj) -> set[str]:
             if v:
                 out.add(v)
     if not out:        # 册字段都没有时才看 `cell`＝`册:页:列:格`（ctx_ruling 的 payload.cell；殿本 12-10：44 册 AI 裁定被当 01 册悬空裁定拦）
-        for d in (obj, *(obj.get(k) for k in ("payload", "anchor", "evidence"))):
+        for d in (obj, *(obj.get(k) for k in ("payload", "anchor", "evidence", "target"))):
             c = d.get("cell") if isinstance(d, dict) else None
             if isinstance(c, str) and c.count(":") >= 3:
                 v = _norm_vol(c.split(":", 1)[0])

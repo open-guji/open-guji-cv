@@ -422,6 +422,10 @@ def test_ruled_refs_reads_cell_vol_when_no_book_fields(tmp_path):
         json.dumps({"kind": "ctx_ruling", "payload": {"cell": "44:212:9:12", "u": 34217}}) + "\n", encoding="utf-8")
     assert ruled_refs(fb, [34217], vol="01") == {}
     assert ruled_refs(fb, [34217], vol="44") == {34217: ["rulings/llm.jsonl"]}
+    (fb / "rulings" / "ev.jsonl").write_text(      # 事件把册放在 target.book／key（zm-ai-confirm 批）
+        json.dumps({"kind": "confirm", "payload": {"u": 34218}, "target": {"book": "44", "key": "44:212:9:13"}}) + "\n", encoding="utf-8")
+    assert ruled_refs(fb, [34218], vol="01") == {}
+    assert ruled_refs(fb, [34218], vol="44") == {34218: ["rulings/ev.jsonl"]}
 
 
 def test_bench_skip_in_run_is_skipped_not_raised(tmp_path):
