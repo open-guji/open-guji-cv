@@ -124,3 +124,11 @@ def test_ctx_gate_diff_hold():
     assert rg.ctx_release_gate("天", "天", "地", strong=True, groups={}, diff_hold=True) is not None
     assert rg.ctx_release_gate("天", "天", "地", strong=False, groups={}, diff_hold=True) is not None
     assert rg.ctx_release_gate("天", "天", "地", strong=False, groups={}) is None
+
+
+def test_ref_tier_relaxes_only_machine_pick():
+    for tier in ("high", "mid"):
+        assert rg.release_gate("天", "天", "地", H, groups={}, diff_hold=True, ref_tier=tier) is None      # 取机器首选：不要求参校字作证
+        assert rg.release_gate("地", "天", "地", H, groups={}, diff_hold=True, ref_tier=tier) is not None  # 取参校字仍拦
+        assert rg.ctx_release_gate("天", "天", "地", strong=True, groups={}, diff_hold=True, ref_tier=tier) is None
+    assert rg.release_gate("天", "天", "地", H, groups={}, diff_hold=True, ref_tier="very_high") is not None

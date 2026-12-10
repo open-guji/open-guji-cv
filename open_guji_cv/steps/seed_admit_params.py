@@ -237,6 +237,7 @@ _DUMP_DROP: tuple = (
     (lambda p: p.ruling_release_gate, ("ruling_release_gate",)),
     (lambda p: p.ctx_release_gate, ("ctx_release_gate",)),
     (lambda p: p.ref_diff_blind_hold, ("ref_diff_blind_hold",)),
+    (lambda p: p.ref_quality_tier == "very_high", ("ref_quality_tier",)),
     (lambda p: not p.ref_diff_hold_channels, ("ref_diff_hold_channels",)),
     (lambda p: not p.ruling_carve_pairs, ("ruling_carve_pairs",)),
     (lambda p: not p.stale_follow_rename, ("stale_follow_rename",)),
@@ -668,6 +669,11 @@ class SeedAdmitParams(BaseModel):
     没有 ≥30 格 0 错的子类，两路看图一致放行的错率下限 14%）：AI 放行闸（`ruling_release_gate`、`ctx_release_gate` 的 B 档）遇到
     机器首选与整理本字不同义、也不同属一个形近字组／纯文意组、AI 字只是二者之一时不放，留人审（`evidence.release_gate_hold`；原因 ref_ocr_diff）。
     同组（形近字组、日曰己已巳千干）照形近字组办法、同义异体不受影响。关＝回到闸前口径（只用于复现旧包，不要在生产册上关）。缺省值不进参数 dump。"""
+    ref_quality_tier: Literal["very_high", "high", "mid"] = "very_high"
+    """参校本质量档（书级，缺省 very_high、缺省值不进参数 dump；GM4 规则文档 21.6，2026-12-10）：该书参校本在 ref_ocr_diff 金标上「人裁字＝参校字」占比 p_ref，
+    ≥30 格才定档——very_high ≥0.90、high 0.70–0.90、mid <0.70；不足 30 格按 very_high。**由各书线按金标写入，cv 不查库。**
+    只影响 `ref_diff_blind_hold`：high／mid 档放宽「AI 字＝机器首选时要不要参校字作证」（照放），取参校字仍不放；very_high 全拦。不开新放行口子；
+    放宽前须本书人裁金标回放 ≥30 格 0 错（规则文档 19.1／21.4）。"""
     ref_diff_hold_channels: tuple[str, ...] = ()
     """机器≠整理本且非同组的格，这些**放行通道**一律降回待审（书级，缺省空＝不降、关时不进参数 dump；2026-12-10）。非 AI 的通道（`witness3`、`coord_fallback`、`p_ref`、
     `rare_ref`、`follow_ref`、`ref_ctx`、`match_replace`……）是否也算盲选，要用本书「机器≠参考」人裁金标回放：≥30 格 0 错才可放；

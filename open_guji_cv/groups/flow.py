@@ -86,6 +86,7 @@ class FlowConfig:
     l3_panel: tuple = ()                               # L3 二审小组 ("模型:effort", …)：首问不稳时全部同字才给字，记 strong（`ctx_llm.panel_verdict`）；空＝不开
     l3_panel_groups: tuple = ()                        # 哪些组用二审小组（其余组不问）
     ctx_release_gate: bool = False                     # 文意大模型（ctx_l3／ctx_llm／二审小组）单独给字的补放过放行闸（`release_gate.ctx_release_gate`；seed_admit `ctx_release_gate`，缺省开）
+    ctx_ref_tier: str = "very_high"                    # 参校本质量档（seed_admit `ref_quality_tier`）
     ctx_diff_hold: bool = False                        # 机器≠整理本且不同组时文意通道不盲二选一放行（seed_admit `ref_diff_blind_hold`）
     ctx_carve: dict = field(default_factory=dict)      # 放行闸的刻形字对表（seed_admit `ruling_carve_pairs`）
     canon: Callable[[str], str] | None = None          # 书级码位归一（L2 表键按它归一再比；None＝逐字比）
@@ -456,7 +457,7 @@ def _ctx_gate_hold(g: str, r, ch: str, why: str, trail: list, ref: str, cands: l
     same = lambda a, b: norm(a) == norm(b)          # noqa: E731
     return _rg.ctx_release_gate(ch, machine, ref if ref not in GAPS else "", strong=strong,
                                 vision=any(t["solver"] in ("vis", "vis3") for t in sup),
-                                same=same, carve=cfg.ctx_carve, diff_hold=cfg.ctx_diff_hold)
+                                same=same, carve=cfg.ctx_carve, diff_hold=cfg.ctx_diff_hold, ref_tier=cfg.ctx_ref_tier)
 
 
 def _ctx_firm(t: dict) -> bool:
