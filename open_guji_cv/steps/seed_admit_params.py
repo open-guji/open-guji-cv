@@ -14,6 +14,12 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
 
 from ..hanzi.slices import BASELINE_SIMP
+from ..hanzi.symbols import auto_admit_symbols, ref_blank_confusables, shape_confusables
+
+#: 符号放行缺省名单：由 `config/symbol_admit.tsv` 派生（2026-12-10，GUJI-784；改名单改表，不改这里）
+_SYM_AUTO = auto_admit_symbols()
+_SYM_REF_FROM = ref_blank_confusables()
+_SYM_SHAPE_FROM = shape_confusables()
 
 _log = logging.getLogger("open_guji_cv.steps.seed_admit")
 
@@ -845,7 +851,7 @@ class SeedAdmitParams(BaseModel):
     人裁位不动。"""
     #: `symbol_review` 的门槛：本书库里同一符号的人裁条数 ≥ 此值，库匹配通道才可放行符号；`symbol_review` 关时不进 dump。
     symbol_min_human: int = 3
-    symbol_ref_blank: str = "○"
+    symbol_ref_blank: str = _SYM_AUTO
     """书级：这些符号（如 `○`，一串字符，每字一个符号）的字块，整理本（坐标对位）在这一位是**空格**、字形库首位就是这个符号
     且 cov ≥ `symbol_ref_blank_cov` → 放行为该符号，通道 `symbol_ref_blank`。
     起因（Sheldon 2026-11-01，史記文淵閣本）：写本篇末／段末的圈号 ○ 整理本不录，对位说这一位是空格、图上是清清楚楚的圆圈；
@@ -853,18 +859,18 @@ class SeedAdmitParams(BaseModel):
     只收符号；遮挡（印章）格、排除名单格、人裁格不动；对位没说空格（整理本这一位有字）的不放。2026-12-08 起缺省 `○`（Sheldon 定，所有书默认放；册／书层设空串＝关）。"""
     symbol_ref_blank_cov: float = 0.97
     """`symbol_ref_blank` 的库 cov 下限（库对这个符号的匹配度；本书圈号实测 0.977–0.999）。"""
-    symbol_ref_blank_from: str = "口囗□日四"
+    symbol_ref_blank_from: str = _SYM_REF_FROM
     """缺省开（2026-12-08 Sheldon 定：圈号 ○ 按符号放行，所有书默认放，不再按册配；缺省值 `口囗□日四`，设空＝关）。`symbol_ref_blank` 再放宽一档：本格字（`rec.char`）在这串字里（如 `口囗□日四`，圈号 ○ 的图被误判成它们）、
     库首位也在这串字里、库前三名里有 `symbol_ref_blank` 的符号且 cov ≥ 门槛、与库首位 cov 差 ≤ 0.03、整理本此位空（或 `symbol_ref_gap` 放宽后无对位）→ 放行为该符号。
     起因：史記 17/40/41 册约 14 格 ○ 被判口（GUJI-777，SJ 11-27）。遮挡、人裁、排除名单照旧不动；证据 lane 记 `from`。**没做单圈形状检测**（本通道拿不到字块图），
     靠「整理本此位空＋库前三含○＋cov 近」收口；日／目误报风险由这三条挡。需 `symbol_ref_blank` 非空才生效。"""
-    symbol_shape: str = "○"
+    symbol_shape: str = _SYM_AUTO
     """缺省 `○`（2026-12-09 Sheldon 定，GUJI-784：看图标注＋史記／汉书／殿本／脉经／全唐文影子，真字口囗回日曰四判圈 0；设空串＝关）。符号圈通道（2026-12-01 CV4，判形原型 WYG）：这串字里的符号（目前只有 `○`）——整理本对位字是它、字块判形为
     闭合圈（`symbol_shape_broken` 开时断口圈也算）→ 放行为该符号，通道 `symbol_shape`，不走库匹配（库对 ○ 的近邻口／日／曰总是 unsure）。
     排在 `symbol_review`／`symbol_ref_blank` 之后；不碰人裁格与 occluded／excluded 格。汉书 01–02 册待审里 ○ 约 28%。放错 0 才开（channel_audit 单列）。2026-12-09 起随缺省开，配套阈值 in_band 0.85／center_max 0.05／round_max 1.26（粗圈放宽＋方圆判据，只放 ○，其他符号仍送审）。"""
     symbol_shape_broken: bool = True
     """`symbol_shape` 的断口圈（环带覆盖 ≥ `symbol_shape_broken_cov`）也放行；关则只放闭合圈。"""
-    symbol_shape_from: str = "口囗□日曰四〇◯"
+    symbol_shape_from: str = _SYM_SHAPE_FROM
     """`symbol_shape` 的近形混淆集：格的放行字／库首位落在这些字上（圈号 ○ 被配成它们），整理本此位又没字或就是该符号时，也交判形。"""
     symbol_shape_in_band: float = 0.85
     """判形阈值：环带 [0.7r,1.3r] 内的墨占全部墨 ≥ 此值（圈外无别的字或大块噪点）。"""

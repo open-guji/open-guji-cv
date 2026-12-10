@@ -17,6 +17,10 @@ entries:
     scope: 通用
     readers: [hanzi/symbols.py]
     owner: CV3
+  - path: symbol_admit.tsv
+    scope: 通用
+    readers: [hanzi/symbols.py（auto_admit_symbols／confusables）→ steps/seed_admit_params.py 缺省]
+    owner: CV3
   - path: confusable_font_clean.json
     scope: 待查
     readers: [clustering/confusable.py（按字体档拼名读）]
