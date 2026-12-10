@@ -59,8 +59,8 @@ def _cell(**kw):
     (dict(char="x", ref="〓", cands=[["x", 0.9]]), "ref_lacuna"),
     # 整理本没字、不是设计
     (dict(char="x", ref=None, cands=[["x", 0.9]]), "ref_gap"),
-    # 库里没有（需要库计数：没给库＝按老办法 L01）
-    (dict(char="x", ref="y", cands=[["z", 0.5]], doubts=["库里没有这个字"]), "lib_missing"),
+    # 库里没有（需要库计数：没给库＝不知道刻例数，不能说库缺字，落库认不出 lib_diff；12-10 全唐文 99/100 格误标）
+    (dict(char="x", ref="y", cands=[["z", 0.5]], doubts=["库里没有这个字"]), "lib_unrecognized"),
     # 文本对位 replace 段
     (dict(char="x", ref="y", ref_op="replace", cands=[["x", 0.99]]), "ref_ocr_diff"),
     # 机器字≠整理本字，别的都不中
@@ -116,3 +116,25 @@ def test_detail_formats():
     assert R.detail_of("ref_final_diff", c) == "曰>日"
     gc = _cell(char="x", ref="y", evidence={"group": {"id": "wu", "mode": "lift"}})
     assert R.detail_of("group_abstain", gc) == "wu:lift"
+
+
+def test_wide_box_is_seg_defect_not_lib_missing():
+    # 并格（宽高比>1.6）：机器读成怪字、库判 diff、整理本是「闕」——原先被标 lib_missing／ref_gap（QTW 12-10）
+    c = _cell(char="翔", ref="闕", cands=[["翔", 0.8]], doubts=["库里没有这个字"], wide=True)
+    assert R.classify(c, _ctx(lib_own=lambda ch: 60)) == "seg_defect"
+    assert R.classify(_cell(char="姻", ref=None, cands=[["姻", 0.8]], wide=True), _ctx()) == "seg_defect"
+    # 不并格的同类格不受影响
+    assert R.classify(_cell(char="x", ref="y", cands=[["x", 0.8]], doubts=["库里没有这个字"]), _ctx(lib_own=lambda ch: 0)) == "lib_missing"
+
+
+def test_lib_missing_needs_known_zero_count():
+    c = _cell(char="x", ref="闕", cands=[["x", 0.8]], doubts=["库里没有这个字"])
+    assert R.classify(c, _ctx()) == "lib_unrecognized"                       # 库读不到
+    assert R.classify(c, _ctx(lib_own=lambda ch: 60)) == "lib_unrecognized"  # 库里有 60 例
+    assert R.classify(c, _ctx(lib_own=lambda ch: 0)) == "lib_missing"        # 真 0 例才是库缺字
+    assert R.detail_of("lib_unrecognized", c, _ctx()) == "lib_diff:闕"
+
+
+def test_symbol_cell_before_frag():
+    c = _cell(char="口", ref=None, frag=True)
+    assert R.classify(c, _ctx()) == "symbol_cell"
