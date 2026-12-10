@@ -97,11 +97,11 @@ safe_checkout() {
 # （2026-12-08 全唐文 #23022/#23045 两次「准备 cv 段失败 退出码 128」，日志只剩「== cv」，看不出原因）。
 cv_fetch() {
   local ref=$1 i err
-  for i in 1 2 3; do
+  for i in 1 2 3 4 5; do
     # 没有 git 进程在跑时，清掉超过 5 分钟的残留 .lock（被杀的 git 留下的）
     pgrep -x git >/dev/null 2>&1 || find "$SEED/.git" -maxdepth 3 -name '*.lock' -mmin +5 -print -delete 2>/dev/null | sed 's/^/清掉残留锁 /' >&2
     if err=$(git -C "$SEED" fetch -q --tags origin "$ref" 2>&1); then return 0; fi
-    echo "cv fetch 第 $i 次失败（$ref）：$err" >&2; sleep $((i * 3))
+    echo "cv fetch 第 $i 次失败（$ref）：$err" >&2; sleep $((i * 5 + RANDOM % 10))   # 加抖动：几十台同时起单时一起重试还是一起撞（12-10 06:51–07:02 cc-C 成批 128）
   done
   return 1
 }
