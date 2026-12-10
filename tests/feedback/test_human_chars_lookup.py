@@ -7,6 +7,7 @@ bxgb 11 个「已裁未放行」里 5 个是人定了字但勾了不入库——
 from __future__ import annotations
 
 from open_guji_cv.feedback.events import EventLog, EventTarget, make_event
+from helpers import make_event_h as make_event
 from open_guji_cv.feedback.lookup import human_chars
 
 
@@ -39,6 +40,7 @@ def test_later_step8_fix_beats_earlier_step7_by_time(tmp_path):
     """按时间后到覆盖，不按批次名：`bxgb-list-…` 排在 `bxgb-collate` 后面，
     按批次名排会把 Step8 复核改好的字盖回 Step7 的旧字（2026-09-24）。"""
     from open_guji_cv.feedback.events import EventLog, EventTarget, make_event
+    from helpers import make_event_h as make_event
     log = EventLog(tmp_path)
     t = EventTarget(step="x", unit="cell", key="bxgb:3:1:1", book="bxgb")
     log.append([make_event("bxgb-list-lu-decide", 1, "confirm", t,

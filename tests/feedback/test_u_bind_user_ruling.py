@@ -13,6 +13,7 @@ from types import SimpleNamespace as NS
 import open_guji_cv.feedback.bindings as B
 import open_guji_cv.feedback.events as E
 from open_guji_cv.feedback.events import EventLog, EventTarget, is_user_ruling, make_event
+from helpers import make_event_h as make_event
 from open_guji_cv.feedback.lookup import human_chars
 
 

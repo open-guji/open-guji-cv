@@ -160,6 +160,7 @@ def test_forced_main_wins_over_forced_jiazhu():
 
 def _ev(seq, key, payload, ts):
     from open_guji_cv.feedback.events import EventTarget, make_event
+    from helpers import make_event_h as make_event
     _, pg, col, _slot = key.split(":")
     e = make_event("b", seq, "confirm",
                    EventTarget(step="seed_admit", unit="cell", key=key, book="vol02",
