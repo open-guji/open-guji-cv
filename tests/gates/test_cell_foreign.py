@@ -445,7 +445,7 @@ def test_hold_keep_ref_agree_skips_foreign_hold_and_evict_review():
         c = NS(id="b:1:1:3", char="書", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])   # cov 低：降
         return [a, b, c], [NS(chars=[a, b, c])]
     amap = {"b:1:1:1": ("章", None), "b:1:1:2": ("音", None), "b:1:1:3": ("書", None)}
-    mraw = {"b:1:1:1": NS(cov=0.99), "b:1:1:2": NS(cov=0.99), "b:1:1:3": NS(cov=0.90)}
+    mraw = {"b:1:1:1": NS(cov=0.99, char="章"), "b:1:1:2": NS(cov=0.99, char="言"), "b:1:1:3": NS(cov=0.90, char="書")}
     holds = {k: {"nb": 0.33, "out": 0.0, "hl_rows": 0} for k in amap}
     ctx = NS(log=lambda s: None)
     p = NS(hold_keep_ref_agree=0.95)
@@ -460,3 +460,21 @@ def test_hold_keep_ref_agree_skips_foreign_hold_and_evict_review():
     (a, b, c), out = mk()                                                     # 阈值 0＝关：全降
     assert ref_agree_keep_ids(NS(hold_keep_ref_agree=0.0), out, mraw, amap) == frozenset()
     assert _foreign_hold_pass(ctx, 1, out, holds) == 3
+
+
+def test_hold_keep_ref_agree_needs_lib_top_char_equal():
+    """库首位字≠放行字（变体对／follow_ref 放整理本字）时 cov 高也不豁免；中途已被降掉的格（admit=False）照旧记 seg_defect。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_cell_state import _foreign_hold_pass
+    from open_guji_cv.steps.seed_admit_lanes import ref_agree_keep_ids
+    a = NS(id="b:1:1:1", char="宮", admit=True, channel="follow_ref", provenance="ref", evidence={}, doubts=[])
+    d = NS(id="b:1:1:2", char="章", admit=False, channel=None, provenance="", evidence={}, doubts=["x"])
+    out = [NS(chars=[a, d])]
+    amap = {"b:1:1:1": ("宮", None), "b:1:1:2": ("章", None)}
+    mraw = {"b:1:1:1": NS(cov=0.99, char="宫"), "b:1:1:2": NS(cov=0.99, char="章")}
+    p = NS(hold_keep_ref_agree=0.95)
+    assert ref_agree_keep_ids(p, out, mraw, amap) == frozenset()         # d 没放行本来就不在；a 库首位是 宫
+    keep = frozenset({"b:1:1:2"})                                        # d 假设算 keep 时放行、之后被别的闸降了
+    holds = {k: {"nb": 0.33, "out": 0.0, "hl_rows": 0} for k in amap}
+    assert _foreign_hold_pass(NS(log=lambda s: None), 1, out, holds, None, keep) == 1
+    assert "seg_defect" in d.doubts and "hold_kept" not in d.evidence and not a.admit

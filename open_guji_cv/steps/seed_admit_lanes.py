@@ -517,7 +517,9 @@ def ref_agree_keep_ids(p: "SeedAdmitParams", out: list, mmap_raw: dict, amap: di
                 continue
             ref = ((amap or {}).get(rec.id) or (None,))[0]
             raw = (mmap_raw or {}).get(rec.id)
-            if ref and ref == rec.char and raw is not None and float(getattr(raw, "cov", 0.0) or 0.0) >= thr:
+            # 库首位字必须也＝放行字：cov 是库首位那个字的分，首位字不同（如 宮 vs 宫 变体对、follow_ref 放的整理本字）时高分不是这个字的证据
+            if (ref and ref == rec.char and raw is not None and getattr(raw, "char", None) == rec.char
+                    and float(getattr(raw, "cov", 0.0) or 0.0) >= thr):
                 ids.add(rec.id)
     return frozenset(ids)
 
@@ -532,7 +534,7 @@ def _evict_review_pass(ctx: RunContext, page: int, out: list, cells: dict, keep:
             h = cells.get(rec.id)
             if h is None or rec.provenance == "human" or rec.channel == "human":
                 continue
-            if rec.id in keep:
+            if rec.id in keep and rec.admit:
                 rec.evidence = {**(rec.evidence or {}), "hold_kept": "evict_review"}
                 continue
             rec.evidence = {**(rec.evidence or {}), "evict_review": {k: h.get(k) for k in ("char", "event")},

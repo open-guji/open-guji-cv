@@ -773,7 +773,7 @@ def _foreign_hold_pass(ctx: RunContext, page: int, out: list, holds: dict[str, d
             f = holds.get(rec.id)
             if f is None or rec.provenance == "human" or rec.channel == "human":
                 continue
-            if rec.id in keep:       # `hold_keep_ref_agree`：机器＝参校且库首位高分，不降（记 evidence，不加 doubt）
+            if rec.id in keep and rec.admit:   # `hold_keep_ref_agree`：机器＝参校且库首位高分，不降（记 evidence，不加 doubt）；keep 是前面算的，中途已被别的闸降掉的格照旧走下面（留 seg_defect 记号）
                 rec.evidence = {**(rec.evidence or {}), "foreign_ink": f, "hold_kept": "foreign_hold"}
                 continue
             kind = f"cut_quality:{q_heads[rec.id]}" if q_heads and rec.id in q_heads else "bleed"
