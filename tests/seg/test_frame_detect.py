@@ -55,3 +55,35 @@ def test_erase_patch_roundtrip_and_misfit():
     out = erase_patch(patch, d.kill, (x0 - 4, y0 - 4))
     assert out is not patch and (out == 255).sum() > (patch == 255).sum()
     assert erase_patch(patch, d.kill, (-5, 0)) is patch                 # 越界原样返回
+
+
+class _M:
+    """平移映射：列图 (x, y) → 原图 (x + ox, y + oy)。"""
+    ruled = None
+
+    def __init__(self, ox, oy, h):
+        self.bands = [(0.0, float(h), np.array([[1, 0, ox], [0, 1, oy], [0, 0, 1]], np.float64))]
+
+
+def test_wide_gray_column_detects_dotted_light_frame():
+    """列图二值、框线打成虚线时，从原图灰度重建的宽列图仍能找到框（KX 第 3 册 p37 的毛病）。"""
+    from open_guji_cv.seg.frame_detect import wide_gray_column
+    g, (x0, y0, x1, y1) = _col()
+    g = np.where(g < 128, 150, 255).astype(np.uint8)        # 浅灰细线
+    page = np.full((g.shape[0] + 100, g.shape[1] + 300), 255, np.uint8)
+    page[50:50 + g.shape[0], 120:120 + g.shape[1]] = g
+    h, w = g.shape
+    pad = int(round(0.12 * w))
+    wide = wide_gray_column(page, _M(120, 50, h), w, h, pad)
+    assert wide is not None and wide.shape == (h, w + 2 * pad)
+    assert (wide[:, pad:pad + w] == g).all()
+    d = detect_column(wide, float(pad), float(pad + w), 0, h, P)
+    assert len(d.frames) == 1
+    assert abs(d.frames[0].x0 - pad - x0) < 8
+
+
+def test_wide_gray_column_refuses_ruled():
+    from open_guji_cv.seg.frame_detect import wide_gray_column
+    m = _M(0, 0, 100)
+    m.ruled = object()
+    assert wide_gray_column(np.zeros((100, 100), np.uint8), m, 50, 100, 5) is None

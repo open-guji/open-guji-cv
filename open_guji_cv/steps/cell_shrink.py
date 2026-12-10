@@ -12,6 +12,8 @@ P0 的已知简化：Step3 已拆好的夹注 a/b 半格在这里合成一个满
 
 from __future__ import annotations
 
+import dataclasses
+
 import os
 import numpy as np
 from pydantic import Field, field_validator, BaseModel, model_serializer
@@ -25,7 +27,7 @@ from ..products.kinds.columns import PageWindows
 from ._colview import merged_windows
 from ._warpmap import ColumnMapper
 from ..seg.end_rule import EndRuleTrimParams
-from ..seg.frame_detect import FrameDetectParams, detect_column, erase_patch
+from ..seg.frame_detect import FrameDetectParams, detect_column, erase_patch, wide_gray_column
 from ..seg.frame_strip import FrameStripParams, frame_strip
 
 
@@ -1371,7 +1373,7 @@ class CellShrinkStep(Step):
     spec = StepSpec(
         id="cell_shrink", title="2e 字框压缩", version="1.26", unit="cell",   # 1.26：inner_frame_cut、inner_frame_profile 缺省开（三套书都开着，Sheldon 11-06 定；写 false 的书参数 dump 与以前相同）；1.25：书级开关 inner_frame_cut——整页拟双边版框内框细线（seg.frame_line），列图上线和线外统一抹白再切字块（殿本新图源列首列尾挂着的一截框线，Sheldon 11-04）；1.24：夹注拆 a/b 跨中缝的连通体，少的一侧伸过中缝超过那侧半宽 1/4 的不整块归边、照中缝切（两行字笔画相碰连成一块，整块归边把另一行整个小字吞进对侧；史記 02:5:3:13a「魏人」，SJ 报，extractor.JIAZHU_SIDE_DEPTH）；1.23：图块最外侧落在本列字缘以外的窄段，在整列条带里上下贯穿 1.6 格以上、或在列端格里连到格外沿（版框拐角）的，是界行／版框竖线，抹白；夹注格不剥（extractor.strip_long_rule；第 9 列列尾「取」「錄」「也」，A23 送审 26 格）；1.22：列端剥框线越过写本框线的毛边判字与线之间的白行，并连毛边一起剥（史記列首格顶线残留，SJ 经 #805 检查器报）；1.21：列端条带按版框提示找框线，容差按格高算、提示以内连着上面笔画的横不当下框（新图 0.69 倍，死 40 行够到半格，「士」「王」「二」底横被当框截掉）；夹注拆 a/b 跨中缝的连通体墨大半在一侧就整块归那侧（右行字越线被切半）（GUJI-748）；1.20：全页框线线位找到版框往内 0.8 格并记线厚，跨度不满 0.85 的实线位置、厚度对上线位也剥（双边框内框贴字脚，vol06 p112「而」）；1.19：列端剥框线认双边框之间的连墨与又厚又满的粗版框（「乾」「者」「尚」）；1.18：归属图里跨格界、不算小部件的连通体整块归墨多的那格（原按伸得深的那格，「上」的底横左段被分给「下」）；1.17：整列先分好每个墨像素归哪格（extractor.partition_strip），图块只留本格的墨，替掉 pad 裁块后的逐块清理；1.16：两字粘成一块、跨格界两边都伸得深的连通体按格界切开（extractor.clip_unions_at_line）；1.15：跨格界部件伸进本格超过 0.1 格就不挪（NEIGHBOR_PART_DEPTH）；1.14：小印压着的字也打 seal_region 旗（occlusion.page_occluded 第 4 期）；1.13：跨格界、墨大半在格界外的邻字部件从本格抹掉（extractor.drop_neighbor_parts）；1.12：seal_region 旗改按印章定位 `seals` 的大印框（occlusion.page_occluded）；1.11：全页框线线位上认淡框线（page_frame_line_offsets）；1.10：列首／列尾格里横贯内容窗口的版框细线（双边框内框）连同线外抹白（extractor.strip_frame_line）；1.9：逐列格位表认下的字格（Step3 layout_char）不进列端渣格闸，列尾「一」不再判渣；1.8：职名列按 Step3 字框各自裁（overview#450）；1.7：夹注拆法一律照 Step3（jiazhu_from_step3，overview#436）
         consumes=("cells", "column_windows", "column_image"), optional_consumes=("seals", "raw_page", "column_raw", "column_bands", "column_ends"),
-        optional_consumes_when=(("raw_page", "inner_frame_cut"), ("column_raw", "inner_frame_only")),
+        optional_consumes_when=(("raw_page", "inner_frame_cut"), ("raw_page", "frame_detect"), ("column_raw", "inner_frame_only")),
         produces=("char_index", "char_patch"),
         params=CellShrinkParams,
         # ⚠️ 读了 `ctx.book.frame_bar_strategy` 就必须在这里声明，否则换了策略
@@ -1591,21 +1593,37 @@ class CellShrinkStep(Step):
             pairs = [(inst, None if pt is None else speck_clean(pt, p.speck_clean)) for inst, pt in pairs]
         in_frame_idx: set[int] = set()
         if p.frame_detect is not None:
-            in_frame_idx = self._apply_frame_detect(img, cc, pairs, p.frame_detect)
+            in_frame_idx = self._apply_frame_detect(ctx, page, img, cc, pairs, p.frame_detect)
         if p.frame_strip is not None:
             pairs = [(inst, pt if (pt is None or id(inst) in in_frame_idx) else frame_strip(pt, p.frame_strip)) for inst, pt in pairs]
         return pairs
 
     @staticmethod
-    def _apply_frame_detect(img: np.ndarray, cc: ColumnCells, pairs: list, fp: FrameDetectParams) -> set[int]:
+    def _apply_frame_detect(ctx: RunContext, page: int, img: np.ndarray, cc: ColumnCells, pairs: list, fp: FrameDetectParams) -> set[int]:
         """整列找框：框内格的字块按轮廓抹框线并给 `inst.in_frame` 记标记；返回已处理格（`id(inst)`）的集合，供跳过逐格 frame_strip。"""
         h, w = img.shape[:2]
-        x_lo, x_hi = cc.content_x or (0.0, float(w))
         jiazhu_pos = {c.pos for c in cc.cells if c.kind in ("jiazhu_a", "jiazhu_b")}
         live = [(inst, pt) for inst, pt in pairs if pt is not None and getattr(pt, "size", 0) > 0]
         y_lo = float(cc.border_top or 0.0)
         y_hi = float(cc.border_bottom if cc.border_bottom is not None else h - 1)
-        det = detect_column(img, x_lo, x_hi, y_lo, y_hi, fp)
+        # 在整页灰度原图按列拉直映射重建的灰度列图（左右各多 pad，带上界行）上找框；列图本身是二值、没有界行，浅灰细框线成虚线
+        wide = None
+        pad = int(round(0.12 * w))
+        try:
+            wins = merged_windows(ctx, page)
+            wrec = wins.column(cc.col)
+            if wrec is not None:
+                wide = wide_gray_column(ctx.raw_page(page), ColumnMapper.of(wins.page_size[0], wrec), w, h, pad)
+        except Exception:  # noqa: BLE001 —— 原图／映射取不到就退回列图
+            wide = None
+        if wide is not None:
+            det = detect_column(wide, float(pad), float(pad + w), y_lo, y_hi, fp)
+            if det.kill is not None:
+                det.kill = det.kill[:, pad:pad + w]
+                det.frames = [dataclasses.replace(f, x0=f.x0 - pad, x1=f.x1 - pad) for f in det.frames]
+                det.circles = [dataclasses.replace(c, cx=c.cx - pad) for c in det.circles]
+        else:
+            det = detect_column(img, 0.0, float(w), y_lo, y_hi, fp)
         if det.kill is None:
             return set()
 

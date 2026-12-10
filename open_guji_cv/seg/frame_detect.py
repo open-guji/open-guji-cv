@@ -421,3 +421,26 @@ def erase_patch(patch: np.ndarray, kill: np.ndarray, origin: tuple[int, int], fr
     out = patch.copy()
     out[m] = 255
     return out
+
+
+def wide_gray_column(raw: np.ndarray, mapper, w: int, h: int, pad: int) -> np.ndarray | None:
+    """从整页灰度原图 `raw` 按列的拉直映射 `mapper`（`steps._warpmap.ColumnMapper`）重建一份**灰度**列图，左右各多 `pad` 像素（带上界行）。
+    列图（column_image／column_raw）已是 0／255 二值、裁掉了界行，浅灰细框线会成虚线、外侧竖边没了，框探测靠不住；原图灰度没有这些毛病。
+    只支持单应带（`mapper.bands`）；`ruled`／自由版式列返回 None（调用方退回列图）。"""
+    import cv2
+    bands = getattr(mapper, "bands", None)
+    if not bands or getattr(mapper, "ruled", None) is not None or h < 8 or w < 8:
+        return None
+    if raw.ndim == 3:
+        raw = raw.min(axis=2)
+    out = np.full((h, w + 2 * pad), 255, np.uint8)
+    for lo, hi, inv in bands:
+        a, b = int(round(lo)), min(h, int(round(hi)))
+        if b <= a:
+            continue
+        # 逆矩阵的 dst 是带内局部坐标 [0, out_h]；取 [a, b) 行：局部 y = 行号 - lo
+        m = np.asarray(inv, np.float64) @ np.array([[1, 0, -pad], [0, 1, -lo], [0, 0, 1]], np.float64)
+        warped = cv2.warpPerspective(raw, m, (w + 2 * pad, h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+                                     borderMode=cv2.BORDER_CONSTANT, borderValue=255)
+        out[a:b] = warped[a:b]
+    return out
