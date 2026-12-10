@@ -1582,8 +1582,11 @@ class SeedAdmitStep(Step):
             n_auto -= d_sb
             n_review += d_sb
         # 字框外来墨高置信闸（降，CV0 11-30，缺省开；开关在 cut_gate.foreign_hold_nb）：出口闸标了 hold 的格送审，归 seg_defect／bleed
-        d_fh = _foreign_hold_pass(ctx, page, out, foreign_holds(ctx, page),
-                                  quality_hold_heads(ctx, page) if p.cut_quality_detail else None, keep_ids)
+        # `hold_keep_ref_agree` 只豁免 nb 档（邻字墨比例）的 hold；字框质量模型（cells_quality）拦的 trunc／merge／split／foreign 不豁免——
+        # 依据（QTW 12-10 看图 90/90）只覆盖 nb 0.29–0.53 档，质量模型拦截档没验过
+        _qh = quality_hold_heads(ctx, page) if (p.cut_quality_detail or keep_ids) else None
+        d_fh = _foreign_hold_pass(ctx, page, out, foreign_holds(ctx, page), _qh if p.cut_quality_detail else None,
+                                  keep_ids - frozenset(_qh or ()))
         n_auto -= d_fh
         n_review += d_fh
         if p.ink_marks:
