@@ -86,6 +86,8 @@ def main(argv=None) -> int:
     ap.add_argument("--from", dest="from_step", required=True, help="被测步（两臂都从这步强制重跑）")
     ap.add_argument("--to", dest="to_step", default=None)
     ap.add_argument("--override", default=None, help="两臂共用的运行覆盖 JSON")
+    ap.add_argument("--override-file", default=None,
+                    help="读文件作 --override（如 guji book-effective 产出的 <册>.override.json）")
     ap.add_argument("--params-a", default="{}", help="A 臂（如关）的 --params JSON")
     ap.add_argument("--params-b", default="{}", help="B 臂（如开）的 --params JSON")
     ap.add_argument("--why", default="ab_isolated")
@@ -96,6 +98,8 @@ def main(argv=None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
 
+    if args.override_file:
+        args.override = Path(args.override_file).read_text(encoding="utf-8")
     pa, pb = json.loads(args.params_a), json.loads(args.params_b)
     keys = diff_keys(pa, pb)
     if not keys:
