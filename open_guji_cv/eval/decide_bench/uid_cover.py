@@ -132,7 +132,8 @@ def ruled_refs(fb_root, us, limit: int = 5, vol: str | None = None) -> dict[int,
         rel = p.relative_to(root).as_posix()
         if rel.startswith("uid/"):
             continue
-        if me is not None and p.stem.isdigit() and _norm_vol(p.stem) != me:
+        _m = re.match(r"(\d+)(?:\.|$)", p.name)       # `notes/2.jsonl`、`pending/<书>/44.items.jsonl`：文件名以册号起头
+        if me is not None and _m and _norm_vol(_m.group(1)) != me:
             continue
         try:
             txt = p.read_text(encoding="utf-8", errors="ignore")

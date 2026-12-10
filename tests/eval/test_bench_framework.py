@@ -426,6 +426,10 @@ def test_ruled_refs_reads_cell_vol_when_no_book_fields(tmp_path):
         json.dumps({"kind": "confirm", "payload": {"u": 34218}, "target": {"book": "44", "key": "44:212:9:13"}}) + "\n", encoding="utf-8")
     assert ruled_refs(fb, [34218], vol="01") == {}
     assert ruled_refs(fb, [34218], vol="44") == {34218: ["rulings/ev.jsonl"]}
+    (fb / "lists").mkdir()      # 待审单 `<册>.items.jsonl`：文件名第一段是册号，别册的整个文件丢掉
+    (fb / "lists" / "44.items.jsonl").write_text(json.dumps({"cell": "212:9:12", "doc": {"u": 34219}}) + "\n", encoding="utf-8")
+    assert ruled_refs(fb, [34219], vol="01") == {}
+    assert ruled_refs(fb, [34219], vol="44") == {34219: ["lists/44.items.jsonl"]}
 
 
 def test_bench_skip_in_run_is_skipped_not_raised(tmp_path):
