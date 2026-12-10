@@ -207,7 +207,7 @@ register(BenchSpec(
     id="cut-2d", title="第二步切字整步（列全对〔只比 y，小注粗档〕、字数全对、格 F1）", steps=("column_warp", "column_band", "column_end",
                                                                     "row_segment", "cell_shrink"),
     owner="CV2", gold=GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="col_exact",
-    run=run, score=score, guards=(Guard("flip_worse", "max", 0), Guard("lost_cols", "max", 0)), suites=("cut",),
+    run=run, score=score, guards=(Guard("flip_worse", "max", 0), Guard("lost_cols", "max", 0)), suites=("cut", "layout-change"),
     # 整列跟丢列数的上限＝当前基线（CV0 2026-12-01）：缺省 0；有基线的书写在这里（全唐文 4：046:87:2 名下小字卷次、053:28:5、053:128:3、058:115:1，
     # 后三列是格位表与书影不合；其余书待基线 GM2 跑后补）
     # 脉经 4（册 1，出处 #21853 cv v0.10.25，负责 CV2，12-02 CV2 看图确认都是真跟丢；≤现值，修好一列降一）：

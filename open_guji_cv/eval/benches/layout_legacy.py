@@ -426,7 +426,7 @@ register(BenchSpec(
     id="page-type", title="1a 页型闸门（该切却跳过必须 0）", steps=("page_survey",),
     owner="CV1", gold={**_ONLY("page-type/expected.json"), **{ws: "page-type/items.jsonl" for ws in NEW_BOOKS}},
     needs=("gold", "config", "code", "raw"), primary="policy_accuracy", run=run_pagetype, score=score_pagetype,
-    guards=(Guard("lost_pages", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout",), plan=plan_pt,
+    guards=(Guard("lost_pages", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout", "layout-change"), plan=plan_pt,
     # 殿本 vol01/59、vol07/89：裸分类器丢、管线出口闸 grid_overrides_skip 救回，金标没错（CV1 11-30，CV0 定基线 2）
     guard_overrides={BOOK: {"lost_pages": 2}}))
 
@@ -435,7 +435,7 @@ register(BenchSpec(
     owner="CV1", gold=_ONLY("border-detection/bottom-offset/frozen_current.jsonl"), needs=("gold", "config", "raw"),
     primary="oneside_ok_rate", run=_no_run, score=score_bottom,
     # 只量偏上 >30px（真切字；≤30px 属金标口径差），殿本基线 6（CV1 11-30，CV0 定）；above_pages（>slack）仍记在指标里不当护栏
-    guards=(Guard("above_pages_30", "max", 6), Guard("flip_worse", "max", 0)), suites=("layout",),
+    guards=(Guard("above_pages_30", "max", 6), Guard("flip_worse", "max", 0)), suites=("layout", "layout-change"),
     args={"tol": "下方容差 px（缺省 30）", "slack": "配准误差余量 px（缺省 10）", "rescue": "0＝关跨页先验救援对照", "hard_only": "1＝只跑 bottom_border_hard 子集"},
     plan=plan_bb))
 
@@ -443,9 +443,9 @@ register(BenchSpec(
     id="unsupported-layout", title="1a/2 版式未支持闸（正文误判必须 0）", steps=("row_segment_gate",),
     owner="CV1", gold=_ONLY("page-type/expected.json"), needs=("gold", "config", "products"),
     primary="body_misfire", run=_no_run, score=score_unsupported, mode="read",
-    guards=(Guard("body_misfire", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout",), plan=plan_pt))
+    guards=(Guard("body_misfire", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout", "layout-change"), plan=plan_pt))
 
 register(BenchSpec(
     id="page-geometry", title="1b 版面几何（界行不进列带）", steps=("border_detect", "column_warp"),
     owner="CV1", gold=_ONLY("page-geometry"), needs=("gold", "config", "raw", "products"),
-    primary="clean_rate", run=_no_run, score=score_geometry, mode="read", suites=("layout",), plan=plan_geo))
+    primary="clean_rate", run=_no_run, score=score_geometry, mode="read", suites=("layout", "layout-change"), plan=plan_geo))
