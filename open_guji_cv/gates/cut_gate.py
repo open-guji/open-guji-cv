@@ -21,6 +21,7 @@ from ..core.spec import GateLevel, GateSpec, StepSpec, column_key
 from ..core.step import STEPS, RunContext, Step, attach_gate, register_step
 from ..impl.keben import jiazhu_split
 from ..seg.end_ink import END_FRAME_MARGIN, end_ink_rows
+from ..seg.end_rule import INK as END_RULE_INK, end_frame_rows
 from ..seg.side_cut import side_cut_points
 from ..impl.keben.column_pair_merge import has_pair_merged
 from ..products.kinds.columns import PageWindows
@@ -207,6 +208,12 @@ class CutGateParams(BaseModel):
     #: 0 新增。看图表与试过的阈值 ai-team 同目录 `核对/side-scan-1203/`；标签在 dataset `cut-gate-cells` 0.6.0。
     side_clip_min: float = 0.0
     side_clip_cells: int = 3
+    #: **列首尾字框带上下版框线**（2026-12-10，CV2；全唐文 054 册 p171／p178 夹注列尾「一」下框带着版框线却没人拦：规则旗 `cell_frame_*`
+    #: 看的是框外的墨、框边横线穿出框两边，对列端格只抓到 39%）：每列首格（最小格号，夹注 a/b 都算）上沿、尾格（最大格号）下沿，
+    #: 框里从列端那条边连进来的版框线行数 ≥ 此值 → 格旗 `cell_end_frame`（`seg.end_rule.end_frame_rows`，与 `cut-tb-frame` 尺子、
+    #: `cell_shrink.end_rule_trim` 同一个量法，参数同值；1px 也算带，Sheldon 12-02 定）。只记旗不拦；`end_rule_trim` 开着时这里报的是
+    #: 剥不掉的残留（穿线笔画护栏拦下、线认不出的弱线）。印章压着的格、骑线格不量。0＝关。缺省值时不进参数 dump。
+    end_frame_rows: int = 1
     #: **高置信拦截档**（2026-11-30，CV0；Sheldon 定「高置信时拦下」）：邻字墨 nb ≥ `foreign_hold_nb` 的格在
     #: `cells_foreign` 里记 `hold: true`，定字收尾（`char_decide`，`seed_admit_cell_state._foreign_hold_pass`）把这格（含已机器放行的）降回待审，doubt seg_defect（`pending_reason`＝seg_defect）、
     #: 细分 bleed。0＝关（只记旗）。标定：人审 186 张里 nb≥0.3 史記 6/6、全唐文 4/4、脉经 2/5、朱楓林集 0/1，
@@ -317,6 +324,8 @@ class CutGateParams(BaseModel):
             if self.side_clip_min <= 0 or not self.foreign_ink:
                 d.pop("side_clip_min", None)
                 d.pop("side_clip_cells", None)
+            if self.end_frame_rows == 1 or not self.foreign_ink:
+                d.pop("end_frame_rows", None)
             if not self.cell_quality:
                 for k in ("cell_quality", "quality_hold_heads", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
                           "quality_hold_col_n", "quality_hold_col_min", "quality_keep"):
@@ -353,7 +362,8 @@ class CutGateStep(Step):
         params=CutGateParams,
         code_deps=("open_guji_cv.impl.keben.column_pair_merge", "open_guji_cv.gates.row_segment_gate", "open_guji_cv.seg.side_cut",
                    "open_guji_cv.impl.keben.jiazhu_split", "open_guji_cv.steps._colview", "open_guji_cv.impl.keben.boundary_net",
-                   "open_guji_cv.gates.cell_foreign", "open_guji_cv.gates.cell_quality", "open_guji_cv.seg.end_ink"),
+                   "open_guji_cv.gates.cell_foreign", "open_guji_cv.gates.cell_quality", "open_guji_cv.seg.end_ink",
+                   "open_guji_cv.seg.end_rule"),
         book_deps=("period_prior", "expected_cols", "chars_per_line"),
     )
 
@@ -706,6 +716,12 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     # 左右沿量法要扣掉落在别的列字框里的墨（邻列的字笔画伸过来接上，不是本格留在外面的半个字）
     page_boxes = ({col.col: [to_tl(c.bbox_page, W) for c in col.chars if c.cell_type == "char" and c.bbox_page] for col in chars.columns}
                   if p.side_clip_min > 0 else {})
+    end_ink = end_ref_w = None
+    if p.end_frame_rows > 0:
+        end_ink = (gray < END_RULE_INK).astype(np.uint8)
+        ws_ = sorted(c.bbox_page[2] - c.bbox_page[0] for col in chars.columns for c in col.chars
+                     if c.cell_type == "char" and c.bbox_page and not c.sub)
+        end_ref_w = ws_[len(ws_) // 2] if ws_ else None
     clipped: dict[int, list[str]] = {}
     found: dict[int, dict[str, list[str]]] = {}
     per_cell: dict[int, list[CellForeign]] = {}
@@ -715,6 +731,14 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         others = [bb for k, v in page_boxes.items() if k != col.col for bb in v]
         blob = _blob_scores(ctx, page, col.col, chs) if p.foreign_blob else {}
         erase = _seam_masks(cells, col.col, chs, boxes) if p.seam_mask else [None] * len(chs)
+        ends: dict[int, list[str]] = {}
+        if end_ink is not None and chs:
+            col_x = (min(b[0] for b in boxes), max(b[2] for b in boxes))
+            smin, smax = min(c.slot for c in chs), max(c.slot for c in chs)
+            for i, c in enumerate(chs):
+                if any(f == "seal_region" or f.startswith(("straddle:", "straddle_into:")) for f in (getattr(c, "flags", None) or [])):
+                    continue
+                ends[i] = (["head"] if c.slot == smin else []) + (["tail"] if c.slot == smax else [])
         for i, c in enumerate(chs):
             f = foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr, erase=erase[i])
             tag = f"{c.slot}{c.sub or ''}"
@@ -730,6 +754,12 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             if f["hl_rows"] >= p.frame_line_rows:
                 hit.setdefault("cell_frame_line", []).append(f"{tag}（{f['hl_rows']} 行）")
                 names.append("cell_frame_line")
+            end_rows = 0
+            for e in ends.get(i, ()):
+                end_rows = max(end_rows, end_frame_rows(end_ink, c.bbox_page, e, col_x, end_ref_w))
+            if end_rows >= p.end_frame_rows > 0:
+                hit.setdefault("cell_end_frame", []).append(f"{tag}（{end_rows} 行）")
+                names.append("cell_end_frame")
             thick = thick_ratio(gray, boxes[i], kern, thr, erase[i]) if kern else None
             if thick is not None and thick <= p.nonchar_thick_max:
                 hit.setdefault("cell_nonchar_ink", []).append(f"{tag}（{thick:.3f}）")
@@ -758,10 +788,11 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                     own_h=round(f["own_h"], 3), nb_rect=None if erase[i] is None else round(fr["nb"], 4),
                     thick=None if thick is None else round(thick, 4),
                     side=None if side is None else round(side, 4),
+                    end_rows=end_rows if "cell_end_frame" in names else None,
                     hold=bool(p.foreign_hold_nb and fr["nb"] >= p.foreign_hold_nb and fr["own_h"] >= p.foreign_hold_min_own_h
                               and (erase[i] is None or f["nb"] >= p.foreign_nb_min))))
     desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
-            "cell_frame_line": "字框上下沿压进横框线", "cell_nonchar_ink": "字框里的墨不成笔画（印章残墨、折痕、污点，或没墨）"}
+            "cell_frame_line": "字框上下沿压进横框线", "cell_end_frame": "列首／尾字框带着上下版框线（1px 也算）", "cell_nonchar_ink": "字框里的墨不成笔画（印章残墨、折痕、污点，或没墨）"}
     for rc in man.columns:
         rc.cells_foreign = per_cell.get(rc.col, [])
         for name, slots in (found.get(rc.col) or {}).items():
@@ -1149,6 +1180,9 @@ CUT_GATE_SPEC = GateSpec(
         GateLevel(id="L4h", unit="column",
                   desc="字框上下沿压进穿出框两边的横框线（缺省开）——flag，不拦",
                   name="cell_frame_line"),
+        GateLevel(id="L4r", unit="column",
+                  desc="列首／尾字框带着上下版框线，框里从列端边连进来 ≥1 行（缺省开，`end_frame_rows`）——flag，不拦（`end_rule_trim` 剥不掉的残留）",
+                  name="cell_end_frame"),
         GateLevel(id="L4k", unit="column",
                   desc="字框里的墨不成笔画：印章残墨、折痕、污点被当成字，或格里没墨（缺省开）——flag，不拦",
                   name="cell_nonchar_ink"),

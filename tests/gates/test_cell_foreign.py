@@ -490,3 +490,37 @@ def test_evict_keep_is_separate_switch():
     p = NS(hold_keep_ref_agree=0.95, evict_keep_ref_agree=0.0)
     assert ref_agree_keep_ids(p, out, mraw, amap) == {a.id}
     assert ref_agree_keep_ids(p, out, mraw, amap, "evict_keep_ref_agree") == frozenset()
+
+
+def test_foreign_flags_end_frame():
+    """出口闸 cell_end_frame：列尾字框下沿压着版框横线（1px 也算）记旗＋`end_rows`；线剥掉（框收到线上方）不记；
+    `end_frame_rows: 0` 关；缺省值不进参数 dump。"""
+    from types import SimpleNamespace
+
+    from open_guji_cv.gates import cut_gate
+    H, W = 700, 600
+    g = np.full((H, W), 255, np.uint8)
+    g[598:600, 20:580] = 0                                    # 整页宽的下版框横线（2 行）
+    g[420:430, 280:320] = 0                                   # 本字一团墨
+    g[260:270, 280:320] = 0                                   # 上一格的字
+    g[100:110, 280:320] = 0
+
+    def run(y1, **kw):
+        def box(y0, y1_):
+            return [W - 1 - 340, y0, W - 1 - 240, y1_]        # 右上原点 [x0,y0,x1,y1]，原图列 x∈[240,340)
+        chars = [SimpleNamespace(slot=s, sub=None, cell_type="char", id=f"v:1:1:{s}", patch_key=None, flags=[], bbox_col=None,
+                                 bbox_page=box(a, b)) for s, (a, b) in enumerate([(80, 130), (240, 290), (400, y1)], 1)]
+        ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=[SimpleNamespace(col=1, chars=chars)]),
+                              raw_page=lambda page: g)
+        man = SimpleNamespace(columns=[SimpleNamespace(col=1, flags=[], cells_foreign=[])])
+        cut_gate.foreign_flags(ctx, 1, man, None, cut_gate.CutGateParams(**kw))
+        return man.columns[0]
+    on = run(600)
+    ef = [f for f in on.flags if f.startswith("cell_end_frame")]
+    assert len(ef) == 1 and "slot 3（" in ef[0]
+    assert [f.slot for f in on.cells_foreign if "cell_end_frame" in f.hits] == [3]
+    assert on.cells_foreign[-1].end_rows >= 1
+    assert not [f for f in run(500).flags if f.startswith("cell_end_frame")]     # 框收在线上方：不带框
+    assert not [f for f in run(600, end_frame_rows=0).flags if f.startswith("cell_end_frame")]
+    assert "end_frame_rows" not in cut_gate.CutGateParams().model_dump()
+    assert cut_gate.CutGateParams(end_frame_rows=0).model_dump()["end_frame_rows"] == 0
