@@ -466,7 +466,23 @@ class RunContext:
     #: 当前在跑哪一步（引擎设，见上）
     step_id: str | None = None
 
-    def _ink_page(self, page: int, ink) -> np.ndarray:
+    def luma_page(self, page: int) -> np.ndarray:
+        """原样亮度整页（灰度）：写了 `book.ink` 的册上 `raw_page` 给墨层二值图（细浅线成虚线），要看浅灰细线的步骤（2e `frame_detect`）读这个；
+        没写 `ink` 的册就是 `raw_page`。与 `raw_page` 共用 LRU（键带「亮度」标记）。"""
+        ink = getattr(self.book, "ink", None)
+        if ink is None:
+            return self.raw_page(page)
+        key = (page, True)
+        if key in self._raw:
+            self._raw.move_to_end(key)
+            return self._raw[key]
+        img = self._ink_page(page, ink, luma=True)
+        self._raw[key] = img
+        while len(self._raw) > self._RAW_MAX:
+            self._raw.popitem(last=False)
+        return img
+
+    def _ink_page(self, page: int, ink, luma: bool | None = None) -> np.ndarray:
         """`book.ink` 写了时的 `raw_page`：彩色读入 → 墨层（＋二值）；`LUMA_STEPS` 给原样亮度。
         与 `utils.binarized.build_binarized` 共用 `utils.ink.ink_page`，几何看的、二值副本、人审看的是同一张。"""
         import cv2
@@ -475,7 +491,7 @@ class RunContext:
         img = imread(str(path), cv2.IMREAD_COLOR) if path.exists() else None
         if img is None:
             raise FileNotFoundError(f"原图缺失或读不出来: {path}")
-        if self.step_id in self.LUMA_STEPS:
+        if (self.step_id in self.LUMA_STEPS) if luma is None else luma:
             out = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         else:
             out = ink_page(img, ink)

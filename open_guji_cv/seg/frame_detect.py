@@ -1,0 +1,562 @@
+"""列图上整框探测与按轮廓抹线（cell_shrink `frame_detect`，CV2 2026-12-10，接 KX 康熙字典殿本第 3 册研究）。
+
+殿本康熙字典的「带框」两种：①书名框——夹注里一个小行中的 1–6 字（廣韻、集韻、說文…）外套的细线八角框，跨 2–5 格；
+②圈——字头行上的圆圈（「增」、笔画数）。`seg.frame_strip` 逐格看，看不出跨格的框：只见一截会残留、还会把字自己的笔画（三、盤、集的横）当框线剥掉。
+这里改在**整列图**上先找整个框，再按真线位置抹线、给框内格打标记，字块只被抹掉框线自己那几个像素。
+
+判据（KX 原型 `tools/frame_proto/octa.py detect3`，12-09 第 3 册 80 框抽查准确率约 95%、框内召回约 92%）：
+- 书名框是八角轮廓（上、下、左、右、四个斜角），八段各算墨覆盖率；框宽≈一个小行（0.8–1.2 行距），高 0.7–5.6 行距。
+- 框必有一条竖边落在两小行的中缝上，须连贯（≥ `mid_cov`）；界行一侧的边可断。
+- 框首、框尾在中缝竖边上要有「缺口」（斜角把直角切掉），字里的横笔下面中缝线是连着的；缺口没有时，中缝竖线、斜角、横线须连成一片。
+- 框内格须全是夹注格（排除字头大字、版框边上的空框）。
+- 圈：Hough 找圆，圆周墨覆盖 ≥ `ring_cov`，圆内外各一圈要空。
+
+长度全部以「列宽÷190」为单位换算（原型在 190px 列宽、94px 小行距的原图上调的，换分辨率照比例缩）。
+抹线：每条边先在 ±6 单位内找真线位置，只抹该线 ±3 内顺边方向的长墨段；斜角在轮廓带里抹；圈按圆环抹。
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+from pydantic import BaseModel
+
+_REF_COLW = 190.0        # 原型的列宽（px）
+_REF_PITCH = 94.0        # 原型的小行距（px）
+
+
+class FrameDetectParams(BaseModel):
+    shuming: bool = True       # 探书名框（八角细线框）
+    circle: bool = True        # 探圈
+    mid_cov: float = 0.88      # 中缝竖边覆盖率下限
+    mid_cov_loose: float = 0.75  # >0：覆盖率在 [loose, mid_cov) 且中缝线上最长空档 ≤ mid_gap_max×行距也放行（亮度图上中缝线常有小缺口）
+    mid_gap_max: float = 0.2
+    mid_end_cov: float = 0.6   # 中缝边两端各一段（0.3 行距）的覆盖率下限；mid_cov_loose>0 时改用 mid_end_loose
+    mid_end_loose: float = 0.3
+    loose_other_cov: float = 0.88  # 放宽放行的框，另一侧（界行）竖边覆盖率下限
+    thin_max: float = 4.4      # 只抹局部线粗（距离变换×2 取 5×5 邻域最大）≤ 这个（×列宽/190，px）的墨：框线细（约 3.8），字的笔画粗；框线与笔画粘在一起处整块留下
+    vline_erase_cov: float = 0.7   # 竖边整段抹线位的覆盖率门槛（连虚线量）；不到的只抹长直墨段
+    side_cov: float = 0.6      # 左右边覆盖率下限
+    edge_cov: float = 0.7      # 上下边覆盖率下限
+    short_corner: float = 0.45  # 单字短框四角覆盖率下限
+    ring_cov: float = 0.72     # 圈周覆盖率下限
+    split_inner: bool = False  # 框内部有帽（相邻两框被连成一个）就切开
+    fringe_grow: int = 2       # 抹后向外吞抗锯齿灰边的圈数
+
+
+@dataclass
+class Frame:
+    x0: int
+    y0: int
+    x1: int
+    y1: int
+    ks: tuple[int, int, int, int]      # 四个斜角边长（左上、右上、右下、左下）
+    score: float = 0.0
+    half: int = 0                      # 0＝左半行，1＝右半行
+
+    def outline(self) -> np.ndarray:
+        a, b, c, d = self.ks
+        return np.array([(self.x0 + a, self.y0), (self.x1 - b, self.y0), (self.x1, self.y0 + b), (self.x1, self.y1 - c),
+                         (self.x1 - c, self.y1), (self.x0 + d, self.y1), (self.x0, self.y1 - d), (self.x0, self.y0 + a)])
+
+    def contains(self, cx: float, cy: float) -> bool:
+        return self.x0 <= cx <= self.x1 and self.y0 <= cy <= self.y1
+
+
+@dataclass
+class Circle:
+    cx: int
+    cy: int
+    r: int
+    cov: float = 0.0
+
+    def contains(self, cx: float, cy: float) -> bool:
+        return (cx - self.cx) ** 2 + (cy - self.cy) ** 2 <= self.r ** 2
+
+
+@dataclass
+class Detection:
+    frames: list[Frame] = field(default_factory=list)
+    circles: list[Circle] = field(default_factory=list)
+    kill: np.ndarray | None = None     # 列图大小的 bool：要抹白的框线像素（所有框、圈的并集）
+    frame_kills: list[np.ndarray] = field(default_factory=list)    # 与 frames 一一对应：各框自己的掩膜
+    circle_kills: list[np.ndarray] = field(default_factory=list)   # 与 circles 一一对应
+
+
+def _gray(img: np.ndarray) -> np.ndarray:
+    if img.ndim == 3:
+        img = img.min(axis=2)
+    return img if img.dtype == np.uint8 else img.astype(np.uint8)
+
+
+def _binar(g: np.ndarray, k: float, c: int = 12) -> np.ndarray:
+    import cv2
+    blk = max(5, int(round(41 * k)) | 1)
+    return cv2.adaptiveThreshold(g, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, blk, c)
+
+
+class _Scorer:
+    def __init__(self, b: np.ndarray, k: float):
+        import cv2
+        v = max(1, int(round(5 * k)) | 1)
+        self.dc = cv2.dilate(b, np.ones((v, 1), np.uint8)) > 0     # 横线：竖向放宽
+        self.ds = cv2.dilate(b, np.ones((1, v), np.uint8)) > 0     # 竖线：横向放宽
+        self.dd = cv2.dilate(b, np.ones((3, 3), np.uint8)) > 0
+        self.R = np.pad(np.cumsum(self.dc, 1), ((0, 0), (1, 0)))
+        self.C = np.pad(np.cumsum(self.ds, 0), ((1, 0), (0, 0)))
+        self.H, self.W = b.shape
+
+    def hcov(self, y, xa, xb):
+        if xb < xa or not (0 <= y < self.H):
+            return 0.0
+        xa = max(0, xa)
+        xb = min(self.W - 1, xb)
+        if xb < xa:
+            return 0.0
+        return float((self.R[y, xb + 1] - self.R[y, xa]) / (xb - xa + 1))
+
+    def vcov(self, x, ya, yb):
+        if not (0 <= x < self.W):
+            return 0.0
+        ya = max(0, ya)
+        yb = min(self.H - 1, yb)
+        if yb < ya:
+            return 0.0
+        return float((self.C[yb + 1, x] - self.C[ya, x]) / (yb - ya + 1))
+
+
+def _dcol(dd: np.ndarray, x: int, c: int, dx: int, dy: int) -> np.ndarray:
+    """对所有 y：从 (x, y) 起按 (dx,dy) 走的墨覆盖率（只量斜角中段）。"""
+    H, W = dd.shape
+    acc = np.zeros(H, np.float32)
+    ts = range(c // 4, c - c // 4 + 1)
+    n = 0
+    for t in ts:
+        xx = x + dx * t
+        n += 1
+        if not (0 <= xx < W):
+            continue
+        col = dd[:, xx].astype(np.float32)
+        sh = dy * t
+        if sh >= 0:
+            acc[:H - sh] += col[sh:]
+        else:
+            acc[-sh:] += col[:H + sh]
+    return acc / max(1, n)
+
+
+def _dbest(dd, x, sx, dy, ks):
+    best = None
+    bk = None
+    for k in ks:
+        v = _dcol(dd, x + sx * k, k, -sx, dy)
+        if best is None:
+            best = v.copy()
+            bk = np.full(v.shape, k, np.int16)
+        else:
+            m = v > best
+            best[m] = v[m]
+            bk[m] = k
+    return best, bk
+
+
+_DBG_FOUND: list | None = None     # 调试：收集所有通过判据的候选（只给离线分析用）
+_DBG: tuple | None = None     # 调试：(y0下,y0上,y1下,y1上,x0下,x0上) 区间内的候选打印各判据（只给离线分析用）
+
+
+def _max_run(a: np.ndarray) -> int:
+    """布尔数组里最长一段连续 True 的长度。"""
+    if not a.any():
+        return 0
+    d = np.diff(np.concatenate(([0], a.astype(np.int8), [0])))
+    return int((np.where(d == -1)[0] - np.where(d == 1)[0]).max())
+
+
+def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb: int, k: float,
+                   p: FrameDetectParams) -> list[Frame]:
+    """列图二值图 `b`（墨＝255）上找书名框。`x_lo/x_hi`＝列格左右缘，`y_lo/y_hi`＝框帽可出现的 y 范围，`cb`＝列底。"""
+    import cv2
+    S = _Scorer(b, k)
+    H, W = b.shape
+    pitch = _REF_PITCH * k
+    sc = lambda v: max(1, int(round(v * k)))    # noqa: E731
+    tol, ins, step = sc(12), sc(20), sc(2)
+    ks_range = list(range(sc(8), sc(22), step))
+    q = max(sc(8), int(0.3 * pitch))
+    mid = (x_lo + x_hi) / 2.0
+    found: list[tuple] = []
+    cache: dict = {}
+
+    def corner(x, sx, dy):
+        key = (x, sx, dy)
+        if key not in cache:
+            cache[key] = _dbest(S.dd, x, sx, dy, ks_range)
+        return cache[key]
+
+    for hi_, (A, B) in enumerate(((x_lo, mid), (mid, x_hi))):
+        for x0 in range(int(A) - tol, int(A) + tol + 1, step):
+            if x0 < 0:
+                continue
+            tl, tlk = corner(x0, 1, 1)
+            bl, blk = corner(x0, 1, -1)
+            for x1 in range(int(B) - tol, int(B) + tol + 1, step):
+                if not (0.8 * pitch <= x1 - x0 <= 1.2 * pitch) or x1 >= W:
+                    continue
+                tr, trk = corner(x1, -1, 1)
+                br, brk = corner(x1, -1, -1)
+                top = (S.R[:, x1 - ins + 1] - S.R[:, x0 + ins]) / max(1, (x1 - x0 - 2 * ins + 1))
+                ys0 = np.where((top >= p.edge_cov) & (np.minimum(tl, tr) >= 0.4) & (tl + tr >= 1.2))[0]
+                ys0 = ys0[(ys0 >= y_lo) & (ys0 <= y_hi)]
+                Cl = S.C[:, x0]
+                Cr = S.C[:, x1]
+                for y0 in ys0:
+                    lo, hi = int(y0 + 0.7 * pitch), min(H - 1 - ins, int(y0 + 5.6 * pitch))
+                    if hi <= lo:
+                        continue
+                    ys = np.arange(lo, hi)
+                    n = (ys - y0 - 2 * ins + 1)
+                    lef = (Cl[ys - ins + 1] - Cl[y0 + ins]) / n
+                    rig = (Cr[ys - ins + 1] - Cr[y0 + ins]) / n
+                    bot = top[ys]
+                    ms = rig if hi_ == 0 else lef
+                    base = ((bot >= p.edge_cov) & (lef >= p.side_cov) & (rig >= p.side_cov)
+                            & (np.minimum(bl[ys], br[ys]) >= 0.2) & (bl[ys] + br[ys] >= 1.0))
+                    m = np.where(base & (ms >= p.mid_cov))[0]
+                    if p.mid_cov_loose > 0:
+                        ml = np.where(base & (ms >= p.mid_cov_loose) & (ms < p.mid_cov))[0]
+                        if len(ml):
+                            seam = S.ds[:, x1 if hi_ == 0 else x0]
+                            gmax = int(p.mid_gap_max * pitch)
+                            ok = [i for i in ml if _max_run(~seam[y0 + ins:int(ys[i]) - ins + 1]) <= gmax]
+                            m = np.union1d(m, np.array(ok, dtype=m.dtype)) if ok else m
+                    mb = np.where((ys >= cb - sc(25)) & (ys <= cb + sc(6)) & (lef >= p.side_cov) & (rig >= p.side_cov)
+                                  & (ms >= p.mid_cov))[0]
+                    if len(mb):
+                        m = np.union1d(m, mb[:1])
+                    for i in m:
+                        y1 = int(ys[i])
+                        el = S.vcov(x0, y1 - sc(4), y1 + sc(8))
+                        er = S.vcov(x1, y1 - sc(4), y1 + sc(8))
+                        sl = min(S.vcov(x0, y0 + ins, y0 + ins + q), S.vcov(x0, y1 - ins - q, y1 - ins))
+                        sr = min(S.vcov(x1, y0 + ins, y0 + ins + q), S.vcov(x1, y1 - ins - q, y1 - ins))
+                        gi = max(S.hcov(y0 + sc(9), x0 + ins, x1 - ins) if y0 > y_lo + sc(25) else 0,
+                                 0.77 * S.hcov(y1 - sc(9), x0 + ins, x1 - ins) if y1 < cb - sc(25) else 0)
+                        xm = x1 if hi_ == 0 else x0
+                        xs_ = range(max(0, xm - sc(4)), min(W, xm + sc(4) + 1))
+                        prof = [int(b[y0 + ins:y1 - ins, x].sum()) for x in xs_]
+                        if not prof:
+                            continue
+                        xl = list(xs_)[int(np.argmax(prof))]
+
+                        def gap2(ya_, yb_):
+                            r = (b[max(0, ya_):yb_, max(0, xl - 1):xl + 2] > 0).any(1)
+                            e = ~r
+                            return bool((e[:-1] & e[1:]).any()) if len(e) > 1 else False
+
+                        def mcorner(yc, down):
+                            inward = -1 if hi_ == 0 else 1
+                            xa, xb = sorted((xl - inward * sc(4), xl + inward * sc(30)))
+                            ya_, yb_ = (yc - sc(28), yc + sc(5)) if down else (yc - sc(5), yc + sc(28))
+                            ya_ = max(0, ya_)
+                            xa = max(0, xa)
+                            w = cv2.dilate(b[ya_:yb_, xa:xb + 1], np.ones((3, 3), np.uint8))
+                            if w.size == 0:
+                                return False
+                            _, lab = cv2.connectedComponents((w > 0).astype(np.uint8), connectivity=8)
+                            vy = (yc - sc(22) - ya_) if down else (yc + sc(22) - ya_)
+                            vx = xl - xa
+                            vs = set(lab[max(0, vy - 3):vy + 4, max(0, vx - 2):vx + 3].ravel()) - {0}
+                            hy = yc - ya_
+                            hx = (xl + inward * sc(26)) - xa
+                            hs = set(lab[max(0, hy - 4):hy + 5, max(0, min(hx, w.shape[1] - 1) - 2):hx + 3].ravel()) - {0}
+                            return bool(vs & hs)
+
+                        def notch(yc):
+                            return float((b[max(0, yc - 2):yc + 3, max(0, xl - 1):xl + 2] > 0).any(1).mean())
+
+                        nxt = any(top[yy] >= 0.8 and min(tl[yy], tr[yy]) >= 0.4 for yy in range(y1 + sc(8), min(H, y1 + sc(31))))
+                        strongb = (bot[i] >= 0.85 and min(bl[y1], br[y1]) >= 0.5 and nxt) or (bot[i] >= 0.9 and min(bl[y1], br[y1]) >= 0.7)
+                        strongt = top[y0] >= 0.85 and min(tl[y0], tr[y0]) >= 0.5
+                        endok = notch(y1) <= 0.4 or gap2(y1 - sc(3), y1 + sc(11)) or strongb or y1 >= cb - sc(25)
+                        begok = notch(y0) <= 0.4 or gap2(y0 - sc(10), y0 + sc(4)) or strongt or y0 <= y_lo + sc(25)
+                        sm, so = (sr, sl) if hi_ == 0 else (sl, sr)
+                        eb = y1 >= cb - sc(25) or mcorner(y1, True)
+                        et = y0 <= y_lo + sc(25) or mcorner(y0, False)
+                        if _DBG and _DBG[0] <= y0 <= _DBG[1] and _DBG[2] <= y1 <= _DBG[3] and _DBG[4] <= x0 <= _DBG[5]:
+                            print('dbg', x0, x1, y0, y1, 'eb', eb, 'et', et, 'endok', endok, 'begok', begok, 'sm', round(sm, 2), 'so', round(so, 2), 'gi', round(gi, 2))
+                        if y1 - y0 < 1.3 * pitch and not (eb and et):
+                            continue
+                        if not ((eb or gap2(y1 - sc(3), y1 + sc(11))) and (et or gap2(y0 - sc(10), y0 + sc(4)))):
+                            continue
+                        loose = bool(ms[i] < p.mid_cov)       # 靠 mid_cov_loose 放行的：另一侧竖边要强、两端要有帽（连角），防字笔画拼出假框
+                        if loose and not (so >= p.loose_other_cov and eb and et):
+                            continue
+                        if endok and begok and sm >= (p.mid_end_loose if p.mid_cov_loose > 0 else p.mid_end_cov) and so >= 0.3 and gi <= 0.5:
+                            if y1 - y0 < 1.3 * pitch and min(tl[y0], tr[y0], bl[y1], br[y1]) < p.short_corner:
+                                continue
+                            tot = float(top[y0] + bot[i] + lef[i] + rig[i] + (tl[y0] + tr[y0] + bl[y1] + br[y1]) / 4)
+                            kk = (int(tlk[y0]), int(trk[y0]), int(brk[y1]), int(blk[y1]))
+                            tent = False
+                            if not eb and y1 < cb - sc(45) and S.vcov(xl, y1 + sc(8), y1 + sc(40)) >= 0.6:
+                                if not any(top[yy] >= 0.75 and mcorner(yy, False) for yy in range(y1 + sc(6), min(H - sc(30), y1 + sc(36)), 2)):
+                                    tent = True
+                            found.append((tot, x0, int(y0), x1, y1, kk, not tent, hi_))
+                            if _DBG_FOUND is not None:
+                                _DBG_FOUND.append((round(tot, 2), x0, int(y0), x1, y1, hi_, not tent))
+                            if not tent:
+                                break
+
+    ov_m = sc(10)
+
+    def ov(f, kk):
+        return not (f[3] < kk[1] + ov_m or f[1] > kk[3] - ov_m or f[4] < kk[2] + ov_m or f[2] > kk[4] - ov_m)
+
+    found.sort(key=lambda t: -t[0])
+    keep: list[tuple] = []
+    for f in found:
+        if f[6] and not any(ov(f, kk) for kk in keep):
+            keep.append(f)
+    for f in found:      # 暂定的：另一半此处正有框（共用中缝线）才收
+        if f[6] or any(ov(f, kk) for kk in keep):
+            continue
+        xm = f[3] if f[7] == 0 else f[1]
+        if any(kk[6] and kk[7] != f[7] and abs((kk[1] if kk[7] == 1 else kk[3]) - xm) <= sc(12) and kk[2] < f[4] + sc(20) < kk[4] for kk in keep):
+            keep.append(f)
+    drop = set()          # 镜像误报：另一半的框借了同一条中缝线和界行、上下沿又相近 → 留分高的
+    for i, f in enumerate(keep):
+        for j, kk in enumerate(keep):
+            if i == j or f[7] == kk[7]:
+                continue
+            xmf = f[3] if f[7] == 0 else f[1]
+            xmk = kk[3] if kk[7] == 0 else kk[1]
+            if abs(xmf - xmk) > sc(12):
+                continue
+            ovl = min(f[4], kk[4]) - max(f[2], kk[2])
+            if ovl >= 0.6 * min(f[4] - f[2], kk[4] - kk[2]) and abs(f[2] - kk[2]) < sc(60) and abs(f[4] - kk[4]) < sc(60) and kk[0] - f[0] >= 0.3:
+                drop.add(i)
+    frames = [Frame(x0=kk[1], y0=kk[2], x1=kk[3], y1=kk[4], ks=kk[5], score=round(kk[0], 2), half=kk[7])
+              for i, kk in enumerate(keep) if i not in drop]
+    if p.split_inner:
+        frames = [g for fr in frames for g in _split_inner(fr, S, corner, pitch, ins, p)]
+    return frames
+
+
+def _split_inner(fr: Frame, S: "_Scorer", corner, pitch: float, ins: int, p: FrameDetectParams) -> list[Frame]:
+    """相邻两个书名框常被连成一个大框（中间的上下帽落在组中间）。框内部若有「帽」——一行横线（≥ edge_cov）、两端各连斜角（≥0.4）
+    ——就在那里切开：底帽（斜角向上）收上一个框，顶帽（斜角向下）起下一个框；两帽相距不到 0.5 行距的算一对接缝。"""
+    tl, tlk = corner(fr.x0, 1, 1)
+    tr, trk = corner(fr.x1, -1, 1)
+    bl, blk = corner(fr.x0, 1, -1)
+    br, brk = corner(fr.x1, -1, -1)
+    w_in = max(1, fr.x1 - fr.x0 - 2 * ins + 1)
+    lo, hi = fr.y0 + int(0.6 * pitch), fr.y1 - int(0.6 * pitch)
+    if hi <= lo:
+        return [fr]
+
+    def rows(up: bool):
+        c1, c2 = (tl, tr) if up else (bl, br)
+        out = []
+        for r in range(lo, hi):
+            cov = (S.R[r, fr.x1 - ins + 1] - S.R[r, fr.x0 + ins]) / w_in
+            if cov >= p.edge_cov and min(c1[r], c2[r]) >= 0.4 and c1[r] + c2[r] >= 1.2:
+                out.append((r, float(cov + c1[r] + c2[r])))
+        # 连续行合并取分最高
+        cl, cur = [], []
+        for r, sc_ in out:
+            if cur and r - cur[-1][0] > 2:
+                cl.append(cur)
+                cur = []
+            cur.append((r, sc_))
+        if cur:
+            cl.append(cur)
+        return [max(c, key=lambda t: t[1])[0] for c in cl]
+
+    tops, bots = rows(True), rows(False)
+    cuts = sorted([(r, "b") for r in bots] + [(r, "t") for r in tops])
+    if not cuts:
+        return [fr]
+    out, cur_y0, cur_ks = [], fr.y0, fr.ks
+    i = 0
+    while i < len(cuts):
+        r, kind = cuts[i]
+        nxt = cuts[i + 1] if i + 1 < len(cuts) else None
+        if kind == "b" and nxt and nxt[1] == "t" and nxt[0] - r < 0.5 * pitch:
+            yb, yt = r, nxt[0]
+            i += 2
+        elif kind == "b":
+            yb, yt, i = r, r, i + 1
+        else:
+            yb, yt, i = r, r, i + 1
+        if yb - cur_y0 >= 0.6 * pitch:
+            out.append(Frame(fr.x0, cur_y0, fr.x1, yb, (cur_ks[0], cur_ks[1], int(brk[yb]), int(blk[yb])), fr.score, fr.half))
+            cur_y0, cur_ks = yt, (int(tlk[yt]), int(trk[yt]), fr.ks[2], fr.ks[3])
+    out.append(Frame(fr.x0, cur_y0, fr.x1, fr.y1, (cur_ks[0], cur_ks[1], fr.ks[2], fr.ks[3]), fr.score, fr.half))
+    return out
+
+
+def _ringcov(dd, cx, cy, r, n=180):
+    t = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    xs = (cx + r * np.cos(t)).astype(int)
+    ys = (cy + r * np.sin(t)).astype(int)
+    ok = (xs >= 0) & (xs < dd.shape[1]) & (ys >= 0) & (ys < dd.shape[0])
+    return float(dd[ys[ok], xs[ok]].mean()) if ok.all() else 0.0
+
+
+def detect_circles(g: np.ndarray, b: np.ndarray, k: float, p: FrameDetectParams) -> list[Circle]:
+    import cv2
+    rmin, rmax = int(round(55 * k)), int(round(90 * k))
+    if rmax < 8 or min(g.shape) < 2 * rmin:
+        return []
+    dd = cv2.dilate(b, np.ones((3, 3), np.uint8)) > 0
+    sm = cv2.GaussianBlur(g, (5, 5), 1.5)
+    cs = cv2.HoughCircles(sm, cv2.HOUGH_GRADIENT, dp=2, minDist=max(8, int(120 * k)), param1=80, param2=45,
+                          minRadius=rmin, maxRadius=rmax)
+    out: list[Circle] = []
+    if cs is None:
+        return out
+    d10, d4 = max(1, int(round(10 * k))), max(1, int(round(2 * k)))
+    for cx, cy, r in cs[0]:
+        best = None
+        for dx in range(-2 * d4, 2 * d4 + 1, d4):
+            for dy in range(-2 * d4, 2 * d4 + 1, d4):
+                for dr in range(-2 * d4, 2 * d4 + 1, d4):
+                    v = _ringcov(dd, cx + dx, cy + dy, r + dr)
+                    if best is None or v > best[0]:
+                        best = (v, cx + dx, cy + dy, r + dr)
+        v, cx, cy, r = best
+        inn = _ringcov(dd, cx, cy, r - d10)
+        out_ = _ringcov(dd, cx, cy, r + d10)
+        if v >= p.ring_cov and out_ <= 0.35 and inn <= 0.45:
+            out.append(Circle(int(cx), int(cy), int(r), round(v, 2)))
+    return out
+
+
+def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: float, p: FrameDetectParams | None = None,
+               thin: np.ndarray | None = None) -> np.ndarray:
+    """按框轮廓、圈圆环给出要抹的像素（bool，同列图大小）。只抹框线自己：每条边先找真线位置、只抹顺边方向的长墨段。"""
+    import cv2
+    p = p or FrameDetectParams()
+    H, W = b.shape
+    sc = lambda v: max(1, int(round(v * k)))    # noqa: E731
+    band = sc(5)
+    hrun = cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones((1, sc(15)), np.uint8))
+    vrun = cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones((sc(15), 1), np.uint8))
+    vclose = cv2.morphologyEx(b, cv2.MORPH_CLOSE, np.ones((sc(9), 1), np.uint8))
+    kill = np.zeros_like(b)
+    r6, r3 = sc(6), sc(3)
+    for f in frames:
+        kmax = max(f.ks)
+        for yy in (f.y0, f.y1):       # 上下边
+            xa, xb = f.x0 + kmax, f.x1 - kmax
+            if xb <= xa:
+                continue
+            rows = [(int((hrun[r, xa:xb] > 0).sum()), r) for r in range(max(0, yy - r6), min(H, yy + r6 + 1))]
+            if not rows:
+                continue
+            cov, r = max(rows)
+            if cov < 0.5 * (xb - xa):
+                continue
+            ra = rb = r          # 只抹这条线自己的行：从线位向上下延伸到覆盖率掉下去为止（紧挨着的字的横画与线之间有缝就不连带）
+            while ra - 1 >= max(0, r - r3) and int((hrun[ra - 1, xa:xb] > 0).sum()) >= 0.5 * (xb - xa):
+                ra -= 1
+            while rb + 1 <= min(H - 1, r + r3) and int((hrun[rb + 1, xa:xb] > 0).sum()) >= 0.5 * (xb - xa):
+                rb += 1
+            kill[ra:rb + 1, f.x0 + 2:f.x1 - 1] |= hrun[ra:rb + 1, f.x0 + 2:f.x1 - 1]
+        for xx in (f.x0, f.x1):       # 左右边：虚线（点划）框线也要抹——先竖向闭运算把点连起来量覆盖，找到线位后抹线位 ±2 内的墨（框边在字外，字笔画极少贴到）
+            ya_, yb_ = f.y0 + kmax, f.y1 - kmax
+            if yb_ <= ya_:
+                continue
+            cols = [(int((vclose[ya_:yb_, cc] > 0).sum()), cc) for cc in range(max(0, xx - r6), min(W, xx + r6 + 1))]
+            if not cols:
+                continue
+            cov, cc = max(cols)
+            r2 = max(1, int(round(2 * k)))
+            if cov >= p.vline_erase_cov * (yb_ - ya_):      # 贯穿框全高的竖边（含点划）：线位 ±2 内整段抹
+                kill[f.y0 + 2:f.y1 - 1, max(0, cc - r2):cc + r2 + 1] |= b[f.y0 + 2:f.y1 - 1, max(0, cc - r2):cc + r2 + 1]
+                continue
+            colsv = [(int((vrun[ya_:yb_, c2] > 0).sum()), c2) for c2 in range(max(0, xx - r6), min(W, xx + r6 + 1))]
+            covv, cv_ = max(colsv)
+            if covv >= 0.4 * (yb_ - ya_):                   # 否则只抹顺边的长直墨段（旧做法）
+                kill[f.y0 + 2:f.y1 - 1, max(0, cv_ - r3):cv_ + r3 + 1] |= vrun[f.y0 + 2:f.y1 - 1, max(0, cv_ - r3):cv_ + r3 + 1]
+        m = np.zeros_like(b)
+        pts = f.outline()
+        for i in (1, 3, 5, 7):        # 四条斜边
+            cv2.line(m, tuple(int(v) for v in pts[i]), tuple(int(v) for v in pts[(i + 1) % 8]), 255, 2 * band + 1)
+        cv2.line(m, tuple(int(v) for v in pts[7]), tuple(int(v) for v in pts[0]), 255, 2 * band + 1)
+        kill |= cv2.bitwise_and(b, m)
+    for c in circles:
+        m = np.zeros_like(b)
+        cv2.circle(m, (c.cx, c.cy), c.r, 255, 2 * band + 3)
+        kill |= cv2.bitwise_and(b, m)
+    out = kill > 0
+    if thin is not None:
+        out &= thin
+    return out
+
+
+def detect_column(img: np.ndarray, x_lo: float, x_hi: float, y_lo: float, y_hi: float,
+                  p: FrameDetectParams) -> Detection:
+    """列图 `img`（灰度或彩色，白底黑字）→ 框与圈、要抹的像素。`x_lo/x_hi`＝格左右缘，`y_lo/y_hi`＝列的有字范围（框帽的 y 范围按它放）。"""
+    g = _gray(img)
+    H, W = g.shape
+    k = max(0.2, float(x_hi - x_lo) / _REF_COLW)
+    if H < 8 or W < 8 or x_hi - x_lo < 20:
+        return Detection()
+    b = _binar(g, k)
+    det = Detection()
+    cb = int(min(H - 1, y_hi))
+    if p.shuming:
+        det.frames = detect_shuming(b, int(round(x_lo)), int(round(x_hi)), int(max(0, y_lo - 10 * k)), int(max(0, y_hi - 20 * k)), cb, k, p)
+    if p.circle:
+        det.circles = detect_circles(g, b, k, p)
+    if det.frames or det.circles:
+        import cv2
+        dt = cv2.distanceTransform((b > 0).astype(np.uint8), cv2.DIST_L2, 3)
+        thin = (2.0 * cv2.dilate(dt, np.ones((5, 5), np.uint8))) <= p.thin_max * k
+        det.frame_kills = [erase_mask(b, [f], [], k, p, thin) for f in det.frames]
+        det.circle_kills = [erase_mask(b, [], [c], k, p, thin) for c in det.circles]
+        det.kill = np.zeros(b.shape, bool)
+        for m in det.frame_kills + det.circle_kills:
+            det.kill |= m
+    return det
+
+
+def erase_patch(patch: np.ndarray, kill: np.ndarray, origin: tuple[int, int], fringe_grow: int = 2) -> np.ndarray:
+    """字块 `patch`（左上角在列图 `origin`=(x0,y0)）按整列 `kill` 掩膜抹白；没有要抹的、尺寸对不上就原样返回（同一对象）。
+    抹后向外吞抗锯齿灰边（同 `frame_strip._grow_fringe`），不吞贴着剩余字墨的。"""
+    from .frame_strip import FrameStripParams, _grow_fringe
+    h, w = patch.shape[:2]
+    x0, y0 = origin
+    H, W = kill.shape
+    if x0 < 0 or y0 < 0 or x0 + w > W or y0 + h > H:
+        return patch
+    m = kill[y0:y0 + h, x0:x0 + w]
+    if not m.any():
+        return patch
+    m = _grow_fringe(patch, m, FrameStripParams(fringe_grow=fringe_grow))
+    out = patch.copy()
+    out[m] = 255
+    return out
+
+
+def wide_gray_column(raw: np.ndarray, mapper, w: int, h: int, pad: int) -> np.ndarray | None:
+    """从整页灰度原图 `raw` 按列的拉直映射 `mapper`（`steps._warpmap.ColumnMapper`）重建一份**灰度**列图，左右各多 `pad` 像素（带上界行）。
+    列图（column_image／column_raw）已是 0／255 二值、裁掉了界行，浅灰细框线会成虚线、外侧竖边没了，框探测靠不住；原图灰度没有这些毛病。
+    只支持单应带（`mapper.bands`）；`ruled`／自由版式列返回 None（调用方退回列图）。"""
+    import cv2
+    bands = getattr(mapper, "bands", None)
+    if not bands or getattr(mapper, "ruled", None) is not None or h < 8 or w < 8:
+        return None
+    if raw.ndim == 3:
+        raw = raw.min(axis=2)
+    out = np.full((h, w + 2 * pad), 255, np.uint8)
+    for lo, hi, inv in bands:
+        a, b = int(round(lo)), min(h, int(round(hi)))
+        if b <= a:
+            continue
+        # 逆矩阵的 dst 是带内局部坐标 [0, out_h]；取 [a, b) 行：局部 y = 行号 - lo
+        m = np.asarray(inv, np.float64) @ np.array([[1, 0, -pad], [0, 1, -lo], [0, 0, 1]], np.float64)
+        warped = cv2.warpPerspective(raw, m, (w + 2 * pad, h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+                                     borderMode=cv2.BORDER_CONSTANT, borderValue=255)
+        out[a:b] = warped[a:b]
+    return out

@@ -125,6 +125,22 @@ def thick_ratio(gray: np.ndarray, box, k: int, thr: int = 128, erase: np.ndarray
     return float(ndimage.binary_erosion(a, np.ones((k, k), bool), border_value=1).sum()) / tot
 
 
+def ring_ink(gray: np.ndarray, box, ring: int, thr: int = 128) -> float:
+    """框外一圈（宽 `ring` px，贴着框的四边外侧）里墨点占环面积的比例（出页面的部分不算）。`cell_aspect_ring` 用。"""
+    x0, y0, x1, y1 = box
+    H, W = gray.shape[:2]
+    a0, b0, a1, b1 = max(0, x0 - ring), max(0, y0 - ring), min(W, x1 + ring), min(H, y1 + ring)
+    if a1 <= a0 or b1 <= b0:
+        return 0.0
+    ink = gray[b0:b1, a0:a1] < thr
+    m = np.ones(ink.shape, bool)
+    ix0, iy0, ix1, iy1 = max(a0, x0) - a0, max(b0, y0) - b0, min(a1, x1) - a0, min(b1, y1) - b0
+    if ix1 > ix0 and iy1 > iy0:
+        m[iy0:iy1, ix0:ix1] = False
+    n = int(m.sum())
+    return float((ink & m).sum()) / n if n else 0.0
+
+
 def to_tl(box, width: int) -> tuple[int, int, int, int]:
     """`bbox_page`（raw_page_px@top-right，x 从右往左量）→ 左上原点整数框 [x0, y0, x1, y1)。"""
     x0, y0, x1, y1 = box

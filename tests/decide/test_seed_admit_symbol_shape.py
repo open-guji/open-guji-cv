@@ -151,3 +151,15 @@ def test_default_params_two_layouts(monkeypatch):
         nn = scs._symbol_shape_pass(NS(), 1, p, [ColumnAdmit(col=1, chars=recs)], {}, coord, {})
         assert nn == 1 and [r_.admit for r_ in recs] == [True, False, False], (n, [r_.admit for r_ in recs])
         assert recs[0].channel == "symbol_shape" and recs[0].char == "○"
+
+
+def test_symbol_defaults_derive_from_symbols_tsv():
+    """缺省名单由 config/charset/symbols.tsv 派生（GUJI-784）：值与 2026-12-09 的手写缺省逐字相同。"""
+    from open_guji_cv.hanzi import symbols as S
+    assert S.auto_admit_symbols() == "○"
+    assert S.ref_blank_confusables() == "口囗□日四"
+    assert S.shape_confusables() == "口囗□日曰四〇◯"
+    p = SeedAdmitParams(db_path="x")
+    assert (p.symbol_ref_blank, p.symbol_ref_blank_from, p.symbol_shape, p.symbol_shape_from) == \
+        ("○", "口囗□日四", "○", "口囗□日曰四〇◯")
+    assert set(S.auto_admit_symbols()) <= set(S.symbols())      # 自动放行的必须是 symbols.tsv 登记过的符号

@@ -336,7 +336,7 @@ class BookSpec:
     font: dict = field(default_factory=dict)
     #: 书级码位配置（yaml 的 `codepoints:`，字形库 11 §〇，2026-09-27 加）。2026-10-24 起先取工作区级
     #: `config/codepoints.yaml`（与 `books/` 同级，同一字形库的各册共用），册 yaml 里写的逐条覆盖（`_ws_codepoints`）。
-    #: 逐条优先级（低 → 高）：`config/codepoints.yaml` < 基础配置 `book_defaults.yaml` 的 `codepoints:` < 册 yaml < 运行覆盖。
+    #: 逐条优先级（低 → 高）：组配置的 `codepoints:`（几部书共用，12-09 起）< `config/codepoints.yaml` < 基础配置 `book_defaults.yaml` 的 `codepoints:` < 册 yaml < 运行覆盖。
     #: 书级码位只写一处：放 `config/codepoints.yaml`（它是这套书字形库的归一表），基础配置里别再写 `codepoints:`。
     #: `{另一码位: 本书指定码位}`——如 `{别: 別}` 表示这本书里「别」这个码位一律
     #: 按「別」统一（库、人裁、用字账都算作「別」，评测认它们是同一字、不算错）。
@@ -772,7 +772,7 @@ def load_book(book_id: str, books_dir: Path | None = None) -> BookSpec:
     path = _book_yaml_path(book_id, books_dir)
     if not path.exists():
         raise FileNotFoundError(f"没有这册书的定义: {path}")
-    from .book_config import effective_book_dict
+    from .book_config import effective_book_dict, group_codepoints
     d = effective_book_dict(path)       # 册 yaml ∪ 基础配置 ∪ 运行覆盖（都没有时就是册 yaml 本身）
     raw_dir = Path(d["raw_dir"])
     if not raw_dir.is_absolute():
@@ -836,7 +836,8 @@ def load_book(book_id: str, books_dir: Path | None = None) -> BookSpec:
                       else float(d["frame_height"])),
         vline_polyline=bool(d.get("vline_polyline", True)),
         font=dict(d.get("font") or {}),
-        codepoints={**_ws_codepoints(path), **{str(k): str(v) for k, v in (d.get("codepoints") or {}).items()}},
+        codepoints={**group_codepoints(path), **_ws_codepoints(path),
+                    **{str(k): str(v) for k, v in (d.get("codepoints") or {}).items()}},
         step6_ai=str(d.get("step6_ai") or ""),
         params=_load_book_params(d.get("params")),
         cv_version=(None if d.get("cv_version") is None else str(d["cv_version"])),

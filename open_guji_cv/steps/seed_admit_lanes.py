@@ -503,14 +503,40 @@ def _human_skip_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     return n
 
 
-def _evict_review_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
-    """撤库重审闸（只降级）。→ 降级格数。见 `SeedAdmitParams.evict_review`。人裁过的格（channel/provenance=human）不拦。"""
+def ref_agree_keep_ids(p: "SeedAdmitParams", out: list, mmap_raw: dict, amap: dict | None,
+                       attr: str = "hold_keep_ref_agree") -> frozenset:
+    """`hold_keep_ref_agree`：已放行、放行字＝整理本字、glyph_match 的 cov ≥ 阈值的格 id（撤库重审闸、字框外来墨闸不降这些格）。
+    阈值 0（缺省）＝关，返回空。依据：QTW 12-10 随机看图，这两道闸在 1–120 册留下的 90 格（机器＝参校、cov≥0.96）逐格看图 90/90 字对、框对
+    （bleed 多是 章言書寧黃 等长竖笔字，nb 恰落在 0.3 档位上）；机器＝参校＋库首位高分已是两路独立证据。"""
+    thr = float(getattr(p, attr, 0.0) or 0.0)
+    if thr <= 0:
+        return frozenset()
+    ids = set()
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel == "human":
+                continue
+            ref = ((amap or {}).get(rec.id) or (None,))[0]
+            raw = (mmap_raw or {}).get(rec.id)
+            # 库首位字必须也＝放行字：cov 是库首位那个字的分，首位字不同（如 宮 vs 宫 变体对、follow_ref 放的整理本字）时高分不是这个字的证据
+            if (ref and ref == rec.char and raw is not None and getattr(raw, "char", None) == rec.char
+                    and float(getattr(raw, "cov", 0.0) or 0.0) >= thr):
+                ids.add(rec.id)
+    return frozenset(ids)
+
+
+def _evict_review_pass(ctx: RunContext, page: int, out: list, cells: dict, keep: frozenset = frozenset()) -> int:
+    """撤库重审闸（只降级）。→ 降级格数。见 `SeedAdmitParams.evict_review`。人裁过的格（channel/provenance=human）不拦；
+    `keep`（`ref_agree_keep_ids`）里的格只记 evidence.hold_kept、不降。"""
     n = 0
     hits: list[str] = []
     for col in out:
         for rec in col.chars or []:
             h = cells.get(rec.id)
             if h is None or rec.provenance == "human" or rec.channel == "human":
+                continue
+            if rec.id in keep and rec.admit:
+                rec.evidence = {**(rec.evidence or {}), "hold_kept": "evict_review"}
                 continue
             rec.evidence = {**(rec.evidence or {}), "evict_review": {k: h.get(k) for k in ("char", "event")},
                             "seg_kind": "evict_review"}

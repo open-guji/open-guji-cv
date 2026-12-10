@@ -37,7 +37,7 @@ class CellForeign(BaseModel):
     own_h: float | None = None
     """扣掉外来墨后本字墨的行跨度÷框高（CV0 11-30）；「一二三」这类扁字的框被撑高、罩进邻字末笔时很小。旧产物没有。"""
     hits: list[str] = Field(default_factory=list)
-    """过了阈值的旗名（cell_foreign_ink／cell_frame_ink／cell_frame_line／cell_nonchar_ink／cell_side_clip）。"""
+    """过了阈值的旗名（cell_foreign_ink／cell_frame_ink／cell_frame_line／cell_nonchar_ink／cell_side_clip／cell_end_frame）。"""
     thick: float | None = None
     """框里粗笔占比（`cell_foreign.thick_ratio`）；只在报了 cell_nonchar_ink 的格上记。None 不落盘。"""
     side: float | None = None
@@ -47,6 +47,10 @@ class CellForeign(BaseModel):
     hits 里只有 cell_foreign_blob 的格＝矩形量没过阈值、按字块量过了。None 不落盘。"""
     nb_rect: float | None = None
     """照矩形框量的邻字墨比例（`CutGateParams.seam_mask` 开、且这格带折线时才有；这时 `nb` 是按折线抹墨后的值）。None 不落盘。"""
+    end_hold: bool = False
+    """拦截档是列端带框（`CutGateParams.end_frame_hold_rows`）促成的（`hold` 同时为 True；邻字墨档已拦的不记）：定字收尾细分写 frame_residue。False 不落盘。"""
+    end_rows: int | None = None
+    """列首／尾字框里从列端边连进来的版框线行数（`CutGateParams.end_frame_rows`，报了 cell_end_frame 的格才有）。None 不落盘。"""
     hold: bool = False
     """高置信拦截（`CutGateParams.foreign_hold_nb`）：定字收尾把这格降回待审（seg_defect／bleed）。False 时不落盘。"""
 
@@ -58,6 +62,10 @@ class CellForeign(BaseModel):
                 d.pop("hold", None)
             if d.get("nb_blob") is None:
                 d.pop("nb_blob", None)
+            if not d.get("end_hold"):
+                d.pop("end_hold", None)
+            if d.get("end_rows") is None:
+                d.pop("end_rows", None)
             if d.get("nb_rect") is None:
                 d.pop("nb_rect", None)
             if d.get("thick") is None:

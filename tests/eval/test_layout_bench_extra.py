@@ -285,3 +285,26 @@ def test_run_override_null_drops_lower_layer_key():
     with mock.patch.object(pl, "base_params", return_value={}):
         r = pl.resolve_params(None, book, {"seal_detect": {"overrides": None}})["seal_detect"]
     assert r.overrides == {} and r.stain_fit is False          # overrides 回 Step 默认，其余册配置照旧
+
+
+def test_layout_change_suite_and_dianben_sha(tmp_path):
+    """第一步产物变更预设组 @layout-change（CV1 12-10 复盘）：版面各 bench＋cut-2d／cut-gate＋殿本逐字节同。"""
+    from open_guji_cv.eval import bench as B
+    from open_guji_cv.eval.benches import layout as L
+    ids = {s.id for s in B.expand(["@layout-change"])}
+    assert {"layout", "page-survey", "page-type", "cut-2d", "cut-gate", "layout-dianben-sha"} <= ids
+    rows = [{"id": "vol01:9", "anchor": {"book": "vol01", "page": 9}, "status": "active", "expected": {}},
+            {"id": "vol01:10", "anchor": {"book": "vol01", "page": 10}, "status": "active", "expected": {}},
+            {"id": "vol01:11", "anchor": {"book": "vol01", "page": 11}, "status": "active", "expected": {}}]
+    gold = _gold_file(tmp_path, rows)
+    main, pred = tmp_path / "main", tmp_path / "run"
+    for root, pages in ((main, {9: b"a", 10: b"b", 11: b"c"}), (pred / "products", {9: b"a", 10: b"X"})):
+        d = root / "vol01" / "border_detect"
+        d.mkdir(parents=True)
+        for p, body in pages.items():
+            (d / f"p{p:04d}.json").write_bytes(body)
+    ctx = B.BenchCtx(next(k for k, v in L.PREFIX.items() if v == "vol"), [], tmp_path, {"gold": str(gold), "products": str(main)})
+    r = L.score_dianben_sha(ctx, pred)
+    assert {i["id"]: i["ok"] for i in r.items} == {"vol01:9:border_detect": True, "vol01:10:border_detect": False,
+                                                    "vol01:11:border_detect": False}
+    assert r.metrics["same"] == 1 and r.metrics["changed"] == 1 and r.metrics["missing"] == 1

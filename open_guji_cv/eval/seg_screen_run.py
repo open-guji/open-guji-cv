@@ -222,6 +222,7 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                     drift_page.append([book, page, cc.col, ",".join(dr), st])
             gray = _img(ctx, book, "column_image", column_key(page, cc.col))
             if gray is None:
+                c["no_column_image"] += 1     # 没有列图：下面全部看图类检查（半格宽／格高离群／劈字／漏切块…）整列跳过，必须让上层知道（全唐文 12-10 漏查并格）
                 continue
             boxes = [ch.bbox_col for ch in chars]
             raw = _img(ctx, book, "column_raw", column_key(page, cc.col))

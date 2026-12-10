@@ -97,11 +97,11 @@ safe_checkout() {
 # （2026-12-08 全唐文 #23022/#23045 两次「准备 cv 段失败 退出码 128」，日志只剩「== cv」，看不出原因）。
 cv_fetch() {
   local ref=$1 i err
-  for i in 1 2 3; do
+  for i in 1 2 3 4 5; do
     # 没有 git 进程在跑时，清掉超过 5 分钟的残留 .lock（被杀的 git 留下的）
     pgrep -x git >/dev/null 2>&1 || find "$SEED/.git" -maxdepth 3 -name '*.lock' -mmin +5 -print -delete 2>/dev/null | sed 's/^/清掉残留锁 /' >&2
     if err=$(git -C "$SEED" fetch -q --tags origin "$ref" 2>&1); then return 0; fi
-    echo "cv fetch 第 $i 次失败（$ref）：$err" >&2; sleep $((i * 3))
+    echo "cv fetch 第 $i 次失败（$ref）：$err" >&2; sleep $((i * 5 + RANDOM % 10))   # 加抖动：几十台同时起单时一起重试还是一起撞（12-10 06:51–07:02 cc-C 成批 128）
   done
   return 1
 }
@@ -146,7 +146,7 @@ if [ $RESET = 1 ]; then t db-pull $G db pull -w "$WS" --force; else t db-pull $G
 # 数据目录里的册配置（db pull 落的）。各书的册号会重名（vol01），按工作区自己的 .central.json 里的 ws id 找，不能取第一个
 WSID=$(sed -n 's/.*"ws": *"\([^"]*\)".*/\1/p' "$WS/.central.json" 2>/dev/null | head -n 1)
 # 数据目录按分支分（GUJI_DATA_BRANCH=exp/GUJI-…，目录名里 / 换成 __），不能写死 main（12-01 GUJI-780：实验分支单 prep 找不到册 yaml）
-DDIR="${GUJI_DATA_HOME:-/root/.guji-data}/$(printf '%s' "${GUJI_DATA_BRANCH:-main}" | sed 's#/#__#g')"
+DDIR="${GUJI_DATA_HOME:-$HOME/.guji-data}/$(printf '%s' "${GUJI_DATA_BRANCH:-main}" | sed 's#/#__#g')"
 Y=$(ls "$DDIR"/${WSID:-*}/books/"$VOL".yaml | head -n 1)
 # 文意 L2／L3 自检（2026-10-31，A24 查「ctx_l2 没挂上、裁定 no_api_key」）：venv 有没有 anthropic，密钥有没有，L2 小头落没落
 if /opt/guji-venv/bin/python -c "import anthropic" 2>/dev/null; then echo "自检 anthropic：可导入"

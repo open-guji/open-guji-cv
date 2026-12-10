@@ -139,3 +139,20 @@ def end_rule_trim_box(ink: np.ndarray, bbox, end: str, col_x: tuple[int, int], r
         if ny <= ya:
             return None, info
     return float(ny), info
+
+
+def end_frame_rows(ink: np.ndarray, bbox, end: str, col_x: tuple[int, int], ref_w: float | None,
+                   p: EndRuleTrimParams | None = None) -> int:
+    """列端格框里从列端那条边连进来的版框线行数（0＝不带框）。`cut-tb-frame` 的尺子与出口闸 `cell_end_frame` 旗共用这一个量法；
+    `end_rule_trim` 剥的也是同一批行（尺子参数 `p` 不给就用缺省，与 bench 钉死的 RULER 同值）。"""
+    p = p or EndRuleTrimParams()
+    H, W = ink.shape
+    lx0, ya, lx1, yb = tl_box(bbox, W)
+    ya, yb = max(0, ya), min(H, yb)
+    h = yb - ya
+    if h < 8 or lx1 - lx0 < 4:
+        return 0
+    lo, hi = ((ya - int(p.reach_out * h), ya + int(p.reach_in * h)) if end == "head"
+              else (yb - int(p.reach_in * h), yb + int(p.reach_out * h)))
+    rows = frame_rows(ink, lo, hi, col_x[0], col_x[1], max(col_x[1] - col_x[0], ref_w or 0), p)
+    return len(edge_band(ink, rows, ya, yb, lx0, lx1, end))

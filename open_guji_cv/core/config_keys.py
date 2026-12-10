@@ -54,7 +54,7 @@ KEY_RULES: dict[str, KeyRule] = {
     **{k: _r("书 册 运行", "书 册", _PIN_NOTE) for k in ("glyph_pin", "model", "code", "pua_table_pin",
                                                     "cv_version", "pin")},
     "references": _r("书 册 运行", "书 册", "参校本；个别册另写可以"),
-    "codepoints": _r("书 册 运行", "册 运行", "书级码位写 config/codepoints.yaml，别写进 book_defaults"),
+    "codepoints": _r("组 书 册 运行", "组 册 运行", "几部书共用的写组；一书独有的写 config/codepoints.yaml，别写进 book_defaults；书压组"),
     "src_w": _r("书 册", "书", "书影宽"),
     "cos_iou_min": _r("书 册", "书", "书影墨迹 IoU 线"),
     "seg_impl": _r("组 书 册 运行", "组", "切分共用实现（如文渊阁写本 wenben）；同组的书共用，推荐进组"),

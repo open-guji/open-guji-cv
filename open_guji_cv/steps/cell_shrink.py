@@ -12,6 +12,8 @@ P0 的已知简化：Step3 已拆好的夹注 a/b 半格在这里合成一个满
 
 from __future__ import annotations
 
+import dataclasses
+
 import os
 import numpy as np
 from pydantic import Field, field_validator, BaseModel, model_serializer
@@ -25,6 +27,7 @@ from ..products.kinds.columns import PageWindows
 from ._colview import merged_windows
 from ._warpmap import ColumnMapper
 from ..seg.end_rule import EndRuleTrimParams
+from ..seg.frame_detect import FrameDetectParams, detect_column, erase_patch, wide_gray_column
 from ..seg.frame_strip import FrameStripParams, frame_strip
 
 
@@ -539,7 +542,7 @@ def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, pad
 
 #: `CellShrinkParams` 序列化去键表（缺省关的开关不进 dump，没开的书 `params_hash` 与加字段之前逐位相同）。
 #: 值是 None 才去键（对象开关：开了是个参数对象，`{}` 也算开）。
-_DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip")
+_DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip", "frame_detect")
 #: 值为假就去键。
 _DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "bracket_vline_cut", "inner_frame_cut",
                 "inner_frame_local", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile", "inner_frame_only", "inner_frame_fit2",
@@ -733,6 +736,11 @@ class CellShrinkParams(BaseModel):
     """字块里圈框／方框剥除（CV2 2026-12-08，KX 康熙字典殿本）：圆圈包大字、八角／圆角方框包小字，把框的像素抹白，只改 `char_patch`，
     格框、`bbox_page` 不动；与字连成一块的框不动。走 `_extract_column`（逐列抽字与 `render` 再生两条路一致）。判据见 `seg.frame_strip`。
     缺省 None＝关，不进 dump；按书开（版式差异大，康熙字典殿本书层写 `frame_strip: {}` 开）。"""
+    frame_detect: FrameDetectParams | None = None
+    """整列图上先找整个框再按轮廓抹线（CV2 2026-12-10，接 KX 康熙字典殿本带框字研究）：八角书名框（跨 2–5 小行格）、字头圈；
+    抹框线自己的像素，只改 `char_patch`，格框、`bbox_page` 不动；框内格写 `CharRec.in_frame`（kind／group／pos／n）并**跳过逐格 `frame_strip`**
+    （避免重复剥伤字），框外格仍走 `frame_strip` 兜底。框内须全是夹注格（字头大字、版框边空框不收）。判据见 `seg.frame_detect`。
+    走 `_extract_column`（逐列抽字与 `render` 再生两条路一致）。缺省 None＝关，不进 dump、产物无 `in_frame` 键，逐字节不变；按书开（殿本书层写 `frame_detect: {}`）。"""
     manual_ink_fit_foreign: bool = True
     """`manual_ink_fit` 开着时再把**框内的邻字残笔**抹白（`_manual_fit_crop(drop_foreign=True)`）：框外扩 0.3 倍框高宽的窗口里，
     一块连通墨在框内的不到三成（`_FOREIGN_IN_MAX`），就算邻字的笔画，它落在框内的那截抹白、不撑墨框（框内墨被抹得只剩不到两成时整格不抹）。
@@ -1365,14 +1373,14 @@ class CellShrinkStep(Step):
     spec = StepSpec(
         id="cell_shrink", title="2e 字框压缩", version="1.26", unit="cell",   # 1.26：inner_frame_cut、inner_frame_profile 缺省开（三套书都开着，Sheldon 11-06 定；写 false 的书参数 dump 与以前相同）；1.25：书级开关 inner_frame_cut——整页拟双边版框内框细线（seg.frame_line），列图上线和线外统一抹白再切字块（殿本新图源列首列尾挂着的一截框线，Sheldon 11-04）；1.24：夹注拆 a/b 跨中缝的连通体，少的一侧伸过中缝超过那侧半宽 1/4 的不整块归边、照中缝切（两行字笔画相碰连成一块，整块归边把另一行整个小字吞进对侧；史記 02:5:3:13a「魏人」，SJ 报，extractor.JIAZHU_SIDE_DEPTH）；1.23：图块最外侧落在本列字缘以外的窄段，在整列条带里上下贯穿 1.6 格以上、或在列端格里连到格外沿（版框拐角）的，是界行／版框竖线，抹白；夹注格不剥（extractor.strip_long_rule；第 9 列列尾「取」「錄」「也」，A23 送审 26 格）；1.22：列端剥框线越过写本框线的毛边判字与线之间的白行，并连毛边一起剥（史記列首格顶线残留，SJ 经 #805 检查器报）；1.21：列端条带按版框提示找框线，容差按格高算、提示以内连着上面笔画的横不当下框（新图 0.69 倍，死 40 行够到半格，「士」「王」「二」底横被当框截掉）；夹注拆 a/b 跨中缝的连通体墨大半在一侧就整块归那侧（右行字越线被切半）（GUJI-748）；1.20：全页框线线位找到版框往内 0.8 格并记线厚，跨度不满 0.85 的实线位置、厚度对上线位也剥（双边框内框贴字脚，vol06 p112「而」）；1.19：列端剥框线认双边框之间的连墨与又厚又满的粗版框（「乾」「者」「尚」）；1.18：归属图里跨格界、不算小部件的连通体整块归墨多的那格（原按伸得深的那格，「上」的底横左段被分给「下」）；1.17：整列先分好每个墨像素归哪格（extractor.partition_strip），图块只留本格的墨，替掉 pad 裁块后的逐块清理；1.16：两字粘成一块、跨格界两边都伸得深的连通体按格界切开（extractor.clip_unions_at_line）；1.15：跨格界部件伸进本格超过 0.1 格就不挪（NEIGHBOR_PART_DEPTH）；1.14：小印压着的字也打 seal_region 旗（occlusion.page_occluded 第 4 期）；1.13：跨格界、墨大半在格界外的邻字部件从本格抹掉（extractor.drop_neighbor_parts）；1.12：seal_region 旗改按印章定位 `seals` 的大印框（occlusion.page_occluded）；1.11：全页框线线位上认淡框线（page_frame_line_offsets）；1.10：列首／列尾格里横贯内容窗口的版框细线（双边框内框）连同线外抹白（extractor.strip_frame_line）；1.9：逐列格位表认下的字格（Step3 layout_char）不进列端渣格闸，列尾「一」不再判渣；1.8：职名列按 Step3 字框各自裁（overview#450）；1.7：夹注拆法一律照 Step3（jiazhu_from_step3，overview#436）
         consumes=("cells", "column_windows", "column_image"), optional_consumes=("seals", "raw_page", "column_raw", "column_bands", "column_ends"),
-        optional_consumes_when=(("raw_page", "inner_frame_cut"), ("column_raw", "inner_frame_only")),
+        optional_consumes_when=(("raw_page", "inner_frame_cut"), ("raw_page", "frame_detect"), ("column_raw", "inner_frame_only")),
         produces=("char_index", "char_patch"),
         params=CellShrinkParams,
         # ⚠️ 读了 `ctx.book.frame_bar_strategy` 就必须在这里声明，否则换了策略
         # 产物还报「新鲜、跳过」，改了等于没改（feedback_fingerprint_book_deps）。
         book_deps=("frame_bar_strategy",),
         code_deps=("open_guji_cv.clustering.extractor", "open_guji_cv.clustering.crop_quality",
-                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule", "open_guji_cv.seg.frame_strip",
+                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule", "open_guji_cv.seg.frame_strip", "open_guji_cv.seg.frame_detect",
                    "open_guji_cv.steps.occlusion", "open_guji_cv.steps.seal_detect",
                    "open_guji_cv.impl.keben.patch_clean", "open_guji_cv.steps._colview"),
     )
@@ -1583,9 +1591,81 @@ class CellShrinkStep(Step):
             pairs = clean(img, pairs, ink_threshold=128)
         if p.speck_clean is not None:
             pairs = [(inst, None if pt is None else speck_clean(pt, p.speck_clean)) for inst, pt in pairs]
+        in_frame_idx: set[int] = set()
+        if p.frame_detect is not None:
+            in_frame_idx = self._apply_frame_detect(ctx, page, img, cc, pairs, p.frame_detect)
         if p.frame_strip is not None:
-            pairs = [(inst, None if pt is None else frame_strip(pt, p.frame_strip)) for inst, pt in pairs]
+            # 框内格已按轮廓抹线，跳过逐格 frame_strip（避免伤字）；只框首、框尾那格（框帽、框底常落在字中、没进轮廓掩膜）再跑一遍兜底
+            def _end_cell(inst):
+                f = getattr(inst, "in_frame", None)
+                return bool(f) and f["kind"] == "shuming" and f["pos"] in (0, f["n"] - 1)
+            pairs = [(inst, pt if (pt is None or (id(inst) in in_frame_idx and not _end_cell(inst))) else frame_strip(pt, p.frame_strip))
+                     for inst, pt in pairs]
         return pairs
+
+    @staticmethod
+    def _apply_frame_detect(ctx: RunContext, page: int, img: np.ndarray, cc: ColumnCells, pairs: list, fp: FrameDetectParams) -> set[int]:
+        """整列找框：框内格的字块按轮廓抹框线并给 `inst.in_frame` 记标记；返回已处理格（`id(inst)`）的集合，供跳过逐格 frame_strip。"""
+        h, w = img.shape[:2]
+        jiazhu_pos = {c.pos for c in cc.cells if c.kind.startswith("jiazhu")}   # a／b／solo（單行小注）
+        live = [(inst, pt) for inst, pt in pairs if pt is not None and getattr(pt, "size", 0) > 0]
+        y_lo = float(cc.border_top or 0.0)
+        y_hi = float(cc.border_bottom if cc.border_bottom is not None else h - 1)
+        # 在整页灰度原图按列拉直映射重建的灰度列图（左右各多 pad，带上界行）上找框；列图本身是二值、没有界行，浅灰细框线成虚线
+        wide = None
+        pad = int(round(0.12 * w))
+        try:
+            wins = merged_windows(ctx, page)
+            wrec = wins.column(cc.col)
+            if wrec is not None:
+                wide = wide_gray_column(ctx.luma_page(page), ColumnMapper.of(wins.page_size[0], wrec), w, h, pad)
+        except Exception:  # noqa: BLE001 —— 原图／映射取不到就退回列图
+            wide = None
+        if wide is not None:
+            det = detect_column(wide, float(pad), float(pad + w), y_lo, y_hi, fp)
+            pad_cut = pad
+            if det.kill is not None:
+                det.kill = det.kill[:, pad:pad + w]
+                det.frames = [dataclasses.replace(f, x0=f.x0 - pad, x1=f.x1 - pad) for f in det.frames]
+                det.circles = [dataclasses.replace(c, cx=c.cx - pad) for c in det.circles]
+        else:
+            pad_cut = None
+            det = detect_column(img, 0.0, float(w), y_lo, y_hi, fp)
+        if det.kill is None:
+            return set()
+
+        def center(inst):
+            b = inst.bbox
+            return (b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0
+
+        # 框内须全是夹注格（字头大字、版框边空框不收）
+        groups: list[tuple[str, int, list, np.ndarray]] = []
+        for gi, fi in enumerate(sorted(range(len(det.frames)), key=lambda i: (det.frames[i].y0, det.frames[i].x0))):
+            f = det.frames[fi]
+            members = [inst for inst, _ in pairs if f.contains(*center(inst))]
+            if members and all((int(i.idx) + 1) in jiazhu_pos for i in members):
+                groups.append(("shuming", gi, sorted(members, key=lambda i: (center(i)[1], center(i)[0])), det.frame_kills[fi][:, pad_cut:pad_cut + w] if pad_cut is not None else det.frame_kills[fi]))
+        for gi, ci in enumerate(sorted(range(len(det.circles)), key=lambda i: (det.circles[i].cy, det.circles[i].cx))):
+            c = det.circles[ci]
+            members = [inst for inst, _ in pairs if c.contains(*center(inst))]
+            if members:
+                groups.append(("circle", gi, sorted(members, key=lambda i: center(i)[1]), det.circle_kills[ci][:, pad_cut:pad_cut + w] if pad_cut is not None else det.circle_kills[ci]))
+        if not groups:
+            return set()
+        done: set[int] = set()
+        by_inst = {id(inst): k for k, (inst, _) in enumerate(pairs)}
+        for kind, gi, members, gkill in groups:
+            for pos, inst in enumerate(members):
+                if id(inst) in done:
+                    continue
+                inst.in_frame = {"kind": kind, "group": gi, "pos": pos, "n": len(members)}      # type: ignore[attr-defined]
+                done.add(id(inst))
+                k = by_inst[id(inst)]
+                pt = pairs[k][1]
+                if pt is not None and getattr(pt, "size", 0) > 0:
+                    x0, y0, x1, y1 = (int(round(v)) for v in inst.bbox)
+                    pairs[k] = (inst, erase_patch(pt, gkill, (x0, y0), fp.fringe_grow))
+        return done
 
     # ── 多候选试切（Step7「切分裁决」板块要看的数据）────────────────────
     def _cand_variants(self, ctx: RunContext, page: int, cc: ColumnCells,
@@ -1802,6 +1882,7 @@ class CellShrinkStep(Step):
                 width=float((tight_bbox or bbox)[2] - (tight_bbox or bbox)[0]),
                 flags=flags, patch_key=patch_key,
                 cand_variants=cand_variants,
+                in_frame=getattr(inst, "in_frame", None),
             ))
         return ColumnChars(col=cc.col, ok=True, n_instances=len(recs), chars=recs, alt_id=alt_id)
 
