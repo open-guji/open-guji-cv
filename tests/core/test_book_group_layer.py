@@ -69,7 +69,7 @@ def test_missing_group_copy_is_an_error(ws):
 
 
 @pytest.mark.parametrize("doc", [
-    {"book_id": "x"}, {"corpus": 3}, {"references": []}, {"codepoints": {"a": "b"}}, {"src_w": 1600},
+    {"book_id": "x"}, {"corpus": 3}, {"references": []}, {"codepoints": ["别"]}, {"src_w": 1600},
     {"outer_gap": {"top": 1}}, {"params": {"char_decide": {"follow_ref": "a=b"}}},
     {"params": {"align_ref": {"page_pins": "p.jsonl"}}},
     {"params": {"group_decision": {"handling": {"x": {"methods": ["a"]}}}}},
@@ -127,3 +127,30 @@ def test_book_groups_and_effective_defaults(ws):
     d = bc.effective_defaults(ws)
     assert (d["expected_cols"], d["chars_per_line"]) == (8, 22)
     assert bc.effective_defaults(ws / "books" / "v1.yaml") == d
+
+
+def test_group_codepoints_under_book(ws, monkeypatch):
+    """组里的 codepoints:（12-09，Book T24）：几部书共用，垫在书级码位最底下——
+    组 < config/codepoints.yaml < 基础配置 < 册 yaml，逐条覆盖。"""
+    from open_guji_cv.core.book import load_book
+    monkeypatch.setenv("GUJI_WORKSPACE", str(ws))
+    _group("hanshu", 1, {"codepoints": {"别": "別", "晩": "晚", "屛": "屏", "巻": "卷"}})
+    _w(ws / "config" / "book_defaults.yaml", {"groups": {"config": "hanshu@1"}, "codepoints": {"屛": "屛"}})
+    _w(ws / "config" / "codepoints.yaml", {"codepoints": {"晩": "晩", "内": "內"}})
+    p = _w(ws / "books" / "v1.yaml", {**VOL, "codepoints": {"巻": "卷x"}})
+    assert bc.group_codepoints(p) == {"别": "別", "晩": "晚", "屛": "屏", "巻": "卷"}
+    assert "codepoints" not in bc.effective_book_dict(p) or bc.effective_book_dict(p)["codepoints"] == {
+        "屛": "屛", "巻": "卷x"}                         # 合层字典里只有书、册层的
+    book = load_book("v1", ws / "books")
+    assert book.codepoints == {"别": "別", "晩": "晩", "屛": "屛", "巻": "卷x", "内": "內"}
+
+
+def test_no_group_codepoints_unchanged(ws, monkeypatch):
+    """组里没写 codepoints:：书级码位与以前逐位相同（不影响指纹）。"""
+    from open_guji_cv.core.book import load_book
+    _group("wyg", 1, {"expected_cols": 8})
+    _w(ws / "config" / "book_defaults.yaml", {"groups": {"config": "wyg@1"}})
+    _w(ws / "config" / "codepoints.yaml", {"codepoints": {"别": "別"}})
+    p = _w(ws / "books" / "v1.yaml", VOL)
+    assert bc.group_codepoints(p) == {}
+    assert load_book("v1", ws / "books").codepoints == {"别": "別"}

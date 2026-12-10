@@ -21,6 +21,10 @@ Step 默认值、管线 yaml `params:` 在更下面，由 `core/engine.py` 处�
 `guji db pull` 拉成 `borrowed_root('group-<组>')` 下的只读副本。钉了而副本没有 → 报错，不当成没组。
 `groups:` 只许写在基础配置；组里禁写 `FORBIDDEN_IN_GROUP` 与 `FORBIDDEN_GROUP_PARAMS`。组名、版本号不进指纹，生效值进。
 旧 cv（不认组层）读到 `groups:` 静默忽略，所以入组时书里与组同值的键要等升到认组层的 cv 再删。
+
+组里的 `codepoints:`（2026-12-09，CV0，Book T24）：同一组的几部书共用的码位归一（如 别→別、巻→卷），
+不按一般深合并，而是垫在书级码位最底下：组 < 书的 `config/codepoints.yaml` < 基础配置 < 册 yaml < 运行覆盖，
+逐条覆盖（`group_codepoints`、`core/book.load_book`）。只收「两形几乎分不出、统一用一个码位」的对。
 """
 from __future__ import annotations
 
@@ -48,7 +52,7 @@ GROUP_SYSTEMS = ("config", "glyph", "corpus", "model")
 FORBIDDEN_IN_GROUP = FORBIDDEN_IN_DEFAULTS | VOLUME_ID_KEYS | frozenset({
     "book_title", "book_edition", "seg_set", "pipeline",
     "corpus", "glyph_pin", "model", "code", "cv_version", "pua_table_pin", "pin",
-    "references", "codepoints", "groups", "src_w", "cos_iou_min"})
+    "references", "groups", "src_w", "cos_iou_min"})
 #: 组配置 `params.<步>.` 下不许写的字段：逐书看图／逐书对照定的数据（字对、码位规则、页钉、卷题正则、版式槽位）
 FORBIDDEN_GROUP_PARAMS = frozenset({
     "follow_ref", "follow_ref_seen", "pua_rules", "page_pins", "coord_title_formula",
@@ -147,7 +151,11 @@ def check_group_layer(d: dict, where: str) -> None:
     """组配置里写了禁写的键就报错。"""
     bad = sorted(set(d) & FORBIDDEN_IN_GROUP)
     if bad:
-        raise BookConfigError(f"{where} 里不许写 {', '.join(bad)}：身份、图源、实测先验、钉子、参校本、码位等是书或册的，不进组")
+        raise BookConfigError(f"{where} 里不许写 {', '.join(bad)}：身份、图源、实测先验、钉子、参校本等是书或册的，不进组")
+    cp = d.get("codepoints")
+    if cp is not None and (not isinstance(cp, dict)
+                           or any(k is None or v is None or not str(k) or not str(v) for k, v in cp.items())):
+        raise BookConfigError(f"{where} 的 codepoints: 要是映射 {{另一码位: 指定码位}}，两边都不许空")
     if d.get("seg_impl") is not None:
         from .seg_set import validate_seg_impl
         try:
@@ -201,6 +209,14 @@ def _group_layers(dflt: dict) -> list[tuple[str, dict]]:
         return []
     name, ver = gs["config"]
     return [(f"组 {name}@{ver}", load_group(name, ver))]
+
+
+def group_codepoints(book_yaml: Path) -> dict[str, str]:
+    """组配置里的 `codepoints:`（书级码位的最底层，书的 `config/codepoints.yaml` 等逐条覆盖它）；没组或组里没写 → 空。"""
+    out: dict[str, str] = {}
+    for _, layer in _group_layers(load_defaults(Path(book_yaml))):
+        out.update({str(k): str(v) for k, v in (layer.get("codepoints") or {}).items()})
+    return out
 
 
 def run_override() -> dict:
@@ -285,6 +301,8 @@ def effective_book_dict(book_yaml: Path, *, apply_override: bool = True) -> dict
               for n, ly in raw_ls]
     except ValueError as e:
         raise BookConfigError(str(e)) from None
+    # 组里的 codepoints 不走一般合并（否则会压过书的 config/codepoints.yaml）：由 load_book 垫在书级码位最底下
+    ls = [(n, {k: v for k, v in ly.items() if k != "codepoints"} if n.startswith("组 ") else ly) for n, ly in ls]
     if len(ls) == 1:
         d = copy.deepcopy(ls[0][1])
     else:

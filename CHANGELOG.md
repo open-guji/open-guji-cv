@@ -5,6 +5,7 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+- PATCH（12-10，CV0，Book T24）：**配置组层可写 `codepoints:`**（几部书共用的码位归一，如汉书组 别→別、晩→晚、屛→屏、巻→卷）；垫在书级码位最底下：组 < `config/codepoints.yaml` < 基础配置 < 册 yaml < 运行覆盖，逐条覆盖。组里没写时逐位不变，0 步指纹变（L0）。
 - PATCH（12-10，CV0，CV1 复盘要）：bench 预设组 `@layout-change`（第一步产物变更护栏：版面各 bench＋`cut-2d`、`cut-gate`＋新 bench `layout-dianben-sha` 殿本 border_detect 与 main 包逐字节同）；`guji bench run @layout-change --book <书> --job`。只动 eval，不动步骤指纹。
 - **3d 读每列 manifest 的 `quality_keep`**（CV2 144dee0 起 cut_gate 记；旧产物无此键回落 `cellq_keep`）；指纹已登记 code_equiv，不过期（CV3）
 
