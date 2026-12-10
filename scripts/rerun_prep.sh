@@ -146,7 +146,7 @@ if [ $RESET = 1 ]; then t db-pull $G db pull -w "$WS" --force; else t db-pull $G
 # 数据目录里的册配置（db pull 落的）。各书的册号会重名（vol01），按工作区自己的 .central.json 里的 ws id 找，不能取第一个
 WSID=$(sed -n 's/.*"ws": *"\([^"]*\)".*/\1/p' "$WS/.central.json" 2>/dev/null | head -n 1)
 # 数据目录按分支分（GUJI_DATA_BRANCH=exp/GUJI-…，目录名里 / 换成 __），不能写死 main（12-01 GUJI-780：实验分支单 prep 找不到册 yaml）
-DDIR="${GUJI_DATA_HOME:-/root/.guji-data}/$(printf '%s' "${GUJI_DATA_BRANCH:-main}" | sed 's#/#__#g')"
+DDIR="${GUJI_DATA_HOME:-$HOME/.guji-data}/$(printf '%s' "${GUJI_DATA_BRANCH:-main}" | sed 's#/#__#g')"
 Y=$(ls "$DDIR"/${WSID:-*}/books/"$VOL".yaml | head -n 1)
 # 文意 L2／L3 自检（2026-10-31，A24 查「ctx_l2 没挂上、裁定 no_api_key」）：venv 有没有 anthropic，密钥有没有，L2 小头落没落
 if /opt/guji-venv/bin/python -c "import anthropic" 2>/dev/null; then echo "自检 anthropic：可导入"
