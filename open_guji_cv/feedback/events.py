@@ -238,8 +238,8 @@ def event_level(e) -> str | None:
     """这条事件的**级别**：`"human"`（人裁）、`"ai"`（模型写的、已放行的钉）、None（不算钉：看图结论、
     文意裁定、`payload.source` 是模型判断来源的）。
 
-    先认 `payload.level`（`machine` 给 None）；没有的：`actor` 不是 model 的算 human，是 model 的按批次名查
-    `HUMAN_MODEL_BATCHES`（在表里算 human，其余算 ai）。"""
+    先认 `payload.level`（`machine` 给 None）；没有的：只有批次名在 `HUMAN_MODEL_BATCHES` 的算 human，其余 None
+    （2026-12-11 去读口兜底，此前按 actor 推：非 model 算 human、model 算 ai）。"""
     if getattr(e, "kind", None) in ("vision_check", "ctx_ruling", "vis_glyph", "wenyi_glyph"):
         return None
     p = getattr(e, "payload", None) or {}
@@ -254,9 +254,9 @@ def event_level(e) -> str | None:
         return None
     if getattr(e, "kind", None) in NOTE_KINDS:   # 待审备注类缺 level：不算钉（同中心库 `events.level` 的 note）
         return None
-    if getattr(e, "actor", None) != "model":
-        return None      # 2026-12-11 去读口兜底（GM2 方案、CV0 定）：缺 level 不再按 actor 推 human；推库闸已拒缺 level
-    return "human" if str(getattr(e, "batch", "") or "").split("~", 1)[0] in HUMAN_MODEL_BATCHES else "ai"
+    if str(getattr(e, "batch", "") or "").split("~", 1)[0] in HUMAN_MODEL_BATCHES:   # 人授意批（236 条，冻结）
+        return "human"
+    return None          # 2026-12-11 去读口兜底（GM2 方案、CV0 定，同 manager levels.event_level、D1 events.level）：缺 level 不再按 actor 推
 
 
 def counts_as_pin(e) -> bool:

@@ -107,14 +107,15 @@ def test_event_level_batches():
     def ev(batch, actor="model", **p):
         return Event(id=f"evt_{batch}_1", batch=batch, seq=1, ts="2026-11-01T00:00:00Z", kind="confirm",
                      target=t, payload={"v": "confirm", "shape": "公", **p}, actor=actor)
-    assert event_level(ev("r52-ctx2-2rounds")) == "ai"
+    assert event_level(ev("r52-ctx2-2rounds")) is None                   # 2026-12-11 去兜底：model 缺 level 也不再算 ai
+    assert event_level(ev("r52-ctx2-2rounds", level="ai")) == "ai"
     assert event_level(ev("r77-重绑")) == event_level(ev("SJ-歲暫歸一-1125~u")) == "human"
     assert event_level(ev("r52-ctx2-2rounds", level="human")) == "human"
     assert event_level(ev("r77-重绑", level="ai")) == "ai"
     assert event_level(ev("L-r2-sheet", actor="user")) is None          # 2026-12-11 去读口兜底：缺 level 不再按 actor 推
     assert event_level(ev("L-r2-sheet", actor="user", level="human")) == "human"
     assert event_level(ev("x", source="vision")) is None
-    a = ev("r59-ctx2")
+    a = ev("r59-ctx2", level="ai")
     assert counts_as_pin(a) and not counts_as_human(a)
     assert not counts_as_pin(ev("x", actor="user"))
     assert counts_as_pin(ev("x", actor="user", level="human")) and counts_as_human(ev("x", actor="user", level="human"))

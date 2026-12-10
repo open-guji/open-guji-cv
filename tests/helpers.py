@@ -423,8 +423,10 @@ def set_seed_admit(name, value):
 def make_event_h(*a, **kw):
     """`make_event`，人写的裁定事件缺 `payload.level` 时补 `human`（2026-12-11 去读口兜底后，读口不再按 actor 推人裁；
     生产写入口 `feedback.levels.provenance`／推库闸保证有 level，测试夹具在这里补齐）。"""
-    from open_guji_cv.feedback.events import NOTE_KINDS, make_event
+    from open_guji_cv.feedback.events import MODEL_JUDGMENT_SOURCES, NOTE_KINDS, make_event
     e = make_event(*a, **kw)
-    if e.actor != "model" and e.kind not in NOTE_KINDS and "level" not in (e.payload or {}):
-        e.payload = {**(e.payload or {}), "level": "human"}
+    p = e.payload or {}
+    if (e.kind not in NOTE_KINDS and e.kind not in ("vision_check", "ctx_ruling", "vis_glyph", "wenyi_glyph")
+            and "level" not in p and p.get("source") not in MODEL_JUDGMENT_SOURCES):
+        e.payload = {**p, "level": "human" if e.actor != "model" else "ai"}   # 去兜底前的推法（model 的人授意批读口仍认）
     return e
