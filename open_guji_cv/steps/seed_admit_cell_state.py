@@ -435,7 +435,8 @@ def _patch_ink(img):
 def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: list, amap: dict, coord: dict,
                        patch_missing: dict) -> int:
     """符号圈通道（`symbol_shape`，缺省关、按书开）：整理本此位**没字（缺／空格位）或就是**名单里的符号（目前只有 ○，汉书整理本的 ○ 在对位里常是空格位）、
-    格自己也往符号上靠（库／放行字是 ○，或是 `symbol_shape_from` 里的口囗□日曰四〇◯，或有 symbol 提示）、字块判形为闭合圈（或断口圈）→ 放行为该符号，
+    格自己也往符号上靠（库／放行字是 ○，或是 `symbol_shape_from` 里的口囗□日曰四〇◯，或有 symbol 提示——`symbol_review` 写的 `evidence.symbol`，即 5-b 按图首位是符号；
+    参校位缺（ref_gap）、库首位是 巴／說 这类不在名单里的字时就靠这条，前提是册配置 `font.charset.symbols: true` 让 5-b 字表收符号）、字块判形为闭合圈（或断口圈）→ 放行为该符号，
     通道 `symbol_shape`，不走库匹配（库对 ○ 的近邻口／日／曰总是 unsure）。排在 `symbol_review`／`symbol_ref_blank` 之后，故不会被前者降回去。
     不碰人裁格、不碰 occluded／excluded 格。已放行成别字的格（整理本是 ○、图是圈）也改放 ○，原放行记在 `evidence.demoted_from`。
     → 净新增放行格数（原已放行的格改字不计）。"""

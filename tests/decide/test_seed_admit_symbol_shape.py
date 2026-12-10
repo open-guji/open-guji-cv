@@ -119,6 +119,21 @@ def test_blank_or_missing_ref(monkeypatch):
     assert n == 3 and [r.admit for r in recs] == [True, True, False, True]
 
 
+def test_ref_gap_lib_char_not_symbol_uses_5b_hint(monkeypatch):
+    """参校位缺（ref_gap，coord 无条目）、库把圈配成 巴／說 这类不在 symbol_shape_from 里的字：只要 5-b 按图首位是符号
+    （`symbol_review` 写的 `evidence.symbol`＝○），照样交判形；没有这条提示（书层没开 `font.charset.symbols`）就不触发；
+    圈里有字（圈增／圈二，中心有墨）判形不过，仍留审。"""
+    ring = _gray(_ring())
+    p = SeedAdmitParams(db_path="x", symbol_shape="○")
+    recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=False, char=c, doubts=["库里没有这个字"], provenance="", evidence=e)
+            for s, c, e in ((1, "巴", {"symbol": "○"}), (2, "說", {}), (3, "爲", {"symbol": "○"}))]
+    import open_guji_cv.steps.seed_admit_common as C
+    monkeypatch.setattr(C, "_page_patch", lambda ctx, page, col, slot, sub: ring if slot != 3 else _gray(_ring() | _ring(r=6, t=8)))
+    n = scs._symbol_shape_pass(NS(), 1, p, [ColumnAdmit(col=1, chars=recs)], {}, {}, {})
+    assert [r.admit for r in recs][:2] == [True, False] and recs[0].char == "○" and recs[0].channel == "symbol_shape"
+    assert n == 1 and not recs[2].admit      # 圈里有墨（圈增）：判形不过，留审
+
+
 def test_round_max_broken_stays_strict():
     # round_max>0 时放宽粗圈只给闭合圈：断口弧要 in_band≥0.90、center≤0.02（殿本整格裁图杂墨回归）
     import numpy as np
