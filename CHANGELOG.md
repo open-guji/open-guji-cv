@@ -5,6 +5,12 @@
 
 ## [未发版]
 
+## [0.10.55] - 2026-12-10
+
+> 发版说明（QTW 线，patch 线）：PATCH，QTW patch 线（号取全仓下一个），从 v0.10.36（b765532）切 rc，只带 dev 118db53 的 `seed_admit.hold_keep_ref_agree`（移植到 0.10.36 的代码上）。**缺省 0＝关，关时逐字节同 v0.10.36**；seed_admit 的 `code_hash` 变了（未登 code_equiv，需要时 `scripts/code_equiv.py check` 补），其它步不变。
+> - 作用：已放行、放行字＝整理本字、glyph_match cov ≥ 阈值的格，字框外来墨闸（`_foreign_hold_pass`）与撤库重审闸（`_evict_review_pass`）不降回待审，只在 `evidence.hold_kept` 记一笔。书层／spec 写 `seed_admit.hold_keep_ref_agree: 0.95` 开。
+> - 依据：全唐文 1–120 册 seg_defect 159 格里机器＝参校的 90 格看图 90/90 字对框对（58 bleed＋32 evict_review）。
+
 ## [0.10.36] - 2026-12-07
 
 > 发版说明（CV0）：PATCH，从 dev 6b2eb282 切。配底库 b38（不变）、manager ≥0.7.98。

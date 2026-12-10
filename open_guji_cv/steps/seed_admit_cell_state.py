@@ -659,7 +659,7 @@ def foreign_holds(ctx: RunContext, page: int) -> dict[str, dict]:
             if getattr(f, "hold", False) and f.char_id}
 
 
-def _foreign_hold_pass(ctx: RunContext, page: int, out: list, holds: dict[str, dict]) -> int:
+def _foreign_hold_pass(ctx: RunContext, page: int, out: list, holds: dict[str, dict], keep: frozenset = frozenset()) -> int:
     """字框外来墨高置信闸（只降级；CV0 2026-11-30，Sheldon 定「高置信时拦下」）。→ 降级格数。
     出口闸标了 `hold` 的格（字框里带进上下邻字一大截）送审：doubt 码 `seg_defect`（待审原因归 seg_defect），
     `evidence.seg_kind`＝bleed，`evidence.foreign_ink` 记分。人裁不动。开关在 cut_gate（`foreign_hold_nb`，书层写 0 关）。"""
@@ -671,6 +671,9 @@ def _foreign_hold_pass(ctx: RunContext, page: int, out: list, holds: dict[str, d
         for rec in col.chars or []:
             f = holds.get(rec.id)
             if f is None or rec.provenance == "human" or rec.channel == "human":
+                continue
+            if rec.id in keep:       # `hold_keep_ref_agree`：机器＝参校且库首位高分，不降（记 evidence，不加 doubt）
+                rec.evidence = {**(rec.evidence or {}), "foreign_ink": f, "hold_kept": "foreign_hold"}
                 continue
             rec.evidence = {**(rec.evidence or {}), "foreign_ink": f, "seg_kind": "bleed"}
             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect"]))
