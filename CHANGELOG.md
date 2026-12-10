@@ -5,6 +5,16 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+
+## [0.10.56] - 2026-12-10
+
+> 发版说明（CV0）：PATCH，从 dev bfe82e2e 切（含 v0.10.55 补丁线合回的内容）。配底库 b38、manager 当前 dev。
+> - **指纹变更：只 cut_gate 起过期**（新旗 cell_end_frame、cell_aspect_ring、cell_wide_pair 进产物）；其余改动全是缺省关的开关，column_geometry、row_segment、cell_shrink、char_decide 在晉書 02 九页对 v0.10.54 逐字节同，已登记 code_equiv。出过 v0.1 的册只标过期，不重跑。
+
+- PATCH（12-10，CV2，QTW 夹注并格）：`row_segment.jiazhu_pair_wide_aspect`（缺省关、不进 dump）＋cut_gate 新旗 `cell_aspect_ring`／`cell_wide_pair`（只打旗，随 cut_gate 一起过期）。
+- PATCH（12-10，CV2）：`cell_shrink.frame_detect`（缺省关）整列找八角书名框／圈并抹线，开时 char_index 每格多可选 `in_frame`；只殿本书层开。
+- PATCH（12-10，QTW／Book T31）：`seed_admit.hold_keep_ref_agree`（缺省 0 关）：机器＝参校且库首位字＝放行字、cov ≥ 阈值的格，字框外来墨闸不降回待审；撤库闸的同类豁免拆成独立开关（Sheldon 11-09 撤库重审规矩，开前要他点头）。
+- PATCH（12-10，CV3 GUJI-784 T14）：符号自动放行缺省名单改由 `config/symbol_admit.tsv` 派生，缺省值逐字相同。
 - **指纹变更（cut_gate 起过期，flag 只记不拦；CV2 12-10，Sheldon 看到全唐文 054 册 p171／p178 夹注列尾「一」框带着下版框线）**：出口闸新格旗 `cell_end_frame`（`cut_gate.end_frame_rows`，缺省 1＝开，写 0 关，缺省值不进参数 dump）：列首格上沿／尾格下沿，框里从列端边连进来的版框线 ≥1 行记旗＋`cells_foreign[].end_rows`，量法抽成 `seg.end_rule.end_frame_rows`，与 `cut-tb-frame` 尺子、`cell_shrink.end_rule_trim` 同一把（`cut-tb-frame` 数不变）。为什么：原有规则旗（cell_frame_ink／cell_frame_line）看框外的墨与穿出框两边的横线，在 054 册 cv0.9.4 旧包的 278 个带框列端格上只抓到 109（39%），夹注半格宽的框尤其漏；新旗在同一批上抓到 277。**这不是修切分**：带框的字框要靠 `end_rule_trim`（v0.10.32 起缺省开）重切才掉；书层钉在 cv 0.9.4／0.10.15 的册（全唐文 031–060、121–248）没有它。
 - **新参数 `cut_gate.end_frame_hold_rows`（缺省 0＝关，不进参数 dump；CV2 12-10，CV0 同意全唐文书层试用）**：开了（如写 1）则带 `cell_end_frame` 且框线行数 ≥ 该值的列端格，char_decide 降回待审（`seg_defect`，细分 `frame_residue`，人裁格不动），与 `foreign_hold_nb` 同一条 hold 路；缺省关逐字节不变，已登记 code_equiv（cut_gate、seed_admit_cell_state，全唐文 054 八页）。书层只写 QTW、1–2 周后核查准（<0.8 撤）。
 - PATCH（12-10，CV0，Book T24）：**配置组层可写 `codepoints:`**（几部书共用的码位归一，如汉书组 别→別、晩→晚、屛→屏、巻→卷）；垫在书级码位最底下：组 < `config/codepoints.yaml` < 基础配置 < 册 yaml < 运行覆盖，逐条覆盖。组里没写时逐位不变，0 步指纹变（L0）。
