@@ -25,6 +25,7 @@ from ..products.kinds.columns import PageWindows
 from ._colview import merged_windows
 from ._warpmap import ColumnMapper
 from ..seg.end_rule import EndRuleTrimParams
+from ..seg.frame_detect import FrameDetectParams, detect_column, erase_patch
 from ..seg.frame_strip import FrameStripParams, frame_strip
 
 
@@ -539,7 +540,7 @@ def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, pad
 
 #: `CellShrinkParams` 序列化去键表（缺省关的开关不进 dump，没开的书 `params_hash` 与加字段之前逐位相同）。
 #: 值是 None 才去键（对象开关：开了是个参数对象，`{}` 也算开）。
-_DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip")
+_DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip", "frame_detect")
 #: 值为假就去键。
 _DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "bracket_vline_cut", "inner_frame_cut",
                 "inner_frame_local", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile", "inner_frame_only", "inner_frame_fit2",
@@ -733,6 +734,11 @@ class CellShrinkParams(BaseModel):
     """字块里圈框／方框剥除（CV2 2026-12-08，KX 康熙字典殿本）：圆圈包大字、八角／圆角方框包小字，把框的像素抹白，只改 `char_patch`，
     格框、`bbox_page` 不动；与字连成一块的框不动。走 `_extract_column`（逐列抽字与 `render` 再生两条路一致）。判据见 `seg.frame_strip`。
     缺省 None＝关，不进 dump；按书开（版式差异大，康熙字典殿本书层写 `frame_strip: {}` 开）。"""
+    frame_detect: FrameDetectParams | None = None
+    """整列图上先找整个框再按轮廓抹线（CV2 2026-12-10，接 KX 康熙字典殿本带框字研究）：八角书名框（跨 2–5 小行格）、字头圈；
+    抹框线自己的像素，只改 `char_patch`，格框、`bbox_page` 不动；框内格写 `CharRec.in_frame`（kind／group／pos／n）并**跳过逐格 `frame_strip`**
+    （避免重复剥伤字），框外格仍走 `frame_strip` 兜底。框内须全是夹注格（字头大字、版框边空框不收）。判据见 `seg.frame_detect`。
+    走 `_extract_column`（逐列抽字与 `render` 再生两条路一致）。缺省 None＝关，不进 dump、产物无 `in_frame` 键，逐字节不变；按书开（殿本书层写 `frame_detect: {}`）。"""
     manual_ink_fit_foreign: bool = True
     """`manual_ink_fit` 开着时再把**框内的邻字残笔**抹白（`_manual_fit_crop(drop_foreign=True)`）：框外扩 0.3 倍框高宽的窗口里，
     一块连通墨在框内的不到三成（`_FOREIGN_IN_MAX`），就算邻字的笔画，它落在框内的那截抹白、不撑墨框（框内墨被抹得只剩不到两成时整格不抹）。
@@ -1372,7 +1378,7 @@ class CellShrinkStep(Step):
         # 产物还报「新鲜、跳过」，改了等于没改（feedback_fingerprint_book_deps）。
         book_deps=("frame_bar_strategy",),
         code_deps=("open_guji_cv.clustering.extractor", "open_guji_cv.clustering.crop_quality",
-                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule", "open_guji_cv.seg.frame_strip",
+                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule", "open_guji_cv.seg.frame_strip", "open_guji_cv.seg.frame_detect",
                    "open_guji_cv.steps.occlusion", "open_guji_cv.steps.seal_detect",
                    "open_guji_cv.impl.keben.patch_clean", "open_guji_cv.steps._colview"),
     )
@@ -1583,9 +1589,56 @@ class CellShrinkStep(Step):
             pairs = clean(img, pairs, ink_threshold=128)
         if p.speck_clean is not None:
             pairs = [(inst, None if pt is None else speck_clean(pt, p.speck_clean)) for inst, pt in pairs]
+        in_frame_idx: set[int] = set()
+        if p.frame_detect is not None:
+            in_frame_idx = self._apply_frame_detect(img, cc, pairs, p.frame_detect)
         if p.frame_strip is not None:
-            pairs = [(inst, None if pt is None else frame_strip(pt, p.frame_strip)) for inst, pt in pairs]
+            pairs = [(inst, pt if (pt is None or id(inst) in in_frame_idx) else frame_strip(pt, p.frame_strip)) for inst, pt in pairs]
         return pairs
+
+    @staticmethod
+    def _apply_frame_detect(img: np.ndarray, cc: ColumnCells, pairs: list, fp: FrameDetectParams) -> set[int]:
+        """整列找框：框内格的字块按轮廓抹框线并给 `inst.in_frame` 记标记；返回已处理格（`id(inst)`）的集合，供跳过逐格 frame_strip。"""
+        h, w = img.shape[:2]
+        x_lo, x_hi = cc.content_x or (0.0, float(w))
+        jiazhu_pos = {c.pos for c in cc.cells if c.kind in ("jiazhu_a", "jiazhu_b")}
+        live = [(inst, pt) for inst, pt in pairs if pt is not None and getattr(pt, "size", 0) > 0]
+        y_lo = float(cc.border_top or 0.0)
+        y_hi = float(cc.border_bottom if cc.border_bottom is not None else h - 1)
+        det = detect_column(img, x_lo, x_hi, y_lo, y_hi, fp)
+        if det.kill is None:
+            return set()
+
+        def center(inst):
+            b = inst.bbox
+            return (b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0
+
+        # 框内须全是夹注格（字头大字、版框边空框不收）
+        groups: list[tuple[str, int, list]] = []
+        for gi, f in enumerate(sorted(det.frames, key=lambda f: (f.y0, f.x0))):
+            members = [inst for inst, _ in pairs if f.contains(*center(inst))]
+            if members and all((int(i.idx) + 1) in jiazhu_pos for i in members):
+                groups.append(("shuming", gi, sorted(members, key=lambda i: (center(i)[1], center(i)[0]))))
+        for gi, c in enumerate(sorted(det.circles, key=lambda c: (c.cy, c.cx))):
+            members = [inst for inst, _ in pairs if c.contains(*center(inst))]
+            if members:
+                groups.append(("circle", gi, sorted(members, key=lambda i: center(i)[1])))
+        if not groups:
+            return set()
+        done: set[int] = set()
+        by_inst = {id(inst): k for k, (inst, _) in enumerate(pairs)}
+        for kind, gi, members in groups:
+            for pos, inst in enumerate(members):
+                if id(inst) in done:
+                    continue
+                inst.in_frame = {"kind": kind, "group": gi, "pos": pos, "n": len(members)}      # type: ignore[attr-defined]
+                done.add(id(inst))
+                k = by_inst[id(inst)]
+                pt = pairs[k][1]
+                if pt is not None and getattr(pt, "size", 0) > 0:
+                    x0, y0, x1, y1 = (int(round(v)) for v in inst.bbox)
+                    pairs[k] = (inst, erase_patch(pt, det.kill, (x0, y0), fp.fringe_grow))
+        return done
 
     # ── 多候选试切（Step7「切分裁决」板块要看的数据）────────────────────
     def _cand_variants(self, ctx: RunContext, page: int, cc: ColumnCells,
@@ -1802,6 +1855,7 @@ class CellShrinkStep(Step):
                 width=float((tight_bbox or bbox)[2] - (tight_bbox or bbox)[0]),
                 flags=flags, patch_key=patch_key,
                 cand_variants=cand_variants,
+                in_frame=getattr(inst, "in_frame", None),
             ))
         return ColumnChars(col=cc.col, ok=True, n_instances=len(recs), chars=recs, alt_id=alt_id)
 

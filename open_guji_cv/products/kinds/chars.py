@@ -57,10 +57,20 @@ class CharRec(BaseModel):
     width: float = 0.0  # 紧框宽（px）
     flags: list[str] = Field(default_factory=list)  # 缩框时打的标记（切笔、带渣等，见 cell_shrink）
     patch_key: str | None = None           # 缓存里的键；empty 格没有图块
+    in_frame: dict | None = None
+    """框内格标记（2e `frame_detect` 开时，CV2 2026-12-10）：`{kind: shuming|circle, group: 本列第几个框, pos: 框内第几格（0 起、自上而下）, n: 框内共几格}`。
+    供 3d／判定字按「框内应是书名」校验。没开 `frame_detect` 或不在框内为 None，**不落盘**（产物逐字节不变）。"""
     cand_variants: list[CandidatePatch] = Field(default_factory=list)
     """这个格位邻接的多候选切点，每候选一份试切字块；空列表 = 两侧都是单一
     候选（不需要人裁决），`bbox_col`/`patch_key` 就是唯一答案，下游忽略此
     字段完全不受影响（向后兼容）。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_none_in_frame(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("in_frame") is None:
+            d.pop("in_frame", None)
+        return d
 
 
 class ColumnChars(BaseModel):
