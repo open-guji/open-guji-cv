@@ -1595,14 +1595,19 @@ class CellShrinkStep(Step):
         if p.frame_detect is not None:
             in_frame_idx = self._apply_frame_detect(ctx, page, img, cc, pairs, p.frame_detect)
         if p.frame_strip is not None:
-            pairs = [(inst, pt if (pt is None or id(inst) in in_frame_idx) else frame_strip(pt, p.frame_strip)) for inst, pt in pairs]
+            # 框内格已按轮廓抹线，跳过逐格 frame_strip（避免伤字）；只框首、框尾那格（框帽、框底常落在字中、没进轮廓掩膜）再跑一遍兜底
+            def _end_cell(inst):
+                f = getattr(inst, "in_frame", None)
+                return bool(f) and f["kind"] == "shuming" and f["pos"] in (0, f["n"] - 1)
+            pairs = [(inst, pt if (pt is None or (id(inst) in in_frame_idx and not _end_cell(inst))) else frame_strip(pt, p.frame_strip))
+                     for inst, pt in pairs]
         return pairs
 
     @staticmethod
     def _apply_frame_detect(ctx: RunContext, page: int, img: np.ndarray, cc: ColumnCells, pairs: list, fp: FrameDetectParams) -> set[int]:
         """整列找框：框内格的字块按轮廓抹框线并给 `inst.in_frame` 记标记；返回已处理格（`id(inst)`）的集合，供跳过逐格 frame_strip。"""
         h, w = img.shape[:2]
-        jiazhu_pos = {c.pos for c in cc.cells if c.kind in ("jiazhu_a", "jiazhu_b")}
+        jiazhu_pos = {c.pos for c in cc.cells if c.kind.startswith("jiazhu")}   # a／b／solo（單行小注）
         live = [(inst, pt) for inst, pt in pairs if pt is not None and getattr(pt, "size", 0) > 0]
         y_lo = float(cc.border_top or 0.0)
         y_hi = float(cc.border_bottom if cc.border_bottom is not None else h - 1)
@@ -1613,7 +1618,7 @@ class CellShrinkStep(Step):
             wins = merged_windows(ctx, page)
             wrec = wins.column(cc.col)
             if wrec is not None:
-                wide = wide_gray_column(ctx.raw_page(page), ColumnMapper.of(wins.page_size[0], wrec), w, h, pad)
+                wide = wide_gray_column(ctx.luma_page(page), ColumnMapper.of(wins.page_size[0], wrec), w, h, pad)
         except Exception:  # noqa: BLE001 —— 原图／映射取不到就退回列图
             wide = None
         if wide is not None:

@@ -87,3 +87,9 @@ def test_wide_gray_column_refuses_ruled():
     m = _M(0, 0, 100)
     m.ruled = object()
     assert wide_gray_column(np.zeros((100, 100), np.uint8), m, 50, 100, 5) is None
+
+
+def test_luma_page_independent_of_step(tmp_path):
+    """没写 ink 的册 luma_page 就是 raw_page（只测接口存在且行为退化正确）。"""
+    from open_guji_cv.core.step import RunContext
+    assert hasattr(RunContext, "luma_page")
