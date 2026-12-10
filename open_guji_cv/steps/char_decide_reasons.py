@@ -34,6 +34,12 @@ LIB_SPARSE = 2
 PAGE_MIN, COL_MIN = 10, 5
 COL_AGREE_MAX = 0.5
 FRAG_REL, FRAG_ASPECT = 0.6, 0.35
+#: 并格判据（manager T27，QTW 12-10 随机看图：宽高比>1.6 的格抽样约 85% 是夹注双字并一格）：cell_shrink 格框 宽/高 超过它归 seg_defect。
+#: 不同步这条时，并格被机器读成怪字、库判 diff，会被本模块写成 lib_missing／ref_gap（CV4 名下），盖掉 manager 的 seg_defect。
+WIDE_ASPECT = 1.6
+#: 符号格（manager SJ 12-08）：整理本这位空，机器字落在口囗□日四，或库前三含圈号○；框没切坏，不归 seg_defect
+SYMBOL_CELL_CHARS = "口囗□日四"
+SYMBOL_CIRCLE = "○"
 _GARBLE = {"ctx_garble_shape", "shadow_veto", "ctx_garble_rare"}
 _VARIANT = {"ref_lib_variant", "variant_indirect", "replace_form", "channel_off"}
 PIN_REMAPPED_DOUBT = "manual_cells_remapped"
@@ -109,6 +115,7 @@ class Cell:
     bleed: bool = False
     ref_by_design: bool = False
     frag: bool = False
+    wide: bool = False
 
     @property
     def codes(self) -> set[str]:
@@ -236,6 +243,12 @@ def _group_kind(c: Cell, x: Context | None = None) -> str | None:
     return "group_abstain"
 
 
+def is_symbol_cell(c: Cell) -> bool:
+    if c.ref:
+        return False
+    return bool(c.char) and c.char in SYMBOL_CELL_CHARS or SYMBOL_CIRCLE in [cd[0] for cd in c.cands[:3] if cd]
+
+
 def _occluded(c: Cell) -> bool:
     return "occluded" in c.codes or bool(c.evidence.get("occluded"))
 
@@ -277,7 +290,8 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "recheck": lambda c, x: False,
     "manual_cells_remapped": lambda c, x: PIN_REMAPPED_DOUBT in c.codes,
     "seg_defect": lambda c, x: c.src == SELFCHECK_SRC or bool(c.codes & {"seg_defect", JIAZHU_UNEVEN, EVICT_REVIEW})
-        or (c.frag and not c.ref),
+        or c.wide or (c.frag and not c.ref and not is_symbol_cell(c)),
+    "symbol_cell": lambda c, x: is_symbol_cell(c),
     "occluded_with_ref": lambda c, x: _occluded(c) and c.has_ref and not _occluded_hard_ref(c),
     "occluded_no_ref": lambda c, x: _occluded(c) and not _occluded_hard_ref(c),
     "seg_page_unaligned": lambda c, x: c.page_kind is None and not c.ref_by_design and (
@@ -298,6 +312,7 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "lib_missing": lambda c, x: c.lib_miss,
     "garble_gate": lambda c, x: bool(c.codes & _GARBLE) and c.has_ref,
     "ref_gap": lambda c, x: not c.ref and not c.ref_by_design,
+    "ref_none_solo": lambda c, x: c.ref_by_design and not c.has_ref and lib_unrecognized_kind(c, x) != "human_unbound",
     "variant_pair": _variant_with_ref,
     "near_form_guard": _near_form,
     "lib_sparse_agree": lambda c, x: False,
@@ -354,6 +369,10 @@ def detail_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
         return f"{c.ref or ''}>{c.char or ''}"
     if reason == "glyph_pending":
         return c.pua_code or ""
+    if reason == "lib_unrecognized":
+        return f"{lib_unrecognized_kind(c, ctx)}:{c.ref or ''}"
+    if reason == "ref_none_solo":
+        return c.char or ""
     if reason == "ref_lacuna" and c.ref and any(0xE000 <= ord(x) <= 0xF8FF or ord(x) >= 0xF0000 for x in c.ref):
         return "/".join(f"U+{ord(x):04X}" for x in c.ref)
     if reason == "ruling_conflict" and "human_unbound" in c.codes:
@@ -374,7 +393,14 @@ def classify(c: Cell, ctx: Context) -> str:
             if not c.has_ref:
                 continue
             n = lib_own_n(c, ctx)
-            if n is not None and n >= 1:
+            if n is None:
+                # 字形库刻例数读不到（库缺／空／读错）：不知道「库里有没有这个字」，不能说库缺字。
+                # 2026-12-10 全量 100 格 lib_missing 里 99 格整理本字在本书库 ≥3 例（QTW 随机看图）；
+                # lib_miss 码＝5a 判 diff（图不像任何刻例），不是库缺字 → 落库认不出（细分 lib_diff）
+                if c.codes & _GARBLE:
+                    return "garble_gate"
+                r = "lib_unrecognized"
+            elif n >= 1:
                 if n <= LIB_SPARSE:
                     return "lib_sparse_dissent"
                 if c.codes & _GARBLE:
@@ -437,8 +463,8 @@ def _ref_by_design(align: dict | None) -> bool:
     return any(n in str(ar.get("note") or "") for n in NOREF_NOTES)
 
 
-def _shrink_sets(shr: dict | None) -> tuple[set[str], set[str]]:
-    """(碎片格 id, boundary_ink 旗的格 id)。"""
+def _shrink_sets(shr: dict | None) -> tuple[set[str], set[str], set[str]]:
+    """(碎片格 id, boundary_ink 旗的格 id, 并格嫌疑格 id)。"""
     shr = shr or {}
     bleed = {ch["id"] for key in ("columns", "alt_columns") for col in shr.get(key) or []
              for ch in col.get("chars") or [] if "boundary_ink" in (ch.get("flags") or [])}
@@ -454,11 +480,12 @@ def _shrink_sets(shr: dict | None) -> tuple[set[str], set[str]]:
         v = sorted((w * h) ** .5 for w, h, j in boxes.values() if j == jz)
         if len(v) >= 5:
             med[jz] = v[len(v) // 2]
+    wide = {cid for cid, (w, h, _) in boxes.items() if h and w / h > WIDE_ASPECT}
     frag = set()
     for cid, (w, h, jz) in boxes.items():
         if jz in med and ((w * h) ** .5 < FRAG_REL * med[jz] or min(w, h) / max(w, h) < FRAG_ASPECT):
             frag.add(cid)
-    return frag, bleed
+    return frag, bleed, wide
 
 
 def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
@@ -473,7 +500,8 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     cands = {c["id"]: c.get("candidates") or [] for col in gm.get("columns", []) for c in col.get("chars", [])}
     kind = _page_kind(ctx, page)
     by_design = _ref_by_design(align)
-    frags, bleeds = _shrink_sets(_dump(ctx, "char_index", page))
+    frags, bleeds, wides = _shrink_sets(_dump(ctx, "char_index", page))
+    none_cols = {int(c) for c in align.get("none_cols") or []}
     rs = _dump(ctx, "cells", page) or {}
     remap_cols = {int(c["col"]) for c in rs.get("columns") or [] if PIN_REMAPPED_DOUBT in (c.get("flags") or [])}
     out: dict[str, Cell] = {}
@@ -492,8 +520,9 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
                             doubts=list(ch.get("doubts") or []) + ([PIN_REMAPPED_DOUBT] if remap else []),
                             evidence=dict(ch.get("evidence") or {}),
                             pua_code=(ch.get("evidence") or {}).get("pua_code") or ch.get("pua_code"),
-                            col_agree=agree, page_kind=kind, ref_by_design=by_design,
-                            frag=cid in frags, bleed=cid in bleeds)
+                            col_agree=agree, page_kind=kind,
+                            ref_by_design=by_design or int(col.get("col", -1)) in none_cols,
+                            frag=cid in frags, bleed=cid in bleeds, wide=cid in wides)
     return out
 
 

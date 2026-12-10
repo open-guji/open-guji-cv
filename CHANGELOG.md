@@ -6,6 +6,13 @@
 
 ## [未发版]
 
+## [0.10.58] - 2026-12-10
+
+> 发版说明（CV0）：PATCH，从 dev 切，QTW／GM2 要（待审原因标签修正）。配 manager 含 287a0fa（R04）的 PATCH。
+> - **指纹变更：只 char_decide 起过期**（char_decide_reasons 是它的 code_dep）；重算只改待审原因标签（pending_reason／detail），不改放行与录文。各书从 char_decide 起重标由 GM2 安排；出过 v0.1 的册是否重标按 GM2／Book 口径。
+- PATCH（QTW 12-10）：收尾待审原因对齐 manager T27：并格（宽高比>1.6）先判 seg_defect，符号格先于碎片判，align none_cols 列算无参照；库刻例数读不到时不再标 lib_missing（改 lib_unrecognized），真 0 例才 lib_missing。
+- PATCH（Sheldon 12-10 同意）：待审原因副本加 R04 `ref_none_solo`（无参校本·单证据），收尾直接写。
+
 ## [0.10.57] - 2026-12-10
 
 > 发版说明（CV0）：PATCH，从 dev 切；指纹对 v0.10.56 0 步变（c3c0246d 已登 code_equiv）。各书不用升，用 `row_segment.jiazhu_pair_wide_aspect` 的书（全唐文）升。

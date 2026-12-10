@@ -215,6 +215,14 @@
    "reviewer": "llm_then_human",
    "priority": 53
   },
+  "ref_none_solo": {
+   "code": "R04",
+   "category": "reference",
+   "route": "llm",
+   "owner": "CV4",
+   "reviewer": "llm_then_human",
+   "priority": 59
+  },
   "ref_ocr_diff": {
    "code": "P01",
    "category": "mismatch",
