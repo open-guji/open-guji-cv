@@ -42,3 +42,17 @@ def test_ring_ink():
     g[38:62, 38:62] = 0                                          # 框外 2px 一圈全黑
     g[40:60, 40:60] = 255
     assert ring_ink(g, box, 3) > 0.5
+
+
+def test_wide_pair_like_needs_clear_waist():
+    """笔画相连的宽单字（中缝不白）不是并排两字；中缝全白的才是（QTW 12-10 抽看：115:62:7「遺」被拆）。"""
+    import numpy as np
+    from open_guji_cv.impl.keben import jiazhu_split as js
+    pair = np.full((200, 350), 255, np.uint8)
+    pair[20:180, 20:150] = 0
+    pair[20:180, 200:330] = 0           # 两块之间 50px 全白
+    assert js.wide_pair_like(pair, 128, 1.4)
+    joined = pair.copy()
+    joined[90:130, :] = 0               # 横贯中缝的粗笔
+    joined[20:180, 170:190] = 0         # 竖连中缝
+    assert not js.wide_pair_like(joined, 128, 1.4)

@@ -674,7 +674,29 @@ def wide_pair_like(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD, aspect
     ys = np.flatnonzero(strip_edge_rules((patch < ink_threshold).astype(np.uint8)).sum(1) >= 2)
     if ys.size < 5 or (ys[-1] - ys[0] + 1) < PAIR_WIDE_H * patch.shape[0]:      # 「一」「二」「三」扁而矮，不是并排两字
         return False
-    return _ink_aspect(patch, ink_threshold) >= aspect and _ink_wfrac(patch, ink_threshold) >= PAIR_WIDE_FILL
+    if not (_ink_aspect(patch, ink_threshold) >= aspect and _ink_wfrac(patch, ink_threshold) >= PAIR_WIDE_FILL):
+        return False
+    return _waist_ratio(patch, ink_threshold) <= PAIR_WIDE_WAIST
+
+
+PAIR_WIDE_WAIST = 0.02   # 并排两字中缝要几乎是白的：中段（墨宽 28–72%）最细处墨÷墨高 ≤ 此值。笔画相连的单字「洛」0.037（115:62:7，QTW 12-10 抽看），
+                         # 真并排 355 个并格里除相连的「水歛」0.033 外都 ≤0.010
+
+
+def _waist_ratio(patch: np.ndarray, ink_threshold: int) -> float:
+    b = strip_edge_rules((patch < ink_threshold).astype(np.uint8))
+    xs = np.flatnonzero(b.sum(axis=0) >= 2)
+    ys = np.flatnonzero(b.sum(axis=1) >= 2)
+    if xs.size < 10 or ys.size < 10:
+        return 1.0
+    x0, x1 = int(xs[0]), int(xs[-1])
+    span = x1 - x0 + 1
+    ih = int(ys[-1]) - int(ys[0]) + 1
+    h = b.shape[0]
+    xp = b[int(0.12 * h):int(np.ceil(0.88 * h))].sum(axis=0).astype(float)
+    sm = np.convolve(xp, np.ones(5) / 5.0, mode="same")
+    lo, hi = x0 + int(span * 0.28), x0 + int(np.ceil(span * 0.72))
+    return float(sm[lo:hi + 1].min()) / max(ih, 1)
 
 
 def _ink_left(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> float:
