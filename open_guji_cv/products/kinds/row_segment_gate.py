@@ -47,6 +47,8 @@ class CellForeign(BaseModel):
     hits 里只有 cell_foreign_blob 的格＝矩形量没过阈值、按字块量过了。None 不落盘。"""
     nb_rect: float | None = None
     """照矩形框量的邻字墨比例（`CutGateParams.seam_mask` 开、且这格带折线时才有；这时 `nb` 是按折线抹墨后的值）。None 不落盘。"""
+    end_hold: bool = False
+    """拦截档是列端带框（`CutGateParams.end_frame_hold_rows`）促成的（`hold` 同时为 True；邻字墨档已拦的不记）：定字收尾细分写 frame_residue。False 不落盘。"""
     end_rows: int | None = None
     """列首／尾字框里从列端边连进来的版框线行数（`CutGateParams.end_frame_rows`，报了 cell_end_frame 的格才有）。None 不落盘。"""
     hold: bool = False
@@ -60,6 +62,8 @@ class CellForeign(BaseModel):
                 d.pop("hold", None)
             if d.get("nb_blob") is None:
                 d.pop("nb_blob", None)
+            if not d.get("end_hold"):
+                d.pop("end_hold", None)
             if d.get("end_rows") is None:
                 d.pop("end_rows", None)
             if d.get("nb_rect") is None:

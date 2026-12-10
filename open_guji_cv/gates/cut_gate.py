@@ -214,6 +214,11 @@ class CutGateParams(BaseModel):
     #: `cell_shrink.end_rule_trim` 同一个量法，参数同值；1px 也算带，Sheldon 12-02 定）。只记旗不拦；`end_rule_trim` 开着时这里报的是
     #: 剥不掉的残留（穿线笔画护栏拦下、线认不出的弱线）。印章压着的格、骑线格不量。0＝关。缺省值时不进参数 dump。
     end_frame_rows: int = 1
+    #: **列端带框拦截档**（2026-12-10，CV0 批「全唐文书层试」；缺省 0＝关，关时不进参数 dump、产物逐字节不变）：列首／尾字框带版框线行数
+    #: ≥ 此值（取与 `end_frame_rows` 的较大者）的格在 `cells_foreign` 里记 `hold: true`＋`end_hold: true`，走与 `foreign_hold_nb` 同一条 hold 路：
+    #: 定字收尾把这格（含已机器放行的）降回待审，doubt seg_defect、细分 `frame_residue`（manager 早已认，「框线残笔当成笔画」）；人裁格不动。
+    #: 邻字墨档已拦的格不重复记 end_hold（细分仍写 bleed）。要先跑 `end_rule_trim` 剥过再量，所以拦下的是剥不掉的残留。
+    end_frame_hold_rows: int = 0
     #: **高置信拦截档**（2026-11-30，CV0；Sheldon 定「高置信时拦下」）：邻字墨 nb ≥ `foreign_hold_nb` 的格在
     #: `cells_foreign` 里记 `hold: true`，定字收尾（`char_decide`，`seed_admit_cell_state._foreign_hold_pass`）把这格（含已机器放行的）降回待审，doubt seg_defect（`pending_reason`＝seg_defect）、
     #: 细分 bleed。0＝关（只记旗）。标定：人审 186 张里 nb≥0.3 史記 6/6、全唐文 4/4、脉经 2/5、朱楓林集 0/1，
@@ -326,6 +331,8 @@ class CutGateParams(BaseModel):
                 d.pop("side_clip_cells", None)
             if self.end_frame_rows == 1 or not self.foreign_ink:
                 d.pop("end_frame_rows", None)
+            if self.end_frame_hold_rows <= 0 or not self.foreign_ink:
+                d.pop("end_frame_hold_rows", None)
             if not self.cell_quality:
                 for k in ("cell_quality", "quality_hold_heads", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
                           "quality_hold_col_n", "quality_hold_col_min", "quality_keep"):
@@ -780,6 +787,10 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             if names:
                 # 带折线的格：拦截档的阈值是照矩形量标定的，仍按矩形量判，另要抹墨后字块里确实还留着邻字墨
                 fr = f if erase[i] is None else foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr)
+                nb_hold = bool(p.foreign_hold_nb and fr["nb"] >= p.foreign_hold_nb and fr["own_h"] >= p.foreign_hold_min_own_h
+                               and (erase[i] is None or f["nb"] >= p.foreign_nb_min))
+                end_hold = bool(p.end_frame_hold_rows > 0 and "cell_end_frame" in names and not nb_hold
+                                and end_rows >= max(p.end_frame_hold_rows, p.end_frame_rows))
                 per_cell.setdefault(col.col, []).append(CellForeign(
                     nb_blob=None if nbb is None else round(nbb, 4),
                     slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
@@ -789,8 +800,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                     thick=None if thick is None else round(thick, 4),
                     side=None if side is None else round(side, 4),
                     end_rows=end_rows if "cell_end_frame" in names else None,
-                    hold=bool(p.foreign_hold_nb and fr["nb"] >= p.foreign_hold_nb and fr["own_h"] >= p.foreign_hold_min_own_h
-                              and (erase[i] is None or f["nb"] >= p.foreign_nb_min))))
+                    hold=nb_hold or end_hold, end_hold=end_hold))
     desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
             "cell_frame_line": "字框上下沿压进横框线", "cell_end_frame": "列首／尾字框带着上下版框线（1px 也算）", "cell_nonchar_ink": "字框里的墨不成笔画（印章残墨、折痕、污点，或没墨）"}
     for rc in man.columns:

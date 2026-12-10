@@ -6,6 +6,7 @@
 
 ## [未发版]
 - **指纹变更（cut_gate 起过期，flag 只记不拦；CV2 12-10，Sheldon 看到全唐文 054 册 p171／p178 夹注列尾「一」框带着下版框线）**：出口闸新格旗 `cell_end_frame`（`cut_gate.end_frame_rows`，缺省 1＝开，写 0 关，缺省值不进参数 dump）：列首格上沿／尾格下沿，框里从列端边连进来的版框线 ≥1 行记旗＋`cells_foreign[].end_rows`，量法抽成 `seg.end_rule.end_frame_rows`，与 `cut-tb-frame` 尺子、`cell_shrink.end_rule_trim` 同一把（`cut-tb-frame` 数不变）。为什么：原有规则旗（cell_frame_ink／cell_frame_line）看框外的墨与穿出框两边的横线，在 054 册 cv0.9.4 旧包的 278 个带框列端格上只抓到 109（39%），夹注半格宽的框尤其漏；新旗在同一批上抓到 277。**这不是修切分**：带框的字框要靠 `end_rule_trim`（v0.10.32 起缺省开）重切才掉；书层钉在 cv 0.9.4／0.10.15 的册（全唐文 031–060、121–248）没有它。
+- **新参数 `cut_gate.end_frame_hold_rows`（缺省 0＝关，不进参数 dump；CV2 12-10，CV0 同意全唐文书层试用）**：开了（如写 1）则带 `cell_end_frame` 且框线行数 ≥ 该值的列端格，char_decide 降回待审（`seg_defect`，细分 `frame_residue`，人裁格不动），与 `foreign_hold_nb` 同一条 hold 路；缺省关逐字节不变，已登记 code_equiv（cut_gate、seed_admit_cell_state，全唐文 054 八页）。书层只写 QTW、1–2 周后核查准（<0.8 撤）。
 - PATCH（12-10，CV0，Book T24）：**配置组层可写 `codepoints:`**（几部书共用的码位归一，如汉书组 别→別、晩→晚、屛→屏、巻→卷）；垫在书级码位最底下：组 < `config/codepoints.yaml` < 基础配置 < 册 yaml < 运行覆盖，逐条覆盖。组里没写时逐位不变，0 步指纹变（L0）。
 - PATCH（12-10，CV0，CV1 复盘要）：bench 预设组 `@layout-change`（第一步产物变更护栏：版面各 bench＋`cut-2d`、`cut-gate`＋新 bench `layout-dianben-sha` 殿本 border_detect 与 main 包逐字节同）；`guji bench run @layout-change --book <书> --job`。只动 eval，不动步骤指纹。
 - **3d 读每列 manifest 的 `quality_keep`**（CV2 144dee0 起 cut_gate 记；旧产物无此键回落 `cellq_keep`）；指纹已登记 code_equiv，不过期（CV3）

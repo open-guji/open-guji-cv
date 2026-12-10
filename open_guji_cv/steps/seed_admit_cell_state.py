@@ -677,6 +677,15 @@ def _seg_box_pass(ctx: RunContext, page: int, out: list, kinds,
 
 
 
+def _hold_rec(f) -> dict:
+    """拦截格记进 evidence.foreign_ink 的字典；列端带框档（`end_hold`）另带 end_rows，细分写 frame_residue。"""
+    d = {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
+    if getattr(f, "end_hold", False):
+        d["end_rows"] = getattr(f, "end_rows", None)
+        d["end_hold"] = True
+    return d
+
+
 def foreign_holds(ctx: RunContext, page: int) -> dict[str, dict]:
     """出口闸字框外来墨**高置信档**（cv `CutGateParams.foreign_hold_nb`，`row_segment_gate_manifest.columns[].cells_foreign[].hold`）
     → {格号: {nb, out, hl_rows}}。没有出口闸产物、旧产物没有 `cells_foreign`、书层把档关了（`foreign_hold_nb: 0`）都是空。"""
@@ -688,14 +697,14 @@ def foreign_holds(ctx: RunContext, page: int) -> dict[str, dict]:
         return {}
     # 备选遍（AltView）里换成备选切法的列：hold 是主切法格上量的，格号虽同、框不同，不能压到备选格上
     alt_cols = ctx.alt_cols(page) if hasattr(ctx, "alt_cols") else frozenset()
-    out = {f.char_id: {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
+    out = {f.char_id: _hold_rec(f)
            for col in getattr(man, "columns", None) or [] if getattr(col, "col", None) not in alt_cols
            for f in getattr(col, "cells_foreign", None) or []
            if getattr(f, "hold", False) and f.char_id}
     for ac in _alt_quality_cols(ctx, page, man, alt_cols):      # 备选列：按备选框量的拦截（cut_gate.quality_hold_alt）
         for f in ac.cells_foreign:
             if getattr(f, "hold", False) and f.char_id:
-                out[f.char_id] = {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
+                out[f.char_id] = _hold_rec(f)
     return out
 
 
@@ -714,7 +723,7 @@ def alt_hold_pass(ctx: RunContext, page: int, res, amap: dict, detail: bool) -> 
         return 0
     from ..products.alt_id import alt_id_of, want_alt_id
     recs = [r for r in (getattr(man, "alt_quality", None) or []) if r.col in amap and alt_id_of(r) == want_alt_id(amap, r.col)]
-    holds = {f.char_id: {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
+    holds = {f.char_id: _hold_rec(f)
              for r in recs for f in r.cells_foreign if getattr(f, "hold", False) and f.char_id}
     if not holds:
         return 0
@@ -776,12 +785,13 @@ def _foreign_hold_pass(ctx: RunContext, page: int, out: list, holds: dict[str, d
             if rec.id in keep and rec.admit:   # `hold_keep_ref_agree`：机器＝参校且库首位高分，不降（记 evidence，不加 doubt）；keep 是前面算的，中途已被别的闸降掉的格照旧走下面（留 seg_defect 记号）
                 rec.evidence = {**(rec.evidence or {}), "foreign_ink": f, "hold_kept": "foreign_hold"}
                 continue
-            kind = f"cut_quality:{q_heads[rec.id]}" if q_heads and rec.id in q_heads else "bleed"
+            kind = (f"cut_quality:{q_heads[rec.id]}" if q_heads and rec.id in q_heads
+                    else "frame_residue" if f.get("end_hold") else "bleed")
             rec.evidence = {**(rec.evidence or {}), "foreign_ink": f, "seg_kind": kind}
             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect"]))
             if rec.admit:
                 _demote(rec, "foreign_hold")
-                hits.append(f"{rec.id}「{rec.char}」nb {f['nb']:.2f}")
+                hits.append(f"{rec.id}「{rec.char}」" + (f"列端框线 {f['end_rows']} 行" if f.get("end_hold") else f"nb {f['nb']:.2f}"))
                 rec.admit, rec.channel, rec.provenance = False, None, ""
                 n += 1
     if hits:

@@ -523,4 +523,26 @@ def test_foreign_flags_end_frame():
     assert not [f for f in run(500).flags if f.startswith("cell_end_frame")]     # 框收在线上方：不带框
     assert not [f for f in run(600, end_frame_rows=0).flags if f.startswith("cell_end_frame")]
     assert "end_frame_rows" not in cut_gate.CutGateParams().model_dump()
+    # 拦截档：缺省关；开了列尾带框格 hold＋end_hold，细分 frame_residue
+    assert not any(f.hold for f in run(600).cells_foreign)
+    assert "end_frame_hold_rows" not in cut_gate.CutGateParams().model_dump()
+    assert cut_gate.CutGateParams(end_frame_hold_rows=1).model_dump()["end_frame_hold_rows"] == 1
+    held = [f for f in run(600, end_frame_hold_rows=1).cells_foreign if f.hold]
+    assert [(f.slot, f.end_hold) for f in held] == [(3, True)]
+    assert not any(f.hold for f in run(500, end_frame_hold_rows=1).cells_foreign)
+    d = held[0].model_dump(mode="json")
+    assert d["hold"] and d["end_hold"] and "end_hold" not in cut_gate.CellForeign(slot=1, nb=0, out=0, hl_rows=0).model_dump(mode="json") if hasattr(cut_gate, "CellForeign") else True
     assert cut_gate.CutGateParams(end_frame_rows=0).model_dump()["end_frame_rows"] == 0
+
+
+def test_foreign_hold_pass_end_hold_kind_frame_residue():
+    """列端带框档（end_hold）拦下的格：细分 frame_residue（manager 已认），人裁不动。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_cell_state import _foreign_hold_pass, _hold_rec
+    a = NS(id="b:1:1:22", char="一", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
+    h = NS(id="b:1:1:21", char="乙", admit=True, channel="human", provenance="human", evidence={}, doubts=[])
+    f = NS(nb=0.0, out=0.0, hl_rows=0, end_hold=True, end_rows=3)
+    holds = {a.id: _hold_rec(f), h.id: _hold_rec(f)}
+    assert holds[a.id]["end_hold"] and holds[a.id]["end_rows"] == 3
+    assert _foreign_hold_pass(NS(log=lambda s: None), 1, [NS(chars=[a, h])], holds) == 1
+    assert not a.admit and a.doubts == ["seg_defect"] and a.evidence["seg_kind"] == "frame_residue" and h.admit
