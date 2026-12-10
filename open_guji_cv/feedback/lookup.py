@@ -678,7 +678,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                                    "或悄悄丢掉；先查原因（原图／glyph.db／字块缓存），确知可忽略时设 GUJI_LOOKUP_LENIENT=1") from e
             _logger.warning("human_chars(%s)：绑定表算不出来，退回按格号（GUJI_LOOKUP_LENIENT）：%r", book, e)
             bound = {}
-    from .events import EventLog, ai_may_override_human, counts_as_pin, event_level, is_user_ruling, iter_events_readonly
+    from .events import EventLog, ai_may_override_human, counts_as_pin, is_user_ruling, iter_events_readonly
     out: dict[str, tuple[str, str | None]] = {}
     skip_at: dict[str, dict] = {}
     nochar_at: dict[str, dict] = {}         # 现格号 → 最新一条无字人裁（图形／非字，human_by_u 开时）
@@ -805,10 +805,11 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                                           "event": e.id, "ts": e.ts}
                 continue
         if levels_on:
-            lv = event_level(e)
+            # 人裁＝`events.is_user_ruling`（2026-12-02 统一判据）；其余算钉的（AI 钉、actor=model 写 level=human、by=anon:<批次> 的自判）一律按 AI
+            lv = "human" if is_user_ruling(e) else "ai"
             if lv == "ai" and lv_of.get(key) == "human" and not ai_may_override_human(e):
                 continue            # 后写的 AI 不压人裁
-            lv_of[key] = lv or "ai"
+            lv_of[key] = lv
         out[key] = ch
         skip_at.pop(key, None)
         nochar_at.pop(key, None)
