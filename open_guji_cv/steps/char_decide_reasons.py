@@ -312,6 +312,7 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "lib_missing": lambda c, x: c.lib_miss,
     "garble_gate": lambda c, x: bool(c.codes & _GARBLE) and c.has_ref,
     "ref_gap": lambda c, x: not c.ref and not c.ref_by_design,
+    "ref_none_solo": lambda c, x: c.ref_by_design and not c.has_ref and lib_unrecognized_kind(c, x) != "human_unbound",
     "variant_pair": _variant_with_ref,
     "near_form_guard": _near_form,
     "lib_sparse_agree": lambda c, x: False,
@@ -370,6 +371,8 @@ def detail_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
         return c.pua_code or ""
     if reason == "lib_unrecognized":
         return f"{lib_unrecognized_kind(c, ctx)}:{c.ref or ''}"
+    if reason == "ref_none_solo":
+        return c.char or ""
     if reason == "ref_lacuna" and c.ref and any(0xE000 <= ord(x) <= 0xF8FF or ord(x) >= 0xF0000 for x in c.ref):
         return "/".join(f"U+{ord(x):04X}" for x in c.ref)
     if reason == "ruling_conflict" and "human_unbound" in c.codes:

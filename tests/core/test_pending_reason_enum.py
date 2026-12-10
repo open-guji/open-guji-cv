@@ -138,3 +138,12 @@ def test_lib_missing_needs_known_zero_count():
 def test_symbol_cell_before_frag():
     c = _cell(char="口", ref=None, frag=True)
     assert R.classify(c, _ctx()) == "symbol_cell"
+
+
+def test_no_ref_solo_not_lib_unrecognized():
+    # 12-10 Sheldon 同意新增 R04：本页／列没配参校本的单证据格不再叫「库认不出」
+    c = _cell(char="甲", ref=None, ref_by_design=True, cands=[["甲", 0.99]])
+    assert R.classify(c, _ctx()) == "ref_none_solo" and "ref_none_solo" in R.final_reasons_set()
+    assert R.detail_of("ref_none_solo", c, _ctx()) == "甲"
+    hu = _cell(char="甲", ref=None, ref_by_design=True, doubts=["human_unbound"], evidence={"human_unbound": {"char": "乙"}})
+    assert R.classify(hu, _ctx()) == "ruling_conflict"
