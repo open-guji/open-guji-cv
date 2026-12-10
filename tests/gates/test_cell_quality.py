@@ -94,6 +94,7 @@ def _fake_gate(monkeypatch, scores, wrong=None, **params):
     man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
     cells = SimpleNamespace(columns=[SimpleNamespace(col=1, period=120.0)])
     sc = [np.asarray(scores, np.float32)]
+    monkeypatch.setattr(cut_gate.cellq, "unusable", lambda name: None)      # 打分被 fake：别因本机缺 torch／权重走降级
     monkeypatch.setattr(cut_gate.cellq, "load_calib", lambda net, calib: None if wrong is None else {"fake": True})
     monkeypatch.setattr(cut_gate.cellq, "score_page",
                         lambda net, gray, cols, calib=None: sc if calib is None else (sc, [wrong]))
