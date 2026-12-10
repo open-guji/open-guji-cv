@@ -802,31 +802,6 @@ class CellShrinkParams(BaseModel):
         return d
 
 
-def _guarded_strip(gray: np.ndarray, fp: FrameStripParams, inst) -> np.ndarray:
-    """框内格抹轮廓线后的兜底（只管框帽、框底残线）：`frame_strip_mask` 的块里，线粗超过本列框线粗 1.4 倍的（字笔画）不抹。"""
-    import cv2
-    from ..seg.frame_strip import _grow_fringe, frame_strip_mask
-    lw = float(getattr(inst, "frame_line_w", 0.0) or 0.0)
-    if lw <= 0 or getattr(gray, "size", 0) == 0:
-        return gray
-    m = frame_strip_mask(gray, fp)
-    if not m.any():
-        return gray
-    n, lab = cv2.connectedComponents(m.astype(np.uint8), connectivity=8)
-    dt = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 3)
-    keep = np.zeros_like(m)
-    for i in range(1, n):
-        c = lab == i
-        if 2.0 * float(dt[c].max()) <= 1.4 * lw + 1.0:
-            keep |= c
-    if not keep.any():
-        return gray
-    keep = _grow_fringe(gray, keep, fp)
-    out = gray.copy()
-    out[keep] = 255
-    return out
-
-
 def _upright(ctx: RunContext, patch):
     """字块转回正。
 
@@ -1620,10 +1595,8 @@ class CellShrinkStep(Step):
         if p.frame_detect is not None:
             in_frame_idx = self._apply_frame_detect(ctx, page, img, cc, pairs, p.frame_detect)
         if p.frame_strip is not None:
-            # 框内格已按轮廓抹线，不再整格跑 frame_strip（会伤字：三→二）；但框帽、框底常落在字中没进轮廓掩膜（相邻两框连成一组时中间格也有），
-            # 对框内每格再做一遍**限粗**兜底：frame_strip 要抹的块里，笔画比本列框线粗（> 1.4×框线粗）的不抹（字的笔画粗、框线细）
-            pairs = [(inst, pt if pt is None else (_guarded_strip(pt, p.frame_strip, inst) if id(inst) in in_frame_idx else frame_strip(pt, p.frame_strip)))
-                     for inst, pt in pairs]
+            # 框内格已按轮廓抹线，跳过逐格 frame_strip（整格再跑会伤字：三→二、譌）；框帽、框底落在字中的由 `frame_detect` 自己向外找帽补进掩膜
+            pairs = [(inst, pt if (pt is None or id(inst) in in_frame_idx) else frame_strip(pt, p.frame_strip)) for inst, pt in pairs]
         return pairs
 
     @staticmethod
@@ -1654,11 +1627,6 @@ class CellShrinkStep(Step):
             det = detect_column(img, 0.0, float(w), y_lo, y_hi, fp)
         if det.kill is None:
             return set()
-        import cv2
-        _n, _lab = cv2.connectedComponents(det.kill.astype(np.uint8), connectivity=8)
-        _dt = cv2.distanceTransform(det.kill.astype(np.uint8), cv2.DIST_L2, 3)
-        _ws = [2.0 * float(_dt[_lab == i].max()) for i in range(1, _n)]
-        line_w = float(np.median(_ws)) if _ws else 0.0     # 本列框线粗（px）
 
         def center(inst):
             b = inst.bbox
@@ -1683,7 +1651,6 @@ class CellShrinkStep(Step):
                 if id(inst) in done:
                     continue
                 inst.in_frame = {"kind": kind, "group": gi, "pos": pos, "n": len(members)}      # type: ignore[attr-defined]
-                inst.frame_line_w = line_w      # type: ignore[attr-defined]
                 done.add(id(inst))
                 k = by_inst[id(inst)]
                 pt = pairs[k][1]

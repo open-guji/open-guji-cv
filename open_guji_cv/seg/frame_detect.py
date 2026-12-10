@@ -297,8 +297,43 @@ def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb
             ovl = min(f[4], kk[4]) - max(f[2], kk[2])
             if ovl >= 0.6 * min(f[4] - f[2], kk[4] - kk[2]) and abs(f[2] - kk[2]) < sc(60) and abs(f[4] - kk[4]) < sc(60) and kk[0] - f[0] >= 0.3:
                 drop.add(i)
-    return [Frame(x0=kk[1], y0=kk[2], x1=kk[3], y1=kk[4], ks=kk[5], score=round(kk[0], 2), half=kk[7])
-            for i, kk in enumerate(keep) if i not in drop]
+    frames = [Frame(x0=kk[1], y0=kk[2], x1=kk[3], y1=kk[4], ks=kk[5], score=round(kk[0], 2), half=kk[7])
+              for i, kk in enumerate(keep) if i not in drop]
+    for fr in frames:
+        _extend_caps(fr, S, corner, pitch, ins, p)
+    return frames
+
+
+def _extend_caps(fr: Frame, S: "_Scorer", corner, pitch: float, ins: int, p: FrameDetectParams) -> None:
+    """框帽／框底落在字中（相邻两框连成一组时尤其常见）：沿两条竖边向外找真帽——一行横线（≥ edge_cov）、两端连斜角、
+    两条竖边从这行到现框端一路连着（≥ side_cov）。只在 0.6 行距内找，取离现框端最远的一行（最外的帽）。"""
+    H = S.H
+    tl, _ = corner(fr.x0, 1, 1)
+    tr, _ = corner(fr.x1, -1, 1)
+    bl, _ = corner(fr.x0, 1, -1)
+    br, _ = corner(fr.x1, -1, -1)
+    reach = int(0.6 * pitch)
+    w_in = max(1, fr.x1 - fr.x0 - 2 * ins + 1)
+
+    def row_ok(r, up):
+        if not (0 <= r < H):
+            return False
+        cov = (S.R[r, fr.x1 - ins + 1] - S.R[r, fr.x0 + ins]) / w_in
+        c1, c2 = (tl[r], tr[r]) if up else (bl[r], br[r])
+        return cov >= p.edge_cov and min(c1, c2) >= 0.4 and c1 + c2 >= 1.2
+
+    best = None
+    for r in range(fr.y0 - 1, max(-1, fr.y0 - reach - 1), -1):        # 向上
+        if row_ok(r, True) and S.vcov(fr.x0, r + ins, fr.y0) >= p.side_cov and S.vcov(fr.x1, r + ins, fr.y0) >= p.side_cov:
+            best = r
+    if best is not None and best < fr.y0 - 2:
+        fr.y0 = int(best)
+    best = None
+    for r in range(fr.y1 + 1, min(H, fr.y1 + reach + 1)):             # 向下
+        if row_ok(r, False) and S.vcov(fr.x0, fr.y1, r - ins) >= p.side_cov and S.vcov(fr.x1, fr.y1, r - ins) >= p.side_cov:
+            best = r
+    if best is not None and best > fr.y1 + 2:
+        fr.y1 = int(best)
 
 
 def _ringcov(dd, cx, cy, r, n=180):
