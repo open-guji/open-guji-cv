@@ -1290,7 +1290,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect")
 #: 等于缺省值就去键。
-_DROP_IF_DEFAULT: dict[str, object] = {"nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.0, "row_pitch": "uniform", "frame_edge_near": 0.2, "cut_judge_scale": 1.0,
+_DROP_IF_DEFAULT: dict[str, object] = {"jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.0, "row_pitch": "uniform", "frame_edge_near": 0.2, "cut_judge_scale": 1.0,
                                        "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75, "body_slots_tol": 0.55,
                                        "grid_end_regrow": 60, "manual_nogeom": "refuse"}
 
@@ -1566,6 +1566,10 @@ class RowSegmentParams(BaseModel):
     #: 中段没有横向白带的格是左右结构的正文大字（鹹、指、刺、脉），不是并排两小字，从段里摘掉按整格切。2026-11-30 起缺省开（CV2 切字开关盘点）；
     #: 书层写 false 关（关时不进参数哈希）；套书 `segment_column` 没这个参数时缺省开当关，书层显式写 true 才报错。
     jiazhu_pair_check: bool = True
+    #: **「摘左右结构大字」不摘扁格**（2026-12-10 CV2，全唐文 069:20:1:6「字｜闕」等并排两小字被当整字摘出段、挤成一格）：
+    #: 格内墨框宽高比不小于它的，`jiazhu_pair_check` 不当左右结构整字（整字近方，宽高比 ≤1.33；并排两小字 ≥1.5）。
+    #: 书级；0＝关（缺省，不进参数哈希），建议 1.5。
+    jiazhu_pair_wide_aspect: float = 0.0
     #: **格类型分类器当雙行小注段判据的第二意见**（2026-11-30 CV2，Q3；`impl/keben/jiazhu_net`）：`models/<名>/model.pt` 的小 CNN 看一格
     #: （上下各带半格），判「大字／並排两小字／只有右半有字」。判据没认出、分类器认定並排两小字的格并进段（孤格小注、缝被字脚填死的行）；
     #: 判据认下、分类器认定大字的格从段里摘掉（左右结构大字肺、脉、神），段端收编也不收；段尾下一格认定只有右半的收成段尾单字。
@@ -2210,6 +2214,7 @@ class RowSegmentStep(Step):
                     **({"jiazhu_span_t": p.jiazhu_span_t} if p.jiazhu_span_t != 0.75 else {}),
                     **({"jiazhu_edge_trim": p.jiazhu_edge_trim} if p.jiazhu_edge_trim else {}),
                     **({"jiazhu_pair_check": True} if jiazhu_pair_check else {}),
+                    **({"jiazhu_pair_wide_aspect": p.jiazhu_pair_wide_aspect} if p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
                     **({"jiazhu_net": p.jiazhu_net} if p.jiazhu_net else {}),
                     **({"nested_pair_gate": p.nested_pair_gate} if p.nested_pair_gate and p.jiazhu_net else {}),
                     **({"nested_note": True} if p.nested_note_split and p.jiazhu_net else {}),

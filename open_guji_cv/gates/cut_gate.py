@@ -30,7 +30,7 @@ from ..products.kinds.row_segment_gate import CellForeign, CellQuality, CellRef
 from ..steps._colview import merged_windows
 from ..steps.column_geometry import TABLE_COLUMN_REJECT
 from . import cell_quality as cellq
-from .cell_foreign import blob_foreign, foreign_ink, page_threshold, seam_erase, side_clip, stroke_kernel, thick_ratio, to_tl
+from .cell_foreign import blob_foreign, foreign_ink, page_threshold, ring_ink, seam_erase, side_clip, stroke_kernel, thick_ratio, to_tl
 from .column_gate import COLUMN_GATE_SPEC
 from .row_segment_gate import ROW_SEGMENT_GATE_SPEC
 
@@ -219,6 +219,20 @@ class CutGateParams(BaseModel):
     #: 定字收尾把这格（含已机器放行的）降回待审，doubt seg_defect、细分 `frame_residue`（manager 早已认，「框线残笔当成笔画」）；人裁格不动。
     #: 邻字墨档已拦的格不重复记 end_hold（细分仍写 bleed）。要先跑 `end_rule_trim` 剥过再量，所以拦下的是剥不掉的残留。
     end_frame_hold_rows: int = 0
+    #: **字框宽高比异常且框外还连着墨**（2026-12-10，CV2；Book T26/T33、QTW 并格清单：「字闕」「四其」两个小字并成一格是扁框，
+    #: 「并序」上下叠在窄条里是高框，框外还留着字的笔画；缺省开，只记旗不拦）：字框宽÷高 > `aspect_hi` 或 < `aspect_lo`，且框外一圈
+    #: （环宽＝页宽的 `aspect_ring_pct`%，约 3px/3456）里墨点占环的比例 > `aspect_ring_min` → 格 hits `cell_aspect_ring`，列旗同名。
+    #: 随 `foreign_ink` 一起算；人钉的格、大印下的格不量。`aspect_hi: 0` 关。缺省值时不进参数 dump。
+    aspect_hi: float = 1.6
+    aspect_lo: float = 0.42
+    aspect_ring_min: float = 0.15
+    aspect_ring_pct: float = 0.09
+    #: **扁字框：两个小字并成一格**（2026-12-10，CV2；上一条的补充——并成一格的字框占满列宽，框外一圈没墨，环墨判据对 QTW 钉子证实的
+    #: 38 个旧包列命中 0）：字框宽÷高 > `wide_pair_aspect` 且框高 ≥ `wide_pair_h`×列格距（滤掉「一」「二」「三」这类本来就扁的字）→ 格 hits
+    #: `cell_wide_pair`、列旗同名。只记旗不拦；人钉格、大印下的格不量。0＝关。标定：QTW 83 个钉子列里已核对的 40 列（旧包，去钉重切），
+    #: 1.5／0.6 命中 38 列、同页别的列报 95 列（1.6／0.6：29 列、41 列；1.4：40 列、177 列）。缺省值时不进参数 dump。
+    wide_pair_aspect: float = 1.5
+    wide_pair_h: float = 0.6
     #: **高置信拦截档**（2026-11-30，CV0；Sheldon 定「高置信时拦下」）：邻字墨 nb ≥ `foreign_hold_nb` 的格在
     #: `cells_foreign` 里记 `hold: true`，定字收尾（`char_decide`，`seed_admit_cell_state._foreign_hold_pass`）把这格（含已机器放行的）降回待审，doubt seg_defect（`pending_reason`＝seg_defect）、
     #: 细分 bleed。0＝关（只记旗）。标定：人审 186 张里 nb≥0.3 史記 6/6、全唐文 4/4、脉经 2/5、朱楓林集 0/1，
@@ -326,6 +340,17 @@ class CutGateParams(BaseModel):
                 d.pop("nonchar_stroke_pct", None)
             if self.overlap_ratio == 0.1:
                 d.pop("overlap_ratio", None)
+            if self.wide_pair_aspect == 1.5 and self.wide_pair_h == 0.6:
+                d.pop("wide_pair_aspect", None)
+                d.pop("wide_pair_h", None)
+            elif self.wide_pair_aspect <= 0:
+                d.pop("wide_pair_h", None)
+            if self.aspect_hi == 1.6 and self.aspect_lo == 0.42 and self.aspect_ring_min == 0.15 and self.aspect_ring_pct == 0.09:
+                for k_ in ("aspect_hi", "aspect_lo", "aspect_ring_min", "aspect_ring_pct"):
+                    d.pop(k_, None)
+            elif self.aspect_hi <= 0:
+                for k_ in ("aspect_lo", "aspect_ring_min", "aspect_ring_pct"):
+                    d.pop(k_, None)
             if self.side_clip_min <= 0 or not self.foreign_ink:
                 d.pop("side_clip_min", None)
                 d.pop("side_clip_cells", None)
@@ -719,6 +744,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     thr = page_threshold(gray)
     periods = {cc.col: cc.period for cc in (cells.columns if cells is not None else [])}
     kern = stroke_kernel(W, p.nonchar_stroke_pct) if p.nonchar_thick_max > 0 else 0
+    pinned_all = manual_cell_keys(cells) if p.wide_pair_aspect > 0 else set()
     pinned = manual_cell_keys(cells) if p.side_clip_min > 0 else set()
     # 左右沿量法要扣掉落在别的列字框里的墨（邻列的字笔画伸过来接上，不是本格留在外面的半个字）
     page_boxes = ({col.col: [to_tl(c.bbox_page, W) for c in col.chars if c.cell_type == "char" and c.bbox_page] for col in chars.columns}
@@ -773,6 +799,22 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                 names.append("cell_nonchar_ink")
             else:
                 thick = None
+            ring = None
+            if p.aspect_hi > 0 and "seal_region" not in (getattr(c, "flags", None) or []):
+                bw, bh = boxes[i][2] - boxes[i][0], boxes[i][3] - boxes[i][1]
+                if bw > 0 and bh > 0 and (bw / bh > p.aspect_hi or bw / bh < p.aspect_lo):
+                    ring = ring_ink(gray, boxes[i], max(2, int(round(p.aspect_ring_pct / 100.0 * W))), thr)
+                    if ring > p.aspect_ring_min:
+                        hit.setdefault("cell_aspect_ring", []).append(f"{tag}（{bw / bh:.2f}／{ring:.2f}）")
+                        names.append("cell_aspect_ring")
+                    else:
+                        ring = None
+            if (p.wide_pair_aspect > 0 and "seal_region" not in (getattr(c, "flags", None) or []) and periods.get(col.col)
+                    and not ({(col.col, None, None), (col.col, c.slot, c.sub or None)} & pinned_all)):
+                bw, bh = boxes[i][2] - boxes[i][0], boxes[i][3] - boxes[i][1]
+                if bh > 0 and bw / bh > p.wide_pair_aspect and bh >= p.wide_pair_h * periods[col.col]:
+                    hit.setdefault("cell_wide_pair", []).append(f"{tag}（{bw / bh:.2f}）")
+                    names.append("cell_wide_pair")
             if nbb is not None and nbb >= p.foreign_nb_min and "cell_foreign_ink" not in names:
                 names.append("cell_foreign_blob")          # 影子：只进 cells_foreign，不进列旗
             side = None
@@ -802,7 +844,9 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                     end_rows=end_rows if "cell_end_frame" in names else None,
                     hold=nb_hold or end_hold, end_hold=end_hold))
     desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
-            "cell_frame_line": "字框上下沿压进横框线", "cell_end_frame": "列首／尾字框带着上下版框线（1px 也算）", "cell_nonchar_ink": "字框里的墨不成笔画（印章残墨、折痕、污点，或没墨）"}
+            "cell_frame_line": "字框上下沿压进横框线", "cell_end_frame": "列首／尾字框带着上下版框线（1px 也算）", "cell_nonchar_ink": "字框里的墨不成笔画（印章残墨、折痕、污点，或没墨）",
+            "cell_aspect_ring": "字框宽高比异常且框外一圈还连着墨（两个小字并成一格、窄条里叠字、框偏）",
+            "cell_wide_pair": "字框又扁又高（宽高比超限、框高近一格）：多半两个小字并排并成了一格"}
     for rc in man.columns:
         rc.cells_foreign = per_cell.get(rc.col, [])
         for name, slots in (found.get(rc.col) or {}).items():
@@ -1199,6 +1243,12 @@ CUT_GATE_SPEC = GateSpec(
         GateLevel(id="L4v", unit="column",
                   desc="同道相邻两格上下重叠超过 0.1×格距（缺省开）——flag，不拦（人定切分两格的框叠了）",
                   name="cell_overlap"),
+        GateLevel(id="L4a", unit="column",
+                  desc="字框宽高比 >1.6 或 <0.42 且框外一圈（页宽 0.09%）墨占比 >0.15（缺省开）——flag，不拦（夹注两字并一格、窄条叠字、框偏）",
+                  name="cell_aspect_ring"),
+        GateLevel(id="L4w", unit="column",
+                  desc="字框宽÷高 >1.5 且框高 ≥0.6×格距（缺省开）——flag，不拦（夹注两字并成一格）",
+                  name="cell_wide_pair"),
         GateLevel(id="L4q", unit="column",
                   desc="本列 3 格以上字框左右沿切在字里、框外还留着半个字（书级开关 `side_clip_min`，缺省关）——flag，不拦（列窗斜了或切点太靠里）",
                   name="cell_side_clip"),

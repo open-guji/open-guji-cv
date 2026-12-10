@@ -1,0 +1,44 @@
+"""`jiazhu_pair_wide_aspect`（2026-12-10，CV2；全唐文「字｜闕」并排两小字被当左右结构整字摘出段）与 `cell_aspect_ring` 的单测。"""
+import numpy as np
+
+from open_guji_cv.gates.cell_foreign import ring_ink
+from open_guji_cv.impl.keben import jiazhu_split as js
+
+
+def _pair_patch(w_each=100, h=120, gap=20, pad=8):
+    """白底，左右各一块实心方墨（上下通到格高）＝两个并排小字的几何；宽高比 (2*w_each+gap)/h。"""
+    W = 2 * w_each + gap + 2 * pad
+    p = np.full((h, W), 255, np.uint8)
+    p[:, pad:pad + w_each] = 0
+    p[:, pad + w_each + gap:pad + 2 * w_each + gap] = 0
+    return p
+
+
+def test_wide_pair_not_whole_char_when_enabled():
+    p = _pair_patch()
+    assert js._ink_aspect(p) > 1.5
+    assert js.pair_is_whole_char(p) is True                      # 旧行为：两半通高、无白带 → 整字
+    assert js.pair_is_whole_char(p, wide_aspect=1.5) is False    # 开关开：扁到不像一个字
+    assert js.pair_is_whole_char(p, wide_aspect=0.0) is True     # 0＝关，逐字节同旧
+
+
+def test_square_char_still_whole_char():
+    p = _pair_patch(w_each=50, gap=6)                            # 近方（左右结构）
+    assert js._ink_aspect(p) < 1.5
+    assert js.pair_is_whole_char(p, wide_aspect=1.5) is True
+
+
+def test_ink_left():
+    p = np.full((50, 100), 255, np.uint8)
+    p[:, 60:90] = 0
+    assert abs(js._ink_left(p) - 0.60) < 0.02
+    assert js._ink_left(np.full((50, 100), 255, np.uint8)) == 1.0
+
+
+def test_ring_ink():
+    g = np.full((100, 100), 255, np.uint8)
+    box = (40, 40, 60, 60)
+    assert ring_ink(g, box, 3) == 0.0
+    g[38:62, 38:62] = 0                                          # 框外 2px 一圈全黑
+    g[40:60, 40:60] = 255
+    assert ring_ink(g, box, 3) > 0.5

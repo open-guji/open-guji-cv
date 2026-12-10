@@ -85,6 +85,7 @@ from ...seg import seam as _seam
 #: 0.6 的依据：全书 1842 个 blank 格的高/period 分布 p5=0.82、p50=1.07、p99=1.20，
 #: 而 <0.5 的只有 43 个（正是凑数的那批）——0.6 落在两堆中间的空档里，两边都有余量。
 BLANK_MIN_RATIO = 0.6
+HALF_NOTE_MIN_LEFT = 0.35  # `jiazhu_pair_wide_aspect` 开着时，表说「半格」的格墨左缘在格宽这个比例以左就不当半格（表错位；半格字左缘 ≥0.40）
 
 
 # ── 波谷 / 空白区间探测 ──────────────────────────────────────────
@@ -1827,6 +1828,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_span_t: float = jiazhu_split.SPAN_T,
                     jiazhu_edge_trim: float = 0.0,
                     jiazhu_pair_check: bool = False,
+                    jiazhu_pair_wide_aspect: float = 0.0,
                     jiazhu_net: str = "",
                     nested_pair_gate: float = 0.0,
                     nested_note: bool = False,
@@ -2188,6 +2190,10 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 jz_p, runs, measured={p_: r_[0] for p_, r_ in entries if r_ is not None},
                 keep={pos for pos in nonblank if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu},
                 split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold))
+        if jiazhu_pair_wide_aspect > 0 and jz_big:
+            # 分类器判大字、墨框却扁到不像一个字（宽高比 ≥ 阈值）的格不听它的：两个小字并排（全唐文 115:5:1「賀｜桓」末行）
+            jz_big -= {q for q in jz_big if q in jzp
+                       and jiazhu_split.wide_pair_like(jzp[q], ink_threshold, jiazhu_pair_wide_aspect)}
         # 列中间立着一条细竖线（界行墨）= 两列正文被当成了一列（Step1 列切错，vol03 p49c3 / p107c4），
         # 不是夹注列：段端收编不做，免得把两列正文的一行行收成「小注」（用户 09-29 实审点出 49:3:15–16）。
         # 只是护栏，不改 link_runs 自己认下的段；Step1 切对之后这道闸自然不触发。
@@ -2198,16 +2204,23 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 runs.pop(pos, None)
         if not _mid_rule_line(col_ink):
             runs, tail_a = jiazhu_split.adopt_run_tails(
-                runs, jzp, eligible=nonblank - jz_big, ink_threshold=ink_threshold)
+                runs, jzp, eligible=nonblank - jz_big, ink_threshold=ink_threshold,
+                strip_rules=jiazhu_pair_wide_aspect > 0)
         # 人指认的整宽正文：从段里摘掉（见 `forced_main` 说明）。放在段端收编之后——收编是从段端往下
         # 一格看，先摘的话被摘格的下一格不会再被收；它被收进来正是要摘掉的那一型（段多延一格）。
         main_pos = {pos for pos in patches if forced_main and _pos_to_slot(pos, n_raised) in forced_main}
         for pos in main_pos:
+            # `jiazhu_pair_wide_aspect`：格位表（参校文本）说是正文、墨框却扁到不像一个字（宽高比 ≥ 阈值）的段格不摘——
+            # 两个小字并排，表把「四其」「字闕」记成一字（全唐文 098:14:6:22）。人指认的整宽正文走 `lay is None` 一路，不在这里。
+            if (jiazhu_pair_wide_aspect > 0 and pos in runs and pos not in tail_a and pos in jzp
+                    and jiazhu_split.wide_pair_like(jzp[pos], ink_threshold, jiazhu_pair_wide_aspect)):
+                continue
             runs.pop(pos, None)
             tail_a.discard(pos)
         if jiazhu_pair_check:               # 左右结构大字当成并排两小字的格从段里摘掉（书级开关，缺省关）
             for pos in jiazhu_split.whole_char_cells(runs, tail_a, jzp, ink_threshold,
-                                                          body=nonblank - set(runs) - tail_a):
+                                                          body=nonblank - set(runs) - tail_a,
+                                                          wide_aspect=jiazhu_pair_wide_aspect):
                 runs.pop(pos, None)
         if jiazhu_pair_ok is not None:      # 书级：不是并排两字的格从段里摘掉（段尾收编的右半单字不查）
             for pos in [q for q in runs if q not in tail_a]:
@@ -2218,6 +2231,9 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             cx_mid = float(np.median(list(runs.values())))
             for pos in sorted(nonblank):
                 if _pos_to_slot(pos, n_raised) in half_notes and pos not in main_pos:
+                    # `jiazhu_pair_wide_aspect` 开着时：墨左缘在 0.35 格宽以左的格不是「只有右半有字」（表错一格，蘿被当成半格）
+                    if jiazhu_pair_wide_aspect > 0 and pos in jzp and jiazhu_split._ink_left(jzp[pos], ink_threshold) < HALF_NOTE_MIN_LEFT:
+                        continue
                     runs.setdefault(pos, cx_mid)
                     one_half.add(pos)
         suspect = jiazhu_split.suspect_full_width_cells(runs, jzp, ink_threshold)
