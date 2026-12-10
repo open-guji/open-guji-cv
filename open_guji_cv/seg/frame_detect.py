@@ -33,6 +33,9 @@ class FrameDetectParams(BaseModel):
     mid_gap_max: float = 0.2
     mid_end_cov: float = 0.6   # 中缝边两端各一段（0.3 行距）的覆盖率下限；mid_cov_loose>0 时改用 mid_end_loose
     mid_end_loose: float = 0.3
+    loose_other_cov: float = 0.88  # 放宽放行的框，另一侧（界行）竖边覆盖率下限
+    thin_max: float = 4.4      # 只抹局部线粗（距离变换×2 取 5×5 邻域最大）≤ 这个（×列宽/190，px）的墨：框线细（约 3.8），字的笔画粗；框线与笔画粘在一起处整块留下
+    vline_erase_cov: float = 0.7   # 竖边整段抹线位的覆盖率门槛（连虚线量）；不到的只抹长直墨段
     side_cov: float = 0.6      # 左右边覆盖率下限
     edge_cov: float = 0.7      # 上下边覆盖率下限
     short_corner: float = 0.45  # 单字短框四角覆盖率下限
@@ -75,7 +78,9 @@ class Circle:
 class Detection:
     frames: list[Frame] = field(default_factory=list)
     circles: list[Circle] = field(default_factory=list)
-    kill: np.ndarray | None = None     # 列图大小的 bool：要抹白的框线像素
+    kill: np.ndarray | None = None     # 列图大小的 bool：要抹白的框线像素（所有框、圈的并集）
+    frame_kills: list[np.ndarray] = field(default_factory=list)    # 与 frames 一一对应：各框自己的掩膜
+    circle_kills: list[np.ndarray] = field(default_factory=list)   # 与 circles 一一对应
 
 
 def _gray(img: np.ndarray) -> np.ndarray:
@@ -283,6 +288,9 @@ def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb
                             continue
                         if not ((eb or gap2(y1 - sc(3), y1 + sc(11))) and (et or gap2(y0 - sc(10), y0 + sc(4)))):
                             continue
+                        loose = bool(ms[i] < p.mid_cov)       # 靠 mid_cov_loose 放行的：另一侧竖边要强、两端要有帽（连角），防字笔画拼出假框
+                        if loose and not (so >= p.loose_other_cov and eb and et):
+                            continue
                         if endok and begok and sm >= (p.mid_end_loose if p.mid_cov_loose > 0 else p.mid_end_cov) and so >= 0.3 and gi <= 0.5:
                             if y1 - y0 < 1.3 * pitch and min(tl[y0], tr[y0], bl[y1], br[y1]) < p.short_corner:
                                 continue
@@ -423,9 +431,11 @@ def detect_circles(g: np.ndarray, b: np.ndarray, k: float, p: FrameDetectParams)
     return out
 
 
-def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: float) -> np.ndarray:
+def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: float, p: FrameDetectParams | None = None,
+               thin: np.ndarray | None = None) -> np.ndarray:
     """按框轮廓、圈圆环给出要抹的像素（bool，同列图大小）。只抹框线自己：每条边先找真线位置、只抹顺边方向的长墨段。"""
     import cv2
+    p = p or FrameDetectParams()
     H, W = b.shape
     sc = lambda v: max(1, int(round(v * k)))    # noqa: E731
     band = sc(5)
@@ -446,7 +456,12 @@ def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: flo
             cov, r = max(rows)
             if cov < 0.5 * (xb - xa):
                 continue
-            kill[max(0, r - r3):r + r3 + 1, f.x0 + 2:f.x1 - 1] |= hrun[max(0, r - r3):r + r3 + 1, f.x0 + 2:f.x1 - 1]
+            ra = rb = r          # 只抹这条线自己的行：从线位向上下延伸到覆盖率掉下去为止（紧挨着的字的横画与线之间有缝就不连带）
+            while ra - 1 >= max(0, r - r3) and int((hrun[ra - 1, xa:xb] > 0).sum()) >= 0.5 * (xb - xa):
+                ra -= 1
+            while rb + 1 <= min(H - 1, r + r3) and int((hrun[rb + 1, xa:xb] > 0).sum()) >= 0.5 * (xb - xa):
+                rb += 1
+            kill[ra:rb + 1, f.x0 + 2:f.x1 - 1] |= hrun[ra:rb + 1, f.x0 + 2:f.x1 - 1]
         for xx in (f.x0, f.x1):       # 左右边：虚线（点划）框线也要抹——先竖向闭运算把点连起来量覆盖，找到线位后抹线位 ±2 内的墨（框边在字外，字笔画极少贴到）
             ya_, yb_ = f.y0 + kmax, f.y1 - kmax
             if yb_ <= ya_:
@@ -455,10 +470,14 @@ def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: flo
             if not cols:
                 continue
             cov, cc = max(cols)
-            if cov < 0.4 * (yb_ - ya_):
-                continue
             r2 = max(1, int(round(2 * k)))
-            kill[f.y0 + 2:f.y1 - 1, max(0, cc - r2):cc + r2 + 1] |= b[f.y0 + 2:f.y1 - 1, max(0, cc - r2):cc + r2 + 1]
+            if cov >= p.vline_erase_cov * (yb_ - ya_):      # 贯穿框全高的竖边（含点划）：线位 ±2 内整段抹
+                kill[f.y0 + 2:f.y1 - 1, max(0, cc - r2):cc + r2 + 1] |= b[f.y0 + 2:f.y1 - 1, max(0, cc - r2):cc + r2 + 1]
+                continue
+            colsv = [(int((vrun[ya_:yb_, c2] > 0).sum()), c2) for c2 in range(max(0, xx - r6), min(W, xx + r6 + 1))]
+            covv, cv_ = max(colsv)
+            if covv >= 0.4 * (yb_ - ya_):                   # 否则只抹顺边的长直墨段（旧做法）
+                kill[f.y0 + 2:f.y1 - 1, max(0, cv_ - r3):cv_ + r3 + 1] |= vrun[f.y0 + 2:f.y1 - 1, max(0, cv_ - r3):cv_ + r3 + 1]
         m = np.zeros_like(b)
         pts = f.outline()
         for i in (1, 3, 5, 7):        # 四条斜边
@@ -469,7 +488,10 @@ def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: flo
         m = np.zeros_like(b)
         cv2.circle(m, (c.cx, c.cy), c.r, 255, 2 * band + 3)
         kill |= cv2.bitwise_and(b, m)
-    return kill > 0
+    out = kill > 0
+    if thin is not None:
+        out &= thin
+    return out
 
 
 def detect_column(img: np.ndarray, x_lo: float, x_hi: float, y_lo: float, y_hi: float,
@@ -488,7 +510,14 @@ def detect_column(img: np.ndarray, x_lo: float, x_hi: float, y_lo: float, y_hi: 
     if p.circle:
         det.circles = detect_circles(g, b, k, p)
     if det.frames or det.circles:
-        det.kill = erase_mask(b, det.frames, det.circles, k)
+        import cv2
+        dt = cv2.distanceTransform((b > 0).astype(np.uint8), cv2.DIST_L2, 3)
+        thin = (2.0 * cv2.dilate(dt, np.ones((5, 5), np.uint8))) <= p.thin_max * k
+        det.frame_kills = [erase_mask(b, [f], [], k, p, thin) for f in det.frames]
+        det.circle_kills = [erase_mask(b, [], [c], k, p, thin) for c in det.circles]
+        det.kill = np.zeros(b.shape, bool)
+        for m in det.frame_kills + det.circle_kills:
+            det.kill |= m
     return det
 
 

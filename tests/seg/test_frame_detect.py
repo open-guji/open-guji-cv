@@ -19,7 +19,7 @@ def _col(colw=190, frame=True, n=3):
     if frame:
         c = s(12)
         pts = np.array([(x0 + c, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1 - c), (x1 - c, y1), (x0 + c, y1), (x0, y1 - c), (x0, y0 + c)], np.int32)
-        cv2.polylines(g, [pts], True, 0, max(1, s(3)))
+        cv2.polylines(g, [pts], True, 0, max(1, int(2 * k)))
     for i in range(n):                       # 框里的字（「三」：三横，不该被当框线抹）
         cy = y0 + s(47 + 94 * i)
         for dy in (-18, 0, 18):

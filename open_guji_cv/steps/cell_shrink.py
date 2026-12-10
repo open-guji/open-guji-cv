@@ -1623,11 +1623,13 @@ class CellShrinkStep(Step):
             wide = None
         if wide is not None:
             det = detect_column(wide, float(pad), float(pad + w), y_lo, y_hi, fp)
+            pad_cut = pad
             if det.kill is not None:
                 det.kill = det.kill[:, pad:pad + w]
                 det.frames = [dataclasses.replace(f, x0=f.x0 - pad, x1=f.x1 - pad) for f in det.frames]
                 det.circles = [dataclasses.replace(c, cx=c.cx - pad) for c in det.circles]
         else:
+            pad_cut = None
             det = detect_column(img, 0.0, float(w), y_lo, y_hi, fp)
         if det.kill is None:
             return set()
@@ -1637,20 +1639,22 @@ class CellShrinkStep(Step):
             return (b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0
 
         # 框内须全是夹注格（字头大字、版框边空框不收）
-        groups: list[tuple[str, int, list]] = []
-        for gi, f in enumerate(sorted(det.frames, key=lambda f: (f.y0, f.x0))):
+        groups: list[tuple[str, int, list, np.ndarray]] = []
+        for gi, fi in enumerate(sorted(range(len(det.frames)), key=lambda i: (det.frames[i].y0, det.frames[i].x0))):
+            f = det.frames[fi]
             members = [inst for inst, _ in pairs if f.contains(*center(inst))]
             if members and all((int(i.idx) + 1) in jiazhu_pos for i in members):
-                groups.append(("shuming", gi, sorted(members, key=lambda i: (center(i)[1], center(i)[0]))))
-        for gi, c in enumerate(sorted(det.circles, key=lambda c: (c.cy, c.cx))):
+                groups.append(("shuming", gi, sorted(members, key=lambda i: (center(i)[1], center(i)[0])), det.frame_kills[fi][:, pad_cut:pad_cut + w] if pad_cut is not None else det.frame_kills[fi]))
+        for gi, ci in enumerate(sorted(range(len(det.circles)), key=lambda i: (det.circles[i].cy, det.circles[i].cx))):
+            c = det.circles[ci]
             members = [inst for inst, _ in pairs if c.contains(*center(inst))]
             if members:
-                groups.append(("circle", gi, sorted(members, key=lambda i: center(i)[1])))
+                groups.append(("circle", gi, sorted(members, key=lambda i: center(i)[1]), det.circle_kills[ci][:, pad_cut:pad_cut + w] if pad_cut is not None else det.circle_kills[ci]))
         if not groups:
             return set()
         done: set[int] = set()
         by_inst = {id(inst): k for k, (inst, _) in enumerate(pairs)}
-        for kind, gi, members in groups:
+        for kind, gi, members, gkill in groups:
             for pos, inst in enumerate(members):
                 if id(inst) in done:
                     continue
@@ -1660,7 +1664,7 @@ class CellShrinkStep(Step):
                 pt = pairs[k][1]
                 if pt is not None and getattr(pt, "size", 0) > 0:
                     x0, y0, x1, y1 = (int(round(v)) for v in inst.bbox)
-                    pairs[k] = (inst, erase_patch(pt, det.kill, (x0, y0), fp.fringe_grow))
+                    pairs[k] = (inst, erase_patch(pt, gkill, (x0, y0), fp.fringe_grow))
         return done
 
     # ── 多候选试切（Step7「切分裁决」板块要看的数据）────────────────────
