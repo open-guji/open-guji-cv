@@ -426,7 +426,8 @@ def make_event_h(*a, **kw):
     from open_guji_cv.feedback.events import MODEL_JUDGMENT_SOURCES, NOTE_KINDS, make_event
     e = make_event(*a, **kw)
     p = e.payload or {}
-    if (e.kind not in NOTE_KINDS and e.kind not in ("vision_check", "ctx_ruling", "vis_glyph", "wenyi_glyph")
+    note = e.kind in NOTE_KINDS and not (e.kind == "admit_candidate" and p.get("v") in ("admit", "reject", "unclear"))
+    if (not note and e.kind not in ("vision_check", "ctx_ruling", "vis_glyph", "wenyi_glyph")
             and "level" not in p and p.get("source") not in MODEL_JUDGMENT_SOURCES):
         e.payload = {**p, "level": "human" if e.actor != "model" else "ai"}   # 去兜底前的推法（model 的人授意批读口仍认）
     return e
