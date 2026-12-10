@@ -529,7 +529,8 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
             _m = (mmap or {}).get(r.id)
             _cands = list(getattr(_m, "candidates", None) or [])
             _machine = (_cands[0][0] if _cands else None) or r.char or ""
-            _why = _rg.release_gate(v["char"], _machine, ref_ or "", v, same=same, carve=_rg.carve_pairs(getattr(p, "ruling_carve_pairs", "")))
+            _why = _rg.release_gate(v["char"], _machine, ref_ or "", v, same=same, carve=_rg.carve_pairs(getattr(p, "ruling_carve_pairs", "")),
+                                    diff_hold=getattr(p, "ref_diff_blind_hold", True))
             if _why:
                 r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": v["char"], "why": _why, "ver": vt}}
                 continue
@@ -800,7 +801,8 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
                         _m = (mmap or {}).get(r.id)
                         _cands = list(getattr(_m, "candidates", None) or [])
                         _why = _rg.ctx_release_gate(ch, (_cands[0][0] if _cands else None) or r.char or "", ref or "",
-                                                    strong=bool(t.get("strong")), same=same, carve=_rg_carve(p))
+                                                    strong=bool(t.get("strong")), same=same, carve=_rg_carve(p),
+                                                    diff_hold=getattr(p, "ref_diff_blind_hold", True))
                         if _why:
                             r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": ch, "why": _why, "via": "fold_ctx"}}
                             ch, via, extra = None, None, {}
@@ -973,7 +975,7 @@ def _flow_config(p, ctx=None, page: int = 0, gate=None):
                      shape_ref_ok=p._rt_shape_ref_ok(),
                      l3_online=_l3_online(p), l3_model=p.group_flow_llm_model, l3_effort=p.group_flow_llm_effort,
                      l3_skip_half=p.group_flow_llm_skip_half, ruling_first=frozenset(p.group_flow_ruling_first), l3_panel=tuple(p.group_flow_llm_panel), l3_panel_groups=tuple(p.group_flow_llm_panel_groups),
-                     ctx_release_gate=getattr(p, "ctx_release_gate", True), ctx_carve=_rg_carve(p),
+                     ctx_release_gate=getattr(p, "ctx_release_gate", True), ctx_carve=_rg_carve(p), ctx_diff_hold=getattr(p, "ref_diff_blind_hold", True),
                      vis_model=(p.group_flow_llm_model if p.group_flow_vis and p.group_flow_llm_model else None),
                      vis_cache=_vis_cache(),
                      vis3_agree=p.group_flow_vis3_agree, vis3_support=p.group_flow_vis3_agree_support, vis3_conf=p.group_flow_vis3_agree_conf,

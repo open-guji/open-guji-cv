@@ -100,3 +100,27 @@ def test_g_overturn_machine_subclass_needs_vision_not_search():
     # 整理本是另一个字（≠机器首选）：不算推翻机器首选子类，检索出处仍够（B/G 区分：ref=大 则 B 档直接放，故换成组外 ref 不适用；用 ref 同组第三字）
     groups = {"大": {"太", "犬"}, "太": {"大", "犬"}, "犬": {"大", "太"}}
     assert gate("大", "太", "犬", search, groups=groups) is None
+
+
+# ── 机器≠参校不盲二选一（ref_diff_blind_hold，QTW 金标回测 2026-12-10）──────────
+def test_diff_hold_blocks_blind_pick_between_unrelated_machine_and_ref():
+    # 机器 天、参校 地，不同组不同义：AI 取其一＝盲二选一，不放
+    for ch in ("天", "地"):
+        why = rg.release_gate(ch, "天", "地", H, groups={}, diff_hold=True)
+        assert why and "盲二选一" in why
+        assert rg.release_gate(ch, "天", "地", H, groups={}) is None          # 关＝旧口径
+
+
+def test_diff_hold_exempts_same_group_pair_and_agreement():
+    assert rg.release_gate("大", "大", "太", H, groups=GROUPS, diff_hold=True) is None     # 同属形近组：按组办法
+    assert rg.release_gate("日", "日", "曰", H, diff_hold=True) is None                   # 纯文意组
+    assert rg.release_gate("天", "天", "天", H, groups={}, diff_hold=True) is None        # 机器＝参校
+    assert rg.release_gate("天", "天", "", H, groups={}, diff_hold=True) is None          # 无参校另有口径
+    same = lambda a, b: {"宮": "宫"}.get(a, a) == {"宮": "宫"}.get(b, b)     # noqa: E731
+    assert rg.release_gate("宮", "宮", "宫", H, groups={}, same=same, diff_hold=True) is None
+
+
+def test_ctx_gate_diff_hold():
+    assert rg.ctx_release_gate("天", "天", "地", strong=True, groups={}, diff_hold=True) is not None
+    assert rg.ctx_release_gate("天", "天", "地", strong=False, groups={}, diff_hold=True) is not None
+    assert rg.ctx_release_gate("天", "天", "地", strong=False, groups={}) is None

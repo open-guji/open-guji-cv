@@ -90,9 +90,31 @@ def release_tier(ch: str, machine: str, ref: str, pairs: dict[str, set[str]] | N
     return "C"
 
 
+_DIFF_HOLD_MSG = ("机器首选「{machine}」≠整理本「{ref}」且二者不同义、不同属一个形近字组：AI 取「{ch}」只是在两者里盲二选一，"
+                  "金标回测（QTW 12-10）人裁机器 48%／参校 39%／都不是 14%，不放，留人看图")
+
+
+def ref_diff_blind(machine: str, ref: str, same=None, pairs: dict[str, set[str]] | None = None,
+                   groups: dict[str, set[str]] | None = None) -> bool:
+    """机器首选与整理本（参校）字不同、且二者不同义、也不同属一个形近字组／纯文意组 → True（`ref_ocr_diff` 的盲二选一局面）。
+
+    依据（QTW 全唐文「机器字≠参校字」147 格金标回测，Sheldon 2026-12-10）：人裁＝机器 48%、参校 39%、都不是 14%，没有 ≥30 格 0 错的子类；
+    两路看图一致放行的错率下限就是 14%。所以这种格 AI 在「机器 / 参校」里二选一放行（B 档）不得放行；
+    二者同属一个形近字组（按形近字组办法）或纯文意组（A 档）、或同义异体（`same`）的不算盲选，不在此列。
+    机器或整理本任一为空不算（那是 ref_gap／无参校，另有口径）。"""
+    same = same or (lambda a, b: a == b)
+    if not machine or not ref or same(machine, ref):
+        return False
+    pairs = context_pairs() if pairs is None else pairs
+    if ref in pairs.get(machine, ()) or machine in pairs.get(ref, ()):
+        return False
+    gm = (near_group_mates() if groups is None else groups).get(machine, set())
+    return ref not in gm
+
+
 def release_gate(ch: str, machine: str, ref: str, ruling: dict | None, pairs: dict[str, set[str]] | None = None,
                  same=None, carve: dict[str, set[str]] | None = None,
-                 groups: dict[str, set[str]] | None = None) -> str | None:
+                 groups: dict[str, set[str]] | None = None, diff_hold: bool = False) -> str | None:
     same = same or (lambda a, b: a == b)
     carve = carve or {}
     r = ruling or {}
@@ -107,6 +129,8 @@ def release_gate(ch: str, machine: str, ref: str, ruling: dict | None, pairs: di
     tier = release_tier(ch, machine, ref, pairs, same, groups)
     if tier != "A" and carve and carve.get(ch, set()) & {x for x in (machine, ref) if x}:
         return f"「{ch}」与机器首选「{machine}」／整理本「{ref}」是按刻形记的字对，不放（留人看图）"
+    if tier == "B" and diff_hold and ref_diff_blind(machine, ref, same, pairs, groups):
+        return _DIFF_HOLD_MSG.format(ch=ch, machine=machine, ref=ref)
     if tier in ("A", "B"):
         return None
     if tier == "G":
@@ -127,7 +151,7 @@ def release_gate(ch: str, machine: str, ref: str, ruling: dict | None, pairs: di
 
 def ctx_release_gate(ch: str, machine: str, ref: str, *, strong: bool, vision: bool = False,
                      pairs: dict[str, set[str]] | None = None, same=None, carve: dict[str, set[str]] | None = None,
-                     groups: dict[str, set[str]] | None = None) -> str | None:
+                     groups: dict[str, set[str]] | None = None, diff_hold: bool = False) -> str | None:
     """文意（L3 大模型）放行通道的闸（2026-12-04，用户「放行要有第二个独立证据」延伸到文意通道）：返回不放的原因，放行返回 None。
 
     文意通道（折叠组 `fold_ctx_vias`、字组流程 `ctx_llm`／`ctx_l3`／二审小组）只有文意一路证据，没有第二证据，所以只放：
@@ -137,7 +161,7 @@ def ctx_release_gate(ch: str, machine: str, ref: str, *, strong: bool, vision: b
     `strong` 的意思沿用字组流程：多遍同字、至少两遍 high，或二审小组确认。"""
     ev = {"conf": "high", "ev": ["vision"] if vision else []}
     if strong:
-        return release_gate(ch, machine, ref, ev, pairs=pairs, same=same, carve=carve, groups=groups)
+        return release_gate(ch, machine, ref, ev, pairs=pairs, same=same, carve=carve, groups=groups, diff_hold=diff_hold)
     same = same or (lambda a, b: a == b)
     tier = release_tier(ch, machine, ref, pairs, same, groups)
     if tier == "A":
@@ -145,6 +169,8 @@ def ctx_release_gate(ch: str, machine: str, ref: str, *, strong: bool, vision: b
     if carve and carve.get(ch, set()) & {x for x in (machine, ref) if x}:
         return f"「{ch}」与机器首选「{machine}」／整理本「{ref}」是按刻形记的字对，不放（留人看图）"
     if tier == "B":
+        if diff_hold and ref_diff_blind(machine, ref, same, pairs, groups):
+            return _DIFF_HOLD_MSG.format(ch=ch, machine=machine, ref=ref)
         return None
     return (f"文意答案不是 strong（mid／单遍），只限纯文意组（A 档）；AI 字「{ch}」对机器首选「{machine or '空'}」、"
             f"整理本「{ref or '空'}」是 {tier} 档，没有第二个独立证据，留人审")
