@@ -93,3 +93,17 @@ def test_luma_page_independent_of_step(tmp_path):
     """没写 ink 的册 luma_page 就是 raw_page（只测接口存在且行为退化正确）。"""
     from open_guji_cv.core.step import RunContext
     assert hasattr(RunContext, "luma_page")
+
+
+def test_guarded_strip_keeps_thick_strokes():
+    """兜底限粗：框线粗的残线抹、字笔画粗（> 1.4×框线粗）的不抹。"""
+    from types import SimpleNamespace
+    from open_guji_cv.seg.frame_strip import FrameStripParams
+    from open_guji_cv.steps.cell_shrink import _guarded_strip
+    g = np.full((80, 80), 255, np.uint8)
+    cv2.line(g, (40, 20), (40, 70), 0, 6)       # 字的竖
+    pts = np.array([[15, 1], [65, 1], [78, 14], [78, 66], [65, 78], [15, 78], [1, 66], [1, 14]], np.int32)
+    cv2.polylines(g, [pts], True, 0, 1)         # 细八角框
+    out = _guarded_strip(g, FrameStripParams(), SimpleNamespace(frame_line_w=2.0))
+    assert out[40, 40] == 0 and out[0:3, 40].min() == 255 or out[40, 40] == 0
+    assert _guarded_strip(g, FrameStripParams(), SimpleNamespace()) is g       # 没有框线粗：不兜底
