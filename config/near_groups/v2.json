@@ -20,17 +20,17 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 634,
+ "n_groups": 647,
  "n_registry": 185,
- "n_pair_groups": 449,
- "n_pairs": 588,
+ "n_pair_groups": 462,
+ "n_pairs": 601,
  "n_by_type": {
-  "near": 351,
-  "variant": 283
+  "near": 361,
+  "variant": 286
  },
  "n_groups_by_src": {
   "font": 68,
-  "hand": 20,
+  "hand": 33,
   "human": 38,
   "near_groups": 521,
   "registry": 185,
@@ -38,23 +38,23 @@
  },
  "n_pairs_by_src": {
   "font": 78,
-  "hand": 20,
+  "hand": 33,
   "human": 42,
   "near_groups": 572,
   "shape": 16
  },
  "n_pairs_by_class": {
-  "same": 203,
+  "same": 206,
   "one": 16,
-  "related": 38,
+  "related": 44,
   "veto": 77,
-  "none": 254
+  "none": 258
  },
  "n_pairs_by_scope": {
   "font": 124,
-  "ids": 268,
+  "ids": 274,
   "books": 95,
-  "hand": 18,
+  "hand": 25,
   "none": 83
  },
  "books": [],
@@ -13755,6 +13755,46 @@
    ],
    "type": "variant"
   },
+  "p:冽洌": {
+   "chars": [
+    "冽",
+    "洌"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "冽洌": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "yitizi"
+      ],
+      "other": [
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "hand"
+     ]
+    }
+   },
+   "src": [
+    "hand"
+   ],
+   "type": "variant"
+  },
   "p:准淮": {
    "chars": [
     "准",
@@ -19342,6 +19382,48 @@
    ],
    "type": "near"
   },
+  "p:戶户": {
+   "chars": [
+    "戶",
+    "户"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "戶户": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "other": [
+       "related",
+       "simp",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "hand"
+     ]
+    }
+   },
+   "src": [
+    "hand"
+   ],
+   "type": "variant"
+  },
   "p:户戸": {
    "chars": [
     "户",
@@ -20532,6 +20614,41 @@
     "near_groups"
    ],
    "type": "variant"
+  },
+  "p:斑班": {
+   "chars": [
+    "斑",
+    "班"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "斑班": {
+     "dict": {
+      "class": "related",
+      "other": [
+       "borrow"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "hand"
+     ]
+    }
+   },
+   "src": [
+    "hand"
+   ],
+   "type": "near"
   },
   "p:斲斵": {
    "chars": [
@@ -22118,6 +22235,41 @@
    ],
    "type": "variant"
   },
+  "p:柷祝": {
+   "chars": [
+    "柷",
+    "祝"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "柷祝": {
+     "dict": {
+      "class": "related",
+      "other": [
+       "borrow"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "hand"
+     ]
+    }
+   },
+   "src": [
+    "hand"
+   ],
+   "type": "near"
+  },
   "p:栗粟": {
    "chars": [
     "栗",
@@ -22202,6 +22354,42 @@
    },
    "src": [
     "near_groups"
+   ],
+   "type": "near"
+  },
+  "p:梁粱": {
+   "chars": [
+    "梁",
+    "粱"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "梁粱": {
+     "dict": {
+      "class": "related",
+      "other": [
+       "borrow",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "hand"
+     ]
+    }
+   },
+   "src": [
+    "hand"
    ],
    "type": "near"
   },
@@ -23264,6 +23452,41 @@
    ],
    "type": "variant"
   },
+  "p:潟瀉": {
+   "chars": [
+    "潟",
+    "瀉"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "潟瀉": {
+     "dict": {
+      "class": "related",
+      "other": [
+       "borrow"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "hand"
+     ]
+    }
+   },
+   "src": [
+    "hand"
+   ],
+   "type": "near"
+  },
   "p:濛蒙": {
    "chars": [
     "濛",
@@ -23669,6 +23892,41 @@
    "src": [
     "human",
     "near_groups"
+   ],
+   "type": "near"
+  },
+  "p:瑳磋": {
+   "chars": [
+    "瑳",
+    "磋"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "瑳磋": {
+     "dict": {
+      "class": "related",
+      "other": [
+       "borrow"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "hand"
+     ]
+    }
+   },
+   "src": [
+    "hand"
    ],
    "type": "near"
   },
@@ -24525,6 +24783,38 @@
    ],
    "type": "near"
   },
+  "p:祫袷": {
+   "chars": [
+    "祫",
+    "袷"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "祫袷": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "ids",
+     "src": [
+      "hand"
+     ]
+    }
+   },
+   "src": [
+    "hand"
+   ],
+   "type": "near"
+  },
   "p:祼裸": {
    "chars": [
     "祼",
@@ -24784,6 +25074,38 @@
    },
    "src": [
     "near_groups"
+   ],
+   "type": "near"
+  },
+  "p:窽竅": {
+   "chars": [
+    "窽",
+    "竅"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "窽竅": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "ids",
+     "src": [
+      "hand"
+     ]
+    }
+   },
+   "src": [
+    "hand"
    ],
    "type": "near"
   },
@@ -25377,6 +25699,38 @@
    ],
    "type": "variant"
   },
+  "p:縛縳": {
+   "chars": [
+    "縛",
+    "縳"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "縛縳": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "hand"
+     ]
+    }
+   },
+   "src": [
+    "hand"
+   ],
+   "type": "near"
+  },
   "p:縦縱": {
    "chars": [
     "縦",
@@ -25509,6 +25863,42 @@
     "near_groups"
    ],
    "type": "variant"
+  },
+  "p:纇類": {
+   "chars": [
+    "纇",
+    "類"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "纇類": {
+     "dict": {
+      "class": "related",
+      "other": [
+       "borrow",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "hand"
+     ]
+    }
+   },
+   "src": [
+    "hand"
+   ],
+   "type": "near"
   },
   "p:纉纘": {
    "chars": [
@@ -25790,6 +26180,46 @@
    },
    "src": [
     "near_groups"
+   ],
+   "type": "variant"
+  },
+  "p:耡鋤": {
+   "chars": [
+    "耡",
+    "鋤"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "耡鋤": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "yitizi"
+      ],
+      "other": [
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "hand"
+     ]
+    }
+   },
+   "src": [
+    "hand"
    ],
    "type": "variant"
   },
@@ -26662,6 +27092,38 @@
     "near_groups"
    ],
    "type": "variant"
+  },
+  "p:裦褎": {
+   "chars": [
+    "裦",
+    "褎"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "裦褎": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "hand"
+     ]
+    }
+   },
+   "src": [
+    "hand"
+   ],
+   "type": "near"
   },
   "p:裦褒": {
    "chars": [
