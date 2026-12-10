@@ -596,7 +596,7 @@ for _d in (_GROUPS_FLOWS, _CODEPOINT_FLOWS, _SHAPE_FLOWS):
 DATA_PATH = cv_root() / "config" / "near_groups" / "registry.json"
 #: registry.json 内容的指纹（`data_sha`，按解析后的内容算，不受换行符影响）。**改了组数据必须同步改这一行**：数据不在代码里，
 #: 靠这一行让组数据的改动进各步代码指纹（产物照常判过期）；载入时核对，对不上报错。
-DATA_SHA = "62079979ec6639bb"
+DATA_SHA = "8b5548c493c2d0f2"
 _FLOW_TABLES: dict[str, dict[str, FlowSpec]] = {
     "GROUPS": _GROUPS_FLOWS, "CODEPOINT_GROUPS": _CODEPOINT_FLOWS, "SHAPE_GROUPS": _SHAPE_FLOWS, "OPT_IN_GROUPS": _OPT_IN_FLOWS}
 _ROW_KEYS = {"id", "order", "table", "name", "members", "kind", "backends", "solvers", "config_dir", "overlaps", "ref_free", "note",
