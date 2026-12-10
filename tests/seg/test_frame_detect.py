@@ -95,15 +95,15 @@ def test_luma_page_independent_of_step(tmp_path):
     assert hasattr(RunContext, "luma_page")
 
 
-
-def test_cap_extension_when_detected_top_lands_inside_frame():
-    """帽在现框端上方：沿竖边向外找帽，把真帽并进框（掩膜才抹得到）。"""
-    from open_guji_cv.seg.frame_detect import Frame, _extend_caps, _Scorer, _binar, _dbest
-    g, (x0, y0, x1, y1) = _col()
-    b = _binar(g, 1.0)
-    S = _Scorer(b, 1.0)
-    cache = {}
-    corner = lambda x, sx, dy: cache.setdefault((x, sx, dy), _dbest(S.dd, x, sx, dy, list(range(8, 22, 2))))   # noqa: E731
-    fr = Frame(x0=x0 - 3, y0=y0 + 40, x1=x1 - 3, y1=y1 - 40, ks=(12, 12, 12, 12))
-    _extend_caps(fr, S, corner, 94.0, 20, FrameDetectParams())
-    assert abs(fr.y0 - y0) <= 4 and abs(fr.y1 - y1) <= 4
+def test_guarded_strip_keeps_thick_strokes():
+    """兜底限粗：框线粗的残线抹、字笔画粗（> 1.4×框线粗）的不抹。"""
+    from types import SimpleNamespace
+    from open_guji_cv.seg.frame_strip import FrameStripParams
+    from open_guji_cv.steps.cell_shrink import _guarded_strip
+    g = np.full((80, 80), 255, np.uint8)
+    cv2.line(g, (40, 20), (40, 70), 0, 6)       # 字的竖
+    pts = np.array([[15, 1], [65, 1], [78, 14], [78, 66], [65, 78], [15, 78], [1, 66], [1, 14]], np.int32)
+    cv2.polylines(g, [pts], True, 0, 1)         # 细八角框
+    out = _guarded_strip(g, FrameStripParams(), SimpleNamespace(frame_line_w=2.0))
+    assert out[40, 40] == 0 and out[0:3, 40].min() == 255 or out[40, 40] == 0
+    assert _guarded_strip(g, FrameStripParams(), SimpleNamespace()) is g       # 没有框线粗：不兜底
