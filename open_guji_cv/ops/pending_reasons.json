@@ -263,6 +263,14 @@
    "reviewer": "human",
    "priority": 8
   },
+  "reader_report": {
+   "code": "X05",
+   "category": "review",
+   "route": "human",
+   "owner": "Web",
+   "reviewer": "human",
+   "priority": 998
+  },
   "anchor_miss": {
    "code": "A01",
    "category": "anchor",
