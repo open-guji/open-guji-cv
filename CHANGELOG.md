@@ -6,6 +6,7 @@
 
 ## [未发版]
 
+- PATCH（12-10，CV4，Sheldon 令：全唐文「机器字≠参校字」金标回测经验推广全书）：①`seed_admit.ref_diff_blind_hold`（**缺省开**、缺省值不进参数 dump）：AI 放行闸（`ruling_release_gate`、`ctx_release_gate`）的 B 档遇「机器首选≠整理本字、不同义、不同组」时，AI 字只是二者之一＝盲二选一，不放、留人审（`release_gate_hold`，原因 ref_ocr_diff）；同组（形近字组、日曰己已巳千干）与同义异体不受影响。`groups.release_gate.release_gate／ctx_release_gate` 加 `diff_hold` 参数（缺省 False，manager 共用同签名不受影响）。②`seed_admit.ref_diff_hold_channels`（缺省空＝不动、不进 dump）：书级列出的放行通道在机器≠整理本且非同组时降回待审，doubt `ref_diff_hold`＋`replace_align`。说明与通道盘点见 `doc/4-定字/参校不同字放行规矩.md`。已出过 v0.1 的册不重跑。
 ## [0.10.58] - 2026-12-10
 
 > 发版说明（CV0）：PATCH，从 dev 切，QTW／GM2 要（待审原因标签修正）。配 manager 含 287a0fa（R04）的 PATCH。

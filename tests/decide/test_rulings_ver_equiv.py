@@ -71,7 +71,7 @@ def _run(st, amap2="說"):
             AdmitRec(id=f"{B}:1:2", slot=2, admit=False, char="誤", doubts=[], channel=None, provenance="", evidence={}),
             AdmitRec(id=f"{B}:1:3", slot=3, admit=True, char="乙", doubts=[], channel=None, provenance="", evidence={})]
     amap = {f"{B}:1:1": ("甲", None), f"{B}:1:2": (amap2, None), f"{B}:1:3": ("乙", None)}
-    n = _vis_ruling_pass(SeedAdmitParams(db_path="x"), [ColumnAdmit(col=1, chars=recs)], amap, st)
+    n = _vis_ruling_pass(SeedAdmitParams(db_path="x", ref_diff_blind_hold=False), [ColumnAdmit(col=1, chars=recs)], amap, st)
     return n, recs[1]
 
 
