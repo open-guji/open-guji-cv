@@ -68,6 +68,9 @@ def check(eng, steps: list[str]) -> list[str]:
     msg = _glyph_db_missing(eng, steps)
     if msg:
         out.append(msg)
+    msg = _glyph_db_stale(eng, steps)
+    if msg:
+        out.append(msg)
     if ADMIT_STEP_ACTIVE in steps and _params(eng, ADMIT_STEP_ACTIVE, "use_human_verdicts"):
         msg = _human_events_missing(_params(eng, ADMIT_STEP_ACTIVE, "db_path"))
         if msg:
@@ -126,6 +129,48 @@ def _glyph_db_missing(eng, steps: list[str]) -> str | None:
     return (f"GUJI_GLYPH_DB={env} 指向的字形库不存在：glyph_match／{ADMIT_STEP_ACTIVE} 会对着新建的空库跑，"
             "整册「库里没有这个字」、放行 0。借库沙箱先 `guji db pull` 建库再拷过去（或改指已有的 glyph.db）；"
             "确属要对着空库跑，设 GUJI_ALLOW_MISSING_GLYPH_DB=1")
+
+
+def _glyph_db_stale(eng, steps: list[str]) -> str | None:
+    """glyph.db 是派生索引，由数据目录的 `glyph_store/` 重建；字形库真源有刻例而 glyph.db 缺／0 字节／没有刻例 → 拒跑。
+
+    2026-12-10 全唐文现网待审 lib_missing 的 100 格里 99 格库里其实 ≥3 例，且 detail 缺 own_has／all_zero 细分：
+    收尾标签读到的是空壳 glyph.db（`lib_own`／`lib_split` 都是 None），库「缺字」是读不到库的假象。
+    这类机器上 glyph_match 同样对着空壳跑，整册「库里没有这个字」。真新书（store 没刻例）不拦。
+    `GUJI_ALLOW_MISSING_GLYPH_DB=1` 放行。"""
+    import os
+    if os.environ.get("GUJI_ALLOW_MISSING_GLYPH_DB") == "1":
+        return None
+    if not any(s in steps for s in ("glyph_match", ADMIT_STEP_ACTIVE)):
+        return None
+    from .core.workspace import glyph_db_path, glyph_store_path
+    ex = Path(glyph_store_path()) / "exemplars.jsonl"
+    try:
+        if not ex.is_file() or ex.stat().st_size == 0:
+            return None
+    except OSError:
+        return None
+    db = _params(eng, ADMIT_STEP_ACTIVE, "db_path") if ADMIT_STEP_ACTIVE in steps else None
+    db = Path(db) if db else Path(glyph_db_path())
+    why = None
+    if not db.is_file():
+        why = "不存在"
+    elif db.stat().st_size == 0:
+        why = "是 0 字节空文件"
+    else:
+        import sqlite3
+        try:
+            with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as c:
+                n = c.execute("SELECT count(*) FROM exemplars").fetchone()[0]
+            if not n:
+                why = "里面没有刻例"
+        except sqlite3.Error as e:
+            why = f"读不了（{type(e).__name__}）"
+    if why is None:
+        return None
+    return (f"字形库索引 {db} {why}，而 {ex.parent} 里有刻例：glyph_match／{ADMIT_STEP_ACTIVE} 会对着空库跑，"
+            "整册「库里没有这个字」、待审原因标成库缺字。先 `guji db pull`（或 `guji glyph-db rebuild --no-replay --store "
+            f"{ex.parent}`）重建；确属要对着空库跑，设 GUJI_ALLOW_MISSING_GLYPH_DB=1")
 
 
 def _human_events_missing(db_path) -> str | None:
