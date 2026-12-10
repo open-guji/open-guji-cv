@@ -97,7 +97,7 @@ def _gate_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="cut-gate", title="2 切字出口闸 cut_gate：坏列检出率、好列误报率（真值＝最终产物的格对金标列全对）", steps=("cut_gate",),
     owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="any_recall",
-    run=C.run, score=_gate_score, guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=C.plan,
+    run=C.run, score=_gate_score, guards=(Guard("flip_worse", "max", 0),), suites=("cut", "layout-change"), plan=C.plan,
     score_rev=2,  # 2：真值按最终产物（cell_shrink 判空的格不算字；金标是字而产物清空记丢字坏列），旧口径留 *_rs（CV0 12-03，不可与旧值直比）
     primary_none_ok="金标里没有坏列时检出率无定义（如朱楓林集 2d 列全对）"))
 

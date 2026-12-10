@@ -315,13 +315,13 @@ register(BenchSpec(
     id="layout", title="1b 版框界行（界行偏差、框、列数、页型）", steps=("border_detect", "border_detect_gate"),
     owner="CV1", gold=_G, needs=("gold", "config", "code", "raw"), primary="line_ok_rate",
     run=run_layout, score=score_layout, guards=(Guard("wrong_skip", "max", 0), Guard("flip_worse", "max", 0)),
-    suites=("layout",), args={"pipeline": "管线（缺省 guji_default）", "keep": "排查用：把现跑产物拷到这个目录"}, plan=plan_layout))
+    suites=("layout", "layout-change"), args={"pipeline": "管线（缺省 guji_default）", "keep": "排查用：把现跑产物拷到这个目录"}, plan=plan_layout))
 
 register(BenchSpec(
     id="page-survey", title="1a 页面预检（尺寸异常页）", steps=("page_survey",),
     owner="CV1", gold={ws: "page-survey/items.jsonl" for ws in PREFIX}, needs=("gold",), primary="agree",
     run=run_survey, score=score_survey, guards=(Guard("false_alarm", "max", 0), Guard("flip_worse", "max", 0)),
-    suites=("layout",), plan=lambda gold, book, vols: _plan(gold, book, vols)))
+    suites=("layout", "layout-change"), plan=lambda gold, book, vols: _plan(gold, book, vols)))
 
 register(BenchSpec(
     id="seal-box", title="1c 印章定位（框 IoU）", steps=("seal_detect",),
@@ -345,7 +345,7 @@ register(BenchSpec(
                      "988g3f0wsu": {"missed_seals": 10**9, "overreach_seals": 10**9, "recall@iou0.5": 0.975, "overreach_rate": 0.3925},
                      "988g89tszv": {"missed_seals": 10**9, "overreach_seals": 10**9, "recall@iou0.5": 0.857, "overreach_rate": 0.572},
                      "995ejelvk0": {"missed_seals": 10**9, "extra_seals": 0}},
-    suites=("layout",), args={"iou": "IoU 门限（缺省 0.5）", "pipeline": "管线（缺省 guji_default）"}, plan=plan_seal))
+    suites=("layout", "layout-change"), args={"iou": "IoU 门限（缺省 0.5）", "pipeline": "管线（缺省 guji_default）"}, plan=plan_seal))
 
 register(BenchSpec(
     id="page-type-special", title="写本特殊版式页探测（表页／目录职名页召回）", steps=("border_detect",),
@@ -353,5 +353,50 @@ register(BenchSpec(
     needs=("gold", "config", "code", "raw"), primary="special_recall", run=run_special, score=score_special,
     # 汉书 694 页实测（CV1 #2616）：表页 117/117、目录页 58/58、未点名 515 页 0 判特殊
     guards=(Guard("unnamed_flagged", "max", 0), Guard("flip_worse", "max", 0)),
-    suites=("layout",), args={"pipeline": "管线（缺省 guji_default）", "keep": "排查用：把现跑产物拷到这个目录"},
+    suites=("layout", "layout-change"), args={"pipeline": "管线（缺省 guji_default）", "keep": "排查用：把现跑产物拷到这个目录"},
     plan=plan_special))
+
+
+# ───────────────────────── layout-dianben-sha（第一步产物变更护栏）─────────────────────────
+#: 殿本不再改（用户 11-26）：第一步改动不应让殿本 border_detect 产物变。现跑金标页，逐页比与 main 产物包同页文件的 sha
+#: （产物序列化确定、键排序，见 ProductStore.write）。ok＝与 main 包逐字节同；flip_worse 护栏＝相对基线新变的页。
+#: 变了不一定错：PR 正文写「指纹变更：border_detect 起过期（原因）」并请用户点头（CV1 版面线验收与复现手册第 3 节）。
+SHA_STEPS = ("border_detect",)
+
+
+def score_dianben_sha(ctx: BenchCtx, pred: Path) -> BenchResult:
+    import hashlib
+    main = Path(ctx.res["products"])
+    items, same, changed, missing = [], 0, [], []
+    for it in _items(ctx.res["gold"], ctx.book, ctx.vols, vmap=vol_fn(ctx)):
+        a = it["anchor"]
+        vol, pg = vol_of(a["book"]), int(a["page"])
+        for step in SHA_STEPS:
+            key = f"{a['book']}:{pg}:{step}"
+            f_new = pred / "products" / vol / step / f"p{pg:04d}.json"
+            f_old = main / vol / step / f"p{pg:04d}.json"
+            if not f_new.exists() or not f_old.exists():
+                missing.append(key)
+                items.append({"id": key, "ok": False, "missing": True,
+                              "why": "现跑没产物" if not f_new.exists() else "main 包没这页"})
+                continue
+            ok = hashlib.sha256(f_new.read_bytes()).hexdigest() == hashlib.sha256(f_old.read_bytes()).hexdigest()
+            same += ok
+            if not ok:
+                changed.append(key)
+            items.append({"id": key, "ok": ok})
+    n = len(items)
+    if not n:
+        return BenchResult("layout-dianben-sha", ctx.book, ctx.vols, {}, "same_rate", items=items, status="no_gold",
+                           reason="没有殿本金标页")
+    m = {"same_rate": round(same / n, 4), "same": same, "changed": len(changed), "changed_list": changed[:50],
+         "missing": len(missing), "missing_list": missing[:20]}
+    return BenchResult("layout-dianben-sha", ctx.book, ctx.vols, m, "same_rate", items=items, n=n)
+
+
+register(BenchSpec(
+    id="layout-dianben-sha", title="殿本 border_detect 产物与 main 包逐字节同（第一步产物变更护栏）",
+    steps=("border_detect",), owner="CV1", gold={"siku-zongmu": "layout/items.jsonl"},
+    needs=("gold", "config", "code", "raw", "products"), primary="same_rate", run=run_layout, score=score_dianben_sha,
+    guards=(Guard("flip_worse", "max", 0),), suites=("layout", "layout-change"),
+    args={"pipeline": "管线（缺省 guji_default）", "keep": "排查用：把现跑产物拷到这个目录"}, plan=plan_layout))
