@@ -129,6 +129,36 @@ def _slanted_line_rows(ink: np.ndarray, ya: int, yb: int, lx0: int, lx1: int, en
     return sorted(rows)
 
 
+def _straddle_rows(ink: np.ndarray, ya: int, yb: int, lx0: int, lx1: int, end: str, p: EndRuleTrimParams) -> list[int]:
+    """横带骑边（见 `EndRuleTrimParams.ext_top`）：列端那条框边上，边外紧接一条占框宽 ≥0.6 的实线、框里靠边连续几行还有 ≥0.15 的线头墨
+    ＝版框线被框边切了一刀，框里留着线头。返回框里该收掉的行（原图行号）；字自己的横笔不会被框边切开（框是贴着墨收的），不中。"""
+    H, _ = ink.shape
+    w = lx1 - lx0
+    lim = max(2, int(round(p.ext_top * (yb - ya))))
+    if w < 8:
+        return []
+    def fr(y: int) -> float:
+        return float(ink[y, lx0:lx1].sum()) / w if 0 <= y < H else 0.0
+    # 边外紧接实线（≥0.6 框宽），框里靠边连续几行有线头墨（≥0.15）：线被框边切了一刀
+    if end == "tail":
+        if not (fr(yb) >= 0.6 or fr(yb + 1) >= 0.6):
+            return []
+        ys = []
+        y = yb - 1
+        while y >= yb - lim and fr(y) >= 0.15:
+            ys.append(y)
+            y -= 1
+        return sorted(ys) if y >= yb - lim else []
+    if not (fr(ya - 1) >= 0.6 or fr(ya - 2) >= 0.6):
+        return []
+    ys = []
+    y = ya
+    while y < ya + lim and fr(y) >= 0.15:
+        ys.append(y)
+        y += 1
+    return ys if y < ya + lim else []
+
+
 def end_rule_trim_box(ink: np.ndarray, bbox, end: str, col_x: tuple[int, int], ref_w: float | None,
                       p: EndRuleTrimParams) -> tuple[float | None, dict]:
     """列端字框收掉框里的版框线行。返回 (新的列端边 y（head＝y0、tail＝y1，原图行号）或 None 不改, 信息)。"""
@@ -145,8 +175,8 @@ def end_rule_trim_box(ink: np.ndarray, bbox, end: str, col_x: tuple[int, int], r
               else (yb - int(p.reach_in * h), yb + int(p.reach_out * h)))
     rows = frame_rows(ink, lo, hi, cx0, cx1, cw, p)
     inside = edge_band(ink, rows, ya, yb, lx0, lx1, end)
-    if not inside and p.ext_top > 0:
-        inside = _slanted_line_rows(ink, ya, yb, lx0, lx1, end, p)
+    if p.ext_top > 0:      # frame_rows 只认出一部分行（线头毛边没认）时也补：并集
+        inside = sorted(set(inside) | set(_slanted_line_rows(ink, ya, yb, lx0, lx1, end, p)) | set(_straddle_rows(ink, ya, yb, lx0, lx1, end, p)))
     if not inside:
         return None, {}
     edge = max(inside) + 1 if end == "head" else min(inside)
