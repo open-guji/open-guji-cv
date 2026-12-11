@@ -30,7 +30,7 @@ from ..products.kinds.row_segment_gate import CellForeign, CellQuality, CellRef
 from ..steps._colview import merged_windows
 from ..steps.column_geometry import TABLE_COLUMN_REJECT
 from . import cell_quality as cellq
-from .cell_foreign import blob_foreign, foreign_ink, page_threshold, ring_connected_ink, ring_ink, seam_erase, side_clip, stroke_kernel, thick_ratio, to_tl
+from .cell_foreign import blob_foreign, foreign_ink, page_threshold, edge_ink, ring_connected_ink, ring_ink, seam_erase, side_clip, stroke_kernel, thick_ratio, to_tl
 from .column_gate import COLUMN_GATE_SPEC
 from .row_segment_gate import ROW_SEGMENT_GATE_SPEC
 
@@ -187,6 +187,12 @@ class CutGateParams(BaseModel):
     #: 两键是缺省值时不进参数 dump。
     nonchar_thick_max: float = 0.005
     nonchar_stroke_pct: float = 0.12
+    #: **框沿贴着字墨**（2026-12-12，CV2；QTW 12-11 随机抽样 295 格里框偏／大字只框一部分 21 格）：框上沿外、下沿外各 `edge_ink_pct`% 页宽
+    #: 的条带里墨占比（`cell_foreign.edge_ink`）较大者 > `edge_ink_min` → 格级旗 `cell_edge_ink`，只打旗不拦。
+    #: 被切掉的那截字墨落在相邻格的框里，框外没有孤墨，`cell_frame_ink`／环墨看不见，条带墨能抓。0.12 时 21 格抓 16、
+    #: 274 个框正常的待审格误报 18（查准约 0.47，负例偏难）；0.10 抓 17 误报 23。列首尾格带版框线也会中（条带落在线上）。缺省 0＝关，关时不进参数 dump。
+    edge_ink_min: float = 0.0
+    edge_ink_pct: float = 0.07
     #: **上下格重叠**（2026-12-02，CV2；QTW 报的「格界重叠」，缺省开，只记旗不拦）：同一道里相邻两格，上格下沿压过下格上沿
     #: 超过 `overlap_ratio`×格距 → 列旗 `cell_overlap`。自动切法相邻格共用一条切线，不会重叠；人定切分逐格给框时才会出
     #: （全唐文 058:181 第 9 列第 16 格压下格 0.23 格距，其余人钉格 ≤0.04；自动切 14825 格 0 例）。0 关；缺省值时不进参数 dump。
@@ -351,6 +357,10 @@ class CutGateParams(BaseModel):
                 d.pop("nonchar_stroke_pct", None)
             if self.overlap_ratio == 0.1:
                 d.pop("overlap_ratio", None)
+            if self.edge_ink_min == 0.0 or not self.foreign_ink:
+                d.pop("edge_ink_min", None)
+            if self.edge_ink_pct == 0.07 or not self.foreign_ink or self.edge_ink_min <= 0:
+                d.pop("edge_ink_pct", None)
             if not self.wide_pair_hold:
                 d.pop("wide_pair_hold", None)
             if self.wide_pair_aspect == 1.5 and self.wide_pair_h == 0.6:
@@ -823,6 +833,11 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                 names.append("cell_nonchar_ink")
             else:
                 thick = None
+            if p.edge_ink_min > 0:
+                eu, ed = edge_ink(gray, boxes[i], max(2, int(round(p.edge_ink_pct / 100.0 * W))), thr)
+                if max(eu, ed) > p.edge_ink_min:
+                    hit.setdefault("cell_edge_ink", []).append(f"{tag}（上{eu:.2f}／下{ed:.2f}）")
+                    names.append("cell_edge_ink")
             ring = None
             if p.aspect_hi > 0 and "seal_region" not in (getattr(c, "flags", None) or []):
                 bw, bh = boxes[i][2] - boxes[i][0], boxes[i][3] - boxes[i][1]
@@ -870,7 +885,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                     end_rows=end_rows if "cell_end_frame" in names else None,
                     hold=nb_hold or end_hold or wide_hold, end_hold=end_hold, wide_hold=wide_hold))
     desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
-            "cell_frame_line": "字框上下沿压进横框线", "cell_end_frame": "列首／尾字框带着上下版框线（1px 也算）", "cell_nonchar_ink": "字框里的墨不成笔画（印章残墨、折痕、污点，或没墨）",
+            "cell_frame_line": "字框上下沿压进横框线", "cell_end_frame": "列首／尾字框带着上下版框线（1px 也算）", "cell_nonchar_ink": "字框里的墨不成笔画（印章残墨、折痕、污点，或没墨）", "cell_edge_ink": "字框上／下沿外紧贴着字墨（框偏、大字只框一部分）",
             "cell_aspect_ring": "字框宽高比异常且框外一圈还连着墨（两个小字并成一格、窄条里叠字、框偏）",
             "cell_wide_pair": "字框又扁又高（宽高比超限、框高近一格）：多半两个小字并排并成了一格"}
     for rc in man.columns:
@@ -1274,6 +1289,9 @@ CUT_GATE_SPEC = GateSpec(
         GateLevel(id="L4k", unit="column",
                   desc="字框里的墨不成笔画：印章残墨、折痕、污点被当成字，或格里没墨（缺省开）——flag，不拦",
                   name="cell_nonchar_ink"),
+        GateLevel(id="L4x", unit="column",
+                  desc="字框上／下沿外条带里墨多：框偏、大字只框一部分（缺省关，`edge_ink_min`）——flag，不拦",
+                  name="cell_edge_ink"),
         GateLevel(id="L4v", unit="column",
                   desc="同道相邻两格上下重叠超过 0.1×格距（缺省开）——flag，不拦（人定切分两格的框叠了）",
                   name="cell_overlap"),

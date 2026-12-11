@@ -125,6 +125,20 @@ def thick_ratio(gray: np.ndarray, box, k: int, thr: int = 128, erase: np.ndarray
     return float(ndimage.binary_erosion(a, np.ones((k, k), bool), border_value=1).sum()) / tot
 
 
+def edge_ink(gray: np.ndarray, box, ring: int, thr: int = 128) -> tuple[float, float]:
+    """框上沿外、下沿外各 `ring` px 宽的条带（宽同框）里的墨占比 (上, 下)；页顶／页底外的一侧记 0。
+    字被框边切开时，被切掉的那截笔画紧贴着框沿，条带里墨多（QTW 12-11 随机抽样看图：框偏／大字只框一部分 21 格，上下沿 ≥0.12 抓 16 格）。"""
+    x0, y0, x1, y1 = box
+    H, W = gray.shape[:2]
+    xa, xb = max(0, x0), min(W, x1)
+    if xb <= xa:
+        return 0.0, 0.0
+    ink = gray < thr
+    up = float(ink[max(0, y0 - ring):y0, xa:xb].mean()) if y0 > 0 and y0 - ring < y0 else 0.0
+    dn = float(ink[y1:min(H, y1 + ring), xa:xb].mean()) if y1 < H else 0.0
+    return up, dn
+
+
 def ring_ink(gray: np.ndarray, box, ring: int, thr: int = 128) -> float:
     """框外一圈（宽 `ring` px，贴着框的四边外侧）里墨点占环面积的比例（出页面的部分不算）。`cell_aspect_ring` 用。"""
     x0, y0, x1, y1 = box
