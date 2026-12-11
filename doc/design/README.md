@@ -24,6 +24,7 @@
 |---|---|
 | [row_boundaries_design.md](row_boundaries_design.md) | 列内字格纵向边界（弹性 DP），切分 v2 的 Step3 |
 | [step3_touching_and_jiazhu.md](step3_touching_and_jiazhu.md) | 粘连切分与双行小注：测试集、实验、路线 |
+| [夹注嵌套小注坐标.md](夹注嵌套小注坐标.md) | 夹注里再夹双行小注的格位写法（`6ba`）、读序递归、各层改法与旧钉迁移（CV0 12-11） |
 | [peak_line_search.md](peak_line_search.md) | 投影峰匹配找版框线（独立工具，未接生产） |
 
 ## 字形库与识别（Step5–7）
