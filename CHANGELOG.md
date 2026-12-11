@@ -9,8 +9,8 @@
 ## [0.10.61] - 2026-12-11
 
 > 发版说明（CV0）：PATCH，从 v0.10.60 切＋cherry-pick a09b2c43（CV4 L01 同字异码位折叠，`manager_api.variants_of`，配 manager 随后的 PATCH）、2968e00c＋8dab754a（end_rule_trim.ext_top 横带骑边／并集补认，缺省关）。
-> - **指纹变更：只 char_decide 过期**（L01 待审原因口径，计划内；出过 v0.1 的册不重跑，走重标）。ext_top 两笔晉書 02 九页 cell_shrink＋cut_gate 逐字节同，已登 code_equiv。底库仍 b39。
-> - 不含 db853bee／ae6a5da4（待第二种版式用例）。CV3 补的榖→穀等异体边还没进 dev，随下一版。
+> - **指纹变更：只 char_decide 过期**（L01 待审原因口径，计划内；出过 v0.1 的册不重跑，走重标）。ext_top 两笔晉書 02 九页 cell_shrink＋cut_gate 逐字节同，已登 code_equiv。用 pairkind 的册语料判过期（v0.1 不重跑）。
+> - 不含 db853bee／ae6a5da4（待第二种版式用例）。
 
 ## [0.10.60] - 2026-12-11
 
