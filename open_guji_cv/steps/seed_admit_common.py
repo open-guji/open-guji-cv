@@ -526,6 +526,36 @@ def _page_patch(src, page: int, col: int, slot, sub):
         raise PatchUnavailable(f"p{page} 字块 {key} 读不到: {type(e).__name__}: {e}") from e
 
 
+def _png_hw(path) -> tuple[int, int] | None:
+    """读 PNG 文件头里的 (高, 宽)；不是规整 PNG（签名／IHDR 对不上）→ None，调用方退回整张解码。"""
+    with open(path, "rb") as f:
+        head = f.read(24)
+    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+        return None
+    w = int.from_bytes(head[16:20], "big")
+    h = int.from_bytes(head[20:24], "big")
+    return (h, w) if h > 0 and w > 0 else None
+
+
+def _page_patch_shape(src, page: int, col: int, slot, sub) -> tuple[int, ...]:
+    """本页一格字块的尺寸（同 `_page_patch(...).shape[:2]`），只要尺寸的地方用（铁证尺度）。
+
+    管线里（`src` 有 `materialize`）照旧经 `ctx.materialize` 验页戳、缺了现算，只是不整张解码、
+    读 PNG 文件头取高宽（2026-12-11 提速：铁证尺度每页约 240 张字块，整张解码占 char_decide 约三成）；
+    文件头不规整就退回整张解码。别的 `src`（册 id、测试替身）一律走 `_page_patch`。读不到抛 `PatchUnavailable`。"""
+    if not hasattr(src, "materialize"):
+        return _page_patch(src, page, col, slot, sub).shape[:2]
+    key = f"p{page:04d}c{col:02d}s{slot}{sub or ''}"
+    try:
+        path = src.materialize("char_patch", key)
+        hw = _png_hw(path)
+        if hw is not None:
+            return hw
+        return src.image("char_patch", key).shape[:2]
+    except Exception as e:                  # noqa: BLE001 —— 与 `_page_patch` 同口径
+        raise PatchUnavailable(f"p{page} 字块 {key} 读不到: {type(e).__name__}: {e}") from e
+
+
 def _is_agree_same(r) -> bool:
     """3a 一致度升档的 same（`via="agree:<一致度>"`，CV3 `glyph_agree`）。第四步缺省按升档前的 unsure 用（`agree_as_unsure`）。"""
     return r.verdict == "same" and str(getattr(r, "via", None) or "").startswith("agree")
