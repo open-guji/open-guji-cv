@@ -236,6 +236,9 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.vis_ruling_mark_human, ("vis_ruling_mark_human",)),
     (lambda p: p.ruling_release_gate, ("ruling_release_gate",)),
     (lambda p: p.ctx_release_gate, ("ctx_release_gate",)),
+    (lambda p: p.ref_diff_blind_hold, ("ref_diff_blind_hold",)),
+    (lambda p: p.ref_quality_tier == "very_high", ("ref_quality_tier",)),
+    (lambda p: not p.ref_diff_hold_channels, ("ref_diff_hold_channels",)),
     (lambda p: not p.ruling_carve_pairs, ("ruling_carve_pairs",)),
     (lambda p: not p.stale_follow_rename, ("stale_follow_rename",)),
     (lambda p: not p.codepoint_no_exempt, ("codepoint_no_exempt",)),
@@ -661,6 +664,21 @@ class SeedAdmitParams(BaseModel):
     文意大模型（`ctx_l3`／`ctx_llm`／二审小组）给字的补放，按 `groups/release_gate.ctx_release_gate` 判档——B（等于机器首选或整理本字）、A（纯文意组）放；
     strong 的 G（形近组内、与二者都不同）须有看图路；非 strong（mid、单遍）只限 A／B 档；C（组外）不放。被拦的留待审并记 `evidence.release_gate_hold`
     （折叠组）或待审原因 `group_flow_release_gate`（字组流程）。刻形字对表沿用 `ruling_carve_pairs`。关＝回到闸前口径（只用于复现旧包）。缺省值不进参数 dump。"""
+    ref_diff_blind_hold: bool = True
+    """「机器字≠参校字」不盲二选一放行（缺省开；2026-12-10，Sheldon 令，依据 QTW 全唐文 147 格金标回测：人裁＝机器 48%／参校 39%／都不是 14%，
+    没有 ≥30 格 0 错的子类，两路看图一致放行的错率下限 14%）：AI 放行闸（`ruling_release_gate`、`ctx_release_gate` 的 B 档）遇到
+    机器首选与整理本字不同义、也不同属一个形近字组／纯文意组、AI 字只是二者之一时不放，留人审（`evidence.release_gate_hold`；原因 ref_ocr_diff）。
+    同组（形近字组、日曰己已巳千干）照形近字组办法、同义异体不受影响。关＝回到闸前口径（只用于复现旧包，不要在生产册上关）。缺省值不进参数 dump。"""
+    ref_quality_tier: Literal["very_high", "high", "mid"] = "very_high"
+    """参校本质量档（书级，缺省 very_high、缺省值不进参数 dump；GM4 规则文档 21.6，2026-12-10）：该书参校本在 ref_ocr_diff 金标上「人裁字＝参校字」占比 p_ref，
+    ≥30 格才定档——very_high ≥0.90、high 0.70–0.90、mid <0.70；不足 30 格按 very_high。**由各书线按金标写入，cv 不查库。**
+    只影响 `ref_diff_blind_hold`：high／mid 档放宽「AI 字＝机器首选时要不要参校字作证」（照放），取参校字仍不放；very_high 全拦。不开新放行口子；
+    放宽前须本书人裁金标回放 ≥30 格 0 错（规则文档 19.1／21.4）。"""
+    ref_diff_hold_channels: tuple[str, ...] = ()
+    """机器≠整理本且非同组的格，这些**放行通道**一律降回待审（书级，缺省空＝不降、关时不进参数 dump；2026-12-10）。非 AI 的通道（`witness3`、`coord_fallback`、`p_ref`、
+    `rare_ref`、`follow_ref`、`ref_ctx`、`match_replace`……）是否也算盲选，要用本书「机器≠参考」人裁金标回放：≥30 格 0 错才可放；
+    回放不过的通道写进这里（QTW 全唐文先写）。降下去的格记 doubt `ref_diff_hold`、`replace_align`，落 ref_ocr_diff；
+    `evidence.ref_diff_hold={channel, machine, ref}`。人裁、字组通道（`group_flow`、`fold`）不受影响。"""
     ruling_by_u: bool = True
     """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q）。
     **2026-12-05 改缺省开**（CV0 开关审计：殿本、全唐文、史記、脉经、北行书层早已开着，汉书、文淵閣诸史、朱楓林集漏开；Sheldon 12-05「不怕改指纹」）。

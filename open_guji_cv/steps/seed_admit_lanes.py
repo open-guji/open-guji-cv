@@ -1314,3 +1314,38 @@ def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
             rec.evidence = {**(rec.evidence or {}), "ref_error_table": {**ev, "via": "none"}}
             n += 1
     return n
+
+
+def _ref_diff_hold_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, vmap) -> int:
+    """「机器字≠参校字」的通道级降审（`SeedAdmitParams.ref_diff_hold_channels`，缺省空＝不动；CV4 2026-12-10）。→ 降审格数。
+
+    条件：本格已放行、非人裁，放行通道在 `ref_diff_hold_channels` 里；整理本字（现役对位 replace 段，或坐标对位）与机器首选（库候选首位，
+    取共识退档前的记录）不同义、不同属一个形近字组／纯文意组（`groups.release_gate.ref_diff_blind`）。
+    降回待审，doubt `ref_diff_hold`＋`replace_align`（落 ref_ocr_diff），`evidence.ref_diff_hold={channel, char, machine, ref}`。
+    依据：QTW 全唐文 147 格金标回测人裁＝机器 48%／参校 39%／都不是 14%；各通道要用本书金标回放 ≥30 格 0 错才能不列在这里。"""
+    chans = set(p.ref_diff_hold_channels or ())
+    if not chans:
+        return 0
+    from ..groups.release_gate import ref_diff_blind
+    same = lambda a, b: vmap.semantic(a) == vmap.semantic(b)    # noqa: E731
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or rec.channel not in chans or rec.provenance == "human" or rec.channel == "human":
+                continue
+            al = amap.get(rec.id)
+            ref = al[0] if (al and al[1] == "replace") else (None if al else coord.get(rec.id))
+            if not ref:
+                continue
+            m = mmap.get(rec.id)
+            cands = list(getattr(m, "candidates", None) or [])
+            machine = (cands[0][0] if cands else None) or (getattr(m, "char", None) if m is not None else None) or ""
+            if not ref_diff_blind(machine, ref, same):
+                continue
+            ch = rec.channel
+            _demote(rec, "ref_diff_hold")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "ref_diff_hold", "replace_align"]))
+            rec.evidence = {**(rec.evidence or {}), "ref_diff_hold": {"channel": ch, "char": rec.char, "machine": machine, "ref": ref}}
+            n += 1
+    return n

@@ -1602,9 +1602,23 @@ class CellShrinkStep(Step):
             # 框内格已按轮廓抹线，跳过逐格 frame_strip（避免伤字）；只框首、框尾那格（框帽、框底常落在字中、没进轮廓掩膜）再跑一遍兜底
             def _end_cell(inst):
                 f = getattr(inst, "in_frame", None)
-                return bool(f) and f["kind"] == "shuming" and f["pos"] in (0, f["n"] - 1)
-            pairs = [(inst, pt if (pt is None or (id(inst) in in_frame_idx and not _end_cell(inst))) else frame_strip(pt, p.frame_strip))
-                     for inst, pt in pairs]
+                return p.frame_detect.end_fallback and bool(f) and f["kind"] == "shuming" and f["pos"] in (0, f["n"] - 1)
+            def _strip(inst, pt):
+                if pt is None or (id(inst) in in_frame_idx and not _end_cell(inst)):
+                    return pt
+                out = frame_strip(pt, p.frame_strip)
+                if id(inst) in in_frame_idx and p.frame_detect.fallback_keep_center > 0 and out is not pt:
+                    # 框首框尾兜底只管字块边缘一圈（框帽、框底、斜角）：中间区域兜底抹掉的是字笔画（方、其、官、魚…），按轮廓抹完的样子还回去
+                    h, w = pt.shape[:2]
+                    c = p.frame_detect.fallback_keep_center
+                    box = np.zeros(pt.shape[:2], bool)
+                    box[int(c * h):int(round((1 - c) * h)), int(c * w):int(round((1 - c) * w))] = True
+                    back = box & (pt < 128) & (out >= 128)
+                    if back.any():
+                        out = out.copy()
+                        out[back] = pt[back]
+                return out
+            pairs = [(inst, _strip(inst, pt)) for inst, pt in pairs]
         return pairs
 
     @staticmethod

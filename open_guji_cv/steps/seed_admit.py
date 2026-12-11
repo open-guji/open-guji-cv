@@ -127,6 +127,7 @@ from .seed_admit_lanes import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _rare_ref_pass,
     _rare_ref_sparse_pass,
     _ref_error_pass,
+    _ref_diff_hold_pass,
     _ref_lib_5b_veto_pass,
     _ref_lib_coord_pass,
     _ref_topk_pass,
@@ -1556,6 +1557,11 @@ class SeedAdmitStep(Step):
             d_re = _ref_error_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache))
             n_auto -= d_re
             n_review += d_re
+        if p.ref_diff_hold_channels:
+            # 机器≠参校、非同组时这些通道不放行（降，CV4 12-10，缺省空＝不生效；QTW 金标回测，各通道须本书金标回放 ≥30 格 0 错才可不列）
+            d_rd = _ref_diff_hold_pass(p, out, mmap_raw, amap or {}, _coord_refs(ctx, page, coord_cache), vmap)
+            n_auto -= d_rd
+            n_review += d_rd
         if human_lost:
             # 顺移豁免对位表：现役对位为主，缺格的补坐标对位字（coord_fallback 放行的格没有现役对位；史記 2026-11-03）
             d_hu = _human_unbound_pass(ctx, page, out, human_lost,
