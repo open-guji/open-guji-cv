@@ -30,7 +30,7 @@ from ..products.kinds.row_segment_gate import CellForeign, CellQuality, CellRef
 from ..steps._colview import merged_windows
 from ..steps.column_geometry import TABLE_COLUMN_REJECT
 from . import cell_quality as cellq
-from .cell_foreign import blob_foreign, foreign_ink, page_threshold, ring_ink, seam_erase, side_clip, stroke_kernel, thick_ratio, to_tl
+from .cell_foreign import blob_foreign, foreign_ink, page_threshold, ring_connected_ink, ring_ink, seam_erase, side_clip, stroke_kernel, thick_ratio, to_tl
 from .column_gate import COLUMN_GATE_SPEC
 from .row_segment_gate import ROW_SEGMENT_GATE_SPEC
 
@@ -298,6 +298,13 @@ class CutGateParams(BaseModel):
     #: 10:37:1、25:62:7 共 8 格质量分 ≥0.8 仍放行，`quality_hold_cell` 0.8 拦不住）。开了以后备选列按备选框另量一遍，过拦截档的格记进
     #: 产物 `alt_quality`，收尾在备选那一遍按 (列, alt_id) 读它拦下。
     quality_hold_alt: bool = False
+    #: **质量分拦截要「环墨连通」才算**（CV2 2026-12-11，WYG 汉书／后汉书 bleed 抽验：约 65% 是邻字或栏线笔画挨着框、字完整在框内的误挂）。缺省 0＝关（关时不进
+    #: 参数 dump、产物逐字节不变）。>0（页宽的百分比）：`cell_quality` 过拦截档（`quality_hold_cell`／`quality_hold_col_*`）的格，再量框外一圈（宽 `aspect_ring_pct`% 页宽、
+    #: 至少 2px）里**与框内笔画连通**的墨（`cell_foreign.ring_connected_ink`：按原图 8 连通，折线抹掉的框内像素不算）；连通墨点数÷环宽÷页宽×100 < 它的格不拦
+    #: （框完整套住了自己的连通块：字没被框边切断、也没和邻字／栏线粘住；cells_quality 里 hold 记 false，其余分照记）。靠框内不连通的邻字／栏线墨拦下的
+    #: 格因此放行。仍拦：笔画穿出框边（截字、粘邻字、带框线）。盲区：字的几块笔画互不连通（「高」上头一点一横、「書」下半）被截时圈里碰不到连通墨，也会放行；
+    #: 夹注 a/b 上下两个小字并进一格也放行（走夹注半格算法）。建议书／组层写 1.0。汉书 28／29／31／33 册 cv0.10.50 包 126 个质量拦截格：≥1.0 仍拦 45、放行 81（≥0.5 拦 55）；看图抽看放行的格，真错约 13（多是夹注上下并格、笔画互不连通的截字），其余字完整在框内；后汉书 05／09 册 273 格：≥1.0 仍拦 139（正文 88/160、夹注 51/113）。
+    quality_hold_ring_min: float = 0.0
 
 
     @model_validator(mode="before")
@@ -380,6 +387,8 @@ class CutGateParams(BaseModel):
                 d.pop("hold_col_flags", None)
             if not (self.quality_hold_alt and self.cell_quality):
                 d.pop("quality_hold_alt", None)
+            if self.quality_hold_ring_min <= 0 or not self.cell_quality:
+                d.pop("quality_hold_ring_min", None)
             if not (self.foreign_blob and self.foreign_ink):
                 d.pop("foreign_blob", None)
             if not self.foreign_ink:
@@ -1021,6 +1030,14 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         hold = (mh >= p.quality_hold_cell) if p.quality_hold_cell > 0 else np.zeros(len(mx), bool)
         if p.quality_hold_col_n > 0 and int((mh >= p.quality_hold_col_min).sum()) >= p.quality_hold_col_n:
             hold = hold | (mh >= p.quality_hold_col_min)
+        if p.quality_hold_ring_min > 0 and hold.any():
+            if thr is None:
+                thr = page_threshold(gray)
+            ring = max(2, int(round(p.aspect_ring_pct / 100.0 * W)))
+            for i in np.nonzero(hold)[0]:
+                rcn = ring_connected_ink(gray, cc["boxes"][i], ring, thr, (cc.get("masks") or [None] * len(chs))[i])
+                if rcn / ring / W * 100.0 < p.quality_hold_ring_min:
+                    hold[i] = False
         recs = []
         rc.quality_model = f"{p.cell_quality}:{qsha[:8]}" if qsha else p.cell_quality
         rc.quality_keep = float(p.quality_keep)

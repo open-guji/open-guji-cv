@@ -399,3 +399,21 @@ def test_score_only_degrades_to_unrated_without_model(monkeypatch):
     assert c.quality_model is None and not c.cells_quality and c.quality_keep is None
     with pytest.raises(Exception):
         cut_gate.quality_flags(None, 1, man, None, cut_gate.CutGateParams.model_validate({"cell_quality": "cellq_v2"}))
+
+
+def test_quality_hold_ring_min_needs_connected_ring_ink(monkeypatch):
+    """quality_hold_ring_min：质量分拦下的格，框外一圈没有与框内笔画连通的墨就不拦（邻字／栏线只是挨着）；笔画穿出框边的仍拦。缺省 0 不动、不进 dump。"""
+    import sys
+    g = _page()
+    g[110:140, 162:165] = 0          # 字 1 右边隔一道白缝的墨（不连通）；ring=2px 看得到 161 列，缝在 160 列
+    g[240:252, 160:175] = 0          # 字 2 的横笔穿出框右边（连通）
+    monkeypatch.setattr(sys.modules[__name__], "_page", lambda: g)
+    sc = [[0.95, 0, 0, 0], [0.95, 0, 0, 0], [0, 0, 0, 0]]
+    rc = _fake_gate(monkeypatch, sc)
+    assert [f.slot for f in rc.cells_foreign if f.hold] == [1, 2]                       # 缺省：两格都拦
+    rc = _fake_gate(monkeypatch, sc, quality_hold_ring_min=0.5)
+    assert [f.slot for f in rc.cells_foreign if f.hold] == [2]
+    assert [(q.slot, q.hold) for q in rc.cells_quality] == [(1, False), (2, True)]      # 分照记，hold 只留连通的
+    from open_guji_cv.gates.cut_gate import CutGateParams
+    assert "quality_hold_ring_min" not in CutGateParams(cell_quality="cellq_v1").model_dump()
+    assert CutGateParams(cell_quality="cellq_v1", quality_hold_ring_min=0.5).model_dump()["quality_hold_ring_min"] == 0.5

@@ -141,6 +141,32 @@ def ring_ink(gray: np.ndarray, box, ring: int, thr: int = 128) -> float:
     return float((ink & m).sum()) / n if n else 0.0
 
 
+def ring_connected_ink(gray: np.ndarray, box, ring: int, thr: int = 128, erase: np.ndarray | None = None) -> int:
+    """框外一圈（宽 `ring` px）里**与框内笔画连通**的墨点数（8 连通，按原图连；`erase`＝已被折线抹掉的框内像素，不算框内笔画）。
+    框里的字被框边切断、或字与邻字／栏线粘着时，笔画会穿过框边伸进圈里，这个数大；邻字、栏线只是挨着框、没碰到本框笔画的，圈里有墨也不计（0）。
+    `cut_gate.quality_hold_ring_min` 用：质量模型拦下的格，圈里没有连通墨＝框完整套住了自己的连通块，不是越框。"""
+    x0, y0, x1, y1 = box
+    H, W = gray.shape[:2]
+    a0, b0, a1, b1 = max(0, x0 - ring), max(0, y0 - ring), min(W, x1 + ring), min(H, y1 + ring)
+    if a1 <= a0 or b1 <= b0:
+        return 0
+    ink = gray[b0:b1, a0:a1] < thr
+    inside = np.zeros(ink.shape, bool)
+    ix0, iy0, ix1, iy1 = max(a0, x0) - a0, max(b0, y0) - b0, min(a1, x1) - a0, min(b1, y1) - b0
+    if ix1 <= ix0 or iy1 <= iy0:
+        return 0
+    inside[iy0:iy1, ix0:ix1] = True
+    core = ink & inside
+    if erase is not None and erase.shape == (y1 - y0, x1 - x0) and x0 >= a0 and y0 >= b0:
+        core[iy0:iy1, ix0:ix1] &= ~erase[: iy1 - iy0, : ix1 - ix0]
+    if not core.any():
+        return 0
+    lab, _ = ndimage.label(ink, _ST8)
+    ids = np.unique(lab[core])
+    ids = ids[ids > 0]
+    return int((np.isin(lab, ids) & ~inside).sum())
+
+
 def to_tl(box, width: int) -> tuple[int, int, int, int]:
     """`bbox_page`（raw_page_px@top-right，x 从右往左量）→ 左上原点整数框 [x0, y0, x1, y1)。"""
     x0, y0, x1, y1 = box
