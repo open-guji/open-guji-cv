@@ -278,6 +278,8 @@ def _ref_img_agree_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict,
             lib_cov = float(m.cov or 0.0)
             if not ref or lib_top == ref or lib_cov >= p.ref_img_agree_lib_cov:
                 continue
+            if len(ref) != 1 or ord(ref) >= 0x20000:
+                continue                  # 扩展 B 以上稀有字 5-b 不可靠（同 rare_ref_nf：金标里错放的几乎全是它们）
             if lib_top and are_variants(ref, lib_top):
                 continue
             cands = sorted(cands, key=lambda t: -float(t[1]))     # rare_candidates 按融合名次排，这里要的是分数最高者（异体对分差小，天然弃权）
