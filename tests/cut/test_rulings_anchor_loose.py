@@ -85,7 +85,7 @@ def _run(st, loose, left="某乙", right="丙某"):
             AdmitRec(id=CELL, slot=2, admit=False, char="誤", doubts=[], channel=None, provenance="", evidence={}),
             AdmitRec(id=f"{B}:1:3", slot=3, admit=True, char=right, doubts=[], channel=None, provenance="", evidence={})]
     amap = {f"{B}:1:1": (left, None), CELL: ("說", None), f"{B}:1:3": (right, None)}
-    p = SeedAdmitParams(db_path="x", ruling_anchor_loose=loose)
+    p = SeedAdmitParams(db_path="x", ruling_anchor_loose=loose, ref_diff_blind_hold=False)
     n = _vis_ruling_pass(p, [ColumnAdmit(col=1, chars=recs)], amap, st, cells_sha=SHA, mmap={CELL: NS(candidates=[])})
     return n, recs[1]
 
