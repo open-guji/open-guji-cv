@@ -100,7 +100,7 @@ def _run(st, by_u, umap, left="某甲乙", right="丙丁某"):
             AdmitRec(id=CELL, slot=2, admit=False, char="誤", doubts=[], channel=None, provenance="", evidence={}),
             AdmitRec(id=f"{BOOK}:1:1:3", slot=3, admit=True, char=right, doubts=[], channel=None, provenance="", evidence={})]
     amap = {f"{BOOK}:1:1:1": (left, None), CELL: ("說", None), f"{BOOK}:1:1:3": (right, None)}
-    p = SeedAdmitParams(db_path="x", ruling_by_u=by_u)
+    p = SeedAdmitParams(db_path="x", ref_diff_blind_hold=False, ruling_by_u=by_u)
     n = _vis_ruling_pass(p, [ColumnAdmit(col=1, chars=recs)], amap, st, mmap={CELL: NS(candidates=[])},
                          umap=umap if by_u else None)
     return n, recs[1]
@@ -162,12 +162,12 @@ def test_default_on_end_to_end(tmp_path, book):
     try:
         st = _put(tmp_path / "before")
         recs, amap = _page()
-        n0 = _vis_ruling_pass(SeedAdmitParams(db_path="x", ruling_by_u=False), [ColumnAdmit(col=1, chars=recs)], amap, st,
+        n0 = _vis_ruling_pass(SeedAdmitParams(db_path="x", ref_diff_blind_hold=False, ruling_by_u=False), [ColumnAdmit(col=1, chars=recs)], amap, st,
                               mmap={CELL: NS(candidates=[])}, umap=None)
         assert n0 == 0 and recs[1].char == "誤" and not recs[1].admit
         st = _put(tmp_path / "after")
         recs, amap = _page()
-        p = SeedAdmitParams(db_path="x")                                    # 不写 ruling_by_u：走新缺省
+        p = SeedAdmitParams(db_path="x", ref_diff_blind_hold=False)                                    # 不写 ruling_by_u：走新缺省
         n1 = _vis_ruling_pass(p, [ColumnAdmit(col=1, chars=recs)], amap, st, mmap={CELL: NS(candidates=[])},
                               umap={CELL: 7} if p.ruling_by_u else None)
         assert n1 == 1 and recs[1].char == "說" and recs[1].evidence["vis_ruling"]["ruling_key"] == "u"

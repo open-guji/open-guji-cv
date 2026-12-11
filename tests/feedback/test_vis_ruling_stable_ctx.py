@@ -27,7 +27,7 @@ def _run(root, on):
             AdmitRec(id=C3, slot=3, admit=True, char="丙", doubts=[], channel=None, provenance="", evidence={})]
     amap = {C1: ("甲", None), C2: ("說", None), C3: (None, None)}
     stable = ({C1: "甲", C2: "說"}, {C1: "改", C2: "誤", C3: "丙"})          # (对位字, 3a 首位)；格 3 没对位字 → 落到 3a 首位
-    p = SeedAdmitParams(db_path="x", vis_ruling_stable_ctx=on)
+    p = SeedAdmitParams(db_path="x", ref_diff_blind_hold=False, vis_ruling_stable_ctx=on)
     n = _vis_ruling_pass(p, [ColumnAdmit(col=1, chars=recs)], amap, RulingStore(root), stable=stable if on else None)
     return n, recs[1]
 
