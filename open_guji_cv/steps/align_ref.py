@@ -511,6 +511,26 @@ class AlignRefParams(BaseModel):
     neighbor_max_spread: int = 40
     """前后两个邻页各自外推的起点相差超过这么多字就弃权（页间缺叶、插页、卷界文本不连续的迹象）。"""
 
+    page_fill: int = 0
+    """页级补位（2026-12-10，CV4，全唐文 044–120 无参校格；做法见 `align_ref_fill` 模块头）。**0＝关（缺省，不进参数哈希）**；1＝开。
+    文本对位与坐标对位都没给字的格所在的列，在本页半叶（页钉位或常规 8-gram 偏移）前后几行里按整列 difflib 挑最像的一行补字，
+    补回的字写进 `chars`（`src=page_fill`）并出 `cell_ref_kind`；采信闸同 `label_page`；不单独构成放行。"""
+    fill_min_ratio: float = 0.6
+    """`page_fill`：整列与参校行的 difflib 相似度下限。"""
+    fill_margin: float = 0.08
+    """`page_fill`／`title_whole_match`：第一名领先第二名的最小差。"""
+    fill_prior: float = 0.03
+    """`page_fill`：按列序预期的那一行相似度加分（逐列本第 c 列通常是半叶第 c 行）。"""
+    fill_line_pad: int = 1
+    """`page_fill`：半叶前后各多看几行。"""
+    fill_min_gap: int = 1
+    """`page_fill`：一列里至少几格缺参校字才补。"""
+    title_whole_match: int = 0
+    """目录／篇题页整串匹配（2026-12-10）：只对册配置声明 `none` 的页，整列载体串在整个语料里找行。**0＝关（缺省，不进参数哈希）**。"""
+    title_min_len: int = 4
+    title_min_ratio: float = 0.85
+    title_max_hits: int = 20
+
     rare_topk: int = 0
     """5-b 生僻字候选并入锚定载体（2026-09-28，D 道 overview#126）：取 `rare_candidates`
     前几名。**0 = 关（缺省）**——不读 5-b、不进指纹（`optional_consumes_when`）、
@@ -740,6 +760,14 @@ class AlignRefParams(BaseModel):
         if isinstance(d, dict) and not self.anchor_neighbor:
             for k in ("anchor_neighbor", "neighbor_min_frac", "neighbor_min_len", "neighbor_max_spread"):
                 d.pop(k, None)
+        if isinstance(d, dict) and not self.page_fill:
+            for k in ("page_fill", "fill_min_ratio", "fill_prior", "fill_line_pad", "fill_min_gap"):
+                d.pop(k, None)
+        if isinstance(d, dict) and not self.title_whole_match:
+            for k in ("title_whole_match", "title_min_len", "title_min_ratio", "title_max_hits"):
+                d.pop(k, None)
+        if isinstance(d, dict) and not (self.page_fill or self.title_whole_match):
+            d.pop("fill_margin", None)
         if isinstance(d, dict) and self.replace_max_len == 3:
             d.pop("replace_max_len", None)
         if isinstance(d, dict) and not self.replace_edge_relax:
@@ -949,7 +977,9 @@ class AlignRefStep(Step):
                    # 2026-12-01 补登记（#2345 agree_as_unsure 起 import agree_unsure）。指纹靠 code_equiv.SPLITS 不变
                    "open_guji_cv.steps.decide",
                    # 2026-12-04 补登记（lib_gate_near 起 import groups.registry 判同字组）。指纹靠 code_equiv.SPLITS 不变
-                   "open_guji_cv.groups.registry"),
+                   "open_guji_cv.groups.registry",
+                   # 2026-12-11 补登记（CV0，v0.10.60 rc；page_fill 起懒加载 align_ref_fill，manager test_code_deps_coverage 拦）。本版 align_ref 本就过期
+                   "open_guji_cv.steps.align_ref_fill"),
         # `corpus` 缺省是仓内绝对路径（2026-09-29 K238），内容由 `corpus_fingerprint` 把关。
         path_params=("corpus",),
         # 参校本属性（册配置 reference_profile，B 块 2026-11-08）：声明了 none／text 的页按页进指纹，见 `_ref_kind`
@@ -991,10 +1021,65 @@ class AlignRefStep(Step):
         if nc and "align_ref" in out:
             _strip_none_cols(out["align_ref"], nc)
         p = ctx.params_for(self)
+        if (p.page_fill or p.title_whole_match) and "align_ref" in out:
+            self._page_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if getattr(p, "fill_fingerprint", "") and "align_ref" in out and out["align_ref"].coord:
             fills = [(src, *_fill_text(str(corpus_path(f)))) for src, f in fill_refs(ctx.book)]
             attach_ref_fill(out["align_ref"], [x for x in fills if x[1]])
         return out
+
+    def _page_fill(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
+        """`page_fill`／`title_whole_match`：补缺参校字的格（`align_ref_fill` 模块头）；已有对位字的格一个不动。"""
+        from . import align_ref_fill as F
+        if p.witness_strategy != "legacy" or not p.corpus:
+            return
+        none_page = _ref_kind(ctx.book, page) == "none"
+        match: PageMatch | None = _opt(ctx, "glyph_match", page)
+        if p.agree_as_unsure:
+            match = agree_unsure(match)
+        if match is None:
+            return
+        rare = topk_src_map(ctx, page, p.rare_topk, p.read_3c) if p.rare_topk else None
+        slots = slots_from_evidence(match, None, rare)
+        if not slots:
+            return
+        new: list = []
+        kinds: dict[str, str] = {}
+        if none_page:
+            if not p.title_whole_match:
+                return
+            new, kinds = F.fill_titles(ar, ctx.book.id, page, slots, p)
+            if any(c.align_op != "replace" for c in new):
+                ar.anchored, ar.anchor_via = True, "title_whole"
+        else:
+            if not p.page_fill:
+                return
+            pin = page_pin(p, ctx.book.id, page)
+            query = "".join(t[-1] for t in _norm_slots(slots))
+            box = F.locate_leaf(p, ctx.book.id, page, pin, query, _corpus_index(p.corpus))
+            new, kinds = F.fill_columns(ar, ctx.book.id, page, slots, p, lo_hi=box)
+        # 全唐文 044–120 回放（12-11）：补回字与人裁一致——等字（参校＝机器）7/7，机器≠参校（replace）只 4/11（袷祫、為爲等异体、参校本归一）。
+        # 机器≠参校的补回字不进 chars（不进放行链，守 12-10「机器字≠参校字不得盲读」），只记 ref_hint（点校候选）＋ cell_ref_kind=diff。
+        if new:
+            hint = {c.id: c.align_char for c in new if c.align_op == "replace"}
+            new = [c for c in new if c.align_op != "replace"]
+            if hint:
+                ar.ref_hint = {**ar.ref_hint, **{k: v for k, v in hint.items() if k not in ar.ref_hint}}
+                for k in hint:
+                    kinds[k] = "diff"
+            ar.chars = list(ar.chars) + new
+        have = {c.id for c in ar.chars} | {c.id for c in ar.coord} | set(ar.ref_hint)
+        for c in ar.chars:
+            if c.align_op == "replace":
+                kinds.setdefault(c.id, "diff")
+        for c in ar.coord:
+            if c.ref_char in F.PLACEHOLDERS:
+                kinds.setdefault(c.id, "blank")
+        for col, sl, sub, ch in slots:
+            cid = f"{ctx.book.id}:{page}:{col}:{sl}{sub or ''}"
+            if cid not in have and cid not in kinds:
+                kinds[cid] = "none"
+        ar.cell_ref_kind = kinds
 
     def _run_page_kind(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: AlignRefParams = ctx.params_for(self)  # type: ignore[assignment]

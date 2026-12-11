@@ -30,7 +30,7 @@ from ..products.kinds.row_segment_gate import CellForeign, CellQuality, CellRef
 from ..steps._colview import merged_windows
 from ..steps.column_geometry import TABLE_COLUMN_REJECT
 from . import cell_quality as cellq
-from .cell_foreign import blob_foreign, foreign_ink, page_threshold, ring_ink, seam_erase, side_clip, stroke_kernel, thick_ratio, to_tl
+from .cell_foreign import blob_foreign, foreign_ink, page_threshold, ring_connected_ink, ring_ink, seam_erase, side_clip, stroke_kernel, thick_ratio, to_tl
 from .column_gate import COLUMN_GATE_SPEC
 from .row_segment_gate import ROW_SEGMENT_GATE_SPEC
 
@@ -233,6 +233,10 @@ class CutGateParams(BaseModel):
     #: 1.5／0.6 命中 38 列、同页别的列报 95 列（1.6／0.6：29 列、41 列；1.4：40 列、177 列）。缺省值时不进参数 dump。
     wide_pair_aspect: float = 1.5
     wide_pair_h: float = 0.6
+    #: **并格拦截档**（2026-12-11，CV2，Sheldon 令不等 manager）：缺省关，关时不进参数 dump、产物逐字节不变。开了，报 `cell_wide_pair` 的格在
+    #: `cells_foreign` 里记 `hold: true`＋`wide_hold: true`（邻字墨档、列端带框档已拦的不重复记），走与 `foreign_hold_nb` 同一条 hold 路：定字收尾降回待审、
+    #: doubt seg_defect、细分 `merged`。要过与 row_segment 同一个形状判据（`jiazhu_split.wide_pair_like`）才拦。QTW 书层 A/B（k13 无 k14，26 册 83 钉列所在页）：拦 102 格，72 格落在真并格 slot，其余 30 格看图约 8 成是并格；非钉 42 页（069/090/105）拦 6 格全是「八」「心」「下」「川」等宽单字——误拦。故只给没有 k14 的书、且接受误拦时用；有 k14（jiazhu_pair_wide_aspect）的书并格已在 row_segment 拆开，不需要它。
+    wide_pair_hold: bool = False
     #: **高置信拦截档**（2026-11-30，CV0；Sheldon 定「高置信时拦下」）：邻字墨 nb ≥ `foreign_hold_nb` 的格在
     #: `cells_foreign` 里记 `hold: true`，定字收尾（`char_decide`，`seed_admit_cell_state._foreign_hold_pass`）把这格（含已机器放行的）降回待审，doubt seg_defect（`pending_reason`＝seg_defect）、
     #: 细分 bleed。0＝关（只记旗）。标定：人审 186 张里 nb≥0.3 史記 6/6、全唐文 4/4、脉经 2/5、朱楓林集 0/1，
@@ -294,6 +298,13 @@ class CutGateParams(BaseModel):
     #: 10:37:1、25:62:7 共 8 格质量分 ≥0.8 仍放行，`quality_hold_cell` 0.8 拦不住）。开了以后备选列按备选框另量一遍，过拦截档的格记进
     #: 产物 `alt_quality`，收尾在备选那一遍按 (列, alt_id) 读它拦下。
     quality_hold_alt: bool = False
+    #: **质量分拦截要「环墨连通」才算**（CV2 2026-12-11，WYG 汉书／后汉书 bleed 抽验：约 65% 是邻字或栏线笔画挨着框、字完整在框内的误挂）。缺省 0＝关（关时不进
+    #: 参数 dump、产物逐字节不变）。>0（页宽的百分比）：`cell_quality` 过拦截档（`quality_hold_cell`／`quality_hold_col_*`）的格，再量框外一圈（宽 `aspect_ring_pct`% 页宽、
+    #: 至少 2px）里**与框内笔画连通**的墨（`cell_foreign.ring_connected_ink`：按原图 8 连通，折线抹掉的框内像素不算）；连通墨点数÷环宽÷页宽×100 < 它的格不拦
+    #: （框完整套住了自己的连通块：字没被框边切断、也没和邻字／栏线粘住；cells_quality 里 hold 记 false，其余分照记）。靠框内不连通的邻字／栏线墨拦下的
+    #: 格因此放行。仍拦：笔画穿出框边（截字、粘邻字、带框线）。盲区：字的几块笔画互不连通（「高」上头一点一横、「書」下半）被截时圈里碰不到连通墨，也会放行；
+    #: 夹注 a/b 上下两个小字并进一格也放行（走夹注半格算法）。建议书／组层写 1.0。汉书 28／29／31／33 册 cv0.10.50 包 126 个质量拦截格：≥1.0 仍拦 45、放行 81（≥0.5 拦 55）；看图抽看放行的格，真错约 13（多是夹注上下并格、笔画互不连通的截字），其余字完整在框内；后汉书 05／09 册 273 格：≥1.0 仍拦 139（正文 88/160、夹注 51/113）。
+    quality_hold_ring_min: float = 0.0
 
 
     @model_validator(mode="before")
@@ -340,6 +351,8 @@ class CutGateParams(BaseModel):
                 d.pop("nonchar_stroke_pct", None)
             if self.overlap_ratio == 0.1:
                 d.pop("overlap_ratio", None)
+            if not self.wide_pair_hold:
+                d.pop("wide_pair_hold", None)
             if self.wide_pair_aspect == 1.5 and self.wide_pair_h == 0.6:
                 d.pop("wide_pair_aspect", None)
                 d.pop("wide_pair_h", None)
@@ -374,6 +387,8 @@ class CutGateParams(BaseModel):
                 d.pop("hold_col_flags", None)
             if not (self.quality_hold_alt and self.cell_quality):
                 d.pop("quality_hold_alt", None)
+            if self.quality_hold_ring_min <= 0 or not self.cell_quality:
+                d.pop("quality_hold_ring_min", None)
             if not (self.foreign_blob and self.foreign_ink):
                 d.pop("foreign_blob", None)
             if not self.foreign_ink:
@@ -731,6 +746,15 @@ def inward_gap_exempt(raw, band, pts, top: float, bottom: float, ink_threshold: 
     return out[0], out[1]
 
 
+def _wide_pair_shape(gray, box, thr: int, aspect: float) -> bool:
+    """并格拦截档的第二道门：与 row_segment `jiazhu_pair_wide_aspect` 同一个形状判据（`jiazhu_split.wide_pair_like`：去薄框线后宽高比、
+    墨高 ≥0.6 格高、格高中段墨宽 ≥0.8 格宽、中缝几乎全白）。「人」「八」「正」「上」这类宽扁单字过不了，不拦。"""
+    from ..impl.keben import jiazhu_split as js
+    x0, y0, x1, y1 = box
+    patch = gray[max(0, y0):y1, max(0, x0):x1]
+    return patch.size > 0 and js.wide_pair_like(patch, thr, aspect)
+
+
 def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
     """字框外来墨自检（见 `CutGateParams.foreign_ink`）：就地给格级闸各列加旗，只加旗、不动拦。"""
     try:
@@ -833,6 +857,8 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                                and (erase[i] is None or f["nb"] >= p.foreign_nb_min))
                 end_hold = bool(p.end_frame_hold_rows > 0 and "cell_end_frame" in names and not nb_hold
                                 and end_rows >= max(p.end_frame_hold_rows, p.end_frame_rows))
+                wide_hold = bool(p.wide_pair_hold and "cell_wide_pair" in names and not nb_hold and not end_hold
+                                 and _wide_pair_shape(gray, boxes[i], thr, p.wide_pair_aspect))
                 per_cell.setdefault(col.col, []).append(CellForeign(
                     nb_blob=None if nbb is None else round(nbb, 4),
                     slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
@@ -842,7 +868,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                     thick=None if thick is None else round(thick, 4),
                     side=None if side is None else round(side, 4),
                     end_rows=end_rows if "cell_end_frame" in names else None,
-                    hold=nb_hold or end_hold, end_hold=end_hold))
+                    hold=nb_hold or end_hold or wide_hold, end_hold=end_hold, wide_hold=wide_hold))
     desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
             "cell_frame_line": "字框上下沿压进横框线", "cell_end_frame": "列首／尾字框带着上下版框线（1px 也算）", "cell_nonchar_ink": "字框里的墨不成笔画（印章残墨、折痕、污点，或没墨）",
             "cell_aspect_ring": "字框宽高比异常且框外一圈还连着墨（两个小字并成一格、窄条里叠字、框偏）",
@@ -1004,6 +1030,14 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         hold = (mh >= p.quality_hold_cell) if p.quality_hold_cell > 0 else np.zeros(len(mx), bool)
         if p.quality_hold_col_n > 0 and int((mh >= p.quality_hold_col_min).sum()) >= p.quality_hold_col_n:
             hold = hold | (mh >= p.quality_hold_col_min)
+        if p.quality_hold_ring_min > 0 and hold.any():
+            if thr is None:
+                thr = page_threshold(gray)
+            ring = max(2, int(round(p.aspect_ring_pct / 100.0 * W)))
+            for i in np.nonzero(hold)[0]:
+                rcn = ring_connected_ink(gray, cc["boxes"][i], ring, thr, (cc.get("masks") or [None] * len(chs))[i])
+                if rcn / ring / W * 100.0 < p.quality_hold_ring_min:
+                    hold[i] = False
         recs = []
         rc.quality_model = f"{p.cell_quality}:{qsha[:8]}" if qsha else p.cell_quality
         rc.quality_keep = float(p.quality_keep)
