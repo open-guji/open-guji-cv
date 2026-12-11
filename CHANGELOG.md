@@ -6,6 +6,12 @@
 
 ## [未发版]
 
+## [0.10.62] - 2026-12-11
+
+> 发版说明（CV0）：PATCH，从 v0.10.61 切＋cherry-pick db853bee＋ae6a5da4＋0a5bafc2（CV4：机器≠参校不盲二选一放行，`seed_admit.ref_diff_blind_hold` **缺省开**；参校本质量档 ref_quality_tier 缺省 very_high＝旧行为）、c3a76f26＋de7f7375（frame_detect 兜底收窄，缺省关，CV2 康熙 03 全 88 页登 code_equiv）。
+> - **改缺省把关（CV0）**：两版式 decide small 前后对比——全唐文刻本两臂逐项相同（n=5354，human_leak 0）；史記写本关臂 #24646／开臂 #24645 质量指标逐项相同（n=2935，wrong_admit 0，human_leak 0）。殿本无金标未比。分级 L1（放行闸只收紧不放宽，已出 v0.1 的册不重跑）。
+> - **指纹变更：glyph_analyzer 起过期**（glyph_analyzer、cell_state、group_decision、char_decide；release_gate 签名与缺省改变，计划内）。底库仍 b40。
+
 - PATCH（12-10，CV4，Sheldon 令：全唐文「机器字≠参校字」金标回测经验推广全书）：①`seed_admit.ref_diff_blind_hold`（**缺省开**、缺省值不进参数 dump）：AI 放行闸（`ruling_release_gate`、`ctx_release_gate`）的 B 档遇「机器首选≠整理本字、不同义、不同组」时，AI 字只是二者之一＝盲二选一，不放、留人审（`release_gate_hold`，原因 ref_ocr_diff）；同组（形近字组、日曰己已巳千干）与同义异体不受影响。`groups.release_gate.release_gate／ctx_release_gate` 加 `diff_hold` 参数（缺省 False，manager 共用同签名不受影响）。②`seed_admit.ref_diff_hold_channels`（缺省空＝不动、不进 dump）：书级列出的放行通道在机器≠整理本且非同组时降回待审，doubt `ref_diff_hold`＋`replace_align`。说明与通道盘点见 `doc/4-定字/参校不同字放行规矩.md`。已出过 v0.1 的册不重跑。
 
 ## [0.10.61] - 2026-12-11
