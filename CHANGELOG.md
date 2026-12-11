@@ -6,6 +6,8 @@
 
 ## [未发版]
 
+- PATCH（12-11，Agent，Sheldon 令）：`char_decide_reasons` 与 manager 待审原因校准同步（见 guji-manager 0.7.x changelog 片段 pending-reason-calibrate-1211）：①刻例数读不到、带 lib_miss 的格落新码 C01 `stage_missing`（owner CV4，进 `FINAL_PENDING_REASONS`，detail `glyph_db:<参校字>`），不再落 lib_unrecognized；②并格判据收紧为宽高比 (1.6, 3.0] 且框高 ≥0.7×本页同类格中位数；③机器字＝参校字＝库首位且分 ≥0.95 的格不归 seg_defect；④lib_miss＋replace_align 的读坏格归 ref_ocr_diff；⑤evict_review 判为 X06 `evict_recheck`（owner CV3，cv 不写）。`ops/pending_reasons.json` 重新导出。会让 seed_admit 产物指纹变化（pending_reason 字段内容变），各书要重标才见效。
+
 ## [0.10.59] - 2026-12-11
 
 > 发版说明（CV0）：PATCH，从 v0.10.58 切＋cherry-pick CV3 53611513 与去读口兜底四笔；**不含** dev 上 31f47a77（改底库常量 NEVER_MATCH_FAMILIES，要出 b39，另发）、db853bee（ref_diff_blind_hold 缺省开，待两版式用例）、ae6a5da4、align_ref 页级补位。配 manager 含去读口兜底（GM2 gm2/drop-level-fallback-1211）的版本，中心库 events.level 同日迁移。

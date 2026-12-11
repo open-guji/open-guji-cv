@@ -60,7 +60,7 @@ def _cell(**kw):
     # 整理本没字、不是设计
     (dict(char="x", ref=None, cands=[["x", 0.9]]), "ref_gap"),
     # 库里没有（需要库计数：没给库＝不知道刻例数，不能说库缺字，落库认不出 lib_diff；12-10 全唐文 99/100 格误标）
-    (dict(char="x", ref="y", cands=[["z", 0.5]], doubts=["库里没有这个字"]), "lib_unrecognized"),
+    (dict(char="x", ref="y", cands=[["z", 0.5]], doubts=["库里没有这个字"]), "stage_missing"),
     # 文本对位 replace 段
     (dict(char="x", ref="y", ref_op="replace", cands=[["x", 0.99]]), "ref_ocr_diff"),
     # 机器字≠整理本字，别的都不中
@@ -129,10 +129,23 @@ def test_wide_box_is_seg_defect_not_lib_missing():
 
 def test_lib_missing_needs_known_zero_count():
     c = _cell(char="x", ref="闕", cands=[["x", 0.8]], doubts=["库里没有这个字"])
-    assert R.classify(c, _ctx()) == "lib_unrecognized"                       # 库读不到
+    assert R.classify(c, _ctx()) == "stage_missing"                          # 库读不到：管线缺件（12-11 C01），detail glyph_db
     assert R.classify(c, _ctx(lib_own=lambda ch: 60)) == "lib_unrecognized"  # 库里有 60 例
     assert R.classify(c, _ctx(lib_own=lambda ch: 0)) == "lib_missing"        # 真 0 例才是库缺字
     assert R.detail_of("lib_unrecognized", c, _ctx()) == "lib_diff:闕"
+    assert R.detail_of("stage_missing", c, _ctx()) == "glyph_db:闕"
+    # 读坏格（机器读成别的字，带 replace_align）归 P01，不归库
+    c2 = _cell(char="x", ref="闕", cands=[["x", 0.8]], doubts=["库里没有这个字", "replace_align"])
+    assert R.classify(c2, _ctx(lib_own=lambda ch: 60)) == "ref_ocr_diff"
+
+
+def test_strong_agree_not_seg_defect_and_evict_recheck():
+    strong = dict(char="八", ref="八", cands=[["八", 0.97]])
+    assert R.classify(_cell(**strong, wide=True), _ctx()) != "seg_defect"
+    assert R.classify(_cell(**strong, doubts=["seg_defect"]), _ctx()) != "seg_defect"
+    assert R.classify(_cell(char="八", ref="八", cands=[["八", 0.9]], wide=True), _ctx()) == "seg_defect"
+    r = R.classify(_cell(**strong, doubts=["evict_review"]), _ctx())
+    assert r == "evict_recheck" and r not in R.final_reasons_set()
 
 
 def test_symbol_cell_before_frag():

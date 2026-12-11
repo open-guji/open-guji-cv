@@ -151,6 +151,14 @@
    "reviewer": "human",
    "priority": 45
   },
+  "stage_missing": {
+   "code": "C01",
+   "category": "stage",
+   "route": "algo",
+   "owner": "CV4",
+   "reviewer": "none",
+   "priority": 15
+  },
   "lib_missing": {
    "code": "L01",
    "category": "glyph_lib",
@@ -270,6 +278,14 @@
    "owner": "GM4",
    "reviewer": "human",
    "priority": 8
+  },
+  "evict_recheck": {
+   "code": "X06",
+   "category": "review",
+   "route": "human",
+   "owner": "CV3",
+   "reviewer": "human",
+   "priority": 14
   },
   "reader_report": {
    "code": "X05",
