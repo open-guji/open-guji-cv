@@ -82,3 +82,11 @@ def test_cellkey_helpers():
     assert cellkey.lane_of(None) == "" and cellkey.depth("") == 0
     assert cellkey.valid_sub("bb") and not cellkey.valid_sub("aba") and not cellkey.valid_sub("c")
     assert cellkey.jiazhu_kind("ab") == "jiazhu_b" and cellkey.jiazhu_kind("") is None
+
+
+def test_parse_card_id_nested_sub():
+    """格 id 带两字母子列也能解析（rf 串里的 {1,2} 要双写花括号，曾写漏成恒不匹配）。"""
+    from open_guji_cv.feedback.keys import parse_card_id
+    assert parse_card_id("bxgb:3:1:21a") == {"book": "bxgb", "page": 3, "col": 1, "slot": 21}
+    assert parse_card_id("mj2:17:1:6ba") == {"book": "mj2", "page": 17, "col": 1, "slot": 6}
+    assert parse_card_id("mj2:17:1:6bab") == {}

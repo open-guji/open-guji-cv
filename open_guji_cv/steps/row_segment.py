@@ -40,7 +40,6 @@ def _row_boundaries(book):
     from ..core.seg_set import resolve
     return importlib.import_module(resolve(book, _RB_DEFAULT))
 from ._warpmap import ColumnMapper
-from ..utils import cellkey
 
 _LAYOUT_CACHE: dict[tuple, dict[tuple[int, int], dict]] = {}
 
@@ -3326,7 +3325,7 @@ def _apply_manual_cells(pc: PageCells, manual: dict[int, list[dict]], gate: Gate
             mapper = ColumnMapper.of(page_w, wrec)
         # 缝按父路径算（2026-12-11 嵌套小注：`ba`／`bb` 用外层左行里嵌套两行之间的缝；一层夹注与單行小注照旧用列缝）
         gaps: dict[str, float] = {}
-        for par in {cellkey.parent_of(c.get("sub")) for c in spec if c.get("sub")} | {""}:
+        for par in {(c.get("sub") or "")[:-1] for c in spec if c.get("sub")} | {""}:
             a_x = [c["x0"] for c in spec if (c.get("sub") or "") == par + "a"]
             b_x = [c["x1"] for c in spec if (c.get("sub") or "") == par + "b"]
             if a_x and b_x:
@@ -3339,7 +3338,7 @@ def _apply_manual_cells(pc: PageCells, manual: dict[int, list[dict]], gate: Gate
                 ink_ratio=_box_ink_ratio(col_im, c["x0"], c["y0"], c["x1"], c["y1"], ink_threshold),
                 slot=int(c["slot"]), pos=int(c["slot"]), y0=float(c["y0"]), y1=float(c["y1"]),
                 x0=float(c["x0"]), x1=float(c["x1"]), kind=kind, sub=c.get("sub"), order=order,
-                gap_center=gaps.get(cellkey.parent_of(c.get("sub"))) if kind.startswith("jiazhu") else None, raised=False,
+                gap_center=gaps.get((c.get("sub") or "")[:-1]) if kind.startswith("jiazhu") else None, raised=False,
                 flags=["manual"],
                 quad_page=(None if mapper is None else
                            [(round(x, 2), round(y, 2))
