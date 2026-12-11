@@ -41,6 +41,11 @@ class EndRuleTrimParams(BaseModel):
     reach_in: float = 0.35     # 框里几倍框高
     guard_side: float = 0.0025  # 护栏下限：穿线墨 ≥ (此比例×半页宽)²（史記约 20px）
     guard_frac: float = 0.01
+    #: 斜线线头补认（QTW 12-10 末格带底线 24 格；缺省关，关时不进参数 dump）：`frame_rows` 一行都认不出时（线斜着压过来，窗内每行只占列宽 13–48%，
+    #: 列端列另一侧没有线可外伸），框里与列端那条边相接的墨块——竖向各扩 `ext_gap` 行连上毛边后一直连到框外、且顶点落在框靠列端 `ext_top`×框高以内、
+    #: 顶点之上有空白行——当作线头收掉。0＝关。
+    ext_top: float = 0.0
+    ext_gap: int = 3
 
 
 def frame_rows(ink: np.ndarray, y_lo: int, y_hi: int, lx0: int, lx1: int, w: float, p: EndRuleTrimParams) -> set[int]:
@@ -92,6 +97,38 @@ def tl_box(bbox, W: int) -> tuple[int, int, int, int]:
     return max(0, int(round(W - 1 - x1))), int(round(y0)), min(W, int(round(W - 1 - x0))), int(round(y1))
 
 
+def _slanted_line_rows(ink: np.ndarray, ya: int, yb: int, lx0: int, lx1: int, end: str, p: EndRuleTrimParams) -> list[int]:
+    """斜线线头（见 `EndRuleTrimParams.ext_top`）：返回框里该收掉的行（原图行号）。"""
+    import cv2
+    H, W = ink.shape
+    bh = yb - ya
+    reach = max(6, int(0.2 * bh))
+    y_lo, y_hi = (ya, min(H, yb + reach)) if end == "tail" else (max(0, ya - reach), yb)
+    if y_hi - y_lo < 8 or lx1 - lx0 < 8:
+        return []
+    seg = np.ascontiguousarray(ink[y_lo:y_hi, lx0:lx1], dtype=np.uint8)
+    dil = cv2.dilate(seg, cv2.getStructuringElement(cv2.MORPH_RECT, (1, 2 * p.ext_gap + 1)))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(dil, connectivity=8)
+    lim = p.ext_top * bh
+    rows: set[int] = set()
+    for i in range(1, n):
+        gy0, gy1 = y_lo + int(st[i, 1]), y_lo + int(st[i, 1] + st[i, 3])
+        ys = np.flatnonzero((seg * (lab == i)).any(axis=1)) + y_lo      # 块里真有墨的行（扩出来的不算）
+        if ys.size == 0:
+            continue
+        top, bot = int(ys[0]), int(ys[-1])
+        if end == "tail" and bot >= yb + 2 and yb - lim <= top < yb:
+            # 顶点之上要有空白行：块与字身没连着（连着的是字，不是线）
+            above = seg[max(0, top - y_lo - p.ext_gap - 1):top - y_lo]
+            if above.shape[0] and not above.any(axis=1).all():
+                rows.update(range(top, yb))
+        if end == "head" and top <= ya - 2 and ya < bot + 1 <= ya + lim:
+            below = seg[bot + 1 - y_lo:bot + 1 - y_lo + p.ext_gap + 1]
+            if below.shape[0] and not below.any(axis=1).all():
+                rows.update(range(ya, bot + 1))
+    return sorted(rows)
+
+
 def end_rule_trim_box(ink: np.ndarray, bbox, end: str, col_x: tuple[int, int], ref_w: float | None,
                       p: EndRuleTrimParams) -> tuple[float | None, dict]:
     """列端字框收掉框里的版框线行。返回 (新的列端边 y（head＝y0、tail＝y1，原图行号）或 None 不改, 信息)。"""
@@ -108,6 +145,8 @@ def end_rule_trim_box(ink: np.ndarray, bbox, end: str, col_x: tuple[int, int], r
               else (yb - int(p.reach_in * h), yb + int(p.reach_out * h)))
     rows = frame_rows(ink, lo, hi, cx0, cx1, cw, p)
     inside = edge_band(ink, rows, ya, yb, lx0, lx1, end)
+    if not inside and p.ext_top > 0:
+        inside = _slanted_line_rows(ink, ya, yb, lx0, lx1, end, p)
     if not inside:
         return None, {}
     edge = max(inside) + 1 if end == "head" else min(inside)

@@ -790,6 +790,10 @@ class CellShrinkParams(BaseModel):
             for k in _DROP_IF_OFF_HASHING:
                 if not getattr(self, k):
                     d.pop(k, None)
+        er_ = d.get("end_rule_trim")
+        if isinstance(er_, dict) and not er_.get("ext_top"):
+            er_.pop("ext_top", None)       # 缺省关，关时不进 dump／哈希（逐位同加字段之前）
+            er_.pop("ext_gap", None)
         if not self.inner_frame_keep_cross:
             d.pop("inner_frame_cross_max_w", None)
         if not self.manual_ink_fit or (not self.manual_ink_fit_foreign and hashing):
