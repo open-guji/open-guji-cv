@@ -37,7 +37,7 @@ from pathlib import Path
 
 ANCHOR_VERSION = 1
 SPACE = "raw_page_px@top-right"
-_KEY = re.compile(r"^(?P<book>[^:]+):(?P<page>\d+):(?P<col>\d+):(?P<slot>-?\d+)(?P<sub>[ab]?)$")
+_KEY = re.compile(r"^(?P<book>[^:]+):(?P<page>\d+):(?P<col>\d+):(?P<slot>-?\d+)(?P<sub>[ab]{0,2})$")   # 子列口径同 utils/cellkey.SUB_RE
 
 
 def parse_cell_key(key: str) -> tuple[str, int, int, int, str] | None:

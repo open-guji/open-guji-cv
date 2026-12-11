@@ -300,6 +300,13 @@ def reading_order(columns, char_of=None) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     for c in sorted(columns, key=lambda c: _get(c, "col")):
         cells = sorted(_get(c, "chars") or [], key=lambda x: (_get(x, "slot"), _get(x, "sub") or ""))
+        if any(len(_get(x, "sub") or "") > 1 for x in cells):
+            # 有嵌套小注（两字母子列，2026-12-11）：按 utils/jiazhu_order 逐层递归排；没有的列照旧走下面
+            from ..utils.jiazhu_order import order_keys
+            keys = order_keys((_get(x, "slot"), _get(x, "sub")) for x in cells)
+            for x in sorted(cells, key=lambda x: keys[(_get(x, "slot"), _get(x, "sub") or "")]):
+                out.append((_get(x, "id"), (char_of(_get(x, "id")) if char_of is not None else _get(x, "char")) or CTX_BLANK))
+            continue
         run_a: list = []
         run_b: list = []
         for x in cells:

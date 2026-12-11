@@ -4036,6 +4036,11 @@ def jiazhu_reading_order(col_instances: list["CharInstance"]
     插在段位上，段内先读右子列 a 全部（idx 升序）、再读左子列 b 全部
     ——双行小注先右行后左行（2026-08-25 用户定）。输入乱序也行。
     """
+    if any(len(r.sub or "") > 1 for r in col_instances):
+        # 有嵌套小注（两字母子列，人钉列才有，2026-12-11）：走 utils/jiazhu_order 的逐层递归；没有的列照旧走下面
+        from ..utils.jiazhu_order import order_keys
+        keys = order_keys((r.idx, r.sub) for r in col_instances)
+        return sorted(col_instances, key=lambda r: keys[(r.idx, r.sub or "")])
     by_idx: dict[int, list[CharInstance]] = {}
     for r in col_instances:
         by_idx.setdefault(r.idx, []).append(r)

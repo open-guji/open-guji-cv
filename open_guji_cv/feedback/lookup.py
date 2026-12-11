@@ -213,7 +213,13 @@ def check_manual_cells(path) -> list[str]:
     """逐行检查 manual-cells 分片（`feedback/verdicts/char-segmentation/manual-cells/items.jsonl`），返回问题清单；空＝没问题。
 
     查：能否解析成金标条目；anchor 有 book／page／col；`expected.cells` 非空，每格有 slot、kind、y0、y1、x0、x1，
-    kind 在 char／jiazhu_a／jiazhu_b／jiazhu_solo／blank 里，y0<y1、x0<x1；同一列 slot＋sub 不重复；history 每条有 ts、change、why。"""
+    kind 在 char／jiazhu_a／jiazhu_b／jiazhu_solo／blank 里，y0<y1、x0<x1；同一列 slot＋sub 不重复；history 每条有 ts、change、why。
+
+    子列（2026-12-11，doc/design/夹注嵌套小注坐标.md）：`sub` 只许 0–2 个 a／b 字母（`ba`＝外层左行里嵌套小注的右行）；
+    旧的临时字段 `nested` 报错（改写成两字母 sub）；有两字母 sub 的列另查：两字母格的 kind 要与最后一个字母一致，
+    格表顺序要与读序（`utils/jiazhu_order.order_keys`）一致（人钉列的 order 就是格表顺序）。"""
+    from ..utils import cellkey
+    from ..utils.jiazhu_order import order_keys
     import json as _json
     from ..gold.item import GoldItem
     problems: list[str] = []
@@ -266,6 +272,19 @@ def check_manual_cells(path) -> list[str]:
             if sk in slots:
                 problems.append(f"{where}：cells[{j}] 格号 {c['slot']}{c.get('sub') or ''} 重复")
             slots.add(sk)
+            if "nested" in c:
+                problems.append(f"{where}：cells[{j}] 带临时字段 nested，改写成两字母 sub（如 6ba／6bb，见 cv doc/design/夹注嵌套小注坐标.md 第五节）")
+            if not cellkey.valid_sub(c.get("sub")):
+                problems.append(f"{where}：cells[{j}] sub={c.get('sub')!r} 不对（只许 0–2 个 a／b 字母）")
+            elif cellkey.depth(c.get("sub")) == 2 and c["kind"] != cellkey.jiazhu_kind(c.get("sub")):
+                problems.append(f"{where}：cells[{j}] sub={c['sub']} 要配 kind={cellkey.jiazhu_kind(c['sub'])}（按最里一层）")
+        good = [c for c in cells if isinstance(c, dict) and isinstance(c.get("slot"), int) and cellkey.valid_sub(c.get("sub"))]
+        if len(good) == len(cells) and any(cellkey.depth(c.get("sub")) == 2 for c in good):
+            keys = order_keys((c["slot"], c.get("sub")) for c in good)
+            seq = [keys[(c["slot"], c.get("sub") or "")] for c in good]
+            if seq != sorted(seq):
+                want = " ".join(f"{s}{b}" for (s, b), _ in sorted(keys.items(), key=lambda kv: kv[1]))
+                problems.append(f"{where}：有嵌套小注的列，格表要按读序排：{want}")
     return problems
 
 
