@@ -34,6 +34,10 @@ class FrameDetectParams(BaseModel):
     mid_end_cov: float = 0.6   # 中缝边两端各一段（0.3 行距）的覆盖率下限；mid_cov_loose>0 时改用 mid_end_loose
     mid_end_loose: float = 0.3
     loose_other_cov: float = 0.88  # 放宽放行的框，另一侧（界行）竖边覆盖率下限
+    end_fallback: bool = True      # 框首、框尾那格抹完轮廓后再跑一遍逐格 frame_strip 兜底（框帽框底常落在字中）；False＝框内格一律只按轮廓抹
+    fallback_keep_center: float = 0.12   # 框首框尾格的兜底 frame_strip 只许动字块外圈：中间区域（四边各留这个比例以外）兜底抹掉的墨还回去（兜底会连笔画一起抹）；0＝不还
+    cap_stroke_keep: bool = False  # 上下边抹线时，紧贴线的字笔画（线外侧紧挨着一行有墨）所在列不抹（方、其、官、獨 横画被连线抹）
+    thin_rel: float = 1.3          # 只抹比本框上下边线自己的粗细（量出来的）粗不过这个倍数的墨；与 thin_max 取大（粗线册不被 thin_max 一刀切光）
     thin_max: float = 4.4      # 只抹局部线粗（距离变换×2 取 5×5 邻域最大）≤ 这个（×列宽/190，px）的墨：框线细（约 3.8），字的笔画粗；框线与笔画粘在一起处整块留下
     vline_erase_cov: float = 0.7   # 竖边整段抹线位的覆盖率门槛（连虚线量）；不到的只抹长直墨段
     side_cov: float = 0.6      # 左右边覆盖率下限
@@ -443,6 +447,7 @@ def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: flo
     vrun = cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones((sc(15), 1), np.uint8))
     vclose = cv2.morphologyEx(b, cv2.MORPH_CLOSE, np.ones((sc(9), 1), np.uint8))
     kill = np.zeros_like(b)
+    lts: list[float] = []      # 各条上下边线自己的粗细（量出来的）
     r6, r3 = sc(6), sc(3)
     for f in frames:
         kmax = max(f.ks)
@@ -461,7 +466,15 @@ def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: flo
                 ra -= 1
             while rb + 1 <= min(H - 1, r + r3) and int((hrun[rb + 1, xa:xb] > 0).sum()) >= 0.5 * (xb - xa):
                 rb += 1
-            kill[ra:rb + 1, f.x0 + 2:f.x1 - 1] |= hrun[ra:rb + 1, f.x0 + 2:f.x1 - 1]
+            cap = hrun[ra:rb + 1, f.x0 + 2:f.x1 - 1].copy()
+            if p.cap_stroke_keep:       # 线与字的横画／竖笔贴在一起：线贴字那一侧紧挨着线的行上有墨的列（笔画连着线），线位不抹，免得把字笔画连线一起抹掉
+                g = sc(2)
+                side = b[rb + 1:rb + 1 + g, f.x0 + 2:f.x1 - 1] if yy == f.y0 else b[max(0, ra - g):ra, f.x0 + 2:f.x1 - 1]
+                if side.size:
+                    cap[:, (side > 0).any(axis=0)] = 0
+            kill[ra:rb + 1, f.x0 + 2:f.x1 - 1] |= cap
+            if thin is not None and (cap > 0).any():
+                lts.append(float(np.median(thin[ra:rb + 1, f.x0 + 2:f.x1 - 1][cap > 0])))
         for xx in (f.x0, f.x1):       # 左右边：虚线（点划）框线也要抹——先竖向闭运算把点连起来量覆盖，找到线位后抹线位 ±2 内的墨（框边在字外，字笔画极少贴到）
             ya_, yb_ = f.y0 + kmax, f.y1 - kmax
             if yb_ <= ya_:
@@ -490,7 +503,8 @@ def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: flo
         kill |= cv2.bitwise_and(b, m)
     out = kill > 0
     if thin is not None:
-        out &= thin
+        thr = max(p.thin_max * k, p.thin_rel * float(np.median(lts))) if lts else p.thin_max * k
+        out &= thin <= thr
     return out
 
 
@@ -512,7 +526,7 @@ def detect_column(img: np.ndarray, x_lo: float, x_hi: float, y_lo: float, y_hi: 
     if det.frames or det.circles:
         import cv2
         dt = cv2.distanceTransform((b > 0).astype(np.uint8), cv2.DIST_L2, 3)
-        thin = (2.0 * cv2.dilate(dt, np.ones((5, 5), np.uint8))) <= p.thin_max * k
+        thin = 2.0 * cv2.dilate(dt, np.ones((5, 5), np.uint8))
         det.frame_kills = [erase_mask(b, [f], [], k, p, thin) for f in det.frames]
         det.circle_kills = [erase_mask(b, [], [c], k, p, thin) for c in det.circles]
         det.kill = np.zeros(b.shape, bool)
