@@ -160,3 +160,13 @@ def test_no_ref_solo_not_lib_unrecognized():
     assert R.detail_of("ref_none_solo", c, _ctx()) == "甲"
     hu = _cell(char="甲", ref=None, ref_by_design=True, doubts=["human_unbound"], evidence={"human_unbound": {"char": "乙"}})
     assert R.classify(hu, _ctx()) == "ruling_conflict"
+
+
+def test_ref_corpus_and_ref_ocr_kinds():
+    c = _cell(char="x", ref=None, ref_by_design=True, ref_unreadable=True)
+    assert R.classify(c, _ctx()) == "stage_missing" and R.detail_of("stage_missing", c, _ctx()) == "ref_corpus"
+    assert R.classify(_cell(char="x", ref=None, ref_by_design=True), _ctx()) == "ref_none_solo"
+    a = _cell(id="v:1:2:3", char="入", ref="人", ref_op="replace", cands=[["入", 0.8]])
+    b = _cell(id="v:1:2:4", char="大", ref="天", ref_op="replace", cands=[["大", 0.8]])
+    x = R.build_context([a, b])
+    assert R.detail_of("ref_ocr_diff", a, x) == "shift:人>入"
