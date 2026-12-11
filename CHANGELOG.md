@@ -6,8 +6,17 @@
 
 ## [未发版]
 
-- PATCH（12-11，Agent，Sheldon 令）：`char_decide_reasons` 与 manager 待审原因校准同步（见 guji-manager 0.7.x changelog 片段 pending-reason-calibrate-1211）：①刻例数读不到、带 lib_miss 的格落新码 C01 `stage_missing`（owner CV4，进 `FINAL_PENDING_REASONS`，detail `glyph_db:<参校字>`），不再落 lib_unrecognized；②并格判据收紧为宽高比 (1.6, 3.0] 且框高 ≥0.7×本页同类格中位数；③机器字＝参校字＝库首位且分 ≥0.95 的格不归 seg_defect；④lib_miss＋replace_align 的读坏格归 ref_ocr_diff；⑤evict_review 判为 X06 `evict_recheck`（owner CV3，cv 不写）。`ops/pending_reasons.json` 重新导出。会让 seed_admit 产物指纹变化（pending_reason 字段内容变），各书要重标才见效。
 - PATCH（12-10，CV4，Sheldon 令：全唐文「机器字≠参校字」金标回测经验推广全书）：①`seed_admit.ref_diff_blind_hold`（**缺省开**、缺省值不进参数 dump）：AI 放行闸（`ruling_release_gate`、`ctx_release_gate`）的 B 档遇「机器首选≠整理本字、不同义、不同组」时，AI 字只是二者之一＝盲二选一，不放、留人审（`release_gate_hold`，原因 ref_ocr_diff）；同组（形近字组、日曰己已巳千干）与同义异体不受影响。`groups.release_gate.release_gate／ctx_release_gate` 加 `diff_hold` 参数（缺省 False，manager 共用同签名不受影响）。②`seed_admit.ref_diff_hold_channels`（缺省空＝不动、不进 dump）：书级列出的放行通道在机器≠整理本且非同组时降回待审，doubt `ref_diff_hold`＋`replace_align`。说明与通道盘点见 `doc/4-定字/参校不同字放行规矩.md`。已出过 v0.1 的册不重跑。
+
+## [0.10.60] - 2026-12-11
+
+> 发版说明（CV0）：PATCH，从 v0.10.59 切＋cherry-pick dev 上 9 笔；**配底库 b39**（31f47a77 改了底库常量 NEVER_MATCH_FAMILIES）：钉 b38 的册在本版起跑会被拒，各执行线程先 `guji corpus pin` 改钉 b39。
+> - **指纹变更：glyph_near 起过期**（glyph_near、align_ref、cell_state、group_decision、char_decide、decide_gate；13 对禁配＋待审原因校准，计划内）。出过 v0.1 的册不重跑，要见效的书走重标。cell_shrink、cut_gate 三个新开关缺省关，晉書 02 九页逐字节同，已登 code_equiv。
+> - 带：31f47a77 形近字组手工否决新增 13 对（袷祫、户戶、褎裦等）；b2588826＋d98e8c2e＋3efa70b8 待审原因校准与 manager 同步（C01 stage_missing、P01 细分写 pending_reason_kind，ref_corpus 已撤；配 manager 含 593fa7f8 的版本）；0ac07ced＋0e15ec03 align_ref 页级补位（缺省关）；c81648d0 cut_gate.wide_pair_hold、7cffbf68 quality_hold_ring_min、a2327d79 end_rule_trim.ext_top（均缺省关）。
+> - **不含** db853bee（ref_diff_blind_hold 缺省开，待第二种版式用例）及依赖它的 ae6a5da4。
+
+- PATCH（12-11，Agent，Sheldon 令）：`char_decide_reasons` 与 manager 待审原因校准同步（见 guji-manager 0.7.x changelog 片段 pending-reason-calibrate-1211）：①刻例数读不到、带 lib_miss 的格落新码 C01 `stage_missing`（owner CV4，进 `FINAL_PENDING_REASONS`，detail `glyph_db:<参校字>`），不再落 lib_unrecognized；②并格判据收紧为宽高比 (1.6, 3.0] 且框高 ≥0.7×本页同类格中位数；③机器字＝参校字＝库首位且分 ≥0.95 的格不归 seg_defect；④lib_miss＋replace_align 的读坏格归 ref_ocr_diff；⑤evict_review 判为 X06 `evict_recheck`（owner CV3，cv 不写）。`ops/pending_reasons.json` 重新导出。会让 seed_admit 产物指纹变化（pending_reason 字段内容变），各书要重标才见效。
+
 ## [0.10.59] - 2026-12-11
 
 > 发版说明（CV0）：PATCH，从 v0.10.58 切＋cherry-pick CV3 53611513 与去读口兜底四笔；**不含** dev 上 31f47a77（改底库常量 NEVER_MATCH_FAMILIES，要出 b39，另发）、db853bee（ref_diff_blind_hold 缺省开，待两版式用例）、ae6a5da4、align_ref 页级补位。配 manager 含去读口兜底（GM2 gm2/drop-level-fallback-1211）的版本，中心库 events.level 同日迁移。
