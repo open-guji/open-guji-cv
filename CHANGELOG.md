@@ -6,6 +6,13 @@
 
 ## [未发版]
 
+## [0.10.60] - 2026-12-11
+
+> 发版说明（CV0）：PATCH，从 v0.10.59 切＋cherry-pick dev 上 9 笔；**配底库 b39**（31f47a77 改了底库常量 NEVER_MATCH_FAMILIES）：钉 b38 的册在本版起跑会被拒，各执行线程先 `guji corpus pin` 改钉 b39。
+> - **指纹变更：glyph_near 起过期**（glyph_near、align_ref、cell_state、group_decision、char_decide、decide_gate；13 对禁配＋待审原因校准，计划内）。出过 v0.1 的册不重跑，要见效的书走重标。cell_shrink、cut_gate 三个新开关缺省关，晉書 02 九页逐字节同，已登 code_equiv。
+> - 带：31f47a77 形近字组手工否决新增 13 对（袷祫、户戶、褎裦等）；b2588826＋d98e8c2e 待审原因校准与 manager 同步（C01 stage_missing／ref_corpus、P01 detail 分型等，配 manager 含 c25ef8f 的版本）；0ac07ced＋0e15ec03 align_ref 页级补位（缺省关）；c81648d0 cut_gate.wide_pair_hold、7cffbf68 quality_hold_ring_min、a2327d79 end_rule_trim.ext_top（均缺省关）。
+> - **不含** db853bee（ref_diff_blind_hold 缺省开，待第二种版式用例）及依赖它的 ae6a5da4。
+
 - PATCH（12-11，Agent，Sheldon 令）：`char_decide_reasons` 与 manager 待审原因校准同步（见 guji-manager 0.7.x changelog 片段 pending-reason-calibrate-1211）：①刻例数读不到、带 lib_miss 的格落新码 C01 `stage_missing`（owner CV4，进 `FINAL_PENDING_REASONS`，detail `glyph_db:<参校字>`），不再落 lib_unrecognized；②并格判据收紧为宽高比 (1.6, 3.0] 且框高 ≥0.7×本页同类格中位数；③机器字＝参校字＝库首位且分 ≥0.95 的格不归 seg_defect；④lib_miss＋replace_align 的读坏格归 ref_ocr_diff；⑤evict_review 判为 X06 `evict_recheck`（owner CV3，cv 不写）。`ops/pending_reasons.json` 重新导出。会让 seed_admit 产物指纹变化（pending_reason 字段内容变），各书要重标才见效。
 
 ## [0.10.59] - 2026-12-11
