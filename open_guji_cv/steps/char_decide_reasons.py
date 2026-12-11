@@ -119,6 +119,7 @@ class Cell:
     col_agree: float | None = None
     bleed: bool = False
     ref_by_design: bool = False
+    ref_unreadable: bool = False       # 配了参校本却读不到（align_ref note「整理本读不到」）→ C01 ref_corpus（同 manager，GUJI-788 #43）
     frag: bool = False
     wide: bool = False
 
@@ -156,6 +157,7 @@ class Context:
     page_noref: Counter = field(default_factory=Counter)
     page_weak: Counter = field(default_factory=Counter)
     col_noref: Counter = field(default_factory=Counter)
+    col_diff: dict = field(default_factory=dict)
     are_variants: Callable[[str, str], bool] | None = None
     edge_tier: Callable[[str, str], str | None] | None = None   # 异体边分型 T1／T2／T3；给了就只认 T1、T2（V01 收窄）
     same_writing: Callable[[str, str], bool] | None = None
@@ -169,6 +171,28 @@ def _page(cid: str) -> str:
     return ":".join(cid.split(":")[:-2])
 
 
+def _row(cid: str) -> int:
+    import re
+    m = re.match(r"\d+", cid.split(":")[-1])
+    return int(m.group()) if m else -1
+
+
+def ref_ocr_kind(c: Cell, ctx) -> str:
+    """P01 细分（逐句同 manager `ref_ocr_kind`，GUJI-788 #41）：no_top／shift／codepoint／near／other。"""
+    if not c.cands and not c.char:
+        return "no_top"
+    if ctx is not None:
+        rows = ctx.col_diff.get(_col(c.id)) or set()
+        r = _row(c.id)
+        if r >= 0 and (r - 1 in rows or r + 1 in rows):
+            return "shift"
+        if c.has_ref and c.char and ctx.are_variants and ctx.are_variants(c.ref, c.char):
+            return "codepoint"
+        if c.has_ref and c.char and tuple(sorted((c.ref, c.char))) in (ctx.near_pairs or ()):
+            return "near"
+    return "other"
+
+
 def _col(cid: str) -> str:
     return ":".join(cid.split(":")[:-1])
 
@@ -176,6 +200,8 @@ def _col(cid: str) -> str:
 def build_context(cells: list[Cell], **kw) -> Context:
     ctx = Context(**kw)
     for c in cells:
+        if c.has_ref and c.char != c.ref:
+            ctx.col_diff.setdefault(_col(c.id), set()).add(_row(c.id))
         if not c.has_ref and not c.ref_by_design:
             if c.ref is None or not ref_missing(c.ref):
                 ctx.page_noref[_page(c.id)] += 1
@@ -302,6 +328,7 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "machine_changed": lambda c, x: False,
     "recheck": lambda c, x: False,
     "manual_cells_remapped": lambda c, x: PIN_REMAPPED_DOUBT in c.codes,
+    "stage_missing": lambda c, x: c.ref_unreadable and not c.has_ref and not c.ref,
     "seg_defect": lambda c, x: c.src == SELFCHECK_SRC or (bool(c.codes & {"seg_defect"}) and not c.strong_agree)
         or JIAZHU_UNEVEN in c.codes or (c.wide and not c.strong_agree)
         or (c.frag and not c.ref and not is_symbol_cell(c)),
@@ -374,7 +401,7 @@ def detail_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
     """给人看的一点细节（字对、组 id），不是判定依据；格式同 manager `detail_of`（只含第四步名下的原因）。
     读者要的依据（命中哪条通道／护栏、原标注、事件 id）在格的 `evidence`／`doubts` 里，这里只写这一格落在哪。"""
     if reason == "stage_missing":
-        return f"glyph_db:{c.ref or ''}"
+        return "ref_corpus" if c.ref_unreadable and not c.has_ref else f"glyph_db:{c.ref or ''}"
     if reason == "lib_missing":
         k = lib_missing_kind(c, ctx)
         return f"{k}:{c.ref or ''}" if k else (c.ref or "")
@@ -383,7 +410,9 @@ def detail_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
         return f"{c.group.get('id') or ''}:{mode}" if mode in GROUP_SCENES else str(c.group.get("id") or "")
     if reason in ("hard_pair", "near_form_guard", "variant_pair"):
         return "/".join(sorted({v for v in (c.ref, c.char, c.top) if v}))
-    if reason in ("ref_ocr_diff", "ref_final_diff"):
+    if reason == "ref_ocr_diff":
+        return f"{ref_ocr_kind(c, ctx)}:{c.ref or ''}>{c.char or ''}"
+    if reason == "ref_final_diff":
         return f"{c.ref or ''}>{c.char or ''}"
     if reason == "glyph_pending":
         return c.pua_code or ""
@@ -475,6 +504,11 @@ def _page_kind(ctx, page: int) -> str | None:
     return None
 
 
+def _ref_unreadable(align: dict | None) -> bool:
+    ar = align or {}
+    return ar.get("ref_kind") != "none" and "整理本读不到" in str(ar.get("note") or "")
+
+
 def _ref_by_design(align: dict | None) -> bool:
     ar = align or {}
     if ar.get("ref_kind") == "none":
@@ -525,6 +559,7 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     cands = {c["id"]: c.get("candidates") or [] for col in gm.get("columns", []) for c in col.get("chars", [])}
     kind = _page_kind(ctx, page)
     by_design = _ref_by_design(align)
+    unreadable = _ref_unreadable(align)
     frags, bleeds, wides = _shrink_sets(_dump(ctx, "char_index", page))
     none_cols = {int(c) for c in align.get("none_cols") or []}
     rs = _dump(ctx, "cells", page) or {}
@@ -546,6 +581,7 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
                             evidence=dict(ch.get("evidence") or {}),
                             pua_code=(ch.get("evidence") or {}).get("pua_code") or ch.get("pua_code"),
                             col_agree=agree, page_kind=kind,
+                            ref_unreadable=unreadable,
                             ref_by_design=by_design or int(col.get("col", -1)) in none_cols,
                             frag=cid in frags, bleed=cid in bleeds, wide=cid in wides)
     return out
