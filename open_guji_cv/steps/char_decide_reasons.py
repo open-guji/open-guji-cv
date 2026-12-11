@@ -37,6 +37,11 @@ FRAG_REL, FRAG_ASPECT = 0.6, 0.35
 #: 并格判据（manager T27，QTW 12-10 随机看图：宽高比>1.6 的格抽样约 85% 是夹注双字并一格）：cell_shrink 格框 宽/高 超过它归 seg_defect。
 #: 不同步这条时，并格被机器读成怪字、库判 diff，会被本模块写成 lib_missing／ref_gap（CV4 名下），盖掉 manager 的 seg_defect。
 WIDE_ASPECT = 1.6
+#: 同 manager（2026-12-11 并格判据收紧）：宽高比在 (WIDE_ASPECT, WIDE_ASPECT_MAX] 且框高 ≥ WIDE_MIN_H×本页同类格框高中位数；一／入／八 这类本来就扁的字不算并格。
+WIDE_ASPECT_MAX = 3.0
+WIDE_MIN_H = 0.7
+#: 机器字＝参校字＝库首位且分 ≥ 它：并格嫌疑、seg_defect 疑问码遇到它不归切分（同 manager）
+STRONG_AGREE_COV = 0.95
 #: 符号格（manager SJ 12-08）：整理本这位空，机器字落在口囗□日四，或库前三含圈号○；框没切坏，不归 seg_defect
 SYMBOL_CELL_CHARS = "口囗□日四"
 SYMBOL_CIRCLE = "○"
@@ -136,6 +141,14 @@ class Cell:
     @property
     def has_ref(self) -> bool:
         return bool(self.ref) and not ref_missing(self.ref)
+
+    @property
+    def strong_agree(self) -> bool:
+        try:
+            return (self.has_ref and bool(self.char) and self.char == self.ref and self.top == self.ref
+                    and float(self.cands[0][1]) >= STRONG_AGREE_COV)
+        except (TypeError, ValueError, IndexError):
+            return False
 
 
 @dataclass
@@ -289,8 +302,11 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "machine_changed": lambda c, x: False,
     "recheck": lambda c, x: False,
     "manual_cells_remapped": lambda c, x: PIN_REMAPPED_DOUBT in c.codes,
-    "seg_defect": lambda c, x: c.src == SELFCHECK_SRC or bool(c.codes & {"seg_defect", JIAZHU_UNEVEN, EVICT_REVIEW})
-        or c.wide or (c.frag and not c.ref and not is_symbol_cell(c)),
+    "seg_defect": lambda c, x: c.src == SELFCHECK_SRC or (bool(c.codes & {"seg_defect"}) and not c.strong_agree)
+        or JIAZHU_UNEVEN in c.codes or (c.wide and not c.strong_agree)
+        or (c.frag and not c.ref and not is_symbol_cell(c)),
+    # X06 evict_recheck（12-11 从 seg_defect 拆出，owner CV3，cv 不写，留 None 由 manager 补；这里要判出来才不会被后面的原因抢走）
+    "evict_recheck": lambda c, x: EVICT_REVIEW in c.codes,
     "symbol_cell": lambda c, x: is_symbol_cell(c),
     "occluded_with_ref": lambda c, x: _occluded(c) and c.has_ref and not _occluded_hard_ref(c),
     "occluded_no_ref": lambda c, x: _occluded(c) and not _occluded_hard_ref(c),
@@ -357,6 +373,8 @@ def lib_unrecognized_kind(c: Cell, ctx: Context | None = None) -> str:
 def detail_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
     """给人看的一点细节（字对、组 id），不是判定依据；格式同 manager `detail_of`（只含第四步名下的原因）。
     读者要的依据（命中哪条通道／护栏、原标注、事件 id）在格的 `evidence`／`doubts` 里，这里只写这一格落在哪。"""
+    if reason == "stage_missing":
+        return f"glyph_db:{c.ref or ''}"
     if reason == "lib_missing":
         k = lib_missing_kind(c, ctx)
         return f"{k}:{c.ref or ''}" if k else (c.ref or "")
@@ -397,14 +415,15 @@ def classify(c: Cell, ctx: Context) -> str:
                 # 字形库刻例数读不到（库缺／空／读错）：不知道「库里有没有这个字」，不能说库缺字。
                 # 2026-12-10 全量 100 格 lib_missing 里 99 格整理本字在本书库 ≥3 例（QTW 随机看图）；
                 # lib_miss 码＝5a 判 diff（图不像任何刻例），不是库缺字 → 落库认不出（细分 lib_diff）
-                if c.codes & _GARBLE:
-                    return "garble_gate"
-                r = "lib_unrecognized"
+                # 12-11 起落 C01 stage_missing（管线缺件，detail glyph_db），同 manager
+                return "stage_missing"
             elif n >= 1:
                 if n <= LIB_SPARSE:
                     return "lib_sparse_dissent"
                 if c.codes & _GARBLE:
                     return "garble_gate"
+                if c.char != c.ref and (c.ref_op == "replace" or "replace_align" in c.codes):
+                    return "ref_ocr_diff"          # 读坏格：机器读成别的字，归 P01 不归库（12-11，同 manager）
                 r = "lib_unrecognized"
         if r == "lib_unrecognized" and lib_unrecognized_kind(c, ctx) == "human_unbound":
             return "ruling_conflict"
@@ -480,7 +499,13 @@ def _shrink_sets(shr: dict | None) -> tuple[set[str], set[str], set[str]]:
         v = sorted((w * h) ** .5 for w, h, j in boxes.values() if j == jz)
         if len(v) >= 5:
             med[jz] = v[len(v) // 2]
-    wide = {cid for cid, (w, h, _) in boxes.items() if h and w / h > WIDE_ASPECT}
+    hmed: dict[bool, float] = {}
+    for jz in (False, True):
+        hv = sorted(h for w, h, j in boxes.values() if j == jz)
+        if len(hv) >= 5:
+            hmed[jz] = hv[len(hv) // 2]
+    wide = {cid for cid, (w, h, jz) in boxes.items()
+            if h and WIDE_ASPECT < w / h <= WIDE_ASPECT_MAX and (jz not in hmed or h >= WIDE_MIN_H * hmed[jz])}
     frag = set()
     for cid, (w, h, jz) in boxes.items():
         if jz in med and ((w * h) ** .5 < FRAG_REL * med[jz] or min(w, h) / max(w, h) < FRAG_ASPECT):

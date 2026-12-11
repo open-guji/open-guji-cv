@@ -6,6 +6,7 @@
 
 ## [未发版]
 
+- PATCH（12-11，Agent，Sheldon 令）：`char_decide_reasons` 与 manager 待审原因校准同步（见 guji-manager 0.7.x changelog 片段 pending-reason-calibrate-1211）：①刻例数读不到、带 lib_miss 的格落新码 C01 `stage_missing`（owner CV4，进 `FINAL_PENDING_REASONS`，detail `glyph_db:<参校字>`），不再落 lib_unrecognized；②并格判据收紧为宽高比 (1.6, 3.0] 且框高 ≥0.7×本页同类格中位数；③机器字＝参校字＝库首位且分 ≥0.95 的格不归 seg_defect；④lib_miss＋replace_align 的读坏格归 ref_ocr_diff；⑤evict_review 判为 X06 `evict_recheck`（owner CV3，cv 不写）。`ops/pending_reasons.json` 重新导出。会让 seed_admit 产物指纹变化（pending_reason 字段内容变），各书要重标才见效。
 - PATCH（12-10，CV4，Sheldon 令：全唐文「机器字≠参校字」金标回测经验推广全书）：①`seed_admit.ref_diff_blind_hold`（**缺省开**、缺省值不进参数 dump）：AI 放行闸（`ruling_release_gate`、`ctx_release_gate`）的 B 档遇「机器首选≠整理本字、不同义、不同组」时，AI 字只是二者之一＝盲二选一，不放、留人审（`release_gate_hold`，原因 ref_ocr_diff）；同组（形近字组、日曰己已巳千干）与同义异体不受影响。`groups.release_gate.release_gate／ctx_release_gate` 加 `diff_hold` 参数（缺省 False，manager 共用同签名不受影响）。②`seed_admit.ref_diff_hold_channels`（缺省空＝不动、不进 dump）：书级列出的放行通道在机器≠整理本且非同组时降回待审，doubt `ref_diff_hold`＋`replace_align`。说明与通道盘点见 `doc/4-定字/参校不同字放行规矩.md`。已出过 v0.1 的册不重跑。
 ## [0.10.59] - 2026-12-11
 
