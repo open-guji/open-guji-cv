@@ -280,6 +280,7 @@ def _ref_img_agree_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict,
                 continue
             if lib_top and are_variants(ref, lib_top):
                 continue
+            cands = sorted(cands, key=lambda t: -float(t[1]))     # rare_candidates 按融合名次排，这里要的是分数最高者（异体对分差小，天然弃权）
             got = rare_sparse_decide(ref=ref, cands=cands, n_lib=0, doubts=rec.doubts,
                                      guard=m.guard, verdict=m.verdict, lib_char=m.char if m.verdict == "same" else None,
                                      lib_top=lib_top, max_n=0, lead_min=p.ref_img_agree_lead,
