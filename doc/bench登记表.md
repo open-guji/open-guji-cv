@@ -193,3 +193,5 @@ cv `cv3/l7-read` 分支在云端会话直接调 `bench.execute` 跑（中心库�
 
 库是 11-28 拉的各书现行库（未钉 g 版）；殿本本机副本是册改名前的。向量第一次要现嵌（每库约 13 分钟），之后读缓存，三四分钟一本。
 注入用的同组字取自 `config/near_groups/v2.json`，表变了注入集跟着变（11-30 首版基线 combo 史記 0.779／全唐文 0.803／殿本 0.726，与本表差在这里）。
+
+**cut-2d 新增三国志、後汉书（2026-12-11 CV2）**：`eval/benches/cut.py` GOLD 登记 `988g44mdch`（sanguozhi，03–07 共 40 页 293 列）、`988g25ri0x`（houhanshu，01/02/10/25 共 349 页 398 列），金标 dataset cut-bench 1.13.0（用户 col_check 整列人核，level=human；ok 列计分、bad 列 needs_fix 不计分）。冻结包（`res.frozen`）还没登记，跑 cut-2d 前要先出冻结包；基线登记归 GM2。
