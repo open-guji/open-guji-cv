@@ -492,6 +492,15 @@ class AlignRec(BaseModel):
     align_op: str                            # equal | replace
     #: 所在对齐段的长度（`replace` 段比 `equal` 段可疑）。
     ref_run: int = 1
+    #: 页级补位来源（`page_fill`｜`title_whole`）；空＝现役 8-gram 对位，不落盘（旧产物逐字节不变）。
+    src: str = ""
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_src(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and not d.get("src"):
+            d.pop("src", None)
+        return d
 
 
 class CoordRec(BaseModel):
@@ -563,12 +572,15 @@ class PageAlignRef(BaseModel):
     # 补缺本按上下文找到的字 {格 id → RefFillRec}。只作点校候选，不是放行证据；没配补缺本或空不落盘。
     #: 主参校本缺字位上补缺本给的字 `{格 id: RefFillRec}`；只作点校候选，不是放行证据。
     ref_fill: dict[str, "RefFillRec"] = Field(default_factory=dict)
+    #: 格级参校成因 `{格 id: blank|missing|diff|none}`（`page_fill`／`title_whole_match` 开着才出）：blank＝参校本这一位是〓／□，
+    #: missing＝参校脱字，diff＝参校字与机器字不同，none＝没找到参校字。页级的 `ref_kind` 是另一回事（本页参照形态）。空不落盘。
+    cell_ref_kind: dict[str, str] = Field(default_factory=dict)
 
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("alt_cols", "alt_cand", "alt_draft", "alt_more", "ref_kind", "ref_hint", "none_cols", "ref_fill"):
+            for k in ("alt_cols", "alt_cand", "alt_draft", "alt_more", "ref_kind", "ref_hint", "none_cols", "ref_fill", "cell_ref_kind"):
                 if not d.get(k):
                     d.pop(k, None)
         return d
