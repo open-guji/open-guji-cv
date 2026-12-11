@@ -126,6 +126,7 @@ from .seed_admit_lanes import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _pua_rule_pass,
     _rare_ref_pass,
     _rare_ref_sparse_pass,
+    _ref_img_agree_pass,
     _ref_error_pass,
     _ref_diff_hold_pass,
     _ref_lib_5b_veto_pass,
@@ -1457,6 +1458,12 @@ class SeedAdmitStep(Step):
                                          _coord_refs(ctx, page, coord_cache), _keben_counts(p.db_path))
             n_auto += d_rs
             n_review -= d_rs
+        if p.ref_img_agree:
+            # 5b-i ref_img_agree（升）：整理本字＝按图首位、库首位不是它也不是异体、库没把握（书级，缺省关）
+            d_ia = _ref_img_agree_pass(p, out, mmap, amap, _opt(ctx, "rare_candidates", page),
+                                       _coord_refs(ctx, page, coord_cache), _keben_counts(p.db_path))
+            n_auto += d_ia
+            n_review -= d_ia
         if p.solo_5b_cov is not None:
             # 5b-s solo_5b（升）：无参照格，库首位 cov／领先／刻例够，5-b 首位作证（形近字线 001/002，缺省关）
             _r3 = getattr(p, "read_3c", False)       # read_3c：「按图首位」读 3c 余弦首位（A7）

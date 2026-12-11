@@ -245,6 +245,59 @@ def _rare_ref_sparse_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dic
     return n
 
 
+def _ref_img_agree_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, rare, coord: dict[str, str],
+                        keben: dict[str, int]) -> int:
+    """`ref_img_agree`（书级，缺省关）：整理本字与按图首位（5-b）一致，库首位不是它、也不是它的异体、库没把握 → 放行为整理本字。
+
+    与 rare_ref_sparse 的差别：不限整理本字的刻例数；整理本对位是 replace 段（`replace_align`）的格也认——图像独立
+    佐证了整理本字（第 3 册康熙字典：蚯／同／臼，库里刻例少、首位是形近字，参校本与按图首位都是对的）。
+    护栏照 rare_ref_sparse（硬疑问、库 same 认别字、字组成员、group_flow／shadow_veto 疑问不放），另加：
+    库首位与整理本字互为异体不放（异体按原图，交库／字组定）；库首位 cov ≥ `ref_img_agree_lib_cov` 不放（库有把握）。
+    只升不降。→ 升级格数。"""
+    if rare is None:
+        return 0
+    from ..groups.registry import GROUPS
+    from ..variants import are_variants
+    group_chars = frozenset(c for g in GROUPS.values() for c in g.members)
+    rmap = {r.id: [(c.char, c.score, getattr(c, "font", None)) for c in r.candidates if c.char]
+            for cc in rare.columns for r in cc.chars}
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if rec.admit or rec.provenance == "human" or rec.channel == "human":
+                continue
+            if set(rec.doubts or []) & _LANE_REF_REVIEW:
+                continue
+            m = mmap.get(rec.id)
+            cands = rmap.get(rec.id)
+            if m is None or not cands:
+                continue
+            al = amap.get(rec.id)
+            ref = al[0] if al is not None else coord.get(rec.id)
+            lib_top = m.char if m.verdict == "same" and m.char else (m.candidates[0][0] if m.candidates else None)
+            lib_cov = float(m.cov or 0.0)
+            if not ref or lib_top == ref or lib_cov >= p.ref_img_agree_lib_cov:
+                continue
+            if lib_top and are_variants(ref, lib_top):
+                continue
+            got = rare_sparse_decide(ref=ref, cands=cands, n_lib=0, doubts=rec.doubts,
+                                     guard=m.guard, verdict=m.verdict, lib_char=m.char if m.verdict == "same" else None,
+                                     lib_top=lib_top, max_n=0, lead_min=p.ref_img_agree_lead,
+                                     variant=False, are_variants=are_variants, group_chars=group_chars)
+            if got is None:
+                continue
+            ch, lead = got
+            if _fold_hold(rec, ch):
+                continue
+            rec.admit, rec.channel, rec.provenance, rec.char = True, "rare_ref", "rare_ref", ch
+            rec.doubts = []
+            rec.evidence = {**rec.evidence, "rare_ref": {
+                "rare": cands[0][0], "ref": ch, "lib": lib_top, "cov": m.cov, "via": "img_agree", "lead": lead,
+                "n_lib": keben.get(ch, 0)}}
+            n += 1
+    return n
+
+
 def solo_5b_decide(*, cands: list, rare_top: str | None, n_lib: dict | int, doubts, guard, cov_min: float,
                    gap_min: float, min_n: int, are_variants, group_chars, near_form_chars,
                    same_char: str | None = None, cov_min_same: float | None = None) -> tuple[str, float, float] | None:
