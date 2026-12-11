@@ -245,6 +245,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "edition_for": ("core.ledger_edition", "edition_for"),
     "ledger_path": ("variant_ledger", "ledger_path"),
     "are_variants": ("variants", "are_variants"),
+    "variants_of": ("variants", "variants_of"),
     "NotFound": ("errors", "NotFound"),
     "colgeom_stamp": ("eval.colgeom", "stamp"),
     "enrich_events": ("feedback.anchor", "enrich_events"),
