@@ -292,7 +292,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.near_knn_gap, ("near_knn_gap",)),
     (lambda p: not p.rare_ref_sparse,
      ("rare_ref_sparse", "rare_ref_sparse_max_n", "rare_ref_sparse_lead", "rare_ref_sparse_variant")),
-    (lambda p: not p.ref_img_agree, ("ref_img_agree", "ref_img_agree_lead", "ref_img_agree_lib_cov")),
+    (lambda p: not p.ref_img_agree, ("ref_img_agree", "ref_img_agree_lead", "ref_img_agree_lib_cov", "ref_img_agree_nf_lead")),
     (lambda p: p.solo_5b_cov is None, ("solo_5b_cov", "solo_5b_gap", "solo_5b_min_n")),
     (lambda p: not p.no_ref_pages, ("no_ref_pages",)),
     (lambda p: not p.no_ref_params, ("no_ref_params",)),
@@ -1403,6 +1403,7 @@ class SeedAdmitParams(BaseModel):
     通道 `rare_ref`、evidence.rare_ref.via=img_agree。护栏同 rare_ref_sparse，不限整理本字刻例数。"""
     ref_img_agree_lead: float = 0.02
     ref_img_agree_lib_cov: float = 0.97
+    ref_img_agree_nf_lead: float = 0.03   # 形近护栏格（doubt near_form）的领先量：参校字与按图首位一致、领先 ≥0.03 才放（字组成员仍拦）
     rare_ref_sparse: bool = False
     """规则 A 少刻例支「5-b 当证人」（2026-11-06，A23 L02 深挖，sheldon 11-06 同意；缺省关，关时逐字节不变、不进 dump）。
 

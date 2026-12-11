@@ -174,14 +174,14 @@ def _rare_ref_pass(out: list, mmap: dict, amap: dict, rtop: dict,
 
 def rare_sparse_decide(*, ref: str | None, cands: list, n_lib: int, doubts, guard, verdict, lib_char, lib_top,
                        max_n: int, lead_min: float, variant: bool, are_variants,
-                       group_chars: frozenset = frozenset()) -> tuple[str, float] | None:
+                       group_chars: frozenset = frozenset(), allow_near_form: bool = False) -> tuple[str, float] | None:
     """规则 A 少刻例支（`SeedAdmitParams.rare_ref_sparse`）的判据，纯函数。`cands`＝5-b 候选 [(字, 分, 来源)…]，按融合名次。
     → (放行字＝整理本字, 领先量) 或 None。"""
     if not ref or is_gap(ref) or ref in _JYS or not _is_hanzi(ref) or not cands:
         return None
     if n_lib > max_n:
         return None
-    if _hard_blocked(doubts or [], guard):
+    if _hard_blocked(doubts or [], guard, allow_near_form):
         return None
     if verdict == "same" and lib_char and lib_char != ref:
         return None
@@ -283,10 +283,11 @@ def _ref_img_agree_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict,
             if lib_top and are_variants(ref, lib_top):
                 continue
             cands = sorted(cands, key=lambda t: -float(t[1]))     # rare_candidates 按融合名次排，这里要的是分数最高者（异体对分差小，天然弃权）
+            nf = "near_form" in (rec.doubts or [])      # 形近护栏格：要领先更多（`ref_img_agree_nf_lead`），字组成员照拦
             got = rare_sparse_decide(ref=ref, cands=cands, n_lib=0, doubts=rec.doubts,
                                      guard=m.guard, verdict=m.verdict, lib_char=m.char if m.verdict == "same" else None,
-                                     lib_top=lib_top, max_n=0, lead_min=p.ref_img_agree_lead,
-                                     variant=False, are_variants=are_variants, group_chars=group_chars)
+                                     lib_top=lib_top, max_n=0, lead_min=p.ref_img_agree_nf_lead if nf else p.ref_img_agree_lead,
+                                     variant=False, are_variants=are_variants, group_chars=group_chars, allow_near_form=nf)
             if got is None:
                 continue
             ch, lead = got
