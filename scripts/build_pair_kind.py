@@ -32,6 +32,12 @@ def _pair(s):
     return tuple(sorted(cs))
 
 
+# CV3 看图判的 V 对（来源 CV3判）：关系图原本没边、刻本图上确认同字的补边
+CV3_V = {
+    "𬒳被": "异体字字典 TVAR-A03718 被之异体（hanzi 边 zi:link）；脉经 5:11:12:8 整理本 𬒳、库首位 被，本书被刻例多；CV3 12-11",
+}
+
+
 def main():
     rows = {}
     for s in V:
@@ -42,6 +48,8 @@ def main():
         rows[_pair(s)] = ("V", "CV4判", note)
     for s, note in CV4_C.items():
         rows[_pair(s)] = ("C", "CV4判", note)
+    for s, note in CV3_V.items():
+        rows[_pair(s)] = ("V", "CV3判", note)
     if NEVER.exists():
         for p in json.loads(NEVER.read_text(encoding="utf-8")).get("pairs", []):
             if len(p) == 2 and p[0] != p[1]:
