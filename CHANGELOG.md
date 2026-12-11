@@ -7,6 +7,13 @@
 ## [未发版]
 
 - PATCH（12-10，CV4，Sheldon 令：全唐文「机器字≠参校字」金标回测经验推广全书）：①`seed_admit.ref_diff_blind_hold`（**缺省开**、缺省值不进参数 dump）：AI 放行闸（`ruling_release_gate`、`ctx_release_gate`）的 B 档遇「机器首选≠整理本字、不同义、不同组」时，AI 字只是二者之一＝盲二选一，不放、留人审（`release_gate_hold`，原因 ref_ocr_diff）；同组（形近字组、日曰己已巳千干）与同义异体不受影响。`groups.release_gate.release_gate／ctx_release_gate` 加 `diff_hold` 参数（缺省 False，manager 共用同签名不受影响）。②`seed_admit.ref_diff_hold_channels`（缺省空＝不动、不进 dump）：书级列出的放行通道在机器≠整理本且非同组时降回待审，doubt `ref_diff_hold`＋`replace_align`。说明与通道盘点见 `doc/4-定字/参校不同字放行规矩.md`。已出过 v0.1 的册不重跑。
+## [0.10.59] - 2026-12-11
+
+> 发版说明（CV0）：PATCH，从 v0.10.58 切＋cherry-pick CV3 53611513 与去读口兜底四笔；**不含** dev 上 31f47a77（改底库常量 NEVER_MATCH_FAMILIES，要出 b39，另发）、db853bee（ref_diff_blind_hold 缺省开，待两版式用例）、ae6a5da4、align_ref 页级补位。配 manager 含去读口兜底（GM2 gm2/drop-level-fallback-1211）的版本，中心库 events.level 同日迁移。
+> - **指纹：对 v0.10.58 0 步变**（char_decide_reasons、feedback.events 已登 code_equiv，晉書 02 九页逐字节同）；底库仍 b38。
+- PATCH（CV3）：预检——字形库真源有刻例而 glyph.db 缺失／0 字节／无刻例时拒跑；收尾读不到库时打日志。
+- PATCH（GM2 方案，CV0）：**去读口兜底**：`event_level` 对没写 `payload.level` 的事件不再按 actor 推人裁，只有人授意批表算 human，其余 None；note 三类在认 level 之后给 None。中心库只读核 0 行变（缺 level 而算 human 的 236 条全在批表）。测试夹具用 `tests/helpers.make_event_h` 补 level。
+
 ## [0.10.58] - 2026-12-10
 
 > 发版说明（CV0）：PATCH，从 dev 切，QTW／GM2 要（待审原因标签修正）。配 manager 含 287a0fa（R04）的 PATCH。
