@@ -168,3 +168,13 @@ def test_ref_ocr_kind_field():
     x = R.build_context([a, b])
     assert R.detail_of("ref_ocr_diff", a, x) == "人>入"
     assert R.kind_of("ref_ocr_diff", a, x) == "shift" and R.kind_of("ref_final_diff", a, x) == ""
+
+
+def test_lib_missing_folds_codepoint_variant():
+    own = {"黄": 0, "黃": 160, "闕": 0}
+    x = R.build_context([], lib_own=lambda ch: own.get(ch, 0), are_variants=lambda a, b: {a, b} == {"黄", "黃"})
+    c = _cell(char="黃", ref="黄", ref_op="replace", cands=[["黃", 0.8]], doubts=["lib_miss"])
+    assert R.classify(c, x) not in ("lib_missing", "lib_sparse_dissent")
+    assert R.kind_of("ref_ocr_diff", c, x) == "codepoint"
+    z = _cell(char="闕", ref="闕", cands=[["闕", 0.8]], doubts=["lib_miss"])
+    assert R.classify(z, x) == "lib_missing"

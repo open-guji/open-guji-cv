@@ -429,6 +429,22 @@ def detail_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
     return ""
 
 
+def _equiv_in_lib(c: Cell, ctx) -> str | None:
+    """逐句同 manager `_equiv_in_lib`（GM2 12-11）：参校字本书 0 例时找同字异码位（T1／T2 异体）本书刻例 ≥3 的字；有就不归 L01。"""
+    if not c.has_ref or ctx.are_variants is None or ctx.lib_own is None:
+        return None
+    try:
+        from ..variants import variants_of
+        known = [v for v, _src in variants_of(c.ref)]
+    except Exception:  # noqa: BLE001
+        known = []
+    for x in dict.fromkeys([c.char, *(cd[0] for cd in c.cands[:6] if cd), *known]):
+        if (x and x != c.ref and ctx.are_variants(c.ref, x) and (ctx.lib_own(x) or 0) > LIB_SPARSE
+                and (ctx.edge_tier is None or ctx.edge_tier(c.ref, x) in ("T1", "T2"))):
+            return x
+    return None
+
+
 def classify(c: Cell, ctx: Context) -> str:
     """一格 → 原因名（按 priority 第一个命中的）；都不中 `unknown`。逐句同 manager `classify`。"""
     for r in _ordered():
@@ -436,11 +452,15 @@ def classify(c: Cell, ctx: Context) -> str:
         if not (rule and rule(c, ctx)):
             continue
         if r == "lib_sparse_dissent" and lib_own_n(c, ctx) == 0:
+            if _equiv_in_lib(c, ctx):
+                continue
             return "lib_missing"
         if r == "lib_missing":
             if not c.has_ref:
                 continue
             n = lib_own_n(c, ctx)
+            if n == 0 and _equiv_in_lib(c, ctx):
+                continue
             if n is None:
                 # 字形库刻例数读不到（库缺／空／读错）：不知道「库里有没有这个字」，不能说库缺字。
                 # 2026-12-10 全量 100 格 lib_missing 里 99 格整理本字在本书库 ≥3 例（QTW 随机看图）；
