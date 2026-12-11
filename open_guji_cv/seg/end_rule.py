@@ -175,8 +175,8 @@ def end_rule_trim_box(ink: np.ndarray, bbox, end: str, col_x: tuple[int, int], r
               else (yb - int(p.reach_in * h), yb + int(p.reach_out * h)))
     rows = frame_rows(ink, lo, hi, cx0, cx1, cw, p)
     inside = edge_band(ink, rows, ya, yb, lx0, lx1, end)
-    if not inside and p.ext_top > 0:
-        inside = sorted(set(_slanted_line_rows(ink, ya, yb, lx0, lx1, end, p)) | set(_straddle_rows(ink, ya, yb, lx0, lx1, end, p)))
+    if p.ext_top > 0:      # frame_rows 只认出一部分行（线头毛边没认）时也补：并集
+        inside = sorted(set(inside) | set(_slanted_line_rows(ink, ya, yb, lx0, lx1, end, p)) | set(_straddle_rows(ink, ya, yb, lx0, lx1, end, p)))
     if not inside:
         return None, {}
     edge = max(inside) + 1 if end == "head" else min(inside)
