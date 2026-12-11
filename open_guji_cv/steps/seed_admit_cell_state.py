@@ -684,6 +684,8 @@ def _hold_rec(f) -> dict:
     if getattr(f, "end_hold", False):
         d["end_rows"] = getattr(f, "end_rows", None)
         d["end_hold"] = True
+    if getattr(f, "wide_hold", False):
+        d["wide_hold"] = True
     return d
 
 
@@ -787,12 +789,12 @@ def _foreign_hold_pass(ctx: RunContext, page: int, out: list, holds: dict[str, d
                 rec.evidence = {**(rec.evidence or {}), "foreign_ink": f, "hold_kept": "foreign_hold"}
                 continue
             kind = (f"cut_quality:{q_heads[rec.id]}" if q_heads and rec.id in q_heads
-                    else "frame_residue" if f.get("end_hold") else "bleed")
+                    else "frame_residue" if f.get("end_hold") else "merged" if f.get("wide_hold") else "bleed")
             rec.evidence = {**(rec.evidence or {}), "foreign_ink": f, "seg_kind": kind}
             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect"]))
             if rec.admit:
                 _demote(rec, "foreign_hold")
-                hits.append(f"{rec.id}「{rec.char}」" + (f"列端框线 {f['end_rows']} 行" if f.get("end_hold") else f"nb {f['nb']:.2f}"))
+                hits.append(f"{rec.id}「{rec.char}」" + (f"列端框线 {f['end_rows']} 行" if f.get("end_hold") else "宽扁并格" if f.get("wide_hold") else f"nb {f['nb']:.2f}"))
                 rec.admit, rec.channel, rec.provenance = False, None, ""
                 n += 1
     if hits:

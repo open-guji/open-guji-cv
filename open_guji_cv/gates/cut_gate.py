@@ -233,6 +233,10 @@ class CutGateParams(BaseModel):
     #: 1.5／0.6 命中 38 列、同页别的列报 95 列（1.6／0.6：29 列、41 列；1.4：40 列、177 列）。缺省值时不进参数 dump。
     wide_pair_aspect: float = 1.5
     wide_pair_h: float = 0.6
+    #: **并格拦截档**（2026-12-11，CV2，Sheldon 令不等 manager）：缺省关，关时不进参数 dump、产物逐字节不变。开了，报 `cell_wide_pair` 的格在
+    #: `cells_foreign` 里记 `hold: true`＋`wide_hold: true`（邻字墨档、列端带框档已拦的不重复记），走与 `foreign_hold_nb` 同一条 hold 路：定字收尾降回待审、
+    #: doubt seg_defect、细分 `merged`。要过与 row_segment 同一个形状判据（`jiazhu_split.wide_pair_like`）才拦。QTW 书层 A/B（k13 无 k14，26 册 83 钉列所在页）：拦 102 格，72 格落在真并格 slot，其余 30 格看图约 8 成是并格；非钉 42 页（069/090/105）拦 6 格全是「八」「心」「下」「川」等宽单字——误拦。故只给没有 k14 的书、且接受误拦时用；有 k14（jiazhu_pair_wide_aspect）的书并格已在 row_segment 拆开，不需要它。
+    wide_pair_hold: bool = False
     #: **高置信拦截档**（2026-11-30，CV0；Sheldon 定「高置信时拦下」）：邻字墨 nb ≥ `foreign_hold_nb` 的格在
     #: `cells_foreign` 里记 `hold: true`，定字收尾（`char_decide`，`seed_admit_cell_state._foreign_hold_pass`）把这格（含已机器放行的）降回待审，doubt seg_defect（`pending_reason`＝seg_defect）、
     #: 细分 bleed。0＝关（只记旗）。标定：人审 186 张里 nb≥0.3 史記 6/6、全唐文 4/4、脉经 2/5、朱楓林集 0/1，
@@ -340,6 +344,8 @@ class CutGateParams(BaseModel):
                 d.pop("nonchar_stroke_pct", None)
             if self.overlap_ratio == 0.1:
                 d.pop("overlap_ratio", None)
+            if not self.wide_pair_hold:
+                d.pop("wide_pair_hold", None)
             if self.wide_pair_aspect == 1.5 and self.wide_pair_h == 0.6:
                 d.pop("wide_pair_aspect", None)
                 d.pop("wide_pair_h", None)
@@ -731,6 +737,15 @@ def inward_gap_exempt(raw, band, pts, top: float, bottom: float, ink_threshold: 
     return out[0], out[1]
 
 
+def _wide_pair_shape(gray, box, thr: int, aspect: float) -> bool:
+    """并格拦截档的第二道门：与 row_segment `jiazhu_pair_wide_aspect` 同一个形状判据（`jiazhu_split.wide_pair_like`：去薄框线后宽高比、
+    墨高 ≥0.6 格高、格高中段墨宽 ≥0.8 格宽、中缝几乎全白）。「人」「八」「正」「上」这类宽扁单字过不了，不拦。"""
+    from ..impl.keben import jiazhu_split as js
+    x0, y0, x1, y1 = box
+    patch = gray[max(0, y0):y1, max(0, x0):x1]
+    return patch.size > 0 and js.wide_pair_like(patch, thr, aspect)
+
+
 def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
     """字框外来墨自检（见 `CutGateParams.foreign_ink`）：就地给格级闸各列加旗，只加旗、不动拦。"""
     try:
@@ -833,6 +848,8 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                                and (erase[i] is None or f["nb"] >= p.foreign_nb_min))
                 end_hold = bool(p.end_frame_hold_rows > 0 and "cell_end_frame" in names and not nb_hold
                                 and end_rows >= max(p.end_frame_hold_rows, p.end_frame_rows))
+                wide_hold = bool(p.wide_pair_hold and "cell_wide_pair" in names and not nb_hold and not end_hold
+                                 and _wide_pair_shape(gray, boxes[i], thr, p.wide_pair_aspect))
                 per_cell.setdefault(col.col, []).append(CellForeign(
                     nb_blob=None if nbb is None else round(nbb, 4),
                     slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
@@ -842,7 +859,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                     thick=None if thick is None else round(thick, 4),
                     side=None if side is None else round(side, 4),
                     end_rows=end_rows if "cell_end_frame" in names else None,
-                    hold=nb_hold or end_hold, end_hold=end_hold))
+                    hold=nb_hold or end_hold or wide_hold, end_hold=end_hold, wide_hold=wide_hold))
     desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
             "cell_frame_line": "字框上下沿压进横框线", "cell_end_frame": "列首／尾字框带着上下版框线（1px 也算）", "cell_nonchar_ink": "字框里的墨不成笔画（印章残墨、折痕、污点，或没墨）",
             "cell_aspect_ring": "字框宽高比异常且框外一圈还连着墨（两个小字并成一格、窄条里叠字、框偏）",
