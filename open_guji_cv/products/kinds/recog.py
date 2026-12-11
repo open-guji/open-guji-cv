@@ -407,6 +407,8 @@ class AdmitRec(BaseModel):
     pending_reason: str | None = None
     #: 送审原因的补充说明；`None` 不落盘。
     pending_reason_detail: str | None = None
+    #: 送审原因的细分型（P01：no_top／shift／codepoint／near／other；GUJI-788 #41，不动 detail）；`None` 不落盘。
+    pending_reason_kind: str | None = None
     #: 选形来源：`lib`｜`ref`｜`group`｜`code_table`｜`human`；`None` 不落盘。
     form_src: str | None = None
 
@@ -414,7 +416,7 @@ class AdmitRec(BaseModel):
     def _drop_none_final(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("pending_reason", "pending_reason_detail", "form_src"):
+            for k in ("pending_reason", "pending_reason_detail", "pending_reason_kind", "form_src"):
                 if d.get(k) is None:
                     d.pop(k, None)
         return d
