@@ -50,6 +50,14 @@ AUDITED: dict[str, ParallelAudit] = {
         mem_gb=0.5,
         note="闸1：run_page 只读本页原图（判页型）、borders／line_index／page_survey 产物，不写缓存；"
              "页型模型（pagetype_model，缺省关）按参数缓存在 step 上，只读。vol06 150 页串行／4 进程产物 sha 逐页相同（2026-10-21）。"),
+    "cell_state": ParallelAudit(
+        mem_gb=0.8,
+        note="4c 格况（2026-12-11，CV0 性能复查第二轮）：run_page 只读本页 glyph_match／align_ref／char_index／cells／seals 产物、"
+             "本页原图（`ctx.raw_page`）与字块图（`ctx.image` 缺图时惰性重生写的是本页的键）；模块级状态只有印章模板的 lru_cache"
+             "（`occlusion.load_seal_templates`，只读）与 `alt_view` 的按键 lru_cache；备选列一遍用 ContextVar（`alt_override`），"
+             "进程内各自设各自还原。不写缓存以外的东西、不写别的产物。任务库 12-08～12-11 串行 12.7 h（每单约 19 s、103 页、只用 1 核），"
+             "87% 在解码原图。单进程峰值 p50 0.27 GB、p99 2.5 GB（含同进程别的步），按 0.8 GB 登记。"
+             "史記 42（39 页）串行／4 进程产物 sha 逐页相同（2026-12-11，见 PR）。"),
     "seal_detect": ParallelAudit(
         mem_gb=0.5,
         note="run_page 只读本页原图与 borders 产物、册参数（overrides／stain_pages），不写缓存、不写别的产物；"
