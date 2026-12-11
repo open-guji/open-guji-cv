@@ -114,6 +114,7 @@ def test_half_note_cell_emits_only_the_inked_half():
 
 def _ev(batch, seq, key, payload, ts):
     from open_guji_cv.feedback.events import EventTarget, make_event
+    from helpers import make_event_h as make_event
     _, pg, col, slot = key.split(":")
     e = make_event(batch, seq, "confirm",
                    EventTarget(step="seed_admit", unit="cell", key=key, book="vol01",

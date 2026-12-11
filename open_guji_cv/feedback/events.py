@@ -140,6 +140,9 @@ HUMAN_MODEL_BATCHES = frozenset({
 })
 EVENT_LEVELS = ("human", "ai")
 
+#: 待审备注类事件：缺 `payload.level` 时不算钉（同中心库 `events.level` 虚拟列的 note 档，2026-12-11）。
+NOTE_KINDS = frozenset({"needs_review", "cell_review", "admit_candidate"})
+
 #: 2026-11-30（用户定，C1 来源三字段清理）：批次名（`~` 之前的部分）以这些前缀开头的事件，`event_level` 一律判 `ai`。
 #: 来由：这四族共 402 条的 reviewer／by／voter 全是 AI 名、没有任何真人账号，却被 `cellvotes write` 标成 human，用户 11-30 定改判 ai。
 #: **冻结，只收历史**，新批次一律靠写入点声明 `payload.level`，不往这里加。位置：在「`payload.source` 属模型判断来源→None」之后、
@@ -235,8 +238,8 @@ def event_level(e) -> str | None:
     """这条事件的**级别**：`"human"`（人裁）、`"ai"`（模型写的、已放行的钉）、None（不算钉：看图结论、
     文意裁定、`payload.source` 是模型判断来源的）。
 
-    先认 `payload.level`（`machine` 给 None）；没有的：`actor` 不是 model 的算 human，是 model 的按批次名查
-    `HUMAN_MODEL_BATCHES`（在表里算 human，其余算 ai）。"""
+    先认 `payload.level`（`machine` 给 None）；没有的：只有批次名在 `HUMAN_MODEL_BATCHES` 的算 human，其余 None
+    （2026-12-11 去读口兜底，此前按 actor 推：非 model 算 human、model 算 ai）。"""
     if getattr(e, "kind", None) in ("vision_check", "ctx_ruling", "vis_glyph", "wenyi_glyph"):
         return None
     p = getattr(e, "payload", None) or {}
@@ -249,9 +252,11 @@ def event_level(e) -> str | None:
         return lv
     if lv == "machine":      # 规则自动补的：不算钉（同中心库 `events.level` 的 machine，Worker 落定条件只认 human／ai）
         return None
-    if getattr(e, "actor", None) != "model":
+    if getattr(e, "kind", None) in NOTE_KINDS:   # 待审备注类缺 level：不算钉（同中心库 `events.level` 的 note）
+        return None
+    if str(getattr(e, "batch", "") or "").split("~", 1)[0] in HUMAN_MODEL_BATCHES:   # 人授意批（236 条，冻结）
         return "human"
-    return "human" if str(getattr(e, "batch", "") or "").split("~", 1)[0] in HUMAN_MODEL_BATCHES else "ai"
+    return None          # 2026-12-11 去读口兜底（GM2 方案、CV0 定，同 manager levels.event_level、D1 events.level）：缺 level 不再按 actor 推
 
 
 def counts_as_pin(e) -> bool:

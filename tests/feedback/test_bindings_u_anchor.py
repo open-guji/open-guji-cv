@@ -7,6 +7,7 @@ from types import SimpleNamespace as NS
 
 import open_guji_cv.feedback.bindings as B
 from open_guji_cv.feedback.events import EventTarget, make_event
+from helpers import make_event_h as make_event
 
 
 def _ev(key, u, seq=1, ts="2026-11-26T19:57:00Z"):

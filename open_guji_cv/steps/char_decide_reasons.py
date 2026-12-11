@@ -662,8 +662,11 @@ def stamp_page(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> Co
     cells = page_cells(ctx, page, page_admit)
     own = final_reasons_set()
     gc = _glyph_pending()
+    lib_own, lib_split = lib_own_counts(glyph_db), lib_split_counts(glyph_db)
+    if (lib_own is None or lib_split is None) and hasattr(ctx, "log"):
+        ctx.log(f"seed_admit p{page}: 字形库 {glyph_db} 读不到（缺／0 字节／读错），库刻例细分与 lib_sparse 标不出（待审原因不标库缺字）")
     x = build_context(list(cells.values()), are_variants=_are_variants(), edge_tier=_edge_tier(), same_writing=_same_writing(),
-                      lib_split=lib_split_counts(glyph_db), lib_own=lib_own_counts(glyph_db),
+                      lib_split=lib_split, lib_own=lib_own,
                       near_pairs=_near_pairs(), glyph_pending=gc)
     for col in page_admit.columns:
         for rec in col.chars:

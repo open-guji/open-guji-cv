@@ -20,6 +20,7 @@ import pytest
 
 from open_guji_cv.errors import BadRequest
 from open_guji_cv.feedback.events import EventLog, EventTarget, make_event
+from helpers import make_event_h as make_event
 from open_guji_cv.feedback.lookup import human_chars
 from open_guji_cv.feedback.mojibake import (classify_shape_field, is_legal_shape,
                                             is_ids_string, is_variation_sequence, unmojibake)

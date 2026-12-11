@@ -143,3 +143,29 @@ def test_glyph_db_unset_is_not_checked(monkeypatch):
     monkeypatch.setattr(preflight, "_have", lambda m: True)
     monkeypatch.delenv("GUJI_GLYPH_DB", raising=False)
     assert preflight.check(_eng(cut_judge="rule"), ["glyph_match"]) == []
+
+
+def test_stale_glyph_db_refuses_when_store_has_exemplars(monkeypatch, tmp_path):
+    """真源有刻例而 glyph.db 缺／0 字节／没刻例 → 拒跑（全唐文 12-10 lib_own 读不到、待审误标库缺字）。"""
+    import sqlite3
+    store, db = tmp_path / "glyph_store", tmp_path / "glyph.db"
+    store.mkdir()
+    monkeypatch.delenv("GUJI_ALLOW_MISSING_GLYPH_DB", raising=False)
+    monkeypatch.setenv("GUJI_GLYPH_STORE", str(store))
+    monkeypatch.setenv("GUJI_GLYPH_DB", str(db))
+    eng = SimpleNamespace(_params=lambda step: SimpleNamespace())
+    assert preflight._glyph_db_stale(eng, ["glyph_match"]) is None            # 真新书：store 没刻例，不拦
+    (store / "exemplars.jsonl").write_text('{"char": "之"}\n', encoding="utf-8")
+    assert "不存在" in preflight._glyph_db_stale(eng, ["glyph_match"])
+    assert preflight._glyph_db_stale(eng, ["border_detect"]) is None          # 不碰库的步骤不查
+    db.write_bytes(b"")
+    assert "0 字节" in preflight._glyph_db_stale(eng, ["glyph_match"])
+    with sqlite3.connect(db) as c:
+        c.execute("CREATE TABLE exemplars (x)")
+    assert "没有刻例" in preflight._glyph_db_stale(eng, ["glyph_match"])
+    with sqlite3.connect(db) as c:
+        c.execute("INSERT INTO exemplars VALUES (1)")
+    assert preflight._glyph_db_stale(eng, ["glyph_match"]) is None
+    db.write_bytes(b"")
+    monkeypatch.setenv("GUJI_ALLOW_MISSING_GLYPH_DB", "1")
+    assert preflight._glyph_db_stale(eng, ["glyph_match"]) is None
