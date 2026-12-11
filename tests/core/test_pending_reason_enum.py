@@ -162,11 +162,9 @@ def test_no_ref_solo_not_lib_unrecognized():
     assert R.classify(hu, _ctx()) == "ruling_conflict"
 
 
-def test_ref_corpus_and_ref_ocr_kinds():
-    c = _cell(char="x", ref=None, ref_by_design=True, ref_unreadable=True)
-    assert R.classify(c, _ctx()) == "stage_missing" and R.detail_of("stage_missing", c, _ctx()) == "ref_corpus"
-    assert R.classify(_cell(char="x", ref=None, ref_by_design=True), _ctx()) == "ref_none_solo"
+def test_ref_ocr_kind_field():
     a = _cell(id="v:1:2:3", char="入", ref="人", ref_op="replace", cands=[["入", 0.8]])
     b = _cell(id="v:1:2:4", char="大", ref="天", ref_op="replace", cands=[["大", 0.8]])
     x = R.build_context([a, b])
-    assert R.detail_of("ref_ocr_diff", a, x) == "shift:人>入"
+    assert R.detail_of("ref_ocr_diff", a, x) == "人>入"
+    assert R.kind_of("ref_ocr_diff", a, x) == "shift" and R.kind_of("ref_final_diff", a, x) == ""

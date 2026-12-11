@@ -119,7 +119,6 @@ class Cell:
     col_agree: float | None = None
     bleed: bool = False
     ref_by_design: bool = False
-    ref_unreadable: bool = False       # 配了参校本却读不到（align_ref note「整理本读不到」）→ C01 ref_corpus（同 manager，GUJI-788 #43）
     frag: bool = False
     wide: bool = False
 
@@ -328,7 +327,6 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "machine_changed": lambda c, x: False,
     "recheck": lambda c, x: False,
     "manual_cells_remapped": lambda c, x: PIN_REMAPPED_DOUBT in c.codes,
-    "stage_missing": lambda c, x: c.ref_unreadable and not c.has_ref and not c.ref,
     "seg_defect": lambda c, x: c.src == SELFCHECK_SRC or (bool(c.codes & {"seg_defect"}) and not c.strong_agree)
         or JIAZHU_UNEVEN in c.codes or (c.wide and not c.strong_agree)
         or (c.frag and not c.ref and not is_symbol_cell(c)),
@@ -397,11 +395,16 @@ def lib_unrecognized_kind(c: Cell, ctx: Context | None = None) -> str:
     return "clear"
 
 
+def kind_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
+    """细分型（写 `pending_reason_kind`，逐句同 manager `kind_of`）。"""
+    return ref_ocr_kind(c, ctx) if reason == "ref_ocr_diff" else ""
+
+
 def detail_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
     """给人看的一点细节（字对、组 id），不是判定依据；格式同 manager `detail_of`（只含第四步名下的原因）。
     读者要的依据（命中哪条通道／护栏、原标注、事件 id）在格的 `evidence`／`doubts` 里，这里只写这一格落在哪。"""
     if reason == "stage_missing":
-        return "ref_corpus" if c.ref_unreadable and not c.has_ref else f"glyph_db:{c.ref or ''}"
+        return f"glyph_db:{c.ref or ''}"
     if reason == "lib_missing":
         k = lib_missing_kind(c, ctx)
         return f"{k}:{c.ref or ''}" if k else (c.ref or "")
@@ -410,9 +413,7 @@ def detail_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
         return f"{c.group.get('id') or ''}:{mode}" if mode in GROUP_SCENES else str(c.group.get("id") or "")
     if reason in ("hard_pair", "near_form_guard", "variant_pair"):
         return "/".join(sorted({v for v in (c.ref, c.char, c.top) if v}))
-    if reason == "ref_ocr_diff":
-        return f"{ref_ocr_kind(c, ctx)}:{c.ref or ''}>{c.char or ''}"
-    if reason == "ref_final_diff":
+    if reason in ("ref_ocr_diff", "ref_final_diff"):
         return f"{c.ref or ''}>{c.char or ''}"
     if reason == "glyph_pending":
         return c.pua_code or ""
@@ -504,11 +505,6 @@ def _page_kind(ctx, page: int) -> str | None:
     return None
 
 
-def _ref_unreadable(align: dict | None) -> bool:
-    ar = align or {}
-    return ar.get("ref_kind") != "none" and "整理本读不到" in str(ar.get("note") or "")
-
-
 def _ref_by_design(align: dict | None) -> bool:
     ar = align or {}
     if ar.get("ref_kind") == "none":
@@ -559,7 +555,6 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     cands = {c["id"]: c.get("candidates") or [] for col in gm.get("columns", []) for c in col.get("chars", [])}
     kind = _page_kind(ctx, page)
     by_design = _ref_by_design(align)
-    unreadable = _ref_unreadable(align)
     frags, bleeds, wides = _shrink_sets(_dump(ctx, "char_index", page))
     none_cols = {int(c) for c in align.get("none_cols") or []}
     rs = _dump(ctx, "cells", page) or {}
@@ -581,7 +576,6 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
                             evidence=dict(ch.get("evidence") or {}),
                             pua_code=(ch.get("evidence") or {}).get("pua_code") or ch.get("pua_code"),
                             col_agree=agree, page_kind=kind,
-                            ref_unreadable=unreadable,
                             ref_by_design=by_design or int(col.get("col", -1)) in none_cols,
                             frag=cid in frags, bleed=cid in bleeds, wide=cid in wides)
     return out
@@ -740,4 +734,5 @@ def stamp_page(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> Co
             if r in own:
                 rec.pending_reason = r
                 rec.pending_reason_detail = detail_of(r, c, x) or None
+                rec.pending_reason_kind = kind_of(r, c, x) or None
     return n
