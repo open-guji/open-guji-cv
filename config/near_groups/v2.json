@@ -20,12 +20,12 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 647,
+ "n_groups": 650,
  "n_registry": 185,
- "n_pair_groups": 462,
- "n_pairs": 601,
+ "n_pair_groups": 465,
+ "n_pairs": 604,
  "n_by_type": {
-  "near": 360,
+  "near": 363,
   "variant": 287
  },
  "n_groups_by_src": {
@@ -34,27 +34,27 @@
   "human": 38,
   "near_groups": 521,
   "registry": 185,
-  "shape": 16
+  "shape": 19
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 33,
   "human": 42,
   "near_groups": 572,
-  "shape": 16
+  "shape": 19
  },
  "n_pairs_by_class": {
   "same": 207,
   "one": 16,
   "related": 44,
   "veto": 76,
-  "none": 258
+  "none": 261
  },
  "n_pairs_by_scope": {
   "font": 124,
   "ids": 274,
   "books": 95,
-  "hand": 25,
+  "hand": 28,
   "none": 83
  },
  "books": [],
@@ -30178,6 +30178,102 @@
     "near_groups"
    ],
    "type": "variant"
+  },
+  "p:𠌤𠍴": {
+   "chars": [
+    "𠌤",
+    "𠍴"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "𠌤𠍴": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
+  "p:𠌤𠎝": {
+   "chars": [
+    "𠌤",
+    "𠎝"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "𠌤𠎝": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
+  "p:𠍴𠎝": {
+   "chars": [
+    "𠍴",
+    "𠎝"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "𠍴𠎝": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
   },
   "p:𨽹𨽻": {
    "chars": [
