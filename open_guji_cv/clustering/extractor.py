@@ -817,7 +817,15 @@ def partition_strip(strip: np.ndarray, bounds: list[tuple[np.ndarray, np.ndarray
     rows = np.arange(H)[:, None]
     terr = np.full((H, W), -1, np.int16)
     for i, (top, bot, _st, _sb) in enumerate(bounds):
-        terr[(rows >= top[None, :]) & (rows < bot[None, :]) & (terr < 0)] = i
+        # 只在这格可能落到的行段 [floor(min top), ceil(max bot)) 里比（2026-12-11 提速，逐位不变）：
+        # 段外的行要么 < 各列 top、要么 ≥ 各列 bot，原式在那里恒为假。原来每格都整列比一遍。
+        lo = max(0, int(np.floor(np.min(top))))
+        hi = min(H, int(np.ceil(np.max(bot))))
+        if hi <= lo:
+            continue
+        sub = terr[lo:hi]
+        r = rows[lo:hi]
+        sub[(r >= top[None, :]) & (r < bot[None, :]) & (sub < 0)] = i
     owner = np.full((H, W), -1, np.int16)
     n, lab, st, _ = cv2.connectedComponentsWithStats(binary.astype(np.uint8), 8)
     deep = NEIGHBOR_PART_DEPTH * cell_h
@@ -2500,21 +2508,18 @@ def _min_ink_path(cost: np.ndarray, step: int = SPLIT_CURVE_STEP) -> np.ndarray:
     B, W = cost.shape
     dp = cost[:, 0].astype(np.float64).copy()
     back = np.zeros((B, W), dtype=np.int16)
-    idx = np.arange(B)
+    # 每列一次取完 2·step+1 个位移（2026-12-11 提速，逐位不变）：pad[j] = dp[j-step]，两端垫 inf；
+    # win[y, j] = dp[y + (j-step)]。原写法按 off 从 -step 往上逐个比、严格小于才换，平局留最小的 off；
+    # argmin 取第一个最小值，同样落在最小的 off 上。最小值本身一样，加的 cost 一样，dp 逐位相同。
+    k = 2 * step + 1
+    pad = np.full(B + 2 * step, np.inf)
+    rows = np.arange(B)[:, None] + np.arange(k)[None, :]
     for x in range(1, W):
-        # cand[k] = dp 在 y+off 处的值（off ∈ [-step, step]）
-        best = np.full(B, np.inf)
-        arg = np.zeros(B, dtype=np.int16)
-        for off in range(-step, step + 1):
-            src = idx + off
-            ok = (src >= 0) & (src < B)
-            v = np.full(B, np.inf)
-            v[ok] = dp[src[ok]]
-            upd = v < best
-            best[upd] = v[upd]
-            arg[upd] = off
-        dp = best + cost[:, x]
-        back[:, x] = arg
+        pad[step:step + B] = dp
+        win = pad[rows]
+        j = win.argmin(axis=1)
+        dp = win[np.arange(B), j] + cost[:, x]
+        back[:, x] = j - step
     path = np.empty(W, dtype=np.int32)
     path[-1] = int(np.argmin(dp))
     for x in range(W - 1, 0, -1):
@@ -4031,6 +4036,11 @@ def jiazhu_reading_order(col_instances: list["CharInstance"]
     插在段位上，段内先读右子列 a 全部（idx 升序）、再读左子列 b 全部
     ——双行小注先右行后左行（2026-08-25 用户定）。输入乱序也行。
     """
+    if any(len(r.sub or "") > 1 for r in col_instances):
+        # 有嵌套小注（两字母子列，人钉列才有，2026-12-11）：走 utils/jiazhu_order 的逐层递归；没有的列照旧走下面
+        from ..utils.jiazhu_order import order_keys
+        keys = order_keys((r.idx, r.sub) for r in col_instances)
+        return sorted(col_instances, key=lambda r: keys[(r.idx, r.sub or "")])
     by_idx: dict[int, list[CharInstance]] = {}
     for r in col_instances:
         by_idx.setdefault(r.idx, []).append(r)

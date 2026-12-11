@@ -1501,6 +1501,9 @@ class CellShrinkStep(Step):
                                  drop_foreign=p.manual_ink_fit_foreign
                                  and not any(f.startswith("alt_cells") for f in cc.flags))
         h, w = img.shape[:2]
+        if any(len(c.sub or "") > 1 for c in cc.cells):
+            # 嵌套小注（两字母子列）只该出在人钉列（走上面 roster 分支逐格按框裁）；正文链按 pos 并 a/b 会静默并错格
+            raise ValueError(f"第 {page} 页第 {cc.col} 列有两字母子列（嵌套小注）却不是人钉／职名列，正文链不认（doc/design/夹注嵌套小注坐标.md）")
         # Step3 每个物理位置一格；夹注 a/b 合成一格（满宽），空白格给 empty
         pos_count: dict[int, int] = {}
         for c in cc.cells:

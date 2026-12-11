@@ -37,38 +37,43 @@ def _adjacent(a: int, b: int) -> bool:
 
 
 def order_keys(pairs: Iterable[tuple[int, str | None]]) -> dict[tuple[int, str], int]:
-    """`{(slot, sub or ""): 读序}`。sub 用 `""` 表示正文格（与产物里 `None` 对应）。"""
+    """`{(slot, sub or ""): 读序}`。sub 用 `""` 表示正文格（与产物里 `None` 对应）。
+
+    子列可以是两层（`ba`＝外层左行里嵌套小注的右行，2026-12-11，doc/design/夹注嵌套小注坐标.md）：
+    同一条规则逐层递归——本层（前缀 P）`sub == P` 的格按 slot 排，连续出现更深一层的 slot 成一段，
+    段内先 `P+"a"` 全部、再 `P+"b"` 全部。没有两字母子列的列，结果与递归之前逐项相同。"""
     subs_at: dict[int, set[str]] = {}
     for slot, sub in pairs:
         subs_at.setdefault(int(slot), set()).add(sub or "")
-    slots = sorted(subs_at)
     out: dict[tuple[int, str], int] = {}
-    n = 0
+    _order_level(subs_at, "", out)
+    return out
+
+
+def _order_level(subs_at: dict[int, set[str]], prefix: str, out: dict[tuple[int, str], int]) -> None:
+    """`subs_at` 里的子列都以 `prefix` 开头；按读序往 `out` 里续号。"""
+    depth = len(prefix)
+    slots = sorted(subs_at)
     k = 0
     while k < len(slots):
         s = slots[k]
-        if any(x for x in subs_at[s]):          # 这一 slot 上有夹注半格
+        if any(len(x) > depth for x in subs_at[s]):          # 这一 slot 上有更深一层的半格
             run = [s]
             while (k + 1 < len(slots) and _adjacent(slots[k], slots[k + 1])
-                   and any(x for x in subs_at[slots[k + 1]])):
+                   and any(len(x) > depth for x in subs_at[slots[k + 1]])):
                 k += 1
                 run.append(slots[k])
-            for sub in ("a", "b"):
-                for j in run:
-                    if sub in subs_at[j]:
-                        out[(j, sub)] = n
-                        n += 1
-            # 夹注段里混进来的正文格（理论上不该有，防御性处理：排在段末）
+            for lane in (prefix + "a", prefix + "b"):
+                sub_at = {j: {x for x in subs_at[j] if x.startswith(lane)} for j in run}
+                _order_level({j: v for j, v in sub_at.items() if v}, lane, out)
+            # 段里混进来的本层格（理论上不该有，防御性处理：排在段末）
             for j in run:
-                if "" in subs_at[j]:
-                    out[(j, "")] = n
-                    n += 1
+                if prefix in subs_at[j]:
+                    out[(j, prefix)] = len(out)
         else:
             for sub in sorted(subs_at[s]):
-                out[(s, sub)] = n
-                n += 1
+                out[(s, sub)] = len(out)
         k += 1
-    return out
 
 
 def sort_by_reading(records: Sequence[T]) -> list[T]:

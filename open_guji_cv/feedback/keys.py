@@ -26,7 +26,7 @@ _ID_PATTERNS = [
     # 全空）。上面两条带后缀的更具体，先匹配，互不抢。
     re.compile(rf"^(?P<prefix>[a-z_]+):(?P<book>{_BOOK}):(?P<page>\d+):(?P<col>\d+)$"),
     re.compile(rf"^(?P<prefix>[a-z_]+):(?P<book>{_BOOK}):(?P<page>\d+)$"),          # cols:vol02:171
-    re.compile(rf"^(?P<book>{_BOOK}):(?P<page>\d+):(?P<col>\d+):(?P<slot>-?\d+)(?P<sub>[ab])?$"),  # vol01:22:5:4
+    re.compile(rf"^(?P<book>{_BOOK}):(?P<page>\d+):(?P<col>\d+):(?P<slot>-?\d+)(?P<sub>[ab]{{1,2}})?$"),  # vol01:22:5:4（rf 串里花括号要双写）
     re.compile(rf"^(?P<book>{_BOOK})/(?P<page>\d+):(?P<col>\d+):(?P<slot>-?\d+)$"),  # vol01/50:7:21
     # bxgb:3:1 —— **列级** id（书:页:列），Step2 列清理裁决用（2026-09-17）。
     # 排在「book:page」之前，否则那条匹配不到三段、一路掉到底返回 {}。

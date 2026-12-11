@@ -178,3 +178,11 @@ def test_lib_missing_folds_codepoint_variant():
     assert R.kind_of("ref_ocr_diff", c, x) == "codepoint"
     z = _cell(char="闕", ref="闕", cands=[["闕", 0.8]], doubts=["lib_miss"])
     assert R.classify(z, x) == "lib_missing"
+
+
+def test_square_placeholder_is_missing_ref():
+    """□（Kanripo 阙字占位）同 〓：归 ref_lacuna，不落 lib_missing／near_form_guard／ref_final_diff（QTW 12-11 抽审，同 manager）。"""
+    assert R.ref_missing("□")
+    c = R.Cell(id="995ejelvk0:69:52:6:22", char="倐", ref="□", cands=[["倐", 0.967]], doubts=["lib_miss"])
+    assert not c.has_ref
+    assert R.classify(c, R.Context(lib_own=lambda ch: 0)) == "ref_lacuna"

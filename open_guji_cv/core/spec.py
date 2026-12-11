@@ -250,7 +250,7 @@ def cell_key(page: int, col: int, slot: int) -> str:
 
 
 ALT_TAG = "alt"
-_ALT_KEY_RE = re.compile(r"^(.*?)" + ALT_TAG + r"(\d*)([ab]?)$")
+_ALT_KEY_RE = re.compile(r"^(.*?)" + ALT_TAG + r"(\d*)([ab]{0,2})$")   # 子列口径同 utils/cellkey.SUB_RE
 
 
 def alt_tag(alt_id: str | None = None) -> str:

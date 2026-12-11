@@ -34,8 +34,9 @@ from typing import Any
 from ..core.decide_names import ADMIT_STEPS, final_page_dict
 from ..core.spec import alt_tag
 from .alt_id import AltCols, alt_cols_map, alt_ids_of, want_alt_id
+from ..utils.cellkey import SUB_RE
 
-_PATCH_KEY_RE = re.compile(r"^p(\d{4})c(\d{2})s(-?\d+)([ab]?)$")
+_PATCH_KEY_RE = re.compile(r"^p(\d{4})c(\d{2})s(-?\d+)(" + SUB_RE + r")$")
 
 #: 步开了 `alt_columns` 时备选列有自己产物的种类（产物对象带 `alt_columns`／`with_alt`）
 ALT_OWN_KINDS = frozenset({"context_decision", "glyph_near", "glyph_candidate", "cell_traits", "glyph_analyzer",

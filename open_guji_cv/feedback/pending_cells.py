@@ -25,10 +25,11 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from ..core.decide_names import ADMIT_STEP_ACTIVE, ADMIT_STEPS, final_dir, final_page_dict
+from ..utils.cellkey import SUB_RE
 
 SCHEMA = "guji-pending-cells/0.1"
 PATCH_KIND = "char_patch"
-_CELL = re.compile(r"(\d+):(\d+):(-?\d+)([ab]?)")
+_CELL = re.compile(r"(\d+):(\d+):(-?\d+)(" + SUB_RE + ")")
 
 
 def _human_settled_excluded(ch: dict) -> bool:
