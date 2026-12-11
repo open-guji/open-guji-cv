@@ -1398,10 +1398,10 @@ class SeedAdmitParams(BaseModel):
     ref_img_agree: bool = False
     """整理本字与按图首位一致放行（2026-12-11，康熙字典 03：蚯／同／臼，sheldon 同意；书级，缺省关，关时不进参数 dump）。
 
-    仍待审的格：整理本字（现役对位含 replace 段，没有用坐标对位）＝5-b 首位、领先同来源组外最好候选 ≥ `ref_img_agree_lead`；
+    仍待审的格：整理本字（现役对位含 replace 段，没有用坐标对位）＝5-b 首位、领先同来源组外最好候选 ≥ `ref_img_agree_lead`（0.02，同 rare_ref_sparse）；
     库首位不是整理本字、不是它的异体（异体按原图）、cov < `ref_img_agree_lib_cov`（库没把握）→ 放行为整理本字，
     通道 `rare_ref`、evidence.rare_ref.via=img_agree。护栏同 rare_ref_sparse，不限整理本字刻例数。"""
-    ref_img_agree_lead: float = 0.03
+    ref_img_agree_lead: float = 0.02
     ref_img_agree_lib_cov: float = 0.97
     rare_ref_sparse: bool = False
     """规则 A 少刻例支「5-b 当证人」（2026-11-06，A23 L02 深挖，sheldon 11-06 同意；缺省关，关时逐字节不变、不进 dump）。

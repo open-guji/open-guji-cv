@@ -7,7 +7,7 @@ def test_param_dump_off_and_on():
     off = SeedAdmitParams(db_path="x").model_dump()
     assert "ref_img_agree" not in off and "ref_img_agree_lead" not in off
     on = SeedAdmitParams(db_path="x", ref_img_agree=True).model_dump()
-    assert on["ref_img_agree"] is True and on["ref_img_agree_lead"] == 0.03 and on["ref_img_agree_lib_cov"] == 0.97
+    assert on["ref_img_agree"] is True and on["ref_img_agree_lead"] == 0.02 and on["ref_img_agree_lib_cov"] == 0.97
 
 
 def _decide(cands, ref="蚯", lead=0.03):
