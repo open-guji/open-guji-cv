@@ -6,6 +6,14 @@
 
 ## [未发版]
 
+## [0.10.63] - 2026-12-11
+
+> 发版说明（CV0）：PATCH，从 dev 895871c7 切（不带其后 99cb90b9 near_groups 全唐文三对，随下版）。
+> - **夹注嵌套小注坐标（Sheldon 12-11）**：格号后子列路径可写 0–2 个字母（`6ba`＝外层左行里嵌套小注的右行），读序递归，人钉 manual_cells 可钉两层；自动切分不变。规矩见 `doc/design/夹注嵌套小注坐标.md`；配 guji-format char v0.7／cord v0.3、manager 随后 PATCH。代码等价：keben 冻结页 1–3 raw→cell_shrink 63 产物逐字节同，已登 code_equiv。
+> - 8c67a776（QTW）：ref_missing 认 □（Kanripo 阙字占位），归 ref_lacuna。
+> - 945b48f6／4368574c：char_decide、extractor 性能（逐位不变，code_equiv 已登）。
+> - **指纹变更：只 char_decide 过期**（8c67a776 待审原因口径，计划内；出过 v0.1 的册不重跑）。底库仍 b40。
+
 ## [0.10.62] - 2026-12-11
 
 > 发版说明（CV0）：PATCH，从 v0.10.61 切＋cherry-pick db853bee＋ae6a5da4＋0a5bafc2（CV4：机器≠参校不盲二选一放行，`seed_admit.ref_diff_blind_hold` **缺省开**；参校本质量档 ref_quality_tier 缺省 very_high＝旧行为）、c3a76f26＋de7f7375（frame_detect 兜底收窄，缺省关，CV2 康熙 03 全 88 页登 code_equiv）。
