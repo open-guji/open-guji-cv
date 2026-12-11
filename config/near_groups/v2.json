@@ -25,8 +25,8 @@
  "n_pair_groups": 462,
  "n_pairs": 601,
  "n_by_type": {
-  "near": 361,
-  "variant": 286
+  "near": 360,
+  "variant": 287
  },
  "n_groups_by_src": {
   "font": 68,
@@ -44,10 +44,10 @@
   "shape": 16
  },
  "n_pairs_by_class": {
-  "same": 206,
+  "same": 207,
   "one": 16,
   "related": 44,
-  "veto": 77,
+  "veto": 76,
   "none": 258
  },
  "n_pairs_by_scope": {
@@ -22513,11 +22513,11 @@
     "榖穀": {
      "core": true,
      "dict": {
-      "class": "veto",
+      "class": "same",
       "fams": [
        "moe"
       ],
-      "human": "C",
+      "human": "V",
       "other": [
        "variant?"
       ]
@@ -22537,7 +22537,7 @@
    "src": [
     "near_groups"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:歲歳": {
    "chars": [
