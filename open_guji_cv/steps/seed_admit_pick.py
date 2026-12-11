@@ -257,19 +257,19 @@ def _iron_page_scale(book, page: int, match: PageMatch, on_missing=None) -> floa
     原图取中位边长——影子验收（research/shadow_admit/iron_shadow.py）验证过
     的口径是抽样几百个字块算一次全书通用值，这里改成逐页现算（一页的字数通常也有
     几百个，够稳），免得要在 `run_page` 的单页边界之外维护跨页状态。"""
-    from ..clustering.iron_evidence import book_scale_from_patches
-    patches = []
+    from ..clustering.iron_evidence import book_scale_from_sizes
+    sizes = []
     for cc in match.columns:
         if not cc.ok:
             continue
         for r in cc.chars:
             try:
-                patches.append(_C._page_patch(book, page, cc.col, r.slot, r.sub))
+                sizes.append(max(_C._page_patch_shape(book, page, cc.col, r.slot, r.sub)))
             except PatchUnavailable:
                 if on_missing is None:          # 缺省（patch_missing=error）：停页
                     raise
                 on_missing(r.id)                # skip：尺度用读得到的那些算，缺的记账
-    return book_scale_from_patches(patches)
+    return book_scale_from_sizes(sizes)
 
 
 @lru_cache(maxsize=4)

@@ -315,4 +315,51 @@ def test_seed_admit_iron_page_scale_skip_records_missing():
     assert seen == ["b:20:1:1", "b:20:1:2"] and scale > 0
 
 
+class _CtxMat:
+    """有 `materialize`／`image` 的假 ctx：字块文件在 tmp 里，记下读了哪些、整张解码几次。"""
+    def __init__(self, root):
+        self.root, self.decoded = root, 0
+
+    def materialize(self, kind_id, key):
+        p = self.root / f"{key}.png"
+        if not p.exists():
+            raise FileNotFoundError(f"缓存里没有 {kind_id} {key}")
+        return p
+
+    def image(self, kind_id, key):
+        from open_guji_cv.utils.image_io import imread
+        self.decoded += 1
+        return imread(str(self.materialize(kind_id, key)), 0, strict=True)
+
+
+def test_seed_admit_iron_page_scale_reads_png_header_only(tmp_path):
+    """铁证尺度只要尺寸：管线里读 PNG 文件头，不整张解码；尺度与整张解码算的逐位相同；
+    缺字块照旧 `PatchUnavailable`；文件头不规整就退回整张解码。"""
+    import cv2
+
+    from open_guji_cv.clustering.iron_evidence import book_scale_from_patches
+    from open_guji_cv.products.kinds.recog import ColumnMatch, MatchRec, PageMatch
+    from open_guji_cv.steps.seed_admit import PatchUnavailable, _iron_page_scale
+    from open_guji_cv.steps.seed_admit_common import _page_patch_shape
+
+    shapes = {1: (40, 33), 2: (51, 47), 3: (38, 61)}
+    imgs = []
+    for slot, hw in shapes.items():
+        img = np.full(hw, 200, np.uint8)
+        cv2.imwrite(str(tmp_path / f"p0020c01s{slot}.png"), img)
+        imgs.append(img)
+    pm = PageMatch(page=20, db_fingerprint="x", columns=[ColumnMatch(col=1, ok=True, chars=[
+        MatchRec(id=f"b:20:1:{s}", slot=s, verdict="diff") for s in shapes])])
+    c = _CtxMat(tmp_path)
+    assert _iron_page_scale(c, 20, pm) == book_scale_from_patches(imgs)
+    assert c.decoded == 0
+
+    (tmp_path / "p0020c01s9.png").write_bytes(b"not a png")
+    with pytest.raises(PatchUnavailable, match="ImageReadError"):
+        _page_patch_shape(c, 20, 1, 9, None)
+    assert c.decoded == 1
+    with pytest.raises(PatchUnavailable, match="缓存里没有"):
+        _page_patch_shape(c, 20, 1, 7, None)
+
+
 pytestmark = pytest.mark.usefixtures("seed_admit_switches_off")   # 老测试按「放行开关缺省全关」造的数据，见 conftest

@@ -210,7 +210,11 @@ def normalize_book_scale(gray: np.ndarray, scale: float) -> np.ndarray:
 
 def book_scale_from_patches(patches: list[np.ndarray]) -> float:
     """给一批该书的原始字块图（不必很多，几百张即可），算书级统一归一尺度。"""
-    sizes = [max(p.shape) for p in patches if p is not None]
+    return book_scale_from_sizes([max(p.shape) for p in patches if p is not None])
+
+
+def book_scale_from_sizes(sizes: list[int]) -> float:
+    """同 `book_scale_from_patches`，只给各字块的最长边（不必解码整张图）。"""
     side = float(np.median(sizes)) if sizes else float(CANVAS)
     return (CANVAS - 8) / side
 
