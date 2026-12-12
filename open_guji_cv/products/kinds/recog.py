@@ -563,6 +563,9 @@ class PageAlignRef(BaseModel):
     # 下游（seed_admit、manager）认这个字段，不认 note 文字。
     #: 册配置声明的本页参照形态：`none`（无参照）｜`text`（不分行全文）；空＝未声明。
     ref_kind: str = ""
+    #: 册配置了整理本（没声明 `reference_profile: none`）却读不到文本：是管线缺件（待审原因 C01 stage_missing:ref_corpus），
+    #: 不是「设计上没有参校」（后者写 `ref_kind="none"`）。False 不落盘（GUJI-788，2026-12-12）。
+    ref_unreadable: bool = False
     # 册配置 `reference_profile` 列级 none 段在本页声明的无参照列（2026-11-28）：这些列不出对位字；空不落盘。
     #: 册配置声明本页无参照的列（不出对位字）。
     none_cols: list[int] = Field(default_factory=list)
@@ -582,7 +585,7 @@ class PageAlignRef(BaseModel):
     def _drop_empty_alt(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("alt_cols", "alt_cand", "alt_draft", "alt_more", "ref_kind", "ref_hint", "none_cols", "ref_fill", "cell_ref_kind"):
+            for k in ("alt_cols", "alt_cand", "alt_draft", "alt_more", "ref_kind", "ref_unreadable", "ref_hint", "none_cols", "ref_fill", "cell_ref_kind"):
                 if not d.get(k):
                     d.pop(k, None)
         return d

@@ -121,6 +121,10 @@ class Cell:
     ref_by_design: bool = False
     frag: bool = False
     wide: bool = False
+    #: 本格所在页的管线缺件（C01 detail）：ref_corpus（align_ref `ref_unreadable`）；空＝无。字组缺件（group_*）、alt_cols 由 manager 判（要书层配置／整书对位）。
+    stage_gap: str = ""
+    ref_left: str = ""          # 本页整理本前后文（没对上的位置是 □），只给 ref_gap 细分用
+    ref_right: str = ""
 
     @property
     def codes(self) -> set[str]:
@@ -321,6 +325,7 @@ def _near_form(c: Cell, x: Context) -> bool:
 
 
 RULES: dict[str, Callable[[Cell, Context], bool]] = {
+    "stage_missing": lambda c, x: bool(c.stage_gap),
     "ruling_conflict": lambda c, x: "src_code_conflict" in c.codes,
     "vision_flagged": lambda c, x: "vision_flag" in c.codes,
     # 复审类（machine_changed／recheck）只在待审单上有字段（recheck／note），收尾产物里没有：永不中
@@ -396,15 +401,27 @@ def lib_unrecognized_kind(c: Cell, ctx: Context | None = None) -> str:
 
 
 def kind_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
-    """细分型（写 `pending_reason_kind`，逐句同 manager `kind_of`）。"""
-    return ref_ocr_kind(c, ctx) if reason == "ref_ocr_diff" else ""
+    """细分型（写 `pending_reason_kind`，逐句同 manager `kind_of`）：P01／R02／R01。"""
+    if reason == "ref_ocr_diff":
+        return ref_ocr_kind(c, ctx)
+    if reason == "ref_gap":
+        near = c.ref_left[-3:] + c.ref_right[:3]
+        return "" if not near else ("ref_unaligned" if near.count("□") >= 3 else "ref_absent")
+    if reason == "ref_lacuna":
+        r = c.ref or ""
+        if any(ch in "□■▢◻◼⬤▲" for ch in r):
+            return "box"
+        if any(ch in "〓▣" for ch in r):
+            return "dropped"
+        return "pua" if r else ""
+    return ""
 
 
 def detail_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
     """给人看的一点细节（字对、组 id），不是判定依据；格式同 manager `detail_of`（只含第四步名下的原因）。
     读者要的依据（命中哪条通道／护栏、原标注、事件 id）在格的 `evidence`／`doubts` 里，这里只写这一格落在哪。"""
     if reason == "stage_missing":
-        return f"glyph_db:{c.ref or ''}"
+        return c.stage_gap or f"glyph_db:{c.ref or ''}"
     if reason == "lib_missing":
         k = lib_missing_kind(c, ctx)
         return f"{k}:{c.ref or ''}" if k else (c.ref or "")
@@ -579,6 +596,10 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     none_cols = {int(c) for c in align.get("none_cols") or []}
     rs = _dump(ctx, "cells", page) or {}
     remap_cols = {int(c["col"]) for c in rs.get("columns") or [] if PIN_REMAPPED_DOUBT in (c.get("flags") or [])}
+    unreadable = bool((_dump(ctx, "align_ref", page) or {}).get("ref_unreadable")) and (_dump(ctx, "align_ref", page) or {}).get("ref_kind") != "none"
+    seq = [(ch["id"], (ref.get(ch["id"], (None, None))[0] or "□")) for col in seed.get("columns", [])
+           for ch in col.get("chars", []) if "excluded" not in (ch.get("doubts") or [])]
+    at = {cid: i for i, (cid, _) in enumerate(seq)}
     out: dict[str, Cell] = {}
     for col in seed.get("columns", []):
         hit = [ch.get("char") == ref[ch["id"]][0] for ch in col.get("chars", [])
@@ -597,7 +618,12 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
                             pua_code=(ch.get("evidence") or {}).get("pua_code") or ch.get("pua_code"),
                             col_agree=agree, page_kind=kind,
                             ref_by_design=by_design or int(col.get("col", -1)) in none_cols,
-                            frag=cid in frags, bleed=cid in bleeds, wide=cid in wides)
+                            frag=cid in frags, bleed=cid in bleeds, wide=cid in wides,
+                            stage_gap="ref_corpus" if unreadable and not r else "")
+            if cid in at:
+                i = at[cid]
+                out[cid].ref_left = "".join(c for _, c in seq[max(0, i - 20):i])
+                out[cid].ref_right = "".join(c for _, c in seq[i + 1:i + 21])
     return out
 
 
