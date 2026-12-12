@@ -2443,8 +2443,8 @@ def fill_refs(book) -> list[tuple[str, str]]:
 
 def _is_lacuna(ch: str) -> bool:
     """主参校本这位是缺字占位：〓、▣、□（阙字）或私用码（`char_decide_reasons.ref_missing` 再加 □）。"""
-    return bool(ch) and (ch in ("〓", "▣", "□") or any(
-        0x1000 <= ord(c) <= 0x109F or 0xE000 <= ord(c) <= 0xF8FF or ord(c) >= 0xF0000 for c in ch))
+    from ..utils.gap import is_ref_missing        # 唯一判据（utils/gap.py）
+    return is_ref_missing(ch)
 
 
 @lru_cache(maxsize=1)
