@@ -6,6 +6,11 @@
 
 ## [未发版]
 
+## [0.10.67] - 2026-12-12
+
+> 发版说明（CV0）：PATCH，从 v0.10.66 切＋cherry-pick 7a93a151（QTW：is_ref_missing 补 ⬤▲，Kanripo 全库符号普查 ■ 1461、⬤ 852、▲ 714 处都是缺字标记）。紧跟 v0.10.66，受影响的册直接升到本版一起重跑。
+> - **指纹变更：align_ref 起过期**（同 v0.10.66）。出过 v0.1 的册不重跑。底库仍 b40。
+
 ## [0.10.66] - 2026-12-12
 
 > 发版说明（CV0）：PATCH，从 v0.10.65 切＋cherry-pick a49ee128（QTW：彻底修 Kanripo □ 当真参校字，参校缺字判据收成 utils/gap.is_ref_missing，GAP_CHARS 加 □）、de82c9e2（seg_screen_run 缺列图计数键）。
