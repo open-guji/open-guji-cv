@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 from ..core.step import RunContext
-from ..utils.gap import GAP_IMAGE
+from ..utils.gap import GAP_IMAGE, GAP_PUA, is_gap, is_ref_missing
 from ..products.kinds.recog import PageAlignRef
 
 
@@ -145,11 +145,19 @@ def open_set_pass(recs, claims: dict[str, str], same=_same_char) -> int:
 
 
 def _ref_placeholder_norm(ch: str | None) -> str | None:
-    """整理本「以图代字」的缅甸字母占位（U+1000–109F，史記整理本直接留着）当缺字〓看：
-    不然 `ctx_guard_ref` 会把占位符当整理本字设成默认字，出单、导出露出 ခ（A24 R01 深挖，
-    史記 03:114:2:20、08:122:2:16、10:3:6:7b；sheldon 11-07 同意）。"""
-    if ch and len(ch) == 1 and 0x1000 <= ord(ch) <= 0x109F:
+    """参校本（整理本）缺字占位的**统一入口**（2026-12-12 彻底修 Kanripo □ 当真参校字）：
+
+    - 缅甸字母占位（U+1000–109F，史記整理本直接留着）→ ▣（以图代字），不然 `ctx_guard_ref` 会把 ခ 当整理本字
+      （A24 R01 深挖，史記 03:114:2:20 等；sheldon 11-07 同意）；
+    - □（Kanripo 阙字）、〓、▣ 原样（都在 `utils.gap.GAP_CHARS`，`is_gap` 为真）；
+    - ■ 等方块、私用区码（没码位的生僻字）→ 〓；
+    - 其余原样。判据全在 `utils.gap.is_ref_missing`；对位产物 `text_refs`／`coord_refs` 都过这里，下游不必各自再认。"""
+    if not ch or not isinstance(ch, str):
+        return ch
+    if len(ch) == 1 and 0x1000 <= ord(ch) <= 0x109F:
         return GAP_IMAGE
+    if len(ch) == 1 and is_ref_missing(ch) and not is_gap(ch):
+        return GAP_PUA
     return ch
 
 
@@ -157,7 +165,7 @@ def text_refs(ref: PageAlignRef | None) -> dict[str, tuple[str, str]]:
     """`align_ref` 的产物 → {字位: (整理本字, equal|replace)}。未锚定或没有产物 → 空表。"""
     if ref is None or not ref.anchored:
         return {}
-    return {c.id: (c.align_char, c.align_op) for c in ref.chars}
+    return {c.id: (_ref_placeholder_norm(c.align_char), c.align_op) for c in ref.chars}
 
 
 def coord_refs(ref: PageAlignRef | None) -> dict[str, str | None]:
