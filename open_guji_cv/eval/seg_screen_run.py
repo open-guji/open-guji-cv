@@ -120,7 +120,7 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
     pins = _pins(book)
     skip = skip or set()
     keys = sorted(p.stem for p in store.step_dir(book, "row_segment").glob("p[0-9]*.json"))
-    c = counts.setdefault(book, {k: 0 for k in CHECKS} | {"pages": 0, "layout_same_count": 0})
+    c = counts.setdefault(book, {k: 0 for k in CHECKS} | {"pages": 0, "layout_same_count": 0, "no_column_image": 0})
     from ..seg.cut_select import get_judge
     judge = get_judge(scale=getattr(rs, "cut_judge_scale", 1.0))                                            # cut_through 要 U-Net 归属裁判，没装 torch／权重就不跑这项
     if judge is None:
@@ -404,6 +404,10 @@ def write_report(rows: dict[str, list], counts: dict, out, seal_blank: bool = Fa
     lines += ["", "edge_ink、pitch_free_ignored、cell_size、page_pitch、half_width、pin_slots、pin_stale、layout_slots 按列计；colnet_page、frame_margin、layout_col_shift、"
               "layout_fallback 按页计；edge_frame_only、cell_flags、block_tall、seal_blank 按格计；orphan 按块计；cut_through、inner_gap 按格线计。"
               f"版式对格号「同数」（只编号不同，判过）{same} 列，只计数不出行。"]
+    noimg = {b: c["no_column_image"] for b, c in counts.items() if c.get("no_column_image")}
+    if noimg:
+        lines += ["", "没有列图缓存、看图类检查整列跳过的列数：" + "、".join(f"{b} {n}" for b, n in noimg.items())
+                  + "。先 `guji cache warm`（补 column_image／column_raw）再重跑，否则这些列的漏切／并格／劈字没查。"]
     off = [b for b, c in counts.items() if c.get("cut_through_off")]
     if off:
         lines += ["", f"cut_through 没跑（缺 U-Net 归属裁判：torch／权重）：{'、'.join(off)}。"]

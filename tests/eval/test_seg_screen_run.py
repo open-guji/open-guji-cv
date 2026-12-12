@@ -77,3 +77,10 @@ def test_pins_read_failure_is_reported(monkeypatch, capsys):
     monkeypatch.setattr(L, "resolved_manual_cells", boom)
     assert SR._pins("keben") == {}
     assert "读 manual-cells 失败" in capsys.readouterr().err
+
+
+def test_write_report_no_column_image(tmp_path):
+    """缺列图缓存：计数键必须预置（曾 KeyError 'no_column_image'，汉书 04/13/15/16/18/19），报告里要提示。"""
+    c = {k: 0 for k in SR.CHECKS} | {"pages": 3, "layout_same_count": 0, "no_column_image": 5}
+    text = SR.write_report({k: [] for k in SR.CHECKS}, {"b": c}, tmp_path / "r")
+    assert "没有列图缓存" in text and "b 5" in text
