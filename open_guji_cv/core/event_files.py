@@ -22,6 +22,7 @@ ts 是新的，页号却是旧的。迁移事件锚里写的是新 rev，照常�
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 from collections.abc import Iterator
 from pathlib import Path
@@ -186,11 +187,37 @@ def iter_event_records(events_dir: Path, *, gate: RevGate | bool = True,
     """同 `iter_event_dicts`，另给出事件所在的文件。"""
     d = Path(events_dir)
     g = gate if isinstance(gate, RevGate) else (RevGate(sibling_books_dir(d)) if gate else None)
-    if not d.is_dir():
+    if not d.is_dir() and not (d.name == "events" and (d.parent / "decisions").is_dir()):
         return
     # 册旧名换新名（core.volume_alias；11-27 册号位数统一）：只在过闸读（gate）时换，维护工具（gate=False）看原样
     amap = alias_map(g.books_dir if g is not None and g.books_dir is not None else sibling_books_dir(d)) if g is not None else {}
-    for f in sorted(d.glob(pattern)):
+    # 单字决定（confirm）2026-12-12 起在 `<feedback>/decisions/`（中心库 text_decision 表，见 `core.decision_rows`）：
+    # 按它在 events/ 里本该有的文件名并进同一顺序（`pattern` 同样过滤），读者看到的事件流与搬表前相同。
+    from .decision_rows import decision_events_by_file_name
+    dec = ({n: v for n, v in decision_events_by_file_name(d.parent).items() if fnmatch.fnmatchcase(n, pattern)}
+           if d.name == "events" else {})
+    files = {f.name: f for f in d.glob(pattern)}
+    for name in sorted(set(files) | set(dec)):
+        for f, e in _file_records(files.get(name), dec.get(name, ())):
+            if amap:
+                e = alias_event_dict(e, amap)
+            if g is not None and not g.admits_dict(e):
+                continue
+            yield f, e
+
+
+def _file_records(f: Path | None, extra) -> Iterator[tuple[Path, dict]]:
+    """一个事件文件的各行（坏行跳过），按 seq 归并进同批在 decisions/ 里的决定（`extra` 已按 seq 升序），
+    与搬表前同一批文件里按写入顺序（＝seq 升序）排的位置相同。决定各给一份拷贝，下游可改。"""
+    pend = list(extra)
+    i = 0
+
+    def _seq(e) -> int:
+        try:
+            return int(e.get("seq") or 0)
+        except (TypeError, ValueError):
+            return 0
+    if f is not None:
         with open(f, encoding="utf-8") as fh:
             for line in fh:
                 line = line.strip()
@@ -200,8 +227,9 @@ def iter_event_records(events_dir: Path, *, gate: RevGate | bool = True,
                     e = json.loads(line)
                 except ValueError:
                     continue
-                if amap:
-                    e = alias_event_dict(e, amap)
-                if g is not None and not g.admits_dict(e):
-                    continue
+                while i < len(pend) and _seq(pend[i][1]) < _seq(e):
+                    yield pend[i][0], json.loads(json.dumps(pend[i][1]))
+                    i += 1
                 yield f, e
+    for df, e in pend[i:]:
+        yield df, json.loads(json.dumps(e))

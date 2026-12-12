@@ -98,12 +98,13 @@ def main(argv=None) -> int:
     incoming: list[Event] = []
     for src in a.import_events:
         p = Path(src).expanduser()
-        files = [p] if p.is_file() else sorted(p.glob("*.jsonl"))
-        for f in files:
-            for line in f.read_text(encoding="utf-8").splitlines():
-                if not line.strip():
-                    continue
-                e = Event.model_validate(json.loads(line))
+        if p.is_file():
+            recs = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+        else:                                    # 目录：连同级 decisions/ 里的单字决定（12-12 起）
+            from open_guji_cv.core.event_files import iter_event_records
+            recs = [d for _f, d in iter_event_records(p, gate=False)]
+        for d in recs:
+                e = Event.model_validate(d)
                 bk = e.target.book or e.target.key.split(":")[0]
                 if bk in books:
                     incoming.append(e)

@@ -181,8 +181,9 @@ def _human_events_missing(db_path) -> str | None:
     if not db_path or not Path(db_path).is_file():
         return None
     from .feedback.events import EventLog
-    ev = EventLog().events_dir
-    if ev.is_dir():
+    log = EventLog()
+    ev = log.events_dir
+    if ev.is_dir() or log.decisions_dir.is_dir():      # 单字决定 2026-12-12 起在 decisions/
         return None
     from .steps.seed_admit import _human_shapes
     n = len(_human_shapes(db_path))
