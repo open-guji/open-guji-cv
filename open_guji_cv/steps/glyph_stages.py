@@ -108,11 +108,12 @@ class StagesConfig:
 
 def _resolve(path: str, what: str = "glyph_match.stages.route.table") -> str:
     """书自己的文件（形近字组表、5a.3 分类器）：相对路径先找数据目录（随中心库走，如 `config/near_groups.json`），再找工作区、仓根。"""
-    from ..core.workspace import REPO_ROOT, data_root, workspace_root
+    from ..core.book_config import data_roots
+    from ..core.workspace import REPO_ROOT, workspace_root
     q = Path(path).expanduser()
     if q.is_absolute():
         return str(q)
-    for base in (data_root(), workspace_root(), REPO_ROOT):
+    for base in (*data_roots(), workspace_root(), REPO_ROOT):
         if base is not None and (base / q).exists():
             return str(base / q)
     raise ValueError(f"{what} 找不到：{path}（数据目录、工作区、仓根都没有）")

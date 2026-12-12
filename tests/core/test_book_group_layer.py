@@ -154,3 +154,38 @@ def test_no_group_codepoints_unchanged(ws, monkeypatch):
     p = _w(ws / "books" / "v1.yaml", VOL)
     assert bc.group_codepoints(p) == {}
     assert load_book("v1", ws / "books").codepoints == {"别": "別"}
+
+
+def test_group_model_files_fall_back_to_group_copy(ws):
+    """组里放的模型文件（config/groups/…）：本书数据目录没有时回落到组副本，书里有就盖过组里的（待办 #38）。"""
+    from pathlib import Path
+    from open_guji_cv.core.workspace import borrowed_root
+    from open_guji_cv.groups.prompt_template import book_prompt_vars
+    from open_guji_cv.steps.glyph_stages import _resolve
+    _w(ws / "config" / "book_defaults.yaml", {"groups": {"config": "wyg@1"}})
+    _group("wyg", 1, {"expected_cols": 8})
+    groot = borrowed_root("group-wyg")
+    assert bc.group_data_root(ws) == groot
+    assert bc.data_roots(ws) == [ws, groot]
+    gf = groot / "config" / "groups" / "pair_clf.json"
+    gf.parent.mkdir(parents=True, exist_ok=True)
+    gf.write_text("{}", encoding="utf-8")
+    (groot / "config" / "groups" / "book_prompt.json").write_text(json.dumps({"book_desc": "组"}), encoding="utf-8")
+    import os
+    os.environ["GUJI_WORKSPACE"] = str(ws)
+    try:
+        assert _resolve("config/groups/pair_clf.json") == str(gf)          # 书里没有 → 组里的
+        assert book_prompt_vars(ws) == {"book_desc": "组"}
+        own = ws / "config" / "groups" / "pair_clf.json"
+        own.parent.mkdir(parents=True)
+        own.write_text("{}", encoding="utf-8")
+        (ws / "config" / "groups" / "book_prompt.json").write_text(json.dumps({"book_desc": "书"}), encoding="utf-8")
+        assert _resolve("config/groups/pair_clf.json") == str(own)         # 书里有 → 盖过组
+        assert book_prompt_vars(ws) == {"book_desc": "书"}
+    finally:
+        os.environ.pop("GUJI_WORKSPACE", None)
+
+
+def test_no_group_means_no_fallback(ws):
+    _w(ws / "config" / "book_defaults.yaml", {"chars_per_line": 20})
+    assert bc.group_data_root(ws) is None and bc.data_roots(ws) == [ws]

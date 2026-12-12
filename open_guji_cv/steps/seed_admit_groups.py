@@ -171,6 +171,31 @@ def _is_alt_col_id(cid: str, cols) -> bool:
         return False
 
 
+from pathlib import Path  # noqa: E402
+
+
+class _Layered:
+    """相对路径在几个根里依次找：`/` 往下接、`.exists()` 任一根有就算有、`str()` 给第一个有的（都没有给第一个根）。
+    给 `_resolve_group_flow_paths` 里一串 `cfg / "x.json"` 用，让本书没有的模型文件回落到所属配置组副本（待办 #38）。"""
+
+    def __init__(self, roots, rel: Path):
+        self.roots, self.rel = list(roots), Path(rel)
+
+    def __truediv__(self, o):
+        return _Layered(self.roots, self.rel / o)
+
+    def _hit(self) -> Path:
+        return next((r / self.rel for r in self.roots if (r / self.rel).exists()), self.roots[0] / self.rel)
+
+    def exists(self) -> bool:
+        return any((r / self.rel).exists() for r in self.roots)
+
+    def __str__(self) -> str:
+        return str(self._hit())
+
+    __fspath__ = __str__
+
+
 def _resolve_group_flow_paths(p) -> None:
     """`group_flow` 的表路径：相对路径按工作区解释；没给时找工作区约定位置
     （字频 `config/groups/freq.json`、文意 L2 表 `config/groups/l2/<组>.json`），找不到就空着（该解法弃权）。
@@ -179,7 +204,8 @@ def _resolve_group_flow_paths(p) -> None:
     from ..core.workspace import REPO_ROOT, data_root, workspace_root
     from ..groups.registry import FLOW_GROUPS as GROUPS
     base = workspace_root() or REPO_ROOT
-    cfg = (data_root() or REPO_ROOT) / "config" / "groups"     # 迁到中心库后在数据目录（GUJI-608）
+    from ..core.book_config import data_roots
+    cfg = _Layered([*data_roots(), *([] if data_roots() else [REPO_ROOT])], Path("config") / "groups")   # 迁到中心库后在数据目录（GUJI-608），本书没有的回落到所属组副本（#38）
 
     def _abs(v: str) -> str:
         q = Path(v).expanduser()
@@ -216,18 +242,16 @@ def _resolve_group_flow_paths(p) -> None:
     object.__setattr__(p, "group_flow_hou_shape", hs)
     if p.group_flow_part_shape:                  # 相对路径先找数据目录（config/groups/part_shape.json，随中心库走），再找工作区
         _q = Path(p.group_flow_part_shape).expanduser()
-        _dr = data_root()
-        object.__setattr__(p, "group_flow_part_shape",
-                           str(_dr / _q) if not _q.is_absolute() and _dr is not None and (_dr / _q).exists() else _abs(p.group_flow_part_shape))
+        _hit = next((r / _q for r in data_roots() if not _q.is_absolute() and (r / _q).exists()), None)
+        object.__setattr__(p, "group_flow_part_shape", str(_hit) if _hit is not None else _abs(p.group_flow_part_shape))
     if p.group_flow_pair_shape:
         object.__setattr__(p, "group_flow_pair_shape", _abs(p.group_flow_pair_shape))
     if p.group_flow_pair_shapes:                 # 相对路径先找数据目录（模型随中心库走：config/groups/pair_shape_<组>.json），再找工作区
-        droot = data_root()
-
         def _abs_data(v: str) -> str:
             q = Path(v).expanduser()
-            if not q.is_absolute() and droot is not None and (droot / q).exists():
-                return str(droot / q)
+            for droot in data_roots():
+                if not q.is_absolute() and (droot / q).exists():
+                    return str(droot / q)
             return _abs(v)
         object.__setattr__(p, "group_flow_pair_shapes", {k: _abs_data(v) for k, v in p.group_flow_pair_shapes.items()})
     bk = {g: _abs(v) for g, v in p.group_flow_book_knn.items()}
@@ -831,9 +855,10 @@ def _resolve_data_path(v: str) -> str:
     q = Path(v).expanduser()
     if q.is_absolute():
         return str(q)
-    droot = data_root()
-    if droot is not None and (droot / q).exists():
-        return str(droot / q)
+    from ..core.book_config import data_roots
+    for droot in data_roots():
+        if (droot / q).exists():
+            return str(droot / q)
     return str((workspace_root() or REPO_ROOT) / q)
 
 
