@@ -17,7 +17,7 @@ GAP_LACUNA = "□"    # □ 阙字方框（Kanripo 等 CBETA/Kanseki 系参校�
 GAP_CHARS = (GAP_PUA, GAP_IMAGE, GAP_LACUNA)
 GAP_SET = frozenset(GAP_CHARS)
 #: 其余「方块类」缺字占位（Kanripo／殿本整理本偶见），只在 `is_ref_missing` 里认；不进 GAP_CHARS（它们没有语义分类）
-GAP_OTHER_BOX = frozenset("■▢◻◼")
+GAP_OTHER_BOX = frozenset("■▢◻◼⬤▲")   # 12-12 Kanripo 全库普查：■ 1461、⬤ 852、▲ 714 处都是缺字标记（○ 是句读，不算）
 
 
 def is_gap(ch) -> bool:
