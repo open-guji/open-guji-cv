@@ -38,6 +38,7 @@ def test_row_columns():
     assert "v" not in r["extra"] and r["extra"]["reading"] == "今" and r["extra"]["_ev"]["actor"] == "model"
     inp = decision_submit_input(r)
     assert inp["cellKey"] == "01:2:3:4" and inp["id"] == RICH["id"] and inp["extra"]["_ev"]["seq"] == 7
+    assert (inp["level"], inp["confirmed"], inp["by"]) == ("human", True, "anon:sheldon")
 
 
 def test_web_row_without_envelope():

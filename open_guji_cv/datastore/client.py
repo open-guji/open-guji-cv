@@ -78,7 +78,13 @@ def decision_submit_input(row: dict) -> dict:
     out = {"ws": row["ws"], "book": row["book"], "unit": row.get("unit") or "cell", "u": row.get("u"),
            "u2": row.get("u2"), "sub": row.get("sub"), "cellKey": row.get("cell_key"), "kind": row["kind"],
            "value": row.get("value") or "", "note": row.get("note") or "", "source": row.get("source") or "",
-           "batch": row.get("batch") or "", "extra": extra or {}, "id": row["id"], "ts": row.get("ts")}
+           "batch": row.get("batch") or "", "extra": extra or {}, "id": row["id"], "ts": row.get("ts"),
+           "by": row.get("submitted_by") or None}
+    # main 令牌显式带级别（Worker v0.1.28 起）：人裁照记 human，不被 caller=script 定成 machine。没写 level 的不带、由 caller 定。
+    lv = row.get("level")
+    if lv:
+        out["level"] = lv
+        out["confirmed"] = lv in ("human", "ai", "machine")
     if row.get("item") is not None:
         out["item"] = {"id": row["item"], "ver": row.get("item_ver")}
     return {k: v for k, v in out.items() if v is not None}
@@ -322,6 +328,17 @@ class WorkerSource:
         `caller`＝`{"kind": "script"|"model", "id": 脚本名／模型名}`。同 id 幂等（已有的原样返回）。"""
         body = {"caller": caller, **decision_submit_input(row)}
         return self._call("POST", "/v1/decision/submit", query={"branch": branch or self.branch}, body=body)["decision"]
+
+    def submit_decisions(self, rows: list[dict], caller: dict, branch: str | None = None) -> dict:
+        """批量交（`/v1/decision/submit-many`，main 令牌，每请求 ≤500 条、全校验过才写、同 id 幂等）。返回合计 {submitted, inserted, ids}。"""
+        tot = {"submitted": 0, "inserted": 0, "ids": []}
+        for i in range(0, len(rows), 500):
+            r = self._call("POST", "/v1/decision/submit-many", query={"branch": branch or self.branch},
+                           body={"caller": caller, "decisions": [decision_submit_input(x) for x in rows[i:i + 500]]})
+            tot["submitted"] += int(r.get("submitted") or 0)
+            tot["inserted"] += int(r.get("inserted") or 0)
+            tot["ids"] += list(r.get("ids") or [])
+        return tot
 
     def list_decisions(self, ws: str, branch: str | None = None, **filters) -> list[dict]:
         """`/v1/decision/list`（book／u／item／by／level／confirmed／consumed／limit≤1000）。整表拉取走 `rows("text_decision", ws)`。"""
