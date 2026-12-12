@@ -912,12 +912,20 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
             if act != "admit":
                 continue
             to = top if p.edge_pair_to == "lib" else ref if p.edge_pair_to == "ref" else pair_to(ref, top, lib_top=top)
+            follow = False
+            if p.edge_pair_to == "freq" and p.edge_pair_follow_ref and p.follow_ref_variants and to != ref:
+                # 照录参校本异体的书：放整理本字（与 follow_ref 同源判据同一结果），不按字频换形（脉经 糓→穀，CV4 12-12）。
+                # 同 _follow_ref_pass 的不照录条件：简体、新字体仍按字频
+                if not ((p.follow_ref_skip_simplified and (top, ref) in simp_pairs())
+                        or ref in jp_new_forms() or (top in jp_new_forms() and p._rt_rank() < 1)):
+                    to, follow = ref, True
             rec.admit, rec.channel, rec.provenance, rec.char = True, "edge_pair", "match", to
             rec.evidence = {**(rec.evidence or {}),
                             "lane": {"lane": "edge_pair", "lib": top, "cov": round(cov, 4), "ref": ref,
                                      "prev_doubts": list(rec.doubts or [])},
-                            "edge_pair": {"decision": {"lib": "keben", "ref": "ref"}.get(p.edge_pair_to, "provisional"),
+                            "edge_pair": {"decision": "ref" if follow else {"lib": "keben", "ref": "ref"}.get(p.edge_pair_to, "provisional"),
                                           "pair": [ref, top], "to": to,
+                                          **({"via": "follow_ref_variants"} if follow else {}),
                                           **({"seam": seam} if seam else {})}}
             rec.doubts = ["lane_edge_pair"]
             n += 1
