@@ -90,9 +90,9 @@ def test_is_ref_missing_single_source():
     from open_guji_cv.steps import align_ref, char_decide_reasons
     from open_guji_cv.steps.decide import _ref_placeholder_norm
     from open_guji_cv.utils.gap import is_ref_missing
-    for g in ["□", "〓", "▣", "■", "\u1001", "\ue000", "\U000f0001"]:
+    for g in ["□", "〓", "▣", "■", "⬤", "▲", "\u1001", "\ue000", "\U000f0001"]:
         assert is_ref_missing(g) and char_decide_reasons.ref_missing(g) and align_ref._is_lacuna(g), g
-    for g in [None, "", "字", "口", "囗", "日", "○"]:
+    for g in [None, "", "字", "口", "囗", "日", "○", "〇"]:
         assert not is_ref_missing(g) and not char_decide_reasons.ref_missing(g), g
     assert _ref_placeholder_norm("\u1001") == "▣" and _ref_placeholder_norm("■") == "〓"
     assert _ref_placeholder_norm("□") == "□" and _ref_placeholder_norm("字") == "字"
