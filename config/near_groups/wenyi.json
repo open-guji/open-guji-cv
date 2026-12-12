@@ -36,6 +36,19 @@
    "uncertain": "human",
    "why": "Sheldon 11-30 点名：靠上下文判；12-04 v2：偶尔可分（殿本抽样有未→末错），不进 A 档，但仍不出人工看图页"
   },
+  "qg": {
+   "chars": [
+    "千",
+    "干"
+   ],
+   "wenyi_kind": "mixed",
+   "layer": "book",
+   "book": "全唐文",
+   "parent": "zy",
+   "human_page": false,
+   "uncertain": "human",
+   "why": "sheldon 12-12 特批：千干在全唐文按文意进 A 档（原走 G 档）。依据只有看图抽样 29 格 0 错＋12-06 人标 28 格 26 格一致，未到 ≥30 格 0 错，属特批；只登记全唐文，别的书没证据，要扩须另点名。放行后抽查错率，出错即停。"
+  },
   "wushu": {
    "chars": [
     "戍",

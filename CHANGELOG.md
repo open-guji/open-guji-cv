@@ -6,6 +6,8 @@
 
 ## [未发版]
 
+- 混用字组登记表（`config/near_groups/wenyi.json`）加 `qg` 千干：全唐文书层 mixed，sheldon 12-12 特批进 A 档；只配置，不改代码。
+
 ## [0.10.67] - 2026-12-12
 
 > 发版说明（CV0）：PATCH，从 v0.10.66 切＋cherry-pick 7a93a151（QTW：is_ref_missing 补 ⬤▲，Kanripo 全库符号普查 ■ 1461、⬤ 852、▲ 714 处都是缺字标记）。紧跟 v0.10.66，受影响的册直接升到本版一起重跑。
