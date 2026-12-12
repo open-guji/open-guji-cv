@@ -15,19 +15,19 @@ import dzg_placeholders as P  # noqa: E402
 
 
 def test_gap_basics():
-    assert GAP_CHARS == ("〓", "▣")
-    assert is_gap("〓") and is_gap("▣")
-    assert not is_gap("") and not is_gap(None) and not is_gap("字") and not is_gap("□") and not is_gap("〓〓")
+    assert GAP_CHARS == ("〓", "▣", "□")
+    assert is_gap("〓") and is_gap("▣") and is_gap("□")      # 12-12：□ 是缺字占位（Kanripo），不是真参校字
+    assert not is_gap("") and not is_gap(None) and not is_gap("字") and not is_gap("〓〓")
     assert gap_kind("〓") == "pua" and gap_kind("▣") == "image" and gap_kind("字") is None
 
 
-@pytest.mark.parametrize("g", ["〓", "▣"])
+@pytest.mark.parametrize("g", ["〓", "▣", "□"])
 def test_gap_is_a_grid_slot(g):
     # 缺这条 ▣ 会被当标点丢掉，整列错一格（vol20 p133 列 5 同类问题）
     assert is_text_char(g)
 
 
-@pytest.mark.parametrize("g", ["〓", "▣"])
+@pytest.mark.parametrize("g", ["〓", "▣", "□"])
 def test_gap_not_a_witness_in_seed_admit(g):
     assert sa._ref_placeholder_norm(g) == g
     assert flow.GAPS == GAP_CHARS
@@ -83,3 +83,16 @@ def test_placeholders_tolerates_source_glyph_edits(tmp_path):
     st = P.run(ws, ws / "config/pua/pua_table.jsonl", out)
     assert st["源文改字但〓位一致"] == 1
     assert (out / "siku_daizhige.new.txt").read_text(encoding="utf-8").split("\n")[2] == "古文作▣又字與〓"
+
+
+def test_is_ref_missing_single_source():
+    """12-12：参校缺字判据只有 utils.gap.is_ref_missing；char_decide_reasons／align_ref 都走它。"""
+    from open_guji_cv.steps import align_ref, char_decide_reasons
+    from open_guji_cv.steps.decide import _ref_placeholder_norm
+    from open_guji_cv.utils.gap import is_ref_missing
+    for g in ["□", "〓", "▣", "■", "\u1001", "\ue000", "\U000f0001"]:
+        assert is_ref_missing(g) and char_decide_reasons.ref_missing(g) and align_ref._is_lacuna(g), g
+    for g in [None, "", "字", "口", "囗", "日", "○"]:
+        assert not is_ref_missing(g) and not char_decide_reasons.ref_missing(g), g
+    assert _ref_placeholder_norm("\u1001") == "▣" and _ref_placeholder_norm("■") == "〓"
+    assert _ref_placeholder_norm("□") == "□" and _ref_placeholder_norm("字") == "字"

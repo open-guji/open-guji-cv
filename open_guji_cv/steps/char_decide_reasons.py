@@ -99,8 +99,8 @@ def doubt_codes(doubts) -> list[str]:
 
 def ref_missing(ch: str | None) -> bool:
     """整理本这位是〓、▣、□（Kanripo 阙字占位，与 align_ref `_is_lacuna` 一致）、缅甸文占位或私用码。"""
-    return bool(ch) and (ch in ("〓", "▣", "□") or any(0x1000 <= ord(c) <= 0x109F or 0xE000 <= ord(c) <= 0xF8FF or ord(c) >= 0xF0000
-                                           for c in ch))
+    from ..utils.gap import is_ref_missing        # 唯一判据（utils/gap.py）
+    return is_ref_missing(ch)
 
 
 @dataclass
