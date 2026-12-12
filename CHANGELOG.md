@@ -6,6 +6,15 @@
 
 ## [未发版]
 
+## [0.10.65] - 2026-12-12
+
+> 发版说明（CV0）：PATCH，从 v0.10.64 切＋cherry-pick cd7a3386、43414f11（CV4：edge_pair_follow_ref 缺省开，修脉经刻形糓被 edge_pair 按字频放成穀）。
+> - **改缺省把关（CV0）**：只在 follow_ref_variants 开（照录参校本）的书生效；脉经 2–6 册 edge_pair 48 格中 25 格改放整理本形（輙輒、癎癇、糓穀、荅答、癃𤸇等），AI 看图均＝整理本形（鼔鼓 1 格存疑挂待审）；史記写本、全唐文、殿本 0 变（离线复算）。
+> - **指纹变更：cell_state 起过期**（cell_state、group_decision、char_decide）。出过 v0.1 的册不重跑；脉经已出 v0.1 的 4 格走人裁或局部重跑。底库仍 b40。
+> - 不带 dev 上 07cf5786 roster_dense_refit（缺省开，待两版式证据）等 row_segment 改动。
+
+- **PATCH（CV4 12-12）char_decide `edge_pair_follow_ref`（缺省开、不进参数 dump；seed_admit_lanes 改了，char_decide 起过期）**：照录参校本异体的书（`follow_ref_variants` 开），`edge_pair` 暂归一放整理本字、不按字频换成另一形；简体／新字体仍按字频。脉经 v0.10.61 重标后 3:46:12:12、4:9:1:3、4:56:6:11、4:66:10:8 刻形糓被放成穀（edge_pair 取高频形）。出过 v0.1 的册不重跑，要改正的格走裁定或局部重跑。脉经 2–6 册包复算 25 格 edge_pair 由字频形改整理本形，史記四册 0 格，全唐文／殿本 0 变。
+
 ## [0.10.64] - 2026-12-12
 
 > 发版说明（CV0）：PATCH，从 dev ddf77ae2 切（QTW 要）。带 ddf77ae2（CV3 形近字组登记表：全唐文 ref_ocr_diff 区分对 玉玊 褎裦 謺曡 陁㢮 鶱騫 迴𮞉＋毌母 睢雎，重生 near_groups/v2）、99cb90b9（𠎝𠍴𠌤 三对 shape_pairs）、796708b0（cut_gate.edge_ink_min 旗 cell_edge_ink，缺省关）、19ab5734（cut-2d 登记三国志、後汉书金标）。

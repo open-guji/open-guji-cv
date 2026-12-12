@@ -152,3 +152,27 @@ def test_edge_pair_to_default_not_dumped():
     d = SeedAdmitParams(db_path="x").model_dump()
     assert "edge_pair_to" not in d
     assert SeedAdmitParams(db_path="x", edge_pair_to="lib").model_dump()["edge_pair_to"] == "lib"
+
+
+def test_edge_pair_follow_ref_keeps_ref_form():
+    """脉经 3:46:12:12（CV4 12-12）：照录参校本异体的书（follow_ref_variants 开），edge_pair 放整理本字糓，不按字频换成穀。"""
+    n, r = _run({1: {}}, {1: ([("穀", 0.975), ("谷", 0.90)],)}, {1: "糓"}, follow_ref_variants=True)
+    assert n == 1 and r[1].char == "糓"
+    ep = r[1].evidence["edge_pair"]
+    assert ep["decision"] == "ref" and ep["to"] == "糓" and ep["via"] == "follow_ref_variants"
+    # 没开照录（或显式关本开关）仍按字频
+    _, r = _run({1: {}}, {1: ([("穀", 0.975), ("谷", 0.90)],)}, {1: "糓"})
+    assert r[1].char == "穀"
+    _, r = _run({1: {}}, {1: ([("穀", 0.975), ("谷", 0.90)],)}, {1: "糓"}, follow_ref_variants=True, edge_pair_follow_ref=False)
+    assert r[1].char == "穀"
+
+
+def test_edge_pair_follow_ref_skips_new_forms():
+    """整理本字是新字体（静）仍按字频放靜，同 follow_ref 的不照录条件。"""
+    _, r = _run({1: {}}, {1: ([("靜", 0.97), ("靖", 0.90)],)}, {1: "静"}, follow_ref_variants=True)
+    assert r[1].char == "靜"
+
+
+def test_edge_pair_follow_ref_default_not_dumped():
+    assert "edge_pair_follow_ref" not in SeedAdmitParams(db_path="x").model_dump()
+    assert SeedAdmitParams(db_path="x", edge_pair_follow_ref=False).model_dump()["edge_pair_follow_ref"] is False
