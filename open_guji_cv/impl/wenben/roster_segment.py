@@ -569,9 +569,10 @@ def _column_flags(items: list[RosterItem]) -> list[str]:
     return flags
 
 
-def segment_roster_column(ink: np.ndarray, em: float, chen: float | None = None) -> RosterColumn:
+def segment_roster_column(ink: np.ndarray, em: float, chen: float | None = None, single_row: bool = False) -> RosterColumn:
     """一列（已 prepare 过的墨 mask）→ 读序排好的字。给了全页「臣」行 `chen`，再拆贴着邻字的偏右小字。"""
-    items = [it for it in _seg_mask(ink, em, chen=chen)
+    # single_row：单行题名列（汉书 p2 作者行/职衔行），不认雙行配对、左右分栏、偏右小字（depth>0 时这三支都关）
+    items = [it for it in _seg_mask(ink, em, depth=1 if single_row else 0, chen=chen)
              if max(it.y1 - it.y0, it.x1 - it.x0) >= SPECK * em]
     items = _drop_isolated_specks(items, em)
     items = _drop_edge_bars(items, em, ink.shape[0])
@@ -658,7 +659,7 @@ def segment_roster_page(cols: list[tuple[np.ndarray, tuple[float, float] | None]
         prepared = [(drop_stain_specks(ink, w), w) for ink, w in prepared]
     em_page = em_fixed or page_em(prepared)
     ems = [em_page or 0.65 * width for _ink, width in prepared]
-    out = [segment_roster_column(ink, em) for (ink, _w), em in zip(prepared, ems)]
+    out = [segment_roster_column(ink, em, single_row=bool(em_fixed)) for (ink, _w), em in zip(prepared, ems)]
     if not out:
         return out
     xs = [float(cx[0]) if cx is not None else 0.0 for _, cx in cols]
@@ -666,7 +667,7 @@ def segment_roster_page(cols: list[tuple[np.ndarray, tuple[float, float] | None]
     if chen is not None:
         # 第二遍：写本的「臣」斜贴邻字、和官衔末字或人名首字粘成一带（史記文淵閣本职名页），
         # 第一遍从自成一带的「臣」量出全页臣行，再按它把贴着的拆出来
-        out = [segment_roster_column(ink, em, chen) for (ink, _w), em in zip(prepared, ems)]
+        out = [segment_roster_column(ink, em, chen, single_row=bool(em_fixed)) for (ink, _w), em in zip(prepared, ems)]
     if scorer is not None and chen is not None:
         for rc, (ink, _w) in zip(out, prepared):
             _glyph_refine(rc, ink, chen, scorer)
