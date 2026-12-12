@@ -87,7 +87,8 @@ def row_to_event_dict(row: dict) -> dict:
     ev = extra.pop("_ev", None)
     eid = str(row["id"])
     if isinstance(ev, dict):
-        payload = {**extra, **(ev.get("p") or {})}
+        # p 里值为 null 的键当「原来没有」（D1 回填的 SQL 不去 null；搬进专列的这几个键读者都按 .get 读，两者相同）
+        payload = {**extra, **{k: v for k, v in (ev.get("p") or {}).items() if v is not None}}
         out = {"id": eid, "ts": row.get("ts") or "", "batch": row.get("batch") or "",
                "seq": int(ev["seq"]) if ev.get("seq") is not None else _seq_from_id(eid),
                "kind": DECISION_EVENT_KIND, "target": ev.get("target") or {}, "payload": payload}

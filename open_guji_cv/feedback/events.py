@@ -546,7 +546,10 @@ class EventLog:
             for batch, evs in by_batch.items():
                 # 单字决定（confirm）2026-12-12 起不进 events/：写成 text_decision 表行放 decisions/pending/，
                 # 由 `guji db push` 交中心库 `/v1/decision/submit`（见 `core.decision_rows`）。seq 碰撞判定两边一起看。
+                # 只在已切换的数据目录（有 decisions/，切换后 `guji db pull` 建）这样写；没切的照旧写 events/，
+                # 免得切换前用新版 cv 写的 confirm 进了 pending、旧 manager 推不上去。
                 from ..core.decision_rows import event_dict_to_row, is_decision_event
+                use_dec = self.decisions_dir.is_dir()
                 existing = {(e.batch, e.seq): e for e in self.read(batch, raw=True)}
                 next_seq = max((s for (_, s) in existing), default=0) + 1
                 for e in sorted(evs, key=lambda x: x.seq):
@@ -557,7 +560,7 @@ class EventLog:
                         e = make_event(e.batch, next_seq, e.kind, e.target, e.payload,
                                       e.actor, e.source_format, e.ts, e.reviewer)
                     d = e.model_dump(mode="json")
-                    if is_decision_event(d):
+                    if use_dec and is_decision_event(d):
                         path, line = self.pending_decision_path(batch), event_dict_to_row(d, ws="")
                     else:
                         path, line = self.batch_path(batch), d
