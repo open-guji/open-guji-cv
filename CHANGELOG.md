@@ -6,6 +6,12 @@
 
 ## [未发版]
 
+## [0.10.66] - 2026-12-12
+
+> 发版说明（CV0）：PATCH，从 v0.10.65 切＋cherry-pick a49ee128（QTW：彻底修 Kanripo □ 当真参校字，参校缺字判据收成 utils/gap.is_ref_missing，GAP_CHARS 加 □）、de82c9e2（seg_screen_run 缺列图计数键）。
+> - **指纹变更：align_ref 起过期**（align_ref、context_decide、cell_state、group_decision、char_decide；作者原写 cell_state 起，实测 align_ref、context_decide 也变）。用 Kanripo 参校的册受影响要重跑；出过 v0.1 的册不重跑。底库仍 b40。
+> - 不带 dev 上 roster 题名列重切（07cf5786 缺省开等，待两版式证据）。
+
 - **PATCH（QTW 12-12，彻底修 Kanripo □ 当真参校字；动 seed_admit 依赖的 utils/gap、decide，cell_state／char_decide 起过期）**：参校缺字判据收成唯一入口 `utils/gap.is_ref_missing`（〓▣**□**、■ 等方块、缅甸文占位、私用区码）；`GAP_CHARS` 加 □，`is_gap("□")` 为真；`char_decide_reasons.ref_missing`、`align_ref._is_lacuna` 改走它；`decide._ref_placeholder_norm` 现在文本对位（`text_refs`）与坐标对位（`coord_refs`）都过，■／私用码→〓、缅甸文→▣。此前 12-11 修复只补了待审原因标签，seed_admit 放行通道（用 `is_gap`）仍把 □ 当真参校字。出过 v0.1 的册不重跑，走局部重跑或 relabel。
 
 ## [0.10.65] - 2026-12-12
