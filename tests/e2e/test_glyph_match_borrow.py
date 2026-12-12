@@ -82,6 +82,7 @@ def test_no_borrow_keeps_params_hash(tmp_path):
     ((("lib:1", 0.998, 3.0),), ("unsure", None, None, "borrowed:lib:1")),
     ((("lib:1", 0.998, 3.0), ("v2:loc:1:1:1", 0.997, 4.0)), ("same", "甲", "v2:loc:1:1:1", None)),
 ])
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_step_demotes_borrowed_same(tmp_path, monkeypatch, ws, fixture_page, hits, want):
     """run_page：只有借来的命中 → unsure、不走共识升档；本书也命中 → same、证据是本书条目。"""
     from helpers import run_keben_from_raw

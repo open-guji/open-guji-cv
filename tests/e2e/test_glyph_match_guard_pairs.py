@@ -23,6 +23,7 @@ def test_partner_map_and_rejects():
             GlyphMatchParams(db_path="x.db", guard_pairs=bad)
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 @pytest.mark.parametrize("pairs,want", [([], "same"), (["乙丙"], "same"), (["甲乙"], "unsure")])
 def test_demotes_same_in_pairs(tmp_path, monkeypatch, ws, fixture_page, pairs, want):
     import open_guji_cv.steps  # noqa: F401

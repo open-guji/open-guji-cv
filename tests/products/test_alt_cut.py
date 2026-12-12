@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 import numpy as np
 
 import open_guji_cv.steps  # noqa: F401  —— 注册产物种类与步骤
@@ -55,6 +56,7 @@ def test_alt_patch_key_only_chosen_cols():
     assert alt_patch_key("p0099c04s12", frozenset()) == "p0099c04s12"
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_cell_shrink_alt_columns_keys_and_render(tmp_path, monkeypatch):
     book = make_book(expected_cols=4, chars_per_line=21)
     ctx, out = run_keben_chain(tmp_path, monkeypatch, book=book, through="row_segment_gate", h=2000,
@@ -384,6 +386,7 @@ def test_alt_text_ok_count_slack():
     assert AlignRefParams(alt_text_count_slack=1).model_dump()["alt_text_count_slack"] == 1
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_row_segment_alt_cells_table(tmp_path, monkeypatch):
     """表里带 cells 的行 → 这列多出一份整列写定的备选（带 alt_cells 标记，夹注 a/b 照写）；col_h 对不上不出。"""
     from open_guji_cv.core.spec import column_key

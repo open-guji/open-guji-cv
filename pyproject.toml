@@ -151,7 +151,8 @@ markers = [
     "real_sim_default: 要用 glyph_match.sim_model 的真缺省（通用底座，要权重在本机）；别的测试由 conftest 夹具把缺省关回去",
     "e2e: 从冻结原图真跑几步的慢用例（tests/e2e/ 下由 conftest 按目录自动标，别处跑原图链的几条直接打标）；改代码时快测用 -m 'not e2e'，合 PR 前跑全套",
     "strict_4cd: 不给收尾自动补 4c cell_state／4d group_decision 产物，缺了就报错（测必需上游语义用）",
-    "needs_r2: 要用 R2 上按 sha 钉死的模型文件（conftest 开跑前取回，要读令牌）；cv 测试 CI 没令牌，用 -m 'not needs_r2' 不选它们，本机全套照跑",
+    "needs_r2: 要用 R2 上按 sha 钉死的模型文件（conftest 开跑前取回，要读令牌）；取不到时自动跳过（GUJI_TEST_STRICT_ENV=1 则失败）；cv 测试 CI 没令牌，用 -m 'not needs_r2' 不选它们",
+    "shadow_model: 要读影子模型 models/shadow_admit（按固定 scikit-learn 版本训练）；本机 scikit-learn 大小版本对不上时自动跳过（GUJI_TEST_STRICT_ENV=1 则失败）",
 ]
 # 裸跑 `pytest` 只收 tests/（scripts/ 里有 test_ 开头的脚本，不是测试）
 testpaths = ["tests"]
