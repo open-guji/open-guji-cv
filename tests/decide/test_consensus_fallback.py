@@ -117,6 +117,7 @@ def _admit(tmp_path, monkeypatch, on, ctx_on):
 
 
 @pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
+@pytest.mark.shadow_model   # 影子模型按固定 scikit-learn 版本训练，本机版本对不上就跳过（见 conftest）
 def test_admit_fallback_end_to_end(tmp_path, monkeypatch):
     """整理本缺字的格（全唐文 簡，Kanripo 脱字）：共识升成 same 后 Step6 当 db_same、准入 same 档防线拦；
     两个开关一起开，退回升档前的 context 通道放行，字不变。"""

@@ -20,6 +20,7 @@ def screened(ws, keben_book, fixture_page, monkeypatch):
     return rows, counts
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 @pytest.mark.e2e     # 从冻结原图真跑（run_keben_from_raw），慢；快测 -m "not e2e" 不选
 def test_screen_book_structure(screened):
     rows, counts = screened
@@ -33,6 +34,7 @@ def test_screen_book_structure(screened):
             assert c[k] == len(rows[k]), k
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 @pytest.mark.e2e     # 从冻结原图真跑（run_keben_from_raw），慢；快测 -m "not e2e" 不选
 def test_write_report(screened, tmp_path):
     rows, counts = screened
@@ -44,6 +46,7 @@ def test_write_report(screened, tmp_path):
     assert (tmp_path / "rep2" / "seal_blank.tsv").exists() and "cut_through 没跑" in t2 and "seal_blank" in t2
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 @pytest.mark.e2e     # 从冻结原图真跑（run_keben_from_raw），慢；快测 -m "not e2e" 不选
 def test_skip_and_pages_filter(ws, keben_book, fixture_page, monkeypatch):
     run_keben_from_raw(ws, monkeypatch, book=keben_book, gray=fixture_page, through="cell_shrink")

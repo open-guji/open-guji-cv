@@ -1,4 +1,4 @@
-"""M7 块 C5：IDS 路端到端（切分 → 每段二选一 → 拼 IDS → 查字）。用字体自渲染的字做输入（fonts/ 按 sha 从 R2 取回，标 needs_r2，缺了就失败）。"""
+"""M7 块 C5：IDS 路端到端（切分 → 每段二选一 → 拼 IDS → 查字）。用字体自渲染的字做输入（fonts/ 按 sha 从 R2 取回，标 needs_r2，取不到时跳过）。"""
 import pytest
 import numpy as np
 

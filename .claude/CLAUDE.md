@@ -41,6 +41,7 @@
 - 跑全量：`.venv/Scripts/python -m pytest tests/ -s -p no:cacheprovider -n auto`（`-s` 必须带；`-n auto` 用 pytest-xdist 按核数并行，随 `[dev]` 装；Windows 下要结果就加 `--junitxml=…` 再解析）。2026-12-04 实测（云端 Linux、装 torch）：约 6140 条，并行 4 分 40 秒。单跑几个文件不用 `-n`，起 worker 反而慢。测试按被测代码分一层子目录（`tests/README.md`）；PR 上 CI 的 `cv-tests` 跑不取 R2 的部分（取 R2 的标 `needs_r2`），`fp-change` 查指纹。
 - 新测试要能并行：不往模块级 `os.environ` 写东西不还原、不写进程外的共享路径；要从原图跑 Step1–4 用 `helpers.run_keben_from_raw`（同进程同输入只真跑一次）。
 - 装了 torch 才跑的约 7 条，装了 `rapidocr-onnxruntime` 才跑的 3 条，缺件是跳过不是失败。
+- 环境类缺件也是跳过（2026-12-12）：R2 文件没取回（没令牌／网络不通）时标 `needs_r2` 的约 120 条跳过；影子模型与本机 scikit-learn 大小版本不符时标 `shadow_model` 的 26 条跳过；收尾打一行「N 条因环境缺件跳过」。发版机、代合前要环境齐全的全套设 `GUJI_TEST_STRICT_ENV=1`，缺件照常失败。新写要读 R2 模型的测试记得标 `needs_r2`。
 
 ## 环境
 - Python 3.12，用 uv 建 `.venv`：`uv venv .venv --python 3.12 && uv pip install -e ".[torch,dev]"`；整理一册书还要装 manager：`uv pip install -e ../guji-manager`（册钉了字形库／模型／语料时 `guji pipeline` 没 manager 会拒跑）；要控制台再装 `uv pip install -e ../guji-console`（2026-10-28 拆成独立包，`guji console` 由它提供）。

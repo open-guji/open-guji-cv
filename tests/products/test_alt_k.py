@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace as NS
 
+import pytest
 import numpy as np
 
 import open_guji_cv.steps  # noqa: F401
@@ -113,6 +114,7 @@ def test_alt_k_suspect_trigger_dedupe_and_selfcheck():
     assert alt_out == [] and any(f.startswith(RS.ALT_REJECT_FLAG) for f in out[0].flags)
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_cell_shrink_every_alt_keyed_by_alt_id(tmp_path, monkeypatch):
     """一列多份备选时 cell_shrink 每份都出字块：a1 的键仍是 …alt、产出列不带 alt_id（同单份备选）；a2 起键接序号、带 alt_id，
     `render` 按键里的号取对应那份备选列。`with_alt`／`alt_of` 缺省取第一份。"""

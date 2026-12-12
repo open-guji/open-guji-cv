@@ -104,6 +104,7 @@ def test_runcontext_image_reads_non_ascii_cache(tmp_path):
 
 # ── 3. glyph_match：读不到字块整页失败 ─────────────────────────────────
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_glyph_match_page_fails_when_patch_unreadable(tmp_path, monkeypatch, ws, fixture_page):
     """跑真 Step1→Step4 出字块，再让读字块失败：run_page 必须抛错，
     不能产出一页 diff+`no_patch` 的记录（那正是 10-05 回滚的那种「状态正常、内容变质」）。"""

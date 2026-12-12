@@ -1,8 +1,10 @@
 """cell_shrink 再生字块的按页记忆（2026-11-03 整列抽字、2026-11-05 cells 产物与列图）：
 缓存清空后逐格再生的字块，记忆开（戳取得到）与关（戳取不到）都与 Step4 当初写进缓存的逐像素相同。"""
+import pytest
 import numpy as np
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_regenerated_patches_match_with_and_without_memo(tmp_path, monkeypatch, ws, fixture_page):
     from helpers import run_keben_from_raw
 
