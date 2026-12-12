@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import pytest
 import numpy as np
 
 import open_guji_cv.steps  # noqa: F401  —— 注册 Step / 产物种类
@@ -143,6 +144,7 @@ def _chain(tmp_path, monkeypatch, roster: bool, through: str, grid: bool = False
                            n_cols=4, w=500, period=100, col_n_chars={4: 3, 3: 7, 2: 12, 1: 5})
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_roster_branch_off_by_default_keeps_fixed_slot_dp(tmp_path, monkeypatch):
     _, out = _chain(tmp_path, monkeypatch, roster=False, through="row_segment")
     assert all("roster" not in cc.flags for cc in out["cells"].columns)
@@ -425,6 +427,7 @@ def test_roster_cols_off_keeps_params_dump_unchanged():
     assert "roster_cols" not in RowSegmentParams(cut_judge="rule").model_dump()
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_roster_cols_only_named_column_takes_roster_branch(tmp_path, monkeypatch):
     book = make_book(expected_cols=4, chars_per_line=21, page_kinds={"roster_cols": {1: [2]}})
     _, out = run_keben_chain(tmp_path, monkeypatch, book=book, through="row_segment_gate", h=2000,

@@ -1,4 +1,5 @@
 """Step3 行切分书级钩子（impl/keben/row_hooks）：缺省 None 不调；给了就在对的位置调、按返回值改。"""
+import pytest
 import numpy as np
 
 from open_guji_cv.impl.keben import row_hooks
@@ -105,6 +106,7 @@ def _rs_cells(tmp_path, monkeypatch, book, fixture_page, hook):
     return out["cells"].columns
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_edge_frame_only_empty_keeps_result_and_is_called(tmp_path, monkeypatch, keben_book, fixture_page):
     """钩子返回 [] → 与不给钩子产物相同；每列都调，拿到的是按 y 排好的格。"""
     calls = []
@@ -120,6 +122,7 @@ def test_edge_frame_only_empty_keeps_result_and_is_called(tmp_path, monkeypatch,
     assert all(s == sorted(s) for s in calls)
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_edge_frame_only_marks_first_cell_blank(tmp_path, monkeypatch, keben_book, fixture_page):
     """钩子说首格只有框线 → 首格记空、打 frame_line，列上打 edge_frame_only 旗。"""
     got = _rs_cells(tmp_path / "c", monkeypatch, keben_book, fixture_page, lambda *a: [0])

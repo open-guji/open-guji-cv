@@ -1,4 +1,4 @@
-"""M7 块 C4：字体模板的每段二选一。依赖 fonts/ 下的自由字体（按 sha 从 R2 取回，标 needs_r2；缺了就失败）。"""
+"""M7 块 C4：字体模板的每段二选一。依赖 fonts/ 下的自由字体（按 sha 从 R2 取回，标 needs_r2；取不到时跳过）。"""
 import pytest
 
 import numpy as np

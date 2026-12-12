@@ -51,6 +51,7 @@ def test_missing_db_does_not_crash_fingerprint():
     assert db_fingerprint("no/such/glyph.db") == "nodb"
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_library_change_does_not_stale_but_is_reported_as_drift(tmp_path, monkeypatch, ws,
                                                                 fixture_page):
     """库指纹变了：Step 指纹**不变**（不判过期），`status` 在 `drift` 里报出来
@@ -90,6 +91,7 @@ def test_library_change_does_not_stale_but_is_reported_as_drift(tmp_path, monkey
     assert row["pages"][1]["status"] == before and row["drift"] == 1
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_products_carry_per_instance_evidence(tmp_path, monkeypatch, ws, fixture_page):
     """逐实例证据（设计 §3 纪律 1）：same 档必须留下命中的库条目与 cov，
     产物还要记下判决是对**哪个库**做的。
