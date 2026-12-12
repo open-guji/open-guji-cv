@@ -2,9 +2,12 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`下加一行（档位写明）。
+
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+
+- PATCH（12-12，CV0，单字决定搬中心库 text_decision，**12-16 18:00 PST 切换窗口当天与 manager 同发**）：新增 `core/decision_rows.py`（表行 ↔ Event 无损互转，`extra._ev` 存原信封）；`EventLog` 读口与 `core.event_files` 并读 `<feedback>/decisions/`（拉下来的 `<册>.jsonl`、本地 `pending/<批>.jsonl`），读者与人裁口径函数不改；数据目录已有 `decisions/` 时 `EventLog.append` 的 confirm 改写 `decisions/pending/`（表行），由 manager `db push` 交 `/v1/decision/submit`；`WorkerSource` 加 submit／list／to-land／consumed；直读 `events/*.jsonl` 的 7 个脚本改走 `iter_event_records`。没有 `decisions/` 时行为与原来相同。
 
 - PATCH（12-12，Agent，待办 #11）：`seg_screen_run.screen_book` 的 counts 新增 `layout_prior_missing`（册配置点了格位表却读不到）、`pins_read_failed`（读 manual-cells 失败），summary 同步注明，manager `seg check` 据此报错不再静默。只加计数，产物不变。
 - 混用字组登记表（`config/near_groups/wenyi.json`）加 `qg` 千干：global mixed（先全唐文，12-12 推广所有书），sheldon 12-12 特批进 A 档；只配置，不改代码。
