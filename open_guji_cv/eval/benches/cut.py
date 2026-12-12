@@ -28,7 +28,9 @@ GOLD = {"988g3f0wsu": "char-segmentation/cut-bench/shiji",
         "96mid1ogzk": "char-segmentation/cut-bench/dianben",
         "99k3i35yww": "char-segmentation/cut-bench/maijing",
         "988g89tszv": "char-segmentation/cut-bench/hanshu",
-        "98y6h42f41": "char-segmentation/cut-bench/mbj"}
+        "98y6h42f41": "char-segmentation/cut-bench/mbj",
+        "988g44mdch": "char-segmentation/cut-bench/sanguozhi",   # 12-11 用户整列人核（level=human），冻结包待登记
+        "988g25ri0x": "char-segmentation/cut-bench/houhanshu"}
 
 
 def plan(gold: Path, book: str, vols: list) -> dict:
