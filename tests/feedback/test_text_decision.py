@@ -122,3 +122,15 @@ def test_lookup_cache_sees_decision_change(tmp_path):
     s0 = _decisions_sig(log)
     log.append([_ev("b", 1, "之")])
     assert _decisions_sig(log) != s0
+
+
+def test_same_id_in_events_and_decisions_not_doubled(tmp_path):
+    """切换后旧 events/ 里残留的 confirm 与 decisions/ 同 id：只给一条（events/ 优先）。"""
+    (tmp_path / "events").mkdir()
+    (tmp_path / "decisions").mkdir()
+    d = _ev("b", 1, "之").model_dump(mode="json")
+    (tmp_path / "events" / "b.jsonl").write_text(json.dumps(d, ensure_ascii=False) + "\n", encoding="utf-8")
+    (tmp_path / "decisions" / "01.jsonl").write_text(json.dumps(event_dict_to_row(d, "w"), ensure_ascii=False) + "\n",
+                                                    encoding="utf-8")
+    assert len(list(iter_event_dicts(tmp_path / "events"))) == 1
+    assert len(EventLog(tmp_path).read("b")) == 1

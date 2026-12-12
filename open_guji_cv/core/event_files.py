@@ -208,15 +208,9 @@ def iter_event_records(events_dir: Path, *, gate: RevGate | bool = True,
 
 def _file_records(f: Path | None, extra) -> Iterator[tuple[Path, dict]]:
     """一个事件文件的各行（坏行跳过），按 seq 归并进同批在 decisions/ 里的决定（`extra` 已按 seq 升序），
-    与搬表前同一批文件里按写入顺序（＝seq 升序）排的位置相同。决定各给一份拷贝，下游可改。"""
-    pend = list(extra)
-    i = 0
-
-    def _seq(e) -> int:
-        try:
-            return int(e.get("seq") or 0)
-        except (TypeError, ValueError):
-            return 0
+    与搬表前同一批文件里按写入顺序（＝seq 升序）排的位置相同。同 id 已在文件里的决定不再给（events/ 优先，
+    同 `EventLog.read`）。决定各给一份拷贝，下游可改。"""
+    lines: list[dict] = []
     if f is not None:
         with open(f, encoding="utf-8") as fh:
             for line in fh:
@@ -224,12 +218,22 @@ def _file_records(f: Path | None, extra) -> Iterator[tuple[Path, dict]]:
                 if not line:
                     continue
                 try:
-                    e = json.loads(line)
+                    lines.append(json.loads(line))
                 except ValueError:
                     continue
-                while i < len(pend) and _seq(pend[i][1]) < _seq(e):
-                    yield pend[i][0], json.loads(json.dumps(pend[i][1]))
-                    i += 1
-                yield f, e
+    have = {e.get("id") for e in lines}
+    pend = [(df, e) for df, e in extra if e.get("id") not in have]
+    i = 0
+
+    def _seq(e) -> int:
+        try:
+            return int(e.get("seq") or 0)
+        except (TypeError, ValueError):
+            return 0
+    for e in lines:
+        while i < len(pend) and _seq(pend[i][1]) < _seq(e):
+            yield pend[i][0], json.loads(json.dumps(pend[i][1]))
+            i += 1
+        yield f, e
     for df, e in pend[i:]:
         yield df, json.loads(json.dumps(e))
