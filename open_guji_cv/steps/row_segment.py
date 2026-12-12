@@ -1277,7 +1277,7 @@ def _merge_big_heads(r, img, p, period: float):
 #: 冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）；开着时照常进指纹）。
 #: 值为假就去键，值是连带一起去掉的键（指纹、版本号一类只在开关开着时才有的）。
 _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
-    "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "header_ref_flag": (),
+    "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_em": (), "header_ref_flag": (),
     "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
@@ -1388,6 +1388,9 @@ class RowSegmentParams(BaseModel):
     #: （`roster_segment.refit_column` dense_refit，段长近匀、切点落白缝）。只套书实现了 `dense_refit` 的书（写本组 `impl/wenben`）、
     #: 只对给了整理本的列生效。缺省开：没写键的书、写 true 的书指纹与关着时相同（算指纹时去键）；写 false 关掉的书普通 dump 留着。
     roster_dense_refit: bool = True
+    #: 职名分支的字身 em 固定值（px，0＝按本页孤立大字量）。版首混合页（汉书每册 p2：右 5 列题名、左边正文）只点名几列走职名分支时，
+    #: 全页量 em 会量错（列 1、2、5 切出 0 格），题名字号＝格高，写 period 近似值。只在 `roster_cols` 点名的列用。缺省 0 不进参数 dump。
+    roster_em: float = 0.0
     #: **题列把整理本整行记进列旗**（史記文淵閣本 2026-11-02，目錄页题列）：整理本这一列是题列套语（`史記卷N`、`X第N[篇名]`）的列（不论走格网切还是职名分支），
     #: 列级 flags 追加 `header_ref:<整理本这一行>`，供 `seed_admit.lane_header_formula` 按整行套语放行。
     #: False（缺省）＝不加，产物逐字节不变，也不进参数 dump。
@@ -2967,6 +2970,12 @@ class RowSegmentStep(Step):
             # 库缺失/为空时 scorer 为 None → 只走几何切分，不报错（职名页本来就有人核兜底）
             scorer = load_scorer(p.roster_glyph_db, p.roster_glyph_fingerprint)
         kw = {}
+        if p.roster_em and only is not None and chen_fallback:
+            import inspect
+            if "em_fixed" in inspect.signature(segment_roster_page).parameters:
+                kw["em_fixed"] = float(p.roster_em)
+            if "stain_clean" in inspect.signature(segment_roster_page).parameters:
+                kw["stain_clean"] = True
         ref_of: dict[int, str | None] = {}
         ref_lines_of = getattr(_impl("roster_segment"), "page_ref_lines", None)
         if p.roster_ref_corpus and p.roster_ref_pins and ref_lines_of is not None:
@@ -2976,7 +2985,7 @@ class RowSegmentStep(Step):
                 kw["refs"] = [refs.get(gc.col) for gc in admitted]
                 ref_of = {gc.col: refs.get(gc.col) for gc in admitted}
                 # 按整理本重切前先丢印里的块（同下面切完后的印过滤）：印文笔画会被数成字，字数就对不上
-                seals_pre = _page_seals(ctx, page)
+                seals_pre = ([] if (p.roster_em and chen_fallback) else _page_seals(ctx, page))
                 drops = []
                 for gc, (im, _cx) in zip(admitted, imgs):
                     wrec = wins.column(gc.col)
@@ -3001,7 +3010,7 @@ class RowSegmentStep(Step):
         results = dict(zip((gc.col for gc in admitted),
                            segment_roster_page(imgs, ink_threshold=p.ink_threshold, scorer=scorer, **kw)))
         col_img = {gc.col: im for gc, (im, _cx) in zip(admitted, imgs)}
-        seals = _page_seals(ctx, page)
+        seals = ([] if (p.roster_em and chen_fallback) else _page_seals(ctx, page))
         out: list[ColumnCells] = []
         for gc in gate.columns:
             if only is not None and gc.col not in only:
