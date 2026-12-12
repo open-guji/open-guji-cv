@@ -99,14 +99,8 @@ def from_user_verdicts(ws: Path, book: str, S: set[str], excl: set[str]) -> list
     if not ev.exists():
         return []
     gold: dict[str, str] = {}
-    for f in sorted(ev.glob("*.jsonl")):
-        for ln in f.read_text(encoding="utf-8", errors="ignore").splitlines():
-            if not ln.strip():
-                continue
-            try:
-                d = json.loads(ln)
-            except Exception:
-                continue
+    from open_guji_cv.core.event_files import iter_event_records   # 连 decisions/ 里的单字决定（12-12 起）
+    for _f, d in iter_event_records(ev, gate=False):
             if d.get("kind") != "confirm" or d.get("actor") != "user":
                 continue
             k = (d.get("target") or {}).get("key")

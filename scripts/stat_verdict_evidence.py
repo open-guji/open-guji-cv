@@ -46,16 +46,8 @@ def book_of(ev: dict) -> str:
 
 def scan(events_dir: Path) -> dict:
     tot: dict = defaultdict(lambda: defaultdict(int))
-    for f in sorted(events_dir.glob("*.jsonl")):
-        with open(f, encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    ev = json.loads(line)
-                except ValueError:
-                    continue
+    from open_guji_cv.core.event_files import iter_event_records   # 连 decisions/ 里的单字决定（12-12 起）
+    for _f, ev in iter_event_records(events_dir, gate=False):
                 if ev.get("kind") == "note":
                     continue
                 b = tot[book_of(ev)]

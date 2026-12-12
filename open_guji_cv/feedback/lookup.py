@@ -352,7 +352,8 @@ def _resolved_forced(book: str, reason: str, allow_sub: bool, log=None) -> dict[
     el = log or EventLog()
     try:
         sig = (str(el.events_dir), tuple(sorted(
-            (p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in el.events_dir.glob("*.jsonl"))))
+            (p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in el.events_dir.glob("*.jsonl"))),
+            _decisions_sig(el))
     except OSError:
         return {}
     from .bindings import _log_root, removed_pin_events
@@ -898,13 +899,23 @@ def _env_on(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def _decisions_sig(el) -> tuple:
+    """单字决定落盘（`decisions/`，2026-12-12 起）的文件签名，并进缓存键：决定变了缓存就失效。"""
+    from ..core.decision_rows import decision_files
+    root = getattr(el, "root", None)
+    if root is None:
+        return ()
+    return tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in decision_files(root))
+
+
 def _require_events_dir(log) -> None:
     """工作区事件日志目录不存在 → 报错，不静默当「没人裁过」（2026-10-25，殿本 vol06/10）。
 
     没设 `GUJI_WORKSPACE`（或 `GUJI_FEEDBACK_DIR`）时 `feedback_root()` 退回仓内 `feedback/`，
     那里没有 `events/`，`iter_all()` 照样返回空——seed_admit 于是把全部人裁当没有，整册结果作废。
     真的是一本没人裁过的新书，设 `GUJI_ALLOW_NO_EVENTS=1`。"""
-    if log.events_dir.is_dir() or _env_on("GUJI_ALLOW_NO_EVENTS"):
+    dec = getattr(log, "decisions_dir", None)
+    if log.events_dir.is_dir() or (dec is not None and dec.is_dir()) or _env_on("GUJI_ALLOW_NO_EVENTS"):
         return
     raise FileNotFoundError(
         f"人裁事件目录不存在：{log.events_dir}。多半是没设 GUJI_WORKSPACE（读事件看它，不看 GUJI_DATA_HOME），"

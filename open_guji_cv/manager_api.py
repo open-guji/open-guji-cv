@@ -21,6 +21,12 @@ _PKG = "open_guji_cv"
 _EXPORTS: dict[str, tuple[str, str | None]] = {
     # datastore（P5 搬去 manager 后从这里删）
     "WorkerSource": ("datastore.client", "WorkerSource"),
+    # 单字决定（text_decision 表，2026-12-12）：表行 ↔ 事件互转、本地落盘路径、submit 入参；manager db pull/push、land 用
+    "decision_rows": ("core.decision_rows", None),
+    "decision_row_to_event": ("core.decision_rows", "row_to_event_dict"),
+    "decision_event_to_row": ("core.decision_rows", "event_dict_to_row"),
+    "is_decision_event": ("core.decision_rows", "is_decision_event"),
+    "decision_submit_input": ("datastore.client", "decision_submit_input"),
     # groups（pipeline）
     "groups_of": ("groups.registry", "groups_of"),
     # 按文意判的字组（Sheldon 11-30）：{组 id: (字, …)}，manager 出人工页缺省跳过、改走 LLM 判
