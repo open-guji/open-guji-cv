@@ -182,6 +182,34 @@ def prepare(gray: np.ndarray, content_x: tuple[float, float] | None,
     return _denoise(_clear_edge_bars(ink, width), width), width
 
 
+#: 污渍碎墨（版首页纸面污渍：满是 <0.01 列宽² 的零散墨点，在 `_denoise` 的斑点门槛之上）：小块（面积 < STAIN_SMALL × 列宽²）
+#: 离最近的字主体块（面积 ≥ STAIN_BODY × 列宽²）超过 STAIN_FAR × 列宽就丢；离字近的小块（偏旁点、「氵」）不动。
+STAIN_SMALL = 0.012
+STAIN_BODY = 0.02
+STAIN_FAR = 0.15
+
+
+def drop_stain_specks(ink: np.ndarray, width: float) -> np.ndarray:
+    lab, n = ndi.label(ink, structure=np.ones((3, 3)))
+    if n == 0:
+        return ink
+    objs = ndi.find_objects(lab)
+    area = ndi.sum(ink, lab, range(1, n + 1))
+    is_small = area < STAIN_SMALL * width * width
+    small = np.flatnonzero(is_small) + 1
+    body = np.flatnonzero((area >= STAIN_BODY * width * width) & ~is_small) + 1
+    if not len(small) or not len(body):
+        return ink
+    bm = np.isin(lab, body)
+    dist = ndi.distance_transform_edt(~bm)
+    keep = np.ones(n + 1, bool)
+    for i, o in zip(small, [objs[j - 1] for j in small]):
+        m = lab[o] == i
+        if float(dist[o][m].min()) > STAIN_FAR * width:
+            keep[i] = False
+    return keep[lab] & ink
+
+
 def page_em(cols: list[tuple[np.ndarray, float]]) -> float | None:
     """全页孤立大字字身高的中位数；样本 < 3 返回 None。"""
     hs: list[int] = []
@@ -618,14 +646,17 @@ def segment_roster_page(cols: list[tuple[np.ndarray, tuple[float, float] | None]
                         ink_threshold: int = 128, scorer=None,
                         refs: list[str | None] | None = None,
                         drops: list | None = None,
-                        top_dash: bool = False, frag_fix: bool = False, dense_refit: bool = False) -> list[RosterColumn]:
+                        top_dash: bool = False, frag_fix: bool = False, dense_refit: bool = False,
+                        em_fixed: float | None = None, stain_clean: bool = False) -> list[RosterColumn]:
     """整页：先量全页 em，再逐列切。cols = [(列图灰度, content_x)]。
     `top_dash`：见 `_strip_rules`（缺省关，关时逐字节同旧）。
 
     给了 `scorer`（`roster_glyph.GlyphScorer`）就再把官衔区的连续密排段按本书字形库重切
     （overview#450：p90 类压扁粘连字，几何数不准字数）。"""
     prepared = [(_strip_rules(ink, top_dash), w) for ink, w in (prepare(g, cx, ink_threshold) for g, cx in cols)]
-    em_page = page_em(prepared)
+    if stain_clean:
+        prepared = [(drop_stain_specks(ink, w), w) for ink, w in prepared]
+    em_page = em_fixed or page_em(prepared)
     ems = [em_page or 0.65 * width for _ink, width in prepared]
     out = [segment_roster_column(ink, em) for (ink, _w), em in zip(prepared, ems)]
     if not out:

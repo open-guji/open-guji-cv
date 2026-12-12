@@ -36,3 +36,20 @@ def test_dense_refit_off_keeps_old_path():
     before = [(it.y0, it.y1) for it in rc.items]
     rs.refit_column(rc, _col(), "後漢書卷三", em=128.0, dense_refit=False)
     assert [(it.y0, it.y1) for it in rc.items] != [(142, 265), (265, 385), (385, 509), (513, 632), (649, 726)]
+
+
+def test_drop_stain_specks_keeps_near_glyph_dots_drops_far_specks():
+    ink = np.zeros((600, 200), dtype=bool)
+    ink[300:400, 40:140] = True          # 字主体
+    ink[290:296, 20:26] = True           # 离主体近的偏旁点：留
+    for y in range(20, 60, 14):          # 远处污渍碎点：丢
+        ink[y:y + 6, 100:106] = True
+    out = rs.drop_stain_specks(ink, 195.0)
+    assert out[300:400, 40:140].all() and out[290:296, 20:26].all()
+    assert not out[:100].any()
+
+
+def test_segment_roster_page_em_fixed_ignored_by_default():
+    import inspect
+    sig = inspect.signature(rs.segment_roster_page).parameters
+    assert sig["em_fixed"].default is None and sig["stain_clean"].default is False
