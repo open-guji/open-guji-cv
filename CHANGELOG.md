@@ -6,6 +6,7 @@
 
 ## [未发版]
 
+- PATCH（12-12，Agent，待办 #11）：`seg_screen_run.screen_book` 的 counts 新增 `layout_prior_missing`（册配置点了格位表却读不到）、`pins_read_failed`（读 manual-cells 失败），summary 同步注明，manager `seg check` 据此报错不再静默。只加计数，产物不变。
 - 混用字组登记表（`config/near_groups/wenyi.json`）加 `qg` 千干：global mixed（先全唐文，12-12 推广所有书），sheldon 12-12 特批进 A 档；只配置，不改代码。
 
 ## [0.10.67] - 2026-12-12

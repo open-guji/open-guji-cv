@@ -87,3 +87,11 @@ def test_write_report_no_column_image(tmp_path):
     c = {k: 0 for k in SR.CHECKS} | {"pages": 3, "layout_same_count": 0, "no_column_image": 5}
     text = SR.write_report({k: [] for k in SR.CHECKS}, {"b": c}, tmp_path / "r")
     assert "没有列图缓存" in text and "b 5" in text
+
+
+def test_write_report_notes_missing_layout_and_pins(tmp_path):
+    """格位表读不到／钉子读失败：counts 里留标记，summary 里写明，让上层不把没查当没问题。"""
+    c = {k: 0 for k in SR.CHECKS} | {"pages": 3, "layout_same_count": 0, "no_column_image": 0,
+                                     "layout_prior_missing": 1, "pins_read_failed": 1}
+    text = SR.write_report({k: [] for k in SR.CHECKS}, {"b": c}, tmp_path)
+    assert "格位表读不到" in text and "读 manual-cells 失败" in text
