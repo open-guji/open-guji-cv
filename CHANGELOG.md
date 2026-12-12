@@ -6,6 +6,11 @@
 
 ## [未发版]
 
+## [0.10.64] - 2026-12-12
+
+> 发版说明（CV0）：PATCH，从 dev ddf77ae2 切（QTW 要）。带 ddf77ae2（CV3 形近字组登记表：全唐文 ref_ocr_diff 区分对 玉玊 褎裦 謺曡 陁㢮 鶱騫 迴𮞉＋毌母 睢雎，重生 near_groups/v2）、99cb90b9（𠎝𠍴𠌤 三对 shape_pairs）、796708b0（cut_gate.edge_ink_min 旗 cell_edge_ink，缺省关）、19ab5734（cut-2d 登记三国志、後汉书金标）。
+> - **指纹：对 v0.10.63 0 步变**；底库仍 b40。near_groups/v2 不进指纹，要用新区分对的册（如全唐文）glyph_near 起带 --force 重跑。
+
 ## [0.10.63] - 2026-12-11
 
 > 发版说明（CV0）：PATCH，从 dev 895871c7 切（不带其后 99cb90b9 near_groups 全唐文三对，随下版）。
