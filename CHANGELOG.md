@@ -6,6 +6,8 @@
 
 ## [未发版]
 
+- 混用字组登记表（`config/near_groups/wenyi.json`）加 `qg` 千干：全唐文书层 mixed，sheldon 12-12 特批进 A 档；只配置，不改代码。
+
 ## [0.10.72] - 2026-12-13
 
 > 发版说明（CV0）：PATCH，从 v0.10.71 切＋cherry-pick 19a25df7、8a83ea52（groups/release_gate 按用户 12-13 定的 3a 新口径：高置信即放含 ref_gap，中置信≥1、低置信≥2 证据，diff_hold 全置信度拦；ctx_release_gate strong 按高置信放、非 strong 按中置信要证据）。配 manager 含 587d2336 的版本。
