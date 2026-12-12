@@ -46,7 +46,7 @@ def test_v2_layers_and_kinds():
     assert (e["wm"]["wenyi_kind"], e["wm"]["human_page"]) == ("partial", False)
     assert (e["wushu"]["layer"], e["wushu"]["series"], set(e["wushu"]["chars"])) == ("series", "wenyuange", set("戍戌"))
     assert all(v["human_page"] is False for v in e.values())
-    assert set(wenyi.groups()) == {"jys", "ry", "wm"}
+    assert set(wenyi.groups()) == {"jys", "ry", "wm", "qg"}
     assert not wenyi.is_wenyi("戌") and not wenyi.is_wenyi("戍")
     assert {"book": "全唐文", "group": "ry", "wenyi_kind": "partial"}.items() <= wenyi.overrides()[0].items()
 
@@ -81,15 +81,15 @@ def test_bad_registry_rejected(tmp_path, bad):
 def test_wenyi_groups_for_layers_and_overrides():
     """按书取：殿本只有 global；文渊阁系列多戍戌；全唐文日曰被覆盖成 partial，退出 A 档字对。"""
     dian = wenyi.wenyi_groups_for("殿本")
-    assert set(dian) == {"jys", "ry", "wm"} == set(wenyi.wenyi_groups_for())
+    assert set(dian) == {"jys", "ry", "wm", "qg"} == set(wenyi.wenyi_groups_for())
     wyg = wenyi.wenyi_groups_for("史記文渊阁", series="wenyuange")
-    assert set(wyg) == {"jys", "ry", "wm", "wushu"}
+    assert set(wyg) == {"jys", "ry", "wm", "qg", "wushu"}
     assert wenyi.wenyi_groups_for("全唐文")["ry"]["wenyi_kind"] == "partial"
     assert wenyi.entries()["ry"]["wenyi_kind"] == "mixed"           # 覆盖不改原条目
     assert ("日", "曰") in wenyi.mixed_pairs_for("殿本") and ("日", "曰") not in wenyi.mixed_pairs_for("全唐文")
     assert ("未", "末") not in wenyi.mixed_pairs_for("殿本")          # 未末 partial
     assert ("戌", "戍") in wenyi.mixed_pairs_for("x", series="wenyuange") and ("戌", "戍") not in wenyi.mixed_pairs_for("殿本")
-    assert wenyi.mixed_pairs_for("殿本") == frozenset({("己", "已"), ("己", "巳"), ("已", "巳"), ("日", "曰")})
+    assert wenyi.mixed_pairs_for("殿本") == frozenset({("己", "已"), ("己", "巳"), ("已", "巳"), ("日", "曰"), ("千", "干")})
     assert set("未末日曰己已巳") <= wenyi.no_page_chars_for("全唐文") and "戌" not in wenyi.no_page_chars_for("殿本")
 
 
