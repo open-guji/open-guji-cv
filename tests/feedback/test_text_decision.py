@@ -57,7 +57,15 @@ def _ev(batch, seq, shape, kind="confirm"):
                       if kind == "confirm" else {"verdict": "ok"})
 
 
+def test_append_before_cutover_keeps_events(tmp_path):
+    """没有 decisions/（还没切换的数据目录）：confirm 照旧写 events/。"""
+    log = EventLog(tmp_path)
+    log.append([_ev("b", 1, "之")])
+    assert (tmp_path / "events" / "b.jsonl").exists() and not (tmp_path / "decisions").exists()
+
+
 def test_append_routes_confirm_to_pending(tmp_path):
+    (tmp_path / "decisions").mkdir()
     log = EventLog(tmp_path)
     log.append([_ev("b", 1, "之"), _ev("b", 2, "x", kind="cutline")])
     ev_lines = (tmp_path / "events" / "b.jsonl").read_text(encoding="utf-8").splitlines()
@@ -98,6 +106,7 @@ def test_pulled_decisions_merge_same_order(tmp_path):
 
 
 def test_compact_leaves_decisions_alone(tmp_path):
+    (tmp_path / "decisions").mkdir()
     log = EventLog(tmp_path)
     log.append([_ev("b", 1, "之"), _ev("b", 2, "q", kind="cutline"), _ev("b", 3, "r", kind="cutline")])
     res = log.compact("b")
@@ -108,6 +117,7 @@ def test_compact_leaves_decisions_alone(tmp_path):
 
 def test_lookup_cache_sees_decision_change(tmp_path):
     from open_guji_cv.feedback.lookup import _decisions_sig
+    (tmp_path / "decisions").mkdir()
     log = EventLog(tmp_path)
     s0 = _decisions_sig(log)
     log.append([_ev("b", 1, "之")])
