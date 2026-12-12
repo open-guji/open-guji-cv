@@ -65,17 +65,14 @@ def load_cards(path: Path) -> dict[str, dict]:
 def sibling_fingerprints(feedback_dir: Path, book: str) -> dict[str, str]:
     """`{pNNNN: fingerprint}`：该书已有事件里 seed_admit 页级产物指纹（后写的覆盖先写的）。"""
     fps: dict[str, str] = {}
-    evdir = feedback_dir / "events"
-    for f in sorted(evdir.glob("*.jsonl")):
-        for line in f.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            try:
-                t = json.loads(line).get("target") or {}
-            except ValueError:
-                continue
-            pk = ((t.get("anchor") or {}).get("product_key")) or {}
-            if t.get("book") == book and pk.get("step") == STEP and pk.get("fingerprint"):
+    from open_guji_cv.feedback.events import EventLog
+    # 经 EventLog 读（confirm 在 text_decision 切换后不在 events/*.jsonl）；raw=True 不按 rev 过滤
+    log = EventLog(root=feedback_dir)
+    for b in log.batches():
+        for e in log.read(b, raw=True):
+            t = e.target
+            pk = ((t.anchor or {}).get("product_key")) or {}
+            if t.book == book and pk.get("step") == STEP and pk.get("fingerprint"):
                 fps[pk["key"]] = pk["fingerprint"]
     return fps
 

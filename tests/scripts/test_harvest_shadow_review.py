@@ -21,7 +21,8 @@ def test_idempotent_and_mapping(tmp_path):
     fb = tmp_path / "fb"
     (fb / "events").mkdir(parents=True)
     (fb / "events" / "old.jsonl").write_text(json.dumps(
-        {"target": {"book": "vol03", "anchor": {"product_key": {"step": "seed_admit", "key": "p0004",
+        {"id": "evt_old_1", "ts": "2026-12-01T00:00:00Z", "batch": "old", "seq": 1, "kind": "confirm",
+         "target": {"step": "seed_admit", "key": "vol03:p0004:1:2", "book": "vol03", "anchor": {"product_key": {"step": "seed_admit", "key": "p0004",
                                                                 "fingerprint": "abc"}}}}) + "\n")
 
     def page(vs):
