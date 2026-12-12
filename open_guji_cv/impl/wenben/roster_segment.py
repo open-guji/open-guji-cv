@@ -618,7 +618,7 @@ def segment_roster_page(cols: list[tuple[np.ndarray, tuple[float, float] | None]
                         ink_threshold: int = 128, scorer=None,
                         refs: list[str | None] | None = None,
                         drops: list | None = None,
-                        top_dash: bool = False, frag_fix: bool = False) -> list[RosterColumn]:
+                        top_dash: bool = False, frag_fix: bool = False, dense_refit: bool = False) -> list[RosterColumn]:
     """整页：先量全页 em，再逐列切。cols = [(列图灰度, content_x)]。
     `top_dash`：见 `_strip_rules`（缺省关，关时逐字节同旧）。
 
@@ -648,7 +648,7 @@ def segment_roster_page(cols: list[tuple[np.ndarray, tuple[float, float] | None]
                 rc.items = [it for it in rc.items if not drop(it)]
         for rc, (ink, _w), ref, em in zip(out, prepared, refs, ems):
             if ref is not None:
-                refit_column(rc, ink, ref, chen_row=chen, em=em, frag_fix=frag_fix)
+                refit_column(rc, ink, ref, chen_row=chen, em=em, frag_fix=frag_fix, dense_refit=dense_refit)
     return out
 
 
@@ -892,7 +892,8 @@ def _strip_rules(ink: np.ndarray, top_dash: bool = False) -> np.ndarray:
 
 
 def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
-                 chen_row: float | None = None, em: float | None = None, frag_fix: bool = False) -> bool:
+                 chen_row: float | None = None, em: float | None = None, frag_fix: bool = False,
+                 dense_refit: bool = False) -> bool:
     """字数与整理本不符的列按整理本重切；返回是否改了。改不了（认不出臣、切不动）原样留着。
     `chen_row`：全页「臣」行 y（列图坐标）。列里没有自成一块的「臣」（和邻字粘住）时，
     按它在臣行处补一块「臣」，官衔、人名从两侧切。整理本说这一列空的，切出的东西（印章、墨污）全丢。"""
@@ -913,6 +914,22 @@ def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
     all_char = all(it.kind == "char" for it in rc.items)
     if len(spec) == 1:                          # 整列普通字：全列等分
         if len(rc.items) == spec[0] and all_char:
+            if dense_refit and any(it.dense_guess for it in rc.items):
+                # 字数碰巧对、但其中有「粘连密排带按段字距匀切」猜出来的块，且有块比整理本这一位的字小得多（碎块）：
+                # 题名列「後漢書卷N」，後、漢、書上半聿粘成一带被匀切成两块，書下半「日」自成一块——五块对五字，
+                # 其实是 後漢｜聿｜日｜卷｜三 错位（「書」被劈成上下两框，后汉书至少 15 册）。整理本字数已知，
+                # 全列一次 DP 重切（段长近匀、切点落白缝；日这类字内空隙不会因为是白行就被当字缝，段长罚把它拉回）；
+                # 重切后碎块变少才用，否则走原路（_fix_fragments）。没有碎块的密排列（字数、切点都对）不碰。
+                chars = re.sub(r"[\s　]", "", ref_line)
+                its = sorted(rc.items, key=lambda it: it.y0)
+                if len(chars) == len(its):
+                    if not em:
+                        em = float(np.median([it.y1 - it.y0 for it in its]))
+                    got = _resplit(ink, top, bottom, spec[0], valley=True)
+                    if got is not None and _n_frag(chars, got, em) < _n_frag(chars, its, em):
+                        rc.items = got
+                        _mark_refit(rc)
+                        return True
             if frag_fix and _fix_fragments(rc, ink, ref_line, em):
                 return True
             return False
@@ -967,6 +984,12 @@ def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
 FRAG_MIN_EM = {"一": 0.0, "二": 0.30, "三": 0.40}
 FRAG_MIN_DEFAULT = 0.35
 _FLAT_FREE = set("一丨、。○〇")
+
+
+def _n_frag(chars: str, its: list[RosterItem], em: float) -> int:
+    """比整理本这一位的字应有的最小块高还矮的块数（`_fix_fragments` 同一判据；一二三这类扁字有各自下限）。"""
+    return sum(1 for c, it in zip(chars, sorted(its, key=lambda t: t.y0))
+               if c not in _FLAT_FREE and (it.y1 - it.y0) < FRAG_MIN_EM.get(c, FRAG_MIN_DEFAULT) * em)
 
 
 def _fix_fragments(rc: RosterColumn, ink: np.ndarray, ref_line: str, em: float | None) -> bool:

@@ -1382,6 +1382,12 @@ class RowSegmentParams(BaseModel):
     #: 只对走职名分支且给了整理本的列生效、只套书实现了 `frag_fix` 的书（写本组 `impl/wenben`），没配 `roster_pages` 的书不走这条路。
     #: 缺省开（12-03 CV2，CV0／总管定）：没写键的书、写 true 的书指纹与关着时相同（算指纹时去键）；写 false 关掉的书普通 dump 留着，重建参数时不落回缺省开。
     roster_frag_fix: bool = True
+    #: **题名列粘连带按整理本字数重切**（后汉书文淵閣本，CV2 2026-12-12，WYG 旗列 AI 全看）：整理本这一列是单段普通字（「後漢書卷三」），
+    #: 几何块数碰巧等于字数，但块里有「密排粘连带匀切」猜出来的（dense_guess）：後、漢、書上半聿粘成一带被匀切成两块、書下半「日」自成一块——
+    #: 五块对五字，其实是 後漢｜聿｜日｜卷｜三 错位（「書」被劈成上下两框，至少 15 册）。开着时这类列按整理本字数全列一次 DP 重切
+    #: （`roster_segment.refit_column` dense_refit，段长近匀、切点落白缝）。只套书实现了 `dense_refit` 的书（写本组 `impl/wenben`）、
+    #: 只对给了整理本的列生效。缺省开：没写键的书、写 true 的书指纹与关着时相同（算指纹时去键）；写 false 关掉的书普通 dump 留着。
+    roster_dense_refit: bool = True
     #: **题列把整理本整行记进列旗**（史記文淵閣本 2026-11-02，目錄页题列）：整理本这一列是题列套语（`史記卷N`、`X第N[篇名]`）的列（不论走格网切还是职名分支），
     #: 列级 flags 追加 `header_ref:<整理本这一行>`，供 `seed_admit.lane_header_formula` 按整行套语放行。
     #: False（缺省）＝不加，产物逐字节不变，也不进参数 dump。
@@ -1839,6 +1845,8 @@ class RowSegmentParams(BaseModel):
                 d.pop("blank_column_grid", None)
         if self.roster_frag_fix or hashing:
             d.pop("roster_frag_fix", None)
+        if self.roster_dense_refit or hashing:
+            d.pop("roster_dense_refit", None)
         if self.jiazhu_net == "jiazhu_net_v3" or hashing:
             # 缺省开（12-02 CV2，CV0 定）：没写键／写缺省值的书指纹与缺省关时相同、不判过期（出过 v0.1 的册只标过期不重跑）；
             # 写空串关掉的书普通 dump 留着 ""，重建参数时才不会落回缺省开，算指纹时去键
@@ -2982,6 +2990,10 @@ class RowSegmentStep(Step):
             import inspect
             if "frag_fix" in inspect.signature(segment_roster_page).parameters:
                 kw["frag_fix"] = True
+        if p.roster_dense_refit:
+            import inspect
+            if "dense_refit" in inspect.signature(segment_roster_page).parameters:
+                kw["dense_refit"] = True
         if chen_fallback and scorer is not None:
             import inspect
             if "chen_fallback" in inspect.signature(segment_roster_page).parameters:   # 书仓自己的职名实现可以没有
