@@ -6,7 +6,7 @@
 
 ## [未发版]
 
-- 混用字组登记表（`config/near_groups/wenyi.json`）加 `qg` 千干：全唐文书层 mixed，sheldon 12-12 特批进 A 档；只配置，不改代码。
+- 混用字组登记表（`config/near_groups/wenyi.json`）加 `qg` 千干：global mixed（先全唐文，12-12 推广所有书），sheldon 12-12 特批进 A 档；只配置，不改代码。
 
 ## [0.10.67] - 2026-12-12
 
