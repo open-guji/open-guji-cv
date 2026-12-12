@@ -381,6 +381,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.pure_meaning_pairs, ("pure_meaning_pairs",)),
     (lambda p: not p._context_guard_on(), ("context_guard_cov",)),
     (lambda p: p.edge_pair_to == "freq", ("edge_pair_to",)),
+    (lambda p: p.edge_pair_follow_ref, ("edge_pair_follow_ref",)),    # 缺省 true（2026-12-12 起）：写 false 才进 dump／指纹
     (lambda p: p.edge_pair_cov == 0.92, ("edge_pair_cov",)),
     (lambda p: p.edge_pair_gap == 0.005, ("edge_pair_gap",)),
     (lambda p: p.edge_pair_group_seam_nf_gap == 0.03 or not p.edge_pair_group_seam, ("edge_pair_group_seam_nf_gap",)),
@@ -1821,6 +1822,13 @@ class SeedAdmitParams(BaseModel):
     - `lib`：放库首位（刻形证据）——按刻形转写的书（殿本）用，「同字」只表示这格可以不人审、不写暂归一；
     - `ref`：放整理本字——按整理本录的书（史記、全唐文）用。
     缺省 `freq` 逐字节不变、不进参数 dump。"""
+    edge_pair_follow_ref: bool = True
+    """`edge_pair_to=freq` 时，书若照录参校本异体（`follow_ref_variants` 开，即参校本 high 档以上、`script: faithful`）则 `edge_pair` 放整理本字、
+    不按字频换成另一形（缺省开，2026-12-12 CV4；关＝旧行为按字频）。依据：脉经 v0.10.61 重标后 3:46:12:12、4:9:1:3、4:56:6:11、4:66:10:8
+    四格刻形「糓」被 `edge_pair` 放成高频的「穀」（v0.10.36 同格 `follow_ref` 放的是整理本字糓）：`edge_pair` 与 `follow_ref` 判据同源，
+    只差放哪一形，照录参校本的书该与 `follow_ref` 一致；库首位 cov 虽高也只是「像」，刻形证据不足时不改整理本字。同 `follow_ref` 的
+    跳过条件：整理本字是本格字的简体、整理本字是新字体（関）、本格字是新字体而参校本只到 mid 档——这几类仍按字频（`pair_to`），
+    不照录。`edge_pair_to` 为 lib／ref 时不受本开关影响。"""
     # ── `edge_pair_cov` = 0.92（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     #    `edge_pair` 库首位 cov 下限（同 `follow_ref_cov`）。
     # ── `edge_pair_gap` = 0.005（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）

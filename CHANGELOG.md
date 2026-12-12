@@ -6,6 +6,8 @@
 
 ## [未发版]
 
+- **PATCH（CV4 12-12）char_decide `edge_pair_follow_ref`（缺省开、不进 dump、指纹不变）**：照录参校本异体的书（`follow_ref_variants` 开），`edge_pair` 暂归一放整理本字、不按字频换成另一形；简体／新字体仍按字频。脉经 v0.10.61 重标后 3:46:12:12、4:9:1:3、4:56:6:11、4:66:10:8 刻形糓被放成穀（edge_pair 取高频形）。出过 v0.1 的册不重跑，要改正的格走裁定或局部重跑。
+
 ## [0.10.64] - 2026-12-12
 
 > 发版说明（CV0）：PATCH，从 dev ddf77ae2 切（QTW 要）。带 ddf77ae2（CV3 形近字组登记表：全唐文 ref_ocr_diff 区分对 玉玊 褎裦 謺曡 陁㢮 鶱騫 迴𮞉＋毌母 睢雎，重生 near_groups/v2）、99cb90b9（𠎝𠍴𠌤 三对 shape_pairs）、796708b0（cut_gate.edge_ink_min 旗 cell_edge_ink，缺省关）、19ab5734（cut-2d 登记三国志、後汉书金标）。
