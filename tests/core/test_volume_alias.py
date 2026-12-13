@@ -4,7 +4,7 @@ import json
 import pytest
 
 from open_guji_cv.core.event_files import iter_event_dicts
-from open_guji_cv.core.volume_alias import alias_event_dict, alias_map, rename_key
+from open_guji_cv.core.volume_alias import alias_map, rename_key
 from open_guji_cv.feedback.events import EventLog
 
 AMAP = {"vol01": "01", "bxgb": "1"}
@@ -32,19 +32,6 @@ def test_numeric_alias_does_not_touch_page_segment():
     assert rename_key("cols:01:171", amap) == "cols:1:171"
 
 
-def test_alias_event_dict_fields_and_no_copy_when_clean():
-    e = {"id": "vol01-x-1", "batch": "vol01-x", "target": {"book": "vol01", "key": "vol01:22:5:4", "step": "s"},
-         "payload": {"cell": "vol01:22:5:4", "instance_id": "v2:vol01:22:5:4", "note": "vol01"},
-         "book": "vol01"}
-    out = alias_event_dict(e, AMAP)
-    assert out["target"] == {"book": "01", "key": "01:22:5:4", "step": "s"}
-    assert out["payload"] == {"cell": "01:22:5:4", "instance_id": "v2:vol01:22:5:4", "note": "vol01"}
-    assert out["book"] == "01" and out["id"] == "vol01-x-1" and out["batch"] == "vol01-x"
-    assert e["target"]["book"] == "vol01"                       # 不改入参
-    clean = {"target": {"book": "05", "key": "05:1:1:1"}, "payload": {}}
-    assert alias_event_dict(clean, AMAP) is clean
-
-
 def _ws(tmp_path, aliases: bool):
     books = tmp_path / "books"
     books.mkdir()
@@ -59,17 +46,15 @@ def _ws(tmp_path, aliases: bool):
 
 
 @pytest.mark.parametrize("aliases", [False, True])
-def test_event_readers(tmp_path, aliases):
+def test_event_readers_no_longer_rename(tmp_path, aliases):
+    """GUJI-789（12-13）：事件里的旧册名已在中心库一次改成新名，读的时候不再换名，写什么就是什么。"""
     root = _ws(tmp_path, aliases)
     log = EventLog(root / "feedback")
-    want = ("01", "01:22:5:4") if aliases else ("vol01", "vol01:22:5:4")
+    want = ("vol01", "vol01:22:5:4")
     for e in (list(log.iter_all()) + list(log.iter_all_cached())):
         assert (e.target.book, e.target.key) == want
     d = next(iter_event_dicts(root / "feedback" / "events"))
     assert (d["target"]["book"], d["target"]["key"]) == want
-    raw = next(iter_event_dicts(root / "feedback" / "events", gate=False))
-    assert raw["target"]["book"] == "vol01"                         # 维护工具看原样
-    assert list(log.read("b", raw=True))[0].target.book == "vol01"
 
 
 def test_alias_map_conflict(tmp_path):
@@ -78,14 +63,6 @@ def test_alias_map_conflict(tmp_path):
     with pytest.raises(ValueError):
         alias_map(tmp_path)
     assert alias_map(tmp_path / "nope") == {}
-
-
-def test_names_for(tmp_path):
-    from open_guji_cv.core.volume_alias import names_for
-    (tmp_path / "01.yaml").write_text('id: "01"\naliases: ["vol01"]\n', encoding="utf-8")
-    (tmp_path / "02.yaml").write_text('id: "02"\n', encoding="utf-8")
-    assert names_for("01", tmp_path) == {"01", "vol01"}
-    assert names_for("02", tmp_path) == {"02"}
 
 
 def test_pagemap_overrides_old_name_land_on_current_book():

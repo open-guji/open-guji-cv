@@ -27,7 +27,6 @@ import json
 from collections.abc import Iterator
 from pathlib import Path
 
-from .volume_alias import alias_event_dict, alias_map
 
 #: 不按页寻址、不受页表 rev 判据管的事件种类。
 GATE_EXEMPT_KINDS = frozenset({"glyph_audit", "ctx_ruling",   # 裁定按窗口内容键，不按页号锚，换图源不影响它（2026-10-31）
@@ -189,8 +188,6 @@ def iter_event_records(events_dir: Path, *, gate: RevGate | bool = True,
     g = gate if isinstance(gate, RevGate) else (RevGate(sibling_books_dir(d)) if gate else None)
     if not d.is_dir() and not (d.name == "events" and (d.parent / "decisions").is_dir()):
         return
-    # 册旧名换新名（core.volume_alias；11-27 册号位数统一）：只在过闸读（gate）时换，维护工具（gate=False）看原样
-    amap = alias_map(g.books_dir if g is not None and g.books_dir is not None else sibling_books_dir(d)) if g is not None else {}
     # 单字决定（confirm）2026-12-12 起在 `<feedback>/decisions/`（中心库 text_decision 表，见 `core.decision_rows`）：
     # 按它在 events/ 里本该有的文件名并进同一顺序（`pattern` 同样过滤），读者看到的事件流与搬表前相同。
     from .decision_rows import decision_events_by_file_name
@@ -199,8 +196,6 @@ def iter_event_records(events_dir: Path, *, gate: RevGate | bool = True,
     files = {f.name: f for f in d.glob(pattern)}
     for name in sorted(set(files) | set(dec)):
         for f, e in _file_records(files.get(name), dec.get(name, ())):
-            if amap:
-                e = alias_event_dict(e, amap)
             if g is not None and not g.admits_dict(e):
                 continue
             yield f, e
