@@ -8,10 +8,16 @@
 ## [未发版]
 
 - MINOR（12-13，Agent，GUJI-789 册名统一标准，用户 12-12 定不再向后兼容，**需 manager 同期**）：读事件不再把旧册名换成新名——中心库里北行、朱楓林集、脉经、殿本事件的旧册名已一次改写成新名（manager `ops.rename_volume --events`），`iter_event_records`／`EventLog` 删掉旧名换名，`volume_alias` 删 `alias_event_dict`。没删的：字形库实例 id 不透明、还带旧册名，`lookup`／`match` 仍用 `alias_map`／`rename_key`；切分格位表读取（`row_segment` 系）还认 aliases——这两个 Step 模块一改各书指纹全过期，待有产物的机器上跑 `code_equiv check` 证等价后再删（不进任何 Step 的 code_deps，指纹不变）。
-- PATCH（12-13，CV2，脉经 GUJI-788）：`column_warp.edge_expand_min`（缺省 0＝沿用 0.003，关着逐字节同）：外扩只对越界量够大的列做。脉经 5 册 22 页 A/B：25 列有变，多为左偏旁／夹注子列被窗沿切掉的格变整（荆、損、5:46 虫蛀页夹注），个别 2:18:3 小退；建议脉经书层 `edge_expand: 0.03` + `edge_expand_min: 0.012`，不开 `side_cut_keep_blobs`（会把「重」劈两格）。指纹变更：column_warp 起（代码变，已登 code_equiv 待证据）。
 - MINOR（12-12，Agent，待办 #38）：组层带模型——`config/groups/*` 下的模型文件（pair_clf、book_prompt、l2／l2model、book_knn、各 *_shape、near_knn 等）本书数据目录没有时，回落到所属配置组的只读副本（`borrowed_root('group-<组>')` 下同名路径），书里有则盖过组里的；新 `book_config.group_data_root／data_roots`。没入组或组里没文件时行为与旧逻辑逐值相同。**限制**：`glyph_near.groups.*.methods` 组层仍禁写（挂法仍要写进书里）；组副本里的文件内容不随 `group-<组>@N` 版本钉住（靠各步指纹里的表内容哈希）。glyph_stages 合算哈希已按构造登记等价；其余 seed_admit_groups／near_methods／prompt_template 等模块指纹变了，发版时要按 code_equiv 流程确认或接受各书重算。
 - PATCH（12-12，Agent，待办 #11）：`seg_screen_run.screen_book` 的 counts 新增 `layout_prior_missing`（册配置点了格位表却读不到）、`pins_read_failed`（读 manual-cells 失败），summary 同步注明，manager `seg check` 据此报错不再静默。只加计数，产物不变。
 - 混用字组登记表（`config/near_groups/wenyi.json`）加 `qg` 千干：global mixed（先全唐文，12-12 推广所有书），sheldon 12-12 特批进 A 档；只配置，不改代码。
+
+## [0.10.71] - 2026-12-13
+
+> 发版说明（CV0）：PATCH，从 v0.10.70 切＋cherry-pick 99fd413c（CV2 column_warp.edge_expand_min，缺省 0 关；脉经 GUJI-788 书层开 edge_expand 0.03＋edge_expand_min 0.012）。
+> - **指纹：对 v0.10.70 0 步变**（code_equiv 已登，脉经册 2、4 多页逐字节同）。底库仍 b40。书层开的册 column_warp 起按参数变重跑。
+
+- PATCH（12-13，CV2，脉经 GUJI-788）：`column_warp.edge_expand_min`（缺省 0＝沿用 0.003，关着逐字节同）：外扩只对越界量够大的列做。脉经 5 册 22 页 A/B：25 列有变，多为左偏旁／夹注子列被窗沿切掉的格变整（荆、損、5:46 虫蛀页夹注），个别 2:18:3 小退；建议脉经书层 `edge_expand: 0.03` + `edge_expand_min: 0.012`，不开 `side_cut_keep_blobs`（会把「重」劈两格）。指纹变更：column_warp 起（代码变，已登 code_equiv 待证据）。
 
 ## [0.10.70] - 2026-12-13
 
