@@ -36,18 +36,29 @@
    "uncertain": "human",
    "why": "Sheldon 11-30 点名：靠上下文判；12-04 v2：偶尔可分（殿本抽样有未→末错），不进 A 档，但仍不出人工看图页"
   },
+  "qg": {
+   "chars": [
+    "千",
+    "干"
+   ],
+   "wenyi_kind": "mixed",
+   "layer": "global",
+   "parent": "zy",
+   "human_page": false,
+   "uncertain": "human",
+   "why": "sheldon 12-12 特批：千干按文意进 A 档（原走 G 档）。依据只有看图抽样 29 格 0 错＋12-06 人标 28 格 26 格一致，未到 ≥30 格 0 错，属特批；12-12 用户又定：文渊阁（史記）按文意核 52 格 0 错后推广所有书（global）。混用字只按文意判、不看图。放行后抽查错率，出错即停。"
+  },
   "wushu": {
    "chars": [
     "戍",
     "戌"
    ],
    "wenyi_kind": "mixed",
-   "layer": "series",
-   "series": "wenyuange",
+   "layer": "global",
    "parent": "wxs",
    "human_page": false,
    "uncertain": "human",
-   "why": "sheldon 12-04：文渊阁戍戌混用，字形无法区分；戊不在内（非文渊阁书维持 wxs 文意＋L1）"
+   "why": "sheldon 12-04：文渊阁戍戌混用，字形无法区分；戊不在内。12-13 用户定「戍戌直接放进混用组」：由文渊阁系列层改成全书通用（global），只按文意判、AI 不看图；人名地名里的仍留人审（in_name 闸）；未末仍是 partial"
   }
  },
  "overrides": [
