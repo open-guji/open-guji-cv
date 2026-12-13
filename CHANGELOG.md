@@ -6,6 +6,12 @@
 
 ## [未发版]
 
+## [0.10.69] - 2026-12-13
+
+> 发版说明（CV0）：PATCH，从 v0.10.68 切＋只加 code_equiv 两行登记，代码与 v0.10.68 相同。
+> - **指纹：`char_decide`、`decide_gate` 回到 v0.10.67 的值**（`check_fp_change --base v0.10.67` 0 步变）。从 v0.10.67 或更早升上来的册不因 text_decision 切换过期；在 v0.10.68 上跑过这两步的册，升到本版后这两步按指纹再判一次过期（产物逐字节同，重跑结果不变）。
+- PATCH（12-13，CV0）：`core/code_equiv_entries.jsonl` 登 `feedback.lookup`、`feedback.events`。证据：汉书册 32 22 页（含该册全部 19 个有人裁定字的页）char_decide、decide_gate 对 v0.10.67 逐字节同；读 db pull 后新布局（confirm 只在 `decisions/`）同样逐字节同，拿掉 `decisions/` 的对照组这 19 页全变。
+
 ## [0.10.68] - 2026-12-13
 
 > 发版说明（Web）：PATCH，从 v0.10.67 切＋cherry-pick CV0 的 text_decision 提交（d6202f4f、15460cc0、4a74fbdc、77eaa191、7fff8710、9ce56f23、77d8b560），**不带** dev 上 07cf5786 roster_dense_refit 等 row_segment 改动、组层带模型（MINOR）、wenyi.json 改动。
