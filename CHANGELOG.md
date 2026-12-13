@@ -8,9 +8,14 @@
 ## [未发版]
 
 - MINOR（12-12，Agent，待办 #38）：组层带模型——`config/groups/*` 下的模型文件（pair_clf、book_prompt、l2／l2model、book_knn、各 *_shape、near_knn 等）本书数据目录没有时，回落到所属配置组的只读副本（`borrowed_root('group-<组>')` 下同名路径），书里有则盖过组里的；新 `book_config.group_data_root／data_roots`。没入组或组里没文件时行为与旧逻辑逐值相同。**限制**：`glyph_near.groups.*.methods` 组层仍禁写（挂法仍要写进书里）；组副本里的文件内容不随 `group-<组>@N` 版本钉住（靠各步指纹里的表内容哈希）。glyph_stages 合算哈希已按构造登记等价；其余 seed_admit_groups／near_methods／prompt_template 等模块指纹变了，发版时要按 code_equiv 流程确认或接受各书重算。
-
 - PATCH（12-12，Agent，待办 #11）：`seg_screen_run.screen_book` 的 counts 新增 `layout_prior_missing`（册配置点了格位表却读不到）、`pins_read_failed`（读 manual-cells 失败），summary 同步注明，manager `seg check` 据此报错不再静默。只加计数，产物不变。
 - 混用字组登记表（`config/near_groups/wenyi.json`）加 `qg` 千干：global mixed（先全唐文，12-12 推广所有书），sheldon 12-12 特批进 A 档；只配置，不改代码。
+
+## [0.10.70] - 2026-12-13
+
+> 发版说明（CV0）：PATCH，从 v0.10.69 切＋cherry-pick 07cf5786（CV2 row_segment.roster_dense_refit **缺省开**：题名列粘连带匀切把「書」劈成上下两框时按整理本字数全列 DP 重切）、3fb0b25a＋0464a3a8（roster_em／roster_cols 疏排题名列，缺省关）。
+> - **改缺省把关（CV0）**：后汉书 03 p2、06:175:2 修好（看图确认）；史記 02 写本 14 个 roster 页 32 列开关两臂逐格 y0/y1 相同；晉書 02 九页正文 row_segment 逐字节同。
+> - **指纹变更：row_segment 起过期**（行为改变，不登 code_equiv）。出过 v0.1 的册不重跑；要修题名列的册从 row_segment 起局部重跑。底库仍 b40。
 
 ## [0.10.69] - 2026-12-13
 
