@@ -1,0 +1,221 @@
+"""单字决定（中心库 `text_decision` 表）的本地落盘格式，与人裁事件（`Event` 信封）之间的互转。
+
+## 为什么（2026-12-12，Sheldon 定；CV0 改法见 ai-team `domain/CV/CV0/text_decision切换-cv侧清点与改法-1212.md`）
+
+`events` 里 `kind=confirm` 的单字决定搬到中心库新表 `text_decision`，不双写、一次切。cv 所有读人裁的地方
+（`feedback.events.EventLog`、`core.event_files`）都按 `Event` 信封读，口径函数（`event_level`、`is_user_ruling`、
+`bindings` 按框／按 u 绑、换图源 `RevGate`）要用信封里的 actor、seq、target.anchor 等字段。所以：
+
+- `guji db pull` 把表行原样落成 `<feedback>/decisions/<book>.jsonl`（一行一条表行）；
+- 读的时候在这里把表行还原成事件 dict，并进原来的事件流——读者一个字不用改；
+- 本地新写的 confirm 不再进 `events/`，写成表行放 `<feedback>/decisions/pending/<batch>.jsonl`，
+  由 `guji db push` 交 `/v1/decision/submit`，成功后搬进 `decisions/`。
+
+**无损的前提**：表行 `extra._ev` 存原事件信封 `{actor, seq, reviewer, source_format, target, p}`，`p` 是被搬进
+专列的 payload 键（`v shape level by channel note item item_ver`）的**原值**（只放原来就有的）。有 `_ev` 的行还原后
+与原事件逐字段相同；没有 `_ev` 的（网站新写的）按专列推一个信封，见 `row_to_event_dict`。
+
+在 core（L1）而不是 feedback（L3）：`core.event_files` 也要并读，L2 的 `groups`、`clustering` 经它读事件。
+"""
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Iterator
+from pathlib import Path
+
+#: 本地落盘目录（相对 `<feedback>`）：`decisions/<book>.jsonl` 是从中心库拉下来的；`decisions/pending/<batch>.jsonl` 是本地新写、还没推的。
+DECISIONS_DIRNAME = "decisions"
+PENDING_DIRNAME = "pending"
+
+#: 进 `text_decision` 的事件：`kind=confirm`（所有单位；存量全是 cell）。其余种类照旧在 `events/`。
+DECISION_EVENT_KIND = "confirm"
+
+#: 被搬进专列的 payload 键：表列名 ← payload 键。
+_MOVED = {"kind": "v", "value": "shape", "level": "level", "submitted_by": "by", "source": "channel",
+          "note": "note", "item": "item", "item_ver": "item_ver"}
+_MOVED_KEYS = tuple(_MOVED.values())
+
+_SEQ_RE = re.compile(r"_(\d+)(?:~[^_]*)?$")
+
+
+def decisions_dir(feedback_root: Path) -> Path:
+    return Path(feedback_root) / DECISIONS_DIRNAME
+
+
+def pending_dir(feedback_root: Path) -> Path:
+    return decisions_dir(feedback_root) / PENDING_DIRNAME
+
+
+_BAD_IN_NAME = ':*?"<>|/\\\x00'
+
+
+def safe_batch_name(batch: str) -> str:
+    """批次名 → 文件名（同 `feedback.events.EventLog.safe_batch_name`，那边调这里）。"""
+    out = "".join("-" if c in _BAD_IN_NAME else c for c in batch)
+    return out.strip(". ") or "batch"
+
+
+def is_decision_event(e) -> bool:
+    """事件（`Event` 或 dict）该不该进 `text_decision`。"""
+    k = e.get("kind") if isinstance(e, dict) else getattr(e, "kind", None)
+    return k == DECISION_EVENT_KIND
+
+
+def _seq_from_id(eid: str) -> int:
+    m = _SEQ_RE.search(eid or "")
+    return int(m.group(1)) if m else 0
+
+
+def _extra(row: dict) -> dict:
+    x = row.get("extra")
+    if isinstance(x, str):
+        try:
+            x = json.loads(x or "{}")
+        except ValueError:
+            x = {}
+    return dict(x or {})
+
+
+def row_to_event_dict(row: dict) -> dict:
+    """一行 `text_decision` → 事件 dict（`Event.model_validate` 能直接吃）。
+
+    有 `extra._ev` 的：信封原样还原，payload＝extra 去掉 `_ev` ∪ `_ev.p`。
+    没有的（网站经 `/v1/decision/submit` 新写的）：actor=user（会员／匿名）或 model／script 按 `submitted_by` 推不出时记 user；
+    payload.level 取专列，`level=reader` 且已确认（`confirmed=1`，编辑确认过）当 human，未确认的保持 reader（不算钉）。"""
+    extra = _extra(row)
+    ev = extra.pop("_ev", None)
+    eid = str(row["id"])
+    if isinstance(ev, dict):
+        # p 原样还原（D1 回填 12-13 起 _ev 全取 events.raw：原来就是 null 的键才是 null，原来没有的键不出现）
+        payload = {**extra, **(ev.get("p") or {})}
+        out = {"id": eid, "ts": row.get("ts") or "", "batch": row.get("batch") or "",
+               "seq": int(ev["seq"]) if ev.get("seq") is not None else _seq_from_id(eid),
+               "kind": DECISION_EVENT_KIND, "target": ev.get("target") or {}, "payload": payload}
+        for k in ("actor", "reviewer", "source_format"):
+            if k in ev:
+                out[k] = ev[k]
+        return out
+    payload = dict(extra)
+    payload["v"] = row.get("kind") or "confirm"
+    if row.get("value"):
+        payload["shape"] = row["value"]
+    level = row.get("level")
+    if level == "reader" and _truthy(row.get("confirmed")):
+        level = "human"
+    if level:
+        payload["level"] = level
+    if row.get("submitted_by"):
+        payload["by"] = row["submitted_by"]
+    if row.get("source"):
+        payload["channel"] = row["source"]
+    if row.get("note"):
+        payload["note"] = row["note"]
+    if row.get("item") is not None:
+        payload["item"] = row["item"]
+        if row.get("item_ver") is not None:
+            payload["item_ver"] = row["item_ver"]
+    if row.get("u") is not None:
+        payload.setdefault("u", int(row["u"]))
+    anchor = {"u": int(row["u"])} if row.get("u") is not None else None
+    target = {"step": "web", "unit": row.get("unit") or "cell", "key": row.get("cell_key") or "",
+              "book": row.get("book") or None, "anchor": anchor}
+    by = str(row.get("submitted_by") or "")
+    actor = "model" if level == "ai" and not by.startswith(("member:", "anon:")) else "user"
+    return {"id": eid, "ts": row.get("ts") or "", "batch": row.get("batch") or "web-decision",
+            "seq": _seq_from_id(eid), "actor": actor, "kind": DECISION_EVENT_KIND, "target": target,
+            "payload": payload}
+
+
+def _truthy(v) -> bool:
+    return v is True or v == 1 or v == "1"
+
+
+def event_dict_to_row(e: dict, ws: str) -> dict:
+    """事件 dict → `text_decision` 表行（本地 pending 与 `/v1/decision/submit` 都用这一份）。信封原样进 `extra._ev`。"""
+    p = dict(e.get("payload") or {})
+    t = dict(e.get("target") or {})
+    moved = {k: p.pop(k) for k in _MOVED_KEYS if k in p}
+    anchor = t.get("anchor") or {}
+    u = anchor.get("u") if isinstance(anchor.get("u"), int) and not isinstance(anchor.get("u"), bool) else None
+    if u is None and isinstance(p.get("u"), int) and not isinstance(p.get("u"), bool):
+        u = p["u"]
+    key = t.get("key") or ""
+    book = t.get("book") or (key.split(":", 1)[0] if ":" in key else "")
+    env = {k: e[k] for k in ("actor", "seq", "reviewer", "source_format") if k in e}   # 原来没有的键不补（读者按 .get 读，补 None 也会让 dict 比对不同）
+    env.update(target=t, p=moved)
+    return {
+        "ws": ws, "id": e["id"], "book": str(book), "unit": t.get("unit") or "cell", "u": u, "u2": None,
+        "cell_key": key or None, "sub": None, "kind": moved.get("v") or "unknown",
+        "value": moved.get("shape") or "", "item": moved.get("item"), "item_ver": moved.get("item_ver"),
+        "level": moved.get("level") or "", "submitted_by": moved.get("by") or e.get("reviewer") or e.get("actor") or "",
+        "source": moved.get("channel") or "", "batch": e.get("batch") or "", "ts": e.get("ts") or "",
+        "note": moved.get("note") or "", "extra": {**p, "_ev": env},
+    }
+
+
+# ── 本地文件读 ───────────────────────────────────────────────────────
+
+_FILE_CACHE: dict[str, tuple[tuple[int, int], list[dict]]] = {}
+
+
+def _read_rows(path: Path) -> list[dict]:
+    """读一个 decisions jsonl（表行），按 (大小, mtime_ns) 缓存。坏行跳过。"""
+    try:
+        st = path.stat()
+    except FileNotFoundError:
+        return []
+    sig = (st.st_size, st.st_mtime_ns)
+    hit = _FILE_CACHE.get(str(path))
+    if hit is not None and hit[0] == sig:
+        return hit[1]
+    rows: list[dict] = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+    _FILE_CACHE[str(path)] = (sig, rows)
+    return rows
+
+
+def decision_files(feedback_root: Path) -> list[Path]:
+    """拉下来的在前、本地 pending 在后（同 id 后者不覆盖前者：已推的以中心库为准）。"""
+    d = decisions_dir(feedback_root)
+    if not d.is_dir():
+        return []
+    out = sorted(d.glob("*.jsonl"))
+    pd = d / PENDING_DIRNAME
+    if pd.is_dir():
+        out += sorted(pd.glob("*.jsonl"))
+    return out
+
+
+def decision_events_by_batch(feedback_root: Path) -> dict[str, list[tuple[Path, dict]]]:
+    """本地全部决定还原成事件 dict，按批次分组（批内按 seq 升序）；同 id 只留第一条。"""
+    seen: set[str] = set()
+    out: dict[str, list[tuple[Path, dict]]] = {}
+    for f in decision_files(feedback_root):
+        for row in _read_rows(f):
+            rid = row.get("id")
+            if not rid or rid in seen:
+                continue
+            seen.add(rid)
+            e = row_to_event_dict(row)
+            out.setdefault(e["batch"], []).append((f, e))
+    for v in out.values():
+        v.sort(key=lambda fe: (fe[1].get("seq") or 0, fe[1]["id"]))
+    return out
+
+
+def decision_events_by_file_name(feedback_root: Path) -> dict[str, list[tuple[Path, dict]]]:
+    """同 `decision_events_by_batch`，但键是这批在 `events/` 里本该有的文件名（`<safe_batch>.jsonl`），
+    给按文件名顺序逐批并读用（`core.event_files.iter_event_records`、`EventLog.batches`）。"""
+    out: dict[str, list[tuple[Path, dict]]] = {}
+    for b, evs in decision_events_by_batch(feedback_root).items():
+        out.setdefault(safe_batch_name(b) + ".jsonl", []).extend(evs)
+    return out

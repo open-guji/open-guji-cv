@@ -53,12 +53,8 @@ def load_user_verdicts(book: str) -> dict[str, str]:
     from open_guji_cv.feedback.events import EventLog
     root = EventLog().events_dir          # workspace 的事件日志（GUJI_WORKSPACE / GUJI_FEEDBACK_DIR）
     out: dict[str, str] = {}
-    for p in sorted(root.glob(f"{book}-*.jsonl")) if root.exists() else []:
-        for ln in p.read_text(encoding="utf-8").splitlines():
-            try:
-                e = json.loads(ln)
-            except json.JSONDecodeError:
-                continue
+    from open_guji_cv.core.event_files import iter_event_records   # 连 decisions/ 里的单字决定（12-12 起）
+    for _f, e in iter_event_records(root, gate=False, pattern=f"{book}-*.jsonl"):
             pl = e.get("payload") or {}
             if e.get("actor") == "user" and e.get("kind") == "confirm" \
                     and pl.get("v") == "confirm" and pl.get("shape"):

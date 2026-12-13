@@ -416,6 +416,9 @@ def _same_content(a: Event, b: Event) -> bool:
 #: 过闸结果 `(册 yaml 目录, {册: 当时的 (source_rev, source_rev_compat)}, 采信的事件, 丢掉的条数)`，见 `_gate_cached`。
 _READ_CACHE: dict[str, list] = {}
 
+#: `EventLog._decision_events` 的缓存：feedback 根 → (各决定文件签名, {<safe_batch>.jsonl: [Event]})。
+_DECISION_CACHE: dict[str, tuple[tuple, dict]] = {}
+
 
 _UNSET = object()
 
@@ -456,11 +459,40 @@ class EventLog:
     @classmethod
     def safe_batch_name(cls, batch: str) -> str:
         """批次名 → 可安全当文件名的形式。只改文件名，事件里的 `batch` 字段保持原样。"""
-        out = "".join("-" if c in cls._BAD_IN_NAME else c for c in batch)
-        return out.strip(". ") or "batch"
+        from ..core.decision_rows import safe_batch_name
+        return safe_batch_name(batch)
 
     def batch_path(self, batch: str) -> Path:
         return self.events_dir / f"{self.safe_batch_name(batch)}.jsonl"
+
+    @property
+    def decisions_dir(self) -> Path:
+        """单字决定（confirm）的本地落盘（2026-12-12 起，中心库 text_decision 表；见 `core.decision_rows`）。"""
+        from ..core.decision_rows import decisions_dir
+        return decisions_dir(self.root)
+
+    def pending_decision_path(self, batch: str) -> Path:
+        """本地新写、还没推中心库的 confirm：`decisions/pending/<batch>.jsonl`（表行格式）。"""
+        from ..core.decision_rows import pending_dir
+        return pending_dir(self.root) / f"{self.safe_batch_name(batch)}.jsonl"
+
+    def _decision_events(self) -> dict[str, list[Event]]:
+        """本地全部决定还原成 `Event`，按 `<safe_batch>.jsonl` 分组。按各决定文件的 (大小, mtime_ns) 缓存；返回共享对象，只读。"""
+        from ..core.decision_rows import decision_events_by_file_name, decision_files
+        files = decision_files(self.root)
+        sig = tuple((str(f), f.stat().st_size, f.stat().st_mtime_ns) for f in files)
+        key = str(self.root)
+        hit = _DECISION_CACHE.get(key)
+        if hit is None or hit[0] != sig:
+            grouped = decision_events_by_file_name(self.root) if files else {}
+            hit = (sig, {name: [Event.model_validate(e) for _f, e in evs] for name, evs in grouped.items()})
+            _DECISION_CACHE[key] = hit
+        return hit[1]
+
+    def _decision_sig(self) -> tuple:
+        self._decision_events()
+        hit = _DECISION_CACHE.get(str(self.root))
+        return hit[0] if hit else ()
 
     # ── 读写 ─────────────────────────────────────────────────────────
     def append(self, events: Iterable[Event]) -> int:
@@ -512,23 +544,32 @@ class EventLog:
         from .lock import feedback_write_lock
         with feedback_write_lock(self.root):
             for batch, evs in by_batch.items():
-                path = self.batch_path(batch)
-                path.parent.mkdir(parents=True, exist_ok=True)
+                # 单字决定（confirm）2026-12-12 起不进 events/：写成 text_decision 表行放 decisions/pending/，
+                # 由 `guji db push` 交中心库 `/v1/decision/submit`（见 `core.decision_rows`）。seq 碰撞判定两边一起看。
+                # 只在已切换的数据目录（有 decisions/，切换后 `guji db pull` 建）这样写；没切的照旧写 events/，
+                # 免得切换前用新版 cv 写的 confirm 进了 pending、旧 manager 推不上去。
+                from ..core.decision_rows import event_dict_to_row, is_decision_event
+                use_dec = self.decisions_dir.is_dir()
                 existing = {(e.batch, e.seq): e for e in self.read(batch, raw=True)}
                 next_seq = max((s for (_, s) in existing), default=0) + 1
-                with open(path, "a", encoding="utf-8") as f:
-                    for e in sorted(evs, key=lambda x: x.seq):
-                        prior = existing.get((e.batch, e.seq))
-                        if prior is not None:
-                            if _same_content(prior, e):
-                                continue
-                            e = make_event(e.batch, next_seq, e.kind, e.target, e.payload,
-                                          e.actor, e.source_format, e.ts, e.reviewer)
-                        f.write(json.dumps(e.model_dump(mode="json"), ensure_ascii=False,
-                                           sort_keys=True) + "\n")
-                        existing[(e.batch, e.seq)] = e
-                        next_seq = max(next_seq, e.seq + 1)
-                        n += 1
+                for e in sorted(evs, key=lambda x: x.seq):
+                    prior = existing.get((e.batch, e.seq))
+                    if prior is not None:
+                        if _same_content(prior, e):
+                            continue
+                        e = make_event(e.batch, next_seq, e.kind, e.target, e.payload,
+                                      e.actor, e.source_format, e.ts, e.reviewer)
+                    d = e.model_dump(mode="json")
+                    if use_dec and is_decision_event(d):
+                        path, line = self.pending_decision_path(batch), event_dict_to_row(d, ws="")
+                    else:
+                        path, line = self.batch_path(batch), d
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    with open(path, "a", encoding="utf-8") as f:
+                        f.write(json.dumps(line, ensure_ascii=False, sort_keys=True) + "\n")
+                    existing[(e.batch, e.seq)] = e
+                    next_seq = max(next_seq, e.seq + 1)
+                    n += 1
         return n
 
     def _warn_provenance(self, events: list[Event]) -> None:
@@ -585,7 +626,7 @@ class EventLog:
         """
         from .lock import feedback_write_lock
         with feedback_write_lock(self.root):
-            evs = self.read(batch, raw=True)
+            evs = self._read_file(batch)        # 只压 events/ 里的；decisions/ 归中心库 text_decision，不在本地改
             if not evs:
                 return {"batch": batch, "before": 0, "after": 0, "removed": 0, "dry_run": dry_run}
             keep: dict[tuple, Event] = {}
@@ -609,6 +650,18 @@ class EventLog:
     def read(self, batch: str, raw: bool = False) -> list[Event]:
         """读一批。缺省按换图源的页表 rev 判据过滤（`core.event_files`）：切过图源的册，锚里页表 rev
         不符的事件不返回。`raw=True` 原样全读，只给写入、压实、编号这类维护自身日志的地方用。"""
+        out = self._read_file(batch)
+        dec = self._decision_events().get(f"{self.safe_batch_name(batch)}.jsonl")
+        if dec:
+            have = {e.id for e in out}
+            out += [e.model_copy(deep=True) for e in dec if e.id not in have]
+        if not out:
+            return []
+        out.sort(key=lambda e: e.order)
+        return out if raw else self._gate(batch, out)
+
+    def _read_file(self, batch: str) -> list[Event]:
+        """只读 `events/<batch>.jsonl` 这一个文件（不并 decisions/），按 (batch, seq) 升序。"""
         path = self.batch_path(batch)
         if not path.exists():
             return []
@@ -619,7 +672,7 @@ class EventLog:
                 if line:
                     out.append(Event.model_validate_json(line))
         out.sort(key=lambda e: e.order)
-        return out if raw else self._gate(batch, out)
+        return out
 
     def _rev_gate(self, books_dir=_UNSET):
         """册 yaml 优先取和这份日志同一数据目录的 `books/`，没有再用工作区的。
@@ -647,7 +700,9 @@ class EventLog:
 
     def batches(self) -> list[str]:
         d = self.events_dir
-        return sorted(p.stem for p in d.glob("*.jsonl")) if d.exists() else []
+        names = {p.name for p in d.glob("*.jsonl")} if d.exists() else set()
+        names |= set(self._decision_events())          # 只在 decisions/ 里有的批（搬表后的纯定字批）
+        return sorted(n[:-len(".jsonl")] for n in names)      # 按批名排，同搬表前
 
     def iter_all(self, raw: bool = False) -> Iterator[Event]:
         for b in self.batches():
@@ -668,9 +723,13 @@ class EventLog:
         path = self.batch_path(batch)
         try:
             st = path.stat()
+            fsig = (st.st_size, st.st_mtime_ns)
         except FileNotFoundError:
+            fsig = None
+        dsig = self._decision_sig()
+        if fsig is None and f"{self.safe_batch_name(batch)}.jsonl" not in self._decision_events():
             return []
-        key, sig = str(path), (st.st_size, st.st_mtime_ns)
+        key, sig = str(path), (fsig, dsig)
         hit = _READ_CACHE.get(key)
         if hit is None or hit[0] != sig:
             hit = [sig, self.read(batch, raw=True), None]   # 缓存原样解析结果；判据每次现判（册 yaml 可能刚切）

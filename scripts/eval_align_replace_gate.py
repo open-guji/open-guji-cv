@@ -38,19 +38,21 @@ sys.path.insert(0, str(REPO))
 
 def load_confirms(ws: Path, book: str) -> dict[str, str]:
     """用户 confirm → {cell key: shape}，同一格取最后一次。"""
+    from open_guji_cv.feedback.events import EventLog
+    # 经 EventLog 读（text_decision 切换后 confirm 不再在 events/*.jsonl）；raw=True 同原直读口径。
+    log = EventLog(root=ws / "feedback")
     out: dict[str, tuple[int, str]] = {}
-    for f in sorted((ws / "feedback/events").glob(f"{book}-*decide*.jsonl")):
-        for ln in f.read_text(encoding="utf-8").splitlines():
-            if not ln.strip():
+    for batch in log.batches():
+        if not (batch.startswith(f"{book}-") and "decide" in batch):
+            continue
+        for e in log.read(batch, raw=True):
+            if e.kind != "confirm" or e.actor != "user":
                 continue
-            r = json.loads(ln)
-            if r.get("kind") != "confirm" or r.get("actor") != "user":
-                continue
-            shape = (r.get("payload") or {}).get("shape")
-            key = (r.get("target") or {}).get("key")
+            shape = (e.payload or {}).get("shape")
+            key = e.target.key
             if not shape or not key:
                 continue
-            seq = int(r.get("seq") or 0)
+            seq = int(e.seq or 0)
             if key not in out or seq >= out[key][0]:
                 out[key] = (seq, shape)
     return {k: v[1] for k, v in out.items()}

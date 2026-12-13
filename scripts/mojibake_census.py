@@ -34,19 +34,11 @@ FIELDS = ("shape", "reading", "char")
 def scan_root(root: Path) -> list[dict]:
     """扫一个 book 的 `feedback/events/` 目录，返回每条命中记录的明细。"""
     events_dir = root / "events"
-    if not events_dir.exists():
-        return []
+    from open_guji_cv.core.event_files import iter_event_records   # 连 decisions/ 里的单字决定（12-12 起）
     out = []
-    for path in sorted(events_dir.glob("*.jsonl")):
-        with open(path, encoding="utf-8") as f:
-            for lineno, line in enumerate(f, 1):
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    ev = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
+    lines: dict = {}
+    for path, ev in iter_event_records(events_dir, gate=False):
+                lineno = lines[path] = lines.get(path, 0) + 1     # decisions/ 的是该文件里第几条决定
                 payload = ev.get("payload") or {}
                 for field in FIELDS:
                     val = payload.get(field)

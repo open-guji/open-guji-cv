@@ -70,6 +70,26 @@ def _sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
+def decision_submit_input(row: dict) -> dict:
+    """表行（snake_case，`core.decision_rows`）→ `/v1/decision/submit` 的 DecisionInput（camelCase）。空值不发。"""
+    extra = row.get("extra")
+    if isinstance(extra, str):
+        extra = json.loads(extra or "{}")
+    out = {"ws": row["ws"], "book": row["book"], "unit": row.get("unit") or "cell", "u": row.get("u"),
+           "u2": row.get("u2"), "sub": row.get("sub"), "cellKey": row.get("cell_key"), "kind": row["kind"],
+           "value": row.get("value") or "", "note": row.get("note") or "", "source": row.get("source") or "",
+           "batch": row.get("batch") or "", "extra": extra or {}, "id": row["id"], "ts": row.get("ts"),
+           "by": row.get("submitted_by") or None}
+    # main 令牌显式带级别（Worker v0.1.28 起）：人裁照记 human，不被 caller=script 定成 machine。没写 level 的不带、由 caller 定。
+    lv = row.get("level")
+    if lv:
+        out["level"] = lv
+        out["confirmed"] = lv in ("human", "ai", "machine")
+    if row.get("item") is not None:
+        out["item"] = {"id": row["item"], "ver": row.get("item_ver")}
+    return {k: v for k, v in out.items() if v is not None}
+
+
 class WorkerSource:
     """经 guji-data Worker 读写。分支用 ``?branch=``；写接口按令牌角色由 Worker 把关。"""
 
@@ -301,6 +321,44 @@ class WorkerSource:
     def append_events(self, ws: str, src_path: str, lines: list[str], branch: str | None = None) -> dict:
         return self._call("POST", "/v1/events", query={"branch": branch or self.branch},
                           body={"ws": ws, "src_path": src_path, "lines": lines})
+
+    # ---- 单字决定（text_decision 表，2026-12-12 起；规则在 Worker service/decision.ts，表行格式见 core.decision_rows）----
+    def submit_decision(self, row: dict, caller: dict, branch: str | None = None) -> dict:
+        """交一条本地 pending 的决定（`core.decision_rows.event_dict_to_row` 的表行）。main 令牌带原 id、ts；
+        `caller`＝`{"kind": "script"|"model", "id": 脚本名／模型名}`。同 id 幂等（已有的原样返回）。"""
+        body = {"caller": caller, **decision_submit_input(row)}
+        return self._call("POST", "/v1/decision/submit", query={"branch": branch or self.branch}, body=body)["decision"]
+
+    def submit_decisions(self, rows: list[dict], caller: dict, branch: str | None = None) -> dict:
+        """批量交（`/v1/decision/submit-many`，main 令牌，每请求 ≤500 条、全校验过才写、同 id 幂等）。返回合计 {submitted, inserted, ids}。"""
+        tot = {"submitted": 0, "inserted": 0, "ids": []}
+        for i in range(0, len(rows), 500):
+            r = self._call("POST", "/v1/decision/submit-many", query={"branch": branch or self.branch},
+                           body={"caller": caller, "decisions": [decision_submit_input(x) for x in rows[i:i + 500]]})
+            tot["submitted"] += int(r.get("submitted") or 0)
+            tot["inserted"] += int(r.get("inserted") or 0)
+            tot["ids"] += list(r.get("ids") or [])
+        return tot
+
+    def list_decisions(self, ws: str, branch: str | None = None, **filters) -> list[dict]:
+        """`/v1/decision/list`（book／u／item／by／level／confirmed／consumed／limit≤1000）。整表拉取走 `rows("text_decision", ws)`。"""
+        q = {"branch": branch or self.branch, "ws": ws}
+        for k, v in filters.items():
+            if v is not None:
+                q[k] = ("1" if v else "0") if isinstance(v, bool) else v
+        return self._call("GET", "/v1/decision/list", query=q)["decisions"]
+
+    def decisions_to_land(self, ws: str, book: str, branch: str | None = None) -> list[dict]:
+        """已确定、还没落进 book-text 的决定（只 main 令牌）。"""
+        return self._call("GET", "/v1/decision/to-land", query={"branch": branch or self.branch, "ws": ws, "book": book})["decisions"]
+
+    def mark_decisions_consumed(self, ws: str, ids: list[str], ver: str, branch: str | None = None) -> int:
+        """落到 book-text dev 之后标记（只 main 令牌）；一次最多 500 条，这里自动分批。返回实际更新条数。"""
+        n = 0
+        for i in range(0, len(ids), 500):
+            n += int(self._call("POST", "/v1/decision/consumed", query={"branch": branch or self.branch},
+                                body={"ws": ws, "ids": ids[i:i + 500], "ver": ver})["updated"])
+        return n
 
 
     # ---- 备份（GUJI-611，正式令牌）----
