@@ -47,6 +47,12 @@ class ColumnWarpParams(BaseModel):
     殿本 09:37:3:20a 等，出口闸 `cell_side_clip`），就把那一侧的窗外扩到刚好含住这块墨（加一点余量）。只外扩不收；竖线、版框横条、
     碎点、一路连到放宽边上的（邻列、界行）不算。外扩量写进 `column_windows` 的左右线，下游不用动。关时不进 dump。"""
 
+    edge_expand_min: float = 0.0
+    """外扩的最小越界量（CV2 2026-12-13，脉经 GUJI-788）。缺省 0＝沿用 `seg.edge_expand.MIN_GAIN_FRAC`（半页宽的 0.003，约 3px）；
+    >0 时越界量小于它的列不外扩，**按半页宽的比例**记（脉经建议 0.012，约 18px）。窗一动，同页别的列的行切线也可能跟着变
+    （脉经册6 p26 外扩 9px 一列，邻列「熊」的灬被切走），所以只在窗外确有一大截字笔（左偏旁整个在窗外）时才值得动。
+    `edge_expand` 为 0 时无效；缺省不进 dump。"""
+
     top_layers: int | None = None
     """列窗上界按上框几层处理（只管「单线框才上提列窗上界」`refine_top_by_frame` 做不做：<2 做、≥2 不做）。
     不填（缺省）＝跟册配置 `frame_layers.top`。写本（史記）版面上框是两层（框型 2），但多数页上方没有第二道内线，
@@ -65,6 +71,8 @@ class ColumnWarpParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and not self.edge_expand:
             d.pop("edge_expand", None)
+        if isinstance(d, dict) and not self.edge_expand_min:
+            d.pop("edge_expand_min", None)
         if isinstance(d, dict) and self.top_layers is None:
             d.pop("top_layers", None)
         if isinstance(d, dict) and not self.ruled_warp:
@@ -126,7 +134,8 @@ class ColumnWarpStep(Step):
                 seals = [s.bbox for s in ctx.product("seals", page).seals]
             except Exception:  # noqa: BLE001  没跑印章定位就当没有
                 seals = []
-            expand_windows(gray, wins, p.edge_expand, p.ink_threshold, det=p.det_warp, ruled=p.ruled_warp, avoid=seals)
+            expand_windows(gray, wins, p.edge_expand, p.ink_threshold, det=p.det_warp, ruled=p.ruled_warp, avoid=seals,
+                           min_gain_frac=p.edge_expand_min or None)
         return gray, borders, wins
 
     def _images(self, ctx: RunContext, gray: np.ndarray, win: ColumnWindow) -> tuple[np.ndarray, np.ndarray]:
