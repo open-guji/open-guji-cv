@@ -6,6 +6,12 @@
 
 ## [未发版]
 
+## [0.10.68] - 2026-12-13
+
+> 发版说明（Web）：PATCH，从 v0.10.67 切＋cherry-pick CV0 的 text_decision 提交（d6202f4f、15460cc0、4a74fbdc、77eaa191、7fff8710、9ce56f23、77d8b560），**不带** dev 上 07cf5786 roster_dense_refit 等 row_segment 改动、组层带模型（MINOR）、wenyi.json 改动。
+> - **指纹变更：`char_decide`、`decide_gate` 起过期**（text_decision 切换：这两步新增 `core.decision_rows` 依赖；读取结果与旧路径逐行等价、已用 324,500 行全量往返对照 events.raw 0 差异，但未能在云端用真书逐字节证产物同，故未登 code_equiv，随统一重跑；12-16 前 CV0 可补登记）。其余步指纹不变。
+- PATCH（12-12，CV0，单字决定搬中心库 text_decision，配 Worker v0.1.30 与 manager v0.7.152）：新增 `core/decision_rows.py`（text_decision 行⇄events 事件字典，`_ev` 信封原样还原）、`core/event_files.py` 并读 `decisions/<册>.jsonl`（`db pull` 落）与 `events/`（同 id 不重复）；`EventLog.append` 在已有 `decisions/` 的数据目录把 confirm 写进 `decisions/pending/<批>.jsonl`（db push 由 manager 提交到 Worker）；`WorkerSource.submit_decisions` 批量；CV4 脚本读 confirm 改走 EventLog。数据目录里没有 `decisions/`（没 db pull 过）时行为不变。
+
 ## [0.10.67] - 2026-12-12
 
 > 发版说明（CV0）：PATCH，从 v0.10.66 切＋cherry-pick 7a93a151（QTW：is_ref_missing 补 ⬤▲，Kanripo 全库符号普查 ■ 1461、⬤ 852、▲ 714 处都是缺字标记）。紧跟 v0.10.66，受影响的册直接升到本版一起重跑。
