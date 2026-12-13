@@ -6,6 +6,11 @@
 
 ## [未发版]
 
+## [0.10.71] - 2026-12-13
+
+> 发版说明（CV0）：PATCH，从 v0.10.70 切＋cherry-pick 99fd413c（CV2 column_warp.edge_expand_min，缺省 0 关；脉经 GUJI-788 书层开 edge_expand 0.03＋edge_expand_min 0.012）。
+> - **指纹：对 v0.10.70 0 步变**（code_equiv 已登，脉经册 2、4 多页逐字节同）。底库仍 b40。书层开的册 column_warp 起按参数变重跑。
+
 - PATCH（12-13，CV2，脉经 GUJI-788）：`column_warp.edge_expand_min`（缺省 0＝沿用 0.003，关着逐字节同）：外扩只对越界量够大的列做。脉经 5 册 22 页 A/B：25 列有变，多为左偏旁／夹注子列被窗沿切掉的格变整（荆、損、5:46 虫蛀页夹注），个别 2:18:3 小退；建议脉经书层 `edge_expand: 0.03` + `edge_expand_min: 0.012`，不开 `side_cut_keep_blobs`（会把「重」劈两格）。指纹变更：column_warp 起（代码变，已登 code_equiv 待证据）。
 
 ## [0.10.70] - 2026-12-13
