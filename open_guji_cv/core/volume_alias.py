@@ -97,12 +97,6 @@ def alias_map(books_dir: Path | None) -> dict[str, str]:
     return out
 
 
-def names_for(book: str, books_dir: Path | None = None) -> frozenset[str]:
-    """本册名＋本册 yaml `aliases` 里的旧名。⚠ 只剩切分格位表／钉位表读取（Step 模块 row_segment 系）还在用：
-    这两个模块一改，各书 row_segment 指纹全过期，要先在有产物的机器上跑 `scripts/code_equiv.py check` 证等价再删（GUJI-789 待办）。"""
-    return frozenset({book, *(a for a, n in alias_map(books_dir).items() if n == book)})
-
-
 def rename_key(key: str | None, amap: dict[str, str]) -> str | None:
     """键里册名那一段换成新名：`vol01:22:5:4`、`vol01/50:7:21`、`cols:vol02:171`；`v2:vol01:…` 是字形库实例 id，不换。"""
     if not key or not amap:
