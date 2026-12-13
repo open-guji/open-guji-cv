@@ -54,12 +54,11 @@
     "戌"
    ],
    "wenyi_kind": "mixed",
-   "layer": "series",
-   "series": "wenyuange",
+   "layer": "global",
    "parent": "wxs",
    "human_page": false,
    "uncertain": "human",
-   "why": "sheldon 12-04：文渊阁戍戌混用，字形无法区分；戊不在内（非文渊阁书维持 wxs 文意＋L1）"
+   "why": "sheldon 12-04：文渊阁戍戌混用，字形无法区分；戊不在内。12-13 用户定「戍戌直接放进混用组」：由文渊阁系列层改成全书通用（global），只按文意判、AI 不看图；人名地名里的仍留人审（in_name 闸）；未末仍是 partial"
   }
  },
  "overrides": [
