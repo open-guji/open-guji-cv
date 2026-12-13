@@ -128,20 +128,21 @@ def _hits_rect(win, rect) -> bool:
 
 
 def expand_windows(gray: np.ndarray, wins, max_frac: float, ink_threshold: int = 128,
-                   det: bool = True, ruled: bool = False, avoid=()) -> int:
+                   det: bool = True, ruled: bool = False, avoid=(), min_gain_frac: float | None = None) -> int:
     """就地外扩一页各列的窗（`ColumnWindow.left/right`），返回动了几列。`max_frac`＝每侧至多外扩半页宽的几分之几。
     `avoid`＝不动的矩形（印章外框，规范空间）：与它相交的列不外扩——印章的墨是一大片，不是字探出来的。"""
     half_w = gray.shape[1] / 2.0
     cap = max_frac * half_w
     if cap < 2:
         return 0
+    min_gain = (MIN_GAIN_FRAC if min_gain_frac is None else min_gain_frac) * half_w
     moved = 0
     for win in wins:
         if any(_hits_rect(win, r) for r in avoid):
             continue
         dl, dr = edge_overhang(gray, win, ink_threshold, max_px=cap, det=det, ruled=ruled)
-        gl = dl + MARGIN_FRAC * half_w if dl >= MIN_GAIN_FRAC * half_w else 0.0
-        gr = dr + MARGIN_FRAC * half_w if dr >= MIN_GAIN_FRAC * half_w else 0.0
+        gl = dl + MARGIN_FRAC * half_w if dl >= min_gain else 0.0
+        gr = dr + MARGIN_FRAC * half_w if dr >= min_gain else 0.0
         gl, gr = min(gl, cap), min(gr, cap)
         if gl or gr:
             win.left = shift_vline(win.left, +gl)

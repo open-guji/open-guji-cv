@@ -90,3 +90,13 @@ def test_side_cut_keep_blobs_default_unchanged():
     a = side_cut_points(raw, 0, 1200)
     b = side_cut_points(raw, 0, 1200, keep_blobs=False)
     assert a == b
+
+
+def test_expand_windows_min_gain_skips_small_overhang():
+    """edge_expand_min（脉经 GUJI-788）：越界量小于最小外扩量的列不动，够大的照动。"""
+    g = _page()
+    g[200:260, 360:412] = 0                                # 越界 12px（半页宽 500 的 0.024）
+    assert expand_windows(g, [_win()], 0.03, min_gain_frac=0.03) == 0     # 要求 ≥15px：不动
+    w = _win()
+    assert expand_windows(g, [w], 0.03, min_gain_frac=0.01) == 1          # 要求 ≥5px：动
+    assert expand_windows(g, [_win()], 0.03) == 1                          # 缺省沿用 MIN_GAIN_FRAC
