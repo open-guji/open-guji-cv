@@ -8,10 +8,15 @@
 ## [未发版]
 
 - MINOR（12-12，Agent，待办 #38）：组层带模型——`config/groups/*` 下的模型文件（pair_clf、book_prompt、l2／l2model、book_knn、各 *_shape、near_knn 等）本书数据目录没有时，回落到所属配置组的只读副本（`borrowed_root('group-<组>')` 下同名路径），书里有则盖过组里的；新 `book_config.group_data_root／data_roots`。没入组或组里没文件时行为与旧逻辑逐值相同。**限制**：`glyph_near.groups.*.methods` 组层仍禁写（挂法仍要写进书里）；组副本里的文件内容不随 `group-<组>@N` 版本钉住（靠各步指纹里的表内容哈希）。glyph_stages 合算哈希已按构造登记等价；其余 seed_admit_groups／near_methods／prompt_template 等模块指纹变了，发版时要按 code_equiv 流程确认或接受各书重算。
-- PATCH（12-12，CV0，单字决定搬中心库 text_decision，**12-16 18:00 PST 切换窗口当天与 manager 同发**）：新增 `core/decision_rows.py`（表行 ↔ Event 无损互转，`extra._ev` 存原信封）；`EventLog` 读口与 `core.event_files` 并读 `<feedback>/decisions/`（拉下来的 `<册>.jsonl`、本地 `pending/<批>.jsonl`），读者与人裁口径函数不改；数据目录已有 `decisions/` 时 `EventLog.append` 的 confirm 改写 `decisions/pending/`（表行），由 manager `db push` 交 `/v1/decision/submit`；`WorkerSource` 加 submit／list／to-land／consumed；直读 `events/*.jsonl` 的 7 个脚本改走 `iter_event_records`。没有 `decisions/` 时行为与原来相同。
 
 - PATCH（12-12，Agent，待办 #11）：`seg_screen_run.screen_book` 的 counts 新增 `layout_prior_missing`（册配置点了格位表却读不到）、`pins_read_failed`（读 manual-cells 失败），summary 同步注明，manager `seg check` 据此报错不再静默。只加计数，产物不变。
 - 混用字组登记表（`config/near_groups/wenyi.json`）加 `qg` 千干：global mixed（先全唐文，12-12 推广所有书），sheldon 12-12 特批进 A 档；只配置，不改代码。
+
+## [0.10.68] - 2026-12-13
+
+> 发版说明（Web）：PATCH，从 v0.10.67 切＋cherry-pick CV0 的 text_decision 提交（d6202f4f、15460cc0、4a74fbdc、77eaa191、7fff8710、9ce56f23、77d8b560），**不带** dev 上 07cf5786 roster_dense_refit 等 row_segment 改动、组层带模型（MINOR）、wenyi.json 改动。
+> - **指纹变更：`char_decide`、`decide_gate` 起过期**（text_decision 切换：这两步新增 `core.decision_rows` 依赖；读取结果与旧路径逐行等价、已用 324,500 行全量往返对照 events.raw 0 差异，但未能在云端用真书逐字节证产物同，故未登 code_equiv，随统一重跑；12-16 前 CV0 可补登记）。其余步指纹不变。
+- PATCH（12-12，CV0，单字决定搬中心库 text_decision，配 Worker v0.1.30 与 manager v0.7.152）：新增 `core/decision_rows.py`（text_decision 行⇄events 事件字典，`_ev` 信封原样还原）、`core/event_files.py` 并读 `decisions/<册>.jsonl`（`db pull` 落）与 `events/`（同 id 不重复）；`EventLog.append` 在已有 `decisions/` 的数据目录把 confirm 写进 `decisions/pending/<批>.jsonl`（db push 由 manager 提交到 Worker）；`WorkerSource.submit_decisions` 批量；CV4 脚本读 confirm 改走 EventLog。数据目录里没有 `decisions/`（没 db pull 过）时行为不变。
 
 ## [0.10.67] - 2026-12-12
 
