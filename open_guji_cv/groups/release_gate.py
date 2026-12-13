@@ -200,19 +200,8 @@ def ctx_release_gate(ch: str, machine: str, ref: str, *, strong: bool, vision: b
     - strong 的 G（形近组内、与二者都不同）须有看图路（`vision=True`；检索出处不算，文意通道上没有）；
     - 非 strong（mid、单遍）只限 A／B 档，G、C 一律不放；C（组外）一律不放。
     `strong` 的意思沿用字组流程：多遍同字、至少两遍 high，或二审小组确认。"""
-    ev = {"conf": "high", "ev": ["vision"] if vision else []}
-    if strong:
-        # 文意通道只有文意一路证据（strong 只是多遍同字），不等于 3a 的「两路高置信」，保持 12-03 旧口径（strict）
-        return release_gate(ch, machine, ref, ev, pairs=pairs, same=same, carve=carve, groups=groups, diff_hold=diff_hold, ref_tier=ref_tier, strict=True)
-    same = same or (lambda a, b: a == b)
-    tier = release_tier(ch, machine, ref, pairs, same, groups)
-    if tier == "A":
-        return None
-    if carve and carve.get(ch, set()) & {x for x in (machine, ref) if x}:
-        return f"「{ch}」与机器首选「{machine}」／整理本「{ref}」是按刻形记的字对，不放（留人看图）"
-    if tier == "B":
-        if diff_hold and ref_diff_blind(machine, ref, same, pairs, groups) and not _tier_relaxed(ch, machine, same, ref_tier):
-            return _DIFF_HOLD_MSG.format(ch=ch, machine=machine, ref=ref)
-        return None
-    return (f"文意答案不是 strong（mid／单遍），只限纯文意组（A 档）；AI 字「{ch}」对机器首选「{machine or '空'}」、"
-            f"整理本「{ref or '空'}」是 {tier} 档，没有第二个独立证据，留人审")
+    # 用户 12-13 晚定放开：strong 按高置信（两路同字都 high）放；非 strong（mid、单遍）按中置信，要 ≥1 个其他证据（E1 等于机器首选／整理本、或看图路）
+    if not strong and release_tier(ch, machine, ref, pairs, same, groups) == "A":
+        return None                    # 混用组（纯文意）里文意本来就是定字证据，非 strong 也放（与旧口径一致）
+    ev = {"conf": "high" if strong else "mid", "ev": ["vision"] if vision else []}
+    return release_gate(ch, machine, ref, ev, pairs=pairs, same=same, carve=carve, groups=groups, diff_hold=diff_hold, ref_tier=ref_tier)
