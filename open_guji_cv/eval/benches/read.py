@@ -599,7 +599,8 @@ def _rare_index_missing() -> str | None:
         return f"缺 CNN 权重 {DEFAULT_CKPT}（guji model fetch）"
     _k, f, _x = inst.emb_index_key(base_charset(RARE_CHARSET))
     if not f.exists():
-        return f"缺向量模板索引 {f.name}：先 `guji cache pull-rare-index --charset {RARE_CHARSET}`"
+        return (f"缺向量模板索引 {f.name}：先 `guji font fetch` 再 `guji cache pull-rare-index --charset {RARE_CHARSET}`"
+                "（索引键含字体指纹，没取字体时键对不上 R2 的包）")
     return None
 
 
