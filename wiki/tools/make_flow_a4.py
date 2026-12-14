@@ -191,17 +191,18 @@ def p_overview() -> str:
         ], ("交给 3", "char_index · char_patch 字块图")),
         (3, "3 识字", "read", "只从字块图取证，不定字", [
             ("3a 字形库匹配", "glyph_match", ["glyph"], ""),
-            ("3b 形近字组", "glyph_near", ["model", "groups"], "缺省关"),
+            ("3b 形近字组", "glyph_near", ["model", "groups"], "缺省开"),
+            ("3f 外部单字 OCR", "glyph_ocr", ["model"], "缺省关"),
             ("3c 按图候选", "glyph_candidate", ["model"], "缺省关"),
-            ("3d 其他特征", "cell_traits", [], "缺省关"),
+            ("3d 其他特征", "cell_traits", [], "缺省开"),
             ("3e 看图大模型", "glyph_vis", ["llm"], "缺省关"),
             ("识字收尾", "glyph_analyzer", [], "final"),
         ], ("交给 4", "glyph_analyzer 每格候选＋p＋证据")),
         (4, "4 定字", "decide", "对参校本、合证据、判放行", [
             ("4a 参照对位", "align_ref", ["ref", "corpus"], ""),
             ("4b 上下文", "context_decide · context_rank", ["corpus", "model"], ""),
-            ("4c 格况", "cell_state", [], "缺省关"),
-            ("4d 字组", "group_decision", ["groups"], "缺省关"),
+            ("4c 格况", "cell_state", [], "必需"),
+            ("4d 字组", "group_decision", ["groups"], "必需"),
             ("定字收尾", "char_decide", ["human", "ref"], "final"),
             ("gate decide_gate", "只检测 fail/flag", [], "gate"),
         ], ("交出", "自动放行 ／ 落人审（带原因）")),
@@ -386,21 +387,26 @@ def p_read() -> str:
     B["3a"] = Box(290, 120, w, "3a 字形库匹配", "glyph_match", ins=["char_index · char_patch"],
                   outs=["same／unsure／diff 三档判决", "＋逐实例证据"], res=["glyph"])
     B["3b"] = Box(690, 120, w, "3b 形近字组", "glyph_near", ins=["glyph_match · 字块"],
-                  outs=["触发字组的格：组内各字分"], note=["十一种看图方法，按书挂"], res=["model", "groups"], tag="缺省关")
+                  outs=["触发字组的格：组内各字分"], note=["79 个通用组缺省挂上，书里可加"], res=["model", "groups"], tag="缺省开")
     B["3e"] = Box(1090, 120, 365, "3e 看图大模型", "glyph_vis", ins=["glyph_match · glyph_near"],
                   outs=["3a／3b 不够好的少数格", "问「刻形像哪个候选」"], res=["llm"], tag="缺省关")
-    B["3c"] = Box(290, 400, w, "3c 按图候选", "glyph_candidate", ins=["char_index · char_patch"],
+    w2 = 275
+    B["3f"] = Box(290, 400, w2, "3f 外部单字 OCR", "glyph_ocr", ins=["char_patch"],
+                  outs=["Unicode OCR 每格前 50", "（分未校准，只当证据）"], res=["model"], tag="缺省关")
+    B["3c"] = Box(585, 400, w2, "3c 按图候选", "glyph_candidate", ins=["char_patch · glyph_ocr"],
                   outs=["r5 向量全字表前 50", "＋异体族展开"], res=["model"], tag="缺省关")
-    B["3d"] = Box(690, 400, w, "3d 其他特征", "cell_traits", ins=["字块 · raw_page · cells"],
-                  outs=["切坏／框线／残线／污点／", "粘连／空白 原始分"], tag="缺省关")
-    B["3r"] = Box(1090, 400, 365, "（旧）生僻字候选", "rare_candidates", ins=["char_index · char_patch"],
+    B["3d"] = Box(880, 400, w2, "3d 其他特征", "cell_traits", ins=["字块 · cells · cellq"],
+                  outs=["切坏／框线／残线／污点／", "粘连／空白 原始分"], tag="缺省开")
+    B["3r"] = Box(1175, 400, 280, "（旧）生僻字候选", "rare_candidates", ins=["char_index · char_patch"],
                   outs=["字体模板＋CNN 融合候选"], note=["读口改读 3c"], res=["model"], kind="old", tag="退役中")
-    B["z"] = Box(470, 690, 560, "识字收尾（本大步唯一出口）", "glyph_analyzer", ins=["3a–3e 各自的产物"],
-                 outs=["每格一条 FinalRec：候选（字＋p＋证据）、", "p_map、near、vis、traits"], note=["第 4 步只读它；缺省关时第 4 步读 3a 和旧候选"], kind="final")
+    B["z"] = Box(470, 690, 560, "识字收尾（本大步唯一出口）", "glyph_analyzer", ins=["3a–3f 各自的产物"],
+                 outs=["每格一条 FinalRec：候选（字＋p＋证据）、", "p_map、near、vis、traits"], note=["第 4 步只读它（v0.10.34 起缺省开）"], kind="final")
     a = []
     a.append(arrow(B["in"].r(0.3), B["3a"].l(0.5), via=[(260, B["in"].r(0.3)[1]), (260, B["3a"].l(0.5)[1])]))
-    a.append(arrow(B["in"].r(0.7), B["3c"].l(0.5), via=[(260, B["in"].r(0.7)[1]), (260, B["3c"].l(0.5)[1])]))
-    a.append(arrow((260, B["3c"].l(0.5)[1]), B["3d"].t(0.5), via=[(260, 376), (B["3d"].t()[0], 376)], head=True))
+    a.append(arrow(B["in"].r(0.7), B["3f"].l(0.5), via=[(260, B["in"].r(0.7)[1]), (260, B["3f"].l(0.5)[1])]))
+    a.append(arrow((260, B["3f"].l(0.5)[1]), B["3c"].t(0.5), via=[(260, 376), (B["3c"].t()[0], 376)], head=True))
+    a.append(arrow((B["3c"].t()[0], 376), B["3d"].t(0.5), via=[(B["3d"].t()[0], 376)], head=True))
+    a.append(arrow(B["3f"].r(0.5), B["3c"].l(0.5)))
     a.append(arrow(B["3a"].r(0.35), B["3b"].l(0.35)))
     a.append(arrow(B["3b"].r(0.35), B["3e"].l(0.35)))
     a.append(arrow(B["3a"].t(0.75), B["3e"].t(0.25), via=[(B["3a"].t(0.75)[0], 100), (B["3e"].t(0.25)[0], 100)], dash="6,4"))
@@ -408,19 +414,21 @@ def p_read() -> str:
     for k in ("3a", "3b", "3e"):
         p = B[k].b(0.5)
         a.append(f'<path d="M {p[0]} {p[1]} V {B["3c"].y - 8}" stroke="#90a4ae" stroke-width="1.6" stroke-dasharray="3,4" fill="none"/>')
-    for k in ("3c", "3d", "3r"):
+    for k in ("3f", "3c", "3d", "3r"):
         p = B[k].b(0.5)
         a.append(f'<path d="M {p[0]} {p[1]} V {by}" stroke="#546e7a" stroke-width="2.2" fill="none"/>')
-    a.append(f'<path d="M {B["3c"].b()[0]} {by} H {B["3r"].b()[0]}" stroke="#546e7a" stroke-width="2.2" fill="none"/>')
+    a.append(f'<path d="M {B["3f"].b()[0]} {by} H {B["3r"].b()[0]}" stroke="#546e7a" stroke-width="2.2" fill="none"/>')
     a.append(arrow((B["z"].t()[0], by), B["z"].t(0.5)))
     o.append(text(1250, by - 10, "3a、3b、3e 也各自汇进收尾", 15, "#616161", anchor="end"))
     n1, _ = notes(30, 880, 700, "纪律", [
         "只从字块图取证，各路互不投票；不定字、不判放行、不改上游产物。",
-        "新小步缺省关：书或册配置 params.<步>.enabled 打开才跑，关着时下游现算、产物不变。",
+        "3b、3d、收尾缺省开；3f、3c、3e 缺省关，书或册配置 params.<步>.enabled 打开才跑。",
+        "跑的次序 3a→3b→旧候选→3f→3c→3d→3e→收尾（3c 读 3f）。",
     ], fs=15, lh=22)
     n2, _ = notes(757, 880, 700, "资源、bench", [
         "3e 答案缓存 feedback/vis_glyph（不是人裁、不算钉）；model 空只读缓存。",
-        "bench：read-3a、3b 形近字组整体、read-3c-cands 等，登记在 doc/bench登记表.md。",
+        "3f 要装 extra onnx 并 guji model fetch 取 glyph_ocr_unicode_v1。",
+        "bench：read-3a、read-3b-near、read-3c-cands 等，登记在 doc/bench登记表.md。",
     ], fs=15, lh=22)
     o += [n1, n2]
     return page(3, "3 识字  read", "每格只从字块图取证，交给第 4 步裁决", render(list(B.values()), o + a), [])
@@ -439,9 +447,9 @@ def p_decide() -> str:
     B["4b2"] = Box(1090, 110, 365, "4b 上下文·填空排序", "context_rank", ins=["glyph_match · glyph_analyzer"],
                    outs=["context_rank：只重排，不放行"], res=["model"], tag="缺省关")
     B["4c"] = Box(290, 390, w, "4c 格况", "cell_state", ins=["align_ref · char_index", "seals"],
-                  outs=["有字／空白／遮挡／印章／", "切坏／非字"], tag="缺省关")
+                  outs=["有字／空白／遮挡／印章／", "切坏／非字"], tag="必需上游")
     B["4d"] = Box(690, 390, w, "4d 字组", "group_decision", ins=["align_ref · glyph_near"],
-                  outs=["入口归属、3b 判法快照、", "字框宽高比（只出原料）"], res=["groups"], tag="缺省关")
+                  outs=["入口归属、3b 判法快照、", "字框宽高比（只出原料）"], res=["groups"], tag="必需上游")
     B["z"] = Box(290, 670, 560, "定字收尾（本大步唯一出口）", "char_decide（旧名 seed_admit）",
                  ins=["4a–4d · glyph_analyzer · seals"],
                  outs=["每格：自动放行（带通道）", "或落人审（带 pending_reason）"],
@@ -477,7 +485,8 @@ def p_decide() -> str:
                    label="人裁（下一轮读）", lx=B["z"].b(0.55)[0] - 10, ly=hy + 60, anchor="end"))
     n1, _ = notes(30, 870, 380, "要点", [
         "参校本四维（准确度等）是唯一入口：收尾的跟参校本参数由它派生，不从册配置读。",
-        "4c、4d 缺省关时收尾现算，产物逐字节不变。",
+        "4c、4d v0.10 起缺省开、是收尾的必需上游，缺产物报错。",
+        "AI 裁定、文意通道放行前都过 AI 放行闸（第二证据，v0.10.32 起）。",
     ], fs=14.5, lh=21)
     o.append(n1)
     return page(4, "4 定字  decide", "对参校本、合起证据定字，判自动放行还是落人审", render(list(B.values()), o + a), [])
