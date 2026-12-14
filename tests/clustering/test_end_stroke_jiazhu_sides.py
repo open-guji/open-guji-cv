@@ -76,10 +76,3 @@ def test_jiazhu_sides_tail_whole_b_goes_left():
     pre[5:15, 10:50] = 0
     whole = _jiazhu_sides(pre, 30, tail_whole="b")
     assert not whole[10, 10:50].any()
-
-
-def test_jiazhu_empty_half_off_by_default_not_in_dump():
-    from open_guji_cv.steps.cell_shrink import CellShrinkParams
-    assert CellShrinkParams().jiazhu_empty_half is False
-    assert "jiazhu_empty_half" not in CellShrinkParams().model_dump()
-    assert CellShrinkParams(jiazhu_empty_half=True).model_dump()["jiazhu_empty_half"] is True

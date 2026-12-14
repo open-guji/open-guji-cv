@@ -3911,19 +3911,6 @@ class CharExtractor:
                         width=round(float(tx1 - tx0), 2),
                         flags=list(inst.flags) + (["scratch_only"] if scratch else []), sub=sub)
                     halves.append((hinst, hpatch))
-                if not halves and gmeta.get("jiazhu_empty_half") and i in jz_subs:
-                    # Step3 认下的夹注格、所发的半边墨都不够：照 Step3 的半边号发空格，号才与 Step3 的格对得上
-                    for sub in sorted(jz_subs[i]):
-                        hp = pre.copy()
-                        hp[~right if sub == "a" else right] = 255
-                        hinst = CharInstance(
-                            id=inst.id + sub, book=inst.book, page=inst.page, col=inst.col, idx=inst.idx,
-                            bbox=(ax0, ay0, ax0 + hp.shape[1], ay0 + hp.shape[0]),
-                            cell_type="empty", ocr_text=None, ocr_confidence=0.0,
-                            patch_path=f"patches/{page}/{col_no}_{i}{sub}.png",
-                            ink_ratio=0.0, height=round(float(hp.shape[0]), 2), width=round(float(hp.shape[1]), 2),
-                            flags=list(inst.flags), sub=sub)
-                        halves.append((hinst, hp))
                 if halves:
                     jz_replaced.add(inst.id)
                     results.extend(halves)
