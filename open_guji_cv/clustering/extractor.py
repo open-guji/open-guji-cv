@@ -3927,6 +3927,14 @@ class CharExtractor:
                 if halves:
                     jz_replaced.add(inst.id)
                     results.extend(halves)
+                elif i in jz_subs:
+                    # Step3 说了算的格两半都没墨可发（半格墨 <30 像素）：仍按 Step3 发的那半记身份，不退回整格无 sub——
+                    # Step3 字格身份账里只有 13a，下游叫 13 就 UidMissing（后汉书 31:9:4:13，CV0 12-14）
+                    s = sorted(jz_subs[i])[0]
+                    inst.id += s
+                    inst.sub = s
+                    inst.patch_path = inst.patch_path[:-len(".png")] + f"{s}.png" if inst.patch_path.endswith(".png") \
+                        else inst.patch_path + s
         if jz_replaced:
             results = [r for r in results if r[0].id not in jz_replaced]
         return results
