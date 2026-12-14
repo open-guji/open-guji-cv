@@ -705,6 +705,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             bound = {}
     from .events import EventLog, ai_may_override_human, counts_as_pin, event_level, is_seed_event, is_user_ruling, iter_events_readonly
     seed_at: dict[str, dict] = {}           # 现役字是冷启动种子的格（`seeds` 参数）
+    n_bound = [0, 0]                        # 过绑定表的定字事件数、其中没绑上的数（产物缺失告警用）
     out: dict[str, tuple[str, str | None]] = {}
     skip_at: dict[str, dict] = {}
     nochar_at: dict[str, dict] = {}         # 现格号 → 最新一条无字人裁（图形／非字，human_by_u 开时）
@@ -823,7 +824,9 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             key = usable(bound.get(e.id)) if e.id in bound else key
             if key is None and (bound.get(e.id) or {}).get("why") == "no_patch":
                 no_patch.append(e.target.key)
+            n_bound[0] += 1
             if key is None:
+                n_bound[1] += 1
                 # 挂错格 / 切开合并 / 格没了：不采信，回待审（`lost` 记下，见 docstring）
                 if lost is not None:
                     row = bound.get(e.id) or {}
@@ -846,6 +849,10 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         out[key] = ch
         skip_at.pop(key, None)
         nochar_at.pop(key, None)
+    if bind and n_bound[0] >= 20 and n_bound[1] * 2 > n_bound[0]:
+        # 产物缺失（本机没有 row_segment 等、绑定表算不出现役格）会让整册人裁全判绑丢、静默返回近空：人裁保护悄悄失效（SJ 12-14 05–14 册）
+        _logger.warning("human_chars(%s)：%d 条定字事件里 %d 条没绑上现格（超过一半）——多半是本机缺这册的切分产物（row_segment／cells），"
+                        "不是人裁真的丢了；整册重跑前先补齐产物，别在此状态下放行", book, n_bound[0], n_bound[1])
     if lost is not None:
         # 绑丢的人裁：这格已有字、或同格（原编号／现格号）更晚有人跳过／无字人裁的，不再记丢
         for k in [k for k in lost if k in out or k in skip_at or k in nochar_at
