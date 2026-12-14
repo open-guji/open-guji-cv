@@ -214,16 +214,18 @@ def build() -> str:
     box("3a", 300, y3 + 46, 250, "3a 字形库匹配", "glyph_match", ins=["char_index · char_patch"],
         outs=["glyph_match same/unsure/diff"], res=["glyph"])
     box("3b", 590, y3 + 46, 250, "3b 形近字组", "glyph_near", ins=["glyph_match · 字块"],
-        outs=["glyph_near 组内各字分"], res=["model", "groups"], tag="缺省关")
+        outs=["glyph_near 组内各字分"], res=["model", "groups"], tag="缺省开")
     box("3e", 880, y3 + 46, 250, "3e 看图大模型", "glyph_vis", ins=["glyph_match · glyph_near"],
         outs=["glyph_vis 少数难格"], res=["llm"], tag="缺省关")
-    box("3c", 300, y3 + 206, 250, "3c 按图候选", "glyph_candidate", ins=["char_index · char_patch"],
+    box("3f", 300, y3 + 206, 200, "3f 单字 OCR", "glyph_ocr", ins=["char_patch"],
+        outs=["glyph_ocr 前 50"], res=["model"], tag="缺省关")
+    box("3c", 520, y3 + 206, 200, "3c 按图候选", "glyph_candidate", ins=["char_patch · glyph_ocr"],
         outs=["glyph_candidate 前 50"], res=["model"], tag="缺省关")
-    box("3d", 590, y3 + 206, 250, "3d 其他特征", "cell_traits", ins=["字块 · raw_page · cells"],
-        outs=["cell_traits 切坏/残线/污点…"], tag="缺省关", h=126)
-    box("3r", 880, y3 + 206, 250, "（旧）生僻字候选", "rare_candidates", ins=["char_index · char_patch"],
+    box("3d", 740, y3 + 206, 200, "3d 其他特征", "cell_traits", ins=["字块 · cells"],
+        outs=["cell_traits 切坏/残线…"], tag="缺省开", h=126)
+    box("3r", 960, y3 + 206, 200, "（旧）生僻字", "rare_candidates", ins=["char_index · char_patch"],
         outs=["rare_candidates"], res=["model"], kind="old", tag="退役中")
-    box("3z", 1200, y3 + 90, 280, "识字收尾", "glyph_analyzer", ins=["3a–3e"],
+    box("3z", 1200, y3 + 90, 280, "识字收尾", "glyph_analyzer", ins=["3a–3f"],
         outs=["glyph_analyzer", "每格 cands（字＋p＋证据）"], note=["第 4 步只读它；各路互不投票"], kind="final", h=190)
     h3 = 360
     o.insert(0, band(y3, h3, "识字", "3 识字 read：只从字块图取证，不定字", "#f9a825"))
@@ -238,9 +240,9 @@ def build() -> str:
     box("4b2", 880, y4 + 46, 250, "4b 上下文·填空排序", "context_rank", ins=["glyph_match · analyzer"],
         outs=["context_rank 重排"], res=["model"], tag="缺省关")
     box("4c", 300, y4 + 206, 250, "4c 格况", "cell_state", ins=["align_ref · char_index · seals"],
-        outs=["cell_state 有字/空白/印章/切坏"], tag="缺省关", h=126)
+        outs=["cell_state 有字/空白/印章/切坏"], tag="必需上游", h=126)
     box("4d", 590, y4 + 206, 250, "4d 字组", "group_decision", ins=["align_ref · glyph_near"],
-        outs=["group_decision 原料"], res=["groups"], tag="缺省关")
+        outs=["group_decision 原料"], res=["groups"], tag="必需上游")
     box("4z", 1200, y4 + 60, 280, "定字收尾", "char_decide（旧 seed_admit）",
         ins=["4a–4d · glyph_analyzer"], outs=["char_decide", "自动放行（通道）", "落人审（pending_reason）"],
         res=["human", "ref", "groups"], kind="final", h=212)
@@ -334,7 +336,8 @@ def build() -> str:
              f'font-weight="bold">char_index · char_patch（字块图）</text>')
     # 3 内部
     A.append(arrow(B["in3"].r(0.3), B["3a"].l(0.6), via=[(276, B["in3"].r(0.3)[1]), (276, B["3a"].l(0.6)[1])]))
-    A.append(arrow(B["in3"].r(0.7), B["3c"].l(0.4), via=[(276, B["in3"].r(0.7)[1]), (276, B["3c"].l(0.4)[1])]))
+    A.append(arrow(B["in3"].r(0.7), B["3f"].l(0.4), via=[(276, B["in3"].r(0.7)[1]), (276, B["3f"].l(0.4)[1])]))
+    A.append(arrow(B["3f"].r(0.4), B["3c"].l(0.4)))
     A.append(arrow(B["3a"].r(0.4), B["3b"].l(0.4)))
     A.append(arrow(B["3b"].r(0.4), B["3e"].l(0.4)))
     A.append(arrow(B["3a"].t(0.7), B["3e"].t(0.3), via=[(B["3a"].t(0.7)[0], y3 + 36), (B["3e"].t(0.3)[0], y3 + 36)],
@@ -345,7 +348,7 @@ def build() -> str:
         A.append(f'<path d="M {p[0]} {p[1]} H {zx}" stroke="{g}" stroke-width="1.8" fill="none"/>')
     A.append(f'<path d="M {zx} {B["3e"].r()[1]} V {B["3r"].r()[1]}" stroke="{g}" stroke-width="1.8" fill="none"/>')
     A.append(arrow((zx, B["3z"].l()[1]), B["3z"].l()))
-    o.append(f'<text x="{1050}" y="{y3 + 200}" font-size="13" fill="#757575" text-anchor="middle">3a–3d 也各自接到收尾</text>')
+    o.append(f'<text x="{1050}" y="{y3 + 200}" font-size="13" fill="#757575" text-anchor="middle">3a–3f 也各自接到收尾</text>')
     # 3 → 4
     A.append(arrow(B["3z"].b(0.5), B["in4"].t(0.5), via=[(B["3z"].b()[0], y4 - 12), (B["in4"].t()[0], y4 - 12)],
                    color="#f9a825", width=2))
