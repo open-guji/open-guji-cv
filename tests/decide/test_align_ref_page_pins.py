@@ -134,3 +134,35 @@ def test_page_pins_off_leaves_params_dump_and_hash_unchanged():
     assert "page_pins" not in d and "page_pins_fingerprint" not in d and "pin_min_equal_frac" not in d
     on = AlignRefParams(corpus="x", page_pins="pins.jsonl").model_dump()
     assert on["page_pins"] == "pins.jsonl" and on["page_pins_fingerprint"]
+
+
+def test_leaf_col_shift_detects_whole_page_off_by_one(tmp_path):
+    """整页错一列（半叶拆页偏了一列：后汉书册 30 p114，2026-12-14）：各列整体对上一行／下一行才对得上 → 报错位；
+    正常页、只有个别列像邻行的页不报。"""
+    body, corpus = _grid(tmp_path)
+    lines, _ = C.ref_lines(corpus)
+    # 页图右边裁掉了半叶第 1 列：图上第 c 列＝整理本第 c+1 行，第 8 列空
+    right_cut = [(c, body[8 + c]) for c in range(1, 8)]
+    assert C.leaf_col_shift(right_cut, lines, 8) == (1, 7)
+    # 页图右边多出一条空白列：图上第 c 列＝整理本第 c−1 行，第 1 列空
+    left_cut = [(c, body[8 + c - 2]) for c in range(2, 9)]
+    assert C.leaf_col_shift(left_cut, lines, 8) == (-1, 7)
+    assert C.leaf_col_shift([(c, body[8 + c - 1]) for c in range(1, 9)], lines, 8) == (0, 0)
+    # 只有两列像邻行：不够 COORD_SHIFT_MIN_COLS，不报
+    two = [(c, body[8 + c - 1]) for c in range(1, 7)] + [(7, body[8 + 7]), (8, body[8 + 8])]
+    assert C.leaf_col_shift(two, lines, 8) == (0, 0)
+    # 乱码载体不投票
+    assert C.leaf_col_shift([(c, "龘龘龘龘") for c in range(1, 9)], lines, 8) == (0, 0)
+
+
+def test_pinned_page_off_by_one_column_falls_back_with_shift_reason(tmp_path, monkeypatch):
+    """钉了位、但页图整体错一列：不按错位硬配，整页每列退回 `COORD_COL_SHIFT`（不再记「列行对应不成立」散成逐格切分问题），note 写明。"""
+    body, corpus = _grid(tmp_path)
+    shifted = body[9:16]                     # 图上 7 列＝整理本这半叶第 2–8 行（第 1 行被裁掉）
+    ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
+    _page(ctx, shifted, garbage=False)
+    name = _pins(tmp_path, monkeypatch, [{"book": BOOK, "page": PAGE, "head": HEADS[1]}])
+    out = _run(ctx, corpus, name)
+    assert out.coord_cols == []
+    assert out.coord_fallback == {str(c): C.COORD_COL_SHIFT for c in range(1, 8)}
+    assert "整页错一列" in out.coord_note and "c+1" in out.coord_note
