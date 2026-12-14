@@ -7,6 +7,7 @@
 
 ## [未发版]
 
+- PATCH（12-14，QTW 4a 试跑，问题清单 #2）：`guji --version`／`-V` 等同 `guji version`（原来 argparse 报「unrecognized arguments」）。只改入口 cli_v2，不碰 Step，产物不变。
 - MINOR（12-13，Agent，GUJI-789 册名统一标准，用户 12-12 定不再向后兼容，**需 manager 同期**）：读事件不再把旧册名换成新名——中心库里北行、朱楓林集、脉经、殿本事件的旧册名已一次改写成新名（manager `ops.rename_volume --events`），`iter_event_records`／`EventLog` 删掉旧名换名，`volume_alias` 删 `alias_event_dict`。没删的：字形库实例 id 不透明、还带旧册名，`lookup`／`match` 仍用 `alias_map`／`rename_key`。12-13 用户点头后一并删了切分格位表/钉位表读取（`row_segment`、`row_segment_pagemap`）的旧名兼容：这两个是 Step 模块，**各书 row_segment 起指纹判过期（只改表读取，产物内容不变，不必重跑）**。
 - MINOR（12-12，Agent，待办 #38）：组层带模型——`config/groups/*` 下的模型文件（pair_clf、book_prompt、l2／l2model、book_knn、各 *_shape、near_knn 等）本书数据目录没有时，回落到所属配置组的只读副本（`borrowed_root('group-<组>')` 下同名路径），书里有则盖过组里的；新 `book_config.group_data_root／data_roots`。没入组或组里没文件时行为与旧逻辑逐值相同。**限制**：`glyph_near.groups.*.methods` 组层仍禁写（挂法仍要写进书里）；组副本里的文件内容不随 `group-<组>@N` 版本钉住（靠各步指纹里的表内容哈希）。glyph_stages 合算哈希已按构造登记等价；其余 seed_admit_groups／near_methods／prompt_template 等模块指纹变了，发版时要按 code_equiv 流程确认或接受各书重算。
 - PATCH（12-12，Agent，待办 #11）：`seg_screen_run.screen_book` 的 counts 新增 `layout_prior_missing`（册配置点了格位表却读不到）、`pins_read_failed`（读 manual-cells 失败），summary 同步注明，manager `seg check` 据此报错不再静默。只加计数，产物不变。
