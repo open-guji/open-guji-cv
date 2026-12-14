@@ -632,7 +632,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 bind: bool | None = None, lost: dict[str, dict] | None = None,
                 pages: list[int] | None = None, by_u: bool | str = False,
                 stale_follow_rename: bool = False, skipped: dict[str, dict] | None = None,
-                nochar: dict[str, dict] | None = None) -> dict[str, str]:
+                nochar: dict[str, dict] | None = None, seeds: dict[str, dict] | None = None) -> dict[str, str]:
     """人在定字台上定过的字 → `{裸 id: 字}`，同一位**后到覆盖**。
 
     只有字形（2026-09-26 取消读法）。唯一的例外是**老事件**里的 己/已/巳：当时允许「看着像 X、
@@ -678,6 +678,11 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     传 `nochar`（空 dict）时按现格号记 `{格号: {"event", "ts", "v", "prev", "orig"}}`（`orig`＝事件原编号），
     `seed_admit` 把这些格按人判的图形／非字处理（同排除名单）。人跳过与无字人裁盖过的格，同格（原编号或现格号）
     更早的绑丢人裁也不再记进 `lost`。`by_u` 关时 figure 照旧按 `target.key` 作废旧字。
+
+    **冷启动种子**（CV4 2026-12-14，GM3 口径 A、用户 12-10 定；`events.is_seed_event`）：种子级别低于 AI 钉与真人裁——
+    同格已有人裁或 AI 钉，后到的种子不覆盖；之后到的 AI 钉照常盖过种子（种子不压 AI）；之后的人裁盖过种子。
+    返回值照旧含种子字（默认仍给种子字）；传 `seeds`（空 dict）时把**现役字就是种子字**的格记进去：`{格号: {"event", "ts", "char"}}`，
+    `seed_admit` 据此把这些格标 `provenance="seed"`、不当人裁。
     """
     if stale is None:
         rules = stale_human_rules(book, stale_follow_rename)
@@ -698,7 +703,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                                    "或悄悄丢掉；先查原因（原图／glyph.db／字块缓存），确知可忽略时设 GUJI_LOOKUP_LENIENT=1") from e
             _logger.warning("human_chars(%s)：绑定表算不出来，退回按格号（GUJI_LOOKUP_LENIENT）：%r", book, e)
             bound = {}
-    from .events import EventLog, ai_may_override_human, counts_as_pin, event_level, is_user_ruling, iter_events_readonly
+    from .events import EventLog, ai_may_override_human, counts_as_pin, event_level, is_seed_event, is_user_ruling, iter_events_readonly
+    seed_at: dict[str, dict] = {}           # 现役字是冷启动种子的格（`seeds` 参数）
     out: dict[str, tuple[str, str | None]] = {}
     skip_at: dict[str, dict] = {}
     nochar_at: dict[str, dict] = {}         # 现格号 → 最新一条无字人裁（图形／非字，human_by_u 开时）
@@ -824,11 +830,19 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                     lost[e.target.key] = {"char": ch, "status": row.get("status"),
                                           "event": e.id, "ts": e.ts}
                 continue
+        seed = is_seed_event(e)
+        if seed and (lv_of.get(key) == "human" or key in skip_at or key in nochar_at
+                     or (key in out and (lv_of.get(key) == "ai" or key not in seed_at))):
+            continue                # 种子级别最低：晚到的种子不覆盖已有人裁／AI 钉（也不覆盖别的现役字）
         if levels_on:
             lv = event_level(e)
             if lv == "ai" and lv_of.get(key) == "human" and not ai_may_override_human(e):
                 continue            # 后写的 AI 不压人裁
-            lv_of[key] = lv or "ai"
+            lv_of[key] = "seed" if seed else (lv or "ai")
+        if seed:
+            seed_at[key] = {"event": e.id, "ts": e.ts, "char": ch}
+        else:
+            seed_at.pop(key, None)
         out[key] = ch
         skip_at.pop(key, None)
         nochar_at.pop(key, None)
@@ -839,6 +853,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             del lost[k]
     if skipped is not None:
         skipped.update(skip_at)
+    if seeds is not None:
+        seeds.update({k: v for k, v in seed_at.items() if k in out})
     if nochar is not None:
         nochar.update(nochar_at)
     miss = sorted({k for k in no_patch if k not in out})

@@ -452,6 +452,7 @@ class PageAdmit(BaseModel):
     alt_shadow: dict[int, str] = Field(default_factory=dict)
     n_code_fix: int = 0        # pua_code_table：按私用码表改了字的格数；0 不落盘
     n_code_mismatch: int = 0   # pua_code_table：这一遍之后放行字仍≠码表字的格数（人裁与码表冲突等）；0 不落盘
+    n_seed: int = 0            # 冷启动种子（provenance=seed，不算人裁）仍放行的格数，单列统计；0 不落盘（CV4 12-14）
 
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
@@ -464,7 +465,7 @@ class PageAdmit(BaseModel):
             ac = d["alt_cols"]
             d["alt_cols"] = (sorted(int(k) for k in ac) if all((v or "a1") == "a1" for v in ac.values())
                              else {str(k): v for k, v in sorted(ac.items(), key=lambda kv: int(kv[0]))})
-        for k in ("n_code_fix", "n_code_mismatch"):
+        for k in ("n_code_fix", "n_code_mismatch", "n_seed"):
             if isinstance(d, dict) and not d.get(k):
                 d.pop(k, None)
         return d

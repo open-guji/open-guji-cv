@@ -694,6 +694,28 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, 
     return n
 
 
+def _seed_wenyi_pass(out: list, min_votes: int = 2) -> int:
+    """种子格 × 文意缓存（CV4 2026-12-14，GM3 口径 A）。→ 被降回待审的格数。
+
+    `_wenyi_cache_pass` 对种子格（`provenance="seed"`）只记 `evidence.wenyi_vs_seed`。这里：AI 文意**高置信**
+    （缓存 settled 且非 low_conf、采样同字票数 ≥ `min_votes`）判的字≠种子字 → 种子格退回待审（doubt `seed_wenyi_conflict`，
+    保持 AI 分析、不放行、不改字），其余种子格不动（一致或没缓存都照种子字放行）。"""
+    n = 0
+    for c in out:
+        for r in c.chars:
+            if not r.admit or r.provenance != "seed":
+                continue
+            v = (r.evidence or {}).get("wenyi_vs_seed")
+            if not v or v.get("agree") or not v.get("char") or int(v.get("n") or 0) < min_votes:
+                continue
+            _demote(r, "seed_wenyi_conflict")
+            r.evidence = {**(r.evidence or {}), "seed_wenyi_conflict": {k: v.get(k) for k in ("char", "seed_char", "n", "model")}}
+            r.admit, r.channel = False, None
+            r.doubts = list(dict.fromkeys(list(r.doubts or []) + ["seed_wenyi_conflict"]))
+            n += 1
+    return n
+
+
 #: `fold_aspect` 判窄字／宽字的组与字（组 id → (窄字, 宽字)）
 _FOLD_ASPECT_PAIRS = {"ry": ("日", "曰")}
 

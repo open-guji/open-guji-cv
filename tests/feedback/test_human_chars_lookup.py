@@ -236,3 +236,22 @@ def test_unrec_voids_earlier_char_like_figure(tmp_path):
                 _ev("vol01:4:1:4", {"v": "confirm", "shape": "大"}, 3),
                 _ev("vol01:4:1:4", {"v": "figure", "unk": "无法识别"}, 4)])
     assert human_chars("vol01", log) == {}
+
+
+def test_seed_is_lowest_level(tmp_path):
+    """冷启动种子（12-14）：默认给种子字、`seeds` 记现役种子格；人裁／AI 钉盖过种子，晚到的种子不覆盖人裁／AI 钉。"""
+    log = EventLog(tmp_path)
+    seed = lambda ch, seq: _ev("vol01:4:1:%d" % seq, {"v": "confirm", "shape": ch, "level": "human", "source": "cold_start_char_card"}, seq)
+    k = lambda n: "vol01:4:1:%d" % n
+    a = seed("甲", 1)                                                                          # 只有种子
+    b1 = seed("乙", 2); b2 = _ev(k(2), {"v": "confirm", "shape": "丙", "level": "ai"}, 20)       # 种子后 AI → AI 胜
+    c1 = _ev(k(3), {"v": "confirm", "shape": "丁", "level": "ai"}, 30); c2 = seed("戊", 3)      # AI 后种子 → AI 胜
+    d1 = _ev(k(4), {"v": "confirm", "shape": "己", "level": "human"}, 40); d2 = seed("庚", 4)   # 人裁后种子 → 人裁胜
+    e1 = seed("辛", 5); e2 = _ev(k(5), {"v": "confirm", "shape": "壬", "level": "human"}, 50)   # 种子后人裁 → 人裁胜
+    for i, e in enumerate([a, b1, b2, c1, c2, d1, d2, e1, e2]):
+        e.ts = f"2026-12-14T00:00:{i:02d}Z"
+    log.append([a, b1, b2, c1, c2, d1, d2, e1, e2])
+    seeds: dict = {}
+    got = human_chars("vol01", log, seeds=seeds)
+    assert got == {k(1): "甲", k(2): "丙", k(3): "丁", k(4): "己", k(5): "壬"}
+    assert set(seeds) == {k(1)}

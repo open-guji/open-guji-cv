@@ -154,3 +154,17 @@ def test_seed_cell_agree_and_human_cell_still_skipped(tmp_path):
     _put(t, hc, 2, _smp("曰"))
     n, r = _run(t, hc, AMAP)
     assert n == 0 and "wenyi_vs_seed" not in (r[2].evidence or {})          # 真人裁照旧不读
+
+
+def test_seed_wenyi_pass_demotes_only_high_conf_dissent():
+    """种子格：AI 文意高置信判字≠种子字 → 退回待审（doubt seed_wenyi_conflict）；一致、票数不足、没缓存的不动。"""
+    from open_guji_cv.steps.seed_admit_groups import _seed_wenyi_pass
+    vs = lambda ch, seed, n=2: {"wenyi_vs_seed": {"char": ch, "seed_char": seed, "agree": ch == seed, "n": n, "model": "m1"}}
+    recs = [AdmitRec(id=f"{VOL}:1:1:{s}", slot=s, admit=True, char="日", channel="seed", provenance="seed", doubts=[],
+                     evidence={"seed": True, **ev}) for s, ev in
+            {1: vs("曰", "日"), 2: vs("日", "日"), 3: vs("曰", "日", n=1), 4: {}}.items()]
+    n = _seed_wenyi_pass([ColumnAdmit(col=1, chars=recs)])
+    r = {x.slot: x for x in recs}
+    assert n == 1 and not r[1].admit and r[1].char == "日" and r[1].doubts == ["seed_wenyi_conflict"] and r[1].channel is None
+    assert r[1].evidence["demoted_from"]["by"] == "seed_wenyi_conflict"
+    assert all(r[s].admit and r[s].provenance == "seed" for s in (2, 3, 4))
