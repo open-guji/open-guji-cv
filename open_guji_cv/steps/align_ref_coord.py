@@ -293,11 +293,42 @@ class PageMap:
     col_line: dict[int, int] = field(default_factory=dict)
     note: str = ""
     past_leaf: list[int] = field(default_factory=list)  # 按半叶头定位时，整理本这半叶已经没有行的列
+    col_shift: int = 0                        # 逐列本整页错列：各列要对第 c−1+col_shift 行才对得上（`leaf_col_shift`）
 
 
 #: 坐标对位退回原因：按半叶头（邻页定位／页钉位）定位，这一列已过了整理本这半叶的最后一行——
 #: 整理本说这一列没有字（卷末页「…皆附存目」之后、印「乾隆御覽之寶」压着的空栏）。seed_admit 认这句。
 COORD_PAST_LEAF = "整理本这半叶没有这一列"
+
+#: 坐标对位退回原因：逐列本整页错一列——各列整体对整理本半叶的上一行／下一行才对得上，多半是半叶拆页偏了
+#: 一列（一侧裁掉了整理本的一整列、另一侧多出空白列），不是逐格切错，要重拆这一页（后汉书册 30 p53／p114，2026-12-14）。
+COORD_COL_SHIFT = "页图与整理本半叶错一列（疑拆页偏移）"
+COORD_SHIFT_MIN_SIM = 3       # 一列「投票」给某个错位：该错位下字对重合数至少这么多
+COORD_SHIFT_MIN_COLS = 3      # 整页错列至少要这么多列投同一个错位
+COORD_SHIFT_FRAC = 0.8        # 且占投票列的这么多（不错位的列基本不投票）
+
+
+def leaf_col_shift(carriers: list[tuple[int, str]], lines: list[RefLine], base: int) -> tuple[int, int]:
+    """逐列本按半叶头 `base` 定位后，查整页是否错一列：每列在错位 −1／0／+1 三行里挑明显最像的一行投票
+    （同 `map_columns` 的保险口径：≥ 其余两行 +3 且 ≥ 两倍），投 ±1 的列够多、几乎没有列投 0 → (错位, 票数)；否则 (0, 0)。"""
+    from collections import Counter
+    votes: Counter[int] = Counter()
+    for col, c in carriers:
+        if len(c) < 2:
+            continue
+        sims = {d: line_sim(c, lines[base + col - 1 + d]) for d in (-1, 0, 1)
+                if 0 <= base + col - 1 + d < len(lines)}
+        if not sims:
+            continue
+        d, v = max(sims.items(), key=lambda kv: kv[1])
+        rest = max((x for k, x in sims.items() if k != d), default=0)
+        if v >= COORD_SHIFT_MIN_SIM and v >= rest + 3 and v >= 2 * max(rest, 1):
+            votes[d] += 1
+    n = sum(votes.values())
+    for d in (-1, 1):
+        if votes[d] >= COORD_SHIFT_MIN_COLS and votes[d] >= COORD_SHIFT_FRAC * n:
+            return d, votes[d]
+    return 0, 0
 
 
 def map_columns(carriers: list[tuple[int, str]], lines: list[RefLine],
