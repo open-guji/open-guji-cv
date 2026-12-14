@@ -77,7 +77,10 @@ def is_skipped(ctx: BenchCtx, vol, page) -> bool:
 def run_env(pred: Path) -> dict:
     """在冻结出的工作区里跑 cv 的环境（切字大步、事后读产物的体检都用）：不在线问大模型，代码漂移只警告。"""
     env = {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}
+    # 列图等图片缓存也钉在冻结工作区里：执行机给每张单设了共用的 GUJI_CACHE_DIR（manager jobs runner，12-09），
+    # 不钉的话管线把列图写进那里，事后读 pred/ws/cache 的打分（cut-lattice-cover）找不到列图，还会串用别的单的旧缓存（CV0 12-14）
     env.update(GUJI_WORKSPACE=str(pred / "ws"), GUJI_PRODUCTS_DIR=str(pred / "ws" / "products"),
+               GUJI_CACHE_DIR=str(pred / "ws" / "cache"),
                GUJI_CODE_DRIFT="warn", GUJI_DATA_HOME=str(pred / "datahome"), PYTHONIOENCODING="utf-8")
     return env
 
