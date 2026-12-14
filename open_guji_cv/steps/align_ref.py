@@ -2077,6 +2077,13 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
     if pm is None:
         res.coord_note = why
         return
+    if grid and pm.base is not None and lines[pm.base].leaf_start:
+        shift, nv = C.leaf_col_shift(carriers, lines, pm.base)
+        if shift:                 # 整页错一列（多半拆页偏移）：不按错位硬配，整页退回并记专门原因
+            pm.col_line.clear()
+            pm.col_shift = shift
+            res.coord_note = ((res.coord_note + "；") if res.coord_note else "") + (
+                f"整页错一列：{nv} 列要对整理本第 c{shift:+d} 行才对得上，疑拆页偏移（有一列不在本页图上）")
     from ..products.kinds.recog import CoordRec
     legacy = {c.id: c for c in res.chars} if res.anchored else {}
     borrowed = _borrowed_legacy(legacy, pm.col_line, lines) if line_guard else []
@@ -2090,6 +2097,7 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
         li = pm.col_line.get(cc.col)
         if li is None:
             res.coord_fallback[str(cc.col)] = (C.COORD_PAST_LEAF if cc.col in pm.past_leaf
+                                               else C.COORD_COL_SHIFT if pm.col_shift
                                                else "列行对应不成立")
             continue
         ccells = cells.column(cc.col)
