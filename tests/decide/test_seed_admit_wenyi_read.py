@@ -133,3 +133,24 @@ def test_two_models_order_and_conflict(tmp_path):
     _put(b, CELLS, 2, _smp("日"), char="日", model="small")
     n, r = run(b, ["big", "small"])
     assert n == 0 and r[2].evidence["wenyi_seen"]["state"] == "conflict"
+
+
+def test_seed_cell_reads_cache_but_only_records(tmp_path):
+    """冷启动种子格（provenance=seed）：读缓存、只记 wenyi_vs_seed，不改字、不改放行（第四步据此挂待审）。"""
+    cells = {**CELLS, 2: {"admit": True, "char": "日", "provenance": "seed", "channel": "human"}}
+    _put(tmp_path, cells, 2, _smp("曰"))
+    n, r = _run(tmp_path, cells, AMAP)
+    assert n == 0 and (r[2].admit, r[2].char, r[2].provenance) == (True, "日", "seed")
+    vs = r[2].evidence["wenyi_vs_seed"]
+    assert vs["char"] == "曰" and vs["seed_char"] == "日" and vs["agree"] is False and vs["n"] == 2
+
+
+def test_seed_cell_agree_and_human_cell_still_skipped(tmp_path):
+    cells = {**CELLS, 2: {"admit": True, "char": "曰", "provenance": "seed"}}
+    _put(tmp_path, cells, 2, _smp("曰"))
+    assert _run(tmp_path, cells, AMAP)[1][2].evidence["wenyi_vs_seed"]["agree"] is True
+    hc = {**CELLS, 2: {"admit": True, "char": "日", "provenance": "human", "channel": "human"}}
+    t = tmp_path / "h"
+    _put(t, hc, 2, _smp("曰"))
+    n, r = _run(t, hc, AMAP)
+    assert n == 0 and "wenyi_vs_seed" not in (r[2].evidence or {})          # 真人裁照旧不读

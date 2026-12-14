@@ -323,6 +323,23 @@ def counts_as_human(e) -> bool:
     return event_level(e) == "human"
 
 
+#: 字形库冷启动种子（字形卡页人点，`payload.source=cold_start_char_card`；GM4 12-06 口径、用户 12-10 定）：对字形库仍算人，
+#: 但**不算对该格上下文的人裁**——AI 放行（文意判字、majority）不让它压住。名字与 manager `feedback/levels.py` 一致。
+SEED_SOURCES = frozenset({"cold_start_char_card"})
+
+
+def is_seed_event(e) -> bool:
+    """事件是不是冷启动种子（`payload.source` 属 `SEED_SOURCES`）。`e` 可以是 Event 或事件 dict。"""
+    g = e.get if isinstance(e, dict) else (lambda k, d=None: getattr(e, k, d))
+    return (g("payload") or {}).get("source") in SEED_SOURCES
+
+
+def counts_as_human_ruling(e) -> bool:
+    """**对该格上下文的人裁**：`counts_as_human` 且不是种子。产物读者暂不用（`counts_as_pin`／`counts_as_human` 口径不动，
+    种子照常是钉）；第四步按它把种子格标 `provenance="seed"`、不让种子压 AI 文意。"""
+    return counts_as_human(e) and not is_seed_event(e)
+
+
 class EventTarget(BaseModel):
     """事件指向的东西。step + key 是主键；anchor 让它在产物重生后仍可定位。"""
     step: str                       # 产出该单位的 Step id，如 border_detect
