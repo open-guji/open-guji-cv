@@ -608,6 +608,11 @@ def _wenyi_stable(align_page, match_page) -> tuple:
     return wy.stable_maps(align_page, match_page)
 
 
+def _is_seed_rec(r) -> bool:
+    """这一格的现字是不是冷启动种子（第四步 char_decide 标 `provenance="seed"`，或 `evidence.seed`）。"""
+    return r.provenance == "seed" or bool((r.evidence or {}).get("seed"))
+
+
 def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, stable: tuple | None = None) -> int:
     """文意缓存读口（`SeedAdmitParams.wenyi_read`，缺省关；cv 跨板块接口第八节路径①）。→ 放行格净增数。
     条件见 `wenyi_read` 字段说明。键的上下文用**上游稳定字**（`wenyi.CTX_SRC`＝`ref_or_3a`：整理本对位字，没有用 3a 首位候选；
@@ -627,8 +632,9 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, 
     todo = []
     for c in out:
         for r in c.chars:
-            if r.admit or r.provenance == "human" or r.channel == "human":
-                continue
+            seed = _is_seed_rec(r)
+            if not seed and (r.admit or r.provenance == "human" or r.channel == "human"):
+                continue                                 # 种子格（冷启动字卡）不算人裁：照读缓存，但只记证据（见下）
             if (r.id or "")[-1:] in ("a", "b"):
                 continue                                 # 夹注半格一律留人审
             if _WENYI_BLOCK & {d for d in (r.doubts or []) if isinstance(d, str)} or (r.evidence or {}).get("occluded"):
@@ -641,6 +647,7 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, 
     n = 0
     ovr = p.ruling_override_groups
     for r, sha in todo:
+        seed = _is_seed_rec(r)
         ref_ = (amap.get(r.id) or (None,))[0]
         # 同格多套（模型, 提示）并存：按 `wenyi_models`×`wenyi_prompt_shas` 的书写顺序取第一条命中的当主记录（它没定就不放，不往后找）；
         # 后面命中的记录里有 settled 而字不同的 → 两套模型打架，不放
@@ -655,6 +662,16 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, 
         st = rec.get("state")
         if st in ("variant", "blank"):
             r.evidence = {**(r.evidence or {}), "wenyi_seen": {"state": st, "u": umap[r.id]}}   # 只记，不改放行
+            continue
+        if seed:
+            # 种子格（冷启动字卡，不算对该格上下文的人裁；GM3 口径 A，12-14）：只记缓存的判断，不改字、不改放行；
+            # 判字≠种子字（第四步 char_decide 据 evidence.wenyi_vs_seed 决定挂待审）
+            if st == "settled" and not rec.get("low_conf"):
+                vs = wy.votes(rec)
+                c0 = rec.get("char")
+                r.evidence = {**(r.evidence or {}), "wenyi_vs_seed": {
+                    "char": c0, "seed_char": r.char, "agree": c0 == r.char, "n": vs.get(c0, 0) if c0 else 0,
+                    "model": rec.get("model"), "prompt_sha": rec.get("prompt_sha"), "u": umap[r.id], "ctx_sha": sha}}
             continue
         if st != "settled" or rec.get("low_conf"):
             continue
