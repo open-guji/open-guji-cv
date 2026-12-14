@@ -70,6 +70,18 @@
    "human_page": false,
    "uncertain": "human",
    "why": "sheldon 12-14：汨汩记为混用字组，刻形分不清，只按文意判、AI 不看图；人名地名里的仍留人审（in_name 闸）"
+  },
+  "zhou": {
+   "chars": [
+    "冑",
+    "胄"
+   ],
+   "wenyi_kind": "mixed",
+   "layer": "global",
+   "parent": "xjz",
+   "human_page": false,
+   "uncertain": "human",
+   "why": "sheldon 12-14：冑胄算混用字，只按文意判、AI 不看图；人名地名里的仍留人审（in_name 闸）。属注册组 xjz（43 字的杂组）的一部分"
   }
  },
  "overrides": [

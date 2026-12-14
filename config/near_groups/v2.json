@@ -44,10 +44,10 @@
   "shape": 25
  },
  "n_pairs_by_class": {
-  "same": 207,
+  "same": 205,
   "one": 16,
   "related": 48,
-  "veto": 76,
+  "veto": 78,
   "none": 263
  },
  "n_pairs_by_scope": {
@@ -6047,12 +6047,13 @@
     "閒間": {
      "core": true,
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "hydzd",
        "moe",
        "yitizi"
       ],
+      "human": "C",
       "other": [
        "variant?",
        "variant_partial"
@@ -8704,11 +8705,11 @@
     "祇祗": {
      "core": true,
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "moe"
       ],
-      "human": "V",
+      "human": "C",
       "other": [
        "borrow",
        "variant?"
