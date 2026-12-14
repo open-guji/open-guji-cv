@@ -7,6 +7,16 @@
 
 ## [未发版]
 
+## [0.11.2] - 2026-12-14
+
+> 发版说明（CV0）：PATCH，从 v0.11.1 切＋cherry-pick 04f5d51f、5a298b05、36a8dbd3、297d4f37、dda609cd。只动 bench、安装脚本与 Wiki，**指纹对 v0.11.1 0 步变**，各书不用升。底库仍 b40。为 v0.11 护栏重跑。
+
+- 修（v0.11.0 护栏 cut-lattice-cover 全书 FileNotFoundError）：切字 bench 的子进程把 `GUJI_CACHE_DIR` 钉到冻结工作区 `pred/ws/cache`。执行机给每张单设了共用缓存目录（manager jobs runner 12-09 起），管线把列图写到那里，打分读 `pred/ws/cache` 找不到，还可能串用别的单的旧缓存。
+- 修（CV4）：decide-rank 补册清单，非史記书报 no_gold，不再因取不到语料崩。
+- read-rare 缺索引提示补 `guji font fetch`（CV3）。
+- install_release：不再用 cv 入口跑 corpus fetch（是 manager 命令），改提示装 manager 后 `guji corpus fetch`。
+- Wiki 按 v0.11 整体重改（随本版进 main 同步）。
+
 ## [0.11.1] - 2026-12-14
 
 > 发版说明（CV0）：PATCH，从 v0.11.0 切＋cherry-pick a5eab9a（align_ref 整页错一列）。配 manager v0.8.x 不变。
