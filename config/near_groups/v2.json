@@ -20,18 +20,18 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 655,
+ "n_groups": 656,
  "n_registry": 185,
- "n_pair_groups": 470,
- "n_pairs": 609,
+ "n_pair_groups": 471,
+ "n_pairs": 610,
  "n_by_type": {
-  "near": 368,
+  "near": 369,
   "variant": 287
  },
  "n_groups_by_src": {
   "font": 68,
   "hand": 33,
-  "human": 38,
+  "human": 39,
   "near_groups": 521,
   "registry": 185,
   "shape": 25
@@ -39,14 +39,14 @@
  "n_pairs_by_src": {
   "font": 78,
   "hand": 33,
-  "human": 42,
+  "human": 43,
   "near_groups": 572,
   "shape": 25
  },
  "n_pairs_by_class": {
   "same": 207,
   "one": 16,
-  "related": 47,
+  "related": 48,
   "veto": 76,
   "none": 263
  },
@@ -54,7 +54,7 @@
   "font": 124,
   "ids": 275,
   "books": 95,
-  "hand": 32,
+  "hand": 33,
   "none": 83
  },
  "books": [],
@@ -22990,6 +22990,40 @@
    },
    "src": [
     "near_groups"
+   ],
+   "type": "near"
+  },
+  "p:汨汩": {
+   "chars": [
+    "汨",
+    "汩"
+   ],
+   "handling": {
+    "methods": [],
+    "context": true,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null,
+    "note": "汨汩：sheldon 12-14 记为混用字组，只按文意判、不做字形区分、AI 不看图"
+   },
+   "methods": [],
+   "pairs": {
+    "汨汩": {
+     "dict": {
+      "class": "related",
+      "other": [
+       "variant?",
+       "variant_partial"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "human"
+     ]
+    }
+   },
+   "src": [
+    "human"
    ],
    "type": "near"
   },
