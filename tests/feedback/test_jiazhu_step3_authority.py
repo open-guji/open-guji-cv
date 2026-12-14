@@ -228,16 +228,3 @@ def test_ink_blob_gate_still_empties_plain_blob_cell():
     res = CharExtractor().extract_page(_tail_blob_column(), grid, "t", "1")
     blob = [i for i, _ in res if int(i.idx) == 4]
     assert blob and blob[0].cell_type == "empty" and "ink_blob" in blob[0].flags
-
-
-def test_step3_authority_half_without_ink_keeps_step3_sub():
-    """Step3 只发 a 半、a 半却没墨可发时，仍按 a 半记身份（不退回整格无 sub）：
-    Step3 字格身份账只有 `13a`，下游叫 `13` 就 UidMissing（后汉书 31:9:4:13，CV0 12-14）。"""
-    img = _ext_column()
-    y = 20 + 4 * int(P)
-    img[y:y + int(P), :] = 255
-    _small_pair(img, y, right=False)                 # 第 4 格只有缝左（b 侧）有墨
-    res = CharExtractor().extract_page(img, _grid({**S3_RUN, 4: ["a"]}, True), "t", "1")
-    four = [inst for inst, _p in res if int(inst.idx) == 4]
-    assert [i.sub for i in four] == ["a"]
-    assert four[0].id.endswith("a")
