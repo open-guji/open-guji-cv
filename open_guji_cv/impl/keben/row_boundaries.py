@@ -1832,6 +1832,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_net: str = "",
                     nested_pair_gate: float = 0.0,
                     nested_note: bool = False,
+                    forced_jz_net_veto: bool = False,
                     jiazhu_seam_snap: float = 0.0,
                     grid_adjust=None,
                     jiazhu_heads=None,
@@ -2171,24 +2172,37 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             return r
         entries = [(p, _gc(p) if p in nonblank else None) for p in sorted(patches)]
         runs = jiazhu_split.link_runs(entries, cc_min=jiazhu_cc_min)
+        # `forced_jz_net_veto`（书级）：表（layout_prior）说是夹注、单格判据量不出缝、分类器又以 ≥P_VETO 判「大字」的格，不当强制夹注——
+        # 表错位时（页缘半列没认出、表整体错一列，汉书 23 p5 c3 的 10–21 格＝12 个正文大字被表按夹注拆成 a/b 半格）几何比表可信。
+        # 要 `jiazhu_net` 开着；分类器要先于强制并段跑，所以在这里提前算。
+        jz_p: dict[int, np.ndarray] = {}
+        veto_forced: set[int] = set()
+        if jiazhu_net:
+            jz_p = _jznet.classify(jiazhu_net, col_gray[:, x_lo:x_hi],
+                                   {k + 1: (bounds[k], bounds[k + 1]) for k in range(n_slots) if k + 1 in nonblank})
+            if forced_jz_net_veto and forced_jiazhu:
+                meas_ = {p_ for p_, r_ in entries if r_ is not None}
+                veto_forced = {pos for pos in nonblank
+                               if _pos_to_slot(pos, n_raised) in forced_jiazhu and pos not in meas_
+                               and pos in jz_p and float(jz_p[pos][_jznet.BIG]) >= _jznet.P_VETO}
+
+        def _forced(pos) -> bool:
+            return bool(forced_jiazhu) and _pos_to_slot(pos, n_raised) in forced_jiazhu and pos not in veto_forced
         # 人指认的雙行小注：不看判据，从中间拆（见 `forced_jiazhu` 说明）。**必须在 `adopt_run_tails`
         # 之前并进 runs**：紧随其后的奇数字末行（右半单字）才会被当段尾收成 `jiazhu_a`，而不是自成單行小注。
         for pos in sorted(nonblank):
-            if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu and pos not in runs:
+            if _forced(pos) and pos not in runs:
                 cx_forced = jiazhu_split.forced_split_center(jzp[pos], ink_threshold)
                 if cx_forced is not None and (jiazhu_pair_ok is None
                                               or jiazhu_pair_ok(jzp[pos], ink_threshold, forced=True)):
                     runs[pos] = cx_forced
         # 格类型分类器（`jiazhu_net`，书级开关）：补判据没认出的並排两小字格、摘判据认下的大字格（见 `jiazhu_net` 模块头）。
         # 在书级 `jiazhu_heads`、段端收编之前：补进来的格也能当段端往下收编；判成大字的格不许被收编。
-        jz_p: dict[int, np.ndarray] = {}
         jz_big: set[int] = set()
         if jiazhu_net:
-            jz_p = _jznet.classify(jiazhu_net, col_gray[:, x_lo:x_hi],
-                                   {k + 1: (bounds[k], bounds[k + 1]) for k in range(n_slots) if k + 1 in nonblank})
             jz_big = _jznet.second_opinion(
                 jz_p, runs, measured={p_: r_[0] for p_, r_ in entries if r_ is not None},
-                keep={pos for pos in nonblank if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu},
+                keep={pos for pos in nonblank if _forced(pos)},
                 split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold))
         if jiazhu_pair_wide_aspect > 0 and jz_big:
             # 分类器判大字、墨框却扁到不像一个字（宽高比 ≥ 阈值）的格不听它的：两个小字并排（全唐文 115:5:1「賀｜桓」末行）
@@ -2264,7 +2278,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
         if jz_p and not _mid_rule_line(col_ink):
             _jznet.adopt_half_tails(
                 jz_p, runs, tail_a,
-                keep={pos for pos in nonblank if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu}
+                keep={pos for pos in nonblank if _forced(pos)}
                 | set(solo) | one_half | main_pos,
                 lone_veto={q for p_ in solo for q in (p_ - 1, p_ + 1)},
                 split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold),
@@ -2292,7 +2306,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 pr_ = jz_p.get(pos)
                 if pr_ is None or float(pr_[_jznet.BIG]) > jiazhu_split.NN_P_BIG_MAX:
                     continue
-                if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu:
+                if _forced(pos):
                     continue
                 got = jiazhu_split.nested_find(jzp[pos] < ink_threshold)
                 if got is not None:

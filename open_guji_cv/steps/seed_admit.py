@@ -434,6 +434,7 @@ class SeedAdmitStep(Step):
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         out = self._run_page_alt(ctx, page)
+        _recount(ctx, page, out[ADMIT_STEP_ACTIVE])
         # P3a-2（2026-11-28）收尾直接写送审原因与选形来源：只读本页产物、不改放行（见 char_decide_reasons 模块头）
         from .char_decide_reasons import stamp_page
         try:
@@ -1627,6 +1628,20 @@ class SeedAdmitStep(Step):
         return {ADMIT_STEP_ACTIVE: PageAdmit(page=page, n_auto=n_auto, n_excluded=n_excluded,
                                         n_review=n_review, columns=out,
                                         n_code_fix=n_code_fix, n_code_mismatch=n_code_mismatch)}
+
+
+def _recount(ctx: RunContext, page: int, res: "PageAdmit") -> None:
+    """页头 n_auto／n_review 按本页各格最终放行结果重算（CV0 12-13）。
+
+    各后处理遍各自返回净增数、页头逐遍加减，有一遍多报就会错位（汉书 28 p56、29 p36／p43：
+    3a 裁定放行 vis_ruling 的页 n_review 少 1、n_auto 多 1，总数不变）。格的 admit 才是真值：
+    n_auto＝放行格数，n_review＝未放行且不在排除名单（doubts 含 excluded）的格数。n_excluded 不动。"""
+    recs = [r for col in (res.columns or []) for r in (col.chars or [])]
+    auto = sum(1 for r in recs if r.admit)
+    review = sum(1 for r in recs if not r.admit and "excluded" not in (r.doubts or []))
+    if (auto, review) != (res.n_auto, res.n_review):
+        ctx.log(f"seed_admit p{page}: 页头计数按各格重算 n_auto {res.n_auto}→{auto}、n_review {res.n_review}→{review}")
+        res.n_auto, res.n_review = auto, review
 
 
 def _align(ctx: RunContext, page: int) -> dict[str, tuple[str, str]]:

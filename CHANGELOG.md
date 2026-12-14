@@ -6,6 +6,14 @@
 
 ## [未发版]
 
+## [0.10.73] - 2026-12-14
+
+> 发版说明（CV0）：PATCH，从 v0.10.72 切＋cherry-pick 126698e9（char_decide 页头计数重算）、4a14baf5（CV2 row_segment.forced_jz_net_veto，缺省关）。
+> - **指纹变更：char_decide 起过期**（char_decide、cell_state、group_decision；修页头计数的行为改变，不登 code_equiv）。出过 v0.1 的册不重跑。底库仍 b40。汉书书层开 `params.row_segment.forced_jz_net_veto: true` 的册 row_segment 起按参数变重跑。
+
+- 修（汉书 28 p56、29 p36／p43）：char_decide 页头 n_auto／n_review 收尾时按各格最终放没放行重数（n_excluded 不动）。此前 3a 看图放行的页页头多算 1 个放行、少算 1 个待审，总数不变。
+- PATCH（12-14，CV2，汉书 23 p5–7 正文大字被误切成夹注半格）：新增 `row_segment.forced_jz_net_veto`（缺省关，关时不进参数哈希、逐字节不变，已登记 code_equiv）：格位表（daizhige）说夹注、单格判据量不出缝、`jiazhu_net` 判大字 ≥0.9 的格不走强制拆夹注。根因是 daizhige 格位表在页缘半列没认出的页上整体错一列。汉书 23 整册 A/B：只动 p5–7 的 14 列（看图全修对）、其余零变化；02/26/06/01 隔页抽样共 4983 列只 3 列变、全是修对。配 manager `guji seg pin --whole`（夹注 a/b 并回整格）。
+
 ## [0.10.72] - 2026-12-13
 
 > 发版说明（CV0）：PATCH，从 v0.10.71 切＋cherry-pick 19a25df7、8a83ea52（groups/release_gate 按用户 12-13 定的 3a 新口径：高置信即放含 ref_gap，中置信≥1、低置信≥2 证据，diff_hold 全置信度拦；ctx_release_gate strong 按高置信放、非 strong 按中置信要证据）。配 manager 含 587d2336 的版本。另带 f89e95ac＋872efd8d＋cf12bdfa（wenyi.json：千干 global mixed 进 A 档，用户 12-12 特批；戍戌进混用组，用户 12-13 定）。
