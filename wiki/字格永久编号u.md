@@ -1,6 +1,6 @@
 # 字格永久编号 u（cv 侧）
 
-> 2026-11-26 写。u 怎么发号、身份账长什么样、存量怎么迁，看 guji-manager Wiki 的 [字格永久编号 u 与身份账](https://github.com/open-guji/guji-manager/wiki/字格永久编号u与身份账)。这一页讲**图像引擎这边**：cv 在哪里用 u、怎么给一部书打开、出了问题先查什么。字段与版本号的准确清单在仓里 [doc/参考/字格永久编号u.md](https://github.com/open-guji/open-guji-cv/blob/dev/doc/参考/字格永久编号u.md)。
+> 2026-11-26 写，2026-12-14 按 v0.11 改（`ruling_by_u` v0.10.34 起缺省开；人裁按 u 绑格 v0.10.16 起缺省开）。u 怎么发号、身份账长什么样、存量怎么迁，看 guji-manager Wiki 的 [字格永久编号 u 与身份账](https://github.com/open-guji/guji-manager/wiki/字格永久编号u与身份账)。这一页讲**图像引擎这边**：cv 在哪里用 u、怎么给一部书打开、出了问题先查什么。字段与版本号的准确清单在仓里 [doc/参考/字格永久编号u.md](https://github.com/open-guji/open-guji-cv/blob/dev/doc/参考/字格永久编号u.md)。
 
 ## u 是什么
 
@@ -18,7 +18,8 @@
 |---|---|
 | 发 u、记身份账 `feedback/uid/<册>.jsonl` | guji-manager（`guji uid …`；标 main 时自动入账） |
 | 人裁、裁定、待审条目、网站票、book-text 上写 u | guji-manager |
-| **按 u 查文意裁定** | **cv**（定字收尾 `seed_admit`／`char_decide`，书级开关 `ruling_by_u`） |
+| **按 u 查文意裁定** | **cv**（定字收尾 `char_decide`，开关 `ruling_by_u`，v0.10.34 起缺省开） |
+| **人裁按 u 绑格** | **cv**（`char_decide`，开关 `human_by_u`／`human_u_prefer`，v0.10.16 起缺省开） |
 | 产物里带 u | 不带。cv 产物仍只写格号，u 在导出 book-text 时由 manager 按账补上 |
 
 ## cv 怎么用 u：查文意裁定
@@ -39,24 +40,23 @@ flowchart LR
 
 **实例**（史記 11-25 补跑，和 v0.2 main 逐格比）：20 册 66:8:10，原来落待审（机器拟「兮」），按 u 找到文意裁定改放「公」：上下文是「孫文子寗惠子共立定**公**弟秋為衞」，对；35 册 42:6:9 同样由「恕」改放「如」：「集解**如**淳曰」，对。殿本 vol01–20 开了以后与原 main 逐格比较，新命中的都是人裁或裁定，放错 0 格。
 
-## 怎么给一部书打开
+## 开关与缺省
 
-在中心库数据目录的书级缺省 `config/book_defaults.yaml`（或某一册的册配置）里写：
+`ruling_by_u` **v0.10.34 起缺省开**（CV0 12-05 开关审计：殿本、全唐文、史記、脉经、北行书层早已开着，汉书、文淵閣其余史书、朱楓林集、幼學原来漏开，人裁重切后按 u 找不回）。要关回旧行为在书层写：
 
 ```yaml
 params:
-  seed_admit:
-    ruling_by_u: true
+  char_decide:
+    ruling_by_u: false
 ```
 
-推库，然后从 `seed_admit` 起重跑（任务库 `guji pipeline job submit … --from seed_admit`，缺省就是 force）。要点：
+要点：
 
-- 开关缺省关，关着的书产物一个字节都不变。
-- 打开的那几册 `seed_admit` 起往下判过期，这是预期的。
-- 身份账和裁定都是**数据**，不进产物指纹：账有了新页、或者新写了一批带 u 的裁定，`guji status` 不会报过期，要自己从 `seed_admit` 起 force 重跑。
+- 书层写过 `true` 的册指纹不变；没写键的册升到 v0.10.34 起 `char_decide` 往下判过期，这是预期的，出过 v0.1 的册只标过期、不重跑。
+- 身份账和裁定都是**数据**，不进产物指纹：账有了新页、或者新写了一批带 u 的裁定，`guji status` 不会报过期，要自己从 `char_decide` 起 force 重跑。
 - 书得先有身份账（manager `guji uid init`／标 main 自动入账）。账里查不到这一页这次切分的，就当这页没有 u，**不会退回去按格号查**。
 
-殿本、史記、全唐文 2026-11-25 起已经整部书打开。
+殿本、史記、全唐文 2026-11-25 起已经整部书打开；v0.10.34 起所有书缺省打开。
 
 ## 用哪个 cv 版本
 
@@ -69,15 +69,15 @@ params:
 
 **整理脚本导出**指整理脚本（`zl.py` 等，2026-12-04 起在 guji-manager `tools/zhengli/`；`republish.py`、`proof_cycle.py` 已于 2026-11-27 退役删除）出 book-text 用的 char 导出。上表版本起它们改调 guji-manager 的导出器（要 manager ≥0.6.20，`zl` 要 ≥0.6.21），册有身份账时每格带 `u`（char v0.6）。版本不够时出的导出不带 u，推 book-text 会报「旧版已有 u，新版把 u 全丢了」。遇到先升 cv、把 `_cycle/*/export` 重出一遍。这几处只改脚本，产物指纹不变，钉旧版的册不用改钉。
 
-## 两件 cv **不**按 u 做的事
+## 人裁按 u 绑格（v0.10.16 起缺省开）
 
-### 人裁绑定
+裁定事件里 manager 会写 `target.anchor.u`。v0.10.16 起 `human_by_u`、`human_u_prefer` 缺省开（CV0 12-02 定）：人裁按 u 绑格，而且 u 优先，有框也按 u 绑，框只作旁证；u 与框不一致记 `warn=rebind`。
 
-裁定事件里 manager 会写 `target.anchor.u`，但 cv 把人裁落到格上时（`bindings.py`）**仍按锚框和图像指纹**找格，不按 u。原因是绑定表本来就靠原图坐标，跨重切是稳的，不需要 u。
+**只有人裁按 u 绑**（v0.10.17 紧急修 v0.10.16 的误绑）：只有 `actor=user`、`level` 为 human 或缺失（且不在批次覆盖表）的裁定按 u 绑；`actor=model`、`level=ai／machine`、actor 缺失的都照老路径按锚框和格号当钉。要关回旧行为在书层写 `human_by_u: false`（写 false 的指纹不变）。
 
-这带来一个要注意的地方：u 迁移时给旧人裁抄的 `~u` 件（id 后缀 `~u`）如果只有 u、没有框，cv 找不到格，会判 `unanchored`、不采信这条人裁。11-25 殿本 vol16 就有 3 条网站精校人裁因此退回待审。manager `guji uid anchor-fill` 已经按身份账给全库 `~u` 件补了框，补完从 `seed_admit` 重跑就回到 `human` 通道。以后再迁裁定事件也必须带锚。
+老路径要注意：u 迁移时给旧人裁抄的 `~u` 件（id 后缀 `~u`）如果只有 u、没有框，按框找不到格会判 `unanchored`。manager `guji uid anchor-fill` 已经按身份账给全库 `~u` 件补了框；以后再迁裁定事件也必须带锚。
 
-### 字形库刻例的键
+## 一件 cv **不**按 u 做的事：字形库刻例的键
 
 字形库里每个刻例的 id 是入库那一刻的格号（`v2:册:页:列:格`）。**重切后不改键**：cv 读库时拿刻例的原格号去找同一格号的裁定事件，看那条事件现在绑到哪一格，跟着落过去。事件不改键，库也不改键，两边才对得上；只改库的键，就会对上新格号上别的字的事件。`guji feedback rekey-cells` 只在换图源（事件也一起迁）时用。
 
@@ -85,8 +85,8 @@ params:
 
 | 现象 | 先查 |
 |---|---|
-| 开了 `ruling_by_u` 但没有任何 `ruling_key: "u"` | 账里有没有本页**当前**切分那一行（`guji uid show <册> --cell <格号>`）；裁定库里有没有带 `u` 的裁定；有没有从 `seed_admit` 起 force 重跑 |
-| 重跑后人裁格退回待审，`human_unbound.event` 以 `~u` 结尾、`status: unanchored` | 那条 `~u` 件没有锚框，补锚（manager `guji uid anchor-fill`）后重跑 |
+| 没有任何 `ruling_key: "u"` | 书层是不是写了 `ruling_by_u: false`；账里有没有本页**当前**切分那一行（`guji uid show <册> --cell <格号>`）；裁定库里有没有带 `u` 的裁定；有没有从 `char_decide` 起 force 重跑 |
+| 重跑后人裁格退回待审，`human_unbound.event` 以 `~u` 结尾、`status: unanchored` | 那条是模型／AI 裁定或关了 `human_by_u` 走老路径，又没有锚框：补锚（manager `guji uid anchor-fill`）后重跑 |
 | 推 book-text 报 u 全丢了 | cv 版本是否到上表「整理脚本导出带 u」那一列；导出是不是旧版出的 |
 | 标 main 后账尾没有新行 | 切分没变时只记一行册级 `src=sync`；什么都没有就 `guji uid sync <册> --label <包>` 补 |
 

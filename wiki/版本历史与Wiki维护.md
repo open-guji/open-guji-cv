@@ -22,6 +22,19 @@
 
 每个 MINOR 一段：这一版多了什么。逐版细节见仓里 [CHANGELOG.md](https://github.com/open-guji/open-guji-cv/blob/dev/CHANGELOG.md)（含全部 PATCH）和 [RELEASES.md](https://github.com/open-guji/open-guji-cv/blob/dev/RELEASES.md)（MINOR 的发版说明）。
 
+### v0.11（2026-12-14，v0.11.0）：开关大批缺省开、3f、AI 放行闸、单字决定进中心库
+
+v0.10.0 之后发了 73 个 PATCH（v0.10.1–v0.10.73，11-29 到 12-14）。v0.10.9 起定了「开关改缺省照常发 PATCH」，所以这一轮的行为变化大多已在 PATCH 里发出；v0.11.0 本身（Sheldon 令「cv manager 都升一次 minor」）带的是册名统一（**需 guji-manager v0.8.0 同期**）、组层带模型、读口不采信 `events/` 里的 confirm 旧镜像。底库从 b36 升到 b40。
+
+- **新小步 3f 外部单字 OCR `glyph_ocr`**（v0.10.32，CV3，缺省关）：Unicode 出字模型每格前 50，给 3c 并候选、给收尾当证据，分不进任何放行判断。按 2026-11-28 的规矩这本该同批改 Wiki，当时没改，这次补上（3 识字、管线全景、流程图）。
+- **缺省开**：3b 通用组（79 个 `flow_shape` 组）、3d `cell_traits`、识字收尾 `glyph_analyzer`；3a 通用相似度模型 `glyph_sim_base_v1`；1b `outer_scale`、`head_raise_pretrack`；印章 `unified`（`stain_fit` 开过又改回关）；切字二十来个开关（2b `inner_bar_span`、列几何 `col_kind_guess`、2d `jiazhu_net`／`jiazhu_rows`／`roster_dense_refit`、2e 切字八项与 `end_rule_trim`／`side_rule_trim`／`own_ink_trim` 等）；出口闸字框质量模型 `cellq_v2` 打分（只打分不多拦）与一批只记不拦的格旗；定字 `human_by_u`／`human_u_prefer`／`ruling_by_u`、`iron_cp_tie`、圈号 ○ 按符号放行、`ref_diff_blind_hold`、`edge_pair_follow_ref`。写旧值保旧行为，**不要写 null**。
+- **AI 放行闸**（v0.10.32 起，12-13 新口径）：看图裁定、文意通道放行前按 B／A／G／C 分档、按高中低置信要 0／1／2 个其他证据；与 manager 共用 `groups/release_gate.py`。
+- **单字决定进中心库 `text_decision`**（v0.10.68）：本机 `decisions/<册>.jsonl`，新决定进 `decisions/pending/`；v0.11.0 起不再采信 `events/` 里 confirm 旧镜像。读口认「无法识别字」`unrec`。
+- **组层带模型**（v0.11.0）：书数据目录里没有的组内模型文件回落到配置组的只读副本。**册名统一**（v0.11.0）：读事件、读格位表不再换旧册名。
+- 其它：夹注嵌套小注坐标（`6ba`）、Kanripo 缺字占位 `□■⬤▲`、待审原因标签校准（C01／P01／L01）、混用字组 `wenyi.json`（千干、戍戌）、钉子判过期补全、各步 bench 收进 cv `eval/`（`guji bench run`）与 decide bench 两段走、自由字体出 git、新书（康熙字典、全上古文、文淵閣其余史书）的缺省关开关。
+- 页面改了：首页、侧栏、管线全景（3f、缺省表、配置分层与组层带模型、过期）、1 版面、印章、2 切字（缺省开总表、字框质量模型、新格旗、bench）、3 识字（3f 新节、3b 通用组、3d 与收尾缺省开、相似度模型）、4 定字（AI 放行闸、缺省开总表、text_decision、待审原因、bench 口径）、字组与异体、字格永久编号 u（人裁按 u 绑已缺省开，原「cv 不按 u 绑人裁」一节作废）、产物与数据（底库 b40、字体出 git、册名统一）、实验与评测、运行与运维（配套版本与环境）、各书一览。流程图（`make_flow.py`、`make_flow_a4.py`）加 3f，并改正 3b／3d／4c／4d 过时的「缺省关」标注后重出。
+- **截图没有重出**：本次在云端会话里做，没有各书工作区和 v0.11 main 产物包，`make_shots.py` 跑不了；切字、定字缺省改了不少，截图里的格框、放行结果与 v0.11 产物会有出入，图注仍按截图当时的版本读。等有 v0.11 main 包的机器按维护规矩第 4 步重出。
+
 ### v0.10（2026-11-29，v0.10.0）：写本共用实现、配置组层、4c／4d 缺省开
 
 - **写本共用切分实现** `impl/wenben`（11-29 用户定「写本共用切分代码放回 cv」，CV2 实现，cv #2192）：史記书仓 `code/` k28 的六个模块（职名页、职名按字形库重切、雙行小注逐步切、大印剔印泥、发前清格、follow_ref 钩子）搬回 cv，书配置或组配置写 `seg_impl: wenben` 打开；查找顺序书仓 `code/` ＞ 共用实现 ＞ 缺省实现。史記换用后各步指纹逐位不变；汉书卷题锚点写 `row_segment.roster_title_anchor`。
