@@ -149,3 +149,25 @@ def test_half_note_solo_cell_without_runs_is_emitted_as_a_half():
     r = fit_mod.segment_column(img, period=SLOT_H, n_body_slots=N_SLOTS, ref_w=COL_W, half_notes={15})
     assert {sub: c.kind for sub, c in _cells(r)[15].items()} == {"a": "jiazhu_a"}
 
+
+
+def test_forced_jz_net_veto_drops_forced_split_when_net_says_big(monkeypatch):
+    """`forced_jz_net_veto`（2026-12-14，汉书 23 p5–7：格位表错一列，正文大字被表按夹注拆成 a/b）：
+    表说夹注、单格判据量不出缝、分类器判大字 ≥0.9 的格不走强制拆；分类器没判大字的照拆；关着逐字节不变。"""
+    from open_guji_cv.impl.keben import jiazhu_net as jn
+    big = np.array([0.99, 0.005, 0.005], dtype=np.float32)
+    pair = np.array([0.05, 0.9, 0.05], dtype=np.float32)
+
+    def fake_classify(name, col, bounds):
+        return {pos: (big if pos in (3, 4) else pair) for pos in bounds}
+    monkeypatch.setattr(jn, "classify", fake_classify)
+    img = _column()                                     # 全是整宽大字块（判据量不出缝）
+    kw = dict(period=SLOT_H, n_body_slots=N_SLOTS, ref_w=COL_W, forced_jiazhu={3, 4, 5}, jiazhu_net="x")
+    off = fit_mod.segment_column(img, **kw)
+    on = fit_mod.segment_column(img, forced_jz_net_veto=True, **kw)
+    assert off is not None and on is not None
+    c_off, c_on = _cells(off), _cells(on)
+    assert sorted(c_off[3]) == ["a", "b"] and sorted(c_off[4]) == ["a", "b"]      # 关：照旧强制拆
+    assert sorted(c_on[3]) == [""] and sorted(c_on[4]) == [""]                    # 开：分类器判大字的两格并回整格
+    assert sorted(c_on[5]) == ["a", "b"]                                          # 分类器没判大字的仍强制拆
+    assert [c.slot for c in on.cells if c.slot not in (3, 4, 5)] == [c.slot for c in off.cells if c.slot not in (3, 4, 5)]
