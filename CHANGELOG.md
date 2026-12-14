@@ -10,7 +10,7 @@
 ## [0.11.0] - 2026-12-14
 
 > 发版说明（Web，Sheldon 令「cv manager 都升一次 minor」）：MINOR，从 dev 切，**需 manager v0.8.0 同期**（册名统一）。含本版新加的：读口不采信 events/ 里 confirm 旧镜像（text_decision 切换收尾）。其余见下各条。
-> - 指纹变更：见发版 PR／tag 说明（check_fp_change 结果）。
+> - **指纹变更：row_segment、align_ref、char_decide、cell_state、group_decision、glyph_near、glyph_vis、glyph_analyzer、decide_gate 起过期**（随 dev 上攒的改动：册名统一、组层带模型、row_segment／char_decide 等；不登 code_equiv）。出过 v0.1 的册不重跑，只标过期。底库仍 b40。
 
 - PATCH（12-14，Web，text_decision 切换收尾）：有 `decisions/` 的数据目录里，`EventLog.read`／`read_cached` 与 `core.event_files.iter_event_records` 不再采信 `events/*.jsonl` 里的 `kind=confirm` 行（events 表旧行镜像，含 text_decision 已删的 6,905 行）；`raw=True` 不动，没切的目录不变。
 - PATCH（12-14，QTW 4a 试跑，问题清单 #2）：`guji --version`／`-V` 等同 `guji version`（原来 argparse 报「unrecognized arguments」）。只改入口 cli_v2，不碰 Step，产物不变。
