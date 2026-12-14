@@ -44,10 +44,10 @@
   "shape": 25
  },
  "n_pairs_by_class": {
-  "same": 205,
+  "same": 203,
   "one": 16,
   "related": 48,
-  "veto": 78,
+  "veto": 80,
   "none": 263
  },
  "n_pairs_by_scope": {
@@ -8560,11 +8560,11 @@
     "仝全": {
      "core": true,
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "moe"
       ],
-      "human": "V",
+      "human": "C",
       "other": [
        "variant?"
       ]
@@ -8732,11 +8732,12 @@
     "釆采": {
      "core": true,
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "moe",
        "yitizi"
       ],
+      "human": "C",
       "other": [
        "variant?"
       ]
