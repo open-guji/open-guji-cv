@@ -795,6 +795,24 @@ def _n_chars(cells) -> int:
     return sum(1 for c in cells if c.kind != "blank")
 
 
+#: `forced_jz_net_veto` 开着时，逐步切（`jiazhu_step.apply`）切出的格高不到这么多格（period 倍数）就当碎条：
+#: 夹注行格高实测 0.83–1.16 格（汉书 12/13/15/32/35 册 26902 个 a 半格，≥0.5 格者 99.9%），碎条是整理本说有夹注、图上却是大字时把 5 格压进不到 2 格高里
+STEP_SLIVER = 0.55
+
+
+def _step_guard(r0, r1, fl, period):
+    """逐步切结果核一道：出现碎条格（高不到 STEP_SLIVER 格、原来没有）就退回切前的 r0，旗里记下。"""
+    if r1 is r0 or not period:
+        return r1, fl
+    lim = STEP_SLIVER * float(period)
+    had = {(c.slot, c.kind) for c in r0.cells if c.kind != "blank" and (c.y1 - c.y0) < lim}
+    bad = [c for c in r1.cells if c.kind != "blank" and (c.y1 - c.y0) < lim and (c.slot, c.kind) not in had]
+    if bad:
+        return r0, [f"jiazhu_step_sliver：逐步切切出 {len(bad)} 个格高不到 {STEP_SLIVER} 格的碎条（slot {bad[0].slot} 起），"
+                    "图上不是夹注行（格位表错位），退回切前"]
+    return r1, fl
+
+
 _JZ_STEP = "open_guji_cv.impl.keben.jiazhu_step"
 _SEAL_INK = "open_guji_cv.impl.keben.seal_ink"
 _ROW_HOOKS = "open_guji_cv.impl.keben.row_hooks"
@@ -2573,8 +2591,11 @@ class RowSegmentStep(Step):
                 prior_flags = list(prior_flags) + bnet_flags
                 bnet_flags.clear()
             if step_notes is not None and lay is not None and not human_col and step_notes.get(gc.col):
+                r_pre = r
                 r, fl_ = _step_impl.apply(r, img, gc.content_x or (0.0, float(img.shape[1])), gate.period,
                                           step_notes[gc.col], p.ink_threshold, reading_order=reading_order)
+                if p.forced_jz_net_veto:
+                    r, fl_ = _step_guard(r_pre, r, fl_, gate.period)
                 prior_flags = list(prior_flags) + fl_
 
             def _emit(r, base, prior_flags, lay, occ, n_raised_col):
@@ -2668,8 +2689,11 @@ class RowSegmentStep(Step):
                     alt_fl = ["alt_cut：不带先验的备选格网（align_ref 坐标对位按吻合数挑）"]
                     # 有意不要求 lay：备选格网本就不带版式先验，夹注段分法取自整理本页钉，与先验无关，照样逐步切
                     if step_notes is not None and not human_col and step_notes.get(gc.col):
+                        ra_pre = ra
                         ra, fl_ = _step_impl.apply(ra, img, gc.content_x or (0.0, float(img.shape[1])), gate.period,
                                                    step_notes[gc.col], p.ink_threshold, reading_order=reading_order)
+                        if p.forced_jz_net_veto:
+                            ra, fl_ = _step_guard(ra_pre, ra, fl_, gate.period)
                         alt_fl += fl_
                     ca = _emit(ra, dict(base, n_raised=gate_raised, top_slack=gc.top_slack),
                                alt_fl, None, occ, gate_raised)
