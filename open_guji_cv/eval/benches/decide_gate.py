@@ -30,7 +30,7 @@ def run(ctx: BenchCtx) -> Path:
     for v in D._vols(ctx):
         runs += ["--run", f"{D.dws(ctx.book)}/{v}={ctx.work / 'exp' / f'bench-{D.dws(ctx.book)}-{v}' / 'A' / v}"]
     cmd = [sys.executable, str(here / "gate_bench.py")] + runs + [
-        "--baseline", str(pred), "--out", str(ctx.work / "gate.json"), "--tsv", str(ctx.work / "gate-cells.tsv")]
+        "--ws", f"{D.dws(ctx.book)}={ctx.res['ws']}", "--baseline", str(pred), "--out", str(ctx.work / "gate.json"), "--tsv", str(ctx.work / "gate-cells.tsv")]
     D._call(cmd, ctx, "gate.log")
     return ctx.work / "gate.json"
 
@@ -75,7 +75,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    score_rev=6,  # 6：缺页的金标格记 missing 并入缺样本率，char_decide 缺／空不再退读快照 seed_admit（CV0 12-02，不可与旧值直比）；2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：gate_bench 改读本次 char_decide（之前读到快照带进来的旧 seed_admit）并按备选列换格号（CV4 12-02）；5：异体只认生产图（12-02）
+    score_rev=7,  # 7：金标字与产物字按本书码位表规范化再比（CV4 12-14，不可与旧值直比）；6：缺页的金标格记 missing 并入缺样本率，char_decide 缺／空不再退读快照 seed_admit（CV0 12-02，不可与旧值直比）；2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：gate_bench 改读本次 char_decide（之前读到快照带进来的旧 seed_admit）并按备选列换格号（CV4 12-02）；5：异体只认生产图（12-02）
     id="decide-gate", title="decide_gate 检测（放错字检出率、放对误报率）",
     steps=("decide_gate",), owner="CV4", gold=dict(D.GOLD),
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="detect_rate", run=run, score=score,

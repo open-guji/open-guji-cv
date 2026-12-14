@@ -33,6 +33,7 @@ def main() -> None:
     ap.add_argument("--baseline", action="append", required=True)
     ap.add_argument("--overlay", action="store_true")
     ap.add_argument("--items", action="append", default=[], help="decide-bench items.jsonl（取现行金标字重算 outcome：冻结后改过金标的格以它为准）")
+    ap.add_argument("--ws", action="append", default=[], help="工作区id=目录：按本书码位表规范化再比字（同 score.py）")
     ap.add_argument("--out")
     ap.add_argument("--tsv")
     ap.add_argument("--group", action="store_true", help="也跑 group_without_4d（缺省关）")
@@ -74,6 +75,12 @@ def main() -> None:
     same = lambda x, y: x == y or any(x in g and y in g for g in FOLD)
     from open_guji_cv.eval.decide_bench.variant_judge import strict_var as is_var  # noqa: E402  严格码位：只认生产异体图（score_rev+1）
 
+    from open_guji_cv.eval.decide_bench.canon import load_canons
+    CANONS = load_canons(a.ws)
+
+    def _cn(ws, c):
+        return CANONS.get(ws, {}).get(c, c) if c else c
+
     gold = {}
     for f in a.items:
         for l in open(f, encoding="utf-8"):
@@ -88,9 +95,11 @@ def main() -> None:
                 r["truth"] = gold[r["id"]]
                 adm = (r.get("rule") or "").startswith("admit:")
                 if adm:
-                    r["outcome"] = "放对" if same(r["algo"], r["truth"]) else ("放成异体" if is_var(r["algo"], r["truth"]) else "放错字")
+                    _w = r["id"].split(":")[0]
+                    r["outcome"] = "放对" if same(_cn(_w, r["algo"]), _cn(_w, r["truth"])) else ("放成异体" if is_var(_cn(_w, r["algo"]), _cn(_w, r["truth"])) else "放错字")
                 else:
-                    r["outcome"] = "拦住·首选对" if r["algo"] and same(r["algo"], r["truth"]) else "拦住·首选错"
+                    _w = r["id"].split(":")[0]
+                    r["outcome"] = "拦住·首选对" if r["algo"] and same(_cn(_w, r["algo"]), _cn(_w, r["truth"])) else "拦住·首选错"
             elif r["id"] not in gold and gold:                        # 已移出金标（看不清）：不算
                 continue
             base[cid(r["id"])] = r
@@ -166,7 +175,7 @@ def main() -> None:
                     human = rec.channel == "human" or rec.provenance == "human"
                     if g is not None:
                         if not a.overlay:      # 直接读产物：outcome 按这份产物的放行字与金标重算（baseline 的 outcome 是别的代码跑的）
-                            oc = "放对" if same(rec.char, g["truth"]) else ("放成异体" if is_var(rec.char, g["truth"]) else "放错字")
+                            oc = "放对" if same(_cn(ws, rec.char), _cn(ws, g["truth"])) else ("放成异体" if is_var(_cn(ws, rec.char), _cn(ws, g["truth"])) else "放错字")
                         else:
                             oc = g["outcome"]
                         cls = {"放错字": "wrong", "放对": "right", "放成异体": "variant"}.get(oc, "other")
