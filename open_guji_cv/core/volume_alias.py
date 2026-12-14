@@ -1,4 +1,9 @@
-"""册的旧名（2026-11-27 用户定册号位数统一、老书 cv 册名也改）：读的时候把旧名换成新名。
+"""册的旧名表（2026-11-27 用户定册号位数统一；2026-12-13 GUJI-789 起事件、语料表里的旧册名已一次改成新名，不再读时换名）。
+
+**现在还剩的用处只有一个：字形库实例 id（`v2:vol01:…`）是不透明编号、不能改，里面还是旧册名**，
+`feedback/lookup`、`clustering/match` 比格号时用 `alias_map`／`rename_key` 把它换成新名再比。事件、语料表一律只认新名。
+
+以下是 11-27 的原始说明，留作来历：
 
 ## 为什么
 
@@ -92,11 +97,6 @@ def alias_map(books_dir: Path | None) -> dict[str, str]:
     return out
 
 
-def names_for(book: str, books_dir: Path | None = None) -> frozenset[str]:
-    """本册名＋本册 yaml `aliases` 里的旧名。读按册过滤的表（格位表、钉位表、改格表）时用，表不改写。"""
-    return frozenset({book, *(a for a, n in alias_map(books_dir).items() if n == book)})
-
-
 def rename_key(key: str | None, amap: dict[str, str]) -> str | None:
     """键里册名那一段换成新名：`vol01:22:5:4`、`vol01/50:7:21`、`cols:vol02:171`；`v2:vol01:…` 是字形库实例 id，不换。"""
     if not key or not amap:
@@ -110,37 +110,6 @@ def rename_key(key: str | None, amap: dict[str, str]) -> str | None:
     if m and m.group("pre") not in INSTANCE_NS and m.group("book") in amap:
         return f"{m.group('pre')}:{amap[m.group('book')]}{m.group('rest') or ''}"
     return key
-
-
-_PAYLOAD_KEYS = ("cell",)
-
-
-def alias_event_dict(e: dict, amap: dict[str, str]) -> dict:
-    """事件 dict 换名；没有要换的原样返回同一个对象，有就返回改过的浅拷贝（不改入参）。"""
-    if not amap:
-        return e
-    out = e
-    t = e.get("target")
-    if isinstance(t, dict):
-        nb, nk = t.get("book"), rename_key(t.get("key"), amap)
-        if nb in amap:
-            nb = amap[nb]
-        if nb != t.get("book") or nk != t.get("key"):
-            out = dict(out)
-            out["target"] = {**t, "book": nb, "key": nk} if "book" in t else {**t, "key": nk}
-    p = e.get("payload")
-    if isinstance(p, dict):
-        upd = {k: rename_key(p[k], amap) for k in _PAYLOAD_KEYS if isinstance(p.get(k), str)}
-        if isinstance(p.get("book"), str) and p["book"] in amap:
-            upd["book"] = amap[p["book"]]
-        upd = {k: v for k, v in upd.items() if v != p.get(k)}
-        if upd:
-            out = dict(out) if out is e else out
-            out["payload"] = {**p, **upd}
-    if isinstance(e.get("book"), str) and e["book"] in amap:
-        out = dict(out) if out is e else out
-        out["book"] = amap[e["book"]]
-    return out
 
 
 def same_number(a: str, b: str) -> bool:

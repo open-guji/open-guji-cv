@@ -1170,7 +1170,7 @@ class AlignRefStep(Step):
         if not text:
             return {"align_ref": PageAlignRef(
                 page=page, anchored=False, corpus_fingerprint=p.corpus_fingerprint,
-                note="整理本读不到")}
+                note="整理本读不到", ref_unreadable=True)}
         slots = slots_from_evidence(match, ocr, rare)
         if len(slots) < 12:
             return {"align_ref": PageAlignRef(

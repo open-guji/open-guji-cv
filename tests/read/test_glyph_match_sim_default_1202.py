@@ -15,6 +15,7 @@ def _p(**kw):
     return GlyphMatchParams(db_path="x.db", db_fingerprint="fp", borrow_fingerprint="", **kw)
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_new_default_is_general_base_with_fuse_mean():
     p = _p()
     assert p.sim_model == {"path": "models/glyph_sim_base_v1/model.pt", "fuse": "mean"} == DEFAULT_SIM_MODEL
@@ -23,6 +24,7 @@ def test_new_default_is_general_base_with_fuse_mean():
     assert d["sim_model"] == DEFAULT_SIM_MODEL and d["sim_model_sha"] == p.sim_model_sha
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 @pytest.mark.parametrize("off", [False, None, {}, ""])
 def test_off_hashes_like_before_the_change(off):
     """关着：算指纹时 `sim_model`／`sim_model_sha` 去键，其余键与缺省开时的 dump 逐项相同——即改缺省前缺省（关）的 dump。"""
@@ -44,6 +46,7 @@ def test_roundtrip_keeps_explicit_off():
     assert not q.sim_model and params_hash(q) == params_hash(p)
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_explicit_other_model_unchanged():
     """书自己写了模型（全唐文、史記、脉经……）：不受缺省影响，指纹照旧。"""
     cfg = {"path": "models/glyph_sim_qtw_v2/model.pt", "fuse": "mean"}
@@ -52,6 +55,7 @@ def test_explicit_other_model_unchanged():
     assert p.model_dump(mode="json", context={"hash": True})["sim_model"] == cfg
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_spec_params_false_off_missing_default():
     """没写＝缺省开；写 false＝关。（配置层合并 `core.pipeline.resolve_params` 写 null＝去掉下层值、回缺省，所以册配置要关只能写 false。）"""
     from open_guji_cv.core.step import STEPS
@@ -61,6 +65,7 @@ def test_spec_params_false_off_missing_default():
     assert mk({}).sim_model == DEFAULT_SIM_MODEL
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 @pytest.mark.parametrize("marked", [True])
 def test_fixture_turns_default_off_for_other_tests(marked):
     """没打 real_sim_default 的测试里缺省是关（合成书测试没有权重）：这里手动验夹具的开关，生产里 `_SIM_DEFAULT_ON` 恒 True。"""

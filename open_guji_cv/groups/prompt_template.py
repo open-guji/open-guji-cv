@@ -18,10 +18,12 @@ _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 def book_prompt_vars(ws: str | Path | None = None) -> dict[str, str]:
     """本书的提示词变量：数据目录 ``config/groups/book_prompt.json``，形如 ``{"book_desc": "《四庫全書總目》殿本刻本"}``；
     没有这个文件 → 空字典。"""
-    from ..core.workspace import data_root
-    d = data_root(Path(ws) if ws else None)
-    f = d / "config" / "groups" / "book_prompt.json" if d else None
-    return json.loads(f.read_text(encoding="utf-8")) if f and f.is_file() else {}
+    from ..core.book_config import data_roots
+    for d in data_roots(Path(ws) if ws else None):        # 本书的先，没有再用所属配置组副本里的（待办 #38）
+        f = d / "config" / "groups" / "book_prompt.json"
+        if f.is_file():
+            return json.loads(f.read_text(encoding="utf-8"))
+    return {}
 
 
 def render_body(body: str, book_vars: dict[str, str] | None, where: str = "") -> str:

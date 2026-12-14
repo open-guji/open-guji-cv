@@ -1562,6 +1562,8 @@ def main(argv: list[str] | None = None, *, prog: str = "guji", plugins: bool = T
     register_subcommands(sub, plugins=plugins)
     if argv is None:
         argv = sys.argv[1:]
+    if list(argv) in (["--version"], ["-V"]):          # 习惯写法 `guji --version`：等同 `guji version`（QTW 4a 试跑 12-14，问题清单 #2）
+        argv = ["version"]
     if plugins:
         for routed in hooks.call("route", list(argv)):   # 步骤前缀 `guji <步> <命令> …`（manager，见 core/hooks.py）
             if routed is not None:

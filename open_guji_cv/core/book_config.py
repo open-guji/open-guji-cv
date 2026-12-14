@@ -147,6 +147,32 @@ def group_config_path(name: str, version: int, root: Path | None = None) -> Path
     return Path(root) / "config" / "group" / f"v{version}.yaml"
 
 
+def group_data_root(ws: Path | None = None) -> Path | None:
+    """本书所属配置组的只读副本根（`borrowed_root('group-<组>')`），没入组或副本没拉下来返回 None。
+
+    组里可以放「模型文件」（如 `config/groups/pair_clf.json`、`book_prompt.json`、`l2model/<组>.json`）：本书数据目录
+    没有同名文件时回落到这里（`data_roots`），让同组几部书共用一份（待办 #38）。不抛错：读不到组就当没有。"""
+    from .workspace import active_branch, borrowed_root, data_root
+    d = data_root(ws)
+    if d is None or not (Path(d) / "config" / "book_defaults.yaml").is_file():
+        return None
+    try:
+        gs = book_groups(load_defaults(Path(d) / "books" / "_.yaml"))
+    except BookConfigError:
+        return None
+    if gs["config"] is None:
+        return None
+    r = borrowed_root(group_ws(gs["config"][0]), active_branch(ws))
+    return r if r.is_dir() else None
+
+
+def data_roots(ws: Path | None = None) -> list[Path]:
+    """相对数据文件的查找根，先本书、后所属组：`[数据目录, 组副本]`（没有的不列）。书里有同名文件就盖过组里的。"""
+    from .workspace import data_root
+    out = [d for d in (data_root(ws), group_data_root(ws)) if d is not None]
+    return out
+
+
 def check_group_layer(d: dict, where: str) -> None:
     """组配置里写了禁写的键就报错。"""
     bad = sorted(set(d) & FORBIDDEN_IN_GROUP)

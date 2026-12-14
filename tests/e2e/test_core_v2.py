@@ -337,6 +337,7 @@ def test_engine_rejects_image_kind_returned_as_numeric(world):
 # 「算法不许改进」。
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_keben_body_v2_on_the_frozen_fixture_page(tmp_path, monkeypatch, ws, cnn_test_ckpt):
     from open_guji_cv.clustering import cnn_candidates as cc
     from open_guji_cv.clustering import rare_panel

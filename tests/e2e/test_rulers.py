@@ -63,6 +63,7 @@ def test_window_never_reaches_neighbour_char():
     assert n < 30, f"窗口越界扫到邻字了：{n}px（整字高度量级）"
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 @pytest.mark.parametrize("goal_key", ["R1", "R2", "R3", "R4"])
 def test_measure_shape_on_a_frozen_real_page(goal_key, tmp_path, monkeypatch, ws,
                                              fixture_page):
@@ -93,6 +94,7 @@ def test_measure_shape_on_a_frozen_real_page(goal_key, tmp_path, monkeypatch, ws
 
 
 # ── 任务卡 #54 第4条：快照只带 products/、没带 cache/ 时要报错，不许悄悄给 0/None ──
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_measure_errors_when_column_image_cache_entirely_missing(tmp_path, monkeypatch,
                                                                   fixture_page, ws):
     """拿快照复算：`products/` 有、`cache/` 没有——R2 系尺子以前会因为
@@ -113,6 +115,7 @@ def test_measure_errors_when_column_image_cache_entirely_missing(tmp_path, monke
         measure("keben", [1])
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_measure_tolerates_sporadic_single_column_cache_miss(tmp_path, monkeypatch,
                                                               fixture_page, ws):
     """个别列的缓存被 LRU 淘汰是正常运行中会发生的事——不该被 K4 那道闸误伤。
@@ -145,6 +148,7 @@ def test_by_page_aggregates_full_detail_even_when_truncated():
                             "149": {"n": 22, "cols": [0, 1, 2]}}
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_r2c_detail_covers_every_counted_line(tmp_path, monkeypatch, ws, fixture_page):
     """R2c 以前只给「无缝」那一种记明细，「缝上有墨」只进总数——明细条数 ≠ num。"""
     from open_guji_cv.core.book import load_book

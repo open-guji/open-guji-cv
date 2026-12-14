@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import pytest
 import open_guji_cv.steps  # noqa: F401  —— 注册产物种类
 from helpers import make_book, make_ctx, make_gate1, run_steps, synth_page
 from open_guji_cv.core.step import STEPS
@@ -64,6 +65,7 @@ def test_gate_registered_and_now_runs_inside_cut_gate():
     assert {lv.name for lv in gate.levels} >= {"slot_count", "dp_no_solution", "column_count", "column_width"}
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_clean_cuts_are_admitted_without_flags(tmp_path, monkeypatch):
     """格线落在字缝上的正常列：过闸，且不该凭空挂 R2/R2s。
 
@@ -78,6 +80,7 @@ def test_clean_cuts_are_admitted_without_flags(tmp_path, monkeypatch):
         [(c.col, c.n_r2, c.n_r2s) for c in m.columns]
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_dp_unsolved_column_is_blocked(tmp_path, monkeypatch):
     """DP 无解（`ok=False`）的列必须 block，不能被 R2/R2s 的 flag 逻辑盖过。"""
     ctx, out = _chain(tmp_path, monkeypatch)
@@ -90,6 +93,7 @@ def test_dp_unsolved_column_is_blocked(tmp_path, monkeypatch):
     assert all(c.admitted for c in m.columns if c.col != broken.col), "不该连累别的列"
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_effective_body_slots_down_adjustment_is_not_blocked(tmp_path, monkeypatch):
     """`effective_body_slots` 正当下调一格（版框装不下 21 格）不该被闸拦——
     这正是任务书黄字警告要求先验证的那条「格数=版式格数」判据的落地方式：
@@ -103,6 +107,7 @@ def test_effective_body_slots_down_adjustment_is_not_blocked(tmp_path, monkeypat
         f"的正当行为）不该被 block：{m.columns[0].reject}")
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_slot_count_beyond_one_is_blocked(tmp_path, monkeypatch):
     """差 2 格就不是正当下调了——容许的是 `slot_tol`，不是「随便几格都行」。"""
     ctx, out = _chain(tmp_path, monkeypatch)
@@ -113,6 +118,7 @@ def test_slot_count_beyond_one_is_blocked(tmp_path, monkeypatch):
     assert any(r.startswith("slot_count") for r in m.columns[0].reject), m.columns[0].reject
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_improvable_cuts_flag_but_do_not_block(tmp_path, monkeypatch):
     """R2（可改善）格线只 flag，`admitted` 仍为 True——原卡与任务书明确写
     "flag，不算错，这是图像极限"。
@@ -158,6 +164,7 @@ def test_rulers_classify_boundary_matches_gate_counts():
     assert row_segment_gate.classify_boundary is rulers.classify_boundary
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_page_admitted_iff_any_column_admitted(tmp_path, monkeypatch):
     """页级 admitted 是"至少一列能过"的语义——不是所有列都过。闸2的页级判据
     是几何整页性问题；闸3没有页级判据，页级只是列级的聚合视图。"""

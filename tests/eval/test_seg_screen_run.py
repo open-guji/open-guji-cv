@@ -20,6 +20,7 @@ def screened(ws, keben_book, fixture_page, monkeypatch):
     return rows, counts
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 @pytest.mark.e2e     # 从冻结原图真跑（run_keben_from_raw），慢；快测 -m "not e2e" 不选
 def test_screen_book_structure(screened):
     rows, counts = screened
@@ -33,6 +34,7 @@ def test_screen_book_structure(screened):
             assert c[k] == len(rows[k]), k
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 @pytest.mark.e2e     # 从冻结原图真跑（run_keben_from_raw），慢；快测 -m "not e2e" 不选
 def test_write_report(screened, tmp_path):
     rows, counts = screened
@@ -44,6 +46,7 @@ def test_write_report(screened, tmp_path):
     assert (tmp_path / "rep2" / "seal_blank.tsv").exists() and "cut_through 没跑" in t2 and "seal_blank" in t2
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 @pytest.mark.e2e     # 从冻结原图真跑（run_keben_from_raw），慢；快测 -m "not e2e" 不选
 def test_skip_and_pages_filter(ws, keben_book, fixture_page, monkeypatch):
     run_keben_from_raw(ws, monkeypatch, book=keben_book, gray=fixture_page, through="cell_shrink")
@@ -84,3 +87,11 @@ def test_write_report_no_column_image(tmp_path):
     c = {k: 0 for k in SR.CHECKS} | {"pages": 3, "layout_same_count": 0, "no_column_image": 5}
     text = SR.write_report({k: [] for k in SR.CHECKS}, {"b": c}, tmp_path / "r")
     assert "没有列图缓存" in text and "b 5" in text
+
+
+def test_write_report_notes_missing_layout_and_pins(tmp_path):
+    """格位表读不到／钉子读失败：counts 里留标记，summary 里写明，让上层不把没查当没问题。"""
+    c = {k: 0 for k in SR.CHECKS} | {"pages": 3, "layout_same_count": 0, "no_column_image": 0,
+                                     "layout_prior_missing": 1, "pins_read_failed": 1}
+    text = SR.write_report({k: [] for k in SR.CHECKS}, {"b": c}, tmp_path)
+    assert "格位表读不到" in text and "读 manual-cells 失败" in text

@@ -149,8 +149,7 @@ def build_from_pins(book: str, pins_path: str) -> list[dict]:
 
 
 def _book_lines(name: str, book: str) -> list[dict]:
-    from ..core.volume_alias import names_for
-    names = names_for(book)      # 册改名后表不改写，旧册名的行照样归本册（11-28）
+    names = {book}      # 表的册名只认本册名（GUJI-789，旧名已在表里改成新名）
     p = _dz_dir() / name
     if not p.exists():
         return []
@@ -165,8 +164,7 @@ def _book_lines(name: str, book: str) -> list[dict]:
 
 def _pin_lines(pins_path: str, book: str) -> list[dict]:
     """`pins` 档的本册钉位行（`{"book", "page", "head"}`），按文件顺序。"""
-    from ..core.volume_alias import names_for
-    names = names_for(book)      # 册改名后表不改写，旧册名的行照样归本册（11-28）
+    names = {book}      # 表的册名只认本册名（GUJI-789，旧名已在表里改成新名）
     from ..core.workspace import corpus_path
     p = Path(corpus_path(pins_path))
     if not p.exists():
@@ -325,7 +323,6 @@ def _check(summary: dict, strategy: str, book: str) -> None:
 
 def build(ctx, sid: str, pages: list[int], key: str, skip=()) -> dict:
     from ..core.spec import page_key
-    from ..core.volume_alias import names_for
     from ..utils.daizhige import (
         SHORT_CHARS,
         apply_overrides,
@@ -367,7 +364,7 @@ def build(ctx, sid: str, pages: list[int], key: str, skip=()) -> dict:
             if mt.confident and not h.cover:
                 layout.extend(half_layout_rows(h, ctx.book.id, p))
         rows.append(row)
-    layout = apply_overrides(layout, _dz_dir() / OVERRIDES_NAME, set(names_for(ctx.book.id)), as_vol=ctx.book.id)
+    layout = apply_overrides(layout, _dz_dir() / OVERRIDES_NAME, {ctx.book.id}, as_vol=ctx.book.id)
     used = sorted(mt.half for mt in res.matches.values() if mt.half is not None)
     text = [p for p, g in zip(pages, grids) if g is not None and int(g[:, N_EXTRA:].sum()) >= TEXT_MIN_CELLS
             and p not in skip]
@@ -423,8 +420,7 @@ def _ref_path(ref: dict) -> Path:
 
 def _corpus_lines(rel: str, key: str, book: str) -> list[dict]:
     """corpus 下一份 jsonl 里本册的行（`key` 是册号字段名）。`rel` 空或文件不在给空表。"""
-    from ..core.volume_alias import names_for
-    names = names_for(book)      # 册改名后表不改写，旧册名的行照样归本册（11-28）
+    names = {book}      # 表的册名只认本册名（GUJI-789，旧名已在表里改成新名）
     if not rel:
         return []
     from ..core.workspace import corpus_path

@@ -54,14 +54,12 @@ def _layout_path(rel: str):
 
 def load_layout(rel: str, book: str) -> dict[tuple[int, int], dict]:
     """逐列格位表（`scripts/dzg_layout.py` 产出）→ 本册 {(页, 列): 行}。缓存按文件签名失效。
-    表行的 `vol` 是本册名或本册 yaml `aliases` 里的旧名都认（2026-11-27 册号位数统一：册改名后表不改写，
-    钉了 sha 的语料表也不必另出一份；没写 `aliases` 的册行为逐位不变）。"""
+    表行的 `vol` 只认本册名（2026-12-13 GUJI-789 起不再认旧名：殿本、脉经的表已把 `vol` 改成新名）。"""
     import json
-    from ..core.volume_alias import alias_map
     p = _layout_path(rel)
     if not p.exists():
         raise FileNotFoundError(f"layout_prior 指的表不存在：{p}（先跑 scripts/dzg_layout.py）")
-    names = {book, *(a for a, n in alias_map(None).items() if n == book)}
+    names = {book}
     key = (_sig(p), book, tuple(sorted(names)))
     if key not in _LAYOUT_CACHE:
         out: dict[tuple[int, int], dict] = {}

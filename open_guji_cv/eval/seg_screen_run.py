@@ -51,11 +51,15 @@ def _engine(book: str):
     return Engine(bk, load_pipeline(default_pipeline_id(bk)), log=lambda s: None)
 
 
+_PINS_FAILED: set[str] = set()      # 读 manual-cells 失败的册，screen_book 据此在 counts 记 pins_read_failed
+
+
 def _pins(book: str) -> dict[tuple[int, int], list]:
     from ..feedback.lookup import resolved_manual_cells
     try:
         return {(int(p), int(c)): v for (p, c), v in resolved_manual_cells(book).items()}
     except Exception as e:  # noqa: BLE001
+        _PINS_FAILED.add(book)
         print(f"⚠️ {book}：读 manual-cells 失败（{e}），钉子列按普通列查", file=sys.stderr)
         return {}
 
@@ -112,15 +116,19 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
         return read_view(store, book, step_id, key, kind_id) if final_cuts else store.read(book, step_id, key, kind_id)
     rs = ctx.params_for(RowSegmentStep())
     layout = {}
+    c = counts.setdefault(book, {k: 0 for k in CHECKS} | {"pages": 0, "layout_same_count": 0, "no_column_image": 0})
     if getattr(rs, "layout_prior", ""):
         try:
             layout = load_layout(rs.layout_prior, book)
         except FileNotFoundError as e:
+            c["layout_prior_missing"] = 1     # 上层（manager seg check）据此报错：册配置点了格位表却读不到，版式对格号整项没查
             print(f"⚠️ {book}：{e}，跳过 ②b／F7／版式对格号", file=sys.stderr)
+    _PINS_FAILED.discard(book)
     pins = _pins(book)
+    if book in _PINS_FAILED:
+        c["pins_read_failed"] = 1
     skip = skip or set()
     keys = sorted(p.stem for p in store.step_dir(book, "row_segment").glob("p[0-9]*.json"))
-    c = counts.setdefault(book, {k: 0 for k in CHECKS} | {"pages": 0, "layout_same_count": 0, "no_column_image": 0})
     from ..seg.cut_select import get_judge
     judge = get_judge(scale=getattr(rs, "cut_judge_scale", 1.0))                                            # cut_through 要 U-Net 归属裁判，没装 torch／权重就不跑这项
     if judge is None:
@@ -411,6 +419,11 @@ def write_report(rows: dict[str, list], counts: dict, out, seal_blank: bool = Fa
     off = [b for b, c in counts.items() if c.get("cut_through_off")]
     if off:
         lines += ["", f"cut_through 没跑（缺 U-Net 归属裁判：torch／权重）：{'、'.join(off)}。"]
+    for key, msg in (("layout_prior_missing", "册配置的格位表读不到，版式对格号／格位回退整项没查"),
+                     ("pins_read_failed", "读 manual-cells 失败，钉子列按普通列查")):
+        bad = [b for b, c in counts.items() if c.get(key)]
+        if bad:
+            lines += ["", f"{msg}：{'、'.join(bad)}。"]
     text = "\n".join(lines) + "\n"
     (out / "summary.md").write_text(text, encoding="utf-8")
     return text
