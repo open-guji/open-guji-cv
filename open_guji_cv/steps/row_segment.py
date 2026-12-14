@@ -1280,7 +1280,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_em": (), "header_ref_flag": (),
     "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
-    "jiazhu_half_a": (), "nested_note_split": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
+    "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (),
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
@@ -1598,6 +1598,10 @@ class RowSegmentParams(BaseModel):
     #: 两侧各自分行（复用 row_split 的发格，格数 +1，后面格号顺延）。几何判据（竖缝＋每侧横缝＋每块都小）再要分类器判「大字」≤0.95 才收，
     #: 所以要 `jiazhu_net` 开着（空则报错）。书级开关；False＝关（缺省，不进参数哈希，关时产物逐字节不变）。
     nested_note_split: bool = False
+    #: **表说夹注、分类器判大字的格不强制拆**（2026-12-14 CV2，汉书 23 p5–7：格位表整体错一列〔页缘半列没认出〕，c3 的 10–21 格是 12 个正文大字，
+    #: 被表按夹注拆成 a/b 半格）。开了，格位表（layout_prior）给的夹注格里「单格判据量不出缝、`jiazhu_net` 判大字 ≥0.9」的不走强制拆，
+    #: 按几何判（与没有表时同）。人指认的夹注（forced_jiazhu 无表时）不受影响。要 `jiazhu_net` 开着。书级开关；False＝关（缺省，不进参数哈希，关时逐字节不变）。
+    forced_jz_net_veto: bool = False
     #: **字头大字并格**（2026-12-07 CV/GM1，康熙字典殿本；`seg/big_head`）：字典类刻本字头大字（及圈注的「增」、笔画数圈字）占 2 个小字行×整列宽，
     #: 不落在小字格网上，按小字格网切被劈成上下两半。开了就先在整列找大字（笔画连通块横跨中缝、去书名括线、去居中小字，原型 KX `head_detect_cc`），
     #: 再把它压住的 2–3 个整宽 char 格并成一格：kind=char、格号取最上一格、读序顺延、格旗 `big_head`，列旗 `big_head+N`（N＝并出的大字数）；
@@ -2023,6 +2027,11 @@ class RowSegmentStep(Step):
                 raise ValueError("row_segment.nested_note_split：要 jiazhu_net 开着（用分类器的「大字」概率排除整字误报）")
             if "nested_note" not in inspect.signature(segment_column).parameters:
                 raise ValueError(f"row_segment.nested_note_split：本册套书的 {RB.__name__}.segment_column 没有这个参数")
+        if p.forced_jz_net_veto:
+            if not p.jiazhu_net:
+                raise ValueError("row_segment.forced_jz_net_veto：要 jiazhu_net 开着（用分类器的「大字」概率）")
+            if "forced_jz_net_veto" not in inspect.signature(segment_column).parameters:
+                raise ValueError(f"row_segment.forced_jz_net_veto：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel", "adopt_rel_min", "cut_blob_settle"):
             if getattr(p, k_) and k_ not in inspect.signature(segment_column).parameters:
                 raise ValueError(f"row_segment.{k_}：本册套书的 {RB.__name__}.segment_column 没有这个参数")
@@ -2229,6 +2238,7 @@ class RowSegmentStep(Step):
                     **({"jiazhu_net": p.jiazhu_net} if p.jiazhu_net else {}),
                     **({"nested_pair_gate": p.nested_pair_gate} if p.nested_pair_gate and p.jiazhu_net else {}),
                     **({"nested_note": True} if p.nested_note_split and p.jiazhu_net else {}),
+                    **({"forced_jz_net_veto": True} if p.forced_jz_net_veto and p.jiazhu_net else {}),
                     **({"jiazhu_seam_snap": p.jiazhu_seam_snap} if p.jiazhu_seam_snap else {}),
                     **({"lam": lam} if lam is not None else
                        {"lam": NONUNIFORM_LAM} if (slot_override is not None and not slot_override.uniform)
