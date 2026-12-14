@@ -1279,7 +1279,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
-    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (),
+    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_frame_period": (), "head_frag_fold": (),
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (), "straight_seam_ink": (),
@@ -1703,6 +1703,16 @@ class RowSegmentParams(BaseModel):
     #: 「闕N字」小注密集页格距估到 207–212、实际约 202）版框高只合 21.1–21.45 格，被当成装不下、整列少切一格；
     #: 每页格数固定的书写 1.0（版框高不到 n−1 格才减）。书级参数，缺省值不进参数 dump。
     body_slots_tol: float = 0.55
+    #: **非等距列按版框高÷格数当周期**（2026-12-14，CV2，全上古文题署小字列）：人裁／表给了格数且 `uniform: false`
+    #: 的列，DP 的格高先验原本用页周期（正文约 188px）；题署列把 34 个小字（字距约 140px）挤进同一版框，按 188 当一格会
+    #: 逼 DP 出近零宽格加两字并格（13 列里 11 列格高畸形：中位 150、最小 3–6px、最大 280px）。开着时这类列的周期改为
+    #: （版框下沿−上沿）÷（正文格数＋抬头格数）。只作用于 `uniform: false` 的列，其余列不变。书级，缺省关、不进参数 dump。
+    slots_frame_period: bool = False
+    #: **首格只有一小截字头时把首条内线抬到字头之上**（2026-12-14，CV2，全上古文 005:86:7「首部错相」）：列首空首格（首字低一格）、
+    #: 首字头里有白缝（亠｜罒）时，DP 首条内线落进白缝，把首字顶上约 0.15 个 period 切进上面的空格，首格有墨被当成字
+    #: （24 字列出 25 个字格）。开着时：首格的墨全在它下沿 `head_frag_fold`×period 之内、下沿以下紧接着有墨，就把这条线抬到
+    #: 那截墨顶之上，首格变空。取值是比例（建议 0.3）；0＝关（缺省，不进参数 dump）。书级。
+    head_frag_fold: float = 0.0
     page_map_pins: str = ""              # 自动配页的逐页钉位表（corpus 下相对路径），pins 档必填
     #: 自动配页的**参照类型**（2026-11-06，Sheldon 定按文本类型、不按书）：`column_slots`（缺省，逐列带格位：
     #: daizhige 逐列本，表全由参照定）／`column_text`（逐列无格位：`#@ 半叶头`＋一行一列的逐列文本，corpus 下
@@ -2201,8 +2211,14 @@ class RowSegmentStep(Step):
                      final: bool = False, lam: float | None = None):
                 n_r, t_s, l_kw, f_jz, f_main = (alt if alt is not None else
                                                 (n_raised_col, top_slack, lay_kw, forced_jz, forced_main))
+                _per = gate.period
+                if (p.slots_frame_period and gc.border_bottom
+                        and ((slot_override is not None and not slot_override.uniform)
+                             or (auto_slots is not None and auto_slots.get("uniform") is False))):
+                    # 题署小字列（34 字挤进 25 格的版框）：周期取版框高÷格数，不用页周期（见参数说明）
+                    _per = (float(gc.border_bottom) - max(0.0, float(gc.border_top or 0.0))) / (n_body + n_r)
                 res = segment_column(
-                    img, period=gate.period, n_body_slots=n_body, n_raised=n_r,
+                    img, period=_per, n_body_slots=n_body, n_raised=n_r,
                     border_top=gc.border_top, border_bottom=gc.border_bottom, ref_w=gate.ref_w,
                     top_slack=t_s, content_x=gc.content_x,
                     ink_threshold=p.ink_threshold, min_ink_ratio=p.min_ink_ratio,
@@ -2224,6 +2240,7 @@ class RowSegmentStep(Step):
                     **({"jiazhu_half_a": True} if p.jiazhu_half_a and _legacy_qtw else {}),
                     **hook_kw,
                     **({"snap_cut": p.snap_cut} if p.snap_cut and final else {}),
+                    **({"head_frag_fold": p.head_frag_fold} if p.head_frag_fold and final else {}),
                     **({"cut_gap_guard": p.cut_gap_guard} if p.cut_gap_guard and final else {}),
                     **({"cut_free_seam": p.cut_free_seam} if p.cut_free_seam and final else {}),
                     **{k_: getattr(p, k_) for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel", "adopt_rel_min", "cut_blob_settle")

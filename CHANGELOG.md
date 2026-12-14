@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+- PATCH（两个新书级参数，缺省关、不进参数 dump，缺省逐字节不变；CV2 12-14 全上古文）`row_segment.slots_frame_period`：`uniform: false` 的列按版框高÷格数当周期（题署小字列 34 字格高畸形）；`row_segment.head_frag_fold`：首格只有一小截字头时把首条内线抬到字头之上（005:86:7 空首格被当字格）。
+
 ## [0.11.2] - 2026-12-14
 
 > 发版说明（CV0）：PATCH，从 v0.11.1 切＋cherry-pick 04f5d51f、5a298b05、36a8dbd3、297d4f37、dda609cd。只动 bench、安装脚本与 Wiki，**指纹对 v0.11.1 0 步变**，各书不用升。底库仍 b40。为 v0.11 护栏重跑。

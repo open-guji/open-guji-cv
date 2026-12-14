@@ -1791,6 +1791,10 @@ def find_bottom_frame_bar(col_gray: np.ndarray, x_lo: int, x_hi: int,
     return float(top)
 
 
+HEAD_FOLD_GAP = 3
+"""`head_frag_fold` 抬线后离字头顶端留的像素。"""
+
+
 def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     n_raised: int = 0, *,
                     border_top: float = 0.0, border_bottom: float | None = None,
@@ -1814,6 +1818,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     row_split=None,
                     dense_rows=None,
                     snap_cut: float = 0.0,
+                    head_frag_fold: float = 0.0,
                     snap_gap_ok=None,
                     cut_gap_guard: float = 0.0,
                     cut_free_seam: float = 0.0,
@@ -2062,6 +2067,19 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 return move_keeps_glyphs(cut_judge, col_gray, x_lo, x_hi, y_from, y_to, prev, nxt,
                                          ink_threshold=ink_threshold)
         bounds[:] = snap_by_cut(sides[0] + sides[1], row_proj, center, bounds, period, snap_cut, gap_ok=gap_ok, sides=sides)
+    if head_frag_fold > 0 and grid_bounds is None and len(bounds) >= 4:
+        # 首格只有一小截字头（2026-12-14，全上古文 005:86:7）：列首是空首格（首字低一格）时，DP 的首条内线落在字头内部的
+        # 空档里（亠｜罒 之间的白缝，行墨为零），把「襄」顶上 28px 切进上面的空格，第 1 格因此有墨、被当成字（blind 数 24 字、
+        # 产物 25 格）。判据：首格的墨全部挤在它下沿 `head_frag_fold`×period 之内，且下沿以下紧接着有墨（字继续）；
+        # 满足就把这条线抬到那截墨的顶端之上（留 FOLD_GAP 行），首格于是空了。抬后首格不得矮过 0.6 个 period。
+        ink_b = col_gray[:, x_lo:x_hi] < ink_threshold
+        y0_, y1_ = int(round(bounds[0])), int(round(bounds[1]))
+        rows_ = np.nonzero(ink_b[max(0, y0_):max(0, y1_)].any(axis=1))[0]
+        if len(rows_):
+            first_ = y0_ + int(rows_[0])
+            below_ = ink_b[y1_:y1_ + max(3, int(0.1 * period))].any()
+            if (y1_ - first_) <= head_frag_fold * period and below_ and first_ - HEAD_FOLD_GAP - bounds[0] >= 0.6 * period:
+                bounds[1] = float(first_ - HEAD_FOLD_GAP)
     # 人拖过的切线钉住（2026-09-26，feedback/lookup.resolved_pins）：slot_above 下沿那条格线换成人给的 y。
     # 只在夹在上下两条格线之间（各留 PIN_MARGIN）且离 DP 那条不超过一格时才钉，否则人裁对的
     # 已不是同一条格线（格数/相位变了），不套。
