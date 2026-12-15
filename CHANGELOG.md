@@ -7,6 +7,10 @@
 
 ## [未发版]
 
+## [0.11.4] - 2026-12-15
+
+> 发版说明（CV2）：PATCH，从 v0.11.3 切＋cherry-pick 80611c38（row_segment.layout_off_pages，缺省关）。row_segment 指纹变更已登记 code_equiv（关着逐字节同，汉书 23 册 7 页核过），无册因此过期。
+
 - PATCH（12-15，CV2）：新增 `row_segment.layout_off_pages`（缺省空＝关，关时不进哈希、逐字节不变，已登记 code_equiv）：按页关逐列格位表，列出的页纯几何切（汉书 13／11、06 整册去表有的页变好、有的变差，要按页挑）。
 ## [0.11.3] - 2026-12-15
 
