@@ -66,6 +66,9 @@ def _follow_ref_veto(rec, pick, ref, g: dict) -> bool:
     return True
 
 
+from ..pair_kind import human_variant_pair  # noqa: E402
+
+
 def _shadow_veto_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: list, mmap: dict, amap: dict) -> int:
     """影子放行闸（只降级）：把现行规则已放行、影子有把握说不对的格降回待审。→ 降级格数。
 
@@ -124,7 +127,8 @@ def _shadow_veto_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: lis
                     and cbook.canonical_char(v.pick) == cbook.canonical_char(rec.char)):
                 continue                      # 册 `codepoints:` 归一后同字（別别、晚晩、出岀）：影子比字没按册归一，不是认错
             if (vmap is not None and v.pick and rec.char and v.pick != rec.char
-                    and not _rare_cp(rec.char)    # 放行字是罕用码位不弃权（#431：𠮓→變、𣼣→漏）
+                    and (not _rare_cp(rec.char)    # 放行字是罕用码位不弃权（#431：𠮓→變、𣼣→漏）
+                         or human_variant_pair(rec.char, v.pick))   # 人定异体对（Sheldon 12-15 㝛宿 㓂寇 䘏卹 䝉蒙 𫝊傳）例外：罕用区刻形异体照放
                     and vmap.semantic(v.pick) == vmap.semantic(rec.char)):
                 continue                      # 异体同字：标签口径差，不是认错字（#431）
             fold_ruled = (getattr(p, "ruling_anchor_loose", False) and rec.channel == "fold"

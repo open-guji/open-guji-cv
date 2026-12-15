@@ -1,7 +1,7 @@
 # 字对关系表：V 同义异体 / C 纯形近。说明见 open_guji_cv/pair_kind.py；由 scripts/build_pair_kind.py 生成，人定行保留。
 # 字甲	字乙	V|C	来源	备注
 㑹	會	V	A31初判	
-㓂	寇	V	A31初判	
+㓂	寇	V	人定	Sheldon 12-15 定：稀见异体对登记为异体，全局；全唐文 shadow_veto 拦的格看图字形与机器相符
 㓨	刺	V	A31初判	
 㕘	參	V	A31初判	
 㝠	冥	V	A31初判	
@@ -15,11 +15,11 @@
 䍐	罕	V	A31初判	
 䕫	夔	V	A31初判	
 䕶	護	V	CV4判	教育部異體字字典 護 A03894_012；全唐文 001:47:5:1
-䘏	卹	V	A31初判	
+䘏	卹	V	人定	Sheldon 12-15 定：稀见异体对登记为异体，全局；全唐文 shadow_veto 拦的格看图字形与机器相符
 䘮	喪	V	A31初判	
 䜟	讖	V	A31初判	
 䜿	豎	V	A31初判	
-䝉	蒙	V	A31初判	
+䝉	蒙	V	人定	Sheldon 12-15 定：稀见异体对登记为异体，全局；全唐文 shadow_veto 拦的格看图字形与机器相符
 䟦	跋	V	A31初判	
 䧟	陷	V	A31初判	
 䨇	雙	V	A31初判	
@@ -49,7 +49,7 @@
 偏	徧	C	人定	2026-11-21 sheldon 审阅页
 傅	傳	C	never_group	
 傚	效	V	A31初判	
-傳	𫝊	V	A31初判	
+傳	𫝊	V	人定	Sheldon 12-15 定：稀见异体对登记为异体，全局；全唐文 shadow_veto 拦的格看图字形与机器相符
 像	象	C	人定	2026-11-21 sheldon 审阅页
 儀	義	C	A31初判	
 兄	况	C	never_group	
@@ -211,3 +211,4 @@
 鳧	鳬	V	A31初判	
 鳳	鵬	C	never_group	
 麓	𪋤	V	A31初判	
+㝛	宿	V	人定	Sheldon 12-15 定：稀见异体对登记为异体，全局；全唐文 shadow_veto 拦的格看图字形与机器相符
