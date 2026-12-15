@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+- PATCH（12-15，CV2，后汉书框型重放后 roundcheck「N 列没有列图」；指纹：不变，改的是 `core/step.py` 的 `render_book_drift`，不碰任何步骤模块，L0）：`render_book_drift`（冷缓存再生列图前拦「产物按旧册配置跑」）对 `column_end` 的 `outer_gap` 加豁免：产物时与现在的剥层（`strip_layers` 写了的边用它，否则跟 `frame_layers`）都 <2 时，`outer_gap` 不进 `trim_ends`（`layer_gap` 只给第二道线剥法用），补写／改它不改列图像素，不拦；剥层 ≥2 或 `frame_layers` 自己变了照拦。起因：后汉书 01／04／09 在册 yaml 补写 `outer_gap`（框型四项）后，★main 对照包（manifest 记 `outer_gap={}`）冷缓存再生被护栏拒，`seg_screen_run._img` 把 `StaleRenderError` 吞成 None 计成「没有列图」，收轮 seg check 全挡。本机复现：09 ★main 页 20–24 40 列全无图，修后 0；候选包一侧本来正常。新增测试 `test_outer_gap_alone_inert_when_strip_layers_below_two`／`test_outer_gap_still_guarded_when_two_layers`。
+
 
 - PATCH（12-15，CV3，汉书整册重标查放行字退步；指纹：char_decide(seed_admit) 变，书里 `align_ref.coord_ref_hint` 开着（文渊阁组）的册 28:104:3:15 跼→躅、29:96:8:15 筐篋互换两格改落人审，别的册逐格不变但步骤过期）：`seed_admit.ref_hint_dissent`（缺省开，不进指纹 dump）：正文格有 `align_ref.ref_hint`（coord_dp 配出、无字形证据不进 coord 的整理本字），match_ref／ref_lib／ref_ctx 放的字与它语义不同 → 不放，doubt `ref_hint_dissent`（硬疑问）。起因：库里同页邻格的 躅 刻例把 跼 顶成 躅，现役 ngram 取最左 equal，match_ref 不看 ref_hint。汉书 28／29 两册整册只波及这 2 格。夹注半格提示常错位不查。写 false 回旧行为。
 

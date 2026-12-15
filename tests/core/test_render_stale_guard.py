@@ -96,3 +96,26 @@ def test_inner_memo_stamp_follows_products(tmp_path):
     m = ctx.store.manifest(ctx.book.id, "column_warp")
     m.put(dataclasses.replace(m.get(f"p{PAGE:04d}"), sha256="другой"))
     assert stamp(ctx, PAGE) != a
+
+
+def test_outer_gap_alone_inert_when_strip_layers_below_two(tmp_path):
+    """后汉书 2026-12-15：产物时没有 outer_gap、现在补写了，剥层 1/1（frame_layers 空＝缺省）→ outer_gap 不进 trim_ends，
+    列图一个像素不变，别拦（以前对照包冷缓存再生被拒，seg check 当成「没有列图」）。"""
+    ctx = _ctx(tmp_path)
+    old = dataclasses.replace(ctx.book, outer_gap={})
+    _run_warp(ctx, old)
+    ctx.book = dataclasses.replace(ctx.book, outer_gap={"top": 38.1, "bottom": 40.5})
+    assert ctx.render_book_drift(STEPS["column_end"], column_key(PAGE, 1)) is None
+    assert ctx.image("column_image", column_key(PAGE, 1)).ndim == 2
+
+
+def test_outer_gap_still_guarded_when_two_layers(tmp_path):
+    """剥层 ≥2 时 outer_gap 真影响第二道线的剥法，仍拦。"""
+    ctx = _ctx(tmp_path, make_book(expected_cols=NCOLS, frame_layers={"top": 2, "bottom": 2}))
+    old = dataclasses.replace(ctx.book, outer_gap={})
+    _run_warp(ctx, old)
+    ctx.book = dataclasses.replace(ctx.book, outer_gap={"top": 38.1, "bottom": 40.5})
+    drift = ctx.render_book_drift(STEPS["column_end"], column_key(PAGE, 1))
+    assert drift and "outer_gap" in drift
+    with pytest.raises(StaleRenderError, match="outer_gap"):
+        ctx.image("column_image", column_key(PAGE, 1))
