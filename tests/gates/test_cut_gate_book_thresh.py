@@ -139,3 +139,21 @@ def test_cell_overlap_flag():
     man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True)])
     book_flag_thresholds(man, PageCells(page=1, ref_w=50.0, period=100.0, columns=[col]), CutGateParams(end_ink_rows=0, overlap_ratio=0))
     assert man.columns[0].flags == []
+
+
+def test_height_dev_and_seam_off():
+    """cell_height_dev／jiazhu_seam_off（2026-12-15 CV2，Sheldon 经 WYG）：缺省不进 dump；开了只加旗。"""
+    d = CutGateParams().model_dump()
+    assert not {"jiazhu_seam_off", "height_dev_lo", "height_dev_hi", "height_dev_min_n"} & set(d)
+    c1, c2, c3 = _col(1, [100, 100, 60, 100, 100]), _col(2, [100, 100, 100, 100, 100]), _col(3, [100, 100, 100])
+    for c in (c1, c2, c3):
+        c.content_x = (0.0, 50.0)
+    c3.cells[0].sub, c3.cells[0].gap_center = "a", 40.0      # 中缝偏离 15/50=0.30
+    c3.cells[1].sub, c3.cells[1].gap_center = "a", 38.0
+    c3.cells[2].sub, c3.cells[2].gap_center = "a", 26.0
+    man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=i, admitted=True) for i in (1, 2, 3)])
+    book_flag_thresholds(man, PageCells(page=1, ref_w=50.0, period=100.0, columns=[c1, c2, c3]),
+                         CutGateParams(height_dev_lo=0.75, height_dev_hi=1.33, jiazhu_seam_off=0.08))
+    assert man.columns[0].flags[0].startswith("cell_height_dev：slot 3")
+    assert man.columns[1].flags == []
+    assert man.columns[2].flags[0].startswith("jiazhu_seam_off") and all(not f.startswith("cell_height_dev") for f in man.columns[2].flags)

@@ -647,7 +647,7 @@ def segment_roster_page(cols: list[tuple[np.ndarray, tuple[float, float] | None]
                         ink_threshold: int = 128, scorer=None,
                         refs: list[str | None] | None = None,
                         drops: list | None = None,
-                        top_dash: bool = False, frag_fix: bool = False, dense_refit: bool = False,
+                        top_dash: bool = False, frag_fix: bool = False, dense_refit: bool = False, title_dp: bool = False,
                         em_fixed: float | None = None, stain_clean: bool = False) -> list[RosterColumn]:
     """整页：先量全页 em，再逐列切。cols = [(列图灰度, content_x)]。
     `top_dash`：见 `_strip_rules`（缺省关，关时逐字节同旧）。
@@ -680,7 +680,7 @@ def segment_roster_page(cols: list[tuple[np.ndarray, tuple[float, float] | None]
                 rc.items = [it for it in rc.items if not drop(it)]
         for rc, (ink, _w), ref, em in zip(out, prepared, refs, ems):
             if ref is not None:
-                refit_column(rc, ink, ref, chen_row=chen, em=em, frag_fix=frag_fix, dense_refit=dense_refit)
+                refit_column(rc, ink, ref, chen_row=chen, em=em, frag_fix=frag_fix, dense_refit=dense_refit, title_dp=title_dp)
     return out
 
 
@@ -925,7 +925,7 @@ def _strip_rules(ink: np.ndarray, top_dash: bool = False) -> np.ndarray:
 
 def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
                  chen_row: float | None = None, em: float | None = None, frag_fix: bool = False,
-                 dense_refit: bool = False) -> bool:
+                 dense_refit: bool = False, title_dp: bool = False) -> bool:
     """字数与整理本不符的列按整理本重切；返回是否改了。改不了（认不出臣、切不动）原样留着。
     `chen_row`：全页「臣」行 y（列图坐标）。列里没有自成一块的「臣」（和邻字粘住）时，
     按它在臣行处补一块「臣」，官衔、人名从两侧切。整理本说这一列空的，切出的东西（印章、墨污）全丢。"""
@@ -962,6 +962,8 @@ def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
                         rc.items = got
                         _mark_refit(rc)
                         return True
+            if title_dp and _title_dp_refit(rc, ink, ref_line, top, bottom):
+                return True
             if frag_fix and _fix_fragments(rc, ink, ref_line, em):
                 return True
             return False
@@ -974,6 +976,11 @@ def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
             fit = _fit_count(ink, seg, spec[0]) if len(seg) == len(rc.items) else None
             if fit is not None and (got is None or _cuts_in_blocks(fit, seg) + FIT_MARGIN <= _cuts_in_blocks(got, seg)):
                 got = fit
+        if title_dp and all_char and got is not None:
+            chars_ = re.sub(r"[\s　]", "", ref_line)
+            better = _title_dp_better(ink, top, bottom, chars_, got)
+            if better is not None:
+                got = better
         if got is None:
             return False
         rc.items = got
@@ -1016,6 +1023,95 @@ def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
 FRAG_MIN_EM = {"一": 0.0, "二": 0.30, "三": 0.40}
 FRAG_MIN_DEFAULT = 0.35
 _FLAT_FREE = set("一丨、。○〇")
+
+
+#: 题名列 DP 重切（`roster_title_dp`）：字高期望系数（扁字矮），罚的是「块高偏离按字形期望的程度」。
+_TITLE_H = {"一": 0.6, "二": 0.8, "三": 0.85}
+TITLE_DP_LAM = 2.0
+TITLE_DP_MIN_N, TITLE_DP_MAX_N = 6, 9     # 只管 6–9 字的题名列（「後漢書卷三十六」7 字）：短列字高参差大、长列是正文，DP 的均高先验都不稳（册09 p111 「百官三」被并劈）
+TITLE_DP_MARGIN = 0.15      # 新切法代价比现切法低这么多（占现切法代价）才采用
+
+
+def _title_dp_cuts(ink: np.ndarray, top: int, bottom: int, chars: str):
+    """整理本字数 n 已知的单段题名列：n 个块、n−1 条切线的 DP。代价＝切线处行墨（归一到列内最大行墨）＋
+    LAM×(块高÷字形期望高−1)²；候选块高 0.4–1.8 倍期望。`書` 这类上下两截之间有白缝的字，段长罚把切线拉回字外。"""
+    n = len(chars)
+    if n < 3 or bottom - top < n * 6:
+        return None
+    rows = ink[top:bottom].sum(axis=1).astype(float)
+    rows = np.convolve(rows, np.ones(3) / 3, "same")
+    rows = rows / (rows.max() + 1e-9)
+    fac = [_TITLE_H.get(c, 1.0) for c in chars]
+    unit = (bottom - top) / sum(fac)
+    L = bottom - top
+    INF = 1e18
+    f = np.full((n + 1, L + 1), INF)
+    bp = np.zeros((n + 1, L + 1), dtype=int)
+    f[0, 0] = 0.0
+    for i in range(1, n + 1):
+        exp = fac[i - 1] * unit
+        lo_h, hi_h = max(2, int(0.4 * exp)), int(1.8 * exp) + 1
+        for y in range(1, L + 1):
+            if i == n and y != L:
+                continue
+            best, arg = INF, 0
+            for x in range(max(0, y - hi_h), y - lo_h + 1):
+                if f[i - 1, x] >= INF:
+                    continue
+                c = f[i - 1, x] + TITLE_DP_LAM * ((y - x) / exp - 1.0) ** 2 + (rows[y - 1] if y < L else 0.0)
+                if c < best:
+                    best, arg = c, x
+            f[i, y], bp[i, y] = best, arg
+    if f[n, L] >= INF:
+        return None
+    cuts, y = [L], L
+    for i in range(n, 0, -1):
+        y = int(bp[i, y])
+        cuts.append(y)
+    return [top + c for c in cuts[::-1]], float(f[n, L]), rows, fac, unit
+
+
+def _title_cost(cuts: list[int], top: int, rows: np.ndarray, fac: list[float], unit: float) -> float:
+    L = len(rows)
+    tot = 0.0
+    for i, (a, b) in enumerate(zip(cuts, cuts[1:])):
+        exp = fac[i] * unit
+        tot += TITLE_DP_LAM * ((b - a) / exp - 1.0) ** 2
+        if i < len(fac) - 1:
+            tot += rows[min(max(b - top - 1, 0), L - 1)]
+    return tot
+
+
+def _title_dp_better(ink: np.ndarray, top: int, bottom: int, chars: str, its: list[RosterItem]) -> list[RosterItem] | None:
+    """`its`（现切法，块数＝字数）的块高偏离字形期望时给出 DP 重切的块，代价低 TITLE_DP_MARGIN 才给；没有更好的给 None。"""
+    its = sorted(its, key=lambda it: it.y0)
+    if len(chars) != len(its) or not TITLE_DP_MIN_N <= len(chars) <= TITLE_DP_MAX_N:
+        return None
+    got = _title_dp_cuts(ink, int(top), int(bottom), chars)
+    if got is None:
+        return None
+    cuts, new_cost, rows, fac, unit = got
+    cur = [int(its[0].y0)] + [int(round((a.y1 + b.y0) / 2)) for a, b in zip(its, its[1:])] + [int(its[-1].y1)]
+    old_cost = _title_cost(cur, int(top), rows, fac, unit)
+    if new_cost > old_cost * (1.0 - TITLE_DP_MARGIN):
+        return None
+    new = [_tight_item(ink, a, b) for a, b in zip(cuts, cuts[1:])]
+    if any(it is None for it in new):
+        return None
+    if all(abs(a.y0 - b.y0) <= 3 and abs(a.y1 - b.y1) <= 3 for a, b in zip(new, its)):
+        return None             # 紧框后与现切法一样（只是白缝里的线挪了挪）：不算改
+    return new  # type: ignore[return-value]
+
+
+def _title_dp_refit(rc: RosterColumn, ink: np.ndarray, ref_line: str, top: int, bottom: int) -> bool:
+    """字数对、不是 dense_guess 的题名列：块高偏离字形期望（書被劈成聿｜日）时用 DP 重切。"""
+    chars = re.sub(r"[\s　]", "", ref_line)
+    new = _title_dp_better(ink, top, bottom, chars, rc.items)
+    if new is None:
+        return False
+    rc.items = new
+    _mark_refit(rc)
+    return True
 
 
 def _n_frag(chars: str, its: list[RosterItem], em: float) -> int:
