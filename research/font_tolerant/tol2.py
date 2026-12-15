@@ -10,7 +10,7 @@ from open_guji_cv.utils.image_io import imread as cv_imread
 ROOT=Path(os.environ.get('DS','/home/user/open-guji-dataset'))/'char-candidates'
 D=np.load(os.path.join(EXP,'sj_ex.npz')); X=D['X']; CH=D['ch']; IDS=D['ids']; HUM=D['hum']
 cnt=collections.Counter(CH.tolist())
-GOLD=[json.loads(l) for l in open(ROOT/'items.jsonl')]
+GOLD=[json.loads(l) for l in open(ROOT/'items.jsonl',encoding='utf-8')]
 GOLD=[r for r in GOLD if r['book']=='988g3f0wsu' and r['expected']['status']=='char' and r['expected'].get('char') and r.get('crop') and not r['stratum'].get('selfcheck_flag') and not r['stratum'].get('train_overlap')]
 def patch(r):
     g=cv_imread(str(ROOT.parent/r['crop']['path']),cv2.IMREAD_GRAYSCALE)
