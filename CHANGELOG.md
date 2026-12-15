@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+- PATCH（12-15，CV3，QTW 刷新线反馈 font_rerank 池太小、出卡被重排回去；指纹：glyph_candidate 起过期，仅开着 `font_rerank` 的册产物才变，缺省关逐字节同）：`font_rerank_k` 缺省 30→60（全唐文 300 格金标 前3 +0.6、前10 +0.7，100 不比 60 好）；前 K 名每字的分改取 max(自己的 r5 余弦, 逐字体最大分)，输出次序与分一致——v0.11.8 是分值置换后再还原各字原余弦，前 K 内分不单调，manager 出卡再按 evidence.c.sim 排会把重排抵消。去掉 `permute_head`，加 `overlay_head`。
+
 - PATCH（12-15，CV3，汉书整册重标查放行字退步；指纹：char_decide(seed_admit) 变，书里 `align_ref.coord_ref_hint` 开着（文渊阁组）的册 28:104:3:15 跼→躅、29:96:8:15 筐篋互换两格改落人审，别的册逐格不变但步骤过期）：`seed_admit.ref_hint_dissent`（缺省开，不进指纹 dump）：正文格有 `align_ref.ref_hint`（coord_dp 配出、无字形证据不进 coord 的整理本字），match_ref／ref_lib／ref_ctx 放的字与它语义不同 → 不放，doubt `ref_hint_dissent`（硬疑问）。起因：库里同页邻格的 躅 刻例把 跼 顶成 躅，现役 ngram 取最左 equal，match_ref 不看 ref_hint。汉书 28／29 两册整册只波及这 2 格。夹注半格提示常错位不查。写 false 回旧行为。
 
 ## [0.11.8] - 2026-12-15
