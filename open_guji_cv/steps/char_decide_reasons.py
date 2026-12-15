@@ -97,6 +97,25 @@ def doubt_codes(doubts) -> list[str]:
     return [d for d in (doubts or []) if isinstance(d, str) and pat.match(d)]
 
 
+def _same_sem(a: str | None, b: str | None) -> bool:
+    """两字相同或同语义（码位异体：宫/宮、彝/彞）；变体表读不到时退回字面相等。与 manager review/reasons.py 同口径。"""
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    try:
+        vm = _variant_map()
+        return vm.semantic(a) == vm.semantic(b)
+    except Exception:
+        return False
+
+
+@lru_cache(maxsize=1)
+def _variant_map():
+    from ..clustering.variants import VariantMap
+    return VariantMap.load()
+
+
 def ref_missing(ch: str | None) -> bool:
     """整理本这位是〓、▣、□（Kanripo 阙字占位，与 align_ref `_is_lacuna` 一致）、缅甸文占位或私用码。"""
     from ..utils.gap import is_ref_missing        # 唯一判据（utils/gap.py）
@@ -145,8 +164,17 @@ class Cell:
     @property
     def strong_agree(self) -> bool:
         try:
-            return (self.has_ref and bool(self.char) and self.char == self.ref and self.top == self.ref
+            return (self.has_ref and bool(self.char) and _same_sem(self.char, self.ref) and _same_sem(self.top, self.ref)
                     and float(self.cands[0][1]) >= STRONG_AGREE_COV)
+        except (TypeError, ValueError, IndexError):
+            return False
+
+    @property
+    def top_clear(self) -> bool:
+        """机器字＝库首位且分 ≥ STRONG_AGREE_COV（不看整理本）：并格嫌疑（宽高比）遇到它不成立
+        （全唐文 12-15 回测 65 册：宽高比命中 13,859 格，13,810 格库首位≥0.95，都是旦/且/之/王/人/入 这类扁字）。与 manager review/reasons.py 同改。"""
+        try:
+            return bool(self.char) and self.char == self.top and float(self.cands[0][1]) >= STRONG_AGREE_COV
         except (TypeError, ValueError, IndexError):
             return False
 
@@ -328,7 +356,7 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "recheck": lambda c, x: False,
     "manual_cells_remapped": lambda c, x: PIN_REMAPPED_DOUBT in c.codes,
     "seg_defect": lambda c, x: c.src == SELFCHECK_SRC or (bool(c.codes & {"seg_defect"}) and not c.strong_agree)
-        or JIAZHU_UNEVEN in c.codes or (c.wide and not c.strong_agree)
+        or JIAZHU_UNEVEN in c.codes or (c.wide and not c.strong_agree and not c.top_clear)
         or (c.frag and not c.ref and not is_symbol_cell(c)),
     # X06 evict_recheck（12-11 从 seg_defect 拆出，owner CV3，cv 不写，留 None 由 manager 补；这里要判出来才不会被后面的原因抢走）
     "evict_recheck": lambda c, x: EVICT_REVIEW in c.codes,
