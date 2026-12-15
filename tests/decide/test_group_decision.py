@@ -296,8 +296,12 @@ _ORDER_BEFORE_P3C = [
 
 
 def test_pass_order_unchanged():
+    """2026-12-15 起主循环之后的各遍搬进 `seed_admit_post` 四个阶段函数（纯搬家），按阶段先后拼起来对原次序。"""
+    from open_guji_cv.steps import seed_admit_post as sp
     from open_guji_cv.steps.seed_admit import SeedAdmitStep
-    assert _calls_in_order(SeedAdmitStep._run_page) == _ORDER_BEFORE_P3C
+    got = (_calls_in_order(SeedAdmitStep._run_page) + _calls_in_order(sp.group_flow_phase) + _calls_in_order(sp.lanes_phase)
+           + _calls_in_order(sp.checks_phase) + _calls_in_order(sp.holds_phase))
+    assert got == _ORDER_BEFORE_P3C
 
 
 def test_vis_ctx_written_first_in_vis_ruling_loop():

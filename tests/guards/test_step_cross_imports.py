@@ -35,7 +35,7 @@ ALLOWED: frozenset[tuple[str, str]] = frozenset({
     ("steps.row_segment", "steps.context_decide"),
     ("steps.row_segment", "steps.glyph_match"),
     ("steps.row_segment", "steps.seal_detect"),
-    ("steps.seed_admit", "steps.align_ref"),
+    # ("steps.seed_admit", "steps.align_ref") 2026-12-15 删：那处 `topk_src_map` 惰性 import 随 `_run_page` 拆分搬进 seed_admit_prep／seed_admit_post（非 Step 模块，依赖仍在）
 })
 
 

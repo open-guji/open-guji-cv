@@ -219,9 +219,13 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     # 2026-11-28 vis3 影子（CV4，cv #2042）：seed_admit 新加 code_dep seed_admit_vis3（缺省关的影子读口，只写 evidence.vis3_shadow），
     # 同时 seed_admit_params 加缺省 false 的 vis3_shadow（不进参数 dump）。两块都还是这一版时合回 seed_admit_params 一项，指纹不变；
     # 证据同上面 seed_admit 那条 Equiv（char_decide 殿本 vol01 3 页与 origin/dev 逐字节相同）。
-    "open_guji_cv.steps.seed_admit_params": ("d67115b2d285056d99853842d0eb6227760c2388854ff35dd281394a3b210350", (
-        ("open_guji_cv.steps.seed_admit_params", "d67115b2d285056d99853842d0eb6227760c2388854ff35dd281394a3b210350"),   # 规范哈希（Equiv 已把 50f75f21 换算成它）
-        ("open_guji_cv.steps.seed_admit_vis3", "f391a34184aee5d4f35e728cd475aca52910ab2ec0af0b158b29b703a27f37f3"),)),
+    # 2026-12-15 CV4 整理第一步：参数表（_RETIRED／_MOVED_TO_BOOK／_ALWAYS_ON／_CONSTANTS／_DUMP_DROP(_HASH) 等 340 行数据，另有
+    # _RARE_REF_COORD_MIN_COV／_SAME_WRITING_KEEP／NEAR_FROM_3B_DEFAULT／SOLVER_FROM_3B_DEFAULT 四个小常量）从 seed_admit_params 原样搬到
+    # seed_admit_params_tables（纯搬家）。两块都还是这一版时合回 seed_admit_params 一项（旧哈希＝拆分前 dev 941a6afef 的规范哈希），指纹不变。
+    # 同键只留一条：11-28 vis3 那条（params＋seed_admit_vis3 合回 d67115b…）早已因 params 后续真改动失效，这里替换掉。
+    "open_guji_cv.steps.seed_admit_params": ("6dac4a2b96c25f67403a85516dd221c5c4d082a96aec50a8ab2c986749fa39f7", (
+        ("open_guji_cv.steps.seed_admit_params", "00ee441d38e8b02aad81d15a009753a8703a1a2bd24499ad8341b994f69a214d"),
+        ("open_guji_cv.steps.seed_admit_params_tables", "cb7000ce7ad1915928922d4ad5bc7f26af3e0a521480f6ce1ab5827e4bcc5a56"),)),
     # 全唐文书仓 k13 覆盖了 impl.keben.admit_lanes（四条无参照补放通道，只在册配置写了 seed_admit.book_lanes 时调）。
     # 没写 book_lanes 的册（004 起）钩子根本不 import，产物同 k11；写了的（001–003）参数指纹本就跟着 book_lanes 变。
     # 所以书仓这一版 admit_lanes 按 cv 缺省模块记（单块「拆分」＝改名），下面 seed_admit 那条照样合回，k11→k13 不过期。
@@ -242,16 +246,17 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     # （给了 4c cell_state 产物里的探测原值就用，不给照旧现算），块表这两块换成新哈希，旧哈希不动。证据：①decide-bench small 史記 03
     # （231 页）基线 dev 与本分支（cell_state 产物在、收尾读它）seed_admit 逐页 JSON 全相同、翻转 0 格；②tests/test_cell_state.py 收尾读产物与现算逐格相同；
     # ③全量测试与 dev 同一批环境缺件失败。未跑殿本／全唐文（无工作区），开 cell_state 的书另有验证。
-    "open_guji_cv.steps.seed_admit": ("4c1df66c210c3ccef9acb3e7b1fab4491a3bbfe02a77adcc5e039b6ee7ca92e8", (
-        ("open_guji_cv.steps.seed_admit", "26e0d0559cf43efe22b98974c931d3b6c1c84f36956b77b593eb97e2b3733e9f"),
-        ("open_guji_cv.steps.seed_admit_cell_state", "3cad1f99367bd64e2cb40ff870c586be75cbf9ee8073632eea252d1f5c332460"),
-        ("open_guji_cv.steps.seed_admit_groups", "1b9b64cd665c26ae764e2d03cc2422681ac56aa4a4a7120b07e2181347555510"),
-        ("open_guji_cv.steps.seed_admit_pick", "f658ffd0219c3aa8692fa0200b6e184f5abad6d4cc8e3613b4424bb015190598"),
-        ("open_guji_cv.steps.seed_admit_veto", "5e44d349989c2dfc774ce934b28fa961e304f5cea08d10552ba28f13f4795192"),
-        ("open_guji_cv.steps.seed_admit_altcut", "7586d369fa7828d84a5ea7cc37632047c5cd26a1a86512d4ab29bbd2da659c58"),
-        ("open_guji_cv.steps.seed_admit_reasons", "4ca3d046b18dea3f2811e7459f56d734233c4ac53fb64a52dc048e19baca913c"),
-        ("open_guji_cv.steps.seed_admit_page_params", "8af6cb7e02b26c1c843968960e5cbbba3f812333806eef410a1fe28bcdf54eae"),
-        ("open_guji_cv.steps.decide", "dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858"),)),
+    # 2026-12-15 CV4 整理第一步（定字收尾拆分，纯搬家、逻辑未改）：`SeedAdmitStep._run_page`（1000 多行）拆成页准备（steps.seed_admit_prep：
+    # prepare_verdicts／prepare_tables／_align）、逐格准入（seed_admit_cell：CellEnv／admit_cell）、后处理四阶段（seed_admit_post：
+    # group_flow_phase／lanes_phase／checks_phase／holds_phase／_coord_refs），函数体逐字搬出（提取方法由 AST 自由变量分析生成，缩进少几级；
+    # 循环体里的 `continue` 改成返回四个页头计数）。四块都还是这一版时合回 seed_admit 一项（旧哈希＝拆分前 dev 941a6afef 的规范哈希），
+    # 各书 char_decide 不过期；之后哪块真改了照常过期。**同键只留一条**：11-28 P1a 那条（块表含 cell_state／groups／pick／veto／altcut／reasons／
+    # page_params／decide）早已因后续真改动失效（各册当前指纹是各块分列），这里替换成上面四块。
+    "open_guji_cv.steps.seed_admit": ("2179db43592ab40e2066cbbe32fa6ee388e408997fb83353b04a56428b9a4ec5", (
+        ("open_guji_cv.steps.seed_admit", "65438773bd7e0a7766c36c0e17dec555ea70c3455bfdad2663332f9e73f717d2"),
+        ("open_guji_cv.steps.seed_admit_prep", "7c4c7177851d7d3b4b88e7a18b0299a5b31d856f2a7fad4f9bcd8079f7751155"),
+        ("open_guji_cv.steps.seed_admit_cell", "951ba8b9c3b7a49d5895b328bfb7982aefe1758f7234ca4201f236934eb12d54"),
+        ("open_guji_cv.steps.seed_admit_post", "ab4bc26c751ee307fd42b827cf266ae560afc0f5fde0d4557eead2400ea8198d"),)),
     "open_guji_cv.steps.seed_admit_lanes": ("98fdf5949dc19daa7d1e913c39e02a2d6a9f5fc3683d8d9586957b882317aac0", (
         ("open_guji_cv.steps.seed_admit_lanes", "c3744c75872b13cf3fbbc21c150125afdbc4b1857a2bdd35c5126863813d9e77"),)),
     # 不是拆分、是 seed_admit 新加了一个 code_dep（书级钩子 follow_ref_hooks，缺省 rival_skip=None；2026-11-13 A22）：
