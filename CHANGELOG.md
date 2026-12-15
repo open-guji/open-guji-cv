@@ -3,6 +3,12 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+## [0.11.10] - 2026-12-15
+
+> 发版说明（CV2）：PATCH，从 v0.11.9 切＋cherry-pick 印压题名列闸。**指纹变更：row_segment 起过期，已登记 code_equiv（缺省逐字节同）**。
+
+- PATCH（12-15，CV2，汉书12 p2 印压题名列）：`roster_seal_despeckle`>0 且 `roster_title_dp` 开时，6–9 字的印压题名列的「格高 0.4–1.6 字身」闸改按本列格高中位量（题名字比全页职名字身大，原闸误拒）；缺省不变。
+
 ## [0.11.9] - 2026-12-15
 
 > 发版说明（CV3）：PATCH，从 v0.11.8 切＋cherry-pick 5f6610b1（3c `font_rerank` 修池与出分）。**指纹变更：glyph_candidate 起过期**（只对开着 `font_rerank` 的册产物才变，缺省关逐字节同；全唐文已按 v0.11.8 的 font_rerank 出的候选，要按新口径重刷待审格）。**改动的语料文件：无；底库仍 b41**。配 manager ≥0.8.x。无缺省改动，不需要书层旧值。
