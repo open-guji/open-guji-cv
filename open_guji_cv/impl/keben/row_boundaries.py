@@ -2237,6 +2237,14 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 veto_forced = {pos for pos in nonblank
                                if _pos_to_slot(pos, n_raised) in forced_jiazhu and pos not in meas_
                                and pos in jz_p and float(jz_p[pos][_jznet.BIG]) >= _jznet.P_VETO}
+                if veto_forced:
+                    # 列尾最后一格是并排两个小字（墨框扁、中缝白，汉书 22:5:1、24:37:6「劉｜○」，12-15 WYG）：分类器常判大字，
+                    # 但表说夹注、形状也是并排两小字，不否决。只管列尾一格；墨高／墨宽放宽（列尾小字对不占满格）。
+                    last_ = max(nonblank)
+                    if last_ in veto_forced and last_ in jzp and jiazhu_split.wide_pair_like(
+                            jzp[last_], ink_threshold, jiazhu_split.PAIR_END_ASPECT, min_h=0.0, min_fill=0.0,
+                            max_waist=jiazhu_split.PAIR_END_WAIST):
+                        veto_forced.discard(last_)
 
         def _forced(pos) -> bool:
             return bool(forced_jiazhu) and _pos_to_slot(pos, n_raised) in forced_jiazhu and pos not in veto_forced
