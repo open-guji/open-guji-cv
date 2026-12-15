@@ -55,7 +55,7 @@ GROUP_SETTLED = frozenset({"admit", "keep", "provisional"})
 GROUP_SCENES = ("lift", "joint", "review")
 HARD_GROUPS = frozenset({"jys", "ry"})
 VARIANT_TIERS = frozenset({"T1", "T2"})
-NOT_VARIANT_PAIRS = frozenset(frozenset(p) for p in ("兩雨", "味未", "玉王", "傅傳", "箸著", "住往", "奕弈", "寥𡚶"))
+NOT_VARIANT_PAIRS = frozenset(frozenset(p) for p in ("兩雨", "味未", "玉王", "傅傳", "箸著", "住往", "奕弈", "寥𡚶", "虯蚪"))
 LIB_UNREC_COV, LIB_UNREC_GAP = 0.96, 0.01
 REF_LIB_COORD_OK_CODES = frozenset({"ctx_guard_ref", "context_variant_form", "group_flow_abstain", "group_flow_joint",
                                     "group_flow_ref_dissent", "group_flow_coord_dissent", "human_unbound",
