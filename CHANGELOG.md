@@ -7,6 +7,12 @@
 
 ## [未发版]
 
+## [0.11.5] - 2026-12-15
+
+> 发版说明（CV3，CV0 定）：PATCH，从 v0.11.4 切＋cherry-pick 2249632f、26e0c4f8（模型表登记文渊阁组共用按对分类器 `pair_clf_wyg`，group/wenyuange，只当证据）。不改任何 Step 代码，产物指纹不变；配 manager ≥0.8.x，底库仍 b40。起因：文渊阁组配置 `stages.pair.model` 已指 `models/pair_clf_wyg/pair_clf.json`，v0.11.4 模型表里没有这一行，後汉书等全册重跑在 prep 报 GlyphMatchParams 找不到模型。pair_clf.json（sha 2c1bb7e9…、388,470 字节）已在 R2，`guji model fetch` 取回核对一致。以后组配置挂新模型前先发版。
+
+- PATCH（只加模型表行；Agent 线 12-15）：登记 `pair_clf_wyg`（`core/model_pack.py` Kind、`config/model-registry.json`、`config/model-provenance.json`）。
+
 ## [0.11.4] - 2026-12-15
 
 > 发版说明（CV2）：PATCH，从 v0.11.3 切＋cherry-pick 80611c38（row_segment.layout_off_pages，缺省关）。row_segment 指纹变更已登记 code_equiv（关着逐字节同，汉书 23 册 7 页核过），无册因此过期。
