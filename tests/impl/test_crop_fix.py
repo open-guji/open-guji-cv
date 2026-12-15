@@ -85,3 +85,9 @@ def test_edge_half_leaves_banxin_and_real_lines():
     assert fix_edge_half(r, _img(xs)[:, :1580], n_cols=8) == {}
     xs2 = [90, 290, 490, 690, 890, 1090, 1290, 1490, 1560]
     assert fix_edge_half(_res(xs2), _img(xs2, fake=(1560,))[:, :1580], n_cols=8) == {}   # 假线但余白只有 19，和 0.45 倍，不动
+
+
+def test_col_kind_pages_param_default_not_dumped():
+    from open_guji_cv.steps.border_detect import BorderDetectParams
+    assert "col_kind_pages" not in BorderDetectParams().model_dump()
+    assert BorderDetectParams(col_kind_pages={228: {8: "banxin"}}).model_dump()["col_kind_pages"] == {228: {8: "banxin"}}

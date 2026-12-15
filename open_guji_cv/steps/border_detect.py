@@ -505,6 +505,9 @@ class BorderDetectParams(BaseModel):
     edge_half_col: bool = False
     """页缘半列（v0.12 ⑥，CV1 12-15；`impl/keben/crop_fix.fix_edge_half`，汉书 12:20/22/28/36）：最左列被页图裁成半列时，列距救援凑出的末线落在字身中间、
     真边线是页图边——末线沿线墨不连续、末列＋到页图边的余白 ≥0.7 倍列距（非版心窄边）才把末线挪到页图边，其余线不动。形态不符逐位不变。缺省关，不进参数 dump。"""
+    col_kind_pages: dict[int, dict[int, str]] = {}
+    """人核列类型钉（v0.12，CV1 12-15，页缘半版心／卷尾题列等第一步认不出的非正文列）：`{页: {列号: "banxin"}}`，列号＝`line_index` 的列位（1 起、右→左，含 split 的两半各占一号）。
+    钉到的列 `line_index.kind=banxin`，下游同版心一路不切；只认 `banxin`，别的值报错。缺省空、空时不进参数 dump，产物逐字节不变。"""
     expected_cols_pages: dict[int, int] = {}
     """按页列数（2026-11-12，殿本 vol01 p100：图上 10 列、版框只探出 9 列，参校本质检）：`{页: 本页列数}`，覆盖册级 `expected_cols`。
     职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
@@ -608,6 +611,8 @@ class BorderDetectParams(BaseModel):
             d.pop("head_raise_clip", None)
         if isinstance(d, dict) and not self.expected_cols_pages:
             d.pop("expected_cols_pages", None)
+        if isinstance(d, dict) and not self.col_kind_pages:
+            d.pop("col_kind_pages", None)
         if isinstance(d, dict) and not self.crop_fix:
             d.pop("crop_fix", None)
         if isinstance(d, dict) and not self.edge_half_col:
@@ -879,6 +884,15 @@ class BorderDetectStep(Step):
                     ln.flags.append("crop_edge：这一列被页图裁掉大半，外线用页图边补（宽不满一列）")
                 elif "merged" in crop_fixed and ln.col == crop_fixed["merged"]:
                     ln.flags.append("crop_fix：假竖线劈列，已并回一列")
+        pinned_kind = p.col_kind_pages.get(page) or {}
+        if pinned_kind:
+            bad = {k: v for k, v in pinned_kind.items() if v != "banxin"}
+            if bad:
+                raise ValueError(f"col_kind_pages[{page}] 只认 banxin：{bad}")
+            for ln in lines:
+                if ln.col in pinned_kind:
+                    ln.kind = "banxin"
+                    ln.flags.append("col_kind_pinned：人核列类型钉（col_kind_pages），本列按版心不切")
         if edge_half and lines:
             lines[-1].flags.append(f"edge_half_col：末列被页图裁成半列，末线（原离页图边 {edge_half['edge_half']}px）已挪到页图边")
         n_body = sum(1 for ln in lines if ln.kind == "body")
