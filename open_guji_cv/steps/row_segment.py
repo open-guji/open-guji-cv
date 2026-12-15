@@ -1296,7 +1296,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_em": (), "header_ref_flag": (),
     "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
-    "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
+    "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "layout_off_pages": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_frame_period": (), "slots_scale": (), "head_frag_fold": (),
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
@@ -1443,6 +1443,9 @@ class RowSegmentParams(BaseModel):
     #: 改坏 4 列。只对有逐列本的书有意义。2026-10-22 起缺省开（Sheldon：开关默认开、不再每册设）：缺省路径
     #: `DEFAULT_LAYOUT` 在本工作区不存在（没有逐列本的书）就当关；书 yaml 写了别的路径而表不存在照旧报错。
     #: 要关：书 yaml `params: {row_segment: {layout_prior: ""}}`。
+    #: **按页关格位表**（2026-12-15 CV2，汉书 13/11/06：整册去表有的页变好、有的页变差〔06 整册去表 419→832〕）：列在这里的页码不套逐列格位表
+    #: （该页纯几何切、不带 slot_mask／forced_jiazhu，与表里没有这一页同），别的页照旧。册层 yaml 写，页码是本册页号。空＝关（缺省，不进参数哈希，关时逐字节不变）。
+    layout_off_pages: list[int] = []
     layout_prior: str = DEFAULT_LAYOUT
     layout_fingerprint: str = ""         # 表内容 sha，开关开着时自动填（表一改 → Step3 判过期）
     #: **格位表的格数大于版式行数时按表放宽**（2026-11-02，史記文淵閣本）：`n_body_slots` 取自 `chars_per_line`（21），
@@ -2099,6 +2102,9 @@ class RowSegmentStep(Step):
             layout = layout_for(ctx, p.page_map, _pm_pins(p), _pm_ref(p))
         else:
             layout = load_layout(p.layout_prior, ctx.book.id) if p.layout_prior else {}
+        if p.layout_off_pages and layout:
+            _off = {int(x) for x in p.layout_off_pages}
+            layout = {k: v for k, v in layout.items() if k[0] not in _off}
         alt_cuts_tab = load_layout(p.alt_cuts, ctx.book.id) if p.alt_cuts else {}
         col_slots_tab = load_layout(p.col_slots, ctx.book.id) if p.col_slots else {}
         if p.layout_prior and not layout and not _ref_declared(ctx.book):
