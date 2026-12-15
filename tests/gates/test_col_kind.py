@@ -103,3 +103,20 @@ def test_col_kind_bench_scores_recall_fp_and_cut(tmp_path):
                it("c", "pos", (0, 100), pinned=True), it("d", "excluded", (0, 100))], tmp_path)
     assert r["n_pos"] == 2 and r["n_neg"] == 1 and r["pos_recall"] == 1.0 and r["neg_fp"] == 0
     assert r["pos_cut"] == ["a"] and r["provisional"] == 2
+
+
+def test_split_uneven_fake_line_v012():
+    """12-15（CV1，汉书 12:28/36、21:9 等）：假竖线不在列正中，劈成 0.3＋0.7 倍；原先卡在 0.7 上沿认不出。"""
+    from open_guji_cv.seg.col_kind import guess_col_kinds
+    cols = list(range(1, 10))
+    widths = [290, 191, 186, 191, 65, 143, 195, 193, 183]     # 143/193≈0.74
+    kinds = {g.col: g.kind for g in guess_col_kinds(cols, widths, lambda c: False)}
+    assert kinds[5] == kinds[6] == "split"
+
+
+def test_banxin_edge_085_needs_fishtail():
+    from open_guji_cv.seg.col_kind import guess_col_kinds
+    cols = list(range(1, 10))
+    widths = [158, 196, 198, 195, 193, 193, 193, 198, 190]     # 12:37：0.81 倍
+    assert guess_col_kinds(cols, widths, lambda c: c == 1)[0].kind == "banxin"
+    assert guess_col_kinds(cols, widths, lambda c: False)[0].kind == "body"

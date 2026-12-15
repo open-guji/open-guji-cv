@@ -199,6 +199,7 @@ _DUMP_DROP_HASH: tuple = (
     (lambda p: not p.consensus_fallback, ("consensus_fallback",)),
     (lambda p: not p.note_lexicon_lib_form, ("note_lexicon_lib_form",)),
     (lambda p: not p.ref_lib_coord_dissent, ("ref_lib_coord_dissent",)),
+    (lambda p: p.ref_hint_dissent, ("ref_hint_dissent",)),   # 缺省开（2026-12-15 CV3）：没写或写 true 的册指纹不变
     (lambda p: not p.solo_coord_dissent, ("solo_coord_dissent",)),
     (lambda p: not p.human_unbound_shift_ok, ("human_unbound_shift_ok",)),
     (lambda p: not p.group_flow_ctx_agree, ("group_flow_ctx_agree",)),
@@ -1322,6 +1323,10 @@ class SeedAdmitParams(BaseModel):
     `ref_lib_coord_dissent`（硬疑问，补放通道不再按现役字放回）、落人审（全唐文 r11 11-05：去借库后本书库缺
     麒／褚／俘 刻例，库首位落到 麟／諸／俾，现役对位跟着错位成 equal，ref_lib 照放；坐标对位是对的。r11 ref_lib
     226 格里有坐标对位的 14 格、两边不一致 9 格，看图 7 格坐标对、2 格现役对）。缺省开（2026-11-25 CV4 起缺省改成三本主力书都设的值，Sheldon 11-24 定；参数 dump 仍按旧缺省去键，设了旧值或没设而用新缺省的册指纹分别照旧／改变）；关时逐字节同旧行为、不进 dump。"""
+    ref_hint_dissent: bool = True
+    """正文格有 `align_ref.ref_hint`（coord_dp 配出但没字形证据、不进 coord 的整理本字）、参校类通道（match_ref／ref_lib／ref_ctx）放的字与它语义不同时
+    不放行，记 doubt `ref_hint_dissent`（汉书 28:104:3:15 跼→躅、29:96:8:15 筐篋互换；2026-12-15 CV3）。ref_hint 只在 `align_ref.coord_ref_hint` 开着时有；
+    夹注半格不查。写 false 回旧行为。"""
     solo_coord_dissent: bool = True
     """match_solo 系放行前看坐标对位（同 `ref_lib_coord_dissent` 的判据，GUJI-750）：坐标对位给了实字、与放行字
     （库 same 取库字，否则库候选 top1）语义不同，不单独放行，记 doubt `solo_coord_dissent`（硬疑问，补放通道不再放回）、

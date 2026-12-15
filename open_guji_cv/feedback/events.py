@@ -667,30 +667,20 @@ class EventLog:
     def read(self, batch: str, raw: bool = False) -> list[Event]:
         """读一批。缺省按换图源的页表 rev 判据过滤（`core.event_files`）：切过图源的册，锚里页表 rev
         不符的事件不返回。`raw=True` 原样全读，只给写入、压实、编号这类维护自身日志的地方用。"""
-        out = self._read_ungated(batch, drop_legacy=not raw)
+        out = self._read_ungated(batch)
         if not out:
             return []
         out.sort(key=lambda e: e.order)
         return out if raw else self._gate(batch, out)
 
-    def _read_ungated(self, batch: str, drop_legacy: bool) -> list[Event]:
-        """events/ 文件并 decisions/，不过换图源闸、不排序。`drop_legacy`：丢 events/ 里 confirm 旧行镜像（见 `_drop_legacy_confirm`）。"""
+    def _read_ungated(self, batch: str) -> list[Event]:
+        """events/ 文件并 decisions/，不过换图源闸、不排序。"""
         out = self._read_file(batch)
-        if drop_legacy:
-            out = self._drop_legacy_confirm(out)
         dec = self._decision_events().get(f"{self.safe_batch_name(batch)}.jsonl")
         if dec:
             have = {e.id for e in out}
             out += [e.model_copy(deep=True) for e in dec if e.id not in have]
         return out
-
-    def _drop_legacy_confirm(self, evs: list[Event]) -> list[Event]:
-        """已切 text_decision 的数据目录（有 decisions/）里，`events/*.jsonl` 里的 kind=confirm 行是 events 表的旧行镜像
-        （表里的旧行还没删，`guji db pull` 会拉下来，其中含已在 text_decision 删掉的行），不采信；单字决定只认 decisions/。"""
-        from ..core.decision_rows import DECISION_EVENT_KIND
-        if not self.decisions_dir.is_dir():
-            return evs
-        return [e for e in evs if e.kind != DECISION_EVENT_KIND]
 
     def _read_file(self, batch: str) -> list[Event]:
         """只读 `events/<batch>.jsonl` 这一个文件（不并 decisions/），按 (batch, seq) 升序。"""
@@ -758,7 +748,7 @@ class EventLog:
         key, sig = str(path), (fsig, dsig)
         hit = _READ_CACHE.get(key)
         if hit is None or hit[0] != sig:
-            hit = [sig, sorted(self._read_ungated(batch, True), key=lambda e: e.order), None]   # 缓存原样解析结果；判据每次现判（册 yaml 可能刚切）
+            hit = [sig, sorted(self._read_ungated(batch), key=lambda e: e.order), None]   # 缓存原样解析结果；判据每次现判（册 yaml 可能刚切）
             _READ_CACHE[key] = hit
         return self._gate_cached(batch, hit, books_dir)
 

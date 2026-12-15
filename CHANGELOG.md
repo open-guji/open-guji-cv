@@ -1,7 +1,24 @@
 # Changelog
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
-本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
+本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`下加一行（档位写明）。
+
+0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
+
+## [未发版]
+
+
+## [0.11.14] - 2026-12-15
+
+> 发版说明（CV2）：PATCH，从 dev 切（v0.11.13 之后的 col_kind_pages、edge_half_col、col_kind 放宽、CV3 char_decide／稀见异体对）。**配底库 b42**（`config/dicts/variants.pairkind.tsv` 改过，CV3 登记稀见异体对）：钉 b41 的册在本版会被对版预检拒跑，要 `guji corpus pin` 改钉；要继续用 b41 的留在 v0.11.13。**指纹变更：column_geometry（col_kind）、char_decide 系，其余缺省关逐字节同，见各条。**
+
+- PATCH（新册级参数 `border_detect.col_kind_pages`，缺省空、不进参数 dump，缺省逐字节不变；CV1 12-15，v0.12 页缘半版心）：人核钉 `{页: {列号: banxin}}`，钉到的列 line_index.kind=banxin、下游按版心不切。汉书 32:228 验证。指纹：border_detect 代码哈希变、已登记 code_equiv。
+
+- PATCH（CV1 12-15，v0.12 ①，汉书 12:28/36/37、21 册 7 页 col_kind 兜底漏认）：`seg/col_kind` 判据放宽——split 单列上限 0.70→0.75（假竖线不在列正中，劈成 0.3＋0.7 倍的认不出）、版心窄边 0.80→0.85 倍（12:37 版心 0.81 倍；仍须有鱼尾）。汉书 12 册 81 页新旧对比只翻 12:6/28/36/37 的 col_kind，13 册 89 页不变，21 册 113 页翻 7 页（21:9/11/18/20/21/39/55，看图确认是夹注双列被假线劈开）。**指纹变更：column_geometry 代码哈希变、产物有变（不登 code_equiv）；col_kind_guess 缺省开的册 column_geometry 起过期（出过 v0.1 的册只标过期不重跑）。**
+
+- PATCH（新书级参数 `border_detect.edge_half_col`，缺省关、不进参数 dump，缺省逐字节不变；CV1 12-15，v0.12 ⑥ 页缘半列，汉书 12:20/22/28/36）：最左列被页图裁成半列时，列距救援凑的末线落在字身中间，改把末线挪到页图边（末线沿线墨不连续、末列＋余白≥0.7 倍列距、非版心窄边才动）。12 册 81 页只动 4 页，对人核线≤1px。指纹：border_detect／crop_fix 代码哈希变、已登记 code_equiv，关着逐字节不变。
+
+- PATCH（12-15，CV3，汉书整册重标查放行字退步；指纹：char_decide(seed_admit) 变，书里 `align_ref.coord_ref_hint` 开着（文渊阁组）的册 28:104:3:15 跼→躅、29:96:8:15 筐篋互换两格改落人审，别的册逐格不变但步骤过期）：`seed_admit.ref_hint_dissent`（缺省开，不进指纹 dump）：正文格有 `align_ref.ref_hint`（coord_dp 配出、无字形证据不进 coord 的整理本字），match_ref／ref_lib／ref_ctx 放的字与它语义不同 → 不放，doubt `ref_hint_dissent`（硬疑问）。起因：库里同页邻格的 躅 刻例把 跼 顶成 躅，现役 ngram 取最左 equal，match_ref 不看 ref_hint。汉书 28／29 两册整册只波及这 2 格。夹注半格提示常错位不查。写 false 回旧行为。
 
 ## [0.11.13] - 2026-12-15
 
@@ -31,7 +48,7 @@
 
 > 发版说明（CV2）：PATCH，从 v0.11.9 切＋cherry-pick 印压题名列闸。**指纹变更：row_segment 起过期，已登记 code_equiv（缺省逐字节同）**。
 
-- PATCH（12-15，CV2，汉书12 p2 印压题名列）：`roster_seal_despeckle`>0 且 `roster_title_dp` 开时，6–9 字的印压题名列的「格高 0.4–1.6 字身」闸改按本列格高中位量（题名字比全页职名字身大，原闸误拒）；缺省不变。
+- PATCH（12-15，CV2，汉书12 p2 印压题名列）：`roster_seal_despeckle`>0 且 `roster_title_dp` 开时，6–9 字的印压题名列的「格高 0.4–1.6 字身」闸改按本列格高中位量；缺省不变。
 
 ## [0.11.9] - 2026-12-15
 
@@ -56,7 +73,7 @@
 
 > 发版说明（CV2）：PATCH，从 v0.11.5 切＋cherry-pick 58e2acd5、134fa014（cell_shrink.jiazhu_empty_half，缺省关）。指纹变更：无（关着逐字节同，已登记 code_equiv）。
 
-- PATCH（12-15，CV2，三国志 13:186:4 UidMissing）：重新加回 `cell_shrink.jiazhu_empty_half`（缺省关，关时逐字节不变）：Step3 认下的夹注格（含抬头格 -1a/-1b）两半墨都不够时，照 Step3 半边号发空格，不再留不带 a/b 的整格实例（land 按 -1 查字格身份账找不到）。
+- PATCH（12-15，CV2，三国志 13:186:4 UidMissing）：重新加回 `cell_shrink.jiazhu_empty_half`（缺省关，关时逐字节不变，已登记 code_equiv）：Step3 认下的夹注格（含抬头格 -1a/-1b）两半墨都不够时，照 Step3 半边号发空格，不再留不带 a/b 的整格实例（land 按 -1 查字格身份账找不到）。此前 1099b469 加了又被 c9f35f92 撤，这次附复现：三国志 13 p186 c4 slot -1 版框线残墨。
 
 ## [0.11.5] - 2026-12-15
 
@@ -66,11 +83,13 @@
 
 ## [0.11.4] - 2026-12-15
 
-> 发版说明（CV2）：PATCH，从 v0.11.3 切＋cherry-pick 80611c38（row_segment.layout_off_pages，缺省关）。row_segment 指纹变更已登记 code_equiv（关着逐字节同，汉书 23 册 7 页核过），无册因此过期。
+> 发版说明（CV2）：PATCH，从 v0.11.3 切＋cherry-pick 80611c38（row_segment.layout_off_pages，缺省关）。指纹变更：无（关着逐字节同，已登记 code_equiv）。
 
 - PATCH（12-15，CV2）：新增 `row_segment.layout_off_pages`（缺省空＝关，关时不进哈希、逐字节不变，已登记 code_equiv）：按页关逐列格位表，列出的页纯几何切（汉书 13／11、06 整册去表有的页变好、有的变差，要按页挑）。
+
 ## [0.11.3] - 2026-12-15
 
+- PATCH（新书级参数 `border_detect.fat_edge`，缺省关、不进参数 dump，缺省逐字节不变；CV1 12-15，全上古文 001 p161 页边列贴黑边带列线偏斜）：页边版框线落在粗外条上时倾角由噪声定（p161：0.0172 对细界行 ~0.004），列窗列底偏 70px 削字；开了改用细界行中位倾角，网格模式再对「条中心／内缘」两种排槽各验一遍取验上多的。001 全册 A/B：176 页 74 页有线变动、插值线条数多数持平或减少；指纹变更：border_detect 代码已登 code_equiv（001 十页关时逐字节同）。
 - PATCH（12-14，CV2，汉书升档 12:4:8、15:26:1 整列错位一格）：`row_segment` 逐步切（`jiazhu_step.apply`）后加碎条守卫 `_step_guard`——仅 `forced_jz_net_veto` 开着时生效：整理本说有夹注、图上却是大字（或夹注行数对不上）时，逐步切把几格压进一两格高，切出格高不到 0.55 格的碎条、其后格号整体错位；出现切前没有的碎条就退回切前（旗 `jiazhu_step_sliver`）。夹注行格高实测 0.83–1.16 格（汉书 12/13/15/32/35/05 册 26902 个 a 半格），守卫只动 12:4:8、15:26:1、15:121:1 三列。`forced_jz_net_veto` 关时逐字节不变（已登记 code_equiv）。
 - PATCH（两个新书级参数，缺省关、不进参数 dump，缺省逐字节不变；CV2 12-14 全上古文）`row_segment.slots_frame_period`：`uniform: false` 的列按版框高÷格数当周期（题署小字列 34 字格高畸形）；`row_segment.head_frag_fold`：首格只有一小截字头时把首条内线抬到字头之上（005:86:7 空首格被当字格）。
 

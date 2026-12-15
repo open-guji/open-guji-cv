@@ -70,3 +70,13 @@ Step `group_decision`，产物 kind `group_decision`（`products/kinds/group_dec
 
 **保留**（不是「4c／4d 没跑」才用）：已放行格的字组复核入口（读放行状态，4d 只预算待审口径）、看图判法在 3b 没跑／备选切法列／模型指纹不一致时的本地现算（`_near_from_3b`／`_near_by_model_from_3b`）。
 **指纹变更**：第四步从 `cell_state` 起各书过期（只重算第四步，结果应不变）。
+
+## 2026-12 以来收尾的变化（CV4，12-15 补；现状梳理全文见 ai-team `domain/CV/CV4/第四步定字收尾-现状梳理-2026-12-15.md`）
+
+- **种子口径（12-14，GM3 定口径 A）**：冷启动种子（`cold_start_char_card`）不算人裁，`char_decide` 标 `provenance=seed`、`channel=seed`；AI 文意高置信≠种子字挂待审（doubt `seed_wenyi_conflict`→`ruling_conflict`）；页头 `n_seed` 单列。
+- **人裁读口（12-12/13）**：单字决定搬 `text_decision`，confirm 读写走 EventLog；`human_by_u`／`human_u_prefer` 口径见 [../参考/字格永久编号u.md](../参考/字格永久编号u.md)。
+- **AI 放行闸（12-13）**：`ctx_release_gate`／`groups/release_gate` 同口径——strong 按高置信放，非 strong 按中置信要证据，`diff_hold` 全置信度拦；机器≠参校字不得盲二选一放行，见 [参校不同字放行规矩.md](参校不同字放行规矩.md)。
+- **新增／收紧的遍**：`ref_hint_dissent`（12-15，正文格 ref_hint 与参校类放行字不一致不放）、`edge_pair_follow_ref`（12-12，缺省开）、`char_decide_reasons` 同步 manager 校准（C01、并格判据、L01 折叠同字异码位）。
+- **4a 补位**：`align_ref.page_fill`／`title_whole_match`／`anchor_neighbor`（缺省关，见 [步骤与产物.md](步骤与产物.md)）；逐列本整页错一列单独记原因。
+- **评测口径（12-14）**：decide-bench 按本书码位表规范化金标字与产物字再比；旧基线（含 [基线-2026-11-28.md](基线-2026-11-28.md)）不可直比。
+- **仍未做**：收尾置信度（`子步.md` P4）；通道总表；按通道的放行抽查金标。缺口与学习式放行的设想见上面的现状梳理。

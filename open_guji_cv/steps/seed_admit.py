@@ -1210,6 +1210,15 @@ class SeedAdmitStep(Step):
                                     ok, channel = False, None
                                     doubts.append("ref_ctx_variant_form")
 
+                # 正文格有「被筛掉的整理本字提示」（`align_ref.ref_hint`，coord_dp 配出但没字形证据，不进 coord）、
+                # 而参校类通道放的字与它不同：坐标对位说这格是另一个字，现役 ngram 对位与库 top 互证不独立
+                # （汉书 28:104:3:15 跼→躅：同页邻格的 躅 刻例把 跼 顶成 躅，ngram 取最左 equal；29:96:8:15 筐 篋 互换）。
+                # 落人审，doubt `ref_hint_dissent`。夹注半格的提示常错位，不查；全唐文／殿本没开 coord_ref_hint 时 ref_hint 为空，不影响。
+                if p.ref_hint_dissent and ok and channel in ("match_ref", "ref_lib", "ref_ctx") and not r.sub and _aref is not None:
+                    _rh = (_aref.ref_hint or {}).get(r.id)
+                    if _rh and _rh not in GAP_CHARS and align_char and vmap.semantic(_rh) != vmap.semantic(align_char):
+                        ok, channel = False, None
+                        doubts.append("ref_hint_dissent")
                 # `match_ref_nm_gap` 延伸到 context／ref_lib／ref_ctx 放行（脉经 1:24:11:13 干/千：整理本、库首位、文意三方都是干，
                 # 库第二名千只差 .008、匹配层护栏 never_match 已报形近；match_ref 被拦后改由 context 放，三方同错不独立）。
                 if (ok and channel in ("context", "ref_lib", "ref_ctx") and p.match_ref_nm_gap > 0

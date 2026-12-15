@@ -40,9 +40,9 @@ FISHTAIL_END_MARGIN = 0.04
 #: 版心并进正文列：列宽 ≥ 此倍数×中位才算宽得不像正文列（汉书 1.71、1.73；边列带余白的正常宽列 ≤1.35）。
 BANXIN_WIDE = 1.5
 #: 版心单独成列：列宽 ≤ 此倍数×中位（汉书 26:10:8 0.65）。
-BANXIN_NARROW = 0.8
+BANXIN_NARROW = 0.85
 #: 假竖线劈列：两个相邻列位各自 ≤ 此倍数，合起来在 `SPLIT_SUM` 以内（汉书 0.48＋0.54、0.36＋0.57）。
-SPLIT_EACH_MAX = 0.7
+SPLIT_EACH_MAX = 0.75
 SPLIT_SUM = (0.8, 1.2)
 
 
