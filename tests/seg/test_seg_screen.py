@@ -147,6 +147,55 @@ def test_seg_primitive_frame_only_edge_cells_near_frac():
     assert frame_only_edge_cells(g, spans, (0, 100), 100.0, 400.0, 100.0, near_frac=0.3) == [0]
 
 
+def _band_col():
+    """列宽 100（内容窗口 0–100）、period 100；y 100–300 是字格，末格 300–400 是三国志式版框带：
+    虚线内框（y 310–316，墨段 8 宽、间隔 4，行墨 ≈0.67、跨度 ≈0.9）＋粗条（y 330–360 满宽）＋外细线（y 372–376）。"""
+    g = _img(520)
+    g[130:170, 30:70] = 0                     # 首格有字
+    g[230:270, 30:70] = 0                     # 次格有字
+    for x in range(5, 95, 12):
+        g[310:316, x:x + 8] = 0               # 虚线内框
+    g[330:360, 2:98] = 0                      # 粗条
+    g[372:376, 4:96] = 0                      # 外细线
+    return g
+
+
+def test_seg_primitive_frame_only_edge_cells_rules_band_far_from_border():
+    """版框带离 border_bottom 远（老判据「墨全在 0.2 格高内」够不着）：形状判据 rules=True 认成框带（GUJI-792）。"""
+    from open_guji_cv.seg.profile import frame_only_edge_cells
+    g = _band_col()
+    spans = [(0, 100), (100, 200), (200, 300), (300, 400)]
+    assert frame_only_edge_cells(g, spans, (0, 100), 0.0, 500.0, 100.0) == []                 # 老判据：贴不上 → 不认
+    assert frame_only_edge_cells(g, spans, (0, 100), 0.0, 500.0, 100.0, rules=True) == [3]    # 形状判据：只有线行 → 认
+
+
+def test_seg_primitive_frame_only_edge_cells_rules_keeps_char_and_yi():
+    """末格是字（哪怕是「一」那样的长横）、或字与版框带同格：形状判据不认（宁可漏认，不可把字当框）。"""
+    from open_guji_cv.seg.profile import frame_only_edge_cells
+    spans = [(0, 100), (100, 200), (200, 300), (300, 400)]
+    g = _band_col()
+    g[330:360, :] = 255                       # 没有粗条锚 → 不认
+    assert frame_only_edge_cells(g, spans, (0, 100), 0.0, 500.0, 100.0, rules=True) == []
+    g = _band_col()
+    g[335:345, 15:85] = 0                     # 字的横画（跨度 0.7）落在版框带之上、同在末格
+    g[300:330, :] = 255
+    g[318:326, 15:85] = 0                     # 「一」：单段、跨度 0.7，行墨 0.7 → 是字
+    assert frame_only_edge_cells(g, spans, (0, 100), 0.0, 500.0, 100.0, rules=True) == []
+    g = _band_col()
+    g[300:330, 20:32] = 0                     # 竖笔（字的一部分）夹在虚线与粗条之间
+    g[300:330, 60:72] = 0
+    assert frame_only_edge_cells(g, spans, (0, 100), 0.0, 500.0, 100.0, rules=True) == []
+
+
+def test_seg_primitive_frame_only_edge_cells_rules_top_end():
+    """首格同理：版框带在列首（上版框），行序从内向外要翻转（粗条在字格之上）。"""
+    from open_guji_cv.seg.profile import frame_only_edge_cells
+    spans = [(120, 220), (220, 320), (320, 420), (420, 520)]
+    g2 = _img(520)
+    g2[:] = _band_col()[::-1]                 # 原末格 300–400 翻到 120–220
+    assert frame_only_edge_cells(g2, spans, (0, 100), 100.0, None, 100.0, rules=True) == [0]
+
+
 # ── ①c 漏切块 ────────────────────────────────────────────────────────────
 
 def _orph_col():
@@ -436,3 +485,13 @@ def test_two_glyphs_quiet_on_normal_cell_and_flat_strokes():
     for y in (120, 155, 190):                 # 高格里几道扁横（三）：每段都矮、墨跨不到 1.1 倍
         g2[y:y + 10, 20:80] = 0
     assert ss.two_glyphs(g2, cell, cc.content_x, 100.0) is None
+
+
+def test_seg_primitive_frame_only_edge_cells_rules_solid_block_is_not_band():
+    """实心大块（厚度超 0.6 个 period）不是版框条：末格整块实心不认版框带（GUJI-792 护栏，合成链里的字块即此类）。"""
+    from open_guji_cv.seg.profile import frame_only_edge_cells
+    g = np.full((600, 100), 255, np.uint8)
+    g[100:190, 10:90] = 0
+    g[500:590, 10:90] = 0
+    spans = [(95.0, 195.0), (495.0, 595.0)]
+    assert frame_only_edge_cells(g, spans, (0, 100), 100.0, 520.0, 100.0, 128, rules=True) == []

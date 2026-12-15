@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+- PATCH（12-15，CV2，GUJI-792「列尾版框带被切成末格」；**指纹变更：row_segment 起过期**（代码哈希变，行为变：版框带格由字格改记空），新参数 `row_segment.frame_edge_rules` 缺省开、不进参数 dump，写 false 回旧判据）：列端格「只有版框线」判空（`seg/profile.frame_only_edge_cells`）原来只认墨全贴在 border_bottom／border_top 0.2 格高以内；三国志文渊阁本下版框是虚线内框＋两道粗条＋外细线、没格位表的页（`layout_off_pages`）border_bottom 落在最外，整块框带被切成第 22 格当字（册 13 Lh 列 77、末格 seg_defect 61 列，后汉书 25 p33／p62 整页每列多一格）。加形状判据：格里（或紧贴格外）有粗条（近乎实心、厚≥0.1 period）作锚，条外面的行算框，条里侧只认紧贴粗条的薄线段（粗条／细线／虚线），余下的墨≤0.035 且无≥0.4 行墨的行才记空；雙行小注两行字行行跨整窗但连续成片，不当线。首格同理（上版框带）。三国志13 离线扫 1611 列：新认 末格 100、首格 40，抽看全是版框带；32 页新旧两臂重跑 row_segment→cell_shrink：193 个框带格不再进 char_index，cut_gate 单格坏框旗 col_quality_low 52→14、cell_end_frame 5→0，不进闸列不变；后汉书 25 新认 末格 12 格抽看全是框带。见 ai-team domain/CV/A22/列尾版框带-GUJI-792-1215/。
+
 
 ## [0.11.14] - 2026-12-15
 
