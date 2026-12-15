@@ -242,6 +242,8 @@ _PREP_CACHE: "OrderedDict[tuple, dict]" = OrderedDict()
 # 取出来的数与原先 `wa[base_b + offsets]`、`wb[base_a - offsets]` 逐元素相同，后面的
 # reduceat 吃的是同一个数组，结果逐位不变。
 _QUERY_CACHE: list = [None, None, None]
+# `_elastic_miss` 里 query 一侧的权重场（2026-12-15）：(键, 权重场)，只记最近一条。
+_MISS_QUERY_CACHE: list = [None, None]
 
 
 def _grids(size: int, block: int, local: int, max_shift: int) -> tuple:
@@ -293,7 +295,22 @@ def _query_tables(a: np.ndarray, wa: np.ndarray, base_a: np.ndarray, offsets: np
 
     于是 ``np.take(W, base_b, axis=1) == wa[base_b[None, :] + offsets[:, None]]``（权重场四周垫了
     span 圈零，墨点加任一位移都不出界，W 越界补的 0 永远取不到），
-    ``np.take(wb, idx_a) == wb[base_a[None, :] - offsets[:, None]]``。按 query 内容记最近一条。"""
+    ``np.take(wb, idx_a) == wb[base_a[None, :] - offsets[:, None]]``。按 query 内容记最近一条。
+
+    返回的是 `_query_tables_t` 两张表的转置视图（数值相同），留给脚本与等价测试用。"""
+    WT, idx_a = _query_tables_t(a, wa, base_a, offsets, tau, block, span, stride)
+    return WT.T, idx_a
+
+
+def _query_tables_t(a: np.ndarray, wa: np.ndarray, base_a: np.ndarray, offsets: np.ndarray,
+                    tau: float, block: int, span: int, stride: int) -> tuple[np.ndarray, np.ndarray]:
+    """`_query_tables` 的 W 改转置存（2026-12-15，提速）：(WT, idx_a)，``WT[i, o] == wa[i + offsets[o]]``
+    （C 连续），idx_a 同 `_query_tables`。
+
+    按候选墨点取 WT 的行时一次搬一整行（81 个位移连着放），取数加求块和比原先每个位移各扫一遍墨点
+    下标快约 2 倍；reduceat 沿 axis=0 逐段累加与原先沿 axis=1 累加是同一串数、同一顺序（都是逐个元素
+    顺序加），转回 (位移, 块) 的 C 连续布局后，后面 `_window_max`／`.sum(axis=1)` 吃的是逐位相同的数组。
+    query 那一侧（从候选权重场按 idx_a 取数）换转置存反而慢，保持原样。"""
     key = (a.tobytes(), tau, block, span, stride)
     if _QUERY_CACHE[0] != key:
         n = wa.size
@@ -303,8 +320,13 @@ def _query_tables(a: np.ndarray, wa: np.ndarray, base_a: np.ndarray, offsets: np
                 W[o, :n - off] = wa[off:]
             else:
                 W[o, -off:] = wa[:n + off]
-        _QUERY_CACHE[:] = [key, W, base_a[None, :] - offsets[:, None]]
+        _QUERY_CACHE[:] = [key, np.ascontiguousarray(W.T), base_a[None, :] - offsets[:, None]]
     return _QUERY_CACHE[1], _QUERY_CACHE[2]
+
+
+def _block_sums_t(g: np.ndarray, starts: np.ndarray) -> np.ndarray:
+    """g: [墨点, 位移]（按块排好序）→ [位移, 块] C 连续的块和。见 `_query_tables_t`。"""
+    return np.ascontiguousarray(np.add.reduceat(g, starts, axis=0).T)
 
 
 def _window_max(t: np.ndarray, span: int, local: int) -> np.ndarray:
@@ -371,7 +393,7 @@ def _elastic_align(a: np.ndarray, b: np.ndarray, max_shift: int,
     offsets, pick, radius, span, stride, n_side = _grids(size, block, local,
                                                          max_shift)
     _, _, wa, base_a, sa = _prepare(a, 1.0, tau, block, span, stride, n_side)
-    W, idx_a = _query_tables(a, wa, base_a, offsets, tau, block, span, stride)
+    WT, idx_a = _query_tables_t(a, wa, base_a, offsets, tau, block, span, stride)
 
     # 全局位移 (dy,dx) × 块内位移 (ly,lx) 合成后仍是一个平移，所以先把所有
     # 合成位移的块和一次算完，再按 (dy,dx) 取各块在 9 个块内位移里的最优。
@@ -386,7 +408,7 @@ def _elastic_align(a: np.ndarray, b: np.ndarray, max_shift: int,
                                            n_side)
         if nb == 0:
             continue
-        t_b = np.add.reduceat(np.take(W, base_b, axis=1), sb, axis=1)
+        t_b = _block_sums_t(np.take(WT, base_b, axis=0), sb)
         t_a = np.add.reduceat(np.take(wb, idx_a), sa, axis=1)
         cov = (_window_max(t_b, span, local).sum(axis=1)
                + _window_max(t_a, span, local).sum(axis=1)) / (na + nb)
@@ -416,6 +438,12 @@ def _elastic_miss(a: np.ndarray, b_aligned: np.ndarray, tau: float,
     """
     size = a.shape[0]
     n_side = (size + block - 1) // block
+    n_blk = n_side * n_side
+    stride = size + 2 * local
+    # 块内位移 (ly, lx) 按原先的行优先顺序展成平坦偏移；一次花式取数取全 (2l+1)² 行，
+    # 与逐个位移各取一次 `wd[ys+local+ly, xs+local+lx]` 逐元素相同（2026-12-15，提速）。
+    loc = np.array([ly * stride + lx for ly in range(-local, local + 1)
+                    for lx in range(-local, local + 1)], dtype=np.intp)
     out = []
     for src, dst in ((a, b_aligned), (b_aligned, a)):
         miss = np.zeros((size, size), dtype=np.float32)
@@ -423,15 +451,23 @@ def _elastic_miss(a: np.ndarray, b_aligned: np.ndarray, tau: float,
         if len(ys) == 0:
             out.append(miss)
             continue
-        stride = size + 2 * local
-        wd = _weight_field(dst, tau, local).reshape(stride, stride)
-        cand = np.stack([wd[ys + local + ly, xs + local + lx]
-                         for ly in range(-local, local + 1)
-                         for lx in range(-local, local + 1)])
+        if dst is a:
+            # query 的权重场：库匹配一个 query 连打一串候选，只记最近一条（同一份数组，逐位不变）
+            key = (a.tobytes(), tau, local)
+            if _MISS_QUERY_CACHE[0] != key:
+                _MISS_QUERY_CACHE[:] = [key, _weight_field(a, tau, local)]
+            wd = _MISS_QUERY_CACHE[1]
+        else:
+            wd = _weight_field(dst, tau, local)
+        base = (ys + local) * stride + (xs + local)
+        cand = wd[base[None, :] + loc[:, None]]
         gid = (ys // block) * n_side + (xs // block)
-        # 每块选块内总权重最大的那个块内位移
-        sums = np.stack([np.bincount(gid, weights=c, minlength=n_side * n_side)
-                         for c in cand])
+        # 每块选块内总权重最大的那个块内位移。一次 bincount 把各位移的块和一起求：
+        # 第 c 行的元素进 [c·n_blk, (c+1)·n_blk) 这段桶，每个桶里仍按墨点原顺序逐个累加（float64），
+        # 与原先逐行 bincount 是同一串数、同一顺序，逐位相同。
+        sums = np.bincount((gid[None, :] + (np.arange(len(loc)) * n_blk)[:, None]).ravel(),
+                           weights=cand.ravel(), minlength=len(loc) * n_blk
+                           ).reshape(len(loc), n_blk)
         best_local = sums.argmax(axis=0)[gid]
         w = cand[best_local, np.arange(len(ys))]
         miss[ys, xs] = 1.0 - w
