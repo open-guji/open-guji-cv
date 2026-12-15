@@ -7,6 +7,11 @@
 
 ## [未发版]
 
+
+## [0.11.14] - 2026-12-15
+
+> 发版说明（CV2）：PATCH，从 dev 切（v0.11.13 之后的 col_kind_pages、edge_half_col、col_kind 放宽、CV3 char_decide／稀见异体对）。**配底库 b42**（`config/dicts/variants.pairkind.tsv` 改过，CV3 登记稀见异体对）：钉 b41 的册在本版会被对版预检拒跑，要 `guji corpus pin` 改钉；要继续用 b41 的留在 v0.11.13。**指纹变更：column_geometry（col_kind）、char_decide 系，其余缺省关逐字节同，见各条。**
+
 - PATCH（新册级参数 `border_detect.col_kind_pages`，缺省空、不进参数 dump，缺省逐字节不变；CV1 12-15，v0.12 页缘半版心）：人核钉 `{页: {列号: banxin}}`，钉到的列 line_index.kind=banxin、下游按版心不切。汉书 32:228 验证。指纹：border_detect 代码哈希变、已登记 code_equiv。
 
 - PATCH（CV1 12-15，v0.12 ①，汉书 12:28/36/37、21 册 7 页 col_kind 兜底漏认）：`seg/col_kind` 判据放宽——split 单列上限 0.70→0.75（假竖线不在列正中，劈成 0.3＋0.7 倍的认不出）、版心窄边 0.80→0.85 倍（12:37 版心 0.81 倍；仍须有鱼尾）。汉书 12 册 81 页新旧对比只翻 12:6/28/36/37 的 col_kind，13 册 89 页不变，21 册 113 页翻 7 页（21:9/11/18/20/21/39/55，看图确认是夹注双列被假线劈开）。**指纹变更：column_geometry 代码哈希变、产物有变（不登 code_equiv）；col_kind_guess 缺省开的册 column_geometry 起过期（出过 v0.1 的册只标过期不重跑）。**
