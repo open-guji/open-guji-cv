@@ -9,6 +9,12 @@
 
 - PATCH（12-15，CV2；指纹：cut_gate 变，待登 code_equiv）：出口闸 `cut_gate` 加两条书级旗（Sheldon 经 WYG 后汉书标注页第1批）：`jiazhu_seam_off`（夹注 a／b 中缝偏离字带中线中位 > 比例，如 0.08）、`height_dev_lo`／`height_dev_hi`（正文字格高 / 列内中位出 [0.75, 1.33] 旗 `cell_height_dev`，`height_dev_min_n` 5）。缺省 0＝关、关时不进参数 dump，只加旗不拦。
 
+## [0.11.5] - 2026-12-15
+
+> 发版说明（CV3，CV0 定）：PATCH，从 v0.11.4 切＋cherry-pick 2249632f、26e0c4f8（模型表登记文渊阁组共用按对分类器 `pair_clf_wyg`，group/wenyuange，只当证据）。不改任何 Step 代码，产物指纹不变；配 manager ≥0.8.x，底库仍 b40。起因：文渊阁组配置 `stages.pair.model` 已指 `models/pair_clf_wyg/pair_clf.json`，v0.11.4 模型表里没有这一行，後汉书等全册重跑在 prep 报 GlyphMatchParams 找不到模型。pair_clf.json（sha 2c1bb7e9…、388,470 字节）已在 R2，`guji model fetch` 取回核对一致。以后组配置挂新模型前先发版。
+
+- PATCH（只加模型表行；Agent 线 12-15）：登记 `pair_clf_wyg`（`core/model_pack.py` Kind、`config/model-registry.json`、`config/model-provenance.json`）。
+
 ## [0.11.4] - 2026-12-15
 
 > 发版说明（CV2）：PATCH，从 v0.11.3 切＋cherry-pick 80611c38（row_segment.layout_off_pages，缺省关）。指纹变更：无（关着逐字节同，已登记 code_equiv）。
