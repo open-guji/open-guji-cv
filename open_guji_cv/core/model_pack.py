@@ -76,6 +76,10 @@ KINDS: tuple[Kind, ...] = (
     # 以后新的文渊阁书并进来重训，出 glyph_sim_wyg_v<N>；归 group 层
     Kind("glyph_sim_wyg", "repo", "models/glyph_sim_wyg/*", "group", "wenyuange",
          ("glyph_match",), "文渊阁本组共用的 5a 相似度 CNN（史記＋汉书字形库合训，model.pt）＋分数校准表（calib.json）；换权重要重拟校准表"),
+    # 文渊阁本组共用的按对分类器（`groups/pair_clf.py`，书配置 `glyph_match.stages.pair.model` 指过来）：绑定嵌入模型 glyph_sim_wyg（sha fa31c54dadbc），
+    # 组内书共用；书自己有 config/groups/pair_clf.json 并把 stages.pair 指向它时用书的。2026-12-15，只当证据（不开 pair.final）
+    Kind("pair_clf_wyg", "repo", "models/pair_clf_wyg/*", "group", "wenyuange",
+         ("glyph_match",), "文渊阁本组共用的形近字对分类器（pair_clf.json，304 对：史記＋三國志＋後漢書字形库刻例训、前漢書上验证；人入人八入八取各书 products 训的版本）；绑 glyph_sim_wyg"),
     Kind("glyph_sim_maijing", "repo", "models/glyph_sim_maijing/*", "book", MAIJING,
          ("glyph_match",), "脉经字形库刻例（并借全唐文库）从 glyph_sim_base_v1 微调的 5a 相似度 CNN（model.pt）＋分数校准表（calib.json，单书）；换权重要重拟校准表"),
     # 3f 外部单字 OCR（`steps/glyph_ocr.py`，2026-12-04 CV3）：fang718 发布的 PP-OCRv6 Unicode 出字模型（ONNX），字体图训的、不含任何书的刻例 → global

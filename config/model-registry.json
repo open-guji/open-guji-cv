@@ -818,6 +818,14 @@
    "owner": "wenyuange"
   },
   {
+   "kind": "pair_clf_wyg",
+   "path": "models/pair_clf_wyg/pair_clf.json",
+   "size": 366028,
+   "sha256": "96cd2221a4b811a7e77929bc8756b8672ad9247a23baad615b75eea37912b1fd",
+   "level": "group",
+   "owner": "wenyuange"
+  },
+  {
    "kind": "pagetype",
    "path": "models/pagetype/pagetype_v1.joblib",
    "size": 57633,
