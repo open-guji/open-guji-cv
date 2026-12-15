@@ -3,6 +3,12 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+## [0.11.8] - 2026-12-15
+
+> 发版说明（CV3）：PATCH，从 v0.11.7 切＋cherry-pick 4e486dd4、bb44fd2d（3c `glyph_candidate.font_rerank`，缺省关）。**指纹变更：glyph_candidate 起过期**（新增参数、code_deps 补 `clustering.font_candidates`／`clustering.synth`；缺省关时产物逐字节不变，已开 3c 的册——脉经 2、朱楓林集 1 等——显示过期，不重跑，随下次统一重跑）。**改动的语料文件：无；底库仍 b41**（不改底库）。配 manager ≥0.8.x。用法：书配置 `glyph_candidate: {enabled: true, font_rerank: max}`，要先 `guji font fetch`（8 个字体档要齐）；全唐文金标首位 69.0→83.9、前3 88.1→96.1，史記无增益所以按书开；康熙体（TypeLand）授权待定，可用 `font_rerank_fonts: "iming,jigmo,genmin"` 去掉。无缺省改动，不需要书层旧值。
+
+- PATCH（12-15，CV3）：3c `glyph_candidate` 加可选 `font_rerank: max`（缺省关、不进指纹）：前 `font_rerank_k`（30）名对 8 个字体档各算余弦、取最大重排，只改前 K 的次序，不改召回，分仍是各字自己的 r5 余弦；`font_rerank_fonts` 可选字体子集。code_deps 补 `font_candidates`、`synth`。
+
 ## [0.11.7] - 2026-12-15
 
 > 发版说明（CV2）：PATCH，从 v0.11.6 切＋cherry-pick 本版两条改动（cut_gate 新旗、row_segment.roster_title_dp，均缺省关）。指纹变更：无（关着逐字节同，已登记 code_equiv，后汉书 09 册 8 页）。
