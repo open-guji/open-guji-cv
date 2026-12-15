@@ -7,6 +7,12 @@
 
 ## [未发版]
 
+## [0.11.6] - 2026-12-15
+
+> 发版说明（CV2）：PATCH，从 v0.11.5 切＋cherry-pick 58e2acd5、134fa014（cell_shrink.jiazhu_empty_half，缺省关）。指纹变更：无（关着逐字节同，已登记 code_equiv）。
+
+- PATCH（12-15，CV2，三国志 13:186:4 UidMissing）：重新加回 `cell_shrink.jiazhu_empty_half`（缺省关，关时逐字节不变）：Step3 认下的夹注格（含抬头格 -1a/-1b）两半墨都不够时，照 Step3 半边号发空格，不再留不带 a/b 的整格实例（land 按 -1 查字格身份账找不到）。
+
 ## [0.11.5] - 2026-12-15
 
 > 发版说明（CV3，CV0 定）：PATCH，从 v0.11.4 切＋cherry-pick 2249632f、26e0c4f8（模型表登记文渊阁组共用按对分类器 `pair_clf_wyg`，group/wenyuange，只当证据）。不改任何 Step 代码，产物指纹不变；配 manager ≥0.8.x，底库仍 b40。起因：文渊阁组配置 `stages.pair.model` 已指 `models/pair_clf_wyg/pair_clf.json`，v0.11.4 模型表里没有这一行，後汉书等全册重跑在 prep 报 GlyphMatchParams 找不到模型。pair_clf.json（sha 2c1bb7e9…、388,470 字节）已在 R2，`guji model fetch` 取回核对一致。以后组配置挂新模型前先发版。
