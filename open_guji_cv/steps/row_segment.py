@@ -1407,6 +1407,11 @@ class RowSegmentParams(BaseModel):
     #: **题名列按字形期望高 DP 重切**（后汉书文淵閣本册09 卷首「後漢書卷三十六」，CV2 2026-12-15，WYG 第2批点检：「書」被劈成「聿｜日」，
     #: 块数对字数但切线落在字内）：整理本这一列是单段普通字、块数＝字数（又不是 dense_guess）时，按整理本字数全列 DP 重切
     #: （切线处行墨低＋块高偏离字形期望的平方罚，「一二三十」期望矮），新切法代价比现切法低 15% 才采用。只对走职名分支且给了整理本的列生效。
+    #: **题名列按列生效**（2026-12-15 起，同一开关）：开着时，卷端题名列的认法放宽（`header_cols(loose)`）——卷末「卷N考證」题、
+    #: 「志第一律歴上」「列傳第六十六循吏」这类篇名后接题材的行、不跟在卷题后的单独篇名行也按列走职名分支（不用写 `page_kinds.roster`，
+    #: 后者会整页只切题名、丢正文）；新认的列只在格网切的格数≠整理本字数时才换。题名列切出的格数≠整理本字数时，重切一次不丢
+    #: 「落在印里的块」（印章定位框过大会把整列题名当印文丢光），恰好＝字数才采用。要整理本（`roster_ref_corpus`＋`roster_ref_pins`），
+    #: 书层 `roster_title_anchor` 写书名正则（后汉书「後漢書」，汉书「前漢書」）。
     #: 缺省关，关时不进参数 dump、产物逐字节不变。
     roster_title_dp: bool = False
     #: 职名分支的字身 em 固定值（px，0＝按本页孤立大字量）。版首混合页（汉书每册 p2：右 5 列题名、左边正文）只点名几列走职名分支时，
@@ -2920,7 +2925,12 @@ class RowSegmentStep(Step):
             return pc
         from ..core.workspace import corpus_path
         refs = mod.page_ref_lines(corpus_path(p.roster_ref_corpus), corpus_path(p.roster_ref_pins), ctx.book.id, page)
-        cols = header_cols(refs or {}, anchor=p.roster_title_anchor) if p.roster_title_anchor else header_cols(refs or {})
+        hkw: dict = {"anchor": p.roster_title_anchor} if p.roster_title_anchor else {}
+        if p.roster_title_dp:
+            import inspect
+            if "loose" in inspect.signature(header_cols).parameters:     # 题名列按列认全（卷末考證、志第N题材、单独篇名行）
+                hkw["loose"] = True
+        cols = header_cols(refs or {}, **hkw)
         # 大印压着的列不改：印泥斑点和印文笔画在几何切里成串成块，按字数重切会把印切成字（卷首页的大印）
         seals = _page_seals(ctx, page)
         sealed: set[int] = set()
@@ -2936,6 +2946,8 @@ class RowSegmentStep(Step):
             return pc
         got = {cc.col: cc for cc in self._run_roster(ctx, p, page, gate, wins, only=cols,
                                                      despeckle=sealed).columns if cc.ok}
+        if p.roster_title_dp:
+            got = self._title_col_guard(ctx, p, page, gate, wins, pc, got, refs or {}, sealed, header_cols, hkw)
         for c in sealed & set(got):
             # 去印点后仍切不像字的列（格高超出 0.4–1.6 字身：印文粗笔留下来被并进字，02 册 p2「史記卷一」）退回原样
             em, hs = got[c].em, [x.y1 - x.y0 for x in got[c].cells if x.kind != "blank"]
@@ -2969,6 +2981,38 @@ class RowSegmentStep(Step):
                     cells=[c.model_copy(update=dict(slot=c.slot + off, pos=c.pos + off)) for c in new.cells]))
             out.append(new)
         return PageCells(page=pc.page, period=pc.period, ref_w=pc.ref_w, columns=out)
+
+    def _title_col_guard(self, ctx: RunContext, p: RowSegmentParams, page: int, gate: GateManifest, wins: PageWindows,
+                         pc: PageCells, got: dict[int, ColumnCells], refs: dict[int, str], sealed: set[int], header_cols, hkw: dict) -> dict[int, ColumnCells]:
+        """`roster_title_dp` 开着时题名列按列生效的两道守卫（CV2 2026-12-15，后汉书）：
+
+        ①切出的格数（不含空格）≠整理本字数的列，重切一次不丢「落在印里的块」——印章定位的框有时过大（03:127 的 stain 印框 1628×1628
+        盖满题名区），按框丢块会把整列题名丢光（册 03/08/09/13 的卷首题名页约 25 列 0 格、字没了）；重切后恰好＝整理本字数才采用，
+        否则保持原样。去印点（`roster_seal_despeckle`）处理的印压列不在此列。
+        ②按列认全才多认出来的列（卷末考證题、志第N题材篇名、单独篇名行，`header_cols(loose)`）：只在格网切的格数≠整理本字数时才换成
+        职名分支的切法，且换后格数要＝整理本字数（8 册 111 列里格网切格数对的 109 列几何本就没毛病，不动；锚点认出的题名列沿用旧行为，一律采用）。"""
+        import re as _re
+
+        def n_ref(c: int) -> int:
+            line = refs.get(c)
+            return -1 if not line or "<" in line else len(_re.sub(r"[\s\u3000]", "", line))
+
+        def n_blank_free(cc: ColumnCells) -> int:
+            return sum(1 for x in cc.cells if x.kind != "blank")
+
+        bad = {c for c, cc in got.items() if c not in sealed and n_ref(c) > 0 and n_blank_free(cc) != n_ref(c)}
+        if bad:
+            again = {cc.col: cc for cc in self._run_roster(ctx, p, page, gate, wins, only=bad, keep_seal=True).columns if cc.ok}
+            for c in bad:
+                if c in again and n_blank_free(again[c]) == n_ref(c):
+                    got[c] = again[c]
+        strict = {k: v for k, v in hkw.items() if k != "loose"}
+        loose_only = header_cols(refs, **hkw) - header_cols(refs, **strict) if hkw.get("loose") else set()
+        grid = {cc.col: n_blank_free(cc) for cc in pc.columns}
+        for c in list(got):
+            if c in loose_only and (n_ref(c) <= 0 or grid.get(c) == n_ref(c) or n_blank_free(got[c]) != n_ref(c)):
+                del got[c]
+        return got
 
     def _roster_cols(self, ctx: RunContext, p: RowSegmentParams, page: int,
                      gate: GateManifest, wins: PageWindows, pc: PageCells) -> PageCells:
@@ -3009,7 +3053,8 @@ class RowSegmentStep(Step):
     # ── 职名页分支 ────────────────────────────────────────────────────
     def _run_roster(self, ctx: RunContext, p: RowSegmentParams, page: int,
                     gate: GateManifest, wins: PageWindows, only: set[int] | None = None,
-                    despeckle: set[int] | None = None, chen_fallback: bool = False) -> PageCells:
+                    despeckle: set[int] | None = None, chen_fallback: bool = False,
+                    keep_seal: bool = False) -> PageCells:
         """职名页：每列字数不定，`n_body_slots` = 本列实际位数（开了 `roster_grid_slots` 是格数与最大格号的大者），
         `boundaries` 为空（没有格线）。
 
@@ -3065,7 +3110,7 @@ class RowSegmentStep(Step):
                     mp = (None if wrec is None else
                           ColumnMapper.of(page_w, wrec))
                     drops.append(None if gc.col in despeckle else _in_seal(seals_pre, mp, im, p.ink_threshold))
-                kw["drops"] = drops
+                kw["drops"] = None if keep_seal else drops
         if p.roster_top_dash:
             kw["top_dash"] = True
         if p.roster_frag_fix:
@@ -3105,7 +3150,7 @@ class RowSegmentStep(Step):
             if wrec is not None:
                 mapper = ColumnMapper.of(page_w, wrec)
             # 落在印里的字丢掉（同正文列端表空格认印，读 seals 产物）：印文笔画会被当成一串字
-            in_seal = None if gc.col in despeckle else _in_seal(seals, mapper, col_img[gc.col], p.ink_threshold)
+            in_seal = None if (gc.col in despeckle or keep_seal) else _in_seal(seals, mapper, col_img[gc.col], p.ink_threshold)
             if in_seal is not None:
                 rc.items = [it for it in rc.items if not in_seal(it)]
             if gc.col in despeckle and p.roster_seal_trim_extra:
