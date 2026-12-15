@@ -547,7 +547,7 @@ _DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip", "frame_detect")
 _DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "bracket_vline_cut", "inner_frame_cut",
                 "inner_frame_local", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile", "inner_frame_only", "inner_frame_fit2",
                 "inner_frame_snap", "inner_frame_keep_cross",
-                "end_frame_refit", "jiazhu_keep_residue", "jiazhu_tail_whole", "rebinarize", "scratch_empty", "partition_head_keep")
+                "end_frame_refit", "jiazhu_keep_residue", "jiazhu_tail_whole", "jiazhu_empty_half", "rebinarize", "scratch_empty", "partition_head_keep")
 #: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
 _DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row", "manual_ink_fit",
                         "frame_band_dense", "frame_line_tail_all", "own_ink_trim")   # 12-03 改缺省开（朱楓林集列端粘框，cv2 脉经／史記／汉书 A/B 变坏 0）
@@ -602,6 +602,10 @@ class CellShrinkParams(BaseModel):
     """段尾单字的雙行小注格（左行是空的）拆 a/b 时，跨中缝的连通体整块归右行，不论少的一侧占多少、伸多深（extractor `jiazhu_tail_whole`）。
     缺省关＝旧行为：少的一侧伸过缝深时照缝切。起因：史記 15:105:4:14a「色」是写在右行的段尾单字、字身宽出右行半格，
     左边 20% 伸过缝被切在框外；左行本来就空，没有「另一行的字被吞进来」的风险。"""
+    jiazhu_empty_half: bool = False
+    """Step3 认下的雙行夹注格（`jiazhu_subs`），所发的半边墨都不够（<30 像素）时，照 Step3 的半边号发空格（cell_type=empty），
+    不再留整格实例。缺省关＝旧行为：两半都没墨→整格实例原样留着，号是不带 a/b 的「13」，而 Step3 的格叫「13a」，
+    字格身份账按 Step3 入账，land 按「13」查就报 UidMissing（后汉书册31 p9 c4 slot13，12-13）。"""
     frame_line_grow: bool = False
     """列端格剥版框横线时，线行段往上下连着长：覆盖够、跨度不够满宽的毛边行也算线（extractor.strip_frame_line
     `grow`）。缺省关＝旧行为。开（全唐文嘉慶本）：版框粗到 20 行，只有中间几行跨度满宽，毛边当「线外有墨」，
@@ -1575,6 +1579,7 @@ class CellShrinkStep(Step):
                      **({"bracket_vline": float(merged_windows(ctx, page).page_size[0])} if p.bracket_vline_cut else {}),
                      **({"jiazhu_keep_residue": True} if p.jiazhu_keep_residue else {}),
                      **({"jiazhu_tail_whole": True} if p.jiazhu_tail_whole else {}),
+                     **({"jiazhu_empty_half": True} if p.jiazhu_empty_half else {}),
                      **({"frame_line_reach": p.frame_line_max_off} if p.frame_line_max_off else {}),
                      **({"frame_line_grow": True} if p.frame_line_grow else {}),
                      **({"long_rule_outer": True} if p.long_rule_outer_only else {}),
