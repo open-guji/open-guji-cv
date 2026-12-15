@@ -670,7 +670,8 @@ def _same_writing() -> Callable[[str, str], bool] | None:
 def _near_pairs() -> frozenset:
     try:
         from ..clustering.confusable import registry_pairs
-        pairs = registry_pairs("hand")
+        # 12-15 Sheldon：只要登记了的形近对（不限 hand）待审原因都归形近字
+        pairs = registry_pairs("hand", "human", "shape", "near_groups", "font")
     except Exception:  # noqa: BLE001
         try:
             from ..clustering.match import NEVER_MATCH_FAMILIES
