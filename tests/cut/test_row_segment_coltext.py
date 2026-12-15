@@ -175,3 +175,10 @@ def test_head_frag_fold_off_by_default_and_enters_hash_when_on():
     assert "head_frag_fold" not in RowSegmentParams().model_dump()
     assert RowSegmentParams(head_frag_fold=0.3).model_dump()["head_frag_fold"] == 0.3
     assert params_hash(RowSegmentParams(head_frag_fold=0.3)) != params_hash(RowSegmentParams())
+
+
+def test_slots_scale_off_by_default_and_enters_hash_when_on():
+    """slots_scale（非等距列逐格目标高度）：缺省空表不进 dump、指纹不变；写了进 dump 改指纹。"""
+    from open_guji_cv.core.engine import params_hash
+    assert "slots_scale" not in RowSegmentParams().model_dump()
+    assert params_hash(RowSegmentParams(slots_scale={"34": [1.0] * 34})) != params_hash(RowSegmentParams())

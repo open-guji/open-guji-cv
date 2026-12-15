@@ -575,7 +575,8 @@ def _bounded_elastic_dp(x1: float, x2: float, valleys: np.ndarray, valley_ink: n
                          ink_lam: float = INK_LAM,
                          slot_mask: Sequence[bool | None] | None = None,
                          slot_mask_pen: float = SLOT_MASK_PEN,
-                         slot_mask_rows: float = SLOT_MASK_ROWS) -> list[float] | None:
+                         slot_mask_rows: float = SLOT_MASK_ROWS,
+                         slot_scale: Sequence[float] | None = None) -> list[float] | None:
     """弹性 DP。三层约束见模块头；2026-09-05 按切线金标（250 条）加了两条规则：
 
     **空白格不吃间距下界。** 列里少一个字（段末、抬头留白、脱字）时，原来每格硬性
@@ -784,7 +785,7 @@ def _bounded_elastic_dp(x1: float, x2: float, valleys: np.ndarray, valley_ink: n
         return _near_blank_i(round(ya), round(yb))
 
     def step_cost(y_prev: float, y: float, last: bool = False,
-                  interior: bool = True) -> float | None:
+                  interior: bool = True, lo_scale: float = 1.0) -> float | None:
         gap = y - y_prev
         if gap < blank_min_gap:
             return None
@@ -805,7 +806,7 @@ def _bounded_elastic_dp(x1: float, x2: float, valleys: np.ndarray, valley_ink: n
             return base + blank_lam_frac * lam * ((gap - period) / period) ** 2
         g = gap
         g_lo = gap
-        lo_eff = lo_ratio * period
+        lo_eff = lo_ratio * lo_scale * period
         if last and tail_trim:
             # 末格只算到最后一行有墨处；**墨的跨度本身仍要够半个字**——不能用下界去
             # 兜（vol01/141 c3：24px 的版框残渣被兜成"末格"，当成字送进识别），但也不能
@@ -904,6 +905,36 @@ def _bounded_elastic_dp(x1: float, x2: float, valleys: np.ndarray, valley_ink: n
                     pen_blank[mp, m], pen_char[mp, m] = pp
         PK = [None if k == 0 or mask[k] is None else (pen_blank if mask[k] else pen_char)
               for k in range(n_interior)]
+    # 逐格目标高度（slot_scale，2026-12-15，全上古文题署列「一、二」等扁字比别字矮）：
+    # 第 k 格的间距项由 lam·(g/P-1)² 换成 lam·(g/P-w_k)²，加性修正，不动 memo 里的原代价
+    scl = [float(x) for x in slot_scale] if slot_scale is not None and len(slot_scale) == n_slots else None
+    SK: dict[int, np.ndarray] = {}
+    CK: dict[int, np.ndarray] = {}
+    if scl is not None:
+        gm = np.array(mid_y)[None, :] - np.array(mid_y)[:, None]
+        for k in range(1, n_interior):
+            w = scl[k]
+            if abs(w - 1.0) > 1e-9:
+                SK[k] = lam * (((gm / period - w) ** 2) - ((gm / period - 1.0) ** 2))
+            if w < 1.0 - 1e-9:
+                # 扁字格（「一」只剩一横，格高可到 0.5 格）：下界随目标高度降到 0.6×倍数×period
+                ls = min(1.0, 0.6 * w / lo_ratio)
+                Ck = np.full((m_count, m_count), np.inf)
+                for m in range(m_count):
+                    for mp in range(m):
+                        k_ = ("lo", ls, mid_y[mp], mid_y[m])
+                        c = memo.get(k_, _MISS)
+                        if c is _MISS:
+                            c = memo[k_] = step_cost(mid_y[mp], mid_y[m], lo_scale=ls)
+                        if c is not None:
+                            Ck[mp, m] = c
+                CK[k] = Ck
+    def _sc(k: int, ya: float, yb: float) -> float:
+        w = scl[k] if scl is not None else 1.0
+        if abs(w - 1.0) < 1e-9:
+            return 0.0
+        g_ = (yb - ya) / period
+        return lam * ((g_ - w) ** 2 - (g_ - 1.0) ** 2)
     for v0, _ink0 in cand0:
         drop_cost_0 = drop_lam * _dropped_rows(x1_eff, v0) / period
         dp_cost = np.full((n_interior, m_count), np.inf)
@@ -912,11 +943,13 @@ def _bounded_elastic_dp(x1: float, x2: float, valleys: np.ndarray, valley_ink: n
             y, ink = mid[m]
             c = step_cost(v0, y, interior=False)
             if c is not None:
-                dp_cost[0, m] = c + ink_lam * ink + eps + drop_cost_0 + _mask_pen(0, v0, y)
+                dp_cost[0, m] = c + ink_lam * ink + eps + drop_cost_0 + _mask_pen(0, v0, y) + _sc(0, v0, y)
         for k in range(1, n_interior):
-            tot = dp_cost[k - 1][:, None] + C
+            tot = dp_cost[k - 1][:, None] + (CK[k] if k in CK else C)
             if PK is not None and PK[k] is not None:
                 tot = tot + PK[k]
+            if k in SK:
+                tot = tot + SK[k]
             tot = tot + mid_ink[None, :]
             tot = tot + eps
             arg = np.argmin(tot, axis=0)
@@ -933,7 +966,7 @@ def _bounded_elastic_dp(x1: float, x2: float, valleys: np.ndarray, valley_ink: n
                 c = step_cost(y, vN, last=True, interior=False)
                 if c is None:
                     continue
-                total = dp_cost[k_last, m] + c + drop_cost_N[vN] + _mask_pen(n_slots - 1, y, vN)
+                total = dp_cost[k_last, m] + c + drop_cost_N[vN] + _mask_pen(n_slots - 1, y, vN) + _sc(n_slots - 1, y, vN)
                 if best is None or total < best[0]:
                     path = [0.0] * n_interior
                     idx = m
@@ -968,7 +1001,8 @@ def fit_row_boundaries(row_proj: np.ndarray, dst_w: int, border_top: float, bord
                         ink_lam: float = INK_LAM,
                         slot_mask: Sequence[bool | None] | None = None,
                         slot_mask_pen: float = SLOT_MASK_PEN,
-                        slot_mask_rows: float = SLOT_MASK_ROWS) -> RowBoundaryResult | None:
+                        slot_mask_rows: float = SLOT_MASK_ROWS,
+                        slot_scale: Sequence[float] | None = None) -> RowBoundaryResult | None:
     """一列的行投影 → n_slots 个字格的 n_slots+1 条边界。
 
     `period` 是这一页的共享周期先验（调用方用 `estimate_shared_period` 算，
@@ -1130,7 +1164,7 @@ def fit_row_boundaries(row_proj: np.ndarray, dst_w: int, border_top: float, bord
         drop_lam=drop_lam, lam4=lam4,
         mass_lam=mass_lam, mass_h=mass_h, mass_min=mass_min, cell_w=float(dst_w),
         ink_lam=ink_lam, slot_mask=slot_mask, slot_mask_pen=slot_mask_pen,
-        slot_mask_rows=slot_mask_rows,
+        slot_mask_rows=slot_mask_rows, slot_scale=slot_scale,
     )
     if boundaries is None and blank_min_ratio > 0.0:
         # 空白格下界是**偏好**不是硬约束：它挡的是「造碎空白格凑格数」，可有些列
@@ -1146,7 +1180,7 @@ def fit_row_boundaries(row_proj: np.ndarray, dst_w: int, border_top: float, bord
             drop_lam=drop_lam, lam4=lam4,
             mass_lam=mass_lam, mass_h=mass_h, mass_min=mass_min, cell_w=float(dst_w),
             ink_lam=ink_lam, slot_mask=slot_mask, slot_mask_pen=slot_mask_pen,
-            slot_mask_rows=slot_mask_rows,
+            slot_mask_rows=slot_mask_rows, slot_scale=slot_scale,
         )
     if boundaries is None:
         return None
