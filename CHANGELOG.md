@@ -7,6 +7,7 @@
 
 ## [未发版]
 
+- PATCH（12-15，CV2，三国志 13:186:4 UidMissing）：重新加回 `cell_shrink.jiazhu_empty_half`（缺省关，关时逐字节不变，已登记 code_equiv）：Step3 认下的夹注格（含抬头格 -1a/-1b）两半墨都不够时，照 Step3 半边号发空格，不再留不带 a/b 的整格实例（land 按 -1 查字格身份账找不到）。此前 1099b469 加了又被 c9f35f92 撤，这次附复现：三国志 13 p186 c4 slot -1 版框线残墨。
 - PATCH（12-15，CV2；指纹：cut_gate 变，待登 code_equiv）：出口闸 `cut_gate` 加两条书级旗（Sheldon 经 WYG 后汉书标注页第1批）：`jiazhu_seam_off`（夹注 a／b 中缝偏离字带中线中位 > 比例，如 0.08）、`height_dev_lo`／`height_dev_hi`（正文字格高 / 列内中位出 [0.75, 1.33] 旗 `cell_height_dev`，`height_dev_min_n` 5）。缺省 0＝关、关时不进参数 dump，只加旗不拦。
 
 ## [0.11.5] - 2026-12-15
