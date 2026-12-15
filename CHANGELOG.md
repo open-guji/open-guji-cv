@@ -9,6 +9,12 @@
 
 - PATCH（12-15，CV3，汉书整册重标查放行字退步；指纹：char_decide(seed_admit) 变，书里 `align_ref.coord_ref_hint` 开着（文渊阁组）的册 28:104:3:15 跼→躅、29:96:8:15 筐篋互换两格改落人审，别的册逐格不变但步骤过期）：`seed_admit.ref_hint_dissent`（缺省开，不进指纹 dump）：正文格有 `align_ref.ref_hint`（coord_dp 配出、无字形证据不进 coord 的整理本字），match_ref／ref_lib／ref_ctx 放的字与它语义不同 → 不放，doubt `ref_hint_dissent`（硬疑问）。起因：库里同页邻格的 躅 刻例把 跼 顶成 躅，现役 ngram 取最左 equal，match_ref 不看 ref_hint。汉书 28／29 两册整册只波及这 2 格。夹注半格提示常错位不查。写 false 回旧行为。
 
+## [0.11.8] - 2026-12-15
+
+> 发版说明（CV3）：PATCH，从 v0.11.7 切＋cherry-pick 4e486dd4、bb44fd2d（3c `glyph_candidate.font_rerank`，缺省关）。**指纹变更：glyph_candidate 起过期**（新增参数、code_deps 补 `clustering.font_candidates`／`clustering.synth`；缺省关时产物逐字节不变，已开 3c 的册——脉经 2、朱楓林集 1 等——显示过期，不重跑，随下次统一重跑）。**改动的语料文件：无；底库仍 b41**（不改底库）。配 manager ≥0.8.x。用法：书配置 `glyph_candidate: {enabled: true, font_rerank: max}`，要先 `guji font fetch`（8 个字体档要齐）；全唐文金标首位 69.0→83.9、前3 88.1→96.1，史記无增益所以按书开；康熙体（TypeLand）授权待定，可用 `font_rerank_fonts: "iming,jigmo,genmin"` 去掉。无缺省改动，不需要书层旧值。
+
+- PATCH（12-15，CV3）：3c `glyph_candidate` 加可选 `font_rerank: max`（缺省关、不进指纹）：前 `font_rerank_k`（30）名对 8 个字体档各算余弦、取最大重排，只改前 K 的次序，不改召回，分仍是各字自己的 r5 余弦；`font_rerank_fonts` 可选字体子集。code_deps 补 `font_candidates`、`synth`。
+
 ## [0.11.7] - 2026-12-15
 
 > 发版说明（CV2）：PATCH，从 v0.11.6 切＋cherry-pick 本版两条改动（cut_gate 新旗、row_segment.roster_title_dp，均缺省关）。指纹变更：无（关着逐字节同，已登记 code_equiv，后汉书 09 册 8 页）。
