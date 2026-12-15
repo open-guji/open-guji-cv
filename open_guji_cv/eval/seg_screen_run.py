@@ -278,6 +278,13 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                 c["cell_size"] += 1
             if pitch and "roster" not in cc.flags:
                 po = ss.pitch_outliers(cc, pitch)
+                if po and po["cells"]:
+                    clean = ss.clean_cut_short_cells(gray, cc, po["cells"])      # 偏短但上下切线都没劈字（密排窄行）：不是拆格
+                    if clean:
+                        c["page_pitch_clean_cut"] += len(clean)      # 记一笔，不进 rows（这些格不是参校字证实，不记 geo_ref_ok）
+                        po["cells"] = [o for o in po["cells"] if (o["slot"], o["sub"]) not in clean]
+                        if not po["cells"] and abs(po["col_ratio"] - 1) <= ss.PITCH_COL_DEV:
+                            po = None
                 if po and conf:
                     _exempt(cc.col, "page_pitch", [o for o in po["cells"] if _ref_ok(cc.col, o)])
                     po["cells"] = [o for o in po["cells"] if not _ref_ok(cc.col, o)]
