@@ -400,6 +400,13 @@ class BorderDetectParams(BaseModel):
     """网格模式下，没界行可验的开口段（整页只有版框、或某侧没有细线）的插值线按文字投影谷重拟，
     不再是版框两端按列距硬等分（全上古文 001：约 33 页 89 列整体偏 0.1–0.25 列，列图字贴一侧、夹注误判）。
     `params: {border_detect: {grid_text_fit: true}}`。缺省关不进参数 dump，产物与加字段前逐字节相同。"""
+    fat_edge: bool = False
+    """页边那条线落在粗外条（黑边带，半高宽 70+px）上时，条的倾角由噪声定、常比同页细界行大一个量级
+    （全上古文 001 p161 col13：版框 0.0172，细界行 ~0.004），列窗在列底偏出 70px、削掉小注右半字。
+    开了就把那条线的倾角改成同页细界行的中位数重找位置（`seg/lines.refit_fat_edge`，倾角差 > 0.006 才动，
+    网格与自由两种模式都管）；网格模式另把仍落在粗条上的版框位置从条中心挪到内缘再排槽（`to_inner_edge`），
+    否则页边列比列距宽出的半个条宽会让靠边几槽的真界行验不上、被插值线顶替。
+    `params: {border_detect: {fat_edge: true}}`。缺省关不进参数 dump，产物与加字段前逐字节相同。"""
     grid_pitch_auto: bool = False
     """网格模式下，每页按竖向投影的自相关实测列距（先验 `col_pitch` ±25% 内取峰；峰不明显就用先验），
     再拿这个页级列距去选版框对、算阈值。同一书各册页宽／留白不同、`col_pitch` 不必逐册手量（全上古文 100 册页宽 3900–4770px）。
@@ -578,6 +585,8 @@ class BorderDetectParams(BaseModel):
             d.pop("grid_text_fit", None)
         if isinstance(d, dict) and not self.grid_pitch_auto:
             d.pop("grid_pitch_auto", None)
+        if isinstance(d, dict) and not self.fat_edge:
+            d.pop("fat_edge", None)
         if isinstance(d, dict) and self.head_raise_scale == 1.0:
             d.pop("head_raise_scale", None)
         if isinstance(d, dict) and not self.head_raise_notch:
@@ -676,6 +685,8 @@ class BorderDetectStep(Step):
             lattice_kw["grid_text_fit"] = True
         if grid and p.grid_pitch_auto:     # 缺省关不传
             lattice_kw["grid_pitch_auto"] = True
+        if p.fat_edge:               # 缺省关不传
+            lattice_kw["fat_edge"] = True
         # 弯页门槛：给了才传（缺省＝代码常数，与加字段前的调用一模一样）
         bend_kw = {"bend_w80_med": p.bend_w80_med} if p.bend_w80_med is not None else {}
         if p.outer_bar:            # 缺省关不传
