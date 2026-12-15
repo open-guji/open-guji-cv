@@ -16,6 +16,12 @@
 
 - PATCH（12-15，CV3，汉书整册重标查放行字退步；指纹：char_decide(seed_admit) 变，书里 `align_ref.coord_ref_hint` 开着（文渊阁组）的册 28:104:3:15 跼→躅、29:96:8:15 筐篋互换两格改落人审，别的册逐格不变但步骤过期）：`seed_admit.ref_hint_dissent`（缺省开，不进指纹 dump）：正文格有 `align_ref.ref_hint`（coord_dp 配出、无字形证据不进 coord 的整理本字），match_ref／ref_lib／ref_ctx 放的字与它语义不同 → 不放，doubt `ref_hint_dissent`（硬疑问）。起因：库里同页邻格的 躅 刻例把 跼 顶成 躅，现役 ngram 取最左 equal，match_ref 不看 ref_hint。汉书 28／29 两册整册只波及这 2 格。夹注半格提示常错位不查。写 false 回旧行为。
 
+## [0.11.10] - 2026-12-15
+
+> 发版说明（CV2）：PATCH，从 v0.11.9 切＋cherry-pick 印压题名列闸。**指纹变更：row_segment 起过期，已登记 code_equiv（缺省逐字节同）**。
+
+- PATCH（12-15，CV2，汉书12 p2 印压题名列）：`roster_seal_despeckle`>0 且 `roster_title_dp` 开时，6–9 字的印压题名列的「格高 0.4–1.6 字身」闸改按本列格高中位量；缺省不变。
+
 ## [0.11.9] - 2026-12-15
 
 > 发版说明（CV3）：PATCH，从 v0.11.8 切＋cherry-pick 5f6610b1（3c `font_rerank` 修池与出分）。**指纹变更：glyph_candidate 起过期**（只对开着 `font_rerank` 的册产物才变，缺省关逐字节同；全唐文已按 v0.11.8 的 font_rerank 出的候选，要按新口径重刷待审格）。**改动的语料文件：无；底库仍 b41**。配 manager ≥0.8.x。无缺省改动，不需要书层旧值。
