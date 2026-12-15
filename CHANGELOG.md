@@ -7,6 +7,7 @@
 
 ## [未发版]
 
+- PATCH（12-15，CV2，全上古文 0.11.3 轮检 seg_screen 假回退；指纹：不变，只改 `eval/seg_screen.py`／`seg_screen_run.py` 检查，不碰产物，L0）：①`orphan_ink` 先抹下框／上框黑边（`_strip_edge_bars`：字框之外、末端在列图端 150px 内的实心黑条，行宽用没剥线的原墨量；另排列端宽 ≥0.45 列高 ≤70 的残条），SGW 标的 25 列 30 块漏切 → 0，005／009 各随机 100 页对照被摘的块全是整宽黑条、没吞到字；②`clean_cut_short_cells`：`pitch_outliers` 报的偏短格上下两条格线切割量都 < `CUT_MID`×格高² 的（密排窄行一字一格、线在字间）不当拆格报，计数 `page_pitch_clean_cut`，一字拆两格的劈字线仍报。清界行抹笔（③）不改：看图 12 块真假在几何上分不开。新增测试 `test_orphan_strips_tall_bottom_bar_below_last_box`／`test_clean_cut_short_cells_exempts_only_clean_cuts`。
 - PATCH（12-15，CV2，后汉书框型重放后 roundcheck「N 列没有列图」；指纹：不变，改的是 `core/step.py` 的 `render_book_drift`，不碰任何步骤模块，L0）：`render_book_drift`（冷缓存再生列图前拦「产物按旧册配置跑」）对 `column_end` 的 `outer_gap` 加豁免：产物时与现在的剥层（`strip_layers` 写了的边用它，否则跟 `frame_layers`）都 <2 时，`outer_gap` 不进 `trim_ends`（`layer_gap` 只给第二道线剥法用），补写／改它不改列图像素，不拦；剥层 ≥2 或 `frame_layers` 自己变了照拦。起因：后汉书 01／04／09 在册 yaml 补写 `outer_gap`（框型四项）后，★main 对照包（manifest 记 `outer_gap={}`）冷缓存再生被护栏拒，`seg_screen_run._img` 把 `StaleRenderError` 吞成 None 计成「没有列图」，收轮 seg check 全挡。本机复现：09 ★main 页 20–24 40 列全无图，修后 0；候选包一侧本来正常。新增测试 `test_outer_gap_alone_inert_when_strip_layers_below_two`／`test_outer_gap_still_guarded_when_two_layers`。
 
 

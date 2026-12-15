@@ -210,6 +210,12 @@ ORPH_CLOSE = 9            # 闭运算核（px）：把一个字的散笔画连�
 ORPH_FRAC = 0.25          # 块墨量 ≥ 本列字格墨量中位 × 这么多，
 ORPH_MIN_PX = 150         # 且 ≥ 这么多像素才算一个字
 ORPH_INSIDE = 0.2         # 块墨落在字格里的份额 ≤ 这么多才算漏切
+# 列端粗版框黑条（全上古文 12-15 轮检：漏切 tail/mid 17 列全是它，14/14 + 3/3 看图；条挨着末字连成一块、墨主要在条上，旧「粗版框黑带」
+# 判据要宽 ≥0.7 列、高 ≤60、贴端 ≤40 行，条高 60–90、宽 0.59–0.69 列、离端 40–90 行的漏掉）。先把字框之外、贴列图端的横条抹掉再连块：
+ORPH_BAR_FRAC = 0.3       # 一行墨宽 ≥ 列宽这么多算条的一行
+ORPH_BAR_MIN = 15         # 连续（允许 ≤3 行断）这么多行才算条（字的横笔 ≤14 行厚）
+ORPH_BAR_ZONE = 150       # 条要落在列图上／下端这么多行以内，且在最上／最下字框之外
+ORPH_END_BAND = (0.45, 70)  # 列端残条（斑驳的上下版框，行墨宽不足 ORPH_BAR_FRAC）：宽 ≥ 0.45 列、高 ≤ 70、落在 ORPH_BAR_ZONE 以内的端块不算漏切
 
 
 def strip_long_lines(ink: np.ndarray) -> np.ndarray:
@@ -218,6 +224,27 @@ def strip_long_lines(ink: np.ndarray) -> np.ndarray:
     写本连笔加贯穿整列的界行，不剥的话一串字连成一块，连通块分析全错（SJ 快筛第二节）。实现在原语 `seg.rules`。"""
     from ..seg.rules import strip_long_rules
     return strip_long_rules(ink, vline=ORPH_VLINE, hline_frac=ORPH_HLINE, hline_min=40)
+
+
+def _strip_edge_bars(ink: np.ndarray, ytop: int, ybot: int, raw: np.ndarray) -> None:
+    """就地抹掉列图上／下端、字框之外的粗版框黑条（见 ORPH_BAR_*）：条可以从字框之外任一行起，只要末端落在列图端 ORPH_BAR_ZONE 以内。"""
+    h, w = ink.shape
+    frac = raw.sum(axis=1) / float(max(w, 1))      # 按没剥线的原墨量行宽（剥横线会把实心黑条剥成碎边）
+    for lo, hi, at_end in ((max(ybot, 0), h, lambda a, b: b >= h - ORPH_BAR_ZONE),
+                           (0, max(min(ytop, h), 0), lambda a, b: a <= ORPH_BAR_ZONE)):
+        rows = [y for y in range(lo, hi) if frac[y] >= ORPH_BAR_FRAC]
+        if not rows:
+            continue
+        runs, a, b = [], rows[0], rows[0]
+        for y in rows[1:]:
+            if y - b <= 4:
+                b = y
+            else:
+                runs.append((a, b)); a = b = y
+        runs.append((a, b))
+        for a, b in runs:
+            if b - a + 1 >= ORPH_BAR_MIN and at_end(a, b):
+                ink[max(0, a - 2):min(h, b + 3)] = 0
 
 
 def orphan_ink(gray: np.ndarray, boxes, ink_threshold: int = 128) -> list[dict]:
@@ -233,8 +260,10 @@ def orphan_ink(gray: np.ndarray, boxes, ink_threshold: int = 128) -> list[dict]:
     boxes = [tuple(int(round(v)) for v in b) for b in boxes]
     if not boxes:
         return []
-    ink = strip_long_lines((gray < ink_threshold).astype(np.uint8))
+    raw_ink = (gray < ink_threshold).astype(np.uint8)
+    ink = strip_long_lines(raw_ink)
     h, w = ink.shape
+    _strip_edge_bars(ink, min(b[1] for b in boxes), max(b[3] for b in boxes), raw_ink)
     blob = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((ORPH_CLOSE, ORPH_CLOSE), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(blob, connectivity=8)
     union = np.zeros_like(ink)
@@ -274,6 +303,9 @@ def orphan_ink(gray: np.ndarray, boxes, ink_threshold: int = 128) -> list[dict]:
         if (x <= 1 and x + bw <= 0.25 * w) or (x + bw >= w - 1 and x >= 0.75 * w):
             continue                                      # 邻列字边
         where = "head" if y + bh <= ytop + 5 else "tail" if y >= ybot - 5 else "mid"
+        if (where == "head" and y <= ORPH_BAR_ZONE or where == "tail" and y + bh >= h - ORPH_BAR_ZONE) \
+                and bw >= ORPH_END_BAND[0] * w and bh <= ORPH_END_BAND[1]:
+            continue                                      # 列端残条（斑驳版框）
         out.append({"bbox": [x, y, x + bw, y + bh], "ink": real, "ratio": round(real / max(med, 1.0), 2),
                     "where": where})
     return out
@@ -670,6 +702,33 @@ def pitch_outliers(col_cells, pitch: float) -> dict | None:
     if abs(col_ratio - 1) <= PITCH_COL_DEV and not odd:
         return None
     return {"col_ratio": round(col_ratio, 3), "cells": odd}
+
+
+def clean_cut_short_cells(gray: np.ndarray, col_cells, odd: list[dict], ink_threshold: int = 128) -> set[tuple[int, str]]:
+    """`pitch_outliers` 报的「偏短」格（`kind==short`）里，上下两条格线都没劈到字的 → {(格号, sub)}。
+
+    偏短格高不一定是一字拆两格：密排的窄行（009:132、003:137 等页一列里有几字挤在 ~0.5 格高）一字一格，切线都在字间。
+    两条线的切割量（`seg.seam.cut_cost_profile`，同 `cut_through`）都 < `CUT_MID`×格高² 就是切缝干净，不当拆格（全上古文 0.11.3 轮检：
+    格高对整页 10 列看图 9 列是这种）。一字拆两格的线会劈开那个字，切割量高，仍报。"""
+    from ..seg.seam import cut_cost_profile
+    period = float(col_cells.period or 0.0)
+    if period <= 0 or not odd:
+        return set()
+    h, w = gray.shape[:2]
+    x0, x1 = (int(col_cells.content_x[0]), int(col_cells.content_x[1])) if col_cells.content_x else (0, w)
+    x0, x1 = max(0, x0), min(w, max(x1, x0 + 1))
+    prof = cut_cost_profile(gray[:, x0:x1] < ink_threshold, max_h=CUT_MAX_H * period)
+    lim = CUT_MID * period * period
+    by = {(c.slot, c.sub): c for c in col_cells.cells}
+    out: set[tuple[int, str]] = set()
+    for o in odd:
+        c = by.get((o["slot"], o["sub"]))
+        if c is None or o.get("kind") != "short":
+            continue
+        ys = [min(max(int(round(v)), 0), len(prof) - 1) for v in (c.y0, c.y1)]
+        if all(float(prof[max(0, y - 3):y + 4].max()) < lim for y in ys):
+            out.add((o["slot"], o["sub"]))
+    return out
 
 
 def half_widths(col_cells) -> list[tuple[int, str, float]]:
