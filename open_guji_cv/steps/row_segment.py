@@ -2939,6 +2939,10 @@ class RowSegmentStep(Step):
         for c in sealed & set(got):
             # 去印点后仍切不像字的列（格高超出 0.4–1.6 字身：印文粗笔留下来被并进字，02 册 p2「史記卷一」）退回原样
             em, hs = got[c].em, [x.y1 - x.y0 for x in got[c].cells if x.kind != "blank"]
+            if p.roster_title_dp and hs and 6 <= len(hs) <= 9:
+                # 题名列字比全页职名字身大（汉书 12 册 p2 题名列格高 200–270、全页 em 123），改按本列格高中位量
+                import statistics
+                em = statistics.median(hs)
             if not em or not hs or not all(0.4 * em <= h <= 1.6 * em for h in hs):
                 del got[c]
         out = []
