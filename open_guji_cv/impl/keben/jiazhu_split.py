@@ -669,16 +669,22 @@ def _ink_wfrac(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> float:
     return float(xs[-1] - xs[0] + 1) / patch.shape[1] if xs.size >= 5 else 0.0
 
 
-def wide_pair_like(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD, aspect: float = 1.4) -> bool:
-    """扁（墨框宽高比 ≥ `aspect`）且几乎占满格宽（≥ `PAIR_WIDE_FILL`）：并排两个小字的形状。"""
+def wide_pair_like(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD, aspect: float = 1.4,
+                   min_h: float = PAIR_WIDE_H, min_fill: float = PAIR_WIDE_FILL,
+                   max_waist: float | None = None) -> bool:
+    """扁（墨框宽高比 ≥ `aspect`）且几乎占满格宽（≥ `min_fill`，缺省 `PAIR_WIDE_FILL`）：并排两个小字的形状。
+    `min_h`/`min_fill` 缺省是整格并排两小字的口径；列尾那一格的小字对（汉书「劉｜○」）墨高、墨宽都不到满格，
+    调用方放宽这两项和 `max_waist`（中缝仍要白，缺省 `PAIR_WIDE_WAIST`）。"""
     ys = np.flatnonzero(strip_edge_rules((patch < ink_threshold).astype(np.uint8)).sum(1) >= 2)
-    if ys.size < 5 or (ys[-1] - ys[0] + 1) < PAIR_WIDE_H * patch.shape[0]:      # 「一」「二」「三」扁而矮，不是并排两字
+    if ys.size < 5 or (ys[-1] - ys[0] + 1) < min_h * patch.shape[0]:      # 「一」「二」「三」扁而矮，不是并排两字
         return False
-    if not (_ink_aspect(patch, ink_threshold) >= aspect and _ink_wfrac(patch, ink_threshold) >= PAIR_WIDE_FILL):
+    if not (_ink_aspect(patch, ink_threshold) >= aspect and _ink_wfrac(patch, ink_threshold) >= min_fill):
         return False
-    return _waist_ratio(patch, ink_threshold) <= PAIR_WIDE_WAIST
+    return _waist_ratio(patch, ink_threshold) <= (PAIR_WIDE_WAIST if max_waist is None else max_waist)
 
 
+PAIR_END_ASPECT = 1.2   # 列尾格小字对（汉书「劉｜○」）：墨框宽高比（比整格并排的 `jiazhu_pair_wide_aspect` 松：小字对不占满格、常带下版框残墨）
+PAIR_END_WAIST = 0.03   # 同上，中缝白度（实测 0–0.026；相连单字「洛」0.037）
 PAIR_WIDE_WAIST = 0.02   # 并排两字中缝要几乎是白的：中段（墨宽 28–72%）最细处墨÷墨高 ≤ 此值。笔画相连的单字「洛」0.037（115:62:7，QTW 12-10 抽看），
                          # 真并排 355 个并格里除相连的「水歛」0.033 外都 ≤0.010
 
