@@ -281,7 +281,7 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                 if po and po["cells"]:
                     clean = ss.clean_cut_short_cells(gray, cc, po["cells"])      # 偏短但上下切线都没劈字（密排窄行）：不是拆格
                     if clean:
-                        c["page_pitch_clean_cut"] += len(clean)      # 记一笔，不进 rows（这些格不是参校字证实，不记 geo_ref_ok）
+                        c["page_pitch_clean_cut"] = c.get("page_pitch_clean_cut", 0) + len(clean)      # 记一笔，不进 rows（这些格不是参校字证实，不记 geo_ref_ok）
                         po["cells"] = [o for o in po["cells"] if (o["slot"], o["sub"]) not in clean]
                         if not po["cells"] and abs(po["col_ratio"] - 1) <= ss.PITCH_COL_DEV:
                             po = None
