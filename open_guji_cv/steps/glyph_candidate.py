@@ -54,6 +54,16 @@ class GlyphCandidateParams(BaseModel):
     备选格只有 3a，没有 3c 补候选）。缺省关；**只在开时进参数指纹**，没开的书逐位不变。"""
     ocr_fuse: float = 0.0
     """并进 3f `glyph_ocr` 候选重排的权重 λ（见模块头）；0＝不并。**只在大于 0 时进参数指纹**。"""
+    font_rerank: str = ""
+    """前 `font_rerank_k` 名按「逐字体取最大」重排（2026-12-15）：缺省空＝不重排；`max`＝每字对 8 个字体档各算余弦、取最大。
+    全唐文金标 1,838 格：首位 69.0→83.9、前 3 88.1→96.1、前 10 持平（均值向量会把渲染规整的标准字排前，扩 B 以后的异体首位只有 3%）；
+    **史記不增反略降**（71.5→70.4），所以按书开、不进全局缺省。只改前 K 名的次序，不改召回；分仍是各字自己的 r5 余弦（前 K 内可能不单调）。
+    **只在非空时进参数指纹**。"""
+    font_rerank_k: int = 30
+    """重排前几名（只在 font_rerank 非空时有意义、才进指纹）。"""
+    font_rerank_fonts: str = ""
+    """参与取最大的字体，逗号分隔的字体文件名前缀（`FONT_ORDER` 里的 iming／jigmo／kangxi／genmin）；空＝全部。
+    康熙体（TypeLand）是商业字体、授权待定，书层可在此去掉。只在 font_rerank 非空时进指纹。"""
     hanzi: str = ""
     """异体族展开读的那一片库内容的摘要（`hanzi.slices.family_digest`），**自动填**（开着才填），yaml 里不用写；
     与接入时的基线相同就不进参数指纹（已有产物逐位不变），库的这一片变了才进、产物才过期。"""
@@ -65,6 +75,9 @@ class GlyphCandidateParams(BaseModel):
             d.pop("alt_columns", None)
         if isinstance(d, dict) and not d.get("ocr_fuse"):
             d.pop("ocr_fuse", None)
+        if isinstance(d, dict) and not d.get("font_rerank"):
+            for k in ("font_rerank", "font_rerank_k", "font_rerank_fonts"):
+                d.pop(k, None)
         if isinstance(d, dict) and d.get("hanzi", "") in ("", BASELINE_FAMILY):
             d.pop("hanzi", None)
         return d
@@ -110,6 +123,76 @@ def _load():
 
         _PACK.update(cnn=cnn, mat=m, chars=pack.chars, index=pack.index, family=family)
     return _PACK
+
+
+_FONT_EMB: dict = {}
+
+
+def _char_font_embs(L: dict, ch: str, files: list[str]):
+    """一个字在各字体档下的单位化向量 (n, 256)；进程内缓存，字体渲染不出的档跳过。"""
+    import numpy as np
+    key = (ch, tuple(files))
+    v = _FONT_EMB.get(key)
+    if v is None:
+        import torch
+        from ..clustering.synth import render_char
+        ims = []
+        for fp in files:
+            try:
+                im = render_char(ch, fp, size=64)
+            except Exception:  # noqa: BLE001 —— 这个字体没这个字：跳过
+                continue
+            if im is not None and im.any():
+                ims.append(im.astype(np.uint8))
+        if ims:
+            net, dev = L["cnn"]._net, L["cnn"]._dev
+            with torch.no_grad():
+                x = torch.tensor(np.stack(ims)[:, None].astype(np.float32), device=dev)
+                e, _, _ = net(x)
+                v = (e / (e.norm(dim=1, keepdim=True) + 1e-9)).cpu().numpy()
+        else:
+            v = np.zeros((0, 256), np.float32)
+        _FONT_EMB[key] = v
+    return v
+
+
+def font_files(spec: str) -> list[str]:
+    """`font_rerank_fonts`（逗号分隔文件名前缀，空＝全部）→ 字体文件清单。"""
+    from ..clustering.font_candidates import _font_files
+    fs = _font_files()
+    keep = [t.strip().lower() for t in spec.split(",") if t.strip()]
+    if keep:
+        import os
+        fs = [f for f in fs if any(os.path.basename(f).lower().startswith(t) or os.path.basename(os.path.dirname(f)).lower().startswith(t) for t in keep)]
+    return fs
+
+
+def font_rerank_sims(L: dict, q, s, k: int, files: list[str]):
+    """第 k 名内按「逐字体余弦取最大」重排：返回新的 sims 向量，其余位置不动。
+
+    做法：k 个字原有的余弦值（降序）按新次序重新分给这 k 个字——这样 `rank_cell` 照旧用 sims 排序、
+    族展开读各字 sims 不变；调用方再把输出里的分还原成各字自己的余弦（`restore_scores`）。纯函数部分见 `permute_head`。
+    """
+    import numpy as np
+    n = min(k, len(s))
+    top = np.argpartition(-s, n - 1)[:n] if len(s) > n else np.arange(len(s))
+    top = top[np.argsort(-s[top])]
+    m = np.full(len(top), -1.0, np.float32)
+    for i, j in enumerate(top):
+        v = _char_font_embs(L, L["chars"][int(j)], files)
+        if len(v):
+            m[i] = float((v @ q).max())
+    return permute_head(s, top, m)
+
+
+def permute_head(s, top, m):
+    """`top`（按 s 降序的行号）里的字，按 m 降序重新分配 s 在这些位置上的值（m 相同保持原序）。"""
+    import numpy as np
+    order = np.argsort(-m, kind="stable")
+    out = np.array(s, copy=True)
+    vals = s[top]
+    out[top[order]] = vals
+    return out
 
 
 def rank_cell(sims, chars: list[str], index: dict, family, topk: int = 50, fam_top: int = 5,
@@ -197,9 +280,14 @@ class GlyphCandidateStep(Step):
             L = _load()
             q = L["cnn"].embed(imgs)
             sims = q @ L["mat"].T
-            for (col, r), s in zip(queue, sims):
-                cands, fam_of = rank_cell(np.asarray(s), L["chars"], L["index"], L["family"],
+            files = font_files(p.font_rerank_fonts) if p.font_rerank == "max" else []
+            for qi, ((col, r), s) in enumerate(zip(queue, sims)):
+                s = np.asarray(s)
+                s_rank = font_rerank_sims(L, q[qi], s, p.font_rerank_k, files) if files else s
+                cands, fam_of = rank_cell(s_rank, L["chars"], L["index"], L["family"],
                                           p.topk, p.fam_top, p.fam_after)
+                if files:       # 分还原成各字自己的 r5 余弦
+                    cands = [[c, round(float(s[L["index"][c]]), 4)] for c, _ in cands]
                 o = (ocr_by or {}).get(r.id)
                 if o is not None and o.ran and o.cands:
                     from ..clustering.uni_ocr import fuse
