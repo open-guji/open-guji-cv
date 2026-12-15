@@ -45,3 +45,20 @@ def load_pair_kinds(path: str | Path | None = None) -> dict[frozenset[str], str]
 def pair_kind(a: str, b: str, path: str | Path | None = None) -> str | None:
     """这对字的人定／自动类别：`"V"` 同义异体、`"C"` 纯形近、不在表里 `None`。"""
     return load_pair_kinds(path).get(frozenset((a, b)))
+
+
+@lru_cache(maxsize=4)
+def _human_v(path: str) -> frozenset:
+    out = set()
+    p = Path(path)
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            f = line.split("\t")
+            if len(f) >= 4 and not line.startswith("#") and f[2] == V and f[3].strip() == "人定":
+                out.add(frozenset((f[0], f[1])))
+    return frozenset(out)
+
+
+def human_variant_pair(a: str, b: str, path: str | Path | None = None) -> bool:
+    """这对字是不是「人定」的同义异体（来源列写 人定）。影子否决闸对罕用码位放行字不弃权，**除非**这对是人定异体（Sheldon 12-15：㝛宿、𫝊傳、㓂寇、䘏卹、䝉蒙）。"""
+    return frozenset((a, b)) in _human_v(str(path or PAIR_KIND_PATH))
