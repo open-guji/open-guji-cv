@@ -3,6 +3,12 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+## [0.11.12] - 2026-12-15
+
+> 发版说明（CV2）：PATCH，从 v0.11.11 切＋cherry-pick 8e05a0cb。**指纹变更：无**（只改 `eval/seg_screen_run.py` 检查）。
+
+- PATCH（12-15，CV2，v0.11.11 的 seg check 试闸 #26949 报 KeyError 'page_pitch_clean_cut'）：偏短格被干净切缝豁免时的计数 `page_pitch_clean_cut` 用 `+=` 写进只预建 CHECKS 键的 counts，第一次豁免就 KeyError、seg check 整册崩。改为 `c.get(…, 0) + n`；新增测试 `test_page_pitch_clean_cut_counter_is_created`（修前红、修后绿）。v0.11.11 带这个坑，seg check 请钉 v0.11.12；manager 不用改（只用 `.get` 读 counts）。
+
 ## [0.11.11] - 2026-12-15
 
 > 发版说明（CV2）：PATCH，从 v0.11.10 切＋cherry-pick c1ad3e6（汉书列尾「劉｜○」veto）、4c83b8a（border_detect.fat_edge）、4436953（render_book_drift）、68f7c5d（seg_screen 检查）。**指纹变更：border_detect（缺省关）、row_segment（c1ad3e6，列尾并排小字不再被 veto 并回整格）代码哈希变，均已登记 code_equiv；render_book_drift、seg_screen 不碰产物**。含 v0.11.10。
