@@ -3,6 +3,12 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+## [0.11.9] - 2026-12-15
+
+> 发版说明（CV3）：PATCH，从 v0.11.8 切＋cherry-pick 5f6610b1（3c `font_rerank` 修池与出分）。**指纹变更：glyph_candidate 起过期**（只对开着 `font_rerank` 的册产物才变，缺省关逐字节同；全唐文已按 v0.11.8 的 font_rerank 出的候选，要按新口径重刷待审格）。**改动的语料文件：无；底库仍 b41**。配 manager ≥0.8.x。无缺省改动，不需要书层旧值。
+
+- PATCH（12-15，CV3，QTW 刷新线反馈）：`font_rerank_k` 缺省 30→60（全唐文 300 格金标 前3 +0.6、前10 +0.7，100 不比 60 好）；前 K 名每字的分改取 max(自己的 r5 余弦, 逐字体最大分)，输出次序与分一致——v0.11.8 是分值置换后再还原各字原余弦，前 K 内分不单调，manager 出卡再按 evidence.c.sim 排会把重排抵消。去掉 `permute_head`，加 `overlay_head`。
+
 ## [0.11.8] - 2026-12-15
 
 > 发版说明（CV3）：PATCH，从 v0.11.7 切＋cherry-pick 4e486dd4、bb44fd2d（3c `glyph_candidate.font_rerank`，缺省关）。**指纹变更：glyph_candidate 起过期**（新增参数、code_deps 补 `clustering.font_candidates`／`clustering.synth`；缺省关时产物逐字节不变，已开 3c 的册——脉经 2、朱楓林集 1 等——显示过期，不重跑，随下次统一重跑）。**改动的语料文件：无；底库仍 b41**（不改底库）。配 manager ≥0.8.x。用法：书配置 `glyph_candidate: {enabled: true, font_rerank: max}`，要先 `guji font fetch`（8 个字体档要齐）；全唐文金标首位 69.0→83.9、前3 88.1→96.1，史記无增益所以按书开；康熙体（TypeLand）授权待定，可用 `font_rerank_fonts: "iming,jigmo,genmin"` 去掉。无缺省改动，不需要书层旧值。
