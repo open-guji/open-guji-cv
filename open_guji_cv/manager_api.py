@@ -167,7 +167,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "_BOOK": ("feedback.keys", "_BOOK"),
     "_ID_PATTERNS": ("feedback.keys", "_ID_PATTERNS"),
     "parse_card_id": ("feedback.keys", "parse_card_id"),
-    "PgSource": ("datastore.client", "PgSource"),
     "INVERTED_BAND_SHARD": ("utils.preclean", "INVERTED_BAND_SHARD"),
     "read_view": ("products.alt_view", "read_view"),
     "page_slots": ("report.slots", "page_slots"),

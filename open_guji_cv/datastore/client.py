@@ -1,6 +1,6 @@
-"""读中心库的两种来源：经 guji-data Worker（HTTPS），或直连 Postgres（GUJI-606，设计第五节）。
+"""读中心库：经 guji-data Worker（HTTPS，``WorkerSource``）。
 
-两者给出同一组只读方法，``materialize`` / ``pull`` 只认这组方法：
+给出一组只读方法，``materialize`` / ``pull`` 只认这组方法：
 
 - ``status()``：当前分支的全局 ``rev``；
 - ``rows(table, ws, cols=None, **filters)``：一张表里某工作区的行（dict）；``cols`` 只取这几列（Worker 另带主键），
@@ -8,8 +8,7 @@
 - ``changes_since(ws, rev)``：该工作区在 ``rev`` 之后还有几条变更（``limit`` 封顶）；
 - ``fetch_blobs(shas, bucket)``：按 sha 取图字节（不经本地缓存，缓存在 ``BlobCache``）。
 
-云会话只通 443，用 ``WorkerSource``（环境变量 ``GUJI_DATA_URL``、``GUJI_DATA_TOKEN``、
-``GUJI_DATA_BRANCH``）。服务器能直连 5432，也可以用 ``PgSource``（``GUJI_DATA_PG_DSN``）。
+用环境变量 ``GUJI_DATA_URL``、``GUJI_DATA_TOKEN``、``GUJI_DATA_BRANCH``。
 令牌只从环境变量读，不打印、不落盘。
 
 **超时分两档**（GUJI-707）：国内节点连 data.open-guji.com 约 15% 卡在 TLS 握手（GUJI-703），原先一律 120 秒，
@@ -436,58 +435,6 @@ class _KeepAliveGetter:
                     continue                           # 闲置长连接被对端关了：立刻重连，不等
             time.sleep(min(2 ** attempt, 20))
         raise last  # type: ignore[misc]
-
-
-class PgSource:
-    """直连 Postgres（服务器、测试用）。只读；``search_path`` 由连接决定。"""
-
-    def __init__(self, conn, branch: str = "main"):
-        self.conn = conn
-        self.branch = branch
-
-    def describe(self) -> str:
-        return f"Postgres（{self.branch}）"
-
-    def status(self) -> int:
-        cur = self.conn.cursor()
-        cur.execute("SELECT to_regclass('changes')::text")
-        if not cur.fetchone()[0]:
-            return 0
-        cur.execute("SELECT coalesce(max(rev), 0) FROM changes")
-        return int(cur.fetchone()[0])
-
-    def rows(self, table: str, ws: str | None = None, cols: Iterable[str] | None = None,
-             **filters) -> Iterator[dict]:
-        from psycopg import sql
-        conds, args = [], []
-        if ws is not None:
-            filters = {"ws": ws, **filters}
-        for k, v in filters.items():
-            if isinstance(v, (list, tuple, set, frozenset)):
-                conds.append(sql.SQL("{}::text = ANY(%s)").format(sql.Identifier(k)))
-                args.append([str(x) for x in v])
-            else:
-                conds.append(sql.SQL("{}::text = %s").format(sql.Identifier(k)))
-                args.append(str(v))
-        what = sql.SQL("*") if cols is None else sql.SQL(", ").join(map(sql.Identifier, cols))
-        q = sql.SQL("SELECT {} FROM {}").format(what, sql.Identifier(table))
-        if conds:
-            q += sql.SQL(" WHERE ") + sql.SQL(" AND ").join(conds)
-        cur = self.conn.cursor()
-        cur.execute(q, args)
-        names = [d.name for d in cur.description]
-        for r in cur.fetchall():
-            yield dict(zip(names, r))
-
-    def changes_since(self, ws: str, rev: int, limit: int = 1) -> int:
-        cur = self.conn.cursor()
-        cur.execute("SELECT count(*) FROM (SELECT 1 FROM changes WHERE ws = %s AND rev > %s LIMIT %s) t",
-                    (ws, int(rev), limit))
-        return int(cur.fetchone()[0])
-
-    def fetch_blobs(self, shas, bucket: str = "main", workers: int = 8, ext: str = "png",
-                    skip_missing: bool = False):
-        raise CentralError(0, "no_blobs", "直连 Postgres 拿不到图：图在 R2，请经 Worker（GUJI_DATA_TOKEN）或预先填好本地缓存")
 
 
 class BlobCache:
