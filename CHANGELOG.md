@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+- PATCH（新书级参数 `border_detect.edge_half_col`，缺省关、不进参数 dump，缺省逐字节不变；CV1 12-15，v0.12 ⑥ 页缘半列，汉书 12:20/22/28/36）：最左列被页图裁成半列时，列距救援凑的末线落在字身中间，改把末线挪到页图边（末线沿线墨不连续、末列＋余白≥0.7 倍列距、非版心窄边才动）。12 册 81 页只动 4 页，对人核线≤1px。指纹：border_detect／crop_fix 代码哈希变、已登记 code_equiv，关着逐字节不变。
+
 - PATCH（12-15，CV3，汉书整册重标查放行字退步；指纹：char_decide(seed_admit) 变，书里 `align_ref.coord_ref_hint` 开着（文渊阁组）的册 28:104:3:15 跼→躅、29:96:8:15 筐篋互换两格改落人审，别的册逐格不变但步骤过期）：`seed_admit.ref_hint_dissent`（缺省开，不进指纹 dump）：正文格有 `align_ref.ref_hint`（coord_dp 配出、无字形证据不进 coord 的整理本字），match_ref／ref_lib／ref_ctx 放的字与它语义不同 → 不放，doubt `ref_hint_dissent`（硬疑问）。起因：库里同页邻格的 躅 刻例把 跼 顶成 躅，现役 ngram 取最左 equal，match_ref 不看 ref_hint。汉书 28／29 两册整册只波及这 2 格。夹注半格提示常错位不查。写 false 回旧行为。
 
 ## [0.11.12] - 2026-12-15

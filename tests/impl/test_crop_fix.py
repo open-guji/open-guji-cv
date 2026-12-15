@@ -63,3 +63,25 @@ def test_banxin_split_from_wide_edge_col():
     out = fix_cropped(r, g, n_cols=8)
     assert out == {"banxin": 1}
     assert len(r.verticals) == 10
+
+
+# ── D 页缘半列（v0.12 ⑥）──────────────────────────────────────────
+def test_edge_half_moves_fake_last_line_to_edge():
+    from open_guji_cv.impl.keben.crop_fix import fix_edge_half
+    # 8 列：列距 200，末线落在被裁半列字身上（连续度低）
+    xs = [90, 290, 490, 690, 890, 1090, 1290, 1490, 1590]
+    g = _img(xs, fake=(1590,))
+    g = g[:, :1670]                                    # W=1670 → 页图边 x=1669，末列 100+余白 79 = 0.9 倍列距
+    r = _res(xs)
+    r.height = g.shape[0]
+    out = fix_edge_half(r, g, n_cols=8)
+    assert out and len(r.verticals) == 9 and float(r.verticals[-1].x_at(600.0)) == g.shape[1] - 1
+
+
+def test_edge_half_leaves_banxin_and_real_lines():
+    from open_guji_cv.impl.keben.crop_fix import fix_edge_half
+    xs = [90, 290, 490, 690, 890, 1090, 1290, 1490, 1560]   # 末列 70：版心窄边（末线连续）
+    r = _res(xs)
+    assert fix_edge_half(r, _img(xs)[:, :1580], n_cols=8) == {}
+    xs2 = [90, 290, 490, 690, 890, 1090, 1290, 1490, 1560]
+    assert fix_edge_half(_res(xs2), _img(xs2, fake=(1560,))[:, :1580], n_cols=8) == {}   # 假线但余白只有 19，和 0.45 倍，不动
