@@ -204,6 +204,32 @@ def test_orphan_ignores_thick_frame_bar_at_column_end():
     assert len(ss.orphan_ink(g2, boxes)) == 1
 
 
+def test_orphan_strips_tall_bottom_bar_below_last_box():
+    """下框黑边（实心黑条，从末格框下方起一直到列图端，高 > 60）不是漏切（全上古文 0.11.3 轮检 25 列 30 块）；列中间同样的块照报。"""
+    g = np.full((900, 300), 255, np.uint8)
+    boxes = [(40, y, 260, y + 100) for y in (100, 200, 400, 500)]
+    for y in (100, 200, 400, 500):
+        g[y + 20:y + 80, 100:200] = 0
+    g2 = g.copy()
+    g[640:900, 60:240] = 0                             # 末格 600 以下 40px 起、一直黑到列图端
+    assert ss.orphan_ink(g, boxes) == []
+    g2[320:380, 100:200] = 0                           # 列中间漏掉一个字
+    assert len(ss.orphan_ink(g2, boxes)) == 1
+
+
+def test_clean_cut_short_cells_exempts_only_clean_cuts():
+    """偏短格两条格线都落在字间空档＝密排窄行一字一格，豁免；线劈在字上（一字拆两格）仍报。"""
+    cc = _col(1, [1, 2, 3, 4])
+    g = _img(600)
+    for y in (100, 200, 300, 400):
+        g[y + 15:y + 85, 30:70] = 0                    # 四个字，间隙在 y=100k+85…100k+115
+    cc.cells[1].y0, cc.cells[1].y1 = 200.0, 250.0      # 2 号格偏短：下线 250 落在字中间
+    odd = [{"slot": 2, "sub": None, "kind": "short"}]
+    assert ss.clean_cut_short_cells(g, cc, odd) == set()
+    cc.cells[1].y0, cc.cells[1].y1 = 200.0, 290.0      # 偏短但两条线都在字间
+    assert ss.clean_cut_short_cells(g, cc, odd) == {(2, None)}
+
+
 def _tail_page():
     """两格（格高 100，界线 y=200）：上格字的竖笔拖到 235，下格字从 240 起——y=200 的格线劈了竖笔尾。"""
     cc = _col(1, [1, 2])

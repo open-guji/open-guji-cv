@@ -280,6 +280,25 @@ class StaleRenderError(RuntimeError):
     `column_warp.render`）。宁可报错，不悄悄出一张跟产物坐标不符的图（2026-11-25）。"""
 
 
+def _column_end_inert_keys(ctx: "RunContext", step: "Step", then: dict) -> tuple[str, ...]:
+    """`column_end` 的 `outer_gap` 只在剥层 ≥2 时才进 `trim_ends`（`layer_gap` 只给第二道线用）。产物时与现在的剥层
+    都 <2（`strip_layers` 写了的边用它、否则跟 `frame_layers`；后汉书只写 `frame_declared`、`frame_layers` 空＝1/1）时，
+    给册补写／改 `outer_gap` 不改列图一个像素，别拦（后汉书 2026-12-15：★main 对照包 manifest 记 outer_gap={}，
+    册 yaml 补了 outer_gap 后对照侧冷缓存再生被护栏拒，seg check 把 StaleRenderError 当成「没有列图」）。
+    `frame_layers` 自己变了仍在 diff 里，照拦。"""
+    p = ctx.params_for(step)
+    old = p.layers(then.get("frame_layers"))
+    new = p.layers(ctx.book.frame_layers)
+    return ("outer_gap",) if max(old) < 2 and max(new) < 2 else ()
+
+
+#: 产出缓存图的步里「哪些 book_deps 字段在当前配置下其实不影响图」（`render_book_drift` 放行）。键＝步 id，
+#: 值＝(ctx, step, 产物时 book_deps 取值) → 可忽略的字段名。放在这里而不放步骤类里：不动步骤模块就不动它的代码指纹。
+_RENDER_DRIFT_INERT: dict[str, "Callable[[RunContext, Step, dict], tuple[str, ...]]"] = {
+    "column_end": _column_end_inert_keys,
+}
+
+
 class RunContext:
     """一次运行里 Step 看到的全部环境。Step 通过它读上游产物、拿原图、走图像缓存。"""
 
@@ -567,6 +586,13 @@ class RunContext:
         now = _json.loads(_json.dumps(book_dep_values(step, self.book), sort_keys=True))
         then = _json.loads(_json.dumps(ent.book, sort_keys=True))
         diff = {k: (then.get(k), now.get(k)) for k in sorted(set(now) | set(then)) if then.get(k) != now.get(k)}
+        inert = _RENDER_DRIFT_INERT.get(step.spec.id)
+        if diff and inert is not None:
+            try:
+                skip = inert(self, step, then)
+            except Exception:                  # noqa: BLE001 —— 判不了就按漂移拦（保守）
+                skip = ()
+            diff = {k: v for k, v in diff.items() if k not in skip}
         return diff or None
 
     def chain_fingerprint(self, step_id: str, page: int) -> str | None:

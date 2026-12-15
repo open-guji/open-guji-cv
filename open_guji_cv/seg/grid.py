@@ -14,6 +14,9 @@ from .lines import (
     DEFAULT_HYST,
     LineMatch,
     _snap_to_inner_rule,
+    refit_fat_edge,
+    to_inner_edge,
+    BAR_WIDTH_MIN,
     _vline_pool,
     find_horizontal_border,
     joint_search_coarse_to_fine,
@@ -430,7 +433,7 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
                              edge_margin: int = 200,
                              alpha: float = DEFAULT_ALPHA, hyst: int = DEFAULT_HYST,
                              lattice_fallback: bool = False, half_rules: bool = False,
-                             text_fit: bool = False
+                             text_fit: bool = False, fat_edge: bool = False
                              ) -> tuple[list[LineMatch], list[bool]]:
     """列数已知（`n_lines` = 列数 + 1）、列距均匀的页：返回恰好 `n_lines` 条线
     （按 x 升序）和同长度的 `filled` 标记（True = 该槽位没探到细线、按几何插值）。
@@ -454,6 +457,10 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
     （殿本换源 vol12 p139：右版框贴图边、被边窗里的界行顶掉，左边带进邻叶版心）。
 
     `text_fit=True`（缺省关，关着逐位不变，书级 `border_detect.grid_text_fit`）：见 `text_fit_open_runs`。
+
+    `fat_edge=True`（缺省关，关着逐位不变，书级 `border_detect.fat_edge`）：选出的版框对里落在粗外条上的那条，
+    倾角跟候选池里细界行中位差 > `FAT_EDGE_SLOPE_TOL` 时改用中位倾角重找位置（见 `refit_fat_edge`）；
+    插值线的倾角从版框线插，不改的话整片开口段跟着歪（全上古文 001 p161 页边列）。
     """
     if n_lines < 2:
         raise ValueError(f"n_lines must be >= 2, got {n_lines}")
@@ -491,9 +498,34 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
         return pool, [False] * len(pool)
 
     a, b = pair
+    if fat_edge:
+        thin = [r for r in pool if r.width <= GRID_MAX_WIDTH and r.score >= min_score]
+        a = refit_fat_edge(mask, a, "right", thin, alpha, hyst)
+        b = refit_fat_edge(mask, b, "left", thin, alpha, hyst)
     a = _snap_to_inner_rule(mask, a, "right", alpha, hyst)
     b = _snap_to_inner_rule(mask, b, "left", alpha, hyst)
-    lines = verify_slots(mask, a, b, n_lines, bank, slot_tol=slot_tol,
-                         min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst)
+    lines = None
+    if fat_edge:
+        # 仍落在粗条上的版框线，槽位从条中心排还是从内缘排：各试一遍，取验上的细线更多的（并列取中心＝不动）。
+        # 页边列比列距宽出半个条宽的页，从中心排会让靠边几槽的真线落出槽容差（全上古文 001 p161）；
+        # 其它页中心排本来就对，内缘排反而全验不上，所以不能无条件挪。
+        opts = [(a, b)]
+        fat_a, fat_b = a.width > BAR_WIDTH_MIN and a.score > 0, b.width > BAR_WIDTH_MIN and b.score > 0
+        if fat_a:
+            opts.append((to_inner_edge(a, "right"), b))
+        if fat_b:
+            opts.append((a, to_inner_edge(b, "left")))
+        if fat_a and fat_b:
+            opts.append((to_inner_edge(a, "right"), to_inner_edge(b, "left")))
+        best_n = None
+        for oa, ob in opts:
+            ls = verify_slots(mask, oa, ob, n_lines, bank, slot_tol=slot_tol,
+                              min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst)
+            n_miss = sum(1 for ln in ls if ln is None)
+            if best_n is None or n_miss < best_n:
+                best_n, lines = n_miss, ls
+    if lines is None:
+        lines = verify_slots(mask, a, b, n_lines, bank, slot_tol=slot_tol,
+                             min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst)
     return _maybe_fit(*interpolate_missing(lines))
 
