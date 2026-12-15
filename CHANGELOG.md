@@ -3,6 +3,14 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+## [0.11.11] - 测试中
+
+> 发版说明（CV2）：PATCH，从 v0.11.10 切＋cherry-pick 4c83b8a（border_detect.fat_edge）、4436953（render_book_drift）、68f7c5d（seg_screen 检查）。**指纹变更：border_detect 起过期但缺省关逐字节同，已登记 code_equiv；render_book_drift、seg_screen 不碰产物**。含 v0.11.10。
+
+- PATCH（新书级参数 `border_detect.fat_edge`，缺省关、不进参数 dump，缺省逐字节不变；CV1 12-15，全上古文 001 p161 页边列贴黑边带列线偏斜）：页边版框线落在粗外条上时倾角由噪声定（p161：0.0172 对细界行 ~0.004），列窗列底偏 70px 削字；开了改用细界行中位倾角，网格模式再对「条中心／内缘」两种排槽各验一遍取验上多的。001 全册 A/B：176 页 74 页有线变动、插值线条数多数持平或减少；指纹变更：border_detect 代码已登 code_equiv（001 十页关时逐字节同）。
+
+- PATCH（12-15，CV2，后汉书框型重放后 roundcheck「N 列没有列图」；指纹：不变，改的是 `core/step.py` 的 `render_book_drift`，不碰任何步骤模块，L0）：`render_book_drift`（冷缓存再生列图前拦「产物按旧册配置跑」）对 `column_end` 的 `outer_gap` 加豁免：产物时与现在的剥层（`strip_layers` 写了的边用它，否则跟 `frame_layers`）都 <2 时，`outer_gap` 不进 `trim_ends`（`layer_gap` 只给第二道线剥法用），补写／改它不改列图像素，不拦；剥层 ≥2 或 `frame_layers` 自己变了照拦。起因：后汉书 01／04／09 在册 yaml 补写 `outer_gap`（框型四项）后，★main 对照包（manifest 记 `outer_gap={}`）冷缓存再生被护栏拒，`seg_screen_run._img` 把 `StaleRenderError` 吞成 None 计成「没有列图」，收轮 seg check 全挡。本机复现：09 ★main 页 20–24 40 列全无图，修后 0；候选包一侧本来正常。新增测试 `test_outer_gap_alone_inert_when_strip_layers_below_two`／`test_outer_gap_still_guarded_when_two_layers`。
+
 ## [0.11.10] - 2026-12-15
 
 > 发版说明（CV2）：PATCH，从 v0.11.9 切＋cherry-pick 印压题名列闸。**指纹变更：row_segment 起过期，已登记 code_equiv（缺省逐字节同）**。
@@ -47,7 +55,6 @@
 - PATCH（12-15，CV2）：新增 `row_segment.layout_off_pages`（缺省空＝关，关时不进哈希、逐字节不变，已登记 code_equiv）：按页关逐列格位表，列出的页纯几何切（汉书 13／11、06 整册去表有的页变好、有的变差，要按页挑）。
 ## [0.11.3] - 2026-12-15
 
-- PATCH（新书级参数 `border_detect.fat_edge`，缺省关、不进参数 dump，缺省逐字节不变；CV1 12-15，全上古文 001 p161 页边列贴黑边带列线偏斜）：页边版框线落在粗外条上时倾角由噪声定（p161：0.0172 对细界行 ~0.004），列窗列底偏 70px 削字；开了改用细界行中位倾角，网格模式再对「条中心／内缘」两种排槽各验一遍取验上多的。001 全册 A/B：176 页 74 页有线变动、插值线条数多数持平或减少；指纹变更：border_detect 代码已登 code_equiv（001 十页关时逐字节同）。
 - PATCH（12-14，CV2，汉书升档 12:4:8、15:26:1 整列错位一格）：`row_segment` 逐步切（`jiazhu_step.apply`）后加碎条守卫 `_step_guard`——仅 `forced_jz_net_veto` 开着时生效：整理本说有夹注、图上却是大字（或夹注行数对不上）时，逐步切把几格压进一两格高，切出格高不到 0.55 格的碎条、其后格号整体错位；出现切前没有的碎条就退回切前（旗 `jiazhu_step_sliver`）。夹注行格高实测 0.83–1.16 格（汉书 12/13/15/32/35/05 册 26902 个 a 半格），守卫只动 12:4:8、15:26:1、15:121:1 三列。`forced_jz_net_veto` 关时逐字节不变（已登记 code_equiv）。
 - PATCH（两个新书级参数，缺省关、不进参数 dump，缺省逐字节不变；CV2 12-14 全上古文）`row_segment.slots_frame_period`：`uniform: false` 的列按版框高÷格数当周期（题署小字列 34 字格高畸形）；`row_segment.head_frag_fold`：首格只有一小截字头时把首条内线抬到字头之上（005:86:7 空首格被当字格）。
 
