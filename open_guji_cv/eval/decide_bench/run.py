@@ -301,7 +301,7 @@ if sel_pages:
             if sp is None or an.get("page") in sp:
                 fo.write(line)
     items = str(keep)
-score = [sys.executable, str(here / "score.py"), "--items", items] + cover_args
+score = [sys.executable, str(here / "score.py"), "--items", items] + cover_args + sum([["--ws", f"{k}={Path(v).resolve()}"] for k, v in wss.items()], [])   # 本书码位表规范化（score_rev 6）
 outA = work / f"{a.name}-A.jsonl"
 subprocess.run(score + sum([["--run", r] for r in runs["A"]], []) + ["--out", str(outA)]
                + (["--against", a.against, "--flips", str(work / f"{a.name}-A-flips.tsv")] if a.against else []), check=True)

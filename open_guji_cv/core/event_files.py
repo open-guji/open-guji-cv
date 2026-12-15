@@ -194,14 +194,16 @@ def iter_event_records(events_dir: Path, *, gate: RevGate | bool = True,
     dec = ({n: v for n, v in decision_events_by_file_name(d.parent).items() if fnmatch.fnmatchcase(n, pattern)}
            if d.name == "events" else {})
     files = {f.name: f for f in d.glob(pattern)}
+    # 已切 text_decision（有 decisions/）：events/ 文件里的 kind=confirm 是 events 表旧行的镜像，不采信（同 `EventLog._drop_legacy_confirm`）
+    drop_confirm = d.name == "events" and (d.parent / "decisions").is_dir()
     for name in sorted(set(files) | set(dec)):
-        for f, e in _file_records(files.get(name), dec.get(name, ())):
+        for f, e in _file_records(files.get(name), dec.get(name, ()), drop_confirm):
             if g is not None and not g.admits_dict(e):
                 continue
             yield f, e
 
 
-def _file_records(f: Path | None, extra) -> Iterator[tuple[Path, dict]]:
+def _file_records(f: Path | None, extra, drop_confirm: bool = False) -> Iterator[tuple[Path, dict]]:
     """一个事件文件的各行（坏行跳过），按 seq 归并进同批在 decisions/ 里的决定（`extra` 已按 seq 升序），
     与搬表前同一批文件里按写入顺序（＝seq 升序）排的位置相同。同 id 已在文件里的决定不再给（events/ 优先，
     同 `EventLog.read`）。决定各给一份拷贝，下游可改。"""
@@ -213,9 +215,12 @@ def _file_records(f: Path | None, extra) -> Iterator[tuple[Path, dict]]:
                 if not line:
                     continue
                 try:
-                    lines.append(json.loads(line))
+                    rec = json.loads(line)
                 except ValueError:
                     continue
+                if drop_confirm and isinstance(rec, dict) and rec.get("kind") == "confirm":
+                    continue
+                lines.append(rec)
     have = {e.get("id") for e in lines}
     pend = [(df, e) for df, e in extra if e.get("id") not in have]
     i = 0

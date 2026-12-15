@@ -173,3 +173,14 @@ def test_schema_accepts_and_checks_provenance_fields(tmp_path):
         r = _prov(level="ai", by="claude-x", channel="llm").model_dump(mode="json")
         r["payload"].update(bad)
         assert list(v.iter_errors(r)), bad
+
+
+def test_seed_event_is_pin_but_not_human_ruling():
+    from open_guji_cv.feedback.events import (EventTarget, counts_as_human, counts_as_human_ruling, counts_as_pin, is_seed_event,
+                                              make_event)
+    t = EventTarget(step="s", key="k")
+    seed = make_event("b", 1, "confirm", t, {"v": "confirm", "char": "宫", "level": "human", "source": "cold_start_char_card"}, actor="user")
+    real = make_event("b", 2, "confirm", t, {"v": "confirm", "char": "宫", "level": "human"}, actor="user")
+    assert is_seed_event(seed) and not is_seed_event(real)
+    assert counts_as_pin(seed) and counts_as_human(seed) and not counts_as_human_ruling(seed)    # 种子仍是钉、仍是 human 级，但不算人裁
+    assert counts_as_human_ruling(real)

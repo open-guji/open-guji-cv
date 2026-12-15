@@ -232,6 +232,7 @@ from .seed_admit_groups import (  # noqa: F401  CV4 整理 P1a（2026-11-28）�
     _vis_ruling_pass,
     set_vis_skip_human as _set_vis_skip_human,
     _warn_u_miss,
+    _seed_wenyi_pass,
     _wenyi_cache_pass,
     _wenyi_stable,
     _wenyi_umap,
@@ -641,9 +642,10 @@ class SeedAdmitStep(Step):
         _sfr = {"stale_follow_rename": True} if p.stale_follow_rename else {}      # 书级 opt-in，关着不传
         human_skip: dict = {}      # 同格更晚的人跳过盖掉的格（human_by_u 开时；CV4 12-02，脉经 2:26:12:18）
         human_nochar: dict = {}    # 同格更晚的无字人裁（图形／非字），按 u 绑后的现格号（human_by_u 开时；CV4 12-02，史記 22:83:7:9a）
+        seed_cells: dict = {}      # 现役字是冷启动种子的格（不算人裁，provenance=seed；CV4 12-14，GM3 口径 A）
         human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True),
-                                   skipped=human_skip, nochar=human_nochar, **_sfr)
-                       if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, **_sfr)
+                                   skipped=human_skip, nochar=human_nochar, seeds=seed_cells, **_sfr)
+                       if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, seeds=seed_cells, **_sfr)
                        if p.use_human_verdicts else {})
         # 只管格号变了的：原编号仍是现格号的，排除名单（按事件原编号记）照旧命中，结果与改前相同
         human_nochar = {k: h for k, h in human_nochar.items() if k != h.get("orig")}
@@ -716,7 +718,7 @@ class SeedAdmitStep(Step):
         if p.replace_form not in ("align", "lib", "review"):
             raise ValueError(f"seed_admit.replace_form 只能是 align/lib/review，不是 {p.replace_form!r}")
         out: list[ColumnAdmit] = []
-        n_auto = n_review = n_excluded = 0
+        n_auto = n_review = n_excluded = n_seed = 0
         # 铁证放行通道（用户 2026-09-27 批：只放行文本，不进字形库）。册配置
         # `iron_gate:` 关时这两个都是 None，下面 `_iron_decide` 直接跳过——
         # 零额外开销，不影响没开这个开关的书。
@@ -856,6 +858,16 @@ class SeedAdmitStep(Step):
                     # 己/已/巳 例外：事件侧已按人当时的文意判断归好（`lookup.human_chars`），
                     # 库里存的可能是「看着像的那个」——本族字形不分，取事件的（utils/ji_yi_si.py）。
                     char = ht if (ht and hs in _JYS and ht in _JYS) else (hs or ht)
+                    if r.id in seed_cells and not hs:
+                        # 冷启动种子（字形卡页人点，不是对这格上下文的人裁）：默认仍给种子字，但标 provenance=seed、不当人裁；
+                        # 文意缓存读口照读，AI 高置信判字≠种子字时由 `_seed_wenyi_pass` 挂待审
+                        n_seed += 1
+                        recs.append(AdmitRec(
+                            id=r.id, slot=r.slot, sub=r.sub, admit=True,
+                            channel="seed", char=char,
+                            provenance="seed", doubts=[],
+                            evidence={"seed": True, "seed_event": seed_cells[r.id].get("event")}))
+                        continue
                     recs.append(AdmitRec(
                         id=r.id, slot=r.slot, sub=r.sub, admit=True,
                         channel="human", char=char,
@@ -1512,6 +1524,9 @@ class SeedAdmitStep(Step):
                                      stable=_wenyi_stable(_aref, ctx.product("glyph_match", page)))   # 3a 原始首位，不取共识退档后的
             n_auto += d_wy
             n_review -= d_wy
+            d_sw = _seed_wenyi_pass(out)
+            n_auto -= d_sw
+            n_review += d_sw
         if d_vr and p.group_flow_hou_shape_late and p.group_flow and p.group_flow_hou_shape:
             # 5c 补放的 候／𠋫 格补跑刻形判（只判还没判过的格；只改字、不改放行）
             gated_shape_pass(gate, "hou_shape", out, lambda: _hou_shape_pass(p, out, ctx, page, patch_missing, only_unjudged=True))
@@ -1639,6 +1654,7 @@ def _recount(ctx: RunContext, page: int, res: "PageAdmit") -> None:
     recs = [r for col in (res.columns or []) for r in (col.chars or [])]
     auto = sum(1 for r in recs if r.admit)
     review = sum(1 for r in recs if not r.admit and "excluded" not in (r.doubts or []))
+    res.n_seed = sum(1 for r in recs if r.admit and r.provenance == "seed")
     if (auto, review) != (res.n_auto, res.n_review):
         ctx.log(f"seed_admit p{page}: 页头计数按各格重算 n_auto {res.n_auto}→{auto}、n_review {res.n_review}→{review}")
         res.n_auto, res.n_review = auto, review

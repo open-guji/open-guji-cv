@@ -326,7 +326,7 @@ def _near_form(c: Cell, x: Context) -> bool:
 
 RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "stage_missing": lambda c, x: bool(c.stage_gap),
-    "ruling_conflict": lambda c, x: "src_code_conflict" in c.codes,
+    "ruling_conflict": lambda c, x: bool(c.codes & {"src_code_conflict", "seed_wenyi_conflict"}),
     "vision_flagged": lambda c, x: "vision_flag" in c.codes,
     # 复审类（machine_changed／recheck）只在待审单上有字段（recheck／note），收尾产物里没有：永不中
     "machine_changed": lambda c, x: False,
@@ -743,6 +743,8 @@ def form_src_of(rec) -> str | None:
     ch = rec.channel or ""
     if rec.provenance == "human" or ch == "human":
         return "human"
+    if rec.provenance == "seed" or ch == "seed":
+        return "seed"       # 冷启动种子（不算人裁；CV4 12-14）
     if ch == "code_table" or "code_table" in ev:
         return "code_table"
     if rec.admit and ("group" in ev or "group" in ch or "fold" in ch):

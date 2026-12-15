@@ -59,6 +59,29 @@
    "human_page": false,
    "uncertain": "human",
    "why": "sheldon 12-04：文渊阁戍戌混用，字形无法区分；戊不在内。12-13 用户定「戍戌直接放进混用组」：由文渊阁系列层改成全书通用（global），只按文意判、AI 不看图；人名地名里的仍留人审（in_name 闸）；未末仍是 partial"
+  },
+  "p:汨汩": {
+   "chars": [
+    "汨",
+    "汩"
+   ],
+   "wenyi_kind": "mixed",
+   "layer": "global",
+   "human_page": false,
+   "uncertain": "human",
+   "why": "sheldon 12-14：汨汩记为混用字组，刻形分不清，只按文意判、AI 不看图；人名地名里的仍留人审（in_name 闸）"
+  },
+  "zhou": {
+   "chars": [
+    "冑",
+    "胄"
+   ],
+   "wenyi_kind": "mixed",
+   "layer": "global",
+   "parent": "xjz",
+   "human_page": false,
+   "uncertain": "human",
+   "why": "sheldon 12-14：冑胄算混用字，只按文意判、AI 不看图；人名地名里的仍留人审（in_name 闸）。属注册组 xjz（43 字的杂组）的一部分"
   }
  },
  "overrides": [

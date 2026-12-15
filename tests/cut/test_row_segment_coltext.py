@@ -158,3 +158,27 @@ def test_choose_end_gap_refuses_row_that_does_not_fit_picture():
     assert CT.choose(good, 9, ink, NS) is not None   # 不给 light：老路径照出行
     assert CT.choose(good, 9, ink, NS, light=[False] * 9) is None
     assert CT.choose(good, 9, ink, NS, light=[True, True] + [False] * 7) is not None   # 头两个是细字（「一二」）：空着正常
+
+
+def test_slots_frame_period_off_by_default_and_enters_hash_when_on():
+    """slots_frame_period（非等距列周期取版框高÷格数，全上古文题署列）：缺省关不进 dump、指纹不变；开了进 dump 改指纹。"""
+    from open_guji_cv.core.engine import params_hash
+    assert "slots_frame_period" not in RowSegmentParams().model_dump()
+    assert "slots_frame_period" not in RowSegmentParams(slots_frame_period=False).model_dump()
+    assert RowSegmentParams(slots_frame_period=True).model_dump()["slots_frame_period"] is True
+    assert params_hash(RowSegmentParams(slots_frame_period=True)) != params_hash(RowSegmentParams())
+
+
+def test_head_frag_fold_off_by_default_and_enters_hash_when_on():
+    """head_frag_fold（首格只有一小截字头时抬首条内线，全上古文 005:86:7）：缺省 0 不进 dump、指纹不变；写了进 dump 改指纹。"""
+    from open_guji_cv.core.engine import params_hash
+    assert "head_frag_fold" not in RowSegmentParams().model_dump()
+    assert RowSegmentParams(head_frag_fold=0.3).model_dump()["head_frag_fold"] == 0.3
+    assert params_hash(RowSegmentParams(head_frag_fold=0.3)) != params_hash(RowSegmentParams())
+
+
+def test_slots_scale_off_by_default_and_enters_hash_when_on():
+    """slots_scale（非等距列逐格目标高度）：缺省空表不进 dump、指纹不变；写了进 dump 改指纹。"""
+    from open_guji_cv.core.engine import params_hash
+    assert "slots_scale" not in RowSegmentParams().model_dump()
+    assert params_hash(RowSegmentParams(slots_scale={"34": [1.0] * 34})) != params_hash(RowSegmentParams())

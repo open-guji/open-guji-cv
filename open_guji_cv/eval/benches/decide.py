@@ -642,12 +642,13 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "by_covered": cover,
          **_uid_gap_metrics(ctx, pred), **uid_gone_metrics(Path(pred).parent),
          "fallback_cells": sum(1 for r in all_rows if r.get("fallback")),     # 读的是旧 seed_admit 而非 char_decide 的格数（应 0；>0 不是现行收尾的分）
-         "wrong_admit": c["放错字"], "variant_admit": c["放成异体"], "wrong_admit_loose_variant": sum(1 for r in rows if r.get("loose_variant")), "admit_rate": round(adm / n, 4),
+         "wrong_admit": c["放错字"], "variant_admit": c["放成异体"], "wrong_admit_loose_variant": sum(1 for r in rows if r.get("loose_variant")), "canon_flip_cells": [{"id": r["id"], "flip": r["canon_flip"]} for r in rows if r.get("canon_flip")][:100], "admit_rate": round(adm / n, 4),
          "review_top1_ok": round(c["拦住·首选对"] / rv, 4) if rv else None, "missing": c["缺格"],
          "missing_rate": round(c["缺格"] / n, 4),
          "outcomes": dict(c), **_sections(rows), **group_check_metrics(pred.parent / "group-check.json"), **_d4_section(ctx), **_l2_section(ctx)}
     items = [{"id": r["id"], "ok": r["outcome"] in OK, "outcome": r["outcome"], "algo": r.get("algo"),
               "truth": r.get("truth"), "rule": r.get("rule"), "errloc": r.get("errloc"),
+              **({"canon_flip": r["canon_flip"]} if r.get("canon_flip") else {}),
               **({"covered": r["covered"]} if r.get("covered") in ("human", "model") else {}),
               **({"cmp_skip": True} if (r["outcome"] == "缺格" or r.get("covered") in ("human", "model")) else {})} for r in all_rows]
     ds = (ctx.res or {}).get("dataset")
@@ -666,7 +667,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    score_rev=5,  # 5：char_decide 缺／空不再退读快照 seed_admit（目录在页空报错、缺页格记缺格进缺样本率、fallback 单标；CV0 12-02，不可与旧值直比）；2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：异体只认生产图，edges.tsv 宽松异体记放错字并单列 wrong_admit_loose_variant（12-02）
+    score_rev=6,  # 6：评测前金标字与产物字都按本书码位表（书仓 config/codepoints.yaml）规范化，行里记 canon_flip；全唐文 變/𬽠、迥/𮞉 不再记放错字（CV4 12-14，不可与旧值直比）；5：char_decide 缺／空不再退读快照 seed_admit（目录在页空报错、缺页格记缺格进缺样本率、fallback 单标；CV0 12-02，不可与旧值直比）；2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：异体只认生产图，edges.tsv 宽松异体记放错字并单列 wrong_admit_loose_variant（12-02）
     id="decide", title="第四步定字收尾（放错字必须 0、放行率、人审首选对率）",
     steps=("align_ref", "context_decide", "cell_state", "group_decision", "char_decide"), owner="CV4",
     gold=dict(GOLD), gold_extra=("decide-bench/large", "decide-bench/qtw-new", "decide-bench/maijing"), needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"),

@@ -115,3 +115,21 @@ def test_substep_error_location(tmp_path):
     rows = _rows(out)
     assert [rows[f"w:v1:1:1:{i}"]["errloc"] for i in (1, 2, 3, 4, 5)] == ["4d", "4b", "上游3", "收尾", "—"], r.stdout + r.stderr
     assert "放错字的错因位置：书·4b×1，书·4d×1，书·上游3×1，书·收尾×1" in r.stdout
+
+
+def test_book_codepoints_canonicalize(tmp_path):
+    """--ws 给了书仓：金标字与产物字按 config/codepoints.yaml 规范化再比（全唐文 變→𬽠、迥→𮞉）；翻转格记 canon_flip；不给 --ws 仍严格原样。"""
+    cells = [(1, "𬽠", True, "match_ref", "變", "放对"), (2, "𮞉", True, "match_ref", "迥", "放对"),
+             (3, "天", True, "match_ref", "大", "放错字"), (4, "字", True, "match_ref", "字", "放对")]
+    ip, root = _write(tmp_path, cells)
+    ws = tmp_path / "wsdir"
+    (ws / "config").mkdir(parents=True)
+    (ws / "config" / "codepoints.yaml").write_text("codepoints:\n  變: 𬽠\n  迥: 𮞉\n  迴: 𮞉\n", encoding="utf-8")
+    out0, out1 = tmp_path / "o0.jsonl", tmp_path / "o1.jsonl"
+    _score(ip, root, "v1", "--no-substeps", "--out", str(out0))
+    r = _score(ip, root, "v1", "--no-substeps", "--ws", f"w={ws}", "--out", str(out1))
+    r0, r1 = _rows(out0), _rows(out1)
+    assert [r0[f"w:v1:1:1:{i}"]["outcome"] for i in (1, 2, 3, 4)] == ["放错字", "放错字", "放错字", "放对"]
+    assert [r1[f"w:v1:1:1:{i}"]["outcome"] for i in (1, 2, 3, 4)] == ["放对", "放对", "放错字", "放对"], r.stdout + r.stderr
+    assert r1["w:v1:1:1:1"]["canon_flip"] == "放错字→放对" and r1["w:v1:1:1:3"]["canon_flip"] is None
+    assert "规范化后结果变了 2 格" in r.stdout

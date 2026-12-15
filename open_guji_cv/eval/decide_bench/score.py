@@ -31,7 +31,10 @@ def main() -> None:
     ap.add_argument("--max-missing", type=float, default=0.01, help="缺格率上限（缺省 1%%）：超了就不算通过，打印后以退出码 3 结束。收尾大面积失败时 wrong_admit=0 是假通过")
     ap.add_argument("--cover", action="append", default=[], help="工作区id=裁定快照.json（ruling_cover 起跑前拍的）：金标格被裁定覆盖的另列覆盖档，主分只算没被覆盖的；不给＝不分档")
     ap.add_argument("--cv", default=os.environ.get("GUJI_CV_REPO", str(cv_root())))
+    ap.add_argument("--ws", action="append", default=[], help="工作区id=目录：读其 config/codepoints.yaml，金标字与产物字都按本书码位表规范化再比（score_rev 6）；不给＝严格原样比")
     a = ap.parse_args()
+    from open_guji_cv.eval.decide_bench.canon import load_canons
+    CANONS = load_canons(a.ws)
 
     FOLD = [set("己已巳"), set("日曰")]
     same = lambda x, y: x == y or any(x in g and y in g for g in FOLD)
@@ -164,14 +167,21 @@ def main() -> None:
         x = algo.get((vk, ck(key))) if key else None
         if x is None and a.only_present and not (key and any((Path(roots[vk]) / n / f"p{int(an['page']):04d}.json").exists() for n in ("char_decide", "seed_admit"))):
             continue
+        canon_flip = None
         if x is None:
             oc, ch, rule = "缺格", None, None
         else:
             ch, adm, rule = x
+            _cm = CANONS.get(an.get("ws"), {})
+            _cn = lambda c: _cm.get(c, c) if c else c
             if adm:
-                oc = "放对" if same(ch, truth) else ("放成异体" if is_var(ch, truth) else "放错字")
+                oc = "放对" if same(_cn(ch), _cn(truth)) else ("放成异体" if is_var(_cn(ch), _cn(truth)) else "放错字")
+                _oc0 = "放对" if same(ch, truth) else ("放成异体" if is_var(ch, truth) else "放错字")
             else:
-                oc = "拦住·首选对" if ch and same(ch, truth) else "拦住·首选错"
+                oc = "拦住·首选对" if ch and same(_cn(ch), _cn(truth)) else "拦住·首选错"
+                _oc0 = "拦住·首选对" if ch and same(ch, truth) else "拦住·首选错"
+            if oc != _oc0:
+                canon_flip = f"{_oc0}→{oc}"
         cov = None
         if COVER is not None:
             _ws = an.get("ws")
@@ -179,7 +189,7 @@ def main() -> None:
                 if _ws in COVER.snaps else "unknown"
         rows.append({"id": it["id"], "book": bk, "truth": truth, "algo": ch, "rule": rule, "outcome": oc,
                      "covered": cov, "fallback": roots[vk] in FALLBACK,
-                     "loose_variant": bool(oc == "放错字" and loose_only(ch, truth)),
+                     "loose_variant": bool(oc == "放错字" and loose_only(ch, truth)), "canon_flip": canon_flip,
                      "leak": LEAK.get((vk, ck(key))) if key else None,
                      "stratum": it.get("stratum"), "_vk": vk, "_key": key})
         if cov in (None, "unknown"):
@@ -193,6 +203,11 @@ def main() -> None:
     if COVER is not None:
         _cc = collections.Counter(r["covered"] for r in rows)
         print(f"被裁定覆盖档：人判 {_cc['human']}、model {_cc['model']}、未知(缺快照) {_cc['unknown']}；主分只算没被覆盖的 {_cc[None]} 格（总 {len(rows)}）。覆盖档单报，不计主分；不可与旧口径的数直比")
+    _cf = [r for r in rows if r.get("canon_flip")]
+    if _cf:
+        print(f"按本书码位表规范化后结果变了 {len(_cf)} 格（金标字与产物字同映到规范字）：")
+        for r in _cf[:60]:
+            print("  码位规范化", r["id"], r["truth"], "→", r["algo"], r["canon_flip"])
     bad = [r for r in rows if r["outcome"] == "放错字" and r.get("covered") in (None, "unknown")]
     _leak = [r for r in rows if r.get("leak")]
     print(f"human_leak = {len(_leak)}" + ("  ✗ 被评产物吃了人裁（金标格上），分数虚高" if _leak else "  ✓"))

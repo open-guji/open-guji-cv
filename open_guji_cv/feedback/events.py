@@ -323,6 +323,23 @@ def counts_as_human(e) -> bool:
     return event_level(e) == "human"
 
 
+#: 字形库冷启动种子（字形卡页人点，`payload.source=cold_start_char_card`；GM4 12-06 口径、用户 12-10 定）：对字形库仍算人，
+#: 但**不算对该格上下文的人裁**——AI 放行（文意判字、majority）不让它压住。名字与 manager `feedback/levels.py` 一致。
+SEED_SOURCES = frozenset({"cold_start_char_card"})
+
+
+def is_seed_event(e) -> bool:
+    """事件是不是冷启动种子（`payload.source` 属 `SEED_SOURCES`）。`e` 可以是 Event 或事件 dict。"""
+    g = e.get if isinstance(e, dict) else (lambda k, d=None: getattr(e, k, d))
+    return (g("payload") or {}).get("source") in SEED_SOURCES
+
+
+def counts_as_human_ruling(e) -> bool:
+    """**对该格上下文的人裁**：`counts_as_human` 且不是种子。产物读者暂不用（`counts_as_pin`／`counts_as_human` 口径不动，
+    种子照常是钉）；第四步按它把种子格标 `provenance="seed"`、不让种子压 AI 文意。"""
+    return counts_as_human(e) and not is_seed_event(e)
+
+
 class EventTarget(BaseModel):
     """事件指向的东西。step + key 是主键；anchor 让它在产物重生后仍可定位。"""
     step: str                       # 产出该单位的 Step id，如 border_detect
@@ -650,15 +667,30 @@ class EventLog:
     def read(self, batch: str, raw: bool = False) -> list[Event]:
         """读一批。缺省按换图源的页表 rev 判据过滤（`core.event_files`）：切过图源的册，锚里页表 rev
         不符的事件不返回。`raw=True` 原样全读，只给写入、压实、编号这类维护自身日志的地方用。"""
-        out = self._read_file(batch)
-        dec = self._decision_events().get(f"{self.safe_batch_name(batch)}.jsonl")
-        if dec:
-            have = {e.id for e in out}
-            out += [e.model_copy(deep=True) for e in dec if e.id not in have]
+        out = self._read_ungated(batch, drop_legacy=not raw)
         if not out:
             return []
         out.sort(key=lambda e: e.order)
         return out if raw else self._gate(batch, out)
+
+    def _read_ungated(self, batch: str, drop_legacy: bool) -> list[Event]:
+        """events/ 文件并 decisions/，不过换图源闸、不排序。`drop_legacy`：丢 events/ 里 confirm 旧行镜像（见 `_drop_legacy_confirm`）。"""
+        out = self._read_file(batch)
+        if drop_legacy:
+            out = self._drop_legacy_confirm(out)
+        dec = self._decision_events().get(f"{self.safe_batch_name(batch)}.jsonl")
+        if dec:
+            have = {e.id for e in out}
+            out += [e.model_copy(deep=True) for e in dec if e.id not in have]
+        return out
+
+    def _drop_legacy_confirm(self, evs: list[Event]) -> list[Event]:
+        """已切 text_decision 的数据目录（有 decisions/）里，`events/*.jsonl` 里的 kind=confirm 行是 events 表的旧行镜像
+        （表里的旧行还没删，`guji db pull` 会拉下来，其中含已在 text_decision 删掉的行），不采信；单字决定只认 decisions/。"""
+        from ..core.decision_rows import DECISION_EVENT_KIND
+        if not self.decisions_dir.is_dir():
+            return evs
+        return [e for e in evs if e.kind != DECISION_EVENT_KIND]
 
     def _read_file(self, batch: str) -> list[Event]:
         """只读 `events/<batch>.jsonl` 这一个文件（不并 decisions/），按 (batch, seq) 升序。"""
@@ -726,7 +758,7 @@ class EventLog:
         key, sig = str(path), (fsig, dsig)
         hit = _READ_CACHE.get(key)
         if hit is None or hit[0] != sig:
-            hit = [sig, self.read(batch, raw=True), None]   # 缓存原样解析结果；判据每次现判（册 yaml 可能刚切）
+            hit = [sig, sorted(self._read_ungated(batch, True), key=lambda e: e.order), None]   # 缓存原样解析结果；判据每次现判（册 yaml 可能刚切）
             _READ_CACHE[key] = hit
         return self._gate_cached(batch, hit, books_dir)
 

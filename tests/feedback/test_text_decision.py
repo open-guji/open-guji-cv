@@ -87,7 +87,8 @@ def test_pulled_decisions_merge_same_order(tmp_path):
     old, new = tmp_path / "old", tmp_path / "new"
     for root, split in ((old, False), (new, True)):
         (root / "events").mkdir(parents=True)
-        (root / "decisions").mkdir()
+        if split:                       # 没切（无 decisions/）的目录 confirm 照旧在 events/
+            (root / "decisions").mkdir()
         for e in evs:
             d = e.model_dump(mode="json")
             if split and d["kind"] == "confirm":
@@ -135,3 +136,23 @@ def test_same_id_in_events_and_decisions_not_doubled(tmp_path):
                                                     encoding="utf-8")
     assert len(list(iter_event_dicts(tmp_path / "events"))) == 1
     assert len(EventLog(tmp_path).read("b")) == 1
+
+
+def test_legacy_confirm_in_events_ignored_after_cutover(tmp_path):
+    """切换后 events/ 里的 confirm 是 events 表旧行镜像（含 text_decision 里已删的行）：不采信；非 confirm 照读；没切（无 decisions/）的目录照旧读。"""
+    kept, gone = _ev("b", 1, "之"), _ev("b", 2, "也")
+    cut = _ev("b", 3, "q", kind="cutline")
+    for root, cutover in ((tmp_path / "cut", True), (tmp_path / "old", False)):
+        (root / "events").mkdir(parents=True)
+        (root / "events" / "b.jsonl").write_text(
+            "".join(json.dumps(e.model_dump(mode="json"), ensure_ascii=False) + "\n" for e in (kept, gone, cut)), encoding="utf-8")
+        if cutover:
+            (root / "decisions").mkdir()
+            (root / "decisions" / "01.jsonl").write_text(
+                json.dumps(event_dict_to_row(kept.model_dump(mode="json"), "w"), ensure_ascii=False) + "\n", encoding="utf-8")
+    new, old = tmp_path / "cut", tmp_path / "old"
+    assert sorted(e.seq for e in EventLog(new).read("b")) == [1, 3]                 # seq 2（td 已删）不回来
+    assert sorted(e.seq for e in EventLog(new).read_cached("b")) == [1, 3]
+    assert sorted(e.seq for e in EventLog(new).read("b", raw=True)) == [1, 2, 3]    # 维护自身日志的读口不动
+    assert sorted(x["seq"] for x in iter_event_dicts(new / "events")) == [1, 3]
+    assert sorted(e.seq for e in EventLog(old).read("b")) == [1, 2, 3]
