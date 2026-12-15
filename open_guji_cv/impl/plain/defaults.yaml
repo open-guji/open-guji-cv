@@ -1,0 +1,14 @@
+# 套书 chaoben（无框无界行抄本，版式 layout: plain 的缺省实现）的缺省参数（2026-12-15，HLM 己卯本复原本起）。
+# 参数层（低 → 高）：Step 默认 < 管线 yaml params: < 本文件 < 册配置 params: < 运行覆盖。
+# 2a 起借现代链（print）的步骤，这里照 beixing 的理由关掉与版框、界行有关的开关。
+params:
+  column_gate:
+    count_mode: detected     # 列数由 gap_detect 探出（回末短页列少），不与版式常量比
+    width_tol: 0.5           # 列窗来自列缝，宽窄随手写不均
+  cell_shrink:
+    frame_guard: false       # 没有版框；开着会把列末字的底横当框线抹掉
+    inner_frame_cut: false
+    inner_frame_profile: false
+    seal_flag: false         # 没有印章定位（seals 槽空），不退回墨点密度判据
+  char_decide:
+    occluded_gate: false     # 同上

@@ -127,7 +127,7 @@ def test_slot_expansion_keeps_step_lists(pid):
 
 def test_skeleton_is_not_a_pipeline():
     assert SKELETON_ID not in list_pipelines()
-    assert sorted(list_pipelines()) == ["guji_default@free", "guji_default@grid", "guji_default@print"]
+    assert sorted(list_pipelines()) == ["guji_default@free", "guji_default@grid", "guji_default@plain", "guji_default@print"]
 
 
 def _skeleton():

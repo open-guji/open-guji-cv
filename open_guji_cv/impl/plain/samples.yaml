@@ -1,0 +1,16 @@
+# 无框抄本（chaoben／layout: plain）的切分样页单（2026-12-15）。
+# 改 impl/plain 下的代码前后各跑一遍对比。页号是 IA hongloumeng-jimao 下标（第 1 册 p3–80）。
+pipeline: guji_default@plain
+steps: {from: gap_detect, to: column_crop}
+books:
+  - book: hlm-jimao-1
+    ws_glob: "96kzj1joqo-*"
+    pages:
+      3: 回首页，十列满
+      19: 页码贴近正文（早先会并进正文框）
+      27: 双字页码
+      36: 回末短页，五列
+      37: 空白页，只有页码
+      59: 列间插入小字多，等距列缝会切到字
+      60: 同上
+      62: 回末短页，三列
