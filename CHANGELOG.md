@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+- PATCH（12-15，CV2；指纹：cut_gate 变，待登 code_equiv）：出口闸 `cut_gate` 加两条书级旗（Sheldon 经 WYG 后汉书标注页第1批）：`jiazhu_seam_off`（夹注 a／b 中缝偏离字带中线中位 > 比例，如 0.08）、`height_dev_lo`／`height_dev_hi`（正文字格高 / 列内中位出 [0.75, 1.33] 旗 `cell_height_dev`，`height_dev_min_n` 5）。缺省 0＝关、关时不进参数 dump，只加旗不拦。
+
 ## [0.11.4] - 2026-12-15
 
 > 发版说明（CV2）：PATCH，从 v0.11.3 切＋cherry-pick 80611c38（row_segment.layout_off_pages，缺省关）。指纹变更：无（关着逐字节同，已登记 code_equiv）。
