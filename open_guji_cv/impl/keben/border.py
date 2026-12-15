@@ -1980,9 +1980,11 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
                     outer_scale: bool = False,
                     top_snap_bar: bool = False,
                     head_raise_pretrack: bool = False,
-                    snap_revert_straight: bool = False) -> BorderDetectionResult:
+                    snap_revert_straight: bool = False,
+                    fat_edge: bool = False) -> BorderDetectionResult:
     """整页边框+界行探测，输出新坐标系约定的结果。
 
+    `fat_edge`：页边粗外条（黑边带）倾角偏离同页细界行中位时改用中位倾角（`seg/lines.refit_fat_edge`）。缺省关，逐位不变。
     `head_raise_notch`：一个抬头框都没认出的页，查主上框是不是认在了抬头框上（`notch_top`）。缺省关。
     `head_raise_fit`：抬头列认下以后校内框高度（`_fit_head_raise`），量上外框时跳过抬头列。缺省关。
     `outer_scale`：外框探测的像素量按列距缩放（见 `OUTER_REF_PITCH`）。缺省关。
@@ -2058,10 +2060,12 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
             lattice_fallback=grid_lattice_fallback,
             **({"half_rules": True} if grid_half_rules else {}),
             **({"text_fit": True} if grid_text_fit else {}),
+            **({"fat_edge": True} if fat_edge else {}),
             **grid_thresholds(col_pitch, frame_height))
     else:
         vlines_old = find_vertical_lines(mask, expected_count=expected_cols + 1,
-                                         **({"no_snap": _ns} if _ns else {}))
+                                         **({"no_snap": _ns} if _ns else {}),
+                                         **({"fat_edge": True} if fat_edge else {}))
         filled_old = [False] * len(vlines_old)
     # 上下边框曾经各 1.4s、并成 2 线程有收益；分块 BLAS 之后各只剩 0.17s，
     # 线程开销反而更大——跟窗口级线程池一起撤了，理由见 peak_line_search.py 顶部。
