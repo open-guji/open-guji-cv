@@ -11,8 +11,10 @@ from pathlib import Path
 
 
 def load_canon(ws_dir: str | Path) -> dict[str, str]:
-    f = Path(ws_dir) / "config" / "codepoints.yaml"
-    if not f.is_file():
+    from open_guji_cv.core.workspace import ws_config_dir
+    cfg = ws_config_dir(Path(ws_dir))
+    f = cfg / "codepoints.yaml" if cfg is not None else None
+    if f is None or not f.is_file():
         return {}
     import yaml
     raw = (yaml.safe_load(f.read_text(encoding="utf-8")) or {}).get("codepoints") or {}
