@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+- PATCH（12-15，CV3，汉书整册重标查放行字退步；指纹：char_decide(seed_admit) 变，书里 `align_ref.coord_ref_hint` 开着（文渊阁组）的册 28:104:3:15 跼→躅、29:96:8:15 筐篋互换两格改落人审，别的册逐格不变但步骤过期）：`seed_admit.ref_hint_dissent`（缺省开，不进指纹 dump）：正文格有 `align_ref.ref_hint`（coord_dp 配出、无字形证据不进 coord 的整理本字），match_ref／ref_lib／ref_ctx 放的字与它语义不同 → 不放，doubt `ref_hint_dissent`（硬疑问）。起因：库里同页邻格的 躅 刻例把 跼 顶成 躅，现役 ngram 取最左 equal，match_ref 不看 ref_hint。汉书 28／29 两册整册只波及这 2 格。夹注半格提示常错位不查。写 false 回旧行为。
+
 ## [0.11.7] - 2026-12-15
 
 > 发版说明（CV2）：PATCH，从 v0.11.6 切＋cherry-pick 本版两条改动（cut_gate 新旗、row_segment.roster_title_dp，均缺省关）。指纹变更：无（关着逐字节同，已登记 code_equiv，后汉书 09 册 8 页）。

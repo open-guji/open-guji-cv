@@ -157,6 +157,8 @@ _LANE_HARD = frozenset({"context_blank_cell", "context_tall_cell", "form_open", 
                         "ref_ctx_variant_form",
                         # 坐标对位与现役对位不一致拦下的 ref_lib 格（`ref_lib_coord_dissent`）：同理
                         "ref_lib_coord_dissent",
+                        # 正文格被筛掉的整理本字提示与参校类放行字不一致拦下的格（`ref_hint_dissent`）：同理
+                        "ref_hint_dissent",
                         # 坐标对位与 match_solo 系放行字不一致拦下的格（`solo_coord_dissent`）：同理
                         "solo_coord_dissent",
                         # match_solo 系的刻例就在本页本列（`solo_self_exemplar`）：同理
