@@ -1293,7 +1293,7 @@ def _merge_big_heads(r, img, p, period: float):
 #: 冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）；开着时照常进指纹）。
 #: 值为假就去键，值是连带一起去掉的键（指纹、版本号一类只在开关开着时才有的）。
 _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
-    "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_em": (), "header_ref_flag": (),
+    "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_title_dp": (), "roster_em": (), "header_ref_flag": (),
     "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "layout_off_pages": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
@@ -1404,6 +1404,11 @@ class RowSegmentParams(BaseModel):
     #: （`roster_segment.refit_column` dense_refit，段长近匀、切点落白缝）。只套书实现了 `dense_refit` 的书（写本组 `impl/wenben`）、
     #: 只对给了整理本的列生效。缺省开：没写键的书、写 true 的书指纹与关着时相同（算指纹时去键）；写 false 关掉的书普通 dump 留着。
     roster_dense_refit: bool = True
+    #: **题名列按字形期望高 DP 重切**（后汉书文淵閣本册09 卷首「後漢書卷三十六」，CV2 2026-12-15，WYG 第2批点检：「書」被劈成「聿｜日」，
+    #: 块数对字数但切线落在字内）：整理本这一列是单段普通字、块数＝字数（又不是 dense_guess）时，按整理本字数全列 DP 重切
+    #: （切线处行墨低＋块高偏离字形期望的平方罚，「一二三十」期望矮），新切法代价比现切法低 15% 才采用。只对走职名分支且给了整理本的列生效。
+    #: 缺省关，关时不进参数 dump、产物逐字节不变。
+    roster_title_dp: bool = False
     #: 职名分支的字身 em 固定值（px，0＝按本页孤立大字量）。版首混合页（汉书每册 p2：右 5 列题名、左边正文）只点名几列走职名分支时，
     #: 全页量 em 会量错（列 1、2、5 切出 0 格），题名字号＝格高，写 period 近似值。只在 `roster_cols` 点名的列用。缺省 0 不进参数 dump。
     roster_em: float = 0.0
@@ -3067,6 +3072,10 @@ class RowSegmentStep(Step):
             import inspect
             if "dense_refit" in inspect.signature(segment_roster_page).parameters:
                 kw["dense_refit"] = True
+        if p.roster_title_dp:
+            import inspect
+            if "title_dp" in inspect.signature(segment_roster_page).parameters:
+                kw["title_dp"] = True
         if chen_fallback and scorer is not None:
             import inspect
             if "chen_fallback" in inspect.signature(segment_roster_page).parameters:   # 书仓自己的职名实现可以没有

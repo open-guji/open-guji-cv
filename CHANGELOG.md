@@ -1,11 +1,14 @@
 # Changelog
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
-本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`下加一行（档位写明）。
+本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
-0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
+## [0.11.7] - 2026-12-15
 
-## [未发版]
+> 发版说明（CV2）：PATCH，从 v0.11.6 切＋cherry-pick 本版两条改动（cut_gate 新旗、row_segment.roster_title_dp，均缺省关）。指纹变更：无（关着逐字节同，已登记 code_equiv，后汉书 09 册 8 页）。
+
+- PATCH（12-15，CV2）：`row_segment.roster_title_dp`（缺省关，不进 dump）：题名列（走职名分支、整理本单段普通字、6–9 字）块高偏离字形期望（后汉书册09「書」被劈成聿｜日、百官志第二十六、欽定四庫全書）时，按整理本字数全列 DP 重切（切线行墨低＋块高偏离期望平方罚，一二三期望矮），代价低 15% 且紧框后有变才用。册09 p111、135 开后 3 列题名列全部修好，其余页不变。书层写 `params.row_segment.roster_title_dp: true`（页要在 page_kinds.roster 里）。
+- PATCH（12-15，CV2）：出口闸 `cut_gate` 加两条书级旗（Sheldon 经 WYG 后汉书标注页第1批）：`jiazhu_seam_off`（夹注 a／b 中缝偏离字带中线中位 > 比例）、`height_dev_lo`／`height_dev_hi`（正文字格高 ÷ 列内中位出区间旗 `cell_height_dev`，`height_dev_min_n` 5）。缺省 0＝关、关时不进参数 dump，只加旗不拦。后汉书两批金标上格高 [0.69,1.45] 命中错列 9/39，中缝偏中线 0.08 起无命中，不建议开 jiazhu_seam_off。
 
 ## [0.11.6] - 2026-12-15
 

@@ -161,6 +161,16 @@ class CutGateParams(BaseModel):
     #: `jiazhu_lone` 缺省不看职名列（`roster` 旗，职名列的格号由整理本定、不是格网切的）；开了也看职名列里的正文字格。要 `jiazhu_lone`。
     jiazhu_lone_roster: bool = False
     split_pair_ratio: float = 0.0
+    #: **夹注中缝居中约束**（2026-12-15，CV2；Sheldon 经 WYG 后汉书标注页第1批提出；缺省 0＝关，关时不进参数 dump、产物逐字节不变）：
+    #: 雙行小注 a／b 分界线（`gap_center`）应靠近列中间。>0（占列字带宽 `content_x` 的比例，如 0.08）：本列夹注格里分界线偏离字带中线
+    #: 的中位数 > 此比例 → 旗 `jiazhu_seam_off`（只加旗不拦；中缝可能需折线的页也会报，待人核）。汉书五册量过：违反列占含夹注列 0–0.9%，居中不能当判据。
+    jiazhu_seam_off: float = 0.0
+    #: **格高均匀约束**（2026-12-15，CV2；同上来源；缺省 0＝关，关时不进参数 dump）：文渊阁不是严格网格但同列字格高差不大。
+    #: `height_dev_lo`／`height_dev_hi`（如 0.75／1.33）：本列正文字格（不含夹注半格、roster 列、不足 `height_dev_min_n` 格的列）里高 / 列内中位
+    #: 超出 [lo, hi] 的格 → 旗 `cell_height_dev`（两个数任一 >0 即开，0 的一侧不判；只加旗不拦）。与 `cell_tall`／`cell_short` 不同：那两条对全局格距、这条对列内中位。
+    height_dev_lo: float = 0.0
+    height_dev_hi: float = 0.0
+    height_dev_min_n: int = 5
     #: `end_ink_rows`（2026-12-01，CV2 Q9；0＝关，缺省关，关时不进参数 dump、产物逐字节不变）：最末格下沿以下（或最首格上沿以上、
     #: 未抬头的列）、离框线 25 行以外，列宽中间 70% 里有墨的行数 ≥ 此值 → 旗 `cell_end_missing`：列端有整个字没切进任何格
     #: （等距格网少给一格，全唐文 031–060 共 29 列）。好列这一段最多约 30 行，漏字列 ≥ 120 行，取 60。
@@ -333,6 +343,7 @@ class CutGateParams(BaseModel):
                 d.pop("table_cols", None)
             for k, off in (("touching_min", 1), ("improvable_min", 1), ("short_cell_ratio", 0.0),
                            ("tall_cell_ratio", 0.0), ("jiazhu_lone", False), ("jiazhu_lone_roster", False), ("split_pair_ratio", 0.0),
+                           ("jiazhu_seam_off", 0.0), ("height_dev_lo", 0.0), ("height_dev_hi", 0.0), ("height_dev_min_n", 5),
                            ("end_ink_rows", 60)):
                 if getattr(self, k) == off:
                     d.pop(k, None)
@@ -608,7 +619,7 @@ class CutGateStep(Step):
         out.update(STEPS["row_segment_gate"].run_page(ctx, page))     # 格级判据，实现沿用
         if (p.touching_min != 1 or p.improvable_min != 1 or p.short_cell_ratio > 0 or p.judge_net
                 or p.tall_cell_ratio > 0 or p.jiazhu_lone or p.split_pair_ratio > 0 or p.end_ink_rows
-                or p.overlap_ratio > 0):
+                or p.overlap_ratio > 0 or p.jiazhu_seam_off > 0 or p.height_dev_lo > 0 or p.height_dev_hi > 0):
             def col_img(col):
                 try:
                     return ctx.image("column_image", column_key(page, col))
@@ -1216,6 +1227,23 @@ def book_flag_thresholds(man, cells, p: CutGateParams, col_img=None) -> None:
             if pairs:
                 flags.append(f"cell_split_pair：slot {'、'.join(map(str, pairs[:5]))} 与上一格都矮于 {p.split_pair_ratio:g}×格距、"
                              f"合起来不到 {SPLIT_PAIR_SPAN:g}×格距（书级判据：多半一个字被横劈成两格，待人核）")
+        if p.jiazhu_seam_off > 0 and cc is not None and cc.ok and cc.content_x and "roster" not in (cc.flags or []):
+            w_ = cc.content_x[1] - cc.content_x[0]
+            offs = sorted(abs(c.gap_center - (cc.content_x[0] + cc.content_x[1]) / 2) / w_
+                          for c in cc.cells if c.sub and c.gap_center is not None) if w_ > 0 else []
+            if offs and offs[len(offs) // 2] > p.jiazhu_seam_off:
+                flags.append(f"jiazhu_seam_off：夹注中缝偏离列中线中位 {offs[len(offs) // 2]:.2f}×字带宽 > {p.jiazhu_seam_off:g}"
+                             f"（{len(offs)} 个夹注格；书级判据：a／b 分界应居中，多半列窗偏或需折线，待人核）")
+        if ((p.height_dev_lo > 0 or p.height_dev_hi > 0) and cc is not None and cc.ok
+                and "roster" not in (cc.flags or [])):
+            hs_ = [(c.y1 - c.y0, c.slot) for c in cc.cells if c.kind == "char" and not c.sub]
+            if len(hs_) >= p.height_dev_min_n:
+                med_ = sorted(h for h, _ in hs_)[len(hs_) // 2]
+                bad_ = [(s_, h / med_) for h, s_ in hs_ if med_ > 0 and (
+                    (p.height_dev_lo > 0 and h / med_ < p.height_dev_lo) or (p.height_dev_hi > 0 and h / med_ > p.height_dev_hi))]
+                if bad_:
+                    flags.append(f"cell_height_dev：slot {'、'.join(f'{t}（{r:.2f}）' for t, r in bad_[:5])} 格高偏离列内中位"
+                                 f"（[{p.height_dev_lo:g}, {p.height_dev_hi:g}]；书级判据：格高应较均匀，离群多半并格／劈格，待人核）")
         if p.overlap_ratio > 0 and cc is not None and cc.ok and (cc.period or 0) > 0:
             ov = overlap_slots(cc.cells, cc.period, p.overlap_ratio)
             if ov:
@@ -1268,6 +1296,12 @@ CUT_GATE_SPEC = GateSpec(
         GateLevel(id="L4p", unit="column",
                   desc="相邻两正文字格都矮、合起来约一个字高（书级开关，缺省关）——flag，不拦（一个字被横劈成两格）",
                   name="cell_split_pair"),
+        GateLevel(id="L4m", unit="column",
+                  desc="夹注 a／b 分界线偏离列字带中线（书级开关，缺省关）——flag，不拦（列窗偏或需折线）",
+                  name="jiazhu_seam_off"),
+        GateLevel(id="L4g", unit="column",
+                  desc="正文字格高偏离列内中位过多（书级开关，缺省关）——flag，不拦（并格／劈格）",
+                  name="cell_height_dev"),
         GateLevel(id="L4e", unit="column",
                   desc="最末格下沿以下或最首格上沿以上还有整字的墨（书级开关，缺省关）——flag，不拦（等距格网少给一格、列端字没切）",
                   name="cell_end_missing"),
