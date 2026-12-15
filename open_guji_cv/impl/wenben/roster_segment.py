@@ -1260,7 +1260,15 @@ def _norm(line: str | None) -> str:
     return re.sub(r"\s", "", line or "").replace("\u3000", "")
 
 
-def header_cols(refs: dict[int, str], anchor: str | None = None) -> set[int]:
+#: 题名列按列认全（`header_cols(loose=True)`，随 `row_segment.roster_title_dp`）：
+#: ①卷末「<书名>卷N考證」题；②篇名行后接题材的写法（「志第一律歴上」「列傳第六十六循吏」「列傳第四十明帝八王」）；
+#: ③不跟在卷题后的单独篇名行（卷中分志／分传的首叶只有篇名）。篇名行整行长度 ≤14、前面的修饰 ≤12 字（人名串「伏侯宋蔡馮趙牟韋列傳第十六」），
+#: 后面的题材 ≤6 字；不含「<」。
+_PIAN_LOOSE_RE = re.compile(r"^[^，。、；：<]{0,12}(志|列傳|本紀|紀|傳)[第苐][一二三四五六七八九十百]+(上|中|下)?[^，。、；：<第苐]{0,6}$")
+_LOOSE_MAX = 14
+
+
+def header_cols(refs: dict[int, str], anchor: str | None = None, loose: bool = False) -> set[int]:
     """这一页里卷端标题列的列号，按参校本位置认（不靠逐个异写的正则，切分根因台账 R001）。
 
     - 参校本整列为「欽定四庫全書」的列一律算（卷首叶、序首叶的首列）；
@@ -1269,19 +1277,32 @@ def header_cols(refs: dict[int, str], anchor: str | None = None) -> set[int]:
     - 锚点往后连着的列，整列不空、不超过 20 字、不含「<」（小字「臣」记作 `<臣|>`），一直认到篇名列
       （以「第N／苐N」收尾）为止，最多 6 列；碰到空列、长列或下一个锚点就停；含「第N」却不以它收尾的
       （目录页「列傳第二十六刺客」）也停、不算。
+    - `loose`（题名列按列认全，见上面 `_PIAN_LOOSE_RE`）：另认卷末「卷N考證」题列、篇名后接题材的行、不跟在锚点后的单独篇名行；
+      卷末考證题后面不连着认（后面是考證正文）。
     不再用旧的整列正则 `_HEADER_RE` 兜底（太史公自序里以「…世家第N」收尾的正文列曾被它当题署切坏，42:69:8）。"""
     rx = anchor_re(anchor)
     t = {c: _norm(v) for c, v in refs.items()}
     out = {c for c, v in t.items() if v == _SIKU}
-    for a in sorted(c for c, v in t.items() if rx.match(v)):
+    anchors = sorted(c for c, v in t.items() if rx.match(v))
+    if loose:
+        # 卷末「<书名>卷N考證」：按锚点正则去掉末尾「考證」后再认；认下的只算它自己
+        body = rx.pattern[:-1] if rx.pattern.endswith("$") else rx.pattern
+        rx_kz = re.compile(body + r"(考[證证])$")
+        out |= {c for c, v in t.items() if v and rx_kz.match(v)}
+    for a in anchors:
         out.add(a)
         for c in range(a + 1, a + 1 + _HEADER_SPAN):
             v = t.get(c, "")
             if not v or len(v) > _HEADER_MAX or "<" in v or rx.match(v) or v == _SIKU:
                 break
             if re.search(r"[第苐][一二三四五六七八九十百]", v) and not _PIAN_RE.search(v):
+                if loose and len(v) <= _LOOSE_MAX and _PIAN_LOOSE_RE.match(v):
+                    out.add(c)        # 篇名后接题材（志第一律歴上）：算篇名列，链到此为止
                 break     # 目录页「列傳第二十六刺客」：第N 后还接人名，不是篇名列
             out.add(c)
             if _PIAN_RE.search(v):
                 break
+    if loose:
+        # 不跟在锚点后的单独篇名行（卷中分志／分传首叶）
+        out |= {c for c, v in t.items() if v and len(v) <= _LOOSE_MAX and _PIAN_LOOSE_RE.match(v)}
     return out
