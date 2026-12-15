@@ -57,10 +57,11 @@ class GlyphCandidateParams(BaseModel):
     font_rerank: str = ""
     """前 `font_rerank_k` 名按「逐字体取最大」重排（2026-12-15）：缺省空＝不重排；`max`＝每字对 8 个字体档各算余弦、取最大。
     全唐文金标 1,838 格：首位 69.0→83.9、前 3 88.1→96.1、前 10 持平（均值向量会把渲染规整的标准字排前，扩 B 以后的异体首位只有 3%）；
-    **史記不增反略降**（71.5→70.4），所以按书开、不进全局缺省。只改前 K 名的次序，不改召回；分仍是各字自己的 r5 余弦（前 K 内可能不单调）。
+    **史記不增反略降**（71.5→70.4），所以按书开、不进全局缺省。前 K 名内每字的分取 max(自己的 r5 余弦, 逐字体最大分)，
+    输出按这个分降序——次序与分一致，下游（出卡再按分排）不会把重排抵消（v0.11.9 起；v0.11.8 是排位置换＋还原各字原余弦，分在前 K 内不单调）。
     **只在非空时进参数指纹**。"""
-    font_rerank_k: int = 30
-    """重排前几名（只在 font_rerank 非空时有意义、才进指纹）。"""
+    font_rerank_k: int = 60
+    """重排前几名（只在 font_rerank 非空时有意义、才进指纹）。v0.11.9 起缺省 60（原 30 会漏掉原排序 27–60 名的正确字；全唐文 300 格金标 前3 +0.6、前10 +0.7，100 不比 60 好）。"""
     font_rerank_fonts: str = ""
     """参与取最大的字体，逗号分隔的字体文件名前缀（`FONT_ORDER` 里的 iming／jigmo／kangxi／genmin）；空＝全部。
     康熙体（TypeLand）是商业字体、授权待定，书层可在此去掉。只在 font_rerank 非空时进指纹。"""
@@ -168,10 +169,9 @@ def font_files(spec: str) -> list[str]:
 
 
 def font_rerank_sims(L: dict, q, s, k: int, files: list[str]):
-    """第 k 名内按「逐字体余弦取最大」重排：返回新的 sims 向量，其余位置不动。
+    """前 k 名的分换成 max(自己的 r5 余弦, 逐字体最大余弦)，其余位置不动；返回新的 sims 向量。
 
-    做法：k 个字原有的余弦值（降序）按新次序重新分给这 k 个字——这样 `rank_cell` 照旧用 sims 排序、
-    族展开读各字 sims 不变；调用方再把输出里的分还原成各字自己的余弦（`restore_scores`）。纯函数部分见 `permute_head`。
+    `rank_cell` 照旧按 sims 排序、族展开读各字 sims，所以输出的次序与分一致（下游再按分排也不变）。纯函数部分见 `overlay_head`。
     """
     import numpy as np
     n = min(k, len(s))
@@ -182,16 +182,14 @@ def font_rerank_sims(L: dict, q, s, k: int, files: list[str]):
         v = _char_font_embs(L, L["chars"][int(j)], files)
         if len(v):
             m[i] = float((v @ q).max())
-    return permute_head(s, top, m)
+    return overlay_head(s, top, m)
 
 
-def permute_head(s, top, m):
-    """`top`（按 s 降序的行号）里的字，按 m 降序重新分配 s 在这些位置上的值（m 相同保持原序）。"""
+def overlay_head(s, top, m):
+    """`top`（行号）里每字的分取 max(s, m)；m=-1（该字没有任何字体渲染）时等于原分；其余位置不动。"""
     import numpy as np
-    order = np.argsort(-m, kind="stable")
     out = np.array(s, copy=True)
-    vals = s[top]
-    out[top[order]] = vals
+    out[top] = np.maximum(out[top], np.asarray(m, out.dtype))
     return out
 
 
@@ -287,8 +285,6 @@ class GlyphCandidateStep(Step):
                 s_rank = font_rerank_sims(L, q[qi], s, p.font_rerank_k, files) if files else s
                 cands, fam_of = rank_cell(s_rank, L["chars"], L["index"], L["family"],
                                           p.topk, p.fam_top, p.fam_after)
-                if files:       # 分还原成各字自己的 r5 余弦
-                    cands = [[c, round(float(s[L["index"][c]]), 4)] for c, _ in cands]
                 o = (ocr_by or {}).get(r.id)
                 if o is not None and o.ran and o.cands:
                     from ..clustering.uni_ocr import fuse
