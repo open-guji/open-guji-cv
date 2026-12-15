@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+- PATCH（12-15，CV2；指纹：row_segment 变，待登 code_equiv）：`row_segment.roster_title_dp`（缺省关，不进 dump）：题名列（单段普通字、块数＝整理本字数、不是 dense_guess）块高偏离字形期望（后汉书册09「後漢書卷三十六」「書」被劈成聿｜日）时，按整理本字数全列 DP 重切（切线行墨低＋块高偏离期望平方罚，一二三期望矮），代价低 15% 且紧框后有变才用。册09 111:2、135:2、134:8 样本列上切线落在字间。
+
 - PATCH（12-15，CV2；指纹：cut_gate 变，待登 code_equiv）：出口闸 `cut_gate` 加两条书级旗（Sheldon 经 WYG 后汉书标注页第1批）：`jiazhu_seam_off`（夹注 a／b 中缝偏离字带中线中位 > 比例，如 0.08）、`height_dev_lo`／`height_dev_hi`（正文字格高 / 列内中位出 [0.75, 1.33] 旗 `cell_height_dev`，`height_dev_min_n` 5）。缺省 0＝关、关时不进参数 dump，只加旗不拦。
 
 ## [0.11.6] - 2026-12-15
