@@ -8,6 +8,15 @@
 ## [未发版]
 
 
+## [0.11.15] - 2026-12-15
+
+> 发版说明（CV2）：PATCH，从 dev 2059678d 切（v0.11.14 之后的全部 dev 提交：GUJI-792 列尾版框带 frame_edge_rules／end_band_clamp／断「一」并块，另含 dev 上他线的 perf、清理、char_track、near_groups、datastore 来源头）。**指纹变更：row_segment 起过期**（frame_edge_rules、end_band_clamp 缺省开，行为变）、**cell_shrink 起过期**（extractor 并块）。
+
+- PATCH（12-15，CV2，GUJI-792「列尾版框带被切成末格」；**指纹变更：row_segment 起过期**（代码哈希变，行为变：版框带格由字格改记空），新参数 `row_segment.frame_edge_rules` 缺省开、不进参数 dump，写 false 回旧判据）：列端格「只有版框线」判空（`seg/profile.frame_only_edge_cells`）原来只认墨全贴在 border_bottom／border_top 0.2 格高以内；三国志文渊阁本下版框是虚线内框＋两道粗条＋外细线、没格位表的页（`layout_off_pages`）border_bottom 落在最外，整块框带被切成第 22 格当字（册 13 Lh 列 77、末格 seg_defect 61 列，后汉书 25 p33／p62 整页每列多一格）。加形状判据：格里（或紧贴格外）有粗条（近乎实心、厚≥0.1 period）作锚，条外面的行算框，条里侧只认紧贴粗条的薄线段（粗条／细线／虚线），余下的墨≤0.035 且无≥0.4 行墨的行才记空；雙行小注两行字行行跨整窗但连续成片，不当线。首格同理（上版框带）。三国志13 离线扫 1611 列：新认 末格 100、首格 40，抽看全是版框带；32 页新旧两臂重跑 row_segment→cell_shrink：193 个框带格不再进 char_index，cut_gate 单格坏框旗 col_quality_low 52→14、cell_end_frame 5→0，不进闸列不变；后汉书 25 新认 末格 12 格抽看全是框带。见 ai-team domain/CV/A22/列尾版框带-GUJI-792-1215/。
+- PATCH（12-16，CV2，GUJI-792 / SGW 全上古文 T8；**指纹变更：row_segment 起过期**（代码哈希变，行为变），新参数 `row_segment.end_band_clamp`，缺省开、不进参数 dump，False 关）：列端有字的格若格线越进版框粗条里（border_bottom 落在最外，行切线画在黑边带中），把线夹到粗条内缘（`seg/profile.end_band_edge`；粗条锚同 frame_edge_rules，厚 0.1–0.6 period，条前至少留 0.5 period 给字）。全上古文 005 30 页：100 格线被夹，33 个末字框因格内不再含带而收紧到贴墨（无 char↔empty 翻转）；010 30 页 77 线夹、无翻转；010 p22/p28/p96 上 SGW 标的 12 个「贴页底黑边末字被 cell_shrink 判 empty（tail_junk）」全救回（格里不再含整条黑边）。row_segment 版本 1.59。
+- PATCH（12-16，CV2，GUJI-792 / SGW；**指纹变更：cell_shrink 起过期**（extractor 代码哈希变，行为变），无新参数，仅 `cell_shrink.tail_one_abs`（缺省开）路径）：列端渣格闸的孤「一」绝对量逃生口，把竖向重叠、横向相邻（≤0.12 墙距）的连通体并成一块再判——刻本横笔中间一道细白缝把「一」断成两截时，每截都不到 0.45 墙距而被判 junk（全上古文 011:61:1、135:1、007:7:5 末字「一」丢字）。三国志13 全册 6577 个端格逐格比旧新判据：零变化。
+
+
 ## [0.11.14] - 2026-12-15
 
 > 发版说明（CV2）：PATCH，从 dev 切（v0.11.13 之后的 col_kind_pages、edge_half_col、col_kind 放宽、CV3 char_decide／稀见异体对）。**配底库 b42**（`config/dicts/variants.pairkind.tsv` 改过，CV3 登记稀见异体对）：钉 b41 的册在本版会被对版预检拒跑，要 `guji corpus pin` 改钉；要继续用 b41 的留在 v0.11.13。**指纹变更：column_geometry（col_kind）、char_decide 系，其余缺省关逐字节同，见各条。**

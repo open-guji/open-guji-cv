@@ -166,3 +166,61 @@ def test_gather_and_window_max_match_fancy_indexing():
                 assert new.flags.c_contiguous and new.shape == old.shape
                 assert np.array_equal(new, old)
                 assert np.array_equal(new.sum(axis=1), old.sum(axis=1))
+
+
+def _ref_elastic_miss(a, b_aligned, tau, block, local):
+    """2026-12-15 提速前的 `_elastic_miss` 原文（逐位移各取一次、逐行 bincount），作等价参照。"""
+    from open_guji_cv.clustering import verify as V
+    size = a.shape[0]
+    n_side = (size + block - 1) // block
+    out = []
+    for src, dst in ((a, b_aligned), (b_aligned, a)):
+        miss = np.zeros((size, size), dtype=np.float32)
+        ys, xs = np.nonzero(src)
+        if len(ys) == 0:
+            out.append(miss)
+            continue
+        stride = size + 2 * local
+        wd = V._weight_field(dst, tau, local).reshape(stride, stride)
+        cand = np.stack([wd[ys + local + ly, xs + local + lx]
+                         for ly in range(-local, local + 1)
+                         for lx in range(-local, local + 1)])
+        gid = (ys // block) * n_side + (xs // block)
+        sums = np.stack([np.bincount(gid, weights=c, minlength=n_side * n_side) for c in cand])
+        best_local = sums.argmax(axis=0)[gid]
+        miss[ys, xs] = 1.0 - cand[best_local, np.arange(len(ys))]
+        out.append(miss)
+    return out[0], out[1]
+
+
+def test_transposed_gather_and_vector_miss_bitwise_equal():
+    """2026-12-15 提速：W 转置存后取数＋沿 axis=0 求块和、`_elastic_miss` 一次取数一次 bincount，
+    都必须与原写法逐位相同（产物不变、登记 code_equiv 的前提）。多套参数、含退化图与连打同一 query。"""
+    import cv2
+    from open_guji_cv.clustering import verify as V
+    rng = np.random.default_rng(7)
+    for size, block, local, max_shift in ((64, 16, 1, 3), (64, 8, 2, 2), (48, 16, 1, 1)):
+        offsets, pick, _r, span, stride, n_side = V._grids(size, block, local, max_shift)
+        for seed in range(6):
+            a, b = _glyph(30 + seed), degrade(_glyph(30 + seed), random.Random(seed))
+            if seed % 3 == 2:
+                b = _glyph(90 + seed)
+            if a.shape[0] != size:
+                a = (cv2.resize(a, (size, size), interpolation=cv2.INTER_NEAREST) > 0).astype(np.uint8)
+                b = (cv2.resize(b, (size, size), interpolation=cv2.INTER_NEAREST) > 0).astype(np.uint8)
+            _, _, wa, base_a, sa = V._prepare(a, 1.0, V.ELASTIC_TAU, block, span, stride, n_side)
+            WT, idx_a = V._query_tables_t(a, wa, base_a, offsets, V.ELASTIC_TAU, block, span, stride)
+            for scale in (0.95, 1.0, 1.05):
+                _, nb, wb, base_b, sb = V._prepare(b, scale, V.ELASTIC_TAU, block, span, stride, n_side)
+                if nb == 0:
+                    continue
+                old = np.add.reduceat(wa[base_b[None, :] + offsets[:, None]], sb, axis=1)
+                new = V._block_sums_t(np.take(WT, base_b, axis=0), sb)
+                assert new.flags.c_contiguous and np.array_equal(new, old)
+                assert np.array_equal(V._window_max(new, span, local).sum(axis=1),
+                                      V._window_max(old, span, local).sum(axis=1))
+            for _ in range(3):        # 同一 query 连打：查询侧缓存命中也要逐位相同
+                bb = np.roll(b, int(rng.integers(-2, 3)), axis=int(rng.integers(0, 2)))
+                for got, want in zip(V._elastic_miss(a, bb, V.ELASTIC_TAU, block, local),
+                                     _ref_elastic_miss(a, bb, V.ELASTIC_TAU, block, local)):
+                    assert got.dtype == want.dtype and np.array_equal(got, want)

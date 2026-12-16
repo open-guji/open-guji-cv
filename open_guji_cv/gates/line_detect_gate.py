@@ -67,3 +67,25 @@ attach_gate("line_detect", GateSpec(
         GateLevel(id="L3", unit="page", desc="有没有脚注列——flag，只提醒", name="footnote_column"),
     ),
 ))
+
+
+@register_step
+class GapDetectGateStep(LineDetectGateStep):
+    """版式 plain（无框抄本）`gap_detect` 的出口闸：判据与现代链闸1 相同（读同一种 `line_index`）。
+    空白页（只有页码）L1 拒收、`policy=skip`；列数超过 `Book.expected_cols` 打旗。"""
+    spec = StepSpec(
+        id="gap_detect_gate", title="1 版面出口闸（无框抄本）", version="1.0", unit="page",
+        consumes=("line_index",), produces=("border_detect_gate_manifest",),
+        params=LineDetectGateParams,
+    )
+
+
+attach_gate("gap_detect", GateSpec(
+    id="gap_detect_gate", unit="page", on_fail="block",
+    levels=(
+        GateLevel(id="L1", unit="page", desc="有没有探到正文列——block，空白页（只有页码）不套列窗口", name="no_body_column"),
+        GateLevel(id="L1b", unit="page", desc="正文列数是否超过版式列数——flag", name="column_overflow"),
+        GateLevel(id="L2", unit="page", desc="有没有并列/粘连的宽列——flag（本版式不产，留位）", name="merged_column"),
+        GateLevel(id="L3", unit="page", desc="有没有脚注列——flag（本版式不产，留位）", name="footnote_column"),
+    ),
+))

@@ -19,11 +19,11 @@ from pathlib import Path
 
 #: cv 自带的套书＝三条版式的缺省实现。史記 shiji_wyg、全唐文 quantangwen 的代码 2026-11-09 搬去各自书仓 code/
 #: （`core/book_code.py`）：工作区没有 code/ 时写这两个名字直接报错，不会悄悄走殿本的。
-SEG_SETS: tuple[str, ...] = ("siku_zongmu", "zengguang_youxue", "beixing")
+SEG_SETS: tuple[str, ...] = ("siku_zongmu", "zengguang_youxue", "beixing", "chaoben")
 
 #: 默认链 id（2026-11-28 三链合一）与它的三个版式。
 DEFAULT_CHAIN = "guji_default"
-LAYOUTS: tuple[str, ...] = ("grid", "free", "print")
+LAYOUTS: tuple[str, ...] = ("grid", "free", "print", "plain")   # plain：无框无界行抄本（2026-12-15）
 
 #: 合并前的三条链 id → 版式。永久当别名认（`core/pipeline.load_pipeline`、册配置里旧的 `pipeline:`）。
 LEGACY_PIPELINES: dict[str, str] = {
@@ -37,6 +37,7 @@ LAYOUT_SEG_SET: dict[str, str] = {
     "grid": "siku_zongmu",
     "free": "zengguang_youxue",
     "print": "beixing",
+    "plain": "chaoben",
 }
 
 #: 套书 → 版式（册只写 `seg_set:` 时按它定版式，见 `layout_of`）。
@@ -96,7 +97,7 @@ def layout_of(book) -> str:
 BOOKS_DIR = Path(__file__).resolve().parent.parent / "books"
 IMPL_DIR = Path(__file__).resolve().parent.parent / "impl"
 #: 缺省实现的三套书（2026-11-09 由 books/<套书> 改名为 impl/<版式>，套书名在册配置里照旧写）。
-IMPL_OF: dict[str, str] = {"siku_zongmu": "keben", "beixing": "modern", "zengguang_youxue": "free"}
+IMPL_OF: dict[str, str] = {"siku_zongmu": "keben", "beixing": "modern", "zengguang_youxue": "free", "chaoben": "plain"}
 
 
 def set_dir(name: str, books_dir: Path | None = None) -> Path:

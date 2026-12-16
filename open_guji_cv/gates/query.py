@@ -52,6 +52,7 @@ GATES: dict[str, tuple[str, str]] = {
     # produces）。没登记在这儿时控制台 Step1 页拿不到页型统计，整页显示
     # 「无产物 80」——产物明明在（2026-09-15）。
     "line_detect_gate": ("line_detect_gate", "border_detect_gate_manifest"),
+    "gap_detect_gate": ("gap_detect_gate", "border_detect_gate_manifest"),   # 无框抄本版式 plain
 }
 
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-guji-cv"
-version = "0.11.14"
+version = "0.11.15"
 description = "古籍图像 OCR 分析工具包：逐字识别、版面检测、字符网格"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -81,9 +81,8 @@ torch = [
 yolo = [
     "onnxruntime>=1.16",
 ]
-# 中心库（open_guji_cv/datastore，GUJI-603/605）：直连 Postgres 导入与核对；boto3 只有真上传 R2 才用
+# 中心库（open_guji_cv/datastore）：boto3 只有真上传 R2 才用
 datastore = [
-    "psycopg[binary]>=3.1",
     "boto3>=1.28",
     "websockets>=13",
 ]

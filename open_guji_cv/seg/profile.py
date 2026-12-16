@@ -303,9 +303,145 @@ FRAME_EDGE_NEAR = 0.2
 FRAME_EDGE_ROW = 0.5
 
 
+#: 列端格「只有版框带」（`frame_only_edge_cells(rules=True)`，GUJI-792）：多道粗条＋细线叠成的版框带（三国志文渊阁本
+#: 下版框：虚线内框＋两道粗条＋外细线，离 `border_bottom` 远达 1 个 period）整块被切成末格时，「墨全贴着版框线」
+#: （FRAME_EDGE_NEAR）这条够不着。改看形状：
+#:   · 锚＝**粗条**：行墨 ≥ FRAME_BAR_DENS（近乎实心）、横向跨度 ≥ FRAME_BAR_SPAN 的行连成的段，厚 ≥ FRAME_BAR_THICK 个 period
+#:     ——字的横画到不了这么厚，印章斑驳到不了这么实。粗条可以在格里，也可以紧贴在格外（格只剩内框细线时），往版框外多看
+#:     FRAME_RULE_EXT 个 period 找；
+#:   · 条起往版框外的行都算框（条外面不会有字）；
+#:   · 条里侧只认紧贴粗条（≤ FRAME_INNER_GAP 个 period）的**薄线段**（连续线行厚 ≤ FRAME_INNER_THICK 个 period）：粗条行、细线行
+#:     （跨度 ≥ FRAME_RULE_SPAN_THIN）、虚线行（跨度 ≥ FRAME_DASH_SPAN、行内墨段 ≥ FRAME_DASH_RUNS）。雙行小注两行字合起来
+#:     行行跨整个窗口，但连续成片、厚度远超薄线，不会被当线；
+#:   · 线行上下各放 FRAME_RULE_PAD 行毛边后，格里剩下的墨（逐行墨宽之和÷格高）≤ FRAME_RULE_REST、且没有行墨 ≥
+#:     FRAME_RULE_STRONG 的行（三国志13 白缝里的灰点／断虚线残段 ≤ 0.03；字（含「一」）有 ≥ 0.5 的横画行或 ≥ 0.06 的墨量）。
+FRAME_BAR_DENS = 0.7
+FRAME_BAR_SPAN = 0.7
+FRAME_BAR_THICK = 0.1
+FRAME_END_KEEP = 0.5                  # 夹端格线时，粗条前至少留这么多 period 给字
+FRAME_BAR_MAX = 0.6                   # 粗条厚度上限（period 倍）：再厚是实心大块（污块／合成块），不是版框条
+FRAME_RULE_DENS = 0.5
+FRAME_RULE_SPAN = 0.85
+FRAME_RULE_DENS_THIN = 0.15
+FRAME_RULE_SPAN_THIN = 0.9
+FRAME_DASH_SPAN = 0.6
+FRAME_DASH_RUNS = 4
+FRAME_DASH_DENS = 0.2
+FRAME_INNER_GAP = 0.35
+FRAME_INNER_THICK = 0.12
+FRAME_RULE_PAD = 2
+FRAME_RULE_REST = 0.035
+FRAME_RULE_STRONG = 0.4
+FRAME_RULE_EXT = 1.0
+FRAME_RULE_MAX_CELLS = 2     # 末（首）端连续最多往里认几格
+
+
+def _row_runs(mask: np.ndarray, join: int = 1) -> list[tuple[int, int]]:
+    """布尔行掩码里的连续段 [a, b]（止含），相隔 ≤ join 行的并成一段。"""
+    idx = np.flatnonzero(mask)
+    if idx.size == 0:
+        return []
+    out = []
+    a = b = int(idx[0])
+    for y in idx[1:]:
+        y = int(y)
+        if y - b - 1 <= join:
+            b = y
+        else:
+            out.append((a, b))
+            a = b = y
+    out.append((a, b))
+    return out
+
+
+def _rules_only(sub_ink: np.ndarray, period: float, n_cell: int | None = None) -> bool:
+    """`sub_ink`：一格（内容窗口内）连同它往版框外多看的 FRAME_RULE_EXT 个 period 的 0/1 墨图，行序＝从内向版框外
+    （末格原样，首格先上下翻转），前 `n_cell` 行是格本身（缺省全是）。粗条锚在整段里找，判「剩下的墨」只算格本身的行。
+    格里（或紧贴格外）有粗条、且格里有墨的行全是版框带（粗条／紧贴粗条的薄线段）→ True。"""
+    h, w = sub_ink.shape
+    n_cell = h if n_cell is None else min(n_cell, h)
+    if n_cell < 3 or w < 10:
+        return False
+    dens = sub_ink.mean(axis=1)
+    has = sub_ink.any(axis=1)
+    if not has.any():
+        return False
+    first = np.argmax(sub_ink, axis=1)
+    last = w - 1 - np.argmax(sub_ink[:, ::-1], axis=1)
+    span = np.where(has, (last - first + 1) / float(w), 0.0)
+    thick = max(3, int(round(FRAME_BAR_THICK * period)))
+    y_b = None
+    for a, b in _row_runs((dens >= FRAME_BAR_DENS) & (span >= FRAME_BAR_SPAN), 1):
+        if thick <= b - a + 1 <= FRAME_BAR_MAX * period:
+            y_b = a
+            break
+    if y_b is None:
+        return False
+    rule = np.zeros(h, dtype=bool)
+    rule[y_b:] = True                      # 粗条起往版框外的行：条外面不会有字
+    runs = (np.diff(sub_ink.astype(np.int8), axis=1) == 1).sum(axis=1) + sub_ink[:, 0]
+    thin = ((dens >= FRAME_RULE_DENS) & (span >= FRAME_RULE_SPAN)) | \
+           ((dens >= FRAME_RULE_DENS_THIN) & (span >= FRAME_RULE_SPAN_THIN)) | \
+           ((dens >= FRAME_DASH_DENS) & (span >= FRAME_DASH_SPAN) & (runs >= FRAME_DASH_RUNS))
+    thin[y_b:] = False
+    gap = FRAME_INNER_GAP * period
+    tmax = FRAME_INNER_THICK * period
+    for a, b in _row_runs(thin, 2):        # 紧贴粗条的薄线段才算框（内框虚线／细线）
+        if b - a + 1 <= tmax and y_b - b - 1 <= gap:
+            rule[a:b + 1] = True
+    pad = np.zeros(h, dtype=bool)
+    for k in range(-FRAME_RULE_PAD, FRAME_RULE_PAD + 1):
+        if k > 0:
+            pad[k:] |= rule[:h - k]
+        elif k < 0:
+            pad[:k] |= rule[-k:]
+        else:
+            pad |= rule
+    rest = dens[:n_cell][~pad[:n_cell]]
+    if rest.size and float(rest.max()) >= FRAME_RULE_STRONG:
+        return False
+    return float(rest.sum()) / n_cell <= FRAME_RULE_REST
+
+
+def end_band_edge(gray: np.ndarray, span: tuple[float, float], content_x: tuple[float, float] | None,
+                  period: float, ink_threshold: int = 128, end: str = "bottom") -> float | None:
+    """列端有字的那格，格线若越进版框粗条里 → 返回粗条的内缘 y（列图坐标）；否则 None（GUJI-792，只改行线不改字框）。
+
+    `end="bottom"`：末格（y 大的一端），从格顶往下找第一段粗条（行墨 ≥ FRAME_BAR_DENS、跨度 ≥ FRAME_BAR_SPAN、厚 FRAME_BAR_THICK～FRAME_BAR_MAX
+    个 period，厚度往格外多看 FRAME_RULE_EXT 个 period 量），条起于格内、格下沿越过条起点、且条前至少留 0.5 个 period 给字；
+    `end="top"`：首格，镜像（返回粗条的内缘＝条下沿）。粗条锚与 `_rules_only` 同口径，不动细线（细横画贴着条的字不会被削）。"""
+    h, w = gray.shape[:2]
+    x0, x1 = (int(content_x[0]), int(content_x[1])) if content_x else (0, w)
+    x0, x1 = max(0, x0), min(w, max(x1, x0 + 1))
+    a, b = max(0, int(span[0])), min(h, int(span[1]))
+    ext = int(round(FRAME_RULE_EXT * period))
+    if b - a < 3 or x1 - x0 < 10:
+        return None
+    if end == "bottom":
+        ink = gray[a:min(h, b + ext), x0:x1] < ink_threshold
+        n_cell = b - a
+    else:
+        ink = (gray[max(0, a - ext):b, x0:x1] < ink_threshold)[::-1]
+        n_cell = b - a
+    dens = ink.mean(axis=1)
+    has = ink.any(axis=1)
+    first = np.argmax(ink, axis=1)
+    last = ink.shape[1] - 1 - np.argmax(ink[:, ::-1], axis=1)
+    span_ = np.where(has, (last - first + 1) / float(ink.shape[1]), 0.0)
+    thick = max(3, int(round(FRAME_BAR_THICK * period)))
+    for r0, r1 in _row_runs((dens >= FRAME_BAR_DENS) & (span_ >= FRAME_BAR_SPAN), 1):
+        if not thick <= r1 - r0 + 1 <= FRAME_BAR_MAX * period:
+            continue
+        if r0 >= n_cell - 2 or r0 < FRAME_END_KEEP * period:      # 条不在格里 / 条前没留够字的位置
+            continue
+        return float(a + r0) if end == "bottom" else float(b - r0)
+    return None
+
+
 def frame_only_edge_cells(gray: np.ndarray, spans: list[tuple[float, float]], content_x: tuple[float, float] | None,
                           border_top: float | None, border_bottom: float | None, period: float,
-                          ink_threshold: int = 128, near_frac: float = FRAME_EDGE_NEAR) -> list[int]:
+                          ink_threshold: int = 128, near_frac: float = FRAME_EDGE_NEAR,
+                          rules: bool = False) -> list[int]:
     """列图上物理首、末格（`spans`：一列全部格按 y 排好的 (y0, y1)）里的墨只是上／下版框线 → 返回下标（0 或末位）。
     已经是空格的由调用方跳过。
 
@@ -326,7 +462,27 @@ def frame_only_edge_cells(gray: np.ndarray, spans: list[tuple[float, float]], co
         ys = np.nonzero(row[a:b] >= FRAME_EDGE_SPECK)[0] + a
         if len(ys) and np.abs(ys - border).max() <= near and row[ys].max() >= FRAME_EDGE_ROW:
             out.append(i)
-    return out
+    if rules:
+        # 形状判据（GUJI-792）：端格不在版框线附近也认「只有线行」的版框带；认下后再往里看一格（版框带可跨两格）
+        ink = gray[:, x0:x1] < ink_threshold
+        n = len(spans)
+        for start, step, border in ((0, 1, border_top), (n - 1, -1, border_bottom)):
+            if border is None:
+                continue
+            for k in range(min(FRAME_RULE_MAX_CELLS, n - 1)):
+                i = start + step * k
+                if i in out:
+                    continue
+                a, b = max(0, int(spans[i][0])), min(h, int(spans[i][1]))
+                ext = int(round(FRAME_RULE_EXT * (period or 1.0)))
+                if step < 0:       # 末格：行序内→外＝y 增大，往下多看 ext 行
+                    sub = ink[a:min(h, b + ext)]
+                else:              # 首格：行序内→外＝y 减小，翻转，往上多看 ext 行
+                    sub = ink[max(0, a - ext):b][::-1]
+                if b - a < 3 or not _rules_only(sub, period or 1.0, b - a):
+                    break
+                out.append(i)
+    return sorted(out)
 
 def trim_dash_ends(mask: np.ndarray, period: float, run_max_frac: float,
                    gap_min_frac: float, merge_frac: float) -> tuple[int, int] | None:

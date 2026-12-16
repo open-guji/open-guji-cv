@@ -59,9 +59,10 @@ BASES: dict[str, str] = {
     "keben": "open_guji_cv.impl.keben",
     "modern": "open_guji_cv.impl.modern",
     "free": "open_guji_cv.impl.free",
+    "plain": "open_guji_cv.impl.plain",
 }
 #: 缺省实现 → 默认链里的版式（2026-11-28 三链合一，`core/seg_set.LAYOUTS`）。
-BASE_LAYOUT: dict[str, str] = {"keben": "grid", "modern": "print", "free": "free"}
+BASE_LAYOUT: dict[str, str] = {"keben": "grid", "modern": "print", "free": "free", "plain": "plain"}
 #: 兼容旧名：缺省实现 → 管线引用（`guji_default@<版式>`）。
 BASE_PIPELINE: dict[str, str] = {k: f"guji_default@{v}" for k, v in BASE_LAYOUT.items()}
 

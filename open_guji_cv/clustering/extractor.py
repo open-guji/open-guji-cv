@@ -2185,6 +2185,7 @@ def is_end_cell_junk(patch: np.ndarray, cell_h: float,
                 return False               # 无版框书：过了噪点闸就是字，不设高度门槛
         return True
     top, bot = None, None
+    cands: list[tuple[int, int, int, int, int]] = []
     for k in range(1, n):
         x, y, w, h, area = (int(st[k, 0]), int(st[k, 1]), int(st[k, 2]),
                             int(st[k, 3]), int(st[k, 4]))
@@ -2192,6 +2193,7 @@ def is_end_cell_junk(patch: np.ndarray, cell_h: float,
             continue                      # 满宽且矮：条渣，不算字证据
         if area < TAIL_JUNK_MIN_INK or h < 4:
             continue                      # 碎点
+        cands.append((x, y, w, h, area))
         if h >= TAIL_JUNK_CC_H * cell_h:
             return False                  # 够高，直接是字
         if (area >= TAIL_JUNK_ONE_INK and w >= TAIL_JUNK_ONE_W * W
@@ -2210,9 +2212,51 @@ def is_end_cell_junk(patch: np.ndarray, cell_h: float,
             return False                  # 孤「一」（绝对量，one_abs）：见 TAIL_ONE_ABS_* 说明
         top = y if top is None else min(top, y)
         bot = y + h if bot is None else max(bot, y + h)
+    if one_abs and len(cands) >= 2:
+        # 断成两三截的「一」（刻本横笔中间一道细白缝，每截都不到 TAIL_JUNK_ONE_W 墙距，全上古文 011:61:1／135:1、007:7:5）：
+        # 竖向重叠的相邻块并成一块再按绝对量判（GUJI-792，2026-12-16）
+        for gx, gy, gw, gh, ga in _merge_hstrokes(cands, W):
+            if (TAIL_JUNK_ONE_W * W <= gw <= TAIL_ONE_ABS_MAXW * W and gh >= TAIL_ONE_ABS_H
+                    and ga >= TAIL_ONE_ABS_FILL * gw * gh and gw >= TAIL_ONE_ABS_ASPECT * gh
+                    and abs(gx + gw / 2.0 - W / 2.0) <= TAIL_ONE_ABS_CENTER * W
+                    and gy >= TAIL_JUNK_ONE_EDGE and gy + gh <= patch.shape[0] - TAIL_JUNK_ONE_EDGE):
+                return False
     if top is not None and (bot - top) >= TAIL_JUNK_SPAN * cell_h:
         return False                      # 「二/三」类：多笔跨度撑起整格
     return True
+
+
+TAIL_MERGE_GAP = 0.12      # 并块：相邻两块横向间隙不超过这么多 × 墙距
+TAIL_MERGE_OVERLAP = 0.5   # 并块：竖向重叠 ≥ 较矮那块高度的这个比例
+
+
+def _merge_hstrokes(cands, W: int):
+    """把横向相邻、竖向重叠的连通体并成一块（只并 ≥2 块的组，返回 (x, y, w, h, 墨量) 外接框）。"""
+    comps = sorted(cands)
+    groups: list[list[tuple[int, int, int, int, int]]] = []
+    for c in comps:
+        for g in groups:
+            gx0 = min(m[0] for m in g)
+            gx1 = max(m[0] + m[2] for m in g)
+            gy0 = min(m[1] for m in g)
+            gy1 = max(m[1] + m[3] for m in g)
+            ov = min(gy1, c[1] + c[3]) - max(gy0, c[1])
+            gap = max(c[0] - gx1, gx0 - (c[0] + c[2]), 0)
+            if ov >= TAIL_MERGE_OVERLAP * min(gy1 - gy0, c[3]) and gap <= TAIL_MERGE_GAP * W:
+                g.append(c)
+                break
+        else:
+            groups.append([c])
+    out = []
+    for g in groups:
+        if len(g) < 2:
+            continue
+        x0 = min(m[0] for m in g)
+        x1 = max(m[0] + m[2] for m in g)
+        y0 = min(m[1] for m in g)
+        y1 = max(m[1] + m[3] for m in g)
+        out.append((x0, y0, x1 - x0, y1 - y0, sum(m[4] for m in g)))
+    return out
 
 
 def has_stroke(patch: np.ndarray) -> bool:

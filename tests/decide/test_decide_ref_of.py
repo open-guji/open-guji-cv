@@ -36,6 +36,10 @@ def test_unanchored_page_has_coord_only():
 def test_seed_admit_wrappers_use_same_readers(monkeypatch):
     ref = _ref()
     monkeypatch.setattr(sa, "_opt", lambda ctx, kind, page: ref)
+    from open_guji_cv.steps import seed_admit_post
+    monkeypatch.setattr(seed_admit_post, "_opt", lambda ctx, kind, page: ref)   # `_coord_refs` 2026-12-15 搬到了 seed_admit_post
+    from open_guji_cv.steps import seed_admit_prep
+    monkeypatch.setattr(seed_admit_prep, "_opt", lambda ctx, kind, page: ref)   # `_align` 同日搬到了 seed_admit_prep
     assert sa._align(None, 1) == {f"{B}:1:1": ("甲", "equal"), f"{B}:1:2": ("乙", "replace")}
     cache: dict = {}
     got = sa._coord_refs(None, 1, cache)

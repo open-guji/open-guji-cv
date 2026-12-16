@@ -417,3 +417,40 @@ def test_quality_hold_ring_min_needs_connected_ring_ink(monkeypatch):
     from open_guji_cv.gates.cut_gate import CutGateParams
     assert "quality_hold_ring_min" not in CutGateParams(cell_quality="cellq_v1").model_dump()
     assert CutGateParams(cell_quality="cellq_v1", quality_hold_ring_min=0.5).model_dump()["quality_hold_ring_min"] == 0.5
+
+
+def test_clean_page_cv2_matches_ndimage_reference():
+    """2026-12-15 提速：clean_page 改 cv2 连通域＋十字膨胀，必须与原 ndimage 写法逐像素相同。"""
+    import cv2
+    from scipy import ndimage
+    from open_guji_cv.gates.cell_quality import SPECK_AREA, clean_page
+
+    def ref(gray, thr, paper, min_area=SPECK_AREA):
+        b = gray < thr
+        lab, n = ndimage.label(b, np.ones((3, 3), bool))
+        if n == 0:
+            return gray
+        areas = np.bincount(lab.ravel(), minlength=n + 1)
+        small = areas < min_area
+        small[0] = False
+        m = small[lab]
+        if not m.any():
+            return gray
+        m = ndimage.binary_dilation(m, iterations=1) & ~(b & ~m)
+        out = gray.copy()
+        out[m] = int(paper)
+        return out
+
+    rng = np.random.default_rng(3)
+    for H, W in ((300, 200), (257, 391)):
+        g = np.full((H, W), 230, np.uint8)
+        for _ in range(400):
+            y, x = int(rng.integers(0, H - 1)), int(rng.integers(0, W - 1))
+            g[y:y + int(rng.integers(1, 25)), x:x + int(rng.integers(1, 25))] = int(rng.integers(0, 140))
+        g = cv2.GaussianBlur(g, (3, 3), 0)
+        g[rng.random((H, W)) < 0.004] = 15
+        g[0, :5] = 10                      # 贴边小墨点：膨胀界外当 0
+        for thr in (100, 128, 160):
+            assert np.array_equal(clean_page(g, thr, 230.0), ref(g, thr, 230.0))
+    blank = np.full((50, 50), 240, np.uint8)
+    assert clean_page(blank, 128, 240.0) is blank

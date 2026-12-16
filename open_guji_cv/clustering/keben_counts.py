@@ -24,7 +24,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-SOLO_CHANNELS = frozenset({"match_solo", "match_solo_ocr", "match_solo_5b"})
+SOLO_CHANNELS = frozenset({"match_solo", "match_solo_ocr", "match_solo_5b", "match_char_track"})
 REF_STATUS = frozenset({"align", "match"})
 KINDS = ("human", "ref", "solo", "borrow", "other", "unknown")
 
