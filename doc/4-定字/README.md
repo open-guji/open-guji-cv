@@ -80,4 +80,5 @@ Step `group_decision`，产物 kind `group_decision`（`products/kinds/group_dec
 - **新增／收紧的遍**：`ref_hint_dissent`（12-15，正文格 ref_hint 与参校类放行字不一致不放）、`edge_pair_follow_ref`（12-12，缺省开）、`char_decide_reasons` 同步 manager 校准（C01、并格判据、L01 折叠同字异码位）。
 - **4a 补位**：`align_ref.page_fill`／`title_whole_match`／`anchor_neighbor`（缺省关，见 [步骤与产物.md](步骤与产物.md)）；逐列本整页错一列单独记原因。
 - **评测口径（12-14）**：decide-bench 按本书码位表规范化金标字与产物字再比；旧基线（含 [基线-2026-11-28.md](基线-2026-11-28.md)）不可直比。
+- **放行标准与证据口径**（12-16 Sheldon 定：翻转格全点、合并证据 ≤0.2%、按通道 ≥30 格零错）：[放行标准.md](放行标准.md)。
 - **仍未做**：收尾置信度（`子步.md` P4）；通道总表；按通道的放行抽查金标。缺口与学习式放行的设想见上面的现状梳理。
