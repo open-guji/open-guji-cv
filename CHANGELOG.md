@@ -7,6 +7,7 @@
 
 ## [未发版]
 
+- PATCH（12-16，CV0，WYG v0.11.15 整册重切后 33 格 AI 钉掉绑；**指纹变更：seed_admit（char_decide）代码哈希变**（`feedback.bindings`），char_decide 起 cell_state、group_decision、decide_gate 过期；产物只在「有只带 u、无框无补锚档的 AI 钉，且切分在钉写下之后换过」的格上变：这些钉原先判 unanchored 丢掉，现在按 u 找回现格）：**只带 u 的 AI 钉也按 u 找格**。u 只说「在哪一格」，与谁裁的无关；12-02 口径（#2483，脉经 2:26:12:18「鼠」）把「谁说了算」和「在哪」绑在一起，让 level=ai 的钉一律走时间戳老路径——裁于现行切分起始之前就 unanchored，一次整册重切全掉（GM4 已出 `guji uid anchor-fill --ai` 数据面补救）。现 `bindings.compute_page`：`events.event_level`＝ai、无框、无补锚档、账里查得到 u 现格 → `anchor="u"`、`u_who="pin"` 绑现格；级别规则不变（`lookup.human_chars`：AI 不压人裁、同现格更晚的人跳过／无字人裁盖过 AI 钉，2:26:12:18 仍不放「鼠」，有回归测试）。带框的 AI 钉照旧按框绑、不受 `u_prefer`；不在白名单的 anon 与其余非人裁照旧不按 u 绑。注意：身份账只收标过 main／本机跑完入账的切分，重切那一轮跑 seed_admit 时账里还没有新切分，u 查不到照旧走老路径；入账后再放 seed_admit 才找得回（人裁同理）。
 - PATCH（12-16，CV2，GUJI-792，三国志 manual-cells 第 2 行 `11:34:5` 整行作废、钉子一直没生效；**指纹变更：无**）：`gold.item.HistoryEntry.ts` 缺省空串——history 某条缺 `ts`（该行 history[2] 手写成 `{change: moved, why: …}`）不再让整行 GoldItem 校验失败；写入口（`touch`）仍填时间戳，`check_manual_cells` 照旧把缺 ts 报成问题（要从源头补）。该列钉子随下次 row_segment 重放生效。
 
 ## [0.11.16] - 2026-12-16

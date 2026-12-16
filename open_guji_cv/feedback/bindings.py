@@ -655,7 +655,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
     strict = strict_enabled()
     ctx_of = load_backfill_ctx(book) if strict else {}
     u_inv = _u_inverse(umap)
-    from .events import is_user_ruling
+    from .events import event_level, is_user_ruling
     rows = []
     for ev in events:
         _, _, col, slot, sub = parse_cell_key(ev.target.key)
@@ -665,8 +665,14 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             anchor = backfill.get(ev.id)
         # 只有人裁（`events.is_user_ruling`：actor=user、level 为 human 或缺失、非 anon）才按 u 绑格（CV4 2026-12-02，
         # 脉经 2:26:12:18：MJ-ai-1201-look 只带 u 的 level=ai「鼠」被 u 绑上、走了 human 通道）。AI 钉等其余事件
-        # 照 human_by_u 关时的老路径（框／补锚／格号），产物与关时相同。
+        # 照 human_by_u 关时的老路径（框／补锚／格号）；只带 u 的 AI 钉见下（12-16 起按 u 找格）。
         uc_all = _u_cell(ev, u_inv, cur_idx) if (u_inv and is_user_ruling(ev)) else None
+        # AI 钉（`events.event_level`＝ai）只带 u、没有框也没有补锚档（CV0 2026-12-16，WYG v0.11.15 整册重切掉绑 33 格）：u 只说「在哪一格」，
+        # 与谁裁的无关；按 u 找现格（`anchor="u"`、`u_who="pin"`），不再走时间戳老路径（裁于现行切分之前 → 不采信）。
+        # 谁说了算照旧由 `lookup.human_chars` 按级别管（AI 不压人裁、同格更晚的人跳过盖过 AI 钉，脉经 2:26:12:18 仍不放「鼠」）；
+        # 带框的 AI 钉仍按框绑、不受 `u_prefer` 影响；不在白名单的 anon 等其余非人裁照旧不按 u 绑（12-02 口径不变）。
+        uc_pin = (_u_cell(ev, u_inv, cur_idx)
+                  if (u_inv and uc_all is None and event_level(ev) == "ai") else None)
         if u_prefer and uc_all is not None and anchor is not None and anchor.get("bbox"):
             bkey = f"{book}:{page}:{uc_all[0]}:{uc_all[1]}{uc_all[2]}"
             row = {"event": ev.id, "key": ev.target.key, "ts": ev.ts, "bound": bkey,
@@ -681,14 +687,14 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                     row["warn"] = "rebound_u_mismatch"
             rows.append(row)
             continue
-        if anchor is None and uc_all is not None:
-            uc = uc_all
+        if anchor is None and (uc_all is not None or uc_pin is not None):
+            uc = uc_all if uc_all is not None else uc_pin
             if uc is not None:
                 bkey = f"{book}:{page}:{uc[0]}:{uc[1]}{uc[2]}"
                 rows.append({"event": ev.id, "key": ev.target.key, "ts": ev.ts, "bound": bkey,
                              "shape": (ev.payload or {}).get("shape") or None,
                              "status": "valid" if uc == (col, slot, sub) else "rebound", "iou": 0.0, "sim": None,
-                             "anchor": "u"})
+                             "anchor": "u", **({"u_who": "pin"} if uc_all is None else {})})
                 continue
         if anchor is None:
             anchor = _legacy_anchor(ev, book, page, col, slot, sub, versions, glyph_db, hist=_hist())
