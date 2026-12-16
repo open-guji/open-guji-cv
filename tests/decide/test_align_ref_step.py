@@ -139,12 +139,12 @@ def test_lib_gate_drops_confident_non_variant_replace_but_keeps_variants(tmp_pat
 
 def test_lib_gate_near_keeps_same_group_pairs_only(tmp_path, monkeypatch, ws):
     """`lib_gate_near`（2026-12-04，缺省关）：库高信度认「干」、整理本「千」——两字同属注册字组 zy——
-    开了不丢参照字（交收尾按字组判）；组外的「宇」/「字」照丢；缺省关时两处都丢（行为不变）。"""
+    开了不丢参照字（交收尾按字组判）；组外的「山」/「字」照丢；缺省关时两处都丢（行为不变）。"""
     from open_guji_cv.groups.registry import groups_of
     from open_guji_cv.steps.align_ref import AlignRefParams as P
     assert {g.id for g in groups_of("干")} & {g.id for g in groups_of("千")}
-    assert not ({g.id for g in groups_of("宇")} & {g.id for g in groups_of("字")})
-    col = "文宇華殿大學士臣紀昀等奉敕撰干欽定四庫全書總目卷一"
+    assert not ({g.id for g in groups_of("山")} & {g.id for g in groups_of("字")})   # 宇／字 已进形近字组登记表（p:宇字，2026-12-16 起 lib_gate_near 也认），改用组外的 山
+    col = "文山華殿大學士臣紀昀等奉敕撰干欽定四庫全書總目卷一"
     ref = ("文字華殿大學士臣紀昀等奉敕撰千欽定四庫全書總目卷一經部易類一") * 30
     corpus = tmp_path / "ref.txt"; corpus.write_text(ref, encoding="utf-8")
 

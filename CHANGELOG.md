@@ -7,6 +7,7 @@
 
 ## [未发版]
 
+- PATCH（12-16，CV3，三国志 06 回库后王／主、大／太 cov 饱和抢首位转待审；**指纹变更：无**，新参数缺省关、code_equiv 已登记）：新书级参数 `seed_admit.match_ref_tie_gap`（缺省 0 关、不进 dump；推荐 0.003）——整理本字落在库首位 gap 以内、且与首位同属形近字组登记表一个组时，把整理本字提到候选首位、护栏 conflict 摘掉，后面各通道照常认「库首位＝整理本字」；`align_ref.lib_gate_near` 开着时同组判定并认登记表（含 p: 单立字对，如 主／王、宇／字）。06 复现 8 格救回 7（日／曰 走文意组另议）。开到文渊阁组配置前先跑 decide-bench。
 - PATCH（12-16，CV2，GUJI-792，三国志 manual-cells 第 2 行 `11:34:5` 整行作废、钉子一直没生效；**指纹变更：无**）：`gold.item.HistoryEntry.ts` 缺省空串——history 某条缺 `ts`（该行 history[2] 手写成 `{change: moved, why: …}`）不再让整行 GoldItem 校验失败；写入口（`touch`）仍填时间戳，`check_manual_cells` 照旧把缺 ts 报成问题（要从源头补）。该列钉子随下次 row_segment 重放生效。
 
 ## [0.11.16] - 2026-12-16

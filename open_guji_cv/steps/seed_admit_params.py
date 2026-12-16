@@ -897,6 +897,10 @@ class SeedAdmitParams(BaseModel):
     `never_match`（库首位落在形近表里），且库候选里有语义不同的第二名、cov 与首位相差 < 本值 → 不放，doubt `match_ref_nm_gap`，落人审。
     `match_ref` 的依据是「整理本字＝库首位」两路互证，可整理本错字与库的形近混淆会同错（脉经 干 .998／千 .990，图上是千，整理本写干）；
     差距这么小、护栏又已报形近，两路就不再独立。要开先用 `guji bench ab` 看四本金标书的翻转清单。"""
+    match_ref_tie_gap: float = 0.0
+    """书级（CV3 2026-12-16，三国志 06 王／主、大／太、日／曰 回库抢首位；缺省 0＝关、关时不进参数 dump、逐字节不变）：`match_ref` 的库首位若不是
+    整理本字，但整理本字（语义同字）的库 cov 落后首位 ≤ 本值、且两字同属形近字组登记表里一个组 → 按「库首位＝整理本字」放（evidence 照常是 match_ref）。
+    依据：新回库的刻例让两个形近字都像到饱和（cov 差 0.0002–0.001），首位只是噪声；整理本字正好排第一时本来就放。推荐 0.003。"""
     context_lib_dissent_gap_book: float = 0.0
     """书级（CV4 2026-12-02，脉经 1:54:4:11 胃/冐；缺省 0＝关、关时不进参数 dump、逐字节不变）：覆盖常量 `context_lib_dissent_gap`（0.03）。
     库首位与 context 字语义不同、context 字在库里落后首位的差距 ≥ 本值（比 0.03 小才有意义，如 0.02）→ context 不放，doubt `context_lib_dissent`。

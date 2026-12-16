@@ -350,6 +350,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.context_lib_dissent_gap, ("context_lib_dissent_gap", "context_lib_dissent_cov")),
     (lambda p: not p.context_page_end_review, ("context_page_end_review",)),
     (lambda p: not p.match_ref_nm_gap, ("match_ref_nm_gap",)),
+    (lambda p: not p.match_ref_tie_gap, ("match_ref_tie_gap",)),
     (lambda p: not p.context_lib_dissent_gap_book, ("context_lib_dissent_gap_book",)),
     (lambda p: not p.ref_ctx_lib_dissent, ("ref_ctx_lib_dissent",)),
     (lambda p: not p.lane_witness3_carved_gap, ("lane_witness3_carved_gap",)),

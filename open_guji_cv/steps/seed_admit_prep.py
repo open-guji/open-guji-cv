@@ -151,6 +151,14 @@ def prepare_tables(ctx, page, p):
         match = open_set_unsure(match)
         mmap = {r.id: r for cc in match.columns if cc.ok for r in cc.chars}
         ctx.log(f"seed_admit p{page}: open_set 降档格 {len(os_claims)} 个按参校类通道判（claim 不放行）")
+    if p.match_ref_tie_gap > 0:
+        from .seed_admit_pick import tie_to_ref
+        from .seed_admit_post import _coord_refs
+        _refs = {**_coord_refs(ctx, page, {}), **{k: v for k, v in amap.items() if v and v[0]}}
+        match, _n_tie = tie_to_ref(match, _refs, p.match_ref_tie_gap)
+        if _n_tie:
+            mmap = {r.id: r for cc in match.columns if cc.ok for r in cc.chars}
+            ctx.log(f"seed_admit p{page}: 库平分让整理本 {_n_tie} 格（match_ref_tie_gap）")
     _aref: PageAlignRef | None = _opt(ctx, "align_ref", page)
     coord_conflict = frozenset(_aref.coord_conflict_ids) if _aref else frozenset()
     coord_cache: dict = {}
