@@ -9,6 +9,7 @@ from . import seed_admit_common as _C
 from ..core.step import RunContext
 from ..products.kinds.recog import AdmitRec
 from ..products.kinds.recog import PageMatch
+from ..utils import cellkey as _cellkey
 from ..utils.gap import GAP_CHARS
 from ..utils.gap import is_gap
 from ..utils.image_io import imread as cv_imread
@@ -351,13 +352,13 @@ def _iron_decide(book, page: int, col: int, r, iron_ctx, scale: float,
                 parts = parts[1:]
             # `v1:` 是旧管线的 idx 坐标、没经形状确认，不拿来当铁证对照图；
             # 其它认不出的形状也一律跳过（服务器 #40：v1: 人裁 id 让 vol03 p3/p74 崩）。
-            if len(parts) != 4 or parts[0] == "v1" or not parts[3].rstrip("ab").isdigit() \
-                    or not (parts[1].isdigit() and parts[2].isdigit()):
+            sn = _cellkey.split_slot(parts[3]) if len(parts) == 4 else None     # 子列口径同 utils/cellkey（嵌套小注 ba／bb）
+            if sn is None or sn[0] < 0 or parts[0] == "v1" or not (parts[1].isdigit() and parts[2].isdigit()):
                 raw_cache[cid] = None
                 return None
             bk_, p_, c_, s_ = parts
-            sub = s_[-1] if s_[-1] in "ab" else ""
-            s_ = s_.rstrip("ab")
+            sub = sn[1]
+            s_ = s_[:len(s_) - len(sub)]
             # 对照图是别页/别册的人裁刻例，缓存里没有属正常（跳过这一例）；
             # 文件在却解不出来是坏缓存，照样报错（strict），不当「没有」处理。
             pth = cache.get(bk_, "char_patch", f"p{int(p_):04d}c{int(c_):02d}s{s_}{sub}")
