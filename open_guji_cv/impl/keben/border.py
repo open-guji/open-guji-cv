@@ -989,6 +989,47 @@ def push_bottom_to_bar(binm: np.ndarray, bottom: HLine, verticals: list[VLine],
     return bottom, 0.0
 
 
+#: 下框被图截掉（`open_bottom_edge`，2026-12-16，CV2）：界行竖线越过「下框线」一直通到图底 ⇒ 真下框不在图里（图在这页下边截了），
+#: 找到的「下框线」是文字间隙／字密度峰（没有下框条时 find_horizontal_border 只能取带里最强的峰）。
+#: 判据：下框线以下 OPEN_BOTTOM_SKIP px 到图底前 OPEN_BOTTOM_TAIL px 之间至少 OPEN_BOTTOM_MIN_ROWS 行，版心内（最外两条界行
+#: 内缩 OPEN_BOTTOM_INSET px）占墨 ≥ OPEN_BOTTOM_COL_FRAC 的像素列聚成 ≥ OPEN_BOTTOM_MIN_RULES 簇（簇间隔 > OPEN_BOTTOM_GAP px）。
+#: 真有下框的页，框线之下是纸边，没有穿过整段的竖线；新唐书 12 全册 185 页只有 19 页过判据，全是下边截断页
+#: （p30 等，字排到图底，下框认在 2321、图高 2707，每列丢末 2–3 字、格位表整体错位）。
+OPEN_BOTTOM_SKIP = 30
+OPEN_BOTTOM_TAIL = 5
+OPEN_BOTTOM_MIN_ROWS = 80
+OPEN_BOTTOM_INSET = 15
+OPEN_BOTTOM_COL_FRAC = 0.75
+OPEN_BOTTOM_GAP = 8
+OPEN_BOTTOM_MIN_RULES = 3
+OPEN_BOTTOM_AT = 4          # 新下框落在离图底这么多 px 处
+
+
+def open_bottom_edge(binm: np.ndarray, bottom: HLine, verticals: list[VLine],
+                     width: int, height: int) -> tuple[HLine, bool]:
+    """界行竖线越过下框线通到图底，就把下框挪到图底（见 OPEN_BOTTOM_*）。返回 (新线, 挪没挪)。"""
+    from dataclasses import replace as _replace
+    if len(verticals) < 3:
+        return bottom, False
+    vx = sorted((width - 1) - v.x_at(height * 0.9) for v in verticals)
+    x0 = max(0, int(vx[0] + OPEN_BOTTOM_INSET))
+    x1 = min(binm.shape[1], int(vx[-1] - OPEN_BOTTOM_INSET))
+    y0 = int(max(bottom.y_at((width - 1) - (x0 + x1) // 2), 0)) + OPEN_BOTTOM_SKIP
+    y1 = min(height, binm.shape[0]) - OPEN_BOTTOM_TAIL
+    if x1 - x0 < 100 or y1 - y0 < OPEN_BOTTOM_MIN_ROWS:
+        return bottom, False
+    proj = binm[y0:y1, x0:x1].mean(axis=0)
+    n, last = 0, -10 ** 9
+    for x in np.flatnonzero(proj >= OPEN_BOTTOM_COL_FRAC):
+        if x - last > OPEN_BOTTOM_GAP:
+            n += 1
+        last = int(x)
+    if n < OPEN_BOTTOM_MIN_RULES:
+        return bottom, False
+    # 图的下缘是平的：新下框取水平线（原线的倾角是在字密度峰上量的，不是版框倾角）
+    return _replace(bottom, y_at_right=float(height - 1 - OPEN_BOTTOM_AT), slope=0.0), True
+
+
 # ---------------------------------------------------------------- 内框线：线落在外板框上时拉回内板框
 
 #: `pull_inner_line`（2026-11-23，册配置声明 `frame_layers: 2`、参数 `inner_pull` 开时用）。双线版框的书，
@@ -1977,6 +2018,7 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
                     bottom_hint: float | None = None,
                     head_raise_notch: bool = False,
                     head_raise_fit: bool = False,
+                    bottom_open_edge: bool = False,
                     outer_scale: bool = False,
                     top_snap_bar: bool = False,
                     head_raise_pretrack: bool = False,
@@ -1987,6 +2029,7 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
     `fat_edge`：页边粗外条（黑边带）倾角偏离同页细界行中位时改用中位倾角（`seg/lines.refit_fat_edge`）。缺省关，逐位不变。
     `head_raise_notch`：一个抬头框都没认出的页，查主上框是不是认在了抬头框上（`notch_top`）。缺省关。
     `head_raise_fit`：抬头列认下以后校内框高度（`_fit_head_raise`），量上外框时跳过抬头列。缺省关。
+    `bottom_open_edge`：界行竖线越过下框线通到图底（图在下边截断、真下框不在图里）就把下框挪到图底（`open_bottom_edge`）。人给了下框不走。缺省关。
     `outer_scale`：外框探测的像素量按列距缩放（见 `OUTER_REF_PITCH`）。缺省关。
     `head_raise_pretrack`（只在 `vline_track` 开时有意义）：抬头框探测用逐线追墨**之前**的竖线（上下版框以内的追墨线外推到版框上方会偏几 px，
     抬头列的墙线判据对窗口位置很敏感，殿本 03:98 第 7 列因此丢抬头）；其余（外框、下游竖线）仍用追墨后的线。缺省关。
@@ -2105,6 +2148,8 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
         bottom, bottom_pushed = push_bottom_to_bar(binm_new, bottom, verticals, w, h)
     else:
         bottom_pushed = 0.0
+    if bottom_open_edge and bottom_hint is None:
+        bottom, _ = open_bottom_edge(binm_new, bottom, verticals, w, h)
     if inner_pull and (frame_layers or {}).get("bottom") == 2 and bottom_hint is None:
         bottom, _ = pull_inner_line(binm_new, bottom, "bottom", verticals, w, h, (book_outer_gap or {}).get("bottom"))
     if inner_pull and (frame_layers or {}).get("top") == 2 and top_hint is None:
