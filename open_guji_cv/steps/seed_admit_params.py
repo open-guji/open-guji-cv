@@ -1075,6 +1075,11 @@ class SeedAdmitParams(BaseModel):
     # ── `rare_ref_sparse_max_n` = 2（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     # ── `rare_ref_sparse_lead` = 0.02（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     # ── `rare_ref_sparse_variant`（护栏／通道，2026-11-23 CV4 起恒开、不再是参数）
+    char_track_min: int = 5
+    """字史通道 `char_track`（2026-12-15，见 doc/4-定字/字史放行.md）：字在本书字史表里「机器首选＝人裁」次数下限。通道对所有书生效，
+    但只有本书有字史表 `config/char_track/<书>.json` 才运行；没有表＝整遍不运行、逐字节不变；缺省值不进参数 dump。"""
+    char_track_cov: float = 0.95
+    """字史通道的库首位分数下限（同上）。"""
     solo_5b_cov: float | None = None
     """无参照页「库首位＋5-b 作证」放行（2026-11-08，全唐文总目／姓氏韵编 001/002，形近字线与 A24 定口径；书级，缺省关，
     `None`＝关、关时逐字节不变、三个键都不进 dump）。

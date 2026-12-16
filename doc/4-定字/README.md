@@ -12,6 +12,7 @@
 | gate | `decide_gate` | **只检测、不判断**（2026-11-28）：读第四步全部产物，每页出检测清单（`fail`／`flag` 两级）；不改任何格、不挡别的步骤、不进任何步骤的指纹。挂在 `char_decide` 出口，永远最后跑；检测项见 [decide_gate.md](decide_gate.md) |
 
 - **子步、收尾与 gate 的划分（2026-11-28 用户定）**、与现有代码的对应、分期：[子步.md](子步.md)。4c、4d 已是独立 Step 且缺省开（2026-11-28 Sheldon 定，收尾必需上游）、gate 缺省关；验收按 [../验收标准.md](../验收标准.md)。
+- 字史放行通道（参校缺字格，机器规则；`match_char_track`）：[字史放行.md](字史放行.md)。
 - 文意缓存读口（`seed_admit.wenyi_read`，缺省关）与留人审口径：[文意缓存读口.md](文意缓存读口.md)。
 - 各步的输入输出、参数缺省值：[步骤与产物.md](步骤与产物.md)（从代码生成）。
 - 产物字段口径：[产物字段.md](产物字段.md)；按书基线（子步指标、gate、开关回放）：[基线-2026-11-28.md](基线-2026-11-28.md)。
@@ -42,13 +43,9 @@
 | `seed_admit_reasons.py` | 疑问码 `doubts`、上下文／乱码护栏 | 收尾·原因 |
 | `seed_admit_altcut.py` | 备选切法挑列（`alt_select=admit`） | 挑切法 |
 | `seed_admit_page_params.py` | 无参照页换参数、参校本准确度分档 | 按页参数 |
-| `seed_admit_prep.py` | 页准备：`prepare_verdicts`（页级参数、变体表、人裁与排除名单、撤库回放表）、`prepare_tables`（各读表、整理本对位、铁证与近似指纹上下文、4c 格况读口）、`_align` | 收尾·准备（2026-12-15） |
-| `seed_admit_cell.py` | 逐格准入：`CellEnv`（页级只读表）＋`admit_cell`（人裁／排除名单／库判决／各通道／上下文／铁证／近似指纹，追加一条 `AdmitRec`） | 收尾·主循环（2026-12-15） |
-| `seed_admit_post.py` | 主循环之后的后处理四阶段 `group_flow_phase`／`lanes_phase`／`checks_phase`／`holds_phase`（升降遍的次序即语义）、`_coord_refs` | 收尾·后处理（2026-12-15） |
 | `seed_admit_shapes.py`、`seed_admit_common.py`、`seed_admit_params.py` | 字形判官各遍、共用小工具、参数类（此前已拆） | 4d／共用 |
 
 - 指纹：新模块都在 `seed_admit` 的 `code_deps` 里，`code_equiv.SPLITS` 把它们合回原来的 `seed_admit`／`seed_admit_lanes` 两项，各书各步指纹不变。
-- **2026-12-15 再拆（清理第一步，纯搬家）**：`SeedAdmitStep._run_page`（原 1,056 行）的函数体按阶段逐字搬进 `seed_admit_prep`／`seed_admit_cell`／`seed_admit_post`，`_run_page` 只剩编排与按列循环，`seed_admit.py` 由 1,688 行降到约 740 行。SPLITS 的 `seed_admit` 一项换成这四块（11-28 那条早已失效、同键只留一条）；`cell_state`／`group_decision` 的 `code_deps` 也整组补列这三块。证据见 `core/code_equiv_entries.jsonl` 里这两步的登记行。
 - 测试里换函数：各遍搬走后，调用方在哪个模块就查哪个模块的全局名，用 `tests/helpers.py` 的 `patch_seed_admit(monkeypatch, "名字", 值)` 在各模块里一起换。
 - **收尾步改名 `seed_admit`→`char_decide`（2026-11-28）**：分两版发，本版只是兼容读口，产物仍写 `seed_admit`；新旧名读法、迁移命令、`pending_reason` 字段与 cv 将来直写的原因集合见 [pending_reason.md](pending_reason.md)。
 - **4c、4d、收尾的产物字段**：见 [产物字段.md](产物字段.md)（2026-11-28）。

@@ -268,6 +268,8 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.rare_ref_sparse,
      ("rare_ref_sparse", "rare_ref_sparse_max_n", "rare_ref_sparse_lead", "rare_ref_sparse_variant")),
     (lambda p: p.solo_5b_cov is None, ("solo_5b_cov", "solo_5b_gap", "solo_5b_min_n")),
+    (lambda p: p.char_track_min == 5, ("char_track_min",)),
+    (lambda p: p.char_track_cov == 0.95, ("char_track_cov",)),
     (lambda p: not p.no_ref_pages, ("no_ref_pages",)),
     (lambda p: not p.no_ref_params, ("no_ref_params",)),
     (lambda p: not p.ref_accuracy, ("ref_accuracy",)),
