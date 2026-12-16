@@ -85,6 +85,11 @@ KINDS: tuple[Kind, ...] = (
     # 3f 外部单字 OCR（`steps/glyph_ocr.py`，2026-12-04 CV3）：fang718 发布的 PP-OCRv6 Unicode 出字模型（ONNX），字体图训的、不含任何书的刻例 → global
     Kind("glyph_ocr_unicode", "repo", "models/glyph_ocr_unicode_v*/*", "global", "global",
          ("glyph_ocr",), "外部 Unicode 出字 OCR（model.onnx＋字表 metadata.json＋上游许可声明）；目录名带版本，换版出 v2 不动 v1"),
+    # 4b 填空 SikuRoBERTa（`clustering/ctx_fill.py`，SIKU-BERT/sikuroberta@bb25260d）转 safetensors（2026-12-16 CV3）：
+    # 官方仓只有旧格式 pytorch_model.bin，新 torch（weights_only 默认真）读不了；权重逐位同（save_pretrained 直转）。本目录在就优先读它，
+    # 没有再联网取官方仓。不挂消费者：指纹仍由 ctx_fill.LM_REV 定，换读法不让各书产物过期
+    Kind("ctx_siku", "repo", "models/ctx_siku_v1/*", "global", "global",
+         (), "SikuRoBERTa（bb25260d）的 safetensors 转存：config.json＋tokenizer＋model.safetensors；4b 填空读它，缺了联网取官方仓"),
     # 5a 相似度 CNN 的跨书通用底座：几本书的字形库合训一份（同码位跨书合一类），新书开书直接用。多书混合归 global。
     # 目录名带版本 `glyph_sim_base_v<N>`：重训（并进新书）出下一个目录，旧目录不动，钉着旧版的书不受影响
     Kind("glyph_sim_base", "repo", "models/glyph_sim_base_v*/*", "global", "global",
