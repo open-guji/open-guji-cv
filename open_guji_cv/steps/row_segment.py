@@ -711,6 +711,12 @@ def _under_stain(seals, mapper, content_x, border_top: float, period: float) -> 
 SPLIT_CC_MIN, SPLIT_CC_MAX, SPLIT_SIDE = 0.3, 1.5, 0.3
 
 
+#: 无表列抬头余量自检（`no_table_raise_guard`）认作矮碎格的高度（个周期）
+RAISE_GUARD_FRAG = 0.6
+#: 不抬头版第一格上方允许的墨行数（个周期）：版框线／斑点；超过算首字被丢到格外，不取不抬头版
+RAISE_GUARD_ABOVE = 0.3
+
+
 def _split_chars(img, cells, period: float, ink_threshold: int = 128) -> int:
     """一列里把单个连通体（一个字）从中间劈开的格线条数。比 _cut_rows 稳：只看行墨的判据会被
     稀疏笔画骗过（「疏」「僅」被劈也只穿过一两笔），看连通体则一个字被劈就是被劈。"""
@@ -1296,7 +1302,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_title_dp": (), "roster_em": (), "header_ref_flag": (),
     "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
-    "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "layout_off_pages": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
+    "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "layout_off_pages": (), "no_table_raise_guard": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_frame_period": (), "slots_scale": (), "head_frag_fold": (),
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
@@ -1456,6 +1462,11 @@ class RowSegmentParams(BaseModel):
     #: **按页关格位表**（2026-12-15 CV2，汉书 13/11/06：整册去表有的页变好、有的页变差〔06 整册去表 419→832〕）：列在这里的页码不套逐列格位表
     #: （该页纯几何切、不带 slot_mask／forced_jiazhu，与表里没有这一页同），别的页照旧。册层 yaml 写，页码是本册页号。空＝关（缺省，不进参数哈希，关时逐字节不变）。
     layout_off_pages: list[int] = []
+    #: **无表列的抬头余量自检**（2026-12-16 CV2，三国志14 p72/136 等去表页，GUJI-792）：没有格位表的列，抬头级数取闸的 `n_raised_hint`（墨跨度装得下几个字），
+    #: 版面字距比页周期略大的整页（21 字列量成 22）会多给一个抬头格，DP 把中间某个字劈成两格（首格编 -1、「作」被劈成 60px＋95px）。
+    #: 开着：这种列再按 `n_raised`（页级参数）切一遍，抬头版切出的「矮碎格」（高 < 0.6 个周期）比不抬头版多、且不抬头版没有劈字／挤字更多时取不抬头版，打旗
+    #: `no_table_raise_off`。只动无表列；真抬头列（抬头版没有矮碎格）不动。缺省关，不进参数哈希。
+    no_table_raise_guard: bool = False
     layout_prior: str = DEFAULT_LAYOUT
     layout_fingerprint: str = ""         # 表内容 sha，开关开着时自动填（表一改 → Step3 判过期）
     #: **格位表的格数大于版式行数时按表放宽**（2026-11-02，史記文淵閣本）：`n_body_slots` 取自 `chars_per_line`（21），
@@ -2427,6 +2438,27 @@ class RowSegmentStep(Step):
             # 人审率分析的教训：破损页的空位不能批量判非字。1.21 实测改空 647 格（逐格看图都是框线、竖线、碎点）；
             # 1.23 从物理首／末格放宽到表空格这一段；1.24 加越界墨（列首大印 vol09 p68/p70/p164、vol10 p175，
             # 卷末印章 vol09 p162）与整列空的列。
+            if (p.no_table_raise_guard and lay is None and r is not None and lay_cuts is None and n_raised_col > p.n_raised
+                    and hr_verdict is None and slot_override is None and auto_slots is None and not human_col):
+                r0 = _seg(n_body_col, (p.n_raised, top_slack, lay_kw, forced_jz, forced_main))
+                if r0 is not None:
+                    def _bad(rr_):
+                        """（矮碎格数, 劈字数）——抬头版比不抬头版多才算抬头版坏。"""
+                        return (sum(1 for c_ in rr_.cells if c_.kind == "char" and not c_.sub
+                                    and (c_.y1 - c_.y0) < RAISE_GUARD_FRAG * gate.period),
+                                _split_chars(img, rr_.cells, gate.period, p.ink_threshold))
+                    b1, b0 = _bad(r), _bad(r0)
+                    # 不抬头版不能把首字丢到格外：第一格上方没有成片的墨（真抬头列，DP 不抬头只能丢首字）
+                    y_first = max(0, int(min(c_.y0 for c_ in r0.cells)))
+                    _g = img if img.ndim == 2 else img.mean(axis=2)
+                    ink_above = int((_g[:y_first, int(_g.shape[1] * 0.1):int(_g.shape[1] * 0.9)] < p.ink_threshold).any(axis=1).sum())
+                    if ((b0[0] < b1[0] or b0[1] < b1[1]) and b0[0] <= b1[0] and b0[1] <= b1[1]
+                            and len(_merged_cuts(img, r0.cells, gate.period, p.ink_threshold)) <= len(
+                                _merged_cuts(img, r.cells, gate.period, p.ink_threshold))
+                            and ink_above <= RAISE_GUARD_ABOVE * gate.period):
+                        prior_flags.append(f"no_table_raise_off：无表列闸给抬头 {n_raised_col} 格，抬头版（矮碎格,劈字）{b1}、不抬头版 {b0}，取不抬头版")
+                        r, n_raised_col = r0, p.n_raised
+                        base = dict(base, n_raised=n_raised_col)
             if lay is not None and r is not None and lay_cuts is None:
                 lay_rr = None    # `layout_raise_box` 那张候选用的重编表
 
