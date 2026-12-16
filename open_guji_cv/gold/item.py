@@ -57,7 +57,8 @@ class Anchor(BaseModel):
 
 
 class HistoryEntry(BaseModel):
-    ts: str
+    ts: str = ""          # 缺省空：读旧／手写条目不因少一个时间戳整行作废（GUJI-792，三国志 11:34:5 history[2] 缺 ts，钉子一直没生效）；
+                          # 写入口（touch）总会填，`check_manual_cells` 仍把缺 ts 报成问题
     change: str
     why: str = ""
 

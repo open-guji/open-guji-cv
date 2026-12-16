@@ -978,6 +978,8 @@ class AlignRefStep(Step):
                    "open_guji_cv.steps.decide",
                    # 2026-12-04 补登记（lib_gate_near 起 import groups.registry 判同字组）。指纹靠 code_equiv.SPLITS 不变
                    "open_guji_cv.groups.registry",
+                   # 2026-12-16 补登记（CV3，_same_group 并认形近字组登记表）。指纹靠 code_equiv.SPLITS 不变
+                   "open_guji_cv.groups.near_registry",
                    # 2026-12-11 补登记（CV0，v0.10.60 rc；page_fill 起懒加载 align_ref_fill，manager test_code_deps_coverage 拦）。本版 align_ref 本就过期
                    "open_guji_cv.steps.align_ref_fill",
                    # 2026-12-12 补登记（CV0，v0.10.66 rc；a49ee128 起 import utils.gap.is_ref_missing）。本版 align_ref 本就过期
@@ -1687,6 +1689,16 @@ def _same_group(a: str, b: str) -> bool:
     return bool({g.id for g in groups_of(a)} & {g.id for g in groups_of(b)})
 
 
+def _same_group_near(a: str, b: str) -> bool:
+    """`_same_group` ＋ 形近字组登记表（near_registry，含 p: 单立字对如 主／王）。`lib_gate_near` 用：库 cov 饱和时两个形近字抢首位，
+    不算库与整理本在这一位「真的不同」（CV3 2026-12-16，三国志 06 王／主）。"""
+    if _same_group(a, b):
+        return True
+    from ..groups import near_registry as _nr
+    reg = _nr.load()
+    return bool({g.id for g in reg.groups_of(a)} & {g.id for g in reg.groups_of(b)})
+
+
 def edge_corroborate(labs: list, match: PageMatch | None) -> list:
     """页边段放宽收的参照字（`AlignedLabel.edge`）要库证据佐证才留（2026-12-04）：
 
@@ -1726,7 +1738,7 @@ def lib_gate(labs: list, match: PageMatch, cov_min: float, near: bool = False) -
             m = mrec.get(lab.instance_id)
             x = lib_char_of(m)
             if m is not None and x and m.cov >= cov_min and x != lab.char \
-                    and not are_variants(x, lab.char) and not (near and _same_group(x, lab.char)):
+                    and not are_variants(x, lab.char) and not (near and _same_group_near(x, lab.char)):
                 dropped += 1
                 continue
         out.append(lab)

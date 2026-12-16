@@ -114,11 +114,34 @@ _AI = {"v": "confirm", "shape": "鼠", "level": "ai", "source": "MJ 看图"}
 _SKIP = {"v": "skip", "source": "char_review", "level": "human", "by": "sheldon", "channel": "console"}
 
 
-def test_ai_u_only_event_not_bound_by_u(monkeypatch):
-    """2:26:12:18 回归：只带 u 的 AI 裁定不借 u 绑现格（走老路径：现行切分晚于事件 → 不采信）。"""
+def test_ai_u_only_pin_bound_by_u_location_only(monkeypatch):
+    """CV0 2026-12-16（改 12-02 口径）：只带 u 的 AI 钉按 u 找现格（u 只管「在哪」），记 `u_who="pin"`；
+    谁说了算仍归 `human_chars`（见 `test_mj_2_26_12_18_skip_beats_earlier_ai`、`test_ai_u_pin_bound_then_later_skip_wins`）。"""
     ai = _ev("2:26:12:18", _AI, actor="model", batch="MJ-ai-1201-look", seq=6, ts="2026-12-01T23:20:00Z", u=6278)
     r = _bind(monkeypatch, [ai], {"2:26:12:18": 6278})[ai.id]
-    assert r["anchor"] != "u" and r["bound"] is None
+    assert (r["anchor"], r["status"], r["bound"], r["u_who"]) == ("u", "valid", "2:26:12:18", "pin")
+
+
+def test_ai_u_only_pin_follows_recut(monkeypatch):
+    """WYG v0.11.15 例：整册重切（现行切分晚于 AI 钉）、格号顺移 → 按 u 改绑到新格，不再判 unanchored 丢掉。"""
+    ai = _ev("2:26:12:18", _AI, actor="model", ts="2026-12-01T23:20:00Z", u=6278)
+    r = _bind(monkeypatch, [ai], {"2:26:12:19": 6278})[ai.id]
+    assert (r["anchor"], r["status"], r["bound"]) == ("u", "rebound", "2:26:12:19")
+
+
+def test_ai_u_only_pin_u_not_in_ledger_keeps_old_path(monkeypatch):
+    """账里没有这个 u（格被并掉／删掉）：照旧走老路径（裁于现行切分之前 → 不采信）。"""
+    ai = _ev("2:26:12:18", _AI, actor="model", ts="2026-12-01T23:20:00Z", u=6278)
+    r = _bind(monkeypatch, [ai], {"2:26:12:18": 9999})[ai.id]
+    assert r["anchor"] != "u" and r["bound"] is None and r["status"] == "unanchored"
+
+
+def test_vision_check_u_only_not_bound(monkeypatch):
+    """不当钉的事件（看图结论 source=vision）不借 u 绑。"""
+    v = _ev("2:26:12:18", {"v": "confirm", "shape": "鼠", "level": "ai", "source": "vision"}, actor="model",
+            ts="2026-12-01T23:20:00Z", u=6278)
+    r = _bind(monkeypatch, [v], {"2:26:12:18": 6278})[v.id]
+    assert r["anchor"] != "u"
 
 
 def test_user_skip_u_only_event_bound_by_u(monkeypatch):
@@ -324,3 +347,23 @@ def test_human_nochar_renders_as_figure_slot():
     rec2 = AdmitRec(id="22:83:7:10", slot=10, sub=None, admit=False, channel=None, char=None, provenance="",
                     doubts=["excluded"], evidence={"excluded": "human:not_a_char"})
     assert _to_slot("22", 83, 7, rec2, None).excluded
+
+
+def test_ai_u_pin_bound_then_later_skip_wins(tmp_path, monkeypatch):
+    """AI 钉按 u 绑到重切后的新格（CV0 12-16），同一现格更晚的人跳过照样盖过它（脉经 2:26:12:18 口径不退）。"""
+    import open_guji_cv.feedback.bindings as BB
+    ai = _ev("2:26:12:18", _AI, actor="model", ts="2026-12-01T23:20:00Z", u=6278)
+    sk = _ev("2:26:12:19", _SKIP, seq=2, ts="2026-12-02T00:11:28Z", u=6278)
+    rows = {ai.id: {"event": ai.id, "key": "2:26:12:18", "bound": "2:26:12:19", "status": "rebound", "anchor": "u", "u_who": "pin"},
+            sk.id: {"event": sk.id, "key": "2:26:12:19", "bound": "2:26:12:19", "status": "valid", "anchor": "u"}}
+    monkeypatch.setattr(BB, "book_bindings", lambda *a, **k: rows)
+    log = EventLog(tmp_path)
+    log.append([ai, sk])
+    skipped: dict = {}
+    got = human_chars("2", log, stale={}, bind=True, by_u="prefer", skipped=skipped)
+    assert got == {} and skipped["2:26:12:19"]["prev"] == "鼠"
+    # 没有人跳过时，AI 钉落在新格上（不再掉绑）
+    monkeypatch.setattr(BB, "book_bindings", lambda *a, **k: {ai.id: rows[ai.id]})
+    log2 = EventLog(tmp_path / "b")
+    log2.append([ai])
+    assert human_chars("2", log2, stale={}, bind=True, by_u="prefer") == {"2:26:12:19": "鼠"}

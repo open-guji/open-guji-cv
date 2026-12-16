@@ -94,6 +94,15 @@ def _img(ctx, book: str, kind: str, key: str):
         return None
 
 
+def _empty_end_short(cc, o: dict, empty: set | None) -> bool:
+    """偏短（short）的格是这一列 row_segment 的物理末格、cell_shrink 已判 empty → True（列末残线，不是拆格）。"""
+    if o.get("kind") != "short" or not empty or (o["slot"], o["sub"]) not in empty:
+        return False
+    cells = [c for c in cc.cells if c.kind != "blank"]
+    last = max(cells, key=lambda c: c.y0, default=None)
+    return last is not None and (last.slot, last.sub) == (o["slot"], o["sub"])
+
+
 def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[str, list], counts: dict,
                 skip: set[int] | None = None, cell_checks: bool = True, ref_check: bool = True,
                 final_cuts: bool = True) -> None:
@@ -180,6 +189,10 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
         chars_by_col = {} if ci is None else {cc_.col: [ch for ch in cc_.chars if ch.cell_type == "char"]
                                               for cc_ in ci.columns if cc_.ok}
         all_by_col = {} if ci is None else {cc_.col: [ch for ch in cc_.chars if ch.bbox_col] for cc_ in ci.columns if cc_.ok}
+        # 列末残格：row_segment 的末格只剩一点版框虚线（<0.4 格高），cell_shrink 已判 empty（tail_junk）——下游无害，不当「格偏短」报
+        # （GUJI-792：frame_edge_rules 把粗条旁的字格与残线切开后，三国志13 93:7 末格 36px 被 cell_size／page_pitch 报短）
+        empty_end = {} if ci is None else {cc_.col: {(ch.slot, ch.sub) for ch in cc_.chars if ch.cell_type == "empty"}
+                                           for cc_ in ci.columns if cc_.ok}
         wins = store.read(book, "column_warp", key, "column_windows") if cell_checks else None
         win_by_col = {} if wins is None else {w.col: w for w in wins.columns}
         lay_page = {col: r for (pg, col), r in layout.items() if pg == page}
@@ -224,7 +237,7 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                 rows["pitch_free_ignored"].append((book, page, cc.col, "", "表写 pitch: free，选中挤格补线格网"))
                 c["pitch_free_ignored"] += 1
             st = ss.cell_states(adm_by_col[cc.col], ref_p, glyph_top) if cc.col in adm_by_col else ""
-            if not pinned and st:                       # 对位串错只读产物，不要列图；钉子列只比格号
+            if not pinned and st and not ss.jiazhu_ref_mismatch(adm_by_col[cc.col], st):   # 对位串错只读产物，不要列图；钉子列只比格号；夹注整体对不上参校（参校无师古注）不算串错
                 dr = ss.align_drift(st, "".join(x.char or "" for x in adm_by_col[cc.col].chars))
                 if dr:
                     drift_page.append([book, page, cc.col, ",".join(dr), st])
@@ -270,6 +283,7 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                                                f"{hmap[(ch.slot, ch.sub)]:.0f}px {','.join(ch.flags)}".strip()))
                     c["block_tall"] += 1
             odd = ss.odd_cell_heights(cc)
+            odd = [o for o in odd if not _empty_end_short(cc, o, empty_end.get(cc.col))]
             _exempt(cc.col, "cell_size", [o for o in odd if _ref_ok(cc.col, o)])
             odd = [o for o in odd if not _ref_ok(cc.col, o)]
             if odd:
@@ -278,6 +292,10 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                 c["cell_size"] += 1
             if pitch and "roster" not in cc.flags:
                 po = ss.pitch_outliers(cc, pitch)
+                if po and po["cells"]:
+                    po["cells"] = [o for o in po["cells"] if not _empty_end_short(cc, o, empty_end.get(cc.col))]
+                    if not po["cells"] and abs(po["col_ratio"] - 1) <= ss.PITCH_COL_DEV:
+                        po = None
                 if po and po["cells"]:
                     clean = ss.clean_cut_short_cells(gray, cc, po["cells"])      # 偏短但上下切线都没劈字（密排窄行）：不是拆格
                     if clean:

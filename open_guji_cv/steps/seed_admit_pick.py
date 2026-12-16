@@ -564,6 +564,53 @@ def _consensus_fallback(match: PageMatch, amap: dict, *, consensus: bool = True,
     return match.model_copy(update={"columns": cols}) if changed else match
 
 
+def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int]:
+    """`match_ref_tie_gap`：库 cov 饱和时两个形近字抢首位（差几个万分点），首位只是噪声；整理本字（`refs`：格 id → 参照字，对位字或坐标字）
+    落在首位 `gap` 以内、且与首位同属形近字组登记表的一个组 → 把整理本字提到候选首位（cov 取它自己的），首位若判了 same／conflict 护栏一并退成
+    普通 unsure（`via="tie_ref:<原首位>"`）。后面各通道照常看「库首位＝整理本字」，不必各改各的。→ (新 match, 改了几格)。其余格对象不动。"""
+    from ..groups import near_registry as _nr
+    reg = _nr.load()
+
+    def same_group(a: str, b: str) -> bool:
+        return bool({g.id for g in reg.groups_of(a)} & {g.id for g in reg.groups_of(b)})
+
+    n = 0
+
+    def fix(r):
+        nonlocal n
+        ref = refs.get(r.id)
+        c = r.candidates
+        if isinstance(ref, tuple):
+            ref = ref[0]
+        if not ref or len(c) < 2 or r.verdict == "diff" or c[0][0] == ref:
+            return r
+        top_c, top_v = c[0]
+        for i, (ch, v) in enumerate(c[1:], 1):
+            if ch == ref:
+                if top_v - float(v) <= gap and same_group(top_c, ref):
+                    n += 1
+                    upd = {"candidates": [c[i], *c[:i], *c[i + 1:]], "cov": float(v), "via": f"tie_ref:{top_c}"}
+                    if r.char != ref:
+                        upd.update(verdict="unsure", char=None, matched_id=None)
+                    if r.guard == "conflict":
+                        upd["guard"] = None
+                    return r.model_copy(update=upd)
+                break
+        return r
+
+    cols, changed = [], False
+    for cc in match.columns:
+        if not cc.ok:
+            cols.append(cc)
+            continue
+        chars = [fix(r) for r in cc.chars]
+        if any(a is not b for a, b in zip(chars, cc.chars)):
+            changed = True
+            cc = cc.model_copy(update={"chars": chars})
+        cols.append(cc)
+    return (match.model_copy(update={"columns": cols}) if changed else match), n
+
+
 _FOLLOW_REF_HOOKS = "open_guji_cv.impl.keben.follow_ref_hooks"
 
 

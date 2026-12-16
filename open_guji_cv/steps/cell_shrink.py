@@ -550,7 +550,31 @@ _DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "j
                 "end_frame_refit", "jiazhu_keep_residue", "jiazhu_tail_whole", "jiazhu_empty_half", "rebinarize", "scratch_empty", "partition_head_keep")
 #: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
 _DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row", "manual_ink_fit",
-                        "frame_band_dense", "frame_line_tail_all", "own_ink_trim")   # 12-03 改缺省开（朱楓林集列端粘框，cv2 脉经／史記／汉书 A/B 变坏 0）
+                        "frame_band_dense", "frame_line_tail_all", "own_ink_trim", "blank_frame_keep")   # 12-03 改缺省开（朱楓林集列端粘框，cv2 脉经／史記／汉书 A/B 变坏 0）
+
+
+def frame_band_placeholder(cells) -> tuple[list, set[int]]:
+    """版框带格（row_segment 记空：kind=blank、旗 frame_line、非夹注半格）换回「占位格」，返回 (新格表, 带格 pos 集合)。见 `CellShrinkParams.blank_frame_keep`。
+
+    占位格照 frame_edge_rules 之前那一格的样子：单格→char；夹注列里同一 pos 的左右两半（row_segment 把带格也按 a／b 两半记空）→ 右 jiazhu_a、左 jiazhu_b；
+    都带 layout_char（当年表认这一格有字，列端渣格闸不判它空，邻字不被连带判渣）。没有带格时原样返回。"""
+    band = {c.pos for c in cells if c.kind == "blank" and "frame_line" in (c.flags or ()) and c.sub is None}
+    if not band:
+        return list(cells), set()
+    out = []
+    for pos in sorted({c.pos for c in cells}):
+        row = [c for c in cells if c.pos == pos]
+        if pos not in band or not all(c.kind == "blank" for c in row):
+            out.extend(row)
+            continue
+        flags = [f for f in (row[0].flags or []) if f != "frame_line"] + ["layout_char"]
+        if len(row) == 2:
+            right, left = sorted(row, key=lambda c: -c.x0)
+            out.append(right.model_copy(update={"kind": "jiazhu_a", "sub": "a", "flags": flags}))
+            out.append(left.model_copy(update={"kind": "jiazhu_b", "sub": "b", "flags": flags}))
+        else:
+            out.extend(c.model_copy(update={"kind": "char", "flags": flags}) for c in row)
+    return out, band
 
 
 class CellShrinkParams(BaseModel):
@@ -669,6 +693,14 @@ class CellShrinkParams(BaseModel):
     最多 SNAP_REACH 格高；虚线按线自己的虚段比），连着的一起抹（`_snap_rows`）。整页拟的线到单列差几行、线又比中位数厚时，抹白起点
     落在线中间，上半截贴着字脚留下（vol95 p108「前」、p202「著」，vol88 p171、p118）。字脚只占线的一小段；字底一横压线时连着的墨超过补抹上限，一行不补。
     缺省关＝旧行为。"""
+
+    blank_frame_keep: bool = True
+    """（2026-12-16，缺省开，GUJI-792 后续）row_segment 记空的版框带格（`kind=blank`＋旗 `frame_line`，`frame_edge_rules`）
+    仍作为一格交给 extractor 占位，取完块把这一格的实例丢掉（带格本来就不该出字）。
+    记空后若把它整格从格表里拿掉，extractor 的分区会缺一格：① 列首真字的地盘上伸，整条黑带被收进字框
+    （新唐书12 110:2「相」框顶 123→56px，被识成「百」，整列丢放行）；② 夹注列的末对按自己的行界从相邻格图块拼成的画布上取半边，
+    带格不在了画布少一截，末对 a/b 发不出、只剩一个整宽空壳（新唐书12 105:8「疾」）。占位后两者与记空前逐位一致。
+    关着只在算指纹时去键。"""
 
     tail_one_abs: bool = True
     """列端渣格闸的孤「一」逃生口加一道不看格高的绝对量判据（extractor `is_end_cell_junk(one_abs=True)`，
@@ -1499,6 +1531,7 @@ class CellShrinkStep(Step):
                         ) -> list[tuple[object, np.ndarray | None]]:
         from ..clustering.extractor import CharExtractor
         p: CellShrinkParams = ctx.params_for(self)  # type: ignore[assignment]
+        cells_in, band_pos = frame_band_placeholder(cc.cells) if p.blank_frame_keep and "roster" not in cc.flags else (cc.cells, set())
         if "roster" in cc.flags:
             return _roster_crops(ctx.book.id, page, cc, img, p.padding_ratio,
                                  ink_fit=p.manual_ink_fit and "manual_cells" in cc.flags,
@@ -1510,10 +1543,10 @@ class CellShrinkStep(Step):
             raise ValueError(f"第 {page} 页第 {cc.col} 列有两字母子列（嵌套小注）却不是人钉／职名列，正文链不认（doc/design/夹注嵌套小注坐标.md）")
         # Step3 每个物理位置一格；夹注 a/b 合成一格（满宽），空白格给 empty
         pos_count: dict[int, int] = {}
-        for c in cc.cells:
+        for c in cells_in:
             pos_count[c.pos] = pos_count.get(c.pos, 0) + 1
         by_pos: dict[int, dict] = {}
-        for c in cc.cells:
+        for c in cells_in:
             d = by_pos.setdefault(c.pos, {"index": c.pos - 1, "y_top": c.y0, "y_bottom": c.y1,
                                           "type": "empty", "kinds": set(), "is_punct": False,
                                           "seam_top": None, "seam_bottom": None, "layout_char": False})
@@ -1596,6 +1629,8 @@ class CellShrinkStep(Step):
         ex = CharExtractor(padding_ratio=p.padding_ratio, min_ink_ratio=p.min_ink_ratio,
                            strategy=p.strategy, frame_guard=p.frame_guard)
         pairs = ex.extract_page(img, grid, ctx.book.id, str(page))
+        if band_pos:
+            pairs = [(inst, pt) for inst, pt in pairs if inst.idx + 1 not in band_pos]
         # 发前清格（书级钩子 `impl/keben/patch_clean`，2026-11-10 SJ）：格框格号不动，字块里不属于本格的墨抹白。
         # 缺省不清；`render` 再生字块也走这里，两条路一致。
         clean = _patch_clean_hook(ctx)
