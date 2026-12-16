@@ -4128,7 +4128,7 @@ wheels = [
 
 [[package]]
 name = "open-guji-cv"
-version = "0.11.14"
+version = "0.11.16"
 source = { editable = "." }
 dependencies = [
     { name = "fonttools" },
