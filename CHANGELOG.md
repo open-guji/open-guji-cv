@@ -6,6 +6,15 @@
 
 ## [未发版]
 
+## [0.10.74] - 2026-12-16
+
+> 发版说明（QTW）：PATCH，从 v0.10.73 切＋cherry-pick 7baf30c（形近字护栏认全部登记形近对）、5f9fd93（待审原因：扁字并格豁免＋strong_agree 认码位异体）、6f8a96b（全局登记稀见异体对 㝛宿 𫝊傳 㓂寇 䘏卹 䝉蒙为人定，影子否决对人定异体不因罕用码位降级）、756feba（字史通道 char_track，适配 0.10.73 的文件布局，无 config/char_track/<书>.json 则整遍不运行）。
+> - **指纹变更：char_decide 起过期**（char_decide、cell_state、group_decision；随 QTW 061–120 切分类待审重标，只重跑受影响册；出过 v0.1 的册不重跑）。底库不变。
+> - 各书升钉时须在书层写的旧值：无（新行为全部缺省不改变没有字史表的书的放行；待审原因标签口径变）。
+- 改（待审原因）：宽高比并格嫌疑在机器字＝库首位且分≥0.95 时不成立；`strong_agree` 按码位异体等价比较。
+- 加（放行）：影子否决对 `variants.pairkind.tsv` 里「人定」的 V 对不因放行字是罕用码位而降级；人定 V 对增 㝛宿 等 5 对。
+- 加（缺省关）：字史放行通道 char_track（见 doc/4-定字/字史放行.md）。
+
 ## [0.10.73] - 2026-12-14
 
 > 发版说明（CV0）：PATCH，从 v0.10.72 切＋cherry-pick 126698e9（char_decide 页头计数重算）、4a14baf5（CV2 row_segment.forced_jz_net_veto，缺省关）。
