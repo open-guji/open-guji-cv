@@ -495,3 +495,18 @@ def test_seg_primitive_frame_only_edge_cells_rules_solid_block_is_not_band():
     g[500:590, 10:90] = 0
     spans = [(95.0, 195.0), (495.0, 595.0)]
     assert frame_only_edge_cells(g, spans, (0, 100), 100.0, 520.0, 100.0, 128, rules=True) == []
+
+
+def test_seg_primitive_end_band_edge_clamps_into_bar():
+    """末格里有字、下沿越进版框粗条 → 返回粗条内缘；条没进格 / 条前没留字位 / 实心大块 → None（GUJI-792）。"""
+    from open_guji_cv.seg.profile import end_band_edge
+    g = np.full((700, 100), 255, np.uint8)
+    g[420:500, 20:80] = 0                                   # 字（宽 60 ≤ 0.7 列宽，不是条）
+    g[560:600, 5:95] = 0                                    # 粗条（厚 40、跨度 0.9）
+    assert end_band_edge(g, (400.0, 640.0), (0, 100), 100.0, 128, "bottom") == 560.0
+    assert end_band_edge(g, (400.0, 540.0), (0, 100), 100.0, 128, "bottom") is None      # 格没越过条起点
+    assert end_band_edge(g, (530.0, 640.0), (0, 100), 100.0, 128, "bottom") is None      # 条前没留 0.5 period
+    g2 = np.full((700, 100), 255, np.uint8)
+    g2[100:140, 5:95] = 0                                   # 上端粗条
+    g2[200:280, 20:80] = 0
+    assert end_band_edge(g2, (60.0, 300.0), (0, 100), 100.0, 128, "top") == 140.0

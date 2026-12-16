@@ -318,6 +318,7 @@ FRAME_EDGE_ROW = 0.5
 FRAME_BAR_DENS = 0.7
 FRAME_BAR_SPAN = 0.7
 FRAME_BAR_THICK = 0.1
+FRAME_END_KEEP = 0.5                  # 夹端格线时，粗条前至少留这么多 period 给字
 FRAME_BAR_MAX = 0.6                   # 粗条厚度上限（period 倍）：再厚是实心大块（污块／合成块），不是版框条
 FRAME_RULE_DENS = 0.5
 FRAME_RULE_SPAN = 0.85
@@ -400,6 +401,41 @@ def _rules_only(sub_ink: np.ndarray, period: float, n_cell: int | None = None) -
     if rest.size and float(rest.max()) >= FRAME_RULE_STRONG:
         return False
     return float(rest.sum()) / n_cell <= FRAME_RULE_REST
+
+
+def end_band_edge(gray: np.ndarray, span: tuple[float, float], content_x: tuple[float, float] | None,
+                  period: float, ink_threshold: int = 128, end: str = "bottom") -> float | None:
+    """列端有字的那格，格线若越进版框粗条里 → 返回粗条的内缘 y（列图坐标）；否则 None（GUJI-792，只改行线不改字框）。
+
+    `end="bottom"`：末格（y 大的一端），从格顶往下找第一段粗条（行墨 ≥ FRAME_BAR_DENS、跨度 ≥ FRAME_BAR_SPAN、厚 FRAME_BAR_THICK～FRAME_BAR_MAX
+    个 period，厚度往格外多看 FRAME_RULE_EXT 个 period 量），条起于格内、格下沿越过条起点、且条前至少留 0.5 个 period 给字；
+    `end="top"`：首格，镜像（返回粗条的内缘＝条下沿）。粗条锚与 `_rules_only` 同口径，不动细线（细横画贴着条的字不会被削）。"""
+    h, w = gray.shape[:2]
+    x0, x1 = (int(content_x[0]), int(content_x[1])) if content_x else (0, w)
+    x0, x1 = max(0, x0), min(w, max(x1, x0 + 1))
+    a, b = max(0, int(span[0])), min(h, int(span[1]))
+    ext = int(round(FRAME_RULE_EXT * period))
+    if b - a < 3 or x1 - x0 < 10:
+        return None
+    if end == "bottom":
+        ink = gray[a:min(h, b + ext), x0:x1] < ink_threshold
+        n_cell = b - a
+    else:
+        ink = (gray[max(0, a - ext):b, x0:x1] < ink_threshold)[::-1]
+        n_cell = b - a
+    dens = ink.mean(axis=1)
+    has = ink.any(axis=1)
+    first = np.argmax(ink, axis=1)
+    last = ink.shape[1] - 1 - np.argmax(ink[:, ::-1], axis=1)
+    span_ = np.where(has, (last - first + 1) / float(ink.shape[1]), 0.0)
+    thick = max(3, int(round(FRAME_BAR_THICK * period)))
+    for r0, r1 in _row_runs((dens >= FRAME_BAR_DENS) & (span_ >= FRAME_BAR_SPAN), 1):
+        if not thick <= r1 - r0 + 1 <= FRAME_BAR_MAX * period:
+            continue
+        if r0 >= n_cell - 2 or r0 < FRAME_END_KEEP * period:      # 条不在格里 / 条前没留够字的位置
+            continue
+        return float(a + r0) if end == "bottom" else float(b - r0)
+    return None
 
 
 def frame_only_edge_cells(gray: np.ndarray, spans: list[tuple[float, float]], content_x: tuple[float, float] | None,

@@ -28,3 +28,18 @@ def test_frame_like_strokes_stay_junk():
 def test_stroke_touching_patch_edge_stays_junk():
     p = _cell(75, 265, H - 20, H - 2)
     assert is_end_cell_junk(p, CELL_H, one_abs=True) is True
+
+
+def test_tail_one_abs_merges_broken_stroke():
+    """断成两截的「一」（每截 < 0.45 墙距）并块后按绝对量放行；两小块各自在远处（不并）仍是渣（GUJI-792）。"""
+    import numpy as np
+    W, H = 250, 180
+    p = np.full((H, W), 255, np.uint8)
+    p[80:106, 100:207] = 0          # 右截 107 宽
+    p[95:105, 45:98] = 0            # 左截 53 宽，竖向重叠、间隙 2px
+    assert is_end_cell_junk(p, float(H)) is True                   # 不开 one_abs：照旧判渣
+    assert is_end_cell_junk(p, float(H), one_abs=True) is False
+    q = np.full((H, W), 255, np.uint8)
+    q[80:106, 150:245] = 0
+    q[95:105, 3:40] = 0             # 隔得远（>0.12 墙距）、且合起来太宽不居中 → 不并
+    assert is_end_cell_junk(q, float(H), one_abs=True) is True
