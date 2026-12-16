@@ -2149,6 +2149,10 @@ TAIL_JUNK_ONE_EDGE = 8     # 连通体上下沿离图块两端至少这么远（
 # 上下都离图块端 TAIL_JUNK_ONE_EDGE 以上——框线残渣贴着端行、断框线偏在一侧，都过不了。
 TAIL_ONE_ABS_H = 14
 TAIL_ONE_ABS_FILL = 0.25
+# 偏薄的「一」（高 TAIL_ONE_ABS_THIN_H～TAIL_ONE_ABS_H px，全上古文 007:7:5 一横高 13px、实心 0.64）：要更实（填充 ≥ TAIL_ONE_ABS_THIN_FILL）；
+# 断断续续的灰痕（007:116:13:21，下框外缘碎线）填充低，过不了（GUJI-792，2026-12-16）。
+TAIL_ONE_ABS_THIN_H = 12
+TAIL_ONE_ABS_THIN_FILL = 0.5
 TAIL_ONE_ABS_ASPECT = 3.0
 TAIL_ONE_ABS_CENTER = 0.1  # 连通体中心离图块中线不超过这么多 × 墙距（真「一」≤0.04；双边框内线残段偏 0.19）
 TAIL_ONE_ABS_MAXW = 0.8    # 连通体宽不超过这么多 × 墙距（真「一」0.54–0.62；贴着下框的内框线 0.90）
@@ -2204,8 +2208,8 @@ def is_end_cell_junk(patch: np.ndarray, cell_h: float,
                 and y >= TAIL_JUNK_ONE_EDGE
                 and y + h <= patch.shape[0] - TAIL_JUNK_ONE_EDGE):
             return False                  # 孤「一」（相对量）：宽、不贴端、墨量够本册的一横
-        if (one_abs and TAIL_JUNK_ONE_W * W <= w <= TAIL_ONE_ABS_MAXW * W and h >= TAIL_ONE_ABS_H
-                and area >= TAIL_ONE_ABS_FILL * w * h and w >= TAIL_ONE_ABS_ASPECT * h
+        if (one_abs and TAIL_JUNK_ONE_W * W <= w <= TAIL_ONE_ABS_MAXW * W and h >= TAIL_ONE_ABS_THIN_H
+                and area >= (TAIL_ONE_ABS_FILL if h >= TAIL_ONE_ABS_H else TAIL_ONE_ABS_THIN_FILL) * w * h and w >= TAIL_ONE_ABS_ASPECT * h
                 and abs(x + w / 2.0 - W / 2.0) <= TAIL_ONE_ABS_CENTER * W
                 and y >= TAIL_JUNK_ONE_EDGE
                 and y + h <= patch.shape[0] - TAIL_JUNK_ONE_EDGE):
@@ -2216,8 +2220,8 @@ def is_end_cell_junk(patch: np.ndarray, cell_h: float,
         # 断成两三截的「一」（刻本横笔中间一道细白缝，每截都不到 TAIL_JUNK_ONE_W 墙距，全上古文 011:61:1／135:1、007:7:5）：
         # 竖向重叠的相邻块并成一块再按绝对量判（GUJI-792，2026-12-16）
         for gx, gy, gw, gh, ga in _merge_hstrokes(cands, W):
-            if (TAIL_JUNK_ONE_W * W <= gw <= TAIL_ONE_ABS_MAXW * W and gh >= TAIL_ONE_ABS_H
-                    and ga >= TAIL_ONE_ABS_FILL * gw * gh and gw >= TAIL_ONE_ABS_ASPECT * gh
+            if (TAIL_JUNK_ONE_W * W <= gw <= TAIL_ONE_ABS_MAXW * W and gh >= TAIL_ONE_ABS_THIN_H
+                    and ga >= (TAIL_ONE_ABS_FILL if gh >= TAIL_ONE_ABS_H else TAIL_ONE_ABS_THIN_FILL) * gw * gh and gw >= TAIL_ONE_ABS_ASPECT * gh
                     and abs(gx + gw / 2.0 - W / 2.0) <= TAIL_ONE_ABS_CENTER * W
                     and gy >= TAIL_JUNK_ONE_EDGE and gy + gh <= patch.shape[0] - TAIL_JUNK_ONE_EDGE):
                 return False
