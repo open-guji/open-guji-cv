@@ -8,7 +8,7 @@
 ## [未发版]
 
 
-## [0.11.15] - 测试中
+## [0.11.15] - 2026-12-15
 
 > 发版说明（CV2）：PATCH，从 dev 2059678d 切（v0.11.14 之后的全部 dev 提交：GUJI-792 列尾版框带 frame_edge_rules／end_band_clamp／断「一」并块，另含 dev 上他线的 perf、清理、char_track、near_groups、datastore 来源头）。**指纹变更：row_segment 起过期**（frame_edge_rules、end_band_clamp 缺省开，行为变）、**cell_shrink 起过期**（extractor 并块）。
 
