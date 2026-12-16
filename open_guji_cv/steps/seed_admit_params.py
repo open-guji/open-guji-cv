@@ -901,6 +901,11 @@ class SeedAdmitParams(BaseModel):
     """书级（CV3 2026-12-16，三国志 06 王／主、大／太、日／曰 回库抢首位；缺省 0＝关、关时不进参数 dump、逐字节不变）：`match_ref` 的库首位若不是
     整理本字，但整理本字（语义同字）的库 cov 落后首位 ≤ 本值、且两字同属形近字组登记表里一个组 → 按「库首位＝整理本字」放（evidence 照常是 match_ref）。
     依据：新回库的刻例让两个形近字都像到饱和（cov 差 0.0002–0.001），首位只是噪声；整理本字正好排第一时本来就放。推荐 0.003。"""
+    hold_cols: list[str] = Field(default_factory=list)
+    """书级（CV3 2026-12-16，三国志 02:20:8 整列对位落到参校本错误段落、match_ref／match_solo 照放；缺省空＝关、关时不进参数 dump、逐字节不变）：
+    点名整列退回待审的名单，每项 `"册:页:列"`（如 `"02:20:8"`，册名写法同产物里的格 id；整列所有格，无论哪条通道放的）。
+    放在所有遍之后、只降级不改字不放行；人裁过的格（channel／provenance=human）不拦。降下的格记 doubt `evict_review`、
+    `evidence.evict_review.event="param:hold_cols"`（待审原因同撤库重审，归 seg_defect，不新增原因码）。人裁定字之后照常采信。"""
     context_lib_dissent_gap_book: float = 0.0
     """书级（CV4 2026-12-02，脉经 1:54:4:11 胃/冐；缺省 0＝关、关时不进参数 dump、逐字节不变）：覆盖常量 `context_lib_dissent_gap`（0.03）。
     库首位与 context 字语义不同、context 字在库里落后首位的差距 ≥ 本值（比 0.03 小才有意义，如 0.02）→ context 不放，doubt `context_lib_dissent`。
