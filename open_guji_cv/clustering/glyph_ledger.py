@@ -777,9 +777,9 @@ def crosscheck(db_path: str | Path, *, book: str | None = None, drift: bool = Fa
                 if book and not cell.startswith(f"{book}:"):
                     continue
                 b, pg, col, slot = cell.split(":")
-                sub = slot[-1] if slot[-1:] in ("a", "b") else ""
-                s = slot[:-1] if sub else slot
-                key = resolve_patch_key(b, f"p{int(pg):04d}c{int(col):02d}s{int(s)}{sub}")   # alt_cut 换列
+                from ..utils.cellkey import split_slot
+                s, sub = split_slot(slot)         # 子列 0–2 个字母（嵌套小注 ba／bb）
+                key = resolve_patch_key(b, f"p{int(pg):04d}c{int(col):02d}s{s}{sub}")   # alt_cut 换列
                 path = cache.get(b, "char_patch", key)
                 if path is None:
                     drift_missing += 1
