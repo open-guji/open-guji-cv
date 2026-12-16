@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+## [0.11.17] - 2026-12-16
+
 - PATCH（12-16，CV3，三国志 06 回库后王／主、大／太 cov 饱和抢首位转待审；**指纹变更：无**，新参数缺省关、code_equiv 已登记）：新书级参数 `seed_admit.match_ref_tie_gap`（缺省 0 关、不进 dump；推荐 0.003）——整理本字落在库首位 gap 以内、且与首位同属形近字组登记表一个组时，把整理本字提到候选首位、护栏 conflict 摘掉，后面各通道照常认「库首位＝整理本字」；`align_ref.lib_gate_near` 开着时同组判定并认登记表（含 p: 单立字对，如 主／王、宇／字）。06 复现 8 格救回 7（日／曰 走文意组另议）。开到文渊阁组配置前先跑 decide-bench。
 - PATCH（12-16，CV0，WYG v0.11.15 整册重切后 33 格 AI 钉掉绑；**指纹变更：seed_admit（char_decide）代码哈希变**（`feedback.bindings`），char_decide 起 cell_state、group_decision、decide_gate 过期；产物只在「有只带 u、无框无补锚档的 AI 钉，且切分在钉写下之后换过」的格上变：这些钉原先判 unanchored 丢掉，现在按 u 找回现格）：**只带 u 的 AI 钉也按 u 找格**。u 只说「在哪一格」，与谁裁的无关；12-02 口径（#2483，脉经 2:26:12:18「鼠」）把「谁说了算」和「在哪」绑在一起，让 level=ai 的钉一律走时间戳老路径——裁于现行切分起始之前就 unanchored，一次整册重切全掉（GM4 已出 `guji uid anchor-fill --ai` 数据面补救）。现 `bindings.compute_page`：`events.event_level`＝ai、无框、无补锚档、账里查得到 u 现格 → `anchor="u"`、`u_who="pin"` 绑现格；级别规则不变（`lookup.human_chars`：AI 不压人裁、同现格更晚的人跳过／无字人裁盖过 AI 钉，2:26:12:18 仍不放「鼠」，有回归测试）。带框的 AI 钉照旧按框绑、不受 `u_prefer`；不在白名单的 anon 与其余非人裁照旧不按 u 绑。注意：身份账只收标过 main／本机跑完入账的切分，重切那一轮跑 seed_admit 时账里还没有新切分，u 查不到照旧走老路径；入账后再放 seed_admit 才找得回（人裁同理）。
 - PATCH（12-16，CV2，GUJI-792，新唐书12 110:2「相」、174:2「度」版框带记空后丢放行（27 页 +6 送审）；**指纹变更：cell_shrink 起过期**）：`cell_shrink.blank_frame_keep`（缺省开，关着只在算指纹时去键）——row_segment 记空的版框带格（`kind=blank`＋旗 `frame_line`）仍作为一格交给 extractor 占位、取完块只丢这一格的实例。根因不在对位：整格拿掉后 extractor 分区缺一格，① 列首真字地盘上伸、整条黑带被收进字框（「相」框顶 123→56px，字形库读成「百」）；② 夹注列末对取半边要从相邻格图块拼的画布上取，带格不在画布少一截，末对 a/b 发不出（105:8「疾」丢放行）。占位后与记空前逐位一致。A/B 见 ai-team `domain/CV/A22/列尾版框带-GUJI-792-1215/`。
