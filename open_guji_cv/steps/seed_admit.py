@@ -113,6 +113,8 @@ from .seed_admit_common import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _unbound_shifted,
 )
 from .seed_admit_lanes import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）搬出去的，这里 re-export
+    _char_track_pass,
+    char_track_table,
     _agree_admit_pass,
     _consensus_lib_pass,
     _edge_pair_pass,
@@ -1469,6 +1471,12 @@ class SeedAdmitStep(Step):
                                  cand=_opt(ctx, "glyph_candidate", page) if _r3 else None)
             n_auto += d_s5
             n_review -= d_s5
+        _ct = char_track_table(ctx.book.id)
+        if _ct:
+            # 5b-t char_track（升）：参校本此位无可用字，库首位字在本书字史里 agree≥N、0 次被人推翻（2026-12-15；缺字史表＝不运行）
+            d_ct = _char_track_pass(p, out, mmap, amap, _coord_refs(ctx, page, coord_cache), _ct)
+            n_auto += d_ct
+            n_review -= d_ct
         if p.book_lanes:
             # 5b-b 书级无参照补放（升）：书仓 code/ 覆盖 impl/keben/admit_lanes.noref_lanes 才有（全唐文 001–003 的
             # solo_adapt／num_run／solo_cal／lead_5b 四条通道 2026-11-24 搬进书仓，位置同原来）
