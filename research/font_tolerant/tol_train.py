@@ -4,7 +4,7 @@ from tol2 import *
 import torch.nn.functional as Fn
 ap=argparse.ArgumentParser(); ap.add_argument('--steps',type=int,default=600); ap.add_argument('--bs',type=int,default=48)
 ap.add_argument('--lr',type=float,default=3e-5); ap.add_argument('--tau',type=float,default=0.05); ap.add_argument('--reg',type=float,default=1.0)
-ap.add_argument('--out',default=os.path.join(os.environ.get('EXP','.'),'tol.pt')); ap.add_argument('--hard',type=int,default=3); ap.add_argument('--evalevery',type=int,default=0)
+ap.add_argument('--out',default=os.path.join(os.environ.get('EXP','.'),'tol.pt')); ap.add_argument('--hard',type=int,default=3); ap.add_argument('--evalevery',type=int,default=0); ap.add_argument('--head',action='store_true'); ap.add_argument('--eval0',action='store_true')
 a=ap.parse_args()
 torch.manual_seed(0); rng=random.Random(0); nrng=np.random.default_rng(0)
 from open_guji_cv.clustering.cnn_candidates import shared
@@ -42,9 +42,13 @@ def batch():
             k=rng.choice(per[c]); q.append(aug_img(X[k],rng)); qi.append(i)
     Rt=np.stack([[aug_render(R[i,f],rng) if ok[i,f] else R[i,f] for f in range(len(FILES))] for i in range(len(chars))])
     return chars,Rt,ok,np.stack(q),np.array(qi),R
-opt=torch.optim.AdamW(net.parameters(),lr=a.lr,weight_decay=1e-4)
+if a.head:
+    for n_,p in net.named_parameters(): p.requires_grad=n_.startswith('emb.')
+print('trainable',sum(p.numel() for p in net.parameters() if p.requires_grad),flush=True)
+opt=torch.optim.AdamW([p for p in net.parameters() if p.requires_grad],lr=a.lr,weight_decay=1e-4)
 def emb(n,arr):
     x=torch.tensor(arr[:,None].astype(np.float32),device=dev); e,_,_=n(x); return Fn.normalize(e,dim=1)
+if a.eval0: eval_net(net,dev,'step0')
 t0=time.time()
 for step in range(1,a.steps+1):
     chars,Rt,ok,q,qi,R0=batch(); n,F=Rt.shape[:2]
