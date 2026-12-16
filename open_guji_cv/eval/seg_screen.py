@@ -822,6 +822,32 @@ def cell_states(adm_col, ref: dict, glyph: dict) -> str:
     return "".join(out)
 
 
+JZ_REF_MIN = 3            # 夹注两行（格号 a／b）各至少这么多格才比两行对得上的比例
+JZ_REF_BAD = 0.6          # 一行里对不上（B／b／N／n）的占比 ≥ 此值＝参校本这一行没有这些字
+JZ_REF_GOOD = 0.34        # 另一行对不上的占比 ≤ 此值＝另一行对得好好的
+
+
+def jiazhu_ref_mismatch(adm_col, states: str) -> bool:
+    """夹注只有一行对不上参校字（另一行对得上）、正文又没有未放行的对不上 → True（参校本缺这条注的一半，不是切分错位）。
+
+    汉书（文渊阁）参校本（殆知阁）没有颜师古注，夹注位上只录了别家注（宋祁曰…）的一部分：夹注两行（格号 `Na`／`Nb`）里一行跟参校
+    字一格格对得上、另一行整行对不上（格态 `ObObOb` 交错）。真的整列错位（劈／并、错一格）对不上的格会两行都有，
+    ALIGN（`align_drift`）才该报；这种单行对不上不是切分的事（GUJI-792 第3项，汉书 35:174:4，列框看着对）。
+    正文格有未放行的对不上（b／n）照旧查；两行都有对不上的列照旧查。"""
+    import re
+    side = {"a": [], "b": []}
+    for x, st in zip(adm_col.chars, states):
+        m = re.fullmatch(r"-?\d+([ab])", str(x.id).split(":")[3] if str(x.id).count(":") >= 3 else "")
+        if m:
+            side[m.group(1)].append(st)
+        elif st in "bn":
+            return False
+    if min(len(side["a"]), len(side["b"])) < JZ_REF_MIN:
+        return False
+    bad = {k: sum(st in "BbNn" for st in v) / len(v) for k, v in side.items()}
+    return (max(bad.values()) >= JZ_REF_BAD) and (min(bad.values()) <= JZ_REF_GOOD)
+
+
 def align_drift(states: str, text: str = "", run: int = DRIFT_RUN) -> list[str]:
     """一列格态串（`cell_states`）里的整列错位迹象：
     - split：没配到参校字的格（n）挨着没放行的对不上格（b）——一个参校字跨两格（劈）；

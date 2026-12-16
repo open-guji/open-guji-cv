@@ -209,3 +209,32 @@ def test_odd_cell_heights_flat_glyph_in_tight_column():
     assert (6, "short") in odd("01:133:8") and (4, "short") not in odd("01:133:8")  # 残点贴着上字；同列「一」不报
     assert (9, "short") in odd("35:2:3")                                    # 字的下半
     assert (9, "tall") in odd("01:90:2")
+
+
+def _jz_col(ids):
+    from types import SimpleNamespace as N
+    return N(chars=[N(id="b:1:1:" + i) for i in ids])
+
+
+def test_jiazhu_ref_mismatch_one_side_only():
+    """GUJI-792 第3项：汉书 35:174:4——参校本只有夹注一行（a 行对得上、b 行对不上）不是切分错位；两行都有对不上、正文有 b 照旧查。"""
+    ids = [str(i) for i in range(1, 6)] + ["%d%s" % (n, s) for n in range(6, 12) for s in "ab"]
+    one_side = "OOOOO" + "ObObObObObOb"
+    assert ss.jiazhu_ref_mismatch(_jz_col(ids), one_side)
+    both = "OOOOO" + "bbObbbOOObbO"                       # 两行都有对不上＝整列可能错位
+    assert not ss.jiazhu_ref_mismatch(_jz_col(ids), both)
+    assert not ss.jiazhu_ref_mismatch(_jz_col(ids), "bOOOO" + "ObObObObObOb")   # 正文有未放行的对不上
+    assert not ss.jiazhu_ref_mismatch(_jz_col(["1", "2", "3a", "3b"]), "OOOb")   # 夹注太少不下结论
+
+
+def test_empty_end_short_exempt():
+    """GUJI-792（三国志13 93:7）：row_segment 物理末格只剩残线、cell_shrink 已判 empty → 不当「格偏短」；中间的短格、没判 empty 的照报。"""
+    from types import SimpleNamespace as N
+    from open_guji_cv.eval.seg_screen_run import _empty_end_short
+    cc = N(cells=[N(slot=1, sub=None, y0=0, kind="char"), N(slot=2, sub=None, y0=100, kind="char"), N(slot=3, sub=None, y0=200, kind="char")])
+    o3, o2 = {"kind": "short", "slot": 3, "sub": None}, {"kind": "short", "slot": 2, "sub": None}
+    assert _empty_end_short(cc, o3, {(3, None)})
+    assert not _empty_end_short(cc, o3, {(2, None)})            # 末格没判 empty
+    assert not _empty_end_short(cc, o2, {(2, None)})            # 不是末格
+    assert not _empty_end_short(cc, {**o3, "kind": "tall"}, {(3, None)})
+    assert not _empty_end_short(cc, o3, None)
