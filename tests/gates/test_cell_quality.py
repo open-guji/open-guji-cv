@@ -82,13 +82,14 @@ def test_cells_quality_dump_omitted_when_empty():
     assert RowSegmentGateColumn.model_validate(c.model_dump(mode="json")).col_score == 0.412
 
 
-def _fake_gate(monkeypatch, scores, wrong=None, **params):
+def _fake_gate(monkeypatch, scores, wrong=None, seal=(), **params):
     from open_guji_cv.gates import cut_gate
     from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
     g = _page()
     W = g.shape[1]
     chars = [SimpleNamespace(slot=i + 1, sub=None, cell_type="char", id=f"v:1:1:{i}",
-                             bbox_page=[W - b[2], b[1], W - b[0], b[3]]) for i, b in enumerate(BOXES)]
+                             bbox_page=[W - b[2], b[1], W - b[0], b[3]],
+                             flags=["seal_region"] if i + 1 in seal else []) for i, b in enumerate(BOXES)]
     ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=[SimpleNamespace(col=1, chars=chars)]),
                           raw_page=lambda page: g)
     man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
@@ -417,6 +418,19 @@ def test_quality_hold_ring_min_needs_connected_ring_ink(monkeypatch):
     from open_guji_cv.gates.cut_gate import CutGateParams
     assert "quality_hold_ring_min" not in CutGateParams(cell_quality="cellq_v1").model_dump()
     assert CutGateParams(cell_quality="cellq_v1", quality_hold_ring_min=0.5).model_dump()["quality_hold_ring_min"] == 0.5
+
+
+def test_seal_no_hold_skips_seal_region_cells(monkeypatch):
+    """seal_no_hold（缺省关）：带 seal_region 旗的格不记质量拦截（分照记，hold false），别的格照拦；关时不进 dump。2026-12-16 后汉书题名页印泥碎墨。"""
+    sc = [[0.95, 0, 0, 0], [0.95, 0, 0, 0], [0, 0, 0, 0]]
+    rc = _fake_gate(monkeypatch, sc, seal=(1,))
+    assert [f.slot for f in rc.cells_foreign if f.hold] == [1, 2]                       # 缺省：印区格也拦
+    rc = _fake_gate(monkeypatch, sc, seal=(1,), seal_no_hold=True)
+    assert [f.slot for f in rc.cells_foreign if f.hold] == [2]
+    assert [(q.slot, q.hold) for q in rc.cells_quality] == [(1, False), (2, True)]
+    from open_guji_cv.gates.cut_gate import CutGateParams
+    assert "seal_no_hold" not in CutGateParams(cell_quality="cellq_v1").model_dump()
+    assert CutGateParams(cell_quality="cellq_v1", seal_no_hold=True).model_dump()["seal_no_hold"] is True
 
 
 def test_clean_page_cv2_matches_ndimage_reference():

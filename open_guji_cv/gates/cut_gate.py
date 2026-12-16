@@ -321,6 +321,12 @@ class CutGateParams(BaseModel):
     #: 格因此放行。仍拦：笔画穿出框边（截字、粘邻字、带框线）。盲区：字的几块笔画互不连通（「高」上头一点一横、「書」下半）被截时圈里碰不到连通墨，也会放行；
     #: 夹注 a/b 上下两个小字并进一格也放行（走夹注半格算法）。建议书／组层写 1.0。汉书 28／29／31／33 册 cv0.10.50 包 126 个质量拦截格：≥1.0 仍拦 45、放行 81（≥0.5 拦 55）；看图抽看放行的格，真错约 13（多是夹注上下并格、笔画互不连通的截字），其余字完整在框内；后汉书 05／09 册 273 格：≥1.0 仍拦 139（正文 88/160、夹注 51/113）。
     quality_hold_ring_min: float = 0.0
+    #: **印区格不拦 bleed**（CV2 2026-12-16，WYG 后汉书题名页：03:7/127、05:161、09:9、13:173、16:59 带大方印，印泥碎墨让字框质量分／邻字墨 nb 虚高，
+    #: 整页 23–31 格被拦成待审 seg_defect/bleed，看图框都对）。缺省关（关时不进参数 dump、产物逐字节不变）。开着：带 `seal_region` 旗的格（大印、小印压着的格，
+    #: 与 `occluded` 同口径）不记质量拦截（`cells_quality.hold`、`cells_foreign.hold` 都不置；分与旗照记）、也不记邻字墨拦截（`foreign_hold_nb`）；
+    #: 这些格仍走遮挡档——没整理本字的留待审（occluded_no_ref），有整理本字的按 `occluded_with_ref` 放行。列端框线拦截、并格拦截不受影响。
+    #: 代价：大印下真切坏的格不再被本闸拦（印下字块本来不进字形库）。
+    seal_no_hold: bool = False
 
 
     @model_validator(mode="before")
@@ -360,6 +366,8 @@ class CutGateParams(BaseModel):
                 d.pop("seam_mask", None)                 # 缺省开（2026-12-09 起）不进 dump，写 false 才进；两项自检都关着时这个键没有意义
             if self.foreign_hold_nb == 0.0:
                 d.pop("foreign_hold_nb", None)
+            if not self.seal_no_hold:
+                d.pop("seal_no_hold", None)              # 缺省关不进 dump
             if self.foreign_hold_min_own_h == 0.45:
                 d.pop("foreign_hold_min_own_h", None)
             if self.nonchar_thick_max == 0.005 or not self.foreign_ink:
@@ -880,7 +888,8 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                 # 带折线的格：拦截档的阈值是照矩形量标定的，仍按矩形量判，另要抹墨后字块里确实还留着邻字墨
                 fr = f if erase[i] is None else foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr)
                 nb_hold = bool(p.foreign_hold_nb and fr["nb"] >= p.foreign_hold_nb and fr["own_h"] >= p.foreign_hold_min_own_h
-                               and (erase[i] is None or f["nb"] >= p.foreign_nb_min))
+                               and (erase[i] is None or f["nb"] >= p.foreign_nb_min)
+                               and not (p.seal_no_hold and "seal_region" in (getattr(c, "flags", None) or [])))
                 end_hold = bool(p.end_frame_hold_rows > 0 and "cell_end_frame" in names and not nb_hold
                                 and end_rows >= max(p.end_frame_hold_rows, p.end_frame_rows))
                 wide_hold = bool(p.wide_pair_hold and "cell_wide_pair" in names and not nb_hold and not end_hold
@@ -1064,6 +1073,10 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                 rcn = ring_connected_ink(gray, cc["boxes"][i], ring, thr, (cc.get("masks") or [None] * len(chs))[i])
                 if rcn / ring / W * 100.0 < p.quality_hold_ring_min:
                     hold[i] = False
+        if p.seal_no_hold and hold.any():     # 印区格：印泥碎墨让分虚高，不拦（分与旗照记）；仍走遮挡档
+            for i, c in enumerate(chs):
+                if hold[i] and "seal_region" in (getattr(c, "flags", None) or []):
+                    hold[i] = False
         recs = []
         rc.quality_model = f"{p.cell_quality}:{qsha[:8]}" if qsha else p.cell_quality
         rc.quality_keep = float(p.quality_keep)
@@ -1130,7 +1143,7 @@ def _alt_quality_holds(chars, cells, gray, p: CutGateParams, hold_idx, pinned, t
             hold = hold | (mh >= p.quality_hold_col_min)
         rec = AltQualityCol(col=acol.col, alt_id=acol.alt_id)
         for i, c in enumerate(chs):
-            if not hold[i]:
+            if not hold[i] or (p.seal_no_hold and "seal_region" in (getattr(c, "flags", None) or [])):
                 continue
             bp = [round(float(v), 1) for v in c.bbox_page]
             rec.cells_quality.append(CellQuality(slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None), bbox_page=bp,
