@@ -7,6 +7,7 @@
 
 ## [未发版]
 
+- PATCH（新书级参数 `cut_gate.seal_no_hold`，缺省关、不进参数 dump，缺省逐字节不变；CV2 12-16，后汉书题名页大方印）：开着时带 `seal_region` 旗的格（大印／小印压着）不记字框质量拦截（`cells_quality.hold`／`cells_foreign.hold` 不置，分与旗照记）、也不记邻字墨拦截；这些格仍走遮挡档（有整理本字的 lane_seal 放行、没有的留 occluded_no_ref）。起因：印泥碎墨让 cellq 分虚高，印压题名页整页 23–32 格被拦成待审 seg_defect/bleed，看图框都对。后汉书 03:7/127、05:161、09:9、13:173、16:59 五页开关前后：seg_defect 23–32→0–2，新放行 6–25 格全经 lane_seal、字与整理本一致，没有反向。指纹：cut_gate 代码哈希变、已登记 code_equiv，缺省关逐字节同；后汉书书层写 `cut_gate.seal_no_hold: true` 才生效。
 
 ## [0.11.15] - 2026-12-15
 
