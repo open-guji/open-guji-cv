@@ -89,6 +89,23 @@ def decision_submit_input(row: dict) -> dict:
     return {k: v for k, v in out.items() if v is not None}
 
 
+def query_src() -> str:
+    """请求来源标签（x-guji-src 头）：Worker 写进 SQL 注释 `/* src=… */`，D1 用量按它分组（12-16 起 cv 的表读也带）。
+    优先级：环境变量 GUJI_SRC → 命令行（`guji db pull` → `guji.db.pull`）。`python -`／`python -c` 没有脚本名时
+    用 `stdin`／`inline` 加当前目录名，方便从用量里反查是谁。只留 [A-Za-z0-9_.:/-]、≤48 字符。"""
+    import re
+    import sys
+    base = os.environ.get("GUJI_SRC")
+    if not base:
+        argv = [a for a in sys.argv[:3] if a]
+        name = os.path.basename(argv[0]).replace(".py", "") if argv else ""
+        if name in ("", "-", "-c", "-m"):
+            name = ("inline" if name == "-c" else "stdin") + "." + (os.path.basename(os.getcwd()) or "root")
+        words = [name] + [a for a in argv[1:3] if not a.startswith("-")]
+        base = ".".join(w for w in words if w) or "cv"
+    return re.sub(r"[^A-Za-z0-9_.:/-]", "_", base)[:48] or "cv"
+
+
 class WorkerSource:
     """经 guji-data Worker 读写。分支用 ``?branch=``；写接口按令牌角色由 Worker 把关。"""
 
@@ -123,7 +140,7 @@ class WorkerSource:
         url = path if path.startswith("http") else self.url + path
         if query:
             url += ("&" if "?" in url else "?") + urllib.parse.urlencode(query, doseq=True)
-        headers = {"user-agent": "open-guji-cv-datastore"}  # Cloudflare 拦默认的 Python-urllib UA
+        headers = {"user-agent": "open-guji-cv-datastore", "x-guji-src": query_src()}  # Cloudflare 拦默认的 Python-urllib UA
         if body is not None:
             data = json.dumps(body, ensure_ascii=False).encode("utf-8")
             headers["content-type"] = "application/json"
