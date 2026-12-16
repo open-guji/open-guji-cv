@@ -278,12 +278,13 @@ def alt_cell_key(page: int, col: int, slot: int, alt_id: str | None = None) -> s
 
 def parse_alt_key(key: str) -> tuple[str, str | None, str]:
     """字块键拆成（主切法单位键, 备选号或 None, 半格 sub）：p0012c03s5alta → ("p0012c03s5", "a1", "a")；
-    p0012c03s5alt2 → ("p0012c03s5", "a2", "")；主切法的键 p0012c03s5a → ("p0012c03s5", None, "a")。"""
+    p0012c03s5alt2 → ("p0012c03s5", "a2", "")；主切法的键 p0012c03s5a → ("p0012c03s5", None, "a")，嵌套小注 p0017c01s5ba → ("p0017c01s5", None, "ba")。"""
     m = _ALT_KEY_RE.match(key or "")
     if m:
         return m.group(1), f"a{int(m.group(2) or 1)}", m.group(3)
-    if key and key[-1] in "ab":
-        return key[:-1], None, key[-1]
+    m = re.match(r"^(.*?\d)([ab]{1,2})$", key or "")      # 子列 0–2 个字母（嵌套小注 ba／bb），不能只剥最后一个
+    if m:
+        return m.group(1), None, m.group(2)
     return key, None, ""
 
 

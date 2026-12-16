@@ -135,3 +135,12 @@ def test_3c_two_alts_of_one_column(tmp_path, monkeypatch):
     out = run_steps(ctx, 1, ["glyph_candidate"])["glyph_candidate"]
     assert [(c.col, c.alt_id, c.chars[0].cands[0][0]) for c in out.alt_columns] == [(1, "a1", "甲"), (1, "a2", "乙")]
     assert out.with_alt({1}, "a2").by_id()["tbook:1:1:1"].cands[0][0] == "乙"
+
+
+def test_parse_alt_key_nested_two_letter_sub():
+    """嵌套小注字块键 p0017c01s5ba（脉经 2:17）：子列两个字母整个剥掉，不能只剥最后一个让基键变成 p0017c01s5b（parse_key 不认，整页 warm 报非法单位键）。"""
+    from open_guji_cv.core.spec import parse_alt_key, parse_key
+    assert parse_alt_key("p0017c01s5ba") == ("p0017c01s5", None, "ba")
+    assert parse_alt_key("p0017c01s5bb") == ("p0017c01s5", None, "bb")
+    assert parse_alt_key("p0017c01s5a") == ("p0017c01s5", None, "a")
+    assert parse_key(parse_alt_key("p0017c01s5ba")[0]) == (17, 1, 5)

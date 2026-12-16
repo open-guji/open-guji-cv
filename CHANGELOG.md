@@ -7,6 +7,7 @@
 
 ## [未发版]
 
+- PATCH（12-16，CV3，脉经 2:17 嵌套小注 p0017c01s5ba/bb/6ba/6bb/7ba/7bb 取不到字块图；**指纹变更：无**（只有原本报「非法单位键」的嵌套键行为变了，其余键解析逐位同））：`core.spec.parse_alt_key` 主切法键只剥最后一个字母当子列，双层夹注 `…s5ba` 的基键成了 `…s5b`，`parse_key` 不认、`guji cache warm` 整页报 ValueError；改成剥 0–2 个 a／b（与 `utils/cellkey.SUB_RE` 同口径）。
 - PATCH（12-16，CV3；**指纹变更：无**，模型 LM_REV 不变、`ctx_siku` 不挂消费者）：4b 填空 SikuRoBERTa（官方仓只有旧 `pytorch_model.bin`，torch ≥2.16 `weights_only` 读不了、`context_rank` 全记 `ran=False`——脉经、汉书线踩到）转 safetensors 存 `models/ctx_siku_v1/`（36 MB 分片、R2 已传、`guji model fetch` 取回，权重逐位同、掩码位 logits 差 0.0）；`ctx_fill.CtxLM` 有本地分片就拼到 `models/.cache/ctx_siku_v1/` 读，没有再联网取官方仓。
 - MINOR 倾向（12-16，CV3，Sheldon 定「所有书都要跑 3c」；**指纹变更：glyph_candidate 缺省开，3c 起及收尾 glyph_analyzer 等读它的步过期，出过 v0.1 的册只标过期不重跑**）：`glyph_candidate.enabled` 缺省 `false`→`true`；放行路径不变（`seed_admit.read_3c` 仍缺省关）；缺 r5 权重／向量包时预检拒跑。配法与按书选 `font_rerank` 见 `doc/3-识字/候选字开关与缺省.md` 开头。
 - PATCH（12-16，CV2，GUJI-792，三国志14 去表页 p72/136/34 等「负槽位头格」：闸给抬头 1 格、21 字列被多切一格并劈字）：row_segment 新参 `no_table_raise_guard`（缺省关、不进 dump，关时指纹逐位不变）——无表列按抬头版与不抬头版各切一遍，抬头版矮碎格／劈字更多、不抬头版挤字不更多且首格上方无成片墨时取不抬头版，打旗 `no_table_raise_off`。三国志14 全册 218 页无表重放对表开产物：表页 1389 列与表开一致 845→921、变坏 0；去表页 332 列对 ★main 237→251。开了才指纹变（row_segment 起过期），要书层 `params.row_segment.no_table_raise_guard: true`。
