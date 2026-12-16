@@ -1357,3 +1357,82 @@ def _ref_diff_hold_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict,
             rec.evidence = {**(rec.evidence or {}), "ref_diff_hold": {"channel": ch, "char": rec.char, "machine": machine, "ref": ref}}
             n += 1
     return n
+
+
+# ── 字史通道 char_track（2026-12-15，QTW 全唐文参校缺字格；doc/4-定字/字史放行.md）──────────────────────────
+_CHAR_TRACK_CACHE: dict = {}
+
+
+def char_track_table(book_id: str) -> dict:
+    """本书字史表 `config/char_track/<书>.json`（`{字: {"agree": n, "disagree": m}}`，manager `pending char-track build` 生成）。
+    找数据目录再找仓内；没有文件＝空表＝本通道整遍不运行（逐字节不变）。"""
+    import json
+    from pathlib import Path
+    from ..core.book_config import data_roots
+    rel = Path("config") / "char_track" / f"{book_id}.json"
+    for r in data_roots():
+        f = r / rel
+        if f.exists():
+            key = (str(f), f.stat().st_mtime_ns)
+            if key not in _CHAR_TRACK_CACHE:
+                d = json.loads(f.read_text(encoding="utf-8"))
+                _CHAR_TRACK_CACHE[key] = d.get("chars", d) if isinstance(d, dict) else {}
+            return _CHAR_TRACK_CACHE[key]
+    return {}
+
+
+def char_track_decide(*, cands: list, track: dict, doubts, guard, cov_min: float, min_agree: int,
+                      group_chars, near_form_chars) -> tuple[str, float, int] | None:
+    """字史通道判据，纯函数（离线回测与线上共用）。`cands`：库候选 [(字, cov)]；`track`：字史表。
+    → (放行字, cov, agree) 或 None。条件见 doc/4-定字/字史放行.md 第 2 节。"""
+    if not cands:
+        return None
+    ranked = sorted(cands, key=lambda t: -t[1])
+    top, cov1 = ranked[0]
+    if (not top or is_gap(top) or top in _JYS or not _is_hanzi(top) or top in group_chars
+            or top in near_form_chars or float(cov1) < cov_min):
+        return None
+    if guard is not None or _hard_blocked(doubts or [], guard):
+        return None
+    if len(ranked) > 1 and ranked[1][0] in near_form_chars:
+        return None
+    t = track.get(top) or {}
+    if int(t.get("agree", 0)) < min_agree or int(t.get("disagree", 0)) != 0:
+        return None
+    return top, float(cov1), int(t["agree"])
+
+
+def _char_track_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict[str, str], track: dict) -> int:
+    """参校本此位无可用字（占位〓▣□⬤▲或无对位）、仍待审、非人裁的格：库首位字在本书字史里 agree≥N 且 0 次被人推翻 → 放。
+    `channel=match_char_track`，evidence.char_track，不进字形库（no_glyph_lib）。→ 升级格数。"""
+    if not track:
+        return 0
+    from ..clustering.seeding import NEAR_FORM_CHARS
+    from ..groups.registry import GROUPS
+    from ..utils.gap import is_ref_missing
+    group_chars = frozenset(c for g in GROUPS.values() for c in g.members)
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if rec.admit or rec.provenance == "human" or rec.channel == "human":
+                continue
+            a = amap.get(rec.id)
+            ref = (a[0] if isinstance(a, (tuple, list)) else a) or ""
+            cc = coord.get(rec.id) or ""
+            if (ref and not is_ref_missing(ref)) or (cc and not is_ref_missing(cc)):
+                continue                  # 参校本此位有可用字：归别的通道
+            m = mmap.get(rec.id)
+            if m is None or not m.candidates:
+                continue
+            got = char_track_decide(cands=list(m.candidates), track=track, doubts=rec.doubts, guard=m.guard,
+                                    cov_min=p.char_track_cov, min_agree=p.char_track_min,
+                                    group_chars=group_chars, near_form_chars=NEAR_FORM_CHARS)
+            if got is None:
+                continue
+            ch, cov1, agree = got
+            rec.admit, rec.channel, rec.provenance, rec.char = True, "match_char_track", "match_char_track", ch
+            rec.doubts = []
+            rec.evidence = {**rec.evidence, "no_glyph_lib": True,
+                            "char_track": {"char": ch, "agree": agree, "disagree": 0, "cov": round(cov1, 4)}}
+            n += 1
+    return n
