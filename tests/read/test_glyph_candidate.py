@@ -62,8 +62,8 @@ def test_merge_cell_ignores_cand_rec_that_did_not_run():
     assert [c.char for c in r.cands] == ["甲"] and "c" not in r.cands[0].evidence
 
 
-def test_default_off_and_in_read_stage_before_final():
-    assert GlyphCandidateParams().enabled is False
+def test_default_on_and_in_read_stage_before_final():
+    assert GlyphCandidateParams().enabled is True      # 2026-12-16 Sheldon 定：缺省开
     pl = load_pipeline("keben_body_v2")
     read = pl.stages["read"]
     assert read.index("glyph_candidate") < read.index("glyph_analyzer") and read[-1] == "glyph_analyzer"

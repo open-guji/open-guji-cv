@@ -39,8 +39,8 @@ _PACK: dict = {}
 
 
 class GlyphCandidateParams(BaseModel):
-    enabled: bool = False
-    """开不开 3c（书级）。缺省关。"""
+    enabled: bool = True
+    """开不开 3c（书级）。**缺省开**（2026-12-16 Sheldon 定：所有书的整理都要跑 3c；原缺省关）。关要在书配置里写 `enabled: false` 并登记理由。"""
     topk: int = 50
     """每格留几个候选（含并进来的异体族成员）。"""
     fam_top: int = 5
