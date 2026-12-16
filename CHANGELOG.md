@@ -7,6 +7,7 @@
 
 ## [未发版]
 
+- PATCH（12-16，CV2，GUJI-792，三国志 manual-cells 第 2 行 `11:34:5` 整行作废、钉子一直没生效；**指纹变更：无**）：`gold.item.HistoryEntry.ts` 缺省空串——history 某条缺 `ts`（该行 history[2] 手写成 `{change: moved, why: …}`）不再让整行 GoldItem 校验失败；写入口（`touch`）仍填时间戳，`check_manual_cells` 照旧把缺 ts 报成问题（要从源头补）。该列钉子随下次 row_segment 重放生效。
 
 ## [0.11.16] - 2026-12-16
 
