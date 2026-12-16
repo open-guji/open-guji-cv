@@ -724,3 +724,44 @@ def test_head_raise_clip_default_off_not_in_dump():
     assert P().head_raise_clip is False
     assert "head_raise_clip" not in P().model_dump()
     assert P(head_raise_clip=True).model_dump()["head_raise_clip"] is True
+
+
+# --- open_bottom_edge（2026-12-16，CV2）-------------------------------------------
+
+def _rules_page(rules_end, w=1000, h=800, n_cols=8):
+    """界行竖线从 100 画到 rules_end 的合成页，返回 (binm, verticals)（新坐标，右→左）。"""
+    mask = np.zeros((h, w), dtype=np.uint8)
+    xs_old = np.linspace(80, w - 80, n_cols + 1)
+    for x_old in xs_old:
+        mask[100:rules_end, int(x_old) - 1:int(x_old) + 2] = 1
+    verticals = [VLine(x_at_top=float((w - 1) - x), slope=0.0) for x in xs_old[::-1]]
+    return mask, verticals
+
+
+def test_open_bottom_edge_moves_bottom_to_image_edge_when_rules_run_to_it():
+    """界行竖线越过「下框线」通到图底：真下框不在图里（图在下边截了），下框挪到图底、取水平线。"""
+    from open_guji_cv.impl.keben.border import open_bottom_edge
+    mask, verts = _rules_page(rules_end=795)
+    got, moved = open_bottom_edge(mask, HLine(y_at_right=520.0, slope=-0.003, kind="bottom"), verts, 1000, 800)
+    assert moved and got.slope == 0.0 and got.y_at_right == 795.0
+
+
+def test_open_bottom_edge_leaves_page_with_real_bottom_frame_alone():
+    """真有下框的页：界行止于下框，框线之下是纸边（没有穿过整段的竖线），不动。"""
+    from open_guji_cv.impl.keben.border import open_bottom_edge
+    mask, verts = _rules_page(rules_end=520)
+    mask[520:526, 80:920] = 1                                   # 下框条
+    bottom = HLine(y_at_right=522.0, slope=0.0, kind="bottom")
+    got, moved = open_bottom_edge(mask, bottom, verts, 1000, 800)
+    assert not moved and got is bottom
+
+
+def test_bottom_open_edge_param_off_by_default_and_not_in_dump():
+    """`bottom_open_edge` 缺省关、关时不进 dump（参数哈希同加字段之前）；开着进 dump 且哈希不同。"""
+    from open_guji_cv.core.engine import params_hash
+    from open_guji_cv.steps.border_detect import BorderDetectParams
+    P = BorderDetectParams
+    assert P().bottom_open_edge is False
+    assert "bottom_open_edge" not in P().model_dump()
+    assert P(bottom_open_edge=True).model_dump()["bottom_open_edge"] is True
+    assert params_hash(P(bottom_open_edge=True)) != params_hash(P())

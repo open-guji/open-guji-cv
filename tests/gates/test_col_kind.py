@@ -42,7 +42,7 @@ def test_fishtail_must_stand_out_from_body_columns():
     img[800:850, 200:330] = 0
     assert has_fishtail(img, 200.0, 20, 2480, others=[0.7, 0.75, 0.8])      # 版心：1.0 比同页 0.75 高得多
     assert not has_fishtail(img, 200.0, 20, 2480, others=[0.95, 0.97, 0.99])  # 粗笔画书：同页正文列也 0.97
-    assert not has_fishtail_peak(0.92, [0.5])                                # 绝对密度不够
+    assert not has_fishtail_peak(0.80, [0.5])                                # 绝对密度不够
     assert has_fishtail_peak(0.99, [])                                       # 无参照退回绝对判据
 
 
@@ -120,3 +120,25 @@ def test_banxin_edge_085_needs_fishtail():
     widths = [158, 196, 198, 195, 193, 193, 193, 198, 190]     # 12:37：0.81 倍
     assert guess_col_kinds(cols, widths, lambda c: c == 1)[0].kind == "banxin"
     assert guess_col_kinds(cols, widths, lambda c: False)[0].kind == "body"
+
+
+def test_fishtail_light_edge_banxin_needs_reference_v012():
+    """新唐书 12:164：窄边版心鱼尾峰值 0.79（<0.93），同页正文列 0.55；只在窄边列放宽路（loose_others）认。"""
+    assert has_fishtail_peak(0.78, None, [0.55, 0.57, 0.52])
+    assert not has_fishtail_peak(0.78, [0.55, 0.57], None)          # 宽列不走放宽路
+    assert not has_fishtail_peak(0.88, None, [0.75, 0.8, 0.78])     # 正文列也浓：不认
+    assert not has_fishtail_peak(0.78)                              # 无参照：不认
+
+
+def test_banxin_stretched_to_full_width_edge_col_v012():
+    """三国志 03:151/197：版心被格网拉成正常整宽列（0.93 倍），鱼尾峰值 1.0；mid_ok 时问鱼尾，关着不问。"""
+    cols = list(range(1, 10))
+    widths = [200, 201, 204, 202, 202, 203, 205, 206, 188]
+    asked = []
+
+    def ft(col, narrow=False, mid=False):
+        asked.append((col, narrow, mid))
+        return col == 9 and mid
+    assert guess_col_kinds(cols, widths, ft)[-1].kind == "body" and not asked           # 缺省不问
+    assert guess_col_kinds(cols, widths, ft, mid_ok=True)[-1].kind == "banxin"
+    assert (9, False, True) in asked

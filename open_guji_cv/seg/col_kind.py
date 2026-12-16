@@ -57,6 +57,13 @@ class ColKind:
 #: 最浓块就有 0.87–0.99）单看绝对密度会把右缘正文列当版心（p6/28/60 右缘列被兜底判 banxin、整列 0 格，2026-12-09 MBJ 报）；
 #: 汉书版心列 0.96/1.00/1.00，同页正文列中位 0.6–0.8（差 ≥0.2），朱楓林集右缘正文列与同页邻列差 ≤0.07。
 FISHTAIL_MARGIN = 0.10
+#: 鱼尾较淡/较小的**窄**版心（列宽 ≤`BANXIN_NARROW` 倍；新唐书 12:164 列图里峰值 0.79、同页正文列中位 0.55；CV1 12-16）：绝对密度放宽到 ≥0.72，比同页正文列中位高出 ≥0.20（只在有参照、只对窄边列走这路；并进正文的宽列仍走严判据，汉书 12:46 首列 1.5 倍宽、峰 0.87 不是版心）。
+#: 新唐书 12 册 185 页新增命中 11 页（贴边窄列 0.33–0.82 倍），汉书 12/13/21/32 共 ~430 页仅新增 13:60（看图确是版心）。
+FISHTAIL_DENSITY_LOOSE = 0.72
+FISHTAIL_MARGIN_LOOSE = 0.20
+#: 版心当末列（列宽 0.85–1.5 倍的贴边「正常宽」列，版心被格网拉成整列；三国志 03:151/197 版心鱼尾峰值 1.0、同页正文列中位 0.6）：
+#: 贴边列任何宽度都问一次鱼尾，但正常宽的要 严密度 ≥0.93 **且**比同页正文列中位高 ≥`FISHTAIL_MARGIN_MID`（0.25）才认。
+FISHTAIL_MARGIN_MID = 0.25
 
 
 def fishtail_peak(img: np.ndarray, ref_w: float, top: float, bottom: float, ink_threshold: int = 128) -> float:
@@ -79,8 +86,11 @@ def fishtail_peak(img: np.ndarray, ref_w: float, top: float, bottom: float, ink_
     return float(box.max() / (win * win))
 
 
-def has_fishtail_peak(peak: float, others: list[float] | None = None) -> bool:
-    """`fishtail_peak` 的判定：绝对密度够＋（有参照时）比同页正文列中位高出 `FISHTAIL_MARGIN`。"""
+def has_fishtail_peak(peak: float, others: list[float] | None = None, loose_others: list[float] | None = None) -> bool:
+    """`fishtail_peak` 的判定：绝对密度够＋（有参照时）比同页正文列中位高出 `FISHTAIL_MARGIN`；
+    另有放宽路（≥`FISHTAIL_DENSITY_LOOSE` 且比同页正文列中位高 ≥`FISHTAIL_MARGIN_LOOSE`，参照只取 `loose_others`，窄边列才传）。"""
+    if loose_others and peak >= FISHTAIL_DENSITY_LOOSE and peak - float(np.median(loose_others)) >= FISHTAIL_MARGIN_LOOSE:
+        return True
     if peak < FISHTAIL_DENSITY:
         return False
     if others:
@@ -95,7 +105,17 @@ def has_fishtail(img: np.ndarray, ref_w: float, top: float, bottom: float, ink_t
     return has_fishtail_peak(fishtail_peak(img, ref_w, top, bottom, ink_threshold), others)
 
 
-def guess_col_kinds(cols: list[int], widths: list[float], fishtail) -> list[ColKind]:
+def _ft(fishtail, col: int, narrow: bool, mid: bool = False) -> bool:
+    try:
+        return bool(fishtail(col, narrow, mid))
+    except TypeError:
+        try:
+            return bool(fishtail(col, narrow))
+        except TypeError:                    # 老式只收列号的回调
+            return bool(fishtail(col))
+
+
+def guess_col_kinds(cols: list[int], widths: list[float], fishtail, mid_ok: bool = False) -> list[ColKind]:
     """逐列兜底类型。`cols`／`widths`：本页待判的列位（右→左、列号连续的那一串）与其宽度；
     `fishtail(col) -> bool`：这一列的列图里有没有鱼尾（只对贴边且宽度异常的列才会问）。"""
     n = len(cols)
@@ -114,9 +134,12 @@ def guess_col_kinds(cols: list[int], widths: list[float], fishtail) -> list[ColK
             out[i] = ColKind(cols[i], "split", why)
             out[i + 1] = ColKind(cols[i + 1], "split", why)
     for i in (0, n - 1):
-        if out[i].kind != "body" or not (r[i] >= BANXIN_WIDE or r[i] <= BANXIN_NARROW):
+        if out[i].kind != "body":
             continue
-        if fishtail(cols[i]):
+        mid = not (r[i] >= BANXIN_WIDE or r[i] <= BANXIN_NARROW)
+        if mid and not mid_ok:
+            continue
+        if (_ft(fishtail, cols[i], r[i] <= BANXIN_NARROW, mid)):
             what = "版心并进了这一列" if r[i] >= BANXIN_WIDE else "这一列是版心"
             out[i] = ColKind(cols[i], "banxin",
                              f"贴边、列宽 {widths[i]:.0f}px 是本页中位 {med:.0f}px 的 {r[i]:.2f} 倍、列图里有鱼尾，{what}")

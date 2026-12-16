@@ -27,7 +27,7 @@ from ..impl.keben.row_boundaries import estimate_shared_period, row_ink_projecti
 from ..products.kinds.border_detect_gate import BorderDetectGateManifest
 from ..products.kinds.columns import PageWindows
 from ..products.kinds.gate import GateColumn, GateManifest
-from ..seg.col_kind import fishtail_peak, guess_col_kinds, has_fishtail_peak
+from ..seg.col_kind import fishtail_peak, guess_col_kinds, has_fishtail_peak, FISHTAIL_DENSITY, FISHTAIL_MARGIN_MID
 from ..seg.profile import trim_dash_ends
 from ._colview import merged_windows
 
@@ -240,17 +240,20 @@ class ColumnGeometryStep(Step):
                         peaks[col] = None
                 return peaks[col]
 
-            def _fishtail(col: int) -> bool:
+            def _fishtail(col: int, narrow: bool = False, mid: bool = False) -> bool:
                 mine = _peak(col)
                 if mine is None:
                     return False
                 # 同页别的正文列（不含两端贴边列）的峰值做参照：鱼尾要明显比正文最浓块还浓（见 col_kind.FISHTAIL_MARGIN）
                 inner = [c.col for c in cand][1:-1] if (p.fishtail_relative and len(cand) > 3) else []
                 others = [v for v in (_peak(k) for k in inner[:6]) if v is not None]
-                return has_fishtail_peak(mine, others)
+                inner_all = [v for v in (_peak(k) for k in [c.col for c in cand][1:-1][:6]) if v is not None] if (len(cand) > 3 and (narrow or mid)) else []
+                if mid:                                  # 版心被格网拉成整宽列：严密度＋比同页正文列高 ≥FISHTAIL_MARGIN_MID
+                    return bool(inner_all) and mine >= FISHTAIL_DENSITY and mine - float(np.median(inner_all)) >= FISHTAIL_MARGIN_MID
+                return has_fishtail_peak(mine, others, inner_all if narrow else [])
 
             for g in guess_col_kinds([c.col for c in cand],
-                                     [li_w.get(c.col, float(c.band[1] - c.band[0])) for c in cand], _fishtail):
+                                     [li_w.get(c.col, float(c.band[1] - c.band[0])) for c in cand], _fishtail, mid_ok=True):
                 if g.kind != "body":
                     guessed[g.col] = g.why
                     col_kinds[g.col] = (g.kind, "cut")
