@@ -979,6 +979,10 @@ class SeedAdmitParams(BaseModel):
       （待审原因 R05 `ref_simplified`，doubt `ref_simplified`，`evidence.ref_simplified.via=list|lib_diff`）。
     与 `ref_simplified_lib`（缺省关，只管 match_replace／match_ref_weak／match_margin 三通道）、`follow_ref_skip_simplified`（缺省关，只管异体对路径）并存、互不依赖；
     本闸覆盖 match_ref／rare_ref／follow_ref／edge_pair／context／coord 等所有通道。书若本来就是简体字录文，书层写 `false`。"""
+    ref_simplified_veto_chars: tuple[str, ...] = ()
+    """`ref_simplified_veto` 的书级追加字（CV4 2026-12-17，MJ 脉经 2:28:8:4a 参校简体「万」被 match_margin 照录、原图萬）：缺省空＝只用强简体清单、空时不进参数 dump。
+    万 这类在别的书刻本里常见（殿本等）的字不能进全局清单——进了会把真刻万的格全送审，所以只在参校本是简体语料、本书刻本不用这个字形的书层里加。
+    每项须是单字。"""
     ref_error_table: dict[str, str] = Field(default_factory=dict)
     """书级词条字表（CV4 2026-12-02；缺省空＝不生效、空时不进参数 dump、逐字节不变）：整理本系统性错字 → 真字，如全唐文 `{矒: 髠}`
     （整理本把 髠 U+9AE0 写成 矒；注意不是整理本原有的 髡 U+9AE1）。**只拦表里的字**：本格已放行、非人裁、放行字是表里的错字、

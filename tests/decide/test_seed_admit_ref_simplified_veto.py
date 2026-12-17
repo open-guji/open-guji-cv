@@ -187,3 +187,20 @@ def test_ref_char_from_cell_context_counts():
     assert n == 1 and not rec.admit
     rec = _rec("装")                                           # 哪一路都没有整理本字：不是照录整理本，不拦
     assert _ref_simplified_pass(SeedAdmitParams(), [NS(chars=[rec])], {rec.id: _m([("装", 0.97)])}, {}, {}, VariantMap.load()) == 0
+
+
+def test_book_extra_chars_wan():
+    """书级追加字（MJ 脉经 2:28:8:4a 万→萬）：缺省 万 不在清单不动；书层 ref_simplified_veto_chars=("万",) 才拦／换繁体。"""
+    rec = _rec("万")
+    assert _pass(rec, _m([("萬", 0.9196)]), "万") == 0 and rec.admit and rec.char == "万"
+    rec = _rec("万")
+    assert _pass(rec, _m([("萬", 0.9196)]), "万", ref_simplified_veto_chars=("万",)) == 0 and rec.admit and rec.char == "萬"
+    rec = _rec("万")                                         # 库没有繁体候选：退待审
+    assert _pass(rec, _m([("葛", 0.85)]), "万", ref_simplified_veto_chars=("万",)) == 1 and not rec.admit
+
+
+def test_extra_chars_not_in_dump_when_empty():
+    d = SeedAdmitParams().model_dump(mode="json", context={"hash": True})
+    assert "ref_simplified_veto_chars" not in d
+    d = SeedAdmitParams(ref_simplified_veto_chars=("万",)).model_dump(mode="json", context={"hash": True})
+    assert d["ref_simplified_veto_chars"] == ["万"]

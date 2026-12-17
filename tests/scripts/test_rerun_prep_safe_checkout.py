@@ -113,3 +113,31 @@ def test_backup_inside_repo_refused(repo: Path):
     r = _run(repo, "B", repo / "bak")
     assert r.returncode != 0 and "在仓" in r.stderr
     assert (repo / "models" / "m.pt").read_text() == "local copy\n"
+
+
+def test_dirty_tracked_file_backed_up_and_reset(tmp_path: Path):
+    """2026-12-17 #27864：已跟踪文件有本地改动（上次切版本被打断留下的）→ 备份 diff 和原文件后还原，再切成功；未跟踪文件不动。"""
+    r = tmp_path / "seed2"
+    r.mkdir()
+    _g(r, "init", "-q", "-b", "main")
+    _g(r, "config", "user.email", "t@t")
+    _g(r, "config", "user.name", "t")
+    (r / "s.py").write_text("A\n")
+    _g(r, "add", ".")
+    _g(r, "commit", "-qm", "A")
+    _g(r, "tag", "A")
+    (r / "s.py").write_text("B\n")
+    _g(r, "commit", "-qam", "B")
+    _g(r, "tag", "B")
+    _g(r, "checkout", "-q", "A")
+    (r / "s.py").write_text("half\n")
+    (r / "scratch.log").write_text("keep me\n")
+    bak = tmp_path / "bak"
+    p = _run(r, "B", bak)
+    assert p.returncode == 0, p.stderr
+    assert (r / "s.py").read_text() == "B\n" and (r / "scratch.log").read_text() == "keep me\n"
+    assert _g(r, "rev-parse", "HEAD") == _g(r, "rev-parse", "B")
+    saved = list(bak.rglob("s.py"))
+    assert saved and saved[0].read_text() == "half\n"
+    assert "+half" in next(bak.rglob("local-changes.diff")).read_text()
+    assert "已跟踪文件带本地改动" in p.stdout

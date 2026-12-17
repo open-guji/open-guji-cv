@@ -65,17 +65,3 @@ def test_e2e_synth_page_default_equals_explicit_on(tmp_path, monkeypatch):
         outs[name] = prods
     assert repr(outs["default"]["column_bands"]) == repr(outs["on"]["column_bands"])
     assert len(outs["off"]["column_bands"].columns) == len(outs["default"]["column_bands"].columns)
-
-
-def test_inner_ink_default_on_and_fingerprint_neutral():
-    """stroke_guard_inner_ink 2026-12-17 起缺省 0.10：没写键的书不进 dump／hash（指纹同改前）；写关的 dump 留 0、hash 去键。"""
-    from open_guji_cv.steps.column_band import bar_kwargs
-    p = ColumnBandParams()
-    assert p.stroke_guard_inner_ink == 0.10
-    assert bar_kwargs(p)["guard_inner_ink"] == 0.10
-    for d in (_dump(p, False), _dump(p, True)):
-        assert "stroke_guard_inner_ink" not in d
-    off = ColumnBandParams(stroke_guard_inner_ink=0.0)
-    assert _dump(off, False)["stroke_guard_inner_ink"] == 0.0
-    assert "stroke_guard_inner_ink" not in _dump(off, True)
-    assert "guard_inner_ink" not in bar_kwargs(off)

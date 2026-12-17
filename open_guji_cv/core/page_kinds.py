@@ -277,3 +277,13 @@ def reject_old_syntax(book: str, name: str, layer: dict) -> None:
         return
     from .book_config import BookConfigError
     raise BookConfigError(msg)
+
+
+def period_tol_applies(kinds, page_type: str | None, roster_pages, page: int) -> bool:
+    """`period_prior_tol_kinds`：本页要不要做「页级周期偏离书级先验就回落」。`kinds` 为 None＝照旧一律做；
+    给了页型表（如 ["body"]）＝只有页型在表里的页做。页型取第一步闸的 `page_type`（body／cover／table…），
+    点名 `row_segment.roster_pages` 的页记 "roster"（闸1 看不出职名页）。"""
+    if kinds is None:
+        return True
+    kind = "roster" if (roster_pages and page in set(roster_pages)) else (page_type or "body")
+    return kind in set(kinds)

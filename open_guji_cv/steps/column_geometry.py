@@ -20,6 +20,7 @@ import numpy as np
 from pydantic import BaseModel, model_serializer
 
 from ..core.book import _expand_pages
+from ..core.page_kinds import period_tol_applies
 from ..core.spec import StepSpec, column_key
 from ..core.step import RunContext, Step, register_step
 from ..impl.keben.column_pair_merge import has_pair_merged
@@ -42,6 +43,13 @@ CONTRACT = [
     "顶格列（版框平齐但顶端有字墨）top_slack = 0.5×period",
     "n_raised 不给：raised 只是几何标记，由 Step3 参数按版式先验定",
 ]
+
+
+
+def _roster_pages(ctx) -> list[int]:
+    """册配置点名的职名页（`row_segment.roster_pages`，`page_kinds.roster` 翻来的），给 `period_prior_tol_kinds` 认 roster 页型用。"""
+    rp = ((getattr(ctx.book, "params", None) or {}).get("row_segment") or {}).get("roster_pages") or []
+    return list(_expand_pages(list(rp))) if rp else []
 
 
 class ColumnGeometryParams(BaseModel):
@@ -80,6 +88,11 @@ class ColumnGeometryParams(BaseModel):
     #: 先验 115），Step3 拿它当格高，抬头格数、格网全乱。0 = 关（只剩上面贴下界那一条）。没配
     #: `period_prior` 的书不受影响。
     period_prior_tol: float = 0.10
+    #: **只对这些页型回落先验**（2026-12-17，CV0 定 period_prior 118 扉页方案：按页型跳、不加例外表；汉书 02:2 扉页自相关估出别的周期，
+    #: 118 的先验把整页拉歪）。缺省 None＝照旧（所有页都过 `period_prior_tol`），关着不进参数 dump、产物逐字节不变；
+    #: 写 `[body]` ＝只对页型 body 的页回拉，封面／表格／职名页（点名 `row_segment.roster_pages` 的页记 roster）照估页级周期。
+    #: 页型取 `border_detect_gate` 产物的 `page_type`。roster 页来自 row_segment 参数，按页进指纹（`engine.period_kind_token`），改 `roster_pages` 只让进出名单的页过期。
+    period_prior_tol_kinds: list[str] | None = None
     #: **半文半表页按列标表**（GUJI-772，2026-11-16，史記年表卷首／卷末页一半表一半正文）：`{页: [列号…]}`，列号同
     #: 产物 col（图上右起第几列，从 1 起；产物 quad／box 是右上原点，x 小的列在图右边），写法同页号（`["1-5"]`、`[6, 7]`）。点名的列按版式事实拒收（拒因前缀
     #: `table_column`，同 L0c 版心一路：不参与页级周期与列宽中位，Step3 出 ok=False 不切，对位、定字跳过），
@@ -118,6 +131,8 @@ class ColumnGeometryParams(BaseModel):
         if isinstance(d, dict):
             if not self.period_prior_pages:
                 d.pop("period_prior_pages", None)
+            if self.period_prior_tol_kinds is None:
+                d.pop("period_prior_tol_kinds", None)
             if not self.expected_cols_pages:
                 d.pop("expected_cols_pages", None)
             if not self.table_cols:
@@ -318,7 +333,9 @@ class ColumnGeometryStep(Step):
                         page_flags.append(f"period_hold_off：页级周期估值 {period:g}px 偏离记账值 {float(hold):g}px 超过 "
                                           f"{p.period_hold_tol:.0%}，没沿用")
                     prior = ctx.book.period_prior
-                    if p.period_prior_tol and prior and abs(period / prior - 1) > p.period_prior_tol:
+                    if (p.period_prior_tol and prior and abs(period / prior - 1) > p.period_prior_tol
+                            and period_tol_applies(p.period_prior_tol_kinds, page_type_gate.page_type,
+                                                   _roster_pages(ctx), page)):
                         period = float(prior)
                         period_from_prior = True
                         page_flags.append(
