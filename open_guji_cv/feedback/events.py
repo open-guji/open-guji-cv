@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -440,6 +441,32 @@ _DECISION_CACHE: dict[str, tuple[tuple, dict]] = {}
 _UNSET = object()
 
 
+def _jcopy(v):
+    """JSON 型数据（dict／list／标量）的深拷贝，比 `copy.deepcopy` 快几倍；别的类型退回 deepcopy。"""
+    t = type(v)
+    if t is dict:
+        return {k: _jcopy(x) for k, x in v.items()}
+    if t is list:
+        return [_jcopy(x) for x in v]
+    if v is None or t is str or t is int or t is float or t is bool:
+        return v
+    return copy.deepcopy(v)
+
+
+def _clone_event(e: "Event") -> "Event":
+    """`e.model_copy(deep=True)` 的快写法（2026-12-17，GM2 报殿本收单 14.7 万次深拷贝 26 秒）：Event／EventTarget
+    各浅拷一份，可变的 `payload`、`target.anchor` 再按 JSON 型深拷；其余字段都是不可变标量。字段值、`model_fields_set`
+    与深拷贝相同，改拷贝不会串回缓存里的共享对象（`tests/feedback/test_events_decision_read.py` 守着）。"""
+    t = e.target
+    tc = t.model_copy()
+    if t.anchor is not None:
+        tc.__dict__["anchor"] = _jcopy(t.anchor)
+    c = e.model_copy()
+    c.__dict__["target"] = tc
+    c.__dict__["payload"] = _jcopy(e.payload)
+    return c
+
+
 def _target_dict(t: EventTarget) -> dict:
     return {"book": t.book, "page": t.page, "key": t.key, "anchor": t.anchor}
 
@@ -495,13 +522,13 @@ class EventLog:
 
     def _decision_events(self) -> dict[str, list[Event]]:
         """本地全部决定还原成 `Event`，按 `<safe_batch>.jsonl` 分组。按各决定文件的 (大小, mtime_ns) 缓存；返回共享对象，只读。"""
-        from ..core.decision_rows import decision_events_by_file_name, decision_files
-        files = decision_files(self.root)
-        sig = tuple((str(f), f.stat().st_size, f.stat().st_mtime_ns) for f in files)
+        from ..core.decision_rows import decision_events_by_file_name, decision_files, decision_files_sig
+        sig = decision_files_sig(self.root)            # 每个文件只 stat 一次、不建 Path（2026-12-17）
         key = str(self.root)
         hit = _DECISION_CACHE.get(key)
         if hit is None or hit[0] != sig:
-            grouped = decision_events_by_file_name(self.root) if files else {}
+            files = decision_files(self.root)
+            grouped = decision_events_by_file_name(self.root, files) if files else {}
             hit = (sig, {name: [Event.model_validate(e) for _f, e in evs] for name, evs in grouped.items()})
             _DECISION_CACHE[key] = hit
         return hit[1]
@@ -664,22 +691,24 @@ class EventLog:
             os.replace(tmp, path)               # 原子替换：中途挂掉不会留半个日志
             return res
 
-    def read(self, batch: str, raw: bool = False) -> list[Event]:
+    def read(self, batch: str, raw: bool = False, _dec: dict | None = None) -> list[Event]:
         """读一批。缺省按换图源的页表 rev 判据过滤（`core.event_files`）：切过图源的册，锚里页表 rev
-        不符的事件不返回。`raw=True` 原样全读，只给写入、压实、编号这类维护自身日志的地方用。"""
-        out = self._read_ungated(batch)
+        不符的事件不返回。`raw=True` 原样全读，只给写入、压实、编号这类维护自身日志的地方用。
+
+        `_dec`：内部用，`iter_all` 一次取好的 `_decision_events()`，逐批读时不必每批再扫一遍 decisions/。"""
+        out = self._read_ungated(batch, _dec)
         if not out:
             return []
         out.sort(key=lambda e: e.order)
         return out if raw else self._gate(batch, out)
 
-    def _read_ungated(self, batch: str) -> list[Event]:
-        """events/ 文件并 decisions/，不过换图源闸、不排序。"""
+    def _read_ungated(self, batch: str, _dec: dict | None = None) -> list[Event]:
+        """events/ 文件并 decisions/，不过换图源闸、不排序。并进来的决定事件给调用方各自一份拷贝（缓存里的是共享的）。"""
         out = self._read_file(batch)
-        dec = self._decision_events().get(f"{self.safe_batch_name(batch)}.jsonl")
+        dec = (self._decision_events() if _dec is None else _dec).get(f"{self.safe_batch_name(batch)}.jsonl")
         if dec:
             have = {e.id for e in out}
-            out += [e.model_copy(deep=True) for e in dec if e.id not in have]
+            out += [_clone_event(e) for e in dec if e.id not in have]
         return out
 
     def _read_file(self, batch: str) -> list[Event]:
@@ -714,15 +743,16 @@ class EventLog:
             self.dropped.pop(batch, None)
         return out
 
-    def batches(self) -> list[str]:
+    def batches(self, _dec: dict | None = None) -> list[str]:
         d = self.events_dir
         names = {p.name for p in d.glob("*.jsonl")} if d.exists() else set()
-        names |= set(self._decision_events())          # 只在 decisions/ 里有的批（搬表后的纯定字批）
+        names |= set(self._decision_events() if _dec is None else _dec)   # 只在 decisions/ 里有的批（搬表后的纯定字批）
         return sorted(n[:-len(".jsonl")] for n in names)      # 按批名排，同搬表前
 
     def iter_all(self, raw: bool = False) -> Iterator[Event]:
-        for b in self.batches():
-            yield from self.read(b, raw=raw)
+        dec = self._decision_events()                  # 整遍读只扫一次 decisions/（2026-12-17，原先每批各扫一次）
+        for b in self.batches(dec):
+            yield from self.read(b, raw=raw, _dec=dec)
 
     def read_cached(self, batch: str) -> list[Event]:
         """同 `read()`，但按批次文件的 (大小, mtime_ns) 记住解析结果，文件一动就重读。
