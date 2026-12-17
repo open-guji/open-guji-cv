@@ -8,6 +8,7 @@
 
 ## [未发版]
 
+- PATCH（12-17，CV4，复盘 P0-3「不变量扫描进 decide_gate」；**指纹变更：仅 decide_gate 自己（只检测、无 Step 读它），别的步不变**）：`decide_gate` 新增 4 项单格不变量检测：`review_without_reason`（flag，送审无原因码）、`provenance_inconsistent`（fail，通道与来源标记矛盾／种子被当人裁）、`simplified_strong_admit`（flag，放行字是强简体字）、`slot_key_unparseable`（flag，格号不能按 cellkey 解析）。不读别的产物、不改任何格、不加参数（`DecideGateParams` 不变，各册 params_hash 不变）。测试 `tests/decide/test_decide_gate.py`。
 - PATCH（12-17，CV4，合并草稿 #2714，GM4 北行日錄：库重跑放行改字 28 格错 3，髮→鬚、圍→圉、席→蓆）：`seed_admit.ref_unsure_min_cov`（书级，缺省 0＝关、关时不进参数 dump、产物逐字节不变）：`match_ref`／`ref_lib` 放行的格，库判非 same 且首位 cov 低于该值 → 不放，doubt `ref_unsure_cov`，落人审（也进 follow_ref 等补放通道的硬疑问名单）。北行推荐 0.98（全拦 3 错、误拦 4 格改送审），由 GM4 定开。**指纹变更：seed_admit（char_decide）代码哈希变，范围同 v0.11.19–22，待 code_equiv 登记**（缺省关）。测试 `tests/decide/test_seed_admit_mj_guards_1202.py`。
 - PATCH（12-17，CV2，GM1-B 问：三国志 06/13/14 去页后剩 85 页「版式表与实际不符、关表更好」要个页型名；**指纹变更：无**（`core/page_kinds.py` 不在任何 Step 的 code_deps，翻出的 `row_segment.layout_off_pages` 值与老写法逐位相同））：`page_kinds` 新页型 `layout_off: [页号…]`（无表页，页号写法同 body／table，如 `"8-20"`），翻成 `row_segment.layout_off_pages`（展开成升序整数）；这些页纯几何切，配合组层 `row_segment.no_table_raise_guard` 一起生效。老写法 `layout_off_pages` 照旧能用、不报错。测试 `tests/core/test_banxin_cols.py`。
 - PATCH（12-17，CV2，批 B 格高③）：`row_segment.tall_cell_veto`（格距倍数，缺省 0＝关，建议 1.5，不进参数 dump、产物逐字节不变）：表格先验选出的格网里有正文大字格高过它×格距、而无先验格网没有时改取无先验格网（汉书 13:33:2 表写 12 字、图上 14 字，末格吞三字高 345）。汉书13 抽 12 页只翻 33:2。指纹：row_segment 变，待 code_equiv。
