@@ -968,6 +968,16 @@ class SeedAdmitParams(BaseModel):
     （数→數、蛰→蟄、禄→祿）。就是 v1 `seeding.ref_admit_char` 的规则；v2 选字不经它，所以清单（#2475）对 v2 一直没用，这个开关把它接上。
     `replace_form: lib` 只管 `match_replace` 且不看清单，两者互不替代；开关与它并开时本规则后跑，只改整理本字在清单里的格。
     形式上只作用于整理本参校字（`align_char`）；库首位就是简体本身（底本真刻简俗写）、库首位是别的字时不动。"""
+    ref_simplified_veto: bool = True
+    """简体字闸（CV4 2026-12-17，CV0 定修法；脉经 2:29:2:13a／4:36:11:4b 参校简体「实」进文本，GM2 全库扫出 186 格明显简体）：缺省**开**
+    （关＝旧行为；缺省开时不进参数 dump）。所有通道共用的最后一道（`_ref_simplified_pass`，排在各放行通道之后）：已放行、非人裁、放行字就是整理本字
+    （现役对位或坐标对位）的格，若放行字是**简体**——纯简体清单 `config/dicts/simplified_refs.txt` 里的字，或库首位候选是它的繁体
+    （`config/hanzi/core/edges.tsv` 里 relation=simp、≥2 个简繁来源的 (繁, 简) 对，如 實→实）：
+    - 库判 same 且首位就是这个字（图证认它，刻本真是简俗写：脉经 粮／热）→ 不动；
+    - 库首位恰是它的繁体 → 换成库首位繁体、保持放行（`evidence.ref_simplified.via=lib_swap`）；
+    - 其余（库首位不是对应繁体）→ 退回待审、不改字（doubt `ref_simplified`，`evidence.ref_simplified.via=list|lib_top_no_swap`）。
+    与 `ref_simplified_lib`（缺省关，只管 match_replace／match_ref_weak／match_margin 三通道）、`follow_ref_skip_simplified`（缺省关，只管异体对路径）并存、互不依赖；
+    本闸覆盖 match_ref／rare_ref／follow_ref／edge_pair／context／coord 等所有通道。书若本来就是简体字录文，书层写 `false`。"""
     ref_error_table: dict[str, str] = Field(default_factory=dict)
     """书级词条字表（CV4 2026-12-02；缺省空＝不生效、空时不进参数 dump、逐字节不变）：整理本系统性错字 → 真字，如全唐文 `{矒: 髠}`
     （整理本把 髠 U+9AE0 写成 矒；注意不是整理本原有的 髡 U+9AE1）。**只拦表里的字**：本格已放行、非人裁、放行字是表里的错字、

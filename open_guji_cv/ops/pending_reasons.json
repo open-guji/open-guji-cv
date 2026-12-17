@@ -223,6 +223,14 @@
    "reviewer": "llm_then_human",
    "priority": 53
   },
+  "ref_simplified": {
+   "code": "R05",
+   "category": "reference",
+   "route": "human",
+   "owner": "CV4",
+   "reviewer": "human",
+   "priority": 54
+  },
   "ref_none_solo": {
    "code": "R04",
    "category": "reference",
