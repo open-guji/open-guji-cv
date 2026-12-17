@@ -20,13 +20,13 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 771,
+ "n_groups": 772,
  "n_registry": 185,
- "n_pair_groups": 586,
- "n_pairs": 725,
+ "n_pair_groups": 587,
+ "n_pairs": 726,
  "n_by_type": {
   "near": 450,
-  "variant": 321
+  "variant": 322
  },
  "n_groups_by_src": {
   "font": 68,
@@ -34,17 +34,17 @@
   "human": 39,
   "near_groups": 521,
   "registry": 185,
-  "shape": 140
+  "shape": 141
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "shape": 140
+  "shape": 141
  },
  "n_pairs_by_class": {
-  "same": 226,
+  "same": 227,
   "one": 43,
   "related": 57,
   "veto": 80,
@@ -54,7 +54,7 @@
   "font": 128,
   "ids": 307,
   "books": 95,
-  "hand": 112,
+  "hand": 113,
   "none": 83
  },
  "books": [],
@@ -27540,6 +27540,48 @@
     "shape"
    ],
    "type": "near"
+  },
+  "p:眾衆": {
+   "chars": [
+    "眾",
+    "衆"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "眾衆": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
   },
   "p:睢雎": {
    "chars": [
