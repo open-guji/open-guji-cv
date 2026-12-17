@@ -8,6 +8,10 @@
 
 ## [未发版]
 
+## [0.11.28] - 2026-12-17
+
+> 发版说明（CV2）：PATCH，从 v0.11.27 切 dev 头（9d6fff21）。含批 D 的两项缺省关 row_segment 开关：`period_frame_check`（页周期×格数对账，建议 0.2）、`short_cell_veto`（矮格硬否决，建议 0.6），按页开靠页级开关表（逐册表见 ai-team domain/CV/A22/列尾版框带-GUJI-792-1215/批D页级开关表-1217/）。**指纹变更：无**（`check_fp_change --base v0.11.27`：0 步变，两键缺省关、不进 dump，产物逐字节同，已登 code_equiv）。不含：夹注缝落字 `jiazhu_seam_snap`（v0.11.29）。
+
 - PATCH（12-17，CV2，批 B 格高①）：`row_segment.period_frame_check`（相对差，缺省 0＝关，建议 0.2，不进参数 dump、产物逐字节不变）：本页各列「版框高÷n_body_slots」的中位数与页周期差超过它、且各列该值一致（极差 <10%）时，页周期改用中位数（汉书13 p89 稀疏页周期锁 70、实 121.8）。指纹：row_segment 变，待 code_equiv。
 
 - PATCH（12-17，CV2，批 B 格高②下界）：`row_segment.short_cell_veto`（格距倍数，缺省 0＝关，建议 0.6，不进参数 dump、产物逐字节不变）：中选格网里有列内（非首尾）正文大字格矮过它×格距、而无先验格网矮格更少时改取无先验格网（与 `tall_cell_veto` 同一处）。汉书13 p2 c4 验过（3.05 倍高格＋0.55 矮格 → 正常）。指纹：row_segment 变，待 code_equiv。
