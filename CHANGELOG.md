@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（12-17，CV0，GUJI-792 按页定点重放；**指纹变更：无**，check_fp_change 0 步变）：新增**页级开关表**（`core/page_switch.py`）。书配置写 `page_switches: <corpus 下 jsonl>`（一行 `{"book","step","pages","set","why"}`，检测器生成），表里列的页这一步跑时参数叠上 `set`，按页 token 进这一页的指纹，没列的页指纹逐位不变、照旧新鲜；条目记 `page_switch`（不进指纹），`stale_reason` 报「页级开关变了」（manager pack_purity 不当混版本），格级复用见 token 变了不复用。各步 `run_page` 在注册处包一层（同 `_cpl_page_view`），不改步代码。配了文件读不到报错；字段不认识跑这页时报错。测试 `tests/core/test_page_switch.py`。
+
 - PATCH（12-17，CV2，GM1-B 问：三国志 06/13/14 去页后剩 85 页「版式表与实际不符、关表更好」要个页型名；**指纹变更：无**（`core/page_kinds.py` 不在任何 Step 的 code_deps，翻出的 `row_segment.layout_off_pages` 值与老写法逐位相同））：`page_kinds` 新页型 `layout_off: [页号…]`（无表页，页号写法同 body／table，如 `"8-20"`），翻成 `row_segment.layout_off_pages`（展开成升序整数）；这些页纯几何切，配合组层 `row_segment.no_table_raise_guard` 一起生效。老写法 `layout_off_pages` 照旧能用、不报错。测试 `tests/core/test_banxin_cols.py`。
 - PATCH（12-17，CV2，批 B 格高③）：`row_segment.tall_cell_veto`（格距倍数，缺省 0＝关，建议 1.5，不进参数 dump、产物逐字节不变）：表格先验选出的格网里有正文大字格高过它×格距、而无先验格网没有时改取无先验格网（汉书 13:33:2 表写 12 字、图上 14 字，末格吞三字高 345）。汉书13 抽 12 页只翻 33:2。指纹：row_segment 变，待 code_equiv。
 

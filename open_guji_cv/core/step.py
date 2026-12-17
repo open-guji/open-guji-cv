@@ -95,6 +95,9 @@ def _cpl_page_view(run_page: Callable) -> Callable:
 def register_step(cls: type["Step"]) -> type["Step"]:
     if cls.spec.id in CPL_PAGES_STEPS and not getattr(cls.run_page, "_cpl_page_view", False):
         cls.run_page = _cpl_page_view(cls.run_page)  # type: ignore[method-assign]
+    if not getattr(cls.run_page, "_page_switch_view", False):
+        from .page_switch import page_view      # 页级开关表（core/page_switch.py）：点名页叠参数，不改各步代码
+        cls.run_page = page_view(cls.run_page)  # type: ignore[method-assign]
     inst = cls()
     sid = inst.spec.id
     if sid in STEPS and type(STEPS[sid]) is not cls:
@@ -384,6 +387,9 @@ class RunContext:
         ——它是用户在书 yaml 里的明确配置，不该被下面几个"按本书 convenience
         默认值"的函数抢先占了"仍是默认值"这个判据的位置（见该函数文档）。
         """
+        held = getattr(self, "_page_params", None)
+        if held and step.spec.id in held:   # 页级开关表点名的页正在跑（core/page_switch.page_view）
+            return held[step.spec.id]
         memo = self._params_memo
         if memo is not None and step.spec.id in memo:
             return memo[step.spec.id]

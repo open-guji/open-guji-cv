@@ -401,6 +401,19 @@ def _self_payload(step: Step, book: BookSpec, ph: str) -> dict:
     return payload
 
 
+def _page_tokens(step: Step, book: BookSpec, page: int) -> dict[str, str]:
+    """按页进指纹的键：参校本形态（`ref_profile`）、页级开关表（`page_switch`，`core/page_switch.py`）。没有就空，指纹逐位不变。"""
+    from .page_switch import token as _ps_token
+    out = {}
+    tok = ref_profile_token(step, book, page)
+    if tok:
+        out["ref_profile"] = tok
+    ps = _ps_token(book, step.spec.id, page)
+    if ps:
+        out["page_switch"] = ps
+    return out
+
+
 def ref_profile_token(step: Step, book: BookSpec, page: int) -> str | None:
     """按页进指纹的参校本形态（`StepSpec.ref_profile_aware`）：声明了非 column 的页给 `"<kind>:<ref>"`，其余 None
     （不写键，指纹逐位不变）。不进 `self_hash`——读它的步（align_ref、row_segment）不做格级复用。"""
@@ -591,15 +604,17 @@ class Engine:
         ph = params_hash(p, step.spec.soft_params, step.spec.path_params)
         if ups is None:
             return None, None, ph
-        payload = {**_self_payload(step, self.book, ph), "upstream": ups}
-        tok = ref_profile_token(step, self.book, page)
-        if tok:
-            payload["ref_profile"] = tok
+        payload = {**_self_payload(step, self.book, ph), "upstream": ups, **_page_tokens(step, self.book, page)}
         fp = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24]
         return fp, ups, ph
 
     def self_hash(self, step: Step) -> str:
         return self_hash(step, self.book, self._params(step))
+
+    def _page_switch(self, step: Step, page: int) -> str | None:
+        """条目记的页级开关 token（`ManifestEntry.page_switch`，不进指纹）。"""
+        from .page_switch import token
+        return token(self.book, step.spec.id, page)
 
     def _corpus_fields(self, step: Step) -> dict:
         """写进条目的语料钉（只给 `stale_reason` 用，不进指纹）：读语料的步记总号与内容串，没钉记 0／空串；别的步不记。"""
@@ -729,10 +744,7 @@ class Engine:
             ph = entry.params_hash            # 参数只差封存过的改名变化：按条目记的参数比
         elif old == ups:
             return False
-        payload = {**_self_payload(step, self.book, ph), "upstream": old}
-        tok = ref_profile_token(step, self.book, page)
-        if tok:
-            payload["ref_profile"] = tok
+        payload = {**_self_payload(step, self.book, ph), "upstream": old, **_page_tokens(step, self.book, page)}
         if hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24] == entry.fingerprint:
             return True
         now = book_dep_values(step, self.book)
@@ -773,6 +785,10 @@ class Engine:
             return "参数变了"
         if (entry.upstream or {}) != (ups or {}):
             return "上游产物变了"
+        from .page_switch import token as _ps_token
+        ps = _ps_token(self.book, step.spec.id, page)
+        if ps != entry.page_switch:
+            return f"页级开关变了：{entry.page_switch or '无'}→{ps or '无'}"
         cr = self._corpus_reason(step, entry, ph)
         if cr:
             return cr
@@ -1074,6 +1090,7 @@ class Engine:
                                            params_hash=ph, upstream=ups or {},
                                            code_rev=self._rev, **self._cv, elapsed=round(elapsed, 3),
                                            self_hash=self.self_hash(step), **self._corpus_fields(step),
+                                           page_switch=self._page_switch(step, pg),
                                            soft=soft_values(step, self.ctx.params_for(step)),
                                            param_parts=param_parts(self._params(step), step.spec.soft_params,
                                                                    step.spec.path_params),
@@ -1220,6 +1237,7 @@ class Engine:
                                            params_hash=ph, upstream=ups or {},
                                            code_rev=self._rev, **self._cv, elapsed=round(elapsed, 3),
                                            self_hash=self.self_hash(step), **self._corpus_fields(step),
+                                           page_switch=self._page_switch(step, pg),
                                            soft=soft_values(step, self.ctx.params_for(step)),
                                            param_parts=param_parts(self._params(step), step.spec.soft_params,
                                                                    step.spec.path_params),
