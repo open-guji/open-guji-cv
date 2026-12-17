@@ -514,7 +514,14 @@ class AlignRefParams(BaseModel):
     page_fill: int = 0
     """页级补位（2026-12-10，CV4，全唐文 044–120 无参校格；做法见 `align_ref_fill` 模块头）。**0＝关（缺省，不进参数哈希）**；1＝开。
     文本对位与坐标对位都没给字的格所在的列，在本页半叶（页钉位或常规 8-gram 偏移）前后几行里按整列 difflib 挑最像的一行补字，
-    补回的字写进 `chars`（`src=page_fill`）并出 `cell_ref_kind`；采信闸同 `label_page`；不单独构成放行。"""
+    补回的字写进 `chars`（`src=page_fill`）并出 `cell_ref_kind`；采信闸同 `label_page`；不单独构成放行。
+    2＝整半叶文字流对位（2026-12-17，GUJI-794，CV2 原型 → CV0）：不按列挑行，把本页全部格按阅读顺序连成一串、
+    半叶逐列本连成一条文字流做全局对齐，整理本分行与书影不一致（一列跨两行、差一格）也配得上；
+    邻格严格相同 ≥ `flow_min_same` 格才收、整半叶严格相同格数不到参校字数一半整页不认，输出口径同 1（等字进 `chars`，`src=page_flow`；其余只记 `ref_hint`／`cell_ref_kind`）。"""
+    flow_min_same: int = 3
+    """`page_fill: 2`：格前后各 `flow_window` 格里机器字＝参校字（严格相同）至少几格，这一格的对位才认（CV2 原型口径）。"""
+    flow_window: int = 3
+    """`page_fill: 2`：算邻格一致度时前后各看几格。"""
     fill_min_ratio: float = 0.6
     """`page_fill`：整列与参校行的 difflib 相似度下限。"""
     fill_margin: float = 0.08
@@ -762,6 +769,9 @@ class AlignRefParams(BaseModel):
                 d.pop(k, None)
         if isinstance(d, dict) and not self.page_fill:
             for k in ("page_fill", "fill_min_ratio", "fill_prior", "fill_line_pad", "fill_min_gap"):
+                d.pop(k, None)
+        if isinstance(d, dict) and self.page_fill != 2:
+            for k in ("flow_min_same", "flow_window"):
                 d.pop(k, None)
         if isinstance(d, dict) and not self.title_whole_match:
             for k in ("title_whole_match", "title_min_len", "title_min_ratio", "title_max_hits"):
@@ -1061,7 +1071,8 @@ class AlignRefStep(Step):
             pin = page_pin(p, ctx.book.id, page)
             query = "".join(t[-1] for t in _norm_slots(slots))
             box = F.locate_leaf(p, ctx.book.id, page, pin, query, _corpus_index(p.corpus))
-            new, kinds = F.fill_columns(ar, ctx.book.id, page, slots, p, lo_hi=box)
+            fill = F.fill_flow if p.page_fill == 2 else F.fill_columns
+            new, kinds = fill(ar, ctx.book.id, page, slots, p, lo_hi=box)
         # 全唐文 044–120 回放（12-11）：补回字与人裁一致——等字（参校＝机器）7/7，机器≠参校（replace）只 4/11（袷祫、為爲等异体、参校本归一）。
         # 机器≠参校的补回字不进 chars（不进放行链，守 12-10「机器字≠参校字不得盲读」），只记 ref_hint（点校候选）＋ cell_ref_kind=diff。
         if new:
