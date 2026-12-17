@@ -146,6 +146,42 @@ def kinds_diff(old_yaml: str, new_yaml: str) -> dict[str, dict[str, list[int]]]:
     return out
 
 
+#: 开关 → 页级开关表里 `set` 的值（核心 `core/page_switch.py` 的 jsonl：{"book","step","pages","set","why"}）
+SET_VALUES = {
+    ("cut_gate", "seam_band_erase"): True,
+    ("cell_shrink", "patch_line_erase"): {},
+    ("row_segment", "no_table_raise_guard"): True,
+    ("row_segment", "roster_title_dp"): True,
+}
+
+
+def _compress(pages: list[int]) -> list:
+    """升序页号 → `[3, "10-14", 20]`（连续 ≥3 页写区间）。"""
+    out, i = [], 0
+    ps = sorted(set(pages))
+    while i < len(ps):
+        j = i
+        while j + 1 < len(ps) and ps[j + 1] == ps[j] + 1:
+            j += 1
+        out.extend([ps[i]] if j - i < 2 else [f"{ps[i]}-{ps[j]}"] if j > i else [ps[i]])
+        if 0 < j - i < 2:
+            out.append(ps[j])
+        i = j + 1
+    return out
+
+
+def to_jsonl_lines(book_id: str, switches: dict, why: str) -> list[str]:
+    """检测器结果 → 页级开关表的行（一个步骤一个开关一行；没有命中页的开关不写行）。"""
+    lines = []
+    for step, d in switches.items():
+        for sw, pages in d.items():
+            if not pages or (step, sw) not in SET_VALUES:
+                continue
+            lines.append(json.dumps({"book": str(book_id), "step": step, "pages": _compress(pages),
+                                     "set": {sw: SET_VALUES[(step, sw)]}, "why": f"{sw} 检测器 {why}"}, ensure_ascii=False))
+    return lines
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("book", nargs="?")
@@ -153,6 +189,8 @@ def main(argv=None) -> int:
     ap.add_argument("--pages")
     ap.add_argument("--items", default="seam_band,patch_line,no_table,roster")
     ap.add_argument("--out")
+    ap.add_argument("--jsonl", help="同时写页级开关表 jsonl（核心 core/page_switch.py 格式，放册 corpus 下，书配置写 page_switches: <相对路径>）")
+    ap.add_argument("--why", default="affected_pages.py v1", help="写进 jsonl why 的检测器名与版本")
     a = ap.parse_args(argv)
     if a.kinds_diff:
         res = kinds_diff(*a.kinds_diff)
@@ -178,6 +216,8 @@ def main(argv=None) -> int:
         sw.setdefault("row_segment", {})["no_table_raise_guard"] = no_table(ctx, pages)
     if "roster" in items:
         sw.setdefault("row_segment", {})["roster_title_dp"] = roster(ctx, pages)
+    if a.jsonl:
+        open(a.jsonl, "w", encoding="utf-8").write("\n".join(to_jsonl_lines(a.book, sw, a.why)) + "\n")
     out = {"book": a.book, "n_pages_scanned": len(pages), "switches": sw}
     txt = json.dumps(out, ensure_ascii=False, indent=1)
     if a.out:
