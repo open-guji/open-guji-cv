@@ -95,6 +95,44 @@ def seam_erase(bbox_col, cell_x0: float, seam_top, seam_bottom, box) -> np.ndarr
     return m[yi][:, xi]
 
 
+def seam_band_rows(gray: np.ndarray, thr: int, y_lo: float, y_hi: float, frac: float = 0.7, pad: int = 1,
+                   margin_pct: float = 4.0, low: float = 0.3, gap: int = 8) -> np.ndarray | None:
+    """整页横向通栏黑带的行掩码（长度＝页高；`seam_band_erase`）：行上 `margin_pct`% 到 `100-margin_pct`% 这一段墨占比 ≥ `frac`，
+    且行在 [y_lo, y_hi]（所有字框的上下范围）之内——版框上下横线在这个范围之外不动。前后各扩 `pad` 行。没有返回 None。"""
+    H, W = gray.shape
+    a, b = int(W * margin_pct / 100.0), int(W * (1 - margin_pct / 100.0))
+    if b - a < 8:
+        return None
+    y0, y1 = max(0, int(y_lo)), min(H, int(y_hi))
+    if y1 - y0 < 2:
+        return None
+    frac_row = (gray[y0:y1, a:b] < thr).mean(1)
+    seed = frac_row >= frac
+    if not seed.any():
+        return None
+    # 滞回：缝常是几条粗细不一的带夹着残缺行（中缝处断开、只有五六成），把与种子行相隔 ≤ gap 行、墨占比 ≥ low 的行并进来
+    # （文字行本身很少有连成一片 ≥ low 的横向墨，且必须靠着一条 ≥ frac 的通栏行才收）
+    cand = frac_row >= low
+    hit = seed.copy()
+    n = len(frac_row)
+    for i in np.nonzero(seed)[0]:
+        for step in (-1, 1):
+            j, miss = i + step, 0
+            while 0 <= j < n and miss <= gap:
+                if cand[j]:
+                    hit[j] = True
+                    miss = 0
+                else:
+                    miss += 1
+                j += step
+    if pad > 0:
+        k = np.ones(2 * pad + 1, np.uint8)
+        hit = np.convolve(hit.astype(np.uint8), k, "same") > 0
+    out = np.zeros(H, bool)
+    out[y0:y1] = hit
+    return out
+
+
 def page_threshold(gray: np.ndarray, base: int = 128, k: float = 0.8) -> int:
     """二值门槛：原图本是黑白就用 128；灰度／彩色扫描取页级 Otsu×k 与 128 的小者（纸色深、有污渍时 128 会把底色连成大块）。"""
     if np.unique(gray[::8, ::8]).size <= 4:

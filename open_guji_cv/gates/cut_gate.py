@@ -187,6 +187,13 @@ class CutGateParams(BaseModel):
     #: 另记 `nb_rect`（照矩形量的旧值）。拦截档（`foreign_hold_nb`）两条都要：照矩形量 ≥ `foreign_hold_nb`（阈值是按它标定的）
     #: 且抹墨后仍 ≥ `foreign_nb_min`（字块里确实还留着邻字墨）。
     seam_mask: bool = True
+    #: **拼接缝黑带当遮挡**（2026-12-17，CV2；缺省关，关时不进参数 dump、产物逐字节不变）：整页横向通栏的黑缝（扫描拼接缝，
+    #: 一行里墨占页宽 ≥ `seam_band_frac`、跨页心之外的版面，粗 10–20px）横穿整页各列，字框质量模型把它当「外来墨」给高分、
+    #: 外来墨自检也按缝报，整页缝处的格被拦成 `seg_defect`（后汉书 18/22/23/24/30/31，GUJI-792）。开了以后量字框前先把这类
+    #: 通栏行（只看所有字框上下范围之内的行，版框上下横线不动）从灰度图里抹白（前后各多抹 `seam_band_pad` 行去毛边）。
+    seam_band_erase: bool = False
+    seam_band_frac: float = 0.7
+    seam_band_pad: int = 1
     foreign_nb_min: float = 0.1
     foreign_out_min: float = 0.03
     frame_line_rows: int = 3
@@ -362,6 +369,10 @@ class CutGateParams(BaseModel):
                 d.pop("cut_inward_gap_exempt", None)     # 同上
             if self.cut_inward_gap_blob:
                 d.pop("cut_inward_gap_blob", None)       # 同上
+            if not self.seam_band_erase:
+                d.pop("seam_band_erase", None)           # 缺省关不进 dump
+                d.pop("seam_band_frac", None)
+                d.pop("seam_band_pad", None)
             if self.seam_mask or not (self.foreign_ink or self.cell_quality):
                 d.pop("seam_mask", None)                 # 缺省开（2026-12-09 起）不进 dump，写 false 才进；两项自检都关着时这个键没有意义
             if self.foreign_hold_nb == 0.0:
@@ -784,6 +795,24 @@ def _wide_pair_shape(gray, box, thr: int, aspect: float) -> bool:
     return patch.size > 0 and js.wide_pair_like(patch, thr, aspect)
 
 
+def _seam_band_clean(gray: np.ndarray, chars, p: CutGateParams) -> np.ndarray:
+    """`seam_band_erase`：把整页横向通栏黑缝的行抹白（只动所有字框上下范围之内的行），返回新图；没有就原样返回。"""
+    if not p.seam_band_erase:
+        return gray
+    from .cell_foreign import seam_band_rows
+    W = gray.shape[1]
+    ys = [(to_tl(c.bbox_page, W)[1], to_tl(c.bbox_page, W)[3]) for col in chars.columns for c in col.chars
+          if c.cell_type == "char" and c.bbox_page]
+    if not ys:
+        return gray
+    rows = seam_band_rows(gray, page_threshold(gray), min(a for a, _ in ys), max(b for _, b in ys), p.seam_band_frac, p.seam_band_pad)
+    if rows is None or not rows.any():
+        return gray
+    out = gray.copy()
+    out[rows] = 255
+    return out
+
+
 def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
     """字框外来墨自检（见 `CutGateParams.foreign_ink`）：就地给格级闸各列加旗，只加旗、不动拦。"""
     try:
@@ -793,6 +822,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         return
     if gray is None or getattr(gray, "ndim", 0) != 2:
         return
+    gray = _seam_band_clean(gray, chars, p)
     W = gray.shape[1]
     thr = page_threshold(gray)
     periods = {cc.col: cc.period for cc in (cells.columns if cells is not None else [])}
@@ -1032,6 +1062,7 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     gray = ctx.raw_page(page)
     if gray is None or getattr(gray, "ndim", 0) != 2:
         raise RuntimeError(f"cut_gate p{page:04d}：cell_quality 开着但取不到灰度原图")
+    gray = _seam_band_clean(gray, chars, p)
     W = gray.shape[1]
     periods = {cc.col: cc.period for cc in (cells.columns if cells is not None else [])}
     pinned = manual_cell_keys(cells)
