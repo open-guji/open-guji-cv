@@ -91,7 +91,7 @@ class ColumnGeometryParams(BaseModel):
     #: **只对这些页型回落先验**（2026-12-17，CV0 定 period_prior 118 扉页方案：按页型跳、不加例外表；汉书 02:2 扉页自相关估出别的周期，
     #: 118 的先验把整页拉歪）。缺省 None＝照旧（所有页都过 `period_prior_tol`），关着不进参数 dump、产物逐字节不变；
     #: 写 `[body]` ＝只对页型 body 的页回拉，封面／表格／职名页（点名 `row_segment.roster_pages` 的页记 roster）照估页级周期。
-    #: 页型取 `border_detect_gate` 产物的 `page_type`。⚠ roster 页来自 row_segment 参数，改 `roster_pages` 后本步不会自己过期，要手动重放。
+    #: 页型取 `border_detect_gate` 产物的 `page_type`。roster 页来自 row_segment 参数，按页进指纹（`engine.period_kind_token`），改 `roster_pages` 只让进出名单的页过期。
     period_prior_tol_kinds: list[str] | None = None
     #: **半文半表页按列标表**（GUJI-772，2026-11-16，史記年表卷首／卷末页一半表一半正文）：`{页: [列号…]}`，列号同
     #: 产物 col（图上右起第几列，从 1 起；产物 quad／box 是右上原点，x 小的列在图右边），写法同页号（`["1-5"]`、`[6, 7]`）。点名的列按版式事实拒收（拒因前缀
