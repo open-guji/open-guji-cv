@@ -136,3 +136,23 @@ def test_same_id_in_events_and_decisions_not_doubled(tmp_path):
                                                     encoding="utf-8")
     assert len(list(iter_event_dicts(tmp_path / "events"))) == 1
     assert len(EventLog(tmp_path).read("b")) == 1
+
+
+def test_migrated_row_uses_columns_not_envelope():
+    """按 u 迁册名的 `~mv` 行（脉经 2:72:11:19 穀，CV4 12-17）：专列是新册名新格号、信封 target 还是旧的——读出要用专列，
+    否则 human_chars 的册前缀筛掉它、人裁不生效。没有 migrated_from 的行信封原样（见 test_roundtrip_lossless）。"""
+    old = {"id": "evt_keep-human-x_000002", "ts": "2026-12-04T06:19:39Z", "batch": "keep-human-x", "seq": 2, "actor": "user",
+           "kind": "confirm", "reviewer": "Sheldon",
+           "target": {"step": "seed_admit", "unit": "cell", "key": "02:72:11:19", "book": "02", "page": 72, "col": 11,
+                      "slot": 19, "anchor": {"u": 17433}},
+           "payload": {"v": "confirm", "shape": "穀", "level": "human", "by": "Sheldon", "channel": "script"}}
+    row = _row(old)
+    row.update(id=old["id"] + "~mv", book="2", cell_key="2:72:11:19")
+    row["extra"]["migrated_from"] = {"id": old["id"], "book": "02", "cellKey": "02:72:11:19"}
+    from open_guji_cv.feedback.events import Event
+    e = Event.model_validate(row_to_event_dict(row))
+    assert (e.target.book, e.target.key, e.target.page, e.target.col, e.target.slot) == ("2", "2:72:11:19", 72, 11, 19)
+    assert e.target.anchor == {"u": 17433} and e.payload["shape"] == "穀" and is_user_ruling(e)
+    # 没标 migrated_from 的行：信封原样
+    row2 = _row(old); row2.update(book="2", cell_key="2:72:11:19")
+    assert row_to_event_dict(row2)["target"]["key"] == "02:72:11:19"

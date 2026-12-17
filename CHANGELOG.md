@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（12-17，CV4，脉经 2:72:11:19 人裁穀 没生效的根因；**指纹变更：无**——只改事件读口，各步产物代码哈希不变，但读到的人裁变多，脉经第 2 册 char_decide 需局部重算）：`core/decision_rows.row_to_event_dict`：`extra.migrated_from` 的行（MJ 12-16 按 u 迁册名的 `~mv` 行，脉经 64 行，其中人裁 confirm 48）只改了表的 book／cell_key 专列，信封 `_ev.target` 仍是旧册名旧格号（`02:72:11:19`），读口照信封还原，`human_chars` 的册前缀筛（`key.startswith('2:')`）把它们全部筛掉，人裁等于没读。现在迁过的行 target.book／key（及纯数字格号的 page／col／slot）以专列为准；没迁的行信封原样。测试 `tests/feedback/test_text_decision.py::test_migrated_row_uses_columns_not_envelope`。
+
 - PATCH（12-17，CV2，CV0 定汉书 02:2 卷首题名页；**指纹变更：无**——新页型 `juanshou` 缺省空，`column_geometry` 已登 code_equiv 对 dev 127816b0 后汉书18 12 页逐字节相同）：页型 `page_kinds.juanshou`（卷首题名页：大字题名＋撰人官衔＋正文，切法同正文）→ `column_geometry`／`column_gate.juanshou_pages`（**软参数**：不进 params_hash，`engine.period_kind_token` 在 `period_prior_tol_kinds` 开着时给点名页 `juanshou` 按页进指纹）；`period_tol_applies` 认 juanshou：写 `[body]` 时卷首页不回拉书级先验。测试 `tests/core/test_period_tol_kinds.py`。
 
 - PATCH（12-17，KX 康熙字典第 3 册，用户令「圆圈统一处理」；**指纹变更：无**——`seed_admit.symbol_shape_gap` 缺省关、关时不进参数 dump、产物逐字节不变，开着的册 char_decide 起过期）：`symbol_shape_gap`（书级，缺省 False）：`symbol_shape` 再放宽到「参校位无字（无对位条目或空格位）」——不再要求格往符号上靠（放行字／库首位在 `symbol_shape_from`、或 5-b symbol 提示），由判形（环带、方圆、空心）独立作证，放行为 ○。起因：第 3 册 14 格清楚的圈，参校（四库抄本）此位缺、库首位是 巴／說／爲／白／向 等零散字，`symbol_shape_from` 逐字追加追不完（12-10 试过，14 格全对）。整理本此位有别的字、圈里有字（圈增／圈二）、图不是圈、人裁、occluded／excluded 照旧不放。书层写 `params.char_decide.symbol_shape_gap: true`。测试 `tests/decide/test_seed_admit_symbol_shape.py`。
