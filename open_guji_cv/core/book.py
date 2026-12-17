@@ -41,6 +41,9 @@ class BookSpec:
     #: 在注册处换、不改步代码）。各步自己显式写的 `chars_per_line`／`n_body_slots`／`expected_slots` 参数仍优先。
     #: 缺省空；空时行为与指纹逐位相同（不进 `book_deps`，写了由 `engine._self_payload` 加键 `cpl_pages`）。
     chars_per_line_pages: dict[int, int] = field(default_factory=dict)
+    #: 页级开关表（yaml 的 `page_switches:`，corpus 下相对路径；2026-12-17 GUJI-792 按页定点重放，`core/page_switch.py`）：
+    #: `{步: {页: {参数字段: 值}}}`，只取本册的行。没配是空表，产物与指纹逐位同旧。
+    page_switches: dict[str, dict[int, dict]] = field(default_factory=dict)
     #: 版式大类（`keben`／`modern`）：选缺省管线（`core/pipeline.default_pipeline_id`），现代书的字形库分域
     #: `modern:<册>`。**不是**书 ID、也不是版本名——书 ID 是 `book_id`（字形库里记作 `meta.book_edition`），
     #: 导出用的版本名是 `book_edition`，本书用字账的键是 `params.seed_admit.edition`。
@@ -768,6 +771,11 @@ def parse_cells_spec(pages: str, book: str) -> set[str]:
     return ids
 
 
+def _load_page_switches(rel, book_id: str) -> dict[str, dict[int, dict]]:
+    from .page_switch import load
+    return load(rel, str(book_id))
+
+
 def load_book(book_id: str, books_dir: Path | None = None) -> BookSpec:
     path = _book_yaml_path(book_id, books_dir)
     if not path.exists():
@@ -790,6 +798,7 @@ def load_book(book_id: str, books_dir: Path | None = None) -> BookSpec:
         chars_per_line=(None if "chars_per_line" in d and d["chars_per_line"] is None
                         else int(d.get("chars_per_line", 21))),
         chars_per_line_pages=_load_cpl_pages(d.get("chars_per_line_pages")),
+        page_switches=_load_page_switches(d.get("page_switches"), d.get("id", book_id)),
         edition=d.get("edition", "keben"),
         dev_set=[int(p) for p in d.get("dev_set", [])],
         sets={str(k): [int(p) for p in v]
