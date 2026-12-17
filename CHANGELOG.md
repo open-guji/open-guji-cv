@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+- PATCH（12-17，CV4，CV3／ZM 殿本 删→刪：书层 codepoints 删→刪，简体字闸不应退审；**指纹变更：seed_admit（char_decide）代码哈希变，同 v0.11.19／20 一批过期范围；只影响配了 codepoints 的书且放行字在强简体清单里**）：`_ref_simplified_pass` 加 `canon`（`book.canonical_char`，仅书配了 codepoints 时传）——放行字被码位表统一到别的码位，或库首位与放行字经码位表同码，闸不动（收尾落码位照常改成书定的码位）。
+
 
 - PATCH（12-17，CV1，CV2 转来全上古文 002:88、012:2 列尾网点藏印）：`seal_detect.halftone`（缺省 false＝关，不进参数 dump，产物逐字节不变）：只数版框内中等墨点的 100px 密度块（峰值≥18、宽高 0.12–0.45 版框宽、墨多半在大连通块里的正文块排除），记一方 `crisp`（source=density、无 template，下游按框重叠量，不触发整页大印标记）。全上古文 002（168 页）＋012（179 页）实扫只出 5 方且全是真印（002:2/28/88、012:2/178），0 误报。要用的书在书层写 `seal_detect: {halftone: true}`。
 
