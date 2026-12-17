@@ -8,6 +8,14 @@
 
 ## [未发版]
 
+## [0.11.27] - 2026-12-17
+
+> 发版说明（CV2）：PATCH，从 v0.11.26 切 dev 头（60b79c82）。批 D 的真改产物项全部缺省关：`row_segment.tall_cell_veto`、`cut_gate.ring_flag_min`／`cells_ring`（夹注线），按页开靠页级开关表。CV4 的 `decide_gate`（不变量检测缺省关、依赖锚）、`char_decide` 等价登记（以 v0.11.25 为基线）、KX 的 `align_ref.page_fill: 3`（缺省关）、`seed_admit.symbol_shape_gap`（缺省关）、CV4 影子闸缺依赖不再静默弃权（7926f892）同随本版。**指纹变更：decide_gate 对 v0.11.24–26 过期，对 v0.11.23 不过期；其余步对 v0.11.26 指纹不变**（以 `check_fp_change --base v0.11.26` 为准）。不含：short_cell_veto、period_frame_check、夹注缝落字（后续 PATCH）。
+>
+> **环境要求（CV4）**：7926f892 之后影子闸缺依赖（pandas）会直接报错拒跑、不再静默弃权；各云端会话和执行机的 venv 都要装 `.[shadow]`（pandas、scikit-learn==1.9.1）。
+>
+> 核对（CV2）：row_segment 在汉书35 10 页对 v0.11.26 逐字节相同；row_segment、column_gate 的规范指纹回到 v0.11.23 的值（v0.11.26 因 layout_off 页型、juanshou 软参数未登 code_equiv 而与之不同，本版补登），decide_gate 回到 v0.11.23 的 c2089c9a。
+
 - PATCH（12-17，CV4，MJ 查出脉经第 2 册 12:6:11 并→井 错放的真因；**指纹变更：无**——`shadow/gate`、`preflight` 不在任何步骤的 code_deps，依赖齐全的机器产物逐字节不变）：影子闸缺依赖不再静默弃权。此前 `ShadowGate.judge`／`promote_judge` 把任何异常都当「单格信号异常→弃权」，本机没装 `.[shadow]`（缺 pandas）时 `scores` 抛 ModuleNotFoundError，整册每格都 `abstain:error`，`shadow_veto` 形同没开、产物里看不出来（脉经 2 的 seg1217、hum48 两轮都没跑影子，12:6:11 井 context 放行、20:6:18b／23:1:14a 通道变了）。现在 `ImportError` 直接抛（该页 char_decide 失败、报出来），其余异常照旧弃权；`preflight` 的 shadow_veto 依赖检查补上 pandas（原只查 joblib／sklearn，起跑前就拒）。测试 `tests/decide/test_shadow_gate.py::test_missing_dependency_raises_not_abstains`。
 
 - PATCH（12-17，CV4，CV0 提：362e99ab3 补 cellkey 依赖让 decide_gate 指纹 c2089c9a→002de39c、没登记；**指纹变更：无**）：`decide_gate` 在汉书册 35 的 27 页上对 v0.11.23 逐字节同（`scripts/code_equiv.py check --gate decide_gate`），登记 `gates.decide_gate`／`utils.cellkey` 两条 ENTRIES，并在 `SPLITS` 以 decide_gate 自己为锚登「新加 code_dep utils.cellkey＋clustering.seeding」，decide_gate 指纹回到 v0.11.23 的 c2089c9a。之后这几块任一真改了照常过期。
