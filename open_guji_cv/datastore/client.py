@@ -103,6 +103,9 @@ def query_src() -> str:
             name = ("inline" if name == "-c" else "stdin") + "." + (os.path.basename(os.getcwd()) or "root")
         words = [name] + [a for a in argv[1:3] if not a.startswith("-")]
         base = ".".join(w for w in words if w) or "cv"
+    ctx = os.environ.get("GUJI_SRC_CTX")        # 调用方临时补的细分（如 guji db pull 补「工作区.拉法」），用后清掉
+    if ctx:
+        base = f"{base}:{ctx}"
     return re.sub(r"[^A-Za-z0-9_.:/-]", "_", base)[:48] or "cv"
 
 
