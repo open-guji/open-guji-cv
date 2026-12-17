@@ -9,6 +9,8 @@
 
 - PATCH（12-17，CV1，CV2 转来全上古文 002:88、012:2 列尾网点藏印）：`seal_detect.halftone`（缺省 false＝关，不进参数 dump，产物逐字节不变）：只数版框内中等墨点的 100px 密度块（峰值≥18、宽高 0.12–0.45 版框宽、墨多半在大连通块里的正文块排除），记一方 `crisp`（source=density、无 template，下游按框重叠量，不触发整页大印标记）。全上古文 002（168 页）＋012（179 页）实扫只出 5 方且全是真印（002:2/28/88、012:2/178），0 误报。要用的书在书层写 `seal_detect: {halftone: true}`。
 
+- PATCH（12-17，CV4，GM2 报汉书 17:118:6:8a 奂、35:45:5:1 惨 v0.11.19 局部重算后没被拦；**指纹变更：seed_admit（char_decide）代码哈希变，与 v0.11.19 同一批过期范围，只含已用 v0.11.19 重算的册**）：`ref_simplified_veto` 去掉「库判 same 且首位＝放行字就不动」的豁免——字形库被 auto_backfill 回填污染，库首位本就是简体、same 靠不住；现在强简体字放行格库首位＝它自己时一律退回待审（刻形本就是简俗写的脉经粮、热也送审让人看图）。52 册回放比豁免版只多 5 格（瓮 侣 蜕 match_ref）。
+
 - PATCH（12-17，CV2，GUJI-787）：`cut_gate.ring_flag_min`（缺省 0＝关，不进参数 dump，产物逐字节不变）：页图逐格量框外一圈墨占比 ≥ 值 → 格旗/列旗 `cell_ring_high`，`cells_foreign` 记 `ring`（只记命中格）。指纹：cut_gate 变，待 code_equiv。
 
 - PATCH（12-17，CV4，补登 12-16 cellkey 子列口径改动漏登的依赖；**指纹变更：decide_gate 起过期，与 12-16 那条同一批，未发版前并入**）：`decide_gate` 的 code_deps 补 `open_guji_cv.utils.cellkey`（该闸 12-16 起 import 它，manager `test_step_imports_are_fingerprinted_or_explained` 因此红）。

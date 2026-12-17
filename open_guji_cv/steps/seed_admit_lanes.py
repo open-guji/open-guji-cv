@@ -1330,7 +1330,8 @@ def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict
     所有通道共用的最后一道：本格已放行、非人裁，放行字 `rec.char` 就是整理本字（现役对位或坐标对位），且是简体——
     在「强简体字」清单（`config/dicts/simplified_strong.txt`，`clustering.seeding.simplified_strong`）。
     只认清单、不泛用 `simp_pairs()`：宫／虚／横 这类「字典互为异体」的字，项目政策是照录参校本异体（MJ 12-13 口径），不能推翻。
-    - 库判 same 且首位＝放行字（图证认它：刻本真是简俗写，如脉经 4:8:2:1 粮、4:72:6:17 热）→ 不动；
+    - 库首位＝放行字本身（不论判 same 与否）→ **退回待审**，不豁免（12-17 汉书 17:118:6:8a 奂、35:45:5:1 惨：字形库被 auto_backfill 回填污染，库首位本就是简体，same 靠不住；
+      刻形本就是简俗写的格［脉经 4:8:2:1 粮、4:72:6:17 热］也一并送审，人看图认——MJ 要的是送审不是强换繁体）；
     - 库首位恰是它的繁体（`simp_pairs()` 或 variants 语义正字）且库没判 diff → **换成库首位繁体、保持放行**（`evidence.ref_simplified={char, to, via: lib_swap}`）；
     - 其余（库首位不是对应繁体、库没认出）→ 退回待审、不改字（doubt `ref_simplified`，`evidence.ref_simplified={char, lib_top, via: list|lib_diff}`）。
     只改整理本字，不碰人裁。起因：脉经 2:29:2:13a／4:36:11:4b 疑参校简体「实」被照录，GM2 全库扫出 186 格明显简体。"""
@@ -1350,8 +1351,6 @@ def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict
             m = mmap.get(rec.id)
             cands = list(getattr(m, "candidates", None) or [])
             top = cands[0][0] if cands else (getattr(m, "char", None) if m is not None else None)
-            if m is not None and getattr(m, "verdict", None) == "same" and top == ch:
-                continue
             lib_trad = bool(top) and top != ch and ((top, ch) in sp or (vmap is not None and vmap.semantic(ch) == top))
             if ch not in pure:
                 continue
