@@ -57,7 +57,8 @@ def seam_band(ctx, pages: list[int]) -> list[int]:
 def patch_line(ctx, book: str, pages: list[int]) -> list[int]:
     from open_guji_cv.eval.seg_screen_run import _img
     from open_guji_cv.seg.patch_line import PatchLineEraseParams, patch_line_mask
-    P = PatchLineEraseParams()
+    # thin=0：检测器只看终产物字块（框线之后），逐格粗细判据对不上擦线前的图；放宽成超集（实测汉书35 召回 119/119）
+    P = PatchLineEraseParams(thin=0)
     hit = []
     for pg in pages:
         try:
@@ -65,7 +66,7 @@ def patch_line(ctx, book: str, pages: list[int]) -> list[int]:
         except Exception:
             continue
         done = False
-        for col in ci.columns:
+        for col in list(ci.columns) + list(getattr(ci, "alt_columns", None) or []):
             for c in col.chars:
                 if not c.patch_key:
                     continue
