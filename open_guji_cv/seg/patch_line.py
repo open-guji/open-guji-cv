@@ -29,6 +29,9 @@ class PatchLineEraseParams(BaseModel):
     aspect: float = 2.5
     body: float = 0.2
     """面积 ≥ 此比例×最大块的算字身，不擦。"""
+    thin: float = 0.7
+    """块的最大内切半径 ≥ 此比例×字身笔画半径（字身墨到白底距离的 75 分位）就不擦：与字笔画一样粗的是字自己脱开的笔画
+    （彊、醫、豊里脱开的横），版框残线、邻字笔尖碎屑比笔画细。0＝不看粗细。"""
     gap: float = 2.0
     """与字身最近距离（px）至少这么远才擦（隔着 ≥1 行白）；更近的是连笔。"""
 
@@ -49,6 +52,8 @@ def patch_line_mask(gray: np.ndarray, p: PatchLineEraseParams) -> np.ndarray:
     bm = np.isin(lab, list(body))
     dist = cv2.distanceTransform((~bm).astype(np.uint8), cv2.DIST_L2, 3)
     thick = max(3.0, p.thick * h)
+    rad = cv2.distanceTransform(ink, cv2.DIST_L2, 3) if p.thin > 0 else None
+    r_body = float(np.percentile(rad[bm], 75)) if rad is not None else 0.0
     for i in range(1, n):
         if i in body:
             continue
@@ -62,6 +67,8 @@ def patch_line_mask(gray: np.ndarray, p: PatchLineEraseParams) -> np.ndarray:
         m = lab[y:y + bh, x:x + bw] == i
         if float(dist[y:y + bh, x:x + bw][m].min()) < p.gap:
             continue                      # 贴着字身：是笔画或连笔，不擦
+        if rad is not None and float(rad[y:y + bh, x:x + bw][m].max()) >= p.thin * r_body:
+            continue                      # 与笔画一样粗：是字脱开的笔画
         out[y:y + bh, x:x + bw] |= m
     return out
 
