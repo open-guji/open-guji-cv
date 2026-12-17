@@ -40,3 +40,56 @@ def test_on_resplits_at_char_gap():
 def test_on_leaves_correct_column_alone():
     ink, rc = _col(CH)
     assert refit_column(rc, ink, "後漢書卷三十六", em=120.0, title_dp=True) is False
+
+
+# ── 间距不匀的职名行「漢蘭臺令史班固撰」（汉书 35 p64／p184）：DP 的匀高先验不认，不能把对的切法改坏 ──
+SP = ((20, 142), (372, 508), (721, 858), (1070, 1185), (1424, 1527), (1546, 1613), (1774, 1877), (1897, 1993))   # 字块（真）
+
+
+def _spaced(items_y, kinds=None):
+    ink = np.zeros((2050, 120), bool)
+    for a, b in SP:
+        ink[a:b, 20:100] = True
+    ink[410:416, 20:100] = False          # 蘭中间白缝（几何带会劈成两块）
+    items = [RosterItem(y0=a, x0=20, y1=b, x1=100, kind=(kinds[i] if kinds else "char")) for i, (a, b) in enumerate(items_y)]
+    return ink, RosterColumn(items=items, em=110.0)
+
+
+def _ys(rc):
+    return sorted((it.y0, it.y1) for it in rc.items)
+
+
+def test_spaced_title_row_nine_blocks_merge_not_equal_split():
+    """9 块（蘭劈成两块）比 8 字多 1：按块并最矮的相邻对，不用等分版（等分把臺劈两格、固撰并一格），DP 也不许改回去。"""
+    cur = ((20, 142), (372, 410), (416, 508), (721, 858), (1070, 1185), (1424, 1527), (1546, 1613), (1774, 1877), (1897, 1993))
+    ink, rc = _spaced(cur)
+    assert refit_column(rc, ink, "漢蘭臺令史班固撰", em=110.0, title_dp=True) is True
+    assert len(rc.items) == 8 and all(abs(a - b) <= 6 for (a, _), (b, _) in zip(_ys(rc), SP)) \
+        and all(abs(a - b) <= 6 for (_, a), (_, b) in zip(_ys(rc), SP))
+
+
+def test_spaced_title_row_jiazhu_misread_rebuilt_from_ink_bands():
+    """蘭被误认成 jiazhu_a/b 小块（汉书 35 p184）：整理本说是 8 个普通字时按墨的几何带重建，块数正好就当切对。"""
+    cur = ((20, 142), (372, 410), (416, 440), (440, 508), (721, 858), (1070, 1185), (1424, 1527), (1546, 1613), (1774, 1877), (1897, 1993))
+    kinds = ["char", "jiazhu_a", "jiazhu_a", "jiazhu_b", "char", "char", "char", "char", "char", "char"]
+    ink, rc = _spaced(cur, kinds)
+    assert refit_column(rc, ink, "漢蘭臺令史班固撰", em=110.0, title_dp=True) is True
+    assert all(it.kind == "char" for it in rc.items) and len(rc.items) == 8
+    assert all(abs(a - b) <= 6 for (a, _), (b, _) in zip(_ys(rc), SP))
+
+
+def test_title_dp_does_not_replace_correct_spaced_row():
+    ink, rc = _spaced(SP)
+    refit_column(rc, ink, "漢蘭臺令史班固撰", em=110.0, title_dp=True)
+    assert all(abs(a - b) <= 6 for (a, _), (b, _) in zip(_ys(rc), SP)) and len(rc.items) == 8
+
+
+def test_spaced_row_off_is_the_old_path():
+    """缺省关：外壳什么都不加，结果与原流程（_refit_column）逐块相同（保证缺省逐字节同）。"""
+    from open_guji_cv.impl.wenben.roster_segment import _refit_column
+    cur = ((20, 142), (372, 410), (416, 440), (440, 508), (721, 858), (1070, 1185), (1424, 1527), (1546, 1613), (1774, 1877), (1897, 1993))
+    kinds = ["char", "jiazhu_a", "jiazhu_a", "jiazhu_b", "char", "char", "char", "char", "char", "char"]
+    ink, a = _spaced(cur, kinds)
+    _, b = _spaced(cur, kinds)
+    assert refit_column(a, ink, "漢蘭臺令史班固撰", em=110.0) == _refit_column(b, ink, "漢蘭臺令史班固撰", em=110.0)
+    assert [(i.y0, i.y1, i.kind) for i in a.items] == [(i.y0, i.y1, i.kind) for i in b.items] and a.flags == b.flags

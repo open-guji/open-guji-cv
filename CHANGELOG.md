@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+- PATCH（12-17，CV2，汉书 35 p64／p184 第 3 列职名行「漢蘭臺令史班固撰」题名 DP 不起作用；**随 `row_segment.roster_title_dp`，缺省关逐字节不变；指纹：impl/wenben/roster_segment 不在 row_segment 指纹依赖里，指纹不变——已开 roster_title_dp 的册要显式重放 row_segment 才见效**）：字间距不匀的职名行有三处坏法，都修了。①等分版与按块凑版二选一时（块数比字数多 1），等分版有格高离群（臺劈两格、固撰并一格）而按块凑版没有，就用按块凑版（原来要求切线落字腰条数差 2 以上才换）。②DP 的匀高先验不认这种行：新切法比现切法格高离群（各按自己的中位，0.4–1.6 倍）更多就不换（原来会把对的改回错的）。③整理本说是 6–9 字整列普通字、列里却被认成 jiazhu_a/b 小块（蘭被劈成四块）时，按墨的几何带重建成 char 块再走原流程；块数正好 n 就当切对。汉书 35 p64／p184 第 3 列都成 8 字 8 格、最高约 1.3 倍中位（原 219／232 高、臺劈两格）。后汉书 8 册 1600 列对照（roster_title_dp 开，同代码前后）：15 列有变、格高离群 10→2、没有变坏、其余逐格相同。
+
 - PATCH（12-16，CV3；**指纹变更：无**，glyph_ledger 不在任何 Step 的 code_deps）：`clustering/glyph_ledger` 刻例回读按格号取字块，子列改用 `utils/cellkey.split_slot`（嵌套小注 ba／bb 不再拆成 `5b`＋`a`）。`clustering/rare_panel.py` 同类写法（审阅面板取格）暂不动——它是 `rare_candidates` 的 code_dep，改了全书 rare_candidates 过期，待下次本就要改它时一起改。
 - PATCH（12-16，CV4，CV2 查出 cv 53bfc84 两字母子列口径后第四步还有三处按单字母切；**指纹变更：seed_admit（char_decide）、cell_state、group_decision、decide_gate 起过期**，行为只在嵌套键 `5ba`／`5bb` 上变，各册随统一重跑、出过 v0.1 的册只标过期不重跑；已知嵌套键只有脉经 2:17:1 的 6 格（均未放行），其余键解析逐位同）：`utils/cellkey.split_slot` 新增；`decide_gate.ref_shift` 的参校本对位表键（`5ba` 原被拆成 `5b`＋`a` 而漏检）、`seed_admit_pick._iron_decide.raw_of` 取对照刻例字块图（`7ba` 原被剥成 `7`＋`a`，取到外层右行的图）、`seed_admit_groups` 文意读序列表 sub（`ba` 原记 `a`）三处改用；测试 `tests/decide/test_nested_sub_keys_1216.py`（修前 3 条红）。
 - PATCH（12-16，CV3，脉经 2:17 嵌套小注 p0017c01s5ba/bb/6ba/6bb/7ba/7bb 取不到字块图；**指纹变更：无**（只有原本报「非法单位键」的嵌套键行为变了，其余键解析逐位同））：`core.spec.parse_alt_key` 主切法键只剥最后一个字母当子列，双层夹注 `…s5ba` 的基键成了 `…s5b`，`parse_key` 不认、`guji cache warm` 整页报 ValueError；改成剥 0–2 个 a／b（与 `utils/cellkey.SUB_RE` 同口径）。
