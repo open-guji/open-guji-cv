@@ -462,6 +462,19 @@ def _simplified_refs() -> frozenset[str]:
         if ln.strip() and not ln.startswith("#"))
 
 
+@functools.lru_cache(maxsize=1)
+def simplified_strong() -> frozenset[str]:
+    """「强简体字」清单（`config/dicts/simplified_strong.txt`，CV4 2026-12-17）：古籍刻本不刻这个形的现代简体字。
+    只管 `seed_admit.ref_simplified_veto`（所有照录整理本字的通道共用的最后一道闸）；与 A23 的 `simplified_refs.txt`
+    （只管 ref_admit_char／ref_simplified_lib 三通道）分开，互不影响。"""
+    p = cv_root() / "config" / "dicts" / "simplified_strong.txt"
+    if not p.exists():
+        return frozenset()
+    return frozenset(
+        ln.split("\t")[0].strip() for ln in p.read_text(encoding="utf-8").splitlines()
+        if ln.strip() and not ln.startswith("#"))
+
+
 def ref_admit_char(ref_char: str | None,
                    match_candidates: list[tuple[str, float]] | None,
                    vmap: VariantMap) -> str | None:

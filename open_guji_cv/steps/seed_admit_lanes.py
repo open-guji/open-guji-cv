@@ -1324,6 +1324,49 @@ def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
     return n
 
 
+def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, vmap=None) -> int:
+    """简体字闸（`SeedAdmitParams.ref_simplified_veto`，缺省开；CV4 2026-12-17，CV0 定修法）。→ 退回待审的格数（换繁体的格仍放行，不计）。
+
+    所有通道共用的最后一道：本格已放行、非人裁，放行字 `rec.char` 就是整理本字（现役对位或坐标对位），且是简体——
+    在「强简体字」清单（`config/dicts/simplified_strong.txt`，`clustering.seeding.simplified_strong`）。
+    只认清单、不泛用 `simp_pairs()`：宫／虚／横 这类「字典互为异体」的字，项目政策是照录参校本异体（MJ 12-13 口径），不能推翻。
+    - 库判 same 且首位＝放行字（图证认它：刻本真是简俗写，如脉经 4:8:2:1 粮、4:72:6:17 热）→ 不动；
+    - 库首位恰是它的繁体（`simp_pairs()` 或 variants 语义正字）且库没判 diff → **换成库首位繁体、保持放行**（`evidence.ref_simplified={char, to, via: lib_swap}`）；
+    - 其余（库首位不是对应繁体、库没认出）→ 退回待审、不改字（doubt `ref_simplified`，`evidence.ref_simplified={char, lib_top, via: list|lib_diff}`）。
+    只改整理本字，不碰人裁。起因：脉经 2:29:2:13a／4:36:11:4b 疑参校简体「实」被照录，GM2 全库扫出 186 格明显简体。"""
+    if not p.ref_simplified_veto:
+        return 0
+    from ..clustering.seeding import simplified_strong
+    pure, sp = simplified_strong(), simp_pairs()
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel == "human":
+                continue
+            ch = rec.char
+            refs = {(amap.get(rec.id) or (None,))[0], coord.get(rec.id)}
+            if ch not in refs:
+                continue
+            m = mmap.get(rec.id)
+            cands = list(getattr(m, "candidates", None) or [])
+            top = cands[0][0] if cands else (getattr(m, "char", None) if m is not None else None)
+            if m is not None and getattr(m, "verdict", None) == "same" and top == ch:
+                continue
+            lib_trad = bool(top) and top != ch and ((top, ch) in sp or (vmap is not None and vmap.semantic(ch) == top))
+            if ch not in pure:
+                continue
+            if lib_trad and getattr(m, "verdict", None) != "diff":
+                rec.evidence = {**(rec.evidence or {}), "ref_simplified": {"char": ch, "to": top, "via": "lib_swap"}}
+                rec.char = top                       # 换繁体、保持放行：不计入降审数
+                continue
+            _demote(rec, "ref_simplified")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "ref_simplified"]))
+            rec.evidence = {**(rec.evidence or {}), "ref_simplified": {"char": ch, "lib_top": top, "via": "lib_diff" if lib_trad else "list"}}
+            n += 1
+    return n
+
+
 def _ref_diff_hold_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, vmap) -> int:
     """「机器字≠参校字」的通道级降审（`SeedAdmitParams.ref_diff_hold_channels`，缺省空＝不动；CV4 2026-12-10）。→ 降审格数。
 

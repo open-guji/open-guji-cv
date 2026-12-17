@@ -280,6 +280,7 @@ _DUMP_DROP: tuple = (
     (lambda p: p.solo_5b_scope == "any", ("solo_5b_scope",)),
     (lambda p: not p.replace_form_edge_exclude, ("replace_form_edge_exclude",)),
     (lambda p: not p.ref_simplified_lib, ("ref_simplified_lib",)),
+    (lambda p: p.ref_simplified_veto, ("ref_simplified_veto",)),    # 缺省 true（2026-12-17 起）：写 false 才进 dump／指纹
     (lambda p: not p.ref_error_table, ("ref_error_table",)),
     (lambda p: not p.ref_error_table_autofix, ("ref_error_table_autofix",)),
     (lambda p: not p.lane_coord_blind_guard,
