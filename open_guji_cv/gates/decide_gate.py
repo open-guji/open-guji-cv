@@ -71,6 +71,9 @@ class DecideGateParams(BaseModel):
     """是否做 `group_without_4d`。**缺省关**：殿本 vol04 实测 50 页 8,006 个非人裁放行格里 855 格（10.7%）命中，
     绝大多数是字组没触发条件（库 same、整理本一致）的正常放行，不是漏判；等 4d `group_decision` 独立成产物、
     能分清「触发了没经流程」时再开。"""
+    check_invariants: bool = False
+    """单格不变量检测（`review_without_reason`／`provenance_inconsistent`／`simplified_strong_admit`／`slot_key_unparseable`，CV4 12-17 复盘 P0-3）。
+    **缺省关、关时不进参数 dump、产物逐字节不变**（各册 decide_gate 不过期，批 D 不混版）；要开的写在整套配置（组层／基础配置），随 wenyuange 一起升。"""
     hanzi: str = ""
     """`variant_ok` 等读的单字对 variant 边那一片关系库内容的摘要（`hanzi.slices.variant_digest`；`_edge_variants` 读的 `config/hanzi/core/edges.tsv`
     就是这一片），**自动填**，yaml 里不用写；与接入时的基线（`BASELINE_VARIANT`）相同就不进参数指纹，库的这一片变了才进、本步产物才过期
@@ -85,6 +88,8 @@ class DecideGateParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and d.get("hanzi", "") in ("", BASELINE_VARIANT):
             d.pop("hanzi", None)
+        if isinstance(d, dict) and not d.get("check_invariants"):
+            d.pop("check_invariants", None)
         if isinstance(d, dict) and not d.get("pending_edges"):
             d.pop("pending_edges", None)
         return d
@@ -320,7 +325,7 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
     n_ref_lane = 0
     freq = None
     from ..clustering.seeding import simplified_strong
-    strong = simplified_strong()
+    strong = simplified_strong() if p.check_invariants else frozenset()
     for col in admit.columns:
         if col.error:
             if any(k in col.error for k in UPSTREAM_CUT_ERRORS):
@@ -332,7 +337,7 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
         for rec in col.chars:
             n_cells += 1
             # ── 不变量（CV4 12-17，复盘 13 件事故里 benchmark 事前抓不到的几类；只读本格自己的字段，不读别的产物）
-            _inv = _invariants(rec, strong)
+            _inv = _invariants(rec, strong) if p.check_invariants else ()
             for nm, lv, why, mm in _inv:
                 add(nm, lv, "cell", rec.id, why, **mm)
             if not rec.admit:
