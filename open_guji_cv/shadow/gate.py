@@ -41,6 +41,8 @@ class ShadowGate:
     def judge(self, ev: CellEvidence) -> ShadowVerdict:
         try:
             return self._judge(ev)
+        except ImportError:                         # 缺依赖（pandas／sklearn）不是「单格信号异常」：静默弃权会让整册影子闸形同没开
+            raise                                   # （脉经第 2 册 12-17：缺 pandas，12:6:11 等格没被拦；CV4）→ 整页失败、报出来
         except Exception as e:                      # 信号异常 → 弃权，绝不因模型出错改产物
             return ShadowVerdict(False, f"abstain:error:{type(e).__name__}")
 
@@ -97,6 +99,8 @@ def promote_judge(gate: ShadowGate, ev: CellEvidence, conf_thr: float, check_sel
         best = max(range(len(rows)), key=lambda i: sc[i])
         pick, conf = rows[best]["cand"], sc[best] / tot
         return decide_promote(pick, conf, ev, conf_thr)
+    except ImportError:                             # 缺依赖不弃权，见 ShadowGate.judge
+        raise
     except Exception as e:                          # 信号异常 → 弃权
         return PromoteVerdict(False, f"abstain:error:{type(e).__name__}")
 

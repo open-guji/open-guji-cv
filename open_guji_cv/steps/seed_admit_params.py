@@ -552,6 +552,12 @@ class SeedAdmitParams(BaseModel):
     """`symbol_shape` 的断口圈（环带覆盖 ≥ `symbol_shape_broken_cov`）也放行；关则只放闭合圈。"""
     symbol_shape_from: str = _SYM_SHAPE_FROM
     """`symbol_shape` 的近形混淆集：格的放行字／库首位落在这些字上（圈号 ○ 被配成它们），整理本此位又没字或就是该符号时，也交判形。"""
+    symbol_shape_gap: bool = False
+    """`symbol_shape` 再放宽到「整理本此位没字」（坐标对位没有这一位的条目，或是空格位 `""`）且字块判形为闭合圈／断口圈：不再要求格往符号上靠
+    （放行字／库首位在 `symbol_shape_from` 里、或 5-b 有 symbol 提示）。起因：康熙字典第 3 册 14 格清楚的圈号，参校本（四库抄本）此位缺、
+    库首位是 巴／說／爲／白／向 这类零散字，`symbol_shape_from` 逐字追加永远追不完（KX 12-10 试过，14 格全对，但是按册补字表）。
+    证据换成「参校位无字」＋判形（环带、方圆、空心、四角）两路独立；真字口囗回日曰四判圈 0（见 `symbol_shape`），圈里有字（圈增／圈二）中心有墨判形不过、仍留审。
+    整理本此位是别的字的格照旧不碰；人裁、occluded／excluded 照旧不动。只放 `symbol_shape` 名单里的首个符号（○）。缺省关（不进 dump）；按书开，书层写 `params.char_decide.symbol_shape_gap: true`。"""
     symbol_shape_in_band: float = 0.85
     """判形阈值：环带 [0.7r,1.3r] 内的墨占全部墨 ≥ 此值（圈外无别的字或大块噪点）。"""
     symbol_shape_center_max: float = 0.05
@@ -897,6 +903,13 @@ class SeedAdmitParams(BaseModel):
     `never_match`（库首位落在形近表里），且库候选里有语义不同的第二名、cov 与首位相差 < 本值 → 不放，doubt `match_ref_nm_gap`，落人审。
     `match_ref` 的依据是「整理本字＝库首位」两路互证，可整理本错字与库的形近混淆会同错（脉经 干 .998／千 .990，图上是千，整理本写干）；
     差距这么小、护栏又已报形近，两路就不再独立。要开先用 `guji bench ab` 看四本金标书的翻转清单。"""
+    ref_unsure_min_cov: float = 0.0
+    """书级（CV4 2026-12-07，北行日錄 41:11:19 席→蓆、15:7:12 髮→鬚、16:16:3 圍→圉；缺省 0＝关、关时不进参数 dump、逐字节不变）：
+    `match_ref`／`ref_lib` 放行的格，库判不是 `same`（verdict unsure）且首位 cov < 本值 → 不放，doubt `ref_unsure_cov`，落人审。
+    这两条通道的依据是「整理本字＝库首位」两路互证，没有 cov 下限（库首位 unsure 也算）。整理本是同书异版的现代排印本、
+    用字有出入（`accuracy` 未标＝low），库又薄时，库首位常是与图形近的整理本字（髮→鬚、圍→圉），两路不再独立。
+    北行本书库重跑放行改字 28 格：unsure 档靠整理本放行 9 格错 3（cov .915／.946／.964），库判 same 的格 0 错；本值 0.98 能全拦、
+    误拦 4 格（都只是改送审）。门槛按样本定得很松，开前用 `guji bench ab` 看金标书翻转清单。"""
     match_ref_tie_gap: float = 0.0
     """书级（CV3 2026-12-16，三国志 06 王／主、大／太、日／曰 回库抢首位；缺省 0＝关、关时不进参数 dump、逐字节不变）：`match_ref` 的库首位若不是
     整理本字，但整理本字（语义同字）的库 cov 落后首位 ≤ 本值、且两字同属形近字组登记表里一个组 → 按「库首位＝整理本字」放（evidence 照常是 match_ref）。

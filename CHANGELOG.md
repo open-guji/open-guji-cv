@@ -8,6 +8,26 @@
 
 ## [未发版]
 
+## [0.11.27] - 2026-12-17
+
+> 发版说明（CV2）：PATCH，从 v0.11.26 切 dev 头（60b79c82）。批 D 的真改产物项全部缺省关：`row_segment.tall_cell_veto`、`cut_gate.ring_flag_min`／`cells_ring`（夹注线），按页开靠页级开关表。CV4 的 `decide_gate`（不变量检测缺省关、依赖锚）、`char_decide` 等价登记（以 v0.11.25 为基线）、KX 的 `align_ref.page_fill: 3`（缺省关）、`seed_admit.symbol_shape_gap`（缺省关）、CV4 影子闸缺依赖不再静默弃权（7926f892）同随本版。**指纹变更：decide_gate 对 v0.11.24–26 过期，对 v0.11.23 不过期；其余步对 v0.11.26 指纹不变**（以 `check_fp_change --base v0.11.26` 为准）。不含：short_cell_veto、period_frame_check、夹注缝落字（后续 PATCH）。
+>
+> **环境要求（CV4）**：7926f892 之后影子闸缺依赖（pandas）会直接报错拒跑、不再静默弃权；各云端会话和执行机的 venv 都要装 `.[shadow]`（pandas、scikit-learn==1.9.1）。
+>
+> 核对（CV2）：row_segment 在汉书35 10 页对 v0.11.26 逐字节相同；row_segment、column_gate 的规范指纹回到 v0.11.23 的值（v0.11.26 因 layout_off 页型、juanshou 软参数未登 code_equiv 而与之不同，本版补登），decide_gate 回到 v0.11.23 的 c2089c9a。
+
+- PATCH（12-17，CV4，MJ 查出脉经第 2 册 12:6:11 并→井 错放的真因；**指纹变更：无**——`shadow/gate`、`preflight` 不在任何步骤的 code_deps，依赖齐全的机器产物逐字节不变）：影子闸缺依赖不再静默弃权。此前 `ShadowGate.judge`／`promote_judge` 把任何异常都当「单格信号异常→弃权」，本机没装 `.[shadow]`（缺 pandas）时 `scores` 抛 ModuleNotFoundError，整册每格都 `abstain:error`，`shadow_veto` 形同没开、产物里看不出来（脉经 2 的 seg1217、hum48 两轮都没跑影子，12:6:11 井 context 放行、20:6:18b／23:1:14a 通道变了）。现在 `ImportError` 直接抛（该页 char_decide 失败、报出来），其余异常照旧弃权；`preflight` 的 shadow_veto 依赖检查补上 pandas（原只查 joblib／sklearn，起跑前就拒）。测试 `tests/decide/test_shadow_gate.py::test_missing_dependency_raises_not_abstains`。
+
+- PATCH（12-17，CV4，CV0 提：362e99ab3 补 cellkey 依赖让 decide_gate 指纹 c2089c9a→002de39c、没登记；**指纹变更：无**）：`decide_gate` 在汉书册 35 的 27 页上对 v0.11.23 逐字节同（`scripts/code_equiv.py check --gate decide_gate`），登记 `gates.decide_gate`／`utils.cellkey` 两条 ENTRIES，并在 `SPLITS` 以 decide_gate 自己为锚登「新加 code_dep utils.cellkey＋clustering.seeding」，decide_gate 指纹回到 v0.11.23 的 c2089c9a。之后这几块任一真改了照常过期。
+- PATCH（12-17，CV4，QTW 全唐文 063 job 预检报「char_decide: 与 seed_admit: 同时写了」；**指纹变更：无**，只改覆盖叠加的读法）：`merge_override_env`（`--override` 叠在已有 `GUJI_BOOK_OVERRIDE` 上）两边用的收尾步键名不同（一边 `seed_admit`、一边 `char_decide`）时先各自并成 `char_decide` 再叠（同名不动），原先一边旧键、一边新键会叠出同一层两个键。同一边自己两个键都写仍报错。测试 `tests/core/test_override_admit_key_fold.py`。
+- PATCH（12-17，KX 康熙字典第 3 册，用户令「圆圈统一处理」；**指纹变更：无**——`seed_admit.symbol_shape_gap` 缺省关、关时不进参数 dump、产物逐字节不变，开着的册 char_decide 起过期）：`symbol_shape_gap`（书级，缺省 False）：`symbol_shape` 再放宽到「参校位无字（无对位条目或空格位）」——不再要求格往符号上靠（放行字／库首位在 `symbol_shape_from`、或 5-b symbol 提示），由判形（环带、方圆、空心）独立作证，放行为 ○。起因：第 3 册 14 格清楚的圈，参校（四库抄本）此位缺、库首位是 巴／說／爲／白／向 等零散字，`symbol_shape_from` 逐字追加追不完（12-10 试过，14 格全对）。整理本此位有别的字、圈里有字（圈增／圈二）、图不是圈、人裁、occluded／excluded 照旧不放。书层写 `params.char_decide.symbol_shape_gap: true`。测试 `tests/decide/test_seed_admit_symbol_shape.py`。
+- PATCH（12-17，CV4，复盘 P0-2；**指纹变更：无**，只加评测工具）：`eval/decide_bench/pack_flip.py`（`python -m open_guji_cv.eval.decide_bench.pack_flip --old … --new …`）：同一批书旧、新收尾产物逐格比，只报翻转（新放行／放行字变／丢放行／人裁变化），按「种类×新通道」分层抽样，`--max-changed`／`--max-new-admit` 超限返回 1。文档 `doc/4-定字/人口层回放.md`，测试 `tests/decide/test_pack_flip.py`。
+- PATCH（12-17，CV4，复盘 P0-3「不变量扫描进 decide_gate」；**指纹变更：仅 decide_gate 自己（只检测、无 Step 读它），别的步不变**）：`decide_gate` 新增 4 项单格不变量检测（**参数 `check_invariants`，缺省关、关时不进参数 dump、产物逐字节不变**，CV0 12-17 提醒 decide_gate 指纹变会让批 D 混版，故改成缺省关，开了写进整套配置）：`review_without_reason`（flag，送审无原因码）、`provenance_inconsistent`（fail，通道与来源标记矛盾／种子被当人裁）、`simplified_strong_admit`（flag，放行字是强简体字）、`slot_key_unparseable`（flag，格号不能按 cellkey 解析）。`clustering.seeding` 补进 decide_gate 的 code_deps（manager-suite `test_step_imports_are_fingerprinted_or_explained`，cv dev fa5b5552 引入的红），decide_gate 产物本来就因新检测项过期，不登 code_equiv。不读别的产物、不改任何格、不加参数（`DecideGateParams` 不变，各册 params_hash 不变）。测试 `tests/decide/test_decide_gate.py`。
+- PATCH（12-17，KX 线，康熙字典第 3 册 ref_gap；**指纹变更：无**（缺省关，`page_fill` 非 3 时行为与产物逐字节不变；`align_ref` 代码哈希变，同 `page_fill` 加入时））：`align_ref.page_fill: 3`＝补缺本文字流——册配置 `references[]` 里 `use: fill` 的补缺本（形态 text，不分行）对本页没有参校字的格按页读法补字（`align_ref_fill.fill_witness`：8-gram 锚定＋difflib 归一层；邻格门槛同 `page_fill: 2`；读法与机器字不等的还要左右紧邻两格相同；读到私用码／缺字占位不补）。等字进 `chars`（`src=page_fill:<label>`），不等的只记 `ref_hint`／`cell_ref_kind`，不进放行。KX 第 3 册本机整册重放（同代码、同库，基线 vs 开 `page_fill: 3` 配光盘版补缺本）：待审 196→170，新放 26 格全是 match_ref，看图全对，无一格变差、无改字。设计见 `doc/design/多参校本补缺字.md` 第二节。
+- PATCH（12-17，CV4，合并草稿 #2714，GM4 北行日錄：库重跑放行改字 28 格错 3，髮→鬚、圍→圉、席→蓆）：`seed_admit.ref_unsure_min_cov`（书级，缺省 0＝关、关时不进参数 dump、产物逐字节不变）：`match_ref`／`ref_lib` 放行的格，库判非 same 且首位 cov 低于该值 → 不放，doubt `ref_unsure_cov`，落人审（也进 follow_ref 等补放通道的硬疑问名单）。北行推荐 0.98（全拦 3 错、误拦 4 格改送审），由 GM4 定开。**指纹变更：seed_admit（char_decide）代码哈希变，范围同 v0.11.19–22，待 code_equiv 登记**（缺省关）。测试 `tests/decide/test_seed_admit_mj_guards_1202.py`。
+
+- PATCH（12-17，CV2，批 B 格高③）：`row_segment.tall_cell_veto`（格距倍数，缺省 0＝关，建议 1.5，不进参数 dump、产物逐字节不变）：表格先验选出的格网里有正文大字格高过它×格距、而无先验格网没有时改取无先验格网（汉书 13:33:2 表写 12 字、图上 14 字，末格吞三字高 345）。汉书13 抽 12 页只翻 33:2。指纹：row_segment 变，待 code_equiv。
+
 ## [0.11.26] - 2026-12-17
 
 > 发版说明（CV0）：PATCH，从 v0.11.25 切＋cherry-pick cf5cc009（CV4，`core/decision_rows` 读口：MJ 迁册名的 ~mv 行读出以专列为准，脉经 64 行／48 条人裁原先被册前缀筛掉没生效）、cf2a8f25（CV2，页型 `juanshou` 卷首题名页，`period_prior_tol_kinds` 开着时不回拉）及其前置 c1b4453b（页型 `layout_off`，值与老写法逐位相同）。**指纹：刻本链 0 步变**（column_geometry 已登 code_equiv；juanshou 是软参数、按页进指纹）；**指纹变更：column_gate（只现代链用）起过期**，未登 code_equiv。decision_rows 修复让读到的人裁变多：脉经相关册重跑 char_decide 才生效。**底库仍 b42**。

@@ -26,6 +26,10 @@
 | flag | 格 | `human_conflict_unanchored` | 同上但人裁无 u 锚（`unanchored`，多为错位的旧人裁，不绑是对的）；单列计数，不进护栏 |
 | flag | 格 | `human_unbound` | 有一条人裁没绑到这一格（字相同或没带字） |
 | flag | 格 | `group_without_4d` | 放行字在本书启用的字组（`seed_admit.group_flow`）里，证据里却没有字组判定 |
+| flag | 格 | `review_without_reason` | 非人裁送审格既没有 `doubts` 也没有 `pending_reason`（缺原因码；12-17 复盘） |
+| fail | 格 | `provenance_inconsistent` | 通道与来源标记自相矛盾：`channel=human` 而 `provenance≠human`、`channel=seed` 而 `provenance≠seed`、冷启动种子带人裁标记（种子不是人裁，GM3 12-14 口径 A） |
+| flag | 格 | `simplified_strong_admit` | 非人裁放行字在强简体字清单（`config/dicts/simplified_strong.txt`）；书层码位表折叠的册有合法命中，故只 flag |
+| flag | 格 | `slot_key_unparseable` | 格号末段不能按 `utils/cellkey.split_slot` 解析（嵌套小注 `5ba`／`5bb` 之外出现新写法，先在这里露头） |
 
 人裁格（通道 `human`）不做 `ref_shift`、`char_not_in_evidence`、`admit_blank_cell`、`rare_codepoint`、`group_without_4d`。阈值全在 `DecideGateParams`。
 

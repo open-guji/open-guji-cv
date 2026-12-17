@@ -94,7 +94,7 @@ def test_rare_codepoint_flag():
 
 
 def test_review_cells_are_not_checked():
-    recs = [_rec(1, TEXT[0]), _rec(2, "龘", admit=False, channel=None)]
+    recs = [_rec(1, TEXT[0]), _rec(2, "龘", admit=False, channel=None).model_copy(update={"doubts": ["no_top"]})]
     assert detect_page(PAGE, _page(recs), align=_align(), match=_match()).checks == []
 
 
@@ -208,3 +208,54 @@ def test_pending_edge_stat_readonly(monkeypatch):
     monkeypatch.setattr(dg, "_pending_edge_rows", lambda: {})
     nop = detect_page(PAGE, _page(copy.deepcopy(recs)), align=_align(ref), match=_match())
     assert [c.model_dump() for c in plain.checks] == [c.model_dump() for c in nop.checks]   # 检测项不受统计影响
+
+
+INV = DecideGateParams(check_invariants=True)
+
+
+# ── 不变量（CV4 12-17 复盘：原因码／来源标记／强简体字／格号口径，金标指标量不到的几类）──
+def test_invariant_review_without_reason_and_pending_reason():
+    bare = _rec(1, "天", admit=False, channel=None, provenance="")
+    bare2 = bare.model_copy(update={"doubts": ["x"]})
+    pr = bare.model_copy(update={"pending_reason": "R05"})
+    for rec, want in ((bare, True), (bare2, False), (pr, False)):
+        res = detect_page(PAGE, _page([rec]), params=INV)
+        assert ("review_without_reason" in _names(res)) is want, rec
+
+
+def test_invariant_provenance_consistency():
+    ok_h = _rec(1, "天", channel="human", provenance="human", evidence={"human": True})
+    ok_s = _rec(2, "地", channel="seed", provenance="seed", evidence={"seed": True})
+    bad_h = _rec(3, "玄", channel="human", provenance="seed")                # 种子被标成人裁通道
+    bad_s = _rec(4, "黃", channel="seed", provenance="match")
+    bad_seed_human = _rec(5, "宇", channel="match_ref", provenance="seed", evidence={"human": True})
+    res = detect_page(PAGE, _page([ok_h, ok_s, bad_h, bad_s, bad_seed_human]), params=INV)
+    bad = sorted(c.key for c in res.checks if c.name == "provenance_inconsistent")
+    assert bad == [f"v:{PAGE}:1:{i}" for i in (3, 4, 5)]
+    assert all(c.level == "fail" for c in res.checks if c.name == "provenance_inconsistent")
+    assert not res.passed
+
+
+def test_invariant_simplified_strong_admit_flags_non_human_only():
+    from open_guji_cv.clustering.seeding import simplified_strong
+    ch = sorted(simplified_strong())[0]
+    res = detect_page(PAGE, _page([_rec(1, ch), _rec(2, ch, channel="human", provenance="human", evidence={"human": True})]), params=INV)
+    hit = [c for c in res.checks if c.name == "simplified_strong_admit"]
+    assert [c.key for c in hit] == [f"v:{PAGE}:1:1"] and hit[0].level == "flag"
+    assert not [c for c in res.checks if c.level == "fail" and c.name == "simplified_strong_admit"]     # 只 flag，不拦
+
+
+def test_invariant_slot_key_parse_nested_ok_and_garbage_flagged():
+    ok = [AdmitRec(id=f"v:{PAGE}:1:{t}", slot=5, admit=True, channel="match_ref", char="天", provenance="match",
+                   evidence={}) for t in ("5", "5a", "5b", "5ba", "5bb")]
+    assert "slot_key_unparseable" not in _names(detect_page(PAGE, _page(ok), params=INV))
+    bad = AdmitRec(id=f"v:{PAGE}:1:5x", slot=5, admit=True, channel="match_ref", char="天", provenance="match", evidence={})
+    assert "slot_key_unparseable" in _names(detect_page(PAGE, _page([bad]), params=INV))
+
+
+def test_invariants_off_by_default_and_not_in_dump():
+    """缺省关：不报不变量检测，参数 dump 里没有 check_invariants（各册 decide_gate 指纹不变）。"""
+    bare = _rec(1, "天", admit=False, channel=None, provenance="")
+    assert not [c for c in detect_page(PAGE, _page([bare])).checks if c.name == "review_without_reason"]
+    assert "check_invariants" not in DecideGateParams().model_dump()
+    assert DecideGateParams(check_invariants=True).model_dump()["check_invariants"] is True
