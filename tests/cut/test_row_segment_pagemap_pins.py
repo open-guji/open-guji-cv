@@ -86,3 +86,21 @@ def test_fingerprint_ignores_source_files_the_book_does_not_pin(corpus):
     assert [f.name for f in pm.book_source_files("18", "page_pins.jsonl")] == ["0244.jsonl"]
     assert pm.fingerprint("04", "page_pins.jsonl") == a4
     assert pm.book_source_files("99", "page_pins.jsonl") == []
+
+
+def test_build_from_pins_row_offset_shifts_columns_across_leaves(corpus):
+    """钉位 row_offset（12-17，汉书23）：第 c 列对半叶头后第 c−1+offset 列，可跨记录；没有的位不出行，dzg 记列自己的半叶。"""
+    p = corpus / "page_pins.jsonl"
+    p.write_text("\n".join(json.dumps(r) for r in [
+        {"book": "06", "page": 1, "head": "0243-0001 243-1a h0", "row_offset": 1},
+        {"book": "06", "page": 2, "head": "0243-0001 243-1a h1", "row_offset": -1},
+        {"book": "06", "page": 3, "head": "0243-0001 243-1a h1", "row_offset": 8},
+        {"book": "06", "page": 4, "head": "0243-0001 243-1a h0", "row_offset": 0}]) + "\n", encoding="utf-8")
+    got = {(r["page"], r["col"]): (r["slots"], r["dzg"]) for r in pm.build_from_pins("06", "page_pins.jsonl")}
+    assert got == {
+        (1, 1): ([-1], "0243-0001h0"),          # 第 1 列对 no=1（玄）
+        (1, 8): ([3], "0243-0001h1"),           # 第 8 列对 no=8（黃），已在后半叶
+        (2, 2): ([3], "0243-0001h1"),           # 头在后半叶、offset −1：第 2 列对 no=8
+        (3, 8): ([1, 2, 3, 4], "0243-0002h0"),   # offset 8：第 8 列跨到下一记录 no=7（宇宙洪荒）
+        (4, 1): ([1, 2], "0243-0001h0"), (4, 2): ([-1], "0243-0001h0"),     # offset 0＝原样
+    }

@@ -8,7 +8,7 @@
 
 ## [未发版]
 
-- PATCH（12-17，GM1，规划线「汉书23 p5/p6/p7 识别列与整理本半叶错行」）：页钉位表 `page_pins.jsonl` 每行新增可选整数 `row_offset`（缺省 0，正负行）：本页第 c 列对整理本「半叶头后第 c−1+row_offset 行」，行区间整体挪、可跨邻半叶。`align_ref` 的现役对位窗口起点、坐标对位 `_pin_map`、`page_fill` 半叶区间、逐列无格位自动配页（`row_segment_coltext.shifted_lines`）都认；daizhige 版 `pins` 档遇 `row_offset` 直接报错。无 `row_offset` 的钉位逐字节同。**指纹变更：align_ref、row_segment 两步模块代码变（缺省路径逐字节同，等 code_equiv 用真书页登记；登记前视作过期）。**
+- PATCH（12-17，GM1，规划线「汉书23 p5/p6/p7 识别列与整理本半叶错行」）：页钉位表 `page_pins.jsonl` 每行新增可选整数 `row_offset`（缺省 0，正负行）：本页第 c 列对整理本「半叶头后第 c−1+row_offset 行」，行区间整体挪、可跨邻半叶。`align_ref` 的现役对位窗口起点、坐标对位 `_pin_map`、`page_fill` 半叶区间、逐列无格位自动配页（`row_segment_coltext.shifted_lines`）都认；daizhige 版 `pins` 档（`build_from_pins`）与离线脚本 `scripts/shiji_dzg_layout.py` 同按「列号＋offset」跨半叶／记录取列（`shifted_pin_rows`）。汉书23 p5/p6/p7 用真包实测应填 +1／+1／+1（p6 页首空列，偏 2 行要填 1；对位映射 7/7、6/6 列相似度正常）。无 `row_offset` 的钉位逐字节同。**指纹变更：align_ref、row_segment 两步模块代码变（缺省路径逐字节同，等 code_equiv 用真书页登记；登记前视作过期）。**
 
 ## [0.11.28] - 2026-12-17
 
