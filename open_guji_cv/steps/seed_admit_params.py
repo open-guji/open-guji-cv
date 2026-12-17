@@ -968,7 +968,7 @@ class SeedAdmitParams(BaseModel):
     （关＝旧行为；缺省开时不进参数 dump）。所有通道共用的最后一道（`_ref_simplified_pass`，排在各放行通道之后）：已放行、非人裁、放行字就是整理本字
     （现役对位或坐标对位）的格，若放行字是**强简体字**——`config/dicts/simplified_strong.txt`（126 字：现代简体、刻本不刻这个形；**只认清单**，不泛用 simp_pairs，
     宫／虚／横 这类字典互为异体的字照录参校本异体；况 强 决 冲 种 等刻本通行俗写不在清单；与 A23 的 simplified_refs.txt 分开）：
-    - 库判 same 且首位就是这个字（图证认它，刻本真是简俗写：脉经 粮／热）→ 不动；
+    - 库首位就是这个字本身（不论判 same 与否；字形库被 auto_backfill 回填污染，same 靠不住，汉书 17:118:6:8a 奂、35:45:5:1 惨）→ 退回待审，刻形本就是简俗写的格（脉经 粮／热）也送审让人看图认；
     - 库首位恰是它的繁体（simp_pairs 或 variants 语义正字）且库没判 diff → 换成库首位繁体、保持放行（`evidence.ref_simplified.via=lib_swap`）；
     - 其余（库首位不是对应繁体、库判 diff、库首位就是它自己但没判 same——字形库被回填污染）→ 退回待审、不改字
       （待审原因 R05 `ref_simplified`，doubt `ref_simplified`，`evidence.ref_simplified.via=list|lib_diff`）。
