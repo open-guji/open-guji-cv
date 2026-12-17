@@ -194,3 +194,21 @@ def test_carved_pairs_any_machine_channel(tmp_path, monkeypatch):
         assert r.admit and r.char == "别" and r.evidence["replaced_form"] == {"from": r0.char, "to": "别", "src": "ref_carved_pairs"}
     else:
         assert r.char == "别"
+
+
+# ── `ref_unsure_min_cov`（北行 髮→鬚、圍→圉：整理本×库首位在库判 unsure、cov 不高时不放，缺省关）──
+def test_ref_unsure_min_cov_default_off(tmp_path, monkeypatch):
+    r = _run(tmp_path, monkeypatch, cands=[("鬚", 0.915), ("髮", 0.90)], guard=None)
+    assert r.channel == "match_ref" and r.char == "鬚"
+
+
+def test_ref_unsure_min_cov_blocks_low(tmp_path, monkeypatch):
+    r = _run(tmp_path, monkeypatch, cands=[("鬚", 0.915), ("髮", 0.90)], guard=None,
+             params={"ref_unsure_min_cov": 0.98})
+    assert not r.admit and "ref_unsure_cov" in r.doubts
+
+
+def test_ref_unsure_min_cov_keeps_high(tmp_path, monkeypatch):
+    r = _run(tmp_path, monkeypatch, cands=[("甲", 0.995), ("申", 0.90)], guard=None,
+             params={"ref_unsure_min_cov": 0.98})
+    assert r.channel == "match_ref"
