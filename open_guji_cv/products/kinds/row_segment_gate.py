@@ -154,6 +154,8 @@ class RowSegmentGateColumn(BaseModel):
 
     cells_quality: list[CellQuality] = Field(default_factory=list)
     """cut_gate 字框质量模型：最大分 ≥ 0.3 的格。开关关着（缺省）或没有这样的格时不落盘。"""
+    cells_ring: list[list] = Field(default_factory=list)
+    """每格框外环墨 `[[slot, sub|None, ring_ink], …]`（页图，`CutGateParams.ring_flag_min`>0 时每个量过的格一条，GUJI-787）；没开为空、不落盘。"""
     quality_sum: float | None = None
     """本列 `cells_quality` 各格最大分之和；没算（开关关着）为 None、不落盘。"""
     quality_model: str | None = None
@@ -175,6 +177,8 @@ class RowSegmentGateColumn(BaseModel):
                 d.pop("cells_foreign", None)
             if not d.get("cells_quality"):
                 d.pop("cells_quality", None)
+            if not d.get("cells_ring"):
+                d.pop("cells_ring", None)
             if d.get("quality_model") is None:
                 d.pop("quality_model", None)
             if d.get("quality_keep") is None:

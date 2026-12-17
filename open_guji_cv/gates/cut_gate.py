@@ -251,7 +251,7 @@ class CutGateParams(BaseModel):
     aspect_ring_min: float = 0.15
     aspect_ring_pct: float = 0.09
     #: **框外一圈墨多**（2026-12-17，CV2；GUJI-787）：不看宽高比，页图上逐格量框外一圈（宽 `aspect_ring_pct`% 页宽，同 `cell_aspect_ring`
-    #: 的 `ring_ink`）墨点占环的比例 ≥ 此值 → 格 hits `cell_ring_high`、`cells_foreign` 记 `ring`，列旗同名（flag，不拦）。
+    #: 的 `ring_ink`）墨点占环的比例 ≥ 此值 → 格 hits `cell_ring_high`、`cells_foreign` 记 `ring`，列旗同名（flag，不拦）；开着时每列另记 `cells_ring`（[[格号, 子列, 环墨], …]，每个量过的格一条）。
     #: 0（缺省）＝关、不进参数 dump、产物逐字节不变；建议 0.3（Agent 在 GUJI-787 量：列图上环墨只有 0.01–0.13，页图上 0.3–0.4，
     #: 环墨 ≥0.3 的列 4/12 有切错，其余档近 0）。人钉格、大印下的格（`seal_region`）不量。
     ring_flag_min: float = 0.0
@@ -848,6 +848,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     clipped: dict[int, list[str]] = {}
     found: dict[int, dict[str, list[str]]] = {}
     per_cell: dict[int, list[CellForeign]] = {}
+    ring_all: dict[int, list[list]] = {}
     for col in chars.columns:
         chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
         boxes = [to_tl(c.bbox_page, W) for c in chs]
@@ -907,6 +908,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             ring_v = None
             if p.ring_flag_min > 0 and "seal_region" not in (getattr(c, "flags", None) or []):
                 rv = ring_ink(gray, boxes[i], max(2, int(round(p.aspect_ring_pct / 100.0 * W))), thr)
+                ring_all.setdefault(col.col, []).append([c.slot, c.sub or None, round(rv, 4)])
                 if rv >= p.ring_flag_min:
                     ring_v = rv
                     hit.setdefault("cell_ring_high", []).append(f"{tag}（{rv:.2f}）")
@@ -956,6 +958,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             "cell_wide_pair": "字框又扁又高（宽高比超限、框高近一格）：多半两个小字并排并成了一格"}
     for rc in man.columns:
         rc.cells_foreign = per_cell.get(rc.col, [])
+        rc.cells_ring = ring_all.get(rc.col, [])
         for name, slots in (found.get(rc.col) or {}).items():
             rc.flags.append(f"{name}：slot {'、'.join(slots[:8])}{' 等' if len(slots) > 8 else ''} {desc[name]}（flag 不算错）")
         slots = clipped.get(rc.col) or []
