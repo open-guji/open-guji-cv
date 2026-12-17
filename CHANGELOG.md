@@ -7,7 +7,6 @@
 
 ## [未发版]
 
-- PATCH（12-17，CV0，GUJI-794 CV2 A/B 发现 089:39:9:22 的 ref_hint 是半角 z）：`align_ref.page_fill: 2` 参校串去掉半角 ASCII 字符。**缺省关，指纹不变（L0）**：align_ref_fill code_equiv 登记（全唐文 068 58 页逐字节同）。
 
 - PATCH（12-17，CV1，CV2 转来全上古文 002:88、012:2 列尾网点藏印）：`seal_detect.halftone`（缺省 false＝关，不进参数 dump，产物逐字节不变）：只数版框内中等墨点的 100px 密度块（峰值≥18、宽高 0.12–0.45 版框宽、墨多半在大连通块里的正文块排除），记一方 `crisp`（source=density、无 template，下游按框重叠量，不触发整页大印标记）。全上古文 002（168 页）＋012（179 页）实扫只出 5 方且全是真印（002:2/28/88、012:2/178），0 误报。要用的书在书层写 `seal_detect: {halftone: true}`。
 
@@ -16,9 +15,7 @@
 
 - PATCH（12-17，CV4，补登 12-16 cellkey 子列口径改动漏登的依赖；**指纹变更：decide_gate 起过期，与 12-16 那条同一批，未发版前并入**）：`decide_gate` 的 code_deps 补 `open_guji_cv.utils.cellkey`（该闸 12-16 起 import 它，manager `test_step_imports_are_fingerprinted_or_explained` 因此红）。
 
-- PATCH（12-17，CV0，GUJI-794 全唐文对位类待审：坐标整列退回的列多半是整理本分行与书影不一致，`page_fill` 按列挑行配不上）：`align_ref.page_fill: 2` 整半叶文字流对位（CV2 原型）——本页全部格按阅读顺序对半叶逐列本做半全局对齐，邻格严格相同 ≥`flow_min_same`（3）才收、整半叶相同格不到参校字数一半整页不认；输出同 `page_fill: 1`（等字进 chars `src=page_flow`，不等只记 ref_hint＋`cell_ref_kind=diff`，〓/□ 记 blank、脱字记 missing），不单独构成放行。**缺省关，指纹不变（L0）**：align_ref／align_ref_fill code_equiv 登记（全唐文 068 58 页逐字节同）。开法：书层 `params.align_ref.page_fill: 2`。
 
-- PATCH（12-17，CV4，脉经 2:29:2:13a／4:36:11:4b 简体「实」被写进文本，GM2 全库扫出 186 格现代简体，史汉后三国参校本是殆知阁简体语料；**指纹变更：seed_admit（char_decide）代码哈希与参数集变，char_decide 起 cell_state、group_decision、decide_gate 过期，各册只标过期、出过 v0.1 的册不整册重跑，发版后各书线只对这些格局部重算再落**；**缺省开**，各版式效果一致，端到端用例刻本／写本各一册）：`seed_admit.ref_simplified_veto`（缺省开，写 false 才进 dump）——所有通道共用的最后一道闸，已放行、非人裁、放行字＝整理本字且在强简体字清单（新 `config/dicts/simplified_strong.txt`，126 字，与 A23 的 `simplified_refs.txt` 分开）：库判 same 且首位＝它（刻形本就是简俗写，脉经粮、热）不动；库首位是对应繁体且没判 diff 换繁体、保持放行（`evidence.ref_simplified.via=lib_swap`）；其余退回待审，疑问码 `ref_simplified`，新待审原因 R05 `ref_simplified`（priority 54，manager 同步：枚举／yaml／RULES／`release_gate` 硬拦）。52 册回放（178 万放行格）：GM2 D 类放行格 111/113 命中，全库共动 223 格（换繁体 42、退待审 181）；况 强 决 冲 种 等刻本通行俗写不在清单（首版泛清单会误拦 800+ 格，已弃）。
 
 - PATCH（12-17，CV2，汉书 35 p64／p184 第 3 列职名行「漢蘭臺令史班固撰」题名 DP 不起作用；**随 `row_segment.roster_title_dp`，缺省关逐字节不变；指纹：impl/wenben/roster_segment 不在 row_segment 指纹依赖里，指纹不变——已开 roster_title_dp 的册要显式重放 row_segment 才见效**）：字间距不匀的职名行有三处坏法，都修了。①等分版与按块凑版二选一时（块数比字数多 1），等分版有格高离群（臺劈两格、固撰并一格）而按块凑版没有，就用按块凑版（原来要求切线落字腰条数差 2 以上才换）。②DP 的匀高先验不认这种行：新切法比现切法格高离群（各按自己的中位，0.4–1.6 倍）更多就不换（原来会把对的改回错的）。③整理本说是 6–9 字整列普通字、列里却被认成 jiazhu_a/b 小块（蘭被劈成四块）时，按墨的几何带重建成 char 块再走原流程；块数正好 n 就当切对。汉书 35 p64／p184 第 3 列都成 8 字 8 格、最高约 1.3 倍中位（原 219／232 高、臺劈两格）。后汉书 8 册 1600 列对照（roster_title_dp 开，同代码前后）：15 列有变、格高离群 10→2、没有变坏、其余逐格相同。
 
@@ -31,6 +28,14 @@
 - PATCH（12-16，CV2，GUJI-792，三国志14 去表页 p72/136/34 等「负槽位头格」：闸给抬头 1 格、21 字列被多切一格并劈字）：row_segment 新参 `no_table_raise_guard`（缺省关、不进 dump，关时指纹逐位不变）——无表列按抬头版与不抬头版各切一遍，抬头版矮碎格／劈字更多、不抬头版挤字不更多且首格上方无成片墨时取不抬头版，打旗 `no_table_raise_off`。三国志14 全册 218 页无表重放对表开产物：表页 1389 列与表开一致 845→921、变坏 0；去表页 332 列对 ★main 237→251。开了才指纹变（row_segment 起过期），要书层 `params.row_segment.no_table_raise_guard: true`。
 - PATCH（12-16，CV3，WYG 三国志 02:20:8 整列对位落到参校本错误段落、match_ref／match_solo 照放；**指纹变更：seed_admit**，新参数缺省空、不进 dump，各册产物判过期、不重跑）：新书级参数 `seed_admit.hold_cols`（缺省空＝关）——列表项 `"册:页:列"`（如 `"02:20:8"`），整列所有机器放行格在所有遍之后退回待审（doubt `evict_review`、`evidence.evict_review.event="param:hold_cols"`、待审原因归 seg_defect，不新增原因码；人裁过的格不拦，人再裁定字照常采信）。
 - PATCH（12-16，CV2，GUJI-792，全上古文 007:7:5 列尾「一」仍判渣；**指纹变更：cell_shrink 起过期**（extractor 常量，只影响开 `tail_one_abs` 的书）)：孤「一」绝对量逃生口加一档偏薄的——高 12–13px（原下限 14）且实心（填充 ≥0.5，原 0.25）放行；007:7:5 一横高 13px 差 1px 被判渣。007 全册重放只翻这一格，断续灰痕（填充低）仍判渣。
+## [0.11.21] - 2026-12-17
+
+> 发版说明（CV0）：PATCH，从 v0.11.20 切＋cherry-pick b6e4cee0（#2819 `align_ref.page_fill: 2` 整半叶文字流对位）、3bd65539（#2820 page_fill: 2 参校串去半角 ASCII），GUJI-794，均缺省关。**指纹变更：无**（align_ref、align_ref_fill 已登 code_equiv）。**底库仍 b42**。配 manager ≥0.8.23。
+
+- PATCH（12-17，CV0，GUJI-794 全唐文对位类待审：坐标整列退回的列多半是整理本分行与书影不一致，`page_fill` 按列挑行配不上）：`align_ref.page_fill: 2` 整半叶文字流对位（CV2 原型）——本页全部格按阅读顺序对半叶逐列本做半全局对齐，邻格严格相同 ≥`flow_min_same`（3）才收、整半叶相同格不到参校字数一半整页不认；输出同 `page_fill: 1`（等字进 chars `src=page_flow`，不等只记 ref_hint＋`cell_ref_kind=diff`，〓/□ 记 blank、脱字记 missing），不单独构成放行。**缺省关，指纹不变（L0）**：align_ref／align_ref_fill code_equiv 登记（全唐文 068 58 页逐字节同）。开法：书层 `params.align_ref.page_fill: 2`。
+- PATCH（12-17，CV4，脉经 2:29:2:13a／4:36:11:4b 简体「实」被写进文本，GM2 全库扫出 186 格现代简体，史汉后三国参校本是殆知阁简体语料；**指纹变更：seed_admit（char_decide）代码哈希与参数集变，char_decide 起 cell_state、group_decision、decide_gate 过期，各册只标过期、出过 v0.1 的册不整册重跑，发版后各书线只对这些格局部重算再落**；**缺省开**，各版式效果一致，端到端用例刻本／写本各一册）：`seed_admit.ref_simplified_veto`（缺省开，写 false 才进 dump）——所有通道共用的最后一道闸，已放行、非人裁、放行字＝整理本字且在强简体字清单（新 `config/dicts/simplified_strong.txt`，126 字，与 A23 的 `simplified_refs.txt` 分开）：库判 same 且首位＝它（刻形本就是简俗写，脉经粮、热）不动；库首位是对应繁体且没判 diff 换繁体、保持放行（`evidence.ref_simplified.via=lib_swap`）；其余退回待审，疑问码 `ref_simplified`，新待审原因 R05 `ref_simplified`（priority 54，manager 同步：枚举／yaml／RULES／`release_gate` 硬拦）。52 册回放（178 万放行格）：GM2 D 类放行格 111/113 命中，全库共动 223 格（换繁体 42、退待审 181）；况 强 决 冲 种 等刻本通行俗写不在清单（首版泛清单会误拦 800+ 格，已弃）。
+- PATCH（12-17，CV0，GUJI-794 CV2 A/B 发现 089:39:9:22 的 ref_hint 是半角 z）：`align_ref.page_fill: 2` 参校串去掉半角 ASCII 字符。**缺省关，指纹不变（L0）**：align_ref_fill code_equiv 登记（全唐文 068 58 页逐字节同）。
+
 ## [0.11.20] - 2026-12-17
 
 > 发版说明（CV0）：PATCH，从 v0.11.19 切＋cherry-pick 46cd2fd4（CV4，简体字闸 `ref_simplified_veto` 去掉「库 same 且首位＝它→不动」豁免；GM2 报汉书 17:118:6:8a 奂、35:45:5:1 惨 在 v0.11.19 下漏拦，字形库被 auto_backfill 污染）。**指纹变更：char_decide 起过期**（与 v0.11.19 同范围，cell_state、group_decision、decide_gate 随之）；出过 v0.1 的册不整册重跑。**底库仍 b42**。配 manager ≥0.8.23。
