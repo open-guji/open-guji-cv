@@ -377,6 +377,10 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
 # tests/test_seg_move.py 的「几块要列全」守卫对这里登记的组合放行。只在这一步生来就没有旧模块、
 # 用不着合回旧哈希时登记（多列一块会白让各书过期）；要合回的照常把几块都列进 code_deps。
 SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
+    ("char_decide", "open_guji_cv.gates.decide_gate"):
+        "clustering.seeding 是 decide_gate 为 4 项不变量扫描（check_invariants，缺省关）新加的 code_dep（cv fa5b55520，2026-12-17）；"
+        "收尾 char_decide 自己早就 import clustering.seeding，不用 decide_gate 与 utils.cellkey 那两块，本就只用 seeding 一块，"
+        "列全会白让各册收尾过期（CV4 12-17 补登，CV2 报 test_seg_move 红）。",
     ("char_decide", "open_guji_cv.steps.glyph_analyzer"):
         "groups.release_gate 是收尾 glyph_analyzer 为 carve 刻形伙伴（cand_src／carve，缺省关）新加的 code_dep（cv #2703，2026-12-06）；"
         "char_decide 自己早就用 release_gate（放行闸），不读收尾 glyph_analyzer 的候选与证据（CV4 12-06 回放核过），本就只用 release_gate 一块。",
