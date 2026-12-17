@@ -7,6 +7,14 @@
 
 ## [未发版]
 
+## [0.11.21] - 2026-12-17
+
+> 发版说明（CV0）：PATCH，从 v0.11.20 切＋cherry-pick b6e4cee0（#2819 `align_ref.page_fill: 2` 整半叶文字流对位）、3bd65539（#2820 page_fill: 2 参校串去半角 ASCII），GUJI-794，均缺省关。**指纹变更：无**（align_ref、align_ref_fill 已登 code_equiv）。**底库仍 b42**。配 manager ≥0.8.23。
+
+- PATCH（12-17，CV0，GUJI-794 全唐文对位类待审：坐标整列退回的列多半是整理本分行与书影不一致，`page_fill` 按列挑行配不上）：`align_ref.page_fill: 2` 整半叶文字流对位（CV2 原型）——本页全部格按阅读顺序对半叶逐列本做半全局对齐，邻格严格相同 ≥`flow_min_same`（3）才收、整半叶相同格不到参校字数一半整页不认；输出同 `page_fill: 1`（等字进 chars `src=page_flow`，不等只记 ref_hint＋`cell_ref_kind=diff`，〓/□ 记 blank、脱字记 missing），不单独构成放行。**缺省关，指纹不变（L0）**：align_ref／align_ref_fill code_equiv 登记（全唐文 068 58 页逐字节同）。开法：书层 `params.align_ref.page_fill: 2`。
+- PATCH（12-17，CV4，脉经 2:29:2:13a／4:36:11:4b 简体「实」被写进文本，GM2 全库扫出 186 格现代简体，史汉后三国参校本是殆知阁简体语料；**指纹变更：seed_admit（char_decide）代码哈希与参数集变，char_decide 起 cell_state、group_decision、decide_gate 过期，各册只标过期、出过 v0.1 的册不整册重跑，发版后各书线只对这些格局部重算再落**；**缺省开**，各版式效果一致，端到端用例刻本／写本各一册）：`seed_admit.ref_simplified_veto`（缺省开，写 false 才进 dump）——所有通道共用的最后一道闸，已放行、非人裁、放行字＝整理本字且在强简体字清单（新 `config/dicts/simplified_strong.txt`，126 字，与 A23 的 `simplified_refs.txt` 分开）：库判 same 且首位＝它（刻形本就是简俗写，脉经粮、热）不动；库首位是对应繁体且没判 diff 换繁体、保持放行（`evidence.ref_simplified.via=lib_swap`）；其余退回待审，疑问码 `ref_simplified`，新待审原因 R05 `ref_simplified`（priority 54，manager 同步：枚举／yaml／RULES／`release_gate` 硬拦）。52 册回放（178 万放行格）：GM2 D 类放行格 111/113 命中，全库共动 223 格（换繁体 42、退待审 181）；况 强 决 冲 种 等刻本通行俗写不在清单（首版泛清单会误拦 800+ 格，已弃）。
+- PATCH（12-17，CV0，GUJI-794 CV2 A/B 发现 089:39:9:22 的 ref_hint 是半角 z）：`align_ref.page_fill: 2` 参校串去掉半角 ASCII 字符。**缺省关，指纹不变（L0）**：align_ref_fill code_equiv 登记（全唐文 068 58 页逐字节同）。
+
 ## [0.11.20] - 2026-12-17
 
 > 发版说明（CV0）：PATCH，从 v0.11.19 切＋cherry-pick 46cd2fd4（CV4，简体字闸 `ref_simplified_veto` 去掉「库 same 且首位＝它→不动」豁免；GM2 报汉书 17:118:6:8a 奂、35:45:5:1 惨 在 v0.11.19 下漏拦，字形库被 auto_backfill 污染）。**指纹变更：char_decide 起过期**（与 v0.11.19 同范围，cell_state、group_decision、decide_gate 随之）；出过 v0.1 的册不整册重跑。**底库仍 b42**。配 manager ≥0.8.23。
