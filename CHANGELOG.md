@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（12-17，CV0，WYG 请：前四史 period_prior 统一 118；**指纹变更：无**，只改配置分层规矩）：`period_prior` 许写书层 `config/book_defaults.yaml`（新 `BOOK_LEVEL_MEASURED`），册层仍可覆盖；组层仍禁（`FORBIDDEN_IN_GROUP` 显式并入 `MEASURED_KEYS`：像素单位随图源分辨率变，写了 `column_gate.period_prior_tol` 对全部页生效）。`book_split` 不自动上提实测先验。各书写书层前要按书 A/B（含原来没配 period_prior 的册）。测试 `test_period_prior_allowed_in_defaults_not_group`。
+
 - PATCH（12-17，CV0，GM2 报；**指纹变更：char_decide 起过期**，同 v0.11.19–22）：`ref_simplified_veto` 把格上下文的整理本字 `evidence.ref.char` 也算整理本字——现役对位为空、只有它的格原先不过闸（史記 30 u7051 装 漏网）。新增测试 `test_ref_char_from_cell_context_counts`。
 
 - PATCH（12-17，CV4，GM2 报 v0.11.22 回归：史記 08 u21030、20 u22263 删 在 0.11.20 退审、0.11.22 直接放行；**指纹变更：seed_admit（char_decide）代码哈希变，范围同 v0.11.19–22**）：`_ref_simplified_pass` 的码位折叠条件 `canon(库首位)==canon(字)` 在库首位就是字本身时恒真、整道闸被跳过；改为库首位是另一个字（`top != ch`）才按码位折叠。补回归测试（书配了不含该字的 codepoints 时 删／装／单／劲 照拦）。

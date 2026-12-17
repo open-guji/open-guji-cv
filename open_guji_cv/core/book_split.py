@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from .book_config import FORBIDDEN_IN_DEFAULTS, merge
+from .book_config import FORBIDDEN_IN_DEFAULTS, MEASURED_KEYS, merge
 
 
 class SplitError(RuntimeError):
@@ -76,7 +76,7 @@ def split(books_dir: Path, book_ids: list[str], *, header: str = "") -> dict:
     y = _rt()
     texts = {b: (books_dir / f"{b}.yaml").read_text(encoding="utf-8") for b in book_ids}
     orig = {b: yaml.safe_load(t) or {} for b, t in texts.items()}
-    base = {k: v for k, v in _common(list(orig.values())).items() if k not in FORBIDDEN_IN_DEFAULTS}
+    base = {k: v for k, v in _common(list(orig.values())).items() if k not in FORBIDDEN_IN_DEFAULTS | MEASURED_KEYS}   # 实测先验不自动上提，书层 period_prior 要人按书 A/B 后手写
     if not base:
         raise SplitError("这些册没有可共用的部分")
     # 基础配置文本：取第一册，只留共用的键（保留它的注释）
