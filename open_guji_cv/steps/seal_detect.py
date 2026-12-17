@@ -114,6 +114,12 @@ class SealDetectParams(BaseModel):
     的「乾隆御覽之寶」），分数 ≥ `BIG_MIN_SCORE` 且笔画覆盖 ≥ `BIG_MIN_COVER` 记一方 `stain`（不带 template，下游据此分大小印），
     取代同页的密度大印与重叠的小印；旧路径已按殿本小印模板认出同一方 crisp 的页不动。关着时所有书逐字节同旧版。
     缺省开不进参数 dump：没写键、写 false 的书指纹与缺省关时相同（不判过期；证据见 `code_equiv` 登记），书层／组层显式写 true 的书照常进指纹。"""
+    halftone: bool = False
+    """网点斑块印（**缺省关**，2026-12-17，CV1，CV2 转来：全上古文 002 p88、012 p2 列尾）：印色淡、扫描时被网点化，二值后成一团网点斑块，
+    形不成殿本那种碎点大印（不在页顶）、也不是殿本小印模板（模板分数 < `SMALL_SCORE`），旧路径漏检。开着时只数**版框里**的中等墨点
+    （版框外的黑边、书脊阴影不算），100px 网格 3×3 平滑，密度 ≥ `HT_HOT` 的格连块，块峰值 ≥ `HT_PEAK`、
+    宽高都 ≥ `HT_MIN_SIDE`×版框宽、不比 `HT_MAX_SIDE`×版框宽大、填充率 ≥ `HT_FILL` 记一方 `crisp`（source=`density`、无 template：
+    下游按印框重叠量，不触发整页「大印页」标记）。与已有的印重叠过半的不重复记。缺省关不进参数 dump：没写键的书指纹不变。"""
     stain_fit: bool = False
     """大印外框贴真污迹（**缺省关**，2026-12-06 CV0／总管改回；2026-11-30 起曾缺省开，CV1，CV0 定汉书 01:38；要贴污迹的书层写 `stain_fit: true`）：大印本来取版框右上角起、边长＝版框宽的正方形（殿本约定）；
     写本卷首污迹比版框正方形小一圈（汉书 3 页人核框：左缘少约 105px、右缘少约 60–75px、底边少约 100–165px），多出来的边会
@@ -146,6 +152,8 @@ class SealDetectParams(BaseModel):
     def _drop_default(self, handler, info):
         d = handler(self)
         if isinstance(d, dict):
+            if not self.halftone:
+                d.pop("halftone", None)                  # 缺省关不进参数哈希，各书产物不过期
             if self.stain_pages is None:
                 d.pop("stain_pages", None)          # 缺省不进参数哈希，殿本等书产物不过期
             if "unified" not in self.model_fields_set or not self.unified:
@@ -411,7 +419,85 @@ def _crisp_in(gray: np.ndarray, b, k: float = 1.0) -> tuple[tuple[int, int, int,
     return (a + x0, c + y0, d + x0, e + y0), score, name
 
 
+#: 网点斑块印（`halftone`）：版框内中等墨点的 HT_GRID 网格密度（3×3 平滑）。全上古文 002 p88／012 p2：印块峰值 23–59，
+#: 同页正文最高 14（块只有 200×200）；印宽 800–1000px，版框宽约 3000–3200
+HT_GRID = 100
+HT_HOT = 12.0
+HT_PEAK = 18.0
+HT_MIN_SIDE = 0.12     # 块宽、高下限，× 版框宽
+HT_MAX_SIDE = 0.45     # 块宽、高上限，× 版框宽
+HT_FILL = 0.6          # 块面积 ÷ 外接矩形
+HT_BIG_AREA = 1500     # 「大连通块」面积（版框宽 HT_REF_W 时，随版框宽平方缩放）
+HT_REF_W = 3100.0
+HT_BIG_FRAC = 0.65     # 块里大连通块的墨占比上限：印 0.15–0.54（002 p2/p28/p88、012 p2），正文块 0.72–0.86（002 的 11 个误报块）
+HT_CELL_MIN = 4        # 取外框时，原始网格（未平滑）至少这么多点才算印的格
+HT_INSET = 150         # 版框上下边各内缩这么多 px 再数点：粗框线、框边阴影本身就是一串碎点（002 p88 下框把印框拉到框底）；左右不缩，印常贴边
+
+
+def halftone_seals(gray: np.ndarray, borders) -> list[tuple[tuple[int, int, int, int], float]]:
+    """网点斑块印：[(左上原点 bbox, 峰值密度)]。只数版框里的中等墨点；没有版框返回空表。"""
+    import cv2
+    height, width = gray.shape[:2]
+    sq = stain_square(borders)
+    if sq is None:
+        return []
+    _n, _lab, ccs, cen = cv2.connectedComponentsWithStats((gray < 128).astype(np.uint8), connectivity=8)
+    carea = ccs[:, 4]
+    dot = (carea >= DOT_AREA[0]) & (carea <= DOT_AREA[1])
+    dot[0] = False
+    dots = cen[dot]
+    if len(dots) == 0:
+        return []
+    xr, ty, xl, _ = sq
+    fw = xl - xr
+    bottom = getattr(getattr(borders, "bottom", None), "y_at_right", None)
+    fy1 = float(bottom) if bottom is not None else float(height)
+    fx0, fx1 = width - xl, width - xr                 # 右上原点 → 左上原点
+    sel = dots[(dots[:, 0] >= fx0) & (dots[:, 0] <= fx1)
+               & (dots[:, 1] >= ty + HT_INSET) & (dots[:, 1] <= fy1 - HT_INSET)]
+    if len(sel) == 0:
+        return []
+    raw = np.zeros((height // HT_GRID + 1, width // HT_GRID + 1), np.float32)
+    np.add.at(raw, (sel[:, 1].astype(int) // HT_GRID, sel[:, 0].astype(int) // HT_GRID), 1)
+    dens = cv2.blur(raw, (3, 3), borderType=cv2.BORDER_CONSTANT)
+    n, lab, st, _ = cv2.connectedComponentsWithStats((dens >= HT_HOT).astype(np.uint8), connectivity=4)
+    out = []
+    for i in range(1, n):
+        gx, gy, gw, gh, area = (int(v) for v in st[i])
+        w, h = gw * HT_GRID, gh * HT_GRID
+        peak = float(dens[lab == i].max())
+        if (peak < HT_PEAK or min(w, h) < HT_MIN_SIDE * fw or max(w, h) > HT_MAX_SIDE * fw
+                or area / (gw * gh) < HT_FILL):
+            continue
+        bx0, by0, bx1, by1 = gx * HT_GRID, gy * HT_GRID, (gx + gw) * HT_GRID, (gy + gh) * HT_GRID
+        inb = (cen[:, 0] >= bx0) & (cen[:, 0] < bx1) & (cen[:, 1] >= by0) & (cen[:, 1] < by1)
+        inb[0] = False
+        big = carea >= HT_BIG_AREA * (fw / HT_REF_W) ** 2
+        if carea[inb & big].sum() > HT_BIG_FRAC * max(1, carea[inb].sum()):
+            continue                                  # 正文块：墨多半在大笔画连通块里；印是碎点
+        core = (lab[gy:gy + gh, gx:gx + gw] == i) | (dens[gy:gy + gh, gx:gx + gw] >= HT_HOT)   # 块内的点，外框取实有点的格
+        cells = np.argwhere((raw[gy:gy + gh, gx:gx + gw] >= HT_CELL_MIN) & core)
+        if len(cells) == 0:
+            continue
+        y0, x0 = cells.min(axis=0)
+        y1, x1 = cells.max(axis=0)
+        out.append((((gx + int(x0)) * HT_GRID, (gy + int(y0)) * HT_GRID,
+                     min(width, (gx + int(x1) + 1) * HT_GRID), min(height, (gy + int(y1) + 1) * HT_GRID)), round(peak, 2)))
+    return out
+
+
 def detect_seals(gray: np.ndarray, p: SealDetectParams, borders=None) -> list[Seal]:
+    out = _detect_seals(gray, p, borders)
+    if p.halftone:
+        W = gray.shape[1]
+        for b, s in halftone_seals(gray, borders):
+            box = bbox_tl_to_tr(b, W)
+            if not any(_overlap(box, x.bbox) >= 0.5 or _overlap(x.bbox, box) >= 0.5 for x in out):
+                out.append(Seal(kind="crisp", bbox=box, score=s, source="density"))
+    return out
+
+
+def _detect_seals(gray: np.ndarray, p: SealDetectParams, borders=None) -> list[Seal]:
     W = gray.shape[1]
     dots = ink_dots(gray)
     stains = stain_seals(gray, min_peak=p.min_peak, dots=dots)
