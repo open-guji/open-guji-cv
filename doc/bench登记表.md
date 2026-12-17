@@ -9,6 +9,8 @@
 
 **冻结包与书层配置**（2026-12-01 CV0，`bench.frozen_config_drift`）：`needs` 含 `config` 的 bench 若给了 `res.frozen`，框架逐册逐步只看书层（含本次 `--params`）显式写的键，与冻结包索引 `sources.<册>.param_parts`（打包时逐字段参数短哈希）比，变了的记 `env.frozen_config_drift`＝{册: [步…]}；cv 缺省变了不算。打包时没记 param_parts 的旧包不报。只记不判；护栏总表见到它归「书层换钉·需重冻」，由切字线按现行书层重冻。
 
+**识字 bench 读 live 库**（2026-12-17 CV3）：`read-3a-advset／damaged／e2e` 缺省读册钉的字形库快照（`glyph-g<N>.db`），撤库、改标签后量不出前后差。要当天回放：`guji bench run read-3a-e2e --book <书id> --arg db=<工作区>/output/glyph.db`（`--arg db=` 优先级最高，结果 `env.glyph_lib.src=arg`、pin 记 None，不可与钉版基线直比，只用于同一库前后对比或 `--against`）。体检工具：`scripts/check_simp_same_form.py`（简体标签刻例形同繁体）、`scripts/check_cands_coverage.py`（待审格候选覆盖率）。
+
 **语料漂移不绕**（2026-12-04 CV0，总管定）：bench 一律按书钉的语料跑，代码里不许缺省设 `GUJI_CORPUS_DRIFT=warn`（`tests/eval/test_bench_framework.py` 守着）；起跑环境里设了 warn 的结果判 failed。遇 CorpusDrift：书层改钉到与这版 cv 一致的语料版本，或在中心库 exp/ 分支出新语料版本再跑。
 
 **回退旧产物**（2026-12-02 CV0）：本步没出产物、打分读了快照里的旧产物顶替时，请在 metrics 报 `fallback_cells`＝这类格数；>0 可信门判 failed（分数不是被评版本的）。
