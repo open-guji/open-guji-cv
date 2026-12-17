@@ -1307,7 +1307,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "layout_off_pages": (), "no_table_raise_guard": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_frame_period": (), "slots_scale": (), "head_frag_fold": (),
-    "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
+    "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "tall_cell_veto": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (), "straight_seam_ink": (),
     "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
@@ -1544,6 +1544,9 @@ class RowSegmentParams(BaseModel):
     #: 按表格网少违一格（7 对 8），无先验格网落选，下半格线错位多出空格。开着时：无先验格网违表＋劈字不多于中选格网 `layout_off_tol`
     #: 格以内、且劈字、格高不匀、穿字（逐项按序比）严格更好，就改取它。书级；0＝关（缺省，不进参数哈希）。
     layout_off_tol: int = 0
+    #: **高格硬否决**（2026-12-17，CV2，批 B 格高均匀；汉书 13:33:2）：>0（格距倍数，建议 1.5）时，表格先验选出的格网里有正文大字格
+    #: （非夹注、非抬头）高过它×格距、而无先验格网没有这样的高格 → 改取无先验格网（表漏字，末格吞几个字）。0＝关、不进参数 dump、产物逐字节不变。
+    tall_cell_veto: float = 0.0
     #: **无先验格网总出场**（2026-11-27，CV2；全唐文开 `border_detect.vline_track` 后）：缺省只有现有候选格网个个都劈字
     #: （`_split_chars` ≥1）时才试无先验格网（`layout_off`）。劈字只数高 0.3–1.5 格的连通体，多块拼成的字（碑、百、於）被按表
     #: 多切一格数不出来，竖线跟踪让 period 动 1–3px 后按表格网劈字数掉到 0，无先验格网连出场都没有（039 31:9、055 49:1、
@@ -2639,6 +2642,26 @@ class RowSegmentStep(Step):
                         junk.append(ji)
                         scores.append(s_)
                         best = len(cands) - 1
+                    # 高格硬否决（`tall_cell_veto`，批 B 格高均匀）：中选格网里有正文大字格高过 veto×格距（表只写了 12 字而图上有 14 字，
+                    # 末格吞三字，汉书 13:33:2 第 12 格高 345＝2.8 格距），且无先验格网没有这样的高格 → 改取无先验格网
+                    if p.tall_cell_veto > 0 and cands[best][4] != "layout_off":
+                        def _tall(cells_):
+                            return sum(1 for c_ in cells_ if c_.kind == "char" and not c_.sub and not c_.raised
+                                       and (c_.y1 - c_.y0) > p.tall_cell_veto * gate.period)
+                        if _tall(cands[best][0].cells):
+                            lo_ = [i for i, c in enumerate(cands) if c[4] == "layout_off"]
+                            if lo_:
+                                i_off = lo_[0]
+                            else:
+                                r4 = _seg(n_body_col, (gate_raised, gc.top_slack, {}, None, None))
+                                i_off = None
+                                if r4 is not None:
+                                    cands.append((r4, gate_raised, gc.top_slack, occ, "layout_off"))
+                                    junk.append(0)
+                                    scores.append(_score(cands[-1]))
+                                    i_off = len(cands) - 1
+                            if i_off is not None and not _tall(cands[i_off][0].cells):
+                                best = i_off
                 if best:
                     r, n_raised_col, top_slack, occ, why = cands[best]
                     base = dict(base, n_raised=n_raised_col, top_slack=top_slack)
