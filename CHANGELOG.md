@@ -8,9 +8,15 @@
 
 ## [未发版]
 
+## [0.11.29] - 2026-12-17
+
+> 发版说明（CV0）：PATCH，从 dev 2df572ba 切。配底库 b42、manager ≥0.8.23。
+> - **指纹：对 v0.11.28 0 步变**，各书不用重跑；要用 row_offset 的册（汉书23 p5/p6/p7）在钉位表填 row_offset 后从 row_segment 重跑该页。
+> - 页钉位 `row_offset`（GM1，汉书23）；row_segment 高／矮格否决「不更坏」守卫（CV2，缺省关，批 D 三国志回退）；near_groups v2 收全唐文 8 对异体区分（QTW：疎踈、節莭改 variant，眾衆入 shape_pairs；near_groups 不进指纹，用新区分对要 --force 从 char_decide 重跑）。
+
 - PATCH（12-17，CV2，GUJI-792 批 D 三国志 06/11 轮检回退；**指纹变更：无**——只在 `tall_cell_veto`／`short_cell_veto` 开时变，缺省关逐字节同，已登 code_equiv）：`row_segment` 高格／矮格否决换成无先验格网时，若中选格网最高格不到 2 格距（多半只是末格多吞了下版框黑条，不是吞了整字），要求无先验格网的劈字＋坏格、穿字不多于原格网才换；≥2 格距（汉书13:33:2 末格 2.8）照旧换。三国志 11 页 46:7（原多切 2 格劈字、3 处穿字）、35:1、61:7 及 06 页 104:8、131:6 回到基线；11:46:6 仍换。另：06 p9／p2／p130 是书衣卷题页，`period_frame_check` 把它们硬切成 21 格，属页型（cover）问题，不进开关表。
 
-- PATCH（12-17，GM1，规划线「汉书23 p5/p6/p7 识别列与整理本半叶错行」）：页钉位表 `page_pins.jsonl` 每行新增可选整数 `row_offset`（缺省 0，正负行）：本页第 c 列对整理本「半叶头后第 c−1+row_offset 行」，行区间整体挪、可跨邻半叶。`align_ref` 的现役对位窗口起点、坐标对位 `_pin_map`、`page_fill` 半叶区间、逐列无格位自动配页（`row_segment_coltext.shifted_lines`）都认；daizhige 版 `pins` 档（`build_from_pins`）与离线脚本 `scripts/shiji_dzg_layout.py` 同按「列号＋offset」跨半叶／记录取列（`shifted_pin_rows`）。汉书23 p5/p6/p7 用真包实测应填 +1／+1／+1（p6 页首空列，偏 2 行要填 1；对位映射 7/7、6/6 列相似度正常）。无 `row_offset` 的钉位逐字节同。**指纹变更：align_ref、row_segment 两步模块代码变（缺省路径逐字节同，等 code_equiv 用真书页登记；登记前视作过期）。**
+- PATCH（12-17，GM1，规划线「汉书23 p5/p6/p7 识别列与整理本半叶错行」）：页钉位表 `page_pins.jsonl` 每行新增可选整数 `row_offset`（缺省 0，正负行）：本页第 c 列对整理本「半叶头后第 c−1+row_offset 行」，行区间整体挪、可跨邻半叶。`align_ref` 的现役对位窗口起点、坐标对位 `_pin_map`、`page_fill` 半叶区间、逐列无格位自动配页（`row_segment_coltext.shifted_lines`）都认；daizhige 版 `pins` 档（`build_from_pins`）与离线脚本 `scripts/shiji_dzg_layout.py` 同按「列号＋offset」跨半叶／记录取列（`shifted_pin_rows`）。汉书23 p5/p6/p7 用真包实测应填 +1／+1／+1（p6 页首空列，偏 2 行要填 1；对位映射 7/7、6/6 列相似度正常）。无 `row_offset` 的钉位逐字节同。**指纹变更：无**（align_ref／align_ref_fill 由 GM1 汉书23 40 页、row_segment_pagemap 由 CV0 後漢書 31 九页登 code_equiv，逐字节同）。
 
 ## [0.11.28] - 2026-12-17
 
