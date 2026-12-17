@@ -87,10 +87,14 @@ def test_demote_non_list_char_with_traditional_top_but_lib_diff():
     assert n == 1 and not rec.admit and rec.evidence["ref_simplified"]["via"] == "lib_diff"
 
 
-def test_lib_same_top_is_the_char_untouched():
-    """库判 same 且首位就是这个字本身（刻本真是简俗写：脉经 4:8:2:1 粮、4:72:6:17 热）→ 不动。"""
+def test_lib_same_top_is_the_char_still_goes_to_review():
+    """库判 same 且首位就是这个字本身：字形库被回填污染时 same 靠不住（汉书 17:118:6:8a 奂、35:45:5:1 惨 局部重算没拦），
+    所以不豁免、一律送审；刻形本就是简俗写的格（脉经 4:8:2:1 粮、4:72:6:17 热）也送审让人看图认，不强换繁体。"""
     rec = _rec("粮")
-    assert _pass(rec, _m([("粮", 0.99), ("糧", 0.9)], verdict="same"), "粮") == 0 and rec.admit and rec.char == "粮"
+    assert _pass(rec, _m([("粮", 0.99), ("糧", 0.9)], verdict="same"), "粮") == 1 and not rec.admit and rec.char == "粮"
+    assert rec.evidence["ref_simplified"] == {"char": "粮", "lib_top": "粮", "via": "list"}
+    rec = _rec("奂")                                               # 库 unsure、首位是自己（污染）：同样送审
+    assert _pass(rec, _m([("奂", 0.9666)], verdict="unsure"), "奂") == 1 and not rec.admit
 
 
 def test_human_and_non_ref_chars_untouched():

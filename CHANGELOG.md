@@ -7,6 +7,12 @@
 
 ## [未发版]
 
+## [0.11.20] - 2026-12-17
+
+> 发版说明（CV0）：PATCH，从 v0.11.19 切＋cherry-pick 46cd2fd4（CV4，简体字闸 `ref_simplified_veto` 去掉「库 same 且首位＝它→不动」豁免；GM2 报汉书 17:118:6:8a 奂、35:45:5:1 惨 在 v0.11.19 下漏拦，字形库被 auto_backfill 污染）。**指纹变更：char_decide 起过期**（与 v0.11.19 同范围，cell_state、group_decision、decide_gate 随之）；出过 v0.1 的册不整册重跑。**底库仍 b42**。配 manager ≥0.8.23。
+
+- PATCH（12-17，CV4，GM2 报汉书 17:118:6:8a 奂、35:45:5:1 惨 v0.11.19 局部重算后没被拦；**指纹变更：seed_admit（char_decide）代码哈希变，与 v0.11.19 同一批过期范围，只含已用 v0.11.19 重算的册**）：`ref_simplified_veto` 去掉「库判 same 且首位＝放行字就不动」的豁免——字形库被 auto_backfill 回填污染，库首位本就是简体、same 靠不住；现在强简体字放行格库首位＝它自己时一律退回待审（刻形本就是简俗写的脉经粮、热也送审让人看图）。52 册回放比豁免版只多 5 格（瓮 侣 蜕 match_ref）。
+
 ## [0.11.19] - 2026-12-17
 
 > 发版说明（CV0）：PATCH，从 v0.11.18 切＋cherry-pick 3727ca25、16743aed、49f44525（CV4 简体字闸 `seed_admit.ref_simplified_veto`，**缺省开**，刻本／写本各一册端到端；52 册回放 D 类 111/113 命中、正常书多送审 10 格无错改）。**指纹变更：char_decide 起过期**（cell_state、group_decision、decide_gate 随之）；出过 v0.1 的册不整册重跑，各书线只对相关格局部重算。新增 `config/dicts/simplified_strong.txt`（不进底库，**底库仍 b42**）。配 manager ≥0.8.23（R05 ref_simplified、release_gate 简繁硬拦、待审首选字不抄简体，GM2 发）。不带 dev 上其他未发改动（含 0e936f67 glyph_candidate 缺省开）。
