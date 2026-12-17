@@ -349,13 +349,14 @@ def fill_flow(ar, book: str, page: int, slots, p, *, lo_hi: tuple[int, int] | No
         return [], {}
     lo, hi = lo_hi
     lo, hi = max(0, lo - p.fill_line_pad), min(len(lines), hi + p.fill_line_pad)
-    ref = "".join(_fold(lines[li].text) for li in range(lo, hi))
+    # 逐列本里偶有半角拉丁字母（089:39:9:22 的 z，CV2 A/B 12-16），不是字位，不进参校串
+    ref = "".join(ch for li in range(lo, hi) for ch in _fold(lines[li].text) if not ch.isascii())
     mach = _fold("".join(ch for *_, ch in seq))
     if not ref or len(mach) != len(seq):
         return [], {}
     al = flow_align(mach, ref)
     same = [j is not None and mach[k] == ref[j] for k, j in enumerate(al)]
-    n_leaf = sum(1 for li in range(*lo_hi) for ch in _fold(lines[li].text) if ch not in PLACEHOLDERS)
+    n_leaf = sum(1 for li in range(*lo_hi) for ch in _fold(lines[li].text) if ch not in PLACEHOLDERS and not ch.isascii())
     if sum(same) * 2 < n_leaf:
         return [], {}
     w = max(1, p.flow_window)
