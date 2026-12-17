@@ -71,8 +71,28 @@ ws_code_check() {
 # 切 cv 遇「未跟踪文件会被覆盖／删除」（如 R2 取回的 models/、fonts/ 被要切的版本跟踪）：只处理 git 报出的那几个文件，
 # 先带时间戳备份到工作区外（缺省 ~/.guji-jobs/checkout-bak/<UTC 时间>-<pid>/<仓名>/），再移走，然后重切；备份路径打进日志。
 # 不整仓 clean。清单里有仓外、已跟踪、不存在或带引号的怪路径就一个都不动，照原错失败（CV0 11-27 采纳执行方建议）。
+# 已跟踪文件有本地改动（2026-12-17 EXE2：#27864 等「char_decide_reasons.py … Please commit your changes」整张单准备失败）：
+# 执行机检出里的改动多是上次切版本被整机冻结／杀掉、切到一半留下的，不是谁要留的东西。先把改动（diff＋原文件）备份到工作区外，
+# 再 reset --hard 回 HEAD；未跟踪文件不动。每次切版本前都做，切到一半的半新半旧文件也一并清掉。
+seed_clean() {
+  local repo=$1 bak root f files=()
+  LC_ALL=C git -C "$repo" diff --quiet HEAD -- 2>/dev/null && return 0
+  root=$(cd "$repo" && pwd -P)
+  mapfile -t files < <(git -c core.quotePath=false -C "$repo" diff --name-only HEAD --)
+  bak="${GUJI_CHECKOUT_BAK:-${GUJI_JOBS_HOME:-$HOME/.guji-jobs}/checkout-bak}/$(date -u +%Y%m%dT%H%M%SZ)-$$-dirty/${root##*/}"
+  case "$(realpath -m "$bak")/" in "$root"/*) echo "⚠️ 备份目录 $bak 在仓 $repo 里面，不处理" >&2; return 1;; esac
+  mkdir -p "$bak"
+  git -C "$repo" diff HEAD -- > "$bak/local-changes.diff" || true
+  for f in "${files[@]}"; do
+    [ -f "$repo/$f" ] || continue
+    mkdir -p "$(dirname "$bak/$f")" && cp -p "$repo/$f" "$bak/$f" || true
+  done
+  git -C "$repo" reset -q --hard HEAD || return 1
+  echo "[safe_checkout] $repo 有 ${#files[@]} 个已跟踪文件带本地改动（多是上次切版本被打断留下的），已备份到 $bak（含 local-changes.diff）并还原：${files[*]:0:10}"
+}
 safe_checkout() {
   local repo=$1 ref=$2 err rel bad= bak root rels=()
+  seed_clean "$repo" || return 1
   err=$(LC_ALL=C git -c core.quotePath=false -C "$repo" checkout -q "$ref" 2>&1) && return 0
   mapfile -t rels < <(printf '%s\n' "$err" | awk '/untracked working tree files would be (overwritten|removed) by checkout/ {g=1; next}
     g && /^\t/ {sub(/^\t/, ""); print; next} {g=0}')
@@ -107,7 +127,7 @@ cv_fetch() {
 }
 if [ -n "$CV" ]; then
   t cv cv_fetch "$CV"
-  safe_checkout $SEED "$CV" 2>/dev/null || safe_checkout $SEED FETCH_HEAD
+  safe_checkout $SEED "$CV" || safe_checkout $SEED FETCH_HEAD
 fi
 ensure_manager
 # v0.7 起 cv 仓不带 models/、fonts/ 和底库语料大文件（走 R2）：切到新版后这些文件已被检出删掉，要在「模板索引」等用到 checkpoint 的段之前取回，
