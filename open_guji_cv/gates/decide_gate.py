@@ -462,7 +462,7 @@ class DecideGateStep(Step):
         produces=("decide_gate",),
         params=DecideGateParams,
         code_deps=("open_guji_cv.products.kinds.decide_gate", "open_guji_cv.variants", "open_guji_cv.groups.edge_pairs",
-                   "open_guji_cv.groups.registry", "open_guji_cv.feedback.events", "open_guji_cv.hanzi.slices"),
+                   "open_guji_cv.groups.registry", "open_guji_cv.feedback.events", "open_guji_cv.hanzi.slices", "open_guji_cv.utils.cellkey"),
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
