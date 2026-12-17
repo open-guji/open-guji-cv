@@ -401,10 +401,14 @@ def _self_payload(step: Step, book: BookSpec, ph: str) -> dict:
     return payload
 
 
-def _page_tokens(step: Step, book: BookSpec, page: int) -> dict[str, str]:
-    """按页进指纹的键：参校本形态（`ref_profile`）、页级开关表（`page_switch`，`core/page_switch.py`）。没有就空，指纹逐位不变。"""
+def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None = None) -> dict[str, str]:
+    """按页进指纹的键：参校本形态（`ref_profile`）、页级开关表（`page_switch`，`core/page_switch.py`）、
+    按页型回拉先验时本页是否职名页（`period_kind`）。没有就空，指纹逐位不变。"""
     from .page_switch import token as _ps_token
     out = {}
+    pk = period_kind_token(params, book, page)
+    if pk:
+        out["period_kind"] = pk
     tok = ref_profile_token(step, book, page)
     if tok:
         out["ref_profile"] = tok
@@ -412,6 +416,19 @@ def _page_tokens(step: Step, book: BookSpec, page: int) -> dict[str, str]:
     if ps:
         out["page_switch"] = ps
     return out
+
+
+def period_kind_token(params: BaseModel | None, book: BookSpec, page: int) -> str | None:
+    """`period_prior_tol_kinds`（column_geometry／column_gate）开着时，本页若是册配置点名的职名页
+    （`row_segment.roster_pages`，别的步的参数，不在本步 params_hash 里）给 `"roster"`，其余 None。
+    这样改 `roster_pages` 只让进出名单的那几页过期；开关关着（None）时不写键，指纹逐位不变。"""
+    if getattr(params, "period_prior_tol_kinds", None) is None:
+        return None
+    rp = ((getattr(book, "params", None) or {}).get("row_segment") or {}).get("roster_pages") or []
+    if not rp:
+        return None
+    from .book import _expand_pages
+    return "roster" if page in set(_expand_pages(list(rp))) else None
 
 
 def ref_profile_token(step: Step, book: BookSpec, page: int) -> str | None:
@@ -604,7 +621,7 @@ class Engine:
         ph = params_hash(p, step.spec.soft_params, step.spec.path_params)
         if ups is None:
             return None, None, ph
-        payload = {**_self_payload(step, self.book, ph), "upstream": ups, **_page_tokens(step, self.book, page)}
+        payload = {**_self_payload(step, self.book, ph), "upstream": ups, **_page_tokens(step, self.book, page, p)}
         fp = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24]
         return fp, ups, ph
 
@@ -744,7 +761,7 @@ class Engine:
             ph = entry.params_hash            # 参数只差封存过的改名变化：按条目记的参数比
         elif old == ups:
             return False
-        payload = {**_self_payload(step, self.book, ph), "upstream": old, **_page_tokens(step, self.book, page)}
+        payload = {**_self_payload(step, self.book, ph), "upstream": old, **_page_tokens(step, self.book, page, self._params(step))}
         if hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24] == entry.fingerprint:
             return True
         now = book_dep_values(step, self.book)
