@@ -35,6 +35,7 @@ def _as_legacy_pack(ctx, page: int) -> None:
 def test_legacy_pack_column_image_matches_pre_split_clean_column(tmp_path, monkeypatch, keben_book, fixture_page):
     from open_guji_cv.core.spec import column_key
     from open_guji_cv.impl.keben.column import clean_column
+    from open_guji_cv.steps.column_band import ColumnBandParams, bar_kwargs
 
     ctx, _ = run_keben_from_raw(tmp_path, monkeypatch, book=keben_book, gray=fixture_page, through="column_end")
     _as_legacy_pack(ctx, 1)
@@ -48,7 +49,8 @@ def test_legacy_pack_column_image_matches_pre_split_clean_column(tmp_path, monke
         want, diag = clean_column(
             ctx.image("column_raw", key), ink_threshold=128,
             layers=(int(fl.get("top", 1)), int(fl.get("bottom", 1))),
-            layer_gap=(og.get("top"), og.get("bottom")), inner_bottom=w.border_bottom_in_column)
+            layer_gap=(og.get("top"), og.get("bottom")), inner_bottom=w.border_bottom_in_column,
+            **bar_kwargs(ColumnBandParams()))      # 与 column_band 步缺省同口径（inner_bar_span／stroke_guard／stroke_guard_inner_ink 缺省开）
         assert tuple(diag["band"]) == tuple(w.band)
         assert np.array_equal(got, want), key
     # 只在内存里补算：不写 2b 产物、不进 column_banded 缓存
