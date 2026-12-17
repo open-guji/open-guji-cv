@@ -8,6 +8,7 @@
     cover:  [1]            # 书衣／封面页，整页跳过（页型记 cover）
       roster: ["89-132"]     # 职名页，走职名页分支
       no_ref: ["5-7"]        # 无参校本页：参校本里本来就没有这段（序、牒文），照常切、对位，放行换 seed_admit.no_ref_params 那套
+      layout_off: ["5-7"]    # 无表页：版式表与实际版式不符、关表更好，该页纯几何切、不带格位表（原 row_segment.layout_off_pages；GUJI-792，三国志 06/13/14 等）
       table_cols:            # 半文半表页：本页这些列是表、跳过，其余列按正文切、对位（GUJI-772，2026-11-16）
         112: ["1-5"]         # {页: [列号…]}，列号同产物 col（图上右起第几列，从 1 起；产物 quad 右上原点），写法同页号
       roster_cols:           # 正文页里夹的职名列：本页这些列走职名页分支（不定字数），其余列照正文切（2026-11-19，《脉经》）
@@ -23,6 +24,7 @@
     cover  → params.border_detect_gate.cover_pages   （2026-11-04 加：书衣／封面，整页跳过，网站出占位）
     roster → params.row_segment.roster_pages
     no_ref → params.seed_admit.no_ref_pages      （2026-11-19 加：无参校本页，配书级 `seed_admit.no_ref_params` 换放行参数）
+    layout_off → params.row_segment.layout_off_pages （2026-12-17 加：本页版式与逐页格位表不符、关表更好，该页纯几何切；值展开成升序整数，老写法照旧能用）
     table_cols → params.column_gate.table_cols   （2026-11-16 加，GUJI-772：页内按列标表；新参数，没有老写法）
     roster_cols → params.row_segment.roster_cols （2026-11-19 加：页内按列标职名列；新参数，没有老写法）
     banxin_cols → params.border_detect.col_kind_pages （2026-12-17 加：页内按列标版心；值 {页: {列号: "banxin"}}，与老写法逐位相同）
@@ -47,7 +49,10 @@ KIND_PARAM: dict[str, tuple[str, str]] = {
     "cover": ("border_detect_gate", "cover_pages"),
     "roster": ("row_segment", "roster_pages"),
     "no_ref": (ADMIT_STEP_ACTIVE, "no_ref_pages"),
+    "layout_off": ("row_segment", "layout_off_pages"),
 }
+#: 值是整数页号表（Step 参数 `list[int]`）的页型：翻成参数时展开成升序整数（"8-20" 也能写），老写法 `layout_off_pages` 照旧能用、不报错。
+INT_PAGE_KINDS = frozenset({"layout_off"})
 PAGE_KINDS = tuple(KIND_PARAM)
 #: 页内按列标表（半文半表页）：键名与 (Step id, 参数名)
 TABLE_COLS = "table_cols"
@@ -173,7 +178,7 @@ def to_params(page_kinds: dict[str, list] | None) -> dict[str, dict]:
             out.setdefault(sid, {})[field] = cols
             continue
         sid, field = KIND_PARAM[kind]
-        out.setdefault(sid, {})[field] = list(pages)
+        out.setdefault(sid, {})[field] = sorted(set(_expand_cols(pages))) if kind in INT_PAGE_KINDS else list(pages)
     return out
 
 
@@ -192,7 +197,8 @@ def merge_into_params(params: dict[str, dict], page_kinds: dict[str, list] | Non
             if isinstance(pages, dict):
                 same = old in (None, {}) or {int(k): (dict(v) if isinstance(v, dict) else sorted(set(_expand_cols(v)))) for k, v in dict(old).items()} == pages
             else:
-                same = old in (None, [], ()) or list(old) == pages
+                same = old in (None, [], ()) or list(old) == pages or (
+                    (sid, field) in {KIND_PARAM[k] for k in INT_PAGE_KINDS} and sorted(set(_expand_cols(old))) == pages)
             if not same:
                 kind = next((k for k, v in {**KIND_PARAM, **COL_KINDS}.items() if v == (sid, field)), TABLE_COLS)
                 raise ValueError(
@@ -242,7 +248,7 @@ def fold_layer(name: str, layer: dict) -> dict:
 
 
 #: 老写法登记：(Step id, 参数名) → 页型。`reject_old_syntax` 用。
-_OLD = {v: k for k, v in KIND_PARAM.items()}
+_OLD = {v: k for k, v in KIND_PARAM.items() if k not in INT_PAGE_KINDS}      # layout_off 老写法（已有册在用）不报错
 _OLD[TABLE_COLS_PARAM] = TABLE_COLS       # 新参数也只许经 page_kinds 写（册 yaml／基础配置直接写 params 报错，运行覆盖放行）
 _OLD[ROSTER_COLS_PARAM] = ROSTER_COLS
 #: 老写法 2026-11-04 起警告，2026-11-13 起报错（扫过中心库 391 册，没有册还在用）

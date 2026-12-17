@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（12-17，CV2，GM1-B 问：三国志 06/13/14 去页后剩 85 页「版式表与实际不符、关表更好」要个页型名；**指纹变更：无**（`core/page_kinds.py` 不在任何 Step 的 code_deps，翻出的 `row_segment.layout_off_pages` 值与老写法逐位相同））：`page_kinds` 新页型 `layout_off: [页号…]`（无表页，页号写法同 body／table，如 `"8-20"`），翻成 `row_segment.layout_off_pages`（展开成升序整数）；这些页纯几何切，配合组层 `row_segment.no_table_raise_guard` 一起生效。老写法 `layout_off_pages` 照旧能用、不报错。测试 `tests/core/test_banxin_cols.py`。
+
 ## [0.11.24] - 2026-12-17
 
 > 发版说明（CV2，批 B）：PATCH，从 dev 切（v0.11.23 之后）。**指纹变更：column_band 起（T2 护笔缺省 0.10）、row_segment 起（T4 短格重试缺省开）过期**，另有 CV3／CV4 已声明的 glyph_candidate／char_decide 系；出过 v0.1 的册只标过期、不自动重跑，整批重放随批 D。其余新开关（`cell_shrink.patch_line_erase`、`cut_gate.seam_band_erase`、`row_segment.no_table_raise_guard`、`row_segment.roster_title_dp`）缺省关、逐字节不变（code_equiv 已登，后汉书18 12 页、汉书35 10 页对 v0.11.23 逐字节同），按 wenyuange@21 在组层开（升 @21 随批 D，须先满足 CV4 的 uid advance＋pack_cmp lost=0）。`page_kinds.banxin_cols` 是新页型写法（後漢書 18 册第 8 列版心）。**未含**：格高三项（页周期×格数校验、格高硬否决、表格网格不吞多字）、夹注缝落字、列型 `col_kind` 设计，随后续 PATCH。
