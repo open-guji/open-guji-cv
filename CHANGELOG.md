@@ -8,6 +8,12 @@
 
 ## [未发版]
 
+## [0.11.24] - 2026-12-17
+
+> 发版说明（CV2，批 B）：PATCH，从 dev 切（v0.11.23 之后）。**指纹变更：column_band 起（T2 护笔缺省 0.10）、row_segment 起（T4 短格重试缺省开）过期**，另有 CV3／CV4 已声明的 glyph_candidate／char_decide 系；出过 v0.1 的册只标过期、不自动重跑，整批重放随批 D。其余新开关（`cell_shrink.patch_line_erase`、`cut_gate.seam_band_erase`、`row_segment.no_table_raise_guard`、`row_segment.roster_title_dp`）缺省关、逐字节不变（code_equiv 已登，后汉书18 12 页、汉书35 10 页对 v0.11.23 逐字节同），按 wenyuange@21 在组层开（升 @21 随批 D，须先满足 CV4 的 uid advance＋pack_cmp lost=0）。`page_kinds.banxin_cols` 是新页型写法（後漢書 18 册第 8 列版心）。**未含**：格高三项（页周期×格数校验、格高硬否决、表格网格不吞多字）、夹注缝落字、列型 `col_kind` 设计，随后续 PATCH。
+
+- PATCH（12-17，CV2／三国志线，GUJI-792 批 B T4，密排 24 行页矮格劈字）：`row_segment.short_cell_retry`（**缺省开**，row_segment 1.60）：框高装不下 n 格的无表正文列终切后仍有矮格，改按 n−1（−2）格重切；几乎全 blank 的列不重试。9 册 120 候选页开／关对照 74 列变、矮格 99→5、变坏 0（cut-bench 翻转 0）。关回：`row_segment.short_cell_retry: false`。**指纹变更：row_segment 起过期**（出过 v0.1 的册只标过期不重跑）。
+- PATCH（12-17，CV2／三国志线，GUJI-792 批 B T2 丢笔护笔）：`column_band.stroke_guard_inner_ink` **缺省 0.10**（原缺省 0＝关；窄条内侧紧挨字身且非贯通线的不当界行抹；宽 ≤11px 的窄条不进护笔）。6 套书 579 列只变 2 列、看图均为真笔画恢复；全上古文清界行抹笔 95 列里救回 9/19。关回：`column_band.stroke_guard_inner_ink: 0`。**指纹变更：column_band 起过期**（出过 v0.1 的册只标过期不重跑）。
 - PATCH（12-17，CV2，CV0／WYG 批 A 盘点缺口：後漢書 18 册等的 `col_kind_pages` 第 8 列版心要改成页型／列型写法；**指纹变更：无**（`core/page_kinds.py` 不在任何 Step 的 code_deps，翻出的参数值与老写法逐位相同））：册 yaml `page_kinds` 新增 `banxin_cols: {页: [列号…]}`（列号图上右起 1 起，同 `table_cols`／`roster_cols`），翻成 `border_detect.col_kind_pages` 的 `{页: {列号: banxin}}`；与老写法并存时值一样不算冲突、不一样报错；同列不许既 banxin_cols 又 table_cols／roster_cols。老写法 `col_kind_pages` 照旧能用，不报错。测试 `tests/core/test_banxin_cols.py`。
 
 - PATCH（12-17，CV0，WYG 请：前四史 period_prior 统一 118；**指纹变更：无**，只改配置分层规矩）：`period_prior` 许写书层 `config/book_defaults.yaml`（新 `BOOK_LEVEL_MEASURED`），册层仍可覆盖；组层仍禁（`FORBIDDEN_IN_GROUP` 显式并入 `MEASURED_KEYS`：像素单位随图源分辨率变，写了 `column_gate.period_prior_tol` 对全部页生效）。`book_split` 不自动上提实测先验。各书写书层前要按书 A/B（含原来没配 period_prior 的册）。测试 `test_period_prior_allowed_in_defaults_not_group`。
@@ -35,6 +41,7 @@
 - PATCH（12-16，CV2，GUJI-792，三国志14 去表页 p72/136/34 等「负槽位头格」：闸给抬头 1 格、21 字列被多切一格并劈字）：row_segment 新参 `no_table_raise_guard`（缺省关、不进 dump，关时指纹逐位不变）——无表列按抬头版与不抬头版各切一遍，抬头版矮碎格／劈字更多、不抬头版挤字不更多且首格上方无成片墨时取不抬头版，打旗 `no_table_raise_off`。三国志14 全册 218 页无表重放对表开产物：表页 1389 列与表开一致 845→921、变坏 0；去表页 332 列对 ★main 237→251。开了才指纹变（row_segment 起过期），要书层 `params.row_segment.no_table_raise_guard: true`。
 - PATCH（12-16，CV3，WYG 三国志 02:20:8 整列对位落到参校本错误段落、match_ref／match_solo 照放；**指纹变更：seed_admit**，新参数缺省空、不进 dump，各册产物判过期、不重跑）：新书级参数 `seed_admit.hold_cols`（缺省空＝关）——列表项 `"册:页:列"`（如 `"02:20:8"`），整列所有机器放行格在所有遍之后退回待审（doubt `evict_review`、`evidence.evict_review.event="param:hold_cols"`、待审原因归 seg_defect，不新增原因码；人裁过的格不拦，人再裁定字照常采信）。
 - PATCH（12-16，CV2，GUJI-792，全上古文 007:7:5 列尾「一」仍判渣；**指纹变更：无**（extractor 常量，只影响开 `tail_one_abs` 的书；已登 code_equiv，后汉书18 12 页 cell_shrink 对 v0.11.23 逐字节同）)：孤「一」绝对量逃生口加一档偏薄的——高 12–13px（原下限 14）且实心（填充 ≥0.5，原 0.25）放行；007:7:5 一横高 13px 差 1px 被判渣。007 全册重放只翻这一格，断续灰痕（填充低）仍判渣。
+
 ## [0.11.23] - 2026-12-17
 
 > 发版说明（CV0）：PATCH，从 v0.11.22 切＋cherry-pick a120e707（CV4，修 v0.11.22 回归：简体字闸码位折叠只在库首位≠放行字时才算同码；v0.11.22 下史記 08 u21030、20 u22263 删 直接放行，GM2 报）。**用 v0.11.22 跑过的册要用本版重跑 char_decide。** **指纹变更：char_decide 起过期**（同 v0.11.19–22 范围）；出过 v0.1 的册不整册重跑。**底库仍 b42**。另带 1f3cd394（CV0）：闸也认格上下文整理本字 `evidence.ref.char`（史記 30 u7051 装 现役对位为空，原先漏网）。
