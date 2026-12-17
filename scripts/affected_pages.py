@@ -4,6 +4,7 @@
 未列出的页，新代码开着该开关与关着产物必然逐字节相同。命中页由 WYG 页级重跑（`guji pipeline step --pages …`）。
 
     python scripts/affected_pages.py <册> [--pages 1-50] [--items seam_band,patch_line,no_table,roster] [--out 文件.json]
+    python scripts/affected_pages.py --kinds-diff <旧册yaml> <新册yaml> [--out 文件.json]     # 页型声明差（page_kinds／banxin_cols／layout_off 等）
 
 环境：`GUJI_WORKSPACE`＝册所在工作区、`GUJI_PRODUCTS_DIR`＝要扫的产物根（用已有的 main 包）、`GUJI_CACHE_DIR`＝缓存根。只读、不写产物。
 
@@ -111,13 +112,57 @@ def _pinned_pages(ctx):
         return None
 
 
+def _declared(yaml_path: str) -> dict[str, set]:
+    """册 yaml 里声明的页型／列型 → `{"步.参数": {页 或 (页,列)…}}`（page_kinds 与老写法都折进 params 再读，值逐位相同的转写不产生差）。"""
+    import yaml
+    from open_guji_cv.core import page_kinds as PK
+    from open_guji_cv.core.book import _expand_pages
+    doc = yaml.safe_load(open(yaml_path, encoding="utf-8")) or {}
+    layer = PK.fold_layer(os.path.basename(yaml_path), {k: v for k, v in doc.items() if k in ("params", "page_kinds")})
+    params = layer.get("params") or {}
+    out: dict[str, set] = {}
+    for kind, (sid, field) in PK.KIND_PARAM.items():
+        v = (params.get(sid) or {}).get(field)
+        if v:
+            out[f"{sid}.{field}"] = set(_expand_pages(list(v)))
+    for kind, (sid, field) in PK.COL_KINDS.items():
+        v = (params.get(sid) or {}).get(field)
+        if v:
+            out[f"{sid}.{field}"] = {(int(p), int(c)) for p, cs in dict(v).items() for c in (cs if kind != PK.BANXIN_COLS else dict(cs))}
+    return out
+
+
+def kinds_diff(old_yaml: str, new_yaml: str) -> dict[str, dict[str, list[int]]]:
+    """页型声明差：新旧册 yaml 之间任一页型／列型声明有增有减的页（对称差）。判法：声明的页型改变的页，下游（border_detect_gate／row_segment／seed_admit）
+    对它的处理变了，整页命中；两处写法不同但值相同的转写（如 layout_off_pages 老写法→page_kinds.layout_off）没有差，不命中。"""
+    o, n = _declared(old_yaml), _declared(new_yaml)
+    out: dict[str, dict[str, list[int]]] = {}
+    for key in sorted(set(o) | set(n)):
+        diff = o.get(key, set()) ^ n.get(key, set())
+        if diff:
+            pages = sorted({d if isinstance(d, int) else d[0] for d in diff})
+            sid, field = key.split(".", 1)
+            out.setdefault(sid, {})[field] = pages
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("book")
+    ap.add_argument("book", nargs="?")
+    ap.add_argument("--kinds-diff", nargs=2, metavar=("旧册yaml", "新册yaml"), help="页型声明差：只比两份册 yaml，不读产物")
     ap.add_argument("--pages")
     ap.add_argument("--items", default="seam_band,patch_line,no_table,roster")
     ap.add_argument("--out")
     a = ap.parse_args(argv)
+    if a.kinds_diff:
+        res = kinds_diff(*a.kinds_diff)
+        txt = json.dumps({"kinds_diff": res}, ensure_ascii=False, indent=1)
+        if a.out:
+            open(a.out, "w", encoding="utf-8").write(txt)
+        print(json.dumps({k: {s_: len(v) for s_, v in d.items()} for k, d in res.items()}, ensure_ascii=False))
+        return 0
+    if not a.book:
+        ap.error("要给册号，或用 --kinds-diff")
     import open_guji_cv.products.kinds  # noqa: F401
     from open_guji_cv.eval.seg_screen_run import _engine
     eng = _engine(a.book)
