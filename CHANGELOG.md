@@ -8,6 +8,7 @@
 
 ## [未发版]
 
+- PATCH（12-17，CV2，CV0 定汉书 02:2 卷首题名页；**指纹变更：无**——新页型 `juanshou` 缺省空，`column_geometry` 已登 code_equiv 对 dev 127816b0 后汉书18 12 页逐字节相同）：页型 `page_kinds.juanshou`（卷首题名页：大字题名＋撰人官衔＋正文，切法同正文）→ `column_geometry`／`column_gate.juanshou_pages`（**软参数**：不进 params_hash，`engine.period_kind_token` 在 `period_prior_tol_kinds` 开着时给点名页 `juanshou` 按页进指纹）；`period_tol_applies` 认 juanshou：写 `[body]` 时卷首页不回拉书级先验。测试 `tests/core/test_period_tol_kinds.py`。
 - PATCH（12-17，CV4，MJ 报脉经 2:28:8:4a 参校简体「万」被 match_margin 照录、原图萬；**指纹变更：seed_admit（char_decide）代码哈希变（seed_admit_lanes 动了），范围同 v0.11.19–23；缺省行为逐字节不变，可登 code_equiv 免过期**）：`seed_admit.ref_simplified_veto_chars`（书级追加字，缺省空）：在强简体清单之外给本书追加简体字，如脉经 `("万",)`。万 在殿本等书刻本常见，不进全局清单。
 
 - PATCH（12-17，CV2，CV0 定 period_prior 118 扉页方案；**指纹变更：无**——`period_prior_tol_kinds` 缺省 None、关时不进参数 dump，`column_geometry` 已登 code_equiv 对 3d305622 后汉书18 12 页逐字节相同）：`column_geometry`／`column_gate` 加 `period_prior_tol_kinds`（缺省 null＝照旧所有页过 `period_prior_tol`）：写 `[body]` 只对页型 body 的页回落书级先验，封面／表格／职名页（点名 `row_segment.roster_pages` 的页记 roster，页型取 `border_detect_gate` 产物）照估页级周期，不加例外页表。写 118 的书同写 `[body]`；⚠ 改 `roster_pages` 后本步不自动过期。`period_prior` 在 column_geometry book_deps 里，书层写它整册该步过期，应与该书下次整册重跑一起做。`core/page_kinds.period_tol_applies`；测试 `tests/core/test_period_tol_kinds.py`、`test_column_gate_period_prior.py::test_tol_kinds_body_only`。

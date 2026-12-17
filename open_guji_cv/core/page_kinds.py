@@ -8,6 +8,7 @@
     cover:  [1]            # 书衣／封面页，整页跳过（页型记 cover）
       roster: ["89-132"]     # 职名页，走职名页分支
       no_ref: ["5-7"]        # 无参校本页：参校本里本来就没有这段（序、牒文），照常切、对位，放行换 seed_admit.no_ref_params 那套
+      juanshou: [2]          # 卷首题名页（大字题名＋撰人官衔＋正文）：切法同正文，只是不做 period_prior 回拉（`column_geometry.period_prior_tol_kinds` 开着时；CV0 12-17 定，汉书 02:2）
       layout_off: ["5-7"]    # 无表页：版式表与实际版式不符、关表更好，该页纯几何切、不带格位表（原 row_segment.layout_off_pages；GUJI-792，三国志 06/13/14 等）
       table_cols:            # 半文半表页：本页这些列是表、跳过，其余列按正文切、对位（GUJI-772，2026-11-16）
         112: ["1-5"]         # {页: [列号…]}，列号同产物 col（图上右起第几列，从 1 起；产物 quad 右上原点），写法同页号
@@ -24,6 +25,7 @@
     cover  → params.border_detect_gate.cover_pages   （2026-11-04 加：书衣／封面，整页跳过，网站出占位）
     roster → params.row_segment.roster_pages
     no_ref → params.seed_admit.no_ref_pages      （2026-11-19 加：无参校本页，配书级 `seed_admit.no_ref_params` 换放行参数）
+    juanshou → params.column_geometry.juanshou_pages （2026-12-17 加：卷首题名页，`period_prior_tol_kinds` 开着时不回拉先验；新参数，软参数、按页进指纹，没有老写法）
     layout_off → params.row_segment.layout_off_pages （2026-12-17 加：本页版式与逐页格位表不符、关表更好，该页纯几何切；值展开成升序整数，老写法照旧能用）
     table_cols → params.column_gate.table_cols   （2026-11-16 加，GUJI-772：页内按列标表；新参数，没有老写法）
     roster_cols → params.row_segment.roster_cols （2026-11-19 加：页内按列标职名列；新参数，没有老写法）
@@ -50,6 +52,7 @@ KIND_PARAM: dict[str, tuple[str, str]] = {
     "roster": ("row_segment", "roster_pages"),
     "no_ref": (ADMIT_STEP_ACTIVE, "no_ref_pages"),
     "layout_off": ("row_segment", "layout_off_pages"),
+    "juanshou": ("column_geometry", "juanshou_pages"),
 }
 #: 值是整数页号表（Step 参数 `list[int]`）的页型：翻成参数时展开成升序整数（"8-20" 也能写），老写法 `layout_off_pages` 照旧能用、不报错。
 INT_PAGE_KINDS = frozenset({"layout_off"})
@@ -285,11 +288,17 @@ def reject_old_syntax(book: str, name: str, layer: dict) -> None:
     raise BookConfigError(msg)
 
 
-def period_tol_applies(kinds, page_type: str | None, roster_pages, page: int) -> bool:
+def period_tol_applies(kinds, page_type: str | None, roster_pages, page: int, juanshou_pages=()) -> bool:
     """`period_prior_tol_kinds`：本页要不要做「页级周期偏离书级先验就回落」。`kinds` 为 None＝照旧一律做；
     给了页型表（如 ["body"]）＝只有页型在表里的页做。页型取第一步闸的 `page_type`（body／cover／table…），
-    点名 `row_segment.roster_pages` 的页记 "roster"（闸1 看不出职名页）。"""
+    点名 `row_segment.roster_pages` 的页记 "roster"（闸1 看不出职名页），点名 `column_geometry.juanshou_pages`
+    （册配置 `page_kinds.juanshou`）的卷首题名页记 "juanshou"。"""
     if kinds is None:
         return True
-    kind = "roster" if (roster_pages and page in set(roster_pages)) else (page_type or "body")
+    if roster_pages and page in set(roster_pages):
+        kind = "roster"
+    elif juanshou_pages and page in set(juanshou_pages):
+        kind = "juanshou"
+    else:
+        kind = page_type or "body"
     return kind in set(kinds)
