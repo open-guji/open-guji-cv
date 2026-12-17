@@ -180,10 +180,32 @@ def no_table(ctx, pages: list[int]) -> list[int]:
 
 
 def roster(ctx, pages: list[int]) -> list[int]:
+    """roster_title_dp 的受影响页（实际作用在卷端题名列 `_header_columns`，12-17 CV0 更正）：
+    ①整页职名页 `roster_pages`；②按列标的 `roster_cols` 页；③开了整理本重切（`roster_ref_corpus`／`roster_ref_pins`）的册，
+    整理本里认得出题名列（`header_cols(refs, loose=True)` 非空）的页。三者取并集（超集）。"""
     from open_guji_cv.core.book import _expand_pages
     rp = _book_row_params(ctx)
-    ro = set(_expand_pages(list(rp.get("roster_pages") or [])))
-    return [p for p in pages if p in ro]
+    hit = set(_expand_pages(list(rp.get("roster_pages") or [])))
+    for k in (rp.get("roster_cols") or {}):
+        hit |= set(_expand_pages([k]))
+    if rp.get("roster_ref_corpus") and rp.get("roster_ref_pins"):
+        try:
+            import importlib, inspect
+            from open_guji_cv.core.seg_set import resolve
+            from open_guji_cv.core.workspace import corpus_path
+            mod = importlib.import_module(resolve(ctx.book, "open_guji_cv.impl.keben.roster_segment"))
+            hc = getattr(mod, "header_cols", None)
+            if hc is not None:
+                kw = {"loose": True} if "loose" in inspect.signature(hc).parameters else {}
+                if rp.get("roster_title_anchor"):
+                    kw["anchor"] = rp["roster_title_anchor"]
+                for pg in pages:
+                    refs = mod.page_ref_lines(corpus_path(rp["roster_ref_corpus"]), corpus_path(rp["roster_ref_pins"]), ctx.book.id, pg)
+                    if hc(refs or {}, **kw):
+                        hit.add(pg)
+        except Exception as e:  # noqa: BLE001
+            print(f"⚠️ 整理本题名列扫描失败（{e}），roster 只按 roster_pages／roster_cols", file=sys.stderr)
+    return [p for p in pages if p in hit]
 
 
 def _pinned_pages(ctx):
