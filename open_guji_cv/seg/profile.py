@@ -98,6 +98,8 @@ INNER_BAR_MIN_ROWS = 0.5
 INNER_BAR_NARROW = 11
 #: `guard_inner_ink`（column_band.stroke_guard_inner_ink）：窄条内侧看多宽（列宽比例）的墨密度，与「上下文投影峰低于多少才可能是字笔」。
 #: 引的丨、阝这类与字身隔一条白缝的竖笔，窄、孤立、离边 5~10%，与界行碎段同形；分得开的是内侧紧挨字身（密度高）且不是一路贯通的线（峰 <0.65）。
+#: 条宽 ≤ `guard_narrow`（11px，贴边档近处 12px）的窄条本来就按界行抹（点线、断口残段），不在护笔之列：后汉书25 bench 页列尾残段宽 4–12px、被护后多留 8/714 列；
+#: 被护的真笔画宽 13–22px（SGW 抹笔重损 9 列）。
 GUARD_INNER_FRAC = 0.25
 GUARD_INNER_CTX = 0.65
 #: 贴边档内侧那条窄条离边不远（内侧端 ≤ `INNER_BAR_FAR_FRAC` 列宽）时放宽 1px：列端横条里点线界行的一截 12px 宽
@@ -193,6 +195,7 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
         if stroke_guard <= 0:
             return True
         if guard_inner_ink > 0 and inward is not None and len(inward) and float(ctx_prof[xs].max()) < GUARD_INNER_CTX \
+                and len(xs) > (guard_narrow + (INNER_BAR_NARROW_NEAR - INNER_BAR_NARROW) if near and guard_narrow else guard_narrow) \
                 and float(ink[:, inward].mean()) >= guard_inner_ink:
             return False                   # 窄条内侧紧挨着字身（≥ guard_inner_ink 的墨）、又不是一路贯通的线：是字的竖笔（引的丨、阝），不是界行
         if float(ctx_prof[xs].max()) >= stroke_guard:
