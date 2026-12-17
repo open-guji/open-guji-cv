@@ -96,6 +96,10 @@ INNER_BAR_MIN_ROWS = 0.5
 #: 仍当界行——脉经点线界行断口多、略弯，三条横条的峰只有 0.14–0.30，跟字笔一样低，分得开的是宽：界行段 4–11px，
 #: 被抹的字笔段（亻、月、口、門 的左竖连带出锋）13–23px（第 2 册 cv0.10.2，2026-11-30）
 INNER_BAR_NARROW = 11
+#: `guard_inner_ink`（column_band.stroke_guard_inner_ink）：窄条内侧看多宽（列宽比例）的墨密度，与「上下文投影峰低于多少才可能是字笔」。
+#: 引的丨、阝这类与字身隔一条白缝的竖笔，窄、孤立、离边 5~10%，与界行碎段同形；分得开的是内侧紧挨字身（密度高）且不是一路贯通的线（峰 <0.65）。
+GUARD_INNER_FRAC = 0.25
+GUARD_INNER_CTX = 0.65
 #: 贴边档内侧那条窄条离边不远（内侧端 ≤ `INNER_BAR_FAR_FRAC` 列宽）时放宽 1px：列端横条里点线界行的一截 12px 宽
 #: （2:67:7 末条，留下就多出一格待审），离边远的 12px 是字笔（2:68:10「膿」的月旁）
 INNER_BAR_NARROW_NEAR = 12
@@ -116,6 +120,7 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
                       guard_narrow: int = INNER_BAR_NARROW,
                       guard_rows: float = 0.0,
                       guard_narrow_reach: float = 0.0,
+                      guard_inner_ink: float = 0.0,
                       bar_context: np.ndarray | None = None,
                       ) -> tuple[int, int]:
     """找矫正图里**文字带的左右边界** `(x_left, x_right)`（半开区间，右端不含）。
@@ -178,14 +183,18 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
     n = len(prof)
     limit = max(1, min(int(round(max_rule_frac * n)), n // 2))
     wide_n = max(1, min(int(round(inset_look_frac * n)), n // 2))
+    inner_n = max(1, int(round(GUARD_INNER_FRAC * n)))
 
     ctx_prof = prof if bar_context is None else bar_context
 
-    def spans_strip(xs: np.ndarray, near: bool = False) -> bool:
+    def spans_strip(xs: np.ndarray, near: bool = False, inward: np.ndarray | None = None) -> bool:
         """`stroke_guard` 开着时：这几列 x 在上下文（本横条连同上下各一条，`bar_context`）的竖直投影峰够不够高——
         界行（含点线、断口线）在同一 x 上一路下来，峰高；字的竖笔只占一个字高，峰低。关着恒真。"""
         if stroke_guard <= 0:
             return True
+        if guard_inner_ink > 0 and inward is not None and len(inward) and float(ctx_prof[xs].max()) < GUARD_INNER_CTX \
+                and float(ink[:, inward].mean()) >= guard_inner_ink:
+            return False                   # 窄条内侧紧挨着字身（≥ guard_inner_ink 的墨）、又不是一路贯通的线：是字的竖笔（引的丨、阝），不是界行
         if float(ctx_prof[xs].max()) >= stroke_guard:
             return True
         if guard_rows > 0 and float(ink[:, xs].any(axis=1).mean()) >= guard_rows:
@@ -211,7 +220,7 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
             if inner_bar_span and k > INNER_BAR_FAR_FRAC * n \
                     and float(ink[:, order[a:k]].any(axis=1).mean()) < INNER_BAR_MIN_ROWS:
                 return None                           # 离边远又不贯通 = 字的竖笔
-            if not spans_strip(order[a:k], near=k <= INNER_BAR_FAR_FRAC * n):
+            if not spans_strip(order[a:k], near=k <= INNER_BAR_FAR_FRAC * n, inward=order[k:k + inner_n]):
                 return None                           # 不像界行 = 字的竖笔
             return k
         return None
@@ -261,7 +270,7 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
                 k += 1
             peak = float(wide[a:k].max())
             if stroke_guard > 0:                     # 只在像界行的段里挑：字笔那段不算，也不挡后面更淡的点线
-                if k >= len(wide) or k - a > bar_max_width or not spans_strip(order[a:k]) \
+                if k >= len(wide) or k - a > bar_max_width or not spans_strip(order[a:k], inward=order[k:k + inner_n]) \
                         or peak < (bar_min_peak if k - a > guard_narrow else bar_after_min_peak):
                     continue
             if best is None or peak > best[2]:
@@ -271,7 +280,7 @@ def column_text_band(warped_gray: np.ndarray, ink_threshold: int = 128,
         a, b_, peak = best
         if b_ >= len(wide):
             return 0                                  # 条没在窗口里收口，多半是字身
-        if b_ - a <= bar_max_width and peak >= bar_min_peak and spans_strip(order[a:b_]):
+        if b_ - a <= bar_max_width and peak >= bar_min_peak and spans_strip(order[a:b_], inward=order[b_:b_ + inner_n]):
             return b_
         return 0                                      # 又宽又矮 = 字身，不是界行
 
