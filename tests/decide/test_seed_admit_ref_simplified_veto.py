@@ -1,0 +1,134 @@
+# -*- coding: utf-8 -*-
+"""`ref_simplified_veto`（CV4 2026-12-17，缺省开）：已放行、非人裁、放行字就是整理本字且是简体（纯简体清单，或库首位是它的繁体）→ 退回待审、不改字。
+起因：脉经 2:29:2:13a／4:36:11:4b 现文本「实」（人裁「實」）。摆法照抄 test_seed_admit_ref_simplified_lib。"""
+from __future__ import annotations
+
+import pytest
+
+import open_guji_cv.steps  # noqa: F401
+from helpers import make_book, make_ctx, page_match, write_product
+from open_guji_cv.core.step import STEPS
+from open_guji_cv.products.kinds.recog import AlignRec, PageAlignRef
+from open_guji_cv.steps.seed_admit import SeedAdmitParams
+
+BOOK, PAGE, COL, SLOT = "tbook", 1, 1, 15
+CID = f"{BOOK}:{PAGE}:{COL}:{SLOT}"
+
+
+def _run(tmp_path, monkeypatch, *, cands, align_char, params=None, verdict="unsure", book_kw=None):
+    ctx = make_ctx(tmp_path, make_book(BOOK, iron_gate=False, **(book_kw or {})), monkeypatch=monkeypatch)
+    write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(
+        PAGE, BOOK, col=COL, recs=[dict(slot=SLOT, verdict=verdict, cov=cands[0][1], wmax=19.3, candidates=cands)]))
+    write_product(ctx, "align_ref", PAGE, align_ref=PageAlignRef(
+        page=PAGE, anchored=True,
+        chars=[AlignRec(id=CID, col=COL, slot=SLOT, align_char=align_char, align_op="replace")], coord=[]))
+    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), **(params or {})})
+    (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
+    (r,) = col.chars
+    return r
+
+
+#: 刻本一册（全唐文式，缺省版式）与写本一册（脉经／史記式，seg_impl=wenben）：同一份字表在两种版式上行为一致
+BOOKS = [pytest.param({}, id="keben"), pytest.param({"seg_impl": "wenben"}, id="wenben")]
+
+
+@pytest.mark.parametrize("bk", BOOKS)
+def test_swap_to_library_traditional_e2e(tmp_path, monkeypatch, bk):
+    """库首位「數」、整理本「数」（match_margin 照录简体）：关＝旧行为放简体，缺省开＝换成库首位繁体、保持放行。"""
+    kw = dict(cands=[("數", 0.9465)], align_char="数", book_kw=bk)
+    old = _run(tmp_path, monkeypatch, **kw, params={"ref_simplified_veto": False})
+    assert old.admit and old.char == "数"                           # 前提：关着时确实放简体（否则这条测试没意义）
+    r = _run(tmp_path, monkeypatch, **kw)
+    assert r.admit and r.char == "數" and r.channel == old.channel
+    assert r.evidence["ref_simplified"] == {"char": "数", "to": "數", "via": "lib_swap"}
+
+
+@pytest.mark.parametrize("bk", BOOKS)
+def test_swap_all_channels_other_listed_chars(tmp_path, monkeypatch, bk):
+    for simp, trad in (("蛰", "蟄"), ("装", "裝")):
+        r = _run(tmp_path, monkeypatch, cands=[(trad, 0.9465)], align_char=simp, book_kw=bk)
+        assert r.admit and r.char == trad, (simp, r.admit, r.char)
+
+
+def _rec(char, cid="b:1:1:1"):
+    from types import SimpleNamespace as NS
+    return NS(id=cid, admit=True, char=char, provenance="match", channel="match_ref", doubts=[], evidence={})
+
+
+def _m(cands, verdict="unsure"):
+    from types import SimpleNamespace as NS
+    return NS(candidates=cands, verdict=verdict, char=cands[0][0] if cands else None)
+
+
+def _pass(rec, m, ref, **kw):
+    from types import SimpleNamespace as NS
+    from open_guji_cv.clustering.variants import VariantMap
+    from open_guji_cv.steps.seed_admit_lanes import _ref_simplified_pass
+    p = SeedAdmitParams(**kw)
+    out = [NS(chars=[rec])]
+    n = _ref_simplified_pass(p, out, {rec.id: m} if m is not None else {}, {rec.id: (ref, "replace")}, {}, VariantMap.load())
+    return n
+
+
+def test_demote_when_lib_top_is_not_the_traditional():
+    """清单字、库首位不是它的繁体（库里没有繁体候选）→ 退回待审，不改字。"""
+    rec = _rec("装")
+    n = _pass(rec, _m([("別", 0.97)]), "装")
+    assert n == 1 and not rec.admit and rec.channel is None and rec.char == "装"
+    assert rec.doubts == ["ref_simplified"]
+    assert rec.evidence["ref_simplified"] == {"char": "装", "lib_top": "別", "via": "list"}
+    assert rec.evidence["demoted_from"] == {"channel": "match_ref", "by": "ref_simplified"}
+
+
+def test_demote_non_list_char_with_traditional_top_but_lib_diff():
+    """强简体字（实）：库首位是繁体「實」但库判 diff → 不换字、退回待审。"""
+    rec = _rec("实")
+    n = _pass(rec, _m([("實", 0.6)], verdict="diff"), "实")
+    assert n == 1 and not rec.admit and rec.evidence["ref_simplified"]["via"] == "lib_diff"
+
+
+def test_lib_same_top_is_the_char_untouched():
+    """库判 same 且首位就是这个字本身（刻本真是简俗写：脉经 4:8:2:1 粮、4:72:6:17 热）→ 不动。"""
+    rec = _rec("粮")
+    assert _pass(rec, _m([("粮", 0.99), ("糧", 0.9)], verdict="same"), "粮") == 0 and rec.admit and rec.char == "粮"
+
+
+def test_human_and_non_ref_chars_untouched():
+    rec = _rec("两"); rec.provenance = "human"; rec.channel = "human"
+    assert _pass(rec, _m([("別", 0.97)]), "两") == 0 and rec.admit
+    rec = _rec("两")                                                 # 放行字不是整理本字（整理本是別的字）
+    assert _pass(rec, _m([("別", 0.97)]), "別") == 0 and rec.admit
+    rec = _rec("實")                                                 # 繁体整理本字
+    assert _pass(rec, _m([("實", 0.97)]), "實") == 0 and rec.admit
+
+
+def test_switch_off_is_noop():
+    rec = _rec("两")
+    assert _pass(rec, _m([("別", 0.97)]), "两", ref_simplified_veto=False) == 0 and rec.admit
+
+
+def test_default_on_and_not_in_dump():
+    assert SeedAdmitParams().ref_simplified_veto is True
+    d = SeedAdmitParams().model_dump(mode="json", context={"hash": True})
+    assert "ref_simplified_veto" not in d                           # 缺省开不进 dump（同 edge_pair_follow_ref）
+    assert SeedAdmitParams(ref_simplified_veto=False).model_dump()["ref_simplified_veto"] is False
+
+
+def test_not_strong_list_untouched():
+    """不在强简体字清单的字（黄 来 况 强：刻本通行或各书正文大量出现）→ 一律不动，哪怕库首位是别的字。"""
+    for ch in "黄来况强":
+        rec = _rec(ch)
+        assert _pass(rec, _m([("別", 0.97)]), ch) == 0 and rec.admit and rec.char == ch, ch
+
+
+@pytest.mark.parametrize("bk", BOOKS)
+def test_demote_e2e_when_library_has_no_traditional(tmp_path, monkeypatch, bk):
+    """强简体字「装」、库首位也是它自己（字形库被回填污染，verdict=unsure）、match_margin 本要放行：缺省开＝退回待审，doubt／evidence 带上简体字与库首位。"""
+    kw = dict(cands=[("装", 0.9465)], align_char="装", book_kw=bk)
+    old = _run(tmp_path, monkeypatch, **kw, params={"ref_simplified_veto": False})
+    assert old.admit and old.char == "装"
+    r = _run(tmp_path, monkeypatch, **kw)
+    assert not r.admit and r.channel is None and r.char == "装"
+    assert "ref_simplified" in r.doubts
+    assert r.evidence["ref_simplified"] == {"char": "装", "lib_top": "装", "via": "list"}
+    assert r.pending_reason == "ref_simplified" and r.pending_reason_detail == "装/装"      # R05：待审原因与 detail（简体字/库首位）

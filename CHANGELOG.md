@@ -7,6 +7,12 @@
 
 ## [未发版]
 
+## [0.11.19] - 2026-12-17
+
+> 发版说明（CV0）：PATCH，从 v0.11.18 切＋cherry-pick 3727ca25、16743aed、49f44525（CV4 简体字闸 `seed_admit.ref_simplified_veto`，**缺省开**，刻本／写本各一册端到端；52 册回放 D 类 111/113 命中、正常书多送审 10 格无错改）。**指纹变更：char_decide 起过期**（cell_state、group_decision、decide_gate 随之）；出过 v0.1 的册不整册重跑，各书线只对相关格局部重算。新增 `config/dicts/simplified_strong.txt`（不进底库，**底库仍 b42**）。配 manager ≥0.8.23（R05 ref_simplified、release_gate 简繁硬拦、待审首选字不抄简体，GM2 发）。不带 dev 上其他未发改动（含 0e936f67 glyph_candidate 缺省开）。
+
+- PATCH（12-17，CV4，脉经 2:29:2:13a／4:36:11:4b 简体「实」被写进文本，GM2 全库扫出 186 格现代简体，史汉后三国参校本是殆知阁简体语料；**指纹变更：seed_admit（char_decide）代码哈希与参数集变，char_decide 起 cell_state、group_decision、decide_gate 过期，各册只标过期、出过 v0.1 的册不整册重跑，发版后各书线只对这些格局部重算再落**；**缺省开**，各版式效果一致，端到端用例刻本／写本各一册）：`seed_admit.ref_simplified_veto`（缺省开，写 false 才进 dump）——所有通道共用的最后一道闸，已放行、非人裁、放行字＝整理本字且在强简体字清单（新 `config/dicts/simplified_strong.txt`，126 字，与 A23 的 `simplified_refs.txt` 分开）：库判 same 且首位＝它（刻形本就是简俗写，脉经粮、热）不动；库首位是对应繁体且没判 diff 换繁体、保持放行（`evidence.ref_simplified.via=lib_swap`）；其余退回待审，疑问码 `ref_simplified`，新待审原因 R05 `ref_simplified`（priority 54，manager 同步：枚举／yaml／RULES／`release_gate` 硬拦）。52 册回放（178 万放行格）：GM2 D 类放行格 111/113 命中，全库共动 223 格（换繁体 42、退待审 181）；况 强 决 冲 种 等刻本通行俗写不在清单（首版泛清单会误拦 800+ 格，已弃）。
+
 ## [0.11.18] - 2026-12-16
 
 > 发版说明（CV2）：PATCH，从 dev 切（v0.11.17 之后：col_kind 版心放宽、border_detect.bottom_open_edge、near_groups 字对）。语料底库仍 b42（check_base_corpus 核实无变）。**指纹变更：column_geometry 起过期**（CV1 col_kind 版心放宽，产物有变，col_kind_guess 缺省开的册只标过期不重跑）。

@@ -64,6 +64,7 @@ from .seed_admit_lanes import (
     _rare_ref_sparse_pass,
     _ref_diff_hold_pass,
     _ref_error_pass,
+    _ref_simplified_pass,
     _ref_lib_5b_veto_pass,
     _ref_lib_coord_pass,
     _ref_topk_pass,
@@ -376,6 +377,11 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
         d_re = _ref_error_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache))
         n_auto -= d_re
         n_review += d_re
+    if p.ref_simplified_veto:
+        # 简体字闸（CV4 12-17，缺省开）：放行字是整理本的简体字（纯简体清单，或库首位是它的繁体）→ 库首位是对应繁体就换繁体，否则退回待审
+        d_rs = _ref_simplified_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache), vmap)
+        n_auto -= d_rs
+        n_review += d_rs
     if p.ref_diff_hold_channels:
         # 机器≠参校、非同组时这些通道不放行（降，CV4 12-10，缺省空＝不生效；QTW 金标回测，各通道须本书金标回放 ≥30 格 0 错才可不列）
         d_rd = _ref_diff_hold_pass(p, out, mmap_raw, amap or {}, _coord_refs(ctx, page, coord_cache), vmap)
