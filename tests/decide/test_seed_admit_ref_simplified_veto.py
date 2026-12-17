@@ -136,3 +136,18 @@ def test_demote_e2e_when_library_has_no_traditional(tmp_path, monkeypatch, bk):
     assert "ref_simplified" in r.doubts
     assert r.evidence["ref_simplified"] == {"char": "装", "lib_top": "装", "via": "list"}
     assert r.pending_reason == "ref_simplified" and r.pending_reason_detail == "装/装"      # R05：待审原因与 detail（简体字/库首位）
+
+
+def test_book_codepoints_fold_first():
+    """书层 codepoints 先折叠（CV3／ZM 12-17，殿本 删→刪）：放行字被码位表统一、或与库首位经码位表同码 → 闸不动、不退审。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.clustering.variants import VariantMap
+    from open_guji_cv.steps.seed_admit_lanes import _ref_simplified_pass
+    canon = {"删": "刪"}.get
+    for top in ("刪", "删"):                                  # 库首位繁体／库首位就是自己：码位表都把 删 统一到 刪
+        rec = _rec("删")
+        n = _ref_simplified_pass(SeedAdmitParams(), [NS(chars=[rec])], {rec.id: _m([(top, 0.95)])}, {rec.id: ("删", "replace")}, {},
+                                 VariantMap.load(), lambda c: canon(c, c))
+        assert n == 0 and rec.admit and rec.char == "删" and "ref_simplified" not in rec.evidence, top   # 留给收尾落码位改成刪
+    rec = _rec("删")                                           # 没配码位表：照旧拦
+    assert _pass(rec, _m([("别", 0.95)]), "删") == 1 and not rec.admit

@@ -379,7 +379,8 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
         n_review += d_re
     if p.ref_simplified_veto:
         # 简体字闸（CV4 12-17，缺省开）：放行字是整理本的简体字（纯简体清单，或库首位是它的繁体）→ 库首位是对应繁体就换繁体，否则退回待审
-        d_rs = _ref_simplified_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache), vmap)
+        d_rs = _ref_simplified_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache), vmap,
+                                    ctx.book.canonical_char if ctx.book.codepoints else None)
         n_auto -= d_rs
         n_review += d_rs
     if p.ref_diff_hold_channels:

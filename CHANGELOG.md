@@ -7,6 +7,12 @@
 
 ## [未发版]
 
+## [0.11.22] - 2026-12-17
+
+> 发版说明（CV0）：PATCH，从 v0.11.21 切＋cherry-pick 3fa27261（CV4，简体字闸先按书层 `codepoints` 折叠，殿本 删→刪 不再误退审）。**指纹变更：char_decide 起过期**（与 v0.11.19／20 同范围，cell_state、group_decision、decide_gate 随之）；出过 v0.1 的册不整册重跑。**底库仍 b42**。配套 manager 放行闸改动（dev a96b2793）随下个 manager 版本。
+
+- PATCH（12-17，CV4，CV3／ZM 殿本 删→刪：书层 codepoints 删→刪，简体字闸不应退审；**指纹变更：seed_admit（char_decide）代码哈希变，同 v0.11.19／20 一批过期范围；只影响配了 codepoints 的书且放行字在强简体清单里**）：`_ref_simplified_pass` 加 `canon`（`book.canonical_char`，仅书配了 codepoints 时传）——放行字被码位表统一到别的码位，或库首位与放行字经码位表同码，闸不动（收尾落码位照常改成书定的码位）。
+
 ## [0.11.21] - 2026-12-17
 
 > 发版说明（CV0）：PATCH，从 v0.11.20 切＋cherry-pick b6e4cee0（#2819 `align_ref.page_fill: 2` 整半叶文字流对位）、3bd65539（#2820 page_fill: 2 参校串去半角 ASCII），GUJI-794，均缺省关。**指纹变更：无**（align_ref、align_ref_fill 已登 code_equiv）。**底库仍 b42**。配 manager ≥0.8.23。
