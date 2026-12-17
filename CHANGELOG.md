@@ -2,12 +2,13 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`
-- PATCH（12-17，CV0，GM2 报；**指纹变更：char_decide 起过期**，同 v0.11.19–22）：`ref_simplified_veto` 把格上下文的整理本字 `evidence.ref.char` 也算整理本字——现役对位为空、只有它的格原先不过闸（史記 30 u7051 装 漏网）。新增测试 `test_ref_char_from_cell_context_counts`。
 下加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+
+- PATCH（12-17，CV0，GM2 报；**指纹变更：char_decide 起过期**，同 v0.11.19–22）：`ref_simplified_veto` 把格上下文的整理本字 `evidence.ref.char` 也算整理本字——现役对位为空、只有它的格原先不过闸（史記 30 u7051 装 漏网）。新增测试 `test_ref_char_from_cell_context_counts`。
 
 - PATCH（12-17，CV4，GM2 报 v0.11.22 回归：史記 08 u21030、20 u22263 删 在 0.11.20 退审、0.11.22 直接放行；**指纹变更：seed_admit（char_decide）代码哈希变，范围同 v0.11.19–22**）：`_ref_simplified_pass` 的码位折叠条件 `canon(库首位)==canon(字)` 在库首位就是字本身时恒真、整道闸被跳过；改为库首位是另一个字（`top != ch`）才按码位折叠。补回归测试（书配了不含该字的 codepoints 时 删／装／单／劲 照拦）。
 
