@@ -420,15 +420,19 @@ def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None
 
 def period_kind_token(params: BaseModel | None, book: BookSpec, page: int) -> str | None:
     """`period_prior_tol_kinds`（column_geometry／column_gate）开着时，本页若是册配置点名的职名页
-    （`row_segment.roster_pages`，别的步的参数，不在本步 params_hash 里）给 `"roster"`，其余 None。
-    这样改 `roster_pages` 只让进出名单的那几页过期；开关关着（None）时不写键，指纹逐位不变。"""
+    （`row_segment.roster_pages`，别的步的参数，不在本步 params_hash 里）给 `"roster"`、卷首题名页
+    （`juanshou_pages`，本步软参数，同样不在 params_hash 里）给 `"juanshou"`，其余 None。
+    这样改名单只让进出名单的那几页过期；开关关着（None）时不写键，指纹逐位不变。"""
     if getattr(params, "period_prior_tol_kinds", None) is None:
         return None
-    rp = ((getattr(book, "params", None) or {}).get("row_segment") or {}).get("roster_pages") or []
-    if not rp:
-        return None
     from .book import _expand_pages
-    return "roster" if page in set(_expand_pages(list(rp))) else None
+    rp = ((getattr(book, "params", None) or {}).get("row_segment") or {}).get("roster_pages") or []
+    if rp and page in set(_expand_pages(list(rp))):
+        return "roster"
+    jp = getattr(params, "juanshou_pages", None) or []
+    if jp and page in set(_expand_pages(list(jp))):
+        return "juanshou"
+    return None
 
 
 def ref_profile_token(step: Step, book: BookSpec, page: int) -> str | None:
