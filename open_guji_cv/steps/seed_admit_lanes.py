@@ -1340,7 +1340,7 @@ def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict
     if not p.ref_simplified_veto:
         return 0
     from ..clustering.seeding import simplified_strong
-    pure, sp = simplified_strong(), simp_pairs()
+    pure, sp = simplified_strong() | frozenset(getattr(p, "ref_simplified_veto_chars", ()) or ()), simp_pairs()
     n = 0
     for col in out:
         for rec in col.chars or []:
