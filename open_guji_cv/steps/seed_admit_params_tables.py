@@ -261,6 +261,7 @@ _DUMP_DROP: tuple = (
      ("symbol_shape", "symbol_shape_broken", "symbol_shape_from", "symbol_shape_in_band", "symbol_shape_center_max",
       "symbol_shape_ring_cov", "symbol_shape_broken_cov")),
     (lambda p: not (p.symbol_shape and p.symbol_shape_round_max > 0), ("symbol_shape_round_max",)),
+    (lambda p: not (p.symbol_shape and p.symbol_shape_gap), ("symbol_shape_gap",)),
     (lambda p: not p.shadow_veto, ("shadow_conf", "shadow_veto_variant_abstain")),
     (lambda p: p.lane_group_img_veto is None, ("lane_group_img_veto",)),
     (lambda p: not p.witness3_knn_veto, ("witness3_knn_veto",)),

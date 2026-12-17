@@ -178,3 +178,33 @@ def test_symbol_defaults_derive_from_symbols_tsv():
     assert (p.symbol_ref_blank, p.symbol_ref_blank_from, p.symbol_shape, p.symbol_shape_from) == \
         ("○", "口囗□日四", "○", "口囗□日曰四〇◯")
     assert set(S.auto_admit_symbols()) <= set(S.symbols())      # 自动放行的必须是 symbols.tsv 登记过的符号
+
+
+def test_symbol_shape_gap_ref_absent_ring_alone_is_evidence(monkeypatch):
+    """`symbol_shape_gap`：参校位无字（无对位条目或空格位）、库首位是 巴／說／爲 这类零散字、也没有 5-b symbol 提示，
+    只要判形是圈就放 ○（康熙字典第 3 册 14 格）；缺省关时同样的格不动；整理本此位有别的字、圈里有字、图不是圈都不放。"""
+    ring = _gray(_ring())
+    inked = _gray(_ring() | _ring(r=6, t=8))               # 圈里有墨（圈增）
+    imgs = {1: ring, 2: ring, 3: ring, 4: inked, 5: _gray(np.eye(60, dtype=bool)), 6: _gray(_ring(gap=60))}
+
+    def run(**params):
+        p = SeedAdmitParams(db_path="x", symbol_shape="○", **params)
+        recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=False, char=c, doubts=["库里没有这个字"], provenance="", evidence={})
+                for s, c in ((1, "巴"), (2, "說"), (3, "爲"), (4, "增"), (5, "向"), (6, "白"))]
+        monkeypatch.setattr("open_guji_cv.steps.seed_admit_common._page_patch",
+                            lambda ctx, page, col, slot, sub: imgs[slot])
+        coord = {f"{B}:1:2": "", f"{B}:1:3": "為"}            # 1、4、5、6 无对位条目；2 空格位；3 参校是「為」
+        n = scs._symbol_shape_pass(NS(), 1, p, [ColumnAdmit(col=1, chars=recs)], {}, coord, {})
+        return n, [r.admit for r in recs], recs
+
+    n, adm, _ = run()
+    assert n == 0 and not any(adm)                          # 缺省关：与旧行为一致
+    n, adm, recs = run(symbol_shape_gap=True)
+    assert n == 3 and adm == [True, True, False, False, False, True]
+    assert recs[0].char == "○" and recs[0].channel == "symbol_shape" and recs[5].evidence["symbol_shape"]["shape"] == "broken_ring"
+
+
+def test_symbol_shape_gap_not_in_dump_when_off():
+    assert "symbol_shape_gap" not in SeedAdmitParams(db_path="x").model_dump()
+    assert SeedAdmitParams(db_path="x", symbol_shape_gap=True).model_dump()["symbol_shape_gap"] is True
+    assert "symbol_shape_gap" not in SeedAdmitParams(db_path="x", symbol_shape="", symbol_shape_gap=True).model_dump()
