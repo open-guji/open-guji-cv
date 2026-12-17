@@ -151,6 +151,8 @@ _LANE_HARD = frozenset({"context_blank_cell", "context_tall_cell", "form_open", 
                         "match_ref_diff",
                         # match_ref 遇 never_match 护栏且库第二名差距太小拦下的格（`match_ref_nm_gap`）：同理
                         "match_ref_nm_gap",
+                        # match_ref／ref_lib 库判 unsure 且 cov 低拦下的格（`ref_unsure_min_cov`）：同理
+                        "ref_unsure_cov",
                         # ref_ctx 遇库首位高置信异字拦下的格（`ref_ctx_lib_dissent`）：同理
                         "ref_ctx_lib_dissent", "pure_meaning_pair",
                         # ref_ctx 与库首位互为异体、库形难分拦下的格（`ref_ctx_carved_gap`）：同理

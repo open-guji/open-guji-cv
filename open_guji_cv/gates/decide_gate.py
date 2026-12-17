@@ -226,6 +226,42 @@ def _is_human(rec) -> bool:
     return rec.channel == "human" or rec.provenance == "human" or bool((rec.evidence or {}).get("human") is True)
 
 
+# ── 不变量（单格自检，不读别的产物）─────────────────────────────────
+
+def _invariants(rec, strong: frozenset) -> list[tuple[str, str, str, dict]]:
+    """一格自己的字段必须自洽。返回 [(检测名, 级别, 原因, metrics)]。起因是 12-17 复盘：下面几类事故 benchmark 的金标指标事前量不到
+    （只量放行字对错，不量原因码、来源标记、键口径、强简体字的发生）。**只检出、不改格**。
+
+    - `review_without_reason`（flag）：非人裁、没放行，却既没有 `doubts` 也没有 `pending_reason`（缺原因码：待审单不知为何送审）。
+      `excluded`／`occluded` 等也写在 `doubts` 里，不在此列。
+    - `provenance_inconsistent`（fail）：通道与来源标记自相矛盾——`channel=human` 却 `provenance≠human`、`channel=seed` 却 `provenance≠seed`、
+      `provenance=seed` 却当人裁（`evidence.human`）。冷启动种子不是人裁（GM3 12-14 定口径 A）。
+    - `simplified_strong_admit`（flag）：非人裁放行字落在「强简体字」清单（`config/dicts/simplified_strong.txt`，126 字，刻本不刻这个形）。
+      书层码位表把它折叠成刻本字的册（殿本 删→刪）会有合法命中，所以只 flag、不 fail；`ref_simplified_veto` 缺省开时本该是 0。
+    - `slot_key_unparseable`（flag）：格号末段不能被 `utils/cellkey.split_slot` 解析（嵌套小注 `5ba`／`5bb`、夹注 `5a` 之外的写法）——
+      第四步其余处用单字母解析会悄悄丢这些格（12-16 事故），出现新写法时先在这里露头。
+    """
+    out: list[tuple[str, str, str, dict]] = []
+    human_ch, prov = rec.channel == "human", rec.provenance or ""
+    ev = rec.evidence or {}
+    if not rec.admit and not human_ch and not rec.doubts and not getattr(rec, "pending_reason", None):
+        out.append(("review_without_reason", "flag", "送审格没有任何疑问码或送审原因", {}))
+    if rec.admit:
+        if human_ch and prov != "human":
+            out.append(("provenance_inconsistent", "fail", f"channel=human 但 provenance={prov!r}", {"channel": rec.channel, "provenance": prov}))
+        elif rec.channel == "seed" and prov != "seed":
+            out.append(("provenance_inconsistent", "fail", f"channel=seed 但 provenance={prov!r}", {"channel": rec.channel, "provenance": prov}))
+        elif prov == "seed" and (human_ch or ev.get("human") is True):
+            out.append(("provenance_inconsistent", "fail", "冷启动种子被当成人裁（provenance=seed 却带人裁标记）", {"channel": rec.channel}))
+        if not human_ch and rec.channel != "seed" and rec.char and rec.char in strong:
+            out.append(("simplified_strong_admit", "flag", f"放行字「{rec.char}」是强简体字（通道 {rec.channel}）",
+                        {"char": rec.char, "channel": rec.channel}))
+    tail = rec.id.rsplit(":", 1)[-1]
+    if _cellkey.split_slot(tail) is None:
+        out.append(("slot_key_unparseable", "flag", f"格号末段「{tail}」不能按 cellkey 解析", {"tail": tail}))
+    return out
+
+
 # ── 检测 ─────────────────────────────────────────────────────────────
 
 def _shift_runs(cells: list, refs: dict[tuple[int, str, int], str], k: int) -> list[dict]:
@@ -283,6 +319,8 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
     n_cells = n_admit = 0
     n_ref_lane = 0
     freq = None
+    from ..clustering.seeding import simplified_strong
+    strong = simplified_strong()
     for col in admit.columns:
         if col.error:
             if any(k in col.error for k in UPSTREAM_CUT_ERRORS):
@@ -293,6 +331,10 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
         by_sub: dict[str, list] = {}
         for rec in col.chars:
             n_cells += 1
+            # ── 不变量（CV4 12-17，复盘 13 件事故里 benchmark 事前抓不到的几类；只读本格自己的字段，不读别的产物）
+            _inv = _invariants(rec, strong)
+            for nm, lv, why, mm in _inv:
+                add(nm, lv, "cell", rec.id, why, **mm)
             if not rec.admit:
                 continue
             n_admit += 1
