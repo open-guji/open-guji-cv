@@ -1644,7 +1644,13 @@ class CellShrinkStep(Step):
         if p.speck_clean is not None:
             pairs = [(inst, None if pt is None else speck_clean(pt, p.speck_clean)) for inst, pt in pairs]
         if p.patch_line_erase is not None:
-            pairs = [(inst, None if pt is None else patch_line_erase(pt, p.patch_line_erase)) for inst, pt in pairs]
+            _pl: list = []
+            for inst, pt in pairs:
+                new_pt = None if pt is None else patch_line_erase(pt, p.patch_line_erase)
+                if pt is not None and new_pt is not pt:      # 真擦了像素（没擦原样返回同一对象）：记旗，只记不拦
+                    inst.patch_line_erased = True
+                _pl.append((inst, new_pt))
+            pairs = _pl
         in_frame_idx: set[int] = set()
         if p.frame_detect is not None:
             in_frame_idx = self._apply_frame_detect(ctx, page, img, cc, pairs, p.frame_detect)
@@ -1919,6 +1925,8 @@ class CellShrinkStep(Step):
                 ctx.cache.put(ctx.book.id, "char_patch", key, _upright(ctx, patch))
                 patch_key = key
             flags = list(inst.flags) + (["frame_bar"] if frame_bar else []) + (["scratch_only"] if title_bar else [])
+            if getattr(inst, "patch_line_erased", False):    # patch_line_erase 擦过字块上下缘的线渣（只记旗，下游 char_decide／seed_admit 不读）
+                flags.append("patch_line_erased")
             if pos in big_head_pos:                  # Step3 并出来的字头大字（row_segment `big_head`）：旗带到字块，下游质检按它豁免「格高离群／并格」
                 flags.append("big_head")
             if (cc.col, slot, inst.sub or "") in seal:
