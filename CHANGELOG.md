@@ -9,7 +9,6 @@
 
 - PATCH（12-17，CV1，CV2 转来全上古文 002:88、012:2 列尾网点藏印）：`seal_detect.halftone`（缺省 false＝关，不进参数 dump，产物逐字节不变）：只数版框内中等墨点的 100px 密度块（峰值≥18、宽高 0.12–0.45 版框宽、墨多半在大连通块里的正文块排除），记一方 `crisp`（source=density、无 template，下游按框重叠量，不触发整页大印标记）。全上古文 002（168 页）＋012（179 页）实扫只出 5 方且全是真印（002:2/28/88、012:2/178），0 误报。要用的书在书层写 `seal_detect: {halftone: true}`。
 
-- PATCH（12-17，CV4，GM2 报汉书 17:118:6:8a 奂、35:45:5:1 惨 v0.11.19 局部重算后没被拦；**指纹变更：seed_admit（char_decide）代码哈希变，与 v0.11.19 同一批过期范围，只含已用 v0.11.19 重算的册**）：`ref_simplified_veto` 去掉「库判 same 且首位＝放行字就不动」的豁免——字形库被 auto_backfill 回填污染，库首位本就是简体、same 靠不住；现在强简体字放行格库首位＝它自己时一律退回待审（刻形本就是简俗写的脉经粮、热也送审让人看图）。52 册回放比豁免版只多 5 格（瓮 侣 蜕 match_ref）。
 
 - PATCH（12-17，CV2，GUJI-787）：`cut_gate.ring_flag_min`（缺省 0＝关，不进参数 dump，产物逐字节不变）：页图逐格量框外一圈墨占比 ≥ 值 → 格旗/列旗 `cell_ring_high`，`cells_foreign` 记 `ring`（只记命中格）。指纹：cut_gate 变，待 code_equiv。
 
@@ -30,6 +29,12 @@
 - PATCH（12-16，CV2，GUJI-792，三国志14 去表页 p72/136/34 等「负槽位头格」：闸给抬头 1 格、21 字列被多切一格并劈字）：row_segment 新参 `no_table_raise_guard`（缺省关、不进 dump，关时指纹逐位不变）——无表列按抬头版与不抬头版各切一遍，抬头版矮碎格／劈字更多、不抬头版挤字不更多且首格上方无成片墨时取不抬头版，打旗 `no_table_raise_off`。三国志14 全册 218 页无表重放对表开产物：表页 1389 列与表开一致 845→921、变坏 0；去表页 332 列对 ★main 237→251。开了才指纹变（row_segment 起过期），要书层 `params.row_segment.no_table_raise_guard: true`。
 - PATCH（12-16，CV3，WYG 三国志 02:20:8 整列对位落到参校本错误段落、match_ref／match_solo 照放；**指纹变更：seed_admit**，新参数缺省空、不进 dump，各册产物判过期、不重跑）：新书级参数 `seed_admit.hold_cols`（缺省空＝关）——列表项 `"册:页:列"`（如 `"02:20:8"`），整列所有机器放行格在所有遍之后退回待审（doubt `evict_review`、`evidence.evict_review.event="param:hold_cols"`、待审原因归 seg_defect，不新增原因码；人裁过的格不拦，人再裁定字照常采信）。
 - PATCH（12-16，CV2，GUJI-792，全上古文 007:7:5 列尾「一」仍判渣；**指纹变更：cell_shrink 起过期**（extractor 常量，只影响开 `tail_one_abs` 的书）)：孤「一」绝对量逃生口加一档偏薄的——高 12–13px（原下限 14）且实心（填充 ≥0.5，原 0.25）放行；007:7:5 一横高 13px 差 1px 被判渣。007 全册重放只翻这一格，断续灰痕（填充低）仍判渣。
+## [0.11.20] - 2026-12-17
+
+> 发版说明（CV0）：PATCH，从 v0.11.19 切＋cherry-pick 46cd2fd4（CV4，简体字闸 `ref_simplified_veto` 去掉「库 same 且首位＝它→不动」豁免；GM2 报汉书 17:118:6:8a 奂、35:45:5:1 惨 在 v0.11.19 下漏拦，字形库被 auto_backfill 污染）。**指纹变更：char_decide 起过期**（与 v0.11.19 同范围，cell_state、group_decision、decide_gate 随之）；出过 v0.1 的册不整册重跑。**底库仍 b42**。配 manager ≥0.8.23。
+
+- PATCH（12-17，CV4，GM2 报汉书 17:118:6:8a 奂、35:45:5:1 惨 v0.11.19 局部重算后没被拦；**指纹变更：seed_admit（char_decide）代码哈希变，与 v0.11.19 同一批过期范围，只含已用 v0.11.19 重算的册**）：`ref_simplified_veto` 去掉「库判 same 且首位＝放行字就不动」的豁免——字形库被 auto_backfill 回填污染，库首位本就是简体、same 靠不住；现在强简体字放行格库首位＝它自己时一律退回待审（刻形本就是简俗写的脉经粮、热也送审让人看图）。52 册回放比豁免版只多 5 格（瓮 侣 蜕 match_ref）。
+
 ## [0.11.19] - 2026-12-17
 
 > 发版说明（CV0）：PATCH，从 v0.11.18 切＋cherry-pick 3727ca25、16743aed、49f44525（CV4 简体字闸 `seed_admit.ref_simplified_veto`，**缺省开**，刻本／写本各一册端到端；52 册回放 D 类 111/113 命中、正常书多送审 10 格无错改）。**指纹变更：char_decide 起过期**（cell_state、group_decision、decide_gate 随之）；出过 v0.1 的册不整册重跑，各书线只对相关格局部重算。新增 `config/dicts/simplified_strong.txt`（不进底库，**底库仍 b42**）。配 manager ≥0.8.23（R05 ref_simplified、release_gate 简繁硬拦、待审首选字不抄简体，GM2 发）。不带 dev 上其他未发改动（含 0e936f67 glyph_candidate 缺省开）。
