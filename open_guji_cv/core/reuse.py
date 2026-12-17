@@ -65,6 +65,9 @@ def cell_reuse(ctx, step, page: int, own_kind: str, upstream_kind: str = "char_i
             or (entry.invalidated and entry.recheck is None)
             or entry.self_hash != self_hash(step, ctx.book, ctx.params_for(step))):
         return {}
+    from .page_switch import token as _ps_token
+    if entry.page_switch != _ps_token(ctx.book, sid, page):     # 页级开关表这页变了：本步自己变了，不复用
+        return {}
     recheck = set(entry.recheck or []) if entry.invalidated else set()
     # 盘上这份旧产物得是 manifest 说的那份（别人手改过就不认）
     if entry.sha256 and ctx.store.sha(book, sid, key) != entry.sha256:

@@ -72,6 +72,9 @@ class ManifestEntry:
     corpus: str | None = None
     """跑这一页时进指纹的语料内容串（`corpus_pin.step_pin_token`；没钉记空串）。不进指纹（指纹里已有它本身）；老条目是 None。"""
     manager_version: str | None = None
+    page_switch: str | None = None
+    """跑这一页时页级开关表叠的参数（`core/page_switch.token`，2026-12-17）。不进指纹（指纹里另有按页 token），
+    只给 `stale_reason` 报「页级开关变了」、格级复用判 token 变没变。没列的页、老条目是 None。"""
     """调用方 pipeline manager 的版本（环境变量 `GUJI_MANAGER_VERSION`，manager 设）。只供审计：不进指纹、不参与过期判定。"""
 
     def to_json(self) -> str:
