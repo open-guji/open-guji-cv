@@ -1347,7 +1347,9 @@ def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict
             if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel == "human":
                 continue
             ch = rec.char
-            refs = {(amap.get(rec.id) or (None,))[0], coord.get(rec.id)}
+            _er = (rec.evidence or {}).get("ref")
+            refs = {(amap.get(rec.id) or (None,))[0], coord.get(rec.id),
+                    _er.get("char") if isinstance(_er, dict) else None}   # 现役对位空、只有格上下文整理本字也算（史記 30 u7051 装，GM2 12-17）
             if ch not in refs:
                 continue
             m = mmap.get(rec.id)
