@@ -89,9 +89,20 @@ def row_to_event_dict(row: dict) -> dict:
     if isinstance(ev, dict):
         # p 原样还原（D1 回填 12-13 起 _ev 全取 events.raw：原来就是 null 的键才是 null，原来没有的键不出现）
         payload = {**extra, **(ev.get("p") or {})}
+        target = ev.get("target") or {}
+        if extra.get("migrated_from") and row.get("cell_key"):
+            # 按 u 迁册名／迁格的行（`~mv`，MJ 12-16）：只改了表的 book／cell_key 专列，信封 `_ev.target` 还是旧册名旧格号，
+            # 读口照信封还原就会被 `human_chars` 的册前缀（`key.startswith("2:")`）筛掉——脉经 2:72:11:19 人裁穀 因此一直没生效
+            # （CV4 12-17，64 行中 48 条人裁）。迁过的行以专列为准；没迁的行信封原样。
+            target = {**target, "key": str(row["cell_key"])}
+            if row.get("book"):
+                target["book"] = str(row["book"])
+            m = re.match(r"^[^:]+:(\d+):(\d+):(\d+)$", target["key"])
+            if m:
+                target.update(page=int(m.group(1)), col=int(m.group(2)), slot=int(m.group(3)))
         out = {"id": eid, "ts": row.get("ts") or "", "batch": row.get("batch") or "",
                "seq": int(ev["seq"]) if ev.get("seq") is not None else _seq_from_id(eid),
-               "kind": DECISION_EVENT_KIND, "target": ev.get("target") or {}, "payload": payload}
+               "kind": DECISION_EVENT_KIND, "target": target, "payload": payload}
         for k in ("actor", "reviewer", "source_format"):
             if k in ev:
                 out[k] = ev[k]
