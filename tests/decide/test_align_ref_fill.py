@@ -114,3 +114,11 @@ def test_params_flow_keys_only_when_mode_2():
     assert "flow_min_same" not in AlignRefParams(corpus="x", page_fill=1).model_dump()
     d = AlignRefParams(corpus="x", page_fill=2).model_dump()
     assert d["page_fill"] == 2 and d["flow_min_same"] == 3 and d["flow_window"] == 3
+
+
+def test_flow_ignores_ascii_letters_in_ref(monkeypatch):
+    lines = ["天下大亂干戈z四起民不", "聊生百姓流離失所之時"]
+    slots = _col(1, "天下大亂干戈四起民不") + _col(2, "聊生百姓流離失所之時")
+    recs, kinds = _flow(monkeypatch, lines, slots)
+    assert all(r.align_char != "z" for r in recs) and not kinds
+    assert {r.align_char for r in recs if r.id == "b:1:1:7"} == {"四"}

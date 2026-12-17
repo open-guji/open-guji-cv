@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+- PATCH（12-17，CV0，GUJI-794 CV2 A/B 发现 089:39:9:22 的 ref_hint 是半角 z）：`align_ref.page_fill: 2` 参校串去掉半角 ASCII 字符。**缺省关，指纹不变（L0）**：align_ref_fill code_equiv 登记（全唐文 068 58 页逐字节同）。
+
 - PATCH（12-17，CV1，CV2 转来全上古文 002:88、012:2 列尾网点藏印）：`seal_detect.halftone`（缺省 false＝关，不进参数 dump，产物逐字节不变）：只数版框内中等墨点的 100px 密度块（峰值≥18、宽高 0.12–0.45 版框宽、墨多半在大连通块里的正文块排除），记一方 `crisp`（source=density、无 template，下游按框重叠量，不触发整页大印标记）。全上古文 002（168 页）＋012（179 页）实扫只出 5 方且全是真印（002:2/28/88、012:2/178），0 误报。要用的书在书层写 `seal_detect: {halftone: true}`。
 
 
