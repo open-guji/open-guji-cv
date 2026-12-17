@@ -1,0 +1,145 @@
+"""批 D 定点重放：各项修复的「受影响页」检测器（CV2，2026-12-17，GUJI-792）。
+
+输出逐册的页级开关表草稿 `{步: {开关: [页…]}}`（CV0 的页级开关机制定格式后再转），**保证是超集**（宁多勿漏）：
+未列出的页，新代码开着该开关与关着产物必然逐字节相同。命中页由 WYG 页级重跑（`guji pipeline step --pages …`）。
+
+    python scripts/affected_pages.py <册> [--pages 1-50] [--items seam_band,patch_line,no_table,roster] [--out 文件.json]
+
+环境：`GUJI_WORKSPACE`＝册所在工作区、`GUJI_PRODUCTS_DIR`＝要扫的产物根（用已有的 main 包）、`GUJI_CACHE_DIR`＝缓存根。只读、不写产物。
+
+各项判法（为什么是超集）：
+- `cut_gate.seam_band_erase`：对原图在字框上下范围内跑与 cut_gate 同一个 `_seam_band_clean`（纯函数，只看原图与 char_index 字框），
+  有通栏黑缝行的页才命中；没命中的页开关前后灰度逐像素相同，cut_gate 输入相同。
+- `cell_shrink.patch_line_erase`：对现有 char_patch 逐格跑 `patch_line_mask`，有可擦块的页命中。擦线在 frame_detect／frame_strip 之前，
+  旧 char_patch 是擦线「之后」的下游结果（可能已被 frame_strip 去掉了一部分碎渣），所以按旧块判是**近似超集**——召回要靠整册新旧对比校（见说明）。
+- `row_segment.no_table_raise_guard`：只对没有格位表的列起作用＝`layout_off_pages` 页与 page_pins 里没有该页的页；这些页整页命中（超集）。
+- `row_segment.roster_title_dp`：只对职名页起作用＝页型 roster（`roster_pages`）；这些页整页命中（超集）。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+
+
+def _pages(spec: str | None, avail: list[int]) -> list[int]:
+    if not spec:
+        return avail
+    from open_guji_cv.core.book import _expand_pages
+    want = set(_expand_pages([spec]))
+    return [p for p in avail if p in want]
+
+
+def _all_pages(ctx) -> list[int]:
+    ent = ctx.store.manifest(ctx.book.id, ctx.producer("char_index").spec.id)
+    return sorted(int(k[1:]) for k, e in ent.all().items() if k.startswith("p") and k[1:].isdigit() and e.status == "ok")
+
+
+def seam_band(ctx, pages: list[int]) -> list[int]:
+    from open_guji_cv.gates.cut_gate import CutGateParams, _seam_band_clean
+    p = CutGateParams(seam_band_erase=True)
+    hit = []
+    for pg in pages:
+        try:
+            chars = ctx.product("char_index", pg)
+            gray = ctx.raw_page(pg)
+        except Exception:
+            continue
+        if gray is None or getattr(gray, "ndim", 0) != 2:
+            continue
+        if _seam_band_clean(gray, chars, p) is not gray:
+            hit.append(pg)
+    return hit
+
+
+def patch_line(ctx, book: str, pages: list[int]) -> list[int]:
+    from open_guji_cv.eval.seg_screen_run import _img
+    from open_guji_cv.seg.patch_line import PatchLineEraseParams, patch_line_mask
+    P = PatchLineEraseParams()
+    hit = []
+    for pg in pages:
+        try:
+            ci = ctx.product("char_index", pg)
+        except Exception:
+            continue
+        done = False
+        for col in ci.columns:
+            for c in col.chars:
+                if not c.patch_key:
+                    continue
+                im = _img(ctx, book, "char_patch", c.patch_key)
+                if im is not None and patch_line_mask(im, P).any():
+                    done = True
+                    break
+            if done:
+                break
+        if done:
+            hit.append(pg)
+    return hit
+
+
+def _book_row_params(ctx) -> dict:
+    return (ctx.book.params or {}).get("row_segment") or {}
+
+
+def no_table(ctx, pages: list[int]) -> list[int]:
+    from open_guji_cv.core.book import _expand_pages
+    rp = _book_row_params(ctx)
+    off = set(_expand_pages(list(rp.get("layout_off_pages") or [])))
+    pins = _pinned_pages(ctx)
+    return [p for p in pages if p in off or (pins is not None and p not in pins)]
+
+
+def roster(ctx, pages: list[int]) -> list[int]:
+    from open_guji_cv.core.book import _expand_pages
+    rp = _book_row_params(ctx)
+    ro = set(_expand_pages(list(rp.get("roster_pages") or [])))
+    return [p for p in pages if p in ro]
+
+
+def _pinned_pages(ctx):
+    """page_map: pins 的册：本册逐列格位表里有行的页集合（与 row_segment 同一函数）；没配 pins 返回 None（此时 no_table 只看 layout_off_pages）。"""
+    rp = _book_row_params(ctx)
+    if rp.get("page_map") != "pins":
+        return None
+    try:
+        from open_guji_cv.steps.row_segment_pagemap import layout_for
+        return {int(k[0]) for k in layout_for(ctx, "pins", rp.get("page_map_pins", "page_pins.jsonl"))}
+    except Exception as e:  # noqa: BLE001
+        print(f"⚠️ 读 pins 格位表失败（{e}），no_table 只按 layout_off_pages", file=sys.stderr)
+        return None
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("book")
+    ap.add_argument("--pages")
+    ap.add_argument("--items", default="seam_band,patch_line,no_table,roster")
+    ap.add_argument("--out")
+    a = ap.parse_args(argv)
+    import open_guji_cv.products.kinds  # noqa: F401
+    from open_guji_cv.eval.seg_screen_run import _engine
+    eng = _engine(a.book)
+    ctx = eng.ctx
+    pages = _pages(a.pages, _all_pages(ctx))
+    items = [x.strip() for x in a.items.split(",") if x.strip()]
+    sw: dict[str, dict[str, list[int]]] = {}
+    if "seam_band" in items:
+        sw.setdefault("cut_gate", {})["seam_band_erase"] = seam_band(ctx, pages)
+    if "patch_line" in items:
+        sw.setdefault("cell_shrink", {})["patch_line_erase"] = patch_line(ctx, a.book, pages)
+    if "no_table" in items:
+        sw.setdefault("row_segment", {})["no_table_raise_guard"] = no_table(ctx, pages)
+    if "roster" in items:
+        sw.setdefault("row_segment", {})["roster_title_dp"] = roster(ctx, pages)
+    out = {"book": a.book, "n_pages_scanned": len(pages), "switches": sw}
+    txt = json.dumps(out, ensure_ascii=False, indent=1)
+    if a.out:
+        open(a.out, "w", encoding="utf-8").write(txt)
+    print(json.dumps({k: {s: len(v) for s, v in d.items()} for k, d in sw.items()}, ensure_ascii=False), f"scanned={len(pages)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
