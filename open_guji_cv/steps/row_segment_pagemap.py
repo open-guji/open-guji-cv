@@ -124,8 +124,37 @@ def _halves_sha(files=None) -> str:
     return _SRC_SHA[key]
 
 
+def shifted_pin_rows(recs: dict, rid: str, side: int, k: int, book: str, page: int, ncol: int = PINS_NCOL) -> list[dict]:
+    """钉位 `row_offset=k`（2026-12-17，汉书23 p5/p6/p7）≠0 时这一页的格位表行：本页第 j+1 列对
+    daizhige 源「半叶头后第 j+k 列」，源记录按文件次序首尾相接（`recs` 是 id→记录、保持文件次序），
+    可跨到邻半叶／邻记录；那一位没有列（封面、挪出范围）就不出行。职名列（`zm`）不写，同 `build_from_pins`。
+    每行 `dzg` 记这一列**自己**所在的半叶。"""
+    ids = list(recs)
+    if rid not in ids:
+        return []
+    width = 2 * ncol
+    at = {}
+    for i, rr in enumerate(ids):
+        cols = recs[rr].get("cols")
+        for c in cols if isinstance(cols, list) else []:
+            at[i * width + c["no"]] = (rr, c)
+    base = ids.index(rid) * width + side * ncol
+    rows = []
+    for j in range(ncol):
+        hit = at.get(base + j + k)
+        if hit is None or hit[1].get("zm"):
+            continue
+        from ..utils.daizhige import column_layout
+        lay = column_layout(hit[1])
+        if lay:
+            rows.append({"vol": book, "page": page, "col": j + 1,
+                         "dzg": f"{hit[0]}h{hit[1]['no'] // ncol}", **lay})
+    return rows
+
+
 def build_from_pins(book: str, pins_path: str) -> list[dict]:
-    """`pins` 档：按钉位直接出本册格位表行（格式同 `layout_slots.jsonl`，与 `scripts/shiji_dzg_layout.py` 逐行相同）。"""
+    """`pins` 档：按钉位直接出本册格位表行（格式同 `layout_slots.jsonl`，与 `scripts/shiji_dzg_layout.py` 逐行相同）。
+    钉位行可带整数 `row_offset`（缺省 0）：见 `shifted_pin_rows`。"""
     from ..utils.daizhige import column_layout, load_records, source_files
     recs = {}
     for f in source_files(_dz_dir()):
@@ -135,6 +164,10 @@ def build_from_pins(book: str, pins_path: str) -> list[dict]:
     for pin in _pin_lines(pins_path, book):
         rid, _leaf, side = pin["head"].split()
         side = int(side[1:])
+        k = pin.get("row_offset", 0)
+        if isinstance(k, int) and not isinstance(k, bool) and k:
+            rows.extend(shifted_pin_rows(recs, rid, side, k, book, pin["page"]))
+            continue
         rec = recs.get(rid)
         if rec is None or not isinstance(rec.get("cols"), list):
             continue
@@ -495,12 +528,15 @@ def _ensure_coltext(ctx, strategy: str, pins_path: str, ref: dict, skip=()) -> d
         if ref.get("expect"):
             g = CT.mask_seals(g, cols, _seal_boxes(ctx, p), gray.shape[1])
         grids.append(g)
-    pins = {int(r["page"]): r.get("head") for r in _corpus_lines(pins_path, "book", ctx.book.id)}
+    pin_rows = _corpus_lines(pins_path, "book", ctx.book.id)
+    pins = {int(r["page"]): r.get("head") for r in pin_rows}
+    offsets = {int(r["page"]): int(r["row_offset"]) for r in pin_rows       # 钉位 row_offset（可选整数，缺省 0）
+               if isinstance(r.get("row_offset"), int) and not isinstance(r.get("row_offset"), bool) and r["row_offset"]}
     _check_pin_conflict(ctx.book.id, [p for p, h in pins.items() if h], skip)
     if strategy == "pins" and not pins:
         raise ValueError(f"{ctx.book.id} 在钉位表 {pins_path} 里没有一行（page_map: pins）：先补本册钉位")
     d = CT.build(ctx.book.id, pages, grids, _ref_path(ref), pins, strategy, n_slots, ncol, skip=skip,
-                 expect=bool(ref.get("expect")))
+                 expect=bool(ref.get("expect")), offsets=offsets)
     d["layout"] = CT.apply_overrides(d["layout"], _corpus_lines(ref.get("overrides", ""), "vol", ctx.book.id), as_vol=ctx.book.id)
     d.update(key=key, version=ALGO_VERSION, how="column_text")
     path.parent.mkdir(parents=True, exist_ok=True)

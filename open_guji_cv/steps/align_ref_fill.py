@@ -204,13 +204,20 @@ def _sub(i: str) -> str | None:
     return s[-1] if s[-1:] in ("a", "b") else None
 
 
+def _pin_row_offset(p, book: str, page: int) -> int:
+    from .align_ref import page_pin_row_offset
+    return page_pin_row_offset(p, book, page)
+
+
 def locate_leaf(p, book: str, page: int, pin, query: str, index) -> tuple[int, int] | None:
     """页钉位优先，否则常规 8-gram 偏移 → 半叶行区间。"""
     lines, starts = _table(p.corpus)
     if not lines:
         return None
     if pin:
-        return _leaf_bounds(lines, pin[1])
+        a, b = _leaf_bounds(lines, pin[1])
+        k = _pin_row_offset(p, book, page)          # 钉位 row_offset：半叶行区间整体挪 k 行
+        return (max(0, a + k), max(0, b + k)) if k else (a, b)
     if starts is None:
         return None
     from ..clustering.align_eval import anchor_page

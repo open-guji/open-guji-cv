@@ -2687,8 +2687,15 @@ class RowSegmentStep(Step):
                                     junk.append(0)
                                     scores.append(_score(cands[-1]))
                                     i_off = len(cands) - 1
+                            # 无先验格网不能更坏：中选格网最高格不到 2 格距（疑似只是末格多吞了下版框黑条、不是吞了整字，
+                            # 三国志 11:46:7 末格 1.56 格距，无先验格网却多切出 2 格劈字、3 处穿字；GUJI-792 批 D 轮检）时，
+                            # 劈字＋坏格、穿字不多于中选格网才换；≥2 格距（汉书13:33:2 末格 2.8）照旧直接换
+                            tall_max_ = max([(c_.y1 - c_.y0) / gate.period for c_ in cands[best][0].cells
+                                             if c_.kind == "char" and not c_.sub and not c_.raised] or [0.0])
                             if i_off is not None and sum(bad_(cands[i_off][0].cells)) < sum(bad_(cands[best][0].cells)) \
-                                    and not _tall(cands[i_off][0].cells):
+                                    and not _tall(cands[i_off][0].cells) \
+                                    and (tall_max_ >= 2.0 or (scores[i_off][0] <= scores[best][0]
+                                                              and scores[i_off][3] <= scores[best][3])):
                                 best = i_off
                 if best:
                     r, n_raised_col, top_slack, occ, why = cands[best]

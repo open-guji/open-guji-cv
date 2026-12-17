@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from open_guji_cv.steps.row_segment_pagemap import shifted_pin_rows  # noqa: E402
 from open_guji_cv.utils.daizhige import column_layout, load_records  # noqa: E402
 
 NCOL = 8
@@ -41,6 +42,10 @@ def build(dz: Path, pins: Path, books: set[str] | None):
         side = int(side[1:])
         rec = recs.get(rid)
         pm.append({"vol": p["book"], "page": p["page"], "dzg_id": rid, "side": side})
+        k = p.get("row_offset", 0)          # 钉位可选整数 row_offset（12-17）：第 c 列对半叶头后第 c−1+offset 列，可跨半叶
+        if isinstance(k, int) and not isinstance(k, bool) and k:
+            rows.extend(shifted_pin_rows(recs, rid, side, k, p["book"], p["page"], NCOL))
+            continue
         if rec is None or not isinstance(rec.get("cols"), list):
             continue
         for c in rec["cols"]:
