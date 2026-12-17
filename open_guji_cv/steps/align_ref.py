@@ -879,22 +879,33 @@ def _pin_file(name: str) -> Path:
 
 
 @lru_cache(maxsize=4)
-def _page_pin_heads(name: str) -> dict[tuple[str, int], str]:
-    """`page_pins` 文件 → {(册 id, 页号): 半叶头文字}。读不到、坏行一律当没有（不炸）。"""
+def _page_pin_rows(name: str) -> dict[tuple[str, int], tuple[str, int]]:
+    """`page_pins` 文件 → {(册 id, 页号): (半叶头文字, row_offset)}。读不到、坏行一律当没有（不炸）。
+    `row_offset` 缺省或不是整数＝0（老钉位表逐字节不变）。"""
     p = _pin_file(name)
     if not p.exists():
         return {}
-    out: dict[tuple[str, int], str] = {}
+    out: dict[tuple[str, int], tuple[str, int]] = {}
     for ln in p.read_text(encoding="utf-8").splitlines():
         ln = ln.strip()
         if not ln:
             continue
         try:
             r = json.loads(ln)
-            out[(str(r["book"]), int(r["page"]))] = str(r["head"]).strip()
+            off = r.get("row_offset", 0)
+            out[(str(r["book"]), int(r["page"]))] = (str(r["head"]).strip(),
+                                                      off if isinstance(off, int) and not isinstance(off, bool) else 0)
         except (ValueError, KeyError, TypeError):
             continue
     return out
+
+
+def _page_pin_heads(name: str) -> dict[tuple[str, int], str]:
+    """`page_pins` 文件 → {(册 id, 页号): 半叶头文字}（不含 row_offset，见 `_page_pin_rows`）。"""
+    return {k: v[0] for k, v in _page_pin_rows(name).items()}
+
+
+_page_pin_heads.cache_clear = _page_pin_rows.cache_clear      # 老测试／调用方清缓存的入口不变
 
 
 @lru_cache(maxsize=4)
@@ -917,16 +928,46 @@ def _head_index(corpus: str) -> tuple[dict[str, int], dict[str, int]]:
     return line_of, off_of
 
 
+@lru_cache(maxsize=4)
+def _line_offsets(corpus: str) -> list[int]:
+    """逐列本每一行（`parse_lines` 的行表下标）在 `_corpus_text` 里的字偏移，尺子同 `_head_index`。
+    只给 `row_offset≠0` 的钉位用（要从半叶头往前后挪若干行）。"""
+    from ..utils.cjk_compat import fold_compat
+    offs: list[int] = []
+    n = 0
+    for raw in Path(corpus).read_text(encoding="utf-8").splitlines():
+        if raw.startswith("#"):
+            continue
+        offs.append(n)
+        n += len(_NON_HAN_RE.sub("", fold_compat(raw)))
+    return offs
+
+
+def page_pin_row_offset(p: "AlignRefParams", book: str, page: int) -> int:
+    """这一页钉位的 `row_offset`（有效钉位才算；没钉、头找不到＝0）。"""
+    pin = page_pin(p, book, page)
+    return _page_pin_rows(p.page_pins)[(book, page)][1] if pin else 0
+
+
 def page_pin(p: "AlignRefParams", book: str, page: int) -> tuple[str, int, int] | None:
-    """这一页的钉位 → (半叶头, 行表下标, 字偏移)；没配、没钉、头在整理本里找不到 → None。"""
+    """这一页的钉位 → (半叶头, 行表下标, 字偏移)；没配、没钉、头在整理本里找不到 → None。
+
+    `row_offset`（钉位行可选整数，缺省 0）：识别第 c 列对整理本「半叶头后第 c−1+row_offset 行」，
+    即整理本这半叶的行界与书上的页差几行（汉书23 p5/p6/p7 偏 1／2／1 行）。≠0 时第三项（字偏移）
+    是挪过之后那一行的起点，对位窗口随之挪；第二项仍是半叶头所在行（半叶边界以它为准）。"""
     if not p.page_pins:
         return None
-    head = _page_pin_heads(p.page_pins).get((book, page))
-    if not head:
+    hit = _page_pin_rows(p.page_pins).get((book, page))
+    if not hit or not hit[0]:
         return None
+    head, k = hit
     line_of, off_of = _head_index(p.corpus)
     if head not in line_of or head not in off_of:
         return None
+    if k:
+        offs = _line_offsets(p.corpus)
+        if offs:
+            return head, line_of[head], offs[min(max(line_of[head] + k, 0), len(offs) - 1)]
     return head, line_of[head], off_of[head]
 
 
@@ -1151,6 +1192,7 @@ class AlignRefStep(Step):
                          neighbors=neighbors if p.coord_neighbor else None,
                          title_formula=p.coord_title_formula,
                          pin_line=(page_pin(p, ctx.book.id, page) or (None, None))[1],
+                         pin_row_offset=page_pin_row_offset(p, ctx.book.id, page),
                          relaxed=p.coord_relaxed, dp=p.coord_dp, title_trust=p.coord_title_trust,
                          dp_flat=p.coord_dp_flat,
                          **({"circle_ext": True} if p.coord_circle_ext else {}),
@@ -1871,15 +1913,18 @@ def _locate(carriers, lines, starts, text: str, corpus: str, grid: bool):
     return (pm, "") if pm.base is not None else (None, pm.note)
 
 
-def _pin_map(carriers, lines, base: int):
-    """页钉位 → `PageMap`：第 c 列对半叶头后第 c−1 行（逐列本空列也留一行），不出本半叶。
+def _pin_map(carriers, lines, base: int, row_offset: int = 0):
+    """页钉位 → `PageMap`：第 c 列对半叶头后第 c−1+`row_offset` 行（逐列本空列也留一行），不出本半叶
+    （`row_offset≠0` 时半叶的行区间随之整体挪 `row_offset` 行，可跨到邻半叶）。
     每列仍过 `map_columns` 同一道保险：这一列明显更像别的行就不认。"""
     from . import align_ref_coord as C
     heads = [i for i, ln in enumerate(lines) if ln.leaf_start]
-    nxt = next((h for h in heads if h > base), len(lines))
-    out = C.PageMap(base, note=f"页钉位（半叶头第 {base} 行）")
+    nxt = next((h for h in heads if h > base), len(lines)) + row_offset
+    out = C.PageMap(base, note=f"页钉位（半叶头第 {base} 行" + (f"，行偏移 {row_offset:+d}" if row_offset else "") + "）")
     for col, c in carriers:
-        li = base + col - 1
+        li = base + col - 1 + row_offset
+        if li < 0:
+            continue
         if li >= nxt:
             out.past_leaf.append(col)
             continue
@@ -1997,6 +2042,7 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
     attach_coord(draft, book, page, match.with_alt(cols, alt_id), ocr, rare_alt, cells.with_alt(cols, alt_id),
                  p.corpus, title_formula=p.coord_title_formula,
                  pin_line=(page_pin(p, book, page) or (None, None))[1],
+                 pin_row_offset=page_pin_row_offset(p, book, page),
                  relaxed=p.coord_relaxed, dp=p.coord_dp, title_trust=p.coord_title_trust,
                  dp_flat=p.coord_dp_flat,
                  **({"circle_ext": True} if p.coord_circle_ext else {}),
@@ -2080,12 +2126,13 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
                  shift_needs_pair: bool = False, pair_no_sub: bool = False,
                  pair_only: bool = False, drop_bad: bool = False, blank_ink: bool = False, consensus_not_same: bool = False,
                  circle_ext: bool = False, ref_hint: bool = False, dp_skip_cost: float = 0.0,
-                 line_guard: bool = False) -> None:
+                 line_guard: bool = False, pin_row_offset: int = 0) -> None:
     """在 `res`（现役对位的产物）上补坐标对位：`coord` / `coord_cols` /
     `coord_fallback` / `coord_note`。现役 `chars` 一个字不动。
 
     `neighbors()`（`coord_neighbor`）→ 迭代 (页差, 邻页 glyph_match, 邻页 rare)：本页定不了位置时借邻页定位。
-    `pin_line`（`page_pins`）：这一页钉死的半叶头所在行，直接用，不定位、不借邻页。"""
+    `pin_line`（`page_pins`）：这一页钉死的半叶头所在行，直接用，不定位、不借邻页。
+    `pin_row_offset`（钉位行的 `row_offset`）：第 c 列对半叶头后第 c−1+offset 行。"""
     from . import align_ref_coord as C
     if cells is None:
         res.coord_note = "没有 Step3 字格产物（cells）"
@@ -2098,7 +2145,7 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
     carrier, cols, carriers = _page_carriers(match, ocr, rare)
     grid = bool(lines) and any(ln.leaf_start for ln in lines[:50])
     if pin_line is not None and grid:
-        pm, why = _pin_map(carriers, lines, pin_line), ""
+        pm, why = _pin_map(carriers, lines, pin_line, pin_row_offset), ""
         res.coord_note = pm.note
     else:
         pm, why = _locate(carriers, lines, starts, text, corpus, grid)
@@ -2110,7 +2157,7 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
     if pm is None:
         res.coord_note = why
         return
-    if grid and pm.base is not None and lines[pm.base].leaf_start:
+    if grid and pm.base is not None and lines[pm.base].leaf_start and not pin_row_offset:
         shift, nv = C.leaf_col_shift(carriers, lines, pm.base)
         if shift:                 # 整页错一列（多半拆页偏移）：不按错位硬配，整页退回并记专门原因
             pm.col_line.clear()

@@ -99,6 +99,24 @@ def test_build_pins_mode_and_overrides(tmp_path):
     assert lay[2, 1]["slots"] == [1, 2, 3] and (1, 2) not in lay
 
 
+def test_build_pins_row_offset_shifts_reference_lines_across_leaves(tmp_path):
+    """钉位 `row_offset`（2026-12-17，汉书23）：页上第 c 列对「半叶头后第 c−1+k 行」，可跨邻半叶；k=0／不给＝原结果。"""
+    la, lb = _leaf_text([5, 6, 7], 1), _leaf_text([8, 9], 2)
+    path = _corpus(tmp_path, [("A-01a", la), ("A-01b", lb)])
+    # 页 1 对 A-01a 但整理本的行界晚一行（识别第 1 列＝参照第 2 行）；页 2 对 A-01b 但行界早一行（第 1 列＝A-01a 末行）
+    grids = [_grid([(1, 6), (1, 7), (1, 8)] + [(0, 0)] * 6), _grid([(1, 7), (1, 8), (1, 9)] + [(0, 0)] * 6)]
+    plain = CT.build("001", [1, 2], grids, path, {1: "A-01a", 2: "A-01b"}, "pins", NS, NCOL)
+    assert CT.shifted_lines(*CT.leaves(path), "A-01a", 0) == CT.leaves(path)[1]["A-01a"]
+    heads, units = CT.leaves(path)
+    assert [len(u) for u in CT.shifted_lines(heads, units, "A-01a", 1)] == [6, 7, 8]    # 第 2、3 行＋B 的第 1 行
+    assert [len(u) for u in CT.shifted_lines(heads, units, "A-01b", -1)] == [7, 8]     # 吃进 A 的末行
+    d = CT.build("001", [1, 2], grids, path, {1: "A-01a", 2: "A-01b"}, "pins", NS, NCOL, offsets={1: 1, 2: -1})
+    lay = {(r["page"], r["col"]): r for r in d["layout"]}
+    assert [len(lay[1, c]["slots"]) for c in (1, 2, 3)] == [6, 7, 8] and [len(lay[2, c]["slots"]) for c in (1, 2)] == [7, 8]
+    base = CT.build("001", [1, 2], grids, path, {1: "A-01a", 2: "A-01b"}, "pins", NS, NCOL, offsets={})
+    assert base == plain
+
+
 def test_params_default_dump_unchanged():
     """缺省 column_slots 不进参数 dump（没开的书 params_hash 不变）；column_text 要给逐列文本。"""
     d = RowSegmentParams().model_dump()

@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（12-17，GM1，规划线「汉书23 p5/p6/p7 识别列与整理本半叶错行」）：页钉位表 `page_pins.jsonl` 每行新增可选整数 `row_offset`（缺省 0，正负行）：本页第 c 列对整理本「半叶头后第 c−1+row_offset 行」，行区间整体挪、可跨邻半叶。`align_ref` 的现役对位窗口起点、坐标对位 `_pin_map`、`page_fill` 半叶区间、逐列无格位自动配页（`row_segment_coltext.shifted_lines`）都认；daizhige 版 `pins` 档遇 `row_offset` 直接报错。无 `row_offset` 的钉位逐字节同。**指纹变更：align_ref、row_segment 两步模块代码变（缺省路径逐字节同，等 code_equiv 用真书页登记；登记前视作过期）。**
+
 ## [0.11.28] - 2026-12-17
 
 > 发版说明（CV2）：PATCH，从 v0.11.27 切 dev 头（9d6fff21）。含批 D 的两项缺省关 row_segment 开关：`period_frame_check`（页周期×格数对账，建议 0.2）、`short_cell_veto`（矮格硬否决，建议 0.6），按页开靠页级开关表（逐册表见 ai-team domain/CV/A22/列尾版框带-GUJI-792-1215/批D页级开关表-1217/）。**指纹变更：无**（`check_fp_change --base v0.11.27`：0 步变，两键缺省关、不进 dump，产物逐字节同，已登 code_equiv）。不含：夹注缝落字 `jiazhu_seam_snap`（v0.11.29）。
