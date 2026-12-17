@@ -122,3 +122,54 @@ def test_flow_ignores_ascii_letters_in_ref(monkeypatch):
     recs, kinds = _flow(monkeypatch, lines, slots)
     assert all(r.align_char != "z" for r in recs) and not kinds
     assert {r.align_char for r in recs if r.id == "b:1:1:7"} == {"四"}
+
+
+# ---- page_fill: 3 补缺本文字流（KX 第 3 册 ref_gap，2026-12-17）----
+class _P3:
+    fill_min_gap, flow_min_same, flow_window = 1, 3, 3
+
+
+_TEXT = "".join(chr(0x4E00 + 7 * i) for i in range(80))      # 80 个互不相同的汉字，当补缺本全文
+
+
+def _wit(text=_TEXT, label="光盘版"):
+    from open_guji_cv.clustering.align_eval import build_ngram_index
+    from open_guji_cv.report.witness import Witness
+    return Witness(name=label, label=label, accuracy="mid", text=text, index=build_ngram_index(text), text_norm=text)
+
+
+def _fw(mach, have, text=_TEXT):
+    slots = [(1, k + 1, None, ch) for k, ch in enumerate(mach)]
+    ar = PageAlignRef(page=1, chars=[AlignRec(id=f"b:1:1:{k + 1}", col=1, slot=k + 1, align_char=mach[k], align_op="equal") for k in have])
+    return F.fill_witness(ar, "b", 1, slots, _P3(), [_wit(text)])
+
+
+def test_fill_witness_equal_and_diff():
+    page = _TEXT[10:50]
+    mach = list(page)
+    mach[20] = "龘"                        # 机器读错（补缺本是另一个字）→ replace
+    have = [k for k in range(40) if k not in (12, 20)]
+    recs, kinds = _fw(mach, have)
+    got = {r.id: (r.align_char, r.align_op, r.src) for r in recs}
+    assert got["b:1:1:13"] == (page[12], "equal", "page_fill:光盘版")
+    assert got["b:1:1:21"] == (page[20], "replace", "page_fill:光盘版") and kinds["b:1:1:21"] == "diff"
+
+
+def test_fill_witness_skips_pua_and_untrusted_neighbors():
+    text = _TEXT[:15] + "\ue000" + _TEXT[16:]
+    page = text[10:50]
+    have = [k for k in range(40) if k != 5]
+    recs, kinds = _fw(list(page), have, text)
+    assert not recs and kinds == {"b:1:1:6": "blank"}
+    # 邻格机器字和补缺本都对不上：不认
+    mach = [chr(0x9000 + k) for k in range(40)]
+    mach[5:35] = list(_TEXT[15:45])        # 页中段才对得上，首尾 5 格邻格不足
+    recs, _ = _fw(mach, [k for k in range(40) if k != 0])
+    assert all(r.id != "b:1:1:1" for r in recs)
+
+
+def test_fill_witness_params_hash_unchanged_when_off():
+    d = AlignRefParams(corpus="x").model_dump()
+    assert "page_fill" not in d and "flow_window" not in d
+    d3 = AlignRefParams(corpus="x", page_fill=3).model_dump()
+    assert d3["page_fill"] == 3 and d3["flow_window"] == 3

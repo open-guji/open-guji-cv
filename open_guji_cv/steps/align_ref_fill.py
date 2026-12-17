@@ -379,3 +379,59 @@ def fill_flow(ar, book: str, page: int, slots, p, *, lo_hi: tuple[int, int] | No
         out.append(AlignRec(id=cid, col=int(cid.split(":")[2]), slot=_slot(cid), sub=_sub(cid),
                             align_char=rc, align_op=op, ref_run=1, src="page_flow"))
     return out, kinds
+
+
+def _is_pua(ch: str) -> bool:
+    o = ord(ch)
+    return 0xE000 <= o <= 0xF8FF or 0xF0000 <= o <= 0x10FFFF
+
+
+def fill_witness(ar, book: str, page: int, slots, p, witnesses) -> tuple[list[AlignRec], dict[str, str]]:
+    """`page_fill: 3`：补缺本（`use: fill`，形态 text）按页读法补「主参校本没给字」的格（KX 第 3 册 ref_gap，2026-12-17）。
+
+    背景：康熙字典第 3 册 ref_gap 107 格里夹注殿本异体字形占 58 格——主参校本（四库本，抄本）把异体字形写成通行字或省略，
+    对位里这一位是 delete／被采信闸挡掉；同文书局光盘版保留了这些字形，抽看 38 格和图相符。做法：
+    本页格按阅读顺序（夹注先 a 后 b）连成串，在补缺本上 8-gram 锚定后 difflib（归一层，同 `clustering.witness_cells`），
+    只对 `ar.chars`／`ar.coord` 里没有字的格取补缺本读法；邻格（前后各 `flow_window`）里机器字＝补缺本字至少 `flow_min_same` 格才认
+    （对位本身可信），读法与机器字不等的还要左右紧邻两格都相同（孤立的不一致才像异体字形，成串的多半是错位）；补缺本读到私用码或缺字占位（〓□▣…）的位不补。多份补缺本按配置顺序，第一份给出的字为准。
+    输出口径同 `fill_flow`：等字 → `AlignRec`（`src=page_fill:<label>`），不等 → `replace`（调用方转 `ref_hint`），不进放行。"""
+    from ..clustering.variants import VariantMap
+    from ..clustering.witness_cells import witness_readings
+    seq = _reading_order(slots)
+    ids = [_rid(book, page, c, s, sb) for c, s, sb, _ in seq]
+    have = {c.id for c in ar.chars} | {c.id for c in ar.coord}
+    want = [k for k, i in enumerate(ids) if i not in have]
+    if len(want) < p.fill_min_gap:
+        return [], {}
+    mach = [ch for *_, ch in seq]
+    w = max(1, p.flow_window)
+    vm = VariantMap.load()
+    out: list[AlignRec] = []
+    kinds: dict[str, str] = {}
+    done: set[int] = set()
+    for wit in witnesses:
+        rd = witness_readings(list(zip(ids, mach)), wit.text, wit.index, normalize=vm.normalize_text)
+        if not rd:
+            continue
+        same = [rd.get(i) == mach[k] for k, i in enumerate(ids)]
+        for k in want:
+            if k in done:
+                continue
+            cid = ids[k]
+            rc = rd.get(cid)
+            if rc is None:
+                continue
+            if sum(same[q] for q in range(max(0, k - w), min(len(seq), k + w + 1)) if q != k) < p.flow_min_same:
+                continue
+            if rc != mach[k] and not ((k == 0 or same[k - 1]) and (k == len(seq) - 1 or same[k + 1])):
+                continue        # 不等的读法要被相同格贴身夹住（同采信闸对 replace 的口径）；字头、圈内字这类孤立格补缺本读法多半是错位
+            done.add(k)
+            if rc in PLACEHOLDERS or _is_pua(rc):
+                kinds[cid] = "blank"
+                continue
+            op = "equal" if rc == mach[k] else "replace"
+            if op == "replace":
+                kinds[cid] = "diff"
+            out.append(AlignRec(id=cid, col=int(cid.split(":")[2]), slot=_slot(cid), sub=_sub(cid),
+                                align_char=rc, align_op=op, ref_run=1, src=f"page_fill:{getattr(wit, 'label', '') or wit.name}"))
+    return out, kinds

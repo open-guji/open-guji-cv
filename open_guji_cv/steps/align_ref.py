@@ -517,11 +517,14 @@ class AlignRefParams(BaseModel):
     补回的字写进 `chars`（`src=page_fill`）并出 `cell_ref_kind`；采信闸同 `label_page`；不单独构成放行。
     2＝整半叶文字流对位（2026-12-17，GUJI-794，CV2 原型 → CV0）：不按列挑行，把本页全部格按阅读顺序连成一串、
     半叶逐列本连成一条文字流做全局对齐，整理本分行与书影不一致（一列跨两行、差一格）也配得上；
-    邻格严格相同 ≥ `flow_min_same` 格才收、整半叶严格相同格数不到参校字数一半整页不认，输出口径同 1（等字进 `chars`，`src=page_flow`；其余只记 `ref_hint`／`cell_ref_kind`）。"""
+    邻格严格相同 ≥ `flow_min_same` 格才收、整半叶严格相同格数不到参校字数一半整页不认，输出口径同 1（等字进 `chars`，`src=page_flow`；其余只记 `ref_hint`／`cell_ref_kind`）。
+    3＝补缺本文字流（2026-12-17，KX 第 3 册 ref_gap；做法见 `align_ref_fill.fill_witness`）：只用册配置里 `use: fill` 的补缺本
+    （形态 text，不分行），对本页没有参校字的格按补缺本读法补字：等字进 `chars`（`src=page_fill:<补缺本 label>`），不等的只记 `ref_hint`／`cell_ref_kind`；
+    邻格门槛同 2（`flow_min_same`／`flow_window`）；补缺本读到私用码／缺字占位的位不补。没配补缺本时什么也不做。"""
     flow_min_same: int = 3
-    """`page_fill: 2`：格前后各 `flow_window` 格里机器字＝参校字（严格相同）至少几格，这一格的对位才认（CV2 原型口径）。"""
+    """`page_fill: 2｜3`：格前后各 `flow_window` 格里机器字＝参校字（严格相同）至少几格，这一格的对位才认（CV2 原型口径）。"""
     flow_window: int = 3
-    """`page_fill: 2`：算邻格一致度时前后各看几格。"""
+    """`page_fill: 2｜3`：算邻格一致度时前后各看几格。"""
     fill_min_ratio: float = 0.6
     """`page_fill`：整列与参校行的 difflib 相似度下限。"""
     fill_margin: float = 0.08
@@ -770,7 +773,7 @@ class AlignRefParams(BaseModel):
         if isinstance(d, dict) and not self.page_fill:
             for k in ("page_fill", "fill_min_ratio", "fill_prior", "fill_line_pad", "fill_min_gap"):
                 d.pop(k, None)
-        if isinstance(d, dict) and self.page_fill != 2:
+        if isinstance(d, dict) and self.page_fill not in (2, 3):
             for k in ("flow_min_same", "flow_window"):
                 d.pop(k, None)
         if isinstance(d, dict) and not self.title_whole_match:
@@ -1048,6 +1051,8 @@ class AlignRefStep(Step):
         if p.witness_strategy != "legacy" or not p.corpus:
             return
         none_page = _ref_kind(ctx.book, page) == "none"
+        if p.page_fill == 3 and none_page:
+            return
         match: PageMatch | None = _opt(ctx, "glyph_match", page)
         if p.agree_as_unsure:
             match = agree_unsure(match)
@@ -1065,6 +1070,11 @@ class AlignRefStep(Step):
             new, kinds = F.fill_titles(ar, ctx.book.id, page, slots, p)
             if any(c.align_op != "replace" for c in new):
                 ar.anchored, ar.anchor_via = True, "title_whole"
+        elif p.page_fill == 3:
+            wits = fill_witnesses(ctx.book)
+            if not wits:
+                return
+            new, kinds = F.fill_witness(ar, ctx.book.id, page, slots, p, wits)
         else:
             if not p.page_fill:
                 return
@@ -2472,6 +2482,18 @@ def fill_refs(book) -> list[tuple[str, str]]:
         if isinstance(r, dict) and r.get("use") == "fill" and r.get("file"):
             out.append((str(r.get("label") or r["file"]), str(r["file"])))
     return out
+
+
+@lru_cache(maxsize=4)
+def _fill_witness_cached(key: tuple) -> tuple:
+    from ..report.witness import load_witness
+    return tuple(load_witness(f, label, "mid", False, True) for label, f in key)
+
+
+def fill_witnesses(book) -> list:
+    """册配置里 `use: fill` 的补缺本 → 装好的证人（`page_fill: 3` 用；带 8-gram 索引，按文件缓存）。没配 → 空表。"""
+    key = tuple((label, str(corpus_path(f))) for label, f in fill_refs(book))
+    return list(_fill_witness_cached(key)) if key else []
 
 
 def _is_lacuna(ch: str) -> bool:
