@@ -14,6 +14,13 @@
 补回的字写进 `chars`（`AlignRec.src` 标来源），下游照旧当文本对位读：**不单独构成放行**，要走原来的放行链与护栏；
 `cell_ref_kind` 另出一张格级成因表 `{格: blank|missing|diff|none}`（页级 `ref_kind` 早已是「本页参照形态」，不能复用）。
 已有文本对位／坐标对位给过字的格一个不动。
+- `page_fill: 2` 整半叶文字流（2026-12-17，GUJI-794，CV2 原型 `ai-team domain/CV/A22/全唐文重对位-2026-12-16/`）：
+  全唐文对位类待审里，坐标整列退回的列多半是整理本分行与书影不一致（列里 22 格、整理本那行 23 字，或一列跨两行），
+  按列挑行配不上。改为不看分行：本页全部格按阅读顺序（列序；夹注一段先 a 后 b）连成机器串，半叶（前后各 `fill_line_pad` 行）
+  逐列本连成参校串，做半全局对齐（参校串两头多出的字不罚；等字 +2、参校为 〓／□ +0.3、不等 −1、缺位 −1）。
+  整半叶严格相同的格数不到半叶参校字数（不含 〓／□）一半，整页不认（多半没定对半叶）；
+  只给缺参校字的格出结果，且要求前后各 `flow_window` 格里机器字＝参校字至少 `flow_min_same` 格（对位本身可信）：
+  等字 → `chars`（`src=page_flow`）；不等 → `ref_hint`＋`diff`（调用方按 replace 处理）；参校 〓／□ → `blank`；机器格对到缺位 → `missing`。
 """
 from __future__ import annotations
 
@@ -262,4 +269,112 @@ def fill_titles(ar, book: str, page: int, slots, p) -> tuple[list[AlignRec], dic
         out += [AlignRec(id=i, col=int(i.split(":")[2]), slot=_slot(i), sub=_sub(i), align_char=c, align_op=o,
                          ref_run=r, src="title_whole") for i, c, o, r in recs]
         kinds.update(kd)
+    return out, kinds
+
+
+FLOW_MATCH, FLOW_HOLE, FLOW_MISS, FLOW_GAP = 2.0, 0.3, -1.0, -1.0
+
+
+def _reading_order(slots) -> list[tuple[int, int, str, str]]:
+    """slots → 阅读顺序：列号升序，列内格位升序，连着的夹注半格先 a 后 b（同 `RefLine.text` 的小注次序）。"""
+    out: list = []
+    for _col, cs in sorted(_by_col(slots).items()):
+        cs = sorted(cs, key=lambda t: (t[1], t[2] or ""))
+        i = 0
+        while i < len(cs):
+            if cs[i][2]:
+                j = i
+                while j < len(cs) and cs[j][2]:
+                    j += 1
+                run = cs[i:j]
+                out += [t for t in run if t[2] == "a"] + [t for t in run if t[2] != "a"]
+                i = j
+            else:
+                out.append(cs[i])
+                i += 1
+    return out
+
+
+def flow_align(a: str, b: str) -> list[int | None]:
+    """机器串 a 对参校串 b 的半全局对齐（b 两头的多余字不罚）→ 每个 a[i] 配到的 b 下标，配到缺位为 None。"""
+    n, m = len(a), len(b)
+    if not n:
+        return []
+    prev = [0.0] * (m + 1)                     # 第 0 行：b 前缀免罚
+    back = [bytearray(m + 1) for _ in range(n + 1)]   # 0 对角，1 a 对缺位（上），2 b 跳过（左）
+    for j in range(1, m + 1):
+        back[0][j] = 2
+    for i in range(1, n + 1):
+        ca = a[i - 1]
+        cur = [0.0] * (m + 1)
+        cur[0] = prev[0] + FLOW_GAP
+        bi = back[i]
+        bi[0] = 1
+        for j in range(1, m + 1):
+            cb = b[j - 1]
+            s = FLOW_MATCH if ca == cb else (FLOW_HOLE if cb in PLACEHOLDERS else FLOW_MISS)
+            best, t = prev[j - 1] + s, 0
+            up = prev[j] + FLOW_GAP
+            if up > best:
+                best, t = up, 1
+            left = cur[j - 1] + (0.0 if i == n else FLOW_GAP)    # 末行：b 后缀免罚
+            if left > best:
+                best, t = left, 2
+            cur[j], bi[j] = best, t
+        prev = cur
+    res: list[int | None] = [None] * n
+    i, j = n, m
+    while i > 0:
+        t = back[i][j] if j > 0 else 1
+        if t == 0:
+            res[i - 1] = j - 1
+            i, j = i - 1, j - 1
+        elif t == 1:
+            i -= 1
+        else:
+            j -= 1
+    return res
+
+
+def fill_flow(ar, book: str, page: int, slots, p, *, lo_hi: tuple[int, int] | None) -> tuple[list[AlignRec], dict[str, str]]:
+    """`page_fill: 2`：整半叶文字流对位补缺参校字的格。返回 (新 AlignRec, {格: kind})；不等的字以 replace 出（调用方转 ref_hint）。"""
+    lines, _ = _table(p.corpus)
+    if not lines or lo_hi is None:
+        return [], {}
+    have = {c.id for c in ar.chars} | {c.id for c in ar.coord}
+    seq = _reading_order(slots)
+    ids = [_rid(book, page, c, s, sb) for c, s, sb, _ in seq]
+    want = [k for k, i in enumerate(ids) if i not in have]
+    if len(want) < p.fill_min_gap:
+        return [], {}
+    lo, hi = lo_hi
+    lo, hi = max(0, lo - p.fill_line_pad), min(len(lines), hi + p.fill_line_pad)
+    ref = "".join(_fold(lines[li].text) for li in range(lo, hi))
+    mach = _fold("".join(ch for *_, ch in seq))
+    if not ref or len(mach) != len(seq):
+        return [], {}
+    al = flow_align(mach, ref)
+    same = [j is not None and mach[k] == ref[j] for k, j in enumerate(al)]
+    n_leaf = sum(1 for li in range(*lo_hi) for ch in _fold(lines[li].text) if ch not in PLACEHOLDERS)
+    if sum(same) * 2 < n_leaf:
+        return [], {}
+    w = max(1, p.flow_window)
+    out: list[AlignRec] = []
+    kinds: dict[str, str] = {}
+    for k in want:
+        if sum(same[q] for q in range(max(0, k - w), min(len(seq), k + w + 1)) if q != k) < p.flow_min_same:
+            continue
+        cid, j = ids[k], al[k]
+        if j is None:
+            kinds[cid] = "missing"
+            continue
+        rc = ref[j]
+        if rc in PLACEHOLDERS:
+            kinds[cid] = "blank"
+            continue
+        op = "equal" if rc == mach[k] else "replace"
+        if op == "replace":
+            kinds[cid] = "diff"
+        out.append(AlignRec(id=cid, col=int(cid.split(":")[2]), slot=_slot(cid), sub=_sub(cid),
+                            align_char=rc, align_op=op, ref_run=1, src="page_flow"))
     return out, kinds
