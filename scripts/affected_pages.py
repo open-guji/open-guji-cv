@@ -150,11 +150,33 @@ def _book_row_params(ctx) -> dict:
 
 
 def no_table(ctx, pages: list[int]) -> list[int]:
-    from open_guji_cv.core.book import _expand_pages
-    rp = _book_row_params(ctx)
-    off = set(_expand_pages(list(rp.get("layout_off_pages") or [])))
-    pins = _pinned_pages(ctx)
-    return [p for p in pages if p in off or (pins is not None and p not in pins)]
+    """`no_table_raise_guard` 只管「本列没有格位表行」（row_segment 里 `lay is None`）的列。按册参数还原 row_segment 用的格位表，
+    读旧 row_segment 产物里本页有哪些列，任一列在表里没行（含整页被 layout_off_pages 摘掉、表缺这页、列号不在表里）、且旧产物里这列带抬头（n_raised > 册参数 n_raised，守卫只在闸给了抬头时才动）就命中。
+    表读不到（没配 layout_prior 也没配参校）＝每列都无表，全页命中。旧版只看 layout_off_pages／pins 页，漏掉「表里有这页但缺某几列」
+    的页（后汉书25、三国志14 整册对比 25/34、47/50 页漏，12-17）。"""
+    from open_guji_cv.steps.row_segment import RowSegmentStep, _layout_row, _pm_pins, _pm_ref, _ref_has_column, load_layout
+    P = ctx.params_for(RowSegmentStep())
+    if P.page_map != "off" and not _ref_has_column(ctx.book):
+        layout = {}
+    elif P.page_map != "off":
+        from open_guji_cv.steps.row_segment_pagemap import layout_for
+        layout = layout_for(ctx, P.page_map, _pm_pins(P), _pm_ref(P))
+    else:
+        layout = load_layout(P.layout_prior, ctx.book.id) if P.layout_prior else {}
+    if P.layout_off_pages and layout:
+        off = {int(x) for x in P.layout_off_pages}
+        layout = {k: v for k, v in layout.items() if k[0] not in off}
+    hit = []
+    for pg in pages:
+        try:
+            cols = [(c.col, getattr(c, "n_raised", 0) or 0) for c in ctx.product("cells", pg).columns]
+        except Exception:
+            hit.append(pg)                       # 旧产物读不到：宁多勿漏
+            continue
+        # 守卫只在「无表列且闸给了抬头（n_raised_col > P.n_raised）」时才起作用；旧产物（守卫关）里 n_raised 就是闸给的
+        if any(nr > P.n_raised and _layout_row(layout, pg, c, P.layout_gap_cols_empty, P.layout_tail_empty) is None for c, nr in cols):
+            hit.append(pg)
+    return hit
 
 
 def roster(ctx, pages: list[int]) -> list[int]:
