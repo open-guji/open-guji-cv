@@ -152,6 +152,14 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     "open_guji_cv.seg.frame_detect": ("7921ec1b6489b908f95a699ed6ad112880f177c152642fe2d4123bc273b393ee", (
         ("open_guji_cv.seg.frame_detect", "7921ec1b6489b908f95a699ed6ad112880f177c152642fe2d4123bc273b393ee"),
         ("open_guji_cv.seg.patch_line", "deb4cb30cdee2b9217a7981883e5c11ebc34f248d210b43308e4ea82e0e615bf"))),
+    # 不是拆分、是 decide_gate 新加 code_dep utils.cellkey（12-16 起 ref_shift 子列口径走 cellkey.split_slot；cv 362e99ab3）
+    # 与 clustering.seeding（缺省关的不变量检测读强简体清单；cv f0f7613f4，CV4 12-17）：两块都还是这一版时合回 decide_gate 一项
+    # （规范哈希，上面 ENTRIES 已把 decide_gate／cellkey 的新代码换回 v0.11.23 的哈希），指纹与 v0.11.23 相同（c2089c9a）；之后哪块真改了照常过期
+    # （证据：汉书册 35 的 27 页 decide_gate 对 v0.11.23 逐字节同，scripts/code_equiv.py check --gate decide_gate，CV4 2026-12-17）
+    "open_guji_cv.gates.decide_gate": ("826b94bc6ae8c7069bfbd9e19d641f36f31f9f97f00c79789cd3cc4736f5fcbb", (
+        ("open_guji_cv.gates.decide_gate", "826b94bc6ae8c7069bfbd9e19d641f36f31f9f97f00c79789cd3cc4736f5fcbb"),
+        ("open_guji_cv.utils.cellkey", "8db0ec5d0a6ca1f9123d1d610a9caebf038f7ac0b7c73ac986cb3cef97639c99"),
+        ("open_guji_cv.clustering.seeding", "6d489493356c2a5b36e2e8f3ba115702a6751d2ede70b31c0a8b210a742e94bc"))),
     # 不是拆分、是 3c glyph_candidate 新加 code_dep clustering.uni_ocr（3f 外部单字 OCR 融合，glyph_candidate.ocr_fuse 缺省 0、不调；CV3 2026-12-04）：
     # 两块都还是这一版时合回 glyph_candidate 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev b5c87ef9 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.glyph_candidate": ("69f2fc1b87ab34802cdf4fb2429235580eec436734d3bceffaf598ee404f4712", (

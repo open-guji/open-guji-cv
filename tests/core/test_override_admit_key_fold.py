@@ -30,3 +30,9 @@ def test_same_side_both_keys_still_errors(monkeypatch):
     monkeypatch.setenv("GUJI_BOOK_OVERRIDE", json.dumps({"params": {"seed_admit": {"a": 1}}}))
     with pytest.raises(ValueError):
         merge_override_env(json.dumps({"params": {"seed_admit": {"a": 1}, "char_decide": {"a": 1}}}))
+
+
+def test_same_name_both_sides_left_as_is(monkeypatch):
+    """两边用同一个名字时原样保留（不改写成 char_decide），同 manager 侧 test_cli_override_merges_with_env 的期望。"""
+    out = _merged(monkeypatch, {"params": {"seed_admit": {"a": 1, "b": 1}}}, {"params": {"seed_admit": {"b": 2}}})
+    assert out["params"] == {"seed_admit": {"a": 1, "b": 2}}

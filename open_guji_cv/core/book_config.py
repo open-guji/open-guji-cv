@@ -280,8 +280,12 @@ def merge_override_env(raw: str) -> str:
         from .decide_names import fold_admit_params
         # 收尾步新旧键（seed_admit／char_decide）先各自并成现在生效的名字再叠：否则一边写旧键、一边写新键，
         # 叠出同一层两个键，下游 `fold_admit_params` 报「同时写了」（QTW 063 号 job 预检，12-17）。同一边自己两个键都写仍报错。
-        ps = {sid: dict(kv) for sid, kv in (fold_admit_params(old["params"]) or {}).items()}
-        new = {**new, "params": fold_admit_params(new["params"])}
+        o_p, n_p = old["params"], new["params"]
+        from .decide_names import ADMIT_STEPS
+        if {k for k in o_p if k in ADMIT_STEPS} != {k for k in n_p if k in ADMIT_STEPS} and any(k in o_p for k in ADMIT_STEPS) and any(k in n_p for k in ADMIT_STEPS):
+            o_p, n_p = fold_admit_params(o_p), fold_admit_params(n_p)       # 两边用的名字不同才折叠；同名不动（原样保留 seed_admit）
+        ps = {sid: dict(kv) for sid, kv in o_p.items()}
+        new = {**new, "params": n_p}
         for sid, kv in new["params"].items():
             ps[sid] = {**ps.get(sid, {}), **kv} if isinstance(kv, dict) and isinstance(ps.get(sid), dict) else kv
         out["params"] = ps
