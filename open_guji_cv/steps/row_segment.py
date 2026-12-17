@@ -2670,6 +2670,7 @@ class RowSegmentStep(Step):
                     and forced_jz is None and forced_main is None and book_solo.get((page, gc.col)) is None
                     and not any(pg_ == page and c_ == gc.col for (pg_, c_, _s) in book_pins)
                     and all(c_.kind in ("char", "blank") for c_ in r.cells) and gc.border_bottom
+                    and 2 * sum(1 for c_ in r.cells if c_.kind == "char") >= len(r.cells)   # 空白列（几乎全 blank）不动
                     and (float(gc.border_bottom) - max(0.0, float(gc.border_top or 0.0))) / gate.period < n_body_col - SHORT_RETRY_ROWS_SLACK):
                 def _frag(rr_):
                     return sum(1 for c_ in rr_.cells if c_.kind == "char" and not c_.sub and not c_.raised
