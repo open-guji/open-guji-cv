@@ -1335,7 +1335,7 @@ def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict
     - 库首位恰是它的繁体（`simp_pairs()` 或 variants 语义正字）且库没判 diff → **换成库首位繁体、保持放行**（`evidence.ref_simplified={char, to, via: lib_swap}`）；
     - 其余（库首位不是对应繁体、库没认出）→ 退回待审、不改字（doubt `ref_simplified`，`evidence.ref_simplified={char, lib_top, via: list|lib_diff}`）。
     **书层 `codepoints` 先折叠**（`canon`＝`book.canonical_char`；CV3／ZM 12-17：殿本 删→刪）：放行字被本书码位表统一到别的码位（`canon(字)!=字`，收尾落码位时本来就会改成书定的码位），
-    或库首位与放行字经码位表同码（`canon(库首位)==canon(字)`）→ 书级已定，闸不动、不退审。
+    或库首位是另一个字、与放行字经码位表同码（`库首位!=字 且 canon(库首位)==canon(字)`；库首位就是它自己不算同码，12-17 v0.11.22 回归修）→ 书级已定，闸不动、不退审。
     只改整理本字，不碰人裁。起因：脉经 2:29:2:13a／4:36:11:4b 疑参校简体「实」被照录，GM2 全库扫出 186 格明显简体。"""
     if not p.ref_simplified_veto:
         return 0
@@ -1347,13 +1347,15 @@ def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict
             if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel == "human":
                 continue
             ch = rec.char
-            refs = {(amap.get(rec.id) or (None,))[0], coord.get(rec.id)}
+            _er = (rec.evidence or {}).get("ref")
+            refs = {(amap.get(rec.id) or (None,))[0], coord.get(rec.id),
+                    _er.get("char") if isinstance(_er, dict) else None}   # 现役对位空、只有格上下文整理本字也算（史記 30 u7051 装，GM2 12-17）
             if ch not in refs:
                 continue
             m = mmap.get(rec.id)
             cands = list(getattr(m, "candidates", None) or [])
             top = cands[0][0] if cands else (getattr(m, "char", None) if m is not None else None)
-            if canon is not None and (canon(ch) != ch or (top and canon(top) == canon(ch))):
+            if canon is not None and (canon(ch) != ch or (top and top != ch and canon(top) == canon(ch))):
                 continue                             # 书层 codepoints 已定这对字（殿本 删→刪）：折叠后同码，不当简体字拦
             lib_trad = bool(top) and top != ch and ((top, ch) in sp or (vmap is not None and vmap.semantic(ch) == top))
             if ch not in pure:
