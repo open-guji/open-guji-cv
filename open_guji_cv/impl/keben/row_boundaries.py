@@ -1869,6 +1869,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_edge_trim: float = 0.0,
                     jiazhu_pair_check: bool = False,
                     jiazhu_pair_wide_aspect: float = 0.0,
+                    jiazhu_wide_guard: bool = False,
                     jiazhu_net: str = "",
                     nested_pair_gate: float = 0.0,
                     nested_note: bool = False,
@@ -2310,6 +2311,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     if jiazhu_pair_wide_aspect > 0 and pos in jzp and jiazhu_split._ink_left(jzp[pos], ink_threshold) < HALF_NOTE_MIN_LEFT:
                         # 判成整宽字了，别的判据（半格尾收编、分类器）残留的偏心缝要一并撤掉，否则整宽字被按偏心缝劈成窄条
                         # （后汉书 10:3:6 slot 20：墨从 2% 起、缝在 19%，劈出 43px 与 163px 两格）
+                        if not jiazhu_wide_guard:
+                            continue                # 无护栏（缺省，老行为）
                         if pos in runs and pos not in tail_a and not jiazhu_split.split_balanced(jzp[pos], runs[pos], ink_threshold):
                             pass            # 缝一侧只有杂墨：单字落一侧，仍按半格（下面并进 one_half，只发有墨的一半）
                         else:
