@@ -173,3 +173,17 @@ def test_coord_only_ref_char_is_covered():
     rec = _rec("装")
     n = _ref_simplified_pass(SeedAdmitParams(), [NS(chars=[rec])], {rec.id: _m([("装", 0.95)])}, {}, {rec.id: "装"}, VariantMap.load())
     assert n == 1 and not rec.admit
+
+
+def test_ref_char_from_cell_context_counts():
+    """现役对位与坐标对位都没给字、只有格上下文的整理本字（evidence.ref.char；史記 30 u7051 装，GM2 12-17）→ 同样当整理本字拦。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.clustering.variants import VariantMap
+    from open_guji_cv.steps.seed_admit_lanes import _ref_simplified_pass
+    rec = _rec("装")
+    rec.evidence = {"ref": {"char": "装"}}
+    n = _ref_simplified_pass(SeedAdmitParams(), [NS(chars=[rec])], {rec.id: _m([("装", 0.97)])}, {rec.id: ("", "replace")}, {},
+                             VariantMap.load())
+    assert n == 1 and not rec.admit
+    rec = _rec("装")                                           # 哪一路都没有整理本字：不是照录整理本，不拦
+    assert _ref_simplified_pass(SeedAdmitParams(), [NS(chars=[rec])], {rec.id: _m([("装", 0.97)])}, {}, {}, VariantMap.load()) == 0
