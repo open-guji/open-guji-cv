@@ -8,6 +8,16 @@
 
 ## [未发版]
 
+## [0.11.25] - 2026-12-17
+
+> 发版说明（CV0）：PATCH，从 v0.11.24 切＋cherry-pick：d91315f9／040a68bd／5b778c06（T2 `stroke_guard_inner_ink`、T4 `short_cell_retry` 改回缺省关，真改产物的项按页由页级开关表开）、c9d0d3b6（#2823 页级开关表 `page_switches`）、`scripts/affected_pages.py` 系列（0d2f8a28／2a8f5952／3d305622／8b1f84ae）、6209b5e9（rerun_prep）、127816b0／2f4dfadc（`period_prior_tol_kinds`，缺省关）、94896aeb／b7634faf（`seed_admit.ref_simplified_veto_chars`，书级追加简体字，缺省空；MJ 脉经 万）。dev 上其余未发改动（page_fill 3、symbol_shape_gap、decide_gate 不变量、tall_cell_veto、layout_off 等）不带。
+> **指纹变更**：①**column_band、row_segment 起过期**——T2/T4 改回缺省关，产物回到 v0.11.23（v0.11.23 及以前跑的册对得上已登记的 code_equiv，不过期；只有按 v0.11.24 跑过的册过期）；②**char_decide 起过期**（seed_admit_lanes 动了，缺省空逐字节同，但晉書 02 代证册钉底库 b38、在现 cv 上跑不了，没登 code_equiv；范围同 v0.11.19–24）；③**column_gate（只现代链用）**代码变、未登记，现代链册过期。**底库仍 b42**。批 D 整批重放仍等 CV2 格高三项那一版，本版不用于整批重放。
+
+- PATCH（12-17，CV2，CV0 12-17 定「真改产物的项缺省关、按页由页级开关表打开」，GUJI-792 评论 14847）：**撤回 v0.11.24 里的两项缺省开**：`column_band.stroke_guard_inner_ink` 缺省改回 0（关，开时 0.10；原 a5acdc34 的缺省改动整条撤销）、`row_segment.short_cell_retry` 缺省改回 `False`（开时进参数 dump；`row_segment` 版本号回 1.59）。关着与 v0.11.23 逐字节同，**指纹变更：无**（column_band、row_segment 对 v0.11.23 指纹相同；汉书35 10 页 row_segment 对 v0.11.23 逐字节同，code_equiv 已登）——**用 v0.11.24 跑过 column_band／row_segment 的页，升到本版后按「指纹变」重跑**（v0.11.24 刚发、批 D 没开跑，预计无册受影响）。新增脚本 `scripts/affected_pages.py`（批 D 受影响页检测器：seam_band_erase、patch_line_erase、无表页、职名页）。
+- PATCH（12-17，CV0，GUJI-792 按页定点重放；**指纹变更：无**，check_fp_change 0 步变）：新增**页级开关表**（`core/page_switch.py`）。书配置写 `page_switches: <corpus 下 jsonl>`（一行 `{"book","step","pages","set","why"}`，检测器生成），表里列的页这一步跑时参数叠上 `set`，按页 token 进这一页的指纹，没列的页指纹逐位不变、照旧新鲜；条目记 `page_switch`（不进指纹），`stale_reason` 报「页级开关变了」（manager pack_purity 不当混版本），格级复用见 token 变了不复用。各步 `run_page` 在注册处包一层（同 `_cpl_page_view`），不改步代码。配了文件读不到报错；字段不认识跑这页时报错。测试 `tests/core/test_page_switch.py`。
+- PATCH（12-17，CV2，CV0 定 period_prior 118 扉页方案；**指纹变更：无**——`period_prior_tol_kinds` 缺省 None、关时不进参数 dump，`column_geometry` 已登 code_equiv 对 3d305622 后汉书18 12 页逐字节相同）：`column_geometry`／`column_gate` 加 `period_prior_tol_kinds`（缺省 null＝照旧所有页过 `period_prior_tol`）：写 `[body]` 只对页型 body 的页回落书级先验，封面／表格／职名页（点名 `row_segment.roster_pages` 的页记 roster，页型取 `border_detect_gate` 产物）照估页级周期，不加例外页表。写 118 的书同写 `[body]`；⚠ 改 `roster_pages` 后本步不自动过期。`period_prior` 在 column_geometry book_deps 里，书层写它整册该步过期，应与该书下次整册重跑一起做。`core/page_kinds.period_tol_applies`；测试 `tests/core/test_period_tol_kinds.py`、`test_column_gate_period_prior.py::test_tol_kinds_body_only`。
+- PATCH（12-17，CV4，MJ 报脉经 2:28:8:4a 参校简体「万」被 match_margin 照录、原图萬；**指纹变更：seed_admit（char_decide）代码哈希变（seed_admit_lanes 动了），范围同 v0.11.19–23；缺省行为逐字节不变，可登 code_equiv 免过期**）：`seed_admit.ref_simplified_veto_chars`（书级追加字，缺省空）：在强简体清单之外给本书追加简体字，如脉经 `("万",)`。万 在殿本等书刻本常见，不进全局清单。
+
 ## [0.11.24] - 2026-12-17
 
 > 发版说明（CV2，批 B）：PATCH，从 dev 切（v0.11.23 之后）。**指纹变更：column_band 起（T2 护笔缺省 0.10）、row_segment 起（T4 短格重试缺省开）过期**，另有 CV3／CV4 已声明的 glyph_candidate／char_decide 系；出过 v0.1 的册只标过期、不自动重跑，整批重放随批 D。其余新开关（`cell_shrink.patch_line_erase`、`cut_gate.seam_band_erase`、`row_segment.no_table_raise_guard`、`row_segment.roster_title_dp`）缺省关、逐字节不变（code_equiv 已登，后汉书18 12 页、汉书35 10 页对 v0.11.23 逐字节同），按 wenyuange@21 在组层开（升 @21 随批 D，须先满足 CV4 的 uid advance＋pack_cmp lost=0）。`page_kinds.banxin_cols` 是新页型写法（後漢書 18 册第 8 列版心）。**未含**：格高三项（页周期×格数校验、格高硬否决、表格网格不吞多字）、夹注缝落字、列型 `col_kind` 设计，随后续 PATCH。
