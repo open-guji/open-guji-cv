@@ -7,7 +7,6 @@
 
 ## [未发版]
 
-- PATCH（12-17，CV4，CV3／ZM 殿本 删→刪：书层 codepoints 删→刪，简体字闸不应退审；**指纹变更：seed_admit（char_decide）代码哈希变，同 v0.11.19／20 一批过期范围；只影响配了 codepoints 的书且放行字在强简体清单里**）：`_ref_simplified_pass` 加 `canon`（`book.canonical_char`，仅书配了 codepoints 时传）——放行字被码位表统一到别的码位，或库首位与放行字经码位表同码，闸不动（收尾落码位照常改成书定的码位）。
 
 
 - PATCH（12-17，CV1，CV2 转来全上古文 002:88、012:2 列尾网点藏印）：`seal_detect.halftone`（缺省 false＝关，不进参数 dump，产物逐字节不变）：只数版框内中等墨点的 100px 密度块（峰值≥18、宽高 0.12–0.45 版框宽、墨多半在大连通块里的正文块排除），记一方 `crisp`（source=density、无 template，下游按框重叠量，不触发整页大印标记）。全上古文 002（168 页）＋012（179 页）实扫只出 5 方且全是真印（002:2/28/88、012:2/178），0 误报。要用的书在书层写 `seal_detect: {halftone: true}`。
@@ -30,6 +29,12 @@
 - PATCH（12-16，CV2，GUJI-792，三国志14 去表页 p72/136/34 等「负槽位头格」：闸给抬头 1 格、21 字列被多切一格并劈字）：row_segment 新参 `no_table_raise_guard`（缺省关、不进 dump，关时指纹逐位不变）——无表列按抬头版与不抬头版各切一遍，抬头版矮碎格／劈字更多、不抬头版挤字不更多且首格上方无成片墨时取不抬头版，打旗 `no_table_raise_off`。三国志14 全册 218 页无表重放对表开产物：表页 1389 列与表开一致 845→921、变坏 0；去表页 332 列对 ★main 237→251。开了才指纹变（row_segment 起过期），要书层 `params.row_segment.no_table_raise_guard: true`。
 - PATCH（12-16，CV3，WYG 三国志 02:20:8 整列对位落到参校本错误段落、match_ref／match_solo 照放；**指纹变更：seed_admit**，新参数缺省空、不进 dump，各册产物判过期、不重跑）：新书级参数 `seed_admit.hold_cols`（缺省空＝关）——列表项 `"册:页:列"`（如 `"02:20:8"`），整列所有机器放行格在所有遍之后退回待审（doubt `evict_review`、`evidence.evict_review.event="param:hold_cols"`、待审原因归 seg_defect，不新增原因码；人裁过的格不拦，人再裁定字照常采信）。
 - PATCH（12-16，CV2，GUJI-792，全上古文 007:7:5 列尾「一」仍判渣；**指纹变更：cell_shrink 起过期**（extractor 常量，只影响开 `tail_one_abs` 的书）)：孤「一」绝对量逃生口加一档偏薄的——高 12–13px（原下限 14）且实心（填充 ≥0.5，原 0.25）放行；007:7:5 一横高 13px 差 1px 被判渣。007 全册重放只翻这一格，断续灰痕（填充低）仍判渣。
+## [0.11.22] - 2026-12-17
+
+> 发版说明（CV0）：PATCH，从 v0.11.21 切＋cherry-pick 3fa27261（CV4，简体字闸先按书层 `codepoints` 折叠，殿本 删→刪 不再误退审）。**指纹变更：char_decide 起过期**（与 v0.11.19／20 同范围，cell_state、group_decision、decide_gate 随之）；出过 v0.1 的册不整册重跑。**底库仍 b42**。配套 manager 放行闸改动（dev a96b2793）随下个 manager 版本。
+
+- PATCH（12-17，CV4，CV3／ZM 殿本 删→刪：书层 codepoints 删→刪，简体字闸不应退审；**指纹变更：seed_admit（char_decide）代码哈希变，同 v0.11.19／20 一批过期范围；只影响配了 codepoints 的书且放行字在强简体清单里**）：`_ref_simplified_pass` 加 `canon`（`book.canonical_char`，仅书配了 codepoints 时传）——放行字被码位表统一到别的码位，或库首位与放行字经码位表同码，闸不动（收尾落码位照常改成书定的码位）。
+
 ## [0.11.21] - 2026-12-17
 
 > 发版说明（CV0）：PATCH，从 v0.11.20 切＋cherry-pick b6e4cee0（#2819 `align_ref.page_fill: 2` 整半叶文字流对位）、3bd65539（#2820 page_fill: 2 参校串去半角 ASCII），GUJI-794，均缺省关。**指纹变更：无**（align_ref、align_ref_fill 已登 code_equiv）。**底库仍 b42**。配 manager ≥0.8.23。
