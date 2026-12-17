@@ -29,6 +29,7 @@ from ._warpmap import ColumnMapper
 from ..seg.end_rule import EndRuleTrimParams
 from ..seg.frame_detect import FrameDetectParams, detect_column, erase_patch, wide_gray_column
 from ..seg.frame_strip import FrameStripParams, frame_strip
+from ..seg.patch_line import PatchLineEraseParams, patch_line_erase
 
 
 MANUAL_INK_FIT_REV = 3
@@ -542,7 +543,7 @@ def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, pad
 
 #: `CellShrinkParams` 序列化去键表（缺省关的开关不进 dump，没开的书 `params_hash` 与加字段之前逐位相同）。
 #: 值是 None 才去键（对象开关：开了是个参数对象，`{}` 也算开）。
-_DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip", "frame_detect")
+_DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip", "frame_detect", "patch_line_erase")
 #: 值为假就去键。
 _DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "bracket_vline_cut", "inner_frame_cut",
                 "inner_frame_local", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile", "inner_frame_only", "inner_frame_fit2",
@@ -768,6 +769,10 @@ class CellShrinkParams(BaseModel):
     只改 `char_patch`（3a 读的图），格框、`bbox_page`、`ink_ratio` 都不动。判据见 `SpeckCleanParams`、`speck_clean_mask`。
     走 `_extract_column`（逐列抽字与 `render` 再生两条路一致）；骑线字、列端重收、职名列、试切候选字块不擦。
     缺省 None＝关，不进 dump；按书开。"""
+    patch_line_erase: PatchLineEraseParams | None = None
+    """字块里版框线残渣擦除（CV2 2026-12-17，T3 带框线，用户 12-16 定「在 char_patch 层切掉框线」）：与字身不连通、贴在字块上／下边的扁平细条
+    抹白，只改 `char_patch`，格框、`bbox_page` 不动；连着字笔画的、整块只有一条横的（「一」）一概不动。走 `_extract_column`（逐列抽字与 `render` 再生两条路一致），
+    在 `speck_clean` 之后、`frame_detect`／`frame_strip` 之前。量法与数字见 `seg.patch_line`。缺省 None＝关，不进 dump；组层／书层写 `patch_line_erase: {}` 开。"""
     frame_strip: FrameStripParams | None = None
     """字块里圈框／方框剥除（CV2 2026-12-08，KX 康熙字典殿本）：圆圈包大字、八角／圆角方框包小字，把框的像素抹白，只改 `char_patch`，
     格框、`bbox_page` 不动；与字连成一块的框不动。走 `_extract_column`（逐列抽字与 `render` 再生两条路一致）。判据见 `seg.frame_strip`。
@@ -1420,7 +1425,7 @@ class CellShrinkStep(Step):
         # 产物还报「新鲜、跳过」，改了等于没改（feedback_fingerprint_book_deps）。
         book_deps=("frame_bar_strategy",),
         code_deps=("open_guji_cv.clustering.extractor", "open_guji_cv.clustering.crop_quality",
-                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule", "open_guji_cv.seg.frame_strip", "open_guji_cv.seg.frame_detect",
+                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule", "open_guji_cv.seg.frame_strip", "open_guji_cv.seg.frame_detect", "open_guji_cv.seg.patch_line",
                    "open_guji_cv.steps.occlusion", "open_guji_cv.steps.seal_detect",
                    "open_guji_cv.impl.keben.patch_clean", "open_guji_cv.steps._colview"),
     )
@@ -1638,6 +1643,8 @@ class CellShrinkStep(Step):
             pairs = clean(img, pairs, ink_threshold=128)
         if p.speck_clean is not None:
             pairs = [(inst, None if pt is None else speck_clean(pt, p.speck_clean)) for inst, pt in pairs]
+        if p.patch_line_erase is not None:
+            pairs = [(inst, None if pt is None else patch_line_erase(pt, p.patch_line_erase)) for inst, pt in pairs]
         in_frame_idx: set[int] = set()
         if p.frame_detect is not None:
             in_frame_idx = self._apply_frame_detect(ctx, page, img, cc, pairs, p.frame_detect)
