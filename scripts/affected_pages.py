@@ -15,6 +15,12 @@
   旧 char_patch 是擦线「之后」的下游结果（可能已被 frame_strip 去掉了一部分碎渣），所以按旧块判是**近似超集**——召回要靠整册新旧对比校（见说明）。
 - `row_segment.no_table_raise_guard`：只对没有格位表的列起作用＝`layout_off_pages` 页与 page_pins 里没有该页的页；这些页整页命中（超集）。
 - `row_segment.roster_title_dp`：只对职名页起作用＝页型 roster（`roster_pages`）；这些页整页命中（超集）。
+- `row_segment.short_cell_retry`（T4）：读**关着开关时的** row_segment 旧产物（`cells`），任一列满足「n_body_slots>2、格数＝n、框高<n−0.2 个字高、
+  只有 char／blank 格且 char 过半、无抬头、仍有矮格（<0.6 个字高的非夹注、非抬头格；char 或 blank 都算，因触发时的 char 矮格终产物里可能已被记空）」就命中。开关开着时的触发条件是这些的子集
+  （另有无表／无人裁／无钉子等只会让它更少触发），所以是超集；未命中页不进那段代码、产物逐字节相同。**必须读关着开关产出的旧产物**，
+  不能读已开开关的新产物（新产物里矮格已被修掉）。
+- `column_band.stroke_guard_inner_ink`（T2）：对每页每列的 column_raw 跑 `band_and_strip` 两遍（护笔关／开 0.10），列图任一像素不同的页命中
+  （精确，不只是超集；只量 column_band 一步，不依赖 row_segment）。慢（要材料化每页 column_raw）。
 """
 from __future__ import annotations
 
@@ -33,7 +39,12 @@ def _pages(spec: str | None, avail: list[int]) -> list[int]:
 
 
 def _all_pages(ctx) -> list[int]:
-    ent = ctx.store.manifest(ctx.book.id, ctx.producer("char_index").spec.id)
+    try:
+        ent = ctx.store.manifest(ctx.book.id, ctx.producer("char_index").spec.id)
+        if not ent.all():
+            raise KeyError("char_index 空")
+    except Exception:                                   # 包里没有 char_index（只存到切字）时按 row_segment 的页
+        ent = ctx.store.manifest(ctx.book.id, ctx.producer("cells").spec.id)
     return sorted(int(k[1:]) for k, e in ent.all().items() if k.startswith("p") and k[1:].isdigit() and e.status == "ok")
 
 
@@ -78,6 +89,59 @@ def patch_line(ctx, book: str, pages: list[int]) -> list[int]:
                 break
         if done:
             hit.append(pg)
+    return hit
+
+
+def short_cell(ctx, pages: list[int]) -> list[int]:
+    SLACK, FRAG = 0.2, 0.6          # = row_segment.SHORT_RETRY_ROWS_SLACK／RAISE_GUARD_FRAG
+    hit = []
+    for pg in pages:
+        try:
+            cells = ctx.product("cells", pg)
+        except Exception:
+            continue
+        for c in cells.columns:
+            cs = list(c.cells)
+            n = getattr(c, "n_body_slots", 0) or 0
+            if not getattr(c, "ok", True) or n <= 2 or not c.period or not c.border_bottom or len(cs) != n or getattr(c, "n_raised", 0):
+                continue
+            if any(x.kind not in ("char", "blank") for x in cs) or 2 * sum(1 for x in cs if x.kind == "char") < len(cs):
+                continue
+            if (float(c.border_bottom) - max(0.0, float(c.border_top or 0.0))) / float(c.period) >= n - SLACK:
+                continue
+            if any(not x.sub and not x.raised and (x.y1 - x.y0) < FRAG * float(c.period) for x in cs):    # 含 blank：触发时是 char 的矮格，终产物里可能被后一道记空（003:126:12）
+                hit.append(pg)
+                break
+    return hit
+
+
+def inner_ink(ctx, pages: list[int]) -> list[int]:
+    import copy
+    import numpy as np
+    from PIL import Image
+    from open_guji_cv.core.spec import column_key
+    from open_guji_cv.steps.column_band import ColumnBandStep, band_and_strip
+    P0 = ctx.params_for(ColumnBandStep())
+    if not P0.stroke_guard:
+        return []                    # 册没开 stroke_guard，护笔不起作用
+    P0 = copy.copy(P0)
+    P0.stroke_guard_inner_ink = 0.0
+    P1 = copy.copy(P0)
+    P1.stroke_guard_inner_ink = 0.10
+    hit = []
+    for pg in pages:
+        try:
+            wins = ctx.product("column_windows", pg).columns
+        except Exception:
+            continue
+        for w in wins:
+            try:
+                raw = np.array(Image.open(ctx.materialize("column_raw", column_key(pg, w.col))).convert("L"))
+            except Exception:
+                continue
+            if not np.array_equal(band_and_strip(P0, w, raw)[2], band_and_strip(P1, w, raw)[2]):
+                hit.append(pg)
+                break
     return hit
 
 
@@ -153,6 +217,8 @@ SET_VALUES = {
     ("cell_shrink", "patch_line_erase"): {},
     ("row_segment", "no_table_raise_guard"): True,
     ("row_segment", "roster_title_dp"): True,
+    ("row_segment", "short_cell_retry"): True,
+    ("column_band", "stroke_guard_inner_ink"): 0.10,
 }
 
 
@@ -188,7 +254,7 @@ def main(argv=None) -> int:
     ap.add_argument("book", nargs="?")
     ap.add_argument("--kinds-diff", nargs=2, metavar=("旧册yaml", "新册yaml"), help="页型声明差：只比两份册 yaml，不读产物")
     ap.add_argument("--pages")
-    ap.add_argument("--items", default="seam_band,patch_line,no_table,roster")
+    ap.add_argument("--items", default="seam_band,patch_line,no_table,roster,short_cell,inner_ink")
     ap.add_argument("--out")
     ap.add_argument("--jsonl", help="同时写页级开关表 jsonl（核心 core/page_switch.py 格式，放册 corpus 下，书配置写 page_switches: <相对路径>）")
     ap.add_argument("--why", default="affected_pages.py v1", help="写进 jsonl why 的检测器名与版本")
@@ -217,6 +283,10 @@ def main(argv=None) -> int:
         sw.setdefault("row_segment", {})["no_table_raise_guard"] = no_table(ctx, pages)
     if "roster" in items:
         sw.setdefault("row_segment", {})["roster_title_dp"] = roster(ctx, pages)
+    if "short_cell" in items:
+        sw.setdefault("row_segment", {})["short_cell_retry"] = short_cell(ctx, pages)
+    if "inner_ink" in items:
+        sw.setdefault("column_band", {})["stroke_guard_inner_ink"] = inner_ink(ctx, pages)
     if a.jsonl:
         open(a.jsonl, "w", encoding="utf-8").write("\n".join(to_jsonl_lines(a.book, sw, a.why)) + "\n")
     out = {"book": a.book, "n_pages_scanned": len(pages), "switches": sw}
