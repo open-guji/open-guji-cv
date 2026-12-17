@@ -145,6 +145,13 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         # 再加 code_dep seg.frame_detect（整列找书名框／圈按轮廓抹线，cell_shrink.frame_detect 缺省关、不调；CV2 c8e5d624 2026-12-10）：
         # 证据：殿本康熙字典第 3 册全 88 页 cell_shrink 对 65c0cf37 逐字节同（KX 2026-12-10，scripts/code_equiv.py check）
         ("open_guji_cv.seg.frame_detect", "7921ec1b6489b908f95a699ed6ad112880f177c152642fe2d4123bc273b393ee"))),
+    # 不是拆分、是 cell_shrink 新加 code_dep seg.patch_line（字块上下缘版框线残渣擦除，cell_shrink.patch_line_erase 缺省关、不调；CV2 12-17，T3 带框线）：
+    # 以 seg.frame_detect 为锚合回（cell_shrink 那项 SPLITS 的块表早随 cell_shrink 哈希换算而对不上，各块在指纹里是分开的）；两块都还是这一版时
+    # 合回 frame_detect 一项（同位置、同名同哈希），cell_shrink 指纹与 v0.11.23 相同；之后哪块真改了照常过期
+    # （证据：后汉书18 12 页 cell_shrink 对 v0.11.23（e52c630d）逐字节同，scripts/code_equiv.py check，CV2 2026-12-17）
+    "open_guji_cv.seg.frame_detect": ("7921ec1b6489b908f95a699ed6ad112880f177c152642fe2d4123bc273b393ee", (
+        ("open_guji_cv.seg.frame_detect", "7921ec1b6489b908f95a699ed6ad112880f177c152642fe2d4123bc273b393ee"),
+        ("open_guji_cv.seg.patch_line", "deb4cb30cdee2b9217a7981883e5c11ebc34f248d210b43308e4ea82e0e615bf"))),
     # 不是拆分、是 3c glyph_candidate 新加 code_dep clustering.uni_ocr（3f 外部单字 OCR 融合，glyph_candidate.ocr_fuse 缺省 0、不调；CV3 2026-12-04）：
     # 两块都还是这一版时合回 glyph_candidate 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev b5c87ef9 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.glyph_candidate": ("69f2fc1b87ab34802cdf4fb2429235580eec436734d3bceffaf598ee404f4712", (

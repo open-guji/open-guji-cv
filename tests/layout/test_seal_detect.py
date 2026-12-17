@@ -362,3 +362,37 @@ def test_seal_bench_overreach_flags_oversized_box_even_with_good_iou():
     square = (81, 97, 1704, 1720)               # 汉书 hs01:38 现产物：IoU 约 0.80，但 20% 面积在金标外
     assert outside_frac(gold, square) > OVER_FRAC
     assert outside_frac(gold, (170, 110, 1590, 1545)) == 0.0
+
+
+def test_halftone_patch_seal_and_text_block():
+    """网点斑块印（`halftone`，缺省关）：版框内一团碎点记一方 crisp（source=density、无 template）；同样密度但墨在大笔画里的正文块不记；缺省关不进参数 dump。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.steps.seal_detect import SealDetectParams, detect_seals
+
+    rng = np.random.default_rng(0)
+    H, W = 3000, 3200
+    borders = NS(top=NS(y_at_right=100.0), bottom=NS(y_at_right=2900.0),
+                 verticals=[NS(x_at_top=100.0, slope=0.0), NS(x_at_top=3100.0, slope=0.0)])
+
+    def page(kind):
+        g = np.full((H, W), 255, np.uint8)
+        x0, y0 = 600, 1500
+        if kind == "dots":                       # 网点：满是 2×2 碎点
+            for _ in range(2200):
+                x, y = x0 + int(rng.integers(0, 800)), y0 + int(rng.integers(0, 800))
+                g[y:y + 2, x:x + 2] = 0
+        else:                                    # 正文：每 100px 格里少量碎点，墨多半在粗笔画里
+            for _ in range(2200):
+                x, y = x0 + int(rng.integers(0, 800)), y0 + int(rng.integers(0, 800))
+                g[y:y + 2, x:x + 2] = 0
+            for i in range(0, 800, 100):
+                g[y0:y0 + 800, x0 + i:x0 + i + 60] = 0
+        return g
+
+    on = SealDetectParams(halftone=True)
+    hit = detect_seals(page("dots"), on, borders)
+    assert len(hit) == 1 and hit[0].kind == "crisp" and hit[0].source == "density" and not hit[0].template
+    assert detect_seals(page("text"), on, borders) == []
+    assert detect_seals(page("dots"), SealDetectParams(), borders) == []
+    assert "halftone" not in SealDetectParams().model_dump()

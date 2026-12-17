@@ -32,6 +32,29 @@ def fuse(pool: list[tuple[str, float]], sem: dict[str, float], w: float = DEFAUL
     return sorted(out, key=lambda t: -t[1])
 
 
+def _local_dir():
+    """`models/ctx_siku_v1/` 里的 safetensors 转存（权重与官方 bb25260d 逐位同；官方仓只有旧 .bin，新 torch 读不了）。
+    R2 单文件限 72 MB，模型按 36 MB 切成 `model.safetensors.partNNN`，这里拼到 `models/.cache/ctx_siku_v1/`；没有分片返回 None（走联网取官方仓）。"""
+    from ..cv_root import cv_root
+    src = cv_root() / "models" / "ctx_siku_v1"
+    parts = sorted(src.glob("model.safetensors.part*"))
+    if not parts or not (src / "config.json").exists():
+        return None
+    out = cv_root() / "models" / ".cache" / "ctx_siku_v1"
+    out.mkdir(parents=True, exist_ok=True)
+    for f in src.iterdir():
+        if f.is_file() and ".part" not in f.name and not (out / f.name).exists():
+            (out / f.name).write_bytes(f.read_bytes())
+    tgt, size = out / "model.safetensors", sum(f.stat().st_size for f in parts)
+    if not tgt.is_file() or tgt.stat().st_size != size:
+        tmp = tgt.with_suffix(".tmp")
+        with open(tmp, "wb") as w:
+            for f in parts:
+                w.write(f.read_bytes())
+        tmp.replace(tgt)
+    return out
+
+
 class CtxLM:
     def __init__(self):
         import torch
@@ -39,8 +62,13 @@ class CtxLM:
 
         from ..hanzi.db import shared as hanzi
         self.torch = torch
-        self.tok = AutoTokenizer.from_pretrained(LM_NAME, revision=LM_REV)
-        self.model = AutoModelForMaskedLM.from_pretrained(LM_NAME, revision=LM_REV).eval()
+        local = _local_dir()
+        if local is not None:
+            self.tok = AutoTokenizer.from_pretrained(str(local))
+            self.model = AutoModelForMaskedLM.from_pretrained(str(local)).eval()
+        else:
+            self.tok = AutoTokenizer.from_pretrained(LM_NAME, revision=LM_REV)
+            self.model = AutoModelForMaskedLM.from_pretrained(LM_NAME, revision=LM_REV).eval()
         self.vocab = self.tok.get_vocab()
         self.hz = hanzi()
         self._fam: dict[str, set] = {}

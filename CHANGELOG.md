@@ -8,6 +8,40 @@
 
 ## [未发版]
 
+## [0.11.24] - 2026-12-17
+
+> 发版说明（CV2，批 B）：PATCH，从 dev 切（v0.11.23 之后）。**指纹变更：column_band 起（T2 护笔缺省 0.10）、row_segment 起（T4 短格重试缺省开）过期**，另有 CV3／CV4 已声明的 glyph_candidate／char_decide 系；出过 v0.1 的册只标过期、不自动重跑，整批重放随批 D。其余新开关（`cell_shrink.patch_line_erase`、`cut_gate.seam_band_erase`、`row_segment.no_table_raise_guard`、`row_segment.roster_title_dp`）缺省关、逐字节不变（code_equiv 已登，后汉书18 12 页、汉书35 10 页对 v0.11.23 逐字节同），按 wenyuange@21 在组层开（升 @21 随批 D，须先满足 CV4 的 uid advance＋pack_cmp lost=0）。`page_kinds.banxin_cols` 是新页型写法（後漢書 18 册第 8 列版心）。**未含**：格高三项（页周期×格数校验、格高硬否决、表格网格不吞多字）、夹注缝落字、列型 `col_kind` 设计，随后续 PATCH。
+
+- PATCH（12-17，CV2／三国志线，GUJI-792 批 B T4，密排 24 行页矮格劈字）：`row_segment.short_cell_retry`（**缺省开**，row_segment 1.60）：框高装不下 n 格的无表正文列终切后仍有矮格，改按 n−1（−2）格重切；几乎全 blank 的列不重试。9 册 120 候选页开／关对照 74 列变、矮格 99→5、变坏 0（cut-bench 翻转 0）。关回：`row_segment.short_cell_retry: false`。**指纹变更：row_segment 起过期**（出过 v0.1 的册只标过期不重跑）。
+- PATCH（12-17，CV2／三国志线，GUJI-792 批 B T2 丢笔护笔）：`column_band.stroke_guard_inner_ink` **缺省 0.10**（原缺省 0＝关；窄条内侧紧挨字身且非贯通线的不当界行抹；宽 ≤11px 的窄条不进护笔）。6 套书 579 列只变 2 列、看图均为真笔画恢复；全上古文清界行抹笔 95 列里救回 9/19。关回：`column_band.stroke_guard_inner_ink: 0`。**指纹变更：column_band 起过期**（出过 v0.1 的册只标过期不重跑）。
+- PATCH（12-17，CV2，CV0／WYG 批 A 盘点缺口：後漢書 18 册等的 `col_kind_pages` 第 8 列版心要改成页型／列型写法；**指纹变更：无**（`core/page_kinds.py` 不在任何 Step 的 code_deps，翻出的参数值与老写法逐位相同））：册 yaml `page_kinds` 新增 `banxin_cols: {页: [列号…]}`（列号图上右起 1 起，同 `table_cols`／`roster_cols`），翻成 `border_detect.col_kind_pages` 的 `{页: {列号: banxin}}`；与老写法并存时值一样不算冲突、不一样报错；同列不许既 banxin_cols 又 table_cols／roster_cols。老写法 `col_kind_pages` 照旧能用，不报错。测试 `tests/core/test_banxin_cols.py`。
+
+- PATCH（12-17，CV0，WYG 请：前四史 period_prior 统一 118；**指纹变更：无**，只改配置分层规矩）：`period_prior` 许写书层 `config/book_defaults.yaml`（新 `BOOK_LEVEL_MEASURED`），册层仍可覆盖；组层仍禁（`FORBIDDEN_IN_GROUP` 显式并入 `MEASURED_KEYS`：像素单位随图源分辨率变，写了 `column_gate.period_prior_tol` 对全部页生效）。`book_split` 不自动上提实测先验。各书写书层前要按书 A/B（含原来没配 period_prior 的册）。测试 `test_period_prior_allowed_in_defaults_not_group`。
+
+- PATCH（12-17，CV0，GM2 报；**指纹变更：char_decide 起过期**，同 v0.11.19–22）：`ref_simplified_veto` 把格上下文的整理本字 `evidence.ref.char` 也算整理本字——现役对位为空、只有它的格原先不过闸（史記 30 u7051 装 漏网）。新增测试 `test_ref_char_from_cell_context_counts`。
+
+- PATCH（12-17，CV4，GM2 报 v0.11.22 回归：史記 08 u21030、20 u22263 删 在 0.11.20 退审、0.11.22 直接放行；**指纹变更：seed_admit（char_decide）代码哈希变，范围同 v0.11.19–22**）：`_ref_simplified_pass` 的码位折叠条件 `canon(库首位)==canon(字)` 在库首位就是字本身时恒真、整道闸被跳过；改为库首位是另一个字（`top != ch`）才按码位折叠。补回归测试（书配了不含该字的 codepoints 时 删／装／单／劲 照拦）。
+
+- PATCH（12-17，CV2，T3 带框线，用户 12-16 定在 char_patch 层切框线；**指纹变更：无**（缺省关，关时不进参数 dump；cell_shrink／extractor／seal_detect／cut_gate／cell_foreign／row_segment 已登 code_equiv，后汉书18 12 页、汉书35 10 页对 v0.11.23 逐字节同；新 code_dep seg.patch_line 以 frame_detect 为锚登 SPLITS））：`cell_shrink.patch_line_erase`（缺省关，`{}` 开；新模块 `seg/patch_line.py`）：字块里与字身不连通、贴上／下边的扁平细条抹白，只改 `char_patch`，连着笔画的、整块一条横的（「一」）不动。量法：三国志14、后汉书18／25 ~1750 个列端格上 seg_screen 的 Fend 几乎全是字自己的横笔，真带线进字块只 0.3–0.4%，多为边上几像素碎屑；加「不比笔画粗」判据（彊、醫里脱开的细横不误擦）后，每 9 页抽 1 页全部字块：三国志14 4386 格改 1、后汉书18 3463 格改 3、后汉书25 3878 格改 1、汉书35 4399 格改 40（最多擦掉 8.6% 墨像素；看图全是上下边的版框残线／邻字笔尖碎屑，字身不动）。测试 `tests/seg/test_patch_line.py`。 开着时真擦了像素的格加 char_index 格旗 `patch_line_erased`（只记不拦，char_decide／seed_admit 不读；关着不出现；CV4 12-17 要求）。
+
+- PATCH（12-17，CV1，CV2 转来全上古文 002:88、012:2 列尾网点藏印）：`seal_detect.halftone`（缺省 false＝关，不进参数 dump，产物逐字节不变）：只数版框内中等墨点的 100px 密度块（峰值≥18、宽高 0.12–0.45 版框宽、墨多半在大连通块里的正文块排除），记一方 `crisp`（source=density、无 template，下游按框重叠量，不触发整页大印标记）。全上古文 002（168 页）＋012（179 页）实扫只出 5 方且全是真印（002:2/28/88、012:2/178），0 误报。要用的书在书层写 `seal_detect: {halftone: true}`。
+
+- PATCH（12-17，CV2，GUJI-787）：`cut_gate.ring_flag_min`（缺省 0＝关，不进参数 dump，产物逐字节不变）：页图逐格量框外一圈墨占比 ≥ 值 → 格旗/列旗 `cell_ring_high`，`cells_foreign` 记 `ring`（只记命中格）；开着时每列另记 `cells_ring`（[[格号,子列,环墨],…]，每个量过的字格一条，新增可选产物键，已知会 CV3/CV4/A30/CV0）。指纹：cut_gate 变，待 code_equiv。
+
+- PATCH（12-17，CV4，补登 12-16 cellkey 子列口径改动漏登的依赖；**指纹变更：decide_gate 起过期，与 12-16 那条同一批，未发版前并入**）：`decide_gate` 的 code_deps 补 `open_guji_cv.utils.cellkey`（该闸 12-16 起 import 它，manager `test_step_imports_are_fingerprinted_or_explained` 因此红）。
+
+- PATCH（12-17，CV2，汉书 35 p64／p184 第 3 列职名行「漢蘭臺令史班固撰」题名 DP 不起作用；**随 `row_segment.roster_title_dp`，缺省关逐字节不变；指纹：impl/wenben/roster_segment 不在 row_segment 指纹依赖里，指纹不变——已开 roster_title_dp 的册要显式重放 row_segment 才见效**）：字间距不匀的职名行有三处坏法，都修了。①等分版与按块凑版二选一时（块数比字数多 1），等分版有格高离群（臺劈两格、固撰并一格）而按块凑版没有，就用按块凑版（原来要求切线落字腰条数差 2 以上才换）。②DP 的匀高先验不认这种行：新切法比现切法格高离群（各按自己的中位，0.4–1.6 倍）更多就不换（原来会把对的改回错的）。③整理本说是 6–9 字整列普通字、列里却被认成 jiazhu_a/b 小块（蘭被劈成四块）时，按墨的几何带重建成 char 块再走原流程；块数正好 n 就当切对。汉书 35 p64／p184 第 3 列都成 8 字 8 格、最高约 1.3 倍中位（原 219／232 高、臺劈两格）。后汉书 8 册 1600 列对照（roster_title_dp 开，同代码前后）：15 列有变、格高离群 10→2、没有变坏、其余逐格相同。
+
+- PATCH（12-17，CV2，WYG 报后汉书 18/22/23/24/30/31 整页拼接缝横穿各列、缝处格被字框质量模型拦成 seg_defect；**指纹变更：无**（`cut_gate.seam_band_erase` 缺省关，关时三键不进参数 dump、产物逐字节同））：`cut_gate.seam_band_erase`（缺省关）＋`seam_band_frac`（0.7）／`seam_band_pad`（1）：量字框前把整页通栏横向黑带（行上 4%～96% 页宽墨占比 ≥0.7，并进与它相隔 ≤8 行、占比 ≥0.3 的残缺行；只看所有字框上下范围之内，版框上下横线不动）从灰度图抹白，字框质量模型与外来墨自检共用。后汉书 18 册 35 页 hold 12→1，其余 36/59/177/178 页 hold 9→6、5→0、6→0、3→0，另在没列入清单的 146 页 2→0；34 页对照抽样只这 5 页有变、无新增拦截。测试 `tests/gates/test_seam_band.py`。
+- PATCH（12-16，CV3；**指纹变更：无**，glyph_ledger 不在任何 Step 的 code_deps）：`clustering/glyph_ledger` 刻例回读按格号取字块，子列改用 `utils/cellkey.split_slot`（嵌套小注 ba／bb 不再拆成 `5b`＋`a`）。`clustering/rare_panel.py` 同类写法（审阅面板取格）暂不动——它是 `rare_candidates` 的 code_dep，改了全书 rare_candidates 过期，待下次本就要改它时一起改。
+- PATCH（12-16，CV4，CV2 查出 cv 53bfc84 两字母子列口径后第四步还有三处按单字母切；**指纹变更：seed_admit（char_decide）、cell_state、group_decision、decide_gate 起过期**，行为只在嵌套键 `5ba`／`5bb` 上变，各册随统一重跑、出过 v0.1 的册只标过期不重跑；已知嵌套键只有脉经 2:17:1 的 6 格（均未放行），其余键解析逐位同）：`utils/cellkey.split_slot` 新增；`decide_gate.ref_shift` 的参校本对位表键（`5ba` 原被拆成 `5b`＋`a` 而漏检）、`seed_admit_pick._iron_decide.raw_of` 取对照刻例字块图（`7ba` 原被剥成 `7`＋`a`，取到外层右行的图）、`seed_admit_groups` 文意读序列表 sub（`ba` 原记 `a`）三处改用；测试 `tests/decide/test_nested_sub_keys_1216.py`（修前 3 条红）。
+- PATCH（12-16，CV3，脉经 2:17 嵌套小注 p0017c01s5ba/bb/6ba/6bb/7ba/7bb 取不到字块图；**指纹变更：无**（只有原本报「非法单位键」的嵌套键行为变了，其余键解析逐位同））：`core.spec.parse_alt_key` 主切法键只剥最后一个字母当子列，双层夹注 `…s5ba` 的基键成了 `…s5b`，`parse_key` 不认、`guji cache warm` 整页报 ValueError；改成剥 0–2 个 a／b（与 `utils/cellkey.SUB_RE` 同口径）。
+- PATCH（12-16，CV3；**指纹变更：无**，模型 LM_REV 不变、`ctx_siku` 不挂消费者）：4b 填空 SikuRoBERTa（官方仓只有旧 `pytorch_model.bin`，torch ≥2.16 `weights_only` 读不了、`context_rank` 全记 `ran=False`——脉经、汉书线踩到）转 safetensors 存 `models/ctx_siku_v1/`（36 MB 分片、R2 已传、`guji model fetch` 取回，权重逐位同、掩码位 logits 差 0.0）；`ctx_fill.CtxLM` 有本地分片就拼到 `models/.cache/ctx_siku_v1/` 读，没有再联网取官方仓。
+- MINOR 倾向（12-16，CV3，Sheldon 定「所有书都要跑 3c」；**指纹变更：glyph_candidate 缺省开，3c 起及收尾 glyph_analyzer 等读它的步过期，出过 v0.1 的册只标过期不重跑**）：`glyph_candidate.enabled` 缺省 `false`→`true`；放行路径不变（`seed_admit.read_3c` 仍缺省关）；缺 r5 权重／向量包时预检拒跑。配法与按书选 `font_rerank` 见 `doc/3-识字/候选字开关与缺省.md` 开头。
+- PATCH（12-16，CV2，GUJI-792，三国志14 去表页 p72/136/34 等「负槽位头格」：闸给抬头 1 格、21 字列被多切一格并劈字）：row_segment 新参 `no_table_raise_guard`（缺省关、不进 dump，关时指纹逐位不变）——无表列按抬头版与不抬头版各切一遍，抬头版矮碎格／劈字更多、不抬头版挤字不更多且首格上方无成片墨时取不抬头版，打旗 `no_table_raise_off`。三国志14 全册 218 页无表重放对表开产物：表页 1389 列与表开一致 845→921、变坏 0；去表页 332 列对 ★main 237→251。开了才指纹变（row_segment 起过期），要书层 `params.row_segment.no_table_raise_guard: true`。
+- PATCH（12-16，CV3，WYG 三国志 02:20:8 整列对位落到参校本错误段落、match_ref／match_solo 照放；**指纹变更：seed_admit**，新参数缺省空、不进 dump，各册产物判过期、不重跑）：新书级参数 `seed_admit.hold_cols`（缺省空＝关）——列表项 `"册:页:列"`（如 `"02:20:8"`），整列所有机器放行格在所有遍之后退回待审（doubt `evict_review`、`evidence.evict_review.event="param:hold_cols"`、待审原因归 seg_defect，不新增原因码；人裁过的格不拦，人再裁定字照常采信）。
+- PATCH（12-16，CV2，GUJI-792，全上古文 007:7:5 列尾「一」仍判渣；**指纹变更：无**（extractor 常量，只影响开 `tail_one_abs` 的书；已登 code_equiv，后汉书18 12 页 cell_shrink 对 v0.11.23 逐字节同）)：孤「一」绝对量逃生口加一档偏薄的——高 12–13px（原下限 14）且实心（填充 ≥0.5，原 0.25）放行；007:7:5 一横高 13px 差 1px 被判渣。007 全册重放只翻这一格，断续灰痕（填充低）仍判渣。
+
 ## [0.11.23] - 2026-12-17
 
 > 发版说明（CV0）：PATCH，从 v0.11.22 切＋cherry-pick a120e707（CV4，修 v0.11.22 回归：简体字闸码位折叠只在库首位≠放行字时才算同码；v0.11.22 下史記 08 u21030、20 u22263 删 直接放行，GM2 报）。**用 v0.11.22 跑过的册要用本版重跑 char_decide。** **指纹变更：char_decide 起过期**（同 v0.11.19–22 范围）；出过 v0.1 的册不整册重跑。**底库仍 b42**。另带 1f3cd394（CV0）：闸也认格上下文整理本字 `evidence.ref.char`（史記 30 u7051 装 现役对位为空，原先漏网）。

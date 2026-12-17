@@ -12,6 +12,8 @@
         112: ["1-5"]         # {页: [列号…]}，列号同产物 col（图上右起第几列，从 1 起；产物 quad 右上原点），写法同页号
       roster_cols:           # 正文页里夹的职名列：本页这些列走职名页分支（不定字数），其余列照正文切（2026-11-19，《脉经》）
         11: [2]              # 写法同 table_cols
+      banxin_cols:           # 页缘半版心／卷尾题列等第一步认不出的非正文列：本页这些列按版心不切（2026-12-17，GUJI-792 批 B，後漢書「第 8 列版心」）
+        82: [8]              # 写法同 table_cols；翻成 border_detect.col_kind_pages {82: {8: banxin}}（老写法照旧能用）
 
 读配置时（`BookSpec.__post_init__`）把它翻成原来就有的三个 Step 参数，**值一字不改**，所以 Step 参数指纹、
 各步产物都不变（L0）：
@@ -23,6 +25,7 @@
     no_ref → params.seed_admit.no_ref_pages      （2026-11-19 加：无参校本页，配书级 `seed_admit.no_ref_params` 换放行参数）
     table_cols → params.column_gate.table_cols   （2026-11-16 加，GUJI-772：页内按列标表；新参数，没有老写法）
     roster_cols → params.row_segment.roster_cols （2026-11-19 加：页内按列标职名列；新参数，没有老写法）
+    banxin_cols → params.border_detect.col_kind_pages （2026-12-17 加：页内按列标版心；值 {页: {列号: "banxin"}}，与老写法逐位相同）
 
 `table_cols` 不是「一类页」而是「页里哪几列」，值是 `{页: [列号…]}` 不是页号表，所以不在 `KIND_PARAM`／`PAGE_KINDS`
 里（读页型表的人照旧拿到 `{页型: [页号…]}`），另有 `TABLE_COLS`／`table_cols_from_params`。同一页不许既整页 table
@@ -53,7 +56,11 @@ TABLE_COLS_PARAM: tuple[str, str] = ("column_gate", "table_cols")
 ROSTER_COLS = "roster_cols"
 ROSTER_COLS_PARAM: tuple[str, str] = ("row_segment", "roster_cols")
 #: 按列的页型：键名 → (Step id, 参数名)。值都是 `{页: [列号…]}`
-COL_KINDS: dict[str, tuple[str, str]] = {TABLE_COLS: TABLE_COLS_PARAM, ROSTER_COLS: ROSTER_COLS_PARAM}
+#: 页内按列标版心（页缘半版心、卷尾题列等第一步认不出的非正文列，GUJI-792 批 B 补，CV2 12-17）：`{页: [列号…]}`（图上右起第几列，1 起，同 table_cols），
+#: 翻成第一步 `border_detect.col_kind_pages` 的 `{页: {列号: "banxin"}}`，值与老写法一字不差（L0，指纹不变）。老写法 `col_kind_pages` 照旧能用（不报错）。
+BANXIN_COLS = "banxin_cols"
+BANXIN_COLS_PARAM: tuple[str, str] = ("border_detect", "col_kind_pages")
+COL_KINDS: dict[str, tuple[str, str]] = {TABLE_COLS: TABLE_COLS_PARAM, ROSTER_COLS: ROSTER_COLS_PARAM, BANXIN_COLS: BANXIN_COLS_PARAM}
 
 
 def _load_table_cols(raw, kind: str = TABLE_COLS) -> dict[int, list]:
@@ -142,6 +149,15 @@ def load_page_kinds(raw) -> dict[str, list]:
             both = sorted(set(out[ROSTER_COLS][pg]) & set(out[TABLE_COLS][pg]))
             if both:
                 raise ValueError(f"page_kinds: 第 {pg} 页第 {both[0]} 列同时写在 table_cols 和 roster_cols 里，一列只能是一种")
+    if BANXIN_COLS in out:
+        for pg in sorted(set(out[BANXIN_COLS]) & set(out.get(TABLE_COLS) or {})):
+            both = sorted(set(out[BANXIN_COLS][pg]) & set(out[TABLE_COLS][pg]))
+            if both:
+                raise ValueError(f"page_kinds: 第 {pg} 页第 {both[0]} 列同时写在 banxin_cols 和 table_cols 里，一列只能是一种")
+        for pg in sorted(set(out[BANXIN_COLS]) & set(out.get(ROSTER_COLS) or {})):
+            both = sorted(set(out[BANXIN_COLS][pg]) & set(out[ROSTER_COLS][pg]))
+            if both:
+                raise ValueError(f"page_kinds: 第 {pg} 页第 {both[0]} 列同时写在 banxin_cols 和 roster_cols 里，一列只能是一种")
     return out
 
 
@@ -151,7 +167,10 @@ def to_params(page_kinds: dict[str, list] | None) -> dict[str, dict]:
     for kind, pages in (page_kinds or {}).items():
         if kind in COL_KINDS:
             sid, field = COL_KINDS[kind]
-            out.setdefault(sid, {})[field] = {int(pg): sorted(set(_expand_cols(c))) for pg, c in pages.items()}
+            cols = {int(pg): sorted(set(_expand_cols(c))) for pg, c in pages.items()}
+            if kind == BANXIN_COLS:            # border_detect.col_kind_pages 的形状：{页: {列号: "banxin"}}
+                cols = {pg: {c: "banxin" for c in cs} for pg, cs in cols.items()}
+            out.setdefault(sid, {})[field] = cols
             continue
         sid, field = KIND_PARAM[kind]
         out.setdefault(sid, {})[field] = list(pages)
@@ -171,7 +190,7 @@ def merge_into_params(params: dict[str, dict], page_kinds: dict[str, list] | Non
         for field, pages in kv.items():
             old = out.get(sid, {}).get(field)
             if isinstance(pages, dict):
-                same = old in (None, {}) or {int(k): sorted(set(_expand_cols(v))) for k, v in dict(old).items()} == pages
+                same = old in (None, {}) or {int(k): (dict(v) if isinstance(v, dict) else sorted(set(_expand_cols(v)))) for k, v in dict(old).items()} == pages
             else:
                 same = old in (None, [], ()) or list(old) == pages
             if not same:
@@ -201,6 +220,8 @@ def table_cols_from_params(params: dict[str, dict] | None, kind: str = TABLE_COL
     """从（已合并的）`params` 读生效的 `table_cols`（或 `kind` 指的别的按列页型）：`{页: [升序列号…]}`，没写返回空。"""
     sid, field = COL_KINDS[kind]
     v = ((params or {}).get(sid) or {}).get(field)
+    if kind == BANXIN_COLS:                 # col_kind_pages 的 {页: {列号: "banxin"}} 读回 {页: [列号…]}
+        return {int(k): sorted(int(c) for c in dict(cs)) for k, cs in dict(v).items() if cs} if v else {}
     return {int(k): sorted(set(_expand_cols(c))) for k, c in dict(v).items() if c} if v else {}
 
 

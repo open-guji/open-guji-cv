@@ -72,7 +72,7 @@ def test_params_omit_baseline_and_carry_a_changed_slice(monkeypatch):
     所以「读到基线」这一半用换掉读口的办法造出来。"""
     from open_guji_cv.steps import glyph_candidate as GC
     monkeypatch.setattr(GC, "family_digest", lambda version=None: S.BASELINE_FAMILY)
-    off = GlyphCandidateParams(model="m")                            # 没开：不填
+    off = GlyphCandidateParams(enabled=False, model="m")           # 没开：不填（3c 缺省已开，关要写 enabled: false）
     assert off.hanzi == "" and "hanzi" not in off.model_dump()
     on = GlyphCandidateParams(enabled=True, model="m")
     assert on.hanzi == S.BASELINE_FAMILY and "hanzi" not in on.model_dump()

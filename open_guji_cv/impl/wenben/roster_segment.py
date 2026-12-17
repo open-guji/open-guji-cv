@@ -926,6 +926,33 @@ def _strip_rules(ink: np.ndarray, top_dash: bool = False) -> np.ndarray:
 def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
                  chen_row: float | None = None, em: float | None = None, frag_fix: bool = False,
                  dense_refit: bool = False, title_dp: bool = False) -> bool:
+    """`_refit_column` 的外壳：题名 DP 开着时，整理本说是 6–9 字整列普通字、而列里被认成夹注半格的（职名行「漢蘭臺令史班固撰」
+    把蘭劈成 jiazhu_a/b 四块，汉书 35 p184）：先按墨的几何带重建成 char 块再走原流程；没改成（返回 False）就原样还回。"""
+    orig = None
+    if title_dp:
+        spec = parse_ref(ref_line)
+        if (spec and len(spec) == 1 and TITLE_DP_MIN_N <= spec[0] <= TITLE_DP_MAX_N and rc.items
+                and any(it.kind != "char" for it in rc.items)
+                and all(it.kind in ("char", "jiazhu_a", "jiazhu_b") for it in rc.items)):
+            top = min(it.y0 for it in rc.items)
+            bottom = max(it.y1 for it in rc.items)
+            m = _strip_rules(ink)[int(top):int(bottom)]
+            blocks = [_tight_item(_strip_rules(ink), int(top) + a, int(top) + b) for a, b in _bands(m)]
+            if blocks and all(b is not None for b in blocks):
+                orig = (rc.items, list(rc.flags))
+                rc.items = blocks  # type: ignore[assignment]
+    ok = _refit_column(rc, ink, ref_line, chen_row, em, frag_fix, dense_refit, title_dp)
+    if not ok and orig is not None:
+        if len(rc.items) == spec[0]:      # 几何带正好 n 块、原流程没再动：块本身就是对的，当重切成功（去掉夹注误判）
+            _mark_refit(rc)
+            return True
+        rc.items, rc.flags = orig
+    return ok
+
+
+def _refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
+                  chen_row: float | None = None, em: float | None = None, frag_fix: bool = False,
+                  dense_refit: bool = False, title_dp: bool = False) -> bool:
     """字数与整理本不符的列按整理本重切；返回是否改了。改不了（认不出臣、切不动）原样留着。
     `chen_row`：全页「臣」行 y（列图坐标）。列里没有自成一块的「臣」（和邻字粘住）时，
     按它在臣行处补一块「臣」，官衔、人名从两侧切。整理本说这一列空的，切出的东西（印章、墨污）全丢。"""
@@ -976,6 +1003,9 @@ def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
             fit = _fit_count(ink, seg, spec[0]) if len(seg) == len(rc.items) else None
             if fit is not None and (got is None or _cuts_in_blocks(fit, seg) + FIT_MARGIN <= _cuts_in_blocks(got, seg)):
                 got = fit
+            elif (title_dp and fit is not None and got is not None and _cuts_in_blocks(fit, seg) <= _cuts_in_blocks(got, seg)
+                  and _h_outliers(fit) < _h_outliers(got)):
+                got = fit       # 题名列：等分版有超高／过矮格（臺劈两格、固撰并一格），按块凑的版没有，就用按块凑的（汉书 35 p64 职名行「漢蘭臺令史班固撰」）
         if title_dp and all_char and got is not None:
             chars_ = re.sub(r"[\s　]", "", ref_line)
             better = _title_dp_better(ink, top, bottom, chars_, got)
@@ -1098,6 +1128,8 @@ def _title_dp_better(ink: np.ndarray, top: int, bottom: int, chars: str, its: li
     new = [_tight_item(ink, a, b) for a, b in zip(cuts, cuts[1:])]
     if any(it is None for it in new):
         return None
+    if _h_outliers(new) > _h_outliers(its):
+        return None             # DP 的均高先验不认间距不匀的行（职名「漢蘭臺令史班固撰」：臺劈两格、固撰并一格）：新切法格高离群更多就不换
     if all(abs(a.y0 - b.y0) <= 3 and abs(a.y1 - b.y1) <= 3 for a, b in zip(new, its)):
         return None             # 紧框后与现切法一样（只是白缝里的线挪了挪）：不算改
     return new  # type: ignore[return-value]
@@ -1147,6 +1179,19 @@ def _fix_fragments(rc: RosterColumn, ink: np.ndarray, ref_line: str, em: float |
 
 #: 单段列按块凑数要比等分少压这么多条块腰才用（07:2:5 1 对 5 用；07:2:7 1 对 2、10:2:6 1 对 2 不用）
 FIT_MARGIN = 2
+
+
+#: 题名列格高离群：高于／低于本列（候选里的）中位格高这么多倍算离群（与 cut_gate 的格高偏离同口径 0.4–1.6）。
+TITLE_H_OUT_LO, TITLE_H_OUT_HI = 0.4, 1.6
+
+
+def _h_outliers(items: list[RosterItem]) -> int:
+    """`items` 里格高不在 [0.4,1.6]×**自己**中位格高内的格数（各候选按自己的中位量，免得被另一版的离群块带偏）。"""
+    hs = sorted(it.y1 - it.y0 for it in items)
+    if not hs:
+        return 0
+    med = hs[len(hs) // 2]
+    return sum(1 for h in hs if not TITLE_H_OUT_LO * med <= h <= TITLE_H_OUT_HI * med)
 
 
 def _cuts_in_blocks(items: list[RosterItem], blocks: list[RosterItem]) -> int:

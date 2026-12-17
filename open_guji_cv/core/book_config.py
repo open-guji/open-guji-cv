@@ -42,14 +42,17 @@ VOLUME_ID_KEYS = frozenset({"book_id", "volume", "volume_width", "chapter_width"
 #: 实测的版式先验：换书必须重标，不许写进基础配置（运行覆盖可以，做实验用）
 MEASURED_KEYS = frozenset({"bottom_gap", "period_prior", "frame_height", "col_pitch", "outer_shift",
                            "outer_gap", "preclean", "page_split", "dev_set", "layout_hints", "page_kinds"})
-FORBIDDEN_IN_DEFAULTS = IDENTITY_KEYS | MEASURED_KEYS
+#: 实测先验里许写在书层（基础配置）的：同书各册同图源、同版式时一书标一次（2026-12-17 CV0，WYG 前四史统一 118）。
+#: 仍禁进组——像素单位随图源分辨率变，组的新成员会悄悄继承错值；写了 `column_gate.period_prior_tol` 对全部页生效，按书各自 A/B 后开。
+BOOK_LEVEL_MEASURED = frozenset({"period_prior"})
+FORBIDDEN_IN_DEFAULTS = IDENTITY_KEYS | (MEASURED_KEYS - BOOK_LEVEL_MEASURED)
 FORBIDDEN_IN_OVERRIDE = IDENTITY_KEYS | VOLUME_ID_KEYS | {"groups"}
 
 GROUPS_KEY = "groups"
 #: `groups:` 里认的系统：config 参与合并；其余只登记（各系统仍按自己的钉子取版本）
 GROUP_SYSTEMS = ("config", "glyph", "corpus", "model")
 #: 组配置里不许写的顶层键：身份、图源、实测先验、书的身份与钉子、绑在这部书文字上的数据，以及 manager 直接读的书级键
-FORBIDDEN_IN_GROUP = FORBIDDEN_IN_DEFAULTS | VOLUME_ID_KEYS | frozenset({
+FORBIDDEN_IN_GROUP = FORBIDDEN_IN_DEFAULTS | MEASURED_KEYS | VOLUME_ID_KEYS | frozenset({
     "book_title", "book_edition", "seg_set", "pipeline",
     "corpus", "glyph_pin", "model", "code", "cv_version", "pua_table_pin", "pin",
     "references", "groups", "src_w", "cos_iou_min"})
@@ -93,7 +96,7 @@ def load_defaults(book_yaml: Path) -> dict:
     bad = sorted(set(d) & FORBIDDEN_IN_DEFAULTS)
     if bad:
         raise BookConfigError(
-            f"{p} 里不许写 {', '.join(bad)}：身份、图源、实测先验只能写在册 yaml（换书要重标，不能共用）")
+            f"{p} 里不许写 {', '.join(bad)}：身份、图源、实测先验只能写在册 yaml（换书要重标，不能共用；period_prior 例外，可写书层）")
     return d
 
 

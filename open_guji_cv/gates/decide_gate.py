@@ -44,6 +44,7 @@ from ..core.decide_names import ADMIT_STEP_ACTIVE
 from ..core.spec import GateLevel, GateSpec, StepSpec
 from ..core.step import STEPS, RunContext, Step, attach_gate, register_step
 from ..hanzi.slices import BASELINE_VARIANT
+from ..utils import cellkey as _cellkey
 from ..products.kinds.decide_gate import GateCheck, PageDecideGate
 
 #: 靠参校本／上下文放行的通道（通道名里带 ref、或下面几个）；`unanchored_ref_admit` 用
@@ -364,11 +365,9 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
             for src in (text_ref, coord_ref):                   # 坐标对位每个字位都有，后写覆盖；缺的位用 8-gram 的
                 for rid, ch in src.items():
                     if _col_of(rid) == col.col:
-                        parts = rid.rsplit(":", 1)[1]
-                        sub = parts[-1] if parts and parts[-1] in "ab" else ""
-                        num = parts[:-1] if sub else parts
-                        if num.lstrip("-").isdigit():
-                            refs[(col.col, sub, int(num))] = ch
+                        sn = _cellkey.split_slot(rid.rsplit(":", 1)[1])      # 子列口径同 utils/cellkey（嵌套小注 ba／bb）
+                        if sn is not None:
+                            refs[(col.col, sn[1], sn[0])] = ch
             for sub, cells in by_sub.items():
                 cells.sort(key=lambda r: r.slot)
                 for run in _shift_runs(cells, refs, p.shift_run_min):
@@ -463,7 +462,7 @@ class DecideGateStep(Step):
         produces=("decide_gate",),
         params=DecideGateParams,
         code_deps=("open_guji_cv.products.kinds.decide_gate", "open_guji_cv.variants", "open_guji_cv.groups.edge_pairs",
-                   "open_guji_cv.groups.registry", "open_guji_cv.feedback.events", "open_guji_cv.hanzi.slices"),
+                   "open_guji_cv.groups.registry", "open_guji_cv.feedback.events", "open_guji_cv.hanzi.slices", "open_guji_cv.utils.cellkey"),
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:

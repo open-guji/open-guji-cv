@@ -69,3 +69,21 @@ def test_evicted_cell_demoted(tmp_path, monkeypatch):
     assert x.evidence["seg_kind"] == "evict_review" and x.evidence["demoted_from"]["by"] == "evict_review"
     assert r[1].admit and r[3].admit and page.n_review >= 1
 
+
+
+def test_hold_cols_demotes_whole_column(tmp_path, monkeypatch):
+    """书级 `hold_cols`（CV3 12-16）：点名整列退回待审，来源记 param:hold_cols；别的列不动。"""
+    r, page = _run(tmp_path, monkeypatch, SeedAdmitParams(hold_cols=[f"{BOOK}:{PAGE}:{COL}"]), {})
+    assert not any(x.admit for x in r.values())
+    assert all("evict_review" in x.doubts and x.evidence["evict_review"]["event"] == "param:hold_cols" for x in r.values())
+    assert page.n_review >= 3
+
+
+def test_hold_cols_other_column_untouched(tmp_path, monkeypatch):
+    r, _ = _run(tmp_path, monkeypatch, SeedAdmitParams(hold_cols=[f"{BOOK}:{PAGE}:{COL + 1}"]), {})
+    assert all(x.admit for x in r.values())
+
+
+def test_hold_cols_default_not_in_dump():
+    assert "hold_cols" not in SeedAdmitParams().model_dump()
+    assert SeedAdmitParams(hold_cols=["02:20:8"]).model_dump()["hold_cols"] == ["02:20:8"]

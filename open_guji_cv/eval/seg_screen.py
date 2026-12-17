@@ -837,9 +837,10 @@ def jiazhu_ref_mismatch(adm_col, states: str) -> bool:
     import re
     side = {"a": [], "b": []}
     for x, st in zip(adm_col.chars, states):
-        m = re.fullmatch(r"-?\d+([ab])", str(x.id).split(":")[3] if str(x.id).count(":") >= 3 else "")
-        if m:
-            side[m.group(1)].append(st)
+        from ..utils.cellkey import lane_of, split_slot
+        sn = split_slot(str(x.id).split(":")[3]) if str(x.id).count(":") >= 3 else None
+        if sn and sn[1]:                      # 夹注格；嵌套小注 ba／bb 按最里一层左右（utils/cellkey 口径）
+            side[lane_of(sn[1])].append(st)
         elif st in "bn":
             return False
     if min(len(side["a"]), len(side["b"])) < JZ_REF_MIN:

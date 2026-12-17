@@ -404,6 +404,13 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
     自 `SeedAdmitStep._run_page` 逐字搬出（2026-12-15 CV4 整理，纯搬家、逻辑未改）。"""
     keep_ids = ref_agree_keep_ids(p, out, mmap_raw, amap)                                  # 字框外来墨闸用（hold_keep_ref_agree）
     keep_evict = ref_agree_keep_ids(p, out, mmap_raw, amap, "evict_keep_ref_agree")        # 撤库闸用（evict_keep_ref_agree，另一个开关）
+    if p.hold_cols:
+        # 书级点名整列退回待审（降，CV3 12-16，缺省空＝不生效）：并进撤库重审闸的名单，来源记 param:hold_cols，不吃 evict_keep_ref_agree 豁免
+        _pre = tuple(f"{c.strip()}:" for c in p.hold_cols if c.strip())
+        _hold = {r.id: {"char": None, "event": "param:hold_cols"} for col in out for r in (col.chars or [])
+                 if str(r.id).startswith(_pre) and r.id not in evict_rv}
+        evict_rv = {**evict_rv, **_hold}
+        keep_evict = keep_evict - frozenset(_hold)
     if evict_rv:
         d_ev = _evict_review_pass(ctx, page, out, evict_rv, keep_evict)
         n_auto -= d_ev

@@ -43,3 +43,16 @@ def test_tail_one_abs_merges_broken_stroke():
     q[80:106, 150:245] = 0
     q[95:105, 3:40] = 0             # 隔得远（>0.12 墙距）、且合起来太宽不居中 → 不并
     assert is_end_cell_junk(q, float(H), one_abs=True) is True
+
+
+def test_thin_solid_one_rescued_but_sparse_thin_stays_junk():
+    """偏薄的「一」（高 12–13px，全上古文 007:7:5，实心 0.64）放行；同高但稀疏的灰痕仍是渣（GUJI-792，2026-12-16）。"""
+    solid = _cell(75, 265, 100, 113)                     # 高 13、实心
+    assert is_end_cell_junk(solid, CELL_H, one_abs=True) is False
+    too_thin = _cell(75, 265, 100, 111)                  # 高 11 < 12：仍判渣
+    assert is_end_cell_junk(too_thin, CELL_H, one_abs=True) is True
+    sparse = np.full((H, W), 255, np.uint8)
+    sparse[100:113, 75:265] = 0
+    sparse[:, 75:265][100:113, ::3] = 255                # 竖向间隔挖空，填充降到 ~0.3
+    sparse[100:113, 75:265][:, 1::3] = 255
+    assert is_end_cell_junk(sparse, CELL_H, one_abs=True) is True

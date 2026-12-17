@@ -6,6 +6,7 @@ CV4 整理 P1a（2026-11-28）从 seed_admit.py **原样搬来，不改行为**�
 from __future__ import annotations
 
 from . import seed_admit_common as _C
+from ..utils import cellkey as _cellkey
 from ..utils.gap import GAP_CHARS
 from .decide import _opt, coord_refs
 from .seed_admit_common import PatchUnavailable
@@ -120,6 +121,12 @@ def gated_shape_pass(gate, method: str, out: list, run, veto: bool = False) -> i
         r.admit, r.char, r.channel, r.provenance, r.doubts = admit0, char0, ch0, pv0, ds0
         r.evidence = {**ev0, **new_ev, "handling_hold": [*(ev0.get("handling_hold") or []), method]}
     return (d or 0) - fix if d is not None else d
+
+
+def _id_sub(cid: str | None) -> str | None:
+    """格 id 末段的子列（`a`／`b`／嵌套小注 `ba`…），正文格 None；口径同 utils/cellkey。"""
+    sn = _cellkey.split_slot((cid or "").rsplit(":", 1)[-1])
+    return (sn[1] or None) if sn else ((cid or "")[-1:] if (cid or "")[-1:] in ("a", "b") else None)
 
 
 def _group_members(gid) -> frozenset:
@@ -626,7 +633,7 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, 
     gs = {g: set(cs) for g, cs in wg.groups().items() if g in set(p.wenyi_groups)}
     if not gs:
         return 0
-    cols = [{"col": c.col, "chars": [{"id": r.id, "slot": r.slot, "sub": (r.id or "")[-1:] if (r.id or "")[-1:] in ("a", "b") else None,
+    cols = [{"col": c.col, "chars": [{"id": r.id, "slot": r.slot, "sub": _id_sub(r.id),
                                       "char": None} for r in c.chars]} for c in out]     # 只定读序；字由 char_of 取
     char_of = wy.stable_char_of(*(stable or ({}, {})))
     todo = []

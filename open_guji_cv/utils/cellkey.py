@@ -6,10 +6,25 @@
 """
 from __future__ import annotations
 
+import re
+
 #: 子列的正则片段（不带分组）：空、`a`、`b`、`aa`、`ab`、`ba`、`bb`。
 SUB_RE = "[ab]{0,2}"
 #: 子列最多几层（正文→夹注→嵌套小注）。真遇到第三层再改这里和 SUB_RE。
 MAX_DEPTH = 2
+
+
+#: 格号末段（`5`、`-1`、`5b`、`5ba`）：数字＋子列。
+SLOT_TAIL_RE = re.compile(rf"(-?\d+)({SUB_RE})")
+
+
+def split_slot(tail: str | None) -> tuple[int, str] | None:
+    """格号末段拆成 `(数字, 子列)`：`"5ba"` → `(5, "ba")`，`"5"` → `(5, "")`；认不出返回 None。
+
+    各处别再写 `tail[-1] in "ab"` / `rstrip("ab")` 之类单字母口径（嵌套小注 `ba`／`bb` 会被拆成 `5b`＋`a`）。
+    """
+    m = SLOT_TAIL_RE.fullmatch(tail or "")
+    return (int(m.group(1)), m.group(2)) if m else None
 
 
 def depth(sub: str | None) -> int:

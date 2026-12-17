@@ -48,6 +48,11 @@ class ColumnBandParams(BaseModel):
     实线界行的书（殿本）：界行贴边，离边远的窄条是字的竖笔（殿本 18:107:4:11b「本」的竖尾：条离边约 0.22 列宽、
     本横条里只占 25 行、峰 0.10，宽 9px 过了窄条判据，从该横条起整段抹白，竖笔尾被收掉；CV2 2026-12-04）。
     比 `stroke_guard_narrow: 0` 保守：近边的点线界行照旧凭窄抹，不多留界行渣。"""
+    stroke_guard_inner_ink: float = 0.10
+    """`stroke_guard` 开着时：窄条内侧 25% 列宽里的墨密度 ≥ 它、且本条上下文投影峰 < 0.65（不是贯通的线）就当字的竖笔不抹（0＝不用＝旧行为）。
+    2026-12-17 起缺省 0.10（用户定整套书配置统一、不按书开；A/B：汉书02／辽史02／后汉书25／全上古文共 483 列只变 2 列，看图是真笔画恢复）。
+    起因：全上古文（SGW）清界行抹笔 95 列看图 19 列真丢整条竖笔（引的丨、阝、四/和/國的边竖），它们与字身隔白缝、孤立窄、离边 5~10%，
+    `stroke_guard_narrow_reach` 等按位置/宽度的判据分不开（试了 reach 0.15–0.3、rows、narrow 全无翻转）。"""
     first_valley: bool = False
     """贴边档取界行衰减后的第一个谷、不取窗口最低点（`tight_rule_band` 里同名那条单拿出来）：界行与字之间没有零墨缝、
     右边字的竖笔比缝还宽时，窗口最低点落在字笔内侧，连笔一起抹（殿本 91:69:8、99:49:4）。缺省关＝旧行为。"""
@@ -79,7 +84,7 @@ class ColumnBandParams(BaseModel):
         d = handler(self)
         hashing = bool((info.context or {}).get("hash"))
         if isinstance(d, dict):
-            for k in ("inner_bar_span", "stroke_guard"):
+            for k in ("inner_bar_span", "stroke_guard", "stroke_guard_inner_ink"):
                 v = getattr(self, k)
                 if v and k not in self.model_fields_set:
                     d.pop(k, None)
@@ -119,7 +124,8 @@ def bar_kwargs(p: ColumnBandParams) -> dict:
             **({"inner_bar_span": True} if p.inner_bar_span else {}),
             **({"stroke_guard": p.stroke_guard, "guard_narrow": p.stroke_guard_narrow,
                                                   **({"guard_rows": p.stroke_guard_rows} if p.stroke_guard_rows else {}),
-                                                  **({"guard_narrow_reach": p.stroke_guard_narrow_reach} if p.stroke_guard_narrow_reach else {})} if p.stroke_guard else {})}
+                                                  **({"guard_narrow_reach": p.stroke_guard_narrow_reach} if p.stroke_guard_narrow_reach else {}),
+                                                  **({"guard_inner_ink": p.stroke_guard_inner_ink} if p.stroke_guard_inner_ink else {})} if p.stroke_guard else {})}
 
 
 @register_step
