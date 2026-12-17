@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+- PATCH（12-17，CV2，GUJI-787）：`cut_gate.ring_flag_min`（缺省 0＝关，不进参数 dump，产物逐字节不变）：页图逐格量框外一圈墨占比 ≥ 值 → 格旗/列旗 `cell_ring_high`，`cells_foreign` 记 `ring`（只记命中格）。指纹：cut_gate 变，待 code_equiv。
+
 - PATCH（12-17，CV4，补登 12-16 cellkey 子列口径改动漏登的依赖；**指纹变更：decide_gate 起过期，与 12-16 那条同一批，未发版前并入**）：`decide_gate` 的 code_deps 补 `open_guji_cv.utils.cellkey`（该闸 12-16 起 import 它，manager `test_step_imports_are_fingerprinted_or_explained` 因此红）。
 
 

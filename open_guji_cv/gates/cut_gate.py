@@ -250,6 +250,11 @@ class CutGateParams(BaseModel):
     aspect_lo: float = 0.42
     aspect_ring_min: float = 0.15
     aspect_ring_pct: float = 0.09
+    #: **框外一圈墨多**（2026-12-17，CV2；GUJI-787）：不看宽高比，页图上逐格量框外一圈（宽 `aspect_ring_pct`% 页宽，同 `cell_aspect_ring`
+    #: 的 `ring_ink`）墨点占环的比例 ≥ 此值 → 格 hits `cell_ring_high`、`cells_foreign` 记 `ring`，列旗同名（flag，不拦）。
+    #: 0（缺省）＝关、不进参数 dump、产物逐字节不变；建议 0.3（Agent 在 GUJI-787 量：列图上环墨只有 0.01–0.13，页图上 0.3–0.4，
+    #: 环墨 ≥0.3 的列 4/12 有切错，其余档近 0）。人钉格、大印下的格（`seal_region`）不量。
+    ring_flag_min: float = 0.0
     #: **扁字框：两个小字并成一格**（2026-12-10，CV2；上一条的补充——并成一格的字框占满列宽，框外一圈没墨，环墨判据对 QTW 钉子证实的
     #: 38 个旧包列命中 0）：字框宽÷高 > `wide_pair_aspect` 且框高 ≥ `wide_pair_h`×列格距（滤掉「一」「二」「三」这类本来就扁的字）→ 格 hits
     #: `cell_wide_pair`、列旗同名。只记旗不拦；人钉格、大印下的格不量。0＝关。标定：QTW 83 个钉子列里已核对的 40 列（旧包，去钉重切），
@@ -404,6 +409,8 @@ class CutGateParams(BaseModel):
             elif self.aspect_hi <= 0:
                 for k_ in ("aspect_lo", "aspect_ring_min", "aspect_ring_pct"):
                     d.pop(k_, None)
+            if self.ring_flag_min <= 0 or not self.foreign_ink:
+                d.pop("ring_flag_min", None)
             if self.side_clip_min <= 0 or not self.foreign_ink:
                 d.pop("side_clip_min", None)
                 d.pop("side_clip_cells", None)
@@ -638,7 +645,7 @@ class CutGateStep(Step):
         out.update(STEPS["row_segment_gate"].run_page(ctx, page))     # 格级判据，实现沿用
         if (p.touching_min != 1 or p.improvable_min != 1 or p.short_cell_ratio > 0 or p.judge_net
                 or p.tall_cell_ratio > 0 or p.jiazhu_lone or p.split_pair_ratio > 0 or p.end_ink_rows
-                or p.overlap_ratio > 0 or p.jiazhu_seam_off > 0 or p.height_dev_lo > 0 or p.height_dev_hi > 0):
+                or p.overlap_ratio > 0 or p.ring_flag_min > 0 or p.jiazhu_seam_off > 0 or p.height_dev_lo > 0 or p.height_dev_hi > 0):
             def col_img(col):
                 try:
                     return ctx.image("column_image", column_key(page, col))
@@ -897,6 +904,13 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                         names.append("cell_aspect_ring")
                     else:
                         ring = None
+            ring_v = None
+            if p.ring_flag_min > 0 and "seal_region" not in (getattr(c, "flags", None) or []):
+                rv = ring_ink(gray, boxes[i], max(2, int(round(p.aspect_ring_pct / 100.0 * W))), thr)
+                if rv >= p.ring_flag_min:
+                    ring_v = rv
+                    hit.setdefault("cell_ring_high", []).append(f"{tag}（{rv:.2f}）")
+                    names.append("cell_ring_high")
             if (p.wide_pair_aspect > 0 and "seal_region" not in (getattr(c, "flags", None) or []) and periods.get(col.col)
                     and not ({(col.col, None, None), (col.col, c.slot, c.sub or None)} & pinned_all)):
                 bw, bh = boxes[i][2] - boxes[i][0], boxes[i][3] - boxes[i][1]
@@ -932,11 +946,13 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                     own_h=round(f["own_h"], 3), nb_rect=None if erase[i] is None else round(fr["nb"], 4),
                     thick=None if thick is None else round(thick, 4),
                     side=None if side is None else round(side, 4),
+                    ring=None if ring_v is None else round(ring_v, 4),
                     end_rows=end_rows if "cell_end_frame" in names else None,
                     hold=nb_hold or end_hold or wide_hold, end_hold=end_hold, wide_hold=wide_hold))
     desc = {"cell_foreign_ink": "字框里带进上下邻字的墨", "cell_frame_ink": "字框里带进版框／界行／污渍的墨",
             "cell_frame_line": "字框上下沿压进横框线", "cell_end_frame": "列首／尾字框带着上下版框线（1px 也算）", "cell_nonchar_ink": "字框里的墨不成笔画（印章残墨、折痕、污点，或没墨）", "cell_edge_ink": "字框上／下沿外紧贴着字墨（框偏、大字只框一部分）",
             "cell_aspect_ring": "字框宽高比异常且框外一圈还连着墨（两个小字并成一格、窄条里叠字、框偏）",
+            "cell_ring_high": "字框外一圈墨多（页图环墨 ≥ ring_flag_min：框偏、劈字、并格、粘邻笔）",
             "cell_wide_pair": "字框又扁又高（宽高比超限、框高近一格）：多半两个小字并排并成了一格"}
     for rc in man.columns:
         rc.cells_foreign = per_cell.get(rc.col, [])
@@ -1376,6 +1392,9 @@ CUT_GATE_SPEC = GateSpec(
         GateLevel(id="L4a", unit="column",
                   desc="字框宽高比 >1.6 或 <0.42 且框外一圈（页宽 0.09%）墨占比 >0.15（缺省开）——flag，不拦（夹注两字并一格、窄条叠字、框偏）",
                   name="cell_aspect_ring"),
+        GateLevel(id="L4r", unit="column",
+                  desc="字框外一圈（页宽 0.09%）墨占比 ≥ ring_flag_min（书级，缺省关，建议 0.3）——flag，不拦（框偏、劈字、并格、粘邻笔）",
+                  name="cell_ring_high"),
         GateLevel(id="L4w", unit="column",
                   desc="字框宽÷高 >1.5 且框高 ≥0.6×格距（缺省开）——flag，不拦（夹注两字并成一格）",
                   name="cell_wide_pair"),
