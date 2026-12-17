@@ -8,6 +8,14 @@
 
 ## [未发版]
 
+## [0.11.26] - 2026-12-17
+
+> 发版说明（CV0）：PATCH，从 v0.11.25 切＋cherry-pick cf5cc009（CV4，`core/decision_rows` 读口：MJ 迁册名的 ~mv 行读出以专列为准，脉经 64 行／48 条人裁原先被册前缀筛掉没生效）、cf2a8f25（CV2，页型 `juanshou` 卷首题名页，`period_prior_tol_kinds` 开着时不回拉）及其前置 c1b4453b（页型 `layout_off`，值与老写法逐位相同）。**指纹：步骤代码哈希 0 步变**（column_geometry 已登 code_equiv；juanshou 是软参数、按页进指纹）。decision_rows 修复让读到的人裁变多：脉经相关册重跑 char_decide 才生效。**底库仍 b42**。
+
+- PATCH（12-17，CV2，GM1-B 问：三国志 06/13/14 去页后剩 85 页「版式表与实际不符、关表更好」要个页型名；**指纹变更：无**（`core/page_kinds.py` 不在任何 Step 的 code_deps，翻出的 `row_segment.layout_off_pages` 值与老写法逐位相同））：`page_kinds` 新页型 `layout_off: [页号…]`（无表页，页号写法同 body／table，如 `"8-20"`），翻成 `row_segment.layout_off_pages`（展开成升序整数）；这些页纯几何切，配合组层 `row_segment.no_table_raise_guard` 一起生效。老写法 `layout_off_pages` 照旧能用、不报错。测试 `tests/core/test_banxin_cols.py`。
+- PATCH（12-17，CV2，CV0 定汉书 02:2 卷首题名页；**指纹变更：无**——新页型 `juanshou` 缺省空，`column_geometry` 已登 code_equiv 对 dev 127816b0 后汉书18 12 页逐字节相同）：页型 `page_kinds.juanshou`（卷首题名页：大字题名＋撰人官衔＋正文，切法同正文）→ `column_geometry`／`column_gate.juanshou_pages`（**软参数**：不进 params_hash，`engine.period_kind_token` 在 `period_prior_tol_kinds` 开着时给点名页 `juanshou` 按页进指纹）；`period_tol_applies` 认 juanshou：写 `[body]` 时卷首页不回拉书级先验。测试 `tests/core/test_period_tol_kinds.py`。
+- PATCH（12-17，CV4，脉经 2:72:11:19 人裁穀 没生效的根因；**指纹变更：无**——只改事件读口，各步产物代码哈希不变，但读到的人裁变多，脉经第 2 册 char_decide 需局部重算）：`core/decision_rows.row_to_event_dict`：`extra.migrated_from` 的行（MJ 12-16 按 u 迁册名的 `~mv` 行，脉经 64 行，其中人裁 confirm 48）只改了表的 book／cell_key 专列，信封 `_ev.target` 仍是旧册名旧格号（`02:72:11:19`），读口照信封还原，`human_chars` 的册前缀筛（`key.startswith('2:')`）把它们全部筛掉，人裁等于没读。现在迁过的行 target.book／key（及纯数字格号的 page／col／slot）以专列为准；没迁的行信封原样。测试 `tests/feedback/test_text_decision.py::test_migrated_row_uses_columns_not_envelope`。
+
 ## [0.11.25] - 2026-12-17
 
 > 发版说明（CV0）：PATCH，从 v0.11.24 切＋cherry-pick：d91315f9／040a68bd／5b778c06（T2 `stroke_guard_inner_ink`、T4 `short_cell_retry` 改回缺省关，真改产物的项按页由页级开关表开）、c9d0d3b6（#2823 页级开关表 `page_switches`）、`scripts/affected_pages.py` 系列（0d2f8a28／2a8f5952／3d305622／8b1f84ae）、6209b5e9（rerun_prep）、127816b0／2f4dfadc（`period_prior_tol_kinds`，缺省关）、94896aeb／b7634faf（`seed_admit.ref_simplified_veto_chars`，书级追加简体字，缺省空；MJ 脉经 万）。dev 上其余未发改动（page_fill 3、symbol_shape_gap、decide_gate 不变量、tall_cell_veto、layout_off 等）不带。
