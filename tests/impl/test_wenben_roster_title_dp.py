@@ -93,3 +93,13 @@ def test_spaced_row_off_is_the_old_path():
     _, b = _spaced(cur, kinds)
     assert refit_column(a, ink, "漢蘭臺令史班固撰", em=110.0) == _refit_column(b, ink, "漢蘭臺令史班固撰", em=110.0)
     assert [(i.y0, i.y1, i.kind) for i in a.items] == [(i.y0, i.y1, i.kind) for i in b.items] and a.flags == b.flags
+
+
+def test_worse_cut_guard():
+    """DP 的等高先验把现有落在白缝里的切线拉进字身（史記 42:82:1「四」本来就矮）：_worse_cut 拦下。"""
+    from open_guji_cv.impl.wenben.roster_segment import _worse_cut
+    rows = np.zeros(100)
+    rows[60:70] = 0.5                              # 字身
+    cur = [0, 30, 50, 100]                         # 现切法：两条线都在白缝
+    assert not _worse_cut(cur, [0, 31, 52, 100], rows, 0)
+    assert _worse_cut(cur, [0, 31, 65, 100], rows, 0)

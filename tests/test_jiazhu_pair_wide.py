@@ -56,3 +56,16 @@ def test_wide_pair_like_needs_clear_waist():
     joined[90:130, :] = 0               # 横贯中缝的粗笔
     joined[20:180, 170:190] = 0         # 竖连中缝
     assert not js.wide_pair_like(joined, 128, 1.4)
+
+
+def test_split_balanced_one_sided_ink():
+    """缝两侧都有字才算真并排；只有一侧有字（后汉书 10:3:6：整宽字被偏心缝劈成窄条）不是。"""
+    import numpy as np
+    from open_guji_cv.impl.keben import jiazhu_split as js
+    pair = np.full((200, 200), 255, np.uint8)
+    pair[20:180, 10:90] = 0
+    pair[20:180, 110:190] = 0
+    assert js.split_balanced(pair, 100)
+    one = np.full((200, 200), 255, np.uint8)
+    one[20:180, 5:190] = 0                  # 整宽字
+    assert not js.split_balanced(one, 38)   # 缝在 19%：左侧只有 ~18% 的墨

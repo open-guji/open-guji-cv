@@ -1112,6 +1112,15 @@ def _title_cost(cuts: list[int], top: int, rows: np.ndarray, fac: list[float], u
     return tot
 
 
+TITLE_DP_CUT_WORSE = 0.05   # 新切线处的行墨（归一）比现切法同序号切线高过这么多，就认为 DP 把线拉进了字身
+
+
+def _worse_cut(cur: list[int], cuts: list[int], rows: np.ndarray, top: int) -> bool:
+    L = len(rows)
+    ink = lambda y: float(rows[min(max(y - top - 1, 0), L - 1)])
+    return any(ink(n) > ink(o) + TITLE_DP_CUT_WORSE for o, n in zip(cur[1:-1], cuts[1:-1]))
+
+
 def _title_dp_better(ink: np.ndarray, top: int, bottom: int, chars: str, its: list[RosterItem]) -> list[RosterItem] | None:
     """`its`（现切法，块数＝字数）的块高偏离字形期望时给出 DP 重切的块，代价低 TITLE_DP_MARGIN 才给；没有更好的给 None。"""
     its = sorted(its, key=lambda it: it.y0)
@@ -1125,6 +1134,8 @@ def _title_dp_better(ink: np.ndarray, top: int, bottom: int, chars: str, its: li
     old_cost = _title_cost(cur, int(top), rows, fac, unit)
     if new_cost > old_cost * (1.0 - TITLE_DP_MARGIN):
         return None
+    if _worse_cut(cur, cuts, rows, int(top)):
+        return None             # DP 的等高先验把某条切线从白缝拉进了字身（史記 42 p82 「欽定四庫全書」：四本来就矮，线被拉到 412 切进字）：不换
     new = [_tight_item(ink, a, b) for a, b in zip(cuts, cuts[1:])]
     if any(it is None for it in new):
         return None

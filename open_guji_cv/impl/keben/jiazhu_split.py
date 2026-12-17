@@ -248,6 +248,20 @@ def forced_split_center(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -
     return float(best[0] + best[-1] + 1) / 2.0
 
 
+SPLIT_MIN_MASS = 0.20   # `split_balanced`：缝两侧各自的墨量至少占总墨这个比例
+
+
+def split_balanced(patch: np.ndarray, cx: float, ink_threshold: int = INK_THRESHOLD, min_frac: float = SPLIT_MIN_MASS) -> bool:
+    """在 `cx` 处拆成 a/b 两半，两侧墨量是否都不少于总墨的 `min_frac`。
+    只有一侧有字（另一侧只有零星杂墨）的格拆 a/b 会多出一个空半格，或把整宽字在偏心缝处劈开；真并排两字两侧墨量都近一半。"""
+    cols = _binary(patch, ink_threshold).sum(axis=0).astype(float)
+    tot = cols.sum()
+    if tot <= 0:
+        return False
+    left = cols[:int(round(cx))].sum()
+    return min(left, tot - left) >= min_frac * tot
+
+
 def column_frac(patches: dict[int, np.ndarray], ref_w: float | None = None,
                 ink_threshold: int = INK_THRESHOLD) -> float:
     """整列判据：这一列有多大比例的非空白格**看起来是双列小字**。
