@@ -144,10 +144,32 @@ def test_book_codepoints_fold_first():
     from open_guji_cv.clustering.variants import VariantMap
     from open_guji_cv.steps.seed_admit_lanes import _ref_simplified_pass
     canon = {"删": "刪"}.get
-    for top in ("刪", "删"):                                  # 库首位繁体／库首位就是自己：码位表都把 删 统一到 刪
+    for top in ("刪",):                                       # 库首位繁体：码位表把 删 统一到 刪
         rec = _rec("删")
         n = _ref_simplified_pass(SeedAdmitParams(), [NS(chars=[rec])], {rec.id: _m([(top, 0.95)])}, {rec.id: ("删", "replace")}, {},
                                  VariantMap.load(), lambda c: canon(c, c))
         assert n == 0 and rec.admit and rec.char == "删" and "ref_simplified" not in rec.evidence, top   # 留给收尾落码位改成刪
     rec = _rec("删")                                           # 没配码位表：照旧拦
     assert _pass(rec, _m([("别", 0.95)]), "删") == 1 and not rec.admit
+
+
+def test_codepoints_without_the_pair_does_not_skip_when_top_is_self():
+    """v0.11.22 回归（GM2 史記 08 u21030、20 u22263 删）：书配了 codepoints 但不含这个字时，库首位＝自己不能因 canon(top)==canon(ch) 恒真而跳过闸。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.clustering.variants import VariantMap
+    from open_guji_cv.steps.seed_admit_lanes import _ref_simplified_pass
+    for ch in ("删", "装", "单", "劲"):
+        rec = _rec(ch)
+        n = _ref_simplified_pass(SeedAdmitParams(), [NS(chars=[rec])], {rec.id: _m([(ch, 0.95)])}, {rec.id: (ch, "replace")}, {},
+                                 VariantMap.load(), {"別": "别"}.get and (lambda c: {"別": "别"}.get(c, c)))
+        assert n == 1 and not rec.admit, ch
+
+
+def test_coord_only_ref_char_is_covered():
+    """整理本字只来自坐标对位（amap 里没有这格）：同样进闸。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.clustering.variants import VariantMap
+    from open_guji_cv.steps.seed_admit_lanes import _ref_simplified_pass
+    rec = _rec("装")
+    n = _ref_simplified_pass(SeedAdmitParams(), [NS(chars=[rec])], {rec.id: _m([("装", 0.95)])}, {}, {rec.id: "装"}, VariantMap.load())
+    assert n == 1 and not rec.admit
