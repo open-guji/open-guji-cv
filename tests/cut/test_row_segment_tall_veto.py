@@ -10,3 +10,9 @@ def test_tall_cell_veto_default_off_not_dumped():
 
 def test_tall_cell_veto_on_in_dump():
     assert RowSegmentParams(tall_cell_veto=1.5).model_dump().get("tall_cell_veto") == 1.5
+
+
+def test_short_cell_veto_default_off_not_dumped():
+    p = RowSegmentParams()
+    assert p.short_cell_veto == 0.0 and "short_cell_veto" not in p.model_dump()
+    assert RowSegmentParams(short_cell_veto=0.6).model_dump().get("short_cell_veto") == 0.6

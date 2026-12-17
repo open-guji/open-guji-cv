@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（12-17，CV2，批 B 格高②下界）：`row_segment.short_cell_veto`（格距倍数，缺省 0＝关，建议 0.6，不进参数 dump、产物逐字节不变）：中选格网里有列内（非首尾）正文大字格矮过它×格距、而无先验格网矮格更少时改取无先验格网（与 `tall_cell_veto` 同一处）。汉书13 p2 c4 验过（3.05 倍高格＋0.55 矮格 → 正常）。指纹：row_segment 变，待 code_equiv。
+
 ## [0.11.27] - 2026-12-17
 
 > 发版说明（CV2）：PATCH，从 v0.11.26 切 dev 头（60b79c82）。批 D 的真改产物项全部缺省关：`row_segment.tall_cell_veto`、`cut_gate.ring_flag_min`／`cells_ring`（夹注线），按页开靠页级开关表。CV4 的 `decide_gate`（不变量检测缺省关、依赖锚）、`char_decide` 等价登记（以 v0.11.25 为基线）、KX 的 `align_ref.page_fill: 3`（缺省关）、`seed_admit.symbol_shape_gap`（缺省关）、CV4 影子闸缺依赖不再静默弃权（7926f892）同随本版。**指纹变更：decide_gate 对 v0.11.24–26 过期，对 v0.11.23 不过期；其余步对 v0.11.26 指纹不变**（以 `check_fp_change --base v0.11.26` 为准）。不含：short_cell_veto、period_frame_check、夹注缝落字（后续 PATCH）。
