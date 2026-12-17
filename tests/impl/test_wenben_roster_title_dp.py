@@ -93,3 +93,38 @@ def test_spaced_row_off_is_the_old_path():
     _, b = _spaced(cur, kinds)
     assert refit_column(a, ink, "漢蘭臺令史班固撰", em=110.0) == _refit_column(b, ink, "漢蘭臺令史班固撰", em=110.0)
     assert [(i.y0, i.y1, i.kind) for i in a.items] == [(i.y0, i.y1, i.kind) for i in b.items] and a.flags == b.flags
+
+
+def test_worse_cut_guard():
+    """DP 的等高先验把现有落在白缝里的切线拉进字身（史記 42:82:1「四」本来就矮）：_worse_cut 拦下。"""
+    from open_guji_cv.impl.wenben.roster_segment import _worse_cut
+    rows = np.zeros(100)
+    rows[60:70] = 0.5                              # 字身
+    cur = [0, 30, 50, 100]                         # 现切法：两条线都在白缝
+    assert not _worse_cut(cur, [0, 31, 52, 100], rows, 0)
+    assert _worse_cut(cur, [0, 31, 65, 100], rows, 0)
+
+
+def test_guard_switches_default_off_and_not_in_dump():
+    """护栏挂缺省关的新子键：已开 roster_title_dp／jiazhu_pair_wide_aspect 的册行为与参数哈希都不变（CV0 12-17）。"""
+    p = RowSegmentParams()
+    assert p.roster_title_dp_guard is False and p.jiazhu_wide_guard is False
+    d = p.model_dump()
+    assert "roster_title_dp_guard" not in d and "jiazhu_wide_guard" not in d
+    on = RowSegmentParams(roster_title_dp=True, jiazhu_pair_wide_aspect=1.5)
+    assert "roster_title_dp_guard" not in on.model_dump() and "jiazhu_wide_guard" not in on.model_dump()
+    assert RowSegmentParams(jiazhu_wide_guard=True).model_dump()["jiazhu_wide_guard"] is True
+
+
+def test_title_dp_guard_only_when_on():
+    """`_title_dp_better` 的 guard 缺省关：先验把线拉进字身的重切照旧采用；开了才拦。"""
+    import numpy as np
+    from open_guji_cv.impl.wenben import roster_segment as RS
+    ink = np.zeros((600, 60), bool)
+    for a, b in ((10, 90), (100, 150), (160, 330), (340, 420), (430, 580)):
+        ink[a:b, 10:50] = True
+    chars = "一二三四五"
+    its = [RS.RosterItem(y0=a, x0=10, y1=b, x1=50) for a, b in ((10, 90), (100, 150), (160, 330), (340, 420), (430, 580))]
+    off = RS._title_dp_better(ink, 0, 600, chars, its)
+    on = RS._title_dp_better(ink, 0, 600, chars, its, True)
+    assert on is None or off is not None      # 开了护栏只会更严，不会多换

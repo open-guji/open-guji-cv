@@ -1302,12 +1302,12 @@ def _merge_big_heads(r, img, p, period: float):
 #: 冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）；开着时照常进指纹）。
 #: 值为假就去键，值是连带一起去掉的键（指纹、版本号一类只在开关开着时才有的）。
 _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
-    "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_title_dp": (), "roster_em": (), "header_ref_flag": (),
+    "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_title_dp": (), "roster_title_dp_guard": (), "jiazhu_wide_guard": (), "roster_em": (), "header_ref_flag": (),
     "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "layout_off_pages": (), "no_table_raise_guard": (), "short_cell_retry": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_frame_period": (), "slots_scale": (), "head_frag_fold": (),
-    "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "tall_cell_veto": (), "layout_off_always": (),
+    "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "tall_cell_veto": (), "short_cell_veto": (), "period_frame_check": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (), "straight_seam_ink": (),
     "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
@@ -1423,6 +1423,9 @@ class RowSegmentParams(BaseModel):
     #: 书层 `roster_title_anchor` 写书名正则（后汉书「後漢書」，汉书「前漢書」）。
     #: 缺省关，关时不进参数 dump、产物逐字节不变。
     roster_title_dp: bool = False
+    #: `roster_title_dp` 的护栏（2026-12-17 CV2）：DP 新切线处行墨比现切法同序号切线高 0.05 以上就不换（史記 42:82:1「欽定四庫全書」
+    #: 「四」本来就矮，等高先验把线拉进字身）。缺省关、不进参数 dump，已开 roster_title_dp 的册行为不变；要护栏的页按页开（page_switches）。
+    roster_title_dp_guard: bool = False
     #: 职名分支的字身 em 固定值（px，0＝按本页孤立大字量）。版首混合页（汉书每册 p2：右 5 列题名、左边正文）只点名几列走职名分支时，
     #: 全页量 em 会量错（列 1、2、5 切出 0 格），题名字号＝格高，写 period 近似值。只在 `roster_cols` 点名的列用。缺省 0 不进参数 dump。
     roster_em: float = 0.0
@@ -1547,6 +1550,11 @@ class RowSegmentParams(BaseModel):
     #: **高格硬否决**（2026-12-17，CV2，批 B 格高均匀；汉书 13:33:2）：>0（格距倍数，建议 1.5）时，表格先验选出的格网里有正文大字格
     #: （非夹注、非抬头）高过它×格距、而无先验格网没有这样的高格 → 改取无先验格网（表漏字，末格吞几个字）。0＝关、不进参数 dump、产物逐字节不变。
     tall_cell_veto: float = 0.0
+    #: **矮格硬否决**（同上，批 B 格高）：>0（格距倍数，建议 0.6）时，中选格网里有列内（非首尾）正文大字格矮过它×格距（并格、劈格），而无先验格网矮格更少、没有高格 → 改取无先验格网。0＝关、不进参数 dump、产物逐字节不变。
+    short_cell_veto: float = 0.0
+    #: **页周期×格数对账**（2026-12-17，CV2，批 B 格高①；汉书13 p89 页周期锁在 70、各列版框高 2542/21＝121）：>0（相对差，建议 0.2）时，
+    #: 本页各列「版框高÷n_body_slots」的中位数与页周期差超过它、且各列这个值彼此一致（极差 <10%）→ 页周期改用中位数。0＝关、不进参数 dump、产物逐字节不变。
+    period_frame_check: float = 0.0
     #: **无先验格网总出场**（2026-11-27，CV2；全唐文开 `border_detect.vline_track` 后）：缺省只有现有候选格网个个都劈字
     #: （`_split_chars` ≥1）时才试无先验格网（`layout_off`）。劈字只数高 0.3–1.5 格的连通体，多块拼成的字（碑、百、於）被按表
     #: 多切一格数不出来，竖线跟踪让 period 动 1–3px 后按表格网劈字数掉到 0，无先验格网连出场都没有（039 31:9、055 49:1、
@@ -1639,6 +1647,9 @@ class RowSegmentParams(BaseModel):
     #: 格内墨框宽高比不小于它的，`jiazhu_pair_check` 不当左右结构整字（整字近方，宽高比 ≤1.33；并排两小字 ≥1.5）。
     #: 书级；0＝关（缺省，不进参数哈希），建议 1.5。
     jiazhu_pair_wide_aspect: float = 0.0
+    #: `jiazhu_pair_wide_aspect` 的护栏（2026-12-17 CV2）：整宽字判定后撤偏心缝、缝一侧只有杂墨的单字仍按半格（后汉书 10:3:5/6 碎格）。
+    #: 缺省关、不进参数 dump，已开 wide 的册行为不变；要护栏的页按页开（page_switches）。
+    jiazhu_wide_guard: bool = False
     #: **格类型分类器当雙行小注段判据的第二意见**（2026-11-30 CV2，Q3；`impl/keben/jiazhu_net`）：`models/<名>/model.pt` 的小 CNN 看一格
     #: （上下各带半格），判「大字／並排两小字／只有右半有字」。判据没认出、分类器认定並排两小字的格并进段（孤格小注、缝被字脚填死的行）；
     #: 判据认下、分类器认定大字的格从段里摘掉（左右结构大字肺、脉、神），段端收编也不收；段尾下一格认定只有右半的收成段尾单字。
@@ -2113,6 +2124,15 @@ class RowSegmentStep(Step):
         gate: GateManifest = ctx.product("column_geometry", page)
         wins: PageWindows = ctx.product("column_windows", page)
         page_w = wins.page_size[0]
+        if p.period_frame_check > 0 and gate.period:
+            # 页周期×格数对账（批 B 格高①）：稀疏页周期被锁在 70（汉书13 p89 实 121）时，各列版框高÷格数的中位数与页周期
+            # 差超过 `period_frame_check` 就改用它（只改页周期；框高探测失败的页——版框高不近 n_body 格——不动）
+            _fp = sorted((float(c_.border_bottom) - max(0.0, float(c_.border_top or 0.0))) / n_body
+                         for c_ in gate.columns if c_.border_bottom and (not p.only_admitted or c_.admitted))
+            if len(_fp) >= 3:
+                _med = _fp[len(_fp) // 2]
+                if _med > 0 and abs(_med - gate.period) / _med > p.period_frame_check and abs(_fp[0] - _fp[-1]) / _med < 0.1:
+                    gate = gate.model_copy(update={"period": round(_med, 1)})
         # 列级／格级人定切分一处读（feedback/seg_overrides.py；总表与优先级见 doc/切分覆盖.md）。按需读：职名页只读整列钉子。
         # 裁决不进指纹，该页下次重跑才生效（见 lookup 注）。
         from ..feedback.seg_overrides import SegOverrides
@@ -2324,6 +2344,7 @@ class RowSegmentStep(Step):
                     **({"jiazhu_edge_trim": p.jiazhu_edge_trim} if p.jiazhu_edge_trim else {}),
                     **({"jiazhu_pair_check": True} if jiazhu_pair_check else {}),
                     **({"jiazhu_pair_wide_aspect": p.jiazhu_pair_wide_aspect} if p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
+                    **({"jiazhu_wide_guard": True} if p.jiazhu_wide_guard and p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
                     **({"jiazhu_net": p.jiazhu_net} if p.jiazhu_net else {}),
                     **({"nested_pair_gate": p.nested_pair_gate} if p.nested_pair_gate and p.jiazhu_net else {}),
                     **({"nested_note": True} if p.nested_note_split and p.jiazhu_net else {}),
@@ -2644,11 +2665,17 @@ class RowSegmentStep(Step):
                         best = len(cands) - 1
                     # 高格硬否决（`tall_cell_veto`，批 B 格高均匀）：中选格网里有正文大字格高过 veto×格距（表只写了 12 字而图上有 14 字，
                     # 末格吞三字，汉书 13:33:2 第 12 格高 345＝2.8 格距），且无先验格网没有这样的高格 → 改取无先验格网
-                    if p.tall_cell_veto > 0 and cands[best][4] != "layout_off":
+                    if (p.tall_cell_veto > 0 or p.short_cell_veto > 0) and cands[best][4] != "layout_off":
                         def _tall(cells_):
                             return sum(1 for c_ in cells_ if c_.kind == "char" and not c_.sub and not c_.raised
-                                       and (c_.y1 - c_.y0) > p.tall_cell_veto * gate.period)
-                        if _tall(cands[best][0].cells):
+                                       and p.tall_cell_veto > 0 and (c_.y1 - c_.y0) > p.tall_cell_veto * gate.period)
+
+                        def _short(cells_):
+                            # 矮格（`short_cell_veto`）：列首尾格不算（扁字、列端被版框截短）
+                            ch_ = [c_ for c_ in cells_ if c_.kind == "char" and not c_.sub and not c_.raised]
+                            return sum(1 for c_ in ch_[1:-1] if p.short_cell_veto > 0 and (c_.y1 - c_.y0) < p.short_cell_veto * gate.period)
+                        bad_ = lambda cells_: (_tall(cells_), _short(cells_))
+                        if any(bad_(cands[best][0].cells)):
                             lo_ = [i for i, c in enumerate(cands) if c[4] == "layout_off"]
                             if lo_:
                                 i_off = lo_[0]
@@ -2660,7 +2687,8 @@ class RowSegmentStep(Step):
                                     junk.append(0)
                                     scores.append(_score(cands[-1]))
                                     i_off = len(cands) - 1
-                            if i_off is not None and not _tall(cands[i_off][0].cells):
+                            if i_off is not None and sum(bad_(cands[i_off][0].cells)) < sum(bad_(cands[best][0].cells)) \
+                                    and not _tall(cands[i_off][0].cells):
                                 best = i_off
                 if best:
                     r, n_raised_col, top_slack, occ, why = cands[best]
@@ -3260,6 +3288,8 @@ class RowSegmentStep(Step):
             import inspect
             if "title_dp" in inspect.signature(segment_roster_page).parameters:
                 kw["title_dp"] = True
+            if p.roster_title_dp_guard and "title_dp_guard" in inspect.signature(segment_roster_page).parameters:
+                kw["title_dp_guard"] = True
         if chen_fallback and scorer is not None:
             import inspect
             if "chen_fallback" in inspect.signature(segment_roster_page).parameters:   # 书仓自己的职名实现可以没有

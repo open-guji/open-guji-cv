@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -194,23 +195,56 @@ def _read_rows(path: Path) -> list[dict]:
     return rows
 
 
+def _sorted_jsonl(d: Path) -> list[Path]:
+    """目录下的 *.jsonl，按 pathlib 的比较顺序排（同一目录里就是按规范化后的文件名比：POSIX 原样、Windows 小写）。
+
+    2026-12-17 提速（GM2 报殿本收单慢）：原先 `sorted(d.glob(...))` 按 Path 对象比，每次比较都要在 Python 层拆路径，
+    99 个文件每调一次约 1300 次 `__lt__`，一次收单调上万次。改成按字符串键排，顺序与原先相同。"""
+    return sorted(d.glob("*.jsonl"), key=lambda p: os.path.normcase(p.name))
+
+
 def decision_files(feedback_root: Path) -> list[Path]:
     """拉下来的在前、本地 pending 在后（同 id 后者不覆盖前者：已推的以中心库为准）。"""
     d = decisions_dir(feedback_root)
     if not d.is_dir():
         return []
-    out = sorted(d.glob("*.jsonl"))
+    out = _sorted_jsonl(d)
     pd = d / PENDING_DIRNAME
     if pd.is_dir():
-        out += sorted(pd.glob("*.jsonl"))
+        out += _sorted_jsonl(pd)
     return out
 
 
-def decision_events_by_batch(feedback_root: Path) -> dict[str, list[tuple[Path, dict]]]:
-    """本地全部决定还原成事件 dict，按批次分组（批内按 seq 升序）；同 id 只留第一条。"""
+def _sig_dir(d: str) -> list[tuple[str, int, int]]:
+    try:
+        it = os.scandir(d)
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    with it:
+        ents = [e for e in it if e.name.endswith(".jsonl") and e.is_file()]
+    ents.sort(key=lambda e: os.path.normcase(e.name))
+    out = []
+    for e in ents:
+        st = e.stat()
+        out.append((e.path, st.st_size, st.st_mtime_ns))
+    return out
+
+
+def decision_files_sig(feedback_root: Path) -> tuple[tuple[str, int, int], ...]:
+    """`decision_files` 各文件的 (路径, 大小, mtime_ns)，同序。读口每批都要核一次决定文件变没变（殿本一次收单上万次），
+    用 os.scandir 直接拿文件名，不为每个文件建 Path 对象（2026-12-17）。"""
+    d = os.fspath(decisions_dir(feedback_root))
+    if not os.path.isdir(d):
+        return ()
+    return tuple(_sig_dir(d) + _sig_dir(os.path.join(d, PENDING_DIRNAME)))
+
+
+def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = None) -> dict[str, list[tuple[Path, dict]]]:
+    """本地全部决定还原成事件 dict，按批次分组（批内按 seq 升序）；同 id 只留第一条。
+    `files`：调用方已取好的 `decision_files(feedback_root)`，省得再扫一遍目录。"""
     seen: set[str] = set()
     out: dict[str, list[tuple[Path, dict]]] = {}
-    for f in decision_files(feedback_root):
+    for f in (decision_files(feedback_root) if files is None else files):
         for row in _read_rows(f):
             rid = row.get("id")
             if not rid or rid in seen:
@@ -223,10 +257,10 @@ def decision_events_by_batch(feedback_root: Path) -> dict[str, list[tuple[Path, 
     return out
 
 
-def decision_events_by_file_name(feedback_root: Path) -> dict[str, list[tuple[Path, dict]]]:
+def decision_events_by_file_name(feedback_root: Path, files: list[Path] | None = None) -> dict[str, list[tuple[Path, dict]]]:
     """同 `decision_events_by_batch`，但键是这批在 `events/` 里本该有的文件名（`<safe_batch>.jsonl`），
     给按文件名顺序逐批并读用（`core.event_files.iter_event_records`、`EventLog.batches`）。"""
     out: dict[str, list[tuple[Path, dict]]] = {}
-    for b, evs in decision_events_by_batch(feedback_root).items():
+    for b, evs in decision_events_by_batch(feedback_root, files).items():
         out.setdefault(safe_batch_name(b) + ".jsonl", []).extend(evs)
     return out

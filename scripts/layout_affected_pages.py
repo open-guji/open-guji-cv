@@ -97,8 +97,10 @@ def main(argv=None) -> int:
         for kind, d in declared(y, geo).items():
             row(sorted(d), f"page_kind_{kind}", f"layout_affected_pages declared：册 yaml page_kinds.{kind} 声明页；占位。版面 admitted 列数分布 " + json.dumps({str(n): sum(1 for v in d.values() if v == n) for n in sorted(set(d.values()))}))
     if "layout_off" in items:
-        lo = _expand(((y.get("params") or {}).get("row_segment") or {}).get("layout_off_pages"))
-        row(lo, "layout_off_to_kind", "layout_affected_pages layout_off：册层 row_segment.layout_off_pages 仍留的页，整套统一口径下待转页型声明；占位")
+        old = _expand(((y.get("params") or {}).get("row_segment") or {}).get("layout_off_pages"))
+        row(old, "layout_off_to_kind", "layout_affected_pages layout_off：册层 row_segment.layout_off_pages 旧写法仍留的页（应转 page_kinds.layout_off）；占位")
+        new = _expand((y.get("page_kinds") or {}).get("layout_off"))
+        row(new, "page_kind_layout_off", "layout_affected_pages layout_off：册 yaml page_kinds.layout_off 声明页（不套格位表）；占位")
     txt = "\n".join(lines) + ("\n" if lines else "")
     if a.out:
         open(a.out, "w", encoding="utf-8").write(txt)

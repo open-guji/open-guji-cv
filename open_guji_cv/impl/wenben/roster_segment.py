@@ -648,7 +648,7 @@ def segment_roster_page(cols: list[tuple[np.ndarray, tuple[float, float] | None]
                         refs: list[str | None] | None = None,
                         drops: list | None = None,
                         top_dash: bool = False, frag_fix: bool = False, dense_refit: bool = False, title_dp: bool = False,
-                        em_fixed: float | None = None, stain_clean: bool = False) -> list[RosterColumn]:
+                        title_dp_guard: bool = False, em_fixed: float | None = None, stain_clean: bool = False) -> list[RosterColumn]:
     """整页：先量全页 em，再逐列切。cols = [(列图灰度, content_x)]。
     `top_dash`：见 `_strip_rules`（缺省关，关时逐字节同旧）。
 
@@ -680,7 +680,8 @@ def segment_roster_page(cols: list[tuple[np.ndarray, tuple[float, float] | None]
                 rc.items = [it for it in rc.items if not drop(it)]
         for rc, (ink, _w), ref, em in zip(out, prepared, refs, ems):
             if ref is not None:
-                refit_column(rc, ink, ref, chen_row=chen, em=em, frag_fix=frag_fix, dense_refit=dense_refit, title_dp=title_dp)
+                refit_column(rc, ink, ref, chen_row=chen, em=em, frag_fix=frag_fix, dense_refit=dense_refit, title_dp=title_dp,
+                           title_dp_guard=title_dp_guard)
     return out
 
 
@@ -925,7 +926,7 @@ def _strip_rules(ink: np.ndarray, top_dash: bool = False) -> np.ndarray:
 
 def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
                  chen_row: float | None = None, em: float | None = None, frag_fix: bool = False,
-                 dense_refit: bool = False, title_dp: bool = False) -> bool:
+                 dense_refit: bool = False, title_dp: bool = False, title_dp_guard: bool = False) -> bool:
     """`_refit_column` 的外壳：题名 DP 开着时，整理本说是 6–9 字整列普通字、而列里被认成夹注半格的（职名行「漢蘭臺令史班固撰」
     把蘭劈成 jiazhu_a/b 四块，汉书 35 p184）：先按墨的几何带重建成 char 块再走原流程；没改成（返回 False）就原样还回。"""
     orig = None
@@ -941,7 +942,7 @@ def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
             if blocks and all(b is not None for b in blocks):
                 orig = (rc.items, list(rc.flags))
                 rc.items = blocks  # type: ignore[assignment]
-    ok = _refit_column(rc, ink, ref_line, chen_row, em, frag_fix, dense_refit, title_dp)
+    ok = _refit_column(rc, ink, ref_line, chen_row, em, frag_fix, dense_refit, title_dp, title_dp_guard)
     if not ok and orig is not None:
         if len(rc.items) == spec[0]:      # 几何带正好 n 块、原流程没再动：块本身就是对的，当重切成功（去掉夹注误判）
             _mark_refit(rc)
@@ -952,7 +953,7 @@ def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
 
 def _refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
                   chen_row: float | None = None, em: float | None = None, frag_fix: bool = False,
-                  dense_refit: bool = False, title_dp: bool = False) -> bool:
+                  dense_refit: bool = False, title_dp: bool = False, title_dp_guard: bool = False) -> bool:
     """字数与整理本不符的列按整理本重切；返回是否改了。改不了（认不出臣、切不动）原样留着。
     `chen_row`：全页「臣」行 y（列图坐标）。列里没有自成一块的「臣」（和邻字粘住）时，
     按它在臣行处补一块「臣」，官衔、人名从两侧切。整理本说这一列空的，切出的东西（印章、墨污）全丢。"""
@@ -989,7 +990,7 @@ def _refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
                         rc.items = got
                         _mark_refit(rc)
                         return True
-            if title_dp and _title_dp_refit(rc, ink, ref_line, top, bottom):
+            if title_dp and _title_dp_refit(rc, ink, ref_line, top, bottom, title_dp_guard):
                 return True
             if frag_fix and _fix_fragments(rc, ink, ref_line, em):
                 return True
@@ -1008,7 +1009,7 @@ def _refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
                 got = fit       # 题名列：等分版有超高／过矮格（臺劈两格、固撰并一格），按块凑的版没有，就用按块凑的（汉书 35 p64 职名行「漢蘭臺令史班固撰」）
         if title_dp and all_char and got is not None:
             chars_ = re.sub(r"[\s　]", "", ref_line)
-            better = _title_dp_better(ink, top, bottom, chars_, got)
+            better = _title_dp_better(ink, top, bottom, chars_, got, title_dp_guard)
             if better is not None:
                 got = better
         if got is None:
@@ -1112,7 +1113,16 @@ def _title_cost(cuts: list[int], top: int, rows: np.ndarray, fac: list[float], u
     return tot
 
 
-def _title_dp_better(ink: np.ndarray, top: int, bottom: int, chars: str, its: list[RosterItem]) -> list[RosterItem] | None:
+TITLE_DP_CUT_WORSE = 0.05   # 新切线处的行墨（归一）比现切法同序号切线高过这么多，就认为 DP 把线拉进了字身
+
+
+def _worse_cut(cur: list[int], cuts: list[int], rows: np.ndarray, top: int) -> bool:
+    L = len(rows)
+    ink = lambda y: float(rows[min(max(y - top - 1, 0), L - 1)])
+    return any(ink(n) > ink(o) + TITLE_DP_CUT_WORSE for o, n in zip(cur[1:-1], cuts[1:-1]))
+
+
+def _title_dp_better(ink: np.ndarray, top: int, bottom: int, chars: str, its: list[RosterItem], guard: bool = False) -> list[RosterItem] | None:
     """`its`（现切法，块数＝字数）的块高偏离字形期望时给出 DP 重切的块，代价低 TITLE_DP_MARGIN 才给；没有更好的给 None。"""
     its = sorted(its, key=lambda it: it.y0)
     if len(chars) != len(its) or not TITLE_DP_MIN_N <= len(chars) <= TITLE_DP_MAX_N:
@@ -1125,6 +1135,8 @@ def _title_dp_better(ink: np.ndarray, top: int, bottom: int, chars: str, its: li
     old_cost = _title_cost(cur, int(top), rows, fac, unit)
     if new_cost > old_cost * (1.0 - TITLE_DP_MARGIN):
         return None
+    if guard and _worse_cut(cur, cuts, rows, int(top)):    # `title_dp_guard`（缺省关）
+        return None             # DP 的等高先验把某条切线从白缝拉进了字身（史記 42 p82 「欽定四庫全書」：四本来就矮，线被拉到 412 切进字）：不换
     new = [_tight_item(ink, a, b) for a, b in zip(cuts, cuts[1:])]
     if any(it is None for it in new):
         return None
@@ -1135,10 +1147,10 @@ def _title_dp_better(ink: np.ndarray, top: int, bottom: int, chars: str, its: li
     return new  # type: ignore[return-value]
 
 
-def _title_dp_refit(rc: RosterColumn, ink: np.ndarray, ref_line: str, top: int, bottom: int) -> bool:
+def _title_dp_refit(rc: RosterColumn, ink: np.ndarray, ref_line: str, top: int, bottom: int, guard: bool = False) -> bool:
     """字数对、不是 dense_guess 的题名列：块高偏离字形期望（書被劈成聿｜日）时用 DP 重切。"""
     chars = re.sub(r"[\s　]", "", ref_line)
-    new = _title_dp_better(ink, top, bottom, chars, rc.items)
+    new = _title_dp_better(ink, top, bottom, chars, rc.items, guard)
     if new is None:
         return False
     rc.items = new
