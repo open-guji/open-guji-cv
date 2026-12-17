@@ -8,21 +8,13 @@
 
 ## [未发版]
 
-- PATCH（12-17，CV0，GM2 报；**指纹变更：char_decide 起过期**，同 v0.11.19–22）：`ref_simplified_veto` 把格上下文的整理本字 `evidence.ref.char` 也算整理本字——现役对位为空、只有它的格原先不过闸（史記 30 u7051 装 漏网）。新增测试 `test_ref_char_from_cell_context_counts`。
-
-- PATCH（12-17，CV4，GM2 报 v0.11.22 回归：史記 08 u21030、20 u22263 删 在 0.11.20 退审、0.11.22 直接放行；**指纹变更：seed_admit（char_decide）代码哈希变，范围同 v0.11.19–22**）：`_ref_simplified_pass` 的码位折叠条件 `canon(库首位)==canon(字)` 在库首位就是字本身时恒真、整道闸被跳过；改为库首位是另一个字（`top != ch`）才按码位折叠。补回归测试（书配了不含该字的 codepoints 时 删／装／单／劲 照拦）。
-
 - PATCH（12-17，CV2，T3 带框线，用户 12-16 定在 char_patch 层切框线；**指纹变更：待登记 code_equiv（缺省关，关时不进参数 dump）**）：`cell_shrink.patch_line_erase`（缺省关，`{}` 开；新模块 `seg/patch_line.py`）：字块里与字身不连通、贴上／下边的扁平细条抹白，只改 `char_patch`，连着笔画的、整块一条横的（「一」）不动。量法：三国志14、后汉书18／25 ~1750 个列端格上 seg_screen 的 Fend 几乎全是字自己的横笔，真带线进字块只 0.3–0.4%，多为边上几像素碎屑；加「不比笔画粗」判据（彊、醫里脱开的细横不误擦）后，每 9 页抽 1 页全部字块：三国志14 4386 格改 1、后汉书18 3463 格改 3、后汉书25 3878 格改 1、汉书35 4399 格改 40（最多擦掉 8.6% 墨像素；看图全是上下边的版框残线／邻字笔尖碎屑，字身不动）。测试 `tests/seg/test_patch_line.py`。
 
-
 - PATCH（12-17，CV1，CV2 转来全上古文 002:88、012:2 列尾网点藏印）：`seal_detect.halftone`（缺省 false＝关，不进参数 dump，产物逐字节不变）：只数版框内中等墨点的 100px 密度块（峰值≥18、宽高 0.12–0.45 版框宽、墨多半在大连通块里的正文块排除），记一方 `crisp`（source=density、无 template，下游按框重叠量，不触发整页大印标记）。全上古文 002（168 页）＋012（179 页）实扫只出 5 方且全是真印（002:2/28/88、012:2/178），0 误报。要用的书在书层写 `seal_detect: {halftone: true}`。
-
 
 - PATCH（12-17，CV2，GUJI-787）：`cut_gate.ring_flag_min`（缺省 0＝关，不进参数 dump，产物逐字节不变）：页图逐格量框外一圈墨占比 ≥ 值 → 格旗/列旗 `cell_ring_high`，`cells_foreign` 记 `ring`（只记命中格）；开着时每列另记 `cells_ring`（[[格号,子列,环墨],…]，每个量过的字格一条，新增可选产物键，已知会 CV3/CV4/A30/CV0）。指纹：cut_gate 变，待 code_equiv。
 
 - PATCH（12-17，CV4，补登 12-16 cellkey 子列口径改动漏登的依赖；**指纹变更：decide_gate 起过期，与 12-16 那条同一批，未发版前并入**）：`decide_gate` 的 code_deps 补 `open_guji_cv.utils.cellkey`（该闸 12-16 起 import 它，manager `test_step_imports_are_fingerprinted_or_explained` 因此红）。
-
-
 
 - PATCH（12-17，CV2，汉书 35 p64／p184 第 3 列职名行「漢蘭臺令史班固撰」题名 DP 不起作用；**随 `row_segment.roster_title_dp`，缺省关逐字节不变；指纹：impl/wenben/roster_segment 不在 row_segment 指纹依赖里，指纹不变——已开 roster_title_dp 的册要显式重放 row_segment 才见效**）：字间距不匀的职名行有三处坏法，都修了。①等分版与按块凑版二选一时（块数比字数多 1），等分版有格高离群（臺劈两格、固撰并一格）而按块凑版没有，就用按块凑版（原来要求切线落字腰条数差 2 以上才换）。②DP 的匀高先验不认这种行：新切法比现切法格高离群（各按自己的中位，0.4–1.6 倍）更多就不换（原来会把对的改回错的）。③整理本说是 6–9 字整列普通字、列里却被认成 jiazhu_a/b 小块（蘭被劈成四块）时，按墨的几何带重建成 char 块再走原流程；块数正好 n 就当切对。汉书 35 p64／p184 第 3 列都成 8 字 8 格、最高约 1.3 倍中位（原 219／232 高、臺劈两格）。后汉书 8 册 1600 列对照（roster_title_dp 开，同代码前后）：15 列有变、格高离群 10→2、没有变坏、其余逐格相同。
 
@@ -35,6 +27,14 @@
 - PATCH（12-16，CV2，GUJI-792，三国志14 去表页 p72/136/34 等「负槽位头格」：闸给抬头 1 格、21 字列被多切一格并劈字）：row_segment 新参 `no_table_raise_guard`（缺省关、不进 dump，关时指纹逐位不变）——无表列按抬头版与不抬头版各切一遍，抬头版矮碎格／劈字更多、不抬头版挤字不更多且首格上方无成片墨时取不抬头版，打旗 `no_table_raise_off`。三国志14 全册 218 页无表重放对表开产物：表页 1389 列与表开一致 845→921、变坏 0；去表页 332 列对 ★main 237→251。开了才指纹变（row_segment 起过期），要书层 `params.row_segment.no_table_raise_guard: true`。
 - PATCH（12-16，CV3，WYG 三国志 02:20:8 整列对位落到参校本错误段落、match_ref／match_solo 照放；**指纹变更：seed_admit**，新参数缺省空、不进 dump，各册产物判过期、不重跑）：新书级参数 `seed_admit.hold_cols`（缺省空＝关）——列表项 `"册:页:列"`（如 `"02:20:8"`），整列所有机器放行格在所有遍之后退回待审（doubt `evict_review`、`evidence.evict_review.event="param:hold_cols"`、待审原因归 seg_defect，不新增原因码；人裁过的格不拦，人再裁定字照常采信）。
 - PATCH（12-16，CV2，GUJI-792，全上古文 007:7:5 列尾「一」仍判渣；**指纹变更：cell_shrink 起过期**（extractor 常量，只影响开 `tail_one_abs` 的书）)：孤「一」绝对量逃生口加一档偏薄的——高 12–13px（原下限 14）且实心（填充 ≥0.5，原 0.25）放行；007:7:5 一横高 13px 差 1px 被判渣。007 全册重放只翻这一格，断续灰痕（填充低）仍判渣。
+## [0.11.23] - 2026-12-17
+
+> 发版说明（CV0）：PATCH，从 v0.11.22 切＋cherry-pick a120e707（CV4，修 v0.11.22 回归：简体字闸码位折叠只在库首位≠放行字时才算同码；v0.11.22 下史記 08 u21030、20 u22263 删 直接放行，GM2 报）。**用 v0.11.22 跑过的册要用本版重跑 char_decide。** **指纹变更：char_decide 起过期**（同 v0.11.19–22 范围）；出过 v0.1 的册不整册重跑。**底库仍 b42**。另带 1f3cd394（CV0）：闸也认格上下文整理本字 `evidence.ref.char`（史記 30 u7051 装 现役对位为空，原先漏网）。
+
+- PATCH（12-17，CV4，GM2 报 v0.11.22 回归：史記 08 u21030、20 u22263 删 在 0.11.20 退审、0.11.22 直接放行；**指纹变更：seed_admit（char_decide）代码哈希变，范围同 v0.11.19–22**）：`_ref_simplified_pass` 的码位折叠条件 `canon(库首位)==canon(字)` 在库首位就是字本身时恒真、整道闸被跳过；改为库首位是另一个字（`top != ch`）才按码位折叠。补回归测试（书配了不含该字的 codepoints 时 删／装／单／劲 照拦）。
+
+- PATCH（12-17，CV0，GM2 报；**指纹变更：char_decide 起过期**，同 v0.11.19–22）：`ref_simplified_veto` 把格上下文的整理本字 `evidence.ref.char` 也算整理本字——现役对位为空、只有它的格原先不过闸（史記 30 u7051 装 漏网）。新增测试 `test_ref_char_from_cell_context_counts`。
+
 ## [0.11.22] - 2026-12-17
 
 > 发版说明（CV0）：PATCH，从 v0.11.21 切＋cherry-pick 3fa27261（CV4，简体字闸先按书层 `codepoints` 折叠，殿本 删→刪 不再误退审）。**指纹变更：char_decide 起过期**（与 v0.11.19／20 同范围，cell_state、group_decision、decide_gate 随之）；出过 v0.1 的册不整册重跑。**底库仍 b42**。配套 manager 放行闸改动（dev a96b2793）随下个 manager 版本。
