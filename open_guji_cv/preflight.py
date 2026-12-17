@@ -62,7 +62,7 @@ def check(eng, steps: list[str]) -> list[str]:
         elif not list(UO.model_dir().glob("model.onnx.part*")):
             out.append(f"缺外部 OCR 模型 {UO.model_dir()}/model.onnx.part*：3f 会整页失败（guji model fetch）")
     if ADMIT_STEP_ACTIVE in steps and _params(eng, ADMIT_STEP_ACTIVE, "shadow_veto"):
-        gone = [m for m in ("joblib", "sklearn") if not _have(m)]
+        gone = [m for m in ("joblib", "sklearn", "pandas") if not _have(m)]   # pandas：影子模型 scores 要（12-17 脉经 2 缺它，影子闸静默弃权）
         if gone:
             out.append(f"册配置开了 shadow_veto，但没装 {'、'.join(gone)}：Step7 seed_admit 会整页失败（装 `.[shadow]`）")
     msg = _glyph_db_missing(eng, steps)
