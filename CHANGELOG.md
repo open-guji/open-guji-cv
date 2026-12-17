@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（12-17，CV2，CV0／WYG 批 A 盘点缺口：後漢書 18 册等的 `col_kind_pages` 第 8 列版心要改成页型／列型写法；**指纹变更：无**（`core/page_kinds.py` 不在任何 Step 的 code_deps，翻出的参数值与老写法逐位相同））：册 yaml `page_kinds` 新增 `banxin_cols: {页: [列号…]}`（列号图上右起 1 起，同 `table_cols`／`roster_cols`），翻成 `border_detect.col_kind_pages` 的 `{页: {列号: banxin}}`；与老写法并存时值一样不算冲突、不一样报错；同列不许既 banxin_cols 又 table_cols／roster_cols。老写法 `col_kind_pages` 照旧能用，不报错。测试 `tests/core/test_banxin_cols.py`。
+
 - PATCH（12-17，CV0，WYG 请：前四史 period_prior 统一 118；**指纹变更：无**，只改配置分层规矩）：`period_prior` 许写书层 `config/book_defaults.yaml`（新 `BOOK_LEVEL_MEASURED`），册层仍可覆盖；组层仍禁（`FORBIDDEN_IN_GROUP` 显式并入 `MEASURED_KEYS`：像素单位随图源分辨率变，写了 `column_gate.period_prior_tol` 对全部页生效）。`book_split` 不自动上提实测先验。各书写书层前要按书 A/B（含原来没配 period_prior 的册）。测试 `test_period_prior_allowed_in_defaults_not_group`。
 
 - PATCH（12-17，CV0，GM2 报；**指纹变更：char_decide 起过期**，同 v0.11.19–22）：`ref_simplified_veto` 把格上下文的整理本字 `evidence.ref.char` 也算整理本字——现役对位为空、只有它的格原先不过闸（史記 30 u7051 装 漏网）。新增测试 `test_ref_char_from_cell_context_counts`。
