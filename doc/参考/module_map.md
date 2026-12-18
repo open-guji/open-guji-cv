@@ -73,7 +73,7 @@
 |---|---|
 | `config/` | 随仓走的配置（`config/registry.yaml` 登记每个子目录的作用域与读者，`test_config_registry` 守） |
 | `models/` | 模型清单；权重真源在 R2，按 `config/model-registry.json` 取回 |
-| `scripts/` | 发版与 CI 工具（`check_*`、`code_equiv.py`、`gen_stage_docs.py`）、执行机脚本（`rerun_prep.sh`、`ensure_manager.sh`、`guji_jobs.sh`，别动）、manager 按路径跑的评测脚本（`eval_*.py`）、训练与评测台（`touch_resolve/`、`cutline_eval/`）；`zhengli/` 只剩转发壳（已搬 manager `tools/zhengli/`，约 12-18 删） |
+| `scripts/` | 发版与 CI 工具（`check_*`、`code_equiv.py`、`gen_stage_docs.py`）、执行机脚本（`rerun_prep.sh`、`ensure_manager.sh`、`guji_jobs.sh`，别动）、manager 按路径跑的评测脚本（`eval_*.py`）、训练与评测台（`touch_resolve/`、`cutline_eval/`）；整理脚本 `zhengli/` 已搬 manager `tools/zhengli/`（12-18 删了转发壳） |
 | `research/` | 生产模型的训练出处与仍被代码／测试读的研究工具；其余实验 12-04 已出仓到 `archive/repo-cruft-2026-12` |
 | `artifacts/` | 审查页登记与仍被读的金标、人裁结果 |
 | `output/glyph_store/` | 测试用样本字形库 |

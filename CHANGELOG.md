@@ -8,6 +8,7 @@
 
 ## [未发版]
 
+- PATCH（删过渡件，不进指纹；清理 B7 收尾，CV0 2026-12-18，GM2 查过执行机脚本、各书仓、book-text、网站、guji-agent 都不再引用旧路径）：删 `scripts/zhengli/` 转发壳（12-04 搬 guji-manager `tools/zhengli/` 时留的，约定两周后删）；`feedback/pending_cells.py` 模块 docstring 与 scripts／tests README、module_map 改指 manager 路径。manager swap 回退 cv 路径的那段由 GM2 在 guji-manager dev 393feac 去掉。
 - PATCH（12-18，CV2，汉书 p2 20 字注行「唐正議大夫行…顔師古注」错相；**指纹变更：row_segment 起过期，缺省关时产物逐字节同，code_equiv 已登记**）：`row_segment._header_columns`——`roster_title_dp` 开着、没写 `roster_seal_despeckle` 时，压在印泥区里的题名列不再一刀切踢出 roster 路由（印泥 stain 框盖满整页，汉书 13/11/21/02 的注行每列都算「压印」，只能走格网切成 18/19 格错相）：整理本字数已知、格网切出的格数≠字数的压印列，按去印点 k=3 试切（`_sealed_title_trial`；去印点后的格数／格高／印边残点闸照旧，不过就退回格网）；格数本来＝字数的列不动。无新开关，按列型识别。汉书 p2 五册：21/02/11 注行 18–19→20 格，seg_defect 2→0／2→0／1→0。
 
 ## [0.11.30] - 2026-12-18
