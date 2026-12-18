@@ -151,7 +151,10 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     # （证据：后汉书18 12 页 cell_shrink 对 v0.11.23（e52c630d）逐字节同，scripts/code_equiv.py check，CV2 2026-12-17）
     "open_guji_cv.seg.frame_detect": ("7921ec1b6489b908f95a699ed6ad112880f177c152642fe2d4123bc273b393ee", (
         ("open_guji_cv.seg.frame_detect", "7921ec1b6489b908f95a699ed6ad112880f177c152642fe2d4123bc273b393ee"),
-        ("open_guji_cv.seg.patch_line", "deb4cb30cdee2b9217a7981883e5c11ebc34f248d210b43308e4ea82e0e615bf"))),
+        ("open_guji_cv.seg.patch_line", "deb4cb30cdee2b9217a7981883e5c11ebc34f248d210b43308e4ea82e0e615bf"),
+        # 再加 code_dep seg.ring_read（字头圈里读字，cell_shrink.frame_detect.ring_read 缺省关、不调；KX 12-18，PR #2828）：
+        # 证据：殿本康熙字典第 3 册 8 页 cell_shrink 对 origin/dev 逐字节同（scripts/code_equiv.py check，KX 2026-12-18）
+        ("open_guji_cv.seg.ring_read", "3e285aa63c5c6c63d6c50f4a15ecac919ea7f33ed41baa55be407f7636821de9"))),
     # 不是拆分、是 decide_gate 新加 code_dep utils.cellkey（12-16 起 ref_shift 子列口径走 cellkey.split_slot；cv 362e99ab3）
     # 与 clustering.seeding（缺省关的不变量检测读强简体清单；cv f0f7613f4，CV4 12-17）：两块都还是这一版时合回 decide_gate 一项
     # （规范哈希，上面 ENTRIES 已把 decide_gate／cellkey 的新代码换回 v0.11.23 的哈希），指纹与 v0.11.23 相同（c2089c9a）；之后哪块真改了照常过期
