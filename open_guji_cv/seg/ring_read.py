@@ -40,6 +40,7 @@ class RingRead:
     score: float               # 最佳模板的相关系数
     margin: float              # 与次优模板的差（大＝有把握）；叠写的个位数常差不多（八／九、二／三），差 < 0.1 的下游应送人看
     alts: tuple[tuple[str, float], ...] = ()   # 备选 [(全文, 相关系数)]，含本项，按分降序，最多 4 个
+    split: float | None = None  # 叠写（两字）时上下两字的分界，占字块高的比例（0–1，自上而下）；导出据此把一格切成 .1/.2 两框；单字为 None
 
     @property
     def stacked(self) -> bool:
@@ -129,16 +130,29 @@ def _parts() -> dict[str, np.ndarray]:
     return out
 
 
-def _best_pair(ink: np.ndarray, allow_tens: bool) -> tuple[float, tuple[str, str] | None, float, list[tuple[str, float]]]:
+def _split_frac(ink: np.ndarray, r: float) -> float:
+    """墨外包框内的比例 r（自上而下）→ 占整块高的比例。"""
+    ys = np.where(ink.any(1))[0]
+    if len(ys) == 0:
+        return 0.5
+    y0, y1 = int(ys.min()), int(ys.max()) + 1
+    return round((y0 + r * (y1 - y0)) / ink.shape[0], 4)
+
+
+_SPLIT_DEFAULT = 0.55      # 整形模板（十一）与横带改读（十二、十三）没有试切点：十占上约 55%
+
+
+def _best_pair(ink: np.ndarray, allow_tens: bool) -> tuple[float, tuple[str, str] | None, float, list[tuple[str, float]], float]:
     """叠写「十＋个位数」（allow_tens 时加「个位数＋十」）：试切、分别相关，返回 (最优分, (上字, 下字), 与次优个位数的差)。"""
     a = _crop(ink)
     parts = _parts()
     if a is None or "十" not in parts:
-        return -1.0, None, 0.0, []
+        return -1.0, None, 0.0, [], _SPLIT_DEFAULT
     hgt = a.shape[0]
     digits = [d for d in "二三四五六七八九" if d in parts]
     hyps = [("十", d) for d in digits] + ([(d, "十") for d in digits] if allow_tens else [])
     scores: dict[tuple[str, str], float] = {}
+    best_r: dict[tuple[str, str], float] = {}
     for r in np.arange(0.30, 0.89, 0.02):
         y = int(round(hgt * r))
         if y < 4 or hgt - y < 4:
@@ -150,10 +164,12 @@ def _best_pair(ink: np.ndarray, allow_tens: bool) -> tuple[float, tuple[str, str
             sc = (_corr(t, parts[h[0]]) + _corr(b, parts[h[1]])) / 2
             if sc > scores.get(h, -1.0):
                 scores[h] = sc
+                best_r[h] = float(r)
     if not scores:
-        return -1.0, None, 0.0, []
+        return -1.0, None, 0.0, [], _SPLIT_DEFAULT
     srt = sorted(scores.items(), key=lambda kv: -kv[1])
-    return srt[0][1], srt[0][0], srt[0][1] - (srt[1][1] if len(srt) > 1 else 0.0), [("".join(h), round(v, 4)) for h, v in srt[:4]]
+    return (srt[0][1], srt[0][0], srt[0][1] - (srt[1][1] if len(srt) > 1 else 0.0),
+            [("".join(h), round(v, 4)) for h, v in srt[:4]], best_r[srt[0][0]])
 
 
 def text_value(glyphs: tuple[str, ...]) -> int | None:
@@ -211,9 +227,9 @@ def read_ring(gray: np.ndarray, min_score: float = 0.5, allow_tens: bool = False
     if s1[0] >= _SINGLE_OK:
         res = RingRead(s1[1], text_value(s1[2]), s1[2], round(s1[0], 4), round(margin1, 4), alts1)
     else:
-        s2, hyp, margin2, alts2 = _best_pair(ink, allow_tens)
+        s2, hyp, margin2, alts2, r2 = _best_pair(ink, allow_tens)
         if hyp is not None and s2 >= min_score and s2 > s1[0]:
-            res = RingRead("".join(hyp), text_value(hyp), hyp, round(s2, 4), round(margin2, 4), tuple(alts2))
+            res = RingRead("".join(hyp), text_value(hyp), hyp, round(s2, 4), round(margin2, 4), tuple(alts2), _split_frac(ink, r2))
         elif s1[0] >= min_score:
             res = RingRead(s1[1], text_value(s1[2]), s1[2], round(s1[0], 4), round(margin1, 4), alts1)
     if res is not None and res.text in ("十一", "十二", "十三"):
@@ -221,5 +237,7 @@ def read_ring(gray: np.ndarray, min_score: float = 0.5, allow_tens: bool = False
         t = _BANDS.get(_hbands(ink))
         if t is not None and t != res.text:
             alts = ((t, res.score),) + tuple(a for a in res.alts if a[0] != t)
-            res = RingRead(t, text_value(tuple(t)), tuple(t), res.score, res.margin, alts[:4])
+            res = RingRead(t, text_value(tuple(t)), tuple(t), res.score, res.margin, alts[:4], res.split)
+    if res is not None and len(res.glyphs) > 1 and res.split is None:
+        res = RingRead(res.text, res.value, res.glyphs, res.score, res.margin, res.alts, _split_frac(ink, _SPLIT_DEFAULT))
     return res

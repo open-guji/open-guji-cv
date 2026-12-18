@@ -74,3 +74,12 @@ def test_params_off_by_default_and_not_in_dump():
     assert not {"ring_read", "ring_min_score", "ring_allow_tens"} & set(d)
     d2 = FrameDetectParams(ring_read=True).model_dump()
     assert d2["ring_read"] is True and d2["ring_min_score"] == 0.5
+
+
+@pytest.mark.parametrize("name", sorted(set(LABELS) - UNSURE))
+def test_split_only_for_stacked(name):
+    r = _read(name)
+    if len(r.glyphs) > 1:
+        assert r.split is not None and 0.3 <= r.split <= 0.9, (name, r.split)
+    else:
+        assert r.split is None

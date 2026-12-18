@@ -1744,6 +1744,8 @@ class CellShrinkStep(Step):
                         rr = read_ring(pairs[k][1], fp.ring_min_score, fp.ring_allow_tens)       # 圈内读字：封闭词表，含十＋个位数叠写
                         if rr is not None:
                             inst.in_frame["ring"] = {"text": rr.text, "value": rr.value, "score": rr.score, "margin": rr.margin, "alts": [list(a) for a in rr.alts]}   # type: ignore[attr-defined]
+                            if rr.split is not None:
+                                inst.in_frame["ring"]["split"] = rr.split       # type: ignore[attr-defined]
         return done
 
     # ── 多候选试切（Step7「切分裁决」板块要看的数据）────────────────────
