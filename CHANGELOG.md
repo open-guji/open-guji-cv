@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（12-18，KX，康熙字典殿本字头圈里的数字、叠写十一…十九被认成 士／亯／𠙐；**指纹变更：无**——`cell_shrink.frame_detect.ring_read` 缺省关、关时不进 dump，第 3 册 8 页 cell_shrink 与 dev 逐字节同，code_equiv 已登记）：新增 `seg.ring_read`（圈内封闭词表读字，含「十」压个位数的叠写；模板 `seg/ring_templates.npz`、生成脚本 `scripts/build_ring_templates.py`）与开关 `frame_detect.ring_read`，圈格 `in_frame["ring"]` 记 {text, value, score, margin, alts, split（叠写时上下字分界占块高比例）}；配 guji-format#40（叠格 `.1/.2`、annotation 层）。第 3 册 112 圈读出 110，叠写 12 个中 2 个八／九读反（真值在备选）。
+
 ## [0.11.29] - 2026-12-17
 
 > 发版说明（CV0）：PATCH，从 dev 2df572ba 切。配底库 b42、manager ≥0.8.23。

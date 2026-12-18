@@ -141,7 +141,7 @@ exclude = ["venv*", "output*", "data*", ".claude*"]
 
 [tool.setuptools.package-data]
 open_guji_cv = ["py.typed", "core/code_equiv_entries.jsonl", "pipelines/*.yaml", "impl/*/defaults.yaml", "ops/*.json",
-                "clustering/review/static/*", "review/*.yaml"]
+                "clustering/review/static/*", "review/*.yaml", "seg/ring_templates.npz"]
 
 # ── 测试 ────────────────────────────────────────────────────────────────
 [tool.pytest.ini_options]

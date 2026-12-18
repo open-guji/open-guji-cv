@@ -30,6 +30,7 @@ from ..seg.end_rule import EndRuleTrimParams
 from ..seg.frame_detect import FrameDetectParams, detect_column, erase_patch, wide_gray_column
 from ..seg.frame_strip import FrameStripParams, frame_strip
 from ..seg.patch_line import PatchLineEraseParams, patch_line_erase
+from ..seg.ring_read import read_ring
 
 
 MANUAL_INK_FIT_REV = 3
@@ -1425,7 +1426,7 @@ class CellShrinkStep(Step):
         # 产物还报「新鲜、跳过」，改了等于没改（feedback_fingerprint_book_deps）。
         book_deps=("frame_bar_strategy",),
         code_deps=("open_guji_cv.clustering.extractor", "open_guji_cv.clustering.crop_quality",
-                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule", "open_guji_cv.seg.frame_strip", "open_guji_cv.seg.frame_detect", "open_guji_cv.seg.patch_line",
+                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule", "open_guji_cv.seg.frame_strip", "open_guji_cv.seg.frame_detect", "open_guji_cv.seg.patch_line", "open_guji_cv.seg.ring_read",
                    "open_guji_cv.steps.occlusion", "open_guji_cv.steps.seal_detect",
                    "open_guji_cv.impl.keben.patch_clean", "open_guji_cv.steps._colview"),
     )
@@ -1739,6 +1740,12 @@ class CellShrinkStep(Step):
                 if pt is not None and getattr(pt, "size", 0) > 0:
                     x0, y0, x1, y1 = (int(round(v)) for v in inst.bbox)
                     pairs[k] = (inst, erase_patch(pt, gkill, (x0, y0), fp.fringe_grow))
+                    if fp.ring_read and kind == "circle" and len(members) == 1:
+                        rr = read_ring(pairs[k][1], fp.ring_min_score, fp.ring_allow_tens)       # 圈内读字：封闭词表，含十＋个位数叠写
+                        if rr is not None:
+                            inst.in_frame["ring"] = {"text": rr.text, "value": rr.value, "score": rr.score, "margin": rr.margin, "alts": [list(a) for a in rr.alts]}   # type: ignore[attr-defined]
+                            if rr.split is not None:
+                                inst.in_frame["ring"]["split"] = rr.split       # type: ignore[attr-defined]
         return done
 
     # ── 多候选试切（Step7「切分裁决」板块要看的数据）────────────────────
