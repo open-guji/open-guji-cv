@@ -8,7 +8,7 @@
 
 给出的东西就是 `review/pending_items.reconcile` 要的输入：
 
-- `cells`：产物里没放行的格（口径同 `scripts/zhengli/pending_list.py`：排除名单上人已定过的不算），每格
+- `cells`：产物里没放行的格（口径同 guji-manager `tools/zhengli/pending_list.py`：排除名单上人已定过的不算），每格
   `{"cell": "页:列:格[ab]", "review": "pending"}`；`extra=` 给的复审格等也并进来（现行切分里没有的列进 `missing`）。
 - `fps`：格号 → 图块指纹（字块图 `char_patch` 缓存文件的 sha1，同人裁锚 `content_sha`、同 republish `cell_fingerprints`）。
 - 不再出单格字块图（2026-12-04 起网站用整页图＋坐标截取，不用单格图）；`images`／`out_dir`／`max_side` 形参只为兼容旧调用，忽略。
