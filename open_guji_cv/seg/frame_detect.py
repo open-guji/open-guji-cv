@@ -19,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 _REF_COLW = 190.0        # 原型的列宽（px）
 _REF_PITCH = 94.0        # 原型的小行距（px）
@@ -46,6 +46,18 @@ class FrameDetectParams(BaseModel):
     ring_cov: float = 0.72     # 圈周覆盖率下限
     split_inner: bool = False  # 框内部有帽（相邻两框被连成一个）就切开
     fringe_grow: int = 2       # 抹后向外吞抗锯齿灰边的圈数
+    ring_read: bool = False    # 圈格抹圈后，在封闭词表（一…九、十、增，含十＋个位数的叠写）里读圈内的字，记 in_frame["ring"]（seg.ring_read）。缺省关，关时不进 dump
+    ring_min_score: float = 0.5   # 圈内读字：最佳模板相关系数下限，不到不记
+    ring_allow_tens: bool = False  # 圈内读字：词表加「个位数＋十」的叠写（二十、三十…）
+
+    @model_serializer(mode="wrap")
+    def _drop_ring_if_off(self, handler):
+        """圈内读字缺省关：关时三个键不进 dump／指纹（开了 `frame_detect` 的书参数哈希与加字段之前逐位相同）。"""
+        d = handler(self)
+        if isinstance(d, dict) and not self.ring_read:
+            for k in ("ring_read", "ring_min_score", "ring_allow_tens"):
+                d.pop(k, None)
+        return d
 
 
 @dataclass
