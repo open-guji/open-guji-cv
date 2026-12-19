@@ -20,12 +20,12 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 779,
+ "n_groups": 780,
  "n_registry": 185,
- "n_pair_groups": 594,
- "n_pairs": 733,
+ "n_pair_groups": 595,
+ "n_pairs": 734,
  "n_by_type": {
-  "near": 449,
+  "near": 450,
   "variant": 330
  },
  "n_groups_by_src": {
@@ -34,25 +34,25 @@
   "human": 39,
   "near_groups": 521,
   "registry": 185,
-  "shape": 148
+  "shape": 149
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "shape": 148
+  "shape": 149
  },
  "n_pairs_by_class": {
   "same": 234,
   "one": 43,
   "related": 57,
   "veto": 80,
-  "none": 319
+  "none": 320
  },
  "n_pairs_by_scope": {
   "font": 128,
-  "ids": 309,
+  "ids": 310,
   "books": 95,
   "hand": 118,
   "none": 83
@@ -13978,6 +13978,38 @@
    "src": [
     "font",
     "near_groups"
+   ],
+   "type": "near"
+  },
+  "p:冇有": {
+   "chars": [
+    "冇",
+    "有"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "冇有": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
    ],
    "type": "near"
   },
