@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（12-19，WYG 三国志线 T5「页缘半列」；**指纹变更：border_detect 起过期（改了该步源码），缺省关时产物逐字节同，code_equiv 待登记**）：`border_detect` 新开关 `edge_half_first`（缺省关，不进参数 dump，按页开用 `page_switches` step=border_detect）与 `impl/keben/crop_fix.fix_edge_half_first`——页图右缘把首列裁成半列、探出的 `expected_cols` 列实为「整列＋版心侧一条」时，在页图右边补一条线、版心侧末列标 `kind=banxin`，首列得到格网、整页列与整理本行对齐（三国志 12:47、13:179 一类「整页错一列」页，此前只能靠 `row_offset` 挪整理本行，首列半列仍无格）。判据：线数恰为 expected_cols+1、其余列宽匀、首线离页图右边 0.55–1.0 倍列距且余白条有字墨（≥3% 墨占比）、末列宽 0.7–1.35 倍列距；不符逐位不变。测试 `tests/impl/test_crop_fix.py`（3 条）。
+
 - PATCH（12-19，后汉书线 T3，不进指纹：新增纯函数模块、不接任何 Step）：新增 `seg/jiazhu_pair.py`——夹注与大字交界「大字格里其实是并排两小字」的几何判据 R1（`pair_in_cell`／`candidates_in_column`，只当候选，左右结构大字会误报，须看叠框图再 `guji seg pin --kind 槽=jiazhu` 钉）；测试 `tests/seg/test_jiazhu_pair.py`（7 条）。后汉书 32 册扫出 24 候选、21 真错，已钉。
 
 - PATCH（删过渡件，不进指纹；清理 B7 收尾，CV0 2026-12-18，GM2 查过执行机脚本、各书仓、book-text、网站、guji-agent 都不再引用旧路径）：删 `scripts/zhengli/` 转发壳（12-04 搬 guji-manager `tools/zhengli/` 时留的，约定两周后删）；`feedback/pending_cells.py` 模块 docstring 与 scripts／tests README、module_map 改指 manager 路径。manager swap 回退 cv 路径的那段由 GM2 在 guji-manager dev 393feac 去掉。
