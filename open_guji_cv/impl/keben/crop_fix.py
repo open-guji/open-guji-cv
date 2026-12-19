@@ -230,7 +230,7 @@ def fix_edge_half(res, gray, *, n_cols: int, ink_threshold: int = 128) -> dict:
 
 
 #: 右缘半列：首列（页图右侧）被页图裁成半列；首线到页图右边的余白、版心侧末列宽各占 [LO, HI] 倍列距，余白条里要有字墨
-EF1_GAP_LO, EF1_GAP_HI, EF1_LAST_LO, EF1_LAST_HI, EF1_INK = 0.55, 1.0, 0.7, 1.35, 0.03
+EF1_GAP_LO, EF1_GAP_HI, EF1_LAST_LO, EF1_LAST_HI, EF1_INK, EF1_FRAME = 0.55, 1.0, 0.7, 1.35, 0.03, 0.45
 
 
 def fix_edge_half_first(res, gray, *, n_cols: int, ink_threshold: int = 128) -> dict:
@@ -264,6 +264,14 @@ def fix_edge_half_first(res, gray, *, n_cols: int, ink_threshold: int = 128) -> 
     if c1 - c0 < 0.3 * med or r1 <= r0:
         return {}
     strip = gray[r0:r1, max(c0, 0):max(c1, 0)] < ink_threshold
+    if strip.size == 0:
+        return {}
+    colf = strip.mean(axis=0)                              # 去掉粗外框竖线（占条高 ≥0.45 的像素列，外扩 4px 去毛边），余下才算字墨
+    bad = colf >= EF1_FRAME
+    if bad.any():
+        k = np.ones(9, dtype=bool)
+        bad = np.convolve(bad.astype(np.uint8), k.astype(np.uint8), mode="same") > 0
+    strip = strip[:, ~bad]
     if strip.size == 0 or float(strip.mean()) < EF1_INK:
         return {}
     straight = list(res.verticals_straight) if len(res.verticals_straight) == len(v) else None

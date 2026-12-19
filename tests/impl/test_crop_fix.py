@@ -102,8 +102,8 @@ def _img_w(xs_new, w, ink_strip=None):
         g[100:1100, max(xi - 1, 0):xi + 2] = 0
     if ink_strip:                                           # 余白条里的字墨：新坐标 x 在 [a,b]，每 60 行一块字
         a, b = ink_strip
-        for y in range(130, 1070, 60):
-            g[y:y + 36, (w - 1) - int(b):(w - 1) - int(a)] = 0
+        for y in range(130, 1070, 90):
+            g[y:y + 30, (w - 1) - int(b):(w - 1) - int(a)] = 0
     return g
 
 
@@ -128,6 +128,15 @@ def test_edge_half_first_untouched_when_margin_blank_or_gap_small():
     xs3 = [157, 360, 567, 771, 976, 1183, 1388, 1600, 1900]                                          # 末列 300：不是版心带宽
     r3 = _res(xs3)
     assert fix_edge_half_first(r3, _img_w(xs3, 2000, ink_strip=(30, 140)), n_cols=8) == {}
+
+
+def test_edge_half_first_ignores_thick_outer_frame_in_margin():
+    from open_guji_cv.impl.keben.crop_fix import fix_edge_half_first
+    xs = [157, 360, 567, 771, 976, 1183, 1388, 1600, 1775]
+    g = _img_w(xs, 1792)
+    g[100:1100, (1792 - 1) - 90:(1792 - 1) - 80] = 0                     # 余白条里只有一条通高粗外框，不是被裁的字列
+    r = _res(xs)
+    assert fix_edge_half_first(r, g, n_cols=8) == {} and len(r.verticals) == 9
 
 
 def test_edge_half_first_param_default_not_dumped():
