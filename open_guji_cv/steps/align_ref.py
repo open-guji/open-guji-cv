@@ -631,6 +631,22 @@ class AlignRefParams(BaseModel):
     且要库证据佐证（`edge_corroborate`：库字＝参照字、异体、同字组、字对表，或参照字在库候选里），挡掉位置错配。
     只多给整理本字，放行照旧要 `lib_gate`／收尾的证据。"""
 
+    fuzzy_replace: bool = False
+    """近形模糊配对（2026-12-19，KX 康熙字典第 4 册 ref_gap；做法与数字见 `align_ref_fuzzy` 模块头）。缺省关（关时不进参数哈希）。
+    difflib 的非 equal 缺口区里，参校有字却因不等长／没被 equal 夹住／段长 >3 整段被丢，这里按格自己的候选
+    （库＋OCR 前 `fuzzy_topk`）、异体、形近字组逐字再配；相似度 ≥`fuzzy_chars_sim` 的进 `chars`
+    （`align_op=replace`、`src=fuzzy`，照常过 `lib_gate`），其余只记 `ref_hint`（点校候选，不进放行链）。
+    只对 legacy 整页 8-gram 对位页生效，已有对位字的格不动。各套书通用。"""
+
+    fuzzy_max_len: int = 8
+    """`fuzzy_replace`：缺口区载体侧长度上限（格数）。"""
+    fuzzy_topk: int = 5
+    """`fuzzy_replace`：每格候选看前几名。"""
+    fuzzy_min_sim: float = 0.7
+    """`fuzzy_replace`：配对相似度下限（0.9 候选命中、0.85 异体、0.7 形近字组／look_alike）。"""
+    fuzzy_chars_sim: float = 0.9
+    """`fuzzy_replace`：相似度 ≥ 它的写进 `chars`，低于它的只记 `ref_hint`。"""
+
     lib_gate_near: bool = False
     """库证据闸不丢字组内的对。2026-12-04 CV0 接 CV4 半成品，通用，缺省关：库认的字与整理本字**同属一个注册字组**
     （`groups.registry.groups_of`）时不丢参照字；组外照丢。全唐文 031–060 库证据闸丢的 466 格里同组的约 330 格，
@@ -787,6 +803,9 @@ class AlignRefParams(BaseModel):
             d.pop("replace_edge_relax", None)
         if isinstance(d, dict) and not self.lib_gate_near:
             d.pop("lib_gate_near", None)
+        if isinstance(d, dict) and not self.fuzzy_replace:
+            for k in ("fuzzy_replace", "fuzzy_max_len", "fuzzy_topk", "fuzzy_min_sim", "fuzzy_chars_sim"):
+                d.pop(k, None)
         if isinstance(d, dict) and not self.coord_relaxed:
             d.pop("coord_relaxed", None)
         if isinstance(d, dict) and not self.coord_circle_ext:
@@ -1036,6 +1055,8 @@ class AlignRefStep(Step):
                    "open_guji_cv.groups.near_registry",
                    # 2026-12-11 补登记（CV0，v0.10.60 rc；page_fill 起懒加载 align_ref_fill，manager test_code_deps_coverage 拦）。本版 align_ref 本就过期
                    "open_guji_cv.steps.align_ref_fill",
+                   # 2026-12-19 补登记（KX，fuzzy_replace 起懒加载 align_ref_fuzzy；缺省关，关时产物逐字节不变）
+                   "open_guji_cv.steps.align_ref_fuzzy",
                    # 2026-12-12 补登记（CV0，v0.10.66 rc；a49ee128 起 import utils.gap.is_ref_missing）。本版 align_ref 本就过期
                    "open_guji_cv.utils.gap"),
         # `corpus` 缺省是仓内绝对路径（2026-09-29 K238），内容由 `corpus_fingerprint` 把关。
@@ -1081,10 +1102,78 @@ class AlignRefStep(Step):
         p = ctx.params_for(self)
         if (p.page_fill or p.title_whole_match) and "align_ref" in out:
             self._page_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
+        if p.fuzzy_replace and "align_ref" in out:
+            self._fuzzy_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if getattr(p, "fill_fingerprint", "") and "align_ref" in out and out["align_ref"].coord:
             fills = [(src, *_fill_text(str(corpus_path(f)))) for src, f in fill_refs(ctx.book)]
             attach_ref_fill(out["align_ref"], [x for x in fills if x[1]])
         return out
+
+    def _fuzzy_fill(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
+        """`fuzzy_replace`：缺口区近形模糊配对（`align_ref_fuzzy` 模块头）。已有对位字／坐标对位字／参校提示的格一个不动。"""
+        from ..clustering.align_label import AlignedLabel, align_ops
+        from . import align_ref_fuzzy as Z
+        if p.witness_strategy != "legacy" or not p.corpus or not ar.anchored or ar.anchor_via not in ("ngram", "pin"):
+            return
+        if _ref_kind(ctx.book, page) != "text" and ar.coord:
+            return
+        match: PageMatch | None = _opt(ctx, "glyph_match", page)
+        if p.agree_as_unsure:
+            match = agree_unsure(match)
+        if match is None:
+            return
+        # 载体串必须与 `_run_legacy` 逐位相同（OCR 一路恒缺席），否则缺口区对不上已出的对位字
+        rare = topk_src_map(ctx, page, p.rare_topk, p.read_3c) if p.rare_topk else None
+        slots = slots_from_evidence(match, None, rare)
+        if len(slots) < 12:
+            return
+        pin = page_pin(p, ctx.book.id, page)
+        text = _corpus_text(p.corpus)
+        res = align_ops(slots, text, _corpus_index(p.corpus), offset=pin[2] if pin else None)
+        if res is None:
+            return
+        norm, window, ops = res
+        # 每格候选（首位在前）：库匹配 → 3f 外部 OCR → 3c 按图候选；只做相似度的证据，不改载体
+        cands: dict[str, list[str]] = {}
+        for cc in match.columns:
+            for r in cc.chars:
+                cands[r.id] = [c[0] for c in (r.candidates or [])]
+        extra = []
+        g3f = _opt(ctx, "glyph_ocr", page)
+        if g3f is not None:
+            extra.append({r.id: [c[0] for c in (getattr(r, "cands", None) or getattr(r, "topk", None) or [])]
+                          for cc in g3f.columns for r in cc.chars})
+        g3c = _opt(ctx, "glyph_candidate", page)
+        if g3c is not None:
+            extra.append(cand_topk_map(g3c, p.fuzzy_topk))
+        for mp in extra:
+            for k, v in mp.items():
+                cur = cands.setdefault(k, [])
+                cur += [x for x in v if x not in cur]
+        have = {c.id for c in ar.chars} | {c.id for c in ar.coord}
+        got = Z.fuzzy_labels(norm, window, ops, cands, ctx.book.id, str(page), have,
+                             max_len=p.fuzzy_max_len, topk=p.fuzzy_topk, min_sim=p.fuzzy_min_sim)
+        if not got:
+            return
+        strong = [AlignedLabel(cid, str(page), rc, hyp, "replace", run) for cid, rc, hyp, s, run in got
+                  if s >= p.fuzzy_chars_sim]
+        weak = {cid: rc for cid, rc, hyp, s, run in got if s < p.fuzzy_chars_sim}
+        if p.lib_gate and strong:
+            strong, _ = lib_gate(strong, match, p.lib_cov_min, near=p.lib_gate_near)
+        kinds = dict(ar.cell_ref_kind)
+        if strong:
+            ar.chars = list(ar.chars) + [
+                AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id), slot=_slot_of(lab.instance_id),
+                         sub=_sub_of(lab.instance_id), align_char=lab.char, align_op="replace",
+                         ref_run=lab.op_run, src="fuzzy") for lab in strong]
+            for lab in strong:
+                kinds[lab.instance_id] = "diff"
+                ar.ref_hint.pop(lab.instance_id, None)     # 补缺本的提示让位给主参校本的配对
+        if weak:
+            ar.ref_hint = {**ar.ref_hint, **{k: v for k, v in weak.items() if k not in ar.ref_hint}}
+            for k in weak:
+                kinds[k] = "diff"
+        ar.cell_ref_kind = kinds
 
     def _page_fill(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
         """`page_fill`／`title_whole_match`：补缺参校字的格（`align_ref_fill` 模块头）；已有对位字的格一个不动。"""
