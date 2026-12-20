@@ -17,6 +17,7 @@
 
 - PATCH（12-20，KX 康熙字典第 3 册，GUJI-797；**指纹变更：无**（缺省关时产物逐字节同，align_ref／align_ref_fill 已登 code_equiv，03 册 8 页））：新参数 `align_ref.fill_second_opinion`（缺省关、不进参数 dump，须 `page_fill: 3`）——主参校本有字的格，`use: fill` 补缺本读法字面不同就写进 `PageAlignRef.ref_fill` 当点校候选（`align_ref_fill.second_opinion`）；不动 `chars`／`coord`／`ref_hint`／`cell_ref_kind`，放行集合不变。见 `doc/开关登记表.md`；测试 `tests/decide/test_align_ref_fill.py`（6 条）。
 
+- PATCH（新开关 `border_detect.bottom_bar_reslope`，缺省关、不进 dump；CV1 12-20）：下框落在几十 px 厚的粗黑条上时联合搜索倾角几乎不定（±0.03 内峰值只差 1%），半高宽评分取到极端倾角，线一头切进条里，条落进列内成末格（全上古文 005:30：slope 0.031，真条约 0.0125）。开了就沿线 ±160px 取「条上沿」按竖条拟 Theil-Sen 直线，倾角差 ≥0.008 才换。005 全册 164 页开后 43 页下框有变（多为 double→single，p30 改成 slope 0.0125/y 5830），**只有 005:30 看过图，整册开前请 SGW 抽查**。关着产物不变：010 册 180 页逐页一致，已登 code_equiv（steps.border_detect、impl.keben.border）。
 ## [0.11.32] - 2026-12-20
 
 > 发版说明（CV0）：PATCH，从 dev 0a961e35 切。配底库 b42、manager ≥0.8.23。
