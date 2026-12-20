@@ -8,6 +8,12 @@
 
 ## [未发版]
 
+## [0.11.37] - 2026-12-20
+
+> 发版说明（CV0）：PATCH，从 dev 62e958a8 切。配底库 b42、manager ≥0.8.23。
+> - **指纹变更：free 版式 cell_cut、free_to_cells 起过期**（幼學、字貫；CV2 62e958a8，缺省关逐字节同但代码改了，按真变化）。刻本链 0 步变。
+> - `cell_cut.flat_fix` 框顶线改标 `rule_seg=-1`，`free_to_cells` 配好 a/b 格位后再丢（修 ZG 报真「一」误丢 3 格）。**v0.11.36 的 `free_to_cells.pair_by_rows` 已删**（被此取代；书层写了的话删掉那行，留着也只是被忽略）。
+
 ## [0.11.36] - 2026-12-20
 
 > 发版说明（CV0）：PATCH，从 dev 86bad3f9 切。配底库 b42、manager ≥0.8.23。
