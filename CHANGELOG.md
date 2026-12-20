@@ -8,6 +8,12 @@
 
 ## [未发版]
 
+## [0.11.36] - 2026-12-20
+
+> 发版说明（CV0）：PATCH，从 dev 86bad3f9 切。配底库 b42、manager ≥0.8.23。
+> - **指纹变更：free 版式 free_to_cells 起过期**（幼學、字貫；CV2 86bad3f9 `free_to_cells.pair_by_rows` 缺省关，代码改了按真变化处理）。刻本链 0 步变。
+> - `free_to_cells.pair_by_rows`（CV2，缺省关）：夹注 a/b 两线按行重叠配格位，不再按序号配（补 flat_fix 丢线后 a/b 错位）。字貫与 flat_fix 一起开。
+
 ## [0.11.35] - 2026-12-20
 
 > 发版说明（CV0）：PATCH，从 dev 942ef031 切。配底库 b42、manager ≥0.8.23。
