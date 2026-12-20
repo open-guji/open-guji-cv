@@ -53,6 +53,7 @@ class ColumnTraceParams(BaseModel):
     break_frac: float = 0.5        # 横界栏盖住列宽这么多才算断开处
     break_inset: int = 8           # 量横界栏时列两边各让进这么多（别量到竖界栏）
     grid_fixed_ends: bool = True   # 网格两端就是块边（版心线没探到、块贴书脊那侧时仍浮动）
+    grid_fixed_tol: float | None = None   # 给了列距和列数，块宽 ÷ 列数偏离列距超过这么多（× 列距）就不钉两端（缺省 None＝照旧钉）
     grid_cross: float = 2.0        # 正文网格：切线劈开一个墨块（字、框）的罚（最多计 2 个；1.7 起 1→3 压过列宽均匀，1.8 回 2：3 会为躲小注让出一宽一窄两列，Sheldon 10-28 p13、p15 要均匀）
     grid_center: float = 0.5       # 正文网格：切线落在空白正中的奖励
     grid_width: tuple[float, float] = (0.6, 1.5)   # 正文网格列宽上下限（× 列距；标题框列宽、两行小注列窄）
@@ -89,10 +90,14 @@ class ColumnTraceStep(Step):
         spine = lb.spine if (lb.spine and lb.banxin is None) else None
 
         def grid(sub, ln, rl, pitch, n):
+            # 块宽 ÷ 列数与人给的列距差得多：块两侧带着留白，两端钉死在块边会把留白摊进靠边的几列（大字头页列缝被拉歪）
+            fixed = p.grid_fixed_ends and spine is None
+            if fixed and p.grid_fixed_tol is not None and pitch and n and abs(sub.shape[1] / n - pitch) > p.grid_fixed_tol * pitch:
+                fixed = False
             return grid_columns(sub, ln, rules=rl, pitch=pitch, n=n, spine=spine, spine_margin=p.spine_margin,
                                 line_bonus=p.grid_line_bonus, reg=p.grid_reg, cover=p.grid_cover,
                                 seam_band=p.grid_seam_band, width=p.grid_width, rule_min=p.grid_rule_min,
-                                fixed_ends=p.grid_fixed_ends and spine is None,
+                                fixed_ends=fixed,
                                 cross=p.grid_cross, center=p.grid_center, snap=p.grid_snap)
 
         for b in todo:

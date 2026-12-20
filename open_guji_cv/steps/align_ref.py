@@ -521,6 +521,10 @@ class AlignRefParams(BaseModel):
     3＝补缺本文字流（2026-12-17，KX 第 3 册 ref_gap；做法见 `align_ref_fill.fill_witness`）：只用册配置里 `use: fill` 的补缺本
     （形态 text，不分行），对本页没有参校字的格按补缺本读法补字：等字进 `chars`（`src=page_fill:<补缺本 label>`），不等的只记 `ref_hint`／`cell_ref_kind`；
     邻格门槛同 2（`flow_min_same`／`flow_window`）；补缺本读到私用码／缺字占位的位不补。没配补缺本时什么也不做。"""
+    fill_second_opinion: bool = False
+    """`page_fill: 3` 的子开关（2026-12-20，GUJI-797，KX 第 3 册）。**False＝关（缺省，不进参数哈希）**。开着时，主参校本**有字**的格，补缺本读法
+    字面不同（采信闸同 `page_fill: 3` 对不等读法的口径）就写进 `ref_fill`（`PageAlignRef.ref_fill`，点校候选）。只作候选：不动 `chars`／`coord`／`ref_hint`／
+    `cell_ref_kind`，准入不读 `ref_fill`，放行集合不变（不用 `ref_hint`：`ref_hint_dissent` 会拦正文格放行）。做法见 `align_ref_fill.second_opinion`。"""
     flow_min_same: int = 3
     """`page_fill: 2｜3`：格前后各 `flow_window` 格里机器字＝参校字（严格相同）至少几格，这一格的对位才认（CV2 原型口径）。"""
     flow_window: int = 3
@@ -792,6 +796,8 @@ class AlignRefParams(BaseModel):
         if isinstance(d, dict) and self.page_fill not in (2, 3):
             for k in ("flow_min_same", "flow_window"):
                 d.pop(k, None)
+        if isinstance(d, dict) and not (self.page_fill == 3 and self.fill_second_opinion):
+            d.pop("fill_second_opinion", None)
         if isinstance(d, dict) and not self.title_whole_match:
             for k in ("title_whole_match", "title_min_len", "title_min_ratio", "title_max_hits"):
                 d.pop(k, None)
@@ -1205,6 +1211,10 @@ class AlignRefStep(Step):
             if not wits:
                 return
             new, kinds = F.fill_witness(ar, ctx.book.id, page, slots, p, wits)
+            if p.fill_second_opinion:      # GUJI-797：主参校本有字的格，补缺本不同读法进 ref_fill（只作候选，先于下面 chars 追加，免得读到本补缺本自己补的字）
+                for cid, (ch, src, m, n) in F.second_opinion(ar, ctx.book.id, page, slots, p, wits).items():
+                    if cid not in ar.ref_fill:
+                        ar.ref_fill[cid] = RefFillRec(char=ch, src=src, match=m, ctx=n)
         else:
             if not p.page_fill:
                 return

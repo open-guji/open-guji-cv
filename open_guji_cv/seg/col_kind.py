@@ -41,6 +41,8 @@ FISHTAIL_END_MARGIN = 0.04
 BANXIN_WIDE = 1.5
 #: 版心单独成列：列宽 ≤ 此倍数×中位（汉书 26:10:8 0.65）。
 BANXIN_NARROW = 0.85
+#: 12-16 放宽出来的 0.80–0.85 倍档（旧阈值 0.80）：窄边严路在这档要再比同页正文列中位高 ≥`FISHTAIL_MARGIN_MID`（0.25）才认（全上古文 011:110 列宽 0.846 倍，卷题大字笔画峰 0.99、正文中位 0.80，差 0.19 放过；CV1 12-20）。
+BANXIN_NARROW_OLD = 0.80
 #: 假竖线劈列：两个相邻列位各自 ≤ 此倍数，合起来在 `SPLIT_SUM` 以内（汉书 0.48＋0.54、0.36＋0.57）。
 SPLIT_EACH_MAX = 0.75
 SPLIT_SUM = (0.8, 1.2)
@@ -111,7 +113,12 @@ def has_fishtail(img: np.ndarray, ref_w: float, top: float, bottom: float, ink_t
     return has_fishtail_peak(fishtail_peak(img, ref_w, top, bottom, ink_threshold), others)
 
 
-def _ft(fishtail, col: int, narrow: bool, mid: bool = False) -> bool:
+def _ft(fishtail, col: int, narrow: bool, mid: bool = False, band: bool = False) -> bool:
+    if band:
+        try:
+            return bool(fishtail(col, narrow, mid, True))
+        except TypeError:
+            pass
     try:
         return bool(fishtail(col, narrow, mid))
     except TypeError:
@@ -145,7 +152,7 @@ def guess_col_kinds(cols: list[int], widths: list[float], fishtail, mid_ok: bool
         mid = not (r[i] >= BANXIN_WIDE or r[i] <= BANXIN_NARROW)
         if mid and not mid_ok:
             continue
-        if (_ft(fishtail, cols[i], r[i] <= BANXIN_NARROW, mid)):
+        if (_ft(fishtail, cols[i], r[i] <= BANXIN_NARROW, mid, BANXIN_NARROW_OLD < r[i] <= BANXIN_NARROW)):
             what = "版心并进了这一列" if r[i] >= BANXIN_WIDE else "这一列是版心"
             out[i] = ColKind(cols[i], "banxin",
                              f"贴边、列宽 {widths[i]:.0f}px 是本页中位 {med:.0f}px 的 {r[i]:.2f} 倍、列图里有鱼尾，{what}")

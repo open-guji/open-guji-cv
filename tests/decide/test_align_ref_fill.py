@@ -173,3 +173,61 @@ def test_fill_witness_params_hash_unchanged_when_off():
     assert "page_fill" not in d and "flow_window" not in d
     d3 = AlignRefParams(corpus="x", page_fill=3).model_dump()
     assert d3["page_fill"] == 3 and d3["flow_window"] == 3
+
+
+# ---- page_fill: 3 + fill_second_opinion（GUJI-797：主参校本有字的格，补缺本不同读法进 ref_fill 候选）----
+def _so(mach, main, text=_TEXT, texts=None, coord=None):
+    """main：{下标: 主参校本字}（进 ar.chars）。返回 second_opinion 结果。"""
+    slots = [(1, k + 1, None, ch) for k, ch in enumerate(mach)]
+    ar = PageAlignRef(page=1, chars=[AlignRec(id=f"b:1:1:{k + 1}", col=1, slot=k + 1, align_char=c, align_op="equal") for k, c in main.items()])
+    wits = [_wit(t, f"本{i}") for i, t in enumerate(texts)] if texts else [_wit(text)]
+    return F.second_opinion(ar, "b", 1, slots, _P3(), wits)
+
+
+def test_second_opinion_differs_from_main_gives_candidate():
+    page = _TEXT[10:50]
+    mach = list(page)
+    main = {k: page[k] for k in range(40)}
+    main[20] = "龘"                       # 主参校本写成了别的字，补缺本与机器字一致
+    got = _so(mach, main)
+    assert got == {"b:1:1:21": (page[20], "光盘版", 6, 6)}
+
+
+def test_second_opinion_equal_to_main_gives_nothing():
+    page = _TEXT[10:50]
+    assert _so(list(page), {k: page[k] for k in range(40)}) == {}
+
+
+def test_second_opinion_skips_cells_without_main_char_and_pua():
+    page = _TEXT[10:50]
+    main = {k: page[k] for k in range(40) if k != 7}          # 第 8 格主参校本没字：归 fill_witness，不归这里
+    assert _so(list(page), main) == {}
+    text = _TEXT[:20] + "\ue000" + _TEXT[21:]                 # 补缺本这一位是私用码
+    page2 = text[10:50]
+    main = {k: _TEXT[10 + k] for k in range(40)}
+    main[10] = "龘"
+    assert _so(list(page2), main, text) == {}
+
+
+def test_second_opinion_isolated_disagreement_needs_flank_and_neighbors():
+    page = _TEXT[10:50]
+    mach = list(page)
+    mach[20] = "龘"; mach[21] = "龖"            # 机器两格连续与补缺本不同：成串的多半是错位，不给
+    main = {k: "甲" for k in range(40)}
+    got = _so(mach, main)
+    assert "b:1:1:21" not in got and "b:1:1:22" not in got
+
+
+def test_second_opinion_first_witness_wins():
+    page = _TEXT[10:50]
+    other = _TEXT[:20] + "龘" + _TEXT[21:]
+    main = {k: page[k] for k in range(40)}
+    main[10] = "甲"
+    got = _so(list(page), main, texts=[_TEXT, other])
+    assert got["b:1:1:11"][1] == "本0"
+
+
+def test_second_opinion_param_off_keeps_dump_unchanged():
+    assert "fill_second_opinion" not in AlignRefParams(corpus="x", page_fill=3).model_dump()
+    assert "fill_second_opinion" not in AlignRefParams(corpus="x", fill_second_opinion=True).model_dump()   # 没开 page_fill: 3 不生效
+    assert AlignRefParams(corpus="x", page_fill=3, fill_second_opinion=True).model_dump()["fill_second_opinion"] is True

@@ -442,3 +442,60 @@ def fill_witness(ar, book: str, page: int, slots, p, witnesses) -> tuple[list[Al
             out.append(AlignRec(id=cid, col=int(cid.split(":")[2]), slot=_slot(cid), sub=_sub(cid),
                                 align_char=rc, align_op=op, ref_run=1, src=f"page_fill:{getattr(wit, 'label', '') or wit.name}"))
     return out, kinds
+
+
+def second_opinion(ar, book: str, page: int, slots, p, witnesses) -> dict[str, tuple[str, str, int, int]]:
+    """`page_fill: 3` + `fill_second_opinion`（GUJI-797，KX 第 3 册，2026-12-20）：主参校本**有字**的格，补缺本读法与它不同时给第二意见。
+
+    背景：第 3 册人裁过的 1420 格里主参校本字≠人裁字的 217 格，维基文库补缺本读法＝人裁字 106 格（49%）、光盘版 78 格（36%），
+    这类格主参校本有字（`replace`），不归 `fill_witness`（只管「没给字」的格）管。
+    做法：同 `fill_witness`——本页格按阅读顺序连成串、补缺本上 8-gram 锚定后 difflib；邻格（前后各 `flow_window`）里机器字＝补缺本字至少
+    `flow_min_same` 格才认；补缺本字≠机器字的还要左右紧邻两格相同（孤立不一致才像异体字形）；读到私用码／缺字占位的位不给。
+    只对 `ar.chars`／`ar.coord` 里已有主参校本字（且不是缺字占位、不是本补缺本自己补的 `page_fill:*`）、补缺本读法**字面不同**的格出
+    `{格 id: (补缺本字, label, 邻格相同数, 邻格数)}`。**只作候选（调用方写 `ar.ref_fill`）**：不动 `chars`／`coord`／`ref_hint`／`cell_ref_kind`，
+    准入不读 `ref_fill`，所以放行集合不变。多份补缺本按配置顺序，第一份给出的字为准。"""
+    from ..clustering.variants import VariantMap
+    from ..clustering.witness_cells import witness_readings
+    seq = _reading_order(slots)
+    ids = [_rid(book, page, c, s, sb) for c, s, sb, _ in seq]
+    main: dict[str, str] = {}
+    for c in ar.chars:
+        if c.align_char and not str(c.src or "").startswith("page_fill"):
+            main[c.id] = c.align_char
+    for c in ar.coord:
+        if c.ref_char and c.id not in main:
+            main[c.id] = c.ref_char
+    want = [k for k, i in enumerate(ids) if i in main and main[i] not in PLACEHOLDERS and not _is_pua(main[i])]
+    if not want:
+        return {}
+    mach = [ch for *_, ch in seq]
+    w = max(1, p.flow_window)
+    vm = VariantMap.load()
+    out: dict[str, tuple[str, str, int, int]] = {}
+    for wit in witnesses:
+        rd = witness_readings(list(zip(ids, mach)), wit.text, wit.index, normalize=vm.normalize_text)
+        if not rd:
+            continue
+        same = [rd.get(i) == mach[k] for k, i in enumerate(ids)]
+        label = getattr(wit, "label", "") or wit.name
+        for k in want:
+            cid = ids[k]
+            if cid in out:
+                continue
+            rc = rd.get(cid)
+            if rc is None:
+                continue
+            near = [q for q in range(max(0, k - w), min(len(seq), k + w + 1)) if q != k]
+            n_same = sum(same[q] for q in near)
+            if n_same < p.flow_min_same:
+                continue
+            if rc != mach[k] and not ((k == 0 or same[k - 1]) and (k == len(seq) - 1 or same[k + 1])):
+                continue
+            if rc in PLACEHOLDERS or _is_pua(rc):
+                out[cid] = ("", label, 0, 0)       # 占位：记下「这位已被第一份补缺本占用」，最后剔除
+                continue
+            if rc == main[cid]:
+                out[cid] = ("", label, 0, 0)       # 与主参校本一致：没有第二意见，也不让后面的补缺本越位
+                continue
+            out[cid] = (rc, label, n_same, len(near))
+    return {k: v for k, v in out.items() if v[0]}

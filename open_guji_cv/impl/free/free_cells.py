@@ -263,6 +263,10 @@ class MixedParams:
     grp_aspect: tuple = (0.6, 1.4)   # 高/宽
     grp_mid: float = 0.15
     grp_hole: float = 0.06   # 组内行投影有这么宽（× 列宽）的空档 → 上下两个字（2×2 小注块），不是一字
+    grp_gap_c: float = 0.03  # 组的中央（宽 30%–70%）有这么宽（× 列宽）的纵向空带 → 左右两线的 2×2 小注块，不是一字
+    text_frac: float = 0.2   # 整列有这么多比例的行「墨宽 < text_ext」→ 单行正文列（字与字头一般大），列里不认大字头
+    text_ext: float = 0.66
+    text_big_h: float = 0.9  # 正文列里仍认作大字头的高度下限（× 列宽）
     pair_gap: float = 0.1    # 左右两块拼大字：间隙上限（× 列宽）
     pair_h: float = 0.4      # 两块各自高过这么多（× 列宽）才拼：小注字矮
     pair_ov: float = 0.6     # 两块上下重叠占矮的那块的比例
@@ -326,6 +330,14 @@ def _group_heads(cimg: np.ndarray, units: list, prm: "MixedParams") -> list[tupl
             continue
         if not (prm.grp_aspect[0] <= hh / w <= prm.grp_aspect[1]) or abs((x0 + x1) / 2 / wc - 0.5) > prm.grp_mid:
             continue
+        cp = cimg[y0:y1, x0:x1].sum(0)
+        a, b = int(0.3 * w), max(int(0.3 * w) + 1, int(0.7 * w))
+        run = best = 0
+        for v in cp[a:b] <= 0.04 * hh:
+            run = run + 1 if v else 0
+            best = max(best, run)
+        if best >= prm.grp_gap_c * wc:
+            continue
         prof = cimg[y0:y1, x0:x1].any(1)
         ys = np.flatnonzero(prof)
         if len(ys):
@@ -374,6 +386,21 @@ def big_spans(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> list[tuple[
     return [(a, b, eh) for a, b, eh in spans]
 
 
+def text_column(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> bool:
+    """整列是单行正文（字与字头一般大、一条线）：有 text_frac 以上的行，邻近一字高范围内的墨宽 < text_ext × 列宽。"""
+    h, wc = cimg.shape
+    cs = np.vstack([np.zeros((1, wc)), np.cumsum(cimg, 0)])
+    w = int(0.25 * wc)
+    ext = []
+    for y in range(0, h, 4):
+        if not cimg[y].any():
+            continue
+        ya, yb = max(0, y - w), min(h, y + w + 1)
+        nz = np.flatnonzero(cs[yb] - cs[ya] > 0.03 * (yb - ya))
+        ext.append((nz[-1] - nz[0] + 1) / wc if len(nz) else 0.0)
+    return bool(ext) and float(np.mean(np.array(ext) < prm.text_ext)) >= prm.text_frac
+
+
 def big_share(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> tuple[int, int]:
     """(按字形认出的大字行数, 有墨行数)：调用方按栏加总，定这栏是全大字还是混排。"""
     return sum(b - a for a, b, _ in big_spans(cimg, prm)), int(cimg.any(1).sum())
@@ -396,6 +423,8 @@ def segment_mixed(cimg: np.ndarray, prm: MixedParams = MixedParams(), min_ink_fr
     """混排列图 → 读序的字框：大字段切大字，其余段按小注切。"""
     h, wc = cimg.shape
     spans = big_spans(cimg, prm)
+    if spans and text_column(cimg, prm):                  # 单行正文列：只留明显比正文大的（高 ≥ text_big_h × 列宽）
+        spans = [sp for sp in spans if sp[1] - sp[0] >= prm.text_big_h * wc]
     hs = [eh for _, _, eh in spans if eh]
     em_big = float(np.median(hs)) if hs else 0.55 * wc
     zs: list[tuple[str, int, int]] = []
