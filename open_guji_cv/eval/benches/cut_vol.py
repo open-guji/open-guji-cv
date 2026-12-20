@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from ..linkcopy import copy_shared, copytree_readonly
 import subprocess
 import sys
 from pathlib import Path
@@ -65,7 +66,7 @@ def _freeze(ctx: BenchCtx, out: Path) -> dict[str, list[int]]:
             src = ws / raw_rel / f"{p}.png"
             if not src.exists():
                 continue
-            shutil.copy2(src, out / raw_rel / src.name)
+            copy_shared(src, out / raw_rel / src.name)
             for st in LAYOUT_STEPS:
                 f = pv / st / f"p{p:04d}.json"
                 if f.exists():
@@ -85,7 +86,7 @@ def run(ctx: BenchCtx) -> Path:
     plan = _freeze(ctx, pred / "ws")
     ctx.pages = plan
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
-        shutil.copytree(Path(ctx.res["data_home"]) / "main" / ".borrowed", pred / "datahome" / "main" / ".borrowed")
+        copytree_readonly(Path(ctx.res["data_home"]) / "main" / ".borrowed", pred / "datahome" / "main" / ".borrowed")
     env = C.run_env(pred)
     jobs = str(max(1, min(4, (os.cpu_count() or 2))))
     for vol, pages in plan.items():

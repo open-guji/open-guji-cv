@@ -27,6 +27,7 @@ import argparse
 import json
 import os
 import shutil
+from .linkcopy import copy_shared, copytree_ws
 import subprocess
 import sys
 from pathlib import Path
@@ -182,7 +183,7 @@ def freeze(a) -> None:
         raise SystemExit(f"这些页已有金标，冻结会覆盖人标结果：{old}（确要重冻加 --overwrite）")
     for p in pages:
         src = ws / raw_rel / f"{p}.png"
-        shutil.copy2(src, raw_dir / src.name)
+        copy_shared(src, raw_dir / src.name)
         for st in LAYOUT_STEPS:
             f = lv / st / _pj(p)
             if f.exists():
@@ -224,7 +225,7 @@ def run(a) -> None:
     work = Path(a.out)
     if work.exists():
         shutil.rmtree(work)
-    shutil.copytree(bench, work / "ws", ignore=shutil.ignore_patterns("gold", "ref_products"))
+    copytree_ws(bench, work / "ws", ignore=shutil.ignore_patterns("gold", "ref_products"))
     env = {**os.environ, "GUJI_WORKSPACE": str(work / "ws"), "GUJI_PRODUCTS_DIR": str(work / "ws" / "products"),
            "GUJI_CODE_DRIFT": "warn", "GUJI_DATA_HOME": str(work / "datahome")}
     for vol, v in meta["vols"].items():

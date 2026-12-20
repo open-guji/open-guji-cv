@@ -8,6 +8,12 @@
 
 ## [未发版]
 
+## [0.11.34] - 2026-12-20
+
+> 发版说明（CV2）：PATCH，从 v0.11.33 切、只带 bench 拷贝硬链接这一个提交（dev 上其余未发版改动不带）。纯评测改动，**指纹不变**（check_fp_change --base v0.11.33 应 0 步变）。
+
+- **eval（纯评测，PATCH，指纹不变）**：bench 拷冻结工作区／借库改硬链接优先（新 `eval/linkcopy.py`：原图按后缀、`.borrowed` 全部走 `os.link`，跨盘或不支持退回 copy2；products 等会被管线重写的文件仍实拷）。修脉经 bench 在执行机 ENOSPC（pred/ws 整份拷含 data_full、借库 .borrowed 一次十几到二十 GB；GM2/MJ 12-20）。涉及 cut-2d／cut-rulers 等共用的 `cut.py`、`cut_warp.py`、`cut_perturb.py`、`cut_vol.py`、`read_vol.py`、`read_page.py` 与 `cut_bench.freeze/…` 拷原图。CV2 2026-12-20。
+
 ## [0.11.33] - 2026-12-20
 
 > 发版说明（CV0）：PATCH，从 dev 197f5dab 切。配底库 b42、manager ≥0.8.23（KX fill_second_opinion 配 manager dev b4b2dc0，随下个 manager 版）。
