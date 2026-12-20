@@ -989,6 +989,64 @@ def push_bottom_to_bar(binm: np.ndarray, bottom: HLine, verticals: list[VLine],
     return bottom, 0.0
 
 
+#: 下框贴粗黑条上沿重拟倾角（`reslope_bottom_to_bar`，2026-12-20，CV1，全上古文 005:30 等）：粗条（几十 px 厚）上联合搜索的倾角几乎不定
+#: （±0.03 内峰值只差 1%），半高宽评分偏爱极端倾角，线一头切进条里、另一头离条很远。判据：沿线 ±RB_WIN px 内、按 RB_STRIP px 宽的竖条
+#: 取「条上沿」（该条里墨占比 ≥RB_INK 的最上一行，其下 RB_THICK px 内墨占比都 ≥RB_INK），Theil-Sen 拟直线；有效条 ≥RB_MIN_STRIPS 个、
+#: 残差中位 ≤RB_RESID，且倾角与现有线差 ≥RB_MIN_DSLOPE 才换（线放在条上沿 −RB_MARGIN px）。
+RB_WIN = 160
+RB_STRIP = 120
+RB_INK = 0.8
+RB_THICK = 25
+RB_MIN_STRIPS = 8
+RB_RESID = 6.0
+RB_MIN_DSLOPE = 0.008
+RB_MARGIN = 3
+RB_MIN_DY = 12             # 倾角没差、但线落在条里（比条上沿低 ≥ 这么多 px，取页宽中点处）也换：001:123 线在 65px 条的中腰，条上半截落进列内
+
+
+def reslope_bottom_to_bar(binm: np.ndarray, bottom: HLine, verticals: list[VLine],
+                          width: int, height: int) -> tuple[HLine, bool]:
+    """下框线贴粗黑条上沿、倾角按条重拟。返回 (新线, 是否换了)。见 RB_* 常量注释。"""
+    from dataclasses import replace as _replace
+    if len(verticals) < 2:
+        return bottom, False
+    vx = sorted((width - 1) - v.x_at(height * 0.9) for v in verticals)
+    x0, x1 = int(vx[0]), min(int(vx[-1]), binm.shape[1])
+    pts = []
+    for a in range(x0, x1 - RB_STRIP + 1, RB_STRIP):
+        xc = a + RB_STRIP // 2
+        yc = int(round(bottom.y_at((width - 1) - xc)))
+        ylo, yhi = max(0, yc - RB_WIN), min(height - RB_THICK - 1, yc + RB_WIN)
+        if yhi <= ylo:
+            continue
+        frac = binm[ylo:yhi + RB_THICK + 1, a:a + RB_STRIP].mean(1) >= RB_INK
+        n = yhi - ylo
+        for i in range(n):
+            if frac[i:i + RB_THICK].all():
+                pts.append((xc, ylo + i))
+                break
+    if len(pts) < RB_MIN_STRIPS:
+        return bottom, False
+    xs = np.array([p[0] for p in pts], float)
+    ys = np.array([p[1] for p in pts], float)
+    sl = [(ys[j] - ys[i]) / (xs[j] - xs[i]) for i in range(len(xs)) for j in range(i + 1, len(xs)) if xs[j] != xs[i]]
+    b_img = float(np.median(sl))                    # y 随图 x 的斜率（图 x 向右）
+    a_img = float(np.median(ys - b_img * xs))
+    if float(np.median(np.abs(ys - (a_img + b_img * xs)))) > RB_RESID:
+        return bottom, False
+    new_slope = -b_img                              # 新坐标 x 向左递增
+    xm = float(np.median(xs))
+    dy_mid = bottom.y_at((width - 1) - xm) - (a_img + b_img * xm)   # >0＝现有线比条上沿低（在条里）
+    if abs(new_slope - bottom.slope) < RB_MIN_DSLOPE and dy_mid < RB_MIN_DY:
+        return bottom, False
+    # 条上沿未必是直的（009:24 条沿弯，中位截距拟出的线在边列处比条沿高 52px）：线要在所有内点条的上沿之上、又尽量贴它——
+    # 截距取内点（离拟合 ≤3×RB_RESID）里最靠上的那条沿，线不压进条里，也不会比最近的沿高出弯曲量以外
+    inl = np.abs(ys - (a_img + b_img * xs)) <= 3 * RB_RESID
+    a_use = float(np.min((ys - b_img * xs)[inl])) if inl.any() else a_img
+    y_right = a_use + b_img * (width - 1) - RB_MARGIN
+    return _replace(bottom, y_at_right=float(y_right), slope=float(new_slope)), True
+
+
 #: 下框被图截掉（`open_bottom_edge`，2026-12-16，CV2）：界行竖线越过「下框线」一直通到图底 ⇒ 真下框不在图里（图在这页下边截了），
 #: 找到的「下框线」是文字间隙／字密度峰（没有下框条时 find_horizontal_border 只能取带里最强的峰）。
 #: 判据：下框线以下 OPEN_BOTTOM_SKIP px 到图底前 OPEN_BOTTOM_TAIL px 之间至少 OPEN_BOTTOM_MIN_ROWS 行，版心内（最外两条界行
@@ -2019,6 +2077,7 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
                     head_raise_notch: bool = False,
                     head_raise_fit: bool = False,
                     bottom_open_edge: bool = False,
+                    bottom_bar_reslope: bool = False,
                     outer_scale: bool = False,
                     top_snap_bar: bool = False,
                     head_raise_pretrack: bool = False,
@@ -2148,6 +2207,8 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
         bottom, bottom_pushed = push_bottom_to_bar(binm_new, bottom, verticals, w, h)
     else:
         bottom_pushed = 0.0
+    if bottom_bar_reslope and bottom_hint is None:
+        bottom, _ = reslope_bottom_to_bar(binm_new, bottom, verticals, w, h)
     if bottom_open_edge and bottom_hint is None:
         bottom, _ = open_bottom_edge(binm_new, bottom, verticals, w, h)
     if inner_pull and (frame_layers or {}).get("bottom") == 2 and bottom_hint is None:

@@ -143,3 +143,19 @@ def test_edge_half_first_param_default_not_dumped():
     from open_guji_cv.steps.border_detect import BorderDetectParams
     assert "edge_half_first" not in BorderDetectParams().model_dump()
     assert BorderDetectParams(edge_half_first=True).model_dump()["edge_half_first"] is True
+
+
+def test_reslope_bottom_to_bar_fits_bar_top_edge():
+    """粗黑条（40px 厚、真倾角 0.01）上现有线倾角给错（0.03）：按条上沿重拟。"""
+    import numpy as np
+    from open_guji_cv.impl.keben.border import reslope_bottom_to_bar
+    from open_guji_cv.seg.frame_types import HLine, VLine
+    h, w = 1200, 2000
+    binm = np.zeros((h, w), np.uint8)
+    for x in range(w):
+        top = int(900 - 0.01 * x)           # 图 x 向右、条上沿升高
+        binm[top:top + 40, x] = 1
+    bottom = HLine(y_at_right=880.0, slope=0.03, kind="bottom")
+    vs = [VLine(x_at_top=100.0, slope=0.0), VLine(x_at_top=1900.0, slope=0.0)]
+    new, changed = reslope_bottom_to_bar(binm, bottom, vs, w, h)
+    assert changed and abs(new.slope - 0.01) < 0.003

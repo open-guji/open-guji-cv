@@ -8,6 +8,14 @@
 
 ## [未发版]
 
+## [0.11.35] - 2026-12-20
+
+> 发版说明（CV0）：PATCH，从 dev 942ef031 切。配底库 b42、manager ≥0.8.23。
+> - **指纹变更：free 版式 cell_cut 起过期**（幼學、字貫；CV2 942ef031 `cell_cut.flat_fix` 缺省关，代码改了按真变化处理）。刻本链 0 步变。
+> - `cell_cut.flat_fix`（CV2，缺省关）：小注线上紧贴字顶的细横条（书名框顶边线）丢弃，被拆笔画的扁格（「三」拆成「一＋二」）并格。字貫升钉后写 `params.cell_cut: {flat_fix: true}` 重切。
+> - `border_detect.bottom_bar_reslope`（CV1，缺省关，全上古文 005:30／001:123／009:24）：下框按粗条上沿重拟倾角；指纹不变。
+> - 另：页缘半列诊断脚本、rerun_prep.sh 支持非 root 执行机。
+
 ## [0.11.34] - 2026-12-20
 
 > 发版说明（CV2）：PATCH，从 v0.11.33 切、只带 bench 拷贝硬链接这一个提交（dev 上其余未发版改动不带）。纯评测改动，**指纹不变**（check_fp_change --base v0.11.33 应 0 步变）。
@@ -23,6 +31,7 @@
 
 - PATCH（12-20，KX 康熙字典第 3 册，GUJI-797；**指纹变更：无**（缺省关时产物逐字节同，align_ref／align_ref_fill 已登 code_equiv，03 册 8 页））：新参数 `align_ref.fill_second_opinion`（缺省关、不进参数 dump，须 `page_fill: 3`）——主参校本有字的格，`use: fill` 补缺本读法字面不同就写进 `PageAlignRef.ref_fill` 当点校候选（`align_ref_fill.second_opinion`）；不动 `chars`／`coord`／`ref_hint`／`cell_ref_kind`，放行集合不变。见 `doc/开关登记表.md`；测试 `tests/decide/test_align_ref_fill.py`（6 条）。
 
+- PATCH（新开关 `border_detect.bottom_bar_reslope`，缺省关、不进 dump；CV1 12-20）：下框落在几十 px 厚的粗黑条上时联合搜索倾角几乎不定（±0.03 内峰值只差 1%），半高宽评分取到极端倾角，线一头切进条里，条落进列内成末格（全上古文 005:30：slope 0.031，真条约 0.0125）。开了就沿线 ±160px 取「条上沿」按竖条拟 Theil-Sen 直线，倾角差 ≥0.008，或倾角没差但线落在条里（比条上沿低 ≥12px，001:123 线在 65px 条中腰）才换；线截距取内点条沿里最靠上的一条（条沿弯时不压进条、也不比最近的沿高出弯曲量以外，009:24 中位截距在边列比条沿高 52px，改后 13px）。005 全册 164 页开后 43 页下框有变（多为 double→single，p30 改成 slope 0.0125/y 5830），**只有 005:30 看过图，整册开前请 SGW 抽查**。关着产物不变：010 册 180 页逐页一致，已登 code_equiv（steps.border_detect、impl.keben.border）。
 ## [0.11.32] - 2026-12-20
 
 > 发版说明（CV0）：PATCH，从 dev 0a961e35 切。配底库 b42、manager ≥0.8.23。
