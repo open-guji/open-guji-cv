@@ -8,11 +8,18 @@
 
 ## [未发版]
 
+## [0.11.32] - 2026-12-20
+
+> 发版说明（CV0）：PATCH，从 dev 0a961e35 切。配底库 b42、manager ≥0.8.23。
+> - **指纹变更：column_geometry 起过期**（CV1 定：col_kind_relax 在 v0.11.18–31 正式版写死开，现缺省关，认真变化；align_ref 指纹另变（fuzzy_replace 缺省关）也在其下游，一并算过期）。border_detect 已登 code_equiv 不变。
+> - 需要保留版心放宽的页，各书用 `page_switches`（step: column_geometry, set {col_kind_relax: true}）按页重开：新唐书12 约 11 页、三国志03 p135/151/167/197、汉书13:60。组层不写该开关。
+> - 修全上古文（SGW）密墨本 94 列整列误杀；另带 edge_half_first（三国志 T5）、align_ref.fuzzy_replace（KX）、frame_detect 人钉列找框（#2832）、row_segment 压印题名列路由（汉书 p2）、seg.ring_read（#2828 已随 v0.11.30）、夹注并排两小字判据、形近字组（康熙 13 对、冇有）等。
+
 - PATCH（新参数 `column_geometry.col_kind_relax`，缺省关、不进参数 dump，缺省产物同 c60fd4b；CV1 12-20，修 0900de28 在全上古文密墨本误杀正文列）：12-16 的版心兜底两路放宽（窄边鱼尾 ≥0.72 且高 0.20、整宽贴边列峰 ≥0.93 且高 0.25）在密墨本里贴边正文列峰也 0.9–1.0，SGW 007 等 94 列整列 cells=0（007:145:13 是真正文列）。现改为 `col_kind_relax` 开关（缺省关，列线与 col_kind 回到 c60fd4b 行为），**文渊阁套书缺省写开**（新唐书 12 约 11 页窄边、三国志 03 共 4 页整宽版心，汉书 0 误报）；放宽路量峰前先抹掉贯通粗竖条（`fishtail_peak(debar=0.5)`）。split 0.75／版心窄边 0.85 倍（c60fd4b）不变。007 的 14 个误杀样例页缺省复验全回基线。**指纹变更：column_geometry 代码哈希变、产物对 0900de28 之后重跑的册有变，对 c60fd4b 逐字节同；开关写开的册 column_geometry 起过期。**
   - **更正（CV1 12-20，按 CV0）**：套书/组层不写 `col_kind_relax`（组层一开 22 本书整册从 column_geometry 过期）；受益页（新唐书12 约11页、三国志03 4页、汉书13:60）用 `page_switches`（step: column_geometry, set {col_kind_relax: true}）按页开。v0.11.18–31 正式版里放宽写死开，本条走 (a)：认真变化，**指纹变更：column_geometry 起过期**，受影响页按 page_switches 开回 relax 与 main 对齐，不登 code_equiv。
 
-- PATCH（12-19，WYG 三国志线 T5「页缘半列」；**指纹变更：border_detect 起过期（改了该步源码），缺省关时产物逐字节同，code_equiv 待登记**）：`border_detect` 新开关 `edge_half_first`（缺省关，不进参数 dump，按页开用 `page_switches` step=border_detect）与 `impl/keben/crop_fix.fix_edge_half_first`——页图右缘把首列裁成半列、探出的 `expected_cols` 列实为「整列＋版心侧一条」时，在页图右边补一条线、版心侧末列标 `kind=banxin`，首列得到格网、整页列与整理本行对齐（三国志 12:47、13:179 一类「整页错一列」页，此前只能靠 `row_offset` 挪整理本行，首列半列仍无格）。判据：线数恰为 expected_cols+1、其余列宽匀、首线离页图右边 0.55–1.0 倍列距且余白条有字墨（去掉占条高 ≥45% 的粗外框竖线后墨占比 ≥3%）、末列宽 0.7–1.35 倍列距；不符逐位不变。⚠️ 版心在页图右侧的页，余白条里是版心字、形态相同，几何分不开——只能按页开（用 `align_ref` coord_note「整页错一列」清单与几何判据取交集，看叠框图确认）。测试 `tests/impl/test_crop_fix.py`（4 条）。
-- MINOR（12-19，KX 康熙字典第 4 册 ref_gap，缺省关、关时产物逐字节不变）：`align_ref.fuzzy_replace`——difflib 缺口区内按格候选／异体／形近字组逐字再配（新模块 `steps/align_ref_fuzzy.py`，`code_deps` 登记），参校字在本格候选里的进 `chars`（`src=fuzzy`），其余只记 `ref_hint`；见 `doc/开关登记表.md`。
+- PATCH（12-19，WYG 三国志线 T5「页缘半列」；**指纹变更：无**（缺省关时产物逐字节同，CV0 後漢書 31 九页登 code_equiv））：`border_detect` 新开关 `edge_half_first`（缺省关，不进参数 dump，按页开用 `page_switches` step=border_detect）与 `impl/keben/crop_fix.fix_edge_half_first`——页图右缘把首列裁成半列、探出的 `expected_cols` 列实为「整列＋版心侧一条」时，在页图右边补一条线、版心侧末列标 `kind=banxin`，首列得到格网、整页列与整理本行对齐（三国志 12:47、13:179 一类「整页错一列」页，此前只能靠 `row_offset` 挪整理本行，首列半列仍无格）。判据：线数恰为 expected_cols+1、其余列宽匀、首线离页图右边 0.55–1.0 倍列距且余白条有字墨（去掉占条高 ≥45% 的粗外框竖线后墨占比 ≥3%）、末列宽 0.7–1.35 倍列距；不符逐位不变。⚠️ 版心在页图右侧的页，余白条里是版心字、形态相同，几何分不开——只能按页开（用 `align_ref` coord_note「整页错一列」清单与几何判据取交集，看叠框图确认）。测试 `tests/impl/test_crop_fix.py`（4 条）。
+- PATCH（12-19，KX 康熙字典第 4 册 ref_gap，缺省关、关时产物逐字节不变；新开关缺省关按惯例走 PATCH）：`align_ref.fuzzy_replace`——difflib 缺口区内按格候选／异体／形近字组逐字再配（新模块 `steps/align_ref_fuzzy.py`，`code_deps` 登记），参校字在本格候选里的进 `chars`（`src=fuzzy`），其余只记 `ref_hint`；见 `doc/开关登记表.md`。
 
 - PATCH（12-19，后汉书线 T3，不进指纹：新增纯函数模块、不接任何 Step）：新增 `seg/jiazhu_pair.py`——夹注与大字交界「大字格里其实是并排两小字」的几何判据 R1（`pair_in_cell`／`candidates_in_column`，只当候选，左右结构大字会误报，须看叠框图再 `guji seg pin --kind 槽=jiazhu` 钉）；测试 `tests/seg/test_jiazhu_pair.py`（7 条）。后汉书 32 册扫出 24 候选、21 真错，已钉。
 
