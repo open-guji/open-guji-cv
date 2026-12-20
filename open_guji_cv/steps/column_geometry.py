@@ -268,7 +268,7 @@ class ColumnGeometryStep(Step):
                         peaks[(col, debar)] = None
                 return peaks[(col, debar)]
 
-            def _fishtail(col: int, narrow: bool = False, mid: bool = False) -> bool:
+            def _fishtail(col: int, narrow: bool = False, mid: bool = False, band: bool = False) -> bool:
                 if (narrow or mid) and not p.col_kind_relax:
                     narrow = mid = False                 # 放宽两路缺省关（col_kind_relax）：narrow 列照旧走严判据
                 relaxed = narrow or mid                  # 放宽两路：先抹掉贯通粗竖条再量（贴边正文列旁的粗版框条不当鱼尾）
@@ -279,6 +279,9 @@ class ColumnGeometryStep(Step):
                 inner = [c.col for c in cand][1:-1] if (p.fishtail_relative and len(cand) > 3) else []
                 others = [v for v in (_peak(k) for k in inner[:6]) if v is not None]
                 inner_all = [v for v in (_peak(k, True) for k in [c.col for c in cand][1:-1][:6]) if v is not None] if (len(cand) > 3 and relaxed) else []
+                if band and not relaxed:                 # 0.80–0.85 倍窄边档（c60fd4b 放宽）：严密度＋比同页正文列高 ≥FISHTAIL_MARGIN_MID
+                    ref = [v for v in (_peak(k) for k in [c.col for c in cand][1:-1][:6]) if v is not None] if len(cand) > 3 else []
+                    return mine >= FISHTAIL_DENSITY and (not ref or mine - float(np.median(ref)) >= FISHTAIL_MARGIN_MID)
                 if mid:                                  # 版心被格网拉成整宽列：严密度＋比同页正文列高 ≥FISHTAIL_MARGIN_MID
                     return bool(inner_all) and mine >= FISHTAIL_DENSITY and mine - float(np.median(inner_all)) >= FISHTAIL_MARGIN_MID
                 return has_fishtail_peak(mine, others, inner_all if narrow else [])

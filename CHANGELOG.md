@@ -16,6 +16,7 @@
 > - 需要保留版心放宽的页，各书用 `page_switches`（step: column_geometry, set {col_kind_relax: true}）按页重开：新唐书12 p33/147/161/169/179（CV1 12-20 按工作区配置逐页实测 185 页；原「约 11 页」清单是裸册配置结果、作废）；三国志03 p135/151/167/197、汉书13:60 为裸册配置结果、**未复核**。组层不写该开关。
 > - 修全上古文（SGW）密墨本 94 列整列误杀；另带 edge_half_first（三国志 T5）、align_ref.fuzzy_replace（KX）、frame_detect 人钉列找框（#2832）、row_segment 压印题名列路由（汉书 p2）、seg.ring_read（#2828 已随 v0.11.30）、夹注并排两小字判据、形近字组（康熙 13 对、冇有）等。
 
+- PATCH（CV1 12-20）：`seg/col_kind` 窄边严路在 0.80–0.85 倍档（c60fd4b 放宽出来的）要再比同页正文列中位高 ≥0.25（`FISHTAIL_MARGIN_MID`）才认版心，全上古文 011:110 col1（0.846 倍、卷题大字笔画峰 0.99、正文中位 0.80）不再误判；汉书12:37（0.80 倍真版心）复验仍认。≤0.80 倍窄边与其余档不变。**指纹变更：col_kind_guess 开着的册 column_geometry 起过期（只会少认 0.80–0.85 档里峰差不足的列）。**
 - PATCH（新参数 `column_geometry.col_kind_relax`，缺省关、不进参数 dump，缺省产物同 c60fd4b；CV1 12-20，修 0900de28 在全上古文密墨本误杀正文列）：12-16 的版心兜底两路放宽（窄边鱼尾 ≥0.72 且高 0.20、整宽贴边列峰 ≥0.93 且高 0.25）在密墨本里贴边正文列峰也 0.9–1.0，SGW 007 等 94 列整列 cells=0（007:145:13 是真正文列）。现改为 `col_kind_relax` 开关（缺省关，列线与 col_kind 回到 c60fd4b 行为），**文渊阁套书缺省写开**（新唐书 12 约 11 页窄边、三国志 03 共 4 页整宽版心，汉书 0 误报）；放宽路量峰前先抹掉贯通粗竖条（`fishtail_peak(debar=0.5)`）。split 0.75／版心窄边 0.85 倍（c60fd4b）不变。007 的 14 个误杀样例页缺省复验全回基线。**指纹变更：column_geometry 代码哈希变、产物对 0900de28 之后重跑的册有变，对 c60fd4b 逐字节同；开关写开的册 column_geometry 起过期。**
   - **更正（CV1 12-20，按 CV0）**：套书/组层不写 `col_kind_relax`（组层一开 22 本书整册从 column_geometry 过期）；受益页（新唐书12 约11页、三国志03 4页、汉书13:60）用 `page_switches`（step: column_geometry, set {col_kind_relax: true}）按页开。v0.11.18–31 正式版里放宽写死开，本条走 (a)：认真变化，**指纹变更：column_geometry 起过期**，受影响页按 page_switches 开回 relax 与 main 对齐，不登 code_equiv。
 

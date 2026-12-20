@@ -142,3 +142,21 @@ def test_banxin_stretched_to_full_width_edge_col_v012():
     assert guess_col_kinds(cols, widths, ft)[-1].kind == "body" and not asked           # 缺省不问
     assert guess_col_kinds(cols, widths, ft, mid_ok=True)[-1].kind == "banxin"
     assert (9, False, True) in asked
+
+
+def test_narrow_080_085_band_needs_margin_over_body():
+    """0.80–0.85 倍窄边档（c60fd4b 放宽）：峰高但比正文列中位高不足 0.25 就不认（全上古文 011:110，卷题大字笔画峰 0.99、正文中位 0.80）。"""
+    from open_guji_cv.seg.col_kind import guess_col_kinds
+    widths = [204.0] + [241.0] * 8
+    cols = list(range(1, 10))
+    calls = []
+
+    def ft(col, narrow=False, mid=False, band=False):
+        calls.append((col, narrow, band))
+        return band and False or (not band)
+
+    out = guess_col_kinds(cols, widths, ft)
+    assert out[0].kind == "body" and (1, True, True) in calls
+    # 老式三参回调不认 band：仍按旧行为问到（兼容）
+    out2 = guess_col_kinds(cols, widths, lambda col, narrow=False, mid=False: True)
+    assert out2[0].kind == "banxin"
