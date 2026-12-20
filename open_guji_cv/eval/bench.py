@@ -260,10 +260,12 @@ class BenchResult:
     seconds: float = 0.0
     #: 可信门结果（`trust_check`）：{"ok": bool, "missing_rate": …, "max_missing": …, "why": [...]}
     trust: dict = field(default_factory=dict)
+    primary_dir: str = ""                  # 主指标好方向（min／max／空），execute 从 spec 填；写进 result.json 的 primary.dir
 
     def to_json(self) -> dict:
         return {"bench": self.bench, "schema": SCHEMA, "book": self.book, "vols": self.vols, "n": self.n,
-                "primary": {"name": self.primary, "value": self.metrics.get(self.primary)},
+                "primary": {"name": self.primary, "value": self.metrics.get(self.primary),
+                            **({"dir": self.primary_dir} if self.primary_dir else {})},
                 "metrics": self.metrics, "guards": self.guards, "status": self.status, "reason": self.reason,
                 "against": self.against, "env": self.env, "seconds": round(self.seconds, 1),
                 **({"trust": self.trust} if self.trust else {})}
@@ -534,6 +536,7 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
     r = spec.score(ctx, pred)
     r.env = {**ctx.env, **r.env}
     r.env["score_rev"] = spec.score_rev
+    r.primary_dir = spec.primary_dir
     if os.environ.get("GUJI_CORPUS_DRIFT", "").lower() == "warn":
         r.env["corpus_drift_warn"] = True                # 可信门第 6 条判 failed
     if "config" in spec.needs:
