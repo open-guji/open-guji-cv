@@ -155,13 +155,15 @@ def test_empty_column_has_no_content_x():
     assert cc.flags == ["free", "block:1a", "empty"]
 
 
-def test_pair_rows_pairs_by_overlap_not_index():
-    """夹注 a/b 两线格数不等时按行重叠配格位（缺省按序号配会错位）。"""
-    from types import SimpleNamespace as NS
-    from open_guji_cv.steps.free_to_cells import _pair_rows
-    a = [NS(n="a1"), NS(n="a2"), NS(n="a3")]
-    b = [NS(n="b1"), NS(n="b3")]
-    boxes = {id(a[0]): (0, 0, 9, 90), id(a[1]): (0, 100, 9, 110), id(a[2]): (0, 200, 9, 290),
-             id(b[0]): (0, 5, 9, 95), id(b[1]): (0, 205, 9, 295)}
-    got = [[c.n for c in g] for g in _pair_rows(a, b, boxes)]
-    assert got == [["a1", "b1"], ["a2"], ["a3", "b3"]]
+def test_flat_cells_dropped_after_pairing_ab():
+    """rule_seg=-1 的框顶线先参与 a/b 按序号配格位，配完再丢，同列其余格位的配对不错位。"""
+    from open_guji_cv.products.kinds.free_layout import FreeCellRec
+    from open_guji_cv.steps.free_to_cells import column_cells
+
+    def cell(order, kind, y0, y1, seg=0):
+        return FreeCellRec(col=1, order=order, kind=kind, zone=1, rule_seg=seg, box=(0, y0, 9, y1), ink=50)
+    cs = [cell(1, "jiazhu_a", 0, 90), cell(2, "jiazhu_a", 100, 110, -1), cell(3, "jiazhu_a", 120, 210),
+          cell(4, "jiazhu_b", 0, 90), cell(5, "jiazhu_b", 100, 190), cell(6, "jiazhu_b", 200, 290)]
+    boxes = {id(c): tuple(map(float, c.box)) for c in cs}
+    cc = column_cells(1, cs, boxes, None, 40)
+    assert [(c.slot, c.sub) for c in cc.cells] == [(1, "a"), (1, "b"), (2, "b"), (3, "a"), (3, "b")]

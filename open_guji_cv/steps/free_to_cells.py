@@ -45,7 +45,6 @@ class FreeToCellsParams(BaseModel):
     edge_band: int = 25            # 列上下两端这么高内的长横墨（分栏线、框线）抹白
     edge_line: int = 150           # 横墨连续这么长才算线（px）
     pad: int = 2                   # 列图在左右缝外各留几 px（= `free_cells.straighten` 的 pad）
-    pair_by_rows: bool = False     # 夹注 a/b 两线配成格位：缺省按序号一一配（a 第 i 格配 b 第 i 格）；True 按行重叠配（两线格数不等时序号会错位，格位界与收框跟着错，cell_cut.flat_fix 丢线后尤甚）
 
 
 def _clean_mask(gray: np.ndarray, fc: FreeColumns, p: FreeToCellsParams) -> np.ndarray:
@@ -84,27 +83,8 @@ def _to_col(c: FreeCellRec, W: int, xa: int, L: np.ndarray, y0: int) -> tuple[fl
     return float(int(round(x0)) - dx), float(cy0), float(int(round(x1)) + 1 - dx), float(cy1)
 
 
-def _pair_rows(a: list[FreeCellRec], b: list[FreeCellRec], boxes: dict[int, tuple]) -> list[list[FreeCellRec]]:
-    """a、b 两线（各自已按 y 排序）按行重叠配对；不重叠的各自成格位。"""
-    out: list[list[FreeCellRec]] = []
-    i = j = 0
-    while i < len(a) or j < len(b):
-        if i >= len(a):
-            out.append([b[j]]); j += 1; continue
-        if j >= len(b):
-            out.append([a[i]]); i += 1; continue
-        ya, yb = boxes[id(a[i])], boxes[id(b[j])]
-        if min(ya[3], yb[3]) > max(ya[1], yb[1]):
-            out.append([a[i], b[j]]); i += 1; j += 1
-        elif ya[3] <= yb[1]:
-            out.append([a[i]]); i += 1
-        else:
-            out.append([b[j]]); j += 1
-    return out
-
-
 def column_cells(col: int, cells: list[FreeCellRec], boxes: dict[int, tuple], mapper: ColumnMapper | None,
-                 wc: int, label: str = "", pair_by_rows: bool = False) -> ColumnCells:
+                 wc: int, label: str = "") -> ColumnCells:
     """一列的 free 字格（已按读序）→ `ColumnCells`。`boxes`：id(cell) → 列图框。"""
     groups: list[list[FreeCellRec]] = []          # 每组一个格位
     by_zone: dict[int, list[FreeCellRec]] = {}
@@ -116,14 +96,13 @@ def column_cells(col: int, cells: list[FreeCellRec], boxes: dict[int, tuple], ma
             a = sorted((c for c in zc if c.kind == "jiazhu_a"), key=lambda c: boxes[id(c)][1])
             b = sorted((c for c in zc if c.kind == "jiazhu_b"), key=lambda c: boxes[id(c)][1])
             rest = [c for c in zc if c.kind not in SUB]
-            if pair_by_rows:
-                groups.extend(_pair_rows(a, b, boxes))
-            else:
-                for i in range(max(len(a), len(b))):
-                    groups.append([x for x in (a[i] if i < len(a) else None, b[i] if i < len(b) else None) if x])
+            for i in range(max(len(a), len(b))):
+                groups.append([x for x in (a[i] if i < len(a) else None, b[i] if i < len(b) else None) if x])
             groups.extend([c] for c in rest)
         else:
             groups.extend([c] for c in zc)
+    # cell_cut.flat_fix 标出的框顶线（rule_seg=-1）：a/b 配好格位之后再丢，同列其余格位的配对不受影响
+    groups = [g2 for g2 in ([c for c in g if c.rule_seg >= 0] for g in groups) if g2]
     groups.sort(key=lambda g: min(boxes[id(c)][1] for c in g))
     flags = ["free"] + ([f"block:{label}"] if label else [])
     if not groups:
@@ -202,7 +181,7 @@ class FreeToCellsStep(Step):
             mine = sorted((c for c in fcells.cells if c.col == col.col), key=lambda c: c.order)
             boxes = {id(c): _to_col(c, W, xa, L, y0) for c in mine}
             cols.append(column_cells(col.col, mine, boxes, ColumnMapper.of(W, rec), wc,
-                                     label.get(col.block, str(col.block)), p.pair_by_rows))
+                                     label.get(col.block, str(col.block))))
         periods = [c.period for c in cols if c.period]
         return {"column_windows": PageWindows(page=page, page_size=(int(W), int(H)), vline_segments=1,
                                               denoised=False, columns=recs),
