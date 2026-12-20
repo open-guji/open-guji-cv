@@ -64,10 +64,14 @@ FISHTAIL_MARGIN_LOOSE = 0.20
 #: 版心当末列（列宽 0.85–1.5 倍的贴边「正常宽」列，版心被格网拉成整列；三国志 03:151/197 版心鱼尾峰值 1.0、同页正文列中位 0.6）：
 #: 贴边列任何宽度都问一次鱼尾，但正常宽的要 严密度 ≥0.93 **且**比同页正文列中位高 ≥`FISHTAIL_MARGIN_MID`（0.25）才认。
 FISHTAIL_MARGIN_MID = 0.25
+#: 放宽两路（窄边放宽、整宽）量峰值前先抹掉贯通整列的粗竖条：沿列高墨占比 ≥ 此值的 x（鱼尾块只占列高一小段，粗版框条占满）
+FISHTAIL_DEBAR = 0.5
 
 
-def fishtail_peak(img: np.ndarray, ref_w: float, top: float, bottom: float, ink_threshold: int = 128) -> float:
-    """列图里上下版框之间最浓的 `FISHTAIL_WIN`×`FISHTAIL_WIN`（× 正文列宽）方窗的墨占比（0~1）；图太小返回 0。"""
+def fishtail_peak(img: np.ndarray, ref_w: float, top: float, bottom: float, ink_threshold: int = 128,
+                  debar: float | None = None) -> float:
+    """列图里上下版框之间最浓的 `FISHTAIL_WIN`×`FISHTAIL_WIN`（× 正文列宽）方窗的墨占比（0~1）；图太小返回 0。
+    `debar`：给了就先把「沿列高墨占比 ≥ debar 的 x 位置」（贯通整列的粗版框竖条）抹白再量，防贴边正文列旁的粗框条被当鱼尾（SGW 007:145:13，CV1 12-20）。"""
     if img is None or img.size == 0 or not ref_w or ref_w <= 0:
         return 0.0
     g = img if img.ndim == 2 else img[..., 0]
@@ -79,6 +83,8 @@ def fishtail_peak(img: np.ndarray, ref_w: float, top: float, bottom: float, ink_
         return 0.0
     win = max(8, int(FISHTAIL_WIN * ref_w))
     ink = (g[y0:y1] < ink_threshold).astype(np.float32)
+    if debar is not None and ink.shape[0] > 0:
+        ink[:, ink.mean(axis=0) >= debar] = 0.0
     if ink.shape[0] < win or ink.shape[1] < win:
         return 0.0
     ii = np.pad(ink, ((1, 0), (1, 0))).cumsum(0).cumsum(1)

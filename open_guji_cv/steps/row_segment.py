@@ -1983,6 +1983,17 @@ class RowSegmentParams(BaseModel):
         return self
 
 
+def _sealed_title_trial(pc: PageCells, sealed: set[int], refs: dict) -> set[int]:
+    """压印的题名列里该试去印点重切的：有整理本行（单一纯文本、字数已知），且格网切出的非空白格数≠字数。"""
+    import re
+
+    def n_ref(c: int) -> int:
+        line = refs.get(c)
+        return -1 if not line or "<" in line else len(re.sub(r"[\s\u3000]", "", line))
+    return {cc.col for cc in pc.columns if cc.col in sealed and n_ref(cc.col) > 0
+            and sum(1 for x in cc.cells if x.kind != "blank") != n_ref(cc.col)}
+
+
 @register_step
 class RowSegmentStep(Step):
     spec = StepSpec(
@@ -3109,12 +3120,23 @@ class RowSegmentStep(Step):
             if cc.col in cols and qs and any(
                     s[0] < max(x for x, _ in qs) and min(x for x, _ in qs) < s[2] for s in seals):
                 sealed.add(cc.col)
+        pr = p
         if not p.roster_seal_despeckle:
+            trial: set[int] = set()
+            if p.roster_title_dp and sealed:
+                # 题名 DP 开着、没写去印点：压在印泥区里的题名列不一刀切地不管——整理本字数已知，格网切出的格数≠字数的列（汉书 p2
+                # 20 字「唐正議大夫行…顔師古注」注行切成 18／19 格、错相，13/11/21/02 册；印泥区 stain 框盖满整页，每列都算「压印」）
+                # 按去印点（k=3）试切一次；去印点后切出残点格、格数≠字数、列端是印边残点的由 `_run_roster` 退回格网（原有的闸）。
+                # 格网切格数本来＝字数的列不动（几何本就没毛病，免得动了人裁过的格）。
+                trial = _sealed_title_trial(pc, sealed, refs or {})
             cols -= sealed
-            sealed = set()
+            sealed = trial
+            cols |= trial
+            if trial:
+                pr = p.model_copy(update={"roster_seal_despeckle": 3})
         if not cols:
             return pc
-        got = {cc.col: cc for cc in self._run_roster(ctx, p, page, gate, wins, only=cols,
+        got = {cc.col: cc for cc in self._run_roster(ctx, pr, page, gate, wins, only=cols,
                                                      despeckle=sealed).columns if cc.ok}
         if p.roster_title_dp:
             got = self._title_col_guard(ctx, p, page, gate, wins, pc, got, refs or {}, sealed, header_cols, hkw)

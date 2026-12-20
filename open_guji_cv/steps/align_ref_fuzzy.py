@@ -1,0 +1,175 @@
+"""4a 对位的「近形模糊配对」（`align_ref.fuzzy_replace`，2026-12-19，KX 康熙字典第 4 册 ref_gap）。
+
+## 问题
+
+`label_page` 用 difflib 对「载体串（每格取库／OCR 首位）」与参校文：`equal` 全收，等长 `replace`
+段长 ≤3 且被 `equal` 夹住才收，**其余 replace 一律整段丢弃**（`align_label.label_page` 注释）。
+刻本异体多、载体首位常错，于是出现大量「参校本这里有字，却没配给任何格」：
+
+- 不等长 replace 块：载体 3 格、参校 1 字（左右结构被切成两格、圈内叠写数字、四库本缩略）；
+- 等长但没被 equal 夹住／段长 >3 的 replace 块（`點妍䧢隅` 对 `㸃姸嘔喁`，每一对都是异体／近形）。
+
+这些格进待审的原因是 `ref_gap`（无参校），其实参校字就在旁边，只是粒度太粗没配上。
+第 4 册第 6 版：待审 835 格里 ref_gap 229，其中约 135 格参校有字却没配上。
+
+## 做法
+
+在 difflib 的**非 equal 区段**（相邻的 replace/insert/delete 合并成一个「缺口区」）里，按近形相似度
+逐字再配一遍（加权最长公共子序列），不再要求等长：
+
+- 缺口区要被 equal 夹住（同 `replace_len_gate`：一侧 equal ≥2 字，另一侧 ≥1 字），载体侧长度 ≤ `fuzzy_max_len`；
+  页边缺口区（页末没有后续 equal、页首没有前序 equal）贴边一侧 equal ≥2 即可，参校窗口只取贴边的 len+2 字；
+- 载体格 i 与参校字 r 的相似度 `sim(i, r)`（用格自己的候选，不只是首位）：
+  - 1.0 参校字就是首位（本来是 equal）；
+  - 0.9 参校字在该格的库／OCR 候选前 `fuzzy_topk` 名里（名次越靠后略降）；
+  - 0.85 参校字与首位互为异体（`variants.are_variants`）；
+  - 0.7 参校字与首位同属注册字组／形近字组或 `look_alike`；
+  - 否则 0（不配）；
+- 只收 `sim ≥ fuzzy_min_sim` 的配对；其余格照旧不给参校字；
+- `sim ≥ fuzzy_chars_sim`（缺省 0.9，即只有参校字就在这格自己的候选里）的写进 `chars`（`align_op="replace"`，`ref_run`＝缺口区载体侧长度，`src="fuzzy"`），
+  之后照常过库证据闸 `lib_gate`；更弱的只记 `ref_hint`＋`cell_ref_kind="diff"`（点校候选，不进放行链，
+  守 12-10「机器字≠参校字不得盲读」）。
+
+缺省关（`fuzzy_replace: false`），关时产物逐字节不变。只对 `witness_strategy="legacy"` 的整页 8-gram 对位页生效，
+已有对位字／坐标对位字／补缺字的格一个不动。
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass
+class Gap:
+    """difflib 非 equal 区段合并后的缺口区：载体 `[q1,q2)`，参校窗口 `[r1,r2)`，两侧贴身 equal 长度。"""
+    q1: int
+    q2: int
+    r1: int
+    r2: int
+    prev_run: int
+    next_run: int
+
+
+def gap_regions(ops: list[tuple]) -> list[Gap]:
+    """把 `get_opcodes()` 里连续的非 equal 段合并成缺口区，并算两侧贴身 equal 的长度（页首／页末为 0）。"""
+    out: list[Gap] = []
+    n = len(ops)
+    k = 0
+    while k < n:
+        if ops[k][0] == "equal":
+            k += 1
+            continue
+        j = k
+        while j + 1 < n and ops[j + 1][0] != "equal":
+            j += 1
+        q1, r1 = ops[k][1], ops[k][3]
+        q2, r2 = ops[j][2], ops[j][4]
+        prev_run = ops[k - 1][2] - ops[k - 1][1] if k > 0 else 0
+        next_run = ops[j + 1][2] - ops[j + 1][1] if j + 1 < n else 0
+        out.append(Gap(q1, q2, r1, r2, prev_run, next_run))
+        k = j + 1
+    return out
+
+
+def sandwiched(g: Gap) -> bool:
+    """同 `align_label.replace_len_gate` 的夹住门槛：一侧 equal ≥2，另一侧 ≥1。"""
+    return max(g.prev_run, g.next_run) >= 2 and min(g.prev_run, g.next_run) >= 1
+
+
+def cell_sim(cands: list[str], ref: str, topk: int = 5) -> float:
+    """载体格的候选（首位在前）与参校字 `ref` 的相似度，见模块头。"""
+    if not cands or not ref:
+        return 0.0
+    if cands[0] == ref:
+        return 1.0
+    for rank, c in enumerate(cands[1:topk], start=1):
+        if c == ref:
+            return max(0.8, 0.9 - 0.02 * (rank - 1))
+    from ..variants import are_variants, look_alike
+    top = cands[0]
+    if are_variants(top, ref):
+        return 0.85
+    if _same_group(top, ref) or look_alike(top, ref):
+        return 0.7
+    return 0.0
+
+
+def _same_group(a: str, b: str) -> bool:
+    """同属注册字组（异体或形近字组登记表）；与 `align_ref._same_group_near` 同口径，这里不反向 import。"""
+    from ..groups import near_registry as _nr
+    from ..groups.registry import groups_of
+    if {g.id for g in groups_of(a)} & {g.id for g in groups_of(b)}:
+        return True
+    reg = _nr.load()
+    return bool({g.id for g in reg.groups_of(a)} & {g.id for g in reg.groups_of(b)})
+
+
+def align_gap(qcands: list[list[str]], refs: str, topk: int = 5, min_sim: float = 0.7
+              ) -> list[tuple[int, int, float]]:
+    """缺口区内逐字再配（加权最长公共子序列）。返回 `[(载体下标, 参校下标, sim)]`（下标相对区段起点）。
+
+    `qcands[i]`：第 i 格候选（首位在前）；`refs`：参校字串。相似度低于 `min_sim` 的配对不允许。
+    同分时偏向较少跳格（先比总分，再比配对数）。"""
+    m, n = len(qcands), len(refs)
+    S = [[cell_sim(qcands[i], refs[j], topk) for j in range(n)] for i in range(m)]
+    dp = [[(0.0, 0)] * (n + 1) for _ in range(m + 1)]
+    for i in range(1, m + 1):
+        for j in range(1, n + 1):
+            best = max(dp[i - 1][j], dp[i][j - 1])
+            s = S[i - 1][j - 1]
+            if s >= min_sim:
+                cand = (dp[i - 1][j - 1][0] + s, dp[i - 1][j - 1][1] + 1)
+                if cand > best:
+                    best = cand
+            dp[i][j] = best
+    pairs: list[tuple[int, int, float]] = []
+    i, j = m, n
+    while i > 0 and j > 0:
+        s = S[i - 1][j - 1]
+        if s >= min_sim and dp[i][j] == (dp[i - 1][j - 1][0] + s, dp[i - 1][j - 1][1] + 1):
+            pairs.append((i - 1, j - 1, s))
+            i, j = i - 1, j - 1
+        elif dp[i][j] == dp[i - 1][j]:
+            i -= 1
+        else:
+            j -= 1
+    pairs.reverse()
+    return pairs
+
+
+def fuzzy_labels(norm: list[tuple], window: str, ops: list[tuple], cands: dict[str, list[str]],
+                 book: str, page: str, have: set[str], *, max_len: int = 8, topk: int = 5,
+                 min_sim: float = 0.7) -> list[tuple[str, str, str, float, int]]:
+    """逐缺口区近形配对。返回 `[(格 id, 参校字, 载体首位字, sim, 缺口区载体侧长度)]`。
+
+    `norm`：`(col, slot, sub, hyp)`，与 `align_label.align_ops` 同；`cands`：格 id → 候选字（首位在前）；
+    `have`：已有对位字的格 id（不动）。"""
+    out: list[tuple[str, str, str, float, int]] = []
+    for g in gap_regions(ops):
+        if g.q2 <= g.q1 or g.r2 <= g.r1:       # 纯 insert／delete：没有可配的一边
+            continue
+        r1, r2 = g.r1, g.r2
+        if not sandwiched(g):
+            # 页边缺口区：页末（后面没有 equal）只看参校窗口开头 len+2 字，页首只看末尾 len+2 字；贴边一侧 equal ≥2；
+            # 参校窗口两头多留了页外的字，不截会把页外字拖进来。配对本身仍要相似度把关。
+            if g.prev_run >= 2 and g.next_run == 0:
+                r2 = min(g.r2, g.r1 + (g.q2 - g.q1) + 2)
+            elif g.next_run >= 2 and g.prev_run == 0:
+                r1 = max(g.r1, g.r2 - (g.q2 - g.q1) - 2)
+            else:
+                continue
+        if (g.q2 - g.q1) > max_len or (r2 - r1) > max_len + 4:
+            continue
+        ids = []
+        qc: list[list[str]] = []
+        for k in range(g.q1, g.q2):
+            col, idx, sub, hyp = norm[k]
+            cid = f"{book}:{page}:{col}:{idx}{sub}"
+            ids.append(cid)
+            c = cands.get(cid) or []
+            qc.append([hyp] + [x for x in c if x != hyp])
+        refs = window[r1:r2]
+        for qi, ri, s in align_gap(qc, refs, topk, min_sim):
+            if ids[qi] in have:
+                continue
+            out.append((ids[qi], refs[ri], qc[qi][0], s, g.q2 - g.q1))
+    return out

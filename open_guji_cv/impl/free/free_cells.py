@@ -247,10 +247,22 @@ def segment_column(cimg: np.ndarray, *, small_em: float | None = None, big_ratio
 class MixedParams:
     link: int = 3            # 笔画间这么近（px）的算一块
     mid: float = 0.12        # 居中：块中心离列中线 < mid × 列宽
-    wmin: float = 0.36       # 大字宽下限（× 列宽）
+    wmin: float = 0.5        # 大字宽下限（× 列宽；字貫实测大字头宽约 0.85 列宽，0.36 会把单行小注字当大字）
     wmax: float = 0.7        # 大字宽上限（再宽就是两行小注并排）
     hmin: float = 0.25       # 单块大字高下限（× 列宽；一、二这类扁字够宽就行）
     frame: float = 0.8       # 比这还宽的块是框
+    frame_h: float = 0.6     # 框的高度下限（× 列宽）：左右两线各一字的小注对粘在一起也有这么宽，但只有一字高
+    grp: bool = True         # 按字把部件拼成候选（左右结构拆成两块、灬点、上下两截）再判大字
+    grp_gap_x: float = 0.12  # 左右部件：横向间隙上限（× 列宽），上下重叠 ≥ 一半（矮的那块）
+    grp_gap_y: float = 0.06  # 上下部件：纵向间隙上限，左右重叠 ≥ 一半
+    grp_part: float = 0.55   # 种子块的最大边下限（× 列宽）
+    grp_wmax: float = 1.05   # 拼出的一字最大宽、高（× 列宽）
+    grp_hmax: float = 1.3
+    grp_wmin: float = 0.6    # 大字头宽下限；高下限 grp_hmin
+    grp_hmin: float = 0.5
+    grp_aspect: tuple = (0.6, 1.4)   # 高/宽
+    grp_mid: float = 0.15
+    grp_hole: float = 0.06   # 组内行投影有这么宽（× 列宽）的空档 → 上下两个字（2×2 小注块），不是一字
     pair_gap: float = 0.1    # 左右两块拼大字：间隙上限（× 列宽）
     pair_h: float = 0.4      # 两块各自高过这么多（× 列宽）才拼：小注字矮
     pair_ov: float = 0.6     # 两块上下重叠占矮的那块的比例
@@ -264,6 +276,69 @@ def glyph_units(cimg: np.ndarray, link: int = 3, min_area: int = 20) -> list[tup
                   key=lambda u: u[1])
 
 
+def _group_heads(cimg: np.ndarray, units: list, prm: "MixedParams") -> list[tuple[int, int, int]]:
+    """把墨块按字拼成候选（并查集，拼出的外框不超 grp_wmax×grp_hmax），近方、够大、居中、组内没有上下两字的空档的算大字头。"""
+    h, wc = cimg.shape
+    n = len(units)
+    box = [[x, y, x + w, y + hh] for x, y, w, hh in units]
+    par = list(range(n))
+    dims = [max(w, hh) for _, _, w, hh in units]
+    # 种子：比小注字明显大、又不是细线的块（大字头的主体部件）；只有含种子的组才往外拼
+    has_big = [d >= prm.grp_part * wc and min(w, hh) >= 0.15 * wc for d, (_, _, w, hh) in zip(dims, units)]
+
+    def find(i):
+        while par[i] != i:
+            par[i] = par[par[i]]
+            i = par[i]
+        return i
+    changed = True
+    while changed:
+        changed = False
+        roots = sorted({find(i) for i in range(n)})
+        for ai, a in enumerate(roots):
+            for b in roots[ai + 1:]:
+                if find(a) == find(b):
+                    continue
+                A, B = box[find(a)], box[find(b)]
+                gx = max(A[0], B[0]) - min(A[2], B[2])          # <0 表示横向重叠
+                gy = max(A[1], B[1]) - min(A[3], B[3])
+                ox = -gx
+                oy = -gy
+                side = gx <= prm.grp_gap_x * wc and oy >= 0.5 * min(A[3] - A[1], B[3] - B[1])
+                stack = gy <= prm.grp_gap_y * wc and ox >= 0.5 * min(A[2] - A[0], B[2] - B[0])
+                if not (side or stack):
+                    continue
+                M = [min(A[0], B[0]), min(A[1], B[1]), max(A[2], B[2]), max(A[3], B[3])]
+                if M[2] - M[0] > prm.grp_wmax * wc or M[3] - M[1] > prm.grp_hmax * wc:
+                    continue
+                ra, rb = find(a), find(b)
+                if not (has_big[ra] or has_big[rb]):                    # 全是小注字大小的块：不拼（左右两线的字并排、上下叠）
+                    continue
+                par[rb] = ra
+                has_big[ra] = True
+                box[ra] = M
+                changed = True
+    out = []
+    for r in {find(i) for i in range(n)}:
+        x0, y0, x1, y1 = box[r]
+        w, hh = x1 - x0, y1 - y0
+        if w < prm.grp_wmin * wc or hh < prm.grp_hmin * wc:
+            continue
+        if not (prm.grp_aspect[0] <= hh / w <= prm.grp_aspect[1]) or abs((x0 + x1) / 2 / wc - 0.5) > prm.grp_mid:
+            continue
+        prof = cimg[y0:y1, x0:x1].any(1)
+        ys = np.flatnonzero(prof)
+        if len(ys):
+            run = best = 0
+            for v in prof[ys[0]:ys[-1] + 1]:
+                run = 0 if v else run + 1
+                best = max(best, run)
+            if best >= prm.grp_hole * wc:
+                continue
+        out.append((y0, y1, hh))
+    return out
+
+
 def big_spans(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> list[tuple[int, int, int]]:
     """混排列里大字占的行段 [(y0, y1, 字高)]（相邻、重叠的并起来；字高取段里大字块的高）。"""
     h, wc = cimg.shape
@@ -274,8 +349,9 @@ def big_spans(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> list[tuple[
 
     found: list[tuple[int, int, int]] = []
     for x, y, w, hh in units:
-        if w > prm.frame * wc or (is_big(x, x + w) and hh > prm.hmin * wc):
-            found.append((y, y + hh, 0 if w > prm.frame * wc else hh))
+        frame = w > prm.frame * wc and hh > prm.frame_h * wc
+        if frame or (is_big(x, x + w) and hh > prm.hmin * wc):
+            found.append((y, y + hh, 0 if frame else hh))
     for i, (xi, yi, wi, hi) in enumerate(units):          # 左右两块拼成一个居中的大字
         for xj, yj, wj, hj in units[i + 1:]:
             if yj >= yi + hi:
@@ -286,6 +362,8 @@ def big_spans(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> list[tuple[
             if (-2 <= gap <= prm.pair_gap * wc and min(ha, hb) > prm.pair_h * wc
                     and ov >= prm.pair_ov * min(ha, hb) and is_big(xa, max(xa + wa, xb + wb))):
                 found.append((min(ya, yb), max(ya + ha, yb + hb), max(ha, hb)))
+    if prm.grp:
+        found += _group_heads(cimg, units, prm)
     spans: list[list[int]] = []
     for a, b, eh in sorted(found):
         if spans and a < spans[-1][1] - 2:
@@ -335,7 +413,10 @@ def segment_mixed(cimg: np.ndarray, prm: MixedParams = MixedParams(), min_ink_fr
         if not sub.any():
             continue
         if kind == "big":
-            lanes, em = [(sub, "char")], em_big
+            xs_b = np.flatnonzero(sub.any(0))
+            # 大字近方：字高≈墨宽。不用整列大字块高的中位（块高只是半个字时，一个大字会被劈成两格）
+            em = float(np.clip(xs_b[-1] + 1 - xs_b[0], 0.3 * wc, 1.0 * wc)) if len(xs_b) else em_big
+            lanes = [(sub, "char")]
         else:
             lanes = _lanes(sub)
         for img, k in lanes:

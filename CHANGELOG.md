@@ -8,6 +8,25 @@
 
 ## [未发版]
 
+## [0.11.32] - 2026-12-20
+
+> 发版说明（CV0）：PATCH，从 dev 0a961e35 切。配底库 b42、manager ≥0.8.23。
+> - **指纹变更：column_geometry 起过期**（CV1 定：col_kind_relax 在 v0.11.18–31 正式版写死开，现缺省关，认真变化；align_ref 指纹另变（fuzzy_replace 缺省关）也在其下游，一并算过期）。border_detect 已登 code_equiv 不变。
+> - **指纹变更：free 版式 cell_cut 起过期**（CV2 298ace57 free/mixed 大字头拼字候选等，只影响幼學、字貫；总管定按真变化，不登 code_equiv）。
+> - 需要保留版心放宽的页，各书用 `page_switches`（step: column_geometry, set {col_kind_relax: true}）按页重开：新唐书12 约 11 页、三国志03 p135/151/167/197、汉书13:60。组层不写该开关。
+> - 修全上古文（SGW）密墨本 94 列整列误杀；另带 edge_half_first（三国志 T5）、align_ref.fuzzy_replace（KX）、frame_detect 人钉列找框（#2832）、row_segment 压印题名列路由（汉书 p2）、seg.ring_read（#2828 已随 v0.11.30）、夹注并排两小字判据、形近字组（康熙 13 对、冇有）等。
+
+- PATCH（新参数 `column_geometry.col_kind_relax`，缺省关、不进参数 dump，缺省产物同 c60fd4b；CV1 12-20，修 0900de28 在全上古文密墨本误杀正文列）：12-16 的版心兜底两路放宽（窄边鱼尾 ≥0.72 且高 0.20、整宽贴边列峰 ≥0.93 且高 0.25）在密墨本里贴边正文列峰也 0.9–1.0，SGW 007 等 94 列整列 cells=0（007:145:13 是真正文列）。现改为 `col_kind_relax` 开关（缺省关，列线与 col_kind 回到 c60fd4b 行为），**文渊阁套书缺省写开**（新唐书 12 约 11 页窄边、三国志 03 共 4 页整宽版心，汉书 0 误报）；放宽路量峰前先抹掉贯通粗竖条（`fishtail_peak(debar=0.5)`）。split 0.75／版心窄边 0.85 倍（c60fd4b）不变。007 的 14 个误杀样例页缺省复验全回基线。**指纹变更：column_geometry 代码哈希变、产物对 0900de28 之后重跑的册有变，对 c60fd4b 逐字节同；开关写开的册 column_geometry 起过期。**
+  - **更正（CV1 12-20，按 CV0）**：套书/组层不写 `col_kind_relax`（组层一开 22 本书整册从 column_geometry 过期）；受益页（新唐书12 约11页、三国志03 4页、汉书13:60）用 `page_switches`（step: column_geometry, set {col_kind_relax: true}）按页开。v0.11.18–31 正式版里放宽写死开，本条走 (a)：认真变化，**指纹变更：column_geometry 起过期**，受影响页按 page_switches 开回 relax 与 main 对齐，不登 code_equiv。
+
+- PATCH（12-19，WYG 三国志线 T5「页缘半列」；**指纹变更：无**（缺省关时产物逐字节同，CV0 後漢書 31 九页登 code_equiv））：`border_detect` 新开关 `edge_half_first`（缺省关，不进参数 dump，按页开用 `page_switches` step=border_detect）与 `impl/keben/crop_fix.fix_edge_half_first`——页图右缘把首列裁成半列、探出的 `expected_cols` 列实为「整列＋版心侧一条」时，在页图右边补一条线、版心侧末列标 `kind=banxin`，首列得到格网、整页列与整理本行对齐（三国志 12:47、13:179 一类「整页错一列」页，此前只能靠 `row_offset` 挪整理本行，首列半列仍无格）。判据：线数恰为 expected_cols+1、其余列宽匀、首线离页图右边 0.55–1.0 倍列距且余白条有字墨（去掉占条高 ≥45% 的粗外框竖线后墨占比 ≥3%）、末列宽 0.7–1.35 倍列距；不符逐位不变。⚠️ 版心在页图右侧的页，余白条里是版心字、形态相同，几何分不开——只能按页开（用 `align_ref` coord_note「整页错一列」清单与几何判据取交集，看叠框图确认）。测试 `tests/impl/test_crop_fix.py`（4 条）。
+- PATCH（12-19，KX 康熙字典第 4 册 ref_gap，缺省关、关时产物逐字节不变；新开关缺省关按惯例走 PATCH）：`align_ref.fuzzy_replace`——difflib 缺口区内按格候选／异体／形近字组逐字再配（新模块 `steps/align_ref_fuzzy.py`，`code_deps` 登记），参校字在本格候选里的进 `chars`（`src=fuzzy`），其余只记 `ref_hint`；见 `doc/开关登记表.md`。
+
+- PATCH（12-19，后汉书线 T3，不进指纹：新增纯函数模块、不接任何 Step）：新增 `seg/jiazhu_pair.py`——夹注与大字交界「大字格里其实是并排两小字」的几何判据 R1（`pair_in_cell`／`candidates_in_column`，只当候选，左右结构大字会误报，须看叠框图再 `guji seg pin --kind 槽=jiazhu` 钉）；测试 `tests/seg/test_jiazhu_pair.py`（7 条）。后汉书 32 册扫出 24 候选、21 真错，已钉。
+
+- PATCH（删过渡件，不进指纹；清理 B7 收尾，CV0 2026-12-18，GM2 查过执行机脚本、各书仓、book-text、网站、guji-agent 都不再引用旧路径）：删 `scripts/zhengli/` 转发壳（12-04 搬 guji-manager `tools/zhengli/` 时留的，约定两周后删）；`feedback/pending_cells.py` 模块 docstring 与 scripts／tests README、module_map 改指 manager 路径。manager swap 回退 cv 路径的那段由 GM2 在 guji-manager dev 393feac 去掉。
+- PATCH（12-18，CV2，汉书 p2 20 字注行「唐正議大夫行…顔師古注」错相；**指纹变更：row_segment 起过期，缺省关时产物逐字节同，code_equiv 已登记**）：`row_segment._header_columns`——`roster_title_dp` 开着、没写 `roster_seal_despeckle` 时，压在印泥区里的题名列不再一刀切踢出 roster 路由（印泥 stain 框盖满整页，汉书 13/11/21/02 的注行每列都算「压印」，只能走格网切成 18/19 格错相）：整理本字数已知、格网切出的格数≠字数的压印列，按去印点 k=3 试切（`_sealed_title_trial`；去印点后的格数／格高／印边残点闸照旧，不过就退回格网）；格数本来＝字数的列不动。无新开关，按列型识别。汉书 p2 五册：21/02/11 注行 18–19→20 格，seg_defect 2→0／2→0／1→0。
+
 ## [0.11.31] - 2026-12-20
 
 > 发版说明（KX）：PATCH，从 v0.11.30 cherry-pick #2832（118a89c）一项，不带 dev 上别的提交。**指纹：对 v0.11.30 0 步变**，各书不用重跑；`cell_shrink.frame_detect` 新增 `manual_cols`／`recall`／`geometry` 三个开关缺省关。
