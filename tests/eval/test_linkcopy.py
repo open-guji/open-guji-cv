@@ -6,9 +6,9 @@ from open_guji_cv.eval.linkcopy import copy_shared, copytree_readonly, copytree_
 
 
 def _mk(root):
-    (root / "data_full" / "01").mkdir(parents=True)
+    (root / "raw_imgs" / "01").mkdir(parents=True)
     (root / "products" / "01").mkdir(parents=True)
-    (root / "data_full" / "01" / "1.png").write_bytes(b"png")
+    (root / "raw_imgs" / "01" / "1.png").write_bytes(b"png")
     (root / "products" / "01" / "p1.json").write_text("{}")
     (root / "gold").mkdir()
     (root / "gold" / "g.jsonl").write_text("x")
@@ -18,8 +18,8 @@ def test_ws_images_linked_products_copied(tmp_path):
     src, dst = tmp_path / "src", tmp_path / "dst"
     _mk(src)
     copytree_ws(src, dst, ignore=shutil.ignore_patterns("gold"))
-    assert (dst / "data_full/01/1.png").read_bytes() == b"png"
-    assert os.path.samefile(src / "data_full/01/1.png", dst / "data_full/01/1.png")
+    assert (dst / "raw_imgs/01/1.png").read_bytes() == b"png"
+    assert os.path.samefile(src / "raw_imgs/01/1.png", dst / "raw_imgs/01/1.png")
     assert not os.path.samefile(src / "products/01/p1.json", dst / "products/01/p1.json")
     (dst / "products/01/p1.json").write_text("changed")          # 重写 products 不动源
     assert (src / "products/01/p1.json").read_text() == "{}"
