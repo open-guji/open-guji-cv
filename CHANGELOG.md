@@ -8,6 +8,12 @@
 
 ## [未发版]
 
+## [0.11.31] - 2026-12-20
+
+> 发版说明（KX）：PATCH，从 v0.11.30 cherry-pick #2832（118a89c）一项，不带 dev 上别的提交。**指纹：对 v0.11.30 0 步变**，各书不用重跑；`cell_shrink.frame_detect` 新增 `manual_cols`／`recall`／`geometry` 三个开关缺省关。
+
+- PATCH（12-20，KX 康熙字典第 4 册书名框漏检与校对页框线；**指纹变更：无**——三个新开关缺省关、关时不进 dump、产物逐字节同，code_equiv 已登记（04 的 5 页逐字节同 origin/dev））：`cell_shrink.frame_detect` 新增三个开关——①`manual_cols`：人钉列（`manual_cells`，走 `_roster_crops`）以前完全绕开整列找框（04 约 35 列，框线残留、伤字），开了也过整列找框抹线（框外格不动，只对框内格抹，框首框尾跑兜底）；②`recall`：二遍放宽中缝判据（`recall_mid_cov` 0.8／`recall_mid_cov_loose` 0.7／`recall_loose_other_cov` 0.75）补找细淡、虚线框，只收与首遍框不重叠的，只增不减，新增的框 `Frame.weak=True`、`in_frame["weak"]=True`（误报率比首遍高，标注层不收）；③`geometry`：`in_frame` 带框几何——书名框 `poly`（八角 8 点，页面右上原点）、圈 `circ`＝[圆心x, 圆心y, 半径]，供 manager 写进 cord `cells[].fr`、校对页抹框线。第 4 册整册 A/B（manual_cols＋recall）：框内格 8872→9680（+808，抽看约 8 成是真框、其余是不影响字块的误标）、无减少。文档：`doc/开关登记表.md`。
+
 ## [0.11.30] - 2026-12-18
 
 > 发版说明（KX）：PATCH，从 v0.11.29 cherry-pick #2828（3efe9381）一项，不带 dev 上别的提交。**指纹：对 v0.11.29 0 步变**，各书不用重跑；`cell_shrink.frame_detect.ring_read` 缺省关。第 3 册书层升钉到本版后写 `params.cell_shrink.frame_detect: {ring_read: true}` 再重跑有圈的页（叠写圈导成 char v0.8 叠格 .1/.2，配 manager ≥ #2285）。
