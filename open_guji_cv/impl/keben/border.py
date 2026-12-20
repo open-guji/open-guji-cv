@@ -1039,7 +1039,11 @@ def reslope_bottom_to_bar(binm: np.ndarray, bottom: HLine, verticals: list[VLine
     dy_mid = bottom.y_at((width - 1) - xm) - (a_img + b_img * xm)   # >0＝现有线比条上沿低（在条里）
     if abs(new_slope - bottom.slope) < RB_MIN_DSLOPE and dy_mid < RB_MIN_DY:
         return bottom, False
-    y_right = a_img + b_img * (width - 1) - RB_MARGIN
+    # 条上沿未必是直的（009:24 条沿弯，中位截距拟出的线在边列处比条沿高 52px）：线要在所有内点条的上沿之上、又尽量贴它——
+    # 截距取内点（离拟合 ≤3×RB_RESID）里最靠上的那条沿，线不压进条里，也不会比最近的沿高出弯曲量以外
+    inl = np.abs(ys - (a_img + b_img * xs)) <= 3 * RB_RESID
+    a_use = float(np.min((ys - b_img * xs)[inl])) if inl.any() else a_img
+    y_right = a_use + b_img * (width - 1) - RB_MARGIN
     return _replace(bottom, y_at_right=float(y_right), slope=float(new_slope)), True
 
 
