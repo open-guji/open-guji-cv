@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
-from ..linkcopy import copytree_readonly, copytree_ws
+from ..linkcopy import CUT_READONLY_SUFFIXES, copytree_readonly, copytree_ws
 import subprocess
 import sys
 from argparse import Namespace
@@ -108,7 +108,7 @@ def run(ctx: BenchCtx) -> Path:
     pred = ctx.work / "pred"
     if pred.exists():
         shutil.rmtree(pred)
-    copytree_ws(bench_root / short, pred / "ws", ignore=shutil.ignore_patterns("gold", "ref_products"))
+    copytree_ws(bench_root / short, pred / "ws", ignore=shutil.ignore_patterns("gold", "ref_products"), link_suffixes=CUT_READONLY_SUFFIXES)
     dh = pred / "datahome"
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
         copytree_readonly(Path(ctx.res["data_home"]) / "main" / ".borrowed", dh / "main" / ".borrowed")
