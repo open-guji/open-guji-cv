@@ -525,9 +525,9 @@ def _col_img(items, wc=130, h=900):
 
 def test_segment_mixed_finds_big_between_notes():
     from open_guji_cv.impl.free.free_cells import segment_mixed
-    items = [(35, 20, 60)]                                     # 居中大字
-    items += [(x, y, 40) for y in (100, 150) for x in (80, 15)]  # 两对小注（右、左）
-    items += [(35, 210, 60)]
+    items = [(30, 20, 70)]                                     # 居中大字（宽 0.54 列宽，过 wmin 0.5）
+    items += [(x, y, 40) for y in (110, 160) for x in (80, 15)]  # 两对小注（右、左）
+    items += [(30, 220, 70)]
     kinds = [c.kind for c in segment_mixed(_col_img(items))]
     assert kinds == ["char", "jiazhu_a", "jiazhu_a", "jiazhu_b", "jiazhu_b", "char"]
 
@@ -547,7 +547,7 @@ def test_segment_ocr_uses_lines_for_offset_big_and_counts():
 def test_segment_ocr_horizontal_pair_and_missed_ink_fall_back_to_rules():
     """一对小注被横着读成「右左」一行 → 小注区；识别漏掉的大字留给规则。"""
     from open_guji_cv.impl.free.free_cells import segment_ocr
-    items = [(82, 20, 40), (12, 20, 40), (35, 120, 60)]
+    items = [(82, 20, 40), (12, 20, 40), (30, 120, 70)]
     cells = segment_ocr(_col_img(items), [(8, 15, 126, 64, "右左", 0.95)])
     assert [c.kind for c in cells] == ["jiazhu_a", "jiazhu_b", "char"]
 
