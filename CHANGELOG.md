@@ -8,6 +8,12 @@
 
 ## [未发版]
 
+## [0.11.38] - 2026-12-20
+
+> 发版说明（CV2）：PATCH，从 v0.11.37 切、只带一个纯评测提交，**指纹不变**（check_fp_change --base v0.11.37：0 步变）。
+
+- **eval（纯评测）**：切字类 bench（cut-2d／cut-gate／cut-rulers／cut-alt-cover，`cut.py`／`cut_warp.py`／`cut_perturb.py`）的 pred/ws 拷贝里，只读的字形库 `glyph*.db` 也走硬链接（`linkcopy.CUT_READONLY_SUFFIXES`；row_segment 的 roster_glyph 只 SELECT 不写库）。v0.11.34 只链了原图，脉经 bench 每份 pred 仍整拷三个约 700MB 的库而 ENOSPC（GM2/MJ 12-20）。读字类 bench（read_page 等会改库）不动。CV2 2026-12-20。
+
 ## [0.11.37] - 2026-12-20
 
 > 发版说明（CV0）：PATCH，从 dev 62e958a8 切。配底库 b42、manager ≥0.8.23。
