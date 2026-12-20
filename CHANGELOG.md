@@ -6,7 +6,6 @@
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
-
 ## [未发版]
 
 ## [0.11.31] - 2026-12-20
