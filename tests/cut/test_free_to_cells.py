@@ -153,3 +153,15 @@ def test_empty_column_has_no_content_x():
     cc = column_cells(3, [], {}, None, 40, "1a")
     assert cc.ok and cc.n_body_slots == 0 and cc.content_x is None and cc.period is None
     assert cc.flags == ["free", "block:1a", "empty"]
+
+
+def test_pair_rows_pairs_by_overlap_not_index():
+    """夹注 a/b 两线格数不等时按行重叠配格位（缺省按序号配会错位）。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.free_to_cells import _pair_rows
+    a = [NS(n="a1"), NS(n="a2"), NS(n="a3")]
+    b = [NS(n="b1"), NS(n="b3")]
+    boxes = {id(a[0]): (0, 0, 9, 90), id(a[1]): (0, 100, 9, 110), id(a[2]): (0, 200, 9, 290),
+             id(b[0]): (0, 5, 9, 95), id(b[1]): (0, 205, 9, 295)}
+    got = [[c.n for c in g] for g in _pair_rows(a, b, boxes)]
+    assert got == [["a1", "b1"], ["a2"], ["a3", "b3"]]
