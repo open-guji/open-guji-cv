@@ -39,7 +39,7 @@ class CellCutParams(BaseModel):
     edge_band: int = 25            # 列上下两端这么高内的长横墨（分栏线、框线）不当字
     edge_line: int = 150           # 横墨连续这么长才算线（px）
     mixed_below: float = 0.5       # 1.4 起：按字形认出的大字行占有墨行不到这么多的栏是混排栏（大字夹小注），按字形切
-    flat_fix: bool = False         # 混排栏小注线：贴在下一格正上方的细横条＝书名框顶边（丢）；与下一个扁格合起来不超一字＝三/二被拆开的笔画（并）
+    flat_fix: bool = False         # 混排栏小注线：贴在下一格正上方的细横条＝书名框顶边（格标 rule_seg=-1，free_to_cells 配格位后丢）；与下一个扁格合起来不超一字＝三/二被拆开的笔画（并）
     use_ocr: bool = True           # 1.4 起：有 Step2-b 识别行就用它定区、定字数
 
 
@@ -155,7 +155,7 @@ class CellCutStep(Step):
                     dx = int(off[min(ym, len(off) - 1)]) + xa
                     box_tl = (float(c.x0 + dx), float(c.y0 + a + y0), float(c.x1 - 1 + dx), float(c.y1 - 1 + a + y0))
                     out.cells.append(FreeCellRec(col=col.col, order=order, kind=c.kind, zone=zone + c.zone + 1,
-                                                 rule_seg=k + 1 if col.breaks else 0,
+                                                 rule_seg=-1 if getattr(c, "flat", False) else (k + 1 if col.breaks else 0),
                                                  block=label.get(col.block, str(col.block)), line=line,
                                                  cid=f"{page}-{label.get(col.block, col.block)}-{line}-{order}",
                                                  box=bbox_tl_to_tr(box_tl, W), ink=c.ink))
