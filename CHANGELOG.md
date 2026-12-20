@@ -13,7 +13,7 @@
 > 发版说明（CV0）：PATCH，从 dev 0a961e35 切。配底库 b42、manager ≥0.8.23。
 > - **指纹变更：column_geometry 起过期**（CV1 定：col_kind_relax 在 v0.11.18–31 正式版写死开，现缺省关，认真变化；align_ref 指纹另变（fuzzy_replace 缺省关）也在其下游，一并算过期）。border_detect 已登 code_equiv 不变。
 > - **指纹变更：free 版式 cell_cut 起过期**（CV2 298ace57 free/mixed 大字头拼字候选等，只影响幼學、字貫；总管定按真变化，不登 code_equiv）。
-> - 需要保留版心放宽的页，各书用 `page_switches`（step: column_geometry, set {col_kind_relax: true}）按页重开：新唐书12 约 11 页、三国志03 p135/151/167/197、汉书13:60。组层不写该开关。
+> - 需要保留版心放宽的页，各书用 `page_switches`（step: column_geometry, set {col_kind_relax: true}）按页重开：新唐书12 p33/147/161/169/179（CV1 12-20 按工作区配置逐页实测 185 页；原「约 11 页」清单是裸册配置结果、作废）；三国志03 p135/151/167/197、汉书13:60 为裸册配置结果、**未复核**。组层不写该开关。
 > - 修全上古文（SGW）密墨本 94 列整列误杀；另带 edge_half_first（三国志 T5）、align_ref.fuzzy_replace（KX）、frame_detect 人钉列找框（#2832）、row_segment 压印题名列路由（汉书 p2）、seg.ring_read（#2828 已随 v0.11.30）、夹注并排两小字判据、形近字组（康熙 13 对、冇有）等。
 
 - PATCH（新参数 `column_geometry.col_kind_relax`，缺省关、不进参数 dump，缺省产物同 c60fd4b；CV1 12-20，修 0900de28 在全上古文密墨本误杀正文列）：12-16 的版心兜底两路放宽（窄边鱼尾 ≥0.72 且高 0.20、整宽贴边列峰 ≥0.93 且高 0.25）在密墨本里贴边正文列峰也 0.9–1.0，SGW 007 等 94 列整列 cells=0（007:145:13 是真正文列）。现改为 `col_kind_relax` 开关（缺省关，列线与 col_kind 回到 c60fd4b 行为），**文渊阁套书缺省写开**（新唐书 12 约 11 页窄边、三国志 03 共 4 页整宽版心，汉书 0 误报）；放宽路量峰前先抹掉贯通粗竖条（`fishtail_peak(debar=0.5)`）。split 0.75／版心窄边 0.85 倍（c60fd4b）不变。007 的 14 个误杀样例页缺省复验全回基线。**指纹变更：column_geometry 代码哈希变、产物对 0900de28 之后重跑的册有变，对 c60fd4b 逐字节同；开关写开的册 column_geometry 起过期。**
