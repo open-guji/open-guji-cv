@@ -93,3 +93,21 @@ def test_luma_page_independent_of_step(tmp_path):
     """没写 ink 的册 luma_page 就是 raw_page（只测接口存在且行为退化正确）。"""
     from open_guji_cv.core.step import RunContext
     assert hasattr(RunContext, "luma_page")
+
+
+def test_new_switches_hidden_when_off():
+    """recall／geometry／manual_cols 缺省关：不进 dump（指纹同旧）；开了才出现。"""
+    d = FrameDetectParams().model_dump()
+    for k in ("recall", "recall_mid_cov", "recall_mid_cov_loose", "recall_loose_other_cov", "geometry", "manual_cols"):
+        assert k not in d
+    on = FrameDetectParams(recall=True, geometry=True, manual_cols=True).model_dump()
+    assert on["recall"] and on["geometry"] and on["manual_cols"] and on["recall_mid_cov"] == 0.8
+
+
+def test_recall_is_superset_and_marks_only_added_weak():
+    """二遍只增不减：首遍找到的框一个不少且不带 weak；本合成列首遍已全找到，二遍不加框。"""
+    g, _ = _col(n=3)
+    a = detect_column(g, 0, 190, 0, g.shape[0], P)
+    b = detect_column(g, 0, 190, 0, g.shape[0], FrameDetectParams(circle=False, recall=True))
+    assert [(f.x0, f.y0, f.x1, f.y1) for f in b.frames[:len(a.frames)]] == [(f.x0, f.y0, f.x1, f.y1) for f in a.frames]
+    assert not any(f.weak for f in a.frames) and len(b.frames) == len(a.frames)

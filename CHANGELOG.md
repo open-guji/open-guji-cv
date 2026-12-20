@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- MINOR（12-20，KX 康熙字典第 4 册书名框漏检与校对页框线；**指纹变更：无**——三个新开关缺省关、关时不进 dump、产物逐字节同，code_equiv 已登记（04 的 5 页逐字节同 origin/dev））：`cell_shrink.frame_detect` 新增三个开关——①`manual_cols`：人钉列（`manual_cells`，走 `_roster_crops`）以前完全绕开整列找框（04 约 35 列，框线残留、伤字），开了也过整列找框抹线（框外格不动，只对框内格抹，框首框尾跑兜底）；②`recall`：二遍放宽中缝判据（`recall_mid_cov` 0.8／`recall_mid_cov_loose` 0.7／`recall_loose_other_cov` 0.75）补找细淡、虚线框，只收与首遍框不重叠的，只增不减，新增的框 `Frame.weak=True`、`in_frame["weak"]=True`（误报率比首遍高，标注层不收）；③`geometry`：`in_frame` 带框几何——书名框 `poly`（八角 8 点，页面右上原点）、圈 `circ`＝[圆心x, 圆心y, 半径]，供 manager 写进 cord `cells[].fr`、校对页抹框线。第 4 册整册 A/B（manual_cols＋recall）：框内格 8872→9680（+808，抽看约 8 成是真框、其余是不影响字块的误标）、无减少。文档：`doc/开关登记表.md`。
+
 - PATCH（12-19，WYG 三国志线 T5「页缘半列」；**指纹变更：border_detect 起过期（改了该步源码），缺省关时产物逐字节同，code_equiv 待登记**）：`border_detect` 新开关 `edge_half_first`（缺省关，不进参数 dump，按页开用 `page_switches` step=border_detect）与 `impl/keben/crop_fix.fix_edge_half_first`——页图右缘把首列裁成半列、探出的 `expected_cols` 列实为「整列＋版心侧一条」时，在页图右边补一条线、版心侧末列标 `kind=banxin`，首列得到格网、整页列与整理本行对齐（三国志 12:47、13:179 一类「整页错一列」页，此前只能靠 `row_offset` 挪整理本行，首列半列仍无格）。判据：线数恰为 expected_cols+1、其余列宽匀、首线离页图右边 0.55–1.0 倍列距且余白条有字墨（去掉占条高 ≥45% 的粗外框竖线后墨占比 ≥3%）、末列宽 0.7–1.35 倍列距；不符逐位不变。⚠️ 版心在页图右侧的页，余白条里是版心字、形态相同，几何分不开——只能按页开（用 `align_ref` coord_note「整页错一列」清单与几何判据取交集，看叠框图确认）。测试 `tests/impl/test_crop_fix.py`（4 条）。
 - MINOR（12-19，KX 康熙字典第 4 册 ref_gap，缺省关、关时产物逐字节不变）：`align_ref.fuzzy_replace`——difflib 缺口区内按格候选／异体／形近字组逐字再配（新模块 `steps/align_ref_fuzzy.py`，`code_deps` 登记），参校字在本格候选里的进 `chars`（`src=fuzzy`），其余只记 `ref_hint`；见 `doc/开关登记表.md`。
 

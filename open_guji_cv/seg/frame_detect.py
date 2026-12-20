@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -46,6 +47,12 @@ class FrameDetectParams(BaseModel):
     ring_cov: float = 0.72     # 圈周覆盖率下限
     split_inner: bool = False  # 框内部有帽（相邻两框被连成一个）就切开
     fringe_grow: int = 2       # 抹后向外吞抗锯齿灰边的圈数
+    recall: bool = False       # 二遍找框：先按本参数找，再用放宽的中缝判据（recall_*）补找，只收与已有框不重叠的（细淡框、虚线框；康熙 04 约 +9%，只增不减）
+    recall_mid_cov: float = 0.8
+    recall_mid_cov_loose: float = 0.7
+    recall_loose_other_cov: float = 0.75
+    geometry: bool = False     # in_frame 里带框几何（书名框八点 `poly`、圈 `circ`，页面右上原点）：校对页据此抹框线；缺省关（关时不进 dump／指纹，产物逐字节同旧）
+    manual_cols: bool = False  # 人钉列（manual_cells，走 _roster_crops）也过整列找框抹线；缺省关（关时不进 dump／指纹）
     ring_read: bool = False    # 圈格抹圈后，在封闭词表（一…九、十、增，含十＋个位数的叠写）里读圈内的字，记 in_frame["ring"]（seg.ring_read）。缺省关，关时不进 dump
     ring_min_score: float = 0.5   # 圈内读字：最佳模板相关系数下限，不到不记
     ring_allow_tens: bool = False  # 圈内读字：词表加「个位数＋十」的叠写（二十、三十…）
@@ -56,6 +63,13 @@ class FrameDetectParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and not self.ring_read:
             for k in ("ring_read", "ring_min_score", "ring_allow_tens"):
+                d.pop(k, None)
+        if isinstance(d, dict) and not self.manual_cols:
+            d.pop("manual_cols", None)
+        if isinstance(d, dict) and not self.geometry:
+            d.pop("geometry", None)
+        if isinstance(d, dict) and not self.recall:
+            for k in ("recall", "recall_mid_cov", "recall_mid_cov_loose", "recall_loose_other_cov"):
                 d.pop(k, None)
         return d
 
@@ -69,6 +83,7 @@ class Frame:
     ks: tuple[int, int, int, int]      # 四个斜角边长（左上、右上、右下、左下）
     score: float = 0.0
     half: int = 0                      # 0＝左半行，1＝右半行
+    weak: bool = False                 # 二遍（`recall`）放宽判据才找到的：框线细淡，误报率比首遍高，标注层不收
 
     def outline(self) -> np.ndarray:
         a, b, c, d = self.ks
@@ -533,6 +548,12 @@ def detect_column(img: np.ndarray, x_lo: float, x_hi: float, y_lo: float, y_hi: 
     cb = int(min(H - 1, y_hi))
     if p.shuming:
         det.frames = detect_shuming(b, int(round(x_lo)), int(round(x_hi)), int(max(0, y_lo - 10 * k)), int(max(0, y_hi - 20 * k)), cb, k, p)
+        if p.recall:
+            p2 = p.model_copy(update={"mid_cov": p.recall_mid_cov, "mid_cov_loose": p.recall_mid_cov_loose, "loose_other_cov": p.recall_loose_other_cov})
+            for f2 in detect_shuming(b, int(round(x_lo)), int(round(x_hi)), int(max(0, y_lo - 10 * k)), int(max(0, y_hi - 20 * k)), cb, k, p2):
+                if not any(min(f2.x1, f1.x1) - max(f2.x0, f1.x0) > 0.5 * (f2.x1 - f2.x0) and min(f2.y1, f1.y1) - max(f2.y0, f1.y0) > 0.3 * min(f2.y1 - f2.y0, f1.y1 - f1.y0)
+                           for f1 in det.frames):
+                    det.frames.append(dataclasses.replace(f2, weak=True))
     if p.circle:
         det.circles = detect_circles(g, b, k, p)
     if det.frames or det.circles:
