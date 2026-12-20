@@ -8,8 +8,13 @@
 
 ## [未发版]
 
+## [0.11.39] - 2026-12-20
+
+> 发版说明（CV2）：PATCH，从 v0.11.38 切、只带两个纯评测提交，**指纹不变**（check_fp_change --base v0.11.38：0 步变）。起因：SCADA 12-20 复盘第 4 项，脉經 layout line_ok_rate 0.859→0.7821 被护栏判 ok。
+
 ### 新增
 - 评测护栏：`BenchSpec.primary_dir`／`primary_tol`——设了且带 `--against` 时，主指标比上版退步超过容忍度（`max(primary_tol 缺省 0.02, 1/n)`）追加护栏 `primary_drop`，越线 regressed（SCADA 复盘第 4 项：脉經 layout line_ok_rate 0.859→0.7821 曾判 ok）。已给 layout、page-survey、cut-2d、cut-gate、cut-2e-frame、cut-2e-ink 设 `min`。dataset `guards/*.yaml` 的行可省 `limit`、写 `baseline`＋`margin`（下限＝baseline−margin）。只改评测判定，不动任何 Step 产物。
+- `result.json` 的 `primary` 多一个 `dir`（min／max，spec 设了才写），manager 用它判「未对照」（有 dir 且 against 为空）。
 
 ## [0.11.38] - 2026-12-20
 
