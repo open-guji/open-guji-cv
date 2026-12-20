@@ -34,14 +34,14 @@
   "human": 39,
   "near_groups": 521,
   "registry": 185,
-  "shape": 149
+  "shape": 150
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "shape": 149
+  "shape": 150
  },
  "n_pairs_by_class": {
   "same": 234,
@@ -11080,12 +11080,14 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "shape"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "shape"
    ],
    "type": "near"
   },
