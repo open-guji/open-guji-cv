@@ -59,7 +59,7 @@ class CharRec(BaseModel):
     patch_key: str | None = None           # 缓存里的键；empty 格没有图块
     in_frame: dict | None = None
     """框内格标记（2e `frame_detect` 开时，CV2 2026-12-10）：`{kind: shuming|circle, group: 本列第几个框, pos: 框内第几格（0 起、自上而下）, n: 框内共几格}`。
-    供 3d／判定字按「框内应是书名」校验。没开 `frame_detect` 或不在框内为 None，**不落盘**（产物逐字节不变）。"""
+    `geometry` 开时另带 `poly`（书名框八角 8 点 [x,y]，页面右上原点）／`circ`（圈 [cx,cy,r]），`recall` 二遍找到的框带 `weak: true`。供 3d／判定字按「框内应是书名」校验。没开 `frame_detect` 或不在框内为 None，**不落盘**（产物逐字节不变）。"""
     cand_variants: list[CandidatePatch] = Field(default_factory=list)
     """这个格位邻接的多候选切点，每候选一份试切字块；空列表 = 两侧都是单一
     候选（不需要人裁决），`bbox_col`/`patch_key` 就是唯一答案，下游忽略此

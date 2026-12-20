@@ -1539,10 +1539,14 @@ class CellShrinkStep(Step):
         p: CellShrinkParams = ctx.params_for(self)  # type: ignore[assignment]
         cells_in, band_pos = frame_band_placeholder(cc.cells) if p.blank_frame_keep and "roster" not in cc.flags else (cc.cells, set())
         if "roster" in cc.flags:
-            return _roster_crops(ctx.book.id, page, cc, img, p.padding_ratio,
-                                 ink_fit=p.manual_ink_fit and "manual_cells" in cc.flags,
-                                 drop_foreign=p.manual_ink_fit_foreign
-                                 and not any(f.startswith("alt_cells") for f in cc.flags))
+            rp = _roster_crops(ctx.book.id, page, cc, img, p.padding_ratio,
+                               ink_fit=p.manual_ink_fit and "manual_cells" in cc.flags,
+                               drop_foreign=p.manual_ink_fit_foreign
+                               and not any(f.startswith("alt_cells") for f in cc.flags))
+            if p.frame_detect is not None and p.frame_detect.manual_cols and "manual_cells" in cc.flags:
+                # 人钉列（manual_cells）以前绕开整列找框：书名框残留、框线伤字（康熙 04 约 35 列）；`frame_detect.manual_cols` 开了才过（缺省关，逐字节同旧）
+                rp = self._frame_stage(ctx, page, img, cc, rp, p, strip_outside=False)
+            return rp
         h, w = img.shape[:2]
         if any(len(c.sub or "") > 1 for c in cc.cells):
             # 嵌套小注（两字母子列）只该出在人钉列（走上面 roster 分支逐格按框裁）；正文链按 pos 并 a/b 会静默并错格
@@ -1652,6 +1656,13 @@ class CellShrinkStep(Step):
                     inst.patch_line_erased = True
                 _pl.append((inst, new_pt))
             pairs = _pl
+        pairs = self._frame_stage(ctx, page, img, cc, pairs, p)
+        return pairs
+
+    def _frame_stage(self, ctx: RunContext, page: int, img: np.ndarray, cc: ColumnCells, pairs: list, p: "CellShrinkParams",
+                     strip_outside: bool = True) -> list:
+        """整列找框抹线＋逐格 frame_strip 兜底（正文链与人钉列共用）。`strip_outside=False`（人钉列）：框外格不跑逐格 frame_strip，
+        只对框内的框首框尾格跑兜底——人钉列以前完全不过这一段，不能顺带改别格的墨。"""
         in_frame_idx: set[int] = set()
         if p.frame_detect is not None:
             in_frame_idx = self._apply_frame_detect(ctx, page, img, cc, pairs, p.frame_detect)
@@ -1662,6 +1673,8 @@ class CellShrinkStep(Step):
                 return p.frame_detect.end_fallback and bool(f) and f["kind"] == "shuming" and f["pos"] in (0, f["n"] - 1)
             def _strip(inst, pt):
                 if pt is None or (id(inst) in in_frame_idx and not _end_cell(inst)):
+                    return pt
+                if not strip_outside and id(inst) not in in_frame_idx:
                     return pt
                 out = frame_strip(pt, p.frame_strip)
                 if id(inst) in in_frame_idx and p.frame_detect.fallback_keep_center > 0 and out is not pt:
@@ -1688,12 +1701,14 @@ class CellShrinkStep(Step):
         y_hi = float(cc.border_bottom if cc.border_bottom is not None else h - 1)
         # 在整页灰度原图按列拉直映射重建的灰度列图（左右各多 pad，带上界行）上找框；列图本身是二值、没有界行，浅灰细框线成虚线
         wide = None
+        mapper = None            # 列图坐标 → 页面（右上原点），给框几何 `poly`／`circ` 用
         pad = int(round(0.12 * w))
         try:
             wins = merged_windows(ctx, page)
             wrec = wins.column(cc.col)
             if wrec is not None:
-                wide = wide_gray_column(ctx.luma_page(page), ColumnMapper.of(wins.page_size[0], wrec), w, h, pad)
+                mapper = ColumnMapper.of(wins.page_size[0], wrec)
+                wide = wide_gray_column(ctx.luma_page(page), mapper, w, h, pad)
         except Exception:  # noqa: BLE001 —— 原图／映射取不到就退回列图
             wide = None
         if wide is not None:
@@ -1714,26 +1729,43 @@ class CellShrinkStep(Step):
             return (b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0
 
         # 框内须全是夹注格（字头大字、版框边空框不收）
-        groups: list[tuple[str, int, list, np.ndarray]] = []
+        groups: list[tuple[str, int, list, np.ndarray, dict]] = []
+
+        def _geom(pts: list[tuple[float, float]]) -> list[list[float]] | None:
+            if mapper is None:
+                return None
+            try:
+                return [[round(float(a), 1), round(float(b), 1)] for a, b in (mapper.to_page_tr(x, y) for x, y in pts)]
+            except Exception:  # noqa: BLE001 —— 映射不到就不带几何，只丢校对页抹框线这一项
+                return None
+
         for gi, fi in enumerate(sorted(range(len(det.frames)), key=lambda i: (det.frames[i].y0, det.frames[i].x0))):
             f = det.frames[fi]
             members = [inst for inst, _ in pairs if f.contains(*center(inst))]
             if members and all((int(i.idx) + 1) in jiazhu_pos for i in members):
-                groups.append(("shuming", gi, sorted(members, key=lambda i: (center(i)[1], center(i)[0])), det.frame_kills[fi][:, pad_cut:pad_cut + w] if pad_cut is not None else det.frame_kills[fi]))
+                extra: dict = {}
+                poly = _geom([(float(x), float(y)) for x, y in f.outline()]) if fp.geometry else None
+                if poly:
+                    extra["poly"] = poly
+                if f.weak:
+                    extra["weak"] = True
+                groups.append(("shuming", gi, sorted(members, key=lambda i: (center(i)[1], center(i)[0])), det.frame_kills[fi][:, pad_cut:pad_cut + w] if pad_cut is not None else det.frame_kills[fi], extra))
         for gi, ci in enumerate(sorted(range(len(det.circles)), key=lambda i: (det.circles[i].cy, det.circles[i].cx))):
             c = det.circles[ci]
             members = [inst for inst, _ in pairs if c.contains(*center(inst))]
             if members:
-                groups.append(("circle", gi, sorted(members, key=lambda i: center(i)[1]), det.circle_kills[ci][:, pad_cut:pad_cut + w] if pad_cut is not None else det.circle_kills[ci]))
+                cg = _geom([(float(c.cx), float(c.cy)), (float(c.cx) + float(c.r), float(c.cy))]) if fp.geometry else None
+                groups.append(("circle", gi, sorted(members, key=lambda i: center(i)[1]), det.circle_kills[ci][:, pad_cut:pad_cut + w] if pad_cut is not None else det.circle_kills[ci],
+                               {"circ": [cg[0][0], cg[0][1], round(float(c.r), 1)]} if cg else {}))
         if not groups:
             return set()
         done: set[int] = set()
         by_inst = {id(inst): k for k, (inst, _) in enumerate(pairs)}
-        for kind, gi, members, gkill in groups:
+        for kind, gi, members, gkill, extra in groups:
             for pos, inst in enumerate(members):
                 if id(inst) in done:
                     continue
-                inst.in_frame = {"kind": kind, "group": gi, "pos": pos, "n": len(members)}      # type: ignore[attr-defined]
+                inst.in_frame = {"kind": kind, "group": gi, "pos": pos, "n": len(members), **extra}      # type: ignore[attr-defined]
                 done.add(id(inst))
                 k = by_inst[id(inst)]
                 pt = pairs[k][1]
