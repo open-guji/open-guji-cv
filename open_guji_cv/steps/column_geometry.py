@@ -28,7 +28,7 @@ from ..impl.keben.row_boundaries import estimate_shared_period, row_ink_projecti
 from ..products.kinds.border_detect_gate import BorderDetectGateManifest
 from ..products.kinds.columns import PageWindows
 from ..products.kinds.gate import GateColumn, GateManifest
-from ..seg.col_kind import fishtail_peak, guess_col_kinds, has_fishtail_peak, FISHTAIL_DENSITY, FISHTAIL_MARGIN_MID
+from ..seg.col_kind import fishtail_peak, guess_col_kinds, has_fishtail_peak, FISHTAIL_DEBAR, FISHTAIL_DENSITY, FISHTAIL_MARGIN_MID
 from ..seg.profile import trim_dash_ends
 from ._colview import merged_windows
 
@@ -116,6 +116,10 @@ class ColumnGeometryParams(BaseModel):
     #: 的正文字也一并不切，等第一步把列线修对。**缺省开**（2026-12-02，同上；兜底列在 progress 里认拒因文字「non_body_column：第一步没判出类型」单独计数，
     #: 误判的正文列不会静默：整页 `row_segment` 里该列 ok=False 可见）。关回写 `col_kind_route: false`。
     col_kind_route: bool = True
+    #: **版心兜底放宽两路**（CV1 12-20，GM1-B 抽查「版心当末列」：新唐书 12:164 版心鱼尾淡、三国志 03:135/151/167/197 版心被格网拉成整宽列；`col_kind_guess` 的附加判据）：
+    #: ①窄边（≤0.85 倍）列鱼尾放宽到峰≥0.72 且比同页正文列高 ≥0.20；②贴边列宽 0.85–1.5 倍时也问鱼尾（峰≥0.93 且高 ≥0.25）。两路量峰前先抹掉贯通粗竖条。
+    #: 缺省关——密墨本（全上古文 007，贴边正文列峰 0.9–1.0、旁带粗版框条）会误中，12-20 SGW 报 94 列整列被丢；文渊阁套书缺省写开（三国志、新唐书、汉书 0 误报）。关着不进参数 dump，产物与加入前逐字节同。
+    col_kind_relax: bool = False
     #: **页级 period 记账**（2026-12-01，CV2 Q8 线位敏感）：`{页: period}`，一般由 `scripts/period_hold.py` 从这册上一遍的
     #: `column_geometry` 产物出。本页自相关估值与记账值相差不超过 `period_hold_tol` 时沿用记账值（估值不同才打旗
     #: `period_hold`）；超过了说明这页真变了（换图源、版框认到别处），用估值并打旗 `period_hold_off`。记账值照样过
@@ -146,6 +150,8 @@ class ColumnGeometryParams(BaseModel):
             if not self.col_kind_guess:
                 d.pop("col_kind_guess", None)
                 d.pop("col_kind_route", None)
+            if not self.col_kind_relax:
+                d.pop("col_kind_relax", None)
             if not self.period_hold:
                 d.pop("period_hold", None)
                 d.pop("period_hold_tol", None)
@@ -249,33 +255,36 @@ class ColumnGeometryStep(Step):
             cand = [c for c in cols if c.col not in non_body]
             by_col = {c.col: c for c in cols}
 
-            peaks: dict[int, float | None] = {}
+            peaks: dict[tuple[int, bool], float | None] = {}
 
-            def _peak(col: int) -> float | None:
-                if col not in peaks:
+            def _peak(col: int, debar: bool = False) -> float | None:
+                if (col, debar) not in peaks:
                     c = by_col[col]
                     try:
                         img = ctx.image("column_image", column_key(page, col))
-                        peaks[col] = fishtail_peak(img, med_w or 0.0, c.border_top_in_column, c.border_bottom_in_column,
-                                                   p.ink_threshold)
+                        peaks[(col, debar)] = fishtail_peak(img, med_w or 0.0, c.border_top_in_column, c.border_bottom_in_column,
+                                                            p.ink_threshold, FISHTAIL_DEBAR if debar else None)
                     except Exception:
-                        peaks[col] = None
-                return peaks[col]
+                        peaks[(col, debar)] = None
+                return peaks[(col, debar)]
 
             def _fishtail(col: int, narrow: bool = False, mid: bool = False) -> bool:
-                mine = _peak(col)
+                if (narrow or mid) and not p.col_kind_relax:
+                    narrow = mid = False                 # 放宽两路缺省关（col_kind_relax）：narrow 列照旧走严判据
+                relaxed = narrow or mid                  # 放宽两路：先抹掉贯通粗竖条再量（贴边正文列旁的粗版框条不当鱼尾）
+                mine = _peak(col, relaxed)
                 if mine is None:
                     return False
                 # 同页别的正文列（不含两端贴边列）的峰值做参照：鱼尾要明显比正文最浓块还浓（见 col_kind.FISHTAIL_MARGIN）
                 inner = [c.col for c in cand][1:-1] if (p.fishtail_relative and len(cand) > 3) else []
                 others = [v for v in (_peak(k) for k in inner[:6]) if v is not None]
-                inner_all = [v for v in (_peak(k) for k in [c.col for c in cand][1:-1][:6]) if v is not None] if (len(cand) > 3 and (narrow or mid)) else []
+                inner_all = [v for v in (_peak(k, True) for k in [c.col for c in cand][1:-1][:6]) if v is not None] if (len(cand) > 3 and relaxed) else []
                 if mid:                                  # 版心被格网拉成整宽列：严密度＋比同页正文列高 ≥FISHTAIL_MARGIN_MID
                     return bool(inner_all) and mine >= FISHTAIL_DENSITY and mine - float(np.median(inner_all)) >= FISHTAIL_MARGIN_MID
                 return has_fishtail_peak(mine, others, inner_all if narrow else [])
 
             for g in guess_col_kinds([c.col for c in cand],
-                                     [li_w.get(c.col, float(c.band[1] - c.band[0])) for c in cand], _fishtail, mid_ok=True):
+                                     [li_w.get(c.col, float(c.band[1] - c.band[0])) for c in cand], _fishtail, mid_ok=p.col_kind_relax):
                 if g.kind != "body":
                     guessed[g.col] = g.why
                     col_kinds[g.col] = (g.kind, "cut")
