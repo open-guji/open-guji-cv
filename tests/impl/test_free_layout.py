@@ -525,9 +525,9 @@ def _col_img(items, wc=130, h=900):
 
 def test_segment_mixed_finds_big_between_notes():
     from open_guji_cv.impl.free.free_cells import segment_mixed
-    items = [(30, 20, 70)]                                     # 居中大字（宽 0.54 列宽，过 wmin 0.5）
-    items += [(x, y, 40) for y in (110, 160) for x in (80, 15)]  # 两对小注（右、左）
-    items += [(30, 220, 70)]
+    items = [(20, 20, 90)]                                     # 居中大字（宽 0.69 列宽：过 wmin 0.5、不被当正文列）
+    items += [(x, y, 40) for y in (130, 180) for x in (80, 15)]  # 两对小注（右、左）
+    items += [(20, 240, 90)]
     kinds = [c.kind for c in segment_mixed(_col_img(items))]
     assert kinds == ["char", "jiazhu_a", "jiazhu_a", "jiazhu_b", "jiazhu_b", "char"]
 
@@ -547,7 +547,7 @@ def test_segment_ocr_uses_lines_for_offset_big_and_counts():
 def test_segment_ocr_horizontal_pair_and_missed_ink_fall_back_to_rules():
     """一对小注被横着读成「右左」一行 → 小注区；识别漏掉的大字留给规则。"""
     from open_guji_cv.impl.free.free_cells import segment_ocr
-    items = [(82, 20, 40), (12, 20, 40), (30, 120, 70)]
+    items = [(82, 20, 40), (12, 20, 40), (20, 120, 90)]
     cells = segment_ocr(_col_img(items), [(8, 15, 126, 64, "右左", 0.95)])
     assert [c.kind for c in cells] == ["jiazhu_a", "jiazhu_b", "char"]
 
@@ -573,3 +573,15 @@ def test_segment_plain_uses_hinted_char_height():
     img = _col_img([(30, 10, 64), (30, 80, 64)], wc=130, h=200)
     assert len(segment_plain(img, col_w=120)) == 1
     assert [c.kind for c in segment_plain(img, col_w=120, em_hint=66)] == ["char", "char"]
+
+
+def test_segment_mixed_text_column_and_2x2_note_block_are_not_heads():
+    """单行正文列（字与字头一般大，一条线）不认大字头；两线各两字粘成的 2×2 小注块中央有纵向空带，也不是一字。"""
+    from open_guji_cv.impl.free.free_cells import segment_mixed
+    text = [(35, 20 + 70 * k, 60) for k in range(8)]           # 一列 8 个单行正文字，宽 0.46 列宽
+    assert all(c.kind != "char" for c in segment_mixed(_col_img(text)))
+    u = np.zeros((300, 130), bool)                              # 两条竖线（两线小注）顶上粘连：2×2 小注块的样子，宽 0.73 列宽（走拼字路径）
+    u[40:140, 4:40] = True
+    u[40:140, 64:99] = True
+    u[40:44, 4:99] = True
+    assert not [c for c in segment_mixed(u) if c.kind == "char"]
