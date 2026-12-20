@@ -67,3 +67,11 @@ def test_dataset_guard_derived_limit_applied(tmp_path):
     assert r.status == "regressed" and abs(r.guards[-1]["limit"] - 0.809) < 1e-9
     r2 = apply_dataset_guards(_res(0.83), ctx)
     assert r2.status == "ok"
+
+
+def test_result_json_has_primary_dir():
+    r = _res(0.8)
+    r.primary_dir = "min"
+    assert r.to_json()["primary"] == {"name": "line_ok_rate", "value": 0.8, "dir": "min"}
+    assert r.to_json()["against"] is None
+    assert "dir" not in _res(0.8).to_json()["primary"]
