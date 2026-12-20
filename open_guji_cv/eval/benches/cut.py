@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from ..linkcopy import copytree_readonly, copytree_ws
 import subprocess
 import sys
 from argparse import Namespace
@@ -107,10 +108,10 @@ def run(ctx: BenchCtx) -> Path:
     pred = ctx.work / "pred"
     if pred.exists():
         shutil.rmtree(pred)
-    shutil.copytree(bench_root / short, pred / "ws", ignore=shutil.ignore_patterns("gold", "ref_products"))
+    copytree_ws(bench_root / short, pred / "ws", ignore=shutil.ignore_patterns("gold", "ref_products"))
     dh = pred / "datahome"
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
-        shutil.copytree(Path(ctx.res["data_home"]) / "main" / ".borrowed", dh / "main" / ".borrowed")
+        copytree_readonly(Path(ctx.res["data_home"]) / "main" / ".borrowed", dh / "main" / ".borrowed")
     env = run_env(pred)
     for vol, pages in todo.items():
         cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", ctx.args.get("pipeline", "guji_default"), vol,

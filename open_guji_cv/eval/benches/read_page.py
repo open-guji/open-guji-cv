@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import shutil
+from ..linkcopy import copytree_readonly
 import sqlite3
 import subprocess
 import sys
@@ -98,7 +99,7 @@ def run(ctx: BenchCtx) -> Path:
             d["rule"] = "delete instance_id like '[v2:|v1:]<册或旧名>:%'"
         d["sha256"] = hashlib.sha256(db.read_bytes()).hexdigest()
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
-        shutil.copytree(Path(ctx.res["data_home"]) / "main" / ".borrowed", pred / "datahome" / "main" / ".borrowed")
+        copytree_readonly(Path(ctx.res["data_home"]) / "main" / ".borrowed", pred / "datahome" / "main" / ".borrowed")
     env = RV._env(pred)
     jobs = str(max(1, min(4, (os.cpu_count() or 2))))
     for vol, pages in todo.items():

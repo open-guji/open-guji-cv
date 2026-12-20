@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from ..linkcopy import copy_shared, copytree_readonly
 import subprocess
 import sys
 from collections import Counter
@@ -88,7 +89,7 @@ def _freeze(ctx: BenchCtx, out: Path, rerun: str, need: str) -> dict[str, list[i
             src = ws / raw_rel / f"{p}.png"
             if not src.exists():
                 continue
-            shutil.copy2(src, out / raw_rel / src.name)
+            copy_shared(src, out / raw_rel / src.name)
             pages.append(p)
         if not pages:
             raise RuntimeError(f"{vol}：产物包里没有 {need} 产物或原图（{pv}）")
@@ -130,7 +131,7 @@ def _run_step(ctx: BenchCtx, step: str, need: str, params: dict | None) -> Path:
     plan = _freeze(ctx, pred / "ws", step, need)
     ctx.pages = plan
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
-        shutil.copytree(Path(ctx.res["data_home"]) / "main" / ".borrowed", pred / "datahome" / "main" / ".borrowed")
+        copytree_readonly(Path(ctx.res["data_home"]) / "main" / ".borrowed", pred / "datahome" / "main" / ".borrowed")
     env = _env(pred)
     jobs = str(max(1, min(4, (os.cpu_count() or 2))))
     for vol, pages in plan.items():
