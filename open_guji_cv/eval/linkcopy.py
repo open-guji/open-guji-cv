@@ -25,10 +25,17 @@ def _link_or_copy(src: str, dst: str) -> str:
     return dst
 
 
-def _images_only(src: str, dst: str) -> str:
-    if Path(src).suffix.lower() in IMAGE_SUFFIXES:
-        return _link_or_copy(src, dst)
-    return shutil.copy2(src, dst)
+#: 切字类 bench（cut-2d／cut-gate／cut-rulers／cut-alt-cover 等）只读的字形库后缀：row_segment 的 roster_glyph 只 SELECT，
+#: 不写库（脉经 bench 每份 pred 整拷 glyph*.db 三份 ~2GB 撑爆执行机，GM2 12-20）。会改库的读字类 bench（read_page 等）不传。
+CUT_READONLY_SUFFIXES = IMAGE_SUFFIXES | frozenset({".db"})
+
+
+def _linker(suffixes):
+    def _fn(src: str, dst: str) -> str:
+        if Path(src).suffix.lower() in suffixes:
+            return _link_or_copy(src, dst)
+        return shutil.copy2(src, dst)
+    return _fn
 
 
 def copy_shared(src, dst) -> None:
@@ -36,9 +43,10 @@ def copy_shared(src, dst) -> None:
     _link_or_copy(str(src), str(dst))
 
 
-def copytree_ws(src, dst, *, ignore=None, dirs_exist_ok: bool = False):
-    """拷冻结工作区：原图（按后缀）硬链接，其余（products、config、corpus……）实拷。"""
-    return shutil.copytree(src, dst, ignore=ignore, dirs_exist_ok=dirs_exist_ok, copy_function=_images_only)
+def copytree_ws(src, dst, *, ignore=None, dirs_exist_ok: bool = False, link_suffixes=IMAGE_SUFFIXES):
+    """拷冻结工作区：`link_suffixes` 里的后缀（缺省原图）硬链接，其余（products、config、corpus……）实拷。
+    切字类 bench 传 `CUT_READONLY_SUFFIXES`（再加只读的字形库 .db）。"""
+    return shutil.copytree(src, dst, ignore=ignore, dirs_exist_ok=dirs_exist_ok, copy_function=_linker(frozenset(link_suffixes)))
 
 
 def copytree_readonly(src, dst, *, ignore=None, dirs_exist_ok: bool = False):

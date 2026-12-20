@@ -25,7 +25,7 @@ import hashlib
 import json
 import random
 import shutil
-from ..linkcopy import copytree_readonly, copytree_ws
+from ..linkcopy import CUT_READONLY_SUFFIXES, copytree_readonly, copytree_ws
 import subprocess
 import sys
 from pathlib import Path
@@ -142,7 +142,7 @@ def run(ctx: BenchCtx) -> Path:
         pred = ctx.work / "arms" / arm
         if pred.exists():
             shutil.rmtree(pred)
-        copytree_ws(bench_root / short, pred / "ws", ignore=shutil.ignore_patterns("gold", "ref_products"))
+        copytree_ws(bench_root / short, pred / "ws", ignore=shutil.ignore_patterns("gold", "ref_products"), link_suffixes=CUT_READONLY_SUFFIXES)
         if borrowed is not None and borrowed.exists():
             copytree_readonly(borrowed, pred / "datahome" / "main" / ".borrowed")
         if arm != "base":

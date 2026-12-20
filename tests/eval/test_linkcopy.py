@@ -44,3 +44,17 @@ def test_copy_shared_overwrites_existing(tmp_path):
     b.write_bytes(b"old")
     copy_shared(a, b)
     assert b.read_bytes() == b"1"
+
+
+def test_cut_suffixes_link_db(tmp_path):
+    from open_guji_cv.eval.linkcopy import CUT_READONLY_SUFFIXES
+    src, dst = tmp_path / "s", tmp_path / "d"
+    (src / "output").mkdir(parents=True)
+    (src / "output" / "glyph.db").write_bytes(b"db")
+    (src / "output" / "note.json").write_text("{}")
+    copytree_ws(src, dst)                                          # 缺省只链原图：库实拷
+    assert not os.path.samefile(src / "output/glyph.db", dst / "output/glyph.db")
+    dst2 = tmp_path / "d2"
+    copytree_ws(src, dst2, link_suffixes=CUT_READONLY_SUFFIXES)    # 切字类 bench：库也硬链
+    assert os.path.samefile(src / "output/glyph.db", dst2 / "output/glyph.db")
+    assert not os.path.samefile(src / "output/note.json", dst2 / "output/note.json")
