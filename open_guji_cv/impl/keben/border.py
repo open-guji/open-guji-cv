@@ -1001,6 +1001,7 @@ RB_MIN_STRIPS = 8
 RB_RESID = 6.0
 RB_MIN_DSLOPE = 0.008
 RB_MARGIN = 3
+RB_MIN_DY = 12             # 倾角没差、但线落在条里（比条上沿低 ≥ 这么多 px，取页宽中点处）也换：001:123 线在 65px 条的中腰，条上半截落进列内
 
 
 def reslope_bottom_to_bar(binm: np.ndarray, bottom: HLine, verticals: list[VLine],
@@ -1034,7 +1035,9 @@ def reslope_bottom_to_bar(binm: np.ndarray, bottom: HLine, verticals: list[VLine
     if float(np.median(np.abs(ys - (a_img + b_img * xs)))) > RB_RESID:
         return bottom, False
     new_slope = -b_img                              # 新坐标 x 向左递增
-    if abs(new_slope - bottom.slope) < RB_MIN_DSLOPE:
+    xm = float(np.median(xs))
+    dy_mid = bottom.y_at((width - 1) - xm) - (a_img + b_img * xm)   # >0＝现有线比条上沿低（在条里）
+    if abs(new_slope - bottom.slope) < RB_MIN_DSLOPE and dy_mid < RB_MIN_DY:
         return bottom, False
     y_right = a_img + b_img * (width - 1) - RB_MARGIN
     return _replace(bottom, y_at_right=float(y_right), slope=float(new_slope)), True
