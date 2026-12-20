@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（12-20，KX 康熙字典第 3 册，GUJI-797；**指纹变更：无**（缺省关时产物逐字节同，align_ref／align_ref_fill 已登 code_equiv，03 册 8 页））：新参数 `align_ref.fill_second_opinion`（缺省关、不进参数 dump，须 `page_fill: 3`）——主参校本有字的格，`use: fill` 补缺本读法字面不同就写进 `PageAlignRef.ref_fill` 当点校候选（`align_ref_fill.second_opinion`）；不动 `chars`／`coord`／`ref_hint`／`cell_ref_kind`，放行集合不变。见 `doc/开关登记表.md`；测试 `tests/decide/test_align_ref_fill.py`（6 条）。
+
 ## [0.11.32] - 2026-12-20
 
 > 发版说明（CV0）：PATCH，从 dev 0a961e35 切。配底库 b42、manager ≥0.8.23。
