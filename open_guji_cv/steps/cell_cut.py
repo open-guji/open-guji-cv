@@ -26,7 +26,7 @@ from ..core.step import RunContext, Step, register_step
 from ..products.kinds.free_layout import ColumnRec, FreeCellRec, FreeCells, FreeColumns, FreeOcrLines
 from ..impl.free.free_blocks import drop_specks, ink_mask, rule_hlines, rule_vlines
 from ..impl.free.free_cells import (big_share, column_span, line_char_heights, note_line_width, seam_rows, segment_column,
-                                 segment_mixed, segment_ocr, segment_plain, straighten)
+                                 MixedParams, segment_mixed, segment_ocr, segment_plain, straighten)
 from ..impl.free.free_rectify import rectify_gray
 
 
@@ -39,6 +39,7 @@ class CellCutParams(BaseModel):
     edge_band: int = 25            # 列上下两端这么高内的长横墨（分栏线、框线）不当字
     edge_line: int = 150           # 横墨连续这么长才算线（px）
     mixed_below: float = 0.5       # 1.4 起：按字形认出的大字行占有墨行不到这么多的栏是混排栏（大字夹小注），按字形切
+    flat_fix: bool = False         # 混排栏小注线：贴在下一格正上方的细横条＝书名框顶边（丢）；与下一个扁格合起来不超一字＝三/二被拆开的笔画（并）
     use_ocr: bool = True           # 1.4 起：有 Step2-b 识别行就用它定区、定字数
 
 
@@ -145,7 +146,7 @@ class CellCutStep(Step):
                 elif lines:
                     found = segment_ocr(cimg[a:b], lines)
                 elif col.block in mixed or fmt.get(col.block) == "mixed":
-                    found = segment_mixed(cimg[a:b])
+                    found = segment_mixed(cimg[a:b], MixedParams(flat_fix=p.flat_fix))
                 else:
                     found = segment_column(cimg[a:b], small_em=small_em, big_ratio=p.big_ratio)
                 for c in found:

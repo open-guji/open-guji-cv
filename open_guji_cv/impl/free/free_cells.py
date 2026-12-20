@@ -267,6 +267,10 @@ class MixedParams:
     text_frac: float = 0.2   # 整列有这么多比例的行「墨宽 < text_ext」→ 单行正文列（字与字头一般大），列里不认大字头
     text_ext: float = 0.66
     text_big_h: float = 0.9  # 正文列里仍认作大字头的高度下限（× 列宽）
+    flat_fix: bool = False   # 小注线上的扁条：贴在下一格正上方的细横条是书名框/分段的顶边线（丢）；下一格也是扁的就是「三」「二」被切开的笔画（并）
+    flat_h: float = 0.3      # 细横条高 < 这么多 × 字身
+    flat_gap: float = 0.15   # 与下一格间距 ≤ 这么多 × 字身
+    flat_next: float = 0.6   # 下一格高 ≥ 这么多 × 字身 才算正常字（线在字上方）；比这矮就并成一个字
     pair_gap: float = 0.1    # 左右两块拼大字：间隙上限（× 列宽）
     pair_h: float = 0.4      # 两块各自高过这么多（× 列宽）才拼：小注字矮
     pair_ov: float = 0.6     # 两块上下重叠占矮的那块的比例
@@ -419,6 +423,27 @@ def _lanes(sub: np.ndarray, solo_frac: float = 0.05) -> list[tuple[np.ndarray, s
     return [(right, "jiazhu_a"), (left, "jiazhu_b")]
 
 
+def _flat_fix(segs: list[tuple[int, int]], em: float, prm: "MixedParams") -> list[tuple[int, int]]:
+    """一条小注线的格 → 处理「细横条紧贴下一格正上方」：下一格是正常字高＝书名框／分段的顶边线，丢掉；
+    下一格也是扁的、合起来不超过一个字身＝「三」「二」被切成几笔，并成一格。"""
+    out: list[tuple[int, int]] = []
+    i = 0
+    while i < len(segs):
+        y0, y1 = segs[i]
+        if i + 1 < len(segs) and y1 - y0 < prm.flat_h * em and segs[i + 1][0] - y1 <= prm.flat_gap * em:
+            n0, n1 = segs[i + 1]
+            if n1 - n0 >= prm.flat_next * em:
+                i += 1                                    # 丢线
+                continue
+            if n1 - y0 <= 1.0 * em:
+                out.append((y0, n1))                      # 并笔画
+                i += 2
+                continue
+        out.append((y0, y1))
+        i += 1
+    return out
+
+
 def segment_mixed(cimg: np.ndarray, prm: MixedParams = MixedParams(), min_ink_frac: float = 0.03) -> list[Cell]:
     """混排列图 → 读序的字框：大字段切大字，其余段按小注切。"""
     h, wc = cimg.shape
@@ -451,7 +476,10 @@ def segment_mixed(cimg: np.ndarray, prm: MixedParams = MixedParams(), min_ink_fr
         for img, k in lanes:
             if kind != "big":
                 em = float(np.clip(1.08 * (_ink_width(img) or 0.5 * wc), 0.3 * wc, 0.7 * wc))
-            for y0, y1 in cut_line(img.sum(1), em):
+            segs = cut_line(img.sum(1), em)
+            if prm.flat_fix and kind != "big":
+                segs = _flat_fix(segs, em, prm)
+            for y0, y1 in segs:
                 part = img[y0:y1]
                 xs = np.flatnonzero(part.any(0))
                 if len(xs) and part.sum() >= min_ink_frac * em * em:

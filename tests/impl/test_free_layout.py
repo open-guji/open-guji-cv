@@ -585,3 +585,14 @@ def test_segment_mixed_text_column_and_2x2_note_block_are_not_heads():
     u[40:140, 64:99] = True
     u[40:44, 4:99] = True
     assert not [c for c in segment_mixed(u) if c.kind == "char"]
+
+
+def test_flat_fix_drops_frame_top_line_and_merges_split_strokes():
+    """小注线上的扁条：紧贴下一个正常字上方＝书名框顶边线，丢；下一格也是扁的、合起来不超一字＝「三」被切开的笔画，并。"""
+    from open_guji_cv.impl.free.free_cells import MixedParams, _flat_fix
+    prm = MixedParams(flat_fix=True)
+    em = 90.0
+    assert _flat_fix([(10, 25), (28, 118), (140, 230)], em, prm) == [(28, 118), (140, 230)]   # 线紧贴字顶 → 丢
+    assert _flat_fix([(168, 188), (192, 238)], em, prm) == [(168, 238)]                       # 一横＋二横 → 三
+    assert _flat_fix([(10, 25), (70, 160)], em, prm) == [(10, 25), (70, 160)]                  # 离得远是独立的「一」，不动
+    assert _flat_fix([(10, 25), (28, 118)], em, MixedParams()) is not None                     # 缺省参数下函数本身可调
