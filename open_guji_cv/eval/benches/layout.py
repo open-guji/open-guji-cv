@@ -313,13 +313,13 @@ def score_special(ctx: BenchCtx, pred: Path) -> BenchResult:
 _G = {ws: "layout/items.jsonl" for ws in PREFIX}
 register(BenchSpec(
     id="layout", title="1b 版框界行（界行偏差、框、列数、页型）", steps=("border_detect", "border_detect_gate"),
-    owner="CV1", gold=_G, needs=("gold", "config", "code", "raw"), primary="line_ok_rate",
+    owner="CV1", gold=_G, needs=("gold", "config", "code", "raw"), primary="line_ok_rate", primary_dir="min",
     run=run_layout, score=score_layout, guards=(Guard("wrong_skip", "max", 0), Guard("flip_worse", "max", 0)),
     suites=("layout", "layout-change"), args={"pipeline": "管线（缺省 guji_default）", "keep": "排查用：把现跑产物拷到这个目录"}, plan=plan_layout))
 
 register(BenchSpec(
     id="page-survey", title="1a 页面预检（尺寸异常页）", steps=("page_survey",),
-    owner="CV1", gold={ws: "page-survey/items.jsonl" for ws in PREFIX}, needs=("gold",), primary="agree",
+    owner="CV1", gold={ws: "page-survey/items.jsonl" for ws in PREFIX}, needs=("gold",), primary="agree", primary_dir="min",
     run=run_survey, score=score_survey, guards=(Guard("false_alarm", "max", 0), Guard("flip_worse", "max", 0)),
     suites=("layout", "layout-change"), plan=lambda gold, book, vols: _plan(gold, book, vols)))
 
