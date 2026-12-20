@@ -8,6 +8,13 @@
 
 ## [未发版]
 
+## [0.11.33] - 2026-12-20
+
+> 发版说明（CV0）：PATCH，从 dev 197f5dab 切。配底库 b42、manager ≥0.8.23（KX fill_second_opinion 配 manager dev b4b2dc0，随下个 manager 版）。
+> - **指纹变更：column_geometry 起过期**（CV1 082f28c9 col_kind 窄边严路，真变化无开关；只影响开 col_kind_guess 的册、只会少认版心列）。
+> - **指纹变更：free 版式 column_trace 起过期**（幼學、字貫；CV2 69a55f1a、197f5dab grid_fixed_tol 只字貫开；总管定按真变化，不登 code_equiv）。
+> - align_ref.fill_second_opinion（KX，GUJI-797，缺省关，已登 code_equiv）。
+
 - PATCH（12-20，KX 康熙字典第 3 册，GUJI-797；**指纹变更：无**（缺省关时产物逐字节同，align_ref／align_ref_fill 已登 code_equiv，03 册 8 页））：新参数 `align_ref.fill_second_opinion`（缺省关、不进参数 dump，须 `page_fill: 3`）——主参校本有字的格，`use: fill` 补缺本读法字面不同就写进 `PageAlignRef.ref_fill` 当点校候选（`align_ref_fill.second_opinion`）；不动 `chars`／`coord`／`ref_hint`／`cell_ref_kind`，放行集合不变。见 `doc/开关登记表.md`；测试 `tests/decide/test_align_ref_fill.py`（6 条）。
 
 ## [0.11.32] - 2026-12-20
