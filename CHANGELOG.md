@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（CV1 12-21，用户令；**指纹变更：border_detect 起过期**，出过 v0.1 的册不重跑）：`border_detect.crop_fix` 改缺省开（关写 false，缺省开不进参数 dump）。新唐书12 前40页 23/185 页变、叠图逐页看旧线穿字身新线落列间全改对；全上古文010、三国志03 0 页变；汉书书层早已开。变的页列号会移位，已有按列号的人钉要迁。
+
 - PATCH（CV1 12-21，用户令修复开关不许缺省关；**指纹变更：border_detect 起过期**，出过 v0.1 的册不重跑）：`border_detect.grid_lattice_fallback`、`border_detect.grid_text_fit` 改缺省开（关写 false，缺省开不进参数 dump）。两个都只在网格模式的兜底情形生效（点名网格页选不出版框对／开口段没界行可验），4 本书（全上古文010、新唐书12、三国志03、汉书12）单开 A/B 0 页变；全上古文 001 书层早已开 grid_text_fit。同日测完不改缺省的：crop_fix（新唐书12 23/185 页变列号，归文渊阁套书层）、edge_strip（脉经）、fat_edge（全上古文）、grid_half_rules（010 39/180 页变坏，归殿本）、grid_pitch_auto、grid_outer_fix（010 各 3 页变，未定）。
 
 - `cell_shrink.side_rule_trim.lost_bar`（缺省 0＝关，不进参数哈希）：收界行的保护里忽略宽度 ≥ 此值×框宽的墨块（版框上下横条咬进框上下沿几行时，横条被算成框外丢墨、也撑着框右缘，界行没收）。起因脉经 1:47:4:head:1（MJ 12-21：`column_warp.edge_expand` 开后框吃进右界行）。同开关下还把「认出长线的同一条界行上断开的细竖段」（x 与长线重叠、细、高≥2 倍宽）不算丢墨（MJ 12-21：id121 那一小段）。建议 2.0；待 MJ 在脉经 A/B 证实后按 12-21 令改缺省开。cell_shrink 代码变了，发版前须登记 code_equiv（关着逐字节同）。
