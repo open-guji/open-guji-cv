@@ -621,6 +621,9 @@ class BorderDetectParams(BaseModel):
             d.pop("grid_pitch_auto", None)
         if isinstance(d, dict) and not self.col_ink_recenter:
             d.pop("col_ink_recenter", None)
+        elif isinstance(d, dict):    # 开着才写修订号：改 seg/ink_center 判据就升 INK_CENTER_REV，产物判过期
+            from ..seg.ink_center import INK_CENTER_REV
+            d["col_ink_recenter_rev"] = INK_CENTER_REV
         if isinstance(d, dict) and not self.fat_edge:
             d.pop("fat_edge", None)
         if isinstance(d, dict) and self.head_raise_scale == 1.0:

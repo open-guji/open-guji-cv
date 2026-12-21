@@ -5,7 +5,7 @@
 邻列笔画漏进来，下游切字串字。判据与量法是 CV2 的「列窗偏移」：每个正文列窗内 ±0.5 窗宽的墨质心相对窗心的偏移 / 窗宽，
 页分＝各列偏移绝对值均值；正常页中位 0.017（p90 0.053），>0.08 的页才动手。
 
-做法：页分 > `gate`（或列宽出带的列 ≥ 2、线交叉）才重定，其余页逐位不变。正文列在版框高度上分 `BANDS` 带，每带在字墨投影上做 DP
+做法：（页分 > `gate` 且相邻界行斜率抖动 > `JIT_MIN`）或（列宽出带／线交叉的列 ≥ `BADW_MIN`）才重定，其余页逐位不变。正文列在版框高度上分 `BANDS` 带，每带在字墨投影上做 DP
 （`_band_centers`）：相邻列心距 [`SP_LO`,`SP_HI`] 倍列距、离旧窗心 ≤ `MAX_SHIFT` 倍列距、总墨最大；旧线交叉／列宽出带时旧窗心不可信，
 改用等距格网当先验、搜索半径放宽到 0.8。各列的带内列心拟成一条直线（列心线）；两正文列之间的界行 = 两列心线的中线，
 正文列与首末半列之间 = 正文列心线 ± 半个列距；版框线（最外两条）合理就不动，交叉／离邻线不合理时按邻线 ± 一个列距重摆。
@@ -24,6 +24,9 @@ BANDS = 4                 # 列心折点带数（版框高度等分）
 ITERS = 1                 # page_offset 量偏移的迭代数
 W_LO, W_HI = 0.70, 1.35   # 重定后列宽相对中位列宽的允许范围
 SP_LO, SP_HI = 0.80, 1.20   # 相邻列心距（倍中位列距）
+JIT_MIN = 0.03            # 相邻界行斜率离中位的最大偏差：真界行互相平行（正常页 <0.03），抓到字笔画的页相邻线斜率抖到 0.03–0.08
+BADW_MIN = 3              # 或者：列宽出带／线交叉的正文列 ≥ 这么多
+INK_CENTER_REV = 1        # 改重定判据就升号；开着 col_ink_recenter 时写进 border_detect 参数 dump
 MAX_SHIFT = 0.60          # 列心离旧窗心最远（倍中位列距）
 LAMBDA = 0.5              # 偏离旧位的罚
 SCALE = 0.25              # 量墨用的缩放（只为快，定心精度 ±2px 足够）
@@ -133,7 +136,9 @@ def recenter_lines(res, gray: np.ndarray, ink_threshold: int, body_cols: list[in
     _g = np.diff(_x)
     _med = float(np.median(_g[[c - 1 for c in inner]]))
     n_badw = int(((_g <= 0) | (_g < W_LO * _med) | (_g > W_HI * _med))[[c - 1 for c in inner]].sum())
-    if score0 <= gate and n_badw < 2:
+    _sl = np.array([float(v.slope) for v in res.verticals[1:-1]])
+    jit = float(np.max(np.abs(_sl - np.median(_sl)))) if len(_sl) else 0.0
+    if not ((score0 > gate and jit > JIT_MIN) or n_badw >= BADW_MIN):
         return {}
     ink = _ink(gray, ink_threshold)
     W = gray.shape[1]
