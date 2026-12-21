@@ -41,7 +41,14 @@ class CellCutParams(BaseModel):
     mixed_below: float = 0.5       # 1.4 起：按字形认出的大字行占有墨行不到这么多的栏是混排栏（大字夹小注），按字形切
     flat_fix: bool = False         # 混排栏小注线：贴在下一格正上方的细横条＝书名框顶边（格标 rule_seg=-1，free_to_cells 配格位后丢）；与下一个扁格合起来不超一字＝三/二被拆开的笔画（并）
     end_line_w: float | None = None  # 混排栏小注线首／尾格是 ≥ 这么多 × 列宽的扁横条＝版框顶／底线：标 rule_seg=-1，free_to_cells 配格位后丢（缺省关；字貫册3 AI 判坏的 63 格里 37 个，真「一」宽 ≤0.42 列宽）
+    flat_keep: list[dict] = []     # 人定「这格不是框线」：[{page, col, y}]——该页该列里、纵向（页面像素 y，原图左上原点）盖住 y 的被标线格（flat_fix／end_line_w）取消标记，当正常格。y 省略＝该列所有被标线格都取消；带 "drop": true＝仍当线（不留空位占格位），配对时先配后丢（free_to_cells.flat_blank 开着时，对「线配对伙伴本来就错行」的错位列恢复旧丢法）。缺省空
     use_ocr: bool = True           # 1.4 起：有 Step2-b 识别行就用它定区、定字数
+
+
+def _flat_pin(pins: list[dict], page: int, col: int, y0: float, y1: float) -> dict | None:
+    """`CellCutParams.flat_keep` 里命中这格（页、列相同，y 缺省或落在 [y0, y1]）的第一条。"""
+    return next((q for q in pins if int(q.get("page", -1)) == page and int(q.get("col", -1)) == col
+                 and (q.get("y") is None or y0 <= q["y"] <= y1)), None)
 
 
 def _pieces(col: ColumnRec, h: int, pad: int) -> list[tuple[int, int]]:
@@ -151,12 +158,16 @@ class CellCutStep(Step):
                 else:
                     found = segment_column(cimg[a:b], small_em=small_em, big_ratio=p.big_ratio)
                 for c in found:
+                    pin = _flat_pin(p.flat_keep, page, col.col, c.y0 + a + y0, c.y1 + a + y0) if getattr(c, "flat", False) else None
+                    drop_pin = pin is not None and bool(pin.get("drop"))
+                    if pin is not None and not drop_pin:
+                        c.flat = False                    # 人定保留：不是框线
                     order += 1
                     ym = a + (c.y0 + c.y1) // 2
                     dx = int(off[min(ym, len(off) - 1)]) + xa
                     box_tl = (float(c.x0 + dx), float(c.y0 + a + y0), float(c.x1 - 1 + dx), float(c.y1 - 1 + a + y0))
                     out.cells.append(FreeCellRec(col=col.col, order=order, kind=c.kind, zone=zone + c.zone + 1,
-                                                 rule_seg=-1 if getattr(c, "flat", False) else (k + 1 if col.breaks else 0),
+                                                 rule_seg=(-2 if drop_pin else -1) if getattr(c, "flat", False) else (k + 1 if col.breaks else 0),
                                                  block=label.get(col.block, str(col.block)), line=line,
                                                  cid=f"{page}-{label.get(col.block, col.block)}-{line}-{order}",
                                                  box=bbox_tl_to_tr(box_tl, W), ink=c.ink))
