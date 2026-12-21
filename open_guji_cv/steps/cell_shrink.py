@@ -352,7 +352,7 @@ def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tu
     m = ink[y0:y1, nx0:nx1].astype(np.uint8)
     wide_ids: list = []
     if p.lost_bar > 0:                                   # 宽横条（版框上下横条）咬进框沿的几行：不撑框、不算丢墨
-        wide_ids = [int(l) for l in np.unique(sub) if l and st[l][2] >= p.lost_bar * bw]
+        wide_ids = [int(l) for l in np.unique(sub) if l and st[l][2] >= p.lost_bar * bw and st[l][2] >= 2 * st[l][3]]  # 宽且扁（宽≥2×高）：邻字的长撇捺也宽但不扁，不算横条（全上古 010 p170:10:3）
         if wide_ids:
             m = (m.astype(bool) & ~np.isin(lab[y0:y1, nx0:nx1], wide_ids)).astype(np.uint8)
     n, _, cst, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
