@@ -89,6 +89,9 @@ class ColumnWarpParams(BaseModel):
             d.pop("rebinarize", None)
         if isinstance(d, dict) and not self.head_extend:
             d.pop("head_extend", None)
+        elif isinstance(d, dict):
+            from ..seg.head_extend import HEAD_EXTEND_REV   # 不进 code_deps：开着时才把修订号记进 dump
+            d["head_extend_rev"] = HEAD_EXTEND_REV
         return d
 
 

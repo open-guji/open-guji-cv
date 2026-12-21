@@ -8,6 +8,7 @@
 
 ## [未发版]
 
+- PATCH（CV2 12-21，补 P0-B 遗漏；column_warp 关着时指纹无变化、已登 code_equiv）：`seg.head_extend` 加 `HEAD_EXTEND_REV`，`column_warp.head_extend` 开着时参数 dump 多带 `head_extend_rev`，之后改上提判据升这个号即让开了的书判过期（同 `END_ABSORB_REV`）；缺省关时 dump 不变。开着 head_extend 的册升版后 column_warp 判过期一次。
 - PATCH（CV4 12-21，字貫册3 单横错放，GUJI-792；**指纹变更：char_decide 起过期**，code_equiv 待登）：**AI 判「不对」否决读口**。`confirm v=not_a_char level=ai`（actor=model，shape＝被否字）不再被忽略：`lookup.human_chars(ai_veto=…)` 记下同格最新的 AI 否决（过绑定表；人裁钉／人跳过／人判无字在先的不理，之后的钉／人裁盖过它），`seed_admit._ai_veto_pass`（在人跳过闸之后）把机器放行的格退回待审、doubt `vision_flag`（待审原因 X02）＋`ai_not_a_char`，`evidence.ai_not_a_char` 挂事件／被否字／理由。不当人裁、不进排除名单；无此类事件时产物逐字节不变。manager 须让 crop_exclude／gold_add／glyphdb_admit 撤票跳过 level≠human 的 not_a_char。见 `doc/4-定字/AI否决读口.md`。
 - PATCH（用户 12-21 令：每个修复对所有书生效；CV4，全上古文 001 整页未对位）：`align_ref.edge_noref`（缺省**开**，关写 `edge_noref: false`，缺省不进参数 dump）——卷首尾落在参校本覆盖范围之外的页（本页 8-gram 一个 n-gram 都没命中、无对位字／坐标字，整册本页一侧一页也锚不上而另一侧有页锚得上）自动认定为无参照：`PageAlignRef.ref_kind="none"`、note「本页无参照（卷首尾，参校本不含）；…」，下游（cv 待审原因、manager）与册配置 `reference_profile: none` 同口径，S01／S02／R02 改落 `ref_none_solo`。只改标注，字与放行不变。起因：全上古文 001 p1–43（敘／凡例／職名／總目／目錄，参校本从卷一 p44 起）记成 S01 3169／S02 1561 格切分类，被误当正文页未对位；不是锚点参数问题。001 全册 align_ref A/B：p1–43＋176 共 44 页转 none，p44–175 逐字节不变；抽 15 页 3130 格 char_decide A/B：字、放行 0 变，1409 格转 ref_none_solo。16 个现网包（全唐文 001/031/060/120、殿本 01/04/13/50/90、史記 01/04、脉经 01、汉书 01/10/45、三国志 01/10、后汉书 01/30、全上古文 002/003/005/007/012、北行）只改封面空叶、卷首目錄（全上古文 012 p2–20）、卷末短叶，范围内的页一概不动。指纹：align_ref 重算（产物只在这类页变），下游按内容哈希只动这些页。
 
