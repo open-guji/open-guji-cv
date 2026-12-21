@@ -29,6 +29,7 @@
 - cell_cut.flat_keep（CV2 c1976ba7，缺省空＝产物逐字节不变）：按格人定被标线的格不是线（取消 flat）或仍当线（drop，rule_seg=-2，flat_blank 下配好再丢）；free_to_cells 认 rule_seg=-2。字貫手钉 9 格用。
 - 指纹变更：cell_cut、free_to_cells 起过期（参数类加字段；缺省空时产物不变，刻本链产物不变，不登 code_equiv）。
 - 只从 v0.12.1 带这一笔；dev 上 edge_half_col／col_kind_relax／bottom_bar_reslope／border_detect 九开关缺省开、edge_noref、lib_emb_cache、AI 否决读口、flat_bar_veto 等未带，另发。
+- PATCH（CV4 12-21，字貫册3 单横错放，GUJI-792；**指纹变更：char_decide 起过期**，code_equiv 待登）：**AI 判「不对」否决读口**。`confirm v=not_a_char level=ai`（actor=model，shape＝被否字）不再被忽略：`lookup.human_chars(ai_veto=…)` 记下同格最新的 AI 否决（过绑定表；人裁钉／人跳过／人判无字在先的不理，之后的钉／人裁盖过它），`seed_admit._ai_veto_pass`（在人跳过闸之后）把机器放行的格退回待审、doubt `vision_flag`（待审原因 X02）＋`ai_not_a_char`，`evidence.ai_not_a_char` 挂事件／被否字／理由。不当人裁、不进排除名单；无此类事件时产物逐字节不变。manager 须让 crop_exclude／gold_add／glyphdb_admit 撤票跳过 level≠human 的 not_a_char。见 `doc/4-定字/AI否决读口.md`。
 
 ## [0.12.1] - 2026-12-21
 

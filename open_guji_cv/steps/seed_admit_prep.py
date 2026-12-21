@@ -74,10 +74,11 @@ def prepare_verdicts(ctx, page, *, self):
     _sfr = {"stale_follow_rename": True} if p.stale_follow_rename else {}      # 书级 opt-in，关着不传
     human_skip: dict = {}      # 同格更晚的人跳过盖掉的格（human_by_u 开时；CV4 12-02，脉经 2:26:12:18）
     human_nochar: dict = {}    # 同格更晚的无字人裁（图形／非字），按 u 绑后的现格号（human_by_u 开时；CV4 12-02，史記 22:83:7:9a）
+    ai_veto: dict = {}         # 同格最新一条是 AI 判「不对」（level=ai 的 not_a_char）的格（CV4 12-21，字貫册3 单横错放；`_ai_veto_pass` 退回待审）
     seed_cells: dict = {}      # 现役字是冷启动种子的格（不算人裁，provenance=seed；CV4 12-14，GM3 口径 A）
     human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True),
-                               skipped=human_skip, nochar=human_nochar, seeds=seed_cells, **_sfr)
-                   if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, seeds=seed_cells, **_sfr)
+                               skipped=human_skip, nochar=human_nochar, seeds=seed_cells, ai_veto=ai_veto, **_sfr)
+                   if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, seeds=seed_cells, ai_veto=ai_veto, **_sfr)
                    if p.use_human_verdicts else {})
     # 只管格号变了的：原编号仍是现格号的，排除名单（按事件原编号记）照旧命中，结果与改前相同
     human_nochar = {k: h for k, h in human_nochar.items() if k != h.get("orig")}
@@ -115,7 +116,7 @@ def prepare_verdicts(ctx, page, *, self):
     def excluded_note(iid: str) -> str:
         rec = _ex_records().get(iid, {})
         return f"{rec.get('origin', '?')}:{rec.get('reason', '?')}"
-    return _ex_records, evict_rv, excluded, excluded_note, human_lost, human_nochar, human_shapes, human_skip, human_texts, ledger, p, seed_cells, vmap
+    return _ex_records, ai_veto, evict_rv, excluded, excluded_note, human_lost, human_nochar, human_shapes, human_skip, human_texts, ledger, p, seed_cells, vmap
 
 
 

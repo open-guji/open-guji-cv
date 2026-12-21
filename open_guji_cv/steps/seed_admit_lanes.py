@@ -478,6 +478,33 @@ def _human_unbound_pass(ctx: RunContext, page: int, out: list, lost: dict,
     return n
 
 
+def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
+    """AI 判「不对」否决闸（只降级，CV4 2026-12-21，字貫册3 单横错放：AI 整列复核判 63 格不是字仍放行）。→ 降级格数。
+
+    `cells`：`human_chars(ai_veto=…)` 记的格 `{现格号: {"event", "ts", "shape", "why", "prev", "orig"}}`——同格最新一条是
+    level=ai 的 `confirm v=not_a_char`（模型看图判这格不是字，`shape` 是被否的字），其后没有更晚的钉／人裁。
+    这格机器放行的一律退回待审：`doubts` 记 `vision_flag`（待审原因归 X02「看图觉得不对」，不新增原因码）与 `ai_not_a_char`，
+    `evidence.ai_not_a_char` 挂事件号、被否字、AI 给的理由。**不当人裁、不进排除名单**：AI 判错了，人审能放回；
+    没放行的格也记疑问码（待审原因才读得到）。人裁过的格（channel／provenance=human）与排除名单上的格不动。"""
+    n = 0
+    hits: list[str] = []
+    for col in out:
+        for rec in col.chars or []:
+            h = cells.get(rec.id)
+            if h is None or rec.provenance == "human" or rec.channel == "human" or "excluded" in (rec.doubts or []):
+                continue
+            rec.evidence = {**(rec.evidence or {}), "ai_not_a_char": {k: h.get(k) for k in ("event", "shape", "why", "prev") if h.get(k)}}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["vision_flag", "ai_not_a_char"]))
+            if rec.admit:
+                _demote(rec, "ai_not_a_char")
+                hits.append(f"{rec.id}「{rec.char}」")
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: AI 判不对 {len(hits)} 格退回待审（doubt vision_flag／ai_not_a_char）：{'；'.join(hits)}")
+    return n
+
+
 def _human_skip_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     """人跳过闸（只降级，CV4 2026-12-02，脉经 2:26:12:18）。→ 降级格数。
 
