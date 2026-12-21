@@ -408,7 +408,11 @@ def _same_column_exemplar(cell_id: str, matched_id) -> bool:
     b = str(cell_id).split(":")
     if len(a) < 4 or len(b) < 4:
         return False
-    return a[-4] == b[-4] and a[-3] == b[-3] and a[-2] == b[-2]
+    # 册段两边写法不一（库刻例 `v2:vol01:88:6:6b`，格号 `01:88:6:9b`）：剥 vol 前缀与前导 0 再比，
+    # 否则 vol 前缀的刻例永远对不上、本开关对殿本等册形同虚设（2026-12-21 CV4 查四庫總目 01:88:6:9b 发现）。
+    def _vol(x: str) -> str:
+        return re.sub(r"^vol", "", x).lstrip("0") or "0"
+    return _vol(a[-4]) == _vol(b[-4]) and a[-3] == b[-3] and a[-2] == b[-2]
 
 
 def _solo_coord_dissented(r, vmap, coord: dict) -> bool:

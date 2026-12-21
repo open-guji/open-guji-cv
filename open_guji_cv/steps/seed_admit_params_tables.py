@@ -183,11 +183,11 @@ _DUMP_DROP_HASH: tuple = (
     (lambda p: not p.human_by_u, ("human_by_u",)),            # 缺省开（2026-12-02 CV0 定）：写 false 的册指纹仍按旧口径（关着不进 dump）
     (lambda p: not p.human_u_prefer, ("human_u_prefer",)),
     (lambda p: p.iron_cp_tie, ("iron_cp_tie",)),              # 缺省开（2026-12-02 CV4）：没写或写 true 的册指纹不变
+    (lambda p: p.solo_self_exemplar, ("solo_self_exemplar",)),  # 缺省开（2026-12-21 CV4）：没写或写 true 的册指纹不变
 )
 
 _DUMP_DROP: tuple = (
     (lambda p: not p.read_3c, ("read_3c",)),
-    (lambda p: not p.solo_self_exemplar, ("solo_self_exemplar",)),
     (lambda p: not p.seg_box_check, ("seg_box_check",)),
     (lambda p: not p.ink_marks, ("ink_marks",)),
     (lambda p: not p.book_lanes, ("book_lanes", "book_lanes_fingerprint")),
