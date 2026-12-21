@@ -1303,7 +1303,7 @@ def _merge_big_heads(r, img, p, period: float):
 #: 值为假就去键，值是连带一起去掉的键（指纹、版本号一类只在开关开着时才有的）。
 _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_title_dp": (), "roster_title_dp_guard": (), "jiazhu_wide_guard": (), "roster_em": (), "header_ref_flag": (),
-    "roster_title_anchor": (), "cover_tpl_dp": ("cover_tpl_cols", "cover_tpl_clean_pitch", "cover_tpl_max_cost", "cover_tpl_max_cell_cost", "cover_tpl_head_cap", "cover_tpl_shift_margin", "cover_tpl_gain", "cover_tpl_always", "cover_tpl_head"), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
+    "roster_title_anchor": (), "cover_tpl_dp": ("cover_tpl_cols", "cover_tpl_clean_pitch", "cover_tpl_max_cost", "cover_tpl_max_cell_cost", "cover_tpl_head_cap", "cover_tpl_max_out", "cover_tpl_shift_margin", "cover_tpl_gain", "cover_tpl_always", "cover_tpl_head"), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "end_ink_absorb": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "layout_off_pages": (), "no_table_raise_guard": (), "short_cell_retry": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_frame_period": (), "slots_scale": (), "head_frag_fold": (),
@@ -1449,6 +1449,7 @@ class RowSegmentParams(BaseModel):
     cover_tpl_max_cost: float = 0.85       # 平均窗代价上限，超了退回原切法
     cover_tpl_max_cell_cost: float = 0.95  # 单字窗代价上限
     cover_tpl_head_cap: float = 1.4        # 首尾格高上限 / em
+    cover_tpl_max_out: float = 0.25        # 首窗之上／末窗之下「字的笔画块」墨量占比上限（印泥碎点不算），超了＝窗漏掉列首／列尾真字；只对 ≥8 字的列用（大字短题名列印泥大斑块会把它拉到 0.2–0.6）
     cover_tpl_shift_margin: float = 0.03   # 邻列参校字串的平均代价比本列低这么多＝参校本错了一列，不用
     cover_tpl_gain: float = 0.05           # DP 的平均窗代价比格网切的低这么多才换（格网切格数≠字数视为更差）；谁更解释本列的墨谁赢
     cover_tpl_always: bool = False         # True＝DP 过了其余守卫就换，不比格网切的代价（试验）
@@ -3125,7 +3126,7 @@ class RowSegmentStep(Step):
         **页型自动认**：参校本该页某列整列以 `cover_tpl_head`（「欽定四庫全書」，参校本半叶头）开头＝卷首叶，前 N 列就是题列
         （不靠书名正则，「呉志」「吳志」异写都认；参校本这几列有「<」小注标记的不动）。
         **按列守卫**：①格网切（含职名分支）的格在同一把尺子上（`tpl_dp.windows_cost`）代价不比 DP 高 `cover_tpl_gain` 以上就不动，
-        格数≠字数视为更差（不用印框相交判，13:99 这类印泥斑没被印章产物认出的页也能触发；`cover_tpl_always` 试验性免比）；②DP 窗内墨跨度/字数 > `cover_tpl_clean_pitch` em 的稀疏列不用；③对位代价闸（平均代价、单字代价）＋错列闸（邻列字串在本列墨上对得更好＝整页错一列，不用）；
+        格数≠字数视为更差（不用印框相交判，13:99 这类印泥斑没被印章产物认出的页也能触发；`cover_tpl_always` 试验性免比）；②DP 窗内墨跨度/字数 > `cover_tpl_clean_pitch` em 的稀疏列不用；③对位代价闸（平均代价、单字代价）＋错列闸（邻列字串在本列墨上对得更好＝整页错一列，不用）＋空窗闸（任一窗里没有字的笔画块＝参校字比真字多，整列不用，后汉书 20:63:3）＋两端残字闸（≥8 字的列：首窗之上、末窗之下的笔画块墨量 >25%＝窗漏掉列首／列尾真字，后汉书 21:159:4）；
         ④首尾格高夹到 `cover_tpl_head_cap` em（`windows_to_cells`）。不过的列保持原样。
         结果按人钉同一套 `_apply_manual_cells` 落成整列格，列旗 `cover_tpl`（不冒充人裁）；人钉照旧优先（随后的 `_apply_manual_cells` 覆盖）。"""
         if not (p.cover_tpl_dp and p.roster_ref_corpus and p.roster_ref_pins):
@@ -3188,7 +3189,9 @@ class RowSegmentStep(Step):
                 got_nb = tpl_dp.dp_column(ink, nl_, em, bank)
                 if got_nb is not None and got_nb[1] < avg - p.cover_tpl_shift_margin:
                     nb_better = f"邻列{nb}更像({got_nb[1]:.2f})"
-            ok = (not nb_better and tpl_dp.accept(avg, cell_cost, p.cover_tpl_max_cost, p.cover_tpl_max_cell_cost)   # 守卫③
+            empties = tpl_dp.empty_windows(ink, cuts, em)          # 守卫：参校字比真字多（任一窗里没有字的笔画块）整列不用
+            out_s = tpl_dp.outside_frac(ink, cuts, em)             # 守卫：窗外还有字的笔画块（窗没盖住真字）不用
+            ok = (not nb_better and not empties and (len(line) < 8 or out_s <= p.cover_tpl_max_out) and tpl_dp.accept(avg, cell_cost, p.cover_tpl_max_cost, p.cover_tpl_max_cell_cost)   # 守卫③
                   and pitch <= p.cover_tpl_clean_pitch)                                            # 守卫②
             g_cost = None
             if ok and not p.cover_tpl_always:
@@ -3198,7 +3201,7 @@ class RowSegmentStep(Step):
                     ok = False
             if dbg:
                 print(f"[cover_tpl] {ctx.book.id}:{page}:{c} dp={avg:.3f} grid={'-' if g_cost is None else f'{g_cost:.3f}'} "
-                      f"max_cell={max(cell_cost):.2f} pitch/em={pitch:.2f} {nb_better} {'用' if ok else '不用'}", file=_sys.stderr)
+                      f"max_cell={max(cell_cost):.2f} pitch/em={pitch:.2f} {nb_better} {'空窗'+str(empties) if empties else ''} out={out_s:.2f} {'用' if ok else '不用'}", file=_sys.stderr)
             if not ok:
                 continue
             ys = tpl_dp.windows_to_cells(ink, cuts, em, img.shape[0], head_cap=p.cover_tpl_head_cap)     # 守卫⑤

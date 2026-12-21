@@ -35,7 +35,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
-REV = 1               # 出法修订号：改 DP／守卫的行为就加一（开着 cover_tpl_dp 的书据此判过期，tpl_dp 不在 row_segment 的 code_deps 里）
+REV = 3               # 出法修订号：改 DP／守卫的行为就加一（开着 cover_tpl_dp 的书据此判过期，tpl_dp 不在 row_segment 的 code_deps 里）
 S = 32                 # 模板/窗向量边长
 K = 6                  # 每字模板数
 STEP = 4               # DP 位置步长 px
@@ -46,6 +46,7 @@ CLEAN_PITCH = 1.45     # DP 窗内墨跨度/字数 > 此 × em ＝ 干净稀疏�
 MAX_COST = 0.85        # 平均窗代价上限（大字题名列与字形库正文刻例风格不同，真对位的列也有 0.6–0.75）
 MAX_CELL_COST = 0.95   # 单字窗代价上限（0.8 ＝ 字形库没有该字的缺省代价，允许；> 0.95 ＝ 没找到墨）
 MIN_N = 3              # 字数少于此不做
+MAX_OUT = 0.10         # 窗外笔画块墨量占比上限（窗没盖住真字）
 
 
 def norm_crop(m: np.ndarray) -> tuple[np.ndarray, float] | None:
@@ -123,6 +124,38 @@ def windows_cost(ink: np.ndarray, chars: str, wins: list[tuple[float, float]], e
             c = min(1 - float(r[0] @ t[0]) + abs(float(np.log(max(r[1], 1e-3) / t[1]))) * lam_asp for t in T)
         tot += c + lam_len * abs((b - a) / em - 1.0)
     return tot / len(chars)
+
+
+def strong_ink(ink: np.ndarray, em: float, min_area: float = 0.01) -> np.ndarray:
+    """只留面积 ≥ min_area×em² 的连通块（字的笔画块），去掉印泥斑点／污点碎墨。"""
+    lab, n = ndi.label(ink, structure=np.ones((3, 3)))
+    if n == 0:
+        return ink
+    area = ndi.sum(ink, lab, range(1, n + 1))
+    keep = np.zeros(n + 1, bool)
+    keep[1:] = area >= min_area * em * em
+    return keep[lab]
+
+
+def empty_windows(ink: np.ndarray, cuts: list[tuple[int, int]], em: float, min_frac: float = 0.02) -> list[int]:
+    """窗里「字的笔画块」墨量 < min_frac×em² 的窗序号（空窗）。参校字串比真字多（后汉书 20:63:3 参校 8 字、真字 3 字），
+    DP 会把多出的字摆进无墨区（只有碎点）——任一窗空就整列不用。"""
+    s = strong_ink(ink, em)
+    return [i for i, (a, b) in enumerate(cuts) if float(s[a:b].sum()) < min_frac * em * em]
+
+
+def outside_frac(ink: np.ndarray, cuts: list[tuple[int, int]], em: float, margin: float = 0.3) -> float:
+    """首窗之上、末窗之下（各留 margin×em 余量）的字的笔画块（`strong_ink`）墨量占比。窗整体推错、漏掉列首／列尾真字
+    （后汉书 21:159:4 漏了列首「章帝八王」）时偏大；窗间空隙里的印泥大斑块不算（压印泥的好列整列窗外墨可达 0.2–0.6，
+    只数两端才不误伤）。无笔画块返回 1.0。"""
+    s = strong_ink(ink, em)
+    tot = float(s.sum())
+    if tot <= 0:
+        return 1.0
+    m = int(margin * em)
+    head = float(s[:max(0, cuts[0][0] - m)].sum())
+    tail = float(s[min(s.shape[0], cuts[-1][1] + m):].sum())
+    return (head + tail) / tot
 
 
 def windows_pitch(ink: np.ndarray, cuts: list[tuple[int, int]]) -> float:

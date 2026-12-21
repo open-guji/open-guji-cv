@@ -99,3 +99,17 @@ def test_windows_pitch_sparse_vs_dense():
 def test_load_bank_without_db_is_empty(tmp_path):
     bank = tpl_dp.load_bank(tmp_path / "none.db", "fp", {"甲"})
     assert bank == {"甲": []}
+
+
+def test_empty_window_and_outside_ink_guards():
+    """参校字串比真字多：多出的字被摆进无墨区（空窗），或窗整体下移漏掉列首真字（窗外笔画块），两种都要能识别。"""
+    ink = _column("甲乙丙", top=40, h=900)
+    ink[600:604, 40:44] = True                           # 无墨区里一点碎墨（不是笔画块）
+    full = [(40 + i * 110, 40 + i * 110 + 100) for i in range(3)]
+    assert tpl_dp.empty_windows(ink, full, 110.0) == []
+    assert tpl_dp.outside_frac(ink, full, 110.0) < 0.01
+    more = full + [(500 + i * 110, 600 + i * 110) for i in range(2)]      # 多出的两个窗落在空白处
+    assert tpl_dp.empty_windows(ink, more, 110.0) == [3, 4]
+    shifted = [(150, 250), (260, 360), (370, 470)]                        # 窗整体下移，漏了第一个真字
+    assert tpl_dp.outside_frac(ink, shifted, 110.0) > 0.25
+    assert tpl_dp.outside_frac(ink, full, 110.0) < 0.01
