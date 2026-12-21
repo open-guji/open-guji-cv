@@ -282,6 +282,10 @@ class SideRuleTrimParams(BaseModel):
     """保护：收框后框外多出来的「非长线」墨（字的笔画）面积超过页宽²×此值（≈40px²）就不收（史記 42:2:7:6 会丢 493 像素）。"""
     speck: float = 8.3e-6
     """贴墨时面积小于页宽²×此值（≈30px²）的连通块不撑框。"""
+    lost_bar: float = 0.0
+    """保护里数「框外多出的非长线墨」时，忽略宽度 ≥ 此值×框宽的墨块（缺省 0＝关，逐位同旧行为）。起因：脉经 1:47:4:head:1（MJ 12-21），
+    列窗外扩（`column_warp.edge_expand`）后字框上沿咬进版框上横条的几行，横条（远宽于字框）被算成「框外丢墨」把保护触发，右边的界行就没收。
+    建议 2.0（横条宽 ≥ 2 倍框宽；字的笔画不会这么宽）。关时不进参数哈希。"""
 
 
 def rule_cols_extend(lab: np.ndarray, st: np.ndarray, l: int, cx0: int, cx1: int, y0: int, y1: int, need: float) -> bool:
@@ -344,6 +348,11 @@ def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tu
         return None
     import cv2
     m = ink[y0:y1, nx0:nx1].astype(np.uint8)
+    wide_ids: list = []
+    if p.lost_bar > 0:                                   # 宽横条（版框上下横条）咬进框沿的几行：不撑框、不算丢墨
+        wide_ids = [int(l) for l in np.unique(sub) if l and st[l][2] >= p.lost_bar * bw]
+        if wide_ids:
+            m = (m.astype(bool) & ~np.isin(lab[y0:y1, nx0:nx1], wide_ids)).astype(np.uint8)
     n, _, cst, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
     keep = [cst[i] for i in range(1, n) if cst[i, 4] >= speck]
     if not keep:
@@ -355,7 +364,8 @@ def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tu
     # 保护：框外多出来的非长线墨
     lost = sub.copy()
     lost[:, gx0 - x0:gx1 - x0] = 0
-    lost_px = int(((lost > 0) & ~np.isin(lost, long_ids)).sum())
+    skip_ids = list(long_ids) + wide_ids
+    lost_px = int(((lost > 0) & ~np.isin(lost, skip_ids)).sum())
     if lost_px > keep_lost:
         return None
     return gx0, gx1
@@ -832,6 +842,9 @@ class CellShrinkParams(BaseModel):
             for k in _DROP_IF_OFF_HASHING:
                 if not getattr(self, k):
                     d.pop(k, None)
+        sr_ = d.get("side_rule_trim")
+        if isinstance(sr_, dict) and not sr_.get("lost_bar"):
+            sr_.pop("lost_bar", None)       # 缺省关，关时不进 dump／哈希（逐位同加字段之前）
         er_ = d.get("end_rule_trim")
         if isinstance(er_, dict) and not er_.get("ext_top"):
             er_.pop("ext_top", None)       # 缺省关，关时不进 dump／哈希（逐位同加字段之前）
