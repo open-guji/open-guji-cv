@@ -11,7 +11,7 @@
 正文列与首末半列之间 = 正文列心线 ± 半个列距；版框线（最外两条）合理就不动，交叉／离邻线不合理时按邻线 ± 一个列距重摆。
 重定后正文列宽出 [`W_LO`, `W_HI`] 倍中位列距就整页放弃（原样不动）。
 
-再加两道护栏（rev 3）：界行沿线穿字密度 < `CROSS_MIN`（真发丝线，024 p10 型）不动；重定后穿字密度没降到 `MIN_GAIN` 倍以下不采纳。
+再加两道护栏（rev 3）：界行沿线穿字密度 < `CROSS_MIN`（真发丝线，024 p10 型）不动（页分 > `STRONG_SCORE` 的除外）；重定后穿字密度没降到 `MIN_GAIN` 倍以下不采纳。
 
 已知局限：小注页（引文夹注、行距不一）上 CV2 量法本身受小注半宽偏位影响，p12 等页页分降不到 0.05 以下。
 """
@@ -28,7 +28,8 @@ W_LO, W_HI = 0.70, 1.35   # 重定后列宽相对中位列宽的允许范围
 SP_LO, SP_HI = 0.80, 1.20   # 相邻列心距（倍中位列距）
 JIT_MIN = 0.03            # 相邻界行斜率离中位的最大偏差：真界行互相平行（正常页 <0.03），抓到字笔画的页相邻线斜率抖到 0.03–0.08
 BADW_MIN = 3              # 或者：列宽出带／线交叉的正文列 ≥ 这么多
-INK_CENTER_REV = 3        # 改重定判据就升号；开着 col_ink_recenter 时写进 border_detect 参数 dump
+INK_CENTER_REV = 4        # 改重定判据就升号；开着 col_ink_recenter 时写进 border_detect 参数 dump
+STRONG_SCORE = 0.10       # 页分高于它时不看穿字密度（023 p126/p145 穿字密度 0.37–0.44，页分 >0.11；024 p10 页分仅 0.074）
 CROSS_MIN = 0.6           # 界行穿字密度（相对均密）低于它＝真发丝线，不动
 MIN_GAIN = 0.8            # 重定后界行穿字密度须降到重定前的这个倍数以下才采纳
 MAX_SHIFT = 0.60          # 列心离旧窗心最远（倍中位列距）
@@ -166,7 +167,7 @@ def recenter_lines(res, gray: np.ndarray, ink_threshold: int, body_cols: list[in
         return {}
     ink = _ink(gray, ink_threshold)
     _cr = _crossing(res, ink, W_img=gray.shape[1], inner=inner)
-    if _cr < CROSS_MIN:
+    if _cr < CROSS_MIN and score0 <= STRONG_SCORE:
         return {}                         # 界行是真发丝线（几乎不穿字，024 p10 型）：不动
     W = gray.shape[1]
     ty = float(res.top.y_at(0.0))
