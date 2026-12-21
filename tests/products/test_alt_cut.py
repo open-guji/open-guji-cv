@@ -341,8 +341,8 @@ def test_context_decision_alt_columns_view():
     v = view(new, "context_decision", {2})
     assert [(c.col, c.chars[0].char) for c in v.columns] == [(1, "甲"), (2, "丙")]      # 只换点名的列
     assert view(new, "context_decision", set()) is new
-    assert "alt_columns" not in ContextDecideParams().model_dump()
-    assert ContextDecideParams(alt_columns=True).model_dump()["alt_columns"] is True
+    assert "alt_columns" not in ContextDecideParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
+    assert ContextDecideParams(alt_columns=False).model_dump()["alt_columns"] is False
 
 
 def test_yolo_alt_cuts_clean_and_cuts():

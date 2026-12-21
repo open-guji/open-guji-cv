@@ -85,12 +85,14 @@ def test_run_page_context_is_reading_order_and_excludes_self(monkeypatch):
     assert recs[2].ranked[0][2] == 0.79 and recs[2].ranked[0][3] == -1.0       # 图像分、logp 都记下
 
 
-def test_run_page_without_lm_marks_no_lm(monkeypatch):
+def test_run_page_without_lm_fails_loudly(monkeypatch):
+    """填空模型缺（缺 transformers／权重）→ 整页失败，不再悄悄全记 ran=False（CV4 12-21）。"""
+    import pytest
+    from open_guji_cv.errors import MissingDependency
     monkeypatch.setattr(ctx_fill, "shared", lambda: None)
     m = page_match(recs=[{"slot": 1, "verdict": "unsure", "candidates": [("甲", 0.8), ("乙", 0.7)]}])
-    out = cr.ContextRankStep().run_page(_ctx(m), 1)["context_rank"]
-    r = out.columns[0].chars[0]
-    assert r.ran is False and r.why == "no_lm" and r.ranked == []
+    with pytest.raises(MissingDependency, match="4b 填空模型没加载"):
+        cr.ContextRankStep().run_page(_ctx(m), 1)
 
 
 def test_default_off_and_in_decide_stage_before_seed_admit():

@@ -521,7 +521,7 @@ def test_ref_hint_records_dp_cells_without_glyph_evidence_and_changes_nothing_el
                        params={"align_ref": AlignRefParams(corpus=corpus, coord="on", coord_dp=True, **kw)},
                        log=lambda s: None)
         return AlignRefStep().run_page(c, PAGE)["align_ref"]
-    off, on = run(), run(coord_ref_hint=True)
+    off, on = run(coord_ref_hint=False), run(coord_ref_hint=True)
     assert 3 in off.coord_cols and "dp" in off.coord_note, off.coord_fallback
     assert off.ref_hint == {} and "ref_hint" not in off.model_dump()
     assert on.coord == off.coord and on.coord_cols == off.coord_cols and on.chars == off.chars
@@ -531,5 +531,5 @@ def test_ref_hint_records_dp_cells_without_glyph_evidence_and_changes_nothing_el
 
 
 def test_ref_hint_off_not_in_params_dump():
-    assert "coord_ref_hint" not in AlignRefParams(corpus="x").model_dump()
-    assert AlignRefParams(corpus="x", coord_ref_hint=True).model_dump()["coord_ref_hint"] is True
+    assert "coord_ref_hint" not in AlignRefParams(corpus="x").model_dump()     # 缺省开（12-21）：缺省不进 dump
+    assert AlignRefParams(corpus="x", coord_ref_hint=False).model_dump()["coord_ref_hint"] is False

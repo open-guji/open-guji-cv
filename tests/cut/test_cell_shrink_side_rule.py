@@ -83,3 +83,57 @@ def test_stroke_touching_rule_not_trimmed():
     ink[210:290, 140:180] = True             # 字的右半
     _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
     assert side_rule_trim_box(ink, lab, st, (108, 195, 185, 305), SideRuleTrimParams()) is None
+
+
+def test_lost_bar_ignores_frame_bar_in_guard():
+    """列窗外扩后字框上沿咬进版框上横条几行：横条算成框外丢墨把保护触发，界行没收（脉经 1:47:4:head:1）。lost_bar 缺省关。"""
+    g = np.full((200, 1900), 255, np.uint8)
+    g[40:80, 30:60] = 0                                   # 字
+    g[40:200, 66:69] = 0                                  # 界行（上端离横条 2 行，不连）
+    g[30:38, :] = 0                                       # 版框上横条（整页宽）
+    ink = g < 128
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    box = (28, 31, 70, 85)                                # 上沿咬进横条 7 行
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=0)) != (30, 60)          # 关：横条撑着框
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=2.0)) == (30, 60)
+
+
+def test_lost_bar_tall_wide_stroke_is_not_bar():
+    """邻字的长撇捺：外接框宽≥2×框宽但不扁（高≥宽/2），不算横条——不能被掩掉后让保护／贴墨判成别的结果（全上古 010 p170:10:3）。"""
+    g = np.full((300, 1900), 255, np.uint8)
+    g[40:290, 30:33] = 0                                  # 左界行（伸出框上下）
+    for k in range(120):                                  # 斜粗笔：宽 ~120、高 ~120，穿过框
+        g[100 + k, 60 + k:70 + k] = 0
+    ink = g < 128
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    box = (28, 90, 70, 230)
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams()) == side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=0))
+
+
+def test_lost_bar_default_not_in_hash_off_is():
+    d = CellShrinkParams().model_dump(context={"hash": True})
+    assert "lost_bar" not in (d.get("side_rule_trim") or {})
+    off = CellShrinkParams(side_rule_trim={"lost_bar": 0}).model_dump(context={"hash": True})
+    assert off["side_rule_trim"]["lost_bar"] == 0
+
+
+def test_lost_bar_rule_fragment_not_lost():
+    """界行上端断开的一小段（没伸出框）不算丢墨（脉经 1:47:4:head:1 的 id121）；贴着线、不与线 x 重叠的真笔画照旧算。"""
+    def build(extra=None):
+        g = np.full((200, 1900), 255, np.uint8)
+        g[40:80, 30:60] = 0                               # 字
+        g[60:200, 66:69] = 0                              # 界行（下端伸出框）
+        g[36:52, 66:69] = 0                               # 界行上端断开的细段（框内）
+        if extra:
+            g[extra] = 0
+        ink = g < 128
+        _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+        return ink, lab, st
+    box = (28, 31, 70, 85)
+    ink, lab, st = build()
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=0)) is None              # 关：断段被算丢墨，不收
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams()) == (30, 60)               # 缺省开
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=2.0)) == (30, 60)
+    # 与线 x 重叠但太粗(16px，不是线的断段，是字的笔画)：仍算丢墨，不收
+    ink2, lab2, st2 = build((slice(36, 52), slice(64, 80)))
+    assert side_rule_trim_box(ink2, lab2, st2, box, SideRuleTrimParams(lost_bar=2.0)) is None

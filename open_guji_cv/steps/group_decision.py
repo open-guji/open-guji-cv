@@ -59,14 +59,14 @@ class GroupDecisionParams(BaseModel):
     """书级处理方式覆盖 `{组 id: {context, aspect, action, threshold}}`（书配置优先、登记表缺省；键与取值由 `near_registry.handling_of(over=)` 校验，`methods` 不许写）。"""
     resolved: dict[str, dict] = Field(default_factory=dict)
     """`handling` 叠到登记表之后的**定稿快照**，**自动填**（`resolve_handling()`），进参数指纹：登记表一改、书级覆盖一改，产物就过期。"""
-    alt_columns: bool = False
+    alt_columns: bool = True
     """备选切法列（row_segment `alt_cut`）也出字组原料（2026-11-29，CV4；此前备选列准入读的是主切法同号格的原料）。
     缺省关；**只在开时进参数指纹**，没开的书逐位不变。"""
 
     @model_serializer(mode="wrap")
     def _drop_alt_off(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and not d.get("alt_columns"):
+        if isinstance(d, dict) and d.get("alt_columns"):      # 缺省开（12-21）：缺省不进 dump
             d.pop("alt_columns", None)
         return d
 

@@ -201,7 +201,8 @@ def test_r4_blind_guard_holds_ref_far_behind_lib():
     """A23 回放（殿本 飲→餘、二→三）：库首位 cov≥0.98、参校字在候选里但低≥0.05、刻例≥3 → 留审。缺省关＝照放；不在候选不拦。"""
     cands = [("飮", 0.985), ("餘", 0.60)]
     n, rs = _blind(cands, "餘", {"餘": 5})
-    assert n == 1 and rs[5].char == "餘"                                       # 缺省关
+    n, rs = _blind(cands, "餘", {"餘": 5}, lane_coord_blind_guard=False)
+    assert n == 1 and rs[5].char == "餘"                                       # 关＝照放（缺省已开，12-21）
     n, rs = _blind(cands, "餘", {"餘": 5}, lane_coord_blind_guard=True)
     assert n == 0 and not rs[5].admit and rs[5].evidence["lane_skip"]["why"] == "ref_blind"
     n, rs = _blind(cands, "餘", {"餘": 2}, lane_coord_blind_guard=True)        # 刻例太少

@@ -33,6 +33,11 @@ class ImageMissing(NotFound):
     """图像不在：原图、缓存图块、列图。"""
 
 
+class MissingDependency(GujiError):
+    """这一步要的依赖／权重本机没有，**不许悄悄降级**：整页失败、让人装齐再跑（例：4b 填空模型缺 transformers，
+    2026-12-21 汉书／后汉书等六部书约 4.4 万条待审的候选因此只有图像序、`by` 带 noctx，没人察觉）。"""
+
+
 class Unsupported(GujiError):
     """认得这个请求，但没有对应的做法（如某个 Step 还没写叠图画法）。"""
 

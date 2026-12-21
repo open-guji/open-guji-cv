@@ -114,7 +114,10 @@ def test_narrow_dot_field_is_not_the_frame_wide_stain():
     img = _page()
     _dots(img, 900, 400, 1500, 1000, 1000)
     assert stain_seals(img, min_peak=20)
-    assert detect_seals(img, SealDetectParams(min_cover=2.0), borders) == []
+    assert detect_seals(img, SealDetectParams(min_cover=2.0, halftone=False), borders) == []
+    # 2026-12-21 起 halftone 缺省开：这块窄密度区（卷末淡印）按网点斑块记一方 crisp／density，不是大印
+    got = detect_seals(img, SealDetectParams(min_cover=2.0), borders)
+    assert [(s.kind, s.source, s.template) for s in got] == [("crisp", "density", "")]
 
 
 def _seal_ctx(cells, seals, gray=None):
@@ -394,5 +397,8 @@ def test_halftone_patch_seal_and_text_block():
     hit = detect_seals(page("dots"), on, borders)
     assert len(hit) == 1 and hit[0].kind == "crisp" and hit[0].source == "density" and not hit[0].template
     assert detect_seals(page("text"), on, borders) == []
-    assert detect_seals(page("dots"), SealDetectParams(), borders) == []
+    assert detect_seals(page("dots"), SealDetectParams(halftone=False), borders) == []
+    # 2026-12-21 起缺省开：缺省检出，缺省不进 dump，显式关才进 dump
+    assert len(detect_seals(page("dots"), SealDetectParams(), borders)) == 1
     assert "halftone" not in SealDetectParams().model_dump()
+    assert SealDetectParams(halftone=False).model_dump()["halftone"] is False

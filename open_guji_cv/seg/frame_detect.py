@@ -51,6 +51,7 @@ class FrameDetectParams(BaseModel):
     recall_mid_cov: float = 0.8
     recall_mid_cov_loose: float = 0.7
     recall_loose_other_cov: float = 0.75
+    recall_x_tol: float = 0.0   # >0：二遍把左右边的搜索窗（缺省 ±12，参考列宽 190 下的 px）放宽到这个值（框相对半行偏位，如 p55「制」单字框左边在 +18）
     geometry: bool = False     # in_frame 里带框几何（书名框八点 `poly`、圈 `circ`，页面右上原点）：校对页据此抹框线；缺省关（关时不进 dump／指纹，产物逐字节同旧）
     manual_cols: bool = False  # 人钉列（manual_cells，走 _roster_crops）也过整列找框抹线；缺省关（关时不进 dump／指纹）
     ring_read: bool = False    # 圈格抹圈后，在封闭词表（一…九、十、增，含十＋个位数的叠写）里读圈内的字，记 in_frame["ring"]（seg.ring_read）。缺省关，关时不进 dump
@@ -68,6 +69,8 @@ class FrameDetectParams(BaseModel):
             d.pop("manual_cols", None)
         if isinstance(d, dict) and not self.geometry:
             d.pop("geometry", None)
+        if isinstance(d, dict) and not self.recall_x_tol:
+            d.pop("recall_x_tol", None)
         if isinstance(d, dict) and not self.recall:
             for k in ("recall", "recall_mid_cov", "recall_mid_cov_loose", "recall_loose_other_cov"):
                 d.pop(k, None)
@@ -204,14 +207,14 @@ def _max_run(a: np.ndarray) -> int:
 
 
 def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb: int, k: float,
-                   p: FrameDetectParams) -> list[Frame]:
+                   p: FrameDetectParams, x_tol: float = 12) -> list[Frame]:
     """列图二值图 `b`（墨＝255）上找书名框。`x_lo/x_hi`＝列格左右缘，`y_lo/y_hi`＝框帽可出现的 y 范围，`cb`＝列底。"""
     import cv2
     S = _Scorer(b, k)
     H, W = b.shape
     pitch = _REF_PITCH * k
     sc = lambda v: max(1, int(round(v * k)))    # noqa: E731
-    tol, ins, step = sc(12), sc(20), sc(2)
+    tol, ins, step = sc(x_tol), sc(20), sc(2)
     ks_range = list(range(sc(8), sc(22), step))
     q = max(sc(8), int(0.3 * pitch))
     mid = (x_lo + x_hi) / 2.0
@@ -550,7 +553,7 @@ def detect_column(img: np.ndarray, x_lo: float, x_hi: float, y_lo: float, y_hi: 
         det.frames = detect_shuming(b, int(round(x_lo)), int(round(x_hi)), int(max(0, y_lo - 10 * k)), int(max(0, y_hi - 20 * k)), cb, k, p)
         if p.recall:
             p2 = p.model_copy(update={"mid_cov": p.recall_mid_cov, "mid_cov_loose": p.recall_mid_cov_loose, "loose_other_cov": p.recall_loose_other_cov})
-            for f2 in detect_shuming(b, int(round(x_lo)), int(round(x_hi)), int(max(0, y_lo - 10 * k)), int(max(0, y_hi - 20 * k)), cb, k, p2):
+            for f2 in detect_shuming(b, int(round(x_lo)), int(round(x_hi)), int(max(0, y_lo - 10 * k)), int(max(0, y_hi - 20 * k)), cb, k, p2, p.recall_x_tol if p.recall_x_tol > 0 else 12):
                 if not any(min(f2.x1, f1.x1) - max(f2.x0, f1.x0) > 0.5 * (f2.x1 - f2.x0) and min(f2.y1, f1.y1) - max(f2.y0, f1.y0) > 0.3 * min(f2.y1 - f2.y0, f1.y1 - f1.y0)
                            for f1 in det.frames):
                     det.frames.append(dataclasses.replace(f2, weak=True))

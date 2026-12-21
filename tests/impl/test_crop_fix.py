@@ -142,7 +142,7 @@ def test_edge_half_first_ignores_thick_outer_frame_in_margin():
 def test_edge_half_first_param_default_not_dumped():
     from open_guji_cv.steps.border_detect import BorderDetectParams
     assert "edge_half_first" not in BorderDetectParams().model_dump()
-    assert BorderDetectParams(edge_half_first=False).model_dump()["edge_half_first"] is False   # 2026-12-21 起缺省开
+    assert BorderDetectParams(edge_half_first=True).model_dump()["edge_half_first"] is True   # 12-21 改回缺省关（脈經金标 n_cols 退步）
 
 
 def test_reslope_bottom_to_bar_fits_bar_top_edge():

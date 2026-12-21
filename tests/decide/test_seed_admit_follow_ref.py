@@ -263,8 +263,8 @@ def test_variants_mode_skips_simplified_ref_when_on():
     n, r = _run_v(cells, {}, coord={1: "虽", 2: "隱"}, vm=_VMS(), follow_ref_skip_simplified=True)
     assert r[1].char == "雖" and "follow_ref" not in (r[1].evidence or {})
     assert r[2].char == "隱"
-    n, r = _run_v(cells, {}, coord={1: "虽", 2: "隱"}, vm=_VMS())
-    assert r[1].char == "虽"
+    n, r = _run_v(cells, {}, coord={1: "虽", 2: "隱"}, vm=_VMS(), follow_ref_skip_simplified=False)
+    assert r[1].char == "虽"                     # 缺省已开（12-21）：关才照录
     d = SeedAdmitParams(db_path="x").model_dump()
     assert "follow_ref_skip_simplified" not in d
-    assert SeedAdmitParams(db_path="x", follow_ref_skip_simplified=True).model_dump()["follow_ref_skip_simplified"] is True
+    assert SeedAdmitParams(db_path="x", follow_ref_skip_simplified=False).model_dump()["follow_ref_skip_simplified"] is False

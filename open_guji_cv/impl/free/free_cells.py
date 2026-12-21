@@ -31,25 +31,10 @@ import numpy as np
 
 from ...core.anchor import x_tr_to_tl
 from .free_columns import min_ink_seam
+from .free_span import column_span, seam_rows   # noqa: F401  （拆出的模块；这里再导出，旧 import 照用）
 
 ZONE_KINDS = ("big", "note", "solo")
 CELL_KINDS = ("char", "jiazhu_a", "jiazhu_b", "jiazhu_solo")   # 与刻本链 cells 的 kind 同名
-
-
-def seam_rows(col, W: int) -> tuple[np.ndarray, np.ndarray]:
-    """列（`ColumnRec`）采样的缝 → 逐行左右缝 x（左上原点，相对列的 y0）。"""
-    h = int(col.y1 - col.y0)
-    ys = np.r_[np.arange(0, h, col.step), h - 1][:len(col.right)]
-    rows = np.arange(h)
-    right = np.interp(rows, ys, [x_tr_to_tl(x, W) for x in col.right])
-    left = np.interp(rows, ys, [x_tr_to_tl(x, W) for x in col.left])
-    return np.round(left).astype(int), np.round(right).astype(int)
-
-
-def column_span(col, W: int) -> tuple[int, int]:
-    """列图在页上横向裁的范围 [xa, xb)（左上原点）：左右缝外接再各让几 px。Step2-b、Step3 共用。"""
-    left, right = seam_rows(col, W)
-    return max(0, int(left.min()) - 4), min(W, int(right.max()) + 5)
 
 
 def straighten(ink: np.ndarray, left: np.ndarray, right: np.ndarray, pad: int = 2
@@ -273,6 +258,12 @@ class MixedParams:
     flat_gap: float = 0.15   # 与下一格间距 ≤ 这么多 × 字身
     end_line_w: float | None = None  # 缺省关。小注线首／尾格：高 ≤ end_line_h × 字身、墨宽 ≥ 这么多 × 列宽（≈整条线宽以上）＝版框顶／底线（标 flat，不是字）。真「一」宽都在 0.42 列宽以内
     end_line_h: float = 0.55
+    seam_vr: float | None = None  # 缺省关。认出的「大字区」若中缝（列宽 38–62%）的竖向墨量 < 这么多 × 两侧较弱一侧的峰，且区高 ≥ seam_hw × 列宽 → 是左右两线的 2×2／2×3 小注块（粘在一起被连成一块），不是大字头，改按小注切
+    seam_hw: float = 1.1
+    em_ac: bool = False      # 缺省关。小注字距（字身）用线内行墨量自相关的峰估，不用「墨宽×1.08」：字宽不一的线墨宽偏大、字距估偏，cut_line 逐字累积相位漂移，上下两字被并成/劈成错位格（字貫册10 盲标并格 50→23）
+    em_ac_lo: float = 0.7    # 自相关找峰的字距范围（× 墨宽估计）
+    em_ac_hi: float = 1.35
+    em_ac_min: float = 0.15  # 峰值（归一化自相关）低于此不信，退回墨宽估计
     flat_next: float = 0.6   # 下一格高 ≥ 这么多 × 字身 才算正常字（线在字上方）；比这矮就并成一个字
     pair_gap: float = 0.1    # 左右两块拼大字：间隙上限（× 列宽）
     pair_h: float = 0.4      # 两块各自高过这么多（× 列宽）才拼：小注字矮
@@ -393,6 +384,17 @@ def big_spans(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> list[tuple[
     return [(a, b, eh) for a, b, eh in spans]
 
 
+def _seam_note_block(sub: np.ndarray, prm: "MixedParams") -> bool:
+    """大字区 sub 是两线小注块：中缝竖向墨量远低于两侧，且高于 seam_hw × 列宽（一个大字不会那么高、中缝又那么空）。"""
+    h, wc = sub.shape
+    if h < prm.seam_hw * wc:
+        return False
+    sm = np.convolve(sub.sum(0).astype(float), np.ones(9) / 9, "same")
+    c0, c1 = int(0.38 * wc), int(0.62 * wc)
+    pl, pr = sm[int(0.08 * wc):c0].max(), sm[c1:int(0.92 * wc)].max()
+    return bool(sm[c0:c1].min() < prm.seam_vr * (min(pl, pr) + 1e-9))
+
+
 def text_column(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> bool:
     """整列是单行正文（字与字头一般大、一条线）：有 text_frac 以上的行，邻近一字高范围内的墨宽 < text_ext × 列宽。"""
     h, wc = cimg.shape
@@ -449,6 +451,24 @@ def _flat_fix(segs: list[tuple[int, int]], em: float, prm: "MixedParams") -> lis
     return out
 
 
+def _pitch_ac(prof: np.ndarray, em0: float, prm: "MixedParams") -> float:
+    """行墨量自相关的峰＝字距；线太短（< 3 字）或峰不明显时返回 em0。"""
+    ys = np.flatnonzero(prof > 0)
+    if len(ys) < 3 * em0:
+        return em0
+    p = prof[ys[0]:ys[-1] + 1].astype(float)
+    p -= p.mean()
+    n = len(p)
+    f = np.fft.rfft(p, 2 * n)
+    ac = np.fft.irfft(f * np.conj(f))[:n]
+    ac = np.convolve(ac / (ac[0] + 1e-9), np.ones(5) / 5, "same")
+    l0, l1 = int(prm.em_ac_lo * em0), min(n - 1, int(prm.em_ac_hi * em0))
+    if l1 <= l0 + 3:
+        return em0
+    lag = l0 + int(np.argmax(ac[l0:l1]))
+    return float(lag) if ac[lag] > prm.em_ac_min else em0
+
+
 def _end_lines(segs: list[tuple[int, int, bool]], img: np.ndarray, em: float, wc: int,
                prm: "MixedParams") -> list[tuple[int, int, bool]]:
     """小注线首格／尾格若是又宽又扁的横条（版框顶／底线贴着第一／最后一个字），标 flat。"""
@@ -467,6 +487,8 @@ def segment_mixed(cimg: np.ndarray, prm: MixedParams = MixedParams(), min_ink_fr
     spans = big_spans(cimg, prm)
     if spans and text_column(cimg, prm):                  # 单行正文列：只留明显比正文大的（高 ≥ text_big_h × 列宽）
         spans = [sp for sp in spans if sp[1] - sp[0] >= prm.text_big_h * wc]
+    if spans and prm.seam_vr:
+        spans = [sp for sp in spans if not _seam_note_block(cimg[sp[0]:sp[1]], prm)]
     hs = [eh for _, _, eh in spans if eh]
     em_big = float(np.median(hs)) if hs else 0.55 * wc
     zs: list[tuple[str, int, int]] = []
@@ -493,6 +515,8 @@ def segment_mixed(cimg: np.ndarray, prm: MixedParams = MixedParams(), min_ink_fr
         for img, k in lanes:
             if kind != "big":
                 em = float(np.clip(1.08 * (_ink_width(img) or 0.5 * wc), 0.3 * wc, 0.7 * wc))
+            if prm.em_ac and kind != "big":
+                em = _pitch_ac(img.sum(1), em, prm)
             segs = [(y0, y1, False) for y0, y1 in cut_line(img.sum(1), em)]
             if prm.flat_fix and kind != "big":
                 segs = _flat_fix([(y0, y1) for y0, y1, _ in segs], em, prm)
