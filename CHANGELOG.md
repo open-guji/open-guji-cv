@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（CV1 12-21，用户令修复开关不许缺省关；**指纹变更：border_detect 起过期**，出过 v0.1 的册不重跑）：`border_detect.grid_lattice_fallback`、`border_detect.grid_text_fit` 改缺省开（关写 false，缺省开不进参数 dump）。两个都只在网格模式的兜底情形生效（点名网格页选不出版框对／开口段没界行可验），4 本书（全上古文010、新唐书12、三国志03、汉书12）单开 A/B 0 页变；全上古文 001 书层早已开 grid_text_fit。同日测完不改缺省的：crop_fix（新唐书12 23/185 页变列号，归文渊阁套书层）、edge_strip（脉经）、fat_edge（全上古文）、grid_half_rules（010 39/180 页变坏，归殿本）、grid_pitch_auto、grid_outer_fix（010 各 3 页变，未定）。
+
 - `cell_shrink.side_rule_trim.lost_bar`（缺省 0＝关，不进参数哈希）：收界行的保护里忽略宽度 ≥ 此值×框宽的墨块（版框上下横条咬进框上下沿几行时，横条被算成框外丢墨、也撑着框右缘，界行没收）。起因脉经 1:47:4:head:1（MJ 12-21：`column_warp.edge_expand` 开后框吃进右界行）。建议 2.0；待 MJ 在脉经 A/B 证实后按 12-21 令改缺省开。cell_shrink 代码变了，发版前须登记 code_equiv（关着逐字节同）。
 
 - PATCH（CV1 12-21，修 1d3a05b3 引入的 test_roster_segment 两条红与全上古文窄边误杀）：①整宽路（`col_kind_relax`，缺省开）不再问宽度 0.95–1.10 倍中位的列（正文列的正常宽度；合成页／密墨本贴边正文列峰也 0.9–1.0）；②窄边**宽松路**拆成新参数 `column_geometry.col_kind_relax_narrow`，**缺省关**（原随 `col_kind_relax` 一起开）：全上古文 007:43/145 真正文窄边列峰差 0.22，与新唐书淡鱼尾真版心 0.24 分不开，开了整列 cells=0。要认淡鱼尾窄版心的书（新唐书 12）套书层写 true。007 的 14 页复验：43/145 回正文，35/39（真版心）、37/85 仍认版心；三国志03 135/151/167/197 整宽版心仍认。**指纹变更：column_geometry 起过期（col_kind_guess 开着的册，只会少认列）。**
