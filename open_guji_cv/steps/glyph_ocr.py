@@ -23,7 +23,9 @@ from ..products.kinds.read import CandRec, ColumnCand, PageCand
 
 class GlyphOcrParams(BaseModel):
     enabled: bool = False
-    """开不开 3f（书级）。缺省关。"""
+    """开不开 3f（书级）。**缺省关，不是疏忽**（2026-12-21 开关缺省开扫描）：要外部 OCR 模型（`uni-ocr@…`）、约 1 秒/格，
+    Sheldon 12-04 定全唐文 061 起暂停；只在「生僻字多、旧 3b 覆盖不到」的书开（康熙字典：03 册 395 个人裁格单用 OCR 首位 79.2%，旧 3b 66.8%）。
+    适用该类书的写在书层。"""
     topk: int = 50
     """每格留几个候选。"""
     model: str = ""
