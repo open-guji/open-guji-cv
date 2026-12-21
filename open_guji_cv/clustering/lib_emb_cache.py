@@ -28,21 +28,106 @@ def _lib_emb_dir() -> Path | None:
         return None
 
 
-def embed_lib_cached(net, model_path: str, patches: list, batch: int = 512) -> np.ndarray:
-    """整库嵌入，同一库同一权重第二次起直接读盘（冷启动提速；与 `embed(net, patches)` **逐位相同**）。
+def _row_key(x) -> bytes:
+    a = np.ascontiguousarray(x)
+    return hashlib.sha1(a.dtype.str.encode() + repr(a.shape).encode() + a.tobytes()).digest()
 
-    为什么整张表认、不按行认：同一张图在不同批大小下嵌入末位会差 1e-7（实测 7 张一批 vs 512 张一批），
-    按行拼接就不再逐位等于现算；整张表只在「权重、torch 版本、全部归一图的字节与顺序」都相同时命中，
-    命中的就是上次整库现算的那张表。库一变（新刻例、改判）键就变，现算一遍。键是各图字节的哈希，不依赖库指纹。
-    存 `<键>.npy`，原子替换；只留最近 `_LIB_EMB_KEEP` 份；读写失败一律退回现算。"""
+
+#: 逐行缓存最多留多少行（约 128 维 float32 × 行数；60 万行约 300 MB），超了按最近用到的留
+_ROW_KEEP = 600_000
+
+
+def _rows_paths(d: Path, model_sha: str, batch: int) -> tuple[Path, Path]:
+    import torch
+    tag = hashlib.sha1(f"{model_sha}|{torch.__version__}|{batch}".encode()).hexdigest()[:16]
+    return d / "rows" / f"{tag}.keys.npy", d / "rows" / f"{tag}.emb.npy"
+
+
+def _embed_full_chunks(net, patches: list, keys: list[bytes], d: Path, model_sha: str, batch: int) -> np.ndarray:
+    """前 len(patches) 行（都落在整 `batch` 张的批里）按行取缓存，缺的凑成整 `batch` 张一批现算。
+
+    逐位相同的前提（2026-12-17 实测，torch 2.15 CPU，1／4 线程）：批大小固定时，每行的嵌入只取决于这一行本身，
+    与同批其它行是什么、排第几都无关。所以缺的行补别的行凑满 `batch` 张算出来的，与它在整库按 512 张一批现算时逐位相同。
+    （批大小不同则不保证：1–8 张一批末位会差 1e-7，所以这里只认整批，尾批由调用方照原样现算。）"""
+    import os
+    kf, ef = _rows_paths(d, model_sha, batch)
+    store: dict[bytes, int] = {}
+    K = E = None
+    try:
+        if kf.is_file() and ef.is_file():
+            K = np.load(kf)
+            E = np.load(ef)
+            if E.ndim != 2 or E.shape[1] != 128 or len(K) != len(E):
+                K = E = None
+            else:
+                store = {bytes(k): i for i, k in enumerate(K)}
+    except Exception:  # noqa: BLE001
+        K = E = None
+        store = {}
+    out = np.empty((len(patches), 128), dtype=np.float32)
+    miss = []
+    for i, k in enumerate(keys):
+        j = store.get(k)
+        if j is None:
+            miss.append(i)
+        else:
+            out[i] = E[j]
+    if miss:
+        new_rows = []
+        for s0 in range(0, len(miss), batch):
+            idx = miss[s0:s0 + batch]
+            fill = [patches[i] for i in idx]
+            pad = batch - len(fill)
+            if pad:                                    # 凑满整批：补的行算了也不用
+                fill += [patches[i % len(patches)] for i in range(pad)]
+            e = embed(net, fill, batch)[:len(idx)]
+            out[idx] = e
+            new_rows.append(e)
+        try:
+            newK = np.array([keys[i] for i in miss], dtype="S20")
+            newE = np.concatenate(new_rows).astype(np.float32)
+            if K is not None:
+                newK = np.concatenate([K, newK])
+                newE = np.concatenate([E, newE])
+            if len(newK) > _ROW_KEEP:                  # 留本库用到的＋最新的
+                used = np.zeros(len(newK), dtype=bool)
+                used[[store[k] for k in keys if k in store]] = True
+                used[-len(miss):] = True
+                keep, others = np.flatnonzero(used), np.flatnonzero(~used)
+                room = max(0, _ROW_KEEP - len(keep))
+                sel = np.sort(np.concatenate([keep, others[len(others) - room:] if room else others[:0]]))
+                newK, newE = newK[sel], newE[sel]
+            kf.parent.mkdir(parents=True, exist_ok=True)
+            for f, arr in ((ef, newE), (kf, newK)):
+                tmp = f.with_suffix(f".{os.getpid()}.tmp")
+                with open(tmp, "wb") as fh:
+                    np.save(fh, arr)
+                os.replace(tmp, f)
+        except Exception:  # noqa: BLE001 —— 存不下只是下次再算
+            pass
+    return out
+
+
+def embed_lib_cached(net, model_path: str, patches: list, batch: int = 512) -> np.ndarray:
+    """整库嵌入，与 `embed(net, patches, batch)` **逐位相同**，能不现算就不现算（冷启动提速）。
+
+    两层缓存，都在 `cache_root()/glyph_embs/`：
+    1. **整张表**：「权重、torch 版本、全部归一图的字节与顺序」都相同时直接读上次整库现算的那张表（`<键>.npy`，留最近
+       `_LIB_EMB_KEEP` 份）。
+    2. **逐行**（2026-12-21）：库一变（新刻例、改判）整表键就变，原先要整库重算（三国志约 25 万张、5 分多钟，WYG 只跑
+       一两页的小单大半时间耗在这里）。现在整 `batch` 张的那些批按行取缓存（键是图的字节哈希），只现算新行；
+       库尾不满一批的那几行照原样当一批现算（批大小不同末位会差，见 `_embed_full_chunks`）。
+    读写失败一律退回现算。"""
     import os
     d = _lib_emb_dir()
     if d is None or not len(patches):
         return embed(net, patches, batch)
     try:
         import torch
+        msha = model_sha256(model_path)
+        keys = [_row_key(x) for x in patches]
         h = hashlib.sha256()
-        h.update(f"v1|{model_sha256(model_path)}|{torch.__version__}|{len(patches)}|{batch}".encode())
+        h.update(f"v1|{msha}|{torch.__version__}|{len(patches)}|{batch}".encode())
         for x in patches:
             a = np.ascontiguousarray(x)
             h.update(a.dtype.str.encode()); h.update(repr(a.shape).encode()); h.update(hashlib.sha1(a.tobytes()).digest())
@@ -54,7 +139,13 @@ def embed_lib_cached(net, model_path: str, patches: list, batch: int = 512) -> n
                 return E
     except Exception:  # noqa: BLE001
         return embed(net, patches, batch)
-    E = embed(net, patches, batch)
+    try:
+        full = len(patches) - len(patches) % batch
+        head = _embed_full_chunks(net, patches[:full], keys[:full], d, msha, batch) if full else np.zeros((0, 128), np.float32)
+        tail = embed(net, patches[full:], batch) if full < len(patches) else np.zeros((0, 128), np.float32)
+        E = np.concatenate([head, tail]).astype(np.float32)
+    except Exception:  # noqa: BLE001
+        E = embed(net, patches, batch)
     try:
         d.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(f".{os.getpid()}.tmp")
