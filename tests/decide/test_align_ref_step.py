@@ -559,3 +559,50 @@ def test_anchor_neighbor_abstains_when_neighbors_disagree(tmp_path, monkeypatch,
     ctx.params["align_ref"] = AlignRefParams(corpus=ctx.params["align_ref"].corpus, neighbor_min_len=20,
                                              anchor_neighbor=3, neighbor_max_spread=20)
     assert not STEPS["align_ref"].run_page(ctx, 3)["align_ref"].anchored
+
+
+# ---------------------------------------------------------------------------
+# edge_noref（CV4 2026-12-21：卷首尾落在参校本覆盖范围之外、一个 n-gram 都没命中的页，认定为无参照）
+# ---------------------------------------------------------------------------
+def _edge_ctx(tmp_path, monkeypatch, *, alien=(1,), pages=(1, 2, 3, 4, 5), **params):
+    ctx = _nb_ctx(tmp_path, monkeypatch, bad_pages=(), pages=(), **params)
+    for pg in pages:
+        txt = [chr(0x5000 + 11 * i + 300 * pg) for i in range(30)] if pg in alien else list(_NB_CORPUS[30 * (pg - 1):30 * pg])
+        recs = [dict(slot=i + 1, verdict="same", char=ch, cov=0.999, matched_id=f"e{pg}_{i}") for i, ch in enumerate(txt)]
+        write_product(ctx, "glyph_match", pg, glyph_match=page_match(pg, BOOK, recs=recs, col=COL))
+    return ctx
+
+
+def test_edge_noref_default_on_and_not_in_dump():
+    p = AlignRefParams()
+    assert p.edge_noref is True
+    assert "edge_noref" not in p.model_dump(), "缺省开时不进参数 dump（没改过的书 params_hash 不变）"
+    assert AlignRefParams(edge_noref=False).model_dump()["edge_noref"] is False
+
+
+def test_edge_noref_front_and_back_pages_become_none(tmp_path, monkeypatch, ws):
+    ctx = _edge_ctx(tmp_path, monkeypatch, alien=(1, 5))
+    for pg in (1, 5):
+        ar = STEPS["align_ref"].run_page(ctx, pg)["align_ref"]
+        assert not ar.anchored and ar.ref_kind == "none" and ar.note.startswith("本页无参照（卷首尾")
+    body = STEPS["align_ref"].run_page(ctx, 3)["align_ref"]
+    assert body.anchored and not body.ref_kind
+
+
+def test_edge_noref_off_keeps_old_report(tmp_path, monkeypatch, ws):
+    ctx = _edge_ctx(tmp_path, monkeypatch, alien=(1,), edge_noref=False)
+    ar = STEPS["align_ref"].run_page(ctx, 1)["align_ref"]
+    assert not ar.anchored and not ar.ref_kind and ar.note.startswith("8-gram 锚定失败")
+
+
+def test_edge_noref_leaves_mid_volume_page_alone(tmp_path, monkeypatch, ws):
+    """两侧都有锚得上的页：一个 n-gram 都没命中也照旧报锚定失败（可能是切分坏了，不能当设计）。"""
+    ctx = _edge_ctx(tmp_path, monkeypatch, alien=(3,))
+    ar = STEPS["align_ref"].run_page(ctx, 3)["align_ref"]
+    assert not ar.anchored and not ar.ref_kind
+
+
+def test_edge_noref_needs_some_anchored_page(tmp_path, monkeypatch, ws):
+    """整册一页都锚不上（语料没配好）不认，仍报原来的失败。"""
+    ctx = _edge_ctx(tmp_path, monkeypatch, alien=(1, 2, 3, 4, 5))
+    assert not STEPS["align_ref"].run_page(ctx, 1)["align_ref"].ref_kind
