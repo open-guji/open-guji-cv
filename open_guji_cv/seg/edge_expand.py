@@ -24,12 +24,14 @@ def shift_vline(v: VLine, dx: float) -> VLine:
 def edge_overhang(gray: np.ndarray, win, ink_threshold: int = 128, max_px: float = 27.0,
                   min_area_frac: float = 0.0005, det: bool = True, ruled: bool = False,
                   min_in_ratio: float = 0.65, max_h_frac: float = 0.12, max_w_frac: float = 0.6,
-                  min_w_frac: float = 0.02) -> tuple[float, float]:
+                  min_w_frac: float = 0.02, bar_flat: float = 0.0) -> tuple[float, float]:
     """`(左外扩, 右外扩)`（原图 px，≥0）。`win.left`/`win.right` 是 `ColumnWindow` 的两条竖线（左线 x 较大）。
 
     判据：窗放宽 `max_px` 后拉直，二值，连通块（8 邻接）。块要**越过窗沿**，且**大头在窗内**（窗内面积占块面积 ≥ `min_in_ratio`、
     窗内面积 ≥ `min_area_frac`×窗面积——大头在窗外的是邻列的字探进来，不是本列的字探出去）；窄的（宽 < `min_w_frac`×半页宽，点线界行碎段）、
     太高的（> `max_h_frac`×列高，竖线）、太宽的（≥ `max_w_frac`×窗宽，版框横条）不算；一路连到放宽图边上的不算。
+    `bar_flat`>0 时「太宽」还要扁才算横条（高 ≤ `bar_flat`×宽）：字加上越窗的左撇／右捺能宽到窗宽的 0.8（脉经 4:16:1「麻」，CV2 12-21 MJ 报），
+    方正的块不是版框横条（框条宽高比 ≥ 9），但碰到放宽图左右边的仍当横条跳过（连着版框／邻列／纸边墨，脉经 2:20:1 右缘污迹）；缺省 0＝只看宽（旧行为）。
     外扩量＝这类块越过窗沿的最远处。
     """
     ext = float(max_px)
@@ -57,7 +59,7 @@ def edge_overhang(gray: np.ndarray, win, ink_threshold: int = 128, max_px: float
     w_min = min_w_frac * half_w
     for i in range(1, n):
         x, y, bw, bh, area = st[i]
-        if bh > max_h_frac * h or bw >= max_w_frac * w0 or bw < w_min or area < area_min:
+        if bh > max_h_frac * h or (bw >= max_w_frac * w0 and (bar_flat <= 0 or bh <= bar_flat * bw or x <= 0 or x + bw >= w)) or bw < w_min or area < area_min:
             continue                                  # 竖线／版框横条／界行碎段／碎点
         # 右沿
         if x < xr < x + bw:
@@ -128,7 +130,8 @@ def _hits_rect(win, rect) -> bool:
 
 
 def expand_windows(gray: np.ndarray, wins, max_frac: float, ink_threshold: int = 128,
-                   det: bool = True, ruled: bool = False, avoid=(), min_gain_frac: float | None = None) -> int:
+                   det: bool = True, ruled: bool = False, avoid=(), min_gain_frac: float | None = None,
+                   bar_flat: float = 0.0) -> int:
     """就地外扩一页各列的窗（`ColumnWindow.left/right`），返回动了几列。`max_frac`＝每侧至多外扩半页宽的几分之几。
     `avoid`＝不动的矩形（印章外框，规范空间）：与它相交的列不外扩——印章的墨是一大片，不是字探出来的。"""
     half_w = gray.shape[1] / 2.0
@@ -140,7 +143,7 @@ def expand_windows(gray: np.ndarray, wins, max_frac: float, ink_threshold: int =
     for win in wins:
         if any(_hits_rect(win, r) for r in avoid):
             continue
-        dl, dr = edge_overhang(gray, win, ink_threshold, max_px=cap, det=det, ruled=ruled)
+        dl, dr = edge_overhang(gray, win, ink_threshold, max_px=cap, det=det, ruled=ruled, bar_flat=bar_flat)
         gl = dl + MARGIN_FRAC * half_w if dl >= min_gain else 0.0
         gr = dr + MARGIN_FRAC * half_w if dr >= min_gain else 0.0
         gl, gr = min(gl, cap), min(gr, cap)

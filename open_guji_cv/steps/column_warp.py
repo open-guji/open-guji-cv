@@ -53,6 +53,11 @@ class ColumnWarpParams(BaseModel):
     （脉经册6 p26 外扩 9px 一列，邻列「熊」的灬被切走），所以只在窗外确有一大截字笔（左偏旁整个在窗外）时才值得动。
     `edge_expand` 为 0 时无效；缺省不进 dump。"""
 
+    edge_expand_flat_bar: float = 0.0
+    """外扩量窗沿时「太宽的块是版框横条」的判据加上「扁」（CV2 2026-12-21，脉经 4:16:1「麻」、4:12:8「脉」，MJ 报）。缺省 0＝只看宽 ≥ 窗宽 0.6（旧行为）；
+    >0 时块还要高 ≤ 此值×宽才当横条跳过（建议 0.25，框条宽高比 ≥ 9）。字连着越窗的左撇可以宽到窗宽的 0.8，旧判据把它当横条，越界量量成 12px、
+    低于 `edge_expand_min` 不外扩，左撇整条留在窗外。`edge_expand` 为 0 时无效；缺省不进 dump。"""
+
     top_layers: int | None = None
     """列窗上界按上框几层处理（只管「单线框才上提列窗上界」`refine_top_by_frame` 做不做：<2 做、≥2 不做）。
     不填（缺省）＝跟册配置 `frame_layers.top`。写本（史記）版面上框是两层（框型 2），但多数页上方没有第二道内线，
@@ -79,6 +84,8 @@ class ColumnWarpParams(BaseModel):
             d.pop("edge_expand", None)
         if isinstance(d, dict) and not self.edge_expand_min:
             d.pop("edge_expand_min", None)
+        if isinstance(d, dict) and not (self.edge_expand and self.edge_expand_flat_bar):
+            d.pop("edge_expand_flat_bar", None)
         if isinstance(d, dict) and self.top_layers is None:
             d.pop("top_layers", None)
         if isinstance(d, dict) and not self.ruled_warp:
@@ -143,7 +150,7 @@ class ColumnWarpStep(Step):
             except Exception:  # noqa: BLE001  没跑印章定位就当没有
                 seals = []
             expand_windows(gray, wins, p.edge_expand, p.ink_threshold, det=p.det_warp, ruled=p.ruled_warp, avoid=seals,
-                           min_gain_frac=p.edge_expand_min or None)
+                           min_gain_frac=p.edge_expand_min or None, bar_flat=p.edge_expand_flat_bar)
         if p.head_extend:
             from ..seg.head_extend import head_extension
             for win in wins:

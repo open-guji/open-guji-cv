@@ -1310,7 +1310,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "tall_cell_veto": (), "short_cell_veto": (), "period_frame_check": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (), "straight_seam_ink": (),
-    "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
+    "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
 }
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "frame_edge_rules", "end_band_clamp")
@@ -1545,6 +1545,11 @@ class RowSegmentParams(BaseModel):
     #: 整列人钉没记列图几何底（`column_basis.geom`）时重切怎么办：refuse（缺省）＝拒切本页并列出（书／页／列）清单；allow＝照原坐标套（旧行为，列图变了钉框会在页面上漂）。
     #: 起因：史記 19／23／25／29 册 p2 的 7 条老钉重切后漂 6–35px（2026-12-06）。补 geom 用 `scripts/pins_geom_backfill.py`（不自动补）。
     manual_nogeom: str = "refuse"
+    #: 钉子换算到新列窗后，贴着旧列窗边的格跟着新窗边走（CV2 2026-12-21，脉经 2:18:2:8b，MJ 报）。钉子画在旧列窗里，最外侧的格（夹注左行 b 的左沿、
+    #: 右行 a 的右沿、整宽格两沿）x 贴着旧窗边；后来 `column_warp.edge_expand` 把窗放宽，钉子经原图换算后仍停在旧窗边，越过界行的偏旁（「以」左半）
+    #: 不在任何钉格里、被钉格拦腰截掉。开了：贴窗边（容差 5% 钉子总宽）的格外沿放到新窗内容边（只外放、不收）。缺省关＝旧行为，不进参数哈希；
+    #: 只影响打了 `manual_cells_remapped` 的列。
+    manual_follow_window: bool = False
     #: 原 `jiazhu_free_split`（雙行小注两行字数可不等）、`jiazhu_step_split`（雙行小注逐步切）两个书级开关 2026-11-10
     #: 搬进书级代码：缺省实现 `impl/keben/jiazhu_step`（什么都不做），史記书仓 `code/jiazhu_step.py` 覆盖。见 `_RETIRED`。
     #: **一行就完的雙行小注**（2026-11-04，全唐文）：「闕一字」这类小注头一行「字｜闕」并排、第二行只有右半「一」，
@@ -2182,7 +2187,7 @@ class RowSegmentStep(Step):
             grid_n = (p.n_body_slots or ctx.book.chars_per_line or 0) if p.roster_grid_slots else 0
             return {"cells": _apply_manual_cells(pc, manual, gate, wins, grid_n=grid_n, geoms=_page_manual_geom(ctx.book.id, page),
                                                  img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
-                                                 nogeom=p.manual_nogeom, book=ctx.book.id)}
+                                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window)}
         book_resolved = ov.cuts          # 人裁回流的切点：slot_above → kind，给 segment_column 收敛候选
         book_slots = ov.slots            # 逐列字数＋字距匀不匀（`review/slot_count_cards.py`；p33c19 22 字 vs 常量 21）
         book_solo = ov.solo              # 人指认的單行小注格
@@ -2991,7 +2996,7 @@ class RowSegmentStep(Step):
         pc = _apply_end_absorb(pc, ctx, p, page, wins, set(manual))
         pc = _apply_manual_cells(pc, manual, gate, wins, geoms=_page_manual_geom(ctx.book.id, page) if manual else None,
                                  img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
-                                 nogeom=p.manual_nogeom, book=ctx.book.id)
+                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window)
         if alt_out:
             # 卷端标题列、人工指定的列已换掉主切法，备选不再有意义：只留主切法仍是本步切出来那份的列
             mains = {id(c.cells) for c in out}
@@ -3818,9 +3823,34 @@ def _apply_end_absorb(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins
     return pc.model_copy(update=dict(columns=cols)) if changed else pc
 
 
+def _manual_follow_window(old: list[dict] | None, spec: list[dict], content_x) -> list[dict]:
+    """钉子换算到新列窗后，贴着旧列窗边的格跟着窗边走（CV2 2026-12-21，脉经 2:18:2:8b，MJ 报）。
+
+    钉子画在旧列窗里：最外侧的格（夹注左行 b 的左沿、右行 a 的右沿、整宽格的两沿）x 贴着旧窗边。后来 `column_warp.edge_expand` 把窗向外放宽，
+    钉子经原图换算后仍停在旧窗边（x0 从 0 变 24），窗边外那截——越过界行的偏旁——不在任何钉格里，字框被钉格拦腰截掉（「以」左半）。
+    这里把「钉子写入时 x 最外」（容差 5% 钉子总宽）的格的外沿放到新窗内容边（只外放、不收）；格框到墨还要经 `manual_ink_fit` 收，多放的空白不进产物框。
+    `old`＝换算前的钉子（与 `spec` 同序同长），`content_x`＝新列窗内容区的左右沿（列图坐标）。"""
+    if not old or not content_x or len(old) != len(spec):
+        return spec
+    ox0 = min(float(c["x0"]) for c in old)
+    ox1 = max(float(c["x1"]) for c in old)
+    cx0, cx1 = float(content_x[0]), float(content_x[1])
+    out = []
+    tol = max(0.5, 0.05 * (ox1 - ox0))                    # 手画的边差几 px（b 行左沿 2.0、个别格 0.0）都算贴着窗边
+    for o, n in zip(old, spec):
+        x0, x1 = float(n["x0"]), float(n["x1"])
+        if float(o["x0"]) - ox0 < tol and x0 > cx0:
+            x0 = cx0
+        if ox1 - float(o["x1"]) < tol and x1 < cx1:
+            x1 = cx1
+        out.append({**n, "x0": x0, "x1": x1} if (x0, x1) != (float(n["x0"]), float(n["x1"])) else n)
+    return out
+
+
 def _apply_manual_cells(pc: PageCells, manual: dict[int, list[dict]], gate: GateManifest,
                         wins: PageWindows, grid_n: int = 0, geoms: dict[int, dict] | None = None,
-                        img_of=None, ink_threshold: int = 128, nogeom: str = "allow", book: str | None = None) -> PageCells:
+                        img_of=None, ink_threshold: int = 128, nogeom: str = "allow", book: str | None = None,
+                        follow_window: bool = False) -> PageCells:
     """人工指定的整列格（`lookup.resolved_manual_cells`）替换算法切出的那一列。
 
     与职名页同一套下游约定：列级 flags 带 `roster`（闸3 不按版式格数拦、Step4 不按格线裁）加 `manual_cells`，
@@ -3842,6 +3872,7 @@ def _apply_manual_cells(pc: PageCells, manual: dict[int, list[dict]], gate: Gate
         if spec is None or gc is None:
             cols.append(cc)
             continue
+        spec = _manual_follow_window(pin_src.get(cc.col), spec, gc.content_x) if follow_window and cc.col in remapped else spec
         wrec = wins.column(cc.col)
         mapper = None
         if wrec is not None:
