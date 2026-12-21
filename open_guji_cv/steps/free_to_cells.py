@@ -45,6 +45,7 @@ class FreeToCellsParams(BaseModel):
     edge_band: int = 25            # 列上下两端这么高内的长横墨（分栏线、框线）抹白
     edge_line: int = 150           # 横墨连续这么长才算线（px）
     pad: int = 2                   # 列图在左右缝外各留几 px（= `free_cells.straighten` 的 pad）
+    flat_blank: bool = False       # cell_cut 标的框线（rule_seg=-1）不丢，留在格位里改记 blank：格位界、a/b 配对一点不动，输出里没有这格（缺省关）
     pair_best: bool = False        # 夹注 a/b 两线格数不等时：配好再丢线／先丢再配／按行重叠配 三种挑格位界单调、两线行重叠多的（缺省按序号配）；cell_cut.flat_fix／end_line_w 开着时建议开
 
 
@@ -119,10 +120,12 @@ def _pair_rows(a: list[FreeCellRec], b: list[FreeCellRec], boxes: dict[int, tupl
     return out
 
 
-def _pair_ab(a: list[FreeCellRec], b: list[FreeCellRec], boxes: dict[int, tuple], best: bool = False) -> list[list[FreeCellRec]]:
+def _pair_ab(a: list[FreeCellRec], b: list[FreeCellRec], boxes: dict[int, tuple], best: bool = False, blank: bool = False) -> list[list[FreeCellRec]]:
     """夹注 a/b 两线按序号配格位。有 cell_cut.flat_fix 标出的框顶线（rule_seg=-1）时，两种丢法各配一遍挑配得好的：
     配好再丢（线有对应的真格，丢线不动其余配对）／先丢再配（线是某一线多出的格，不丢则整线错位一格）。
     （试过再加「按行重叠配」：把薄格塞进别格位范围，169:6:15b 等真「一」又被收没，弃。）"""
+    if blank:
+        return _index_pairs(a, b)
     after = [g2 for g2 in ([c for c in g if c.rule_seg >= 0] for g in _index_pairs(a, b)) if g2]
     if not best:
         return after
@@ -134,7 +137,7 @@ def _pair_ab(a: list[FreeCellRec], b: list[FreeCellRec], boxes: dict[int, tuple]
 
 
 def column_cells(col: int, cells: list[FreeCellRec], boxes: dict[int, tuple], mapper: ColumnMapper | None,
-                 wc: int, label: str = "", pair_best: bool = False) -> ColumnCells:
+                 wc: int, label: str = "", pair_best: bool = False, flat_blank: bool = False) -> ColumnCells:
     """一列的 free 字格（已按读序）→ `ColumnCells`。`boxes`：id(cell) → 列图框。"""
     groups: list[list[FreeCellRec]] = []          # 每组一个格位
     by_zone: dict[int, list[FreeCellRec]] = {}
@@ -145,11 +148,11 @@ def column_cells(col: int, cells: list[FreeCellRec], boxes: dict[int, tuple], ma
         if any(c.kind in SUB for c in zc):
             a = sorted((c for c in zc if c.kind == "jiazhu_a"), key=lambda c: boxes[id(c)][1])
             b = sorted((c for c in zc if c.kind == "jiazhu_b"), key=lambda c: boxes[id(c)][1])
-            rest = [c for c in zc if c.kind not in SUB and c.rule_seg >= 0]
-            groups.extend(_pair_ab(a, b, boxes, pair_best))
+            rest = [c for c in zc if c.kind not in SUB and (flat_blank or c.rule_seg >= 0)]
+            groups.extend(_pair_ab(a, b, boxes, pair_best, flat_blank))
             groups.extend([c] for c in rest)
         else:
-            groups.extend([c] for c in zc if c.rule_seg >= 0)
+            groups.extend([c] for c in zc if flat_blank or c.rule_seg >= 0)
     groups.sort(key=lambda g: min(boxes[id(c)][1] for c in g))
     flags = ["free"] + ([f"block:{label}"] if label else [])
     if not groups:
@@ -168,7 +171,7 @@ def column_cells(col: int, cells: list[FreeCellRec], boxes: dict[int, tuple], ma
         for c in g:
             x0, y0, x1, y1 = boxes[id(c)]
             out.append(CellRec(
-                slot=pos, pos=pos, y0=y0, y1=y1, x0=x0, x1=x1, kind=c.kind, sub=SUB.get(c.kind),
+                slot=pos, pos=pos, y0=y0, y1=y1, x0=x0, x1=x1, kind="blank" if c.rule_seg < 0 else c.kind, sub=None if c.rule_seg < 0 else SUB.get(c.kind),
                 order=c.order - 1, gap_center=None if gap is None else float(gap),
                 ink_ratio=round(c.ink / max(1.0, (x1 - x0) * (y1 - y0)), 4),
                 quad_page=(None if mapper is None else
@@ -228,7 +231,7 @@ class FreeToCellsStep(Step):
             mine = sorted((c for c in fcells.cells if c.col == col.col), key=lambda c: c.order)
             boxes = {id(c): _to_col(c, W, xa, L, y0) for c in mine}
             cols.append(column_cells(col.col, mine, boxes, ColumnMapper.of(W, rec), wc,
-                                     label.get(col.block, str(col.block)), p.pair_best))
+                                     label.get(col.block, str(col.block)), p.pair_best, p.flat_blank))
         periods = [c.period for c in cols if c.period]
         return {"column_windows": PageWindows(page=page, page_size=(int(W), int(H)), vline_segments=1,
                                               denoised=False, columns=recs),

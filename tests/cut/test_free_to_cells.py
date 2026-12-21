@@ -181,3 +181,16 @@ def test_flat_line_pairing_picks_best_of_drop_after_or_before():
     boxes = {id(c): tuple(map(float, c.box)) for c in cs}
     cc = column_cells(1, cs, boxes, None, 40, pair_best=True)
     assert [(c.slot, c.sub) for c in cc.cells] == [(1, "a"), (1, "b"), (2, "a"), (2, "b"), (3, "a"), (3, "b")]
+
+
+def test_flat_blank_keeps_line_in_slot_as_blank():
+    """flat_blank：rule_seg=-1 的线不丢，留在格位里记 blank；a/b 配对、格位数不变。"""
+    from open_guji_cv.products.kinds.free_layout import FreeCellRec
+    from open_guji_cv.steps.free_to_cells import column_cells
+
+    def cell(order, kind, y0, y1, seg=0):
+        return FreeCellRec(col=1, order=order, kind=kind, zone=1, rule_seg=seg, box=(0, y0, 9, y1), ink=50)
+    cs = [cell(1, "jiazhu_a", 0, 90), cell(2, "jiazhu_a", 100, 190), cell(3, "jiazhu_b", 0, 90), cell(4, "jiazhu_b", 100, 110, -1)]
+    boxes = {id(c): tuple(map(float, c.box)) for c in cs}
+    cc = column_cells(1, cs, boxes, None, 40, flat_blank=True)
+    assert sorted((c.slot, c.kind) for c in cc.cells) == [(1, "jiazhu_a"), (1, "jiazhu_b"), (2, "blank"), (2, "jiazhu_a")]
