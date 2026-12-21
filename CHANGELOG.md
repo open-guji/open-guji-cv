@@ -8,6 +8,14 @@
 
 ## [未发版]
 
+## [0.12.0] - 2026-12-21
+
+> 发版说明（WYG 复盘线，P0 前移修复收口；从 dev 6cd1e858 切，用户 12-20 令 P0/P1 全开；配底库 b42、manager ≥0.8.47）。
+> - **指纹变更：row_segment、cell_shrink 起过期（check_fp_change v0.11.42→HEAD：row_segment、cell_shrink 两步；column_warp、seed_admit 五模块的改动已登 code_equiv 等价）**，来源见下面各条；全部新开关缺省关，缺省关的册产物逐字节同，已用真页登 code_equiv（P0验证记录.md 逐项）。唯一例外：`patch_line_erase.keep_ring` 缺省开，只对开着 patch_line_erase 的册有变（汉书 47:54 一格），按真变化。
+> - 要生效的开关由配置组 wenyuange@25 打开：column_warp.head_extend 360、row_segment.end_ink_absorb、row_segment.cover_tpl_dp、char_decide.symbol_coord_dup。
+> - 未带 dev 上 d85ddd1a（edge_half_col 缺省开）、1d3a05b3（col_kind_relax／bottom_bar_reslope 缺省开）：这两项会改所有书的缺省产物，归 CV0 另发版。
+
+
 - MINOR（12-21，WYG 汉书02线 P0-K）：`char_decide(seed_admit).symbol_coord_dup`（缺省关，不进 dump）——符号通道（`symbol_ref_blank`／`symbol_shape`）把「无锚定对位字、坐标兜底字非空、且这个字恰是同列同行（同 sub）相邻格（±1）的锚定对位字」的格当空格位。起因：汉书 36–53 约 708 格 ○ 圈号（库首位 ○ cov 0.98–0.99）进 `ref_final_diff` 待审——整理本不录 ○，锚定对位对 ○ 无字（插入位），坐标兜底顺着往后数、借了下一格的字（「○宋祁曰」里 ○ 的坐标字是「宋」，下一格「宋」锚定对位就是「宋」），`symbol_ref_blank` 要求坐标位是空格、`symbol_shape` 遇整理本此位是别的字一律不碰，两条都不认。**不是 patch_line_erase 造成**（P0验证记录 P0-A）。45 册 130 个「宋」坐标字全是相邻锚定字的重复（01–35 每册 0–7 个：校语「宋祁」在列传才密）。实现 `_coord_dup_as_blank`（只改给符号通道看的坐标表）、参数 `symbol_coord_dup`、开关登记表一行；测试 `tests/decide/test_symbol_coord_dup.py`（5 条）。本机真页（汉书 45 册 p3/98/101/131，开／关同代码 A/B）：12 个目标格＋45:3:5:20b 共 13 格由待审变放行 ○（通道 symbol_ref_blank），四页其余格逐格不变。**指纹变更：char_decide 起过期（只对开了该开关的书；关着逐字节同，code_equiv 见下）**；组层 @25 开，随 P1 整册重放。
 - `row_segment.cover_tpl_dp`（缺省关，WYG P0-D，2026-12-21，三国志线）：**卷首页题列字形模板 DP 入步**。卷首叶（参校本某列整列以「欽定四庫全書」开头；`cover_tpl_head` 可改）前 `cover_tpl_cols`（4）列，在「压着印框」或「格网切格数≠参校字数／格高越出 0.5–1.6em」时，按参校字串在字形库（`roster_glyph_db` 刻例）里取模板，在列 y 轴上做 DP（窗数＝字数，`impl/wenben/tpl_dp`），落成整列格（列旗 `cover_tpl`，人钉照旧优先）。页型自动认，不再手工 `seg pin --ys`。守卫写进代码：格网切对且无印泥的列不动；DP 窗内墨跨度/字数 >1.3em 的稀疏列不用；平均窗代价 ≤0.85、单字 ≤0.95；邻列字串在本列墨上对得更好（低 0.03 以上）＝参校本错一列；格网切的格在同一把尺子上代价不比 DP 高 0.05 以上就不动（干净页如 14:55 格网已紧，DP 只会把格铺满），不用（整页错一列页，如三国志 18:29）；首尾格高夹到 1.4em（防 TALL）。参数 `cover_tpl_*`（全缺省值不进参数 dump）；开着时 `roster_glyph_db`／指纹自动填。**指纹变更：row_segment 起过期**（改了 row_segment 模块源码；缺省关的册产物逐字节同，但未跑 code_equiv——要真页数据，随统一整册重放前的发版一并登记。开着 `cover_tpl_dp` 时 `cover_tpl_rev`（tpl_dp.REV）进参数 dump，tpl_dp 不进 code_deps——keben 步 code_deps 不许含 impl.wenben）。**后补守卫（REV 3，后汉书线回验 138 页 520 列后）**：空窗闸（窗内笔画块墨量 <0.02em² 的窗＝DP 落空白处，不用）与两端残字闸（≥8 字列首窗之上/末窗之下仍有笔画墨占比 >`cover_tpl_max_out`=0.25，不用，防漏掉列首/列尾字，如 21:159:4、20:63:3）。三国志 88 列回归：用 64、其余格网保留。测试 tests/impl/test_tpl_dp.py。**未发版，等 P0 全部合进 dev 后一次切版**。回归：三国志 24 页卷首页，数字见 ai-team `P0验证记录.md`。
 
