@@ -649,3 +649,10 @@ def test_snap_cuts_to_gaps_moves_inner_cuts_into_the_emptiest_gap():
     got = _snap_cuts_to_gaps(prof, [0, 330, 640, 999], 300.0, 0.2)
     assert got[0] == 0 and got[-1] == 999
     assert abs(got[1] - 300) <= 12 and abs(got[2] - 600) <= 45     # 640 超出 0.2×300=60 内的缝 600，取到缝内
+
+
+def test_column_trace_grid_snap_gap_only_in_dump_when_set():
+    """缺省关时 params dump 里没有 grid_snap_gap（params_hash 与加字段之前逐位相同，column_trace 不白过期）；给了值才进 dump。"""
+    from open_guji_cv.steps.column_trace import ColumnTraceParams
+    assert "grid_snap_gap" not in ColumnTraceParams().model_dump()
+    assert ColumnTraceParams(grid_snap_gap=0.2).model_dump()["grid_snap_gap"] == 0.2

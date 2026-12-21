@@ -21,7 +21,7 @@
 from __future__ import annotations
 
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..core.anchor import bbox_tr_to_tl, x_tl_to_tr, x_tr_to_tl
 from ..core.spec import StepSpec
@@ -62,6 +62,14 @@ class ColumnTraceParams(BaseModel):
     grid_dash: int = 11            # 1.6 起：正文网格量竖线，短划长过这个就算（虚线界栏）
     grid_bridge: int = 41          # 再把这么长以内的断口接上
     grid_snap: float = 0.3         # 有界栏的块：切线旁 ± 这么多列距内顺着竖线像素找界栏（1.7 起 0.15→0.3，逐条跟线）
+
+    @model_serializer(mode="wrap")
+    def _drop_off_switches(self, handler):
+        """缺省关的开关不进 dump：没开的册 `params_hash` 与加字段之前逐位相同（不让 column_trace 白过期一次）。"""
+        d = handler(self)
+        if isinstance(d, dict) and self.grid_snap_gap is None:
+            d.pop("grid_snap_gap", None)
+        return d
 
 
 @register_step
