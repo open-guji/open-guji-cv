@@ -44,7 +44,6 @@ from pathlib import Path
 
 from ..clustering.align_eval import build_ngram_index
 from ..clustering.align_label import is_han
-from ..core.workspace import corpus_path
 
 #: 质量分级（05 §一）。证人不一致时按这个加权，**不是简单多数**。
 #: 证人排序与加权：参校本准确度档（`references[].accuracy`，未标＝low；2026-11-28 取代旧 `quality` best/mid/low）
@@ -86,7 +85,8 @@ def load_witness(name: str, label: str = "", accuracy: str = "low",
     曾让仓内 6000 字小样本与工作区真语料悄悄分叉 4680 行无人发现
     （见 `core/workspace.py` 与 `steps/align_ref.py` 模块头）。
     """
-    p = Path(corpus_path(name))
+    from ..utils.ref_script import reference_path   # 简体整理本统一转繁（占比自动判）
+    p = Path(reference_path(name))
     raw = p.read_text(encoding="utf-8")
 
     han: list[str] = []

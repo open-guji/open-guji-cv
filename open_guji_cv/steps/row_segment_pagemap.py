@@ -444,8 +444,8 @@ def layout_for(ctx, strategy: str, pins_path: str = "", ref: dict | None = None)
 # ---- 逐列无格位（column_text） ------------------------------------------------------------------
 
 def _ref_path(ref: dict) -> Path:
-    from ..core.workspace import corpus_path
-    p = Path(corpus_path(ref["file"]))
+    from ..utils.ref_script import reference_path
+    p = Path(reference_path(ref))
     if not p.exists():
         raise FileNotFoundError(f"page_map_ref_file 指的逐列文本不存在：{p}")
     return p
