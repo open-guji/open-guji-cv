@@ -147,6 +147,25 @@ class ColumnCand(BaseModel):
         return d
 
 
+class CandTrigger(BaseModel):
+    """按需 3c 的触发记录（`PageCand.trigger`）。"""
+    #: 触发规则名带版本，`post_decide_v1`＝定字后未放行＋走弱通道的格
+    rule: str
+    #: 触发格的格 id（`书:页:列:格[a|b]`，同 `CandRec.id`，不是 u），升序去重
+    ids: list[str] = Field(default_factory=list)
+    #: 备选切法列里的触发格 id；空不落盘
+    alt_ids: list[str] = Field(default_factory=list)
+    #: 本页主切法总格数（算触发率用）
+    n_cells: int = 0
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_alt_ids(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and not d.get("alt_ids"):
+            d.pop("alt_ids", None)
+        return d
+
+
 class PageCand(BaseModel):
     #: 页号
     page: int
@@ -160,6 +179,10 @@ class PageCand(BaseModel):
     #: 步开了 `alt_columns` 且这页真跑了备选那遍（备选列表可能因没有触发格而为空）。`alt_view.view` 靠它认「这页的备选列有自己的产物」，
     #: 没有备选记录也要把主切法同号 id 的记录丢掉，不拿主切法的凑；没跑为 False、不落盘
     alt_ran: bool = False
+    #: 按需 3c 的触发信息（ai-team `3c按需触发-2026-12-21/3c规则.md` 第十节，CV0 定，GM2／CV3／CV4 共用）；全格跑为 None、不落盘，
+    #: 旧包与全格书的产物逐字节不变。**有 trigger＝稀疏产物**：只有 `ids`／`alt_ids` 里的格应有 `CandRec`，不在集合里的格是「没触发」，
+    #: 不算缺；判缺一律走 `expects`。页文件不存在仍是缺页。
+    trigger: CandTrigger | None = None
 
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
@@ -168,7 +191,16 @@ class PageCand(BaseModel):
             d.pop("alt_columns", None)
         if isinstance(d, dict) and not d.get("alt_ran"):
             d.pop("alt_ran", None)
+        if isinstance(d, dict) and d.get("trigger") is None:
+            d.pop("trigger", None)
         return d
+
+    def expects(self, cell_id: str, alt: bool = False) -> bool:
+        """这一格在本页产物里**应该**有候选记录吗（判缺的唯一入口，cv／manager 共用）。
+        无 trigger（全格 3c）恒真；有 trigger 只有触发集合（`ids`，备选列用 `alt_ids`）里的格为真。"""
+        if self.trigger is None:
+            return True
+        return cell_id in (self.trigger.alt_ids if alt else self.trigger.ids)
 
     def with_alt(self, cols, alt_id=None):
         """`cols` 里的列换成备选那份；没有备选版的列丢掉（不留主切法记录，同 `PageDecision.with_alt`）。`cols` 空原样返回。"""
