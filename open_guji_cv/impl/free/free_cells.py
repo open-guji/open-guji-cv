@@ -273,6 +273,8 @@ class MixedParams:
     flat_gap: float = 0.15   # 与下一格间距 ≤ 这么多 × 字身
     end_line_w: float | None = None  # 缺省关。小注线首／尾格：高 ≤ end_line_h × 字身、墨宽 ≥ 这么多 × 列宽（≈整条线宽以上）＝版框顶／底线（标 flat，不是字）。真「一」宽都在 0.42 列宽以内
     end_line_h: float = 0.55
+    seam_vr: float | None = None  # 缺省关。认出的「大字区」若中缝（列宽 38–62%）的竖向墨量 < 这么多 × 两侧较弱一侧的峰，且区高 ≥ seam_hw × 列宽 → 是左右两线的 2×2／2×3 小注块（粘在一起被连成一块），不是大字头，改按小注切
+    seam_hw: float = 1.1
     em_ac: bool = False      # 缺省关。小注字距（字身）用线内行墨量自相关的峰估，不用「墨宽×1.08」：字宽不一的线墨宽偏大、字距估偏，cut_line 逐字累积相位漂移，上下两字被并成/劈成错位格（字貫册10 盲标并格 50→23）
     em_ac_lo: float = 0.7    # 自相关找峰的字距范围（× 墨宽估计）
     em_ac_hi: float = 1.35
@@ -397,6 +399,17 @@ def big_spans(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> list[tuple[
     return [(a, b, eh) for a, b, eh in spans]
 
 
+def _seam_note_block(sub: np.ndarray, prm: "MixedParams") -> bool:
+    """大字区 sub 是两线小注块：中缝竖向墨量远低于两侧，且高于 seam_hw × 列宽（一个大字不会那么高、中缝又那么空）。"""
+    h, wc = sub.shape
+    if h < prm.seam_hw * wc:
+        return False
+    sm = np.convolve(sub.sum(0).astype(float), np.ones(9) / 9, "same")
+    c0, c1 = int(0.38 * wc), int(0.62 * wc)
+    pl, pr = sm[int(0.08 * wc):c0].max(), sm[c1:int(0.92 * wc)].max()
+    return bool(sm[c0:c1].min() < prm.seam_vr * (min(pl, pr) + 1e-9))
+
+
 def text_column(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> bool:
     """整列是单行正文（字与字头一般大、一条线）：有 text_frac 以上的行，邻近一字高范围内的墨宽 < text_ext × 列宽。"""
     h, wc = cimg.shape
@@ -489,6 +502,8 @@ def segment_mixed(cimg: np.ndarray, prm: MixedParams = MixedParams(), min_ink_fr
     spans = big_spans(cimg, prm)
     if spans and text_column(cimg, prm):                  # 单行正文列：只留明显比正文大的（高 ≥ text_big_h × 列宽）
         spans = [sp for sp in spans if sp[1] - sp[0] >= prm.text_big_h * wc]
+    if spans and prm.seam_vr:
+        spans = [sp for sp in spans if not _seam_note_block(cimg[sp[0]:sp[1]], prm)]
     hs = [eh for _, _, eh in spans if eh]
     em_big = float(np.median(hs)) if hs else 0.55 * wc
     zs: list[tuple[str, int, int]] = []

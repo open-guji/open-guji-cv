@@ -620,3 +620,20 @@ def test_pitch_ac_finds_char_pitch_when_ink_width_overestimates():
     assert abs(_pitch_ac(prof, 130.0, prm) - 110) <= 3
     assert _pitch_ac(prof[:250], 130.0, prm) == 130.0                      # 不到 3 字
     assert _pitch_ac(np.ones(1200), 130.0, prm) == 130.0                   # 无周期
+
+
+def test_seam_note_block_tells_two_line_note_block_from_a_big_head():
+    """seam_vr：中缝很空、区又高（≥ seam_hw × 列宽）＝两线 2×2/2×3 小注块；单个大字（中缝有墨）不是。"""
+    import numpy as np
+    from open_guji_cv.impl.free.free_cells import MixedParams, _seam_note_block
+    prm = MixedParams(seam_vr=0.22)
+    wc = 240
+    block = np.zeros((330, wc), bool)
+    for y0 in (10, 120, 230):                       # 两线各 3 字，中缝 100–140 空
+        block[y0:y0 + 90, 20:100] = True
+        block[y0:y0 + 90, 140:220] = True
+    assert _seam_note_block(block, prm)
+    head = np.zeros((330, wc), bool)
+    head[10:320, 30:210] = True                     # 一整块大墨团：中缝有墨
+    assert not _seam_note_block(head, prm)
+    assert not _seam_note_block(block[:150], prm)   # 太矮（< 1.1 列宽）不判
