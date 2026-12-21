@@ -45,6 +45,7 @@ class FreeToCellsParams(BaseModel):
     edge_band: int = 25            # 列上下两端这么高内的长横墨（分栏线、框线）抹白
     edge_line: int = 150           # 横墨连续这么长才算线（px）
     pad: int = 2                   # 列图在左右缝外各留几 px（= `free_cells.straighten` 的 pad）
+    pair_best: bool = False        # 夹注 a/b 两线格数不等时：配好再丢线／先丢再配／按行重叠配 三种挑格位界单调、两线行重叠多的（缺省按序号配）；cell_cut.flat_fix／end_line_w 开着时建议开
 
 
 def _clean_mask(gray: np.ndarray, fc: FreeColumns, p: FreeToCellsParams) -> np.ndarray:
@@ -83,8 +84,57 @@ def _to_col(c: FreeCellRec, W: int, xa: int, L: np.ndarray, y0: int) -> tuple[fl
     return float(int(round(x0)) - dx), float(cy0), float(int(round(x1)) + 1 - dx), float(cy1)
 
 
+def _index_pairs(a: list[FreeCellRec], b: list[FreeCellRec]) -> list[list[FreeCellRec]]:
+    return [[x for x in (a[i] if i < len(a) else None, b[i] if i < len(b) else None) if x]
+            for i in range(max(len(a), len(b)))]
+
+
+def _pair_score(groups: list[list[FreeCellRec]], boxes: dict[int, tuple]) -> tuple:
+    """配法好坏：格位界单调（孤格不落在别格位的行范围里，否则收框时被收没）、两线行重叠的对数多、孤格少。"""
+    gs = sorted(groups, key=lambda g: min(boxes[id(c)][1] for c in g))
+    sp = [(min(boxes[id(c)][1] for c in g), max(boxes[id(c)][3] for c in g)) for g in gs]
+    bd = [(sp[k][1] + sp[k + 1][0]) / 2 for k in range(len(sp) - 1)]
+    mono = all(bd[k] < bd[k + 1] for k in range(len(bd) - 1)) and all(sp[k][0] < bd[k] < sp[k + 1][1] for k in range(len(bd)))
+    both = [g for g in groups if len(g) == 2]
+    ov = sum(1 for g in both if min(boxes[id(g[0])][3], boxes[id(g[1])][3]) > max(boxes[id(g[0])][1], boxes[id(g[1])][1]))
+    return (mono, ov, -(len(groups) - len(both)))
+
+
+def _pair_rows(a: list[FreeCellRec], b: list[FreeCellRec], boxes: dict[int, tuple]) -> list[list[FreeCellRec]]:
+    """a、b 两线（各自按 y 排序）按行重叠配对；不重叠的各自成格位。"""
+    out: list[list[FreeCellRec]] = []
+    i = j = 0
+    while i < len(a) or j < len(b):
+        if i >= len(a):
+            out.append([b[j]]); j += 1; continue
+        if j >= len(b):
+            out.append([a[i]]); i += 1; continue
+        ya, yb = boxes[id(a[i])], boxes[id(b[j])]
+        if min(ya[3], yb[3]) > max(ya[1], yb[1]):
+            out.append([a[i], b[j]]); i += 1; j += 1
+        elif ya[3] <= yb[1]:
+            out.append([a[i]]); i += 1
+        else:
+            out.append([b[j]]); j += 1
+    return out
+
+
+def _pair_ab(a: list[FreeCellRec], b: list[FreeCellRec], boxes: dict[int, tuple], best: bool = False) -> list[list[FreeCellRec]]:
+    """夹注 a/b 两线按序号配格位。有 cell_cut.flat_fix 标出的框顶线（rule_seg=-1）时，两种丢法各配一遍挑配得好的：
+    配好再丢（线有对应的真格，丢线不动其余配对）／先丢再配（线是某一线多出的格，不丢则整线错位一格）。
+    （试过再加「按行重叠配」：把薄格塞进别格位范围，169:6:15b 等真「一」又被收没，弃。）"""
+    after = [g2 for g2 in ([c for c in g if c.rule_seg >= 0] for g in _index_pairs(a, b)) if g2]
+    if not best:
+        return after
+    ka = [c for c in a if c.rule_seg >= 0]
+    kb = [c for c in b if c.rule_seg >= 0]
+    cands = [after, _index_pairs(ka, kb)]
+    cands = [g for g in cands if g]
+    return max(cands, key=lambda g: _pair_score(g, boxes)) if cands else after   # max 同分取先出现的：配好再丢 > 先丢再配 > 按行配
+
+
 def column_cells(col: int, cells: list[FreeCellRec], boxes: dict[int, tuple], mapper: ColumnMapper | None,
-                 wc: int, label: str = "") -> ColumnCells:
+                 wc: int, label: str = "", pair_best: bool = False) -> ColumnCells:
     """一列的 free 字格（已按读序）→ `ColumnCells`。`boxes`：id(cell) → 列图框。"""
     groups: list[list[FreeCellRec]] = []          # 每组一个格位
     by_zone: dict[int, list[FreeCellRec]] = {}
@@ -95,14 +145,11 @@ def column_cells(col: int, cells: list[FreeCellRec], boxes: dict[int, tuple], ma
         if any(c.kind in SUB for c in zc):
             a = sorted((c for c in zc if c.kind == "jiazhu_a"), key=lambda c: boxes[id(c)][1])
             b = sorted((c for c in zc if c.kind == "jiazhu_b"), key=lambda c: boxes[id(c)][1])
-            rest = [c for c in zc if c.kind not in SUB]
-            for i in range(max(len(a), len(b))):
-                groups.append([x for x in (a[i] if i < len(a) else None, b[i] if i < len(b) else None) if x])
+            rest = [c for c in zc if c.kind not in SUB and c.rule_seg >= 0]
+            groups.extend(_pair_ab(a, b, boxes, pair_best))
             groups.extend([c] for c in rest)
         else:
-            groups.extend([c] for c in zc)
-    # cell_cut.flat_fix 标出的框顶线（rule_seg=-1）：a/b 配好格位之后再丢，同列其余格位的配对不受影响
-    groups = [g2 for g2 in ([c for c in g if c.rule_seg >= 0] for g in groups) if g2]
+            groups.extend([c] for c in zc if c.rule_seg >= 0)
     groups.sort(key=lambda g: min(boxes[id(c)][1] for c in g))
     flags = ["free"] + ([f"block:{label}"] if label else [])
     if not groups:
@@ -181,7 +228,7 @@ class FreeToCellsStep(Step):
             mine = sorted((c for c in fcells.cells if c.col == col.col), key=lambda c: c.order)
             boxes = {id(c): _to_col(c, W, xa, L, y0) for c in mine}
             cols.append(column_cells(col.col, mine, boxes, ColumnMapper.of(W, rec), wc,
-                                     label.get(col.block, str(col.block))))
+                                     label.get(col.block, str(col.block)), p.pair_best))
         periods = [c.period for c in cols if c.period]
         return {"column_windows": PageWindows(page=page, page_size=(int(W), int(H)), vline_segments=1,
                                               denoised=False, columns=recs),
