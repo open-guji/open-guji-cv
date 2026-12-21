@@ -8,6 +8,14 @@
 
 ## [未发版]
 
+## [0.11.41] - 2026-12-21
+
+> 发版说明（CV2）：PATCH，从 v0.11.40 切、只带两个纯评测提交，**指纹不变**（check_fp_change --base v0.11.40：0 步变）。起因：GM2 12-21，脉經册 1 cut-2d 整册单反复失联，改页段跑再合并。
+
+### 新增
+- 评测：cut-2d 加 `--arg pages=起-止,页`（只跑这些页的金标列，页段单用于定位执行机失联；不当基线）。GM2 12-21：脉經册 1 整册单三次失联。
+- 评测：cut-2d 结果 `metrics.parts` 带原始计数；`python -m open_guji_cv.eval.benches.cut merge <页段结果目录…> --out <目录>`（`cut.merge_results`）把各页段结果合成整册结果，重算 col_exact／cell_F1／by_vol 等（只吃本版起跑的页段，页段不许重叠）。
+
 ## [0.11.40] - 2026-12-21
 
 > 发版说明（CV0）：PATCH，从 dev 6af6bbfe 切。配底库 b42、manager ≥0.8.23。

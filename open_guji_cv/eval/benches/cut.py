@@ -39,6 +39,20 @@ def plan(gold: Path, book: str, vols: list) -> dict:
     return {v: [int(p) for p in x["pages"]] for v, x in meta.items() if not vols or v in vols}
 
 
+def parse_pages_arg(txt) -> set | None:
+    """`--arg pages=1-60,70` → {1..60, 70}；空／没写＝None（不限）。用于把整册单拆成页段、定位失联（GM2 12-21）。"""
+    if not txt:
+        return None
+    out: set = set()
+    for part in str(txt).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        lo, _, hi = part.partition("-")
+        out |= set(range(int(lo), int(hi or lo) + 1))
+    return out
+
+
 def _vols(ctx: BenchCtx) -> dict:
     return {v: {"pages": p} for v, p in plan(Path(ctx.res["gold"]), ctx.book, ctx.vols).items()}
 
@@ -96,7 +110,12 @@ def run(ctx: BenchCtx) -> Path:
         ctx.env["layout_from"] = "frozen"
     todo: dict = {}
     for vol, v in _vols(ctx).items():
-        pages = split_frozen(ctx, vol, (ctx.pages or {}).get(vol) or v["pages"])
+        pages = (ctx.pages or {}).get(vol) or v["pages"]
+        sel = parse_pages_arg(ctx.args.get("pages"))
+        if sel is not None:                       # --arg pages=起-止：只跑这些页的金标列（页段结果不发布、不当基线）
+            pages = [p for p in pages if int(p) in sel]
+            ctx.env["pages_arg"] = str(ctx.args.get("pages"))
+        pages = split_frozen(ctx, vol, pages)
         if not pages:
             continue
         todo[vol] = pages
@@ -191,10 +210,13 @@ def by_pinned(bp: dict) -> dict:
 SCORING = "v2"
 
 
-def score(ctx: BenchCtx, pred: Path) -> BenchResult:
-    from .. import cut_bench as CB
-    short = Path(ctx.res["gold"]).name
-    r = CB.score_dir(ctx.work / "bench" / short, pred / "ws" / "products", pinned=pinned(ctx))
+#: 页段结果合并要的原始计数（写进 `metrics.parts`）；逐列明细在 result 的 items 里
+PARTS_KEYS = ("columns", "L1_count_ok", "L1_kinds_ok", "L2_col_exact", "L2_col_exact_strict", "gold_cells", "pred_cells", "tp", "split",
+              "lost_cols", "lost_list", "coarse_cols", "coarse_edges_ok", "edges", "ink_cut_pred", "ink_cut_gold", "pages_missing",
+              "missing_cols", "by_origin", "by_set", "by_pinned", "by_actor", "x_iou_raw", "edge_dy_raw")
+
+
+def _metrics(r: dict) -> dict:
     n = r["columns"] or 1
     m = {"col_exact": round(r["L2_col_exact"] / n, 4), "col_exact_strict": round(r["L2_col_exact_strict"] / n, 4),
          "x_iou_mean": r["x_iou_mean"], "scoring": SCORING, "count_ok": round(r["L1_count_ok"] / n, 4),
@@ -202,7 +224,16 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "split": r["split"], "lost_cols": r["lost_cols"], "lost_list": r["lost_list"], "coarse_col_ok": round(r["coarse_cols"] / n, 4), "edge_dy_px": r["edge_dy_px"],
          "columns": r["columns"], "by_vol": by_vol(r["cols"], r["lost_list"]), "by_set": r["by_set"], "by_pinned": by_pinned(r["by_pinned"]),
          "pinned_columns": r["by_pinned"]["pinned"]["columns"],
-         "missing": r["missing_cols"], "pages_missing": len(r["pages_missing"]), "pages_missing_list": r["pages_missing"][:20]}
+         "missing": r["missing_cols"], "pages_missing": len(r["pages_missing"]), "pages_missing_list": r["pages_missing"][:20],
+         "parts": {k: r[k] for k in PARTS_KEYS if k in r}}
+    return m
+
+
+def score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    from .. import cut_bench as CB
+    short = Path(ctx.res["gold"]).name
+    r = CB.score_dir(ctx.work / "bench" / short, pred / "ws" / "products", pinned=pinned(ctx))
+    m = _metrics(r)
     items = [{"id": k, "ok": bool(v["exact"]), **{a: v[a] for a in ("exact_strict", "set", "origin", "n_gold", "n_pred", "count_ok", "split", "missing")},
               **({"pinned": v["pinned"], "cmp_skip": True} if v.get("pinned") else {})}       # 人定切分的列不进翻转清单
              for k, v in sorted(r["cols"].items())]
@@ -227,4 +258,76 @@ register(BenchSpec(
     #   史記、殿本、汉书、朱楓林集同次为 0（#21851／#21852／#21854／#21855），用缺省 0。
     # 按册写：`{"by_vol": {"册": {"lost_cols": N}}}`（`bench.apply_guards`）：总门＝各册门之和，各册的门写进 `metrics.by_vol[册].guards`；没写的册用缺省 0
     guard_overrides={"995ejelvk0": {"lost_cols": 4}, "99k3i35yww": {"by_vol": {"1": {"lost_cols": 4}}}},
-    args={"pipeline": "管线（缺省 guji_default）"}, plan=plan))
+    args={"pipeline": "管线（缺省 guji_default）", "pages": "只跑这些页，如 1-60,70（页段单，定位失联用；不当基线）"}, plan=plan))
+
+
+def merge_results(result_dirs: list, out: Path | None = None) -> BenchResult:
+    """把 cut-2d 页段结果（`--arg pages=…` 各段的 result 目录）合成一条整册结果（GM2 12-21：脉經册 1 整册单撑不住）。
+    只吃带 `metrics.parts`（本版起写）的结果；各段页不许重叠（同一列出现两次＝报错）。
+    合并后重算 col_exact、cell_F1、x_iou_mean、edge_dy_px、by_vol 等；逐列明细取各段 items。
+    基线仍应整册一次过后再标：合并结果的 env 记 `merged_from`，发布时由 manager 决定是否标基线。"""
+    from .. import cut_bench as CB
+    from ..bench import write_result
+    docs = []
+    for d in result_dirs:
+        d = Path(d)
+        res = json.loads((d / "result.json").read_text(encoding="utf-8"))
+        items = [json.loads(l) for l in (d / "items.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+        parts = (res.get("metrics") or {}).get("parts")
+        if not parts:
+            raise ValueError(f"{d} 的 result.json 没有 metrics.parts（要本版起跑的页段结果）")
+        docs.append((res, items, parts))
+    books = {x[0]["book"] for x in docs}
+    if len(books) != 1:
+        raise ValueError(f"各段不是同一本书：{sorted(books)}")
+    seen: set = set()
+    for _, items, _ in docs:
+        for it in items:
+            if it["id"] in seen:
+                raise ValueError(f"列 {it['id']} 在多段结果里重复（页段重叠）")
+            seen.add(it["id"])
+    r: dict = {"x_iou": [], "edge_dy": [], "by_origin": {}, "by_set": {}, "cols": {}, "lost_list": [], "pages_missing": [],
+               "by_pinned": {k: {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0} for k in ("free", "pinned")},
+               "by_actor": {"ai": {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0}}}
+    for k in ("columns", "L1_count_ok", "L1_kinds_ok", "L2_col_exact", "L2_col_exact_strict", "gold_cells", "pred_cells", "tp", "split",
+              "lost_cols", "coarse_cols", "coarse_edges_ok", "edges", "ink_cut_pred", "ink_cut_gold", "missing_cols"):
+        r[k] = 0
+
+    def add(dst: dict, src: dict):
+        for kk, vv in src.items():
+            if isinstance(vv, dict):
+                add(dst.setdefault(kk, {}), vv)
+            elif isinstance(vv, (int, float)) and not isinstance(vv, bool):
+                dst[kk] = dst.get(kk, 0) + vv
+
+    for _, items, p in docs:
+        for k in ("columns", "L1_count_ok", "L1_kinds_ok", "L2_col_exact", "L2_col_exact_strict", "gold_cells", "pred_cells", "tp", "split",
+                  "lost_cols", "coarse_cols", "coarse_edges_ok", "edges", "ink_cut_pred", "ink_cut_gold", "missing_cols"):
+            r[k] += p.get(k, 0)
+        r["lost_list"] += p.get("lost_list", [])
+        r["pages_missing"] += p.get("pages_missing", [])
+        r["x_iou"] += p.get("x_iou_raw", [])
+        r["edge_dy"] += p.get("edge_dy_raw", [])
+        for k in ("by_origin", "by_set", "by_pinned", "by_actor"):
+            add(r[k], p.get(k, {}))
+        for it in items:
+            r["cols"][it["id"]] = {"exact": it["ok"], **({"pinned": it["pinned"]} if it.get("pinned") else {})}
+    CB.finalize_score(r)
+    m = _metrics(r)
+    items = sorted((it for _, its, _ in docs for it in its), key=lambda x: x["id"])
+    res = BenchResult("cut-2d", docs[0][0]["book"], sorted({v for d in docs for v in d[0].get("vols", [])}), m, "col_exact",
+                      items=items, n=r["columns"], env={"merged_from": [str(d) for d in result_dirs], "score_rev": docs[0][0].get("env", {}).get("score_rev")})
+    if out is not None:
+        write_result(Path(out), res)
+    return res
+
+
+if __name__ == "__main__":                       # python -m open_guji_cv.eval.benches.cut merge <段结果目录…> --out <目录>
+    import argparse
+    ap = argparse.ArgumentParser(description="cut-2d 页段结果合并")
+    ap.add_argument("cmd", choices=["merge"])
+    ap.add_argument("dirs", nargs="+")
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    rr = merge_results(a.dirs, Path(a.out))
+    print(json.dumps({"col_exact": rr.metrics["col_exact"], "n": rr.n, "cell_F1": rr.metrics["cell_F1"], "out": a.out}, ensure_ascii=False))
