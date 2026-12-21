@@ -451,7 +451,7 @@ class AlignRefParams(BaseModel):
     `core/step.py::_with_witness_fingerprint`（同 `corpus_fingerprint` 的道理：
     `model_post_init` 造实例时不知道是哪本书，只能留空，`params_for` 里补）。"""
 
-    uncontested_relax: bool = False
+    uncontested_relax: bool = True
     """低票兜底（2026-09-27，任务卡 D-align_ref锚定召回-全唐文）：`label_page`
     走正常 n-gram 投票锚不上时，只在**没有任何竞争簇**（真实 runner_up == 0，
     不是 `anchor_page_diag` 早退时的占位 0——它在 `n_votes < MIN_VOTES` 就直接
@@ -534,7 +534,8 @@ class AlignRefParams(BaseModel):
     fill_second_opinion: bool = False
     """`page_fill: 3` 的子开关（2026-12-20，GUJI-797，KX 第 3 册）。**False＝关（缺省，不进参数哈希）**。开着时，主参校本**有字**的格，补缺本读法
     字面不同（采信闸同 `page_fill: 3` 对不等读法的口径）就写进 `ref_fill`（`PageAlignRef.ref_fill`，点校候选）。只作候选：不动 `chars`／`coord`／`ref_hint`／
-    `cell_ref_kind`，准入不读 `ref_fill`，放行集合不变（不用 `ref_hint`：`ref_hint_dissent` 会拦正文格放行）。做法见 `align_ref_fill.second_opinion`。"""
+    `cell_ref_kind`，准入不读 `ref_fill`，放行集合不变（不用 `ref_hint`：`ref_hint_dissent` 会拦正文格放行）。做法见 `align_ref_fill.second_opinion`。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】page_fill:3 的子开关（page_fill 缺省 0，KX 康熙字典书级）；page_fill 不开它就无意义"""
     flow_min_same: int = 3
     """`page_fill: 2｜3`：格前后各 `flow_window` 格里机器字＝参校字（严格相同）至少几格，这一格的对位才认（CV2 原型口径）。"""
     flow_window: int = 3
@@ -563,7 +564,8 @@ class AlignRefParams(BaseModel):
 
     read_3c: bool = False
     """`rare_topk > 0` 时「按图前几名」改读 3c `glyph_candidate`（余弦名次）而不是 5-b `rare_candidates`（A7，2026-11-28）。
-    **缺省关、关时不进参数 dump**，产物逐字节同。开时 5-b 不再进指纹，3c 进。"""
+    **缺省关、关时不进参数 dump**，产物逐字节同。开时 5-b 不再进指纹，3c 进。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】改读 3c 候选（余弦）而非 5-b：3c 余弦跨书差 0.03，阈值要按书重标（CV3 11-28）；是读口迁移不是修复，等 3c 全书落地与 QTW lead_5b 重标"""
 
     @property
     def rare_5b_on(self) -> bool:
@@ -645,7 +647,7 @@ class AlignRefParams(BaseModel):
     且要库证据佐证（`edge_corroborate`：库字＝参照字、异体、同字组、字对表，或参照字在库候选里），挡掉位置错配。
     只多给整理本字，放行照旧要 `lib_gate`／收尾的证据。"""
 
-    fuzzy_replace: bool = False
+    fuzzy_replace: bool = True
     """近形模糊配对（2026-12-19，KX 康熙字典第 4 册 ref_gap；做法与数字见 `align_ref_fuzzy` 模块头）。缺省关（关时不进参数哈希）。
     difflib 的非 equal 缺口区里，参校有字却因不等长／没被 equal 夹住／段长 >3 整段被丢，这里按格自己的候选
     （库＋OCR 前 `fuzzy_topk`）、异体、形近字组逐字再配；相似度 ≥`fuzzy_chars_sim` 的进 `chars`
@@ -661,31 +663,31 @@ class AlignRefParams(BaseModel):
     fuzzy_chars_sim: float = 0.9
     """`fuzzy_replace`：相似度 ≥ 它的写进 `chars`，低于它的只记 `ref_hint`。"""
 
-    lib_gate_near: bool = False
+    lib_gate_near: bool = True
     """库证据闸不丢字组内的对。2026-12-04 CV0 接 CV4 半成品，通用，缺省关：库认的字与整理本字**同属一个注册字组**
     （`groups.registry.groups_of`）时不丢参照字；组外照丢。全唐文 031–060 库证据闸丢的 466 格里同组的约 330 格，
     几乎全是 干/千、己/已（纯文意组），丢了参照字收尾的字组就没法按文意判。只多给整理本字，放行照旧要收尾证据。"""
 
-    coord_relaxed: bool = False
+    coord_relaxed: bool = True
     """坐标对位的三条补路（2026-10-31，史記文淵閣本册 01–03；见 `align_ref_coord._coord_relaxed`）：
     圈号「○」格不占整理本字位、几何拟不上时按 Step3 格号配、职名分支切的列格数等于字数时按次序配。
     起因：册 01–03 坐标对位退回的 411 列里，158 列是考證／注文的「○」把其后字位挤错一格（与现役对位冲突），
     180 列是目录、卷端题列、职名页字距不匀，几何行号拟不上；这些格因此没有整理本字，只能人审。
     配上的列照旧过 `_coord_conflict` 与错位闸。False＝关（缺省，不进参数哈希）。"""
 
-    coord_ref_hint: bool = False
+    coord_ref_hint: bool = True
     """`coord_dp`／`coord_dp_flat` 的只读提示（2026-11-12，GUJI-767；通用：任何书都可开）：对位得出、但没有字形证据
     （载体字≠整理本字，整理本字也不在这一格候选前 5 名）所以不进 `coord` 的整理本字，记进 `PageAlignRef.ref_hint`
     {格 id → 整理本字}，供点校当候选。**不是放行证据**：`coord`、放行、待审结果都不变。False＝关（缺省，不进参数哈希）。"""
 
-    coord_circle_ext: bool = False
+    coord_circle_ext: bool = True
     """圈号「○」对位补强（2026-11-12，GUJI-767；要 `coord_relaxed` 开着；通用：任何整理本不录圈号的书都可开）：
     史記 r41 有 56 列因 ○ 对位错开。四处补口：①圈号认定放宽到字形库前 3 名（`_is_circle(ext)`）；
     ②夹注 a/b 都是圈号的整格也算圈号格；③`coord_dp`／`coord_dp_flat` 保底对位把圈号格当可跳单元（不配字，
     记空格位，让 `symbol_ref_blank` 能放行）；④有圈号而几何拟不上时按格号配（格号差计入前面的圈号格数）。
     False＝关（缺省，不进参数哈希）。"""
 
-    coord_dp: bool = False
+    coord_dp: bool = True
     """坐标对位的载体字保底（2026-11-02，史記文淵閣本；见 `align_ref_coord.coord_dp`）：几何配不上
     （格数对不上／有歧义／错位）或被「与现役对位冲突」整列退回的列，改用格序列与整理本单元序列的单调对齐，
     载体字吻合够多才认，只给配上的格字。False＝关（缺省，不进参数哈希）。"""
@@ -698,7 +700,7 @@ class AlignRefParams(BaseModel):
     的一对记 `COORD_DP_TOPK_CREDIT`（0.5，与收格同一份证据）。设 0.6：两次跳过（1.2）要换来比原位多 1.2 分以上才错开；
     真有并格／印章假格时错开后吻合的是后面整段，不受影响。史記 33/35/37/41 四册对比见 PR。"""
 
-    coord_dp_flat: bool = False
+    coord_dp_flat: bool = True
     """载体字按逐字字序对齐（2026-11-03，史記文淵閣本；见 `align_ref_coord.coord_dp_flat`，要 `coord_dp` 开着）：
     `coord_dp` 也配不上的列再试一次——夹注段拆成先右行后左行的逐字序列，可多跳几格（印泥假格、夹注右行多写一两字），
     载体字相同够多才认，只给有字形证据的格。起因：卷首叶题署行（大印压着、字距拉开）与夹注右行字数与整理本「|」
@@ -709,7 +711,7 @@ class AlignRefParams(BaseModel):
     "align"＝本步按坐标对位吻合数挑（现行，缺省，不进参数哈希）；"admit"＝本步只出候选列（`alt_cand`）与
     备选那份坐标对位（`alt_draft`），seed_admit 两套都准入后按列定（见 `products.alt_view`）。"""
 
-    alt_more: bool = False
+    alt_more: bool = True
     """一列多份备选（row_segment `alt_k`）时，a2 起的备选也各出候选列与备选对位草稿（`PageAlignRef.alt_more`，只在 `alt_select="admit"`
     时有效）；第四步 seed_admit `alt_pick_k` 挑路读它（跨板块接口第二节，CV4 2026-12-01）。False＝关（缺省，不进参数哈希）。"""
 
@@ -718,34 +720,34 @@ class AlignRefParams(BaseModel):
     不比主切法少 slack 个以上，也进候选。按占比算时，漏认的雙行小注拆对后格多了、小字库匹配分又偏低，占比反而降
     （01 30:7 主 12/23、备选 12/29），正确的备选进不了候选。-1＝关（缺省，不进参数哈希）。"""
 
-    coord_title_trust: bool = False
+    coord_title_trust: bool = True
     """题列信坐标对位（2026-11-03，史記文淵閣本第 2 页）：本列坐标字整串合 `coord_title_formula`，且坐标对位几何上一格对一字
     （格数相等才会到这里）→ 不因「与现役对位冲突」退回整列，强冲突也不退（仍拦「空格位上库认出了字」）。
     起因：卷端页大印把题列字形认成乱码，现役 difflib 在乱码载体里把「全／書」对到错的格，「欽定四庫全書」整列被退回、
     六格没有默认字。题列整串合固定式、格数＝字数，位置不可能错。冲突格仍记进 `coord_conflict_ids`。
     False＝关（缺省，不进参数哈希）。"""
 
-    coord_shift_needs_pair: bool = False
+    coord_shift_needs_pair: bool = True
     """邻格错位要两格互证（2026-11-04，全唐文 r10 册 006 p81 列 3）：孤立弱冲突的「非邻格错位」一条，原来只要现役字等于
     邻格的坐标字就算整列错一位、判强冲突、整列退回。真的整列错一位，邻格本身的现役 equal 也会跟着错开；邻格没有现役
     equal（或现役 equal 与它自己的坐标字相同）时，这一格只是现役 difflib 把形近字（紛／綸）单字孤立对错了。开了这条，
     这种单边「邻格错位」照孤立弱冲突算（仍要整列只此一格、同列至少 `COORD_WEAK_MIN_AGREE` 格全同）。
     False＝关（缺省，不进参数哈希）。"""
 
-    coord_pair_no_sub: bool = False
+    coord_pair_no_sub: bool = True
     """`coord_shift_needs_pair` 不管夹注半格（2026-11-05，全唐文 r11 册 007 p47 列 3）：冲突格或那个邻格是夹注半格
     （sub a／b）时不走两格互证，照原「邻格错位」判。夹注右行／左行的格序与整理本单元序可以差一格（「其闕／六」坐标按行序给成
     其／闕／六），现役在半格上又多半没有 equal，两格互证在这里会把真错位当孤立认错放过。只在 `coord_shift_needs_pair` 开时起作用。
     False＝关（缺省，不进参数哈希）。"""
 
-    coord_conflict_pair_only: bool = False
+    coord_conflict_pair_only: bool = True
     """坐标对位与现役对位冲突只退冲突的那一格（2026-11-06，A32 D02 深挖，A31 裁定）：原来整列退回（vol01 p1 列 9、
     vol16 p1 列 9、vol35 p67 列 8 等 20 格，大印遮住的格因此没有整理本字、落 D02）。开了以后，「与现役对位冲突」的列若
     冲突格不多于 `COORD_PAIR_MAX`（2）、两个冲突格不相邻、冲突格的现役字不是邻格的坐标字（没有整列错一位的迹象）、
     同列现役 equal 与坐标全同的格至少 `COORD_PAIR_MIN_AGREE`（3），列照用，冲突格不给整理本字（仍记进 coord_conflict_ids，
     seed_admit 不放 match_ref）。「空格位上库认出了字」那条不在此列。False＝关（缺省，不进参数哈希）。"""
 
-    coord_conflict_drop_bad: bool = False
+    coord_conflict_drop_bad: bool = True
     """「与现役对位冲突」只丢冲突格、不整列退回，比 `coord_conflict_pair_only` 宽（2026-11-13，ZM 殿本 vol05 p1 列 4／p101 2:19／
     p177 列 9：现役 ngram 把一格配到别列的字上，坐标字是对的，整列坐标参校字却全被退回，十几格变「有遮挡且参校本缺」）。
     开了以后，冲突列只要同列现役 equal 与坐标全同的格至少 `COORD_DROP_MIN_AGREE`（3）且不少于冲突格数（整列错一位时
@@ -756,7 +758,7 @@ class AlignRefParams(BaseModel):
     且它的现役字不是邻格坐标字时，也只丢这一格（此时全同格 ≥3 的要求不适用）。
     与 `coord_conflict_pair_only` 同开时先试 pair_only 的严口径，不成再试这一条。False＝关（缺省，不进参数哈希）。"""
 
-    coord_legacy_line_guard: bool = False
+    coord_legacy_line_guard: bool = True
     """现役跨行借字不算冲突（2026-11-13，史記 r60 37:2:6–7，A22；通用：任何逐列本都可开）：参校本某列缺字（卷端题署
     「唐諸王侍讀率府長史張守節」缺「正義」两字）时，现役 difflib 按整页字流对位，会把图上多出的字配到后面别的行里的同字
     （下一列夹注开头的「正義」），整段错开，下一列「匈奴列傳第五十」的现役字跟着错配（7:8 配成夹注里的「平」）；
@@ -765,7 +767,7 @@ class AlignRefParams(BaseModel):
     现役字改成坐标字、op 记 replace（同 `coord_conflict_drop_bad` 的改法）；坐标没给字的格现役字不动。
     False＝关（缺省，不进参数哈希）。"""
 
-    coord_blank_ink: bool = False
+    coord_blank_ink: bool = True
     """整理本空格位上有墨的列照样按格位配（2026-11-06，A22 S02 深挖，Sheldon 定「这几列没有必要完全挡住」）：
     ①整理本一行中间有空格位、图上那几位有墨（满文字母、印文、碎笔）时，不要求字位对的格连续，按格位配
     （`align_ref_coord._gap_column`）；②「空格位上库认出了字」不再整列退回，只把那几格记进 `coord_conflict_ids`——
@@ -819,46 +821,47 @@ class AlignRefParams(BaseModel):
             d.pop("replace_max_len", None)
         if isinstance(d, dict) and not self.replace_edge_relax:
             d.pop("replace_edge_relax", None)
-        if isinstance(d, dict) and not self.lib_gate_near:
+        if isinstance(d, dict) and self.lib_gate_near:      # 缺省开（12-21）：缺省不进 dump，关写 lib_gate_near: false
             d.pop("lib_gate_near", None)
-        if isinstance(d, dict) and not self.fuzzy_replace:
+        if isinstance(d, dict) and self.fuzzy_replace:      # 缺省开（12-21）：缺省值不进 dump
             for k in ("fuzzy_replace", "fuzzy_max_len", "fuzzy_topk", "fuzzy_min_sim", "fuzzy_chars_sim"):
-                d.pop(k, None)
-        if isinstance(d, dict) and not self.coord_relaxed:
+                if k == "fuzzy_replace" or getattr(self, k) == type(self).model_fields[k].default:
+                    d.pop(k, None)
+        if isinstance(d, dict) and self.coord_relaxed:      # 缺省开（12-21）：缺省不进 dump，关写 coord_relaxed: false
             d.pop("coord_relaxed", None)
-        if isinstance(d, dict) and not self.coord_circle_ext:
+        if isinstance(d, dict) and self.coord_circle_ext:      # 缺省开（12-21）：缺省不进 dump，关写 coord_circle_ext: false
             d.pop("coord_circle_ext", None)
-        if isinstance(d, dict) and not self.coord_ref_hint:
+        if isinstance(d, dict) and self.coord_ref_hint:      # 缺省开（12-21）：缺省不进 dump，关写 coord_ref_hint: false
             d.pop("coord_ref_hint", None)
-        if isinstance(d, dict) and not self.coord_dp:
+        if isinstance(d, dict) and self.coord_dp:      # 缺省开（12-21）：缺省不进 dump，关写 coord_dp: false
             d.pop("coord_dp", None)
-        if isinstance(d, dict) and not self.coord_title_trust:
+        if isinstance(d, dict) and self.coord_title_trust:      # 缺省开（12-21）：缺省不进 dump，关写 coord_title_trust: false
             d.pop("coord_title_trust", None)
-        if isinstance(d, dict) and not self.coord_shift_needs_pair:
+        if isinstance(d, dict) and self.coord_shift_needs_pair:      # 缺省开（12-21）：缺省不进 dump，关写 coord_shift_needs_pair: false
             d.pop("coord_shift_needs_pair", None)
-        if isinstance(d, dict) and not self.coord_pair_no_sub:
+        if isinstance(d, dict) and self.coord_pair_no_sub:      # 缺省开（12-21）：缺省不进 dump，关写 coord_pair_no_sub: false
             d.pop("coord_pair_no_sub", None)
-        if isinstance(d, dict) and not self.coord_dp_flat:
+        if isinstance(d, dict) and self.coord_dp_flat:      # 缺省开（12-21）：缺省不进 dump，关写 coord_dp_flat: false
             d.pop("coord_dp_flat", None)
         if isinstance(d, dict) and not self.coord_dp_skip_cost:
             d.pop("coord_dp_skip_cost", None)
-        if isinstance(d, dict) and not self.coord_conflict_pair_only:
+        if isinstance(d, dict) and self.coord_conflict_pair_only:      # 缺省开（12-21）：缺省不进 dump，关写 coord_conflict_pair_only: false
             d.pop("coord_conflict_pair_only", None)
-        if isinstance(d, dict) and not self.coord_conflict_drop_bad:
+        if isinstance(d, dict) and self.coord_conflict_drop_bad:      # 缺省开（12-21）：缺省不进 dump，关写 coord_conflict_drop_bad: false
             d.pop("coord_conflict_drop_bad", None)
         if isinstance(d, dict) and self.agree_as_unsure:
             d.pop("agree_as_unsure", None)
-        if isinstance(d, dict) and not self.coord_blank_ink:
+        if isinstance(d, dict) and self.coord_blank_ink:      # 缺省开（12-21）：缺省不进 dump，关写 coord_blank_ink: false
             d.pop("coord_blank_ink", None)
         if isinstance(d, dict) and not self.fill_fingerprint:
             d.pop("fill_fingerprint", None)
-        if isinstance(d, dict) and not self.coord_legacy_line_guard:
+        if isinstance(d, dict) and self.coord_legacy_line_guard:      # 缺省开（12-21）：缺省不进 dump，关写 coord_legacy_line_guard: false
             d.pop("coord_legacy_line_guard", None)
         if isinstance(d, dict) and self.alt_select == "align":
             d.pop("alt_select", None)
         if isinstance(d, dict) and self.alt_text_count_slack < 0:
             d.pop("alt_text_count_slack", None)
-        if isinstance(d, dict) and not self.alt_more:
+        if isinstance(d, dict) and self.alt_more:      # 缺省开（12-21）：缺省不进 dump，关写 alt_more: false
             d.pop("alt_more", None)
         if isinstance(d, dict) and d.get("variant_graph_fingerprint", "") in ("", VARIANT_GRAPH_BASELINE):
             d.pop("variant_graph_fingerprint", None)
