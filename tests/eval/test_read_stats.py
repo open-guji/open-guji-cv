@@ -1,0 +1,39 @@
+"""read_stats：自造一册产物，核每个小步的遥测数（`doc/3-识字/数据定义.md` P 层）。"""
+import json
+
+from open_guji_cv.eval.read_stats import read_stats, to_rows
+
+
+def _w(root, step, page, cols):
+    d = root / step
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"p{page:04d}.json").write_text(json.dumps({step: {"page": page, "columns": [{"col": 1, "chars": cols}]}}), encoding="utf-8")
+
+
+def test_read_stats_small_vol(tmp_path):
+    v = tmp_path / "01"
+    _w(v, "glyph_match", 1, [{"id": "a", "verdict": "same", "char": "天"}, {"id": "b", "verdict": "same", "char": "地"},
+                              {"id": "c", "verdict": "unsure"}, {"id": "d", "verdict": "diff"}])
+    _w(v, "align_ref", 1, [])
+    (v / "align_ref" / "p0001.json").write_text(json.dumps({"align_ref": {"coord": [{"id": "a", "ref_char": "天"}, {"id": "b", "ref_char": "人"}]}}))
+    _w(v, "glyph_near", 1, [{"id": "a", "group": "x"}, {"id": "a", "group": "y"}])
+    _w(v, "glyph_candidate", 1, [{"id": "a", "ran": True, "cands": [["天", 0.9]]}, {"id": "b", "ran": True, "cands": []},
+                                  {"id": "c", "ran": False, "cands": []}])
+    _w(v, "cell_traits", 1, [{"id": "a", "scores": {"cut": 0.7}}, {"id": "b", "scores": {"cut": 0.1}}])
+    _w(v, "glyph_analyzer", 1, [{"id": "a", "cands": [{"char": "天", "p": 0.9}, {"char": "夫", "p": 0.1}], "p_src": "near:m:g@1"},
+                                 {"id": "b", "cands": [{"char": "地", "p": None}]}])
+    s = read_stats(v)
+    g = lambda sec, k: s[(sec, k)].value
+    assert g("read_3a", "cells") == 4 and g("read_3a", "same_rate") == 0.5
+    assert g("read_3a", "ref_disagree_rate") == 0.5          # same 且有参校字 2 格，错 1
+    assert g("read_3b", "trigger_rate") == 0.25              # 一格两组只算一格
+    assert g("read_3b", "trigger_rate.x") == 0.25
+    assert g("read_3c", "ran_rate") == round(2 / 3, 6) and g("read_3c", "empty_rate") == 0.5
+    assert g("read_3d", "bright.cut") == 0.5
+    assert g("read_final", "has_p_rate") == 0.5 and g("read_final", "p_src.near:m:g") == 0.5
+    assert ("read_3d", "bright_admitted.cut") not in s       # 没有 seed_admit 就不出放行格那一键
+    assert {r["section"] for r in to_rows(s)} >= {"read_3a", "read_final"}
+
+
+def test_missing_steps_emit_nothing(tmp_path):
+    assert read_stats(tmp_path / "none") == {}
