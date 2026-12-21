@@ -517,8 +517,10 @@ class BorderDetectParams(BaseModel):
     edge_half_col: bool = True
     """页缘半列（v0.12 ⑥，CV1 12-15；`impl/keben/crop_fix.fix_edge_half`，汉书 12:20/22/28/36）：最左列被页图裁成半列时，列距救援凑出的末线落在字身中间、
     真边线是页图边——末线沿线墨不连续、末列＋到页图边的余白 ≥0.7 倍列距（非版心窄边）才把末线挪到页图边，其余线不动。形态不符逐位不变。缺省关，不进参数 dump。"""
-    edge_half_first: bool = True
-    """右缘半列（12-19，三国志线 T5；`impl/keben/crop_fix.fix_edge_half_first`，三国志 12:47、13:179 等）：页图右缘把首列裁成半列、探出的线是「7 整列＋版心侧一条」时，
+    edge_half_first: bool = False
+    """**适用范围（CV1 2026-12-21）：文渊阁写本类、页图右缘把首列裁成半列的书（三国志线 T5：12:47、13:179 等「整页错一列」页），放三国志套书层写 `border_detect.edge_half_first: true`；缺省关。**
+    **为什么不缺省开**：12-21 曾改缺省开，layout 金标上脈經 3:16、6:50、4:30 三页被多补一条页图右缘外的线（x≈2524–2574，y 665–3900）、正文列数 12→13，n_cols_acc 0.857→0.429（MJ 本机 layout_bench 单关 edge_half_first 复原 extra 0 与 n_cols 0.857）。脈經半叶 12 列、外框粗、版心侧有半列，形态也能满足本判据（余白条有粗外框毛边的墨）。重提缺省开的条件：判据能把框外多出的窄条／粗外框毛边排除，且脈經金标 11 页不变。
+    右缘半列（12-19，三国志线 T5；`impl/keben/crop_fix.fix_edge_half_first`，三国志 12:47、13:179 等）：页图右缘把首列裁成半列、探出的线是「7 整列＋版心侧一条」时，
     在页图右边补一条线、把版心侧那条末列标 `kind=banxin`，首列得到格网，整页的列与整理本行对齐。余白条没墨（真页边距）、末列宽不在 0.7–1.35 倍列距、其余列宽不匀的页逐位不变。
     缺省关，不进参数 dump；按页开用 `page_switches`（step=border_detect，set={"edge_half_first": true}）。"""
     col_kind_pages: dict[int, dict[int, str]] = {}
@@ -650,7 +652,7 @@ class BorderDetectParams(BaseModel):
             d.pop("crop_fix", None)
         if isinstance(d, dict) and self.edge_half_col:      # 2026-12-21 起缺省开：缺省不进 dump，只有显式关（false）才写出
             d.pop("edge_half_col", None)
-        if isinstance(d, dict) and self.edge_half_first:
+        if isinstance(d, dict) and not self.edge_half_first:
             d.pop("edge_half_first", None)
         if isinstance(d, dict) and not self.vline_overrides:
             d.pop("vline_overrides", None)
