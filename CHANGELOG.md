@@ -25,6 +25,12 @@
 - PATCH（用户 12-21 令：修复开关不许缺省关，决策卡选「两个都缺省开」）：`column_geometry.col_kind_relax` 与 `border_detect.bottom_bar_reslope` 改**缺省开**，关写 `…: false`，缺省不进参数 dump。已知风险（用户知情）：relax 曾使全上古文 007 等密墨本贴边正文列误判版心整列 cells=0（94 列，其中部分是真版心）；reslope 在 005 全册 164 页有 43 页下框变动未逐页审，005:30 已知变差（SGW 判）。需关的页/书写 `false`。**指纹变更：column_geometry、border_detect 起过期（各书）。**
 - PATCH（用户 12-21 令：修复开关不许缺省关）：`border_detect.edge_half_col`（页缘半列）改**缺省开**，关写 `edge_half_col: false`（只在末线沿线墨不连续、末列≤0.8倍列距、末列＋页图边余白∈[0.7,1.05]倍时把末线挪到页图边）。实测：汉书12 81页只动 12:20/22/28/36（与人核≤1px）、13册只动 13:18、全上古文010 180页 0页变。**指纹变更：border_detect 起过期（各书，只有满足形态的页产物会变）；缺省不进参数 dump。**
 
+## [0.12.4] - 2026-12-21
+
+- PATCH（CV2 12-21，字貫册10 盲标验收用，ZG 要）：`cell_cut.em_ac`（缺省关）小注字距用行墨量自相关估，不用墨宽×1.08；`cell_cut.seam_vr`（缺省关）中缝很空又很高的「大字区」当两线小注块、不当大字头。册10 盲标 80 列：em_ac 并格 49→22／48→37；seam_vr 假字头列 12→3、小注漏格 60→17／73→41，代价 4 个真字头区误拒。缺省关时产物逐字节不变。
+- 指纹变更：free 版式 line_ocr 起过期（line_ocr 的 code_deps 含 impl.free.free_cells，跟着变；cell_cut 参数类加字段；产物在缺省关时不变，未登 code_equiv）。grid 版式不经这几步，不受影响。
+- 只从 v0.12.3 带这两笔（22b70df6、39aae0b3）；dev 上缺省开那批、AI 否决读口、转繁、lib_emb_cache 未带，另发。
+
 ## [0.12.3] - 2026-12-21
 
 - PATCH（汉书01线 12-21，1738fee7；只改筛查口径、不进指纹、产物逐字节不变）：`eval/seg_screen_run` 的 block_tall（字块过高）不再查带 `cover_tpl` 旗的列（卷首页题列，P0-D cover_tpl_dp），免得 seg_gate 把字形本来相连的题列当「回退 1 列」拦住整册落册（汉书06 P1 试点 #30080）。
