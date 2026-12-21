@@ -3205,7 +3205,9 @@ class RowSegmentStep(Step):
                 _s = tpl_dp.strong_ink(ink, em)
                 print(f"[cover_tpl.dbg] {ctx.book.id}:{page}:{c} n={len(line)} em={em:.0f} H={ink.shape[0]} W={ink.shape[1]} cuts={[(int(a), int(b)) for a, b in cuts]} "
                       f"strong_tot/em2={float(_s.sum()) / em / em:.2f} win_strong/em2={[round(float(_s[a:b].sum()) / em / em, 3) for a, b in cuts]} "
-                      f"win_dens={[round(float(ink[a:b].mean()), 3) for a, b in cuts]}", file=_sys.stderr)
+                      f"win_dens={[round(float(ink[a:b].mean()), 3) for a, b in cuts]} ink/em2={float(ink.sum()) / em / em:.2f} "
+                      f"raw/em2={float((img < p.ink_threshold).sum()) / em / em:.2f} content_x={gc.content_x} img={img.shape} "
+                      f"ink_rows={(lambda r: (int(r[0]), int(r[-1])) if len(r) else None)(np.flatnonzero(ink.sum(1) > 0))}", file=_sys.stderr)
             if not ok:
                 continue
             ys = tpl_dp.windows_to_cells(ink, cuts, em, img.shape[0], head_cap=p.cover_tpl_head_cap)     # 守卫⑤
