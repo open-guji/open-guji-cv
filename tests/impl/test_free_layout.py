@@ -637,3 +637,15 @@ def test_seam_note_block_tells_two_line_note_block_from_a_big_head():
     head[10:320, 30:210] = True                     # 一整块大墨团：中缝有墨
     assert not _seam_note_block(head, prm)
     assert not _seam_note_block(block[:150], prm)   # 太矮（< 1.1 列宽）不判
+
+
+def test_snap_cuts_to_gaps_moves_inner_cuts_into_the_emptiest_gap():
+    """grid_snap_gap：内部切线挪到 ± reach 列距内最空的缝；两端不动；挪不了（会挤到邻线 0.75 列距内）就不动。"""
+    import numpy as np
+    from open_guji_cv.impl.free.free_columns import _snap_cuts_to_gaps
+    prof = np.ones(1000) * 10.0
+    prof[290:310] = 0.0                        # x=300 一条空缝
+    prof[590:610] = 0.0
+    got = _snap_cuts_to_gaps(prof, [0, 330, 640, 999], 300.0, 0.2)
+    assert got[0] == 0 and got[-1] == 999
+    assert abs(got[1] - 300) <= 12 and abs(got[2] - 600) <= 45     # 640 超出 0.2×300=60 内的缝 600，取到缝内

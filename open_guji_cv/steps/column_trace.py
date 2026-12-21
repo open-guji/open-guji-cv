@@ -56,6 +56,7 @@ class ColumnTraceParams(BaseModel):
     grid_fixed_tol: float | None = None   # 给了列距和列数，块宽 ÷ 列数偏离列距超过这么多（× 列距）就不钉两端（缺省 None＝照旧钉）
     grid_cross: float = 2.0        # 正文网格：切线劈开一个墨块（字、框）的罚（最多计 2 个；1.7 起 1→3 压过列宽均匀，1.8 回 2：3 会为躲小注让出一宽一窄两列，Sheldon 10-28 p13、p15 要均匀）
     grid_center: float = 0.5       # 正文网格：切线落在空白正中的奖励
+    grid_snap_gap: float | None = None   # 缺省关。网格切线（内部）挪到 ± 这么多列距内最空的字线缝上（块框比 列数×列距 宽、留白被摊进各列窗时，窗边会落进字线里；字貫册10 约 19% 窗边偏 >0.1 列距）；建议 0.2
     grid_width: tuple[float, float] = (0.6, 1.5)   # 正文网格列宽上下限（× 列距；标题框列宽、两行小注列窄）
     grid_rule_min: float = 0.65    # 正文网格：竖线盖住块高这么多才当界行（标题框边不算；1.6 起量虚线接上后的，0.8→0.65）
     grid_dash: int = 11            # 1.6 起：正文网格量竖线，短划长过这个就算（虚线界栏）
@@ -98,7 +99,7 @@ class ColumnTraceStep(Step):
                                 line_bonus=p.grid_line_bonus, reg=p.grid_reg, cover=p.grid_cover,
                                 seam_band=p.grid_seam_band, width=p.grid_width, rule_min=p.grid_rule_min,
                                 fixed_ends=fixed,
-                                cross=p.grid_cross, center=p.grid_center, snap=p.grid_snap)
+                                cross=p.grid_cross, center=p.grid_center, snap=p.grid_snap, snap_gap=p.grid_snap_gap)
 
         for b in todo:
             if b.index in found:

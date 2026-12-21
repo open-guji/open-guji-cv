@@ -31,25 +31,10 @@ import numpy as np
 
 from ...core.anchor import x_tr_to_tl
 from .free_columns import min_ink_seam
+from .free_span import column_span, seam_rows   # noqa: F401  （拆出的模块；这里再导出，旧 import 照用）
 
 ZONE_KINDS = ("big", "note", "solo")
 CELL_KINDS = ("char", "jiazhu_a", "jiazhu_b", "jiazhu_solo")   # 与刻本链 cells 的 kind 同名
-
-
-def seam_rows(col, W: int) -> tuple[np.ndarray, np.ndarray]:
-    """列（`ColumnRec`）采样的缝 → 逐行左右缝 x（左上原点，相对列的 y0）。"""
-    h = int(col.y1 - col.y0)
-    ys = np.r_[np.arange(0, h, col.step), h - 1][:len(col.right)]
-    rows = np.arange(h)
-    right = np.interp(rows, ys, [x_tr_to_tl(x, W) for x in col.right])
-    left = np.interp(rows, ys, [x_tr_to_tl(x, W) for x in col.left])
-    return np.round(left).astype(int), np.round(right).astype(int)
-
-
-def column_span(col, W: int) -> tuple[int, int]:
-    """列图在页上横向裁的范围 [xa, xb)（左上原点）：左右缝外接再各让几 px。Step2-b、Step3 共用。"""
-    left, right = seam_rows(col, W)
-    return max(0, int(left.min()) - 4), min(W, int(right.max()) + 5)
 
 
 def straighten(ink: np.ndarray, left: np.ndarray, right: np.ndarray, pad: int = 2
