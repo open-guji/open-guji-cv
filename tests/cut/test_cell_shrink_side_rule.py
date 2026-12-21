@@ -101,3 +101,24 @@ def test_lost_bar_ignores_frame_bar_in_guard():
 def test_lost_bar_off_not_in_hash():
     d = CellShrinkParams().model_dump(context={"hash": True})
     assert "lost_bar" not in (d.get("side_rule_trim") or {})
+
+
+def test_lost_bar_rule_fragment_not_lost():
+    """界行上端断开的一小段（没伸出框）不算丢墨（脉经 1:47:4:head:1 的 id121）；贴着线、不与线 x 重叠的真笔画照旧算。"""
+    def build(extra=None):
+        g = np.full((200, 1900), 255, np.uint8)
+        g[40:80, 30:60] = 0                               # 字
+        g[60:200, 66:69] = 0                              # 界行（下端伸出框）
+        g[36:52, 66:69] = 0                               # 界行上端断开的细段（框内）
+        if extra:
+            g[extra] = 0
+        ink = g < 128
+        _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+        return ink, lab, st
+    box = (28, 31, 70, 85)
+    ink, lab, st = build()
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams()) is None              # 缺省：断段被算丢墨，不收
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=2.0)) == (30, 60)
+    # 与线 x 重叠但太粗(16px，不是线的断段，是字的笔画)：仍算丢墨，不收
+    ink2, lab2, st2 = build((slice(36, 52), slice(64, 80)))
+    assert side_rule_trim_box(ink2, lab2, st2, box, SideRuleTrimParams(lost_bar=2.0)) is None

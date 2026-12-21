@@ -29,6 +29,7 @@
 - 指纹：对 v0.12.6 0 步变。line_ocr／column_trace／cell_cut／free_to_cells 已登 code_equiv（CV2 字貫册10 真 PaddleOCR 10 页逐字节同，CV4 复核）；ColumnTraceParams 缺省 params_hash 仍为 3a3d97d3。书层写 `params.column_trace.grid_snap_gap: 0.2` 才生效（开了的册 column_trace 起过期）。
 
 ## [0.12.6] - 2026-12-21
+- `cell_shrink.side_rule_trim.lost_bar`（缺省 0＝关，不进参数哈希）：收界行的保护里忽略宽度 ≥ 此值×框宽的墨块（版框上下横条咬进框上下沿几行时，横条被算成框外丢墨、也撑着框右缘，界行没收）。起因脉经 1:47:4:head:1（MJ 12-21：`column_warp.edge_expand` 开后框吃进右界行）。同开关下还把「认出长线的同一条界行上断开的细竖段」（x 与长线重叠、细、高≥2 倍宽）不算丢墨（MJ 12-21：id121 那一小段）。建议 2.0；待 MJ 在脉经 A/B 证实后按 12-21 令改缺省开。cell_shrink 代码变了，发版前须登记 code_equiv（关着逐字节同）。
 
 - PATCH（CV4 12-21，字貫册3 单横错放，GUJI-792；**缺省开、不分书；指纹变更：char_decide 起过期**，出过 v0.1 的册不重跑）：`seed_admit.flat_bar_veto`（缺省 true，缺省不进 dump，关写 false）扁条闸——放行字是 一二三丁、非人裁、字框像框线残段（框高 <0.10×本侧中位数 thin／本侧列端且 <0.15× lane_end／框宽 <0.6× narrow／宽高比 >9 long_bar，全是相对比值，本侧不足 4 格不判）→ 退回待审，doubt `seg_defect`＋`flat_bar`（待审原因 S04，细分 frame_residue）。回放：字貫 419 格 AI 判读拦坏格 147/206、误拦真字 1/201；殿本／汉书／全唐文／史記／三国志／后汉书放行的 7,301 格一二三丁拦 29（0.40%，误拦上界）。见 `doc/4-定字/扁条闸.md`。
 - PATCH（CV4 12-21，字貫册3 单横错放，GUJI-792；**指纹变更：char_decide 起过期**，code_equiv 待登）：**AI 判「不对」否决读口**。`confirm v=not_a_char level=ai`（actor=model，shape＝被否字）不再被忽略：`lookup.human_chars(ai_veto=…)` 记下同格最新的 AI 否决（过绑定表；人裁钉／人跳过／人判无字在先的不理，之后的钉／人裁盖过它），`seed_admit._ai_veto_pass`（在人跳过闸之后）把机器放行的格退回待审、doubt `vision_flag`（待审原因 X02）＋`ai_not_a_char`，`evidence.ai_not_a_char` 挂事件／被否字／理由。不当人裁、不进排除名单；无此类事件时产物逐字节不变。manager 须让 crop_exclude／gold_add／glyphdb_admit 撤票跳过 level≠human 的 not_a_char。见 `doc/4-定字/AI否决读口.md`。

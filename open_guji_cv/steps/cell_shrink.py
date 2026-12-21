@@ -326,6 +326,7 @@ def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tu
     z = int(p.zone * bw)
     nx0, nx1 = x0, x1
     long_ids = []
+    rule_x: list = []                                    # 认出的长线在原图上的 x 区间（lost_bar 断段判据用）
     for l in np.unique(sub):
         if l == 0:
             continue
@@ -340,6 +341,7 @@ def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tu
         c0, c1 = int(cols[0]), int(cols[-1]) + 1
         if c1 - c0 > max_w or not rule_cols_extend(lab, st, l, x0 + c0, x0 + c1, y0, y1, p.ext_min * bh):
             continue
+        rule_x.append((x0 + c0, x0 + c1))
         if c1 <= z:
             nx0 = max(nx0, x0 + c1 + inset)
         elif c0 >= bw - z:
@@ -365,6 +367,15 @@ def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tu
     lost = sub.copy()
     lost[:, gx0 - x0:gx1 - x0] = 0
     skip_ids = list(long_ids) + wide_ids
+    if p.lost_bar > 0 and rule_x:
+        # 同一条界行上端／中段断开的细竖段（没伸出框、不算长线）：x 与已认出的长线重叠（±2px）、细（宽≤max_w、平均线宽≤mean_w）、
+        # 高≥2 倍宽——贴着线的真笔画会连在线上成一块，不会与线 x 重叠成独立细段（脉经 1:47:4:head:1 的 id121，MJ 12-21）
+        for l in np.unique(lost):
+            if not l or int(l) in skip_ids:
+                continue
+            fx, _, fw, fh, fa = st[l]
+            if fw <= max_w and fa / max(1, fh) <= mean_w and fh >= 2 * fw and any(fx < rx1 + 2 and fx + fw > rx0 - 2 for rx0, rx1 in rule_x):
+                skip_ids.append(int(l))
     lost_px = int(((lost > 0) & ~np.isin(lost, skip_ids)).sum())
     if lost_px > keep_lost:
         return None
