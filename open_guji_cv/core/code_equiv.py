@@ -89,10 +89,6 @@ MOVED: dict[str, tuple[str, str]] = {
     # 书级代码第 2 步：缺省实现改名（_MV_IMPL）
     "open_guji_cv.impl.free.free_blocks": ("open_guji_cv.books.zengguang_youxue.free_blocks", "eef4c4c127d5f5acb5f5b143a276d613f76fc2d78239be2cb298b5a5050e8d5f"),
     "open_guji_cv.impl.free.free_cells": ("open_guji_cv.books.zengguang_youxue.free_cells", "761eaa8e09be2cb1c1736bf1aaf528a2c62e6e63aee8ffb001f32e0ca47559c6"),
-    # column_span／seam_rows 从 free_cells 原样搬到 free_span（line_ocr 只用这两个函数，code_deps 由 free_cells 换成 free_span；
-    # cv dev afc806a7，CV2 2026-12-21）。ENTRIES 把 free_span 的代码换算成 v0.12.4 的 free_cells 哈希，这里按旧名记，line_ocr 指纹不变；
-    # 之后 free_span 真改了就按新名字、照常过期。证据：字貫册10 10 页 line_ocr（真跑 PaddleOCR）对 v0.12.4 逐字节同
-    "open_guji_cv.impl.free.free_span": ("open_guji_cv.impl.free.free_cells", "41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a"),
     "open_guji_cv.impl.free.free_columns": ("open_guji_cv.books.zengguang_youxue.free_columns", "277550471a0881db4e62e7192e6c6fb25f785fe545f9eb9912f447ab35a06a6f"),
     "open_guji_cv.impl.free.free_ocr": ("open_guji_cv.books.zengguang_youxue.free_ocr", "d913668cfa50b267394c24ae0193d1d9ae859d5510179f74e40499dd477ebf41"),
     "open_guji_cv.impl.free.free_rectify": ("open_guji_cv.books.zengguang_youxue.free_rectify", "9f39c373de06349d1d040ff488b152f36820f11c2b20e9b2a43a8563c7093ab0"),
@@ -128,6 +124,11 @@ MOVED: dict[str, tuple[str, str]] = {
 #: （别的套书照用）。复制还是分叉时那一版，这套书的指纹就记原模块名，产物不过期；之后这套书改了自己那份，照常过期。
 #: 纪律同 ENTRIES：只增不删（2026-11-04，全唐文分叉 Step3 行切分）。
 FORKED: dict[str, tuple[str, str]] = {
+    # column_span／seam_rows 从 free_cells 原样拆到 free_span（free_cells 仍再导出；line_ocr 只用这两个函数，code_deps 由 free_cells 换成 free_span；
+    # cv dev afc806a7，CV2 2026-12-21）。原模块还在，按「复制」登：ENTRIES 把 free_span 的代码换算成 v0.12.4 的 free_cells 哈希，
+    # 这里按原名记，line_ocr 指纹不变；之后 free_span 真改了就按新名字、照常过期。
+    # 证据：字貫册10 10 页 line_ocr（真跑 PaddleOCR）对 v0.12.4 逐字节同
+    "open_guji_cv.impl.free.free_span": ("open_guji_cv.impl.free.free_cells", "41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a"),
     "open_guji_cv.books.quantangwen.row_boundaries": ("open_guji_cv.books.siku_zongmu.row_boundaries", "4098bb248ce17566b10e5530e65ca48410669d72bac56d6770b945c17420ee2c"),
     "open_guji_cv.books.quantangwen.jiazhu_split": ("open_guji_cv.books.siku_zongmu.jiazhu_split", "e7c605b8247e14f4aae7c90c1e05be0a8b01cb32dbdbf2a9e6cb5e7086fcc82b"),
 }
@@ -391,6 +392,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
 # tests/test_seg_move.py 的「几块要列全」守卫对这里登记的组合放行。只在这一步生来就没有旧模块、
 # 用不着合回旧哈希时登记（多列一块会白让各书过期）；要合回的照常把几块都列进 code_deps。
 SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
+    ("line_ocr", "open_guji_cv.impl.free.free_cells"):
+        "free_span 是 free_cells 拆出的 column_span／seam_rows（cv dev afc806a7，2026-12-21）；line_ocr 只用这两个函数，code_deps 只列 free_span，"
+        "不列 free_cells，免得 free_cells 里改切字逻辑时 OCR 白过期（CV0 12-21）。line_ocr 指纹靠 FORKED 把 free_span 记回 free_cells 旧名旧哈希，不靠合回。",
     ("char_decide", "open_guji_cv.gates.decide_gate"):
         "clustering.seeding 是 decide_gate 为 4 项不变量扫描（check_invariants，缺省关）新加的 code_dep（cv fa5b55520，2026-12-17）；"
         "收尾 char_decide 自己早就 import clustering.seeding，不用 decide_gate 与 utils.cellkey 那两块，本就只用 seeding 一块，"
