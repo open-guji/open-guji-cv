@@ -169,3 +169,69 @@ def test_stale_glyph_db_refuses_when_store_has_exemplars(monkeypatch, tmp_path):
     db.write_bytes(b"")
     monkeypatch.setenv("GUJI_ALLOW_MISSING_GLYPH_DB", "1")
     assert preflight._glyph_db_stale(eng, ["glyph_match"]) is None
+
+
+def _eng_ctx(enabled, models=None):
+    vals = {"context_rank": SimpleNamespace(enabled=enabled)}
+    return SimpleNamespace(_params=lambda step: vals.get(step.spec.id, SimpleNamespace()))
+
+
+def test_hard_ctx_lm_only_when_enabled(monkeypatch):
+    """4b 填空模型：开着才查；缺 transformers 是硬缺，`--allow-missing-deps` 放不过去（CV4 12-21）。"""
+    _no(monkeypatch, "transformers")
+    assert preflight.check_hard(_eng_ctx(False), ["context_rank"]) == []             # 书层关了：不算缺依赖
+    assert preflight.check_hard(_eng_ctx(True), ["border_detect"]) == []             # 这次不跑 context_rank
+    [m] = preflight.check_hard(_eng_ctx(True), ["context_rank"])
+    assert "transformers" in m and "context_rank" in m
+
+
+def test_hard_ctx_lm_weights_missing(monkeypatch):
+    from open_guji_cv.clustering import ctx_fill
+    monkeypatch.setattr(preflight, "_have", lambda m: True)
+    monkeypatch.setattr(ctx_fill, "shared", lambda: None)
+    [m] = preflight.check_hard(_eng_ctx(True), ["context_rank"])
+    assert "权重" in m
+    monkeypatch.setattr(ctx_fill, "shared", lambda: object())
+    assert preflight.check_hard(_eng_ctx(True), ["context_rank"]) == []
+
+
+def test_cli_hard_missing_ignores_allow_flag(monkeypatch, capsys):
+    _no(monkeypatch, "transformers")
+    monkeypatch.delenv("GUJI_ALLOW_MISSING_DEPS", raising=False)
+    monkeypatch.delenv(preflight.HARD_ALLOW_ENV, raising=False)
+    with pytest.raises(SystemExit) as e:
+        cli_v2._preflight_deps(_eng_ctx(True), ["context_rank"], allow=True)         # --allow-missing-deps 也拦
+    assert e.value.code == 2 and "不许降级" in capsys.readouterr().err
+    monkeypatch.setenv("GUJI_ALLOW_MISSING_DEPS", "1")
+    with pytest.raises(SystemExit):
+        cli_v2._preflight_deps(_eng_ctx(True), ["context_rank"])
+    monkeypatch.setenv(preflight.HARD_ALLOW_ENV, "1")                                # 专用开关才放行
+    cli_v2._preflight_deps(_eng_ctx(True), ["context_rank"])
+    assert "放行" in capsys.readouterr().err
+
+
+def test_hard_l2_encoder_only_when_head_configured(monkeypatch, tmp_path):
+    import json
+    _no(monkeypatch, "transformers")
+    assert preflight._l2_encoder_problem({}) is None                                  # 没配小头：不查
+    assert "ctx_l2" in preflight._l2_encoder_problem({"jys": "x.json"})
+    monkeypatch.setattr(preflight, "_have", lambda m: True)
+    head = tmp_path / "h.json"
+    head.write_text(json.dumps({"encoder": {"name": "enc-x", "revision": "r1"}}), encoding="utf-8")
+    from open_guji_cv.groups import ctx_l2
+    monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: None)
+    assert "enc-x" in preflight._l2_encoder_problem({"jys": str(head)})
+    monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: object())
+    assert preflight._l2_encoder_problem({"jys": str(head)}) is None
+
+
+def test_cands_prereq_includes_ctx_lm(monkeypatch):
+    """manager 现算候选前查的 `cands_prereq_missing`（＝read.rare_index_missing）并上 4b 填空模型：缺了就别算（CV4 12-21）。"""
+    from open_guji_cv.eval.benches import read as R
+    monkeypatch.setattr(R, "_rare_index_missing", lambda: None)
+    monkeypatch.setattr(preflight, "ctx_lm_problem", lambda: "4b 填空模型缺")
+    assert R.rare_index_missing() == "4b 填空模型缺"
+    monkeypatch.setattr(preflight, "ctx_lm_problem", lambda: None)
+    assert R.rare_index_missing() is None
+    monkeypatch.setattr(R, "_rare_index_missing", lambda: "缺 CNN 权重")
+    assert R.rare_index_missing() == "缺 CNN 权重"

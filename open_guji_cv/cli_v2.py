@@ -188,6 +188,17 @@ def _preflight_deps(eng, steps: list[str], allow: bool = False) -> None:
     """起跑前查这次要跑的步骤本机缺不缺依赖（`preflight.py`，GUJI-654）；缺了拒跑，`--allow-missing-deps` 放行。"""
     import os
     from . import preflight
+    hard = preflight.check_hard(eng, steps)            # 缺了不许降级的依赖（4b 填空模型、文意 L2 编码器）：--allow-missing-deps 放不过去
+    if hard:
+        ok = os.environ.get(preflight.HARD_ALLOW_ENV) == "1"
+        head = (f"⚠ 缺依赖（{preflight.HARD_ALLOW_ENV}=1 放行，照跑；产物会悄悄降级）：" if ok
+                else "✗ 缺依赖，不许降级，拒跑（退出码 2；--allow-missing-deps 不放行这一类）：")
+        print(head, file=sys.stderr)
+        for m in hard:
+            print(f"  - {m}", file=sys.stderr)
+        print(f"  装齐：{preflight.INSTALL_HINT}，`guji model fetch`", file=sys.stderr)
+        if not ok:
+            sys.exit(2)
     allow = allow or os.environ.get("GUJI_ALLOW_MISSING_DEPS") == "1"
     missing = preflight.check(eng, steps)
     if not missing:

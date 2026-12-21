@@ -22,7 +22,9 @@
 **伤害率**（图像首位已对、重排后被换掉）在测试集上约 3–5%，难格约 11%。所以消费方（卡片、manager `cands/1`）
 不要把本步首位当定字，只在图像分接近时拿它排前几个按钮。
 
-缺省关（`enabled`）。填空模型缺失（没装 torch／transformers、权重拉不到）→ 每格 `ran=False, why=no_lm`，不炸。
+缺省关（`enabled`）。**填空模型缺失（没装 torch／transformers、权重拉不到）→ 整页失败（`MissingDependency`），不再悄悄记 `ran=False, why=no_lm`**
+（2026-12-21 CV4：此前只打一条 warning，云端缺 transformers 时汉书／后汉书等 4.4 万条待审候选无上下文排序而无人察觉）。
+起跑前由 `preflight.check_hard` 拦住（`--allow-missing-deps` 也不放行）；书层把 `enabled` 关掉不算缺依赖，本步不跑。
 """
 from __future__ import annotations
 
@@ -30,6 +32,7 @@ from pydantic import BaseModel, model_serializer
 
 from ..clustering import ctx_fill
 from ..core.spec import StepSpec
+from ..errors import MissingDependency
 from ..core.step import RunContext, Step, register_step
 from ..hanzi.slices import BASELINE_FAMILY, family_digest
 from ..products.kinds.decide import ColumnCtx, CtxRec, PageCtx
@@ -169,6 +172,10 @@ class ContextRankStep(Step):
         fin_by = fin.by_id() if fin is not None else {}
         dec_by = ({r.id: r for c in dec.columns for r in c.chars} if dec is not None else {})
         lm = ctx_fill.shared()
+        if lm is None:            # 缺依赖不许悄悄降级成全页 ran=False（CV4 12-21）
+            raise MissingDependency(
+                f"4b 填空模型没加载（{ctx_fill.LM_NAME}）：缺 torch／transformers 或权重拉不到；"
+                "装 `.[torch]`（含 transformers）并 `guji model fetch` 后重跑；书层不想要 4b 就把 context_rank.enabled 关掉")
         refs = _ref_chars(_opt(ctx, "align_ref", page)) if p.ref_guard else {}
 
         seq = page_seq(match, dec_by)
@@ -185,8 +192,6 @@ class ContextRankStep(Step):
                 pool = pool_of(r, fin_by.get(r.id))
                 if len(pool) < 2:
                     rec.why = "pool<2"
-                elif lm is None:
-                    rec.why = "no_lm"
                 else:
                     sem = lm.sem("".join(text[:i]), "".join(text[i + 1:]), [c for c, _ in pool])
                     if sem is None:
