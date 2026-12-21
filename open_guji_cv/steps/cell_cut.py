@@ -40,6 +40,7 @@ class CellCutParams(BaseModel):
     edge_line: int = 150           # 横墨连续这么长才算线（px）
     mixed_below: float = 0.5       # 1.4 起：按字形认出的大字行占有墨行不到这么多的栏是混排栏（大字夹小注），按字形切
     flat_fix: bool = False         # 混排栏小注线：贴在下一格正上方的细横条＝书名框顶边（格标 rule_seg=-1，free_to_cells 配格位后丢）；与下一个扁格合起来不超一字＝三/二被拆开的笔画（并）
+    end_line_w: float | None = None  # 混排栏小注线首／尾格是 ≥ 这么多 × 列宽的扁横条＝版框顶／底线：标 rule_seg=-1，free_to_cells 配格位后丢（缺省关；字貫册3 AI 判坏的 63 格里 37 个，真「一」宽 ≤0.42 列宽）
     use_ocr: bool = True           # 1.4 起：有 Step2-b 识别行就用它定区、定字数
 
 
@@ -146,7 +147,7 @@ class CellCutStep(Step):
                 elif lines:
                     found = segment_ocr(cimg[a:b], lines)
                 elif col.block in mixed or fmt.get(col.block) == "mixed":
-                    found = segment_mixed(cimg[a:b], MixedParams(flat_fix=p.flat_fix))
+                    found = segment_mixed(cimg[a:b], MixedParams(flat_fix=p.flat_fix, end_line_w=p.end_line_w))
                 else:
                     found = segment_column(cimg[a:b], small_em=small_em, big_ratio=p.big_ratio)
                 for c in found:

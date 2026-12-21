@@ -595,3 +595,15 @@ def test_flat_fix_flags_frame_top_line_and_merges_split_strokes():
     assert _flat_fix([(10, 25), (28, 118), (140, 230)], em, prm) == [(10, 25, True), (28, 118, False), (140, 230, False)]
     assert _flat_fix([(168, 188), (192, 238)], em, prm) == [(168, 238, False)]                    # 一横＋二横 → 三
     assert _flat_fix([(10, 25), (70, 160)], em, prm) == [(10, 25, False), (70, 160, False)]       # 离得远是独立的「一」，不动
+
+
+def test_end_lines_flags_wide_flat_first_and_last_cells_only():
+    """小注线首／尾格又宽又扁（≥0.45 列宽、高≤0.55 字身）＝版框顶／底线，标 flat；窄的真「一」、中间的格不动。"""
+    from open_guji_cv.impl.free.free_cells import MixedParams, _end_lines
+    img = np.zeros((300, 242), bool)
+    img[5:15, 40:160] = True          # 顶线：宽 120 > 0.45*242
+    img[100:110, 70:150] = True       # 中间的一横（宽 80，也不是首尾）
+    img[250:260, 70:150] = True       # 尾部真「一」宽 80 < 109
+    segs = [(0, 20, False), (95, 115, False), (245, 265, False)]
+    got = _end_lines(segs, img, 90.0, 242, MixedParams(end_line_w=0.45))
+    assert [s[2] for s in got] == [True, False, False]

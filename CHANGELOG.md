@@ -8,6 +8,13 @@
 
 ## [未发版]
 
+## [0.11.40] - 2026-12-21
+
+> 发版说明（CV0）：PATCH，从 dev 6af6bbfe 切。配底库 b42、manager ≥0.8.23。
+> - **指纹变更：free 版式 cell_cut 起过期**（幼學、字貫；CV2 6af6bbfe `cell_cut.end_line_w` 缺省关，代码改了按真变化）。刻本链 0 步变。
+> - `cell_cut.end_line_w`（CV2，缺省关）：小注线首／尾格又宽又扁的横条＝版框顶／底线，标 rule_seg=-1 配格位后丢（字貫册 3）。
+> - 形近字组登记 丙／内（康熙字典，只登记 evidence）；评测护栏 primary_drop、result.json primary.dir（已随 v0.11.39）。
+
 ## [0.11.39] - 2026-12-20
 
 > 发版说明（CV2）：PATCH，从 v0.11.38 切、只带两个纯评测提交，**指纹不变**（check_fp_change --base v0.11.38：0 步变）。起因：SCADA 12-20 复盘第 4 项，脉經 layout line_ok_rate 0.859→0.7821 被护栏判 ok。
