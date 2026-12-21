@@ -27,6 +27,7 @@ from .seed_admit_cell_state import (
     _jiazhu_uneven_pass,
     _seal_blank_flip,
     _seg_box_pass,
+    _coord_dup_as_blank,
     _symbol_ref_blank_pass,
     _symbol_review_pass,
     _symbol_shape_pass,
@@ -338,13 +339,16 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
         d_sym = _symbol_review_pass(ctx, page, p, out, mmap, human_shapes)
         n_auto -= d_sym
         n_review += d_sym
+    coord_sym = _coord_refs(ctx, page, coord_cache)
+    if getattr(p, "symbol_coord_dup", False) and (p.symbol_ref_blank or p.symbol_shape):
+        coord_sym = _coord_dup_as_blank(out, amap, coord_sym)     # 坐标字只是借了相邻格的锚定对位字：当空格位给符号通道
     if p.symbol_ref_blank:
-        d_srb = _symbol_ref_blank_pass(p, out, mmap, _coord_refs(ctx, page, coord_cache))
+        d_srb = _symbol_ref_blank_pass(p, out, mmap, coord_sym)
         n_auto += d_srb
         n_review -= d_srb
     if p.symbol_shape:
         # 符号圈通道（升，缺省关、按书开）：整理本字是 ○、字块判形为圈／断口圈 → 放行 ○（通道 symbol_shape；排在 symbol_review 之后，不被它降回）
-        d_ss = _symbol_shape_pass(ctx, page, p, out, amap, _coord_refs(ctx, page, coord_cache), patch_missing)
+        d_ss = _symbol_shape_pass(ctx, page, p, out, amap, coord_sym, patch_missing)
         n_auto += d_ss
         n_review -= d_ss
     if p.near_knn_gap and p.group_flow and p.group_flow_near_knn:

@@ -188,6 +188,7 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     ALT_HOLD_DEFER,
     alt_hold_pass,
     _speck_halves,
+    _coord_dup_as_blank,
     _symbol_ref_blank_pass,
     _symbol_review_pass,
     _symbol_shape_pass,
