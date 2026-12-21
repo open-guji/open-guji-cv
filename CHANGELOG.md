@@ -43,6 +43,11 @@
 ## [0.12.8] - 2026-12-21
 
 - 本版从 v0.12.7 只带不改产物的几笔：89693959 glyph_candidate 登记页级并行（core/parallel.py，三国志 14 共 87 页串行与 4 进程产物逐页同，260→66 s）；9d4df082 字形库嵌入按行缓存（与整库现算逐位相同，用户 12-21 同意性能提升）、9b689cde 候选字前置检查认 emb_pack、482c1d97 指纹覆盖守卫与登记表搬回 cv、0edbbc6d／83c4f9b0 切笔护栏登记。指纹对 v0.12.7 0 步变。
+- PATCH（**指纹变更**：`seed_admit` 代码哈希变＋放行行为变，缺省开；用户 12-21 令「修复要在所有书里生效」、CV0 并入 v0.12.9；CV4，查四庫總目 decide wrong_admit）：`seed_admit.solo_self_exemplar` 改**缺省开**并修 bug。match_solo 系放行时，库判 same 所凭的刻例就在本页本列（册／页／列同、格号不论）→ 不放行、落人审（doubt `solo_self_exemplar`）。**bug**：`_same_column_exemplar` 原来按字面比册段，格号 `01:88:6:9b` 对不上刻例 `v2:vol01:88:6:6b`，开了也不触发；现剥 `vol` 前缀与前导 0 再比。起因：殿本 01:88:6:9b 管→總（字形库 g24 里刻例图是「管」却标「總」）。证据（只收紧，翻转方向只有放行→送审）：dev 上重放，殿本 01（1093 格 decide）solo 通道放行 19 格、同列刻例命中 8 格（7 格对、1 格错＝88:6:9b），wrong_admit 1→0；脉经第 1 册（1520 格）solo 放行 376 格、同列刻例 0 格，无变化；全唐文、史記随后补。写 `solo_self_exemplar: false` 的册仍关；缺省值不进参数指纹。端到端用例：`tests/decide/test_seed_admit_solo_self_exemplar.py`（殿本 `01:`／`vol01:` 版式、通用版式各一）。台账：ai-team `domain/CV/CV4/定字事故台账/`。
+- PATCH（用户 12-21 令：缺省关的开关基本都改缺省开）：版面线 `border_detect` 的 9 个开关改**缺省开**，关写 `…: false`，缺省不进参数 dump：`head_raise_notch`、`bottom_lock_reslope`、`top_edge_reslope`、`edge_half_first`、`top_snap_bar`、`head_raise_clip`、`vline_override_robust_slope`、`snap_revert_straight`、`bottom_open_edge`。依据：汉书12 81 页逐个单开 A/B，这 9 个各 0 页变（都是形态门控的边角修复，不满足形态的页不走）。**指纹变更：border_detect 起过期（各书，只有满足各自形态的页产物会变）。** 暂不开的版面开关见下条。
+- 暂不改缺省开的版面开关（有反例／版式专用，CV1 12-21 扫描）：`crop_fix`（汉书12 开后 17/81 页变且会改列号，人钉须迁，书层按页定）、`edge_strip`（汉书12 12/81 页变，脉经页边书口条专用，未看图）、`fat_edge`（汉书12 1 页变、全上古文 001 全册 74/176 页线变，未审）、`grid_half_rules`／`grid_text_fit`／`grid_pitch_auto`／`grid_outer_fix`／`grid_lattice_fallback`（只在网格模式生效，汉书非网格 0 页变但网格书殿本／全上古文未全册 A/B，开了会改它们的线）。需要用户或书线定。
+- PATCH（用户 12-21 令：修复开关不许缺省关，决策卡选「两个都缺省开」）：`column_geometry.col_kind_relax` 与 `border_detect.bottom_bar_reslope` 改**缺省开**，关写 `…: false`，缺省不进参数 dump。已知风险（用户知情）：relax 曾使全上古文 007 等密墨本贴边正文列误判版心整列 cells=0（94 列，其中部分是真版心）；reslope 在 005 全册 164 页有 43 页下框变动未逐页审，005:30 已知变差（SGW 判）。需关的页/书写 `false`。**指纹变更：column_geometry、border_detect 起过期（各书）。**
+- PATCH（用户 12-21 令：修复开关不许缺省关）：`border_detect.edge_half_col`（页缘半列）改**缺省开**，关写 `edge_half_col: false`（只在末线沿线墨不连续、末列≤0.8倍列距、末列＋页图边余白∈[0.7,1.05]倍时把末线挪到页图边）。实测：汉书12 81页只动 12:20/22/28/36（与人核≤1px）、13册只动 13:18、全上古文010 180页 0页变。**指纹变更：border_detect 起过期（各书，只有满足形态的页产物会变）；缺省不进参数 dump。**
 
 ## [0.12.7] - 2026-12-21
 
