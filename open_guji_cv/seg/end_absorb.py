@@ -1,0 +1,106 @@
+"""列首／列尾格被截字：框外紧邻的连续墨并进首末格（row_segment `end_ink_absorb`，WYG 汉书02线 P0-B，2026-12-21）。
+
+问题：row_segment 切出的列首／列尾格有时比字矮（末格框短、首格框贴着字头），字的一截落在框外，识字拿到的是半个字。
+汉书 539 候选、三书约 200 列在阶段 B 才被几何扫描发现，靠手钉 `seg pin --move N.y1=…` 延框（书仓 `tools/tail_overrun_scan.py`＋`tail_pin.py`）。
+本模块把那把尺子做进 row_segment 出格之后：对每列首格上边外、尾格下边外量「框外紧邻连续墨」的长度 e，
+
+- e ≥ `MIN_RATIO`×格高（0.4；汉书 ≥0.4 的 30 列全部看过图，0.18–0.4 的 500 多候选多是版框带残边、污渍，不碰）
+  且延框后格高 ≤ `MAX_PERIOD`×列字距（1.25，防首格 TALL 被 premain 挡）→ **吸收**：框边外延 e+`PAD`；
+- e ≥ `MIN_RATIO`×格高但延框会超过 1.25 个字距 → 框外是**整字**（漏格）：不延框，打列旗 `end_overrun:head|tail`（交 cut_gate／人审／补格，不在这里硬补）；
+- e 连到查不动（> `REACH`×格高）不是一截字（大块墨），不动不打旗。
+
+量法（与扫描脚本一致）：框边外逐行取格宽中间 70% 的墨占比 c；c ≥ `BAND_FRAC`（0.6）当版框带停；c > 0.01 记 e、空行连续超 `GAP` 行停。
+夹注末格（a／b 两半）各自量各自延；夹注首格、抬头格不动。人钉列由 `_apply_manual_cells` 整列替换，不经此处。
+坐标：列图（拉直后）坐标；墨用列图 Otsu 二值。
+"""
+from __future__ import annotations
+
+import numpy as np
+
+#: 判据一改就加一：只让开了 `end_ink_absorb` 的书判过期（模块不进 code_deps，同 thin_strip_rev）。
+END_ABSORB_REV = 1
+MIN_RATIO = 0.4
+REACH = 1.3
+BAND_FRAC = 0.6
+GAP = 5
+X_MARGIN = 0.15
+PAD = 3
+MAX_PERIOD = 1.25
+MIN_CELLS = 4
+
+
+def ink_mask(gray: np.ndarray) -> np.ndarray:
+    """灰度→墨（Otsu）。"""
+    import cv2
+    g = np.asarray(gray, dtype=np.uint8)
+    t, _ = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    return (g <= t).astype(np.uint8)
+
+
+def overrun_len(ink: np.ndarray, x0: float, y0: float, x1: float, y1: float, end: str) -> int:
+    """框外紧邻连续墨的长度 e（行）。框＝列图坐标；end＝'head'（向上）或 'tail'（向下）。
+    连到查不动（长到不是一截字）返回 REACH×格高+1。"""
+    H, W = ink.shape
+    h, w = y1 - y0, x1 - x0
+    if h < 20 or w < 20:
+        return 0
+    xa, xb = max(0, int(x0 + X_MARGIN * w)), min(W, int(x1 - X_MARGIN * w))
+    if xb <= xa:
+        return 0
+    lim = int(REACH * h) + 6
+    step = 1 if end == "tail" else -1
+    y = int(round(y1)) if end == "tail" else int(round(y0)) - 1
+    e = gap = 0
+    for k in range(lim):
+        yy = y + step * k
+        if yy < 0 or yy >= H:
+            break
+        r = float(ink[yy, xa:xb].mean())
+        if r >= BAND_FRAC:
+            break
+        if r > 0.01:
+            e, gap = k + 1, 0
+        else:
+            gap += 1
+            if gap > GAP:
+                break
+    return e if e < lim - 6 else int(REACH * h) + 1
+
+
+def decide(h: float, e: int, period: float) -> str | None:
+    """'absorb' | 'overrun' | None。"""
+    if e < MIN_RATIO * h or e > REACH * h:
+        return None
+    if h + e + PAD > MAX_PERIOD * period:
+        return "overrun"
+    return "absorb"
+
+
+def plan_column(img: np.ndarray, cells, period: float) -> list[tuple[int, str, str, int]]:
+    """一列的首尾处理清单 [(格下标, 'head'|'tail', 'absorb'|'overrun', e)]。`cells`＝CellRec 列表（有 kind、sub、slot、raised、y0/y1/x0/x1）。
+    首：最小 y0 的非抬头、非夹注 char 格；尾：y1 最大的格（char 或夹注 a／b，a／b 各自量）。人钉格、骑线格不动（调用方筛）。"""
+    body = [i for i, c in enumerate(cells) if c.kind == "char" and not c.sub and not c.raised]
+    if len(body) < MIN_CELLS or period <= 0:
+        return []
+    ink = ink_mask(img)
+    out: list[tuple[int, str, str, int]] = []
+    live = [i for i, c in enumerate(cells) if c.kind in ("char", "jiazhu_a", "jiazhu_b", "jiazhu_solo") and not c.raised]
+    top = min(live, key=lambda i: cells[i].y0)
+    if cells[top].kind == "char" and not cells[top].sub and top in body:
+        c = cells[top]
+        e = overrun_len(ink, c.x0, c.y0, c.x1, c.y1, "head")
+        act = decide(c.y1 - c.y0, e, period)
+        if act:
+            out.append((top, "head", act, e))
+    ymax = max(cells[i].y1 for i in live)
+    jz = sorted(c.y1 - c.y0 for c in cells if c.kind in ("jiazhu_a", "jiazhu_b") and c.y1 > c.y0)
+    jz_period = jz[len(jz) // 2] if len(jz) >= 3 else 0.5 * period       # 夹注格高约半个字距
+    for i in live:
+        c = cells[i]
+        if c.y1 < ymax - 1:
+            continue
+        e = overrun_len(ink, c.x0, c.y0, c.x1, c.y1, "tail")
+        act = decide(c.y1 - c.y0, e, period if c.kind == "char" else jz_period)
+        if act:
+            out.append((i, "tail", act, e))
+    return out

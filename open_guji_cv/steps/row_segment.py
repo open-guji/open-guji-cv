@@ -1304,7 +1304,7 @@ def _merge_big_heads(r, img, p, period: float):
 _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_title_dp": (), "roster_title_dp_guard": (), "jiazhu_wide_guard": (), "roster_em": (), "header_ref_flag": (),
     "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
-    "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
+    "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "end_ink_absorb": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "layout_off_pages": (), "no_table_raise_guard": (), "short_cell_retry": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_frame_period": (), "slots_scale": (), "head_frag_fold": (),
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "tall_cell_veto": (), "short_cell_veto": (), "period_frame_check": (), "layout_off_always": (),
@@ -1523,6 +1523,10 @@ class RowSegmentParams(BaseModel):
     #: 且换到范围内别的「整行无墨」空隙后两格高都 ≥0.4 倍中位数、与中位数的偏差和降到原来的 0.85 倍以内，就把格线挪过去。
     #: 只挪格线、不增减格（职名列的格号照旧）；两格 x 取并集，打列旗 `thin_strip_fix`。人钉格不动。书级开关；False＝关（缺省，不进参数哈希）。
     thin_strip_fix: bool = False
+    #: 列首／列尾格被截字吸收（2026-12-21，WYG 汉书02线 P0-B；缺省关，不进参数 dump，指纹不变）：首格上边外／尾格下边外紧邻的连续墨 e ≥ 0.4×格高、
+    #: 延框后格高 ≤ 1.25 个字距 → 框边外延 e+3；延框会超 1.25 个字距（框外是整字，漏格）→ 只打列旗 `end_overrun:head|tail`。
+    #: 判据与数字见 `seg.end_absorb`（汉书 30 列、后汉书 68 列、三国志 52 列手钉上量的）。人钉列不经此处。书级／组级开关。
+    end_ink_absorb: bool = False
     #: 整列人钉没记列图几何底（`column_basis.geom`）时重切怎么办：refuse（缺省）＝拒切本页并列出（书／页／列）清单；allow＝照原坐标套（旧行为，列图变了钉框会在页面上漂）。
     #: 起因：史記 19／23／25／29 册 p2 的 7 条老钉重切后漂 6–35px（2026-12-06）。补 geom 用 `scripts/pins_geom_backfill.py`（不自动补）。
     manual_nogeom: str = "refuse"
@@ -1915,6 +1919,9 @@ class RowSegmentParams(BaseModel):
         if self.thin_strip_fix:
             from ..impl.keben.thin_strip import THIN_STRIP_REV   # 不进 code_deps：开着时才把修订号记进 dump
             d["thin_strip_rev"] = THIN_STRIP_REV
+        if self.end_ink_absorb:
+            from ..seg.end_absorb import END_ABSORB_REV   # 不进 code_deps：开着时才把修订号记进 dump
+            d["end_ink_absorb_rev"] = END_ABSORB_REV
         if self.big_head:
             d["big_head_rev"] = _big_head.BIG_HEAD_REV   # 并格判据一改，只让开了的书判过期
         if not self.alt_cut:
@@ -2961,6 +2968,7 @@ class RowSegmentStep(Step):
             if manual:
                 pairs = [t for t in pairs if t[0] not in manual and t[2] not in manual]
             pc = _apply_straddle(pc, pairs)
+        pc = _apply_end_absorb(pc, ctx, p, page, wins, set(manual))
         pc = _apply_manual_cells(pc, manual, gate, wins, geoms=_page_manual_geom(ctx.book.id, page) if manual else None,
                                  img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
                                  nogeom=p.manual_nogeom, book=ctx.book.id)
@@ -3628,6 +3636,54 @@ def _apply_thin_strip(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins
                 quad_page=(None if mapper is None else
                            [(round(x, 2), round(y, 2)) for x, y in mapper.quad_tr(x0, y0, x1, y1)]))))
         cols.append(cc.model_copy(update=dict(cells=cells, flags=[*cc.flags, *log])))
+        changed = True
+    return pc.model_copy(update=dict(columns=cols)) if changed else pc
+
+
+def _apply_end_absorb(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins: PageWindows, manual_cols: set) -> PageCells:
+    """`end_ink_absorb`：首格上边外／尾格下边外紧邻的连续墨并进格（吸收），或框外是整字时打列旗（`seg.end_absorb`）。关着原样返回。
+    只挪首格 y0／尾格 y1，不增减格；骑线格、人钉列、职名列（roster）、抬头格不动。"""
+    if not p.end_ink_absorb:
+        return pc
+    from ..seg import end_absorb as _ea
+    page_w = wins.page_size[0]
+    cols, changed = [], False
+    for cc in pc.columns:
+        if (not cc.ok or not cc.cells or cc.col in manual_cols or any(f.startswith(("roster", "manual")) for f in cc.flags)
+                or any(f.startswith("straddle") for c_ in cc.cells for f in c_.flags)):
+            cols.append(cc)
+            continue
+        img = ctx.image("column_image", column_key(page, cc.col))
+        if img is None:
+            cols.append(cc)
+            continue
+        if img.ndim == 3:
+            img = img.mean(axis=2)
+        plan = _ea.plan_column(img, cc.cells, cc.period or pc.period)
+        if not plan:
+            cols.append(cc)
+            continue
+        wrec = wins.column(cc.col)
+        mapper = ColumnMapper.of(page_w, wrec) if wrec is not None else None
+        cells, flags = list(cc.cells), list(cc.flags)
+        H = img.shape[0]
+        for i, end, act, e in plan:
+            c = cells[i]
+            if act == "overrun":
+                flags.append(f"end_overrun:{end}:{c.slot}{c.sub or ''}:{e}")
+                continue
+            y0, y1 = c.y0, c.y1
+            if end == "head":
+                y0 = max(0.0, y0 - e - _ea.PAD)
+            else:
+                y1 = min(float(H), y1 + e + _ea.PAD)
+            cells[i] = c.model_copy(update=dict(
+                y0=y0, y1=y1, ink_ratio=_box_ink_ratio(img, c.x0, y0, c.x1, y1, p.ink_threshold),
+                quad_page=(None if mapper is None else
+                           [(round(x, 2), round(y, 2)) for x, y in mapper.quad_tr(c.x0, y0, c.x1, y1)]),
+                flags=[*c.flags, "end_absorb"]))
+            flags.append(f"end_absorb:{end}:{c.slot}{c.sub or ''}:{e}")
+        cols.append(cc.model_copy(update=dict(cells=cells, flags=flags)))
         changed = True
     return pc.model_copy(update=dict(columns=cols)) if changed else pc
 

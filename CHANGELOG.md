@@ -29,6 +29,7 @@
 > 发版说明（CV2）：PATCH，从 v0.11.38 切、只带两个纯评测提交，**指纹不变**（check_fp_change --base v0.11.38：0 步变）。起因：SCADA 12-20 复盘第 4 项，脉經 layout line_ok_rate 0.859→0.7821 被护栏判 ok。
 
 ### 新增
+- MINOR（12-21，WYG 汉书02线 P0-B）：`row_segment.end_ink_absorb`（缺省关，不进参数 dump；开时 dump 带 `end_ink_absorb_rev`）——列首格上边外／列尾格下边外紧邻的连续墨 e ≥ 0.4×格高且延框后格高 ≤ 1.25 个字距 → 框边外延 e+3（吸收，夹注末格 a／b 各自量，夹注上限按夹注格高）；延框会超 1.25 个字距（框外是整字＝漏格）只打列旗 `end_overrun:head|tail:<格>:<e>`，不动框。人钉列、职名列、骑线列不经此处。实现 `seg/end_absorb.py`（不进 code_deps，同 thin_strip），测试 `tests/seg/test_end_absorb.py`。判据取自汉书 30 列、后汉书 68 列、三国志 52 列手钉；汉书 20:92:5 去钉后本机重跑，吸收结果与手钉 y1 逐像素一致（2461），09:78:6、13:23:4、18:67:6 只打旗，22:188、37:55、47:73 吸收。**指纹变更：row_segment 起过期（只对开了该开关的书；关着逐字节同）**；组层 @25 开，随 P1 整册重放。
 - 评测护栏：`BenchSpec.primary_dir`／`primary_tol`——设了且带 `--against` 时，主指标比上版退步超过容忍度（`max(primary_tol 缺省 0.02, 1/n)`）追加护栏 `primary_drop`，越线 regressed（SCADA 复盘第 4 项：脉經 layout line_ok_rate 0.859→0.7821 曾判 ok）。已给 layout、page-survey、cut-2d、cut-gate、cut-2e-frame、cut-2e-ink 设 `min`。dataset `guards/*.yaml` 的行可省 `limit`、写 `baseline`＋`margin`（下限＝baseline−margin）。只改评测判定，不动任何 Step 产物。
 - `result.json` 的 `primary` 多一个 `dir`（min／max，spec 设了才写），manager 用它判「未对照」（有 dir 且 against 为空）。
 
