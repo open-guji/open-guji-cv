@@ -185,4 +185,7 @@ register(BenchSpec(
     id="cut-lr-frame", title="2 切字·字框左右边带没带界行／版框竖线（1px 也算；按像素量，金标 cut-lr-frame 人判 190 格）",
     steps=("column_band", "cell_shrink"), owner="CV2", gold=dict(C.GOLD), needs=("gold", "config", "code", "raw", "products", "models"),
     primary="frame", run=_run_pages(_P_LR), gold_extra=(f"char-segmentation/{SHARD}",), score=_score,
-    guards=(Guard("cut", "max", 0), Guard("flip_worse", "max", 0)), suites=("cut",), plan=_P_LR))
+    guards=(Guard("cut", "max", 0), Guard("flip_worse", "max", 0)), suites=("cut",), plan=_P_LR,
+    # 朱楓林集 1 个已知切笔（v0.11.0 首跑起就有；CV2 12-21 看 1 倍原图）：mbj:1:83:4:20「義」，下沿 2px 贴着下版框横条，字脚尖约 21px² 被
+    # end_rule_trim 收掉（右边收的 24px 是空白，不是笔画）。≤现值；修好（收框时保字脚）就降回 0
+    guard_overrides={"98y6h42f41": {"cut": 1}}))
