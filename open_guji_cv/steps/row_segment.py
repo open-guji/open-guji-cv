@@ -1303,7 +1303,7 @@ def _merge_big_heads(r, img, p, period: float):
 #: 值为假就去键，值是连带一起去掉的键（指纹、版本号一类只在开关开着时才有的）。
 _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_title_dp": (), "roster_title_dp_guard": (), "jiazhu_wide_guard": (), "roster_em": (), "header_ref_flag": (),
-    "roster_title_anchor": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
+    "roster_title_anchor": (), "cover_tpl_dp": ("cover_tpl_cols", "cover_tpl_clean_pitch", "cover_tpl_max_cost", "cover_tpl_max_cell_cost", "cover_tpl_head_cap", "cover_tpl_shift_margin", "cover_tpl_gain", "cover_tpl_always", "cover_tpl_head"), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "end_ink_absorb": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "layout_off_pages": (), "no_table_raise_guard": (), "short_cell_retry": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_frame_period": (), "slots_scale": (), "head_frag_fold": (),
@@ -1438,6 +1438,20 @@ class RowSegmentParams(BaseModel):
     #: 如汉书写 `前漢書`。空（缺省）＝史記的写法（锚点 `史[記訖紀][卷巻]N`、套语 `史記卷N`），产物逐字节不变、不进参数 dump。
     #: 书独有的数据，组配置里不许写（`core/book_config.FORBIDDEN_GROUP_PARAMS`）。
     roster_title_anchor: str = ""
+    #: **卷首页题列字形模板 DP**（WYG P0-D，2026-12，`impl/wenben/tpl_dp`、`_cover_tpl`）：卷首叶（参校本有「欽定四庫全書」题列）前 `cover_tpl_cols` 列
+    #: 若压着印泥（与印章产物的框相交）、参校本字串已知，格网切会把印泥当字、字切碎并格；开了就按参校字在字形库里的模板
+    #: 在列 y 轴上做 DP（窗数＝字数）改切这些列。守卫：字距疏的干净列不动、首尾格夹到 1.4em、对位代价闸不过退回原切法。
+    #: 要整理本（`roster_ref_corpus`／`roster_ref_pins`）与字形库（`roster_glyph_db`，空＝工作区库；指纹自动填）。缺省关、不进参数 dump。
+    cover_tpl_dp: bool = False
+    cover_tpl_cols: int = 4                # 只做卷首叶前几列（大字题名／撰注者列）
+    cover_tpl_head: str = "欽定四庫全書"      # 卷首叶页型：参校本该页某列整列以此开头（参校本半叶头）
+    cover_tpl_clean_pitch: float = 1.45    # 列内墨跨度/字数 > 此 × em ＝ 干净稀疏列，不用
+    cover_tpl_max_cost: float = 0.85       # 平均窗代价上限，超了退回原切法
+    cover_tpl_max_cell_cost: float = 0.95  # 单字窗代价上限
+    cover_tpl_head_cap: float = 1.4        # 首尾格高上限 / em
+    cover_tpl_shift_margin: float = 0.03   # 邻列参校字串的平均代价比本列低这么多＝参校本错了一列，不用
+    cover_tpl_gain: float = 0.05           # DP 的平均窗代价比格网切的低这么多才换（格网切格数≠字数视为更差）；谁更解释本列的墨谁赢
+    cover_tpl_always: bool = False         # True＝DP 过了其余守卫就换，不比格网切的代价（试验）
     @model_validator(mode="before")
     @classmethod
     def _retired_switches(cls, data):
@@ -1922,6 +1936,10 @@ class RowSegmentParams(BaseModel):
         if self.end_ink_absorb:
             from ..seg.end_absorb import END_ABSORB_REV   # 不进 code_deps：开着时才把修订号记进 dump
             d["end_ink_absorb_rev"] = END_ABSORB_REV
+        if self.cover_tpl_dp:
+            # 不进 code_deps（keben 步的 code_deps 不许含 impl.wenben，test_wenben_impl）：开着时才把修订号记进 dump，DP 出法一改只让开了的书判过期
+            import importlib
+            d["cover_tpl_rev"] = importlib.import_module("open_guji_cv.impl.wenben.tpl_dp").REV
         if self.big_head:
             d["big_head_rev"] = _big_head.BIG_HEAD_REV   # 并格判据一改，只让开了的书判过期
         if not self.alt_cut:
@@ -1980,7 +1998,7 @@ class RowSegmentParams(BaseModel):
             object.__setattr__(self, "judge_fingerprint", fp + (":f64" if fp and self.cut_judge == "unet_f64" else "")
                                + (scale_suffix(self.cut_judge_scale) if fp else ""))
         # 字形库精修：只在开关开着时解析库路径、填指纹——关着时参数逐字段不变（同 seed_admit.human_fingerprint）
-        if self.roster_glyph_refine:
+        if self.roster_glyph_refine or self.cover_tpl_dp:
             if not self.roster_glyph_db:
                 from ..core.workspace import glyph_db_path
                 object.__setattr__(self, "roster_glyph_db", str(glyph_db_path()))
@@ -2960,6 +2978,7 @@ class RowSegmentStep(Step):
                             col_slots_tab.get((page, gc.col)) if col_slots_tab else None, NONUNIFORM_LAM)
         pc = PageCells(page=page, period=gate.period, ref_w=gate.ref_w, columns=out)
         pc = self._header_columns(ctx, p, page, gate, wins, pc)
+        pc = self._cover_tpl(ctx, p, page, gate, wins, pc)
         pc = self._header_ref_flags(ctx, p, page, pc)
         pc = self._roster_cols(ctx, p, page, gate, wins, pc)
         pc = _apply_thin_strip(pc, ctx, p, page, wins)
@@ -3098,6 +3117,105 @@ class RowSegmentStep(Step):
             upd["flags"] = [*main.flags, f"{ALT_REJECT_FLAG}：备选没过格号一致性自检，不出（" + "；".join(rejected) + "）"]
         if upd:
             out[-1] = main.model_copy(update=upd)
+
+    def _cover_tpl(self, ctx: RunContext, p: RowSegmentParams, page: int, gate: GateManifest, wins: PageWindows,
+                   pc: PageCells) -> PageCells:
+        """`cover_tpl_dp`：卷首叶前 `cover_tpl_cols` 列（大字题名／撰注者列）按参校字串做字形模板 DP 改切（见 `impl/wenben/tpl_dp`）。
+
+        **页型自动认**：参校本该页某列整列以 `cover_tpl_head`（「欽定四庫全書」，参校本半叶头）开头＝卷首叶，前 N 列就是题列
+        （不靠书名正则，「呉志」「吳志」异写都认；参校本这几列有「<」小注标记的不动）。
+        **按列守卫**：①格网切（含职名分支）的格在同一把尺子上（`tpl_dp.windows_cost`）代价不比 DP 高 `cover_tpl_gain` 以上就不动，
+        格数≠字数视为更差（不用印框相交判，13:99 这类印泥斑没被印章产物认出的页也能触发；`cover_tpl_always` 试验性免比）；②DP 窗内墨跨度/字数 > `cover_tpl_clean_pitch` em 的稀疏列不用；③对位代价闸（平均代价、单字代价）＋错列闸（邻列字串在本列墨上对得更好＝整页错一列，不用）；
+        ④首尾格高夹到 `cover_tpl_head_cap` em（`windows_to_cells`）。不过的列保持原样。
+        结果按人钉同一套 `_apply_manual_cells` 落成整列格，列旗 `cover_tpl`（不冒充人裁）；人钉照旧优先（随后的 `_apply_manual_cells` 覆盖）。"""
+        if not (p.cover_tpl_dp and p.roster_ref_corpus and p.roster_ref_pins):
+            return pc
+        import importlib
+        import os as _os
+        import re as _re
+        import sys as _sys
+        from ..core.seg_set import resolve
+        from ..core.workspace import corpus_path
+        tpl_dp = importlib.import_module("open_guji_cv.impl.wenben.tpl_dp")
+        mod = importlib.import_module(resolve(ctx.book, "open_guji_cv.impl.keben.roster_segment"))
+        refs = getattr(mod, "page_ref_lines", lambda *a: None)(
+            corpus_path(p.roster_ref_corpus), corpus_path(p.roster_ref_pins), ctx.book.id, page)
+        if not refs:
+            return pc
+        if not any(_re.sub(r"\s", "", v or "").startswith(p.cover_tpl_head) for v in refs.values()):
+            return pc                                              # 页型：不是卷首叶
+        dbg = bool(_os.environ.get("COVER_TPL_DEBUG"))
+        cols_by = {cc.col: cc for cc in pc.columns}
+        gcs = {g.col: g for g in gate.columns}
+        # 全页字身 em：正文列（题列之外）字格高的中位数，回退 period
+        hs = [x.y1 - x.y0 for cc in pc.columns if cc.col > p.cover_tpl_cols and cc.ok for x in cc.cells if x.kind == "char"]
+        em = float(np.median(hs)) if hs else float(gate.period)
+        todo: list[tuple[int, str]] = []
+        for c in range(1, p.cover_tpl_cols + 1):
+            cc, gc = cols_by.get(c), gcs.get(c)
+            line = mod._norm(refs.get(c))
+            if cc is None or gc is None or not gc.admitted or "<" in (refs.get(c) or "") or len(line) < tpl_dp.MIN_N:
+                continue
+            todo.append((c, line))
+        if not todo:
+            return pc
+        bank = tpl_dp.load_bank(p.roster_glyph_db, p.roster_glyph_fingerprint, {ch for _, ln in todo for ch in ln})
+        prep = getattr(mod, "prepare", None)
+        despk = getattr(mod, "drop_stain_specks", None)
+        spec: dict[int, list[dict]] = {}
+        for c, line in todo:
+            gc = gcs[c]
+            img = ctx.image("column_image", column_key(page, c))
+            if prep is not None:
+                ink, width = prep(img, gc.content_x, p.ink_threshold)
+                if despk is not None:
+                    ink = despk(ink, width)
+            else:
+                ink = img < p.ink_threshold
+            got = tpl_dp.dp_column(ink, line, em, bank)
+            if got is None:
+                continue
+            cuts, avg, cell_cost = got
+            pitch = tpl_dp.windows_pitch(ink, cuts) / em
+            # 守卫（对位不错移）：邻列的参校字串在本列墨上对得更好（平均代价低 `cover_tpl_shift_margin` 以上）＝本页这列参校本错了一列
+            # （整页错一列页，如三国志 18:29，经验/整页错一列页清单），按这列字串切会错位，不用
+            nb_better = ""
+            for nb in (c - 1, c + 1):
+                nl_ = mod._norm(refs.get(nb))
+                if nb < 1 or nl_ == line or "<" in (refs.get(nb) or "") or len(nl_) < tpl_dp.MIN_N:
+                    continue
+                bank.update(tpl_dp.load_bank(p.roster_glyph_db, p.roster_glyph_fingerprint, set(nl_)))
+                got_nb = tpl_dp.dp_column(ink, nl_, em, bank)
+                if got_nb is not None and got_nb[1] < avg - p.cover_tpl_shift_margin:
+                    nb_better = f"邻列{nb}更像({got_nb[1]:.2f})"
+            ok = (not nb_better and tpl_dp.accept(avg, cell_cost, p.cover_tpl_max_cost, p.cover_tpl_max_cell_cost)   # 守卫③
+                  and pitch <= p.cover_tpl_clean_pitch)                                            # 守卫②
+            g_cost = None
+            if ok and not p.cover_tpl_always:
+                # 守卫①：格网切（含职名分支）的格在同一把尺子上不比 DP 差就不动（格网切错数＝更差）
+                g_cost = tpl_dp.windows_cost(ink, line, [(x.y0, x.y1) for x in cols_by[c].cells if x.kind != "blank"], em, bank)
+                if g_cost is not None and g_cost - avg < p.cover_tpl_gain:
+                    ok = False
+            if dbg:
+                print(f"[cover_tpl] {ctx.book.id}:{page}:{c} dp={avg:.3f} grid={'-' if g_cost is None else f'{g_cost:.3f}'} "
+                      f"max_cell={max(cell_cost):.2f} pitch/em={pitch:.2f} {nb_better} {'用' if ok else '不用'}", file=_sys.stderr)
+            if not ok:
+                continue
+            ys = tpl_dp.windows_to_cells(ink, cuts, em, img.shape[0], head_cap=p.cover_tpl_head_cap)     # 守卫⑤
+            x0, x1 = float(gc.content_x[0]), float(gc.content_x[1])
+            spec[c] = [{"kind": "char", "slot": i + 1, "sub": None, "x0": x0, "x1": x1, "y0": float(a), "y1": float(b)}
+                       for i, (a, b) in enumerate(ys)]
+        if not spec:
+            return pc
+        new = _apply_manual_cells(pc, spec, gate, wins, geoms=None,
+                                  img_of=lambda c_: ctx.image("column_image", column_key(page, c_)),
+                                  ink_threshold=p.ink_threshold, book=ctx.book.id)
+        out = []
+        for cc in new.columns:
+            if cc.col in spec:        # 人钉出的列带 manual_cells；算法出的换成 cover_tpl，不冒充人裁
+                cc = cc.model_copy(update={"flags": [f for f in cc.flags if f != "manual_cells"] + ["cover_tpl"], "pin_sha": None})
+            out.append(cc)
+        return PageCells(page=pc.page, period=pc.period, ref_w=pc.ref_w, columns=out)
 
     def _header_columns(self, ctx: RunContext, p: RowSegmentParams, page: int,
                         gate: GateManifest, wins: PageWindows, pc: PageCells) -> PageCells:
