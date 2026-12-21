@@ -273,6 +273,10 @@ class MixedParams:
     flat_gap: float = 0.15   # 与下一格间距 ≤ 这么多 × 字身
     end_line_w: float | None = None  # 缺省关。小注线首／尾格：高 ≤ end_line_h × 字身、墨宽 ≥ 这么多 × 列宽（≈整条线宽以上）＝版框顶／底线（标 flat，不是字）。真「一」宽都在 0.42 列宽以内
     end_line_h: float = 0.55
+    em_ac: bool = False      # 缺省关。小注字距（字身）用线内行墨量自相关的峰估，不用「墨宽×1.08」：字宽不一的线墨宽偏大、字距估偏，cut_line 逐字累积相位漂移，上下两字被并成/劈成错位格（字貫册10 盲标并格 50→23）
+    em_ac_lo: float = 0.7    # 自相关找峰的字距范围（× 墨宽估计）
+    em_ac_hi: float = 1.35
+    em_ac_min: float = 0.15  # 峰值（归一化自相关）低于此不信，退回墨宽估计
     flat_next: float = 0.6   # 下一格高 ≥ 这么多 × 字身 才算正常字（线在字上方）；比这矮就并成一个字
     pair_gap: float = 0.1    # 左右两块拼大字：间隙上限（× 列宽）
     pair_h: float = 0.4      # 两块各自高过这么多（× 列宽）才拼：小注字矮
@@ -449,6 +453,24 @@ def _flat_fix(segs: list[tuple[int, int]], em: float, prm: "MixedParams") -> lis
     return out
 
 
+def _pitch_ac(prof: np.ndarray, em0: float, prm: "MixedParams") -> float:
+    """行墨量自相关的峰＝字距；线太短（< 3 字）或峰不明显时返回 em0。"""
+    ys = np.flatnonzero(prof > 0)
+    if len(ys) < 3 * em0:
+        return em0
+    p = prof[ys[0]:ys[-1] + 1].astype(float)
+    p -= p.mean()
+    n = len(p)
+    f = np.fft.rfft(p, 2 * n)
+    ac = np.fft.irfft(f * np.conj(f))[:n]
+    ac = np.convolve(ac / (ac[0] + 1e-9), np.ones(5) / 5, "same")
+    l0, l1 = int(prm.em_ac_lo * em0), min(n - 1, int(prm.em_ac_hi * em0))
+    if l1 <= l0 + 3:
+        return em0
+    lag = l0 + int(np.argmax(ac[l0:l1]))
+    return float(lag) if ac[lag] > prm.em_ac_min else em0
+
+
 def _end_lines(segs: list[tuple[int, int, bool]], img: np.ndarray, em: float, wc: int,
                prm: "MixedParams") -> list[tuple[int, int, bool]]:
     """小注线首格／尾格若是又宽又扁的横条（版框顶／底线贴着第一／最后一个字），标 flat。"""
@@ -493,6 +515,8 @@ def segment_mixed(cimg: np.ndarray, prm: MixedParams = MixedParams(), min_ink_fr
         for img, k in lanes:
             if kind != "big":
                 em = float(np.clip(1.08 * (_ink_width(img) or 0.5 * wc), 0.3 * wc, 0.7 * wc))
+            if prm.em_ac and kind != "big":
+                em = _pitch_ac(img.sum(1), em, prm)
             segs = [(y0, y1, False) for y0, y1 in cut_line(img.sum(1), em)]
             if prm.flat_fix and kind != "big":
                 segs = _flat_fix([(y0, y1) for y0, y1, _ in segs], em, prm)
