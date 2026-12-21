@@ -632,7 +632,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 bind: bool | None = None, lost: dict[str, dict] | None = None,
                 pages: list[int] | None = None, by_u: bool | str = False,
                 stale_follow_rename: bool = False, skipped: dict[str, dict] | None = None,
-                nochar: dict[str, dict] | None = None, seeds: dict[str, dict] | None = None) -> dict[str, str]:
+                nochar: dict[str, dict] | None = None, seeds: dict[str, dict] | None = None,
+                ai_veto: dict[str, dict] | None = None) -> dict[str, str]:
     """人在定字台上定过的字 → `{裸 id: 字}`，同一位**后到覆盖**。
 
     只有字形（2026-09-26 取消读法）。唯一的例外是**老事件**里的 己/已/巳：当时允许「看着像 X、
@@ -683,6 +684,13 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     同格已有人裁或 AI 钉，后到的种子不覆盖；之后到的 AI 钉照常盖过种子（种子不压 AI）；之后的人裁盖过种子。
     返回值照旧含种子字（默认仍给种子字）；传 `seeds`（空 dict）时把**现役字就是种子字**的格记进去：`{格号: {"event", "ts", "char"}}`，
     `seed_admit` 据此把这些格标 `provenance="seed"`、不当人裁。
+
+    **AI 判「不对」否决**（CV4 2026-12-21，字貫册3 单横错放 63 格；GUJI-792）：`kind=confirm`、`payload.v=not_a_char`、`event_level=="ai"`
+    （模型看图判这格不是字／放行字不对，`actor=model`、`level=ai`、`shape`＝被否的字，可带 `why`）。**不当人裁、不当排除名单、不当钉**：
+    不进返回值，只是让这格之前的 AI 钉／种子作废，并记进 `ai_veto`（传空 dict 时按现格号记 `{格号: {"event", "ts", "shape", "why", "prev", "orig"}}`），
+    `seed_admit` 的 `_ai_veto_pass` 据此把这格机器放行的字退回待审（doubt `vision_flag`＝X02「看图觉得不对」＋`ai_not_a_char`）。
+    同格（绑定后现格）之后的人裁／AI 钉照常盖过它；之前已有人裁钉（level=human）的格不理它（人裁永远优先，除非 `ai_may_override_human`）；
+    同格已被人跳过／人判无字的也不记。`human_by_u` 开不开都读（按绑定表找现格，绑不上的不采信）。
     """
     if stale is None:
         rules = stale_human_rules(book, stale_follow_rename)
@@ -709,6 +717,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     out: dict[str, tuple[str, str | None]] = {}
     skip_at: dict[str, dict] = {}
     nochar_at: dict[str, dict] = {}         # 现格号 → 最新一条无字人裁（图形／非字，human_by_u 开时）
+    ai_veto_at: dict[str, dict] = {}        # 现格号 → 最新一条 AI 判「不对」（level=ai 的 not_a_char，`ai_veto` 参数）
     cleared: dict[str, str] = {}            # 格号（原编号与现格号）→ 最晚一条人跳过／无字人裁的时间，清绑丢用
     # 级别优先（GM4 11-26，用户定：人裁>AI>pipeline，同级新覆盖旧；低级覆盖高级要高置信度）。
     # 2026-11-29 起缺省开（清理审计第 5 步）：同一格已有人裁字，之后写的 AI 钉不覆盖它，除非该 AI 事件带 `payload.override_human=true`
@@ -768,6 +777,23 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 skip_at.pop(sk, None)
                 cleared[sk] = max(cleared.get(sk, ""), e.ts)
                 nochar_at[sk] = {"event": e.id, "ts": e.ts, "v": p["v"], "prev": prev, "orig": e.target.key}
+            continue
+        if p.get("v") == "not_a_char" and event_level(e) == "ai":
+            # AI 判「不对」否决（CV4 12-21）：不是人裁、不是排除名单，只让这格之前的 AI 钉／种子作废并记下来，放行闸据此退回待审。
+            # 之前已有人裁钉、或同格已被人跳过／人判无字的，不理它（人裁永远优先）；之后的钉／人裁在下面主路径里照常盖掉它（pop）。
+            vk = e.target.key
+            if bind:
+                from .bindings import usable
+                vk = usable(bound.get(e.id)) if e.id in bound else vk
+            if vk is None or vk in skip_at or vk in nochar_at:
+                continue
+            if levels_on and lv_of.get(vk) == "human" and not ai_may_override_human(e):
+                continue
+            prev = out.pop(vk, None)
+            lv_of.pop(vk, None)
+            seed_at.pop(vk, None)
+            ai_veto_at[vk] = {"event": e.id, "ts": e.ts, "shape": p.get("shape"),
+                              "why": p.get("why") or p.get("note"), "prev": prev, "orig": e.target.key}
             continue
         if p.get("v") in ("figure", "unrec"):
             # 图片格（GUJI-740）／无法识别字（unrec，12-06 拆出）：后来判成图形，先前定的字作废（图上没有这个字）
@@ -849,6 +875,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         out[key] = ch
         skip_at.pop(key, None)
         nochar_at.pop(key, None)
+        ai_veto_at.pop(key, None)        # 更晚的钉／人裁盖过 AI 否决
     if bind and n_bound[0] >= 20 and n_bound[1] * 2 > n_bound[0]:
         # 产物缺失（本机没有 row_segment 等、绑定表算不出现役格）会让整册人裁全判绑丢、静默返回近空：人裁保护悄悄失效（SJ 12-14 05–14 册）
         _logger.warning("human_chars(%s)：%d 条定字事件里 %d 条没绑上现格（超过一半）——多半是本机缺这册的切分产物（row_segment／cells），"
@@ -864,6 +891,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         seeds.update({k: v for k, v in seed_at.items() if k in out})
     if nochar is not None:
         nochar.update(nochar_at)
+    if ai_veto is not None:
+        ai_veto.update(ai_veto_at)
     miss = sorted({k for k in no_patch if k not in out})
     # 2026-11-10 用户定：默认放行，只设上限——每册 ≤ LOST_HUMAN_DEFAULT_MAX 条落空直接丢（事件不删，只是这轮没采信），
     # 记 warning；超过上限报错拦下，确认要丢再设 GUJI_ALLOW_LOST_HUMAN=1。
