@@ -8,6 +8,10 @@
 
 ## [未发版]
 
+- `cell_shrink.patch_line_erase.keep_ring`（缺省开，WYG 12-20 复盘 P0-1）：整块墨是个圈（○ 圈号，断成上下弧也算；外接框近圆、墨 ≥80% 在椭圆环带、圈心空）就一点不擦。起因：汉书 21／29／36–53 地理志 ○ 被 patch_line 当版框线抹掉上弧，参校兜底成「宋」（汉书02线实测约 700 格）。**指纹变更：cell_shrink 起过期**（seg.patch_line 是 code_dep；缺省关 patch_line_erase 的册产物逐字节同，真页 code_equiv 见句末）。参数 `keep_ring/ring_aspect/ring_band/ring_hole`，开 patch_line_erase 的册参数 dump 会多这几项。测试 tests/seg/test_patch_line.py。**未发版，等 P0 全部合进 dev 后一次切版**（避免三书页级重放混版本）。 **code_equiv 真页（汉书 12-21，对 v0.11.41）**：patch_line_erase 未开的册（10）cell_shrink 6 页逐字节同；开着的册（45 册 7 页擦过线渣的页、21 册 ○ 页、47 册 6 页）45／21 逐字节同，47 p54 一格不同（keep_ring 让该格不再被擦，`patch_line_erased` 旗少一条）→ **指纹变更：真变化（对开着 patch_line_erase 的册）**。
+- MINOR（12-21，WYG 汉书02线 P0-B）：`column_warp.head_extend`（缺省关，关时不进 dump；>0 为至多上提的页图 px，建议 360）——抬头列窗口上界只在抬头框线心上开 `head_pad`(30)，两级抬头／夹注抬头的首字整个落在窗口之上，列图里没有、row_segment 切不出格（后汉书 24:11:2 整页 7 列、30:91:2／5、30:92:6，后汉书线 12-21 回归「必过」4 例）。开了：窗口上界之上、紧贴上界处有墨就一路向上量连续墨（遇版框横带停、空行超 60 行（约半个字距）停），上界提到最远墨上方 8 行；只对抬头列、只上提。实现 `seg/head_extend.py`（不进 code_deps），测试 `tests/seg/test_head_extend.py`。本机真页：后汉书 24:11 七列、30:91:2、30:91:5、30:92:6 首字全部进格；24 册其余 5 个有抬头列的页（3/7/8/12/23）上界、格数逐列不变。同时 `end_ink_absorb` 修一处假旗：列里有抬头格时不查首格上边外（那是抬头字，已是格；30:91:2 原来被打 `end_overrun:head`），`END_ABSORB_REV` 1→2。**指纹变更：column_warp 起过期（只对开了该开关的书；关着逐字节同）**；组层 @25 开，随 P1 整册重放（抬头列窗口一动，下游整页重切）。
+- MINOR（12-21，WYG 汉书02线 P0-B）：`row_segment.end_ink_absorb`（缺省关，不进参数 dump；开时 dump 带 `end_ink_absorb_rev`）——列首格上边外／列尾格下边外紧邻的连续墨 e ≥ 0.4×格高且延框后格高 ≤ 1.25 个字距 → 框边外延 e+3（吸收，夹注末格 a／b 各自量，夹注上限按夹注格高）；延框会超 1.25 个字距（框外是整字＝漏格）只打列旗 `end_overrun:head|tail:<格>:<e>`，不动框。人钉列、职名列、骑线列不经此处。实现 `seg/end_absorb.py`（不进 code_deps，同 thin_strip），测试 `tests/seg/test_end_absorb.py`。判据取自汉书 30 列、后汉书 68 列、三国志 52 列手钉；汉书 20:92:5 去钉后本机重跑，吸收结果与手钉 y1 逐像素一致（2461），09:78:6、13:23:4、18:67:6 只打旗，22:188、37:55、47:73 吸收。**指纹变更：row_segment 起过期（只对开了该开关的书；关着逐字节同）**；组层 @25 开，随 P1 整册重放。**真页回归（后汉书线 12-21，68 列）**：单端截字吸收 13/13 与手钉一致；整字落在列窗口之上的列不是本开关能管的，见 `column_warp.head_extend`。
+
 ## [0.11.42] - 2026-12-21
 
 > 发版说明（CV0）：PATCH，从 v0.11.41 切＋cherry-pick CV2 e17f54d7、e3bbe5a8。配底库 b42、manager ≥0.8.23。
@@ -21,7 +25,6 @@
 > 发版说明（CV2）：PATCH，从 v0.11.40 切、只带两个纯评测提交，**指纹不变**（check_fp_change --base v0.11.40：0 步变）。起因：GM2 12-21，脉經册 1 cut-2d 整册单反复失联，改页段跑再合并。
 
 ### 新增
-- `cell_shrink.patch_line_erase.keep_ring`（缺省开，WYG 12-20 复盘 P0-1）：整块墨是个圈（○ 圈号，断成上下弧也算；外接框近圆、墨 ≥80% 在椭圆环带、圈心空）就一点不擦。起因：汉书 21／29／36–53 地理志 ○ 被 patch_line 当版框线抹掉上弧，参校兜底成「宋」（汉书02线实测约 700 格）。**指纹变更：cell_shrink 起过期**（seg.patch_line 是 code_dep；缺省关 patch_line_erase 的册产物逐字节同，但未跑 code_equiv——要真页数据，随统一整册重放前的发版一并登记）。参数 `keep_ring/ring_aspect/ring_band/ring_hole`，开 patch_line_erase 的册参数 dump 会多这几项。测试 tests/seg/test_patch_line.py。**未发版，等 P0 全部合进 dev 后一次切版**（避免三书页级重放混版本）。
 - 评测：cut-2d 加 `--arg pages=起-止,页`（只跑这些页的金标列，页段单用于定位执行机失联；不当基线）。GM2 12-21：脉經册 1 整册单三次失联。
 - 评测：cut-2d 结果 `metrics.parts` 带原始计数；`python -m open_guji_cv.eval.benches.cut merge <页段结果目录…> --out <目录>`（`cut.merge_results`）把各页段结果合成整册结果，重算 col_exact／cell_F1／by_vol 等（只吃本版起跑的页段，页段不许重叠）。
 
@@ -37,7 +40,6 @@
 > 发版说明（CV2）：PATCH，从 v0.11.38 切、只带两个纯评测提交，**指纹不变**（check_fp_change --base v0.11.38：0 步变）。起因：SCADA 12-20 复盘第 4 项，脉經 layout line_ok_rate 0.859→0.7821 被护栏判 ok。
 
 ### 新增
-- MINOR（12-21，WYG 汉书02线 P0-B）：`row_segment.end_ink_absorb`（缺省关，不进参数 dump；开时 dump 带 `end_ink_absorb_rev`）——列首格上边外／列尾格下边外紧邻的连续墨 e ≥ 0.4×格高且延框后格高 ≤ 1.25 个字距 → 框边外延 e+3（吸收，夹注末格 a／b 各自量，夹注上限按夹注格高）；延框会超 1.25 个字距（框外是整字＝漏格）只打列旗 `end_overrun:head|tail:<格>:<e>`，不动框。人钉列、职名列、骑线列不经此处。实现 `seg/end_absorb.py`（不进 code_deps，同 thin_strip），测试 `tests/seg/test_end_absorb.py`。判据取自汉书 30 列、后汉书 68 列、三国志 52 列手钉；汉书 20:92:5 去钉后本机重跑，吸收结果与手钉 y1 逐像素一致（2461），09:78:6、13:23:4、18:67:6 只打旗，22:188、37:55、47:73 吸收。**指纹变更：row_segment 起过期（只对开了该开关的书；关着逐字节同）**；组层 @25 开，随 P1 整册重放。
 - 评测护栏：`BenchSpec.primary_dir`／`primary_tol`——设了且带 `--against` 时，主指标比上版退步超过容忍度（`max(primary_tol 缺省 0.02, 1/n)`）追加护栏 `primary_drop`，越线 regressed（SCADA 复盘第 4 项：脉經 layout line_ok_rate 0.859→0.7821 曾判 ok）。已给 layout、page-survey、cut-2d、cut-gate、cut-2e-frame、cut-2e-ink 设 `min`。dataset `guards/*.yaml` 的行可省 `limit`、写 `baseline`＋`margin`（下限＝baseline−margin）。只改评测判定，不动任何 Step 产物。
 - `result.json` 的 `primary` 多一个 `dir`（min／max，spec 设了才写），manager 用它判「未对照」（有 dir 且 against 为空）。
 

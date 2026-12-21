@@ -18,7 +18,7 @@ from __future__ import annotations
 import numpy as np
 
 #: 判据一改就加一：只让开了 `end_ink_absorb` 的书判过期（模块不进 code_deps，同 thin_strip_rev）。
-END_ABSORB_REV = 1
+END_ABSORB_REV = 2
 MIN_RATIO = 0.4
 REACH = 1.3
 BAND_FRAC = 0.6
@@ -86,7 +86,8 @@ def plan_column(img: np.ndarray, cells, period: float) -> list[tuple[int, str, s
     out: list[tuple[int, str, str, int]] = []
     live = [i for i, c in enumerate(cells) if c.kind in ("char", "jiazhu_a", "jiazhu_b", "jiazhu_solo") and not c.raised]
     top = min(live, key=lambda i: cells[i].y0)
-    if cells[top].kind == "char" and not cells[top].sub and top in body:
+    has_raised = any(c.raised for c in cells)                 # 抬头格在首格之上：框外的墨是抬头字（已是格），不是被截的字
+    if not has_raised and cells[top].kind == "char" and not cells[top].sub and top in body:
         c = cells[top]
         e = overrun_len(ink, c.x0, c.y0, c.x1, c.y1, "head")
         act = decide(c.y1 - c.y0, e, period)

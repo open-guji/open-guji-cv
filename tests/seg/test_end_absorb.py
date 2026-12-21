@@ -72,3 +72,12 @@ def test_jiazhu_tail_halves_use_jiazhu_period():
     blocks = [(c.y0, c.y1) for c in cells[:5]] + [(cells[-1].y0 + 3, last_y1 + 8)]
     plan = ea.plan_column(_img(blocks, frame=(20, 790)), cells, 100.0)
     assert sorted((i, act) for i, end, act, e in plan if end == "tail") == [(len(cells) - 2, "absorb"), (len(cells) - 1, "absorb")]
+
+
+def test_head_skipped_when_raised_cells_above():
+    """列里有抬头格：首个非抬头格上边外的墨是抬头字（已是格），不报 overrun（后汉书 30:91:2 的假旗）。"""
+    cells = _body(6, top=170)
+    cells = [cells[0].model_copy(update=dict(raised=True)), *cells[1:]]
+    blocks = [(c.y0, c.y1) for c in cells]
+    blocks.append((20, 150))                                # 首格之上还有墨
+    assert [x for x in ea.plan_column(_img(blocks), cells, 100.0) if x[1] == "head"] == []
