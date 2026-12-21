@@ -59,6 +59,12 @@ class ColumnWarpParams(BaseModel):
     框型声明不该连带改列窗：组里声明 `frame_layers.top: 2`、这里写 1，列窗与不声明时相同（CV2 2026-11-29，SJ 版面 bench 报）。
     不填时不进 dump。"""
 
+    head_extend: float = 0.0
+    """抬头列窗口上界再上提（WYG 汉书02线 P0-B，`seg.head_extend`）。缺省 0＝关；>0 是至多上提的页图 px（建议 360）。
+    抬头列窗口上界只在抬头框线心上开 `head_pad`，两级抬头／夹注抬头的首字整个落在窗口之上，列图里没有（后汉书 24:11:2、30:91:2／5、30:92:6）。
+    开了：上界之上、紧贴上界处有墨就一路往上量连续墨（遇版框横带、空行超 60 行停），把上界提到最远墨上方 8 行。只对抬头列、只上提。
+    关时不进 dump。"""
+
     rebinarize: bool = False
     """拉直后把列图重新二值（CV2 2026-12-08，Sheldon 定：管线按二值设计，处理一开始就二值）。
     原图已二值（册 `ink` 二值化／`binarized_input`）时，射影／逐行插值的双线性取样会在笔画边缘重新长出灰度（殿本字块 12% 像素是灰），
@@ -81,6 +87,8 @@ class ColumnWarpParams(BaseModel):
             d.pop("det_warp", None)
         if isinstance(d, dict) and not self.rebinarize:
             d.pop("rebinarize", None)
+        if isinstance(d, dict) and not self.head_extend:
+            d.pop("head_extend", None)
         return d
 
 
@@ -136,6 +144,13 @@ class ColumnWarpStep(Step):
                 seals = []
             expand_windows(gray, wins, p.edge_expand, p.ink_threshold, det=p.det_warp, ruled=p.ruled_warp, avoid=seals,
                            min_gain_frac=p.edge_expand_min or None)
+        if p.head_extend:
+            from ..seg.head_extend import head_extension
+            for win in wins:
+                if win.raised:
+                    up = head_extension(gray, win, p.head_extend, p.ink_threshold, det=p.det_warp, ruled=p.ruled_warp)
+                    if up > 0:
+                        win.top_y = float(win.top_y - up)
         return gray, borders, wins
 
     def _images(self, ctx: RunContext, gray: np.ndarray, win: ColumnWindow) -> tuple[np.ndarray, np.ndarray]:

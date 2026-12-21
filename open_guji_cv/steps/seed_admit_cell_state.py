@@ -298,6 +298,28 @@ def _manual_seal_cells(ctx: RunContext, page: int) -> set[tuple[int, int, str]]:
 _SRB_FROM_MAX_GAP = 0.03   # symbol_ref_blank_from：○ 与库首位（口囗□日四）的 cov 差上限（SJ 17/40/41 册实测 0.003–0.02）
 
 
+def _coord_dup_as_blank(out: list, amap: dict, coord: dict) -> dict:
+    """`symbol_coord_dup`：坐标对位只是兜底、给了字，但**锚定对位没给这一格任何字，且这个字恰是同列同行（同 sub）相邻格锚定对位字**——
+    说明这一格是印本多出来的字位（○ 圈号、整理本不录），坐标兜底顺着往后数、借了下一格的字（汉书 36–53 的「○宋祁曰」：○ 的坐标字是「宋」，
+    而下一格「宋」锚定对位就是「宋」）。这种格把坐标字当空格位（`""`），交给 `symbol_ref_blank`／`symbol_shape` 去认圈。
+    只改给符号通道看的这份坐标表，不动别处；返回新字典。"""
+    res = dict(coord)
+    for col in out:
+        rows: dict = {}
+        for rec in col.chars or []:
+            rows.setdefault(rec.sub or "", []).append(rec)
+        for recs in rows.values():
+            recs.sort(key=lambda r: r.slot)
+            for i, rec in enumerate(recs):
+                ref = coord.get(rec.id)
+                if not ref or (amap.get(rec.id) or (None,))[0]:
+                    continue
+                near = {(amap.get(recs[j].id) or (None,))[0] for j in (i - 1, i + 1) if 0 <= j < len(recs)}
+                if ref in near:
+                    res[rec.id] = ""
+    return res
+
+
 def _symbol_ref_blank_pass(p: "SeedAdmitParams", out: list, mmap: dict, coord: dict) -> int:
     """符号字块遇整理本空格位（`symbol_ref_blank`）：库首位是册里点名的符号、cov 够、对位说此位是空格 → 放行为该符号（升）。
     → 新放行格数。放在 `symbol_review` 之后，把它降下去的那批圈号接回来。"""
