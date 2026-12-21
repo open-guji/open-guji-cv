@@ -96,6 +96,7 @@ class Frame:
     score: float = 0.0
     half: int = 0                      # 0＝左半行，1＝右半行
     weak: bool = False                 # 二遍（`recall`）放宽判据才找到的：框线细淡，误报率比首遍高，标注层不收
+    dash: bool = False                 # `recall_dash` 那一遍（虚线／点线框）才找到的（同时 weak）；多格框才收，下游当「更弱」的框
     open_rec: str = ""                 # 按行段首尾位置补找的开口片（`seam_open`＋`open_recall`）：'top'＝上口开（接着上一行）、'bottom'＝下口开（接着下一行），另一端封口
     ends: tuple[bool, bool, tuple[float, float, float, float]] | None = None   # （上口开, 下口开, 上左／上右／下左／下右竖边覆盖率）：`seam_open` 开时才量，见 `frame_open_ends`
 
@@ -738,7 +739,7 @@ def detect_column(img: np.ndarray, x_lo: float, x_hi: float, y_lo: float, y_hi: 
                 for f2 in detect_shuming(b, int(round(x_lo)), int(round(x_hi)), int(max(0, y_lo - 10 * k)), int(max(0, y_hi - 20 * k)), cb, k, pp, p.recall_x_tol if p.recall_x_tol > 0 else 12):
                     if not any(min(f2.x1, f1.x1) - max(f2.x0, f1.x0) > 0.5 * (f2.x1 - f2.x0) and min(f2.y1, f1.y1) - max(f2.y0, f1.y0) > 0.3 * min(f2.y1 - f2.y0, f1.y1 - f1.y0)
                                for f1 in det.frames):
-                        det.frames.append(dataclasses.replace(f2, weak=True))
+                        det.frames.append(dataclasses.replace(f2, weak=True, dash=pp.recall_dash > 0))
     if p.shuming and p.seam_open and p.open_recall and open_segs:
         extra = detect_open_pieces(b, int(round(x_lo)), int(round(x_hi)), cb, k, p, open_segs, det.frames)
         if extra:

@@ -1884,9 +1884,12 @@ class CellShrinkStep(Step):
             except Exception:  # noqa: BLE001 —— 映射不到就不带几何，只丢校对页抹框线这一项
                 return None
 
-        for gi, fi in enumerate(sorted(range(len(det.frames)), key=lambda i: (det.frames[i].y0, det.frames[i].x0))):
+        # group＝列内第几框：首遍＋二遍的老框先按（y0,x0）排、号不变（seam_open／recall_dash 关时同号）；补找开口片与虚线框（新增的）接在后面用新号，不挤老号
+        for gi, fi in enumerate(sorted(range(len(det.frames)), key=lambda i: (bool(det.frames[i].open_rec or det.frames[i].dash), det.frames[i].y0, det.frames[i].x0))):
             f = det.frames[fi]
             members = [inst for inst, _ in pairs if f.contains(*center(inst))]
+            if f.dash and len(members) < 2:
+                continue      # 虚线放宽找出的单格框，目视约七成是假框（字笔画拼的），不收
             if members and all((int(i.idx) + 1) in jiazhu_pos for i in members):
                 extra: dict = {}
                 poly = _geom([(float(x), float(y)) for x, y in f.outline()]) if fp.geometry else None
@@ -1894,6 +1897,8 @@ class CellShrinkStep(Step):
                     extra["poly"] = poly
                 if f.weak:
                     extra["weak"] = True
+                if f.dash:
+                    extra["dash"] = True
                 if f.open_rec:
                     extra["orec"] = f.open_rec
                 if fp.seam_open and f.ends is not None:
