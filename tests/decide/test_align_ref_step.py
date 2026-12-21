@@ -186,8 +186,8 @@ def test_book_corpus_ignores_quality_and_takes_first_reference(tmp_path, monkeyp
     from open_guji_cv.steps.align_ref import book_corpus
 
     (tmp_path / "corpus").mkdir()
-    (tmp_path / "corpus" / "low.txt").write_text("低质量证人排第一", encoding="utf-8")
-    (tmp_path / "corpus" / "best.txt").write_text("高质量证人排第二", encoding="utf-8")
+    (tmp_path / "corpus" / "low.txt").write_text("低質量證人排第一", encoding="utf-8")
+    (tmp_path / "corpus" / "best.txt").write_text("高質量證人排第二", encoding="utf-8")
     monkeypatch.setenv("GUJI_WORKSPACE", str(tmp_path))
 
     class FakeBook:
