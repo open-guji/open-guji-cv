@@ -26,6 +26,7 @@ from .seed_admit_cell_state import (
     _ink_mark_pass,
     _jiazhu_uneven_pass,
     _seal_blank_flip,
+    _flat_bar_pass,
     _seg_box_pass,
     _coord_dup_as_blank,
     _symbol_ref_blank_pass,
@@ -437,6 +438,11 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         d_sb = _seg_box_pass(ctx, page, out, p.seg_box_check, cstate.seg_box)
         n_auto -= d_sb
         n_review += d_sb
+    if p.flat_bar_veto:
+        # 扁条闸（降，CV4 12-21，缺省开、不分书）：放行字是 一二三丁、字框像框线残段（框顶线／列端扁条／长线）→ 送审，归 seg_defect
+        d_fb = _flat_bar_pass(ctx, page, out)
+        n_auto -= d_fb
+        n_review += d_fb
     # 字框外来墨高置信闸（降，CV0 11-30，缺省开；开关在 cut_gate.foreign_hold_nb）：出口闸标了 hold 的格送审，归 seg_defect／bleed
     # `hold_keep_ref_agree` 只豁免 nb 档（邻字墨比例）的 hold；字框质量模型（cells_quality）拦的 trunc／merge／split／foreign 不豁免——
     # 依据（QTW 12-10 看图 90/90）只覆盖 nb 0.29–0.53 档，质量模型拦截档没验过

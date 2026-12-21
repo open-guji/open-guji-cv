@@ -701,6 +701,91 @@ def _seg_box_pass(ctx: RunContext, page: int, out: list, kinds,
 
 
 
+# ── 扁条闸（flat_bar，CV4 2026-12-21，字貫册3 单横错放；缺省开、不分书）──────────────────────────────
+#: 放行字是单横类（一二三丁）、而它的字框形状像框线／界栏／书名线残段而不像这个字 → 退回待审。依据：字貫册2/3/4/10 AI 逐格判读
+#: 419 格（坏 206／真字 201）加殿本 3 册、史記 2 册、全唐文／汉书／三国志各 1 册放行的 3,758 格一二三丁，判据全部是**相对本列同侧
+#: 格的比值**（不用绝对像素、不用墨比——墨比各书差一倍，不通用）：
+#:   thin       框高 <0.10×本侧格高中位数（真一的笔画厚度比 ≥0.11，殿本 99% 分位外也只有 1/914）；
+#:   lane_end   本侧列端（首／末格）且框高 <0.15×中位数（列端扁条＝框顶／框底线）；
+#:   narrow     框宽 <0.6×本侧格宽中位数（残段）；
+#:   long_bar   宽高比 >9（通栏长线；真一最大约 8.5）。
+#: 回放：字貫坏格拦 148/206，真字误拦 1/201；其余五本 3,758 格误拦 13（0.35%）。本侧不足 4 格的不判（中位数不稳）。
+FLAT_BAR_CHARS = "一二三丁"
+FLAT_BAR_THIN_H, FLAT_BAR_END_H, FLAT_BAR_NARROW_W, FLAT_BAR_LONG_AR, FLAT_BAR_MIN_LANE = 0.10, 0.15, 0.6, 9.0, 4
+
+
+def flat_bar_defects(char_cols, ids) -> dict[str, list[str]]:
+    """放行字是单横类的格 `ids`（格号集合）里，字框像框线残段的 → {格 id: [判据…]}。纯函数，`char_index.columns`（或其 dict）。"""
+    out: dict[str, list[str]] = {}
+    want = set(ids)
+    if not want:
+        return out
+    for c in char_cols or []:
+        lanes: dict[str, list] = {}
+        for x in _g(c, "chars") or []:
+            if _g(x, "cell_type") == "char" and _g(x, "bbox_page"):
+                lanes.setdefault(_g(x, "sub") or "", []).append(x)
+        for lane in lanes.values():
+            if len(lane) < FLAT_BAR_MIN_LANE or not any(str(_g(x, "id")) in want for x in lane):
+                continue
+            lane = sorted(lane, key=lambda x: _g(x, "bbox_page")[1])
+            hs = sorted(float(_g(x, "height") or 0.0) for x in lane)
+            ws = sorted(float(_g(x, "width") or 0.0) for x in lane)
+            mh, mw = hs[len(hs) // 2], ws[len(ws) // 2]
+            if mh <= 0 or mw <= 0:
+                continue
+            for i, x in enumerate(lane):
+                cid = str(_g(x, "id"))
+                if cid not in want:
+                    continue
+                h, w = float(_g(x, "height") or 0.0), float(_g(x, "width") or 0.0)
+                why: list[str] = []
+                if h / mh < FLAT_BAR_THIN_H:
+                    why.append("thin")
+                elif (i == 0 or i == len(lane) - 1) and h / mh < FLAT_BAR_END_H:
+                    why.append("lane_end")
+                if w / mw < FLAT_BAR_NARROW_W:
+                    why.append("narrow")
+                if h > 0 and w / h > FLAT_BAR_LONG_AR:
+                    why.append("long_bar")
+                if why:
+                    out[cid] = why
+    return out
+
+
+def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_CHARS) -> int:
+    """扁条闸（只降级，`SeedAdmitParams.flat_bar_veto`，缺省开）。→ 降级格数。已放行、非人裁、放行字在 `chars`（一二三丁）里、
+    字框形状像框线残段（`flat_bar_defects`）的格退回待审：doubt `seg_defect`＋`flat_bar`（待审原因归 seg_defect，细分 frame_residue），
+    `evidence.flat_bar` 记判据。没放行的格不碰。读不到 char_index 就当没有、不挡收尾。"""
+    cand = {rec.id for col in out for rec in (col.chars or [])
+            if rec.admit and rec.char and rec.char in chars and rec.provenance != "human" and rec.channel != "human"}
+    if not cand:
+        return 0
+    try:
+        ci = ctx.product("char_index", page)
+    except Exception:                     # noqa: BLE001
+        return 0
+    bad = flat_bar_defects(_g(ci, "columns"), cand)
+    if not bad:
+        return 0
+    n = 0
+    hits: list[str] = []
+    for col in out:
+        for rec in col.chars or []:
+            why = bad.get(rec.id)
+            if not why or rec.id not in cand:
+                continue
+            rec.evidence = {**(rec.evidence or {}), "flat_bar": list(why), "seg_kind": "frame_residue"}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect", "flat_bar"]))
+            _demote(rec, "flat_bar")
+            hits.append(f"{rec.id}「{rec.char}」{'/'.join(why)}")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 扁条闸 {len(hits)} 格退回待审（doubt seg_defect／flat_bar）：{'；'.join(hits)}")
+    return n
+
+
 def _hold_rec(f) -> dict:
     """拦截格记进 evidence.foreign_ink 的字典；列端带框档（`end_hold`）另带 end_rows，细分写 frame_residue。"""
     d = {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}

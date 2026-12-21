@@ -997,6 +997,11 @@ class SeedAdmitParams(BaseModel):
       （待审原因 R05 `ref_simplified`，doubt `ref_simplified`，`evidence.ref_simplified.via=list|lib_diff`）。
     与 `ref_simplified_lib`（缺省关，只管 match_replace／match_ref_weak／match_margin 三通道）、`follow_ref_skip_simplified`（缺省关，只管异体对路径）并存、互不依赖；
     本闸覆盖 match_ref／rare_ref／follow_ref／edge_pair／context／coord 等所有通道。书若本来就是简体字录文，书层写 `false`。"""
+    flat_bar_veto: bool = True
+    """扁条闸（CV4 2026-12-21，字貫册3 单横错放：机器放行 197 格一／二／丁，AI 整列复核判 63 格不是字——框顶线、列端扁条、书名框顶边；用户令「修复要对所有书生效」）：
+    缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁、放行字是 一二三丁 且字框形状像框线残段的格退回待审（`_flat_bar_pass`，在字框几何闸之后）：
+    框高 <0.10×本侧格高中位数（thin）、本侧列端且 <0.15×（lane_end）、宽 <0.6×格宽中位数（narrow）、宽高比 >9（long_bar）；本侧不足 4 格不判。
+    判据全是相对比值，不分书。待审原因归 seg_defect（细分 frame_residue），疑问码 `flat_bar`。回放与误拦数见 `doc/4-定字/扁条闸.md`。"""
     ref_simplified_veto_chars: tuple[str, ...] = ()
     """`ref_simplified_veto` 的书级追加字（CV4 2026-12-17，MJ 脉经 2:28:8:4a 参校简体「万」被 match_margin 照录、原图萬）：缺省空＝只用强简体清单、空时不进参数 dump。
     万 这类在别的书刻本里常见（殿本等）的字不能进全局清单——进了会把真刻万的格全送审，所以只在参校本是简体语料、本书刻本不用这个字形的书层里加。
