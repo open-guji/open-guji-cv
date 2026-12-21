@@ -274,6 +274,8 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
             last = max(cc.cells, key=lambda x: (x.slot, x.sub or ""), default=None)
             hmap = {(x.slot, x.sub): x.y1 - x.y0 for x in cc.cells}
             for ch in chars:
+                if "cover_tpl" in cc.flags:
+                    break                 # 卷首页题列（P0-D cover_tpl_dp）格线按字形模板 DP 落在字缝里，大字笔画相连（唐／正）时字块高于格高是字形本来如此，不报
                 if last is not None and (ch.slot, ch.sub) == (last.slot, last.sub):
                     continue              # 列末字格吃下面的空格位，字块照样收墨
                 r = ss.block_tall(ch.height, hmap.get((ch.slot, ch.sub), 0.0))
