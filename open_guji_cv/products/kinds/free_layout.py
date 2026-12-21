@@ -108,7 +108,7 @@ class FreeCellRec(BaseModel):
     order: int                      # 列内读序，从 1 起
     kind: str                       # char | jiazhu_a（右线）| jiazhu_b（左线）| jiazhu_solo
     zone: int                       # 列内第几区（大字/双行注/单行注交替），从 1 起
-    rule_seg: int = 0               # ruled 块：列里被横界栏断开的第几段（从 1 起）；其余为 0；-1＝cell_cut.flat_fix 标出的书名框顶线（free_to_cells 配格位后丢）
+    rule_seg: int = 0               # ruled 块：列里被横界栏断开的第几段（从 1 起）；其余为 0；-1＝cell_cut.flat_fix／end_line_w 标出的框线（free_to_cells 配格位后丢，或 flat_blank 记空位）；-2＝人定仍当线（cell_cut.flat_keep drop，flat_blank 开着也配好再丢）
     block: str = ""                 # 块号（`BlockRec.label`）
     line: int = 0                   # 块内第几行（竖排的一列，自右而左从 1 起）
     cid: str = ""                   # 字号「页-块-行-字」，字是行内读序 order（小注右行先、左行后）

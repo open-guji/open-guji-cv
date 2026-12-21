@@ -125,7 +125,7 @@ def _pair_ab(a: list[FreeCellRec], b: list[FreeCellRec], boxes: dict[int, tuple]
     配好再丢（线有对应的真格，丢线不动其余配对）／先丢再配（线是某一线多出的格，不丢则整线错位一格）。
     （试过再加「按行重叠配」：把薄格塞进别格位范围，169:6:15b 等真「一」又被收没，弃。）"""
     if blank:
-        return _index_pairs(a, b)
+        return [g2 for g2 in ([c for c in g if c.rule_seg != -2] for g in _index_pairs(a, b)) if g2]   # -2＝人定「仍当线、配好再丢」
     after = [g2 for g2 in ([c for c in g if c.rule_seg >= 0] for g in _index_pairs(a, b)) if g2]
     if not best:
         return after
@@ -148,11 +148,11 @@ def column_cells(col: int, cells: list[FreeCellRec], boxes: dict[int, tuple], ma
         if any(c.kind in SUB for c in zc):
             a = sorted((c for c in zc if c.kind == "jiazhu_a"), key=lambda c: boxes[id(c)][1])
             b = sorted((c for c in zc if c.kind == "jiazhu_b"), key=lambda c: boxes[id(c)][1])
-            rest = [c for c in zc if c.kind not in SUB and (flat_blank or c.rule_seg >= 0)]
+            rest = [c for c in zc if c.kind not in SUB and (c.rule_seg >= 0 or (flat_blank and c.rule_seg == -1))]
             groups.extend(_pair_ab(a, b, boxes, pair_best, flat_blank))
             groups.extend([c] for c in rest)
         else:
-            groups.extend([c] for c in zc if flat_blank or c.rule_seg >= 0)
+            groups.extend([c] for c in zc if c.rule_seg >= 0 or (flat_blank and c.rule_seg == -1))
     groups.sort(key=lambda g: min(boxes[id(c)][1] for c in g))
     flags = ["free"] + ([f"block:{label}"] if label else [])
     if not groups:
