@@ -194,3 +194,25 @@ def test_flat_blank_keeps_line_in_slot_as_blank():
     boxes = {id(c): tuple(map(float, c.box)) for c in cs}
     cc = column_cells(1, cs, boxes, None, 40, flat_blank=True)
     assert sorted((c.slot, c.kind) for c in cc.cells) == [(1, "jiazhu_a"), (1, "jiazhu_b"), (2, "blank"), (2, "jiazhu_a")]
+
+
+def test_flat_blank_pinned_drop_is_dropped_after_pairing():
+    """rule_seg=-2（cell_cut.flat_keep 带 drop）：flat_blank 开着也按旧法配好再丢，不留空位；-1 的照留。"""
+    from open_guji_cv.products.kinds.free_layout import FreeCellRec
+    from open_guji_cv.steps.free_to_cells import column_cells
+
+    def cell(order, kind, y0, y1, seg=0):
+        return FreeCellRec(col=1, order=order, kind=kind, zone=1, rule_seg=seg, box=(0, y0, 9, y1), ink=50)
+    cs = [cell(1, "jiazhu_a", 0, 90), cell(2, "jiazhu_a", 100, 190), cell(3, "jiazhu_b", 0, 90), cell(4, "jiazhu_b", 100, 110, -2)]
+    boxes = {id(c): tuple(map(float, c.box)) for c in cs}
+    cc = column_cells(1, cs, boxes, None, 40, flat_blank=True)
+    assert sorted((c.slot, c.kind) for c in cc.cells) == [(1, "jiazhu_a"), (1, "jiazhu_b"), (2, "jiazhu_a")]
+
+
+def test_cell_cut_flat_pin_matches_page_col_and_y():
+    from open_guji_cv.steps.cell_cut import _flat_pin
+    pins = [{"page": 5, "col": 2, "y": 100}, {"page": 5, "col": 3, "drop": True}]
+    assert _flat_pin(pins, 5, 2, 90, 120) is pins[0]
+    assert _flat_pin(pins, 5, 2, 110, 130) is None
+    assert _flat_pin(pins, 6, 2, 90, 120) is None
+    assert _flat_pin(pins, 5, 3, 0, 9) is pins[1]          # y 省略＝整列

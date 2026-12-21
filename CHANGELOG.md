@@ -8,6 +8,12 @@
 
 ## [未发版]
 
+## [0.12.2] - 2026-12-21
+
+- cell_cut.flat_keep（CV2 c1976ba7，缺省空＝产物逐字节不变）：按格人定被标线的格不是线（取消 flat）或仍当线（drop，rule_seg=-2，flat_blank 下配好再丢）；free_to_cells 认 rule_seg=-2。字貫手钉 9 格用。
+- 指纹变更：cell_cut、free_to_cells 起过期（参数类加字段；缺省空时产物不变，刻本链产物不变，不登 code_equiv）。
+- 只从 v0.12.1 带这一笔；dev 上 edge_half_col／col_kind_relax／bottom_bar_reslope／border_detect 九开关缺省开、edge_noref、lib_emb_cache、AI 否决读口、flat_bar_veto 等未带，另发。
+
 ## [0.12.1] - 2026-12-21
 
 - PATCH：补登 code_equiv（seg.patch_line / cell_shrink、row_segment 对 v0.11.42 逐字节等价），避免未用新开关的书被判 cell_shrink/row_segment 过期。无算法改动。
