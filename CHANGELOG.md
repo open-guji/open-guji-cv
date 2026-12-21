@@ -8,6 +8,7 @@
 
 ## [未发版]
 
+- PATCH（CV2 12-21，只加测试，L0；根治 manager 登记检查连红）：**Step 指纹覆盖守卫搬回 cv**：`tests/guards/test_code_deps_coverage.py`＋登记表 `tests/guards/code_deps_registry.py`（NOT_IN_FP／EXISTING_GAPS／PENDING_CV，唯一一份）。Step 模块新加 import（含函数里的惰性 import）既不进 `code_deps` 也没登记就红：推 dev 前跑 `pytest tests/guards`，红了在登记表写一句不进指纹的理由，或把模块列进 `code_deps`。manager `tests/from_cv/test_code_deps_coverage.py` 改读这份表。
 - PATCH（CV1 12-21，layout 金标拆因；**指纹变更：border_detect 起过期**，同 edge_half_col 缺省开那条）：`edge_half_col` 判据收紧——末列＋末线到页图边的和上限 1.05→0.9 倍列距（`EH_SUM_HI`）。汉书金标 hs02:71、hs26:21 的真末线被挪到页图边、偏 91px（和 0.98／0.91 倍），收紧后不动；原动因页 12:20/22/28/36 和为 0.77–0.88 仍在带内。收紧后汉书 20 页金标与十四个开关全关逐指标相同（recall@.05 0.988，>5px 4 页）。脈經等其它书见 MJ 任务库 #30147–#30161。
 
 - PATCH（CV1 12-21，用户令；**指纹变更：seal_detect 起过期**，出过 v0.1 的册不重跑；只有真检出新印的页产物会变）：`seal_detect.halftone` 改缺省开（关写 false，缺省开不进参数 dump）。网点斑块印（印色淡被扫成网点）：全上古文 002+012 全册 5 方全真、0 误报；010 前 40 页新检 1 方（010:40，叠图核过为真）；新唐书12、三国志03、汉书12 前 40 页 0 变；史記／脈經／殿本没原图数据未扫（殿本 vol35 p173 卷末淡印这类窄密度区以后也会记一方 crisp）。同日 grid_pitch_auto、grid_outer_fix 看了 010 的 6 页变化页叠图，差别在 12–73px 以内、肉眼分不出好坏，保持缺省关。
