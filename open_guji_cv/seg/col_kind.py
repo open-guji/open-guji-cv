@@ -43,6 +43,8 @@ BANXIN_WIDE = 1.5
 BANXIN_NARROW = 0.85
 #: 12-16 放宽出来的 0.80–0.85 倍档（旧阈值 0.80）：窄边严路在这档要再比同页正文列中位高 ≥`FISHTAIL_MARGIN_MID`（0.25）才认（全上古文 011:110 列宽 0.846 倍，卷题大字笔画峰 0.99、正文中位 0.80，差 0.19 放过；CV1 12-20）。
 BANXIN_NARROW_OLD = 0.80
+#: 整宽路（mid）不问宽度≈正文列的列：0.95–1.10 倍中位是正文列的正常宽度（合成页／全上古文密墨本贴边正文列峰也 0.9–1.0，一问鱼尾就误判；CV1 12-21）。三国志03 被格网拉宽的版心 0.90 倍、汉书并进的宽列 ≥1.5 倍不受影响。
+MID_BODY_LO, MID_BODY_HI = 0.95, 1.10
 #: 假竖线劈列：两个相邻列位各自 ≤ 此倍数，合起来在 `SPLIT_SUM` 以内（汉书 0.48＋0.54、0.36＋0.57）。
 SPLIT_EACH_MAX = 0.75
 SPLIT_SUM = (0.8, 1.2)
@@ -150,6 +152,8 @@ def guess_col_kinds(cols: list[int], widths: list[float], fishtail, mid_ok: bool
         if out[i].kind != "body":
             continue
         mid = not (r[i] >= BANXIN_WIDE or r[i] <= BANXIN_NARROW)
+        if mid and MID_BODY_LO < r[i] < MID_BODY_HI:
+            continue                           # 宽度≈正文列：不问鱼尾（见 MID_BODY_LO）
         if mid and not mid_ok:
             continue
         if (_ft(fishtail, cols[i], r[i] <= BANXIN_NARROW, mid, BANXIN_NARROW_OLD < r[i] <= BANXIN_NARROW)):
