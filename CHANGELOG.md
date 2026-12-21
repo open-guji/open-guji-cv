@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- `cell_shrink.side_rule_trim.lost_bar`（缺省 0＝关，不进参数哈希）：收界行的保护里忽略宽度 ≥ 此值×框宽的墨块（版框上下横条咬进框上下沿几行时，横条被算成框外丢墨、也撑着框右缘，界行没收）。起因脉经 1:47:4:head:1（MJ 12-21：`column_warp.edge_expand` 开后框吃进右界行）。建议 2.0；待 MJ 在脉经 A/B 证实后按 12-21 令改缺省开。cell_shrink 代码变了，发版前须登记 code_equiv（关着逐字节同）。
+
 - PATCH（CV1 12-21，修 1d3a05b3 引入的 test_roster_segment 两条红与全上古文窄边误杀）：①整宽路（`col_kind_relax`，缺省开）不再问宽度 0.95–1.10 倍中位的列（正文列的正常宽度；合成页／密墨本贴边正文列峰也 0.9–1.0）；②窄边**宽松路**拆成新参数 `column_geometry.col_kind_relax_narrow`，**缺省关**（原随 `col_kind_relax` 一起开）：全上古文 007:43/145 真正文窄边列峰差 0.22，与新唐书淡鱼尾真版心 0.24 分不开，开了整列 cells=0。要认淡鱼尾窄版心的书（新唐书 12）套书层写 true。007 的 14 页复验：43/145 回正文，35/39（真版心）、37/85 仍认版心；三国志03 135/151/167/197 整宽版心仍认。**指纹变更：column_geometry 起过期（col_kind_guess 开着的册，只会少认列）。**
 - PATCH（CV4 12-21，字貫册3 单横错放，GUJI-792；**缺省开、不分书；指纹变更：char_decide 起过期**，出过 v0.1 的册不重跑）：`seed_admit.flat_bar_veto`（缺省 true，缺省不进 dump，关写 false）扁条闸——放行字是 一二三丁、非人裁、字框像框线残段（框高 <0.10×本侧中位数 thin／本侧列端且 <0.15× lane_end／框宽 <0.6× narrow／宽高比 >9 long_bar，全是相对比值，本侧不足 4 格不判）→ 退回待审，doubt `seg_defect`＋`flat_bar`（待审原因 S04，细分 frame_residue）。回放：字貫 419 格 AI 判读拦坏格 147/206、误拦真字 1/201；殿本／汉书／全唐文／史記／三国志／后汉书放行的 7,301 格一二三丁拦 29（0.40%，误拦上界）。见 `doc/4-定字/扁条闸.md`。
 - PATCH（CV2 12-21，补 P0-B 遗漏；column_warp 关着时指纹无变化、已登 code_equiv）：`seg.head_extend` 加 `HEAD_EXTEND_REV`，`column_warp.head_extend` 开着时参数 dump 多带 `head_extend_rev`，之后改上提判据升这个号即让开了的书判过期（同 `END_ABSORB_REV`）；缺省关时 dump 不变。开着 head_extend 的册升版后 column_warp 判过期一次。
@@ -58,8 +60,6 @@
 > - `free_to_cells.flat_blank`（缺省关）：cell_cut 标的框线不丢、留在格位里记 blank。字貫册 3/4 重切用。
 > - 未带 dev 上 e85be10b（row_segment.end_ink_absorb）、a16913b2（patch_line_erase keep_ring）：刻本链 row_segment／cell_shrink 指纹变、未登 code_equiv，待作者补登后随下一版。
 
-### 新增
-- `cell_shrink.side_rule_trim.lost_bar`（缺省 0＝关，不进参数哈希）：收界行的保护里忽略宽度 ≥ 此值×框宽的墨块（版框上下横条咬进框上下沿几行时，横条被算成框外丢墨、也撑着框右缘，界行没收）。起因脉经 1:47:4:head:1（MJ 12-21：`column_warp.edge_expand` 开后框吃进右界行）。建议 2.0；待 MJ 在脉经 A/B 证实再决定是否缺省开。cell_shrink 代码变了，发版前须登记 code_equiv（关着逐字节同）。
 
 ## [0.11.41] - 2026-12-21
 
