@@ -442,7 +442,7 @@ class BorderDetectParams(BaseModel):
     （vol07 新 p43 五列抬头全丢）。换源的册与 `bottom_gap`、`period_prior` 乘同一个缩放比，如
     `params: {border_detect: {head_raise_scale: 0.7021}}`。缺省 1.0 不进参数 dump，产物与加字段前逐字节相同。"""
 
-    head_raise_notch: bool = False
+    head_raise_notch: bool = True
     """主上框认在抬头框上的页改认缺口（`impl/keben/border.notch_top`，2026-11-20，A22）：一页上抬头列占多数时，主上版框被认在
     抬头框的内框线上，没抬头的列反成版框上的「缺口」，整页抬头认不出（殿本 vol24 p27、vol28 p4–24 卷首段 15 页：抬头格只有 20 多 px
     高、缺口里切出假字格、抬头列末字没格；原先只能逐页写 `hline_hints`）。开了：本页一个抬头框都没认出、又没写 `hline_hints.top`
@@ -471,13 +471,13 @@ class BorderDetectParams(BaseModel):
     看图全对：末行字底／淡横被当下框，整页少切一格或切掉字脚）。缺省 0＝关，不进参数 dump，产物与加字段前逐字节相同。
     配了 `bottom_gap` 的册（vol01–19）有跨页先验救援，不用开。"""
 
-    bottom_lock_reslope: bool = False
+    bottom_lock_reslope: bool = True
     """下框贴搜索带边界时连倾角一起重找（`seg/lines.find_horizontal_border` 的 `lock_reslope`，2026-11-08）：
     贴边的 primary 是截断伪影，倾角也是假的（vol12 p27 新图挑了 0.047 的斜角），沿它找非边界峰找不回倾角≈0 的真框，
     下框停在末三四个字中间、各列末 2–4 字没格。开了在粗扫各档倾角里找非边界峰，分数超过原倾角最好峰 2 倍才换。
     殿本 99 册新图只有贴边页受影响（普查见 PR）。缺省关，不进参数 dump，产物与加字段前逐字节相同。"""
 
-    top_edge_reslope: bool = False
+    top_edge_reslope: bool = True
     """上框贴图顶时连倾角一起重找（`seg/lines.find_horizontal_border` 的 `top_edge_reslope`，2026-11-08）：殿本 Commons 新图
     按版框裁、上方只留 pad，抬头框顶／纸边暗条贴着图顶，联合搜索在图顶截断处拿到窄峰高分、倾角也是假的（vol14 p45 y=0、
     倾角 0.035，真框在 128–146 行），整页上框、抬头全错。开了贴图顶时在 ±0.05 各档倾角里找离开图顶的最好峰。
@@ -505,7 +505,7 @@ class BorderDetectParams(BaseModel):
     edge_half_col: bool = True
     """页缘半列（v0.12 ⑥，CV1 12-15；`impl/keben/crop_fix.fix_edge_half`，汉书 12:20/22/28/36）：最左列被页图裁成半列时，列距救援凑出的末线落在字身中间、
     真边线是页图边——末线沿线墨不连续、末列＋到页图边的余白 ≥0.7 倍列距（非版心窄边）才把末线挪到页图边，其余线不动。形态不符逐位不变。缺省关，不进参数 dump。"""
-    edge_half_first: bool = False
+    edge_half_first: bool = True
     """右缘半列（12-19，三国志线 T5；`impl/keben/crop_fix.fix_edge_half_first`，三国志 12:47、13:179 等）：页图右缘把首列裁成半列、探出的线是「7 整列＋版心侧一条」时，
     在页图右边补一条线、把版心侧那条末列标 `kind=banxin`，首列得到格网，整页的列与整理本行对齐。余白条没墨（真页边距）、末列宽不在 0.7–1.35 倍列距、其余列宽不匀的页逐位不变。
     缺省关，不进参数 dump；按页开用 `page_switches`（step=border_detect，set={"edge_half_first": true}）。"""
@@ -516,11 +516,11 @@ class BorderDetectParams(BaseModel):
     """按页列数（2026-11-12，殿本 vol01 p100：图上 10 列、版框只探出 9 列，参校本质检）：`{页: 本页列数}`，覆盖册级 `expected_cols`。
     职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
     column_gate 三处都要写同一张表。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
-    top_snap_bar: bool = False
+    top_snap_bar: bool = True
     """单线版式（册 `frame_layers.top: 1`）的上框线若落在字顶、真框条在上方 50–80px，贴到条的内沿（CV1 12-01，脈經册 2 的 16 页被判 double、列顶被截；`snap_top_to_bar`）。缺省关、关时不进参数 dump。"""
-    head_raise_clip: bool = False
+    head_raise_clip: bool = True
     """丢掉内框落在页图顶之外（`inner_y<0`）的抬头框（CV1 12-04，殿本 vol38 p66：`hline_hints.top=75` 把上框挪对后，按旧上框裁的人裁抬头 6–8 列推出 inner_y≈-43 的页外框；在人裁改写之后丢，人裁数据本身不动）。缺省关、关时不进参数 dump，产物逐字节不变。"""
-    vline_override_robust_slope: bool = False
+    vline_override_robust_slope: bool = True
     """`vline_overrides` 借斜率时只在斜率不离群（离中位 ≤0.005）的探测线里挑最近的（CV1 12-01，全唐文 043:47：版心侧误探线斜率 0.0157，人核线借它整条歪 35px）。缺省关、关时不进参数 dump，产物逐字节不变。"""
     vline_overrides: dict[int, list[float]] = {}
     """页级人核竖线（2026-11-02，史記文淵閣本 06 p63、04 p122 类）：自由／网格模式在右（左）外框被扫描裁掉、
@@ -557,14 +557,14 @@ class BorderDetectParams(BaseModel):
     支撑才收；磨没的线不动。不看页级 w80 门槛、也不看书级 `vline_polyline`。79 页版面金标上偏 >5px 的线 88→19。
     换了线的直线页整页转三段格式。逐行追不到细墨的淡线再看灰度暗度分段找（淡线兜底，11-25）。
     2026-11-25 起缺省开（用户定），进参数 dump；不要就在册配置写 false。"""
-    snap_revert_straight: bool = False
+    snap_revert_straight: bool = True
     """界行重定位被「压界行不许比直线少」护栏拒掉、而现役折线压界行比例比直线还低时，整条退回直线（`impl/keben/border.snap_verticals_to_evidence(revert_straight=True)`，
     KX 12-09，殿本 v03 p66 相邻三条线上段一起折进字里、c5／c7 右行被裁）。缺省关、关时不进参数 dump，产物逐字节不变。"""
     bottom_bar_reslope: bool = True
     """下框落在粗黑条（几十 px 厚）上时，线贴条上沿、倾角按条重拟（`impl/keben/border.reslope_bottom_to_bar`，2026-12-20，CV1）：
     粗条上联合搜索倾角几乎不定，半高宽评分偏爱极端倾角（全上古文 005:30 slope 0.031，真条约 0.015），线一头切进条里、一头离条很远，
     条落进列内成末格。人给了下框不走。缺省关、关时不进参数 dump，产物逐字节不变。"""
-    bottom_open_edge: bool = False
+    bottom_open_edge: bool = True
     """界行竖线越过下框线一直通到图底（图在这页下边截断，真下框不在图里）就把下框挪到图底（`impl/keben/border.open_bottom_edge`，2026-12-16，CV2）：
     没有下框条时下框只能取带里最强的峰（字密度峰、字间隙），认在字当中，每列丢末 2–3 字、格位表整体错位（新唐书 12 p30 等 19 页）。
     人给了下框（`hline_hints.bottom`）不走。缺省关、关时不进参数 dump，产物逐字节不变；书层按需写 true。"""
@@ -578,15 +578,15 @@ class BorderDetectParams(BaseModel):
     def _drop_off_merge(self, handler, info):
         """缺省关的开关关着时不进 dump：没开的书 `params_hash` 与加这个字段之前逐位相同。"""
         d = handler(self)
-        if isinstance(d, dict) and not self.top_snap_bar:
+        if isinstance(d, dict) and self.top_snap_bar:
             d.pop("top_snap_bar", None)
-        if isinstance(d, dict) and not self.snap_revert_straight:
+        if isinstance(d, dict) and self.snap_revert_straight:
             d.pop("snap_revert_straight", None)
         if isinstance(d, dict) and self.bottom_bar_reslope:      # 2026-12-21 起缺省开：缺省不进 dump，只有显式关才写出
             d.pop("bottom_bar_reslope", None)
-        if isinstance(d, dict) and not self.bottom_open_edge:
+        if isinstance(d, dict) and self.bottom_open_edge:
             d.pop("bottom_open_edge", None)
-        if isinstance(d, dict) and not self.vline_override_robust_slope:
+        if isinstance(d, dict) and self.vline_override_robust_slope:
             d.pop("vline_override_robust_slope", None)
         if isinstance(d, dict) and not self.column_grid_pages:
             d.pop("column_grid_pages", None)
@@ -611,7 +611,7 @@ class BorderDetectParams(BaseModel):
             d.pop("fat_edge", None)
         if isinstance(d, dict) and self.head_raise_scale == 1.0:
             d.pop("head_raise_scale", None)
-        if isinstance(d, dict) and not self.head_raise_notch:
+        if isinstance(d, dict) and self.head_raise_notch:
             d.pop("head_raise_notch", None)
         if isinstance(d, dict) and self.top_weak_ratio == 0.3:
             d.pop("top_weak_ratio", None)
@@ -619,11 +619,11 @@ class BorderDetectParams(BaseModel):
             d.pop("top_weak_floor", None)
         if isinstance(d, dict) and not self.bottom_weak_ratio:
             d.pop("bottom_weak_ratio", None)
-        if isinstance(d, dict) and not self.bottom_lock_reslope:
+        if isinstance(d, dict) and self.bottom_lock_reslope:
             d.pop("bottom_lock_reslope", None)
-        if isinstance(d, dict) and not self.top_edge_reslope:
+        if isinstance(d, dict) and self.top_edge_reslope:
             d.pop("top_edge_reslope", None)
-        if isinstance(d, dict) and not self.head_raise_clip:
+        if isinstance(d, dict) and self.head_raise_clip:
             d.pop("head_raise_clip", None)
         if isinstance(d, dict) and not self.expected_cols_pages:
             d.pop("expected_cols_pages", None)
@@ -633,7 +633,7 @@ class BorderDetectParams(BaseModel):
             d.pop("crop_fix", None)
         if isinstance(d, dict) and self.edge_half_col:      # 2026-12-21 起缺省开：缺省不进 dump，只有显式关（false）才写出
             d.pop("edge_half_col", None)
-        if isinstance(d, dict) and not self.edge_half_first:
+        if isinstance(d, dict) and self.edge_half_first:
             d.pop("edge_half_first", None)
         if isinstance(d, dict) and not self.vline_overrides:
             d.pop("vline_overrides", None)

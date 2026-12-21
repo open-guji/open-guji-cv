@@ -699,8 +699,8 @@ def test_vline_override_robust_slope_skips_outlier_slope_and_default_unchanged()
     _apply_vline_override(b, [100, 450, 800, 1250], robust_slope=True)
     assert abs(a.verticals[3].slope - 0.0157) < 1e-9          # 旧行为：借最近线（离群斜率）
     assert abs(b.verticals[3].slope - 0.001) < 1e-9           # 开了：借不离群线的斜率
-    assert "vline_override_robust_slope" not in BorderDetectParams().model_dump()
-    assert BorderDetectParams(vline_override_robust_slope=True).model_dump()["vline_override_robust_slope"] is True
+    assert "vline_override_robust_slope" not in BorderDetectParams().model_dump()     # 2026-12-21 起缺省开
+    assert BorderDetectParams(vline_override_robust_slope=False).model_dump()["vline_override_robust_slope"] is False
 
 
 def test_snap_top_to_bar_moves_line_onto_thick_bar_and_keeps_barless_page():
@@ -721,9 +721,9 @@ def test_snap_top_to_bar_moves_line_onto_thick_bar_and_keeps_barless_page():
 def test_head_raise_clip_default_off_not_in_dump():
     """`head_raise_clip`（CV1 12-04）：缺省关、关时不进参数 dump（params_hash 不变）；开了才进。"""
     from open_guji_cv.steps.border_detect import BorderDetectParams as P
-    assert P().head_raise_clip is False
+    assert P().head_raise_clip is True                    # 2026-12-21 起缺省开：缺省不进 dump，显式关才写出
     assert "head_raise_clip" not in P().model_dump()
-    assert P(head_raise_clip=True).model_dump()["head_raise_clip"] is True
+    assert P(head_raise_clip=False).model_dump()["head_raise_clip"] is False
 
 
 # --- open_bottom_edge（2026-12-16，CV2）-------------------------------------------
@@ -761,7 +761,7 @@ def test_bottom_open_edge_param_off_by_default_and_not_in_dump():
     from open_guji_cv.core.engine import params_hash
     from open_guji_cv.steps.border_detect import BorderDetectParams
     P = BorderDetectParams
-    assert P().bottom_open_edge is False
+    assert P().bottom_open_edge is True                   # 2026-12-21 起缺省开：缺省不进 dump，显式关才写出
     assert "bottom_open_edge" not in P().model_dump()
-    assert P(bottom_open_edge=True).model_dump()["bottom_open_edge"] is True
-    assert params_hash(P(bottom_open_edge=True)) != params_hash(P())
+    assert P(bottom_open_edge=False).model_dump()["bottom_open_edge"] is False
+    assert params_hash(P(bottom_open_edge=False)) != params_hash(P())
