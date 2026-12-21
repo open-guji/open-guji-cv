@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（CV1 12-21，用户令；**指纹变更：seal_detect 起过期**，出过 v0.1 的册不重跑；只有真检出新印的页产物会变）：`seal_detect.halftone` 改缺省开（关写 false，缺省开不进参数 dump）。网点斑块印（印色淡被扫成网点）：全上古文 002+012 全册 5 方全真、0 误报；010 前 40 页新检 1 方（010:40，叠图核过为真）；新唐书12、三国志03、汉书12 前 40 页 0 变；史記／脈經／殿本没原图数据未扫（殿本 vol35 p173 卷末淡印这类窄密度区以后也会记一方 crisp）。同日 grid_pitch_auto、grid_outer_fix 看了 010 的 6 页变化页叠图，差别在 12–73px 以内、肉眼分不出好坏，保持缺省关。
+
 
 - PATCH（CV1 12-21，用户令修复开关不许缺省关；**指纹变更：border_detect 起过期**，出过 v0.1 的册不重跑）：`border_detect.grid_lattice_fallback`、`border_detect.grid_text_fit` 改缺省开（关写 false，缺省开不进参数 dump）。两个都只在网格模式的兜底情形生效（点名网格页选不出版框对／开口段没界行可验），4 本书（全上古文010、新唐书12、三国志03、汉书12）单开 A/B 0 页变；全上古文 001 书层早已开 grid_text_fit。同日测完不改缺省的：crop_fix（新唐书12 23/185 页变列号，归文渊阁套书层）、edge_strip（脉经）、fat_edge（全上古文）、grid_half_rules（010 39/180 页变坏，归殿本）、grid_pitch_auto、grid_outer_fix（010 各 3 页变，未定）。
 
