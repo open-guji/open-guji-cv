@@ -271,6 +271,8 @@ class MixedParams:
     flat_fix: bool = False   # 小注线上的扁条：贴在下一格正上方的细横条是书名框/分段的顶边线（标 flat，free_to_cells 配好格位后丢）；下一格也是扁的就是「三」「二」被切开的笔画（并）
     flat_h: float = 0.3      # 细横条高 < 这么多 × 字身
     flat_gap: float = 0.15   # 与下一格间距 ≤ 这么多 × 字身
+    end_line_w: float | None = None  # 缺省关。小注线首／尾格：高 ≤ end_line_h × 字身、墨宽 ≥ 这么多 × 列宽（≈整条线宽以上）＝版框顶／底线（标 flat，不是字）。真「一」宽都在 0.42 列宽以内
+    end_line_h: float = 0.55
     flat_next: float = 0.6   # 下一格高 ≥ 这么多 × 字身 才算正常字（线在字上方）；比这矮就并成一个字
     pair_gap: float = 0.1    # 左右两块拼大字：间隙上限（× 列宽）
     pair_h: float = 0.4      # 两块各自高过这么多（× 列宽）才拼：小注字矮
@@ -447,6 +449,18 @@ def _flat_fix(segs: list[tuple[int, int]], em: float, prm: "MixedParams") -> lis
     return out
 
 
+def _end_lines(segs: list[tuple[int, int, bool]], img: np.ndarray, em: float, wc: int,
+               prm: "MixedParams") -> list[tuple[int, int, bool]]:
+    """小注线首格／尾格若是又宽又扁的横条（版框顶／底线贴着第一／最后一个字），标 flat。"""
+    out = list(segs)
+    for i in {0, len(out) - 1}:
+        y0, y1, fl = out[i]
+        xs = np.flatnonzero(img[y0:y1].any(0))
+        if len(xs) and not fl and y1 - y0 <= prm.end_line_h * em and xs[-1] + 1 - xs[0] >= prm.end_line_w * wc:
+            out[i] = (y0, y1, True)
+    return out
+
+
 def segment_mixed(cimg: np.ndarray, prm: MixedParams = MixedParams(), min_ink_frac: float = 0.03) -> list[Cell]:
     """混排列图 → 读序的字框：大字段切大字，其余段按小注切。"""
     h, wc = cimg.shape
@@ -482,6 +496,8 @@ def segment_mixed(cimg: np.ndarray, prm: MixedParams = MixedParams(), min_ink_fr
             segs = [(y0, y1, False) for y0, y1 in cut_line(img.sum(1), em)]
             if prm.flat_fix and kind != "big":
                 segs = _flat_fix([(y0, y1) for y0, y1, _ in segs], em, prm)
+            if prm.end_line_w and kind != "big" and segs:
+                segs = _end_lines(segs, img, em, wc, prm)
             for y0, y1, flat in segs:
                 part = img[y0:y1]
                 xs = np.flatnonzero(part.any(0))
