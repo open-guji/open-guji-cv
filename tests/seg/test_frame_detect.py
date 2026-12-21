@@ -111,3 +111,14 @@ def test_recall_is_superset_and_marks_only_added_weak():
     b = detect_column(g, 0, 190, 0, g.shape[0], FrameDetectParams(circle=False, recall=True))
     assert [(f.x0, f.y0, f.x1, f.y1) for f in b.frames[:len(a.frames)]] == [(f.x0, f.y0, f.x1, f.y1) for f in a.frames]
     assert not any(f.weak for f in a.frames) and len(b.frames) == len(a.frames)
+
+
+def test_recall_x_tol_hidden_when_off_and_only_widens_second_pass():
+    """recall_x_tol 缺省 0：不进 dump；开了才出现。偏位框（左边偏出半行中线 ±12 以外）只有二遍放宽窗口才找得到，找到的标 weak。"""
+    assert "recall_x_tol" not in FrameDetectParams(recall=True).model_dump()
+    assert FrameDetectParams(recall=True, recall_x_tol=20).model_dump()["recall_x_tol"] == 20
+    g, _ = _col(n=3)
+    a = detect_column(g, 0, 190, 0, g.shape[0], FrameDetectParams(circle=False, recall=True))
+    b = detect_column(g, 0, 190, 0, g.shape[0], FrameDetectParams(circle=False, recall=True, recall_x_tol=20))
+    assert [(f.x0, f.y0, f.x1, f.y1) for f in b.frames[:len(a.frames)]] == [(f.x0, f.y0, f.x1, f.y1) for f in a.frames]
+    assert not any(f.weak for f in b.frames[:len(a.frames)])
