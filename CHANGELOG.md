@@ -19,6 +19,12 @@
 - PATCH（用户 12-21 令：修复开关不许缺省关，决策卡选「两个都缺省开」）：`column_geometry.col_kind_relax` 与 `border_detect.bottom_bar_reslope` 改**缺省开**，关写 `…: false`，缺省不进参数 dump。已知风险（用户知情）：relax 曾使全上古文 007 等密墨本贴边正文列误判版心整列 cells=0（94 列，其中部分是真版心）；reslope 在 005 全册 164 页有 43 页下框变动未逐页审，005:30 已知变差（SGW 判）。需关的页/书写 `false`。**指纹变更：column_geometry、border_detect 起过期（各书）。**
 - PATCH（用户 12-21 令：修复开关不许缺省关）：`border_detect.edge_half_col`（页缘半列）改**缺省开**，关写 `edge_half_col: false`（只在末线沿线墨不连续、末列≤0.8倍列距、末列＋页图边余白∈[0.7,1.05]倍时把末线挪到页图边）。实测：汉书12 81页只动 12:20/22/28/36（与人核≤1px）、13册只动 13:18、全上古文010 180页 0页变。**指纹变更：border_detect 起过期（各书，只有满足形态的页产物会变）；缺省不进参数 dump。**
 
+## [0.12.2] - 2026-12-21
+
+- cell_cut.flat_keep（CV2 c1976ba7，缺省空＝产物逐字节不变）：按格人定被标线的格不是线（取消 flat）或仍当线（drop，rule_seg=-2，flat_blank 下配好再丢）；free_to_cells 认 rule_seg=-2。字貫手钉 9 格用。
+- 指纹变更：cell_cut、free_to_cells 起过期（参数类加字段；缺省空时产物不变，刻本链产物不变，不登 code_equiv）。
+- 只从 v0.12.1 带这一笔；dev 上 edge_half_col／col_kind_relax／bottom_bar_reslope／border_detect 九开关缺省开、edge_noref、lib_emb_cache、AI 否决读口、flat_bar_veto 等未带，另发。
+
 ## [0.12.1] - 2026-12-21
 
 - PATCH：补登 code_equiv（seg.patch_line / cell_shrink、row_segment 对 v0.11.42 逐字节等价），避免未用新开关的书被判 cell_shrink/row_segment 过期。无算法改动。
