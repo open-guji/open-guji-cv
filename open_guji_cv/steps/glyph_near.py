@@ -133,14 +133,14 @@ class GlyphNearParams(BaseModel):
     （`groups` 也空才算不跑）。"""
     methods_sha: str = ""
     """自动填：各组各方法的模型目录指纹（`near_methods.method_fingerprint`），yaml 里不用写。"""
-    alt_columns: bool = False
-    """备选切法列（`glyph_match.alt_columns`，row_segment `alt_cut`）也跑 3b（2026-11-29）。缺省关，**只在开时进参数指纹**，没开的书逐位不变。"""
+    alt_columns: bool = True
+    """备选切法列（`glyph_match.alt_columns`，row_segment `alt_cut`）也跑 3b（2026-11-29）。2026-12-21 起缺省开（没有备选列的书产物逐位不变）；**缺省不进参数指纹，写 false 才进**。"""
     _skipped: tuple = PrivateAttr(default=())
 
     @model_serializer(mode="wrap")
     def _drop_alt_off(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and not d.get("alt_columns"):
+        if isinstance(d, dict) and d.get("alt_columns"):
             d.pop("alt_columns", None)
         return d
     """`book_params` 按登记表 `handling.methods` 跳过的「组:方法」（不进参数指纹；run_page 抄进 `PageNear.skipped_methods`）。"""
