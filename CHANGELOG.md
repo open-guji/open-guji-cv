@@ -8,6 +8,14 @@
 
 ## [未发版]
 
+## [0.11.42] - 2026-12-21
+
+> 发版说明（CV0）：PATCH，从 v0.11.41 切＋cherry-pick CV2 e17f54d7、e3bbe5a8。配底库 b42、manager ≥0.8.23。
+> - **指纹变更：free 版式 free_to_cells 起过期**（幼學、字貫；两项缺省关，代码改了按真变化）。刻本链 0 步变。
+> - `free_to_cells.pair_best`（缺省关）：框线标记时在「配好再丢／先丢再配」里挑格位界单调、两线行重叠多的。
+> - `free_to_cells.flat_blank`（缺省关）：cell_cut 标的框线不丢、留在格位里记 blank。字貫册 3/4 重切用。
+> - 未带 dev 上 e85be10b（row_segment.end_ink_absorb）、a16913b2（patch_line_erase keep_ring）：刻本链 row_segment／cell_shrink 指纹变、未登 code_equiv，待作者补登后随下一版。
+
 ## [0.11.41] - 2026-12-21
 
 > 发版说明（CV2）：PATCH，从 v0.11.40 切、只带两个纯评测提交，**指纹不变**（check_fp_change --base v0.11.40：0 步变）。起因：GM2 12-21，脉經册 1 cut-2d 整册单反复失联，改页段跑再合并。
