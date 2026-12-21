@@ -137,6 +137,12 @@ def strong_ink(ink: np.ndarray, em: float, min_area: float = 0.01) -> np.ndarray
     return keep[lab]
 
 
+def max_cc(ink: np.ndarray) -> float:
+    """窗内最大连通块的面积（px²）：字有成片笔画（大连通块），印泥斑／污点簇只有零碎小块。"""
+    lab, n = ndi.label(ink, structure=np.ones((3, 3)))
+    return float(ndi.sum(ink, lab, range(1, n + 1)).max()) if n else 0.0
+
+
 def empty_windows(ink: np.ndarray, cuts: list[tuple[int, int]], em: float, min_frac: float = 0.02) -> list[int]:
     """窗里「字的笔画块」墨量 < min_frac×em² 的窗序号（空窗）。参校字串比真字多（后汉书 20:63:3 参校 8 字、真字 3 字），
     DP 会把多出的字摆进无墨区（只有碎点）——任一窗空就整列不用。"""
