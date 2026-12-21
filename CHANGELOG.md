@@ -8,6 +8,10 @@
 
 ## [未发版]
 
+## [0.12.1] - 2026-12-21
+
+- PATCH：补登 code_equiv（seg.patch_line / cell_shrink、row_segment 对 v0.11.42 逐字节等价），避免未用新开关的书被判 cell_shrink/row_segment 过期。无算法改动。
+
 ## [0.12.0] - 2026-12-21
 
 > 发版说明（WYG 复盘线，P0 前移修复收口；从 dev 6cd1e858 切，用户 12-20 令 P0/P1 全开；配底库 b42、manager ≥0.8.47）。
