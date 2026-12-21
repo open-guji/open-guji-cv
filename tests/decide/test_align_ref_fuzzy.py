@@ -68,8 +68,8 @@ def test_page_edge_tail_takes_only_window_head():
 
 
 def test_params_off_keeps_dump_unchanged():
-    d = AlignRefParams(corpus="x").model_dump()     # 缺省开（12-21）：缺省值全不进 dump
+    d = AlignRefParams(corpus="x").model_dump()
     for k in ("fuzzy_replace", "fuzzy_max_len", "fuzzy_topk", "fuzzy_min_sim", "fuzzy_chars_sim"):
         assert k not in d
-    d2 = AlignRefParams(corpus="x", fuzzy_replace=False).model_dump()
-    assert d2["fuzzy_replace"] is False
+    d2 = AlignRefParams(corpus="x", fuzzy_replace=True).model_dump()
+    assert d2["fuzzy_replace"] is True and d2["fuzzy_chars_sim"] == 0.9

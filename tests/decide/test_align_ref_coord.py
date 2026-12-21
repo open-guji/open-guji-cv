@@ -131,8 +131,8 @@ def test_title_trust_overrides_strong_conflict_but_not_blank_with_glyph():
     assert _coord_conflict(recs, legacy, {}, title=True)                  # 强冲突：照旧退回
     assert _coord_conflict(recs, legacy, {}, title=True, trust=True) == ""
     assert _coord_conflict([("x3", 3, None, "", 3.0)], {}, {"x3": "據"}, title=True, trust=True)
-    assert "coord_title_trust" not in AlignRefParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert AlignRefParams(coord_title_trust=False).model_dump()["coord_title_trust"] is False
+    assert "coord_title_trust" not in AlignRefParams().model_dump()
+    assert AlignRefParams(coord_title_trust=True).model_dump()["coord_title_trust"] is True
 
 
 def test_title_column_ignores_isolated_weak_conflicts():
@@ -342,8 +342,8 @@ def test_relaxed_order_fit_only_for_roster_columns():
 
 
 def test_coord_relaxed_off_not_in_params_dump():
-    assert "coord_relaxed" not in AlignRefParams(corpus="x").model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert AlignRefParams(corpus="x", coord_relaxed=False).model_dump()["coord_relaxed"] is False
+    assert "coord_relaxed" not in AlignRefParams(corpus="x").model_dump()
+    assert AlignRefParams(corpus="x", coord_relaxed=True).model_dump()["coord_relaxed"] is True
 
 
 def test_shift_needs_pair_lets_one_sided_neighbor_match_pass():
@@ -359,8 +359,8 @@ def test_shift_needs_pair_lets_one_sided_neighbor_match_pass():
     assert _coord_conflict(recs, legacy, {}, shift_needs_pair=True) == ""      # 开：单边对上，放行
     shifted = dict(legacy, x7=AlignRec(id="x7", col=3, slot=7, align_char="相", align_op="equal", ref_run=1))
     assert _coord_conflict(recs, shifted, {}, shift_needs_pair=True)            # 邻格也错开：真错一位，退回
-    assert "coord_shift_needs_pair" not in AlignRefParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert AlignRefParams(coord_shift_needs_pair=False).model_dump()["coord_shift_needs_pair"] is False
+    assert "coord_shift_needs_pair" not in AlignRefParams().model_dump()
+    assert AlignRefParams(coord_shift_needs_pair=True).model_dump()["coord_shift_needs_pair"] is True
 
 
 def test_pair_no_sub_keeps_neighbor_shift_on_jiazhu_half_cells():
@@ -372,8 +372,8 @@ def test_pair_no_sub_keeps_neighbor_shift_on_jiazhu_half_cells():
     legacy["x14a"] = AlignRec(id="x14a", col=3, slot=14, align_char="闕", align_op="equal", ref_run=1)
     assert _coord_conflict(recs, legacy, {}, shift_needs_pair=True) == ""                     # 两格互证：放过
     assert _coord_conflict(recs, legacy, {}, shift_needs_pair=True, pair_no_sub=True)          # 半格照原判：退回
-    assert "coord_pair_no_sub" not in AlignRefParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert AlignRefParams(coord_pair_no_sub=False).model_dump()["coord_pair_no_sub"] is False
+    assert "coord_pair_no_sub" not in AlignRefParams().model_dump()
+    assert AlignRefParams(coord_pair_no_sub=True).model_dump()["coord_pair_no_sub"] is True
 
 
 def test_pair_only_drops_only_conflicting_cell():
@@ -397,8 +397,8 @@ def test_pair_only_drops_only_conflicting_cell():
     assert _pair_only_recs(recs, leg({"x5": recs[5][3]})) is None                  # 现役字是邻格坐标字：整列错位迹象
     assert _pair_only_recs(recs[:3], leg({"x3": "一"})) is None                    # 全同格不足 3
     assert _pair_only_recs(recs, leg({})) is None                                  # 没有冲突
-    assert "coord_conflict_pair_only" not in AlignRefParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert AlignRefParams(coord_conflict_pair_only=False).model_dump()["coord_conflict_pair_only"] is False
+    assert "coord_conflict_pair_only" not in AlignRefParams().model_dump()
+    assert AlignRefParams(coord_conflict_pair_only=True).model_dump()["coord_conflict_pair_only"] is True
 
 
 def test_drop_bad_keeps_column_when_many_agree():
@@ -428,8 +428,8 @@ def test_drop_bad_keeps_column_when_many_agree():
     sparse["x1"] = AlignRec(id="x1", col=3, slot=1, align_char="撰", align_op="equal", ref_run=1)
     sparse["x2"] = AlignRec(id="x2", col=3, slot=2, align_char="周", align_op="equal", ref_run=1)       # 两格冲突、零全同
     assert _drop_bad_recs(recs, sparse) is None
-    assert "coord_conflict_drop_bad" not in AlignRefParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert AlignRefParams(coord_conflict_drop_bad=False).model_dump()["coord_conflict_drop_bad"] is False
+    assert "coord_conflict_drop_bad" not in AlignRefParams().model_dump()
+    assert AlignRefParams(coord_conflict_drop_bad=True).model_dump()["coord_conflict_drop_bad"] is True
 
 
 def test_use_coord_char_rewrites_legacy_conflict_cell():
@@ -465,8 +465,8 @@ def test_legacy_line_guard_flags_chars_borrowed_from_other_lines():
     assert (leg["7:8"].align_char, leg["7:8"].align_op, leg["7:8"].ref_run) == ("十", "replace", 1)
     assert (leg["6:16"].align_char, leg["6:16"].align_op) == ("正", "equal")      # 坐标没给字：不动
     assert res.coord_note.endswith("现役跨行借字 2 格（改坐标字 1）")
-    assert "coord_legacy_line_guard" not in AlignRefParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert AlignRefParams(coord_legacy_line_guard=False).model_dump()["coord_legacy_line_guard"] is False
+    assert "coord_legacy_line_guard" not in AlignRefParams().model_dump()
+    assert AlignRefParams(coord_legacy_line_guard=True).model_dump()["coord_legacy_line_guard"] is True
 
 
 # ── coord_circle_ext（2026-11-12，GUJI-767：史記 ○ 对位补强）──────────────────
@@ -507,8 +507,8 @@ def test_column_units_marks_note_cell_with_two_circles():
 
 
 def test_circle_ext_off_not_in_params_dump():
-    assert "coord_circle_ext" not in AlignRefParams(corpus="x").model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert AlignRefParams(corpus="x", coord_circle_ext=False).model_dump()["coord_circle_ext"] is False
+    assert "coord_circle_ext" not in AlignRefParams(corpus="x").model_dump()
+    assert AlignRefParams(corpus="x", coord_circle_ext=True).model_dump()["coord_circle_ext"] is True
 
 
 def test_ref_hint_records_dp_cells_without_glyph_evidence_and_changes_nothing_else(tmp_path, monkeypatch):
