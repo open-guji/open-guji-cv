@@ -98,6 +98,18 @@ def test_lost_bar_ignores_frame_bar_in_guard():
     assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=2.0)) == (30, 60)
 
 
+def test_lost_bar_tall_wide_stroke_is_not_bar():
+    """邻字的长撇捺：外接框宽≥2×框宽但不扁（高≥宽/2），不算横条——不能被掩掉后让保护／贴墨判成别的结果（全上古 010 p170:10:3）。"""
+    g = np.full((300, 1900), 255, np.uint8)
+    g[40:290, 30:33] = 0                                  # 左界行（伸出框上下）
+    for k in range(120):                                  # 斜粗笔：宽 ~120、高 ~120，穿过框
+        g[100 + k, 60 + k:70 + k] = 0
+    ink = g < 128
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    box = (28, 90, 70, 230)
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams()) == side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=0))
+
+
 def test_lost_bar_default_not_in_hash_off_is():
     d = CellShrinkParams().model_dump(context={"hash": True})
     assert "lost_bar" not in (d.get("side_rule_trim") or {})
