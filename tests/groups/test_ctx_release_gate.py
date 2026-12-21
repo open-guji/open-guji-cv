@@ -72,6 +72,7 @@ def _fold(via, strong, ch, machine, ref=None, **kw):
     rec = AdmitRec(id=f"{B}:1:1", slot=1, admit=False, char=machine, doubts=[], channel=None, provenance="",
                    evidence={"group": {"id": "ry", "solvers": [{"solver": "ctx", "char": ch, "why": "agree", "via": via,
                                                                 **({"strong": True} if strong else {})}]}})
+    kw.setdefault("fold_ctx_strong", False)      # fold_ctx_strong 缺省已开（12-21），本文件按 strong 参数逐例传
     p = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",), fold_ref_char=False, fold_ctx_vias=["ctx_l3"], **kw)
     n = _fold_pass(p, [ColumnAdmit(col=1, chars=[rec])], {rec.id: (ref, None)} if ref else {}, None, store=RulingStore.__new__(RulingStore))
     return n, rec

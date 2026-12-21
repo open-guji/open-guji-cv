@@ -160,6 +160,6 @@ def test_late_pass_only_unjudged(monkeypatch):
 
 def test_late_flag_default_off_not_in_dump():
     p = SeedAdmitParams()
-    assert p.group_flow_hou_shape_late is False
+    assert p.group_flow_hou_shape_late is True     # 缺省开（12-21）
     assert "group_flow_hou_shape_late" not in p.model_dump()
-    assert SeedAdmitParams(group_flow_hou_shape_late=True).model_dump()["group_flow_hou_shape_late"] is True
+    assert SeedAdmitParams(group_flow_hou_shape_late=False).model_dump()["group_flow_hou_shape_late"] is False

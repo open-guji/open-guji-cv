@@ -250,8 +250,10 @@ def test_skip_half_follows_seed_admit(tmp_path, fb):
     book = make_book("tbook", params={"glyph_vis": {"enabled": True}, "seed_admit": {"group_flow_llm_skip_half": True}})
     ctx = make_ctx(tmp_path, book)
     assert ctx.params_for(STEPS["glyph_vis"]).skip_half is True
-    ctx2 = make_ctx(tmp_path / "b", make_book("tbook", params={"glyph_vis": {"enabled": True}}))
+    ctx2 = make_ctx(tmp_path / "b", make_book("tbook", params={"glyph_vis": {"enabled": True}, "seed_admit": {"group_flow_llm_skip_half": False}}))
     assert ctx2.params_for(STEPS["glyph_vis"]).skip_half is False
+    ctx3 = make_ctx(tmp_path / "c", make_book("tbook", params={"glyph_vis": {"enabled": True}}))
+    assert ctx3.params_for(STEPS["glyph_vis"]).skip_half is True      # seed_admit 该开关缺省开（12-21）
 
 
 def test_star_groups_expand_to_book_near_groups(tmp_path):
