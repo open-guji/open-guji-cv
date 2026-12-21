@@ -7,5 +7,16 @@ params:
     inner_frame_cut: false    # 整页拟双边版框内框细线是格网版式的做法；自由版式列图不是射影列，逆映射也不同
     inner_frame_profile: false
     seal_flag: false          # 自由版式没有印章定位（seals 槽空）；没 seals 时退回的旧墨点密度判据把密排小注整片当印（幼學 126 页 3.8 万格），先关
+    # 2026-12-21（CV2）cell_shrink 一批开关改缺省开（刻本／写本 A/B 变坏 0）；本套书（自由版式：幼學、字貫）没有金标、没量过，保持旧行为，免得顺带动现有基线：
+    # 夹注（雙行小注）类、划痕空格、字头归格、框线生长、列端重收都是按版框刻本／写本的量法。要开的册自己在册配置写 true。
+    jiazhu_end_halves: false
+    jiazhu_strip_rules: false
+    jiazhu_keep_residue: false
+    jiazhu_tail_whole: false
+    jiazhu_empty_half: false
+    frame_line_grow: false
+    end_frame_refit: false
+    partition_head_keep: false
+    scratch_empty: false
   char_decide:
     occluded_gate: false      # 同上：遮挡闸没 seals 就退回墨点密度判据，幼學 3.8 万格误拦成 occluded

@@ -57,6 +57,7 @@ class CellTraitsParams(BaseModel):
     alt_columns: bool = True
     """备选切法列（`char_index.alt_columns`）也出特征（2026-11-29）：按备选字块图、备选 cells 量；同字参照与墨量中位沿用主切法那页的。
     2026-12-21 起缺省开（没有备选列的书产物逐位不变）；**缺省不进参数指纹，写 false 才进**。"""
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：CV4 的 3d 特征口径（降 residue 旗到 0.3），影响放行侧误报／漏报的权衡，须过 CV4 的 cell-traits 金标复核，不由 CV2 单方面缺省开；已交 CV4。**
     residue_touch: bool = False
     """residue 只认贴着字块上／下边的块，不贴边的孤立墨点记进 stain 证据 `speck`，edge_blob 旗降到 0.3（2026-11-29，
     dataset `cell-traits/gold` v1：Sheldon 人裁 residue 误报多是背景污点）。缺省关，**只在开时进参数指纹**。"""

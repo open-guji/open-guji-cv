@@ -312,15 +312,15 @@ def test_quality_hold_alt_scores_alt_boxes_and_records_holds(monkeypatch):
     assert [(a.col, a.alt_id, [q.slot for q in a.cells_quality], [f.hold for f in a.cells_foreign]) for a in man.alt_quality] \
         == [(1, "a1", [2], [True])]
     assert [q.slot for q in man.columns[0].cells_quality] == [1]                        # 主切法记录不变
-    man = _alt_gate(monkeypatch, main, alt)
-    assert man.alt_quality == []                                                       # 缺省关：不量备选
+    man = _alt_gate(monkeypatch, main, alt, quality_hold_alt=False)
+    assert man.alt_quality == []                                                       # 写 false：不量备选（缺省开，2026-12-21）
 
 
 def test_quality_hold_alt_params_and_manifest_dump():
     from open_guji_cv.gates.cut_gate import CutGateParams
     from open_guji_cv.products.kinds.row_segment_gate import AltQualityCol, RowSegmentGateManifest
-    assert "quality_hold_alt" not in CutGateParams(cell_quality="cellq_v1").model_dump(mode="json")
-    assert CutGateParams(cell_quality="cellq_v1", quality_hold_alt=True).model_dump(mode="json")["quality_hold_alt"] is True
+    assert "quality_hold_alt" not in CutGateParams(cell_quality="cellq_v1").model_dump(mode="json")        # 缺省开：不进 dump
+    assert CutGateParams(cell_quality="cellq_v1", quality_hold_alt=False).model_dump(mode="json")["quality_hold_alt"] is False
     assert "quality_hold_alt" not in CutGateParams(cell_quality="", quality_hold_alt=True).model_dump(mode="json")      # 模型关着没意义
     m = RowSegmentGateManifest(page=1, admitted=True)
     assert "alt_quality" not in m.model_dump(mode="json")

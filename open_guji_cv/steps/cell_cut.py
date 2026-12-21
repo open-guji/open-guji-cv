@@ -39,6 +39,7 @@ class CellCutParams(BaseModel):
     edge_band: int = 25            # 列上下两端这么高内的长横墨（分栏线、框线）不当字
     edge_line: int = 150           # 横墨连续这么长才算线（px）
     mixed_below: float = 0.5       # 1.4 起：按字形认出的大字行占有墨行不到这么多的栏是混排栏（大字夹小注），按字形切
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只对 free 版式（free_to_cells：幼學、字貫）有意义，别的套书不读；真「一」被丢有已知代价（见 cv2-zg-free-layout 记录），无金标，未量，留 ZG／幼學书层。**
     flat_fix: bool = False         # 混排栏小注线：贴在下一格正上方的细横条＝书名框顶边（格标 rule_seg=-1，free_to_cells 配格位后丢）；与下一个扁格合起来不超一字＝三/二被拆开的笔画（并）
     end_line_w: float | None = None  # 混排栏小注线首／尾格是 ≥ 这么多 × 列宽的扁横条＝版框顶／底线：标 rule_seg=-1，free_to_cells 配格位后丢（缺省关；字貫册3 AI 判坏的 63 格里 37 个，真「一」宽 ≤0.42 列宽）
     seam_vr: float | None = None   # 混排栏：认出的大字区中缝很空且很高＝2×2／2×3 小注块，不当大字头（缺省关；建议 0.22，字貫册10 盲标假字头）

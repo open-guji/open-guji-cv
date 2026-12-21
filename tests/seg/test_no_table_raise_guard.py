@@ -8,6 +8,6 @@ def _dump(**kw):
 
 
 def test_default_off_and_hash_neutral():
-    assert RowSegmentParams().no_table_raise_guard is False
+    assert RowSegmentParams().no_table_raise_guard is True            # 2026-12-21 起缺省开：开着不进 dump，写 false 才进
     assert "no_table_raise_guard" not in _dump()
-    assert "no_table_raise_guard" in _dump(no_table_raise_guard=True)
+    assert "no_table_raise_guard" in _dump(no_table_raise_guard=False)

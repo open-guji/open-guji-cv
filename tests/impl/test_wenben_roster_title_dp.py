@@ -17,8 +17,9 @@ def _col(items_y):
 
 
 def test_default_off_and_not_in_dump():
-    assert RowSegmentParams().roster_title_dp is False
+    assert RowSegmentParams().roster_title_dp is True                  # 2026-12-21 起缺省开：开着不进 dump，写 false 才进
     assert "roster_title_dp" not in RowSegmentParams().model_dump()
+    assert RowSegmentParams(roster_title_dp=False).model_dump()["roster_title_dp"] is False
 
 
 def test_off_keeps_wrong_cuts():
@@ -108,12 +109,11 @@ def test_worse_cut_guard():
 def test_guard_switches_default_off_and_not_in_dump():
     """护栏挂缺省关的新子键：已开 roster_title_dp／jiazhu_pair_wide_aspect 的册行为与参数哈希都不变（CV0 12-17）。"""
     p = RowSegmentParams()
-    assert p.roster_title_dp_guard is False and p.jiazhu_wide_guard is False
+    assert p.roster_title_dp_guard is True and p.jiazhu_wide_guard is True      # 2026-12-21 起缺省开（护栏随主开关一起开）
     d = p.model_dump()
     assert "roster_title_dp_guard" not in d and "jiazhu_wide_guard" not in d
-    on = RowSegmentParams(roster_title_dp=True, jiazhu_pair_wide_aspect=1.5)
-    assert "roster_title_dp_guard" not in on.model_dump() and "jiazhu_wide_guard" not in on.model_dump()
-    assert RowSegmentParams(jiazhu_wide_guard=True).model_dump()["jiazhu_wide_guard"] is True
+    off = RowSegmentParams(roster_title_dp_guard=False, jiazhu_wide_guard=False)
+    assert off.model_dump()["roster_title_dp_guard"] is False and off.model_dump()["jiazhu_wide_guard"] is False
 
 
 def test_title_dp_guard_only_when_on():

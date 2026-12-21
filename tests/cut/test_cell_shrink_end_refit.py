@@ -60,8 +60,9 @@ def test_dotted_line_fragments_not_taken():
 
 
 def test_switch_off_not_dumped():
-    assert "end_frame_refit" not in CellShrinkParams().model_dump()
-    assert CellShrinkParams(end_frame_refit=True).model_dump()["end_frame_refit"] is True
+    assert "end_frame_refit" not in CellShrinkParams().model_dump()           # 2026-12-21 起缺省开：开着不进 dump
+    assert CellShrinkParams().end_frame_refit is True
+    assert CellShrinkParams(end_frame_refit=False).model_dump()["end_frame_refit"] is False
 
 
 def test_clip_keeps_loose_ink_in_box():

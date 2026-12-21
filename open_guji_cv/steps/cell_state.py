@@ -44,6 +44,7 @@ class CellStateParams(BaseModel):
     """开不开 4c（书级）。缺省开（2026-11-28）；收尾必需读它，关了收尾拒跑。"""
     seed: dict = Field(default_factory=dict)
     """探测器读的 seed_admit 参数摘要，**自动填**（`SEED_FIELDS`），进参数指纹。"""
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：备选切法通道（row_segment.alt_cut → align_ref alt_select: admit）的下游，属「新通道放行」类，放行门槛不放宽；alt_cut 在文渊阁组层开，本项随 alt_cut 在同层开，别的书没有备选列、开了无用。**
     alt_columns: bool = False
     """备选切法列（row_segment `alt_cut`）也出格况（2026-11-29，CV4；此前备选列准入读的是主切法同号格的探测值，框不同的格会读错）。
     缺省关；**只在开时进参数指纹**，没开的书逐位不变。"""
