@@ -83,3 +83,21 @@ def test_stroke_touching_rule_not_trimmed():
     ink[210:290, 140:180] = True             # 字的右半
     _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
     assert side_rule_trim_box(ink, lab, st, (108, 195, 185, 305), SideRuleTrimParams()) is None
+
+
+def test_lost_bar_ignores_frame_bar_in_guard():
+    """列窗外扩后字框上沿咬进版框上横条几行：横条算成框外丢墨把保护触发，界行没收（脉经 1:47:4:head:1）。lost_bar 缺省关。"""
+    g = np.full((200, 1900), 255, np.uint8)
+    g[40:80, 30:60] = 0                                   # 字
+    g[40:200, 66:69] = 0                                  # 界行（上端离横条 2 行，不连）
+    g[30:38, :] = 0                                       # 版框上横条（整页宽）
+    ink = g < 128
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    box = (28, 31, 70, 85)                                # 上沿咬进横条 7 行
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams()) != (30, 60)          # 缺省：横条撑着框
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=2.0)) == (30, 60)
+
+
+def test_lost_bar_off_not_in_hash():
+    d = CellShrinkParams().model_dump(context={"hash": True})
+    assert "lost_bar" not in (d.get("side_rule_trim") or {})
