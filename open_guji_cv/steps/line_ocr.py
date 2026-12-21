@@ -14,7 +14,7 @@ from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.free_layout import FreeColumns, FreeOcrLines, OcrLineRec
 from ..impl.free import free_ocr
-from ..impl.free.free_cells import column_span
+from ..impl.free.free_span import column_span
 from ..impl.free.free_rectify import rectify_gray
 
 
@@ -30,7 +30,7 @@ class LineOcrStep(Step):
     spec = StepSpec(
         id="line_ocr", title="2a 列内识别行（自由版式，可选）", version="1.0", unit="page",
         consumes=("raw_page", "layout_blocks", "free_columns"), produces=("free_ocr_lines",), params=LineOcrParams,
-        code_deps=("open_guji_cv.impl.free.free_ocr", "open_guji_cv.impl.free.free_cells", "open_guji_cv.impl.free.free_rectify"),
+        code_deps=("open_guji_cv.impl.free.free_ocr", "open_guji_cv.impl.free.free_span", "open_guji_cv.impl.free.free_rectify"),
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:

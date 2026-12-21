@@ -86,7 +86,7 @@ class CellCutStep(Step):
         id="cell_cut", title="2d 列内切字（自由版式）", version="1.5", unit="page",
         consumes=("raw_page", "layout_blocks", "free_columns"), produces=("free_cells",), params=CellCutParams,
         optional_consumes=("free_ocr_lines",), optional_consumes_when=(("free_ocr_lines", "use_ocr"),),
-        code_deps=("open_guji_cv.impl.free.free_cells", "open_guji_cv.impl.free.free_columns",
+        code_deps=("open_guji_cv.impl.free.free_cells", "open_guji_cv.impl.free.free_span", "open_guji_cv.impl.free.free_columns",
                    "open_guji_cv.impl.free.free_blocks", "open_guji_cv.impl.free.free_rectify"),
         parallel_safe=True,
     )

@@ -291,13 +291,33 @@ def gap_terms(body: np.ndarray, *, cap: float, min_area: int = 30) -> tuple[np.n
     return cross, np.minimum(dist, cap) / max(cap, 1.0)
 
 
+def _snap_cuts_to_gaps(prof: np.ndarray, cuts: list[int], pitch: float, reach: float) -> list[int]:
+    """内部切线各自挪到 ± reach × pitch 内最空（墨量最少，并列取离原位近的）的缝上；
+    相邻线间距不得小于 0.75 pitch。两端不动。"""
+    out = list(cuts)
+    r = int(reach * pitch)
+    sm = np.convolve(prof, np.ones(9) / 9, "same")
+    for i in range(1, len(out) - 1):
+        a, b = max(out[i - 1] + int(0.75 * pitch), out[i] - r), min(out[i + 1] - int(0.75 * pitch), out[i] + r)
+        if b <= a:
+            continue
+        seg = sm[a:b + 1]
+        lo = seg.min()
+        cand = np.flatnonzero(seg <= lo + 0.05 * (sm.max() + 1e-9))
+        x = a + int(cand[np.argmin(np.abs(a + cand - out[i]))])
+        if sm[x] < 0.7 * sm[out[i]]:
+            out[i] = x
+    return out
+
+
 def grid_columns(ink: np.ndarray, lines: np.ndarray, *, pitch: float | None, n: int | None,
                  spine: str | None = None, spine_margin: int = 150, line_bonus: float = 3.0,
                  line_full: float = 0.05, reg: float = 4.0, cover: float = 1.0,
                  seam_band: float = 0.08, width: tuple[float, float] = (0.8, 1.2),
                  fixed_ends: bool = False, cross: float = 0.0, center: float = 0.0, center_cap: float = 0.15,
                  rule_min: float = 0.0, snap: float = 0.3, rule_off: float = 0.2, rule_hit: float = 0.5,
-                 rule_keep: float = 0.4, rule_band: int = 8, rules: np.ndarray | None = None) -> BlockColumns:
+                 rule_keep: float = 0.4, rule_band: int = 8, rules: np.ndarray | None = None,
+                 snap_gap: float | None = None) -> BlockColumns:
     """块（ink、lines 已裁到块）→ 等宽网格的列。`lines` 是 `free_blocks.thin_vlines` 的细竖线强度。
     `rules`：认界栏用的竖线图（可接上虚线的断口），缺省同 `lines`；排网格只用 `lines`——接断口的图
     会把一列字的竖画连成「线」，网格就被拉歪（Sheldon 10-28 p13、p15）。
@@ -354,6 +374,8 @@ def grid_columns(ink: np.ndarray, lines: np.ndarray, *, pitch: float | None, n: 
     if best is None:                                # 块比一列还窄
         best = (0.0, 1, [0, w - 1])
     _, m, cuts = best
+    if snap_gap and len(cuts) > 2:
+        cuts = _snap_cuts_to_gaps(prof, cuts, pitch, snap_gap)
     if fixed_ends:
         pitch = w / float(m)
     ys = np.arange(h)
