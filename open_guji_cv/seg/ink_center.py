@@ -11,6 +11,8 @@
 正文列与首末半列之间 = 正文列心线 ± 半个列距；版框线（最外两条）合理就不动，交叉／离邻线不合理时按邻线 ± 一个列距重摆。
 重定后正文列宽出 [`W_LO`, `W_HI`] 倍中位列距就整页放弃（原样不动）。
 
+再加两道护栏（rev 3）：界行沿线穿字密度 < `CROSS_MIN`（真发丝线，024 p10 型）不动；重定后穿字密度没降到 `MIN_GAIN` 倍以下不采纳。
+
 已知局限：小注页（引文夹注、行距不一）上 CV2 量法本身受小注半宽偏位影响，p12 等页页分降不到 0.05 以下。
 """
 
@@ -26,7 +28,9 @@ W_LO, W_HI = 0.70, 1.35   # 重定后列宽相对中位列宽的允许范围
 SP_LO, SP_HI = 0.80, 1.20   # 相邻列心距（倍中位列距）
 JIT_MIN = 0.03            # 相邻界行斜率离中位的最大偏差：真界行互相平行（正常页 <0.03），抓到字笔画的页相邻线斜率抖到 0.03–0.08
 BADW_MIN = 3              # 或者：列宽出带／线交叉的正文列 ≥ 这么多
-INK_CENTER_REV = 1        # 改重定判据就升号；开着 col_ink_recenter 时写进 border_detect 参数 dump
+INK_CENTER_REV = 3        # 改重定判据就升号；开着 col_ink_recenter 时写进 border_detect 参数 dump
+CROSS_MIN = 0.6           # 界行穿字密度（相对均密）低于它＝真发丝线，不动
+MIN_GAIN = 0.8            # 重定后界行穿字密度须降到重定前的这个倍数以下才采纳
 MAX_SHIFT = 0.60          # 列心离旧窗心最远（倍中位列距）
 LAMBDA = 0.5              # 偏离旧位的罚
 SCALE = 0.25              # 量墨用的缩放（只为快，定心精度 ±2px 足够）
@@ -119,6 +123,26 @@ def _band_centers(prof: np.ndarray, olds: list[float], pitch: float, max_shift: 
     return out
 
 
+def _crossing(res, ink: np.ndarray, W_img: int, inner: list[int]) -> float:
+    """正文列之间的界行沿线穿过的墨密度 / 版框内平均墨密度（中位数）。真界行落在字缝里远小于 1（<0.5），抓到字笔画的线 >1。"""
+    ty, by = float(res.top.y_at(0.0)), float(res.bottom.y_at(0.0))
+    ys = np.arange(int((ty + 50) * SCALE), int((by - 50) * SCALE), 2)
+    if len(ys) < 10:
+        return 9.0
+    dens = float(ink[ys].mean()) + 1e-9
+    vals = []
+    for i in range(1, len(res.verticals) - 1):
+        if i not in inner and i + 1 not in inner:
+            continue
+        xs = ((W_img - 1) - np.array([res.verticals[i].x_at(y / SCALE) for y in ys])) * SCALE
+        xs = xs.astype(int)
+        ok = (xs >= 1) & (xs < ink.shape[1] - 1)
+        if ok.sum() < 10:
+            continue
+        vals.append(float(np.mean([ink[y, x - 1:x + 2].mean() for y, x in zip(ys[ok], xs[ok])])) / dens)
+    return float(np.median(vals)) if vals else 9.0
+
+
 def recenter_lines(res, gray: np.ndarray, ink_threshold: int, body_cols: list[int], gate: float):
     """按字墨重定正文列之间的界行。返回诊断 dict（没动返回空 dict）；动了就改 `res.verticals` 等。
 
@@ -141,6 +165,9 @@ def recenter_lines(res, gray: np.ndarray, ink_threshold: int, body_cols: list[in
     if not ((score0 > gate and jit > JIT_MIN) or n_badw >= BADW_MIN):
         return {}
     ink = _ink(gray, ink_threshold)
+    _cr = _crossing(res, ink, W_img=gray.shape[1], inner=inner)
+    if _cr < CROSS_MIN:
+        return {}                         # 界行是真发丝线（几乎不穿字，024 p10 型）：不动
     W = gray.shape[1]
     ty = float(res.top.y_at(0.0))
     by = float(res.bottom.y_at(0.0))
@@ -208,6 +235,7 @@ def recenter_lines(res, gray: np.ndarray, ink_threshold: int, body_cols: list[in
     ig = np.array([gaps[c - 1] for c in inner])
     if ((ig < W_LO * pitch) | (ig > W_HI * pitch)).any():
             return {}
+    old_state = (list(res.verticals), list(res.verticals_straight), list(res.vline_filled), res.vline_segments)
     verts = list(res.verticals)
     straight = list(res.verticals_straight) if len(res.verticals_straight) == n else None
     filled = list(res.vline_filled) or [False] * n
@@ -224,4 +252,9 @@ def recenter_lines(res, gray: np.ndarray, ink_threshold: int, body_cols: list[in
     res.vline_filled = filled
     if straight is not None:
         res.verticals_straight = straight
-    return {"offset_before": round(score0, 3), "n_moved": len(new_lines)}
+    # 回退：重定后界行沿线穿字密度没有明显降（< `MIN_GAIN`）就不采纳（页分在小注页上不可靠，用穿字密度判）
+    cr1 = _crossing(res, ink, W_img=gray.shape[1], inner=inner)
+    if cr1 > MIN_GAIN * _cr:
+        res.verticals, res.verticals_straight, res.vline_filled, res.vline_segments = old_state
+        return {}
+    return {"offset_before": round(score0, 3), "cross_before": round(_cr, 2), "cross_after": round(cr1, 2), "n_moved": len(new_lines)}
