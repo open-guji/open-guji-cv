@@ -13,6 +13,7 @@
 > 发版说明（CV2）：PATCH，从 v0.11.40 切、只带两个纯评测提交，**指纹不变**（check_fp_change --base v0.11.40：0 步变）。起因：GM2 12-21，脉經册 1 cut-2d 整册单反复失联，改页段跑再合并。
 
 ### 新增
+- `cell_shrink.patch_line_erase.keep_ring`（缺省开，WYG 12-20 复盘 P0-1）：整块墨是个圈（○ 圈号，断成上下弧也算；外接框近圆、墨 ≥80% 在椭圆环带、圈心空）就一点不擦。起因：汉书 21／29／36–53 地理志 ○ 被 patch_line 当版框线抹掉上弧，参校兜底成「宋」（汉书02线实测约 700 格）。**指纹变更：cell_shrink 起过期**（seg.patch_line 是 code_dep；缺省关 patch_line_erase 的册产物逐字节同，但未跑 code_equiv——要真页数据，随统一整册重放前的发版一并登记）。参数 `keep_ring/ring_aspect/ring_band/ring_hole`，开 patch_line_erase 的册参数 dump 会多这几项。测试 tests/seg/test_patch_line.py。**未发版，等 P0 全部合进 dev 后一次切版**（避免三书页级重放混版本）。
 - 评测：cut-2d 加 `--arg pages=起-止,页`（只跑这些页的金标列，页段单用于定位执行机失联；不当基线）。GM2 12-21：脉經册 1 整册单三次失联。
 - 评测：cut-2d 结果 `metrics.parts` 带原始计数；`python -m open_guji_cv.eval.benches.cut merge <页段结果目录…> --out <目录>`（`cut.merge_results`）把各页段结果合成整册结果，重算 col_exact／cell_F1／by_vol 等（只吃本版起跑的页段，页段不许重叠）。
 
