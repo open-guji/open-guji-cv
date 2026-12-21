@@ -189,7 +189,7 @@ class FreeToCellsStep(Step):
         id="free_to_cells", title="2d′ 自由版式转标准字格", version="1.0", unit="column",
         consumes=("raw_page", "layout_blocks", "free_columns", "free_cells"),
         produces=("cells", "column_windows", "column_image"), params=FreeToCellsParams,
-        code_deps=("open_guji_cv.impl.free.free_map", "open_guji_cv.impl.free.free_cells",
+        code_deps=("open_guji_cv.impl.free.free_map", "open_guji_cv.impl.free.free_cells", "open_guji_cv.impl.free.free_span",
                    "open_guji_cv.impl.free.free_blocks", "open_guji_cv.impl.free.free_rectify",
                    "open_guji_cv.steps._warpmap"),
         parallel_safe=True,
