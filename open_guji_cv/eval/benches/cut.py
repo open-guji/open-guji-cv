@@ -39,6 +39,20 @@ def plan(gold: Path, book: str, vols: list) -> dict:
     return {v: [int(p) for p in x["pages"]] for v, x in meta.items() if not vols or v in vols}
 
 
+def parse_pages_arg(txt) -> set | None:
+    """`--arg pages=1-60,70` → {1..60, 70}；空／没写＝None（不限）。用于把整册单拆成页段、定位失联（GM2 12-21）。"""
+    if not txt:
+        return None
+    out: set = set()
+    for part in str(txt).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        lo, _, hi = part.partition("-")
+        out |= set(range(int(lo), int(hi or lo) + 1))
+    return out
+
+
 def _vols(ctx: BenchCtx) -> dict:
     return {v: {"pages": p} for v, p in plan(Path(ctx.res["gold"]), ctx.book, ctx.vols).items()}
 
@@ -96,7 +110,12 @@ def run(ctx: BenchCtx) -> Path:
         ctx.env["layout_from"] = "frozen"
     todo: dict = {}
     for vol, v in _vols(ctx).items():
-        pages = split_frozen(ctx, vol, (ctx.pages or {}).get(vol) or v["pages"])
+        pages = (ctx.pages or {}).get(vol) or v["pages"]
+        sel = parse_pages_arg(ctx.args.get("pages"))
+        if sel is not None:                       # --arg pages=起-止：只跑这些页的金标列（页段结果不发布、不当基线）
+            pages = [p for p in pages if int(p) in sel]
+            ctx.env["pages_arg"] = str(ctx.args.get("pages"))
+        pages = split_frozen(ctx, vol, pages)
         if not pages:
             continue
         todo[vol] = pages
@@ -227,4 +246,4 @@ register(BenchSpec(
     #   史記、殿本、汉书、朱楓林集同次为 0（#21851／#21852／#21854／#21855），用缺省 0。
     # 按册写：`{"by_vol": {"册": {"lost_cols": N}}}`（`bench.apply_guards`）：总门＝各册门之和，各册的门写进 `metrics.by_vol[册].guards`；没写的册用缺省 0
     guard_overrides={"995ejelvk0": {"lost_cols": 4}, "99k3i35yww": {"by_vol": {"1": {"lost_cols": 4}}}},
-    args={"pipeline": "管线（缺省 guji_default）"}, plan=plan))
+    args={"pipeline": "管线（缺省 guji_default）", "pages": "只跑这些页，如 1-60,70（页段单，定位失联用；不当基线）"}, plan=plan))
