@@ -38,8 +38,7 @@ from ..utils.jiazhu_order import sort_by_reading
 
 class ContextRankParams(BaseModel):
     enabled: bool = False
-    """开不开 4b 排序（书级）。缺省关。
-    【不缺省开·适用范围（12-21 开关扫描，CV4）】4b 按上下文排序：每个待定格跑一次填空模型（SikuRoBERTa，要 torch），只给审阅卡片排按钮、不放行；伤害率 3–5%、难格 11%，消费方是 manager cands，待 GM2 确认消费再开"""
+    """开不开 4b 排序（书级）。缺省关。"""
     w: float = ctx_fill.DEFAULT_W
     """融合权重：融合分＝图像分＋w·填空语义分。"""
     topk: int = 10
