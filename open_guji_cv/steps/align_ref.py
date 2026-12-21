@@ -512,6 +512,15 @@ class AlignRefParams(BaseModel):
     neighbor_max_spread: int = 40
     """前后两个邻页各自外推的起点相差超过这么多字就弃权（页间缺叶、插页、卷界文本不连续的迹象）。"""
 
+    edge_noref: bool = True
+    """卷首尾无参照页自动认定。
+    **缺省开（写 false 关；缺省不进参数 dump）**。2026-12-21，CV4，用户令「每个修复对所有书生效」：全上古文 001 p1–43 敘／凡例／職名／總目／目錄 4,730 格被记成 S01／S02 切分类。本页 8-gram 锚定失败且**一个 n-gram 都没命中**（`n_votes==0`，或候选太少的近空叶）、
+    没有任何对位字／坐标字，并且整册读得到的页里**本页一侧一页也锚不上、另一侧有页锚得上**（本页落在参校本覆盖范围之外：
+    卷首的序跋凡例職名目录、卷末的跋／版权页），就按「参校本不含这页」处理：`ref_kind="none"`、note「本页无参照（卷首尾，参校本不含）」，
+    下游（cv 待审原因、manager）与册配置声明 `reference_profile: none` 同口径——不再记成对位／切分出了事（S01／S02／R02），落 `ref_none_solo`。
+    只改标注，**不动任何放行**（`ref_kind` 只有待审原因读）；范围内的页（两侧都有锚得上的页）一票没中仍照旧报锚定失败。
+    册配置显式声明的页（`reference_profile`）不受影响。"""
+
     page_fill: int = 0
     """页级补位（2026-12-10，CV4，全唐文 044–120 无参校格；做法见 `align_ref_fill` 模块头）。**0＝关（缺省，不进参数哈希）**；1＝开。
     文本对位与坐标对位都没给字的格所在的列，在本页半叶（页钉位或常规 8-gram 偏移）前后几行里按整列 difflib 挑最像的一行补字，
@@ -791,6 +800,8 @@ class AlignRefParams(BaseModel):
         if isinstance(d, dict) and not self.anchor_neighbor:
             for k in ("anchor_neighbor", "neighbor_min_frac", "neighbor_min_len", "neighbor_max_spread"):
                 d.pop(k, None)
+        if isinstance(d, dict) and self.edge_noref:
+            d.pop("edge_noref", None)
         if isinstance(d, dict) and not self.page_fill:
             for k in ("page_fill", "fill_min_ratio", "fill_prior", "fill_line_pad", "fill_min_gap"):
                 d.pop(k, None)
@@ -1263,6 +1274,11 @@ class AlignRefStep(Step):
         rare = (topk_src_map(ctx, page, p.rare_topk, p.read_3c)
                 if p.rare_topk else None)
         out = self._run_legacy(ctx, p, page, match, ocr, rare)
+        if not kind and p.edge_noref and _edge_noref(ctx, p, page, out["align_ref"]):
+            ar0 = out["align_ref"]
+            ar0.ref_kind = "none"
+            ar0.note = REF_EDGE_NOTE + ("；" + ar0.note if ar0.note else "")
+            return out
         if kind == "text":
             out["align_ref"].ref_kind = "text"
             if _coord_enabled(p, ctx.book) and match is not None:
@@ -1731,6 +1747,54 @@ def _majority_vote_labels(book: str, page: int, norm: list[tuple], query: str,
 
 #: 册配置 `reference_profile` 声明无参照的页，`PageAlignRef.note`（A31 定的措辞；机器认 `ref_kind`）
 REF_NONE_NOTE = "本页无参照（配置）"
+#: `AlignRefParams.edge_noref` 认定的卷首尾无参照页（参校本不含这页）的 note 前缀；机器认 `ref_kind="none"`
+REF_EDGE_NOTE = "本页无参照（卷首尾，参校本不含）"
+
+
+def _edge_noref(ctx, p: "AlignRefParams", page: int, ar) -> bool:
+    """`AlignRefParams.edge_noref`：本页是否落在参校本覆盖范围之外（卷首序跋凡例目录／卷末跋）。
+
+    只在本页「一个 n-gram 都没命中、没有任何对位字／坐标字」时才查；查法：按常规 8-gram 判据（`anchor_page`）逐页看别的页能否锚上
+    （结果按页缓存在 ctx 上，同一册只算一次），本页一侧一页也锚不上而另一侧有页锚得上，才算范围之外。
+    整册一页都锚不上（语料根本没配好）不认，保持原来的报错口径。"""
+    if ar.anchored or ar.chars or ar.coord or ar.ref_kind or ar.ref_unreadable:
+        return False
+    note = str(ar.note or "")
+    if not (note.startswith("8-gram 锚定失败") or note.startswith("候选太少")):
+        return False
+    if ar.n_votes:
+        return False
+    memo = getattr(ctx, "_edge_anchor_memo", None)
+    if memo is None:
+        memo = ctx._edge_anchor_memo = {}
+    try:
+        pages = sorted(int(k[1:]) for k in ctx.store.keys(ctx.book.id, "glyph_match"))
+    except Exception:
+        return False
+    corpus_index = _corpus_index(p.corpus)
+
+    def anchorable(nb: int) -> bool:
+        if nb in memo:
+            return memo[nb]
+        from ..clustering.align_eval import anchor_page
+        m = _opt(ctx, "glyph_match", nb)
+        if p.agree_as_unsure:
+            m = agree_unsure(m)
+        ok = False
+        if m is not None:
+            rare = topk_src_map(ctx, nb, p.rare_topk, p.read_3c) if p.rare_topk else None
+            q = "".join(t[-1] for t in _norm_slots(slots_from_evidence(m, None, rare)))
+            ok = bool(q) and anchor_page(q, corpus_index) is not None
+        memo[nb] = ok
+        return ok
+
+    before = [k for k in pages if k < page]
+    after = [k for k in pages if k > page]
+    if not any(anchorable(k) for k in after):
+        return bool(before) and any(anchorable(k) for k in reversed(before))
+    return not any(anchorable(k) for k in before)
+
+
 #: 声明为不分行全文（text）的页不做坐标对位时的 `coord_note`
 REF_TEXT_COORD_NOTE = "参照不分列（配置），不做坐标对位"
 

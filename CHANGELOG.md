@@ -64,6 +64,12 @@
 - cell_cut.flat_keep（CV2 c1976ba7，缺省空＝产物逐字节不变）：按格人定被标线的格不是线（取消 flat）或仍当线（drop，rule_seg=-2，flat_blank 下配好再丢）；free_to_cells 认 rule_seg=-2。字貫手钉 9 格用。
 - 指纹变更：cell_cut、free_to_cells 起过期（参数类加字段；缺省空时产物不变，刻本链产物不变，不登 code_equiv）。
 - 只从 v0.12.1 带这一笔；dev 上 edge_half_col／col_kind_relax／bottom_bar_reslope／border_detect 九开关缺省开、edge_noref、lib_emb_cache、AI 否决读口、flat_bar_veto 等未带，另发。
+- PATCH（用户 12-21 令：每个修复对所有书生效；CV4，全上古文 001 整页未对位）：`align_ref.edge_noref`（缺省**开**，关写 `edge_noref: false`，缺省不进参数 dump）——卷首尾落在参校本覆盖范围之外的页（本页 8-gram 一个 n-gram 都没命中、无对位字／坐标字，整册本页一侧一页也锚不上而另一侧有页锚得上）自动认定为无参照：`PageAlignRef.ref_kind="none"`、note「本页无参照（卷首尾，参校本不含）；…」，下游（cv 待审原因、manager）与册配置 `reference_profile: none` 同口径，S01／S02／R02 改落 `ref_none_solo`。只改标注，字与放行不变。起因：全上古文 001 p1–43（敘／凡例／職名／總目／目錄，参校本从卷一 p44 起）记成 S01 3169／S02 1561 格切分类，被误当正文页未对位；不是锚点参数问题。001 全册 align_ref A/B：p1–43＋176 共 44 页转 none，p44–175 逐字节不变；抽 15 页 3130 格 char_decide A/B：字、放行 0 变，1409 格转 ref_none_solo。16 个现网包（全唐文 001/031/060/120、殿本 01/04/13/50/90、史記 01/04、脉经 01、汉书 01/10/45、三国志 01/10、后汉书 01/30、全上古文 002/003/005/007/012、北行）只改封面空叶、卷首目錄（全上古文 012 p2–20）、卷末短叶，范围内的页一概不动。指纹：align_ref 重算（产物只在这类页变），下游按内容哈希只动这些页。
+
+- PATCH（用户 12-21 令：缺省关的开关基本都改缺省开）：版面线 `border_detect` 的 9 个开关改**缺省开**，关写 `…: false`，缺省不进参数 dump：`head_raise_notch`、`bottom_lock_reslope`、`top_edge_reslope`、`edge_half_first`、`top_snap_bar`、`head_raise_clip`、`vline_override_robust_slope`、`snap_revert_straight`、`bottom_open_edge`。依据：汉书12 81 页逐个单开 A/B，这 9 个各 0 页变（都是形态门控的边角修复，不满足形态的页不走）。**指纹变更：border_detect 起过期（各书，只有满足各自形态的页产物会变）。** 暂不开的版面开关见下条。
+- 暂不改缺省开的版面开关（有反例／版式专用，CV1 12-21 扫描）：`crop_fix`（汉书12 开后 17/81 页变且会改列号，人钉须迁，书层按页定）、`edge_strip`（汉书12 12/81 页变，脉经页边书口条专用，未看图）、`fat_edge`（汉书12 1 页变、全上古文 001 全册 74/176 页线变，未审）、`grid_half_rules`／`grid_text_fit`／`grid_pitch_auto`／`grid_outer_fix`／`grid_lattice_fallback`（只在网格模式生效，汉书非网格 0 页变但网格书殿本／全上古文未全册 A/B，开了会改它们的线）。需要用户或书线定。
+- PATCH（用户 12-21 令：修复开关不许缺省关，决策卡选「两个都缺省开」）：`column_geometry.col_kind_relax` 与 `border_detect.bottom_bar_reslope` 改**缺省开**，关写 `…: false`，缺省不进参数 dump。已知风险（用户知情）：relax 曾使全上古文 007 等密墨本贴边正文列误判版心整列 cells=0（94 列，其中部分是真版心）；reslope 在 005 全册 164 页有 43 页下框变动未逐页审，005:30 已知变差（SGW 判）。需关的页/书写 `false`。**指纹变更：column_geometry、border_detect 起过期（各书）。**
+- PATCH（用户 12-21 令：修复开关不许缺省关）：`border_detect.edge_half_col`（页缘半列）改**缺省开**，关写 `edge_half_col: false`（只在末线沿线墨不连续、末列≤0.8倍列距、末列＋页图边余白∈[0.7,1.05]倍时把末线挪到页图边）。实测：汉书12 81页只动 12:20/22/28/36（与人核≤1px）、13册只动 13:18、全上古文010 180页 0页变。**指纹变更：border_detect 起过期（各书，只有满足形态的页产物会变）；缺省不进参数 dump。**
 
 ## [0.12.1] - 2026-12-21
 
