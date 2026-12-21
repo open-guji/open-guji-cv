@@ -188,4 +188,6 @@ register(BenchSpec(
     guards=(Guard("cut", "max", 0), Guard("flip_worse", "max", 0)), suites=("cut",), plan=_P_LR,
     # 朱楓林集 1 个已知切笔（v0.11.0 首跑起就有；CV2 12-21 看 1 倍原图）：mbj:1:83:4:20「義」，下沿 2px 贴着下版框横条，字脚尖约 21px² 被
     # end_rule_trim 收掉（右边收的 24px 是空白，不是笔画）。≤现值；修好（收框时保字脚）就降回 0
-    guard_overrides={"98y6h42f41": {"cut": 1}}))
+    guard_overrides={"98y6h42f41": {"cut": 1},
+                     # 史記42 shiji:42:2:2:2「史」：cut_px 65 是金标框左侧 14px 的污点（满页霉斑，非笔画）；金标上沿反而切掉「史」顶上竖笔 32px，疑金标框偏（CV2 12-21 1 倍看图，待标注复核后改金标，则此行去掉）
+                     "988g3f0wsu": {"cut": 1}}))
