@@ -78,6 +78,87 @@ def check(eng, steps: list[str]) -> list[str]:
     return out
 
 
+HARD_ALLOW_ENV = "GUJI_ALLOW_NO_CTX_LM"
+"""放行 `check_hard` 的唯一开关（只提醒、照跑）。**`--allow-missing-deps`／`GUJI_ALLOW_MISSING_DEPS` 不放行这一类**。"""
+
+
+def check_hard(eng, steps: list[str]) -> list[str]:
+    """缺了就**不许降级**的依赖（2026-12-21 CV4，用户定：缺依赖直接报错停下，对所有书生效）。
+
+    与 `check` 的区别：`--allow-missing-deps` 放不过去。起因：云端缺 transformers，4b 填空模型加载失败，
+    `context_rank` 悄悄全记 ran=False、manager 现算候选悄悄只留图像序（`by` 带 noctx），汉书／后汉书／三国志／康熙字典／
+    全唐文／脉经约 4.4 万条待审候选没有上下文排序，无人察觉。书层把对应开关关掉的不算缺依赖，这里只查**开着的**。
+    返回缺的东西，一条一句人话；空表＝齐了。"""
+    out: list[str] = []
+    if "context_rank" in steps and _params(eng, "context_rank", "enabled"):
+        msg = ctx_lm_problem()
+        if msg:
+            out.append(msg)
+    if ADMIT_STEP_ACTIVE in steps:
+        msg = _l2_encoder_problem(_l2_models(eng))
+        if msg:
+            out.append(msg)
+    return out
+
+
+def _l2_models(eng) -> dict:
+    """本书实际挂的文意 L2 小头 {组: 小头文件}：显式 `group_flow_models` 加上约定位置 `config/groups/l2model/<组>.json`
+    （与 `seed_admit_groups._resolve_group_flow_paths` 同一解法，在副本上算，不动参数）。"""
+    from . import steps as _s  # noqa: F401
+    from .core.step import STEPS
+    step = STEPS.get(ADMIT_STEP_ACTIVE)
+    if step is None:
+        return {}
+    try:
+        p = eng._params(step).model_copy()
+        if getattr(p, "group_flow", None):
+            from .steps.seed_admit_groups import _resolve_group_flow_paths
+            _resolve_group_flow_paths(p)
+        return dict(getattr(p, "group_flow_models", None) or {})
+    except Exception:  # noqa: BLE001 —— 取不到就当没配，不因预检本身出错拦住别的书
+        return {}
+
+
+def ctx_lm_problem() -> str | None:
+    """4b 填空模型（SikuRoBERTa）真能加载吗；能返回 None，否则一句人话说缺什么。manager 现算候选（`guji pending cands`）同口径。"""
+    miss = [m for m in ("torch", "transformers") if not _have(m)]
+    if miss:
+        return (f"没装 {'、'.join(miss)}：4b 填空模型（context_rank／待审卡候选的上下文排序）加载不了，"
+                f"会悄悄退成只有图像序（装 `.[torch]`；确实不要 4b 就把 context_rank.enabled 关掉）")
+    from .clustering import ctx_fill
+    if ctx_fill.shared() is None:
+        return (f"4b 填空模型 {ctx_fill.LM_NAME} 的权重取不到（models/ctx_siku_v1 分片没取回且联网拉官方仓失败）："
+                "先 `guji model fetch`，或备好 HuggingFace 缓存")
+    return None
+
+
+def _l2_encoder_problem(models) -> str | None:
+    """书层配了文意 L2 小头（`group_flow_models`）而编码器加载不了：ctx_l2 会整批悄悄弃权 `abstain:no_encoder`，
+    己已巳／日曰等字组的文意判全部掉回人审。只查配了小头的书；小头文件读不出就跳过（缺文件由别处报）。"""
+    if not models:
+        return None
+    miss = [m for m in ("torch", "transformers") if not _have(m)]
+    if miss:
+        return (f"书层配了文意 L2 小头（{'、'.join(sorted(models))}），但没装 {'、'.join(miss)}：ctx_l2 会整批悄悄弃权 abstain:no_encoder，"
+                "字组文意判全部掉回人审（装 `.[torch]`；或设 GUJI_CV_L2_STRICT=1 让它报错）")
+    import json
+    from .groups import ctx_l2
+    seen: set = set()
+    for g, path in sorted(models.items()):
+        try:
+            enc = json.loads(Path(path).read_text(encoding="utf-8")).get("encoder") or {}
+        except (OSError, ValueError, TypeError):
+            continue
+        key = (enc.get("name"), enc.get("revision"))
+        if not key[0] or key in seen:
+            continue
+        seen.add(key)
+        if ctx_l2._encoder(*key) is None:
+            return (f"文意 L2 编码器 {key[0]} 加载不了（{g} 组小头用它）：权重取不到或没网：ctx_l2 会整批悄悄弃权，"
+                    "字组文意判全部掉回人审（备好 HuggingFace 缓存，或设 GUJI_CV_L2_STRICT=1）")
+    return None
+
+
 def _cv2_major() -> int | None:
     """本机 OpenCV 主版本；没装或读不出返回 None。"""
     try:
