@@ -505,11 +505,11 @@ class BorderDetectParams(BaseModel):
     2026-11-30 起缺省开（用户定新缺省标准；脈經书层关：列距 >220px 才起作用，脈經两张非正文空白页会多判右侧双框）：
     缺省开且进参数 dump（12-01 CV0 改口径）：没写键的书从 border_detect 起判过期；升钉写旧值 false 的书（脈經）指纹与没写键的不同。"""
 
-    crop_fix: bool = True
+    crop_fix: bool = False
     """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：写本类（文渊阁套书：汉书、史記、三国志、新唐书）页图把外列裁偏、版心并进外列的页；开了会改这些页的列号、已有按列号的人钉要迁，汉书12 实测 17/81 页变，所以只放文渊阁套书层、不进全局缺省；刻本（殿本等）版框完整，用不上。**
     页图裁偏的列线修正（Q12，2026-12-01；`impl/keben/crop_fix.py`）：①假竖线劈列（外列被裁在页图外、凑数的线落在字身上）→
     并回一列、用页图边补外线；②版心（书口条）并进外列（版心一侧版框线定在页图边）→ 劈出版心段、`line_index.kind=banxin`。
-    只在列数恰为 `expected_cols` 且形态吻合时动，其余页逐位不变。**2026-12-21 起缺省开**（用户令；关写 `crop_fix: false`；缺省开不进参数 dump）。测过：新唐书12 前40页 23/185 页变，叠图逐页看（联系图）旧线穿过字身、新线都落在列间，全是改对；全上古文010、三国志03 0 页变；汉书12 前40页 17/81 页变（汉书书层早已开）。变的页列号会移位，已有按列号的人钉要迁。"""
+    只在列数恰为 `expected_cols` 且形态吻合时动，其余页逐位不变。**缺省关是有意保留的特殊情况（2026-12-21 CV0／CV1）：不是修得不对（新唐书12 前40页 23/185 页变，叠图逐页看旧线穿字身、新线落列间，全改对；全上古文010、三国志03 0 页变；汉书12 17/81 页变），而是它会移动列号。切字的第 7–13 种列级人定切分（head-raise-columns、column-slots、layout_slots、manual-cells、touching-cuts、solo-notes，见 `doc/2-切字/切分覆盖.md`）按「书:页:列（:格）」认列号，列号一移就悄悄挂到邻列上、不报错，按 u 绑只管单字人裁、管不到这些，seg_screen 筛查也不自动迁。现阶段由书线按书、按页开（文渊阁套书：汉书书层已开）。重新提缺省开的条件：①有「列号变了就迁钉或拦下」的保护；②有第二种版式变化页的叠图。**缺省关，不进参数 dump。"""
     edge_half_col: bool = True
     """页缘半列（v0.12 ⑥，CV1 12-15；`impl/keben/crop_fix.fix_edge_half`，汉书 12:20/22/28/36）：最左列被页图裁成半列时，列距救援凑出的末线落在字身中间、
     真边线是页图边——末线沿线墨不连续、末列＋到页图边的余白 ≥0.7 倍列距（非版心窄边）才把末线挪到页图边，其余线不动。形态不符逐位不变。缺省关，不进参数 dump。"""
@@ -637,7 +637,7 @@ class BorderDetectParams(BaseModel):
             d.pop("expected_cols_pages", None)
         if isinstance(d, dict) and not self.col_kind_pages:
             d.pop("col_kind_pages", None)
-        if isinstance(d, dict) and self.crop_fix:
+        if isinstance(d, dict) and not self.crop_fix:
             d.pop("crop_fix", None)
         if isinstance(d, dict) and self.edge_half_col:      # 2026-12-21 起缺省开：缺省不进 dump，只有显式关（false）才写出
             d.pop("edge_half_col", None)

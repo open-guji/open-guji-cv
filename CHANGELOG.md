@@ -8,7 +8,6 @@
 
 ## [未发版]
 
-- PATCH（CV1 12-21，用户令；**指纹变更：border_detect 起过期**，出过 v0.1 的册不重跑）：`border_detect.crop_fix` 改缺省开（关写 false，缺省开不进参数 dump）。新唐书12 前40页 23/185 页变、叠图逐页看旧线穿字身新线落列间全改对；全上古文010、三国志03 0 页变；汉书书层早已开。变的页列号会移位，已有按列号的人钉要迁。
 
 - PATCH（CV1 12-21，用户令修复开关不许缺省关；**指纹变更：border_detect 起过期**，出过 v0.1 的册不重跑）：`border_detect.grid_lattice_fallback`、`border_detect.grid_text_fit` 改缺省开（关写 false，缺省开不进参数 dump）。两个都只在网格模式的兜底情形生效（点名网格页选不出版框对／开口段没界行可验），4 本书（全上古文010、新唐书12、三国志03、汉书12）单开 A/B 0 页变；全上古文 001 书层早已开 grid_text_fit。同日测完不改缺省的：crop_fix（新唐书12 23/185 页变列号，归文渊阁套书层）、edge_strip（脉经）、fat_edge（全上古文）、grid_half_rules（010 39/180 页变坏，归殿本）、grid_pitch_auto、grid_outer_fix（010 各 3 页变，未定）。
 
