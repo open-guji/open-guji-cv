@@ -26,6 +26,7 @@ from .seed_admit_cell_state import (
     _ink_mark_pass,
     _jiazhu_uneven_pass,
     _seal_blank_flip,
+    _flat_bar_pass,
     _seg_box_pass,
     _coord_dup_as_blank,
     _symbol_ref_blank_pass,
@@ -56,6 +57,7 @@ from .seed_admit_lanes import (
     _edge_pair_pass,
     _evict_review_pass,
     _follow_ref_pass,
+    _ai_veto_pass,
     _human_skip_pass,
     _human_unbound_pass,
     _p_ref_pass,
@@ -402,7 +404,7 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
     return n_auto, n_code_fix, n_code_mismatch, n_review
 
 
-def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip, mmap, mmap_raw, n_auto, n_code_fix, n_code_mismatch, n_excluded, n_review, os_claims, out, patch_missing):
+def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip, ai_veto=None, mmap, mmap_raw, n_auto, n_code_fix, n_code_mismatch, n_excluded, n_review, os_claims, out, patch_missing):
     """收尾阶段：撤库／人跳过／夹注不齐／字框／外来墨／印记／开集／码位不符／影子／缺块，最后组装 PageAdmit 返回。
 
     自 `SeedAdmitStep._run_page` 逐字搬出（2026-12-15 CV4 整理，纯搬家、逻辑未改）。"""
@@ -423,6 +425,10 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         d_sk = _human_skip_pass(ctx, page, out, human_skip)
         n_auto -= d_sk
         n_review += d_sk
+    if ai_veto:
+        d_av = _ai_veto_pass(ctx, page, out, ai_veto)
+        n_auto -= d_av
+        n_review += d_av
     d_ju = _jiazhu_uneven_pass(ctx, page, out, mmap, amap, _coord_refs(ctx, page, coord_cache),
                                cstate.uneven_spans())
     n_auto -= d_ju
@@ -432,6 +438,11 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         d_sb = _seg_box_pass(ctx, page, out, p.seg_box_check, cstate.seg_box)
         n_auto -= d_sb
         n_review += d_sb
+    if p.flat_bar_veto:
+        # 扁条闸（降，CV4 12-21，缺省开、不分书）：放行字是 一二三丁、字框像框线残段（框顶线／列端扁条／长线）→ 送审，归 seg_defect
+        d_fb = _flat_bar_pass(ctx, page, out)
+        n_auto -= d_fb
+        n_review += d_fb
     # 字框外来墨高置信闸（降，CV0 11-30，缺省开；开关在 cut_gate.foreign_hold_nb）：出口闸标了 hold 的格送审，归 seg_defect／bleed
     # `hold_keep_ref_agree` 只豁免 nb 档（邻字墨比例）的 hold；字框质量模型（cells_quality）拦的 trunc／merge／split／foreign 不豁免——
     # 依据（QTW 12-10 看图 90/90）只覆盖 nb 0.29–0.53 档，质量模型拦截档没验过

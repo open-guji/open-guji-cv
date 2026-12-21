@@ -118,6 +118,7 @@ from .seed_admit_lanes import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _edge_pair_pass,
     _evict_review_pass,
     ref_agree_keep_ids,
+    _ai_veto_pass,
     _human_skip_pass,
     _follow_ref_pass,
     _human_unbound_pass,
@@ -181,6 +182,7 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     _manual_seal_cells,
     _occluded,
     _seal_blank_flip,
+    _flat_bar_pass,
     _seg_box_pass,
     _foreign_hold_pass,
     foreign_holds,
@@ -608,7 +610,7 @@ class SeedAdmitStep(Step):
         from ..clustering.note_lexicon import load_lexicon, match_segment
         from ..utils.jiazhu_order import segments as jz_segments
         from ..utils.jiazhu_order import sort_by_reading
-        (_ex_records, evict_rv, excluded, excluded_note, human_lost,
+        (_ex_records, ai_veto, evict_rv, excluded, excluded_note, human_lost,
          human_nochar, human_shapes, human_skip, human_texts, ledger,
          p, seed_cells, vmap) = prepare_verdicts(ctx, page, self=self)
         (_aref, always, amap, apx_ids, apx_only,
@@ -720,7 +722,7 @@ class SeedAdmitStep(Step):
                                                                      vmap=vmap)
         return holds_phase(ctx, page, p,
                            amap=amap, coord_cache=coord_cache, cstate=cstate,
-                           evict_rv=evict_rv, human_skip=human_skip, mmap=mmap,
+                           evict_rv=evict_rv, human_skip=human_skip, ai_veto=ai_veto, mmap=mmap,
                            mmap_raw=mmap_raw, n_auto=n_auto, n_code_fix=n_code_fix,
                            n_code_mismatch=n_code_mismatch, n_excluded=n_excluded, n_review=n_review,
                            os_claims=os_claims, out=out, patch_missing=patch_missing)

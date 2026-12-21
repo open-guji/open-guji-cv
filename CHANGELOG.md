@@ -8,6 +8,13 @@
 
 ## [未发版]
 
+## [0.12.6] - 2026-12-21
+
+- PATCH（CV4 12-21，字貫册3 单横错放，GUJI-792；**缺省开、不分书；指纹变更：char_decide 起过期**，出过 v0.1 的册不重跑）：`seed_admit.flat_bar_veto`（缺省 true，缺省不进 dump，关写 false）扁条闸——放行字是 一二三丁、非人裁、字框像框线残段（框高 <0.10×本侧中位数 thin／本侧列端且 <0.15× lane_end／框宽 <0.6× narrow／宽高比 >9 long_bar，全是相对比值，本侧不足 4 格不判）→ 退回待审，doubt `seg_defect`＋`flat_bar`（待审原因 S04，细分 frame_residue）。回放：字貫 419 格 AI 判读拦坏格 147/206、误拦真字 1/201；殿本／汉书／全唐文／史記／三国志／后汉书放行的 7,301 格一二三丁拦 29（0.40%，误拦上界）。见 `doc/4-定字/扁条闸.md`。
+- PATCH（CV4 12-21，字貫册3 单横错放，GUJI-792；**指纹变更：char_decide 起过期**，code_equiv 待登）：**AI 判「不对」否决读口**。`confirm v=not_a_char level=ai`（actor=model，shape＝被否字）不再被忽略：`lookup.human_chars(ai_veto=…)` 记下同格最新的 AI 否决（过绑定表；人裁钉／人跳过／人判无字在先的不理，之后的钉／人裁盖过它），`seed_admit._ai_veto_pass`（在人跳过闸之后）把机器放行的格退回待审、doubt `vision_flag`（待审原因 X02）＋`ai_not_a_char`，`evidence.ai_not_a_char` 挂事件／被否字／理由。不当人裁、不进排除名单；无此类事件时产物逐字节不变。manager 须让 crop_exclude／gold_add／glyphdb_admit 撤票跳过 level≠human 的 not_a_char。见 `doc/4-定字/AI否决读口.md`。
+- 本版从 v0.12.5 带这两笔（5a99c6ef AI 否决读口、328413d2 扁条闸 seed_admit.flat_bar_veto）。扁条闸按 11-30 开关缺省规矩缺省开：字貫（自由版式）419 格回放＋殿本／汉书／全唐文／史記／三国志／后汉书（刻本 grid）7,301 格回放，误拦上界 0.40%；个别书在书层写 flat_bar_veto: false 关。AI 否决读口在没有 AI not_a_char 事件时产物不变，配 manager ≥0.8.50（撤票跳过 level≠human）。
+- 指纹变更：char_decide 起过期（char_decide、cell_state、group_decision），出过 v0.1 的册不重跑。
+
 ## [0.12.5] - 2026-12-21
 
 - PATCH（用户 12-21 令：每个修复对所有书生效；CV4，全上古文 024 整理本全简体）：**整理本简体→繁体统一处理**（新 `utils/ref_script.py`，缺省**开**，无参数）。凡按册配置 `references[].file` 取整理本的地方（align_ref、证人 `report.witness`、`page_map_ref_file` 逐列文本、补缺本）统一走 `reference_path()`：整理本汉字里「真简体字」（`config/dicts/ref_s2t.tsv`，2471 字，`scripts/gen_ref_s2t.py` 由 OpenCC 单字表去掉繁体里本来就是正字的字〔于后丑咸占叶…〕生成）占比 ≥2.5% 才整本按表 1:1 转繁（长度、偏移不变），转后副本放临时目录、不写语料库；不够就原路径原样返回——**简体占比低的整理本路径、内容、指纹全不变**。实测 165 份整理本仅全上古文 023（3.3%）／024（23.5%）／081（4.3%）／096（6.3%）超阈，其余 ≤1.43%。024 p30–90 对位覆盖 76.9→92.0%、放行 64.4→82.5%、放行字里简体 1322→55。逃生口：环境变量 `GUJI_REF_SCRIPT=off`，或 `references[]` 条目写 `script: off`（不转）／`script: trad`（强制转）。**指纹变更：简体占比超阈的册 align_ref 起过期**（语料指纹随转繁副本变，本就该重算）；其余册 align_ref／row_segment／char_decide 模块变动已登 code_equiv（024 繁体本 align_ref 10 页、char_decide 5 页逐字节同）。测试 tests/utils/test_ref_script.py。全上古文册不必再手工转繁整理本。
