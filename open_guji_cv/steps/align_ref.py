@@ -177,7 +177,8 @@ def book_corpus(book: str) -> str:
         from ..core.book import load_book
         refs = load_book(book).references
         if refs and refs[0].get("file"):
-            p = corpus_path(str(refs[0]["file"]))
+            from ..utils.ref_script import reference_path   # 简体整理本统一转繁（占比自动判，繁体本原路径不变）
+            p = reference_path(refs[0])
             if Path(p).exists():
                 return str(p)
     except Exception:
@@ -1122,7 +1123,8 @@ class AlignRefStep(Step):
         if p.fuzzy_replace and "align_ref" in out:
             self._fuzzy_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if getattr(p, "fill_fingerprint", "") and "align_ref" in out and out["align_ref"].coord:
-            fills = [(src, *_fill_text(str(corpus_path(f)))) for src, f in fill_refs(ctx.book)]
+            from ..utils.ref_script import reference_path
+            fills = [(src, *_fill_text(str(reference_path(f)))) for src, f in fill_refs(ctx.book)]
             attach_ref_fill(out["align_ref"], [x for x in fills if x[1]])
         return out
 
@@ -1605,7 +1607,8 @@ def _refs_key(refs: list[dict]) -> tuple:
     for r in (refs or []):
         item = dict(r)
         if item.get("file"):
-            item["file"] = str(corpus_path(item["file"]))
+            from ..utils.ref_script import reference_path
+            item["file"] = str(reference_path(item))   # 简体本换成转繁副本的路径（繁体本不变）
         resolved.append(tuple(sorted(item.items())))
     return tuple(resolved)
 
@@ -2702,7 +2705,8 @@ def _fill_witness_cached(key: tuple) -> tuple:
 
 def fill_witnesses(book) -> list:
     """册配置里 `use: fill` 的补缺本 → 装好的证人（`page_fill: 3` 用；带 8-gram 索引，按文件缓存）。没配 → 空表。"""
-    key = tuple((label, str(corpus_path(f))) for label, f in fill_refs(book))
+    from ..utils.ref_script import reference_path
+    key = tuple((label, str(reference_path(f))) for label, f in fill_refs(book))
     return list(_fill_witness_cached(key)) if key else []
 
 
