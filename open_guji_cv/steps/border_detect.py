@@ -384,25 +384,25 @@ class BorderDetectParams(BaseModel):
     缺省空，空时本字段与 `grid_col_pitch` 都不进参数 dump，产物与加字段前逐字节相同。"""
     grid_col_pitch: float | None = None
     """`column_grid_pages` 那些页用的列距先验（px）；None = 用书级 `col_pitch`。"""
-    grid_lattice_fallback: bool = False
+    grid_lattice_fallback: bool = True
     """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：殿本换源后 column_grid_pages 点名页网格选不出版框对时的兜底；只对点名页生效。**
     `column_grid_pages` 那些页上，网格模式选不出版框对（版框那条线不在候选池里）时，按已探到的
     细界行拟等距网格、在图内框出 `expected_cols` 列再逐槽验线（`peak_line_search.lattice_frame_pair`），
     不再退回截断。殿本换源 vol12 p139（GUJI-748）：右版框贴图边、左边带进邻叶版心，上下外框都没探到，
     网格模式与自由模式结果相同、只出 8 列。写法
     `params: {border_detect: {column_grid_pages: [139], grid_col_pitch: 133, grid_lattice_fallback: true}}`。
-    只管点名页；缺省关不进参数 dump，产物与加字段前逐字节相同。"""
+    只管点名页（兜底：原先选不出版框对时退回截断，开了只在那种页上有变）。**2026-12-21 起缺省开**（用户令；关写 `grid_lattice_fallback: false`；缺省开不进参数 dump）。四本书（010/新唐书12/三国志03/汉书12）无点名页、0 页变；殿本 vol12 p139 是动因。"""
     grid_half_rules: bool = False
     """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：殿本（康熙字典）一类「每列正中还印一条细界行」的网格模式书；无半线的网格书（全上古文）开了会选错版框对，所以只放殿本书层。**
     网格模式（书级 `column_grid` 或点名页）下，每列正中还印一条细界行的书（康熙字典殿本：注文双行之间
     有线、字头大字处断开，2026-12-07）：选版框对时按半列距数支持，版框两端只取细线（粗条是版心外缘）。
     不开时 v03 约 1/10 页、v20 约 1/4 页选到错位的一对——把版心字条当成一列、真末列丢掉，字头被劈成两行夹注。
     写法 `params: {border_detect: {grid_half_rules: true}}`。缺省关不进参数 dump，产物与加字段前逐字节相同。"""
-    grid_text_fit: bool = False
+    grid_text_fit: bool = True
     """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：网格模式（书级 column_grid）的书、插值线较多的页；非网格书不生效，全上古文书层已开。**
     网格模式下，没界行可验的开口段（整页只有版框、或某侧没有细线）的插值线按文字投影谷重拟，
     不再是版框两端按列距硬等分（全上古文 001：约 33 页 89 列整体偏 0.1–0.25 列，列图字贴一侧、夹注误判）。
-    `params: {border_detect: {grid_text_fit: true}}`。缺省关不进参数 dump，产物与加字段前逐字节相同。"""
+    **2026-12-21 起缺省开**（用户令；关写 `grid_text_fit: false`；缺省开不进参数 dump）。只在网格模式下「没界行可验」的开口段生效（兜底性质），全上古文 001 书层早已开、约 33 页受益；非网格书与有界行可验的页不动。"""
     fat_edge: bool = False
     """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：全上古文（页边有粗黑边带、半高宽 70+px）；001 全册 74/176 页线变、未审；别的书页边没有这么粗的黑边带，所以只放全上古文套书层。**
     页边那条线落在粗外条（黑边带，半高宽 70+px）上时，条的倾角由噪声定、常比同页细界行大一个量级
@@ -607,11 +607,11 @@ class BorderDetectParams(BaseModel):
             d.pop("grid_outer_fix", None)
         if isinstance(d, dict) and not self.edge_strip:
             d.pop("edge_strip", None)
-        if isinstance(d, dict) and not self.grid_lattice_fallback:
+        if isinstance(d, dict) and self.grid_lattice_fallback:
             d.pop("grid_lattice_fallback", None)
         if isinstance(d, dict) and not self.grid_half_rules:
             d.pop("grid_half_rules", None)
-        if isinstance(d, dict) and not self.grid_text_fit:
+        if isinstance(d, dict) and self.grid_text_fit:
             d.pop("grid_text_fit", None)
         if isinstance(d, dict) and not self.grid_pitch_auto:
             d.pop("grid_pitch_auto", None)

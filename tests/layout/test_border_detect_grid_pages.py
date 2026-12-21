@@ -134,11 +134,15 @@ def test_grid_lattice_fallback_only_on_grid_pages_and_dropped_when_off(tmp_path,
     other = {"border_detect": {"column_grid_pages": [PAGE + 1], "grid_col_pitch": 133,
                                "grid_lattice_fallback": True}}
     assert "grid_lattice_fallback" not in _grid_kwargs(tmp_path / "b", monkeypatch, other)
-    off = {"border_detect": {"column_grid_pages": [PAGE], "grid_col_pitch": 133}}
-    assert "grid_lattice_fallback" not in _grid_kwargs(tmp_path / "c", monkeypatch, off)
+    # 2026-12-21 起缺省开：不写也传；显式关才不传、才进参数 dump
+    dflt = {"border_detect": {"column_grid_pages": [PAGE], "grid_col_pitch": 133}}
+    assert _grid_kwargs(tmp_path / "c", monkeypatch, dflt)["grid_lattice_fallback"] is True
+    off = {"border_detect": {"column_grid_pages": [PAGE], "grid_col_pitch": 133,
+                             "grid_lattice_fallback": False}}
+    assert "grid_lattice_fallback" not in _grid_kwargs(tmp_path / "d", monkeypatch, off)
     assert "grid_lattice_fallback" not in BorderDetectParams().model_dump()
-    assert BorderDetectParams(column_grid_pages=[139], grid_lattice_fallback=True
-                              ).model_dump()["grid_lattice_fallback"] is True
+    assert BorderDetectParams(column_grid_pages=[139], grid_lattice_fallback=False
+                              ).model_dump()["grid_lattice_fallback"] is False
 
 
 def _text_page(width, height, x_new_cols, char_w=150):
