@@ -609,13 +609,20 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=No
                                                          "count_ok": k_ok, "exact": exact, "exact_strict": strict,
                                                          "split": sp, "coarse": coarse, "missing": page_missing, "lost": lost}
                 res["missing_cols"] += page_missing
+    return finalize_score(res)
+
+
+def finalize_score(res: dict) -> dict:
+    """由原始计数算 P／R／F1、x_iou_mean、edge_dy_px；`x_iou_raw`／`edge_dy_raw` 留着，供页段结果合并（`merge_parts`）重算。"""
     P = res["tp"] / res["pred_cells"] if res["pred_cells"] else 0
     R = res["tp"] / res["gold_cells"] if res["gold_cells"] else 0
     res["cell_P"], res["cell_R"] = round(P, 4), round(R, 4)
     res["cell_F1"] = round(2 * P * R / (P + R), 4) if P + R else 0
     xs = res.pop("x_iou")
+    res["x_iou_raw"] = list(xs)
     res["x_iou_mean"] = round(sum(xs) / len(xs), 4) if xs else None
     dy = sorted(res.pop("edge_dy"))
+    res["edge_dy_raw"] = list(dy)
     q = lambda f: round(dy[min(len(dy) - 1, int(f * len(dy)))], 1) if dy else None
     res["edge_dy_px"] = {"median": q(0.5), "p90": q(0.9), "p99": q(0.99), "mean": round(sum(dy) / len(dy), 1) if dy else None}
     return res
