@@ -167,3 +167,17 @@ def test_flat_cells_dropped_after_pairing_ab():
     boxes = {id(c): tuple(map(float, c.box)) for c in cs}
     cc = column_cells(1, cs, boxes, None, 40)
     assert [(c.slot, c.sub) for c in cc.cells] == [(1, "a"), (1, "b"), (2, "b"), (3, "a"), (3, "b")]
+
+
+def test_flat_line_pairing_picks_best_of_drop_after_or_before():
+    """lane b 开头多出一条框顶线（rule_seg=-1）：配好再丢会让 b 线整线错位一格，先丢再配才对得上 a 线。"""
+    from open_guji_cv.products.kinds.free_layout import FreeCellRec
+    from open_guji_cv.steps.free_to_cells import column_cells
+
+    def cell(order, kind, y0, y1, seg=0):
+        return FreeCellRec(col=1, order=order, kind=kind, zone=1, rule_seg=seg, box=(0, y0, 9, y1), ink=50)
+    cs = [cell(1, "jiazhu_a", 100, 190), cell(2, "jiazhu_a", 200, 290), cell(3, "jiazhu_a", 300, 390),
+          cell(4, "jiazhu_b", 0, 10, -1), cell(5, "jiazhu_b", 100, 190), cell(6, "jiazhu_b", 200, 290), cell(7, "jiazhu_b", 300, 390)]
+    boxes = {id(c): tuple(map(float, c.box)) for c in cs}
+    cc = column_cells(1, cs, boxes, None, 40, pair_best=True)
+    assert [(c.slot, c.sub) for c in cc.cells] == [(1, "a"), (1, "b"), (2, "a"), (2, "b"), (3, "a"), (3, "b")]
