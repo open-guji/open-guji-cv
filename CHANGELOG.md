@@ -8,6 +8,11 @@
 
 ## [未发版]
 
+## [0.12.3] - 2026-12-21
+
+- PATCH（汉书01线 12-21，1738fee7；只改筛查口径、不进指纹、产物逐字节不变）：`eval/seg_screen_run` 的 block_tall（字块过高）不再查带 `cover_tpl` 旗的列（卷首页题列，P0-D cover_tpl_dp），免得 seg_gate 把字形本来相连的题列当「回退 1 列」拦住整册落册（汉书06 P1 试点 #30080）。
+- 只从 v0.12.2 带这一笔；dev 上缺省开那批（edge_half_col、col_kind_relax、bottom_bar_reslope、border_detect 九开关、edge_noref、flat_bar_veto、转繁）、AI 否决读口、lib_emb_cache 未带，等 P1 后另发。
+
 ## [0.12.2] - 2026-12-21
 
 - cell_cut.flat_keep（CV2 c1976ba7，缺省空＝产物逐字节不变）：按格人定被标线的格不是线（取消 flat）或仍当线（drop，rule_seg=-2，flat_blank 下配好再丢）；free_to_cells 认 rule_seg=-2。字貫手钉 9 格用。
