@@ -560,7 +560,7 @@ class BorderDetectParams(BaseModel):
     snap_revert_straight: bool = False
     """界行重定位被「压界行不许比直线少」护栏拒掉、而现役折线压界行比例比直线还低时，整条退回直线（`impl/keben/border.snap_verticals_to_evidence(revert_straight=True)`，
     KX 12-09，殿本 v03 p66 相邻三条线上段一起折进字里、c5／c7 右行被裁）。缺省关、关时不进参数 dump，产物逐字节不变。"""
-    bottom_bar_reslope: bool = False
+    bottom_bar_reslope: bool = True
     """下框落在粗黑条（几十 px 厚）上时，线贴条上沿、倾角按条重拟（`impl/keben/border.reslope_bottom_to_bar`，2026-12-20，CV1）：
     粗条上联合搜索倾角几乎不定，半高宽评分偏爱极端倾角（全上古文 005:30 slope 0.031，真条约 0.015），线一头切进条里、一头离条很远，
     条落进列内成末格。人给了下框不走。缺省关、关时不进参数 dump，产物逐字节不变。"""
@@ -582,7 +582,7 @@ class BorderDetectParams(BaseModel):
             d.pop("top_snap_bar", None)
         if isinstance(d, dict) and not self.snap_revert_straight:
             d.pop("snap_revert_straight", None)
-        if isinstance(d, dict) and not self.bottom_bar_reslope:
+        if isinstance(d, dict) and self.bottom_bar_reslope:      # 2026-12-21 起缺省开：缺省不进 dump，只有显式关才写出
             d.pop("bottom_bar_reslope", None)
         if isinstance(d, dict) and not self.bottom_open_edge:
             d.pop("bottom_open_edge", None)

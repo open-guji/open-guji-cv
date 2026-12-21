@@ -119,7 +119,7 @@ class ColumnGeometryParams(BaseModel):
     #: **版心兜底放宽两路**（CV1 12-20，GM1-B 抽查「版心当末列」：新唐书 12:164 版心鱼尾淡、三国志 03:135/151/167/197 版心被格网拉成整宽列；`col_kind_guess` 的附加判据）：
     #: ①窄边（≤0.85 倍）列鱼尾放宽到峰≥0.72 且比同页正文列高 ≥0.20；②贴边列宽 0.85–1.5 倍时也问鱼尾（峰≥0.93 且高 ≥0.25）。两路量峰前先抹掉贯通粗竖条。
     #: 缺省关——密墨本（全上古文 007，贴边正文列峰 0.9–1.0、旁带粗版框条）会误中，12-20 SGW 报 94 列整列被丢；文渊阁套书缺省写开（三国志、新唐书、汉书 0 误报）。关着不进参数 dump，产物与加入前逐字节同。
-    col_kind_relax: bool = False
+    col_kind_relax: bool = True
     #: **页级 period 记账**（2026-12-01，CV2 Q8 线位敏感）：`{页: period}`，一般由 `scripts/period_hold.py` 从这册上一遍的
     #: `column_geometry` 产物出。本页自相关估值与记账值相差不超过 `period_hold_tol` 时沿用记账值（估值不同才打旗
     #: `period_hold`）；超过了说明这页真变了（换图源、版框认到别处），用估值并打旗 `period_hold_off`。记账值照样过
@@ -150,7 +150,7 @@ class ColumnGeometryParams(BaseModel):
             if not self.col_kind_guess:
                 d.pop("col_kind_guess", None)
                 d.pop("col_kind_route", None)
-            if not self.col_kind_relax:
+            if self.col_kind_relax:                      # 2026-12-21 起缺省开：缺省不进 dump，只有显式关才写出
                 d.pop("col_kind_relax", None)
             if not self.period_hold:
                 d.pop("period_hold", None)
