@@ -14,6 +14,12 @@ from open_guji_cv.steps.group_decision import GroupDecisionParams
 
 def test_alt_columns_param_only_in_dump_when_on():
     for cls in (CellStateParams, GroupDecisionParams):
+        if cls is GroupDecisionParams:             # 4d 缺省开（12-21）：缺省不进 dump，写 false 才进；cell_state 仍缺省关
+            dflt, other = cls(), cls(alt_columns=False)
+            assert "alt_columns" not in dflt.model_dump(mode="json", context={"hash": True})
+            assert other.model_dump(mode="json", context={"hash": True})["alt_columns"] is False
+            assert params_hash(dflt) != params_hash(other)
+            continue
         off, on = cls(), cls(alt_columns=True)
         assert "alt_columns" not in off.model_dump(mode="json", context={"hash": True})
         assert on.model_dump(mode="json", context={"hash": True})["alt_columns"] is True

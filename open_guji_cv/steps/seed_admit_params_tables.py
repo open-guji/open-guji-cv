@@ -196,7 +196,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.occluded_ref_empty_blank, ("occluded_ref_empty_blank",)),
     (lambda p: not p.occluded_manual_seal_blank, ("occluded_manual_seal_blank",)),
     (lambda p: not p.occluded_seal_align_yield, ("occluded_seal_align_yield",)),
-    (lambda p: p.occluded_seal_noise_off, ("occluded_seal_noise_off",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
+    (lambda p: not p.occluded_seal_noise_off, ("occluded_seal_noise_off",)),
     (lambda p: not (p.occluded_manual_seal_blank or p.occluded_seal_align_yield), ("occluded_seal_keep_cov",)),
     (lambda p: not p.pua_code_table, ("pua_code_table",)),
     (lambda p: not p.pua_table_digest, ("pua_table_digest",)),
@@ -348,7 +348,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.semantic_extra, ("semantic_extra",)),
     (lambda p: not p.follow_ref_variants, ("follow_ref_variants",)),
     (lambda p: p.follow_ref_skip_simplified, ("follow_ref_skip_simplified",)),
-    (lambda p: p.simp_hanzi in ("", BASELINE_SIMP), ("simp_hanzi",)),
+    (lambda p: not p.follow_ref_skip_simplified or p.simp_hanzi in ("", BASELINE_SIMP), ("simp_hanzi",)),
     (lambda p: not p.follow_ref_seen, ("follow_ref_seen",)),
     (lambda p: not (p.follow_ref_seen and p.follow_ref_seen_conflict), ("follow_ref_seen_conflict",)),
     (lambda p: not p.follow_ref and not p.follow_ref_variants and not p.follow_ref_seen,

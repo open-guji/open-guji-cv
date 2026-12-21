@@ -70,4 +70,4 @@ def test_mid_column_shift_not_flagged():
 def test_param_off_not_in_dump():
     d = SeedAdmitParams().model_dump()
     assert "alt_slot_guard" not in d
-    assert "alt_slot_guard" in SeedAdmitParams(alt_slot_guard=True).model_dump()
+    assert "alt_slot_guard" in SeedAdmitParams(alt_slot_guard=False).model_dump()     # 缺省开（12-21）：写 false 才进

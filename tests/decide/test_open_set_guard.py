@@ -125,6 +125,6 @@ def test_variant_table_unreadable_is_fail_closed(monkeypatch):
 def test_context_decide_open_set_ref_param():
     from open_guji_cv.steps.context_decide import ContextDecideParams
     p = ContextDecideParams()
-    assert not p.open_set_ref and "open_set_ref" not in p.model_dump()
-    q = ContextDecideParams(open_set_ref=True)
-    assert q.open_set_ref_on and q.model_dump()["open_set_ref"] is True
+    assert p.open_set_ref and "open_set_ref" not in p.model_dump()     # 缺省开（12-21）
+    q = ContextDecideParams(open_set_ref=False)
+    assert not q.open_set_ref_on and q.model_dump()["open_set_ref"] is False

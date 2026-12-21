@@ -68,6 +68,6 @@ def test_params_dump_unchanged_when_off():
     from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
     for P in (SeedAdmitParams,):
         d = P().model_dump()
-        assert "alt_inherit_rare" not in d and "alt_inherit_iou" not in d
-        on = P(alt_inherit_rare=True).model_dump()
-        assert on["alt_inherit_rare"] is True and on["alt_inherit_iou"] == 0.85
+        assert "alt_inherit_rare" not in d and "alt_inherit_iou" not in d     # 缺省开（12-21）
+        off = P(alt_inherit_rare=False).model_dump()
+        assert off["alt_inherit_rare"] is False

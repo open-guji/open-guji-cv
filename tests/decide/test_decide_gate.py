@@ -254,8 +254,9 @@ def test_invariant_slot_key_parse_nested_ok_and_garbage_flagged():
 
 
 def test_invariants_off_by_default_and_not_in_dump():
-    """缺省关：不报不变量检测，参数 dump 里没有 check_invariants（各册 decide_gate 指纹不变）。"""
+    """缺省开（12-21）：报不变量检测，参数 dump 里没有 check_invariants，写 false 才进。"""
     bare = _rec(1, "天", admit=False, channel=None, provenance="")
-    assert not [c for c in detect_page(PAGE, _page([bare])).checks if c.name == "review_without_reason"]
-    assert "check_invariants" not in DecideGateParams().model_dump()
-    assert DecideGateParams(check_invariants=True).model_dump()["check_invariants"] is True
+    assert [c for c in detect_page(PAGE, _page([bare])).checks if c.name == "review_without_reason"]     # 缺省开（12-21）
+    assert DecideGateParams(check_invariants=False).model_dump()["check_invariants"] is False
+    assert "check_invariants" not in DecideGateParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
+    assert DecideGateParams(check_invariants=False).model_dump()["check_invariants"] is False
