@@ -20,6 +20,7 @@
 - PATCH（只改评测，不碰 Step，指纹无变化；CV4 12-22，殿本 decide-groups wrong_admit=1 的成因）：`decide-groups` 吃 decide 打分行时，`canon_flip` 记了「按本书码位表算同字」的格（殿本 01:2:5:11 策→䇿），组分类仍按字面比、记成放错字，与 decide（score_rev 6）口径不一致。`group_score.anchored_inputs` 对 canon_flip 且 decide 判放对／拦住·首选对的格，产物字改记为金标字；日曰、己已巳等 FOLD 同字没有 canon_flip，不改写。decide-groups `score_rev` 5→6（殿本 n=171：wrong_admit 1→0，其余不变；不可与旧值直比，需重标基线）。测试 `tests/eval/test_group_anchored_canon.py`。
 
 ## [0.12.8] - 2026-12-21
+- PATCH（用户 12-21 令：修复开关不许缺省关；MJ 12-21 验证）：`cell_shrink.side_rule_trim.lost_bar` 缺省 **2.0＝开**（写 0 关，缺省不进 dump／哈希）：收界行的保护里忽略宽度 ≥ 2×框宽的墨块（版框上下横条咬进框沿几行），并把「认出长线的同一条界行上断开的细竖段」（x 与长线重叠±1px、细、高≥2 倍宽）不算丢墨，界行就能收掉。起因脉经 1:47:4:head:1（`column_warp.edge_expand` 开后框吃进右界行）。验证：脉经 cut-2e-frame 0.9167→0.9444，cut-lr-frame 六书两臂 frame 0／变坏 0。**指纹变更：cell_shrink 起过期（各书，只有字框边带横条＋界行的格会变产物）。**
 
 - 本版从 v0.12.7 只带不改产物的几笔：89693959 glyph_candidate 登记页级并行（core/parallel.py，三国志 14 共 87 页串行与 4 进程产物逐页同，260→66 s）；9d4df082 字形库嵌入按行缓存（与整库现算逐位相同，用户 12-21 同意性能提升）、9b689cde 候选字前置检查认 emb_pack、482c1d97 指纹覆盖守卫与登记表搬回 cv、0edbbc6d／83c4f9b0 切笔护栏登记。指纹对 v0.12.7 0 步变。
 

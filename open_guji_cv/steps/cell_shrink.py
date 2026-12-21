@@ -282,10 +282,10 @@ class SideRuleTrimParams(BaseModel):
     """保护：收框后框外多出来的「非长线」墨（字的笔画）面积超过页宽²×此值（≈40px²）就不收（史記 42:2:7:6 会丢 493 像素）。"""
     speck: float = 8.3e-6
     """贴墨时面积小于页宽²×此值（≈30px²）的连通块不撑框。"""
-    lost_bar: float = 0.0
-    """保护里数「框外多出的非长线墨」时，忽略宽度 ≥ 此值×框宽的墨块（缺省 0＝关，逐位同旧行为）。起因：脉经 1:47:4:head:1（MJ 12-21），
+    lost_bar: float = 2.0
+    """保护里数「框外多出的非长线墨」时，忽略宽度 ≥ 此值×框宽的墨块（缺省 2.0＝开，12-21 用户令修复开关不许缺省关；写 0 关，逐位同旧行为）。起因：脉经 1:47:4:head:1（MJ 12-21），
     列窗外扩（`column_warp.edge_expand`）后字框上沿咬进版框上横条的几行，横条（远宽于字框）被算成「框外丢墨」把保护触发，右边的界行就没收。
-    建议 2.0（横条宽 ≥ 2 倍框宽；字的笔画不会这么宽）。关时不进参数哈希。"""
+    2.0＝横条宽 ≥ 2 倍框宽（字的笔画不会这么宽）。缺省值不进 dump／参数哈希。MJ 12-21 验证：脉经 cut-2e-frame 0.9167→0.9444，cut-lr-frame 六书变坏 0。"""
 
 
 def rule_cols_extend(lab: np.ndarray, st: np.ndarray, l: int, cx0: int, cx1: int, y0: int, y1: int, need: float) -> bool:
@@ -368,13 +368,13 @@ def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tu
     lost[:, gx0 - x0:gx1 - x0] = 0
     skip_ids = list(long_ids) + wide_ids
     if p.lost_bar > 0 and rule_x:
-        # 同一条界行上端／中段断开的细竖段（没伸出框、不算长线）：x 与已认出的长线重叠（±2px）、细（宽≤max_w、平均线宽≤mean_w）、
+        # 同一条界行上端／中段断开的细竖段（没伸出框、不算长线）：x 与已认出的长线重叠（±1px）、细（宽≤max_w、平均线宽≤mean_w）、
         # 高≥2 倍宽——贴着线的真笔画会连在线上成一块，不会与线 x 重叠成独立细段（脉经 1:47:4:head:1 的 id121，MJ 12-21）
         for l in np.unique(lost):
             if not l or int(l) in skip_ids:
                 continue
             fx, _, fw, fh, fa = st[l]
-            if fw <= max_w and fa / max(1, fh) <= mean_w and fh >= 2 * fw and any(fx < rx1 + 2 and fx + fw > rx0 - 2 for rx0, rx1 in rule_x):
+            if fw <= max_w and fa / max(1, fh) <= mean_w and fh >= 2 * fw and any(fx < rx1 + 1 and fx + fw > rx0 - 1 for rx0, rx1 in rule_x):
                 skip_ids.append(int(l))
     lost_px = int(((lost > 0) & ~np.isin(lost, skip_ids)).sum())
     if lost_px > keep_lost:
@@ -1003,8 +1003,8 @@ class CellShrinkParams(BaseModel):
                 if not getattr(self, k):
                     d.pop(k, None)
         sr_ = d.get("side_rule_trim")
-        if isinstance(sr_, dict) and not sr_.get("lost_bar"):
-            sr_.pop("lost_bar", None)       # 缺省关，关时不进 dump／哈希（逐位同加字段之前）
+        if isinstance(sr_, dict) and sr_.get("lost_bar") == 2.0:
+            sr_.pop("lost_bar", None)       # 缺省（开）不进 dump／哈希；写 0 关时进
         er_ = d.get("end_rule_trim")
         if isinstance(er_, dict) and not er_.get("ext_top"):
             er_.pop("ext_top", None)       # 缺省关，关时不进 dump／哈希（逐位同加字段之前）

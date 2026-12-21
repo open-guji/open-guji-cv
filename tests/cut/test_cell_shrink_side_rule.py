@@ -94,13 +94,15 @@ def test_lost_bar_ignores_frame_bar_in_guard():
     ink = g < 128
     _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
     box = (28, 31, 70, 85)                                # 上沿咬进横条 7 行
-    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams()) != (30, 60)          # 缺省：横条撑着框
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=0)) != (30, 60)          # 关：横条撑着框
     assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=2.0)) == (30, 60)
 
 
-def test_lost_bar_off_not_in_hash():
+def test_lost_bar_default_not_in_hash_off_is():
     d = CellShrinkParams().model_dump(context={"hash": True})
     assert "lost_bar" not in (d.get("side_rule_trim") or {})
+    off = CellShrinkParams(side_rule_trim={"lost_bar": 0}).model_dump(context={"hash": True})
+    assert off["side_rule_trim"]["lost_bar"] == 0
 
 
 def test_lost_bar_rule_fragment_not_lost():
@@ -117,7 +119,8 @@ def test_lost_bar_rule_fragment_not_lost():
         return ink, lab, st
     box = (28, 31, 70, 85)
     ink, lab, st = build()
-    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams()) is None              # 缺省：断段被算丢墨，不收
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=0)) is None              # 关：断段被算丢墨，不收
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams()) == (30, 60)               # 缺省开
     assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=2.0)) == (30, 60)
     # 与线 x 重叠但太粗(16px，不是线的断段，是字的笔画)：仍算丢墨，不收
     ink2, lab2, st2 = build((slice(36, 52), slice(64, 80)))
