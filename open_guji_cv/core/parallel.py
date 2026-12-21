@@ -151,6 +151,14 @@ AUDITED: dict[str, ParallelAudit] = {
              "整册体检 read-3d-vol 查出它串行、每页约 40 秒（2026-11-30）。"
              "漢書 01（字块缓存全冷、要惰性重生）与史記 42（缓存已热）各 40 页串行／4 进程产物 sha 逐页相同（`scripts/parallel_equivalence.py`）；"
              "墙钟：漢書 40 页约 1,720 s → 281 s（并行效率 0.97，耗时几乎全在重生字块），史記热缓存 40 页 3 s（3d 本身每页约 0.1 s）（2026-11-30）。"),
+    "glyph_candidate": ParallelAudit(
+        mem_gb=1.5, warm_first=True,
+        note="3c 按图候选（2026-12-21，CV0 性能复查）：run_page 只读本页 char_index／glyph_ocr 产物与本页字块图"
+             "（`ctx.image` 缺图时惰性重生写的是本页的键）；一页的字块一次过 r5 网络（批的组成只取本页，串行并行一样）。"
+             "模块级状态只有 `_PACK`（r5 网络、全字表向量包、异体族查询的按字记忆）与 `_FONT_EMB`（逐字体向量，按 (字, 字体表) 记忆），"
+             "都是纯函数的缓存，加载后只读；不写缓存以外的东西、不写别的产物。warm_first：主进程先跑一页把向量包（约 10.2 万字×256）"
+             "与网络载好，fork 后共享。任务库 12-17～21 串行 13 h、只用 0.99 核。"
+             "三国志 14 共 87 页串行／4 进程产物 sha 逐页相同（`scripts/parallel_equivalence.py`），墙钟 260 s → 66 s，峰值常驻 1.3 GB。"),
     "char_decide": ParallelAudit(   # 原 seed_admit（2026-11-28 改名）
         mem_gb=2.0, warm_first=True,
         note="审查（2026-10-20）：run_page 不写事件／台账／人裁，只读；模块级缓存都按输入键记忆。"
