@@ -502,7 +502,7 @@ class BorderDetectParams(BaseModel):
     """页图裁偏的列线修正（Q12，2026-12-01；`impl/keben/crop_fix.py`）：①假竖线劈列（外列被裁在页图外、凑数的线落在字身上）→
     并回一列、用页图边补外线；②版心（书口条）并进外列（版心一侧版框线定在页图边）→ 劈出版心段、`line_index.kind=banxin`。
     只在列数恰为 `expected_cols` 且形态吻合时动，其余页逐位不变。缺省关，不进参数 dump。"""
-    edge_half_col: bool = False
+    edge_half_col: bool = True
     """页缘半列（v0.12 ⑥，CV1 12-15；`impl/keben/crop_fix.fix_edge_half`，汉书 12:20/22/28/36）：最左列被页图裁成半列时，列距救援凑出的末线落在字身中间、
     真边线是页图边——末线沿线墨不连续、末列＋到页图边的余白 ≥0.7 倍列距（非版心窄边）才把末线挪到页图边，其余线不动。形态不符逐位不变。缺省关，不进参数 dump。"""
     edge_half_first: bool = False
@@ -631,7 +631,7 @@ class BorderDetectParams(BaseModel):
             d.pop("col_kind_pages", None)
         if isinstance(d, dict) and not self.crop_fix:
             d.pop("crop_fix", None)
-        if isinstance(d, dict) and not self.edge_half_col:
+        if isinstance(d, dict) and self.edge_half_col:      # 2026-12-21 起缺省开：缺省不进 dump，只有显式关（false）才写出
             d.pop("edge_half_col", None)
         if isinstance(d, dict) and not self.edge_half_first:
             d.pop("edge_half_first", None)
