@@ -89,6 +89,10 @@ MOVED: dict[str, tuple[str, str]] = {
     # 书级代码第 2 步：缺省实现改名（_MV_IMPL）
     "open_guji_cv.impl.free.free_blocks": ("open_guji_cv.books.zengguang_youxue.free_blocks", "eef4c4c127d5f5acb5f5b143a276d613f76fc2d78239be2cb298b5a5050e8d5f"),
     "open_guji_cv.impl.free.free_cells": ("open_guji_cv.books.zengguang_youxue.free_cells", "761eaa8e09be2cb1c1736bf1aaf528a2c62e6e63aee8ffb001f32e0ca47559c6"),
+    # column_span／seam_rows 从 free_cells 原样搬到 free_span（line_ocr 只用这两个函数，code_deps 由 free_cells 换成 free_span；
+    # cv dev afc806a7，CV2 2026-12-21）。ENTRIES 把 free_span 的代码换算成 v0.12.4 的 free_cells 哈希，这里按旧名记，line_ocr 指纹不变；
+    # 之后 free_span 真改了就按新名字、照常过期。证据：字貫册10 10 页 line_ocr（真跑 PaddleOCR）对 v0.12.4 逐字节同
+    "open_guji_cv.impl.free.free_span": ("open_guji_cv.impl.free.free_cells", "41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a"),
     "open_guji_cv.impl.free.free_columns": ("open_guji_cv.books.zengguang_youxue.free_columns", "277550471a0881db4e62e7192e6c6fb25f785fe545f9eb9912f447ab35a06a6f"),
     "open_guji_cv.impl.free.free_ocr": ("open_guji_cv.books.zengguang_youxue.free_ocr", "d913668cfa50b267394c24ae0193d1d9ae859d5510179f74e40499dd477ebf41"),
     "open_guji_cv.impl.free.free_rectify": ("open_guji_cv.books.zengguang_youxue.free_rectify", "9f39c373de06349d1d040ff488b152f36820f11c2b20e9b2a43a8563c7093ab0"),
@@ -136,6 +140,13 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是 cell_cut／free_to_cells 新加 code_dep impl.free.free_span（free_cells 把 column_span／seam_rows 再导出，依赖链上多了它；
+    # cv dev afc806a7，CV2 2026-12-21）：两块都还是这一版（free_cells 经 ENTRIES、free_span 经 ENTRIES＋MOVED 都换算回 v0.12.4 的
+    # free_cells 哈希）时合回 free_cells 一项，两步指纹与 v0.12.4 相同；之后哪块真改了照常过期
+    # （证据：字貫册10 10 页 cell_cut（含 line_ocr 行）、free_to_cells 对 v0.12.4 逐字节同）
+    "open_guji_cv.impl.free.free_cells": ("41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a", (
+        ("open_guji_cv.impl.free.free_cells", "41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a"),
+        ("open_guji_cv.impl.free.free_span", "41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a"))),
     # 不是拆分、是 cell_shrink 新加 code_dep seg.frame_strip（字块圆圈／八角框剥除，cell_shrink.frame_strip 缺省关、不调；CV2 #2753 2026-12-08）：
     # 两块都还是这一版时合回 cell_shrink 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 v0.10.38 相同；之后哪块真改了照常过期
     # （证据：殿本康熙字典第 3 册 29 页 cell_shrink 对 v0.10.38 逐字节同，KX 2026-12-08）
