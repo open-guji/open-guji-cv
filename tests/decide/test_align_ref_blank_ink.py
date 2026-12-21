@@ -81,8 +81,8 @@ def test_blank_hits_only_flag_cells_when_column_agrees():
     same = {r[0]: r[3] for r in recs[:10]} | {"x11": "之"}
     hits = []
     assert _coord_conflict(recs, {}, same, blank_hits=hits) == "" and hits == ["x11"]
-    assert "coord_blank_ink" not in AlignRefParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert AlignRefParams(coord_blank_ink=False).model_dump()["coord_blank_ink"] is False
+    assert "coord_blank_ink" not in AlignRefParams().model_dump()
+    assert AlignRefParams(coord_blank_ink=True).model_dump()["coord_blank_ink"] is True
 
 
 class _V:

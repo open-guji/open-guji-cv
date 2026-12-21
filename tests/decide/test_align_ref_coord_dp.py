@@ -94,8 +94,8 @@ def test_dp_skip_cost_off_by_default_and_not_in_dump():
 def test_dp_params_off_by_default_and_not_in_dump():
     from open_guji_cv.steps.align_ref import AlignRefParams
     p = AlignRefParams()
-    assert p.coord_dp is True and "coord_dp" not in p.model_dump()     # 缺省开（12-21）
-    assert AlignRefParams(coord_dp=False).model_dump()["coord_dp"] is False
+    assert p.coord_dp is False and "coord_dp" not in p.model_dump()
+    assert AlignRefParams(coord_dp=True).model_dump()["coord_dp"] is True
 
 
 def test_layout_slots_grow_off_by_default_and_not_in_dump():
@@ -157,5 +157,5 @@ def test_flat_rejects_unrelated_column():
 
 def test_flat_param_off_by_default_and_not_in_dump():
     from open_guji_cv.steps.align_ref import AlignRefParams
-    assert "coord_dp_flat" not in AlignRefParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert AlignRefParams(coord_dp_flat=False).model_dump()["coord_dp_flat"] is False
+    assert "coord_dp_flat" not in AlignRefParams().model_dump()
+    assert AlignRefParams(coord_dp_flat=True).model_dump()["coord_dp_flat"] is True

@@ -119,7 +119,7 @@ def test_lib_gate_drops_confident_non_variant_replace_but_keeps_variants(tmp_pat
 
     def run(cov3: float, gate: bool = True):
         ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
-        ctx.params["align_ref"] = P(corpus=str(corpus), lib_gate=gate, lib_gate_near=False)
+        ctx.params["align_ref"] = P(corpus=str(corpus), lib_gate=gate)
         recs = [dict(slot=i + 1, verdict="same", char=ch, cov=(cov3 if i == 1 else 0.9995),
                      matched_id=f"g{i}") for i, ch in enumerate(col)]
         write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(PAGE, BOOK, recs=recs, col=COL))
@@ -166,11 +166,11 @@ def test_lib_gate_near_keeps_same_group_pairs_only(tmp_path, monkeypatch, ws):
 
 
 def test_edge_and_near_switches_off_by_default_keep_params_hash():
-    """两开关缺省值不进参数哈希（replace_edge_relax 缺省空；lib_gate_near 12-21 起缺省开，关才进）。"""
+    """两开关缺省值不进参数哈希：已有各书 align_ref 产物不因加开关而过期。"""
     base = params_hash(AlignRefParams())
-    assert params_hash(AlignRefParams(replace_edge_relax="", lib_gate_near=True)) == base
+    assert params_hash(AlignRefParams(replace_edge_relax="", lib_gate_near=False)) == base
     assert params_hash(AlignRefParams(replace_edge_relax="end")) != base
-    assert params_hash(AlignRefParams(lib_gate_near=False)) != base
+    assert params_hash(AlignRefParams(lib_gate_near=True)) != base
 
 
 # ── 多证人合并（2026-09-27，任务书 D-多证人对齐策略） ─────────────────────
@@ -396,7 +396,7 @@ def _ur_hyp(error_positions: tuple[int, ...] = (5, 15, 25)) -> str:
 
 
 def test_uncontested_relax_off_by_default():
-    assert AlignRefParams().uncontested_relax is True     # 缺省开（12-21）；关写 false
+    assert AlignRefParams().uncontested_relax is False
 
 
 def test_uncontested_relax_recovers_uncontested_low_vote_page(tmp_path, monkeypatch, ws):
@@ -408,8 +408,6 @@ def test_uncontested_relax_recovers_uncontested_low_vote_page(tmp_path, monkeypa
     ctx, _ = _ctx_with_corpus(tmp_path, monkeypatch, chars=hyp,
                               corpus_text=_ur_corpus_text())
 
-    ctx.params["align_ref"] = AlignRefParams(corpus=ctx.params["align_ref"].corpus,
-                                             uncontested_relax=False)       # 缺省已开（12-21），legacy 要显式关
     legacy = STEPS["align_ref"].run_page(ctx, PAGE)["align_ref"]
     assert not legacy.anchored, f"这个场景本该锚不上（legacy）：{legacy.note}"
     assert legacy.anchor_via == "ngram"
