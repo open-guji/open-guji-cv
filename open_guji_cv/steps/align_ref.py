@@ -1854,11 +1854,14 @@ def _same_group(a: str, b: str) -> bool:
 def _same_group_near(a: str, b: str) -> bool:
     """`_same_group` ＋ 形近字组登记表（near_registry，含 p: 单立字对如 主／王）。`lib_gate_near` 用：库 cov 饱和时两个形近字抢首位，
     不算库与整理本在这一位「真的不同」（CV3 2026-12-16，三国志 06 王／主）。"""
-    if _same_group(a, b):
+    # 12-22（CV3 全唐文 063 小测）：只认形近（near）类，异体对（眞真、歲嵗、𠕋冊…）不算——异体是同字异形，库认哪一形就是哪一形，
+    # 不能当「库首位饱和噪声」放过去让整理本字顶替（刻形丢了）。注册表里 kind=="variant" 的组与登记表 type=="variant" 的组都排除。
+    from ..groups.registry import groups_of
+    if {g.id for g in groups_of(a) if g.kind != "variant"} & {g.id for g in groups_of(b) if g.kind != "variant"}:
         return True
     from ..groups import near_registry as _nr
     reg = _nr.load()
-    return bool({g.id for g in reg.groups_of(a)} & {g.id for g in reg.groups_of(b)})
+    return bool({g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")})
 
 
 def edge_corroborate(labs: list, match: PageMatch | None) -> list:

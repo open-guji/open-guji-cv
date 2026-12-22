@@ -625,6 +625,12 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
     if r.guard == "timeout":
         ok, channel, prov = False, None, ""
         doubts.append("glyph_timeout")
+    # 库分饱和的异体对（`match_ref_tie_gap` 的 tie_to_ref 标 guard=variant_tie，2026-12-22）：库首位与整理本字是同一字的两种刻形、
+    # 两边都不可信（CV3 三国志抽 20 格：取整理本字 9 错 11 对），哪条机器通道都不放行（含 ref_lib 取库首位形、match_replace 取整理本形）。
+    # 放在所有通道之后；人裁不动。后面各遍认非 KNOWN_GUARDS 的 guard 当硬护栏，不会补放。只在 match_ref_tie_gap>0 时才有这个 guard。
+    if r.guard == "variant_tie" and channel != "human":
+        ok, channel, prov = False, None, ""
+        doubts.append("variant_tie")
     # 书级刻形字对表（`ref_carved_pairs`）：任一机器通道放行的字与库首位恰是表里一对 → 取表字（人裁不动）。
     if ok and p.ref_carved_pairs and channel != "human" and replaced_form is None and r.candidates:
         _pick = _parse_carved_pairs(p.ref_carved_pairs).get(
