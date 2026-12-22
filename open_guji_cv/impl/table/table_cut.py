@@ -98,6 +98,7 @@ class TableCutParams:
     junk_area: float = 0.7507  # （60px²）
     cross_gap: float = 2.4609  # 跨格线并回：上下间隙上限 （22px）
     cross_gap_lr: float = 1.5660  # 左右间隙上限 （14px）
+    cross_big: float = 1.8  # 跨线并回时，碎块任一边超过页内字框边长中位数的这个倍数就不并（碎块自己已是多字并块）
     cross_ov: float = 0.5        # 另一轴重叠占窄者比例下限
 
 
@@ -451,6 +452,8 @@ def _merge_cross(cells: list[TableCellCut], p: TableCutParams, W: int) -> None:
     items = [(ci, bi) for ci, c in enumerate(cells) for bi, ch in enumerate(c.chars) if ch.touch]
     used: set = set()
     adds: list[tuple[int, TableChar]] = []
+    sides = [max(ch.box[2] - ch.box[0], ch.box[3] - ch.box[1]) for c in cells for ch in c.chars]
+    side_med = float(np.median(sides)) if sides else 0.0
     for ii, (ca, ba) in enumerate(items):
         if (ca, ba) in used:
             continue
@@ -475,6 +478,9 @@ def _merge_cross(cells: list[TableCellCut], p: TableCutParams, W: int) -> None:
             else:
                 continue
             if not ok:
+                continue
+            # 碎块本身已是多字并块（密排小注块没切开）：不再往上并（史記 09:90、09:76 并成 3×3 字大框）
+            if side_med and max(A[2] - A[0], A[3] - A[1], B[2] - B[0], B[3] - B[1]) > p.cross_big * side_med:
                 continue
             M = (min(A[0], B[0]), min(A[1], B[1]), max(A[2], B[2]), max(A[3], B[3]))
             w, h = M[2] - M[0], M[3] - M[1]
