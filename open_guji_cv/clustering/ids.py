@@ -101,3 +101,10 @@ def order_columns(cols, col_x=None, strip_x=None) -> list[int]:
 def page_col_rank(cols, col_x=None, strip_x=None) -> dict[int, int]:
     """一页的列 → 读序名次（0 起）；传给 ``reading_order_key(cid, col_rank)``。"""
     return {c: i for i, c in enumerate(order_columns(cols, col_x, strip_x))}
+
+
+def strip_x_from_grid(table_grid: dict) -> dict[int, float]:
+    """table_grid 产物 → {带号 i: 带右沿 x_tr}（右上原点，小＝靠右）。右沿＝两条竖线 a 的较小者
+    （a 是竖线在 yc 处的 x_tr）；不依赖 i 的方向，只用 vlines 的位置。"""
+    vl = table_grid.get("vlines") or []
+    return {int(s["i"]): float(min(vl[s["ia"]]["a"], vl[s["ib"]]["a"])) for s in table_grid.get("strips") or []}
