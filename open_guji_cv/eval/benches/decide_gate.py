@@ -71,6 +71,15 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
             fail = any(x.startswith("fail:") for x in checks.split(","))
             items.append({"id": k, "cls": cls, "ok": fail if cls == "wrong" else not fail, "checks": checks})
 
+    # 12-22 CV4：放错字格的格号，分「检出／漏检」（只加键）；来源取 decide 冻结层逐格结果里的 label_origin
+    org = {}
+    if ba.exists():
+        org = {x["id"]: x.get("origin") for x in _rows if x.get("id")}
+    _w = [{"id": i["id"], "checks": i["checks"], "origin": org.get(i["id"])} for i in items if i["cls"] == "wrong"]
+    _pairs = list(zip(_w, [i for i in items if i["cls"] == "wrong"]))
+    _det, _mis = [x for x, i in _pairs if i["ok"]], [x for x, i in _pairs if not i["ok"]]
+    m["detected_wrong_list"], m["detected_wrong_list_total"] = _det[:100], len(_det)      # 超 100 截断，总数在 *_total
+    m["missed_wrong_list"], m["missed_wrong_list_total"] = _mis[:100], len(_mis)
     return BenchResult("decide-gate", ctx.book, D._vols(ctx), m, "detect_rate", items=items, n=w + r)
 
 
