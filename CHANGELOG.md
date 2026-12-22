@@ -40,6 +40,10 @@
 - PATCH（用户 12-21 令：修复开关不许缺省关，决策卡选「两个都缺省开」）：`column_geometry.col_kind_relax` 与 `border_detect.bottom_bar_reslope` 改**缺省开**，关写 `…: false`，缺省不进参数 dump。已知风险（用户知情）：relax 曾使全上古文 007 等密墨本贴边正文列误判版心整列 cells=0（94 列，其中部分是真版心）；reslope 在 005 全册 164 页有 43 页下框变动未逐页审，005:30 已知变差（SGW 判）。需关的页/书写 `false`。**指纹变更：column_geometry、border_detect 起过期（各书）。**
 - PATCH（用户 12-21 令：修复开关不许缺省关）：`border_detect.edge_half_col`（页缘半列）改**缺省开**，关写 `edge_half_col: false`（只在末线沿线墨不连续、末列≤0.8倍列距、末列＋页图边余白∈[0.7,1.05]倍时把末线挪到页图边）。实测：汉书12 81页只动 12:20/22/28/36（与人核≤1px）、13册只动 13:18、全上古文010 180页 0页变。**指纹变更：border_detect 起过期（各书，只有满足形态的页产物会变）；缺省不进参数 dump。**
 
+## [0.12.10] - 2026-12-22
+
+- 本版从 v0.12.9 只摘 GM4 59091edd＋0a85587b：`cell_shrink.frame_detect.circle_recall`（圈二遍：拉直列图上细淡偏心的圈，康熙第3册 58:5:11；缺省关，不进参数 dump）。code_equiv 已登（康熙册03 五页逐字节同；rc 上 old 改挂主线类）。**指纹对 v0.12.9 0 步变**，升钉不过期；书层开了的册 cell_shrink 起重算。
+
 ## [0.12.9] - 2026-12-22
 
 - 本版从 v0.12.8 摘：c0ba5a5d recall_x_tol（KX）、284ee9e3／2e21d1d6／e1b83947／6f85bd2b（CV2 跨列框）、bc5ccc47（CV4 decide-groups score_rev 6，发后 GM2 重标 decide-groups 基线）。指纹对 v0.12.8 0 步变，升钉不过期。
