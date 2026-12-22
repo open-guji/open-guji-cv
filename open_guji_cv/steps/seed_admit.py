@@ -40,7 +40,6 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 from ..core.decide_names import ADMIT_STEP_ACTIVE
-from ..clustering.col_order import page_pos as col_page_pos
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.recog import (AdmitRec, ColumnAdmit, PageAdmit,
@@ -360,8 +359,8 @@ class SeedAdmitStep(Step):
         produces=(ADMIT_STEP_ACTIVE,),
         params=SeedAdmitParams,
         needs=("db",),
-        code_deps=("open_guji_cv.steps.seed_admit_prep",
-                   "open_guji_cv.clustering.col_order",    # 读序排列（表格页列号 ≥100000；2026-12-22 CV4，SPLITS 合回 seed_admit_prep）   # 页准备（人裁／排除名单／各读表；2026-12-15 从本模块搬出，SPLITS 合回）
+        code_deps=("open_guji_cv.steps.seed_admit_prep",   # 页准备（人裁／排除名单／各读表；2026-12-15 从本模块搬出，SPLITS 合回）
+                   "open_guji_cv.clustering.col_order",    # 读序排列（表格页列号 ≥100000；2026-12-22 CV4，SPLITS 合回 seed_admit_prep）
                    "open_guji_cv.steps.seed_admit_cell",   # 逐格准入（主循环体；2026-12-15 从本模块搬出，SPLITS 合回）
                    "open_guji_cv.steps.seed_admit_post",   # 主循环之后的四个后处理阶段（2026-12-15 从本模块搬出，SPLITS 合回）
                    "open_guji_cv.steps.seed_admit_params",   # 参数类与参数表（2026-11-23 从本模块搬出，SPLITS 合回）
@@ -450,11 +449,6 @@ class SeedAdmitStep(Step):
             _iron_context(p.db_path, getattr(ctx.book, "norm_stroke", None))
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
-        # 半文半表页的列位置（char_index.col_x／strip_x，适配器写）：本页读序排列按它；没有字段（正文页）不设、行为不变
-        with col_page_pos(_opt(ctx, "char_index", page)):
-            return self._run_page_main(ctx, page)
-
-    def _run_page_main(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         out = self._run_page_alt(ctx, page)
         self._alt_noref(ctx, page, out[ADMIT_STEP_ACTIVE])
         table_hold_pass(ctx, page, out[ADMIT_STEP_ACTIVE])         # 表格格（col≥100000）一律不放行；正文页无此列号，逐字节不变
