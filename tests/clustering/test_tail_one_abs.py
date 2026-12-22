@@ -1,7 +1,7 @@
 """extractor.is_end_cell_junk 的 one_abs 逃生口（cell_shrink.tail_one_abs，全唐文列端「一」，2026-11-05）。"""
 import numpy as np
 
-from open_guji_cv.clustering.extractor import is_end_cell_junk
+from open_guji_cv.clustering.extractor import half_one_sides, is_end_cell_junk
 
 W, H, CELL_H = 340, 250, 240.0
 
@@ -88,3 +88,16 @@ def test_jiazhu_half_cell_one_rescued_by_half_gap():
     narrow = mk((40, 70, 50, 63))
     for p in (edge, off, narrow):
         assert is_end_cell_junk(p, ch, one_abs=True, half_gap=gap) is True
+
+
+def test_half_one_sides_says_which_half_to_keep():
+    """只靠半格口径放行的列尾格，拆 a/b 时只发放行的那半（另一半是框线碎屑，039:114:3:22 的左半是 9px 高虚线）：右半＝a、左半＝b。"""
+    Wp, Hp, ch, gap = 202, 110, 94.0, 101
+    p = np.full((Hp, Wp), 255, np.uint8)
+    p[50:63, 107:193] = 0                       # 右半「一」
+    p[100:104, 10:90:2] = 0                     # 左半贴下端的虚线碎屑
+    assert half_one_sides(p, gap, ch) == ["a"]
+    q = np.full((Hp, Wp), 255, np.uint8)
+    q[50:63, 8:94] = 0
+    assert half_one_sides(q, gap, ch) == ["b"]
+    assert half_one_sides(q, 3, ch) == []       # 缝不在格内
