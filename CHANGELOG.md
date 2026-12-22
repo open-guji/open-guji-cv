@@ -26,6 +26,8 @@
   5. **双行夹注 2D 竖缝与连通块切割代价**：`seg.seam` 新增 `find_vertical_seam`，`fit_row_cuts` 新增可选 `cut_cost`/`cut_w`；`jiazhu_rows` 沿 2D 竖向折缝隔离左右两行墨投影并叠加归一化 `cut_cost_profile`。
   6. **已验证零回归开关统一缺省开**：`column_warp.head_extend=360.0`、`column_band.side_cut_keep_blobs=True`、`row_segment.{period_frame_check=0.12, tall_cell_veto=1.55, short_cell_veto=0.55, short_cell_retry=True, end_ink_absorb=True, thin_strip_fix=True, forced_jz_net_veto=True, jiazhu_wide_guard=True, jiazhu_seam_snap=0.10}`、`cell_shrink.{patch_line_erase={}, jiazhu_tail_whole=True, jiazhu_empty_half=True}`、`cut_gate.seam_band_erase=True`（并保留页首尾 3%/12px 边缘避免遮蔽 `cell_end_frame`）。
   7. **`cut_gate` / `cell_quality` 特征扩展**：新增 `COL_FEATS_V2` / `col_feats_v2`（补齐夹注半格高统计、相邻正文格高非对称度 `adj_h_asym_max`、首尾格高与夹注占比），`load_calib`／`col_wrong_p` 同时兼容 v1/v2 系数表；332 列文渊阁人工金标纯几何 5 折 AUC `0.5779→0.5909`。测试：`tests/cut/test_wenyuange_seg_opt.py`。
+- PATCH（12-22，CV2，GUJI-793 三史夹注未决 JZN 清单；**指纹变更：无**——只在 `jiazhu_seam_prior` 开时变，缺省 0＝关逐字节同，已登 code_equiv）：`row_segment.jiazhu_seam_prior`（×列距，缺省 0＝关，建议 0.1，不进参数 dump）：同列夹注的缝应落在差不多的位置；某格的缝离本列中位缝太远、原缝本身压墨（墨行占比 ≥8%）、中位缝旁有更干净的缝（≤12% 且不到原缝 0.6 倍、两侧墨量不失衡）时，把缝挪过去。管的是缝落进左右结构字的部首缝、字被劈成一宽一窄两格（「隆於」「秋長」「承讓」，a/b 宽比 ≈0.4）；原缝干净的窄字｜宽字不动（JZN 清单约 9 成是这种，缝本来对）。后汉书06 整册 47273 格只动 5 对、全部目视变对。实现 `jiazhu_split.seam_prior_snap`（与 KX 的 `jiazhu_seam_snap` 不同：那个管补进段的格，这个管已有缝的格）。
+
 
 
 ## [0.12.12] - 2026-12-22
