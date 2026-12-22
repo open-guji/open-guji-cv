@@ -1103,6 +1103,9 @@ class SeedAdmitParams(BaseModel):
     """`near_agree_veto` 管的 3b 近字组 id（缺省 ts＝土士；只有证据支持的组才进表，未列的组不判，日曰、未末、己已巳这类只走文意的组不在其内）。"""
     near_agree_solvers: tuple[str, ...] = ("bars",)
     """`near_agree_veto` 认的 3b 量形解法名（缺省 bars；`ids` 不认）。"""
+    admit_ledger: bool = True
+    """放行证据账（CV4 2026-12-22，PATCH A）：缺省**开**（关写 `false`；缺省不进参数 dump）。给每个已放行格写 `evidence.ledger`（库首位与分、对位字、
+    是否同字／同语义、字对类别、缺哪路的原因），**只记不判**：不改 admit、char、channel，放行集合与字逐格不变。后置闸收敛与第二证据闸读这份账。"""
     alt_noref_hold: bool = True
     """备选列无对位字闸（CV4 2026-12-22，脉经备选列放行格看图；用户令「修复要对所有书生效」）：缺省**开**（关写 `false`；缺省不进参数 dump）。
     选定的备选列（`PageAdmit.alt_cols`）里，已放行、非人裁、走不看整理本的通道（iron／match_solo／coord_fallback／group_flow／context）的格，
