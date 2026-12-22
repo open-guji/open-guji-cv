@@ -73,9 +73,9 @@ def test_anon_by_not_human_unless_allowlisted(monkeypatch):
     assert is_user_ruling(e)
 
 
-def test_allowlist_12_02():
+def test_allowlist_12_02(monkeypatch):
     """12-02 白名单（CV0 定三项）：anon:sheldon（殿本 H-newchar-1201-f8）、SJ-3a-1130、SJ-unrec-1130 是用户本人票（认）；其余 SJ anon 批不认。"""
-    assert E.U_BIND_ANON_ALLOW[:3] == ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130") and len(E.U_BIND_ANON_ALLOW) == 4
+    assert E.U_BIND_ANON_ALLOW == ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130") and len(E.OWNER_ANON_SHA256) == 1
 
     def ev(by, batch):
         return _ev("01:1:1:1", {"v": "confirm", "shape": "甲", "level": "human", "by": by, "channel": "web_vote"},
@@ -84,7 +84,11 @@ def test_allowlist_12_02():
     assert is_user_ruling(ev("anon:SJ-unrec-1130", "SJ-unrec-1130-07"))
     assert is_user_ruling(ev("anon:sheldon", "H-newchar-1201-f8"))
     # 12-05：网站匿名投票号（用户本人，CV0 转）；别的匿名网站号照旧不认
-    assert is_user_ruling(ev(E.U_BIND_ANON_ALLOW[-1], "H-web-15-2026-12-04-1332"))
+    import hashlib
+    fake = "anon:aaaaaaaaaaaaaaaa"     # 假号：真号只存哈希，测试里不出现
+    monkeypatch.setattr(E, "OWNER_ANON_SHA256", (hashlib.sha256(("guji-owner-voter:" + fake).encode()).hexdigest(),))
+    assert is_user_ruling(ev(fake, "H-web-15-2026-12-04-1332"))
+    assert E.is_owner_anon(fake) and not E.is_owner_anon("anon:bbbbbbbbbbbbbbbb") and not E.is_owner_anon("anon:aaaa") and not E.is_owner_anon(None)
     assert not is_user_ruling(ev("anon:0000000000000000", "H-web-013-2026-12-04-2218"))
     for by, batch in (("anon:SJ-cmp-1201", "SJ-cmp-1201-01"), ("anon:SJ-wiki-1130", "SJ-wiki-1130-22"),
                       ("anon:SJ-ref2-1130", "SJ-ref2-1130-0"), ("anon:SJ-ref2b-1130", "SJ-ref2b-1130-02"),
