@@ -282,6 +282,14 @@ class SideRuleTrimParams(BaseModel):
     """保护：收框后框外多出来的「非长线」墨（字的笔画）面积超过页宽²×此值（≈40px²）就不收（史記 42:2:7:6 会丢 493 像素）。"""
     speck: float = 8.3e-6
     """贴墨时面积小于页宽²×此值（≈30px²）的连通块不撑框。"""
+    lost_bar: float = 2.0
+    """保护里数「框外多出的非长线墨」时，忽略宽度 ≥ 此值×框宽的墨块（缺省 2.0＝开，12-21 用户令修复开关不许缺省关；写 0 关，逐位同旧行为）。起因：脉经 1:47:4:head:1（MJ 12-21），
+    列窗外扩（`column_warp.edge_expand`）后字框上沿咬进版框上横条的几行，横条（远宽于字框）被算成「框外丢墨」把保护触发，右边的界行就没收。
+    2.0＝横条宽 ≥ 2 倍框宽（字的笔画不会这么宽）。缺省值不进 dump／参数哈希。MJ 12-21 验证：脉经 cut-2e-frame 0.9167→0.9444，cut-lr-frame 六书变坏 0。"""
+    max_comp_w: float = 0.0
+    """长墨块的外接框宽超过页宽×此值就不算界行（缺省 0＝关，逐位同旧行为）。界行／版框竖线连着邻字笔画时墨块会变宽，但字的偏旁
+    （亻、彳）连着邻字时更宽：脉经 2:54:11:7「何」的亻与右邻字相连成 74×208 的一块（页宽 2584 时 0.029 页宽），平均线宽 16.1 贴着
+    `mean_w` 上限 16.3，被当左界行，框被收到 378 丢了整个亻（MJ 12-21）。建议 0.02。关时不进参数哈希。"""
 
 
 def rule_cols_extend(lab: np.ndarray, st: np.ndarray, l: int, cx0: int, cx1: int, y0: int, y1: int, need: float) -> bool:
@@ -299,6 +307,17 @@ def rule_cols_extend(lab: np.ndarray, st: np.ndarray, l: int, cx0: int, cx1: int
     while 0 <= r < h and band[r]:
         down, r = down + 1, r + 1
     return max(up, down) >= need
+
+
+def _is_frame_bar_in_box(mask: np.ndarray, bh: int, bw: int) -> bool:
+    """块在框**内**的部分是不是版框横条咬进来的几行：框内只占贴着上沿或下沿的连续几行（跨度 ≤ 0.3 框高）。
+    只看框内形状——横条常与旁边竖线连成一大块（外接框又宽又高）、页有倾斜时框内只咬到一小段，都不影响；
+    邻字的长撇捺在框里贯穿大半框高，不贴沿成带（脉经 1:47:4:head:1、全上古 010 p170:10:3）。"""
+    rows = np.nonzero(mask.any(1))[0]
+    if rows.size == 0:
+        return False
+    r0, r1 = int(rows[0]), int(rows[-1])
+    return (r0 == 0 or r1 == bh - 1) and (r1 - r0 + 1) <= 0.3 * bh
 
 
 def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tuple[int, int, int, int],
@@ -322,12 +341,15 @@ def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tu
     z = int(p.zone * bw)
     nx0, nx1 = x0, x1
     long_ids = []
+    rule_x: list = []                                    # 认出的长线在原图上的 x 区间（lost_bar 断段判据用）
     for l in np.unique(sub):
         if l == 0:
             continue
         _, y, _, h, a = st[l]
         if max(y0 - y, y + h - y1, 0) < p.ext_min * bh or a / max(1, h) > mean_w:
             continue
+        if p.max_comp_w > 0 and st[l][2] > p.max_comp_w * W:
+            continue                                     # 连着邻字的偏旁，不是线
         long_ids.append(l)
         colf = (sub == l).sum(0) / bh
         cols = np.nonzero(colf >= p.col_min)[0]
@@ -336,6 +358,7 @@ def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tu
         c0, c1 = int(cols[0]), int(cols[-1]) + 1
         if c1 - c0 > max_w or not rule_cols_extend(lab, st, l, x0 + c0, x0 + c1, y0, y1, p.ext_min * bh):
             continue
+        rule_x.append((x0 + c0, x0 + c1))
         if c1 <= z:
             nx0 = max(nx0, x0 + c1 + inset)
         elif c0 >= bw - z:
@@ -344,6 +367,11 @@ def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tu
         return None
     import cv2
     m = ink[y0:y1, nx0:nx1].astype(np.uint8)
+    wide_ids: list = []
+    if p.lost_bar > 0:                                   # 宽横条（版框上下横条）咬进框沿的几行：不撑框、不算丢墨
+        wide_ids = [int(l) for l in np.unique(sub) if l and st[l][2] >= p.lost_bar * bw and _is_frame_bar_in_box(sub == l, bh, bw)]
+        if wide_ids:
+            m = (m.astype(bool) & ~np.isin(lab[y0:y1, nx0:nx1], wide_ids)).astype(np.uint8)
     n, _, cst, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
     keep = [cst[i] for i in range(1, n) if cst[i, 4] >= speck]
     if not keep:
@@ -355,7 +383,17 @@ def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tu
     # 保护：框外多出来的非长线墨
     lost = sub.copy()
     lost[:, gx0 - x0:gx1 - x0] = 0
-    lost_px = int(((lost > 0) & ~np.isin(lost, long_ids)).sum())
+    skip_ids = list(long_ids) + wide_ids
+    if p.lost_bar > 0 and rule_x:
+        # 同一条界行上端／中段断开的细竖段（没伸出框、不算长线）：x 与已认出的长线重叠（±1px）、细（宽≤max_w、平均线宽≤mean_w）、
+        # 高≥2 倍宽——贴着线的真笔画会连在线上成一块，不会与线 x 重叠成独立细段（脉经 1:47:4:head:1 的 id121，MJ 12-21）
+        for l in np.unique(lost):
+            if not l or int(l) in skip_ids:
+                continue
+            fx, _, fw, fh, fa = st[l]
+            if fw <= max_w and fa / max(1, fh) <= mean_w and fh >= 2 * fw and any(fx < rx1 + 1 and fx + fw > rx0 - 1 for rx0, rx1 in rule_x):
+                skip_ids.append(int(l))
+    lost_px = int(((lost > 0) & ~np.isin(lost, skip_ids)).sum())
     if lost_px > keep_lost:
         return None
     return gx0, gx1
@@ -932,6 +970,10 @@ class CellShrinkParams(BaseModel):
     抹框线自己的像素，只改 `char_patch`，格框、`bbox_page` 不动；框内格写 `CharRec.in_frame`（kind／group／pos／n）并**跳过逐格 `frame_strip`**
     （避免重复剥伤字），框外格仍走 `frame_strip` 兜底。框内须全是夹注格（字头大字、版框边空框不收）。判据见 `seg.frame_detect`。
     走 `_extract_column`（逐列抽字与 `render` 再生两条路一致）。缺省 None＝关，不进 dump、产物无 `in_frame` 键，逐字节不变；按书开（殿本书层写 `frame_detect: {}`）。"""
+    manual_fit_clamp: bool = False
+    """`manual_ink_fit` 开着时，人钉框上下与同行邻钉框紧贴（间隙 ≤1.5px）的那一侧，跨框笔画不许伸出（`_manual_fit_crop_ex(clamp_v)`）。缺省关＝旧行为，
+    不进参数哈希。起因：脉经 2:35:2 钉框首尾相接（切缝人定），跨框块带着邻字的上下笔，产物框压进邻格 11–27px（MJ 12-21，格 2/3/5/14 与邻格重叠）；
+    开后该页该列重叠 0。紧贴的邻钉框就是人定的字间切缝，伸过去的是邻字的笔画。"""
     manual_ink_fit_foreign: bool = True
     """`manual_ink_fit` 开着时再把**框内的邻字残笔**抹白（`_manual_fit_crop(drop_foreign=True)`）：框外扩 0.3 倍框高宽的窗口里，
     一块连通墨在框内的不到三成（`_FOREIGN_IN_MAX`），就算邻字的笔画，它落在框内的那截抹白、不撑墨框（框内墨被抹得只剩不到两成时整格不抹）。
@@ -981,6 +1023,11 @@ class CellShrinkParams(BaseModel):
             for k in _DROP_IF_OFF_HASHING:
                 if not getattr(self, k):
                     d.pop(k, None)
+        sr_ = d.get("side_rule_trim")
+        if isinstance(sr_, dict) and sr_.get("lost_bar") == 2.0:
+            sr_.pop("lost_bar", None)       # 缺省（开）不进 dump／哈希；写 0 关时进
+        if isinstance(sr_, dict) and not sr_.get("max_comp_w"):
+            sr_.pop("max_comp_w", None)
         er_ = d.get("end_rule_trim")
         if isinstance(er_, dict) and not er_.get("ext_top"):
             er_.pop("ext_top", None)       # 缺省关，关时不进 dump／哈希（逐位同加字段之前）
@@ -989,6 +1036,8 @@ class CellShrinkParams(BaseModel):
             d.pop("inner_frame_cross_max_w", None)
         if not self.manual_ink_fit or (not self.manual_ink_fit_foreign and hashing):
             d.pop("manual_ink_fit_foreign", None)   # 只在 manual_ink_fit 开着时起作用
+        if not (self.manual_ink_fit and self.manual_fit_clamp):
+            d.pop("manual_fit_clamp", None)         # 缺省关，关时不进 dump／哈希（逐位同加字段之前）
         if self.manual_ink_fit:
             # 开了的书改裁法要重切：算法修订号进 dump，只让开了的书判过期（关着的书 dump 不变，代码改动登 code_equiv）。
             # 2：跨框笔画大半在框内的整块留下（_manual_fit_crop，SJ cv #1410）
@@ -1691,7 +1740,8 @@ class CellShrinkStep(Step):
             rp = _roster_crops(ctx.book.id, page, cc, img, p.padding_ratio,
                                ink_fit=p.manual_ink_fit and "manual_cells" in cc.flags,
                                drop_foreign=p.manual_ink_fit_foreign
-                               and not any(f.startswith("alt_cells") for f in cc.flags))
+                               and not any(f.startswith("alt_cells") for f in cc.flags),
+                               fit_clamp=p.manual_fit_clamp)
             if p.frame_detect is not None and p.frame_detect.manual_cols and "manual_cells" in cc.flags:
                 # 人钉列（manual_cells）以前绕开整列找框：书名框残留、框线伤字（康熙 04 约 35 列）；`frame_detect.manual_cols` 开了才过（缺省关，逐字节同旧）
                 rp = self._frame_stage(ctx, page, img, cc, rp, p, strip_outside=False)
@@ -1915,6 +1965,8 @@ class CellShrinkStep(Step):
         for gi, ci in enumerate(sorted(range(len(det.circles)), key=lambda i: (det.circles[i].cy, det.circles[i].cx))):
             c = det.circles[ci]
             members = [inst for inst, _ in pairs if c.contains(*center(inst))]
+            if c.rec and (len(members) != 1 or (int(members[0].idx) + 1) in jiazhu_pos):
+                members = []                  # circle_recall 找到的圈只收「框住恰一个大字格」的（夹注小字、多格上的多是噪点）
             if members:
                 cg = _geom([(float(c.cx), float(c.cy)), (float(c.cx) + float(c.r), float(c.cy))]) if fp.geometry else None
                 groups.append(("circle", gi, sorted(members, key=lambda i: center(i)[1]), det.circle_kills[ci][:, pad_cut:pad_cut + w] if pad_cut is not None else det.circle_kills[ci],
@@ -2423,7 +2475,8 @@ def _manual_fit_crop(img: np.ndarray, box: tuple[float, float, float, float],
 
 
 def _manual_fit_crop_ex(img: np.ndarray, box: tuple[float, float, float, float],
-                        padding_ratio: float, drop_foreign: bool = False
+                        padding_ratio: float, drop_foreign: bool = False,
+                        clamp_v: tuple[bool, bool] = (False, False)
                         ) -> tuple[tuple[int, int, int, int], np.ndarray, float, float, tuple[int, int, int, int]]:
     """人工定框格（`manual_ink_fit`）：框内收到墨迹 → 外扩 padding → 框外抹白。
 
@@ -2435,7 +2488,10 @@ def _manual_fit_crop_ex(img: np.ndarray, box: tuple[float, float, float, float],
     算本格的字：整块留下、撑墨框，不抹白。邻字伸进来的笔画大半在框外，照旧抹。
 
     `drop_foreign`（`manual_ink_fit_foreign`）：邻字伸进来的笔画落在框内的那截也抹白、不撑墨框——外扩窗口里框内部分不到三成的
-    连通墨算邻字的；抹完框内墨不到原来两成就整格不抹（切缝整个错位时宁可留着）。"""
+    连通墨算邻字的；抹完框内墨不到原来两成就整格不抹（切缝整个错位时宁可留着）。
+
+    `clamp_v`（上、下）：该侧框边与相邻钉框紧贴（间隙 ≤1.5px）时，跨框笔画不许从这一侧伸出——紧贴的邻钉框就是人定的字间切缝，
+    伸出的是邻字的笔画（脉经 2:35:2 钉框首尾相接，跨框块带着邻字上下笔，产物框压进邻格 11–27px，CV2 12-21）。"""
     import cv2
     h, w = img.shape[:2]
     bx0, by0 = max(0, int(round(box[0]))), max(0, int(round(box[1])))
@@ -2484,10 +2540,15 @@ def _manual_fit_crop_ex(img: np.ndarray, box: tuple[float, float, float, float],
             iy1 = by0 + int((keep[:, cv2.CC_STAT_TOP] + keep[:, cv2.CC_STAT_HEIGHT]).max())
             if keep_ids:
                 m = np.isin(lab, keep_ids)
+                if clamp_v[0]:
+                    m[:max(0, by0 - ry0), :] = False
+                if clamp_v[1]:
+                    m[max(0, by1 - ry0):, :] = False
                 ys, xs = np.nonzero(m)
-                ix0, iy0 = min(ix0, rx0 + int(xs.min())), min(iy0, ry0 + int(ys.min()))
-                ix1, iy1 = max(ix1, rx0 + int(xs.max()) + 1), max(iy1, ry0 + int(ys.max()) + 1)
-                spare = (rx0, ry0, m)
+                if ys.size:
+                    ix0, iy0 = min(ix0, rx0 + int(xs.min())), min(iy0, ry0 + int(ys.min()))
+                    ix1, iy1 = max(ix1, rx0 + int(xs.max()) + 1), max(iy1, ry0 + int(ys.max()) + 1)
+                    spare = (rx0, ry0, m)
     iw, ih = ix1 - ix0, iy1 - iy0
     pad = padding_ratio * max(iw, ih)
     x0, y0 = max(0, int(round(ix0 - pad))), max(0, int(round(iy0 - pad)))
@@ -2511,7 +2572,7 @@ def _manual_fit_crop_ex(img: np.ndarray, box: tuple[float, float, float, float],
 
 def _roster_crops(book: str, page: int, cc: ColumnCells, img: np.ndarray,
                   padding_ratio: float, ink_fit: bool = False,
-                  drop_foreign: bool = False) -> list[tuple[object, np.ndarray | None]]:
+                  drop_foreign: bool = False, fit_clamp: bool = False) -> list[tuple[object, np.ndarray | None]]:
     """职名列（Step3 `roster_pages` 分支切的列，overview#450）：每格按它自己的字框裁。
 
     正文链按 pos 满宽裁、雙行 a/b 合成一格再从缝拆——前提是两行逐格对齐、一格一字
@@ -2536,8 +2597,13 @@ def _roster_crops(book: str, page: int, cc: ColumnCells, img: np.ndarray,
                 ink_ratio=0.0, height=float(bh), width=float(bw), flags=[], sub=c.sub), None))
             continue
         if ink_fit:
+            # 同行（同 sub）上下紧贴的钉框：跨框笔画不许往紧贴那侧伸（_manual_fit_crop_ex clamp_v）
+            cv_ = (False, False) if not fit_clamp else (any(o is not c and o.kind != "blank" and (o.sub or "") == (c.sub or "") and abs(o.y1 - c.y0) <= 1.5
+                       and min(o.x1, c.x1) - max(o.x0, c.x0) > 0.5 * min(o.x1 - o.x0, bw) for o in cc.cells),
+                   any(o is not c and o.kind != "blank" and (o.sub or "") == (c.sub or "") and abs(o.y0 - c.y1) <= 1.5
+                       and min(o.x1, c.x1) - max(o.x0, c.x0) > 0.5 * min(o.x1 - o.x0, bw) for o in cc.cells))
             (x0, y0, x1, y1), patch, bw, bh, tight = _manual_fit_crop_ex(
-                img, (c.x0, c.y0, c.x1, c.y1), padding_ratio, drop_foreign=drop_foreign)
+                img, (c.x0, c.y0, c.x1, c.y1), padding_ratio, drop_foreign=drop_foreign, clamp_v=cv_)
         else:
             pad = padding_ratio * max(bw, bh)
             x0, y0 = max(0, int(round(c.x0 - pad))), max(0, int(round(c.y0 - pad)))

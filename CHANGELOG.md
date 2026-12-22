@@ -8,6 +8,14 @@
 
 ## [未发版]
 
+## [0.12.11] - 2026-12-22
+
+- 本版从 v0.12.10 摘：CV2 lost_bar 五笔（eb8edd1a、3437b339、7449c13c、b8d231b6、a1012067）＋be7c6d2b（脉经 19 格四个缺省关开关）、GM4 6291fbb7（circle_recall 只收框住恰一个大字格的圈）、汉书02线 c5e2b636（seg_screen 评测）。**指纹变更：cell_shrink 起过期**（lost_bar 缺省开；各书只有字框边带横条＋界行的格会变产物；出过 v0.1 的册不重跑）。column_warp、row_segment 代码变但缺省逐字节同（rc 上後漢書 31 九页重登 code_equiv）。
+- PATCH（CV2，用户 12-21 令修复开关不许缺省关；MJ 验证）：`cell_shrink.side_rule_trim.lost_bar` 缺省 **2.0＝开**（写 0 关，缺省不进 dump）：收界行的保护里，块在框内的形状贴上/下沿、跨度≤0.3 框高的横条（版框上下横条咬进框沿）不算丢墨，同一条界行上断开的细竖段也不算丢墨，界行就能收掉。起因脉经 1:47:4:head:1。证据（a1012067 上重跑）：脉经 cut-2e-frame 0.9167→0.9444；cut-lr-frame 六书 frame 0、cut 只两格已登记（史記 42:2:2:2、朱楓林集 mbj 那格）；整册开/关：朱楓林集册1 113 页 0 页变，全上古文010 180 页 4 格变（都收掉框内界行、看图 4/4 变好），p170:10:3 与关着一致。
+- PATCH（CV2／MJ 脉经 19 格，缺省关，按页开）：`column_warp.edge_expand_flat_bar`、`row_segment.manual_follow_window`、`cell_shrink.manual_fit_clamp`、`cell_shrink.side_rule_trim.max_comp_w`。edge_expand_flat_bar 0.25、max_comp_w 0.02 待 cut-bench 对照（#30235–#30264）变坏 0 再议缺省开；manual_fit_clamp 有伤笔风险，保持按页开。
+- PATCH（GM4）：`frame_detect.circle_recall` 二遍圈只收框住恰好一个大字格的（v0.12.10 版在夹注小字上出大量假圈，**v0.12.10 上不要开**）；康熙03 整册试跑圈 112→135、旧圈不丢、新增 23 个 19 真 4 假（假圈读不出或分数 ≤0.52，须进待审）。缺省关、code_equiv 已登。
+- PATCH（12-22，汉书02线）：`seg_screen_run` 卷首题列（`cover_tpl` 旗）不查「漏切tail」与「对位串错」：cover_tpl_dp 一字一格切对了，列尾版心／印章噪点被报漏切、参校本卷首叶不同被报串错，整册 P1 轮检误挡（汉书38:2:2、40:2:1）；非题列检出不变。筛查属 eval，不进步骤指纹。
+
 ## [0.12.10] - 2026-12-22
 
 - 本版从 v0.12.9 只摘 GM4 59091edd＋0a85587b：`cell_shrink.frame_detect.circle_recall`（圈二遍：拉直列图上细淡偏心的圈，康熙第3册 58:5:11；缺省关，不进参数 dump）。code_equiv 已登（康熙册03 五页逐字节同；rc 上 old 改挂主线类）。**指纹对 v0.12.9 0 步变**，升钉不过期；书层开了的册 cell_shrink 起重算。

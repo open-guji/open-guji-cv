@@ -118,6 +118,7 @@ class Circle:
     cy: int
     r: int
     cov: float = 0.0
+    rec: bool = False          # circle_recall 二遍才找到的：下游只收框住恰一个大字格的（夹注小字上的是噪点）
 
     def contains(self, cx: float, cy: float) -> bool:
         return (cx - self.cx) ** 2 + (cy - self.cy) ** 2 <= self.r ** 2
@@ -663,7 +664,7 @@ def detect_circles(g: np.ndarray, b: np.ndarray, k: float, p: FrameDetectParams)
             v, cx, cy, r = best
             if v >= p.ring_cov and _ringcov(dd5, cx, cy, r - d10 - st) <= 0.45 and _ringcov(dd5, cx, cy, r + d10 + st) <= 0.35 \
                     and not any((cx - c.cx) ** 2 + (cy - c.cy) ** 2 < (0.6 * c.r) ** 2 for c in out):
-                out.append(Circle(int(cx), int(cy), int(r), round(v, 2)))
+                out.append(Circle(int(cx), int(cy), int(r), round(v, 2), rec=True))
     return out
 
 
