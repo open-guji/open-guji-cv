@@ -113,11 +113,11 @@ def _layout_row(layout: dict, page: int, col: int, gap_empty: bool = False, tail
 LAYOUT_CUTS_H_TOL = 4
 
 
-#: 抬头列窗口上提（`column_warp.head_extend`，缺省 360）至多这么多像素：列图只在顶端变高，表里的格线（列图坐标）整体下移即可
-LAYOUT_CUTS_HEAD_UP_MAX = 360
+#: 页坐标顶锚：表行带 `top_y`（定线时列窗顶的页 y）时，格线按「表的 top_y − 现在的 top_y」整体平移再套，平移量超过这么多就不套
+LAYOUT_CUTS_ANCHOR_MAX = 400
 
 
-def _layout_cuts(lay: dict, col_h: int, n_raised: int, head_up_max: int = 0) -> "list[float] | None":
+def _layout_cuts(lay: dict, col_h: int, n_raised: int, top_y_now: "float | None" = None) -> "list[float] | None":
     """格位表行里人定的整列格线（`cuts`：列图 y，自上而下，格数＋1 条），校验不过返回 None。
 
     全唐文切分线 2026-11-05：几列细笔字（「導」的寸、「一甲」、列首「大」）DP 与等距格网都切错、slots／pitch 钉不住，
@@ -125,9 +125,11 @@ def _layout_cuts(lay: dict, col_h: int, n_raised: int, head_up_max: int = 0) -> 
     格线记的是列图坐标，表里同时记 `col_h`（定线时的列图高）：列图高变了（上游界行、上下框改了）就不套——旧线套在
     新列图上会切进字里。线要严格自上而下，表的格号要装得下。
 
-    例外（`head_up_max`>0，只给抬头列）：列图比表高 1…`head_up_max` px 时当作只是顶端被抬头上提（`head_extend` 缺省开后，
-    全唐文 001 p51 第 5 列 4736→4754，上框页坐标没动，首格「聖」在上框之上），线整体下移这么多再套；
-    线对页面的位置不变（列图 top_y 小 N、线大 N）。列图变矮或高出更多仍不套，旧行为不变。"""
+    **页坐标顶锚**（2026-12-22，CV2；长期计划第五节）：表行带 `top_y`（定线时本列列窗顶的页 y，用出表时那遍 column_warp
+    产物回填）、调用方又给了现在的 `top_y_now` 时，不再看列图高：格线整体平移 `top_y − top_y_now`（列图只在顶端变高、
+    变矮，或上框／抬头上提改了列窗顶，都是这一个量），再校验——线仍严格自上而下、首条不在列图顶之上 `LAYOUT_CUTS_H_TOL`
+    以外、末条不在列图底之下 `LAYOUT_CUTS_H_TOL` 以外、格号装得下、平移量不超过 `LAYOUT_CUTS_ANCHOR_MAX`。只平移不拉伸；
+    列窗左右线斜率变了只动 x，不改 y，不在这里管。没有 `top_y` 的旧行为不变（列图高相差 ≤`LAYOUT_CUTS_H_TOL`才套）。"""
     cuts = lay.get("cuts")
     if not isinstance(cuts, (list, tuple)) or len(cuts) < 2:
         return None
@@ -136,12 +138,22 @@ def _layout_cuts(lay: dict, col_h: int, n_raised: int, head_up_max: int = 0) -> 
         h0 = int(lay["col_h"])
     except (KeyError, TypeError, ValueError):
         return None
-    if head_up_max and LAYOUT_CUTS_H_TOL < int(col_h) - h0 <= head_up_max:
-        dy = float(int(col_h) - h0)
-        ys, h0 = [round(y + dy, 1) for y in ys], int(col_h)
     n_body = len(ys) - 1 - n_raised
-    if (abs(h0 - int(col_h)) > LAYOUT_CUTS_H_TOL or any(b <= a for a, b in zip(ys, ys[1:]))
-            or n_body < max([s for s in lay.get("slots") or [] if s > 0] or [0])):
+    if any(b <= a for a, b in zip(ys, ys[1:])) or n_body < max([s for s in lay.get("slots") or [] if s > 0] or [0]):
+        return None
+    ty = lay.get("top_y")
+    if ty is not None and top_y_now is not None:
+        try:
+            dy = round(float(ty) - float(top_y_now), 1)
+        except (TypeError, ValueError):
+            return None
+        if abs(dy) > LAYOUT_CUTS_ANCHOR_MAX:
+            return None
+        ys = [round(y + dy, 1) for y in ys] if dy else ys
+        if ys[0] < -LAYOUT_CUTS_H_TOL or ys[-1] > int(col_h) + LAYOUT_CUTS_H_TOL:
+            return None
+        return ys
+    if abs(h0 - int(col_h)) > LAYOUT_CUTS_H_TOL:
         return None
     return ys
 
@@ -2552,7 +2564,7 @@ class RowSegmentStep(Step):
             gate_raised = n_raised_col
             occ: set = set()   # 版式先验占了的格位（lay 为 None 时不用）
             lay_cuts: "list[float] | None" = None
-            lay_cuts_dy = 0
+            lay_cuts_dy = 0.0
             if lay is not None:
                 if hr_verdict is not None:
                     lay = _reraise(lay, hr_verdict)
@@ -2566,10 +2578,13 @@ class RowSegmentStep(Step):
                 # 格位表人定格线（`cuts`，见 `_layout_cuts`）：格数照线；表里没写这个键的列产物不变
                 if lay.get("cuts") is not None:
                     col_h_now = int(ctx.image("column_image", column_key(page, gc.col)).shape[0])
-                    lay_cuts = _layout_cuts(lay, col_h_now, want, LAYOUT_CUTS_HEAD_UP_MAX if gc.raised else 0)
+                    wrec_l = wins.column(gc.col)
+                    top_now = None if wrec_l is None else float(wrec_l.top_y)
+                    lay_cuts = _layout_cuts(lay, col_h_now, want, top_now)
                     if lay_cuts is not None:
                         n_body_col = len(lay_cuts) - 1 - want
-                        lay_cuts_dy = col_h_now - int(lay["col_h"])
+                        if lay.get("top_y") is not None and top_now is not None:
+                            lay_cuts_dy = round(float(lay["top_y"]) - top_now, 1)
                 top_slack = gc.border_top if want else gc.top_slack
                 lay_kw, forced_jz, forced_main = _layout_kw(lay, occ, n_body_col, n_raised_col)
             base = dict(col=gc.col, n_body_slots=n_body_col, n_raised=n_raised_col,
@@ -2735,7 +2750,7 @@ class RowSegmentStep(Step):
                 else:
                     prior_flags.append(f"{COL_SLOTS_FLAG}（{n_body_col} 格）")
             if lay is not None and lay.get("cuts") is not None:
-                prior_flags.append(("layout_cuts：格线按表" + (f"（列图顶端上提 {lay_cuts_dy}px，格线下移）" if lay_cuts_dy > LAYOUT_CUTS_H_TOL else ""))
+                prior_flags.append(("layout_cuts：格线按表" + (f"（页坐标顶锚平移 {lay_cuts_dy:+g}px）" if lay_cuts_dy else ""))
                                    if lay_cuts is not None
                                    else "layout_cuts_stale：表的格线与列图高或格号对不上，没套")
             if lay_cuts is not None and r is not None:

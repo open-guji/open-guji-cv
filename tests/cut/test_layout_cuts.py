@@ -33,11 +33,23 @@ def test_slots_must_fit():
     assert _layout_cuts(_row(slots=[-1, 1, 4]), 1000, 1) is not None
 
 
-def test_head_up_shift_only_for_raised_columns_and_small_growth():
-    """抬头列窗口上提（head_extend）使列图只在顶端变高：线整体下移再套（全唐文 001 p51:5，4736→4754）；不给 head_up_max 仍旧不套。"""
-    r = _row()
-    assert _layout_cuts(r, 1018, 0) is None
-    assert _layout_cuts(r, 1018, 0, 360) == [18.0, 218.0, 418.0, 618.0, 818.0, 1018.0]
-    assert _layout_cuts(r, 1000 + LAYOUT_CUTS_H_TOL, 0, 360) == [0.0, 200.0, 400.0, 600.0, 800.0, 1000.0]   # 差在容差内：不平移，同旧
-    assert _layout_cuts(r, 1000 + 361, 0, 360) is None                                                       # 高出过多：不套
-    assert _layout_cuts(r, 980, 0, 360) is None                                                              # 列图变矮：不套
+def _anchored(**kw):
+    return _row(top_y=756.0, **kw)
+
+
+def test_top_anchor_shifts_cuts_by_top_y_difference():
+    """页坐标顶锚：表行带 top_y，格线按「表的 top_y − 现在的 top_y」平移，不再看列图高（全唐文 001 p51:5，top_y 756→738）。"""
+    r = _anchored()
+    assert _layout_cuts(r, 1018, 0, 738.0) == [18.0, 218.0, 418.0, 618.0, 818.0, 1018.0]        # 顶端上提 18：下移 18
+    assert _layout_cuts(r, 1000, 0, 756.0) == [0.0, 200.0, 400.0, 600.0, 800.0, 1000.0]           # 顶没动：原样
+    assert _layout_cuts(r, 1030, 0, 756.0) == [0.0, 200.0, 400.0, 600.0, 800.0, 1000.0]           # 只底端变高（dev 5 页）：照套
+    assert _layout_cuts(r, 1000, 0, 776.0) is None                                                # 顶端下移 20：首条跑到列图顶之上，不套
+
+
+def test_top_anchor_rejects_out_of_range_or_unfit():
+    r = _anchored()
+    assert _layout_cuts(r, 900, 0, 756.0) is None                                                 # 底端变矮到末条之上：不套
+    assert _layout_cuts(r, 1000, 0, 756.0 - 401) is None                                          # 平移过大：不套
+    assert _layout_cuts(r, 1000, 0, None) == [0.0, 200.0, 400.0, 600.0, 800.0, 1000.0]            # 没给现 top_y：按旧规矩（列图高）
+    assert _layout_cuts(r, 1018, 0, None) is None
+    assert _layout_cuts(_row(), 1018, 0, 738.0) is None                                            # 表行没有 top_y：旧规矩，不平移
