@@ -68,6 +68,7 @@ from .seed_admit_lanes import (
     _ref_diff_hold_pass,
     _ref_error_pass,
     _ref_simplified_pass,
+    _variant_tie_pass,
     _ref_lib_5b_veto_pass,
     _ref_lib_coord_pass,
     _ref_topk_pass,
@@ -389,6 +390,11 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
                                     ctx.book.canonical_char if ctx.book.codepoints else None)
         n_auto -= d_rs
         n_review += d_rs
+    if p.variant_tie_gap > 0:
+        # 异体对近平分不换整理本形（CV4 12-22，缺省开）：整理本通道／witness3／context／seal 放了整理本形、库首位是其异体且分差≤gap → 退待审
+        d_vt = _variant_tie_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache))
+        n_auto -= d_vt
+        n_review += d_vt
     if p.ref_diff_hold_channels:
         # 机器≠参校、非同组时这些通道不放行（降，CV4 12-10，缺省空＝不生效；QTW 金标回测，各通道须本书金标回放 ≥30 格 0 错才可不列）
         d_rd = _ref_diff_hold_pass(p, out, mmap_raw, amap or {}, _coord_refs(ctx, page, coord_cache), vmap)
