@@ -110,15 +110,19 @@ def test_hook_errors_never_block(tmp_path, monkeypatch):
     assert rep.stale_rulings == 0
 
 
-def test_variant_or_compat_char_counts_as_taken(tmp_path, monkeypatch):
-    """库／ref 折叠或异体归一后放行字与裁定字不同（嵗／歲）：算吃进，不误报。"""
-    from open_guji_cv.variants import are_variants
-    assert are_variants("嵗", "歲")
-    ev = {"v": "confirm", "shape": "歲", "level": "human"}
-    e, st = _eng(tmp_path, monkeypatch, [_ev("3:12:1:3", ev, ts=NEW)], [_rec("3:12:1:3", True, "嵗")])
-    assert W.newer_rulings(e, st, 12, T0) == []
-    e, st = _eng(tmp_path, monkeypatch, [_ev("3:12:1:3", ev, ts=NEW)], [_rec("3:12:1:3", True, "丙")])
+def test_variant_pair_is_not_taken_but_compat_and_codepoints_are(tmp_path, monkeypatch):
+    """裁定嵗、产物是歲（异体表认得，却是没吃进）→ 仍报；兼容字折叠相同／本书码位表同一码位 → 不报。"""
+    ev = {"v": "confirm", "shape": "嵗", "level": "human"}
+    e, st = _eng(tmp_path, monkeypatch, [_ev("3:12:1:3", ev, ts=NEW)], [_rec("3:12:1:3", True, "歲")])
     assert len(W.newer_rulings(e, st, 12, T0)) == 1
+    # 书配了 codepoints（嵗→歲）：同一码位，不报
+    from helpers import make_book
+    e.book = make_book("3", codepoints={"嵗": "歲"})
+    assert W.newer_rulings(e, st, 12, T0) == []
+    e.book = make_book("3")                                    # 没配 codepoints：恒等，仍报
+    assert len(W.newer_rulings(e, st, 12, T0)) == 1
+    # 兼容字（CJK 兼容表意字 → 统一汉字）折叠相同
+    assert W._same_char("\uf900", "豈") or W._same_char("\u2f00", "一")
 
 
 def test_unjudged_only_still_reports_one_line(tmp_path, monkeypatch):
