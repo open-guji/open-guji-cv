@@ -855,6 +855,13 @@ def _near_pair_confusable(a: str | None, b: str | None, vmap) -> bool:
     return bool(g.get(a) and g.get(b) and g[a] & g[b])
 
 
+#: `witness3_near_pair_hold` 不管的字对：12-22 补判（后汉书、三国志、汉书、史記、全唐文 2,738 个 witness3 放行格，三路文意盲判＋
+#: 判不同格看图复核，见 ai-team domain/CV/CV4/witness3-易混-1222/）里可判格 ≥19 而「文意与图都判现放行字错」为 0 的字对。
+#: 只放这些，其余易混对（含日曰、戌戍 等文意组）仍留待审，走 3a 文意判。样本小、含人名多的对（睢雎、祇祗、毌母、且旦）不放。
+_WITNESS3_NEAR_PAIR_EXEMPT = frozenset(frozenset(x) for x in (
+    "艮良", "玉王", "侯候", "木本", "司同", "十千", "偏徧", "大太", "草革"))
+
+
 def _witness3_near_pair_hold(lib: str | None, ref: str | None, m, min_cov: float, vmap) -> dict | None:
     """`witness3_near_pair_hold` 的判官：witness3 要把库首位 `lib` 改成整理本字 `ref`，两字是形近易混对、而库首位覆盖度
     ≥ `min_cov`（库看着很像 lib）→ 返回 `{lib, ref, cov}`（不放，留待审）；否则 None。
@@ -865,7 +872,7 @@ def _witness3_near_pair_hold(lib: str | None, ref: str | None, m, min_cov: float
     cov = next((float(c) for ch, c in (getattr(m, "candidates", None) or []) if ch == lib), None)
     if cov is None:
         cov = float(getattr(m, "cov", 0.0) or 0.0)
-    if cov < min_cov or not _near_pair_confusable(lib, ref, vmap):
+    if cov < min_cov or frozenset((lib, ref)) in _WITNESS3_NEAR_PAIR_EXEMPT or not _near_pair_confusable(lib, ref, vmap):
         return None
     return {"lib": lib, "ref": ref, "cov": round(cov, 4)}
 

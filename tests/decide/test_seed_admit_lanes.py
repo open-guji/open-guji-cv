@@ -909,6 +909,14 @@ def test_witness3_near_pair_hold_off_or_low_cov_or_far_pair_released():
     assert n == 0 and rs[5].evidence["lane_skip"]["why"] == "near_pair"
 
 
+def test_witness3_near_pair_hold_exempt_pairs_released():
+    """12-22 补判里 0 错的字对（太大 等）不退回；同形近的非豁免对（夫失）照退。"""
+    out, kw = _near_setup("太", "大", 0.9966)
+    assert _run(out, lane_witness3=True, **kw)[0] == 1
+    out, kw = _near_setup("夫", "失", 0.9966)
+    assert _run(out, lane_witness3=True, **kw)[0] == 0
+
+
 def test_witness3_near_pair_hold_default_not_in_dump():
     d = SeedAdmitParams(db_path="x", lane_witness3=True).model_dump()
     assert "witness3_near_pair_hold" not in d and "witness3_near_pair_cov" not in d
