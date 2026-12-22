@@ -302,6 +302,7 @@ _DUMP_DROP: tuple = (
     (lambda p: p.iron_near_pair_ctx_margin == 0.10, ("iron_near_pair_ctx_margin",)),
     (lambda p: p.iron_pair_gap == 0.0, ("iron_pair_gap",)),                   # 缺省 0（关）
     (lambda p: p.iron_ordinal_hold, ("iron_ordinal_hold",)),                  # 缺省 true（开）
+    (lambda p: p.group_flow_variant_weak_margin == 0.10, ("group_flow_variant_weak_margin",)),   # 缺省 0.10（开）
     (lambda p: not p.ref_error_table, ("ref_error_table",)),
     (lambda p: not p.ref_error_table_autofix, ("ref_error_table_autofix",)),
     (lambda p: p.lane_coord_blind_guard,
