@@ -157,7 +157,7 @@ def test_witness3_unlimited_others_narrow_by_default():
     assert run() == 1 and not rec.admit and rec.evidence["variant_tie"]["channel"] == "witness3"       # witness3：不看分差
     rec, run = _fake("witness3", [("歲", 0.9637), ("木", 0.5)])
     assert run() == 1 and not rec.admit and rec.evidence["variant_tie"]["gap"] is None                  # 整理本字掉出候选也退
-    for ch in ("match_replace", "ref_lib", "match_ref_weak", "seal"):
+    for ch in ("match_replace", "ref_lib", "context", "match_ref_weak", "seal"):
         rec, run = _fake(ch, far)
         assert run() == 0 and rec.admit, ch                                                             # 其他通道：分差大不拦
         rec, run = _fake(ch, [("歲", 0.9637), ("嵗", 0.9622)])
@@ -209,3 +209,10 @@ def test_tie_gap_evidence_marker_only_when_path_used(tmp_path, monkeypatch):
     assert r.evidence.get("tie_gap") == "主"
     r = _run_unsure(tmp_path, monkeypatch, "主", "王", 0.9637, 0.9622)             # 开关关：没有这个键
     assert "tie_gap" not in r.evidence
+
+
+def test_top_is_admitted_char_not_held_by_default_gap_rule():
+    """CV3 22 格补验 汉书 32:144:6:10 懷懐（context）：库首位就是放行字懐（0.9652），异体懷 0.9539 差 0.0113，缺省两条规则都不拦
+    （「放行字＝库首位、第二名是异体」要 `variant_tie_top_gap` 才拦，缺省关，≤0.003 才算数）。"""
+    rec, run = _fake("context", [("懐", 0.9652), ("懷", 0.9539), ("帳", 0.9363)], ch="懐")
+    assert run() == 0 and rec.admit
