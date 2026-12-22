@@ -1171,10 +1171,13 @@ def _apply_straddle(pc: PageCells, pairs) -> PageCells:
 BLANK_COLUMN_FLAG = "blank_column"
 BLANK_COL_MAX_CC = 0.03
 BLANK_COL_MAX_INK = 0.06
+#: `blank_column_bars`：细长竖条（界行残段、虚线框边）：宽 ≤ MAX_W×ref_w 且高 ≥ MIN_H×ref_w；或高 ≥ TALL×ref_w（一个字装不下）且笔画填充（面积/外接框）< FILL
+BLANK_BAR_MAX_W, BLANK_BAR_MIN_H, BLANK_BAR_TALL, BLANK_BAR_FILL = 0.13, 0.6, 1.2, 0.3
 
 
-def _blank_column(img, gc, ref_w, ink_threshold: int) -> bool:
-    """列图内容窗（版框上下之间）里没有字墨：最大连通墨、墨总量都在门槛下（`blank_column_grid`）。"""
+def _blank_column(img, gc, ref_w, ink_threshold: int, skip_bars: bool = False) -> bool:
+    """列图内容窗（版框上下之间）里没有字墨：最大连通墨、墨总量都在门槛下（`blank_column_grid`）。
+    `skip_bars`（`blank_column_bars`）：先去掉细长竖条连通墨（界行／虚线框边，不是字）再判。"""
     import cv2
     if not ref_w:
         return False
@@ -1183,11 +1186,18 @@ def _blank_column(img, gc, ref_w, ink_threshold: int) -> bool:
     ink = (img[y0:y1, x0:x1] < ink_threshold).astype(np.uint8)
     if ink.size == 0:
         return False
-    total = int(ink.sum())
     area = float(ref_w) ** 2
+    n, lab, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    if skip_bars and n > 1:
+        for i in range(1, n):
+            w, h, a = int(st[i, cv2.CC_STAT_WIDTH]), int(st[i, cv2.CC_STAT_HEIGHT]), int(st[i, cv2.CC_STAT_AREA])
+            if ((w <= BLANK_BAR_MAX_W * ref_w and h >= BLANK_BAR_MIN_H * ref_w)
+                    or (h >= BLANK_BAR_TALL * ref_w and a < BLANK_BAR_FILL * w * h)):
+                ink[lab == i] = 0
+        n, _l, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    total = int(ink.sum())
     if total >= BLANK_COL_MAX_INK * area:
         return False
-    n, _l, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
     return n <= 1 or int(st[1:, cv2.CC_STAT_AREA].max()) < BLANK_COL_MAX_CC * area
 
 
@@ -1399,7 +1409,7 @@ _DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "fram
                # 2026-12-21 改缺省开：开着不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数不落回缺省开
                "no_table_raise_guard", "jiazhu_dense_rows", "thin_strip_fix", "end_ink_absorb", "short_cell_retry", "boundary_net_mixed",
                "jiazhu_wide_guard", "slots_frame_period", "header_ref_flag", "roster_title_dp", "roster_title_dp_guard",
-               "forced_jz_net_veto", "straight_seam_ink")
+               "forced_jz_net_veto", "straight_seam_ink", "blank_column_bars")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {"jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.0, "row_pitch": "uniform", "frame_edge_near": 0.2, "cut_judge_scale": 1.0,
                                        "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75, "body_slots_tol": 0.55,
@@ -1826,6 +1836,11 @@ class RowSegmentParams(BaseModel):
     #: 只改原本报错的列，其余列逐字节不变。2026-11-30 起缺省开（CV0 定；四书 cut-2d A/B 指标全同）。没写的书与写 false 的书
     #: 不进参数哈希（不过期）；书层显式写 true 才进哈希——有空栏列要重切的册写 true 让它过期。
     blank_column_grid: bool = True
+    #: **空栏列里的界行／虚线框边不算字墨**（2026-12-22 CV2，汉书 27:119:6：整列无字、只有「彊社稷」虚线框的左边线，列旗 layout_frame_junk 只管列端 2 格，
+    #: 列中间的格被表认成字，cell_shrink 把竖线切成字块、出待审卡）：`_blank_column` 判空时先去掉「细长竖条」连通墨（宽 ≤ `BLANK_BAR_MAX_W`×ref_w 且高 ≥ `BLANK_BAR_MIN_H`×ref_w，
+    #: 或高 ≥ `BLANK_BAR_TALL`×ref_w 且填充 < `BLANK_BAR_FILL`）；只在「带竖条才不判空、去竖条后判空」的列上，DP 有解时也改出空格网（列旗 blank_column，去掉 layout_frame_junk 旗）。
+    #: 缺省开：开着不进 dump／指纹，写 false 关。
+    blank_column_bars: bool = True
     #: **切点修整串一键开**（2026-11-18 A22 统一优化 U2）：史記 r76–r80 定下、脉经照抄的五个切点开关一组开，
     #: 没单写的项取 `CUT_REPAIR` 里的值（单写了的照单写的）。2026-11-30 起缺省开（CV2 切字开关盘点）；书层写 false 关，开关本身不进参数哈希（展开的各项进）。
     cut_repair: bool = True
@@ -2884,7 +2899,12 @@ class RowSegmentStep(Step):
                         lay = _lay_of(why)
                 if junk[best]:
                     prior_flags.append(f"layout_frame_junk：列端 {junk[best]} 格的墨不像字（框线／碎墨／越界墨／印框），记空")
-            if r is None and p.blank_column_grid and _blank_column(img, gc, gate.ref_w, p.ink_threshold):
+            if (r is not None and p.blank_column_grid and p.blank_column_bars
+                    and not _blank_column(img, gc, gate.ref_w, p.ink_threshold)
+                    and _blank_column(img, gc, gate.ref_w, p.ink_threshold, skip_bars=True)):
+                r = None          # 只有界行／虚线框边的空栏列：DP 有解也按空栏出空格网（汉书 27:119:6）
+                prior_flags = [f for f in prior_flags if not str(f).startswith("layout_frame_junk")]
+            if r is None and p.blank_column_grid and _blank_column(img, gc, gate.ref_w, p.ink_threshold, skip_bars=bool(p.blank_column_bars)):
                 r = _blank_grid(RB, gc, n_body_col, img.shape[1])
                 prior_flags = list(prior_flags) + [BLANK_COLUMN_FLAG]
                 base = dict(base, n_raised=0)

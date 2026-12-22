@@ -35,3 +35,26 @@ def test_default_on_keeps_hash():
     assert params_hash(a) == params_hash(off) != params_hash(on)
     assert on.model_dump()["blank_column_grid"] is True
     assert type(off)(**off.model_dump()).blank_column_grid is False      # 普通 dump 留着 false，重建不落回缺省开
+
+
+def test_blank_column_bars_skip():
+    """blank_column_bars：界行／虚线框边（细长竖条、框角连笔）不算字墨；真字（「一」「十」）仍不判空（汉书 27:119:6）。"""
+    g = np.full((3200, 190), 255, np.uint8)
+    g[300:560, 150:172] = 0
+    g[300:560, 152:170] = 255                  # 空心长框边：外接框高 1.4 倍字宽、笔画填充低
+    g[800:1000, 10:15] = 0                     # 细长竖线 5×200（高 ≥0.6 倍字宽）
+    assert not _blank_column(g, _gc(), 183.0, 128)                  # 缺省：连通墨 ≥ 0.03 倍字宽²，不判空
+    assert _blank_column(g, _gc(), 183.0, 128, skip_bars=True)      # 去竖条后判空
+    g[1500:1512, 30:160] = 0                   # 「一」
+    assert not _blank_column(g, _gc(), 183.0, 128, skip_bars=True)
+    h = np.full((3200, 190), 255, np.uint8)
+    h[1000:1120, 80:92] = 0; h[1050:1062, 40:150] = 0               # 「十」：竖笔宽 12px、高 120 < 0.6×183 的有笔画字形不当竖条
+    assert not _blank_column(h, _gc(), 183.0, 128, skip_bars=True)
+
+
+def test_blank_column_bars_default_on_keeps_hash():
+    from open_guji_cv.core.engine import params_hash
+    a, off = RowSegmentParams(), RowSegmentParams(blank_column_bars=False)
+    assert a.blank_column_bars is True and "blank_column_bars" not in a.model_dump()
+    assert off.model_dump()["blank_column_bars"] is False and type(off)(**off.model_dump()).blank_column_bars is False
+    assert params_hash(a) != params_hash(off)
