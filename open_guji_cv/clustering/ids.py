@@ -107,4 +107,9 @@ def strip_x_from_grid(table_grid: dict) -> dict[int, float]:
     """table_grid 产物 → {带号 i: 带右沿 x_tr}（右上原点，小＝靠右）。右沿＝两条竖线 a 的较小者
     （a 是竖线在 yc 处的 x_tr）；不依赖 i 的方向，只用 vlines 的位置。"""
     vl = table_grid.get("vlines") or []
-    return {int(s["i"]): float(min(vl[s["ia"]]["a"], vl[s["ib"]]["a"])) for s in table_grid.get("strips") or []}
+    out: dict[int, float] = {}
+    for s in table_grid.get("strips") or []:
+        ia, ib = s.get("ia"), s.get("ib")
+        if ia is not None and ib is not None and 0 <= ia < len(vl) and 0 <= ib < len(vl):
+            out[int(s["i"])] = float(min(vl[ia]["a"], vl[ib]["a"]))
+    return out
