@@ -1359,7 +1359,8 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
     书级已定的不动：这一对在书配置 `ref_carved_pairs`（刻形字对表）或 `follow_ref`（照录整理本形）里，或经书层 `codepoints` 码位表同码（`canon(库首位)==canon(字)`）。"""
     gap_all = float(getattr(p, "variant_tie_gap", 0.0) or 0.0)
     gap_w3 = float(getattr(p, "variant_tie_gap_witness3", gap_all) or 0.0)
-    if gap_all <= 0 and gap_w3 <= 0:
+    gap_top = float(getattr(p, "variant_tie_top_gap", 0.0) or 0.0)
+    if gap_all <= 0 and gap_w3 <= 0 and gap_top <= 0:
         return 0
     from .seed_admit_pick import is_variant_pair
     carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
@@ -1379,11 +1380,20 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
             cands = list(getattr(m, "candidates", None) or [])
             if m is None or getattr(m, "verdict", None) == "same" or not cands:
                 continue
-            gap = gap_w3 if rec.channel == "witness3" else gap_all
-            if gap <= 0:
-                continue
             top, top_v = cands[0]
-            if top == ch or not is_variant_pair(top, ch):
+            if top == ch:                                    # 另一向：放行字就是库首位，第二名是它的异体且近平分（`variant_tie_top_gap`，缺省关）
+                if gap_top > 0 and len(cands) > 1 and top_v - float(cands[1][1]) <= gap_top and is_variant_pair(cands[1][0], ch) \
+                        and frozenset((cands[1][0], ch)) not in carved and follow.get(ch) != cands[1][0] \
+                        and not (canon is not None and canon(cands[1][0]) == canon(ch)):
+                    _demote(rec, "variant_tie")
+                    rec.admit, rec.channel, rec.provenance = False, None, ""
+                    rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
+                    rec.evidence = {**(rec.evidence or {}), "variant_tie": {"char": ch, "lib_top": top, "side": "top", "rival": cands[1][0],
+                                    "channel": (rec.evidence or {}).get("demoted_from", {}).get("channel"), "gap": round(top_v - float(cands[1][1]), 4)}}
+                    n += 1
+                continue
+            gap = gap_w3 if rec.channel == "witness3" else gap_all
+            if gap <= 0 or not is_variant_pair(top, ch):
                 continue
             if frozenset((top, ch)) in carved or follow.get(ch) == top or (canon is not None and canon(top) == canon(ch)):
                 continue
