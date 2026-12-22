@@ -2490,11 +2490,11 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
     if hasattr(res, "col_ref_len"):
         _fill_col_ref_len(res, cols, pm, lines, grid, cells, book, page, carrier,
                           {c: "coord_dp" for c in dp_cols} | {c: "coord_pair" for c in pair_cols},
-                          relaxed, circle_ext)
+                          relaxed, circle_ext, getattr(match, "columns", None) or [])
 
 
 def _fill_col_ref_len(res, cols, pm, lines, grid: bool, cells, book: str, page: int, carrier,
-                      src_of: dict, relaxed: bool, circle_ext: bool) -> None:
+                      src_of: dict, relaxed: bool, circle_ext: bool, all_cols=()) -> None:
     """`PageAlignRef.col_ref_len`：整理本每列的字数，给 GM2 换包拦截（列尾字被削时看出整理本该有几个字）。
 
     只给走了坐标对位（`res.coord_cols`）的列写整数 n；其余写 n=None 加原因。None 就是不知道，绝不写 0。
@@ -2525,15 +2525,48 @@ def _fill_col_ref_len(res, cols, pm, lines, grid: bool, cells, book: str, page: 
         if C.left_solo_spans(getattr(ccells, "flags", None)):
             v["n_a"] = v["n_b"] = None
         res.col_ref_len[k] = ColRefLen(src="col_short" if short else src_of.get(cc.col, "coord"), line=li, **v)
+    _fill_empty_cols(res, cols, pm, lines, grid, all_cols)
     prev = None
-    for cc in sorted(cols, key=lambda c: c.col):
-        e = res.col_ref_len.get(str(cc.col))
-        if e is None or e.line is None:
+    for k in sorted(res.col_ref_len, key=int):
+        e = res.col_ref_len[k]
+        if e.line is None:
             prev = None
             continue
         if prev is not None and e.line > prev:
             e.skip_before = sum(lines[j].n for j in range(prev + 1, e.line))
         prev = e.line
+
+
+def _fill_empty_cols(res, cols, pm, lines, grid: bool, all_cols) -> None:
+    """一格都没有的列（Step3 整列没认出字／整列漏切，`glyph_match` 里 chars 为空）：整理本那一行有几个字也写进 `col_ref_len`
+    （`src="col_empty"`），让下游看出「整理本这一列有 n 个字、页上这一列一格也没有」。
+
+    列→行对应沿用页级对应：逐列本半叶里第 c 列对第 `off+c−1` 行（`off` 是第 1 列的行）；只在页级已对上的各列
+    都满足同一个 `off`（至少两列）、且不出本半叶时才认，否则不写（没键＝判不出）。整理本这一行是空列（n=0）写 None
+    （src 写明）——None 就是不知道，绝不写 0。"""
+    if not grid or pm.base is None or not lines[pm.base].leaf_start or pm.col_shift:
+        return
+    mapped = {c: li for c, li in pm.col_line.items()}
+    offs = {li - (c - 1) for c, li in mapped.items()}
+    if len(mapped) < 2 or len(offs) != 1:
+        return
+    off = next(iter(offs))
+    heads = [i for i, ln in enumerate(lines) if ln.leaf_start]
+    nxt = next((h for h in heads if h > pm.base), len(lines)) + (off - pm.base)
+    have = {c.col for c in cols}
+    from ..products.kinds.recog import ColRefLen
+    from . import align_ref_coord as C
+    for col in all_cols:
+        if col.col in have or getattr(col, "chars", None):
+            continue
+        li = off + col.col - 1
+        if li < 0 or li >= nxt or li >= len(lines):
+            continue
+        n = lines[li].n
+        if n == 0:
+            res.col_ref_len[str(col.col)] = ColRefLen(line=li, src="整理本这一列是空列（n=0）")
+            continue
+        res.col_ref_len[str(col.col)] = ColRefLen(src="col_empty", line=li, **C.ref_line_len(lines[li], grid))
 
 
 def _borrowed_legacy(legacy: dict, col_line: dict, lines) -> list[str]:
