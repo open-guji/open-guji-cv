@@ -86,6 +86,34 @@ def run_3c(ctx: BenchCtx) -> Path:
     return _run(ctx, "3c", no_mlm=True)
 
 
+def _origin_split(m: dict, per: list, ctx: BenchCtx) -> None:
+    """金标写入者（cv eval/gold_origin，CV4）：各档格数＋「去掉模型」「去掉模型和待查」两口径的 recall_at_10；unknown／unresolved 单列。"""
+    import json
+    from collections import Counter
+
+    from ..gold_origin import ModelBatches, classify
+    g = (getattr(ctx, "res", None) or {}).get("gold")
+    if not g:                                              # 没有金标目录（单测造的 ctx）：写明未区分，不悄悄当成 0 个模型写的
+        m["金标写入者 格数"] = {"unresolved": len(per)}
+        return
+    gold = Path(g)
+    mb = ModelBatches.from_gold_path(gold / "items.jsonl")
+    rec = {}
+    with open(gold / "items.jsonl", encoding="utf-8") as f:
+        for line in f:
+            r = json.loads(line)
+            rec[r["id"]] = classify(r, mb)
+    org = {x["id"]: rec.get(x["id"], "unknown") for x in per}
+    m["金标写入者 格数"] = dict(Counter(org.values()))
+    m["金标名单"] = mb.info()
+    for name, drop in (("去掉模型写的", {"model"}), ("去掉模型和待查", {"model", "pending"})):
+        keep = [x for x in per if org[x["id"]] not in drop]
+        for lay, pre in (("A", ""), ("B", "b_")):
+            xs = [x for x in keep if x["layer"] == lay]
+            m[f"{pre}recall_at_10({name})"] = _pct(xs, "r_cand", 10)
+            m[f"n_{lay}({name})"] = len(xs)
+
+
 def score_3c(ctx: BenchCtx, pred: Path) -> BenchResult:
     per, meta = _load(pred)
     m: dict = {"n_A": 0, "n_B": 0}
@@ -100,6 +128,7 @@ def score_3c(ctx: BenchCtx, pred: Path) -> BenchResult:
     m["extB_at_10"] = _pct(ext, "r_cand", 10)                 # 扩 B 以后的字：3b 升级档多数格不触发，这里看全字表的价值
     m["extB_n"] = len(ext)
     m["nonchar"] = meta["nonchar"]
+    _origin_split(m, per, ctx)
     items = [{"id": x["id"], "layer": x["layer"], "ok": bool(x["r_cand"] and x["r_cand"] <= 10), "rank": x["r_cand"]}
              for x in per]
     return BenchResult("read-3c-cands", ctx.book, ctx.vols, m, "recall_at_10", items=items, n=len(per),

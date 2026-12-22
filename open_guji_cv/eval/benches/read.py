@@ -561,6 +561,26 @@ def near_run(ctx: BenchCtx) -> Path:
     return out
 
 
+def _near_gold_src(m: dict, gold: Path, bk: str, rep: dict) -> None:
+    """冻结格 `label.gold_src`（model／pending／human／unknown／unresolved，dataset bench3b 1.2.0 起）按册计数，写进 m。
+    3b 各方法的准确率仍按「全部」算；这里只报各档金标格数，模型／待查格多时再把方法准确率按档拆。"""
+    import gzip
+    from collections import Counter
+    out: dict = {}
+    for vol in sorted((rep.get("vols") or {})) or []:
+        p = gold / bk / vol / "cells.jsonl.gz"
+        if not p.is_file():
+            continue
+        c: Counter = Counter()
+        with gzip.open(p, "rt", encoding="utf-8") as f:
+            for line in f:
+                lb = (json.loads(line).get("label") or {})
+                if lb.get("gold"):
+                    c[lb.get("gold_src") or "no_gold_src"] += 1
+        out[vol] = dict(c)
+    m["金标写入者 格数(按册)"] = out
+
+
 def near_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if (r := _skipped("read-3b-near", ctx, pred)):
         return r
@@ -586,6 +606,7 @@ def near_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "by_method": per}
     if missing:
         m["missing_models"] = missing
+    _near_gold_src(m, Path(ctx.res["gold"]), bk, rep)
     items = _read_jsonl(Path(ctx.work) / "near-rows.jsonl")
     r = BenchResult("read-3b-near", ctx.book, ctx.vols, m, "组内误判", items=items, n=len(items),
                     env={"methods_sha": d.get("methods_sha", {}).get(bk)})
