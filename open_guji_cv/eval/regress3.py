@@ -7,7 +7,7 @@
   殿本 96mid1ogzk 01（刻本、版框粗、人裁 7,258 条）
   康熙字典 988mhdsvsz 03（字典版式、小字密排）
   前漢書 988g89tszv 01（文渊阁写本 wenben、夹注多，含 105 页麒麟閣对位错移例）
-页取人裁最多的 8 页＋已知回归页。
+页取人裁最多的 8 页＋已知回归页。殿本 p88 有旧整列钉没记列图几何（row_segment 报 ManualPinNoGeom，12-22 #30508），换成 p71。
 
 比四个数（每册、合计）：
   放行字变   两边都放行、字不同（「放行格换字」）——必须 0
@@ -36,7 +36,7 @@ from .decide_bench.flips_pos import _key
 #: 固定集。改页要写进 CHANGELOG，并重跑一次基线（旧结果不再可比）。
 FIXED = [
     {"name": "dianben01", "book_id": "96mid1ogzk", "vol": "01", "layout": "keben",
-     "pages": [2, 5, 58, 68, 69, 70, 77, 87, 88]},
+     "pages": [2, 5, 58, 68, 69, 70, 71, 77, 87]},
     {"name": "kangxi03", "book_id": "988mhdsvsz", "vol": "03", "layout": "keben(字典)",
      "pages": [19, 27, 30, 34, 43, 57, 79, 80]},
     {"name": "hanshu01", "book_id": "988g89tszv", "vol": "01", "layout": "wenben",
