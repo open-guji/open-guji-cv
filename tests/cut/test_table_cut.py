@@ -124,3 +124,31 @@ def test_dashed_rule_segments_are_not_chars():
     _glyph(g, 1300, 150)
     res = cut_table_page(g, _grid(cells))
     assert len(res[0].chars) == 1
+
+
+def _bar(g, x, y, w=80, t=11):
+    cv2.rectangle(g, (x, y), (x + w, y + t), 0, -1)
+
+
+def test_numeral_bars_kept_and_merged():
+    """年数「一」「二」「三」：横画厚 11、宽 80，不当虚线删；叠在一起的并成一字。"""
+    g = _page()
+    cells = [(1000, 100, 1500, 700)]
+    _bar(g, 1100, 150)                                   # 一
+    _bar(g, 1100, 300); _bar(g, 1100, 336)               # 二
+    _bar(g, 1100, 450); _bar(g, 1100, 486); _bar(g, 1100, 522)   # 三
+    res = cut_table_page(g, _grid(cells))
+    assert len(res[0].chars) == 3
+    assert not res[0].dropped
+    hs = sorted(c.box[3] - c.box[1] for c in res[0].chars)
+    assert hs[0] <= 14 and hs[1] >= 40 and hs[2] >= 70   # 一、二、三 各一个字框，高度递增
+
+
+def test_dash_drop_recorded():
+    g = _page()
+    cells = [(1000, 100, 1700, 500)]
+    for x in range(1020, 1680, 90):
+        cv2.line(g, (x, 300), (x + 55, 300), 0, 4)
+    _glyph(g, 1300, 150)
+    res = cut_table_page(g, _grid(cells))
+    assert len(res[0].chars) == 1 and len(res[0].dropped) >= 3
