@@ -462,7 +462,8 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         # 铁证近形对近平手闸（降，CV4 12-22，缺省开、不分书）：iron 放行字与近形对伴字 cov 近平手且整理本不撑放行字 → 送审，疑问码 iron_near_pair
         d_ip = _iron_near_pair_pass(ctx, page, out, mmap_raw, amap, frozenset(frozenset(q) for q in p.iron_near_pair_pairs), p.iron_near_pair_gap, dmap, p.iron_near_pair_ctx_margin,
                                    any_gap=p.iron_pair_gap, any_skip=frozenset(frozenset(q) for q in ("己已", "己巳", "已巳")),
-                                   ordinal_chars="干千" if p.iron_ordinal_hold else "", ordinal_prev="第卷")
+                                   ordinal_chars="干千" if p.iron_ordinal_hold else "", ordinal_prev="第卷",
+                                   digit_chars="干" if p.iron_ordinal_hold else "", digit_set="一二三四五六七八九")
         n_auto -= d_ip
         n_review += d_ip
     d_ju = _jiazhu_uneven_pass(ctx, page, out, mmap, amap, _coord_refs(ctx, page, coord_cache),

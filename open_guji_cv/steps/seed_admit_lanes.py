@@ -555,7 +555,7 @@ def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
 def _iron_near_pair_pass(ctx: RunContext, page: int, out: list, mmap_raw: dict, amap: dict,
                          pairs: frozenset, gap: float, dmap: dict | None = None, ctx_margin: float = 0.10,
                          any_gap: float = 0.0, any_min: float = 0.99, any_skip: frozenset = frozenset(),
-                         ordinal_chars: str = "", ordinal_prev: str = "") -> int:
+                         ordinal_chars: str = "", ordinal_prev: str = "", digit_chars: str = "", digit_set: str = "") -> int:
     """铁证近形对近平手闸（只降级，CV4 2026-12-22，康熙03 正／止、氐／氏、本／木 四格错放；`SeedAdmitParams.iron_near_pair_gate`，缺省开）。→ 降级格数。
 
     已放行、通道是 `iron`、非人裁的格：放行字与库候选里的**近形对伴字**（`pairs`：日曰、日目、己已巳、予子、氏氐、木本、正止、末未）
@@ -568,18 +568,23 @@ def _iron_near_pair_pass(ctx: RunContext, page: int, out: list, mmap_raw: dict, 
     推广（CV4 2026-12-22，脉经1 第十二～十五 四格十被放成干；`any_gap>0` 才开，`SeedAdmitParams.iron_pair_gap`）：不限字对表——候选里**任何**另一个字 cov≥`any_min`（＝铁证的
     「两个人裁字都像」路径，iron 靠成对判别二选一）且与放行字 cov 差 <`any_gap`，同样判（整理本对位字＝放行字、文意站放行字、字组 ctx 强证据这三个放回条件照旧）；
     `any_skip`（己已巳）不进：归文意。`ordinal_chars`／`ordinal_prev`：放行字在 `ordinal_chars`（干千）且同列前一格是 `ordinal_prev`（第卷）→ 序数位，一律退回待审
-    （「第十」「卷十」是固定搭配，十／干千 形近，不靠字形放）。`evidence.iron_near_pair.any=True／ordinal=True` 记下是哪一条。"""
+    （「第十」「卷十」是固定搭配，十／干千 形近，不靠字形放）。`digit_chars`／`digit_set`：放行字在 `digit_chars`（干）且同列紧邻前一格或后一格是 `digit_set`（一至九）→ 也算序数位
+    （「二十三」「三十」的十被放成干）；千不进这条（「三千」「千二百」是对的），千只看 第／卷。`evidence.iron_near_pair.any=True／ordinal=True` 记下是哪一条。"""
     n = 0
     hits: list[str] = []
     for col in out:
         prev_ch = ""
-        for rec in col.chars or []:
+        chs = list(col.chars or [])
+        for ci, rec in enumerate(chs):
             prev, prev_ch = prev_ch, ((rec.char or "") if not getattr(rec, "sub", None) else prev_ch)
             if not rec.admit or rec.channel != "iron" or rec.provenance == "human" or not rec.char:
                 continue
             m = mmap_raw.get(rec.id)
             cands = [(c, float(v)) for c, v in ((m.candidates if m is not None else None) or ()) if c]
             ordinal = bool(ordinal_chars and rec.char in ordinal_chars and prev and prev in ordinal_prev and not getattr(rec, "sub", None))
+            if not ordinal and digit_chars and digit_set and rec.char in digit_chars and not getattr(rec, "sub", None):
+                nxt = next(((r.char or "") for r in chs[ci + 1:] if not getattr(r, "sub", None)), "")
+                ordinal = bool((prev and prev in digit_set) or (nxt and nxt in digit_set))
             if not cands and not ordinal:
                 continue
             own = dict(cands).get(rec.char, cands[0][1]) if cands else 0.0

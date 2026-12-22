@@ -127,3 +127,34 @@ def test_defaults_ordinal_only_demotes_mj_cells_and_keeps_other_pairs():
     r2 = _rec("v:9:9:9", "千")
     n, _ = _run([[r2]], {r2.id: _m(("千", 0.9990), ("干", 0.9985))}, any_gap=0.0, ordinal_chars="干千", ordinal_prev="第卷")
     assert n == 0 and r2.admit
+
+
+def _kw():
+    return dict(any_gap=0.0, ordinal_chars="干千", ordinal_prev="第卷", digit_chars="干", digit_set="一二三四五六七八九")
+
+
+def test_digit_neighbour_holds_gan_but_not_qian():
+    """二／五＋干（原图千，全唐文 040:203:4:13、099:96:7:17）、三十的十被放成干：前或后一格是一至九 → 待审；千不进（三千、千二百是对的）。"""
+    d = lambda i, c: NS(char=c, id=i, sub=None, admit=False, channel=None, provenance="", doubts=[], evidence={})
+    r = _rec("a", "干"); mm = {r.id: _m(("干", 0.9990), ("千", 0.9984))}
+    n, _ = _run([[d("p", "二"), r]], mm, **_kw())
+    assert n == 1 and r.evidence["iron_near_pair"]["ordinal"] is True
+    r = _rec("b", "干")
+    n, _ = _run([[r, d("q", "三")]], {r.id: _m(("干", 0.9990), ("十", 0.9984))}, **_kw())      # 后一格数字
+    assert n == 1
+    r = _rec("c", "千")
+    n, _ = _run([[d("p", "三"), r]], {r.id: _m(("千", 0.9990), ("干", 0.9984))}, **_kw())      # 三千：对
+    assert n == 0 and r.admit
+    r = _rec("d", "千")
+    n, _ = _run([[r, d("q", "二")]], {r.id: _m(("千", 0.9990), ("干", 0.9984))}, **_kw())      # 千二百：对
+    assert n == 0 and r.admit
+
+
+def test_digit_rule_skips_jiazhu_and_far_neighbours():
+    d = lambda i, c, sub=None: NS(char=c, id=i, sub=sub, admit=False, channel=None, provenance="", doubts=[], evidence={})
+    r = _rec("e", "干")
+    n, _ = _run([[d("p", "二", sub="a"), r]], {r.id: _m(("干", 0.9990), ("千", 0.9984))}, **_kw())   # 夹注格不算「紧邻」
+    assert n == 0 and r.admit
+    r = _rec("f", "干")
+    n, _ = _run([[d("p", "相"), r, d("q", "涉")]], {r.id: _m(("干", 0.9990), ("千", 0.9984))}, **_kw())  # 相干：放行
+    assert n == 0 and r.admit
