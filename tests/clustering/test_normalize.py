@@ -258,3 +258,47 @@ def test_small_debris_is_still_removed(monkeypatch):
     monkeypatch.setattr(N, "STROKE_KEEP", None)                # 关掉护栏回到旧行为
     dot = _huai_like(); dot[60:100, 0:12] = 1
     assert N.remove_edge_specks(dot)[80, 6] == 0
+
+
+# ── 护栏四「靠身横线保留」BODY_LINE_KEEP（2026-12-22，缺省关）──────────
+def _kangxi_like():
+    """康熙宋体式：横细竖粗。主体＝竖＋底横（9px 粗），顶上悬着一条 4px 的细顶横。"""
+    img = np.zeros((120, 120), dtype=np.uint8)
+    img[18:100, 55:64] = 1                     # 竖
+    img[92:100, 20:100] = 1                    # 底横（与竖相连）
+    img[10:14, 30:90] = 1                      # 细顶横，自成连通体、离主体 4px
+    return img
+
+
+def test_body_line_keep_default_off_still_strips_thin_top_bar():
+    from open_guji_cv.clustering import normalize as N
+    assert N.BODY_LINE_KEEP is None
+    assert N.remove_edge_specks(_kangxi_like())[12, 60] == 0
+
+
+def test_body_line_keep_retains_bar_adjacent_to_body(monkeypatch):
+    from open_guji_cv.clustering import normalize as N
+    monkeypatch.setattr(N, "BODY_LINE_KEEP", (0.7, 1.2, 1.2))
+    img = _kangxi_like()
+    assert N.remove_edge_specks(img)[12, 60] == 1, "靠身的细顶横应保留"
+    # 底横缺省不保（贴字底的八角框底边分不开）：把 _kangxi_like 的顶横挪到底部
+    bot = np.zeros((120, 120), dtype=np.uint8)
+    bot[8:100, 55:64] = 1; bot[8:16, 20:100] = 1; bot[104:108, 30:90] = 1
+    assert N.remove_edge_specks(bot)[106, 60] == 0
+    monkeypatch.setattr(N, "BODY_LINE_KEEP_BOTTOM", True)
+    assert N.remove_edge_specks(bot)[106, 60] == 1
+    monkeypatch.setattr(N, "BODY_LINE_KEEP_BOTTOM", False)
+    img[112:115, 0:120] = 1                    # 整幅横贯、离主体 12px 的版框：照删
+    assert N.remove_edge_specks(img)[113, 60] == 0
+
+
+def test_body_line_keep_far_or_overlong_line_removed(monkeypatch):
+    from open_guji_cv.clustering import normalize as N
+    monkeypatch.setattr(N, "BODY_LINE_KEEP", (0.7, 1.2, 1.2))
+    img = _kangxi_like()
+    img[10:14, 30:90] = 0
+    img[1:5, 0:120] = 1                        # 比主体宽 1.5 倍的线（主体宽 80）
+    assert N.remove_edge_specks(img)[3, 60] == 0
+    img[1:5, 0:120] = 0
+    img[1:5, 30:90] = 1                        # 离主体 13px（> 1.2 倍笔宽）
+    assert N.remove_edge_specks(img)[3, 60] == 0
