@@ -312,8 +312,16 @@ def test_pass_order_unchanged():
     checks = []
     for _, name in calls:
         checks += _calls_in_order(ag.checks_downgrade_block) if name == "checks_downgrade_block" else [name]
+    # PATCH C-2（12-23）：holds_phase 里 iron_near_pair…near_agree 七遍逐字搬进 admit_gate.holds_downgrade_block，调用点在原位置
+    # （_ai_veto_pass 之后、_foreign_hold_pass 之前）：同样按调用点展开
+    tree = ast.parse(textwrap.dedent(inspect.getsource(sp.holds_phase)))
+    hcalls = sorted((n.lineno, n.func.id) for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                    and ((n.func.id.startswith("_") and n.func.id.endswith("_pass")) or n.func.id == "holds_downgrade_block"))
+    holds = []
+    for _, name in hcalls:
+        holds += _calls_in_order(ag.holds_downgrade_block) if name == "holds_downgrade_block" else [name]
     got = (_calls_in_order(SeedAdmitStep._run_page) + _calls_in_order(sp.group_flow_phase) + _calls_in_order(sp.lanes_phase)
-           + checks + _calls_in_order(sp.holds_phase))
+           + checks + holds)
     assert got == _ORDER_BEFORE_P3C
 
 
