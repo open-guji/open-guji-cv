@@ -174,3 +174,14 @@ def test_link_frames_marks_dangling_open_end():
     first_b = NS(slot=1, sub="b", in_frame=None)
     link_frames([NS(ok=True, col=1, chars=[NS(slot=1, sub="a", in_frame=None), last, first_b])])
     assert last.in_frame["cont"] == "next" and last.in_frame["parts"] == 1
+    assert "pgedge" not in last.in_frame              # 下一行（b 行头）在页内，不是页边
+
+
+def test_link_frames_marks_page_edge():
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.cell_shrink import link_frames
+    head = NS(slot=1, sub="a", in_frame={"kind": "shuming", "group": 0, "pos": 0, "n": 1, "top_open": True})
+    tail = NS(slot=24, sub="b", in_frame={"kind": "shuming", "group": 0, "pos": 0, "n": 1, "bottom_open": True})
+    link_frames([NS(ok=True, col=1, chars=[head, NS(slot=2, sub="a", in_frame=None)]), NS(ok=True, col=2, chars=[NS(slot=1, sub="b", in_frame=None), tail])])
+    assert head.in_frame["cont"] == "prev" and head.in_frame["pgedge"] == "prev"
+    assert tail.in_frame["cont"] == "next" and tail.in_frame["pgedge"] == "next"

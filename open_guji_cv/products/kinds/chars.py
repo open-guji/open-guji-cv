@@ -61,7 +61,7 @@ class CharRec(BaseModel):
     """框内格标记（2e `frame_detect` 开时，CV2 2026-12-10）：`{kind: shuming|circle, group: 本列第几个框, pos: 框内第几格（0 起、自上而下）, n: 框内共几格}`。
     `geometry` 开时另带 `poly`（书名框八角 8 点 [x,y]，页面右上原点）／`circ`（圈 [cx,cy,r]），`recall` 二遍找到的框带 `weak: true`。
     `seam_open` 开时（书名框）另带：`top_open`／`bottom_open`（本片上／下口开着，直通版框线、无帽无底，只在行首片的上端、行尾片的下端留）、`orec`（'top'｜'bottom'：按行段首尾补找出的开口片）、
-    页级链接 `fid`（本页第几个框，跨小行续框的各片同号）／`part`（本框第几片，0 起）／`parts`（本框共几片）、`cont`（'next'｜'prev'｜['prev','next']：框口开着但没接上）。`pos`／`n`／`group` 仍是片内的。供 3d／判定字按「框内应是书名」校验。没开 `frame_detect` 或不在框内为 None，**不落盘**（产物逐字节不变）。"""
+    页级链接 `fid`（本页第几个框，跨小行续框的各片同号）／`part`（本框第几片，0 起）／`parts`（本框共几片）、`cont`（'next'｜'prev'｜['prev','next']：框口开着但没接上）、`pgedge`（'prev'｜'next'：开口片在本页第一行头／最后一行尾，框接着上一页／下一页，由下游按相邻页的 `pgedge` 跨页合框）。`pos`／`n`／`group` 仍是片内的。供 3d／判定字按「框内应是书名」校验。没开 `frame_detect` 或不在框内为 None，**不落盘**（产物逐字节不变）。"""
     cand_variants: list[CandidatePatch] = Field(default_factory=list)
     """这个格位邻接的多候选切点，每候选一份试切字块；空列表 = 两侧都是单一
     候选（不需要人裁决），`bbox_col`/`patch_key` 就是唯一答案，下游忽略此
