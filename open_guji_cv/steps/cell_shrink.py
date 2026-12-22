@@ -1965,6 +1965,8 @@ class CellShrinkStep(Step):
         for gi, ci in enumerate(sorted(range(len(det.circles)), key=lambda i: (det.circles[i].cy, det.circles[i].cx))):
             c = det.circles[ci]
             members = [inst for inst, _ in pairs if c.contains(*center(inst))]
+            if c.rec and (len(members) != 1 or (int(members[0].idx) + 1) in jiazhu_pos):
+                members = []                  # circle_recall 找到的圈只收「框住恰一个大字格」的（夹注小字、多格上的多是噪点）
             if members:
                 cg = _geom([(float(c.cx), float(c.cy)), (float(c.cx) + float(c.r), float(c.cy))]) if fp.geometry else None
                 groups.append(("circle", gi, sorted(members, key=lambda i: center(i)[1]), det.circle_kills[ci][:, pad_cut:pad_cut + w] if pad_cut is not None else det.circle_kills[ci],
