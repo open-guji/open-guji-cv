@@ -931,10 +931,29 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
         out.append({"id": r["id"], "layer": r["layer"], "truth": g, "rank": CB.rank(final, g),
                     "rank_a": CB.rank([c for c, _ in lib], g) if lib else None,
                     "rank_c": CB.rank([c for c, _ in cand[:10]], g), "n_cands": len(final),
-                    "gold_eq_ref": r["stratum"].get("gold_eq_ref"), "origin": classify(r, mb)})
+                    "gold_eq_ref": r["stratum"].get("gold_eq_ref"), "origin": origin4(r, mb)})
     (ctx.work / "final-u-meta.json").write_text(json.dumps({"nonchar": nonchar, "gold_origin": mb.info(), "emb": str(
         getattr(img.pack, "version", None) or getattr(img.pack, "spec", ""))}, ensure_ascii=False), encoding="utf-8")
     return out
+
+
+def origin4(rec: dict, mb) -> str:
+    """金标写入者四档：model／pending（名单里来源档＝待查，未定性，不并进真人）／human／unknown（unresolved 原样）。
+    cv `gold_origin.classify` 暂不单列待查，这里读同一个 batches.tsv 的来源档列拆开（CV0 12-22）。"""
+    import csv
+    import re
+    from ..gold_origin import classify, source_values
+    k = classify(rec, mb)
+    if k != "human" or not mb.ok or not mb.path:
+        return k
+    if not hasattr(mb, "_pending"):
+        with open(mb.path, encoding="utf-8", newline="") as f:
+            mb._pending = {r["批次"] for r in csv.DictReader(f, delimiter="\t") if "待查" in (r.get("来源档") or "")}
+    for v in source_values(rec):
+        m = re.match(r"^evt_(.+)_\d+$", v)
+        if v in mb._pending or (m and m.group(1) in mb._pending):
+            return "pending"
+    return k
 
 
 #: 测试集里冻结的 3b 临时校准表（金标未标、属临时校准；dataset #130），read-final 缺省读它算 ECE(临时表)
@@ -1032,6 +1051,11 @@ def final_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     for k in FINAL_KS:
         m[f"未定格 前{k}(去掉模型写的)"] = pct([x for x in nm if x["layer"] == "B"], "rank", k)
     m["难格 前10(去掉模型写的)"] = pct([x for x in nm if x["layer"] == "A"], "rank", 10)
+    np_ = [x for x in u if x.get("origin") not in ("model", "pending")]    # 待查批次未定性：再去掉的口径
+    m["未定格 n(去掉模型和待查)"] = sum(1 for x in np_ if x["layer"] == "B")
+    for k in FINAL_KS:
+        m[f"未定格 前{k}(去掉模型和待查)"] = pct([x for x in np_ if x["layer"] == "B"], "rank", k)
+    m["难格 前10(去掉模型和待查)"] = pct([x for x in np_ if x["layer"] == "A"], "rank", 10)
     items = [{"id": f"U:{x['id']}", "ok": bool(x["rank"] and x["rank"] <= 10), "rank": x["rank"], "layer": x["layer"]}
              for x in u]
     if e is not None:
