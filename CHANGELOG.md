@@ -78,6 +78,8 @@
 
 ## [0.12.15] - 2026-12-22
 
+- **摘入 24d6ffdf9（CV2，column_geometry 起过期，实际只变空栏页）**：无墨空栏页、册没配 period_prior 时，用版框高÷每列字数当周期兜底，不再整页拒收（后汉书 09 p53 在 rc b30bdf5 上 period_fallback 整页 0 格，v0.12.12 是 8 列×21 空格；09:154、11:158 同）。给不出格距仍拒收；配了 period_prior 的册不变。
+
 - **修复批（CV0 12-22 发版）**：从 v0.12.12 摘 84 笔（rc/v0.12.15，组装分支 work/fix-v0.12.15 头 a5c031f27）。三史补丁线 v0.12.14 不在主线，本版不含它的 CHANGELOG 段，但登记表三笔（A321、C1 會㑹、B200）内容逐行同、v2.json sha 7e29689f 同。
 - **指纹变更：15 步过期**（对 v0.12.12，check_fp_change 逐笔核过，都是真改动）：切字 column_warp、column_band、column_end、column_geometry、row_segment、cell_shrink、column_crop、column_gate、cut_gate；定字 align_ref、char_decide、cell_state、group_decision、glyph_near、decide_gate。border_detect 已登 code_equiv（後漢書31 九页逐字节同），不过期。出过 v0.1 的册不重跑、只标过期。
 - **底库 b43**（＝b42＋config/groups/jys/rules.yaml，repo_commit a5c031f27）。钉语料的册升版先 `guji corpus pin --vol <册> --global-ver 43`。

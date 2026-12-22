@@ -46,6 +46,24 @@ CONTRACT = [
 
 
 
+def _blank_page_frame_pitch(cols, wide_cols, non_body, expected_slots) -> float | None:
+    """版框格距（版框高 ÷ 每列字数）的中位数，列距彼此差 <10% 才给；给不出 → None。无墨空栏页估不出页级周期时兜底。"""
+    if expected_slots is None:
+        return None
+    fp_list = sorted(
+        (float(c.border_bottom_in_column) - max(0.0, float(c.border_top_in_column))) / expected_slots
+        for c in cols
+        if (c.col not in wide_cols and c.col not in non_body
+            and not c.raised and c.border_top_in_column <= 1.0
+            and c.border_bottom_in_column > 0))
+    if len(fp_list) < 3:
+        return None
+    med = fp_list[len(fp_list) // 2]
+    if med <= 0 or (fp_list[-1] - fp_list[0]) / med >= 0.10:
+        return None
+    return round(med, 1)
+
+
 def _roster_pages(ctx) -> list[int]:
     """册配置点名的职名页（`row_segment.roster_pages`，`page_kinds.roster` 翻来的），给 `period_prior_tol_kinds` 认 roster 页型用。"""
     rp = ((getattr(ctx.book, "params", None) or {}).get("row_segment") or {}).get("roster_pages") or []
@@ -407,6 +425,17 @@ class ColumnGeometryStep(Step):
                         page_flags.append(
                             f"period_fallback：页级周期估不出来（{e}），已用书级先验 "
                             f"{period:g}px 兜底——多半是空栏页（栏内无字，无纵向节律）")
+                    elif (fp_blank := _blank_page_frame_pitch(
+                            cols, wide_cols, non_body, expected_slots)) is not None:
+                        # 无墨页（2026-12-22 CV2，后汉书 09 p53 空栏页）：没有一列有够长的墨段（周期估计要 ≥ lag_lo+20px），
+                        # 说明页上没有字、推不出节律——不是故障，该产出「各格皆空」的页。书没配 period_prior 时用版框格距
+                        # （版框高 ÷ 每列字数，正文页的版式常量，同 period_frame_check 的口径）兜底。6d788f3 把 <lag_lo+20px 的
+                        # 短列从估计里剔掉后，原来靠杂点「估」出 70 的空栏页整页被拒（页级未过 L1，八列 0 格），这里补回。
+                        period = fp_blank
+                        period_from_prior = True
+                        page_flags.append(
+                            f"period_fallback：页级周期估不出来（{e}），本册未配 period_prior，"
+                            f"已用版框格距 {period:g}px 兜底——无墨空栏页")
                     else:
                         page_reject.append(
                             f"period_fallback：页级周期估不出来（{e}）"
