@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`
 
+- PATCH（12-22，CV2，仅脚本、不动 Step、不影响指纹）：`scripts/shiji_dzg_layout.py` 生成格位表时在表旁写 `layout_slots.meta.json`（各册页钉位内容指纹 `pins_sha`），guji-manager 交单预检据此拦「页钉位改了而格位表没重生成」（汉书 23 p5–7、三国志 66 页 `row_offset` 事故）；单测 `tests/cut/test_shiji_dzg_layout_meta.py`。
+
 - 题名列噪点格重建（`roster_segment._noise_cell_refit`，随 `roster_title_dp`，PATCH）：字数上限 6–9 放到 12（「趙尹韓張兩王列傳第四十六」）；带在去斑图上找、格界回原墨定，只补被去斑削矮（<中位高 0.8 倍）的带、补后不超过 1.1 倍中位高，整字高的带不动。汉书 41:2:5 十/六分格；后汉书 8 册 12437 列 A/B 逐格同；**指纹变更：row_segment 起过期（文渊阁 wenben 册，题名列噪点格重建）**——seg_impl=wenben 的册 row_segment 依赖含 `impl/wenben/roster_segment.py`，随版本带出（`check_fp_change` 不带 book 看不到，CV0 补 keben/wenben 双算）；殿本、全唐文（keben）指纹不变。
 
 - 删开关 `context_decide.consensus_as_unsure`、`align_ref.coord_consensus_not_same`，行为固化为默认（2026-12-22，CV3，Sheldon 12-21「开关缺省开」令；12-05 已缺省开，中心库 books／files 里没有书写 false，史記／殿本／全唐文／文渊阁组的 book_defaults 仍写 true，被忽略无害，各书可顺手删）。**指纹变更：context_decide、align_ref 起过期（参数 dump 少了这个键；行为与缺省开时逐字节相同，出过 v0.1 的册不重跑）**，随 v0.12.11。
