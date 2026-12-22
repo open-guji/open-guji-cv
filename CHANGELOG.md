@@ -12,7 +12,7 @@
 
 ## [未发版]
 
-- PATCH（CV4 12-22，对所有书生效；**指纹变更：align_ref 起过期（char_decide、cell_state 随之），随 edge_noref 等同一版统一重跑**）：`align_ref_coord._agree`／`_dp_score` 整理本 a 空（guji-markdown 左行单行小注新写法 `<|字…>`，右行空）时不再给 a 侧「空＝空」白送一分。起因：没有 a 的格单元 carrier a="" 与 ref.a="" 相等记吻合，整列只有 b 的 N 个单元白得 N 分，凑够 `COORD_DP_MIN_AGREE`／`MIN_FRAC` 会让错位的坐标对位被认。`parse_lines` 对 `<|…>` 本来解析正确（a 空、b 为字、读序不变），未改；右行有字的单元与以前逐位相同。
+- PATCH（CV4 12-22，对所有书生效；现行各册产物逐字节不变，已登 code_equiv，指纹不变）：`align_ref_coord._agree`／`_dp_score` 整理本 a 空（guji-markdown 左行单行小注新写法 `<|字…>`，右行空）时不再给 a 侧「空＝空」白送一分。起因：没有 a 的格单元 carrier a="" 与 ref.a="" 相等记吻合，整列只有 b 的 N 个单元白得 N 分，凑够 `COORD_DP_MIN_AGREE`／`MIN_FRAC` 会让错位的坐标对位被认。`parse_lines` 对 `<|…>` 本来解析正确，未改。证据：后汉书（文渊阁）06 全册 198 页、殿本 04 夹注最密 12 页 align_ref 对 5184d53 逐字节相同（对位变化 0 格）；新写法整理本出现后语料变，该册 align_ref 本来就会过期。
 - PATCH（用户 12-21 令：缺依赖／算不出就报错停下，对所有书生效；CV4，全唐文 040:93 人裁臯落在 1:20 便、2:10 婢；**指纹：`feedback/bindings.py` 在 seed_admit 的 code_deps 里，代码哈希会变；行为只在原本静默出错的路径上变，正常路径逐字节同，发版前要登 code_equiv（需 seed_admit 真书逐字节核对，未做）或随下一次本来就带指纹变更的版本发**）：`bindings.rebind_library_shapes` 绑定表算不出来时原来 `except Exception: return shapes`，字形库人裁（按入库时旧格号）原样落格，整页列网顺移过的页就落到别的字上；与 `lookup.human_chars` 对齐，缺省抛 `RuntimeError`，`GUJI_LOOKUP_LENIENT=1` 才退回旧格号并告警。测试 `tests/feedback/test_rebind_library_fail_closed.py`。
 - PATCH（12-22，CV2，GUJI-793 夹注「字框外丢墨」类；**指纹变更：无**——缺省 0＝关逐字节同，已登 code_equiv）：`row_segment.jiazhu_tail_widen`（×列距，缺省 0＝关，建议 0.3，不进参数 dump）：夹注段尾单字（`adopt_run_tails` 收成只发 a 半的格）的 a 格按邻格量到的缝切，字越过缝往左伸的那截留在框外（「恭」「餘」「南」「地」）。开了以后 a 格左缘放宽到连着的墨边（通宽横线不算墨、越过缝的墨不到 40px 的点子不放宽），缝跟着挪（同 one_half）。汉书20 整册 32332 格动 18 格、目视全对；后汉书06 整册 0 动。实现 `jiazhu_split.tail_left_edge`。
 
