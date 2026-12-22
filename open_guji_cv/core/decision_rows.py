@@ -272,15 +272,19 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str) -> None:
     key = str(t.get("key") or "")
     first = key.split(":", 1)[0] if ":" in key else ""
     book = str(t.get("book") or "")
-    pin = (e.get("payload") or {}).get("level") in ("human", "ai")
+    lvl = (e.get("payload") or {}).get("level")
+    pin = lvl in ("human", "ai")
+    machine = lvl == "machine"            # 机器级旧票（脉经约 990 条册名也写 02…06）：不认名、照旧读不到，只计数（CV4 12-22 定）
     new = dict(t)
     changed = False
     for spelling in {book, first} - {""}:
         canon, st = fold_volume(spelling, names)
         if st == "exact":
             continue
+        if machine and st == "folded":
+            st = "machine_unfolded"
         slot = stats.setdefault(st, {})
-        k = (spelling, canon) if st == "folded" else spelling
+        k = (spelling, canon) if st in ("folded", "machine_unfolded") else spelling
         c = slot.setdefault(k, [0, 0])
         c[0] += 1
         c[1] += 1 if pin else 0
