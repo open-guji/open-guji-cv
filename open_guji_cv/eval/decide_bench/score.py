@@ -36,7 +36,7 @@ def main() -> None:
     a = ap.parse_args()
     from open_guji_cv.eval.decide_bench.canon import load_canons
     CANONS = load_canons(a.ws)
-    from open_guji_cv.eval.gold_origin import ModelBatches, classify as _src_of
+    from open_guji_cv.eval.gold_origin import ModelBatches, classify_ex as _src_ex
     MB = ModelBatches.load(path=a.model_batches) if a.model_batches else ModelBatches.from_gold_path(a.items)
     if not MB.ok:
         print(f"⚠ 模型批次名单没读到（{MB.error}）：金标来源标 unresolved（未区分），不当作 0 个模型写的", file=sys.stderr)
@@ -196,7 +196,7 @@ def main() -> None:
                      "covered": cov, "fallback": roots[vk] in FALLBACK,
                      "loose_variant": bool(oc == "放错字" and loose_only(ch, truth)), "canon_flip": canon_flip,
                      "leak": LEAK.get((vk, ck(key))) if key else None,
-                     "stratum": it.get("stratum"), "origin": it.get("label_origin"), "src": _src_of(it, MB), "by": it.get("by"), "_vk": vk, "_key": key})
+                     "stratum": it.get("stratum"), "origin": it.get("label_origin"), "src": (_sx := _src_ex(it, MB))[0], "src_sub": _sx[1], "by": it.get("by"), "_vk": vk, "_key": key})
         if cov in (None, "unknown"):
             M[bk][oc] += 1          # 主分只算没被裁定覆盖的格；覆盖档在下面单报
 

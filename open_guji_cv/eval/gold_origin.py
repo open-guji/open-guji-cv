@@ -6,7 +6,8 @@
 名单只读一处：open-guji-dataset 的 `human-review/model-batches/v1/batches.tsv`（GM2 写）。
 列名认 `批次`／`batch`；档列认 `来源档`／`档`：值含「模型」或等于 model＝**模型**；值含「待查」（提交人像模型、书线还没确认）＝**待查**，**不能当真人**，
 单独成 `pending`（GM2 把「待查」改成「模型」后自动归入模型，不用改代码）；值含「payload 明写 human」或「未证实」（载荷自称人裁、confirmed_by=auto，没有模型证据也没有
-真人证据，GM2 12-22 11:19Z）＝**自称人裁、未证实**，单列 `claimed`，**不并进真人**；值含「无 payload 证据」＝`unknown`；没有档列时全部当模型；其它值忽略。
+真人证据，GM2 12-22 11:19Z）＝**自称人裁、未证实**；值含「无 payload 证据」。这两档都**并进 `unknown`（不明）**（协调者 11:24Z：与 CV0、CV3 的四档一致，不另立第五档），
+**不并进真人**；明细里用 `classify_ex` 的 sub 再分开数（claimed／no_payload／no_field）。没有档列时全部当模型；其它值忽略。
 `ws`／`书` 列当前不用（批次名全局唯一）。
 例外不进名单（即使名单里写了也不当模型）：anon:sheldon、H-vol01-user-1020、SJ-3a-1130、SJ-unrec-1130。
 
@@ -15,12 +16,11 @@
 返回五类之一：
 - `model`：任一字段指向名单里「模型」档的批次（例外除外）；
 - `pending`：不是 model，但有字段指向「待查」档批次；
-- `claimed`：不是 model／pending，但有字段指向「自称人裁、未证实」档批次（不并进真人）；
 - `human`：有来源字段，且都不指向名单批次；
-- `unknown`：四个字段都没有（老记录，来源不明），或只命中「无 payload 证据」档批次——**单独计数，不能并进 human**；
+- `unknown`：四个字段都没有（老记录，来源不明），或命中「自称人裁、未证实」「无 payload 证据」档批次（sub 分别记 no_field／claimed／no_payload）——**单独计数，不能并进 human**；
 - `unresolved`：名单没读到（文件缺／读不出）——整个函数「未区分」，必须在报告里写明，**不能悄悄当成 0 个模型写的**。
 
-报告口径（CV0 12-22 11:08Z）出三个数：「全部」、「去掉模型」（去掉 model）、「去掉模型＋待查」（去掉 model 和 pending）；claimed 不去掉也不并进真人，单列个数；
+报告口径（CV0 12-22 11:08Z）出三个数：「全部」、「去掉模型」（去掉 model）、「去掉模型＋待查」（去掉 model 和 pending）；unknown（含自称人裁未证实）不去掉也不并进真人，单列个数；
 unknown 和 unresolved 仍在内、另列个数。只认「模型」会少算（待查含 claude-newchar-review 约 2,978 条），结论里要写明用的是哪个数。
 """
 from __future__ import annotations
@@ -36,8 +36,9 @@ EXEMPT = frozenset({"anon:sheldon", "H-vol01-user-1020", "SJ-3a-1130", "SJ-unrec
 FIELDS = ("batch", "source_events", "event", "central_event")
 _SCOPES = ("", "input", "expected", "provenance")
 _EVT = re.compile(r"^evt_(.+)_\d+$")
-MODEL, PENDING, CLAIMED, HUMAN, UNKNOWN, UNRESOLVED = "model", "pending", "claimed", "human", "unknown", "unresolved"
-LABELS = (MODEL, PENDING, CLAIMED, HUMAN, UNKNOWN, UNRESOLVED)
+MODEL, PENDING, HUMAN, UNKNOWN, UNRESOLVED = "model", "pending", "human", "unknown", "unresolved"
+LABELS = (MODEL, PENDING, HUMAN, UNKNOWN, UNRESOLVED)          # 四档＋未区分
+SUBS = ("claimed", "no_payload", "no_field")                  # unknown 的明细
 
 
 class ModelBatches:
@@ -57,7 +58,7 @@ class ModelBatches:
 
     def info(self) -> dict:
         """写进结果 env／extra 的一小块：名单文件、sha、批次数、错误。"""
-        return {"path": self.path, "sha": self.sha, "batches": len(self.names), "pending_batches": len(self.pending), "claimed_batches": len(self.claimed), "error": self.error}
+        return {"path": self.path, "sha": self.sha, "batches": len(self.names), "pending_batches": len(self.pending), "claimed_batches": len(self.claimed), "nopayload_batches": len(self.nopayload), "error": self.error}
 
     @classmethod
     def load(cls, path: str | Path | None = None, dataset_root: str | Path | None = None) -> "ModelBatches":
@@ -126,27 +127,38 @@ def source_values(rec: dict) -> list[str]:
     return out
 
 
-def classify(rec: dict, mb: ModelBatches) -> str:
-    """金标记录 → model／human／unknown／unresolved。"""
+def classify_ex(rec: dict, mb: ModelBatches) -> tuple[str, str | None]:
+    """金标记录 → (标签 model／pending／human／unknown／unresolved, 明细)。明细只有 unknown 有：claimed＝自称人裁未证实、no_payload＝无 payload 证据、no_field＝四字段都没有。"""
     if not mb.ok:
-        return UNRESOLVED
+        return UNRESOLVED, None
     vals = source_values(rec)
     if not vals:
-        return UNKNOWN
+        return UNKNOWN, "no_field"
     pend = claim = nopay = False
     for v in vals:
         m = _EVT.match(v)
         for name in ((m.group(1),) if m else ()) + (v,):
             if name in mb.names:
-                return MODEL
+                return MODEL, None
             pend |= name in mb.pending
             claim |= name in mb.claimed
             nopay |= name in mb.nopayload
-    return PENDING if pend else CLAIMED if claim else UNKNOWN if nopay else HUMAN
+    if pend:
+        return PENDING, None
+    if claim:
+        return UNKNOWN, "claimed"
+    if nopay:
+        return UNKNOWN, "no_payload"
+    return HUMAN, None
+
+
+def classify(rec: dict, mb: ModelBatches) -> str:
+    """金标记录 → model／pending／human／unknown／unresolved（四档＋未区分）。"""
+    return classify_ex(rec, mb)[0]
 
 
 def tally(labels) -> dict:
-    """标签序列 → {"all":n, "model":…, "pending":…, "human":…, "unknown":…, "claimed":…, "unresolved":…, "without_model": all-model, "without_model_pending": all-model-pending}。数值键，可进 metrics。"""
+    """标签序列 → {"all":n, "model":…, "pending":…, "human":…, "unknown":…, "unresolved":…, "without_model": all-model, "without_model_pending": all-model-pending}。数值键，可进 metrics。"""
     c = {k: 0 for k in LABELS}
     n = 0
     for x in labels:
