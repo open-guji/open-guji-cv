@@ -188,3 +188,16 @@ def test_top_side_default_off_and_param():
     rec, run = _fake("match_ref", [("主", 0.9714), ("王", 0.9713)], ch="主")
     assert run(variant_tie_top_gap=0.003) == 0 and rec.admit                     # near 对不算异体
     assert "variant_tie_top_gap" not in SeedAdmitParams().model_dump(mode="json", context={"hash": True})
+
+
+def test_guard_variant_tie_cell_readmitted_by_later_lane_is_held():
+    """tie_to_ref 标了 guard=variant_tie 的格，后补放的车道（印章 seal 等）绕过收尾拦截放行了字（16:123:6:13 為→爲：放行且换字）→ 整步后遍补拦。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_lanes import _variant_tie_pass
+    rec = NS(id="x:1:1:1", admit=True, channel="seal", char="爲", provenance="seal", doubts=[], evidence={}, pending_reason=None)
+    m = NS(verdict="unsure", guard="variant_tie", candidates=[("爲", 0.9439), ("為", 0.9417)])
+    out = [NS(chars=[rec])]
+    assert _variant_tie_pass(SeedAdmitParams(), out, {rec.id: m}, {rec.id: ("為",)}, {}) == 1
+    assert not rec.admit and "variant_tie" in rec.doubts and rec.evidence["variant_tie"]["side"] == "guard"
+    rec2 = NS(id="x:1:1:2", admit=True, channel="human", char="爲", provenance="human", doubts=[], evidence={}, pending_reason=None)
+    assert _variant_tie_pass(SeedAdmitParams(), [NS(chars=[rec2])], {rec2.id: m}, {}, {}) == 0 and rec2.admit      # 人裁不动
