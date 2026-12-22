@@ -248,6 +248,10 @@ def estimate_period(curve: np.ndarray, lag_lo: int = 70, lag_hi: int = 160) -> i
 PERIOD_WINDOW_LO, PERIOD_WINDOW_HI = 0.7, 1.4
 
 
+PERIOD_FILTER_MIN_DIFF = 0.05
+"""`estimate_shared_period` 短列过滤生效的最小偏差（相对旧口径中位数）；不超过它就沿用旧口径。"""
+
+
 def estimate_shared_period(row_projs: list[np.ndarray], borders: list[tuple[float, float]],
                             dst_ws: list[int], blank_thresh_frac: float = 0.08,
                             period_prior: float | None = None) -> float:
@@ -276,6 +280,7 @@ def estimate_shared_period(row_projs: list[np.ndarray], borders: list[tuple[floa
     min_span = lag_lo + 20
     periods: list[float] = []
     short_periods: list[float] = []
+    tiny_periods: list[float] = []
     for row_proj, (x1, x2), dst_w in zip(row_projs, borders, dst_ws):
         curve = smooth_curve(np.asarray(row_proj, dtype=np.float64))
         thresh = blank_thresh_frac * dst_w
@@ -285,10 +290,21 @@ def estimate_shared_period(row_projs: list[np.ndarray], borders: list[tuple[floa
             periods.append(float(estimate_period(curve[cs:ce], **kw)))
         elif span >= min_span:
             short_periods.append(float(estimate_period(curve[cs:ce], **kw)))
+        elif span >= 20:
+            tiny_periods.append(float(estimate_period(curve[cs:ce], **kw)))
     use = periods or short_periods
     if not use:
         raise ValueError("no column produced a usable period estimate")
-    return float(np.median(use))
+    new_med = float(np.median(use))
+    # 短列过滤只用来挡「短列把中位数拉崩」（史記 42:2 估 96.5、汉书 13:89 估 70，偏差 >20%）；
+    # 与旧口径（所有 ≥20px 的列取中位数）差不到 PERIOD_FILTER_MIN_DIFF 的页沿用旧口径、逐位不变
+    # （后汉书 05 p176：旧 121.0、只留长列得 123.0，版框 2512÷123＝20.4 行落在 effective_body_slots 的边上，
+    # 整页 8 列都少一格——2026-12-22 CV2 二分到这里）。
+    all_p = periods + short_periods + tiny_periods
+    old_med = float(np.median(all_p))
+    if old_med > 0 and abs(new_med - old_med) / old_med <= PERIOD_FILTER_MIN_DIFF:
+        return old_med
+    return new_med
 
 
 # ── 弹性 DP ──────────────────────────────────────────────────
