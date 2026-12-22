@@ -38,10 +38,17 @@ SWAP_P_ADD = 0.3         # 换格补线判官分下限缺省（6d788f3 之前）
 SWAP_GAIN = 0.3
 
 
-def _net():
+#: 跨线连通块提示通道（2026-12-22，CV2，`boundary_net_wyg_v2` 起）：窗口里墨的 8 连通块，凡横跨这条线（线上下 ±`HINT_BAND`×period 内
+#: 都有笔画、且线附近那一圈有墨）的整块标 1，其余 0。线是白缝时全 0；线劈在笔画上或穿过相触的两字时，被劈的笔画整块亮着——
+#: 灰度图里「细白缝」和「相触的字」看着差不多，连通块提示把「这条线切断了一块连着的墨」直接告诉网络。
+HINT_BAND = 0.04
+HINT_MIN_SIDE = 0.04     # 连通块在线上、下各至少伸出这么多（× period）才算「横跨」
+
+
+def _net(in_ch: int = 1):
     import torch.nn as nn
     return nn.Sequential(
-        nn.Conv2d(1, 16, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
+        nn.Conv2d(in_ch, 16, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
         nn.Conv2d(16, 32, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
         nn.Conv2d(32, 64, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
         nn.Conv2d(64, 64, 3, padding=1), nn.ReLU(), nn.AdaptiveAvgPool2d((3, 2)),
@@ -56,28 +63,72 @@ def model_path(name: str) -> Path:
 def load(name: str):
     import torch
     torch.set_num_threads(1)
-    m = _net()
-    m.load_state_dict(torch.load(model_path(name), map_location="cpu", weights_only=True))
+    sd = torch.load(model_path(name), map_location="cpu", weights_only=True)
+    m = _net(int(sd["0.weight"].shape[1]))       # 第一层卷积的输入通道数：1＝灰度（v1），2＝灰度＋跨线连通块提示
+    m.load_state_dict(sd)
     m.eval()
     return m
 
 
-def _patch(gcol: np.ndarray, y: float, period: float) -> np.ndarray:
+def channels(name: str) -> int:
+    return int(load(name)[0].weight.shape[1])
+
+
+def _window(gcol: np.ndarray, y: float, period: float, value: int) -> np.ndarray:
     h = gcol.shape[0]
     y0, y1 = int(round(y - period)), int(round(y + period))
     win = gcol[max(0, y0):min(h, y1)]
-    win = cv2.copyMakeBorder(win, max(0, -y0), max(0, y1 - h), 0, 0, cv2.BORDER_CONSTANT, value=255)
-    return cv2.resize(win, (PW, PH), interpolation=cv2.INTER_AREA)
+    return cv2.copyMakeBorder(win, max(0, -y0), max(0, y1 - h), 0, 0, cv2.BORDER_CONSTANT, value=value)
+
+
+def _patch(gcol: np.ndarray, y: float, period: float) -> np.ndarray:
+    return cv2.resize(_window(gcol, y, period, 255), (PW, PH), interpolation=cv2.INTER_AREA)
+
+
+def cross_hint(win: np.ndarray, period: float) -> np.ndarray:
+    """`win`＝以线为中心、上下各一格的灰度窗口 → 同尺寸 uint8（0／255）：横跨中线的连通块（见 `HINT_BAND`）。"""
+    ink = (win < INK_THRESHOLD).astype(np.uint8)
+    h = ink.shape[0]
+    mid = h // 2
+    band = max(1, int(round(HINT_BAND * period)))
+    side = max(1, int(round(HINT_MIN_SIDE * period)))
+    if not ink[max(0, mid - band):mid + band + 1].any():
+        return np.zeros_like(ink)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    top, bot = st[:, cv2.CC_STAT_TOP], st[:, cv2.CC_STAT_TOP] + st[:, cv2.CC_STAT_HEIGHT]
+    ids = [i for i in range(1, n) if top[i] <= mid - side and bot[i] >= mid + side
+           and (lab[max(0, mid - band):mid + band + 1] == i).any()]
+    return (np.isin(lab, ids).astype(np.uint8) * 255) if ids else np.zeros_like(ink)
+
+
+def patch2(gcol: np.ndarray, y: float, period: float) -> np.ndarray:
+    """两通道窗口 (2, PH, PW) uint8：0＝灰度（同 `_patch`），1＝跨线连通块提示。"""
+    win = _window(gcol, y, period, 255)
+    g = cv2.resize(win, (PW, PH), interpolation=cv2.INTER_AREA)
+    h = cv2.resize(cross_hint(win, period), (PW, PH), interpolation=cv2.INTER_AREA)
+    return np.stack([g, h])
+
+
+def tensor(patches: np.ndarray, ch: int):
+    """窗口 uint8 → 网络输入 float：灰度反相、提示通道原样（0–1）。"""
+    import torch
+    x = torch.from_numpy(patches.astype(np.float32) / 255.0)
+    if ch == 1:
+        return (1.0 - x).unsqueeze(1)
+    x = x.clone()
+    x[:, 0] = 1.0 - x[:, 0]
+    return x
 
 
 def score(name: str, gcol: np.ndarray, ys, period: float) -> np.ndarray:
     import torch
     if not len(ys):
         return np.zeros(0)
-    x = np.stack([_patch(gcol, y, period) for y in ys]).astype(np.float32)
-    x = torch.from_numpy(1.0 - x / 255.0).unsqueeze(1)
+    m = load(name)
+    ch = int(m[0].weight.shape[1])
+    pa = np.stack([_patch(gcol, y, period) if ch == 1 else patch2(gcol, y, period) for y in ys])
     with torch.no_grad():
-        return torch.sigmoid(load(name)(x).squeeze(1)).numpy()
+        return torch.sigmoid(m(tensor(pa, ch)).squeeze(1)).numpy()
 
 
 def _valleys(curve: np.ndarray, min_sep: int = 6) -> list[int]:

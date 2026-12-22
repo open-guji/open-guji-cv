@@ -106,6 +106,10 @@ KINDS: tuple[Kind, ...] = (
     # 目录名带书与版本，重训出 `_v2`，不动 `_v1`
     Kind("boundary_net", "repo", "models/boundary_net_shiji_v*/model.pt", "book", SHIJI,
          ("row_segment", "cut_gate"), "史記 20–41 册生产切分（含人钉）当银标训的字间界线二分类 CNN（cut_gate judge_net 判官分旗也读）"),
+    # 2c' 文渊阁组字间界线判官（两通道：灰度反相＋跨线连通块提示；`boundary_net.patch2`），后汉书／汉书／三国志生产切分当银标跨册训；
+    # 组配置 wenyuange 指过来（`row_segment.boundary_net`／`boundary_net_p`，cut_gate `judge_net`）。目录名带版本，重训出 `_v3`，不动 `_v2`
+    Kind("boundary_net_wyg", "repo", "models/boundary_net_wyg_v*/model.pt", "group", "wenyuange",
+         ("row_segment", "cut_gate"), "文渊阁本 hhs／hs／sgz 生产切分当银标训的两通道字间界线判官（CV2 12-22）"),
     # 2 出口闸字框质量模型（`gates/cell_quality.py`，cut_gate `cell_quality` 参数，缺省关）：一格四个分（带进别的墨／被切／并字／半个字）。
     # 目录名带版本，重训出 `_v2`，不动 `_v1`
     Kind("cellq", "repo", "models/cellq_v*/*", "global", "global",
