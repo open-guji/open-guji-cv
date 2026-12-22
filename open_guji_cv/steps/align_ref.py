@@ -1208,12 +1208,12 @@ class AlignRefStep(Step):
         slots = slots_from_evidence(match, None, None)
         have = {c.id for c in ar.chars} | {c.id for c in ar.coord}
         got = Z.fixed_line_cells(slots, have, ctx.book.id, page, lines, min_same=p.fixed_line_min_same)
+        got = [g for g in got if int(g[0].split(":")[2]) not in set(ar.none_cols)]       # 册配置声明无参照的列照旧（人写的优先）
         if not got:
             return
         new = [AlignRec(id=cid, col=int(cid.split(":")[2]), slot=int(cid.split(":")[3]), sub=None, align_char=rc,
                         align_op="equal" if rc == mc else "replace", ref_run=len(got), src="fixed_line") for cid, rc, mc in got]
         ar.chars = sorted([*ar.chars, *new], key=lambda c: (c.col, c.slot, c.sub or ""))
-        ar.none_cols = [c for c in ar.none_cols if c not in {r.col for r in new}]
 
     def _gap_hint(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
         """`gap_hint`：等长缺口区按位置给参校字提示（`align_ref_fuzzy.gap_hints`）。只写 `ref_hint`／`cell_ref_kind`，不写 `chars`。"""
