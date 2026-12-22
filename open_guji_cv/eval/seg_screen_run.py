@@ -43,6 +43,10 @@ CHECKS = ("edge_ink", "orphan", "edge_frame_only", "colnet_page", "frame_margin"
           "cut_through", "geo_ref_ok", "block_tall", "align_drift", "inner_gap", "erased", "bbox_drop", "gutter_ink")
 
 
+#: cover_tpl 题列里「漏切head」墨量占字格墨中位低于此值＝列首斑点，不报（真丢一个首字的墨量≈1）
+COVER_HEAD_MAX_RATIO = 0.6
+
+
 def _engine(book: str):
     from ..core.book import load_book
     from ..core.engine import Engine
@@ -257,8 +261,8 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                 c["bbox_drop"] += 1
             if boxes:                     # 漏切块：人定字框、职名列也查（墨不在任何字格里与怎么切无关）
                 for o in ss.orphan_ink(gray, boxes):
-                    if cover and o["where"] == "tail":
-                        continue          # 题列尾噪点不算漏切（见上 cover）
+                    if cover and (o["where"] == "tail" or (o["where"] == "head" and o["ratio"] < COVER_HEAD_MAX_RATIO)):
+                        continue          # 题列尾噪点不算漏切（见上 cover）；列首的印泥／污点斑（墨量不到一个字的 0.6）同理，真丢首字墨量≈一整字（汉书 42:2:2 head 斑 0.35）
                     rows["orphan"].append((book, page, cc.col, o["ratio"],
                                            f"{o['where']} 墨 {o['ink']}px bbox {o['bbox']}"))
                     c["orphan"] += 1
