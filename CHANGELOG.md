@@ -10,6 +10,7 @@
 
 ## [未发版]
 
+- PATCH（CV4 12-22，审 CV3「3c 按需挪到定字后」方案时查出；**指纹变更：align_ref 代码改动，`fuzzy_replace` 关着的册产物逐字节不变**）：`align_ref._fuzzy_fill` 取 3c 候选原先是不声明的隐藏依赖（`_opt(ctx,"glyph_candidate")`，不看 `read_3c`、不进指纹）。现在 `fuzzy_replace` 开着就把 `glyph_candidate` 声明进 `optional_consumes_when`（`fuzzy_3c_on`，进指纹、要排在 3c 之后）；读到 `trigger` 不为空的稀疏 3c（按需 3c，CV3 约定）直接报错，不当「没候选」静默跳过。`fuzzy_replace` 缺省关（09c79fc），只有开它的册（康熙字典）受影响。
 - PATCH（CV1 12-21，layout 金标拆因，MJ 本机 layout_bench；**指纹变更：border_detect 起过期**）：`border_detect.edge_half_first` 改回缺省关（归三国志套书层写 true）。14 开关全关＝v0.11.33 逐指标相同，默认全开脈經 0.7692／extra 3／n_cols_acc 0.429；单关 edge_half_first 后 extra 回 0、n_cols_acc 回 0.857（脈經 3:16、6:50、4:30 被多补页图右缘外一条线，列数 12→13）。下框 bottom_p95 0.0140→0.0218 与剩下 1 条线待查（疑两个 bottom_* 叠加）。
 
 - PATCH（KX 12-21，康熙字典 p55 右上「制」单字框漏检；**指纹变更：无**——新开关缺省 0、关时不进 dump，code_equiv 已登记（04 的 5 页逐字节同 origin/dev））：`cell_shrink.frame_detect.recall_x_tol`（缺省 0＝不放宽，需同时开 `recall`）：二遍把框左右边的搜索窗从 ±12 放宽到这个值（参考列宽 190 下的 px）。根因：框的左边相对半行中线偏 +18px（单字框窄于半行），首遍与二遍都在 ±12 窗外。取 20 时在第 4 册 70 列抓拍上 10 列多出 1 个短框（真框约五成：制、孫、韻 等；其余是大字笔画被当框边，限于 `weak`，只在抹线时动细墨），旧框一个不少（有 1 个旧框左边平移 3px）。新增框都标 `weak`，标注层不收。
