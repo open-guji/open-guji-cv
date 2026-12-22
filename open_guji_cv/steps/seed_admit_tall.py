@@ -17,6 +17,8 @@ TALL_W = (0.85, 1.12)  # 字宽 / 本列字宽中位数
 TALL_NCOL = 3         # 本列 ≥1.38× 中位的格不多于这个数（整列都高多半是大字列）
 TALL_INK = 0.12
 TALL_OVER = 1.4       # 格高比 ÷ 惯常格高比 ≥ 此值才拦（CV2 349 格上调：真并 16/16 拦、误报放行 129 格误退 84；1.5 则漏 2 格、误退 29）
+TALL_OVER_MATCH_REF = 1.75  # 通道 match_ref（整理本对位、字与对位字相同）的格要更高才拦：349 格标签里 over≥1.4 的 match_ref 放行格 误报 13／真并 2（焉 1.81、大 1.76），
+#                           误报多是「本来就高的字」（凖律萬第…）惯常高比表没覆盖；其余通道 witness3／replace／coord／rare_ref 真并占多数，仍按 TALL_OVER（CV4 12-22 PST）
 TALL_SKIP_FLAGS = ("rule_bar", "seal_region", "wide_gap", "off_center")
 from .seed_admit_tall_prior import TALL_PRIOR  # noqa: E402
 
@@ -25,7 +27,8 @@ def _g(x, k, d=None):
     return x.get(k, d) if isinstance(x, dict) else getattr(x, k, d)
 
 
-def tall_cell_defects(char_cols, admitted: dict[str, str], prior: dict[str, float] | None = None) -> dict[str, dict]:
+def tall_cell_defects(char_cols, admitted: dict[str, str], prior: dict[str, float] | None = None,
+                      channels: dict[str, str] | None = None) -> dict[str, dict]:
     """放行格 `admitted`{格号: 字} 里疑似「两字并一格」的 → {格 id: {ratio, prior, over}}。纯函数，`char_index.columns`（或其 dict）。"""
     out: dict[str, dict] = {}
     if not admitted:
@@ -54,7 +57,8 @@ def tall_cell_defects(char_cols, admitted: dict[str, str], prior: dict[str, floa
                 continue
             p = float(pr.get(admitted[cid], 1.0))
             over = r / max(p, 1.0)
-            if over >= TALL_OVER:
+            need = TALL_OVER_MATCH_REF if (channels or {}).get(cid) == "match_ref" else TALL_OVER
+            if over >= need:
                 out[cid] = {"ratio": round(r, 2), "prior": round(p, 2), "over": round(over, 2)}
     return out
 
@@ -69,7 +73,8 @@ def _tall_cell_pass(ctx, page: int, out: list) -> int:
         ci = ctx.product("char_index", page)
     except Exception:                     # noqa: BLE001
         return 0
-    bad = tall_cell_defects(_g(ci, "columns"), cand)
+    chan = {rec.id: rec.channel for col in out for rec in (col.chars or []) if rec.id in cand}
+    bad = tall_cell_defects(_g(ci, "columns"), cand, None, chan)
     if not bad:
         return 0
     n = 0

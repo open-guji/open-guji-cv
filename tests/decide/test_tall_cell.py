@@ -62,3 +62,12 @@ def test_ai_pin_in_human_channel_is_gated_but_human_pin_not(monkeypatch):
     ctx = NS(product=lambda k, p: NS(columns=cols), log=lambda m: None)
     assert _tall_cell_pass(ctx, 1, [NS(chars=[ai, hu])]) == 1
     assert not ai.admit and hu.admit
+
+
+def test_match_ref_needs_higher_over():
+    """match_ref 通道的格拦线更高（1.75）：over＝1.7 时 match_ref 放过、其他通道拦；over＝1.9 都拦。"""
+    adm = {"v:1:1:4": "者"}
+    c17, c19 = _col(tall={4: 170.0}), _col(tall={4: 190.0})
+    assert list(tall_cell_defects(c17, adm, {}, {"v:1:1:4": "witness3"}))
+    assert tall_cell_defects(c17, adm, {}, {"v:1:1:4": "match_ref"}) == {}
+    assert list(tall_cell_defects(c19, adm, {}, {"v:1:1:4": "match_ref"}))
