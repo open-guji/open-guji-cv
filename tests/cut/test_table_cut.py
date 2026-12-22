@@ -114,3 +114,13 @@ def test_table_col_id_overflow_and_no_clash():
     assert table_col_id(1, 1, 1) != table_col_id(0, 99, 99) and table_col_id(0, 99, 99) < table_col_id(1, 1, 1)
     with pytest.raises(ValueError):
         table_col_id(0, 100, 1)
+
+
+def test_dashed_rule_segments_are_not_chars():
+    g = _page()
+    cells = [(1000, 100, 1700, 500)]
+    for x in range(1020, 1680, 90):                              # 虚线：一段 55px、厚 4px、间隔 35px
+        cv2.line(g, (x, 300), (x + 55, 300), 0, 4)
+    _glyph(g, 1300, 150)
+    res = cut_table_page(g, _grid(cells))
+    assert len(res[0].chars) == 1

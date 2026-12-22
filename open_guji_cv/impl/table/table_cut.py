@@ -67,6 +67,8 @@ class TableCutParams:
     edge_near: int = 14
     junk_flat_len: int = 90      # 贴边的宽扁条（框线残段）：长 ≥ 此、短边 ≤ junk_flat_thick、长宽比 ≥ 2.5
     junk_flat_thick: int = 40
+    dash_h: int = 12             # 虚线段：厚 ≤ 此、长 ≥ dash_w、长宽比 ≥ 5（带窗里横向虚线一段一段被当字；真「一」小注长 <45、大字「一」厚 >18）
+    dash_w: int = 45
     junk_dot: int = 16           # 长边 < 此是点
     junk_area: int = 60
     cross_gap: int = 22          # 跨格线并回：上下间隙上限
@@ -312,7 +314,8 @@ def cut_cell_chars(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, sc: flo
         long_, short_ = max(w, h), min(w, h)
         linish = short_ <= S(p.junk_thin) and long_ >= 3 * short_ and near
         flat = touch and long_ >= 2.5 * short_ and short_ <= S(p.junk_flat_thick) and long_ >= S(p.junk_flat_len)
-        junk = linish or (touch and short_ <= S(14)) or flat or long_ < S(p.junk_dot) or area < S(p.junk_area) \
+        dash = short_ <= S(p.dash_h) and long_ >= S(p.dash_w) and long_ >= 5 * short_
+        junk = dash or linish or (touch and short_ <= S(14)) or flat or long_ < S(p.junk_dot) or area < S(p.junk_area) \
             or (short_ <= S(8) and long_ < S(45))
         if not junk:
             out.append(((x0, y0, x1, y1), touch))
