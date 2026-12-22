@@ -56,6 +56,10 @@ class BorderDetectGateParams(BaseModel):
     """按页列数（2026-11-12，殿本 vol01 p100：图上 10 列、版框只探出 9 列，参校本质检）：`{页: 本页列数}`，覆盖册级 `expected_cols`。
     职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
     column_gate 三处都要写同一张表。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
+    cover_text_ok_pages: list[int | str] = []
+    """**登记「封面页里有字是有意的」**（2026-12-22，CV2）：册配置点名 `cover_pages` 的页，若页型规则判成正文（body/standard）且栏格内有字块，
+    会记页旗 `page_cover_with_text`（只记不拦，防卷题叶／正文被当封面整页丢掉，三国志 41 页卷题叶 03:158 等）。校官职名页、书衣这类有意跳过的页写在这里，
+    就不再记旗。写法同 `body_pages`：`params: {border_detect_gate: {cover_text_ok_pages: [1, 190]}}`。缺省空，空时不进参数 dump。"""
     body_pages: list[int | str] = []
     """册配置点名的正文页：不论 `classify_page_type` 判成什么，一律按正文（body／standard）走，
     manifest 记 flag `page_type_forced`。用在页型规则误判的页，例如殿本 vol06 p88：卷末叶只有
@@ -104,8 +108,43 @@ class BorderDetectGateParams(BaseModel):
             d.pop("table_pages", None)
         if isinstance(d, dict) and not self.cover_pages:
             d.pop("cover_pages", None)
+        if isinstance(d, dict) and not self.cover_text_ok_pages:
+            d.pop("cover_text_ok_pages", None)
         return d
 
+
+
+#: `page_cover_with_text`：栏格内「字块」（宽高各 0.12–1.6 个列距、填充≥0.12）个数门槛
+COVER_TEXT_MIN_BLOCKS = 3
+
+
+def cover_text_blocks(raw, b: Borders) -> int:
+    """栏格范围内（最左到最右竖线、上下版框之间，各缩 0.1 个列距）的字块个数；量不了返回 0。"""
+    import cv2
+    import numpy as np
+    g = np.asarray(raw)
+    if g.ndim == 3:
+        g = g.mean(axis=2)
+    xs = sorted(float(v.x_at_top) for v in b.verticals if getattr(v, "x_at_top", None) is not None)
+    if len(xs) < 2:
+        return 0
+    pitch = float(np.median(np.diff(xs)))
+    if pitch <= 0:
+        return 0
+    x0, x1 = int(xs[0] + 0.08 * pitch), int(xs[-1] - 0.08 * pitch)
+    y0 = int(max(0.0, float(b.top.y_at_right))) + int(0.1 * pitch)
+    y1 = int(min(float(g.shape[0]), float(b.bottom.y_at_right))) - int(0.1 * pitch)
+    if x1 <= x0 or y1 <= y0:
+        return 0
+    ink = (g[y0:y1, x0:x1] < 128).astype(np.uint8)
+    n, _lab, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    c = 0
+    for i in range(1, n):
+        w, h, a = int(st[i, 2]), int(st[i, 3]), int(st[i, 4])
+        if 0.12 * pitch <= w <= 1.6 * pitch and 0.12 * pitch <= h <= 1.6 * pitch and a >= 0.12 * w * h \
+                and a >= 0.01 * pitch * pitch:
+            c += 1
+    return c
 
 
 def _full_grid(b: Borders, raw, width_tol: float, line_cover: float) -> bool:
@@ -234,6 +273,15 @@ class BorderDetectGateStep(Step):
             flags_forced.append(f"page_type_table：页型规则判「{table_from}」，册配置 table_pages 点名为表格页，整页暂不整理")
         if cover_from:
             flags_forced.append(f"page_type_cover：页型规则判「{cover_from}」，册配置 cover_pages 点名为书衣／封面页，整页跳过")
+            if cover_from.startswith("body/") and page not in set(_expand_pages(p.cover_text_ok_pages)):
+                try:
+                    n_txt = cover_text_blocks(raw, b)
+                except Exception:
+                    n_txt = 0
+                if n_txt >= COVER_TEXT_MIN_BLOCKS:
+                    flags_forced.append(
+                        f"page_cover_with_text：册配置点名封面（cover_pages）整页跳过，但页型规则判「{cover_from}」且栏格内有 {n_txt} 个字块，"
+                        "整页字不切：卷题叶／正文页请去掉 cover 并按题名列写 roster_cols；书衣、校官职名页等有意跳过的登记 border_detect_gate.cover_text_ok_pages")
         if no_frame_from:
             flags_forced.append(f"page_type_no_frame：页型规则判「{no_frame_from}」，页上没有字也没有栏格（原图近乎纯色），按封面跳过")
         if grid_from:

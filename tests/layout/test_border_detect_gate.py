@@ -303,3 +303,19 @@ def test_no_frame_skip_off_not_in_params_dump():
     from open_guji_cv.gates.border_detect_gate import BorderDetectGateParams
     assert BorderDetectGateParams().model_dump()["no_frame_skip"] is True   # 11-25 起缺省开
     assert BorderDetectGateParams(no_frame_skip=False).model_dump()["no_frame_skip"] is False
+
+
+def test_cover_with_text_flag_and_exempt(tmp_path, monkeypatch):
+    """点名封面但页型规则判正文且栏格内有字块：记旗 page_cover_with_text（只记不拦，仍整页跳过）；cover_text_ok_pages 登记后不记。"""
+    m = _run_gate_params(tmp_path, monkeypatch, {"border_detect_gate": {"cover_pages": [PAGE]}}, ("body", "standard"))
+    assert not m.admitted and m.page_type == "cover"
+    assert any(f.startswith("page_cover_with_text") for f in m.flags)
+    m2 = _run_gate_params(tmp_path, monkeypatch,
+                          {"border_detect_gate": {"cover_pages": [PAGE], "cover_text_ok_pages": [PAGE]}}, ("body", "standard"))
+    assert not m2.admitted and not any(f.startswith("page_cover_with_text") for f in m2.flags)
+
+
+def test_cover_text_ok_empty_not_in_params_dump():
+    from open_guji_cv.gates.border_detect_gate import BorderDetectGateParams
+    assert "cover_text_ok_pages" not in BorderDetectGateParams().model_dump()
+    assert BorderDetectGateParams(cover_text_ok_pages=[1]).model_dump()["cover_text_ok_pages"] == [1]
