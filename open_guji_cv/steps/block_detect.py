@@ -14,13 +14,13 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..core.anchor import bbox_tl_to_tr, x_tl_to_tr
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.free_layout import BlockRec, LayoutBlocks, RuleRec
-from ..impl.free.free_blocks import (SPINE_MODES, Block, Frame, SplitParams, block_vrules, cut_pieces, find_banxin, find_banxin_gap,
+from ..impl.free.free_blocks import (SPINE_MODES, Block, Frame, SplitParams, block_vrules, cut_pieces, find_banxin, find_banxin_gap, find_banxin_grid,
                                  find_frame, find_rules, ink_mask, line_maps, snap_cut, snap_frame_edges, spine_sides,
                                  split_region, thin_vlines, tree_blocks)
 from ..impl.free.free_rectify import fit_frame_curves, make_warp, rectify_gray, trace_hline
@@ -44,6 +44,8 @@ class BlockDetectParams(BaseModel):
     banxin_min: int = 20           # 版心线离框边的距离范围（px）
     banxin_max: int = 120   # 版心线搜索的最大宽度 px
     banxin_line: float = 0.04      # 细竖线强度（框内列均值）够这个才算版心线
+    banxin_pick: str = "strongest"   # strongest｜grid：窗内取最强线（旧）｜册里给了 cols 和 pitch 时，只在使块宽≈cols×pitch 的窗内找版心（缺省关）
+    banxin_grid_tol: float = 0.25    # grid：窗宽（块宽容差）＝这个 × 列距；窗内无线取最空竖缝
     banxin_pad: int = 1            # 块裁到版心线里面再让几 px（1.9 起 4→1：字常贴着版心线，让多了切字，Sheldon 10-28 p32）
     banxin_gap: float = 0.35       # 线探不到时，书脊侧最空竖缝的墨 ≤ 此 × 框内中位才算版心分界
     banxin_gap_max: int = 100      # 退路只在框边往里这么远内找缝（再远就是正文列缝了）
@@ -53,6 +55,15 @@ class BlockDetectParams(BaseModel):
     frame_pad: int = 2             # 块边离框线内沿（1.6 起 12→2：本书「边框就是起点」）
     split_pad: int = 0             # 分栏线两边块边离线中心（1.5 起 0：上下两块在分隔线处相接，Sheldon 10-27「两块之间只有一条横线」）
     split_snap: int = 80           # 人标 splits 吸附的范围（px）：范围内有线（不论贯穿与否）吸到盖得最满的线，没有吸到最空的行
+
+    @model_serializer(mode="wrap")
+    def _drop_off_switches(self, handler):
+        """缺省关的开关不进 dump：没开的册 `params_hash` 与加字段之前逐位相同。"""
+        d = handler(self)
+        if isinstance(d, dict) and self.banxin_pick == "strongest":
+            d.pop("banxin_pick", None)
+            d.pop("banxin_grid_tol", None)
+        return d
 
 
 @register_step
@@ -105,11 +116,14 @@ class BlockDetectStep(Step):
         spine, bx = None, None
         if sides:
             prof = thin_vlines(gray, p.bg_win)[int(frame.top):int(frame.bottom)].mean(0)
-            spine, bx = find_banxin(prof, frame.left, frame.right, sides, lo=p.banxin_min,
-                                    hi=p.banxin_max, min_line=p.banxin_line)
-            if spine is not None and bx is None:     # 线太浅：退到书脊一侧最空的竖缝
-                band = ink[int(frame.top):int(frame.bottom)].mean(0).astype(np.float32)
-                band = cv2.GaussianBlur(band.reshape(1, -1), (9, 1), 2).ravel()
+            band = ink[int(frame.top):int(frame.bottom)].mean(0).astype(np.float32)
+            band = cv2.GaussianBlur(band.reshape(1, -1), (9, 1), 2).ravel()
+            cp = None if p.banxin_pick != "grid" or hint is None or hint.manual_blocks else (hint.cols_for(0), hint.pitch_for(0))
+            got = (find_banxin_grid(prof, band, frame.left, frame.right, sides, cp[0] * cp[1], cp[1], tol=p.banxin_grid_tol)
+                   if cp and cp[0] and cp[1] else None)
+            spine, bx = got if got is not None else find_banxin(prof, frame.left, frame.right, sides, lo=p.banxin_min,
+                                                                hi=p.banxin_max, min_line=p.banxin_line)
+            if got is None and spine is not None and bx is None:     # 线太浅：退到书脊一侧最空的竖缝
                 bx = find_banxin_gap(band, frame.left, frame.right, spine, lo=p.banxin_min,
                                      hi=p.banxin_gap_max, max_frac=p.banxin_gap)
         pad = p.frame_pad

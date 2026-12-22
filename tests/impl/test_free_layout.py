@@ -686,3 +686,39 @@ def test_ocr_ruled_off_is_not_in_the_params_dump():
     from open_guji_cv.steps.cell_cut import CellCutParams
     assert "ocr_ruled" not in CellCutParams().model_dump()
     assert CellCutParams(ocr_ruled=True).model_dump()["ocr_ruled"] is True
+
+
+def _banxin_profiles(W=3000, left=100, right=2300, true_x=360, decoy_x=140, line=0.03, decoy=0.09):
+    prof = np.zeros(W, np.float32)
+    prof[decoy_x] = decoy        # 框内侧的外框双线：离框边近、比版心线强
+    prof[true_x] = line          # 淡的版心线
+    ink = np.full(W, 0.2, np.float32)
+    ink[left:true_x - 3] = 0.05  # 版心条里字少
+    ink[true_x - 3:true_x + 4] = 0.0
+    return prof, ink
+
+
+def test_banxin_grid_picks_the_line_that_makes_the_body_one_grid_wide():
+    from open_guji_cv.impl.free.free_blocks import find_banxin, find_banxin_grid
+    prof, ink = _banxin_profiles(true_x=364)                 # 框 100..2300，正文 8×242＝1936 → 版心线在 364
+    assert find_banxin(prof, 100, 2300, ["left"], lo=20, hi=320)[1] == 140.0          # 旧办法：取最强的框内侧线
+    assert find_banxin_grid(prof, ink, 100, 2300, ["left"], 8 * 242, 242) == ("left", 364.0)
+
+
+def test_banxin_grid_falls_back_to_the_emptiest_gap_when_the_line_is_too_faint():
+    from open_guji_cv.impl.free.free_blocks import find_banxin_grid
+    prof, ink = _banxin_profiles(true_x=364, line=0.0)
+    assert 361 <= find_banxin_grid(prof, ink, 100, 2300, ["left"], 8 * 242, 242)[1] <= 367
+
+
+def test_banxin_grid_leaves_a_frame_that_is_already_body_wide_and_gives_up_off_grid():
+    from open_guji_cv.impl.free.free_blocks import find_banxin_grid
+    prof, ink = _banxin_profiles()
+    assert find_banxin_grid(prof, ink, 100, 100 + 8 * 242, ["left"], 8 * 242, 242) == ("left", None)
+    assert find_banxin_grid(prof, ink, 100, 2300, ["left"], 20 * 242, 242) is None     # 窗落在框外
+
+
+def test_banxin_pick_off_is_not_in_the_params_dump():
+    from open_guji_cv.steps.block_detect import BlockDetectParams
+    assert "banxin_pick" not in BlockDetectParams().model_dump()
+    assert BlockDetectParams(banxin_pick="grid").model_dump()["banxin_pick"] == "grid"
