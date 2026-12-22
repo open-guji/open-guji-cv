@@ -514,8 +514,8 @@ def _erase_hl(ink: np.ndarray, strip: dict, W: int, p: "TableCutParams") -> int:
     H = ink.shape[0]
     n = 0
     for h in strip.get("hl", []):
-        if h.get("interp"):
-            continue                                                 # 按行距补的线没有墨证据，不抹
+        if h.get("interp") or h.get("weak"):
+            continue                                                 # 按行距补的线没有墨证据；弱线（CV1 降级的、可能就是贴字的笔画）也不抹
         a, b, xc = h["a"], h.get("b", 0.0), h.get("xc", 0.0)
         lo, hi = h.get("xr", [0, W - 1])
         half = int(round(float(h.get("w") or 5) / 2)) + _px(p.hl_pad, W)

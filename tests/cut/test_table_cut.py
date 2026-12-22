@@ -205,5 +205,8 @@ def test_erase_hl_skips_interp():
     ink[100:104, 200:1500] = True
     st = {"hl": [{"a": 101.0, "b": 0.0, "xc": 0.0, "xr": [W - 1500, W - 200], "w": 4, "occ": [], "interp": True}]}
     assert _erase_hl(ink, st, W, TableCutParams()) == 0 and ink.any()
-    st["hl"][0].pop("interp")
+    st["hl"][0]["interp"] = False
+    st["hl"][0]["weak"] = True                      # CV1 降级的弱线（可能是字的笔画）也不抹
+    assert _erase_hl(ink, st, W, TableCutParams()) == 0 and ink.any()
+    st["hl"][0]["weak"] = False
     assert _erase_hl(ink, st, W, TableCutParams()) == 1 and not ink.any()
