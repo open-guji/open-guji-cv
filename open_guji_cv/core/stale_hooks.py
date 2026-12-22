@@ -24,3 +24,18 @@ def register(step_id: str, fn: StaleHook) -> None:
 
 def get(step_id: str) -> StaleHook | None:
     return _HOOKS.get(step_id)
+
+
+#: 警告口（只警告、不判过期）：`fn(engine, step, page, entry_ts) -> list[dict]`，返回本页「晚于产物、却没进产物」的裁定
+#: （每条至少带 key、ts）；空＝无事。engine 在「新鲜，跳过」处调它，只打日志、记 `RunReport.stale_rulings`。
+WarnHook = Callable[..., list]
+
+_WARN: dict[str, WarnHook] = {}
+
+
+def register_warn(step_id: str, fn: WarnHook) -> None:
+    _WARN[step_id] = fn
+
+
+def get_warn(step_id: str) -> WarnHook | None:
+    return _WARN.get(step_id)
