@@ -37,3 +37,19 @@ def test_read_stats_small_vol(tmp_path):
 
 def test_missing_steps_emit_nothing(tmp_path):
     assert read_stats(tmp_path / "none") == {}
+
+
+def test_sparse_3c_expects_only_triggered(tmp_path):
+    v = tmp_path / "01"
+    d = v / "glyph_candidate"
+    d.mkdir(parents=True)
+    page = {"glyph_candidate": {"page": 1, "trigger": {"rule": "post_decide_v1", "ids": ["a", "b", "c"], "n_cells": 20},
+                                "columns": [{"col": 1, "chars": [{"id": "a", "ran": True, "cands": [["天", 0.9]]},
+                                                                 {"id": "b", "ran": True, "cands": []}]}]}}
+    (d / "p0001.json").write_text(json.dumps(page), encoding="utf-8")
+    s = read_stats(v)
+    g = lambda k: s[("read_3c", k)].value
+    assert g("triggered_rate") == 0.15          # 3／20
+    assert g("missing_rate") == round(1 / 3, 6)  # c 在集合里却没有记录
+    assert g("ran_rate") == round(2 / 3, 6)      # 分母＝触发集合，不是全页格
+    assert g("empty_rate") == 0.5
