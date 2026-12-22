@@ -5,15 +5,15 @@
 字对类别（放行字≠库首位／对位字时），以及缺哪一路证据的原因。后置闸收敛（`admit_gate.final_gate`）与第二证据闸都读这份账，
 所以这里**只用现有产物里已有的字段推**（glyph_match 候选、align_ref 对位字），不重判、不读库、不读网。
 
-形状（版本 v=1，字段只增不改）::
+形状（版本 v=2，字段只增不改；v=1 只在 dev 上存在过半天，不再产出）::
 
-    {"v": 1, "char": "雲", "channel": "match_ref", "provenance": "match",
-     "lib": {"top": "雲", "cov": 0.98, "same": true, "sem": true, "matched_id": "v2:03:6:2:3"},   # 没有候选则无此键
-     "ref": {"char": "雲", "op": "equal", "same": true, "sem": true},                               # 没有对位字则无此键
-     "classes": ["lib", "ref"],        # 与放行字**精确相同**的证据类（只有 lib、ref 两类；文意／人裁走各自通道，不在此推）
-     "sem_classes": ["lib", "ref"],    # 同语义（码位异体）也算的版本
-     "pair": {"lib": {"registry": "near", "pairkind": "V"}},   # 放行字≠该路字时的字对类别（登记表／字对关系表）
-     "missing": ["no_ref"]}            # 缺哪路的原因：no_cands／no_ref／ref_unreadable／no_char
+    {"v": 2, "lib": ["雲", 0.98], "ref": ["雲", "equal"], "c": ["lib", "ref"], "s": ["lib", "ref"], "pair": {...}, "missing": [...]}
+
+- `lib`：库首位字与分（没有候选则无此键）；`ref`：对位字与对位操作（没有对位字则无此键）。放行字、通道、provenance 不重复写（rec 本身有）。
+- `c`：与放行字**精确相同**的证据类（只有 lib、ref 两类；文意／人裁走各自通道，不在此推）。
+- `s`：同语义（码位异体）也算的版本；**与 `c` 相同时不写**，读的人缺省取 `c`。
+- `pair`：放行字≠该路字时的字对类别（`{"lib"|"ref": {"registry","pairkind"}}`，登记表／字对关系表）。
+- `missing`：缺哪路的原因：no_cands／no_ref／ref_unreadable／no_char。无则不写。
 
 覆盖口径：放行格（非 `excluded`）都写；`missing` 非空也写。开关 `admit_ledger`（缺省开，写 false 才进参数 dump／指纹）。
 """
@@ -23,14 +23,14 @@ from collections import Counter
 
 from .char_decide_reasons import _align_for_seed, _dump, _same_sem, ref_missing
 
-LEDGER_VERSION = 1
+LEDGER_VERSION = 2
 
 
-def build_ledger(rec: dict, cands: list | None, matched_id: str | None, ref: str | None, ref_op: str | None,
+def build_ledger(rec: dict, cands: list | None, ref: str | None, ref_op: str | None,
                  *, ref_unreadable: bool = False, pair_fn=None) -> dict:
-    """一个放行格的账。`rec` 是 AdmitRec 的 dict（只读 id／char／channel／provenance）。纯函数。"""
+    """一个放行格的账。`rec` 是 AdmitRec 的 dict（只读 char）。纯函数。"""
     ch = rec.get("char")
-    led: dict = {"v": LEDGER_VERSION, "char": ch, "channel": rec.get("channel"), "provenance": rec.get("provenance") or ""}
+    led: dict = {"v": LEDGER_VERSION}
     missing: list[str] = []
     classes: list[str] = []
     sem: list[str] = []
@@ -39,30 +39,28 @@ def build_ledger(rec: dict, cands: list | None, matched_id: str | None, ref: str
         missing.append("no_char")
     if cands:
         top, cov = cands[0][0], cands[0][1]
-        same = bool(ch) and top == ch
-        sm = bool(ch) and _same_sem(ch, top)
-        led["lib"] = {"top": top, "cov": cov, "same": same, "sem": sm, "matched_id": matched_id}
-        if same:
+        led["lib"] = [top, cov]
+        if ch and top == ch:
             classes.append("lib")
-        if sm:
+        if ch and _same_sem(ch, top):
             sem.append("lib")
-        if ch and not same and pair_fn is not None:
+        if ch and top != ch and pair_fn is not None:
             pair["lib"] = pair_fn(ch, top)
     else:
         missing.append("no_cands")
     if ref and not ref_missing(ref):
-        same = bool(ch) and ref == ch
-        sm = bool(ch) and _same_sem(ch, ref)
-        led["ref"] = {"char": ref, "op": ref_op, "same": same, "sem": sm}
-        if same:
+        led["ref"] = [ref, ref_op]
+        if ch and ref == ch:
             classes.append("ref")
-        if sm:
+        if ch and _same_sem(ch, ref):
             sem.append("ref")
-        if ch and not same and pair_fn is not None:
+        if ch and ref != ch and pair_fn is not None:
             pair["ref"] = pair_fn(ch, ref)
     else:
         missing.append("ref_unreadable" if ref_unreadable else "no_ref")
-    led["classes"], led["sem_classes"] = classes, sem
+    led["c"] = classes
+    if sem != classes:
+        led["s"] = sem
     if pair:
         led["pair"] = pair
     if missing:
@@ -87,17 +85,17 @@ def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None) -> Counter
     for c in align.get("coord") or []:
         if c.get("ref_char") and c["id"] not in ref:
             ref[c["id"]] = (c["ref_char"], "coord")
-    cand = {c["id"]: (c.get("candidates") or [], c.get("matched_id")) for col in gm.get("columns", []) for c in col.get("chars", [])}
+    cand = {c["id"]: c.get("candidates") or [] for col in gm.get("columns", []) for c in col.get("chars", [])}
     unreadable = bool(align.get("ref_unreadable")) and align.get("ref_kind") != "none"
     pf = _pair_fn()
     for col in page_admit.columns:
         for rec in col.chars:
             if not rec.admit or "excluded" in (rec.doubts or []):
                 continue
-            cs, mid = cand.get(rec.id, ([], None))
+            cs = cand.get(rec.id, [])
             r, op = ref.get(rec.id, (None, None))
             d = rec.model_dump(mode="json") if hasattr(rec, "model_dump") else dict(rec)
-            led = build_ledger(d, cs, mid, r, op, ref_unreadable=unreadable and not r, pair_fn=pf)
+            led = build_ledger(d, cs, r, op, ref_unreadable=unreadable and not r, pair_fn=pf)
             rec.evidence = {**(rec.evidence or {}), "ledger": led}
             n["written"] += 1
             for m in led.get("missing", []):
