@@ -49,8 +49,9 @@ def test_reading_order_columns_right_to_left():
     _glyph(g, 1100, 150)          # 左列
     res = cut_table_page(g, _grid(cells))
     ch = res[0].chars
-    assert [c.key for c in ch] == ["t0.1:1.1", "t0.1:1.2", "t0.1:2.1"]
+    assert [c.key for c in ch] == ["t0.1-1.1", "t0.1-1.2", "t0.1-2.1"]
     assert ch[0].box[1] < ch[1].box[1]
+    assert [(c.col_id, c.slot_id) for c in ch] == [(100101, 1), (100101, 2), (100102, 1)]
     assert ch[0].box[0] < ch[2].box[0]                          # 右上原点：x 越小越靠右
 
 
@@ -104,3 +105,12 @@ def test_params_scale_with_width():
     grid = {"v": 1, "strips": [{"i": 0, "kind": "table", "cells": out}]}
     res = cut_table_page(g, grid, TableCutParams())
     assert len(res[0].chars) == 1
+
+
+def test_table_col_id_overflow_and_no_clash():
+    import pytest
+    from open_guji_cv.impl.table.table_cut import TABLE_COL_BASE, table_col_id
+    assert table_col_id(0, 1, 1) > TABLE_COL_BASE
+    assert table_col_id(1, 1, 1) != table_col_id(0, 99, 99) and table_col_id(0, 99, 99) < table_col_id(1, 1, 1)
+    with pytest.raises(ValueError):
+        table_col_id(0, 100, 1)
