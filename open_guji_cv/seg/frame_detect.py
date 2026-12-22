@@ -57,6 +57,7 @@ class FrameDetectParams(BaseModel):
     open_recall: bool = True   # `seam_open` 开时，按行段首尾位置补找框口开着的片（单格、短框首轮判据过严：要框帽框底）；False＝只量开合、不补找
     open_thr: float = 0.8      # 框端两侧竖边（端点上方 3–9 单位一段）覆盖率都不低于它，且框端贴着版框线，算「框口开着」（实测开口端两侧 1.0，封口端至少一侧 ≤0.57）
     geometry: bool = False     # in_frame 里带框几何（书名框八点 `poly`、圈 `circ`，页面右上原点）：校对页据此抹框线；缺省关（关时不进 dump／指纹，产物逐字节同旧）
+    circle_recall: bool = False  # 圈二遍：拉直列图上细淡、圆心偏的圈（Hough 候选首遍覆盖率不够）放宽圆心半径搜索再收；缺省关（关时不进 dump／指纹）
     manual_cols: bool = False  # 人钉列（manual_cells，走 _roster_crops）也过整列找框抹线；缺省关（关时不进 dump／指纹）
     ring_read: bool = False    # 圈格抹圈后，在封闭词表（一…九、十、增，含十＋个位数的叠写）里读圈内的字，记 in_frame["ring"]（seg.ring_read）。缺省关，关时不进 dump
     ring_min_score: float = 0.5   # 圈内读字：最佳模板相关系数下限，不到不记
@@ -73,6 +74,8 @@ class FrameDetectParams(BaseModel):
             d.pop("manual_cols", None)
         if isinstance(d, dict) and not self.geometry:
             d.pop("geometry", None)
+        if isinstance(d, dict) and not self.circle_recall:
+            d.pop("circle_recall", None)
         if isinstance(d, dict) and not self.recall_x_tol:
             d.pop("recall_x_tol", None)
         if isinstance(d, dict) and not self.seam_open:
@@ -623,6 +626,7 @@ def detect_circles(g: np.ndarray, b: np.ndarray, k: float, p: FrameDetectParams)
     cs = cv2.HoughCircles(sm, cv2.HOUGH_GRADIENT, dp=2, minDist=max(8, int(120 * k)), param1=80, param2=45,
                           minRadius=rmin, maxRadius=rmax)
     out: list[Circle] = []
+    weak: list[tuple[float, float, float]] = []
     if cs is None:
         return out
     d10, d4 = max(1, int(round(10 * k))), max(1, int(round(2 * k)))
@@ -639,6 +643,27 @@ def detect_circles(g: np.ndarray, b: np.ndarray, k: float, p: FrameDetectParams)
         out_ = _ringcov(dd, cx, cy, r + d10)
         if v >= p.ring_cov and out_ <= 0.35 and inn <= 0.45:
             out.append(Circle(int(cx), int(cy), int(r), round(v, 2)))
+        elif p.circle_recall:
+            weak.append((cx, cy, r))
+    if p.circle_recall and weak:
+        # 二遍（recall）：拉直列图上细淡的圈，Hough 圆心偏几像素、线被二值化丢成虚线（康熙第3册 58:5:11 十三），
+        # 首遍 ±2 步长的小范围找不到。放宽：圆心半径多搜几步、圈线用 5×5 膨胀量；仍守内外圈空的判据，且不与已收的圈重叠。
+        dd5 = cv2.dilate(b, np.ones((5, 5), np.uint8)) > 0
+        st = max(1, int(round(2 * k)))
+        for cx, cy, r in weak:
+            if any((cx - c.cx) ** 2 + (cy - c.cy) ** 2 < (0.6 * c.r) ** 2 for c in out):
+                continue
+            best = None
+            for dx in range(-5 * st, 5 * st + 1, st):
+                for dy in range(-5 * st, 5 * st + 1, st):
+                    for dr in range(-4 * st, 4 * st + 1, st):
+                        v = _ringcov(dd5, cx + dx, cy + dy, r + dr)
+                        if best is None or v > best[0]:
+                            best = (v, cx + dx, cy + dy, r + dr)
+            v, cx, cy, r = best
+            if v >= p.ring_cov and _ringcov(dd5, cx, cy, r - d10 - st) <= 0.45 and _ringcov(dd5, cx, cy, r + d10 + st) <= 0.35 \
+                    and not any((cx - c.cx) ** 2 + (cy - c.cy) ** 2 < (0.6 * c.r) ** 2 for c in out):
+                out.append(Circle(int(cx), int(cy), int(r), round(v, 2)))
     return out
 
 
