@@ -72,6 +72,10 @@ class ManifestEntry:
     corpus: str | None = None
     """跑这一页时进指纹的语料内容串（`corpus_pin.step_pin_token`；没钉记空串）。不进指纹（指纹里已有它本身）；老条目是 None。"""
     manager_version: str | None = None
+    page_params: str | None = None
+    """跑这一页时本步按页参数的本页值（`core/page_params.page_token`，2026-12-22；本页没命中记空串，本步没登记按页参数记 None）。
+    不进指纹（指纹里另有按页键 `pages`）；`stale_reason` 据此分清「改的是别的页」还是「本页的值变了」——产物是旧版 cv 跑的、
+    按 `code_ok` 看新鲜的册也能只让点名页过期。老条目是 None（`guji-cv fp-migrate` 在配置没改时补记）。"""
     page_switch: str | None = None
     """跑这一页时页级开关表叠的参数（`core/page_switch.token`，2026-12-17）。不进指纹（指纹里另有按页 token），
     只给 `stale_reason` 报「页级开关变了」、格级复用判 token 变没变。没列的页、老条目是 None。"""
