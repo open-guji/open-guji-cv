@@ -99,6 +99,10 @@ def check_hard(eng, steps: list[str]) -> list[str]:
         if msg:
             out.append(msg)
     out.extend(_cand_ondemand_problems(eng, steps))
+    if "context_decide" in steps:
+        msg = corpus_problem(eng)
+        if msg:
+            out.append(msg)
     return out
 
 
@@ -143,6 +147,8 @@ def deps_status(eng, steps: list[str]) -> dict:
         from .clustering import ctx_fill
         msg = ctx_lm_problem()
         out["ctx_lm"] = f"unavailable:{msg}" if msg else f"ok@{ctx_fill.LM_NAME}@{ctx_fill.LM_REV}"
+    if "context_decide" in steps:
+        out["corpus"] = corpus_problem(eng) or "ok"
     if ADMIT_STEP_ACTIVE in steps or "glyph_match" in steps:
         out["glyph_db"] = glyph_db_state(eng)
     if ADMIT_STEP_ACTIVE in steps:
@@ -243,6 +249,36 @@ def _l2_models(eng) -> dict:
         return dict(getattr(p, "group_flow_models", None) or {})
     except Exception:  # noqa: BLE001 —— 取不到就当没配，不因预检本身出错拦住别的书
         return {}
+
+
+def corpus_problem(eng=None) -> str | None:
+    """4b 的泛古籍语料（`corpus/external/*.txt`，按 sha 存 R2）缺了或与登记表（`config/corpus-registry.json`）不符 → 一句人话；齐了 None。
+
+    起因（2026-12-22 CV4）：`context_decide` 缺这两份语料时**不报错**，n-gram 语言模型只剩本册整理本，margin／ctx_margin 全变，
+    产物照出、只有 `corpus_fingerprint` 悄悄不同；册钉了语料库（`corpus: N`）的由 `require_pin_clean` 拦（`GUJI_CORPUS_DRIFT=warn` 会放过），
+    没钉的册、开了 warn 的回放都拦不住（史記16 回放的基线缺语料，量出一格假的 审→放）。对所有书生效；只看用缺省泛语料目录的（测试自带小语料不查）。"""
+    from .core import corpus_files as cf
+    from .core.model_pack import _sha256
+    from .steps.context_decide import ContextDecideParams
+    if eng is not None:
+        gdir = _params(eng, "context_decide", "general_corpus_dir")
+        if gdir is not None and gdir != ContextDecideParams.model_fields["general_corpus_dir"].default:
+            return None
+    root = cf._root()
+    bad: list[str] = []
+    for it in cf.load_registry():
+        rel = it["path"]
+        if not rel.startswith("corpus/external/"):
+            continue
+        p = root / rel
+        if not p.is_file():
+            bad.append(f"{rel}（缺）")
+        elif p.stat().st_size != it.get("size") or _sha256(p) != it.get("sha256"):
+            bad.append(f"{rel}（内容与登记表不符）")
+    if not bad:
+        return None
+    return ("4b 的泛古籍语料不齐：" + "、".join(bad) + "。缺了 4b 的语言模型只剩本册整理本，ctx margin 全变、产物照出且没人发现；"
+            "先 `guji corpus fetch` 取回（需读令牌）")
 
 
 def ctx_lm_problem() -> str | None:
