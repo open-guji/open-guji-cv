@@ -113,6 +113,7 @@ class FlowSpec:
     pair: tuple = ()
     lift_needs: tuple = ()
     review_abstain: bool = False
+    review_abstain_chars: frozenset = frozenset()   # 12-22：只对「已放行字 ∈ 这些字」的格，解法全弃权也降审（zy 千干：三国志放 978 格 ≥7 错）
     tolerate: frozenset = frozenset()
     families: tuple = ()
     form_methods: tuple = (FREQ, IDS, FORM_TOP1)
@@ -358,7 +359,8 @@ _GROUPS_FLOWS: dict[str, FlowSpec] = {
     #   只在分差内候选与整理本字都落在 于千子干 时跑（予 也有钩有斜撇）；量不清弃权交文意，文意也定不了送人审；笔画与文意给字不一致也送审。
     "zy": FlowSpec((Only("zy_strokes", inner=ZY_STROKES, chars=frozenset("于千子干"), give=frozenset("于千子干")),
                        CTX, Only("ids", inner=_img("zy"), chars=frozenset("子于干"), give=frozenset("子于"))), review=True, review_methods=(CTX,),
-                      tolerate=frozenset("干亍"), tolerate_ref_agree=True, ref_enter=True),
+                      tolerate=frozenset("干亍"), tolerate_ref_agree=True, ref_enter=True,
+                      review_abstain_chars=frozenset("千干")),
     "sy": FlowSpec((_img("sy"),), combine="first", tolerate=frozenset("曲")),
     # 长尾线第二批（2026-10-22）：宋朱未、各名、心必也走整字字形判。先试过文意路（L1 规则＋haiku L2 表），
     # 在已放行格里与现判不一致的 21 格，看图 21 格全是文意判错，所以弃用，见 doc/design/M7-未覆盖形近字长尾.md 第五节。

@@ -4,6 +4,16 @@ group: zy
 # 碰上 子 有冲突（朱子九圖、若子男、無子者），删掉；其余原规则对 vol04–20 已放行格与整理本零冲突，留下。
 # mined-a24：vol04–20 已放行格按册分两半（04–12／13–20），两半各 ≥3 格（含数字的词组不收）、合计零冲突的两字词组，再对整理本对位字回测零冲突（research/m7/ctx/mine_l1/）。
 rules:
+  # 12-22（CV4，三国志千干「弃权后放行」978 格通读，≥7 错）：给无歧义的固定搭配加规则，其余弃权格由 review_abstain_chars 送审。
+  # 规则在三国志／汉书／后汉书／史記／朱楓林集全部已放行的 千干于子 格上零冲突（rulescan）。
+  - {id: zy-千-二◎石, char: 千, src: hand-1222, re: '二◎石', note: 官秩二千石、中二千石}
+  - {id: zy-千-◎数百, char: 千, src: hand-1222, re: '◎[一二三四五六七八九]百', note: 「三千二百户」：十／百后不能直接接「X百」}
+  - {id: zy-千-◎夫長, char: 千, src: hand-1222, re: '◎夫長', note: 千夫長}
+  - {id: zy-干-◎戈, char: 干, src: hand-1222, re: '◎戈', note: 干戈}
+  - {id: zy-干-◎戚, char: 干, src: hand-1222, re: '◎戚', note: 干戚（舞干戚）}
+  - {id: zy-干-◎寳, char: 干, src: hand-1222, re: '◎寳[晉晋曰云孫搜]', note: 干寳（晉紀作者；寳＝寶异体，原 qg-干-r1 只收寶）}
+  - {id: zy-干-發◎, char: 干, src: hand-1222, re: '發◎[令長以來]', note: 發干（地名）}
+  - {id: zy-干-比◎之, char: 干, src: hand-1222, re: '比◎之', note: 比干之墓／親}
   - {id: qg-千-l2, char: 千, src: corpus-pure, re: '(?:虞稷)◎', note: 整理本奇偶册交叉验证零冲突；n≥3}
   - {id: qg-千-r2, char: 千, src: corpus-pure, re: '◎(?:古之|頃堂|百年)', note: 整理本奇偶册交叉验证零冲突；n≥3}
   - {id: qg-千-m, char: 千, src: corpus-pure, re: '(?:稷◎頃|二◎年)', note: 整理本奇偶册交叉验证零冲突；n≥3}

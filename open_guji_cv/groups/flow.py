@@ -1128,7 +1128,7 @@ def group_flow_pass(seq: list, amap: dict, cands_of: Callable[[str], list], bloc
                 and not _ref_backs(r.char, ref or (veto_refs or {}).get(r.id), norm))
             other = ch is not None and not _same(g, ch, r.char, norm)
             code = ("group_flow_disagree" if (other and not fix) or why == "conflict"
-                    else "group_flow_abstain" if why == "abstain" and f.review_abstain else None)
+                    else "group_flow_abstain" if why == "abstain" and (f.review_abstain or r.char in f.review_abstain_chars) else None)
             if (code == "group_flow_abstain" and g in cfg.abstain_ref_ok and not _rf(g, cfg) and r.char
                     and (rr := ref or (veto_refs or {}).get(r.id)) and norm(rr) == norm(r.char)
                     and not any(t["char"] and norm(t["char"]) != norm(r.char) for t in trail)):
