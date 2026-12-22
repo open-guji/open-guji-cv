@@ -42,7 +42,7 @@ entries:
     scope: 通用
     readers: [core/data_cutovers.py（交单预检／看板读）]
     owner: CV0
-    note: 读口／数据契约切换登记表（12-22，GUJI-793）；改读口的 PR 合 dev 前加一行
+    note: cv 版本契约表（读口切换＋cv→最低 manager，12-22，GUJI-793，唯一来源）；改读口／格式的 PR 合 dev 前加一行
   - path: dicts/
     scope: 待查
     readers: [gold/store.py, manager_api]
