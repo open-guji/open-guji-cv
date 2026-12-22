@@ -225,10 +225,10 @@ _DUMP_DROP: tuple = (
     (lambda p: (not p.p_ref_admit or not p.p_ref_skip_variant), ("p_ref_skip_variant",)),
     (lambda p: (not p.p_ref_admit or p.p_ref_min_cov == 0.8), ("p_ref_min_cov",)),
     (lambda p: (not p.p_ref_admit or p.p_ref_irregular_gap is None), ("p_ref_irregular_gap",)),
-    (lambda p: p.alt_require_matched, ("alt_require_matched",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
+    (lambda p: not p.alt_require_matched, ("alt_require_matched",)),
     (lambda p: not p.alt_note_region, ("alt_note_region",)),
     (lambda p: not p.alt_backed_gain, ("alt_backed_gain",)),
-    (lambda p: p.alt_slot_guard, ("alt_slot_guard",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
+    (lambda p: not p.alt_slot_guard, ("alt_slot_guard",)),
     (lambda p: p.cut_quality_detail, ("cut_quality_detail",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: not p.hold_keep_ref_agree, ("hold_keep_ref_agree",)),
     (lambda p: not p.evict_keep_ref_agree, ("evict_keep_ref_agree",)),
