@@ -75,3 +75,19 @@ def test_which_base_hint_names_matching_base(tmp_path, monkeypatch):
     assert "b50" in CP._which_base_hint(ws, {})
     monkeypatch.setattr(CP, "base_versions", lambda w: [42])
     assert CP._which_base_hint(ws, {}) == ""        # 只有缺登记表的旧底库：没有可钉的号，不乱指
+
+
+def test_build_registry_keeps_missing_entries(tmp_path, monkeypatch, capsys):
+    """已登记但本机没取回的文件：重生时保留原条目并警告，prune=True 才去掉（12-22 漏登事故）。"""
+    from open_guji_cv.core import corpus_files as CF
+    monkeypatch.setattr(CF, "_root", lambda: tmp_path)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "dicts").mkdir()
+    (tmp_path / "config" / "dicts" / "variants.tsv").write_text("a\tb\n", encoding="utf-8")
+    ghost = {"path": "config/dicts/variants.auto.tsv", "size": 9, "sha256": "f" * 64}
+    (tmp_path / CF.REGISTRY).write_text(json.dumps({"schema": "corpus-registry/1", "items": [ghost]}), encoding="utf-8")
+    r = CF.build_registry()
+    assert r["kept_missing"] == [ghost["path"]] and "保留原条目" in capsys.readouterr().err
+    assert {i["path"] for i in CF.load_registry()} == {"config/dicts/variants.tsv", ghost["path"]}
+    r = CF.build_registry(prune=True)
+    assert {i["path"] for i in CF.load_registry()} == {"config/dicts/variants.tsv"}
