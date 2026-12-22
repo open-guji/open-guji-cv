@@ -1310,7 +1310,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "tall_cell_veto": (), "short_cell_veto": (), "period_frame_check": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (), "straight_seam_ink": (),
-    "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "jiazhu_seam_prior": (), "page_map_overrides": (),
+    "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "page_map_overrides": (),
 }
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "frame_edge_rules", "end_band_clamp")
@@ -1666,6 +1666,9 @@ class RowSegmentParams(BaseModel):
     #: **缝的列先验**（2026-12-22 CV2，三史夹注 JZN 清单 GUJI-793）：同一列夹注的缝应落在差不多的位置。某格的缝离本列中位缝超过这么多×列距、
     #: 而中位缝附近有更干净的缝时，把缝挪过去（缝落在左右结构字的部首缝里，「隆於」「敕應」，字被劈成一宽一窄）。0＝关（缺省，不进参数哈希）。建议 0.1。
     jiazhu_seam_prior: float = 0.0
+    #: **单字尾 a 格左缘放宽**（2026-12-22 CV2，三史夹注 JZN 清单「字框外丢墨」类）：夹注段尾只剩右行一个字（`adopt_run_tails` 收成只发 a 半的格）时，
+    #: a 格按邻格量到的缝切，字越过缝往左伸的那截留在框外（「恭」「南」「餘」半个字丢笔）。开了以后 a 格左缘放宽到连着的墨边（最多退这么多×列距），缝跟着挪。0＝关（缺省，不进参数哈希）。建议 0.3。
+    jiazhu_tail_widen: float = 0.0
     #: **雙行小注段摘左右结构大字**（2026-11-30 CV2，脉经第 2 册，`jiazhu_split.whole_char_cells`）：段里两半各自从格顶通到格底、
     #: 中段没有横向白带的格是左右结构的正文大字（鹹、指、刺、脉），不是并排两小字，从段里摘掉按整格切。2026-11-30 起缺省开（CV2 切字开关盘点）；
     #: 书层写 false 关（关时不进参数哈希）；套书 `segment_column` 没这个参数时缺省开当关，书层显式写 true 才报错。
@@ -2139,6 +2142,8 @@ class RowSegmentStep(Step):
             raise ValueError(f"row_segment.jiazhu_span_t：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_edge_trim and "jiazhu_edge_trim" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.jiazhu_edge_trim：本册套书的 {RB.__name__}.segment_column 没有这个参数")
+        if p.jiazhu_tail_widen and "jiazhu_tail_widen" not in inspect.signature(segment_column).parameters:
+            raise ValueError(f"row_segment.jiazhu_tail_widen：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_seam_prior and "jiazhu_seam_prior" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.jiazhu_seam_prior：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         jiazhu_pair_check = p.jiazhu_pair_check and "jiazhu_pair_check" in inspect.signature(segment_column).parameters
@@ -2390,6 +2395,7 @@ class RowSegmentStep(Step):
                     **({"jiazhu_span_t": p.jiazhu_span_t} if p.jiazhu_span_t != 0.75 else {}),
                     **({"jiazhu_edge_trim": p.jiazhu_edge_trim} if p.jiazhu_edge_trim else {}),
                     **({"jiazhu_seam_prior": p.jiazhu_seam_prior} if p.jiazhu_seam_prior else {}),
+                    **({"jiazhu_tail_widen": p.jiazhu_tail_widen} if p.jiazhu_tail_widen else {}),
                     **({"jiazhu_pair_check": True} if jiazhu_pair_check else {}),
                     **({"jiazhu_pair_wide_aspect": p.jiazhu_pair_wide_aspect} if p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
                     **({"jiazhu_wide_guard": True} if p.jiazhu_wide_guard and p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),

@@ -51,3 +51,30 @@ def test_param_default_off_not_dumped():
     p = RowSegmentParams()
     assert p.jiazhu_seam_prior == 0.0 and "jiazhu_seam_prior" not in p.model_dump()
     assert RowSegmentParams(jiazhu_seam_prior=0.1).model_dump().get("jiazhu_seam_prior") == 0.1
+
+
+# ── jiazhu_tail_widen（单字尾 a 格左缘放宽）──────────────────────────────
+
+def test_tail_left_edge_widens_to_connected_ink():
+    p = _patch(ink_cols=[(70, 130, 20, 100)])           # 字墨 70..130，邻格缝在 90
+    assert js.tail_left_edge(p, 90.0, max_back=60.0) == 69
+
+
+def test_tail_left_edge_ignores_dots_and_horizontal_rule():
+    p = _patch(ink_cols=[(100, 130, 20, 100), (60, 63, 50, 54)])    # 左边只有 3×4 的点
+    assert js.tail_left_edge(p, 90.0, max_back=60.0) is None
+    p = _patch(ink_cols=[(100, 130, 20, 100), (0, 190, 112, 119)])  # 通宽横线（版框下沿）
+    assert js.tail_left_edge(p, 90.0, max_back=60.0) is None
+
+
+def test_tail_left_edge_respects_max_back_and_none_when_inside():
+    p = _patch(ink_cols=[(45, 130, 20, 100)])
+    assert js.tail_left_edge(p, 90.0, max_back=20.0) == 69          # 最多退 20px
+    p = _patch(ink_cols=[(95, 130, 20, 100)])                      # 墨都在缝右
+    assert js.tail_left_edge(p, 90.0, max_back=60.0) is None
+
+
+def test_tail_widen_param_default_off_not_dumped():
+    p = RowSegmentParams()
+    assert p.jiazhu_tail_widen == 0.0 and "jiazhu_tail_widen" not in p.model_dump()
+    assert RowSegmentParams(jiazhu_tail_widen=0.3).model_dump().get("jiazhu_tail_widen") == 0.3
