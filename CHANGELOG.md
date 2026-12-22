@@ -3,6 +3,7 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- **`col_kind_pages` 点名版心列推库前保险 `col_kind_guard`（CV2 2026-12-22，CV0 令；纯函数＋脚本，不进管线，指纹不变）**：新 `open_guji_cv/core/col_kind_guard.py`、`scripts/check_col_kind_pages.py`。点名的那列在**现包**（点名之前的产物）里有 ≥5 个已放行字、或有人裁事件（事件 level≠ai；AI 文意放行不拦）、或一个字格都没有（多为弹性 DP 无解，无证据）→ 退出码 3、列出那些字；逐页写理由（`--reasons`）才放行，放行记录仍列出。阈值依据三国志 ★main 包实测：CV1/CV0 已核对的 17 页点名列已放行字 0–4（最大 4，余量只有 1）全过；原图整页没有版心的 15 页误点第 1 列全拦（6 页有 21–42 个已放行字，9 页 0 格）。fixture `tests/core/fixtures/col_kind_guard_pages.json`，测试 `tests/core/test_col_kind_guard.py`。运行时告警在 guji-manager `col_leak.banxin_decl_text`（指标 BANXIN_DECL_TEXT_COLS，warn-only）。
 - PATCH（CV2 12-22，对 `column_end.inset_char_veto` 的修正；**指纹变更：column_end 起过期（`impl.keben.column` 代码哈希），只影响下端 d 档被否决的列**）：下端要离端点 ≥0.22 带宽（`INSET_CHAR_BLANK_W_BOTTOM`）才认作字、不削；上端仍 0.10。脉经第1册 7 列下端内缩框线黑块（离端点 22~32 行，厚 13~29、跨度 0.2~0.65）被当字留下，带进末格（1:44:10:20 底边多 44px、22:5:20 多 26px，另 10:4、14:5、15:10、47:2、53:1）；修后 7 列回到 v0.12.12 的下端削法，真「一」离端点 ≥51 行照旧保留（后汉书 01:168:7 单测）。
 - **decide-bench 打分标自匹配 `self_match`（CV4 2026-12-22；只改评测、不碰产线与指纹）**：金标格在交付包 glyph_match 里 `matched_id` 是自己（按物理坐标，册名数字按数值，旧册名 02＝2，不靠册 aliases）→ 结果行加 `self_match`，报表加「自匹配 N 格、放对率 a/b → 去自匹配 c/d」一行（只标不剔，主表照旧）。判断函数 `eval/physical_cell.is_self_match`。同图不同键（要 sha）不管。脉经 2–6 册交付包 2508 格自匹配的背景见 physical_cell 模块头。
 
