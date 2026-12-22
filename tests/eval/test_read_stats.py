@@ -53,3 +53,22 @@ def test_sparse_3c_expects_only_triggered(tmp_path):
     assert g("missing_rate") == round(1 / 3, 6)  # c 在集合里却没有记录
     assert g("ran_rate") == round(2 / 3, 6)      # 分母＝触发集合，不是全页格
     assert g("empty_rate") == 0.5
+
+
+def test_alt_cols_read_alt_columns(tmp_path):
+    """定字步换用备选切法的列读 alt_columns 同列；其余列读 columns。"""
+    import json
+    v = tmp_path / "v"
+    (v / "glyph_match").mkdir(parents=True)
+    (v / "char_decide").mkdir(parents=True)
+    (v / "glyph_match/p0001.json").write_text(json.dumps({"glyph_match": {
+        "columns": [{"col": 1, "chars": [{"id": "b:1:1:1", "verdict": "same"}]},
+                    {"col": 2, "chars": [{"id": "b:1:2:1", "verdict": "unsure"}]}],
+        "alt_columns": [{"col": 2, "chars": [{"id": "b:1:2:1", "verdict": "same"}, {"id": "b:1:2:2", "verdict": "same"}]}]}}), encoding="utf-8")
+    (v / "char_decide/p0001.json").write_text(json.dumps({"char_decide": {"alt_cols": [2], "columns": []}}), encoding="utf-8")
+    s = read_stats(v)
+    assert s[("read_3a", "cells")].value == 3                       # 第 1 列 1 格 + 备选第 2 列 2 格
+    assert s[("read_3a", "same_rate")].value == 1.0
+    (v / "char_decide/p0001.json").write_text(json.dumps({"char_decide": {"alt_cols": [], "columns": []}}), encoding="utf-8")
+    s = read_stats(v)
+    assert s[("read_3a", "cells")].value == 2 and s[("read_3a", "same_rate")].value == 0.5
