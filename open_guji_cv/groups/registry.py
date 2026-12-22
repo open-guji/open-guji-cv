@@ -178,7 +178,7 @@ class GroupSpec:
 
 
 #: 两段判的族（见 `FlowSpec.families`）：先按文意定哪一族，族内不止一形再按刻形定（sheldon 2026-10-22）。
-FAMILIES: dict[str, tuple] = {"zh": ("曾", "會㑹"), "xz": ("彖", "象𧰼")}
+FAMILIES: dict[str, tuple] = {"xz": ("彖", "象𧰼")}
 
 
 
@@ -293,7 +293,7 @@ _GROUPS_FLOWS: dict[str, FlowSpec] = {
     # —— 第三批形近不同义组（2026-10-19 sheldon 定）：按文意定（L1 规则＋haiku 查表）。只补放，不复核；
     #    L1 零冲突于整理本，其余格由逐册 L2 表（haiku，只收 conf=high）决定，弃权送人审。
     **{gid: FlowSpec((CTX, *_g2(gid), *((IDS,) if gid == "dt" else ())), review=True, families=FAMILIES.get(gid, ()),
-                      **({"form_methods": (FREQ, FORM_TOP1)} if gid == "zh" else {}))
+                      **({"form_methods": (FREQ, FORM_TOP1)} if gid == "zh" and FAMILIES.get("zh") else {}))
        for gid in ("ly", "dt",
                                "wj", "zh",
                                "yh")},
@@ -596,7 +596,7 @@ for _d in (_GROUPS_FLOWS, _CODEPOINT_FLOWS, _SHAPE_FLOWS):
 DATA_PATH = cv_root() / "config" / "near_groups" / "registry.json"
 #: registry.json 内容的指纹（`data_sha`，按解析后的内容算，不受换行符影响）。**改了组数据必须同步改这一行**：数据不在代码里，
 #: 靠这一行让组数据的改动进各步代码指纹（产物照常判过期）；载入时核对，对不上报错。
-DATA_SHA = "8b5548c493c2d0f2"
+DATA_SHA = "71b11a214f059703"
 _FLOW_TABLES: dict[str, dict[str, FlowSpec]] = {
     "GROUPS": _GROUPS_FLOWS, "CODEPOINT_GROUPS": _CODEPOINT_FLOWS, "SHAPE_GROUPS": _SHAPE_FLOWS, "OPT_IN_GROUPS": _OPT_IN_FLOWS}
 _ROW_KEYS = {"id", "order", "table", "name", "members", "kind", "backends", "solvers", "config_dir", "overlaps", "ref_free", "note",
