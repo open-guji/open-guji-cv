@@ -210,6 +210,14 @@ def test_stack_merges_two_rings_not_ring_plus_cross():
     assert sorted(_merge_halves(boxes, p)) == sorted(boxes)   # 没有墨图不并
 
 
+def test_merge_nested_drops_fragment_inside_bigger_box():
+    from open_guji_cv.impl.table.table_cut import _merge_nested
+    assert _merge_nested([(0, 0, 100, 60), (30, 20, 60, 30)], 0.8) == [(0, 0, 100, 60)]
+    two = [(0, 0, 50, 60), (60, 0, 110, 60)]
+    assert _merge_nested(two, 0.8) == two
+    assert _merge_nested([(0, 0, 100, 60), (30, 20, 60, 30)], 0) == [(0, 0, 100, 60), (30, 20, 60, 30)]
+
+
 def test_half_signals_present_and_readonly():
     """sig 只读：开关不改框；孤零零一个字 gap／hr 为 None，四边无墨。"""
     g = _page()

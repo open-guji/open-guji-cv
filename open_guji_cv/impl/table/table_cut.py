@@ -114,6 +114,7 @@ class TableCutParams:
     tp_gap: float = 0.08         # 上下部件：间隙 ≤ 此 × 并后宽
     tp_narrow: float = 0.65      # 上下部件：上块宽 ≤ 此 × 下块宽（顶上的小部件落在大块宽度之内）
     tp_aspect: tuple = (0.55, 1.35)  # 并后高/宽范围（大字常扁，侯＝0.73）
+    nest: float = 0.8            # 小框有 ≥ 此比例面积落在同格另一个更大的框里＝同一字的残片（三／二的横画重复出框），并进大框；0＝关
     stack: bool = True           # 上下两个扁环并字（呂＝口＋口、昌）：须两块都有大封闭孔；与 halves（缺省关）分开开关
     st_flat: float = 0.8         # 两块高/宽都 ≤ 此（扁）
     st_ov: float = 0.8           # 横向重叠占窄者比例下限
@@ -298,6 +299,28 @@ def _ring_frac(sub, b) -> float:
     if hi is None:
         return 0.0
     return max([cv2.contourArea(c) for i, c in enumerate(cnt) if hi[0][i][3] >= 0] or [0.0]) / reg.size
+
+
+def _merge_nested(boxes: list[Box], frac: float) -> list[Box]:
+    """面积 ≥ frac 落在另一个更大框内的小框，是同一字的残片（汉书10 抽样：三／二的横画被重复出了一框），丢掉小框（大框已含其墨）。"""
+    if frac <= 0 or len(boxes) < 2:
+        return boxes
+    area = lambda b: (b[2] - b[0]) * (b[3] - b[1])   # noqa: E731
+    out = []
+    for i, a in enumerate(boxes):
+        aa = area(a)
+        inside = False
+        for j, b in enumerate(boxes):
+            if i == j or area(b) <= aa:
+                continue
+            ix = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+            iy = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+            if aa > 0 and ix * iy >= frac * aa:
+                inside = True
+                break
+        if not inside:
+            out.append(a)
+    return out
 
 
 def _merge_halves(boxes: list[Box], p: TableCutParams, sub=None) -> list[Box]:
@@ -517,6 +540,7 @@ def _cut_cell(ink, poly, p, wpage, dropped, em_fb):
         boxes = _merge_lr(boxes, em_lr, p)
     if p.halves or p.stack:
         boxes = _merge_halves(boxes, p, sub)
+    boxes = _merge_nested(boxes, p.nest)
     dt = cv2.distanceTransform(m2, cv2.DIST_L2, 3)
     out = []
     for x0, y0, x1, y1 in boxes:
