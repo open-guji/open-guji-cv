@@ -12,6 +12,7 @@
 - 异体对用 `seed_admit_pick.is_variant_pair`，形近对用 `near_registry.groups_of(types="near")`，不另抄判法。
 - **tie_gap 不是通道**（产物里没有标记）：按 `推算 tie_gap` 列反推——放行字在候选里、cov 差 ≤ gap、放行字≠库首位、两字同属 near 组或 variant 组；
   标「推算」，不是产物事实。开关开没开看 `char_decide/_manifest.jsonl` 的 `param_parts`（没有 `match_ref_tie_gap` 键＝关）。
+- **同一列两个产物的格 id 序列必须一致才取库首位**；不一致的列（如脉经 4 的 glyph_match 从 slot 3 起、char_decide 从 slot 1 起）这些放行格计 `mismatch_cells`，不进 `with_top`，免得拿到别格的候选报出假差异。
 - 没有 glyph_match 产物的册只出通道放行数，`diff_top` 记 None（不写 0）。
 """
 from __future__ import annotations
@@ -35,6 +36,7 @@ class ChannelRow:
     other: int = 0               # 其中既非异体也非形近（不同字）
     tie_inferred: int = 0        # 推算：tie_gap 路径（见模块头）
     out_of_top5: int = 0         # 放行字不在候选里
+    mismatch_cells: int = 0      # 所在列两个产物的格 id 序列不一致，不取库首位（不进 with_top）
     ids_sample: list = field(default_factory=list)   # 前 20 个 diff 格 id（供抽样）
 
 
@@ -56,15 +58,18 @@ def admit_stats(vol_dir: str | Path, ai_cells: set | None = None,
         d = json.loads(f.read_text(encoding="utf-8"))
         d = d.get("char_decide", d)
         cand: dict[str, list] = {}
+        gm_ids: dict = {}
         g = gm_dir / f.name
         have_gm = g.is_file()
         if have_gm:
             dg = json.loads(g.read_text(encoding="utf-8"))
             dg = dg.get("glyph_match", dg)
             for col in dg.get("columns", []):
+                gm_ids[col.get("col")] = [c["id"] for c in col.get("chars", [])]
                 for c in col.get("chars", []):
                     cand[c["id"]] = c.get("candidates") or []
         for col in d.get("columns", []):
+            col_ok = gm_ids.get(col.get("col")) == [c["id"] for c in col.get("chars", [])]
             for c in col.get("chars", []):
                 if not c.get("admit") or not c.get("char"):
                     continue
@@ -78,6 +83,9 @@ def admit_stats(vol_dir: str | Path, ai_cells: set | None = None,
                     continue
                 cs = cand.get(c["id"])
                 if not have_gm or not cs:
+                    continue
+                if not col_ok:               # 同一列两产物格编号不同（实测脉经 4 有 35/984 列）：按 id 取会拿到别格的候选
+                    r.mismatch_cells += 1
                     continue
                 top, out = cs[0][0], c["char"]
                 if ch == "witness3":
@@ -111,5 +119,6 @@ def to_rows(stats: dict[str, ChannelRow]) -> list[dict]:
         out.append({"channel": ch, "admitted": r.admitted, "with_top": r.with_top, "diff_top": r.diff_top,
                     "diff_rate": (r.diff_top / r.with_top) if r.with_top else None,
                     "variant": r.variant, "near": r.near, "other": r.other,
-                    "tie_inferred": r.tie_inferred, "out_of_top5": r.out_of_top5})
+                    "tie_inferred": r.tie_inferred, "out_of_top5": r.out_of_top5,
+                    "mismatch_cells": r.mismatch_cells})
     return out
