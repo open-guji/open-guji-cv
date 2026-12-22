@@ -1377,7 +1377,8 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
     gap_all = float(getattr(p, "variant_tie_gap", 0.0) or 0.0)
     gap_w3 = float(getattr(p, "variant_tie_gap_witness3", gap_all) or 0.0)
     gap_top = float(getattr(p, "variant_tie_top_gap", 0.0) or 0.0)
-    if gap_all <= 0 and gap_w3 <= 0 and gap_top <= 0:
+    gap_lanes = {str(k): float(v or 0.0) for k, v in (getattr(p, "variant_tie_gap_lanes", None) or {}).items()}
+    if gap_all <= 0 and gap_w3 <= 0 and gap_top <= 0 and not any(v > 0 for v in gap_lanes.values()):
         return 0
     from .seed_admit_pick import is_variant_pair
     carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
@@ -1420,7 +1421,7 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
                                     "channel": (rec.evidence or {}).get("demoted_from", {}).get("channel"), "gap": round(top_v - float(cands[1][1]), 4)}}
                     n += 1
                 continue
-            gap = gap_w3 if rec.channel == "witness3" else gap_all
+            gap = gap_lanes[rec.channel] if rec.channel in gap_lanes else (gap_w3 if rec.channel == "witness3" else gap_all)
             if gap <= 0 or not is_variant_pair(top, ch):
                 continue
             if frozenset((top, ch)) in carved or follow.get(ch) == top or (canon is not None and canon(top) == canon(ch)):

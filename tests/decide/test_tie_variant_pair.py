@@ -209,3 +209,19 @@ def test_tie_gap_evidence_marker_only_when_path_used(tmp_path, monkeypatch):
     assert r.evidence.get("tie_gap") == "主"
     r = _run_unsure(tmp_path, monkeypatch, "主", "王", 0.9637, 0.9622)             # 开关关：没有这个键
     assert "tie_gap" not in r.evidence
+
+
+def test_variant_tie_gap_lanes_only_match_replace():
+    """`variant_tie_gap_lanes`：只让 match_replace 不看分差全退，其余通道照旧（CV0 12-22）；缺省空不进 dump。"""
+    far = [("歲", 0.9637), ("嵗", 0.9400)]
+    rec, run = _fake("match_replace", far)
+    assert run() == 0 and rec.admit                                                        # 缺省：分差大不拦
+    rec, run = _fake("match_replace", far)
+    assert run(variant_tie_gap_lanes={"match_replace": 1.0}) == 1 and not rec.admit         # 按通道放宽
+    for ch in ("ref_lib", "context", "seal"):
+        rec, run = _fake(ch, far)
+        assert run(variant_tie_gap_lanes={"match_replace": 1.0}) == 0 and rec.admit, ch    # 别的通道不受影响
+    rec, run = _fake("witness3", far)
+    assert run(variant_tie_gap_lanes={"witness3": 0.0}) == 0 and rec.admit                  # 表里写 0＝这条通道不拦
+    assert "variant_tie_gap_lanes" not in SeedAdmitParams().model_dump(mode="json", context={"hash": True})
+    assert "variant_tie_gap_lanes" in SeedAdmitParams(variant_tie_gap_lanes={"match_replace": 1.0}).model_dump(mode="json", context={"hash": True})

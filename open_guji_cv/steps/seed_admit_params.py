@@ -980,6 +980,11 @@ class SeedAdmitParams(BaseModel):
     variant_tie_gap_witness3: float = 1.0
     """`variant_tie_gap` 的 witness3 通道专用值（CV3 分段抽样：witness3 放整理本字的异体对，分差 ≤0.003／0.003–0.01／0.01–0.03／整理本字掉出前五各段放错都约一半）：
     缺省 1.0＝witness3 不看分差全退（含整理本字掉出候选）；其余写法同 `variant_tie_gap`。缺省值不进参数 dump。"""
+    variant_tie_gap_lanes: dict[str, float] = Field(default_factory=dict)
+    """`variant_tie_gap` 按通道另给值（CV0 2026-12-22；缺省空＝关，空时不进参数 dump、逐字节不变）：`{通道: 分差}`，写法同 `variant_tie_gap`
+    （≥1＝不限分差，小数＝只拦近平分，0＝这条通道不拦）。查找顺序：本表 ＞ witness3 用 `variant_tie_gap_witness3` ＞ `variant_tie_gap`。
+    用途：只让 match_replace 一条通道的已登记异体对不看分差全退（组配置写 `{match_replace: 1.0}`），其余通道照旧——
+    CV3 12-22 三史估算：只多退 match_replace 约 6,820 格，全通道再多约 9,200 格。人裁与 group_flow 照旧不碰。"""
     variant_tie_top_gap: float = 0.0
     """`variant_tie_gap` 的另一向（CV4 2026-12-22；缺省 0＝关，缺省值不进参数 dump）：放行字本身就是库首位，但库第二名与它互为异体、cov 只落后 ≤ 本值（库 cov 饱和，首位是噪声）→ 同样退待审，
     doubt `variant_tie`、`evidence.variant_tie.side="top"`。依据：汉书 17:133:2:8 禄／祿 cov 0.9714 对 0.9713，库首位恰好是整理本形，看图应放禄；库首位与整理本字哪个在前都是噪声。
