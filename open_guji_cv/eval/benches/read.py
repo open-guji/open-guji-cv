@@ -144,6 +144,22 @@ def _config_src(ctx: BenchCtx) -> str | None:
     return f.read_text(encoding="utf-8") if f.is_file() else None
 
 
+def _origin_split(m: dict, rows: list, key: str, bad: set, label: str, gold: Path) -> None:
+    """金标写入者分口径（cv eval/gold_origin，CV4）：写进 m 的 `金标写入者 格数`（model／pending／human／unknown／unresolved）、
+    `金标名单`，以及「去掉模型」「去掉模型和待查」两个口径下的题数与 {label} 数（bad＝出错题 id 集合）。unknown、unresolved 单列，不并进真人。"""
+    from collections import Counter
+
+    from ..gold_origin import ModelBatches, classify
+    mb = ModelBatches.from_gold_path(Path(gold) / "items.jsonl")
+    org = {r[key]: classify(r, mb) for r in rows}
+    m["金标写入者 题数"] = dict(Counter(org.values()))
+    m["金标名单"] = mb.info()
+    for name, drop in (("去掉模型写的", {"model"}), ("去掉模型和待查", {"model", "pending"})):
+        ids = [q for q, o in org.items() if o not in drop]
+        m[f"n_query({name})"] = len(ids)
+        m[f"{label}({name})"] = sum(1 for q in ids if q in bad)
+
+
 def advset_run(ctx: BenchCtx) -> Path:
     if (s := _need_script(ctx, "eval_advset.py")):
         return s
@@ -170,7 +186,9 @@ def advset_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "sim_model": d.get("sim_model"), "config_src": _config_src(ctx)}
     bad_near = {x.split("|", 1)[0] for x in d["flips"].get(f"{way}|形近", [])}
     bad_var = {x.split("|", 1)[0] for x in d["flips"].get(f"{way}|异体", [])}
-    qids = sorted({it["query_id"] for it in _read_jsonl(Path(ctx.res["gold"]) / "items.jsonl")})
+    gold_rows = _read_jsonl(Path(ctx.res["gold"]) / "items.jsonl")
+    qids = sorted({it["query_id"] for it in gold_rows})
+    _origin_split(m, gold_rows, "query_id", bad_near, "形近误认", Path(ctx.res["gold"]))
     items = [{"id": q, "ok": q not in bad_near, "variant_same": q in bad_var} for q in qids]
     r = BenchResult("read-3a-advset", ctx.book, ctx.vols, m, "形近误认", items=items, n=len(qids),
                     env={"sim_model": d.get("sim_model")})
@@ -492,6 +510,7 @@ def damaged_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     for x in d["flips"].get(h["way"], []):
         bad[x.split("|", 1)[0]] = "（误放）" in x
     its = _read_jsonl(Path(ctx.res["gold"]) / "items.jsonl")
+    _origin_split(m, its, "query_id", {q for q, v in bad.items() if v}, "误放", Path(ctx.res["gold"]))
     items = [{"id": it["query_id"], "ok": it["query_id"] not in bad, "kind": it.get("kind"),
               "false_same": bad.get(it["query_id"], False)} for it in its]
     r = BenchResult("read-3a-damaged", ctx.book, ctx.vols, m, "误放", items=items, n=len(items),
@@ -931,29 +950,10 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
         out.append({"id": r["id"], "layer": r["layer"], "truth": g, "rank": CB.rank(final, g),
                     "rank_a": CB.rank([c for c, _ in lib], g) if lib else None,
                     "rank_c": CB.rank([c for c, _ in cand[:10]], g), "n_cands": len(final),
-                    "gold_eq_ref": r["stratum"].get("gold_eq_ref"), "origin": origin4(r, mb)})
+                    "gold_eq_ref": r["stratum"].get("gold_eq_ref"), "origin": classify(r, mb)})
     (ctx.work / "final-u-meta.json").write_text(json.dumps({"nonchar": nonchar, "gold_origin": mb.info(), "emb": str(
         getattr(img.pack, "version", None) or getattr(img.pack, "spec", ""))}, ensure_ascii=False), encoding="utf-8")
     return out
-
-
-def origin4(rec: dict, mb) -> str:
-    """金标写入者四档：model／pending（名单里来源档＝待查，未定性，不并进真人）／human／unknown（unresolved 原样）。
-    cv `gold_origin.classify` 暂不单列待查，这里读同一个 batches.tsv 的来源档列拆开（CV0 12-22）。"""
-    import csv
-    import re
-    from ..gold_origin import classify, source_values
-    k = classify(rec, mb)
-    if k != "human" or not mb.ok or not mb.path:
-        return k
-    if not hasattr(mb, "_pending"):
-        with open(mb.path, encoding="utf-8", newline="") as f:
-            mb._pending = {r["批次"] for r in csv.DictReader(f, delimiter="\t") if "待查" in (r.get("来源档") or "")}
-    for v in source_values(rec):
-        m = re.match(r"^evt_(.+)_\d+$", v)
-        if v in mb._pending or (m and m.group(1) in mb._pending):
-            return "pending"
-    return k
 
 
 #: 测试集里冻结的 3b 临时校准表（金标未标、属临时校准；dataset #130），read-final 缺省读它算 ECE(临时表)
@@ -1044,7 +1044,7 @@ def final_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     # 金标写入者（cv eval/gold_origin）：「全部」＝上面各数；「去掉模型写的」以下面为准；unknown／unresolved 单列、不并进真人
     from collections import Counter
     org = Counter(x.get("origin", "unresolved") for x in u)
-    m["金标写入者 格数"] = dict(org)
+    m["金标写入者 格数"] = dict(org)               # model／pending／human／unknown／unresolved（cv gold_origin，CV4）
     m["金标名单"] = meta.get("gold_origin")
     nm = [x for x in u if x.get("origin") != "model"]
     m["未定格 n(去掉模型写的)"] = sum(1 for x in nm if x["layer"] == "B")
