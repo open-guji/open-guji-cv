@@ -657,7 +657,7 @@ def _wrong_cells_metrics(rows: list, cap: int = 100, origin_info: dict | None = 
              "gold_origin": origin_info or {"error": "没有 gold_origin.json（score 没写）：金标来源未区分"}}
     m = {"wrong_admit_list_total": len(wrong),
          "gold_model_total": srcs.get("model", 0), "gold_human_total": srcs.get("human", 0),
-         "gold_pending_total": srcs.get("pending", 0),
+         "gold_pending_total": srcs.get("pending", 0), "gold_claimed_total": srcs.get("claimed", 0),   # claimed＝自称人裁、未证实（GM2 11:19Z），不并进真人
          "gold_unknown_total": srcs.get("unknown", 0), "gold_unresolved_total": srcs.get("unresolved", 0),
          "wrong_admit_nomodel_total": None if (unresolved or origin_info is None) else sum(1 for r in wrong if r.get("src") != "model"),
          "wrong_admit_nomodelpending_total": None if (unresolved or origin_info is None) else sum(1 for r in wrong if r.get("src") not in ("model", "pending"))}

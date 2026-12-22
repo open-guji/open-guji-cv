@@ -78,7 +78,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m["detected_wrong_list_total"], m["missed_wrong_list_total"] = len(_det), len(_mis)
     # 12-22 CV0 10:45Z：去掉「模型写的」金标格后的检出率（gold_origin.classify；名单没读到／行里没 src＝未区分→None，不当 0）
     srcm = {x["id"]: x.get("src") for x in _rows if x.get("id")} if ba.exists() else {}
-    _known = bool(_wr) and all(srcm.get(i["id"]) in ("model", "pending", "human", "unknown") for i in _wr)
+    _known = bool(_wr) and all(srcm.get(i["id"]) in ("model", "pending", "claimed", "human", "unknown") for i in _wr)
     _dn = [i for i in _det if srcm.get(i["id"]) != "model"]
     _mn = [i for i in _mis if srcm.get(i["id"]) != "model"]
     m["gate_wrong_model_total"] = sum(1 for i in _wr if srcm.get(i["id"]) == "model") if _known or not _wr else None

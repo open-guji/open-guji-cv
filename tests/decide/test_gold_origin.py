@@ -37,7 +37,7 @@ def test_no_tier_column_means_all_rows_are_model(tmp_path):
 
 def test_tally_and_exempt_constant():
     t = tally(["model", "human", "unknown", "unknown", "unresolved"])
-    assert t == {"all": 5, "model": 1, "pending": 0, "human": 1, "unknown": 2, "unresolved": 1, "without_model": 4, "without_model_pending": 4}
+    assert t == {"all": 5, "model": 1, "pending": 0, "claimed": 0, "human": 1, "unknown": 2, "unresolved": 1, "without_model": 4, "without_model_pending": 4}
     t2 = tally(["model", "pending", "pending", "human"])
     assert (t2["without_model"], t2["without_model_pending"]) == (3, 1)
     assert {"anon:sheldon", "H-vol01-user-1020", "SJ-3a-1130", "SJ-unrec-1130"} == set(EXEMPT)
@@ -52,3 +52,12 @@ def test_pending_tier_is_not_human(tmp_path):
     assert classify({"source_events": ["evt_P2_000001", "evt_M1_000009"]}, mb) == "model"   # 两档都命中 → 模型
     assert classify({"batch": "H-other"}, mb) == "human"
     assert mb.info()["pending_batches"] == 2
+
+
+def test_claimed_tier_from_gm2_payload_table(tmp_path):
+    mb = _mb(tmp_path, "ws\t批次\t档\nw\tM1\t模型\nw\tC1\t不明（payload 明写 human）\nw\tN1\t不明（无 payload 证据）\nw\tP1\t待查\n")
+    assert mb.claimed == frozenset({"C1"}) and mb.nopayload == frozenset({"N1"}) and mb.info()["claimed_batches"] == 1
+    assert classify({"input": {"batch": "C1"}}, mb) == "claimed"        # 自称人裁、未证实，不并进真人
+    assert classify({"input": {"batch": "N1"}}, mb) == "unknown"
+    assert classify({"source_events": ["evt_C1_000001", "evt_P1_000002"]}, mb) == "pending"   # 优先级 模型>待查>自称人裁
+    assert classify({"input": {"batch": "H-other"}}, mb) == "human"
