@@ -40,7 +40,8 @@ class GlyphFinalStep(Step):
         consumes=("glyph_analyzer", "glyph_match", "glyph_candidate_late"), produces=("glyph_final",),
         optional_consumes=("glyph_near", "cell_traits", "glyph_vis", "glyph_ocr"),
         params=GlyphFinalParams,
-        code_deps=("open_guji_cv.steps.glyph_analyzer", "open_guji_cv.groups.near_methods"),
+        code_deps=("open_guji_cv.steps.glyph_analyzer", "open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base",
+                   "open_guji_cv.groups.release_gate", "open_guji_cv.clustering.fuse_score"),
         enabled_by="enabled",
     )
 
