@@ -67,11 +67,17 @@ class CharRec(BaseModel):
     候选（不需要人裁决），`bbox_col`/`patch_key` 就是唯一答案，下游忽略此
     字段完全不受影响（向后兼容）。"""
 
+    sig: dict | None = None
+    """表格页适配器带的「可能切半」信号（table_cut 字框的 sig，doc/formats/table_cells.md §2b），只读提示；
+    只有 `table_chars` 写，None 不落盘（正文页产物逐字节不变）。"""
+
     @model_serializer(mode="wrap")
     def _drop_none_in_frame(self, handler):
         d = handler(self)
         if isinstance(d, dict) and d.get("in_frame") is None:
             d.pop("in_frame", None)
+        if isinstance(d, dict) and d.get("sig") is None:
+            d.pop("sig", None)
         return d
 
 

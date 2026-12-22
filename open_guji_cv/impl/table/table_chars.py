@@ -47,7 +47,7 @@ def table_page_chars(book_id: str, page: int, gray: np.ndarray, grid: dict | Non
                 id=f"{book_id}:{page}:{ch.col_id}:{ch.slot_id}", slot=ch.slot_id, pos=ch.slot_id, idx=ch.slot_id - 1,
                 cell_type="char", step3_kind="char", bbox_col=(x0, y0, x1, y1), bbox_page=(x0, y0, x1, y1),
                 ink_ratio=float(sub.mean()) if sub.size else 0.0, height=y1 - y0, width=x1 - x0,
-                flags=flags, patch_key=key))
+                flags=flags, patch_key=key, sig=getattr(ch, "sig", None)))
     cols = [ColumnChars(col=c, ok=True, n_instances=len(rs), chars=sorted(rs, key=lambda r: r.slot))
             for c, rs in sorted(by_col.items())]
     return PageChars(page=page, columns=cols, col_x={str(k): float(v) for k, v in (col_x or {}).items()},

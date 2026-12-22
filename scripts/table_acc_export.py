@@ -44,7 +44,7 @@ def rows(ws: str, vol: str, pages: list[int]):
                     "fin": ({"ch": cands[0]["char"], "sim": s0, "lead": (None if s0 is None or s1 is None else round(s0 - s1, 4))}
                             if cands else None),
                     "traits": a.get("traits"), "touch": "table_touch" in r["flags"], "cross": "table_cross" in r["flags"],
-                    "small": None,
+                    "small": None, "sig": r.get("sig"),
                 }
 
 
