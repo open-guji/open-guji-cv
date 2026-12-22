@@ -8,6 +8,7 @@
 
 ## [未发版]
 
+- PATCH（只改评测，不碰 Step，指纹无变化；CV4 12-22，殿本 decide-groups wrong_admit=1 的成因）：`decide-groups` 吃 decide 打分行时，`canon_flip` 记了「按本书码位表算同字」的格（殿本 01:2:5:11 策→䇿），组分类仍按字面比、记成放错字，与 decide（score_rev 6）口径不一致。`group_score.anchored_inputs` 对 canon_flip 且 decide 判放对／拦住·首选对的格，产物字改记为金标字；日曰、己已巳等 FOLD 同字没有 canon_flip，不改写。decide-groups `score_rev` 5→6（殿本 n=171：wrong_admit 1→0，其余不变；不可与旧值直比，需重标基线）。测试 `tests/eval/test_group_anchored_canon.py`。
 ## [0.12.8] - 2026-12-21
 - PATCH（KX 12-21，康熙字典 p55 右上「制」单字框漏检；**指纹变更：无**——新开关缺省 0、关时不进 dump，code_equiv 已登记（04 的 5 页逐字节同 origin/dev））：`cell_shrink.frame_detect.recall_x_tol`（缺省 0＝不放宽，需同时开 `recall`）：二遍把框左右边的搜索窗从 ±12 放宽到这个值（参考列宽 190 下的 px）。根因：框的左边相对半行中线偏 +18px（单字框窄于半行），首遍与二遍都在 ±12 窗外。取 20 时在第 4 册 70 列抓拍上 10 列多出 1 个短框（真框约五成：制、孫、韻 等；其余是大字笔画被当框边，限于 `weak`，只在抹线时动细墨），旧框一个不少（有 1 个旧框左边平移 3px）。新增框都标 `weak`，标注层不收。
 
