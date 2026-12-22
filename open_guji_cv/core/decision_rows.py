@@ -395,9 +395,11 @@ def _stamp_web_rev(e: dict, stats: dict, root: str) -> None:
     ②u 现行版恰在一格：就是票的格号 → 给锚补上该册当前 `source_rev`，RevGate 照常放行（`rev_stamped`）；
     ③u 已移到别的格 → 跟着 u 走，格号改成现行版那格再放行，不绑回旧格号（`rev_moved`）。没有账也不补（`rev_no_ledger`，照旧不读）。
     顺序：在折册名、名单判断之后（名单点名的旧票早已被挡，不会走到这里）；锚里只补 `source_rev`，不写书名。
-    只对人裁级的网站读者票（`payload._vote`）；已有 `source_rev` 的、非读者票的、册没写 `source_rev` 的一律不动。"""
+    对象：人裁级（含 reader＋confirmed 记 human）、锚有 u 没有 `source_rev` 的决定，**不看有没有 `_vote`**——审页票 `evt_H-web-…` 与 `~u` 迁移行同等对待
+    （CV0／CV4 12-22 定）；AI／machine 级、已有 `source_rev` 的、册没写 `source_rev` 的一律不动。`source_rev_compat_exclude_pages`（殿本 01 册 87–129 职名页）
+    在补锚之后仍由 RevGate 照旧判：补的是册当前 rev，排除页只认 rev 本身，补上的正是它，所以排除页要在这里自己拦（`_book_revs` 的第三项）。"""
     pl = e.get("payload") or {}
-    if not isinstance(pl.get("_vote"), dict) or pl.get("level") != "human":
+    if pl.get("level") != "human":
         return
     t = e.get("target") or {}
     anc = t.get("anchor")
@@ -410,9 +412,9 @@ def _stamp_web_rev(e: dict, stats: dict, root: str) -> None:
     book = key.split(":", 1)[0]
     from .event_files import _book_revs
     try:
-        want = _book_revs(book)[0]
+        want, _compat, excl = _book_revs(book)
     except Exception:  # noqa: BLE001
-        want = None
+        want, excl = None, frozenset()
     if want is None:
         return
 
@@ -432,6 +434,10 @@ def _stamp_web_rev(e: dict, stats: dict, root: str) -> None:
     if len(cells) > 1:
         return count("rev_u_multi", key)
     newkey = next(iter(cells))
+    if excl:
+        pg = {int(m.group(1)) for k in (key, newkey) if (m := re.match(r"^[^:]+:(\d+):", k))}
+        if pg & excl:
+            return count("rev_excluded_page", key)      # 排除页（殿本 01 册 87–129 职名页）：只认册 yaml 自己的 rev，补上的正是它，所以这里自己拦
     new_t = dict(t)
     new_t["anchor"] = {**anc, "source_rev": want}
     if newkey != key:

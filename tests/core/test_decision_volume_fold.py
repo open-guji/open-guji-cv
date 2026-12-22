@@ -432,7 +432,7 @@ def test_web_vote_dianben_01_confirmed_moves(tmp_path, monkeypatch):
 
 
 def test_web_vote_rev_stamp_only_for_human_votes_in_rev_books(tmp_path, monkeypatch):
-    """不补：未确认读者票、非读者票、锚里已有 source_rev、册 yaml 没写 source_rev。"""
+    """不补：未确认读者票（reader 级）、锚里已有 source_rev、册 yaml 没写 source_rev；非读者票的人裁（审页票等）照补。"""
     unconf = _vote_row("cr:u", "66:25:4:7", 3963, confirmed=0)
     plain = _row("evt_x", "66", "66:25:4:7", level="human", value="宫", u=3963)
     withrev = _vote_row("cr:w", "66:25:4:7", 3963)
@@ -440,7 +440,35 @@ def test_web_vote_rev_stamp_only_for_human_votes_in_rev_books(tmp_path, monkeypa
     fb = _rev_setup(tmp_path, monkeypatch, [unconf, plain, withrev], [{"66:25:4:7": 3963}])
     evs = _ev_by_id(fb)
     assert "source_rev" not in (evs["cr:u"]["target"].get("anchor") or {})
-    assert "source_rev" not in (evs["evt_x"]["target"].get("anchor") or {})
+    assert evs["evt_x"]["target"]["anchor"]["source_rev"] == 4
     assert evs["cr:w"]["target"]["anchor"]["source_rev"] == 3
     fb2 = _rev_setup(tmp_path / "n", monkeypatch, [_vote_row("cr:1", "66:25:4:7", 3963)], [{"66:25:4:7": 3963}], rev=None)
     assert "source_rev" not in (_ev_by_id(fb2)["cr:1"]["target"].get("anchor") or {})
+
+
+def test_review_page_vote_without_vote_key_stamped_too(tmp_path, monkeypatch):
+    """审页票（evt_H-web-…，无 _vote、有 u、同格）与读者票同等对待：补锚后 RevGate 放行；AI 级不补。"""
+    from open_guji_cv.core.event_files import RevGate
+    r = _row("evt_H-web-vol66-1_000001", "66", "66:25:4:7", level="human", value="宫", u=3963)
+    ai = _row("evt_ai_1", "66", "66:25:4:9", level="ai", confirmed=1, value="宫", u=2)
+    fb = _rev_setup(tmp_path, monkeypatch, [r, ai], [{"66:25:4:7": 3963, "66:25:4:9": 2}])
+    evs = _ev_by_id(fb)
+    assert evs["evt_H-web-vol66-1_000001"]["target"]["anchor"]["source_rev"] == 4
+    assert RevGate(tmp_path / "books").admits_dict(evs["evt_H-web-vol66-1_000001"])
+    assert "source_rev" not in (evs["evt_ai_1"]["target"].get("anchor") or {})
+
+
+def test_excluded_pages_not_stamped(tmp_path, monkeypatch):
+    """殿本 01 册排除页 87–129（source_rev_compat_exclude_pages，职名页错字不采信）：补锚后不能反而放行——这些页的无 rev 人裁仍不读，按册计数。"""
+    from open_guji_cv.core.event_files import RevGate
+    inside = _row("evt_H-web-in", "01", "01:112:9:18", level="human", value="臣", u=7)
+    outside = _row("evt_H-web-out", "01", "01:50:6:2", level="human", value="人", u=8)
+    fb = _setup(tmp_path, monkeypatch, ["01"], {"a.jsonl": [inside, outside]})
+    (tmp_path / "books" / "01.yaml").write_text('id: x\nsource_rev: 5\nsource_rev_compat: [3, 4]\nsource_rev_compat_exclude_pages: ["87-129"]\n', encoding="utf-8")
+    (fb / "uid").mkdir()
+    (fb / "uid" / "01.jsonl").write_text(json.dumps({"v": 1, "page": 112, "map": {"01:112:9:18": 7}}) + "\n" + json.dumps({"v": 1, "page": 50, "map": {"01:50:6:2": 8}}) + "\n", encoding="utf-8")
+    evs = _ev_by_id(fb)
+    assert "source_rev" not in (evs["evt_H-web-in"]["target"].get("anchor") or {})
+    assert not RevGate(tmp_path / "books").admits_dict(evs["evt_H-web-in"])
+    assert evs["evt_H-web-out"]["target"]["anchor"]["source_rev"] == 5
+    assert D.volume_fold_report(fb)["rev_excluded_page"][("01", "01")][0] == 1
