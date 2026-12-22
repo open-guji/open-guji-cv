@@ -149,3 +149,16 @@ def newer_rulings(engine, step, page: int, entry_ts: float) -> list[dict]:
 
 stale_hooks.register_warn("char_decide", newer_rulings)
 stale_hooks.register_warn("seed_admit", newer_rulings)      # 旧步名
+
+
+def _in_registered_variant_group(ch: str) -> bool:
+    """字属于已登记的异体组（near_registry `variant` 组，或注册字组 kind=variant）。决定表读口兜底认名用它做默认守卫
+    （`core.decision_rows.register_variant_guard`）：人裁字是异体组成员就不自动认名（可能是读者按通行字投、书文是刻形）。"""
+    from ..groups import near_registry as _nr
+    from ..groups.registry import groups_of as _groups_of
+    return bool(_nr.load().groups_of(ch, types="variant")) or any(g.kind == "variant" for g in _groups_of(ch))
+
+
+from ..core import decision_rows as _dr  # noqa: E402
+
+_dr.register_variant_guard(_in_registered_variant_group)

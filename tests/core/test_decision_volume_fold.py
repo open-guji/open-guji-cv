@@ -15,6 +15,12 @@ from open_guji_cv.core import decision_rows as D
 from open_guji_cv.core.volume_alias import fold_volume, volume_names
 
 
+@pytest.fixture(autouse=True)
+def _no_variant_guard(monkeypatch):
+    """异体守卫是进程级登记（steps 导入即登记）；本文件其余用例测的是折名逻辑本身，默认摘掉，守卫用例自己登记。"""
+    monkeypatch.setattr(D, "_VARIANT_GUARD", None)
+
+
 def _row(i, book, key, *, level="reader", confirmed=1, kind="confirm", value="内", ts="2026-12-18T07:04:45Z", u=1):
     return {"id": i, "ws": "w", "book": book, "u": u, "cell_key": key, "kind": kind, "value": value, "level": level,
             "confirmed": confirmed, "submitted_by": "member:X", "batch": "web-ballot", "ts": ts, "extra": {}}
@@ -218,3 +224,21 @@ def test_seg_defect_without_char_counted_not_silent(tmp_path, monkeypatch):
     lines: list[str] = []
     Engine._log_volume_fold(NS(log=lines.append))
     assert any("[人裁读到没能用]" in x and "2 1 条" in x for x in lines)
+
+
+def test_registered_variant_shape_held_by_default_even_without_list(tmp_path, monkeypatch):
+    """名单没推到／漏拷也不会悄悄换成通行字：人裁字属登记异体组（真登记表：隱、出、夔…）→ 默认不认名，只计数列出；非异体字照常认。"""
+    from open_guji_cv.steps.char_decide_ruling_warn import _in_registered_variant_group
+    monkeypatch.setattr(D, "_VARIANT_GUARD", _in_registered_variant_group)
+    held = _row("cr:v", "013", "013:97:7:14a", level="human", value="隱", u=1)
+    plain = _row("cr:p", "013", "013:97:7:15", level="human", value="避", u=2)
+    fb = _setup(tmp_path, monkeypatch, ["13"], {"a.jsonl": [held, plain]})
+    evs = {e["id"]: e for e in _evs(fb)}
+    assert evs["cr:v"]["target"]["key"] == "013:97:7:14a" and evs["cr:p"]["target"]["key"] == "13:97:7:15"
+    assert D.volume_fold_report(fb)["held"][("013", "13")][2] == ["13:97:7:14a"]
+
+
+def test_no_guard_registered_folds_everything(tmp_path, monkeypatch):
+    monkeypatch.setattr(D, "_VARIANT_GUARD", None)
+    fb = _setup(tmp_path, monkeypatch, ["13"], {"a.jsonl": [_row("cr:v", "013", "013:97:7:14a", level="human", value="隱", u=1)]})
+    assert _evs(fb)[0]["target"]["key"] == "13:97:7:14a"

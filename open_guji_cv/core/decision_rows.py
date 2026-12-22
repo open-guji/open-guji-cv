@@ -274,6 +274,17 @@ FOLD_HOLD_FILE = "volume_fold_hold.jsonl"
 _UID_CACHE: dict[str, tuple[tuple[int, int], dict[int, set[str]]]] = {}
 
 
+#: 异体对守卫（由 steps 层登记，core 不 import groups）：`fn(字) -> bool`，字属于已登记异体组（registry `variant` 组）就返回 True。
+#: 兜底认名遇到人裁字属登记异体组时，**即使 `volume_fold_hold.jsonl` 没推到／漏拷也默认不换**，只计数列出待核（CV4 12-22；
+#: 名单只作补充）。没登记（纯 core 用法、测试）时不守卫。宁可多拦：被拦的格维持现状（没读到），不会悄悄换成通行字。
+_VARIANT_GUARD = None
+
+
+def register_variant_guard(fn) -> None:
+    global _VARIANT_GUARD
+    _VARIANT_GUARD = fn
+
+
 def _fold_hold() -> frozenset[str]:
     try:
         from .workspace import ws_config_dir
@@ -323,6 +334,16 @@ def _ledger_keys(feedback_root: str, book: str) -> dict[int, set[str]] | None:
     return out
 
 
+def _is_variant_shape(e: dict) -> bool:
+    ch = str((e.get("payload") or {}).get("shape") or "")
+    if len(ch) < 1 or _VARIANT_GUARD is None:
+        return False
+    try:
+        return bool(_VARIANT_GUARD(ch))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _event_u(e: dict):
     pl = e.get("payload") or {}
     u = pl.get("u")
@@ -357,6 +378,8 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: frozenset =
             if not human:
                 st = "nonhuman_unfolded"
             elif ckey in hold:
+                st = "held"
+            elif _is_variant_shape(e):
                 st = "held"
             else:
                 u = _event_u(e)
