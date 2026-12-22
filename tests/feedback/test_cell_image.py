@@ -162,3 +162,29 @@ def test_ctx_neighbours_filtered_by_vertical_distance():
     assert own[1] == 52 and [n[1] for n in near] == [32.0]  # 只剩上邻第 2 格
     own, near = char_boxes(pc, "tbook:1:3:2", ctx=1)
     assert sorted(n[1] for n in near) == [12.0, 52.0]      # 中间格上下邻都在 1 个字高内
+
+
+def test_crop_by_key_alt_column_reads_alt_grid(tmp_path):
+    """这一页 3 列改用备选切法（align_ref／收尾 `alt_cols`）：同号格 `tbook:1:3:1` 取备选格网的框，不是主切法同号格（CV4 12-22）。
+    备选那份的字框落在 y∈[60,80)（主切法同号格在 y∈[12,28]）；`alt=False` 仍取主切法。没记 alt_cols 的列照旧取主切法。"""
+    from helpers import make_book, make_ctx, write_product
+    from open_guji_cv.products.kinds.recog import PageAlignRef
+    from open_guji_cv.products.kinds.chars import ColumnChars
+    from open_guji_cv.report.slots import CELLS_KIND, cells_step
+    ctx = make_ctx(tmp_path, make_book("tbook"))
+    pc = _page_chars()
+    main_rec = pc.columns[0].chars[0]
+    alt_rec = main_rec.model_copy(update={"bbox_page": (W - 1 - 38.0, 60.0, W - 1 - 22.0, 80.0)})
+    pc.alt_columns = [ColumnChars(col=3, ok=True, n_instances=1, chars=[alt_rec], alt_id="a1")]
+    write_product(ctx, cells_step("tbook"), 1, **{CELLS_KIND: _cells()})
+    write_product(ctx, "cell_shrink", 1, char_index=pc)
+    img = _page()
+    img[60:80, 22:39] = 77                                    # 备选字框处的底色，主切法同号格处是黑块 A
+    plain = crop_cell_by_key("tbook:1:3:1", img, store=ctx.store, box="char")
+    assert (plain == 0).all()                                 # 没记 alt_cols：主切法
+    write_product(ctx, "align_ref", 1, align_ref=PageAlignRef(page=1, alt_cols=[3]))
+    alt = crop_cell_by_key("tbook:1:3:1", img, store=ctx.store, box="char")
+    assert alt.shape == (21, 17) and (alt[:20] == 77).all()   # 记了：备选那份（框 y∈[60,80]，闭区间多含一行）
+    main = crop_cell_by_key("tbook:1:3:1", img, store=ctx.store, box="char", alt=False)
+    assert (main == 0).all()
+    assert crop_cell_by_key("tbook:1:3:2", img, store=ctx.store, box="char") is None   # 备选列只有 1 格，没有同号第 2 格
