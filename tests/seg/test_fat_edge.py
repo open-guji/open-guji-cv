@@ -53,3 +53,20 @@ def test_fix_fat_edges_only_touches_ends():
     lines = [left] + mid
     out = fix_fat_edges(_mask(-0.004), lines)
     assert out[0].slope == -0.004 and out[1:] == mid
+
+
+def test_low_score_wide_band_not_treated_as_bar():
+    """分数低（< FAT_EDGE_MIN_SCORE）的宽带是字带／弱候选（001 p154 右缘：宽 142、分 10、倾角 −0.035）：不改倾角。"""
+    sel = LineMatch(position=140.0, slope=-0.0348, score=10.0, width=142.0, proj=0.0)
+    assert refit_fat_edge(_mask(-0.004), sel, "right", _thin(-0.004)) is sel
+
+
+def test_grid_inner_edge_option_skips_band_far_from_page_edge():
+    """网格选槽：版框候选离页边超过页宽 FAT_EDGE_EDGE_FRAC（001 p76 右缘 b 离页边 882/4296＝字带）不试内缘。"""
+    from open_guji_cv.seg import grid
+    from open_guji_cv.seg.lines import FAT_EDGE_EDGE_FRAC
+    w = 4296
+    assert (w - 1 - 3414) > FAT_EDGE_EDGE_FRAC * w          # p76 b：远离页边，不当黑边带
+    assert (w - 1 - 3860) <= FAT_EDGE_EDGE_FRAC * w         # p120 b：离页边 436px，仍是黑边带
+    assert 627 <= FAT_EDGE_EDGE_FRAC * w                    # p161 a：左缘 627px，仍是黑边带
+    assert grid.FAT_EDGE_EDGE_FRAC == FAT_EDGE_EDGE_FRAC

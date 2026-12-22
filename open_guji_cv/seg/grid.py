@@ -14,6 +14,7 @@ from .lines import (
     DEFAULT_HYST,
     LineMatch,
     _snap_to_inner_rule,
+    FAT_EDGE_EDGE_FRAC,
     refit_fat_edge,
     to_inner_edge,
     BAR_WIDTH_MIN,
@@ -510,7 +511,9 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
         # 页边列比列距宽出半个条宽的页，从中心排会让靠边几槽的真线落出槽容差（全上古文 001 p161）；
         # 其它页中心排本来就对，内缘排反而全验不上，所以不能无条件挪。
         opts = [(a, b)]
-        fat_a, fat_b = a.width > BAR_WIDTH_MIN and a.score > 0, b.width > BAR_WIDTH_MIN and b.score > 0
+        _w = mask.shape[1]
+        fat_a = a.width > BAR_WIDTH_MIN and a.score > 0 and a.position <= FAT_EDGE_EDGE_FRAC * _w
+        fat_b = b.width > BAR_WIDTH_MIN and b.score > 0 and (_w - 1 - b.position) <= FAT_EDGE_EDGE_FRAC * _w
         if fat_a:
             opts.append((to_inner_edge(a, "right"), b))
         if fat_b:
