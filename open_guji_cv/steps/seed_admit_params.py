@@ -1093,6 +1093,11 @@ class SeedAdmitParams(BaseModel):
     缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁、放行字是 一二三丁 且字框形状像框线残段的格退回待审（`_flat_bar_pass`，在字框几何闸之后）：
     框高 <0.10×本侧格高中位数（thin）、本侧列端且 <0.15×（lane_end）、宽 <0.6×格宽中位数（narrow）、宽高比 >9（long_bar）；本侧不足 4 格不判。
     判据全是相对比值，不分书（另有 `thick_bar`：文意通道放行、无整理本字、宽高比 >2.5 且墨比 ≥0.4 的黑条，2026-12-22，001 页下缘黑条被放成「一」）。待审原因归 seg_defect（细分 frame_residue），疑问码 `flat_bar`。回放与误拦数见 `doc/4-定字/扁条闸.md`。"""
+    tall_cell_veto: bool = True
+    """并格闸（CV4 2026-12-22，CV2 高格候选 349 格：真并 142，仍在放行 16 格＝一格里是两个字、整理本对位只给其中一个）。
+    缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁、格高 ≥1.6×本列中位（宽 0.85–1.12×、本列高格 ≤3、无 rule_bar／seal_region／wide_gap／off_center 旗、墨比 ≥0.12）
+    且 格高比÷该字惯常格高比（`seed_admit_tall_prior.TALL_PRIOR`，本来就高的字，不在表按 1.0）≥1.3 的格退回待审（`_tall_cell_pass`，
+    doubt `seg_defect`／`tall_cell`，`evidence.seg_kind=merged`）。只降不升。判据全是相对比值，不分书。"""
     near_agree_veto: bool = True
     """3b 近字组量形冲突闸（CV4 2026-12-22，CV3 核 001 换字形库 g13→g14 的存疑格）：缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁的格，
     放行字在 `near_agree_groups` 的 3b 近字组候选里，而该组量形解法 `near_agree_solvers`（上下横长比 bars）的 `agree` 结论是同组另一个字（语义不同，异体不算）

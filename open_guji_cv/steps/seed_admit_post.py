@@ -19,6 +19,7 @@ from ..core.step import RunContext
 from ..products.kinds.recog import PageAdmit
 from .decide import _opt, coord_refs as _coord_refs_of, open_set_pass
 from .seed_admit_altcut import _NO_P_REF
+from .seed_admit_tall import _tall_cell_pass
 from .seed_admit_cell_state import (
     _blank_ink_pass,
     _foreign_hold_pass,
@@ -493,6 +494,11 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         d_fb = _flat_bar_pass(ctx, page, out)
         n_auto -= d_fb
         n_review += d_fb
+    if p.tall_cell_veto:
+        # 并格闸（降，CV4 12-22，缺省开、不分书）：格高 ≥1.6×列中位且高过该字惯常格高 1.3 倍（一格里是两个字）→ 送审，归 seg_defect／merged
+        d_tc = _tall_cell_pass(ctx, page, out)
+        n_auto -= d_tc
+        n_review += d_tc
     if p.near_agree_veto:
         # 3b 近字组结论冲突闸（降，CV4 12-22，缺省开、不分书）：放行字与 3b 该近字组的 agree 结论是同组另一个字 → 送审，落 near_form_guard
         d_na = near_agree_pass(ctx, page, out, p)
