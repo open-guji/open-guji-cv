@@ -36,7 +36,7 @@ def test_free_layout_runs_skeleton_tail():
     steps = load_pipeline("guji_default", layout="free").steps
     assert steps[steps.index("cell_cut") + 1] == "free_to_cells"
     assert steps[steps.index("free_to_cells") + 1] == "cell_shrink"
-    assert steps[-1] == "char_decide"
+    assert steps[-1] == "context_rank" and steps.index("char_decide") < steps.index("glyph_final")  # 2026-12-22 按需 3c 之后
     assert "free_to_cells" not in load_pipeline("guji_default", layout="grid").steps
 
 
