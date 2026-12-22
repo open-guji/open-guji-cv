@@ -252,3 +252,24 @@ def test_rescue_n_lines_and_keep_guard_default_unchanged():
     sig = inspect.signature(rescue)
     assert sig.parameters["n_lines"].default is None
     assert sig.parameters["keep_guard"].default is True
+
+
+#: 汉书 12 册 p12（2026-12-22）：夹注列两行小字的中缝被当界行探出（514、697），两个整列被劈成 118＋89、94＋104，
+#: 线数虚多一对；右缘外列连粗外框条 305px（1.48 倍列距）。按原线数拟不出，少两条线才拟得出。
+HS12_P12 = [92, 396, 514, 603, 697, 801, 1006, 1214, 1424, 1632]
+HS12_GOOD = [92, 396, 603, 801, 1006, 1214, 1424, 1632]
+
+
+def test_drop_max_merges_split_jiazhu_columns():
+    res = _res(HS12_P12)
+    g = _gray([(396, 603), (603, 801), (801, 1006), (1006, 1214), (1214, 1424), (1424, 1632)])
+    same = lambda pitch: _res(HS12_P12)  # noqa: E731
+    out, how = pr.rescue(res, g, same)                          # 缺省 drop_max=0：与原来一样拟不出
+    assert how is None and [round(x) for x in line_xs(out)] == HS12_P12
+    out, how = pr.rescue(res, g, same, drop_max=2)
+    assert how == "fit" and [round(x) for x in line_xs(out)] == HS12_GOOD
+
+
+def test_drop_max_leaves_normal_page_alone():
+    out, how = pr.rescue(_res(GOOD), _gray([]), lambda pitch: _res(GOOD), drop_max=2)
+    assert how is None and [round(x) for x in line_xs(out)] == GOOD

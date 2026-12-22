@@ -455,6 +455,9 @@ class BorderDetectParams(BaseModel):
     探竖线之前先把页边书口条抹白（`strip_page_edge`）：书口条从天头通到页底，二值化（册 `ink`）后成一束竖黑条，
     比细内框线更像框，把外框吸到书口边（脉经 03 p42、03 p46，2026-11-19 用户指出、A22 定位）。只给 `detect_borders`
     用，穿字分、外框修整等仍看原图。缺省关，不进参数 dump。"""
+    pitch_rescue_drop: int = 0
+    """列距救援按原线数拟不出时，再少 N 条线（1..N）重拟（`pitch_rescue.rescue(drop_max)`）：夹注页两行小字中缝被当界行、一列劈成两个半列，线数虚多，
+    按原线数怎么拟都进不了列宽带（汉书 12 册 6/12/14/30/38/44/46、13 册 24/26/32 页，整列 0 格）。缺省 0＝关，不进参数 dump。"""
     pitch_rescue: bool = True
     """列距救援（`impl/keben/pitch_rescue`，2026-10-23 sheldon 定缺省开）：自由模式探出的页上有一条列
     < 0.7 × 中位列宽（多挑了假竖线、外侧一整列落到网外）时，先用网格模式重探，选不出版框对再
@@ -647,6 +650,8 @@ class BorderDetectParams(BaseModel):
             d["col_ink_recenter_rev"] = INK_CENTER_REV
         if isinstance(d, dict) and not self.fat_edge:
             d.pop("fat_edge", None)
+        if isinstance(d, dict) and not self.pitch_rescue_drop:
+            d.pop("pitch_rescue_drop", None)
         if isinstance(d, dict) and self.head_raise_scale == 1.0:
             d.pop("head_raise_scale", None)
         if isinstance(d, dict) and self.head_raise_notch:
@@ -813,6 +818,8 @@ class BorderDetectStep(Step):
             # 网格模式必须带列距先验（见 border_geometry.detect_borders）；书上没写就取本页自由模式的中位列距
             # force（grid_outer_fix）：按版式列数拟、不查旧线护栏（见 pitch_rescue.rescue）
             kw = {"n_lines": cols + 1, "keep_guard": False} if force and cols else {}
+            if p.pitch_rescue_drop:
+                kw["drop_max"] = p.pitch_rescue_drop
             r, how = pitch_rescue(r, gray, lambda pitch: _detect(cols, True, col_pitch or pitch),
                                   leaf_layout=ctx.book.leaf_layout, ink_threshold=p.ink_threshold,
                                   spec=col_spec, **kw)
