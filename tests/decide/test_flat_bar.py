@@ -102,3 +102,11 @@ def test_pass_thick_bar_context_without_ref():
     a, b = _rec("v:1:1:4", "一", channel="context"), _rec("v:1:1:5", "一", channel="context")
     n = _flat_bar_pass(ctx, 1, [NS(chars=[a, b])])
     assert n == 1 and not a.admit and a.evidence["flat_bar"] == ["thick_bar"] and b.admit
+
+
+def test_thick_bar_judged_even_when_lane_short():
+    """本侧主格不足 4 格（列里几乎全是夹注）也判 thick_bar（001:65:4:25）。"""
+    cells = [_cell(i, i * 120.0, 40.0, w=150.0) for i in (1, 2)]
+    for c in cells:
+        c["ink_ratio"] = 0.6
+    assert flat_bar_defects(_cols(cells), {"v:1:1:2"}, thick_ids={"v:1:1:2"}) == {"v:1:1:2": ["thick_bar"]}

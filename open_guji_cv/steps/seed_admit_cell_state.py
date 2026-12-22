@@ -754,11 +754,15 @@ def flat_bar_defects(char_cols, ids, thick_ids=frozenset()) -> dict[str, list[st
                     why.append("narrow")
                 if h > 0 and w / h > FLAT_BAR_LONG_AR:
                     why.append("long_bar")
-                if (cid in thick_ids and h > 0 and w / h > FLAT_BAR_THICK_AR
-                        and float(_g(x, "ink_ratio") or 0.0) >= FLAT_BAR_THICK_INK):
-                    why.append("thick_bar")
                 if why:
                     out[cid] = why
+    for c in char_cols or []:                    # thick_bar 只看自己的宽高比与墨比，不要本侧中位数：列里几乎全是夹注（本侧不足 4 格）也判（001:65:4:25）
+        for x in _g(c, "chars") or []:
+            cid = str(_g(x, "id"))
+            if cid in thick_ids and cid in want and _g(x, "cell_type") == "char" and not _g(x, "sub"):
+                h, w = float(_g(x, "height") or 0.0), float(_g(x, "width") or 0.0)
+                if h > 0 and w / h > FLAT_BAR_THICK_AR and float(_g(x, "ink_ratio") or 0.0) >= FLAT_BAR_THICK_INK:
+                    out[cid] = [*out.get(cid, []), "thick_bar"]
     return out
 
 
