@@ -1,0 +1,114 @@
+"""放行通道体检（CV3，2026-12-22）：每册 `char_decide` 的放行格，按通道统计「放的字和库首位不同」的占比。
+
+纯函数，读 `<vol>/char_decide/pNNNN.json` 和同册 `<vol>/glyph_match/pNNNN.json`（char_decide 不带候选，库首位要读 glyph_match
+的 `candidates[0]`，两个产物按格 id 成对取）。**不读金标、不重跑任何步、不写库**；返回每通道一行 `ChannelRow`。
+
+口径：
+- 只数 `admit` 为真且有放行字的格；人裁格（`channel=="human"`）与印章（`seal`）单列，不进「放行字≠库首位」。
+  `channel=="human"` 里混有 level=ai 的 AI 钉，要分开须传 `ai_cells`（册内 `feedback/decisions/<册>.jsonl` 里 level=ai 的格 id 集合），
+  这些格也单列为 `ai_pin`。
+- witness3 的库首位取 `evidence.lane.lib`（放行字＝`lane.ref` 时），其余通道取 glyph_match 候选首位。
+- 异体对用 `seed_admit_pick.is_variant_pair`，形近对用 `near_registry.groups_of(types="near")`，不另抄判法。
+- **tie_gap 不是通道**（产物里没有标记）：按 `推算 tie_gap` 列反推——放行字在候选里、cov 差 ≤ gap、放行字≠库首位、两字同属 near 组或 variant 组；
+  标「推算」，不是产物事实。开关开没开看 `char_decide/_manifest.jsonl` 的 `param_parts`（没有 `match_ref_tie_gap` 键＝关）。
+- 没有 glyph_match 产物的册只出通道放行数，`diff_top` 记 None（不写 0）。
+"""
+from __future__ import annotations
+
+import json
+from collections import defaultdict
+from dataclasses import dataclass, field
+from pathlib import Path
+
+TIE_GAP = 0.003
+
+
+@dataclass
+class ChannelRow:
+    channel: str
+    admitted: int = 0
+    with_top: int = 0            # 能取到库首位的放行格数（diff_top 的分母）
+    diff_top: int = 0            # 放行字≠库首位
+    variant: int = 0             # 其中异体对
+    near: int = 0                # 其中形近对
+    other: int = 0               # 其中既非异体也非形近（不同字）
+    tie_inferred: int = 0        # 推算：tie_gap 路径（见模块头）
+    out_of_top5: int = 0         # 放行字不在候选里
+    ids_sample: list = field(default_factory=list)   # 前 20 个 diff 格 id（供抽样）
+
+
+def _pairs(a: str, b: str) -> tuple[bool, bool]:
+    from ..groups import near_registry as nr
+    from ..steps.seed_admit_pick import is_variant_pair
+    reg = nr.load()
+    near = bool({g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")})
+    return is_variant_pair(a, b), near
+
+
+def admit_stats(vol_dir: str | Path, ai_cells: set | None = None,
+                tie_gap: float = TIE_GAP) -> dict[str, ChannelRow]:
+    vol = Path(vol_dir)
+    rows: dict[str, ChannelRow] = defaultdict(lambda: ChannelRow(""))
+    ai_cells = ai_cells or set()
+    gm_dir = vol / "glyph_match"
+    for f in sorted((vol / "char_decide").glob("p[0-9][0-9][0-9][0-9].json")):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        d = d.get("char_decide", d)
+        cand: dict[str, list] = {}
+        g = gm_dir / f.name
+        have_gm = g.is_file()
+        if have_gm:
+            dg = json.loads(g.read_text(encoding="utf-8"))
+            dg = dg.get("glyph_match", dg)
+            for col in dg.get("columns", []):
+                for c in col.get("chars", []):
+                    cand[c["id"]] = c.get("candidates") or []
+        for col in d.get("columns", []):
+            for c in col.get("chars", []):
+                if not c.get("admit") or not c.get("char"):
+                    continue
+                ch = c.get("channel") or "?"
+                if ch == "human" and c["id"] in ai_cells:
+                    ch = "ai_pin"
+                r = rows[ch]
+                r.channel = ch
+                r.admitted += 1
+                if ch in ("human", "ai_pin", "seal"):
+                    continue
+                cs = cand.get(c["id"])
+                if not have_gm or not cs:
+                    continue
+                top, out = cs[0][0], c["char"]
+                if ch == "witness3":
+                    ln = (c.get("evidence") or {}).get("lane") or {}
+                    if ln.get("lib") and ln.get("ref") == out:
+                        top = ln["lib"]
+                r.with_top += 1
+                if top == out:
+                    continue
+                r.diff_top += 1
+                if len(r.ids_sample) < 20:
+                    r.ids_sample.append(c["id"])
+                v, n = _pairs(top, out)
+                if v:
+                    r.variant += 1
+                elif n:
+                    r.near += 1
+                else:
+                    r.other += 1
+                cm = {a: float(b) for a, b in cs}
+                if out not in cm:
+                    r.out_of_top5 += 1
+                elif top in cm and (v or n) and cm[top] - cm[out] <= tie_gap:
+                    r.tie_inferred += 1
+    return dict(rows)
+
+
+def to_rows(stats: dict[str, ChannelRow]) -> list[dict]:
+    out = []
+    for ch, r in sorted(stats.items()):
+        out.append({"channel": ch, "admitted": r.admitted, "with_top": r.with_top, "diff_top": r.diff_top,
+                    "diff_rate": (r.diff_top / r.with_top) if r.with_top else None,
+                    "variant": r.variant, "near": r.near, "other": r.other,
+                    "tie_inferred": r.tie_inferred, "out_of_top5": r.out_of_top5})
+    return out

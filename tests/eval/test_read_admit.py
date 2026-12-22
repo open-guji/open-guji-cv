@@ -1,0 +1,32 @@
+import json
+from open_guji_cv.eval.read_admit import admit_stats
+
+
+def _w(p, step, cols):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({step: {"columns": [{"chars": cols}]}}), encoding="utf-8")
+
+
+def test_channel_diff_and_human_split(tmp_path):
+    v = tmp_path / "v"
+    _w(v / "char_decide/p0001.json", "char_decide", [
+        {"id": "a", "admit": True, "char": "歲", "channel": "witness3", "evidence": {"lane": {"lib": "歳", "ref": "歲"}}},
+        {"id": "b", "admit": True, "char": "天", "channel": "match_ref"},
+        {"id": "c", "admit": True, "char": "日", "channel": "human"},
+        {"id": "d", "admit": True, "char": "月", "channel": "human"},
+        {"id": "e", "admit": False, "char": "", "channel": None},
+    ])
+    _w(v / "glyph_match/p0001.json", "glyph_match", [
+        {"id": "a", "candidates": [["歲", 0.97]]}, {"id": "b", "candidates": [["天", 0.9]]}])
+    s = admit_stats(v, ai_cells={"d"})
+    assert s["witness3"].diff_top == 1 and s["witness3"].with_top == 1
+    assert s["match_ref"].diff_top == 0
+    assert s["human"].admitted == 1 and s["ai_pin"].admitted == 1
+    assert "?" not in s
+
+
+def test_no_glyph_match(tmp_path):
+    v = tmp_path / "v"
+    _w(v / "char_decide/p0001.json", "char_decide", [{"id": "a", "admit": True, "char": "天", "channel": "ref_lib"}])
+    s = admit_stats(v)
+    assert s["ref_lib"].admitted == 1 and s["ref_lib"].with_top == 0
