@@ -149,7 +149,7 @@ class ColumnCand(BaseModel):
 
 class CandTrigger(BaseModel):
     """按需 3c 的触发记录（`PageCand.trigger`）。"""
-    #: 触发规则名带版本，`post_decide_v1`＝定字后未放行＋走弱通道的格
+    #: 触发规则名带版本，`post_decide_v2`＝定字后未放行＋放行通道不在强通道名单的格（v1＝未放行＋弱通道）
     rule: str
     #: 触发格的格 id（`书:页:列:格[a|b]`，同 `CandRec.id`，不是 u），升序去重
     ids: list[str] = Field(default_factory=list)

@@ -1,7 +1,7 @@
 """3c 按需候选 `glyph_candidate_late`（2026-12-21，CV3；Sheldon 12-21 定「候选只在 3a／3b 没放行、需要它的时候才跑」，
 CV0 定触发集合与产物约定，CV4 审了步骤划分；约定全文见 ai-team `domain/CV/CV3/3c按需触发-2026-12-21/3c规则.md` 第九、十节）。
 
-放在定字 `char_decide` **之后**：只给 `post_decide_v1`（定字没放行＋走弱通道放行的格，见 `glyph_candidate_trigger`）里的格算 3c
+放在定字 `char_decide` **之后**：只给 `post_decide_v2`（定字没放行＋放行通道不在强通道名单（match_ref 等整理本一致）里的格，见 `glyph_candidate_trigger`）里的格算 3c
 （算法与全格的 3c `glyph_candidate` 逐格相同：同一个 `GlyphCandidateStep._cands`），其余格不算。
 放行不读它（上游清单里没有它，`char_decide` 产物逐字节不受影响）；它给待审卡的候选按钮、收尾的候选合并用。
 

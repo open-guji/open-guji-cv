@@ -9,8 +9,9 @@
 - 本步（缺省关，定字之后）：只在书层开了按需 3c（`glyph_candidate_late`）时才有产物；全格 3c 的书不开它，收尾里仍带 3c，行为不变。
 读 `glyph_final` 的地方（出卡的候选合并、`context_rank`）先看本产物，没有再读 `glyph_analyzer`（`final_or_analyzer`）。
 
-## 这一版不支持
-备选切法列（`alt_columns`）；`glyph_analyzer.alt_columns` 开着时本步不出备选列（备选格不带 3c），书层别同时开。
+## 备选切法列
+`alt_columns`／`alt_ran` 原样取收尾的（CV4 12-22 审）：备选格不带按需 3c（按需 3c 这一版不给备选列算候选），
+与全格 3c 的备选版不同；书层开了 `row_segment.alt_cut` 又开按需 3c 时预检给警告。
 """
 from __future__ import annotations
 
@@ -94,4 +95,6 @@ class GlyphFinalStep(Step):
                 elif r.id in base_by:
                     chars.append(base_by[r.id])
             cols.append(ColumnFinal(col=cm.col, chars=chars))
-        return {"glyph_final": PageFinal(page=page, model=MODEL, columns=cols)}
+        # 备选切法列（alt_cut）：原样取收尾的（备选格不带按需 3c，与全格 3c 的备选版不同；late 与 alt_cut 同开时预检警告）
+        return {"glyph_final": PageFinal(page=page, model=MODEL, columns=cols,
+                                          alt_columns=list(base.alt_columns), alt_ran=base.alt_ran)}
