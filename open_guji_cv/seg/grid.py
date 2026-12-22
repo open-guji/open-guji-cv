@@ -54,6 +54,9 @@ WIDE_RULE_TOL_FRAC = 0.2
 WIDE_RULE_MIN_MISS_FRAC = 0.4
 GRID_MAX_WIDTH = 12.0    # 细线物理宽度，跟 dpi 成正比；字身假峰半高宽 50+。
                          # 与 INNER_WIDTH_MAX 同量级。≈ col_pitch 的 10%
+BAND_END_WIDTH_X = 4.0          # 版框对右端点半高宽 > 这个×细线宽上限、分数 < BAND_END_MAX_SCORE ＝字带，不是版框
+BAND_END_MAX_SCORE = 70.0
+BAND_END_RULE_SCORE = 120.0     # 换过去的细实线分数下限
 GRID_PITCH_TOL = 0.08    # 版框对的隐含列距与 col_pitch 的容差（逐页列距实测 p10–p90 ±2%）。
                          # **无量纲，换书不用改**
 
@@ -173,6 +176,16 @@ def select_frame_pair(pool: list[LineMatch], n_lines: int, col_pitch: float | No
             key = (support(a, b), min(a.proj, b.proj) if half_rules else a.proj + b.proj)
             if best is None or key > best[0]:
                 best = (key, a, b)
+    if best is not None and col_pitch is not None and not half_rules and best[2].width > BAND_END_WIDTH_X * max_width \
+            and best[2].score < BAND_END_MAX_SCORE:
+        # 右端点是又宽又弱的字带（001 p8 右缘 3398 宽 125 分 13；p76 3414 宽 119 分 60）：真版框是它外侧约一列距内的细实线
+        # （3521 宽 6 分 507），隐含列距仍在容差内就换过去
+        a_, b_ = best[1], best[2]
+        outs = [r for r in thin if b_.position + 0.3 * col_pitch < r.position <= b_.position + 1.3 * col_pitch
+                and r.score >= BAND_END_RULE_SCORE and abs((r.position - a_.position) / n_gap - col_pitch) <= pitch_tol_frac * col_pitch]
+        if outs:
+            r_ = min(outs, key=lambda r: abs((r.position - a_.position) / n_gap - col_pitch))
+            return a_, r_
     return None if best is None else (best[1], best[2])
 
 
