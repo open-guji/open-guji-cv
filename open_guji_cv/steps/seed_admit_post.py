@@ -18,6 +18,7 @@ from ..core.decide_names import ADMIT_STEP_ACTIVE
 from ..core.step import RunContext
 from ..products.kinds.recog import PageAdmit
 from .decide import _opt, coord_refs as _coord_refs_of, open_set_pass
+from .admit_gate import checks_downgrade_block
 from .seed_admit_altcut import _NO_P_REF
 from .seed_admit_cell_state import (
     _blank_ink_pass,
@@ -390,42 +391,9 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
         d_ag = _agree_admit_pass(p, out, mmap_raw, amap, _coord_refs(ctx, page, coord_cache))
         n_auto += d_ag
         n_review -= d_ag
-    if p.stroke_veto:
-        # 笔画反向护栏（降）：已放行非人裁格，笔画判与放行字相反 → 降审（排在各补放通道之后，缺省关）
-        d_sv = gated_shape_pass(gate, "stroke_veto", out, lambda: _stroke_veto_pass(p, out, ctx, page, patch_missing), veto=True)
-        n_auto -= d_sv
-        n_review += d_sv
-    if p.pair_form:
-        # 放行字按刻形改（升前的字、不降审）：5a.3 在第 5 步给了字的格，放行字是同一对里的另一个字 → 改放刻形字（缺省关）
-        _pf_n = _pair_form_pass(p, out, mmap, ctx)
-    if p.ref_error_table:
-        # 书级词条字表（降，CV4 12-02，缺省空＝不生效）：整理本系统性错字不按整理本放行；库首位是真字则改放真字，否则送审
-        d_re = _ref_error_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache))
-        n_auto -= d_re
-        n_review += d_re
-    if p.ref_simplified_veto:
-        # 简体字闸（CV4 12-17，缺省开）：放行字是整理本的简体字（纯简体清单，或库首位是它的繁体）→ 库首位是对应繁体就换繁体，否则退回待审
-        d_rs = _ref_simplified_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache), vmap,
-                                    ctx.book.canonical_char if ctx.book.codepoints else None)
-        n_auto -= d_rs
-        n_review += d_rs
-    if p.variant_tie_gap > 0:
-        # 异体对近平分不换整理本形（CV4 12-22，缺省开）：整理本通道／witness3／context／seal 放了整理本形、库首位是其异体且分差≤gap → 退待审
-        d_vt = _variant_tie_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache),
-                                 ctx.book.canonical_char if ctx.book.codepoints else None)
-        n_auto -= d_vt
-        n_review += d_vt
-    if p.ref_simp_tie_hold:
-        # 库首位是整理本字的简笔俗字不换整理本字（CV4 12-22，缺省开；康熙 03 万→萬、与→與）
-        d_st = _simp_tie_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache),
-                              ctx.book.canonical_char if ctx.book.codepoints else None)
-        n_auto -= d_st
-        n_review += d_st
-    if p.ref_diff_hold_channels:
-        # 机器≠参校、非同组时这些通道不放行（降，CV4 12-10，缺省空＝不生效；QTW 金标回测，各通道须本书金标回放 ≥30 格 0 错才可不列）
-        d_rd = _ref_diff_hold_pass(p, out, mmap_raw, amap or {}, _coord_refs(ctx, page, coord_cache), vmap)
-        n_auto -= d_rd
-        n_review += d_rd
+    n_auto, n_review = checks_downgrade_block(ctx, page, p, gate=gate, out=out, patch_missing=patch_missing, mmap=mmap, mmap_raw=mmap_raw,
+                                              amap=amap, coord_cache=coord_cache, vmap=vmap, n_auto=n_auto, n_review=n_review,
+                                              _coord_refs=_coord_refs)    # C1 块（PATCH C）：见 admit_gate.py，次序与原来相同
     if human_lost:
         # 顺移豁免对位表：现役对位为主，缺格的补坐标对位字（coord_fallback 放行的格没有现役对位；史記 2026-11-03）
         d_hu = _human_unbound_pass(ctx, page, out, human_lost,
