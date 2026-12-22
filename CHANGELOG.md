@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- 异体对不当同组（2026-12-22，CV4，v0.12.3 补丁线 v0.12.13 用；CV3 全唐文 063 小测：`match_ref_tie_gap`／`lib_gate_near` 把库首位的刻形换成整理本字，眞→真、𠕋→冊 等丢刻形；三国志 741／汉书 1,408／后汉书 71 格签名命中，抽样 20 格里取整理本字 9 错 11 对）：`seed_admit_pick.tie_to_ref` 与 `align_ref._same_group_near` 判同组只认形近（near）类，异体（variant）对不算；`tie_to_ref` 遇「库首位与整理本字互为异体、cov 差≤gap」不再让位，改标 `guard=variant_tie`（非 KNOWN_GUARDS，下游当硬护栏），收尾 `seed_admit_cell` 在所有通道之后把它退待审（`doubts` 记 `variant_tie`，人裁不动；待审原因落 near_form_guard 兜底）——两边都不自动放，不取库首位、不取整理本字。两开关本身仍只在组层／书层开了才生效，关时逐字节不变；已开的册放→审，无审→放。**指纹变更：align_ref 起过期**（出过 v0.1 的册重算时一并改正）。测试 `tests/decide/test_tie_variant_pair.py`（眞真、𠕋冊、歲嵗、淸清 等异体对＋整页回放对照）。
+
 ## [0.12.3] - 2026-12-21
 
 - PATCH（汉书01线 12-21，1738fee7；只改筛查口径、不进指纹、产物逐字节不变）：`eval/seg_screen_run` 的 block_tall（字块过高）不再查带 `cover_tpl` 旗的列（卷首页题列，P0-D cover_tpl_dp），免得 seg_gate 把字形本来相连的题列当「回退 1 列」拦住整册落册（汉书06 P1 试点 #30080）。
