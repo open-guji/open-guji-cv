@@ -20,13 +20,13 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 1103,
+ "n_groups": 1102,
  "n_registry": 185,
- "n_pair_groups": 918,
- "n_pairs": 1057,
+ "n_pair_groups": 917,
+ "n_pairs": 1056,
  "n_by_type": {
   "near": 451,
-  "variant": 652
+  "variant": 651
  },
  "n_groups_by_src": {
   "font": 68,
@@ -34,17 +34,17 @@
   "human": 39,
   "near_groups": 521,
   "registry": 185,
-  "shape": 473
+  "shape": 472
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "shape": 473
+  "shape": 472
  },
  "n_pairs_by_class": {
-  "same": 444,
+  "same": 443,
   "one": 152,
   "related": 61,
   "veto": 80,
@@ -54,7 +54,7 @@
   "font": 130,
   "ids": 412,
   "books": 95,
-  "hand": 337,
+  "hand": 336,
   "none": 83
  },
  "books": [],
@@ -9536,10 +9536,22 @@
   },
   "zh": {
    "chars": [
+    "㑹",
     "曾",
     "會"
    ],
    "combine": "agree",
+   "families": [
+    "曾",
+    "會㑹"
+   ],
+   "fold": {
+    "㑹": "會"
+   },
+   "form_methods": [
+    "freq",
+    "top1"
+   ],
    "handling": {
     "methods": [
      "flow_shape",
@@ -9556,7 +9568,7 @@
     "ctx",
     "ids"
    ],
-   "name": "曾會",
+   "name": "曾會㑹",
    "pairs": {
     "曾會": {
      "core": true,
@@ -10127,47 +10139,6 @@
     "shape"
    ],
    "type": "near"
-  },
-  "p:㑹會": {
-   "chars": [
-    "㑹",
-    "會"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㑹會": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "human": "V",
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:㒺罔": {
    "chars": [
