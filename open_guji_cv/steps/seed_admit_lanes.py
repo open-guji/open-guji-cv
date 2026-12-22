@@ -555,7 +555,7 @@ def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
 def _near_pair_noref_pass(ctx: RunContext, page: int, out: list, amap: dict, pairs: frozenset) -> int:
     """差一横字对无参照闸（只降级，CV4 2026-12-22，CV3 15:31Z 量数；`SeedAdmitParams.near_pair_noref_hold`，缺省开）。→ 降级格数。
 
-    已放行、非人裁、**这格没有整理本对位字**（`amap` 无对位）、放行字属 `pairs`（`iron_near_pair_pairs`：氏氐、木本、正止、末未）的格，不论走哪个通道（context／match_solo／group_flow…；**iron 除外**，iron 已有 `_iron_near_pair_pass` 的近平手窄闸，CV3 18:28Z 离线估 iron 放行格里原图缺横的康熙 5 格会被这条误退，定排除）
+    已放行、非人裁、**这格没有整理本对位字**（`amap` 无对位）、放行字属 `pairs`（`iron_near_pair_pairs`：氏氐、木本、正止、末未）的格，不论走哪个通道（iron／context／match_solo／group_flow…）
     都退回待审。依据：这几对字形只差一横，库匹配和 4b 文意都分不开，没有整理本对位就没有独立证据（康熙03 43:1:17a 止 走 context、ctx_margin 0.87 仍是错放；
     CV3 量：康熙03/04、文渊阁12、殿本26、史記26 共约 1,845 格，与整理本不同的只 1 格，波及这类格约 14 格）。人裁、人钉不动。
     待审原因沿用 near_form_guard，疑问码 `iron_near_pair`（不新增原因码），`evidence.iron_near_pair={partner, noref: True}`。"""
@@ -564,7 +564,7 @@ def _near_pair_noref_pass(ctx: RunContext, page: int, out: list, amap: dict, pai
     chars = {c for q in pairs for c in q}
     for col in out:
         for rec in col.chars or []:
-            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in (None, "human", "pin", "iron") or rec.char not in chars:
+            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in (None, "human", "pin") or rec.char not in chars:
                 continue
             if (amap.get(rec.id) or (None,))[0]:
                 continue
