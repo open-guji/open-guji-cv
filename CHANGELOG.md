@@ -12,7 +12,6 @@
 
 ## [未发版]
 
-- PATCH（12-22，汉书02线）：`seg_screen_run` 卷首题列（`cover_tpl` 旗）不查「漏切tail」与「对位串错」：cover_tpl_dp 一字一格切对了，列尾版心／印章噪点被报漏切、参校本卷首叶不同被报串错，整册 P1 轮检误挡（汉书38:2:2、40:2:1）；非题列检出不变。筛查属 eval，不进步骤指纹。
 
 - PATCH（CV1 12-22，只改评测、不动产物、不影响指纹）：`layout_metrics.page_metrics` 金标 `frame.<上|下>.kind=none`（封面、空白页）的页不再计该边框线位置偏差（`top`/`bottom` 为 None），只计框型（frame_kind）。脈經 mj01:4 封面金标下框 none、预测判 none 是对的，却被量成 242px，造成 bottom_open_edge 开着时 bottom_frame_p95 0.0140→0.0218 的假退步；全唐文 qtw060:93 同类（金标四边 none）。**旧 layout bench 的 top/bottom_frame_p95 数与此后不可直接比。**
 
@@ -32,7 +31,6 @@
 - PATCH（用户 12-21 令：缺省关的开关基本都改缺省开，也适用于定字；CV4；**指纹变更：align_ref／context_decide／group_decision／char_decide／decide_gate／cell_state 起过期**（cell_state 只因共用 seed_admit 参数源码，其产物对缺省不变；各书册配置没写过这些开关的，缺省改开后行为才变），出过 v0.1 的册不重跑，**不登 code_equiv**）：定字 20 个缺省关开关改**缺省开**（关写 `x: false`，缺省不进参数 dump；dump 去键规则同步反转）。decide_gate：`check_invariants`；align_ref：`coord_ref_hint`、`alt_more`；context_decide：`alt_columns`、`open_set_ref`；group_decision：`alt_columns`；char_decide：`handling_read`、`group_flow_pair_shape_veto`、`group_flow_llm_skip_half`、`group_flow_hou_shape_late`、`group_flow_ref_pair_coord`、`group_flow_pair_same_skip`、`witness3_knn_veto`、`cut_quality_detail`、`fold_ctx_strong`、`fold_ruling_first`、`ref_ctx_lib_dissent`、`replace_form_edge_exclude`、`follow_ref_skip_simplified`、`lane_coord_blind_guard`。证据：decide-bench small 全开对照，放错字不增、金标 0 变坏；其中证据够的 23 个缺省开，另 17 个暂缺省关（对位放宽类 14 个＋`alt_inherit_rare`＋备选换列护栏 `alt_require_matched`／`alt_slot_guard`）**暂缺省关**，待翻转格人点／第二种版式补证据（CV0 12-21 定）；另 51 个不改（留套书／书层 29、不能开 19、派生 3），原因写在各开关注释的「适用范围」，全表见 `doc/4-定字/开关缺省开处置-2026-12-21.md`。manager 注意：`decide_gate.check_invariants` 缺省开后产物多 4 项检测，待审细分 `cut_quality:<头>` 缺省开。
 - PATCH（CV1 12-21，用户令修复开关不许缺省关；**指纹变更：border_detect 起过期**，出过 v0.1 的册不重跑）：`border_detect.grid_lattice_fallback`、`border_detect.grid_text_fit` 改缺省开（关写 false，缺省开不进参数 dump）。两个都只在网格模式的兜底情形生效（点名网格页选不出版框对／开口段没界行可验），4 本书（全上古文010、新唐书12、三国志03、汉书12）单开 A/B 0 页变；全上古文 001 书层早已开 grid_text_fit。同日测完不改缺省的：crop_fix（新唐书12 23/185 页变列号，归文渊阁套书层）、edge_strip（脉经）、fat_edge（全上古文）、grid_half_rules（010 39/180 页变坏，归殿本）、grid_pitch_auto、grid_outer_fix（010 各 3 页变，未定）。
 
-- PATCH（用户 12-21 令：修复开关不许缺省关；MJ 12-21 验证）：`cell_shrink.side_rule_trim.lost_bar` 缺省 **2.0＝开**（写 0 关，缺省不进 dump／哈希）：收界行的保护里忽略宽度 ≥ 2×框宽**且扁（宽≥2×高）**的墨块（邻字的长撇捺也宽但不扁，不算）（版框上下横条咬进框沿几行），并把「认出长线的同一条界行上断开的细竖段」（x 与长线重叠±1px、细、高≥2 倍宽）不算丢墨，界行就能收掉。起因脉经 1:47:4:head:1（`column_warp.edge_expand` 开后框吃进右界行）。验证：脉经 cut-2e-frame 0.9167→0.9444，cut-lr-frame 六书两臂 frame 0／变坏 0；整册开/关端到端：朱楓林集册1 113 页 0 页变，全上古文010 180 页 4 格变（都是收掉了框内的界行，1 倍看图 4/4 变好）。**指纹变更：cell_shrink 起过期（各书，只有字框边带横条＋界行的格会变产物）。**
 
 - PATCH（CV1 12-21，修 1d3a05b3 引入的 test_roster_segment 两条红与全上古文窄边误杀）：①整宽路（`col_kind_relax`，缺省开）不再问宽度 0.95–1.10 倍中位的列（正文列的正常宽度；合成页／密墨本贴边正文列峰也 0.9–1.0）；②窄边**宽松路**拆成新参数 `column_geometry.col_kind_relax_narrow`，**缺省关**（原随 `col_kind_relax` 一起开）：全上古文 007:43/145 真正文窄边列峰差 0.22，与新唐书淡鱼尾真版心 0.24 分不开，开了整列 cells=0。要认淡鱼尾窄版心的书（新唐书 12）套书层写 true。007 的 14 页复验：43/145 回正文，35/39（真版心）、37/85 仍认版心；三国志03 135/151/167/197 整宽版心仍认。**指纹变更：column_geometry 起过期（col_kind_guess 开着的册，只会少认列）。**
 - PATCH（CV2 12-21，补 P0-B 遗漏；column_warp 关着时指纹无变化、已登 code_equiv）：`seg.head_extend` 加 `HEAD_EXTEND_REV`，`column_warp.head_extend` 开着时参数 dump 多带 `head_extend_rev`，之后改上提判据升这个号即让开了的书判过期（同 `END_ABSORB_REV`）；缺省关时 dump 不变。开着 head_extend 的册升版后 column_warp 判过期一次。
@@ -43,6 +41,14 @@
 - 暂不改缺省开的版面开关（有反例／版式专用，CV1 12-21 扫描）：`crop_fix`（汉书12 开后 17/81 页变且会改列号，人钉须迁，书层按页定）、`edge_strip`（汉书12 12/81 页变，脉经页边书口条专用，未看图）、`fat_edge`（汉书12 1 页变、全上古文 001 全册 74/176 页线变，未审）、`grid_half_rules`／`grid_text_fit`／`grid_pitch_auto`／`grid_outer_fix`／`grid_lattice_fallback`（只在网格模式生效，汉书非网格 0 页变但网格书殿本／全上古文未全册 A/B，开了会改它们的线）。需要用户或书线定。
 - PATCH（用户 12-21 令：修复开关不许缺省关，决策卡选「两个都缺省开」）：`column_geometry.col_kind_relax` 与 `border_detect.bottom_bar_reslope` 改**缺省开**，关写 `…: false`，缺省不进参数 dump。已知风险（用户知情）：relax 曾使全上古文 007 等密墨本贴边正文列误判版心整列 cells=0（94 列，其中部分是真版心）；reslope 在 005 全册 164 页有 43 页下框变动未逐页审，005:30 已知变差（SGW 判）。需关的页/书写 `false`。**指纹变更：column_geometry、border_detect 起过期（各书）。**
 - PATCH（用户 12-21 令：修复开关不许缺省关）：`border_detect.edge_half_col`（页缘半列）改**缺省开**，关写 `edge_half_col: false`（只在末线沿线墨不连续、末列≤0.8倍列距、末列＋页图边余白∈[0.7,1.05]倍时把末线挪到页图边）。实测：汉书12 81页只动 12:20/22/28/36（与人核≤1px）、13册只动 13:18、全上古文010 180页 0页变。**指纹变更：border_detect 起过期（各书，只有满足形态的页产物会变）；缺省不进参数 dump。**
+
+## [0.12.11] - 2026-12-22
+
+- 本版从 v0.12.10 摘：CV2 lost_bar 五笔（eb8edd1a、3437b339、7449c13c、b8d231b6、a1012067）＋be7c6d2b（脉经 19 格四个缺省关开关）、GM4 6291fbb7（circle_recall 只收框住恰一个大字格的圈）、汉书02线 c5e2b636（seg_screen 评测）。**指纹变更：cell_shrink 起过期**（lost_bar 缺省开；各书只有字框边带横条＋界行的格会变产物；出过 v0.1 的册不重跑）。column_warp、row_segment 代码变但缺省逐字节同（rc 上後漢書 31 九页重登 code_equiv）。
+- PATCH（CV2，用户 12-21 令修复开关不许缺省关；MJ 验证）：`cell_shrink.side_rule_trim.lost_bar` 缺省 **2.0＝开**（写 0 关，缺省不进 dump）：收界行的保护里，块在框内的形状贴上/下沿、跨度≤0.3 框高的横条（版框上下横条咬进框沿）不算丢墨，同一条界行上断开的细竖段也不算丢墨，界行就能收掉。起因脉经 1:47:4:head:1。证据（a1012067 上重跑）：脉经 cut-2e-frame 0.9167→0.9444；cut-lr-frame 六书 frame 0、cut 只两格已登记（史記 42:2:2:2、朱楓林集 mbj 那格）；整册开/关：朱楓林集册1 113 页 0 页变，全上古文010 180 页 4 格变（都收掉框内界行、看图 4/4 变好），p170:10:3 与关着一致。
+- PATCH（CV2／MJ 脉经 19 格，缺省关，按页开）：`column_warp.edge_expand_flat_bar`、`row_segment.manual_follow_window`、`cell_shrink.manual_fit_clamp`、`cell_shrink.side_rule_trim.max_comp_w`。edge_expand_flat_bar 0.25、max_comp_w 0.02 待 cut-bench 对照（#30235–#30264）变坏 0 再议缺省开；manual_fit_clamp 有伤笔风险，保持按页开。
+- PATCH（GM4）：`frame_detect.circle_recall` 二遍圈只收框住恰好一个大字格的（v0.12.10 版在夹注小字上出大量假圈，**v0.12.10 上不要开**）；康熙03 整册试跑圈 112→135、旧圈不丢、新增 23 个 19 真 4 假（假圈读不出或分数 ≤0.52，须进待审）。缺省关、code_equiv 已登。
+- PATCH（12-22，汉书02线）：`seg_screen_run` 卷首题列（`cover_tpl` 旗）不查「漏切tail」与「对位串错」：cover_tpl_dp 一字一格切对了，列尾版心／印章噪点被报漏切、参校本卷首叶不同被报串错，整册 P1 轮检误挡（汉书38:2:2、40:2:1）；非题列检出不变。筛查属 eval，不进步骤指纹。
 
 ## [0.12.10] - 2026-12-22
 
