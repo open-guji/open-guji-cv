@@ -457,8 +457,8 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "rulings_UidLedger": ("feedback.rulings", "UidLedger"),
     "vis_ask_patch": ("ops.vis_ask", "patch_for_ask"),
     # 格位表与页钉位对账（manager `guji job precheck`，CV2 12-22）：daizhige 语料读口、row_offset 钉位现算行
-    "daizhige_load_records": ("utils.daizhige", "load_records"),
-    "shifted_pin_rows": ("steps.row_segment_pagemap", "shifted_pin_rows"),
+    "daizhige_mod": ("utils.daizhige", None),
+    "row_segment_pagemap_mod": ("steps.row_segment_pagemap", None),
 }
 
 __all__ = sorted(_EXPORTS)
