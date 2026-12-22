@@ -305,3 +305,13 @@ def test_ondemand_3c_conflicts(monkeypatch):
     assert preflight._cand_ondemand_problems(None, steps) == []      # 按需没开＝不管
     on.update({("glyph_candidate_late", "enabled"), ("glyph_analyzer", "enabled"), ("glyph_final", "enabled")})
     assert preflight._cand_ondemand_problems(None, steps) == []      # 正确配法
+
+
+def test_ondemand_conflicts_also_found_on_single_step_run(monkeypatch):
+    """只跑 glyph_candidate_late 一步（steps 里没有别的步）也要查出读 3c／全格同开（脉经 2 真跑时漏过一次）。"""
+    monkeypatch.setattr(preflight, "_glyph_candidate_missing", lambda: None)
+    on = {("glyph_candidate_late", "enabled"), ("glyph_candidate", "enabled"), ("char_decide", "read_3c"),
+          ("glyph_final", "enabled"), ("glyph_analyzer", "enabled")}
+    monkeypatch.setattr(preflight, "_params", lambda eng, step, field: True if (step, field) in on else None)
+    joined = "\n".join(preflight._cand_ondemand_problems(None, ["glyph_candidate_late"]))
+    assert "二选一" in joined and "char_decide.read_3c" in joined
