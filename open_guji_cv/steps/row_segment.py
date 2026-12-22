@@ -1545,7 +1545,7 @@ class RowSegmentParams(BaseModel):
     cover_tpl_max_cell_cost: float = 0.95  # 单字窗代价上限
     cover_tpl_head_cap: float = 1.4        # 首尾格高上限 / em
     cover_tpl_max_out: float = 0.25        # 首窗之上／末窗之下「字的笔画块」墨量占比上限（印泥碎点不算），超了＝窗漏掉列首／列尾真字；只对 ≥8 字的列用（大字短题名列印泥大斑块会把它拉到 0.2–0.6）
-    cover_tpl_max_bar: float = 2.5         # 列里有高于 此×em 的细长竖条连通块（宽 <0.5em，版框／界行残条，`tpl_dp.thin_bar`）＝窗会落在竖条上、不是字，不用；0＝不查
+    cover_tpl_max_bar: float = 8.0         # 列里有高于 此×em 的细长竖条连通块（好列也有 3 字身高的窄印泥条，汉书 40:2:1 3.12，三国志 08:9:1 的版框黑条 16）（宽 <0.5em，版框／界行残条，`tpl_dp.thin_bar`）＝窗会落在竖条上、不是字，不用；0＝不查
     cover_tpl_shift_margin: float = 0.03   # 邻列参校字串的平均代价比本列低这么多＝参校本错了一列，不用
     cover_tpl_gain: float = 0.05           # DP 的平均窗代价比格网切的低这么多才换（格网切格数≠字数视为更差）；谁更解释本列的墨谁赢
     cover_tpl_always: bool = False         # True＝DP 过了其余守卫就换，不比格网切的代价（试验）
