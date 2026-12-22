@@ -228,10 +228,10 @@ def _cfg_with_hold(tmp_path, monkeypatch, keys):
     monkeypatch.setattr("open_guji_cv.core.workspace.ws_config_dir", lambda *a, **k: cfg)
 
 
-def test_dianben_nine_held_five_folded(tmp_path, monkeypatch):
-    """殿本 9 格保刻形（名单点名）、另 5 格（刻形就是人裁字，如 09:145:3:13 宮）按人裁认名生效；没有一刀切的异体组守卫。"""
-    held_keys = ["22:26:4:14", "29:147:9:11", "30:114:7:10", "63:58:9:12", "68:213:7:8", "74:50:3:12", "77:2:7:14", "91:29:7:18", "95:54:6:3"]
-    free_keys = ["09:145:3:13", "13:97:7:14a", "31:180:9:13", "56:116:5:10", "66:25:4:7"]
+def test_dianben_hold_list_content_decides_held_vs_folded(tmp_path, monkeypatch):
+    """殿本：名单点名的格兜底不认名（保刻形／待审），名单外的格按人裁认名；名单怎么改都按名单内容判，不写死几格几格。"""
+    held_keys = ["22:26:4:14", "29:147:9:11", "09:145:3:13", "13:97:7:14a"]
+    free_keys = ["66:25:4:7", "31:181:9:13"]
     rows = [_row(f"cr:{i}", "0" + k.split(":")[0], "0" + k, level="human", value="隱", u=i + 1) for i, k in enumerate(held_keys + free_keys)]
     fb = _setup(tmp_path, monkeypatch, [k.split(":")[0] for k in held_keys + free_keys], {"a.jsonl": rows})
     _cfg_with_hold(tmp_path, monkeypatch, held_keys)
