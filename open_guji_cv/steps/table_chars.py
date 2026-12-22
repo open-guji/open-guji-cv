@@ -51,9 +51,24 @@ class TableCharsStep(Step):
         if res is None:
             return {"table_char_index": PageChars(page=page, columns=[])}
         pc, patches = res
+        pc = pc.model_copy(update={"table_src": self._src(ctx, page)})
         for key, img in patches.items():
             ctx.cache.put(ctx.book.id, "table_char_patch", key, img)
         return {"table_char_index": pc}
+
+    def _src(self, ctx: RunContext, page: int) -> dict:
+        """重画所需的三样：原图文件 sha256、代码指纹与版本、参数（步参数＋切格参数）。"""
+        import dataclasses
+        import hashlib
+        from ..core.engine import code_hash
+        from ..impl.table.table_cut import TableCutParams
+        try:
+            sha = hashlib.sha256(ctx.book.raw_path(page).read_bytes()).hexdigest()
+        except OSError:
+            sha = None
+        return {"img_sha256": sha, "code": code_hash(self, ctx.book), "version": self.spec.version,
+                "params": {"step": ctx.params_for(self).model_dump(mode="json"),
+                           "cut": dataclasses.asdict(TableCutParams())}}
 
     def render(self, ctx: RunContext, kind_id: str, key: str) -> np.ndarray:
         """缓存丢了就整页重算，取这个键的字块。"""

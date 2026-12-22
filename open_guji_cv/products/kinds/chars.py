@@ -102,6 +102,10 @@ class PageChars(BaseModel):
     只取第一个同号列。空表**不落盘**（见下），没开 `alt_cut` 的产物逐字节不变。"""
 
     col_x: dict[str, float] = Field(default_factory=dict)
+    table_src: dict | None = None
+    """表格页适配器的出处（CV0 12-22：补丁包不带表格字块、要用时重画，须能重画出一样的）：`{img_sha256: 原图文件 sha256,
+    code: table_chars 步的代码指纹, version: 步版本, params: {step: 步参数, cut: 切格参数}}`。只有 `table_chars` 写，
+    None 不落盘（正文页产物逐字节不变）。"""
     strip_x: dict[str, float] = Field(default_factory=dict)
     """半文半表页的列位置（doc/formats/table_cells.md 5a）：`col_x`＝正文列框右沿、`strip_x`＝表带右沿，右上原点页坐标
     x_tr（小＝靠右＝先读），键是列号／带号的字符串；传给 `clustering.ids.page_col_rank`。只在页上有表格列时由适配器写，
@@ -111,7 +115,7 @@ class PageChars(BaseModel):
     def _drop_empty_alt(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("alt_columns", "col_x", "strip_x"):
+            for k in ("alt_columns", "col_x", "strip_x", "table_src"):
                 if not d.get(k):
                     d.pop(k, None)
         return d

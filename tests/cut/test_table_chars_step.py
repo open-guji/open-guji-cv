@@ -83,3 +83,13 @@ def test_upstream_includes_table_chars_only_when_in_pipeline():
     assert "table_chars" in p.upstream("glyph_match")
     q = Pipeline(id="t", title="t", steps=["border_detect", "cell_shrink", "glyph_match"])
     assert "table_chars" not in q.upstream("glyph_match")
+
+
+def test_table_src_recorded_and_dropped_when_none(tmp_path):
+    from open_guji_cv.core.step import STEPS
+    from open_guji_cv.products.kinds.chars import PageChars
+    assert "table_src" not in PageChars(page=1, columns=[]).model_dump()
+    ctx, _ = _ctx_with_table(tmp_path)
+    src = STEPS["table_chars"].run_page(ctx, 1)["table_char_index"].table_src
+    assert set(src) == {"img_sha256", "code", "version", "params"} and len(src["code"]) == 16
+    assert set(src["params"]) == {"step", "cut"} and src["version"] == "1.0"

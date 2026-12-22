@@ -569,7 +569,8 @@ class RunContext:
         col_x = {str(c.col): min(r.bbox_page[0] for r in c.chars if r.bbox_page) for c in body.columns
                  if any(r.bbox_page for r in c.chars)}
         return body.model_copy(update={"columns": [*body.columns, *tab.columns], "col_x": col_x,
-                                       "strip_x": dict(tab.strip_x)})
+                                       "strip_x": dict(tab.strip_x),
+                                       "table_src": tab.table_src})
 
     def _product(self, kind_id: str, page: int) -> Any:
         step = self.producer(kind_id)
