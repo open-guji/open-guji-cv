@@ -176,17 +176,27 @@ def select_frame_pair(pool: list[LineMatch], n_lines: int, col_pitch: float | No
             key = (support(a, b), min(a.proj, b.proj) if half_rules else a.proj + b.proj)
             if best is None or key > best[0]:
                 best = (key, a, b)
-    if best is not None and col_pitch is not None and not half_rules and best[2].width > BAND_END_WIDTH_X * max_width \
-            and best[2].score < BAND_END_MAX_SCORE:
-        # 右端点是又宽又弱的字带（001 p8 右缘 3398 宽 125 分 13；p76 3414 宽 119 分 60）：真版框是它外侧约一列距内的细实线
-        # （3521 宽 6 分 507），隐含列距仍在容差内就换过去
-        a_, b_ = best[1], best[2]
-        outs = [r for r in thin if b_.position + 0.3 * col_pitch < r.position <= b_.position + 1.3 * col_pitch
-                and r.score >= BAND_END_RULE_SCORE and abs((r.position - a_.position) / n_gap - col_pitch) <= pitch_tol_frac * col_pitch]
-        if outs:
-            r_ = min(outs, key=lambda r: abs((r.position - a_.position) / n_gap - col_pitch))
-            return a_, r_
     return None if best is None else (best[1], best[2])
+
+
+def band_end_outer_rule(pool: list[LineMatch], a: LineMatch, b: LineMatch, n_lines: int, col_pitch: float | None,
+                        *, min_score: float = GRID_MIN_SCORE, max_width: float = GRID_MAX_WIDTH,
+                        pitch_tol_frac: float = GRID_PITCH_TOL) -> LineMatch | None:
+    """版框对右端 `b` 是又宽又弱的字带时，返回它外侧约一列距内的细实线（否则 None）。
+
+    001 p8 右缘 3398 宽 125 分 13、p76 3414 宽 119 分 60：真版框是外侧的细实线（3521 宽 6 分 507）。
+    **只换右端点，内部槽位仍按原版框对排**（12-22 CV2 核出：连带槽位一起平移，p76 无印线、列网整体右移 24–87px，
+    字中心偏窗中心 +33…+56、列格数丢字）。换过去的隐含列距仍须在容差内。"""
+    if col_pitch is None or b.width <= BAND_END_WIDTH_X * max_width or b.score >= BAND_END_MAX_SCORE:
+        return None
+    n_gap = n_lines - 1
+    outs = [r for r in pool if is_thin_rule(r, min_score, max_width)
+            and b.position + 0.3 * col_pitch < r.position <= b.position + 1.3 * col_pitch
+            and r.score >= BAND_END_RULE_SCORE
+            and abs((r.position - a.position) / n_gap - col_pitch) <= pitch_tol_frac * col_pitch]
+    if not outs:
+        return None
+    return min(outs, key=lambda r: abs((r.position - a.position) / n_gap - col_pitch))
 
 
 def verify_slots(mask: np.ndarray, left: LineMatch, right: LineMatch, n_lines: int,
@@ -554,6 +564,8 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
         return pool, [False] * len(pool)
 
     a, b = pair
+    outer_end = None if half_rules else band_end_outer_rule(pool, a, b, n_lines, col_pitch, min_score=min_score,
+                                                           max_width=max_width, pitch_tol_frac=pitch_tol_frac)
     if fat_edge:
         thin = [r for r in pool if r.width <= GRID_MAX_WIDTH and r.score >= min_score]
         a = refit_fat_edge(mask, a, "right", thin, alpha, hyst)
@@ -590,5 +602,9 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
         lines = verify_slots(mask, a, b, n_lines, bank, slot_tol=slot_tol,
                              min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst,
                              wide_tol_frac=WIDE_RULE_TOL_FRAC if text_fit else 0.0)
-    return _maybe_fit(*interpolate_missing(lines))
+    out, filled = _maybe_fit(*interpolate_missing(lines))
+    if outer_end is not None:        # 换端点放在补验／文本拟合之后，内部线不跟着平移
+        out = list(out)
+        out[-1], filled[-1] = outer_end, False
+    return out, filled
 
