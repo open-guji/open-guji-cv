@@ -856,10 +856,12 @@ def _near_pair_confusable(a: str | None, b: str | None, vmap) -> bool:
 
 
 #: `witness3_near_pair_hold` 不管的字对：12-22 补判（后汉书、三国志、汉书、史記、全唐文 2,738 个 witness3 放行格，三路文意盲判＋
-#: 判不同格看图复核，见 ai-team domain/CV/CV4/witness3-易混-1222/）里可判格 ≥19 而「文意与图都判现放行字错」为 0 的字对。
+#: 判不同格看图复核，见 ai-team domain/CV/CV4/witness3-易混-1222/）里可判格 ≥19、文意判现放行字错为 0、且每对抽 10 格看图（AI 看图，
+#: 只当 1× 复核）全与现放行字一致的字对；太大另有人点 11 格＋看图 16 格全对（CV3）。侯候（抽看 5/9 不一致）、木本、草革（9/10 不一致）、
+#: 偏徧（图上分不出）不放。
 #: 只放这些，其余易混对（含日曰、戌戍 等文意组）仍留待审，走 3a 文意判。样本小、含人名多的对（睢雎、祇祗、毌母、且旦）不放。
 _WITNESS3_NEAR_PAIR_EXEMPT = frozenset(frozenset(x) for x in (
-    "艮良", "玉王", "侯候", "木本", "司同", "十千", "偏徧", "大太", "草革"))
+    "艮良", "玉王", "司同", "十千", "大太"))
 
 
 def _witness3_near_pair_hold(lib: str | None, ref: str | None, m, min_cov: float, vmap) -> dict | None:
