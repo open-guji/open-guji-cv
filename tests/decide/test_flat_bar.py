@@ -99,7 +99,7 @@ def test_pass_thick_bar_context_without_ref():
             return NS(chars=[NS(id="v:1:1:5")], coord=[])
         return {"columns": _cols(cells)}
     ctx = NS(product=prod, log=lambda m: None)
-    a, b = _rec("v:1:1:4", "一", channel="context"), _rec("v:1:1:5", "一", channel="context")
+    a, b = _rec("v:1:1:4", "一", channel="group_flow"), _rec("v:1:1:5", "一", channel="context")
     n = _flat_bar_pass(ctx, 1, [NS(chars=[a, b])])
     assert n == 1 and not a.admit and a.evidence["flat_bar"] == ["thick_bar"] and b.admit
 

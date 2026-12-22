@@ -35,6 +35,7 @@
 """
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 
 
@@ -239,3 +240,42 @@ def noref_cols(norm: list[tuple], window: str, ops: list[tuple], *, anchor_min: 
     for i, (col, *_rest) in enumerate(norm):
         by_col.setdefault(col, []).append(i)
     return sorted(c for c, ix in by_col.items() if sum(i in inside for i in ix) >= col_frac * len(ix))
+
+
+# ── 固定署名行（fixed_lines，CV4 2026-12-22）─────────────────────────────────────────────────────────────
+@functools.lru_cache(maxsize=1)
+def fixed_lines_table() -> tuple[str, ...]:
+    """`config/dicts/fixed_lines.txt`：卷首固定文字（如全上古文每卷首的「烏程嚴可均校輯」），一行一句，`#` 注释。"""
+    from ..cv_root import cv_root
+    p = cv_root() / "config" / "dicts" / "fixed_lines.txt"
+    if not p.exists():
+        return ()
+    return tuple(ln.split("\t")[0].strip() for ln in p.read_text(encoding="utf-8").splitlines()
+                 if ln.strip() and not ln.startswith("#"))
+
+
+def fixed_line_cells(slots, have: set, book: str, page: int, lines, *, min_same: int = 4):
+    """列首几格读字与某句固定文字按位置对上 ≥`min_same` 个、且这几格一个对位字都没有 → [(格号, 固定文字该位的字, 读字)]。
+
+    `slots`＝`slots_from_evidence` 的 (列, slot, sub, 读字)；只看正文整格（sub 空），按 slot 序取列首 len(句) 格；
+    格数不足、有一格已有对位字（`have`）就不判。纯函数。"""
+    cols: dict[int, list] = {}
+    for col, slot, sub, ch in slots:
+        if not sub:
+            cols.setdefault(col, []).append((slot, ch))
+    out = []
+    for col, cells in cols.items():
+        cells.sort()
+        for ph in lines:
+            n = len(ph)
+            if len(cells) < n or min_same <= 0 or min_same > n:
+                continue
+            head = cells[:n]
+            ids = [f"{book}:{page}:{col}:{sl}" for sl, _ in head]
+            if any(i in have for i in ids):
+                continue
+            if sum(1 for (_, ch), c in zip(head, ph) if ch == c) < min_same:
+                continue
+            out += [(i, c, ch) for i, (_, ch), c in zip(ids, head, ph)]
+            break
+    return out
