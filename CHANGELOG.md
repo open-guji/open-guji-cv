@@ -10,6 +10,7 @@
 
 ## [未发版]
 
+- PATCH（只改评测，不碰 Step，指纹无变化；CV4 12-22，殿本 decide-groups wrong_admit=1 的成因）：`decide-groups` 吃 decide 打分行时，`canon_flip` 记了「按本书码位表算同字」的格（殿本 01:2:5:11 策→䇿），组分类仍按字面比、记成放错字，与 decide（score_rev 6）口径不一致。`group_score.anchored_inputs` 对 canon_flip 且 decide 判放对／拦住·首选对的格，产物字改记为金标字；日曰、己已巳等 FOLD 同字没有 canon_flip，不改写。decide-groups `score_rev` 5→6（殿本 n=171：wrong_admit 1→0，其余不变；不可与旧值直比，需重标基线）。测试 `tests/eval/test_group_anchored_canon.py`。
 - PATCH（CV4 12-22，审 CV3「3c 按需挪到定字后」方案时查出；**指纹变更：align_ref 代码改动，`fuzzy_replace` 关着的册产物逐字节不变**）：`align_ref._fuzzy_fill` 取 3c 候选原先是不声明的隐藏依赖（`_opt(ctx,"glyph_candidate")`，不看 `read_3c`、不进指纹）。现在 `fuzzy_replace` 开着就把 `glyph_candidate` 声明进 `optional_consumes_when`（`fuzzy_3c_on`，进指纹、要排在 3c 之后）；读到 `trigger` 不为空的稀疏 3c（按需 3c，CV3 约定）直接报错，不当「没候选」静默跳过。`fuzzy_replace` 缺省关（09c79fc），只有开它的册（康熙字典）受影响。
 - PATCH（CV1 12-22，用户令修复开关缺省开；**指纹变更：border_detect 起过期**，出过 v0.1 的册不重跑）：`border_detect.col_ink_recenter` 缺省改 0.07（关写 0，显式 0 不进 dump；开着 dump 带 `col_ink_recenter_rev`，`seg.ink_center.INK_CENTER_REV`＝5）。只对网格模式（column_grid）生效：界行是发丝淡线、验线抓到字笔画的页（全上古文 023：页分>0.07 且界行斜率抖动>0.03，或列宽出带/交叉≥3 列）按字墨重定界行；界行穿字密度低（真发丝线，024 p10 型）、重定后穿字密度没降、非 body 页型（康熙 v20 p1 书衣型）都不动。证据：全上古文 023 全册 180 页只动 21 页（目标 18＋4/10/161 本就偏的页），偏移（CV2 口径）22 页均 0.109→约 0.075，其余页逐位不变；024 p10/40/48/80、康熙 v03/v20 正文页、殿本 18 点名页 0 变。非网格书走不到该代码，layout_bench 未单跑。
 

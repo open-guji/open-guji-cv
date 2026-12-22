@@ -132,7 +132,10 @@ def anchored_inputs(rows: Iterable[dict]) -> tuple[list[dict], dict[str, dict[st
     for r in rows:
         if r.get("outcome") == "缺格" or not r.get("truth"):
             continue
-        cells.append({"id": r["id"], "char": r.get("algo"), "admit": str(r["outcome"]).startswith("放"), "channel": r.get("rule")})
+        ch = r.get("algo")
+        if r.get("canon_flip") and r["outcome"] in ("放对", "拦住·首选对"):
+            ch = r["truth"]      # 本书码位表下算同字（decide 打分行已按 config/codepoints.yaml 规范化，canon_flip 记了翻转）；组分类按字面比，须同口径（殿本 策→䇿，12-22）
+        cells.append({"id": r["id"], "char": ch, "admit": str(r["outcome"]).startswith("放"), "channel": r.get("rule")})
         labels[r["id"]] = {"shape": r["truth"]}
     return cells, labels
 
