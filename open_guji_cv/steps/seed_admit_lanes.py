@@ -553,7 +553,9 @@ def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
 
 
 def _iron_near_pair_pass(ctx: RunContext, page: int, out: list, mmap_raw: dict, amap: dict,
-                         pairs: frozenset, gap: float, dmap: dict | None = None, ctx_margin: float = 0.10) -> int:
+                         pairs: frozenset, gap: float, dmap: dict | None = None, ctx_margin: float = 0.10,
+                         any_gap: float = 0.0, any_min: float = 0.99, any_skip: frozenset = frozenset(),
+                         ordinal_chars: str = "", ordinal_prev: str = "") -> int:
     """铁证近形对近平手闸（只降级，CV4 2026-12-22，康熙03 正／止、氐／氏、本／木 四格错放；`SeedAdmitParams.iron_near_pair_gate`，缺省开）。→ 降级格数。
 
     已放行、通道是 `iron`、非人裁的格：放行字与库候选里的**近形对伴字**（`pairs`：日曰、日目、己已巳、予子、氏氐、木本、正止、末未）
@@ -561,39 +563,59 @@ def _iron_near_pair_pass(ctx: RunContext, page: int, out: list, mmap_raw: dict, 
     这类字形分不开：铁证用别格人裁刻例比对，刻例若被框裁了笔画（康熙03 正≈止），谁先跨 0.99 是噪声；整理本与放行字一致才算有独立证据。
     先交文意：`dmap`（4b context_decide 的这格，`source=context` 的真文意，库判同 db_same 不算）排第一的字就是放行字、且 margin ≥ `ctx_margin`，或字组解（`evidence.group`：decision=keep、pick=放行字、有强证据的 ctx 解 why=agree）→ 文意站放行字这边，放回不拦。
     形能分的对（大太、千干）不在 `pairs`：抽样 11/11 放行都对。排在各放行通道之后（`holds_phase`），人裁、人钉不动。
-    待审原因落 `near_form_guard`（不新增原因码），疑问码 `iron_near_pair`，`evidence.iron_near_pair={partner, gap, ref}`。"""
+    待审原因落 `near_form_guard`（不新增原因码），疑问码 `iron_near_pair`，`evidence.iron_near_pair={partner, gap, ref}`。
+
+    推广（CV4 2026-12-22，脉经1 第十二～十五 四格十被放成干；`any_gap>0` 才开，`SeedAdmitParams.iron_pair_gap`）：不限字对表——候选里**任何**另一个字 cov≥`any_min`（＝铁证的
+    「两个人裁字都像」路径，iron 靠成对判别二选一）且与放行字 cov 差 <`any_gap`，同样判（整理本对位字＝放行字、文意站放行字、字组 ctx 强证据这三个放回条件照旧）；
+    `any_skip`（己已巳）不进：归文意。`ordinal_chars`／`ordinal_prev`：放行字在 `ordinal_chars`（干千）且同列前一格是 `ordinal_prev`（第卷）→ 序数位，一律退回待审
+    （「第十」「卷十」是固定搭配，十／干千 形近，不靠字形放）。`evidence.iron_near_pair.any=True／ordinal=True` 记下是哪一条。"""
     n = 0
     hits: list[str] = []
     for col in out:
+        prev_ch = ""
         for rec in col.chars or []:
+            prev, prev_ch = prev_ch, ((rec.char or "") if not getattr(rec, "sub", None) else prev_ch)
             if not rec.admit or rec.channel != "iron" or rec.provenance == "human" or not rec.char:
                 continue
             m = mmap_raw.get(rec.id)
             cands = [(c, float(v)) for c, v in ((m.candidates if m is not None else None) or ()) if c]
-            if not cands:
+            ordinal = bool(ordinal_chars and rec.char in ordinal_chars and prev and prev in ordinal_prev and not getattr(rec, "sub", None))
+            if not cands and not ordinal:
                 continue
-            own = dict(cands).get(rec.char, cands[0][1])
+            own = dict(cands).get(rec.char, cands[0][1]) if cands else 0.0
             near = [(c, v) for c, v in cands if c != rec.char and frozenset((rec.char, c)) in pairs]
+            is_any = False
+            if not near and any_gap > 0:
+                near = [(c, v) for c, v in cands
+                        if c != rec.char and v >= any_min and own - v < any_gap and frozenset((rec.char, c)) not in any_skip]
+                is_any = bool(near)
+            if ordinal and not near:
+                near, is_any = [(prev, own)], False      # 序数位：没有近形伴字也退（伴字栏记前一格）
             if not near:
                 continue
             partner, pv = max(near, key=lambda t: t[1])
-            if own - pv >= gap:
+            if not ordinal and own - pv >= (any_gap if is_any else gap):
                 continue
             ref = (amap.get(rec.id) or (None,))[0]
-            if ref == rec.char:
+            if ref == rec.char and not ordinal:
                 continue
             d = (dmap or {}).get(rec.id)
             rk = getattr(d, "ranked", None) or []
             # source=db_same 是库判同（ranked 只有放行字、margin 固定 1.0），不是文意证据，不算（康熙03 氐／本 两格就是这样）
-            if (rk and rk[0] and rk[0][0] == rec.char and getattr(d, "source", "") == "context"
+            if (not ordinal and rk and rk[0] and rk[0][0] == rec.char and getattr(d, "source", "") == "context"
                     and float(getattr(d, "margin", 0.0) or 0.0) >= ctx_margin):
                 continue                        # 文意一致：放回
             g = (rec.evidence or {}).get("group") or {}
-            if (g.get("pick") == rec.char and g.get("decision") == "keep"
+            if (not ordinal and g.get("pick") == rec.char and g.get("decision") == "keep"
                     and any(sv.get("solver") == "ctx" and sv.get("strong") and sv.get("why") == "agree"
                             and sv.get("char") == rec.char for sv in g.get("solvers") or ())):
                 continue                        # 字组文意解（ctx 强证据）站放行字这边：放回（殿本 64:133:2:8b「家藏本」）
-            rec.evidence = {**(rec.evidence or {}), "iron_near_pair": {"partner": partner, "gap": round(own - pv, 4), "ref": ref}}
+            info = {"partner": partner, "gap": round(own - pv, 4), "ref": ref}
+            if is_any:
+                info["any"] = True
+            if ordinal:
+                info["ordinal"] = True
+            rec.evidence = {**(rec.evidence or {}), "iron_near_pair": info}
             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["iron_near_pair"]))
             _demote(rec, "iron_near_pair")
             hits.append(f"{rec.id}「{rec.char}」≈「{partner}」")
