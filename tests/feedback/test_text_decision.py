@@ -41,6 +41,28 @@ def test_row_columns():
     assert (inp["level"], inp["confirmed"], inp["by"]) == ("human", True, "anon:sheldon")
 
 
+def test_row_book_follows_key_head(caplog):
+    """表行 book 取格键首段（Worker 要 book＝cellKey 首段，Web #261）；target.book 填成书 ID 时提示一行，读回事件不变。"""
+    import copy
+    import logging
+    e = copy.deepcopy(RICH)
+    e["target"]["book"] = "988mhdsvsz"                      # 康熙 12-17 console 批：target.book 是书 ID
+    with caplog.at_level(logging.WARNING, logger="open_guji_cv.core.decision_rows"):
+        r = event_dict_to_row(e, "w")
+    assert r["book"] == "01" and "不一致" in caplog.text
+    assert row_to_event_dict(json.loads(json.dumps(r, ensure_ascii=False))) == e     # 原值照存 _ev，读回不变
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="open_guji_cv.core.decision_rows"):
+        assert event_dict_to_row(RICH, "w")["book"] == "01"                         # 一致：不提示
+        e2 = copy.deepcopy(RICH)
+        del e2["target"]["book"]
+        assert event_dict_to_row(e2, "w")["book"] == "01"                           # 没填：取首段，不提示
+    assert caplog.text == ""
+    e3 = copy.deepcopy(RICH)
+    e3["target"].update(key="card-171", book="vol02")                               # 键不带冒号才用 target.book
+    assert event_dict_to_row(e3, "w")["book"] == "vol02"
+
+
 def test_web_row_without_envelope():
     base = {"id": "w_0123456789abcdef", "book": "01", "unit": "cell", "u": 9, "cell_key": "01:1:1:1", "kind": "confirm",
             "value": "之", "submitted_by": "member:K", "source": "web_vote", "batch": "", "ts": "2026-12-12T00:00:00Z",
