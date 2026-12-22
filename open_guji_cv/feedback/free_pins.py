@@ -31,3 +31,4 @@ def resolved_free_pins(book: str) -> dict[tuple[int, int], list[dict]]:
             continue
         out[(it.anchor.page, it.anchor.col)] = cells
     return out
+

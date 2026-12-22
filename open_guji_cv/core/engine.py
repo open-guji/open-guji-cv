@@ -403,7 +403,7 @@ def _self_payload(step: Step, book: BookSpec, ph: str) -> dict:
 
 def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None = None) -> dict[str, str]:
     """按页进指纹的键：参校本形态（`ref_profile`）、页级开关表（`page_switch`，`core/page_switch.py`）、
-    按页型回拉先验时本页是否职名页（`period_kind`）。没有就空，指纹逐位不变。"""
+    按页型回拉先验时本页是否职名页（`period_kind`）、free 版式按列钉子的页摘要（`free_pins`，只 cell_cut 且 col_pins 开着）。没有就空，指纹逐位不变。"""
     from .page_switch import token as _ps_token
     out = {}
     pk = period_kind_token(params, book, page)
@@ -415,6 +415,11 @@ def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None
     ps = _ps_token(book, step.spec.id, page)
     if ps:
         out["page_switch"] = ps
+    if step.spec.id == "cell_cut" and getattr(params, "col_pins", False):    # free 版式按列钉字界（钉子是裁决表数据，按页摘要进指纹）
+        from .free_pins_token import page_pins_token
+        fp = page_pins_token(book.id, page)
+        if fp:
+            out["free_pins"] = fp
     return out
 
 
