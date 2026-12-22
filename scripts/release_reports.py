@@ -46,7 +46,7 @@ def fp_steps(base: str, head: str) -> dict[str, list[str]]:
 
 def decide_freshness(base: str) -> list[str]:
     """四书 decide 族在 bench_runs 里有没有不早于 base 的数；读不到也提醒。
-    只认有结论（ok／regressed）且没被 manager 判成不可比／无基线的行（comparable=false 不算跑过；旧行没这个字段照旧算）。"""
+    只认有结论（ok／regressed）且没被 manager 判成不可比／无基线的行（result.comparable.ok=false 不算跑过；旧行没这个字段照旧算）。"""
     tok = os.environ.get("GUJI_DATA_TOKEN_READ")
     if not tok:
         return ["提醒：没有 GUJI_DATA_TOKEN_READ，四书 decide 新鲜度没查"]
@@ -54,15 +54,26 @@ def decide_freshness(base: str) -> list[str]:
     books = ",".join(f"'{b}'" for b in DECIDE_BOOKS)
     benches = ",".join(f"'{b}'" for b in DECIDE_BENCH)
     r = requests.post("https://data.open-guji.com/v1/sql", timeout=60, headers={"Authorization": "Bearer " + tok},
-                      json={"query": {"sql": f"SELECT book, bench, cv, published_at FROM bench_runs WHERE book IN ({books}) "
+                      json={"query": {"sql": f"SELECT run_id, book, bench, cv, published_at FROM bench_runs WHERE book IN ({books}) "
                                              f"AND bench IN ({benches}) AND status IN ('ok', 'regressed') "
-                                             f"AND COALESCE(json_extract(result, '$.comparable'), 1) NOT IN (0, 'false') "
                                              f"ORDER BY published_at", "params": []}})
     r.raise_for_status()
     d = r.json()
     rows = [dict(zip(d["columns"], x)) for x in d.get("rows") or []]
     vk = lambda v: tuple(map(int, m.groups())) if (m := re.match(r"^v?(\d+)\.(\d+)\.(\d+)$", str(v or "").strip())) else None
     b0 = vk(base)
+    # 可比性在 result.comparable.ok（manager ≥0.8.83）；result 是大字段，只按 run_id 取 ≥base 的那几行
+    cand = [x["run_id"] for x in rows if vk(x["cv"]) and b0 and vk(x["cv"]) >= b0]
+    bad = set()
+    if cand:
+        ids = ",".join("'" + i.replace("'", "''") + "'" for i in cand[-200:])
+        r2 = requests.post("https://data.open-guji.com/v1/sql", timeout=60, headers={"Authorization": "Bearer " + tok},
+                           json={"query": {"sql": f"SELECT run_id, json_extract(result, '$.comparable.ok') ok FROM bench_runs "
+                                                  f"WHERE run_id IN ({ids})", "params": []}})
+        r2.raise_for_status()
+        d2 = r2.json()
+        bad = {x[0] for x in d2.get("rows") or [] if x[1] in (0, False, "false")}
+    rows = [x for x in rows if x["run_id"] not in bad]
     msgs = []
     for bid, name in DECIDE_BOOKS.items():
         ok = [x for x in rows if x["book"] == bid and vk(x["cv"]) and b0 and vk(x["cv"]) >= b0]
