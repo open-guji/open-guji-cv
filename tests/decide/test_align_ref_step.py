@@ -142,10 +142,10 @@ def test_lib_gate_near_keeps_same_group_pairs_only(tmp_path, monkeypatch, ws):
     开了不丢参照字（交收尾按字组判）；组外的「山」/「字」照丢；缺省关时两处都丢（行为不变）。"""
     from open_guji_cv.groups.registry import groups_of
     from open_guji_cv.steps.align_ref import AlignRefParams as P
-    assert {g.id for g in groups_of("干")} & {g.id for g in groups_of("千")}
+    assert {g.id for g in groups_of("大")} & {g.id for g in groups_of("太")}
     assert not ({g.id for g in groups_of("山")} & {g.id for g in groups_of("字")})   # 宇／字 已进形近字组登记表（p:宇字，2026-12-16 起 lib_gate_near 也认），改用组外的 山
-    col = "文山華殿大學士臣紀昀等奉敕撰干欽定四庫全書總目卷一"
-    ref = ("文字華殿大學士臣紀昀等奉敕撰千欽定四庫全書總目卷一經部易類一") * 30
+    col = "文山華殿大學士臣紀昀等奉敕撰大欽定四庫全書總目卷一"
+    ref = ("文字華殿大學士臣紀昀等奉敕撰太欽定四庫全書總目卷一經部易類一") * 30
     corpus = tmp_path / "ref.txt"; corpus.write_text(ref, encoding="utf-8")
 
     def run(near: bool):
@@ -162,7 +162,7 @@ def test_lib_gate_near_keeps_same_group_pairs_only(tmp_path, monkeypatch, ws):
     assert 2 not in got and 15 not in got and ar.n_lib_dropped == 2
     ar, got = run(True)
     assert 2 not in got, "组外照丢"
-    assert got.get(15) == ("千", "replace") and ar.n_lib_dropped == 1
+    assert got.get(15) == ("太", "replace") and ar.n_lib_dropped == 1
 
 
 def test_edge_and_near_switches_off_by_default_keep_params_hash():
@@ -606,3 +606,10 @@ def test_edge_noref_needs_some_anchored_page(tmp_path, monkeypatch, ws):
     """整册一页都锚不上（语料没配好）不认，仍报原来的失败。"""
     ctx = _edge_ctx(tmp_path, monkeypatch, alien=(1, 2, 3, 4, 5))
     assert not STEPS["align_ref"].run_page(ctx, 1)["align_ref"].ref_kind
+
+
+def test_lib_gate_near_excludes_wenyi_group_pairs():
+    """文意组（千干、日曰、未末…，groups.wenyi）按上下文判：lib_gate_near 开着也不当「同组放过」（CV3 12-22 文意判 16:107:2:9 千→干 放错）。"""
+    from open_guji_cv.steps.align_ref import _same_group_near
+    assert not _same_group_near("干", "千") and not _same_group_near("日", "曰") and not _same_group_near("未", "末")
+    assert _same_group_near("大", "太") and _same_group_near("主", "王")        # 非文意组的形近对照旧

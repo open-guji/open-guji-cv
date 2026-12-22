@@ -1087,6 +1087,8 @@ class AlignRefStep(Step):
                    "open_guji_cv.groups.registry",
                    # 2026-12-16 补登记（CV3，_same_group 并认形近字组登记表）。指纹靠 code_equiv.SPLITS 不变
                    "open_guji_cv.groups.near_registry",
+                   # 2026-12-22 补登记（CV4，lib_gate_near 排除文意组：_same_group_near import groups.wenyi）。关时产物逐字节不变；指纹变更已在 CHANGELOG 写明
+                   "open_guji_cv.groups.wenyi",
                    # 2026-12-11 补登记（CV0，v0.10.60 rc；page_fill 起懒加载 align_ref_fill，manager test_code_deps_coverage 拦）。本版 align_ref 本就过期
                    "open_guji_cv.steps.align_ref_fill",
                    # 2026-12-19 补登记（KX，fuzzy_replace 起懒加载 align_ref_fuzzy；缺省关，关时产物逐字节不变）
@@ -1940,6 +1942,9 @@ def _same_group(a: str, b: str) -> bool:
 def _same_group_near(a: str, b: str) -> bool:
     """`_same_group` ＋ 形近字组登记表（near_registry，含 p: 单立字对如 主／王）。`lib_gate_near` 用：库 cov 饱和时两个形近字抢首位，
     不算库与整理本在这一位「真的不同」（CV3 2026-12-16，三国志 06 王／主）。"""
+    from ..groups import wenyi as _wy
+    if any(a in cs and b in cs for cs in _wy.groups().values()):
+        return False          # 文意组（千干、日曰、未末…）按上下文判，不当「库首位饱和噪声」放过（CV3 12-22 文意判 16:107:2:9 千→干 放错）；先于 _same_group：千干也在 zy 组里
     if _same_group(a, b):
         return True
     from ..groups import near_registry as _nr
