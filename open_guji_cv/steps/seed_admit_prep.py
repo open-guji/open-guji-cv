@@ -18,7 +18,7 @@ from ..variant_ledger import BookLedger
 from ..core.step import RunContext
 from .decide import _opt, open_set_claims, open_set_unsure, text_refs as _text_refs_of
 from .seed_admit_common import PatchUnavailable, _log
-from .seed_admit_groups import _lib_cell_sims, _human_admitted_at, _human_relabeled_at, _human_shapes, set_vis_skip_human as _set_vis_skip_human
+from .seed_admit_groups import _human_machine_rule_ids, _lib_cell_sims, _human_relabeled_at, _human_shapes, set_vis_skip_human as _set_vis_skip_human
 from .seed_admit_page_params import accuracy_page_params, no_ref_page_params
 from .seed_admit_params import SeedAdmitParams
 from .seed_admit_pick import (
@@ -31,6 +31,31 @@ from .seed_admit_pick import (
     _parse_semantic_extra,
 )
 
+
+
+def lib_event_conflicts(human_shapes: dict, human_texts: dict, human_voided: dict, semantic, machine_keys=frozenset()) -> tuple[set, dict]:
+    """格上的事件人裁与字形库同一刻例的人裁字（语义不同，码位归一按 `semantic`）冲突时怎么办。→ (要从 human_shapes 摘掉的格, 退待审的 human_lost 条目)。
+
+    ① 格上有效的人裁（`human_texts`）优先、照放：库里那条摘掉（`human_shapes` 里不再有它，格按事件字放行），只作冲突清单，不影响这格；
+    ② 格人裁已被库的撤下／改标标记作废（`human_voided`）、库里另有人裁字：
+       - 库刻例是真人裁（不在 `machine_keys`）：同图（③已核）且更晚，算同格两条人裁取最新 → 库字，照放，不写冲突（全唐文104:50:1:21 訏→訝，用户 11-17 看图改标）；
+       - 库刻例其实是机器规则改标（`machine_keys`，如 selfcheck-1128:auto_rule 回填成 human）：压不过格人裁，格人裁又已被它作废 → 退待审（entry 带 `conflict`，候选＝两边的字）。
+    `machine_keys`：现格号集合（库刻例来路是机器规则的）。"""
+    drop: set = set()
+    lost: dict = {}
+    for k, lib in human_shapes.items():
+        if not lib:
+            continue
+        if k in human_texts:
+            ev_ch = human_texts[k]
+            if ev_ch and semantic(ev_ch) != semantic(lib):
+                drop.add(k)
+        elif k in human_voided and k in machine_keys:
+            v = human_voided[k]
+            ev_ch = v.get("char")
+            if ev_ch and semantic(ev_ch) != semantic(lib):
+                lost[k] = {"char": ev_ch, "status": "lib_conflict:stale_voided", "event": v.get("event"), "conflict": True, "other": lib}
+    return drop, lost
 
 
 def prepare_verdicts(ctx, page, *, self):
@@ -86,12 +111,11 @@ def prepare_verdicts(ctx, page, *, self):
     ai_veto: dict = {}         # 同格最新一条是 AI 判「不对」（level=ai 的 not_a_char）的格（CV4 12-21，字貫册3 单横错放；`_ai_veto_pass` 退回待审）
     seed_cells: dict = {}      # 现役字是冷启动种子的格（不算人裁，provenance=seed；CV4 12-14，GM3 口径 A）
     human_voided: dict = {}    # 因字形库撤下／改标标记而作废的格人裁（CV4 12-22，人裁与库刻例冲突）
-    human_at: dict = {}        # 现役格人裁的时刻
     human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True),
                                skipped=human_skip, nochar=human_nochar, seeds=seed_cells, ai_veto=ai_veto,
-                               voided=human_voided, human_at=human_at, **_sfr)
+                               voided=human_voided, **_sfr)
                    if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, seeds=seed_cells, ai_veto=ai_veto,
-                                                                                voided=human_voided, human_at=human_at, **_sfr)
+                                                                                voided=human_voided, **_sfr)
                    if p.use_human_verdicts else {})
     # 只管格号变了的：原编号仍是现格号的，排除名单（按事件原编号记）照旧命中，结果与改前相同
     human_nochar = {k: h for k, h in human_nochar.items() if k != h.get("orig")}
@@ -111,23 +135,15 @@ def prepare_verdicts(ctx, page, *, self):
             del human_lost[k]
         for k in [k for k in human_lost if k in human_shapes or k in human_texts]:
             del human_lost[k]
-        # 格人裁 ≠ 字形库里同一刻例的人裁字（CV4 2026-12-22，全唐文104:50:1:21 格人裁「訏」被库 relabel「訝」的撤下标记作废、产物放了库里的「訝」）：
-        # 两条人裁冲突、又证明不了后一条是针对这格改的 → 退待审（复用 `_human_unbound_pass`，entry 带 conflict 标记，库刻例走 human 通道的也降）。
-        # ① 格人裁被标记作废、库里另有人裁字；② 格人裁仍有效、但库刻例比它晚入库且字不同。码位归一按本册 vmap（只差码位的不算冲突）。
+        # 格人裁与字形库同一刻例的人裁字不同（CV4 2026-12-22；规则按 CV0 13:50Z 定）：格上有效的人裁优先、照放（库里那条只列进冲突清单、不影响这格）；
+        # 格人裁已被库的撤下／改标标记作废、库里另有人裁字 → 退待审（复用 `_human_unbound_pass`，entry 带 conflict 标记）。见 `lib_event_conflicts`。
         if human_shapes:
-            adm_at = _human_admitted_at(p.db_path)
-            for k, lib in human_shapes.items():
-                if k in human_texts:
-                    ev_ch, ev_at = human_texts[k], (human_at.get(k) or {})
-                    if not ev_at or not adm_at.get(k) or str(adm_at[k]) <= str(ev_at.get("ts") or "")[:19]:
-                        continue                  # 格人裁更晚（或库刻例时刻读不到）：后到覆盖，不算冲突
-                    why, ev_id = "lib_later", ev_at.get("event")
-                elif k in human_voided:
-                    ev_ch, ev_id, why = human_voided[k]["char"], human_voided[k]["event"], "stale_voided"
-                else:
-                    continue
-                if ev_ch and lib and vmap.semantic(ev_ch) != vmap.semantic(lib):
-                    human_lost[k] = {"char": ev_ch, "status": f"lib_conflict:{why}", "event": ev_id, "conflict": True, "other": lib}
+            _mach = _human_machine_rule_ids(p.db_path)
+            _drop, _lib_conf = lib_event_conflicts(human_shapes, human_texts, human_voided, vmap.semantic,
+                                                   frozenset(nk for nk in human_shapes if _lib_origin.get(nk, nk) in _mach))
+            for k in _drop:
+                human_shapes.pop(k, None)
+            human_lost.update(_lib_conf)
 
     evict_rv: dict = {}
     if p.use_human_verdicts:

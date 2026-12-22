@@ -1249,22 +1249,37 @@ def _lib_cell_sims(ctx, page: int, db_path: str, shapes: dict, origin: dict) -> 
     return out
 
 
+#: 库人裁刻例的来路批次名前缀：机器规则改标（`selfcheck-1128:auto_rule` 等）事后被回填成 level=human，并不是人逐条点的；不算「同格再裁一次」
+_MACHINE_LIB_BATCHES = ("selfcheck-", "H-auto-")
+
+
 @lru_cache(maxsize=4)
-def _human_admitted_at(db_path: str) -> dict[str, str]:
-    """字形库人裁刻例（provenance='human'，v2）最近一次入库时刻 → `{裸 id: 'YYYY-MM-DDTHH:MM:SS'}`（取前 19 位，UTC）。
-    给「格人裁 ≠ 库里人裁刻例」判先后用（`seed_admit_prep` 的 human_conflict）。"""
+def _human_machine_rule_ids(db_path: str) -> frozenset[str]:
+    """字形库 provenance=human 的刻例里，来路是机器规则改标（admissions.evidence.batch 以 `selfcheck-`／`H-auto-` 开头）的 → {裸 id}（去 v2:）。
+    （CV4 2026-12-22，全唐文104:50:1:21：用户 11-17 看图改标 訏→訝 是真人裁；`selfcheck-1128:auto_rule` 那批是机器规则、只是回填成 human。）"""
+    import json
     import sqlite3
     from pathlib import Path
     if not Path(db_path).exists():
-        return {}
+        return frozenset()
     try:
         conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-        rows = conn.execute("SELECT instance_id, max(admitted_at) FROM admissions "
-                            "WHERE provenance='human' AND instance_id LIKE 'v2:%' GROUP BY instance_id").fetchall()
-        conn.close()
     except sqlite3.Error:
-        return {}
-    return {iid[3:]: str(at)[:19] for iid, at in rows if at}
+        return frozenset()
+    out: set[str] = set()
+    try:
+        for iid, ev in conn.execute("SELECT instance_id, evidence FROM admissions WHERE provenance='human' AND evidence LIKE '%batch%'"):
+            try:
+                b = str((json.loads(ev) or {}).get("batch") or "")
+            except (ValueError, TypeError):
+                continue
+            if b.startswith(_MACHINE_LIB_BATCHES):
+                out.add(iid[3:] if iid.startswith("v2:") else iid)
+    except sqlite3.Error:
+        return frozenset()
+    finally:
+        conn.close()
+    return frozenset(out)
 
 
 @lru_cache(maxsize=4)

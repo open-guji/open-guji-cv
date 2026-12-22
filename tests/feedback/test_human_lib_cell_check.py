@@ -63,3 +63,57 @@ def test_unreadable_is_not_reported(tmp_path, monkeypatch):
     monkeypatch.setattr(C, "_page_patch", _boom)
     ctx = SimpleNamespace(book=SimpleNamespace(id="01"))
     assert _lib_cell_sims(ctx, 5, db, {"01:5:1:1": "甲", "01:5:1:2": "乙"}, {}) == {}
+
+
+# ── 格人裁与库刻例人裁冲突怎么办（CV0 13:50Z 定）：有效格人裁照放；已作废退待审；同字不算冲突 ──
+from open_guji_cv.steps.seed_admit_prep import lib_event_conflicts
+
+
+def _sem(c):
+    return {"體": "体"}.get(c, c)
+
+
+def test_valid_cell_ruling_wins_over_different_library_ruling():
+    # 格上有效的人裁「閶」，库里同键刻例「八」：库摘掉、不退待审（87:5:2）
+    drop, lost = lib_event_conflicts({"01:87:5:2": "八"}, {"01:87:5:2": "閶"}, {}, _sem)
+    assert drop == {"01:87:5:2"} and lost == {}
+
+
+def test_voided_cell_ruling_with_real_human_library_relabel_takes_latest():
+    # 全唐文104:50:1:21：格人裁「訏」被库里更晚的真人改标「訝」作废（Sheldon 11-17 看图）：同格两条人裁取最新＝訝，不退待审
+    voided = {"104:50:1:21": {"char": "訏", "event": "evt_x", "ts": "t"}}
+    assert lib_event_conflicts({"104:50:1:21": "訝"}, {}, voided, _sem) == (set(), {})
+
+
+def test_voided_cell_ruling_with_machine_rule_library_goes_to_review():
+    # 库刻例是机器规则改标（selfcheck auto_rule 回填成 human）：压不过格人裁，格人裁又被它作废 → 退待审
+    voided = {"104:50:1:21": {"char": "訏", "event": "evt_x", "ts": "t"}}
+    drop, lost = lib_event_conflicts({"104:50:1:21": "訝"}, {}, voided, _sem, machine_keys={"104:50:1:21"})
+    assert drop == set()
+    assert lost["104:50:1:21"]["conflict"] and lost["104:50:1:21"]["other"] == "訝" and lost["104:50:1:21"]["char"] == "訏"
+    assert lost["104:50:1:21"]["status"] == "lib_conflict:stale_voided"
+
+
+def test_same_semantic_is_not_conflict():
+    # 码位归一后同字：不算冲突
+    assert lib_event_conflicts({"a:1:1:1": "体"}, {"a:1:1:1": "體"}, {}, _sem) == (set(), {})
+    voided = {"a:1:1:2": {"char": "體", "event": "e"}}
+    assert lib_event_conflicts({"a:1:1:2": "体"}, {}, voided, _sem, machine_keys={"a:1:1:2"}) == (set(), {})
+
+
+def test_no_event_no_conflict():
+    # 格上没有事件人裁（只有库里的）：照旧
+    assert lib_event_conflicts({"a:1:1:3": "甲"}, {}, {}, _sem) == (set(), {})
+
+
+def test_machine_rule_batches(tmp_path):
+    import json
+    from open_guji_cv.steps.seed_admit_groups import _human_machine_rule_ids
+    p = str(tmp_path / "g.db")
+    c = sqlite3.connect(p)
+    c.execute("CREATE TABLE admissions (instance_id TEXT PRIMARY KEY, char TEXT, provenance TEXT, evidence TEXT, admitted_at TEXT)")
+    for iid, batch in [("v2:004:1:1:1", "selfcheck-1128-lib-audit"), ("v2:004:1:1:2", "H-Sheldon-qtw-resplit3-relabel-20261117"),
+                       ("v2:004:1:1:3", "H-auto-qtw-libtext-20261118")]:
+        c.execute("INSERT INTO admissions VALUES (?,?,?,?,?)", (iid, "字", "human", json.dumps({"batch": batch}), "2026-11-28"))
+    c.commit(); c.close()
+    assert _human_machine_rule_ids(p) == frozenset({"004:1:1:1", "004:1:1:3"})
