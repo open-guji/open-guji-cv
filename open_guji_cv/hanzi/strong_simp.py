@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import os
+import re
 from functools import lru_cache
 
 from ..cv_root import cv_root
@@ -43,11 +44,31 @@ def strong_set() -> frozenset[str]:
 
 @lru_cache(maxsize=1)
 def to_trad_map() -> dict[str, str]:
+    """强简体 → 首个对应繁体（`ref_s2t.tsv`，缺的查 `simplified_strong_extra_s2t.tsv`）。"""
     m = {}
     for r in _rows("ref_s2t.tsv") + _rows("simplified_strong_extra_s2t.tsv"):     # 不 import utils（hanzi 分层守卫）
         if len(r) >= 2 and r[0] in strong_set() and r[0] not in m:
             m[r[0]] = r[1]
     return m
+
+
+@lru_cache(maxsize=1)
+def to_trads() -> dict[str, tuple[str, ...]]:
+    """强简体 → 全部对应繁体（一简多繁都给，GM2/GM4 12-22 定；尽→盡儘、赞→贊讚、汇→匯彙…）。
+    首个同 `to_trad_map`，其余读 `simplified_strong_s2t_multi.tsv`。"""
+    out = {c: (t,) for c, t in to_trad_map().items()}
+    for r in _rows("simplified_strong_s2t_multi.tsv"):
+        if len(r) >= 2 and r[0] in strong_set():
+            seen = list(out.get(r[0], ()))
+            out[r[0]] = tuple(seen + [t for t in r[1].split() if t and t not in seen and t != r[0]])
+    return out
+
+
+def missing_tables() -> list[str]:
+    """缺了的字表（旧版 cv 没有）：调用方照旧出候选，打一行告警（缺 `simplified_strong.txt` 就等于不过滤）。"""
+    names = ("simplified_strong.txt", "ref_s2t.tsv", "simplified_strong_extra_s2t.tsv",
+             "simplified_strong_s2t_multi.tsv", "simplified_book_allowed.tsv", "simplified_ticket_cells.tsv")
+    return [n for n in names if not cv_root().joinpath(*_D, n).exists()]
 
 
 @lru_cache(maxsize=1)
@@ -59,9 +80,71 @@ def _allowed() -> dict[str, frozenset[str]]:
     return {k: frozenset(v) for k, v in d.items()}
 
 
-def book_allowed(book: str | None) -> frozenset[str]:
-    """本书刻本确有此形的强简体字。"""
-    return _allowed().get(book or "", frozenset())
+#: 污染清单「书」一栏写书名时对到书 id（清单也可直接写书 id）。
+BOOK_IDS = {"殿本": "96mid1ogzk", "后汉书": "988g25ri0x", "史記": "988g3f0wsu", "三国志": "988g44mdch",
+            "汉书": "988g89tszv", "康熙字典": "988mhdsvsz", "康熙": "988mhdsvsz", "全唐文": "995ejelvk0",
+            "脉经": "99k3i35yww", "朱楓林集": "98y6h42f41", "全上古": "98y4ks162q"}
+
+
+def _cell_norm(vol: str, page, col, idx) -> tuple:
+    """格号比对用：册名按数值（006／06／vol06 同）、去掉小注半格后缀（a／b，宽一点：同格两半都按清单算）。"""
+    v = re.sub(r"\D", "", str(vol))
+    try:
+        v = int(v)
+    except ValueError:
+        v = str(vol)
+    return (v, str(page), str(col), re.sub(r"[a-z]+$", "", str(idx)))
+
+
+@lru_cache(maxsize=1)
+def _confirmed_not() -> dict[str, frozenset[tuple]]:
+    """`{书 id: {格}}`：污染清单里看图「确认非此形」的格（这些格上的人裁刻例是简体票带进库的，不算真刻）。「待定」不算污染（协调者 12-22 定）。"""
+    d: dict[str, set[tuple]] = {}
+    for r in _rows("simplified_ticket_cells.tsv")[1:]:
+        if len(r) >= 6 and r[5].startswith("确认非此形"):
+            bid = BOOK_IDS.get(r[0].strip(), r[0].strip())
+            parts = r[2].split(":")
+            if len(parts) >= 4:
+                d.setdefault(bid, set()).add(_cell_norm(parts[0], parts[1], parts[2], parts[3]))
+    return {k: frozenset(v) for k, v in d.items()}
+
+
+_CARVED: dict[tuple[str, str], tuple[tuple, frozenset[str]]] = {}
+
+
+def carved_chars(book: str | None, glyph_db) -> frozenset[str]:
+    """本书字形库（`glyph.db`）里人裁级刻例（`label_status='human'`）选过的强简体字，≥1 条即算真刻过（协调者 12-22 定），
+    刻例所在格在污染清单「确认非此形」的不算。读不到库返回空集。按库文件 (大小, mtime) 缓存。"""
+    import sqlite3
+    from pathlib import Path
+    if not glyph_db or not Path(glyph_db).is_file() or not strong_set():
+        return frozenset()
+    st = Path(glyph_db).stat()
+    sig = (st.st_size, st.st_mtime_ns)
+    key = (book or "", str(glyph_db))
+    hit = _CARVED.get(key)
+    if hit and hit[0] == sig:
+        return hit[1]
+    bad = _confirmed_not().get(book or "", frozenset())
+    got: set[str] = set()
+    try:
+        with sqlite3.connect(f"file:{glyph_db}?mode=ro", uri=True) as c:
+            q = ("SELECT i.label, s.volume, i.page, i.col, i.idx FROM instances i LEFT JOIN sources s ON s.source_id = i.source_id "
+                 f"WHERE i.label_status = 'human' AND i.label IN ({','.join('?' * len(strong_set()))})")
+            for lab, vol, page, col, idx in c.execute(q, sorted(strong_set())):
+                if _cell_norm(vol or "", page, col, idx) not in bad:
+                    got.add(str(lab))
+    except sqlite3.Error:
+        return frozenset()
+    out = frozenset(got)
+    _CARVED[key] = (sig, out)
+    return out
+
+
+def book_allowed(book: str | None, glyph_db=None) -> frozenset[str]:
+    """本书刻本确有此形的强简体字：各书线看原图给的名单（`simplified_book_allowed.tsv`）∪ 本书字形库人裁刻例选过的（给了 ``glyph_db`` 时）。"""
+    fixed = _allowed().get(book or "", frozenset())
+    return fixed | carved_chars(book, glyph_db) if glyph_db else fixed
 
 
 @lru_cache(maxsize=1)
@@ -91,25 +174,29 @@ def _off() -> bool:
     return not enabled()
 
 
-def _fix(c: str, book: str | None) -> str | None:
-    """一个候选字 → 保留（原字）、换成繁体、或去掉（None）。"""
-    if c not in strong_set() or c in book_allowed(book):
-        return c
-    return to_trad_map().get(c)
+def _fix(c: str, book: str | None, keep=frozenset(), allowed: frozenset[str] | None = None) -> tuple[str, ...]:
+    """一个候选字 → 保留（`(原字,)`）、换成繁体（一个或几个）、或去掉（空）。
+
+    ``keep``：保留集，不滤不换（卡上机器字、读者已投的字、人裁选中的字；**不含整理本字**，协调者/GM2 12-22 定）。
+    ``allowed``：本书真刻过的强简体字，缺省 `book_allowed(book)`（只读名单）。"""
+    if c not in strong_set() or c in keep or c in (book_allowed(book) if allowed is None else allowed):
+        return (c,)
+    return to_trads().get(c, ())
 
 
-def scrub_pool(pool: dict[str, dict], book: str | None) -> dict[str, dict]:
-    """近似字池 `{字: {"p","src"}}`：强简体字换繁体（繁体已在池里就并来源、不重复）。"""
+def scrub_pool(pool: dict[str, dict], book: str | None, keep=frozenset(), glyph_db=None) -> dict[str, dict]:
+    """近似字池 `{字: {"p","src"}}`：强简体字换繁体（一简多繁都进池；繁体已在池里就并来源、不重复）。"""
     if _off() or not pool or not (strong_set() & pool.keys()):
         return pool
+    allowed = book_allowed(book, glyph_db)
     out: dict[str, dict] = {}
     simp: list[tuple[str, dict]] = []
     for c, e in pool.items():
-        f = _fix(c, book)
-        if f == c:
+        f = _fix(c, book, keep, allowed)
+        if f == (c,):
             out[c] = e
-        elif f is not None:
-            simp.append((f, e))
+        else:
+            simp.extend((t, e) for t in f)
     for f, e in simp:                              # 先放原有的繁体，换来的后并，已有就合来源
         if f in out:
             src = out[f]["src"].split(",")
@@ -119,17 +206,21 @@ def scrub_pool(pool: dict[str, dict], book: str | None) -> dict[str, dict]:
     return out
 
 
-def scrub_alt(alt: list[dict], book: str | None) -> list[dict]:
-    """已排好的候选列表 `[{c, s, p, src}]`：强简体字换繁体（繁体已在列表里就去掉简体条），顺序不动。"""
+def scrub_alt(alt: list[dict], book: str | None, keep=frozenset(), glyph_db=None) -> list[dict]:
+    """已排好的候选列表 `[{c, s, p, src}]`：强简体字换繁体（一简多繁依次排在原位；繁体已在列表里就去掉简体条），其余顺序不动。
+    换来的繁体分数沿用原条（库里该简体标签刻例的相似度，只作排序参考）。"""
     if _off() or not alt or not any(a.get("c") in strong_set() for a in alt):
         return alt
-    have = {a["c"] for a in alt if _fix(a["c"], book) == a["c"]}
+    allowed = book_allowed(book, glyph_db)
+    have = {a["c"] for a in alt if _fix(a["c"], book, keep, allowed) == (a["c"],)}
     out: list[dict] = []
     for a in alt:
-        f = _fix(a["c"], book)
-        if f == a["c"]:
+        f = _fix(a["c"], book, keep, allowed)
+        if f == (a["c"],):
             out.append(a)
-        elif f is not None and f not in have:
-            have.add(f)
-            out.append({**a, "c": f})
+            continue
+        for t in f:
+            if t not in have:
+                have.add(t)
+                out.append({**a, "c": t})
     return out
