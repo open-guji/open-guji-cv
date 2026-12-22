@@ -7,7 +7,10 @@
   # 2) 收结果：两臂单跑完后取包、按位置比，打印三行数贴进 CHANGELOG 版本段
   python scripts/release_reports.py collect <单号> <单号> …
 
---base 要取同一条线上的上一正式 tag（补丁线不同：v0.12.13 的基线是 v0.12.3，不是 v0.12.12），由发版线显式传。
+协调者 12-22 定：切 rc 后与全套同时跑，**每天最多一次**，比「上次跑过三册回归的 tag → 当天最新 rc」，只读、不挡发版。
+--base 不给就从任务库找上次三册回归新版臂用的 tag（要 JOBSDB_TOKEN_RO）；24 小时内跑过就不再交（--force 例外）。
+**三史专用补丁那一支不走这条**（基线不同，由发版线用试跑册核）：base 不是 head 的祖先就不交。
+报告开头写清比的是哪两版、中间跳过了哪些 tag，出了退步好二分。
 交单用 GUJI_JOBS_WHO（缺省 CV0），不推 main、不落册；两臂只是 A/B。四书 decide 新鲜度读中心库 bench_runs（只读，
 要 GUJI_DATA_TOKEN_READ），不取 result 列。
 """
@@ -66,7 +69,50 @@ def decide_freshness(base: str) -> list[str]:
     return msgs or ["四书 decide 族都有不早于基线的结果"]
 
 
+def _jobs_sql(sql: str) -> list[dict]:
+    import requests
+    r = requests.post("https://data.open-guji.com/v1/sql?db=jobs", timeout=60,
+                      headers={"Authorization": "Bearer " + os.environ["JOBSDB_TOKEN_RO"]},
+                      json={"query": {"sql": sql, "params": []}})
+    r.raise_for_status()
+    d = r.json()
+    return [dict(zip(d["columns"], x)) for x in d.get("rows") or []]
+
+
+def last_regress3() -> tuple[str | None, str | None]:
+    """任务库里最近一次三册回归新版臂：(cv tag, 交单时间)。只看最近 5000 张单，本机过滤，不用 LIKE。"""
+    top = _jobs_sql("SELECT max(id) m FROM job")[0]["m"]
+    rows = _jobs_sql(f"SELECT id, created_at, json_extract(spec,'$.output.change') c, json_extract(spec,'$.cv_ref') cv "
+                     f"FROM job WHERE id > {int(top) - 5000} AND kind='rerun' AND status='succeeded' ORDER BY id DESC")
+    for r in rows:
+        if str(r.get("c") or "").startswith("regress3-head-"):
+            return r["cv"], r["created_at"]
+    return None, None
+
+
+def _tags_between(base: str, head: str) -> list[str]:
+    out = subprocess.run(["git", "-C", ROOT, "tag", "--merged", head, "--no-merged", base, "--sort=v:refname", "v*"],
+                         capture_output=True, text=True).stdout.split()
+    return [t for t in out if t != head]
+
+
 def cmd_submit(a) -> int:
+    import datetime as dt
+    if not a.base:
+        a.base, when = last_regress3()
+        if not a.base:
+            print("任务库里没找到上次三册回归，请显式给 --base")
+            return 2
+        age_h = (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(when.replace("Z", "+00:00"))).total_seconds() / 3600
+        if age_h < 24 and not a.force:
+            print(f"三册回归 {age_h:.1f} 小时前跑过（新版臂 {a.base}），每天最多一次，这次不交（--force 例外）")
+            return 0
+    anc = subprocess.run(["git", "-C", ROOT, "merge-base", "--is-ancestor", a.base, a.head]).returncode == 0
+    if not anc:
+        print(f"{a.base} 不是 {a.head} 的祖先（不在同一条线上，如三史专用补丁）：不走三册回归，由发版线用试跑册核")
+        return 0
+    skipped = _tags_between(a.base, a.head)
+    print(f"三册回归：比 {a.base} → {a.head}；中间跳过的 tag：{', '.join(skipped) or '无'}")
     ch = fp_steps(a.base, a.head)
     cut = sorted(s for s in ch if s in CUT_STEPS)
     dec = sorted(s for s in ch if s in DECIDE_STEPS)
@@ -135,6 +181,8 @@ def cmd_collect(a) -> int:
         for k in tot:
             tot[k] += len(r[k])
         done += 1
+    pair = sorted({lab.get(k, "") for lab in arms.values() for k in ("base", "head")})
+    print("比的两版：" + " → ".join(sorted({re.sub(r".*regress3-(base|head)-", r"\1:", x) for x in pair if x})))
     print(f"三册回归（{done}/{len(regress3.FIXED)} 册齐）：放行字变 {tot['放行字变']}；审→放 {tot['审→放']}；人裁丢失 {tot['人裁丢失']}")
     return 0
 
@@ -143,7 +191,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("submit")
-    s.add_argument("--base", required=True, help="同一条线上的上一正式 tag")
+    s.add_argument("--base", help="同一条线上的基线 tag；不给＝上次跑过三册回归的 tag")
+    s.add_argument("--force", action="store_true", help="24 小时内跑过也交")
     s.add_argument("--head", required=True)
     s.add_argument("--why")
     s.add_argument("--dry-run", action="store_true")

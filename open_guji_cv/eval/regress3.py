@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import sys
 
@@ -52,7 +53,7 @@ def plan(base: str, head: str, why: str) -> list[str]:
     for f in FIXED:
         pages = ",".join(map(str, f["pages"]))
         for arm, cv in (("base", base), ("head", head)):
-            label = f"regress3-{arm}-{cv.lstrip('v').replace('.', '_')}"
+            label = f"regress3-{arm}-" + re.sub(r"[^0-9A-Za-z]+", "_", cv.lstrip("v")).strip("_")
             argv = ["guji", "job", "submit", "--kind", "rerun", "--book-id", f["book_id"], "--book", f["vol"],
                     "--cv", cv, "--from", FROM_STEP, "--pages", pages, "--no-merge-pages",
                     "--change", label, "--note", f"regress3 {arm} {f['name']}", "--why", why]
