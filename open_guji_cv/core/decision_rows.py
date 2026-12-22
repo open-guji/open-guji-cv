@@ -482,6 +482,18 @@ def _event_u(e: dict):
     return int(u) if isinstance(u, int) and not isinstance(u, bool) else None
 
 
+def _stamp_follows_u(canon: str, cells) -> bool:
+    """u 现行版恰落在另一格、且本册 yaml 写了 `source_rev`（殿本）：补锚（`_stamp_web_rev`）会让这票跟着 u 走到现格，折叠不拦它、交给补锚；
+    没写 `source_rev` 的册（脉经、康熙、汉书…）没有补锚，票会留在旧格号上，所以照旧不认名。（CV4 cv4-patch-anchor-1222 同款，CV0 摘回 dev）"""
+    if not cells or len(cells) != 1:
+        return False
+    from .event_files import _book_revs
+    try:
+        return _book_revs(canon)[0] is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: dict | None = None,
                        twins: frozenset = frozenset(), hold_required: bool = False) -> None:
     """就地把事件 dict 里的册名（`target.book` 与 `target.key` 第一段）按数值认到本册规范名（`volume_alias.fold_volume`）。
@@ -519,16 +531,22 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: dict | None
             elif _hold_blocks(hold, ckey, e.get("ts")):
                 st = "held"
             else:
+                # 靠折叠才读进来的旧册名人裁，只有「带 u、且身份账**现行版**里这个 u 恰好还在这个格号上」才生效（CV0 12-22 定，
+                # 脉经 2–6 册 11-18 冷启动 H-cold／H-cpq 的旧格号人裁 22 格指着别的字）；没有 u、u 已不在这个格号（挪到别格／账里没有）、
+                # 一个 u 落多格一律不认名（挂待审、计数列格号，人裁记录本身不动）。没有身份账的册无从核对，按原样认名。
                 u = _event_u(e)
-                lk = _ledger_keys(root, canon) if u is not None else None
-                if lk is not None and u in lk and ckey not in lk[u]:
-                    st = "u_key_mismatch"
+                if u is None:
+                    st = "no_u"
+                else:
+                    cur = _ledger_current(root, canon)
+                    if cur is not None and cur.get(u) != {ckey} and not _stamp_follows_u(canon, cur.get(u)):
+                        st = "u_key_mismatch"
         slot = stats.setdefault(st, {})
-        k = (spelling, canon) if st in ("folded", "nonhuman_unfolded", "held", "u_key_mismatch", "migrated_twin") else spelling
+        k = (spelling, canon) if st in ("folded", "nonhuman_unfolded", "held", "u_key_mismatch", "no_u", "migrated_twin") else spelling
         c = slot.setdefault(k, [0, 0, []])
         c[0] += 1
         c[1] += 1 if lvl == "human" else 0
-        if st in ("held", "u_key_mismatch") and len(c[2]) < 20 and ckey not in c[2]:
+        if st in ("held", "u_key_mismatch", "no_u") and len(c[2]) < 20 and ckey not in c[2]:
             c[2].append(ckey)
         lg = (root, st, k)
         if lg not in _FOLD_LOGGED:
@@ -540,7 +558,9 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: dict | None
             elif st == "migrated_twin":
                 _logger.info("[册名按数值认] %s→%s 有旧名行已按 u 迁过（extra.migrated_from.id 指向它，格号是迁前的），不认名；以迁后的行为准", spelling, canon)
             elif st == "u_key_mismatch":
-                _logger.warning("[册名按数值认] %s→%s 有人裁的 u 与 cell_key 不是同一格（身份账里这个 u 从没落在这个格号上），不认名、待审", spelling, canon)
+                _logger.warning("[册名按数值认] %s→%s 有人裁的 u 现在不在这个格号上（身份账现行版：挪到别格／账里没有／落多格），不认名、待审", spelling, canon)
+            elif st == "no_u":
+                _logger.warning("[册名按数值认] %s→%s 有没带 u 的人裁（旧格号，只靠册名认不了哪个字），不认名、待审", spelling, canon)
         if st == "folded":
             if spelling == book:
                 new["book"] = canon

@@ -1637,7 +1637,7 @@ class Engine:
         nh = rep.get("nonhuman_unfolded")
         if nh:
             self.log("  ⚠ [册名按数值认] 非人裁级（AI／machine／未确认读者票）册名位数不同、没认名只计数：" + "；".join(f"{a}→{b} {c[0]} 条" for (a, b), c in sorted(nh.items())))
-        for st, title in (("held", "名单点名不换字（异体对等）"), ("u_key_mismatch", "u 与格号不是同一格、不认名待审"),
+        for st, title in (("held", "名单点名不换字（异体对等）"), ("u_key_mismatch", "u 现在不在这个格号上、不认名待审"), ("no_u", "没带 u 的旧册名人裁、不认名待审"),
                          ("migrated_twin", "旧名行已按 u 迁过、以迁后行为准不认名"),
                          ("rev_stamped", "网站票按身份账补页表 rev 放行（u 与格号对得上）"),
                          ("rev_moved", "网站票 u 已移格、跟着 u 走到现格再放行"),
