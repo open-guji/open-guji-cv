@@ -458,7 +458,7 @@ class BorderDetectParams(BaseModel):
     pitch_rescue_drop: int = 0
     """列距救援按原线数拟不出时，再少 N 条线（1..N）重拟（`pitch_rescue.rescue(drop_max)`）：夹注页两行小字中缝被当界行、一列劈成两个半列，线数虚多，
     按原线数怎么拟都进不了列宽带（汉书 12 册 6/12/14/30/38/44/46、13 册 24/26/32 页，整列 0 格）。缺省 0＝关，不进参数 dump。"""
-    edge_text_wide: bool = False
+    edge_text_wide: bool = True
     """宽 edge 窗里有正文就不当页缘空边（2026-12-22，CV0 转 CV2 整列漏切自检 CUT.UNCOVERED_EDGE_COLS；三国志 10:165:1、13:82:1、14:27:7、汉书 23:6:1）：
     最外一个列位宽 >1.8 倍中位（`classify_columns` 判 edge）而里头其实是漏了一条界行、并成一窗的两列正文（窗宽≈2 倍列距，字墨不比正文列少）时，
     原来 edge 豁免列宽检查、列距救援不动、下游 non_body_column 整列 0 格。开了以后：列距救援旧判据救不了的页，再试一遍「窗内字墨（扣粗黑竖条）≥ 其余列中位 0.7 倍就不当 edge 豁免」的判据去补线；旧判据已救好的页不动（只让页变好）。真页缘空边（无字）仍判 edge。**缺省关（12-22 退回）**：缺省开曾让汉书 23:4（原本探对、8 列）变成 col1 并窗 406 加多出边列 138，CV2 逐版二分到 29534a1c3；判据修到「只让页变好」并扩大对照（汉书／三国志／后汉书各册逐页）前不开。
@@ -663,8 +663,8 @@ class BorderDetectParams(BaseModel):
             d.pop("fat_edge", None)
         if isinstance(d, dict) and not self.pitch_rescue_drop:
             d.pop("pitch_rescue_drop", None)
-        if isinstance(d, dict) and not self.edge_text_wide:
-            d.pop("edge_text_wide", None)
+        if isinstance(d, dict) and self.edge_text_wide:
+            d.pop("edge_text_wide", None)       # 缺省开不进 dump（显式写 true 与缺省同产物）
         if isinstance(d, dict) and self.head_raise_scale == 1.0:
             d.pop("head_raise_scale", None)
         if isinstance(d, dict) and self.head_raise_notch:
