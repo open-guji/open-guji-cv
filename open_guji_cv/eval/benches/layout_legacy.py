@@ -207,6 +207,11 @@ def score_pagetype_prod(ctx: BenchCtx, pred: Path) -> BenchResult:
             got[g.key] = (d.get("page_type") or "body", d["policy"])
     if not got:
         return _fail("page-type", ctx, f"金标页都没有闸产物：{missing[:5]}")
+    # 缺产物／原图对不上的页占比过高＝这次没量到东西，不能记 ok（脈經 12-20：金标 32 页只量 2 页仍 ok；数据驱动报告 P8）
+    frac = float(ctx.args.get("max_missing_frac", 0.2))
+    lack = len(missing) + len(sha_bad)
+    if rows and lack / len(rows) > frac:
+        return _fail("page-type", ctx, f"{lack}/{len(rows)} 页缺闸产物或原图 sha 对不上（>{frac:.0%}），没量到：{(missing + sha_bad)[:5]}")
     rep = evaluate(gold, got)
     ws, wk = set(rep["wrong_skip"]), set(rep["wrong_keep"])
     items = [{"id": g.key, "ok": g.key in got and g.key not in ws and g.key not in wk, "gold": g.page_type,

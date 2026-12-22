@@ -56,6 +56,7 @@ def test_pagetype_other_book_reads_gate_products(ws, prod, tmp_path):
     g.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     assert LL.plan_pt(g, "988g3f0wsu", ["keben"]) == {"keben": [1, 2, 3]}
     ctx = _ctx(tmp_path, ws, g, book="988g3f0wsu")
+    ctx.args["max_missing_frac"] = 1
     r = LL.score_pagetype(ctx, ws)                                     # 不是殿本：转读闸产物
     m = r.metrics
     assert r.status == "ok" and m["pages_no_image"] == 1 and m["pages_sha_mismatch"] == 1 and m["lost_pages"] == 0
