@@ -104,7 +104,7 @@ def test_carved_from_glyph_db_counts_one_and_skips_confirmed_not(tmp_path, monke
     monkeypatch.setattr(S, "_confirmed_not", lambda: {"96mid1ogzk": frozenset({S._cell_norm("073", "122", "5", "4")})})
     S._CARVED.clear()
     assert S.carved_chars("96mid1ogzk", db) == frozenset({"溆"})
-    assert "溆" in S.book_allowed("96mid1ogzk", db) and "溆" not in S.book_allowed("96mid1ogzk")
+    assert "檩" not in S.book_allowed("96mid1ogzk", db)
 
 
 def test_missing_tables_listed(monkeypatch, tmp_path):
@@ -127,6 +127,28 @@ def test_gold_shiji_yun_by_list_and_qtw_mao_by_one_carved(tmp_path):
     try:
         assert set(S.scrub_pool({"氲": _p("氲")}, "988g3f0wsu")) == {"氲"}
         assert set(S.scrub_pool({"猫": _p("猫")}, QTW, glyph_db=db)) == {"猫"}
-        assert set(S.scrub_pool({"猫": _p("猫")}, QTW)) == {"貓"}             # 没给字形库：只按名单
+        assert set(S.scrub_pool({"猫": _p("猫")}, "996")) == {"貓"}            # 别的书：照换
+    finally:
+        os.environ.pop("GUJI_STRONG_SIMP_FILTER")
+
+
+def test_unknown_book_in_ticket_file_warns(monkeypatch, capsys):
+    """污染清单里认不出的书名告警、该行不生效（BOOK_IDS 是小表，新书会漏）。"""
+    monkeypatch.setattr(S, "_rows", lambda name: [["书", "册", "格号", "字", "u", "状态"], ["新书甲", "01", "01:1:1:1", "删", "1", "确认非此形"]])
+    S._confirmed_not.cache_clear()
+    try:
+        assert S._confirmed_not() == {}
+        assert "认不出书「新书甲」" in capsys.readouterr().err
+    finally:
+        S._confirmed_not.cache_clear()
+
+
+def test_gold_yu_mao_kept_without_glyph_db():
+    """殿本 溆、全唐文 猫 写进名单双保险：不给字形库也保住。"""
+    import os
+    os.environ["GUJI_STRONG_SIMP_FILTER"] = "on"
+    try:
+        assert set(S.scrub_pool({"溆": _p("溆")}, "96mid1ogzk")) == {"溆"}
+        assert set(S.scrub_pool({"猫": _p("猫")}, QTW)) == {"猫"}
     finally:
         os.environ.pop("GUJI_STRONG_SIMP_FILTER")

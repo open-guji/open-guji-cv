@@ -103,6 +103,12 @@ def _confirmed_not() -> dict[str, frozenset[tuple]]:
     for r in _rows("simplified_ticket_cells.tsv")[1:]:
         if len(r) >= 6 and r[5].startswith("确认非此形"):
             bid = BOOK_IDS.get(r[0].strip(), r[0].strip())
+            if not re.fullmatch(r"[0-9a-z]{10}", bid):
+                # 新书名不在 BOOK_IDS：这行对不上任何书，它的刻例会被当真刻；告警，请在清单里直接写书 id 或补 BOOK_IDS
+                import sys
+                print(f"⚠ simplified_ticket_cells.tsv：认不出书「{r[0]}」（写书 id 或补 strong_simp.BOOK_IDS），这行 {r[2]} 不生效",
+                      file=sys.stderr)
+                continue
             parts = r[2].split(":")
             if len(parts) >= 4:
                 d.setdefault(bid, set()).add(_cell_norm(parts[0], parts[1], parts[2], parts[3]))
