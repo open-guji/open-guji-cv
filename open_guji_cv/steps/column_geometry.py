@@ -269,7 +269,10 @@ class ColumnGeometryStep(Step):
         guessed: dict[int, str] = {}                   # 兜底认出的列 → 理由
         if p.col_kind_guess:
             li_w = {ln.col: float(ln.width) for ln in li.lines if ln.col is not None} if li is not None else {}
-            cand = [c for c in cols if c.col not in non_body]
+            # 人核钉成正文的列（`border_detect.col_kind_pages` 写 body）：版式事实，兜底不再猜它是版心／半列（缺省无钉＝逐位同）
+            pinned_body = {ln.col for ln in li.lines
+                           if ln.col is not None and ln.kind == "body" and any(str(f).startswith("col_kind_pinned") for f in (ln.flags or []))} if li is not None else set()
+            cand = [c for c in cols if c.col not in non_body and c.col not in pinned_body]
             by_col = {c.col: c for c in cols}
 
             peaks: dict[tuple[int, bool], float | None] = {}
