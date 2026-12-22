@@ -1370,15 +1370,17 @@ def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
 
 def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, canon=None) -> int:
     """异体对近平分不换整理本形（`SeedAdmitParams.variant_tie_gap`，缺省 0.003 开；CV4 2026-12-22）。→ 退回待审的格数。
-    放行字＝整理本字（对位字／坐标字／evidence.ref）、库首位≠它且互为异体、库没判 same、整理本字在库候选里且 cov 落后首位 ≤ gap →
-    不放（doubt `variant_tie`）。放在所有通道之后：整理本通道（match_replace／match_ref_weak／match_margin／dual）、witness3、context、seal 取整理本形的路一并拦。
+    放行字＝整理本字（对位字／坐标字／evidence.ref）、库首位≠它且互为异体、库没判 same →
+    不放（doubt `variant_tie`）；`variant_tie_gap` 缺省 1.0＝不限分差（含整理本字不在库候选里），写小数＝只拦整理本字在候选里且 cov 落后首位 ≤ 该值的。放在所有通道之后：整理本通道（match_replace／match_ref_weak／match_margin／dual）、witness3、context、seal 取整理本形的路一并拦。
     不碰人裁（channel／provenance human）与字组流程（group_flow，按组自己的解法判刻形）；
-    书级已定的不动：这一对在书配置 `ref_carved_pairs`（刻形字对表）里，或经书层 `codepoints` 码位表同码（`canon(库首位)==canon(字)`）。"""
+    书级已定的不动：这一对在书配置 `ref_carved_pairs`（刻形字对表）或 `follow_ref`（照录整理本形）里，或经书层 `codepoints` 码位表同码（`canon(库首位)==canon(字)`）。"""
     gap = float(getattr(p, "variant_tie_gap", 0.0) or 0.0)
     if gap <= 0:
         return 0
     from .seed_admit_pick import is_variant_pair
     carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
+    from .seed_admit_common import _parse_follow_ref
+    follow = _parse_follow_ref(getattr(p, "follow_ref", "") or "")      # 书级已定「照录整理本形」的对（全唐文五对、殿本）
     n = 0
     for col in out:
         for rec in col.chars or []:
@@ -1391,20 +1393,20 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
                 continue
             m = mmap.get(rec.id)
             cands = list(getattr(m, "candidates", None) or [])
-            if m is None or getattr(m, "verdict", None) == "same" or len(cands) < 2:
+            if m is None or getattr(m, "verdict", None) == "same" or not cands:
                 continue
             top, top_v = cands[0]
             if top == ch or not is_variant_pair(top, ch):
                 continue
-            if frozenset((top, ch)) in carved or (canon is not None and canon(top) == canon(ch)):
+            if frozenset((top, ch)) in carved or follow.get(ch) == top or (canon is not None and canon(top) == canon(ch)):
                 continue
             cv = dict(cands)
-            if ch not in cv or top_v - float(cv[ch]) > gap:
-                continue
+            if gap < 1.0 and (ch not in cv or top_v - float(cv[ch]) > gap):
+                continue                   # 小数＝只拦近平分；≥1＝不限分差（含整理本字不在候选里）
             _demote(rec, "variant_tie")
             rec.admit, rec.channel, rec.provenance = False, None, ""
             rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
-            rec.evidence = {**(rec.evidence or {}), "variant_tie": {"char": ch, "lib_top": top, "gap": round(top_v - float(cv[ch]), 4)}}
+            rec.evidence = {**(rec.evidence or {}), "variant_tie": {"char": ch, "lib_top": top, "gap": round(top_v - float(cv[ch]), 4) if ch in cv else None}}
             n += 1
     return n
 
