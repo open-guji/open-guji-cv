@@ -1424,7 +1424,25 @@ class Engine:
         c = report.counts()
         self.log("完成：" + "；".join(f"{s} ok {v['ok']} / 跳过 {v['skipped']} / 失败 {v['failed']}"
                                     for s, v in c.items()))
+        self._log_volume_fold()
         return report
+
+    def _log_volume_fold(self) -> None:
+        """收尾：本进程读决定表时册名按数值认／拒认／没对应册的条数（`core.decision_rows.volume_fold_report`），有就报，不静默。
+        只有读决定表的步（char_decide 等）跑过才有数；不进指纹。"""
+        try:
+            from .decision_rows import volume_fold_report
+            rep = volume_fold_report()
+        except Exception:  # noqa: BLE001
+            return
+        if rep.get("folded"):
+            self.log("  ⚠ [册名按数值认] " + "；".join(f"{a}→{b} 共 {c[0]} 条（人裁/AI 裁 {c[1]}）" for (a, b), c in sorted(rep["folded"].items()))
+                     + "。写入端册名与册 yaml 不一致，请 Web 改写入端、旧行另迁移")
+        if rep.get("ambiguous"):
+            self.log("  ⚠ [册名按数值认] 拒认（同书数值相等的册不止一个）：" + "；".join(f"{k} 共 {c[0]} 条（人裁/AI 裁 {c[1]}）" for k, c in sorted(rep["ambiguous"].items())))
+        unk = {k: c for k, c in (rep.get("unknown") or {}).items() if c[1]}
+        if unk:
+            self.log("  ⚠ [册名对不上] 决定表里有人裁/AI 裁的册名在册 yaml 里找不到、没生效：" + "；".join(f"{k} 共 {c[1]} 条" for k, c in sorted(unk.items())))
 
 
 # worker 进程级状态——每个子进程一份，`_parallel_worker_init` 在进程启动时填好，
