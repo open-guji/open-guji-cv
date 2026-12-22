@@ -84,3 +84,31 @@ def test_swap_drops_split_line_and_splits_tall_cell(monkeypatch):
         new[j] = y
     assert new[:3] == [100.0, 200.0, 300.0]
     assert abs(new[3] - 365) <= 6 and new[4:] == [430.0, 530.0]
+
+
+def test_cross_hint_marks_only_components_crossing_the_line():
+    """两通道版的提示通道：横跨中线的连通块整块亮；中线落在白缝里全 0。"""
+    import numpy as np
+    from open_guji_cv.impl.keben import boundary_net as BN
+    g = np.full((300, 60), 255, np.uint8)
+    g[100:140, 20:40] = 0
+    g[140:180, 20:40] = 0                       # 两块上下相触：线在 140 劈开连着的墨
+    win = BN._window(g, 140, 60, 255)
+    h = BN.cross_hint(win, 60)
+    assert h.shape == win.shape and int((h > 0).sum()) == 40 * 20 * 2
+    g[139:141, :] = 255                          # 中间有白缝：线落在缝里
+    assert not BN.cross_hint(BN._window(g, 140, 60, 255), 60).any()
+    p = BN.patch2(g, 140, 60)
+    assert p.shape == (2, BN.PH, BN.PW) and p.dtype == np.uint8
+
+
+def test_tensor_inverts_only_gray_channel():
+    import numpy as np
+    from open_guji_cv.impl.keben import boundary_net as BN
+    x = np.zeros((1, 2, 4, 4), np.uint8)
+    x[:, 0] = 255                                # 白纸
+    x[:, 1] = 255                                # 提示全亮
+    t = BN.tensor(x, 2)
+    assert float(t[0, 0].max()) == 0.0 and float(t[0, 1].min()) == 1.0
+    t1 = BN.tensor(x[:, 0], 1)
+    assert tuple(t1.shape) == (1, 1, 4, 4) and float(t1.max()) == 0.0
