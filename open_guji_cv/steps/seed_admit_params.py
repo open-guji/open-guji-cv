@@ -989,6 +989,10 @@ class SeedAdmitParams(BaseModel):
     variant_tie_gap_witness3: float = 1.0
     """`variant_tie_gap` 的 witness3 通道专用值（CV3 分段抽样：witness3 放整理本字的异体对，分差 ≤0.003／0.003–0.01／0.01–0.03／整理本字掉出前五各段放错都约一半）：
     缺省 1.0＝witness3 不看分差全退（含整理本字掉出候选）；其余写法同 `variant_tie_gap`。缺省值不进参数 dump。"""
+    variant_lane_weak_hold: bool = True
+    """按整理本放行异体对的通道（`edge_pair`、`follow_ref_variants` 路径）遇「库 unsure＋上下文 margin 不足＋replace_align」三条同时在时不放（CV4 2026-12-22，
+    脉经1 1:48:8:13 金标疾、放成喉：库首位㗋 cov 0.9715 但 verdict unsure，上下文 margin 0.55 不足，整理本按替换对齐）。
+    退回待审，不加新疑问码，只写 `evidence.lane_skip={lane, why:weak_variant}`。表路 `follow_ref`（书级人工表）不受影响。缺省开、缺省值不进参数 dump。"""
     ref_simp_tie_hold: bool = True
     """库首位是整理本字的**简笔俗字**时不换成整理本字（CV4 2026-12-22，康熙 03 万→萬 3 格、与→與 1 格，KX 看图确认刻的是万／与）：
     放行字＝整理本字 `ch`（对位字／坐标字／evidence.ref），库首位 `top`≠`ch` 且 `ref_s2t.tsv`（简→繁 1:1 表）里 `top`→`ch`、`ch` 自己不在表里
