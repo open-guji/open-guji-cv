@@ -2007,15 +2007,13 @@ def _col_of(instance_id: str) -> int:
 
 
 def _slot_of(instance_id: str) -> int:
-    tail = instance_id.split(":")[3]
-    sub = tail[-1] if tail[-1:] in ("a", "b") else ""
-    return int(tail[:-1] if sub else tail)
+    from .align_ref_coord import cell_slot_sub        # 子列 0–2 个字母（嵌套小注 `18aa`），不要再写单字母口径
+    return cell_slot_sub(instance_id)[0]
 
 
 def _sub_of(instance_id: str) -> str | None:
-    tail = instance_id.split(":")[3]
-    sub = tail[-1] if tail[-1:] in ("a", "b") else ""
-    return sub or None
+    from .align_ref_coord import cell_slot_sub
+    return cell_slot_sub(instance_id)[1] or None
 
 
 def align_ref_summary(book_id: str, pages: list[int] | None = None,

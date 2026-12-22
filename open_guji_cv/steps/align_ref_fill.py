@@ -195,13 +195,13 @@ def _dedupe(scored, lines):
 
 
 def _slot(i: str) -> int:
-    s = i.split(":")[3]
-    return int(s[:-1] if s[-1:] in ("a", "b") else s)
+    from .align_ref_coord import cell_slot_sub
+    return cell_slot_sub(i)[0]
 
 
 def _sub(i: str) -> str | None:
-    s = i.split(":")[3]
-    return s[-1] if s[-1:] in ("a", "b") else None
+    from .align_ref_coord import cell_slot_sub
+    return cell_slot_sub(i)[1] or None
 
 
 def _pin_row_offset(p, book: str, page: int) -> int:

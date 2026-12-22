@@ -688,3 +688,43 @@ def test_col_ref_len_empty_column_gets_ref_n_from_leaf_mapping(tmp_path):
     res2 = PageAlignRef(page=1)
     A._fill_empty_cols(res2, cols, NS(base=0, col_line={1: 0, 2: 2}, col_shift=0), lines, True, all_cols)
     assert res2.col_ref_len == {}    # 页级各列映射不一致：不认
+
+
+# ── 嵌套小注两字母子列（`18aa`，2026-12-22）────────────────────────────────
+
+def test_cell_slot_sub_reads_nested_note_ids():
+    from open_guji_cv.steps import align_ref as AR, align_ref_fill as AF
+    for iid, want in (("5:56:3:18", (18, "")), ("5:56:3:-1", (-1, "")), ("5:56:3:7a", (7, "a")),
+                      ("5:56:3:7b", (7, "b")), ("5:56:3:18aa", (18, "aa")), ("5:56:3:19ab", (19, "ab")),
+                      ("5:56:3:7ba", (7, "ba")), ("5:56:3:7bb", (7, "bb"))):
+        assert C.cell_slot_sub(iid) == want
+        assert (AR._slot_of(iid), AR._sub_of(iid) or "") == want
+        assert (AF._slot(iid), AF._sub(iid) or "") == want
+    assert AR._sub_of("5:56:3:18") is None and AF._sub("5:56:3:18") is None
+
+
+def test_cell_slot_sub_rejects_garbage_like_before():
+    import pytest
+    for bad in ("5:56:3:7abc", "5:56:3:x", "5:56:3:"):
+        with pytest.raises(ValueError):
+            C.cell_slot_sub(bad)
+
+
+def test_cell_slot_sub_agrees_with_cellkey_split_slot():
+    from open_guji_cv.utils.cellkey import split_slot
+    for tail in ("1", "-1", "12a", "12b", "12aa", "12ab", "12ba", "12bb"):
+        assert C.cell_slot_sub(f"1:2:3:{tail}") == split_slot(tail)
+
+
+def test_column_units_gives_up_on_nested_note_column():
+    """嵌套小注的列坐标对位只认 a/b 两行：整列放弃（返回空）、走文字对位，不拿一半的格去配。"""
+    cells = [(1, ""), (2, "a"), (2, "b"), (3, "aa"), (3, "ab"), (3, "b")]
+    ccol = type("CC", (), {"period": 10.0, "border_top": 0.0,
+                           "cells": [type("C", (), {"slot": s, "sub": sb, "y0": s * 10.0 - 10, "y1": s * 10.0})()
+                                     for s, sb in cells]})()
+    match = type("M", (), {"chars": [_R([("字", .95)], s, sb, f"i{s}{sb}") for s, sb in cells]})()
+    assert C.column_units("b", 1, 1, match, ccol, lambda i: "") == []
+    flat = [c for c in cells if c[0] < 3]
+    ccol.cells = [type("C", (), {"slot": s, "sub": sb, "y0": s * 10.0 - 10, "y1": s * 10.0})() for s, sb in flat]
+    match.chars = [_R([("字", .95)], s, sb, f"i{s}{sb}") for s, sb in flat]
+    assert len(C.column_units("b", 1, 1, match, ccol, lambda i: "")) == 2     # 单字母行为不变：正文格＋一个夹注单元

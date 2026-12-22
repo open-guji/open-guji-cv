@@ -416,6 +416,19 @@ def _is_circle(r, ext: bool = False) -> bool:
 
 
 # ── 列内按坐标配字 ──────────────────────────────────────────────────────
+_SLOT_TAIL = re.compile(r"(-?\d+)([ab]{0,2})")
+
+
+def cell_slot_sub(instance_id: str) -> tuple[int, str]:
+    """整格号 → (数字, 子列)：`18`→(18,"")、`18b`→(18,"b")、`18aa`→(18,"aa")（嵌套小注，子列 0–2 个字母）。
+    口径同 `utils.cellkey.split_slot`；这里自带一份是为了不给 align_ref 新增 code_deps（那会让各书 align_ref 过期）。认不出抛 ValueError。"""
+    tail = instance_id.split(":")[3]
+    m = _SLOT_TAIL.fullmatch(tail)
+    if m is None:
+        raise ValueError(f"格号末段认不出：{instance_id!r}")
+    return int(m.group(1)), m.group(2)
+
+
 @dataclass
 class CellUnit:
     """列内一个格单元：正文格一个；同一 slot 的夹注 a/b 合成一个。"""
@@ -1145,6 +1158,8 @@ def column_units(book: str, page: int, col: int, match_col, cells_col,
     circ: dict[int, list[bool]] = {}
     for r in match_col.chars:
         sub = r.sub or ""
+        if len(sub) > 1:
+            return []                  # 嵌套小注（两字母子列 `18aa`）：坐标对位只认 a/b 两行，整列放弃、走文字对位（2026-12-22）
         g = geo.get((r.slot, sub))
         if g is None:
             return []
