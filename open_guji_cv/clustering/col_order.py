@@ -5,10 +5,48 @@
 不给退回「正文列在前、表格列在后」（旧行为）。"""
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, Callable, Iterable
 
 from .ids import page_col_rank
 from ..core.table_cols import is_table_col
+
+
+#: 本页的列位置（`PageChars.col_x`／`strip_x`，doc/formats/table_cells.md 5a）：(正文列号→x_tr, 带号→x_tr)；
+#: 页级入口（`page_pos`）设、`sort_cols`／`last_col` 没传坐标时读。没设（正文页、纯表格页、没有字段）＝None，行为同旧。
+_PAGE_POS: ContextVar[tuple[dict[int, float], dict[int, float]] | None] = ContextVar("col_order_page_pos", default=None)
+
+
+def pos_of(page_chars: Any) -> tuple[dict[int, float], dict[int, float]] | None:
+    """`PageChars`（`char_index`，或 None）→ (col_x, strip_x)，键转 int；两个都空（字段缺失）返回 None。"""
+    if page_chars is None:
+        return None
+    cx = {int(k): float(v) for k, v in (getattr(page_chars, "col_x", None) or {}).items()}
+    sx = {int(k): float(v) for k, v in (getattr(page_chars, "strip_x", None) or {}).items()}
+    return (cx, sx) if (cx or sx) else None
+
+
+@contextmanager
+def page_pos(page_chars: Any):
+    """这一页里的 `sort_cols`／`last_col` 按 `page_chars` 的列位置排半文半表页；没有字段不改任何行为。"""
+    pos = pos_of(page_chars)
+    if pos is None:
+        yield
+        return
+    tok = _PAGE_POS.set(pos)
+    try:
+        yield
+    finally:
+        _PAGE_POS.reset(tok)
+
+
+def _coords(col_x, strip_x):
+    if col_x is None and strip_x is None:
+        pos = _PAGE_POS.get()
+        if pos is not None:
+            return pos
+    return col_x, strip_x
 
 
 def _num(c: Any) -> int:
@@ -20,6 +58,7 @@ def sort_cols(cols: Iterable[Any], key: Callable[[Any], int] = _num, col_x=None,
     cols = list(cols)
     if not any(is_table_col(key(c)) for c in cols):
         return sorted(cols, key=key)
+    col_x, strip_x = _coords(col_x, strip_x)
     rk = page_col_rank([key(c) for c in cols], col_x, strip_x)
     return sorted(cols, key=lambda c: rk[key(c)])
 

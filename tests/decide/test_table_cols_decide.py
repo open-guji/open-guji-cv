@@ -47,3 +47,25 @@ def test_table_hold_demotes_machine_keeps_human_and_body():
     assert not a.admit and a.channel is None and a.evidence["table_hold"] == "iron"
     assert a.evidence["demoted_from"]["by"] == "table_hold" and not a.doubts
     assert h.admit and body.admit
+
+
+def test_page_pos_orders_mixed_page_by_layout_position():
+    """半文半表页：char_index 的 col_x／strip_x（键是字符串）进来后按版面位置穿插排；没字段＝按列号，行为不变。"""
+    from open_guji_cv.clustering.col_order import page_pos
+    cols = [NS(col=c) for c in (1, 2, T1, T2)]
+    pc = NS(col_x={"1": 900.0, "2": 100.0}, strip_x={"0": 500.0, "1": 300.0})
+    with page_pos(pc):
+        assert [c.col for c in sort_cols(cols)] == [2, T2, T1, 1]
+        assert last_col(cols).col == 1                          # 正文列 1 在最左（x_tr 最大）＝最后读
+        assert [c.col for c in sort_cols([NS(col=3), NS(col=1)])] == [1, 3]      # 无表格列的页不看坐标
+        assert [c.col for c in sort_cols(cols, col_x={1: 0.0, 2: 1.0}, strip_x={0: 2.0, 1: 3.0})] == [1, 2, T1, T2]   # 显式传参优先
+    assert [c.col for c in sort_cols(cols)] == [1, 2, T1, T2]    # 出了 with 回退
+    with page_pos(NS(col_x={}, strip_x={})), page_pos(None):
+        assert [c.col for c in sort_cols(cols)] == [1, 2, T1, T2]
+
+
+def test_page_pos_missing_coordinate_falls_back():
+    from open_guji_cv.clustering.col_order import page_pos
+    cols = [NS(col=c) for c in (1, 2, T1)]
+    with page_pos(NS(col_x={"1": 900.0}, strip_x={"0": 500.0})):      # 缺列 2 的坐标：退回正文在前
+        assert [c.col for c in sort_cols(cols)] == [1, 2, T1]
