@@ -8,9 +8,9 @@
 
 ## [未发版]
 
-## [0.12.13.1] - 2026-12-22
+## [0.12.14] - 2026-12-22
 
-**前四史（汉书、后汉书、三国志）专用补丁**，＝v0.12.13＋形近字组登记表 v2（config/near_groups/v2.json sha 7e29689f…；批次 A321 异体 321 对＋匃匈 near、C1 會㑹改 variant、B200 全通道补扫异体 200 对，共 522 对 variant）。不含 v0.12.4 以后的主线功能，号取四段以免被「cv ≥0.12.14」误认；别的书不要钉。
+**前四史（汉书、后汉书、三国志）专用补丁**，＝v0.12.13＋形近字组登记表 v2（config/near_groups/v2.json sha 7e29689f…；批次 A321 异体 321 对＋匃匈 near、C1 會㑹改 variant、B200 全通道补扫异体 200 对，共 522 对 variant）。不含 v0.12.4 以后的主线功能（补丁线，tag 打在本线头、不进 main）；主线下一版顺延为 v0.12.15，凡写「cv ≥0.12.14」要主线功能的都改成 ≥0.12.15。别的书不要钉。
 - **指纹变更：glyph_near 起过期**（glyph_near、align_ref、char_decide、group_decision、decide_gate 五步变；C1 把 㑹 移出 zh 族，改了 groups/registry.py 的 FAMILIES 与 DATA_SHA，是真改动不登 code_equiv）。v2.json 本身不进指纹。**交单从 glyph_near 起重算（带 force）**（三史 73 册 --base 见 ai-team domain/CV/CV0/三史包版本-v0.12.13升钉前-1222.md）。
 - 配 manager ≥0.8.80（建议 0.8.82）。
 - 汉书 40 册 A/B（CV4）：A321＋C1 放→审 47、B200 放→审 11；审→放 0、字变 0、人裁改动 0。
