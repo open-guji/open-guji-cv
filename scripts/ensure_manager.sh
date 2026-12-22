@@ -14,8 +14,10 @@ ensure_manager() {
   elif [ -z "$(find "$stamp" -mmin -10 2>/dev/null)" ]; then
     local t cur
     git -C "$d" fetch -q --tags origin 2>/dev/null || echo "ⓘ guji-manager 取 tag 失败，用 $d 现有的" >&2
-    t=$(git -C "$d" tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
-    cur=$(git -C "$d" describe --tags --exact-match 2>/dev/null)
+    t=$(git -C "$d" tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1) || true
+    # 种子仓 HEAD 不在任何 tag 上（main 发版合并后、打 tag 前拉到；或停在分支上）时 describe 退出 128，调用方 set -e 会整个脚本退出
+    # （2026-12-22 manager v0.8.73 合 main 到打 tag 之间，四台执行机准备「cv」段 128）：必须兜底
+    cur=$(git -C "$d" describe --tags --exact-match 2>/dev/null) || cur=""
     if [ -z "$t" ]; then echo "ⓘ guji-manager 没有正式 tag，用 $d 现有的" >&2
     elif [ "$cur" != "$t" ]; then
       if [ -n "$(git -C "$d" status --porcelain --untracked-files=no)" ]; then
