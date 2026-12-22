@@ -1,7 +1,7 @@
 """表格页格内切字（CV2，2026-12-22；缺省不接任何步骤，产物与指纹不受影响）。
 
 输入：原图灰度 + CV1 的 `table_grid`（doc/formats/table_grid.md，右上原点，strips[].cells[].quad）。
-输出：每格切出的字框（原图右上原点）、读序、字号（页:t带.行:列.序）、位置指纹 fp。
+输出：每格切出的字框（原图右上原点）、读序、字号（下游用全整数 col_id／slot_id，t带.行-列.序 只作展示）、位置指纹 fp（整页归一化、右上原点）。
 
 做法（逐页量过汉书 05–11、史記 12 的叠图，见 ai-team domain/CV/A22/表册页格内切字-2026-12-22/）：
 1. 墨 = free_blocks.ink_mask（局部背景中值，同自由版式）。
@@ -49,6 +49,8 @@ class TableCutParams:
     tiny_thick: float = 0.8949   # 短边 ≤ 此且长 < tiny_len 丢（8px）
     tiny_len: float = 5.0336     # （45px）
     hl_pad: float = 0.2237       # 按 strip.hl 抹线：线宽外再各加（2px）
+    hl_occ_only: bool = False    # 抹线只抹 hl[].occ 区间
+    hl_occ_pad: float = 0.2237   # occ 区间两端各放宽（2px）
     hl_gap: float = 0.3356       # 抹线上下检查有无笔画的距离（3px）
     link_x: float = 0.5593  # 横向空档 ≥ 此值才算字间 （5px）
     link_y: float = 0.2237  # 纵向空档 ≥ 此值才算字间 （2px）
@@ -110,7 +112,7 @@ class TableChar:
     key: str = ""                # tkey 展示用 t带.行-列.序（行＝本带内有字的格序），不进下游字号
     col_id: int = 0              # 下游字号「页:列:序」的整数列＝TABLE_COL_BASE+带×10000+行×100+格内列序（正文列号 <TABLE_COL_BASE，不撞）
     slot_id: int = 0             # 下游字号的整数序＝列内自上而下序
-    fp: tuple[float, float] = (0.0, 0.0)   # 字块中心相对整页的归一化坐标（迁 u 用）
+    fp: tuple[float, float] = (0.0, 0.0)   # 字块中心相对整页的归一化坐标，整页归一化、右上原点（迁 u 用）
 
 
 @dataclass
@@ -512,14 +514,21 @@ def _erase_hl(ink: np.ndarray, strip: dict, W: int, p: "TableCutParams") -> int:
     H = ink.shape[0]
     n = 0
     for h in strip.get("hl", []):
+        if h.get("interp"):
+            continue                                                 # 按行距补的线没有墨证据，不抹
         a, b, xc = h["a"], h.get("b", 0.0), h.get("xc", 0.0)
         lo, hi = h.get("xr", [0, W - 1])
-        half = int(round(float(h.get("w", 5)) / 2)) + _px(p.hl_pad, W)
+        half = int(round(float(h.get("w") or 5) / 2)) + _px(p.hl_pad, W)
         gap = _px(p.hl_gap, W)
         xt = np.arange(int(lo), int(hi) + 1)
         yy = np.round(a + b * (xt - xc)).astype(int)
         xx = W - 1 - xt
         okx = (xx >= 0) & (xx < W)
+        if p.hl_occ_only and h.get("occ"):                           # 只抹 CV1 量到「线真有墨」的区间（区间外是线断了或被字压住）
+            m = np.zeros(len(xt), bool)
+            for o0, o1 in h["occ"]:
+                m |= (xt >= o0 - _px(p.hl_occ_pad, W)) & (xt <= o1 + _px(p.hl_occ_pad, W))
+            okx &= m
         xt, yy, xx = xt[okx], yy[okx], xx[okx]
         top = np.clip(yy - half - gap, 0, H - 1)
         bot = np.clip(yy + half + gap, 0, H - 1)
@@ -639,8 +648,9 @@ def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None
                 ch.order, ch.col, ch.seq = n, ci, si
                 ch.key = f"t{rec.strip}.{rec.row}-{ci}.{si}"
                 ch.col_id, ch.slot_id = table_col_id(rec.strip, rec.row, ci), si
-                ch.fp = (round(((x0 + x1) / 2) / W, 4), round(((y0 + y1) / 2) / H, 4))
                 ch.box = (W - x1, y0, W - x0, y1)                 # 左上原点 [x0,x1) → 右上原点 [W-x1, W-x0)
+                bx0, by0, bx1, by1 = ch.box
+                ch.fp = (round(((bx0 + bx1) / 2) / W, 4), round(((by0 + by1) / 2) / H, 4))   # 整页归一化、右上原点（与 quad_page 同）
                 new.append(ch)
         rec.chars = new
     return cells

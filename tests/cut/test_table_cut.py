@@ -179,3 +179,31 @@ def test_merge_lr_joins_radicals_not_neighbours():
     # 上下叠的两块（横向重叠、竖向不重叠）不归本函数管
     st = [(0, 0, 58, 28), (0, 34, 58, 60)]
     assert sorted(_merge_lr(st, em, p)) == st
+
+
+def test_fp_is_page_normalized_top_right():
+    """fp＝字块中心相对整页的归一化坐标，右上原点（x_tr 小＝靠页面右侧）。"""
+    import numpy as np
+    from open_guji_cv.impl.table.table_cut import cut_table_page
+    W, H = 1788, 400
+    g = np.full((H, W), 255, np.uint8)
+    g[100:160, 1600:1660] = 0                      # 靠页面右侧一块墨（左上原点 x≈1630）
+    quad = [[W - 1 - 1700, 50], [W - 1 - 1500, 50], [W - 1 - 1500, 250], [W - 1 - 1700, 250]]
+    grid = {"strips": [{"i": 0, "kind": "table", "cells": [{"kind": "cell", "r": 0, "quad": quad}]}]}
+    chs = [ch for c in cut_table_page(g, grid) for ch in c.chars]
+    assert len(chs) == 1
+    fx, fy = chs[0].fp
+    assert abs(fx - ((W - 1660 + W - 1600) / 2) / W) < 1e-3 and fx < 0.1     # 靠右 → x_tr 小
+    assert abs(fy - 130 / H) < 0.01
+
+
+def test_erase_hl_skips_interp():
+    import numpy as np
+    from open_guji_cv.impl.table.table_cut import TableCutParams, _erase_hl
+    W = 1788
+    ink = np.zeros((200, W), bool)
+    ink[100:104, 200:1500] = True
+    st = {"hl": [{"a": 101.0, "b": 0.0, "xc": 0.0, "xr": [W - 1500, W - 200], "w": 4, "occ": [], "interp": True}]}
+    assert _erase_hl(ink, st, W, TableCutParams()) == 0 and ink.any()
+    st["hl"][0].pop("interp")
+    assert _erase_hl(ink, st, W, TableCutParams()) == 1 and not ink.any()
