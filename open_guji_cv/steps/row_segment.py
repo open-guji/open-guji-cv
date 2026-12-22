@@ -1617,7 +1617,7 @@ class RowSegmentParams(BaseModel):
     #: 在列 y 轴上做 DP（窗数＝字数）改切这些列。守卫：字距疏的干净列不动、首尾格夹到 1.4em、对位代价闸不过退回原切法。
     #: 要整理本（`roster_ref_corpus`／`roster_ref_pins`）与字形库（`roster_glyph_db`，空＝工作区库；指纹自动填）。缺省关、不进参数 dump。
     cover_tpl_dp: bool = False
-    cover_tpl_cols: int = 4                # 只做卷首叶前几列（大字题名／撰注者列）
+    cover_tpl_cols: int = 5                # 只做卷首叶前几列（大字题名／撰注者列）
     cover_tpl_head: str = "欽定四庫全書"      # 卷首叶页型：参校本该页某列整列以此开头（参校本半叶头）
     cover_tpl_clean_pitch: float = 1.45    # 列内墨跨度/字数 > 此 × em ＝ 干净稀疏列，不用
     cover_tpl_max_cost: float = 0.85       # 平均窗代价上限，超了退回原切法
