@@ -468,3 +468,52 @@ def test_clean_page_cv2_matches_ndimage_reference():
             assert np.array_equal(clean_page(g, thr, 230.0), ref(g, thr, 230.0))
     blank = np.full((50, 50), 240, np.uint8)
     assert clean_page(blank, 128, 240.0) is blank
+
+
+# ── 文渊阁列级判官 COL_FEATS_W（CV2 2026-12-22） ─────────────────────────────
+
+def test_col_feats_w_values():
+    P = np.array([[0.95, 0.1, 0.9, 0.2], [0.1, 0.6, 0, 0.7], [0, 0, 0, 0]], np.float32)
+    f = dict(zip(cq.COL_FEATS_W, cq.col_feats_w(P, np.zeros((3, 6), np.float32), np.array([0.9, 0.2, 0.7]), np.array([0.01, 0.08, 0.03]))))
+    assert f["top1"] == pytest.approx(0.95) and f["t_max"] == pytest.approx(0.6) and f["s_max"] == pytest.approx(0.7)
+    assert f["bn_min"] == pytest.approx(0.2) and f["bn_low5"] == pytest.approx(1 / 3) and f["ink_mean"] == pytest.approx(0.04)
+    g = dict(zip(cq.COL_FEATS_W, cq.col_feats_w(P, np.zeros((3, 6), np.float32), np.zeros(0), np.zeros(0))))
+    assert g["bn_min"] == 1.0 and g["bn_low5"] == 0.0 and g["ink_mean"] == 0.0          # 没有字间线：记「线都好」
+
+
+def test_w_calib_is_recognized_and_col_wrong_p_refuses_it():
+    n = len(cq.COL_FEATS_W)
+    calib = {"feats": list(cq.COL_FEATS_W), "mu": [0.0] * n, "sd": [1.0] * n, "w": [1.0] * n, "b": 0.0}
+    assert cq.is_w_calib(calib) and not cq.is_w_calib(None)
+    assert not cq.is_w_calib({"feats": list(cq.COL_FEATS)})
+    with pytest.raises(RuntimeError, match="score_cols_w"):
+        cq.col_wrong_p(calib, np.zeros((1, 4), np.float32), np.zeros((1, 6), np.float32))
+
+
+@pytest.mark.needs_r2   # 要 R2 钉死的 models/cellq_v2/col_wenyuange.json
+def test_repo_col_wenyuange_matches_code():
+    c = cq.load_calib("cellq_v2", "wenyuange")
+    assert c is not None, "缺 models/cellq_v2/col_wenyuange.json"
+    assert cq.is_w_calib(c) and c["quad_boxes"] is True
+    assert len(c["mu"]) == len(c["sd"]) == len(c["w"]) == len(cq.COL_FEATS_W)
+    w = dict(zip(c["feats"], c["w"]))
+    assert w["top1"] > 0 and w["t_max"] > 0 and w["s_max"] > 0 and w["bn_min"] < 0      # 分越高、字间线判官分越低，越像切错
+    assert cq.calib_sha("cellq_v2", "wenyuange")                                          # 登记进模型表
+
+
+def test_w_line_inputs_without_net_for_single_cell_or_sub_lines():
+    g = _page()
+    bn, ink = cq.w_line_inputs(g, [BOXES[0]], [False], 120.0, "boundary_net_no_such")
+    assert len(bn) == 0 and len(ink) == 0                                                  # 一格没有字间线
+    bn, ink = cq.w_line_inputs(g, BOXES[:2], [False, True], 120.0, "boundary_net_no_such")
+    assert len(bn) == 0                                                                    # 夹注参与的线不算（也就不会去取判官）
+
+
+@pytest.mark.needs_r2   # 要 R2 钉死的 cellq_v2 权重、字间线判官权重和 col_wenyuange.json
+@pytest.mark.skipif(importlib.util.find_spec("torch") is None, reason="要 torch")
+def test_score_cols_w_runs_and_skips_empty_columns():
+    calib = cq.load_calib("cellq_v2", "wenyuange")
+    cols = [{"boxes": BOXES, "subs": [False, False, False], "period": 120.0}, {"boxes": [], "subs": [], "period": None},
+            {"boxes": BOXES[:2], "subs": [False, False], "period": 120.0, "skip": [True, True]}]
+    out = cq.score_cols_w("cellq_v2", _page(), cols, calib)
+    assert out[1] is None and out[2] is None and 0.0 <= out[0] <= 1.0                     # 空列、整列人钉列不出分

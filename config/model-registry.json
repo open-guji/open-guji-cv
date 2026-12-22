@@ -635,6 +635,14 @@
   },
   {
    "kind": "cellq",
+   "path": "models/cellq_v2/col_wenyuange.json",
+   "size": 1124,
+   "sha256": "291011987bb6cde1bf67e036ddc07fb048d29aa1c9d11bd203f01f29e12923fe",
+   "level": "global",
+   "owner": "global"
+  },
+  {
+   "kind": "cellq",
    "path": "models/cellq_v2/model.pt",
    "size": 639529,
    "sha256": "01932e94ae6f36ac6541a43e55b358eeb8673d7046adf9bda4ff871e33ad5816",

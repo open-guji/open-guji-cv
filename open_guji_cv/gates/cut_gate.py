@@ -437,6 +437,9 @@ class CutGateParams(BaseModel):
                 d["cell_quality_sha"] = cellq.weight_sha(self.cell_quality)
                 if self.quality_calib:
                     d["quality_calib_sha"] = cellq.calib_sha(self.cell_quality, self.quality_calib)
+                    _wc = cellq.load_calib(self.cell_quality, self.quality_calib)
+                    if cellq.is_w_calib(_wc):          # 文渊阁列级判官还依赖字间线判官权重：权重一换产物就判过期
+                        d["quality_bnet_sha"] = cellq._registry_sha(f"models/{_wc.get('bnet') or cellq.BNET_DEFAULT}/model.pt")
             if not self.hold_col_flags:
                 d.pop("hold_col_flags", None)
             if self.quality_hold_alt or not self.cell_quality:
@@ -1107,7 +1110,14 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             cols[-1]["masks"] = _seam_masks(cells, col.col, chs, boxes)
         metas.append((col.col, chs))
     calib = cellq.load_calib(p.cell_quality, p.quality_calib)
-    if calib is not None:
+    if cellq.is_w_calib(calib):
+        # 文渊阁列级判官（`COL_FEATS_W`）：格分按整格四边形（含邻字墨）另量一遍，再加字间线判官分与线墨（见 `cell_quality.COL_FEATS_W`）
+        why = cellq.w_unusable(calib)
+        if why:
+            raise RuntimeError(f"cut_gate p{page:04d}：quality_calib={p.quality_calib} 开着，但{why}")
+        scores = cellq.score_page(p.cell_quality, gray, cols)
+        wrong = _w_wrong(cells, metas, gray, W, pinned, calib, p)
+    elif calib is not None:
         scores, wrong = cellq.score_page(p.cell_quality, gray, cols, calib=calib)
     else:
         scores, wrong = cellq.score_page(p.cell_quality, gray, cols), None
@@ -1119,7 +1129,7 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         rc = by_col.get(cno)
         if rc is None:
             continue
-        pw = None if wrong is None or not chs else float(wrong[k])
+        pw = None if wrong is None or not chs or wrong[k] is None else float(wrong[k])
         if pw is not None:
             rc.col_score = round(1.0 - pw, 3)
         mx = sc.max(axis=1) if len(sc) else np.zeros(0)
@@ -1178,6 +1188,26 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             rc.flags.append(f"col_quality_low：本列 {len(low)} 格字框质量分 ≥ {p.quality_flag_min:g}，列判官分 {rc.quality_sum:.2f}（flag 不算错）")
     if p.quality_hold_alt and getattr(chars, "alt_columns", None):
         man.alt_quality = _alt_quality_holds(chars, cells, gray, p, hold_idx, pinned, to_tl, W)
+
+
+def _w_wrong(cells, metas, gray, W: int, pinned, calib: dict, p: CutGateParams) -> list[float | None]:
+    """文渊阁列级判官（`cell_quality.COL_FEATS_W`）：按 `metas` 的列序给每列「切错」概率。框＝row_segment 的整格四边形外接矩形
+    （夹注半格 `jiazhu_*` 记 sub；`blank` 不进）；`period` 用页级格高。整列人钉的列、没有四边形的列记 None（不出 col_score）。"""
+    by_col = {cc.col: cc for cc in (cells.columns if cells is not None else [])}
+    page_period = getattr(cells, "period", None) if cells is not None else None
+    qcols = []
+    for cno, _chs in metas:
+        cc = by_col.get(cno)
+        if cc is None or (cno, None, None) in pinned:
+            qcols.append({"boxes": [], "subs": [], "period": None})
+            continue
+        cs = [c for c in cc.cells if c.kind != "blank" and c.quad_page]
+        boxes = [to_tl([min(q[0] for q in c.quad_page), min(q[1] for q in c.quad_page),
+                        max(q[0] for q in c.quad_page), max(q[1] for q in c.quad_page)], W) for c in cs]
+        qcols.append({"boxes": boxes, "subs": [c.kind.startswith("jiazhu") for c in cs],
+                      "period": page_period or cc.period,
+                      "skip": [(cno, c.slot, c.sub or None) in pinned for c in cs]})
+    return cellq.score_cols_w(p.cell_quality, gray, qcols, calib)
 
 
 def _alt_quality_holds(chars, cells, gray, p: CutGateParams, hold_idx, pinned, to_tl_fn, W) -> list:
