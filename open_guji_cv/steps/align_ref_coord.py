@@ -75,6 +75,7 @@ from __future__ import annotations
 
 import bisect
 import math
+import re
 import unicodedata
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -420,6 +421,71 @@ class ColumnCoord:
     b: float | None = None       # 「格位 → 几何行号」偏移
     unique: bool = False         # 几何上只有这一种配法（拿来估页级偏移）
     merged: bool = False         # 走了「少一格（并格）共识」救援，只给了共识格的字
+
+
+_LEFT_SOLO_RE = re.compile(r"jiazhu_left_solo:(\d+)-(\d+)")
+
+
+def left_solo_spans(flags) -> list[tuple[int, int]]:
+    """列旗 `jiazhu_left_solo:<首格>-<末格>`（cells.columns[i].flags，row_segment 出，CV2 2026-12-22）→ [(首 slot, 末 slot)]，闭区间。
+    左行单行小注段：段内只有左行 b 格、不再发假 a 格。没有这面旗（缺省）就是空表，下面的压平什么都不做。"""
+    out: list[tuple[int, int]] = []
+    for fl in flags or []:
+        m = _LEFT_SOLO_RE.fullmatch(str(fl))
+        if m:
+            out.append((int(m.group(1)), int(m.group(2))))
+    return out
+
+
+def left_solo_lens(units: list[CellUnit], spans: list[tuple[int, int]]) -> list[int]:
+    """每段左行单行小注里有几个格单元（只数夹注单元：该 slot 只有 b）。"""
+    return [sum(1 for u in units if u.kind == "n" and set(u.ids) == {"b"} and a <= u.slot <= b) for a, b in spans]
+
+
+def left_solo_line(line: RefLine, span_lens: list[int]) -> RefLine:
+    """整理本一行里与左行单行小注段对应的夹注，按读序压平成「a 空、b 为字」的单元（同 `<|字…>` 的解析结果）。
+
+    起因：光盘版整理本没有 `|` 的小注一律切成「前一半右行、后一半左行」，左行单行小注于是被劈成 (a_i, b_i) 两半，
+    而格这边只有 b 一侧、N 个单元对 N/2 个整理本单元，几何配位和 `coord_dp` 都配不上。读序里「先全部 a 再全部 b」
+    恰好还原整段小注，所以压平后每个字一个单元、与 N 个 b 格逐个对应。
+
+    只压平字数与某段旗的格数接近（差 ≤ max(2, 20%)）的夹注段，每个旗段只用一次；`span_lens` 空（没有旗）原样返回同一对象。
+    逐列本 `<|…>`（a 全空）的夹注压平后与原来逐位相同。"""
+    if not span_lens:
+        return line
+    runs: list[tuple[int, int]] = []          # [(起, 止)) 连续夹注单元
+    i, units = 0, line.units
+    while i < len(units):
+        if units[i].kind == "n":
+            j = i
+            while j < len(units) and units[j].kind == "n":
+                j += 1
+            runs.append((i, j))
+            i = j
+        else:
+            i += 1
+    todo = list(span_lens)
+    flat_runs: dict[int, list[Unit]] = {}
+    for a, b in runs:
+        chars = [u.a for u in units[a:b] if u.a] + [u.b for u in units[a:b] if u.b]
+        hit = next((k for k, L in enumerate(todo) if L and abs(len(chars) - L) <= max(2, round(0.2 * L))), None)
+        if hit is None:
+            continue
+        todo[hit] = 0
+        flat_runs[a] = [_unit("n", "", ch) for ch in chars]
+    if not flat_runs:
+        return line
+    new: list[Unit] = []
+    i = 0
+    while i < len(units):
+        if i in flat_runs:
+            new.extend(flat_runs[i])
+            while i < len(units) and units[i].kind == "n":
+                i += 1
+        else:
+            new.append(units[i])
+            i += 1
+    return RefLine(idx=line.idx, units=new, han_start=line.han_start, text=line.text, leaf_start=line.leaf_start, head=line.head)
 
 
 def _agree(u: CellUnit, ref: Unit) -> int:
