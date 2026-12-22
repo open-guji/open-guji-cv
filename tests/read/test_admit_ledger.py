@@ -1,5 +1,5 @@
 from open_guji_cv.products.kinds.recog import PageAdmit
-from open_guji_cv.steps.admit_ledger import build_ledger, stamp_from_dumps
+from open_guji_cv.steps.char_decide_reasons import build_ledger, stamp_from_dumps
 
 
 def test_build_ledger_same_and_missing():

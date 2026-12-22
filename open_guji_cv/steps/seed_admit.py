@@ -377,8 +377,6 @@ class SeedAdmitStep(Step):
                    "open_guji_cv.steps.seed_admit_altcut",       # 备选切法挑列
                    "open_guji_cv.steps.seed_admit_reasons",      # 疑问码与护栏
                    "open_guji_cv.steps.seed_admit_page_params",  # 按页换参数
-                   "open_guji_cv.steps.admit_ledger",            # 放行证据账 evidence.ledger（PATCH A，只记不判；判法读 glyph_signals）
-                   "open_guji_cv.steps.glyph_signals",
                    "open_guji_cv.steps.char_decide_reasons",     # 收尾直接写送审原因（P3a-2，判法搬自 manager reasons.py）
                    "open_guji_cv.steps.decide",                  # 第四步公共读口（ref_of、_opt）
                    "open_guji_cv.clustering.seeding",
@@ -461,12 +459,6 @@ class SeedAdmitStep(Step):
             stamp_page(ctx, page, out[ADMIT_STEP_ACTIVE], glyph_db=str(ctx.params_for(self).db_path))   # 与放行用同一个字形库
         except Exception as e:      # noqa: BLE001 —— 写不出原因不拦放行；留 None，manager 回退反推
             ctx.log(f"seed_admit p{page}: pending_reason 没写出（{type(e).__name__}: {e}）")
-        if ctx.params_for(self).admit_ledger:       # PATCH A（2026-12-22）：放行证据账，只记不判（见 admit_ledger 模块头）
-            from .admit_ledger import stamp_page as stamp_ledger
-            try:
-                stamp_ledger(ctx, page, out[ADMIT_STEP_ACTIVE])
-            except Exception as e:      # noqa: BLE001 —— 写不出账不拦放行
-                ctx.log(f"seed_admit p{page}: evidence.ledger 没写出（{type(e).__name__}: {e}）")
         return out
 
     def _alt_noref(self, ctx: RunContext, page: int, res) -> None:
