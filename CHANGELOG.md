@@ -2,13 +2,16 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`
+
+- 删开关 `context_decide.consensus_as_unsure`、`align_ref.coord_consensus_not_same`，行为固化为默认（2026-12-22，CV3，Sheldon 12-21「开关缺省开」令；12-05 已缺省开，中心库 books／files 里没有书写 false，史記／殿本／全唐文／文渊阁组的 book_defaults 仍写 true，被忽略无害，各书可顺手删）。**指纹变更：context_decide、align_ref 起过期（参数 dump 少了这个键；行为与缺省开时逐字节相同，出过 v0.1 的册不重跑）**，随 v0.12.11。
+
+- 识字开关缺省开（2026-12-21，Sheldon「开关缺省开」扫描，CV3）：`glyph_analyzer.cand_src`、四步 `alt_columns`（`glyph_near`／`glyph_candidate`／`cell_traits`／`glyph_analyzer`，四个要同开，缺一整列不出备选版）。缺省不进参数 dump，写 `false` 才进。`cand_src` 只加证据（`evidence.cand_src`、`n_ex`），`carve` 为空不并候选，没有字形库时不写 `n_ex`；`alt_columns` 在上游 `row_segment.alt_cut`（缺省关）没出备选列时产物逐位不变。**指纹变更：glyph_near、glyph_candidate、cell_traits、glyph_analyzer 及下游起过期（缺省开改了参数 dump；出过 v0.1 的册不重跑）**。不开并把原因写进开关注释：`glyph_ocr.enabled`（要外部模型，全唐文 061 起暂停，只康熙字典开）、`glyph_vis.enabled／guard／accept_legacy`（调大模型、放行类须过降人审框架；accept_legacy 只供 A/B）、`rare_candidates.struct_rerank`（要 struct_probe 检查点、效果未量）。`cell_traits.residue_touch` 本次未动。
 下加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
 
-- PATCH（CV2 12-22，P1 后汉书20；修复开关缺省开；**指纹变更：column_geometry 起过期**——只有「近空页且估值偏离书级先验 >10%」的页产物会变，出过 v0.1 的册不重跑）：`column_geometry.period_sparse_max`（缺省 **2＝开**，0 关，缺省值不进参数 dump／哈希）：卷题页（只有一列有字、其余整页空）页级自相关没有可估节律，估值贴窗口边界，原先偏离先验就回拉到 118 把题名列按正文格高硬切（列首多 blank 槽、槽号后移）；现在近空页（有墨列 ≤2，且有墨行 ≥ 列长 20% 才算有墨列）偏离也不回拉，打旗 `period_sparse`。效果等同册配置逐页点名 `page_kinds.juanshou`，不用再点名。验证（先验 118 重放 column_geometry）：后汉书20 196 页只动 56/60/132/158/196 五页，08 五页、25 两页都是卷题页，18 零页，其余页逐位不变；全页职名页（20:63）、无估值页（20:2）不在此规则内。
 
 - 删开关 `context_decide.consensus_as_unsure`、`align_ref.coord_consensus_not_same`，行为固化为默认（2026-12-22，CV3，Sheldon 12-21「开关缺省开」令；12-05 已缺省开，中心库 books／files 里没有书写 false，史記／殿本／全唐文／文渊阁组的 book_defaults 仍写 true，被忽略无害，各书可顺手删）。**指纹变更：context_decide、align_ref 起过期（参数 dump 少了这个键；行为与缺省开时逐字节相同，出过 v0.1 的册不重跑）**，随 v0.12.11。
 - 识字开关缺省开（2026-12-21，Sheldon「开关缺省开」扫描，CV3）：`glyph_analyzer.cand_src`、四步 `alt_columns`（`glyph_near`／`glyph_candidate`／`cell_traits`／`glyph_analyzer`，四个要同开，缺一整列不出备选版）。缺省不进参数 dump，写 `false` 才进。`cand_src` 只加证据（`evidence.cand_src`、`n_ex`），`carve` 为空不并候选，没有字形库时不写 `n_ex`；`alt_columns` 在上游 `row_segment.alt_cut`（缺省关）没出备选列时产物逐位不变。**指纹变更：glyph_near、glyph_candidate、cell_traits、glyph_analyzer 及下游起过期（缺省开改了参数 dump；出过 v0.1 的册不重跑）**。不开并把原因写进开关注释：`glyph_ocr.enabled`（要外部模型，全唐文 061 起暂停，只康熙字典开）、`glyph_vis.enabled／guard／accept_legacy`（调大模型、放行类须过降人审框架；accept_legacy 只供 A/B）、`rare_candidates.struct_rerank`（要 struct_probe 检查点、效果未量）。`cell_traits.residue_touch` 本次未动。

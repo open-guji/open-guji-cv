@@ -24,7 +24,7 @@ from ..core.page_kinds import period_tol_applies
 from ..core.spec import StepSpec, column_key
 from ..core.step import RunContext, Step, register_step
 from ..impl.keben.column_pair_merge import has_pair_merged
-from ..impl.keben.row_boundaries import count_usable_columns, estimate_shared_period, row_ink_projection
+from ..impl.keben.row_boundaries import estimate_shared_period, row_ink_projection
 from ..products.kinds.border_detect_gate import BorderDetectGateManifest
 from ..products.kinds.columns import PageWindows
 from ..products.kinds.gate import GateColumn, GateManifest
@@ -134,11 +134,6 @@ class ColumnGeometryParams(BaseModel):
     #: 只让它在重跑时不跟着上游的小改动跳。缺省空＝关，空时不进参数 dump，产物逐字节不变；记账值等于估值的页产物也逐字节不变。
     period_hold: dict[int, float] = {}
     period_hold_tol: float = 0.08
-    #: **近空页不回拉先验**（2026-12-22，CV2，后汉书 20 册卷题页／考證页 56/60/132/158/196，P1）：只有 ≤ 这么多列真有字的页（卷首只写一列「後漢書卷七十八」＋版心，
-    #: 其余列全空），页级自相关没有可估的节律（题名列字距不匀、峰值 <0.05，估值贴窗口边界 82／164），回拉到书级先验 118 会把题名列按正文格高硬切，列首多 blank 槽、槽号后移。
-    #: 这类页估值偏离先验也不回拉（同 `juanshou_pages` 点名的效果，不用册配置逐页点名）。0＝关，写其它数＝阈值；**缺省 2＝开**（12-21 用户令：修复开关不许缺省关），缺省值不进参数 dump。
-    #: 只影响「估得出值、偏离先验 >`period_prior_tol`」且近空的页；估不出来的页照旧用先验兜底。
-    period_sparse_max: int = 2
 
 
     @model_serializer(mode="wrap")
@@ -156,8 +151,6 @@ class ColumnGeometryParams(BaseModel):
                 d.pop("expected_cols_pages", None)
             if not self.table_cols:
                 d.pop("table_cols", None)
-            if self.period_sparse_max == 2:                  # 缺省（开）不进 dump；写 0 关或别的阈值才写出
-                d.pop("period_sparse_max", None)
             if not self.col_kind_guess:
                 d.pop("col_kind_guess", None)
                 d.pop("col_kind_route", None)
@@ -367,13 +360,7 @@ class ColumnGeometryStep(Step):
                         page_flags.append(f"period_hold_off：页级周期估值 {period:g}px 偏离记账值 {float(hold):g}px 超过 "
                                           f"{p.period_hold_tol:.0%}，没沿用")
                     prior = ctx.book.period_prior
-                    n_usable = count_usable_columns(projs, borders, dst_ws) if p.period_sparse_max else None
-                    sparse = n_usable is not None and n_usable <= p.period_sparse_max and expected >= 4
-                    if (sparse and p.period_prior_tol and prior and abs(period / prior - 1) > p.period_prior_tol):
-                        page_flags.append(
-                            f"period_sparse：本页只有 {n_usable} 列有可估节律的字，估值 {period:g}px 偏离书级先验超过 "
-                            f"{p.period_prior_tol:.0%} 也不回拉先验（近空页，回拉会把题名列按正文格高硬切）")
-                    elif (p.period_prior_tol and prior and abs(period / prior - 1) > p.period_prior_tol
+                    if (p.period_prior_tol and prior and abs(period / prior - 1) > p.period_prior_tol
                             and period_tol_applies(p.period_prior_tol_kinds, page_type_gate.page_type,
                                                    _roster_pages(ctx), page, _expand_pages(p.juanshou_pages))):
                         period = float(prior)

@@ -248,19 +248,6 @@ def estimate_period(curve: np.ndarray, lag_lo: int = 70, lag_hi: int = 160) -> i
 PERIOD_WINDOW_LO, PERIOD_WINDOW_HI = 0.7, 1.4
 
 
-def count_usable_columns(row_projs: list[np.ndarray], borders: list[tuple[float, float]],
-                         dst_ws: list[int], blank_thresh_frac: float = 0.08, min_frac: float = 0.2) -> int:
-    """页上有多少列「内容段 ≥ 20 行、且有墨的行 ≥ 列长的 `min_frac`」（空列、只有页码／印记的列不计——页码与印会把内容段撑成整列长，所以按有墨行数数；近空页判据用，见 `column_geometry.period_sparse_max`）。"""
-    n = 0
-    for row_proj, (x1, x2), dst_w in zip(row_projs, borders, dst_ws):
-        curve = smooth_curve(np.asarray(row_proj, dtype=np.float64))
-        thresh = blank_thresh_frac * dst_w
-        cs, ce = trim_content_span(curve, x1, x2, thresh)
-        if ce - cs >= 20 and int((curve[cs:ce] >= thresh).sum()) >= min_frac * (x2 - x1):
-            n += 1
-    return n
-
-
 def estimate_shared_period(row_projs: list[np.ndarray], borders: list[tuple[float, float]],
                             dst_ws: list[int], blank_thresh_frac: float = 0.08,
                             period_prior: float | None = None) -> float:
