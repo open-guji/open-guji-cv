@@ -116,9 +116,9 @@ def _cand_ondemand_problems(eng, steps: list[str]) -> list[str]:
             out.append(f"{sid}.read_3c 开着，但本书用按需 3c（稀疏产物）：读 3c 的放行只认全格 3c，关掉 read_3c 或改回全格")
     if "align_ref" in steps and _params(eng, "align_ref", "fuzzy_replace"):
         out.append("align_ref.fuzzy_replace 开着会隐藏读 3c，本书用按需 3c（稀疏产物）：关掉 fuzzy_replace 或改回全格")
-    if "glyph_analyzer" in steps and not _params(eng, "glyph_analyzer", "enabled"):
+    if not _params(eng, "glyph_analyzer", "enabled"):
         out.append("glyph_candidate_late 开着但 glyph_analyzer 没开：按需候选没有地方并入")
-    if not (("glyph_final" in steps) and _params(eng, "glyph_final", "enabled")):
+    if not _params(eng, "glyph_final", "enabled"):
         out.append("glyph_candidate_late 开着但 glyph_final 没开：按需候选不会并进最终 cands")
     if "row_segment" in steps and _params(eng, "row_segment", "alt_cut"):
         out.append("警告：row_segment.alt_cut 开着，按需 3c 不给备选切法列的格算候选（备选格只带 3a／3b）；要备选格有 3c 候选请用全格 3c")
