@@ -81,6 +81,12 @@ def _opt(ctx: RunContext, kind: str, page: int):
         return None
 
 
+def _late_on(ctx: RunContext) -> bool:
+    from ..core.step import STEPS
+    st = STEPS.get("glyph_candidate_late")
+    return st is not None and bool(getattr(ctx.params_for(st), "enabled", False))
+
+
 def pool_of(match_rec, final_rec) -> list[tuple[str, float]]:
     """一格的候选池：[(字, 图像分)]，保序、去重。有收尾产物用收尾，否则用 3a 候选。"""
     out: dict[str, float] = {}
@@ -168,7 +174,7 @@ class ContextRankStep(Step):
         p: ContextRankParams = ctx.params_for(self)  # type: ignore[assignment]
         match = ctx.product("glyph_match", page)
         # 按需 3c 的书（2026-12-22）：池读合并后的 glyph_final（它与 glyph_analyzer 同形），没触发 3c 的格不排、记 not_triggered
-        late = _opt(ctx, "glyph_candidate_late", page)
+        late = _opt(ctx, "glyph_candidate_late", page) if _late_on(ctx) else None     # 没开就不读：免得读到残留旧产物，把格误记成 not_triggered
         fin = _opt(ctx, "glyph_final", page) if late is not None else None
         if fin is None:
             fin = _opt(ctx, "glyph_analyzer", page)

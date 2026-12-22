@@ -21,20 +21,27 @@ WEAK_CHANNELS: frozenset[str] = frozenset({
     "context", "group_flow", "ref_ctx", "rare_ref", "match_replace", "match_solo", "human",
 })
 
-#: 规则名带版本，写进 `PageCand.trigger.rule`（ai-team 3c规则.md 第十节）。`post_decide_v1`＝未放行＋弱通道（推荐、缺省）；
+#: 强通道（反向名单，`post_decide_v2`，CV4 12-22 审：新通道缺省落在触发一侧更稳）：放行靠「3a／库首位与整理本字一致」，最不会被撤库复核。
+#: 依据 12-22 三册 main 包通道分布：match_ref 占放行格的 90–96%，其余通道逐个都在 1.5% 以下；ref_lib／ref_lib_coord／follow_ref 同属整理本一致。
+#: 要往里加通道，须有该通道放行准确率的数据（decide-bench）并改规则版本号。
+STRONG_CHANNELS: frozenset[str] = frozenset({"match_ref", "ref_lib", "ref_lib_coord", "follow_ref"})
+
+#: 规则名带版本，写进 `PageCand.trigger.rule`（ai-team 3c规则.md 第十节）。`post_decide_v1`＝未放行＋弱通道（正名单）；`post_decide_v2`＝未放行＋放行通道不在强通道名单里（反向名单，缺省）；
 #: `post_decide_unreleased_v1`＝只要未放行。改规则内容必须换版本号。
-RULES = ("post_decide_unreleased_v1", "post_decide_v1")
-DEFAULT_RULE = "post_decide_v1"
+RULES = ("post_decide_unreleased_v1", "post_decide_v1", "post_decide_v2")
+DEFAULT_RULE = "post_decide_v2"
 
 
 def triggered(rows: Iterable, rule: str = DEFAULT_RULE) -> set[str]:
     """`rows`：有 `id`／`admit`／`channel` 属性的逐格裁决（`AdmitRec`）。返回该算 3c 的格 id 集合。"""
     if rule not in RULES:
         raise ValueError(f"未知的 3c 触发规则 {rule!r}，可选 {RULES}")
-    weak = rule == "post_decide_v1"
     out: set[str] = set()
     for r in rows:
-        if not r.admit or (weak and (r.channel or "") in WEAK_CHANNELS):
+        ch = r.channel or ""
+        if (not r.admit
+                or (rule == "post_decide_v1" and ch in WEAK_CHANNELS)
+                or (rule == "post_decide_v2" and ch not in STRONG_CHANNELS)):
             out.add(r.id)
     return out
 

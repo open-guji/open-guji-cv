@@ -21,14 +21,22 @@ def test_unreleased_only():
     assert triggered(_rows(), "post_decide_unreleased_v1") == {"b:1:1:2"}
 
 
-def test_unreleased_weak_is_default():
-    got = triggered(_rows())
-    assert DEFAULT_RULE == "post_decide_v1"
-    assert got == {"b:1:1:2", "b:1:1:3", "b:1:1:4", "b:1:1:5"}
+def test_weak_list_rule_v1():
+    assert triggered(_rows(), "post_decide_v1") == {"b:1:1:2", "b:1:1:3", "b:1:1:4", "b:1:1:5"}
+
+
+def test_reverse_list_is_default_and_new_channels_trigger():
+    """v2：只列强通道，其余一律触发（含没有通道记录的、将来新加的通道）。"""
+    assert DEFAULT_RULE == "post_decide_v2"
+    assert triggered(_rows()) == {"b:1:1:2", "b:1:1:3", "b:1:1:4", "b:1:1:5", "b:1:1:6"}
+    new = [AdmitRec(id="b:1:1:9", slot=9, admit=True, channel="some_future_channel")]
+    assert triggered(new) == {"b:1:1:9"}
+    assert triggered(new, "post_decide_v1") == set()
 
 
 def test_strong_channel_not_in_weak():
-    assert "match_ref" not in WEAK_CHANNELS
+    from open_guji_cv.steps.glyph_candidate_trigger import STRONG_CHANNELS
+    assert "match_ref" not in WEAK_CHANNELS and not (STRONG_CHANNELS & WEAK_CHANNELS)
 
 
 def test_unknown_rule_raises():
@@ -63,7 +71,7 @@ def test_full_bytes_unchanged_and_old_product_readable():
 def test_empty_sparse_page_roundtrip_and_alt_ids_dropped():
     t = build_trigger([], 12)                                         # 0 触发页：ids [] 、columns []，仍写出文件
     d = PageCand(page=3, model="m", columns=[], trigger=t).model_dump()
-    assert d["trigger"] == {"rule": "post_decide_v1", "ids": [], "n_cells": 12}   # alt_ids 空不落盘
+    assert d["trigger"] == {"rule": "post_decide_v2", "ids": [], "n_cells": 12}   # alt_ids 空不落盘
     assert PageCand.model_validate(d).expects("b:3:1:1") is False
 
 
@@ -71,3 +79,11 @@ def test_build_trigger_sorted_unique():
     rows = _rows() + [AdmitRec(id="b:1:1:2", slot=2, admit=False)]
     t = build_trigger(rows, 6, alt_rows=[AdmitRec(id="b:1:3:1", slot=1, admit=False)])
     assert t.ids == sorted(set(t.ids)) and t.alt_ids == ["b:1:3:1"] and t.n_cells == 6
+
+
+def test_glyph_final_carries_alt_columns_from_analyzer():
+    """glyph_final 的备选列原样取收尾的（CV4 12-22）。"""
+    import inspect
+    from open_guji_cv.steps import glyph_final as gf
+    src = inspect.getsource(gf.GlyphFinalStep.run_page)
+    assert "alt_columns=list(base.alt_columns)" in src and "alt_ran=base.alt_ran" in src
