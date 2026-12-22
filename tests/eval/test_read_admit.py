@@ -76,3 +76,11 @@ def test_column_id_mismatch_not_joined(tmp_path):
         {"id": "1:1:1:2", "candidates": [["天", 0.9]]}, {"id": "1:1:1:3", "candidates": [["地", 0.9]]}])
     s = admit_stats(v)
     assert s["match_ref"].with_top == 0 and s["match_ref"].mismatch_cells == 1
+
+
+def test_norm_table_exempts_book_codepoint_merge(tmp_path):
+    v = tmp_path / "v"
+    _w(v / "char_decide/p0001.json", "char_decide", [{"id": "a", "admit": True, "char": "別", "channel": "match_ref"}])
+    _w(v / "glyph_match/p0001.json", "glyph_match", [{"id": "a", "candidates": [["别", 0.99]]}])
+    assert admit_stats(v)["match_ref"].diff_top == 1
+    assert admit_stats(v, norm={"别": "別"})["match_ref"].diff_top == 0

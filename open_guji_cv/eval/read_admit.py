@@ -9,6 +9,7 @@
   `channel=="human"` 里混有 level=ai 的 AI 钉，要分开须传 `ai_cells`（册内 `feedback/decisions/<册>.jsonl` 里 level=ai 的格 id 集合），
   这些格也单列为 `ai_pin`。
 - witness3 的库首位取 `evidence.lane.lib`（放行字＝`lane.ref` 时），其余通道取 glyph_match 候选首位。
+- `norm`：书级码位归一表 `{另一码位: 本书写的字}`（如三国志 `别→別`，用户 11-10 定「真归一」）；库首位和放行字都先过它再比，归一后相同的不算「不同」。不给就不归一。
 - 异体对用 `seed_admit_pick.is_variant_pair`，形近对用 `near_registry.groups_of(types="near")`，不另抄判法。
 - **tie_gap 不是通道**（产物里没有标记）：按 `推算 tie_gap` 列反推——放行字在候选里、cov 差 ≤ gap、放行字≠库首位、两字同属 near 组或 variant 组；
   标「推算」，不是产物事实。开关开没开看 `char_decide/_manifest.jsonl` 的 `param_parts`（没有 `match_ref_tie_gap` 键＝关）。
@@ -54,10 +55,11 @@ def _pairs(a: str, b: str) -> tuple[bool, bool]:
 
 
 def admit_stats(vol_dir: str | Path, ai_cells: set | None = None,
-                tie_gap: float = TIE_GAP) -> dict[str, ChannelRow]:
+                tie_gap: float = TIE_GAP, norm: dict | None = None) -> dict[str, ChannelRow]:
     vol = Path(vol_dir)
     rows: dict[str, ChannelRow] = defaultdict(lambda: ChannelRow(""))
     ai_cells = ai_cells or set()
+    nm = norm or {}                    # 书级码位归一表（`<数据目录>/<ws>/config/codepoints.yaml` 的 `codepoints:`）：库形先归一再比，不当信号
     gm_dir = vol / "glyph_match"
     for f in sorted((vol / "char_decide").glob("p[0-9][0-9][0-9][0-9].json")):
         d = json.loads(f.read_text(encoding="utf-8"))
@@ -102,6 +104,7 @@ def admit_stats(vol_dir: str | Path, ai_cells: set | None = None,
                     ln = (c.get("evidence") or {}).get("lane") or {}
                     if ln.get("lib") and ln.get("ref") == out:
                         top = ln["lib"]
+                top, out = nm.get(top, top), nm.get(out, out)
                 r.with_top += 1
                 if top == out:
                     continue
