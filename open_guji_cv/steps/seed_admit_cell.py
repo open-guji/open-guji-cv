@@ -555,6 +555,13 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
         if _rh and _rh not in GAP_CHARS and align_char and vmap.semantic(_rh) != vmap.semantic(align_char):
             ok, channel = False, None
             doubts.append("ref_hint_dissent")
+    # 文意（context）通道放的字与 ref_hint（含 gap_hint 按位置给的参校字）语义不同：不放行（001：夹注格 又／反、立／泣、竹／財 等 10 格放错，提示是对的）。
+    # 含夹注半格；提示只在没有整理本字的格上有，所以不会和上面有整理本字的互证重复。
+    if p.context_hint_dissent and ok and channel == "context" and _aref is not None and char:
+        _rh = (_aref.ref_hint or {}).get(r.id)
+        if _rh and _rh not in GAP_CHARS and vmap.semantic(_rh) != vmap.semantic(char):
+            ok, channel = False, None
+            doubts.append("ref_hint_dissent")
     # `match_ref_nm_gap` 延伸到 context／ref_lib／ref_ctx 放行（脉经 1:24:11:13 干/千：整理本、库首位、文意三方都是干，
     # 库第二名千只差 .008、匹配层护栏 never_match 已报形近；match_ref 被拦后改由 context 放，三方同错不独立）。
     if (ok and channel in ("context", "ref_lib", "ref_ctx") and p.match_ref_nm_gap > 0
