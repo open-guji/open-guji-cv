@@ -972,6 +972,13 @@ class BorderDetectStep(Step):
                 page_flags.append(_sb)
         except Exception:      # 旗是附加信息，算不出不影响版面
             pass
+        try:       # 疑似拆页中缝切偏（CV0 split_signals，12-22）：只出旗、不停页、不改线；真切偏由拆页后 check_splits 挡
+            from ..impl.keben.split_signals import split_offset_flag
+            _so = split_offset_flag(xs, float(gray.shape[1]))
+            if _so:
+                page_flags.append(_so)
+        except Exception:
+            pass
         lines = []
         _ws = sorted(xs[i + 1] - xs[i] for i in range(len(xs) - 1))
         _w_med = _ws[len(_ws) // 2] if _ws else 0.0
