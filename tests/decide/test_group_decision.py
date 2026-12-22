@@ -300,10 +300,20 @@ _ORDER_BEFORE_P3C = [
 
 def test_pass_order_unchanged():
     """2026-12-15 起主循环之后的各遍搬进 `seed_admit_post` 四个阶段函数（纯搬家），按阶段先后拼起来对原次序。"""
+    from open_guji_cv.steps import admit_gate as ag
     from open_guji_cv.steps import seed_admit_post as sp
     from open_guji_cv.steps.seed_admit import SeedAdmitStep
+    # PATCH C-1（12-22）：checks_phase 里 stroke_veto…ref_diff_hold 七遍逐字搬进 admit_gate.checks_downgrade_block，
+    # 调用点就在原位置（_human_unbound_pass 之前）：按调用点把块内各遍展开回去再对原次序
+    import textwrap
+    tree = ast.parse(textwrap.dedent(inspect.getsource(sp.checks_phase)))
+    calls = sorted((n.lineno, n.func.id) for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                   and ((n.func.id.startswith("_") and n.func.id.endswith("_pass")) or n.func.id == "checks_downgrade_block"))
+    checks = []
+    for _, name in calls:
+        checks += _calls_in_order(ag.checks_downgrade_block) if name == "checks_downgrade_block" else [name]
     got = (_calls_in_order(SeedAdmitStep._run_page) + _calls_in_order(sp.group_flow_phase) + _calls_in_order(sp.lanes_phase)
-           + _calls_in_order(sp.checks_phase) + _calls_in_order(sp.holds_phase))
+           + checks + _calls_in_order(sp.holds_phase))
     assert got == _ORDER_BEFORE_P3C
 
 
