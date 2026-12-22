@@ -628,6 +628,13 @@ def _superseded_events(evs: list, bound: dict[str, dict], pre: str) -> set[str]:
 NOCHAR_VERDICTS = ("figure", "unrec", "not_a_char")
 
 
+class PinTexts(dict):
+    """`human_chars` 的返回值：`{格号: 字}` 本身不变，另带 `levels`（`{格号: "human"|"ai"|"seed"}`，该格现役钉的级别）。
+    级别只在级别优先开着（`GUJI_PIN_LEVELS` 不为 0）时有；`dict(x)` 复制会丢掉 `levels`，读用 `getattr(x, "levels", {})`。
+    给 char_decide 的 `evidence.pin_level` 用——AI 钉与人裁在 `channel`／`provenance` 上都记 human，靠它分开（CV4 12-22，康熙03 12 格实为 AI 钉）。"""
+    levels: dict
+
+
 def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 bind: bool | None = None, lost: dict[str, dict] | None = None,
                 pages: list[int] | None = None, by_u: bool | str = False,
@@ -904,7 +911,9 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 f"先 `guji source pull {book}`（或 `guji cache warm --book {book}`）再跑；确认要丢再设 GUJI_ALLOW_LOST_HUMAN=1。")
         _logger.warning("human_chars(%s)：%d 条人裁因现格字块图拿不到没法认格，按上限内默认放行，这轮不采信（事件不删）：%s",
                         book, len(miss), ", ".join(miss))
-    return out
+    res = PinTexts(out)
+    res.levels = {k: v for k, v in lv_of.items() if k in out}
+    return res
 
 
 def evict_review_cells(book: str, log=None, follow_rename: bool = False) -> dict[str, dict]:
