@@ -3,7 +3,7 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
-- 表格格身份提案实现 `impl/table/cell_identity.py`（原图 sha＋框位置的 `cell_ref`、`migrate` 按 IoU 迁移，拆／并／消失当丢失）；纯函数，未接任何步骤，指纹不变。
+- 表格格位置互核 `impl/table/cell_position_check.py`（原 cell_identity，12-22 按 GM2 核对改名：4px 位置键不稳，不是身份，身份用 u 账；`match_positions` 只做新旧切分的位置互核）；纯函数，未接任何步骤，指纹不变。
 
 - **table_cut.nest（缺省开，CV2 2026-12-22；指纹变更：table_chars 起过期——该步缺省关、不在缺省管线）**：同格里面积 ≥80% 落在另一个更大框内的小框是同一字的残片（汉书10 抽样看到「二／三」横画被重复出了一框），并进大框。汉书10 全册 142 页 11,888→11,848 框（嵌套 40 处，0.3%）。
 

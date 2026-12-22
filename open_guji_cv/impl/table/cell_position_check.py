@@ -1,9 +1,11 @@
-"""表格格身份（提案实现，未接任何步骤）：原图 sha256 ＋ 页内框位置认格，切分变了按重叠迁移。
+"""表格格位置互核（**不是身份**，未接任何步骤）：原图 sha256 ＋ 框位置只用来给「新旧两版切分」配对，做第二道互核。
 
-- `cell_ref(img_sha256, bbox_page)`：身份串 `<sha前16位>@x0,y0,x1,y1`，坐标右上原点页坐标，取整到 4px 格（吸收 1–3px 抖动）。
-- `migrate(old, new, min_iou)`：同一张原图上，旧格→新格一一对应（IoU≥min_iou 且互为最佳）返回 {旧ref: 新ref}；
-  一对多（拆）／多对一（并）／无对应的旧格列入 `lost`，调用方须当作「重新待审」，不继承旧结论。
-纯函数，不读写任何产物；设计与理由见 ai-team domain/CV/CV3/表格页验收-2026-12-22/表格格身份方案.md。
+身份用现有 u 账（`match_page` 发 u、继承 u）：GM2 实测 4px 量化的 position_key 不稳（整体平移 1px 就有 68.8% 变，2px 是 93.6%，
+同页还有重复），所以这里的键**不能当身份存、不能做主键**，换了扫描图要先做页配准。
+- `position_key(img_sha256, bbox_page)`：显示／调试用的位置串，右上原点页坐标，取整到 4px。
+- `match_positions(old, new, min_iou)`：同一张原图上，旧格→新格一一对应（IoU≥min_iou、互为最佳、双方都只有这一个对应）
+  返回 ({旧键: 新键}, lost)；拆／并／消失列入 lost。用来和 u 账的继承结果互相核对，不单独决定任何格的去留。
+纯函数，不读写产物。方案见 ai-team domain/CV/CV3/表格页验收-2026-12-22/表格格身份方案.md。
 """
 from __future__ import annotations
 
@@ -14,7 +16,7 @@ def _q(v: float) -> int:
     return int(round(v / Q)) * Q
 
 
-def cell_ref(img_sha256: str, bbox_page) -> str:
+def position_key(img_sha256: str, bbox_page) -> str:
     x0, y0, x1, y1 = (_q(v) for v in bbox_page)
     return f"{img_sha256[:16]}@{x0},{y0},{x1},{y1}"
 
@@ -27,7 +29,7 @@ def _iou(a, b) -> float:
     return i / u if u > 0 else 0.0
 
 
-def migrate(old: list[tuple[str, list[float]]], new: list[tuple[str, list[float]]], min_iou: float = 0.5):
+def match_positions(old: list[tuple[str, list[float]]], new: list[tuple[str, list[float]]], min_iou: float = 0.5):
     """old/new＝[(ref, bbox_page)]（同一张原图）。返回 (映射 {旧ref:新ref}, lost 旧ref 列表)。"""
     best_o = {}
     best_n = {}
