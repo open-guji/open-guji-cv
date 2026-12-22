@@ -128,3 +128,39 @@ def test_title_dp_guard_only_when_on():
     off = RS._title_dp_better(ink, 0, 600, chars, its)
     on = RS._title_dp_better(ink, 0, 600, chars, its, True)
     assert on is None or off is not None      # 开了护栏只会更严，不会多换
+
+
+# ── 噪点格：列首印泥斑点各成一格，真字被挤并（汉书 07:2:3「漢蘭臺令史班固撰」）──────────────────────────
+NC = ((200, 320), (500, 630), (900, 1030), (1300, 1440), (1660, 1780), (1800, 1900), (2020, 2230))   # 去斑后 7 块（固撰粘成一块）
+
+
+def _noise_col(with_noise=True):
+    ink = np.zeros((2500, 200), bool)
+    for a, b in NC:
+        ink[a:b, 40:160] = True
+    if with_noise:
+        for a in (14, 60, 110):                       # 列首远离字体的小斑点（面积 < 0.012 w²）
+            ink[a:a + 6, 100:108] = True
+    return ink
+
+
+def test_noise_cells_rebuilt_from_clean_bands():
+    ink = _noise_col()
+    # 现状：3 块斑点各成一格＋令、史班、固撰（11 格里有 3 个噪点格，其中史班并一格）
+    items = [RosterItem(y0=a, x0=40, y1=b, x1=160) for a, b in
+             ((14, 20), (60, 66), (110, 116), (200, 320), (500, 630), (900, 1030), (1300, 1440), (1660, 1900), (2020, 2230))]
+    rc = RosterColumn(items=items, em=120.0)
+    assert refit_column(rc, ink, "漢蘭臺令史班固撰", em=120.0, title_dp=True, width=200.0) is True
+    ys = sorted((it.y0, it.y1) for it in rc.items)
+    assert len(ys) == 8 and ys[0] == (200, 320)               # 噪点格去掉，7 块凑成 8 块（劈最高的固撰）
+    assert ys[-1][1] == 2230 and ys[-2][0] >= 2020 and ys[-2][1] <= 2230
+    assert all(ink[a:b].any() for a, b in ys)
+
+
+def test_noise_cells_ignored_when_all_cells_have_ink():
+    from open_guji_cv.impl.wenben.roster_segment import _noise_cell_refit
+    ink = _noise_col(with_noise=False)
+    items = [RosterItem(y0=a, x0=40, y1=b, x1=160) for a, b in NC]
+    rc = RosterColumn(items=items, em=120.0)
+    assert _noise_cell_refit(rc, ink, 8, 200.0) is False      # 每格都有墨：不动手
+    assert [(it.y0, it.y1) for it in rc.items] == list(NC)

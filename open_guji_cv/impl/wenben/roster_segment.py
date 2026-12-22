@@ -681,7 +681,7 @@ def segment_roster_page(cols: list[tuple[np.ndarray, tuple[float, float] | None]
         for rc, (ink, _w), ref, em in zip(out, prepared, refs, ems):
             if ref is not None:
                 refit_column(rc, ink, ref, chen_row=chen, em=em, frag_fix=frag_fix, dense_refit=dense_refit, title_dp=title_dp,
-                           title_dp_guard=title_dp_guard)
+                           title_dp_guard=title_dp_guard, width=_w)
     return out
 
 
@@ -926,12 +926,15 @@ def _strip_rules(ink: np.ndarray, top_dash: bool = False) -> np.ndarray:
 
 def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
                  chen_row: float | None = None, em: float | None = None, frag_fix: bool = False,
-                 dense_refit: bool = False, title_dp: bool = False, title_dp_guard: bool = False) -> bool:
+                 dense_refit: bool = False, title_dp: bool = False, title_dp_guard: bool = False,
+                 width: float | None = None) -> bool:
     """`_refit_column` 的外壳：题名 DP 开着时，整理本说是 6–9 字整列普通字、而列里被认成夹注半格的（职名行「漢蘭臺令史班固撰」
     把蘭劈成 jiazhu_a/b 四块，汉书 35 p184）：先按墨的几何带重建成 char 块再走原流程；没改成（返回 False）就原样还回。"""
     orig = None
     if title_dp:
         spec = parse_ref(ref_line)
+        if width and spec and len(spec) == 1 and _noise_cell_refit(rc, ink, spec[0], width):
+            return True
         if (spec and len(spec) == 1 and TITLE_DP_MIN_N <= spec[0] <= TITLE_DP_MAX_N and rc.items
                 and any(it.kind != "char" for it in rc.items)
                 and all(it.kind in ("char", "jiazhu_a", "jiazhu_b") for it in rc.items)):
@@ -949,6 +952,31 @@ def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
             return True
         rc.items, rc.flags = orig
     return ok
+
+
+def _noise_cell_refit(rc: RosterColumn, ink: np.ndarray, n: int, width: float) -> bool:
+    """题名列（整理本一整段 6–9 字普通字）里有噪点格（印泥／污点切出的格，去斑后一点墨也没有）：
+    噪点格占着名额，真字被挤并（汉书 07:2:3「漢蘭臺令史班固撰」：列首三块印泥斑点各成一格，史班、固撰各并一格）。
+    按去斑后的墨带重建块，再用 `_fit_count` 凑成 n 块（少了劈最高的、多了并最矮的一对）；凑出的块每块有墨、
+    格高离群不比原来多才用，否则原样不动。去斑后每格都有墨的列不碰。"""
+    if not (TITLE_DP_MIN_N <= n <= TITLE_DP_MAX_N and rc.items and all(it.kind == "char" for it in rc.items)):
+        return False
+    clean = drop_stain_specks(_strip_rules(ink), width)
+    live = [it for it in rc.items if clean[int(it.y0):int(it.y1)].any()]
+    if len(live) == len(rc.items) or not live:
+        return False
+    top, bottom = int(min(it.y0 for it in live)), int(max(it.y1 for it in live))
+    blocks = [_tight_item(clean, top + a, top + b) for a, b in _bands(clean[top:bottom])]
+    if not blocks or any(b is None for b in blocks):
+        return False
+    fit = _fit_count(clean, blocks, n)  # type: ignore[arg-type]
+    if fit is None or len(fit) != n or any(not clean[int(it.y0):int(it.y1)].any() for it in fit):
+        return False
+    if _h_outliers(fit) > _h_outliers(rc.items):
+        return False
+    rc.items = fit
+    _mark_refit(rc)
+    return True
 
 
 def _refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
