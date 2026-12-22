@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- **待审候选过滤强简体字 `hanzi/strong_simp.py`（CV4 2026-12-22，GM4 报 75 格强简体票字里 12 格候选自带简体；只改候选、不进放行，产物指纹不变）**：`scrub_pool`（近似字池）／`scrub_alt`（已排好的候选）把强简体字清单（126 字）里的字换成对应繁体（`ref_s2t.tsv`＋`simplified_strong_extra_s2t.tsv` 补 8 个），繁体已在就去掉简体；本书刻本确有的（`config/dicts/simplified_book_allowed.tsv`，各书线看原图给）保留。`simplified_ticket_cells.tsv` 是 GM4 的污染格清单（待定按污染算）。manager 的 `alt_cands`／`cli_pending` 调用。`GUJI_STRONG_SIMP_FILTER=off` 全局关。
+
 - **table_cut：呂类上下两环并字 `stack`（缺省开）、偏旁并回 `halves`（缺省关）、字框「可能切半」信号 `sig`（CV2 2026-12-22；指纹变更：table_chars 起过期——该步缺省关、不在任何缺省管线，只开了 `table_chars` 的册／页受影响；关着开关逐字节不变）**：CV4／CV3 报表格大字被切成 2–3 框（汉书 08:120、08:86、11:60、09:85 呂等）。①`stack`：上下两个扁块且两块各自最大封闭孔≥0.14×框面积才并（呂、昌）；B1 60 页纯几何并 117 处约九成是错并，加孔判据后只并 4 处（全是呂）、误并 0。②`halves`：左右偏旁／顶上小部件并回，B1 精度约 86–90%（错并毁两个真字），缺省关。③`sig`（`TableCutParams.signals` 缺省开，只读不改框，`table_cells` 字框多可选字段 `sig`）：gap_h/gap_v/hr_row/hr_col/edge/out，见 doc/formats/table_cells.md 2b。
 
 - **column_geometry：无墨空栏页、册没配 period_prior 时用版框格距兜底，不整页拒收（CV2 2026-12-22；指纹变更：column_geometry 起各书产物判过期，实际只「页上没有一列够长的墨段、册又没配 period_prior」的空栏页产物变）**：后汉书 09 p53（界行齐全、栏内无字）在 6d788f3 把不足自相关窗口的短列剔出周期估计后，页上没有可用列 → period_fallback 整页拒收、8 列 0 格（页级未过 L1），旧包是 8 列×21 空格。现在 `estimate_shared_period` 抛错且册没配 period_prior 时，用版框高÷每列字数（各列相差 <10%、≥3 列）当周期、打旗「period_fallback…版框格距…无墨空栏页」；给不出格距仍拒收；配了 period_prior 的册不变。不新增开关（空栏页兜底是缺省行为）。
