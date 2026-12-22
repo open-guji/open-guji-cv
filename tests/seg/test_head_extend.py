@@ -46,10 +46,12 @@ def test_capped_by_max_px():
 
 
 def test_head_extend_rev_only_in_dump_when_on():
-    """缺省关时 params dump 与加修订号之前逐位相同（没开的书不过期）；开着时带 head_extend_rev，改判据升号才让开了的书过期。"""
+    """2026-12-21 起缺省开 360（带 head_extend_rev，缺省值本身不进 dump）；显式关（0）时去 head_extend_rev。"""
     from open_guji_cv.seg.head_extend import HEAD_EXTEND_REV
     from open_guji_cv.steps.column_warp import ColumnWarpParams
-    off = ColumnWarpParams().model_dump()
-    assert "head_extend" not in off and "head_extend_rev" not in off
-    on = ColumnWarpParams(head_extend=360).model_dump()
-    assert on["head_extend"] == 360 and on["head_extend_rev"] == HEAD_EXTEND_REV
+    default = ColumnWarpParams().model_dump()
+    assert "head_extend" not in default and default["head_extend_rev"] == HEAD_EXTEND_REV
+    off = ColumnWarpParams(head_extend=0.0).model_dump()
+    assert off["head_extend"] == 0.0 and "head_extend_rev" not in off
+    custom = ColumnWarpParams(head_extend=240).model_dump()
+    assert custom["head_extend"] == 240 and custom["head_extend_rev"] == HEAD_EXTEND_REV

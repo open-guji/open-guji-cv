@@ -137,6 +137,12 @@ class ColumnGeometryParams(BaseModel):
     #: 只让它在重跑时不跟着上游的小改动跳。缺省空＝关，空时不进参数 dump，产物逐字节不变；记账值等于估值的页产物也逐字节不变。
     period_hold: dict[int, float] = {}
     period_hold_tol: float = 0.08
+    #: **页级周期×版框高对账（2026-12-21 起缺省开，0.12；0＝关）**：稀疏页／卷首页自相关估出崩塌周期
+    #: （如史記 42:2 估 96.5、汉书 02:2 估 97.0、汉书 13:89 估 70，真值约 121）时，若放到下游 row_segment 才改，
+    #: 本步已用崩塌周期算出假 `n_raised_hint=2` 与错误 `top_slack`、整页仍毁。
+    #: 本步在算 `n_raised_hint` 之前直接用非抬头正文列 `(border_bottom - border_top) / expected_slots` 的中位数对账：
+    #: ≥3 列一致（极差 < 10%）且与自相关周期相差 > `period_frame_check` 时改用版框字距。缺省值不进 dump。
+    period_frame_check: float = 0.12
 
 
     @model_serializer(mode="wrap")
@@ -164,6 +170,8 @@ class ColumnGeometryParams(BaseModel):
             if not self.period_hold:
                 d.pop("period_hold", None)
                 d.pop("period_hold_tol", None)
+            if self.period_frame_check == 0.12:
+                d.pop("period_frame_check", None)
         return d
 
 
@@ -355,10 +363,12 @@ class ColumnGeometryStep(Step):
                         projs, borders, dst_ws, period_prior=ctx.book.period_prior)), 2)
                     # 页级 period 记账（`period_hold`）：估值离记账值不远就沿用记账值，上游线位的小改动不再带着 period 跳
                     hold = p.period_hold.get(page) if p.period_hold else None
+                    hold_used = False
                     if hold and abs(period / float(hold) - 1) <= p.period_hold_tol:
                         if period != float(hold):
                             page_flags.append(f"period_hold：页级周期估值 {period:g}px，沿用记账值 {float(hold):g}px")
                         period = period_est = float(hold)
+                        hold_used = True
                     elif hold:
                         page_flags.append(f"period_hold_off：页级周期估值 {period:g}px 偏离记账值 {float(hold):g}px 超过 "
                                           f"{p.period_hold_tol:.0%}，没沿用")
@@ -371,6 +381,23 @@ class ColumnGeometryStep(Step):
                         page_flags.append(
                             f"period_fallback：页级周期估值 {period_est:g}px 偏离书级先验超过 "
                             f"{p.period_prior_tol:.0%}，已用先验 {period:g}px")
+                    if (p.period_frame_check > 0 and not period_from_prior and not hold_used
+                            and expected_slots is not None):
+                        fp_list = sorted(
+                            (float(c.border_bottom_in_column) - max(0.0, float(c.border_top_in_column))) / expected_slots
+                            for c in cols
+                            if (c.col not in wide_cols and c.col not in non_body
+                                and not c.raised and c.border_top_in_column <= 1.0
+                                and c.border_bottom_in_column > 0)
+                        )
+                        if len(fp_list) >= 3:
+                            med_fp = fp_list[len(fp_list) // 2]
+                            if (med_fp > 0 and (med_fp - period) / med_fp > p.period_frame_check
+                                    and (fp_list[-1] - fp_list[0]) / med_fp < 0.10):
+                                period = round(med_fp, 1)
+                                page_flags.append(
+                                    f"period_frame_check：页级周期估值 {period_est:g}px 低于版框格距 "
+                                    f"{med_fp:.1f}px 超过 {p.period_frame_check:.0%}，已用版框格距 {period:g}px")
                 except ValueError as e:
                     # 空栏页兜底（2026-09-13）：栏内没有字就推不出纵向节律，
                     # 这不是故障——界行齐全、九列切得出来，该正常产出一个

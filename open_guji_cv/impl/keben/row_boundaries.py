@@ -270,17 +270,25 @@ def estimate_shared_period(row_projs: list[np.ndarray], borders: list[tuple[floa
     if period_prior:
         kw = {"lag_lo": max(2, int(period_prior * PERIOD_WINDOW_LO)),
               "lag_hi": max(4, int(period_prior * PERIOD_WINDOW_HI))}
-    periods = []
+    lag_lo = kw.get("lag_lo", 70)
+    lag_hi = kw.get("lag_hi", 160)
+    full_span = max(2 * lag_lo, lag_hi + 20)
+    min_span = lag_lo + 20
+    periods: list[float] = []
+    short_periods: list[float] = []
     for row_proj, (x1, x2), dst_w in zip(row_projs, borders, dst_ws):
         curve = smooth_curve(np.asarray(row_proj, dtype=np.float64))
         thresh = blank_thresh_frac * dst_w
         cs, ce = trim_content_span(curve, x1, x2, thresh)
-        if ce - cs < 20:
-            continue
-        periods.append(float(estimate_period(curve[cs:ce], **kw)))
-    if not periods:
+        span = ce - cs
+        if span >= full_span:
+            periods.append(float(estimate_period(curve[cs:ce], **kw)))
+        elif span >= min_span:
+            short_periods.append(float(estimate_period(curve[cs:ce], **kw)))
+    use = periods or short_periods
+    if not use:
         raise ValueError("no column produced a usable period estimate")
-    return float(np.median(periods))
+    return float(np.median(use))
 
 
 # ── 弹性 DP ──────────────────────────────────────────────────
@@ -2397,7 +2405,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
     half_side: dict[int, str] = {}       # free_split：段尾单半格发哪一半
     split_groups: dict[int, tuple[list[int], int, dict[str, list[float]]]] = {}   # row_split：段首 pos → (段, 缝, {sub: 格线})
     if jiazhu_rows and runs:
-        from ...seg.seam import fit_row_cuts
+        from ...seg.seam import cut_cost_profile, find_vertical_seam, fit_row_cuts
         ink_col = col_gray[:, x_lo:x_hi] < ink_threshold
         run_ps = sorted(runs)
         groups: list[list[int]] = []
@@ -2448,11 +2456,35 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                         for i_ in range(len(cuts) - 1):
                             side_y[(g[i_], sub)] = (cuts[i_], cuts[i_ + 1])
                     continue
+            # 2D 竖缝分左右 + 连通块切割代价（2026-12-21）：两行小字笔锋互探时用竖向折缝隔离左右墨，
+            # 再叠加归一化连通块切割代价，防止横切线落进字身内部白缝或劈开小字。
+            seg_h = max(0, min(ink_col.shape[0], bot) - max(0, top))
+            seg_w = ink_col.shape[1]
+            vseam = None
+            if seg_h >= 4 and 4 <= cxi <= seg_w - 4:
+                y0_s, y1_s = max(0, top), min(ink_col.shape[0], bot)
+                band_v = min(12, max(4, seg_w // 8))
+                vseam = find_vertical_seam(ink_col[y0_s:y1_s], cxi, band=band_v, step=1, turn=0.05)
+                xx = np.arange(seg_w)[None, :]
+                mask_a = xx >= vseam[:, None]
             for sub, xs, xe in (("a", cxi, x_hi - x_lo), ("b", 0, cxi)):
                 if xe - xs < 4:
                     continue
-                rows = ink_col[:, xs:xe].sum(axis=1) / float(xe - xs)
-                cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor)
+                if vseam is not None and 0 <= top and bot <= ink_col.shape[0]:
+                    side_mask = mask_a if sub == "a" else ~mask_a
+                    side_ink = ink_col[top:bot] & side_mask
+                    widths_row = np.maximum(1.0, side_mask.sum(axis=1).astype(np.float64))
+                    rows = np.zeros(ink_col.shape[0], dtype=np.float64)
+                    rows[top:bot] = side_ink.sum(axis=1) / widths_row
+                    seg_p = max(1.0, (bot - top) / float(len(g)))
+                    cc = cut_cost_profile(side_ink, max_h=1.5 * seg_p)
+                    cc_full = np.zeros(ink_col.shape[0], dtype=np.float64)
+                    norm_cc = max(1.0, float(xe - xs) * seg_p * 0.15)
+                    cc_full[top:bot] = np.minimum(1.0, cc[:-1] / norm_cc)
+                    cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor, cut_cost=cc_full, cut_w=0.25)
+                else:
+                    rows = ink_col[:, xs:xe].sum(axis=1) / float(xe - xs)
+                    cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor)
                 if cuts is None:
                     continue
                 for i_, p_ in enumerate(g):
@@ -2557,6 +2589,31 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
         result.boundaries = new_bounds
         result.row_split_extra = shift
         n_slots = len(new_bounds) - 1
+    if bar_y is None and cells and cells[-1].kind == "char" and not cells[-1].raised:
+        # 列尾纯白边裁剪（2026-12-21）：column_end 抹掉下双线版框后留 40–50px 纯白，DP 尾裁（tail_trim）对纯白不敏感，
+        # 末格（仅正文整字 char；不动夹注，避免改 jiazhu_rows 底部基准）会被拉长到 1.3–1.5 格。仅当末格 >1.30×period
+        # 且末字笔画以下为纯白时，收回到 max(y0 + period, y_end + max(6, 0.08×period))。
+        lc = cells[-1]
+        if lc.y1 - lc.y0 > 1.30 * period:
+            curve_t = smooth_curve(np.asarray(row_proj, dtype=np.float64))
+            y0i = max(0, int(round(lc.y0)))
+            y1i = min(len(curve_t) - 1, int(round(lc.y1)))
+            b_thr = 0.08 * max(1, x_hi - x_lo)
+            s_thr = b_thr * TAIL_STROKE_FRAC
+            y_end = None
+            for yy in range(y1i, y0i - 1, -1):
+                if curve_t[yy] >= b_thr:
+                    y_end = yy
+                    break
+            if y_end is not None:
+                while y_end + 1 <= y1i and curve_t[y_end + 1] >= s_thr:
+                    y_end += 1
+                trim_to = max(lc.y0 + period, float(y_end) + max(6.0, 0.08 * period))
+                if trim_to < lc.y1 - 8.0:
+                    lc.y1 = trim_to
+                    if bounds:
+                        bounds[-1] = trim_to
+                        result.boundaries[-1] = trim_to
 
     for i, c in enumerate(reading_order(cells), start=1):
         c.order = i

@@ -30,9 +30,13 @@ def test_connected_line_and_pure_horizontal_kept():
     assert patch_line_mask(yi, PatchLineEraseParams()).sum() == 0
 
 
-def test_default_off_not_in_dump():
-    assert "patch_line_erase" not in CellShrinkParams().model_dump()
-    assert "patch_line_erase" in CellShrinkParams(patch_line_erase=PatchLineEraseParams()).model_dump()
+def test_default_on_and_false_disables():
+    assert CellShrinkParams().patch_line_erase is not None
+    assert "patch_line_erase" in CellShrinkParams().model_dump()
+    off = CellShrinkParams(patch_line_erase=False)
+    assert off.patch_line_erase is None
+    assert off.model_dump()["patch_line_erase"] is False
+    assert "patch_line_erase" not in off.model_dump(context={"hash": True})
 
 
 def _ring(h=100, w=90, broken=True):

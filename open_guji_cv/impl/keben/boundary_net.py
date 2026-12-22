@@ -31,9 +31,10 @@ INK_THRESHOLD = 128
 #: 换格（`swap`，2026-11-30）：一列里「多切一格、旁边少切一格」——去掉一条判官分低的线（它劈开的两格并起来不高于
 #: `SWAP_MERGE_MAX`×period）、在一个高格（≥ `SWAP_SPLIT_MIN`×period）里判官分 ≥ `SWAP_P_ADD` 的行墨谷补一条，格数不变；
 #: 两线之间的线不动，只是格号整体挪一位。总代价（1−判官分 ＋ 格高偏离）要降 ≥ `SWAP_GAIN` 才换。
+P_NEW_MIN = 0.5          # 目标候选线的判官分下限：目标点本身须像真字缝（≥0.5）才许挪，防跨字体粗墨本从 0.02 挪到 0.05
 SWAP_MERGE_MAX = 1.5
 SWAP_SPLIT_MIN = 1.2
-SWAP_P_ADD = 0.3
+SWAP_P_ADD = 0.5
 SWAP_GAIN = 0.3
 
 
@@ -195,6 +196,9 @@ def _refine_run(name, gcol, curve, cs, body, period: float, p_old: float, swap: 
     pm = dict(zip(cur, p_cur))
     if extra:
         pm.update(zip(extra, score(name, gcol, extra, period)))
+        cands = [[y for y in c if y == cur[j] or pm[y] >= P_NEW_MIN] for j, c in enumerate(cands)]
+    if all(len(c) == 1 for c in cands) and not swap:
+        return None
 
     def unit(j, y):
         return (1.0 - pm[y]) + (MOVE_PEN if y != cur[j] else 0.0)

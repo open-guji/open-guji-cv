@@ -64,11 +64,11 @@ class ColumnWarpParams(BaseModel):
     框型声明不该连带改列窗：组里声明 `frame_layers.top: 2`、这里写 1，列窗与不声明时相同（CV2 2026-11-29，SJ 版面 bench 报）。
     不填时不进 dump。"""
 
-    head_extend: float = 0.0
-    """抬头列窗口上界再上提（WYG 汉书02线 P0-B，`seg.head_extend`）。缺省 0＝关；>0 是至多上提的页图 px（建议 360）。
+    head_extend: float = 360.0
+    """抬头列窗口上界再上提（WYG 汉书02线 P0-B，`seg.head_extend`；2026-12-21 起缺省开 360，0＝关）。>0 是至多上提的页图 px。
     抬头列窗口上界只在抬头框线心上开 `head_pad`，两级抬头／夹注抬头的首字整个落在窗口之上，列图里没有（后汉书 24:11:2、30:91:2／5、30:92:6）。
     开了：上界之上、紧贴上界处有墨就一路往上量连续墨（遇版框横带、空行超 60 行停），把上界提到最远墨上方 8 行。只对抬头列、只上提。
-    关时不进 dump。"""
+    缺省值不进 dump。"""
 
     rebinarize: bool = False
     """拉直后把列图重新二值（CV2 2026-12-08，Sheldon 定：管线按二值设计，处理一开始就二值）。
@@ -94,11 +94,12 @@ class ColumnWarpParams(BaseModel):
             d.pop("det_warp", None)
         if isinstance(d, dict) and not self.rebinarize:
             d.pop("rebinarize", None)
-        if isinstance(d, dict) and not self.head_extend:
-            d.pop("head_extend", None)
-        elif isinstance(d, dict):
-            from ..seg.head_extend import HEAD_EXTEND_REV   # 不进 code_deps：开着时才把修订号记进 dump
-            d["head_extend_rev"] = HEAD_EXTEND_REV
+        if isinstance(d, dict):
+            if self.head_extend == 360.0:
+                d.pop("head_extend", None)
+            if self.head_extend:
+                from ..seg.head_extend import HEAD_EXTEND_REV   # 不进 code_deps：开着时才把修订号记进 dump
+                d["head_extend_rev"] = HEAD_EXTEND_REV
         return d
 
 

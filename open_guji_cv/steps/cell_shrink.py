@@ -731,7 +731,7 @@ def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, pad
 
 #: `CellShrinkParams` 序列化去键表（缺省关的开关不进 dump，没开的书 `params_hash` 与加字段之前逐位相同）。
 #: 值是 None 才去键（对象开关：开了是个参数对象，`{}` 也算开）。
-_DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip", "frame_detect", "patch_line_erase")
+_DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip", "frame_detect")
 #: 值为假就去键。
 _DROP_IF_OFF = ("frame_line_max_off", "bracket_vline_cut", "inner_frame_only", "inner_frame_local", "inner_frame_keep_cross", "end_frame_refit", "inner_frame_cut", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile", "rebinarize")
 #: 2026-12-21 改缺省开的几项：**开着**不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数时不会落回缺省开。
@@ -740,7 +740,7 @@ _DROP_IF_ON = ("frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules",
                "jiazhu_empty_half", "scratch_empty", "partition_head_keep")
 #: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
 _DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row", "manual_ink_fit",
-                        "frame_band_dense", "frame_line_tail_all", "own_ink_trim", "blank_frame_keep")   # 12-03 改缺省开（朱楓林集列端粘框，cv2 脉经／史記／汉书 A/B 变坏 0）
+                        "frame_band_dense", "frame_line_tail_all", "own_ink_trim", "blank_frame_keep")
 
 
 def frame_band_placeholder(cells) -> tuple[list, set[int]]:
@@ -965,10 +965,10 @@ class CellShrinkParams(BaseModel):
     只改 `char_patch`（3a 读的图），格框、`bbox_page`、`ink_ratio` 都不动。判据见 `SpeckCleanParams`、`speck_clean_mask`。
     走 `_extract_column`（逐列抽字与 `render` 再生两条路一致）；骑线字、列端重收、职名列、试切候选字块不擦。
     缺省 None＝关，不进 dump；按书开。"""
-    patch_line_erase: PatchLineEraseParams | None = None
-    """字块里版框线残渣擦除（CV2 2026-12-17，T3 带框线，用户 12-16 定「在 char_patch 层切掉框线」）：与字身不连通、贴在字块上／下边的扁平细条
+    patch_line_erase: PatchLineEraseParams | None = Field(default_factory=PatchLineEraseParams)
+    """字块里版框线残渣擦除（CV2 2026-12-17，T3 带框线，用户 12-16 定「在 char_patch 层切掉框线」；2026-12-21 起缺省开）：与字身不连通、贴在字块上／下边的扁平细条
     抹白，只改 `char_patch`，格框、`bbox_page` 不动；连着字笔画的、整块只有一条横的（「一」）一概不动。走 `_extract_column`（逐列抽字与 `render` 再生两条路一致），
-    在 `speck_clean` 之后、`frame_detect`／`frame_strip` 之前。量法与数字见 `seg.patch_line`。缺省 None＝关，不进 dump；组层／书层写 `patch_line_erase: {}` 开。"""
+    在 `speck_clean` 之后、`frame_detect`／`frame_strip` 之前。量法与数字见 `seg.patch_line`。书层写 `patch_line_erase: false` 关。"""
     frame_strip: FrameStripParams | None = None
     """字块里圈框／方框剥除（CV2 2026-12-08，KX 康熙字典殿本）：圆圈包大字、八角／圆角方框包小字，把框的像素抹白，只改 `char_patch`，
     格框、`bbox_page` 不动；与字连成一块的框不动。走 `_extract_column`（逐列抽字与 `render` 再生两条路一致）。判据见 `seg.frame_strip`。
@@ -1001,10 +1001,10 @@ class CellShrinkParams(BaseModel):
     引书名〔廣韻〕〔宋史高宗紀〕套细线框，竖边跨 2–4 字、夹在两行小注之间，切完落在 a 格左缘／b 格右缘
     （第 3 册字块外缘带竖线 4318／23051 格）。只认 ≥1.3 格高、线宽 ≤ 半页宽 0.26%（≈5px）的细竖线；单格框、拐角钩子、圆圈不管。"""
 
-    @field_validator("ink_trim", "end_rule_trim", "side_rule_trim", mode="before")
+    @field_validator("ink_trim", "end_rule_trim", "side_rule_trim", "patch_line_erase", mode="before")
     @classmethod
     def _ink_trim_false_is_off(cls, v):
-        """书层写 `ink_trim: false`／`end_rule_trim: false` 关（缺省开）。"""
+        """书层写 `ink_trim: false`／`end_rule_trim: false`／`patch_line_erase: false` 关（缺省开）。"""
         return None if v is False else v
 
     @model_serializer(mode="wrap")
@@ -1019,7 +1019,7 @@ class CellShrinkParams(BaseModel):
         for k in _DROP_IF_NONE:
             if getattr(self, k) is None:
                 d.pop(k, None)
-        for k in ("ink_trim", "end_rule_trim", "side_rule_trim"):
+        for k in ("ink_trim", "end_rule_trim", "side_rule_trim", "patch_line_erase"):
             if getattr(self, k) is None:
                 if hashing:
                     d.pop(k, None)
