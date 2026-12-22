@@ -16,7 +16,7 @@ def test_patch_key_regex_accepts_big_col():
 
 
 def test_order_columns():
-    from open_guji_cv.clustering.ids import order_columns, table_col_parts, TABLE_COL_BASE
+    from open_guji_cv.clustering.ids import order_columns, table_col_parts, TABLE_COL_BASE, page_col_rank, reading_order_key, parse_id
     from open_guji_cv.impl.table.table_cut import TABLE_COL_BASE as B2, table_col_id
     assert TABLE_COL_BASE == B2
     assert table_col_parts(table_col_id(3, 12, 5)) == (3, 12, 5)
@@ -26,3 +26,7 @@ def test_order_columns():
     assert order_columns(mixed) == sorted(mixed)                        # 缺坐标：旧行为
     # 表带 0 在最右、正文列 1,2 居中、表带 1 最左
     assert order_columns(mixed, {1: 100, 2: 200}, {0: 0, 1: 300}) == [*t[:2], 1, 2, t[2]]
+    rk = page_col_rank(mixed, {1: 100, 2: 200}, {0: 0, 1: 300})
+    ids = [parse_id(f"b:5:{c}:1") for c in mixed]
+    assert [i.col for i in sorted(ids, key=lambda i: reading_order_key(i, rk))] == [*t[:2], 1, 2, t[2]]
+    assert [i.col for i in sorted(ids, key=reading_order_key)] == sorted(mixed)    # 不传＝旧行为

@@ -62,26 +62,17 @@ def _page_sort_key(page: str) -> tuple:
     return (num, side, page)
 
 
-def reading_order_key(cid: CharId) -> tuple:
-    """阅读顺序排序键：页 → 列（从右到左=编号升序）→ 列内从上到下。"""
-    return (_page_sort_key(cid.page), cid.col, cid.idx)
+def reading_order_key(cid: CharId, col_rank: dict[int, int] | None = None) -> tuple:
+    """阅读顺序排序键：页 → 列（从右到左=编号升序）→ 列内从上到下。
+
+    半文半表页传 ``col_rank``（该页 ``page_col_rank`` 的结果）按版面位置排；不传＝按列号（旧行为，
+    正文页与纯表格页够用，结果逐位不变）。"""
+    col = cid.col if col_rank is None else col_rank.get(cid.col, cid.col)
+    return (_page_sort_key(cid.page), col, cid.idx)
 
 
 # ── 表格页列号（≥100000）与半文半表页读序 ─────────────────────────────
-# 编码见 impl/table/table_cut.table_col_id：100000 + 带×10000 + 行×100 + 格内列（doc/formats/table_cells.md）。
-TABLE_COL_BASE = 100000
-
-
-def is_table_col(col: int) -> bool:
-    return col >= TABLE_COL_BASE
-
-
-def table_col_parts(col: int) -> tuple[int, int, int]:
-    """表格列号 → (带, 行, 格内列)。"""
-    if not is_table_col(col):
-        raise ValueError(f"不是表格列号: {col}")
-    n = col - TABLE_COL_BASE
-    return n // 10000, (n // 100) % 100, n % 100
+from ..core.table_cols import TABLE_COL_BASE, is_table_col, table_col_parts  # noqa: E402,F401
 
 
 def order_columns(cols, col_x=None, strip_x=None) -> list[int]:
@@ -105,3 +96,8 @@ def order_columns(cols, col_x=None, strip_x=None) -> list[int]:
     if any(pos(c) is None for c in cols):
         return sorted(cols)          # 缺坐标：数值序＝正文在前（旧行为）
     return sorted(cols, key=lambda c: (pos(c), c))
+
+
+def page_col_rank(cols, col_x=None, strip_x=None) -> dict[int, int]:
+    """一页的列 → 读序名次（0 起）；传给 ``reading_order_key(cid, col_rank)``。"""
+    return {c: i for i, c in enumerate(order_columns(cols, col_x, strip_x))}

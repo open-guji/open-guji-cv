@@ -30,7 +30,7 @@ from ..free.free_cells import cut_line
 Box = tuple[int, int, int, int]      # x0, y0, x1, y1（左上原点，半开）
 
 
-TABLE_COL_BASE = 100000          # 表格字的整数列号起点；正文列号远小于此
+from ...core.table_cols import TABLE_COL_BASE      # 表格字的整数列号起点；正文列号远小于此（共用常量在 core）
 
 
 def table_col_id(strip: int, row: int, col: int) -> int:
