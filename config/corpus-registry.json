@@ -345,6 +345,16 @@
    "path": "config/variants/variants.json",
    "size": 3313588,
    "sha256": "72a94c82e4a1bd6709c5cf42d3265bfa13b6fba4cfdee3ee625e9f8d5a3bbd76"
+  },
+  {
+   "path": "corpus/external/daizhige_ru_yi.txt",
+   "size": 15306314,
+   "sha256": "a8040566a551276ef35280240462de89f7e0bf954432b3dfd58fe57c3f555cbc"
+  },
+  {
+   "path": "corpus/external/daizhige_zhaoling.txt",
+   "size": 15352928,
+   "sha256": "9e94cb0569329ea194ef7f33364587d96000d9b6132576db98e4dbb25552f315"
   }
  ]
 }
