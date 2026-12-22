@@ -482,3 +482,13 @@ GLYPH_VIS = register_kind(ProductKindSpec(
 GLYPH_ANALYZER = register_kind(ProductKindSpec(
     id="glyph_analyzer", title="3 识字收尾（汇总）", storage="numeric", unit="cell",
     schema=PageFinal, coord_space=COLUMN_PX))
+
+#: 按需 3c（2026-12-21，CV3）：定字之后只给触发格算的 3c，产物同 `PageCand`，页头带 `trigger`（稀疏，判缺走 `expects`）。
+GLYPH_CANDIDATE_LATE = register_kind(ProductKindSpec(
+    id="glyph_candidate_late", title="3c 按需候选（定字后）", storage="numeric", unit="cell",
+    schema=PageCand, coord_space=COLUMN_PX))
+
+#: 候选合并（2026-12-21，CV3）：定字之后把按需 3c 并进收尾各路，用同一个 `merge_cell` 重合一遍，产物同 `PageFinal`（带 evidence.c）。
+GLYPH_FINAL = register_kind(ProductKindSpec(
+    id="glyph_final", title="3 识字最终候选（合并 3c）", storage="numeric", unit="cell",
+    schema=PageFinal, coord_space=COLUMN_PX))
