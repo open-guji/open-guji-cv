@@ -291,6 +291,8 @@ def export(g,declared=False,cross_band=False):
     out["vlines"]=vi
     sidx=0
     kinds=strip_kinds(strips,ft,fb,ink); pre=[]
+    # 两侧都是 table 带的无线窄带（表内没横线的大字名列、年表数字列，CV2 12-22）：当 band，整条出一格，不丢字
+    kinds=[('band' if (0<i<len(kinds)-1 and k=='body' and kinds[i-1]=='table' and kinds[i+1]=='table') else k) for i,k in enumerate(kinds)]
     if declared and 'table' not in kinds: kinds=['band']*len(kinds)
     for st,kd in zip(strips,kinds):
         # 找该带对应的左右竖线下标
@@ -369,7 +371,11 @@ def export(g,declared=False,cross_band=False):
         if k is None: cnt["out_band"]+=1; outs.append([int(stt[i,0]),int(stt[i,1]),int(stt[i,2]),int(stt[i,3])])
         else: cnt[k]+=1
     tot=sum(cnt.values()); out["coverage"]={"blobs":cnt,"out_band_frac":round(cnt["out_band"]/max(1,tot-cnt["out_frame"]),3),"out_band_boxes_tl":outs[:20]}
-    out["page_suggest"]=("table_cols" if any(s["kind"]=="body" for s in out["strips"]) else "table") if any(s["kind"]=="table" for s in out["strips"]) else ("band" if any(s["kind"]=="band" for s in out["strips"]) else "body")
+    # 版心带（贴版边、窄＜0.1W 的 body 带）不参与页型建议：整页是表、只有版心被判 body 的页应建议 table（CV2 12-22）
+    _w=lambda s_: abs(V[s_["ia"]][0]-V[s_["ib"]][0])
+    _ss=out["strips"]; _edge=[0,len(_ss)-1] if _ss else []
+    _body=[s_ for k_,s_ in enumerate(_ss) if s_["kind"]=="body" and not (k_ in _edge and _w(s_)<0.1*W)]
+    out["page_suggest"]=("table_cols" if _body else "table") if any(s_["kind"]=="table" for s_ in _ss) else ("band" if any(s_["kind"]=="band" for s_ in _ss) else "body")
     out["ref_w"]=REF_W
     out["strips"].reverse()
     for i,s in enumerate(out["strips"]): s["i"]=i       # 右→左编号（读序）

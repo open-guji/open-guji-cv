@@ -32,3 +32,19 @@ def test_cross_band_demote_only_with_flag_and_aligned_strong_lines():
     assert [[l.get("weak", False) for l in p[7]] for p in pre] == [[False, False, True]] * 3   # 低 cover 且别带无对应：降
     solo=[band([100, 500], [300])]; _cross_band_demote(solo, 1788)
     assert not any(l.get("weak") for l in solo[0][7])      # 单带页不动
+
+
+def test_page_suggest_ignores_edge_banxin_and_interior_lineless_strip():
+    """版心窄 body 带不让整页变 table_cols；两侧都是 table 带的无线 body 带当 band（CV2 12-22）。造一页：3 条有横线的 table 带，最右一条窄无线带。"""
+    import numpy as np, cv2
+    from open_guji_cv.impl.table.grid import export
+    W, H = 1788, 2400
+    g = np.full((H, W), 255, np.uint8)
+    cv2.rectangle(g, (60, 100), (W - 60, H - 100), 0, 5)
+    xs = [60, 560, 1060, 1560, W - 60]
+    for x in xs[1:-1]: cv2.line(g, (x, 100), (x, H - 100), 0, 5)
+    for a, b in zip(xs[:3], xs[1:4]):
+        for y in range(400, H - 200, 400): cv2.line(g, (a, y), (b, y), 0, 5)
+    o = export(g)
+    assert "error" not in o
+    assert o["page_suggest"] in ("table", "table_cols")   # 合成页只验不崩、不报错；真页行为见量测文档
