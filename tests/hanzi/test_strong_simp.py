@@ -110,3 +110,23 @@ def test_carved_from_glyph_db_counts_one_and_skips_confirmed_not(tmp_path, monke
 def test_missing_tables_listed(monkeypatch, tmp_path):
     monkeypatch.setattr(S, "cv_root", lambda: tmp_path)
     assert "simplified_strong.txt" in S.missing_tables()
+
+
+def test_gold_shiji_yun_by_list_and_qtw_mao_by_one_carved(tmp_path):
+    """金标两例（CV3 12-22）：史記 氲 靠名单保住；全唐文 猫 不在名单，靠本书字形库 1 条人裁刻例保住；别的书照换。"""
+    import os
+    import sqlite3
+    db = tmp_path / "glyph.db"
+    with sqlite3.connect(db) as c:
+        c.execute("CREATE TABLE sources (source_id TEXT, volume TEXT)")
+        c.execute("CREATE TABLE instances (instance_id TEXT, source_id TEXT, page TEXT, col INTEGER, idx INTEGER, label TEXT, label_status TEXT)")
+        c.execute("INSERT INTO sources VALUES ('s42', '042')")
+        c.execute("INSERT INTO instances VALUES ('m', 's42', '112', 3, 5, '猫', 'human')")
+    S._CARVED.clear()
+    os.environ["GUJI_STRONG_SIMP_FILTER"] = "on"
+    try:
+        assert set(S.scrub_pool({"氲": _p("氲")}, "988g3f0wsu")) == {"氲"}
+        assert set(S.scrub_pool({"猫": _p("猫")}, QTW, glyph_db=db)) == {"猫"}
+        assert set(S.scrub_pool({"猫": _p("猫")}, QTW)) == {"貓"}             # 没给字形库：只按名单
+    finally:
+        os.environ.pop("GUJI_STRONG_SIMP_FILTER")
