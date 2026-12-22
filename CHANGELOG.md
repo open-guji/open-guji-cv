@@ -10,7 +10,9 @@
 
 ## [0.12.13] - 2026-12-22
 
-- **只给前四史（三国志、汉书、后汉书）用的补丁版：内容＝v0.12.3＋下面三笔，不含 v0.12.4–v0.12.12 的任何改动；号比 v0.12.12 大但功能少，别的书不要钉。** 按版本号比大小的检查（manager config_lint L4「要 cv ≥X」、bench 对照版）会误判它含 v0.12.4–12，以 git 祖先为准。前四史下一步最高可升 dev 线 v0.12.15；通用修复版是 v0.12.14。
+- **只给前四史（三国志、汉书、后汉书）用的补丁版：内容＝v0.12.3＋下面四笔，不含 v0.12.4–v0.12.12 的任何改动；号比 v0.12.12 大但功能少，别的书不要钉。** 按版本号比大小的检查（manager config_lint L4「要 cv ≥X」、bench 对照版）会误判它含 v0.12.4–12，以 git 祖先为准。前四史下一步最高可升 dev 线 v0.12.15；通用修复版是 v0.12.14。
+- **没修完，仍可能放错**：异体对（库首位与整理本字同属已登记异体组）在 witness3 通道不论分差一律退待审；match_replace 等其他通道只退分差 ≤0.003 的，**分差 >0.003 的已登记异体对仍可能按整理本形放错**；登记表外的字对（如 匃匈）不拦；祿禄 这类放的就是库首位、次位同组的缺省不拦。三史恢复落册另由用户定。
+- 验收时的登记表：`config/near_groups/v2.json` sha256 前 16 位 3cc1cbcfd7f2187f（与 v0.12.3 相同，`config/near_groups`、`config/variants` 均未改）；发版后表变了以此比对。
 - **指纹对 v0.12.3：align_ref、char_decide、cell_state、group_decision 起过期；切分各步不变**（人裁格不动）；**语料不变，原钉照用（不用换底库）**。组层／书层开了 `match_ref_tie_gap`／`align_ref.lib_gate_near` 的册（三国志、汉书全册，后汉书 01/20/31 与 P1 新包）从 align_ref 起重算，只会放→审或改成对的字。出过 v0.1 的册不重跑，单格改。己已巳规则收紧（改 jys/rules.yaml，要新底库）不在本版，随 v0.12.14。
 
 - 文意组排除（2026-12-22，CV4，v0.12.3 补丁线 v0.12.13 用；CV3 三国志 tiegap-ab 文意判：16:107:2:9 千→干 放错、02:53:3:5b 同类）：`align_ref._same_group_near`（`lib_gate_near` 判同组）与 `seed_admit_pick.tie_to_ref`（`match_ref_tie_gap`）判「同字组」时，两字同属 `groups.wenyi` 文意组（千干、日曰、未末、己已巳 等）一律不算同组——文意组按上下文判，不凭库平分／库饱和让位给整理本。这两个开关本身仍缺省关（关时逐字节不变）；**指纹变更：align_ref 起过期**（`code_deps` 补登 `groups.wenyi`，不登 code_equiv）。测试 `test_lib_gate_near_excludes_wenyi_group_pairs`、`test_tie_to_ref_excludes_wenyi_group_pairs`；原 lib_gate_near 测试千干对改用大／太（非文意组）。
