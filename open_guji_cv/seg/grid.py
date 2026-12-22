@@ -51,7 +51,7 @@ WIDE_RULE_SCORE_X = 8.0
 WIDE_RULE_TOL_FRAC = 0.2
 #: 窄搜缺槽占内部槽 ≥ 这个比例才补验强印线（版框对与印线网错开＝大面积验不上才是病；只缺一两槽的页
 #: 补验会把已对上的线换到旁边的弱线，脈經 p35/p14 变差）
-WIDE_RULE_MIN_MISS_FRAC = 0.25
+WIDE_RULE_MIN_MISS_FRAC = 0.4
 GRID_MAX_WIDTH = 12.0    # 细线物理宽度，跟 dpi 成正比；字身假峰半高宽 50+。
                          # 与 INNER_WIDTH_MAX 同量级。≈ col_pitch 的 10%
 GRID_PITCH_TOL = 0.08    # 版框对的隐含列距与 col_pitch 的容差（逐页列距实测 p10–p90 ±2%）。
