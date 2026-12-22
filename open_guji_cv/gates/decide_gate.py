@@ -70,8 +70,9 @@ class DecideGateParams(BaseModel):
     check_group: bool = False
     """是否做 `group_without_4d`。**缺省关**：殿本 vol04 实测 50 页 8,006 个非人裁放行格里 855 格（10.7%）命中，
     绝大多数是字组没触发条件（库 same、整理本一致）的正常放行，不是漏判；等 4d `group_decision` 独立成产物、
-    能分清「触发了没经流程」时再开。"""
-    check_invariants: bool = False
+    能分清「触发了没经流程」时再开。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】check_group 误报：殿本 vol04 855/8006(10.7%) 非人裁放行格命中，多数是正常放行；要 4d 快照能分清「触发了没经流程」才开（待复测）"""
+    check_invariants: bool = True
     """单格不变量检测（`review_without_reason`／`provenance_inconsistent`／`simplified_strong_admit`／`slot_key_unparseable`，CV4 12-17 复盘 P0-3）。
     **缺省关、关时不进参数 dump、产物逐字节不变**（各册 decide_gate 不过期，批 D 不混版）；要开的写在整套配置（组层／基础配置），随 wenyuange 一起升。"""
     hanzi: str = ""
@@ -88,7 +89,7 @@ class DecideGateParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and d.get("hanzi", "") in ("", BASELINE_VARIANT):
             d.pop("hanzi", None)
-        if isinstance(d, dict) and not d.get("check_invariants"):
+        if isinstance(d, dict) and d.get("check_invariants"):      # 缺省开（12-21）：缺省不进 dump
             d.pop("check_invariants", None)
         if isinstance(d, dict) and not d.get("pending_edges"):
             d.pop("pending_edges", None)

@@ -187,5 +187,5 @@ def test_params_dump_unchanged_when_off():
     assert "alt_pick_k" not in d and "alt_pick_swap" not in d
     on = SeedAdmitParams(alt_pick_k=3).model_dump()
     assert on["alt_pick_k"] == 3 and on["alt_pick_swap"] is False
-    assert "alt_more" not in AlignRefParams().model_dump()
-    assert AlignRefParams(alt_more=True).model_dump()["alt_more"] is True
+    assert "alt_more" not in AlignRefParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
+    assert AlignRefParams(alt_more=False).model_dump()["alt_more"] is False

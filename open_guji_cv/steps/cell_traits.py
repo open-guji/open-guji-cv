@@ -54,9 +54,9 @@ class CellTraitsParams(BaseModel):
     """本页同字参照至少几个才做同字对照（seg_defect 全册取 5；本页取 3）。"""
     same_margin: int = 2
     """同字参照只取离本列首末各这么多格以外的格（列中格，seg_defect 同）。"""
-    alt_columns: bool = False
+    alt_columns: bool = True
     """备选切法列（`char_index.alt_columns`）也出特征（2026-11-29）：按备选字块图、备选 cells 量；同字参照与墨量中位沿用主切法那页的。
-    缺省关，**只在开时进参数指纹**，没开的书逐位不变。"""
+    2026-12-21 起缺省开（没有备选列的书产物逐位不变）；**缺省不进参数指纹，写 false 才进**。"""
     residue_touch: bool = False
     """residue 只认贴着字块上／下边的块，不贴边的孤立墨点记进 stain 证据 `speck`，edge_blob 旗降到 0.3（2026-11-29，
     dataset `cell-traits/gold` v1：Sheldon 人裁 residue 误报多是背景污点）。缺省关，**只在开时进参数指纹**。"""
@@ -82,9 +82,10 @@ class CellTraitsParams(BaseModel):
     def _drop_alt_off(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("alt_columns", "residue_touch"):
-                if not d.get(k):
-                    d.pop(k, None)
+            if d.get("alt_columns"):
+                d.pop("alt_columns", None)
+            if not d.get("residue_touch"):
+                d.pop("residue_touch", None)
         return d
 
 

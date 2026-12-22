@@ -83,15 +83,15 @@ class GlyphAnalyzerParams(BaseModel):
     按 3a 首位在不在这些字里分 `r_top`／`r_off` 两档）时，组内各字的 p 乘对应那档，剩下的留给组外的字（不落到任何候选上）。
     表里没有 `in_rate` 时 p 原样（11-28 中心库与 R2 上的校准表都还没有这个键）。"""
 
-    alt_columns: bool = False
-    """备选切法列也出汇总（2026-11-29）：用 3a／3b／3c／3d 的备选版合成（前面各步有开的，它们的 `alt_columns` 也都要开，缺一就整列不出备选版）。
-    缺省关，**只在开时进参数指纹**。"""
+    alt_columns: bool = True
+    """备选切法列也出汇总（2026-11-29；2026-12-21 起缺省开，Sheldon「开关缺省开」）：用 3a／3b／3c／3d 的备选版合成（前面各步的 `alt_columns` 也都要开，缺一就整列不出备选版，所以四个同步缺省开）。
+    上游 row_segment `alt_cut` 缺省关，没有备选列的书开了产物逐位不变；**缺省不进参数指纹，写 false 才进**。"""
 
-    cand_src: bool = False
+    cand_src: bool = True
     """候选来源与库刻例数（2026-12-06，GM3 补候选需求单 R1/R2/R5）：开了每个候选写 `evidence.cand_src`（来源列表，字符串 `lib:名次`、`r5:名次`、
     `ocr:名次`、`carve:<被伴字>`，一个字可以有多个来源）和 `evidence.n_ex`（该字当时在字形库里的刻例数）。**只加证据、不改 p、不改候选次序**；
     `carve` 表名不空时再把「3a 候选／OCR 首位／3c 首位」的刻形伙伴并进 cands（排最后，p 为 None，来源 `carve:…`）。
-    缺省关，**只在开时进参数指纹**。"""
+    2026-12-21 起缺省开（只加证据，不改 p 与次序；`carve` 为空就不并候选）；**缺省不进参数指纹，写 false 才进**。"""
     carve: str = ""
     """`config/carve_pairs/<名>.tsv` 的名字（按书配置，如全唐文）。非空且 `cand_src` 开时才并刻形伙伴；缺省空，只在写了时进参数指纹。"""
 
@@ -119,10 +119,11 @@ class GlyphAnalyzerParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and self.oog_norm:
             d.pop("oog_norm", None)
-        if isinstance(d, dict) and not self.alt_columns:
+        if isinstance(d, dict) and self.alt_columns:
             d.pop("alt_columns", None)
-        if isinstance(d, dict) and not self.cand_src:
+        if isinstance(d, dict) and self.cand_src:
             d.pop("cand_src", None)
+        if isinstance(d, dict) and not self.carve:
             d.pop("carve", None)
         if isinstance(d, dict) and not self.fuse:
             d.pop("fuse", None)
@@ -320,7 +321,8 @@ def _cand_src_of(match_rec, cand_rec, ocr_rec, cands: dict, order: list, topk: i
                 order.append(q)
     for c, fc in cands.items():
         fc.evidence["cand_src"] = src.get(c, [])
-        fc.evidence["n_ex"] = int(lib_counts.get(c, 0))
+        if lib_counts:
+            fc.evidence["n_ex"] = int(lib_counts.get(c, 0))
 
 
 def _ocr_of(o, cands: dict, order: list, k: int = 10) -> None:
@@ -365,10 +367,13 @@ def _lib_counts(gp) -> dict:
         cnt: collections.Counter = collections.Counter()
         ed = getattr(gp, "edition", None)
         sql = "SELECT g.char, COUNT(*) FROM exemplars e JOIN glyphs g ON g.glyph_id = e.glyph_id"   # 口径同 glyph_match.live_exemplars
-        with sqlite3.connect(f"file:{gp.db_path}?mode=ro", uri=True) as c:
-            for ch, n in c.execute(sql + (" WHERE g.edition_tag = ? GROUP BY g.char" if ed else " GROUP BY g.char"),
-                                   (ed,) if ed else ()):
-                cnt[str(ch)] += int(n)
+        try:   # 没有字形库（样本库、测试夹具）：缺省开的 cand_src 不拦路，只是不写 n_ex
+            with sqlite3.connect(f"file:{gp.db_path}?mode=ro", uri=True) as c:
+                for ch, n in c.execute(sql + (" WHERE g.edition_tag = ? GROUP BY g.char" if ed else " GROUP BY g.char"),
+                                       (ed,) if ed else ()):
+                    cnt[str(ch)] += int(n)
+        except sqlite3.Error:
+            cnt.clear()
         _LIB_COUNTS[k] = dict(cnt)
     return _LIB_COUNTS[k]
 

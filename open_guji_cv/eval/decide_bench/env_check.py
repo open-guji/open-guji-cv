@@ -26,6 +26,8 @@ def missing_deps() -> list[str]:
     out: list[str] = []
     if not _have("torch"):
         out.append("没装 torch（python -c \"import torch\" 失败）：3c glyph_candidate 会整步失败，下游 char_decide 写不出来")
+    if _have("torch") and not _have("transformers"):
+        out.append("没装 transformers（`.[torch]` extra 里有）：4b 填空模型 context_rank、文意 L2 编码器 ctx_l2 会悄悄退化（12-21 汉书等六部书 4.4 万条待审候选因此缺上下文排序）")
     gone = [m for m in ("joblib", "sklearn") if not _have(m)]
     if gone:
         out.append(f"没装 {'、'.join(gone)}：shadow_veto 开着时 char_decide 会整页失败（装 `.[shadow]`）")

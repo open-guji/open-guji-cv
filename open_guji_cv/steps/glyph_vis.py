@@ -78,11 +78,13 @@ DEFAULT_GROUPS = ("zy", "yz", "men", "wj", "guanm", "chuo", "yh", "xuan")
 
 class GlyphVisParams(BaseModel):
     enabled: bool = False
-    """开不开（书级）。缺省关。"""
+    """开不开（书级）。**缺省关，不是疏忽**（2026-12-21 开关缺省开扫描）：开了会调大模型看图、产生费用，要书层配 `model`（空＝只读缓存）与 `accept_models`；
+    它的答案会进第四步放行，属自动放行类，须过降人审框架（每书每组金标门槛），所以按书开。"""
     groups: list[str] | str = list(DEFAULT_GROUPS)
     """可问的 3b 组；缺省＝第四步现役 `registry.VIS_GROUPS`；`"*"`＝本书 3b 全部组（`book_params` 里展开后进指纹）。"""
     #: 3b 伪组 `_guard`（near_knn 护栏格）的格也可问
     guard: bool = False
+    """3b 伪组 `_guard` 的格也可问。缺省关：随 `enabled`，护栏格量大、费用高，开了 vis 的书再按需开（2026-12-21）。"""
     model: str = ""
     """模型配置值；空＝只读缓存、不调模型。"""
     #: 调模型时的思考档（`vis_img.ask` 的 effort）
@@ -116,6 +118,7 @@ class GlyphVisParams(BaseModel):
     accept_models: list[str] = []
     #: 认 rekey 来的旧 vis1 答案（看过前后文，只供 A/B）
     accept_legacy: bool = False
+    """只供 A/B，不能缺省开：旧 vis1 答案看过前后文，不是只看图，混进来会让证据口径不纯（2026-12-21）。"""
 
     def model_post_init(self, _ctx) -> None:
         from ..groups.vis_img import PROMPTS

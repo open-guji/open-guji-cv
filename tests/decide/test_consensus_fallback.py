@@ -22,10 +22,8 @@ def _key(slot):
 
 
 def test_params_dump_hidden_when_off():
-    # 2026-12-05 consensus_as_unsure 转缺省开：dump 一律带键（已写 true 的书指纹不变）
-    assert ContextDecideParams(corpus_fingerprint="x").model_dump()["consensus_as_unsure"] is True
-    assert ContextDecideParams(corpus_fingerprint="x").consensus_as_unsure is True
-    assert ContextDecideParams(corpus_fingerprint="x", consensus_as_unsure=False).model_dump()["consensus_as_unsure"] is False
+    # 2026-12-22 consensus_as_unsure 开关删除、行为固化：参数里不再有这个键
+    assert "consensus_as_unsure" not in ContextDecideParams(corpus_fingerprint="x").model_dump()
     # 缺省开（CV4 11-25）；dump 仍按旧缺省去键：关时不进、开时进
     assert "consensus_fallback" not in SeedAdmitParams(consensus_fallback=False).model_dump(mode="json", context={"hash": True})
     assert SeedAdmitParams(consensus_fallback=False).model_dump()["consensus_fallback"] is False   # 重建用的 dump 不去键
@@ -62,13 +60,13 @@ def test_fallback_noop_returns_same_object():
 
 # ── Step6：consensus_as_unsure ─────────────────────────────
 
-def _ctx_run(tmp_path, monkeypatch, on):
+def _ctx_run(tmp_path, monkeypatch):
     tmp_path.mkdir(parents=True, exist_ok=True)
     corpus = tmp_path / "corpus.txt"
     corpus.write_text("文華殿大學士臣紀昀等奉敕撰。" * 200, encoding="utf-8")
     ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
     ctx.params["context_decide"] = ContextDecideParams(
-        corpus=str(corpus), general_corpus_dir=str(tmp_path / "none"), consensus_as_unsure=on)
+        corpus=str(corpus), general_corpus_dir=str(tmp_path / "none"))
     write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(PAGE, BOOK, col=COL, recs=[
         dict(slot=1, verdict="same", char="文", cov=0.999, matched_id="g1"),
         dict(slot=2, verdict="same", char="垂", cov=0.995, via="consensus:4",
@@ -80,9 +78,7 @@ def _ctx_run(tmp_path, monkeypatch, on):
 
 
 def test_context_decides_consensus_same_like_unsure(tmp_path, monkeypatch):
-    off = _ctx_run(tmp_path / "a", monkeypatch, False)
-    assert off[2].source == "db_same" and off[2].char == "垂"
-    on = _ctx_run(tmp_path / "b", monkeypatch, True)
+    on = _ctx_run(tmp_path / "b", monkeypatch)
     assert on[1].source == "db_same"                       # 真 same 照旧继承
     assert on[2].source != "db_same"                       # 共识 same 交给上下文
     assert on[2].char in (None, "垂", "華")
@@ -133,12 +129,10 @@ def test_admit_fallback_end_to_end(tmp_path, monkeypatch):
 
 # ── align_ref：coord_consensus_not_same ─────────────────────────────
 
-def test_align_ref_flag_hidden_when_off():
+def test_align_ref_flag_removed():
     from open_guji_cv.steps.align_ref import AlignRefParams
-    # 2026-12-05 转缺省开：dump 一律带键（已写 true 的书指纹不变）
-    assert AlignRefParams().model_dump()["coord_consensus_not_same"] is True
-    assert AlignRefParams().coord_consensus_not_same is True
-    assert AlignRefParams(coord_consensus_not_same=False).model_dump()["coord_consensus_not_same"] is False
+    # 2026-12-22 coord_consensus_not_same 开关删除、行为固化：参数里不再有这个键
+    assert "coord_consensus_not_same" not in AlignRefParams().model_dump()
 
 
 def test_coord_conflict_ignores_consensus_same_on_blank():

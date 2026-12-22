@@ -1,0 +1,173 @@
+"""3 识字：每册生产遥测（`doc/3-识字/数据定义.md` 的 P 层）。
+
+纯函数：读一册已有的产物（`<产物根>/<册>/<步>/pNNNN.json`），算每个小步的运行量与分布，返回
+`{(section, key): Stat}`。**不写库、不重跑任何步、不读金标**；manager 收轮时拿结果写 `progress_metric`
+（section＝`read_3a`…`read_final`，writer＝`cv3`）。cv 不碰数据库（上游解耦契约）。
+
+口径：
+- 比率一律 0–1 的小数（unit `rate`），不是百分数（bench 结果里的 `same 率` 是百分数，换算别搞混）。
+- 只数主切法的列（`columns`），不数 `alt_columns`。
+- 步的产物不在就不出该 section 的键（不写 0，免得「没跑」被读成「全是 0」）。
+- 键名登记在数据定义；键一经登记不改，要改加别名。
+"""
+from __future__ import annotations
+
+import json
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+#: 3d 判「亮」的原始分门槛（同 `eval/benches/read_vol.py::THR`，是量法不是书参数）
+BRIGHT = 0.5
+
+
+@dataclass(frozen=True)
+class Stat:
+    value: float | None
+    unit: str = "rate"          # rate／count／text
+    text: str = ""              # unit=text 时的值
+    detail: dict | None = None
+
+
+def _pages(vol_dir: Path, step: str) -> list[Path]:
+    return sorted((vol_dir / step).glob("p[0-9][0-9][0-9][0-9].json"))
+
+
+def _cells(f: Path, step: str) -> list[dict]:
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d = d.get(step, d)
+    return [c for col in d.get("columns", []) for c in col.get("chars", [])]
+
+
+def _rate(a: int, b: int) -> float | None:
+    return round(a / b, 6) if b else None
+
+
+def read_stats(vol_dir: str | Path, pages: list[int] | None = None) -> dict[tuple[str, str], Stat]:
+    """一册的识字遥测。`vol_dir`＝`<产物根>/<册>`；`pages` 给了只算这些页。"""
+    vol = Path(vol_dir)
+    want = {f"p{p:04d}.json" for p in pages} if pages else None
+
+    def files(step: str) -> list[Path]:
+        return [f for f in _pages(vol, step) if want is None or f.name in want]
+
+    out: dict[tuple[str, str], Stat] = {}
+
+    # ---- 3a
+    fa = files("glyph_match")
+    if fa:
+        verd, ref_n, ref_bad = Counter(), 0, 0
+        for f in fa:
+            ref = {}
+            fr = vol / "align_ref" / f.name
+            if fr.is_file():
+                dr = json.loads(fr.read_text(encoding="utf-8"))
+                dr = dr.get("align_ref", dr)
+                ref = {x["id"]: x["ref_char"] for x in dr.get("coord") or [] if x.get("ref_char")}
+            for c in _cells(f, "glyph_match"):
+                v = c.get("verdict") or "none"
+                verd[v] += 1
+                r = ref.get(c.get("id"))
+                if v == "same" and r:
+                    ref_n += 1
+                    ref_bad += c.get("char") != r
+        n = sum(verd.values())
+        out[("read_3a", "cells")] = Stat(n, "count")
+        for k in ("same", "unsure", "diff"):
+            out[("read_3a", f"{k}_rate")] = Stat(_rate(verd.get(k, 0), n))
+        out[("read_3a", "ref_disagree_rate")] = Stat(_rate(ref_bad, ref_n), detail={"same_with_ref": ref_n})
+    else:
+        n = 0
+
+    # ---- 3b（分母＝3a 的格数；一格多组按格去重算触发率，按组各算各的）
+    fb = files("glyph_near")
+    if fb and n:
+        trig_cells, by_group = set(), Counter()
+        for f in fb:
+            for c in _cells(f, "glyph_near"):
+                trig_cells.add(c.get("id"))
+                by_group[c.get("group") or "?"] += 1
+        out[("read_3b", "trigger_rate")] = Stat(_rate(len(trig_cells), n))
+        for g, k in sorted(by_group.items()):
+            out[("read_3b", f"trigger_rate.{g}")] = Stat(_rate(k, n))
+
+    # ---- 3c（稀疏产物：页顶层 `trigger{rule, ids, alt_ids, n_cells}`，没有就是全格；读口约定见 3c 按需触发规则第十节。
+    #      只有触发集合里的格应有记录，没触发的不算缺也不算空；分母＝应有记录的格）
+    fc = files("glyph_candidate")
+    if fc:
+        expect = ran = empty = missing = trig_n = cells_n = 0
+        sparse = False
+        for f in fc:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            d = d.get("glyph_candidate", d)
+            recs = {c.get("id"): c for col in d.get("columns", []) for c in col.get("chars", [])}
+            tg = d.get("trigger")
+            if tg is None:
+                expect += len(recs)
+                cells_n += len(recs)
+                for c in recs.values():
+                    if c.get("ran", True):
+                        ran += 1
+                        empty += not c.get("cands")
+            else:
+                sparse = True
+                ids = set(tg.get("ids") or [])
+                trig_n += len(ids)
+                cells_n += int(tg.get("n_cells") or 0)
+                expect += len(ids)
+                missing += len(ids - set(recs))
+                for i in ids & set(recs):
+                    c = recs[i]
+                    if c.get("ran", True):
+                        ran += 1
+                        empty += not c.get("cands")
+        out[("read_3c", "ran_rate")] = Stat(_rate(ran, expect))
+        out[("read_3c", "empty_rate")] = Stat(_rate(empty, ran))
+        if sparse:
+            out[("read_3c", "triggered_rate")] = Stat(_rate(trig_n, cells_n))
+            out[("read_3c", "missing_rate")] = Stat(_rate(missing, trig_n))
+
+    # ---- 3d（放行格另报，需要 seed_admit 产物）
+    fd = files("cell_traits")
+    if fd:
+        rows, keys = [], set()
+        for f in fd:
+            adm = {}
+            fs = vol / "seed_admit" / f.name
+            if fs.is_file():
+                adm = {c["id"]: bool(c.get("admit")) for c in _cells(fs, "seed_admit")}
+            for c in _cells(f, "cell_traits"):
+                s = {k: float(v) for k, v in (c.get("scores") or {}).items() if v is not None}
+                keys |= set(s)
+                rows.append((s, adm.get(c.get("id"))))
+        n3d = len(rows)
+        for k in sorted(keys):
+            out[("read_3d", f"bright.{k}")] = Stat(_rate(sum(s.get(k, 0) >= BRIGHT for s, _ in rows), n3d))
+            a = [s for s, ad in rows if ad is True]
+            if a:
+                out[("read_3d", f"bright_admitted.{k}")] = Stat(_rate(sum(s.get(k, 0) >= BRIGHT for s in a), len(a)))
+
+    # ---- 收尾
+    ff = files("glyph_analyzer")
+    if ff:
+        tot = nc = has_p = 0
+        src = Counter()
+        for f in ff:
+            for c in _cells(f, "glyph_analyzer"):
+                tot += 1
+                nc += len(c.get("cands") or [])
+                if any(x.get("p") is not None for x in c.get("cands") or []):
+                    has_p += 1
+                    src[(c.get("p_src") or "?").split("@")[0]] += 1
+        out[("read_final", "cands_n_mean")] = Stat(round(nc / tot, 3) if tot else None, "count")
+        out[("read_final", "has_p_rate")] = Stat(_rate(has_p, tot))
+        for s, k in sorted(src.items()):
+            out[("read_final", f"p_src.{s}")] = Stat(_rate(k, tot))
+    return out
+
+
+def to_rows(stats: dict[tuple[str, str], Stat]) -> list[dict]:
+    """转成 `progress_metric` 行（manager 补 book_id、vol、writer、label）。"""
+    return [{"section": s, "key": k, "value": v.value, "unit": v.unit, "value_text": v.text or None,
+             "detail": json.dumps(v.detail, ensure_ascii=False) if v.detail else None}
+            for (s, k), v in sorted(stats.items())]

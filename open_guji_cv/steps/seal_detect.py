@@ -114,12 +114,13 @@ class SealDetectParams(BaseModel):
     的「乾隆御覽之寶」），分数 ≥ `BIG_MIN_SCORE` 且笔画覆盖 ≥ `BIG_MIN_COVER` 记一方 `stain`（不带 template，下游据此分大小印），
     取代同页的密度大印与重叠的小印；旧路径已按殿本小印模板认出同一方 crisp 的页不动。关着时所有书逐字节同旧版。
     缺省开不进参数 dump：没写键、写 false 的书指纹与缺省关时相同（不判过期；证据见 `code_equiv` 登记），书层／组层显式写 true 的书照常进指纹。"""
-    halftone: bool = False
-    """网点斑块印（**缺省关**，2026-12-17，CV1，CV2 转来：全上古文 002 p88、012 p2 列尾）：印色淡、扫描时被网点化，二值后成一团网点斑块，
+    halftone: bool = True
+    """**2026-12-21 起缺省开（用户令；关写 `halftone: false`；缺省开不进参数 dump，指纹变更：seal_detect 起过期，只有真检出新印的页产物会变）。误报扫描：全上古文 002+012 全册 5 方全真、0 误报；010 前 40 页新检 1 方（010:40 列尾淡印，叠图核过为真）；新唐书12 前 40 页（185 页产物）、三国志03、汉书12 前 40 页 0 变。史記、脈經、殿本没有原图数据，未扫。**
+    网点斑块印（，2026-12-17，CV1，CV2 转来：全上古文 002 p88、012 p2 列尾）：印色淡、扫描时被网点化，二值后成一团网点斑块，
     形不成殿本那种碎点大印（不在页顶）、也不是殿本小印模板（模板分数 < `SMALL_SCORE`），旧路径漏检。开着时只数**版框里**的中等墨点
     （版框外的黑边、书脊阴影不算），100px 网格 3×3 平滑，密度 ≥ `HT_HOT` 的格连块，块峰值 ≥ `HT_PEAK`、
     宽高都 ≥ `HT_MIN_SIDE`×版框宽、不比 `HT_MAX_SIDE`×版框宽大、填充率 ≥ `HT_FILL` 记一方 `crisp`（source=`density`、无 template：
-    下游按印框重叠量，不触发整页「大印页」标记）。与已有的印重叠过半的不重复记。缺省关不进参数 dump：没写键的书指纹不变。"""
+    下游按印框重叠量，不触发整页「大印页」标记）。与已有的印重叠过半的不重复记。"""
     stain_fit: bool = False
     """大印外框贴真污迹（**缺省关**，2026-12-06 CV0／总管改回；2026-11-30 起曾缺省开，CV1，CV0 定汉书 01:38；要贴污迹的书层写 `stain_fit: true`）：大印本来取版框右上角起、边长＝版框宽的正方形（殿本约定）；
     写本卷首污迹比版框正方形小一圈（汉书 3 页人核框：左缘少约 105px、右缘少约 60–75px、底边少约 100–165px），多出来的边会
@@ -152,8 +153,8 @@ class SealDetectParams(BaseModel):
     def _drop_default(self, handler, info):
         d = handler(self)
         if isinstance(d, dict):
-            if not self.halftone:
-                d.pop("halftone", None)                  # 缺省关不进参数哈希，各书产物不过期
+            if self.halftone:
+                d.pop("halftone", None)                  # 缺省开不进参数哈希（12-21 起）；写 false 的书进 dump
             if self.stain_pages is None:
                 d.pop("stain_pages", None)          # 缺省不进参数哈希，殿本等书产物不过期
             if "unified" not in self.model_fields_set or not self.unified:

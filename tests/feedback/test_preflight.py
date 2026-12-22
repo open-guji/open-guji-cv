@@ -169,3 +169,124 @@ def test_stale_glyph_db_refuses_when_store_has_exemplars(monkeypatch, tmp_path):
     db.write_bytes(b"")
     monkeypatch.setenv("GUJI_ALLOW_MISSING_GLYPH_DB", "1")
     assert preflight._glyph_db_stale(eng, ["glyph_match"]) is None
+
+
+def _eng_ctx(enabled, models=None):
+    vals = {"context_rank": SimpleNamespace(enabled=enabled)}
+    return SimpleNamespace(_params=lambda step: vals.get(step.spec.id, SimpleNamespace()))
+
+
+def test_hard_ctx_lm_only_when_enabled(monkeypatch):
+    """4b 填空模型：开着才查；缺 transformers 是硬缺，`--allow-missing-deps` 放不过去（CV4 12-21）。"""
+    _no(monkeypatch, "transformers")
+    assert preflight.check_hard(_eng_ctx(False), ["context_rank"]) == []             # 书层关了：不算缺依赖
+    assert preflight.check_hard(_eng_ctx(True), ["border_detect"]) == []             # 这次不跑 context_rank
+    [m] = preflight.check_hard(_eng_ctx(True), ["context_rank"])
+    assert "transformers" in m and "context_rank" in m
+
+
+def test_hard_ctx_lm_weights_missing(monkeypatch):
+    from open_guji_cv.clustering import ctx_fill
+    monkeypatch.setattr(preflight, "_have", lambda m: True)
+    monkeypatch.setattr(ctx_fill, "shared", lambda: None)
+    [m] = preflight.check_hard(_eng_ctx(True), ["context_rank"])
+    assert "权重" in m
+    monkeypatch.setattr(ctx_fill, "shared", lambda: object())
+    assert preflight.check_hard(_eng_ctx(True), ["context_rank"]) == []
+
+
+def test_cli_hard_missing_ignores_allow_flag(monkeypatch, capsys):
+    _no(monkeypatch, "transformers")
+    monkeypatch.delenv("GUJI_ALLOW_MISSING_DEPS", raising=False)
+    monkeypatch.delenv(preflight.HARD_ALLOW_ENV, raising=False)
+    with pytest.raises(SystemExit) as e:
+        cli_v2._preflight_deps(_eng_ctx(True), ["context_rank"], allow=True)         # --allow-missing-deps 也拦
+    assert e.value.code == 2 and "不许降级" in capsys.readouterr().err
+    monkeypatch.setenv("GUJI_ALLOW_MISSING_DEPS", "1")
+    with pytest.raises(SystemExit):
+        cli_v2._preflight_deps(_eng_ctx(True), ["context_rank"])
+    monkeypatch.setenv(preflight.HARD_ALLOW_ENV, "1")                                # 专用开关才放行
+    cli_v2._preflight_deps(_eng_ctx(True), ["context_rank"])
+    assert "放行" in capsys.readouterr().err
+
+
+def test_hard_l2_encoder_only_when_head_configured(monkeypatch, tmp_path):
+    import json
+    _no(monkeypatch, "transformers")
+    assert preflight._l2_encoder_problem({}) is None                                  # 没配小头：不查
+    assert "ctx_l2" in preflight._l2_encoder_problem({"jys": "x.json"})
+    monkeypatch.setattr(preflight, "_have", lambda m: True)
+    head = tmp_path / "h.json"
+    head.write_text(json.dumps({"encoder": {"name": "enc-x", "revision": "r1"}}), encoding="utf-8")
+    from open_guji_cv.groups import ctx_l2
+    monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: None)
+    assert "enc-x" in preflight._l2_encoder_problem({"jys": str(head)})
+    monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: object())
+    assert preflight._l2_encoder_problem({"jys": str(head)}) is None
+
+
+def test_cands_prereq_includes_ctx_lm(monkeypatch):
+    """manager 现算候选前查的 `cands_prereq_missing`（＝read.rare_index_missing）并上 4b 填空模型：缺了就别算（CV4 12-21）。"""
+    from open_guji_cv.eval.benches import read as R
+    monkeypatch.setattr(R, "_rare_index_missing", lambda: None)
+    monkeypatch.setattr(preflight, "ctx_lm_problem", lambda: "4b 填空模型缺")
+    assert R.rare_index_missing() == "4b 填空模型缺"
+    monkeypatch.setattr(preflight, "ctx_lm_problem", lambda: None)
+    assert R.rare_index_missing() is None
+    monkeypatch.setattr(R, "_rare_index_missing", lambda: "缺 CNN 权重")
+    assert R.rare_index_missing() == "缺 CNN 权重"
+
+
+def test_l2_encoder_prefers_local_shards(monkeypatch, tmp_path):
+    """官方仓只有旧 .bin、新 torch 读不了：预检把 GUJI_CTX_ENCODER_DIR 指到 R2 分片拼出的目录，编码器才加载得上（CV4 12-22）。"""
+    import json
+    from open_guji_cv.clustering import ctx_fill
+    from open_guji_cv.groups import ctx_l2
+    monkeypatch.setattr(preflight, "_have", lambda m: True)
+    monkeypatch.delenv("GUJI_CTX_ENCODER_DIR", raising=False)
+    monkeypatch.setattr(ctx_fill, "_local_dir", lambda: tmp_path)
+    head = tmp_path / "h.json"
+    head.write_text(json.dumps({"encoder": {"name": ctx_fill.LM_NAME, "revision": ctx_fill.LM_REV}}), encoding="utf-8")
+    import os
+    seen = {}
+    monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: seen.setdefault("dir", os.environ.get("GUJI_CTX_ENCODER_DIR")) and object())
+    assert preflight._l2_encoder_problem({"jys": str(head)}) is None
+    assert seen["dir"] == str(tmp_path)
+    monkeypatch.delenv("GUJI_CTX_ENCODER_DIR", raising=False)
+    head.write_text(json.dumps({"encoder": {"name": "other/enc", "revision": "r"}}), encoding="utf-8")   # 别的编码器不乱指
+    monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: object())
+    assert preflight._l2_encoder_problem({"jys": str(head)}) is None
+    assert "GUJI_CTX_ENCODER_DIR" not in os.environ
+
+
+def test_deps_status_and_write_deps(monkeypatch, tmp_path):
+    """`_deps.json`：4b／每个 L2 头的状态落盘供排障（CV4 12-22）；缺件记 unavailable，不拦。"""
+    import json
+    from open_guji_cv.groups import ctx_l2
+    head = tmp_path / "h.json"
+    head.write_text(json.dumps({"encoder": {"name": "enc-x", "revision": "r1"}}), encoding="utf-8")
+    monkeypatch.setattr(preflight, "_l2_models", lambda eng: {"ry": str(head)})
+    monkeypatch.setattr(preflight, "ctx_lm_problem", lambda: None)
+    monkeypatch.delenv("GUJI_CTX_ENCODER_DIR", raising=False)
+    eng = _eng_ctx(True)
+    eng.store = SimpleNamespace(root=tmp_path / "prod")
+    eng.book = SimpleNamespace(id="b1")
+    monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: object())
+    st = preflight.deps_status(eng, ["context_rank", preflight.ADMIT_STEP_ACTIVE])
+    assert st["ctx_lm"].startswith("ok@") and st["l2"] == {"ry": "ok@enc-x@r1"}
+    assert preflight.deps_status(eng, ["border_detect"])["ctx_lm"] == "off"
+    monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: None)
+    preflight.write_deps(eng, [preflight.ADMIT_STEP_ACTIVE])
+    got = json.loads((tmp_path / "prod" / "b1" / "_deps.json").read_text(encoding="utf-8"))
+    assert got["l2"]["ry"].startswith("unavailable:")
+
+
+def test_cli_sets_l2_strict_after_passing_preflight(monkeypatch):
+    """预检过了、这次跑 char_decide：开严格模式，跑到一半编码器掉线直接抛，不再悄悄弃权。"""
+    monkeypatch.delenv("GUJI_CV_L2_STRICT", raising=False)
+    monkeypatch.setattr(preflight, "check_hard", lambda eng, steps: [])
+    monkeypatch.setattr(preflight, "check", lambda eng, steps: [])
+    monkeypatch.setattr(preflight, "write_deps", lambda eng, steps: None)
+    cli_v2._preflight_deps(_eng_ctx(False), [preflight.ADMIT_STEP_ACTIVE])
+    import os
+    assert os.environ.pop("GUJI_CV_L2_STRICT") == "1"

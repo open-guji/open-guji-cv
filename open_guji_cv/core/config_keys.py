@@ -77,7 +77,7 @@ PARAM_RULES: dict[str, KeyRule] = {
     "row_segment.roster_title_anchor": _r("书 册 运行", "书", "卷题书名随书"),
     # 对位：同版式通用，推荐进组（史記 42 册逐册抄过）
     **{f"align_ref.{k}": _r("组 书 册 运行", "组 书", "对位开关；推荐进组")
-       for k in ("alt_select", "coord_circle_ext", "coord_consensus_not_same", "coord_dp", "coord_dp_flat",
+       for k in ("alt_select", "coord_circle_ext", "coord_dp", "coord_dp_flat",
                  "coord_dp_skip_cost", "coord_legacy_line_guard", "coord_ref_hint", "coord_relaxed",
                  "coord_title_trust")},
     # 5a：CV3 11-28，不改全局缺省，写进组

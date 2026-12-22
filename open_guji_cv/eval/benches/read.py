@@ -615,8 +615,16 @@ def _rare_index_missing() -> str | None:
     return None
 
 
-#: 公开名（manager `land` 在现算候选字 cands/1 前查前置条件，经 `manager_api.cands_prereq_missing`；2026-11-29）
-rare_index_missing = _rare_index_missing
+def rare_index_missing() -> str | None:
+    """公开名（manager `land`／`pending add`／`pending cands` 在现算候选字 cands/1 前查前置条件，经 `manager_api.cands_prereq_missing`；2026-11-29）。
+    2026-12-21 起并上 4b 填空模型（`preflight.ctx_lm_problem`）：缺 transformers／权重时 cands 只有图像序、`by` 带 noctx，
+    汉书等六部书约 4.4 万条待审候选就是这样出的；现在缺了就不现算（`pending cands` 直接报错退出）。read 评测的 `_rare_index_missing` 不并这一项。"""
+    return _rare_index_missing() or _ctx_lm_problem()
+
+
+def _ctx_lm_problem() -> str | None:
+    from ...preflight import ctx_lm_problem
+    return ctx_lm_problem()
 
 
 def rare_run(ctx: BenchCtx) -> Path:

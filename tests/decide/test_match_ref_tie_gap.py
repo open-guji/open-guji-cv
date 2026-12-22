@@ -51,3 +51,13 @@ def test_tie_to_ref_no_ref_no_change():
 def test_same_group_near_includes_pair_registry():
     assert _same_group_near("王", "主") and _same_group_near("大", "太")
     assert not _same_group_near("山", "王")
+
+
+def test_tie_to_ref_excludes_wenyi_group_pairs():
+    """文意组（千干、日曰…）不凭整理本让位（CV3 12-22 文意判 16:107:2:9 千→干 放错）。"""
+    m = page_match(PAGE, BOOK, col=COL, recs=[
+        dict(slot=1, verdict="unsure", cov=0.9985, candidates=[("千", 0.9985), ("干", 0.9982)]),
+        dict(slot=2, verdict="unsure", cov=0.9985, candidates=[("日", 0.9985), ("曰", 0.9982)]),
+    ])
+    out, n = tie_to_ref(m, {_key(1): ("干", "equal"), _key(2): ("曰", "equal")}, 0.003)
+    assert n == 0 and out is m

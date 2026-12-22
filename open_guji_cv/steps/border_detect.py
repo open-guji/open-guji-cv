@@ -384,31 +384,41 @@ class BorderDetectParams(BaseModel):
     缺省空，空时本字段与 `grid_col_pitch` 都不进参数 dump，产物与加字段前逐字节相同。"""
     grid_col_pitch: float | None = None
     """`column_grid_pages` 那些页用的列距先验（px）；None = 用书级 `col_pitch`。"""
-    grid_lattice_fallback: bool = False
-    """`column_grid_pages` 那些页上，网格模式选不出版框对（版框那条线不在候选池里）时，按已探到的
+    grid_lattice_fallback: bool = True
+    """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：殿本换源后 column_grid_pages 点名页网格选不出版框对时的兜底；只对点名页生效。**
+    `column_grid_pages` 那些页上，网格模式选不出版框对（版框那条线不在候选池里）时，按已探到的
     细界行拟等距网格、在图内框出 `expected_cols` 列再逐槽验线（`peak_line_search.lattice_frame_pair`），
     不再退回截断。殿本换源 vol12 p139（GUJI-748）：右版框贴图边、左边带进邻叶版心，上下外框都没探到，
     网格模式与自由模式结果相同、只出 8 列。写法
     `params: {border_detect: {column_grid_pages: [139], grid_col_pitch: 133, grid_lattice_fallback: true}}`。
-    只管点名页；缺省关不进参数 dump，产物与加字段前逐字节相同。"""
+    只管点名页（兜底：原先选不出版框对时退回截断，开了只在那种页上有变）。**2026-12-21 起缺省开**（用户令；关写 `grid_lattice_fallback: false`；缺省开不进参数 dump）。四本书（010/新唐书12/三国志03/汉书12）无点名页、0 页变；殿本 vol12 p139 是动因。"""
     grid_half_rules: bool = False
-    """网格模式（书级 `column_grid` 或点名页）下，每列正中还印一条细界行的书（康熙字典殿本：注文双行之间
+    """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：康熙字典武英殿本（988mhdsvsz，KX）一类「每列正中还印一条细界行」的网格模式书，只放它的书层。无半线的书开了会变坏：全上古文010 39/180 页变（蓝线切进字）、四库总目殿本 vol37:74（最右列线被拉斜 x_at_top 1787→1665、slope 0.09，斜切「原作淵」字列；ZM 12-21 点名页 18 页只此 1 页变）；注意四库总目殿本≠康熙字典殿本。适用版式：每列正中有细界行。KX 12-21 在康熙字典 cv0.11.30 上量：v03 88 页里 13 页正文变、看图全变好；v20 128 页里 31 页正文变、看了 15 页都变好；变坏只有 v20 p71（一条线斜 −0.037）、p107（0.029）两条线，无整页变坏；988mhdsvsz 基础配置已开。结案：缺省关、不删、归康熙字典书层。**
+    网格模式（书级 `column_grid` 或点名页）下，每列正中还印一条细界行的书（康熙字典殿本：注文双行之间
     有线、字头大字处断开，2026-12-07）：选版框对时按半列距数支持，版框两端只取细线（粗条是版心外缘）。
     不开时 v03 约 1/10 页、v20 约 1/4 页选到错位的一对——把版心字条当成一列、真末列丢掉，字头被劈成两行夹注。
     写法 `params: {border_detect: {grid_half_rules: true}}`。缺省关不进参数 dump，产物与加字段前逐字节相同。"""
-    grid_text_fit: bool = False
-    """网格模式下，没界行可验的开口段（整页只有版框、或某侧没有细线）的插值线按文字投影谷重拟，
+    grid_text_fit: bool = True
+    """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：网格模式（书级 column_grid）的书、插值线较多的页；非网格书不生效，全上古文书层已开。**
+    网格模式下，没界行可验的开口段（整页只有版框、或某侧没有细线）的插值线按文字投影谷重拟，
     不再是版框两端按列距硬等分（全上古文 001：约 33 页 89 列整体偏 0.1–0.25 列，列图字贴一侧、夹注误判）。
-    `params: {border_detect: {grid_text_fit: true}}`。缺省关不进参数 dump，产物与加字段前逐字节相同。"""
+    **2026-12-21 起缺省开**（用户令；关写 `grid_text_fit: false`；缺省开不进参数 dump）。只在网格模式下「没界行可验」的开口段生效（兜底性质），全上古文 001 书层早已开、约 33 页受益；非网格书与有界行可验的页不动。"""
     fat_edge: bool = False
-    """页边那条线落在粗外条（黑边带，半高宽 70+px）上时，条的倾角由噪声定、常比同页细界行大一个量级
+    """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：全上古文（页边有粗黑边带、半高宽 70+px）；001 全册 74/176 页线变、未审；别的书页边没有这么粗的黑边带，所以只放全上古文套书层。**
+    页边那条线落在粗外条（黑边带，半高宽 70+px）上时，条的倾角由噪声定、常比同页细界行大一个量级
     （全上古文 001 p161 col13：版框 0.0172，细界行 ~0.004），列窗在列底偏出 70px、削掉小注右半字。
     开了就把那条线的倾角改成同页细界行的中位数重找位置（`seg/lines.refit_fat_edge`，倾角差 > 0.006 才动，
     网格与自由两种模式都管）；网格模式另把仍落在粗条上的版框位置从条中心挪到内缘再排槽（`to_inner_edge`），
     否则页边列比列距宽出的半个条宽会让靠边几槽的真界行验不上、被插值线顶替。
     `params: {border_detect: {fat_edge: true}}`。缺省关不进参数 dump，产物与加字段前逐字节相同。"""
+    col_ink_recenter: float = 0.0
+    """**网格模式（column_grid）的修复，缺省关（0）；开写 0.07（CV1 2026-12-21）。v0.12.12 rc 曾改缺省开，SGW 12-22 看图全上古文 003 p25 变差（界行挪进字心），CV0 发前改回缺省关，CV1 复核 001/003 分层抽样无变坏页后再转缺省开。**
+    界行淡成发丝、验线抓到字笔画的页（全上古文 CADAL 刻本 023 的 21 页）：页分（正文列窗内墨质心相对窗心偏移/窗宽，CV2 口径）> 本值且界行斜率抖动 > 0.03，
+    或列宽出带/交叉 ≥ 3 列，才按字墨把正文列之间的界行重定到列心中线；界行穿字密度低（真发丝线）、重定后穿字密度没降、非正文页（页型表里非 body 的页）都不动。
+    不满足触发条件的页逐位不变，非网格书该开关不生效。写法 `params: {border_detect: {col_ink_recenter: 0}}` 关。见 `seg/ink_center.py`（改判据升 INK_CENTER_REV）。"""
     grid_pitch_auto: bool = False
-    """网格模式下，每页按竖向投影的自相关实测列距（先验 `col_pitch` ±25% 内取峰；峰不明显就用先验），
+    """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：网格模式、各册页宽不一致的书（全上古文 100 册页宽 3900–4770）；非网格书不生效。**
+    网格模式下，每页按竖向投影的自相关实测列距（先验 `col_pitch` ±25% 内取峰；峰不明显就用先验），
     再拿这个页级列距去选版框对、算阈值。同一书各册页宽／留白不同、`col_pitch` 不必逐册手量（全上古文 100 册页宽 3900–4770px）。
     `params: {border_detect: {grid_pitch_auto: true}}`，要求书／册已写 `col_pitch`（当先验）。缺省关不进参数 dump。"""
     grid_outer_trim: float = 0.0
@@ -422,12 +432,14 @@ class BorderDetectParams(BaseModel):
     但个别页列距不匀、补出的线整片错位斜穿字的书用（脉经 02 p15、03 p40，2026-11-18，GUJI-774）：
     `params: {border_detect: {grid_free_fallback: 0.15}}`。0＝关（缺省），不进参数 dump，产物与加字段前逐字节相同。"""
     grid_outer_fix: bool = False
-    """书级网格模式下外框线的后处理（在 `grid_free_fallback` 换线之后做，换没换线都做）：①外列是空白窄条就去掉窄条
+    """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：网格模式书外框线后处理；非网格书不生效。**
+    书级网格模式下外框线的后处理（在 `grid_free_fallback` 换线之后做，换没换线都做）：①外列是空白窄条就去掉窄条
     外侧那条线、在另一侧找版框补一列（`fix_outer_sliver`）；②开了 `grid_outer_trim` 的，收外框线挪到这一步做，
     而且找不到细线时只在落点是字缝的情况下按列距平移（外列本来就宽、是版框留白的不收）。脉经 02 p15（左边版框内白边
     多一条线、右边整列落在网外）、02 p24（换线后右线落在书口上），2026-11-18 用户指出。缺省关，不进参数 dump。"""
     edge_strip: bool = False
-    """探竖线之前先把页边书口条抹白（`strip_page_edge`）：书口条从天头通到页底，二值化（册 `ink`）后成一束竖黑条，
+    """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：脉经一类「书口条从天头通到页底、二值化后成一束竖黑条」的页边；汉书12 实测 12/81 页变（未看图），别的书没有这种条，开了反而可能抹掉真外框，所以只放脉经书层。**
+    探竖线之前先把页边书口条抹白（`strip_page_edge`）：书口条从天头通到页底，二值化（册 `ink`）后成一束竖黑条，
     比细内框线更像框，把外框吸到书口边（脉经 03 p42、03 p46，2026-11-19 用户指出、A22 定位）。只给 `detect_borders`
     用，穿字分、外框修整等仍看原图。缺省关，不进参数 dump。"""
     pitch_rescue: bool = True
@@ -499,7 +511,8 @@ class BorderDetectParams(BaseModel):
     缺省开且进参数 dump（12-01 CV0 改口径）：没写键的书从 border_detect 起判过期；升钉写旧值 false 的书（脈經）指纹与没写键的不同。"""
 
     crop_fix: bool = False
-    """页图裁偏的列线修正（Q12，2026-12-01；`impl/keben/crop_fix.py`）：①假竖线劈列（外列被裁在页图外、凑数的线落在字身上）→
+    """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：写本类（文渊阁套书：汉书、史記、三国志、新唐书）页图把外列裁偏、版心并进外列的页；开了会改这些页的列号、已有按列号的人钉要迁，汉书12 实测 17/81 页变，所以只放文渊阁套书层、不进全局缺省；刻本（殿本等）版框完整，用不上。**
+    页图裁偏的列线修正（Q12，2026-12-01；`impl/keben/crop_fix.py`）：①假竖线劈列（外列被裁在页图外、凑数的线落在字身上）→
     并回一列、用页图边补外线；②版心（书口条）并进外列（版心一侧版框线定在页图边）→ 劈出版心段、`line_index.kind=banxin`。
     只在列数恰为 `expected_cols` 且形态吻合时动，其余页逐位不变。缺省关，不进参数 dump。"""
     edge_half_col: bool = False
@@ -599,14 +612,19 @@ class BorderDetectParams(BaseModel):
             d.pop("grid_outer_fix", None)
         if isinstance(d, dict) and not self.edge_strip:
             d.pop("edge_strip", None)
-        if isinstance(d, dict) and not self.grid_lattice_fallback:
+        if isinstance(d, dict) and self.grid_lattice_fallback:
             d.pop("grid_lattice_fallback", None)
         if isinstance(d, dict) and not self.grid_half_rules:
             d.pop("grid_half_rules", None)
-        if isinstance(d, dict) and not self.grid_text_fit:
+        if isinstance(d, dict) and self.grid_text_fit:
             d.pop("grid_text_fit", None)
         if isinstance(d, dict) and not self.grid_pitch_auto:
             d.pop("grid_pitch_auto", None)
+        if isinstance(d, dict) and not self.col_ink_recenter:
+            d.pop("col_ink_recenter", None)      # 显式关（0）不进 dump
+        elif isinstance(d, dict):    # 开着才写修订号：改 seg/ink_center 判据就升 INK_CENTER_REV，产物判过期
+            from ..seg.ink_center import INK_CENTER_REV
+            d["col_ink_recenter_rev"] = INK_CENTER_REV
         if isinstance(d, dict) and not self.fat_edge:
             d.pop("fat_edge", None)
         if isinstance(d, dict) and self.head_raise_scale == 1.0:
@@ -847,6 +865,19 @@ class BorderDetectStep(Step):
         if p.edge_half_first and not crop_fixed and not edge_half and page not in p.vline_overrides:
             from ..impl.keben.crop_fix import fix_edge_half_first
             edge_first = fix_edge_half_first(res, gray, n_cols=cols, ink_threshold=p.ink_threshold)
+        recentered: dict = {}
+        _nonbody = set()
+        for _k, _v in (ctx.book.page_kinds or {}).items():
+            if _k != "body" and isinstance(_v, (list, tuple)):
+                try:
+                    _nonbody |= set(_expand_pages(list(_v)))
+                except Exception:
+                    pass
+        if p.col_ink_recenter and grid and page not in p.vline_overrides and page not in _nonbody:
+            from ..seg.ink_center import recenter_lines
+            _xs0 = [float(v.x_at((float(res.top.y_at(0.0)) + float(res.bottom.y_at(0.0))) / 2.0)) for v in res.verticals]
+            _body = [c.col for c in classify_columns(_xs0, leaf_layout=ctx.book.leaf_layout) if c.kind == "body"]
+            recentered = recenter_lines(res, gray, p.ink_threshold, _body, p.col_ink_recenter)
         if page in p.vline_overrides:
             _apply_vline_override(res, p.vline_overrides[page], **({"chord_slope": True} if p.vline_track else {}),
                                   **({"robust_slope": True} if p.vline_override_robust_slope else {}))
@@ -891,6 +922,8 @@ class BorderDetectStep(Step):
                 flags.append("head_raise_clipped：抬头框内框落在页图顶之外，已丢弃（head_raise_clip；多半是旧上框下的人裁抬头与 hline_hints.top 对不上）")
             if outer_fixed:
                 flags.append(f"grid_outer_fix：外框线已重定（{outer_fixed}）")
+            if recentered:
+                flags.append(f"col_ink_recenter：界行抓到字笔画、列窗偏离字列（页分 {recentered['offset_before']}），已按字墨重定 {recentered['n_moved']} 条界行")
             if free_switched:
                 flags.append(f"grid_free_fallback：网格模式补出的竖线穿字，改用自由模式的线（{free_switched}）")
             if rescued:
