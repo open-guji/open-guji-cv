@@ -2207,17 +2207,24 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
         bottom, bottom_pushed = push_bottom_to_bar(binm_new, bottom, verticals, w, h)
     else:
         bottom_pushed = 0.0
+    def _bottom_chain(b):
+        if bottom_open_edge and bottom_hint is None:
+            b, _ = open_bottom_edge(binm_new, b, verticals, w, h)
+        if inner_pull and (frame_layers or {}).get("bottom") == 2 and bottom_hint is None:
+            b, _ = pull_inner_line(binm_new, b, "bottom", verticals, w, h, (book_outer_gap or {}).get("bottom"))
+        return b
+    # 追墨／折线拟合用没经 reslope 的下框：reslope 只挪下框、不带动竖线（001 39 页竖线被它带偏 ≤39px，80 页第 5 条贴字）
+    bottom_bend = _bottom_chain(bottom)
     if bottom_bar_reslope and bottom_hint is None:
         bottom, _ = reslope_bottom_to_bar(binm_new, bottom, verticals, w, h)
-    if bottom_open_edge and bottom_hint is None:
-        bottom, _ = open_bottom_edge(binm_new, bottom, verticals, w, h)
-    if inner_pull and (frame_layers or {}).get("bottom") == 2 and bottom_hint is None:
-        bottom, _ = pull_inner_line(binm_new, bottom, "bottom", verticals, w, h, (book_outer_gap or {}).get("bottom"))
+        bottom = _bottom_chain(bottom)
+    else:
+        bottom = bottom_bend
     if inner_pull and (frame_layers or {}).get("top") == 2 and top_hint is None:
         top, _ = pull_inner_line(binm_new, top, "top", verticals, w, h, (book_outer_gap or {}).get("top"))
     verticals_straight = list(verticals)
     verticals, vseg, w80_med, w80_max, vlines_snapped = _bend_verticals(
-        mask, binm_new, top, bottom, verticals_straight, w, h, vline_polyline, bend_w80_med,
+        mask, binm_new, top, bottom_bend, verticals_straight, w, h, vline_polyline, bend_w80_med,
         **({"outer_bar": True, "outer_side": outer_side} if outer_bar else {}),
         **({"single_sides": _ns} if _ns else {}),
         **({"vline_track": True, "gray": gray} if vline_track else {}),
@@ -2227,7 +2234,7 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
     if head_raise_pretrack and vline_track:
         # 抬头框探测用追墨前的竖线（同 vline_track 关时）；竖线条数与追墨后相同，列号对得上
         hr_verticals = _bend_verticals(
-            mask, binm_new, top, bottom, verticals_straight, w, h, vline_polyline, bend_w80_med,
+            mask, binm_new, top, bottom_bend, verticals_straight, w, h, vline_polyline, bend_w80_med,
             **({"outer_bar": True, "outer_side": outer_side} if outer_bar else {}),
             **({"single_sides": _ns} if _ns else {}))[0]
     head_raise = detect_head_raise(mask, top, hr_verticals, w, extend=head_raise_extend,

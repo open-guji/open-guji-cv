@@ -12,6 +12,8 @@
 
 ## [未发版]
 
+- PATCH（CV1 12-22，补 bottom_bar_reslope 竖线验证；**指纹变更：border_detect 起过期**，bottom_bar_reslope 缺省开的册本来就过期，不额外过期；关着它的册产物逐字节不变）：`bottom_bar_reslope` 原先把挪过的下框交给追墨／折线拟合，竖线被带偏（全上古文 001 有 38 页竖线与关开关时差 >3px，最大 39px，p80 第 5 条贴到「民之所欲」字边）。现在追墨拟合仍用没经 reslope 的下框，reslope 只挪下框本身（`impl/keben/border.py` 的 `bottom_bend`）。001 这 38 页竖线与关开关逐位相同、下框与原 reslope 结果相同。
+
 - PATCH（CV1 12-22，SGW 看图 003 p25 判 recenter 变差；**指纹变更：border_detect 起过期**，只对开着 `col_ink_recenter` 的册＋触发页，`INK_CENTER_REV` 5→6）：`seg.ink_center` 加判据——内界行里斜率与页中位斜率相差 ≤0.01 的占比 >0.8（旧线大体一致、只有个别离群；003 p25 14 条里 3 条离群）且列宽没出带时不整页重定。全上古文 023 的 21 个目标页逐位同 rev 5（竖线 0 变），001 p137 仍重定，003 p25 不再动。001、003 全册按缺省只各有 1 页满足 recenter 触发，SGW 报的 001 70 页／003 39 页竖线差不是 recenter（CV1 本机复现不了，来源待查）。
 
 - PATCH（CV2 12-22，对所有书生效；**指纹变更：row_segment 起过期**，缺省开 `blank_column_bars`，写 false 关）：空栏列判空先去掉细长竖条连通墨（界行残段、虚线框边，宽 ≤0.13 字宽且高 ≥0.6 字宽，或高 ≥1.2 字宽且笔画填充 <0.3），去竖条后判空的列即使弹性 DP 有解也出空格网（列旗 `blank_column`，去掉 `layout_frame_junk` 旗）；此前这类列中间的竖线被表认成字、cell_shrink 切成字块出待审卡（汉书 27:119:6，汉书01线）。
