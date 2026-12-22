@@ -1172,7 +1172,7 @@ BLANK_COLUMN_FLAG = "blank_column"
 BLANK_COL_MAX_CC = 0.03
 BLANK_COL_MAX_INK = 0.06
 #: `blank_column_bars`：细长竖条（界行残段、虚线框边）：宽 ≤ MAX_W×ref_w 且高 ≥ MIN_H×ref_w；或高 ≥ TALL×ref_w（一个字装不下）且笔画填充（面积/外接框）< FILL
-BLANK_BAR_MAX_W, BLANK_BAR_MIN_H, BLANK_BAR_TALL, BLANK_BAR_FILL = 0.13, 0.6, 1.2, 0.3
+BLANK_BAR_MAX_W, BLANK_BAR_MIN_H, BLANK_BAR_TALL, BLANK_BAR_FILL = 0.16, 0.6, 1.2, 0.3
 
 
 def _blank_column(img, gc, ref_w, ink_threshold: int, skip_bars: bool = False) -> bool:
