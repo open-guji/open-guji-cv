@@ -7,6 +7,7 @@
 
 - 题名列噪点格重建（`roster_segment._noise_cell_refit`，随 `roster_title_dp`，PATCH）：字数上限 6–9 放到 12（「趙尹韓張兩王列傳第四十六」）；带在去斑图上找、格界回原墨定，只补被去斑削矮（<中位高 0.8 倍）的带、补后不超过 1.1 倍中位高，整字高的带不动。汉书 41:2:5 十/六分格；后汉书 8 册 12437 列 A/B 逐格同；**指纹变更：row_segment 起过期（文渊阁 wenben 册，题名列噪点格重建）**——seg_impl=wenben 的册 row_segment 依赖含 `impl/wenben/roster_segment.py`，随版本带出（`check_fp_change` 不带 book 看不到，CV0 补 keben/wenben 双算）；殿本、全唐文（keben）指纹不变。
 - PATCH（12-22 CV2）：`estimate_shared_period` 短列过滤加护栏。6d788f3 起只留长列（跨度≥180px）估页级周期；与旧口径（所有跨度≥20px 的列取中位数）相差不超过 5%（`PERIOD_FILTER_MIN_DIFF`）的页沿用旧口径，崩塌（>5%，如史記 42:2 的 96.5、汉书 13:89 的 70）仍只用长列。起因：后汉书 05 p176 旧口径 121、只留长列得 123，版框 2512÷123＝20.4 行落在 `effective_body_slots` 的边（20.45）上，整页 8 列各少一格（第 7 列「部」「日」并格）；本册整册 232 页只此类 3 页两口径不同、相差均 <2%。**指纹变更：column_geometry 起过期（与 6d788f3 同批，随统一重跑）**；对 6d788f3 之前的包，周期只在崩塌页上与旧代码不同。测试 `tests/cut/test_wenyuange_seg_opt.py::test_estimate_shared_period_small_gap_keeps_old_median`。
+- 题名列噪点格重建（`roster_segment._noise_cell_refit`，随 `roster_title_dp`，PATCH）：字数上限 6–9 放到 12（「趙尹韓張兩王列傳第四十六」）；带在去斑图上找、格界回原墨定，只补被去斑削矮（<中位高 0.8 倍）的带、补后不超过 1.1 倍中位高，整字高的带不动。汉书 41:2:5 十/六分格；后汉书 8 册 12437 列 A/B 逐格同；`impl/wenben/roster_segment.py` 不在 row_segment 指纹依赖里，指纹不变，要显式重放。
 
 - 删开关 `context_decide.consensus_as_unsure`、`align_ref.coord_consensus_not_same`，行为固化为默认（2026-12-22，CV3，Sheldon 12-21「开关缺省开」令；12-05 已缺省开，中心库 books／files 里没有书写 false，史記／殿本／全唐文／文渊阁组的 book_defaults 仍写 true，被忽略无害，各书可顺手删）。**指纹变更：context_decide、align_ref 起过期（参数 dump 少了这个键；行为与缺省开时逐字节相同，出过 v0.1 的册不重跑）**，随 v0.12.11。
 
