@@ -51,3 +51,13 @@ def test_only_admitted_cells_and_pass_demotes():
     ctx = NS(product=lambda k, p: NS(columns=cols), log=lambda m: None)
     assert _tall_cell_pass(ctx, 1, [NS(chars=[rec, human])]) == 1
     assert not rec.admit and rec.evidence["seg_kind"] == "merged" and "tall_cell" in rec.doubts and human.admit
+
+
+def test_ai_pin_in_human_channel_is_gated_but_human_pin_not():
+    """人裁通道里的 AI 钉（evidence.pin_level=ai）受闸管，真人裁不受。"""
+    cols = _col(tall={4: 190.0, 6: 190.0})
+    ai = NS(id="v:1:1:4", char="者", admit=True, provenance="human", channel="human", evidence={"pin_level": "ai"}, doubts=[])
+    hu = NS(id="v:1:1:6", char="者", admit=True, provenance="human", channel="human", evidence={"pin_level": "human"}, doubts=[])
+    ctx = NS(product=lambda k, p: NS(columns=cols), log=lambda m: None)
+    assert _tall_cell_pass(ctx, 1, [NS(chars=[ai, hu])]) == 1
+    assert not ai.admit and hu.admit
