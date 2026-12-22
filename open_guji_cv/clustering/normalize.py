@@ -14,6 +14,8 @@ elastic 软覆盖判据本来就不吃这一套，它反而把 已/巳 那类开
 from __future__ import annotations
 
 import cv2
+import os
+
 import numpy as np
 
 NORM_SIZE = 64          # 归一化边长 S
@@ -39,6 +41,18 @@ PAD_DEBRIS_INNER_AREA_RATIO: float | None = None
 # 这是 忄／帝／常 的侧点、而／百 的顶横一类贴在字身外缘的真笔画；邻字残片和噪点多半细、
 # 小、近方或离得远。设 `None` 关掉（回到之前的行为，只给对照实验用）。
 STROKE_KEEP: tuple[float, float, float, float] | None = (0.7, 2.0, 2.0, 3.0)
+#: 护栏四「靠身横线保留」（2026-12-22，CV3，缺省关＝None）：规则 2 要删的横线若与最大连通体
+#: 的 x 范围重叠 ≥ x_overlap×较短者宽、竖向间距 ≤ gap_k×笔宽、长度 ≤ len_k×主体宽，当作本字的顶横／底横
+#: 保留。康熙宋体横细竖粗，细横的 线粗÷笔宽 与界行同区间，护栏三分不开（见 CV4 报告
+#: ai-team domain/CV/CV4/康熙刻例入库清边丢笔画-2026-12-22）。入库（to_canonical）与匹配前
+#: （normalize_patch）共用本函数，两边必须同开同关。(x_overlap, gap_k, len_k)
+BODY_LINE_KEEP: tuple[float, float, float] | None = None
+#: 底横是否也保（缺省否）：康熙04 实测，贴字底的八角框底边（两端带斜角）和真底横分不开，
+#: 保下的底横 8 例里约一半是框线；顶横保下 106 例里约 97% 是真笔画。所以缺省只保顶横。
+BODY_LINE_KEEP_BOTTOM = False
+_env = os.environ.get("GUJI_BODY_LINE_KEEP")        # 仅实验用："0.7,1.2,2.0"；子进程也认
+if _env:
+    BODY_LINE_KEEP = tuple(float(v) for v in _env.split(","))          # type: ignore[assignment]
 _UNSET = object()       # 「没传」哨兵（None 另有含义：关掉该护栏）
 SAUVOLA_WINDOW = 31
 #: 2026-09-16 由 0.2 降到 0.10（用户裁定）。北行日錄刻本这类**淡墨细笔**的扫描上，
@@ -199,6 +213,12 @@ def remove_edge_specks(binary: np.ndarray, noise_area: int = NOISE_AREA,
                     runs = (hr, vr, _stroke_width(binary, hr, vr))
                 across = runs[0] if vline else runs[1]
                 thin = float(np.median(across[comp])) <= line_stroke_ratio * runs[2]
+            if thin and hline and BODY_LINE_KEEP is not None:      # 护栏四：靠身横线保留
+                if runs is None:
+                    hr, vr = _run_lengths(binary)
+                    runs = (hr, vr, _stroke_width(binary, hr, vr))
+                if _body_line(labels == int(np.argmax(areas)) + 1, x, y, bw, bh, runs[2], h):
+                    thin = False
             if thin:
                 out[comp] = 0
                 continue
@@ -215,6 +235,20 @@ def remove_edge_specks(binary: np.ndarray, noise_area: int = NOISE_AREA,
                     continue
             out[comp] = 0
     return out
+
+
+def _body_line(body: np.ndarray, x: int, y: int, bw: int, bh: int, sw: float, h: int) -> bool:
+    """横线（bbox x,y,bw,bh）是否靠在最大连通体 `body` 上（见 `BODY_LINE_KEEP`）。"""
+    xo, gk, lk = BODY_LINE_KEEP
+    if y + bh / 2.0 > h / 2.0 and not BODY_LINE_KEEP_BOTTOM:
+        return False
+    ys, xs = np.nonzero(body)
+    bx0, bx1, by0, by1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+    ov = min(x + bw, bx1) - max(x, bx0)
+    if ov < xo * min(bw, bx1 - bx0) or bw > lk * (bx1 - bx0):
+        return False
+    gap = max(by0 - (y + bh), y - by1, 0)
+    return gap <= gk * max(sw, 1.0)
 
 
 def _stroke_like(binary: np.ndarray, comp: np.ndarray, bw: int, bh: int, area: int,
