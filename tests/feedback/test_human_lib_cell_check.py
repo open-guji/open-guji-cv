@@ -182,3 +182,24 @@ def test_restore_unsupported():
     # 夹注格 a/b 的邻格按同子列算
     bad = restore_unsupported({"01:5:2:3a": r("郎")}, {"01:5:2:3a": ("部", "equal"), "01:5:2:4a": ("郎", "equal")}, {}, sem)
     assert bad["01:5:2:3a"]["status"] == "restore_unsupported:neighbor_has_it"
+
+
+def test_user_relabel_conflicts_respects_codepoint_table():
+    """人裁字与改标字按码位表／异体表归一后相同的不算冲突（QTW 13 格：鎭／鎮、絶／絕、凜／凛、彚／彙、旣／既）；真不同的退待审（東／束）。"""
+    from open_guji_cv.steps.seed_admit_prep import user_relabel_conflicts
+    norm = {"鎮": "鎭", "絕": "絶", "凛": "凜", "彙": "彚", "既": "旣", "𨼆": "隱", "隠": "隱", "嵗": "歲"}
+    sem = lambda c: norm.get(c, c)
+    pairs = [("鎭", "鎮"), ("絶", "絕"), ("凜", "凛"), ("彚", "彙"), ("旣", "既")]
+    voided = {f"007:5:1:{i}": {"char": a, "new": b, "via": "relabel", "event": f"e{i}", "ts": "t"} for i, (a, b) in enumerate(pairs)}
+    voided["007:5:2:1"] = {"char": "東", "new": "束", "via": "relabel", "event": "e9", "ts": "t"}
+    voided["007:5:2:2"] = {"char": "蕝", "new": "絶", "via": "evict", "event": "e8", "ts": "t"}     # 撤库不算
+    voided["007:6:2:3"] = {"char": "東", "new": "束", "via": "relabel", "event": "e7", "ts": "t"}     # 别页
+    got = user_relabel_conflicts(voided, {}, {}, 5, sem)
+    assert list(got) == ["007:5:2:1"] and got["007:5:2:1"]["status"] == "lib_conflict:user_relabel" and got["007:5:2:1"]["other"] == "束"
+    # 更晚的有效人裁在 human_texts 里：不动
+    assert user_relabel_conflicts(voided, {"007:5:2:1": "束"}, {}, 5, sem) == {}
+    # 只按码位表归一：史記 𨼆／隠、嵗／歲（用户定两码位都保留，码位表里没有这两对）不能被当同字，照样退待审
+    sem2 = {"鎮": "鎭"}.get
+    v2 = {"01:5:1:1": {"char": "𨼆", "new": "隠", "via": "relabel", "event": "e", "ts": "t"},
+          "01:5:1:2": {"char": "嵗", "new": "歲", "via": "relabel", "event": "e", "ts": "t"}}
+    assert set(user_relabel_conflicts(v2, {}, {}, 5, lambda c: sem2(c, c))) == {"01:5:1:1", "01:5:1:2"}

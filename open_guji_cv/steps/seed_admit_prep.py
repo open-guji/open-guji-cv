@@ -79,6 +79,19 @@ def lib_event_conflicts(human_shapes: dict, human_texts: dict, human_voided: dic
     return drop, lost
 
 
+def user_relabel_conflicts(human_voided: dict, human_texts: dict, human_lost: dict, page, semantic) -> dict:
+    """格人裁被**用户**的库内改标作废（库里这一刻的图改标成了另一个字）、之后这格没有更晚的有效人裁：两边都是人点的，不自动选一边，退待审。→ `{格: lost 条目}`。
+    库快照里没有这条改标（册钉的是旧快照）时 `lib_event_conflicts` 看不到，这里直接按作废记录补上（CV0 12-22 16:55Z，史記01:26:6:17a 東／束）。
+    人裁字与改标字按**本册码位表归一后**相同的不算冲突（QTW 12-22 18:18Z：鎭／鎮、絶／絕、凜／凛、彚／彙、旣／既 等 13 格）；`semantic(c)` 传 `book.canonical_char`（只看码位表，不看异体表）。"""
+    out: dict = {}
+    for k, v in human_voided.items():
+        if (v.get("via") == "relabel" and v.get("new") and k not in human_texts and k not in human_lost
+                and k.split(":")[1:2] == [str(page)] and semantic(v["new"]) != semantic(v["char"])):
+            out[k] = {"char": v["char"], "status": "lib_conflict:user_relabel", "event": v.get("event"), "ts": v.get("ts"),
+                      "conflict": True, "other": v["new"]}
+    return out
+
+
 def restore_unsupported(restored: dict, ref_of: dict, top_of: dict, semantic) -> dict:
     """放回的格人裁（本来被机器改标作废，见 `lookup._voided`）再核一道（CV4 12-22，史記01:70:6:3：人裁「郎」绑错了位，图和原句都是「部」）。→ `{格: lost 条目}`，这些格不放回、退待审。
 
@@ -207,13 +220,9 @@ def prepare_verdicts(ctx, page, *, self):
             human_lost.update(_lib_conf)
 
     if human_voided and p.use_human_verdicts:
-        # 格人裁被**用户**的库内改标作废（库里这一刻的图改标成了另一个字）、之后这格没有更晚的有效人裁：两边都是人点的，不自动选一边，退待审。
-        # 库快照里没有这条改标（册钉的是旧快照）时 `lib_event_conflicts` 看不到，这里直接按作废记录补上（CV0 12-22 16:55Z，史記01:26:6:17a 東／束）。
-        for k, v in human_voided.items():
-            if (v.get("via") == "relabel" and v.get("new") and k not in human_texts and k not in human_lost
-                    and k.split(":")[1:2] == [str(page)] and vmap.semantic(v["new"]) != vmap.semantic(v["char"])):
-                human_lost[k] = {"char": v["char"], "status": "lib_conflict:user_relabel", "event": v.get("event"), "ts": v.get("ts"),
-                                 "conflict": True, "other": v["new"]}
+        # 归一只看本册**码位表**（canonical_char），不看异体表：用户定过「两码位都保留」的异体（𨼆／隠、嵗／歲 等）不能被当成同字
+        human_lost.update(user_relabel_conflicts(human_voided, human_texts, human_lost, page,
+                                                 ctx.book.canonical_char if ctx.book.codepoints else (lambda c: c)))
 
     if human_restored and p.use_human_verdicts:
         _rest_pg = {k: r for k, r in human_restored.items() if k in human_texts and k.split(":")[1:2] == [str(page)]}
