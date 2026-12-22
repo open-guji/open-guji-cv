@@ -60,14 +60,17 @@ def plan(base: str, head: str, why: str) -> list[str]:
     return cmds
 
 
-def _columns(root: str) -> dict:
-    """{(页, 列): [(格号, 放行字或 None, 通道)]}，列内按位置排；读 char_decide（旧名 seed_admit 也认）。"""
+def _columns(root: str, pages=None) -> dict:
+    """{(页, 列): [(格号, 放行字或 None, 通道)]}，列内按位置排；读 char_decide（旧名 seed_admit 也认）。
+    pages 给了就只读这些页（两臂都铺在同一 main 包上，别的页是原样带过来的）。"""
     import glob
     out: dict = {}
     files = sorted(glob.glob(os.path.join(root, "char_decide", "p*.json"))) or \
         sorted(glob.glob(os.path.join(root, "seed_admit", "p*.json")))
     for fp in files:
         pg = int(os.path.basename(fp)[1:5])
+        if pages is not None and pg not in pages:
+            continue
         d = json.load(open(fp, encoding="utf-8"))
         d = d.get("char_decide") or d.get("seed_admit") or d
         for co in d.get("columns") or []:
@@ -80,8 +83,9 @@ def _columns(root: str) -> dict:
     return out
 
 
-def compare(base_root: str, head_root: str) -> dict:
-    a, b = _columns(base_root), _columns(head_root)
+def compare(base_root: str, head_root: str, pages=None) -> dict:
+    pages = set(pages) if pages else None
+    a, b = _columns(base_root, pages), _columns(head_root, pages)
     res = {"列数": len(a), "页数": len({k[0] for k in a}), "格数": sum(len(v) for v in a.values()),
            "人裁格": sum(1 for v in a.values() for _, _, ch in v if ch == "human"),
            "格号变列": 0, "缺列": [], "列长变列": [], "放行字变": [], "审→放": [], "放→审": [], "人裁丢失": []}
@@ -153,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{name}：缺产物（{rb} 或 {rh}），不算过")
             ok = False
             continue
-        r = compare(rb, rh)
+        r = compare(rb, rh, f["pages"] if f else None)
         out[name] = r
         ok &= r["通过"]
         print(_summary(name, r))
