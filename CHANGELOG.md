@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- 表格格身份提案实现 `impl/table/cell_identity.py`（原图 sha＋框位置的 `cell_ref`、`migrate` 按 IoU 迁移，拆／并／消失当丢失）；纯函数，未接任何步骤，指纹不变。
+
 - **table_cut.nest（缺省开，CV2 2026-12-22；指纹变更：table_chars 起过期——该步缺省关、不在缺省管线）**：同格里面积 ≥80% 落在另一个更大框内的小框是同一字的残片（汉书10 抽样看到「二／三」横画被重复出了一框），并进大框。汉书10 全册 142 页 11,888→11,848 框（嵌套 40 处，0.3%）。
 
 - PATCH（CV2 12-22，row_segment `_layout_cuts`；**指纹变更：row_segment 起过期（代码哈希），只改「格线表行的列图只在顶端变高」的抬头列**）：全唐文 001 p51 第 5 列在 rc 丢首格抬头字「聖」：`column_warp.head_extend` 缺省开后抬头列图顶端多提 18px（4736→4754，上框页坐标不动），格线表（`qtw_layout.jsonl` 的 `cuts`＋`col_h`）按设计在列图高差 >4px 时不套（`layout_cuts_stale`），退回 DP 22 格、首格变「祖」、「聖」被切掉。修：抬头列（`raised`）列图比表高 5…360px 时当作只是顶端上提，格线整体下移同样的 px 再套（打旗「layout_cuts：格线按表（列图顶端上提 Npx，格线下移）」）；列图变矮、高出更多、非抬头列仍不套，旧行为不变。本机重放 p51:5 回到 23 格、首格含「聖」；单测 tests/cut/test_layout_cuts.py。四书三史里用格线表的只有全唐文（120 行带 cuts），stale 只有这一页。
