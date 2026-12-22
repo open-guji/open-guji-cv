@@ -257,3 +257,36 @@ def test_l2_encoder_prefers_local_shards(monkeypatch, tmp_path):
     monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: object())
     assert preflight._l2_encoder_problem({"jys": str(head)}) is None
     assert "GUJI_CTX_ENCODER_DIR" not in os.environ
+
+
+def test_deps_status_and_write_deps(monkeypatch, tmp_path):
+    """`_deps.json`：4b／每个 L2 头的状态落盘供排障（CV4 12-22）；缺件记 unavailable，不拦。"""
+    import json
+    from open_guji_cv.groups import ctx_l2
+    head = tmp_path / "h.json"
+    head.write_text(json.dumps({"encoder": {"name": "enc-x", "revision": "r1"}}), encoding="utf-8")
+    monkeypatch.setattr(preflight, "_l2_models", lambda eng: {"ry": str(head)})
+    monkeypatch.setattr(preflight, "ctx_lm_problem", lambda: None)
+    monkeypatch.delenv("GUJI_CTX_ENCODER_DIR", raising=False)
+    eng = _eng_ctx(True)
+    eng.store = SimpleNamespace(root=tmp_path / "prod")
+    eng.book = SimpleNamespace(id="b1")
+    monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: object())
+    st = preflight.deps_status(eng, ["context_rank", preflight.ADMIT_STEP_ACTIVE])
+    assert st["ctx_lm"].startswith("ok@") and st["l2"] == {"ry": "ok@enc-x@r1"}
+    assert preflight.deps_status(eng, ["border_detect"])["ctx_lm"] == "off"
+    monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: None)
+    preflight.write_deps(eng, [preflight.ADMIT_STEP_ACTIVE])
+    got = json.loads((tmp_path / "prod" / "b1" / "_deps.json").read_text(encoding="utf-8"))
+    assert got["l2"]["ry"].startswith("unavailable:")
+
+
+def test_cli_sets_l2_strict_after_passing_preflight(monkeypatch):
+    """预检过了、这次跑 char_decide：开严格模式，跑到一半编码器掉线直接抛，不再悄悄弃权。"""
+    monkeypatch.delenv("GUJI_CV_L2_STRICT", raising=False)
+    monkeypatch.setattr(preflight, "check_hard", lambda eng, steps: [])
+    monkeypatch.setattr(preflight, "check", lambda eng, steps: [])
+    monkeypatch.setattr(preflight, "write_deps", lambda eng, steps: None)
+    cli_v2._preflight_deps(_eng_ctx(False), [preflight.ADMIT_STEP_ACTIVE])
+    import os
+    assert os.environ.pop("GUJI_CV_L2_STRICT") == "1"
