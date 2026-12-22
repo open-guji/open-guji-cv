@@ -70,6 +70,9 @@ class TableCutParams:
     em_n: int = 3                # 至少这么多叶子才估字身
     big_k: float = 1.5           # 块比字身大过此倍数才试按谷底再切
     valley: float = 0.3          # 切点处墨量须 ≤ 此 × 非零墨量 75 分位
+    deep_k: float = 2.4          # 借整页字身再切时，块边长须大过此倍数字身才试
+    piece_min: float = 0.8       # 借整页字身再切时，切出每一段至少这么多个字身
+    valley_deep: float = 0.15    # 本格没有自己的字身、借整页字身切大块时，切点处墨量须 ≤ 此 × 75 分位
     junk_thin: float = 1.1186  # 细长杂物：短边 ≤ 此、长宽比 ≥ 3、中心离格边 ≤ edge_near （10px）
     edge_near: float = 1.5660  # （14px）
     junk_flat_len: float = 10.0671  # 贴边的宽扁条（框线残段）：长 ≥ 此、短边 ≤ junk_flat_thick、长宽比 ≥ 2.5 （90px）
@@ -257,27 +260,36 @@ def _merge_bars(boxes: list[Box], p: TableCutParams, W: int) -> list[Box]:
 
 
 def _refine_big(ink: np.ndarray, boxes: list[Box], em: float, p: TableCutParams, gx: int, gy: int,
-                depth: int = 0) -> list[Box]:
+                depth: int = 0, valley: float | None = None, piece_min: float = 0.0) -> list[Box]:
     """字与字粘连、空白切不开的大块（密排小注）：按字身 em 沿墨量谷底再切；没有真谷底的不切。"""
     out: list[Box] = []
+    valley = p.valley if valley is None else valley
     for b in boxes:
         x0, y0, x1, y1 = b
         w, h = x1 - x0, y1 - y0
-        if depth >= 3 or (w <= p.big_k * em and h <= p.big_k * em):
+        big_k = p.deep_k if piece_min else p.big_k                 # 借整页字身时要求块大得多：一个大字的左右偏旁也有深谷底
+        if depth >= 3 or (w <= big_k * em and h <= big_k * em):
             out.append(b)
             continue
-        axis = 0 if w >= h else 1                                    # 0＝沿 x 切（列），1＝沿 y 切
-        prof = ink[y0:y1, x0:x1].sum(0 if axis == 0 else 1).astype(np.float64)
-        pieces = cut_line(prof, em)
-        p75 = float(np.percentile(prof[prof > 0], 75)) if (prof > 0).any() else 0.0
-        merged = [list(pieces[0])] if pieces else []
-        for a, c in pieces[1:]:
-            lo, hi = merged[-1][1] - 2, a + 2
-            seg = prof[max(0, lo):min(len(prof), max(hi, lo) + 1)]
-            if len(seg) and float(seg.min()) <= p.valley * p75:
-                merged.append([a, c])
-            else:
-                merged[-1][1] = c
+        merged, axis = [], 0
+        for axis in ((0, 1) if w >= h else (1, 0)):                  # 先试长边方向；该方向没有真谷底再试另一方向（3 列×6 行的块 w<h 但要先切列）
+            if (w if axis == 0 else h) <= big_k * em:
+                continue
+            prof = ink[y0:y1, x0:x1].sum(0 if axis == 0 else 1).astype(np.float64)
+            pieces = cut_line(prof, em)
+            p75 = float(np.percentile(prof[prof > 0], 75)) if (prof > 0).any() else 0.0
+            merged = [list(pieces[0])] if pieces else []
+            for a, c in pieces[1:]:
+                lo, hi = merged[-1][1] - 2, a + 2
+                seg = prof[max(0, lo):min(len(prof), max(hi, lo) + 1)]
+                if len(seg) and float(seg.min()) <= valley * p75:
+                    merged.append([a, c])
+                else:
+                    merged[-1][1] = c
+            if piece_min and any(c - a < piece_min * em for a, c in merged):
+                merged = []                                          # 借整页字身再切时，切出的一段不足一个字身＝大字的左右偏旁，不切
+            if len(merged) > 1:
+                break
         if len(merged) <= 1:
             out.append(b)
             continue
@@ -286,7 +298,7 @@ def _refine_big(ink: np.ndarray, boxes: list[Box], em: float, p: TableCutParams,
             t = _tight(ink, x0 + a, y0, x0 + c, y1) if axis == 0 else _tight(ink, x0, y0 + a, x1, y0 + c)
             if t:
                 _xy(ink, *t, gx, gy, res)
-        out += _refine_big(ink, res, em, p, gx, gy, depth + 1)
+        out += _refine_big(ink, res, em, p, gx, gy, depth + 1, valley, piece_min)
     return out
 
 
@@ -371,6 +383,8 @@ def _cut_cell(ink, poly, p, wpage, dropped, em_fb):
     em_use = em if em is not None else (em_fb if len(sm) >= 2 else None)   # 本格有 ≥2 个小字叶子却估不出字身：用整页字身兜底（只有大字的格不兜底，否则龍、栢被劈）
     if em_use is not None:
         boxes = _refine_big(sub, boxes, em_use, p, gx, gy)
+    if em_fb is not None and (em_use is None or em_fb < em_use):   # 本格没有字身、或格里夹着比本格字身小的密排小注块：借整页字身，只按很深的谷底再切
+        boxes = _refine_big(sub, boxes, em_fb, p, gx, gy, valley=p.valley_deep, piece_min=p.piece_min)
     dt = cv2.distanceTransform(m2, cv2.DIST_L2, 3)
     out = []
     for x0, y0, x1, y1 in boxes:
@@ -557,14 +571,14 @@ def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None
             res, em = _cut_cell(win, m, p, W, drop, None)
             _fill(rec, res, drop, X0, Y0, W)
             work.append((rec, win, m, X0, Y0, em, res))
-    # 整页字身兜底：本格叶子太少（密排小注块）估不出字身，用整页各格字身的中位数再切一遍有超大块的格
+    # 整页字身兜底：本格叶子太少估不出字身、或本格字身比整页大（夹着密排小注块）：用整页各格字身的中位数再切一遍有超大块的格
     ems = [w[5] for w in work if w[5] is not None]
     if len(ems) >= 3:
         em_page = float(np.median(ems))
         for rec, win, m, X0, Y0, em, res in work:
-            if em is not None or not res:
+            if not res or (em is not None and em <= em_page):
                 continue
-            if not any(max(b[2] - b[0], b[3] - b[1]) > p.big_k * em_page for b, _ in res):
+            if not any(max(b[2] - b[0], b[3] - b[1]) > p.deep_k * em_page for b, _ in res):
                 continue
             rec.chars, rec.dropped = [], []
             drop = []
