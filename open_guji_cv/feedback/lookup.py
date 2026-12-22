@@ -389,8 +389,8 @@ def _resolved_forced(book: str, reason: str, allow_sub: bool, log=None) -> dict[
         parts = k.split(":")
         if len(parts) != 4:
             continue
-        if allow_sub and parts[3][-1:] in ("a", "b"):
-            parts[3] = parts[3][:-1]
+        if allow_sub:
+            parts[3] = parts[3].rstrip("ab")       # 嵌套小注两字母子列（18aa／18ab）一并归到整格；此前只削一个字母，余下 "18a" 过不了 isdigit 被静默丢弃
         if not all(x.lstrip("-").isdigit() for x in parts[1:]):
             continue
         out.setdefault((int(parts[1]), int(parts[2])), set()).add(int(parts[3]))
