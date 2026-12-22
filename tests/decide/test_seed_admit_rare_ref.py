@@ -196,6 +196,30 @@ def test_rare_ref_wenyi_hold_param_default_on_and_not_in_dump():
     assert "rare_ref_wenyi_hold" in SeedAdmitParams(rare_ref_wenyi_hold=False).model_dump()
 
 
+def test_rare_ref_variant_hold_pure():
+    """5-b emb 分里整理本字的登记异体分不低于它（康熙 03 尙→尚：尙 0.9861 > 尚 0.9835）→ 不放；差距超容限、不是异体、书级已归一的对照放。"""
+    from open_guji_cv.steps.seed_admit_lanes import rare_emb_variant
+    ok = dict(doubts=[], guard=None, verdict="unsure", lib_char=None, lib_top="肖", ref="尚", op="replace",
+              rare_top="尚", are_variants=lambda a, b: {a, b} == {"尙", "尚"})
+    emb = {"尚": 0.9835, "倘": 0.9323, "尙": 0.9861}
+    assert rare_ref_decide(**ok) == "尚"                                                        # 不传分：旧行为
+    assert rare_ref_decide(**ok, rare_emb=emb, variant_margin=0.003) is None                    # 异体分更高：留待审
+    assert rare_ref_decide(**ok, rare_emb={**emb, "尙": 0.9811}, variant_margin=0.003) is None  # 低 0.0024 仍在容限内
+    assert rare_ref_decide(**ok, rare_emb={**emb, "尙": 0.9700}, variant_margin=0.003) == "尚"  # 低很多：照放
+    assert rare_ref_decide(**ok, rare_emb={"尚": 0.98, "倘": 0.99}, variant_margin=0.003) == "尚"  # 分高的不是异体
+    assert rare_ref_decide(**ok, rare_emb=emb, variant_margin=0.003, folded=frozenset({("尙", "尚")})) == "尚"   # 本书已归一
+    assert rare_emb_variant("尚", {"倘": 0.99}, ok["are_variants"], 0.003) is None              # ref 不在 emb 里：不判
+    hit = rare_emb_variant("尚", emb, ok["are_variants"], 0.003)
+    assert hit["variant"] == "尙" and hit["why"] == "variant_emb"
+
+
+def test_rare_ref_variant_hold_param_default_on_and_not_in_dump():
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+    assert SeedAdmitParams().rare_ref_variant_hold is True and SeedAdmitParams().rare_ref_variant_margin == 0.003
+    assert "rare_ref_variant_hold" not in SeedAdmitParams().model_dump()
+    assert "rare_ref_variant_margin" not in SeedAdmitParams().model_dump()
+    assert "rare_ref_variant_hold" in SeedAdmitParams(rare_ref_variant_hold=False).model_dump()
+
 
 # ── 影子升级 ─────────────────────────────────────────────────────────────
 class _Stub:

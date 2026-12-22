@@ -105,8 +105,28 @@ def _wenyi_ref_vs_lib(lib: str | None, ref: str | None) -> bool:
     return ref in _wy.chars()
 
 
+def rare_emb_variant(ref: str, rare_emb: dict | None, are_variants, margin: float, folded=frozenset()) -> dict | None:
+    """`rare_ref_variant_hold` 的判官：5-b emb 分里整理本字 `ref` 的登记异体 `o` 分 ≥ `ref` 分 − margin → 命中（返回证据），否则 None。
+    `folded`：本书码位表里互指的字对集合（`frozenset({(a, b)…})`，已归一的不拦）。"""
+    if not rare_emb or ref not in rare_emb:
+        return None
+    rs = rare_emb[ref]
+    best = None
+    for o, sc in rare_emb.items():
+        if o == ref or (o, ref) in folded or (ref, o) in folded or not are_variants(o, ref):
+            continue
+        if sc >= rs - margin and (best is None or sc > best[1]):
+            best = (o, sc)
+    if best is None:
+        return None
+    return {"lane": "rare_ref", "why": "variant_emb", "ref": ref, "variant": best[0],
+            "ref_score": rs, "variant_score": best[1]}
+
+
 def rare_ref_decide(*, doubts, guard, verdict, lib_char, lib_top, ref, op, rare_top, are_variants,
-                    allow_near_form: bool = False, wenyi_hold: bool = False) -> str | None:
+                    allow_near_form: bool = False, wenyi_hold: bool = False,
+                    rare_emb: dict | None = None, variant_margin: float | None = None,
+                    folded=frozenset()) -> str | None:
     """规则 A（`SeedAdmitParams.rare_ref`）的判据，纯函数（离线评测与线上共用）。→ 放行字（=整理本字）或 None。
 
     `lib_char`：库判 same 时的字（否则 None）；`lib_top`：库首位（same 取 char，否则候选第一名）；
@@ -121,6 +141,8 @@ def rare_ref_decide(*, doubts, guard, verdict, lib_char, lib_top, ref, op, rare_
         return None                       # 库首位是整理本字的异体：形取谁说不准，留给人
     if wenyi_hold and _wenyi_ref_vs_lib(lib_top, ref):
         return None                       # 放的是文意组字（日曰、千干…）而库首位不是它：整理本＋5-b 同向对文意组不算独立证据，按上下文判，留待审走 3a（`rare_ref_wenyi_hold`）
+    if variant_margin is not None and rare_emb_variant(ref, rare_emb, are_variants, variant_margin, folded):
+        return None                       # 5-b emb 分里整理本字的登记异体不低于它：刻形更像异体，整理本字不能代刻形（康熙 03 尙→尚，`rare_ref_variant_hold`）
     return ref
 
 
@@ -128,7 +150,8 @@ def _rare_ref_pass(out: list, mmap: dict, amap: dict, rtop: dict,
                    coord: dict[str, str] | None = None, variant_topk: int = 3,
                    keep_ref_review: bool = False, nf: tuple | None = None,
                    coord_min_cov: float = _RARE_REF_COORD_MIN_COV, group_top_ok: bool = False,
-                   wenyi_hold: bool = False) -> int:
+                   wenyi_hold: bool = False, emb: dict | None = None, variant_margin: float | None = None,
+                   folded=frozenset()) -> int:
     """规则 A 放行通道 `rare_ref`：只把**仍待审**的格升为放行，不改任何已放行格。→ 升级格数。
 
     `coord` 不给：只看现役对位（`amap`）里的格。`coord` 给了（`rare_ref_coord`，排在审路之后另跑一遍）：
@@ -171,7 +194,15 @@ def _rare_ref_pass(out: list, mmap: dict, amap: dict, rtop: dict,
             ch = rare_ref_decide(doubts=rec.doubts, guard=m.guard, verdict=m.verdict,
                                  lib_char=m.char if m.verdict == "same" else None, lib_top=lib_top,
                                  ref=al[0], op=al[1], rare_top=top5[0], are_variants=are_variants,
-                                 allow_near_form=nf_ok, wenyi_hold=wenyi_hold)
+                                 allow_near_form=nf_ok, wenyi_hold=wenyi_hold,
+                                 rare_emb=(emb or {}).get(rec.id), variant_margin=variant_margin, folded=folded)
+            if ch is None and variant_margin is not None and (vk := rare_emb_variant(
+                    al[0], (emb or {}).get(rec.id), are_variants, variant_margin, folded)) and rare_ref_decide(
+                    doubts=rec.doubts, guard=m.guard, verdict=m.verdict,
+                    lib_char=m.char if m.verdict == "same" else None, lib_top=lib_top, ref=al[0], op=al[1],
+                    rare_top=top5[0], are_variants=are_variants, allow_near_form=nf_ok, wenyi_hold=wenyi_hold):
+                rec.evidence = {**rec.evidence, "lane_skip": vk}      # 只记「仅因这一闸留审」的格（其余闸照旧不留痕）
+                continue
             if ch is None or _fold_hold(rec, ch):
                 continue
             nf_used = nf_ok and "near_form" in (rec.doubts or [])

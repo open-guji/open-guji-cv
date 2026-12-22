@@ -186,12 +186,26 @@ def group_flow_phase(ctx, page, p, *, amap, coord_cache, dmap, gate, mmap, n_aut
     return n_auto, n_review
 
 
+def _rare_emb_kw(ctx, page, p) -> dict:
+    """`rare_ref_variant_hold` 的入参：5-b `rare_candidates` 里每格 emb 来源的 {字: 分}（`read_3c` 开时无分数、不判）。"""
+    if not getattr(p, "rare_ref_variant_hold", False) or getattr(p, "read_3c", False):
+        return {}
+    rare = _opt(ctx, "rare_candidates", page)
+    if rare is None:
+        return {}
+    emb = {r.id: {c.char: c.score for c in r.candidates if c.char and c.font == "emb" and c.score is not None}
+           for cc in rare.columns for r in cc.chars}
+    folded = frozenset((a, b) for a, b in (ctx.book.codepoints or {}).items())
+    return {"emb": emb, "variant_margin": p.rare_ref_variant_margin, "folded": folded}
+
+
 def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw, n_auto, n_review, out, rtop, vmap):
     """补放与降级阶段：rare_ref／shadow_veto／seal／各复核通道／follow_ref／edge_pair／ref_lib／solo_5b／book_lanes／5b 否决。
 
     自 `SeedAdmitStep._run_page` 逐字搬出（2026-12-15 CV4 整理，纯搬家、逻辑未改）。"""
     if p.rare_ref:
-        d_rr = _rare_ref_pass(out, mmap, amap, rtop, keep_ref_review=True, wenyi_hold=p.rare_ref_wenyi_hold)
+        d_rr = _rare_ref_pass(out, mmap, amap, rtop, keep_ref_review=True, wenyi_hold=p.rare_ref_wenyi_hold,
+                              **_rare_emb_kw(ctx, page, p))
         n_auto += d_rr
         n_review -= d_rr
     if p.shadow_veto:
@@ -253,7 +267,7 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
     if p.rare_ref and amap:
         # 5b rare_ref_coord（升）：排在审路之后，坐标对位兜底（coord_fallback）已接走的格不改通道
         d_rc = _rare_ref_pass(out, mmap, amap, rtop, _coord_refs(ctx, page, coord_cache), p.lane_variant_topk,
-                              keep_ref_review=True, wenyi_hold=p.rare_ref_wenyi_hold,
+                              keep_ref_review=True, wenyi_hold=p.rare_ref_wenyi_hold, **_rare_emb_kw(ctx, page, p),
                               coord_min_cov=p.rare_ref_coord_min_cov,
                               group_top_ok=p.rare_ref_coord_group_top,
                               nf=((_keben_counts(p.db_path), p.rare_ref_nf_max_n, p.rare_ref_nf_cov,

@@ -513,6 +513,15 @@ class SeedAdmitParams(BaseModel):
     少刻例支 `rare_ref_sparse` 本来就不放字组字。缺省开（全书通用）；写 false 退回旧行为。缺省不进 dump／指纹。
     【适用范围】所有书。依据：12-22 对 6 部书 rare_ref 放行里这类格 268 格三路文意盲判，现放行字与文意不同 10 格（3.7%）、
     另 6 格人名两读；不同的 10 格全是库首位为第三字的日曰／戍戌／汨汩（目→日 应曰、戊→戍 应戌、泗→汨 应汩）；干→千 14 格全对但同样退审。"""
+    rare_ref_variant_hold: bool = True
+    """规则 A `rare_ref` 不放「5-b 同来源（emb）候选里有整理本字的登记异体、且分不低于整理本字」的格（CV4 2026-12-22，康熙 03 尙→尚）：
+    `rare_ref` 放行字＝整理本字 `ref`，只要求 5-b **融合首位**也作 `ref`；但融合名次与单源分数不同序——5-b 候选里 emb 分
+    登记异体 `o` ≥ `ref` 分 − `rare_ref_variant_margin` 时，刻形更像 `o`（尙 0.9861 > 尚 0.9835，融合首位却是尚），整理本字不能代刻形 → **不放**，
+    留待审（`evidence.lane_skip = {lane: rare_ref, why: variant_emb, ref, variant, ref_score, variant_score}`），不加新疑问码。
+    书级码位表已把两字归一（`codepoints` 互指）的对不拦。只管 5-b 来源（`read_3c` 开时无分数，不判）。缺省开（全书通用）；写 false 退回旧行为。缺省不进 dump／指纹。
+    【适用范围】所有书。依据：康熙 03 册 rare_ref 放行 402 格里命中 15 格（尙尚 9：KX 看图确认的 7 格全在内、青靑 3、緒緖、粤粵）。"""
+    rare_ref_variant_margin: float = 0.003
+    """`rare_ref_variant_hold` 的分差容限（缺省 0.003；缺省不进 dump）。"""
     near_knn_gap: bool = False
     """near_knn 入口放宽（缺省关；关时不进 dump，`params_hash` 不变；全唐文形近字线 2026-11-04，A24 审过）：`group_flow_near_knn`
     除形近护栏格、字组未定格外，也收「库没把握、库首位≠整理本」的待审格（不在形近护栏、不在字组里；全唐文 r9b 多归 variant_pair）。
