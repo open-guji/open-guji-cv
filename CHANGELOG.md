@@ -35,7 +35,7 @@
 - PATCH（CV1 12-22，MJ 脈經金标二分；**指纹变更：border_detect 起过期**）：`border_detect.snap_revert_straight` 改回缺省关（归康熙字典书层写 true）：脈經 4:30 左数第 6 条真折线被退回直线、偏差 6.76→10.30px，单关它 line_ok 回 0.7821。
 
 - PATCH（CV4 12-22，审 CV3「3c 按需挪到定字后」方案时查出；**指纹变更：align_ref 代码改动，`fuzzy_replace` 关着的册产物逐字节不变**）：`align_ref._fuzzy_fill` 取 3c 候选原先是不声明的隐藏依赖（`_opt(ctx,"glyph_candidate")`，不看 `read_3c`、不进指纹）。现在 `fuzzy_replace` 开着就把 `glyph_candidate` 声明进 `optional_consumes_when`（`fuzzy_3c_on`，进指纹、要排在 3c 之后）；读到 `trigger` 不为空的稀疏 3c（按需 3c，CV3 约定）直接报错，不当「没候选」静默跳过。`fuzzy_replace` 缺省关（09c79fc），只有开它的册（康熙字典）受影响。
-- PATCH（CV1 12-22，用户令修复开关缺省开；**指纹变更：border_detect 起过期**，出过 v0.1 的册不重跑）：`border_detect.col_ink_recenter` 缺省改 0.07（关写 0，显式 0 不进 dump；开着 dump 带 `col_ink_recenter_rev`，`seg.ink_center.INK_CENTER_REV`＝5）。只对网格模式（column_grid）生效：界行是发丝淡线、验线抓到字笔画的页（全上古文 023：页分>0.07 且界行斜率抖动>0.03，或列宽出带/交叉≥3 列）按字墨重定界行；界行穿字密度低（真发丝线，024 p10 型）、重定后穿字密度没降、非 body 页型（康熙 v20 p1 书衣型）都不动。证据：全上古文 023 全册 180 页只动 21 页（目标 18＋4/10/161 本就偏的页），偏移（CV2 口径）22 页均 0.109→约 0.075，其余页逐位不变；024 p10/40/48/80、康熙 v03/v20 正文页、殿本 18 点名页 0 变。非网格书走不到该代码，layout_bench 未单跑。
+- PATCH（CV1 12-22，**CV0 12-22 改回缺省关**）：`border_detect.col_ink_recenter`（网格模式界行按字墨重定）缺省关（0），开写 0.07（开着 dump 带 `col_ink_recenter_rev`＝5）。曾改缺省开，SGW 12-22 看图全上古文 003 p25 变差（第 12 条界行 3308→3357 穿字心），CV1 确认是本开关改坏、要改判据；修好、001／003 分层抽样无变坏页后再转缺省开。要用的页／书在书层写 `params: {border_detect: {col_ink_recenter: 0.07}}`。
 
 - PATCH（CV1 12-21，layout 金标拆因，MJ 本机 layout_bench；**指纹变更：border_detect 起过期**）：`border_detect.edge_half_first` 改回缺省关（归三国志套书层写 true）。14 开关全关＝v0.11.33 逐指标相同，默认全开脈經 0.7692／extra 3／n_cols_acc 0.429；单关 edge_half_first 后 extra 回 0、n_cols_acc 回 0.857（脈經 3:16、6:50、4:30 被多补页图右缘外一条线，列数 12→13）。下框 bottom_p95 0.0140→0.0218 与剩下 1 条线待查（疑两个 bottom_* 叠加）。
 
