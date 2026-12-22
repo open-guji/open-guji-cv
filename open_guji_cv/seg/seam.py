@@ -319,3 +319,69 @@ def blobs_keep_sides(lab: np.ndarray, stats: np.ndarray, cur: np.ndarray, new: n
         elif a >= min_a and (up0 >= 0.5) != (up1 >= 0.5):
             return False
     return True
+
+
+# ── 细宽横与字身粘连：切线上提到横上方（2026-12-22，CV2，康熙「正」上横被切到上一格）────────
+# 字顶的一道细横（正、王、干、不、而……的上横）与下面的竖笔常隔 1～2 像素（刻本印得断），行投影和连通块都当它是两个东西：
+# 横与竖之间有一条白缝，切线落在缝里行墨最低，横就被分给上一格，本格字框的上沿压在横下 2～4px。
+# 做法：把竖向 `gap` 像素内的墨粘成一块（形态学闭运算）；若一块的**头部**是一道细宽横（厚 ≤ max_bar×period、横向跨度 ≥ min_span×侧宽），
+# 下面还有 ≥ min_body×period 的字身，那么切线落在横与字身之间（或横里面）就挪到这一块的顶（横的上沿）。
+# 反例：一二三（横之间的缝 >gap，不粘连，下面没有字身，不动）、列首格（只动格间切线）、横下紧贴的是下一个字（块的头不是细横，不动）。
+
+
+def bar_glue_tops(ink: np.ndarray, top: int, bot: int, period: float, *, gap: int = 2, max_bar: float = 0.16,
+                  min_span: float = 0.4, min_body: float = 0.35, width: int | None = None,
+                  clean_rows: float = 0.07, clean_ink: float = 0.2, bar_run: float = 0.3, bar_reach: float = 0.08) -> dict[int, int]:
+    """ink：H×W 布尔，只看 `[top, bot)` 行。返回 {y: t}：切线放在第 y 行上沿会把「细宽横」和字身劈开，t＝那块（横）顶的行号。
+
+    护栏（康熙 03 翻转格看图定）：横顶之上 `clean_rows`×period 行（至少 3 行）每行墨不得超过 `clean_ink`×侧宽，
+    否则那条「横」是上一字自己的底笔（八角书名框上缘贴着上字），切线上提会劈进上字。
+    真横笔（单行连续墨 ≥ `bar_run`×侧宽）须在横顶之下 `bar_reach`×period 行内出现：块顶若只是八角框斜角上端、真横离得更远，
+    切线上提会把框线与上字笔画一起带进下格（康熙 04:54:6:24b、27:2:20b）。"""
+    import cv2
+    H = ink.shape[0]
+    top, bot = max(0, int(top)), min(H, int(bot))
+    out: dict[int, int] = {}
+    if bot - top < 8:
+        return out
+    sub = np.asarray(ink[top:bot], dtype=np.uint8)
+    W = int(width or sub.shape[1])
+    closed = cv2.morphologyEx(sub, cv2.MORPH_CLOSE, np.ones((gap + 1, 1), np.uint8)) if gap > 0 else sub
+    n, lab, st, _ = cv2.connectedComponentsWithStats(closed, connectivity=8)
+    bar_max = max(2, int(round(max_bar * period)))
+    body_min = int(round(min_body * period))
+    n_clean = max(3, int(round(clean_rows * period)))
+    row_ink = sub.sum(axis=1)
+    reach = max(2, int(round(bar_reach * period)))
+
+    def _longest_run(row: np.ndarray) -> int:
+        d = np.diff(np.concatenate(([0], row.astype(np.int8), [0])))
+        a, b = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+        return int((b - a).max()) if a.size else 0
+
+    for k in range(1, n):
+        _x, y0, w, h, _a = st[k]
+        if w < min_span * W or h < body_min + 3:
+            continue
+        if y0 < n_clean or (row_ink[y0 - n_clean:y0] > clean_ink * W).any():
+            continue                            # 横顶之上不干净：是上一字的底笔，不动
+        if not any(_longest_run(sub[y0 + r]) >= bar_run * W for r in range(0, min(h, reach + 1))):
+            continue                            # 块顶到真横笔太远：块顶是框斜角，不动
+        m = (lab[y0:y0 + h] == k) & (sub[y0:y0 + h] > 0)
+        cols_any = np.zeros(m.shape[1], dtype=bool)
+        for r in range(0, min(h - body_min, bar_max + 1)):
+            cols_any |= m[r]
+            xs = np.flatnonzero(cols_any)
+            if xs.size and (xs[-1] - xs[0] + 1) >= min_span * W:
+                out[top + y0 + r + 1] = top + y0          # 切线在第 r+1 行上沿：横（行 0..r）在线上、字身在线下
+    return out
+
+
+def snap_bar_cuts(cuts: Sequence[float], tops: dict[int, int], period: float, *, min_h: float = 0.4) -> list[float]:
+    """把落在 `bar_glue_tops` 键上的中间切线上提到横顶；上提后上一格不得矮于 `min_h`×period。两端不动。"""
+    out = [float(c) for c in cuts]
+    for i in range(1, len(out) - 1):
+        t = tops.get(int(round(out[i])))
+        if t is not None and t - out[i - 1] >= min_h * period:
+            out[i] = float(t)
+    return out

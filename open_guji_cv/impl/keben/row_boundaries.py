@@ -1893,6 +1893,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_edge_trim: float = 0.0,
                     jiazhu_seam_prior: float = 0.0,
                     jiazhu_tail_widen: float = 0.0,
+                    jiazhu_bar_glue: float = 0.0,
                     jiazhu_pair_check: bool = False,
                     jiazhu_pair_wide_aspect: float = 0.0,
                     jiazhu_left_solo: bool = False,
@@ -2421,7 +2422,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
     half_side: dict[int, str] = {}       # free_split：段尾单半格发哪一半
     split_groups: dict[int, tuple[list[int], int, dict[str, list[float]]]] = {}   # row_split：段首 pos → (段, 缝, {sub: 格线})
     if jiazhu_rows and runs:
-        from ...seg.seam import cut_cost_profile, find_vertical_seam, fit_row_cuts
+        from ...seg.seam import bar_glue_tops, cut_cost_profile, find_vertical_seam, fit_row_cuts, snap_bar_cuts
         ink_col = col_gray[:, x_lo:x_hi] < ink_threshold
         run_ps = sorted(runs)
         groups: list[list[int]] = []
@@ -2498,11 +2499,19 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     norm_cc = max(1.0, float(xe - xs) * seg_p * 0.15)
                     cc_full[top:bot] = np.minimum(1.0, cc[:-1] / norm_cc)
                     cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor, cut_cost=cc_full, cut_w=0.25)
+                    glue_ink = side_ink
+                    glue_off = top
                 else:
                     rows = ink_col[:, xs:xe].sum(axis=1) / float(xe - xs)
                     cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor)
+                    glue_ink = ink_col[:, xs:xe]
+                    glue_off = 0
                 if cuts is None:
                     continue
+                if jiazhu_bar_glue:
+                    # 细宽横粘连：切线落在「字顶细横」与字身之间的，上提到横顶（seg/seam.bar_glue_tops）
+                    tops_ = bar_glue_tops(glue_ink, 0, glue_ink.shape[0], period, width=xe - xs)
+                    cuts = snap_bar_cuts(cuts, {y_ + glue_off: t_ + glue_off for y_, t_ in tops_.items()}, period)
                 for i_, p_ in enumerate(g):
                     side_y[(p_, sub)] = (cuts[i_], cuts[i_ + 1])
 
