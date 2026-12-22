@@ -1626,7 +1626,7 @@ class RowSegmentParams(BaseModel):
     #: 要整理本（`roster_ref_corpus`／`roster_ref_pins`）与字形库（`roster_glyph_db`，空＝工作区库；指纹自动填）。缺省关、不进参数 dump。
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：卷首题列 DP：要参校本（整理本）与字形库做模板，没有参校本的书开了无输入；放文渊阁组层（已开），别的书没有参校本。**
     cover_tpl_dp: bool = False
-    cover_tpl_cols: int = 4                # 只做卷首叶前几列（大字题名／撰注者列）
+    cover_tpl_cols: int = 5                # 只做卷首叶前几列（大字题名／撰注者列）
     cover_tpl_head: str = "欽定四庫全書"      # 卷首叶页型：参校本该页某列整列以此开头（参校本半叶头）
     cover_tpl_clean_pitch: float = 1.45    # 列内墨跨度/字数 > 此 × em ＝ 干净稀疏列，不用
     cover_tpl_max_cost: float = 0.85       # 平均窗代价上限，超了退回原切法
