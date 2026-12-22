@@ -285,6 +285,10 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.ref_simplified_veto_chars, ("ref_simplified_veto_chars",)),    # 缺省空：不进 dump／指纹
     (lambda p: p.ref_simplified_veto, ("ref_simplified_veto",)),
     (lambda p: p.flat_bar_veto, ("flat_bar_veto",)),    # 缺省 true（2026-12-21 起）：写 false 才进 dump／指纹    # 缺省 true（2026-12-17 起）：写 false 才进 dump／指纹
+    (lambda p: p.iron_near_pair_gate, ("iron_near_pair_gate",)),    # 缺省 true（2026-12-22 起）：写 false 才进 dump／指纹
+    (lambda p: p.iron_near_pair_gap == 0.005, ("iron_near_pair_gap",)),
+    (lambda p: p.iron_near_pair_pairs == ("氏氐", "木本", "正止", "末未"), ("iron_near_pair_pairs",)),
+    (lambda p: p.iron_near_pair_ctx_margin == 0.10, ("iron_near_pair_ctx_margin",)),
     (lambda p: not p.ref_error_table, ("ref_error_table",)),
     (lambda p: not p.ref_error_table_autofix, ("ref_error_table_autofix",)),
     (lambda p: p.lane_coord_blind_guard,

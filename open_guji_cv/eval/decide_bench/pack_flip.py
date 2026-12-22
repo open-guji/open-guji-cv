@@ -159,6 +159,27 @@ def sample(rows: list[dict], n: int, seed: int = 1) -> list[dict]:
     return out
 
 
+def lib_problems(old: str, new: str, books=None) -> list[str]:
+    """两臂产物根下各册的 `_deps.json`（`preflight.write_deps` 写）里记的字形库现状：一臂库是空壳（数据目录有刻例而 glyph.db 0 个），
+    或两臂刻例数不同 → 报错停下（CV4 2026-12-22：「通道没触发却报 0 翻转」同日两次）。旧包没有 `_deps.json` 的册不查（只当没有信息）。"""
+    out: list[str] = []
+    for book in sorted(set(books or []) or {p.name for p in Path(old).iterdir() if p.is_dir()} & {p.name for p in Path(new).iterdir() if p.is_dir()}):
+        st = {}
+        for tag, root in (("old", old), ("new", new)):
+            f = Path(root) / book / "_deps.json"
+            try:
+                st[tag] = (json.loads(f.read_text(encoding="utf-8")) or {}).get("glyph_db")
+            except (OSError, ValueError):
+                st[tag] = None
+        for tag, g in st.items():
+            if g and g.get("store_has_exemplars") and not g.get("exemplars"):
+                out.append(f"{book}：{tag} 臂字形库索引缺或为空（{g.get('path')}）")
+        o, n = st.get("old"), st.get("new")
+        if o and n and o.get("exemplars") and n.get("exemplars") and o["exemplars"] != n["exemplars"]:
+            out.append(f"{book}：两臂字形库刻例数不同（old {o['exemplars']} / new {n['exemplars']}）")
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--old", required=True)
@@ -170,7 +191,14 @@ def main(argv=None) -> int:
     ap.add_argument("--summary")
     ap.add_argument("--max-changed", type=int)
     ap.add_argument("--max-new-admit", type=int)
+    ap.add_argument("--allow-lib-diff", action="store_true", help="两臂字形库刻例数不同也照比（只提醒）")
     a = ap.parse_args(argv)
+    bad_lib = lib_problems(a.old, a.new, a.book)
+    if bad_lib and not a.allow_lib_diff:
+        for m in bad_lib:
+            print(f"✗ {m}", file=sys.stderr)
+        print("两臂字形库不可比（或有一臂是空库），翻转数不可信：先让两边库一致、非空；确要照比加 --allow-lib-diff", file=sys.stderr)
+        return 2
     rows, per_book = run(a.old, a.new, a.book)
     text = summarize(rows, per_book)
     print(text)

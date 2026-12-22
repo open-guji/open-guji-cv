@@ -1048,6 +1048,18 @@ class SeedAdmitParams(BaseModel):
     缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁、放行字是 一二三丁 且字框形状像框线残段的格退回待审（`_flat_bar_pass`，在字框几何闸之后）：
     框高 <0.10×本侧格高中位数（thin）、本侧列端且 <0.15×（lane_end）、宽 <0.6×格宽中位数（narrow）、宽高比 >9（long_bar）；本侧不足 4 格不判。
     判据全是相对比值，不分书。待审原因归 seg_defect（细分 frame_residue），疑问码 `flat_bar`。回放与误拦数见 `doc/4-定字/扁条闸.md`。"""
+    iron_near_pair_gate: bool = True
+    """铁证近形对近平手闸（CV4 2026-12-22，康熙03 正／止 43:1:17a·37:2:19a、氐／氏 39:5:9a、本／木 51:2:6b 四格错放；协调者 12-22 定缺省开、对所有书生效）：
+    缺省**开**（关写 `false`；四个参数缺省都不进 dump／指纹）。已放行、通道 `iron`、非人裁的格，放行字与库候选里的近形对伴字（`iron_near_pair_pairs`）cov 差
+    < `iron_near_pair_gap` 且整理本对位字不是放行字 → 退回待审（`_iron_near_pair_pass`，排在各放行通道之后；待审原因归 near_form_guard，疑问码 `iron_near_pair`）。
+    只收紧：放→审，不改字、不放行新格。形能分的对（大太、千干）不在清单。抽样与回放数见 ai-team `domain/CV/CV4/康熙03-v0.12.11新放行核查-2026-12-22/`。"""
+    iron_near_pair_gap: float = 0.005
+    """`iron_near_pair_gate` 的 cov 差门槛：放行字比伴字高不到这个值（含伴字更高）就算近平手。"""
+    iron_near_pair_pairs: tuple[str, ...] = ("氏氐", "木本", "正止", "末未")
+    """`iron_near_pair_gate` 的字对（每项两个字，无序）：只放形分不开的对。协调者 12-22 06:53 定先开这四对；日曰、予子 看现行代码重放（iron 是否还放行）再定，
+    己已巳不进（CV0 定：仍走大模型按文意，闸不改成看图判）。"""
+    iron_near_pair_ctx_margin: float = 0.10
+    """`iron_near_pair_gate` 的文意放回门槛：4b context_decide 这格排第一的字就是放行字、且 margin ≥ 它 → 文意站放行字这边，不拦。"""
     ref_simplified_veto_chars: tuple[str, ...] = ()
     """`ref_simplified_veto` 的书级追加字（CV4 2026-12-17，MJ 脉经 2:28:8:4a 参校简体「万」被 match_margin 照录、原图萬）：缺省空＝只用强简体清单、空时不进参数 dump。
     万 这类在别的书刻本里常见（殿本等）的字不能进全局清单——进了会把真刻万的格全送审，所以只在参校本是简体语料、本书刻本不用这个字形的书层里加。

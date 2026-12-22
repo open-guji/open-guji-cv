@@ -58,6 +58,7 @@ from .seed_admit_lanes import (
     _evict_review_pass,
     _follow_ref_pass,
     _ai_veto_pass,
+    _iron_near_pair_pass,
     _human_skip_pass,
     _human_unbound_pass,
     _p_ref_pass,
@@ -411,7 +412,7 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
     return n_auto, n_code_fix, n_code_mismatch, n_review
 
 
-def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip, ai_veto=None, mmap, mmap_raw, n_auto, n_code_fix, n_code_mismatch, n_excluded, n_review, os_claims, out, patch_missing):
+def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip, ai_veto=None, dmap=None, mmap, mmap_raw, n_auto, n_code_fix, n_code_mismatch, n_excluded, n_review, os_claims, out, patch_missing):
     """收尾阶段：撤库／人跳过／夹注不齐／字框／外来墨／印记／开集／码位不符／影子／缺块，最后组装 PageAdmit 返回。
 
     自 `SeedAdmitStep._run_page` 逐字搬出（2026-12-15 CV4 整理，纯搬家、逻辑未改）。"""
@@ -436,6 +437,11 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         d_av = _ai_veto_pass(ctx, page, out, ai_veto)
         n_auto -= d_av
         n_review += d_av
+    if p.iron_near_pair_gate:
+        # 铁证近形对近平手闸（降，CV4 12-22，缺省开、不分书）：iron 放行字与近形对伴字 cov 近平手且整理本不撑放行字 → 送审，疑问码 iron_near_pair
+        d_ip = _iron_near_pair_pass(ctx, page, out, mmap_raw, amap, frozenset(frozenset(q) for q in p.iron_near_pair_pairs), p.iron_near_pair_gap, dmap, p.iron_near_pair_ctx_margin)
+        n_auto -= d_ip
+        n_review += d_ip
     d_ju = _jiazhu_uneven_pass(ctx, page, out, mmap, amap, _coord_refs(ctx, page, coord_cache),
                                cstate.uneven_spans())
     n_auto -= d_ju

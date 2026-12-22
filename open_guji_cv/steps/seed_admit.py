@@ -723,7 +723,7 @@ class SeedAdmitStep(Step):
                                                                      vmap=vmap)
         return holds_phase(ctx, page, p,
                            amap=amap, coord_cache=coord_cache, cstate=cstate,
-                           evict_rv=evict_rv, human_skip=human_skip, ai_veto=ai_veto, mmap=mmap,
+                           evict_rv=evict_rv, human_skip=human_skip, ai_veto=ai_veto, dmap=dmap, mmap=mmap,
                            mmap_raw=mmap_raw, n_auto=n_auto, n_code_fix=n_code_fix,
                            n_code_mismatch=n_code_mismatch, n_excluded=n_excluded, n_review=n_review,
                            os_claims=os_claims, out=out, patch_missing=patch_missing)
