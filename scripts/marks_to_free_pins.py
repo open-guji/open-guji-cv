@@ -2,7 +2,7 @@
 """blind-cut 的 marks.json（segments：char／jiazhu a、b／solo 的页面 y 字界）→ free 版式按列钉（manual-cells，expected.layout=free）。
 
     # 两路独立盲标一致才钉（逐界偏差 ≤ tol×该行格距、段型和每行字数都相同），一致的取两路平均；不一致的列只报告不钉
-    python scripts/marks_to_free_pins.py --book vol10 --marks a.json --marks2 b.json [--tol 0.3] [--out pins.jsonl] [--write]
+    python scripts/marks_to_free_pins.py --book vol10 --marks a.json --marks2 b.json [--tol 0.4] [--no-gap] [--out pins.jsonl] [--write]
 
     # 只一路（label_origin=vision，不能当验收证据；只给人看或试用）
     python scripts/marks_to_free_pins.py --book vol10 --marks a.json --single --write
@@ -50,8 +50,11 @@ def usable(m: dict) -> str | None:
     return None
 
 
-def merge(m1: dict, m2: dict, tol: float) -> tuple[dict | None, str]:
-    """两路一致 → 平均后的 segments；否则 (None, 原因)。"""
+def merge(m1: dict, m2: dict, tol: float, gap: bool = True) -> tuple[dict | None, str]:
+    """两路一致 → 平均后的 segments；否则 (None, 原因)。
+
+    口径同字貫书仓 `经验/bench/vol10-钉列试点-1222/eval3.py`（2026-12-22 与 ZG 对齐）：格距＝两路这一行总跨度的均值÷字数；
+    逐界偏差 ≤ tol×格距；`gap` 开（缺省）时，某界相邻的格跨度（任一路）> 1.5 格距，算行内留白（各人贴上贴下不同），这一界不计偏差、取两路平均。"""
     l1, l2 = lanes(m1), lanes(m2)
     if [(s, k, n) for s, k, n, _ in l1] != [(s, k, n) for s, k, n, _ in l2] or \
             [s["type"] for s in m1["segments"]] != [s["type"] for s in m2["segments"]]:
@@ -62,9 +65,14 @@ def merge(m1: dict, m2: dict, tol: float) -> tuple[dict | None, str]:
         if not n:
             avg[(s, k)] = []
             continue
-        pitch = statistics.median(y - x for x, y in zip(b1, b1[1:])) or 1
-        d = max(abs(x - y) for x, y in zip(b1, b2)) / pitch
-        worst = max(worst, d)
+        pitch = ((b1[-1] - b1[0]) + (b2[-1] - b2[0])) / 2 / n or 1
+        for i, (x, y) in enumerate(zip(b1, b2)):
+            d = abs(x - y) / pitch
+            if gap and d > tol:
+                span = [bs[j + 1] - bs[j] for bs in (b1, b2) for j in (i - 1, i) if 0 <= j < n]
+                if span and max(span) > 1.5 * pitch:
+                    continue
+            worst = max(worst, d)
         avg[(s, k)] = [round((x + y) / 2, 1) for x, y in zip(b1, b2)]
     if worst > tol:
         return None, f"字界偏差 {worst:.2f} 格距 > {tol}"
@@ -110,7 +118,8 @@ def main() -> int:
     ap.add_argument("--marks", required=True)
     ap.add_argument("--marks2")
     ap.add_argument("--single", action="store_true", help="只一路也出钉子（label_origin=vision）")
-    ap.add_argument("--tol", type=float, default=0.3)
+    ap.add_argument("--tol", type=float, default=0.4)
+    ap.add_argument("--no-gap", action="store_true", help="关掉行内留白宽容（严格逐界）")
     ap.add_argument("--out")
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--why", default="AI 盲标按列钉字界")
@@ -129,7 +138,7 @@ def main() -> int:
             if key not in m2 or usable(m2[key]):
                 report["skipped"][key] = "第二路缺这一列或不可用"
                 continue
-            merged, note = merge(m, m2[key], a.tol)
+            merged, note = merge(m, m2[key], a.tol, gap=not a.no_gap)
             if merged is None:
                 report["skipped"][key] = note
                 continue

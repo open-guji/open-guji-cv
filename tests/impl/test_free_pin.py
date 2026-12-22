@@ -98,6 +98,15 @@ def test_two_routes_must_agree_before_a_pin_is_made():
     assert s.merge(MARK, other, 0.3)[1] == "段型或每行字数不同"
 
 
+def test_blank_gap_tolerance_matches_the_pilot_convention():
+    """行内留白（相邻格跨度 > 1.5 格距）那一界两路贴上贴下不同，不计偏差；严格模式照旧算。"""
+    s = _script()
+    a = {"segments": [{"type": "char", "n": 3, "bounds": [0, 100, 350, 400]}]}   # 中间格 250 高＝留白
+    b = {"segments": [{"type": "char", "n": 3, "bounds": [0, 180, 350, 400]}]}   # 100 号界贴到 180
+    assert s.merge(a, b, 0.4)[0] is not None
+    assert s.merge(a, b, 0.4, gap=False)[0] is None
+
+
 def test_uneven_lanes_pair_by_row_not_by_index():
     """a 22 字、b 24 字，b 前面多两个字：按序号配会错位两格，按行重叠配 a[0] 配 b[2]。"""
     cells = []
