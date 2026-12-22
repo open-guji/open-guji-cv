@@ -1871,6 +1871,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_tail_widen: float = 0.0,
                     jiazhu_pair_check: bool = False,
                     jiazhu_pair_wide_aspect: float = 0.0,
+                    jiazhu_left_solo: bool = False,
                     jiazhu_wide_guard: bool = False,
                     jiazhu_net: str = "",
                     nested_pair_gate: float = 0.0,
@@ -2312,7 +2313,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             for pos in sorted(nonblank):
                 if _pos_to_slot(pos, n_raised) in half_notes and pos not in main_pos:
                     # `jiazhu_pair_wide_aspect` 开着时：墨左缘在 0.35 格宽以左的格不是「只有右半有字」（表错一格，蘿被当成半格）
-                    if jiazhu_pair_wide_aspect > 0 and pos in jzp and jiazhu_split._ink_left(jzp[pos], ink_threshold) < HALF_NOTE_MIN_LEFT:
+                    if (jiazhu_pair_wide_aspect > 0 and pos in jzp and jiazhu_split._ink_left(jzp[pos], ink_threshold) < HALF_NOTE_MIN_LEFT
+                            and not (jiazhu_left_solo and jiazhu_split.left_line_only(jzp[pos], ink_threshold))):
                         # 判成整宽字了，别的判据（半格尾收编、分类器）残留的偏心缝要一并撤掉，否则整宽字被按偏心缝劈成窄条
                         # （后汉书 10:3:6 slot 20：墨从 2% 起、缝在 19%，劈出 43px 与 163px 两格）
                         if not jiazhu_wide_guard:

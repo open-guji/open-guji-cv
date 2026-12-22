@@ -2520,6 +2520,7 @@ class RowSegmentStep(Step):
                     **({"jiazhu_pair_check": True} if jiazhu_pair_check else {}),
                     **({"jiazhu_pair_wide_aspect": p.jiazhu_pair_wide_aspect} if p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
                     **({"jiazhu_wide_guard": True} if p.jiazhu_wide_guard and p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
+                    **({"jiazhu_left_solo": True} if p.jiazhu_left_solo and p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
                     **({"jiazhu_net": p.jiazhu_net} if p.jiazhu_net else {}),
                     **({"nested_pair_gate": p.nested_pair_gate} if p.nested_pair_gate and p.jiazhu_net else {}),
                     **({"nested_note": True} if p.nested_note_split and p.jiazhu_net else {}),

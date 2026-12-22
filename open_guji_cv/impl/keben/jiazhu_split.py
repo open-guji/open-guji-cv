@@ -725,6 +725,15 @@ def _ink_left(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> float:
     return float(xs[0]) / patch.shape[1] if xs.size >= 5 else 1.0
 
 
+LEFT_LINE_MAX_RIGHT = 0.6   # 左行单行小注：墨右缘不过格宽这个比例（整宽字、并排两小字都远过它）
+
+
+def left_line_only(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> bool:
+    """墨全在格的左侧（右缘 ≤ `LEFT_LINE_MAX_RIGHT`×格宽）：左行单行小注的一格，不是整宽字。"""
+    xs = np.flatnonzero((patch < ink_threshold).sum(0) >= 2)
+    return bool(xs.size >= 5 and (xs[-1] + 1) / patch.shape[1] <= LEFT_LINE_MAX_RIGHT)
+
+
 def pair_is_whole_char(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD, wide_aspect: float = 0.0) -> bool:
     """这一格的「两半」是不是一个左右结构的整字（True＝整字，不该拆）。
     `wide_aspect`>0：墨框宽高比不小于它的不是整字（左右结构整字近方，宽高比 ≤1.33；全唐文「字｜闕」「一｜其」
