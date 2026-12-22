@@ -95,3 +95,17 @@ def test_gate_on_failure_flags_and_still_skips():
     m = _run(np.full((400, 300), 255, np.uint8), table_pages=[1], table_grid=True)
     assert m.table_grid is None and m.page_type == "table" and m.admitted is False
     assert any(f.startswith("table_grid_failed") for f in m.flags)
+
+
+def test_cross_band_pages_param_default_off_and_routes_flag(monkeypatch):
+    """table_grid_cross_band_pages：缺省空不进 dump；点名页（且 table_grid 开、table_pages 点名）才把 cross_band=True 传给线检。"""
+    assert "table_grid_cross_band_pages" not in BorderDetectGateParams().model_dump()
+    assert BorderDetectGateParams(table_grid_cross_band_pages=[1]).model_dump()["table_grid_cross_band_pages"] == [1]
+    import open_guji_cv.impl.table.grid as G
+    seen = []
+    real = G.export
+    monkeypatch.setattr(G, "export", lambda g, declared=False, cross_band=False: (seen.append(cross_band), real(g, declared=declared, cross_band=cross_band))[1])
+    _run(table_page(), table_pages=[1], table_grid=True)
+    _run(table_page(), table_pages=[1], table_grid=True, table_grid_cross_band_pages=[1])
+    _run(table_page(), table_pages=[1], table_grid=True, table_grid_cross_band_pages=[2])
+    assert seen == [False, True, False]
