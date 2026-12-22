@@ -13,6 +13,7 @@ from ..products.kinds.recog import PageMatch
 from ..utils.gap import is_gap
 from .decide import _opt
 from .seed_admit_common import _LANE_HARD
+from ..core.table_cols import is_table_col
 from .seed_admit_common import _demote
 from .seed_admit_params import SeedAdmitParams
 import re
@@ -846,6 +847,27 @@ def alt_hold_pass(ctx: RunContext, page: int, res, amap: dict, detail: bool) -> 
 
 #: 备选列无对位字格的非 ref 通道（CV4 2026-12-22，脉经备选列 20 格看图：明确错 4、存疑 4、对 12；其余通道本就靠对位字或字形背书）。
 ALT_NOREF_CHANNELS = frozenset({"iron", "match_solo", "coord_fallback", "group_flow", "context"})
+
+
+def table_hold_pass(ctx: RunContext, page: int, res) -> int:
+    """表格页格（列号 ≥100000，`core.table_cols`）一律不自动放行：表格格没有整理本行可对（`align_ref` 不对位它们），
+    不看整理本的通道（iron／match_solo／group_flow／context…）在表格里没有「读序连续」这个前提，宁可送审。
+    已放行、非人裁的退回待审（`evidence.table_hold`＝放行时的通道，不加疑问码；待审原因由 `char_decide_reasons` 按
+    无整理本页（`ref_by_design`）落）。人裁不动。→ 降级格数。正文列没有这个列号，逐字节不变。"""
+    n = 0
+    for col in res.columns:
+        if not is_table_col(col.col):
+            continue
+        for rec in col.chars or []:
+            if not rec.admit or rec.provenance == "human" or rec.channel == "human":
+                continue
+            _demote(rec, "table_hold")
+            rec.evidence = {**(rec.evidence or {}), "table_hold": rec.channel}
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if n:
+        ctx.log(f"seed_admit p{page}: 表格格不放行，{n} 格退回待审（evidence.table_hold）")
+    return n
 
 
 def alt_noref_pass(ctx: RunContext, page: int, res, ref, channels=ALT_NOREF_CHANNELS) -> int:

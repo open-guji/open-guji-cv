@@ -83,6 +83,7 @@ from pathlib import Path
 
 #: 与 `align_ref._NON_HAN_RE` 同一口径：8-gram 索引/`_corpus_text` 只留这一段汉字，
 #: 偏移 → 行号的换算必须按同一把尺子数。
+from ..core.table_cols import is_table_col  # noqa: E402
 from ..utils.han_ranges import HAN_RE as _HAN_RE  # noqa: E402  （2026-11-06 起含扩展区）
 _NOTE_OPEN, _NOTE_CLOSE = "<", ">"
 
@@ -331,7 +332,7 @@ def leaf_col_shift(carriers: list[tuple[int, str]], lines: list[RefLine], base: 
     from collections import Counter
     votes: Counter[int] = Counter()
     for col, c in carriers:
-        if len(c) < 2:
+        if len(c) < 2 or is_table_col(col):
             continue
         sims = {d: line_sim(c, lines[base + col - 1 + d]) for d in (-1, 0, 1)
                 if 0 <= base + col - 1 + d < len(lines)}
@@ -354,6 +355,7 @@ def map_columns(carriers: list[tuple[int, str]], lines: list[RefLine],
 
     光盘版：第 i 个**非空列**对第 d+i 行（空列在光盘版里没有行）。
     逐列本（`grid`）：第 c 列对第 d+c−1 行（空列也有行），d 只取半叶的第一列。"""
+    carriers = [x for x in carriers if not is_table_col(x[0])]     # 表格列（≥100000）不对整理本行
     if not carriers:
         return PageMap(None, note="没有非空列")
     lo, hi = max(0, lo), min(len(lines), hi)

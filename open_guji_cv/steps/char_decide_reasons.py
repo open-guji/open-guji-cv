@@ -23,6 +23,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
+from ..core.table_cols import is_table_col
+
 #: 本模块拿 `PendingReason` 的取值与优先级：cv 存的 manager enum 副本（测试核对两边一致）。
 SPEC_PATH = Path(__file__).resolve().parents[1] / "ops" / "pending_reasons.json"
 OWNER = "CV4"
@@ -651,7 +653,7 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
                             evidence=dict(ch.get("evidence") or {}),
                             pua_code=(ch.get("evidence") or {}).get("pua_code") or ch.get("pua_code"),
                             col_agree=agree, page_kind=kind,
-                            ref_by_design=by_design or int(col.get("col", -1)) in none_cols,
+                            ref_by_design=by_design or int(col.get("col", -1)) in none_cols or is_table_col(int(col.get("col", -1))),
                             frag=cid in frags, bleed=cid in bleeds, wide=cid in wides,
                             stage_gap="ref_corpus" if unreadable and not r else "")
             if cid in at:

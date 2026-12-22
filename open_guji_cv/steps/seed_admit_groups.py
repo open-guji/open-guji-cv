@@ -179,6 +179,7 @@ def _is_alt_col_id(cid: str, cols) -> bool:
 
 
 from pathlib import Path  # noqa: E402
+from ..clustering.col_order import sort_cols  # noqa: E402
 
 
 class _Layered:
@@ -448,7 +449,7 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
     from ..groups.context import WIDTH
     from ..utils.jiazhu_order import sort_by_reading
     store = store if store is not None else _vis_cache().store_
-    seq = [r for c in sorted(out, key=lambda c: c.col) for r in sort_by_reading(c.chars)
+    seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
            if not (r.doubts and "excluded" in r.doubts)]
     todo, adm = [], []
     for i, r in enumerate(seq):
@@ -751,7 +752,7 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
     if p.fold_ruling_first or no_ref:
         from ..groups.context import WIDTH
         from ..utils.jiazhu_order import sort_by_reading
-        seq = [r for c in sorted(out, key=lambda c: c.col) for r in sort_by_reading(c.chars)
+        seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
                if not (r.doubts and "excluded" in r.doubts)]
         wins = {r.id: (_clf_ctx(seq, amap, i, -1, WIDTH), _clf_ctx(seq, amap, i, 1, WIDTH)) for i, r in enumerate(seq)}
         store = store if store is not None else _vis_cache().store_
@@ -1070,7 +1071,7 @@ def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int =
     from ..groups.registry import FLOW_GROUPS as GROUPS
     from ..utils.jiazhu_order import sort_by_reading
     # 读序展平，剔除排除名单格（与建 L2 表的 `research/m7/ctx/l2_make_book.py` 同一取法，表键才对得上）
-    seq = [r for c in sorted(out, key=lambda c: c.col) for r in sort_by_reading(c.chars)
+    seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
            if not (r.doubts and "excluded" in r.doubts)]
     # 2026-10-31（A24 查 ctx_l2 没挂上）：本进程记一次文意各层的挂载情况（L2 小头、L3 在线、密钥有无），
     # 日志里一眼看得出 L2 小头／L3 在线有没有进来

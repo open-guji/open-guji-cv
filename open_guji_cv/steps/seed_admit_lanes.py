@@ -14,6 +14,7 @@ import re
 from ..core.step import RunContext
 from ..utils.gap import GAP_CHARS, is_gap
 from ..utils.ji_yi_si import FAMILY as _JYS
+from ..clustering.col_order import sort_cols
 from .seed_admit_params import _RARE_REF_COORD_MIN_COV, _SEAL_LIB_COV
 from .seed_admit_pick import _ref_ctx_carved, _witness3_near_pair_hold
 from .seed_admit_common import (  # noqa: F401
@@ -1118,7 +1119,7 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
         if "r" not in cache:
             ws = witnesses_fn() if witnesses_fn else []
             seq = []
-            for col in sorted(out, key=lambda c: c.col):
+            for col in sort_cols(out):
                 for rec in sort_by_reading(col.chars or []):
                     if "excluded" in (rec.doubts or []) and rec.char is None:
                         continue

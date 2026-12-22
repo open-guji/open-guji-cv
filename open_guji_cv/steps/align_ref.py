@@ -151,6 +151,7 @@ from pydantic import BaseModel, model_serializer
 
 from ..clustering.align_eval import GRAM, WINDOW_PAD
 from ..core.spec import StepSpec
+from ..core.table_cols import is_table_col
 from ..core.step import RunContext, Step, register_step
 from ..core.workspace import corpus_path
 from ..products.alt_id import alt_by_col, alt_id_of, alt_groups
@@ -256,7 +257,7 @@ def slots_from_decision(dec, match=None, ocr=None
     src = match if match is not None else dec
     dmap = {r.id: r for cc in dec.columns for r in cc.chars} if dec else {}
     for cc in sorted(src.columns, key=lambda c: c.col):
-        if not cc.ok:
+        if not cc.ok or is_table_col(cc.col):      # 表格列（≥100000）无整理本行可对，不进对位
             continue
         # ⚠️ **按阅读顺序**，不是 (slot, sub)（2026-09-06 修，同 context_decide）。
         # 夹注 a/b 是两行小字，(slot, sub) 排出来交错成「兩採淮進鹽本政」，
@@ -398,7 +399,7 @@ def slots_from_evidence(match, ocr, rare: dict[str, list[str]] | None = None
     if src is None:
         return slots
     for cc in sorted(src.columns, key=lambda c: c.col):
-        if not cc.ok:
+        if not cc.ok or is_table_col(cc.col):      # 表格列（≥100000）无整理本行可对，不进对位
             continue
         # ⚠️ **按阅读顺序**，不是 (slot, sub)（2026-09-06 修，同 context_decide）。
         # 夹注 a/b 是两行小字，(slot, sub) 排出来交错成「兩採淮進鹽本政」，
@@ -2157,7 +2158,7 @@ def _corpus_line_is_column(path: str, cap: int) -> bool:
 
 def _page_carriers(match, ocr, rare):
     carrier = carrier_fn(match, ocr, rare)
-    cols = [cc for cc in sorted(match.columns, key=lambda c: c.col) if cc.ok and cc.chars]
+    cols = [cc for cc in sorted(match.columns, key=lambda c: c.col) if cc.ok and cc.chars and not is_table_col(cc.col)]
     return carrier, cols, [(cc.col, "".join(carrier(r.id) or "" for r in sort_by_reading(cc.chars)))
                            for cc in cols]
 
@@ -2627,7 +2628,7 @@ def _fill_empty_cols(res, cols, pm, lines, grid: bool, all_cols) -> None:
     from ..products.kinds.recog import ColRefLen
     from . import align_ref_coord as C
     for col in all_cols:
-        if col.col in have or getattr(col, "chars", None):
+        if col.col in have or getattr(col, "chars", None) or is_table_col(col.col):
             continue
         li = off + col.col - 1
         if li < 0 or li >= nxt or li >= len(lines):

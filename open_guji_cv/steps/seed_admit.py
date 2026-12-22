@@ -191,6 +191,7 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     ALT_HOLD_DEFER,
     alt_hold_pass,
     alt_noref_pass,
+    table_hold_pass,
     _speck_halves,
     _coord_dup_as_blank,
     _symbol_ref_blank_pass,
@@ -449,6 +450,7 @@ class SeedAdmitStep(Step):
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         out = self._run_page_alt(ctx, page)
         self._alt_noref(ctx, page, out[ADMIT_STEP_ACTIVE])
+        table_hold_pass(ctx, page, out[ADMIT_STEP_ACTIVE])         # 表格格（col≥100000）一律不放行；正文页无此列号，逐字节不变
         _recount(ctx, page, out[ADMIT_STEP_ACTIVE])
         # P3a-2（2026-11-28）收尾直接写送审原因与选形来源：只读本页产物、不改放行（见 char_decide_reasons 模块头）
         from .char_decide_reasons import stamp_page

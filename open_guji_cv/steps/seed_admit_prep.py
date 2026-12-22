@@ -13,6 +13,7 @@ from __future__ import annotations
 from ..clustering.exclusions import excluded_ids
 from ..clustering.variants import VariantMap
 from ..products.kinds.recog import ColumnAdmit, PageAlignRef, PageDecision, PageMatch, PageOcr
+from ..clustering.col_order import last_col
 from ..utils.jiazhu_order import sort_by_reading
 from ..variant_ledger import BookLedger
 from ..core.step import RunContext
@@ -252,7 +253,7 @@ def prepare_tables(ctx, page, p):
                          else ({}, frozenset()))
     # 本页读序最后一格（`context_page_end_review`）：末列（col 最大）按读序的最后一个字位
     _ok_cols = [c for c in match.columns if c.ok and c.chars]
-    page_last_id = (sort_by_reading(max(_ok_cols, key=lambda c: c.col).chars)[-1].id
+    page_last_id = (sort_by_reading(last_col(_ok_cols).chars)[-1].id
                     if (_ok_cols and p.context_page_end_review) else None)
     return _aref, always, amap, apx_ids, apx_only, coord_cache, coord_conflict, cstate, dmap, imap, iron_cp_tie, iron_ctx, iron_ex_missing, iron_ns, iron_scale, match, mmap, mmap_raw, n_auto, n_excluded, n_review, n_seed, occ, omap, os_claims, out, page_last_id, patch_missing, rtop, soft_patch
 

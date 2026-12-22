@@ -29,6 +29,7 @@ import difflib
 from collections import Counter
 from functools import lru_cache
 
+from ..core.table_cols import is_table_col
 from ..core.workspace import corpus_path  # noqa: F401  (同族模块的路径约定)
 from ..products.kinds.recog import AlignRec
 from ..utils.cjk_compat import fold_compat
@@ -82,6 +83,8 @@ def _leaf_bounds(lines, i: int) -> tuple[int, int]:
 def _by_col(slots) -> dict[int, list[tuple[int, str, str, str]]]:
     out: dict[int, list] = {}
     for col, slot, sub, ch in slots:
+        if is_table_col(col):
+            continue
         out.setdefault(col, []).append((col, slot, sub, ch))
     return out
 
