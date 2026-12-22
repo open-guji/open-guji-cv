@@ -20,13 +20,13 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 1303,
+ "n_groups": 1103,
  "n_registry": 185,
- "n_pair_groups": 1118,
- "n_pairs": 1257,
+ "n_pair_groups": 918,
+ "n_pairs": 1057,
  "n_by_type": {
   "near": 451,
-  "variant": 852
+  "variant": 652
  },
  "n_groups_by_src": {
   "font": 68,
@@ -34,27 +34,27 @@
   "human": 39,
   "near_groups": 521,
   "registry": 185,
-  "shape": 673
+  "shape": 473
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "shape": 673
+  "shape": 473
  },
  "n_pairs_by_class": {
-  "same": 610,
-  "one": 186,
+  "same": 444,
+  "one": 152,
   "related": 61,
   "veto": 80,
   "none": 320
  },
  "n_pairs_by_scope": {
   "font": 130,
-  "ids": 468,
+  "ids": 412,
   "books": 95,
-  "hand": 481,
+  "hand": 337,
   "none": 83
  },
  "books": [],
@@ -10090,90 +10090,6 @@
    ],
    "type": "near"
   },
-  "p:㐫凶": {
-   "chars": [
-    "㐫",
-    "凶"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㐫凶": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:㐮襄": {
-   "chars": [
-    "㐮",
-    "襄"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㐮襄": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:㐲伏": {
    "chars": [
     "㐲",
@@ -10211,48 +10127,6 @@
     "shape"
    ],
    "type": "near"
-  },
-  "p:㑄侮": {
-   "chars": [
-    "㑄",
-    "侮"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㑄侮": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:㑹會": {
    "chars": [
@@ -10325,87 +10199,6 @@
       ]
      },
      "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:㓕滅": {
-   "chars": [
-    "㓕",
-    "滅"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㓕滅": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "related",
-       "spoof",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:㓗潔": {
-   "chars": [
-    "㓗",
-    "潔"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㓗潔": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "spoof",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
      "src": [
       "shape"
      ]
@@ -10666,46 +10459,6 @@
    ],
    "type": "variant"
   },
-  "p:㛰婚": {
-   "chars": [
-    "㛰",
-    "婚"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㛰婚": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:㜸孽": {
    "chars": [
     "㜸",
@@ -10880,46 +10633,6 @@
    ],
    "type": "near"
   },
-  "p:㞕屑": {
-   "chars": [
-    "㞕",
-    "屑"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㞕屑": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:㠶帆": {
    "chars": [
     "㠶",
@@ -11076,47 +10789,6 @@
    ],
    "type": "near"
   },
-  "p:㤙恩": {
-   "chars": [
-    "㤙",
-    "恩"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㤙恩": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:㦧憯": {
    "chars": [
     "㦧",
@@ -11142,46 +10814,6 @@
        "moe",
        "unihan",
        "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:㦲哉": {
-   "chars": [
-    "㦲",
-    "哉"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㦲哉": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
       ],
       "other": [
        "related",
@@ -11356,46 +10988,6 @@
    ],
    "type": "variant"
   },
-  "p:㨿據": {
-   "chars": [
-    "㨿",
-    "據"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㨿據": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:㩁搉": {
    "chars": [
     "㩁",
@@ -11454,87 +11046,6 @@
    "methods": [],
    "pairs": {
     "㩻𤿡": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:㪚散": {
-   "chars": [
-    "㪚",
-    "散"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㪚散": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:㫁斷": {
-   "chars": [
-    "㫁",
-    "斷"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㫁斷": {
      "dict": {
       "class": "same",
       "fams": [
@@ -11653,46 +11164,6 @@
    "methods": [],
    "pairs": {
     "㬥暴": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:㬰臾": {
-   "chars": [
-    "㬰",
-    "臾"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㬰臾": {
      "dict": {
       "class": "same",
       "fams": [
@@ -11868,46 +11339,6 @@
    ],
    "type": "variant"
   },
-  "p:㳙涓": {
-   "chars": [
-    "㳙",
-    "涓"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㳙涓": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:㳺游": {
    "chars": [
     "㳺",
@@ -11934,87 +11365,6 @@
       ],
       "other": [
        "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:㴞滔": {
-   "chars": [
-    "㴞",
-    "滔"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㴞滔": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:㴱深": {
-   "chars": [
-    "㴱",
-    "深"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㴱深": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "simp",
        "variant?"
       ]
      },
@@ -12088,84 +11438,6 @@
       ],
       "other": [
        "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:㷀煢": {
-   "chars": [
-    "㷀",
-    "煢"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㷀煢": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:㸑爨": {
-   "chars": [
-    "㸑",
-    "爨"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "㸑爨": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "hydzd"
-      ],
-      "other": [
        "variant?"
       ]
      },
@@ -12278,45 +11550,6 @@
    "methods": [],
    "pairs": {
     "䄂袖": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:䌓繁": {
-   "chars": [
-    "䌓",
-    "繁"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䌓繁": {
      "dict": {
       "class": "one",
       "fams": [
@@ -12458,126 +11691,6 @@
    ],
    "type": "near"
   },
-  "p:䏻能": {
-   "chars": [
-    "䏻",
-    "能"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䏻能": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:䑓臺": {
-   "chars": [
-    "䑓",
-    "臺"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䑓臺": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:䑕鼠": {
-   "chars": [
-    "䑕",
-    "鼠"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䑕鼠": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:䓑蓱": {
    "chars": [
     "䓑",
@@ -12607,163 +11720,6 @@
       ]
      },
      "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:䔉蒜": {
-   "chars": [
-    "䔉",
-    "蒜"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䔉蒜": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:䕃蔭": {
-   "chars": [
-    "䕃",
-    "蔭"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䕃蔭": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:䕶護": {
-   "chars": [
-    "䕶",
-    "護"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䕶護": {
-     "dict": {
-      "class": "same",
-      "human": "V",
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:䖍虔": {
-   "chars": [
-    "䖍",
-    "虔"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䖍虔": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
      "src": [
       "shape"
      ]
@@ -12988,86 +11944,6 @@
    },
    "src": [
     "near_groups"
-   ],
-   "type": "variant"
-  },
-  "p:䛕諛": {
-   "chars": [
-    "䛕",
-    "諛"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䛕諛": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:䜛讒": {
-   "chars": [
-    "䜛",
-    "讒"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䜛讒": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
    ],
    "type": "variant"
   },
@@ -13315,163 +12191,6 @@
    ],
    "type": "variant"
   },
-  "p:䦨闌": {
-   "chars": [
-    "䦨",
-    "闌"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䦨闌": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:䧺雄": {
-   "chars": [
-    "䧺",
-    "雄"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䧺雄": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "hydzd"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:䯻髻": {
-   "chars": [
-    "䯻",
-    "髻"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䯻髻": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:䲭鴟": {
-   "chars": [
-    "䲭",
-    "鴟"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "䲭鴟": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:䴡麗": {
    "chars": [
     "䴡",
@@ -13596,47 +12315,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:丄上": {
-   "chars": [
-    "丄",
-    "上"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "丄上": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:三二": {
    "chars": [
@@ -14258,47 +12936,6 @@
    ],
    "type": "near"
   },
-  "p:久乆": {
-   "chars": [
-    "久",
-    "乆"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "久乆": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:么幺": {
    "chars": [
     "么",
@@ -14515,46 +13152,6 @@
    ],
    "type": "variant"
   },
-  "p:亊事": {
-   "chars": [
-    "亊",
-    "事"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "亊事": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:亍于": {
    "chars": [
     "亍",
@@ -14635,49 +13232,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:亡亾": {
-   "chars": [
-    "亡",
-    "亾"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "亡亾": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:交父": {
    "chars": [
@@ -14845,45 +13399,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:仄庂": {
-   "chars": [
-    "仄",
-    "庂"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "仄庂": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:今令": {
    "chars": [
@@ -15801,89 +14316,6 @@
    ],
    "type": "near"
   },
-  "p:侠俠": {
-   "chars": [
-    "侠",
-    "俠"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "侠俠": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:侣侶": {
-   "chars": [
-    "侣",
-    "侶"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "侣侶": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:侯矦": {
    "chars": [
     "侯",
@@ -16218,47 +14650,6 @@
       ]
      },
      "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:値值": {
-   "chars": [
-    "値",
-    "值"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "値值": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
      "src": [
       "shape"
      ]
@@ -16610,46 +15001,6 @@
    ],
    "type": "variant"
   },
-  "p:傜徭": {
-   "chars": [
-    "傜",
-    "徭"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "傜徭": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:傳𫝊": {
    "chars": [
     "傳",
@@ -16953,44 +15304,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:儋擔": {
-   "chars": [
-    "儋",
-    "擔"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "儋擔": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "hydzd"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:儗擬": {
    "chars": [
@@ -17875,48 +16188,6 @@
    ],
    "type": "near"
   },
-  "p:兮𠔃": {
-   "chars": [
-    "兮",
-    "𠔃"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "兮𠔃": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:共其": {
    "chars": [
     "共",
@@ -18096,89 +16367,6 @@
       ]
      },
      "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:兹茲": {
-   "chars": [
-    "兹",
-    "茲"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "兹茲": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:兾冀": {
-   "chars": [
-    "兾",
-    "冀"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "兾冀": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
      "src": [
       "shape"
      ]
@@ -18685,87 +16873,6 @@
    },
    "src": [
     "near_groups"
-   ],
-   "type": "variant"
-  },
-  "p:冨富": {
-   "chars": [
-    "冨",
-    "富"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "冨富": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:冩寫": {
-   "chars": [
-    "冩",
-    "寫"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "冩寫": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
    ],
    "type": "variant"
   },
@@ -19354,49 +17461,6 @@
    ],
    "type": "variant"
   },
-  "p:减減": {
-   "chars": [
-    "减",
-    "減"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "减減": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:凑湊": {
    "chars": [
     "凑",
@@ -19784,87 +17848,6 @@
    ],
    "type": "near"
   },
-  "p:刧刼": {
-   "chars": [
-    "刧",
-    "刼"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "刧刼": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "yitizi"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:刧劫": {
-   "chars": [
-    "刧",
-    "劫"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "刧劫": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:刪剛": {
    "chars": [
     "刪",
@@ -19974,49 +17957,6 @@
       ]
      },
      "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:刼劫": {
-   "chars": [
-    "刼",
-    "劫"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "刼劫": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
      "src": [
       "shape"
      ]
@@ -20160,83 +18100,6 @@
    ],
    "type": "variant"
   },
-  "p:劍劒": {
-   "chars": [
-    "劍",
-    "劒"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "劍劒": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:劎劔": {
-   "chars": [
-    "劎",
-    "劔"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "劎劔": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "unihan",
-       "yitizi"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:劒劔": {
    "chars": [
     "劒",
@@ -20259,87 +18122,6 @@
       "class": "one",
       "fams": [
        "yitizi"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:助𦔳": {
-   "chars": [
-    "助",
-    "𦔳"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "助𦔳": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:势勢": {
-   "chars": [
-    "势",
-    "勢"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "势勢": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
       ]
      },
      "scope": "hand",
@@ -21100,49 +18882,6 @@
    ],
    "type": "variant"
   },
-  "p:博愽": {
-   "chars": [
-    "博",
-    "愽"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "博愽": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:卣鹵": {
    "chars": [
     "卣",
@@ -21715,48 +19454,6 @@
    ],
    "type": "variant"
   },
-  "p:厠廁": {
-   "chars": [
-    "厠",
-    "廁"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "厠廁": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:厦廈": {
    "chars": [
     "厦",
@@ -22194,49 +19891,6 @@
    ],
    "type": "variant"
   },
-  "p:叫呌": {
-   "chars": [
-    "叫",
-    "呌"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "叫呌": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:司同": {
    "chars": [
     "司",
@@ -22346,47 +20000,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:吞呑": {
-   "chars": [
-    "吞",
-    "呑"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "吞呑": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:含舍": {
    "chars": [
@@ -22569,47 +20182,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:吿告": {
-   "chars": [
-    "吿",
-    "告"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "吿告": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:呈里": {
    "chars": [
@@ -23059,48 +20631,6 @@
    ],
    "type": "variant"
   },
-  "p:嘗甞": {
-   "chars": [
-    "嘗",
-    "甞"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "嘗甞": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:嘘噓": {
    "chars": [
     "嘘",
@@ -23128,48 +20658,6 @@
       "other": [
        "related",
        "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:噐器": {
-   "chars": [
-    "噐",
-    "器"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "噐器": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
        "variant?"
       ]
      },
@@ -23427,45 +20915,6 @@
    ],
    "type": "near"
   },
-  "p:圃圑": {
-   "chars": [
-    "圃",
-    "圑"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "圃圑": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:圅涌": {
    "chars": [
     "圅",
@@ -23497,46 +20946,6 @@
     "shape"
    ],
    "type": "near"
-  },
-  "p:圈圏": {
-   "chars": [
-    "圈",
-    "圏"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "圈圏": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:圎圓": {
    "chars": [
@@ -23699,45 +21108,6 @@
     "shape"
    ],
    "type": "near"
-  },
-  "p:坁坻": {
-   "chars": [
-    "坁",
-    "坻"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "坁坻": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "yitizi"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:垂埀": {
    "chars": [
@@ -24478,48 +21848,6 @@
    ],
    "type": "variant"
   },
-  "p:壐璽": {
-   "chars": [
-    "壐",
-    "璽"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "壐璽": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:壞壤": {
    "chars": [
     "壞",
@@ -25099,46 +22427,6 @@
    ],
    "type": "variant"
   },
-  "p:奈柰": {
-   "chars": [
-    "奈",
-    "柰"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "奈柰": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:奏秦": {
    "chars": [
     "奏",
@@ -25360,48 +22648,6 @@
    ],
    "type": "variant"
   },
-  "p:奬獎": {
-   "chars": [
-    "奬",
-    "獎"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "奬獎": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:奸好": {
    "chars": [
     "奸",
@@ -25440,45 +22686,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:妄𡚶": {
-   "chars": [
-    "妄",
-    "𡚶"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "妄𡚶": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "hydzd"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:妙玅": {
    "chars": [
@@ -25522,167 +22729,6 @@
    ],
    "type": "variant"
   },
-  "p:姫姬": {
-   "chars": [
-    "姫",
-    "姬"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "姫姬": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:娛娯": {
-   "chars": [
-    "娛",
-    "娯"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "娛娯": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:娛娱": {
-   "chars": [
-    "娛",
-    "娱"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "娛娱": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:婕媫": {
-   "chars": [
-    "婕",
-    "媫"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "婕媫": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:媪媼": {
    "chars": [
     "媪",
@@ -25710,47 +22756,6 @@
       "other": [
        "related",
        "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:媯嬀": {
-   "chars": [
-    "媯",
-    "嬀"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "媯嬀": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
        "variant?"
       ]
      },
@@ -25932,46 +22937,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:孳孶": {
-   "chars": [
-    "孳",
-    "孶"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "孳孶": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:孼孽": {
    "chars": [
@@ -26422,42 +23387,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:寕寜": {
-   "chars": [
-    "寕",
-    "寜"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "寕寜": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "unihan",
-       "yitizi"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:寕寧": {
    "chars": [
@@ -27025,47 +23954,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:屡屢": {
-   "chars": [
-    "屡",
-    "屢"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "屡屢": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:山岀": {
    "chars": [
@@ -27760,86 +24648,6 @@
    ],
    "type": "near"
   },
-  "p:帯帶": {
-   "chars": [
-    "帯",
-    "帶"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "帯帶": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:帶𢃄": {
-   "chars": [
-    "帶",
-    "𢃄"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "帶𢃄": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "hydzd"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:并幷": {
    "chars": [
     "并",
@@ -28423,49 +25231,6 @@
    ],
    "type": "variant"
   },
-  "p:廹迫": {
-   "chars": [
-    "廹",
-    "迫"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "廹迫": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:廻迴": {
    "chars": [
     "廻",
@@ -28747,47 +25512,6 @@
    "src": [
     "human",
     "near_groups"
-   ],
-   "type": "variant"
-  },
-  "p:弹彈": {
-   "chars": [
-    "弹",
-    "彈"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "弹彈": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
    ],
    "type": "variant"
   },
@@ -29308,47 +26032,6 @@
    ],
    "type": "near"
   },
-  "p:徳德": {
-   "chars": [
-    "徳",
-    "德"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "徳德": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:徹撤": {
    "chars": [
     "徹",
@@ -29587,49 +26270,6 @@
    ],
    "type": "near"
   },
-  "p:恆恒": {
-   "chars": [
-    "恆",
-    "恒"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "恆恒": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:恱悅": {
    "chars": [
     "恱",
@@ -29693,88 +26333,6 @@
        "hydzd"
       ],
       "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:恵惠": {
-   "chars": [
-    "恵",
-    "惠"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "恵惠": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:悅悦": {
-   "chars": [
-    "悅",
-    "悦"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "悅悦": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
        "variant?"
       ]
      },
@@ -30240,47 +26798,6 @@
    ],
    "type": "variant"
   },
-  "p:惮憚": {
-   "chars": [
-    "惮",
-    "憚"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "惮憚": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:惷憃": {
    "chars": [
     "惷",
@@ -30358,89 +26875,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:愛爱": {
-   "chars": [
-    "愛",
-    "爱"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "愛爱": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:愠慍": {
-   "chars": [
-    "愠",
-    "慍"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "愠慍": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:慨概": {
    "chars": [
@@ -30682,87 +27116,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:戩戬": {
-   "chars": [
-    "戩",
-    "戬"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "戩戬": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:截𢧵": {
-   "chars": [
-    "截",
-    "𢧵"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "截𢧵": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:戯戱": {
    "chars": [
@@ -31061,45 +27414,6 @@
    ],
    "type": "variant"
   },
-  "p:戻戾": {
-   "chars": [
-    "戻",
-    "戾"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "戻戾": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:扵於": {
    "chars": [
     "扵",
@@ -31180,46 +27494,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:抜拔": {
-   "chars": [
-    "抜",
-    "拔"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "抜拔": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:抵牴": {
    "chars": [
@@ -31389,47 +27663,6 @@
    ],
    "type": "near"
   },
-  "p:挟挾": {
-   "chars": [
-    "挟",
-    "挾"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "挟挾": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:挺梃": {
    "chars": [
     "挺",
@@ -31477,42 +27710,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:挿揷": {
-   "chars": [
-    "挿",
-    "揷"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "挿揷": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "unihan",
-       "yitizi"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:换換": {
    "chars": [
@@ -31851,83 +28048,6 @@
    ],
    "type": "variant"
   },
-  "p:揺搖": {
-   "chars": [
-    "揺",
-    "搖"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "揺搖": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:揺摇": {
-   "chars": [
-    "揺",
-    "摇"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "揺摇": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "unihan",
-       "yitizi"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:搆構": {
    "chars": [
     "搆",
@@ -32006,48 +28126,6 @@
     "shape"
    ],
    "type": "near"
-  },
-  "p:搖摇": {
-   "chars": [
-    "搖",
-    "摇"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "搖摇": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:携攜": {
    "chars": [
@@ -32280,46 +28358,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:撃擊": {
-   "chars": [
-    "撃",
-    "擊"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "撃擊": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:撙樽": {
    "chars": [
@@ -32860,47 +28898,6 @@
    ],
    "type": "near"
   },
-  "p:数數": {
-   "chars": [
-    "数",
-    "數"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "数數": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:敶陳": {
    "chars": [
     "敶",
@@ -33122,90 +29119,6 @@
    ],
    "type": "variant"
   },
-  "p:旈旒": {
-   "chars": [
-    "旈",
-    "旒"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "旈旒": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:无無": {
-   "chars": [
-    "无",
-    "無"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "无無": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:旨昔": {
    "chars": [
     "旨",
@@ -33357,46 +29270,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:旳的": {
-   "chars": [
-    "旳",
-    "的"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "旳的": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:昂昴": {
    "chars": [
@@ -33762,88 +29635,6 @@
       "fams": [
        "hydzd",
        "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:晉晋": {
-   "chars": [
-    "晉",
-    "晋"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "晉晋": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:晉𣈆": {
-   "chars": [
-    "晉",
-    "𣈆"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "晉𣈆": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "hydzd"
       ],
       "other": [
        "related",
@@ -34234,46 +30025,6 @@
    ],
    "type": "variant"
   },
-  "p:暨曁": {
-   "chars": [
-    "暨",
-    "曁"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "暨曁": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:曄爗": {
    "chars": [
     "曄",
@@ -34603,47 +30354,6 @@
    ],
    "type": "near"
   },
-  "p:曳曵": {
-   "chars": [
-    "曳",
-    "曵"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "曳曵": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:更頁": {
    "chars": [
     "更",
@@ -34721,46 +30431,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:曹曺": {
-   "chars": [
-    "曹",
-    "曺"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "曹曺": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:曼蔓": {
    "chars": [
@@ -35760,46 +31430,6 @@
    ],
    "type": "near"
   },
-  "p:松柗": {
-   "chars": [
-    "松",
-    "柗"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "松柗": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:析柝": {
    "chars": [
     "析",
@@ -36393,46 +32023,6 @@
    ],
    "type": "variant"
   },
-  "p:楡榆": {
-   "chars": [
-    "楡",
-    "榆"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "楡榆": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:概槪": {
    "chars": [
     "概",
@@ -36760,48 +32350,6 @@
        "yitizi"
       ],
       "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:欝鬱": {
-   "chars": [
-    "欝",
-    "鬱"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "欝鬱": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
        "variant?"
       ]
      },
@@ -38006,84 +33554,6 @@
    ],
    "type": "near"
   },
-  "p:洛𠗂": {
-   "chars": [
-    "洛",
-    "𠗂"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "洛𠗂": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:浄淨": {
-   "chars": [
-    "浄",
-    "淨"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "浄淨": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:涅湼": {
    "chars": [
     "涅",
@@ -38383,46 +33853,6 @@
    ],
    "type": "variant"
   },
-  "p:溉漑": {
-   "chars": [
-    "溉",
-    "漑"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "溉漑": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:潁穎": {
    "chars": [
     "潁",
@@ -38542,47 +33972,6 @@
       ]
      },
      "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:潛濳": {
-   "chars": [
-    "潛",
-    "濳"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "潛濳": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
      "src": [
       "shape"
      ]
@@ -38777,45 +34166,6 @@
       ]
      },
      "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:瀝𤁋": {
-   "chars": [
-    "瀝",
-    "𤁋"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "瀝𤁋": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "hydzd"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
      "src": [
       "shape"
      ]
@@ -39151,49 +34501,6 @@
    ],
    "type": "variant"
   },
-  "p:煑煮": {
-   "chars": [
-    "煑",
-    "煮"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "煑煮": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:煴熅": {
    "chars": [
     "煴",
@@ -39347,87 +34654,6 @@
       ],
       "other": [
        "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:營营": {
-   "chars": [
-    "營",
-    "营"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "營营": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:燮爕": {
-   "chars": [
-    "燮",
-    "爕"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "燮爕": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "simp",
        "variant?"
       ]
      },
@@ -39707,46 +34933,6 @@
    ],
    "type": "variant"
   },
-  "p:犨犫": {
-   "chars": [
-    "犨",
-    "犫"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "犨犫": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:犲豺": {
    "chars": [
     "犲",
@@ -40002,49 +35188,6 @@
    ],
    "type": "variant"
   },
-  "p:猪豬": {
-   "chars": [
-    "猪",
-    "豬"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "猪豬": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:猶獨": {
    "chars": [
     "猶",
@@ -40196,48 +35339,6 @@
     "shape"
    ],
    "type": "near"
-  },
-  "p:瑤瑶": {
-   "chars": [
-    "瑤",
-    "瑶"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "瑤瑶": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "spoof",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:瑳磋": {
    "chars": [
@@ -40485,48 +35586,6 @@
    ],
    "type": "near"
   },
-  "p:畆畝": {
-   "chars": [
-    "畆",
-    "畝"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "畆畝": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:畏長": {
    "chars": [
     "畏",
@@ -40687,48 +35746,6 @@
     "shape"
    ],
    "type": "near"
-  },
-  "p:畫畵": {
-   "chars": [
-    "畫",
-    "畵"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "畫畵": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:異翼": {
    "chars": [
@@ -41384,92 +36401,6 @@
       ]
      },
      "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:盖蓋": {
-   "chars": [
-    "盖",
-    "蓋"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "盖蓋": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:盗盜": {
-   "chars": [
-    "盗",
-    "盜"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "盗盜": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
      "src": [
       "shape"
      ]
@@ -42470,82 +37401,6 @@
    ],
    "type": "near"
   },
-  "p:祖袓": {
-   "chars": [
-    "祖",
-    "袓"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "祖袓": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:祗袛": {
-   "chars": [
-    "祗",
-    "袛"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "祗袛": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:祫袷": {
    "chars": [
     "祫",
@@ -42577,45 +37432,6 @@
     "hand"
    ],
    "type": "near"
-  },
-  "p:祭𥙊": {
-   "chars": [
-    "祭",
-    "𥙊"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "祭𥙊": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:祸禍": {
    "chars": [
@@ -42742,46 +37558,6 @@
    ],
    "type": "variant"
   },
-  "p:禅禪": {
-   "chars": [
-    "禅",
-    "禪"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "禅禪": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:禆裨": {
    "chars": [
     "禆",
@@ -42804,45 +37580,6 @@
       "class": "one",
       "fams": [
        "hydzd"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:禇褚": {
-   "chars": [
-    "禇",
-    "褚"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "禇褚": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
       ],
       "other": [
        "related",
@@ -42934,45 +37671,6 @@
    ],
    "type": "near"
   },
-  "p:禝稷": {
-   "chars": [
-    "禝",
-    "稷"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "禝稷": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:禿秃": {
    "chars": [
     "禿",
@@ -43005,49 +37703,6 @@
       ]
      },
      "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:秕粃": {
-   "chars": [
-    "秕",
-    "粃"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "秕粃": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
      "src": [
       "shape"
      ]
@@ -43096,48 +37751,6 @@
    ],
    "type": "variant"
   },
-  "p:稅税": {
-   "chars": [
-    "稅",
-    "税"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "稅税": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:稱穪": {
    "chars": [
     "稱",
@@ -43166,88 +37779,6 @@
       ],
       "other": [
        "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:稲稻": {
-   "chars": [
-    "稲",
-    "稻"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "稲稻": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:稳穩": {
-   "chars": [
-    "稳",
-    "穩"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "稳穩": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
        "variant?"
       ]
      },
@@ -43557,85 +38088,6 @@
    ],
    "type": "near"
   },
-  "p:穡穯": {
-   "chars": [
-    "穡",
-    "穯"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "穡穯": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:穣穰": {
-   "chars": [
-    "穣",
-    "穰"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "穣穰": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:穨頽": {
    "chars": [
     "穨",
@@ -43820,48 +38272,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:竪豎": {
-   "chars": [
-    "竪",
-    "豎"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "竪豎": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:符苻": {
    "chars": [
@@ -44342,47 +38752,6 @@
    ],
    "type": "near"
   },
-  "p:箧篋": {
-   "chars": [
-    "箧",
-    "篋"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "箧篋": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:箸著": {
    "chars": [
     "箸",
@@ -44457,87 +38826,6 @@
        "hydzd"
       ],
       "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:篡簒": {
-   "chars": [
-    "篡",
-    "簒"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "篡簒": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:簡𥳑": {
-   "chars": [
-    "簡",
-    "𥳑"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "簡𥳑": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "related",
        "variant?"
       ]
      },
@@ -44803,48 +39091,6 @@
    ],
    "type": "near"
   },
-  "p:粤粵": {
-   "chars": [
-    "粤",
-    "粵"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "粤粵": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:糱糵": {
    "chars": [
     "糱",
@@ -45089,85 +39335,6 @@
    ],
    "type": "variant"
   },
-  "p:絲𢇁": {
-   "chars": [
-    "絲",
-    "𢇁"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "絲𢇁": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:綠緑": {
-   "chars": [
-    "綠",
-    "緑"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "綠緑": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:綱網": {
    "chars": [
     "綱",
@@ -45199,87 +39366,6 @@
     "shape"
    ],
    "type": "near"
-  },
-  "p:緍緡": {
-   "chars": [
-    "緍",
-    "緡"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "緍緡": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:緣縁": {
-   "chars": [
-    "緣",
-    "縁"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "緣縁": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:緫總": {
    "chars": [
@@ -45783,46 +39869,6 @@
    ],
    "type": "variant"
   },
-  "p:缺𡙇": {
-   "chars": [
-    "缺",
-    "𡙇"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "缺𡙇": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:罏鑪": {
    "chars": [
     "罏",
@@ -45934,42 +39980,6 @@
       ]
      },
      "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:羇覉": {
-   "chars": [
-    "羇",
-    "覉"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "羇覉": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "unihan",
-       "yitizi"
-      ]
-     },
-     "scope": "hand",
      "src": [
       "shape"
      ]
@@ -46142,45 +40152,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:翔𦍤": {
-   "chars": [
-    "翔",
-    "𦍤"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "翔𦍤": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "hydzd"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:翱翺": {
    "chars": [
@@ -46408,123 +40379,6 @@
    ],
    "type": "variant"
   },
-  "p:聦聰": {
-   "chars": [
-    "聦",
-    "聰"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "聦聰": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:聨聯": {
-   "chars": [
-    "聨",
-    "聯"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "聨聯": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:聴聼": {
-   "chars": [
-    "聴",
-    "聼"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "聴聼": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "yitizi"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:聴聽": {
    "chars": [
     "聴",
@@ -46571,87 +40425,6 @@
    },
    "src": [
     "near_groups"
-   ],
-   "type": "variant"
-  },
-  "p:聼聽": {
-   "chars": [
-    "聼",
-    "聽"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "聼聽": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:肯肻": {
-   "chars": [
-    "肯",
-    "肻"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "肯肻": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
    ],
    "type": "variant"
   },
@@ -46909,48 +40682,6 @@
    ],
    "type": "near"
   },
-  "p:腸膓": {
-   "chars": [
-    "腸",
-    "膓"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "腸膓": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:膏骨": {
    "chars": [
     "膏",
@@ -47009,45 +40740,6 @@
        "yitizi"
       ],
       "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:致𦤺": {
-   "chars": [
-    "致",
-    "𦤺"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "致𦤺": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "related",
        "variant?"
       ]
      },
@@ -47138,130 +40830,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:舍舎": {
-   "chars": [
-    "舍",
-    "舎"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "舍舎": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:舘館": {
-   "chars": [
-    "舘",
-    "館"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "舘館": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:舩船": {
-   "chars": [
-    "舩",
-    "船"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "舩船": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:艧雘": {
    "chars": [
@@ -47406,44 +40974,6 @@
     "shape"
    ],
    "type": "near"
-  },
-  "p:苖苗": {
-   "chars": [
-    "苖",
-    "苗"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "苖苗": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:苟茍": {
    "chars": [
@@ -47658,46 +41188,6 @@
    ],
    "type": "near"
   },
-  "p:莱萊": {
-   "chars": [
-    "莱",
-    "萊"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "莱萊": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:莵菟": {
    "chars": [
     "莵",
@@ -47720,46 +41210,6 @@
       "class": "one",
       "fams": [
        "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:莽莾": {
-   "chars": [
-    "莽",
-    "莾"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "莽莾": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
       ],
       "other": [
        "related",
@@ -47953,89 +41403,6 @@
       "class": "one",
       "fams": [
        "hydzd"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:葱蔥": {
-   "chars": [
-    "葱",
-    "蔥"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "葱蔥": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:蒋蔣": {
-   "chars": [
-    "蒋",
-    "蔣"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "蒋蔣": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "yitizi"
       ],
       "other": [
        "related",
@@ -48254,47 +41621,6 @@
    ],
    "type": "near"
   },
-  "p:蔵藏": {
-   "chars": [
-    "蔵",
-    "藏"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "蔵藏": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:薛辥": {
    "chars": [
     "薛",
@@ -48320,125 +41646,6 @@
        "moe"
       ],
       "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:薫薰": {
-   "chars": [
-    "薫",
-    "薰"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "薫薰": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:薮藪": {
-   "chars": [
-    "薮",
-    "藪"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "薮藪": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:薻藻": {
-   "chars": [
-    "薻",
-    "藻"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "薻藻": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "moe"
-      ],
-      "other": [
-       "related",
        "variant?"
       ]
      },
@@ -48691,47 +41898,6 @@
    ],
    "type": "near"
   },
-  "p:虵蛇": {
-   "chars": [
-    "虵",
-    "蛇"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "虵蛇": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:蛻蜕": {
    "chars": [
     "蛻",
@@ -48915,48 +42081,6 @@
       "fams": [
        "hydzd",
        "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:衝𧘂": {
-   "chars": [
-    "衝",
-    "𧘂"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "衝𧘂": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
       ],
       "other": [
        "related",
@@ -49170,47 +42294,6 @@
       ]
      },
      "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:装裝": {
-   "chars": [
-    "装",
-    "裝"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "装裝": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
      "src": [
       "shape"
      ]
@@ -50159,49 +43242,6 @@
    ],
    "type": "variant"
   },
-  "p:謫讁": {
-   "chars": [
-    "謫",
-    "讁"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "謫讁": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "borrow",
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:譲讓": {
    "chars": [
     "譲",
@@ -50521,46 +43561,6 @@
    ],
    "type": "variant"
   },
-  "p:貃貊": {
-   "chars": [
-    "貃",
-    "貊"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "貃貊": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:貝貞": {
    "chars": [
     "貝",
@@ -50759,47 +43759,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:賒賖": {
-   "chars": [
-    "賒",
-    "賖"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "賒賖": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:賛贇": {
    "chars": [
@@ -51098,48 +44057,6 @@
       ]
      },
      "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:軰輩": {
-   "chars": [
-    "軰",
-    "輩"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "軰輩": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
      "src": [
       "shape"
      ]
@@ -51545,47 +44462,6 @@
    ],
    "type": "near"
   },
-  "p:逰遊": {
-   "chars": [
-    "逰",
-    "遊"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "逰遊": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:逹達": {
    "chars": [
     "逹",
@@ -51672,47 +44548,6 @@
    ],
    "type": "variant"
   },
-  "p:遅遲": {
-   "chars": [
-    "遅",
-    "遲"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "遅遲": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:遙遥": {
    "chars": [
     "遙",
@@ -51760,47 +44595,6 @@
    ],
    "type": "near"
   },
-  "p:邉邊": {
-   "chars": [
-    "邉",
-    "邊"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "邉邊": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:邢邪": {
    "chars": [
     "邢",
@@ -51839,46 +44633,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:邢郉": {
-   "chars": [
-    "邢",
-    "郉"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "邢郉": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:那郍": {
    "chars": [
@@ -52141,46 +44895,6 @@
    ],
    "type": "variant"
   },
-  "p:鄉鄊": {
-   "chars": [
-    "鄉",
-    "鄊"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "鄉鄊": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:鄷酆": {
    "chars": [
     "鄷",
@@ -52205,46 +44919,6 @@
        "hydzd",
        "moe",
        "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:鄼酇": {
-   "chars": [
-    "鄼",
-    "酇"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "鄼酇": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
       ],
       "other": [
        "related",
@@ -52499,47 +45173,6 @@
    ],
    "type": "variant"
   },
-  "p:鈆鉛": {
-   "chars": [
-    "鈆",
-    "鉛"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "鈆鉛": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:鈎鈞": {
    "chars": [
     "鈎",
@@ -52678,127 +45311,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:銳鋭": {
-   "chars": [
-    "銳",
-    "鋭"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "銳鋭": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:鋒𨦟": {
-   "chars": [
-    "鋒",
-    "𨦟"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "鋒𨦟": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:錄録": {
-   "chars": [
-    "錄",
-    "録"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "錄録": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:錢餞": {
    "chars": [
@@ -53053,48 +45565,6 @@
    ],
    "type": "near"
   },
-  "p:鑚鑽": {
-   "chars": [
-    "鑚",
-    "鑽"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "鑚鑽": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:閈閉": {
    "chars": [
     "閈",
@@ -53219,82 +45689,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:閏閠": {
-   "chars": [
-    "閏",
-    "閠"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "閏閠": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:関闗": {
-   "chars": [
-    "関",
-    "闗"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "関闗": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "unihan",
-       "yitizi"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:閣閤": {
    "chars": [
@@ -53671,45 +46065,6 @@
    ],
    "type": "variant"
   },
-  "p:陜陝": {
-   "chars": [
-    "陜",
-    "陝"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "陜陝": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:陣陳": {
    "chars": [
     "陣",
@@ -53834,123 +46189,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:随隨": {
-   "chars": [
-    "随",
-    "隨"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "随隨": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:隐隠": {
-   "chars": [
-    "隐",
-    "隠"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "隐隠": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "unihan",
-       "yitizi"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:隐隱": {
-   "chars": [
-    "隐",
-    "隱"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "隐隱": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:隲騭": {
    "chars": [
@@ -54294,46 +46532,6 @@
    ],
    "type": "near"
   },
-  "p:雙𩀱": {
-   "chars": [
-    "雙",
-    "𩀱"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "雙𩀱": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:雞鷄": {
    "chars": [
     "雞",
@@ -54366,46 +46564,6 @@
       ]
      },
      "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:離𩀌": {
-   "chars": [
-    "離",
-    "𩀌"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "離𩀌": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
      "src": [
       "shape"
      ]
@@ -54703,48 +46861,6 @@
    ],
    "type": "variant"
   },
-  "p:頟額": {
-   "chars": [
-    "頟",
-    "額"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "頟額": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:頠顏": {
    "chars": [
     "頠",
@@ -54783,46 +46899,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:頤頥": {
-   "chars": [
-    "頤",
-    "頥"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "頤頥": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:頬頰": {
    "chars": [
@@ -55025,45 +47101,6 @@
     "near_groups"
    ],
    "type": "near"
-  },
-  "p:飢𩚑": {
-   "chars": [
-    "飢",
-    "𩚑"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "飢𩚑": {
-     "dict": {
-      "class": "one",
-      "fams": [
-       "hydzd"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
   },
   "p:飬養": {
    "chars": [
@@ -55607,89 +47644,6 @@
    ],
    "type": "variant"
   },
-  "p:黃黄": {
-   "chars": [
-    "黃",
-    "黄"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "黃黄": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "hydzd",
-       "moe",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "simp",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:黑黒": {
-   "chars": [
-    "黑",
-    "黒"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "黑黒": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
   "p:鼓鼔": {
    "chars": [
     "鼓",
@@ -55762,47 +47716,6 @@
       ]
      },
      "scope": "hand",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "variant"
-  },
-  "p:龎龐": {
-   "chars": [
-    "龎",
-    "龐"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "龎龐": {
-     "dict": {
-      "class": "same",
-      "fams": [
-       "moe",
-       "unihan",
-       "yitizi"
-      ],
-      "other": [
-       "related",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
      "src": [
       "shape"
      ]
