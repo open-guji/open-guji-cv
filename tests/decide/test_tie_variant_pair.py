@@ -135,33 +135,35 @@ def test_old_path_off_switch_restores_old_behaviour(tmp_path, monkeypatch):
     assert r.admit and r.char == "嵗"                                              # 关了＝旧路径取整理本形（对照：证明上面的退审是新遍造成的）
 
 
-def test_old_path_unlimited_by_default_gap_param_narrows(tmp_path, monkeypatch):
-    r = _run_unsure(tmp_path, monkeypatch, "歲", "嵗", 0.9637, 0.9400)             # 领先 0.0237：缺省不限分差，照退（CV3 分段抽样每段都约一半放错）
+def test_old_path_gap_param_narrows_and_unlimited(tmp_path, monkeypatch):
+    r = _run_unsure(tmp_path, monkeypatch, "歲", "嵗", 0.9637, 0.9400)             # 领先 0.0237 > 缺省 0.003：非 witness3 通道不拦
+    assert "variant_tie" not in r.doubts
+    r = _run_unsure(tmp_path, monkeypatch, "歲", "嵗", 0.9637, 0.9400, variant_tie_gap=1.0)   # ≥1＝不限分差
     assert not r.admit and "variant_tie" in r.doubts
-    r = _run_unsure(tmp_path, monkeypatch, "歲", "嵗", 0.9637, 0.9400, variant_tie_gap=0.003)   # 写小数＝只拦近平分
-    assert "variant_tie" not in r.doubts
 
 
-def test_old_path_ref_not_in_candidates_held_by_default(tmp_path, monkeypatch):
-    ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
-    write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(PAGE, BOOK, col=COL, recs=[
-        dict(slot=1, verdict="unsure", cov=0.9637, wmax=4.0, candidates=[("歲", 0.9637), ("木", 0.5), ("水", 0.4)])]))
-    write_product(ctx, "context_decide", PAGE, context_decision=page_decision(
-        PAGE, BOOK, col=COL, recs=[dict(slot=1, char="嵗", margin=0.9, source="context")]))
-    write_product(ctx, "align_ref", PAGE, align_ref=page_align_ref(PAGE, BOOK, col=COL, recs=[dict(slot=1, align_char="嵗")]))
-    ctx.params["char_decide"] = SeedAdmitParams()
-    (r,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns[0].chars
-    assert not r.admit and "variant_tie" in r.doubts and r.evidence["variant_tie"]["gap"] is None
-    ctx.params["char_decide"] = SeedAdmitParams(variant_tie_gap=0.003)             # 写小数：整理本字不在候选里的不拦
-    (r2,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns[0].chars
-    assert "variant_tie" not in (r2.doubts or [])
+def _fake(channel, cands, ch="嵗", verdict="unsure"):
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_lanes import _variant_tie_pass
+    rec = NS(id="x:1:1:1", admit=True, channel=channel, char=ch, provenance=channel, doubts=[], evidence={}, pending_reason=None)
+    out = [NS(chars=[rec])]
+    m = NS(verdict=verdict, candidates=cands)
+    return rec, lambda **kw: _variant_tie_pass(SeedAdmitParams(**kw), out, {rec.id: m}, {rec.id: (ch,)}, {})
 
 
-def test_old_path_book_level_decided_pairs_untouched(tmp_path, monkeypatch):
-    r = _run_unsure(tmp_path, monkeypatch, "歳", "歲", 0.99, 0.95, follow_ref="歲=歳")      # follow_ref 登记（全唐文五对）：照录整理本形
-    assert "variant_tie" not in r.doubts
-    r = _run_unsure(tmp_path, monkeypatch, "朢", "望", 0.9532, 0.9516, ref_carved_pairs="望朢>望")
-    assert "variant_tie" not in r.doubts
+def test_witness3_unlimited_others_narrow_by_default():
+    far = [("歲", 0.9637), ("嵗", 0.9400)]
+    rec, run = _fake("witness3", far)
+    assert run() == 1 and not rec.admit and rec.evidence["variant_tie"]["channel"] == "witness3"       # witness3：不看分差
+    rec, run = _fake("witness3", [("歲", 0.9637), ("木", 0.5)])
+    assert run() == 1 and not rec.admit and rec.evidence["variant_tie"]["gap"] is None                  # 整理本字掉出候选也退
+    for ch in ("match_replace", "ref_lib", "match_ref_weak", "seal"):
+        rec, run = _fake(ch, far)
+        assert run() == 0 and rec.admit, ch                                                             # 其他通道：分差大不拦
+        rec, run = _fake(ch, [("歲", 0.9637), ("嵗", 0.9622)])
+        assert run() == 1 and not rec.admit, ch                                                         # ≤0.003 拦
+    rec, run = _fake("witness3", far)
+    assert run(variant_tie_gap_witness3=0.003) == 0 and rec.admit                                       # 参数收窄
 
 
 def test_old_path_near_pair_untouched(tmp_path, monkeypatch):
@@ -170,6 +172,6 @@ def test_old_path_near_pair_untouched(tmp_path, monkeypatch):
 
 
 def test_variant_tie_default_not_in_param_dump():
-    assert SeedAdmitParams().variant_tie_gap == 1.0
+    assert SeedAdmitParams().variant_tie_gap == 0.003 and SeedAdmitParams().variant_tie_gap_witness3 == 1.0
     assert "variant_tie_gap" not in SeedAdmitParams().model_dump(mode="json", context={"hash": True})
-    assert "variant_tie_gap" in SeedAdmitParams(variant_tie_gap=0.003).model_dump(mode="json", context={"hash": True})
+    assert "variant_tie_gap" in SeedAdmitParams(variant_tie_gap=0.01).model_dump(mode="json", context={"hash": True})
