@@ -152,3 +152,16 @@ def test_dash_drop_recorded():
     _glyph(g, 1300, 150)
     res = cut_table_page(g, _grid(cells))
     assert len(res[0].chars) == 1 and len(res[0].dropped) >= 3
+
+
+def test_missed_vline_stubs_dropped():
+    """CV1 漏检的竖线（厚 12、断成几段）切成一串细竖条：不当字。"""
+    g = _page()
+    cells = [(1000, 100, 1700, 800)]
+    for y in range(150, 700, 90):
+        cv2.line(g, (1350, y), (1350, y + 60), 0, 12)
+    _glyph(g, 1100, 300)
+    _glyph(g, 1500, 300)
+    res = cut_table_page(g, _grid(cells))
+    assert len(res[0].chars) == 2
+    assert any(w == "vline" for w, _ in res[0].dropped)

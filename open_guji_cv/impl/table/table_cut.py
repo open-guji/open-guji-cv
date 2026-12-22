@@ -74,11 +74,14 @@ class TableCutParams:
     edge_near: float = 1.5660  # （14px）
     junk_flat_len: float = 10.0671  # 贴边的宽扁条（框线残段）：长 ≥ 此、短边 ≤ junk_flat_thick、长宽比 ≥ 2.5 （90px）
     junk_flat_thick: float = 4.4743  # （40px）
+    vedge_w: float = 1.6779      # 贴格边的竖向细条（竖线残段）：宽 ≤ 此、高 ≥ 1.8 × 宽、中心离格边 ≤ edge_near 丢（15px）
+    vline_dx: float = 0.6711     # 竖线残段：细竖条（宽 ≤ vedge_w、高 ≥ 1.8×宽）中心 x 相差 ≤ 此的 ≥ vline_n 条算同一条竖线（6px）
+    vline_n: int = 3
     dash_h: float = 0.8949  # 虚线段：横向、厚 ≤ 此、长 ≥ dash_w、长宽比 ≥ 5（带窗里横向虚线一段一段被当字）。年数「一二三」的横画厚 10–12，不能删（12-22 抽 90 个被删框，厚 9–12 的都是真笔画） （8px）
     bar_min: float = 0.6711  # 叠横画并字：每条厚 ≥ 此、≤ bar_hw × 宽 （6px）
     bar_hw: float = 0.35
     bar_ov: float = 0.7          # 叠横画并字：横向重叠占窄者比例下限
-    bar_wr: float = 2.0          # 叠横画并字：宽度比上限
+    bar_wr: float = 3.5          # 叠横画并字：宽度比上限
     bar_gap: float = 0.5         # 叠横画并字：上下间隙 ≤ 此 × 宽
     bar_total: float = 1.15      # 叠横画并字：并后高 ≤ 此 × 宽
     dash_w: float = 5.0336  # （45px）
@@ -339,6 +342,11 @@ def _strip_rules(ink: np.ndarray, length: int, thick: int, slopes: tuple) -> np.
 def cut_cell_chars(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, wpage: int = 1788,
                    dropped: list | None = None) -> list[tuple[Box, bool]]:
     """窗内一格的字：返回 [(框（窗坐标，左上原点）, 贴格边)]。ink 为窗内墨，poly 为窗内格掩膜（0/1）。"""
+    return _cut_cell(ink, poly, p, wpage, dropped, None)[0]
+
+
+def _cut_cell(ink, poly, p, wpage, dropped, em_fb):
+    """cut_cell_chars 的内部版：多返回本格估到的字身 em（不足 em_n 个叶子时为 None，用 em_fb 兜底）。"""
     S = lambda v: _px(v, wpage)                               # noqa: E731
     sub = _strip_band(ink, poly, S(p.band), S(p.band_len), S(p.band_thick))
     sub = _strip_rules(sub, S(p.rule_len), S(p.rule_thick), p.rule_slopes)
@@ -346,10 +354,10 @@ def cut_cell_chars(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, wpage: 
     m2 = cv2.erode(poly, np.ones((k, k), np.uint8))
     sub = np.ascontiguousarray(sub & (m2 > 0))
     if sub.size == 0 or not sub.any():
-        return []
+        return [], None
     sub = drop_specks(sub, _area_px(p.min_area, wpage))
     if not sub.any():
-        return []
+        return [], None
     gx, gy = S(p.link_x), S(p.link_y)
     raw: list[Box] = []
     _xy(sub, 0, 0, sub.shape[1], sub.shape[0], gx, gy, raw)
@@ -359,8 +367,10 @@ def cut_cell_chars(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, wpage: 
     boxes = _merge_parts(boxes, p)
     boxes = _merge_bars(boxes, p, wpage)
     sm = [max(x1 - x0, y1 - y0) for x0, y0, x1, y1 in boxes if S(p.em_min) <= max(x1 - x0, y1 - y0) <= S(p.em_max)]
-    if len(sm) >= p.em_n:
-        boxes = _refine_big(sub, boxes, float(np.median(sm)), p, gx, gy)
+    em = float(np.median(sm)) if len(sm) >= p.em_n else None
+    em_use = em if em is not None else (em_fb if len(sm) >= 2 else None)   # 本格有 ≥2 个小字叶子却估不出字身：用整页字身兜底（只有大字的格不兜底，否则龍、栢被劈）
+    if em_use is not None:
+        boxes = _refine_big(sub, boxes, em_use, p, gx, gy)
     dt = cv2.distanceTransform(m2, cv2.DIST_L2, 3)
     out = []
     for x0, y0, x1, y1 in boxes:
@@ -374,13 +384,14 @@ def cut_cell_chars(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, wpage: 
         linish = short_ <= S(p.junk_thin) and long_ >= 3 * short_ and near
         flat = touch and long_ >= 2.5 * short_ and short_ <= S(p.junk_flat_thick) and long_ >= S(p.junk_flat_len)
         dash = w > h and short_ <= S(p.dash_h) and long_ >= S(p.dash_w) and long_ >= 5 * short_
-        junk = dash or linish or (touch and short_ <= S(p.small_touch)) or flat or long_ < S(p.junk_dot) or area < _area_px(p.junk_area, wpage) \
+        vstub = h > w and short_ <= S(p.vedge_w) and h >= 1.8 * w and near
+        junk = dash or vstub or linish or (touch and short_ <= S(p.small_touch)) or flat or long_ < S(p.junk_dot) or area < _area_px(p.junk_area, wpage) \
             or (short_ <= S(p.tiny_thick) and long_ < S(p.tiny_len))
         if not junk:
             out.append(((x0, y0, x1, y1), touch))
-        elif dash and dropped is not None and not (linish or flat):
+        elif dash and dropped is not None and not (linish or flat or vstub):
             dropped.append(("dash", (x0, y0, x1, y1)))          # 只被虚线规则删掉的框（审计用）
-    return out
+    return out, em
 
 
 # ───────── 整页 ─────────
@@ -472,6 +483,46 @@ def _erase_hl(ink: np.ndarray, strip: dict, W: int, p: "TableCutParams") -> int:
     return n
 
 
+def _fill(rec: "TableCellCut", res: list, drop: list, X0: int, Y0: int, W: int) -> None:
+    for (bx0, by0, bx1, by1), touch in res:
+        rec.chars.append(TableChar(box=(X0 + bx0, Y0 + by0, X0 + bx1, Y0 + by1), touch=touch))
+    for why, (bx0, by0, bx1, by1) in drop:
+        rec.dropped.append((why, (W - (X0 + bx1), Y0 + by0, W - (X0 + bx0), Y0 + by1)))
+
+
+def _drop_vline_stubs(cells: list["TableCellCut"], p: TableCutParams, W: int) -> None:
+    """CV1 漏检的竖线（贴在格内、断断续续）会被切成一串细竖条：整页里细竖条中心 x 对齐成 ≥ vline_n 条的，一并丢掉。"""
+    wmax, dx = _px(p.vedge_w, W), _px(p.vline_dx, W)
+    items = []
+    for ci, c in enumerate(cells):
+        for bi, ch in enumerate(c.chars):
+            x0, y0, x1, y1 = ch.box
+            if (x1 - x0) <= wmax and (y1 - y0) >= 1.8 * (x1 - x0):
+                items.append(((x0 + x1) / 2.0, ci, bi, ch.box))
+    items.sort()
+    drop = set()
+    i = 0
+    while i < len(items):
+        j = i
+        while j + 1 < len(items) and items[j + 1][0] - items[i][0] <= dx:
+            j += 1
+        if j - i + 1 >= p.vline_n:
+            for k in range(i, j + 1):
+                drop.add((items[k][1], items[k][2]))
+        i = j + 1
+    if not drop:
+        return
+    for ci, c in enumerate(cells):
+        keep = []
+        for bi, ch in enumerate(c.chars):
+            if (ci, bi) in drop:
+                x0, y0, x1, y1 = ch.box
+                c.dropped.append(("vline", (W - x1, y0, W - x0, y1)))
+            else:
+                keep.append(ch)
+        c.chars = keep
+
+
 def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None, ink: np.ndarray | None = None
                    ) -> list[TableCellCut]:
     """整页：按 table_grid 各格切字。grid 为 table_grid 字典（右上原点）；返回各格（含空格）。"""
@@ -480,6 +531,7 @@ def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None
     if ink is None:
         ink = ink_mask(gray)
     cells: list[TableCellCut] = []
+    work: list = []
     pad = _px(p.win_pad, W)
     if any(st.get("kind") == "band" and st.get("hl") for st in grid.get("strips", [])):
         ink = ink.copy()
@@ -502,12 +554,24 @@ def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None
             m = np.zeros(win.shape, np.uint8)
             cv2.fillPoly(m, [q - np.array([X0, Y0], np.int32)], 1)
             drop: list = []
-            for (bx0, by0, bx1, by1), touch in cut_cell_chars(win, m, p, W, drop):
-                a, b, c2, d = X0 + bx0, Y0 + by0, X0 + bx1, Y0 + by1
-                rec.chars.append(TableChar(box=(a, b, c2, d), touch=touch))
-            for why, (bx0, by0, bx1, by1) in drop:
-                rec.dropped.append((why, (W - (X0 + bx1), Y0 + by0, W - (X0 + bx0), Y0 + by1)))
+            res, em = _cut_cell(win, m, p, W, drop, None)
+            _fill(rec, res, drop, X0, Y0, W)
+            work.append((rec, win, m, X0, Y0, em, res))
+    # 整页字身兜底：本格叶子太少（密排小注块）估不出字身，用整页各格字身的中位数再切一遍有超大块的格
+    ems = [w[5] for w in work if w[5] is not None]
+    if len(ems) >= 3:
+        em_page = float(np.median(ems))
+        for rec, win, m, X0, Y0, em, res in work:
+            if em is not None or not res:
+                continue
+            if not any(max(b[2] - b[0], b[3] - b[1]) > p.big_k * em_page for b, _ in res):
+                continue
+            rec.chars, rec.dropped = [], []
+            drop = []
+            res2, _ = _cut_cell(win, m, p, W, drop, em_page)
+            _fill(rec, res2, drop, X0, Y0, W)
     _merge_cross(cells, p, W)
+    _drop_vline_stubs(cells, p, W)
     # 读序、字号、指纹（框在 _merge_cross 里是左上原点，这里统一换右上原点）
     row_of: dict[int, int] = {}
     for rec in cells:
