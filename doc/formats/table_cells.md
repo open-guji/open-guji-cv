@@ -1,4 +1,4 @@
-# 表格页字框 `table_cells`（第一期定稿稿，CV2 2026-12-22，CV0 合审 A1–A4 已改；待 CV0 标 final；步骤未接）
+# 表格页字框 `table_cells`（第一期定稿，CV0 2026-12-22 标；依据 CV0 合审 A1–A4，按 372dd60fd、a6a304669 改完核过；步骤未接，缺省关）
 
 输入是 CV1 的 `table_grid`（见 `table_grid.md`），输出是每个表格页「格内切出的字框」。**本期只有算法模块 `open_guji_cv/impl/table/table_cut.py`，没有接任何步骤、没有改任何现有产物；缺省关，产物与指纹逐字节不变。**
 

@@ -1,4 +1,4 @@
-# 表格页格窗口 `table_grid`（草稿，CV1 2026-12-22，待 CV0／CV2 定稿；代码未动）
+# 表格页格窗口 `table_grid`（定稿，CV0 2026-12-22 标；依据 CV0 合审 A1–A4〔ai-team domain/CV/CV0/表格页合审-table_grid-table_cells-1222.md〕，按 6fa6242e4、d555c71f2 改完核过；代码未动，接入时缺省关）
 
 来源：CV2 表页真字普查（ai-team `domain/CV/A22/整页0格页清单-1222/表页真字普查-1222.md`）。汉书 05–11、史記 09–14 的表册几乎整册零格，真字在表线围的格里。原型：`/mnt/project-files/A21/表格页格窗口-1222/tblgrid.py`（汉书 05:12、07:116、11:38、11:52 四页叠图全对，0.3 秒/页，numpy＋opencv）。
 
