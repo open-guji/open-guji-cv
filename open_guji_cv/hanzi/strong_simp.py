@@ -115,12 +115,38 @@ def _confirmed_not() -> dict[str, frozenset[tuple]]:
     return {k: frozenset(v) for k, v in d.items()}
 
 
+@lru_cache(maxsize=1)
+def _not_human() -> dict[str, frozenset[tuple]]:
+    """`{书 id: {(格, 字)}}`：库里记 human、事件来源却不是人裁的刻例（`simplified_exemplar_not_human.tsv`，GM4 12-22 核），
+    库改标前不算人裁刻例。"""
+    d: dict[str, set[tuple]] = {}
+    for r in _rows("simplified_exemplar_not_human.tsv")[1:]:     # 首行是表头
+        if len(r) >= 3:
+            parts = r[1].split(":")
+            if len(parts) >= 4:
+                d.setdefault(r[0].strip(), set()).add((_cell_norm(*parts[:4]), r[2].strip()))
+    return {k: frozenset(v) for k, v in d.items()}
+
+
+def codepoint_targets(config_dir) -> frozenset[str]:
+    """本书码位表（书仓 `config/codepoints.yaml` 的 `codepoints:`，另一码位 → 本书码位，Sheldon 逐对定）里的目标字：
+    本书规范就记这个码位（如全唐文 侶→侣），是强简体也不过滤（CV4 12-22 补2、协调者定）。没有表返回空集。"""
+    from pathlib import Path
+    f = Path(config_dir) / "codepoints.yaml" if config_dir else None
+    if f is None or not f.is_file():
+        return frozenset()
+    import yaml
+    raw = (yaml.safe_load(f.read_text(encoding="utf-8")) or {}).get("codepoints") or {}
+    return frozenset(str(v) for k, v in raw.items() if k and v and str(v) in strong_set())
+
+
 _CARVED: dict[tuple[str, str], tuple[tuple, frozenset[str]]] = {}
 
 
 def carved_chars(book: str | None, glyph_db) -> frozenset[str]:
     """本书字形库（`glyph.db`）里人裁级刻例（`label_status='human'`）选过的强简体字，≥1 条即算真刻过（协调者 12-22 定），
-    刻例所在格在污染清单「确认非此形」的不算。读不到库返回空集。按库文件 (大小, mtime) 缓存。"""
+    刻例所在格在污染清单「确认非此形」的不算，`simplified_exemplar_not_human.tsv` 列的（AI 来路）也不算。
+    读不到库返回空集。按库文件 (大小, mtime) 缓存。"""
     import sqlite3
     from pathlib import Path
     if not glyph_db or not Path(glyph_db).is_file() or not strong_set():
@@ -132,13 +158,15 @@ def carved_chars(book: str | None, glyph_db) -> frozenset[str]:
     if hit and hit[0] == sig:
         return hit[1]
     bad = _confirmed_not().get(book or "", frozenset())
+    not_human = _not_human().get(book or "", frozenset())
     got: set[str] = set()
     try:
         with sqlite3.connect(f"file:{glyph_db}?mode=ro", uri=True) as c:
             q = ("SELECT i.label, s.volume, i.page, i.col, i.idx FROM instances i LEFT JOIN sources s ON s.source_id = i.source_id "
                  f"WHERE i.label_status = 'human' AND i.label IN ({','.join('?' * len(strong_set()))})")
             for lab, vol, page, col, idx in c.execute(q, sorted(strong_set())):
-                if _cell_norm(vol or "", page, col, idx) not in bad:
+                cell = _cell_norm(vol or "", page, col, idx)
+                if cell not in bad and (cell, str(lab)) not in not_human:
                     got.add(str(lab))
     except sqlite3.Error:
         return frozenset()
@@ -147,10 +175,15 @@ def carved_chars(book: str | None, glyph_db) -> frozenset[str]:
     return out
 
 
-def book_allowed(book: str | None, glyph_db=None) -> frozenset[str]:
-    """本书刻本确有此形的强简体字：各书线看原图给的名单（`simplified_book_allowed.tsv`）∪ 本书字形库人裁刻例选过的（给了 ``glyph_db`` 时）。"""
-    fixed = _allowed().get(book or "", frozenset())
-    return fixed | carved_chars(book, glyph_db) if glyph_db else fixed
+def book_allowed(book: str | None, glyph_db=None, config_dir=None) -> frozenset[str]:
+    """本书刻本确有此形的强简体字：各书线看原图给的名单（`simplified_book_allowed.tsv`）∪ 本书字形库人裁刻例选过的（给了 ``glyph_db`` 时）
+    ∪ 本书码位表的目标字（给了书仓配置目录 ``config_dir`` 时）。"""
+    out = _allowed().get(book or "", frozenset())
+    if glyph_db:
+        out = out | carved_chars(book, glyph_db)
+    if config_dir:
+        out = out | codepoint_targets(config_dir)
+    return out
 
 
 @lru_cache(maxsize=1)
@@ -190,11 +223,11 @@ def _fix(c: str, book: str | None, keep=frozenset(), allowed: frozenset[str] | N
     return to_trads().get(c, ())
 
 
-def scrub_pool(pool: dict[str, dict], book: str | None, keep=frozenset(), glyph_db=None) -> dict[str, dict]:
+def scrub_pool(pool: dict[str, dict], book: str | None, keep=frozenset(), glyph_db=None, config_dir=None) -> dict[str, dict]:
     """近似字池 `{字: {"p","src"}}`：强简体字换繁体（一简多繁都进池；繁体已在池里就并来源、不重复）。"""
     if _off() or not pool or not (strong_set() & pool.keys()):
         return pool
-    allowed = book_allowed(book, glyph_db)
+    allowed = book_allowed(book, glyph_db, config_dir)
     out: dict[str, dict] = {}
     simp: list[tuple[str, dict]] = []
     for c, e in pool.items():
@@ -212,12 +245,12 @@ def scrub_pool(pool: dict[str, dict], book: str | None, keep=frozenset(), glyph_
     return out
 
 
-def scrub_alt(alt: list[dict], book: str | None, keep=frozenset(), glyph_db=None) -> list[dict]:
+def scrub_alt(alt: list[dict], book: str | None, keep=frozenset(), glyph_db=None, config_dir=None) -> list[dict]:
     """已排好的候选列表 `[{c, s, p, src}]`：强简体字换繁体（一简多繁依次排在原位；繁体已在列表里就去掉简体条），其余顺序不动。
     换来的繁体分数沿用原条（库里该简体标签刻例的相似度，只作排序参考）。"""
     if _off() or not alt or not any(a.get("c") in strong_set() for a in alt):
         return alt
-    allowed = book_allowed(book, glyph_db)
+    allowed = book_allowed(book, glyph_db, config_dir)
     have = {a["c"] for a in alt if _fix(a["c"], book, keep, allowed) == (a["c"],)}
     out: list[dict] = []
     for a in alt:

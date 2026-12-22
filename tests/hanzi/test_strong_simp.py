@@ -152,3 +152,46 @@ def test_gold_yu_mao_kept_without_glyph_db():
         assert set(S.scrub_pool({"猫": _p("猫")}, QTW)) == {"猫"}
     finally:
         os.environ.pop("GUJI_STRONG_SIMP_FILTER")
+
+
+def test_ai_exemplar_in_not_human_table_not_carved(tmp_path, monkeypatch):
+    """字形库记 human、但列在 simplified_exemplar_not_human.tsv 的刻例（AI 来路，GM4 12-22 核）不算人裁刻例；
+    同字另有真人裁刻例照算。表里格号带小注半格后缀也认。"""
+    import sqlite3
+    db = tmp_path / "glyph.db"
+    with sqlite3.connect(db) as c:
+        c.execute("CREATE TABLE sources (source_id TEXT, volume TEXT)")
+        c.execute("CREATE TABLE instances (instance_id TEXT, source_id TEXT, page TEXT, col INTEGER, idx INTEGER, label TEXT, label_status TEXT)")
+        c.executemany("INSERT INTO sources VALUES (?,?)", [("s15", "15"), ("s32", "32"), ("s1", "01")])
+        c.executemany("INSERT INTO instances VALUES (?,?,?,?,?,?,?)", [
+            ("a", "s15", "178", 7, 15, "数", "human"),       # AI 来路（表里 15:178:7:15a）
+            ("b", "s32", "14", 5, 3, "数", "human"),         # AI 来路
+            ("c", "s1", "68", 8, 17, "氲", "human")])        # 真人裁
+    monkeypatch.setattr(S, "_not_human", lambda: {"988g3f0wsu": frozenset({
+        (S._cell_norm("15", "178", "7", "15a"), "数"), (S._cell_norm("32", "14", "5", "3"), "数")})})
+    monkeypatch.setattr(S, "_confirmed_not", lambda: {})
+    S._CARVED.clear()
+    assert S.carved_chars("988g3f0wsu", db) == frozenset({"氲"})
+
+
+def test_not_human_table_loads_from_repo():
+    """仓里的表能读：史記 数 4 条、汉书 删 2 条都在（看图结论出来前按不显示验收）。"""
+    S._not_human.cache_clear()
+    t = S._not_human()
+    assert sum(1 for _, ch in t.get("988g3f0wsu", ()) if ch == "数") == 4
+    assert sum(1 for _, ch in t.get("988g89tszv", ()) if ch == "删") == 2
+
+
+def test_codepoint_table_targets_not_filtered(tmp_path):
+    """本书码位表的目标字（全唐文 侶→侣）是强简体也不过滤，不必逐字进名单；没给配置目录、别的书照换。"""
+    import os
+    (tmp_path / "codepoints.yaml").write_text("codepoints:\n  侶: 侣\n  變: 𬽠\n", encoding="utf-8")
+    assert S.codepoint_targets(tmp_path) == frozenset({"侣"})           # 𬽠 不是强简体，不进
+    os.environ["GUJI_STRONG_SIMP_FILTER"] = "on"
+    try:
+        assert "侣" in S.strong_set()
+        assert set(S.scrub_pool({"侣": _p("侣")}, "996xxxxxxx", config_dir=tmp_path)) == {"侣"}
+        assert set(S.scrub_pool({"侣": _p("侣")}, "996xxxxxxx")) == {"侶"}
+    finally:
+        os.environ.pop("GUJI_STRONG_SIMP_FILTER")
+    assert S.codepoint_targets(tmp_path / "nope") == frozenset()
