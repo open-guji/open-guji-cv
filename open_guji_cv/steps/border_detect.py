@@ -411,10 +411,11 @@ class BorderDetectParams(BaseModel):
     网格与自由两种模式都管）；网格模式另把仍落在粗条上的版框位置从条中心挪到内缘再排槽（`to_inner_edge`），
     否则页边列比列距宽出的半个条宽会让靠边几槽的真界行验不上、被插值线顶替。
     `params: {border_detect: {fat_edge: true}}`。缺省关不进参数 dump，产物与加字段前逐字节相同。"""
-    col_ink_recenter: float = 0.0
-    """**适用范围（CV1 2026-12-21）：网格模式书（column_grid）里界行淡成发丝、验线抓到字笔画的页（全上古文 CADAL 刻本 023 的 22 页；别的书该页分 >0.08 的页为 0，所以只在全上古文书层开）。**
-    页分（正文列窗内墨质心相对窗心偏移/窗宽的均值，CV2 口径）> 本值才动：按字墨把正文列之间的界行重定到列心中线，其余页逐位不变。
-    0＝关（缺省），不进参数 dump。写法 `params: {border_detect: {col_ink_recenter: 0.08}}`。见 `seg/ink_center.py`。"""
+    col_ink_recenter: float = 0.07
+    """**网格模式（column_grid）的修复，缺省开 0.07（CV1 2026-12-21；CV0 12-22 按 KX 康熙 v03/v20、ZM 殿本 18 页 0 误动改缺省开）。** 关写 0。
+    界行淡成发丝、验线抓到字笔画的页（全上古文 CADAL 刻本 023 的 21 页）：页分（正文列窗内墨质心相对窗心偏移/窗宽，CV2 口径）> 本值且界行斜率抖动 > 0.03，
+    或列宽出带/交叉 ≥ 3 列，才按字墨把正文列之间的界行重定到列心中线；界行穿字密度低（真发丝线）、重定后穿字密度没降、非正文页（页型表里非 body 的页）都不动。
+    不满足触发条件的页逐位不变，非网格书该开关不生效。写法 `params: {border_detect: {col_ink_recenter: 0}}` 关。见 `seg/ink_center.py`（改判据升 INK_CENTER_REV）。"""
     grid_pitch_auto: bool = False
     """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：网格模式、各册页宽不一致的书（全上古文 100 册页宽 3900–4770）；非网格书不生效。**
     网格模式下，每页按竖向投影的自相关实测列距（先验 `col_pitch` ±25% 内取峰；峰不明显就用先验），
@@ -622,7 +623,7 @@ class BorderDetectParams(BaseModel):
         if isinstance(d, dict) and not self.grid_pitch_auto:
             d.pop("grid_pitch_auto", None)
         if isinstance(d, dict) and not self.col_ink_recenter:
-            d.pop("col_ink_recenter", None)
+            d.pop("col_ink_recenter", None)      # 显式关（0）不进 dump
         elif isinstance(d, dict):    # 开着才写修订号：改 seg/ink_center 判据就升 INK_CENTER_REV，产物判过期
             from ..seg.ink_center import INK_CENTER_REV
             d["col_ink_recenter_rev"] = INK_CENTER_REV
@@ -867,7 +868,14 @@ class BorderDetectStep(Step):
             from ..impl.keben.crop_fix import fix_edge_half_first
             edge_first = fix_edge_half_first(res, gray, n_cols=cols, ink_threshold=p.ink_threshold)
         recentered: dict = {}
-        if p.col_ink_recenter and grid and page not in p.vline_overrides:
+        _nonbody = set()
+        for _k, _v in (ctx.book.page_kinds or {}).items():
+            if _k != "body" and isinstance(_v, (list, tuple)):
+                try:
+                    _nonbody |= set(_expand_pages(list(_v)))
+                except Exception:
+                    pass
+        if p.col_ink_recenter and grid and page not in p.vline_overrides and page not in _nonbody:
             from ..seg.ink_center import recenter_lines
             _xs0 = [float(v.x_at((float(res.top.y_at(0.0)) + float(res.bottom.y_at(0.0))) / 2.0)) for v in res.verticals]
             _body = [c.col for c in classify_columns(_xs0, leaf_layout=ctx.book.leaf_layout) if c.kind == "body"]
