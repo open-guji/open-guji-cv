@@ -233,12 +233,6 @@ class ContextDecideParams(BaseModel):
     （01 7:7 备选 20 字全认对、待审 10，主切法切错、待审 8）。备选列的格 id 与主切法同号，所以 5-b 生僻字候选与词典+AI 证据
     （按 id 取）不并进备选列。"""
 
-    consensus_as_unsure: bool = True
-    """5a 共识升档的 same（`via="consensus:<n>"`）按升档前的 unsure 裁决，不当 db_same 直接继承
-    （A23，全唐文 r15 回退，第 7 轮；2026-12-05 CV0 开关审计转缺省开；dump 里一律带这个键，已写 true 的书指纹不变，没写的书指纹变）。共识升档用的是同一份候选，
-    开了以后这些格的裁决与没开共识时逐字节相同；配 seed_admit `consensus_fallback` 一起开——准入那边
-    库字≠整理本字的共识 same 退回 unsure 走 context 等原通道，要的就是这里的上下文裁决。"""
-
     agree_as_unsure: bool = True
     """3a 一致度升档的 same（`via="agree:<一致度>"`）按升档前的 unsure 裁决，不当 db_same 继承（2026-12-01，CV4；缺省开，影子期不放行）。
     与 seed_admit `agree_as_unsure` 同步开关；缺省值 true 不进参数 dump，写 false 才进。"""
@@ -486,8 +480,8 @@ class ContextDecideStep(Step):
             for i, r in enumerate(ordered):
                 # same 档直接继承——库匹配的 precision 是 1.0000 硬约束，
                 # 让 LM 去重排它只会净亏（context_step 铁律 2）。
-                if r.verdict == "same" and r.char and not (
-                        p.consensus_as_unsure and str(getattr(r, "via", None) or "").startswith("consensus")):
+                # 5a 共识升档的 same（via="consensus:<n>"）按升档前的 unsure 裁决，不当 db_same 继承（2026-12-22 删开关 consensus_as_unsure，固化为默认；A23 第 7 轮、CV0 12-05 缺省开）
+                if r.verdict == "same" and r.char and not str(getattr(r, "via", None) or "").startswith("consensus"):
                     recs.append(DecisionRec(id=r.id, slot=r.slot, sub=r.sub,
                                             char=r.char, margin=1.0, source="db_same",
                                             ranked=[(r.char, 1.0)]))

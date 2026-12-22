@@ -798,12 +798,6 @@ class AlignRefParams(BaseModel):
     """3a 一致度升档的 same（`via="agree:<一致度>"`）按升档前的 unsure 用：锚定、坐标对位都不当库 same（2026-12-01，CV4；缺省开）。
     缺省值 true 不进参数 dump，写 false 才进。"""
 
-    coord_consensus_not_same: bool = True
-    """坐标对位的冲突闸不把 5a 共识升档的 same（`via="consensus:<n>"`）当库 same（2026-11-07，A23；2026-12-05 CV0 开关审计转缺省开；dump 里一律带这个键，已写 true 的书指纹不变，没写的书指纹变）。
-    共识只看库、不看版面，「○」这类空格位上的圈点也会被升成 same，触发「空格位上库认出了字」整列退回——史記 r18
-    09:183（`consensus:2`）、04:139 对位丢字。开了以后这类格按升档前的 unsure 看；真 same 照旧。配 context_decide
-    `consensus_as_unsure`、seed_admit `consensus_fallback`。"""
-
     @model_serializer(mode="wrap")
     def _drop_off_rare(self, handler):
         """`rare_topk == 0` 时不进 dump：没开的书 `params_hash` 与加字段前逐位相同。
@@ -1344,7 +1338,7 @@ class AlignRefStep(Step):
                          **({"pair_only": True} if p.coord_conflict_pair_only else {}),
                          **({"drop_bad": True} if p.coord_conflict_drop_bad else {}),
                          **({"blank_ink": True} if p.coord_blank_ink else {}),
-                         **({"consensus_not_same": True} if p.coord_consensus_not_same else {}),
+                         consensus_not_same=True,   # 2026-12-22 删开关 coord_consensus_not_same，固化为默认
                          **({"dp_skip_cost": p.coord_dp_skip_cost} if p.coord_dp_skip_cost else {}),
                          **({"line_guard": True} if p.coord_legacy_line_guard else {}))
             cells = _opt(ctx, "cells", page)
@@ -2243,7 +2237,7 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
                          **({"pair_only": True} if p.coord_conflict_pair_only else {}),
                          **({"drop_bad": True} if p.coord_conflict_drop_bad else {}),
                          **({"blank_ink": True} if p.coord_blank_ink else {}),
-                         **({"consensus_not_same": True} if p.coord_consensus_not_same else {}),
+                         consensus_not_same=True,   # 2026-12-22 删开关 coord_consensus_not_same，固化为默认
                          **({"dp_skip_cost": p.coord_dp_skip_cost} if p.coord_dp_skip_cost else {}),
                          **({"line_guard": True} if p.coord_legacy_line_guard else {}))
     alt_match = match.with_alt(cols, alt_id)
