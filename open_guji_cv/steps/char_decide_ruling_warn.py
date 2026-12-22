@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 
 from ..core import stale_hooks
@@ -20,6 +21,8 @@ from ..core.spec import page_key
 #: 事件 ts 与产物 ts 的时钟余量（秒）：产物可能是别的机器算的（任务单铺的底包），事件 ts 是网站／脚本写的 UTC。
 #: 余量取「偏向多报」（事件比产物晚过这个差之内也算候选），再靠内容比对筛掉已吃进的。
 SKEW_S = 120.0
+
+_log = logging.getLogger(__name__)
 
 _NEG = ("figure", "unrec", "not_a_char", "damaged")
 _POS = ("confirm", "seg_defect")
@@ -33,6 +36,26 @@ def _epoch(ts) -> float | None:
     if d.tzinfo is None:
         d = d.replace(tzinfo=timezone.utc)
     return d.timestamp()
+
+
+def _same_char(a, b) -> bool:
+    """产物字与裁定字算不算同一个字：相同、兼容字折叠后相同（`human_chars` 同口径 `fold_compat`）、或本库异体表认同组
+    （`variants.are_variants`，嵗／歲／歳 这类）。读不了异体表就只比前两项（偏向多报）。"""
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    try:
+        from ..utils.cjk_compat import fold_compat
+        if fold_compat(str(a)) == fold_compat(str(b)):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from ..variants import are_variants
+        return bool(are_variants(str(a), str(b)))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _rulings_by_page(engine) -> dict[int, list[dict]]:
@@ -68,8 +91,9 @@ def _rulings_by_page(engine) -> dict[int, list[dict]]:
                 continue
             out.setdefault(pg, []).append({"key": e.target.key, "ts": e.ts, "epoch": t, "v": v,
                                            "shape": p.get("shape") if v in _POS else None, "event": e.id})
-    except Exception:  # noqa: BLE001 —— 读不了事件只是少一道警告
+    except Exception as ex:  # noqa: BLE001 —— 读不了事件只是少一道警告，但要留痕（一册只打一次）
         out = {}
+        _log.warning("[stale_rulings] 读裁定失败，本册警告不可用：%s", type(ex).__name__)
     engine._ruling_warn_cache = out
     return out
 
@@ -88,7 +112,10 @@ def _recs(raw: dict) -> dict[str, dict]:
 
 
 def newer_rulings(engine, step, page: int, entry_ts: float) -> list[dict]:
-    """本页「晚于产物、产物里还没吃进」的定字类裁定（同格只留最新一条）。"""
+    """本页「晚于产物、产物里还没吃进」的定字类裁定（同格只留最新一条）。
+
+    返回里带 `unjudged: True` 的项＝格号对不上产物的（重切、按 u 绑）、判不了是否吃进的裁定：engine 分开计数，
+    警告行写「另有 N 条…未判」；只有未判、没有可判的，也报一行。"""
     byp = _rulings_by_page(engine)
     cand = [r for r in byp.get(page, ()) if r["epoch"] > float(entry_ts) - SKEW_S]
     if not cand:
@@ -99,17 +126,19 @@ def newer_rulings(engine, step, page: int, entry_ts: float) -> list[dict]:
     for r in sorted(cand, key=lambda r: (r["epoch"], r["event"])):
         latest[r["key"]] = r
     out = []
+    unjudged: list[dict] = []
     for key, r in latest.items():
         rec = recs.get(key)
         if rec is None:
-            continue                                  # 格号对不上（重切、按 u 绑）：判不了，不报
+            unjudged.append({"key": key, "ts": r["ts"], "unjudged": True})   # 格号对不上（重切、按 u 绑）：判不了，只计数
+            continue
         if r["v"] in _POS:
-            taken = bool(rec.get("admit")) and rec.get("char") == r["shape"]
+            taken = bool(rec.get("admit")) and _same_char(rec.get("char"), r["shape"])
         else:
             taken = not rec.get("admit")
         if not taken:
             out.append(r)
-    return out
+    return out + unjudged
 
 
 stale_hooks.register_warn("char_decide", newer_rulings)

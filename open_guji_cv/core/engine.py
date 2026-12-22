@@ -297,6 +297,8 @@ class RunReport:
     正式接口：`to_dict()["stale_rulings"]`（仅非 0 时出现）与 `["stale_ruling_pages"]`（{步 id: [页…]}）；
     日志行首关键字 `[stale_rulings]` 同义，给人看的行不当接口。"""
     stale_ruling_pages: dict = field(default_factory=dict)
+    stale_rulings_unjudged: int = 0
+    """另有多少条晚于产物的裁定格号对不上产物（重切、按 u 绑）、判不了是否吃进（`to_dict()["stale_rulings_unjudged"]`，仅非 0 时出现）。"""
 
     def counts(self) -> dict[str, dict[str, int]]:
         out: dict[str, dict[str, int]] = {}
@@ -313,6 +315,7 @@ class RunReport:
             "failed": [{"step": o.step, "page": o.page, "error": o.error}
                        for o in self.outcomes if o.status == "failed"],
             **({"stale_rulings": self.stale_rulings, "stale_ruling_pages": self.stale_ruling_pages} if self.stale_rulings else {}),
+            **({"stale_rulings_unjudged": self.stale_rulings_unjudged} if self.stale_rulings_unjudged else {}),
         }
 
 
@@ -680,17 +683,27 @@ class Engine:
         if fn is None:
             return
         try:
-            hits = fn(self, step, page, entry.ts)
-        except Exception:  # noqa: BLE001
+            got = fn(self, step, page, entry.ts)
+        except Exception as ex:  # noqa: BLE001 —— 警告不能拦跑批，但出错要留痕（一册一步只打一次）
+            seen = self.__dict__.setdefault("_warn_err_logged", set())
+            if step.spec.id not in seen:
+                seen.add(step.spec.id)
+                self.log(f"  ⚠ [stale_rulings] 读裁定失败，本册警告不可用：{type(ex).__name__}")
             return
-        if not hits:
+        hits = [h for h in got or [] if not h.get("unjudged")]
+        unj = [h for h in got or [] if h.get("unjudged")]
+        if not hits and not unj:
             return
         report.stale_rulings += len(hits)
-        report.stale_ruling_pages.setdefault(step.spec.id, []).append(page)
+        report.stale_rulings_unjudged += len(unj)
+        if hits:
+            report.stale_ruling_pages.setdefault(step.spec.id, []).append(page)
         eg = "、".join(str(h.get("key")) for h in hits[:3])
+        head = (f"{len(hits)} 条晚于这页产物的定字裁定没进产物（最新 {max(str(h.get('ts')) for h in hits)}，如 {eg}）"
+                if hits else "没有可判的晚于产物的裁定")
+        tail = f"；另有 {len(unj)} 条晚于产物的裁定格号对不上（重切或按 u 绑），未判" if unj else ""
         # 行首关键字 `[stale_rulings]` 是给机器认的稳定标记（manager 交单预检／decide_noop 认它）；后面是给人看的
-        self.log(f"  ⚠ [stale_rulings] {step.spec.id} p{page}: {len(hits)} 条晚于这页产物的定字裁定没进产物"
-                 f"（最新 {max(str(h.get('ts')) for h in hits)}，如 {eg}）；跳过照旧，要吃进请 --force"
+        self.log(f"  ⚠ [stale_rulings] {step.spec.id} p{page}: {head}{tail}；跳过照旧，要吃进请 --force"
                  f"（仅限本机已有的裁定：没 guji db pull 的看不到）")
 
     def _unapplied_pins(self, step: Step, page: int) -> list[int]:

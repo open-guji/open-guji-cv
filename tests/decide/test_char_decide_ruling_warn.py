@@ -60,7 +60,8 @@ def test_older_other_page_and_unknown_cell_not_reported(tmp_path, monkeypatch):
            _ev("3:13:1:2", _AI_NEI, ts=NEW, seq=2),                  # 别页
            _ev("3:12:2:5", _AI_NEI, ts=NEW, seq=3)]                  # 产物里没有这个格号（重切／按 u 绑）：判不了
     e, st = _eng(tmp_path, monkeypatch, evs, [_rec("3:12:1:13b", True, "丙")])
-    assert W.newer_rulings(e, st, 12, T0) == []
+    got = W.newer_rulings(e, st, 12, T0)
+    assert [g["key"] for g in got] == ["3:12:2:5"] and got[0]["unjudged"]          # 格号对不上：只计数、标未判
 
 
 def test_negative_ruling_taken_when_not_admitted(tmp_path, monkeypatch):
@@ -107,3 +108,48 @@ def test_hook_errors_never_block(tmp_path, monkeypatch):
     rep = RunReport(book="3", pipeline="p", steps=["char_decide"], pages=[12])
     Engine._warn_skipped(NS(log=lambda m: None), NS(spec=NS(id="char_decide")), 12, NS(ts=T0), rep)
     assert rep.stale_rulings == 0
+
+
+def test_variant_or_compat_char_counts_as_taken(tmp_path, monkeypatch):
+    """库／ref 折叠或异体归一后放行字与裁定字不同（嵗／歲）：算吃进，不误报。"""
+    from open_guji_cv.variants import are_variants
+    assert are_variants("嵗", "歲")
+    ev = {"v": "confirm", "shape": "歲", "level": "human"}
+    e, st = _eng(tmp_path, monkeypatch, [_ev("3:12:1:3", ev, ts=NEW)], [_rec("3:12:1:3", True, "嵗")])
+    assert W.newer_rulings(e, st, 12, T0) == []
+    e, st = _eng(tmp_path, monkeypatch, [_ev("3:12:1:3", ev, ts=NEW)], [_rec("3:12:1:3", True, "丙")])
+    assert len(W.newer_rulings(e, st, 12, T0)) == 1
+
+
+def test_unjudged_only_still_reports_one_line(tmp_path, monkeypatch):
+    e, st = _eng(tmp_path, monkeypatch, [_ev("3:12:2:5", _AI_NEI, ts=NEW)], [_rec("3:12:1:13b", True, "丙")])
+    lines: list[str] = []
+    e.log = lines.append
+    rep = RunReport(book="3", pipeline="p", steps=["char_decide"], pages=[12])
+    Engine._warn_skipped(e, st, 12, NS(ts=T0), rep)
+    d = rep.to_dict()
+    assert rep.stale_rulings == 0 and d["stale_rulings_unjudged"] == 1 and "stale_rulings" not in d
+    assert "另有 1 条" in lines[0] and "未判" in lines[0] and lines[0].lstrip().startswith("⚠ [stale_rulings]")
+
+
+def test_hook_error_is_logged_once(tmp_path, monkeypatch):
+    def boom(*a):
+        raise RuntimeError("x")
+    monkeypatch.setitem(stale_hooks._WARN, "char_decide", boom)
+    lines: list[str] = []
+    e = NS(log=lines.append)
+    rep = RunReport(book="3", pipeline="p", steps=["char_decide"], pages=[12, 13])
+    for pg in (12, 13):
+        Engine._warn_skipped(e, NS(spec=NS(id="char_decide")), pg, NS(ts=T0), rep)
+    assert len(lines) == 1 and "读裁定失败" in lines[0] and "RuntimeError" in lines[0]
+
+
+def test_event_read_failure_logged(tmp_path, monkeypatch, caplog):
+    def boom(*a, **k):
+        raise OSError("bad")
+    monkeypatch.setattr("open_guji_cv.feedback.events.EventLog", boom)
+    e = NS(book=NS(id="3"), store=NS(read_raw=lambda *a: {}))
+    with caplog.at_level("WARNING"):
+        assert W.newer_rulings(e, NS(spec=NS(id="char_decide")), 12, T0) == []
+        W.newer_rulings(e, NS(spec=NS(id="char_decide")), 13, T0)
+    assert sum("读裁定失败" in r.message for r in caplog.records) == 1       # 缓存住空表：一册只打一次
