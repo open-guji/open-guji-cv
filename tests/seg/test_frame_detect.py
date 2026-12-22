@@ -185,3 +185,17 @@ def test_link_frames_marks_page_edge():
     link_frames([NS(ok=True, col=1, chars=[head, NS(slot=2, sub="a", in_frame=None)]), NS(ok=True, col=2, chars=[NS(slot=1, sub="b", in_frame=None), tail])])
     assert head.in_frame["cont"] == "prev" and head.in_frame["pgedge"] == "prev"
     assert tail.in_frame["cont"] == "next" and tail.in_frame["pgedge"] == "next"
+
+def test_recall_finds_faint_offcenter_ring():
+    """康熙第3册 58:5:11 十三：拉直列图上圈线细淡、Hough 圆心偏几像素，首遍漏、二遍（circle_recall）要找回，且不丢首遍已有的。"""
+    import numpy as np
+    from pathlib import Path
+    from PIL import Image
+    from open_guji_cv.seg.frame_detect import detect_circles, _binar
+    g = np.array(Image.open(Path(__file__).parent.parent / "fixtures" / "frame_detect" / "kx03_p58_c5_faint_ring.png").convert("L"))
+    k = 1.08
+    b = _binar(g, k)
+    first = detect_circles(g, b, k, FrameDetectParams(circle_recall=False))
+    rec = detect_circles(g, b, k, FrameDetectParams(circle_recall=True))
+    assert len(first) == 0 and len(rec) == 1
+    assert abs(rec[0].cy - (1011 - 650)) < 12 and 70 <= rec[0].r <= 85
