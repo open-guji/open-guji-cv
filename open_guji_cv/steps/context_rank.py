@@ -155,7 +155,7 @@ def rank_cell(pool: list[tuple[str, float]], sem: dict[str, float] | None, w: fl
 class ContextRankStep(Step):
     spec = StepSpec(
         id="context_rank", title="4b 按上下文排序（候选）", version="0.1", unit="cell",
-        consumes=("glyph_match",), optional_consumes=("glyph_analyzer", "context_decision", "align_ref"),
+        consumes=("glyph_match",), optional_consumes=("glyph_analyzer", "context_decision", "align_ref", "glyph_final", "glyph_candidate_late"),
         optional_consumes_when=(("align_ref", "ref_guard"),),      # 只在 ref_guard 开着时读、进指纹；显式写 false 的册与加开关前逐位相同
         produces=("context_rank",),
         params=ContextRankParams,
@@ -167,7 +167,11 @@ class ContextRankStep(Step):
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: ContextRankParams = ctx.params_for(self)  # type: ignore[assignment]
         match = ctx.product("glyph_match", page)
-        fin = _opt(ctx, "glyph_analyzer", page)
+        # 按需 3c 的书（2026-12-22）：池读合并后的 glyph_final（它与 glyph_analyzer 同形），没触发 3c 的格不排、记 not_triggered
+        late = _opt(ctx, "glyph_candidate_late", page)
+        fin = _opt(ctx, "glyph_final", page) if late is not None else None
+        if fin is None:
+            fin = _opt(ctx, "glyph_analyzer", page)
         dec = _opt(ctx, "context_decision", page)
         fin_by = fin.by_id() if fin is not None else {}
         dec_by = ({r.id: r for c in dec.columns for r in c.chars} if dec is not None else {})
@@ -182,7 +186,8 @@ class ContextRankStep(Step):
         text = [t for _, _, t in seq]
         if lm is not None and hasattr(lm, "prefetch"):     # 先把本页要问的前后文成批算好（同长拼批，逐位不变；CV0 12-08）
             lm.prefetch([("".join(text[:i]), "".join(text[i + 1:])) for i, (_c, r, _t) in enumerate(seq)
-                         if not (r.verdict == "same" and r.char) and len(pool_of(r, fin_by.get(r.id))) >= 2])
+                         if not (r.verdict == "same" and r.char) and len(pool_of(r, fin_by.get(r.id))) >= 2
+                         and (late is None or late.expects(r.id, alt=False))])
         recs: dict[int, list[CtxRec]] = {}
         for i, (col, r, _t) in enumerate(seq):
             rec = CtxRec(id=r.id, slot=r.slot, sub=r.sub, ran=False)
@@ -190,7 +195,9 @@ class ContextRankStep(Step):
                 rec.why = "same"
             else:
                 pool = pool_of(r, fin_by.get(r.id))
-                if len(pool) < 2:
+                if late is not None and not late.expects(r.id, alt=False):
+                    rec.why = "not_triggered"           # 按需 3c 没给这格算候选：不是池不够，别与 pool<2 混
+                elif len(pool) < 2:
                     rec.why = "pool<2"
                 else:
                     sem = lm.sem("".join(text[:i]), "".join(text[i + 1:]), [c for c, _ in pool])

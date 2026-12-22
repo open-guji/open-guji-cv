@@ -98,6 +98,31 @@ def check_hard(eng, steps: list[str]) -> list[str]:
         msg = _l2_encoder_problem(_l2_models(eng))
         if msg:
             out.append(msg)
+    out.extend(_cand_ondemand_problems(eng, steps))
+    return out
+
+
+def _cand_ondemand_problems(eng, steps: list[str]) -> list[str]:
+    """3c 按需触发（glyph_candidate_late／glyph_final）的配置冲突（2026-12-22）：全格 3c 与按需二选一；
+    读 3c 的开关（read_3c、align_ref.fuzzy_replace）只认全格；按需版要 glyph_analyzer 与 glyph_final 同开。"""
+    out: list[str] = []
+    late = "glyph_candidate_late" in steps and bool(_params(eng, "glyph_candidate_late", "enabled"))
+    if not late:
+        return out
+    if "glyph_candidate" in steps and _params(eng, "glyph_candidate", "enabled"):
+        out.append("glyph_candidate（全格 3c）与 glyph_candidate_late（按需 3c）同时开着：二选一，按需书把 glyph_candidate.enabled 关掉")
+    for sid in ("align_ref", "context_decide", ADMIT_STEP_ACTIVE):
+        if sid in steps and _params(eng, sid, "read_3c"):
+            out.append(f"{sid}.read_3c 开着，但本书用按需 3c（稀疏产物）：读 3c 的放行只认全格 3c，关掉 read_3c 或改回全格")
+    if "align_ref" in steps and _params(eng, "align_ref", "fuzzy_replace"):
+        out.append("align_ref.fuzzy_replace 开着会隐藏读 3c，本书用按需 3c（稀疏产物）：关掉 fuzzy_replace 或改回全格")
+    if "glyph_analyzer" in steps and not _params(eng, "glyph_analyzer", "enabled"):
+        out.append("glyph_candidate_late 开着但 glyph_analyzer 没开：按需候选没有地方并入")
+    if not (("glyph_final" in steps) and _params(eng, "glyph_final", "enabled")):
+        out.append("glyph_candidate_late 开着但 glyph_final 没开：按需候选不会并进最终 cands")
+    msg = _glyph_candidate_missing()
+    if msg:
+        out.append(msg)
     return out
 
 

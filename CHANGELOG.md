@@ -12,6 +12,8 @@
 
 ## [未发版]
 
+- PATCH（CV3 12-22，3c 按需触发；**指纹变更：无**——两个新步缺省关、旧产物 trigger 为 None 不落盘；`context_rank` 只多两个缺席时不进指纹的可选上游）：新 kind／步 `glyph_candidate_late`（定字 char_decide 之后只给「未放行＋走弱通道」的格算 3c，产物 `PageCand.trigger={rule,ids,alt_ids,n_cells}`，判缺一律走 `PageCand.expects()`）与 `glyph_final`（按需 3c 并进收尾，同一 merge_cell 重合，产物同 FinalRec）；`context_rank` 挪到 glyph_final 之后，按需书读合并结果，没触发的格记 `why=not_triggered`；预检 `check_hard` 加按需 3c 冲突（与全格二选一、read_3c／fuzzy_replace 拒稀疏、analyzer／final 要同开）。朱楓林集 1 四页重放：触发 7.7%，触发格与全格 3c 逐格相同。方案与口径见 ai-team domain/CV/CV3/3c按需触发-2026-12-21/3c规则.md。
+- PATCH（CV4 12-22，三国志 己已巳错放 29 格，对所有书生效；**指纹变更：char_decide 起过期（`utils/ji_yi_si_clf` 代码哈希、`config/groups/jys/rules.yaml`），jys 组 L1 规则改动；只会放→审或改成对的字，翻转清单见 ai-team `domain/CV/CV4/三国志己已巳错放成因-2026-12-22/`**；应随 v0.12.13，不进 v0.12.12）：①「前天干→巳」加干支合法性——天干＋巳只有 乙丁辛癸 成干支；「戊己校尉／戊己土」戊＋◎ 判己；甲丙庚壬＋◎ 只排除巳、不判己；②删规则 `jys-已+不有稱先屬在言引別别編全入改`（三国志放 57 错 6）；③「已經类」去掉 故／非（放 162 错 3，全是 已+故／非）。三国志 1112 格已放行己已巳回放：放→审 67（约 17 是错放，约 50 是对的已+有／在被连带退回，靠 L2／near-wenyi 接）、换字 10（戊己 巳→己 9 格＋11:147:5:16 巳→已，全对）；汉书 10／30 册 2＋4、后汉书 05／20 册 2＋1、史記 03 册 2、全唐文 031 册 4 放→审。
 - PATCH（CV1 12-22，SGW 看图 003 p25 判 recenter 变差；**指纹变更：border_detect 起过期**，只对开着 `col_ink_recenter` 的册＋触发页，`INK_CENTER_REV` 5→6）：`seg.ink_center` 加判据——内界行里斜率与页中位斜率相差 ≤0.01 的占比 >0.8（旧线大体一致、只有个别离群；003 p25 14 条里 3 条离群）且列宽没出带时不整页重定。全上古文 023 的 21 个目标页逐位同 rev 5（竖线 0 变），001 p137 仍重定，003 p25 不再动。001、003 全册按缺省只各有 1 页满足 recenter 触发，SGW 报的 001 70 页／003 39 页竖线差不是 recenter（CV1 本机复现不了，来源待查）。
 
 - PATCH（CV2 12-22，对所有书生效；**指纹变更：row_segment 起过期**，缺省开 `blank_column_bars`，写 false 关）：空栏列判空先去掉细长竖条连通墨（界行残段、虚线框边，宽 ≤0.13 字宽且高 ≥0.6 字宽，或高 ≥1.2 字宽且笔画填充 <0.3），去竖条后判空的列即使弹性 DP 有解也出空格网（列旗 `blank_column`，去掉 `layout_frame_junk` 旗）；此前这类列中间的竖线被表认成字、cell_shrink 切成字块出待审卡（汉书 27:119:6，汉书01线）。
