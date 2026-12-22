@@ -175,6 +175,9 @@ _DUMP_DROP_HASH: tuple = (
     (lambda p: not p.ref_lib_coord_dissent, ("ref_lib_coord_dissent",)),
     (lambda p: p.ref_hint_dissent, ("ref_hint_dissent",)),   # 缺省开（2026-12-15 CV3）：没写或写 true 的册指纹不变
     (lambda p: p.context_hint_dissent, ("context_hint_dissent",)),   # 缺省开（2026-12-22 CV4）：没写或写 true 的册指纹不变
+    (lambda p: p.near_agree_veto, ("near_agree_veto",)),
+    (lambda p: p.near_agree_groups == ("ts",), ("near_agree_groups",)),
+    (lambda p: p.near_agree_solvers == ("bars",), ("near_agree_solvers",)),   # 缺省开（2026-12-22 CV4）：没写或写 true 的册指纹不变
     (lambda p: not p.solo_coord_dissent, ("solo_coord_dissent",)),
     (lambda p: not p.human_unbound_shift_ok, ("human_unbound_shift_ok",)),
     (lambda p: not p.group_flow_ctx_agree, ("group_flow_ctx_agree",)),

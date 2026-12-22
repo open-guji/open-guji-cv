@@ -807,6 +807,52 @@ def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_
     return n
 
 
+def near_agree_pass(ctx: RunContext, page: int, out: list, p: SeedAdmitParams) -> int:
+    """3b 近字组量形结论冲突闸（只降级，`SeedAdmitParams.near_agree_veto`，缺省开）。→ 降级格数。已放行、非人裁的格，放行字 c 在 3b `glyph_near`
+    某近字组（`near_agree_groups`，缺省 ts＝土士）的候选里（`sims`），而该组**量形解法**（`near_agree_solvers`，缺省 bars＝上下横长比，
+    只认 `agree`）的结论是另一个字 X（语义不同，异体不算）→ 退回待审：doubt `near_agree_conflict`（待审原因落 near_form_guard），
+    `evidence.near_agree={group, char, solver, score, method}`。成因：库首位在近字组里只差零点零几（饱和后是噪声）、再叠上参校字，两路「互证」放了，
+    3b 的量形结论却没人理（001:166:1:7 图是士、放成土）。不认 `ids`（结构码）解法：全册 13 个包里它与放行字冲突 400 余格，抽看的 ts／ss 都是 3b 错
+    （土／十 放对）；ss_bars 对 十 也常说士。只认主切法列（3b 只算主切法）；读不到 3b 当没有；人裁不动。只收紧，不增加放行。"""
+    cand = {rec.id: rec for col in out for rec in (col.chars or [])
+            if rec.admit and rec.char and rec.provenance != "human" and rec.channel != "human" and rec.channel}
+    if not cand:
+        return 0
+    pn = _opt(ctx, "glyph_near", page)
+    if pn is None:
+        return 0
+    alt = ctx.alt_cols(page) if hasattr(ctx, "alt_cols") else frozenset()
+    skip = {rec.id for col in out if col.col in alt for rec in (col.chars or [])}
+    from ..clustering.variants import VariantMap
+    sem = VariantMap.load(p.variants or None).semantic
+    groups, solvers = set(p.near_agree_groups), set(p.near_agree_solvers)
+    n = 0
+    hits: list[str] = []
+    for cn in getattr(pn, "columns", None) or []:
+        for nr in cn.chars or []:
+            rec = cand.get(nr.id)
+            if rec is None or rec.id in skip or not rec.admit or nr.group not in groups:
+                continue
+            for mo in nr.methods or []:
+                ev = mo.evidence or {}
+                if "error" in ev or rec.char not in (mo.sims or {}):          # 放行字不在这个组的候选里：不是同组另一个字
+                    continue
+                hit = next((s for s in (ev.get("solvers") or []) if len(s) >= 4 and s[3] == "agree" and s[0] in solvers and s[1]
+                            and s[1] != rec.char and sem(s[1]) != sem(rec.char)), None)
+                if hit is None:
+                    continue
+                _demote(rec, "near_agree")
+                rec.evidence = {**(rec.evidence or {}), "near_agree": {"group": nr.group, "char": hit[1], "solver": hit[0], "score": hit[2], "method": mo.method}}
+                rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["near_agree_conflict"]))
+                hits.append(f"{rec.id}「{rec.char}」≠3b {nr.group}.{hit[0]}:{hit[1]}")
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                n += 1
+                break
+    if hits:
+        ctx.log(f"seed_admit p{page}: 3b 近字组量形冲突闸 {len(hits)} 格退回待审（doubt near_agree_conflict）：{'；'.join(hits)}")
+    return n
+
+
 def _hold_rec(f) -> dict:
     """拦截格记进 evidence.foreign_ink 的字典；列端带框档（`end_hold`）另带 end_rows，细分写 frame_residue。"""
     d = {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}

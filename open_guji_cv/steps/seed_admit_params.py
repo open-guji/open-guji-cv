@@ -1093,6 +1093,16 @@ class SeedAdmitParams(BaseModel):
     缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁、放行字是 一二三丁 且字框形状像框线残段的格退回待审（`_flat_bar_pass`，在字框几何闸之后）：
     框高 <0.10×本侧格高中位数（thin）、本侧列端且 <0.15×（lane_end）、宽 <0.6×格宽中位数（narrow）、宽高比 >9（long_bar）；本侧不足 4 格不判。
     判据全是相对比值，不分书（另有 `thick_bar`：文意通道放行、无整理本字、宽高比 >2.5 且墨比 ≥0.4 的黑条，2026-12-22，001 页下缘黑条被放成「一」）。待审原因归 seg_defect（细分 frame_residue），疑问码 `flat_bar`。回放与误拦数见 `doc/4-定字/扁条闸.md`。"""
+    near_agree_veto: bool = True
+    """3b 近字组量形冲突闸（CV4 2026-12-22，CV3 核 001 换字形库 g13→g14 的存疑格）：缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁的格，
+    放行字在 `near_agree_groups` 的 3b 近字组候选里，而该组量形解法 `near_agree_solvers`（上下横长比 bars）的 `agree` 结论是同组另一个字（语义不同，异体不算）
+    → 退回待审（`near_agree_pass`；疑问码 `near_agree_conflict`，待审原因落 near_form_guard）。依据：001 g14 放行格里 3b 结论与放行字冲突 12 格，看图只有
+    166:1:7（图是士、放成土，bars 士 0.17）真错，134:11:12 是切并的格（不归本闸）；其余是 3b 的 ids／ss_bars 解法说错（土、十 放对）。13 个包（001/002/004、康熙03、
+    后汉书01/05、汉书13/23、脉经2–6）按「bars 量形解法」只命中 166:1:7 一格，其余 0。不认 ids 解法（冲突 400 余格几乎全是 3b 错或异体）。只认主切法列；人裁不动；只收紧。"""
+    near_agree_groups: tuple[str, ...] = ("ts",)
+    """`near_agree_veto` 管的 3b 近字组 id（缺省 ts＝土士；只有证据支持的组才进表，未列的组不判，日曰、未末、己已巳这类只走文意的组不在其内）。"""
+    near_agree_solvers: tuple[str, ...] = ("bars",)
+    """`near_agree_veto` 认的 3b 量形解法名（缺省 bars；`ids` 不认）。"""
     alt_noref_hold: bool = True
     """备选列无对位字闸（CV4 2026-12-22，脉经备选列放行格看图；用户令「修复要对所有书生效」）：缺省**开**（关写 `false`；缺省不进参数 dump）。
     选定的备选列（`PageAdmit.alt_cols`）里，已放行、非人裁、走不看整理本的通道（iron／match_solo／coord_fallback／group_flow／context）的格，
