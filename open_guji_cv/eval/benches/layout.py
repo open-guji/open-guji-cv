@@ -315,6 +315,7 @@ register(BenchSpec(
     id="layout", title="1b 版框界行（界行偏差、框、列数、页型）", steps=("border_detect", "border_detect_gate"),
     owner="CV1", gold=_G, needs=("gold", "config", "code", "raw"), primary="line_ok_rate", primary_dir="min",
     run=run_layout, score=score_layout, guards=(Guard("wrong_skip", "max", 0), Guard("flip_worse", "max", 0)),
+    score_rev=2,  # 2：金标框型 none 的边不计框线位置偏差，只计框型（CV1 12-22，脈經 mj01:4／全唐文 qtw060:93 封面空白页；top/bottom_frame_p95 不可与旧值直比，旧基线按新算法重标）
     suites=("layout", "layout-change"), args={"pipeline": "管线（缺省 guji_default）", "keep": "排查用：把现跑产物拷到这个目录"}, plan=plan_layout))
 
 register(BenchSpec(
