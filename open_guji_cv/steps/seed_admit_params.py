@@ -989,6 +989,11 @@ class SeedAdmitParams(BaseModel):
     variant_tie_gap_witness3: float = 1.0
     """`variant_tie_gap` 的 witness3 通道专用值（CV3 分段抽样：witness3 放整理本字的异体对，分差 ≤0.003／0.003–0.01／0.01–0.03／整理本字掉出前五各段放错都约一半）：
     缺省 1.0＝witness3 不看分差全退（含整理本字掉出候选）；其余写法同 `variant_tie_gap`。缺省值不进参数 dump。"""
+    alt_select_skip_held: bool = True
+    """备选切法选列比待审数时，不把收紧闸退下来的格算待审（CV4 2026-12-22）：`evidence.demoted_from.by` 是 variant_tie／iron_near_pair／ref_diff_hold，
+    或 `evidence.lane_skip.why` 是 variant_emb／weak_variant／near_pair 的待审格（`seed_admit_altcut.tighten_held`）。放行率（不分行参照页）按「放行」算。
+    理由：新增的只退待审闸会改变主切法的待审数，间接触发「备选少至少 2 个待审就换备选列」，造成换字或审→放（脉经1 1:48:8:13 疾→喉）；
+    有了这条，收紧闸只能放→审、不会换列。缺省开、缺省值不进参数 dump。"""
     variant_lane_weak_hold: bool = True
     """按整理本放行异体对的通道（`edge_pair`、`follow_ref_variants` 路径）遇「库 unsure＋上下文 margin 不足＋replace_align」三条同时在时不放（CV4 2026-12-22，
     脉经1 1:48:8:13 金标疾、放成喉：库首位㗋 cov 0.9715 但 verdict unsure，上下文 margin 0.55 不足，整理本按替换对齐）。

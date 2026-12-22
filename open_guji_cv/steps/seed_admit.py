@@ -557,7 +557,8 @@ class SeedAdmitStep(Step):
             chars_alt = AltView(ctx).product("char_index", page)
         pick_kw = dict(require_matched=ctx.params_for(self).alt_require_matched,
                        backed_gain=ctx.params_for(self).alt_backed_gain,
-                       note_region=ctx.params_for(self).alt_note_region)
+                       note_region=ctx.params_for(self).alt_note_region,
+                       skip_held=ctx.params_for(self).alt_select_skip_held)
         _trace: list = []
         chosen = _pick_alt_cols(cand, sel_main, sel_alt, ctx.product("align_ref", page), ref_alt,
                                 _opt_product(ctx, "char_index", page), chars_alt, trace=_trace, **pick_kw)
@@ -603,7 +604,7 @@ class SeedAdmitStep(Step):
                 for c in got:
                     options.setdefault(c, []).append((aid, sel_x, ref_x))
             from .seed_admit_altcut import best_alt_per_col
-            best = best_alt_per_col(options, main, ref_main)
+            best = best_alt_per_col(options, main, ref_main, skip_held=_pp.alt_select_skip_held)
             if _pp.alt_pick_swap:
                 final_map = best
             else:
