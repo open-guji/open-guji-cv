@@ -77,6 +77,11 @@ class BorderDetectGateParams(BaseModel):
     缺省关，关时不进参数 dump、manifest 不出 `table_grid` 键，产物与加字段前逐字节相同。只认 `page_kinds`，不自动认表页。
     `table_cols`（按列点名）暂不处理（第二期）。"""
 
+    table_grid_cross_band_pages: list[int | str] = []
+    """列式表页（新唐书历志等：竖线列＋稀疏分段线、密排字列里穿字假线多）点名开线检的「跨带对齐降级」（CV1 12-22，CV0 定：页型仍是 `table`，
+    不新增页型；`impl/table/grid.export(cross_band=True)`，判据见 doc/formats/table_grid.md）。只在 `table_grid` 开着、且该页被 `table_pages` 点名时有效。
+    由书线看图点名页，不做自动识别（B1 上史記年表／汉书侯表 16/120 页会被成片误降）。写法同 `table_pages`。缺省空，空时不进参数 dump。"""
+
     cover_pages: list[int | str] = []
     """册配置点名的书衣／封面页（SJ 建议，2026-11-04）：不论页型规则判成什么，一律记页型 `cover`、整页跳过
     （reject `page_type_skip`），manifest 记 flag `page_type_cover`；网站按页型 `cover` 出占位（同自动判出的封面）。
@@ -111,13 +116,15 @@ class BorderDetectGateParams(BaseModel):
             d.pop("table_pages", None)
         if isinstance(d, dict) and not self.cover_pages:
             d.pop("cover_pages", None)
+        if isinstance(d, dict) and not self.table_grid_cross_band_pages:
+            d.pop("table_grid_cross_band_pages", None)
         if isinstance(d, dict) and not self.table_grid:
             d.pop("table_grid", None)
         return d
 
 
 
-def _table_grid_of(raw, flags: list[str]) -> dict | None:
+def _table_grid_of(raw, flags: list[str], cross_band: bool = False) -> dict | None:
     """表格页线检（`impl/table/grid`）。失败（无版框、异常）返回 None 并往 flags 记 `table_grid_failed`——
     这页照旧整页跳过，但不许静默：旗进待审清单（CV0 合审 A3）。`declared=True`：表册页上没有 table 带时整条带出 band。"""
     import numpy as np
@@ -125,7 +132,7 @@ def _table_grid_of(raw, flags: list[str]) -> dict | None:
     g = np.asarray(raw)
     g = g if g.ndim == 2 else g.mean(axis=2)
     try:
-        tg = export(g.astype(np.uint8), declared=True)
+        tg = export(g.astype(np.uint8), declared=True, cross_band=cross_band)
     except Exception as ex:  # noqa: BLE001 —— 线检异常不能拖垮整页，记旗即可
         flags.append(f"table_grid_failed：线检异常 {type(ex).__name__}，这页照旧整页跳过")
         return None
@@ -330,7 +337,7 @@ class BorderDetectGateStep(Step):
 
         table_grid = None
         if p.table_grid and table_from:
-            table_grid = _table_grid_of(raw, flags)
+            table_grid = _table_grid_of(raw, flags, page in set(_expand_pages(p.table_grid_cross_band_pages)))
         return {"border_detect_gate_manifest": BorderDetectGateManifest(
             page=page, admitted=not reject, reject=reject, flags=flags,
             table_grid=table_grid,

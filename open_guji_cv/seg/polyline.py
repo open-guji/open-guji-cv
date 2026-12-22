@@ -456,7 +456,8 @@ def fit_vlines_polyline(mask: np.ndarray, top: HLine, bottom: HLine,
 
 
 def fix_bend_outliers(verticals: list[VLine], straight: list[VLine], top: HLine, bottom: HLine,
-                      binm: np.ndarray, outlier_px: float) -> tuple[list[VLine], int]:
+                      binm: np.ndarray, outlier_px: float,
+                      filled: list[bool] | None = None) -> tuple[list[VLine], int]:
     """同页离群护栏（`border_detect.bend_outlier_px`，2026-12-22，CV1）。折线拟合之后、按**拟合前的直线**
     （`straight`）量每条线四个折点的位移（折线 − 直线，没弯的线位移 0），同页的线是一起弯的，
     所以某条**内线**的位移跟同页中位位移差 > `outlier_px`，说明这条线被字笔画勾走了
@@ -486,6 +487,10 @@ def fix_bend_outliers(verticals: list[VLine], straight: list[VLine], top: HLine,
         shifts.append([v.x_at(y) - s.x_at(y) for y in ky])
     arr = np.array(shifts)
     med = np.median(arr, axis=0)
+    # 直线自己跟同页其它直线是否平行：各折点相对本线中高处的偏移，跟同页中位偏移差 > 半个阈值＝这条直线本身歪了
+    # （斜率拟错，如脈經 mj01:47 第 7 线直线位 1027→972 而邻线平直），折线把它掰回来是对的，不能退回直线
+    par = np.array([[st.x_at(y) - st.x_at(h / 2.0) for y in ky] for st, ky in zip(straight, kys)])
+    par_med = np.median(par, axis=0)
     out = list(verticals)
     changed = 0
     for i in range(1, n - 1):                       # 外框线本来就可以跟内线不一起弯（粗条、黑边）
@@ -498,7 +503,7 @@ def fix_bend_outliers(verticals: list[VLine], straight: list[VLine], top: HLine,
         for j in range(4):                          # 只改离群的折点，其余折点保留（真印线那一段不被牵动）
             if dev[j] <= outlier_px:
                 continue
-            real = False
+            real = bool(abs(par[i][j] - par_med[j]) > 0.5 * outlier_px) and not (filled and filled[i])   # 直线本身歪了：保留折线（插值线的直线位是按邻线内插的、不算「拟错」，不走这条）
             for a_, c_ in ((ky[j - 1], ky[j]) if j > 0 else (None, None), (ky[j], ky[j + 1]) if j < 3 else (None, None)):
                 if a_ is None:
                     continue

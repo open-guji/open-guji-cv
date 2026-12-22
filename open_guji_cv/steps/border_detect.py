@@ -548,7 +548,8 @@ class BorderDetectParams(BaseModel):
     缺省关，不进参数 dump；按页开用 `page_switches`（step=border_detect，set={"edge_half_first": true}）。"""
     col_kind_pages: dict[int, dict[int, str]] = {}
     """人核列类型钉（v0.12，CV1 12-15，页缘半版心／卷尾题列等第一步认不出的非正文列）：`{页: {列号: "banxin"}}`，列号＝`line_index` 的列位（1 起、右→左，含 split 的两半各占一号）。
-    钉到的列 `line_index.kind=banxin`，下游同版心一路不切；只认 `banxin`，别的值报错。缺省空、空时不进参数 dump，产物逐字节不变。"""
+    钉到的列 `line_index.kind=banxin`，下游同版心一路不切；也认 `body`（12-22，CV2 汉书 05–11 改 table_cols 时表旁正文列第一步判不出类型、下游 `non_body_column` 不放行：按页强指为正文列，`line_index.kind=body`；
+    只对点名页的点名列生效，不改自动判列型的规则）；别的值报错。缺省空、空时不进参数 dump，产物逐字节不变。"""
     expected_cols_pages: dict[int, int] = {}
     """按页列数（2026-11-12，殿本 vol01 p100：图上 10 列、版框只探出 9 列，参校本质检）：`{页: 本页列数}`，覆盖册级 `expected_cols`。
     职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
@@ -934,7 +935,7 @@ class BorderDetectStep(Step):
             from ..seg.polyline import fix_bend_outliers      # 同页离群折线退回同页中位位移（见 bend_outlier_px）
             res.verticals, _n_out = fix_bend_outliers(res.verticals, list(res.verticals_straight), res.top,
                                                       res.bottom, (gray < max(p.ink_threshold, 140)).astype(np.uint8),
-                                                      float(p.bend_outlier_px))
+                                                      float(p.bend_outlier_px), list(res.vline_filled) if res.vline_filled else None)
         if page in p.vline_overrides:
             _apply_vline_override(res, p.vline_overrides[page], **({"chord_slope": True} if p.vline_track else {}),
                                   **({"robust_slope": True} if p.vline_override_robust_slope else {}))
@@ -1007,13 +1008,14 @@ class BorderDetectStep(Step):
                     ln.flags.append("crop_fix：假竖线劈列，已并回一列")
         pinned_kind = p.col_kind_pages.get(page) or {}
         if pinned_kind:
-            bad = {k: v for k, v in pinned_kind.items() if v != "banxin"}
+            bad = {k: v for k, v in pinned_kind.items() if v not in ("banxin", "body")}
             if bad:
-                raise ValueError(f"col_kind_pages[{page}] 只认 banxin：{bad}")
+                raise ValueError(f"col_kind_pages[{page}] 只认 banxin／body：{bad}")
             for ln in lines:
                 if ln.col in pinned_kind:
-                    ln.kind = "banxin"
-                    ln.flags.append("col_kind_pinned：人核列类型钉（col_kind_pages），本列按版心不切")
+                    ln.kind = pinned_kind[ln.col]
+                    ln.flags.append("col_kind_pinned：人核列类型钉（col_kind_pages），本列按版心不切" if ln.kind == "banxin"
+                                    else "col_kind_pinned：人核列类型钉（col_kind_pages），本列强指为正文列")
         if edge_first and lines:
             for ln in lines:
                 if ln.col == edge_first["banxin"]:

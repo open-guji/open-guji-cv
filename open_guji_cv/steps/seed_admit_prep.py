@@ -19,7 +19,7 @@ from ..variant_ledger import BookLedger
 from ..core.step import RunContext
 from .decide import _opt, open_set_claims, open_set_unsure, text_refs as _text_refs_of
 from .seed_admit_common import PatchUnavailable, _log
-from .seed_admit_groups import _human_machine_rule_ids, _lib_cell_sims, _human_relabeled_at, _human_shapes, set_vis_skip_human as _set_vis_skip_human
+from .seed_admit_groups import _human_lib_ts, _human_machine_rule_ids, _lib_cell_sims, _human_relabeled_at, _human_shapes, set_vis_skip_human as _set_vis_skip_human
 from .seed_admit_page_params import accuracy_page_params, no_ref_page_params
 from .seed_admit_params import SeedAdmitParams
 from .seed_admit_pick import (
@@ -34,23 +34,40 @@ from .seed_admit_pick import (
 
 
 
-def lib_event_conflicts(human_shapes: dict, human_texts: dict, human_voided: dict, semantic, machine_keys=frozenset()) -> tuple[set, dict]:
+def lib_event_conflicts(human_shapes: dict, human_texts: dict, human_voided: dict, semantic, machine_keys=frozenset(),
+                        same_image=frozenset(), human_at=None, lib_ts=None) -> tuple[set, dict]:
     """格上的事件人裁与字形库同一刻例的人裁字（语义不同，码位归一按 `semantic`）冲突时怎么办。→ (要从 human_shapes 摘掉的格, 退待审的 human_lost 条目)。
 
-    ① 格上有效的人裁（`human_texts`）优先、照放：库里那条摘掉（`human_shapes` 里不再有它，格按事件字放行），只作冲突清单，不影响这格；
-    ② 格人裁已被库的撤下／改标标记作废（`human_voided`）、库里另有人裁字：
-       - 库刻例是真人裁（不在 `machine_keys`）：同图（③已核）且更晚，算同格两条人裁取最新 → 库字，照放，不写冲突（全唐文104:50:1:21 訏→訝，用户 11-17 看图改标）；
-       - 库刻例其实是机器规则改标（`machine_keys`，如 selfcheck-1128:auto_rule 回填成 human）：压不过格人裁，格人裁又已被它作废 → 退待审（entry 带 `conflict`，候选＝两边的字）。
-    `machine_keys`：现格号集合（库刻例来路是机器规则的）。"""
+    ① 格上有效的人裁（`human_texts`）与库字不同：
+       - 库刻例的图对不上本格（不在 `same_image`）／库刻例是机器规则改标（`machine_keys`）：库那条不是针对这格的人裁，摘掉，格人裁照放（只进冲突清单）；
+       - 库刻例是同图的真人裁：比先后（库 `lib_ts`、格 `human_at` 的 ts，前 19 位）——库更晚→库字照放（史記01:32:2:9：用户 11-30 看图把 告 改成 竣）；
+         库更早→格人裁照放；任一时刻缺／相等＝分不出先后 → 退待审（entry 带 `conflict`，候选＝两边的字）。
+    ② 格人裁已被库的撤下／改标标记作废（`human_voided`）、库里另有人裁字：库刻例是真人裁（同图已由③核）→ 算同格两条人裁取最新，库字照放（全唐文104:50:1:21 訏→訝）；
+       库刻例其实是机器规则改标 → 压不过格人裁、格人裁又被它作废 → 退待审。
+    `machine_keys`／`same_image`：现格号集合；`same_image` 缺省空＝都按「图对不上」处理。"""
     drop: set = set()
     lost: dict = {}
+    human_at = human_at or {}
+    lib_ts = lib_ts or {}
     for k, lib in human_shapes.items():
         if not lib:
             continue
         if k in human_texts:
             ev_ch = human_texts[k]
-            if ev_ch and semantic(ev_ch) != semantic(lib):
+            if not ev_ch or semantic(ev_ch) == semantic(lib):
+                continue
+            if k not in same_image or k in machine_keys:
                 drop.add(k)
+                continue
+            ev_ts = str((human_at.get(k) or {}).get("ts") or "")[:19]
+            lt = str(lib_ts.get(k) or "")[:19]
+            if ev_ts and lt and lt > ev_ts:
+                continue                    # 库更晚：库字照放（human_texts 压不过 human_shapes：放行取库字）
+            if ev_ts and lt and lt < ev_ts:
+                drop.add(k)
+                continue
+            ev_ref = human_at.get(k) or {}
+            lost[k] = {"char": ev_ch, "status": "lib_conflict:same_image_unordered", "event": ev_ref.get("event"), "conflict": True, "other": lib}
         elif k in human_voided and k in machine_keys:
             v = human_voided[k]
             ev_ch = v.get("char")
@@ -91,13 +108,16 @@ def prepare_verdicts(ctx, page, *, self):
         # 按入库时的编号记的人裁，先过绑定表找回现在对应的格（总览/15；重切后挂错格的根治）
         from ..feedback.bindings import rebind_library_shapes
         _lib_origin: dict = {}
+        _same_img = None             # None＝没核图，库刻例都按「同图」（p.human_lib_cell_check 关）
         human_shapes = rebind_library_shapes(
             ctx.book.id, human_shapes, lost=_lost_lib, origin=_lib_origin,
+            lib_ts=_human_lib_ts(p.db_path), machine=_human_machine_rule_ids(p.db_path),
             relabeled_at=_human_relabeled_at(p.db_path), **({"by_u": ("prefer" if p.human_u_prefer else True)} if p.human_by_u else {}))
         # 库里的人裁刻例按「格号」记；重切后格号可能指到别的字。库里存的图对不上现格字块的，不当本格人裁（CV4 12-22，殿本01:87:5:2、史記03 9 格）
         if p.human_lib_cell_check and human_shapes:
             _sims = _lib_cell_sims(ctx, page, p.db_path, human_shapes, _lib_origin)
             _foreign = {k: v for k, v in _sims.items() if v < p.human_lib_cell_sim}
+            _same_img = {k for k, v in _sims.items() if v >= p.human_lib_cell_sim}
             if _foreign:
                 _log.info("human_lib_cell_check: p%s 库人裁刻例图与现格不符 %d 格不当本格人裁：%s", page, len(_foreign),
                           {k: round(v, 2) for k, v in list(_foreign.items())[:8]})
@@ -112,11 +132,12 @@ def prepare_verdicts(ctx, page, *, self):
     ai_veto: dict = {}         # 同格最新一条是 AI 判「不对」（level=ai 的 not_a_char）的格（CV4 12-21，字貫册3 单横错放；`_ai_veto_pass` 退回待审）
     seed_cells: dict = {}      # 现役字是冷启动种子的格（不算人裁，provenance=seed；CV4 12-14，GM3 口径 A）
     human_voided: dict = {}    # 因字形库撤下／改标标记而作废的格人裁（CV4 12-22，人裁与库刻例冲突）
+    human_at: dict = {}        # 现役格人裁的时刻
     human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True),
                                skipped=human_skip, nochar=human_nochar, seeds=seed_cells, ai_veto=ai_veto,
-                               voided=human_voided, **_sfr)
+                               voided=human_voided, human_at=human_at, **_sfr)
                    if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, seeds=seed_cells, ai_veto=ai_veto,
-                                                                                voided=human_voided, **_sfr)
+                                                                                voided=human_voided, human_at=human_at, **_sfr)
                    if p.use_human_verdicts else {})
     # 只管格号变了的：原编号仍是现格号的，排除名单（按事件原编号记）照旧命中，结果与改前相同
     human_nochar = {k: h for k, h in human_nochar.items() if k != h.get("orig")}
@@ -140,8 +161,12 @@ def prepare_verdicts(ctx, page, *, self):
         # 格人裁已被库的撤下／改标标记作废、库里另有人裁字 → 退待审（复用 `_human_unbound_pass`，entry 带 conflict 标记）。见 `lib_event_conflicts`。
         if human_shapes:
             _mach = _human_machine_rule_ids(p.db_path)
-            _drop, _lib_conf = lib_event_conflicts(human_shapes, human_texts, human_voided, vmap.semantic,
-                                                   frozenset(nk for nk in human_shapes if _lib_origin.get(nk, nk) in _mach))
+            _lts = _human_lib_ts(p.db_path)
+            _drop, _lib_conf = lib_event_conflicts(
+                human_shapes, human_texts, human_voided, vmap.semantic,
+                frozenset(nk for nk in human_shapes if _lib_origin.get(nk, nk) in _mach),
+                same_image=(frozenset(human_shapes) if _same_img is None else frozenset(_same_img)),
+                human_at=human_at, lib_ts={nk: _lts.get(_lib_origin.get(nk, nk), "") for nk in human_shapes})
             for k in _drop:
                 human_shapes.pop(k, None)
             human_lost.update(_lib_conf)

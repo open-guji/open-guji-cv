@@ -117,3 +117,43 @@ def test_machine_rule_batches(tmp_path):
         c.execute("INSERT INTO admissions VALUES (?,?,?,?,?)", (iid, "字", "human", json.dumps({"batch": batch}), "2026-11-28"))
     c.commit(); c.close()
     assert _human_machine_rule_ids(p) == frozenset({"004:1:1:1", "004:1:1:3"})
+
+
+def test_same_image_real_human_library_later_wins():
+    # 史記01:32:2:9：格人裁「告」(10-28)，库里同图的真人裁「竣」(11-30 Sheldon 看图改)更晚 → 库字照放，不摘、不退
+    k = "01:32:2:9"
+    drop, lost = lib_event_conflicts({k: "竣"}, {k: "告"}, {}, _sem, same_image={k},
+                                     human_at={k: {"ts": "2026-10-28T22:57:12Z", "event": "e1"}}, lib_ts={k: "2026-11-30T23:52:39"})
+    assert drop == set() and lost == {}
+
+
+def test_same_image_real_human_library_earlier_event_wins():
+    k = "a:1:1:1"
+    drop, lost = lib_event_conflicts({k: "甲"}, {k: "乙"}, {}, _sem, same_image={k},
+                                     human_at={k: {"ts": "2026-11-30T00:00:00Z", "event": "e1"}}, lib_ts={k: "2026-10-28T00:00:00"})
+    assert drop == {k} and lost == {}
+
+
+def test_same_image_unordered_goes_to_review():
+    k = "a:1:1:2"
+    drop, lost = lib_event_conflicts({k: "甲"}, {k: "乙"}, {}, _sem, same_image={k}, human_at={k: {"ts": "", "event": "e1"}}, lib_ts={})
+    assert drop == set() and lost[k]["conflict"] and lost[k]["other"] == "甲" and lost[k]["char"] == "乙"
+
+
+def test_same_image_machine_library_event_wins():
+    k = "a:1:1:3"
+    drop, lost = lib_event_conflicts({k: "甲"}, {k: "乙"}, {}, _sem, machine_keys={k}, same_image={k},
+                                     human_at={k: {"ts": "2026-11-30T00:00:00Z"}}, lib_ts={k: "2026-12-01T00:00:00"})
+    assert drop == {k} and lost == {}
+
+
+def test_human_lib_ts_prefers_evidence_ts(tmp_path):
+    import json
+    from open_guji_cv.steps.seed_admit_groups import _human_lib_ts
+    p = str(tmp_path / "g.db")
+    c = sqlite3.connect(p)
+    c.execute("CREATE TABLE admissions (instance_id TEXT PRIMARY KEY, char TEXT, provenance TEXT, evidence TEXT, admitted_at TEXT)")
+    c.execute("INSERT INTO admissions VALUES ('v2:01:1:1:1','甲','human',?,?)", (json.dumps({"ts": "2026-10-31T07:56:39Z"}), "2026-11-26T20:08:55+00:00"))
+    c.execute("INSERT INTO admissions VALUES ('v2:01:1:1:2','乙','human',?,?)", (json.dumps({"batch": "x"}), "2026-11-26T20:08:55+00:00"))
+    c.commit(); c.close()
+    assert _human_lib_ts(p) == {"01:1:1:1": "2026-10-31T07:56:39", "01:1:1:2": "2026-11-26T20:08:55"}

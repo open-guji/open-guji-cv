@@ -1087,7 +1087,7 @@ class SeedAdmitParams(BaseModel):
     """扁条闸（CV4 2026-12-21，字貫册3 单横错放：机器放行 197 格一／二／丁，AI 整列复核判 63 格不是字——框顶线、列端扁条、书名框顶边；用户令「修复要对所有书生效」）：
     缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁、放行字是 一二三丁 且字框形状像框线残段的格退回待审（`_flat_bar_pass`，在字框几何闸之后）：
     框高 <0.10×本侧格高中位数（thin）、本侧列端且 <0.15×（lane_end）、宽 <0.6×格宽中位数（narrow）、宽高比 >9（long_bar）；本侧不足 4 格不判。
-    判据全是相对比值，不分书。待审原因归 seg_defect（细分 frame_residue），疑问码 `flat_bar`。回放与误拦数见 `doc/4-定字/扁条闸.md`。"""
+    判据全是相对比值，不分书（另有 `thick_bar`：文意通道放行、无整理本字、宽高比 >2.5 且墨比 ≥0.4 的黑条，2026-12-22，001 页下缘黑条被放成「一」）。待审原因归 seg_defect（细分 frame_residue），疑问码 `flat_bar`。回放与误拦数见 `doc/4-定字/扁条闸.md`。"""
     alt_noref_hold: bool = True
     """备选列无对位字闸（CV4 2026-12-22，脉经备选列放行格看图；用户令「修复要对所有书生效」）：缺省**开**（关写 `false`；缺省不进参数 dump）。
     选定的备选列（`PageAdmit.alt_cols`）里，已放行、非人裁、走不看整理本的通道（iron／match_solo／coord_fallback／group_flow／context）的格，
@@ -1136,6 +1136,11 @@ class SeedAdmitParams(BaseModel):
     """正文格有 `align_ref.ref_hint`（coord_dp 配出但没字形证据、不进 coord 的整理本字）、参校类通道（match_ref／ref_lib／ref_ctx）放的字与它语义不同时
     不放行，记 doubt `ref_hint_dissent`（汉书 28:104:3:15 跼→躅、29:96:8:15 筐篋互换；2026-12-15 CV3）。ref_hint 只在 `align_ref.coord_ref_hint` 开着时有；
     夹注半格不查。写 false 回旧行为。"""
+    context_hint_dissent: bool = True
+    """`context`（4b 文意）通道放行的字与 `align_ref.ref_hint`（含 `gap_hint` 按位置给的参校字，两侧实锚、格数＝参校字数）语义不同时不放行，记 doubt `ref_hint_dissent`
+    （全上古文 001 的 38 个 S01 页里，文意通道放行、且有 gap_hint 提示而二者不一致的 12 格，看图 10 格放错——又／反、立／泣、竹／財、吳／誤、么／公、赴／越、手／年、十／北、言／譜；
+    余 2 格存疑；脉经 4 全册同类 2 格（子／仁、作／逆）放对、参校异文，改送人审）。含夹注半格（001 的错放集中在夹注）。**缺省开**（2026-12-22，CV4）：没写或写 true 的册参数哈希不变，写 false 回旧行为。
+    只收紧：放→审，不增加放行。"""
     solo_coord_dissent: bool = True
     """match_solo 系放行前看坐标对位（同 `ref_lib_coord_dissent` 的判据，GUJI-750）：坐标对位给了实字、与放行字
     （库 same 取库字，否则库候选 top1）语义不同，不单独放行，记 doubt `solo_coord_dissent`（硬疑问，补放通道不再放回）、

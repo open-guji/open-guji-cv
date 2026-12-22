@@ -1014,12 +1014,15 @@ def usable(row: dict | None, event_ts: str | None = None) -> str | None:
 def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
                           lost: dict[str, dict] | None = None,
                           relabeled_at: dict[str, str] | None = None, by_u: bool | str = False,
-                          origin: dict[str, str] | None = None) -> dict[str, str]:
+                          origin: dict[str, str] | None = None, lib_ts: dict[str, str] | None = None,
+                          machine: frozenset | set | None = None) -> dict[str, str]:
     """字形库人裁（`seed_admit._human_shapes`，按入库时的编号）→ 现在该落的编号。
 
     以该编号**最后一条**裁决事件的绑定状态为准：仍有效照旧、顺移了改绑、其余丢掉。
     最后一条裁决的字与库里不同（人后来改判了，库因「同一实例只准入一次」没跟上）→ 库里这份丢掉，
     由事件那条路给新字（vol02 `151:9:20` 库里「一」、09-25 改判「二」）。
+    `lib_ts`／`machine`（CV4 12-22，史記01:32:2:9）：`{入库编号: 人裁时刻}`、机器规则改标的入库编号集合。「最后一条裁决的字与库里不同」时，若库里那份是**真人**（不在 `machine`）且
+    时刻**晚于**那条事件，库里这份才是后到的人裁（11-03 点「告」、11-30 用户看图改「竣」），保留，不当「旧裁决」丢掉；比先后交给 `seed_admit_prep.lib_event_conflicts`。
     传 `origin`（空 dict）时，落到每个现格号的刻例按入库时的编号记进去（`{现格号: 入库编号}`，供取库里那张图核对是不是同一格）。
     库里有而事件日志里没有的（很老的数据）原样保留——没有依据就不动，与 09-25 之前一致。
     传 `lost`（空 dict）时，因绑定不可用而丢掉的那些按原编号记进去（同 `lookup.human_chars` 的 `lost`）；
@@ -1071,7 +1074,10 @@ def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
                 origin[k] = k
             continue
         if r.get("shape") and r["shape"] != ch and not fresh:
-            continue       # 库里是旧裁决，之后人改判了：让事件那条路（human_chars）给新字，库里这份作废
+            lt = str((lib_ts or {}).get(k) or "")[:19]
+            et = str(r.get("ts") or "")[:19]
+            if not (lt and et and lt > et and k not in (machine or ())):
+                continue       # 库里是旧裁决，之后人改判了：让事件那条路（human_chars）给新字，库里这份作废
         nk = usable(r)
         if nk:
             out[nk] = ch

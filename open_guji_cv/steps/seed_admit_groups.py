@@ -1284,6 +1284,37 @@ def _human_machine_rule_ids(db_path: str) -> frozenset[str]:
 
 
 @lru_cache(maxsize=4)
+def _human_lib_ts(db_path: str) -> dict[str, str]:
+    """字形库 provenance=human 刻例的「人裁时刻」：`{裸 id: 'YYYY-MM-DDTHH:MM:SS'}`。取 admissions.evidence.ts（点选／事件时刻），没有就取 admitted_at（入库时刻；批量回库时只是回库时刻，
+    调用方只在「真人批次」上用它定先后）。"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, str] = {}
+    try:
+        for iid, ev, at in conn.execute("SELECT instance_id, evidence, admitted_at FROM admissions WHERE provenance='human'"):
+            ts = ""
+            try:
+                ts = str((json.loads(ev) or {}).get("ts") or "") if ev else ""
+            except (ValueError, TypeError):
+                ts = ""
+            ts = (ts or str(at or ""))[:19]
+            if ts:
+                out[iid[3:] if iid.startswith("v2:") else iid] = ts
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    return out
+
+
+@lru_cache(maxsize=4)
 def _human_shapes(db_path: str) -> dict[str, str]:
     """字形库里人裁过的位 → 人裁的**字形**。`{裸 id: shape}`（去掉 v2: 前缀）。
 
