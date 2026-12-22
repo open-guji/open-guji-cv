@@ -552,3 +552,35 @@ def test_agree_does_not_count_empty_a_against_empty_carrier():
     assert C._agree(u_ab, C.Unit("n", "右", "左")) == 2 and C._agree(u_ab, C.Unit("n", "右", "")) == 1
     assert C._dp_score(u_left, C.Unit("n", "", "字"), None) == 0.0
     assert C._dp_score(u_left, C.Unit("n", "", "行"), None) == 1.0
+
+
+def _cb(slot, g, ch=""):
+    """只有左行 b 的夹注单元（左行单行小注，不发假 a 格）。"""
+    return C.CellUnit("n", slot, g, {"b": f"id{slot}b"}, {"b": ch})
+
+
+def test_left_solo_spans_parse():
+    assert C.left_solo_spans(["jiazhu_left_solo:9-18", "jiazhu_uneven:3-4", "roster", "jiazhu_left_solo:22-23"]) == [(9, 18), (22, 23)]
+    assert C.left_solo_spans(None) == [] and C.left_solo_spans(["jiazhu_left_solo:x-y"]) == []
+
+
+def test_left_solo_flatten_lets_b_only_cells_match_half_split_ref():
+    """光盘版 `<字…>` 没有 | 被劈成前半右行、后半左行；左行单行小注只有 b 格，压平后逐字配上。"""
+    (ln,) = C.parse_lines("讀易<兩江總督採進>")
+    units = [_cu(1, 1.0, "讀"), _cu(2, 2.0, "易")] + [_cb(3 + i, 3.0 + i, "某") for i in range(6)]
+    bad = C.coord_column(units, ln)                               # 不压平：6 个 b 格对 3 个 (a,b) 单元，多出的格被当假格、前 3 格拿到左半的字
+    assert not bad.ok or {t[0]: t[3] for t in bad.recs}.get("id3b") != "兩"
+    flat = C.left_solo_line(ln, C.left_solo_lens(units, [(3, 8)]))
+    r = C.coord_column(units, flat)
+    assert r.ok
+    got = {t[0]: t[3] for t in r.recs}
+    assert [got[f"id{s}b"] for s in range(3, 9)] == list("兩江總督採進")
+    assert not any(t[2] == "a" for t in r.recs)
+
+
+def test_left_solo_line_untouched_without_flag_or_when_lengths_differ():
+    (ln,) = C.parse_lines("讀易<兩江總督採進>")
+    assert C.left_solo_line(ln, []) is ln                          # 没有旗：同一对象
+    assert C.left_solo_line(ln, [20]) is ln                        # 旗段长度对不上这一段整理本夹注：不动
+    (ln2,) = C.parse_lines("讀易<|兩江總督採進>")                   # 逐列本新写法本来就是 a 空：压平后逐位相同
+    assert [(u.kind, u.a, u.b) for u in C.left_solo_line(ln2, [6]).units] == [(u.kind, u.a, u.b) for u in ln2.units]

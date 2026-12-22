@@ -2380,9 +2380,13 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
             continue
         if relaxed and ccells is not None and "roster" in ccells.flags:
             roster_cols.add(cc.col)          # 职名分支切的列：`coord_relaxed` 可按次序配
-        work.append((cc, units, lines[li], C.coord_column(units, lines[li], relaxed=relaxed,
-                                                          order_ok=cc.col in roster_cols, gap=blank_ink,
-                                                          circle_ext=circle_ext)))
+        ln = lines[li]
+        spans = C.left_solo_spans(getattr(ccells, "flags", None)) if ccells is not None else []
+        if spans:        # 左行单行小注段（列旗 jiazhu_left_solo）：整理本对应的夹注压平成逐字的 b 单元再配（没有旗不动）
+            ln = C.left_solo_line(ln, C.left_solo_lens(units, spans))
+        work.append((cc, units, ln, C.coord_column(units, ln, relaxed=relaxed,
+                                                   order_ok=cc.col in roster_cols, gap=blank_ink,
+                                                   circle_ext=circle_ext)))
     # 逐列本的格位是绝对值：几何上只有一种配法的列量出页级「格位 → 行号」偏移，
     # 拿它去分有歧义的列（印章假格与字格混在一起时常见）。光盘版没有格位，不做。
     title_re = re.compile(title_formula) if title_formula else None
