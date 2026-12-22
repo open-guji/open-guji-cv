@@ -536,11 +536,11 @@ class AlignRefParams(BaseModel):
     缺省开：没写或写 true 的册参数哈希不变，写 false 才进 dump。依赖 `gap_hint` 同一套锚；`gap_hint` 关时本项仍独立生效。"""
     gap_noref_ratio: int = 3
     """`gap_noref`：参校窗口字数 ≤ 载体格数／该值才算参校没有这段。"""
-    fixed_lines: bool = True
+    fixed_lines: bool = False
     """卷首固定署名行当对位参照（2026-12-22，CV4，全上古文每卷首的「烏程嚴可均校輯」，001 约 4 行、002 4 行、004 7 行，参校本没有这行、读字又差——烏被读成鳥／焉／馬、輯读成輻／韓）：
     `config/dicts/fixed_lines.txt` 列了固定文字；某列列首 len(句) 个正文格读字与它按位置对上 ≥`fixed_line_min_same`、且这几格一个对位字都没有 → 这几格的对位字写成固定文字该位的字
     （op 对上＝equal、对不上＝replace，`src=fixed_line`），跟整理本的通道照常过库形验证，读字错的格因 replace 留审、不放。不是「无整理本」：不转 ref_none_solo，不多放文意通道。
-    缺省开：没写或写 true 的册参数哈希不变，写 false 才进 dump；没有表里文字的册逐字节不变。"""
+    **缺省关**（CV0 12-22 定：属放宽——001/002/004 14 行 98 格 84 格审→放、12 格改字，单列一批；96 格核对页用户全部点过、零错后再定开不开）：关时不进参数 dump，写 true 才进。没有表里文字的册逐字节不变。"""
     fixed_line_min_same: int = 4
     """`fixed_lines`：列首读字与固定文字按位置至少对上几个。"""
     gap_anchor_min: int = 4
@@ -849,11 +849,10 @@ class AlignRefParams(BaseModel):
                 d.pop("gap_noref_ratio", None)
         elif isinstance(d, dict):
             d.pop("gap_noref_ratio", None)
-        if isinstance(d, dict) and self.fixed_lines:
+        if isinstance(d, dict) and not self.fixed_lines:        # 缺省关（CV0 12-22 定：单列一批，核对页用户点完零错再开）：关时不进 dump
             d.pop("fixed_lines", None)
-            if d.get("fixed_line_min_same") == 4:
-                d.pop("fixed_line_min_same", None)
-        elif isinstance(d, dict):
+            d.pop("fixed_line_min_same", None)
+        elif isinstance(d, dict) and d.get("fixed_line_min_same") == 4:
             d.pop("fixed_line_min_same", None)
         if isinstance(d, dict) and self.gap_hint:
             d.pop("gap_hint", None)

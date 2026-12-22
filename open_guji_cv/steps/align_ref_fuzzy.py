@@ -255,10 +255,12 @@ def fixed_lines_table() -> tuple[str, ...]:
 
 
 def fixed_line_cells(slots, have: set, book: str, page: int, lines, *, min_same: int = 4):
-    """列首几格读字与某句固定文字按位置对上 ≥`min_same` 个、且这几格一个对位字都没有 → [(格号, 固定文字该位的字, 读字)]。
+    """列首读字与某句固定文字对得上 ≥`min_same` 个、且对上的格一个对位字都没有 → [(格号, 固定文字该位的字, 读字)]。
 
-    `slots`＝`slots_from_evidence` 的 (列, slot, sub, 读字)；只看正文整格（sub 空），按 slot 序取列首 len(句) 格；
-    格数不足、有一格已有对位字（`have`）就不判。纯函数。"""
+    `slots`＝`slots_from_evidence` 的 (列, slot, sub, 读字)；只看正文整格（sub 空），按 slot 序取列首 len(句)+2 格，
+    与固定文字做 difflib 序列对齐（不是按位置硬对）：equal 段的格、以及两侧各只有 1 字的 replace 段（读错一字，如烏读鳥）写对位字；
+    少一格（读不出／漏切）后面的格不错位、多一格（多切）多出的格不写、长度不等的 replace 段整段弃权。纯函数。"""
+    import difflib
     cols: dict[int, list] = {}
     for col, slot, sub, ch in slots:
         if not sub:
@@ -268,14 +270,23 @@ def fixed_line_cells(slots, have: set, book: str, page: int, lines, *, min_same:
         cells.sort()
         for ph in lines:
             n = len(ph)
-            if len(cells) < n or min_same <= 0 or min_same > n:
+            if min_same <= 0 or min_same > n or len(cells) < min_same:
                 continue
-            head = cells[:n]
-            ids = [f"{book}:{page}:{col}:{sl}" for sl, _ in head]
-            if any(i in have for i in ids):
+            head = cells[: n + 2]
+            sm = difflib.SequenceMatcher(None, "".join(ch for _, ch in head), ph, autojunk=False)
+            pairs = []
+            same = 0
+            for tag, i1, i2, j1, j2 in sm.get_opcodes():
+                if tag == "equal":
+                    same += i2 - i1
+                    pairs += [(i1 + k, j1 + k) for k in range(i2 - i1)]
+                elif tag == "replace" and i2 - i1 == 1 and j2 - j1 == 1:
+                    pairs.append((i1, j1))
+            if same < min_same:
                 continue
-            if sum(1 for (_, ch), c in zip(head, ph) if ch == c) < min_same:
+            got = [(f"{book}:{page}:{col}:{head[i][0]}", ph[j], head[i][1]) for i, j in pairs]
+            if any(g[0] in have for g in got):
                 continue
-            out += [(i, c, ch) for i, (_, ch), c in zip(ids, head, ph)]
+            out += got
             break
     return out
