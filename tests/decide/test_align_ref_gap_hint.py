@@ -1,0 +1,63 @@
+"""align_ref 等长缺口按位置给参校字提示（gap_hint，缺省关）：锚、长度、已有字不动、占位不给、参数哈希不变。"""
+import difflib
+
+from open_guji_cv.steps import align_ref_fuzzy as Z
+from open_guji_cv.steps.align_ref import AlignRefParams
+
+
+def _ops(q: str, r: str):
+    return difflib.SequenceMatcher(None, q, r, autojunk=False).get_opcodes()
+
+
+def _norm(q: str):
+    return [(1, i + 1, "", c) for i, c in enumerate(q)]
+
+
+def _hints(q, r, have=frozenset(), **kw):
+    return Z.gap_hints(_norm(q), r, _ops(q, r), "b", "7", set(have), **kw)
+
+
+def test_equal_length_gap_between_anchors_gives_positional_hints():
+    q = "天下大亂甲乙丙丁戊戈四起之時"
+    r = "天下大亂春秋戰國時戈四起之時"
+    got = _hints(q, r)
+    assert [(c, rc) for c, rc, _ in got] == [(f"b:7:1:{i + 5}", ch) for i, ch in enumerate("春秋戰國時")]
+    assert [h for *_, h in got] == list("甲乙丙丁戊")
+
+
+def test_length_mismatch_gives_nothing():
+    assert _hints("天下大亂甲乙丙戈四起之時", "天下大亂春秋戰國戈四起之時") == []
+
+
+def test_short_anchor_gives_nothing_and_anchor_min_is_a_parameter():
+    q, r = "天下大亂甲乙丙戈四起", "天下大亂XYZ戈四起"
+    assert _hints(q, r) == []                       # 后一侧 equal 只有 3 字（戈四起），且页末一侧没有锚
+    q2, r2 = "天下大亂甲乙丙丁戈四起之時", "天下大亂XYZW戈四起之時"
+    assert len(_hints(q2, r2)) == 4 and _hints(q2, r2, anchor_min=5) == []
+
+
+def test_head_and_tail_regions_are_not_hinted():
+    assert _hints("甲乙丙丁天下大亂四起之時", "春秋戰國天下大亂四起之時") == []
+    assert _hints("天下大亂四起之時甲乙丙丁", "天下大亂四起之時春秋戰國") == []
+
+
+def test_cells_already_having_a_ref_char_are_kept():
+    q = "天下大亂甲乙丙丁戊戈四起之時"
+    r = "天下大亂春秋戰國時戈四起之時"
+    got = _hints(q, r, have={"b:7:1:6"})
+    assert "b:7:1:6" not in {c for c, *_ in got} and len(got) == 4
+
+
+def test_placeholder_and_kou_runs_are_not_given():
+    q = "天下大亂甲乙丙丁戈四起之時"
+    assert [rc for _, rc, _ in _hints(q, "天下大亂〓春口口戈四起之時")] == ["春"]
+    assert [rc for _, rc, _ in _hints(q, "天下大亂春口秋戰戈四起之時")] == list("春口秋戰")      # 单个口是字
+
+
+def test_params_default_on_keeps_dump_unchanged():
+    d = AlignRefParams(corpus="x").model_dump()
+    assert AlignRefParams(corpus="x").gap_hint is True and not any(k.startswith("gap_") for k in d)
+    d2 = AlignRefParams(corpus="x", gap_hint=False).model_dump()
+    assert d2["gap_hint"] is False and "gap_anchor_min" not in d2
+    d3 = AlignRefParams(corpus="x", gap_anchor_min=6).model_dump()
+    assert d3["gap_anchor_min"] == 6 and "gap_hint" not in d3

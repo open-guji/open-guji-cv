@@ -173,3 +173,32 @@ def fuzzy_labels(norm: list[tuple], window: str, ops: list[tuple], cands: dict[s
                 continue
             out.append((ids[qi], refs[ri], qc[qi][0], s, g.q2 - g.q1))
     return out
+
+
+#: 参校本里的缺字占位（〓□ 等）：不当字给。连着两个以上的「口」同理（语料常用口占位缺字）。
+_GAP_PLACEHOLDERS = frozenset("〓□▣■◎○")
+
+
+def gap_hints(norm: list[tuple], window: str, ops: list[tuple], book: str, page: str, have: set[str], *,
+              anchor_min: int = 4, max_len: int = 80) -> list[tuple[str, str, str]]:
+    """等长缺口区按位置给参校字（`align_ref.gap_hint`，2026-12-22，CV4，全上古文 001 S01）。返回 `[(格 id, 参校字, 载体字)]`。
+
+    锚＝difflib 里长度 ≥ `anchor_min` 的 equal 段；相邻两个锚之间（中间夹的零星 equal／replace／insert／delete 都算缺口区）载体格数 ＝ 参校窗口字数，
+    这一段的格与参校字一一按位置对应（读字太差、整段 replace 超 `replace_max_len` 没进对位，但两侧锚清楚、长度对得上，多半是切对了没读对）。
+    页首尾（只有一侧有锚）不给。只给点校候选（调用方写 `ref_hint`，不进放行链）：这是位置推断，不是读字证据。已有对位字／参校提示的格不动。"""
+    anchors = [o for o in ops if o[0] == "equal" and o[2] - o[1] >= anchor_min]
+    out: list[tuple[str, str, str]] = []
+    for a, b in zip(anchors, anchors[1:]):
+        q1, q2, r1, r2 = a[2], b[1], a[4], b[3]
+        n = q2 - q1
+        if n <= 0 or n > max_len or n != r2 - r1:
+            continue
+        refs = window[r1:r2]
+        for k in range(n):
+            col, idx, sub, hyp = norm[q1 + k]
+            cid = f"{book}:{page}:{col}:{idx}{sub}"
+            rc = refs[k]
+            if cid in have or rc in _GAP_PLACEHOLDERS or (rc == "口" and (refs[k - 1:k] == "口" or refs[k + 1:k + 2] == "口")):
+                continue
+            out.append((cid, rc, hyp))
+    return out

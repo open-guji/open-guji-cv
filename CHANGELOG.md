@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（12-22，CV4，全书生效，**指纹变更：align_ref 起过期**，有「载体格数＝参校窗口字数」缺口的册 `ref_hint` 变多；放行与字不变）：`align_ref.gap_hint` 缺省开（缺省不进参数 dump、写 false 才进）。difflib 两段 ≥4 字 equal（`gap_anchor_min`）之间、载体格数＝参校窗口字数（≤80 格）的缺口区，格与参校字按位置一一对应，写 `ref_hint`＋`cell_ref_kind=diff` 作点校候选；**不写 `chars`／`coord`**（位置推断不是读字证据，match_ref／witness3 读不到），已有对位字／提示的格不动，参校占位〓□与连续「口」不给，页首尾（单侧有锚）不给。起因：001 S01 里「读字太差、difflib replace 段超 replace_max_len 没进对位，但两侧锚清楚、参校长度＝格数」的一类（约 302 格）。回放（A=关／B=开，同产物）：001 38 页 9643 格新增 258 条提示（S01/S02 格 199），char_decide 0 格变，看图约 88–93% 是参校本此位字（错多在 p120 c6、p62:6:6 异文）；脉经 4 全册 86 页 15796 格新增 88 条、char_decide 0 变（待审 75 条里多为 匈／胸 等异体异文）；后汉书 05 103 页（坐标对位）0 条、对位逐字节同。同批试过 `page_fill: 2`：001 语料是整篇不分行，补不出字（0 变），不用。
+
 - **border_detect.edge_text_wide（缺省关，不进 dump，CV1 2026-12-22）**：最外列位宽 >1.8 倍中位被判 edge 而里头其实是漏了一条界行、并成一窗的两列正文（三国志 10:165、13:82、14:27、汉书 23:6，下游整列 0 格）：开了以后窗内字墨（扣粗黑竖条）≥ 其余列中位 0.7 倍就不判 edge，列宽检查／列距救援照常补线；真页缘空边仍判 edge。缺省关时逐位同旧（code_equiv 已登记 border_detect／column_types／pitch_rescue），新增 `column_types.column_ink`、`classify_columns(col_ink=)`。
 
 - PATCH（12-22，CV4，**收紧批**，全书生效；**指纹变更：char_decide（seed_admit 代码）过期**）：`seed_admit.variant_lane_weak_hold` 缺省开（缺省不进参数 dump、写 false 才进）。按整理本放行异体对的两路（`edge_pair`、`follow_ref_variants`）遇「库 unsure＋上下文 margin 不足＋replace_align」三条同时在时不放，退待审（只写 `evidence.lane_skip={why:weak_variant}`，不加疑问码）。起因：脉经1 1:48:8:13 金标疾、放成喉（异体边 喉/㗋 在 config/hanzi/core/edges.tsv，与三笔登记表无关）；`rare_ref_variant_hold`（69a59570b）让第 8 列主切法多一格待审，选列改选备选列，备选列该格 cov 0.9715 过 edge_pair 门槛 0.92（主列 0.912 过不了），该路径本身证据不足。本机重放该格退回待审。

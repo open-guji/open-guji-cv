@@ -522,6 +522,17 @@ class AlignRefParams(BaseModel):
     只改标注，**不动任何放行**（`ref_kind` 只有待审原因读）；范围内的页（两侧都有锚得上的页）一票没中仍照旧报锚定失败。
     册配置显式声明的页（`reference_profile`）不受影响。"""
 
+    gap_hint: bool = True
+    """等长缺口区按位置给参校字提示（2026-12-22，CV4，全上古文 001 S01 的「读字太差、对位缺口」类；做法见 `align_ref_fuzzy.gap_hints`）。
+    difflib 两段 ≥`gap_anchor_min` 字的 equal 之间，载体格数＝参校窗口字数的缺口区，格与参校字按位置一一对应，写 `ref_hint`（点校候选）＋`cell_ref_kind=diff`。
+    **只作候选**：不写 `chars`／`coord`（位置推断不是读字证据，match_ref／witness3 等跟整理本的通道读不到它）；`ref_hint_dissent` 只在有整理本字的通道放行时读它，
+    缺口格没有整理本字，放行集合不变。已有对位字／参校提示的格不动。**缺省开（2026-12-22，CV4）**：没写或写 true 的册参数哈希不变，写 false 才进 dump。
+    验证：全上古文 001（38 页 9643 格）新增 258 条提示、放行／字 0 变，看图约 88–93% 是参校本此位字；脉经 4（86 页 15796 格）新增 88 条、放行／字 0 变（待审提示多为异体／异文，候选用）；后汉书 05（103 页，坐标对位）0 条。"""
+    gap_anchor_min: int = 4
+    """`gap_hint`：缺口区两侧贴身 equal 至少几字才信位置对应。"""
+    gap_max_len: int = 80
+    """`gap_hint`：缺口区载体侧最长几格（再长多半是整页错位，不给）。"""
+
     page_fill: int = 0
     """页级补位（2026-12-10，CV4，全唐文 044–120 无参校格；做法见 `align_ref_fill` 模块头）。**0＝关（缺省，不进参数哈希）**；1＝开。
     文本对位与坐标对位都没给字的格所在的列，在本页半叶（页钉位或常规 8-gram 偏移）前后几行里按整列 difflib 挑最像的一行补字，
@@ -817,6 +828,14 @@ class AlignRefParams(BaseModel):
                 d.pop(k, None)
         if isinstance(d, dict) and self.edge_noref:
             d.pop("edge_noref", None)
+        if isinstance(d, dict) and self.gap_hint:
+            d.pop("gap_hint", None)
+            for k, dv in (("gap_anchor_min", 4), ("gap_max_len", 80)):
+                if d.get(k) == dv:
+                    d.pop(k, None)
+        elif isinstance(d, dict):
+            for k in ("gap_anchor_min", "gap_max_len"):
+                d.pop(k, None)
         if isinstance(d, dict) and not self.page_fill:
             for k in ("page_fill", "fill_min_ratio", "fill_prior", "fill_line_pad", "fill_min_gap"):
                 d.pop(k, None)
@@ -1140,11 +1159,45 @@ class AlignRefStep(Step):
             self._page_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if p.fuzzy_replace and "align_ref" in out:
             self._fuzzy_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
+        if p.gap_hint and "align_ref" in out:
+            self._gap_hint(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if getattr(p, "fill_fingerprint", "") and "align_ref" in out and out["align_ref"].coord:
             from ..utils.ref_script import reference_path
             fills = [(src, *_fill_text(str(reference_path(f)))) for src, f in fill_refs(ctx.book)]
             attach_ref_fill(out["align_ref"], [x for x in fills if x[1]])
         return out
+
+    def _gap_hint(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
+        """`gap_hint`：等长缺口区按位置给参校字提示（`align_ref_fuzzy.gap_hints`）。只写 `ref_hint`／`cell_ref_kind`，不写 `chars`。"""
+        from ..clustering.align_label import align_ops
+        from . import align_ref_fuzzy as Z
+        if p.witness_strategy != "legacy" or not p.corpus or not ar.anchored or ar.anchor_via not in ("ngram", "pin"):
+            return
+        if _ref_kind(ctx.book, page) != "text" and ar.coord:
+            return
+        match: PageMatch | None = _opt(ctx, "glyph_match", page)
+        if p.agree_as_unsure:
+            match = agree_unsure(match)
+        if match is None:
+            return
+        rare = topk_src_map(ctx, page, p.rare_topk, p.read_3c) if p.rare_topk else None
+        slots = slots_from_evidence(match, None, rare)       # 载体串与 `_run_legacy` 逐位相同
+        if len(slots) < 12:
+            return
+        pin = page_pin(p, ctx.book.id, page)
+        res = align_ops(slots, _corpus_text(p.corpus), _corpus_index(p.corpus), offset=pin[2] if pin else None)
+        if res is None:
+            return
+        norm, window, ops = res
+        have = {c.id for c in ar.chars} | {c.id for c in ar.coord} | set(ar.ref_hint)
+        got = Z.gap_hints(norm, window, ops, ctx.book.id, str(page), have, anchor_min=p.gap_anchor_min, max_len=p.gap_max_len)
+        if not got:
+            return
+        ar.ref_hint = {**ar.ref_hint, **{cid: rc for cid, rc, _ in got}}
+        kinds = dict(ar.cell_ref_kind)
+        for cid, _rc, _h in got:
+            kinds.setdefault(cid, "diff")
+        ar.cell_ref_kind = kinds
 
     def _fuzzy_fill(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
         """`fuzzy_replace`：缺口区近形模糊配对（`align_ref_fuzzy` 模块头）。已有对位字／坐标对位字／参校提示的格一个不动。"""
