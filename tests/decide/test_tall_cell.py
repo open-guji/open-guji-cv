@@ -53,7 +53,8 @@ def test_only_admitted_cells_and_pass_demotes():
     assert not rec.admit and rec.evidence["seg_kind"] == "merged" and "tall_cell" in rec.doubts and human.admit
 
 
-def test_ai_pin_in_human_channel_is_gated_but_human_pin_not():
+def test_ai_pin_in_human_channel_is_gated_but_human_pin_not(monkeypatch):
+    monkeypatch.setenv("GUJI_AI_PIN_GATED", "1")      # 缺省不管 AI 钉（12-22 重放无真错证据），量数时才开
     """人裁通道里的 AI 钉（evidence.pin_level=ai）受闸管，真人裁不受。"""
     cols = _col(tall={4: 190.0, 6: 190.0})
     ai = NS(id="v:1:1:4", char="者", admit=True, provenance="human", channel="human", evidence={"pin_level": "ai"}, doubts=[])

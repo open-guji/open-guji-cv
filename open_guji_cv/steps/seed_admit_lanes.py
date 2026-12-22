@@ -552,7 +552,7 @@ def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     return n
 
 
-def _ai_pin_second_pass(ctx: RunContext, page: int, out: list, mmap: dict, amap: dict, coord: dict, vmap=None) -> int:
+def _ai_pin_second_pass(ctx: RunContext, page: int, out: list, mmap: dict, amap: dict, coord: dict, vmap=None, scope: str = "half", bases: tuple = ()) -> int:
     """AI 钉第二证据闸（只降级，CV4 2026-12-22，`SeedAdmitParams.ai_pin_second_evidence`，缺省开、不分书）。→ 降级格数。
 
     人裁通道（`channel=human`）里混着 AI 级钉（`evidence.pin_level=ai`，level=ai 的 confirm，如「AI文意多数放行」「AI 看图」批）：整格定字只凭这一票，
@@ -560,6 +560,9 @@ def _ai_pin_second_pass(ctx: RunContext, page: int, out: list, mmap: dict, amap:
     本闸：AI 钉的字**没有任何第二证据**就退回待审——第二证据＝库首位字、整理本对位字（`amap`）、坐标对位字（`coord`）三者之一与钉字相同，
     或归一后相同（`VariantMap.semantic` 同、或登记异体对 `is_variant_pair`；码位归一批如 SJ-歸一／sui-revert 因此不误退）；
     己已巳、日曰等文意字组**不豁免**：脉经 5:22:6:2（图上是「陽」）、5:54:4:14（空格）两个 AI 钉「己」，库首位已／整理本巳也都是错位带来的，放行全错。整格半格（带 a／b）同口径，不另设条件。
+    `scope`：`half`（缺省）只管夹注半格（格号带 a／b）、`all` 整格也管。依据：脉经册3/4/5/6 重放无第二证据的 AI 钉整格 17 格，正确镜像看图全是对的钉（0 错），半格无二证错 17.5%（另一线核）。
+    `bases`：钉事件自带的依据标记（`evidence.pin_basis`＝事件 `payload.basis`，如 `wenyi_majority`／`wenyi_2lu`＝文意多数／两路独立文意一致）在此名单里的，也算有第二证据（门槛待 GM3／CV0 定，缺省空＝不认）；
+    异体对不适用：异体看刻形、文意判不了——钉字与库／整理本字是登记异体对的本来就按归一算有证据，依据标记不另起作用。
     **只管 `pin_level=="ai"`**：用户亲手点的、标注页点选、会员票（`human`）、级别未知（`library`／无字段）、种子（`seed`）一律不动。
     待审原因沿用 X02「看图觉得不对」（`vision_flag`，不新增原因码），疑问码 `ai_pin_alone`，`evidence.ai_pin_alone={char, lib, ref, coord}`。
     退回后的格不当人裁、不进排除名单：人审能放回。"""
@@ -582,11 +585,15 @@ def _ai_pin_second_pass(ctx: RunContext, page: int, out: list, mmap: dict, amap:
                 continue
             if "excluded" in (rec.doubts or []):
                 continue
+            if scope != "all" and str(rec.id)[-1:] not in ("a", "b"):
+                continue
             m = mmap.get(rec.id)
             lib = (m.char or (m.candidates[0][0] if m.candidates else "")) if m is not None else ""
             ref = (amap.get(rec.id) or (None,))[0] or ""
             crd = coord.get(rec.id) or ""
             if any(_same(rec.char, x) for x in (lib, ref, crd)):
+                continue
+            if bases and (rec.evidence or {}).get("pin_basis") in bases:
                 continue
             rec.evidence = {**(rec.evidence or {}), "ai_pin_alone": {"char": rec.char, "lib": lib or None, "ref": ref or None, "coord": crd or None}}
             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["vision_flag", "ai_pin_alone"]))

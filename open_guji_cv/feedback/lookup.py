@@ -640,6 +640,7 @@ class PinTexts(dict):
     级别只在级别优先开着（`GUJI_PIN_LEVELS` 不为 0）时有；`dict(x)` 复制会丢掉 `levels`，读用 `getattr(x, "levels", {})`。
     给 char_decide 的 `evidence.pin_level` 用——AI 钉与人裁在 `channel`／`provenance` 上都记 human，靠它分开（CV4 12-22，康熙03 12 格实为 AI 钉）。"""
     levels: dict
+    bases: dict      # `{格号: payload.basis}`：现役钉事件自带的依据标记（如 wenyi_majority、wenyi_2lu）；没有的不在里面
 
 
 def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
@@ -743,6 +744,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     # 或批次在 `events.AI_OVERRIDE_BATCH_PREFIXES`（有意改正旧人裁的批次）。`GUJI_PIN_LEVELS=0` 退回旧行为（后到覆盖），排查用。
     levels_on = not _env_off("GUJI_PIN_LEVELS")
     lv_of: dict[str, str] = {}
+    basis_of: dict[str, str] = {}
     pre = f"{book}:"
     if log is None:
         _require_events_dir(EventLog())
@@ -908,6 +910,10 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         else:
             seed_at.pop(key, None)
         out[key] = ch
+        if p.get("basis") and not seed:
+            basis_of[key] = str(p["basis"])
+        else:
+            basis_of.pop(key, None)
         skip_at.pop(key, None)
         nochar_at.pop(key, None)
         ai_veto_at.pop(key, None)        # 更晚的钉／人裁盖过 AI 否决
@@ -948,6 +954,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                         book, len(miss), ", ".join(miss))
     res = PinTexts(out)
     res.levels = {k: v for k, v in lv_of.items() if k in out}
+    res.bases = {k: v for k, v in basis_of.items() if k in out}
     return res
 
 

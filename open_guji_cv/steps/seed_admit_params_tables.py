@@ -294,6 +294,8 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.ref_simplified_veto_chars, ("ref_simplified_veto_chars",)),    # 缺省空：不进 dump／指纹
     (lambda p: p.ref_simplified_veto, ("ref_simplified_veto",)),
     (lambda p: p.ai_pin_second_evidence, ("ai_pin_second_evidence",)),    # 缺省 true（2026-12-22 起）：写 false 才进 dump／指纹
+    (lambda p: p.ai_pin_second_scope == "half", ("ai_pin_second_scope",)),    # 缺省 half：不进 dump／指纹
+    (lambda p: not p.ai_pin_second_bases, ("ai_pin_second_bases",)),    # 缺省空：不进 dump／指纹
     (lambda p: p.tall_cell_veto, ("tall_cell_veto",)),    # 缺省 true（2026-12-22 起）：写 false 才进 dump／指纹
     (lambda p: p.flat_bar_veto, ("flat_bar_veto",)),    # 缺省 true（2026-12-21 起）：写 false 才进 dump／指纹    # 缺省 true（2026-12-17 起）：写 false 才进 dump／指纹
     (lambda p: p.alt_noref_hold, ("alt_noref_hold",)),    # 缺省 true（2026-12-22 起）：写 false 才进 dump／指纹

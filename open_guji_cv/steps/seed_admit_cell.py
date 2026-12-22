@@ -91,7 +91,8 @@ def _pin_level_ev(human_texts, cell_id, ht) -> dict:
     if not ht:
         return {"pin_level": "library"}
     lv = (getattr(human_texts, "levels", None) or {}).get(cell_id)
-    return {"pin_level": lv} if lv else {}
+    bs = (getattr(human_texts, "bases", None) or {}).get(cell_id)
+    return {**({"pin_level": lv} if lv else {}), **({"pin_basis": bs} if bs and lv == "ai" else {})}
 
 
 def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_excluded, n_seed):

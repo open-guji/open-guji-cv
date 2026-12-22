@@ -1098,6 +1098,10 @@ class SeedAdmitParams(BaseModel):
     缺省**开**（关写 `false`；缺省不进参数 dump）。人裁通道里 `evidence.pin_level=ai` 的格（level=ai 的 confirm 钉），钉字不是库首位／整理本对位字／坐标对位字
     （归一后相同才算：`VariantMap.semantic`、登记异体对；己已巳、日曰等文意字组不豁免）就退回待审（`_ai_pin_second_pass`，在 AI 否决闸之后）；整格半格同口径。
     人裁（human）、级别未知、种子不动。待审原因 X02（`vision_flag`），疑问码 `ai_pin_alone`。"""
+    ai_pin_second_scope: str = "half"
+    """`ai_pin_second_evidence` 的范围：`half`（缺省）只管夹注半格（格号带 a／b），`all` 整格也管。脉经册3/4/5/6 重放无二证的 AI 钉整格 17 格全是对的钉（0 错），半格无二证错率 17.5%（另一线核），所以缺省只管半格；缺省不进参数 dump。"""
+    ai_pin_second_bases: tuple = ()
+    """AI 钉自带的依据标记（事件 `payload.basis`，如 `wenyi_majority`＝文意多数放行、`wenyi_2lu`＝两路独立文意一致）在此名单里的算有第二证据（异体对不适用）。缺省空＝不认，门槛待 GM3／CV0 定；缺省不进参数 dump。"""
     tall_cell_veto: bool = True
     """并格闸（CV4 2026-12-22，CV2 高格候选 349 格：真并 142，仍在放行 16 格＝一格里是两个字、整理本对位只给其中一个）。
     缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁、格高 ≥1.6×本列中位（宽 0.85–1.12×、本列高格 ≤3、无 rule_bar／seal_region／wide_gap／off_center 旗、墨比 ≥0.12）

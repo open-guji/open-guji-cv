@@ -25,9 +25,10 @@ _PIN_GATE_OFF = None
 
 
 def _ai_pin_gated() -> bool:
-    """切分／字形类闸是否管 AI 钉与种子（`GUJI_AI_PIN_GATED=0` 关；量 AI 钉被管后各闸退多少时用）。"""
+    """切分／字形类闸是否管 AI 钉与种子（缺省**不管**；`GUJI_AI_PIN_GATED=1` 开，量数用）。
+    2026-12-22 脉经重放：管了以后退审的 14 格看图（正确镜像裁图）全是对的钉，没有真错证据，先不管（协调者 20:35Z 定）。"""
     import os
-    return os.environ.get("GUJI_AI_PIN_GATED", "1") != "0"
+    return os.environ.get("GUJI_AI_PIN_GATED", "0") == "1"
 
 
 def is_human_ruling(rec, *, cut: bool = False) -> bool:
