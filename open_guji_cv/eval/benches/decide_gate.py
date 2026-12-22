@@ -71,16 +71,14 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
             fail = any(x.startswith("fail:") for x in checks.split(","))
             items.append({"id": k, "cls": cls, "ok": fail if cls == "wrong" else not fail, "checks": checks})
 
-    # 12-22 CV4：放错字格的格号，分「检出／漏检」（只加键）；来源取 decide 冻结层逐格结果里的 label_origin
-    org = {}
-    if ba.exists():
-        org = {x["id"]: x.get("origin") for x in _rows if x.get("id")}
-    _w = [{"id": i["id"], "checks": i["checks"], "origin": org.get(i["id"])} for i in items if i["cls"] == "wrong"]
-    _pairs = list(zip(_w, [i for i in items if i["cls"] == "wrong"]))
-    _det, _mis = [x for x, i in _pairs if i["ok"]], [x for x, i in _pairs if not i["ok"]]
-    m["detected_wrong_list"], m["detected_wrong_list_total"] = _det[:100], len(_det)      # 超 100 截断，总数在 *_total
-    m["missed_wrong_list"], m["missed_wrong_list_total"] = _mis[:100], len(_mis)
-    return BenchResult("decide-gate", ctx.book, D._vols(ctx), m, "detect_rate", items=items, n=w + r)
+    # 12-22 CV4：放错字格的格键，分「检出／漏检」（≤100，总数在 metrics.*_total；列表放 result.extra，按 CV0 10:16Z）；来源取 decide 冻结层逐格结果的 label_origin
+    org = {x["id"]: x.get("origin") for x in _rows if x.get("id")} if ba.exists() else {}
+    _wr = [i for i in items if i["cls"] == "wrong"]
+    _det, _mis = [i for i in _wr if i["ok"]], [i for i in _wr if not i["ok"]]
+    m["detected_wrong_list_total"], m["missed_wrong_list_total"] = len(_det), len(_mis)
+    extra = {"detected_wrong_list": [i["id"] for i in _det[:100]], "missed_wrong_list": [i["id"] for i in _mis[:100]],
+             "wrong_cells_detail": {i["id"]: [i["checks"], org.get(i["id"])] for i in (_det + _mis)[:200]}}
+    return BenchResult("decide-gate", ctx.book, D._vols(ctx), m, "detect_rate", items=items, n=w + r, extra=extra)
 
 
 register(BenchSpec(

@@ -10,10 +10,10 @@ def _row(i, outcome, origin="human", stratum="s1", **kw):
 def test_wrong_cells_and_origin_split():
     rows = [_row("w:1:1:1", "放错字"), _row("w:1:1:2", "放对"), _row("w:1:1:3", "放错字", origin="ai", stratum="SJ批量落定(AI看图)"),
             _row("w:1:1:4", "拦住·首选对", origin=None, stratum=None)]
-    m = _wrong_cells_metrics(rows)
-    assert [c["id"] for c in m["wrong_admit_list"]] == ["w:1:1:1", "w:1:1:3"]
-    assert m["wrong_admit_list_total"] == 2
-    assert m["wrong_admit_list"][1]["origin"] == "ai" and m["wrong_admit_list"][0]["rule"] == "match_ref"
+    mm, m = _wrong_cells_metrics(rows)
+    assert m["wrong_admit_list"] == ["w:1:1:1", "w:1:1:3"]
+    assert mm["wrong_admit_list_total"] == 2
+    assert m["wrong_admit_detail"]["w:1:1:3"][4] == "ai" and m["wrong_admit_detail"]["w:1:1:1"][2] == "match_ref"
     assert m["by_origin"]["human"] == {"放错字": 1, "放对": 1}
     assert m["by_origin"]["ai"] == {"放错字": 1}
     assert m["by_origin"]["未标"] == {"拦住·首选对": 1}
@@ -22,5 +22,13 @@ def test_wrong_cells_and_origin_split():
 
 def test_cap_keeps_total():
     rows = [_row(f"w:1:1:{i}", "放错字") for i in range(130)]
-    m = _wrong_cells_metrics(rows, cap=100)
-    assert len(m["wrong_admit_list"]) == 100 and m["wrong_admit_list_total"] == 130
+    mm, m = _wrong_cells_metrics(rows, cap=100)
+    assert len(m["wrong_admit_list"]) == 100 and mm["wrong_admit_list_total"] == 130
+
+
+def test_extra_in_result_json_and_not_in_metrics():
+    from open_guji_cv.eval.bench import BenchResult
+    r = BenchResult("decide", "w", ["1"], {"wrong_admit": 1, "wrong_admit_list_total": 1}, "wrong_admit", extra={"wrong_admit_list": ["w:1:1:1"]})
+    d = r.to_json()
+    assert d["extra"] == {"wrong_admit_list": ["w:1:1:1"]} and "wrong_admit_list" not in d["metrics"]
+    assert "extra" not in BenchResult("decide", "w", ["1"], {}, "wrong_admit").to_json()
