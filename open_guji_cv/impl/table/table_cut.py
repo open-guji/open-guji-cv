@@ -70,6 +70,10 @@ class TableCutParams:
     em_n: int = 3                # 至少这么多叶子才估字身
     big_k: float = 1.5           # 块比字身大过此倍数才试按谷底再切
     valley: float = 0.3          # 切点处墨量须 ≤ 此 × 非零墨量 75 分位
+    lr_gap: float = 0.15         # 左右并字：间隙 ≤ 此 × 字身
+    lr_ov: float = 0.6           # 左右并字：竖向重叠占矮者比例下限
+    lr_w: float = 1.2            # 左右并字：并后宽 ≤ 此 × 字身
+    lr_h: float = 1.3            # 左右并字：并后高 ≤ 此 × 字身
     deep_k: float = 2.4          # 借整页字身再切时，块边长须大过此倍数字身才试
     piece_min: float = 0.8       # 借整页字身再切时，切出每一段至少这么多个字身
     valley_deep: float = 0.15    # 本格没有自己的字身、借整页字身切大块时，切点处墨量须 ≤ 此 × 75 分位
@@ -217,6 +221,33 @@ def _merge_parts(boxes: list[Box], p: TableCutParams) -> list[Box]:
                 if (b[3] - a[1]) > p.part_hw * (max(a[2], b[2]) - min(a[0], b[0])):
                     continue
                 boxes[i] = (min(a[0], b[0]), a[1], max(a[2], b[2]), b[3])
+                boxes.pop(j)
+                break
+            else:
+                continue
+            break
+        else:
+            return boxes
+
+
+def _merge_lr(boxes: list[Box], em: float, p: TableCutParams) -> list[Box]:
+    """左右结构字被白缝劈成左右两块（護＝言＋蒦、鄘、時）：左右相邻、竖向基本重叠、间隙小、合起来不超过一个字身，并回一字。"""
+    boxes = list(boxes)
+    while True:
+        for i, a in enumerate(boxes):
+            for j, b in enumerate(boxes):
+                if i >= j:
+                    continue
+                gap = max(a[0], b[0]) - min(a[2], b[2])
+                if gap > p.lr_gap * em:
+                    continue
+                ha, hb = a[3] - a[1], b[3] - b[1]
+                if min(a[3], b[3]) - max(a[1], b[1]) < p.lr_ov * min(ha, hb):
+                    continue
+                u = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+                if u[2] - u[0] > p.lr_w * em or u[3] - u[1] > p.lr_h * em:
+                    continue
+                boxes[i] = u
                 boxes.pop(j)
                 break
             else:
@@ -385,6 +416,9 @@ def _cut_cell(ink, poly, p, wpage, dropped, em_fb):
         boxes = _refine_big(sub, boxes, em_use, p, gx, gy)
     if em_fb is not None and (em_use is None or em_fb < em_use):   # 本格没有字身、或格里夹着比本格字身小的密排小注块：借整页字身，只按很深的谷底再切
         boxes = _refine_big(sub, boxes, em_fb, p, gx, gy, valley=p.valley_deep, piece_min=p.piece_min)
+    em_lr = em if em is not None else em_fb
+    if em_lr is not None:
+        boxes = _merge_lr(boxes, em_lr, p)
     dt = cv2.distanceTransform(m2, cv2.DIST_L2, 3)
     out = []
     for x0, y0, x1, y1 in boxes:

@@ -165,3 +165,17 @@ def test_missed_vline_stubs_dropped():
     res = cut_table_page(g, _grid(cells))
     assert len(res[0].chars) == 2
     assert any(w == "vline" for w, _ in res[0].dropped)
+
+
+def test_merge_lr_joins_radicals_not_neighbours():
+    from open_guji_cv.impl.table.table_cut import TableCutParams, _merge_lr
+    p = TableCutParams()
+    em = 60.0
+    # 左右偏旁：两块各约半字宽、间隙 4px、竖向重叠 → 并成一字
+    assert _merge_lr([(0, 0, 28, 58), (32, 2, 60, 60)], em, p) == [(0, 0, 60, 60)]
+    # 并排两个整字：并后宽 ≈ 2 字身 → 不并
+    two = [(0, 0, 58, 58), (66, 0, 124, 58)]
+    assert sorted(_merge_lr(two, em, p)) == two
+    # 上下叠的两块（横向重叠、竖向不重叠）不归本函数管
+    st = [(0, 0, 58, 28), (0, 34, 58, 60)]
+    assert sorted(_merge_lr(st, em, p)) == st
