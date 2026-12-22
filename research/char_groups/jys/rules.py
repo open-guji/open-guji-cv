@@ -48,6 +48,9 @@ def classify(left: str, right: str) -> tuple[str | None, str]:
     p, p2 = _g(left, -1), _g(left, -2)
     n, n2 = _g(right, 0), _g(right, 1)
     # 1 干支：前为天干 → 巳
+    if p == "庚" and n in "編编":
+        # 12-22：書名《庚巳編》（陸粲，明；殿本总目 2 格）：庚＋巳不是干支，但书名里就是巳
+        return "巳", "搭配:庚巳編"
     if p in GAN and p != "己" and not (p2 in GAN and n in GAN):
         # 前后都是天干（「卜乙丁【己】辛癸等柔日」，vol13:73:9:16）是天干列举，本字是天干「己」，不是地支；不判
         # 前字是「己」时不判：它可能刚被放行成「自己」的己（自己＋已經），不能当干支
