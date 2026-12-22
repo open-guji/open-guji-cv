@@ -364,6 +364,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.ref_ctx_lib_dissent, ("ref_ctx_lib_dissent",)),
     (lambda p: not p.lane_witness3_carved_gap, ("lane_witness3_carved_gap",)),
     (lambda p: not p.ref_carved_pairs, ("ref_carved_pairs",)),
+    (lambda p: not p.ref_variants_follow_off, ("ref_variants_follow_off",)),
     (lambda p: not p.ref_ctx_carved_gap and not p.lane_witness3_carved_gap, ("ref_ctx_carved_gap", "ref_ctx_carved_review_gap", "ref_ctx_carved_cov")),
     (lambda p: not p.pure_meaning_pairs, ("pure_meaning_pairs",)),
     (lambda p: not p._context_guard_on(), ("context_guard_cov",)),

@@ -76,6 +76,8 @@ def derived_for(p: "SeedAdmitParams", book, page: int | None = None) -> dict | N
     if r is None:
         return None
     upd = derive_trust(acc, str(r.get("script") or ""), str(r.get("form") or ""), by_carving=p.edge_pair_to == "lib")
+    if getattr(p, "ref_variants_follow_off", False):
+        upd["follow_ref_variants"] = False        # 试验开关：异体对不因参校本好就取整理本形（见 params 说明）
     if r.get("script") in ("trad", "simp") and p.edge_pair_to == "ref":
         upd["edge_pair_to"] = "freq"
     return upd

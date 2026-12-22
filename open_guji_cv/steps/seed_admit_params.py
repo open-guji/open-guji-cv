@@ -1464,6 +1464,11 @@ class SeedAdmitParams(BaseModel):
     万一参校本有错，我们还可以回过头来再次整理」——字组拆不开的写法、码位异体（隠𨼆隱、傳𫝊）落整理本码位，
     暂归一放行的格也改回整理本形；证据 `follow_ref.via=variants`／`lane.via=variants` 留痕，方便按参校本错误回查。
     没有参校本的书别开。False＝只认 `follow_ref` 表（不进 dump）。"""
+    ref_variants_follow_off: bool = False
+    """书级（CV4 2026-12-22，试验开关，缺省关、关时不进参数 dump／指纹）：True＝派生出来的 `follow_ref_variants` 一律不开——
+    参校本再准、`script: faithful`，异体对也**不因参校本好就取整理本形**（不走 `follow_ref` 的 via=variants 路径），
+    仍按各通道原来的刻形／库首位放；`follow_ref` 表项不受影响。起因：用户「异体按刻形走」（11-15／12-02／12-20）
+    与 2026-11-01 史記「按参校本取字」（那次是在「暂归一」与「取参校本」之间选）相反；见 ai-team domain/CV/CV4/待审量三档-1222/follow_ref派生总开关-1222.md。"""
     follow_ref_skip_simplified: bool = False
     """书级（CV4 2026-11-29，MJ 定方案 a；缺省关、关时不进参数 dump）：`follow_ref` 的异体对路径（`follow_ref_variants`）遇到**整理本字是本格字的简体**
     （`config/hanzi/core/edges.tsv` 里 relation=simp、≥2 个简繁来源，如 雖→虽）时不照录，字留在原来放行的库形（`replace_form: lib` 取的刻本字形）。
