@@ -105,17 +105,3 @@ def test_default_min_ink_leaves_room_for_real_low_ink_chars():
 
 import pytest  # noqa: E402
 pytestmark = pytest.mark.usefixtures("seed_admit_switches_off")   # 老测试按「放行开关缺省全关」造的数据，见 conftest
-
-
-def test_wide_cell_is_not_admitted_via_context(tmp_path, monkeypatch):
-    """001 型（CV4 12-22）：页下缘黑条／边线字块宽高比 2.7–27，context 定「一」就放行成错字；
-    宽高比（宽／高）> context_max_wide(2.5) 的正文字块不走 context 通道，疑问码同 context_tall_cell。"""
-    case = {**_BLANK_CASE, "char_recs": [dict(slot=1, ink_ratio=0.5, width=215.0, height=30.0)]}
-    r = _all(_run(_ctx(tmp_path, monkeypatch), **case))[0]
-    assert not r.admit and "context_tall_cell" in r.doubts, f"{r.channel}/{r.doubts}"
-    ok = {**_BLANK_CASE, "char_recs": [dict(slot=1, ink_ratio=0.3, width=108.0, height=90.0)]}
-    r = _all(_run(_ctx(tmp_path, monkeypatch), **ok))[0]
-    assert r.admit and r.channel == "context", r.doubts
-    monkeypatch.setitem(_CONSTANTS, "context_max_wide", 0)
-    r = _all(_run(_ctx(tmp_path, monkeypatch), **case))[0]
-    assert r.admit and r.channel == "context", r.doubts

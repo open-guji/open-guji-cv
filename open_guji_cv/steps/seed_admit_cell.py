@@ -464,11 +464,6 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
         elif p.context_max_aspect > 0 and _ir is not None and not r.sub and _ir.width > 0 \
                 and _ir.height / _ir.width > p.context_max_aspect:
             doubts.append("context_tall_cell")
-        elif p.context_max_wide > 0 and _ir is not None and not r.sub and _ir.height > 0 \
-                and _ir.width / _ir.height > p.context_max_wide:
-            # 宽扁块（2026-12-22 CV4，001 无整理本字的 context 放行 233 格看图 22 格全是页下缘黑条／边线被放成「一」；
-            # 他书 988g44mdch:10:91:4:1 宽高比 27 的边线同型）：与高块同族，同码 context_tall_cell（manager 已认）。
-            doubts.append("context_tall_cell")
         elif p.context_garble_guard and (_gg := _garble_guard(
                 p, r, d.char, (align_char, _coord_refs(ctx, page, coord_cache).get(r.id),
                                *(c for c, _ in (o.topk if o else []))),
