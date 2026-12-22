@@ -3,7 +3,7 @@
 
 只改**候选**（待审卡的 `alt`／近似字池），不碰放行：cv 放行步骤不调这里。
 
-规则（协调者 12-22 定，缺省开、全书生效）：
+规则（协调者 12-22 定，缺省关（验收后改缺省开、全书生效）：
 
 * 候选里的字落在强简体字清单（`config/dicts/simplified_strong.txt`，126 字）时：
   * 本书「刻本确有此形」（`config/dicts/simplified_book_allowed.tsv`，各书线看原图后给）→ 保留；
@@ -12,7 +12,7 @@
   已经排好分的列表（库候选 `scrub_alt`）换字时分数沿用原条（它是库里该简体标签刻例的相似度，仅作排序参考）。
 * 「待定」的污染格（`simplified_ticket_cells.tsv`）不算本书真刻；该表只给评测与核对用（`polluted_cells()`）。
 
-名单文件会变，读 cv 仓里带版本的这份，更新由 CV4 同步。环境变量 `GUJI_STRONG_SIMP_FILTER=off` 全局关（排障用）。
+名单文件会变，读 cv 仓里带版本的这份，更新由 CV4 同步。总开关：环境变量 `GUJI_STRONG_SIMP_FILTER=on／off`，缺省看 `DEFAULT_ON`（现为关）。
 """
 from __future__ import annotations
 
@@ -74,8 +74,21 @@ def polluted_cells() -> dict[tuple[str, str], str]:
     return out
 
 
+#: 总开关：缺省关（协调者 12-22 定：先缺省关合 dev，验收数出来再改缺省开）；`GUJI_STRONG_SIMP_FILTER=on` 打开。
+DEFAULT_ON = False
+
+
+def enabled() -> bool:
+    v = os.environ.get("GUJI_STRONG_SIMP_FILTER", "").lower()
+    if v in ("on", "1", "true"):
+        return True
+    if v in ("off", "0", "false"):
+        return False
+    return DEFAULT_ON
+
+
 def _off() -> bool:
-    return os.environ.get("GUJI_STRONG_SIMP_FILTER", "").lower() in ("off", "0", "false")
+    return not enabled()
 
 
 def _fix(c: str, book: str | None) -> str | None:

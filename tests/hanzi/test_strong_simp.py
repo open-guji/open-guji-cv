@@ -5,6 +5,14 @@ from open_guji_cv.hanzi import strong_simp as S
 QTW = "995ejelvk0"
 
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _on(monkeypatch):
+    monkeypatch.setenv("GUJI_STRONG_SIMP_FILTER", "on")
+
+
 def _p(c, src="piv"):
     return {"p": c, "src": src}
 
@@ -41,7 +49,9 @@ def test_alt_without_trad_dropped_and_extra_table():
     assert out[0]["c"] == "廈"
 
 
-def test_off_switch(monkeypatch):
+def test_default_off_and_off_switch(monkeypatch):
+    monkeypatch.delenv("GUJI_STRONG_SIMP_FILTER")
+    assert not S.enabled()                           # 缺省关
     monkeypatch.setenv("GUJI_STRONG_SIMP_FILTER", "off")
     pool = {"愿": _p("愿")}
     assert S.scrub_pool(pool, "x") is pool
