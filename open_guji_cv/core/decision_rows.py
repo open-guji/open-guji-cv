@@ -283,26 +283,37 @@ class FoldHoldMissing(RuntimeError):
     pass
 
 
-def _fold_hold() -> frozenset[str] | None:
-    """名单里点名的格号；名单文件不存在给 None（与「文件在、一行没有」的空集区分）。"""
+def _fold_hold() -> dict[str, str] | None:
+    """名单里点名的格号 → 截止时间（`before`，ISO；没写给空串＝这格的人裁一律挡）；名单文件不存在给 None（与「文件在、一行没有」的空 dict 区分）。
+
+    名单只挡**点名时已经有的旧票**：`before` 及以前的人裁不读，之后的新票照常生效（名单点的是「那几条旧票不能换字」，不是封死这个格，
+    如殿本 98:67:9:21 挂网站待审、用户点完要按结果走；CV4／CV0 12-22）。"""
     try:
         from .workspace import ws_config_dir
         d = ws_config_dir()
         p = d / FOLD_HOLD_FILE if d is not None else None
         if p is None or not p.is_file():
             return None
-        out = set()
+        out: dict[str, str] = {}
         for line in p.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 try:
-                    k = json.loads(line).get("cell_key")
+                    r = json.loads(line)
                 except ValueError:
                     continue
-                if k:
-                    out.add(str(k))
-        return frozenset(out)
+                if r.get("cell_key"):
+                    out[str(r["cell_key"])] = str(r.get("before") or "")
+        return out
     except Exception:  # noqa: BLE001
         return None
+
+
+def _hold_blocks(hold, key: str, ts) -> bool:
+    """这格在名单里、且这条人裁不晚于名单的 `before`（没写 `before` 一律挡）。"""
+    if not hold or key not in hold:
+        return False
+    cut = hold[key]
+    return not cut or str(ts or "")[:19] <= cut[:19]
 
 
 def _hold_required() -> bool:
@@ -349,14 +360,14 @@ def _event_u(e: dict):
     return int(u) if isinstance(u, int) and not isinstance(u, bool) else None
 
 
-def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: frozenset | None = frozenset(),
+def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: dict | None = None,
                        twins: frozenset = frozenset(), hold_required: bool = False) -> None:
     """就地把事件 dict 里的册名（`target.book` 与 `target.key` 第一段）按数值认到本册规范名（`volume_alias.fold_volume`）。
 
     只在读 `text_decision` 的这条路上做，不动表、不进任何 Step 指纹；`target` 先复制再改（原对象是表行缓存里的）。
     **只对人裁认名**（`payload.level == "human"`，网站读者票 reader＋confirmed 已在还原时记 human）：AI／machine／未确认读者票照旧读不到，只计数。
     认名前再核两件事（都不认就原样、计数、列出格号）：①u 与 cell_key 指同一格（身份账里这个 u 从没落在这个格号上＝人裁疑投到邻格，
-    汉书 01:37:8:2 例）；②格号不在 `config/volume_fold_hold.jsonl`（人裁字与书文刻形互为异体对，殿本 9 格，不自动换字；殿本没有该文件就 `FoldHoldMissing` 停下）；③这条不是被 `migrated_from` 指到的旧名行（`migrated_twin`）。
+    汉书 01:37:8:2 例）；②格号不在 `config/volume_fold_hold.jsonl`（人裁字与书文刻形互为异体对，殿本 15 格，不自动换字；只挡 `before` 及以前的旧票，之后的新票照常认；殿本没有该文件就 `FoldHoldMissing` 停下）；③这条不是被 `migrated_from` 指到的旧名行（`migrated_twin`）。
     认到旧拼写：一册一行日志＋计数（不静默）；同书数值相等的册不止一个（ambiguous）拒认并 error；没有对应册的（unknown）只计数。"""
     from .volume_alias import fold_volume
     t = e.get("target") or {}
@@ -383,7 +394,7 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: frozenset |
                 raise FoldHoldMissing(
                     f"本册要认错位册名的人裁（{spelling}→{canon}，{e.get('id')}），但这个工作区必须有 config/{FOLD_HOLD_FILE}（异体对不换字名单）"
                     "而它不在：先把名单推库／放进 config/ 再跑（不悄悄放行，以免异体对被换成通行字）")
-            elif ckey in (hold or ()):
+            elif _hold_blocks(hold, ckey, e.get("ts")):
                 st = "held"
             else:
                 u = _event_u(e)
@@ -483,7 +494,7 @@ def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = Non
         names = ()
     root = str(feedback_root)
     stats = _FOLD_STATS[root] = {}
-    hold = _fold_hold() if names else frozenset()
+    hold = _fold_hold() if names else {}
     hold_req = bool(names) and _hold_required()
     seen: set[str] = set()
     out: dict[str, list[tuple[Path, dict]]] = {}
@@ -504,7 +515,7 @@ def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = Non
                 _count_twin(row, names, stats)
                 continue
             e = row_to_event_dict(row)
-            if hold and _is_web_ballot(row) and str((e.get("target") or {}).get("key") or "") in hold and (e.get("payload") or {}).get("level") == "human":
+            if hold and _is_web_ballot(row) and _hold_blocks(hold, str((e.get("target") or {}).get("key") or ""), e.get("ts")) and (e.get("payload") or {}).get("level") == "human":
                 # 名单点名的格：网站读者票即使册名已是规范名（历史行改名后）也不读，保刻形（名单只在认名时查会在改名后失效）
                 _count_held_ballot(e, stats)
                 continue

@@ -309,3 +309,27 @@ def test_book_written_as_book_id_read_by_key_not_reported_unknown(tmp_path, monk
     ev = _evs(fb)[0]
     assert ev["target"]["key"] == "03:23:8:24"
     assert "unknown" not in D.volume_fold_report(fb)
+
+
+def test_hold_only_blocks_old_votes_new_votes_pass(tmp_path, monkeypatch):
+    """名单只挡点名时已有的旧票（`before` 及以前）：之后的新票照常生效（殿本 98:67:9:21 挂待审、用户点完按结果走）。没写 before 一律挡。"""
+    old = _row("cr:old", "098", "098:67:9:21", level="human", value="𭔃", u=1, ts="2026-12-05T00:00:00Z")
+    new = _row("cr:new", "098", "098:67:9:21", level="human", value="寄", u=1, ts="2026-12-23T00:00:00Z")
+    old_exact = _row("cr:oldx", "98", "98:67:9:21", level="human", value="𭔃", u=1, ts="2026-12-05T00:00:01Z")
+    old_exact["extra"] = {"_vote": {"v": "confirm"}}
+    new_exact = _row("cr:newx", "98", "98:67:9:21", level="human", value="寄", u=1, ts="2026-12-23T00:00:01Z")
+    new_exact["extra"] = {"_vote": {"v": "confirm"}}
+    other = _row("cr:o", "098", "098:67:9:22", level="human", value="寄", u=2, ts="2026-12-05T00:00:00Z")
+    fb = _setup(tmp_path, monkeypatch, ["98"], {"a.jsonl": [old, new, old_exact, new_exact, other]})
+    cfg = tmp_path / "config"
+    cfg.mkdir()
+    (cfg / D.FOLD_HOLD_FILE).write_text(
+        json.dumps({"cell_key": "98:67:9:21", "before": "2026-12-22T12:30:00Z", "reason": "待审"}) + "\n"
+        + json.dumps({"cell_key": "98:67:9:22", "reason": "没写 before：一律挡"}) + "\n", encoding="utf-8")
+    monkeypatch.setattr("open_guji_cv.core.workspace.ws_config_dir", lambda *a, **k: cfg)
+    keys = {e["id"]: e["target"]["key"] for e in _evs(fb)}
+    assert keys["cr:old"] == "098:67:9:21"          # 旧票：不认名
+    assert keys["cr:new"] == "98:67:9:21"           # 新票：认名生效
+    assert "cr:oldx" not in keys                    # 已改成规范册名的旧读者票：不读
+    assert keys["cr:newx"] == "98:67:9:21"          # 新票：读
+    assert keys["cr:o"] == "098:67:9:22"            # 没写 before：一律挡
