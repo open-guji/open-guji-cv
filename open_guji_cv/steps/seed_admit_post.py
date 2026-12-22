@@ -58,6 +58,7 @@ from .seed_admit_lanes import (
     _evict_review_pass,
     _follow_ref_pass,
     _ai_veto_pass,
+    _iron_ordinal_pass,
     _human_skip_pass,
     _human_unbound_pass,
     _p_ref_pass,
@@ -436,6 +437,11 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         d_av = _ai_veto_pass(ctx, page, out, ai_veto)
         n_auto -= d_av
         n_review += d_av
+    if p.iron_ordinal_hold:
+        # 序数位闸（降，CV4 12-22，缺省开、不分书）：iron 放 干千 在 第卷 后、或 干 挨着一至九 → 送审，疑问码 iron_near_pair
+        d_io = _iron_ordinal_pass(ctx, page, out)
+        n_auto -= d_io
+        n_review += d_io
     d_ju = _jiazhu_uneven_pass(ctx, page, out, mmap, amap, _coord_refs(ctx, page, coord_cache),
                                cstate.uneven_spans())
     n_auto -= d_ju

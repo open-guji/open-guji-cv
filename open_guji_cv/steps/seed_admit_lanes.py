@@ -505,6 +505,42 @@ def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     return n
 
 
+def _iron_ordinal_pass(ctx: RunContext, page: int, out: list) -> int:
+    """序数位闸（只降级，CV4 2026-12-22；`SeedAdmitParams.iron_ordinal_hold`，缺省开）。→ 降级格数。
+
+    v0.12.15 只摘 dev 66e01aa0d＋161aefa18 里的序数位部分（dev 上它挂在 `_iron_near_pair_pass` 里，那道窄闸随收紧批走），判法与 dev 逐条相同：
+    已放行、通道是 `iron`、非人裁、非夹注的格，放行字是 干／千 且同列前一格（跳过夹注）是 第／卷；或放行字是 干 且紧邻前一格或后一格是 一至九
+    → 退回待审（脉经1 第十二～十五 四格、全唐文 040:203:4:13、099:96:7:17 原图都是十／千；现有包 6 格全错、误退 0）。不看整理本、不看文意、不看候选分。
+    疑问码 `iron_near_pair`，`evidence.iron_near_pair={partner: 邻字, ordinal: True}`，待审原因落 near_form_guard。千不进数字邻格这条（「三千」是对的）。"""
+    n = 0
+    hits: list[str] = []
+    digits = "一二三四五六七八九"
+    for col in out:
+        prev_ch = ""
+        chs = list(col.chars or [])
+        for ci, rec in enumerate(chs):
+            prev, prev_ch = prev_ch, ((rec.char or "") if not getattr(rec, "sub", None) else prev_ch)
+            if not rec.admit or rec.channel != "iron" or rec.provenance == "human" or not rec.char or getattr(rec, "sub", None):
+                continue
+            partner = ""
+            if rec.char in "干千" and prev and prev in "第卷":
+                partner = prev
+            elif rec.char == "干":
+                nxt = next(((r.char or "") for r in chs[ci + 1:] if not getattr(r, "sub", None)), "")
+                partner = prev if (prev and prev in digits) else (nxt if (nxt and nxt in digits) else "")
+            if not partner:
+                continue
+            rec.evidence = {**(rec.evidence or {}), "iron_near_pair": {"partner": partner, "ordinal": True}}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["iron_near_pair"]))
+            _demote(rec, "iron_near_pair")
+            hits.append(f"{rec.id}「{rec.char}」近「{partner}」")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 序数位 {len(hits)} 格退回待审（doubt iron_near_pair）：{'；'.join(hits)}")
+    return n
+
+
 def _human_skip_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     """人跳过闸（只降级，CV4 2026-12-02，脉经 2:26:12:18）。→ 降级格数。
 
