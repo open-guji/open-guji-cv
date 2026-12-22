@@ -352,19 +352,19 @@ def _ledger_keys(feedback_root: str, book: str) -> dict[int, set[str]] | None:
     return out
 
 
-_UID_NOW_CACHE: dict[str, tuple[tuple[int, int], dict[int, set[str]]]] = {}
+_UID_CUR_CACHE: dict[str, tuple[tuple[int, int], dict[int, set[str]]]] = {}
 
 
-def _fold_ledger_now(feedback_root: str, book: str) -> dict[int, set[str]] | None:
-    """身份账**现行版**：每页取最后一条非空 `map`（追加写，后者为准），u → 它现在落的完整格号集合；没有账给 None。只读，按 (大小, mtime) 缓存。
-    与 `_ledger_keys`（所有历史切分状态的并集）不同：并集认「这个 u 曾落在这个格号上」，现行版认「这个 u 现在还在这个格号上」。"""
+def _ledger_current(feedback_root: str, book: str) -> dict[int, set[str]] | None:
+    """身份账**现行版**：每页取最后一条非空 `map`（追加写，后者为准），u → 它现在落的完整格号集合（正常恰一格；多于一格＝账有歧义）；
+    没有账给 None。只读，按 (大小, mtime) 缓存。"""
     p = Path(feedback_root) / "uid" / f"{book}.jsonl"
     try:
         st = p.stat()
     except OSError:
         return None
     sig = (st.st_size, st.st_mtime_ns)
-    hit = _UID_NOW_CACHE.get(str(p))
+    hit = _UID_CUR_CACHE.get(str(p))
     if hit is not None and hit[0] == sig:
         return hit[1]
     last: dict[object, dict] = {}
@@ -383,8 +383,66 @@ def _fold_ledger_now(feedback_root: str, book: str) -> dict[int, set[str]] | Non
         for k, u in mp.items():
             if isinstance(u, int) and not isinstance(u, bool):
                 out.setdefault(u, set()).add(str(k))
-    _UID_NOW_CACHE[str(p)] = (sig, out)
+    _UID_CUR_CACHE[str(p)] = (sig, out)
     return out
+
+
+def _stamp_web_rev(e: dict, stats: dict, root: str) -> None:
+    """网站读者票的锚只有 `{u}`、没有页表 `source_rev`，册 yaml 写了 `source_rev`（殿本 4／5）的册里 RevGate 会把它们全丢（66:25:4:7、
+    岀→出 四格等，CV0 12-22 实测 228 条：康熙 193、殿本 35）。票里没有投票时的页表 rev（`_vote.ver` 是条目版本，不是 rev），
+    换成「身份账」证明页号没错位：按账**现行版**查这个 u 现在落在哪一格，票绑到那一格——
+    ①账现行版里查不到这个 u（作废／已删，`rev_u_gone`）或一个 u 落在多格（`rev_u_multi`）→ 不补、不读，按册按原因计数；
+    ②u 现行版恰在一格：就是票的格号 → 给锚补上该册当前 `source_rev`，RevGate 照常放行（`rev_stamped`）；
+    ③u 已移到别的格 → 跟着 u 走，格号改成现行版那格再放行，不绑回旧格号（`rev_moved`）。没有账也不补（`rev_no_ledger`，照旧不读）。
+    顺序：在折册名、名单判断之后（名单点名的旧票早已被挡，不会走到这里）；锚里只补 `source_rev`，不写书名。
+    只对人裁级的网站读者票（`payload._vote`）；已有 `source_rev` 的、非读者票的、册没写 `source_rev` 的一律不动。"""
+    pl = e.get("payload") or {}
+    if not isinstance(pl.get("_vote"), dict) or pl.get("level") != "human":
+        return
+    t = e.get("target") or {}
+    anc = t.get("anchor")
+    if not isinstance(anc, dict) or anc.get("source_rev") is not None:
+        return
+    u = anc.get("u")
+    key = str(t.get("key") or "")
+    if not isinstance(u, int) or isinstance(u, bool) or ":" not in key:
+        return
+    book = key.split(":", 1)[0]
+    from .event_files import _book_revs
+    try:
+        want = _book_revs(book)[0]
+    except Exception:  # noqa: BLE001
+        want = None
+    if want is None:
+        return
+
+    def count(st: str, extra_key: str | None = None) -> None:
+        c = stats.setdefault(st, {}).setdefault((book, book), [0, 0, []])
+        c[0] += 1
+        c[1] += 1
+        if extra_key and len(c[2]) < 20 and extra_key not in c[2]:
+            c[2].append(extra_key)
+
+    cur = _ledger_current(root, book)
+    if cur is None:
+        return count("rev_no_ledger", key)
+    cells = cur.get(u)
+    if not cells:
+        return count("rev_u_gone", key)
+    if len(cells) > 1:
+        return count("rev_u_multi", key)
+    newkey = next(iter(cells))
+    new_t = dict(t)
+    new_t["anchor"] = {**anc, "source_rev": want}
+    if newkey != key:
+        new_t["key"] = newkey
+        m = re.match(r"^[^:]+:(\d+):(\d+):(\d+)", newkey)
+        if m:
+            new_t.update(page=int(m.group(1)), col=int(m.group(2)), slot=int(m.group(3)))
+        count("rev_moved", f"{key}→{newkey}")
+    else:
+        count("rev_stamped", key)
+    e["target"] = new_t
 
 
 def _event_u(e: dict):
@@ -439,7 +497,7 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: dict | None
                 if u is None:
                     st = "no_u"
                 else:
-                    cur = _fold_ledger_now(root, canon)
+                    cur = _ledger_current(root, canon)
                     if cur is not None and cur.get(u) != {ckey}:
                         st = "u_key_mismatch"
         slot = stats.setdefault(st, {})
@@ -565,6 +623,7 @@ def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = Non
             _count_no_shape(e, row, stats)
             if names:
                 _fold_volume_names(e, names, stats, root, hold, twins, hold_req)
+            _stamp_web_rev(e, stats, root)
             out.setdefault(e["batch"], []).append((f, e))
     for v in out.values():
         v.sort(key=lambda fe: (fe[1].get("seq") or 0, fe[1]["id"]))
