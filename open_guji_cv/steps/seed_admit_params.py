@@ -1084,6 +1084,11 @@ class SeedAdmitParams(BaseModel):
     缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁、放行字是 一二三丁 且字框形状像框线残段的格退回待审（`_flat_bar_pass`，在字框几何闸之后）：
     框高 <0.10×本侧格高中位数（thin）、本侧列端且 <0.15×（lane_end）、宽 <0.6×格宽中位数（narrow）、宽高比 >9（long_bar）；本侧不足 4 格不判。
     判据全是相对比值，不分书。待审原因归 seg_defect（细分 frame_residue），疑问码 `flat_bar`。回放与误拦数见 `doc/4-定字/扁条闸.md`。"""
+    alt_noref_hold: bool = True
+    """备选列无对位字闸（CV4 2026-12-22，脉经备选列放行格看图；用户令「修复要对所有书生效」）：缺省**开**（关写 `false`；缺省不进参数 dump）。
+    选定的备选列（`PageAdmit.alt_cols`）里，已放行、非人裁、走不看整理本的通道（iron／match_solo／coord_fallback／group_flow／context）的格，
+    备选那份对位在这一格没有对位字（文字对位、坐标对位都没有）→ 退回待审（`alt_noref_pass`；待审原因归 seg_defect，疑问码 `seg_defect`，
+    `evidence.seg_kind=alt_noref`）。成因：备选劈字后 difflib 局部错位，邻格没对位字，只剩这些通道在放。人裁不动；没有参照的页不判。"""
     iron_near_pair_gate: bool = True
     """铁证近形对近平手闸（CV4 2026-12-22，康熙03 正／止 43:1:17a·37:2:19a、氐／氏 39:5:9a、本／木 51:2:6b 四格错放；协调者 12-22 定缺省开、对所有书生效）：
     缺省**开**（关写 `false`；四个参数缺省都不进 dump／指纹）。已放行、通道 `iron`、非人裁的格，放行字与库候选里的近形对伴字（`iron_near_pair_pairs`）cov 差

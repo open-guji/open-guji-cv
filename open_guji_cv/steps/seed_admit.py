@@ -190,6 +190,7 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     quality_hold_heads,
     ALT_HOLD_DEFER,
     alt_hold_pass,
+    alt_noref_pass,
     _speck_halves,
     _coord_dup_as_blank,
     _symbol_ref_blank_pass,
@@ -447,6 +448,7 @@ class SeedAdmitStep(Step):
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         out = self._run_page_alt(ctx, page)
+        self._alt_noref(ctx, page, out[ADMIT_STEP_ACTIVE])
         _recount(ctx, page, out[ADMIT_STEP_ACTIVE])
         # P3a-2（2026-11-28）收尾直接写送审原因与选形来源：只读本页产物、不改放行（见 char_decide_reasons 模块头）
         from .char_decide_reasons import stamp_page
@@ -455,6 +457,22 @@ class SeedAdmitStep(Step):
         except Exception as e:      # noqa: BLE001 —— 写不出原因不拦放行；留 None，manager 回退反推
             ctx.log(f"seed_admit p{page}: pending_reason 没写出（{type(e).__name__}: {e}）")
         return out
+
+    def _alt_noref(self, ctx: RunContext, page: int, res) -> None:
+        """备选列无对位字闸（`alt_noref_hold`，缺省开）：选定备选列里不看整理本的通道放的、备选对位在这一格没有字的格退回待审。"""
+        if not ctx.params_for(self).alt_noref_hold:
+            return
+        from ..products.alt_id import alt_cols_map
+        amap = alt_cols_map(getattr(res, "alt_cols", None))
+        if not amap:
+            return
+        from ..products.alt_view import AltView, alt_override
+        try:
+            with alt_override(ctx.book.id, page, frozenset(amap), amap):
+                ref = AltView(ctx).product("align_ref", page)
+        except Exception:            # noqa: BLE001 — 读不到备选对位当没有，不挡收尾
+            return
+        alt_noref_pass(ctx, page, res, ref)
 
     def _run_page_alt(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         # row_segment `alt_cut`：align_ref 挑中备选切法的列，这一页读 Step3/4/5a 一律读备选那份、

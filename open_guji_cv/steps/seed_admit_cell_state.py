@@ -844,6 +844,49 @@ def alt_hold_pass(ctx: RunContext, page: int, res, amap: dict, detail: bool) -> 
     return _foreign_hold_pass(ctx, page, res.columns, holds, qh)
 
 
+#: 备选列无对位字格的非 ref 通道（CV4 2026-12-22，脉经备选列 20 格看图：明确错 4、存疑 4、对 12；其余通道本就靠对位字或字形背书）。
+ALT_NOREF_CHANNELS = frozenset({"iron", "match_solo", "coord_fallback", "group_flow", "context"})
+
+
+def alt_noref_pass(ctx: RunContext, page: int, res, ref, channels=ALT_NOREF_CHANNELS) -> int:
+    """备选列无对位字闸（`SeedAdmitParams.alt_noref_hold`，缺省开）。→ 降级格数。选定的备选列（`res.alt_cols`）里已放行、非人裁、
+    走 `channels`（不看整理本的通道：iron／match_solo／coord_fallback／group_flow／context）放的格，若备选那份对位（`ref`＝备选视图的
+    align_ref）在这一格没有对位字（文字对位与坐标对位都没有），退回待审：doubt `seg_defect`，`evidence.alt_noref`＝放行时的通道，
+    `evidence.seg_kind`＝`alt_noref`。依据：备选劈字后 difflib 局部错位，邻格没对位，只剩这些不看整理本的通道在放
+    （脉经 4:40:3:5a 土＝吐的半个、4:40:3:6 卜＝下、5:46:3:1a 一、6:39:4:4 會＝两字并格）。
+    本页没有参照（`ref_kind` 为 none／没有对位记录）不判；人裁不动。"""
+    amap = set(_alt_col_ids(res))
+    if not amap or ref is None or getattr(ref, "ref_kind", "") == "none":
+        return 0
+    have = {r.id for r in (getattr(ref, "chars", None) or []) if getattr(r, "align_char", None)}
+    have |= {r.id for r in (getattr(ref, "coord", None) or []) if getattr(r, "ref_char", None)}
+    if not have:
+        return 0
+    n = 0
+    hits: list[str] = []
+    for col in res.columns:
+        if col.col not in amap:
+            continue
+        for rec in col.chars or []:
+            if (not rec.admit or rec.id in have or rec.channel not in channels
+                    or rec.provenance == "human" or rec.channel == "human" or "excluded" in (rec.evidence or {})):
+                continue
+            _demote(rec, "alt_noref")
+            rec.evidence = {**(rec.evidence or {}), "alt_noref": rec.channel, "seg_kind": "alt_noref"}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect"]))
+            hits.append(f"{rec.id}「{rec.char}」{rec.channel}")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 备选列无对位字闸 {len(hits)} 格退回待审（doubt seg_defect／alt_noref）：{'；'.join(hits)}")
+    return n
+
+
+def _alt_col_ids(res):
+    from ..products.alt_id import alt_cols_map
+    return alt_cols_map(getattr(res, "alt_cols", None)).keys()
+
+
 def _alt_quality_cols(ctx: RunContext, page: int, man, alt_cols) -> list:
     """这一遍改用备选切法的列（`alt_cols`，AltView 钉的）在出口闸 `alt_quality` 里按 (列, alt_id) 对上的记录；没开 `quality_hold_alt` 就是空。"""
     recs = getattr(man, "alt_quality", None) or []
