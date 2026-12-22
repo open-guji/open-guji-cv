@@ -1368,6 +1368,43 @@ def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
     return n
 
 
+def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict) -> int:
+    """异体对近平分不换整理本形（`SeedAdmitParams.variant_tie_gap`，缺省 0.003 开；CV4 2026-12-22）。→ 退回待审的格数。
+    放行字＝整理本字（对位字／坐标字／evidence.ref）、库首位≠它且互为异体、库没判 same、整理本字在库候选里且 cov 落后首位 ≤ gap →
+    不放（doubt `variant_tie`）。放在所有通道之后：整理本通道（match_replace／match_ref_weak／match_margin／dual）、witness3、context、seal 取整理本形的路一并拦。
+    不碰人裁（channel／provenance human）与字组流程（group_flow，按组自己的解法判刻形）。"""
+    gap = float(getattr(p, "variant_tie_gap", 0.0) or 0.0)
+    if gap <= 0:
+        return 0
+    from .seed_admit_pick import is_variant_pair
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in ("human", "group_flow"):
+                continue
+            ch = rec.char
+            _er = (rec.evidence or {}).get("ref")
+            refs = {(amap.get(rec.id) or (None,))[0], coord.get(rec.id), _er.get("char") if isinstance(_er, dict) else None}
+            if ch not in refs:
+                continue
+            m = mmap.get(rec.id)
+            cands = list(getattr(m, "candidates", None) or [])
+            if m is None or getattr(m, "verdict", None) == "same" or len(cands) < 2:
+                continue
+            top, top_v = cands[0]
+            if top == ch or not is_variant_pair(top, ch):
+                continue
+            cv = dict(cands)
+            if ch not in cv or top_v - float(cv[ch]) > gap:
+                continue
+            _demote(rec, "variant_tie")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
+            rec.evidence = {**(rec.evidence or {}), "variant_tie": {"char": ch, "lib_top": top, "gap": round(top_v - float(cv[ch]), 4)}}
+            n += 1
+    return n
+
+
 def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, vmap=None, canon=None) -> int:
     """简体字闸（`SeedAdmitParams.ref_simplified_veto`，缺省开；CV4 2026-12-17，CV0 定修法）。→ 退回待审的格数（换繁体的格仍放行，不计）。
 

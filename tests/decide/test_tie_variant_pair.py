@@ -107,3 +107,42 @@ def test_e2e_switch_off_unchanged(tmp_path, monkeypatch, top, ref):
 def test_e2e_near_pair_still_yields_to_ref(tmp_path, monkeypatch):
     r = _run(tmp_path, monkeypatch, "主", "王", 0.003)
     assert "variant_tie" not in r.doubts
+
+
+# ── 不依赖两个开关的老路径：整理本通道（match_replace 等）取整理本形（CV3 真包核，后汉书 20／31 歲／嵗 13 格仍放整理本字）──
+def _run_unsure(tmp_path, monkeypatch, top, ref, top_cov, ref_cov, **params):
+    ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
+    write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(PAGE, BOOK, col=COL, recs=[
+        dict(slot=1, verdict="unsure", cov=top_cov, wmax=4.0, candidates=[(top, top_cov), (ref, ref_cov), ("木", 0.5)])]))
+    write_product(ctx, "context_decide", PAGE, context_decision=page_decision(
+        PAGE, BOOK, col=COL, recs=[dict(slot=1, char=ref, margin=0.9, source="context")]))
+    write_product(ctx, "align_ref", PAGE, align_ref=page_align_ref(
+        PAGE, BOOK, col=COL, recs=[dict(slot=1, align_char=ref)]))
+    ctx.params["char_decide"] = SeedAdmitParams(**params)
+    (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
+    (r,) = col.chars
+    return r
+
+
+@pytest.mark.parametrize("top,ref", [("歲", "嵗"), ("傳", "𫝊"), ("眞", "真")])
+def test_old_path_variant_tie_held_by_default(tmp_path, monkeypatch, top, ref):
+    r = _run_unsure(tmp_path, monkeypatch, top, ref, 0.9637, 0.9622)             # 差 0.0015：CV3 后汉书 20／31 的真格形态
+    assert not r.admit and "variant_tie" in r.doubts, (r.admit, r.channel, r.char, r.doubts)
+
+
+def test_old_path_off_switch_restores_old_behaviour(tmp_path, monkeypatch):
+    r = _run_unsure(tmp_path, monkeypatch, "歲", "嵗", 0.9637, 0.9622, variant_tie_gap=0.0)
+    assert r.admit and r.char == "嵗"                                              # 关了＝旧路径取整理本形（对照：证明上面的退审是新遍造成的）
+
+
+def test_old_path_clear_lead_and_near_pair_untouched(tmp_path, monkeypatch):
+    r = _run_unsure(tmp_path, monkeypatch, "歲", "嵗", 0.9637, 0.9400)             # 库领先明显（差 0.0237）：不拦
+    assert "variant_tie" not in r.doubts
+    r = _run_unsure(tmp_path, monkeypatch, "主", "王", 0.9637, 0.9622)             # near 对不算异体：不拦
+    assert "variant_tie" not in r.doubts
+
+
+def test_variant_tie_default_not_in_param_dump():
+    assert SeedAdmitParams().variant_tie_gap == 0.003
+    assert "variant_tie_gap" not in SeedAdmitParams().model_dump(mode="json", context={"hash": True})
+    assert "variant_tie_gap" in SeedAdmitParams(variant_tie_gap=0.0).model_dump(mode="json", context={"hash": True})

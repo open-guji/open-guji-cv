@@ -129,6 +129,7 @@ from .seed_admit_lanes import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _rare_ref_sparse_pass,
     _ref_error_pass,
     _ref_simplified_pass,
+    _variant_tie_pass,
     _ref_diff_hold_pass,
     _ref_lib_5b_veto_pass,
     _ref_lib_coord_pass,
