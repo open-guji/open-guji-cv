@@ -54,8 +54,30 @@ class ColumnType:
     reason: str = ""         # 非 body 时说明判据
 
 
+EDGE_TEXT_RATIO = 0.7      # 宽 edge 窗的字墨 ≥ 其余列中位的这个倍数，认作漏了界行的正文窗（不是页缘空边）
+BAR_FRAC = 0.6             # 墨量先扣掉这样的整列竖条（粗外框、页缘黑边）再比
+
+
+def column_ink(gray, xs: list[float], y0: float, y1: float, thr: int = 128) -> list[float]:
+    """每个列位窗（相邻界行之间、y0..y1）的字墨占比；扣掉竖向整条的粗黑条（粗外框／页缘黑边，不是字）。"""
+    import numpy as np
+    H, W = gray.shape[:2]
+    ya, yb = max(0, int(y0)), min(H, int(y1))
+    out = []
+    for i in range(len(xs) - 1):
+        a, b = sorted((xs[i], xs[i + 1]))
+        a, b = max(0, int(a)), min(W, int(b))
+        if b - a < 2 or yb - ya < 2:
+            out.append(0.0)
+            continue
+        dark = gray[ya:yb, a:b] < thr
+        keep = dark.mean(axis=0) < BAR_FRAC
+        out.append(float(dark[:, keep].mean()) if keep.any() else 0.0)
+    return out
+
+
 def classify_columns(verticals_x: list[float], *, leaf_layout: str = "single",
-                     edge_width_ratio: float = 1.8) -> list[ColumnType]:
+                     edge_width_ratio: float = 1.8, col_ink: list[float] | None = None) -> list[ColumnType]:
     """列位 → 类型。`verticals_x` 是 Step1 的界行 x（右→左，N+1 条 → N 个列位）。
 
     `leaf_layout='folio'`（筒子页）才找版心；`single` 只标 `edge`。
@@ -73,8 +95,15 @@ def classify_columns(verticals_x: list[float], *, leaf_layout: str = "single",
                       width=widths[i]) for i in range(n)]
 
     # ── edge：贴着页边、且宽得离谱的列位 ────────────────────────────
+    ink_med = None
+    if col_ink is not None and n >= 3:
+        # edge_text_wide：宽窗里其实有正文（漏了一条界行、两列并成一个宽窗；三国志 10:165 等）→ 不当页缘空边，按正文窗走列宽检查／救援
+        rest = sorted(v for j, v in enumerate(col_ink) if j not in (0, n - 1))
+        ink_med = rest[len(rest) // 2] if rest else None
     for i, c in enumerate(out):
         if med > 0 and c.width > edge_width_ratio * med and (i == 0 or i == n - 1):
+            if ink_med and col_ink[i] >= EDGE_TEXT_RATIO * ink_med:
+                continue
             c.kind = "edge"
             c.reason = f"贴页边且宽 {c.width:.0f}px 是本页中位 {med:.0f}px 的 {c.width / med:.1f} 倍"
 

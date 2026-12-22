@@ -458,6 +458,12 @@ class BorderDetectParams(BaseModel):
     pitch_rescue_drop: int = 0
     """列距救援按原线数拟不出时，再少 N 条线（1..N）重拟（`pitch_rescue.rescue(drop_max)`）：夹注页两行小字中缝被当界行、一列劈成两个半列，线数虚多，
     按原线数怎么拟都进不了列宽带（汉书 12 册 6/12/14/30/38/44/46、13 册 24/26/32 页，整列 0 格）。缺省 0＝关，不进参数 dump。"""
+    edge_text_wide: bool = False
+    """宽 edge 窗里有正文就不当页缘空边（2026-12-22，CV0 转 CV2 整列漏切自检 CUT.UNCOVERED_EDGE_COLS；三国志 10:165:1、13:82:1、14:27:7、汉书 23:6:1）：
+    最外一个列位宽 >1.8 倍中位（`classify_columns` 判 edge）而里头其实是漏了一条界行、并成一窗的两列正文（窗宽≈2 倍列距，字墨不比正文列少）时，
+    原来 edge 豁免列宽检查、列距救援不动、下游 non_body_column 整列 0 格。开了以后窗内字墨（扣粗黑竖条）≥ 其余列中位 0.7 倍就不判 edge，
+    走列宽检查／列距救援去补线。真页缘空边（无字）仍判 edge。缺省关：待汉书／三国志全册＋脈經金标对照后转开。
+    """
     pitch_rescue: bool = True
     """列距救援（`impl/keben/pitch_rescue`，2026-10-23 sheldon 定缺省开）：自由模式探出的页上有一条列
     < 0.7 × 中位列宽（多挑了假竖线、外侧一整列落到网外）时，先用网格模式重探，选不出版框对再
@@ -652,6 +658,8 @@ class BorderDetectParams(BaseModel):
             d.pop("fat_edge", None)
         if isinstance(d, dict) and not self.pitch_rescue_drop:
             d.pop("pitch_rescue_drop", None)
+        if isinstance(d, dict) and not self.edge_text_wide:
+            d.pop("edge_text_wide", None)
         if isinstance(d, dict) and self.head_raise_scale == 1.0:
             d.pop("head_raise_scale", None)
         if isinstance(d, dict) and self.head_raise_notch:
@@ -814,12 +822,21 @@ class BorderDetectStep(Step):
         rescued = None
         col_spec = ColumnSpec.from_dict(ctx.book.columns)
 
+        def _ink(xs_, y0, y1):
+            """edge_text_wide：每列位窗字墨占比（关着返回 None，classify_columns 逐位同旧）。"""
+            if not p.edge_text_wide:
+                return None
+            from ..impl.keben.column_types import column_ink
+            return column_ink(gray, xs_, y0, y1, p.ink_threshold)
+
         def _rescue(r, force: bool = False):
             # 网格模式必须带列距先验（见 border_geometry.detect_borders）；书上没写就取本页自由模式的中位列距
             # force（grid_outer_fix）：按版式列数拟、不查旧线护栏（见 pitch_rescue.rescue）
             kw = {"n_lines": cols + 1, "keep_guard": False} if force and cols else {}
             if p.pitch_rescue_drop:
                 kw["drop_max"] = p.pitch_rescue_drop
+            if p.edge_text_wide:
+                kw["edge_text_wide"] = True
             r, how = pitch_rescue(r, gray, lambda pitch: _detect(cols, True, col_pitch or pitch),
                                   leaf_layout=ctx.book.leaf_layout, ink_threshold=p.ink_threshold,
                                   spec=col_spec, **kw)
@@ -860,7 +877,7 @@ class BorderDetectStep(Step):
                 ty = float(r.top.y_at(0.0)) if r.top is not None else 0.0
                 by = float(r.bottom.y_at(0.0)) if r.bottom is not None else float(H - 1)
                 xs_ = [float(v.x_at((ty + by) / 2.0)) for v in r.verticals]
-                skip = {c.col for c in classify_columns(xs_, leaf_layout=ctx.book.leaf_layout) if c.kind != "body"}
+                skip = {c.col for c in classify_columns(xs_, leaf_layout=ctx.book.leaf_layout, col_ink=_ink(xs_, ty, by)) if c.kind != "body"}
                 chk_ = check_columns(xs_, col_spec, skip=skip)
                 return len(chk_.bad) if chk_.judged else 0
 
@@ -932,12 +949,13 @@ class BorderDetectStep(Step):
         xs = [float(v.x_at(y_mid)) for v in res.verticals]      # VLine（记录 VLineRec 没有 x_at）
         filled = list(res.vline_filled) or [False] * len(xs)
         # 列宽检查（strict／loose 都做，同交接闸口径）：出带的列打 flag，交接闸据此标页
-        col_chk = (check_columns(xs, col_spec, skip={c.col for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout)
+        col_ink = _ink(xs, top_y, bot_y)
+        col_chk = (check_columns(xs, col_spec, skip={c.col for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout, col_ink=col_ink)
                                                      if c.kind != "body"} | ({crop_fixed["banxin"]} if crop_fixed.get("banxin") else set())
                                                      | ({edge_first["banxin"]} if edge_first.get("banxin") else set()))
                    if col_spec.uniform != "off" else None)
         lines = []
-        for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout):
+        for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout, col_ink=col_ink):
             flags = [c.reason] if c.reason else []
             # 列位 col（1 起）夹在 xs[col-1] 与 xs[col] 之间；任一侧是插值线就标出来
             if filled[c.col - 1] or filled[c.col]:

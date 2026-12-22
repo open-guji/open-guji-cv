@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- **border_detect.edge_text_wide（缺省关，不进 dump，CV1 2026-12-22）**：最外列位宽 >1.8 倍中位被判 edge 而里头其实是漏了一条界行、并成一窗的两列正文（三国志 10:165、13:82、14:27、汉书 23:6，下游整列 0 格）：开了以后窗内字墨（扣粗黑竖条）≥ 其余列中位 0.7 倍就不判 edge，列宽检查／列距救援照常补线；真页缘空边仍判 edge。缺省关时逐位同旧（code_equiv 已登记 border_detect／column_types／pitch_rescue），新增 `column_types.column_ink`、`classify_columns(col_ink=)`。
+
 - PATCH（12-22，CV4，全书生效，**无指纹变更**）：4b 泛古籍语料缺失硬预检。`corpus/external/*.txt`（按 sha 存 R2，登记表 config/corpus-registry.json）缺了或内容与登记表不符时，`guji-cv step/pipeline` 起跑前拒跑（退出码 2，`--allow-missing-deps` 不放行，只认 `GUJI_ALLOW_NO_CTX_LM=1`）；`_deps.json` 记 `corpus`。此前 `context_decide` 缺语料不报错，n-gram 语言模型只剩本册整理本，产物照出；册钉了语料库的由 `require_pin_clean` 拦，**没钉的册、`GUJI_CORPUS_DRIFT=warn` 的回放拦不住**（史記16 回放基线缺语料，量出一格假的 审→放）。只查缺省语料目录，测试自带小语料不受影响。
 - PATCH（12-22，CV4，**收紧批**，全书生效）：`seed_admit.alt_slot_guard` 缺省开（备选列头多出一格、整列格号后挪的列不挑备选；缺省不进参数 dump、写 false 才进）。回放：三国志01 p46／156／216、脉经4 p60、脉经5 p21 共 5 页（同代码开关关／开、字形库非空）全部 0 翻转；静态：脉经1–6、三国志01 里护栏不会摘掉已挑中的列。char_decide 指纹变。
 
