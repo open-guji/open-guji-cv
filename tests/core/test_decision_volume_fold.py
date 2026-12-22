@@ -115,3 +115,16 @@ def test_engine_tail_reports_fold_and_unmatched(tmp_path, monkeypatch):
     Engine._log_volume_fold(NS(log=lines.append))
     assert any("[册名按数值认] 003→03 共 1 条（人裁/AI 裁 1）" in x for x in lines)
     assert any("[册名对不上]" in x and "009 共 1 条" in x for x in lines)
+
+
+def test_machine_level_rows_not_folded_only_counted(tmp_path, monkeypatch):
+    """机器级旧票（脉经 02…06 约 990 条）不按数值认，照旧读不到，只计数；human/reader/ai 级才认。"""
+    m = _row("m:1", "02", "02:1:1:1", level="machine", confirmed=1)
+    h = _row("h:1", "002", "002:1:1:2", level="human")
+    a = _row("a:1", "002", "002:1:1:3", level="ai")
+    fb = _setup(tmp_path, monkeypatch, ["2", "3"], {"a.jsonl": [m, h, a]})
+    evs = {e["id"]: e for e in _evs(fb)}
+    assert evs["m:1"]["target"]["key"] == "02:1:1:1"
+    assert evs["h:1"]["target"]["key"] == "2:1:1:2" and evs["a:1"]["target"]["key"] == "2:1:1:3"
+    rep = D.volume_fold_report(fb)
+    assert rep["machine_unfolded"][("02", "2")][0] == 1 and rep["folded"][("002", "2")][0] == 2
