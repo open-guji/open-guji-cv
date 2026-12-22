@@ -575,13 +575,26 @@ def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int
     普通 unsure（`via="tie_ref:<原首位>"`）。后面各通道照常看「库首位＝整理本字」，不必各改各的。→ (新 match, 改了几格)。其余格对象不动。"""
     from ..groups import near_registry as _nr
     from ..groups import wenyi as _wy
+    from ..groups.registry import groups_of as _reg_groups_of
     reg = _nr.load()
     wy = [set(cs) for cs in _wy.groups().values()]
 
+    def _wenyi(a: str, b: str) -> bool:
+        return any(a in cs and b in cs for cs in wy)
+
     def same_group(a: str, b: str) -> bool:
-        if any(a in cs and b in cs for cs in wy):
+        if _wenyi(a, b):
             return False          # 文意组（千干、日曰、未末…）按上下文判，不凭整理本让位（CV3 12-22 文意判 千→干 放错）
-        return bool({g.id for g in reg.groups_of(a)} & {g.id for g in reg.groups_of(b)})
+        # 12-22（CV3 全唐文 063 小测）：只认 near 类。异体对（眞真、歲嵗、𠕋冊、淸清…）是「同字异形」，刻本刻哪一形不能凭整理本改。
+        return bool({g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")})
+
+    def variant_pair(a: str, b: str) -> bool:
+        """a、b 互为异体（登记表 variant 组或注册字组 kind=variant），且不是 near／文意组对。"""
+        if a == b or _wenyi(a, b) or same_group(a, b):
+            return False
+        va = {g.id for g in reg.groups_of(a, types="variant")} | {g.id for g in _reg_groups_of(a) if g.kind == "variant"}
+        vb = {g.id for g in reg.groups_of(b, types="variant")} | {g.id for g in _reg_groups_of(b) if g.kind == "variant"}
+        return bool(va & vb)
 
     n = 0
 
@@ -596,7 +609,9 @@ def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int
         top_c, top_v = c[0]
         for i, (ch, v) in enumerate(c[1:], 1):
             if ch == ref:
-                if top_v - float(v) <= gap and same_group(top_c, ref):
+                if top_v - float(v) > gap:
+                    break
+                if same_group(top_c, ref):
                     n += 1
                     upd = {"candidates": [c[i], *c[:i], *c[i + 1:]], "cov": float(v), "via": f"tie_ref:{top_c}"}
                     if r.char != ref:
@@ -604,6 +619,12 @@ def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int
                     if r.guard == "conflict":
                         upd["guard"] = None
                     return r.model_copy(update=upd)
+                if variant_pair(top_c, ref):
+                    # 12-22：库分饱和、库首位与整理本字是异体对——两边都不可信（CV3 三国志抽 20 格：取整理本字 9 错 11 对），一律退待审，
+                    # 不取库首位、也不取整理本字。guard 用非 KNOWN_GUARDS 的值：下游当硬护栏、各补放通道不碰（失败就关，待审原因落兜底）。
+                    n += 1
+                    return r.model_copy(update={"verdict": "unsure", "char": None, "matched_id": None,
+                                                "guard": "variant_tie", "via": f"tie_variant:{top_c}"})
                 break
         return r
 
