@@ -41,12 +41,14 @@ slot_mask/split_chars.json 殿本 vol04 三列真实行投影与格位（28 KB�
                            冻住一维投影。`impl/test_row_boundaries_slot_mask.py` 用
 zy/vol28_170_5_7_yu.png    殿本 vol28:170:5:7「于」字块一张（8 KB）；`groups/test_groups_long_tail.py` 的
                            zy 组笔画判法回归
+ink_center/                全上古文两张真页（灰度 PNG，≈1.4 MB，2026-12-22，CV1）：001 p137（淡界行、旧线穿字心，col_ink_recenter 触发且变好）、
+                           023 p113（疏墨正文页，不触发）。`layout/test_ink_center_pages.py` 开/关各跑 border_detect 钉行为
 pua/glyph_pending_codes.json
                            私用码待收字登记表（5 KB，2026-12-07 从 research/a24/pua_src/ 同名文件 @89941bc 原样复制）；
                            `utils/test_glyph_pending_codes.py` 的格式守卫输入
 ```
 
-整个目录约 5.8 MB（2026-12-07 量）。
+整个目录约 5.8 MB（2026-12-07 量）；2026-12-22 加 `ink_center/` 后约 8.7 MB，守卫上限 8→10 MB。
 
 为什么复制而不是直接指 `data/` 和 `corpus/`：那两个是生产数据，会换批、会
 重建；测试数据跟着它们变，就又回到「数据一变测试就红」。复制过来的 `workspace/` 约 0.45 MB，

@@ -227,7 +227,7 @@ def test_fixtures_are_committed_and_small():
     fixtures = TESTS / "fixtures"
     assert fixtures.is_dir(), "tests/fixtures/ 不见了"
     total = sum(p.stat().st_size for p in fixtures.rglob("*") if p.is_file())
-    assert total < 8 * 1024 * 1024, (
+    assert total < 10 * 1024 * 1024, (
         f"tests/fixtures/ 已经 {total / 1024 / 1024:.1f} MB。"
         "冻结数据该是「够用的最小样本」，大了就说明放错地方了。")
     assert (fixtures / "README.md").exists(), "fixtures 要有 README 说明它是什么、能不能改"
