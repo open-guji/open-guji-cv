@@ -333,3 +333,88 @@ def test_hold_only_blocks_old_votes_new_votes_pass(tmp_path, monkeypatch):
     assert "cr:oldx" not in keys                    # 已改成规范册名的旧读者票：不读
     assert keys["cr:newx"] == "98:67:9:21"          # 新票：读
     assert keys["cr:o"] == "098:67:9:22"            # 没写 before：一律挡
+
+
+# ── 网站读者票补页表 rev（册 yaml 有 source_rev，票的锚只有 u）──────────────────────────────
+
+def _rev_setup(tmp_path, monkeypatch, rows, ledger_rows, *, rev=4):
+    fb = _setup(tmp_path, monkeypatch, ["66"], {"a.jsonl": rows})
+    (tmp_path / "books" / "66.yaml").write_text(f"id: x\nsource_rev: {rev}\n" if rev else "id: x\n", encoding="utf-8")
+    if ledger_rows is not None:
+        (fb / "uid").mkdir(exist_ok=True)
+        (fb / "uid" / "66.jsonl").write_text("".join(json.dumps({"v": 1, "book": "66", "page": 25, "map": m}) + "\n" for m in ledger_rows), encoding="utf-8")
+    return fb
+
+
+def _vote_row(i, key, u, *, value="宫", level="reader", confirmed=1, book="066"):
+    r = _row(i, book, book + ":" + key.split(":", 1)[1], level=level, confirmed=confirmed, value=value, u=u)
+    r["extra"] = {"_vote": {"v": 1, "ver": 4, "choice": "char"}}
+    return r
+
+
+def _ev_by_id(fb):
+    return {e["id"]: e for e in _evs(fb)}
+
+
+def test_web_vote_gets_source_rev_when_ledger_confirms_u_at_cell(tmp_path, monkeypatch):
+    """册 yaml 写了 source_rev、票的锚只有 u：身份账里这个 u 现行版就在这个格 → 补该册 source_rev，RevGate 放行；原来被丢。"""
+    from open_guji_cv.core.event_files import RevGate
+    fb = _rev_setup(tmp_path, monkeypatch, [_vote_row("cr:1", "66:25:4:7", 3963)], [{"66:25:4:7": 3963}])
+    e = _ev_by_id(fb)["cr:1"]
+    assert e["target"]["anchor"]["source_rev"] == 4 and e["target"]["key"] == "66:25:4:7"
+    assert RevGate(tmp_path / "books").admits_dict(e)
+    assert D.volume_fold_report(fb)["rev_stamped"][("66", "66")][0] == 1
+
+
+def test_web_vote_follows_u_to_new_cell(tmp_path, monkeypatch):
+    """u 后来移到别的格：票跟着 u 走到现行版那格再放行，不绑回旧格号。"""
+    fb = _rev_setup(tmp_path, monkeypatch, [_vote_row("cr:1", "66:25:4:7", 3963)],
+                    [{"66:25:4:7": 3963, "66:25:4:8": 4000}, {"66:25:4:7": 4001, "66:25:4:8": 3963}])
+    e = _ev_by_id(fb)["cr:1"]
+    assert e["target"]["key"] == "66:25:4:8" and e["target"]["slot"] == 8 and e["target"]["anchor"]["source_rev"] == 4
+    assert D.volume_fold_report(fb)["rev_moved"][("66", "66")][2] == ["66:25:4:7→66:25:4:8"]
+
+
+def test_web_vote_not_stamped_when_u_gone_multi_or_no_ledger(tmp_path, monkeypatch):
+    """u 现行版里查不到（作废）／落在多格／没有账：不补 rev，RevGate 照旧不采信；各按原因按册计数。每页取最后一条非空 map。"""
+    from open_guji_cv.core.event_files import RevGate
+    rows = [_vote_row("cr:gone", "66:25:4:9", 2, book="66"), _vote_row("cr:multi", "66:25:4:7", 1, book="66")]
+    fb = _rev_setup(tmp_path, monkeypatch, rows, [{"66:25:4:7": 1, "66:25:4:9": 2}, {"66:25:4:7": 1, "66:25:4:8": 1}, {}])   # 末条空 map 不算；现行版：u1 在 7、8 两格，u2 不在
+    evs = _ev_by_id(fb)
+    assert all("source_rev" not in (e["target"].get("anchor") or {}) for e in evs.values())
+    assert not RevGate(tmp_path / "books").admits_dict(evs["cr:multi"])
+    rep = D.volume_fold_report(fb)
+    assert rep["rev_u_multi"][("66", "66")][0] == 1 and rep["rev_u_gone"][("66", "66")][0] == 1
+    fb2 = _rev_setup(tmp_path / "n", monkeypatch, [_vote_row("cr:n", "66:25:4:7", 1)], None)
+    assert "source_rev" not in (_ev_by_id(fb2)["cr:n"]["target"].get("anchor") or {})
+    assert D.volume_fold_report(fb2)["rev_no_ledger"][("66", "66")][0] == 1
+
+
+def test_web_vote_dianben_01_confirmed_moves(tmp_path, monkeypatch):
+    """殿本 01 册 CV4 对图确认的四条：u 已移格，票跟着 u 走（124:3:8→124:3:21、105:1:4→105:1:6、88:4:12→88:4:13、91:3:5→91:3:8）。"""
+    moves = {"01:124:3:8": "01:124:3:21", "01:105:1:4": "01:105:1:6", "01:88:4:12": "01:88:4:13", "01:91:3:5": "01:91:3:8"}
+    rows = [_vote_row(f"cr:{i}", k, 100 + i, book="01") for i, k in enumerate(moves)]
+    fb = _setup(tmp_path, monkeypatch, ["01"], {"a.jsonl": rows})
+    (tmp_path / "books" / "01.yaml").write_text("id: x\nsource_rev: 5\n", encoding="utf-8")
+    (fb / "uid").mkdir()
+    (fb / "uid" / "01.jsonl").write_text("".join(json.dumps({"v": 1, "page": int(k.split(":")[1]), "map": {"01:%s:%s:%s" % (k.split(":")[1], "1", "1"): 1, v: 100 + i}}) + "\n"
+                                                for i, (k, v) in enumerate(moves.items())), encoding="utf-8")
+    evs = _ev_by_id(fb)
+    for i, (k, v) in enumerate(moves.items()):
+        e = evs[f"cr:{i}"]
+        assert e["target"]["key"] == v and e["target"]["anchor"]["source_rev"] == 5
+
+
+def test_web_vote_rev_stamp_only_for_human_votes_in_rev_books(tmp_path, monkeypatch):
+    """不补：未确认读者票、非读者票、锚里已有 source_rev、册 yaml 没写 source_rev。"""
+    unconf = _vote_row("cr:u", "66:25:4:7", 3963, confirmed=0)
+    plain = _row("evt_x", "66", "66:25:4:7", level="human", value="宫", u=3963)
+    withrev = _vote_row("cr:w", "66:25:4:7", 3963)
+    withrev["extra"]["_ev"] = {"target": {"book": "66", "key": "66:25:4:7", "anchor": {"u": 3963, "source_rev": 3}}, "p": {"shape": "宫", "v": "confirm", "level": "human"}}
+    fb = _rev_setup(tmp_path, monkeypatch, [unconf, plain, withrev], [{"66:25:4:7": 3963}])
+    evs = _ev_by_id(fb)
+    assert "source_rev" not in (evs["cr:u"]["target"].get("anchor") or {})
+    assert "source_rev" not in (evs["evt_x"]["target"].get("anchor") or {})
+    assert evs["cr:w"]["target"]["anchor"]["source_rev"] == 3
+    fb2 = _rev_setup(tmp_path / "n", monkeypatch, [_vote_row("cr:1", "66:25:4:7", 3963)], [{"66:25:4:7": 3963}], rev=None)
+    assert "source_rev" not in (_ev_by_id(fb2)["cr:1"]["target"].get("anchor") or {})

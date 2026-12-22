@@ -1618,7 +1618,12 @@ class Engine:
         if nh:
             self.log("  ⚠ [册名按数值认] 非人裁级（AI／machine／未确认读者票）册名位数不同、没认名只计数：" + "；".join(f"{a}→{b} {c[0]} 条" for (a, b), c in sorted(nh.items())))
         for st, title in (("held", "名单点名不换字（异体对等）"), ("u_key_mismatch", "u 与格号不是同一格、不认名待审"),
-                         ("migrated_twin", "旧名行已按 u 迁过、以迁后行为准不认名")):
+                         ("migrated_twin", "旧名行已按 u 迁过、以迁后行为准不认名"),
+                         ("rev_stamped", "网站票按身份账补页表 rev 放行（u 与格号对得上）"),
+                         ("rev_moved", "网站票 u 已移格、跟着 u 走到现格再放行"),
+                         ("rev_no_ledger", "网站票没有身份账、页表 rev 判据照旧不采信"),
+                         ("rev_u_gone", "网站票的 u 在身份账现行版里查不到、不采信"),
+                         ("rev_u_multi", "网站票的 u 在身份账现行版里落在多格、不采信")):
             hd = rep.get(st)
             if hd:
                 self.log(f"  ⚠ [册名按数值认] {title}：" + "；".join(f"{a}→{b} {c[0]} 条（{'、'.join(c[2][:5])}{'…' if len(c[2]) > 5 else ''}）" for (a, b), c in sorted(hd.items())))
