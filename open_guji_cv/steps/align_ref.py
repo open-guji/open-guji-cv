@@ -1837,6 +1837,7 @@ def _strip_none_cols(ar, cols: frozenset) -> None:
     ar.coord_cols = [c for c in ar.coord_cols if int(c) not in cols]
     ar.coord_conflict_ids = [i for i in ar.coord_conflict_ids if _id_col(i) not in cols]
     ar.ref_hint = {k: v for k, v in ar.ref_hint.items() if _id_col(k) not in cols}
+    ar.col_ref_len = {k: v for k, v in ar.col_ref_len.items() if int(k) not in cols}
     if ar.alt_draft is not None:
         ar.alt_draft.chars = [c for c in ar.alt_draft.chars if keep(c)]
         ar.alt_draft.coord = [c for c in ar.alt_draft.coord if keep(c)]
@@ -2486,6 +2487,53 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
         res.coord_note = f"{res.coord_note}；dp 配列 {','.join(map(str, sorted(dp_cols)))}".lstrip("；")
     if gap_cols:
         res.coord_note = f"{res.coord_note}；空格位有墨列 {','.join(map(str, sorted(gap_cols)))}".lstrip("；")
+    if hasattr(res, "col_ref_len"):
+        _fill_col_ref_len(res, cols, pm, lines, grid, cells, book, page, carrier,
+                          {c: "coord_dp" for c in dp_cols} | {c: "coord_pair" for c in pair_cols},
+                          relaxed, circle_ext)
+
+
+def _fill_col_ref_len(res, cols, pm, lines, grid: bool, cells, book: str, page: int, carrier,
+                      src_of: dict, relaxed: bool, circle_ext: bool) -> None:
+    """`PageAlignRef.col_ref_len`：整理本每列的字数，给 GM2 换包拦截（列尾字被削时看出整理本该有几个字）。
+
+    只给走了坐标对位（`res.coord_cols`）的列写整数 n；其余写 n=None 加原因。None 就是不知道，绝不写 0。
+    唯一的例外 `src="col_short"`：列因「格数少于整理本字数」退回（列尾被削的典型），整理本行由页级列→行对应定、不靠本列的
+    配位，n 照写，让下游看出「这列整理本该有 n 个、格只有这么多」。
+    也写 None：本列有圈号格（刻本有、整理本不录，整理本字数会比格数少，n 偏小会让下游误放）、
+    左行单行小注段（整理本 a/b 是压平后配的）只给总数 n，n_a/n_b 为 None。"""
+    from . import align_ref_coord as C
+    from ..products.kinds.recog import ColRefLen
+    done = set(res.coord_cols)
+    for cc in cols:
+        k = str(cc.col)
+        li = pm.col_line.get(cc.col)
+        why = res.coord_fallback.get(k) or ("列行对应不成立" if li is None else "没走坐标对位")
+        short = (cc.col not in done and li is not None and why.startswith(C.COORD_COL_SHORT))
+        if (cc.col not in done and not short) or li is None:
+            res.col_ref_len[k] = ColRefLen(src=why)
+            continue
+        ccells = cells.column(cc.col)
+        units = C.column_units(book, page, cc.col, cc, ccells, carrier)
+        if not units:
+            res.col_ref_len[k] = ColRefLen(src="缺几何（cells 查不到这一列的格）")
+            continue
+        if any(C._is_circle(r, True) or carrier(r.id) in C.CIRCLE_CHARS for r in cc.chars):
+            res.col_ref_len[k] = ColRefLen(src="本列有圈号格（整理本不录圈号，字数会比格数少）")
+            continue
+        v = C.ref_line_len(lines[li], grid)
+        if C.left_solo_spans(getattr(ccells, "flags", None)):
+            v["n_a"] = v["n_b"] = None
+        res.col_ref_len[k] = ColRefLen(src="col_short" if short else src_of.get(cc.col, "coord"), line=li, **v)
+    prev = None
+    for cc in sorted(cols, key=lambda c: c.col):
+        e = res.col_ref_len.get(str(cc.col))
+        if e is None or e.line is None:
+            prev = None
+            continue
+        if prev is not None and e.line > prev:
+            e.skip_before = sum(lines[j].n for j in range(prev + 1, e.line))
+        prev = e.line
 
 
 def _borrowed_legacy(legacy: dict, col_line: dict, lines) -> list[str]:
