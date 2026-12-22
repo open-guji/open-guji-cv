@@ -62,7 +62,7 @@ def tall_cell_defects(char_cols, admitted: dict[str, str], prior: dict[str, floa
 def _tall_cell_pass(ctx, page: int, out: list) -> int:
     """并格闸（只降级）。→ 降级格数。已放行、非人裁（AI 钉受管）；读不到 char_index 当没有、不挡收尾。"""
     cand = {rec.id: rec.char for col in out for rec in (col.chars or [])
-            if rec.admit and rec.char and not is_human_ruling(rec, cut=True)}
+            if rec.admit and rec.char and not is_human_ruling(rec, cut=True, tall=True)}
     if not cand:
         return 0
     try:

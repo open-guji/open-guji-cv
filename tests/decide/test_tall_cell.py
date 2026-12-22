@@ -54,8 +54,8 @@ def test_only_admitted_cells_and_pass_demotes():
 
 
 def test_ai_pin_in_human_channel_is_gated_but_human_pin_not(monkeypatch):
-    monkeypatch.setenv("GUJI_AI_PIN_GATED", "1")      # 缺省不管 AI 钉（12-22 重放无真错证据），量数时才开
-    """人裁通道里的 AI 钉（evidence.pin_level=ai）受闸管，真人裁不受。"""
+    """人裁通道里的 AI 钉（evidence.pin_level=ai）并格闸缺省就管（只拦一格两字；其余切分字形闸缺省不管，12-22 20:47Z 定），真人裁不受。"""
+    monkeypatch.delenv("GUJI_AI_PIN_GATED", raising=False)
     cols = _col(tall={4: 190.0, 6: 190.0})
     ai = NS(id="v:1:1:4", char="者", admit=True, provenance="human", channel="human", evidence={"pin_level": "ai"}, doubts=[])
     hu = NS(id="v:1:1:6", char="者", admit=True, provenance="human", channel="human", evidence={"pin_level": "human"}, doubts=[])

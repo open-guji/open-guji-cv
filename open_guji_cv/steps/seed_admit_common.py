@@ -31,13 +31,13 @@ def _ai_pin_gated() -> bool:
     return os.environ.get("GUJI_AI_PIN_GATED", "0") == "1"
 
 
-def is_human_ruling(rec, *, cut: bool = False) -> bool:
+def is_human_ruling(rec, *, cut: bool = False, tall: bool = False) -> bool:
     """人裁钉（闸不管）。人裁通道（channel／provenance=human）里混有 AI 钉（level=ai）与种子（seed）——`evidence.pin_level` 分开：
     `cut=True`（切分／字形类闸：扁条、字框几何、并格、外来墨、印章墨点、笔画、影子模型…，AI 文意看不到）时只有 `human`（或旧产物没有该字段）算人裁，
     AI 钉与种子照常受管；`cut=False`（形近／异体／分差类闸，正是送去让 AI 判的）人裁通道一律不管，免得退审→再判→再退。"""
     if rec.provenance != "human" and rec.channel != "human":
         return False
-    if cut and _ai_pin_gated():
+    if (cut and _ai_pin_gated()) or tall:      # tall＝并格闸：只拦「一格两字」，AI 钉也受管（协调者 12-22 20:47Z 定，与 `_ai_pin_gated` 分开）
         return (rec.evidence or {}).get("pin_level") in (None, "human")
     return True
 
