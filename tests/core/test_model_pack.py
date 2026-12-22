@@ -223,3 +223,26 @@ def test_ids_bank_moved_out_of_corpus():
     assert not _not_corpus("repo", "config/groups/can/ids_override.tsv")
     assert not _not_corpus("repo", "config/groups/rr/rules.yaml")
     assert {"ids_bank", "ids_whole_bank"} <= {k.kind for k in mp.KINDS}
+
+
+def test_registry_rebuild_keeps_entries_for_missing_files(monkeypatch, tmp_path):
+    """12-22：本机缺文件时重写语料表曾静默丢掉两条；现在保留旧条目并报错，drop_missing 才删。"""
+    import pytest
+    from open_guji_cv.core import corpus_files as cf
+    repo = tmp_path / "repo"
+    (repo / "config" / "ids").mkdir(parents=True)
+    a, b = repo / "config/ids/a.tsv", repo / "config/ids/b.tsv"
+    a.write_text("a", encoding="utf-8")
+    b.write_text("b", encoding="utf-8")
+    monkeypatch.setattr(mp, "REPO_ROOT", repo)
+    monkeypatch.setattr(cf, "repo_items", lambda: [{"path": p.relative_to(repo).as_posix(), "size": 1,
+                                                    "sha256": mp._sha256(p)} for p in (a, b) if p.exists()])
+    cf.build_registry()
+    old = {i["path"]: i for i in cf.load_registry()}
+    b.unlink()
+    with pytest.raises(mp.RegistryMissingFiles) as e:
+        cf.build_registry()
+    assert e.value.kept == ["config/ids/b.tsv"]
+    assert {i["path"]: i for i in cf.load_registry()} == old          # 旧条目原样还在
+    assert cf.build_registry(drop_missing=True)["items"] == 1
+    assert [i["path"] for i in cf.load_registry()] == ["config/ids/a.tsv"]

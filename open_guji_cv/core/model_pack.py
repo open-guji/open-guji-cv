@@ -370,13 +370,47 @@ def repo_items() -> list[dict]:
     return [i for i in collect(REPO_ROOT, real=True) if i["root"] == "repo"]
 
 
-def build_registry() -> dict:
-    """按当前 ``models/`` 重写模型表（只在文件都在时跑；发版删文件前最后一次）。"""
-    items = [{k: i[k] for k in ("kind", "path", "size", "sha256", "level", "owner")} for i in repo_items()]
-    reg = {"schema": "model-registry/1", "items": items}
-    p = REPO_ROOT / REGISTRY
-    p.write_text(json.dumps(reg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+class RegistryMissingFiles(RuntimeError):
+    """重写路径 → sha 表时，旧表登记的文件本机不在：旧条目已原样保留，但要人看一眼。"""
+
+    def __init__(self, registry: str, kept: list[str]):
+        self.registry, self.kept = registry, kept
+        head = "、".join(kept[:5]) + (f" 等 {len(kept)} 个" if len(kept) > 5 else "")
+        super().__init__(f"{registry}：本机缺 {head}，旧条目已原样保留、没有删。先取回再重写"
+                         f"（guji corpus/model/font fetch）；真要从表里删，传 drop_missing=True")
+
+
+def keep_missing(items: list[dict], old: list[dict], root: Path, *, drop_missing: bool = False
+                 ) -> tuple[list[dict], list[str]]:
+    """把旧表里登记、本机却没有文件的条目原样并回 ``items``（12-22：缺文件时静默少写过两条语料）。
+
+    返回 (合并后的条目, 保留下来的路径)。文件还在而新表没收的（比如改了收录口径）不算缺，照新表。
+    """
+    have = {i["path"] for i in items}
+    kept = [o for o in old if o.get("path") and o["path"] not in have and not (root / o["path"]).exists()]
+    if drop_missing or not kept:
+        return items, []
+    return items + kept, [o["path"] for o in kept]
+
+
+def write_registry(p: Path, schema: str, items: list[dict], old: list[dict], root: Path, *,
+                   drop_missing: bool = False, sort: bool = True) -> dict:
+    """路径 → sha 表统一写法：缺文件的旧条目保留，写完再报 `RegistryMissingFiles`。"""
+    items, kept = keep_missing(items, old, root, drop_missing=drop_missing)
+    if sort:
+        items = sorted(items, key=lambda i: i["path"])
+    p.write_text(json.dumps({"schema": schema, "items": items}, ensure_ascii=False, indent=1) + "\n",
+                 encoding="utf-8")
+    if kept:
+        raise RegistryMissingFiles(p.relative_to(root).as_posix() if p.is_relative_to(root) else str(p), kept)
     return {"path": str(p), "items": len(items)}
+
+
+def build_registry(*, drop_missing: bool = False) -> dict:
+    """按当前 ``models/`` 重写模型表；本机缺的已登记文件保留旧条目并报错（见 `write_registry`）。"""
+    items = [{k: i[k] for k in ("kind", "path", "size", "sha256", "level", "owner")} for i in repo_items()]
+    return write_registry(REPO_ROOT / REGISTRY, "model-registry/1", items, load_registry(), REPO_ROOT,
+                          drop_missing=drop_missing, sort=False)
 
 
 def load_registry() -> list[dict]:
