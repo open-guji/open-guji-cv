@@ -634,8 +634,10 @@ def _wrong_cells_metrics(rows: list, cap: int = 100, origin_info: dict | None = 
     `wrong_admit_detail`：{格键: [金标字, 放行字, 规则, errloc, 来源]}，不放图和上下文；`by_stratum` 层名只留前 60 字。
     12-22 CV0 10:45Z：再按「写入者」(`gold_origin.classify`：model／human／unknown／unresolved) 分开——有些模型写的裁定标成 level=human，
     原数据不改，读口分开。metrics：gold_{model,human,unknown,unresolved}_total、wrong_admit_nomodel_total（去掉模型写的格后的放错字数，
-    **以它为准**，unknown 与 unresolved 仍在内、另有个数）；extra：by_src、wrong_admit_model_list、gold_origin（名单文件／sha／错误）。
-    名单没读到时 gold_unresolved_total＝全部格数、wrong_admit_nomodel_total＝None（未区分，不是 0）。"""
+    unknown 与 unresolved 仍在内、另有个数）；11:08Z 起再加「待查」档（pending：提交人像模型、书线未确认，不能当真人）：gold_pending_total、
+    wrong_admit_nomodelpending_total（去掉模型＋待查）。三个数并列：全部＝wrong_admit，去掉模型＝wrong_admit_nomodel_total，去掉模型＋待查＝
+    wrong_admit_nomodelpending_total。extra：by_src、wrong_admit_model_list、wrong_admit_pending_list、gold_origin（名单文件／sha／错误）。
+    名单没读到时 gold_unresolved_total＝全部格数、两个去掉口径都＝None（未区分，不是 0）。"""
     wrong = [r for r in rows if r.get("outcome") == "放错字"]
 
     def tab(key):
@@ -651,11 +653,14 @@ def _wrong_cells_metrics(rows: list, cap: int = 100, origin_info: dict | None = 
              "by_origin": tab(lambda r: r.get("origin")), "by_stratum": tab(lambda r: r.get("stratum")),
              "by_src": tab(lambda r: r.get("src")),
              "wrong_admit_model_list": [r["id"] for r in wrong if r.get("src") == "model"][:cap],
+             "wrong_admit_pending_list": [r["id"] for r in wrong if r.get("src") == "pending"][:cap],
              "gold_origin": origin_info or {"error": "没有 gold_origin.json（score 没写）：金标来源未区分"}}
     m = {"wrong_admit_list_total": len(wrong),
          "gold_model_total": srcs.get("model", 0), "gold_human_total": srcs.get("human", 0),
+         "gold_pending_total": srcs.get("pending", 0),
          "gold_unknown_total": srcs.get("unknown", 0), "gold_unresolved_total": srcs.get("unresolved", 0),
-         "wrong_admit_nomodel_total": None if (unresolved or origin_info is None) else sum(1 for r in wrong if r.get("src") != "model")}
+         "wrong_admit_nomodel_total": None if (unresolved or origin_info is None) else sum(1 for r in wrong if r.get("src") != "model"),
+         "wrong_admit_nomodelpending_total": None if (unresolved or origin_info is None) else sum(1 for r in wrong if r.get("src") not in ("model", "pending"))}
     return m, extra
 
 

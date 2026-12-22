@@ -51,3 +51,14 @@ def test_unresolved_is_not_zero():
     assert mm["gold_unresolved_total"] == 2 and mm["wrong_admit_nomodel_total"] is None   # 未区分，不是 0
     mm2, _ = _wrong_cells_metrics(rows[:1], origin_info=None)                              # score 没写 gold_origin.json 也不当 0
     assert mm2["wrong_admit_nomodel_total"] is None
+
+
+def test_pending_split_three_numbers():
+    info = {"path": "b.tsv", "sha": "abc", "batches": 3, "pending_batches": 5, "error": None}
+    rows = [_row("w:1:1:1", "放错字", src="model"), _row("w:1:1:2", "放错字", src="pending"), _row("w:1:1:3", "放错字", src="human"),
+            _row("w:1:1:4", "放对", src="pending")]
+    mm, m = _wrong_cells_metrics(rows, origin_info=info)
+    assert mm["wrong_admit_list_total"] == 3                       # 全部
+    assert mm["wrong_admit_nomodel_total"] == 2                    # 去掉模型
+    assert mm["wrong_admit_nomodelpending_total"] == 1             # 去掉模型＋待查
+    assert mm["gold_pending_total"] == 2 and m["wrong_admit_pending_list"] == ["w:1:1:2"]

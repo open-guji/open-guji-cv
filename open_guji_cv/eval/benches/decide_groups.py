@@ -138,8 +138,9 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     _info = json.loads(_go.read_text(encoding="utf-8")) if _go else None
     _bad = sc.get("unresolved", 0) > 0 or _info is None
     m.update({"gold_model_total": sc.get("model", 0), "gold_human_total": sc.get("human", 0), "gold_unknown_total": sc.get("unknown", 0),
-              "gold_unresolved_total": sc.get("unresolved", 0),
-              "wrong_admit_nomodel_total": None if _bad else sum(1 for x in _wr if srcm.get(x["cell"]) != "model")})
+              "gold_unresolved_total": sc.get("unresolved", 0), "gold_pending_total": sc.get("pending", 0),
+              "wrong_admit_nomodel_total": None if _bad else sum(1 for x in _wr if srcm.get(x["cell"]) != "model"),
+              "wrong_admit_nomodelpending_total": None if _bad else sum(1 for x in _wr if srcm.get(x["cell"]) not in ("model", "pending"))})
     extra = {"wrong_admit_model_list": [x["id"] for x in _wr if srcm.get(x["cell"]) == "model"][:100],
              "gold_origin": _info or {"error": "没有 gold_origin.json（score 没写）：金标来源未区分"}}
     return BenchResult("decide-groups", ctx.book, vols, m, "wrong_admit", items=res["rows"], n=len(res["rows"]), extra=extra)

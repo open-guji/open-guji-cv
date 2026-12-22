@@ -4,19 +4,22 @@
 **原数据不改**，只在读口上分开。所有 bench（decide 的 small／large／dyn、decide-groups、bench3b、CV3 的 read 类）共用本函数，不各写各的。
 
 名单只读一处：open-guji-dataset 的 `human-review/model-batches/v1/batches.tsv`（GM2 写）。
-列名认 `批次`／`batch`；若有 `来源档` 列，只取值含「模型」或等于 model 的行；若有 `ws`／`书` 列，当前不按书过滤（批次名全局唯一）。
+列名认 `批次`／`batch`；`来源档` 列：值含「模型」或等于 model＝**模型**；值含「待查」（提交人像模型、书线还没确认）＝**待查**，**不能当真人**，
+单独成第四类 `pending`（GM2 把「待查」改成「模型」后自动归入模型，不用改代码）；没有 `来源档` 列时全部当模型；其它值忽略。
+`ws`／`书` 列当前不用（批次名全局唯一）。
 例外不进名单（即使名单里写了也不当模型）：anon:sheldon、H-vol01-user-1020、SJ-3a-1130、SJ-unrec-1130。
 
 判定看记录里四个字段（顶层、`input`、`expected`、`provenance` 里找）：`batch`、`source_events`、`event`、`central_event`。
 事件号形如 `evt_<批次>_<序号>`，按批次名比；其它形式的事件号只当「有来源字段」。
-返回三类之一：
-- `model`：任一字段指向名单里的批次（例外除外）；
+返回五类之一：
+- `model`：任一字段指向名单里「模型」档的批次（例外除外）；
+- `pending`：不是 model，但有字段指向「待查」档批次；
 - `human`：有来源字段，且都不指向名单批次；
 - `unknown`：四个字段都没有（老记录，来源不明）——**单独计数，不能并进 human**；
 - `unresolved`：名单没读到（文件缺／读不出）——整个函数「未区分」，必须在报告里写明，**不能悄悄当成 0 个模型写的**。
 
-报告口径：「全部」＝所有格；「去掉模型写的」＝去掉 model（unknown 和 unresolved 仍在内，另列个数）；以后者为准，
-同时必须写出 unknown 和 unresolved 的格数。
+报告口径（CV0 12-22 11:08Z）出三个数：「全部」、「去掉模型」（去掉 model）、「去掉模型＋待查」（去掉 model 和 pending）；
+unknown 和 unresolved 仍在内、另列个数。只认「模型」会少算（待查含 claude-newchar-review 约 2,978 条），结论里要写明用的是哪个数。
 """
 from __future__ import annotations
 
@@ -31,15 +34,16 @@ EXEMPT = frozenset({"anon:sheldon", "H-vol01-user-1020", "SJ-3a-1130", "SJ-unrec
 FIELDS = ("batch", "source_events", "event", "central_event")
 _SCOPES = ("", "input", "expected", "provenance")
 _EVT = re.compile(r"^evt_(.+)_\d+$")
-MODEL, HUMAN, UNKNOWN, UNRESOLVED = "model", "human", "unknown", "unresolved"
-LABELS = (MODEL, HUMAN, UNKNOWN, UNRESOLVED)
+MODEL, PENDING, HUMAN, UNKNOWN, UNRESOLVED = "model", "pending", "human", "unknown", "unresolved"
+LABELS = (MODEL, PENDING, HUMAN, UNKNOWN, UNRESOLVED)
 
 
 class ModelBatches:
     """模型批次名单。`error` 非空＝没读到（所有判定返回 unresolved）。"""
 
-    def __init__(self, names=(), path: str | None = None, error: str | None = None, sha: str | None = None):
+    def __init__(self, names=(), path: str | None = None, error: str | None = None, sha: str | None = None, pending=()):
         self.names = frozenset(n for n in names if n and n not in EXEMPT)
+        self.pending = frozenset(n for n in pending if n and n not in EXEMPT and n not in self.names)
         self.path, self.error, self.sha = path, error, sha
 
     @property
@@ -48,7 +52,7 @@ class ModelBatches:
 
     def info(self) -> dict:
         """写进结果 env／extra 的一小块：名单文件、sha、批次数、错误。"""
-        return {"path": self.path, "sha": self.sha, "batches": len(self.names), "error": self.error}
+        return {"path": self.path, "sha": self.sha, "batches": len(self.names), "pending_batches": len(self.pending), "error": self.error}
 
     @classmethod
     def load(cls, path: str | Path | None = None, dataset_root: str | Path | None = None) -> "ModelBatches":
@@ -66,15 +70,17 @@ class ModelBatches:
             return cls(path=str(p), error=f"名单读不出：{e}")
         if not rows or not any(k in rows[0] for k in ("批次", "batch")):
             return cls(path=str(p), error="名单没有 批次／batch 列（或是空的）")
-        names = []
+        names, pend = [], []
         for r in rows:
             b = (r.get("批次") or r.get("batch") or "").strip()
             tier = r.get("来源档")
-            if tier is not None and not ("模型" in tier or tier.strip().lower() == "model"):
+            if not b:
                 continue
-            if b:
+            if tier is None or "模型" in tier or tier.strip().lower() == "model":
                 names.append(b)
-        return cls(names, path=str(p), sha=hashlib.sha256(raw).hexdigest()[:12])
+            elif "待查" in tier:
+                pend.append(b)
+        return cls(names, path=str(p), sha=hashlib.sha256(raw).hexdigest()[:12], pending=pend)
 
     @classmethod
     def from_gold_path(cls, items_path: str | Path) -> "ModelBatches":
@@ -118,19 +124,22 @@ def classify(rec: dict, mb: ModelBatches) -> str:
     vals = source_values(rec)
     if not vals:
         return UNKNOWN
+    pend = False
     for v in vals:
         m = _EVT.match(v)
         for name in ((m.group(1),) if m else ()) + (v,):
             if name in mb.names:
                 return MODEL
-    return HUMAN
+            if name in mb.pending:
+                pend = True
+    return PENDING if pend else HUMAN
 
 
 def tally(labels) -> dict:
-    """标签序列 → {"all":n, "model":…, "human":…, "unknown":…, "unresolved":…, "without_model": all-model}。数值键，可进 metrics。"""
+    """标签序列 → {"all":n, "model":…, "pending":…, "human":…, "unknown":…, "unresolved":…, "without_model": all-model, "without_model_pending": all-model-pending}。数值键，可进 metrics。"""
     c = {k: 0 for k in LABELS}
     n = 0
     for x in labels:
         c[x] = c.get(x, 0) + 1
         n += 1
-    return {"all": n, **c, "without_model": n - c[MODEL]}
+    return {"all": n, **c, "without_model": n - c[MODEL], "without_model_pending": n - c[MODEL] - c[PENDING]}

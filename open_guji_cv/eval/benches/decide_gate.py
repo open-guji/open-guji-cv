@@ -78,13 +78,18 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m["detected_wrong_list_total"], m["missed_wrong_list_total"] = len(_det), len(_mis)
     # 12-22 CV0 10:45Z：去掉「模型写的」金标格后的检出率（gold_origin.classify；名单没读到／行里没 src＝未区分→None，不当 0）
     srcm = {x["id"]: x.get("src") for x in _rows if x.get("id")} if ba.exists() else {}
-    _known = bool(_wr) and all(srcm.get(i["id"]) in ("model", "human", "unknown") for i in _wr)
+    _known = bool(_wr) and all(srcm.get(i["id"]) in ("model", "pending", "human", "unknown") for i in _wr)
     _dn = [i for i in _det if srcm.get(i["id"]) != "model"]
     _mn = [i for i in _mis if srcm.get(i["id"]) != "model"]
     m["gate_wrong_model_total"] = sum(1 for i in _wr if srcm.get(i["id"]) == "model") if _known or not _wr else None
     m["detected_nomodel_total"] = len(_dn) if (_known or not _wr) else None
     m["missed_nomodel_total"] = len(_mn) if (_known or not _wr) else None
     m["detect_rate_nomodel"] = round(len(_dn) / (len(_dn) + len(_mn)), 4) if ((_known or not _wr) and (_dn or _mn)) else None
+    _ok2 = lambda i: srcm.get(i["id"]) not in ("model", "pending")      # 去掉模型＋待查（CV0 11:08Z）                  # noqa: E731
+    _dp, _mp = [i for i in _det if _ok2(i)], [i for i in _mis if _ok2(i)]
+    m["detected_nomodelpending_total"] = len(_dp) if (_known or not _wr) else None
+    m["missed_nomodelpending_total"] = len(_mp) if (_known or not _wr) else None
+    m["detect_rate_nomodelpending"] = round(len(_dp) / (len(_dp) + len(_mp)), 4) if ((_known or not _wr) and (_dp or _mp)) else None
     extra = {"detected_wrong_list": [i["id"] for i in _det[:100]], "missed_wrong_list": [i["id"] for i in _mis[:100]],
              "wrong_cells_detail": {i["id"]: [i["checks"], org.get(i["id"]), srcm.get(i["id"])] for i in (_det + _mis)[:200]}}
     return BenchResult("decide-gate", ctx.book, D._vols(ctx), m, "detect_rate", items=items, n=w + r, extra=extra)

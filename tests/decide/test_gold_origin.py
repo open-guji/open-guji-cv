@@ -37,6 +37,18 @@ def test_no_tier_column_means_all_rows_are_model(tmp_path):
 
 def test_tally_and_exempt_constant():
     t = tally(["model", "human", "unknown", "unknown", "unresolved"])
-    assert t == {"all": 5, "model": 1, "human": 1, "unknown": 2, "unresolved": 1, "without_model": 4}
+    assert t == {"all": 5, "model": 1, "pending": 0, "human": 1, "unknown": 2, "unresolved": 1, "without_model": 4, "without_model_pending": 4}
+    t2 = tally(["model", "pending", "pending", "human"])
+    assert (t2["without_model"], t2["without_model_pending"]) == (3, 1)
     assert {"anon:sheldon", "H-vol01-user-1020", "SJ-3a-1130", "SJ-unrec-1130"} == set(EXEMPT)
     assert source_values({"input": {"batch": "a"}, "source_events": ["e1", "e2"]}) == ["e1", "e2", "a"]
+
+
+def test_pending_tier_is_not_human(tmp_path):
+    mb = _mb(tmp_path, "批次\t来源档\nM1\t模型\nP1\t待查\nP2\t待查\n")
+    assert mb.names == frozenset({"M1"}) and mb.pending == frozenset({"P1", "P2"})
+    assert classify({"input": {"batch": "P1"}}, mb) == "pending"
+    assert classify({"source_events": ["evt_P2_000001"]}, mb) == "pending"
+    assert classify({"source_events": ["evt_P2_000001", "evt_M1_000009"]}, mb) == "model"   # 两档都命中 → 模型
+    assert classify({"batch": "H-other"}, mb) == "human"
+    assert mb.info()["pending_batches"] == 2
