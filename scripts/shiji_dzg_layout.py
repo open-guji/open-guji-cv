@@ -10,13 +10,15 @@
 职名列（daizhige 记 `zm: true`）不写：职名页走 roster 分支，密排段在 daizhige 里按一字一格记，不是几何格位。
 2026-10-31 起 Step3 自动配页 `page_map: pins` 边跑边按钉位出同一张表（`steps/row_segment_pagemap.build_from_pins`，
 逐行相同），书 yaml 改用 pins 档后就不必再跑本脚本；留作离线核对。
-输出（写进 --dz 目录）：`layout_slots.jsonl`（vol＝册 id）、`page_map.jsonl`（vol、page、dzg_id、side）。
+输出（写进 --dz 目录）：`layout_slots.jsonl`（vol＝册 id）、`page_map.jsonl`（vol、page、dzg_id、side）、`layout_slots.meta.json`（各册页钉位内容指纹 `pins_sha`，交单预检用它判「钉位改了表没重生成」）。
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -24,6 +26,17 @@ from open_guji_cv.steps.row_segment_pagemap import shifted_pin_rows  # noqa: E40
 from open_guji_cv.utils.daizhige import column_layout, load_records  # noqa: E402
 
 NCOL = 8
+META_NAME = "layout_slots.meta.json"
+
+
+def pins_sha(vol: str, pins: Path) -> str:
+    """一册（钉位表里 `book` 为该册）的页钉位内容指纹：逐行规范化 JSON 排序后取 sha256 前 16 位。
+    生成表时记进 `layout_slots.meta.json`，guji-manager 交单预检（`jobs/layout_pins_check.py`）按同一算法重算比对，
+    钉位改了而表没重生成就报错（汉书 23 p5–7 `row_offset` 没带进表，12-22）。**两边算法必须一致，改这里要同改 manager。**"""
+    lines = sorted(json.dumps(json.loads(ln), ensure_ascii=False, sort_keys=True)
+                   for ln in Path(pins).read_text(encoding="utf-8").splitlines()
+                   if ln.strip() and json.loads(ln).get("book") == vol)
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16]
 
 
 def build(dz: Path, pins: Path, books: set[str] | None):
@@ -73,7 +86,11 @@ def main(argv=None) -> int:
     with open(dz / "page_map.jsonl", "w", encoding="utf-8") as f:
         for r in pm:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    print(f"格位表 {len(rows)} 列，页对照 {len(pm)} 页 → {dz}")
+    vols = sorted({r["vol"] for r in pm})
+    meta = {"generator": "scripts/shiji_dzg_layout.py", "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "pins_sha": {v: pins_sha(v, Path(a.pins)) for v in vols}}
+    (dz / META_NAME).write_text(json.dumps(meta, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"格位表 {len(rows)} 列，页对照 {len(pm)} 页，钉位指纹 {len(vols)} 册 → {dz}")
     return 0
 
 
