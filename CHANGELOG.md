@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- **border_detect.edge_text_wide 退回缺省关（CV1 2026-12-22，指纹变更：border_detect 起产物判过期，回到不含该开关生效的产物）**：29534a1c3 转缺省开让汉书 23:4（原本探对、8 列）退成 col1 并窗 406＋多出边列 138（CV2 逐版二分）。修判据（开关只能让页变好）并扩大对照前缺省关。
+
 - **border_detect 加页旗 `col_wide_unsplit`（CV1 2026-12-22；指纹变更：border_detect 起产物判过期，只窗宽>1.8 倍中位的 body 列所在页的 line_index 多一条旗，列型不改）**：`edge_text_wide` 让并窗的宽 edge 列变 body 后，补线没成功的页（汉书 23:6）原先靠 edge 旗被 CUT.UNCOVERED_EDGE_COLS 监控，现改由此旗标出。旗文「col_wide_unsplit：列窗宽 Npx 是本页中位 Mpx 的 K 倍，疑漏界行并窗」。三国志 10/13/14、汉书 12/13/21 全册每册 0–1 页会报（卷首题叶/封面）。
 
 - PATCH（12-22，CV4，全书生效，**指纹变更：align_ref 起过期**，有「载体格数＝参校窗口字数」缺口的册 `ref_hint` 变多；放行与字不变）：`align_ref.gap_hint` 缺省开（缺省不进参数 dump、写 false 才进）。difflib 两段 ≥4 字 equal（`gap_anchor_min`）之间、载体格数＝参校窗口字数（≤80 格）的缺口区，格与参校字按位置一一对应，写 `ref_hint`＋`cell_ref_kind=diff` 作点校候选；**不写 `chars`／`coord`**（位置推断不是读字证据，match_ref／witness3 读不到），已有对位字／提示的格不动，参校占位〓□与连续「口」不给，页首尾（单侧有锚）不给。起因：001 S01 里「读字太差、difflib replace 段超 replace_max_len 没进对位，但两侧锚清楚、参校长度＝格数」的一类（约 302 格）。回放（A=关／B=开，同产物）：001 38 页 9643 格新增 258 条提示（S01/S02 格 199），char_decide 0 格变，看图约 88–93% 是参校本此位字（错多在 p120 c6、p62:6:6 异文）；脉经 4 全册 86 页 15796 格新增 88 条、char_decide 0 变（待审 75 条里多为 匈／胸 等异体异文）；后汉书 05 103 页（坐标对位）0 条、对位逐字节同。同批试过 `page_fill: 2`：001 语料是整篇不分行，补不出字（0 变），不用。
