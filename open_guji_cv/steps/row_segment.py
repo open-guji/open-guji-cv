@@ -1205,6 +1205,88 @@ def _blank_grid(RB, gc, n_slots: int, width: int):
                                 cells=cells, content_x=cx)
 
 
+LEFT_SOLO_MIN_RUN = 4        # 连续这么多格号只有 b 半有字才算左行单行段
+LEFT_SOLO_B_CC = 250         # b 半最大连通体下限（同 jiazhu_split.ROW_B_CC：真笔画）
+LEFT_SOLO_A_CC = 120         # a 半最大连通体上限：再大就是真有字
+LEFT_SOLO_A_INK = 0.08       # a 半墨占格比下限：假 a 格宽（≈1.6×半格宽）、墨只有污点，占比 0.03–0.06；真字 ≥0.1
+
+
+def _max_cc(img: np.ndarray, x0: float, y0: float, x1: float, y1: float, thr: int) -> int:
+    """列图 [x0,x1)×[y0,y1) 里墨的最大 8 连通体面积（没有墨为 0）。"""
+    import cv2
+    h, w = img.shape[:2]
+    xa, xb, ya, yb = max(0, int(round(x0))), min(w, int(round(x1))), max(0, int(round(y0))), min(h, int(round(y1)))
+    if xb <= xa or yb <= ya:
+        return 0
+    b = (img[ya:yb, xa:xb] < thr).astype(np.uint8)
+    if b.ndim == 3:
+        b = b.max(axis=2)
+    if not b.any():
+        return 0
+    n, _lab, st, _c = cv2.connectedComponentsWithStats(np.ascontiguousarray(b), connectivity=8)
+    return int(st[1:, 4].max()) if n > 1 else 0
+
+
+def _left_solo_runs(r, img, thr: int) -> list[tuple[int, int]]:
+    """只有左行（b 半）有字的连续格号段，每段 (首格, 末格)；同时改写 `r.cells`：段内假 a 格摘掉，
+    字在左行却被发成宽 a 格的（唯一的半格是 a、墨在缝左，`half_notes`／`one_half` 按墨多的半边发）改成 b 格。
+    缝取本列实测缝的中位数（没有就取列内容窗口正中）。"""
+    by: dict[int, dict[str, object]] = {}
+    for c in r.cells:
+        if c.sub in ("a", "b") and str(c.kind).startswith("jiazhu"):
+            by.setdefault(int(c.slot), {})[c.sub] = c
+    if not by:
+        return []
+    seams = sorted(float(c.gap_center) for c in r.cells if c.sub == "a" and c.gap_center is not None
+                   and "b" in by.get(int(c.slot), {}))
+    if seams:
+        xm = seams[len(seams) // 2]
+    else:
+        xs = [(float(c.x0), float(c.x1)) for c in r.cells if c.sub in ("a", "b")]
+        xm = (min(x[0] for x in xs) + max(x[1] for x in xs)) / 2.0
+    only: list[int] = []
+    for sl, d in sorted(by.items()):
+        cs = list(d.values())
+        x0 = min(float(c.x0) for c in cs)
+        x1 = max(float(c.x1) for c in cs)
+        y0 = min(float(c.y0) for c in cs)
+        y1 = max(float(c.y1) for c in cs)
+        if _max_cc(img, x0, y0, xm, y1, thr) < LEFT_SOLO_B_CC:
+            continue
+        right = _max_cc(img, xm, y0, x1, y1, thr)
+        a = d.get("a")
+        if right < LEFT_SOLO_A_CC or (a is not None and "b" in d and float(a.ink_ratio) < LEFT_SOLO_A_INK):
+            only.append(sl)
+    runs: list[tuple[int, int]] = []
+    i = 0
+    while i < len(only):
+        j = i
+        while j + 1 < len(only) and only[j + 1] == only[j] + 1:
+            j += 1
+        if j - i + 1 >= LEFT_SOLO_MIN_RUN:
+            runs.append((only[i], only[j]))
+        i = j + 1
+    if not runs:
+        return []
+    inrun = {sl for lo, hi in runs for sl in range(lo, hi + 1)}
+    bs = [c for c in r.cells if c.sub == "b" and int(c.slot) in inrun]
+    bx0 = sorted(float(c.x0) for c in bs)[len(bs) // 2] if bs else None
+    bx1 = max(float(c.x1) for c in r.cells)                # 右半没有字：b 格放宽到内容窗口右缘（缝按右缘记），字的右半不被邻格的缝削掉
+    keep = []
+    for c in r.cells:
+        if c.sub == "a" and str(c.kind).startswith("jiazhu") and int(c.slot) in inrun:
+            if "b" in by[int(c.slot)]:
+                continue                                   # 假 a 格：摘掉
+            if bx0 is not None:                            # 唯一的半格是 a、字在左行：改成 b 格
+                c.kind = "jiazhu_b"
+                c.x0, c.x1, c.gap_center = bx0, bx1, float(bx1)
+        elif c.sub == "b" and int(c.slot) in inrun:
+            c.x1, c.gap_center = bx1, float(bx1)
+        keep.append(c)
+    r.cells = keep
+    return runs
+
+
 def _merge_big_heads(r, img, p, period: float):
     """字头大字并格（`seg/big_head`）：先在整列找大字（笔画横跨中缝、去括线、去居中小字），再把它覆盖的整宽 char 格并成一格。
 
@@ -1310,7 +1392,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p", "boundary_net_pmin", "boundary_net_swap_padd"), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (), "straight_seam_ink": (),
-    "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "page_map_overrides": (),
+    "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "jiazhu_left_solo": (), "page_map_overrides": (),
 }
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "frame_edge_rules", "end_band_clamp")
@@ -1679,6 +1761,11 @@ class RowSegmentParams(BaseModel):
     #: **单字尾 a 格左缘放宽**（2026-12-22 CV2，三史夹注 JZN 清单「字框外丢墨」类）：夹注段尾只剩右行一个字（`adopt_run_tails` 收成只发 a 半的格）时，
     #: a 格按邻格量到的缝切，字越过缝往左伸的那截留在框外（「恭」「南」「餘」半个字丢笔）。开了以后 a 格左缘放宽到连着的墨边（最多退这么多×列距），缝跟着挪。0＝关（缺省，不进参数哈希）。建议 0.3。
     jiazhu_tail_widen: float = 0.0
+    #: **左行单行小注**（2026-12-22 CV2，三史夹注「半格宽」清单；方案征求 CV0/CV3/CV4 同意，GM2/GM4 读侧 manager ≥0.8.70）：夹注只写左行、右半空的列
+    #: （「王列侯始封貴人公主薨」一整句写在左行）。右半没有字、只有印污／邻字笔画时，a 半会多发一个很宽的假 a 格（宽≈1.6×半格宽，读成怪字或空格）。
+    #: 开了以后：本列连续 ≥4 个格号只有 b 半有字（最大连通体 ≥250px）、a 半没有字（无墨、或最大连通体 <120px、或墨占格比 <0.08）时，这一段不发假 a 格，
+    #: 并在 `cells.columns[i].flags` 写 `jiazhu_left_solo:<首格>-<末格>`（格号＝slot，闭区间；一段一条）。b 格的 slot/sub 不变。人钉的列不动。缺省 false（不进参数哈希）。
+    jiazhu_left_solo: bool = False
     #: **雙行小注段摘左右结构大字**（2026-11-30 CV2，脉经第 2 册，`jiazhu_split.whole_char_cells`）：段里两半各自从格顶通到格底、
     #: 中段没有横向白带的格是左右结构的正文大字（鹹、指、刺、脉），不是并排两小字，从段里摘掉按整格切。2026-11-30 起缺省开（CV2 切字开关盘点）；
     #: 书层写 false 关（关时不进参数哈希）；套书 `segment_column` 没这个参数时缺省开当关，书层显式写 true 才报错。
@@ -2900,6 +2987,9 @@ class RowSegmentStep(Step):
                             if abs(bd_[k_] - old_) < 1.0:
                                 bd_[k_] = e_
                                 r.boundaries = bd_
+                left_solo: list[tuple[int, int]] = []
+                if p.jiazhu_left_solo and not human_col:
+                    left_solo = _left_solo_runs(r, img, p.ink_threshold)      # 只有左行有字的段：摘假 a 格，记列旗
                 big_heads: list[int] = []            # 并格后的字头大字格号（`big_head`）
                 if p.big_head and not human_col:
                     r, big_heads = _merge_big_heads(r, img, p, gate.period)
@@ -2927,6 +3017,7 @@ class RowSegmentStep(Step):
                     flags.append(f"edge_frame_only：列端第 {'、'.join(map(str, edge_fo))} 格只有版框线，记空")
                 if big_heads:
                     flags.append(f"big_head+{len(big_heads)}：字头大字占 2 个小字格，第 {'、'.join(map(str, big_heads))} 格是并起来的大字")
+                flags.extend(f"jiazhu_left_solo:{lo}-{hi}" for lo, hi in left_solo)
                 extra = int(getattr(r, "row_split_extra", 0) or 0)
                 if extra:
                     # 书级 `jiazhu_step.row_split`：n_body_slots 写逻辑格数（下游「排满」等按格号比），闸3 用 `row_split_extra` 还原物理格数
