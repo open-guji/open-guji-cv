@@ -572,8 +572,10 @@ class BorderDetectParams(BaseModel):
     支撑才收；磨没的线不动。不看页级 w80 门槛、也不看书级 `vline_polyline`。79 页版面金标上偏 >5px 的线 88→19。
     换了线的直线页整页转三段格式。逐行追不到细墨的淡线再看灰度暗度分段找（淡线兜底，11-25）。
     2026-11-25 起缺省开（用户定），进参数 dump；不要就在册配置写 false。"""
-    snap_revert_straight: bool = True
-    """界行重定位被「压界行不许比直线少」护栏拒掉、而现役折线压界行比例比直线还低时，整条退回直线（`impl/keben/border.snap_verticals_to_evidence(revert_straight=True)`，
+    snap_revert_straight: bool = False
+    """**适用范围（CV1 2026-12-22）：康熙字典武英殿本（KX，v03 p66 一类相邻几条线上段一起折进字里）；放康熙字典书层写 true，缺省关。**
+    **为什么不缺省开**：12-21 曾改缺省开，脈經 layout 金标 4:30 左数第 6 条竖线（真折线）被整条退回直线，偏差 6.76→10.30px，line_ok 0.7821→0.7692，>5/10px 页 17/6→18/7（MJ 本机单关它即复原）。「退回直线」对真折线的书是退步。重提缺省开的条件：退回直线后贴墨更差就不退，且脈經金标 11 页不变。
+    界行重定位被「压界行不许比直线少」护栏拒掉、而现役折线压界行比例比直线还低时，整条退回直线（`impl/keben/border.snap_verticals_to_evidence(revert_straight=True)`，
     KX 12-09，殿本 v03 p66 相邻三条线上段一起折进字里、c5／c7 右行被裁）。缺省关、关时不进参数 dump，产物逐字节不变。"""
     bottom_bar_reslope: bool = True
     """下框落在粗黑条（几十 px 厚）上时，线贴条上沿、倾角按条重拟（`impl/keben/border.reslope_bottom_to_bar`，2026-12-20，CV1）：
@@ -595,7 +597,7 @@ class BorderDetectParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and self.top_snap_bar:
             d.pop("top_snap_bar", None)
-        if isinstance(d, dict) and self.snap_revert_straight:
+        if isinstance(d, dict) and not self.snap_revert_straight:
             d.pop("snap_revert_straight", None)
         if isinstance(d, dict) and self.bottom_bar_reslope:      # 2026-12-21 起缺省开：缺省不进 dump，只有显式关才写出
             d.pop("bottom_bar_reslope", None)
