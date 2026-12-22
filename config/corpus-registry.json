@@ -303,18 +303,18 @@
   },
   {
    "path": "config/near_groups/shape_pairs.json",
-   "size": 31417,
-   "sha256": "3e19c810b34ca9b338d6b9cf1684f3d38d824174496d1b10c9d3a5932f71ba5d"
+   "size": 239460,
+   "sha256": "b8cd2689db79f636c8b5bbb00342fbc3bb22170d072dac748a0ac533f740502b"
   },
   {
    "path": "config/near_groups/type_override.json",
-   "size": 10655,
-   "sha256": "f4e845f50c2dad6f148416954e82a9af095431caf4ffadcde003f19277542762"
+   "size": 32308,
+   "sha256": "6cf94bfbd4d8aff858c5bea5cd914e5e9c5d87abf2c6b9ce8d4686b8705163ec"
   },
   {
    "path": "config/near_groups/v2.json",
-   "size": 520959,
-   "sha256": "3cc1cbcfd7f2187fec33ab6077ad2d65284c9ba3830bb24a472cd44bd7ece937"
+   "size": 909832,
+   "sha256": "70f89d668aa3bfecc21654ec39b6da45c739186cf87bb3338df58e468b336b4d"
   },
   {
    "path": "config/near_groups/wenyi.json",
@@ -345,6 +345,16 @@
    "path": "config/variants/variants.json",
    "size": 3313588,
    "sha256": "72a94c82e4a1bd6709c5cf42d3265bfa13b6fba4cfdee3ee625e9f8d5a3bbd76"
+  },
+  {
+   "path": "corpus/external/daizhige_ru_yi.txt",
+   "size": 15306314,
+   "sha256": "a8040566a551276ef35280240462de89f7e0bf954432b3dfd58fe57c3f555cbc"
+  },
+  {
+   "path": "corpus/external/daizhige_zhaoling.txt",
+   "size": 15352928,
+   "sha256": "9e94cb0569329ea194ef7f33364587d96000d9b6132576db98e4dbb25552f315"
   }
  ]
 }
