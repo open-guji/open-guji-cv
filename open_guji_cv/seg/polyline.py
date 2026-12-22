@@ -30,6 +30,7 @@ BEND_W80_MED = 7.0        # 页级 w80 中位 >= 这个 => 整页三段。
 BEND_W80_MAX = 24.0       # 或任一条线 w80 >= 这个（单条线跑飞的那一型：vol01/11
                           # 页级中位只有 9.5 但单条到 64，只看中位会漏）
 BEND_RULE_COV = 0.55         # 离群线偏出去的那段，沿线墨覆盖 ≥ 这个才认作真印线（字笔画勾走的 0.1–0.5）
+BEND_REF_PITCH = 250.0        # `bend_outlier_px` 的参照列距（全上古文约 250px）；按本页中位列距等比缩放
 BEND_OUTLIER_MIN_LINES = 5   # 离群判据至少要这么多条线才有「同页中位」可比
 KNOT_SEARCH = 40          # 每个折点在直线估计的 ±这么多 px 里找。
                           # 24 不够：vol01/119 L3 段3 真墨离直线中位 23px（到 33）、
@@ -470,6 +471,10 @@ def fix_bend_outliers(verticals: list[VLine], straight: list[VLine], top: HLine,
     if outlier_px <= 0 or n < BEND_OUTLIER_MIN_LINES or len(straight) != n:
         return verticals, 0
     h, w = binm.shape
+    xs_mid = sorted(s.x_at(h / 2.0) for s in straight)
+    pitch = float(np.median(np.diff(xs_mid)))
+    if pitch > 20:                                  # 阈值按列距缩放（参照 全上古文 列距 250px），小图/窄列距按比例收
+        outlier_px = outlier_px * pitch / BEND_REF_PITCH
     shifts, kys = [], []
     for v, s in zip(verticals, straight):
         if v.segments != 3:
