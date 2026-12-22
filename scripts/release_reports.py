@@ -86,7 +86,7 @@ def decide_freshness(base: str) -> list[str]:
 def _jobs_sql(sql: str) -> list[dict]:
     import requests
     r = requests.post("https://data.open-guji.com/v1/sql?db=jobs", timeout=60,
-                      headers={"Authorization": "Bearer " + os.environ["JOBSDB_TOKEN_RO"]},
+                      headers={"Authorization": "Bearer " + os.environ["JOBSDB_TOKEN_RO"], "x-guji-src": "cv0/release_reports"},
                       json={"query": {"sql": sql, "params": []}})
     r.raise_for_status()
     d = r.json()
