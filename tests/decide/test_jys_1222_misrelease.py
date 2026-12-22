@@ -67,3 +67,10 @@ def test_kept_rules_still_fire():          # 三国志放行样例：这些规�
     assert clf.classify("此亦而", "")[0] == "已"
     assert clf.classify("謂", "故")[0] != "已"      # 已故/已非不再由 L1 规则放行
     assert clf.classify("謂", "非")[0] != "已"
+
+
+def test_geng_si_bian_book_title():           # 殿本总目 ZM 12-22：《庚巳編》两格的巳是对的，不能被「庚后排除巳」退掉
+    assert clf.classify("明陸粲庚", "編")[0] == "巳"
+    assert clf.classify("明陸粲庚", "编")[0] == "巳"
+    assert l1("明陸粲庚", "編六卷") == "巳"
+    assert clf.classify("某年庚", "年")[0] != "巳"        # 庚巳 不是干支，书名之外照旧排除
