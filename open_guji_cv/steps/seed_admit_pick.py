@@ -565,13 +565,31 @@ def _consensus_fallback(match: PageMatch, amap: dict, *, consensus: bool = True,
     return match.model_copy(update={"columns": cols}) if changed else match
 
 
+@lru_cache(maxsize=4096)
+def is_variant_pair(a: str, b: str) -> bool:
+    """a、b 互为异体：登记表 `variant` 组或注册字组 `kind=="variant"` 同属一组，且不是文意组对、不同属 near 组（两种都沾的按 near／文意算，不算）。
+    「异体对换成整理本形」各路（`tie_to_ref`、整理本通道取整理本形的后处理 `_variant_tie_pass`）共用这一个判法，别各写一份。"""
+    if a == b:
+        return False
+    from ..groups import near_registry as _nr
+    from ..groups import wenyi as _wy
+    from ..groups.registry import groups_of as _reg_groups_of
+    if any(a in cs and b in cs for cs in _wy.groups().values()):
+        return False
+    reg = _nr.load()
+    if {g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")}:
+        return False
+    va = {g.id for g in reg.groups_of(a, types="variant")} | {g.id for g in _reg_groups_of(a) if g.kind == "variant"}
+    vb = {g.id for g in reg.groups_of(b, types="variant")} | {g.id for g in _reg_groups_of(b) if g.kind == "variant"}
+    return bool(va & vb)
+
+
 def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int]:
     """`match_ref_tie_gap`：库 cov 饱和时两个形近字抢首位（差几个万分点），首位只是噪声；整理本字（`refs`：格 id → 参照字，对位字或坐标字）
     落在首位 `gap` 以内、且与首位同属形近字组登记表的一个组 → 把整理本字提到候选首位（cov 取它自己的），首位若判了 same／conflict 护栏一并退成
     普通 unsure（`via="tie_ref:<原首位>"`）。后面各通道照常看「库首位＝整理本字」，不必各改各的。→ (新 match, 改了几格)。其余格对象不动。"""
     from ..groups import near_registry as _nr
     from ..groups import wenyi as _wy
-    from ..groups.registry import groups_of as _reg_groups_of
     reg = _nr.load()
     wy = [set(cs) for cs in _wy.groups().values()]
 
@@ -584,13 +602,7 @@ def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int
         # 12-22（CV3 全唐文 063 小测）：只认 near 类。异体对（眞真、歲嵗、𠕋冊、淸清…）是「同字异形」，刻本刻哪一形不能凭整理本改。
         return bool({g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")})
 
-    def variant_pair(a: str, b: str) -> bool:
-        """a、b 互为异体（登记表 variant 组或注册字组 kind=variant），且不是 near 组对。"""
-        if a == b or _wenyi(a, b) or same_group(a, b):
-            return False
-        va = {g.id for g in reg.groups_of(a, types="variant")} | {g.id for g in _reg_groups_of(a) if g.kind == "variant"}
-        vb = {g.id for g in reg.groups_of(b, types="variant")} | {g.id for g in _reg_groups_of(b) if g.kind == "variant"}
-        return bool(va & vb)
+    variant_pair = is_variant_pair
 
     n = 0
 

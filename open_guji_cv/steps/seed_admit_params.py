@@ -919,6 +919,21 @@ class SeedAdmitParams(BaseModel):
     """书级（CV3 2026-12-16，三国志 06 王／主、大／太、日／曰 回库抢首位；缺省 0＝关、关时不进参数 dump、逐字节不变）：`match_ref` 的库首位若不是
     整理本字，但整理本字（语义同字）的库 cov 落后首位 ≤ 本值、且两字同属形近字组登记表里一个组 → 按「库首位＝整理本字」放（evidence 照常是 match_ref）。
     依据：新回库的刻例让两个形近字都像到饱和（cov 差 0.0002–0.001），首位只是噪声；整理本字正好排第一时本来就放。推荐 0.003。"""
+    variant_tie_gap: float = 0.003
+    """异体对不换整理本形（CV4 2026-12-22，CV3 三史真包核对：库首位与整理本字是同一字的两种刻形，整理本通道／witness3／ref_lib 等照旧取整理本形，
+    刻形丢了——后汉书 20／31、三国志 16、汉书 13／17 高把握放错）：缺省 0.003 **开**；写 0 关；≥1 ＝不限分差（含整理本字不在库候选里）；
+    小数＝只拦整理本字在候选里且 cov 落后首位 ≤ 该值的。**witness3 通道另用 `variant_tie_gap_witness3`**。缺省值不进参数 dump。
+    放行字＝整理本字（对位字或坐标字）、库首位≠它且互为异体（`seed_admit_pick.is_variant_pair`：登记表 variant／注册字组 kind=variant，不含 near／文意组对）、
+    库没判 same → 退待审，doubt `variant_tie`（所有通道，含 match_replace／match_ref_weak／match_margin／witness3／ref_lib／context／seal；
+    不碰人裁与 group_flow；书级 `ref_carved_pairs`、`follow_ref` 里的对、书层 `codepoints` 同码的对不动）。**不依赖 `match_ref_tie_gap`／`lib_gate_near`**，对所有书生效。
+    登记表外的异体对不拦（补登记后代码不用改）。【适用范围】各书翻转数见 ai-team domain/CV/CV4/异体对修复-1222.md；放→审，无审→放。"""
+    variant_tie_gap_witness3: float = 1.0
+    """`variant_tie_gap` 的 witness3 通道专用值（CV3 分段抽样：witness3 放整理本字的异体对，分差 ≤0.003／0.003–0.01／0.01–0.03／整理本字掉出前五各段放错都约一半）：
+    缺省 1.0＝witness3 不看分差全退（含整理本字掉出候选）；其余写法同 `variant_tie_gap`。缺省值不进参数 dump。"""
+    variant_tie_top_gap: float = 0.0
+    """`variant_tie_gap` 的另一向（CV4 2026-12-22；缺省 0＝关，缺省值不进参数 dump）：放行字本身就是库首位，但库第二名与它互为异体、cov 只落后 ≤ 本值（库 cov 饱和，首位是噪声）→ 同样退待审，
+    doubt `variant_tie`、`evidence.variant_tie.side="top"`。依据：汉书 17:133:2:8 禄／祿 cov 0.9714 对 0.9713，库首位恰好是整理本形，看图应放禄；库首位与整理本字哪个在前都是噪声。
+    全唐文 40 格抽样（CV4 12-22）这一向 11 格看得清的全是库首位对——开前先按书量翻转与错率，别缺省开。"""
     hold_cols: list[str] = Field(default_factory=list)
     """书级（CV3 2026-12-16，三国志 02:20:8 整列对位落到参校本错误段落、match_ref／match_solo 照放；缺省空＝关、关时不进参数 dump、逐字节不变）：
     点名整列退回待审的名单，每项 `"册:页:列"`（如 `"02:20:8"`，册名写法同产物里的格 id；整列所有格，无论哪条通道放的）。
