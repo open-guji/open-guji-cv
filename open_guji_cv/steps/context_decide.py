@@ -180,6 +180,23 @@ def corpus_fingerprint(paths: list[str]) -> str:
     return hashlib.sha256("|".join(sorted(parts)).encode()).hexdigest()[:16]
 
 
+#: 上下文至少几个已定字才算「有上下文」（同列前文）。空＝0 个。
+MIN_CONTEXT = 1
+#: 产物里 `abstain` 的取值：上下文为空 → 不凭先验冒充上下文放行。
+ABSTAIN_EMPTY_CONTEXT = "ctx_empty"
+
+
+def empty_context_abstain(res, context, strategy: str = "gated_ngram") -> str | None:
+    """这一格的「上下文」判字是否该弃权：`gated_ngram` 策略下前文不足 `MIN_CONTEXT` 个字、
+    或决策没用上上下文（`used_context` 假）＝margin 只是先验，返回 `ctx_empty`；否则 None。
+    答案表策略（`oracle_llm`）与基线 `prior` 不走这条（它们本来就不靠 n-gram 上下文）。"""
+    if strategy != "gated_ngram":
+        return None
+    if len(context or ()) < MIN_CONTEXT or not getattr(getattr(res, "decision", None), "used_context", False):
+        return ABSTAIN_EMPTY_CONTEXT
+    return None
+
+
 class ContextDecideParams(BaseModel):
     #: 整理本语料文件路径；路径不进指纹，内容由 `corpus_fingerprint` 把关。
     corpus: str = DEFAULT_CORPUS
@@ -504,6 +521,11 @@ class ContextDecideStep(Step):
                 res = decider.decide(priors, context=context)
                 # **门槛化**：margin 不过阈就弃权，落回人审（铁律 2）
                 ok = res.margin >= p.margin_gate
+                # 上下文为空（列首、前文都没定下来）或策略没用上上下文：margin 只来自先验，不是上下文证据，
+                # 不许挂 source=context 去放行——弃权并留标记（2026-12-22，GM3 报空上下文照样放行；对所有书生效）
+                abstain = empty_context_abstain(res, context, p.strategy)
+                if abstain:
+                    ok = False
                 ranked = [(c, round(float(v), 4))
                          for c, v in getattr(res.decision, "ranked", [])[:p.max_ranked]]
                 llm_suggestion = None
@@ -524,6 +546,7 @@ class ContextDecideStep(Step):
                     char=res.surface if ok else None,
                     margin=round(float(res.margin), 4),
                     source="context" if ok else "prior",
+                    **({"abstain": abstain} if abstain else {}),
                     used_context=bool(getattr(res.decision, "used_context", False)),
                     ranked=ranked,
                     llm_suggestion=llm_suggestion if llm_suggestion in priors else None))

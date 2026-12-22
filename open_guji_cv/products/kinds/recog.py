@@ -328,6 +328,16 @@ class DecisionRec(BaseModel):
     """Step6-AI 三层证据里的判断层（方案 §三）。只加可选字段，不改既有字段
     （2026-09-26 并行分工 §65 定的口径），四庫等未接这段的书留空。"""
 
+    #: 弃权标记：`ctx_empty`＝上下文为空（列首或前文都没定），margin 只来自先验，不当上下文证据放行。None＝没有（不落盘）。
+    abstain: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_none_abstain(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("abstain") is None:
+            d.pop("abstain", None)
+        return d
+
 
     _fold_char = field_validator("char", mode="after")(_fold_char)
 
