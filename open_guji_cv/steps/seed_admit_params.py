@@ -712,11 +712,12 @@ class SeedAdmitParams(BaseModel):
     备选列的格与主切法的格按页内 y 位置配对，备选格号（slot，不看 a/b）比配到的主切法格号偏大的格 ≥10 个、且错位从列头（格号 ≤2）开始，
     这一列不进候选（留主切法，不挑备选）。起因：备选列头多出一格（版框上沿墨）时整列格 id 错一格，match_ref 照样放行，39 格静默错放。
     主切法一格、备选并排 a/b 小注（同 slot）、备选少切头部格、列中段才开始的局部错位（备选劈字／并字）都不拦（`seed_admit_altcut.shifted_alt_cols`）。"""
-    alt_inherit_rare: bool = True
+    alt_inherit_rare: bool = False
     """`align_ref.alt_select="admit"` 备选那遍读 5-b 生僻字候选（书级，缺省关、关时不进参数 dump；CV4 2026-11-29，脉经 2:25:4）：
     备选列的格框与主切法同号格一维 IoU ≥ `alt_inherit_iou` 时，这一格继承主切法的 5-b 记录（rare_ref、symbol_review 等读口照读），
     框对不上的格仍没有。配 `context_decide.alt_inherit_rare` 一起开。起因：备选切对了的列里靠 5-b 才放行的生僻字（厭聶葉）
-    在备选那遍全变待审，整列比较选不上（`products/alt_inherit.py`）。"""
+    在备选那遍全变待审，整列比较选不上（`products/alt_inherit.py`）。
+    【暂缺省关·待补证据（12-21 开关扫描，CV4；CV0 定）】史記03 小测：开后 165:8 整列走备选切法换通道，另有 2 格审→放（03:165:8:10 還 ref_lib_coord、03:165:8:16a 域→棫 rare_ref），属放宽放行，须翻转格有人裁、零新增错才再提缺省开。"""
     alt_pick_k: int = 0
     """一列多份备选（row_segment `alt_k`）的挑路（书级，缺省 0 关、关时不进参数 dump；CV4 2026-12-01，跨板块接口第二节）：
     ≥1 时备选那遍对 `a1…a<k>` 每份各跑一遍（用 `align_ref.alt_more` 的 a2 起草稿），逐列各份都过 `_pick_alt_cols` 的同一套门槛
