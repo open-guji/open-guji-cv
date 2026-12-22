@@ -12,6 +12,8 @@
 
 ## [未发版]
 
+- PATCH（12-22，CV2，GUJI-793 三史夹注未决 JZN 清单；**指纹变更：无**——只在 `jiazhu_seam_prior` 开时变，缺省 0＝关逐字节同，已登 code_equiv）：`row_segment.jiazhu_seam_prior`（×列距，缺省 0＝关，建议 0.1，不进参数 dump）：同列夹注的缝应落在差不多的位置；某格的缝离本列中位缝太远、原缝本身压墨（墨行占比 ≥8%）、中位缝旁有更干净的缝（≤12% 且不到原缝 0.6 倍、两侧墨量不失衡）时，把缝挪过去。管的是缝落进左右结构字的部首缝、字被劈成一宽一窄两格（「隆於」「秋長」「承讓」，a/b 宽比 ≈0.4）；原缝干净的窄字｜宽字不动（JZN 清单约 9 成是这种，缝本来对）。后汉书06 整册 47273 格只动 5 对、全部目视变对。实现 `jiazhu_split.seam_prior_snap`（与 KX 的 `jiazhu_seam_snap` 不同：那个管补进段的格，这个管已有缝的格）。
+
 
 - 删开关 `context_decide.consensus_as_unsure`、`align_ref.coord_consensus_not_same`，行为固化为默认（2026-12-22，CV3，Sheldon 12-21「开关缺省开」令；12-05 已缺省开，中心库 books／files 里没有书写 false，史記／殿本／全唐文／文渊阁组的 book_defaults 仍写 true，被忽略无害，各书可顺手删）。**指纹变更：context_decide、align_ref 起过期（参数 dump 少了这个键；行为与缺省开时逐字节相同，出过 v0.1 的册不重跑）**，随 v0.12.11。
 - 识字开关缺省开（2026-12-21，Sheldon「开关缺省开」扫描，CV3）：`glyph_analyzer.cand_src`、四步 `alt_columns`（`glyph_near`／`glyph_candidate`／`cell_traits`／`glyph_analyzer`，四个要同开，缺一整列不出备选版）。缺省不进参数 dump，写 `false` 才进。`cand_src` 只加证据（`evidence.cand_src`、`n_ex`），`carve` 为空不并候选，没有字形库时不写 `n_ex`；`alt_columns` 在上游 `row_segment.alt_cut`（缺省关）没出备选列时产物逐位不变。**指纹变更：glyph_near、glyph_candidate、cell_traits、glyph_analyzer 及下游起过期（缺省开改了参数 dump；出过 v0.1 的册不重跑）**。不开并把原因写进开关注释：`glyph_ocr.enabled`（要外部模型，全唐文 061 起暂停，只康熙字典开）、`glyph_vis.enabled／guard／accept_legacy`（调大模型、放行类须过降人审框架；accept_legacy 只供 A/B）、`rare_candidates.struct_rerank`（要 struct_probe 检查点、效果未量）。`cell_traits.residue_touch` 本次未动。

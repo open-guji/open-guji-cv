@@ -1867,6 +1867,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_cc_min: float = jiazhu_split.CC_MIN,
                     jiazhu_span_t: float = jiazhu_split.SPAN_T,
                     jiazhu_edge_trim: float = 0.0,
+                    jiazhu_seam_prior: float = 0.0,
                     jiazhu_pair_check: bool = False,
                     jiazhu_pair_wide_aspect: float = 0.0,
                     jiazhu_wide_guard: bool = False,
@@ -2302,6 +2303,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             for pos in [q for q in runs if q not in tail_a]:
                 if not jiazhu_pair_ok(jzp[pos], ink_threshold, forced=False):
                     runs.pop(pos, None)
+        if jiazhu_seam_prior > 0 and runs:   # 缝的列先验（书级开关，缺省关）：缝离本列中位缝太远、中位缝旁有更干净的缝 → 挪过去
+            runs = jiazhu_split.seam_prior_snap(runs, tail_a, jzp, ruler, jiazhu_seam_prior, ink_threshold)
         # 表说只有一半有字的夹注格：并进段（缝取段的中位数），发格时只发墨多的一半
         if half_notes and runs:
             cx_mid = float(np.median(list(runs.values())))
