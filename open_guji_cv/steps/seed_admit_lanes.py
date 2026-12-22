@@ -919,6 +919,15 @@ def seen_pair_decide(*, admit: bool, channel, char, doubts, ref, cands, verdict,
     return "admit"
 
 
+def weak_variant_evidence(doubts, verdict) -> bool:
+    """`variant_lane_weak_hold` 的判官：「库不确定（库 unsure／verdict unsure）＋上下文 margin 不足＋整理本是按替换对齐的（replace_align）」三条同时在。
+    按整理本放行异体对的通道（`edge_pair`、`follow_ref_variants`）此时没有任何一路独立证据支持放行字（脉经1 1:48:8:13 金标疾、放喉，三条全中）。"""
+    ds = [d for d in (doubts or []) if isinstance(d, str)]
+    return (("replace_align" in ds)
+            and any(d.startswith("上下文 margin 不足") for d in ds)
+            and (verdict == "unsure" or any(d.startswith("库 unsure") for d in ds)))
+
+
 def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, dmap: dict,
                      vmap=None, rival_hook=None) -> int:
     """照录整理本的异体对（`follow_ref`）。→ 新放行格数（改字的格不计数）。判据见 `follow_ref_decide`。
@@ -988,6 +997,9 @@ def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, co
                                                                        **({"via": via} if via else {})}}
                 rec.char = ref
             elif act == "admit":
+                if via == "variants" and p.variant_lane_weak_hold and weak_variant_evidence(rec.doubts, getattr(m, "verdict", None)):
+                    rec.evidence = {**(rec.evidence or {}), "lane_skip": {"lane": "follow_ref", "why": "weak_variant", "ref": ref}}
+                    continue
                 top, cov = m.candidates[0][0], float(m.candidates[0][1])
                 rec.admit, rec.channel, rec.provenance, rec.char = True, "follow_ref", "match", ref
                 rec.evidence = {**(rec.evidence or {}),
@@ -1035,6 +1047,9 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
                                     cov_min=p.edge_pair_cov, gap_min=gap_min,
                                     allow_occluded=True)
             if act != "admit":
+                continue
+            if p.variant_lane_weak_hold and weak_variant_evidence(rec.doubts, getattr(m, "verdict", None)):
+                rec.evidence = {**(rec.evidence or {}), "lane_skip": {"lane": "edge_pair", "why": "weak_variant", "ref": ref, "lib": top}}
                 continue
             to = top if p.edge_pair_to == "lib" else ref if p.edge_pair_to == "ref" else pair_to(ref, top, lib_top=top)
             follow = False
