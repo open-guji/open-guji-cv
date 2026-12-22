@@ -964,6 +964,14 @@ class BorderDetectStep(Step):
                                                      if c.kind != "body"} | ({crop_fixed["banxin"]} if crop_fixed.get("banxin") else set())
                                                      | ({edge_first["banxin"]} if edge_first.get("banxin") else set()))
                    if col_spec.uniform != "off" else None)
+        page_flags = []
+        try:
+            from ..impl.keben.column_types import strip_beside_banxin
+            _sb = strip_beside_banxin(gray, xs, top_y, bot_y, p.ink_threshold)
+            if _sb:
+                page_flags.append(_sb)
+        except Exception:      # 旗是附加信息，算不出不影响版面
+            pass
         lines = []
         _ws = sorted(xs[i + 1] - xs[i] for i in range(len(xs) - 1))
         _w_med = _ws[len(_ws) // 2] if _ws else 0.0
@@ -972,6 +980,8 @@ class BorderDetectStep(Step):
             if c.kind in ("body", "edge") and _w_med > 0 and c.width > 1.8 * _w_med and len(xs) > 3:
                 # 只加旗不改列型（2026-12-22 CV2 监控）：body 列窗宽 >1.8 倍中位＝多半漏界行并窗（补线没成功时不再被 edge 旗标出）
                 flags.append(f"col_wide_unsplit：列窗宽 {c.width:.0f}px 是本页中位 {_w_med:.0f}px 的 {c.width / _w_med:.1f} 倍，疑漏界行并窗")
+            if c.col == 1:
+                flags.extend(page_flags)     # 页级旗挂在第 1 列位上（不改线、不改列型）
             # 列位 col（1 起）夹在 xs[col-1] 与 xs[col] 之间；任一侧是插值线就标出来
             if filled[c.col - 1] or filled[c.col]:
                 flags.append("rule_interpolated")

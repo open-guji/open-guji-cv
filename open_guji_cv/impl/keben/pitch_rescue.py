@@ -136,11 +136,11 @@ def rescue(res, gray: np.ndarray, detect_grid, *, leaf_layout: str = "single", i
     xs = line_xs(res)
     col_ink = None
     if edge_text_wide:
-        from .column_types import column_ink
+        from .column_types import column_ink_xnew
         H = gray.shape[0]
         ty = float(res.top.y_at(0.0)) if getattr(res, "top", None) is not None else 0.0
         by = float(res.bottom.y_at(0.0)) if getattr(res, "bottom", None) is not None else float(H - 1)
-        col_ink = column_ink(gray, xs, ty, by, ink_threshold)
+        col_ink = column_ink_xnew(gray, xs, ty, by, ink_threshold)
     chk = check(xs, spec, leaf_layout=leaf_layout, col_ink=col_ink)
     if chk.ok:
         return res, None
