@@ -144,6 +144,21 @@ def _truthy(v) -> bool:
     return v is True or v == 1 or v == "1"
 
 
+_log = logging.getLogger(__name__)
+
+
+def _row_book(tbook, key: str, eid=None) -> str:
+    """表行 `book` 列：格键带冒号时取键首段（册），与 `cell_key` 一致（Worker 校验 book＝cellKey 首段，Web PR guji-workspace-data#261）。
+    事件里的 `target.book` 不一样（控制台／脚本有时填成书 ID，康熙 988mhdsvsz 36 条）就打一行提示，不悄悄换；`_ev.target` 照旧存原值，读回不变。
+    键不带冒号（卡片 id 等）才用 `target.book`。"""
+    head = key.split(":", 1)[0] if ":" in key else ""
+    if head:
+        if tbook and str(tbook) != head:
+            _log.warning("decision_rows: %s 的 target.book=%r 与格键首段 %r 不一致，表行 book 取键首段", eid, tbook, head)
+        return head
+    return str(tbook or "")
+
+
 def event_dict_to_row(e: dict, ws: str) -> dict:
     """事件 dict → `text_decision` 表行（本地 pending 与 `/v1/decision/submit` 都用这一份）。信封原样进 `extra._ev`。"""
     p = dict(e.get("payload") or {})
@@ -154,7 +169,7 @@ def event_dict_to_row(e: dict, ws: str) -> dict:
     if u is None and isinstance(p.get("u"), int) and not isinstance(p.get("u"), bool):
         u = p["u"]
     key = t.get("key") or ""
-    book = t.get("book") or (key.split(":", 1)[0] if ":" in key else "")
+    book = _row_book(t.get("book"), key, e.get("id"))
     env = {k: e[k] for k in ("actor", "seq", "reviewer", "source_format") if k in e}   # 原来没有的键不补（读者按 .get 读，补 None 也会让 dict 比对不同）
     env.update(target=t, p=moved)
     return {
