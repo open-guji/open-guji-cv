@@ -21,9 +21,9 @@
  },
  "font_tau": 0.988,
  "n_groups": 1307,
- "n_registry": 185,
- "n_pair_groups": 1122,
- "n_pairs": 1261,
+ "n_registry": 190,
+ "n_pair_groups": 1117,
+ "n_pairs": 1257,
  "n_by_type": {
   "near": 455,
   "variant": 852
@@ -33,26 +33,26 @@
   "hand": 33,
   "human": 39,
   "near_groups": 521,
-  "registry": 185,
-  "shape": 677
+  "registry": 190,
+  "shape": 673
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "shape": 677
+  "shape": 673
  },
  "n_pairs_by_class": {
   "same": 610,
   "one": 186,
-  "related": 62,
+  "related": 61,
   "veto": 80,
-  "none": 323
+  "none": 320
  },
  "n_pairs_by_scope": {
   "font": 130,
-  "ids": 472,
+  "ids": 468,
   "books": 95,
   "hand": 481,
   "none": 83
@@ -6399,6 +6399,175 @@
     "registry"
    ],
    "type": "variant"
+  },
+  "nf_shidi": {
+   "chars": [
+    "氏",
+    "氐"
+   ],
+   "combine": "agree",
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "name": "氏氐",
+   "registry": {
+    "table": "OPT_IN_GROUPS",
+    "kind": "near_form",
+    "config_dir": null,
+    "overlaps": [],
+    "default_flow": false
+   },
+   "src": [
+    "registry"
+   ],
+   "type": "near"
+  },
+  "nf_wuniao": {
+   "chars": [
+    "烏",
+    "鳥"
+   ],
+   "combine": "agree",
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "name": "烏鳥",
+   "pairs": {
+    "烏鳥": {
+     "core": false,
+     "dict": {
+      "class": "none"
+     },
+     "near": {
+      "qtw": 0.9802
+     },
+     "ng_src": [
+      "lib:qtw"
+     ],
+     "scope": "ids",
+     "src": [
+      "near_groups"
+     ]
+    }
+   },
+   "registry": {
+    "table": "OPT_IN_GROUPS",
+    "kind": "near_form",
+    "config_dir": null,
+    "overlaps": [],
+    "default_flow": false
+   },
+   "src": [
+    "near_groups",
+    "registry"
+   ],
+   "type": "near"
+  },
+  "nf_xiaxia": {
+   "chars": [
+    "暇",
+    "瑕"
+   ],
+   "combine": "agree",
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "name": "暇瑕",
+   "registry": {
+    "table": "OPT_IN_GROUPS",
+    "kind": "near_form",
+    "config_dir": null,
+    "overlaps": [],
+    "default_flow": false
+   },
+   "src": [
+    "registry"
+   ],
+   "type": "near"
+  },
+  "nf_yanyan": {
+   "chars": [
+    "唁",
+    "言"
+   ],
+   "combine": "agree",
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "name": "言唁",
+   "registry": {
+    "table": "OPT_IN_GROUPS",
+    "kind": "near_form",
+    "config_dir": null,
+    "overlaps": [],
+    "default_flow": false
+   },
+   "src": [
+    "registry"
+   ],
+   "type": "near"
+  },
+  "nf_zhizheng": {
+   "chars": [
+    "止",
+    "正"
+   ],
+   "combine": "agree",
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "name": "止正",
+   "registry": {
+    "table": "OPT_IN_GROUPS",
+    "kind": "near_form",
+    "config_dir": null,
+    "overlaps": [],
+    "default_flow": false
+   },
+   "src": [
+    "registry"
+   ],
+   "type": "near"
   },
   "ning": {
    "canon": "寧",
@@ -22728,42 +22897,6 @@
    ],
    "type": "near"
   },
-  "p:唁言": {
-   "chars": [
-    "唁",
-    "言"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "唁言": {
-     "dict": {
-      "class": "related",
-      "other": [
-       "borrow",
-       "variant?"
-      ]
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "near"
-  },
   "p:唇脣": {
    "chars": [
     "唇",
@@ -34150,38 +34283,6 @@
    ],
    "type": "near"
   },
-  "p:暇瑕": {
-   "chars": [
-    "暇",
-    "瑕"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "暇瑕": {
-     "dict": {
-      "class": "none"
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "near"
-  },
   "p:暉輝": {
    "chars": [
     "暉",
@@ -36923,38 +37024,6 @@
    ],
    "type": "variant"
   },
-  "p:止正": {
-   "chars": [
-    "止",
-    "正"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "止正": {
-     "dict": {
-      "class": "none"
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "near"
-  },
   "p:歲歳": {
    "chars": [
     "歲",
@@ -37417,38 +37486,6 @@
     "shape"
    ],
    "type": "variant"
-  },
-  "p:氏氐": {
-   "chars": [
-    "氏",
-    "氐"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "氏氐": {
-     "dict": {
-      "class": "none"
-     },
-     "scope": "ids",
-     "src": [
-      "shape"
-     ]
-    }
-   },
-   "src": [
-    "shape"
-   ],
-   "type": "near"
   },
   "p:氏紙": {
    "chars": [
@@ -39114,45 +39151,6 @@
    },
    "src": [
     "shape"
-   ],
-   "type": "near"
-  },
-  "p:烏鳥": {
-   "chars": [
-    "烏",
-    "鳥"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "烏鳥": {
-     "core": false,
-     "dict": {
-      "class": "none"
-     },
-     "near": {
-      "qtw": 0.9802
-     },
-     "ng_src": [
-      "lib:qtw"
-     ],
-     "scope": "ids",
-     "src": [
-      "near_groups"
-     ]
-    }
-   },
-   "src": [
-    "near_groups"
    ],
    "type": "near"
   },

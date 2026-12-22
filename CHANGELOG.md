@@ -5,6 +5,8 @@
 
 - **border_detect.edge_text_wide 转缺省开（CV1 2026-12-22，规划线定；指纹变更：从 border_detect 起产物判过期，实际只有三国志漏线页 10:165 等会变；关着写 false 才进参数 dump）**：判据是 3a66904e8 的「只在旧判据救不了的页上再试」，窗墨坐标已按 fc9c04941 修正。对照：三国志 10/13/14 共 616 页只 3 页变（7→8 线，对界行）、汉书 12/13/21/23 共 366 页与后汉书 29/30 共 362 页逐页同，殿本／史記／全唐文／脈經金标 layout 逐位同。
 
+- PATCH（CV4 12-22，登记 5 个形近异义字对进 `OPT_IN_GROUPS`：nf_zhizheng 止正、nf_shidi 氏氐、nf_xiaxia 暇瑕、nf_yanyan 言唁、nf_wuniao 烏鳥；**指纹变更：align_ref、char_decide、group_decision、glyph_near、decide_gate 起各书产物判过期（DATA_SHA 在 registry.py）；行为只收紧、不放宽**——组 `FlowSpec(())` 无判法、需点名才开，不进缺省 group_flow，但 `FLOW_GROUPS` 是「两字同在字组」类检查的全集（p_ref_admit 的整理本字／机器字在字组不放、seed_admit_common 同组字对等），所以整理本或机器字是 止正氏氐暇瑕言唁烏鳥 这几个字的格会比以前更容易留待审，不会多放行；来由：康熙04 夹注半格二证落字（KX、GM4，GUJI-817），manager 放行闸按 `FLOW_GROUPS` 里 kind=near_form 的成员认组友，只在 shape_pairs／p:单对组里不算。烏鳥 原是单对组 p:烏鳥，现并入 nf_wuniao）。
+
 - 表格格位置互核 `impl/table/cell_position_check.py`（原 cell_identity，12-22 按 GM2 核对改名：4px 位置键不稳，不是身份，身份用 u 账；`match_positions` 只做新旧切分的位置互核）；纯函数，未接任何步骤，指纹不变。
 
 - **table_cut.nest（缺省开，CV2 2026-12-22；指纹变更：table_chars 起过期——该步缺省关、不在缺省管线）**：同格里面积 ≥80% 落在另一个更大框内的小框是同一字的残片（汉书10 抽样看到「二／三」横画被重复出了一框），并进大框。汉书10 全册 142 页 11,888→11,848 框（嵌套 40 处，0.3%）。
