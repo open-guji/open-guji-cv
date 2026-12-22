@@ -136,7 +136,7 @@ def deps_status(eng, steps: list[str]) -> dict:
 
 def glyph_db_state(eng=None) -> dict:
     """这次跑读到的字形库索引现状（`_deps.json` 的 `glyph_db`，评测对照用；CV4 2026-12-22）：
-    `{"path", "exemplars"（glyph.db 里的刻例数，读不了／不存在＝None）, "store_has_exemplars"（数据目录 glyph_store 里有没有刻例）}`。
+    `{"path", "exemplars"（glyph.db 里的刻例数，读不了／不存在＝None）, "fingerprint"（刻例 id 集合的 sha256 前 16 位，同 AB 自检）, "store_has_exemplars"（数据目录 glyph_store 里有没有刻例）}`。
     铁证通道（iron）、库匹配都靠它：库是空壳时这些通道悄悄不触发，两臂对照就成了「同一缺陷比同一缺陷」。"""
     import sqlite3
     from .core.workspace import glyph_db_path, glyph_store_path
@@ -150,6 +150,12 @@ def glyph_db_state(eng=None) -> dict:
         if db.is_file():
             with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as c:
                 out["exemplars"] = c.execute("SELECT count(*) FROM exemplars").fetchone()[0]
+                # 刻例指纹（A/B 自检 `eval/decide_bench/ab_guard` 用：证明两臂真读了不同的库）；失败不拦跑批
+                try:
+                    from .eval.decide_bench.ab_guard import sha_ids
+                    out["fingerprint"] = sha_ids(f"{g}:{i}" for g, i in c.execute("SELECT glyph_id, instance_id FROM exemplars"))
+                except Exception:  # noqa: BLE001
+                    out["fingerprint"] = None
     except Exception:  # noqa: BLE001
         pass
     return out
