@@ -133,6 +133,22 @@ class RefLine:
         return [(i, u) for i, u in enumerate(self.units) if u.kind != "b"]
 
 
+def ref_line_len(line: RefLine, grid: bool) -> dict:
+    """整理本一行的字数（`PageAlignRef.col_ref_len` 的 n）：正文一字算一个，夹注右行 a／左行 b 各一个字算一个，
+    缺字占位（□〓▣■）算字（刻本这一位有格），空格位不算（刻本没有字）。
+
+    n = n_c + n_a + n_b。光盘版小注没有 `|`，a/b 是按「前一半右行」猜的切法，右行／左行各几个不可信，
+    n_a、n_b 写 None（总数 n 仍可信）；逐列本 a/b 是整理本原样，照给。"""
+    n_c = sum(1 for u in line.units if u.kind == "c")
+    n_a = sum(1 for u in line.units if u.kind == "n" and u.a)
+    n_b = sum(1 for u in line.units if u.kind == "n" and u.b)
+    guess = (not grid) and (n_a + n_b) > 0
+    return {"n": n_c + n_a + n_b, "n_c": n_c, "n_a": None if guess else n_a, "n_b": None if guess else n_b}
+
+
+#: 坐标对位退回原因的前缀：列的格数比整理本一行的字数少（列尾被削、漏切）。`col_ref_len` 认这句，别改字。
+COORD_COL_SHORT = "格数少于整理本字数"
+
 GRID_HEADER = "#@"
 _BLANK = "\u3000"
 _UNKNOWN = "\uff1f"   # 全角「？」：逐列本里录不出的字，按 〓 占位
@@ -830,7 +846,7 @@ def coord_column(units: list[CellUnit], line: RefLine,
         if r is not None:
             return r
     if len(units) < L:
-        return ColumnCoord(False, f"格数少于整理本字数（{len(units)} < {L}）")
+        return ColumnCoord(False, f"{COORD_COL_SHORT}（{len(units)} < {L}）")
     kinds = [u.kind for _p, u in text]
     pos = [p for p, _u in text]
     cands: list[tuple[int, int, float]] = []   # (吻合数, j, b)
