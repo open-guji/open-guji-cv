@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..core.anchor import bbox_tl_to_tr, bbox_tr_to_tl
 from ..core.spec import StepSpec
@@ -27,6 +27,7 @@ from ..products.kinds.free_layout import ColumnRec, FreeCellRec, FreeCells, Free
 from ..impl.free.free_blocks import drop_specks, ink_mask, rule_hlines, rule_vlines
 from ..impl.free.free_cells import (big_share, column_span, line_char_heights, note_line_width, seam_rows, segment_column,
                                  MixedParams, segment_mixed, segment_ocr, segment_plain, straighten)
+from ..impl.free.free_pin import build as build_pin_cells
 from ..impl.free.free_rectify import rectify_gray
 
 
@@ -45,6 +46,15 @@ class CellCutParams(BaseModel):
     em_ac: bool = False            # 混排栏小注字距用行墨量自相关估（缺省关；字貫册10 盲标并格 调参列 50→23、留出列 49→38）
     flat_keep: list[dict] = []     # 人定「这格不是框线」：[{page, col, y}]——该页该列里、纵向（页面像素 y，原图左上原点）盖住 y 的被标线格（flat_fix／end_line_w）取消标记，当正常格。y 省略＝该列所有被标线格都取消；带 "drop": true＝仍当线（不留空位占格位），配对时先配后丢（free_to_cells.flat_blank 开着时，对「线配对伙伴本来就错行」的错位列恢复旧丢法）。缺省空
     use_ocr: bool = True           # 1.4 起：有 Step2-b 识别行就用它定区、定字数
+    col_pins: bool = False         # 缺省关。读中心库的按列钉子（裁决分片 char-segmentation/manual-cells 里 expected.layout=="free" 的，页面 y 字界，格式见 impl/free/free_pin）：钉了的列整列用钉子、不再切；没钉的列不变。钉子不进指纹，改了要从 cell_cut 重跑涉及页
+
+    @model_serializer(mode="wrap")
+    def _drop_off_switches(self, handler):
+        """缺省关的开关不进 dump：没开的册 `params_hash` 与加字段之前逐位相同。"""
+        d = handler(self)
+        if isinstance(d, dict) and not self.col_pins:
+            d.pop("col_pins", None)
+        return d
 
 
 def _flat_pin(pins: list[dict], page: int, col: int, y0: float, y1: float) -> dict | None:
@@ -86,7 +96,8 @@ class CellCutStep(Step):
         id="cell_cut", title="2d 列内切字（自由版式）", version="1.5", unit="page",
         consumes=("raw_page", "layout_blocks", "free_columns"), produces=("free_cells",), params=CellCutParams,
         optional_consumes=("free_ocr_lines",), optional_consumes_when=(("free_ocr_lines", "use_ocr"),),
-        code_deps=("open_guji_cv.impl.free.free_cells", "open_guji_cv.impl.free.free_span", "open_guji_cv.impl.free.free_columns",
+        code_deps=("open_guji_cv.impl.free.free_cells", "open_guji_cv.impl.free.free_span", "open_guji_cv.impl.free.free_pin",
+                   "open_guji_cv.impl.free.free_columns",
                    "open_guji_cv.impl.free.free_blocks", "open_guji_cv.impl.free.free_rectify"),
         parallel_safe=True,
     )
@@ -110,6 +121,10 @@ class CellCutStep(Step):
         # 长横墨（分栏线、框线；字的横画没这么长），边上再胖 2px
         hrules = cv2.dilate(cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_OPEN, np.ones((1, p.edge_line), np.uint8)),
                             np.ones((5, 1), np.uint8)) > 0
+        pins = {}
+        if p.col_pins:
+            from ..feedback.free_pins import resolved_free_pins
+            pins = {c: v for (pg, c), v in resolved_free_pins(ctx.book.id).items() if pg == page}
         cols = []
         for col in fc.columns:
             y0, y1 = int(col.y0), int(col.y1)
@@ -147,6 +162,21 @@ class CellCutStep(Step):
         for col, cimg, off, xa, y0, pieces, left, right in cols:
             order = zone = 0
             line_no[col.block] = line = line_no.get(col.block, 0) + 1
+            if col.col in pins:          # 人钉整列：不切，按钉子的字界出格（横向取这一列的左右缝，a 右半、b 左半）
+                last = len(left) - 1
+
+                def lr(ya, yb, lf=left, rt=right, last=last, y0=y0):
+                    r0, r1 = min(max(ya - y0, 0), last), min(max(yb - y0, 1), last + 1)
+                    return int(np.median(lf[r0:max(r1, r0 + 1)])), int(np.median(rt[r0:max(r1, r0 + 1)]))
+                for q in build_pin_cells(pins[col.col], lr):
+                    order += 1
+                    box_tl = (float(q["x0"]), float(q["y0"]), float(q["x1"] - 1), float(q["y1"] - 1))
+                    out.cells.append(FreeCellRec(col=col.col, order=order, kind=q["kind"], zone=q["zone"], rule_seg=0,
+                                                 block=label.get(col.block, str(col.block)), line=line,
+                                                 cid=f"{page}-{label.get(col.block, col.block)}-{line}-{order}",
+                                                 box=bbox_tl_to_tr(box_tl, W),
+                                                 ink=int(ink[q["y0"]:q["y1"], q["x0"]:q["x1"]].sum())))
+                continue
             for k, (a, b) in enumerate(pieces):
                 lines = _col_lines(ocr, col, off, xa, y0 + a, W) if ocr is not None and col.block not in ruled else []
                 if fmt.get(col.block) == "plain":

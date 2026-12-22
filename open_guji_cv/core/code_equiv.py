@@ -141,6 +141,12 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是 cell_cut 新加 code_dep impl.free.free_pin（free 版式按列钉字界，cell_cut.col_pins 缺省关、不调；CV2 2026-12-22）：
+    # 两块都还是这一版时合回 cell_cut 一项（规范哈希，上面 ENTRIES 已把加开关后的 cell_cut 换回 dad6cff8…），指纹不变；之后哪块真改了照常过期
+    # （证据：字貫册10 10 页 cell_cut（含 line_ocr 行）对 origin/dev 逐字节同，scripts/code_equiv.py check，CV2 2026-12-22）
+    "open_guji_cv.steps.cell_cut": ("dad6cff8a49bf0bfb04f0210cd7ae7fe87aff5916ed5a8f19d689fc3ac66f310", (
+        ("open_guji_cv.steps.cell_cut", "dad6cff8a49bf0bfb04f0210cd7ae7fe87aff5916ed5a8f19d689fc3ac66f310"),
+        ("open_guji_cv.impl.free.free_pin", "6622e464068bcf9748d00138222fef212cc50e87086489cb0e894c5c091f01aa"))),
     # 不是拆分、是 cell_cut／free_to_cells 新加 code_dep impl.free.free_span（free_cells 把 column_span／seam_rows 再导出，依赖链上多了它；
     # cv dev afc806a7，CV2 2026-12-21）：两块都还是这一版（free_cells 经 ENTRIES、free_span 经 ENTRIES＋MOVED 都换算回 v0.12.4 的
     # free_cells 哈希）时合回 free_cells 一项，两步指纹与 v0.12.4 相同；之后哪块真改了照常过期

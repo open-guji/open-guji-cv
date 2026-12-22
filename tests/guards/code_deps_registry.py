@@ -11,6 +11,9 @@ KEBEN = "open_guji_cv.impl.keben"   # 刻本缺省实现的包名（cv 0.7.0 起
 
 #: 不影响产物、不进指纹的 import：(Step 模块, 被 import 模块) → 理由
 NOT_IN_FP: dict[tuple[str, str], str] = {
+    ("open_guji_cv.steps.cell_cut", "open_guji_cv.feedback.free_pins"):
+        "读 free 版式按列钉子（裁决分片 manual-cells 里 expected.layout=free，cell_cut.col_pins 缺省关）：钉子是人裁数据、同 row_segment 的 manual-cells 不进指纹，"
+        "靠该页显式重跑生效；格式检查在 impl.free.free_pin（进 code_deps）。读口模块只做取数（CV2 2026-12-22）。",
     ("open_guji_cv.gates.row_segment_gate", "open_guji_cv.impl.keben.row_boundaries"):
         "只取 row_split_extra 读 cells 列旗 jiazhu_row_split+N（cv 45d548e5，GUJI-774 书级钩子 jiazhu_step.row_split，缺省 None 不出旗）；"
         "旗由 row_segment 写进 cells，row_boundaries 已在 row_segment 指纹里，逻辑一变 cells 跟变、本闸按输入过期。"
