@@ -210,3 +210,20 @@ def test_erase_hl_skips_interp():
     assert _erase_hl(ink, st, W, TableCutParams()) == 0 and ink.any()
     st["hl"][0]["weak"] = False
     assert _erase_hl(ink, st, W, TableCutParams()) == 1 and not ink.any()
+
+
+def test_table_cells_of_reads_grid_and_skips_when_absent():
+    """table_cells_of：读 border_detect_gate 的 table_grid 出页级 table_cells；没有／线检失败就返回 None（整页跳过，不静默出 0 字）。"""
+    import numpy as np
+    from open_guji_cv.impl.table.table_cut import table_cells_of
+    W, H = 1788, 400
+    g = np.full((H, W), 255, np.uint8)
+    g[100:160, 1600:1660] = 0
+    quad = [[W - 1 - 1700, 50], [W - 1 - 1500, 50], [W - 1 - 1500, 250], [W - 1 - 1700, 250]]
+    grid = {"strips": [{"i": 0, "kind": "table", "cells": [{"kind": "cell", "r": 0, "quad": quad}]}]}
+    t = table_cells_of(g, grid)
+    assert t["v"] == 1 and t["image_size"] == [W, H]
+    ch = t["cells"][0]["chars"]
+    assert len(ch) == 1 and ch[0]["key"] == "t0.1-1.1" and ch[0]["col_id"] == 100000 + 0 * 10000 + 1 * 100 + 1 and ch[0]["slot_id"] == 1
+    assert table_cells_of(g, None) is None
+    assert table_cells_of(g, {"error": "no_grid", "strips": []}) is None

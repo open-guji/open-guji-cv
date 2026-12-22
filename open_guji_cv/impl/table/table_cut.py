@@ -660,3 +660,26 @@ def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None
                 new.append(ch)
         rec.chars = new
     return cells
+
+
+def table_cells_of(gray: np.ndarray, grid: dict | None, p: TableCutParams | None = None) -> dict | None:
+    """整页 → 页级产物 `table_cells`（doc/formats/table_cells.md §2，右上原点）。
+
+    `grid` 是 border_detect_gate 产物里的 `table_grid`（`border_detect_gate.table_grid` 开着、且本页被
+    `page_kinds.table` 点名才有）；为 None（没开、没点名、线检失败）返回 None——这页照旧整页跳过，一个字也不出。
+    本函数只做读取与切字，不接步骤；关着开关时没人调它，产物与指纹不变。"""
+    if not grid or grid.get("error") or not grid.get("strips"):
+        return None
+    H, W = gray.shape[:2]
+    cells = cut_table_page(gray, grid, p)
+    return {
+        "v": 1,
+        "image_size": [int(W), int(H)],
+        "cells": [
+            {"strip": c.strip, "r": c.r, "kind": c.kind, "quad": c.quad, "weak": c.weak, "row": c.row,
+             "chars": [{"key": ch.key, "col_id": ch.col_id, "slot_id": ch.slot_id, "box": [int(v) for v in ch.box],
+                        "order": ch.order, "col": ch.col, "seq": ch.seq, "touch": ch.touch, "cross": ch.cross,
+                        "fp": list(ch.fp)} for ch in c.chars]}
+            for c in cells
+        ],
+    }
