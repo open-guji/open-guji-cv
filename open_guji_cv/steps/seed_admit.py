@@ -377,6 +377,8 @@ class SeedAdmitStep(Step):
                    "open_guji_cv.steps.seed_admit_altcut",       # 备选切法挑列
                    "open_guji_cv.steps.seed_admit_reasons",      # 疑问码与护栏
                    "open_guji_cv.steps.seed_admit_page_params",  # 按页换参数
+                   "open_guji_cv.steps.admit_ledger",            # 放行证据账 evidence.ledger（PATCH A，只记不判；判法读 glyph_signals）
+                   "open_guji_cv.steps.glyph_signals",
                    "open_guji_cv.steps.char_decide_reasons",     # 收尾直接写送审原因（P3a-2，判法搬自 manager reasons.py）
                    "open_guji_cv.steps.decide",                  # 第四步公共读口（ref_of、_opt）
                    "open_guji_cv.clustering.seeding",
