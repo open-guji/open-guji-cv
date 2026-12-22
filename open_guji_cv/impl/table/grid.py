@@ -227,7 +227,33 @@ def _weak_demote(ink,hl,j,W,H,strong=True):
     return l["score"]<WEAK_T and (gap_rel<0.75 or cross>=0.08)
 
 
-def export(g,declared=False):
+XB_COVER=0.45; XB_TOL=5; XB_FRAC=0.6   # 跨带对齐：cover 低于它、又在别的 table 带里找不到 y±XB_TOL·S 的强线对应的，降弱线
+def _cross_band_demote(pre,W):
+    """列式表（新唐书历志等：竖线列＋稀疏分段线）里的穿字假线（CV2 12-22）：真分段线在各带同一 y 重复出现（cover 0.55–1.0），
+    假线 cover≤0.46 且各带 y 互不对齐。只有 ≥2 条 table 带的页才判（单带页没有别带可对，不动）。
+    **缺省不开（`export(cross_band=False)`）**：B1 60 页验证，史記年表／汉书侯表各带行线虚线 cover 也低、各带行线常不齐，开了会把真行线成片降掉
+    （sj11/189 格 79→24、11/164 79→52 等，16/120 页被改）；各页统计量（每带强线数、跨带共有 y 数）区分不开列式表与史記稀疏带。
+    所以只给已标页型的「列式表」用（新唐书历志类），由页型标注点名，不自动识别。"""
+    tb=[p for p in pre if p[1]=="table"]
+    if len(tb)<2: return
+    tol=XB_TOL*W/REF_W
+    strong=[[l["a"] for l in p[7] if not l.get("weak") and not l.get("interp") and l["cover"]>=XB_COVER] for p in tb]
+    # 页级闸：真分段线要在 ≥60% 的 table 带里同一 y 出现、且这样的 y 有 ≥2 个，才是列式表；汉书／史記表各带行线本来不齐，不动
+    ys=sorted(y for L in strong for y in L); cl=[]
+    for y in ys:
+        if cl and y-cl[-1][-1]<=tol: cl[-1].append(y)
+        else: cl.append([y])
+    nb=sum(1 for c in cl if sum(1 for L in strong if any(abs(c[0]-y)<=tol*2 for y in L))>=0.6*len(tb))
+    if nb<2: return
+    allv=[[l["a"] for l in p[7] if not l.get("weak") and not l.get("interp")] for p in tb]
+    for i,p in enumerate(tb):
+        for l in p[7]:
+            if l.get("weak") or l.get("interp") or l["cover"]>=XB_COVER: continue
+            hit=sum(1 for k,L in enumerate(allv) if k!=i and any(abs(l["a"]-y)<=tol for y in L))
+            if hit<XB_FRAC*(len(tb)-1): l["weak"]=True
+
+
+def export(g,declared=False,cross_band=False):
     """declared＝本页已由 page_kinds 声明为表：页上没有 table 带时（稀疏虚线表）把每条带整条出 band，字不丢；
     有 table 带的混合页里 body 带仍 body（正文列走原流程）。"""
     try:
@@ -264,7 +290,7 @@ def export(g,declared=False):
     vi=[vline_info(v) for v in V]
     out["vlines"]=vi
     sidx=0
-    kinds=strip_kinds(strips,ft,fb,ink)
+    kinds=strip_kinds(strips,ft,fb,ink); pre=[]
     if declared and 'table' not in kinds: kinds=['band']*len(kinds)
     for st,kd in zip(strips,kinds):
         # 找该带对应的左右竖线下标
@@ -294,6 +320,9 @@ def export(g,declared=False):
         if kd=="table":
             for jj,l in enumerate(hl):
                 if not l.get("interp") and _weak_demote(ink,hl,jj,W,H): l["weak"]=True
+        pre.append((st,kd,ia,ib,x0,x1,wsub,hl))
+    if cross_band: _cross_band_demote(pre,W)
+    for st,kd,ia,ib,x0,x1,wsub,hl in pre:
         core=[l for l in hl if not l.get("weak")]
         ylines=[{"y":lambda x,l=l:l["a"]+(-l["b"])*(x-(W-1-l["xc"]))} for l in core]
         hlfull=hl; hl=core
