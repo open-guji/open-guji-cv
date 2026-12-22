@@ -425,7 +425,9 @@ class ColumnCoord:
 def _agree(u: CellUnit, ref: Unit) -> int:
     if u.kind == "c":
         return int(u.carrier.get("", "") == ref.a)
-    return int(u.carrier.get("a", "") == ref.a) + int(bool(ref.b) and u.carrier.get("b", "") == ref.b)
+    # 整理本右行空（`<|左行…>` 左行单行小注，2026-12-22 起 guji-markdown 的写法）时不给 a 侧白送一分：
+    # 没有 a 的格单元 carrier["a"]="" 与 ref.a="" 相等不算吻合，免得左行单行小注的整列靠空等空凑够 COORD_DP_MIN_AGREE
+    return int(bool(ref.a) and u.carrier.get("a", "") == ref.a) + int(bool(ref.b) and u.carrier.get("b", "") == ref.b)
 
 
 def _recs(units: list[CellUnit], pairs: dict[int, Unit]) -> list[tuple[str, int, str | None, str, float]]:
@@ -827,7 +829,7 @@ def _dp_score(u: CellUnit, ref: Unit, topk: dict | None) -> float:
     if u.kind == "c":
         subs = (("", ref.a),)
     else:
-        subs = (("a", ref.a),) + ((("b", ref.b),) if ref.b else ())
+        subs = ((("a", ref.a),) if ref.a else ()) + ((("b", ref.b),) if ref.b else ())
     sc = 0.0
     for sub, ch in subs:
         if u.carrier.get(sub, "") == ch:
