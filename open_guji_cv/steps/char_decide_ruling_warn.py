@@ -38,22 +38,25 @@ def _epoch(ts) -> float | None:
     return d.timestamp()
 
 
-def _same_char(a, b) -> bool:
-    """产物字与裁定字算不算同一个字：相同、兼容字折叠后相同（`human_chars` 同口径 `fold_compat`）、或本库异体表认同组
-    （`variants.are_variants`，嵗／歲／歳 这类）。读不了异体表就只比前两项（偏向多报）。"""
+def _same_char(a, b, book=None) -> bool:
+    """产物字与裁定字算不算同一个字，只认三种：①字相同；②兼容字折叠后相同（`human_chars` 同口径 `fold_compat`）；
+    ③本书码位表（`Book.codepoint_equal`）统一到同一码位（没配 codepoints 时恒等）。
+    **不用 `variants.are_variants`**：它任一来源收录就算，约一半是异义对（滎熒、氾汜、弟第），
+    「裁定嵗、产物是歲」恰是没吃进的情形，不能当吃进。宁可多报。"""
     if not a or not b:
         return False
+    a, b = str(a), str(b)
     if a == b:
         return True
     try:
         from ..utils.cjk_compat import fold_compat
-        if fold_compat(str(a)) == fold_compat(str(b)):
+        if fold_compat(a) == fold_compat(b):
             return True
     except Exception:  # noqa: BLE001
         pass
+    eq = getattr(book, "codepoint_equal", None)
     try:
-        from ..variants import are_variants
-        return bool(are_variants(str(a), str(b)))
+        return bool(eq(a, b)) if eq is not None else False
     except Exception:  # noqa: BLE001
         return False
 
@@ -133,7 +136,7 @@ def newer_rulings(engine, step, page: int, entry_ts: float) -> list[dict]:
             unjudged.append({"key": key, "ts": r["ts"], "unjudged": True})   # 格号对不上（重切、按 u 绑）：判不了，只计数
             continue
         if r["v"] in _POS:
-            taken = bool(rec.get("admit")) and _same_char(rec.get("char"), r["shape"])
+            taken = bool(rec.get("admit")) and _same_char(rec.get("char"), r["shape"], getattr(engine, "book", None))
         else:
             taken = not rec.get("admit")
         if not taken:
