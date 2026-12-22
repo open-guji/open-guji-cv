@@ -1892,6 +1892,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_span_t: float = jiazhu_split.SPAN_T,
                     jiazhu_edge_trim: float = 0.0,
                     jiazhu_seam_prior: float = 0.0,
+                    jiazhu_tail_widen: float = 0.0,
                     jiazhu_pair_check: bool = False,
                     jiazhu_pair_wide_aspect: float = 0.0,
                     jiazhu_wide_guard: bool = False,
@@ -2571,6 +2572,12 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     sides, cx = (("jiazhu_a", x0a, x_hi - x_lo),), float(x_lo + x0a)
                 else:
                     sides = (max(sides, key=lambda t: int((patches[pos][:, t[1]:t[2]] < ink_threshold).sum())),)
+            elif jiazhu_tail_widen > 0 and pos in tail_a:
+                # 单字尾的 a 格框按邻格的缝切，字越过缝伸出的那截留在框外（丢笔）：左缘放宽到连着的墨边，缝也跟着挪（同 one_half）
+                x0a = jiazhu_split.tail_left_edge(patches[pos], cxi, ink_threshold, strip_rules=jiazhu_pair_wide_aspect > 0,
+                                                  max_back=jiazhu_tail_widen * ruler)
+                if x0a is not None and x0a < cxi:
+                    sides, cx = (("jiazhu_a", x0a, x_hi - x_lo),), float(x_lo + x0a)
             for kind, xs, xe in sides:
                 if kind == "jiazhu_b" and pos in tail_a and pos not in one_half:
                     continue

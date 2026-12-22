@@ -988,3 +988,34 @@ def seam_prior_snap(runs: dict[int, float], tail_a: set[int], patches: dict[int,
             continue
         out[pos] = float(best_x)
     return out
+
+
+def tail_left_edge(patch: np.ndarray, cx: float, ink_threshold: int = INK_THRESHOLD, strip_rules: bool = True,
+                   max_back: float = 0.0, max_gap: int = 3, min_ink: int = 40) -> int | None:
+    """单字尾（`adopt_run_tails` 收成只发 a 半的格）的 a 半左缘：字的墨可以越过邻格量到的缝往左伸一截
+    （收编只要求 ≥`TAIL_A_FRAC` 的墨在缝右），a 格框按缝切就把左边那截留在框外（丢笔）。
+    从缝起向左数连续有墨的列（列间空 ≤`max_gap` 算连着），最多退 `max_back` px；返回 a 格左缘（格内 x），没有越过的墨返回 None。"""
+    b = _binary(patch, ink_threshold)
+    if strip_rules:
+        b = strip_edge_rules(b)
+    b = b.copy()
+    b[b.mean(axis=1) > 0.55] = 0              # 通宽的横线（版框下沿，几乎每列都有 6–8px 墨）不算字的墨，否则「连着的墨」一路连到格边
+    cols = b.sum(axis=0)
+    c0 = int(round(cx))
+    if c0 <= 0 or c0 >= len(cols) or not cols[c0:].any():
+        return None
+    left = c0
+    gap = 0
+    x = c0 - 1
+    lim = max(0, c0 - int(max_back)) if max_back > 0 else 0
+    while x >= lim:
+        if cols[x] > 0:
+            left, gap = x, 0
+        else:
+            gap += 1
+            if gap > max_gap:
+                break
+        x -= 1
+    if left >= c0 or int(cols[left:c0].sum()) < min_ink:       # 越过缝的墨不到 min_ink px＝点子／污点，不放宽
+        return None
+    return max(0, left - 1)
