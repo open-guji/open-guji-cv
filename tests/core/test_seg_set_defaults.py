@@ -42,7 +42,11 @@ def test_seg_set_defaults_replace_pipeline_params():
     assert pl.params == {}                          # 搬到 impl/modern/defaults.yaml
     bp = base_params(pl, make_book(edition="modern"))
     assert bp["column_gate"] == {"count_mode": "detected", "width_tol": 0.5}
-    assert bp["cell_shrink"] == {"frame_guard": False, "inner_frame_cut": False, "inner_frame_profile": False}
+    cs = dict(bp["cell_shrink"])
+    for k in ("jiazhu_end_halves", "jiazhu_strip_rules", "jiazhu_keep_residue", "jiazhu_tail_whole", "jiazhu_empty_half",
+              "frame_line_grow", "end_frame_refit", "partition_head_keep", "scratch_empty"):
+        assert cs.pop(k) is False                    # 2026-12-21 一批开关改缺省开，现代套书钉旧行为（无金标）
+    assert cs == {"frame_guard": False, "inner_frame_cut": False, "inner_frame_profile": False}
     assert bp["glyph_match"] == {"norm_stroke": 3, "exclude_self": True}
     names = [n for n, _ in base_param_layers(pl, make_book(edition="modern"))]
     assert names == ["管线 yaml", "套书缺省（beixing）"]
