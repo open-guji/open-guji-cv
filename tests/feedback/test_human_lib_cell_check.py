@@ -157,3 +157,26 @@ def test_human_lib_ts_prefers_evidence_ts(tmp_path):
     c.execute("INSERT INTO admissions VALUES ('v2:01:1:1:2','乙','human',?,?)", (json.dumps({"batch": "x"}), "2026-11-26T20:08:55+00:00"))
     c.commit(); c.close()
     assert _human_lib_ts(p) == {"01:1:1:1": "2026-10-31T07:56:39", "01:1:1:2": "2026-11-26T20:08:55"}
+
+
+def test_restore_unsupported():
+    """放回的格人裁（机器改标本来作废它）：人裁字要与现格整理本对位字或库首位一致；对不上、或邻格才有这个字，就退待审（史記01:70:6:3 郎／部）。"""
+    from open_guji_cv.steps.seed_admit_prep import restore_unsupported
+    sem = lambda c: {"隐": "隱"}.get(c, c)
+    r = lambda c: {"char": c, "event": "e1", "ts": "2026-10-31T00:00:00Z"}
+    # 整理本对位字一致：放回
+    assert restore_unsupported({"01:5:2:3": r("便")}, {"01:5:2:3": ("便", "equal")}, {}, sem) == {}
+    # 与整理本、库首位都不一致：退待审
+    bad = restore_unsupported({"01:70:6:3": r("郎")}, {"01:70:6:3": ("部", "equal"), "01:70:6:4": ("侍", "equal"), "01:70:6:5": ("郎", "equal")},
+                              {"01:70:6:3": "部"}, sem)
+    assert list(bad) == ["01:70:6:3"] and bad["01:70:6:3"]["status"] == "restore_unsupported:neighbor_has_it" and bad["01:70:6:3"]["other"] == "部"
+    # 没有整理本对位、库首位一致：放回
+    assert restore_unsupported({"01:5:2:3": r("所")}, {}, {"01:5:2:3": "所"}, sem) == {}
+    # 库首位一致但邻格整理本才是这个字：不放回
+    bad = restore_unsupported({"01:5:2:3": r("所")}, {"01:5:2:4": ("所", "equal")}, {"01:5:2:3": "所"}, sem)
+    assert bad["01:5:2:3"]["status"] == "restore_unsupported:neighbor_has_it"
+    # 码位归一后一致：放回
+    assert restore_unsupported({"01:5:2:3": r("隱")}, {"01:5:2:3": ("隐", "equal")}, {}, sem) == {}
+    # 夹注格 a/b 的邻格按同子列算
+    bad = restore_unsupported({"01:5:2:3a": r("郎")}, {"01:5:2:3a": ("部", "equal"), "01:5:2:4a": ("郎", "equal")}, {}, sem)
+    assert bad["01:5:2:3a"]["status"] == "restore_unsupported:neighbor_has_it"
