@@ -532,7 +532,7 @@ class ColRefLen(BaseModel):
     n_c: int | None = None
     n_a: int | None = None
     n_b: int | None = None
-    #: 这一列对上的整理本行号（整理本行表的下标；逐列本与光盘版一行＝刻本一列）。n 是 None 时也是 None。
+    #: 这一列对上的整理本行号（整理本行表的下标；逐列本与光盘版一行＝刻本一列）。n 是 None 时一般也是 None；整理本空列（n=0）写 line 加 n=None。
     line: int | None = None
     #: 与上一个有 `line` 的列之间，整理本跳过的行里一共有多少个字位（那些行的 n 之和；整理本空列 n=0 不计）。
     #: 0＝两列在整理本里紧挨着；>0＝整理本在这两列之间还有字、这一页没有对应的列（漏切，或整理本多出一段）。

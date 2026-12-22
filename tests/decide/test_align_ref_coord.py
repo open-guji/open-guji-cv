@@ -660,3 +660,31 @@ def test_col_ref_len_skip_before_counts_ref_chars_between_present_columns(tmp_pa
     got = {k: (v.line, v.skip_before) for k, v in res.col_ref_len.items()}
     assert got == {"1": (20, None), "3": (22, lines[21].n), "4": (23, 0)}
     assert lines[21].n == 19
+
+
+def test_col_ref_len_empty_column_gets_ref_n_from_leaf_mapping(tmp_path):
+    """整列没切出格（glyph_match 里 chars 为空）：逐列本半叶里第 c 列对第 off+c−1 行，页级各列都满足同一个 off 才认，
+    写 src=col_empty 的整数 n；整理本空列 n=0 写 None；不出本半叶的列不写；映射不一致整页不写。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.products.kinds.recog import PageAlignRef
+    from open_guji_cv.steps import align_ref as A
+    raw = ("#@ 0001 1-1a h0\n" + "甲乙丙丁\n" + "戊己庚\n" + "辛壬\n" + "癸\n" + "\n" + "子丑寅卯辰\n"
+           + "#@ 0002 1-1b h0\n" + "卯卯卯\n")
+    f = tmp_path / "g.txt"
+    f.write_text(raw, encoding="utf-8")
+    lines, _ = C.ref_lines(str(f))
+    assert lines[0].leaf_start and lines[5].n == 5
+    cols = [NS(col=1, chars=[1]), NS(col=2, chars=[1])]
+    all_cols = [NS(col=1, chars=[1]), NS(col=2, chars=[1]), NS(col=3, chars=[]), NS(col=4, chars=[]),
+                NS(col=5, chars=[]), NS(col=6, chars=[]), NS(col=7, chars=[])]
+    pm = NS(base=0, col_line={1: 0, 2: 1}, col_shift=0)
+    res = PageAlignRef(page=1)
+    A._fill_empty_cols(res, cols, pm, lines, True, all_cols)
+    got = {k: (v.n, v.line, v.src[:7]) for k, v in res.col_ref_len.items()}
+    assert got["3"] == (2, 2, "col_emp") and got["4"] == (1, 3, "col_emp")
+    assert got["5"][0] is None and got["5"][1] == 4 and "空列" in res.col_ref_len["5"].src
+    assert got["6"] == (5, 5, "col_emp")
+    assert "7" not in got            # 第 7 列已经出了本半叶（半叶头在行 7）
+    res2 = PageAlignRef(page=1)
+    A._fill_empty_cols(res2, cols, NS(base=0, col_line={1: 0, 2: 2}, col_shift=0), lines, True, all_cols)
+    assert res2.col_ref_len == {}    # 页级各列映射不一致：不认
