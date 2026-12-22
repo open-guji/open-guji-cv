@@ -109,6 +109,19 @@ def mask_outside(patch: np.ndarray, seam_top: np.ndarray | None, seam_bottom: np
     return out
 
 
+def find_vertical_seam(ink: np.ndarray, x_c: int, band: int = 12, step: int = 1,
+                       turn: float = 0.05) -> np.ndarray:
+    """`find_seam` 的纵向转置版：在双行小注左右两行之间找最小墨量竖向折缝。
+
+    ink: H×W 二值（True/1 = 墨）。返回长度 H 的整型数组：每行 y 上缝所在的列 x。
+    无墨时贴着直线 `x_c` 走（平局惩罚靠近 `x_c`）；两行小字笔锋互探时绕开笔画，
+    防止单行投影被对侧伸出的长横／长捺污染。"""
+    arr = np.asarray(ink)
+    if arr.ndim != 2 or arr.shape[0] == 0 or arr.shape[1] == 0:
+        return np.full(arr.shape[0] if arr.ndim >= 1 else 0, x_c, dtype=int)
+    return find_seam(arr.T, x_c, band=band, step=step, turn=turn)
+
+
 # ── 一行字自己的格线（2026-11-03）────────────────────────────────────
 # 给定一段的上下端和格数，在这一行的墨投影上挑 n−1 条横切线。用途：史記文淵閣本写本雙行小注左右两行
 # 各写各的、字距不同、会错开半格，两行共用一套格线时总有一行被拦腰切（02:12:6「州上洛縣」、08:11:8「邑侯」），
@@ -117,11 +130,14 @@ def mask_outside(patch: np.ndarray, seam_top: np.ndarray | None, seam_bottom: np
 def fit_row_cuts(ink_rows: np.ndarray, top: int, bottom: int, n: int, *,
                  anchor: Sequence[float] | None = None,
                  pitch_w: float = 0.3, anchor_w: float = 0.02,
-                 min_h: float = 0.4, max_h: float = 1.8, band: int = 0) -> list[float] | None:
+                 min_h: float = 0.4, max_h: float = 1.8, band: int = 0,
+                 cut_cost: np.ndarray | None = None, cut_w: float = 0.0) -> list[float] | None:
     """在 `[top, bottom)` 里挑 n−1 条切线，返回含两端的 n+1 个 y（升序）。
 
     - `ink_rows`：这一行每个 y 的墨占比（0..1，按行宽归一）；
-    - 代价 = Σ 切线处墨占比（`band`>0 时取切线 ±band 行里最小）
+    - `cut_cost`（可选）：与 `ink_rows` 等长或长 `len+1` 的连通块切割代价（如归一化后的 `cut_cost_profile`），
+      `cut_w > 0` 时叠在行墨代价上，避免落进字内断笔而绕过真字缝；
+    - 代价 = Σ (切线处墨占比 + cut_w·cut_cost)（`band`>0 时取切线 ±band 行里最小）
       + `pitch_w`·Σ(格高/均高 − 1)² + `anchor_w`·Σ|切线 − anchor|/均高；
     - 格高限在 [`min_h`, `max_h`]×均高；`anchor` 是 n+1 个原格线（只用中间 n−1 条）。
     排不下（段太矮、n<1）返回 None。"""
@@ -136,6 +152,8 @@ def fit_row_cuts(ink_rows: np.ndarray, top: int, bottom: int, n: int, *,
     P = L / n
     lo, hi = max(1, int(np.floor(min_h * P))), int(np.ceil(max_h * P))
     seg = np.asarray(ink_rows[top:bottom], dtype=np.float64)
+    if cut_cost is not None and cut_w > 0 and len(cut_cost) >= bottom:
+        seg = seg + cut_w * np.asarray(cut_cost[top:bottom], dtype=np.float64)
     k = 2 * band + 1
     pad = np.pad(seg, band, mode="edge")
     cost = np.lib.stride_tricks.sliding_window_view(pad, k).min(axis=1) if band > 0 else seg.copy()

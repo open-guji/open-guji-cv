@@ -73,9 +73,12 @@ def unusable(name: str) -> str | None:
     return None
 
 
-#: 列级判官的特征名，顺序同 `col_feats` 的返回；系数表里的 `feats` 必须与它逐项相同
+#: 列级判官的特征名，顺序同 `col_feats` 的返回；系数表里的 `feats` 必须与它（或 `COL_FEATS_V2`）逐项相同
 COL_FEATS = ("top1", "top2", "top3", "sum3", "n5", "n7", "n9", "f_max", "f_sum", "t_max", "t_sum", "m_max", "m_sum",
              "s_max", "s_sum", "ln_n", "ln_sub", "hp_max", "hp_min", "hp_out")
+#: v2 扩展特征（2026-12-21，针对文渊阁双行小注与单刀偏移）：补齐夹注半格高统计（原 `col_feats` 跳过夹注格）、
+#: 相邻正文格高度非对称性 `adj_h_asym_max`（抓单刀偏进字身导致一矮一高）、首尾格最大高 `end_hp_max` 及夹注占比 `sub_frac`。
+COL_FEATS_V2 = COL_FEATS + ("jz_hp_max", "jz_hp_min", "jz_hp_out", "adj_h_asym_max", "end_hp_max", "sub_frac")
 _CALIBS: dict[tuple[str, str], dict | None] = {}
 
 
@@ -98,6 +101,25 @@ def col_feats(P: np.ndarray, S: np.ndarray) -> list[float]:
     return f
 
 
+def col_feats_v2(P: np.ndarray, S: np.ndarray) -> list[float]:
+    """一列的 v2 特征（`COL_FEATS_V2`，在 `col_feats` 基础上补夹注格高、相邻正文格高差与首尾格高）。"""
+    base = col_feats(P, S)
+    sub = S[:, 2] > 0.5
+    if sub.any():
+        jhp = S[sub, 0]
+        jz_max = float(min(3.0, jhp.max()))
+        jz_min = float(jhp.min())
+        jz_out = float(np.mean((jhp > 1.35) | (jhp < 0.45)))
+    else:
+        jz_max, jz_min, jz_out = 0.0, 1.0, 0.0
+    body_hp = S[~sub, 0]
+    adj_asym = float(min(2.0, np.abs(np.diff(body_hp)).max())) if len(body_hp) >= 2 else 0.0
+    ends = (S[:, 3] > 0.5) | (S[:, 4] > 0.5)
+    end_max = float(min(3.0, S[ends, 0].max())) if ends.any() else 0.0
+    sub_frac = float(sub.mean()) if len(sub) else 0.0
+    return base + [jz_max, jz_min, jz_out, adj_asym, end_max, sub_frac]
+
+
 def load_calib(name: str, calib: str) -> dict | None:
     """列级判官系数表 `models/<name>/col_<calib>.json`；`calib` 为空或没有这份表返回 None（不出 col_score）。"""
     if not calib:
@@ -107,8 +129,8 @@ def load_calib(name: str, calib: str) -> dict | None:
         import json
         fp = calib_path(name, calib)
         d = json.loads(fp.read_text(encoding="utf-8")) if fp.is_file() else None
-        if d is not None and tuple(d["feats"]) != COL_FEATS:
-            raise RuntimeError(f"{fp} 的特征表与 cell_quality.COL_FEATS 不符（系数表与代码不是一版）")
+        if d is not None and tuple(d["feats"]) not in (COL_FEATS, COL_FEATS_V2):
+            raise RuntimeError(f"{fp} 的特征表与 cell_quality.COL_FEATS / COL_FEATS_V2 不符（系数表与代码不是一版）")
         _CALIBS[key] = d
     return _CALIBS[key]
 
@@ -117,7 +139,8 @@ def col_wrong_p(calib: dict, P: np.ndarray, S: np.ndarray) -> float:
     """本列切错的概率（0–1）；没有进了模型的格返回 0。"""
     if len(P) == 0:
         return 0.0
-    x = (np.asarray(col_feats(P, S), np.float64) - np.asarray(calib["mu"])) / np.asarray(calib["sd"])
+    feats = col_feats_v2(P, S) if tuple(calib.get("feats") or ()) == COL_FEATS_V2 else col_feats(P, S)
+    x = (np.asarray(feats, np.float64) - np.asarray(calib["mu"])) / np.asarray(calib["sd"])
     return float(1.0 / (1.0 + np.exp(-(float(x @ np.asarray(calib["w"])) + float(calib["b"])))))
 
 

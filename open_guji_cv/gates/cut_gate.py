@@ -812,7 +812,11 @@ def _seam_band_clean(gray: np.ndarray, chars, p: CutGateParams) -> np.ndarray:
           if c.cell_type == "char" and c.bbox_page]
     if not ys:
         return gray
-    rows = seam_band_rows(gray, page_threshold(gray), min(a for a, _ in ys), max(b for _, b in ys), p.seam_band_frac, p.seam_band_pad)
+    y_lo, y_hi = min(a for a, _ in ys), max(b for _, b in ys)
+    margin = max(12, int(0.03 * (y_hi - y_lo)))
+    if y_hi - y_lo <= 2 * margin:
+        return gray
+    rows = seam_band_rows(gray, page_threshold(gray), y_lo + margin, y_hi - margin, p.seam_band_frac, p.seam_band_pad)
     if rows is None or not rows.any():
         return gray
     out = gray.copy()

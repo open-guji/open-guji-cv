@@ -1307,17 +1307,20 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "end_ink_absorb": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "layout_off_pages": (), "no_table_raise_guard": (), "short_cell_retry": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_frame_period": (), "slots_scale": (), "head_frag_fold": (),
-    "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "tall_cell_veto": (), "short_cell_veto": (), "period_frame_check": (), "layout_off_always": (),
-    "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
+    "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
+    "boundary_net": ("boundary_net_p", "boundary_net_pmin", "boundary_net_swap_padd"), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (), "straight_seam_ink": (),
     "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
 }
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "frame_edge_rules", "end_band_clamp")
 #: 等于缺省值就去键。
-_DROP_IF_DEFAULT: dict[str, object] = {"jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.0, "row_pitch": "uniform", "frame_edge_near": 0.2, "cut_judge_scale": 1.0,
-                                       "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75, "body_slots_tol": 0.55,
-                                       "grid_end_regrow": 60, "manual_nogeom": "refuse"}
+_DROP_IF_DEFAULT: dict[str, object] = {
+    "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.10, "row_pitch": "uniform",
+    "frame_edge_near": 0.2, "cut_judge_scale": 1.0, "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75,
+    "body_slots_tol": 0.55, "grid_end_regrow": 60, "manual_nogeom": "refuse",
+    "period_frame_check": 0.12, "tall_cell_veto": 1.55, "short_cell_veto": 0.55,
+}
 
 
 class RowSegmentParams(BaseModel):
@@ -1573,12 +1576,12 @@ class RowSegmentParams(BaseModel):
     layout_off_tol: int = 0
     #: **高格硬否决**（2026-12-17，CV2，批 B 格高均匀；汉书 13:33:2）：>0（格距倍数，建议 1.5）时，表格先验选出的格网里有正文大字格
     #: （非夹注、非抬头）高过它×格距、而无先验格网没有这样的高格 → 改取无先验格网（表漏字，末格吞几个字）。0＝关、不进参数 dump、产物逐字节不变。
-    tall_cell_veto: float = 0.0
-    #: **矮格硬否决**（同上，批 B 格高）：>0（格距倍数，建议 0.6）时，中选格网里有列内（非首尾）正文大字格矮过它×格距（并格、劈格），而无先验格网矮格更少、没有高格 → 改取无先验格网。0＝关、不进参数 dump、产物逐字节不变。
-    short_cell_veto: float = 0.0
-    #: **页周期×格数对账**（2026-12-17，CV2，批 B 格高①；汉书13 p89 页周期锁在 70、各列版框高 2542/21＝121）：>0（相对差，建议 0.2）时，
-    #: 本页各列「版框高÷n_body_slots」的中位数与页周期差超过它、且各列这个值彼此一致（极差 <10%）→ 页周期改用中位数。0＝关、不进参数 dump、产物逐字节不变。
-    period_frame_check: float = 0.0
+    tall_cell_veto: float = 1.55
+    #: **矮格硬否决**（同上，批 B 格高；2026-12-21 起缺省开 0.55，0＝关）：>0（格距倍数）时，中选格网里有列内（非首尾）正文大字格矮过它×格距（并格、劈格），而无先验格网矮格更少、没有高格 → 改取无先验格网。
+    short_cell_veto: float = 0.55
+    #: **页周期×格数对账**（2026-12-17，CV2，批 B 格高①；汉书13 p89 页周期锁在 70、各列版框高 2542/21＝121；2026-12-21 起缺省开 0.12，0＝关）：
+    #: 本页各列「版框高÷n_body_slots」的中位数与页周期差超过它、且各列这个值彼此一致（极差 <10%）→ 页周期改用中位数。
+    period_frame_check: float = 0.12
     #: **无先验格网总出场**（2026-11-27，CV2；全唐文开 `border_detect.vline_track` 后）：缺省只有现有候选格网个个都劈字
     #: （`_split_chars` ≥1）时才试无先验格网（`layout_off`）。劈字只数高 0.3–1.5 格的连通体，多块拼成的字（碑、百、於）被按表
     #: 多切一格数不出来，竖线跟踪让 period 动 1–3px 后按表格网劈字数掉到 0，无先验格网连出场都没有（039 31:9、055 49:1、
@@ -1599,7 +1602,7 @@ class RowSegmentParams(BaseModel):
     #: 越进了版框粗条里（border_bottom 落在最外），行切线画在黑边带中。把那条线夹到粗条内缘（`seg/profile.end_band_edge`）：只改行线，
     #: 字框本来就被 cell_shrink 削在条外。缺省开（不进参数 dump）；False＝关。
     end_band_clamp: bool = True
-    #: **短格重试**（批 B T4，2026-12-17，CV2；全上古文 10 页约 38 列）：版框装不下 n 个字高（框高 < n−0.2 个字高）、列又是按 n 格硬切的
+    #: **短格重试**（批 B T4，2026-12-17，CV2；全上古文 10 页约 38 列；2026-12-21 起缺省开）：版框装不下 n 个字高（框高 < n−0.2 个字高）、列又是按 n 格硬切的
     #: （册配置 `body_slots_tol` 写得很负、或表给了 n 格）时，DP 会为凑格数把一个字劈成两个矮格（<RAISE_GUARD_FRAG 个字高）。
     #: 这种列改按 n−1 格再切一次，只在「矮格更少、劈字不增、没有并出整格以上的高格」时采用。只管正文大字列（无雙行小注、无人裁、无表）。
     #: 缺省关（不进参数 dump，关时逐字节同 v0.11.23）；`True`＝开。2026-12-17 CV0 定：真改产物的项一律缺省关，按页由「页级开关表」打开（检测器出页表）；组层写缺省关。
@@ -1607,13 +1610,20 @@ class RowSegmentParams(BaseModel):
     #: **字间界线判官**（2026-11-26，CV2；`impl/keben/boundary_net`）：`models/<名>/model.pt` 的小 CNN 看切线上下各一格，判是不是两字之间；
     #: 挑定格网后、终切前，只重排「上下都是正文字」的内部线（格数不变，现线判官分 < `boundary_net_p` 才许挪到隔着墨的另一条缝）。
     #: 治写本高字字内白缝当字缝（史記 42:66:4「而｜佗」等）。书级（模型按书训，名字带版本号）；空＝关（缺省，不进参数哈希）。
+    #: **适用范围（CV2 2026-12-22）：只给文渊阁写本（史記等，模型按它们训）用，缺省关。** 6d788f3 曾把它改成全局缺省开：朱楓林集（刻本）
+    #: cut-2d 不开 0.9664、缺省开 0.9597（变坏 1、好转 0），脉经册 1（原本没开）变坏 3 格；写本组层写 `boundary_net: boundary_net_shiji_v1` 开。
     boundary_net: str = ""
     boundary_net_p: float = 0.05         # boundary_net：现线判官分低于此才许挪到另一条缝
+    #: 挪线目标线的判官分下限（2026-12-22 CV2；6d788f3 引入 0.5）：>0 时目标点本身须像真字缝（≥它）才许挪。缺省 0＝6d788f3 之前的旧规则（不设下限；脉经册 2–6 靠它
+    #: 的低分挪线救回 39 处，下限 0.5 会丢掉）。文渊阁写本组层写 0.5（＝6d788f3 现行）。
+    boundary_net_pmin: float = 0.0
+    #: 换格补线的判官分下限（缺省 0.3＝6d788f3 之前；6d788f3 改 0.5，写本组层写 0.5）。
+    boundary_net_swap_padd: float = 0.3
     #: **判官换格**（2026-11-30，CV2；写本「一段多切一格、旁边少切一格」，史記 cut-2d 43:4 等）：开了 `boundary_net` 时，
-    #: 挪线之后至多做这么多次换格——去掉一条判官分 < `boundary_net_p` 的线（并起来的格不高于 1.45 格距）、在一个高格（≥1.3 格距）里
-    #: 判官分 ≥0.9 的行墨谷补一条，格数不变，两线之间的格号整体挪一位（`boundary_net._swap`）。0＝关。
+    #: 挪线之后至多做这么多次换格——去掉一条判官分 < `boundary_net_p` 的线（并起来的格不高于 1.45 格距）、在一个高格（≥1.2 格距）里
+    #: 判官分 ≥`boundary_net_swap_padd` 的行墨谷补一条，格数不变，两线之间的格号整体挪一位（`boundary_net._swap`）。0＝关（缺省）。
     boundary_net_swap: int = 0
-    #: **判官管带小注的列**（2026-11-30，CV2；史記 cut-2d 46:3、46:5、69:3、135:5）：开了 `boundary_net` 时，有雙行小注等非正文格的列
+    #: **判官管带小注的列**（2026-11-30，CV2）：开了 `boundary_net` 时，有雙行小注等非正文格的列
     #: 也重排，只动连着 ≥3 个正文字那几段的内部线（段首尾线、小注格不动）。关＝只做整列全是正文字的列（原样）。
     boundary_net_mixed: bool = False
     #: **按墨块切割量补挪格线**（2026-11-13，史記 r54 少见字页劈字，`row_boundaries.snap_by_cut`）：等距格网的格线只在 ±0.2 格内
@@ -1683,11 +1693,10 @@ class RowSegmentParams(BaseModel):
     #: （缺省 0＝关；建议 0.5，低于放行线 0.9）、且整宽格里墨的竖向投影中段有 ≥3% 格宽的整列空缝、缝两侧各有 ≥8% 的墨时，也把它并进
     #: 雙行小注段（单格判据量不出缝：一侧只有一横之类的稀疏小字）。要同时开着 `jiazhu_net`。书级；0＝关（缺省，不进参数哈希，关时逐字节不变）。
     nested_pair_gate: float = 0.0
-    #: **夹注缝吸附**（2026-12-09 KX，康熙字典殿本 v03 速审「单字被劈半」）：夹注段里量不出缝、由分类器或段端收编补进来的格，缝取的是
+    #: **夹注缝吸附**（2026-12-09 KX，康熙字典殿本 v03 速审「单字被劈半」；2026-12-21 起缺省开 0.10，0＝关）：夹注段里量不出缝、由分类器或段端收编补进来的格，缝取的是
     #: 该格墨跨度中点（`forced_split_center`）；右行已空、只剩左行一个字的格墨全在左半，中点落进字里，字被劈成两半。开了（值＝容差，
     #: × 页级列距，建议 0.1）就把这类格的缝吸到上下 ±3 格量到的缝中位数（要有 ≥2 格可比），离得超过容差才改；段端紧挨着、两小字中间夹着书名框竖边量不出缝的格（13:5:1「丁｜子」）也并进段（`jiazhu_split.rule_split_cells`）。
-    #: 0＝关（缺省，不进参数哈希，关时逐字节不变）。
-    jiazhu_seam_snap: float = 0.0
+    jiazhu_seam_snap: float = 0.10
     #: **嵌套小注并格**（2026-12-04 CV2，脉经第 2 册 69:5、74:10、75:3；`impl/keben/jiazhu_split.nested_find`）：整宽 char 格里装了 ≥3 个半尺寸小字
     #: （2×2，或一侧一个、另一侧上下叠两个，常见「一作某」「一本某」段尾），基线当一个整字没拆。开了就拆成 jiazhu_a（右）／jiazhu_b（左）半格、
     #: 两侧各自分行（复用 row_split 的发格，格数 +1，后面格号顺延）。几何判据（竖缝＋每侧横缝＋每块都小）再要分类器判「大字」≤0.95 才收，
@@ -2142,7 +2151,10 @@ class RowSegmentStep(Step):
         if p.jiazhu_net and "jiazhu_net" not in p.model_fields_set and importlib.util.find_spec("torch") is None:
             p = p.model_copy(update={"jiazhu_net": ""})      # 缺省开、本机没装 torch（只有写了键才要求 torch）：当关
         if p.jiazhu_seam_snap and "jiazhu_seam_snap" not in inspect.signature(segment_column).parameters:
-            raise ValueError(f"row_segment.jiazhu_seam_snap：本册套书的 {RB.__name__}.segment_column 没有这个参数")
+            if "jiazhu_seam_snap" not in p.model_fields_set:
+                p = p.model_copy(update={"jiazhu_seam_snap": 0.0})
+            else:
+                raise ValueError(f"row_segment.jiazhu_seam_snap：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.nested_pair_gate and "nested_pair_gate" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.nested_pair_gate：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_net and "jiazhu_net" not in inspect.signature(segment_column).parameters:
@@ -2156,10 +2168,13 @@ class RowSegmentStep(Step):
             if "nested_note" not in inspect.signature(segment_column).parameters:
                 raise ValueError(f"row_segment.nested_note_split：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.forced_jz_net_veto:
-            if not p.jiazhu_net:
-                raise ValueError("row_segment.forced_jz_net_veto：要 jiazhu_net 开着（用分类器的「大字」概率）")
-            if "forced_jz_net_veto" not in inspect.signature(segment_column).parameters:
-                raise ValueError(f"row_segment.forced_jz_net_veto：本册套书的 {RB.__name__}.segment_column 没有这个参数")
+            if not p.jiazhu_net or "forced_jz_net_veto" not in inspect.signature(segment_column).parameters:
+                if "forced_jz_net_veto" not in p.model_fields_set:
+                    p = p.model_copy(update={"forced_jz_net_veto": False})
+                elif not p.jiazhu_net:
+                    raise ValueError("row_segment.forced_jz_net_veto：要 jiazhu_net 开着（用分类器的「大字」概率）")
+                else:
+                    raise ValueError(f"row_segment.forced_jz_net_veto：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel", "adopt_rel_min", "cut_blob_settle"):
             if getattr(p, k_) and k_ not in inspect.signature(segment_column).parameters:
                 raise ValueError(f"row_segment.{k_}：本册套书的 {RB.__name__}.segment_column 没有这个参数")
@@ -2168,12 +2183,12 @@ class RowSegmentStep(Step):
         page_w = wins.page_size[0]
         if p.period_frame_check > 0 and gate.period:
             # 页周期×格数对账（批 B 格高①）：稀疏页周期被锁在 70（汉书13 p89 实 121）时，各列版框高÷格数的中位数与页周期
-            # 差超过 `period_frame_check` 就改用它（只改页周期；框高探测失败的页——版框高不近 n_body 格——不动）
+            # 向下偏离超过 `period_frame_check` 就改用它（只改向下崩塌；短框页不缩周期）
             _fp = sorted((float(c_.border_bottom) - max(0.0, float(c_.border_top or 0.0))) / n_body
                          for c_ in gate.columns if c_.border_bottom and (not p.only_admitted or c_.admitted))
             if len(_fp) >= 3:
                 _med = _fp[len(_fp) // 2]
-                if _med > 0 and abs(_med - gate.period) / _med > p.period_frame_check and abs(_fp[0] - _fp[-1]) / _med < 0.1:
+                if _med > 0 and (_med - gate.period) / _med > p.period_frame_check and abs(_fp[0] - _fp[-1]) / _med < 0.1:
                     gate = gate.model_copy(update={"period": round(_med, 1)})
         # 列级／格级人定切分一处读（feedback/seg_overrides.py；总表与优先级见 doc/切分覆盖.md）。按需读：职名页只读整列钉子。
         # 裁决不进指纹，该页下次重跑才生效（见 lookup 注）。
@@ -2415,7 +2430,8 @@ class RowSegmentStep(Step):
                     # 字间界线判官：只重排正文字｜正文字的内部线，格数不变（见参数说明）
                     rb_ = _bnet.refine_bounds(p.boundary_net, img, res.content_x or gc.content_x, res.cells, gate.period,
                                               p.boundary_net_p, swap=p.boundary_net_swap,
-                                              mixed=p.boundary_net_mixed)
+                                              mixed=p.boundary_net_mixed, pmin=p.boundary_net_pmin,
+                                              swap_padd=p.boundary_net_swap_padd)
                     if rb_ is not None:
                         moves, log_ = rb_
                         body_ = sorted((c for c in res.cells if c.kind != "blank"), key=lambda c: c.y0)
@@ -2526,7 +2542,15 @@ class RowSegmentStep(Step):
                     y_first = max(0, int(min(c_.y0 for c_ in r0.cells)))
                     _g = img if img.ndim == 2 else img.mean(axis=2)
                     ink_above = int((_g[:y_first, int(_g.shape[1] * 0.1):int(_g.shape[1] * 0.9)] < p.ink_threshold).any(axis=1).sum())
-                    if ((b0[0] < b1[0] or b0[1] < b1[1]) and b0[0] <= b1[0] and b0[1] <= b1[1]
+                    def _cink(rr_):
+                        cs_ = sorted(rr_.cells, key=lambda c_: c_.y0)
+                        x0_, x1_ = int(gc.content_x[0]), max(int(gc.content_x[0]) + 1, int(gc.content_x[1]))
+                        return sum(float((_g[max(0, min(_g.shape[0] - 1, int(round(c_.y0)))), x0_:x1_] < p.ink_threshold).mean())
+                                   for c_ in cs_[1:])
+                    better = (b0[0] < b1[0] or b0[1] < b1[1]) and b0[0] <= b1[0] and b0[1] <= b1[1]
+                    tie_cleaner = (b0 == b1 and not gc.raised and float(gc.border_top or 0.0) <= 1.0
+                                   and _cink(r0) <= _cink(r) - 0.08)
+                    if ((better or tie_cleaner)
                             and len(_merged_cuts(img, r0.cells, gate.period, p.ink_threshold)) <= len(
                                 _merged_cuts(img, r.cells, gate.period, p.ink_threshold))
                             and ink_above <= RAISE_GUARD_ABOVE * gate.period):

@@ -8,6 +8,16 @@
 
 ## [未发版]
 
+- MINOR（12-21 文渊阁切分系统性优化，**全部修复缺省开、全局生效**；六书 `cut-bench` 285 列基准验证：总 L1 `85.61%→91.58%`、L2 `76.84%→84.56%`〔**+22 变好 / 0 变坏**〕、split `376→154`〔**-59.0%**〕、lost `18→11`；殿本／全唐文／朱楓林集零回归，脉经 L2 `75.00%→87.50%`〔+6/-0〕，汉书 L2 `63.29%→79.75%`〔+13/-0〕，史記 L2 `69.81%→75.47%`〔+3/-0〕）：
+  1. **页级周期短列防护 + `column_geometry.period_frame_check` 缺省开（0.12）**：`estimate_shared_period` 过滤不足自相关窗口（`< lag_lo + 20`）的短列，优先取跨度 `≥ max(2*lag_lo, lag_hi+20)` 的长列；`column_geometry` 在计算 `n_raised_hint` 之前先以非抬头正文列版框字距中位数对账（≥3 列一致且向下偏离 >12% 时纠正），消除稀疏卷首页整页假 `n_raised_hint=2`。
+  2. **`row_segment.no_table_raise_guard` 缺省开 + 切线总墨量平局判据**：无表列在非台阶抬头（`border_top<=1`）且矮碎格与劈字打平时，若不抬头版内部切线总墨量至少低 0.08 列宽则取不抬头版，消除微偏周期导致的正常列假 `n_raised_hint=1`（同时 100% 保护殿本真抬头列）。
+  3. **正文末格纯白底边裁剪**：`segment_column` 分类后仅对 `bar_y is None` 且高 `>1.30×period` 的正文整字（`char`）末格，回收 `column_end` 抹除下双线版框留下的纯白边至 `max(y0+period, y_end+max(6, 0.08×period))`（不动夹注与末字笔画；vol02 196 条内部切线金标 0 变）。
+  4. **`boundary_net` 目标线置信度护栏（`P_NEW_MIN=0.50`、`SWAP_P_ADD=0.50`）并缺省开**：目标候选线判官分须 ≥0.50 才允许挪线，彻底消除跨字体粗墨刻本误挪（朱楓林集／脉经 0 回归），`boundary_net="boundary_net_shiji_v1"`／`boundary_net_mixed=True`／`boundary_net_swap=1` 缺省开（缺 torch 或权重时自动降级为关）。
+  5. **双行夹注 2D 竖缝与连通块切割代价**：`seg.seam` 新增 `find_vertical_seam`，`fit_row_cuts` 新增可选 `cut_cost`/`cut_w`；`jiazhu_rows` 沿 2D 竖向折缝隔离左右两行墨投影并叠加归一化 `cut_cost_profile`。
+  6. **已验证零回归开关统一缺省开**：`column_warp.head_extend=360.0`、`column_band.side_cut_keep_blobs=True`、`row_segment.{period_frame_check=0.12, tall_cell_veto=1.55, short_cell_veto=0.55, short_cell_retry=True, end_ink_absorb=True, thin_strip_fix=True, forced_jz_net_veto=True, jiazhu_wide_guard=True, jiazhu_seam_snap=0.10}`、`cell_shrink.{patch_line_erase={}, jiazhu_tail_whole=True, jiazhu_empty_half=True}`、`cut_gate.seam_band_erase=True`（并保留页首尾 3%/12px 边缘避免遮蔽 `cell_end_frame`）。
+  7. **`cut_gate` / `cell_quality` 特征扩展**：新增 `COL_FEATS_V2` / `col_feats_v2`（补齐夹注半格高统计、相邻正文格高非对称度 `adj_h_asym_max`、首尾格高与夹注占比），`load_calib`／`col_wrong_p` 同时兼容 v1/v2 系数表；332 列文渊阁人工金标纯几何 5 折 AUC `0.5779→0.5909`。测试：`tests/cut/test_wenyuange_seg_opt.py`。
+
+
 ## [0.12.12] - 2026-12-22
 
 - **升钉须知（CV0 12-22 发版）**：①**产物变大**：备选列（alt_columns 四步缺省开）进产物后，脉经2 两页 3b 46→78KB、3d 346→646KB、收尾 515→1118KB（备选列不存在的页不变）；执行机磁盘／上传量请留余量。②**人裁绑定没验全**：`seed_admit.solo_self_exemplar` 等改动会让列从备选列换回主列，格号随之移位；CV4 在脉经、史記、殿本按位置对齐比审→放 0、放行字变 0，换列又带人裁 0 列；**全唐文、三国志等文渊阁册没扫，真绑定也没在真人裁册上验成**。升这一版的册跑完后，先对一遍 prep 吃进的人裁条数（与升钉前比），少了先别落册、报 CV0。③**三史（汉书、后汉书、三国志）不升这一版**，留 v0.12.13（前四史补丁线）。④`border_detect.col_ink_recenter` 发前改回缺省关（见下）。
