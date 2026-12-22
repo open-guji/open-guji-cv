@@ -292,6 +292,11 @@ class RunReport:
     outcomes: list[PageOutcome] = field(default_factory=list)
     started_at: float = field(default_factory=time.time)
     finished_at: float | None = None
+    stale_rulings: int = 0
+    """新鲜跳过却有晚于产物的定字裁定没进产物的条数（`stale_hooks` 的警告口，只警告）。
+    正式接口：`to_dict()["stale_rulings"]`（仅非 0 时出现）与 `["stale_ruling_pages"]`（{步 id: [页…]}）；
+    日志行首关键字 `[stale_rulings]` 同义，给人看的行不当接口。"""
+    stale_ruling_pages: dict = field(default_factory=dict)
 
     def counts(self) -> dict[str, dict[str, int]]:
         out: dict[str, dict[str, int]] = {}
@@ -307,6 +312,7 @@ class RunReport:
             "started_at": self.started_at, "finished_at": self.finished_at,
             "failed": [{"step": o.step, "page": o.page, "error": o.error}
                        for o in self.outcomes if o.status == "failed"],
+            **({"stale_rulings": self.stale_rulings, "stale_ruling_pages": self.stale_ruling_pages} if self.stale_rulings else {}),
         }
 
 
@@ -665,6 +671,27 @@ class Engine:
         if entry.fingerprint == fp and self._unapplied_pins(step, page):
             return STALE, entry        # 本页有钉子没用上（钉子不进指纹，见 `_unapplied_pins`）
         return (FRESH if entry.fingerprint == fp else STALE), entry
+
+    def _warn_skipped(self, step: Step, page: int, entry, report: "RunReport") -> None:
+        """新鲜跳过的页：本步登记了「跳过时警告」（`core/stale_hooks.register_warn`）的，问回调这页有没有晚于产物、
+        却没吃进产物的裁定；有就打一行警告、报告里记数。**只警告**：不动指纹、不改产物、不判过期，跳过照旧。
+        回调出错一律当没有（警告不能拦跑批）。"""
+        fn = stale_hooks.get_warn(step.spec.id)
+        if fn is None:
+            return
+        try:
+            hits = fn(self, step, page, entry.ts)
+        except Exception:  # noqa: BLE001
+            return
+        if not hits:
+            return
+        report.stale_rulings += len(hits)
+        report.stale_ruling_pages.setdefault(step.spec.id, []).append(page)
+        eg = "、".join(str(h.get("key")) for h in hits[:3])
+        # 行首关键字 `[stale_rulings]` 是给机器认的稳定标记（manager 交单预检／decide_noop 认它）；后面是给人看的
+        self.log(f"  ⚠ [stale_rulings] {step.spec.id} p{page}: {len(hits)} 条晚于这页产物的定字裁定没进产物"
+                 f"（最新 {max(str(h.get('ts')) for h in hits)}，如 {eg}）；跳过照旧，要吃进请 --force"
+                 f"（仅限本机已有的裁定：没 guji db pull 的看不到）")
 
     def _unapplied_pins(self, step: Step, page: int) -> list[int]:
         """本步登记了「额外过期检查」（`core/stale_hooks`）的，返回本页要判过期的列号；没登记的步恒为空。
@@ -1079,6 +1106,7 @@ class Engine:
                     and not entry.invalidated and self.store.exists(self.book.id, sid, key)
                     and not self._unapplied_pins(step, pg)):
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
+                self._warn_skipped(step, pg, entry, report)
                 if sp is not None:
                     sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})
                 report.outcomes.append(PageOutcome(sid, pg, "skipped"))
@@ -1197,6 +1225,7 @@ class Engine:
                     and not entry.invalidated and self.store.exists(self.book.id, sid, key)
                     and not self._unapplied_pins(step, pg)):
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
+                self._warn_skipped(step, pg, entry, report)
                 if sp is not None:
                     sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})
                 report.outcomes.append(PageOutcome(sid, pg, "skipped"))
