@@ -175,3 +175,16 @@ def test_variant_tie_default_not_in_param_dump():
     assert SeedAdmitParams().variant_tie_gap == 0.003 and SeedAdmitParams().variant_tie_gap_witness3 == 1.0
     assert "variant_tie_gap" not in SeedAdmitParams().model_dump(mode="json", context={"hash": True})
     assert "variant_tie_gap" in SeedAdmitParams(variant_tie_gap=0.01).model_dump(mode="json", context={"hash": True})
+
+
+def test_top_side_default_off_and_param():
+    tie = [("祿", 0.9714), ("禄", 0.9713), ("禪", 0.92)]
+    rec, run = _fake("match_ref", tie, ch="祿")
+    assert run() == 0 and rec.admit                                              # 缺省关：库首位就是放行字，不拦
+    rec, run = _fake("match_ref", tie, ch="祿")
+    assert run(variant_tie_top_gap=0.003) == 1 and not rec.admit and rec.evidence["variant_tie"]["side"] == "top"
+    rec, run = _fake("match_ref", [("祿", 0.9714), ("禄", 0.9500)], ch="祿")
+    assert run(variant_tie_top_gap=0.003) == 0 and rec.admit                     # 第二名落后 >gap：不拦
+    rec, run = _fake("match_ref", [("主", 0.9714), ("王", 0.9713)], ch="主")
+    assert run(variant_tie_top_gap=0.003) == 0 and rec.admit                     # near 对不算异体
+    assert "variant_tie_top_gap" not in SeedAdmitParams().model_dump(mode="json", context={"hash": True})
