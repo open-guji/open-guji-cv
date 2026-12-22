@@ -58,6 +58,9 @@ def test_row_book_follows_key_head(caplog):
         del e2["target"]["book"]
         assert event_dict_to_row(e2, "w")["book"] == "01"                           # 没填：取首段，不提示
     assert caplog.text == ""
+    old_pending = {**event_dict_to_row(RICH, "w"), "book": "988mhdsvsz"}          # 升级前写进 pending 的旧行
+    with caplog.at_level(logging.WARNING, logger="open_guji_cv.core.decision_rows"):
+        assert decision_submit_input(old_pending)["book"] == "01"
     e3 = copy.deepcopy(RICH)
     e3["target"].update(key="card-171", book="vol02")                               # 键不带冒号才用 target.book
     assert event_dict_to_row(e3, "w")["book"] == "vol02"
