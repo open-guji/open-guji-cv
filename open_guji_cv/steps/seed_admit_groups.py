@@ -1284,6 +1284,48 @@ def _human_machine_rule_ids(db_path: str) -> frozenset[str]:
 
 
 @lru_cache(maxsize=4)
+def _human_lib_events(db_path: str) -> dict[str, str]:
+    """字形库 provenance=human 刻例是哪条事件写进来的：`{裸 id: 事件 id}`（admissions.evidence.event；没记的不出现）。
+    给「事件已作废／钉已删，库里的 human 刻例却还在」那一类用（CV0 12-22，康熙 03：KX 撤了 12-10 的 AI 确认，u_void 写了，
+    库刻例没撤，`_human_shapes` 照旧当人裁，56 格 provenance 仍是 human）。"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, str] = {}
+    try:
+        for iid, ev in conn.execute("SELECT instance_id, evidence FROM admissions WHERE provenance='human' AND evidence LIKE '%event%'"):
+            try:
+                eid = str((json.loads(ev) or {}).get("event") or "")
+            except (ValueError, TypeError, AttributeError):
+                continue
+            if eid:
+                out[iid[3:] if iid.startswith("v2:") else iid] = eid
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    return out
+
+
+def drop_revoked_library(human_shapes: dict, lib_events: dict, revoked) -> tuple[dict, list[str]]:
+    """库人裁刻例里，写它的事件已作废（u_void）或钉已删（pins removed）的去掉：`(留下的, 去掉的裸 id)`。
+    撤销只记了事件、没撤库刻例时，库这一路不能再当人裁一票定案；同格之后另有人裁的，由事件那一路（`human_chars`）照常采信。"""
+    if not revoked or not lib_events:
+        return human_shapes, []
+    gone = [k for k in human_shapes if lib_events.get(k) in revoked]
+    if not gone:
+        return human_shapes, []
+    g = set(gone)
+    return {k: v for k, v in human_shapes.items() if k not in g}, gone
+
+
+@lru_cache(maxsize=4)
 def _human_lib_ts(db_path: str) -> dict[str, str]:
     """字形库 provenance=human 刻例的「人裁时刻」：`{裸 id: 'YYYY-MM-DDTHH:MM:SS'}`。取 admissions.evidence.ts（点选／事件时刻），没有就取 admitted_at（入库时刻；批量回库时只是回库时刻，
     调用方只在「真人批次」上用它定先后）。"""
