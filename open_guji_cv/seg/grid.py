@@ -49,6 +49,9 @@ GRID_MIN_SCORE = 20.0    # 半高宽匹配分 = 沿线投影行数 / 半高宽�
 WIDE_RULE_SCORE_X = 8.0
 #: 补验的搜索半径（列距的倍数）
 WIDE_RULE_TOL_FRAC = 0.2
+#: 窄搜缺槽占内部槽 ≥ 这个比例才补验强印线（版框对与印线网错开＝大面积验不上才是病；只缺一两槽的页
+#: 补验会把已对上的线换到旁边的弱线，脈經 p35/p14 变差）
+WIDE_RULE_MIN_MISS_FRAC = 0.25
 GRID_MAX_WIDTH = 12.0    # 细线物理宽度，跟 dpi 成正比；字身假峰半高宽 50+。
                          # 与 INNER_WIDTH_MAX 同量级。≈ col_pitch 的 10%
 GRID_PITCH_TOL = 0.08    # 版框对的隐含列距与 col_pitch 的容差（逐页列距实测 p10–p90 ±2%）。
@@ -201,7 +204,7 @@ def verify_slots(mask: np.ndarray, left: LineMatch, right: LineMatch, n_lines: i
                                         coarse_bank=bank, flank_sides="both")
         if is_thin_rule(r, min_score, max_width):
             lines[k] = r
-    if wide_tol_frac > 0:
+    if wide_tol_frac > 0 and sum(1 for ln in lines[1:-1] if ln is None) >= WIDE_RULE_MIN_MISS_FRAC * max(1, n_gap - 1):
         # 槽容差外的强印线：版框对若不是真印线网上的两条，等距槽与真线逐槽累计错开 20–100px，窄搜验不上，
         # 全页退成插值（001 p45 左半淡虚线界行 score 590–890、宽 ≤6，插值线离它 17–100px）。
         # 从已验线出发，按局部列距（已验线间距中位）逐槽往开口段里走：预测位置 ± wide_tol_frac×局部列距里
