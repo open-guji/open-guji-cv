@@ -200,6 +200,9 @@ def compute(a, log=print) -> dict:
     S = img.sims(rows)
     lm = None if a.no_mlm or not ({"4b", "card"} & parts) else LM()
 
+    from open_guji_cv.steps.glyph_candidate import GlyphCandidateParams, rank_cell
+    # 参数模型构造时会现算异体族摘要（`hanzi.slices.family_digest`，每次约 0.3 s），每格建一次 1838 格就是 8 分钟；只建一次（CV0 12-22）
+    gp = GlyphCandidateParams(**{k: getattr(a, k) for k in ("topk", "fam_top", "fam_after") if getattr(a, k, None) is not None})
     per: list[dict] = []
     for i, r in enumerate(rows):
         g = r["expected"]["char"]
@@ -218,8 +221,6 @@ def compute(a, log=print) -> dict:
         rare = [c[0] for c in pool_in.get("rare") or []]
         order = np.argsort(-s)[:200]
         full = [(img.chars[j], float(s[j])) for j in order]
-        from open_guji_cv.steps.glyph_candidate import GlyphCandidateParams, rank_cell
-        gp = GlyphCandidateParams(**{k: getattr(a, k) for k in ("topk", "fam_top", "fam_after") if getattr(a, k, None) is not None})
         cand50, _fo = rank_cell(s, img.chars, img.pack.index, img.family, gp.topk, gp.fam_top, gp.fam_after)
         x = {"r_cand": rank([c for c, _ in cand50], g), "id": r["id"], "layer": r["layer"], "book": r["book_title"], "st": r["stratum"],
              "r_lib": rank(lib, g), "r_rare": rank(rare, g), "r_full": rank([c for c, _ in full], g)}

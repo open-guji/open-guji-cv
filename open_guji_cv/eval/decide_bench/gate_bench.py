@@ -109,6 +109,8 @@ def main() -> None:
     seen: set = set()       # 产物里出现过的金标格键（没出现的＝缺页缺格，记 missing，不许当通过）
     hit = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))   # 书 → 检测项 → 结果类 → 数
     rows = []
+    # 构造时会现算 variant 边摘要（`hanzi.slices.variant_digest`，每次约 0.3 s），逐页建太慢；只建一次（CV0 12-22）
+    gate_params = DecideGateParams(check_group=a.group)
     for spec in a.run:
         key, root = spec.split("=", 1)
         ws, _, vol = key.rpartition("/")
@@ -152,7 +154,7 @@ def main() -> None:
             gchars = {c for g in names if g in FLOW_GROUPS for c in FLOW_GROUPS[g].members}
             res = detect_page(pg, adm, align=load(root, "align_ref", pg, PageAlignRef), match=load(root, "glyph_match", pg, PageMatch),
                               ctxdec=load(root, "context_decide", pg, PageDecision, "context_decision"), chars=load(root, "cell_shrink", pg, PageChars, "char_index"),
-                              group_chars=gchars, params=DecideGateParams(check_group=a.group))
+                              group_chars=gchars, params=gate_params)
             bk = WS_BOOK.get(ws, book or ws)
             c = per[bk]
             c["pages"] += 1
