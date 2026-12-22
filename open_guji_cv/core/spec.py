@@ -234,7 +234,7 @@ def gated_optional_on(spec: StepSpec, params, book=None) -> dict[str, list[str]]
 # ── 单位键 ───────────────────────────────────────────────────────────
 # p0042 / p0042c03 / p0042c03s17 —— 页从 1 起、列从右到左从 1 起、slot 见 Step3
 
-_KEY_RE = re.compile(r"^p(\d{4})(?:c(\d{2}))?(?:s(-?\d+))?$")
+_KEY_RE = re.compile(r"^p(\d{4})(?:c(\d{2,6}))?(?:s(-?\d+))?$")
 
 
 def page_key(page: int) -> str:

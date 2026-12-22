@@ -1,0 +1,28 @@
+"""表格页列号 ≥100000（带×10000+行×100+格内列）：单位键、补丁键能解析。"""
+from open_guji_cv.core.spec import column_key, parse_key
+from open_guji_cv.products.alt_view import resolve_patch_key
+
+
+def test_parse_key_big_col():
+    assert parse_key("p0012c110105s3") == (12, 110105, 3)
+    assert parse_key(column_key(12, 190101)) == (12, 190101, None)
+    assert parse_key("p0012c03s5") == (12, 3, 5)      # 正文列不变
+
+
+def test_patch_key_regex_accepts_big_col():
+    from open_guji_cv.products import alt_view
+    m = alt_view._PATCH_KEY_RE.match("p0012c110105s3")
+    assert m and m.group(2) == "110105"
+
+
+def test_order_columns():
+    from open_guji_cv.clustering.ids import order_columns, table_col_parts, TABLE_COL_BASE
+    from open_guji_cv.impl.table.table_cut import TABLE_COL_BASE as B2, table_col_id
+    assert TABLE_COL_BASE == B2
+    assert table_col_parts(table_col_id(3, 12, 5)) == (3, 12, 5)
+    assert order_columns([3, 1, 2]) == [1, 2, 3]                       # 正文页不看坐标
+    t = [table_col_id(0, 1, 1), table_col_id(0, 1, 2), table_col_id(1, 1, 1)]
+    mixed = [1, 2, *t]
+    assert order_columns(mixed) == sorted(mixed)                        # 缺坐标：旧行为
+    # 表带 0 在最右、正文列 1,2 居中、表带 1 最左
+    assert order_columns(mixed, {1: 100, 2: 200}, {0: 0, 1: 300}) == [*t[:2], 1, 2, t[2]]

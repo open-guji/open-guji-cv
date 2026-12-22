@@ -65,3 +65,43 @@ def _page_sort_key(page: str) -> tuple:
 def reading_order_key(cid: CharId) -> tuple:
     """阅读顺序排序键：页 → 列（从右到左=编号升序）→ 列内从上到下。"""
     return (_page_sort_key(cid.page), cid.col, cid.idx)
+
+
+# ── 表格页列号（≥100000）与半文半表页读序 ─────────────────────────────
+# 编码见 impl/table/table_cut.table_col_id：100000 + 带×10000 + 行×100 + 格内列（doc/formats/table_cells.md）。
+TABLE_COL_BASE = 100000
+
+
+def is_table_col(col: int) -> bool:
+    return col >= TABLE_COL_BASE
+
+
+def table_col_parts(col: int) -> tuple[int, int, int]:
+    """表格列号 → (带, 行, 格内列)。"""
+    if not is_table_col(col):
+        raise ValueError(f"不是表格列号: {col}")
+    n = col - TABLE_COL_BASE
+    return n // 10000, (n // 100) % 100, n % 100
+
+
+def order_columns(cols, col_x=None, strip_x=None) -> list[int]:
+    """一页内的列按阅读顺序排（右→左；表带内 带→行→格内列）。
+
+    半文半表页的先后按版面位置定、不按列号大小（table_cells.md）：正文列用 ``col_x[col]``、
+    表带用 ``strip_x[带号]``，都是页上横向位置（右上原点 x_tr，小＝靠右＝先读，如列框右沿）。
+    没有表格列的页（所有正文页）一律按列号升序，与旧行为逐位相同，不看坐标。
+    有表格列但缺坐标时退回「正文列在前、表格列在后」（旧行为），不报错；调用方要按位置排就传坐标。
+    """
+    cols = list(cols)
+    if not any(is_table_col(c) for c in cols):
+        return sorted(cols)
+    col_x, strip_x = col_x or {}, strip_x or {}
+
+    def pos(c: int):
+        if is_table_col(c):
+            return strip_x.get(table_col_parts(c)[0])
+        return col_x.get(c)
+
+    if any(pos(c) is None for c in cols):
+        return sorted(cols)          # 缺坐标：数值序＝正文在前（旧行为）
+    return sorted(cols, key=lambda c: (pos(c), c))
