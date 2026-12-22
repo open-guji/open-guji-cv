@@ -392,7 +392,8 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
         n_review += d_rs
     if p.variant_tie_gap > 0:
         # 异体对近平分不换整理本形（CV4 12-22，缺省开）：整理本通道／witness3／context／seal 放了整理本形、库首位是其异体且分差≤gap → 退待审
-        d_vt = _variant_tie_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache))
+        d_vt = _variant_tie_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache),
+                                 ctx.book.canonical_char if ctx.book.codepoints else None)
         n_auto -= d_vt
         n_review += d_vt
     if p.ref_diff_hold_channels:

@@ -177,8 +177,10 @@ def test_carved_pairs_default_off_and_review_gap_default(tmp_path, monkeypatch):
         r2 = _run_ctx(tmp_path, monkeypatch, **c2, params={"ref_carved_pairs": _PAIRS})
         assert r2.admit and r2.char == "望"                                                  # 表字＝整理本字：照放
         c3 = dict(cands=[("奥", 0.9532), ("奧", 0.9516)], align="奧", ctx_char="奧", seg=seg)
-        r3 = _run_ctx(tmp_path, monkeypatch, **c3, params={"ref_carved_pairs": _PAIRS})
-        assert r3.admit and r3.char == "奧"                                                  # 表外的对不动
+        r3 = _run_ctx(tmp_path, monkeypatch, **c3, params={"ref_carved_pairs": _PAIRS, "variant_tie_gap": 0.0})
+        assert r3.admit and r3.char == "奧"                                                  # 表外的对不动（关掉 variant_tie 单看字对表）
+        r3b = _run_ctx(tmp_path, monkeypatch, **c3, params={"ref_carved_pairs": _PAIRS})
+        assert not r3b.admit and "variant_tie" in r3b.doubts                                 # 表外的异体对近平分：variant_tie 缺省退待审（CV4 12-22）
         c4 = dict(cands=[("昵", 0.9746), ("眤", 0.9614)], align="眤", ctx_char="眤", seg=seg)  # 领先 .0132：旧 review_gap 放整理本字
         r4 = _run_ctx(tmp_path, monkeypatch, **c4, params={"ref_ctx_carved_gap": 0.02})
         assert not r4.admit and "ref_ctx_variant_form" in r4.doubts
