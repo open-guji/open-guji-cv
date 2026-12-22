@@ -1179,3 +1179,13 @@ def test_ref_admit_char_mj_simplified_refs_use_library_form():
         assert ref_admit_char(simp, [("別", 0.95)], vmap) == simp                      # 库首位是别的字：不动
     assert "蛇" not in _simplified_refs()                                              # 蛇是正字，虵才是异体，不进清单
     assert ref_admit_char("蛇", [("虵", 0.95)], vmap) == "蛇"
+
+
+def test_seed_event_provenance_by_level():
+    """审查页点选缺省算人裁；事件写明 ai／model／machine 或 actor=model 的记 auto，不冒充人裁（CV0 12-22）。"""
+    from open_guji_cv.clustering.seeding import _seed_event_provenance
+    assert _seed_event_provenance({"op": "confirm"}) == ("human", "human")
+    assert _seed_event_provenance({"op": "confirm", "level": "human"}) == ("human", "human")
+    assert _seed_event_provenance({"op": "confirm", "level": "ai"}) == ("auto", "ai")
+    assert _seed_event_provenance({"op": "confirm", "level": "machine"}) == ("auto", "machine")
+    assert _seed_event_provenance({"op": "confirm", "actor": "model"}) == ("auto", "ai")
