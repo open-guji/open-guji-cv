@@ -247,6 +247,9 @@ class GlyphMatchParams(BaseModel):
     edition: str | None = None    # 只用某一版本的字形当库；None 且 Book.edition=modern 时 = modern:<book>
     max_candidates: int = 5       # unsure 档往产物里存几个候选
     norm_stroke: int | None = None
+    edge_body_keep: list[float] | None = None
+    """清边护栏四「靠身横线保留」`[x_overlap, gap_k, len_k]`（缺省 null＝关，关着不进指纹）。只给横细竖粗的宋体刻本（康熙字典）开，
+    值见 `clustering/normalize.BODY_LINE_KEEP` 的注释（适用哪类书、别的书为什么不开）。glyph_near／glyph_candidate 读同一个值。"""
     """两边都骨架化再统一细化到 N px 再比（2026-09-15，现代印刷链）。1-bit 扫描的粗笔画
     （北行日錄归一后 5.5px）让软覆盖饱和：同书留一法错误命中 cov 最高 0.9996、same 闸漏
     2 个假 same；细到 3px 后错误命中最高 0.922、591 对 0 错。刻本链保持 None。"""
@@ -388,6 +391,8 @@ class GlyphMatchParams(BaseModel):
         # `type(p)(**p.model_dump())` 重建参数才不会落回新缺省；只在算指纹时（`context={"hash": True}`）按旧缺省去键，
         # 写了旧缺省值的册与改缺省前逐位相同（同 seed_admit `_DUMP_DROP_HASH` 口径）。
         d = handler(self)
+        if isinstance(d, dict) and not d.get("edge_body_keep"):
+            d.pop("edge_body_keep", None)           # 没开不进 dump：加字段不让现役产物过期
         if isinstance(d, dict):
             d["shape_pair_rerank"] = False      # 已删的开关：补回固定值，参数指纹与删前逐位相同
             hashing = bool((info.context or {}).get("hash"))
@@ -577,6 +582,8 @@ class GlyphMatchStep(Step):
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         from ..clustering.normalize import normalize_patch as _normalize_patch
         p: GlyphMatchParams = ctx.params_for(self)  # type: ignore[assignment]
+        from ..clustering.normalize import set_body_line_keep
+        set_body_line_keep(p.edge_body_keep)
         # 笔宽归一是**册级**属性（取决于这本书的笔宽 vs 字体模板笔宽），
         # 参数没显式给就用册配置的 `BookSpec.norm_stroke`。必须与播种
         # （`seed-witness --norm-stroke`）同值，否则库被一把尺子筛、又被另一把
