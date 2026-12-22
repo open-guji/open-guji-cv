@@ -627,6 +627,25 @@ def uid_gone_metrics(work: Path) -> dict:
     return {"uid_gone_ruled": len(ruled), "uid_gone_ruled_cells": ruled[:50], "uid_gone_cells": gone, "uid_new_cells": new}
 
 
+def _wrong_cells_metrics(rows: list, cap: int = 100) -> tuple[dict, dict]:
+    """（metrics 数值键, result.extra 明细）——放错字格的格键（≤cap，超出截断，总数在 metrics.wrong_admit_list_total）＋
+    按金标来源 label_origin／层分档的各 outcome 计数（12-22 CV4；放法按 CV0 10:16Z：列表和嵌套分档放 extra，metrics 只放数值）。
+    目的：以后不必重放就能对账错放格，并把真人点（label_origin=human）与 AI 看图／模型判分开报。
+    `wrong_admit_detail`：{格键: [金标字, 放行字, 规则, errloc, 来源]}，不放图和上下文；`by_stratum` 层名只留前 60 字。"""
+    wrong = [r for r in rows if r.get("outcome") == "放错字"]
+
+    def tab(key):
+        out: dict = {}
+        for r in rows:
+            k = str(key(r) or "未标")[:60]
+            out.setdefault(k, collections.Counter())[r["outcome"]] += 1
+        return {k: dict(v) for k, v in sorted(out.items())}
+    extra = {"wrong_admit_list": [r["id"] for r in wrong[:cap]],
+             "wrong_admit_detail": {r["id"]: [r.get("truth"), r.get("algo"), r.get("rule"), r.get("errloc"), r.get("origin")] for r in wrong[:cap]},
+             "by_origin": tab(lambda r: r.get("origin")), "by_stratum": tab(lambda r: r.get("stratum"))}
+    return {"wrong_admit_list_total": len(wrong)}, extra
+
+
 def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if ctx.args.get("set") == ROUGH:
         return _score_rough(ctx, pred)
@@ -637,6 +656,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     n = len(rows) or 1
     adm = c["放对"] + c["放成异体"] + c["放错字"]
     rv = c["拦住·首选对"] + c["拦住·首选错"]
+    _wc = _wrong_cells_metrics(rows)
     m = {"human_leak": None if (all_rows and "leak" not in all_rows[0]) else sum(1 for r in all_rows if r.get("leak")),     # 金标格上被评产物走人裁来源的格数（评测应 0；CV0 的可信门读它；按人判来源计，不分档）
          "human_leak_cells": [{"id": r["id"], "why": r["leak"]} for r in all_rows if r.get("leak")][:50],
          "by_covered": cover,
@@ -645,7 +665,8 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "wrong_admit": c["放错字"], "variant_admit": c["放成异体"], "wrong_admit_loose_variant": sum(1 for r in rows if r.get("loose_variant")), "canon_flip_cells": [{"id": r["id"], "flip": r["canon_flip"]} for r in rows if r.get("canon_flip")][:100], "admit_rate": round(adm / n, 4),
          "review_top1_ok": round(c["拦住·首选对"] / rv, 4) if rv else None, "missing": c["缺格"],
          "missing_rate": round(c["缺格"] / n, 4),
-         "outcomes": dict(c), **_sections(rows), **group_check_metrics(pred.parent / "group-check.json"), **_d4_section(ctx), **_l2_section(ctx)}
+         "outcomes": dict(c), **_sections(rows), **group_check_metrics(pred.parent / "group-check.json"), **_d4_section(ctx), **_l2_section(ctx),
+         **_wc[0]}
     items = [{"id": r["id"], "ok": r["outcome"] in OK, "outcome": r["outcome"], "algo": r.get("algo"),
               "truth": r.get("truth"), "rule": r.get("rule"), "errloc": r.get("errloc"),
               **({"canon_flip": r["canon_flip"]} if r.get("canon_flip") else {}),
@@ -663,7 +684,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if lm:
         m.update(lm)           # 只作信息：b4_context_precision 读 context_decide（gated_ngram＋裁定缓存），不用 SIKU-BERT；context_rank 缺省关、无下游
     why = ""
-    return BenchResult("decide", ctx.book, _vols(ctx), m, "wrong_admit", items=items, n=len(rows), reason=why)
+    return BenchResult("decide", ctx.book, _vols(ctx), m, "wrong_admit", items=items, n=len(rows), reason=why, extra=_wc[1])
 
 
 register(BenchSpec(

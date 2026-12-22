@@ -191,7 +191,7 @@ def main() -> None:
                      "covered": cov, "fallback": roots[vk] in FALLBACK,
                      "loose_variant": bool(oc == "放错字" and loose_only(ch, truth)), "canon_flip": canon_flip,
                      "leak": LEAK.get((vk, ck(key))) if key else None,
-                     "stratum": it.get("stratum"), "_vk": vk, "_key": key})
+                     "stratum": it.get("stratum"), "origin": it.get("label_origin"), "by": it.get("by"), "_vk": vk, "_key": key})
         if cov in (None, "unknown"):
             M[bk][oc] += 1          # 主分只算没被裁定覆盖的格；覆盖档在下面单报
 
