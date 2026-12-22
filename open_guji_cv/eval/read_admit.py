@@ -4,6 +4,7 @@
 的 `candidates[0]`，两个产物按格 id 成对取）。**不读金标、不重跑任何步、不写库**；返回每通道一行 `ChannelRow`。
 
 口径：
+- **库首位只取 `glyph_match.columns`（主切法，定字步用它）；`alt_columns` 是备选切法，首位和分差都可能不同，不读。**
 - 只数 `admit` 为真且有放行字的格；人裁格（`channel=="human"`）与印章（`seal`）单列，不进「放行字≠库首位」。
   `channel=="human"` 里混有 level=ai 的 AI 钉，要分开须传 `ai_cells`（册内 `feedback/decisions/<册>.jsonl` 里 level=ai 的格 id 集合），
   这些格也单列为 `ai_pin`。

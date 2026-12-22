@@ -30,3 +30,16 @@ def test_no_glyph_match(tmp_path):
     _w(v / "char_decide/p0001.json", "char_decide", [{"id": "a", "admit": True, "char": "天", "channel": "ref_lib"}])
     s = admit_stats(v)
     assert s["ref_lib"].admitted == 1 and s["ref_lib"].with_top == 0
+
+
+def test_top_comes_from_columns_not_alt_columns(tmp_path):
+    """库首位只取主切法 columns；alt_columns 的候选首位/分差可能不同，不能混进来。"""
+    v = tmp_path / "v"
+    _w(v / "char_decide/p0001.json", "char_decide", [{"id": "a", "admit": True, "char": "天", "channel": "match_ref"}])
+    p = v / "glyph_match/p0001.json"
+    p.parent.mkdir(parents=True)
+    p.write_text(json.dumps({"glyph_match": {
+        "columns": [{"chars": [{"id": "a", "candidates": [["天", 0.9]]}]}],
+        "alt_columns": [{"chars": [{"id": "a", "candidates": [["夭", 0.95]]}]}]}}), encoding="utf-8")
+    s = admit_stats(v)
+    assert s["match_ref"].with_top == 1 and s["match_ref"].diff_top == 0
