@@ -136,3 +136,14 @@ CHAR_INDEX = register_kind(ProductKindSpec(
 CHAR_PATCH = register_kind(ProductKindSpec(
     id="char_patch", title="字块图（缓存）", storage="image_cache", unit="cell",
     coord_space=COLUMN_PX, ext="png"))
+
+
+# 表格页适配器（impl/table/table_chars；doc/formats/table_cells.md 5、5a）：自己的产物，字段同 char_index／char_patch。
+# 下游不直接读，统一走 RunContext.product("char_index")／image("char_patch") 的读口合并（core/step.py）。
+TABLE_CHAR_INDEX = register_kind(ProductKindSpec(
+    id="table_char_index", title="表格页字框（合成列，同 char_index 字段）", storage="numeric", unit="cell",
+    schema=PageChars, coord_space=COLUMN_PX))
+
+TABLE_CHAR_PATCH = register_kind(ProductKindSpec(
+    id="table_char_patch", title="表格页字块图（缓存，键同 char_patch）", storage="image_cache", unit="cell",
+    coord_space=COLUMN_PX, ext="png"))
