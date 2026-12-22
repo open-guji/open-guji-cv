@@ -13,6 +13,7 @@
 ## [未发版]
 
 - MINOR（12-21 文渊阁切分系统性优化，**全部修复缺省开、全局生效**；六书 `cut-bench` 285 列基准验证：总 L1 `85.61%→91.58%`、L2 `76.84%→84.56%`〔**+22 变好 / 0 变坏**〕、split `376→154`〔**-59.0%**〕、lost `18→11`；殿本／全唐文／朱楓林集零回归，脉经 L2 `75.00%→87.50%`〔+6/-0〕，汉书 L2 `63.29%→79.75%`〔+13/-0〕，史記 L2 `69.81%→75.47%`〔+3/-0〕）：
+  - **指纹变更（CV0 12-22 06:0xZ 补记，CV2 核）：fc01bc8→6d788f3 有 7 步指纹变——column_warp、column_band、column_geometry、row_segment、cell_shrink、column_gate、cut_gate，未登 code_equiv；用这一版的册从 column_warp 起过期。** 本笔来源未确认、标 MINOR，等用户定是否进版；在那之前发版线不带它，dev 头上 05:14Z 之后的切分对照都混有这 7 项。
   1. **页级周期短列防护 + `column_geometry.period_frame_check` 缺省开（0.12）**：`estimate_shared_period` 过滤不足自相关窗口（`< lag_lo + 20`）的短列，优先取跨度 `≥ max(2*lag_lo, lag_hi+20)` 的长列；`column_geometry` 在计算 `n_raised_hint` 之前先以非抬头正文列版框字距中位数对账（≥3 列一致且向下偏离 >12% 时纠正），消除稀疏卷首页整页假 `n_raised_hint=2`。
   2. **`row_segment.no_table_raise_guard` 缺省开 + 切线总墨量平局判据**：无表列在非台阶抬头（`border_top<=1`）且矮碎格与劈字打平时，若不抬头版内部切线总墨量至少低 0.08 列宽则取不抬头版，消除微偏周期导致的正常列假 `n_raised_hint=1`（同时 100% 保护殿本真抬头列）。
   3. **正文末格纯白底边裁剪**：`segment_column` 分类后仅对 `bar_y is None` 且高 `>1.30×period` 的正文整字（`char`）末格，回收 `column_end` 抹除下双线版框留下的纯白边至 `max(y0+period, y_end+max(6, 0.08×period))`（不动夹注与末字笔画；vol02 196 条内部切线金标 0 变）。
