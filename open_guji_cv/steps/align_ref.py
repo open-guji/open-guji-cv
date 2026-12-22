@@ -578,6 +578,11 @@ class AlignRefParams(BaseModel):
         """给 `optional_consumes_when` 用：读 3c 的开关。"""
         return bool(self.rare_topk) and self.read_3c
 
+    @property
+    def fuzzy_3c_on(self) -> bool:
+        """给 `optional_consumes_when` 用：`fuzzy_replace` 开着就读 3c 前 `fuzzy_topk` 名当配对候选（`_fuzzy_fill`），要进指纹、要排在 3c 之后。"""
+        return bool(self.fuzzy_replace)
+
     coord: str = "auto"
     """按坐标对位（2026-09-28，D 道 overview#195；见 `steps/align_ref_coord` 模块头）。
 
@@ -1067,7 +1072,8 @@ class AlignRefStep(Step):
     spec = StepSpec(
         id="align_ref", title="4a 整理本对位", version="2.9", unit="cell",   # 参校本属性 reference_profile（B 块 2026-11-08，未声明的册逐字节不变、不升号）：none 页不读语料不对位、note「本页无参照（配置）」＋ref_kind，text 页不做坐标对位、不当借位邻页；2.9：逐列本全角「？」（录不出的字）按 〓 占一个字位（原先当标点丢掉、其后整列错一格，vol20 p133 列 5）；书级 coord_blank_ink 空格位有墨的列照样按格位配（缺省关、关时不进参数 dump；A22 S02 深挖 11-06，vol19 满文页）；2.8：对位字流与坐标偏移保留扩展 A、B–J 汉字（原先只留 U+4E00–9FFF，㣲 𮅕 𮪍 被删、对位断段；A23 诊断、A24 11-06）；2.7：逐列本小注里的全角空格占一个字位（两条小注并成一段时中间空一格，「無卷數　江西|廵撫採進本」此前右行后半整体上移一位，配不上退回旧对位、a/b 配错；A22 11-05）；2.6：row_segment 钉页 dzg:null 的页不做坐标对位（A22 11-04，殿本 vol56 p75–78 错收他书页）；2.5：按半叶头定位时，过了整理本半叶末行的列退回原因记 COORD_PAST_LEAF（A32 11-01，卷末印页）；2.4：页钉位 page_pins（GUJI-750 史记文渊阁，手写本冷启动锚不上）；2.3：卷首题列不因孤立弱冲突退回 coord_title_formula；2.2：印章页定不了位置时借邻页定位 coord_neighbor（A32）；2.1：按坐标对位 coord（overview#195）
         consumes=("glyph_match",), optional_consumes=("rare_candidates", "glyph_candidate", "cells"),
-        optional_consumes_when=(("rare_candidates", "rare_5b_on"), ("glyph_candidate", "cand_3c_on")),
+        optional_consumes_when=(("rare_candidates", "rare_5b_on"), ("glyph_candidate", "cand_3c_on"),
+                                ("glyph_candidate", "fuzzy_3c_on")),     # fuzzy_replace 的候选里有 3c 一路（12-22 CV4：原先是不声明的隐藏依赖）
         produces=("align_ref",),
         params=AlignRefParams,
         needs=("corpus",),
@@ -1180,6 +1186,9 @@ class AlignRefStep(Step):
                           for cc in g3f.columns for r in cc.chars})
         g3c = _opt(ctx, "glyph_candidate", page)
         if g3c is not None:
+            if getattr(g3c, "trigger", None) is not None:       # 按需 3c（只算触发格，CV3 12-21 约定）：这一路要全格，稀疏的不能当「没候选」
+                raise ValueError(f"align_ref p{page}：fuzzy_replace 读 3c 候选，但 glyph_candidate 是按需稀疏产物（trigger 不为空）；"
+                                 "要么关 glyph_candidate 的按需触发，要么关 fuzzy_replace")
             extra.append(cand_topk_map(g3c, p.fuzzy_topk))
         for mp in extra:
             for k, v in mp.items():
