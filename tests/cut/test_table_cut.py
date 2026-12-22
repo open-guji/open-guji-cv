@@ -181,6 +181,48 @@ def test_merge_lr_joins_radicals_not_neighbours():
     assert sorted(_merge_lr(st, em, p)) == st
 
 
+def test_merge_halves_joins_split_big_char_not_neighbours():
+    from open_guji_cv.impl.table.table_cut import TableCutParams, _merge_halves
+    p = TableCutParams(halves=True)
+    # 新＝亲＋斤：两块都是窄长偏旁、间隙小、并后近方 → 并
+    assert _merge_halves([(0, 0, 56, 72), (60, 2, 100, 74)], p) == [(0, 0, 100, 74)]
+    # 邑＝口＋巴：小块压在大块宽度之内 → 上下并
+    assert _merge_halves([(10, 0, 40, 26), (0, 28, 56, 70)], p) == [(0, 0, 56, 70)]
+    # 并排两个整字（各近方、无横向重叠）→ 不并
+    two = [(0, 0, 58, 58), (62, 0, 120, 58)]
+    assert sorted(_merge_halves(two, p)) == two
+
+
+def test_stack_merges_two_rings_not_ring_plus_cross():
+    """呂＝口＋口（两块都有大封闭孔）并回；四／十（一环一十字）不并。"""
+    from open_guji_cv.impl.table.table_cut import TableCutParams, _merge_halves
+    p = TableCutParams()
+    sub = np.zeros((140, 100), np.uint8)
+    cv2.rectangle(sub, (5, 5), (90, 55), 1, 12)           # 上口
+    cv2.rectangle(sub, (5, 70), (90, 125), 1, 12)         # 下口
+    boxes = [(5, 0, 95, 60), (5, 66, 95, 130)]
+    assert _merge_halves(boxes, p, sub) == [(5, 0, 95, 130)]
+    sub2 = sub.copy()
+    sub2[66:140] = 0
+    cv2.line(sub2, (5, 100), (90, 100), 1, 12)
+    cv2.line(sub2, (48, 70), (48, 130), 1, 12)            # 下块改成十字
+    assert sorted(_merge_halves(boxes, p, sub2)) == sorted(boxes)
+    assert sorted(_merge_halves(boxes, p)) == sorted(boxes)   # 没有墨图不并
+
+
+def test_half_signals_present_and_readonly():
+    """sig 只读：开关不改框；孤零零一个字 gap／hr 为 None，四边无墨。"""
+    g = _page()
+    _glyph(g, 300, 300)
+    res_on = cut_table_page(g, _grid([(200, 200, 600, 600)]), TableCutParams(signals=True))
+    res_off = cut_table_page(g, _grid([(200, 200, 600, 600)]), TableCutParams(signals=False))
+    assert [c.box for c in res_on[0].chars] == [c.box for c in res_off[0].chars]
+    sig = res_on[0].chars[0].sig
+    assert sig["gap_h"] is None and sig["gap_v"] is None and sig["hr_row"] is None
+    assert sig["out"] == 0.0 and len(sig["edge"]) == 4
+    assert res_off[0].chars[0].sig is None
+
+
 def test_fp_is_page_normalized_top_right():
     """fp＝字块中心相对整页的归一化坐标，右上原点（x_tr 小＝靠页面右侧）。"""
     import numpy as np

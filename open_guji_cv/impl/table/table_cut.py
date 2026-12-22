@@ -100,6 +100,29 @@ class TableCutParams:
     cross_gap_lr: float = 1.5660  # 左右间隙上限 （14px）
     cross_big: float = 1.8  # 跨线并回时，碎块任一边超过页内字框边长中位数的这个倍数就不并（碎块自己已是多字并块）
     cross_ov: float = 0.5        # 另一轴重叠占窄者比例下限
+    signals: bool = True         # 每个字框附「可能切半」信号（sig）；只读，不改框
+    halves: bool = False         # 大字被劈成左右偏旁／上下部件的并回（琅＝王＋良、新＝亲＋斤、邑＝口＋巴、侯＝亻＋厂＋身；12-22 CV4 六例）
+    hv_ov: float = 0.85          # 左右偏旁：竖向重叠占矮者比例下限
+    hv_hdiff: float = 0.3        # 左右偏旁：两块高差 ≤ 此 × 高者
+    hv_thin: float = 0.7         # 左右偏旁：至少一块宽/高 ≤ 此（偏旁是窄长块）
+    hv_thick: float = 1.3        # 左右偏旁：另一块宽/高 ≤ 此
+    hv_both: float = 0.85        # 左右偏旁：两块宽/高都 ≤ 此就并（不要求重叠）
+    hv_xov: float = 0.02         # 一窄一宽时要求的横向重叠 ≥ 此 × 矮者高（相对量，不写死 px）
+    hv_gap: float = 0.12         # 左右偏旁：间隙 ≤ 此 × 高
+    hv_aspect: tuple = (0.7, 1.75)   # 并后宽/高范围
+    tp_ov: float = 0.9           # 上下部件：横向重叠占窄者比例下限
+    tp_gap: float = 0.08         # 上下部件：间隙 ≤ 此 × 并后宽
+    tp_narrow: float = 0.65      # 上下部件：上块宽 ≤ 此 × 下块宽（顶上的小部件落在大块宽度之内）
+    tp_aspect: tuple = (0.55, 1.35)  # 并后高/宽范围（大字常扁，侯＝0.73）
+    stack: bool = True           # 上下两个扁环并字（呂＝口＋口、昌）：须两块都有大封闭孔；与 halves（缺省关）分开开关
+    st_flat: float = 0.8         # 两块高/宽都 ≤ 此（扁）
+    st_ov: float = 0.8           # 横向重叠占窄者比例下限
+    st_wr: float = 0.75          # 窄者宽 ≥ 此 × 宽者宽
+    st_gap: float = 0.16         # 间隙 ≤ 此 × 并后宽
+    st_aspect: tuple = (1.05, 1.5)   # 并后高/宽
+    st_ring: float = 0.14        # 两块各自最大封闭孔 ≥ 此 × 框面积（口＋口；B1 60 页：呂 4/4 过，建昭、世樂、魚日、丑端 等 4 例误并全挡掉，孔比 ≤0.12）
+    edge_band: float = 0.2237    # 框边信号：框内四边各取这么宽的带看有没有墨（半页宽 %，2px）
+    out_pad: float = 0.35        # 框外连通墨信号：取窗时框四周各放大这么多倍框边长
 
 
 @dataclass
@@ -114,6 +137,7 @@ class TableChar:
     col_id: int = 0              # 下游字号「页:列:序」的整数列＝TABLE_COL_BASE+带×10000+行×100+格内列序（正文列号 <TABLE_COL_BASE，不撞）
     slot_id: int = 0             # 下游字号的整数序＝列内自上而下序
     fp: tuple[float, float] = (0.0, 0.0)   # 字块中心相对整页的归一化坐标，整页归一化、右上原点（迁 u 用）
+    sig: dict | None = None      # 「可能切半」信号（_half_signals）：gap_h／gap_v／hr_row／hr_col／edge／out，见 doc/formats/table_cells.md §2b
 
 
 @dataclass
@@ -258,6 +282,75 @@ def _merge_lr(boxes: list[Box], em: float, p: TableCutParams) -> list[Box]:
             break
         else:
             return boxes
+
+
+
+_HALVES_LOG: list | None = None   # 调试：给列表就记每次并回的特征（评估用）
+
+
+def _ring_frac(sub, b) -> float:
+    """框内最大封闭孔占框面积的比例（口、日、田一类的环；呂＝口＋口两块都有大环，四／十、世／樂等没有）。"""
+    x0, y0, x1, y1 = b
+    reg = np.ascontiguousarray(sub[y0:y1, x0:x1] > 0).astype(np.uint8)
+    if reg.size == 0 or not reg.any():
+        return 0.0
+    cnt, hi = cv2.findContours(reg, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    if hi is None:
+        return 0.0
+    return max([cv2.contourArea(c) for i, c in enumerate(cnt) if hi[0][i][3] >= 0] or [0.0]) / reg.size
+
+
+def _merge_halves(boxes: list[Box], p: TableCutParams, sub=None) -> list[Box]:
+    """大字被白缝劈成左右偏旁（琅＝王＋良、新＝亲＋斤）或顶上的小部件脱离字身（邑＝口＋巴、侯＝亻＋厂＋身）：
+    只并「窄长偏旁＋高度相当」的左右对、「落在大块宽度之内的小块压在大块上」的上下对，并后须近方（不并相邻的两个整字）。"""
+    boxes = list(boxes)
+    while True:
+        hit = None
+        for i, a in enumerate(boxes):
+            for j, b in enumerate(boxes):
+                if i >= j:
+                    continue
+                wa, ha, wb, hb = a[2] - a[0], a[3] - a[1], b[2] - b[0], b[3] - b[1]
+                u = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+                uw, uh = u[2] - u[0], u[3] - u[1]
+                # 左右偏旁
+                gap_x = max(a[0], b[0]) - min(a[2], b[2])
+                ovy = min(a[3], b[3]) - max(a[1], b[1])
+                if (p.halves and gap_x <= p.hv_gap * max(ha, hb) and ovy >= p.hv_ov * min(ha, hb)
+                        and abs(ha - hb) <= p.hv_hdiff * max(ha, hb)
+                        and ((max(wa / ha, wb / hb) <= p.hv_both)                              # 两块都是窄长偏旁（亲＋斤、牙＋阝）
+                             or (min(wa / ha, wb / hb) <= p.hv_thin and max(wa / ha, wb / hb) <= p.hv_thick
+                                 and -gap_x >= p.hv_xov * min(ha, hb)))        # 一窄一宽（王＋良）：须横向有重叠，邻字不会重叠
+                        and p.hv_aspect[0] <= uw / uh <= p.hv_aspect[1]):
+                    hit = (i, j, u, 'LR')
+                    break
+                # 上下部件：小块在上，落在大块宽度之内
+                top, bot = (a, b) if a[1] <= b[1] else (b, a)
+                wt, wbm = top[2] - top[0], bot[2] - bot[0]
+                gap_y = bot[1] - top[3]
+                ovx = min(top[2], bot[2]) - max(top[0], bot[0])
+                if (p.halves and wt <= p.tp_narrow * wbm and ovx >= p.tp_ov * wt and gap_y <= p.tp_gap * uw
+                        and top[3] <= bot[3]
+                        and p.tp_aspect[0] <= uh / uw <= p.tp_aspect[1]):
+                    hit = (i, j, u, 'TB')
+                    break
+                if (p.stack and sub is not None and wt > 0 and wbm > 0 and ovx >= p.st_ov * min(wt, wbm)
+                        and min(wt, wbm) >= p.st_wr * max(wt, wbm)
+                        and (top[3] - top[1]) / wt <= p.st_flat and (bot[3] - bot[1]) / wbm <= p.st_flat
+                        and gap_y <= p.st_gap * uw and p.st_aspect[0] <= uh / uw <= p.st_aspect[1]
+                        and min(_ring_frac(sub, top), _ring_frac(sub, bot)) >= p.st_ring):
+                    hit = (i, j, u, 'ST')
+                    break
+            if hit:
+                break
+        if not hit:
+            return boxes
+        i, j, u, kind = hit
+        if _HALVES_LOG is not None:
+            a, b = boxes[i], boxes[j]
+            _HALVES_LOG.append({"kind": kind, "u": u, "a": a, "b": b})
+        boxes[i] = u
+        boxes.pop(j)
 
 
 def _merge_bars(boxes: list[Box], p: TableCutParams, W: int) -> list[Box]:
@@ -422,6 +515,8 @@ def _cut_cell(ink, poly, p, wpage, dropped, em_fb):
     em_lr = em if em is not None else em_fb
     if em_lr is not None:
         boxes = _merge_lr(boxes, em_lr, p)
+    if p.halves or p.stack:
+        boxes = _merge_halves(boxes, p, sub)
     dt = cv2.distanceTransform(m2, cv2.DIST_L2, 3)
     out = []
     for x0, y0, x1, y1 in boxes:
@@ -586,6 +681,65 @@ def _drop_vline_stubs(cells: list["TableCellCut"], p: TableCutParams, W: int) ->
         c.chars = keep
 
 
+
+def _half_signals(cells: list[TableCellCut], ink: np.ndarray, W: int, p: TableCutParams) -> None:
+    """每个字框的「可能切半」信号（CV4 12-22 需求；只读、不改框）：
+    gap_h／gap_v  同格同行（竖向重叠≥40% 较矮者）／同列（横向重叠≥40% 较窄者）最近邻框的间距，**半页宽的 %**，负＝重叠；没有邻框为 None。
+    hr_row／hr_col 本框高与同格同行／同列各框中位高之比（只有自己为 None）。
+    edge          [左,上,右,下] 框内各边 edge_band 宽的带里有墨的比例（0–1）；整字被框住时四边应多半为 0。
+    out           与框内墨连通、却落在框外的墨像素 ÷ 框内墨像素（上限 9.99）；>0 说明框边切在了笔画当中。
+    框都是右上原点，墨是左上原点（x → W-1-x）。"""
+    H = ink.shape[0]
+    unit = W / 2 / 100.0                                       # 半页宽 1%
+    band = max(1, int(round(p.edge_band * unit)))
+    for rec in cells:
+        ch = rec.chars
+        for c in ch:
+            x0, y0, x1, y1 = c.box
+            w, h = x1 - x0, y1 - y0
+            gh = gv = None
+            rows_h, cols_w = [h], [w]
+            for o in ch:
+                if o is c:
+                    continue
+                a0, b0, a1, b1 = o.box
+                oh, ow = b1 - b0, a1 - a0
+                if min(y1, b1) - max(y0, b0) >= 0.4 * min(h, oh):
+                    g = (max(x0, a0) - min(x1, a1)) / unit
+                    gh = g if gh is None or g < gh else gh
+                    rows_h.append(oh)
+                if min(x1, a1) - max(x0, a0) >= 0.4 * min(w, ow):
+                    g = (max(y0, b0) - min(y1, b1)) / unit
+                    gv = g if gv is None or g < gv else gv
+                    cols_w.append(ow)
+            hr_row = round(h / float(np.median(rows_h)), 2) if len(rows_h) > 1 else None
+            hr_col = round(h / float(np.median([ (o.box[3] - o.box[1]) for o in ch if o is c or min(x1, o.box[2]) - max(x0, o.box[0]) >= 0.4 * min(w, o.box[2] - o.box[0]) ])), 2) if len(cols_w) > 1 else None
+            # 墨在左上原点
+            L, R = W - x1, W - x0
+            L, R, T, B = max(0, L), min(ink.shape[1], R), max(0, y0), min(H, y1)
+            if R <= L or B <= T:
+                c.sig = {"gap_h": None, "gap_v": None, "hr_row": hr_row, "hr_col": hr_col, "edge": [0, 0, 0, 0], "out": 0.0}
+                continue
+            reg = ink[T:B, L:R]
+            bb = min(band, max(1, (R - L) // 3), max(1, (B - T) // 3))
+            edge = [round(float(reg[:, :bb].any(1).mean()), 2), round(float(reg[:bb, :].any(0).mean()), 2),
+                    round(float(reg[:, -bb:].any(1).mean()), 2), round(float(reg[-bb:, :].any(0).mean()), 2)]
+            pad = int(round(p.out_pad * max(R - L, B - T)))
+            WL, WR, WT, WB = max(0, L - pad), min(ink.shape[1], R + pad), max(0, T - pad), min(H, B + pad)
+            win = np.ascontiguousarray(ink[WT:WB, WL:WR] > 0).astype(np.uint8)
+            n, lab = cv2.connectedComponents(win, connectivity=8)
+            inner = lab[T - WT:B - WT, L - WL:R - WL]
+            ids = np.unique(inner[inner > 0])
+            inside = int((inner > 0).sum())
+            outside = 0
+            if len(ids) and inside:
+                m = np.isin(lab, ids)
+                outside = int(m.sum()) - int(m[T - WT:B - WT, L - WL:R - WL].sum())
+            out = round(min(9.99, outside / inside), 2) if inside else 0.0
+            c.sig = {"gap_h": None if gh is None else round(gh, 2), "gap_v": None if gv is None else round(gv, 2),
+                     "hr_row": hr_row, "hr_col": hr_col, "edge": edge, "out": out}
+
+
 def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None, ink: np.ndarray | None = None
                    ) -> list[TableCellCut]:
     """整页：按 table_grid 各格切字。grid 为 table_grid 字典（右上原点）；返回各格（含空格）。"""
@@ -659,6 +813,8 @@ def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None
                 ch.fp = (round(((bx0 + bx1) / 2) / W, 4), round(((by0 + by1) / 2) / H, 4))   # 整页归一化、右上原点（与 quad_page 同）
                 new.append(ch)
         rec.chars = new
+    if p.signals:
+        _half_signals(cells, ink, W, p)
     return cells
 
 
@@ -679,7 +835,7 @@ def table_cells_of(gray: np.ndarray, grid: dict | None, p: TableCutParams | None
             {"strip": c.strip, "r": c.r, "kind": c.kind, "quad": c.quad, "weak": c.weak, "row": c.row,
              "chars": [{"key": ch.key, "col_id": ch.col_id, "slot_id": ch.slot_id, "box": [int(v) for v in ch.box],
                         "order": ch.order, "col": ch.col, "seq": ch.seq, "touch": ch.touch, "cross": ch.cross,
-                        "fp": list(ch.fp)} for ch in c.chars]}
+                        "fp": list(ch.fp), **({"sig": ch.sig} if ch.sig is not None else {})} for ch in c.chars]}
             for c in cells
         ],
     }
