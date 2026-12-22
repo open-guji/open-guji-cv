@@ -56,3 +56,35 @@ def test_thin_solid_one_rescued_but_sparse_thin_stays_junk():
     sparse[:, 75:265][100:113, ::3] = 255                # 竖向间隔挖空，填充降到 ~0.3
     sparse[100:113, 75:265][:, 1::3] = 255
     assert is_end_cell_junk(sparse, CELL_H, one_abs=True) is True
+
+
+def test_jiazhu_half_cell_one_rescued_by_half_gap():
+    """夹注列尾半格里的小「一」（宽 0.43 墙距、偏中线 0.25 墙距，康熙03 12:5:24、19:4:24，KX 12-22）：
+    给了夹注缝位置 half_gap 就按所在半格量宽与居中；不给缝、或半格里有上下叠着的块／贴端的渣，照旧判渣。"""
+    Wp, Hp, ch = 202, 110, 94.0
+    gap = 101
+
+    def mk(*boxes):
+        p = np.full((Hp, Wp), 255, np.uint8)
+        for x0, x1, y0, y1 in boxes:
+            p[y0:y1, x0:x1] = 0
+        return p
+
+    left = mk((8, 94, 50, 63))                                   # 左半格 86×13，居半格中
+    right = mk((107, 193, 50, 63))                               # 右半格
+    for p in (left, right):
+        assert is_end_cell_junk(p, ch, one_abs=True) is True     # 不给缝：整宽口径够不到，照旧判渣
+        assert is_end_cell_junk(p, ch, one_abs=True, half_gap=gap) is False
+    assert is_end_cell_junk(left, ch, half_gap=gap) is True      # 没开 one_abs 时 half_gap 不起作用（调用方也不传）
+    # 断成两截的横（中间一道细缝）也认
+    broken = mk((8, 50, 50, 63), (53, 94, 51, 63))
+    assert is_end_cell_junk(broken, ch, one_abs=True, half_gap=gap) is False
+    # 半格里上下叠着两块（污渍团，SGW 013:101:14）：不是孤「一」
+    stacked = mk((8, 50, 40, 54), (8, 94, 55, 72))
+    assert is_end_cell_junk(stacked, ch, one_abs=True, half_gap=gap) is True
+    # 贴端的横（框线残段）、偏离半格中心的、太窄的：仍是渣
+    edge = mk((8, 94, Hp - 14, Hp - 2))
+    off = mk((60, 100, 50, 63))
+    narrow = mk((40, 70, 50, 63))
+    for p in (edge, off, narrow):
+        assert is_end_cell_junk(p, ch, one_abs=True, half_gap=gap) is True
