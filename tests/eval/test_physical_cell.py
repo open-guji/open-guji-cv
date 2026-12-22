@@ -45,3 +45,36 @@ def test_u_and_sha_catch_resegmented_cells():
     assert self_instances(["2:10:2:5"], insts)["2:10:2:5"] == set()
     got = self_instances(["2:10:2:5"], insts, u_of=u.get, inst_u=u.get, sha_of=sha.get, inst_sha=sha.get)
     assert got["2:10:2:5"] == {"v2:2:10:1:5", "v2:2:10:1:9"}
+
+
+def test_dianben_old_spellings_and_unparsed_reported():
+    """殿本 g24 库里的旧写法：波浪线（带切分版本 rN）、撤库标签前缀、负格号；认不出的要计数，不能静默当不是自己。"""
+    assert parse_cell_id("v1~r2~vol01~77~7~10") == (("1", 77, 7, 11), False)
+    assert parse_cell_id("bare~r2~vol01~12~7~11") == (("1", 12, 7, 11), True)
+    assert parse_cell_id("v2~r2~vol02~145~5~7a") == (("2", 145, 5, 7), True)
+    assert parse_cell_id("qiefen-lp-evicted:v2:vol02:150:3:20") == (("2", 150, 3, 20), True)
+    assert parse_cell_id("v2:vol01:24:6:-1") == (("1", 24, 6, -1), True)
+    insts = ["bare~r2~vol01~12~7~11", "v2~r3~vol01~12~7~11", "qiefen-lp-evicted:v2:vol01:12:7:11", "oddball-id"]
+    idx = PhysicalCellIndex(insts)
+    st = idx.stats()
+    assert st["total"] == 4 and st["unparsed"] == 1 and st["unparsed_head"] == ["oddball-id"]
+    assert st["rev_tagged"] == 2 and st["evicted_tag"] == 1
+    assert len(idx.same("01:12:7:11")) == 3                                      # 缺省不看版本：多摘不漏摘
+    assert idx.same("01:12:7:11", revs={3, 4}) == {"v2~r3~vol01~12~7~11", "qiefen-lp-evicted:v2:vol01:12:7:11"}
+
+
+def test_uid_ledger_resolves_old_coordinates_by_admission_time():
+    """账只追加：重切换后旧坐标的实例按「入库时间前最新一条」查当时的 u，现行格查最新一条。"""
+    from open_guji_cv.eval.physical_cell import UidLedger
+    led = UidLedger([
+        {"ts": "2026-12-01T00:00:00Z", "book": "2", "page": 6, "map": {"2:6:1:5": 100, "2:6:1:6": 101}},
+        {"ts": "2026-12-05T00:00:00Z", "book": "2", "page": 6, "map": {"2:6:1:5": 101, "2:6:1:6": 200}},
+    ])
+    assert led.u_current("2:6:1:6") == "u200"
+    assert led.u_at("v2:02:6:1:6", "2026-12-03T00:00:00Z") == "u101"           # 入库时是旧切分
+    assert led.u_at("v2:02:6:1:6", "2026-12-06T00:00:00Z") == "u200"
+    assert led.u_at("v2:02:6:1:6", "2026-11-20T00:00:00Z") == "u101" and led.stats()["early_fallback"] == 1
+    assert led.u_at("v2:02:9:9:9", None) is None and led.stats()["missing"] == 1
+    # 与 PhysicalCellIndex 合用：格 2:6:1:5 现行 u101，旧坐标 6 号格入库时 u101 → 同一物理格
+    idx = PhysicalCellIndex(["v2:02:6:1:6"], inst_u=lambda i: led.u_at(i, "2026-12-03T00:00:00Z"))
+    assert idx.same("2:6:1:5", u=led.u_current("2:6:1:5")) == {"v2:02:6:1:6"}
