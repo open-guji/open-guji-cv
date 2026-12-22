@@ -461,8 +461,7 @@ class BorderDetectParams(BaseModel):
     edge_text_wide: bool = False
     """宽 edge 窗里有正文就不当页缘空边（2026-12-22，CV0 转 CV2 整列漏切自检 CUT.UNCOVERED_EDGE_COLS；三国志 10:165:1、13:82:1、14:27:7、汉书 23:6:1）：
     最外一个列位宽 >1.8 倍中位（`classify_columns` 判 edge）而里头其实是漏了一条界行、并成一窗的两列正文（窗宽≈2 倍列距，字墨不比正文列少）时，
-    原来 edge 豁免列宽检查、列距救援不动、下游 non_body_column 整列 0 格。开了以后窗内字墨（扣粗黑竖条）≥ 其余列中位 0.7 倍就不判 edge，
-    走列宽检查／列距救援去补线。真页缘空边（无字）仍判 edge。**缺省关（12-22 退回）**：缺省开曾让汉书 23:4（原本探对、8 列）变成 col1 并窗 406 加多出边列 138，CV2 逐版二分到 29534a1c3；判据修到「只让页变好」并扩大对照（汉书／三国志／后汉书各册逐页）前不开。
+    原来 edge 豁免列宽检查、列距救援不动、下游 non_body_column 整列 0 格。开了以后：列距救援旧判据救不了的页，再试一遍「窗内字墨（扣粗黑竖条）≥ 其余列中位 0.7 倍就不当 edge 豁免」的判据去补线；旧判据已救好的页不动（只让页变好）。真页缘空边（无字）仍判 edge。**缺省关（12-22 退回）**：缺省开曾让汉书 23:4（原本探对、8 列）变成 col1 并窗 406 加多出边列 138，CV2 逐版二分到 29534a1c3；判据修到「只让页变好」并扩大对照（汉书／三国志／后汉书各册逐页）前不开。
     """
     pitch_rescue: bool = True
     """列距救援（`impl/keben/pitch_rescue`，2026-10-23 sheldon 定缺省开）：自由模式探出的页上有一条列
@@ -828,24 +827,22 @@ class BorderDetectStep(Step):
         rescued = None
         col_spec = ColumnSpec.from_dict(ctx.book.columns)
 
-        def _ink(xs_, y0, y1):
-            """edge_text_wide：每列位窗字墨占比（关着返回 None，classify_columns 逐位同旧）。"""
-            if not p.edge_text_wide:
-                return None
-            from ..impl.keben.column_types import column_ink
-            return column_ink(gray, xs_, y0, y1, p.ink_threshold)
-
         def _rescue(r, force: bool = False):
             # 网格模式必须带列距先验（见 border_geometry.detect_borders）；书上没写就取本页自由模式的中位列距
             # force（grid_outer_fix）：按版式列数拟、不查旧线护栏（见 pitch_rescue.rescue）
             kw = {"n_lines": cols + 1, "keep_guard": False} if force and cols else {}
             if p.pitch_rescue_drop:
                 kw["drop_max"] = p.pitch_rescue_drop
-            if p.edge_text_wide:
-                kw["edge_text_wide"] = True
-            r, how = pitch_rescue(r, gray, lambda pitch: _detect(cols, True, col_pitch or pitch),
+            r0 = r
+            r, how = pitch_rescue(r0, gray, lambda pitch: _detect(cols, True, col_pitch or pitch),
                                   leaf_layout=ctx.book.leaf_layout, ink_threshold=p.ink_threshold,
                                   spec=col_spec, **kw)
+            if how is None and p.edge_text_wide:
+                # edge_text_wide 只在旧判据救不了的页上再试一遍（宽 edge 窗并两列正文）；旧判据已救好的页不动，开关只能让页变好
+                # （汉书 23:4 缺省开时被它换成更差的解，2026-12-22）
+                r, how = pitch_rescue(r0, gray, lambda pitch: _detect(cols, True, col_pitch or pitch),
+                                      leaf_layout=ctx.book.leaf_layout, ink_threshold=p.ink_threshold,
+                                      spec=col_spec, edge_text_wide=True, **kw)
             if how:
                 # 换了线就在新的一串直线上重拟合折线（旧形状是在错的线网上拟的，vol46 p78）
                 r = refit_bends(r, gray, ink_threshold=p.ink_threshold,
@@ -883,7 +880,7 @@ class BorderDetectStep(Step):
                 ty = float(r.top.y_at(0.0)) if r.top is not None else 0.0
                 by = float(r.bottom.y_at(0.0)) if r.bottom is not None else float(H - 1)
                 xs_ = [float(v.x_at((ty + by) / 2.0)) for v in r.verticals]
-                skip = {c.col for c in classify_columns(xs_, leaf_layout=ctx.book.leaf_layout, col_ink=_ink(xs_, ty, by)) if c.kind != "body"}
+                skip = {c.col for c in classify_columns(xs_, leaf_layout=ctx.book.leaf_layout) if c.kind != "body"}
                 chk_ = check_columns(xs_, col_spec, skip=skip)
                 return len(chk_.bad) if chk_.judged else 0
 
@@ -963,17 +960,16 @@ class BorderDetectStep(Step):
         xs = [float(v.x_at(y_mid)) for v in res.verticals]      # VLine（记录 VLineRec 没有 x_at）
         filled = list(res.vline_filled) or [False] * len(xs)
         # 列宽检查（strict／loose 都做，同交接闸口径）：出带的列打 flag，交接闸据此标页
-        col_ink = _ink(xs, top_y, bot_y)
-        col_chk = (check_columns(xs, col_spec, skip={c.col for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout, col_ink=col_ink)
+        col_chk = (check_columns(xs, col_spec, skip={c.col for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout)
                                                      if c.kind != "body"} | ({crop_fixed["banxin"]} if crop_fixed.get("banxin") else set())
                                                      | ({edge_first["banxin"]} if edge_first.get("banxin") else set()))
                    if col_spec.uniform != "off" else None)
         lines = []
         _ws = sorted(xs[i + 1] - xs[i] for i in range(len(xs) - 1))
         _w_med = _ws[len(_ws) // 2] if _ws else 0.0
-        for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout, col_ink=col_ink):
+        for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout):
             flags = [c.reason] if c.reason else []
-            if c.kind == "body" and _w_med > 0 and c.width > 1.8 * _w_med and len(xs) > 3:
+            if c.kind in ("body", "edge") and _w_med > 0 and c.width > 1.8 * _w_med and len(xs) > 3:
                 # 只加旗不改列型（2026-12-22 CV2 监控）：body 列窗宽 >1.8 倍中位＝多半漏界行并窗（补线没成功时不再被 edge 旗标出）
                 flags.append(f"col_wide_unsplit：列窗宽 {c.width:.0f}px 是本页中位 {_w_med:.0f}px 的 {c.width / _w_med:.1f} 倍，疑漏界行并窗")
             # 列位 col（1 起）夹在 xs[col-1] 与 xs[col] 之间；任一侧是插值线就标出来
