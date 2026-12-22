@@ -680,3 +680,9 @@ def test_grp_done_off_is_not_in_the_params_dump():
     from open_guji_cv.steps.cell_cut import CellCutParams
     assert "grp_done" not in CellCutParams().model_dump()
     assert CellCutParams(grp_done=0.7).model_dump()["grp_done"] == 0.7
+
+
+def test_ocr_ruled_off_is_not_in_the_params_dump():
+    from open_guji_cv.steps.cell_cut import CellCutParams
+    assert "ocr_ruled" not in CellCutParams().model_dump()
+    assert CellCutParams(ocr_ruled=True).model_dump()["ocr_ruled"] is True

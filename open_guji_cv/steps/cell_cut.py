@@ -46,6 +46,7 @@ class CellCutParams(BaseModel):
     seam_vr: float | None = None   # 混排栏：认出的大字区中缝很空且很高＝2×2／2×3 小注块，不当大字头（缺省关；建议 0.22，字貫册10 盲标假字头）
     em_ac: bool = False            # 混排栏小注字距用行墨量自相关估（缺省关；字貫册10 盲标并格 调参列 50→23、留出列 49→38）
     flat_keep: list[dict] = []     # 人定「这格不是框线」：[{page, col, y}]——该页该列里、纵向（页面像素 y，原图左上原点）盖住 y 的被标线格（flat_fix／end_line_w）取消标记，当正常格。y 省略＝该列所有被标线格都取消；带 "drop": true＝仍当线（不留空位占格位），配对时先配后丢（free_to_cells.flat_blank 开着时，对「线配对伙伴本来就错行」的错位列恢复旧丢法）。缺省空
+    ocr_ruled: bool = False        # 缺省关。有界栏（column_trace 认出 ruled）的块也用 Step2-b 识别行定区、定字数（界栏的墨列图里已抹掉，只有识别框画在原图上）；字貫册1 检字表尾 113–115（ruled:true）：大字不再被拆 a/b
     use_ocr: bool = True           # 1.4 起：有 Step2-b 识别行就用它定区、定字数
     grp_done: float | None = None  # 缺省关。大字头已成整字（宽高 ≥ 此 × 列宽、近方）就不再吞紧挨的上下小注字（建议 0.7；字貫册10 9:5:12「衷」带善、惟；同时救回被邻字拖垮而漏认的头）
     col_pins: bool = False         # 缺省关。读中心库的按列钉子（裁决分片 char-segmentation/manual-cells 里 expected.layout=="free" 的，页面 y 字界，格式见 impl/free/free_pin）：钉了的列整列用钉子、不再切；没钉的列不变。钉子不进指纹，改了要从 cell_cut 重跑涉及页
@@ -58,6 +59,8 @@ class CellCutParams(BaseModel):
             d.pop("col_pins", None)
         if isinstance(d, dict) and self.grp_done is None:
             d.pop("grp_done", None)
+        if isinstance(d, dict) and not self.ocr_ruled:
+            d.pop("ocr_ruled", None)
         return d
 
 
@@ -182,7 +185,7 @@ class CellCutStep(Step):
                                                  ink=int(ink[q["y0"]:q["y1"], q["x0"]:q["x1"]].sum())))
                 continue
             for k, (a, b) in enumerate(pieces):
-                lines = _col_lines(ocr, col, off, xa, y0 + a, W) if ocr is not None and col.block not in ruled else []
+                lines = _col_lines(ocr, col, off, xa, y0 + a, W) if ocr is not None and (col.block not in ruled or p.ocr_ruled) else []
                 if fmt.get(col.block) == "plain":
                     hs = em_plain.get(col.block)
                     found = segment_plain(cimg[a:b], lines, col_w=float(np.median(right - left)),
