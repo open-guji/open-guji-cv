@@ -883,7 +883,7 @@ def stamp_page(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> Co
 # - `pair`：放行字≠该路字时的字对类别（`{"lib"|"ref": {"registry","pairkind"}}`，登记表／字对关系表）。
 # - `missing`：缺哪路的原因：no_cands／no_ref／ref_unreadable／no_char。无则不写。
 #
-# `lib` 第 3 项（CV3 2026-12-22，只增不改）：库匹配判 same（glyph_match 有 matched_id）时记命中刻例的来源 `human|ai|auto|unknown`（读本册钉住的字形库 admissions，整页一次只读查；
+# `lib` 第 3 项（CV3 2026-12-22，只增不改）：库匹配判 same（glyph_match 有 matched_id）时记命中刻例的来源 `human|ai|auto|voided|unknown`（voided＝写这条刻例的来源事件已作废；读本册钉住的字形库 admissions，整页一次只读查；
 # 读不到＝unknown，不报错、不影响放行），命中的就是本格自己（自证）记 `self`；没有 matched_id（共识升档、无 same）不加第 3 项。
 # 覆盖口径：放行格（非 `excluded`）都写；`missing` 非空也写。没有开关（挂在 `char_decide_reasons.stamp_page` 末尾，不动 seed_admit.py 与参数表，免得 cell_state／group_decision 的指纹跟着变）。
 
@@ -948,6 +948,20 @@ def _is_self(cell_id: str, matched_id: str) -> bool:
     return abs(a[3] - b[3]) <= (0 if (a[4] and b[4]) else 2)
 
 
+def _revoked_events() -> frozenset:
+    """已作废的来源事件 id（u_void＋钉已删），口径与开关同 `seed_admit_prep`（GUJI_VOIDS=0 关）；没有工作区／读不到＝空。"""
+    import os
+    if os.environ.get("GUJI_VOIDS", "").strip().lower() in ("0", "false", "no", "off"):
+        return frozenset()
+    try:
+        from ..core.workspace import feedback_root
+        from ..feedback.bindings import removed_pin_events, voided_event_ids
+        root = feedback_root()
+        return frozenset(voided_event_ids(root) | removed_pin_events(root))
+    except Exception:       # noqa: BLE001
+        return frozenset()
+
+
 def _origins_for(glyph_db: str | None, ids: set) -> dict:
     """本页命中的刻例 id → 来源；整页一次只读查本册字形库 admissions，读不到（没库、没表、坏库）返回空（调用方当 unknown）。"""
     if not glyph_db or not ids:
@@ -958,6 +972,7 @@ def _origins_for(glyph_db: str | None, ids: set) -> dict:
         return {}
     try:
         from .glyph_signals import origin_of
+        revoked = _revoked_events()
         out: dict = {}
         with sqlite3.connect(f"file:{glyph_db}?mode=ro", uri=True) as c:
             L = sorted(ids)
@@ -965,7 +980,7 @@ def _origins_for(glyph_db: str | None, ids: set) -> dict:
                 ch = L[i:i + 500]
                 q = ",".join("?" * len(ch))
                 for iid, prov, ev in c.execute(f"SELECT instance_id, provenance, evidence FROM admissions WHERE instance_id IN ({q})", ch):
-                    out[iid] = origin_of(prov, ev)
+                    out[iid] = origin_of(prov, ev, revoked)
         return out
     except Exception:       # noqa: BLE001
         return {}

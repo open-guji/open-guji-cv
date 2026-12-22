@@ -2,7 +2,7 @@
 """给第四步放行账本（`evidence.ledger`）用的只读信号：字对类型、刻例来源。只读，不改任何放行。
 
 - `pair_class(a, b)`：字对在登记表与字对关系表里的类别。
-- `origin_of(provenance, evidence)`：一个刻例的来源 human／ai／auto／unknown。**查不到 level 的一律 unknown，不默认 human**
+- `origin_of(provenance, evidence, revoked)`：一个刻例的来源 human／ai／auto／voided／unknown。**查不到 level 的一律 unknown，不默认 human**
   （脉经旧库 650 例 AI 裁定当时记成 human，改标未批，所以 provenance=human 但无 level 也是 unknown）。
 - `origins(db, instance_ids)`：从本地字形库 admissions 批量取来源。
 """
@@ -36,8 +36,10 @@ def pair_class(a: str, b: str) -> dict:
     return {"registry": reg, "pairkind": pair_kind(a, b)}
 
 
-def origin_of(provenance: str | None, evidence) -> str:
-    """"human"：provenance=human 且 evidence.level 写明 human；"ai"：level 为 ai／model／machine；
+def origin_of(provenance: str | None, evidence, revoked=frozenset()) -> str:
+    """"voided"：provenance=human、但写它的事件（evidence.event）已作废（u_void）或钉已删（`revoked`＝作废事件 id 集合，口径同
+    `seed_admit_groups.drop_revoked_library`）——来源作废，不是人裁，也不混进 ai／unknown 的统计；
+    "human"：provenance=human 且 evidence.level 写明 human；"ai"：level 为 ai／model／machine；
     "auto"：provenance=auto（机器入库）；其余（含 human 但没记 level）一律 "unknown"。"""
     if isinstance(evidence, str):
         try:
@@ -45,6 +47,8 @@ def origin_of(provenance: str | None, evidence) -> str:
         except ValueError:
             evidence = None
     lv = str((evidence or {}).get("level") or "").strip().lower() if isinstance(evidence, dict) else ""
+    if revoked and provenance == "human" and isinstance(evidence, dict) and str(evidence.get("event") or "") in revoked:
+        return "voided"
     if lv in _NON_HUMAN:
         return "ai"
     if provenance == "auto":
@@ -54,7 +58,7 @@ def origin_of(provenance: str | None, evidence) -> str:
     return "unknown"
 
 
-def origins(db, instance_ids) -> dict:
+def origins(db, instance_ids, revoked=frozenset()) -> dict:
     """{instance_id: origin}；库里没有这例的不出现在结果里（调用方当 unknown）。"""
     ids = list(instance_ids)
     out: dict = {}
@@ -63,5 +67,5 @@ def origins(db, instance_ids) -> dict:
         q = ",".join("?" * len(chunk))
         for iid, prov, ev in db.conn.execute(
                 f"SELECT instance_id, provenance, evidence FROM admissions WHERE instance_id IN ({q})", chunk):
-            out[iid] = origin_of(prov, ev)
+            out[iid] = origin_of(prov, ev, revoked)
     return out

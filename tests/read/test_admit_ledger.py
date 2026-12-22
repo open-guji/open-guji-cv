@@ -54,3 +54,16 @@ def test_lib_origin_from_matched_id(tmp_path):
     assert led == [["雲", 0.99, "ai"], ["雲", 0.99, "unknown"], ["雲", 0.99, "self"]]   # human 无 level＝unknown，不默认 human
     assert _is_self("1:1:1:3", "v2:1:1:1:3") is True and _is_self("1:1:1:3", "1:1:1:5") is False
     stamp_from_dumps(page, {"chars": []}, gm, str(tmp_path / "none.db"))       # 没库：不报错
+
+
+def test_lib_origin_voided(tmp_path, monkeypatch):
+    import json
+    import sqlite3
+    from open_guji_cv.steps import char_decide_reasons as r
+    db = tmp_path / "glyph.db"
+    with sqlite3.connect(db) as c:
+        c.execute("CREATE TABLE admissions (instance_id TEXT PRIMARY KEY, char TEXT, provenance TEXT, evidence TEXT, admitted_at TEXT)")
+        c.execute("INSERT INTO admissions VALUES ('v2:1:3:2:5','雲','human',?, 't')", (json.dumps({"event": "ev-v", "level": "ai"}),))
+        c.execute("INSERT INTO admissions VALUES ('1:3:2:6','雲','human',?,'t')", (json.dumps({"event": "ev-ok", "level": "human"}),))
+    monkeypatch.setattr(r, "_revoked_events", lambda: frozenset({"ev-v"}))
+    assert r._origins_for(str(db), {"v2:1:3:2:5", "1:3:2:6"}) == {"v2:1:3:2:5": "voided", "1:3:2:6": "human"}
