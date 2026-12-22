@@ -109,18 +109,18 @@ def _cand_ondemand_problems(eng, steps: list[str]) -> list[str]:
     late = "glyph_candidate_late" in steps and bool(_params(eng, "glyph_candidate_late", "enabled"))
     if not late:
         return out
-    if "glyph_candidate" in steps and _params(eng, "glyph_candidate", "enabled"):
+    if _params(eng, "glyph_candidate", "enabled"):
         out.append("glyph_candidate（全格 3c）与 glyph_candidate_late（按需 3c）同时开着：二选一，按需书把 glyph_candidate.enabled 关掉")
     for sid in ("align_ref", "context_decide", ADMIT_STEP_ACTIVE):
-        if sid in steps and _params(eng, sid, "read_3c"):
+        if _params(eng, sid, "read_3c"):
             out.append(f"{sid}.read_3c 开着，但本书用按需 3c（稀疏产物）：读 3c 的放行只认全格 3c，关掉 read_3c 或改回全格")
-    if "align_ref" in steps and _params(eng, "align_ref", "fuzzy_replace"):
+    if _params(eng, "align_ref", "fuzzy_replace"):
         out.append("align_ref.fuzzy_replace 开着会隐藏读 3c，本书用按需 3c（稀疏产物）：关掉 fuzzy_replace 或改回全格")
     if not _params(eng, "glyph_analyzer", "enabled"):
         out.append("glyph_candidate_late 开着但 glyph_analyzer 没开：按需候选没有地方并入")
     if not _params(eng, "glyph_final", "enabled"):
         out.append("glyph_candidate_late 开着但 glyph_final 没开：按需候选不会并进最终 cands")
-    if "row_segment" in steps and _params(eng, "row_segment", "alt_cut"):
+    if _params(eng, "row_segment", "alt_cut"):
         out.append("警告：row_segment.alt_cut 开着，按需 3c 不给备选切法列的格算候选（备选格只带 3a／3b）；要备选格有 3c 候选请用全格 3c")
     msg = _glyph_candidate_missing()
     if msg:
