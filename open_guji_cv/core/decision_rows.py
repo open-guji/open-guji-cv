@@ -256,16 +256,82 @@ def decision_files_sig(feedback_root: Path) -> tuple[tuple[str, int, int], ...]:
 
 
 #: 册名按数值认的统计（2026-12-22，康熙 003/03、殿本 001/01 网站读者票写错位册名，cv 按册前缀读不到）。
-#: {feedback 根: {"folded": {(旧拼写, 规范名): [总条数, 人裁/AI 裁条数]}, "ambiguous": {拼写: [..]}, "unknown": {拼写: [..]}}}
+#: {feedback 根: {状态: {键: [总条数, 人裁条数, [前几个格号]]}}}；状态：folded（旧拼写→规范名，键 (旧拼写, 规范名)）、
+#: nonhuman_unfolded（非人裁级：AI／machine／未确认读者票，不认名，只计数）、ambiguous（数值重名拒认）、unknown（没有对应册）、
+#: held（`config/volume_fold_hold.jsonl` 里点名的格：异体对等，不自动换字）、u_key_mismatch（u 与 cell_key 指向不同格：不认名、挂待审）。
 _FOLD_STATS: dict[str, dict[str, dict]] = {}
 _FOLD_LOGGED: set[tuple] = set()
 _logger = logging.getLogger(__name__)
 
+#: 不认名的格（规范格号，一行一格 `{"cell_key": "13:97:7:14a", "reason": "..."}`）：人裁字与书文刻形互为异体对时兜底不自动换字（CV4 12-22）。
+FOLD_HOLD_FILE = "volume_fold_hold.jsonl"
+_UID_CACHE: dict[str, tuple[tuple[int, int], dict[int, set[str]]]] = {}
 
-def _fold_volume_names(e: dict, names, stats: dict, root: str) -> None:
+
+def _fold_hold() -> frozenset[str]:
+    try:
+        from .workspace import ws_config_dir
+        d = ws_config_dir()
+        p = d / FOLD_HOLD_FILE if d is not None else None
+        if p is None or not p.is_file():
+            return frozenset()
+        out = set()
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                try:
+                    k = json.loads(line).get("cell_key")
+                except ValueError:
+                    continue
+                if k:
+                    out.add(str(k))
+        return frozenset(out)
+    except Exception:  # noqa: BLE001
+        return frozenset()
+
+
+def _ledger_keys(feedback_root: str, book: str) -> dict[int, set[str]] | None:
+    """身份账 `<feedback>/uid/<册>.jsonl` 里每个 u 曾落在哪些完整格号上（所有历史切分状态的并集）；没有账给 None。只读，按 (大小, mtime) 缓存。"""
+    p = Path(feedback_root) / "uid" / f"{book}.jsonl"
+    try:
+        st = p.stat()
+    except OSError:
+        return None
+    sig = (st.st_size, st.st_mtime_ns)
+    hit = _UID_CACHE.get(str(p))
+    if hit is not None and hit[0] == sig:
+        return hit[1]
+    out: dict[int, set[str]] = {}
+    with open(p, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            try:
+                mp = json.loads(line).get("map")
+            except ValueError:
+                continue
+            if isinstance(mp, dict):
+                for k, u in mp.items():
+                    if isinstance(u, int) and not isinstance(u, bool):
+                        out.setdefault(u, set()).add(str(k))
+    _UID_CACHE[str(p)] = (sig, out)
+    return out
+
+
+def _event_u(e: dict):
+    pl = e.get("payload") or {}
+    u = pl.get("u")
+    if u is None:
+        u = ((e.get("target") or {}).get("anchor") or {}).get("u")
+    return int(u) if isinstance(u, int) and not isinstance(u, bool) else None
+
+
+def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: frozenset = frozenset()) -> None:
     """就地把事件 dict 里的册名（`target.book` 与 `target.key` 第一段）按数值认到本册规范名（`volume_alias.fold_volume`）。
 
     只在读 `text_decision` 的这条路上做，不动表、不进任何 Step 指纹；`target` 先复制再改（原对象是表行缓存里的）。
+    **只对人裁认名**（`payload.level == "human"`，网站读者票 reader＋confirmed 已在还原时记 human）：AI／machine／未确认读者票照旧读不到，只计数。
+    认名前再核两件事（都不认就原样、计数、列出格号）：①u 与 cell_key 指同一格（身份账里这个 u 从没落在这个格号上＝人裁疑投到邻格，
+    汉书 01:37:8:2 例）；②格号不在 `config/volume_fold_hold.jsonl`（人裁字与书文刻形互为异体对，殿本 14 格，不自动换字）。
     认到旧拼写：一册一行日志＋计数（不静默）；同书数值相等的册不止一个（ambiguous）拒认并 error；没有对应册的（unknown）只计数。"""
     from .volume_alias import fold_volume
     t = e.get("target") or {}
@@ -273,34 +339,46 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str) -> None:
     first = key.split(":", 1)[0] if ":" in key else ""
     book = str(t.get("book") or "")
     lvl = (e.get("payload") or {}).get("level")
-    pin = lvl in ("human", "ai")
-    machine = lvl == "machine"            # 机器级旧票（脉经约 990 条册名也写 02…06）：不认名、照旧读不到，只计数（CV4 12-22 定）
+    human = lvl == "human"
     new = dict(t)
     changed = False
     for spelling in {book, first} - {""}:
         canon, st = fold_volume(spelling, names)
         if st == "exact":
             continue
-        if machine and st == "folded":
-            st = "machine_unfolded"
+        ckey = canon + key[len(first):] if spelling == first else key
+        if st == "folded":
+            if not human:
+                st = "nonhuman_unfolded"
+            elif ckey in hold:
+                st = "held"
+            else:
+                u = _event_u(e)
+                lk = _ledger_keys(root, canon) if u is not None else None
+                if lk is not None and u in lk and ckey not in lk[u]:
+                    st = "u_key_mismatch"
         slot = stats.setdefault(st, {})
-        k = (spelling, canon) if st in ("folded", "machine_unfolded") else spelling
-        c = slot.setdefault(k, [0, 0])
+        k = (spelling, canon) if st in ("folded", "nonhuman_unfolded", "held", "u_key_mismatch") else spelling
+        c = slot.setdefault(k, [0, 0, []])
         c[0] += 1
-        c[1] += 1 if pin else 0
-        lk = (root, st, k)
-        if lk not in _FOLD_LOGGED:
-            _FOLD_LOGGED.add(lk)
+        c[1] += 1 if lvl == "human" else 0
+        if st in ("held", "u_key_mismatch") and len(c[2]) < 20 and ckey not in c[2]:
+            c[2].append(ckey)
+        lg = (root, st, k)
+        if lg not in _FOLD_LOGGED:
+            _FOLD_LOGGED.add(lg)
             if st == "folded":
                 _logger.warning("[册名按数值认] 决定表里册名 %s 按数值认作本册 %s（康熙 003/03 类写票拼写不一致；请写入端改用 books/<名>.yaml 的册名）", spelling, canon)
             elif st == "ambiguous":
                 _logger.error("[册名按数值认] 册名 %s 与不止一个册的数值相等，拒认；这些决定读不到（同书两册数值相等要先改册名）", spelling)
+            elif st == "u_key_mismatch":
+                _logger.warning("[册名按数值认] %s→%s 有人裁的 u 与 cell_key 不是同一格（身份账里这个 u 从没落在这个格号上），不认名、待审", spelling, canon)
         if st == "folded":
             if spelling == book:
                 new["book"] = canon
                 changed = True
             if spelling == first:
-                new["key"] = canon + key[len(first):]
+                new["key"] = ckey
                 changed = True
     if changed:
         e["target"] = new
@@ -313,9 +391,10 @@ def volume_fold_report(feedback_root: Path | None = None) -> dict:
     for r in roots:
         for st, d in (_FOLD_STATS.get(r) or {}).items():
             for k, c in d.items():
-                o = out.setdefault(st, {}).setdefault(k, [0, 0])
+                o = out.setdefault(st, {}).setdefault(k, [0, 0, []])
                 o[0] += c[0]
                 o[1] += c[1]
+                o[2] += [x for x in c[2] if x not in o[2]]
     return out
 
 
@@ -332,6 +411,7 @@ def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = Non
         names = ()
     root = str(feedback_root)
     stats = _FOLD_STATS[root] = {}
+    hold = _fold_hold() if names else frozenset()
     seen: set[str] = set()
     out: dict[str, list[tuple[Path, dict]]] = {}
     for f in (decision_files(feedback_root) if files is None else files):
@@ -342,7 +422,7 @@ def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = Non
             seen.add(rid)
             e = row_to_event_dict(row)
             if names:
-                _fold_volume_names(e, names, stats, root)
+                _fold_volume_names(e, names, stats, root, hold)
             out.setdefault(e["batch"], []).append((f, e))
     for v in out.values():
         v.sort(key=lambda fe: (fe[1].get("seq") or 0, fe[1]["id"]))

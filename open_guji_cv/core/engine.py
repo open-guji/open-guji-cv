@@ -1613,7 +1613,17 @@ class Engine:
             self.log("  ⚠ [册名按数值认] 拒认（同书数值相等的册不止一个）：" + "；".join(f"{k} 共 {c[0]} 条（人裁/AI 裁 {c[1]}）" for k, c in sorted(rep["ambiguous"].items())))
         unk = {k: c for k, c in (rep.get("unknown") or {}).items() if c[1]}
         if unk:
-            self.log("  ⚠ [册名对不上] 决定表里有人裁/AI 裁的册名在册 yaml 里找不到、没生效：" + "；".join(f"{k} 共 {c[1]} 条" for k, c in sorted(unk.items())))
+            self.log("  ⚠ [册名对不上] 决定表里有人裁的册名在册 yaml 里找不到、没生效：" + "；".join(f"{k} 共 {c[1]} 条" for k, c in sorted(unk.items())))
+        nh = rep.get("nonhuman_unfolded")
+        if nh:
+            self.log("  ⚠ [册名按数值认] 非人裁级（AI／machine／未确认读者票）册名位数不同、没认名只计数：" + "；".join(f"{a}→{b} {c[0]} 条" for (a, b), c in sorted(nh.items())))
+        for st, title in (("held", "名单点名不换字（异体对等）"), ("u_key_mismatch", "u 与格号不是同一格、不认名待审")):
+            hd = rep.get(st)
+            if hd:
+                self.log(f"  ⚠ [册名按数值认] {title}：" + "；".join(f"{a}→{b} {c[0]} 条（{'、'.join(c[2][:5])}{'…' if len(c[2]) > 5 else ''}）" for (a, b), c in sorted(hd.items())))
+        nv = rep.get("no_shape")
+        if nv:
+            self.log("  ⚠ [人裁读到没能用] 带字的 seg_defect 读者票没取到字、没生效：" + "；".join(f"{k} {c[0]} 条" for k, c in sorted(nv.items())))
 
 
 # worker 进程级状态——每个子进程一份，`_parallel_worker_init` 在进程启动时填好，
