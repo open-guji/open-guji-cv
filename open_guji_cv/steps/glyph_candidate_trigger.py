@@ -22,9 +22,9 @@ WEAK_CHANNELS: frozenset[str] = frozenset({
 })
 
 #: 强通道（反向名单，`post_decide_v2`，CV4 12-22 审：新通道缺省落在触发一侧更稳）：放行靠「3a／库首位与整理本字一致」，最不会被撤库复核。
-#: 依据 12-22 三册 main 包通道分布：match_ref 占放行格的 90–96%，其余通道逐个都在 1.5% 以下；ref_lib／ref_lib_coord／follow_ref 同属整理本一致。
+#: 依据 12-22 三册 main 包通道分布：match_ref 占放行格的 90–96%，其余通道逐个都在 1.5% 以下；ref_lib 等其余整理本一致类通道都不到 0.1%，CV4 12-22 复核后只留 match_ref（seal 金标九成来自殿本、witness3 有错、p_ref 没数据，都不列）。
 #: 要往里加通道，须有该通道放行准确率的数据（decide-bench）并改规则版本号。
-STRONG_CHANNELS: frozenset[str] = frozenset({"match_ref", "ref_lib", "ref_lib_coord", "follow_ref"})
+STRONG_CHANNELS: frozenset[str] = frozenset({"match_ref"})
 
 #: 规则名带版本，写进 `PageCand.trigger.rule`（ai-team 3c规则.md 第十节）。`post_decide_v1`＝未放行＋弱通道（正名单）；`post_decide_v2`＝未放行＋放行通道不在强通道名单里（反向名单，缺省）；
 #: `post_decide_unreleased_v1`＝只要未放行。改规则内容必须换版本号。

@@ -41,8 +41,7 @@ class GlyphFinalStep(Step):
         consumes=("glyph_analyzer", "glyph_match", "glyph_candidate_late"), produces=("glyph_final",),
         optional_consumes=("glyph_near", "cell_traits", "glyph_vis", "glyph_ocr"),
         params=GlyphFinalParams,
-        code_deps=("open_guji_cv.steps.glyph_analyzer", "open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base",
-                   "open_guji_cv.groups.release_gate", "open_guji_cv.clustering.fuse_score"),
+        code_deps=("open_guji_cv.steps.glyph_analyzer", "open_guji_cv.groups.near_methods", "open_guji_cv.groups.near_methods._base", "open_guji_cv.groups.near_methods.cnn_small", "open_guji_cv.groups.near_methods.rr_shape", "open_guji_cv.groups.near_methods.wu_shape", "open_guji_cv.groups.near_methods.hou_shape", "open_guji_cv.groups.near_methods.part_shape", "open_guji_cv.groups.near_methods.pair_shape", "open_guji_cv.groups.near_methods.book_knn", "open_guji_cv.groups.near_methods.near_knn", "open_guji_cv.groups.near_methods.stroke_veto", "open_guji_cv.groups.near_methods.flow_shape", "open_guji_cv.groups.near_methods.pair_clf", "open_guji_cv.groups.near_methods.group_disc", "open_guji_cv.groups.near_methods.family_clf", "open_guji_cv.groups.near_methods.flow_solver", "open_guji_cv.clustering.sim_cnn", "open_guji_cv.clustering.fuse_score", "open_guji_cv.groups.release_gate"),
         enabled_by="enabled",
     )
 
