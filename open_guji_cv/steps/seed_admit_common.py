@@ -21,6 +21,26 @@ from .seed_admit_params import _RARE_REF_COORD_MIN_COV
 _log = logging.getLogger("open_guji_cv.steps.seed_admit")
 
 
+_PIN_GATE_OFF = None
+
+
+def _ai_pin_gated() -> bool:
+    """切分／字形类闸是否管 AI 钉与种子（`GUJI_AI_PIN_GATED=0` 关；量 AI 钉被管后各闸退多少时用）。"""
+    import os
+    return os.environ.get("GUJI_AI_PIN_GATED", "1") != "0"
+
+
+def is_human_ruling(rec, *, cut: bool = False) -> bool:
+    """人裁钉（闸不管）。人裁通道（channel／provenance=human）里混有 AI 钉（level=ai）与种子（seed）——`evidence.pin_level` 分开：
+    `cut=True`（切分／字形类闸：扁条、字框几何、并格、外来墨、印章墨点、笔画、影子模型…，AI 文意看不到）时只有 `human`（或旧产物没有该字段）算人裁，
+    AI 钉与种子照常受管；`cut=False`（形近／异体／分差类闸，正是送去让 AI 判的）人裁通道一律不管，免得退审→再判→再退。"""
+    if rec.provenance != "human" and rec.channel != "human":
+        return False
+    if cut and _ai_pin_gated():
+        return (rec.evidence or {}).get("pin_level") in (None, "human")
+    return True
+
+
 def _demote(rec, by: str) -> None:
     """W5（GUJI-49）：后处理遍把**已放行**格降回待审之前，在 `evidence.demoted_from` 记下放行时的通道与降级遍
     （`{"channel": <放行时 channel>, "by": <遍名>}`，字段格式 Mila 10-14 代定、Eliot 如有异议 10-16 中午前提）。

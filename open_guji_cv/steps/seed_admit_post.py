@@ -59,6 +59,7 @@ from .seed_admit_lanes import (
     _edge_pair_pass,
     _evict_review_pass,
     _follow_ref_pass,
+    _ai_pin_second_pass,
     _ai_veto_pass,
     _iron_near_pair_pass,
     _near_pair_noref_pass,
@@ -462,6 +463,17 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         d_av = _ai_veto_pass(ctx, page, out, ai_veto)
         n_auto -= d_av
         n_review += d_av
+    if p.ai_pin_second_evidence:
+        # AI 钉第二证据闸（降，CV4 12-22，缺省开、不分书）：人裁通道里 level=ai 的钉，字不是库首位／整理本字／坐标对位字（归一后同也算）→ 送审，疑问码 ai_pin_alone
+        _vm = None
+        try:
+            from ..clustering.variants import VariantMap
+            _vm = VariantMap.load(p.variants or None)
+        except Exception:      # 异体表读不到只少一路归一，不拦
+            _vm = None
+        d_ap = _ai_pin_second_pass(ctx, page, out, mmap, amap, _coord_refs(ctx, page, coord_cache), _vm)
+        n_auto -= d_ap
+        n_review += d_ap
     if p.iron_near_pair_gate:
         # 铁证近形对近平手闸（降，CV4 12-22，缺省开、不分书）：iron 放行字与近形对伴字 cov 近平手且整理本不撑放行字 → 送审，疑问码 iron_near_pair
         d_ip = _iron_near_pair_pass(ctx, page, out, mmap_raw, amap, frozenset(frozenset(q) for q in p.iron_near_pair_pairs), p.iron_near_pair_gap, dmap, p.iron_near_pair_ctx_margin,

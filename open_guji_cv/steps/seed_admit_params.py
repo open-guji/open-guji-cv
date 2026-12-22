@@ -1093,6 +1093,11 @@ class SeedAdmitParams(BaseModel):
     缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁、放行字是 一二三丁 且字框形状像框线残段的格退回待审（`_flat_bar_pass`，在字框几何闸之后）：
     框高 <0.10×本侧格高中位数（thin）、本侧列端且 <0.15×（lane_end）、宽 <0.6×格宽中位数（narrow）、宽高比 >9（long_bar）；本侧不足 4 格不判。
     判据全是相对比值，不分书（另有 `thick_bar`：文意通道放行、无整理本字、宽高比 >2.5 且墨比 ≥0.4 的黑条，2026-12-22，001 页下缘黑条被放成「一」）。待审原因归 seg_defect（细分 frame_residue），疑问码 `flat_bar`。回放与误拦数见 `doc/4-定字/扁条闸.md`。"""
+    ai_pin_second_evidence: bool = True
+    """AI 钉第二证据闸（CV4 2026-12-22，CV0 授权；脉经册3／4／5／6 真实重放 AI 钉受切分／字形闸管后退审 14 格，看图 14/14 钉错）。
+    缺省**开**（关写 `false`；缺省不进参数 dump）。人裁通道里 `evidence.pin_level=ai` 的格（level=ai 的 confirm 钉），钉字不是库首位／整理本对位字／坐标对位字
+    （归一后相同也算：`VariantMap.semantic`、登记异体对）就退回待审（`_ai_pin_second_pass`，在 AI 否决闸之后）；整格半格同口径。
+    人裁（human）、级别未知、种子不动。待审原因 X02（`vision_flag`），疑问码 `ai_pin_alone`。"""
     tall_cell_veto: bool = True
     """并格闸（CV4 2026-12-22，CV2 高格候选 349 格：真并 142，仍在放行 16 格＝一格里是两个字、整理本对位只给其中一个）。
     缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁、格高 ≥1.6×本列中位（宽 0.85–1.12×、本列高格 ≤3、无 rule_bar／seal_region／wide_gap／off_center 旗、墨比 ≥0.12）

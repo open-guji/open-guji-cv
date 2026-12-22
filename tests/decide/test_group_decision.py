@@ -291,7 +291,7 @@ _ORDER_BEFORE_P3C = [
     "_review_lanes_pass", "_blank_ink_pass", "_header_formula_pass", "_pua_rule_pass", "_follow_ref_pass", "_edge_pair_pass",
     "_ref_lib_coord_pass", "_ref_topk_pass", "_rare_ref_pass", "_rare_ref_sparse_pass", "_solo_5b_pass", "_char_track_pass", "_ref_lib_5b_veto_pass",
     "_pua_code_pass", "_pua_code_admit_pass", "_vis_ruling_pass", "_wenyi_cache_pass", "_seed_wenyi_pass", "_hou_shape_pass", "_symbol_review_pass", "_symbol_ref_blank_pass", "_symbol_shape_pass",
-    "_near_knn_pass", "_consensus_lib_pass", "_agree_admit_pass", "_stroke_veto_pass", "_pair_form_pass", "_ref_error_pass", "_ref_simplified_pass", "_variant_tie_pass", "_simp_tie_pass", "_ref_diff_hold_pass", "_human_unbound_pass", "_evict_review_pass", "_human_skip_pass", "_ai_veto_pass",   # _ai_veto_pass：CV4 12-21 AI 判不对否决闸（人跳过之后）
+    "_near_knn_pass", "_consensus_lib_pass", "_agree_admit_pass", "_stroke_veto_pass", "_pair_form_pass", "_ref_error_pass", "_ref_simplified_pass", "_variant_tie_pass", "_simp_tie_pass", "_ref_diff_hold_pass", "_human_unbound_pass", "_evict_review_pass", "_human_skip_pass", "_ai_veto_pass", "_ai_pin_second_pass",   # _ai_pin_second_pass：CV4 12-22 AI 钉第二证据闸（AI 否决闸之后）；_ai_veto_pass：CV4 12-21 AI 判不对否决闸（人跳过之后）
     "_iron_near_pair_pass",   # CV4 12-22 铁证近形对近平手闸（AI 否决闸之后、各放行通道之后）
     "_near_pair_noref_pass",   # CV4 12-22 差一横字对无参照闸（紧跟铁证近形对闸）
     "_group_flow_variant_weak_pass",   # CV4 12-22 字组放行异体弱证据闸（铁证近形对闸之后）

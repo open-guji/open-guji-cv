@@ -10,7 +10,7 @@ SGW 001 实测、CV2 高格候选 349 格（真并 142）里仍在放行的真�
 退回待审：doubt `seg_defect`＋`tall_cell`，`evidence.tall_cell` 记判据，`evidence.seg_kind=merged`（manager 已认）。"""
 from __future__ import annotations
 
-from .seed_admit_common import _demote
+from .seed_admit_common import _demote, is_human_ruling
 
 TALL_H = 1.6          # 格高 ≥ 本列正文格高中位数的倍数（CV2 高格候选判据）
 TALL_W = (0.85, 1.12)  # 字宽 / 本列字宽中位数
@@ -59,18 +59,10 @@ def tall_cell_defects(char_cols, admitted: dict[str, str], prior: dict[str, floa
     return out
 
 
-def _human_ruling(rec) -> bool:
-    """人裁钉（不受闸管）。人裁通道（channel／provenance=human）里混有 AI 钉（level=ai）和种子（seed）——`evidence.pin_level` 分开：
-    只有 `human`（或旧产物没有这个字段）才算人裁，AI 钉与种子照常受闸管（CV4 12-22，三国志 02:78:2:5 郡是 AI 文意钉却绕过了所有闸）。"""
-    if rec.provenance != "human" and rec.channel != "human":
-        return False
-    return (rec.evidence or {}).get("pin_level") in (None, "human")
-
-
 def _tall_cell_pass(ctx, page: int, out: list) -> int:
     """并格闸（只降级）。→ 降级格数。已放行、非人裁（AI 钉受管）；读不到 char_index 当没有、不挡收尾。"""
     cand = {rec.id: rec.char for col in out for rec in (col.chars or [])
-            if rec.admit and rec.char and not _human_ruling(rec)}
+            if rec.admit and rec.char and not is_human_ruling(rec, cut=True)}
     if not cand:
         return 0
     try:

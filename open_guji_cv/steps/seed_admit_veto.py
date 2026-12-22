@@ -9,7 +9,7 @@ from . import seed_admit_common as _C
 from ..core.step import RunContext
 from .decide import _opt
 from .seed_admit_common import PatchUnavailable
-from .seed_admit_common import _demote
+from .seed_admit_common import _demote, is_human_ruling
 from .seed_admit_groups import _group_members
 from .seed_admit_groups import _group_variant
 from .seed_admit_groups import _provisional_forms
@@ -92,7 +92,7 @@ def _shadow_veto_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: lis
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if not rec.admit or rec.provenance == "human" or rec.channel == "human":
+            if not rec.admit or is_human_ruling(rec, cut=True):
                 continue
             m = mmap.get(rec.id)
             if m is None:

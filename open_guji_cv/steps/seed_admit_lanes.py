@@ -552,6 +552,57 @@ def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     return n
 
 
+def _ai_pin_second_pass(ctx: RunContext, page: int, out: list, mmap: dict, amap: dict, coord: dict, vmap=None) -> int:
+    """AI 钉第二证据闸（只降级，CV4 2026-12-22，`SeedAdmitParams.ai_pin_second_evidence`，缺省开、不分书）。→ 降级格数。
+
+    人裁通道（`channel=human`）里混着 AI 级钉（`evidence.pin_level=ai`，level=ai 的 confirm，如「AI文意多数放行」「AI 看图」批）：整格定字只凭这一票，
+    不看库、不看整理本。脉经册3／4／5／6 真实重放，经切分／字形闸挡下的 14 个 AI 钉格看图 14/14 是钉错（空格被钉成字、字被钉成别的字）。
+    本闸：AI 钉的字**没有任何第二证据**就退回待审——第二证据＝库首位字、整理本对位字（`amap`）、坐标对位字（`coord`）三者之一与钉字相同，
+    或归一后相同（`VariantMap.semantic` 同、或登记异体对 `is_variant_pair`；码位归一批如 SJ-歸一／sui-revert 因此不误退）；
+    钉字与证据字同属文意字组（己已巳、日曰等）也算有证据（AI 文意钉本是这类格的正路）。整格半格（带 a／b）同口径，不另设条件。
+    **只管 `pin_level=="ai"`**：用户亲手点的、标注页点选、会员票（`human`）、级别未知（`library`／无字段）、种子（`seed`）一律不动。
+    待审原因沿用 X02「看图觉得不对」（`vision_flag`，不新增原因码），疑问码 `ai_pin_alone`，`evidence.ai_pin_alone={char, lib, ref, coord}`。
+    退回后的格不当人裁、不进排除名单：人审能放回。"""
+    from .seed_admit_pick import is_variant_pair
+    from ..groups import wenyi as _wy
+    n = 0
+    hits: list[str] = []
+    wy = [set(cs) for cs in _wy.groups().values()]
+
+    def _same(a: str, b: str) -> bool:
+        if not a or not b:
+            return False
+        if a == b:
+            return True
+        if (a in _JYS and b in _JYS) or any(a in cs and b in cs for cs in wy):
+            return True            # 己已巳、日曰等按文意判的字组：AI 文意钉本就是这类格的正路，不在本闸管（形近错放归「拦住三史异体对和己已巳」线）
+        if vmap is not None and vmap.semantic(a) == vmap.semantic(b):
+            return True
+        return is_variant_pair(a, b)
+
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or not rec.char or rec.channel != "human" or (rec.evidence or {}).get("pin_level") != "ai":
+                continue
+            if "excluded" in (rec.doubts or []):
+                continue
+            m = mmap.get(rec.id)
+            lib = (m.char or (m.candidates[0][0] if m.candidates else "")) if m is not None else ""
+            ref = (amap.get(rec.id) or (None,))[0] or ""
+            crd = coord.get(rec.id) or ""
+            if any(_same(rec.char, x) for x in (lib, ref, crd)):
+                continue
+            rec.evidence = {**(rec.evidence or {}), "ai_pin_alone": {"char": rec.char, "lib": lib or None, "ref": ref or None, "coord": crd or None}}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["vision_flag", "ai_pin_alone"]))
+            _demote(rec, "ai_pin_alone")
+            hits.append(f"{rec.id}「{rec.char}」")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: AI 钉无第二证据 {len(hits)} 格退回待审（doubt vision_flag／ai_pin_alone）：{'；'.join(hits)}")
+    return n
+
+
 def _near_pair_noref_pass(ctx: RunContext, page: int, out: list, amap: dict, pairs: frozenset) -> int:
     """差一横字对无参照闸（只降级，CV4 2026-12-22，CV3 15:31Z 量数；`SeedAdmitParams.near_pair_noref_hold`，缺省开）。→ 降级格数。
 

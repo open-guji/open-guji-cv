@@ -118,6 +118,7 @@ from .seed_admit_lanes import (  # noqa: F401  CV4 整理 PR3c（2026-11-26）�
     _edge_pair_pass,
     _evict_review_pass,
     ref_agree_keep_ids,
+    _ai_pin_second_pass,
     _ai_veto_pass,
     _human_skip_pass,
     _follow_ref_pass,

@@ -14,7 +14,7 @@ from ..utils.gap import is_gap
 from .decide import _opt
 from .seed_admit_common import _LANE_HARD
 from ..core.table_cols import is_table_col
-from .seed_admit_common import _demote
+from .seed_admit_common import _demote, is_human_ruling
 from .seed_admit_params import SeedAdmitParams
 import re
 
@@ -65,7 +65,7 @@ def _jiazhu_uneven_pass(ctx: RunContext, page: int, out: list, mmap: dict | None
         for rec in col.chars or []:
             if rec.sub not in ("a", "b") or not any(a <= rec.slot <= b for a, b in sp):
                 continue
-            if rec.provenance == "human" or rec.channel == "human":
+            if is_human_ruling(rec, cut=True):
                 continue
             if rec.admit and _jiazhu_three_agree(rec, (mmap or {}).get(rec.id), amap or {}, coord or {}):
                 continue                      # 放行字＝库首选＝整理本字：图上有字形证据说这格切对了，不降（第 10 轮 8 列 210 格，11-04）
@@ -101,7 +101,7 @@ def _symbol_review_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: l
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if rec.provenance == "human" or rec.channel == "human":
+            if is_human_ruling(rec, cut=True):
                 continue
             m = mmap.get(rec.id)
             lib_top = getattr(m, "char", None) if m is not None else None
@@ -144,7 +144,7 @@ def _seal_blank_flip(out: list, seal: dict, coord: dict) -> int:
     for col in out:
         for rec in col.chars or []:
             hit = seal.get((col.col, rec.slot, rec.sub or ""))
-            if hit is None or rec.channel == "human" or rec.provenance == "human":
+            if hit is None or is_human_ruling(rec, cut=True):
                 continue
             doubts = set(rec.doubts or [])
             if "excluded" in doubts or "occluded" in doubts:
@@ -330,7 +330,7 @@ def _symbol_ref_blank_pass(p: "SeedAdmitParams", out: list, mmap: dict, coord: d
     for col in out:
         col_cov = sum(1 for r in col.chars or [] if coord.get(r.id) is not None) if p.symbol_ref_gap else 0
         for rec in col.chars or []:
-            if rec.provenance == "human" or rec.channel == "human":
+            if is_human_ruling(rec, cut=True):
                 continue
             ds = {d for d in (rec.doubts or []) if isinstance(d, str)}
             if "occluded" in ds or "excluded" in ds or (rec.evidence or {}).get("occluded"):
@@ -473,7 +473,7 @@ def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: li
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if rec.provenance == "human" or rec.channel == "human":
+            if is_human_ruling(rec, cut=True):
                 continue
             ref = (amap.get(rec.id) or (None,))[0] or coord.get(rec.id)
             if ref and ref not in syms:
@@ -683,7 +683,7 @@ def _seg_box_pass(ctx: RunContext, page: int, out: list, kinds,
     for col in out:
         for rec in col.chars or []:
             why = bad.get(rec.id)
-            if not why or rec.provenance == "human" or rec.channel == "human":
+            if not why or is_human_ruling(rec, cut=True):
                 continue
             ev = {**(rec.evidence or {}), "seg_box": list(why)}
             kind = next((SEG_BOX_KIND[w] for w in why if w in SEG_BOX_KIND), None)
@@ -770,7 +770,7 @@ def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_
     字框形状像框线残段（`flat_bar_defects`）的格退回待审：doubt `seg_defect`＋`flat_bar`（待审原因归 seg_defect，细分 frame_residue），
     `evidence.flat_bar` 记判据。没放行的格不碰。读不到 char_index 就当没有、不挡收尾。"""
     cand = {rec.id for col in out for rec in (col.chars or [])
-            if rec.admit and rec.char and rec.char in chars and rec.provenance != "human" and rec.channel != "human"}
+            if rec.admit and rec.char and rec.char in chars and not is_human_ruling(rec, cut=True)}
     if not cand:
         return 0
     try:
@@ -925,7 +925,7 @@ def table_hold_pass(ctx: RunContext, page: int, res) -> int:
         if not is_table_col(col.col):
             continue
         for rec in col.chars or []:
-            if not rec.admit or rec.provenance == "human" or rec.channel == "human":
+            if not rec.admit or is_human_ruling(rec, cut=True):
                 continue
             _demote(rec, "table_hold")
             rec.evidence = {**(rec.evidence or {}), "table_hold": rec.channel}
@@ -957,7 +957,7 @@ def alt_noref_pass(ctx: RunContext, page: int, res, ref, channels=ALT_NOREF_CHAN
             continue
         for rec in col.chars or []:
             if (not rec.admit or rec.id in have or rec.channel not in channels
-                    or rec.provenance == "human" or rec.channel == "human" or "excluded" in (rec.evidence or {})):
+                    or is_human_ruling(rec, cut=True) or "excluded" in (rec.evidence or {})):
                 continue
             _demote(rec, "alt_noref")
             rec.evidence = {**(rec.evidence or {}), "alt_noref": rec.channel, "seg_kind": "alt_noref"}
@@ -1022,7 +1022,7 @@ def _foreign_hold_pass(ctx: RunContext, page: int, out: list, holds: dict[str, d
     for col in out:
         for rec in col.chars or []:
             f = holds.get(rec.id)
-            if f is None or rec.provenance == "human" or rec.channel == "human":
+            if f is None or is_human_ruling(rec, cut=True):
                 continue
             if rec.id in keep and rec.admit:   # `hold_keep_ref_agree`：机器＝参校且库首位高分，不降（记 evidence，不加 doubt）；keep 是前面算的，中途已被别的闸降掉的格照旧走下面（留 seg_defect 记号）
                 rec.evidence = {**(rec.evidence or {}), "foreign_ink": f, "hold_kept": "foreign_hold"}
@@ -1096,7 +1096,7 @@ def _ink_mark_pass(ctx: RunContext, page: int, out: list, amap: dict,
         for rec in col.chars or []:
             fl = flags.get(rec.id, set())
             doubts = set(rec.doubts or [])
-            if rec.provenance == "human" or rec.channel == "human" or "excluded" in doubts:
+            if is_human_ruling(rec, cut=True) or "excluded" in doubts:
                 continue
             seal = "ink_seal" in fl or "occluded" in doubts
             speck = "ink_speck" in fl and not seal

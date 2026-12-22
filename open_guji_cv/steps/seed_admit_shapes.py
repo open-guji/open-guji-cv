@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from . import seed_admit_common as _C
 from .decide import _opt
+from .seed_admit_common import is_human_ruling
 from .seed_admit_common import (  # noqa: F401
     PatchUnavailable,
     _HOU,
@@ -442,7 +443,7 @@ def _stroke_veto_pass(p, out: list, ctx=None, page: int = 0, patch_missing: dict
     n = 0
     for c in out:
         for r in c.chars or []:
-            if not r.admit or r.provenance == "human" or r.channel == "human":
+            if not r.admit or is_human_ruling(r, cut=True):
                 continue
             gid, gm = sv.group_of(model, r.char or "")
             if gm is None or (gm.get("channels") and r.channel not in gm["channels"]):
