@@ -300,3 +300,12 @@ def test_after_history_rename_twins_and_hold_still_enforced(tmp_path, monkeypatc
     assert human_chars("3", EventLog(fb), stale={}).get("3:33:12:14") == "器"
     assert "cr:9" not in {e["id"] for e in _evs(fb)}
     assert D.volume_fold_report(fb)["held"][("13", "13")][2] == ["13:97:7:14a"]
+
+
+def test_book_written_as_book_id_read_by_key_not_reported_unknown(tmp_path, monkeypatch):
+    """康熙 03 的 36 行用户人裁 book 写成书 ID、格号首段是 03：按格号读，不当「册名对不上」。"""
+    r = _row("evt_H-u:1", "988mhdsvsz", "03:23:8:24", level="human", value="内", u=3)
+    fb = _setup(tmp_path, monkeypatch, ["03"], {"a.jsonl": [r]})
+    ev = _evs(fb)[0]
+    assert ev["target"]["key"] == "03:23:8:24"
+    assert "unknown" not in D.volume_fold_report(fb)
