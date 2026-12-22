@@ -401,16 +401,24 @@ class ColumnGeometryStep(Step):
             # **整页被拒但原图有墨**（2026-12-22 CV2，汉书 14:141、三国志 13:58／18:30）：页级先验定不出（界行探偏、列窗宽度异常列占多数）→ 整页 0 格，
             # 下游只看到「页级未过 L1」，空页与有字页混在一起悄悄进包。这里量列图墨占比，≥ 阈值就在页旗里点明「不是空页」。
             try:
-                fr = []
+                fr, nh = [], []
                 for c in cols:
                     im_ = ctx.image("column_image", column_key(page, c.col))
                     b0_, b1_ = int(c.band[0]), int(c.band[1])
                     sub_ = im_[:, max(0, b0_):max(b0_ + 1, b1_)]
-                    fr.append(float((sub_ < p.ink_threshold).mean()) if sub_.size else 0.0)
+                    ink_ = (sub_ < p.ink_threshold) if sub_.size else None
+                    fr.append(float(ink_.mean()) if ink_ is not None else 0.0)
+                    # 通栏横线道数（表页的特征：每列里一道道横线；正文列里只有「一」类短横，到不了 0.7 列宽）
+                    if ink_ is not None:
+                        full = ink_.mean(axis=1) >= 0.7
+                        nh.append(int((full[1:] & ~full[:-1]).sum() + (1 if full[:1].any() else 0)))
                 if fr and float(np.median(fr)) >= REJECT_INK_FLAG:
+                    why_ = ("列内通栏横线多（median %d 道），疑表页：册配置 page_kinds.table 登记" % int(np.median(nh))
+                            if nh and float(np.median(nh)) >= 3 else
+                            "多半是界行探偏（列数／列宽对不上），查 border_detect 竖线或册配置 expected_cols_pages／vline_overrides")
                     page_flags.append(
                         f"page_rejected_with_ink：整页被闸拒（{page_reject[0]}），但原图有墨（列窗墨占比中位 {float(np.median(fr)):.3f}），"
-                        f"不是空页，整页 0 格；多半是界行探偏（列数／列宽对不上），查 border_detect 竖线或册配置 expected_cols_pages／vline_overrides")
+                        f"不是空页，整页 0 格；{why_}")
             except Exception:  # noqa: BLE001 —— 告警是附带的，量不出不挡闸
                 pass
 
