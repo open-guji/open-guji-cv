@@ -1114,9 +1114,9 @@ class SeedAdmitParams(BaseModel):
     < `iron_near_pair_gap` 且整理本对位字不是放行字 → 退回待审（`_iron_near_pair_pass`，排在各放行通道之后；待审原因归 near_form_guard，疑问码 `iron_near_pair`）。
     只收紧：放→审，不改字、不放行新格。形能分的对（大太、千干）不在清单。抽样与回放数见 ai-team `domain/CV/CV4/康熙03-v0.12.11新放行核查-2026-12-22/`。"""
     near_pair_noref_hold: bool = True
-    """差一横字对无参照闸（CV4 2026-12-22，CV3 15:31Z 量数、协调者转 CV0 定缺省开、全书）：已放行、非人裁、放行字属 `iron_near_pair_pairs`（氏氐、木本、正止、末未）且这格没有整理本对位字的格，
-    不论走哪个通道都退回待审（`_near_pair_noref_pass`，排在 `iron_near_pair_gate` 之后；疑问码 `iron_near_pair`、`evidence.iron_near_pair.noref=true`，原因沿用 near_form_guard，没有新原因码）。
-    起因：康熙03 43:1:17a 止 走 context（ctx_margin 0.87）仍是错放；这几对只差一横，库匹配和文意都分不开。缺省不进参数 dump，写 false 关。"""
+    """差一横字对无参照闸（CV4 2026-12-22，CV3 15:31Z 量数；CV0 18:44Z 定**只管 iron**、缺省开、全书）：已放行、**通道 iron**、非人裁、放行字属 `iron_near_pair_pairs`（氏氐、木本、正止、末未）
+    且这格没有整理本对位字的格退回待审（`_near_pair_noref_pass`，排在 `iron_near_pair_gate` 之后；疑问码 `iron_near_pair`、`evidence.iron_near_pair.noref=true`，原因沿用 near_form_guard，没有新原因码）。
+    起因：康熙宋体细横被入库清边吃掉，库里正／氐／本当主，iron 无整理本时放错：康熙03/04 iron 命中 14 格原图＋文意核全是错放；context／match_solo 命中 9 格全放对，故不管。缺省不进参数 dump，写 false 关。"""
     iron_near_pair_gap: float = 0.005
     """`iron_near_pair_gate` 的 cov 差门槛：放行字比伴字高不到这个值（含伴字更高）就算近平手。"""
     iron_near_pair_pairs: tuple[str, ...] = ("氏氐", "木本", "正止", "末未")
