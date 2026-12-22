@@ -201,3 +201,11 @@ def test_guard_variant_tie_cell_readmitted_by_later_lane_is_held():
     assert not rec.admit and "variant_tie" in rec.doubts and rec.evidence["variant_tie"]["side"] == "guard"
     rec2 = NS(id="x:1:1:2", admit=True, channel="human", char="爲", provenance="human", doubts=[], evidence={}, pending_reason=None)
     assert _variant_tie_pass(SeedAdmitParams(), [NS(chars=[rec2])], {rec2.id: m}, {}, {}) == 0 and rec2.admit      # 人裁不动
+
+
+def test_tie_gap_evidence_marker_only_when_path_used(tmp_path, monkeypatch):
+    """evidence.tie_gap＝原库首位（tie_to_ref 把整理本字提到首位的格），只加证据；没走这条路的格没有这个键。"""
+    r = _run_unsure(tmp_path, monkeypatch, "主", "王", 0.9637, 0.9622, match_ref_tie_gap=0.003)
+    assert r.evidence.get("tie_gap") == "主"
+    r = _run_unsure(tmp_path, monkeypatch, "主", "王", 0.9637, 0.9622)             # 开关关：没有这个键
+    assert "tie_gap" not in r.evidence

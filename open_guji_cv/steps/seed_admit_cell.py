@@ -651,6 +651,8 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
                   "ocr": (o.topk[:3] if o else []),
                   "ctx_margin": (d.margin if d else None),
                   **({"form": form_ev} if form_ev else {}),
+                  # match_ref_tie_gap 路径标记（CV4 12-22，CV3 read_admit 要）：整理本字被 tie_to_ref 提到库首位，这里记原库首位；只加证据、判定不变
+                  **({"tie_gap": r.via.split(":", 1)[1]} if isinstance(r.via, str) and r.via.startswith("tie_ref:") else {}),
                   **({"replaced_form": replaced_form} if replaced_form else {}),
                   **({"approx": apx_ev} if apx_ev else {}),
                   **({"patch_missing": patch_missing[r.id]}
