@@ -459,6 +459,18 @@ def _event_u(e: dict):
     return int(u) if isinstance(u, int) and not isinstance(u, bool) else None
 
 
+def _stamp_follows_u(canon: str, cells) -> bool:
+    """u 现行版恰落在另一格、且本册 yaml 写了 `source_rev`（殿本）：补锚（`_stamp_web_rev`）会让这票跟着 u 走到现格，折叠不拦它、交给补锚；
+    没写 `source_rev` 的册（脉经、康熙、汉书…）没有补锚，票会留在旧格号上，所以照旧不认名。"""
+    if not cells or len(cells) != 1:
+        return False
+    from .event_files import _book_revs
+    try:
+        return _book_revs(canon)[0] is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: dict | None = None,
                        twins: frozenset = frozenset(), hold_required: bool = False) -> None:
     """就地把事件 dict 里的册名（`target.book` 与 `target.key` 第一段）按数值认到本册规范名（`volume_alias.fold_volume`）。
@@ -504,7 +516,7 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: dict | None
                     st = "no_u"
                 else:
                     cur = _ledger_current(root, canon)
-                    if cur is not None and cur.get(u) != {ckey}:
+                    if cur is not None and cur.get(u) != {ckey} and not _stamp_follows_u(canon, cur.get(u)):
                         st = "u_key_mismatch"
         slot = stats.setdefault(st, {})
         k = (spelling, canon) if st in ("folded", "nonhuman_unfolded", "held", "u_key_mismatch", "no_u", "migrated_twin") else spelling
