@@ -208,9 +208,12 @@ def band_refine(ink,ft,fb,x0,x1,hl0):
         y+=P
     return out
 WEAK_T=0.7
-def _weak_demote(ink,hl,j,W,H):
-    """CV2 判据（12-22，89 条弱线逐条看图标定）：score<0.7 且（gap_rel<0.75 或 cross≥0.08）→ 降级为 hl 提示、不当格边界。
-    gap_rel＝线到相邻线最小距离÷本带线距中位数；cross＝沿线每 4px，线上方 5–12px 与下方 6–13px 都有墨的占比。像素按 W/REF_W 缩放。"""
+def _weak_demote(ink,hl,j,W,H,strong=True):
+    """假线判据（12-22；弱线部分 CV2 看 89 条标定，强线部分 CV2 看汉书 11:60／新唐书 12 反馈）：
+    gap_rel＝线到相邻线最小距离÷本带线距中位数；cross＝沿线每 4px，线上方 5–12px 与下方 6–13px 都有墨的占比（线穿字）。
+    - 不看 score：gap_rel<0.1（线挤在一起，大字列里的穿字线）或 cross≥0.2（线整条穿字）→ 降级；
+    - score<0.7 的弱线：gap_rel<0.75 或 cross≥0.08 → 降级（真淡线 gap_rel≥0.97、cross≤0.04）。
+    降级＝只留 hl 作提示（weak:true）、不当格边界。像素按 W/REF_W 缩放。"""
     S=W/REF_W; ys=[l["a"] for l in hl]; l=hl[j]
     nb=[abs(ys[j]-ys[m]) for m in (j-1,j+1) if 0<=m<len(ys)]
     rowh=float(np.median(np.diff(sorted(ys)))) if len(ys)>2 else 0.0
@@ -219,7 +222,11 @@ def _weak_demote(ink,hl,j,W,H):
     a0,a1,b0,b1=[max(1,int(round(v*S))) for v in (5,12,6,13)]; m=a1+2
     ok=(xx>=0)&(xx<W)&(yy>m)&(yy<H-m-b1); yy,xx=yy[ok],xx[ok]
     cross=float(np.mean([ink[y-a1:y-a0,x].any() and ink[y+b0:y+b1,x].any() for y,x in zip(yy,xx)])) if len(yy) else 0.0
-    return gap_rel<0.75 or cross>=0.08
+    if strong and (gap_rel<0.1 or cross>=0.2):
+        return True
+    return l["score"]<WEAK_T and (gap_rel<0.75 or cross>=0.08)
+
+
 def export(g,declared=False):
     """declared＝本页已由 page_kinds 声明为表：页上没有 table 带时（稀疏虚线表）把每条带整条出 band，字不丢；
     有 table 带的混合页里 body 带仍 body（正文列走原流程）。"""
@@ -286,7 +293,7 @@ def export(g,declared=False):
         # 弱线（score<WEAK_T）只作 hl 提示、不当格边界：双行小注行里贴着字基线的假线会把一行小字切成两窗
         if kd=="table":
             for jj,l in enumerate(hl):
-                if l["score"]<WEAK_T and not l.get("interp") and _weak_demote(ink,hl,jj,W,H): l["weak"]=True
+                if not l.get("interp") and _weak_demote(ink,hl,jj,W,H): l["weak"]=True
         core=[l for l in hl if not l.get("weak")]
         ylines=[{"y":lambda x,l=l:l["a"]+(-l["b"])*(x-(W-1-l["xc"]))} for l in core]
         hlfull=hl; hl=core
