@@ -65,13 +65,13 @@ def test_manifest_with_near_groups_is_strict(tmp_path):
 def test_which_base_hint_names_matching_base(tmp_path, monkeypatch):
     ws = _ws(tmp_path)
     have = [i for i in CP.collect(ws, cached=True) if i["root"] == "repo"]
-    man = tmp_path / "b43.json"
+    man = tmp_path / "b50.json"
     man.write_text(json.dumps({"items": have}), encoding="utf-8")
     old = tmp_path / "b42.json"
     old.write_text(json.dumps({"items": [i for i in have if not i["path"].startswith(CP.NEAR_GROUPS_PREFIX)]}),
                    encoding="utf-8")
-    monkeypatch.setattr(CP, "base_versions", lambda w: [42, 43])
-    monkeypatch.setattr(CP, "base_manifest_path", lambda w, v: {42: old, 43: man}[v])
-    assert "b43" in CP._which_base_hint(ws, {})
+    monkeypatch.setattr(CP, "base_versions", lambda w: [42, 50])
+    monkeypatch.setattr(CP, "base_manifest_path", lambda w, v: {42: old, 50: man}[v])
+    assert "b50" in CP._which_base_hint(ws, {})
     monkeypatch.setattr(CP, "base_versions", lambda w: [42])
     assert CP._which_base_hint(ws, {}) == ""        # 只有缺登记表的旧底库：没有可钉的号，不乱指

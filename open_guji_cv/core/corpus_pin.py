@@ -677,7 +677,7 @@ def require_pin_clean(ws: Path | None, version: int, vol: str | None = None) -> 
     ng = [x for x in r["extra"] if x.startswith("repo:" + NEAR_GROUPS_PREFIX)]
     if ng and not _tracks_near_groups(man):
         print(f"  ⚠️  语料库 v{version} 的底库 b{man.get('base')} 清单里没有形近字组登记表（config/near_groups/，"
-              f"b43 起才登记）：这版 cv 的 {len(ng)} 个登记表文件不在承诺里，只提示不拒跑；"
+              f"要升到清单含 near_groups 的底库才登记）：这版 cv 的 {len(ng)} 个登记表文件不在承诺里，只提示不拒跑；"
               f"{_which_base_hint(ws, man) or '升到带登记表的底库后改钉：guji corpus pin --global-ver <新号>'}", file=sys.stderr)
         r = {**r, "extra": [x for x in r["extra"] if x not in ng]}
     if r["extra"]:
