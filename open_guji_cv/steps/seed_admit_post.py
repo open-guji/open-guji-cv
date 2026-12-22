@@ -69,6 +69,7 @@ from .seed_admit_lanes import (
     _ref_diff_hold_pass,
     _ref_error_pass,
     _ref_simplified_pass,
+    _simp_tie_pass,
     _variant_tie_pass,
     _ref_lib_5b_veto_pass,
     _ref_lib_coord_pass,
@@ -411,6 +412,12 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
                                  ctx.book.canonical_char if ctx.book.codepoints else None)
         n_auto -= d_vt
         n_review += d_vt
+    if p.ref_simp_tie_hold:
+        # 库首位是整理本字的简笔俗字不换整理本字（CV4 12-22，缺省开；康熙 03 万→萬、与→與）
+        d_st = _simp_tie_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache),
+                              ctx.book.canonical_char if ctx.book.codepoints else None)
+        n_auto -= d_st
+        n_review += d_st
     if p.ref_diff_hold_channels:
         # 机器≠参校、非同组时这些通道不放行（降，CV4 12-10，缺省空＝不生效；QTW 金标回测，各通道须本书金标回放 ≥30 格 0 错才可不列）
         d_rd = _ref_diff_hold_pass(p, out, mmap_raw, amap or {}, _coord_refs(ctx, page, coord_cache), vmap)

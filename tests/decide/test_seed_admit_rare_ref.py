@@ -220,6 +220,18 @@ def test_rare_ref_variant_hold_param_default_on_and_not_in_dump():
     assert "rare_ref_variant_margin" not in SeedAdmitParams().model_dump()
     assert "rare_ref_variant_hold" in SeedAdmitParams(rare_ref_variant_hold=False).model_dump()
 
+def test_ref_simp_tie_hold_pure_and_param():
+    """库首位是整理本字的简笔形（万→萬、与→與）→命中；整理本字自己是表里的简体、或首位不是它的简笔形→不命中。"""
+    from open_guji_cv.steps.seed_admit_lanes import simp_tie_hit
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+    s2t = {"万": "萬", "与": "與", "无": "無"}
+    assert simp_tie_hit("万", "萬", s2t) and simp_tie_hit("与", "與", s2t)
+    assert not simp_tie_hit("萬", "万", s2t)            # 方向反了（整理本带简体归 ref_simplified_veto）
+    assert not simp_tie_hit("方", "萬", s2t)            # 首位不是它的简笔形
+    assert not simp_tie_hit("万", "万", s2t) and not simp_tie_hit(None, "萬", s2t)
+    assert SeedAdmitParams().ref_simp_tie_hold is True and "ref_simp_tie_hold" not in SeedAdmitParams().model_dump()
+    assert "ref_simp_tie_hold" in SeedAdmitParams(ref_simp_tie_hold=False).model_dump()
+
 
 # ── 影子升级 ─────────────────────────────────────────────────────────────
 class _Stub:

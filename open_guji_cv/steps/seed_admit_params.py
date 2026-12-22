@@ -989,6 +989,13 @@ class SeedAdmitParams(BaseModel):
     variant_tie_gap_witness3: float = 1.0
     """`variant_tie_gap` 的 witness3 通道专用值（CV3 分段抽样：witness3 放整理本字的异体对，分差 ≤0.003／0.003–0.01／0.01–0.03／整理本字掉出前五各段放错都约一半）：
     缺省 1.0＝witness3 不看分差全退（含整理本字掉出候选）；其余写法同 `variant_tie_gap`。缺省值不进参数 dump。"""
+    ref_simp_tie_hold: bool = True
+    """库首位是整理本字的**简笔俗字**时不换成整理本字（CV4 2026-12-22，康熙 03 万→萬 3 格、与→與 1 格，KX 看图确认刻的是万／与）：
+    放行字＝整理本字 `ch`（对位字／坐标字／evidence.ref），库首位 `top`≠`ch` 且 `ref_s2t.tsv`（简→繁 1:1 表）里 `top`→`ch`、`ch` 自己不在表里
+    （刻本通行的简体字表里不收），库判 same 或 unsure 都算 → 退待审（doubt `variant_tie`、`evidence.variant_tie.kind="simp"`）。
+    与 `ref_simplified_veto` 方向相反、互不重叠：那边管「放行字＝整理本字且它是简体」，这边管「放行字是繁体、库首位是它的简笔形」。
+    不碰人裁与 group_flow；书级 `ref_carved_pairs`／`follow_ref` 里的对、书层 `codepoints` 同码的对不动。缺省开（全书通用）；写 false 退回旧行为，缺省不进 dump／指纹。
+    【适用范围】所有书。依据：旧包回放 6 部书 1,000 万放行格里命中约 470 格（0.005%）。"""
     variant_tie_top_gap: float = 0.0
     """`variant_tie_gap` 的另一向（CV4 2026-12-22；缺省 0＝关，缺省值不进参数 dump）：放行字本身就是库首位，但库第二名与它互为异体、cov 只落后 ≤ 本值（库 cov 饱和，首位是噪声）→ 同样退待审，
     doubt `variant_tie`、`evidence.variant_tie.side="top"`。依据：汉书 17:133:2:8 禄／祿 cov 0.9714 对 0.9713，库首位恰好是整理本形，看图应放禄；库首位与整理本字哪个在前都是噪声。

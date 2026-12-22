@@ -1519,6 +1519,47 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
     return n
 
 
+def simp_tie_hit(top: str | None, ch: str | None, s2t: dict) -> bool:
+    """`ref_simp_tie_hold` 的判官：库首位 `top` 是放行字 `ch` 的简笔形（简→繁表里 top→ch），而 `ch` 自己不是表里的简体字。"""
+    return bool(top and ch and top != ch and s2t.get(top) == ch and ch not in s2t)
+
+
+def _simp_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, canon=None) -> int:
+    """`SeedAdmitParams.ref_simp_tie_hold`（缺省开）：整理本字是繁体、库首位是它的简笔俗字（万→萬、与→與）时不放。→ 退回待审的格数。"""
+    from ..utils.ref_script import s2t_table
+    from .seed_admit_common import _parse_follow_ref
+    s2t = s2t_table()
+    carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
+    follow = _parse_follow_ref(getattr(p, "follow_ref", "") or "")
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in ("human", "group_flow"):
+                continue
+            ch = rec.char
+            _er = (rec.evidence or {}).get("ref")
+            refs = {(amap.get(rec.id) or (None,))[0], coord.get(rec.id), _er.get("char") if isinstance(_er, dict) else None}
+            if ch not in refs:
+                continue
+            m = mmap.get(rec.id)
+            cands = list(getattr(m, "candidates", None) or [])
+            if m is None or not cands:
+                continue
+            top, top_v = cands[0]
+            if not simp_tie_hit(top, ch, s2t):
+                continue
+            if frozenset((top, ch)) in carved or follow.get(ch) == top or (canon is not None and canon(top) == canon(ch)):
+                continue
+            _demote(rec, "variant_tie")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
+            rec.evidence = {**(rec.evidence or {}), "variant_tie": {
+                "kind": "simp", "char": ch, "lib_top": top, "cov": round(float(top_v), 4),
+                "channel": (rec.evidence or {}).get("demoted_from", {}).get("channel")}}
+            n += 1
+    return n
+
+
 def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, vmap=None, canon=None) -> int:
     """简体字闸（`SeedAdmitParams.ref_simplified_veto`，缺省开；CV4 2026-12-17，CV0 定修法）。→ 退回待审的格数（换繁体的格仍放行，不计）。
 
