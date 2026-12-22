@@ -36,7 +36,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from ...seg.columns import (Cand, ColumnSpec, blank_mids, check_columns, core_ink, fit_columns, flank_ink,
+from ...seg.columns import (INNER_BAND, Cand, ColumnSpec, blank_mids, check_columns, core_ink, fit_columns, flank_ink,
                             ink_profile, rule_ridges, thin_peaks)
 from .column_pair_merge import line_xs
 from .column_types import classify_columns
@@ -67,11 +67,10 @@ FLOOR_PCT = 20
 DROP_OUTER_HI = 1.6
 #: `drop_max` 重拟时「合格旧线不许动」的容差（px）：劈半页里合格列的旧线本身偏几 px，真界行在 8–14px 外（汉书 12 p44 781→792）
 DROP_KEEP_TOL = 14.0
-#: `only_split_seams`：中缝两侧的半列都窄过这么多（× 列距），两列宽之和落在这个区间（× 列距）
-SEAM_HALF_MAX = 0.8
 #: 新线离旧线这么近（× 列距）就算留下来的（挪了几 px），不算被去掉的中缝
 SEAM_KEEP = 0.25
-SEAM_SUM = (0.8, 1.2)
+#: 外框边距判空：扣掉界行残段（粗框条）两侧这么宽（px）后，列里字墨占比低于 `MIN_INK`
+BAR_HALF = 30
 
 SCORE_FREE, SCORE_FREE_RULE = 2.0, 3.0
 SCORE_GRID, SCORE_GRID_RULE = 1.0, 1.5
@@ -101,17 +100,19 @@ def keeps_good_lines(old, new, bad_cols, tol: float = TOL, ridges=None) -> bool:
 
 
 def only_split_seams(old, new, pitch: float, tol: float | None = None) -> bool:
-    """`drop_max` 重拟只许去掉「劈半列的中缝」：被去掉的旧线必须是内线，且它两侧的旧列都比列距窄（< `SEAM_HALF_MAX`）、
-    两列宽之和≈一列（`SEAM_SUM`）。否则（例：汉书 12 p40 末尾 70px 书口窄条被并进邻列、丢掉一整列正文）不收。"""
+    """`drop_max` 重拟只许去掉「出带列之间的假线」：被去掉的旧线必须是内线，且它两侧的旧列宽都出了内列带
+    （劈半列的中缝两侧都窄，如 118＋89；假线挑在两列之间则两侧都偏宽，如汉书 14 p141 的 290＋288）。
+    两侧有一列宽度合格，就是真线（例：汉书 12 p40 末尾 70px 书口条贴着一列合格的正文列，并掉它会丢一整列正文），不收。"""
     tol = SEAM_KEEP * pitch if tol is None else tol          # 拟合会把留下的线挪几 px～十几 px，不算去掉
+    lo, hi = INNER_BAND
     for i, x in enumerate(old):
         if any(abs(x - y) <= tol for y in new):
             continue
         if i == 0 or i == len(old) - 1:
             return False
-        l, r = x - old[i - 1], old[i + 1] - x
-        if not (max(l, r) < SEAM_HALF_MAX * pitch and SEAM_SUM[0] * pitch <= l + r <= SEAM_SUM[1] * pitch):
-            return False
+        for w in (x - old[i - 1], old[i + 1] - x):
+            if lo <= w / pitch <= hi:
+                return False
     return True
 
 
@@ -248,6 +249,23 @@ def _fit(res, gray, detect_grid, xs, chk, spec: ColumnSpec, ink_threshold: int, 
     new_xs = [c.x for c in chain]
     if drop and not only_split_seams(xs, new_xs, pitch):
         return res, None
+    if drop:
+        # 少线重拟时最外一格若是没有字墨的外框边距（版框外的白边／粗框条，三国志 13:58、18:30 实有 7 列、第 8 格是左外框边距），
+        # 不凑够列数：去掉那条外线，免得多一个空列、列号错位。粗框条是长竖墨线（界行残段），不算字墨
+        def text_ink(a, b):
+            a, b = min(a, b), max(a, b)
+            sel = (px >= a) & (px < b)
+            for r in ridges:
+                sel &= np.abs(px - r) > BAR_HALF
+            return float(prof[sel].mean()) if sel.any() else 0.0
+        while len(chain) > spec.min_cols + 1:
+            if text_ink(chain[0].x, chain[1].x) < MIN_INK:
+                chain = chain[1:]
+            elif text_ink(chain[-2].x, chain[-1].x) < MIN_INK:
+                chain = chain[:-1]
+            else:
+                break
+        new_xs = [c.x for c in chain]
     if n_shared(new_xs, xs) * 2 < len(xs) or (keep_guard and not keeps_good_lines(xs, new_xs, chk.bad, tol=DROP_KEEP_TOL if drop else TOL, ridges=ridges)):
         return res, None
     out = replace(res, verticals=[c.payload[0] for c in chain],
