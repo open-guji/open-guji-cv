@@ -202,3 +202,22 @@ def gap_hints(norm: list[tuple], window: str, ops: list[tuple], book: str, page:
                 continue
             out.append((cid, rc, hyp))
     return out
+
+
+def noref_cols(norm: list[tuple], window: str, ops: list[tuple], *, anchor_min: int = 4, ratio: int = 3, min_cells: int = 4,
+               col_frac: float = 0.75) -> list[int]:
+    """参校本这里没有这段文字的整列（`align_ref.gap_noref`，2026-12-22，CV4，全上古文 001 署名行「烏程嚴可均校輯」）。返回列号。
+
+    缺口区（相邻两个 ≥`anchor_min` 字的 equal 锚之间）载体格数 ≥ `min_cells`、参校窗口字数 ≤ 格数／`ratio`，说明参校本在这一段基本没有对应文字
+    （署名、校者、附注等），不是读字差。一列的格有 ≥ `col_frac`（缺省 3/4，余下的多半是缺口里零星对上的字）落在这样的缺口区里，才算这一列无参照（页首尾只有单侧有锚的不算）。"""
+    anchors = [o for o in ops if o[0] == "equal" and o[2] - o[1] >= anchor_min]
+    inside: set[int] = set()
+    for a, b in zip(anchors, anchors[1:]):
+        q1, q2 = a[2], b[1]
+        n, m = q2 - q1, b[3] - a[4]
+        if n >= min_cells and m * ratio <= n:
+            inside.update(range(q1, q2))
+    by_col: dict[int, list[int]] = {}
+    for i, (col, *_rest) in enumerate(norm):
+        by_col.setdefault(col, []).append(i)
+    return sorted(c for c, ix in by_col.items() if sum(i in inside for i in ix) >= col_frac * len(ix))

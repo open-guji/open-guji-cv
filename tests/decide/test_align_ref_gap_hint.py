@@ -61,3 +61,40 @@ def test_params_default_on_keeps_dump_unchanged():
     assert d2["gap_hint"] is False and "gap_anchor_min" not in d2
     d3 = AlignRefParams(corpus="x", gap_anchor_min=6).model_dump()
     assert d3["gap_anchor_min"] == 6 and "gap_hint" not in d3
+
+
+def _norm_cols(spec):
+    """spec: [(列号, 字串)] → norm 四元组（格号按列内顺序）。"""
+    return [(c, i + 1, "", ch) for c, s in spec for i, ch in enumerate(s)]
+
+
+def test_noref_cols_marks_whole_column_without_reference_text():
+    # 第 2 列「烏程嚴可均校輯」参校本没有，只夹了一个零星字；前后两列是 equal 锚
+    spec = [(1, "天下大亂四起之時"), (2, "烏程嚴可均校輯"), (3, "春秋戰國諸侯並爭")]
+    q = "".join(s for _, s in spec)
+    r = "天下大亂四起之時" + "烏" + "春秋戰國諸侯並爭"
+    assert Z.noref_cols(_norm_cols(spec), r, _ops(q, r)) == [2]
+
+
+def test_noref_cols_needs_anchors_ratio_and_whole_column():
+    spec = [(1, "天下大亂四起之時"), (2, "烏程嚴可均校輯"), (3, "春秋戰國諸侯並爭")]
+    q = "".join(s for _, s in spec)
+    n = _norm_cols(spec)
+    # 参校本有对应的七个字（读字差，不是没有）→ 不标
+    r = "天下大亂四起之時烏程嚴可均校輯春秋戰國諸侯並爭"
+    assert Z.noref_cols(n, r, _ops(q, r)) == []
+    # 这一列夹在页尾（后面没有锚）→ 不标
+    q2 = "天下大亂四起之時烏程嚴可均校輯"
+    assert Z.noref_cols(_norm_cols(spec[:2]), "天下大亂四起之時烏", _ops(q2, "天下大亂四起之時烏")) == []
+    # 缺口区跨到下一列的一部分，该列另一部分是锚 → 只有整列落进去的列才标（此例下一列不是整列）
+    spec2 = [(1, "天下大亂四起之時"), (2, "烏程嚴可均校輯春秋戰國諸侯並爭")]
+    q3 = "".join(s for _, s in spec2)
+    r3 = "天下大亂四起之時" + "春秋戰國諸侯並爭"
+    assert Z.noref_cols(_norm_cols(spec2), r3, _ops(q3, r3)) == []
+
+
+def test_noref_params_default_on_dump_unchanged():
+    assert AlignRefParams(corpus="x").gap_noref is True
+    d = AlignRefParams(corpus="x").model_dump()
+    assert "gap_noref" not in d and "gap_noref_ratio" not in d
+    assert AlignRefParams(corpus="x", gap_noref=False).model_dump()["gap_noref"] is False

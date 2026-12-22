@@ -528,6 +528,13 @@ class AlignRefParams(BaseModel):
     **只作候选**：不写 `chars`／`coord`（位置推断不是读字证据，match_ref／witness3 等跟整理本的通道读不到它）；`ref_hint_dissent` 只在有整理本字的通道放行时读它，
     缺口格没有整理本字，放行集合不变。已有对位字／参校提示的格不动。**缺省开（2026-12-22，CV4）**：没写或写 true 的册参数哈希不变，写 false 才进 dump。
     验证：全上古文 001（38 页 9643 格）新增 258 条提示、放行／字 0 变，看图约 88–93% 是参校本此位字；脉经 4（86 页 15796 格）新增 88 条、放行／字 0 变（待审提示多为异体／异文，候选用）；后汉书 05（103 页，坐标对位）0 条。"""
+    gap_noref: bool = True
+    """参校本没有这段文字的整列标无参照（2026-12-22，CV4，全上古文 001 署名行；做法见 `align_ref_fuzzy.noref_cols`）：缺口区（两侧 ≥`gap_anchor_min` 字 equal 锚）
+    载体格数 ≥4、参校窗口字数 ≤ 格数／`gap_noref_ratio`，且这一列至少 3/4 的格落在这样的缺口区里 → 列号并进 `none_cols`（与册配置列级 none 同口径，manager／cv 待审原因按设计无参照，
+    落 `ref_none_solo` 而不是 S01／S02）。**只改待审原因**：不动 `chars`／`coord`／`ref_hint`，放行集合不变（seed_admit 不读 `none_cols`）。
+    缺省开：没写或写 true 的册参数哈希不变，写 false 才进 dump。依赖 `gap_hint` 同一套锚；`gap_hint` 关时本项仍独立生效。"""
+    gap_noref_ratio: int = 3
+    """`gap_noref`：参校窗口字数 ≤ 载体格数／该值才算参校没有这段。"""
     gap_anchor_min: int = 4
     """`gap_hint`：缺口区两侧贴身 equal 至少几字才信位置对应。"""
     gap_max_len: int = 80
@@ -828,6 +835,12 @@ class AlignRefParams(BaseModel):
                 d.pop(k, None)
         if isinstance(d, dict) and self.edge_noref:
             d.pop("edge_noref", None)
+        if isinstance(d, dict) and self.gap_noref:
+            d.pop("gap_noref", None)
+            if d.get("gap_noref_ratio") == 3:
+                d.pop("gap_noref_ratio", None)
+        elif isinstance(d, dict):
+            d.pop("gap_noref_ratio", None)
         if isinstance(d, dict) and self.gap_hint:
             d.pop("gap_hint", None)
             for k, dv in (("gap_anchor_min", 4), ("gap_max_len", 80)):
@@ -1159,7 +1172,7 @@ class AlignRefStep(Step):
             self._page_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if p.fuzzy_replace and "align_ref" in out:
             self._fuzzy_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
-        if p.gap_hint and "align_ref" in out:
+        if (p.gap_hint or p.gap_noref) and "align_ref" in out:
             self._gap_hint(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if getattr(p, "fill_fingerprint", "") and "align_ref" in out and out["align_ref"].coord:
             from ..utils.ref_script import reference_path
@@ -1189,6 +1202,12 @@ class AlignRefStep(Step):
         if res is None:
             return
         norm, window, ops = res
+        if p.gap_noref:
+            nc = Z.noref_cols(norm, window, ops, anchor_min=p.gap_anchor_min, ratio=p.gap_noref_ratio)
+            if nc:
+                ar.none_cols = sorted(set(ar.none_cols) | set(nc))
+        if not p.gap_hint:
+            return
         have = {c.id for c in ar.chars} | {c.id for c in ar.coord} | set(ar.ref_hint)
         got = Z.gap_hints(norm, window, ops, ctx.book.id, str(page), have, anchor_min=p.gap_anchor_min, max_len=p.gap_max_len)
         if not got:
