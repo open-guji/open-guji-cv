@@ -11,6 +11,10 @@ KEBEN = "open_guji_cv.impl.keben"   # 刻本缺省实现的包名（cv 0.7.0 起
 
 #: 不影响产物、不进指纹的 import：(Step 模块, 被 import 模块) → 理由
 NOT_IN_FP: dict[tuple[str, str], str] = {
+    ("open_guji_cv.gates.border_detect_gate", "open_guji_cv.impl.table.grid"):
+        "表格页格窗口线检（CV1 2026-12-22，doc/formats/table_grid.md）：`border_detect_gate.table_grid` 缺省关，关时本函数不走、参数不进 dump、"
+        "manifest 无 table_grid 键，产物逐字节不变；打开时只对 `page_kinds.table` 点名页出 `table_grid`。线检算法以后改动由该页显式重跑生效"
+        "（表页至今整页跳过、无下游产物），补进 code_deps 会让各册 border_detect_gate 整体过期。",
     ("open_guji_cv.steps.cell_cut", "open_guji_cv.feedback.free_pins"):
         "读 free 版式按列钉子（裁决分片 manual-cells 里 expected.layout=free，cell_cut.col_pins 缺省关）：钉子是人裁数据、同 row_segment 的 manual-cells 不进指纹，"
         "靠该页显式重跑生效；格式检查在 impl.free.free_pin（进 code_deps）。读口模块只做取数（CV2 2026-12-22）。",
