@@ -37,9 +37,10 @@ def test_human_and_other_chars_untouched():
     h = _rec("a:1:1:2", "正", channel="human", prov="human")
     o = _rec("a:1:1:3", "日")
     p = _rec("a:1:1:4", "未", channel="match_solo", prov="match")
+    i = _rec("a:1:1:6", "正", channel="iron", prov="iron")      # iron 另有近形对窄闸，不在这里
     pend = _rec("a:1:1:5", "木", admit=False)
-    n, _ = _run([h, o, p, pend])
-    assert n == 1 and h.admit and o.admit and not p.admit and not pend.admit
+    n, _ = _run([h, o, p, pend, i])
+    assert n == 1 and h.admit and o.admit and not p.admit and not pend.admit and i.admit
 
 
 def test_all_pairs():
