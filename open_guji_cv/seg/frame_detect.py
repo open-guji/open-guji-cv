@@ -51,6 +51,11 @@ class FrameDetectParams(BaseModel):
     recall_mid_cov: float = 0.8
     recall_mid_cov_loose: float = 0.7
     recall_loose_other_cov: float = 0.75
+    recall_x_tol: float = 0.0   # >0：二遍把左右边的搜索窗（缺省 ±12，参考列宽 190 下的 px）放宽到这个值（框相对半行偏位，如 p55「制」单字框左边在 +18）
+    recall_dash: float = 0.0   # >0（recall 开时有效）：补找遍再放宽——中缝竖边覆盖率 ≥ 它（虚线、点线框）就收，且上下边 ≥0.9、四斜角各 ≥0.8 时不要求中缝与上下边的角连成一片（虚线框的角常断）；0＝关（康熙 04 左傳、詩小雅等一整批虚线框原先整框漏检）
+    seam_open: bool = False    # 量每个框两端的竖边是否直通版框线（`Frame.ends`、`frame_open_ends`），据此给 in_frame 记「框口开着」（跨小行续框的片：上片下口开、下片上口开）与跨小行链接 `fid`／`part`；缺省关（关时不进 dump／指纹，产物逐字节同旧）
+    open_recall: bool = True   # `seam_open` 开时，按行段首尾位置补找框口开着的片（单格、短框首轮判据过严：要框帽框底）；False＝只量开合、不补找
+    open_thr: float = 0.8      # 框端两侧竖边（端点上方 3–9 单位一段）覆盖率都不低于它，且框端贴着版框线，算「框口开着」（实测开口端两侧 1.0，封口端至少一侧 ≤0.57）
     geometry: bool = False     # in_frame 里带框几何（书名框八点 `poly`、圈 `circ`，页面右上原点）：校对页据此抹框线；缺省关（关时不进 dump／指纹，产物逐字节同旧）
     manual_cols: bool = False  # 人钉列（manual_cells，走 _roster_crops）也过整列找框抹线；缺省关（关时不进 dump／指纹）
     ring_read: bool = False    # 圈格抹圈后，在封闭词表（一…九、十、增，含十＋个位数的叠写）里读圈内的字，记 in_frame["ring"]（seg.ring_read）。缺省关，关时不进 dump
@@ -68,9 +73,16 @@ class FrameDetectParams(BaseModel):
             d.pop("manual_cols", None)
         if isinstance(d, dict) and not self.geometry:
             d.pop("geometry", None)
-        if isinstance(d, dict) and not self.recall:
-            for k in ("recall", "recall_mid_cov", "recall_mid_cov_loose", "recall_loose_other_cov"):
+        if isinstance(d, dict) and not self.recall_x_tol:
+            d.pop("recall_x_tol", None)
+        if isinstance(d, dict) and not self.seam_open:
+            for k in ("seam_open", "open_thr", "open_recall"):
                 d.pop(k, None)
+        if isinstance(d, dict) and not self.recall:
+            for k in ("recall", "recall_mid_cov", "recall_mid_cov_loose", "recall_loose_other_cov", "recall_dash"):
+                d.pop(k, None)
+        if isinstance(d, dict) and not self.recall_dash:
+            d.pop("recall_dash", None)
         return d
 
 
@@ -84,6 +96,9 @@ class Frame:
     score: float = 0.0
     half: int = 0                      # 0＝左半行，1＝右半行
     weak: bool = False                 # 二遍（`recall`）放宽判据才找到的：框线细淡，误报率比首遍高，标注层不收
+    dash: bool = False                 # `recall_dash` 那一遍（虚线／点线框）才找到的（同时 weak）；多格框才收，下游当「更弱」的框
+    open_rec: str = ""                 # 按行段首尾位置补找的开口片（`seam_open`＋`open_recall`）：'top'＝上口开（接着上一行）、'bottom'＝下口开（接着下一行），另一端封口
+    ends: tuple[bool, bool, tuple[float, float, float, float]] | None = None   # （上口开, 下口开, 上左／上右／下左／下右竖边覆盖率）：`seam_open` 开时才量，见 `frame_open_ends`
 
     def outline(self) -> np.ndarray:
         a, b, c, d = self.ks
@@ -156,6 +171,163 @@ class _Scorer:
         return float((self.C[yb + 1, x] - self.C[ya, x]) / (yb - ya + 1))
 
 
+def _side_line_x(vc: np.ndarray, x: int, ya: int, yb: int, k: float) -> int:
+    """竖边的真线位：在 `x` 左右 9 单位内找覆盖率（`vc`＝竖向闭运算后的墨）最高的一列。"""
+    W = vc.shape[1]
+    best, bx = -1.0, x
+    if yb <= ya:
+        return x
+    for xx in range(max(0, x - int(round(9 * k))), min(W, x + int(round(9 * k)) + 1)):
+        c = float(vc[max(0, ya):yb, xx].mean())
+        if c > best:
+            best, bx = c, xx
+    return bx
+
+
+def _band_cov(vc: np.ndarray, x: int, ya: int, yb: int, k: float) -> float:
+    """竖线位 `x`（±2 单位）在 [ya, yb] 一段里的墨覆盖率最大值。"""
+    H, W = vc.shape
+    ya, yb = max(0, ya), min(H - 1, yb)
+    if yb < ya:
+        return 0.0
+    return max(float(vc[ya:yb + 1, xx].mean()) for xx in range(max(0, x - int(round(2 * k))), min(W, x + int(round(2 * k)) + 1)))
+
+
+def frame_open_ends(b: np.ndarray, f: "Frame", k: float, cb: int, y_lo: int, thr: float) -> tuple[bool, bool, tuple[float, float, float, float]]:
+    """框首／框尾是否「框口开着」（跨小行续框：框线直通版框线、没有框帽框底）。
+
+    封口的框端有斜角（框角切掉的一小段），竖边在离端点 ~15 单位处就拐进斜边，端点上方 3–9 单位的一段竖边至少一侧已不在原位；口开着的端竖边两侧都直通到版框线。
+    故：框端离版框线（顶：框顶 y0 距列顶 45 单位内；底：框底 y1 距列底 `cb` 45 单位内）近，且两侧竖边在端点上方 3–9 单位（底端点＝版框内线那条薄横线，顶端点＝框顶 y0）
+    的覆盖率都 ≥ `thr` 才算开口。不贴版框线的框端不判（返回 False）。返回（上口开, 下口开, 四个覆盖率：上左、上右、下左、下右）。"""
+    import cv2
+    H = b.shape[0]
+    s = lambda v: max(1, int(round(v * k)))    # noqa: E731
+    vc = cv2.morphologyEx(b, cv2.MORPH_CLOSE, np.ones((max(3, s(9)), 1), np.uint8)) > 0
+    ya, yb = f.y0 + s(25), f.y1 - s(25)
+    if yb <= ya:
+        ya, yb = f.y0 + s(10), f.y1 - s(10)
+    xl, xr = _side_line_x(vc, f.x0, ya, yb, k), _side_line_x(vc, f.x1, ya, yb, k)
+    tl = _band_cov(vc, xl, f.y0 + s(3), f.y0 + s(10), k)
+    tr = _band_cov(vc, xr, f.y0 + s(3), f.y0 + s(10), k)
+    top_open = f.y0 <= y_lo + s(45) and min(tl, tr) >= thr
+    bl = br = 0.0
+    bot_open = False
+    if f.y1 >= cb - s(45):
+        # 版框内线（薄横线）：列底上方 6–26 单位内横向墨最多的一行；封口框的底边也压在它上面
+        w0, w1 = f.x0 + s(10), f.x1 - s(10)
+        cands = [(float((b[r, w0:w1] > 0).mean()), r) for r in range(max(0, cb - s(26)), min(H - 1, cb - s(6)))] if w1 > w0 else []
+        yref = max(cands)[1] if cands else f.y1
+        bl = _band_cov(vc, xl, yref - s(9), yref - s(3), k)
+        br = _band_cov(vc, xr, yref - s(9), yref - s(3), k)
+        bot_open = min(bl, br) >= thr
+    return top_open, bot_open, (round(tl, 2), round(tr, 2), round(bl, 2), round(br, 2))
+
+
+def _thin_row(b: np.ndarray, x0: int, x1: int, cb: int, k: float) -> int | None:
+    """版框内线（薄横线）所在行：列底 `cb` 上方 6–26 单位内、框宽范围里横向墨最多的一行。"""
+    H = b.shape[0]
+    s = lambda v: max(1, int(round(v * k)))    # noqa: E731
+    w0, w1 = x0 + s(10), x1 - s(10)
+    if w1 <= w0:
+        return None
+    cands = [(float((b[r, w0:w1] > 0).mean()), r) for r in range(max(0, cb - s(26)), min(H - 1, cb - s(6)))]
+    return max(cands)[1] if cands else None
+
+
+def detect_open_pieces(b: np.ndarray, x_lo: int, x_hi: int, cb: int, k: float, p: FrameDetectParams,
+                       segs: dict, existing: list[Frame]) -> list[Frame]:
+    """按行段首尾位置补找「框口开着」的片（跨小行续框时每行里只见半个框：上一行的下口开、下一行的上口开）。
+    首轮 `detect_shuming` 要求框首有帽、框尾有底（贴列顶列底的才豁免），单格或几格的开口片（廣｜韻 的「韻」、詩小｜雅 的「雅」）会漏。
+    `segs`＝{半行号 0 左／1 右: [{y0: 行段首格顶, y1: 行段尾格底, cuts: [格间界 y…（升序）]}]}。
+    开口在首：从行段首起，往下找最近一个封口（有底边＋两个斜角），两侧竖边一路连贯，首端两侧竖边直通上方（`frame_open_ends` 同法）；
+    开口在尾：从行段尾起往上找最近一个封口（有帽＋斜角），尾端两侧竖边直通下方。已有框盖住的位置不补。"""
+    import cv2
+    S = _Scorer(b, k)
+    H, W = b.shape
+    pitch = _REF_PITCH * k
+    sc = lambda v: max(1, int(round(v * k)))    # noqa: E731
+    ins, step = sc(20), sc(2)
+    ks_range = list(range(sc(8), sc(22), step))
+    vc = cv2.morphologyEx(b, cv2.MORPH_CLOSE, np.ones((max(3, sc(9)), 1), np.uint8)) > 0
+    mid = (x_lo + x_hi) / 2.0
+    cache: dict = {}
+
+    def corner(x, sx, dy):
+        key = (x, sx, dy)
+        if key not in cache:
+            cache[key] = _dbest(S.dd, x, sx, dy, ks_range)
+        return cache[key]
+
+    def covered(half, ya, yb):
+        for f in existing:
+            if f.half == half and min(f.y1, yb) - max(f.y0, ya) > 0.3 * min(f.y1 - f.y0, yb - ya):
+                return True
+        return False
+
+    out: list[Frame] = []
+    for half, segments in segs.items():
+        A, B = (x_lo, mid) if half == 0 else (mid, x_hi)
+        for sg in segments:
+            ys, ye, cuts = int(sg["y0"]), int(sg["y1"]), [int(c) for c in sg["cuts"]]
+            for mode in ("top", "bottom"):
+                cands = ([c for c in cuts if c - ys <= 6 * pitch] + [ye]) if mode == "top" else ([c for c in reversed(cuts) if ye - c <= 6 * pitch] + [ys])
+                hit = None
+                for yc in cands:
+                    ya, yb = (ys, yc) if mode == "top" else (yc, ye)
+                    if yb - ya < 0.6 * pitch:
+                        continue
+                    _dbg = (lambda *a: _DBG_OPEN.append((half, mode, yc) + a)) if _DBG_OPEN is not None else (lambda *a: None)
+                    rows = range(max(0, yc - sc(8)), min(H, yc + sc(8) + 1))
+                    x0 = _side_line_x(vc, int(A), ya + sc(25), yb - sc(25), k) if yb - ya > 2 * sc(25) else _side_line_x(vc, int(A), ya + sc(8), yb - sc(8), k)
+                    x1 = _side_line_x(vc, int(B), ya + sc(25), yb - sc(25), k) if yb - ya > 2 * sc(25) else _side_line_x(vc, int(B), ya + sc(8), yb - sc(8), k)
+                    if not (0.8 * pitch <= x1 - x0 <= 1.2 * pitch):
+                        _dbg("width", x0, x1)
+                        continue
+                    if mode == "top":
+                        edge, (c1, k1), (c2, k2) = None, corner(x0, 1, -1), corner(x1, -1, -1)       # 封口＝底：左下、右下斜角
+                    else:
+                        edge, (c1, k1), (c2, k2) = None, corner(x0, 1, 1), corner(x1, -1, 1)          # 封口＝帽：左上、右上斜角
+                    best = None
+                    for r in rows:
+                        e = S.hcov(r, x0 + ins, x1 - ins)
+                        if e >= p.edge_cov and min(c1[r], c2[r]) >= p.short_corner and c1[r] + c2[r] >= 1.0:
+                            sc_ = float(e + c1[r] + c2[r])
+                            if best is None or sc_ > best[0]:
+                                best = (sc_, r)
+                    if best is None:
+                        _dbg("closure", x0, x1, [(r, round(float(S.hcov(r, x0 + ins, x1 - ins)), 2), round(float(c1[r]), 2), round(float(c2[r]), 2)) for r in rows][::4])
+                        continue
+                    r = best[1]
+                    top_y, bot_y = (ys, r) if mode == "top" else (r, ye)
+                    lef = S.vcov(x0, top_y + ins, bot_y - ins) if bot_y - top_y > 2 * ins else S.vcov(x0, top_y, bot_y)
+                    rig = S.vcov(x1, top_y + ins, bot_y - ins) if bot_y - top_y > 2 * ins else S.vcov(x1, top_y, bot_y)
+                    if min(lef, rig) < p.side_cov:
+                        _dbg("sides", round(lef, 2), round(rig, 2), r)
+                        continue
+                    # 开口端：竖边直通（首端：框首上方 3–10 单位；尾端：版框内线或行段尾上方 3–9 单位）
+                    hh = float(sg.get("h", pitch))
+                    if mode == "top":      # 首格顶下 0.05–0.35 格高一段：两侧竖边都在
+                        c0 = float(sg.get("c0", ys))
+                        oc = min(_band_cov(vc, x0, int(c0 + 0.05 * hh), int(c0 + 0.35 * hh), k), _band_cov(vc, x1, int(c0 + 0.05 * hh), int(c0 + 0.35 * hh), k))
+                    else:                  # 尾格底上 0.05–0.35 格高一段；贴列底的看版框内线上方
+                        c1 = float(sg.get("c1", ye))
+                        yref = _thin_row(b, x0, x1, cb, k) if ye >= cb - sc(60) else None
+                        yb0, yb1 = (yref - sc(9), yref - sc(3)) if yref is not None else (int(c1 - 0.35 * hh), int(c1 - 0.05 * hh))
+                        oc = min(_band_cov(vc, x0, yb0, yb1, k), _band_cov(vc, x1, yb0, yb1, k))
+                    if oc < p.open_thr:
+                        _dbg("open", round(oc, 2), r)
+                        continue
+                    hit = (x0, top_y, x1, bot_y, (0, 0, int(k1[r]), int(k2[r])) if mode == "top" else (int(k1[r]), int(k2[r]), 0, 0), round(float(best[0] + lef + rig), 2))
+                    break
+                if hit is None:
+                    continue
+                x0, ty, x1, by, kk, tot = hit
+                if covered(half, ty, by) or any(f.half == half and min(f.y1, by) - max(f.y0, ty) > 0.3 * min(f.y1 - f.y0, by - ty) for f in out):
+                    continue
+                out.append(Frame(x0=x0, y0=ty, x1=x1, y1=by, ks=kk, score=tot, half=half, open_rec=mode))
+    return out
+
+
 def _dcol(dd: np.ndarray, x: int, c: int, dx: int, dy: int) -> np.ndarray:
     """对所有 y：从 (x, y) 起按 (dx,dy) 走的墨覆盖率（只量斜角中段）。"""
     H, W = dd.shape
@@ -192,6 +364,7 @@ def _dbest(dd, x, sx, dy, ks):
 
 
 _DBG_FOUND: list | None = None     # 调试：收集所有通过判据的候选（只给离线分析用）
+_DBG_OPEN: list | None = None     # 调试：补找开口片每个候选的取舍原因（只给离线分析用）
 _DBG: tuple | None = None     # 调试：(y0下,y0上,y1下,y1上,x0下,x0上) 区间内的候选打印各判据（只给离线分析用）
 
 
@@ -204,14 +377,14 @@ def _max_run(a: np.ndarray) -> int:
 
 
 def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb: int, k: float,
-                   p: FrameDetectParams) -> list[Frame]:
+                   p: FrameDetectParams, x_tol: float = 12) -> list[Frame]:
     """列图二值图 `b`（墨＝255）上找书名框。`x_lo/x_hi`＝列格左右缘，`y_lo/y_hi`＝框帽可出现的 y 范围，`cb`＝列底。"""
     import cv2
     S = _Scorer(b, k)
     H, W = b.shape
     pitch = _REF_PITCH * k
     sc = lambda v: max(1, int(round(v * k)))    # noqa: E731
-    tol, ins, step = sc(12), sc(20), sc(2)
+    tol, ins, step = sc(x_tol), sc(20), sc(2)
     ks_range = list(range(sc(8), sc(22), step))
     q = max(sc(8), int(0.3 * pitch))
     mid = (x_lo + x_hi) / 2.0
@@ -313,6 +486,11 @@ def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb
                         sm, so = (sr, sl) if hi_ == 0 else (sl, sr)
                         eb = y1 >= cb - sc(25) or mcorner(y1, True)
                         et = y0 <= y_lo + sc(25) or mcorner(y0, False)
+                        if p.recall_dash > 0:         # 虚线放宽：中缝覆盖率落在放宽区间的只收多格框（单格短框证据太少，字笔画易拼出假框）
+                            if ms[i] < p.recall_mid_cov_loose and y1 - y0 < 1.3 * pitch:
+                                continue
+                            if top[y0] >= 0.9 and bot[i] >= 0.9 and min(tl[y0], tr[y0], bl[y1], br[y1]) >= 0.8 and y1 - y0 >= 1.3 * pitch:
+                                eb = et = True    # 上下边与四角都强，中缝角断开不拦
                         if _DBG and _DBG[0] <= y0 <= _DBG[1] and _DBG[2] <= y1 <= _DBG[3] and _DBG[4] <= x0 <= _DBG[5]:
                             print('dbg', x0, x1, y0, y1, 'eb', eb, 'et', et, 'endok', endok, 'begok', begok, 'sm', round(sm, 2), 'so', round(so, 2), 'gi', round(gi, 2))
                         if y1 - y0 < 1.3 * pitch and not (eb and et):
@@ -369,6 +547,8 @@ def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb
               for i, kk in enumerate(keep) if i not in drop]
     if p.split_inner:
         frames = [g for fr in frames for g in _split_inner(fr, S, corner, pitch, ins, p)]
+    if p.seam_open:
+        frames = [dataclasses.replace(f, ends=frame_open_ends(b, f, k, cb, y_lo, p.open_thr)) for f in frames]
     return frames
 
 
@@ -536,7 +716,7 @@ def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: flo
 
 
 def detect_column(img: np.ndarray, x_lo: float, x_hi: float, y_lo: float, y_hi: float,
-                  p: FrameDetectParams) -> Detection:
+                  p: FrameDetectParams, open_segs: dict | None = None) -> Detection:
     """列图 `img`（灰度或彩色，白底黑字）→ 框与圈、要抹的像素。`x_lo/x_hi`＝格左右缘，`y_lo/y_hi`＝列的有字范围（框帽的 y 范围按它放）。"""
     g = _gray(img)
     H, W = g.shape
@@ -547,13 +727,26 @@ def detect_column(img: np.ndarray, x_lo: float, x_hi: float, y_lo: float, y_hi: 
     det = Detection()
     cb = int(min(H - 1, y_hi))
     if p.shuming:
-        det.frames = detect_shuming(b, int(round(x_lo)), int(round(x_hi)), int(max(0, y_lo - 10 * k)), int(max(0, y_hi - 20 * k)), cb, k, p)
+        p1 = p.model_copy(update={"recall_dash": 0.0}) if p.recall_dash > 0 else p      # 虚线放宽只在补找遍
+        det.frames = detect_shuming(b, int(round(x_lo)), int(round(x_hi)), int(max(0, y_lo - 10 * k)), int(max(0, y_hi - 20 * k)), cb, k, p1)
         if p.recall:
-            p2 = p.model_copy(update={"mid_cov": p.recall_mid_cov, "mid_cov_loose": p.recall_mid_cov_loose, "loose_other_cov": p.recall_loose_other_cov})
-            for f2 in detect_shuming(b, int(round(x_lo)), int(round(x_hi)), int(max(0, y_lo - 10 * k)), int(max(0, y_hi - 20 * k)), cb, k, p2):
-                if not any(min(f2.x1, f1.x1) - max(f2.x0, f1.x0) > 0.5 * (f2.x1 - f2.x0) and min(f2.y1, f1.y1) - max(f2.y0, f1.y0) > 0.3 * min(f2.y1 - f2.y0, f1.y1 - f1.y0)
-                           for f1 in det.frames):
-                    det.frames.append(dataclasses.replace(f2, weak=True))
+            p2 = p.model_copy(update={"mid_cov": p.recall_mid_cov, "mid_cov_loose": p.recall_mid_cov_loose, "loose_other_cov": p.recall_loose_other_cov, "recall_dash": 0.0})
+            passes = [p2]
+            if p.recall_dash > 0:      # 虚线放宽单独再跑一遍，只补前面都没找到的（不动前两遍的结果）
+                passes.append(p2.model_copy(update={"mid_cov_loose": min(p.recall_mid_cov_loose, p.recall_dash),
+                                                   "loose_other_cov": min(p.recall_loose_other_cov, p.recall_dash), "recall_dash": p.recall_dash}))
+            for pp in passes:
+                for f2 in detect_shuming(b, int(round(x_lo)), int(round(x_hi)), int(max(0, y_lo - 10 * k)), int(max(0, y_hi - 20 * k)), cb, k, pp, p.recall_x_tol if p.recall_x_tol > 0 else 12):
+                    if not any(min(f2.x1, f1.x1) - max(f2.x0, f1.x0) > 0.5 * (f2.x1 - f2.x0) and min(f2.y1, f1.y1) - max(f2.y0, f1.y0) > 0.3 * min(f2.y1 - f2.y0, f1.y1 - f1.y0)
+                               for f1 in det.frames):
+                        det.frames.append(dataclasses.replace(f2, weak=True, dash=pp.recall_dash > 0))
+    if p.shuming and p.seam_open and p.open_recall and open_segs:
+        extra = detect_open_pieces(b, int(round(x_lo)), int(round(x_hi)), cb, k, p, open_segs, det.frames)
+        if extra:
+            def _ends(f):
+                t, bt, v = frame_open_ends(b, f, k, cb, int(max(0, y_lo - 10 * k)), p.open_thr)
+                return (t or f.open_rec == "top", bt or f.open_rec == "bottom", v)      # 补找时已按开口端验过竖边直通，开合按构造记
+            det.frames = det.frames + [dataclasses.replace(f, ends=_ends(f)) for f in extra]
     if p.circle:
         det.circles = detect_circles(g, b, k, p)
     if det.frames or det.circles:

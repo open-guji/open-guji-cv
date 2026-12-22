@@ -111,3 +111,77 @@ def test_recall_is_superset_and_marks_only_added_weak():
     b = detect_column(g, 0, 190, 0, g.shape[0], FrameDetectParams(circle=False, recall=True))
     assert [(f.x0, f.y0, f.x1, f.y1) for f in b.frames[:len(a.frames)]] == [(f.x0, f.y0, f.x1, f.y1) for f in a.frames]
     assert not any(f.weak for f in a.frames) and len(b.frames) == len(a.frames)
+
+
+def test_recall_x_tol_hidden_when_off_and_only_widens_second_pass():
+    """recall_x_tol 缺省 0：不进 dump；开了才出现。偏位框（左边偏出半行中线 ±12 以外）只有二遍放宽窗口才找得到，找到的标 weak。"""
+    assert "recall_x_tol" not in FrameDetectParams(recall=True).model_dump()
+    assert FrameDetectParams(recall=True, recall_x_tol=20).model_dump()["recall_x_tol"] == 20
+    g, _ = _col(n=3)
+    a = detect_column(g, 0, 190, 0, g.shape[0], FrameDetectParams(circle=False, recall=True))
+    b = detect_column(g, 0, 190, 0, g.shape[0], FrameDetectParams(circle=False, recall=True, recall_x_tol=20))
+    assert [(f.x0, f.y0, f.x1, f.y1) for f in b.frames[:len(a.frames)]] == [(f.x0, f.y0, f.x1, f.y1) for f in a.frames]
+    assert not any(f.weak for f in b.frames[:len(a.frames)])
+
+
+# ---- seam_open / recall_dash / link_frames（CV2 2026-12-21，殿本康熙字典跨列书名框、虚线框）----
+
+def test_recall_dash_off_by_default_and_gives_same_dump():
+    p = FrameDetectParams(circle=False, recall=True)
+    assert "recall_dash" not in p.model_dump() and "seam_open" not in p.model_dump() and "open_thr" not in p.model_dump()
+    p2 = FrameDetectParams(circle=False, recall=True, recall_dash=0.6, seam_open=True)
+    assert p2.model_dump()["recall_dash"] == 0.6 and p2.model_dump()["seam_open"] is True
+
+
+def test_recall_dash_never_loses_frames_found_without_it():
+    g, _ = _col()
+    base = detect_column(g, 0, 190, 0, g.shape[0], FrameDetectParams(circle=False, recall=True))
+    dash = detect_column(g, 0, 190, 0, g.shape[0], FrameDetectParams(circle=False, recall=True, recall_dash=0.6))
+    assert [(f.x0, f.y0, f.x1, f.y1) for f in base.frames] == [(f.x0, f.y0, f.x1, f.y1) for f in dash.frames]
+
+
+def test_recall_dash_no_frame_no_false_positive():
+    g, _ = _col(frame=False)
+    d = detect_column(g, 0, 190, 0, g.shape[0], FrameDetectParams(circle=False, recall=True, recall_dash=0.6))
+    assert not d.frames
+
+
+def test_link_frames_chains_open_pieces_in_reading_order():
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.cell_shrink import link_frames
+
+    def rec(slot, sub, in_frame):
+        return NS(slot=slot, sub=sub, in_frame=in_frame)
+
+    def fr(group, pos, n, **kw):
+        return {"kind": "shuming", "group": group, "pos": pos, "n": n, **kw}
+    # 第 1 列 a 行尾两格（下口开）→ b 行头两格（上口开）：同一个框；第 2 列 a 行头一格有帽（独立框）
+    a1, a2 = rec(23, "a", fr(0, 0, 2, bottom_open=True)), rec(24, "a", fr(0, 1, 2, bottom_open=True))
+    b1, b2 = rec(1, "b", fr(1, 0, 2, top_open=True)), rec(2, "b", fr(1, 1, 2, top_open=True))
+    c1 = rec(1, "a", fr(0, 0, 1))
+    pad = [rec(i, "a", None) for i in range(1, 23)]
+    cols = [NS(ok=True, col=1, chars=pad + [a1, a2, b1, b2]), NS(ok=True, col=2, chars=[c1])]
+    link_frames(cols)
+    assert a1.in_frame["fid"] == a2.in_frame["fid"] == b1.in_frame["fid"] == b2.in_frame["fid"]
+    assert [a1.in_frame["part"], b1.in_frame["part"]] == [0, 1] and a1.in_frame["parts"] == 2
+    assert c1.in_frame["fid"] != a1.in_frame["fid"] and c1.in_frame["parts"] == 1 and "cont" not in c1.in_frame
+
+
+def test_link_frames_marks_dangling_open_end():
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.cell_shrink import link_frames
+    last = NS(slot=24, sub="a", in_frame={"kind": "shuming", "group": 0, "pos": 0, "n": 1, "bottom_open": True})
+    first_b = NS(slot=1, sub="b", in_frame=None)
+    link_frames([NS(ok=True, col=1, chars=[NS(slot=1, sub="a", in_frame=None), last, first_b])])
+    assert last.in_frame["cont"] == "next" and last.in_frame["parts"] == 1
+    assert "pgedge" not in last.in_frame              # 下一行（b 行头）在页内，不是页边
+
+
+def test_link_frames_marks_page_edge():
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.cell_shrink import link_frames
+    head = NS(slot=1, sub="a", in_frame={"kind": "shuming", "group": 0, "pos": 0, "n": 1, "top_open": True})
+    tail = NS(slot=24, sub="b", in_frame={"kind": "shuming", "group": 0, "pos": 0, "n": 1, "bottom_open": True})
+    link_frames([NS(ok=True, col=1, chars=[head, NS(slot=2, sub="a", in_frame=None)]), NS(ok=True, col=2, chars=[NS(slot=1, sub="b", in_frame=None), tail])])
+    assert head.in_frame["cont"] == "prev" and head.in_frame["pgedge"] == "prev"
+    assert tail.in_frame["cont"] == "next" and tail.in_frame["pgedge"] == "next"

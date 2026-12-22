@@ -518,6 +518,155 @@ def straddle_patch(ctx: RunContext, page: int, cells: PageCells, col: int, slot:
     return patch, (float(W - 1 - lx1), float(ly0), float(W - 1 - lx0), float(ly1))
 
 
+def _open_segments(pairs: list) -> dict:
+    """`detect_column` 补找开口片用：把本列夹注格按 a／b 行（a＝右行＝半行 1，b＝左行＝半行 0）分行段（被字头大字隔开的各段各算一段），
+    给每段首格顶、尾格底和段内格间界 y（列图坐标）。"""
+    out: dict = {0: [], 1: []}
+    for sub, half in (("a", 1), ("b", 0)):
+        cs = sorted((i.bbox for i, _ in pairs if getattr(i, "sub", None) == sub), key=lambda b: b[1])
+        if len(cs) < 1:
+            continue
+        hs = sorted(b[3] - b[1] for b in cs)
+        h = max(8.0, hs[len(hs) // 2])
+        seg = [cs[0]]
+        for b in cs[1:]:
+            if b[1] - seg[-1][3] > 0.8 * h:
+                out[half].append(_seg_of(seg, h))
+                seg = [b]
+            else:
+                seg.append(b)
+        out[half].append(_seg_of(seg, h))
+    return out
+
+
+def _seg_of(seg: list, h: float) -> dict:
+    return {"y0": float(seg[0][1]) - 0.1 * h, "y1": float(seg[-1][3]) + 0.1 * h, "c0": float(seg[0][1]), "c1": float(seg[-1][3]), "h": float(h),
+            "cuts": [(seg[j][3] + seg[j + 1][1]) / 2.0 for j in range(len(seg) - 1)]}
+
+
+def _reading_lines(out: list) -> list[tuple[int, int, str, list]]:
+    """一页逐列字格按阅读序排成「行」：每列先右行 a 后左行 b；列内被大字格（无 a／b、不在书名框里）隔开的各段各自一对。
+    返回 [(列号, 段号, 'a'|'b', [CharRec…按格位序])]。框里的阔格（无 a／b 但在书名框内，如 禮春官 的「禮」）算后面那段 a 行的头。"""
+    lines: list[tuple[int, int, str, list]] = []
+    for cc in out:
+        if not cc.ok:
+            continue
+        recs = sorted(cc.chars, key=lambda r: (r.slot, r.sub or ""))
+        seg, cur = 0, {"a": [], "b": []}
+        segs: list[tuple[int, dict]] = []
+        for r in recs:
+            if not r.sub:
+                f = r.in_frame
+                if f and f.get("kind") == "shuming":
+                    cur["a"].append(r)
+                    continue
+                segs.append((seg, cur))
+                seg, cur = seg + 1, {"a": [], "b": []}
+            else:
+                cur["a" if r.sub == "a" else "b"].append(r)
+        segs.append((seg, cur))
+        for sg, d in segs:
+            if d["a"]:
+                lines.append((cc.col, sg, "a", d["a"]))
+            if d["b"]:
+                lines.append((cc.col, sg, "b", d["b"]))
+    return lines
+
+
+def link_frames(out: list) -> None:
+    """跨小行续框的页级链接（`frame_detect.seam_open`，CV2 2026-12-21）：殿本康熙字典的书名框跨一行时（a 行尾接同列 b 行头，b 行尾接下一列 a 行头）
+    被拆在两行里，每行各认成一个框（`group` 按列编、互不相识）。这里按阅读序把「下口开着」的行尾片和紧接着的「上口开着」的下一行行首片接起来：
+    给书名框每个片补 `fid`（本页第几个框，续框的各片同号）、`part`（本框第几片，0 起）、`parts`（本框共几片）；只有一头、另一头没找到的片补 `cont`（'next'／'prev'，
+    框口开着但没接上，下游可挂待审）。`pos`／`n`／`group` 仍是片内的，不动。"""
+    lines = _reading_lines(out)
+    pieces: list[list] = []                # 按阅读序的片：[该片各格 CharRec]
+    for li, (_c, _s, _sub, recs) in enumerate(lines):
+        cur: list = []
+        for r in recs:
+            f = r.in_frame
+            if f and f.get("kind") == "shuming":
+                if cur and cur[-1].in_frame.get("group") == f.get("group") and cur[-1].in_frame is not None:
+                    cur.append(r)
+                    continue
+                if cur:
+                    pieces.append(cur)
+                cur = [r]
+            else:
+                if cur:
+                    pieces.append(cur)
+                cur = []
+        if cur:
+            pieces.append(cur)
+    if not pieces:
+        return
+    # 每个片所在的行号 → 行首片、行尾片
+    line_of: dict[int, int] = {}
+    for li, (_c, _s, _sub, recs) in enumerate(lines):
+        for r in recs:
+            line_of[id(r)] = li
+    first_piece: dict[int, int] = {}
+    last_piece: dict[int, int] = {}
+    for pi, pc in enumerate(pieces):
+        li = line_of[id(pc[0])]
+        recs = lines[li][3]
+        if pc[0] is recs[0]:
+            first_piece[li] = pi
+        if pc[-1] is recs[-1]:
+            last_piece[li] = pi
+    nxt: dict[int, int] = {}
+    for li in range(len(lines) - 1):
+        a, b = lines[li], lines[li + 1]
+        wrap = (a[0] == b[0] and a[1] == b[1] and a[2] == "a" and b[2] == "b") or (a[0] != b[0] and a[2] == "b" and b[2] == "a")
+        if not wrap:
+            continue
+        pi, qi = last_piece.get(li), first_piece.get(li + 1)
+        if pi is None or qi is None:
+            continue
+        if pieces[pi][-1].in_frame.get("bottom_open") and pieces[qi][0].in_frame.get("top_open"):
+            nxt[pi] = qi
+    has_prev = set(nxt.values())
+    fid = 0
+    chain_of: dict[int, tuple[int, int]] = {}
+    for pi in range(len(pieces)):
+        if pi in has_prev:
+            continue
+        chain = [pi]
+        while chain[-1] in nxt:
+            chain.append(nxt[chain[-1]])
+        for part, pj in enumerate(chain):
+            chain_of[pj] = (fid, part, len(chain))
+        fid += 1
+    for pi, pc in enumerate(pieces):
+        # 框口开合只对行首片的上端、行尾片的下端有意义；片在行中间时量出来的开合是巧合，不留
+        li0, li1 = line_of[id(pc[0])], line_of[id(pc[-1])]
+        if pc[0] is not lines[li0][3][0]:
+            pc[0].in_frame.pop("top_open", None)
+            for r in pc:
+                r.in_frame.pop("top_open", None)
+        if pc[-1] is not lines[li1][3][-1]:
+            for r in pc:
+                r.in_frame.pop("bottom_open", None)
+        f_id, part, parts = chain_of[pi]
+        for r in pc:
+            r.in_frame["fid"] = f_id
+            r.in_frame["part"] = part
+            r.in_frame["parts"] = parts
+        if parts == 1:
+            ends = []
+            if pc[0].in_frame.get("top_open") and pc[0] is lines[line_of[id(pc[0])]][3][0]:
+                ends.append("prev")
+            if pc[-1].in_frame.get("bottom_open") and pc[-1] is lines[line_of[id(pc[-1])]][3][-1]:
+                ends.append("next")
+            if ends:
+                for r in pc:
+                    r.in_frame["cont"] = ends if len(ends) > 1 else ends[0]
+                # 开口片在本页第一行的头（prev）／最后一行的尾（next）：框接着上一页／下一页，页内接不上；由 manager 按相邻页的 pgedge 跨页合框（cv 不读邻页，产物不依赖邻页）
+                edge = [e for e in ends if (e == "prev" and li0 == 0) or (e == "next" and li1 == len(lines) - 1)]
+                if edge:
+                    for r in pc:
+                        r.in_frame["pgedge"] = edge if len(edge) > 1 else edge[0]
+
+
 def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, padding_ratio: float) -> None:
     """骑线字（Step3 `straddle_merge` 的格旗）：右列那格换成整字字块、外接框；左列那格记空、不出字块（就地改 `out`）。"""
     recs = {(c.col, r.slot): r for c in out for r in c.chars if not r.sub}
@@ -1711,8 +1860,9 @@ class CellShrinkStep(Step):
                 wide = wide_gray_column(ctx.luma_page(page), mapper, w, h, pad)
         except Exception:  # noqa: BLE001 —— 原图／映射取不到就退回列图
             wide = None
+        open_segs = _open_segments(pairs) if (fp.seam_open and fp.open_recall) else None
         if wide is not None:
-            det = detect_column(wide, float(pad), float(pad + w), y_lo, y_hi, fp)
+            det = detect_column(wide, float(pad), float(pad + w), y_lo, y_hi, fp, open_segs)
             pad_cut = pad
             if det.kill is not None:
                 det.kill = det.kill[:, pad:pad + w]
@@ -1720,7 +1870,7 @@ class CellShrinkStep(Step):
                 det.circles = [dataclasses.replace(c, cx=c.cx - pad) for c in det.circles]
         else:
             pad_cut = None
-            det = detect_column(img, 0.0, float(w), y_lo, y_hi, fp)
+            det = detect_column(img, 0.0, float(w), y_lo, y_hi, fp, open_segs)
         if det.kill is None:
             return set()
 
@@ -1739,9 +1889,12 @@ class CellShrinkStep(Step):
             except Exception:  # noqa: BLE001 —— 映射不到就不带几何，只丢校对页抹框线这一项
                 return None
 
-        for gi, fi in enumerate(sorted(range(len(det.frames)), key=lambda i: (det.frames[i].y0, det.frames[i].x0))):
+        # group＝列内第几框：首遍＋二遍的老框先按（y0,x0）排、号不变（seam_open／recall_dash 关时同号）；补找开口片与虚线框（新增的）接在后面用新号，不挤老号
+        for gi, fi in enumerate(sorted(range(len(det.frames)), key=lambda i: (bool(det.frames[i].open_rec or det.frames[i].dash), det.frames[i].y0, det.frames[i].x0))):
             f = det.frames[fi]
             members = [inst for inst, _ in pairs if f.contains(*center(inst))]
+            if f.dash and len(members) < 2:
+                continue      # 虚线放宽找出的单格框，目视约七成是假框（字笔画拼的），不收
             if members and all((int(i.idx) + 1) in jiazhu_pos for i in members):
                 extra: dict = {}
                 poly = _geom([(float(x), float(y)) for x, y in f.outline()]) if fp.geometry else None
@@ -1749,6 +1902,15 @@ class CellShrinkStep(Step):
                     extra["poly"] = poly
                 if f.weak:
                     extra["weak"] = True
+                if f.dash:
+                    extra["dash"] = True
+                if f.open_rec:
+                    extra["orec"] = f.open_rec
+                if fp.seam_open and f.ends is not None:
+                    if f.ends[0]:
+                        extra["top_open"] = True
+                    if f.ends[1]:
+                        extra["bottom_open"] = True
                 groups.append(("shuming", gi, sorted(members, key=lambda i: (center(i)[1], center(i)[0])), det.frame_kills[fi][:, pad_cut:pad_cut + w] if pad_cut is not None else det.frame_kills[fi], extra))
         for gi, ci in enumerate(sorted(range(len(det.circles)), key=lambda i: (det.circles[i].cy, det.circles[i].cx))):
             c = det.circles[ci]
@@ -1853,6 +2015,9 @@ class CellShrinkStep(Step):
                for cc in cells.alt_columns]
         if any(_straddle_partner(c) for cc in cells.columns for c in cc.cells):
             _apply_straddle(ctx, page, cells, out, ctx.params_for(self).padding_ratio)  # type: ignore[attr-defined]
+        _fd = ctx.params_for(self).frame_detect  # type: ignore[attr-defined]
+        if _fd is not None and _fd.seam_open:
+            link_frames(out)
         if ctx.params_for(self).end_frame_refit:  # type: ignore[attr-defined]
             _apply_end_refit(ctx, page, cells, out, ctx.params_for(self).padding_ratio)  # type: ignore[attr-defined]
         if ctx.params_for(self).end_rule_trim is not None:  # type: ignore[attr-defined]
