@@ -524,6 +524,24 @@ class CoordRec(BaseModel):
     row: float = 0.0                         # 几何行号（1 起，格中心 y / period + 0.5）
 
 
+class ColRefLen(BaseModel):
+    """整理本某一列的字数（`PageAlignRef.col_ref_len` 的值）。`n` 是 None 就是「不知道」（绝不写 0），`src` 说明来由或原因。"""
+    #: 整理本这一列的字数 = n_c + n_a + n_b（含缺字占位 □〓▣■；空格位、标点不算）；不知道＝None。
+    n: int | None = None
+    #: 正文字数；夹注右行（a）字数；夹注左行（b）字数。n 是 None 时都是 None；光盘版夹注 a/b 是猜的切法，n_a、n_b 写 None。
+    n_c: int | None = None
+    n_a: int | None = None
+    n_b: int | None = None
+    #: 这一列对上的整理本行号（整理本行表的下标；逐列本与光盘版一行＝刻本一列）。n 是 None 时一般也是 None；整理本空列（n=0）写 line 加 n=None。
+    line: int | None = None
+    #: 与上一个有 `line` 的列之间，整理本跳过的行里一共有多少个字位（那些行的 n 之和；整理本空列 n=0 不计）。
+    #: 0＝两列在整理本里紧挨着；>0＝整理本在这两列之间还有字、这一页没有对应的列（漏切，或整理本多出一段）。
+    #: 第一个有 `line` 的列、或上一列没有 `line` 时是 None；行号倒退（`line` 不比上一列大）也是 None（不是紧挨的次序，不判）。
+    skip_before: int | None = None
+    #: 来由：`coord`／`coord_dp`／`coord_pair`（该列走了坐标对位，n 取对上的整理本行）；n 为 None 时是原因（列退回原因、整理本不分行等）。
+    src: str = ""
+
+
 class PageAlignRef(BaseModel):
     #: 页号。
     page: int
@@ -581,12 +599,15 @@ class PageAlignRef(BaseModel):
     #: 格级参校成因 `{格 id: blank|missing|diff|none}`（`page_fill`／`title_whole_match` 开着才出）：blank＝参校本这一位是〓／□，
     #: missing＝参校脱字，diff＝参校字与机器字不同，none＝没找到参校字。页级的 `ref_kind` 是另一回事（本页参照形态）。空不落盘。
     cell_ref_kind: dict[str, str] = Field(default_factory=dict)
+    #: 整理本每列的字数 `{列号字符串: ColRefLen}`（2026-12-22，GM2 换包拦截要的「整理本该有几个字」）。只给走了坐标对位的列写整数 n，
+    #: 其余（列退回、没对上、夹注单行段、本列有圈号格……）写 n=None 加原因；没写这一列＝没覆盖，一样「判不出」。空不落盘。
+    col_ref_len: dict[str, ColRefLen] = Field(default_factory=dict)
 
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("alt_cols", "alt_cand", "alt_draft", "alt_more", "ref_kind", "ref_unreadable", "ref_hint", "none_cols", "ref_fill", "cell_ref_kind"):
+            for k in ("alt_cols", "alt_cand", "alt_draft", "alt_more", "ref_kind", "ref_unreadable", "ref_hint", "none_cols", "ref_fill", "cell_ref_kind", "col_ref_len"):
                 if not d.get(k):
                     d.pop(k, None)
         return d

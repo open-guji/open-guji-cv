@@ -16,6 +16,8 @@ import numpy as np
 
 from .warp import warp_column
 
+#: 上提判据一改就加一：只让开了 `head_extend` 的书判过期（模块不进 code_deps，同 end_absorb 的 END_ABSORB_REV）。
+HEAD_EXTEND_REV = 1
 NEAR = 12
 GAP = 60
 BAND_FRAC = 0.6

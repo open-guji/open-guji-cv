@@ -58,6 +58,7 @@ from .seed_admit_lanes import (
     _evict_review_pass,
     _follow_ref_pass,
     _ai_veto_pass,
+    _iron_ordinal_pass,
     _human_skip_pass,
     _human_unbound_pass,
     _p_ref_pass,
@@ -68,6 +69,7 @@ from .seed_admit_lanes import (
     _ref_diff_hold_pass,
     _ref_error_pass,
     _ref_simplified_pass,
+    _variant_tie_pass,
     _ref_lib_5b_veto_pass,
     _ref_lib_coord_pass,
     _ref_topk_pass,
@@ -389,6 +391,12 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
                                     ctx.book.canonical_char if ctx.book.codepoints else None)
         n_auto -= d_rs
         n_review += d_rs
+    if p.variant_tie_gap > 0:
+        # 异体对近平分不换整理本形（CV4 12-22，缺省开）：整理本通道／witness3／context／seal 放了整理本形、库首位是其异体且分差≤gap → 退待审
+        d_vt = _variant_tie_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache),
+                                 ctx.book.canonical_char if ctx.book.codepoints else None)
+        n_auto -= d_vt
+        n_review += d_vt
     if p.ref_diff_hold_channels:
         # 机器≠参校、非同组时这些通道不放行（降，CV4 12-10，缺省空＝不生效；QTW 金标回测，各通道须本书金标回放 ≥30 格 0 错才可不列）
         d_rd = _ref_diff_hold_pass(p, out, mmap_raw, amap or {}, _coord_refs(ctx, page, coord_cache), vmap)
@@ -429,6 +437,11 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         d_av = _ai_veto_pass(ctx, page, out, ai_veto)
         n_auto -= d_av
         n_review += d_av
+    if p.iron_ordinal_hold:
+        # 序数位闸（降，CV4 12-22，缺省开、不分书）：iron 放 干千 在 第卷 后、或 干 挨着一至九 → 送审，疑问码 iron_near_pair
+        d_io = _iron_ordinal_pass(ctx, page, out)
+        n_auto -= d_io
+        n_review += d_io
     d_ju = _jiazhu_uneven_pass(ctx, page, out, mmap, amap, _coord_refs(ctx, page, coord_cache),
                                cstate.uneven_spans())
     n_auto -= d_ju

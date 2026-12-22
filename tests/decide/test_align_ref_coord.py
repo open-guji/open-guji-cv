@@ -533,3 +533,158 @@ def test_ref_hint_records_dp_cells_without_glyph_evidence_and_changes_nothing_el
 def test_ref_hint_off_not_in_params_dump():
     assert "coord_ref_hint" not in AlignRefParams(corpus="x").model_dump()     # 缺省开（12-21）：缺省不进 dump
     assert AlignRefParams(corpus="x", coord_ref_hint=False).model_dump()["coord_ref_hint"] is False
+
+
+def test_parse_lines_left_only_note_has_empty_a():
+    """`<|左行…>`（guji-markdown 左行单行小注，2026-12-22）：每个单元 a 空、b 是字，读序仍是左行从上到下。"""
+    (ln,) = C.parse_lines("甲乙<|左行一二>丙")
+    assert [(u.kind, u.a, u.b) for u in ln.units] == [
+        ("c", "甲", ""), ("c", "乙", ""), ("n", "", "左"), ("n", "", "行"), ("n", "", "一"), ("n", "", "二"), ("c", "丙", "")]
+    assert ln.text == "甲乙左行一二丙"
+
+
+def test_agree_does_not_count_empty_a_against_empty_carrier():
+    """整理本 a 空（左行单行小注）时，没有 a 的格单元不因「空＝空」白得一分；b 对上才记 1，a 非空照旧。"""
+    u_left = C.CellUnit("n", 3, 3.0, {"b": "x:1:1:3b"}, {"b": "行"})
+    assert C._agree(u_left, C.Unit("n", "", "行")) == 1
+    assert C._agree(u_left, C.Unit("n", "", "字")) == 0          # 以前 a 空＝空会得 1
+    u_ab = C.CellUnit("n", 3, 3.0, {"a": "x:1:1:3a", "b": "x:1:1:3b"}, {"a": "右", "b": "左"})
+    assert C._agree(u_ab, C.Unit("n", "右", "左")) == 2 and C._agree(u_ab, C.Unit("n", "右", "")) == 1
+    assert C._dp_score(u_left, C.Unit("n", "", "字"), None) == 0.0
+    assert C._dp_score(u_left, C.Unit("n", "", "行"), None) == 1.0
+
+
+def _cb(slot, g, ch=""):
+    """只有左行 b 的夹注单元（左行单行小注，不发假 a 格）。"""
+    return C.CellUnit("n", slot, g, {"b": f"id{slot}b"}, {"b": ch})
+
+
+def test_left_solo_spans_parse():
+    assert C.left_solo_spans(["jiazhu_left_solo:9-18", "jiazhu_uneven:3-4", "roster", "jiazhu_left_solo:22-23"]) == [(9, 18), (22, 23)]
+    assert C.left_solo_spans(None) == [] and C.left_solo_spans(["jiazhu_left_solo:x-y"]) == []
+
+
+def test_left_solo_flatten_lets_b_only_cells_match_half_split_ref():
+    """光盘版 `<字…>` 没有 | 被劈成前半右行、后半左行；左行单行小注只有 b 格，压平后逐字配上。"""
+    (ln,) = C.parse_lines("讀易<兩江總督採進>")
+    units = [_cu(1, 1.0, "讀"), _cu(2, 2.0, "易")] + [_cb(3 + i, 3.0 + i, "某") for i in range(6)]
+    bad = C.coord_column(units, ln)                               # 不压平：6 个 b 格对 3 个 (a,b) 单元，多出的格被当假格、前 3 格拿到左半的字
+    assert not bad.ok or {t[0]: t[3] for t in bad.recs}.get("id3b") != "兩"
+    flat = C.left_solo_line(ln, C.left_solo_lens(units, [(3, 8)]))
+    r = C.coord_column(units, flat)
+    assert r.ok
+    got = {t[0]: t[3] for t in r.recs}
+    assert [got[f"id{s}b"] for s in range(3, 9)] == list("兩江總督採進")
+    assert not any(t[2] == "a" for t in r.recs)
+
+
+def test_left_solo_line_untouched_without_flag_or_when_lengths_differ():
+    (ln,) = C.parse_lines("讀易<兩江總督採進>")
+    assert C.left_solo_line(ln, []) is ln                          # 没有旗：同一对象
+    assert C.left_solo_line(ln, [20]) is ln                        # 旗段长度对不上这一段整理本夹注：不动
+    (ln2,) = C.parse_lines("讀易<|兩江總督採進>")                   # 逐列本新写法本来就是 a 空：压平后逐位相同
+    assert [(u.kind, u.a, u.b) for u in C.left_solo_line(ln2, [6]).units] == [(u.kind, u.a, u.b) for u in ln2.units]
+
+
+# ── col_ref_len：整理本每列字数（2026-12-22，GM2 换包拦截）────────────────
+def test_ref_line_len_counts_body_notes_and_placeholders_not_blanks():
+    """逐列本：正文＋夹注 a＋夹注 b 都算字，缺字占位算字，空格位不算；a/b 照整理本原样。"""
+    raw = "#@ 0001 1-1a h0\n　　元許〓<兩江|採進本>\n"
+    (ln,) = [x for x in C.parse_lines(raw) if x.units]
+    assert C.ref_line_len(ln, grid=True) == {"n": 8, "n_c": 3, "n_a": 2, "n_b": 3}
+
+
+def test_ref_line_len_disc_edition_note_halves_are_guessed_so_a_b_none():
+    """光盘版小注没有 `|`，右行／左行是按一半猜的：总数 n 照给，n_a、n_b 写 None。"""
+    (ln,) = C.parse_lines("讀易私言一卷<兩江總督採進本>")
+    r = C.ref_line_len(ln, grid=False)
+    assert r["n"] == 6 + 7 and r["n_c"] == 6 and r["n_a"] is None and r["n_b"] is None
+    (plain,) = C.parse_lines("元許衡撰")
+    assert C.ref_line_len(plain, grid=False) == {"n": 4, "n_c": 4, "n_a": 0, "n_b": 0}
+
+
+def test_col_ref_len_end_to_end_only_coord_cols_get_integer_n(tmp_path, monkeypatch):
+    ctx, corpus, page_lines = _setup(tmp_path, monkeypatch)
+    on = AlignRefStep().run_page(_with_params(ctx, corpus, "on"), PAGE)["align_ref"]
+    off = AlignRefStep().run_page(_with_params(ctx, corpus, "off"), PAGE)["align_ref"]
+    assert off.col_ref_len == {} and "col_ref_len" not in off.model_dump()
+    assert on.coord_cols == [1, 2, 3]
+    assert {k: v.n for k, v in on.col_ref_len.items()} == {"1": 19, "2": 19, "3": 19}
+    assert all(v.src == "coord" and v.n_c == 19 and v.n_a == 0 for v in on.col_ref_len.values())
+    lines = [v.line for _k, v in sorted(on.col_ref_len.items())]
+    assert lines == [lines[0], lines[0] + 1, lines[0] + 2]
+    assert [v.skip_before for _k, v in sorted(on.col_ref_len.items())] == [None, 0, 0]
+    # 旧键逐字节不变：只多一个 col_ref_len
+    a, b = on.model_dump(), off.model_dump()
+    a.pop("col_ref_len")
+    for k in ("coord", "coord_cols", "coord_fallback", "coord_note"):
+        a.pop(k), b.pop(k)
+    assert a == b
+
+
+def test_col_ref_len_fallback_column_is_null_with_reason(tmp_path, monkeypatch):
+    """走不了坐标对位的列：n 是 None（不是 0），src 写退回原因（只有「格数少于整理本字数」例外，见下一条）。"""
+    ctx, corpus, _ = _setup(tmp_path, monkeypatch, wrong=(2, 5), drop=(3, 7))
+    on = AlignRefStep().run_page(_with_params(ctx, corpus, "on"), PAGE)["align_ref"]
+    for k, v in on.col_ref_len.items():
+        if int(k) in on.coord_cols:
+            assert isinstance(v.n, int) and v.n > 0
+        elif v.src != "col_short":
+            assert v.n is None and v.n_c is None and v.src == on.coord_fallback[k]
+
+
+def test_col_ref_len_short_column_keeps_n_with_col_short_src(tmp_path, monkeypatch):
+    """列尾被削（格数少于整理本字数）：坐标对位退回，但整理本行由页级定，n 照写、src=col_short，让下游看出该列少了字。"""
+    ctx, corpus, _ = _setup(tmp_path, monkeypatch, drop=(3, 19))
+    on = AlignRefStep().run_page(_with_params(ctx, corpus, "on"), PAGE)["align_ref"]
+    short = [k for k, v in on.col_ref_len.items() if v.src == "col_short"]
+    assert short == ["3"], (on.coord_fallback, on.col_ref_len)
+    assert on.col_ref_len["3"].n == 19 and on.col_ref_len["3"].n_c == 19
+    assert "3" in on.coord_fallback and on.coord_fallback["3"].startswith(C.COORD_COL_SHORT)
+
+
+def test_col_ref_len_skip_before_counts_ref_chars_between_present_columns(tmp_path, monkeypatch):
+    """第 2 列整列漏切：第 1、3 列对上整理本第 20、22 行，之间跳过第 21 行（19 字）→ 第 3 列 skip_before=19；紧挨的列是 0。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.products.kinds.recog import PageAlignRef
+    from open_guji_cv.steps import align_ref as A
+    ctx, corpus, _ = _setup(tmp_path, monkeypatch)
+    lines, _starts = C.ref_lines(corpus)
+    res = PageAlignRef(page=PAGE, coord_cols=[1, 3, 4])
+    cols = [NS(col=c, chars=[]) for c in (1, 3, 4)]
+    pm = NS(col_line={1: 20, 3: 22, 4: 23})
+    cell = NS(slot=1, sub=None, y0=0, y1=100, kind="char")
+    cells = NS(column=lambda c: NS(period=100.0, border_top=0.0, cells=[cell], flags=[]))
+    monkeypatch.setattr(C, "column_units", lambda *a, **k: [object()])
+    A._fill_col_ref_len(res, cols, pm, lines, False, cells, BOOK, PAGE, lambda i: "", {}, False, False)
+    got = {k: (v.line, v.skip_before) for k, v in res.col_ref_len.items()}
+    assert got == {"1": (20, None), "3": (22, lines[21].n), "4": (23, 0)}
+    assert lines[21].n == 19
+
+
+def test_col_ref_len_empty_column_gets_ref_n_from_leaf_mapping(tmp_path):
+    """整列没切出格（glyph_match 里 chars 为空）：逐列本半叶里第 c 列对第 off+c−1 行，页级各列都满足同一个 off 才认，
+    写 src=col_empty 的整数 n；整理本空列 n=0 写 None；不出本半叶的列不写；映射不一致整页不写。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.products.kinds.recog import PageAlignRef
+    from open_guji_cv.steps import align_ref as A
+    raw = ("#@ 0001 1-1a h0\n" + "甲乙丙丁\n" + "戊己庚\n" + "辛壬\n" + "癸\n" + "\n" + "子丑寅卯辰\n"
+           + "#@ 0002 1-1b h0\n" + "卯卯卯\n")
+    f = tmp_path / "g.txt"
+    f.write_text(raw, encoding="utf-8")
+    lines, _ = C.ref_lines(str(f))
+    assert lines[0].leaf_start and lines[5].n == 5
+    cols = [NS(col=1, chars=[1]), NS(col=2, chars=[1])]
+    all_cols = [NS(col=1, chars=[1]), NS(col=2, chars=[1]), NS(col=3, chars=[]), NS(col=4, chars=[]),
+                NS(col=5, chars=[]), NS(col=6, chars=[]), NS(col=7, chars=[])]
+    pm = NS(base=0, col_line={1: 0, 2: 1}, col_shift=0)
+    res = PageAlignRef(page=1)
+    A._fill_empty_cols(res, cols, pm, lines, True, all_cols)
+    got = {k: (v.n, v.line, v.src[:7]) for k, v in res.col_ref_len.items()}
+    assert got["3"] == (2, 2, "col_emp") and got["4"] == (1, 3, "col_emp")
+    assert got["5"][0] is None and got["5"][1] == 4 and "空列" in res.col_ref_len["5"].src
+    assert got["6"] == (5, 5, "col_emp")
+    assert "7" not in got            # 第 7 列已经出了本半叶（半叶头在行 7）
+    res2 = PageAlignRef(page=1)
+    A._fill_empty_cols(res2, cols, NS(base=0, col_line={1: 0, 2: 2}, col_shift=0), lines, True, all_cols)
+    assert res2.col_ref_len == {}    # 页级各列映射不一致：不认

@@ -73,9 +73,19 @@ def unusable(name: str) -> str | None:
     return None
 
 
-#: 列级判官的特征名，顺序同 `col_feats` 的返回；系数表里的 `feats` 必须与它逐项相同
+#: 列级判官的特征名，顺序同 `col_feats` 的返回；系数表里的 `feats` 必须与它（或 `COL_FEATS_V2`）逐项相同
 COL_FEATS = ("top1", "top2", "top3", "sum3", "n5", "n7", "n9", "f_max", "f_sum", "t_max", "t_sum", "m_max", "m_sum",
              "s_max", "s_sum", "ln_n", "ln_sub", "hp_max", "hp_min", "hp_out")
+#: v2 扩展特征（2026-12-21，针对文渊阁双行小注与单刀偏移）：补齐夹注半格高统计（原 `col_feats` 跳过夹注格）、
+#: 相邻正文格高度非对称性 `adj_h_asym_max`（抓单刀偏进字身导致一矮一高）、首尾格最大高 `end_hp_max` 及夹注占比 `sub_frac`。
+COL_FEATS_V2 = COL_FEATS + ("jz_hp_max", "jz_hp_min", "jz_hp_out", "adj_h_asym_max", "end_hp_max", "sub_frac")
+#: **文渊阁列级判官特征**（2026-12-22，CV2；`models/cellq_v2/col_wenyuange.json`）。与 `COL_FEATS(_V2)` 的区别有两处：
+#: ①格分取自**整格四边形**（row_segment 的 `quad_page`，含邻字墨）而不是 cell_shrink 之后的紧框——紧框把越界的邻字墨缩掉了，
+#: 列级「一格最大分」在生产口径下 AUC 只有 0.78；四边形口径 0.88；②加列内字间线的判官分与线上墨量（`boundary_net` 小 CNN＋行墨）。
+#: 只有 6 个特征：top1（本列单格最大分）、t_max（trunc 头最大）、s_max（split 头最大）、bn_min（字间线判官分最小，没有线记 1）、
+#: bn_low5（字间线里判官分 <0.5 的比例）、ink_mean（字间线处行墨占比的均值）。依据与数字：ai-team domain/CV/A22/文渊阁切分质量模型-2026-12-22/。
+COL_FEATS_W = ("top1", "t_max", "s_max", "bn_min", "bn_low5", "ink_mean")
+BNET_DEFAULT = "boundary_net_shiji_v1"
 _CALIBS: dict[tuple[str, str], dict | None] = {}
 
 
@@ -98,6 +108,37 @@ def col_feats(P: np.ndarray, S: np.ndarray) -> list[float]:
     return f
 
 
+def col_feats_v2(P: np.ndarray, S: np.ndarray) -> list[float]:
+    """一列的 v2 特征（`COL_FEATS_V2`，在 `col_feats` 基础上补夹注格高、相邻正文格高差与首尾格高）。"""
+    base = col_feats(P, S)
+    sub = S[:, 2] > 0.5
+    if sub.any():
+        jhp = S[sub, 0]
+        jz_max = float(min(3.0, jhp.max()))
+        jz_min = float(jhp.min())
+        jz_out = float(np.mean((jhp > 1.35) | (jhp < 0.45)))
+    else:
+        jz_max, jz_min, jz_out = 0.0, 1.0, 0.0
+    body_hp = S[~sub, 0]
+    adj_asym = float(min(2.0, np.abs(np.diff(body_hp)).max())) if len(body_hp) >= 2 else 0.0
+    ends = (S[:, 3] > 0.5) | (S[:, 4] > 0.5)
+    end_max = float(min(3.0, S[ends, 0].max())) if ends.any() else 0.0
+    sub_frac = float(sub.mean()) if len(sub) else 0.0
+    return base + [jz_max, jz_min, jz_out, adj_asym, end_max, sub_frac]
+
+
+def col_feats_w(P: np.ndarray, S: np.ndarray, bn: np.ndarray, ink: np.ndarray) -> list[float]:
+    """文渊阁列的 6 个特征（`COL_FEATS_W`）。`P[n,4]`＝进了模型的各格（四边形口径）四头分；`bn`／`ink`＝本列正文字间线的判官分与行墨占比。"""
+    q = P.max(1)
+    return [float(q.max()), float(P[:, 1].max()), float(P[:, 3].max()),
+            float(bn.min()) if len(bn) else 1.0, float((bn < 0.5).mean()) if len(bn) else 0.0,
+            float(ink.mean()) if len(ink) else 0.0]
+
+
+def is_w_calib(calib: dict | None) -> bool:
+    return calib is not None and tuple(calib.get("feats") or ()) == COL_FEATS_W
+
+
 def load_calib(name: str, calib: str) -> dict | None:
     """列级判官系数表 `models/<name>/col_<calib>.json`；`calib` 为空或没有这份表返回 None（不出 col_score）。"""
     if not calib:
@@ -107,8 +148,8 @@ def load_calib(name: str, calib: str) -> dict | None:
         import json
         fp = calib_path(name, calib)
         d = json.loads(fp.read_text(encoding="utf-8")) if fp.is_file() else None
-        if d is not None and tuple(d["feats"]) != COL_FEATS:
-            raise RuntimeError(f"{fp} 的特征表与 cell_quality.COL_FEATS 不符（系数表与代码不是一版）")
+        if d is not None and tuple(d["feats"]) not in (COL_FEATS, COL_FEATS_V2, COL_FEATS_W):
+            raise RuntimeError(f"{fp} 的特征表与 cell_quality.COL_FEATS / COL_FEATS_V2 / COL_FEATS_W 不符（系数表与代码不是一版）")
         _CALIBS[key] = d
     return _CALIBS[key]
 
@@ -117,7 +158,10 @@ def col_wrong_p(calib: dict, P: np.ndarray, S: np.ndarray) -> float:
     """本列切错的概率（0–1）；没有进了模型的格返回 0。"""
     if len(P) == 0:
         return 0.0
-    x = (np.asarray(col_feats(P, S), np.float64) - np.asarray(calib["mu"])) / np.asarray(calib["sd"])
+    if is_w_calib(calib):
+        raise RuntimeError("COL_FEATS_W 系数表要用 `score_cols_w`（要字间线判官分与行墨，`col_wrong_p` 只收格分）")
+    feats = col_feats_v2(P, S) if tuple(calib.get("feats") or ()) == COL_FEATS_V2 else col_feats(P, S)
+    x = (np.asarray(feats, np.float64) - np.asarray(calib["mu"])) / np.asarray(calib["sd"])
     return float(1.0 / (1.0 + np.exp(-(float(x @ np.asarray(calib["w"])) + float(calib["b"])))))
 
 
@@ -329,3 +373,71 @@ def score_page(name: str, gray: np.ndarray, cols: list[dict], batch: int = 256,
     for k, (ci, _i) in enumerate(idx):
         rows.setdefault(ci, []).append(k)
     return out, [col_wrong_p(calib, P[rows[ci]], S[rows[ci]]) if ci in rows else 0.0 for ci in range(len(cols))]
+
+
+def w_unusable(calib: dict) -> str | None:
+    """`COL_FEATS_W` 系数表还要字间线判官权重；这台机器算不了的原因（一句人话），能算返回 None。"""
+    bnet = calib.get("bnet") or BNET_DEFAULT
+    from ..impl.keben import boundary_net as BN
+    if not BN.model_path(bnet).is_file():
+        return f"缺字间线判官权重 {BN.model_path(bnet)}（guji model fetch）"
+    return None
+
+
+def w_line_inputs(gray: np.ndarray, boxes, subs, period: float, bnet: str) -> tuple[np.ndarray, np.ndarray]:
+    """一列（左上原点整数框）里相邻两正文字格之间的线 → (判官分, 线处行墨占比)。夹注格参与的线不算。
+
+    窗口＝本列文字带（各格左右界的中位）；行墨＝窗口内 <128 的像素占比、5 行平滑（同 `boundary_net` 的行墨）。"""
+    from ..impl.keben import boundary_net as BN
+    if len(boxes) < 2:
+        return np.zeros(0), np.zeros(0)
+    order = sorted(range(len(boxes)), key=lambda i: (boxes[i][1], boxes[i][0]))
+    x0 = int(np.median([boxes[i][0] for i in order]))
+    x1 = int(np.median([boxes[i][2] for i in order]))
+    gcol = gray[:, max(0, x0):max(max(0, x0) + 1, x1)]
+    sm = np.convolve((gcol < BN.INK_THRESHOLD).mean(axis=1), np.ones(5) / 5, mode="same")
+    ys = [(boxes[a][3] + boxes[b][1]) / 2 for a, b in zip(order, order[1:]) if not (subs[a] or subs[b])]
+    if not ys:
+        return np.zeros(0), np.zeros(0)
+    bn = BN.score(bnet, gcol, ys, period)
+    ink = np.array([sm[int(min(len(sm) - 1, max(0, round(y))))] for y in ys])
+    return bn, ink
+
+
+def w_features(name: str, gray: np.ndarray, cols: list[dict], bnet: str = BNET_DEFAULT, batch: int = 256) -> list[list[float] | None]:
+    """每列的 `COL_FEATS_W` 特征（训练系数表与出闸共用这一条路）。`cols` 同 `page_inputs`，但框是**整格四边形**的外接矩形
+    （左上原点整数框），`period` 给页级格高（没给取本列框高中位）；没有进模型的格的列（含整列人钉）返回 None。"""
+    import torch
+    net = load(name)
+    X, S, idx = page_inputs(gray, cols)
+    out: list[list[float] | None] = [None] * len(cols)
+    if not idx:
+        return out
+    ps = []
+    with torch.no_grad():
+        for i in range(0, len(X), batch):
+            ps.append(torch.sigmoid(net(torch.from_numpy(X[i:i + batch]).float() / 255, torch.from_numpy(S[i:i + batch]))).numpy())
+    P = np.concatenate(ps)
+    rows: dict[int, list[int]] = {}
+    for k, (ci, _i) in enumerate(idx):
+        rows.setdefault(ci, []).append(k)
+    for ci, ks in rows.items():
+        c = cols[ci]
+        boxes, subs = [tuple(int(v) for v in bx) for bx in c["boxes"]], list(c["subs"])
+        period = float(c.get("period") or 0) or float(np.median([bx[3] - bx[1] for bx in boxes]))
+        bn, ink = w_line_inputs(gray, boxes, subs, period, bnet)
+        out[ci] = col_feats_w(P[ks], S[ks], bn, ink)
+    return out
+
+
+def score_cols_w(name: str, gray: np.ndarray, cols: list[dict], calib: dict) -> list[float | None]:
+    """文渊阁列级判官：每列「切错」的概率（0–1）；输入同 `w_features`，没有特征的列返回 None。"""
+    mu, sd, w = (np.asarray(calib[k], np.float64) for k in ("mu", "sd", "w"))
+    out: list[float | None] = []
+    for f in w_features(name, gray, cols, calib.get("bnet") or BNET_DEFAULT):
+        if f is None:
+            out.append(None)
+            continue
+        z = float(((np.asarray(f, np.float64) - mu) / sd) @ w) + float(calib["b"])
+        out.append(float(1.0 / (1.0 + np.exp(-z))))
+    return out

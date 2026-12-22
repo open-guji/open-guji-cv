@@ -292,6 +292,13 @@ class RunReport:
     outcomes: list[PageOutcome] = field(default_factory=list)
     started_at: float = field(default_factory=time.time)
     finished_at: float | None = None
+    stale_rulings: int = 0
+    """新鲜跳过却有晚于产物的定字裁定没进产物的条数（`stale_hooks` 的警告口，只警告）。
+    正式接口：`to_dict()["stale_rulings"]`（仅非 0 时出现）与 `["stale_ruling_pages"]`（{步 id: [页…]}）；
+    日志行首关键字 `[stale_rulings]` 同义，给人看的行不当接口。"""
+    stale_ruling_pages: dict = field(default_factory=dict)
+    stale_rulings_unjudged: int = 0
+    """另有多少条晚于产物的裁定格号对不上产物（重切、按 u 绑）、判不了是否吃进（`to_dict()["stale_rulings_unjudged"]`，仅非 0 时出现）。"""
 
     def counts(self) -> dict[str, dict[str, int]]:
         out: dict[str, dict[str, int]] = {}
@@ -307,6 +314,8 @@ class RunReport:
             "started_at": self.started_at, "finished_at": self.finished_at,
             "failed": [{"step": o.step, "page": o.page, "error": o.error}
                        for o in self.outcomes if o.status == "failed"],
+            **({"stale_rulings": self.stale_rulings, "stale_ruling_pages": self.stale_ruling_pages} if self.stale_rulings else {}),
+            **({"stale_rulings_unjudged": self.stale_rulings_unjudged} if self.stale_rulings_unjudged else {}),
         }
 
 
@@ -403,7 +412,7 @@ def _self_payload(step: Step, book: BookSpec, ph: str) -> dict:
 
 def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None = None) -> dict[str, str]:
     """按页进指纹的键：参校本形态（`ref_profile`）、页级开关表（`page_switch`，`core/page_switch.py`）、
-    按页型回拉先验时本页是否职名页（`period_kind`）。没有就空，指纹逐位不变。"""
+    按页型回拉先验时本页是否职名页（`period_kind`）、free 版式按列钉子的页摘要（`free_pins`，只 cell_cut 且 col_pins 开着）。没有就空，指纹逐位不变。"""
     from .page_switch import token as _ps_token
     out = {}
     pk = period_kind_token(params, book, page)
@@ -415,6 +424,11 @@ def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None
     ps = _ps_token(book, step.spec.id, page)
     if ps:
         out["page_switch"] = ps
+    if step.spec.id == "cell_cut" and getattr(params, "col_pins", False):    # free 版式按列钉字界（钉子是裁决表数据，按页摘要进指纹）
+        from .free_pins_token import page_pins_token
+        fp = page_pins_token(book.id, page)
+        if fp:
+            out["free_pins"] = fp
     return out
 
 
@@ -660,6 +674,38 @@ class Engine:
         if entry.fingerprint == fp and self._unapplied_pins(step, page):
             return STALE, entry        # 本页有钉子没用上（钉子不进指纹，见 `_unapplied_pins`）
         return (FRESH if entry.fingerprint == fp else STALE), entry
+
+    def _warn_skipped(self, step: Step, page: int, entry, report: "RunReport") -> None:
+        """新鲜跳过的页：本步登记了「跳过时警告」（`core/stale_hooks.register_warn`）的，问回调这页有没有晚于产物、
+        却没吃进产物的裁定；有就打一行警告、报告里记数。**只警告**：不动指纹、不改产物、不判过期，跳过照旧。
+        回调出错一律当没有（警告不能拦跑批）。"""
+        fn = stale_hooks.get_warn(step.spec.id)
+        if fn is None:
+            return
+        try:
+            got = fn(self, step, page, entry.ts)
+        except Exception as ex:  # noqa: BLE001 —— 警告不能拦跑批，但出错要留痕（一册一步只打一次）
+            seen = self.__dict__.setdefault("_warn_err_logged", set())
+            if step.spec.id not in seen:
+                seen.add(step.spec.id)
+                self.log(f"  ⚠ [stale_rulings] 读裁定失败，本册警告不可用：{type(ex).__name__}")   # 接口文案，见下
+            return
+        hits = [h for h in got or [] if not h.get("unjudged")]
+        unj = [h for h in got or [] if h.get("unjudged")]
+        if not hits and not unj:
+            return
+        report.stale_rulings += len(hits)
+        report.stale_rulings_unjudged += len(unj)
+        if hits:
+            report.stale_ruling_pages.setdefault(step.spec.id, []).append(page)
+        eg = "、".join(str(h.get("key")) for h in hits[:3])
+        head = (f"{len(hits)} 条晚于这页产物的定字裁定没进产物（最新 {max(str(h.get('ts')) for h in hits)}，如 {eg}）"
+                if hits else "没有可判的晚于产物的裁定")
+        tail = f"；另有 {len(unj)} 条晚于产物的裁定格号对不上（重切或按 u 绑），未判" if unj else ""
+        # **接口文案（manager 按此解析日志行，改前先通知 GM2）**：行首「⚠ [stale_rulings] <步> p<页>:」、
+        # 「晚于这页产物」、「另有 N 条…未判」、「读裁定失败，本册警告不可用」；测试 tests/decide/test_char_decide_ruling_warn.py 锁了原文。
+        self.log(f"  ⚠ [stale_rulings] {step.spec.id} p{page}: {head}{tail}；跳过照旧，要吃进请 --force"
+                 f"（仅限本机已有的裁定：没 guji db pull 的看不到）")
 
     def _unapplied_pins(self, step: Step, page: int) -> list[int]:
         """本步登记了「额外过期检查」（`core/stale_hooks`）的，返回本页要判过期的列号；没登记的步恒为空。
@@ -1074,6 +1120,7 @@ class Engine:
                     and not entry.invalidated and self.store.exists(self.book.id, sid, key)
                     and not self._unapplied_pins(step, pg)):
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
+                self._warn_skipped(step, pg, entry, report)
                 if sp is not None:
                     sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})
                 report.outcomes.append(PageOutcome(sid, pg, "skipped"))
@@ -1192,6 +1239,7 @@ class Engine:
                     and not entry.invalidated and self.store.exists(self.book.id, sid, key)
                     and not self._unapplied_pins(step, pg)):
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
+                self._warn_skipped(step, pg, entry, report)
                 if sp is not None:
                     sp.page(pg, "skipped", overhead={"check": time.perf_counter() - t_chk})
                 report.outcomes.append(PageOutcome(sid, pg, "skipped"))
@@ -1376,7 +1424,36 @@ class Engine:
         c = report.counts()
         self.log("完成：" + "；".join(f"{s} ok {v['ok']} / 跳过 {v['skipped']} / 失败 {v['failed']}"
                                     for s, v in c.items()))
+        self._log_volume_fold()
         return report
+
+    def _log_volume_fold(self) -> None:
+        """收尾：本进程读决定表时册名按数值认／拒认／没对应册的条数（`core.decision_rows.volume_fold_report`），有就报，不静默。
+        只有读决定表的步（char_decide 等）跑过才有数；不进指纹。"""
+        try:
+            from .decision_rows import volume_fold_report
+            rep = volume_fold_report()
+        except Exception:  # noqa: BLE001
+            return
+        if rep.get("folded"):
+            self.log("  ⚠ [册名按数值认] " + "；".join(f"{a}→{b} 共 {c[0]} 条（人裁/AI 裁 {c[1]}）" for (a, b), c in sorted(rep["folded"].items()))
+                     + "。写入端册名与册 yaml 不一致，请 Web 改写入端、旧行另迁移")
+        if rep.get("ambiguous"):
+            self.log("  ⚠ [册名按数值认] 拒认（同书数值相等的册不止一个）：" + "；".join(f"{k} 共 {c[0]} 条（人裁/AI 裁 {c[1]}）" for k, c in sorted(rep["ambiguous"].items())))
+        unk = {k: c for k, c in (rep.get("unknown") or {}).items() if c[1]}
+        if unk:
+            self.log("  ⚠ [册名对不上] 决定表里有人裁的册名在册 yaml 里找不到、没生效：" + "；".join(f"{k} 共 {c[1]} 条" for k, c in sorted(unk.items())))
+        nh = rep.get("nonhuman_unfolded")
+        if nh:
+            self.log("  ⚠ [册名按数值认] 非人裁级（AI／machine／未确认读者票）册名位数不同、没认名只计数：" + "；".join(f"{a}→{b} {c[0]} 条" for (a, b), c in sorted(nh.items())))
+        for st, title in (("held", "名单点名不换字（异体对等）"), ("u_key_mismatch", "u 现在不在这个格号上、不认名待审"), ("no_u", "没带 u 的旧册名人裁、不认名待审"),
+                         ("migrated_twin", "旧名行已按 u 迁过、以迁后行为准不认名")):
+            hd = rep.get(st)
+            if hd:
+                self.log(f"  ⚠ [册名按数值认] {title}：" + "；".join(f"{a}→{b} {c[0]} 条（{'、'.join(c[2][:5])}{'…' if len(c[2]) > 5 else ''}）" for (a, b), c in sorted(hd.items())))
+        nv = rep.get("no_shape")
+        if nv:
+            self.log("  ⚠ [人裁读到没能用] 带字的 seg_defect 读者票没取到字、没生效：" + "；".join(f"{k} {c[0]} 条" for k, c in sorted(nv.items())))
 
 
 # worker 进程级状态——每个子进程一份，`_parallel_worker_init` 在进程启动时填好，

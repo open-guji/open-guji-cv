@@ -456,6 +456,9 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "chars_PageChars": ("products.kinds.chars", "PageChars"),
     "rulings_UidLedger": ("feedback.rulings", "UidLedger"),
     "vis_ask_patch": ("ops.vis_ask", "patch_for_ask"),
+    # 格位表与页钉位对账（manager `guji job precheck`，CV2 12-22）：daizhige 语料读口、row_offset 钉位现算行
+    "daizhige_mod": ("utils.daizhige", None),
+    "row_segment_pagemap_mod": ("steps.row_segment_pagemap", None),
 }
 
 __all__ = sorted(_EXPORTS)

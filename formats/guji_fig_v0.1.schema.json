@@ -79,8 +79,8 @@
           },
           "file": {
             "type": "string",
-            "pattern": "^fig/\\d{3,}/[a-z0-9][a-z0-9-]*\\.(png|webp|svg)$",
-            "description": "相对版本目录的路径 fig/<NNN>/<id>.<扩展名>"
+            "pattern": "^fig/\\d{2,}/[a-z0-9][a-z0-9-]*\\.(png|webp|svg)$",
+            "description": "相对版本目录的路径 fig/<册号>/<id>.<扩展名>；册号两位起（殿本等用两位册号，2026-12-22 放宽，原三位起）"
           },
           "sha256": {
             "type": "string",

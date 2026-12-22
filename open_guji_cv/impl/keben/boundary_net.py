@@ -31,9 +31,10 @@ INK_THRESHOLD = 128
 #: 换格（`swap`，2026-11-30）：一列里「多切一格、旁边少切一格」——去掉一条判官分低的线（它劈开的两格并起来不高于
 #: `SWAP_MERGE_MAX`×period）、在一个高格（≥ `SWAP_SPLIT_MIN`×period）里判官分 ≥ `SWAP_P_ADD` 的行墨谷补一条，格数不变；
 #: 两线之间的线不动，只是格号整体挪一位。总代价（1−判官分 ＋ 格高偏离）要降 ≥ `SWAP_GAIN` 才换。
+P_NEW_MIN = 0.0          # 目标候选线判官分下限的缺省（0＝6d788f3 之前的旧规则）；row_segment.boundary_net_pmin 传入；写本组层用 0.5
 SWAP_MERGE_MAX = 1.5
 SWAP_SPLIT_MIN = 1.2
-SWAP_P_ADD = 0.3
+SWAP_P_ADD = 0.3         # 换格补线判官分下限缺省（6d788f3 之前）；row_segment.boundary_net_swap_padd 传入
 SWAP_GAIN = 0.3
 
 
@@ -92,7 +93,8 @@ def _valleys(curve: np.ndarray, min_sep: int = 6) -> list[int]:
     return out
 
 
-def _swap(name, gcol, curve, lines: list[float], pm: dict, period: float, p_drop: float, n_max: int) -> list[float]:
+def _swap(name, gcol, curve, lines: list[float], pm: dict, period: float, p_drop: float, n_max: int,
+          p_add: float = SWAP_P_ADD) -> list[float]:
     """换格：见 `SWAP_*`。`lines` 含首尾（不动），返回新的线（同样条数）。"""
     def cost(ls):
         c = sum(1.0 - pm[y] for y in ls[1:-1])
@@ -116,7 +118,7 @@ def _swap(name, gcol, curve, lines: list[float], pm: dict, period: float, p_drop
         new = sorted(set(adds) - set(pm))
         if new:
             pm.update(zip(new, score(name, gcol, new, period)))
-        adds = [v for v in adds if pm[v] >= SWAP_P_ADD]
+        adds = [v for v in adds if pm[v] >= p_add]
         if not adds:
             break
         base = cost(ls)
@@ -135,7 +137,7 @@ def _swap(name, gcol, curve, lines: list[float], pm: dict, period: float, p_drop
 
 def refine_bounds(name: str, col_gray: np.ndarray, content_x, cells, period: float,
                   p_old: float, swap: int = 0,
-                  mixed: bool = False) -> tuple[list[tuple[int, float]], list[tuple[int, int, float, float]]] | None:
+                  mixed: bool = False, pmin: float = P_NEW_MIN, swap_padd: float = SWAP_P_ADD) -> tuple[list[tuple[int, float]], list[tuple[int, int, float, float]]] | None:
     """返回 (要改的线 [(k, 新 y)], 记录 [(k, 旧 y, 新 y, 旧分, 新分)])；不改返回 None。
     k：按 y 排序的非空格里第 k 格的下沿那条线（上下两格都是正文字）。
     `swap`＞0：挪线之后再做至多这么多次换格（`_swap`）。
@@ -163,14 +165,15 @@ def refine_bounds(name: str, col_gray: np.ndarray, content_x, cells, period: flo
     moves: list[tuple[int, float]] = []
     log: list[tuple[int, int, int, float, float]] = []
     for off, run in runs:
-        r = _refine_run(name, gcol, curve, cs, run, period, p_old, swap)
+        r = _refine_run(name, gcol, curve, cs, run, period, p_old, swap, pmin, swap_padd)
         if r is not None:
             moves += [(off + j, y) for j, y in r[0]]
             log += [(off + j, *rest) for j, *rest in r[1]]
     return (moves, log) if moves else None
 
 
-def _refine_run(name, gcol, curve, cs, body, period: float, p_old: float, swap: int):
+def _refine_run(name, gcol, curve, cs, body, period: float, p_old: float, swap: int,
+                pmin: float = P_NEW_MIN, swap_padd: float = SWAP_P_ADD):
     """一段连着的正文字格（`body`，按 y 排）：首尾线不动，重排内部线；返回 (moves, log)（k 从段内算）或 None。"""
     lines = [body[0].y0] + [(body[i - 1].y1 + body[i].y0) / 2 for i in range(1, len(body))] + [body[-1].y1]
     inner = list(range(1, len(lines) - 1))
@@ -195,6 +198,9 @@ def _refine_run(name, gcol, curve, cs, body, period: float, p_old: float, swap: 
     pm = dict(zip(cur, p_cur))
     if extra:
         pm.update(zip(extra, score(name, gcol, extra, period)))
+        cands = [[y for y in c if y == cur[j] or pm[y] >= pmin] for j, c in enumerate(cands)]
+    if all(len(c) == 1 for c in cands) and not swap:
+        return None
 
     def unit(j, y):
         return (1.0 - pm[y]) + (MOVE_PEN if y != cur[j] else 0.0)
@@ -229,7 +235,7 @@ def _refine_run(name, gcol, curve, cs, body, period: float, p_old: float, swap: 
     path.reverse()
     if swap:
         ends = [int(round(lines[0])), int(round(lines[-1]))]
-        path = _swap(name, gcol, curve, [ends[0]] + path + [ends[1]], pm, period, p_old, swap)[1:-1]
+        path = _swap(name, gcol, curve, [ends[0]] + path + [ends[1]], pm, period, p_old, swap, swap_padd)[1:-1]
     moves = [(j, float(y)) for j, y in enumerate(path) if y != cur[j]]
     if not moves:
         return None

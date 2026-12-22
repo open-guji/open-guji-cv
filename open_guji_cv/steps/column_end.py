@@ -79,6 +79,10 @@ class ColumnEndParams(BaseModel):
     #: 上端 b 档（框粘着字）削到伸进文字带外边距的满宽段为止，不再只削 3 行。2026-12-03 起缺省开（书层写 false＝旧行为，
     #: 关着只在算指纹时去键）。朱楓林集 110:4:1「道」、64:8:1「則」首字框带进上框（CV2 11-30）。
     b_margin: bool = True
+    #: d 档（内缩线）否决：离端点远（>0.10 带宽）、跨度 <0.75 带宽、峰 <0.8 的一段薄墨是字的单画（列首/列尾「一」「二」「十」），
+    #: 不当版框削。2026-12-22 起缺省开（开着不进 dump／指纹，书层写 false＝旧行为才进 dump；指纹变更，不登 code_equiv）。后汉书 01:168:7「各一等」被换成「各等等」
+    #: 的根因（CV2 12-22）。见 impl.keben.column.INSET_CHAR_*。
+    inset_char_veto: bool = True
 
     strip_layers: dict[str, int] | None = None
     """列端剥框线按几层剥（`{top: 1, bottom: 2}`，只写要改的边）。不填（缺省）＝跟册配置 `frame_layers`。
@@ -93,6 +97,8 @@ class ColumnEndParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and not self.b_margin and (info.context or {}).get("hash"):
             d.pop("b_margin", None)
+        if isinstance(d, dict) and self.inset_char_veto:
+            d.pop("inset_char_veto", None)      # 缺省开：开着不进 dump／指纹，写 false 才进（同 cell_shrink._DROP_IF_ON）
         if isinstance(d, dict) and self.e_fringe_max is None and (info.context or {}).get("hash"):
             d.pop("e_fringe_max", None)
         if isinstance(d, dict) and self.strip_layers is None:
@@ -150,7 +156,8 @@ class ColumnEndStep(Step):
             layer_gap=(og.get("top"), og.get("bottom")),
             inner_bottom=inner_bottom,
             **({"e_fringe_max": p.e_fringe_max} if p.e_fringe_max is not None else {}),
-            **({"b_margin": True} if p.b_margin else {}))
+            **({"b_margin": True} if p.b_margin else {}),
+            **({"inset_char_veto": True} if p.inset_char_veto else {}))
         return raw, out, diag, band
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:

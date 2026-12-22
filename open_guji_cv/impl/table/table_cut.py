@@ -1,0 +1,441 @@
+"""表格页格内切字（CV2，2026-12-22；缺省不接任何步骤，产物与指纹不受影响）。
+
+输入：原图灰度 + CV1 的 `table_grid`（doc/formats/table_grid.md，右上原点，strips[].cells[].quad）。
+输出：每格切出的字框（原图右上原点）、读序、字号（页:t带.行:列.序）、位置指纹 fp。
+
+做法（逐页量过汉书 05–11、史記 12 的叠图，见 ai-team domain/CV/A22/表册页格内切字-2026-12-22/）：
+1. 墨 = free_blocks.ink_mask（局部背景中值，同自由版式）。
+2. 格边带（quad 边内外各 band px）里去细长线残段；整格内再去长 ≥ rule_len、厚 < rule_thick、斜 ≤ ±2% 的直线（横、竖）。
+   **不依赖 CV1 的线是否齐**：漏检的横线、点线、短虚线都在这里被抹；字的粗笔画保留。
+3. 格 quad 内缩 inset，去碎点。
+4. 递归 XY 空白切（横向空档 ≥ link_x、纵向 ≥ link_y 即切）；叶子 = 一个字块。
+5. 叶子再处理：过高块按谷底切开；同列上下相邻、间隙小、合起来近方的并成一字（譽＝與＋言）；
+   空白切不开的大块（密排小注）按字身 em 沿墨量谷底切（cut_line，且切点须有真谷底）。
+6. 丢杂物（细长贴边条、框线残段、碎点）；页级：被格线劈成两块、都贴格边的字并回（cross）。
+7. 读序：列（右→左）、列内自上而下。
+
+像素阈值写成「参考页宽 ref_width 下的 px」，按 W/ref_width 缩放（Sheldon 12-02：不写死 px）。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import cv2
+import numpy as np
+
+from ..free.free_blocks import drop_specks, ink_mask
+from ..free.free_cells import cut_line
+
+Box = tuple[int, int, int, int]      # x0, y0, x1, y1（左上原点，半开）
+
+
+TABLE_COL_BASE = 100000          # 表格字的整数列号起点；正文列号远小于此
+
+
+def table_col_id(strip: int, row: int, col: int) -> int:
+    """（带，行，格内列）→ 下游整数列号；行、列超 99 或带超 8 会撞号，直接报错而不是静默错号。"""
+    if not (0 <= strip <= 8 and 1 <= row <= 99 and 1 <= col <= 99):
+        raise ValueError(f"表格字号溢出：带{strip} 行{row} 列{col}")
+    return TABLE_COL_BASE + strip * 10000 + row * 100 + col
+
+
+@dataclass
+class TableCutParams:
+    ref_width: int = 1788        # 下列 px 量都是页宽 1788（汉书文渊阁扫描宽）下的值，按 W/ref_width 缩放
+    link_x: int = 5              # 横向空档 ≥ 此值才算字间（px）
+    link_y: int = 2              # 纵向空档 ≥ 此值才算字间
+    min_area: int = 25           # 碎点面积下限
+    win_pad: int = 12            # 取窗：quad 外接框外多取几 px（去线残段要看见格外一点）
+    band: int = 14               # 格边带宽（去贴边细长线残段）
+    band_len: int = 21           # 带内水平／竖直细长线最短长度
+    band_thick: int = 9          # 带内细线最大厚度
+    rule_len: int = 150          # 整格内长直线最短长度（半页宽的 17%）
+    rule_thick: int = 11         # 厚度 ≥ 此值的是字的粗笔画，不当线
+    rule_slopes: tuple = (-0.02, -0.01, 0.0, 0.01, 0.02)
+    inset: int = 7               # quad 内缩（内缩核边长）
+    tall_ratio: float = 1.3      # 块高/宽超过此值才试按谷底切
+    part_gap: float = 0.12       # 上下部件并字：间隙 ≤ 此 × 字宽
+    part_hw: float = 1.35        # 并字后高/宽上限
+    part_ov: float = 0.6         # 并字：横向重叠占窄者比例下限
+    em_min: int = 25             # 估字身用的叶子最小边（px）
+    em_max: int = 100            # 估字身用的叶子最大边（px）
+    em_n: int = 3                # 至少这么多叶子才估字身
+    big_k: float = 1.5           # 块比字身大过此倍数才试按谷底再切
+    valley: float = 0.3          # 切点处墨量须 ≤ 此 × 非零墨量 75 分位
+    junk_thin: int = 10          # 细长杂物：短边 ≤ 此、长宽比 ≥ 3、中心离格边 ≤ edge_near
+    edge_near: int = 14
+    junk_flat_len: int = 90      # 贴边的宽扁条（框线残段）：长 ≥ 此、短边 ≤ junk_flat_thick、长宽比 ≥ 2.5
+    junk_flat_thick: int = 40
+    dash_h: int = 12             # 虚线段：厚 ≤ 此、长 ≥ dash_w、长宽比 ≥ 5（带窗里横向虚线一段一段被当字；真「一」小注长 <45、大字「一」厚 >18）
+    dash_w: int = 45
+    junk_dot: int = 16           # 长边 < 此是点
+    junk_area: int = 60
+    cross_gap: int = 22          # 跨格线并回：上下间隙上限
+    cross_gap_lr: int = 14       # 左右间隙上限
+    cross_ov: float = 0.5        # 另一轴重叠占窄者比例下限
+
+
+@dataclass
+class TableChar:
+    box: Box                     # 原图右上原点 (x0,y0,x1,y1)
+    touch: bool = False          # 笔画贴着格边（可能是线劈开的字）
+    cross: bool = False          # 由跨格线两块并回
+    order: int = 0               # 格内读序（从 1）
+    col: int = 0                 # 格内右起第几条短列（从 1）
+    seq: int = 0                 # 列内自上而下第几字（从 1）
+    key: str = ""                # tkey 展示用 t带.行-列.序（行＝本带内有字的格序），不进下游字号
+    col_id: int = 0              # 下游字号「页:列:序」的整数列＝TABLE_COL_BASE+带×10000+行×100+格内列序（正文列号 <TABLE_COL_BASE，不撞）
+    slot_id: int = 0             # 下游字号的整数序＝列内自上而下序
+    fp: tuple[float, float] = (0.0, 0.0)   # 字块中心相对整页的归一化坐标（迁 u 用）
+
+
+@dataclass
+class TableCellCut:
+    strip: int
+    r: int | None                # CV1 格的 r（原始行号，只对账）
+    kind: str                    # cell | band
+    quad: list                   # 原图右上原点四角
+    weak: bool
+    row: int = 0                 # 本带内有字的格序（从 1）；没字为 0
+    chars: list[TableChar] = field(default_factory=list)
+
+
+# ───────── 一维／二维小工具 ─────────
+
+def _runs(v: np.ndarray, gap: int) -> list[tuple[int, int]]:
+    idx = np.flatnonzero(v)
+    if len(idx) == 0:
+        return []
+    out, a, p = [], int(idx[0]), int(idx[0])
+    for i in idx[1:]:
+        if i - p > gap:
+            out.append((a, p + 1))
+            a = int(i)
+        p = int(i)
+    out.append((a, p + 1))
+    return out
+
+
+def _tight(ink: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> Box | None:
+    s = ink[y0:y1, x0:x1]
+    if s.size == 0:
+        return None
+    xs, ys = np.flatnonzero(s.any(0)), np.flatnonzero(s.any(1))
+    if len(xs) == 0:
+        return None
+    return (x0 + int(xs[0]), y0 + int(ys[0]), x0 + int(xs[-1]) + 1, y0 + int(ys[-1]) + 1)
+
+
+def _xy(ink, x0, y0, x1, y1, gx, gy, out) -> None:
+    """递归 XY 空白切；横向切右先、纵向切上先。"""
+    t = _tight(ink, x0, y0, x1, y1)
+    if t is None:
+        return
+    x0, y0, x1, y1 = t
+    sub = ink[y0:y1, x0:x1]
+    xr = _runs(sub.any(0), gx)
+    if len(xr) > 1:
+        for a, b in xr[::-1]:
+            _xy(ink, x0 + a, y0, x0 + b, y1, gx, gy, out)
+        return
+    yr = _runs(sub.any(1), gy)
+    if len(yr) > 1:
+        for a, b in yr:
+            _xy(ink, x0, y0 + a, x1, y0 + b, gx, gy, out)
+        return
+    out.append(t)
+
+
+def _split_tall(ink: np.ndarray, box: Box, ratio: float) -> list[Box]:
+    """块比宽高很多（字挤在一起没空隙）：按行墨量谷底切开。"""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    if h < ratio * w:
+        return [box]
+    prof = np.convolve(ink[y0:y1, x0:x1].sum(1).astype(float), np.ones(3) / 3, "same")
+    cuts, ya = [], 0
+    while h - ya > ratio * w:
+        lo, hi = int(ya + 0.55 * w), min(h - int(0.25 * w), int(ya + 1.45 * w))
+        if hi <= lo:
+            break
+        k = lo + int(np.argmin(prof[lo:hi]))
+        if prof[k] > 0.5 * prof[ya:k + 1].max():
+            break
+        cuts.append((ya, k))
+        ya = k
+    if not cuts:
+        return [box]
+    cuts.append((ya, h))
+    return [t for a, b in cuts if (t := _tight(ink, x0, y0 + a, x1, y0 + b))]
+
+
+def _merge_parts(boxes: list[Box], p: TableCutParams) -> list[Box]:
+    """同列上下相邻、间隙小、合起来仍近方的块并成一字（譽＝與＋言、益＝八＋皿）。"""
+    boxes = sorted(boxes, key=lambda b: (b[0], b[1]))
+    while True:
+        for i, a in enumerate(boxes):
+            for j, b in enumerate(boxes):
+                if i == j or a[3] > b[1] + 2 or b[1] < a[3]:
+                    continue                                   # 要 a 在 b 上方
+                wa, wb = a[2] - a[0], b[2] - b[0]
+                if min(a[2], b[2]) - max(a[0], b[0]) < p.part_ov * min(wa, wb):
+                    continue
+                w = max(wa, wb)
+                if b[1] - a[3] > p.part_gap * w:
+                    continue
+                if (b[3] - a[1]) > p.part_hw * (max(a[2], b[2]) - min(a[0], b[0])):
+                    continue
+                boxes[i] = (min(a[0], b[0]), a[1], max(a[2], b[2]), b[3])
+                boxes.pop(j)
+                break
+            else:
+                continue
+            break
+        else:
+            return boxes
+
+
+def _refine_big(ink: np.ndarray, boxes: list[Box], em: float, p: TableCutParams, gx: int, gy: int,
+                depth: int = 0) -> list[Box]:
+    """字与字粘连、空白切不开的大块（密排小注）：按字身 em 沿墨量谷底再切；没有真谷底的不切。"""
+    out: list[Box] = []
+    for b in boxes:
+        x0, y0, x1, y1 = b
+        w, h = x1 - x0, y1 - y0
+        if depth >= 3 or (w <= p.big_k * em and h <= p.big_k * em):
+            out.append(b)
+            continue
+        axis = 0 if w >= h else 1                                    # 0＝沿 x 切（列），1＝沿 y 切
+        prof = ink[y0:y1, x0:x1].sum(0 if axis == 0 else 1).astype(np.float64)
+        pieces = cut_line(prof, em)
+        p75 = float(np.percentile(prof[prof > 0], 75)) if (prof > 0).any() else 0.0
+        merged = [list(pieces[0])] if pieces else []
+        for a, c in pieces[1:]:
+            lo, hi = merged[-1][1] - 2, a + 2
+            seg = prof[max(0, lo):min(len(prof), max(hi, lo) + 1)]
+            if len(seg) and float(seg.min()) <= p.valley * p75:
+                merged.append([a, c])
+            else:
+                merged[-1][1] = c
+        if len(merged) <= 1:
+            out.append(b)
+            continue
+        res: list[Box] = []
+        for a, c in (merged[::-1] if axis == 0 else merged):         # 横向右先
+            t = _tight(ink, x0 + a, y0, x0 + c, y1) if axis == 0 else _tight(ink, x0, y0 + a, x1, y0 + c)
+            if t:
+                _xy(ink, *t, gx, gy, res)
+        out += _refine_big(ink, res, em, p, gx, gy, depth + 1)
+    return out
+
+
+# ───────── 去线 ─────────
+
+def _line_kernel(length: int, k: float, vertical: bool) -> np.ndarray:
+    t = int(np.ceil(length * abs(k))) + 1
+    ker = np.zeros((length, 2 * t + 1) if vertical else (2 * t + 1, length), np.uint8)
+    d = int(round(k * length / 2))
+    if vertical:
+        cv2.line(ker, (t - d, 0), (t + d, length - 1), 1, 1)
+    else:
+        cv2.line(ker, (0, t - d), (length - 1, t + d), 1, 1)
+    return ker
+
+
+def _strip_band(ink: np.ndarray, poly: np.ndarray, band: int, length: int, thick: int) -> np.ndarray:
+    """格边带里去细长线残段：长 ≥ length、垂直方向厚 ≤ thick 的横、竖线。"""
+    inner = cv2.erode(poly, np.ones((2 * band + 1, 2 * band + 1), np.uint8))
+    b = np.ascontiguousarray(ink & (poly > 0) & (inner == 0)).astype(np.uint8)
+    out = ink.copy()
+    for lng_k, fat_k in (((1, length), (thick, 1)), ((length, 1), (1, thick))):
+        lng = cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones(lng_k, np.uint8))
+        fat = cv2.dilate(cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones(fat_k, np.uint8)), np.ones((3, 3), np.uint8))
+        lines = cv2.dilate(((lng > 0) & (fat == 0)).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        out &= ~lines
+    return out
+
+
+def _strip_rules(ink: np.ndarray, length: int, thick: int, slopes: tuple) -> np.ndarray:
+    """整格内去细而长的直线（横、竖，斜 ±2% 内）：长 ≥ length、厚 < thick。字的粗笔画保留。"""
+    b = np.ascontiguousarray(ink).astype(np.uint8)
+    if b.shape[0] < 3 or b.shape[1] < 3 or not b.any():
+        return ink
+    fat = cv2.dilate(cv2.morphologyEx(b, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (thick, thick))),
+                     np.ones((5, 5), np.uint8))
+    rules = np.zeros_like(b)
+    for vert in (False, True):
+        if (b.shape[1] if not vert else b.shape[0]) < length:
+            continue
+        for k in slopes:
+            ker = _line_kernel(length, k, vert)
+            if ker.shape[0] > b.shape[0] or ker.shape[1] > b.shape[1]:
+                continue
+            rules |= cv2.morphologyEx(b, cv2.MORPH_OPEN, ker)
+    rules = cv2.dilate(rules, np.ones((3, 3), np.uint8))
+    rules &= (1 - fat)
+    return ink & ~(rules > 0)
+
+
+# ───────── 一格 ─────────
+
+def cut_cell_chars(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, sc: float = 1.0) -> list[tuple[Box, bool]]:
+    """窗内一格的字：返回 [(框（窗坐标，左上原点）, 贴格边)]。ink 为窗内墨，poly 为窗内格掩膜（0/1）。"""
+    S = lambda v: max(1, int(round(v * sc)))                  # noqa: E731
+    sub = _strip_band(ink, poly, S(p.band), S(p.band_len), S(p.band_thick))
+    sub = _strip_rules(sub, S(p.rule_len), S(p.rule_thick), p.rule_slopes)
+    k = S(p.inset) | 1
+    m2 = cv2.erode(poly, np.ones((k, k), np.uint8))
+    sub = np.ascontiguousarray(sub & (m2 > 0))
+    if sub.size == 0 or not sub.any():
+        return []
+    sub = drop_specks(sub, S(p.min_area))
+    if not sub.any():
+        return []
+    gx, gy = S(p.link_x), max(1, int(round(p.link_y * sc)))
+    raw: list[Box] = []
+    _xy(sub, 0, 0, sub.shape[1], sub.shape[0], gx, gy, raw)
+    boxes: list[Box] = []
+    for b in raw:
+        boxes += _split_tall(sub, b, p.tall_ratio)
+    boxes = _merge_parts(boxes, p)
+    sm = [max(x1 - x0, y1 - y0) for x0, y0, x1, y1 in boxes if S(p.em_min) <= max(x1 - x0, y1 - y0) <= S(p.em_max)]
+    if len(sm) >= p.em_n:
+        boxes = _refine_big(sub, boxes, float(np.median(sm)), p, gx, gy)
+    dt = cv2.distanceTransform(m2, cv2.DIST_L2, 3)
+    out = []
+    for x0, y0, x1, y1 in boxes:
+        w, h = x1 - x0, y1 - y0
+        reg = sub[y0:y1, x0:x1]
+        touch = bool((dt[y0:y1, x0:x1][reg] <= 3).any())
+        area = int(reg.sum())
+        cy, cx = (y0 + y1) // 2, (x0 + x1) // 2
+        near = bool(dt[min(cy, dt.shape[0] - 1), min(cx, dt.shape[1] - 1)] <= S(p.edge_near))
+        long_, short_ = max(w, h), min(w, h)
+        linish = short_ <= S(p.junk_thin) and long_ >= 3 * short_ and near
+        flat = touch and long_ >= 2.5 * short_ and short_ <= S(p.junk_flat_thick) and long_ >= S(p.junk_flat_len)
+        dash = short_ <= S(p.dash_h) and long_ >= S(p.dash_w) and long_ >= 5 * short_
+        junk = dash or linish or (touch and short_ <= S(14)) or flat or long_ < S(p.junk_dot) or area < S(p.junk_area) \
+            or (short_ <= S(8) and long_ < S(45))
+        if not junk:
+            out.append(((x0, y0, x1, y1), touch))
+    return out
+
+
+# ───────── 整页 ─────────
+
+def _merge_cross(cells: list[TableCellCut], p: TableCutParams, sc: float) -> None:
+    """字压在格线上被线切成两块（两格各一块、都贴格边）：并回一个字（放进较大那块所在的格）。"""
+    items = [(ci, bi) for ci, c in enumerate(cells) for bi, ch in enumerate(c.chars) if ch.touch]
+    used: set = set()
+    adds: list[tuple[int, TableChar]] = []
+    for ii, (ca, ba) in enumerate(items):
+        if (ca, ba) in used:
+            continue
+        a = cells[ca].chars[ba]
+        for cb, bb in items[ii + 1:]:
+            if (cb, bb) in used or cb == ca:
+                continue
+            b = cells[cb].chars[bb]
+            A, B = a.box, b.box
+            if A[3] <= B[1] or B[3] <= A[1]:
+                top, bot = (A, B) if A[3] <= B[1] else (B, A)
+                gap = bot[1] - top[3]
+                ov = min(A[2], B[2]) - max(A[0], B[0])
+                ok = gap <= p.cross_gap * sc and ov >= p.cross_ov * min(A[2] - A[0], B[2] - B[0])
+                vert = True
+            elif A[2] <= B[0] or B[2] <= A[0]:
+                l, r = (A, B) if A[2] <= B[0] else (B, A)
+                gap = r[0] - l[2]
+                ov = min(A[3], B[3]) - max(A[1], B[1])
+                ok = gap <= p.cross_gap_lr * sc and ov >= p.cross_ov * min(A[3] - A[1], B[3] - B[1])
+                vert = False
+            else:
+                continue
+            if not ok:
+                continue
+            M = (min(A[0], B[0]), min(A[1], B[1]), max(A[2], B[2]), max(A[3], B[3]))
+            w, h = M[2] - M[0], M[3] - M[1]
+            if (vert and h > 1.4 * w) or ((not vert) and w > 1.2 * h):
+                continue
+            area = lambda t: (t[2] - t[0]) * (t[3] - t[1])       # noqa: E731
+            home = ca if area(A) >= area(B) else cb
+            used |= {(ca, ba), (cb, bb)}
+            adds.append((home, TableChar(box=M, touch=True, cross=True)))
+            break
+    for ci, c in enumerate(cells):
+        c.chars = [ch for bi, ch in enumerate(c.chars) if (ci, bi) not in used]
+    for ci, ch in adds:
+        cells[ci].chars.append(ch)
+
+
+def reading_order(boxes: list[Box]) -> list[list[int]]:
+    """字框 → 列（右→左）的下标表；列内自上而下。列＝横向重叠 ≥ 40% 窄者的传递闭包。"""
+    order = sorted(range(len(boxes)), key=lambda i: -(boxes[i][0] + boxes[i][2]))
+    cols: list[dict] = []
+    for i in order:
+        x0, _, x1, _ = boxes[i]
+        for c in cols:
+            if min(x1, c["x1"]) - max(x0, c["x0"]) >= 0.4 * min(x1 - x0, c["x1"] - c["x0"]):
+                c["ids"].append(i)
+                c["x0"], c["x1"] = min(x0, c["x0"]), max(x1, c["x1"])
+                break
+        else:
+            cols.append({"x0": x0, "x1": x1, "ids": [i]})
+    cols.sort(key=lambda c: -(c["x0"] + c["x1"]))
+    return [sorted(c["ids"], key=lambda i: boxes[i][1]) for c in cols]
+
+
+def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None, ink: np.ndarray | None = None
+                   ) -> list[TableCellCut]:
+    """整页：按 table_grid 各格切字。grid 为 table_grid 字典（右上原点）；返回各格（含空格）。"""
+    p = p or TableCutParams()
+    H, W = gray.shape[:2]
+    sc = W / p.ref_width
+    if ink is None:
+        ink = ink_mask(gray)
+    cells: list[TableCellCut] = []
+    pad = max(1, int(round(p.win_pad * sc)))
+    for st in grid.get("strips", []):
+        if st.get("kind") == "body":
+            continue
+        for c in st.get("cells", []):
+            q = np.array([[W - 1 - x, y] for x, y in c["quad"]], np.int32)
+            rec = TableCellCut(strip=int(st["i"]), r=c.get("r"), kind=c.get("kind", "cell"),
+                               quad=[[float(x), float(y)] for x, y in c["quad"]], weak=bool(c.get("weak")))
+            cells.append(rec)
+            x0, y0, bw, bh = cv2.boundingRect(q)
+            X0, Y0, X1, Y1 = max(0, x0 - pad), max(0, y0 - pad), min(W, x0 + bw + pad), min(H, y0 + bh + pad)
+            if X1 <= X0 or Y1 <= Y0:
+                continue
+            win = np.ascontiguousarray(ink[Y0:Y1, X0:X1])
+            m = np.zeros(win.shape, np.uint8)
+            cv2.fillPoly(m, [q - np.array([X0, Y0], np.int32)], 1)
+            for (bx0, by0, bx1, by1), touch in cut_cell_chars(win, m, p, sc):
+                a, b, c2, d = X0 + bx0, Y0 + by0, X0 + bx1, Y0 + by1
+                rec.chars.append(TableChar(box=(a, b, c2, d), touch=touch))
+    _merge_cross(cells, p, sc)
+    # 读序、字号、指纹（框在 _merge_cross 里是左上原点，这里统一换右上原点）
+    row_of: dict[int, int] = {}
+    for rec in cells:
+        if not rec.chars:
+            continue
+        row_of[rec.strip] = row_of.get(rec.strip, 0) + 1
+        rec.row = row_of[rec.strip]
+        boxes = [ch.box for ch in rec.chars]
+        cols = reading_order(boxes)
+        new: list[TableChar] = []
+        n = 0
+        for ci, ids in enumerate(cols, 1):
+            for si, i in enumerate(ids, 1):
+                n += 1
+                ch = rec.chars[i]
+                x0, y0, x1, y1 = ch.box
+                ch.order, ch.col, ch.seq = n, ci, si
+                ch.key = f"t{rec.strip}.{rec.row}-{ci}.{si}"
+                ch.col_id, ch.slot_id = table_col_id(rec.strip, rec.row, ci), si
+                ch.fp = (round(((x0 + x1) / 2) / W, 4), round(((y0 + y1) / 2) / H, 4))
+                ch.box = (W - x1, y0, W - x0, y1)                 # 左上原点 [x0,x1) → 右上原点 [W-x1, W-x0)
+                new.append(ch)
+        rec.chars = new
+    return cells

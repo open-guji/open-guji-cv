@@ -1837,6 +1837,7 @@ def _strip_none_cols(ar, cols: frozenset) -> None:
     ar.coord_cols = [c for c in ar.coord_cols if int(c) not in cols]
     ar.coord_conflict_ids = [i for i in ar.coord_conflict_ids if _id_col(i) not in cols]
     ar.ref_hint = {k: v for k, v in ar.ref_hint.items() if _id_col(k) not in cols}
+    ar.col_ref_len = {k: v for k, v in ar.col_ref_len.items() if int(k) not in cols}
     if ar.alt_draft is not None:
         ar.alt_draft.chars = [c for c in ar.alt_draft.chars if keep(c)]
         ar.alt_draft.coord = [c for c in ar.alt_draft.coord if keep(c)]
@@ -1945,11 +1946,14 @@ def _same_group_near(a: str, b: str) -> bool:
     from ..groups import wenyi as _wy
     if any(a in cs and b in cs for cs in _wy.groups().values()):
         return False          # 文意组（千干、日曰、未末…）按上下文判，不当「库首位饱和噪声」放过（CV3 12-22 文意判 16:107:2:9 千→干 放错）；先于 _same_group：千干也在 zy 组里
-    if _same_group(a, b):
+    # 12-22（CV3 全唐文 063 小测）：只认形近（near）类，异体对（眞真、歲嵗、𠕋冊…）不算——异体是同字异形，库认哪一形就是哪一形，
+    # 不能当「库首位饱和噪声」放过去让整理本字顶替（刻形丢了）。注册表里 kind=="variant" 的组与登记表 type=="variant" 的组都排除。
+    from ..groups.registry import groups_of
+    if {g.id for g in groups_of(a) if g.kind != "variant"} & {g.id for g in groups_of(b) if g.kind != "variant"}:
         return True
     from ..groups import near_registry as _nr
     reg = _nr.load()
-    return bool({g.id for g in reg.groups_of(a)} & {g.id for g in reg.groups_of(b)})
+    return bool({g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")})
 
 
 def edge_corroborate(labs: list, match: PageMatch | None) -> list:
@@ -2377,9 +2381,13 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
             continue
         if relaxed and ccells is not None and "roster" in ccells.flags:
             roster_cols.add(cc.col)          # 职名分支切的列：`coord_relaxed` 可按次序配
-        work.append((cc, units, lines[li], C.coord_column(units, lines[li], relaxed=relaxed,
-                                                          order_ok=cc.col in roster_cols, gap=blank_ink,
-                                                          circle_ext=circle_ext)))
+        ln = lines[li]
+        spans = C.left_solo_spans(getattr(ccells, "flags", None)) if ccells is not None else []
+        if spans:        # 左行单行小注段（列旗 jiazhu_left_solo）：整理本对应的夹注压平成逐字的 b 单元再配（没有旗不动）
+            ln = C.left_solo_line(ln, C.left_solo_lens(units, spans))
+        work.append((cc, units, ln, C.coord_column(units, ln, relaxed=relaxed,
+                                                   order_ok=cc.col in roster_cols, gap=blank_ink,
+                                                   circle_ext=circle_ext)))
     # 逐列本的格位是绝对值：几何上只有一种配法的列量出页级「格位 → 行号」偏移，
     # 拿它去分有歧义的列（印章假格与字格混在一起时常见）。光盘版没有格位，不做。
     title_re = re.compile(title_formula) if title_formula else None
@@ -2479,6 +2487,86 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
         res.coord_note = f"{res.coord_note}；dp 配列 {','.join(map(str, sorted(dp_cols)))}".lstrip("；")
     if gap_cols:
         res.coord_note = f"{res.coord_note}；空格位有墨列 {','.join(map(str, sorted(gap_cols)))}".lstrip("；")
+    if hasattr(res, "col_ref_len"):
+        _fill_col_ref_len(res, cols, pm, lines, grid, cells, book, page, carrier,
+                          {c: "coord_dp" for c in dp_cols} | {c: "coord_pair" for c in pair_cols},
+                          relaxed, circle_ext, getattr(match, "columns", None) or [])
+
+
+def _fill_col_ref_len(res, cols, pm, lines, grid: bool, cells, book: str, page: int, carrier,
+                      src_of: dict, relaxed: bool, circle_ext: bool, all_cols=()) -> None:
+    """`PageAlignRef.col_ref_len`：整理本每列的字数，给 GM2 换包拦截（列尾字被削时看出整理本该有几个字）。
+
+    只给走了坐标对位（`res.coord_cols`）的列写整数 n；其余写 n=None 加原因。None 就是不知道，绝不写 0。
+    唯一的例外 `src="col_short"`：列因「格数少于整理本字数」退回（列尾被削的典型），整理本行由页级列→行对应定、不靠本列的
+    配位，n 照写，让下游看出「这列整理本该有 n 个、格只有这么多」。
+    也写 None：本列有圈号格（刻本有、整理本不录，整理本字数会比格数少，n 偏小会让下游误放）、
+    左行单行小注段（整理本 a/b 是压平后配的）只给总数 n，n_a/n_b 为 None。"""
+    from . import align_ref_coord as C
+    from ..products.kinds.recog import ColRefLen
+    done = set(res.coord_cols)
+    for cc in cols:
+        k = str(cc.col)
+        li = pm.col_line.get(cc.col)
+        why = res.coord_fallback.get(k) or ("列行对应不成立" if li is None else "没走坐标对位")
+        short = (cc.col not in done and li is not None and why.startswith(C.COORD_COL_SHORT))
+        if (cc.col not in done and not short) or li is None:
+            res.col_ref_len[k] = ColRefLen(src=why)
+            continue
+        ccells = cells.column(cc.col)
+        units = C.column_units(book, page, cc.col, cc, ccells, carrier)
+        if not units:
+            res.col_ref_len[k] = ColRefLen(src="缺几何（cells 查不到这一列的格）")
+            continue
+        if any(C._is_circle(r, True) or carrier(r.id) in C.CIRCLE_CHARS for r in cc.chars):
+            res.col_ref_len[k] = ColRefLen(src="本列有圈号格（整理本不录圈号，字数会比格数少）")
+            continue
+        v = C.ref_line_len(lines[li], grid)
+        if C.left_solo_spans(getattr(ccells, "flags", None)):
+            v["n_a"] = v["n_b"] = None
+        res.col_ref_len[k] = ColRefLen(src="col_short" if short else src_of.get(cc.col, "coord"), line=li, **v)
+    _fill_empty_cols(res, cols, pm, lines, grid, all_cols)
+    prev = None
+    for k in sorted(res.col_ref_len, key=int):
+        e = res.col_ref_len[k]
+        if e.line is None:
+            prev = None
+            continue
+        if prev is not None and e.line > prev:
+            e.skip_before = sum(lines[j].n for j in range(prev + 1, e.line))
+        prev = e.line
+
+
+def _fill_empty_cols(res, cols, pm, lines, grid: bool, all_cols) -> None:
+    """一格都没有的列（Step3 整列没认出字／整列漏切，`glyph_match` 里 chars 为空）：整理本那一行有几个字也写进 `col_ref_len`
+    （`src="col_empty"`），让下游看出「整理本这一列有 n 个字、页上这一列一格也没有」。
+
+    列→行对应沿用页级对应：逐列本半叶里第 c 列对第 `off+c−1` 行（`off` 是第 1 列的行）；只在页级已对上的各列
+    都满足同一个 `off`（至少两列）、且不出本半叶时才认，否则不写（没键＝判不出）。整理本这一行是空列（n=0）写 None
+    （src 写明）——None 就是不知道，绝不写 0。"""
+    if not grid or pm.base is None or not lines[pm.base].leaf_start or pm.col_shift:
+        return
+    mapped = {c: li for c, li in pm.col_line.items()}
+    offs = {li - (c - 1) for c, li in mapped.items()}
+    if len(mapped) < 2 or len(offs) != 1:
+        return
+    off = next(iter(offs))
+    heads = [i for i, ln in enumerate(lines) if ln.leaf_start]
+    nxt = next((h for h in heads if h > pm.base), len(lines)) + (off - pm.base)
+    have = {c.col for c in cols}
+    from ..products.kinds.recog import ColRefLen
+    from . import align_ref_coord as C
+    for col in all_cols:
+        if col.col in have or getattr(col, "chars", None):
+            continue
+        li = off + col.col - 1
+        if li < 0 or li >= nxt or li >= len(lines):
+            continue
+        n = lines[li].n
+        if n == 0:
+            res.col_ref_len[str(col.col)] = ColRefLen(line=li, src="整理本这一列是空列（n=0）")
+            continue
+        res.col_ref_len[str(col.col)] = ColRefLen(src="col_empty", line=li, **C.ref_line_len(lines[li], grid))
 
 
 def _borrowed_legacy(legacy: dict, col_line: dict, lines) -> list[str]:

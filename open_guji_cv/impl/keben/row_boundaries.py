@@ -248,6 +248,10 @@ def estimate_period(curve: np.ndarray, lag_lo: int = 70, lag_hi: int = 160) -> i
 PERIOD_WINDOW_LO, PERIOD_WINDOW_HI = 0.7, 1.4
 
 
+PERIOD_FILTER_MIN_DIFF = 0.05
+"""`estimate_shared_period` 短列过滤生效的最小偏差（相对旧口径中位数）；不超过它就沿用旧口径。"""
+
+
 def estimate_shared_period(row_projs: list[np.ndarray], borders: list[tuple[float, float]],
                             dst_ws: list[int], blank_thresh_frac: float = 0.08,
                             period_prior: float | None = None) -> float:
@@ -270,17 +274,37 @@ def estimate_shared_period(row_projs: list[np.ndarray], borders: list[tuple[floa
     if period_prior:
         kw = {"lag_lo": max(2, int(period_prior * PERIOD_WINDOW_LO)),
               "lag_hi": max(4, int(period_prior * PERIOD_WINDOW_HI))}
-    periods = []
+    lag_lo = kw.get("lag_lo", 70)
+    lag_hi = kw.get("lag_hi", 160)
+    full_span = max(2 * lag_lo, lag_hi + 20)
+    min_span = lag_lo + 20
+    periods: list[float] = []
+    short_periods: list[float] = []
+    tiny_periods: list[float] = []
     for row_proj, (x1, x2), dst_w in zip(row_projs, borders, dst_ws):
         curve = smooth_curve(np.asarray(row_proj, dtype=np.float64))
         thresh = blank_thresh_frac * dst_w
         cs, ce = trim_content_span(curve, x1, x2, thresh)
-        if ce - cs < 20:
-            continue
-        periods.append(float(estimate_period(curve[cs:ce], **kw)))
-    if not periods:
+        span = ce - cs
+        if span >= full_span:
+            periods.append(float(estimate_period(curve[cs:ce], **kw)))
+        elif span >= min_span:
+            short_periods.append(float(estimate_period(curve[cs:ce], **kw)))
+        elif span >= 20:
+            tiny_periods.append(float(estimate_period(curve[cs:ce], **kw)))
+    use = periods or short_periods
+    if not use:
         raise ValueError("no column produced a usable period estimate")
-    return float(np.median(periods))
+    new_med = float(np.median(use))
+    # 短列过滤只用来挡「短列把中位数拉崩」（史記 42:2 估 96.5、汉书 13:89 估 70，偏差 >20%）；
+    # 与旧口径（所有 ≥20px 的列取中位数）差不到 PERIOD_FILTER_MIN_DIFF 的页沿用旧口径、逐位不变
+    # （后汉书 05 p176：旧 121.0、只留长列得 123.0，版框 2512÷123＝20.4 行落在 effective_body_slots 的边上，
+    # 整页 8 列都少一格——2026-12-22 CV2 二分到这里）。
+    all_p = periods + short_periods + tiny_periods
+    old_med = float(np.median(all_p))
+    if old_med > 0 and abs(new_med - old_med) / old_med <= PERIOD_FILTER_MIN_DIFF:
+        return old_med
+    return new_med
 
 
 # ── 弹性 DP ──────────────────────────────────────────────────
@@ -1867,8 +1891,11 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_cc_min: float = jiazhu_split.CC_MIN,
                     jiazhu_span_t: float = jiazhu_split.SPAN_T,
                     jiazhu_edge_trim: float = 0.0,
+                    jiazhu_seam_prior: float = 0.0,
+                    jiazhu_tail_widen: float = 0.0,
                     jiazhu_pair_check: bool = False,
                     jiazhu_pair_wide_aspect: float = 0.0,
+                    jiazhu_left_solo: bool = False,
                     jiazhu_wide_guard: bool = False,
                     jiazhu_net: str = "",
                     nested_pair_gate: float = 0.0,
@@ -2302,13 +2329,16 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             for pos in [q for q in runs if q not in tail_a]:
                 if not jiazhu_pair_ok(jzp[pos], ink_threshold, forced=False):
                     runs.pop(pos, None)
+        if jiazhu_seam_prior > 0 and runs:   # 缝的列先验（书级开关，缺省关）：缝离本列中位缝太远、中位缝旁有更干净的缝 → 挪过去
+            runs = jiazhu_split.seam_prior_snap(runs, tail_a, jzp, ruler, jiazhu_seam_prior, ink_threshold)
         # 表说只有一半有字的夹注格：并进段（缝取段的中位数），发格时只发墨多的一半
         if half_notes and runs:
             cx_mid = float(np.median(list(runs.values())))
             for pos in sorted(nonblank):
                 if _pos_to_slot(pos, n_raised) in half_notes and pos not in main_pos:
                     # `jiazhu_pair_wide_aspect` 开着时：墨左缘在 0.35 格宽以左的格不是「只有右半有字」（表错一格，蘿被当成半格）
-                    if jiazhu_pair_wide_aspect > 0 and pos in jzp and jiazhu_split._ink_left(jzp[pos], ink_threshold) < HALF_NOTE_MIN_LEFT:
+                    if (jiazhu_pair_wide_aspect > 0 and pos in jzp and jiazhu_split._ink_left(jzp[pos], ink_threshold) < HALF_NOTE_MIN_LEFT
+                            and not (jiazhu_left_solo and jiazhu_split.left_line_only(jzp[pos], ink_threshold))):
                         # 判成整宽字了，别的判据（半格尾收编、分类器）残留的偏心缝要一并撤掉，否则整宽字被按偏心缝劈成窄条
                         # （后汉书 10:3:6 slot 20：墨从 2% 起、缝在 19%，劈出 43px 与 163px 两格）
                         if not jiazhu_wide_guard:
@@ -2391,7 +2421,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
     half_side: dict[int, str] = {}       # free_split：段尾单半格发哪一半
     split_groups: dict[int, tuple[list[int], int, dict[str, list[float]]]] = {}   # row_split：段首 pos → (段, 缝, {sub: 格线})
     if jiazhu_rows and runs:
-        from ...seg.seam import fit_row_cuts
+        from ...seg.seam import cut_cost_profile, find_vertical_seam, fit_row_cuts
         ink_col = col_gray[:, x_lo:x_hi] < ink_threshold
         run_ps = sorted(runs)
         groups: list[list[int]] = []
@@ -2442,11 +2472,35 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                         for i_ in range(len(cuts) - 1):
                             side_y[(g[i_], sub)] = (cuts[i_], cuts[i_ + 1])
                     continue
+            # 2D 竖缝分左右 + 连通块切割代价（2026-12-21）：两行小字笔锋互探时用竖向折缝隔离左右墨，
+            # 再叠加归一化连通块切割代价，防止横切线落进字身内部白缝或劈开小字。
+            seg_h = max(0, min(ink_col.shape[0], bot) - max(0, top))
+            seg_w = ink_col.shape[1]
+            vseam = None
+            if seg_h >= 4 and 4 <= cxi <= seg_w - 4:
+                y0_s, y1_s = max(0, top), min(ink_col.shape[0], bot)
+                band_v = min(12, max(4, seg_w // 8))
+                vseam = find_vertical_seam(ink_col[y0_s:y1_s], cxi, band=band_v, step=1, turn=0.05)
+                xx = np.arange(seg_w)[None, :]
+                mask_a = xx >= vseam[:, None]
             for sub, xs, xe in (("a", cxi, x_hi - x_lo), ("b", 0, cxi)):
                 if xe - xs < 4:
                     continue
-                rows = ink_col[:, xs:xe].sum(axis=1) / float(xe - xs)
-                cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor)
+                if vseam is not None and 0 <= top and bot <= ink_col.shape[0]:
+                    side_mask = mask_a if sub == "a" else ~mask_a
+                    side_ink = ink_col[top:bot] & side_mask
+                    widths_row = np.maximum(1.0, side_mask.sum(axis=1).astype(np.float64))
+                    rows = np.zeros(ink_col.shape[0], dtype=np.float64)
+                    rows[top:bot] = side_ink.sum(axis=1) / widths_row
+                    seg_p = max(1.0, (bot - top) / float(len(g)))
+                    cc = cut_cost_profile(side_ink, max_h=1.5 * seg_p)
+                    cc_full = np.zeros(ink_col.shape[0], dtype=np.float64)
+                    norm_cc = max(1.0, float(xe - xs) * seg_p * 0.15)
+                    cc_full[top:bot] = np.minimum(1.0, cc[:-1] / norm_cc)
+                    cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor, cut_cost=cc_full, cut_w=0.25)
+                else:
+                    rows = ink_col[:, xs:xe].sum(axis=1) / float(xe - xs)
+                    cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor)
                 if cuts is None:
                     continue
                 for i_, p_ in enumerate(g):
@@ -2520,6 +2574,12 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     sides, cx = (("jiazhu_a", x0a, x_hi - x_lo),), float(x_lo + x0a)
                 else:
                     sides = (max(sides, key=lambda t: int((patches[pos][:, t[1]:t[2]] < ink_threshold).sum())),)
+            elif jiazhu_tail_widen > 0 and pos in tail_a:
+                # 单字尾的 a 格框按邻格的缝切，字越过缝伸出的那截留在框外（丢笔）：左缘放宽到连着的墨边，缝也跟着挪（同 one_half）
+                x0a = jiazhu_split.tail_left_edge(patches[pos], cxi, ink_threshold, strip_rules=jiazhu_pair_wide_aspect > 0,
+                                                  max_back=jiazhu_tail_widen * ruler)
+                if x0a is not None and x0a < cxi:
+                    sides, cx = (("jiazhu_a", x0a, x_hi - x_lo),), float(x_lo + x0a)
             for kind, xs, xe in sides:
                 if kind == "jiazhu_b" and pos in tail_a and pos not in one_half:
                     continue
@@ -2545,6 +2605,31 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
         result.boundaries = new_bounds
         result.row_split_extra = shift
         n_slots = len(new_bounds) - 1
+    if bar_y is None and cells and cells[-1].kind == "char" and not cells[-1].raised:
+        # 列尾纯白边裁剪（2026-12-21）：column_end 抹掉下双线版框后留 40–50px 纯白，DP 尾裁（tail_trim）对纯白不敏感，
+        # 末格（仅正文整字 char；不动夹注，避免改 jiazhu_rows 底部基准）会被拉长到 1.3–1.5 格。仅当末格 >1.30×period
+        # 且末字笔画以下为纯白时，收回到 max(y0 + period, y_end + max(6, 0.08×period))。
+        lc = cells[-1]
+        if lc.y1 - lc.y0 > 1.30 * period:
+            curve_t = smooth_curve(np.asarray(row_proj, dtype=np.float64))
+            y0i = max(0, int(round(lc.y0)))
+            y1i = min(len(curve_t) - 1, int(round(lc.y1)))
+            b_thr = 0.08 * max(1, x_hi - x_lo)
+            s_thr = b_thr * TAIL_STROKE_FRAC
+            y_end = None
+            for yy in range(y1i, y0i - 1, -1):
+                if curve_t[yy] >= b_thr:
+                    y_end = yy
+                    break
+            if y_end is not None:
+                while y_end + 1 <= y1i and curve_t[y_end + 1] >= s_thr:
+                    y_end += 1
+                trim_to = max(lc.y0 + period, float(y_end) + max(6.0, 0.08 * period))
+                if trim_to < lc.y1 - 8.0:
+                    lc.y1 = trim_to
+                    if bounds:
+                        bounds[-1] = trim_to
+                        result.boundaries[-1] = trim_to
 
     for i, c in enumerate(reading_order(cells), start=1):
         c.order = i

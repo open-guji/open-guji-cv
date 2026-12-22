@@ -35,7 +35,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
-REV = 3               # 出法修订号：改 DP／守卫的行为就加一（开着 cover_tpl_dp 的书据此判过期，tpl_dp 不在 row_segment 的 code_deps 里）
+REV = 4               # 出法修订号：改 DP／守卫的行为就加一（开着 cover_tpl_dp 的书据此判过期，tpl_dp 不在 row_segment 的 code_deps 里）
 S = 32                 # 模板/窗向量边长
 K = 6                  # 每字模板数
 STEP = 4               # DP 位置步长 px
@@ -162,6 +162,21 @@ def outside_frac(ink: np.ndarray, cuts: list[tuple[int, int]], em: float, margin
     head = float(s[:max(0, cuts[0][0] - m)].sum())
     tail = float(s[min(s.shape[0], cuts[-1][1] + m):].sum())
     return (head + tail) / tot
+
+
+def thin_bar(ink: np.ndarray, em: float, max_w: float = 0.5) -> float:
+    """列里最高的「细长竖条」连通块的高 / em：块宽 < max_w×em 才算（版框、界行残条；字再大笔画相连也不会又细又高）。
+    没有返回 0。字形模板 DP 的窗落在整根竖条上时，窗里的墨全是同一根条（三国志 08:9:1，6 个窗压在版框黑条上），
+    模板对位再像也不是字——只看本列自己的墨，不依赖邻列、不依赖旧切法。印泥斑块连成片时宽，不算。"""
+    lab, n = ndi.label(ink, structure=np.ones((3, 3)))
+    if n == 0:
+        return 0.0
+    best = 0.0
+    for o in ndi.find_objects(lab):
+        h, w = o[0].stop - o[0].start, o[1].stop - o[1].start
+        if w < max_w * em:
+            best = max(best, h / em)
+    return best
 
 
 def windows_pitch(ink: np.ndarray, cuts: list[tuple[int, int]]) -> float:

@@ -285,6 +285,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.ref_simplified_veto_chars, ("ref_simplified_veto_chars",)),    # 缺省空：不进 dump／指纹
     (lambda p: p.ref_simplified_veto, ("ref_simplified_veto",)),
     (lambda p: p.flat_bar_veto, ("flat_bar_veto",)),    # 缺省 true（2026-12-21 起）：写 false 才进 dump／指纹    # 缺省 true（2026-12-17 起）：写 false 才进 dump／指纹
+    (lambda p: p.iron_ordinal_hold, ("iron_ordinal_hold",)),                  # 缺省 true（开）
     (lambda p: not p.ref_error_table, ("ref_error_table",)),
     (lambda p: not p.ref_error_table_autofix, ("ref_error_table_autofix",)),
     (lambda p: p.lane_coord_blind_guard,
@@ -357,6 +358,9 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.match_ref_nm_gap, ("match_ref_nm_gap",)),
     (lambda p: not p.ref_unsure_min_cov, ("ref_unsure_min_cov",)),
     (lambda p: not p.match_ref_tie_gap, ("match_ref_tie_gap",)),
+    (lambda p: p.variant_tie_gap == 0.003, ("variant_tie_gap",)),
+    (lambda p: p.variant_tie_gap_witness3 == 1.0, ("variant_tie_gap_witness3",)),
+    (lambda p: p.variant_tie_top_gap == 0.0, ("variant_tie_top_gap",)),    # 缺省开（12-22）：缺省值不进 dump／指纹，改值才进
     (lambda p: not p.hold_cols, ("hold_cols",)),
     (lambda p: not p.context_lib_dissent_gap_book, ("context_lib_dissent_gap_book",)),
     (lambda p: p.ref_ctx_lib_dissent, ("ref_ctx_lib_dissent",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进

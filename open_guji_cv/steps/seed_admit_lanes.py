@@ -505,6 +505,42 @@ def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     return n
 
 
+def _iron_ordinal_pass(ctx: RunContext, page: int, out: list) -> int:
+    """序数位闸（只降级，CV4 2026-12-22；`SeedAdmitParams.iron_ordinal_hold`，缺省开）。→ 降级格数。
+
+    v0.12.15 只摘 dev 66e01aa0d＋161aefa18 里的序数位部分（dev 上它挂在 `_iron_near_pair_pass` 里，那道窄闸随收紧批走），判法与 dev 逐条相同：
+    已放行、通道是 `iron`、非人裁、非夹注的格，放行字是 干／千 且同列前一格（跳过夹注）是 第／卷；或放行字是 干 且紧邻前一格或后一格是 一至九
+    → 退回待审（脉经1 第十二～十五 四格、全唐文 040:203:4:13、099:96:7:17 原图都是十／千；现有包 6 格全错、误退 0）。不看整理本、不看文意、不看候选分。
+    疑问码 `iron_near_pair`，`evidence.iron_near_pair={partner: 邻字, ordinal: True}`，待审原因落 near_form_guard。千不进数字邻格这条（「三千」是对的）。"""
+    n = 0
+    hits: list[str] = []
+    digits = "一二三四五六七八九"
+    for col in out:
+        prev_ch = ""
+        chs = list(col.chars or [])
+        for ci, rec in enumerate(chs):
+            prev, prev_ch = prev_ch, ((rec.char or "") if not getattr(rec, "sub", None) else prev_ch)
+            if not rec.admit or rec.channel != "iron" or rec.provenance == "human" or not rec.char or getattr(rec, "sub", None):
+                continue
+            partner = ""
+            if rec.char in "干千" and prev and prev in "第卷":
+                partner = prev
+            elif rec.char == "干":
+                nxt = next(((r.char or "") for r in chs[ci + 1:] if not getattr(r, "sub", None)), "")
+                partner = prev if (prev and prev in digits) else (nxt if (nxt and nxt in digits) else "")
+            if not partner:
+                continue
+            rec.evidence = {**(rec.evidence or {}), "iron_near_pair": {"partner": partner, "ordinal": True}}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["iron_near_pair"]))
+            _demote(rec, "iron_near_pair")
+            hits.append(f"{rec.id}「{rec.char}」近「{partner}」")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 序数位 {len(hits)} 格退回待审（doubt iron_near_pair）：{'；'.join(hits)}")
+    return n
+
+
 def _human_skip_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     """人跳过闸（只降级，CV4 2026-12-02，脉经 2:26:12:18）。→ 降级格数。
 
@@ -1347,6 +1383,74 @@ def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
             rec.admit, rec.channel, rec.provenance = False, None, ""
             rec.doubts = [*(rec.doubts or []), "ref_error_table"]
             rec.evidence = {**(rec.evidence or {}), "ref_error_table": {**ev, "via": "none"}}
+            n += 1
+    return n
+
+
+def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, canon=None) -> int:
+    """异体对近平分不换整理本形（`SeedAdmitParams.variant_tie_gap`，缺省 0.003 开；CV4 2026-12-22）。→ 退回待审的格数。
+    放行字＝整理本字（对位字／坐标字／evidence.ref）、库首位≠它且互为异体、库没判 same →
+    不放（doubt `variant_tie`）；`variant_tie_gap` 缺省 0.003（只拦整理本字在候选里且 cov 落后首位 ≤ 该值的；≥1＝不限分差，含整理本字不在候选里），witness3 通道另用 `variant_tie_gap_witness3`（缺省 1.0＝不限）。放在所有通道之后：整理本通道（match_replace／match_ref_weak／match_margin／dual）、witness3、context、seal 取整理本形的路一并拦。
+    不碰人裁（channel／provenance human）与字组流程（group_flow，按组自己的解法判刻形）；
+    书级已定的不动：这一对在书配置 `ref_carved_pairs`（刻形字对表）或 `follow_ref`（照录整理本形）里，或经书层 `codepoints` 码位表同码（`canon(库首位)==canon(字)`）。"""
+    gap_all = float(getattr(p, "variant_tie_gap", 0.0) or 0.0)
+    gap_w3 = float(getattr(p, "variant_tie_gap_witness3", gap_all) or 0.0)
+    gap_top = float(getattr(p, "variant_tie_top_gap", 0.0) or 0.0)
+    if gap_all <= 0 and gap_w3 <= 0 and gap_top <= 0:
+        return 0
+    from .seed_admit_pick import is_variant_pair
+    carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
+    from .seed_admit_common import _parse_follow_ref
+    follow = _parse_follow_ref(getattr(p, "follow_ref", "") or "")      # 书级已定「照录整理本形」的对（全唐文五对、殿本）
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in ("human", "group_flow"):
+                continue
+            ch = rec.char
+            _m0 = mmap.get(rec.id)
+            if getattr(_m0, "guard", None) == "variant_tie":
+                # tie_to_ref 已标「库首位与整理本字是异体对近平分」（`match_ref_tie_gap`），收尾 `seed_admit_cell` 已拦下各通道；
+                # 之后补放的车道（印章 seal、遮挡等）绕过了它→「放行且换字」（三国志16 16:123:6:13 為→爲，CV0 要求这类退待审）。这里统一补拦，不看字是库首位还是整理本字。
+                _demote(rec, "variant_tie")
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
+                rec.evidence = {**(rec.evidence or {}), "variant_tie": {"char": ch, "lib_top": (list(getattr(_m0, "candidates", None) or [[None]])[0][0]), "side": "guard",
+                                "channel": (rec.evidence or {}).get("demoted_from", {}).get("channel")}}
+                n += 1
+                continue
+            _er = (rec.evidence or {}).get("ref")
+            refs = {(amap.get(rec.id) or (None,))[0], coord.get(rec.id), _er.get("char") if isinstance(_er, dict) else None}
+            if ch not in refs:
+                continue
+            m = mmap.get(rec.id)
+            cands = list(getattr(m, "candidates", None) or [])
+            if m is None or getattr(m, "verdict", None) == "same" or not cands:
+                continue
+            top, top_v = cands[0]
+            if top == ch:                                    # 另一向：放行字就是库首位，第二名是它的异体且近平分（`variant_tie_top_gap`，缺省关）
+                if gap_top > 0 and len(cands) > 1 and top_v - float(cands[1][1]) <= gap_top and is_variant_pair(cands[1][0], ch) \
+                        and frozenset((cands[1][0], ch)) not in carved and follow.get(ch) != cands[1][0] \
+                        and not (canon is not None and canon(cands[1][0]) == canon(ch)):
+                    _demote(rec, "variant_tie")
+                    rec.admit, rec.channel, rec.provenance = False, None, ""
+                    rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
+                    rec.evidence = {**(rec.evidence or {}), "variant_tie": {"char": ch, "lib_top": top, "side": "top", "rival": cands[1][0],
+                                    "channel": (rec.evidence or {}).get("demoted_from", {}).get("channel"), "gap": round(top_v - float(cands[1][1]), 4)}}
+                    n += 1
+                continue
+            gap = gap_w3 if rec.channel == "witness3" else gap_all
+            if gap <= 0 or not is_variant_pair(top, ch):
+                continue
+            if frozenset((top, ch)) in carved or follow.get(ch) == top or (canon is not None and canon(top) == canon(ch)):
+                continue
+            cv = dict(cands)
+            if gap < 1.0 and (ch not in cv or top_v - float(cv[ch]) > gap):
+                continue                   # 小数＝只拦近平分；≥1＝不限分差（含整理本字不在候选里）
+            _demote(rec, "variant_tie")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
+            rec.evidence = {**(rec.evidence or {}), "variant_tie": {"char": ch, "lib_top": top, "channel": (rec.evidence or {}).get("demoted_from", {}).get("channel"), "gap": round(top_v - float(cv[ch]), 4) if ch in cv else None}}
             n += 1
     return n
 

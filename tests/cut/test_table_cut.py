@@ -1,0 +1,126 @@
+"""表格页格内切字（impl/table/table_cut.py）：合成页单测。"""
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+from open_guji_cv.impl.table.table_cut import TableCutParams, cut_table_page, reading_order
+
+W, H = 1788, 1200
+
+
+def _page():
+    g = np.full((H, W), 255, np.uint8)
+    return g
+
+
+def _glyph(g, x, y, s=70):
+    """一个「田」字样的粗笔画字（左上角 x,y）。"""
+    cv2.rectangle(g, (x, y), (x + s, y + s), 0, 8)
+    cv2.line(g, (x + s // 2, y), (x + s // 2, y + s), 0, 8)
+    cv2.line(g, (x, y + s // 2), (x + s, y + s // 2), 0, 8)
+
+
+def _grid(cells):
+    """cells：[(x0,y0,x1,y1)] 左上原点 → table_grid（右上原点 quad）。"""
+    out = []
+    for r, (x0, y0, x1, y1) in enumerate(cells):
+        pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        out.append({"kind": "cell", "r": r, "quad": [[W - 1 - x, y] for x, y in pts], "weak": False})
+    return {"v": 1, "strips": [{"i": 0, "kind": "table", "cells": out}]}
+
+
+def test_empty_cell_no_chars_and_rule_not_char():
+    g = _page()
+    cells = [(1000, 100, 1500, 400), (1000, 400, 1500, 700)]
+    for x0, y0, x1, y1 in cells:
+        cv2.rectangle(g, (x0, y0), (x1, y1), 0, 3)           # 表格线
+    _glyph(g, 1200, 200)                                       # 只第一格有字
+    res = cut_table_page(g, _grid(cells))
+    assert len(res[0].chars) == 1 and res[0].row == 1
+    assert res[1].chars == [] and res[1].row == 0               # 空格无字，格线不成「一」
+
+
+def test_reading_order_columns_right_to_left():
+    g = _page()
+    cells = [(1000, 100, 1500, 500)]
+    _glyph(g, 1350, 150)          # 右列 上
+    _glyph(g, 1350, 300)          # 右列 下
+    _glyph(g, 1100, 150)          # 左列
+    res = cut_table_page(g, _grid(cells))
+    ch = res[0].chars
+    assert [c.key for c in ch] == ["t0.1-1.1", "t0.1-1.2", "t0.1-2.1"]
+    assert ch[0].box[1] < ch[1].box[1]
+    assert [(c.col_id, c.slot_id) for c in ch] == [(100101, 1), (100101, 2), (100102, 1)]
+    assert ch[0].box[0] < ch[2].box[0]                          # 右上原点：x 越小越靠右
+
+
+def test_box_origin_is_top_right():
+    g = _page()
+    cells = [(1000, 100, 1500, 400)]
+    _glyph(g, 1200, 200, 70)
+    res = cut_table_page(g, _grid(cells))
+    x0, y0, x1, y1 = res[0].chars[0].box
+    # 左上原点字框约 [1196,1278)；右上原点 = W - x
+    assert abs(x0 - (W - 1278)) <= 8 and abs(x1 - (W - 1196)) <= 8
+    assert 190 <= y0 <= 205
+
+
+def test_long_rule_inside_cell_removed():
+    g = _page()
+    cells = [(1000, 100, 1600, 500)]
+    cv2.line(g, (1020, 300), (1580, 300), 0, 3)                 # 漏检的横线
+    _glyph(g, 1100, 150)
+    _glyph(g, 1400, 350)
+    res = cut_table_page(g, _grid(cells))
+    assert len(res[0].chars) == 2
+
+
+def test_cross_line_character_rejoined():
+    g = _page()
+    cells = [(1000, 100, 1500, 300), (1000, 300, 1500, 500)]
+    _glyph(g, 1200, 245, 110)                                    # 字压在格线 y=300 上
+    for x0, y0, x1, y1 in cells:
+        cv2.rectangle(g, (x0, y0), (x1, y1), 0, 3)
+    res = cut_table_page(g, _grid(cells))
+    n = sum(len(c.chars) for c in res)
+    assert n == 1
+
+
+def test_reading_order_helper():
+    boxes = [(10, 0, 40, 30), (100, 0, 130, 30), (100, 40, 130, 70)]
+    assert reading_order(boxes) == [[1, 2], [0]]
+
+
+def test_params_scale_with_width():
+    """半宽页：同样的字（半尺寸）也能切出（像素阈值随宽缩放）。"""
+    g = np.full((H // 2, W // 2), 255, np.uint8)
+    cv2.rectangle(g, (600, 100), (635, 135), 0, 4)
+    cv2.line(g, (617, 100), (617, 135), 0, 4)
+    cells = [(500, 50, 750, 250)]
+    out = []
+    for x0, y0, x1, y1 in cells:
+        pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        out.append({"kind": "cell", "r": 0, "quad": [[W // 2 - 1 - x, y] for x, y in pts], "weak": False})
+    grid = {"v": 1, "strips": [{"i": 0, "kind": "table", "cells": out}]}
+    res = cut_table_page(g, grid, TableCutParams())
+    assert len(res[0].chars) == 1
+
+
+def test_table_col_id_overflow_and_no_clash():
+    import pytest
+    from open_guji_cv.impl.table.table_cut import TABLE_COL_BASE, table_col_id
+    assert table_col_id(0, 1, 1) > TABLE_COL_BASE
+    assert table_col_id(1, 1, 1) != table_col_id(0, 99, 99) and table_col_id(0, 99, 99) < table_col_id(1, 1, 1)
+    with pytest.raises(ValueError):
+        table_col_id(0, 100, 1)
+
+
+def test_dashed_rule_segments_are_not_chars():
+    g = _page()
+    cells = [(1000, 100, 1700, 500)]
+    for x in range(1020, 1680, 90):                              # 虚线：一段 55px、厚 4px、间隔 35px
+        cv2.line(g, (x, 300), (x + 55, 300), 0, 4)
+    _glyph(g, 1300, 150)
+    res = cut_table_page(g, _grid(cells))
+    assert len(res[0].chars) == 1
