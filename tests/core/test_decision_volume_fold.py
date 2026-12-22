@@ -58,8 +58,10 @@ def test_text_decision_book_and_key_folded_and_counted(tmp_path, monkeypatch, ca
         evs = {e["id"]: e for e in _evs(fb)}
     assert evs["cr:1"]["target"]["book"] == "03" and evs["cr:1"]["target"]["key"] == "03:23:8:24a"
     assert evs["cr:3"]["target"]["key"] == "03:5:1:1"                       # 本来就对的不动
+    assert evs["cr:2"]["target"]["key"] == "003:23:8:25"                    # 未确认的读者票不是人裁：不认名
     rep = D.volume_fold_report(fb)
-    assert rep["folded"][("003", "03")] == [2, 1]                           # 2 条，其中 1 条是人裁（reader+confirmed）
+    assert rep["folded"][("003", "03")][:2] == [1, 1]                       # 认名的 1 条（reader+confirmed 记 human）
+    assert rep["nonhuman_unfolded"][("003", "03")][:2] == [1, 0]            # 未确认读者票只计数
     assert sum("[册名按数值认] 决定表里册名 003" in r.message for r in caplog.records) == 1     # 一册一行，不重复
 
 
@@ -69,7 +71,7 @@ def test_ambiguous_refused_and_unknown_counted(tmp_path, monkeypatch, caplog):
         evs = {e["id"]: e for e in _evs(fb)}
     assert evs["cr:1"]["target"]["key"] == "002:1:1:1"                      # 拒认，原样
     rep = D.volume_fold_report(fb)
-    assert rep["ambiguous"]["002"] == [1, 1] and rep["unknown"]["009"] == [1, 1]
+    assert rep["ambiguous"]["002"][:2] == [1, 1] and rep["unknown"]["009"][:2] == [1, 1]
     assert any(r.levelno == logging.ERROR and "拒认" in r.message for r in caplog.records)
 
 
@@ -117,14 +119,71 @@ def test_engine_tail_reports_fold_and_unmatched(tmp_path, monkeypatch):
     assert any("[册名对不上]" in x and "009 共 1 条" in x for x in lines)
 
 
-def test_machine_level_rows_not_folded_only_counted(tmp_path, monkeypatch):
-    """机器级旧票（脉经 02…06 约 990 条）不按数值认，照旧读不到，只计数；human/reader/ai 级才认。"""
+def test_only_human_level_is_folded_ai_and_machine_only_counted(tmp_path, monkeypatch):
+    """兜底只对人裁（level=human，或 reader＋confirmed）：AI 级、machine 级（脉经约 990 条）不认名，只计数（CV4 12-22）。"""
     m = _row("m:1", "02", "02:1:1:1", level="machine", confirmed=1)
-    h = _row("h:1", "002", "002:1:1:2", level="human")
     a = _row("a:1", "002", "002:1:1:3", level="ai")
+    h = _row("h:1", "002", "002:1:1:2", level="human")
     fb = _setup(tmp_path, monkeypatch, ["2", "3"], {"a.jsonl": [m, h, a]})
     evs = {e["id"]: e for e in _evs(fb)}
-    assert evs["m:1"]["target"]["key"] == "02:1:1:1"
-    assert evs["h:1"]["target"]["key"] == "2:1:1:2" and evs["a:1"]["target"]["key"] == "2:1:1:3"
+    assert evs["m:1"]["target"]["key"] == "02:1:1:1" and evs["a:1"]["target"]["key"] == "002:1:1:3"
+    assert evs["h:1"]["target"]["key"] == "2:1:1:2"
     rep = D.volume_fold_report(fb)
-    assert rep["machine_unfolded"][("02", "2")][0] == 1 and rep["folded"][("002", "2")][0] == 2
+    assert rep["nonhuman_unfolded"][("02", "2")][0] == 1 and rep["nonhuman_unfolded"][("002", "2")][0] == 1
+    assert rep["folded"][("002", "2")][:2] == [1, 1]
+
+
+def _ledger(fb, book, mp):
+    (fb / "uid").mkdir(exist_ok=True)
+    (fb / "uid" / f"{book}.jsonl").write_text(json.dumps({"v": 1, "book": book, "page": 37, "cells_sha": "s", "map": mp}) + "\n", encoding="utf-8")
+
+
+def test_u_and_cell_key_must_name_same_cell(tmp_path, monkeypatch):
+    """u 与 cell_key 不是同一格（身份账里这个 u 从没落在这个格号上）：不认名、计数并列出格号（汉书 01:37:8:2 例）；一致的照常认。"""
+    bad = _row("cr:bad", "001", "001:37:8:2", level="human", value="敘", u=900)
+    ok = _row("cr:ok", "001", "001:37:8:3", level="human", value="漢", u=901)
+    nou = _row("cr:nou", "001", "001:37:8:4", level="human", value="前", u=902)           # 账里没有这个 u：查不出，照常认
+    fb = _setup(tmp_path, monkeypatch, ["01"], {"a.jsonl": [bad, ok, nou]})
+    _ledger(fb, "01", {"01:37:8:3": 901, "01:37:9:1": 900})
+    evs = {e["id"]: e for e in _evs(fb)}
+    assert evs["cr:bad"]["target"]["key"] == "001:37:8:2"
+    assert evs["cr:ok"]["target"]["key"] == "01:37:8:3" and evs["cr:nou"]["target"]["key"] == "01:37:8:4"
+    rep = D.volume_fold_report(fb)
+    assert rep["u_key_mismatch"][("001", "01")][0] == 1 and rep["u_key_mismatch"][("001", "01")][2] == ["01:37:8:2"]
+
+
+def test_hold_list_cells_not_swapped(tmp_path, monkeypatch):
+    """殿本异体对（人裁通行字、书文刻形，如 隱/隠）：名单点名的格兜底不认名，不自动换字；名单外的照常认。"""
+    held = _row("cr:h", "013", "013:97:7:14a", level="human", value="隱", u=1)
+    other = _row("cr:o", "013", "013:97:7:15", level="human", value="隱", u=2)
+    fb = _setup(tmp_path, monkeypatch, ["13"], {"a.jsonl": [held, other]})
+    cfg = tmp_path / "config"
+    cfg.mkdir()
+    (cfg / D.FOLD_HOLD_FILE).write_text(json.dumps({"cell_key": "13:97:7:14a", "reason": "隱/隠 异体对，ZM 定保留刻形"}) + "\n", encoding="utf-8")
+    monkeypatch.setattr("open_guji_cv.core.workspace.ws_config_dir", lambda *a, **k: cfg)
+    evs = {e["id"]: e for e in _evs(fb)}
+    assert evs["cr:h"]["target"]["key"] == "013:97:7:14a" and evs["cr:o"]["target"]["key"] == "13:97:7:15"
+    assert D.volume_fold_report(fb)["held"][("013", "13")][2] == ["13:97:7:14a"]
+
+
+def test_same_cell_two_rulings_after_rename_latest_wins(tmp_path, monkeypatch):
+    """改名后同一格有两条相同／不同裁定：human_chars 取最晚一条；同一条改名前后同 id 只读一遍。"""
+    from open_guji_cv.feedback.events import EventLog
+    from open_guji_cv.feedback.lookup import human_chars
+    old = _row("cr:1", "003", "003:23:8:24", level="human", value="肉", ts="2026-12-18T00:00:00Z")
+    new = _row("cr:2", "03", "03:23:8:24", level="human", value="内", ts="2026-12-19T00:00:00Z")
+    dup = _row("cr:1", "03", "03:23:8:24", level="human", value="肉", ts="2026-12-18T00:00:00Z")      # 迁移后同 id 的副本
+    fb = _setup(tmp_path, monkeypatch, ["03"], {"003.jsonl": [old], "03.jsonl": [new, dup]})
+    assert human_chars("03", EventLog(fb), stale={}).get("03:23:8:24") == "内"
+    assert sorted(e["id"] for e in _evs(fb)) == ["cr:1", "cr:2"]
+
+
+def test_engine_tail_reports_fold_and_unmatched(tmp_path, monkeypatch):
+    from types import SimpleNamespace as NS
+    from open_guji_cv.core.engine import Engine
+    fb = _setup(tmp_path, monkeypatch, ["03"], {"a.jsonl": [_row("cr:1", "003", "003:1:1:1", level="human"), _row("cr:2", "009", "009:1:1:1", level="human")]})
+    _evs(fb)
+    lines: list[str] = []
+    Engine._log_volume_fold(NS(log=lines.append))
+    assert any("[册名按数值认] 003→03 共 1 条（人裁/AI 裁 1）" in x for x in lines)
+    assert any("[册名对不上]" in x and "009 共 1 条" in x for x in lines)
