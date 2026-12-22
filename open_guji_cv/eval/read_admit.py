@@ -4,7 +4,7 @@
 的 `candidates[0]`，两个产物按格 id 成对取）。**不读金标、不重跑任何步、不写库**；返回每通道一行 `ChannelRow`。
 
 口径：
-- **库首位只取 `glyph_match.columns`（主切法，定字步用它）；`alt_columns` 是备选切法，首位和分差都可能不同，不读。**
+- **库首位读哪份**：`char_decide.alt_cols` 里的列（定字步换用了备选切法），读 `glyph_match.alt_columns` 同列（按 `alt_id`，缺省 a1）；其余列读主切法 `columns`。两份的格编号、首位和分差都可能不同，不能混读。
 - 只数 `admit` 为真且有放行字的格；人裁格（`channel=="human"`）与印章（`seal`）单列，不进「放行字≠库首位」。
   `channel=="human"` 里混有 level=ai 的 AI 钉，要分开须传 `ai_cells`（册内 `feedback/decisions/<册>.jsonl` 里 level=ai 的格 id 集合），
   这些格也单列为 `ai_pin`。
@@ -23,6 +23,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 TIE_GAP = 0.003
+
+
+def _alt_map(raw) -> dict:
+    from ..products.alt_id import alt_cols_map
+    return alt_cols_map(raw)
 
 
 @dataclass
@@ -64,8 +69,13 @@ def admit_stats(vol_dir: str | Path, ai_cells: set | None = None,
         if have_gm:
             dg = json.loads(g.read_text(encoding="utf-8"))
             dg = dg.get("glyph_match", dg)
-            for col in dg.get("columns", []):
-                gm_ids[col.get("col")] = [c["id"] for c in col.get("chars", [])]
+            cols_main = {col.get("col"): col for col in dg.get("columns", [])}
+            cols_alt = {(col.get("col"), col.get("alt_id") or "a1"): col for col in dg.get("alt_columns", [])}
+            alt_use = _alt_map(d.get("alt_cols"))      # char_decide 换用备选切法的列 {列: alt_id}
+            for cn, col in cols_main.items():
+                if cn in alt_use:
+                    col = cols_alt.get((cn, alt_use[cn]), col)   # 换列：库首位读 alt_columns 同列（按 alt_id）
+                gm_ids[cn] = [c["id"] for c in col.get("chars", [])]
                 for c in col.get("chars", []):
                     cand[c["id"]] = c.get("candidates") or []
         for col in d.get("columns", []):
