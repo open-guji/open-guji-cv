@@ -30,3 +30,27 @@ def test_stamp_changes_only_evidence():
     for b, a in zip(before["columns"][0]["chars"], recs):
         a = dict(a); a["evidence"] = {k: v for k, v in a["evidence"].items() if k != "ledger"}
         assert a == b
+
+
+def test_lib_origin_from_matched_id(tmp_path):
+    import json
+    import sqlite3
+    from open_guji_cv.steps.char_decide_reasons import _is_self
+    db = tmp_path / "glyph.db"
+    with sqlite3.connect(db) as c:
+        c.execute("CREATE TABLE admissions (instance_id TEXT PRIMARY KEY, char TEXT, provenance TEXT, evidence TEXT, admitted_at TEXT)")
+        c.execute("INSERT INTO admissions VALUES ('v2:1:3:2:5','雲','human',?, 't')", (json.dumps({"level": "ai"}),))
+        c.execute("INSERT INTO admissions VALUES ('1:3:2:6','雲','human',NULL,'t')")
+    page = PageAdmit.model_validate({"page": 1, "columns": [{"col": 1, "chars": [
+        {"id": "1:1:1:1", "slot": 1, "admit": True, "char": "雲", "channel": "match_ref", "provenance": "match"},
+        {"id": "1:1:1:2", "slot": 2, "admit": True, "char": "雲", "channel": "match_ref", "provenance": "match"},
+        {"id": "1:1:1:3", "slot": 3, "admit": True, "char": "雲", "channel": "match_ref", "provenance": "match"}]}]})
+    gm = {"columns": [{"chars": [
+        {"id": "1:1:1:1", "candidates": [["雲", 0.99]], "matched_id": "v2:1:3:2:5"},
+        {"id": "1:1:1:2", "candidates": [["雲", 0.99]], "matched_id": "1:3:2:6"},
+        {"id": "1:1:1:3", "candidates": [["雲", 0.99]], "matched_id": "1:1:1:3"}]}]}
+    stamp_from_dumps(page, {"chars": []}, gm, str(db))
+    led = [r["evidence"]["ledger"]["lib"] for r in page.model_dump(mode="json")["columns"][0]["chars"]]
+    assert led == [["雲", 0.99, "ai"], ["雲", 0.99, "unknown"], ["雲", 0.99, "self"]]   # human 无 level＝unknown，不默认 human
+    assert _is_self("1:1:1:3", "v2:1:1:1:3") is True and _is_self("1:1:1:3", "1:1:1:5") is False
+    stamp_from_dumps(page, {"chars": []}, gm, str(tmp_path / "none.db"))       # 没库：不报错

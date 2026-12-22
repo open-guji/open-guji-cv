@@ -860,7 +860,7 @@ def stamp_page(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> Co
     # PATCH A（CV4 2026-12-22）：放行证据账，只记不判（见下面「放行证据账」一节）。挂在这里而不在 seed_admit.py／参数表里，
     # 是为了不动 cell_state／group_decision 也依赖的模块，免得它们的指纹跟着过期；没有开关——只往放行格的 evidence 加一个键，写不出不拦放行。
     try:
-        stamp_ledger(ctx, page, page_admit)
+        stamp_ledger(ctx, page, page_admit, glyph_db=glyph_db)
     except Exception as e:      # noqa: BLE001
         if hasattr(ctx, "log"):
             ctx.log(f"seed_admit p{page}: evidence.ledger 没写出（{type(e).__name__}: {e}）")
@@ -883,13 +883,15 @@ def stamp_page(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> Co
 # - `pair`：放行字≠该路字时的字对类别（`{"lib"|"ref": {"registry","pairkind"}}`，登记表／字对关系表）。
 # - `missing`：缺哪路的原因：no_cands／no_ref／ref_unreadable／no_char。无则不写。
 #
+# `lib` 第 3 项（CV3 2026-12-22，只增不改）：库匹配判 same（glyph_match 有 matched_id）时记命中刻例的来源 `human|ai|auto|unknown`（读本册钉住的字形库 admissions，整页一次只读查；
+# 读不到＝unknown，不报错、不影响放行），命中的就是本格自己（自证）记 `self`；没有 matched_id（共识升档、无 same）不加第 3 项。
 # 覆盖口径：放行格（非 `excluded`）都写；`missing` 非空也写。没有开关（挂在 `char_decide_reasons.stamp_page` 末尾，不动 seed_admit.py 与参数表，免得 cell_state／group_decision 的指纹跟着变）。
 
 LEDGER_VERSION = 2
 
 
 def build_ledger(rec: dict, cands: list | None, ref: str | None, ref_op: str | None,
-                 *, ref_unreadable: bool = False, pair_fn=None) -> dict:
+                 *, ref_unreadable: bool = False, pair_fn=None, lib_origin: str | None = None) -> dict:
     """一个放行格的账。`rec` 是 AdmitRec 的 dict（只读 char）。纯函数。"""
     ch = rec.get("char")
     led: dict = {"v": LEDGER_VERSION}
@@ -901,7 +903,7 @@ def build_ledger(rec: dict, cands: list | None, ref: str | None, ref_op: str | N
         missing.append("no_char")
     if cands:
         top, cov = cands[0][0], cands[0][1]
-        led["lib"] = [top, cov]
+        led["lib"] = [top, cov] if lib_origin is None else [top, cov, lib_origin]
         if ch and top == ch:
             classes.append("lib")
         if ch and _same_sem(ch, top):
@@ -930,6 +932,45 @@ def build_ledger(rec: dict, cands: list | None, ref: str | None, ref_op: str | N
     return led
 
 
+def _is_self(cell_id: str, matched_id: str) -> bool:
+    """命中的刻例就是本格自己（同一物理格；口径同 `GlyphMatcher._same_cell_rows`：两边精确格号差 0，有一边是 v1 idx 坐标留 ±2）。"""
+    if cell_id == matched_id:
+        return True
+    try:
+        from ..clustering.match import _cell_parts
+        from ..core.volume_alias import alias_map
+        am = alias_map(None)
+        a, b = _cell_parts(cell_id, am), _cell_parts(matched_id, am)
+    except Exception:       # noqa: BLE001
+        return False
+    if a is None or b is None or a[:3] != b[:3]:
+        return False
+    return abs(a[3] - b[3]) <= (0 if (a[4] and b[4]) else 2)
+
+
+def _origins_for(glyph_db: str | None, ids: set) -> dict:
+    """本页命中的刻例 id → 来源；整页一次只读查本册字形库 admissions，读不到（没库、没表、坏库）返回空（调用方当 unknown）。"""
+    if not glyph_db or not ids:
+        return {}
+    import sqlite3
+    from pathlib import Path
+    if not Path(glyph_db).exists():
+        return {}
+    try:
+        from .glyph_signals import origin_of
+        out: dict = {}
+        with sqlite3.connect(f"file:{glyph_db}?mode=ro", uri=True) as c:
+            L = sorted(ids)
+            for i in range(0, len(L), 500):
+                ch = L[i:i + 500]
+                q = ",".join("?" * len(ch))
+                for iid, prov, ev in c.execute(f"SELECT instance_id, provenance, evidence FROM admissions WHERE instance_id IN ({q})", ch):
+                    out[iid] = origin_of(prov, ev)
+        return out
+    except Exception:       # noqa: BLE001
+        return {}
+
+
 def _pair_fn():
     try:
         from .glyph_signals import pair_class
@@ -938,7 +979,7 @@ def _pair_fn():
     return pair_class
 
 
-def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None) -> Counter:
+def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None, glyph_db: str | None = None) -> Counter:
     """就地给 `page_admit` 里每个放行格写 `evidence["ledger"]`，返回计数（written／missing_*）。不改 admit、char、channel。"""
     n: Counter = Counter()
     align = align or {}
@@ -950,6 +991,8 @@ def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None) -> Counter
     cand = {c["id"]: c.get("candidates") or [] for col in gm.get("columns", []) for c in col.get("chars", [])}
     unreadable = bool(align.get("ref_unreadable")) and align.get("ref_kind") != "none"
     pf = _pair_fn()
+    mid = {c["id"]: c.get("matched_id") for col in gm.get("columns", []) for c in col.get("chars", []) if c.get("matched_id")}
+    org = _origins_for(glyph_db, set(mid.values())) if mid else {}
     for col in page_admit.columns:
         for rec in col.chars:
             if not rec.admit or "excluded" in (rec.doubts or []):
@@ -957,7 +1000,10 @@ def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None) -> Counter
             cs = cand.get(rec.id, [])
             r, op = ref.get(rec.id, (None, None))
             d = rec.model_dump(mode="json") if hasattr(rec, "model_dump") else dict(rec)
-            led = build_ledger(d, cs, r, op, ref_unreadable=unreadable and not r, pair_fn=pf)
+            lo = None
+            if rec.id in mid:
+                lo = "self" if _is_self(rec.id, mid[rec.id]) else org.get(mid[rec.id], "unknown")
+            led = build_ledger(d, cs, r, op, ref_unreadable=unreadable and not r, pair_fn=pf, lib_origin=lo)
             rec.evidence = {**(rec.evidence or {}), "ledger": led}
             n["written"] += 1
             for m in led.get("missing", []):
@@ -965,7 +1011,7 @@ def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None) -> Counter
     return n
 
 
-def stamp_ledger(ctx, page: int, page_admit) -> Counter:
+def stamp_ledger(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> Counter:
     """读本页 align_ref／glyph_match 产物，给放行格写账。"""
     align = _align_for_seed(getattr(page_admit, "alt_cols", None), _dump(ctx, "align_ref", page)) or {}
-    return stamp_from_dumps(page_admit, align, _dump(ctx, "glyph_match", page))
+    return stamp_from_dumps(page_admit, align, _dump(ctx, "glyph_match", page), glyph_db)
