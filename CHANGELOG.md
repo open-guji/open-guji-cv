@@ -3,7 +3,7 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`
 
-- char_decide 人裁通道格的 `evidence.pin_level`（2026-12-22，CV4）：`human`＝人裁、`ai`＝AI 钉（level=ai，如「AI文意多数放行」批，康熙03 12 格曾被当人裁）、`library`＝字只来自字形库人裁入库记录；`channel`／`provenance` 仍记 human 不动。`feedback.lookup.human_chars` 返回值改为 dict 子类 `PinTexts`（内容不变，多一个 `.levels`）。**指纹变更：char_decide 及下游起过期（产物多了 evidence 键，不能走 code_equiv）；与一次本来就让 char_decide 过期的版本同发，版本待 CV0 定；manager 五处读 human 通道的消费者要先改按事件 level 查（GM2）**。分支 `claude/pin-level-evidence`，未并 dev。
+- char_decide 人裁通道格的 `evidence.pin_level`（2026-12-22，CV4）：`human`＝人裁、`ai`＝AI 钉（level=ai，如「AI文意多数放行」批，康熙03 12 格曾被当人裁）、`library`＝字只来自字形库 provenance='human' 记录、事件里没有这格，**级别未知**（`glyphdb_admit` 人裁与 level=ai 的钉都写 human，机器自动补的 `auto`／lib_backfill 不是）；`channel`／`provenance` 仍记 human 不动。`feedback.lookup.human_chars` 返回值改为 dict 子类 `PinTexts`（内容不变，多一个 `.levels`）。**指纹变更：char_decide 及下游起过期（产物多了 evidence 键，不能走 code_equiv）；与一次本来就让 char_decide 过期的版本同发，版本待 CV0 定；manager 五处读 human 通道的消费者要先改按事件 level 查（GM2）**。分支 `claude/pin-level-evidence`，未并 dev。
 
 - 删开关 `context_decide.consensus_as_unsure`、`align_ref.coord_consensus_not_same`，行为固化为默认（2026-12-22，CV3，Sheldon 12-21「开关缺省开」令；12-05 已缺省开，中心库 books／files 里没有书写 false，史記／殿本／全唐文／文渊阁组的 book_defaults 仍写 true，被忽略无害，各书可顺手删）。**指纹变更：context_decide、align_ref 起过期（参数 dump 少了这个键；行为与缺省开时逐字节相同，出过 v0.1 的册不重跑）**，随 v0.12.11。
 
