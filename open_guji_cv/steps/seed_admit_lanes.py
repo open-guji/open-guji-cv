@@ -598,10 +598,14 @@ def _evict_review_pass(ctx: RunContext, page: int, out: list, cells: dict, keep:
             h = cells.get(rec.id)
             if h is None or rec.provenance == "human" or rec.channel == "human":
                 continue
-            if rec.id in keep and rec.admit:
+            if h.get("revoked"):
+                # 字形库人裁刻例来源被撤（u_void／钉已删，CV0 12-22）：放行字仍＝被撤刻例字的不拦；不吃 keep 豁免
+                if rec.char == h.get("char"):
+                    continue
+            elif rec.id in keep and rec.admit:
                 rec.evidence = {**(rec.evidence or {}), "hold_kept": "evict_review"}
                 continue
-            rec.evidence = {**(rec.evidence or {}), "evict_review": {k: h.get(k) for k in ("char", "event")},
+            rec.evidence = {**(rec.evidence or {}), "evict_review": {k: h.get(k) for k in ("char", "event", "revoked") if k in h},
                             "seg_kind": "evict_review"}
             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["evict_review"]))
             if rec.admit:
