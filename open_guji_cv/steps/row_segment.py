@@ -1543,7 +1543,7 @@ _DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "fram
 _DROP_IF_DEFAULT: dict[str, object] = {
     "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.10, "row_pitch": "uniform",
     "frame_edge_near": 0.2, "cut_judge_scale": 1.0, "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75,
-    "body_slots_tol": 0.55, "grid_end_regrow": 60, "manual_nogeom": "refuse",
+    "body_slots_tol": 0.55, "grid_end_regrow": 60, "manual_nogeom": "refuse", "manual_repage": "refuse",
     "period_frame_check": 0.12, "tall_cell_veto": 1.55, "short_cell_veto": 0.55,
 }
 
@@ -1783,6 +1783,11 @@ class RowSegmentParams(BaseModel):
     #: 整列人钉没记列图几何底（`column_basis.geom`）时重切怎么办：refuse（缺省）＝拒切本页并列出（书／页／列）清单；allow＝照原坐标套（旧行为，列图变了钉框会在页面上漂）。
     #: 起因：史記 19／23／25／29 册 p2 的 7 条老钉重切后漂 6–35px（2026-12-06）。补 geom 用 `scripts/pins_geom_backfill.py`（不自动补）。
     manual_nogeom: str = "refuse"
+    #: 整列人钉写入时的页图宽（`geom.page_w`）与现行页图宽不一样＝这页的页图重裁过（拆页中缝／外侧框扩边，2026-12-22 汉书 23、13 的 57 个半叶）：
+    #: 钉子的页坐标和现行页图不在同一个坐标系，裁掉的那一侧差多少列宽从钉子里看不出来，换算会把钉子平移约一列宽、换算后常常还落在同号窗内
+    #: （汉书 23 p6、13 p33 漏拦）。refuse（缺省）＝拒切本页并列出 书:页:列，须按新页图迁钉（geom 平移到新图、列号改过去）；
+    #: allow＝照旧换算（只在确认钉子仍准、或临时重放对照时用）。缺省等于旧代码时不进参数哈希。
+    manual_repage: str = "refuse"
     #: 钉子换算到新列窗后，贴着旧列窗边的格跟着新窗边走（CV2 2026-12-21，脉经 2:18:2:8b，MJ 报）。钉子画在旧列窗里，最外侧的格（夹注左行 b 的左沿、
     #: 右行 a 的右沿、整宽格两沿）x 贴着旧窗边；后来 `column_warp.edge_expand` 把窗放宽，钉子经原图换算后仍停在旧窗边，越过界行的偏旁（「以」左半）
     #: 不在任何钉格里、被钉格拦腰截掉。开了：贴窗边（容差 5% 钉子总宽）的格外沿放到新窗内容边（只外放、不收）。缺省关＝旧行为，不进参数哈希；
@@ -2405,6 +2410,8 @@ class RowSegmentStep(Step):
                  if getattr(p, k_) and k_ not in p.model_fields_set and kw_ not in _sig}
         if _lax2:
             p = p.model_copy(update={k_: False for k_ in _lax2})
+        if p.manual_repage not in ("refuse", "allow"):
+            raise ValueError(f"row_segment.manual_repage 只能是 refuse／allow（收到 {p.manual_repage!r}）")
         if p.manual_nogeom not in ("refuse", "allow"):
             raise ValueError(f"row_segment.manual_nogeom 只能是 refuse／allow（收到 {p.manual_nogeom!r}）")
         if p.jiazhu_dense_rows and "dense_rows" not in inspect.signature(segment_column).parameters:
@@ -2482,7 +2489,8 @@ class RowSegmentStep(Step):
             grid_n = (p.n_body_slots or ctx.book.chars_per_line or 0) if p.roster_grid_slots else 0
             return {"cells": _apply_manual_cells(pc, manual, gate, wins, grid_n=grid_n, geoms=_page_manual_geom(ctx.book.id, page),
                                                  img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
-                                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window)}
+                                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window,
+                                 repage=p.manual_repage)}
         book_resolved = ov.cuts          # 人裁回流的切点：slot_above → kind，给 segment_column 收敛候选
         book_slots = ov.slots            # 逐列字数＋字距匀不匀（`review/slot_count_cards.py`；p33c19 22 字 vs 常量 21）
         book_solo = ov.solo              # 人指认的單行小注格
@@ -3328,7 +3336,8 @@ class RowSegmentStep(Step):
         pc = _apply_end_absorb(pc, ctx, p, page, wins, set(manual))
         pc = _apply_manual_cells(pc, manual, gate, wins, geoms=_page_manual_geom(ctx.book.id, page) if manual else None,
                                  img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
-                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window)
+                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window,
+                                 repage=p.manual_repage)
         if alt_out:
             # 卷端标题列、人工指定的列已换掉主切法，备选不再有意义：只留主切法仍是本步切出来那份的列
             mains = {id(c.cells) for c in out}
@@ -3897,6 +3906,8 @@ class RowSegmentStep(Step):
 
 #: 钉子按列图几何变化换算后，格框角点最大位移超过这么多 px 的列打 `manual_cells_remapped`、出口闸送人核（CV0 11-26）。
 MANUAL_REMAP_FLAG_PX = 3.0
+#: 钉子写入时的列窗与现行同号列窗，在页坐标里列中线横向差超过这么多个列宽（取 1/4、1/2、3/4 高处最大）就拒切（汉书 23 CV0 12-22 建议：位移超半列）。
+MANUAL_SHIFT_MAX_COLS = 0.5
 
 
 def _page_manual_geom(book: str, page: int) -> dict[int, dict]:
@@ -3981,12 +3992,27 @@ class ManualPinOffWindow(ValueError):
     """整列人钉按列图几何换算到现行列窗后，格框中心落在列图之外（列线改了、列号错位：钉子还是旧的第 N 列，现行第 N 列已是别的那一列）。"""
 
 
+class ManualPinRepaged(ManualPinOffWindow):
+    """整列人钉写入时的页图宽与现行页图宽不同（页图重裁过），或钉子所在列窗的页坐标位置与现行同号列窗差超半个列宽：
+    钉子仍是旧页图／旧列号上的，换算不可信，拒切（`row_segment.manual_repage: refuse`）。"""
+
+
 class ManualPinNoGeom(ValueError):
     """整列人钉没记列图几何底，重切被拒（`row_segment.manual_nogeom: refuse`）。"""
 
 
+def _mid_xs(mapper: ColumnMapper) -> tuple[list[float], float]:
+    """列中线在 1/4、1/2、3/4 高处的页坐标 x，和列图宽（取不到宽就返回 0）。"""
+    ow = float(getattr(mapper, "out_w", 0) or 0)
+    oh = float(getattr(mapper, "out_h", 0) or 0)
+    if ow <= 0 or oh <= 0:
+        return [], 0.0
+    return [float(mapper.to_page_tl(ow / 2.0, oh * f)[0]) for f in (0.25, 0.5, 0.75)], ow
+
+
 def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, wins: PageWindows,
-                  page: int | None = None, nogeom: str = "allow", book: str | None = None) -> tuple[dict[int, list[dict]], set[int]]:
+                  page: int | None = None, nogeom: str = "allow", book: str | None = None,
+                  repage: str = "allow") -> tuple[dict[int, list[dict]], set[int]]:
     """按钉子写入时记的列图几何底（manager `column_basis.geom`）把钉子换到现行列图（CV0 11-26 批的钉子护栏）。
 
     - 几何与现行列窗一致（绝大多数）→ 原样，逐字节不变；
@@ -3999,6 +4025,7 @@ def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, 
     geoms = geoms or {}
     page_w = wins.page_size[0]
     out, flagged, nobasis, offwin = dict(manual), set(), [], []
+    repaged: list[tuple[int, str]] = []
     for col, spec in manual.items():
         g = geoms.get(col)
         wrec = wins.column(col)
@@ -4010,6 +4037,10 @@ def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, 
         now = _geom_of(wrec, page_w)
         if all(now.get(k) == g.get(k) for k in _GEOM_KEYS):
             continue
+        pw_old = int(g.get("page_w") or 0)
+        if repage == "refuse" and pw_old and pw_old != int(page_w):
+            repaged.append((col, f"页宽 {pw_old}→{int(page_w)}"))
+            continue
         try:
             old = ColumnMapper(int(g["page_w"]), _geom_vline(g["left"]), _geom_vline(g["right"]),
                                float(g["top_y"]), float(g["bottom_y"]), ruled=bool(g.get("ruled")))
@@ -4017,6 +4048,14 @@ def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, 
             nobasis.append(col)
             continue
         new_mapper = ColumnMapper.of(page_w, wrec)
+        if repage == "refuse":
+            xo, wo = _mid_xs(old)
+            xn, wn = _mid_xs(new_mapper)
+            if xo and xn and max(wo, wn) > 0:
+                sh = max(abs(a - b) for a, b in zip(xo, xn)) / max(wo, wn)
+                if sh > MANUAL_SHIFT_MAX_COLS:
+                    repaged.append((col, f"列窗页坐标位移 {sh:.2f} 列宽"))
+                    continue
         new_spec, worst = _remap_manual_spec(spec, old, new_mapper)
         out[col] = new_spec
         out_w = float(getattr(new_mapper, "out_w", 0) or 0)
@@ -4026,6 +4065,12 @@ def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, 
             flagged.add(col)
             print(f"⚠️ manual-cells p{page}c{col}：列图几何变了，钉子已换算到新列图（最大位移 {worst:.1f}px），送人核",
                   file=sys.stderr)
+    if repaged:
+        lst = "、".join(f"{book}:{page}:{c}（{why}）" for c, why in sorted(repaged))
+        raise ManualPinRepaged(
+            f"row_segment 拒切：整列钉写入时的页图／列窗与现行对不上（页图重裁过，或同号列窗在页上挪了超半列）：{lst}（书:页:列）。"
+            f"钉子还是旧页图上的，换算会落到别的列；须按新页图迁钉（geom 平移到新图、列号改成新号，参考 CV0 split_remap.py），"
+            f"确认钉子仍准、要照旧换算的：册配置 row_segment.manual_repage: allow")
     if offwin:
         lst = "、".join(f"{book}:{page}:{c}" for c in sorted(offwin))
         raise ManualPinOffWindow(
@@ -4183,7 +4228,7 @@ def _manual_follow_window(old: list[dict] | None, spec: list[dict], content_x) -
 def _apply_manual_cells(pc: PageCells, manual: dict[int, list[dict]], gate: GateManifest,
                         wins: PageWindows, grid_n: int = 0, geoms: dict[int, dict] | None = None,
                         img_of=None, ink_threshold: int = 128, nogeom: str = "allow", book: str | None = None,
-                        follow_window: bool = False) -> PageCells:
+                        follow_window: bool = False, repage: str = "allow") -> PageCells:
     """人工指定的整列格（`lookup.resolved_manual_cells`）替换算法切出的那一列。
 
     与职名页同一套下游约定：列级 flags 带 `roster`（闸3 不按版式格数拦、Step4 不按格线裁）加 `manual_cells`，
@@ -4196,7 +4241,7 @@ def _apply_manual_cells(pc: PageCells, manual: dict[int, list[dict]], gate: Gate
     if not manual:
         return pc
     pin_src = manual                                       # 换算前的钉子：指纹按它算（过期判据拿中心库里的钉子比）
-    manual, remapped = _remap_manual(manual, geoms, wins, pc.page, nogeom, book) if geoms is not None else (manual, set())
+    manual, remapped = _remap_manual(manual, geoms, wins, pc.page, nogeom, book, repage) if geoms is not None else (manual, set())
     page_w = wins.page_size[0]
     cols = []
     for cc in pc.columns:
