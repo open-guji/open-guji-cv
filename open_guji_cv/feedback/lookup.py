@@ -565,25 +565,30 @@ def _minute(ts: str) -> str:
 
 
 def _voided(rules, ts: str, shapes: tuple[str, ...], relabel_to: dict[str, str], machine_relabel=frozenset()) -> bool:
+    return _void_rule(rules, ts, shapes, relabel_to, machine_relabel) is not None
+
+
+def _void_rule(rules, ts: str, shapes: tuple[str, ...], relabel_to: dict[str, str], machine_relabel=frozenset()):
+    """作废这个事件的那条标记：`(cut, scope)`；没作废返回 None。`_voided` 是它的布尔形式。"""
     """事件（时刻 `ts`、字形 `shapes`）是否被撤下标记作废，见 `stale_human_rules`。"""
     if not rules:
-        return False
+        return None
     t = ts.replace("-", "").replace(":", "")
     for cut, scope in rules:
         if t[:len(cut)] > cut:
             continue
         if scope is None:
-            return True
+            return (cut, scope)
         if "evicted" in scope:
             if scope["evicted"] & set(shapes):
-                return True
+                return (cut, scope)
             continue
         if (scope.get("event") or "") in machine_relabel:
             continue                     # 机器规则改标（auto_rule 批，事后回填成 human）不作废用户的格人裁（CV0 12-22 16:55Z，史記 06:63:2:8「所」、02:61:1:8a「沌」）
         new = relabel_to.get(scope.get("event") or "")
         if not new or new not in shapes:
-            return True                  # 改标的新字取不到：照旧作废；人裁就是新字：不作废
-    return False
+            return (cut, scope)          # 改标的新字取不到：照旧作废；人裁就是新字：不作废
+    return None
 
 
 def _shape_forms(shape) -> tuple[str, ...]:
@@ -840,14 +845,18 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         # 库内审阅撤库／改标留的只作废被撤刻例原来那个字（2026-11-18，`stale_human_rules`）
         _rr = rules.get(e.target.key)
         _was_void = bool(machine_relabel) and restored is not None and _voided(_rr, e.ts, _shape_forms(p["shape"]), relabel_to)
-        if _voided(_rr, e.ts, _shape_forms(p["shape"]), relabel_to, machine_relabel):
+        _vr = _void_rule(_rr, e.ts, _shape_forms(p["shape"]), relabel_to, machine_relabel)
+        if _vr is not None:
             if voided is not None:
                 vk = e.target.key
                 if bind:
                     from .bindings import usable
                     vk = usable(bound.get(e.id)) if e.id in bound else vk
                 if vk is not None and (vk not in voided or e.ts >= voided[vk]["ts"]):
-                    voided[vk] = {"char": str(p["shape"]), "ts": e.ts, "event": e.id}
+                    _sc = _vr[1] or {}
+                    voided[vk] = {"char": str(p["shape"]), "ts": e.ts, "event": e.id,
+                                  "via": ("relabel" if "event" in _sc else "evict" if "evicted" in _sc else "other"),
+                                  "new": relabel_to.get(_sc.get("event") or "", "") if "event" in _sc else ""}
             continue
         # 字形字段合法性校验（2026-09-27，H 道乱码普查）：老事件里可能混进乱码
         # （UTF-8 被按 cp1252 误解码再存盘，「内」存成「å†…」，P cross 1717）——

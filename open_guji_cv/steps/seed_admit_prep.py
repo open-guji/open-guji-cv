@@ -43,8 +43,9 @@ def lib_event_conflicts(human_shapes: dict, human_texts: dict, human_voided: dic
        - 库刻例的图对不上本格（不在 `same_image`）／库刻例是机器规则改标（`machine_keys`）：库那条不是针对这格的人裁，摘掉，格人裁照放（只进冲突清单）；
        - 库刻例是同图的真人裁：比先后（库 `lib_ts`、格 `human_at` 的 ts，前 19 位）——库更晚→库字照放（史記01:32:2:9：用户 11-30 看图把 告 改成 竣）；
          库更早→格人裁照放；任一时刻缺／相等＝分不出先后 → 退待审（entry 带 `conflict`，候选＝两边的字）。
-    ② 格人裁已被库的撤下／改标标记作废（`human_voided`）、库里另有人裁字：库刻例是真人裁（同图已由③核）→ 算同格两条人裁取最新，库字照放（全唐文104:50:1:21 訏→訝）；
-       库刻例其实是机器规则改标 → 压不过格人裁、格人裁又被它作废 → 退待审。
+    ② 格人裁已被库的撤下／改标标记作废（`human_voided`）、库里另有人裁字且与它不同：两边都是人点的，改刻例标签说的是「这张图是哪个字」、格人裁说的是「这一格录哪个字」，
+       形近字下两者可以不同，**不自动选一边**，退待审（CV0 12-22 16:55Z，史記01:26:6:17a 東／束、03:7:1:10a 瑜／踰、02:99:3:19b 蕝／絶）：库刻例是机器规则改标 →
+       status `lib_conflict:stale_voided`；是用户改的 → `lib_conflict:user_relabel`。entry 的 `char`＝被作废的格人裁字，`other`＝库字。
     `machine_keys`／`same_image`：现格号集合；`same_image` 缺省空＝都按「图对不上」处理。"""
     drop: set = set()
     lost: dict = {}
@@ -69,11 +70,12 @@ def lib_event_conflicts(human_shapes: dict, human_texts: dict, human_voided: dic
                 continue
             ev_ref = human_at.get(k) or {}
             lost[k] = {"char": ev_ch, "status": "lib_conflict:same_image_unordered", "event": ev_ref.get("event"), "conflict": True, "other": lib}
-        elif k in human_voided and k in machine_keys:
+        elif k in human_voided:
             v = human_voided[k]
             ev_ch = v.get("char")
             if ev_ch and semantic(ev_ch) != semantic(lib):
-                lost[k] = {"char": ev_ch, "status": "lib_conflict:stale_voided", "event": v.get("event"), "conflict": True, "other": lib}
+                lost[k] = {"char": ev_ch, "status": "lib_conflict:" + ("stale_voided" if k in machine_keys else "user_relabel"),
+                           "event": v.get("event"), "conflict": True, "other": lib}
     return drop, lost
 
 
@@ -203,6 +205,15 @@ def prepare_verdicts(ctx, page, *, self):
             for k in _drop:
                 human_shapes.pop(k, None)
             human_lost.update(_lib_conf)
+
+    if human_voided and p.use_human_verdicts:
+        # 格人裁被**用户**的库内改标作废（库里这一刻的图改标成了另一个字）、之后这格没有更晚的有效人裁：两边都是人点的，不自动选一边，退待审。
+        # 库快照里没有这条改标（册钉的是旧快照）时 `lib_event_conflicts` 看不到，这里直接按作废记录补上（CV0 12-22 16:55Z，史記01:26:6:17a 東／束）。
+        for k, v in human_voided.items():
+            if (v.get("via") == "relabel" and v.get("new") and k not in human_texts and k not in human_lost
+                    and k.split(":")[1:2] == [str(page)] and vmap.semantic(v["new"]) != vmap.semantic(v["char"])):
+                human_lost[k] = {"char": v["char"], "status": "lib_conflict:user_relabel", "event": v.get("event"), "ts": v.get("ts"),
+                                 "conflict": True, "other": v["new"]}
 
     if human_restored and p.use_human_verdicts:
         _rest_pg = {k: r for k, r in human_restored.items() if k in human_texts and k.split(":")[1:2] == [str(page)]}

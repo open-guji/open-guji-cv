@@ -268,7 +268,7 @@ def test_voided_and_human_at_reported(tmp_path):
     voided, human_at = {}, {}
     got = human_chars("vol01", log, stale={"vol01:4:1:3": "20261118T0637"}, voided=voided, human_at=human_at)
     assert got == {"vol01:4:1:5": "文"}
-    assert voided == {"vol01:4:1:3": {"char": "訏", "ts": "2026-11-13T23:10:25Z", "event": old.id}}
+    assert voided == {"vol01:4:1:3": {"char": "訏", "ts": "2026-11-13T23:10:25Z", "event": old.id, "via": "other", "new": ""}}
     assert human_at == {"vol01:4:1:5": {"ts": "2026-11-14T01:00:00Z", "event": live.id}}
 
 
@@ -282,3 +282,11 @@ def test_voided_ignores_machine_relabel():
     assert _voided(rules, "2026-10-31T20:13:00Z", ("戸",), relabel_to, frozenset({"evt_m"})) is False
     rules_u = [("20261202T1114", {"event": "evt_u"})]
     assert _voided(rules_u, "2026-10-28T23:17:00Z", ("東",), {"evt_u": "束"}, frozenset({"evt_m"})) is True
+
+
+def test_void_rule_reports_relabel_scope():
+    from open_guji_cv.feedback.lookup import _void_rule
+    rules = [("20261202T1114", {"event": "evt_u"})]
+    assert _void_rule(rules, "2026-10-28T23:17:00Z", ("東",), {"evt_u": "束"})[1] == {"event": "evt_u"}
+    assert _void_rule(rules, "2026-10-28T23:17:00Z", ("束",), {"evt_u": "束"}) is None
+    assert _void_rule([("20261202T1114", None)], "2026-10-28T23:17:00Z", ("東",), {})[1] is None

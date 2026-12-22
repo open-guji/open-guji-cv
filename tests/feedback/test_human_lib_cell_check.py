@@ -79,10 +79,12 @@ def test_valid_cell_ruling_wins_over_different_library_ruling():
     assert drop == {"01:87:5:2"} and lost == {}
 
 
-def test_voided_cell_ruling_with_real_human_library_relabel_takes_latest():
-    # 全唐文104:50:1:21：格人裁「訏」被库里更晚的真人改标「訝」作废（Sheldon 11-17 看图）：同格两条人裁取最新＝訝，不退待审
-    voided = {"104:50:1:21": {"char": "訏", "event": "evt_x", "ts": "t"}}
-    assert lib_event_conflicts({"104:50:1:21": "訝"}, {}, voided, _sem) == (set(), {})
+def test_voided_cell_ruling_with_user_relabel_goes_to_review():
+    """格人裁被用户的库内改标作废、库里是用户改的另一个字：两边都是人点的，不自动选一边，退待审（CV0 12-22 16:55Z，史記01:26:6:17a 東／束）。"""
+    voided = {"01:26:6:17a": {"char": "東", "event": "evt_x", "ts": "t"}}
+    drop, lost = lib_event_conflicts({"01:26:6:17a": "束"}, {}, voided, _sem)
+    assert drop == set() and lost["01:26:6:17a"]["status"] == "lib_conflict:user_relabel"
+    assert lost["01:26:6:17a"]["char"] == "東" and lost["01:26:6:17a"]["other"] == "束"
 
 
 def test_voided_cell_ruling_with_machine_rule_library_goes_to_review():
