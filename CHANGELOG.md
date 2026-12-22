@@ -8,7 +8,14 @@
 
 ## [未发版]
 
+## [0.12.11] - 2026-12-22
+
+- 本版从 v0.12.10 摘：CV2 lost_bar 五笔（eb8edd1a、3437b339、7449c13c、b8d231b6、a1012067）＋be7c6d2b（脉经 19 格四个缺省关开关）、GM4 6291fbb7（circle_recall 只收框住恰一个大字格的圈）、汉书02线 c5e2b636（seg_screen 评测）。**指纹变更：cell_shrink 起过期**（lost_bar 缺省开；各书只有字框边带横条＋界行的格会变产物；出过 v0.1 的册不重跑）。column_warp、row_segment 代码变但缺省逐字节同（rc 上後漢書 31 九页重登 code_equiv）。
+- PATCH（CV2，用户 12-21 令修复开关不许缺省关；MJ 验证）：`cell_shrink.side_rule_trim.lost_bar` 缺省 **2.0＝开**（写 0 关，缺省不进 dump）：收界行的保护里，块在框内的形状贴上/下沿、跨度≤0.3 框高的横条（版框上下横条咬进框沿）不算丢墨，同一条界行上断开的细竖段也不算丢墨，界行就能收掉。起因脉经 1:47:4:head:1。证据（a1012067 上重跑）：脉经 cut-2e-frame 0.9167→0.9444；cut-lr-frame 六书 frame 0、cut 只两格已登记（史記 42:2:2:2、朱楓林集 mbj 那格）；整册开/关：朱楓林集册1 113 页 0 页变，全上古文010 180 页 4 格变（都收掉框内界行、看图 4/4 变好），p170:10:3 与关着一致。
+- PATCH（CV2／MJ 脉经 19 格，缺省关，按页开）：`column_warp.edge_expand_flat_bar`、`row_segment.manual_follow_window`、`cell_shrink.manual_fit_clamp`、`cell_shrink.side_rule_trim.max_comp_w`。edge_expand_flat_bar 0.25、max_comp_w 0.02 待 cut-bench 对照（#30235–#30264）变坏 0 再议缺省开；manual_fit_clamp 有伤笔风险，保持按页开。
+- PATCH（GM4）：`frame_detect.circle_recall` 二遍圈只收框住恰好一个大字格的（v0.12.10 版在夹注小字上出大量假圈，**v0.12.10 上不要开**）；康熙03 整册试跑圈 112→135、旧圈不丢、新增 23 个 19 真 4 假（假圈读不出或分数 ≤0.52，须进待审）。缺省关、code_equiv 已登。
 - PATCH（12-22，汉书02线）：`seg_screen_run` 卷首题列（`cover_tpl` 旗）不查「漏切tail」与「对位串错」：cover_tpl_dp 一字一格切对了，列尾版心／印章噪点被报漏切、参校本卷首叶不同被报串错，整册 P1 轮检误挡（汉书38:2:2、40:2:1）；非题列检出不变。筛查属 eval，不进步骤指纹。
+
 ## [0.12.10] - 2026-12-22
 
 - 本版从 v0.12.9 只摘 GM4 59091edd＋0a85587b：`cell_shrink.frame_detect.circle_recall`（圈二遍：拉直列图上细淡偏心的圈，康熙第3册 58:5:11；缺省关，不进参数 dump）。code_equiv 已登（康熙册03 五页逐字节同；rc 上 old 改挂主线类）。**指纹对 v0.12.9 0 步变**，升钉不过期；书层开了的册 cell_shrink 起重算。
@@ -21,8 +28,6 @@
 - PATCH（只改评测，不碰 Step，指纹无变化；CV4 12-22，殿本 decide-groups wrong_admit=1 的成因）：`decide-groups` 吃 decide 打分行时，`canon_flip` 记了「按本书码位表算同字」的格（殿本 01:2:5:11 策→䇿），组分类仍按字面比、记成放错字，与 decide（score_rev 6）口径不一致。`group_score.anchored_inputs` 对 canon_flip 且 decide 判放对／拦住·首选对的格，产物字改记为金标字；日曰、己已巳等 FOLD 同字没有 canon_flip，不改写。decide-groups `score_rev` 5→6（殿本 n=171：wrong_admit 1→0，其余不变；不可与旧值直比，需重标基线）。测试 `tests/eval/test_group_anchored_canon.py`。
 
 ## [0.12.8] - 2026-12-21
-- PATCH（用户 12-21 令：修复开关不许缺省关；MJ 12-21 验证）：`cell_shrink.side_rule_trim.lost_bar` 缺省 **2.0＝开**（写 0 关，缺省不进 dump／哈希）：收界行的保护里忽略宽度 ≥ 2×框宽的墨块（版框上下横条咬进框沿几行），并把「认出长线的同一条界行上断开的细竖段」（x 与长线重叠±1px、细、高≥2 倍宽）不算丢墨，界行就能收掉。起因脉经 1:47:4:head:1（`column_warp.edge_expand` 开后框吃进右界行）。验证：脉经 cut-2e-frame 0.9167→0.9444，cut-lr-frame 六书两臂 frame 0／变坏 0。**指纹变更：cell_shrink 起过期（各书，只有字框边带横条＋界行的格会变产物）。**
-- PATCH（用户 12-21 令：修复开关不许缺省关；MJ 12-21 验证）：`cell_shrink.side_rule_trim.lost_bar` 缺省 **2.0＝开**（写 0 关，缺省不进 dump／哈希）：收界行的保护里忽略宽度 ≥ 2×框宽**且扁（宽≥2×高）**的墨块（邻字的长撇捺也宽但不扁，不算）（版框上下横条咬进框沿几行），并把「认出长线的同一条界行上断开的细竖段」（x 与长线重叠±1px、细、高≥2 倍宽）不算丢墨，界行就能收掉。起因脉经 1:47:4:head:1（`column_warp.edge_expand` 开后框吃进右界行）。验证：脉经 cut-2e-frame 0.9167→0.9444，cut-lr-frame 六书两臂 frame 0／变坏 0；整册开/关端到端：朱楓林集册1 113 页 0 页变，全上古文010 180 页 4 格变（都是收掉了框内的界行，1 倍看图 4/4 变好）。**指纹变更：cell_shrink 起过期（各书，只有字框边带横条＋界行的格会变产物）。**
 
 - 本版从 v0.12.7 只带不改产物的几笔：89693959 glyph_candidate 登记页级并行（core/parallel.py，三国志 14 共 87 页串行与 4 进程产物逐页同，260→66 s）；9d4df082 字形库嵌入按行缓存（与整库现算逐位相同，用户 12-21 同意性能提升）、9b689cde 候选字前置检查认 emb_pack、482c1d97 指纹覆盖守卫与登记表搬回 cv、0edbbc6d／83c4f9b0 切笔护栏登记。指纹对 v0.12.7 0 步变。
 
@@ -32,7 +37,6 @@
 - 指纹：对 v0.12.6 0 步变。line_ocr／column_trace／cell_cut／free_to_cells 已登 code_equiv（CV2 字貫册10 真 PaddleOCR 10 页逐字节同，CV4 复核）；ColumnTraceParams 缺省 params_hash 仍为 3a3d97d3。书层写 `params.column_trace.grid_snap_gap: 0.2` 才生效（开了的册 column_trace 起过期）。
 
 ## [0.12.6] - 2026-12-21
-- `cell_shrink.side_rule_trim.lost_bar`（缺省 0＝关，不进参数哈希）：收界行的保护里忽略宽度 ≥ 此值×框宽的墨块（版框上下横条咬进框上下沿几行时，横条被算成框外丢墨、也撑着框右缘，界行没收）。起因脉经 1:47:4:head:1（MJ 12-21：`column_warp.edge_expand` 开后框吃进右界行）。同开关下还把「认出长线的同一条界行上断开的细竖段」（x 与长线重叠、细、高≥2 倍宽）不算丢墨（MJ 12-21：id121 那一小段）。建议 2.0；待 MJ 在脉经 A/B 证实后按 12-21 令改缺省开。cell_shrink 代码变了，发版前须登记 code_equiv（关着逐字节同）。
 
 - PATCH（CV4 12-21，字貫册3 单横错放，GUJI-792；**缺省开、不分书；指纹变更：char_decide 起过期**，出过 v0.1 的册不重跑）：`seed_admit.flat_bar_veto`（缺省 true，缺省不进 dump，关写 false）扁条闸——放行字是 一二三丁、非人裁、字框像框线残段（框高 <0.10×本侧中位数 thin／本侧列端且 <0.15× lane_end／框宽 <0.6× narrow／宽高比 >9 long_bar，全是相对比值，本侧不足 4 格不判）→ 退回待审，doubt `seg_defect`＋`flat_bar`（待审原因 S04，细分 frame_residue）。回放：字貫 419 格 AI 判读拦坏格 147/206、误拦真字 1/201；殿本／汉书／全唐文／史記／三国志／后汉书放行的 7,301 格一二三丁拦 29（0.40%，误拦上界）。见 `doc/4-定字/扁条闸.md`。
 - PATCH（CV4 12-21，字貫册3 单横错放，GUJI-792；**指纹变更：char_decide 起过期**，code_equiv 待登）：**AI 判「不对」否决读口**。`confirm v=not_a_char level=ai`（actor=model，shape＝被否字）不再被忽略：`lookup.human_chars(ai_veto=…)` 记下同格最新的 AI 否决（过绑定表；人裁钉／人跳过／人判无字在先的不理，之后的钉／人裁盖过它），`seed_admit._ai_veto_pass`（在人跳过闸之后）把机器放行的格退回待审、doubt `vision_flag`（待审原因 X02）＋`ai_not_a_char`，`evidence.ai_not_a_char` 挂事件／被否字／理由。不当人裁、不进排除名单；无此类事件时产物逐字节不变。manager 须让 crop_exclude／gold_add／glyphdb_admit 撤票跳过 level≠human 的 not_a_char。见 `doc/4-定字/AI否决读口.md`。
@@ -87,9 +91,6 @@
 > - `free_to_cells.pair_best`（缺省关）：框线标记时在「配好再丢／先丢再配」里挑格位界单调、两线行重叠多的。
 > - `free_to_cells.flat_blank`（缺省关）：cell_cut 标的框线不丢、留在格位里记 blank。字貫册 3/4 重切用。
 > - 未带 dev 上 e85be10b（row_segment.end_ink_absorb）、a16913b2（patch_line_erase keep_ring）：刻本链 row_segment／cell_shrink 指纹变、未登 code_equiv，待作者补登后随下一版。
-
-### 新增
-- `cell_shrink.side_rule_trim.lost_bar`（缺省 0＝关，不进参数哈希）：收界行的保护里忽略宽度 ≥ 此值×框宽的墨块（版框上下横条咬进框上下沿几行时，横条被算成框外丢墨、也撑着框右缘，界行没收）。起因脉经 1:47:4:head:1（MJ 12-21：`column_warp.edge_expand` 开后框吃进右界行）。建议 2.0；待 MJ 在脉经 A/B 证实再决定是否缺省开。cell_shrink 代码变了，发版前须登记 code_equiv（关着逐字节同）。
 
 ## [0.11.41] - 2026-12-21
 
