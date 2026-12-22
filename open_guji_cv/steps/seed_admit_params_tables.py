@@ -289,6 +289,8 @@ _DUMP_DROP: tuple = (
     (lambda p: p.iron_near_pair_gap == 0.005, ("iron_near_pair_gap",)),
     (lambda p: p.iron_near_pair_pairs == ("氏氐", "木本", "正止", "末未"), ("iron_near_pair_pairs",)),
     (lambda p: p.iron_near_pair_ctx_margin == 0.10, ("iron_near_pair_ctx_margin",)),
+    (lambda p: p.iron_pair_gap == 0.0, ("iron_pair_gap",)),                   # 缺省 0（关）
+    (lambda p: p.iron_ordinal_hold, ("iron_ordinal_hold",)),                  # 缺省 true（开）
     (lambda p: not p.ref_error_table, ("ref_error_table",)),
     (lambda p: not p.ref_error_table_autofix, ("ref_error_table_autofix",)),
     (lambda p: p.lane_coord_blind_guard,

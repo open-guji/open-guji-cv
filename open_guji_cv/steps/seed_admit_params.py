@@ -1060,6 +1060,15 @@ class SeedAdmitParams(BaseModel):
     己已巳不进（CV0 定：仍走大模型按文意，闸不改成看图判）。"""
     iron_near_pair_ctx_margin: float = 0.10
     """`iron_near_pair_gate` 的文意放回门槛：4b context_decide 这格排第一的字就是放行字、且 margin ≥ 它 → 文意站放行字这边，不拦。"""
+    iron_pair_gap: float = 0.0
+    """`iron_near_pair_gate` 的推广（CV4 2026-12-22，脉经1 第十二～十五 四格十被 iron 放成干；缺省 0＝关，写 0.01 开（实测不开：见下）；缺省值不进参数 dump／指纹）：
+    不限 `iron_near_pair_pairs` 字对表——已放行、通道 iron、非人裁的格，候选里任何另一字 cov ≥0.99（铁证「两个人裁字都像」路径，靠成对判别二选一）且与放行字 cov 差
+    < 本值，同样判：整理本对位字≠放行字、文意不站放行字 → 退回待审（疑问码 `iron_near_pair`、原因 near_form_guard，`evidence.iron_near_pair.any=True`）。己已巳不进（归文意）。只收紧。
+    **缺省关的依据**：全唐文 061/040/099/067、汉书10、脉经 v3 离线重放 18 格新增转审，看图的 11 格（千干 8、文丈、天夭、大太）全是放对的，0 格是错放——没有收益证据、只有待审量成本；
+    脉经 十→干 那 4 格已由下面的序数位闸拦住（不需要本通道）。有错放证据再按对开。"""
+    iron_ordinal_hold: bool = True
+    """序数位闸（CV4 2026-12-22，同上；缺省开、写 false 关；缺省值不进 dump）：iron 放行字是 干／千，同列前一格是 第／卷 →（「第十」「卷十」固定搭配，十／干千 形近）
+    退回待审（疑问码 `iron_near_pair`，`evidence.iron_near_pair.ordinal=True`）。不看整理本、不看文意：序数位上不靠字形放干千。"""
     ref_simplified_veto_chars: tuple[str, ...] = ()
     """`ref_simplified_veto` 的书级追加字（CV4 2026-12-17，MJ 脉经 2:28:8:4a 参校简体「万」被 match_margin 照录、原图萬）：缺省空＝只用强简体清单、空时不进参数 dump。
     万 这类在别的书刻本里常见（殿本等）的字不能进全局清单——进了会把真刻万的格全送审，所以只在参校本是简体语料、本书刻本不用这个字形的书层里加。
