@@ -232,8 +232,7 @@ _DUMP_DROP: tuple = (
     (lambda p: p.cut_quality_detail, ("cut_quality_detail",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: not p.hold_keep_ref_agree, ("hold_keep_ref_agree",)),
     (lambda p: not p.evict_keep_ref_agree, ("evict_keep_ref_agree",)),
-    (lambda p: p.alt_inherit_rare, ("alt_inherit_rare",)),
-    (lambda p: p.alt_inherit_iou == 0.85, ("alt_inherit_iou",)),    # 缺省 0.85 不进 dump／指纹
+    (lambda p: not p.alt_inherit_rare, ("alt_inherit_rare", "alt_inherit_iou")),
     (lambda p: not p.alt_pick_k, ("alt_pick_k", "alt_pick_swap")),
     (lambda p: not p.blank_ink_nonchar,
      ("blank_ink_nonchar", "blank_ink_max_cov", "blank_ink_col_min_agree", "blank_ink_col_min_frac")),
