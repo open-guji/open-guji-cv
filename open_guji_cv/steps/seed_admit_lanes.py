@@ -1372,6 +1372,17 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
             if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in ("human", "group_flow"):
                 continue
             ch = rec.char
+            _m0 = mmap.get(rec.id)
+            if getattr(_m0, "guard", None) == "variant_tie":
+                # tie_to_ref 已标「库首位与整理本字是异体对近平分」（`match_ref_tie_gap`），收尾 `seed_admit_cell` 已拦下各通道；
+                # 之后补放的车道（印章 seal、遮挡等）绕过了它→「放行且换字」（三国志16 16:123:6:13 為→爲，CV0 要求这类退待审）。这里统一补拦，不看字是库首位还是整理本字。
+                _demote(rec, "variant_tie")
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
+                rec.evidence = {**(rec.evidence or {}), "variant_tie": {"char": ch, "lib_top": (list(getattr(_m0, "candidates", None) or [[None]])[0][0]), "side": "guard",
+                                "channel": (rec.evidence or {}).get("demoted_from", {}).get("channel")}}
+                n += 1
+                continue
             _er = (rec.evidence or {}).get("ref")
             refs = {(amap.get(rec.id) or (None,))[0], coord.get(rec.id), _er.get("char") if isinstance(_er, dict) else None}
             if ch not in refs:
