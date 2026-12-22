@@ -245,8 +245,12 @@ def page_metrics(gold: LayoutDoc, pred: LayoutDoc) -> dict:
     skip_page = gold.get("policy") == SKIP_POLICY
     m = match_vlines(gold, pred)
     rec: dict[str, Any] = {"vlines": vline_counts(m, gold) if gold.get("vlines") and not skip_page else None}
-    rec["top"] = hline_error(gold.get("top"), pred.get("top"))
-    rec["bottom"] = hline_error(gold.get("bottom"), pred.get("bottom"))
+    # 金标说这一边没有框（frame.<边>.kind == "none"，封面、空白页）：框线位置偏差不计（预测判 none 是对的，
+    # 却会被当成「预测缺失／对着推断线量」量出几百 px；2026-12-22 脈經 mj01:4，bottom_open_edge 的假退步），只计框型（frame_kind）。
+    gfr = gold.get("frame") or {}
+    nofr = lambda side: (gfr.get(side) or {}).get("kind") == "none"
+    rec["top"] = None if nofr("top") else hline_error(gold.get("top"), pred.get("top"))
+    rec["bottom"] = None if nofr("bottom") else hline_error(gold.get("bottom"), pred.get("bottom"))
     gp = gold.get("n_cols")
     rec["n_cols"] = None if (gp is None or skip_page) else {"gold": gp, "pred": pred.get("n_cols"),
                                               "ok": pred.get("n_cols") == gp}

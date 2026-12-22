@@ -11,6 +11,10 @@
 ## [未发版]
 
 ## [0.12.11] - 2026-12-22
+- PATCH（CV1 12-22，只改评测、不动产物、不影响指纹）：`layout_metrics.page_metrics` 金标 `frame.<上|下>.kind=none`（封面、空白页）的页不再计该边框线位置偏差（`top`/`bottom` 为 None），只计框型（frame_kind）。脈經 mj01:4 封面金标下框 none、预测判 none 是对的，却被量成 242px，造成 bottom_open_edge 开着时 bottom_frame_p95 0.0140→0.0218 的假退步；全唐文 qtw060:93 同类（金标四边 none）。**旧 layout bench 的 top/bottom_frame_p95 数与此后不可直接比。**
+
+- PATCH（CV1 12-22，MJ 脈經金标二分；**指纹变更：border_detect 起过期**）：`border_detect.snap_revert_straight` 改回缺省关（归康熙字典书层写 true）：脈經 4:30 左数第 6 条真折线被退回直线、偏差 6.76→10.30px，单关它 line_ok 回 0.7821。
+
 - PATCH（CV4 12-22，审 CV3「3c 按需挪到定字后」方案时查出；**指纹变更：align_ref 代码改动，`fuzzy_replace` 关着的册产物逐字节不变**）：`align_ref._fuzzy_fill` 取 3c 候选原先是不声明的隐藏依赖（`_opt(ctx,"glyph_candidate")`，不看 `read_3c`、不进指纹）。现在 `fuzzy_replace` 开着就把 `glyph_candidate` 声明进 `optional_consumes_when`（`fuzzy_3c_on`，进指纹、要排在 3c 之后）；读到 `trigger` 不为空的稀疏 3c（按需 3c，CV3 约定）直接报错，不当「没候选」静默跳过。`fuzzy_replace` 缺省关（09c79fc），只有开它的册（康熙字典）受影响。
 - PATCH（CV1 12-22，用户令修复开关缺省开；**指纹变更：border_detect 起过期**，出过 v0.1 的册不重跑）：`border_detect.col_ink_recenter` 缺省改 0.07（关写 0，显式 0 不进 dump；开着 dump 带 `col_ink_recenter_rev`，`seg.ink_center.INK_CENTER_REV`＝5）。只对网格模式（column_grid）生效：界行是发丝淡线、验线抓到字笔画的页（全上古文 023：页分>0.07 且界行斜率抖动>0.03，或列宽出带/交叉≥3 列）按字墨重定界行；界行穿字密度低（真发丝线，024 p10 型）、重定后穿字密度没降、非 body 页型（康熙 v20 p1 书衣型）都不动。证据：全上古文 023 全册 180 页只动 21 页（目标 18＋4/10/161 本就偏的页），偏移（CV2 口径）22 页均 0.109→约 0.075，其余页逐位不变；024 p10/40/48/80、康熙 v03/v20 正文页、殿本 18 点名页 0 变。非网格书走不到该代码，layout_bench 未单跑。
 
