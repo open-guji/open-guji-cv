@@ -78,3 +78,13 @@ def test_uid_ledger_resolves_old_coordinates_by_admission_time():
     # 与 PhysicalCellIndex 合用：格 2:6:1:5 现行 u101，旧坐标 6 号格入库时 u101 → 同一物理格
     idx = PhysicalCellIndex(["v2:02:6:1:6"], inst_u=lambda i: led.u_at(i, "2026-12-03T00:00:00Z"))
     assert idx.same("2:6:1:5", u=led.u_current("2:6:1:5")) == {"v2:02:6:1:6"}
+
+
+def test_is_self_match_old_volume_name_and_sub():
+    from open_guji_cv.eval.physical_cell import is_self_match as f
+    assert f("2:28:8:14a", "v2:02:28:8:14a")          # 脉经 2 册：旧册名 02 与 2 是同一格（产线 aliases 缺时排不掉）
+    assert f("1:28:10:10", "v2:vol01:28:10:10")
+    assert f("alt!2:28:8:14", "v2:02:28:8:14b")        # 夹注 a／b 去掉再比
+    assert not f("2:28:8:14", "v2:02:28:8:15")
+    assert not f("2:28:8:14", "v2:03:28:8:14")
+    assert not f("2:28:8:14", None)

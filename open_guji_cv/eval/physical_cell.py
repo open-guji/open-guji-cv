@@ -51,6 +51,17 @@ def parse_cell_id(iid: str) -> tuple[Coord, bool] | None:
     return None if p is None else (p[0], p[1])
 
 
+def is_self_match(cell_id: str, matched_id: str | None) -> bool:
+    """交付包 glyph_match 里这一格匹配到的实例 `matched_id` 是不是它自己（按物理坐标，册名数字按数值：`02`＝`2`）。
+
+    decide-bench 打分用：金标格匹配到自己，放对率就虚高。夹注左右半（a／b）两边都去掉再比（同 `PhysicalCellIndex`）。
+    只管坐标，同图不同键（要 sha）这里不管。"""
+    if not matched_id:
+        return False
+    a, b = parse_cell_id(matched_id), parse_cell_id(cell_id[4:] if cell_id.startswith("alt!") else cell_id)
+    return bool(a and b and a[0] == b[0])
+
+
 class PhysicalCellIndex:
     """一份实例号表的反查索引：`same(cell_id)` 给出库里与这个格是同一物理格的全部实例号。"""
 

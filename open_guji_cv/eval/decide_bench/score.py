@@ -207,6 +207,39 @@ def main() -> None:
         if cov in (None, "unknown"):
             M[bk][oc] += 1          # 主分只算没被裁定覆盖的格；覆盖档在下面单报
 
+    # ───────── 自匹配标记（CV4 2026-12-22）：金标格在交付包 glyph_match 里匹配到的是自己（旧册名键等排不掉自身）→ 放对率虚高 ─────────
+    # 只读包里的 matched_id，按物理坐标比（册名数字按数值，02＝2；`eval/physical_cell.parse_cell_id`），不依赖册 aliases。
+    # 只标不剔：主表照旧；下面另报「去自匹配」后的数。同图不同键（要 sha）这里不管，记在 SELF_NOTE。
+    from open_guji_cv.eval.physical_cell import is_self_match as _is_self
+    _GM = {}
+
+    def _gm_cell(vk, key):
+        k = key[4:] if key.startswith("alt!") else key
+        try:
+            page = int(k.split(":")[1])
+        except (IndexError, ValueError):
+            return None
+        if (vk, page) not in _GM:
+            f = Path(roots[vk]) / "glyph_match" / f"p{page:04d}.json"
+            m = {}
+            if f.exists():
+                try:
+                    for col in (json.load(open(f)).get("glyph_match") or {}).get("columns") or []:
+                        for c in col.get("chars") or []:
+                            m[ck(c["id"])] = c
+                except (OSError, ValueError, KeyError):
+                    m = {}
+            _GM[(vk, page)] = m
+        return _GM[(vk, page)].get(ck(key))
+
+    for r in rows:
+        r["self_match"] = None
+        if r["outcome"] == "缺格" or not r.get("_key"):
+            continue
+        g = _gm_cell(r["_vk"], r["_key"])
+        if g is not None:
+            r["self_match"] = _is_self(r["_key"], g.get("matched_id"))
+
     cols = ["放对", "放成异体", "放错字", "拦住·首选对", "拦住·首选错", "缺格"]
     print("书\t" + "\t".join(cols) + "\t放行率\t人审首选对率")
     for bk, c in M.items():
@@ -234,6 +267,19 @@ def main() -> None:
     print(f"缺格 {_miss}／{len(rows)}（{_miss_rate:.2%}，上限 {a.max_missing:.2%}）" + ("  ✗ 收尾没跑出这些格，wrong_admit=0 不可信" if MISS_FAIL else "  ✓"))
     for r in bad[:20]:
         print("  放错字", r["id"], r["truth"], "→", r["algo"], r["rule"])
+    _sm = [r for r in rows if r.get("self_match")]
+    _have_gm = sum(1 for r in rows if r.get("self_match") is not None)
+    if _sm:
+        _oc = collections.Counter(r["outcome"] for r in _sm)
+        _adm = sum(_oc[k] for k in ("放对", "放成异体", "放错字"))
+        _all = [r for r in rows if r["outcome"] in ("放对", "放成异体", "放错字") and r.get("covered") in (None, "unknown")]
+        _ok_all = sum(1 for r in _all if r["outcome"] == "放对")
+        _rest = [r for r in _all if not r.get("self_match")]
+        _ok_rest = sum(1 for r in _rest if r["outcome"] == "放对")
+        print(f"⚠ 自匹配 {len(_sm)} 格（金标格在 glyph_match 里匹配到自己，按物理坐标；放行 {_adm}，{dict(_oc)}）："
+              f"放对率 {_ok_all}/{len(_all)}={_ok_all / max(1, len(_all)):.4f} → 去自匹配 {_ok_rest}/{len(_rest)}={_ok_rest / max(1, len(_rest)):.4f}（只看，不改主表；同图不同键没算，要 sha）")
+    else:
+        print(f"自匹配 0 格（读到 glyph_match 的金标格 {_have_gm}／{len(rows)}；{'' if _have_gm else '产物根里没有 glyph_match，未检查；'}按物理坐标）")
 
     # ───────── 子步指标（P1b，CV4 2026-11-28；设计见 第四步定字-子步重构设计-2026-11-28.md）─────────
     # 只读产物：align_ref（4a）、context_decide（4b）、seed_admit evidence（4c/4d/收尾）、glyph_match（第三步候选）。
