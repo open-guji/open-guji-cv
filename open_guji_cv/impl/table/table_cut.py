@@ -30,6 +30,16 @@ from ..free.free_cells import cut_line
 Box = tuple[int, int, int, int]      # x0, y0, x1, y1（左上原点，半开）
 
 
+TABLE_COL_BASE = 100000          # 表格字的整数列号起点；正文列号远小于此
+
+
+def table_col_id(strip: int, row: int, col: int) -> int:
+    """（带，行，格内列）→ 下游整数列号；行、列超 99 或带超 8 会撞号，直接报错而不是静默错号。"""
+    if not (0 <= strip <= 8 and 1 <= row <= 99 and 1 <= col <= 99):
+        raise ValueError(f"表格字号溢出：带{strip} 行{row} 列{col}")
+    return TABLE_COL_BASE + strip * 10000 + row * 100 + col
+
+
 @dataclass
 class TableCutParams:
     ref_width: int = 1788        # 下列 px 量都是页宽 1788（汉书文渊阁扫描宽）下的值，按 W/ref_width 缩放
@@ -72,7 +82,9 @@ class TableChar:
     order: int = 0               # 格内读序（从 1）
     col: int = 0                 # 格内右起第几条短列（从 1）
     seq: int = 0                 # 列内自上而下第几字（从 1）
-    key: str = ""                # 页:t带.行:列.序 里的 t带.行:列.序（行＝本带内有字的格序）
+    key: str = ""                # tkey 展示用 t带.行-列.序（行＝本带内有字的格序），不进下游字号
+    col_id: int = 0              # 下游字号「页:列:序」的整数列＝TABLE_COL_BASE+带×10000+行×100+格内列序（正文列号 <TABLE_COL_BASE，不撞）
+    slot_id: int = 0             # 下游字号的整数序＝列内自上而下序
     fp: tuple[float, float] = (0.0, 0.0)   # 字块中心相对整页的归一化坐标（迁 u 用）
 
 
@@ -417,7 +429,8 @@ def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None
                 ch = rec.chars[i]
                 x0, y0, x1, y1 = ch.box
                 ch.order, ch.col, ch.seq = n, ci, si
-                ch.key = f"t{rec.strip}.{rec.row}:{ci}.{si}"
+                ch.key = f"t{rec.strip}.{rec.row}-{ci}.{si}"
+                ch.col_id, ch.slot_id = table_col_id(rec.strip, rec.row, ci), si
                 ch.fp = (round(((x0 + x1) / 2) / W, 4), round(((y0 + y1) / 2) / H, 4))
                 ch.box = (W - x1, y0, W - x0, y1)                 # 左上原点 [x0,x1) → 右上原点 [W-x1, W-x0)
                 new.append(ch)
