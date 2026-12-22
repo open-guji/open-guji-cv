@@ -93,6 +93,7 @@ _CONSTANTS: dict = {
     'note_min_sim': 0.7,
     'context_min_ink': 0.05,
     'context_max_aspect': 2.5,
+    'context_max_wide': 2.5,
     'group_flow_freq_major': 10,
     'group_flow_freq_min_vols': 2,
     'group_flow_llm_effort': 'low',
