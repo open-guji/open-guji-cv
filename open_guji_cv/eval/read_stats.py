@@ -91,18 +91,41 @@ def read_stats(vol_dir: str | Path, pages: list[int] | None = None) -> dict[tupl
         for g, k in sorted(by_group.items()):
             out[("read_3b", f"trigger_rate.{g}")] = Stat(_rate(k, n))
 
-    # ---- 3c
+    # ---- 3c（稀疏产物：页顶层 `trigger{rule, ids, alt_ids, n_cells}`，没有就是全格；读口约定见 3c 按需触发规则第十节。
+    #      只有触发集合里的格应有记录，没触发的不算缺也不算空；分母＝应有记录的格）
     fc = files("glyph_candidate")
     if fc:
-        tot = ran = empty = 0
+        expect = ran = empty = missing = trig_n = cells_n = 0
+        sparse = False
         for f in fc:
-            for c in _cells(f, "glyph_candidate"):
-                tot += 1
-                if c.get("ran", True):
-                    ran += 1
-                    empty += not c.get("cands")
-        out[("read_3c", "ran_rate")] = Stat(_rate(ran, tot))
+            d = json.loads(f.read_text(encoding="utf-8"))
+            d = d.get("glyph_candidate", d)
+            recs = {c.get("id"): c for col in d.get("columns", []) for c in col.get("chars", [])}
+            tg = d.get("trigger")
+            if tg is None:
+                expect += len(recs)
+                cells_n += len(recs)
+                for c in recs.values():
+                    if c.get("ran", True):
+                        ran += 1
+                        empty += not c.get("cands")
+            else:
+                sparse = True
+                ids = set(tg.get("ids") or [])
+                trig_n += len(ids)
+                cells_n += int(tg.get("n_cells") or 0)
+                expect += len(ids)
+                missing += len(ids - set(recs))
+                for i in ids & set(recs):
+                    c = recs[i]
+                    if c.get("ran", True):
+                        ran += 1
+                        empty += not c.get("cands")
+        out[("read_3c", "ran_rate")] = Stat(_rate(ran, expect))
         out[("read_3c", "empty_rate")] = Stat(_rate(empty, ran))
+        if sparse:
+            out[("read_3c", "triggered_rate")] = Stat(_rate(trig_n, cells_n))
+            out[("read_3c", "missing_rate")] = Stat(_rate(missing, trig_n))
 
     # ---- 3d（放行格另报，需要 seed_admit 产物）
     fd = files("cell_traits")
