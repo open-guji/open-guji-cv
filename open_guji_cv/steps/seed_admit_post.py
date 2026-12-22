@@ -60,6 +60,7 @@ from .seed_admit_lanes import (
     _follow_ref_pass,
     _ai_veto_pass,
     _iron_near_pair_pass,
+    _near_pair_noref_pass,
     _human_skip_pass,
     _human_unbound_pass,
     _p_ref_pass,
@@ -467,6 +468,11 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
                                    digit_chars="干" if p.iron_ordinal_hold else "", digit_set="一二三四五六七八九")
         n_auto -= d_ip
         n_review += d_ip
+    if p.near_pair_noref_hold:
+        # 差一横字对无参照闸（降，CV4 12-22，缺省开、不分书）：放行字属氏氐／木本／正止／末未、这格没有整理本对位字 → 送审，疑问码 iron_near_pair
+        d_np = _near_pair_noref_pass(ctx, page, out, amap, frozenset(frozenset(q) for q in p.iron_near_pair_pairs))
+        n_auto -= d_np
+        n_review += d_np
     d_ju = _jiazhu_uneven_pass(ctx, page, out, mmap, amap, _coord_refs(ctx, page, coord_cache),
                                cstate.uneven_spans())
     n_auto -= d_ju

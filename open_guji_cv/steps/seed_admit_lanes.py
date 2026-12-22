@@ -552,6 +552,34 @@ def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     return n
 
 
+def _near_pair_noref_pass(ctx: RunContext, page: int, out: list, amap: dict, pairs: frozenset) -> int:
+    """差一横字对无参照闸（只降级，CV4 2026-12-22，CV3 15:31Z 量数；`SeedAdmitParams.near_pair_noref_hold`，缺省开）。→ 降级格数。
+
+    已放行、非人裁、**这格没有整理本对位字**（`amap` 无对位）、放行字属 `pairs`（`iron_near_pair_pairs`：氏氐、木本、正止、末未）的格，不论走哪个通道（iron／context／match_solo／group_flow…）
+    都退回待审。依据：这几对字形只差一横，库匹配和 4b 文意都分不开，没有整理本对位就没有独立证据（康熙03 43:1:17a 止 走 context、ctx_margin 0.87 仍是错放；
+    CV3 量：康熙03/04、文渊阁12、殿本26、史記26 共约 1,845 格，与整理本不同的只 1 格，波及这类格约 14 格）。人裁、人钉不动。
+    待审原因沿用 near_form_guard，疑问码 `iron_near_pair`（不新增原因码），`evidence.iron_near_pair={partner, noref: True}`。"""
+    n = 0
+    hits: list[str] = []
+    chars = {c for q in pairs for c in q}
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in (None, "human", "pin") or rec.char not in chars:
+                continue
+            if (amap.get(rec.id) or (None,))[0]:
+                continue
+            partner = next((c for q in pairs if rec.char in q for c in q if c != rec.char), "")
+            rec.evidence = {**(rec.evidence or {}), "iron_near_pair": {"partner": partner, "gap": None, "ref": None, "noref": True}}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["iron_near_pair"]))
+            _demote(rec, "iron_near_pair")
+            hits.append(f"{rec.id}「{rec.char}」≈「{partner}」")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 差一横字对无整理本对位 {len(hits)} 格退回待审（doubt iron_near_pair）：{'；'.join(hits)}")
+    return n
+
+
 def _iron_near_pair_pass(ctx: RunContext, page: int, out: list, mmap_raw: dict, amap: dict,
                          pairs: frozenset, gap: float, dmap: dict | None = None, ctx_margin: float = 0.10,
                          any_gap: float = 0.0, any_min: float = 0.99, any_skip: frozenset = frozenset(),
