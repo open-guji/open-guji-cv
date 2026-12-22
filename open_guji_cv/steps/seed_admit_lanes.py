@@ -505,6 +505,42 @@ def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     return n
 
 
+def _group_flow_variant_weak_pass(ctx: RunContext, page: int, out: list, amap: dict, margin: float) -> int:
+    """字组放行（`group_flow`）的异体弱证据闸（只降级，CV4 2026-12-22，脉经1 1:5:6:12 原图刻「敘」被放成「叙」；`SeedAdmitParams.group_flow_variant_weak_margin`，缺省 0.10，0 关）。→ 降级格数。
+
+    已放行、通道 `group_flow`、非人裁的格：放行字在字组里另有**登记异体**伴字（`is_variant_pair`）、整理本对位字不是放行字（没有对位或对位成别的字）、
+    且字组里**撑放行字的解法**（`evidence.group.solvers` 里 `char==放行字`）给的 margin 全部 <`margin`（ids 笔画解分差太小＝分不出两个异体）→ 退回待审（疑问码
+    `iron_near_pair`、原因 near_form_guard，不新增原因码，`evidence.iron_near_pair={weak_group:True, partner, margin, ref}`）。
+    整理本对位字＝放行字的不动；没有任何 margin 数的（freq 表、ctx 强证据）不动。回放：4 格（全唐文 092:160:3:9、111:41:4:11、脉经 6:23:12:13、脉经1 1:5:6:12），
+    438 个 group_flow 异体放行（本机已有包）里别的撑字 margin 都 ≥0.10。"""
+    from .seed_admit_pick import is_variant_pair
+    n = 0
+    hits: list[str] = []
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or rec.channel != "group_flow" or rec.provenance == "human" or not rec.char or getattr(rec, "sub", None):
+                continue
+            g = (rec.evidence or {}).get("group") or {}
+            partners = [c for c in (g.get("members") or "") if c != rec.char and is_variant_pair(rec.char, c)]
+            if not partners:
+                continue
+            ms = [sv.get("margin") for sv in g.get("solvers") or () if sv.get("char") == rec.char and sv.get("margin") is not None]
+            if not ms or max(ms) >= margin:
+                continue
+            ref = (amap.get(rec.id) or (None,))[0]
+            if ref == rec.char:
+                continue
+            rec.evidence = {**(rec.evidence or {}), "iron_near_pair": {"weak_group": True, "partner": partners[0], "margin": round(max(ms), 4), "ref": ref}}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["iron_near_pair"]))
+            _demote(rec, "iron_near_pair")
+            hits.append(f"{rec.id}「{rec.char}」≈「{partners[0]}」")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 字组放行异体弱证据 {len(hits)} 格退回待审（doubt iron_near_pair，weak_group）：{'；'.join(hits)}")
+    return n
+
+
 def _iron_near_pair_pass(ctx: RunContext, page: int, out: list, mmap_raw: dict, amap: dict,
                          pairs: frozenset, gap: float, dmap: dict | None = None, ctx_margin: float = 0.10,
                          any_gap: float = 0.0, any_min: float = 0.99, any_skip: frozenset = frozenset(),

@@ -59,6 +59,7 @@ from .seed_admit_lanes import (
     _follow_ref_pass,
     _ai_veto_pass,
     _iron_near_pair_pass,
+    _group_flow_variant_weak_pass,
     _human_skip_pass,
     _human_unbound_pass,
     _p_ref_pass,
@@ -445,6 +446,11 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
                                    digit_chars="干" if p.iron_ordinal_hold else "", digit_set="一二三四五六七八九")
         n_auto -= d_ip
         n_review += d_ip
+    if p.group_flow_variant_weak_margin > 0:
+        # 字组放行异体弱证据闸（降，CV4 12-22，缺省开、不分书）：group_flow 放的字在组里有登记异体伴字、整理本不撑、解法 margin 太小 → 送审，疑问码 iron_near_pair
+        d_gw = _group_flow_variant_weak_pass(ctx, page, out, amap, p.group_flow_variant_weak_margin)
+        n_auto -= d_gw
+        n_review += d_gw
     d_ju = _jiazhu_uneven_pass(ctx, page, out, mmap, amap, _coord_refs(ctx, page, coord_cache),
                                cstate.uneven_spans())
     n_auto -= d_ju
