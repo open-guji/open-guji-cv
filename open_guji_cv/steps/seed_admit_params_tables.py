@@ -265,7 +265,9 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.symbol_coord_dup, ("symbol_coord_dup",)),
     (lambda p: not p.shadow_veto, ("shadow_conf", "shadow_veto_variant_abstain")),
     (lambda p: p.lane_group_img_veto is None, ("lane_group_img_veto",)),
-    (lambda p: p.witness3_knn_veto, ("witness3_knn_veto",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
+    (lambda p: p.witness3_knn_veto, ("witness3_knn_veto",)),
+    (lambda p: p.witness3_near_pair_hold, ("witness3_near_pair_hold",)),    # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进
+    (lambda p: p.witness3_near_pair_cov == 0.97, ("witness3_near_pair_cov",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: not p.near_knn_gap, ("near_knn_gap",)),
     (lambda p: not p.rare_ref_sparse,
      ("rare_ref_sparse", "rare_ref_sparse_max_n", "rare_ref_sparse_lead", "rare_ref_sparse_variant")),

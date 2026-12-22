@@ -493,6 +493,18 @@ class SeedAdmitParams(BaseModel):
     全库近邻多数也是库首位、离库不远 → **不放**，留待审并记 `doubts: witness3_knn_veto`、`evidence.lane_skip = {lane: witness3,
     why: knn_veto}`。异体对（已由 lib_variant 跳过）、模型 `skip_chars`、两字同在 `skip_groups` 某组里（王玉、大太…）不否决；
     没有模型、取不到字块时照旧放（fail-open）。全唐文 r9b：witness3 3,395 格，约 37 格退回，挡掉约 20 格错放（洽→治、有→月…）。"""
+    witness3_near_pair_hold: bool = True
+    """witness3 不放「库首位高把握 × 整理本字是其形近易混字」的格（CV4 2026-12-22，三国志人点 witness3 在易混对上 8 格错 2：
+    16:177:4:3b 图上夫、放了失；08:36:6:4 图上戸、放了尸；库首位 cov 都 ≥0.996 且都是对的）：`lane_witness3` 要把库首位 `lib` 改成
+    整理本字 `ref`，两字语义不同、无直接异体边、同在形近表（`confusable.partners()`／铁证追加表）或同属某个 `type=near` 字组
+    （含 `p:` 两字对），且库首位覆盖度 ≥ `witness3_near_pair_cov` → **不放**，留待审并记 `doubts: witness3_near_pair`、
+    `evidence.lane_skip = {lane: witness3, why: near_pair, lib, ref, cov}`。依据：这类格库认不出（护栏 never_match），整理本、
+    坐标对位、证人三路常同源，不是独立证据；cov、上下文 margin 都分不开对错（人点 6 对 2 错，两组 cov／margin 重叠），只有看图能定。
+    日／曰、王／玉 这类已在字组里的对同样不放，交文意／字组流程。库首位不高把握、异体对（`lib_variant`）、本书 near_knn 否决不受影响。
+    缺省开（全书通用）；写 false 退回旧行为。缺省不进 dump／指纹。
+    【适用范围】所有书。依据数：52 册 16,380 格 witness3 放行里约 2,785 格（17%）命中（≥0.97）。"""
+    witness3_near_pair_cov: float = 0.97
+    """`witness3_near_pair_hold` 的库首位覆盖度门槛（缺省 0.97；缺省不进 dump）。"""
     near_knn_gap: bool = False
     """near_knn 入口放宽（缺省关；关时不进 dump，`params_hash` 不变；全唐文形近字线 2026-11-04，A24 审过）：`group_flow_near_knn`
     除形近护栏格、字组未定格外，也收「库没把握、库首位≠整理本」的待审格（不在形近护栏、不在字组里；全唐文 r9b 多归 variant_pair）。

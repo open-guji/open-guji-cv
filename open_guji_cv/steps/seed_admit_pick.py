@@ -824,6 +824,48 @@ def _iron_confusable_witness(iron_char: str, witnesses, vmap) -> str | None:
     return None
 
 
+@lru_cache(maxsize=1)
+def _near_group_ids() -> dict:
+    """字 → 它所在的 `type=near` 形近组 id 集（含未登记的 `p:` 两字对；异体组 `type=variant` 不算）。进程内缓存。"""
+    from ..groups import near_registry as _nr
+    out: dict[str, set] = {}
+    for gid, g in _nr.load().groups.items():
+        if g.type == "near":
+            for c in g.chars:
+                out.setdefault(c, set()).add(gid)
+    return out
+
+
+def _near_pair_confusable(a: str | None, b: str | None, vmap) -> bool:
+    """a、b 是一对**形近易混字**：语义不同、没有直接异体边，且同在形近表（`confusable.partners()`／铁证追加表）
+    或同属某个 `type=near` 字组。`witness3_near_pair_hold` 用（脉经之外的三国志 夫失、戸尸、太大、且旦 等）。"""
+    from ..clustering.confusable import partners
+    from ..clustering.iron_evidence import extra_confusable_partners
+    if not a or not b or a == b or is_gap(a) or is_gap(b) or len(a) != 1 or len(b) != 1:
+        return False
+    if vmap.semantic(a) == vmap.semantic(b) or _direct_variant_edge(a, b):
+        return False
+    if b in (partners().get(a, frozenset()) | extra_confusable_partners().get(a, frozenset())):
+        return True
+    g = _near_group_ids()
+    return bool(g.get(a) and g.get(b) and g[a] & g[b])
+
+
+def _witness3_near_pair_hold(lib: str | None, ref: str | None, m, min_cov: float, vmap) -> dict | None:
+    """`witness3_near_pair_hold` 的判官：witness3 要把库首位 `lib` 改成整理本字 `ref`，两字是形近易混对、而库首位覆盖度
+    ≥ `min_cov`（库看着很像 lib）→ 返回 `{lib, ref, cov}`（不放，留待审）；否则 None。
+    依据：三国志 12-22 人点 witness3 在易混对上 8 格错 2（夫失、戸尸，错的两格库首位都对），库首位 cov 全在 0.996 以上，
+    cov／文意 margin 都分不开对错；这类格的对错只有看图能定，整理本＋坐标＋证人同字（证人常与整理本同源）不算独立证据。"""
+    if m is None or not lib or not ref:
+        return None
+    cov = next((float(c) for ch, c in (getattr(m, "candidates", None) or []) if ch == lib), None)
+    if cov is None:
+        cov = float(getattr(m, "cov", 0.0) or 0.0)
+    if cov < min_cov or not _near_pair_confusable(lib, ref, vmap):
+        return None
+    return {"lib": lib, "ref": ref, "cov": round(cov, 4)}
+
+
 def _iron_coord_dissent(iron_char: str, ref: str | None, vmap) -> bool:
     """`iron_coord_guard` 用：坐标对位字与铁证字语义不同、也没有直接异体边。空串（空格位）、`〓`、None 不算证人。"""
     if not ref or is_gap(ref) or ref == iron_char:
