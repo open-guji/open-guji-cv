@@ -1945,11 +1945,14 @@ def _same_group_near(a: str, b: str) -> bool:
     from ..groups import wenyi as _wy
     if any(a in cs and b in cs for cs in _wy.groups().values()):
         return False          # 文意组（千干、日曰、未末…）按上下文判，不当「库首位饱和噪声」放过（CV3 12-22 文意判 16:107:2:9 千→干 放错）；先于 _same_group：千干也在 zy 组里
-    if _same_group(a, b):
+    # 12-22（CV3 全唐文 063 小测）：只认形近（near）类，异体对（眞真、歲嵗、𠕋冊…）不算——异体是同字异形，库认哪一形就是哪一形，
+    # 不能当「库首位饱和噪声」放过去让整理本字顶替（刻形丢了）。注册表里 kind=="variant" 的组与登记表 type=="variant" 的组都排除。
+    from ..groups.registry import groups_of
+    if {g.id for g in groups_of(a) if g.kind != "variant"} & {g.id for g in groups_of(b) if g.kind != "variant"}:
         return True
     from ..groups import near_registry as _nr
     reg = _nr.load()
-    return bool({g.id for g in reg.groups_of(a)} & {g.id for g in reg.groups_of(b)})
+    return bool({g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")})
 
 
 def edge_corroborate(labs: list, match: PageMatch | None) -> list:
