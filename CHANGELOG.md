@@ -8,6 +8,10 @@
 
 ## [未发版]
 
+## [0.12.10] - 2026-12-22
+
+- 本版从 v0.12.9 只摘 GM4 59091edd＋0a85587b：`cell_shrink.frame_detect.circle_recall`（圈二遍：拉直列图上细淡偏心的圈，康熙第3册 58:5:11；缺省关，不进参数 dump）。code_equiv 已登（康熙册03 五页逐字节同；rc 上 old 改挂主线类）。**指纹对 v0.12.9 0 步变**，升钉不过期；书层开了的册 cell_shrink 起重算。
+
 ## [0.12.9] - 2026-12-22
 
 - 本版从 v0.12.8 摘：c0ba5a5d recall_x_tol（KX）、284ee9e3／2e21d1d6／e1b83947／6f85bd2b（CV2 跨列框）、bc5ccc47（CV4 decide-groups score_rev 6，发后 GM2 重标 decide-groups 基线）。指纹对 v0.12.8 0 步变，升钉不过期。
