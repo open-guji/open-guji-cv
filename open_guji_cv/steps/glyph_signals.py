@@ -37,8 +37,8 @@ def pair_class(a: str, b: str) -> dict:
 
 
 def origin_of(provenance: str | None, evidence, revoked=frozenset()) -> str:
-    """"voided"：provenance=human、但写它的事件（evidence.event）已作废（u_void）或钉已删（`revoked`＝作废事件 id 集合，口径同
-    `seed_admit_groups.drop_revoked_library`）——来源作废，不是人裁，也不混进 ai／unknown 的统计；
+    """"voided"：写它的事件（evidence.event）已作废（u_void）或钉已删（`revoked`＝作废事件 id 集合，口径同
+    `seed_admit_groups.drop_revoked_library`；**不看 provenance**），或 provenance 以 `human_revoked` 开头（GM4 撤库后的来路）——来源作废，不是人裁，也不混进 ai／unknown 的统计；
     "human"：provenance=human 且 evidence.level 写明 human；"ai"：level 为 ai／model／machine；
     "auto"：provenance=auto（机器入库）；其余（含 human 但没记 level）一律 "unknown"。"""
     if isinstance(evidence, str):
@@ -47,8 +47,10 @@ def origin_of(provenance: str | None, evidence, revoked=frozenset()) -> str:
         except ValueError:
             evidence = None
     lv = str((evidence or {}).get("level") or "").strip().lower() if isinstance(evidence, dict) else ""
-    if revoked and provenance == "human" and isinstance(evidence, dict) and str(evidence.get("event") or "") in revoked:
-        return "voided"
+    if revoked and isinstance(evidence, dict) and str(evidence.get("event") or "") in revoked:
+        return "voided"         # 只看来源事件是否已作废／钉已删，不看 provenance（GM4 撤库后 provenance 会改成 human_revoked_<日期>）
+    if (provenance or "").startswith("human_revoked"):
+        return "voided"         # 撤库行：来路已标撤销（事件号可能不在本机作废集里）
     if lv in _NON_HUMAN:
         return "ai"
     if provenance == "auto":
