@@ -237,7 +237,8 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                 rows["pitch_free_ignored"].append((book, page, cc.col, "", "表写 pitch: free，选中挤格补线格网"))
                 c["pitch_free_ignored"] += 1
             st = ss.cell_states(adm_by_col[cc.col], ref_p, glyph_top) if cc.col in adm_by_col else ""
-            if not pinned and st and not ss.jiazhu_ref_mismatch(adm_by_col[cc.col], st):   # 对位串错只读产物，不要列图；钉子列只比格号；夹注整体对不上参校（参校无师古注）不算串错
+            cover = "cover_tpl" in cc.flags     # 卷首页题列（P0-D cover_tpl_dp）：一字一格按字形模板落，列尾常有版心／印章噪点、参校本卷首叶与本页题署不同，漏切tail 与对位串错两项不查（汉书38:2:2、40:2:1 P1）
+            if not cover and not pinned and st and not ss.jiazhu_ref_mismatch(adm_by_col[cc.col], st):   # 对位串错只读产物，不要列图；钉子列只比格号；夹注整体对不上参校（参校无师古注）不算串错
                 dr = ss.align_drift(st, "".join(x.char or "" for x in adm_by_col[cc.col].chars))
                 if dr:
                     drift_page.append([book, page, cc.col, ",".join(dr), st])
@@ -256,6 +257,8 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                 c["bbox_drop"] += 1
             if boxes:                     # 漏切块：人定字框、职名列也查（墨不在任何字格里与怎么切无关）
                 for o in ss.orphan_ink(gray, boxes):
+                    if cover and o["where"] == "tail":
+                        continue          # 题列尾噪点不算漏切（见上 cover）
                     rows["orphan"].append((book, page, cc.col, o["ratio"],
                                            f"{o['where']} 墨 {o['ink']}px bbox {o['bbox']}"))
                     c["orphan"] += 1

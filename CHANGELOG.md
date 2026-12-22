@@ -12,6 +12,8 @@
 
 ## [未发版]
 
+- PATCH（12-22，汉书02线）：`seg_screen_run` 卷首题列（`cover_tpl` 旗）不查「漏切tail」与「对位串错」：cover_tpl_dp 一字一格切对了，列尾版心／印章噪点被报漏切、参校本卷首叶不同被报串错，整册 P1 轮检误挡（汉书38:2:2、40:2:1）；非题列检出不变。筛查属 eval，不进步骤指纹。
+
 - PATCH（CV1 12-22，只改评测、不动产物、不影响指纹）：`layout_metrics.page_metrics` 金标 `frame.<上|下>.kind=none`（封面、空白页）的页不再计该边框线位置偏差（`top`/`bottom` 为 None），只计框型（frame_kind）。脈經 mj01:4 封面金标下框 none、预测判 none 是对的，却被量成 242px，造成 bottom_open_edge 开着时 bottom_frame_p95 0.0140→0.0218 的假退步；全唐文 qtw060:93 同类（金标四边 none）。**旧 layout bench 的 top/bottom_frame_p95 数与此后不可直接比。**
 
 - PATCH（CV1 12-22，MJ 脈經金标二分；**指纹变更：border_detect 起过期**）：`border_detect.snap_revert_straight` 改回缺省关（归康熙字典书层写 true）：脈經 4:30 左数第 6 条真折线被退回直线、偏差 6.76→10.30px，单关它 line_ok 回 0.7821。
