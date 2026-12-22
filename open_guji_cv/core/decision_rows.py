@@ -274,24 +274,23 @@ FOLD_HOLD_FILE = "volume_fold_hold.jsonl"
 _UID_CACHE: dict[str, tuple[tuple[int, int], dict[int, set[str]]]] = {}
 
 
-#: 异体对守卫（由 steps 层登记，core 不 import groups）：`fn(字) -> bool`，字属于已登记异体组（registry `variant` 组）就返回 True。
-#: 兜底认名遇到人裁字属登记异体组时，**即使 `volume_fold_hold.jsonl` 没推到／漏拷也默认不换**，只计数列出待核（CV4 12-22；
-#: 名单只作补充）。没登记（纯 core 用法、测试）时不守卫。宁可多拦：被拦的格维持现状（没读到），不会悄悄换成通行字。
-_VARIANT_GUARD = None
+#: 必须有异体对名单才许兜底认名的工作区（中心库 ws id）：殿本有异体对（隱/隠 等，人裁通行字、书文刻形）要靠名单点名不换字。
+#: 名单文件不在却要认名＝报错停下，不悄悄放行（CV4 12-22）；别的书没有这类格，没名单照常认。报错只发生在**确有错位名人裁要认**时。
+HOLD_REQUIRED_WS = frozenset({"96mid1ogzk"})
 
 
-def register_variant_guard(fn) -> None:
-    global _VARIANT_GUARD
-    _VARIANT_GUARD = fn
+class FoldHoldMissing(RuntimeError):
+    pass
 
 
-def _fold_hold() -> frozenset[str]:
+def _fold_hold() -> frozenset[str] | None:
+    """名单里点名的格号；名单文件不存在给 None（与「文件在、一行没有」的空集区分）。"""
     try:
         from .workspace import ws_config_dir
         d = ws_config_dir()
         p = d / FOLD_HOLD_FILE if d is not None else None
         if p is None or not p.is_file():
-            return frozenset()
+            return None
         out = set()
         for line in p.read_text(encoding="utf-8").splitlines():
             if line.strip():
@@ -303,7 +302,15 @@ def _fold_hold() -> frozenset[str]:
                     out.add(str(k))
         return frozenset(out)
     except Exception:  # noqa: BLE001
-        return frozenset()
+        return None
+
+
+def _hold_required() -> bool:
+    try:
+        from .workspace import central_marker
+        return str((central_marker() or {}).get("ws") or "") in HOLD_REQUIRED_WS
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _ledger_keys(feedback_root: str, book: str) -> dict[int, set[str]] | None:
@@ -334,16 +341,6 @@ def _ledger_keys(feedback_root: str, book: str) -> dict[int, set[str]] | None:
     return out
 
 
-def _is_variant_shape(e: dict) -> bool:
-    ch = str((e.get("payload") or {}).get("shape") or "")
-    if len(ch) < 1 or _VARIANT_GUARD is None:
-        return False
-    try:
-        return bool(_VARIANT_GUARD(ch))
-    except Exception:  # noqa: BLE001
-        return False
-
-
 def _event_u(e: dict):
     pl = e.get("payload") or {}
     u = pl.get("u")
@@ -352,13 +349,14 @@ def _event_u(e: dict):
     return int(u) if isinstance(u, int) and not isinstance(u, bool) else None
 
 
-def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: frozenset = frozenset()) -> None:
+def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: frozenset | None = frozenset(),
+                       twins: frozenset = frozenset(), hold_required: bool = False) -> None:
     """就地把事件 dict 里的册名（`target.book` 与 `target.key` 第一段）按数值认到本册规范名（`volume_alias.fold_volume`）。
 
     只在读 `text_decision` 的这条路上做，不动表、不进任何 Step 指纹；`target` 先复制再改（原对象是表行缓存里的）。
     **只对人裁认名**（`payload.level == "human"`，网站读者票 reader＋confirmed 已在还原时记 human）：AI／machine／未确认读者票照旧读不到，只计数。
     认名前再核两件事（都不认就原样、计数、列出格号）：①u 与 cell_key 指同一格（身份账里这个 u 从没落在这个格号上＝人裁疑投到邻格，
-    汉书 01:37:8:2 例）；②格号不在 `config/volume_fold_hold.jsonl`（人裁字与书文刻形互为异体对，殿本 14 格，不自动换字）。
+    汉书 01:37:8:2 例）；②格号不在 `config/volume_fold_hold.jsonl`（人裁字与书文刻形互为异体对，殿本 9 格，不自动换字；殿本没有该文件就 `FoldHoldMissing` 停下）；③这条不是被 `migrated_from` 指到的旧名行（`migrated_twin`）。
     认到旧拼写：一册一行日志＋计数（不静默）；同书数值相等的册不止一个（ambiguous）拒认并 error；没有对应册的（unknown）只计数。"""
     from .volume_alias import fold_volume
     t = e.get("target") or {}
@@ -375,11 +373,15 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: frozenset =
             continue
         ckey = canon + key[len(first):] if spelling == first else key
         if st == "folded":
-            if not human:
+            if e.get("id") in twins:
+                st = "migrated_twin"
+            elif not human:
                 st = "nonhuman_unfolded"
-            elif ckey in hold:
-                st = "held"
-            elif _is_variant_shape(e):
+            elif hold is None and hold_required:
+                raise FoldHoldMissing(
+                    f"本册要认错位册名的人裁（{spelling}→{canon}，{e.get('id')}），但这个工作区必须有 config/{FOLD_HOLD_FILE}（异体对不换字名单）"
+                    "而它不在：先把名单推库／放进 config/ 再跑（不悄悄放行，以免异体对被换成通行字）")
+            elif ckey in (hold or ()):
                 st = "held"
             else:
                 u = _event_u(e)
@@ -387,7 +389,7 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: frozenset =
                 if lk is not None and u in lk and ckey not in lk[u]:
                     st = "u_key_mismatch"
         slot = stats.setdefault(st, {})
-        k = (spelling, canon) if st in ("folded", "nonhuman_unfolded", "held", "u_key_mismatch") else spelling
+        k = (spelling, canon) if st in ("folded", "nonhuman_unfolded", "held", "u_key_mismatch", "migrated_twin") else spelling
         c = slot.setdefault(k, [0, 0, []])
         c[0] += 1
         c[1] += 1 if lvl == "human" else 0
@@ -400,6 +402,8 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: frozenset =
                 _logger.warning("[册名按数值认] 决定表里册名 %s 按数值认作本册 %s（康熙 003/03 类写票拼写不一致；请写入端改用 books/<名>.yaml 的册名）", spelling, canon)
             elif st == "ambiguous":
                 _logger.error("[册名按数值认] 册名 %s 与不止一个册的数值相等，拒认；这些决定读不到（同书两册数值相等要先改册名）", spelling)
+            elif st == "migrated_twin":
+                _logger.info("[册名按数值认] %s→%s 有旧名行已按 u 迁过（extra.migrated_from.id 指向它，格号是迁前的），不认名；以迁后的行为准", spelling, canon)
             elif st == "u_key_mismatch":
                 _logger.warning("[册名按数值认] %s→%s 有人裁的 u 与 cell_key 不是同一格（身份账里这个 u 从没落在这个格号上），不认名、待审", spelling, canon)
         if st == "folded":
@@ -440,6 +444,30 @@ def volume_fold_report(feedback_root: Path | None = None) -> dict:
     return out
 
 
+def _count_twin(row: dict, names, stats: dict) -> None:
+    from .volume_alias import fold_volume
+    b = str(row.get("book") or "")
+    canon, _st = fold_volume(b, names) if names else (b, "exact")
+    c = stats.setdefault("migrated_twin", {}).setdefault((b, canon), [0, 0, []])
+    c[0] += 1
+    c[1] += 1 if row.get("level") == "human" else 0
+
+
+def _is_web_ballot(row: dict) -> bool:
+    return isinstance(_extra(row).get("_vote"), dict)
+
+
+def _count_held_ballot(e: dict, stats: dict) -> None:
+    t = e.get("target") or {}
+    k = str(t.get("key") or "")
+    b = str(t.get("book") or k.split(":", 1)[0])
+    c = stats.setdefault("held", {}).setdefault((b, b), [0, 0, []])
+    c[0] += 1
+    c[1] += 1
+    if len(c[2]) < 20 and k not in c[2]:
+        c[2].append(k)
+
+
 def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = None) -> dict[str, list[tuple[Path, dict]]]:
     """本地全部决定还原成事件 dict，按批次分组（批内按 seq 升序）；同 id 只留第一条。
     `files`：调用方已取好的 `decision_files(feedback_root)`，省得再扫一遍目录。
@@ -454,18 +482,33 @@ def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = Non
     root = str(feedback_root)
     stats = _FOLD_STATS[root] = {}
     hold = _fold_hold() if names else frozenset()
+    hold_req = bool(names) and _hold_required()
     seen: set[str] = set()
     out: dict[str, list[tuple[Path, dict]]] = {}
-    for f in (decision_files(feedback_root) if files is None else files):
-        for row in _read_rows(f):
+    file_rows = [(f, _read_rows(f)) for f in (decision_files(feedback_root) if files is None else files)]
+    # 脉经 12-16 按 u 迁名：新行（~mv）的 extra.migrated_from.id 指向旧名行，旧行格号是迁前的（认名会写错格，实测 3:33:12:14 器被盖成抵）：
+    # 被指的旧行不认名（migrated_twin，只计数）。
+    twins = frozenset(str((_extra(r).get("migrated_from") or {}).get("id") or "") for _, rows in file_rows for r in rows
+                      if isinstance(_extra(r).get("migrated_from"), dict)) - {""}
+    for f, rows in file_rows:
+        for row in rows:
             rid = row.get("id")
             if not rid or rid in seen:
                 continue
             seen.add(rid)
+            if rid in twins:
+                # 已按 u 迁过的旧名行：不读（迁前格号会写错格）。改名前它因册名对不上本来就读不到；若历史行日后被改成规范册名，
+                # 不在这里挡就会变成「正常人裁」写到旧格号（Web 12-22 改名方案的风险 1）。
+                _count_twin(row, names, stats)
+                continue
             e = row_to_event_dict(row)
+            if hold and _is_web_ballot(row) and str((e.get("target") or {}).get("key") or "") in hold and (e.get("payload") or {}).get("level") == "human":
+                # 名单点名的格：网站读者票即使册名已是规范名（历史行改名后）也不读，保刻形（名单只在认名时查会在改名后失效）
+                _count_held_ballot(e, stats)
+                continue
             _count_no_shape(e, row, stats)
             if names:
-                _fold_volume_names(e, names, stats, root, hold)
+                _fold_volume_names(e, names, stats, root, hold, twins, hold_req)
             out.setdefault(e["batch"], []).append((f, e))
     for v in out.values():
         v.sort(key=lambda fe: (fe[1].get("seq") or 0, fe[1]["id"]))

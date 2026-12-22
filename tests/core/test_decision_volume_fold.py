@@ -15,12 +15,6 @@ from open_guji_cv.core import decision_rows as D
 from open_guji_cv.core.volume_alias import fold_volume, volume_names
 
 
-@pytest.fixture(autouse=True)
-def _no_variant_guard(monkeypatch):
-    """异体守卫是进程级登记（steps 导入即登记）；本文件其余用例测的是折名逻辑本身，默认摘掉，守卫用例自己登记。"""
-    monkeypatch.setattr(D, "_VARIANT_GUARD", None)
-
-
 def _row(i, book, key, *, level="reader", confirmed=1, kind="confirm", value="内", ts="2026-12-18T07:04:45Z", u=1):
     return {"id": i, "ws": "w", "book": book, "u": u, "cell_key": key, "kind": kind, "value": value, "level": level,
             "confirmed": confirmed, "submitted_by": "member:X", "batch": "web-ballot", "ts": ts, "extra": {}}
@@ -28,7 +22,7 @@ def _row(i, book, key, *, level="reader", confirmed=1, kind="confirm", value="�
 
 def _setup(tmp_path, monkeypatch, vols, rows_by_file):
     books = tmp_path / "books"
-    books.mkdir()
+    books.mkdir(parents=True)
     for v in vols:
         (books / f"{v}.yaml").write_text("id: x\n", encoding="utf-8")
     monkeypatch.setattr("open_guji_cv.core.book._workspace_books_dir", lambda: books)
@@ -226,19 +220,83 @@ def test_seg_defect_without_char_counted_not_silent(tmp_path, monkeypatch):
     assert any("[人裁读到没能用]" in x and "2 1 条" in x for x in lines)
 
 
-def test_registered_variant_shape_held_by_default_even_without_list(tmp_path, monkeypatch):
-    """名单没推到／漏拷也不会悄悄换成通行字：人裁字属登记异体组（真登记表：隱、出、夔…）→ 默认不认名，只计数列出；非异体字照常认。"""
-    from open_guji_cv.steps.char_decide_ruling_warn import _in_registered_variant_group
-    monkeypatch.setattr(D, "_VARIANT_GUARD", _in_registered_variant_group)
-    held = _row("cr:v", "013", "013:97:7:14a", level="human", value="隱", u=1)
-    plain = _row("cr:p", "013", "013:97:7:15", level="human", value="避", u=2)
-    fb = _setup(tmp_path, monkeypatch, ["13"], {"a.jsonl": [held, plain]})
-    evs = {e["id"]: e for e in _evs(fb)}
-    assert evs["cr:v"]["target"]["key"] == "013:97:7:14a" and evs["cr:p"]["target"]["key"] == "13:97:7:15"
-    assert D.volume_fold_report(fb)["held"][("013", "13")][2] == ["13:97:7:14a"]
+def _cfg_with_hold(tmp_path, monkeypatch, keys):
+    cfg = tmp_path / "config"
+    cfg.mkdir(exist_ok=True)
+    if keys is not None:
+        (cfg / D.FOLD_HOLD_FILE).write_text("".join(json.dumps({"cell_key": k, "reason": "ZM 定保留刻形"}, ensure_ascii=False) + "\n" for k in keys), encoding="utf-8")
+    monkeypatch.setattr("open_guji_cv.core.workspace.ws_config_dir", lambda *a, **k: cfg)
 
 
-def test_no_guard_registered_folds_everything(tmp_path, monkeypatch):
-    monkeypatch.setattr(D, "_VARIANT_GUARD", None)
+def test_dianben_nine_held_five_folded(tmp_path, monkeypatch):
+    """殿本 9 格保刻形（名单点名）、另 5 格（刻形就是人裁字，如 09:145:3:13 宮）按人裁认名生效；没有一刀切的异体组守卫。"""
+    held_keys = ["22:26:4:14", "29:147:9:11", "30:114:7:10", "63:58:9:12", "68:213:7:8", "74:50:3:12", "77:2:7:14", "91:29:7:18", "95:54:6:3"]
+    free_keys = ["09:145:3:13", "13:97:7:14a", "31:180:9:13", "56:116:5:10", "66:25:4:7"]
+    rows = [_row(f"cr:{i}", "0" + k.split(":")[0], "0" + k, level="human", value="隱", u=i + 1) for i, k in enumerate(held_keys + free_keys)]
+    fb = _setup(tmp_path, monkeypatch, [k.split(":")[0] for k in held_keys + free_keys], {"a.jsonl": rows})
+    _cfg_with_hold(tmp_path, monkeypatch, held_keys)
+    keys = {e["id"]: e["target"]["key"] for e in _evs(fb)}
+    for i, k in enumerate(held_keys):
+        assert keys[f"cr:{i}"] == "0" + k
+    for j, k in enumerate(free_keys):
+        assert keys[f"cr:{len(held_keys) + j}"] == k
+
+
+def test_hold_required_ws_without_list_stops_with_error(tmp_path, monkeypatch):
+    """殿本：确有错位名人裁要认、名单文件却不在 → 报错停下，不悄悄放行；没有错位名人裁就不报错；别的书没名单照常认。"""
     fb = _setup(tmp_path, monkeypatch, ["13"], {"a.jsonl": [_row("cr:v", "013", "013:97:7:14a", level="human", value="隱", u=1)]})
+    _cfg_with_hold(tmp_path, monkeypatch, None)
+    monkeypatch.setattr(D, "_hold_required", lambda: True)
+    with pytest.raises(D.FoldHoldMissing):
+        _evs(fb)
+    monkeypatch.setattr(D, "_hold_required", lambda: False)
     assert _evs(fb)[0]["target"]["key"] == "13:97:7:14a"
+    # 殿本、名单在（哪怕是空文件）：照常读；没有错位名的行：名单不在也不报错
+    monkeypatch.setattr(D, "_hold_required", lambda: True)
+    fb2 = _setup(tmp_path / "b", monkeypatch, ["13"], {"a.jsonl": [_row("cr:x", "13", "13:97:7:14a", level="human", value="隱", u=1)]})
+    assert _evs(fb2)[0]["target"]["key"] == "13:97:7:14a"
+    # 非人裁（AI）错位名：不认名也不报错
+    fb3 = _setup(tmp_path / "c", monkeypatch, ["13"], {"a.jsonl": [_row("cr:y", "013", "013:97:7:14a", level="ai", confirmed=0, value="隱", u=1)]})
+    assert _evs(fb3)[0]["target"]["key"] == "013:97:7:14a"
+
+
+def _mig_row(i, old_id, book, key, value, u, ts="2026-12-16T00:00:00Z"):
+    r = _row(i, book, key, level="human", value=value, ts=ts, u=u)
+    r["extra"] = {"migrated_from": {"id": old_id, "book": "03", "cellKey": "03:x", "by": "MJ 12-16 按u迁现册名"}}
+    return r
+
+
+def test_migrated_old_name_rows_not_folded(tmp_path, monkeypatch):
+    """脉经 12-16 按 u 迁名：新行（~mv，extra.migrated_from.id＝旧行 id）已在迁后格号上；旧名行（002 册名 02）格号是迁前的，
+    认名会盖到别的字上（实测 3:33:12:14 器被盖成抵）。被指的旧行不认名、按 migrated_twin 计数；没被迁的错位名人裁照常认。"""
+    from open_guji_cv.feedback.events import EventLog
+    from open_guji_cv.feedback.lookup import human_chars
+    old = _row("evt_H-cold:1", "003", "003:33:12:14", level="human", value="抵", u=7, ts="2026-11-18T00:00:00Z")   # 迁前格号 14 其实是别的字
+    new = _mig_row("evt_H-cold:1~mv", "evt_H-cold:1", "3", "3:33:12:13", "抵", 7)
+    other = _row("cr:2", "003", "003:40:1:2", level="human", value="器", u=9)                                       # 没迁过的错位名人裁
+    # 同格迁后行里写的是「器」：旧行 抵 不应盖过它
+    new2 = _mig_row("evt_H-cold:2~mv", "evt_H-cold:2", "3", "3:33:12:14", "器", 8, ts="2026-11-18T00:00:01Z")
+    old2 = _row("evt_H-cold:2", "003", "003:33:12:14", level="human", value="抵", u=8, ts="2026-11-18T00:00:02Z")
+    fb = _setup(tmp_path, monkeypatch, ["3"], {"a.jsonl": [old, new, other, new2, old2]})
+    keys = {e["id"]: e["target"]["key"] for e in _evs(fb)}
+    assert "evt_H-cold:1" not in keys and "evt_H-cold:2" not in keys                              # 旧行不读
+    assert keys["cr:2"] == "3:40:1:2"
+    assert human_chars("3", EventLog(fb), stale={}).get("3:33:12:14") == "器"
+    rep = D.volume_fold_report(fb)
+    assert rep["migrated_twin"][("003", "3")][0] == 2
+
+
+def test_after_history_rename_twins_and_hold_still_enforced(tmp_path, monkeypatch):
+    """Web 把历史错位行改成规范册名之后：①被 migrated_from 指到的旧行（格号是迁前的）仍不读，不会变成「正常人裁」盖错格；
+    ②名单点名的格上的网站读者票（册名已规范）仍不读、保刻形。"""
+    from open_guji_cv.feedback.events import EventLog
+    from open_guji_cv.feedback.lookup import human_chars
+    old = _row("evt_H-cold:2", "3", "3:33:12:14", level="human", value="抵", u=8, ts="2026-11-18T00:00:02Z")     # 已被改成规范册名的旧行
+    new = _mig_row("evt_H-cold:2~mv", "evt_H-cold:2", "3", "3:33:12:14", "器", 8, ts="2026-11-18T00:00:01Z")
+    ballot = _row("cr:9", "13", "13:97:7:14a", level="reader", value="隱", u=5)
+    ballot["extra"] = {"_vote": {"v": "confirm", "vol": "013"}}
+    fb = _setup(tmp_path, monkeypatch, ["3", "13"], {"a.jsonl": [old, new, ballot]})
+    _cfg_with_hold(tmp_path, monkeypatch, ["13:97:7:14a"])
+    assert human_chars("3", EventLog(fb), stale={}).get("3:33:12:14") == "器"
+    assert "cr:9" not in {e["id"] for e in _evs(fb)}
+    assert D.volume_fold_report(fb)["held"][("13", "13")][2] == ["13:97:7:14a"]
