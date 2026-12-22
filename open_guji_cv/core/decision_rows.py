@@ -352,6 +352,41 @@ def _ledger_keys(feedback_root: str, book: str) -> dict[int, set[str]] | None:
     return out
 
 
+_UID_NOW_CACHE: dict[str, tuple[tuple[int, int], dict[int, set[str]]]] = {}
+
+
+def _fold_ledger_now(feedback_root: str, book: str) -> dict[int, set[str]] | None:
+    """身份账**现行版**：每页取最后一条非空 `map`（追加写，后者为准），u → 它现在落的完整格号集合；没有账给 None。只读，按 (大小, mtime) 缓存。
+    与 `_ledger_keys`（所有历史切分状态的并集）不同：并集认「这个 u 曾落在这个格号上」，现行版认「这个 u 现在还在这个格号上」。"""
+    p = Path(feedback_root) / "uid" / f"{book}.jsonl"
+    try:
+        st = p.stat()
+    except OSError:
+        return None
+    sig = (st.st_size, st.st_mtime_ns)
+    hit = _UID_NOW_CACHE.get(str(p))
+    if hit is not None and hit[0] == sig:
+        return hit[1]
+    last: dict[object, dict] = {}
+    with open(p, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(r.get("map"), dict) and r["map"]:
+                last[r.get("page")] = r["map"]
+    out: dict[int, set[str]] = {}
+    for mp in last.values():
+        for k, u in mp.items():
+            if isinstance(u, int) and not isinstance(u, bool):
+                out.setdefault(u, set()).add(str(k))
+    _UID_NOW_CACHE[str(p)] = (sig, out)
+    return out
+
+
 def _event_u(e: dict):
     pl = e.get("payload") or {}
     u = pl.get("u")
@@ -397,16 +432,22 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: dict | None
             elif _hold_blocks(hold, ckey, e.get("ts")):
                 st = "held"
             else:
+                # 靠折叠才读进来的旧册名人裁，只有「带 u、且身份账**现行版**里这个 u 恰好还在这个格号上」才生效（CV0 12-22 定，
+                # 脉经 2–6 册 11-18 冷启动 H-cold／H-cpq 的旧格号人裁 22 格指着别的字）；没有 u、u 已不在这个格号（挪到别格／账里没有）、
+                # 一个 u 落多格一律不认名（挂待审、计数列格号，人裁记录本身不动）。没有身份账的册无从核对，按原样认名。
                 u = _event_u(e)
-                lk = _ledger_keys(root, canon) if u is not None else None
-                if lk is not None and u in lk and ckey not in lk[u]:
-                    st = "u_key_mismatch"
+                if u is None:
+                    st = "no_u"
+                else:
+                    cur = _fold_ledger_now(root, canon)
+                    if cur is not None and cur.get(u) != {ckey}:
+                        st = "u_key_mismatch"
         slot = stats.setdefault(st, {})
-        k = (spelling, canon) if st in ("folded", "nonhuman_unfolded", "held", "u_key_mismatch", "migrated_twin") else spelling
+        k = (spelling, canon) if st in ("folded", "nonhuman_unfolded", "held", "u_key_mismatch", "no_u", "migrated_twin") else spelling
         c = slot.setdefault(k, [0, 0, []])
         c[0] += 1
         c[1] += 1 if lvl == "human" else 0
-        if st in ("held", "u_key_mismatch") and len(c[2]) < 20 and ckey not in c[2]:
+        if st in ("held", "u_key_mismatch", "no_u") and len(c[2]) < 20 and ckey not in c[2]:
             c[2].append(ckey)
         lg = (root, st, k)
         if lg not in _FOLD_LOGGED:
@@ -418,7 +459,9 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: dict | None
             elif st == "migrated_twin":
                 _logger.info("[册名按数值认] %s→%s 有旧名行已按 u 迁过（extra.migrated_from.id 指向它，格号是迁前的），不认名；以迁后的行为准", spelling, canon)
             elif st == "u_key_mismatch":
-                _logger.warning("[册名按数值认] %s→%s 有人裁的 u 与 cell_key 不是同一格（身份账里这个 u 从没落在这个格号上），不认名、待审", spelling, canon)
+                _logger.warning("[册名按数值认] %s→%s 有人裁的 u 现在不在这个格号上（身份账现行版：挪到别格／账里没有／落多格），不认名、待审", spelling, canon)
+            elif st == "no_u":
+                _logger.warning("[册名按数值认] %s→%s 有没带 u 的人裁（旧格号，只靠册名认不了哪个字），不认名、待审", spelling, canon)
         if st == "folded":
             if spelling == book:
                 new["book"] = canon
