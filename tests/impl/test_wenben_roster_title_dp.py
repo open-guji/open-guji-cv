@@ -164,3 +164,23 @@ def test_noise_cells_ignored_when_all_cells_have_ink():
     rc = RosterColumn(items=items, em=120.0)
     assert _noise_cell_refit(rc, ink, 8, 200.0) is False      # 每格都有墨：不动手
     assert [(it.y0, it.y1) for it in rc.items] == list(NC)
+
+
+def test_noise_cells_long_title_keeps_stroke_tail():
+    """12 字题名列（趙尹韓張兩王列傳第四十六）：噪点格重建上限放到 12 字；末字下半的点画被去斑削掉（只剩矮矮一截），格界要回原墨定（41:2:5「六」）。
+    整字高的带不动（后汉书 26:141:3「宋」上面的印泥点不吞进格）。"""
+    ink = np.zeros((2500, 200), bool)
+    ys = [(200 + 130 * i, 300 + 130 * i) for i in range(11)] + [(1630, 1670)]       # 末字只剩上半截 40px
+    for a, b in ys:
+        ink[a:b, 40:160] = True
+    ink[1704:1710, 100:108] = True                              # 末字下半的小点（离字 > 0.15 列宽）：去斑会丢，原墨有
+    ink[14:20, 100:108] = True                                   # 列首噪点
+    ink[160:166, 100:108] = True                                 # 第一字上方 34px 的点：整字高的带不补，不吞
+    items = [RosterItem(y0=14, x0=100, y1=20, x1=108)]
+    items += [RosterItem(y0=a, x0=40, y1=b, x1=160) for a, b in ys[:10]]
+    items += [RosterItem(y0=ys[10][0], x0=40, y1=1710, x1=160)]                      # 末两字并一格
+    rc = RosterColumn(items=items, em=120.0)
+    assert refit_column(rc, ink, "趙尹韓張兩王列傳第四十六", em=120.0, title_dp=True, width=200.0) is True
+    got = sorted((it.y0, it.y1) for it in rc.items)
+    assert len(got) == 12 and got[0] == ys[0]                     # 上方的点没吞进第一格
+    assert got[-1][1] == 1710                                     # 末字格含下面的点

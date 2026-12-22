@@ -959,16 +959,44 @@ def _noise_cell_refit(rc: RosterColumn, ink: np.ndarray, n: int, width: float) -
     噪点格占着名额，真字被挤并（汉书 07:2:3「漢蘭臺令史班固撰」：列首三块印泥斑点各成一格，史班、固撰各并一格）。
     按去斑后的墨带重建块，再用 `_fit_count` 凑成 n 块（少了劈最高的、多了并最矮的一对）；凑出的块每块有墨、
     格高离群不比原来多才用，否则原样不动。去斑后每格都有墨的列不碰。"""
-    if not (TITLE_DP_MIN_N <= n <= TITLE_DP_MAX_N and rc.items and all(it.kind == "char" for it in rc.items)):
+    if not (TITLE_DP_MIN_N <= n <= NOISE_CELL_MAX_N and rc.items and all(it.kind == "char" for it in rc.items)):
         return False
     clean = drop_stain_specks(_strip_rules(ink), width)
     live = [it for it in rc.items if clean[int(it.y0):int(it.y1)].any()]
     if len(live) == len(rc.items) or not live:
         return False
     top, bottom = int(min(it.y0 for it in live)), int(max(it.y1 for it in live))
-    blocks = [_tight_item(clean, top + a, top + b) for a, b in _bands(clean[top:bottom])]
+    raw = _strip_rules(ink)
+    bands = [[top + a, top + b] for a, b in _bands(clean[top:bottom])]
+    tol = max(2, int(NOISE_REGROW * width))
+    hmed = float(np.median([b - a for a, b in bands])) if bands else 0.0
+    for i, bd in enumerate(bands):            # 带在去斑图上找（噪点不成带），格界回原墨定：去斑会削掉字尾的点画（41:5「六」下半）
+        if bd[1] - bd[0] >= NOISE_TRUNC * hmed:
+            continue                          # 只补被削短的带（矮于中位的 NOISE_TRUNC 倍）；整字高的不动，免得把边上的印泥点吞进格（后汉书 26:141:3「宋」）
+        lo = bands[i - 1][1] if i else top
+        hi = bands[i + 1][0] if i + 1 < len(bands) else bottom
+        y = bd[1]
+        while y < hi:
+            rows = np.nonzero(raw[y:min(y + tol, hi)].any(1))[0]
+            if not len(rows):
+                break
+            y += int(rows[-1]) + 1
+        bd[1] = min(y, bd[0] + int(NOISE_GROW_MAX * hmed)) if y - bd[0] > NOISE_GROW_MAX * hmed else y
+        y = bd[0]
+        while y > lo:
+            y0 = max(lo, y - tol)
+            rows = np.nonzero(raw[y0:y].any(1))[0]
+            if not len(rows):
+                break
+            y = y0 + int(rows[0])
+        bd[0] = y
+    blocks = [_tight_item(clean, a, b) for a, b in bands]
     if not blocks or any(b is None for b in blocks):
         return False
+    for bl, (a, b) in zip(blocks, bands):
+        r = _tight_item(raw, a, b)
+        if r is not None:
+            bl.y0, bl.y1 = min(bl.y0, r.y0), max(bl.y1, r.y1)
     fit = _fit_count(clean, blocks, n)  # type: ignore[arg-type]
     if fit is None or len(fit) != n or any(not clean[int(it.y0):int(it.y1)].any() for it in fit):
         return False
@@ -1087,6 +1115,9 @@ _FLAT_FREE = set("一丨、。○〇")
 #: 题名列 DP 重切（`roster_title_dp`）：字高期望系数（扁字矮），罚的是「块高偏离按字形期望的程度」。
 _TITLE_H = {"一": 0.6, "二": 0.8, "三": 0.85}
 TITLE_DP_LAM = 2.0
+NOISE_CELL_MAX_N = 12                      # 噪点格重建管到 12 字（「趙尹韓張兩王列傳第四十六」12 字）；DP 本身仍只管 6–9 字
+NOISE_TRUNC, NOISE_GROW_MAX = 0.8, 1.1      # 带矮于中位高 0.8 倍才补；补后不超过 1.1 倍
+NOISE_REGROW = 0.2                         # 噪点格重建：带的上下沿回原墨延伸的容差（列宽比例）
 TITLE_DP_MIN_N, TITLE_DP_MAX_N = 6, 9     # 只管 6–9 字的题名列（「後漢書卷三十六」7 字）：短列字高参差大、长列是正文，DP 的均高先验都不稳（册09 p111 「百官三」被并劈）
 TITLE_DP_MARGIN = 0.15      # 新切法代价比现切法低这么多（占现切法代价）才采用
 
