@@ -396,20 +396,39 @@ def _stamp_web_rev(e: dict, stats: dict, root: str) -> None:
     ③u 已移到别的格 → 跟着 u 走，格号改成现行版那格再放行，不绑回旧格号（`rev_moved`）。没有账也不补（`rev_no_ledger`，照旧不读）。
     顺序：在折册名、名单判断之后（名单点名的旧票早已被挡，不会走到这里）；锚里只补 `source_rev`，不写书名。
     对象：人裁级（含 reader＋confirmed 记 human）、锚有 u 没有 `source_rev` 的决定，**不看有没有 `_vote`**——审页票 `evt_H-web-…` 与 `~u` 迁移行同等对待
-    （CV0／CV4 12-22 定）；AI／machine 级、已有 `source_rev` 的、册没写 `source_rev` 的一律不动。`source_rev_compat_exclude_pages`（殿本 01 册 87–129 职名页）
-    在补锚之后仍由 RevGate 照旧判：补的是册当前 rev，排除页只认 rev 本身，补上的正是它，所以排除页要在这里自己拦（`_book_revs` 的第三项）。"""
+    （CV0／CV4 12-22 定）；AI／machine 级、已有 `source_rev` 的、册没写 `source_rev` 的一律不动。`source_rev_compat_exclude_pages`（殿本 01 册 87–129 职名页，旧页表错位改过号）：
+    排除页上补锚等于放行，所以只在身份账核过「u 现行版恰在票写的这一格」时才补（`rev_stamped_excluded`）；u 已移走的不跟（`rev_excluded_moved`，要人看）。
+    网站票没带 u 的补不了锚，被页表闸丢，按册列格号（`rev_no_u`，不静默）；有 `_ev` 信封的旧事件按设计不采信，不在此列。"""
     pl = e.get("payload") or {}
     if pl.get("level") != "human":
         return
     t = e.get("target") or {}
     anc = t.get("anchor")
-    if not isinstance(anc, dict) or anc.get("source_rev") is not None:
+    if anc is not None and not isinstance(anc, dict):
+        return
+    anc = anc or {}
+    if anc.get("source_rev") is not None:
         return
     u = anc.get("u")
     key = str(t.get("key") or "")
-    if not isinstance(u, int) or isinstance(u, bool) or ":" not in key:
+    if ":" not in key:
         return
     book = key.split(":", 1)[0]
+    if not isinstance(u, int) or isinstance(u, bool):
+        # 没有 u 的网站票补不了锚（无从证明页号没错位），RevGate 会丢它：不能悄悄丢，按册计数列格号。旧事件（有 `_ev` 信封，换图源前写的）
+        # 量太大、本来就按设计不采信，不在此列。
+        if str(e.get("id") or "").startswith("cr:") or str(e.get("batch") or "") in ("web-ballot", "web-decision"):
+            from .event_files import _book_revs
+            try:
+                if _book_revs(book)[0] is not None:
+                    c = stats.setdefault("rev_no_u", {}).setdefault((book, book), [0, 0, []])
+                    c[0] += 1
+                    c[1] += 1
+                    if len(c[2]) < 20 and key not in c[2]:
+                        c[2].append(key)
+            except Exception:  # noqa: BLE001
+                pass
+        return
     from .event_files import _book_revs
     try:
         want, _compat, excl = _book_revs(book)
@@ -434,10 +453,14 @@ def _stamp_web_rev(e: dict, stats: dict, root: str) -> None:
     if len(cells) > 1:
         return count("rev_u_multi", key)
     newkey = next(iter(cells))
+    excl_hit = False
     if excl:
         pg = {int(m.group(1)) for k in (key, newkey) if (m := re.match(r"^[^:]+:(\d+):", k))}
-        if pg & excl:
-            return count("rev_excluded_page", key)      # 排除页（殿本 01 册 87–129 职名页）：只认册 yaml 自己的 rev，补上的正是它，所以这里自己拦
+        excl_hit = bool(pg & excl)
+        if excl_hit and newkey != key:
+            # 排除页（殿本 01 册 87–129 职名页，旧页表错位改过号）：u 已不在票写的格号上，这里不跟着 u 走（页表错位正是排除的原因），不补、不读，报出来
+            return count("rev_excluded_moved", f"{key}→{newkey}")
+        # 排除页上 u 恰好还在票写的这一格（账现行版核过）：身份账证明没错位，照常补（ZM 12-22：01:88:6:6b 等 5 格）
     new_t = dict(t)
     new_t["anchor"] = {**anc, "source_rev": want}
     if newkey != key:
@@ -447,7 +470,7 @@ def _stamp_web_rev(e: dict, stats: dict, root: str) -> None:
             new_t.update(page=int(m.group(1)), col=int(m.group(2)), slot=int(m.group(3)))
         count("rev_moved", f"{key}→{newkey}")
     else:
-        count("rev_stamped", key)
+        count("rev_stamped_excluded" if excl_hit else "rev_stamped", key)
     e["target"] = new_t
 
 

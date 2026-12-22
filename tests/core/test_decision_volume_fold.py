@@ -458,17 +458,27 @@ def test_review_page_vote_without_vote_key_stamped_too(tmp_path, monkeypatch):
     assert "source_rev" not in (evs["evt_ai_1"]["target"].get("anchor") or {})
 
 
-def test_excluded_pages_not_stamped(tmp_path, monkeypatch):
-    """殿本 01 册排除页 87–129（source_rev_compat_exclude_pages，职名页错字不采信）：补锚后不能反而放行——这些页的无 rev 人裁仍不读，按册计数。"""
+def test_excluded_pages_stamped_only_when_u_verified(tmp_path, monkeypatch):
+    """殿本 01 册排除页 87–129（source_rev_compat_exclude_pages）：u 经身份账现行版核过仍在票写的这一格才补锚放行（ZM 12-22，01:88:6:6b 例）；
+    u 已移走的不补不读、按册列出；排除页外照常补；网站票没带 u 的被闸丢但要报出来。"""
     from open_guji_cv.core.event_files import RevGate
-    inside = _row("evt_H-web-in", "01", "01:112:9:18", level="human", value="臣", u=7)
+    same = _row("evt_H-web-same", "01", "01:112:9:18", level="human", value="臣", u=7)
+    moved = _row("evt_H-web-moved", "01", "01:113:9:18", level="human", value="國", u=9)
     outside = _row("evt_H-web-out", "01", "01:50:6:2", level="human", value="人", u=8)
-    fb = _setup(tmp_path, monkeypatch, ["01"], {"a.jsonl": [inside, outside]})
+    nou = _row("evt_H-web-nou", "01", "01:60:1:1", level="human", value="天", u=None)
+    fb = _setup(tmp_path, monkeypatch, ["01"], {"a.jsonl": [same, moved, outside, nou]})
     (tmp_path / "books" / "01.yaml").write_text('id: x\nsource_rev: 5\nsource_rev_compat: [3, 4]\nsource_rev_compat_exclude_pages: ["87-129"]\n', encoding="utf-8")
     (fb / "uid").mkdir()
-    (fb / "uid" / "01.jsonl").write_text(json.dumps({"v": 1, "page": 112, "map": {"01:112:9:18": 7}}) + "\n" + json.dumps({"v": 1, "page": 50, "map": {"01:50:6:2": 8}}) + "\n", encoding="utf-8")
+    (fb / "uid" / "01.jsonl").write_text("".join(json.dumps(x) + "\n" for x in (
+        {"v": 1, "page": 112, "map": {"01:112:9:18": 7}}, {"v": 1, "page": 111, "map": {"01:111:9:18": 9}},
+        {"v": 1, "page": 50, "map": {"01:50:6:2": 8}})), encoding="utf-8")
     evs = _ev_by_id(fb)
-    assert "source_rev" not in (evs["evt_H-web-in"]["target"].get("anchor") or {})
-    assert not RevGate(tmp_path / "books").admits_dict(evs["evt_H-web-in"])
+    gate = RevGate(tmp_path / "books")
+    assert evs["evt_H-web-same"]["target"]["anchor"]["source_rev"] == 5 and gate.admits_dict(evs["evt_H-web-same"])
+    assert "source_rev" not in (evs["evt_H-web-moved"]["target"].get("anchor") or {}) and not gate.admits_dict(evs["evt_H-web-moved"])
     assert evs["evt_H-web-out"]["target"]["anchor"]["source_rev"] == 5
-    assert D.volume_fold_report(fb)["rev_excluded_page"][("01", "01")][0] == 1
+    assert not gate.admits_dict(evs["evt_H-web-nou"])
+    rep = D.volume_fold_report(fb)
+    assert rep["rev_stamped_excluded"][("01", "01")][0] == 1
+    assert rep["rev_excluded_moved"][("01", "01")][2] == ["01:113:9:18→01:111:9:18"]
+    assert rep["rev_no_u"][("01", "01")][2] == ["01:60:1:1"]
