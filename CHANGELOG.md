@@ -17,6 +17,7 @@
 
 ## [未发版]
 
+- PATCH（CV2 12-22，对 6d788f3 的修正，随同一版；**指纹变更：row_segment 起过期**）：①`boundary_net` **全局缺省仍为关**（6d788f3 改缺省开，朱楓林集刻本 cut-2d 0.9664→0.9597、脉经册1 变坏 3 格）；门槛参数化 `boundary_net_pmin`（缺省 0＝旧规则）、`boundary_net_swap_padd`（缺省 0.3），`boundary_net_swap` 缺省 0；**文渊阁写本组层写 `{boundary_net: boundary_net_shiji_v1, boundary_net_swap: 1, boundary_net_pmin: 0.5, boundary_net_swap_padd: 0.5}` ＝ 6d788f3 现行**（后汉书05 第 100–159 页 1856 列逐格相同）。②`estimate_shared_period`：与旧口径中位数差 ≤5% 的页沿用旧口径（后汉书05 p176 周期 121→123 使 21 格变 20 格）。以下 MINOR 条目第 4、6 项里 boundary_net 缺省开一句以本条为准。
 - MINOR（12-21 文渊阁切分系统性优化，**全部修复缺省开、全局生效**；六书 `cut-bench` 285 列基准验证：总 L1 `85.61%→91.58%`、L2 `76.84%→84.56%`〔**+22 变好 / 0 变坏**〕、split `376→154`〔**-59.0%**〕、lost `18→11`；殿本／全唐文／朱楓林集零回归，脉经 L2 `75.00%→87.50%`〔+6/-0〕，汉书 L2 `63.29%→79.75%`〔+13/-0〕，史記 L2 `69.81%→75.47%`〔+3/-0〕）：
   1. **页级周期短列防护 + `column_geometry.period_frame_check` 缺省开（0.12）**：`estimate_shared_period` 过滤不足自相关窗口（`< lag_lo + 20`）的短列，优先取跨度 `≥ max(2*lag_lo, lag_hi+20)` 的长列；`column_geometry` 在计算 `n_raised_hint` 之前先以非抬头正文列版框字距中位数对账（≥3 列一致且向下偏离 >12% 时纠正），消除稀疏卷首页整页假 `n_raised_hint=2`。
   2. **`row_segment.no_table_raise_guard` 缺省开 + 切线总墨量平局判据**：无表列在非台阶抬头（`border_top<=1`）且矮碎格与劈字打平时，若不抬头版内部切线总墨量至少低 0.08 列宽则取不抬头版，消除微偏周期导致的正常列假 `n_raised_hint=1`（同时 100% 保护殿本真抬头列）。
