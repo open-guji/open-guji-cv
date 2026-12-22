@@ -187,3 +187,34 @@ def test_engine_tail_reports_fold_and_unmatched(tmp_path, monkeypatch):
     Engine._log_volume_fold(NS(log=lines.append))
     assert any("[册名按数值认] 003→03 共 1 条（人裁/AI 裁 1）" in x for x in lines)
     assert any("[册名对不上]" in x and "009 共 1 条" in x for x in lines)
+
+
+def _seg_row(i, *, level="reader", confirmed=1, value="", char="避", choice="cut", key="2:17:6:20b", u=3551):
+    r = _row(i, "2", key, level=level, confirmed=confirmed, kind="seg_defect", value=value, u=u)
+    r["extra"] = {"_vote": {"v": 1, "choice": choice, "char": char}}
+    return r
+
+
+def test_seg_defect_vote_char_becomes_shape_but_stays_seg_defect(tmp_path, monkeypatch):
+    """脉经 002 册：已确认的「切坏」读者票字在 extra._vote.char、value 空：当 shape 用，v 仍是 seg_defect（重切标记不丢）；未确认的不算。"""
+    from open_guji_cv.feedback.events import EventLog
+    from open_guji_cv.feedback.lookup import human_chars
+    ok = _seg_row("cr:ok")
+    unconfirmed = _seg_row("cr:no", confirmed=0, key="2:17:6:21", u=3552, char="必")
+    fb = _setup(tmp_path, monkeypatch, ["2"], {"a.jsonl": [ok, unconfirmed]})
+    evs = {e["id"]: e for e in _evs(fb)}
+    assert evs["cr:ok"]["payload"]["shape"] == "避" and evs["cr:ok"]["payload"]["v"] == "seg_defect"
+    assert "shape" not in evs["cr:no"]["payload"]
+    got = human_chars("2", EventLog(fb), stale={})
+    assert got.get("2:17:6:20b") == "避" and "2:17:6:21" not in got
+
+
+def test_seg_defect_without_char_counted_not_silent(tmp_path, monkeypatch):
+    from types import SimpleNamespace as NS
+    from open_guji_cv.core.engine import Engine
+    fb = _setup(tmp_path, monkeypatch, ["2"], {"a.jsonl": [_seg_row("cr:x", char="", key="2:17:6:22", u=3553)]})
+    _evs(fb)
+    assert D.volume_fold_report(fb)["no_shape"]["2"][:2] == [1, 1]
+    lines: list[str] = []
+    Engine._log_volume_fold(NS(log=lines.append))
+    assert any("[人裁读到没能用]" in x and "2 1 条" in x for x in lines)

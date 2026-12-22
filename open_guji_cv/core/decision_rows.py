@@ -116,6 +116,12 @@ def row_to_event_dict(row: dict) -> dict:
     level = row.get("level")
     if level == "reader" and _truthy(row.get("confirmed")):
         level = "human"
+    if not payload.get("shape") and payload["v"] == "seg_defect" and level == "human":
+        # 网站「切坏」读者票把字写在 extra._vote.char、专列 value 为空（脉经 002 册 39 条已确认的 36 条）：带字的切坏也算定了字
+        # （同 human_chars 对 seg_defect＋shape 的口径）。只认已确认／人裁级；v 仍是 seg_defect，「切坏」标记不丢、仍进重切清单（CV4 12-22）。
+        ch = str(((extra.get("_vote") or {}) if isinstance(extra.get("_vote"), dict) else {}).get("char") or "")
+        if ch:
+            payload["shape"] = ch
     if level:
         payload["level"] = level
     if row.get("submitted_by"):
@@ -384,6 +390,19 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: frozenset =
         e["target"] = new
 
 
+def _count_no_shape(e: dict, row: dict, stats: dict) -> None:
+    """「读到了没能用」：已确认的「切坏」读者票（`_vote.choice == "cut"`）却取不到字（value 空、`_vote.char` 也空）→ 按册计数，不静默。"""
+    pl = e.get("payload") or {}
+    if pl.get("v") != "seg_defect" or pl.get("level") != "human" or pl.get("shape"):
+        return
+    v = _extra(row).get("_vote")
+    if isinstance(v, dict) and v.get("choice") == "cut":
+        k = str((e.get("target") or {}).get("book") or row.get("book") or "")
+        c = stats.setdefault("no_shape", {}).setdefault(k, [0, 0, []])
+        c[0] += 1
+        c[1] += 1
+
+
 def volume_fold_report(feedback_root: Path | None = None) -> dict:
     """本进程读决定表时按数值认册名／拒认／没对应册的统计（给收尾报告用）；`feedback_root` 缺省合并全部根。"""
     roots = [str(feedback_root)] if feedback_root is not None else list(_FOLD_STATS)
@@ -421,6 +440,7 @@ def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = Non
                 continue
             seen.add(rid)
             e = row_to_event_dict(row)
+            _count_no_shape(e, row, stats)
             if names:
                 _fold_volume_names(e, names, stats, root, hold)
             out.setdefault(e["batch"], []).append((f, e))
