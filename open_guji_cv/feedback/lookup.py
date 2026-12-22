@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from typing import NamedTuple
 
@@ -628,6 +629,22 @@ def _superseded_events(evs: list, bound: dict[str, dict], pre: str) -> set[str]:
 NOCHAR_VERDICTS = ("figure", "unrec", "not_a_char")
 
 
+_REVGATE_WARNED: set[str] = set()
+
+
+def _warn_revgate_loud(book: str, gone: int) -> None:
+    """页表 rev 闸丢掉事件时醒目报一次（每进程每册一次，写 stderr；2026-12-22 CV0：康熙 03 丢 185 条人裁只在普通日志里）。
+    `GUJI_REVGATE_STRICT=1` 时直接报错，让出包单失败（发版机、正式出包用）。只报不改产物。"""
+    if os.environ.get("GUJI_REVGATE_STRICT", "").strip() in ("1", "true", "on"):
+        raise RuntimeError(f"页表 rev 闸丢了 {book} 的 {gone} 条事件（锚里 rev 与册 yaml source_rev 不符）；"
+                           "GUJI_REVGATE_STRICT=1 不许静默丢人裁，先补锚或核 source_rev")
+    if book in _REVGATE_WARNED:
+        return
+    _REVGATE_WARNED.add(book)
+    print(f"⚠⚠ 人裁可能丢失：{book} 有 {gone} 条事件因页表 rev 与册 yaml 的 source_rev 不符没被采信"
+          "（含人裁时这些格不会按人裁放行）；核对补锚／source_rev，正式出包前设 GUJI_REVGATE_STRICT=1 拦下", file=sys.stderr)
+
+
 def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 bind: bool | None = None, lost: dict[str, dict] | None = None,
                 pages: list[int] | None = None, by_u: bool | str = False,
@@ -738,6 +755,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     gone = sum(n for d in (getattr(_log, "dropped", None) or {}).values() for b, n in d.items() if b == book)
     if gone:                  # 换图源：旧页号的事件不采信，要看得见（GUJI-748 §六）
         _logger.warning("human_chars(%s)：%d 条事件锚里页表 rev 与册 yaml 的 source_rev 不符，不采信", book, gone)
+        _warn_revgate_loud(book, gone)
     from .bindings import _log_root, removed_pin_events, voided_event_ids
     pins_gone = removed_pin_events(_log_root(_log))
     # 作废记档（u 收口）：原事件不删，这里跳过；GUJI_VOIDS=0 关（排查用）
