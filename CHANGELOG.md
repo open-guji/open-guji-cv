@@ -2,6 +2,15 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`
+
+- PATCH（12-22，CV2，仅脚本、不动 Step、不影响指纹）：`scripts/shiji_dzg_layout.py` 生成格位表时在表旁写 `layout_slots.meta.json`（各册页钉位内容指纹 `pins_sha`），guji-manager 交单预检据此拦「页钉位改了而格位表没重生成」（汉书 23 p5–7、三国志 66 页 `row_offset` 事故）；单测 `tests/cut/test_shiji_dzg_layout_meta.py`。
+
+- 题名列噪点格重建（`roster_segment._noise_cell_refit`，随 `roster_title_dp`，PATCH）：字数上限 6–9 放到 12（「趙尹韓張兩王列傳第四十六」）；带在去斑图上找、格界回原墨定，只补被去斑削矮（<中位高 0.8 倍）的带、补后不超过 1.1 倍中位高，整字高的带不动。汉书 41:2:5 十/六分格；后汉书 8 册 12437 列 A/B 逐格同；**指纹变更：row_segment 起过期（文渊阁 wenben 册，题名列噪点格重建）**——seg_impl=wenben 的册 row_segment 依赖含 `impl/wenben/roster_segment.py`，随版本带出（`check_fp_change` 不带 book 看不到，CV0 补 keben/wenben 双算）；殿本、全唐文（keben）指纹不变。
+- PATCH（12-22 CV2）：`estimate_shared_period` 短列过滤加护栏。6d788f3 起只留长列（跨度≥180px）估页级周期；与旧口径（所有跨度≥20px 的列取中位数）相差不超过 5%（`PERIOD_FILTER_MIN_DIFF`）的页沿用旧口径，崩塌（>5%，如史記 42:2 的 96.5、汉书 13:89 的 70）仍只用长列。起因：后汉书 05 p176 旧口径 121、只留长列得 123，版框 2512÷123＝20.4 行落在 `effective_body_slots` 的边（20.45）上，整页 8 列各少一格（第 7 列「部」「日」并格）；本册整册 232 页只此类 3 页两口径不同、相差均 <2%。**指纹变更：column_geometry 起过期（与 6d788f3 同批，随统一重跑）**；对 6d788f3 之前的包，周期只在崩塌页上与旧代码不同。测试 `tests/cut/test_wenyuange_seg_opt.py::test_estimate_shared_period_small_gap_keeps_old_median`。
+
+- 删开关 `context_decide.consensus_as_unsure`、`align_ref.coord_consensus_not_same`，行为固化为默认（2026-12-22，CV3，Sheldon 12-21「开关缺省开」令；12-05 已缺省开，中心库 books／files 里没有书写 false，史記／殿本／全唐文／文渊阁组的 book_defaults 仍写 true，被忽略无害，各书可顺手删）。**指纹变更：context_decide、align_ref 起过期（参数 dump 少了这个键；行为与缺省开时逐字节相同，出过 v0.1 的册不重跑）**，随 v0.12.11。
+
+- 识字开关缺省开（2026-12-21，Sheldon「开关缺省开」扫描，CV3）：`glyph_analyzer.cand_src`、四步 `alt_columns`（`glyph_near`／`glyph_candidate`／`cell_traits`／`glyph_analyzer`，四个要同开，缺一整列不出备选版）。缺省不进参数 dump，写 `false` 才进。`cand_src` 只加证据（`evidence.cand_src`、`n_ex`），`carve` 为空不并候选，没有字形库时不写 `n_ex`；`alt_columns` 在上游 `row_segment.alt_cut`（缺省关）没出备选列时产物逐位不变。**指纹变更：glyph_near、glyph_candidate、cell_traits、glyph_analyzer 及下游起过期（缺省开改了参数 dump；出过 v0.1 的册不重跑）**。不开并把原因写进开关注释：`glyph_ocr.enabled`（要外部模型，全唐文 061 起暂停，只康熙字典开）、`glyph_vis.enabled／guard／accept_legacy`（调大模型、放行类须过降人审框架；accept_legacy 只供 A/B）、`rare_candidates.struct_rerank`（要 struct_probe 检查点、效果未量）。`cell_traits.residue_touch` 本次未动。
 下加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。

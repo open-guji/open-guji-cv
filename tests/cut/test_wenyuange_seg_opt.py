@@ -182,3 +182,18 @@ def test_global_default_on_switches():
     assert cs.jiazhu_empty_half is True
     assert cs.patch_line_erase is not None
     assert CutGateParams().seam_band_erase is True
+
+
+def test_estimate_shared_period_small_gap_keeps_old_median(monkeypatch):
+    """短列过滤只挡「拉崩」：与旧口径中位数差不到 5% 的页沿用旧口径（后汉书 05 p176：旧 121、只留长列 123，
+    版框 2512÷123＝20.4 行落在 effective_body_slots 的边上，整页 8 列少一格）。差 >5%（崩塌）仍只用长列。"""
+    monkeypatch.setattr(RB, "trim_content_span", lambda curve, x1, x2, thresh: (0, len(curve)))
+
+    def run(mid_val):
+        monkeypatch.setattr(RB, "estimate_period", lambda seg, **k: 123.0 if len(seg) >= 180 else mid_val)
+        long_p = np.ones(2400)
+        mid_p = np.ones(120)          # 跨度 120：≥ lag_lo+20、< full_span，算短列
+        return RB.estimate_shared_period([long_p, long_p, mid_p, mid_p, mid_p], [(0.0, 2400.0)] * 5, [100] * 5)
+
+    assert run(119.0) == 119.0       # 旧口径中位数（3 条短列 119）：差 3.3%，沿用
+    assert run(85.0) == 123.0        # 短列崩到 85：差 >5%，只用长列
