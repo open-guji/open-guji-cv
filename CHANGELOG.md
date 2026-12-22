@@ -13,7 +13,7 @@
 **前四史（汉书、后汉书、三国志）专用补丁**，＝v0.12.13＋形近字组登记表 v2（config/near_groups/v2.json sha 7e29689f…；批次 A321 异体 321 对＋匃匈 near、C1 會㑹改 variant、B200 全通道补扫异体 200 对，共 522 对 variant）。不含 v0.12.4 以后的主线功能（补丁线，tag 打在本线头、不进 main）；主线下一版顺延为 v0.12.15，凡写「cv ≥0.12.14」要主线功能的都改成 ≥0.12.15。别的书不要钉。
 - **指纹变更：glyph_near 起过期**（glyph_near、align_ref、char_decide、group_decision、decide_gate 五步变；C1 把 㑹 移出 zh 族，改了 groups/registry.py 的 FAMILIES 与 DATA_SHA，是真改动不登 code_equiv）。v2.json 本身不进指纹。**交单从 glyph_near 起重算（带 force）**（三史 73 册 --base 见 ai-team domain/CV/CV0/三史包版本-v0.12.13升钉前-1222.md）。
 - 配 manager ≥0.8.81（实测 0.8.82）：待审原因 variant_tie 归「异体字」的 2e963f42 首见于 manager v0.8.81；更低的 manager 把 variant_tie 记成 unknown 并挡 4a 出口。v0.12.13 一节写的「≥0.8.80」同样应为 ≥0.8.81。
-- 汉书 40 册 A/B：从 glyph_near 起重跑（任务库 #30571 v0.12.13 对 #30573 本版），结果打 tag 时补；先前从 align_ref 起的 A/B 数作废。
+- 汉书 40 册 A/B（从 glyph_near 起 force，同底包 cv0.12.3-c11-g-ba13b1-p1-40-a7；任务库 #30571 v0.12.13 对 #30573 本版头 ec19f8074，36969 格逐格比 char_decide）：放→审 58（全是 pending_reason variant_pair）、审→放 0、放行字变 0、人裁格改动 0；两臂 char_decide 语料指纹同为 corpus-77b89edbddfa8693（钉 11），4b context_decide 两臂都沿用底包、逐页相同。先前从 align_ref 起的 A/B 数作废。
 - 待审量档位（variant_tie_gap，组 wenyuange@26 草案）等用户定，定前不派单。
 
 ## [0.12.13] - 2026-12-22
