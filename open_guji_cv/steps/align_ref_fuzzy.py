@@ -259,7 +259,7 @@ def fixed_line_cells(slots, have: set, book: str, page: int, lines, *, min_same:
 
     `slots`＝`slots_from_evidence` 的 (列, slot, sub, 读字)；只看正文整格（sub 空），按 slot 序取列首 len(句)+2 格，
     与固定文字做 difflib 序列对齐（不是按位置硬对）：equal 段的格、以及两侧各只有 1 字的 replace 段（读错一字，如烏读鳥）写对位字；
-    少一格（读不出／漏切）后面的格不错位、多一格（多切）多出的格不写、长度不等的 replace 段整段弃权。纯函数。"""
+    少一格（读不出／漏切）后面的格不错位、多一格（多切）多出的格不写、句中长度不等的 replace 段整段弃权（句尾一段例外：句尾几个字读错、后面又跟着本句之外的正文格时，前几格按位置对上）。纯函数。"""
     import difflib
     cols: dict[int, list] = {}
     for col, slot, sub, ch in slots:
@@ -282,6 +282,9 @@ def fixed_line_cells(slots, have: set, book: str, page: int, lines, *, min_same:
                     pairs += [(i1 + k, j1 + k) for k in range(i2 - i1)]
                 elif tag == "replace" and i2 - i1 == 1 and j2 - j1 == 1:
                     pairs.append((i1, j1))
+                elif tag == "replace" and j2 == n and i2 - i1 > j2 - j1 and i1 + (j2 - j1) <= n:
+                    # 句尾那段：句子最后几个字读错、后面又跟着正文格（多取的 2 格）→ 前 j2-j1 格按位置对上，后面的格不属于这句
+                    pairs += [(i1 + k, j1 + k) for k in range(j2 - j1)]
             if same < min_same:
                 continue
             got = [(f"{book}:{page}:{col}:{head[i][0]}", ph[j], head[i][1]) for i, j in pairs]

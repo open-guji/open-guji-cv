@@ -43,6 +43,12 @@ def test_unequal_replace_block_abstains():
     assert "5" not in got and "4" not in got and got["6"] == "校" and got["7"] == "輯"
 
 
+def test_tail_misread_followed_by_other_text_still_pairs():
+    """句尾「輯」读成「輻」、后面紧跟本句之外的正文格：輻 仍对上輯，后面的格不写（002 p56 就是这样）。"""
+    got = _ids(Z.fixed_line_cells(_slots(2, "烏程嚴可均校輻天地"), set(), "b", 1, [PH]))
+    assert got == {"1": "烏", "2": "程", "3": "嚴", "4": "可", "5": "均", "6": "校", "7": "輯"}
+
+
 def test_needs_min_same_and_no_existing_ref():
     assert Z.fixed_line_cells(_slots(2, "鳥程嚴天地人輻"), set(), "b", 1, [PH]) == []          # 只对上 2 个
     assert Z.fixed_line_cells(_slots(2, "鳥程嚴可均校輻"), {"b:1:2:3"}, "b", 1, [PH]) == []      # 已有对位字
