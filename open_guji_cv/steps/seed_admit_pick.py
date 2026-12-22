@@ -574,9 +574,13 @@ def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int
     落在首位 `gap` 以内、且与首位同属形近字组登记表的一个组 → 把整理本字提到候选首位（cov 取它自己的），首位若判了 same／conflict 护栏一并退成
     普通 unsure（`via="tie_ref:<原首位>"`）。后面各通道照常看「库首位＝整理本字」，不必各改各的。→ (新 match, 改了几格)。其余格对象不动。"""
     from ..groups import near_registry as _nr
+    from ..groups import wenyi as _wy
     reg = _nr.load()
+    wy = [set(cs) for cs in _wy.groups().values()]
 
     def same_group(a: str, b: str) -> bool:
+        if any(a in cs and b in cs for cs in wy):
+            return False          # 文意组（千干、日曰、未末…）按上下文判，不凭整理本让位（CV3 12-22 文意判 千→干 放错）
         return bool({g.id for g in reg.groups_of(a)} & {g.id for g in reg.groups_of(b)})
 
     n = 0
