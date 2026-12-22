@@ -858,6 +858,14 @@ def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, co
                                     guard=getattr(m, "guard", None), ctx_char=getattr(d, "char", None), rules=here,
                                     cov_min=cov_min, gap_min=gap_min,
                                     allow_occluded=True, rival_skip=skip)
+            if via == "variants" and p.ref_variants_follow_off and act in ("fix", "admit"):
+                # 试验开关：异体对不因参校本好就取整理本形。两形不一致 → 不照录、不放；已放行的退待审（doubt variant_tie），不换成另一个字。
+                if act == "fix":
+                    _demote(rec, "variant_tie")
+                    rec.admit, rec.channel, rec.provenance = False, None, ""
+                    rec.doubts = [*(rec.doubts or []), "variant_tie"]
+                    rec.evidence = {**(rec.evidence or {}), "follow_ref_hold": {"admitted": rec.char, "ref": ref, "via": via}}
+                continue
             if act == "fix":
                 rec.evidence = {**(rec.evidence or {}), "follow_ref": {"from": rec.char, "ref": ref,
                                                                        **({"via": via} if via else {})}}
