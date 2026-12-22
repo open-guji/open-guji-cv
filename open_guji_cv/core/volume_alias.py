@@ -144,3 +144,46 @@ def resolve_volume(name: str, books) -> tuple[str | None, str]:
     if hit is not None:
         return hit, "number"
     return None, ""
+
+
+_NAMES_CACHE: dict[str, tuple[int, tuple[str, ...]]] = {}
+
+
+def volume_names(books_dir: Path | None = None) -> tuple[str, ...]:
+    """`books/` 下各册 yaml 的册名（文件名去掉 `.yaml`），排序。读不到目录给空元组。按目录 mtime 缓存。"""
+    if books_dir is None:
+        from .book import _workspace_books_dir
+        books_dir = _workspace_books_dir()
+        if books_dir is None:
+            return ()
+    d = Path(books_dir)
+    try:
+        sig = d.stat().st_mtime_ns
+    except OSError:
+        return ()
+    hit = _NAMES_CACHE.get(str(d))
+    if hit is not None and hit[0] == sig:
+        return hit[1]
+    import os
+    with os.scandir(d) as it:
+        names = tuple(sorted(e.name[:-5] for e in it if e.name.endswith(".yaml")))
+    _NAMES_CACHE[str(d)] = (sig, names)
+    return names
+
+
+def fold_volume(name: str, names) -> tuple[str, str]:
+    """决定表里的册名 → (本册规范名, 状态)。状态：
+    `exact`（就是某册名，或 `names` 为空没法比）；`folded`（纯数字、与唯一一册数值相等，如 003→03）；
+    `ambiguous`（数值相等的册不止一个，如同时有 2 与 02：拒认，原样返回）；`unknown`（没有对应册，原样返回）。
+    只读册名表，不读 aliases（旧名换名是另一回事，见 `alias_map`）。"""
+    name = str(name)
+    names = [str(n) for n in names]
+    if not names or name in names:
+        return name, "exact"
+    if name.isdigit():
+        hit = [n for n in names if n.isdigit() and int(n) == int(name)]
+        if len(hit) == 1:
+            return hit[0], "folded"
+        if len(hit) > 1:
+            return name, "ambiguous"
+    return name, "unknown"
