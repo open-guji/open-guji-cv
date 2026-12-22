@@ -423,11 +423,12 @@ class BorderDetectParams(BaseModel):
     网格与自由两种模式都管）；网格模式另把仍落在粗条上的版框位置从条中心挪到内缘再排槽（`to_inner_edge`），
     否则页边列比列距宽出的半个条宽会让靠边几槽的真界行验不上、被插值线顶替。
     `params: {border_detect: {fat_edge: true}}`。缺省关不进参数 dump，产物与加字段前逐字节相同。"""
-    col_ink_recenter: float = 0.0
-    """**网格模式（column_grid）的修复，缺省关（0）；开写 0.07（CV1 2026-12-21）。v0.12.12 rc 曾改缺省开，SGW 12-22 看图全上古文 003 p25 变差（界行挪进字心），CV0 发前改回缺省关，CV1 复核 001/003 分层抽样无变坏页后再转缺省开。**
+    col_ink_recenter: float = 0.07
+    """**网格模式（column_grid）的修复，2026-12-22 起缺省开 0.07（用户 12-21 令；关写 0）。适用：界行淡成发丝、验线抓到字笔画的网格书（目前只有全上古文触发）；别的书不触发＝不变（脉經、殿本、康熙字典、朱楓林集实测 0 页触发，非网格书钩子不执行）。**
     界行淡成发丝、验线抓到字笔画的页（全上古文 CADAL 刻本 023 的 21 页）：页分（正文列窗内墨质心相对窗心偏移/窗宽，CV2 口径）> 本值且界行斜率抖动 > 0.03，
-    或列宽出带/交叉 ≥ 3 列，才按字墨把正文列之间的界行重定到列心中线；界行穿字密度低（真发丝线）、重定后穿字密度没降、非正文页（页型表里非 body 的页）都不动。
-    不满足触发条件的页逐位不变，非网格书该开关不生效。写法 `params: {border_detect: {col_ink_recenter: 0}}` 关。见 `seg/ink_center.py`（改判据升 INK_CENTER_REV）。"""
+    或列宽出带/交叉 ≥ 3 列，才按字墨把正文列之间的界行重定到列心中线；界行穿字密度低（真发丝线）、重定后穿字密度没降、非正文页（页型表里非 body 的页）、
+    旧线斜率大体一致只有个别离群的页（003 p25，rev 6）都不动。
+    不满足触发条件的页逐位不变，非网格书该开关不生效。缺省值不进参数 dump，开着时 dump 带 `col_ink_recenter_rev`。写法 `params: {border_detect: {col_ink_recenter: 0}}` 关。见 `seg/ink_center.py`（改判据升 INK_CENTER_REV）。"""
     grid_pitch_auto: bool = False
     """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：网格模式、各册页宽不一致的书（全上古文 100 册页宽 3900–4770）；非网格书不生效。**
     网格模式下，每页按竖向投影的自相关实测列距（先验 `col_pitch` ±25% 内取峰；峰不明显就用先验），
@@ -641,6 +642,8 @@ class BorderDetectParams(BaseModel):
             d.pop("col_ink_recenter", None)      # 显式关（0）不进 dump
         elif isinstance(d, dict):    # 开着才写修订号：改 seg/ink_center 判据就升 INK_CENTER_REV，产物判过期
             from ..seg.ink_center import INK_CENTER_REV
+            if self.col_ink_recenter == 0.07:
+                d.pop("col_ink_recenter", None)  # 缺省值不进 dump（显式写 0.07 与缺省同产物）
             d["col_ink_recenter_rev"] = INK_CENTER_REV
         if isinstance(d, dict) and not self.fat_edge:
             d.pop("fat_edge", None)
