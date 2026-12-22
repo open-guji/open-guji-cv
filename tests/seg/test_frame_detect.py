@@ -199,3 +199,15 @@ def test_recall_finds_faint_offcenter_ring():
     rec = detect_circles(g, b, k, FrameDetectParams(circle_recall=True))
     assert len(first) == 0 and len(rec) == 1
     assert abs(rec[0].cy - (1011 - 650)) < 12 and 70 <= rec[0].r <= 85
+
+
+def test_recall_circle_is_flagged_rec():
+    """二遍（circle_recall）找回的圈带 rec 标记，cell_shrink 据此只收框住恰一个大字格的（夹注小字上的是噪点）。"""
+    import numpy as np
+    from pathlib import Path
+    from PIL import Image
+    from open_guji_cv.seg.frame_detect import detect_circles, _binar
+    g = np.array(Image.open(Path(__file__).parent.parent / "fixtures" / "frame_detect" / "kx03_p58_c5_faint_ring.png").convert("L"))
+    b = _binar(g, 1.08)
+    assert all(not c.rec for c in detect_circles(g, b, 1.08, FrameDetectParams()))
+    assert [c.rec for c in detect_circles(g, b, 1.08, FrameDetectParams(circle_recall=True))] == [True]
