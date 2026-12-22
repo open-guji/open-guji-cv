@@ -584,3 +584,79 @@ def test_left_solo_line_untouched_without_flag_or_when_lengths_differ():
     assert C.left_solo_line(ln, [20]) is ln                        # 旗段长度对不上这一段整理本夹注：不动
     (ln2,) = C.parse_lines("讀易<|兩江總督採進>")                   # 逐列本新写法本来就是 a 空：压平后逐位相同
     assert [(u.kind, u.a, u.b) for u in C.left_solo_line(ln2, [6]).units] == [(u.kind, u.a, u.b) for u in ln2.units]
+
+
+# ── col_ref_len：整理本每列字数（2026-12-22，GM2 换包拦截）────────────────
+def test_ref_line_len_counts_body_notes_and_placeholders_not_blanks():
+    """逐列本：正文＋夹注 a＋夹注 b 都算字，缺字占位算字，空格位不算；a/b 照整理本原样。"""
+    raw = "#@ 0001 1-1a h0\n　　元許〓<兩江|採進本>\n"
+    (ln,) = [x for x in C.parse_lines(raw) if x.units]
+    assert C.ref_line_len(ln, grid=True) == {"n": 8, "n_c": 3, "n_a": 2, "n_b": 3}
+
+
+def test_ref_line_len_disc_edition_note_halves_are_guessed_so_a_b_none():
+    """光盘版小注没有 `|`，右行／左行是按一半猜的：总数 n 照给，n_a、n_b 写 None。"""
+    (ln,) = C.parse_lines("讀易私言一卷<兩江總督採進本>")
+    r = C.ref_line_len(ln, grid=False)
+    assert r["n"] == 6 + 7 and r["n_c"] == 6 and r["n_a"] is None and r["n_b"] is None
+    (plain,) = C.parse_lines("元許衡撰")
+    assert C.ref_line_len(plain, grid=False) == {"n": 4, "n_c": 4, "n_a": 0, "n_b": 0}
+
+
+def test_col_ref_len_end_to_end_only_coord_cols_get_integer_n(tmp_path, monkeypatch):
+    ctx, corpus, page_lines = _setup(tmp_path, monkeypatch)
+    on = AlignRefStep().run_page(_with_params(ctx, corpus, "on"), PAGE)["align_ref"]
+    off = AlignRefStep().run_page(_with_params(ctx, corpus, "off"), PAGE)["align_ref"]
+    assert off.col_ref_len == {} and "col_ref_len" not in off.model_dump()
+    assert on.coord_cols == [1, 2, 3]
+    assert {k: v.n for k, v in on.col_ref_len.items()} == {"1": 19, "2": 19, "3": 19}
+    assert all(v.src == "coord" and v.n_c == 19 and v.n_a == 0 for v in on.col_ref_len.values())
+    lines = [v.line for _k, v in sorted(on.col_ref_len.items())]
+    assert lines == [lines[0], lines[0] + 1, lines[0] + 2]
+    assert [v.skip_before for _k, v in sorted(on.col_ref_len.items())] == [None, 0, 0]
+    # 旧键逐字节不变：只多一个 col_ref_len
+    a, b = on.model_dump(), off.model_dump()
+    a.pop("col_ref_len")
+    for k in ("coord", "coord_cols", "coord_fallback", "coord_note"):
+        a.pop(k), b.pop(k)
+    assert a == b
+
+
+def test_col_ref_len_fallback_column_is_null_with_reason(tmp_path, monkeypatch):
+    """走不了坐标对位的列：n 是 None（不是 0），src 写退回原因（只有「格数少于整理本字数」例外，见下一条）。"""
+    ctx, corpus, _ = _setup(tmp_path, monkeypatch, wrong=(2, 5), drop=(3, 7))
+    on = AlignRefStep().run_page(_with_params(ctx, corpus, "on"), PAGE)["align_ref"]
+    for k, v in on.col_ref_len.items():
+        if int(k) in on.coord_cols:
+            assert isinstance(v.n, int) and v.n > 0
+        elif v.src != "col_short":
+            assert v.n is None and v.n_c is None and v.src == on.coord_fallback[k]
+
+
+def test_col_ref_len_short_column_keeps_n_with_col_short_src(tmp_path, monkeypatch):
+    """列尾被削（格数少于整理本字数）：坐标对位退回，但整理本行由页级定，n 照写、src=col_short，让下游看出该列少了字。"""
+    ctx, corpus, _ = _setup(tmp_path, monkeypatch, drop=(3, 19))
+    on = AlignRefStep().run_page(_with_params(ctx, corpus, "on"), PAGE)["align_ref"]
+    short = [k for k, v in on.col_ref_len.items() if v.src == "col_short"]
+    assert short == ["3"], (on.coord_fallback, on.col_ref_len)
+    assert on.col_ref_len["3"].n == 19 and on.col_ref_len["3"].n_c == 19
+    assert "3" in on.coord_fallback and on.coord_fallback["3"].startswith(C.COORD_COL_SHORT)
+
+
+def test_col_ref_len_skip_before_counts_ref_chars_between_present_columns(tmp_path, monkeypatch):
+    """第 2 列整列漏切：第 1、3 列对上整理本第 20、22 行，之间跳过第 21 行（19 字）→ 第 3 列 skip_before=19；紧挨的列是 0。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.products.kinds.recog import PageAlignRef
+    from open_guji_cv.steps import align_ref as A
+    ctx, corpus, _ = _setup(tmp_path, monkeypatch)
+    lines, _starts = C.ref_lines(corpus)
+    res = PageAlignRef(page=PAGE, coord_cols=[1, 3, 4])
+    cols = [NS(col=c, chars=[]) for c in (1, 3, 4)]
+    pm = NS(col_line={1: 20, 3: 22, 4: 23})
+    cell = NS(slot=1, sub=None, y0=0, y1=100, kind="char")
+    cells = NS(column=lambda c: NS(period=100.0, border_top=0.0, cells=[cell], flags=[]))
+    monkeypatch.setattr(C, "column_units", lambda *a, **k: [object()])
+    A._fill_col_ref_len(res, cols, pm, lines, False, cells, BOOK, PAGE, lambda i: "", {}, False, False)
+    got = {k: (v.line, v.skip_before) for k, v in res.col_ref_len.items()}
+    assert got == {"1": (20, None), "3": (22, lines[21].n), "4": (23, 0)}
+    assert lines[21].n == 19
