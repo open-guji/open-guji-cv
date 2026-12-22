@@ -189,7 +189,7 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
 
     自 `SeedAdmitStep._run_page` 逐字搬出（2026-12-15 CV4 整理，纯搬家、逻辑未改）。"""
     if p.rare_ref:
-        d_rr = _rare_ref_pass(out, mmap, amap, rtop, keep_ref_review=True)
+        d_rr = _rare_ref_pass(out, mmap, amap, rtop, keep_ref_review=True, wenyi_hold=p.rare_ref_wenyi_hold)
         n_auto += d_rr
         n_review -= d_rr
     if p.shadow_veto:
@@ -251,7 +251,7 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
     if p.rare_ref and amap:
         # 5b rare_ref_coord（升）：排在审路之后，坐标对位兜底（coord_fallback）已接走的格不改通道
         d_rc = _rare_ref_pass(out, mmap, amap, rtop, _coord_refs(ctx, page, coord_cache), p.lane_variant_topk,
-                              keep_ref_review=True,
+                              keep_ref_review=True, wenyi_hold=p.rare_ref_wenyi_hold,
                               coord_min_cov=p.rare_ref_coord_min_cov,
                               group_top_ok=p.rare_ref_coord_group_top,
                               nf=((_keben_counts(p.db_path), p.rare_ref_nf_max_n, p.rare_ref_nf_cov,

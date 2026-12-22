@@ -505,6 +505,14 @@ class SeedAdmitParams(BaseModel):
     【适用范围】所有书。依据数：52 册 16,380 格 witness3 放行里约 2,785 格（17%）命中（≥0.97）。"""
     witness3_near_pair_cov: float = 0.97
     """`witness3_near_pair_hold` 的库首位覆盖度门槛（缺省 0.97；缺省不进 dump）。"""
+    rare_ref_wenyi_hold: bool = True
+    """规则 A `rare_ref` 不放「整理本字是文意组字、而库首位不是它」的格（CV4 2026-12-22，与 `witness3_near_pair_hold` 同口径）：
+    文意组（日曰、千干、未末、戍戌、汨汩、冑胄；己已巳由 `_JYS` 另管）的字刻形分不出。`rare_ref` 放行字＝整理本字 `ref`，要求 5-b 首位也作 `ref`；
+    库首位 `lib_top`≠`ref`（实测多为同形第三字：目→日／曰、戊→戍／戌、泗→汨／汩，也有同组另一字干→千）时，整理本与 5-b 同向、
+    但都按刻形，对文意组不算独立证据 → **不放**，留待审走 3a 文意判（书线 near-wenyi）。只管 `rare_ref` 主支与坐标支；
+    少刻例支 `rare_ref_sparse` 本来就不放字组字。缺省开（全书通用）；写 false 退回旧行为。缺省不进 dump／指纹。
+    【适用范围】所有书。依据：12-22 对 6 部书 rare_ref 放行里这类格 268 格三路文意盲判，现放行字与文意不同 10 格（3.7%）、
+    另 6 格人名两读；不同的 10 格全是库首位为第三字的日曰／戍戌／汨汩（目→日 应曰、戊→戍 应戌、泗→汨 应汩）；干→千 14 格全对但同样退审。"""
     near_knn_gap: bool = False
     """near_knn 入口放宽（缺省关；关时不进 dump，`params_hash` 不变；全唐文形近字线 2026-11-04，A24 审过）：`group_flow_near_knn`
     除形近护栏格、字组未定格外，也收「库没把握、库首位≠整理本」的待审格（不在形近护栏、不在字组里；全唐文 r9b 多归 variant_pair）。

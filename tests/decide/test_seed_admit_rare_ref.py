@@ -177,6 +177,26 @@ def test_hard_doubts_pure():
     assert rare_ref_decide(**{**ok, "lib_top": REF}) == REF          # 库首位就是整理本字：不算「别字」
 
 
+def test_rare_ref_wenyi_hold_pure():
+    """放的是文意组字（日曰、千干、未末…）而库首位不是它：wenyi_hold 开则不放（目→日、戊→戍、干→千都在内）；非文意组字、库首位＝整理本字照放。"""
+    ok = dict(doubts=[], guard=None, verdict="unsure", lib_char=None, lib_top="目", ref="日", op="replace",
+              rare_top="日", are_variants=lambda a, b: False)
+    assert rare_ref_decide(**ok) == "日"                               # 缺省（函数层）关：旧行为
+    assert rare_ref_decide(**ok, wenyi_hold=True) is None             # 开：目→日（文意判多为曰），留待审
+    for lib, ref in (("干", "千"), ("戊", "戍"), ("泗", "汨"), ("末", "未")):
+        assert rare_ref_decide(**{**ok, "lib_top": lib, "ref": ref, "rare_top": ref}, wenyi_hold=True) is None, lib + ref
+    assert rare_ref_decide(**{**ok, "lib_top": "本", "ref": "木", "rare_top": "木"}, wenyi_hold=True) == "木"   # 木不是文意组字
+    assert rare_ref_decide(**{**ok, "lib_top": "日"}, wenyi_hold=True) == "日"                                  # 库首位就是整理本字
+
+
+def test_rare_ref_wenyi_hold_param_default_on_and_not_in_dump():
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+    assert SeedAdmitParams().rare_ref_wenyi_hold is True
+    assert "rare_ref_wenyi_hold" not in SeedAdmitParams().model_dump()
+    assert "rare_ref_wenyi_hold" in SeedAdmitParams(rare_ref_wenyi_hold=False).model_dump()
+
+
+
 # ── 影子升级 ─────────────────────────────────────────────────────────────
 class _Stub:
     def __init__(self, table):
