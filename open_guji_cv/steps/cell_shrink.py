@@ -733,10 +733,10 @@ def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, pad
 #: 值是 None 才去键（对象开关：开了是个参数对象，`{}` 也算开）。
 _DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip", "frame_detect", "patch_line_erase")
 #: 值为假就去键。
-_DROP_IF_OFF = ("frame_line_max_off", "bracket_vline_cut", "inner_frame_cut", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile", "rebinarize")
+_DROP_IF_OFF = ("frame_line_max_off", "bracket_vline_cut", "inner_frame_local", "inner_frame_keep_cross", "end_frame_refit", "inner_frame_cut", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile", "rebinarize")
 #: 2026-12-21 改缺省开的几项：**开着**不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数时不会落回缺省开。
-_DROP_IF_ON = ("frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "inner_frame_local", "inner_frame_only",
-               "inner_frame_fit2", "inner_frame_snap", "inner_frame_keep_cross", "end_frame_refit", "jiazhu_keep_residue", "jiazhu_tail_whole",
+_DROP_IF_ON = ("frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "inner_frame_only",
+               "inner_frame_fit2", "inner_frame_snap", "jiazhu_keep_residue", "jiazhu_tail_whole",
                "jiazhu_empty_half", "scratch_empty", "partition_head_keep")
 #: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
 _DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row", "manual_ink_fit",
@@ -845,8 +845,9 @@ class CellShrinkParams(BaseModel):
     （列尾「無」的灬、「李」「本」「講」的脚，列首「三」的上横；开 inner_frame_cut 前后都有）。
     缺省关＝旧行为。A22，2026-11-05。"""
 
-    inner_frame_keep_cross: bool = True
-    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。（跟 inner_frame_cut 一起开）抹内框细线时，从字那边连下来、穿过线的笔画留着：线带里某一列上方
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：全唐文 cut-2e-frame（053）单开该项对同代码全关基线变坏 2 格（053:28:1、053:94:1 列尾，原因未细查）；写本（史記、汉书）有益，文渊阁组层已开，刻本全唐文不适用。**
+    inner_frame_keep_cross: bool = False
+    """（跟 inner_frame_cut 一起开）抹内框细线时，从字那边连下来、穿过线的笔画留着：线带里某一列上方
     INNER_CROSS_RUN 行起就是成段的墨（笔画压线而来），这一列的墨一直留到这段墨断开为止，不抹。写本字脚常压在内框细线上，
     整条抹掉会切掉字脚一两像素（史記 05:23:7:21「義」、05:35:2:21「軍」、05:83:6:21「何」、05:83:8:21「將」，SJ 11-05）。
     缺省关＝旧行为。"""
@@ -866,8 +867,9 @@ class CellShrinkParams(BaseModel):
     部分裁掉，裁到字块自己最外一行墨为止（压线笔画留着的墨不裁）。inner_frame_cross_stop 的「裁外扩」一半会把压线笔画脚连墨一起裁掉
     （史記 42 11 格列首尾笔画脚被裁 6–14px，iou90 0.9706→0.9412），汉书那 2 格好转（02:118:4、02:157:8 列尾）本来只是 padding 伸进线带。
     缺省关＝旧行为，不进 dump。"""
-    inner_frame_local: bool = True
-    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。（跟 inner_frame_cut 一起开）整页拟出的内线再逐小段贴到本段的真线上（seg.frame_line.localize_inner_line）：
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：全唐文 cut-2e-frame（053）单开该项变坏 2 格（053:75:2 列首、053:99:4 列尾）；它本为全唐文 006:121:1 内线波浪起伏而设（S4），该 bench 只覆盖 053；原因未细查，文渊阁组层已开，别的书按书层开。**
+    inner_frame_local: bool = False
+    """（跟 inner_frame_cut 一起开）整页拟出的内线再逐小段贴到本段的真线上（seg.frame_line.localize_inner_line）：
     外框在页边拐弯、内线波浪起伏时二次曲线跟不上，线心落到外框上沿、内线整段漏抹（全唐文 006:121:1:22「上」挂线，S4）。
     同时内线厚上限随格高放大（seg.frame_line.inner_thick_limit）：高分辨率图源（全唐文格高约 205）内线厚 5–12 行，
     按殿本定的 7 行一半认不出，整页拟不出内线（012:58:1:1「固」、010:166:9:22「歲」）。"""
@@ -936,8 +938,9 @@ class CellShrinkParams(BaseModel):
     网格框，外扩的 padding 带进上下邻字，图块认错（08:124:5 连续 7 字、04:122:1、10:2:6；SJ 11-10 报）。
     2026-12-03 起缺省开（只作用于人钉定框列，其它列不动；史記、全唐文、脉经、朱楓林集、汉书 A/B 变坏 0）；书层写 `manual_ink_fit: false` 关，关时不进参数哈希。"""
 
-    end_frame_refit: bool = True
-    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。列首／列尾字框在原图上贴内框线重收（`_apply_end_refit`→`refit_end_box`，CV2 11-30）。缺省关＝旧行为。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：全唐文 cut-2e-frame（053）变坏 1 格（053:146:4 列首，好转 1）、史記有 3 格吞墨点的反例；只对殿本（刻本，字脚被 2a 削框连带削掉）有益，留殿本／朱楓林集书层。**
+    end_frame_refit: bool = False
+    """列首／列尾字框在原图上贴内框线重收（`_apply_end_refit`→`refit_end_box`，CV2 11-30）。缺省关＝旧行为。
     开（殿本）：从字那一端往外找内框线，字脚被 2a 削框连带削掉的补回（「儲」「幾」「尾」「書」）、字与线之间有空行而外扩框压过线的
     收到空行（「傳」「瑢」）、列窗外字头的点补进框（「主」）；改了的格旗 `end_refit:<feet|clip|head>`、字块换成原图上裁的那块。
     找不到线或没什么要改的格不动（cut-frame 0.4.1 殿本 25 格只动人判坏的 7 格，脉经 36 格不动）。"""
@@ -1040,8 +1043,8 @@ class CellShrinkParams(BaseModel):
         if isinstance(er_, dict) and not er_.get("ext_top"):
             er_.pop("ext_top", None)       # 缺省关，关时不进 dump／哈希（逐位同加字段之前）
             er_.pop("ext_gap", None)
-        if not self.inner_frame_keep_cross or self.inner_frame_cross_max_w == 0.12:
-            d.pop("inner_frame_cross_max_w", None)       # 缺省开后：开着且取缺省宽不进 dump
+        if not self.inner_frame_keep_cross:
+            d.pop("inner_frame_cross_max_w", None)
         if not self.manual_ink_fit or (not self.manual_ink_fit_foreign and hashing):
             d.pop("manual_ink_fit_foreign", None)   # 只在 manual_ink_fit 开着时起作用
         if not (self.manual_ink_fit and self.manual_fit_clamp):
