@@ -14,7 +14,7 @@
 6. 丢杂物（细长贴边条、框线残段、碎点）；页级：被格线劈成两块、都贴格边的字并回（cross）。
 7. 读序：列（右→左）、列内自上而下。
 
-像素阈值写成「参考页宽 ref_width 下的 px」，按 W/ref_width 缩放（Sheldon 12-02：不写死 px）。
+长度阈值一律写成「半页宽（W/2）的百分比」、面积阈值写成「半页宽平方的万分比」（Sheldon 12-02：不写死 px）；页宽 1788 时 1% 半页宽 = 8.94px，与改写前的 px 版结果逐字节相同。
 """
 
 from __future__ import annotations
@@ -42,43 +42,50 @@ def table_col_id(strip: int, row: int, col: int) -> int:
 
 @dataclass
 class TableCutParams:
-    ref_width: int = 1788        # 下列 px 量都是页宽 1788（汉书文渊阁扫描宽）下的值，按 W/ref_width 缩放
-    link_x: int = 5              # 横向空档 ≥ 此值才算字间（px）
-    link_y: int = 2              # 纵向空档 ≥ 此值才算字间
-    min_area: int = 25           # 碎点面积下限
-    win_pad: int = 12            # 取窗：quad 外接框外多取几 px（去线残段要看见格外一点）
-    band: int = 14               # 格边带宽（去贴边细长线残段）
-    band_len: int = 21           # 带内水平／竖直细长线最短长度
-    band_thick: int = 9          # 带内细线最大厚度
-    rule_len: int = 150          # 整格内长直线最短长度（半页宽的 17%）
-    rule_thick: int = 11         # 厚度 ≥ 此值的是字的粗笔画，不当线
+    # 长度类参数一律是「半页宽（W/2）的百分比」，面积类是「半页宽平方的万分比」（Sheldon 12-02：不写死 px）。
+    # 括号里的 px 只是页宽 1788（汉书文渊阁扫描，半页宽 894）下的折算，供对照。
+    touch_dist: float = 0.3356   # 笔画离格边 ≤ 此算贴边（3px）
+    small_touch: float = 1.5660  # 贴边且短边 ≤ 此丢（14px）
+    tiny_thick: float = 0.8949   # 短边 ≤ 此且长 < tiny_len 丢（8px）
+    tiny_len: float = 5.0336     # （45px）
+    hl_pad: float = 0.2237       # 按 strip.hl 抹线：线宽外再各加（2px）
+    hl_gap: float = 0.3356       # 抹线上下检查有无笔画的距离（3px）
+    link_x: float = 0.5593  # 横向空档 ≥ 此值才算字间 （5px）
+    link_y: float = 0.2237  # 纵向空档 ≥ 此值才算字间 （2px）
+    min_area: float = 0.3128  # 碎点面积下限 （25px²）
+    win_pad: float = 1.3423  # 取窗：quad 外接框外多取几 px（去线残段要看见格外一点） （12px）
+    band: float = 1.5660  # 格边带宽（去贴边细长线残段） （14px）
+    band_len: float = 2.3490  # 带内水平／竖直细长线最短长度 （21px）
+    band_thick: float = 1.0067  # 带内细线最大厚度 （9px）
+    rule_len: float = 16.7785  # 整格内长直线最短长度（半页宽的 17%） （150px）
+    rule_thick: float = 1.2304  # 厚度 ≥ 此值的是字的粗笔画，不当线 （11px）
     rule_slopes: tuple = (-0.02, -0.01, 0.0, 0.01, 0.02)
-    inset: int = 7               # quad 内缩（内缩核边长）
+    inset: float = 0.7830  # quad 内缩（内缩核边长） （7px）
     tall_ratio: float = 1.3      # 块高/宽超过此值才试按谷底切
     part_gap: float = 0.12       # 上下部件并字：间隙 ≤ 此 × 字宽
     part_hw: float = 1.35        # 并字后高/宽上限
     part_ov: float = 0.6         # 并字：横向重叠占窄者比例下限
-    em_min: int = 25             # 估字身用的叶子最小边（px）
-    em_max: int = 100            # 估字身用的叶子最大边（px）
+    em_min: float = 2.7964  # 估字身用的叶子最小边 （25px）
+    em_max: float = 11.1857  # 估字身用的叶子最大边 （100px）
     em_n: int = 3                # 至少这么多叶子才估字身
     big_k: float = 1.5           # 块比字身大过此倍数才试按谷底再切
     valley: float = 0.3          # 切点处墨量须 ≤ 此 × 非零墨量 75 分位
-    junk_thin: int = 10          # 细长杂物：短边 ≤ 此、长宽比 ≥ 3、中心离格边 ≤ edge_near
-    edge_near: int = 14
-    junk_flat_len: int = 90      # 贴边的宽扁条（框线残段）：长 ≥ 此、短边 ≤ junk_flat_thick、长宽比 ≥ 2.5
-    junk_flat_thick: int = 40
-    dash_h: int = 8              # 虚线段：横向、厚 ≤ 此、长 ≥ dash_w、长宽比 ≥ 5（带窗里横向虚线一段一段被当字）。年数「一二三」的横画厚 10–12，不能删（12-22 抽 90 个被删框，厚 9–12 的都是真笔画）
-    bar_min: int = 6             # 叠横画并字：每条厚 ≥ 此、≤ bar_hw × 宽
+    junk_thin: float = 1.1186  # 细长杂物：短边 ≤ 此、长宽比 ≥ 3、中心离格边 ≤ edge_near （10px）
+    edge_near: float = 1.5660  # （14px）
+    junk_flat_len: float = 10.0671  # 贴边的宽扁条（框线残段）：长 ≥ 此、短边 ≤ junk_flat_thick、长宽比 ≥ 2.5 （90px）
+    junk_flat_thick: float = 4.4743  # （40px）
+    dash_h: float = 0.8949  # 虚线段：横向、厚 ≤ 此、长 ≥ dash_w、长宽比 ≥ 5（带窗里横向虚线一段一段被当字）。年数「一二三」的横画厚 10–12，不能删（12-22 抽 90 个被删框，厚 9–12 的都是真笔画） （8px）
+    bar_min: float = 0.6711  # 叠横画并字：每条厚 ≥ 此、≤ bar_hw × 宽 （6px）
     bar_hw: float = 0.35
     bar_ov: float = 0.7          # 叠横画并字：横向重叠占窄者比例下限
     bar_wr: float = 2.0          # 叠横画并字：宽度比上限
     bar_gap: float = 0.5         # 叠横画并字：上下间隙 ≤ 此 × 宽
     bar_total: float = 1.15      # 叠横画并字：并后高 ≤ 此 × 宽
-    dash_w: int = 45
-    junk_dot: int = 16           # 长边 < 此是点
-    junk_area: int = 60
-    cross_gap: int = 22          # 跨格线并回：上下间隙上限
-    cross_gap_lr: int = 14       # 左右间隙上限
+    dash_w: float = 5.0336  # （45px）
+    junk_dot: float = 1.7897  # 长边 < 此是点 （16px）
+    junk_area: float = 0.7507  # （60px²）
+    cross_gap: float = 2.4609  # 跨格线并回：上下间隙上限 （22px）
+    cross_gap_lr: float = 1.5660  # 左右间隙上限 （14px）
     cross_ov: float = 0.5        # 另一轴重叠占窄者比例下限
 
 
@@ -109,6 +116,16 @@ class TableCellCut:
 
 
 # ───────── 一维／二维小工具 ─────────
+
+def _px(pct: float, W: int) -> int:
+    """半页宽百分比 → 像素（至少 1）。"""
+    return max(1, int(round(pct / 100.0 * W / 2.0)))
+
+
+def _area_px(pct2: float, W: int) -> int:
+    """半页宽平方的万分比 → 像素面积（至少 1）。"""
+    return max(1, int(round(pct2 / 1e4 * (W / 2.0) ** 2)))
+
 
 def _runs(v: np.ndarray, gap: int) -> list[tuple[int, int]]:
     idx = np.flatnonzero(v)
@@ -203,9 +220,9 @@ def _merge_parts(boxes: list[Box], p: TableCutParams) -> list[Box]:
             return boxes
 
 
-def _merge_bars(boxes: list[Box], p: TableCutParams, sc: float) -> list[Box]:
+def _merge_bars(boxes: list[Box], p: TableCutParams, W: int) -> list[Box]:
     """叠在一起的横画（二、三、年数大字）空白切会切成一条条：同列、宽相近、间隙小、合起来近方的并成一字。"""
-    bmin = max(1, int(round(p.bar_min * sc)))
+    bmin = _px(p.bar_min, W)
     flat = lambda b: (b[3] - b[1]) >= bmin and (b[3] - b[1]) <= p.bar_hw * (b[2] - b[0])   # noqa: E731
     boxes = sorted(boxes, key=lambda b: (b[0], b[1]))
     changed = True
@@ -319,10 +336,10 @@ def _strip_rules(ink: np.ndarray, length: int, thick: int, slopes: tuple) -> np.
 
 # ───────── 一格 ─────────
 
-def cut_cell_chars(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, sc: float = 1.0,
+def cut_cell_chars(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, wpage: int = 1788,
                    dropped: list | None = None) -> list[tuple[Box, bool]]:
     """窗内一格的字：返回 [(框（窗坐标，左上原点）, 贴格边)]。ink 为窗内墨，poly 为窗内格掩膜（0/1）。"""
-    S = lambda v: max(1, int(round(v * sc)))                  # noqa: E731
+    S = lambda v: _px(v, wpage)                               # noqa: E731
     sub = _strip_band(ink, poly, S(p.band), S(p.band_len), S(p.band_thick))
     sub = _strip_rules(sub, S(p.rule_len), S(p.rule_thick), p.rule_slopes)
     k = S(p.inset) | 1
@@ -330,17 +347,17 @@ def cut_cell_chars(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, sc: flo
     sub = np.ascontiguousarray(sub & (m2 > 0))
     if sub.size == 0 or not sub.any():
         return []
-    sub = drop_specks(sub, S(p.min_area))
+    sub = drop_specks(sub, _area_px(p.min_area, wpage))
     if not sub.any():
         return []
-    gx, gy = S(p.link_x), max(1, int(round(p.link_y * sc)))
+    gx, gy = S(p.link_x), S(p.link_y)
     raw: list[Box] = []
     _xy(sub, 0, 0, sub.shape[1], sub.shape[0], gx, gy, raw)
     boxes: list[Box] = []
     for b in raw:
         boxes += _split_tall(sub, b, p.tall_ratio)
     boxes = _merge_parts(boxes, p)
-    boxes = _merge_bars(boxes, p, sc)
+    boxes = _merge_bars(boxes, p, wpage)
     sm = [max(x1 - x0, y1 - y0) for x0, y0, x1, y1 in boxes if S(p.em_min) <= max(x1 - x0, y1 - y0) <= S(p.em_max)]
     if len(sm) >= p.em_n:
         boxes = _refine_big(sub, boxes, float(np.median(sm)), p, gx, gy)
@@ -349,7 +366,7 @@ def cut_cell_chars(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, sc: flo
     for x0, y0, x1, y1 in boxes:
         w, h = x1 - x0, y1 - y0
         reg = sub[y0:y1, x0:x1]
-        touch = bool((dt[y0:y1, x0:x1][reg] <= 3).any())
+        touch = bool((dt[y0:y1, x0:x1][reg] <= S(p.touch_dist)).any())
         area = int(reg.sum())
         cy, cx = (y0 + y1) // 2, (x0 + x1) // 2
         near = bool(dt[min(cy, dt.shape[0] - 1), min(cx, dt.shape[1] - 1)] <= S(p.edge_near))
@@ -357,8 +374,8 @@ def cut_cell_chars(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, sc: flo
         linish = short_ <= S(p.junk_thin) and long_ >= 3 * short_ and near
         flat = touch and long_ >= 2.5 * short_ and short_ <= S(p.junk_flat_thick) and long_ >= S(p.junk_flat_len)
         dash = w > h and short_ <= S(p.dash_h) and long_ >= S(p.dash_w) and long_ >= 5 * short_
-        junk = dash or linish or (touch and short_ <= S(14)) or flat or long_ < S(p.junk_dot) or area < S(p.junk_area) \
-            or (short_ <= S(8) and long_ < S(45))
+        junk = dash or linish or (touch and short_ <= S(p.small_touch)) or flat or long_ < S(p.junk_dot) or area < _area_px(p.junk_area, wpage) \
+            or (short_ <= S(p.tiny_thick) and long_ < S(p.tiny_len))
         if not junk:
             out.append(((x0, y0, x1, y1), touch))
         elif dash and dropped is not None and not (linish or flat):
@@ -368,7 +385,7 @@ def cut_cell_chars(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, sc: flo
 
 # ───────── 整页 ─────────
 
-def _merge_cross(cells: list[TableCellCut], p: TableCutParams, sc: float) -> None:
+def _merge_cross(cells: list[TableCellCut], p: TableCutParams, W: int) -> None:
     """字压在格线上被线切成两块（两格各一块、都贴格边）：并回一个字（放进较大那块所在的格）。"""
     items = [(ci, bi) for ci, c in enumerate(cells) for bi, ch in enumerate(c.chars) if ch.touch]
     used: set = set()
@@ -386,13 +403,13 @@ def _merge_cross(cells: list[TableCellCut], p: TableCutParams, sc: float) -> Non
                 top, bot = (A, B) if A[3] <= B[1] else (B, A)
                 gap = bot[1] - top[3]
                 ov = min(A[2], B[2]) - max(A[0], B[0])
-                ok = gap <= p.cross_gap * sc and ov >= p.cross_ov * min(A[2] - A[0], B[2] - B[0])
+                ok = gap <= _px(p.cross_gap, W) and ov >= p.cross_ov * min(A[2] - A[0], B[2] - B[0])
                 vert = True
             elif A[2] <= B[0] or B[2] <= A[0]:
                 l, r = (A, B) if A[2] <= B[0] else (B, A)
                 gap = r[0] - l[2]
                 ov = min(A[3], B[3]) - max(A[1], B[1])
-                ok = gap <= p.cross_gap_lr * sc and ov >= p.cross_ov * min(A[3] - A[1], B[3] - B[1])
+                ok = gap <= _px(p.cross_gap_lr, W) and ov >= p.cross_ov * min(A[3] - A[1], B[3] - B[1])
                 vert = False
             else:
                 continue
@@ -430,7 +447,7 @@ def reading_order(boxes: list[Box]) -> list[list[int]]:
     return [sorted(c["ids"], key=lambda i: boxes[i][1]) for c in cols]
 
 
-def _erase_hl(ink: np.ndarray, strip: dict, W: int) -> int:
+def _erase_hl(ink: np.ndarray, strip: dict, W: int, p: "TableCutParams") -> int:
     """按 CV1 给的 strip.hl（带里检出的虚横线，y＝a＋b·(x_tr−xc)）抹线：只抹「线上下各 3px 外都没墨」的纯细线，
     线上压着的笔画（上或下延伸出去的）保留。返回抹掉的线条数。"""
     H = ink.shape[0]
@@ -438,14 +455,15 @@ def _erase_hl(ink: np.ndarray, strip: dict, W: int) -> int:
     for h in strip.get("hl", []):
         a, b, xc = h["a"], h.get("b", 0.0), h.get("xc", 0.0)
         lo, hi = h.get("xr", [0, W - 1])
-        half = int(round(float(h.get("w", 5)) / 2)) + 2
+        half = int(round(float(h.get("w", 5)) / 2)) + _px(p.hl_pad, W)
+        gap = _px(p.hl_gap, W)
         xt = np.arange(int(lo), int(hi) + 1)
         yy = np.round(a + b * (xt - xc)).astype(int)
         xx = W - 1 - xt
         okx = (xx >= 0) & (xx < W)
         xt, yy, xx = xt[okx], yy[okx], xx[okx]
-        top = np.clip(yy - half - 3, 0, H - 1)
-        bot = np.clip(yy + half + 3, 0, H - 1)
+        top = np.clip(yy - half - gap, 0, H - 1)
+        bot = np.clip(yy + half + gap, 0, H - 1)
         clear = ~(ink[top, xx] | ink[np.clip(yy - half - 1, 0, H - 1), xx] | ink[bot, xx] | ink[np.clip(yy + half + 1, 0, H - 1), xx])
         for d in range(-half, half + 1):
             ys = np.clip(yy + d, 0, H - 1)
@@ -459,16 +477,15 @@ def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None
     """整页：按 table_grid 各格切字。grid 为 table_grid 字典（右上原点）；返回各格（含空格）。"""
     p = p or TableCutParams()
     H, W = gray.shape[:2]
-    sc = W / p.ref_width
     if ink is None:
         ink = ink_mask(gray)
     cells: list[TableCellCut] = []
-    pad = max(1, int(round(p.win_pad * sc)))
+    pad = _px(p.win_pad, W)
     if any(st.get("kind") == "band" and st.get("hl") for st in grid.get("strips", [])):
         ink = ink.copy()
         for st in grid["strips"]:
             if st.get("kind") == "band" and st.get("hl"):
-                _erase_hl(ink, st, W)                             # band 带里的虚横线按 CV1 的位置抹，不靠形状猜
+                _erase_hl(ink, st, W, p)                             # band 带里的虚横线按 CV1 的位置抹，不靠形状猜
     for st in grid.get("strips", []):
         if st.get("kind") == "body":
             continue
@@ -485,12 +502,12 @@ def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None
             m = np.zeros(win.shape, np.uint8)
             cv2.fillPoly(m, [q - np.array([X0, Y0], np.int32)], 1)
             drop: list = []
-            for (bx0, by0, bx1, by1), touch in cut_cell_chars(win, m, p, sc, drop):
+            for (bx0, by0, bx1, by1), touch in cut_cell_chars(win, m, p, W, drop):
                 a, b, c2, d = X0 + bx0, Y0 + by0, X0 + bx1, Y0 + by1
                 rec.chars.append(TableChar(box=(a, b, c2, d), touch=touch))
             for why, (bx0, by0, bx1, by1) in drop:
                 rec.dropped.append((why, (W - (X0 + bx1), Y0 + by0, W - (X0 + bx0), Y0 + by1)))
-    _merge_cross(cells, p, sc)
+    _merge_cross(cells, p, W)
     # 读序、字号、指纹（框在 _merge_cross 里是左上原点，这里统一换右上原点）
     row_of: dict[int, int] = {}
     for rec in cells:
