@@ -76,6 +76,17 @@
 
 
 
+## [0.12.15] - 2026-12-22
+
+- **修复批（CV0 12-22 发版）**：从 v0.12.12 摘 84 笔（rc/v0.12.15，组装分支 work/fix-v0.12.15 头 a5c031f27）。三史补丁线 v0.12.14 不在主线，本版不含它的 CHANGELOG 段，但登记表三笔（A321、C1 會㑹、B200）内容逐行同、v2.json sha 7e29689f 同。
+- **指纹变更：15 步过期**（对 v0.12.12，check_fp_change 逐笔核过，都是真改动）：切字 column_warp、column_band、column_end、column_geometry、row_segment、cell_shrink、column_crop、column_gate、cut_gate；定字 align_ref、char_decide、cell_state、group_decision、glyph_near、decide_gate。border_detect 已登 code_equiv（後漢書31 九页逐字节同），不过期。出过 v0.1 的册不重跑、只标过期。
+- **底库 b43**（＝b42＋config/groups/jys/rules.yaml，repo_commit a5c031f27）。钉语料的册升版先 `guji corpus pin --vol <册> --global-ver 43`。
+- **manager**：配 manager ≥0.8.88。
+- **殿本升版前置**：ZM 先推 `config/volume_fold_hold.jsonl`（14 行，都带 before），没有这个文件时，殿本读错位册名的人裁会报 FoldHoldMissing 并停下，不会悄悄换成通行字。
+- **人裁读口兜底**（新）：网站人裁册名位数与本册不一致的（001／01 类），按数值认到本册；只认人裁，认名的条数分册计数报出；名单里点名的格（异体对等）不换字。
+- **切分**：CV2 切字修复（含 6d788f3 改正版；boundary_net 全局仍关，文渊阁写本组层、脉经书层另写）。CV2 已确认的证据：後漢書05 472 列。
+- **已知问题**：①带 u、没有 source_rev 的网站票会被 RevGate 丢（康熙 193 条、殿本 35 条）。修复已在 dev（950eeaf8e），单独发 v0.12.16。②殿本 98:67:9:21 用户判「𭔃」，暂留在名单里（放出来会撞上异体归一表的硬检查）。
+
 ## [0.12.12] - 2026-12-22
 
 - **升钉须知（CV0 12-22 发版）**：①**产物变大**：备选列（alt_columns 四步缺省开）进产物后，脉经2 两页 3b 46→78KB、3d 346→646KB、收尾 515→1118KB（备选列不存在的页不变）；执行机磁盘／上传量请留余量。②**人裁绑定没验全**：`seed_admit.solo_self_exemplar` 等改动会让列从备选列换回主列，格号随之移位；CV4 在脉经、史記、殿本按位置对齐比审→放 0、放行字变 0，换列又带人裁 0 列；**全唐文、三国志等文渊阁册没扫，真绑定也没在真人裁册上验成**。升这一版的册跑完后，先对一遍 prep 吃进的人裁条数（与升钉前比），少了先别落册、报 CV0。③**三史（汉书、后汉书、三国志）不升这一版**，留 v0.12.13（前四史补丁线）。④`border_detect.col_ink_recenter` 发前改回缺省关（见下）。
