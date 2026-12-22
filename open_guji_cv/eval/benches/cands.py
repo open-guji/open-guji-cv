@@ -131,8 +131,9 @@ def score_3c(ctx: BenchCtx, pred: Path) -> BenchResult:
     _origin_split(m, per, ctx)
     items = [{"id": x["id"], "layer": x["layer"], "ok": bool(x["r_cand"] and x["r_cand"] <= 10), "rank": x["r_cand"]}
              for x in per]
-    return BenchResult("read-3c-cands", ctx.book, ctx.vols, m, "recall_at_10", items=items, n=len(per),
-                       env={"emb": meta["emb"]})
+    # 金标是 char-candidates（按书），不随 --vol 变：不贴册标签，免得误导（CV3 12-22）
+    return BenchResult("read-3c-cands", ctx.book, [], m, "recall_at_10", items=items, n=len(per),
+                       env={"emb": meta["emb"], "vols_ignored": list(ctx.vols or [])})
 
 
 # ───────────────────────── decide-4b-ctx ─────────────────────────

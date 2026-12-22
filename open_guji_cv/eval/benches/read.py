@@ -607,9 +607,14 @@ def near_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if missing:
         m["missing_models"] = missing
     _near_gold_src(m, Path(ctx.res["gold"]), bk, rep)
+    sk = _near_skips(rep)
+    m["跳过方法"] = sk["methods"]
+    m["跳过方法 少行上界"] = sk["rows_lost_upper"]
+    m["missing_model"] = sk["missing_models"]
     items = _read_jsonl(Path(ctx.work) / "near-rows.jsonl")
     r = BenchResult("read-3b-near", ctx.book, ctx.vols, m, "组内误判", items=items, n=len(items),
-                    env={"methods_sha": d.get("methods_sha", {}).get(bk)})
+                    env={"methods_sha": d.get("methods_sha", {}).get(bk), "skipped_methods": sk["methods"],
+                         "skipped_rows_upper": sk["rows_lost_upper"], "models_missing": sk["missing_models"]})
     return r
 
 
@@ -989,6 +994,22 @@ def _final_calib_dir(ctx: BenchCtx, shard: Path) -> str | None:
     return str(d) if d.is_dir() else None
 
 
+def _near_skips(rep: dict) -> dict:
+    """3b 方法因缺模型／缺书级文件被跳过时的记录（CV3 12-22：殿本缺 siku-zongmu 目录别名，book_knn:men 静默跳过，
+    触发格 E 行少了 616，n 对不上 12-01 基线却没人知道）。rep＝eval_near 一本书的报告；
+    返回 {"methods": ["book_knn:men（missing_model）"…], "missing_models": 个数, "rows_lost_upper": 这些方法所在组在 test 册触发的格数（少行上界）}。"""
+    bad = {k: v.get("error") for k, v in (rep.get("models") or {}).items() if v.get("error")}
+    lost = 0
+    for vs in (rep.get("per_vol") or {}).values():
+        if vs.get("role") != "test":
+            continue
+        for k in bad:
+            gid = k.split(":", 1)[1] if ":" in k else k
+            lost += int(((vs.get("groups") or {}).get(gid) or {}).get("triggered") or 0)
+    sk = list(rep.get("skipped_methods") or [])
+    return {"methods": [f"{k}（{e}）" for k, e in bad.items()] + sk, "missing_models": len(bad), "rows_lost_upper": lost}
+
+
 def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
     """收尾 p 的校准：3b bench 冻结的 test 册（glyph-near/bench3b），被触发的格过 `eval_near.py --final-rows`
     （产线 merge_cell＋各方法带的校准表）。标签是 silver（人裁优先，否则第四步放行字，去掉 3b 自己的放行通道）。"""
@@ -1008,6 +1029,11 @@ def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
                                   "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0",
                                   *(["--no-oog"] if str(ctx.args.get("oog", "1")) in ("0", "no", "off", "false") else []),
                                   *(["--calib-dir", str(cd)] if (cd := _final_calib_dir(ctx, shard)) else [])], "final-near.log")
+    try:
+        rep = json.loads((Path(ctx.work) / "final-near.json").read_text(encoding="utf-8"))["books"][key]
+        (Path(ctx.work) / "final-skips.json").write_text(json.dumps(_near_skips(rep), ensure_ascii=False), encoding="utf-8")
+    except (OSError, KeyError, ValueError):
+        pass
     return _read_jsonl(rows), None
 
 
@@ -1099,8 +1125,15 @@ def final_score(ctx: BenchCtx, pred: Path) -> BenchResult:
         items += [{"id": f"E:{x['id']}", "ok": x["rank"] == 1, "p": x["p"]} for x in e]
     else:
         m["ECE 跳过"] = d.get("e_skip")
-    return BenchResult("read-final", ctx.book, ctx.vols, m, "未定格 前10", items=items, n=len(items),
-                       env={"emb": meta.get("emb")})
+    sk_p = Path(ctx.work) / "final-skips.json"
+    sk = json.loads(sk_p.read_text(encoding="utf-8")) if sk_p.is_file() else {"methods": [], "missing_models": 0, "rows_lost_upper": 0}
+    m["跳过方法"] = sk["methods"]
+    m["跳过方法 少行上界"] = sk["rows_lost_upper"]
+    m["missing_model"] = sk["missing_models"]               # manager 闸读它：>0 不当基线（GM2 12-22）
+    # read-final 的未定格／难格来自 char-candidates，E 行来自 bench3b 的 test 册，都不随 --vol 变：不贴册标签，免得误导
+    return BenchResult("read-final", ctx.book, [], m, "未定格 前10", items=items, n=len(items),
+                       env={"emb": meta.get("emb"), "skipped_methods": sk["methods"], "skipped_rows_upper": sk["rows_lost_upper"],
+                            "models_missing": sk["missing_models"], "vols_ignored": list(ctx.vols or [])})
 
 
 register(BenchSpec(
