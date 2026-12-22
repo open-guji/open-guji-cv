@@ -101,6 +101,19 @@ class ModelBatches:
                 return cls.load(dataset_root=d)
             if (d / "human-review").is_dir():
                 return cls.load(dataset_root=d)
+        # 执行机的测试集缓存是稀疏克隆，只检出了金标分片（bench 取的 rels）：名单目录没在里面。
+        # 找到 git 根就把名单目录补检出（只加一个小目录；12-22 #30589 脉经1 全部「未区分」的根因）
+        for d in [p, *p.parents]:
+            if (d / ".git").exists() and (d / "decide-bench").is_dir():
+                import subprocess
+                try:
+                    subprocess.run(["git", "-C", str(d), "sparse-checkout", "add", BATCHES_REL.rsplit("/", 2)[0]],
+                                   check=True, capture_output=True, timeout=300)
+                except Exception:                                          # noqa: BLE001 —— 补不了就照旧报「找不到」
+                    break
+                if (d / BATCHES_REL).is_file():
+                    return cls.load(dataset_root=d)
+                break
         return cls(error=f"从 {items_path} 往上没找到 dataset 根（含 human-review/）")
 
 

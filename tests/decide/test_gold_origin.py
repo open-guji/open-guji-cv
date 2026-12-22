@@ -64,3 +64,22 @@ def test_claimed_tier_merges_into_unknown_with_sub(tmp_path):
     assert classify({"source_events": ["evt_C1_000001", "evt_P1_000002"]}, mb) == "pending"   # 优先级 模型>待查>自称人裁
     assert classify({"input": {"batch": "H-other"}}, mb) == "human"
     assert classify_ex({"input": {"batch": "M1"}}, mb) == ("model", None)
+
+
+def test_from_gold_path_sparse_clone_adds_batches_dir(tmp_path):
+    """执行机的测试集缓存是稀疏克隆：金标分片在、名单目录不在时，自动补检出（#30589 脉经1 全部「未区分」）。"""
+    import subprocess
+    from open_guji_cv.eval.gold_origin import BATCHES_REL, ModelBatches
+    src = tmp_path / "src"
+    (src / "decide-bench" / "x").mkdir(parents=True)
+    (src / "decide-bench" / "x" / "items.jsonl").write_text("{}\n")
+    (src / BATCHES_REL).parent.mkdir(parents=True)
+    (src / BATCHES_REL).write_text("批次\t来源档\nM1\t模型\n", encoding="utf-8")
+    run = lambda *a, cwd=src: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
+    run("init", "-q", "-b", "main"); run("add", "."); run("-c", "user.email=a@b", "-c", "user.name=t", "commit", "-qm", "x")
+    dst = tmp_path / "dataset"
+    run("clone", "-q", "--sparse", str(src), str(dst), cwd=tmp_path)
+    run("sparse-checkout", "set", "decide-bench", cwd=dst)
+    assert not (dst / BATCHES_REL).exists()
+    mb = ModelBatches.from_gold_path(dst / "decide-bench" / "x" / "items.jsonl")
+    assert mb.ok and "M1" in mb.names, mb.info()
