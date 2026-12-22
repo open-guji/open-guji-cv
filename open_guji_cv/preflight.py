@@ -101,6 +101,24 @@ def check_hard(eng, steps: list[str]) -> list[str]:
     return out
 
 
+def _prefer_local_encoder(key) -> None:
+    """文意 L2 编码器与 4b 是同一份 SikuRoBERTa（bb25260d）。官方仓只有旧 .bin，新 torch（≥2.6 默认 weights_only）读不了，
+    联网取就会 UnpicklingError、ctx_l2 整批悄悄弃权（2026-12-22 实测 torch 2.16／transformers 5.27）；R2 上有逐位相同的 safetensors 分片
+    （`ctx_fill._local_dir()`）。没人设 `GUJI_CTX_ENCODER_DIR` 时指向它（只设本进程环境，子进程继承；权重逐位同，不改任何判定）。"""
+    import os
+    if os.environ.get("GUJI_CTX_ENCODER_DIR"):
+        return
+    from .clustering import ctx_fill
+    if tuple(key) != (ctx_fill.LM_NAME, ctx_fill.LM_REV):
+        return
+    try:
+        d = ctx_fill._local_dir()
+    except Exception:  # noqa: BLE001 —— 分片没取回：照旧去联网取，取不到就报缺
+        return
+    if d is not None:
+        os.environ["GUJI_CTX_ENCODER_DIR"] = str(d)
+
+
 def _l2_models(eng) -> dict:
     """本书实际挂的文意 L2 小头 {组: 小头文件}：显式 `group_flow_models` 加上约定位置 `config/groups/l2model/<组>.json`
     （与 `seed_admit_groups._resolve_group_flow_paths` 同一解法，在副本上算，不动参数）。"""
@@ -153,6 +171,7 @@ def _l2_encoder_problem(models) -> str | None:
         if not key[0] or key in seen:
             continue
         seen.add(key)
+        _prefer_local_encoder(key)
         if ctx_l2._encoder(*key) is None:
             return (f"文意 L2 编码器 {key[0]} 加载不了（{g} 组小头用它）：权重取不到或没网：ctx_l2 会整批悄悄弃权，"
                     "字组文意判全部掉回人审（备好 HuggingFace 缓存，或设 GUJI_CV_L2_STRICT=1）")

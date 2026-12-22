@@ -235,3 +235,25 @@ def test_cands_prereq_includes_ctx_lm(monkeypatch):
     assert R.rare_index_missing() is None
     monkeypatch.setattr(R, "_rare_index_missing", lambda: "缺 CNN 权重")
     assert R.rare_index_missing() == "缺 CNN 权重"
+
+
+def test_l2_encoder_prefers_local_shards(monkeypatch, tmp_path):
+    """官方仓只有旧 .bin、新 torch 读不了：预检把 GUJI_CTX_ENCODER_DIR 指到 R2 分片拼出的目录，编码器才加载得上（CV4 12-22）。"""
+    import json
+    from open_guji_cv.clustering import ctx_fill
+    from open_guji_cv.groups import ctx_l2
+    monkeypatch.setattr(preflight, "_have", lambda m: True)
+    monkeypatch.delenv("GUJI_CTX_ENCODER_DIR", raising=False)
+    monkeypatch.setattr(ctx_fill, "_local_dir", lambda: tmp_path)
+    head = tmp_path / "h.json"
+    head.write_text(json.dumps({"encoder": {"name": ctx_fill.LM_NAME, "revision": ctx_fill.LM_REV}}), encoding="utf-8")
+    import os
+    seen = {}
+    monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: seen.setdefault("dir", os.environ.get("GUJI_CTX_ENCODER_DIR")) and object())
+    assert preflight._l2_encoder_problem({"jys": str(head)}) is None
+    assert seen["dir"] == str(tmp_path)
+    monkeypatch.delenv("GUJI_CTX_ENCODER_DIR", raising=False)
+    head.write_text(json.dumps({"encoder": {"name": "other/enc", "revision": "r"}}), encoding="utf-8")   # 别的编码器不乱指
+    monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: object())
+    assert preflight._l2_encoder_problem({"jys": str(head)}) is None
+    assert "GUJI_CTX_ENCODER_DIR" not in os.environ
