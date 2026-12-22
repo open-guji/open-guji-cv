@@ -50,3 +50,42 @@ def test_main_exit_code_thresholds(tmp_path, capsys):
     _w(new, "b", 1, [(True, "乙", "match_ref", "match")])
     assert pf.main(["--old", str(old), "--new", str(new)]) == 0
     assert pf.main(["--old", str(old), "--new", str(new), "--max-changed", "0"]) == 1
+
+
+def _deps(root, book, **g):
+    d = root / book
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "_deps.json").write_text(json.dumps({"glyph_db": g}), encoding="utf-8")
+
+
+def test_lib_problems_empty_or_differing_library(tmp_path):
+    """两臂字形库：一臂空壳、或刻例数不同 → 报问题；一致且非空、或旧包没有 _deps.json → 不报（CV4 12-22）。"""
+    from open_guji_cv.eval.decide_bench.pack_flip import lib_problems
+    old, new = tmp_path / "old", tmp_path / "new"
+    ok = dict(path="/x/glyph.db", exemplars=100, store_has_exemplars=True)
+    _deps(old, "b1", **ok)
+    _deps(new, "b1", **ok)
+    _deps(old, "b2", **ok)
+    _deps(new, "b2", **{**ok, "exemplars": 0})                 # 新臂空壳
+    _deps(old, "b3", **ok)
+    _deps(new, "b3", **{**ok, "exemplars": 120})               # 刻例数不同
+    (old / "b4").mkdir()
+    (new / "b4").mkdir()                                        # 旧包没有 _deps.json：不查
+    got = lib_problems(str(old), str(new))
+    assert len(got) == 2 and any(m.startswith("b2：new 臂") for m in got) and any(m.startswith("b3：两臂") for m in got)
+    assert lib_problems(str(old), str(new), ["b1", "b4"]) == []
+
+
+def test_glyph_db_empty_problem_ignores_allow_env(tmp_path, monkeypatch):
+    """评测不认 GUJI_ALLOW_MISSING_GLYPH_DB：数据目录有刻例、glyph.db 空壳 → 照样报。"""
+    from open_guji_cv import preflight
+    monkeypatch.setenv("GUJI_ALLOW_MISSING_GLYPH_DB", "1")
+    monkeypatch.setattr(preflight, "glyph_db_state",
+                        lambda eng=None: {"path": "/x/glyph.db", "exemplars": 0, "store_has_exemplars": True})
+    assert "评测" in (preflight.glyph_db_empty_problem() or "")
+    monkeypatch.setattr(preflight, "glyph_db_state",
+                        lambda eng=None: {"path": "/x/glyph.db", "exemplars": 5, "store_has_exemplars": True})
+    assert preflight.glyph_db_empty_problem() is None
+    monkeypatch.setattr(preflight, "glyph_db_state",
+                        lambda eng=None: {"path": "/x/glyph.db", "exemplars": None, "store_has_exemplars": False})
+    assert preflight.glyph_db_empty_problem() is None          # 真新书：没有刻例，不拦

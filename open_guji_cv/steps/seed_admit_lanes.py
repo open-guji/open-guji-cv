@@ -517,6 +517,58 @@ def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     return n
 
 
+def _iron_near_pair_pass(ctx: RunContext, page: int, out: list, mmap_raw: dict, amap: dict,
+                         pairs: frozenset, gap: float, dmap: dict | None = None, ctx_margin: float = 0.10) -> int:
+    """铁证近形对近平手闸（只降级，CV4 2026-12-22，康熙03 正／止、氐／氏、本／木 四格错放；`SeedAdmitParams.iron_near_pair_gate`，缺省开）。→ 降级格数。
+
+    已放行、通道是 `iron`、非人裁的格：放行字与库候选里的**近形对伴字**（`pairs`：日曰、日目、己已巳、予子、氏氐、木本、正止、末未）
+    cov 差 < `gap`（含伴字更高），且整理本对位字不是放行字（没有对位、或对位字是别的字）→ 退回待审。
+    这类字形分不开：铁证用别格人裁刻例比对，刻例若被框裁了笔画（康熙03 正≈止），谁先跨 0.99 是噪声；整理本与放行字一致才算有独立证据。
+    先交文意：`dmap`（4b context_decide 的这格，`source=context` 的真文意，库判同 db_same 不算）排第一的字就是放行字、且 margin ≥ `ctx_margin`，或字组解（`evidence.group`：decision=keep、pick=放行字、有强证据的 ctx 解 why=agree）→ 文意站放行字这边，放回不拦。
+    形能分的对（大太、千干）不在 `pairs`：抽样 11/11 放行都对。排在各放行通道之后（`holds_phase`），人裁、人钉不动。
+    待审原因落 `near_form_guard`（不新增原因码），疑问码 `iron_near_pair`，`evidence.iron_near_pair={partner, gap, ref}`。"""
+    n = 0
+    hits: list[str] = []
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or rec.channel != "iron" or rec.provenance == "human" or not rec.char:
+                continue
+            m = mmap_raw.get(rec.id)
+            cands = [(c, float(v)) for c, v in ((m.candidates if m is not None else None) or ()) if c]
+            if not cands:
+                continue
+            own = dict(cands).get(rec.char, cands[0][1])
+            near = [(c, v) for c, v in cands if c != rec.char and frozenset((rec.char, c)) in pairs]
+            if not near:
+                continue
+            partner, pv = max(near, key=lambda t: t[1])
+            if own - pv >= gap:
+                continue
+            ref = (amap.get(rec.id) or (None,))[0]
+            if ref == rec.char:
+                continue
+            d = (dmap or {}).get(rec.id)
+            rk = getattr(d, "ranked", None) or []
+            # source=db_same 是库判同（ranked 只有放行字、margin 固定 1.0），不是文意证据，不算（康熙03 氐／本 两格就是这样）
+            if (rk and rk[0] and rk[0][0] == rec.char and getattr(d, "source", "") == "context"
+                    and float(getattr(d, "margin", 0.0) or 0.0) >= ctx_margin):
+                continue                        # 文意一致：放回
+            g = (rec.evidence or {}).get("group") or {}
+            if (g.get("pick") == rec.char and g.get("decision") == "keep"
+                    and any(sv.get("solver") == "ctx" and sv.get("strong") and sv.get("why") == "agree"
+                            and sv.get("char") == rec.char for sv in g.get("solvers") or ())):
+                continue                        # 字组文意解（ctx 强证据）站放行字这边：放回（殿本 64:133:2:8b「家藏本」）
+            rec.evidence = {**(rec.evidence or {}), "iron_near_pair": {"partner": partner, "gap": round(own - pv, 4), "ref": ref}}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["iron_near_pair"]))
+            _demote(rec, "iron_near_pair")
+            hits.append(f"{rec.id}「{rec.char}」≈「{partner}」")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 铁证近形对近平手 {len(hits)} 格退回待审（doubt iron_near_pair）：{'；'.join(hits)}")
+    return n
+
+
 def _human_skip_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     """人跳过闸（只降级，CV4 2026-12-02，脉经 2:26:12:18）。→ 降级格数。
 

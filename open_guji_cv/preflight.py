@@ -116,6 +116,8 @@ def deps_status(eng, steps: list[str]) -> dict:
         from .clustering import ctx_fill
         msg = ctx_lm_problem()
         out["ctx_lm"] = f"unavailable:{msg}" if msg else f"ok@{ctx_fill.LM_NAME}@{ctx_fill.LM_REV}"
+    if ADMIT_STEP_ACTIVE in steps or "glyph_match" in steps:
+        out["glyph_db"] = glyph_db_state(eng)
     if ADMIT_STEP_ACTIVE in steps:
         import json
         from .groups import ctx_l2
@@ -130,6 +132,37 @@ def deps_status(eng, steps: list[str]) -> dict:
             src = os.environ.get("GUJI_CTX_ENCODER_DIR") or f"{key[0]}@{key[1]}"
             out["l2"][g] = f"ok@{src}" if ctx_l2._encoder(*key) is not None else "unavailable:encoder_load_failed"
     return out
+
+
+def glyph_db_state(eng=None) -> dict:
+    """这次跑读到的字形库索引现状（`_deps.json` 的 `glyph_db`，评测对照用；CV4 2026-12-22）：
+    `{"path", "exemplars"（glyph.db 里的刻例数，读不了／不存在＝None）, "store_has_exemplars"（数据目录 glyph_store 里有没有刻例）}`。
+    铁证通道（iron）、库匹配都靠它：库是空壳时这些通道悄悄不触发，两臂对照就成了「同一缺陷比同一缺陷」。"""
+    import sqlite3
+    from .core.workspace import glyph_db_path, glyph_store_path
+    out: dict = {"path": None, "exemplars": None, "store_has_exemplars": False}
+    try:
+        ex = Path(glyph_store_path()) / "exemplars.jsonl"
+        out["store_has_exemplars"] = ex.is_file() and ex.stat().st_size > 0
+        db = _params(eng, ADMIT_STEP_ACTIVE, "db_path") if eng is not None else None
+        db = Path(db) if db else Path(glyph_db_path())
+        out["path"] = str(db)
+        if db.is_file():
+            with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as c:
+                out["exemplars"] = c.execute("SELECT count(*) FROM exemplars").fetchone()[0]
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def glyph_db_empty_problem() -> str | None:
+    """评测（decide-bench／exp／pack 对照）专用：数据目录有刻例而 glyph.db 缺／空 → 一句人话；**不认 `GUJI_ALLOW_MISSING_GLYPH_DB`**
+    （那个开关给空库新书用，评测拿它绕过就会让 iron／库匹配悄悄不触发，12-22 同一天两次「通道没触发却报 0 翻转」）。"""
+    st = glyph_db_state()
+    if st["store_has_exemplars"] and not st["exemplars"]:
+        return (f"字形库索引 {st['path']} 缺或为空，而数据目录 glyph_store 里有刻例：评测对着空库跑，iron／库匹配不会触发、翻转数不可信。"
+                "先 `guji db pull` 重建；评测不接受 GUJI_ALLOW_MISSING_GLYPH_DB 绕过")
+    return None
 
 
 def write_deps(eng, steps: list[str]) -> None:
