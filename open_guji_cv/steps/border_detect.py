@@ -935,7 +935,7 @@ class BorderDetectStep(Step):
             from ..seg.polyline import fix_bend_outliers      # 同页离群折线退回同页中位位移（见 bend_outlier_px）
             res.verticals, _n_out = fix_bend_outliers(res.verticals, list(res.verticals_straight), res.top,
                                                       res.bottom, (gray < max(p.ink_threshold, 140)).astype(np.uint8),
-                                                      float(p.bend_outlier_px))
+                                                      float(p.bend_outlier_px), list(res.vline_filled) if res.vline_filled else None)
         if page in p.vline_overrides:
             _apply_vline_override(res, p.vline_overrides[page], **({"chord_slope": True} if p.vline_track else {}),
                                   **({"robust_slope": True} if p.vline_override_robust_slope else {}))
