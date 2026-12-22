@@ -290,3 +290,18 @@ def test_cli_sets_l2_strict_after_passing_preflight(monkeypatch):
     cli_v2._preflight_deps(_eng_ctx(False), [preflight.ADMIT_STEP_ACTIVE])
     import os
     assert os.environ.pop("GUJI_CV_L2_STRICT") == "1"
+def test_ondemand_3c_conflicts(monkeypatch):
+    """按需 3c：与全格 3c 二选一；读 3c 的开关、fuzzy_replace 拒稀疏产物；analyzer／final 要同开。"""
+    monkeypatch.setattr(preflight, "_glyph_candidate_missing", lambda: None)
+    on = {("glyph_candidate_late", "enabled"), ("glyph_candidate", "enabled"), ("align_ref", "read_3c"),
+          ("align_ref", "fuzzy_replace")}
+    monkeypatch.setattr(preflight, "_params", lambda eng, step, field: True if (step, field) in on else None)
+    steps = ["glyph_candidate", "glyph_candidate_late", "glyph_analyzer", "glyph_final", "align_ref"]
+    msgs = preflight._cand_ondemand_problems(None, steps)
+    joined = "\n".join(msgs)
+    assert "二选一" in joined and "read_3c" in joined and "fuzzy_replace" in joined
+    assert "glyph_analyzer 没开" in joined and "glyph_final 没开" in joined
+    on.clear()
+    assert preflight._cand_ondemand_problems(None, steps) == []      # 按需没开＝不管
+    on.update({("glyph_candidate_late", "enabled"), ("glyph_analyzer", "enabled"), ("glyph_final", "enabled")})
+    assert preflight._cand_ondemand_problems(None, steps) == []      # 正确配法
