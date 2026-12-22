@@ -698,6 +698,11 @@ def link_frames(out: list) -> None:
             if ends:
                 for r in pc:
                     r.in_frame["cont"] = ends if len(ends) > 1 else ends[0]
+                # 开口片在本页第一行的头（prev）／最后一行的尾（next）：框接着上一页／下一页，页内接不上；由 manager 按相邻页的 pgedge 跨页合框（cv 不读邻页，产物不依赖邻页）
+                edge = [e for e in ends if (e == "prev" and li0 == 0) or (e == "next" and li1 == len(lines) - 1)]
+                if edge:
+                    for r in pc:
+                        r.in_frame["pgedge"] = edge if len(edge) > 1 else edge[0]
 
 
 def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, padding_ratio: float) -> None:
