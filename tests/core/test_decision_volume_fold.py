@@ -91,7 +91,7 @@ def test_same_id_read_once_after_rename(tmp_path, monkeypatch):
 def test_cached_rows_not_mutated(tmp_path, monkeypatch):
     """target 先复制再改：表行缓存里的信封不能被改（二次读仍能正确认名）。"""
     r = _row("cr:1", "003", "003:23:8:24a")
-    r["extra"] = {"_ev": {"actor": "user", "seq": 1, "target": {"step": "seed_admit", "unit": "cell", "key": "003:23:8:24a", "book": "003"},
+    r["extra"] = {"_ev": {"actor": "user", "seq": 1, "target": {"step": "seed_admit", "unit": "cell", "key": "003:23:8:24a", "book": "003", "anchor": {"u": 5}},
                           "p": {"v": "confirm", "shape": "内", "level": "human"}}}
     fb = _setup(tmp_path, monkeypatch, ["03"], {"003.jsonl": [r]})
     a = _evs(fb)[0]
@@ -138,18 +138,44 @@ def _ledger(fb, book, mp):
     (fb / "uid" / f"{book}.jsonl").write_text(json.dumps({"v": 1, "book": book, "page": 37, "cells_sha": "s", "map": mp}) + "\n", encoding="utf-8")
 
 
+def _anch(r, u):
+    r["extra"] = {"_ev": {"actor": "user", "seq": 1, "target": {"step": "seed_admit", "unit": "cell", "key": r["cell_key"], "book": r["book"], "anchor": {"u": u}},
+                          "p": {"v": "confirm", "shape": r["value"], "level": "human"}}}
+    return r
+
+
 def test_u_and_cell_key_must_name_same_cell(tmp_path, monkeypatch):
-    """u 与 cell_key 不是同一格（身份账里这个 u 从没落在这个格号上）：不认名、计数并列出格号（汉书 01:37:8:2 例）；一致的照常认。"""
-    bad = _row("cr:bad", "001", "001:37:8:2", level="human", value="敘", u=900)
-    ok = _row("cr:ok", "001", "001:37:8:3", level="human", value="漢", u=901)
-    nou = _row("cr:nou", "001", "001:37:8:4", level="human", value="前", u=902)           # 账里没有这个 u：查不出，照常认
+    """靠折叠才读进来的旧册名人裁：u 与 cell_key 不是同一格（汉书 01:37:8:2 例）不认名、计数并列出格号；一致的照常认。"""
+    bad = _anch(_row("cr:bad", "001", "001:37:8:2", level="human", value="敘", u=900), 900)
+    ok = _anch(_row("cr:ok", "001", "001:37:8:3", level="human", value="漢", u=901), 901)
+    nou = _anch(_row("cr:nou", "001", "001:37:8:4", level="human", value="前", u=902), 902)           # 账里没有这个 u：现行版查不到＝不在这个格号上，不认名
     fb = _setup(tmp_path, monkeypatch, ["01"], {"a.jsonl": [bad, ok, nou]})
     _ledger(fb, "01", {"01:37:8:3": 901, "01:37:9:1": 900})
     evs = {e["id"]: e for e in _evs(fb)}
-    assert evs["cr:bad"]["target"]["key"] == "001:37:8:2"
-    assert evs["cr:ok"]["target"]["key"] == "01:37:8:3" and evs["cr:nou"]["target"]["key"] == "01:37:8:4"
+    assert evs["cr:bad"]["target"]["key"] == "001:37:8:2" and evs["cr:nou"]["target"]["key"] == "001:37:8:4"
+    assert evs["cr:ok"]["target"]["key"] == "01:37:8:3"
     rep = D.volume_fold_report(fb)
-    assert rep["u_key_mismatch"][("001", "01")][0] == 1 and rep["u_key_mismatch"][("001", "01")][2] == ["01:37:8:2"]
+    assert rep["u_key_mismatch"][("001", "01")][0] == 2 and rep["u_key_mismatch"][("001", "01")][2] == ["01:37:8:2", "01:37:8:4"]
+
+
+def test_fold_needs_u_on_current_cell_not_history(tmp_path, monkeypatch):
+    """CV0 12-22（脉经 2–6 册 11-18 冷启动 H-cold 旧格号人裁 22 格指着别的字）：身份账**现行版**才算，历史上落过这格不算；没带 u 也不认名；
+    没有身份账的册无从核对、带 u 的照常认名。"""
+    moved = _anch(_row("cr:moved", "002", "002:5:1:1", level="human", value="養", u=10), 10)    # u 曾在 2:5:1:1、现在挪到 2:5:1:2
+    nou = _row("cr:nou", "002", "002:5:1:3", level="human", value="孤")                       # 没带 u：row 无 _ev，payload 里补 u 才有；这里删掉
+    nou["u"] = None
+    here = _anch(_row("cr:here", "002", "002:5:1:4", level="human", value="好", u=12), 12)
+    fb = _setup(tmp_path, monkeypatch, ["2"], {"a.jsonl": [moved, nou, here]})
+    (fb / "uid").mkdir(exist_ok=True)
+    lines = [{"v": 1, "book": "2", "page": 5, "cells_sha": "a", "map": {"2:5:1:1": 10, "2:5:1:4": 12}},      # 旧版：u10 在 2:5:1:1
+             {"v": 1, "book": "2", "page": 5, "cells_sha": "b", "map": {"2:5:1:2": 10, "2:5:1:4": 12}}]     # 现行版：u10 挪到 2:5:1:2
+    (fb / "uid" / "2.jsonl").write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    evs = {e["id"]: e for e in _evs(fb)}
+    assert evs["cr:moved"]["target"]["key"] == "002:5:1:1"      # 历史并集认、现行版不认 → 不认名
+    assert evs["cr:nou"]["target"]["key"] == "002:5:1:3"
+    assert evs["cr:here"]["target"]["key"] == "2:5:1:4"
+    rep = D.volume_fold_report(fb)
+    assert rep["u_key_mismatch"][("002", "2")][2] == ["2:5:1:1"] and rep["no_u"][("002", "2")][2] == ["2:5:1:3"]
 
 
 def test_hold_list_cells_not_swapped(tmp_path, monkeypatch):
