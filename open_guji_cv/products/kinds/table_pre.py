@@ -9,6 +9,9 @@ from ...core.step import register_kind
 
 class TablePreRec(BaseModel):
     id: str
+    #: 格框（右上原点页坐标 `bbox_page`）。身份不用它当键：表格格身份走字格身份账的整数 u，格号→u 由 `match_page`（IoU）配对，
+    #: 框只当配对位置串，金标存档另存物理坐标（GM2 12-22 核对 表格格身份-核对-1222.md）
+    bbox_page: list[float] | None = None
     #: 候选字（收尾首位）、分、领先第二名的差；来源通道（读哪一步的首位）
     cand: str | None = None
     sim: float | None = None
@@ -24,6 +27,8 @@ class TablePreRec(BaseModel):
 
 class PageTablePre(BaseModel):
     page: int
+    #: 原图文件 sha256（金标存档用：u＋页号＋原图 sha＋物理坐标；换原图要先配准，不靠 sha 当身份）
+    img_sha256: str | None = None
     cells: list[TablePreRec] = Field(default_factory=list)
 
     @model_serializer(mode="wrap")

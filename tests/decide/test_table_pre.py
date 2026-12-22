@@ -97,3 +97,11 @@ def test_hold_pass_still_demotes_table_cells_whatever_table_pre_says():
     col = NS(col=100101, chars=[rec])
     n = table_hold_pass(NS(log=lambda m: None), 1, NS(columns=[col]))
     assert n == 1 and not rec.admit
+
+
+def test_rec_carries_bbox_and_img_sha_for_identity():
+    """身份走 u 账，框只当配对位置串；金标存档要物理坐标与原图 sha（GM2 12-22）。"""
+    from open_guji_cv.products.kinds.table_pre import PageTablePre, TablePreRec
+    pg = PageTablePre(page=3, img_sha256="ab" * 32, cells=[TablePreRec(id="10:3:100101:1", bbox_page=[133.0, 299.0, 194.0, 376.0])])
+    d = PageTablePre.model_validate(pg.model_dump())
+    assert d.img_sha256 == "ab" * 32 and d.cells[0].bbox_page == [133.0, 299.0, 194.0, 376.0]

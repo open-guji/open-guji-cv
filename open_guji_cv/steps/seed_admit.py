@@ -459,6 +459,12 @@ class SeedAdmitStep(Step):
             stamp_page(ctx, page, out[ADMIT_STEP_ACTIVE], glyph_db=str(ctx.params_for(self).db_path))   # 与放行用同一个字形库
         except Exception as e:      # noqa: BLE001 —— 写不出原因不拦放行；留 None，manager 回退反推
             ctx.log(f"seed_admit p{page}: pending_reason 没写出（{type(e).__name__}: {e}）")
+        if ctx.params_for(self).admit_ledger:       # PATCH A（2026-12-22）：放行证据账，只记不判（见 admit_ledger 模块头）
+            from .admit_ledger import stamp_page as stamp_ledger
+            try:
+                stamp_ledger(ctx, page, out[ADMIT_STEP_ACTIVE])
+            except Exception as e:      # noqa: BLE001 —— 写不出账不拦放行
+                ctx.log(f"seed_admit p{page}: evidence.ledger 没写出（{type(e).__name__}: {e}）")
         return out
 
     def _alt_noref(self, ctx: RunContext, page: int, res) -> None:

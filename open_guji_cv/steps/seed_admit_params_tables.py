@@ -294,6 +294,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.ref_simplified_veto_chars, ("ref_simplified_veto_chars",)),    # 缺省空：不进 dump／指纹
     (lambda p: p.ref_simplified_veto, ("ref_simplified_veto",)),
     (lambda p: p.flat_bar_veto, ("flat_bar_veto",)),    # 缺省 true（2026-12-21 起）：写 false 才进 dump／指纹    # 缺省 true（2026-12-17 起）：写 false 才进 dump／指纹
+    (lambda p: p.admit_ledger, ("admit_ledger",)),    # 缺省 true（2026-12-22 起）：写 false 才进 dump／指纹
     (lambda p: p.alt_noref_hold, ("alt_noref_hold",)),    # 缺省 true（2026-12-22 起）：写 false 才进 dump／指纹
     (lambda p: p.iron_near_pair_gate, ("iron_near_pair_gate",)),    # 缺省 true（2026-12-22 起）：写 false 才进 dump／指纹
     (lambda p: p.near_pair_noref_hold, ("near_pair_noref_hold",)),    # 缺省 true（2026-12-22 起）：写 false 才进 dump／指纹
