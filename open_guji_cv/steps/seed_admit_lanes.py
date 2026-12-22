@@ -577,6 +577,7 @@ def _near_pair_noref_pass(ctx: RunContext, page: int, out: list, amap: dict, pai
             n += 1
     if hits:
         ctx.log(f"seed_admit p{page}: 差一横字对无整理本对位 {len(hits)} 格退回待审（doubt iron_near_pair）：{'；'.join(hits)}")
+    return n
 
 def _group_flow_variant_weak_pass(ctx: RunContext, page: int, out: list, amap: dict, margin: float) -> int:
     """字组放行（`group_flow`）的异体弱证据闸（只降级，CV4 2026-12-22，脉经1 1:5:6:12 原图刻「敘」被放成「叙」；`SeedAdmitParams.group_flow_variant_weak_margin`，缺省 0.10，0 关）。→ 降级格数。
