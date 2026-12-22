@@ -293,6 +293,7 @@ _ORDER_BEFORE_P3C = [
     "_pua_code_pass", "_pua_code_admit_pass", "_vis_ruling_pass", "_wenyi_cache_pass", "_seed_wenyi_pass", "_hou_shape_pass", "_symbol_review_pass", "_symbol_ref_blank_pass", "_symbol_shape_pass",
     "_near_knn_pass", "_consensus_lib_pass", "_agree_admit_pass", "_stroke_veto_pass", "_pair_form_pass", "_ref_error_pass", "_ref_simplified_pass", "_variant_tie_pass", "_ref_diff_hold_pass", "_human_unbound_pass", "_evict_review_pass", "_human_skip_pass", "_ai_veto_pass",   # _ai_veto_pass：CV4 12-21 AI 判不对否决闸（人跳过之后）
     "_iron_near_pair_pass",   # CV4 12-22 铁证近形对近平手闸（AI 否决闸之后、各放行通道之后）
+    "_group_flow_variant_weak_pass",   # CV4 12-22 字组放行异体弱证据闸（铁证近形对闸之后）
     "_jiazhu_uneven_pass", "_seg_box_pass", "_flat_bar_pass", "_foreign_hold_pass", "_ink_mark_pass"]
 
 
