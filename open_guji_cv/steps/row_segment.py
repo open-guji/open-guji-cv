@@ -1173,6 +1173,9 @@ BLANK_COL_MAX_CC = 0.03
 BLANK_COL_MAX_INK = 0.06
 #: `blank_column_bars`：细长竖条（界行残段、虚线框边）：宽 ≤ MAX_W×ref_w 且高 ≥ MIN_H×ref_w；或高 ≥ TALL×ref_w（一个字装不下）且笔画填充（面积/外接框）< FILL
 BLANK_BAR_MAX_W, BLANK_BAR_MIN_H, BLANK_BAR_TALL, BLANK_BAR_FILL = 0.16, 0.6, 1.2, 0.3
+#: 「高且空心」那一支也只收窄条：宽 ≤ TALL_W×ref_w。史記 01 p110/p126 第 3 列「犀首」「灌夫」两字笔画连成一块（宽 0.58–0.86 字宽、高 1.2–1.4 字宽、填充 0.18–0.28）
+#: 曾被当虚线框边删掉、整列判空（CV0 rc 对 v0.12.12 丢真字）；框边残段宽 ≤0.36 字宽（汉书 27:119 实测 0.13/0.36）。
+BLANK_BAR_TALL_W = 0.45
 
 
 def _blank_column(img, gc, ref_w, ink_threshold: int, skip_bars: bool = False) -> bool:
@@ -1192,7 +1195,7 @@ def _blank_column(img, gc, ref_w, ink_threshold: int, skip_bars: bool = False) -
         for i in range(1, n):
             w, h, a = int(st[i, cv2.CC_STAT_WIDTH]), int(st[i, cv2.CC_STAT_HEIGHT]), int(st[i, cv2.CC_STAT_AREA])
             if ((w <= BLANK_BAR_MAX_W * ref_w and h >= BLANK_BAR_MIN_H * ref_w)
-                    or (h >= BLANK_BAR_TALL * ref_w and a < BLANK_BAR_FILL * w * h)):
+                    or (h >= BLANK_BAR_TALL * ref_w and w <= BLANK_BAR_TALL_W * ref_w and a < BLANK_BAR_FILL * w * h)):
                 ink[lab == i] = 0
         n, _l, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
     total = int(ink.sum())
@@ -1906,7 +1909,7 @@ class RowSegmentParams(BaseModel):
     blank_column_grid: bool = True
     #: **空栏列里的界行／虚线框边不算字墨**（2026-12-22 CV2，汉书 27:119:6：整列无字、只有「彊社稷」虚线框的左边线，列旗 layout_frame_junk 只管列端 2 格，
     #: 列中间的格被表认成字，cell_shrink 把竖线切成字块、出待审卡）：`_blank_column` 判空时先去掉「细长竖条」连通墨（宽 ≤ `BLANK_BAR_MAX_W`×ref_w 且高 ≥ `BLANK_BAR_MIN_H`×ref_w，
-    #: 或高 ≥ `BLANK_BAR_TALL`×ref_w 且填充 < `BLANK_BAR_FILL`）；只在「带竖条才不判空、去竖条后判空」的列上，DP 有解时也改出空格网（列旗 blank_column，去掉 layout_frame_junk 旗）。
+    #: 或高 ≥ `BLANK_BAR_TALL`×ref_w 且宽 ≤ `BLANK_BAR_TALL_W`×ref_w 且填充 < `BLANK_BAR_FILL`）；只在「带竖条才不判空、去竖条后判空」的列上，DP 有解时也改出空格网（列旗 blank_column，去掉 layout_frame_junk 旗）。
     #: 缺省开：开着不进 dump／指纹，写 false 关。
     blank_column_bars: bool = True
     #: **弹性 DP 无解的短列按墨迹分格**（2026-12-22 CV2，后汉书 09:36:4「廣衍」、09:37:7「故屬鴈門」、26:103:6「劉虞傳」、29:5:6「張升傳」整列 0 格、线上缺字）：
