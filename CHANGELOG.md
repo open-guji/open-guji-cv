@@ -12,6 +12,7 @@
 
 ## [未发版]
 
+- PATCH（用户 12-21 令：缺依赖／算不出就报错停下，对所有书生效；CV4，全唐文 040:93 人裁臯落在 1:20 便、2:10 婢；**指纹变更：无**——只在原本静默出错的路径改成报错，正常路径逐字节同）：`bindings.rebind_library_shapes` 绑定表算不出来时原来 `except Exception: return shapes`，字形库人裁（按入库时旧格号）原样落格，整页列网顺移过的页就落到别的字上；与 `lookup.human_chars` 对齐，缺省抛 `RuntimeError`，`GUJI_LOOKUP_LENIENT=1` 才退回旧格号并告警。测试 `tests/feedback/test_rebind_library_fail_closed.py`。
 - PATCH（12-22，CV2，GUJI-793 三史夹注未决 JZN 清单；**指纹变更：无**——只在 `jiazhu_seam_prior` 开时变，缺省 0＝关逐字节同，已登 code_equiv）：`row_segment.jiazhu_seam_prior`（×列距，缺省 0＝关，建议 0.1，不进参数 dump）：同列夹注的缝应落在差不多的位置；某格的缝离本列中位缝太远、原缝本身压墨（墨行占比 ≥8%）、中位缝旁有更干净的缝（≤12% 且不到原缝 0.6 倍、两侧墨量不失衡）时，把缝挪过去。管的是缝落进左右结构字的部首缝、字被劈成一宽一窄两格（「隆於」「秋長」「承讓」，a/b 宽比 ≈0.4）；原缝干净的窄字｜宽字不动（JZN 清单约 9 成是这种，缝本来对）。后汉书06 整册 47273 格只动 5 对、全部目视变对。实现 `jiazhu_split.seam_prior_snap`（与 KX 的 `jiazhu_seam_snap` 不同：那个管补进段的格，这个管已有缝的格）。
 
 

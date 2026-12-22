@@ -1032,7 +1032,15 @@ def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
     relabeled_at = relabeled_at or {}
     try:
         b = book_bindings(book, log, by_u=by_u) if by_u else book_bindings(book, log)
-    except Exception:
+    except Exception as e:
+        # 以前这里静默 `return shapes`：绑定表算不出来时字形库人裁按入库时的旧格号原样落格——重编号／整页顺移过的页，
+        # 人裁就落到别的字上（全唐文 040:93 臯 落在 1:20 便、2:10 婢，12-22）。同 `lookup.human_chars`：缺省报错，GUJI_LOOKUP_LENIENT=1 才退回。
+        from .lookup import _lenient
+        if not _lenient():
+            raise RuntimeError(f"rebind_library_shapes({book})：绑定表算不出来：{e!r}。退回旧格号会把字形库人裁落到别的格上；"
+                               "先查原因（原图／glyph.db／字块缓存／事件日志），确知可忽略时设 GUJI_LOOKUP_LENIENT=1") from e
+        import logging
+        logging.getLogger(__name__).warning("rebind_library_shapes(%s)：绑定表算不出来，字形库人裁按旧格号原样用（GUJI_LOOKUP_LENIENT）：%r", book, e)
         return shapes
     latest: dict[str, dict] = {}
     for r in sorted(b.values(), key=lambda r: r["ts"]):
