@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- **column_geometry：无墨空栏页、册没配 period_prior 时用版框格距兜底，不整页拒收（CV2 2026-12-22；指纹变更：column_geometry 起各书产物判过期，实际只「页上没有一列够长的墨段、册又没配 period_prior」的空栏页产物变）**：后汉书 09 p53（界行齐全、栏内无字）在 6d788f3 把不足自相关窗口的短列剔出周期估计后，页上没有可用列 → period_fallback 整页拒收、8 列 0 格（页级未过 L1），旧包是 8 列×21 空格。现在 `estimate_shared_period` 抛错且册没配 period_prior 时，用版框高÷每列字数（各列相差 <10%、≥3 列）当周期、打旗「period_fallback…版框格距…无墨空栏页」；给不出格距仍拒收；配了 period_prior 的册不变。不新增开关（空栏页兜底是缺省行为）。
+
 - **border_detect.edge_text_wide 退回缺省关（CV1 2026-12-22，指纹变更：border_detect 起产物判过期，回到不含该开关生效的产物）**：29534a1c3 转缺省开让汉书 23:4（原本探对、8 列）退成 col1 并窗 406＋多出边列 138（CV2 逐版二分）。修判据（开关只能让页变好）并扩大对照前缺省关。
 
 - **border_detect 加页旗 `col_wide_unsplit`（CV1 2026-12-22；指纹变更：border_detect 起产物判过期，只窗宽>1.8 倍中位的 body 列所在页的 line_index 多一条旗，列型不改）**：`edge_text_wide` 让并窗的宽 edge 列变 body 后，补线没成功的页（汉书 23:6）原先靠 edge 旗被 CUT.UNCOVERED_EDGE_COLS 监控，现改由此旗标出。旗文「col_wide_unsplit：列窗宽 Npx 是本页中位 Mpx 的 K 倍，疑漏界行并窗」。三国志 10/13/14、汉书 12/13/21 全册每册 0–1 页会报（卷首题叶/封面）。
