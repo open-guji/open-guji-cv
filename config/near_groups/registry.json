@@ -2966,6 +2966,32 @@
    "config_dir": null,
    "overlaps": [],
    "note": "形近不同义（near_form），只登记、不进缺省 group_flow（OPT_IN，没点名的册产物逐字节不变）；没有字组流程判法，3b 看图方法由登记表 handling 管，放不放行归第四步按总方法的统一门槛。2026-12-22 登记：康熙04 夹注半格二证落字（KX，GUJI-817），GM4 放行闸读 FLOW_GROUPS 的 kind=near_form 成员。"
+  },
+  {
+   "id": "nf_wanjiu",
+   "order": 190,
+   "table": "OPT_IN_GROUPS",
+   "name": "九丸",
+   "members": "九丸",
+   "kind": "near_form",
+   "backends": [],
+   "solvers": [],
+   "config_dir": null,
+   "overlaps": [],
+   "note": "形近不同义（near_form），只登记、不进缺省 group_flow（OPT_IN，没点名的册产物逐字节不变）；没有字组流程判法，3b 看图方法由登记表 handling 管，放不放行归第四步按总方法的统一门槛。2026-12-22 登记：康熙03 KX 看图：字形库首位＝整理本字两路一致放行的格里有 九↔丸 错放（37:6:20a 图「九」放成「丸」），CV4 查表原来只是单对组 p:丸九，并入。"
+  },
+  {
+   "id": "nf_yangeng",
+   "order": 191,
+   "table": "OPT_IN_GROUPS",
+   "name": "堰堩",
+   "members": "堰堩",
+   "kind": "near_form",
+   "backends": [],
+   "solvers": [],
+   "config_dir": null,
+   "overlaps": [],
+   "note": "形近不同义（near_form），只登记、不进缺省 group_flow（OPT_IN，没点名的册产物逐字节不变）；没有字组流程判法，3b 看图方法由登记表 handling 管，放不放行归第四步按总方法的统一门槛。2026-12-22 登记：康熙03 KX 看图：堰堩 不在登记表，按 near 登记。"
   }
  ]
 }

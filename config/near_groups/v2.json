@@ -20,12 +20,12 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 1307,
- "n_registry": 190,
- "n_pair_groups": 1117,
+ "n_groups": 1308,
+ "n_registry": 192,
+ "n_pair_groups": 1116,
  "n_pairs": 1257,
  "n_by_type": {
-  "near": 455,
+  "near": 456,
   "variant": 852
  },
  "n_groups_by_src": {
@@ -33,7 +33,7 @@
   "hand": 33,
   "human": 39,
   "near_groups": 521,
-  "registry": 190,
+  "registry": 192,
   "shape": 673
  },
  "n_pairs_by_src": {
@@ -6430,6 +6430,55 @@
    ],
    "type": "near"
   },
+  "nf_wanjiu": {
+   "chars": [
+    "丸",
+    "九"
+   ],
+   "combine": "agree",
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "name": "九丸",
+   "pairs": {
+    "丸九": {
+     "core": true,
+     "dict": {
+      "class": "none"
+     },
+     "near": {
+      "qtw": 0.9914
+     },
+     "ng_src": [
+      "lib:qtw"
+     ],
+     "scope": "ids",
+     "src": [
+      "near_groups"
+     ]
+    }
+   },
+   "registry": {
+    "table": "OPT_IN_GROUPS",
+    "kind": "near_form",
+    "config_dir": null,
+    "overlaps": [],
+    "default_flow": false
+   },
+   "src": [
+    "near_groups",
+    "registry"
+   ],
+   "type": "near"
+  },
   "nf_wuniao": {
    "chars": [
     "烏",
@@ -6497,6 +6546,36 @@
    },
    "methods": [],
    "name": "暇瑕",
+   "registry": {
+    "table": "OPT_IN_GROUPS",
+    "kind": "near_form",
+    "config_dir": null,
+    "overlaps": [],
+    "default_flow": false
+   },
+   "src": [
+    "registry"
+   ],
+   "type": "near"
+  },
+  "nf_yangeng": {
+   "chars": [
+    "堩",
+    "堰"
+   ],
+   "combine": "agree",
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "name": "堰堩",
    "registry": {
     "table": "OPT_IN_GROUPS",
     "kind": "near_form",
@@ -14205,45 +14284,6 @@
       "lib:sk"
      ],
      "scope": "font",
-     "src": [
-      "near_groups"
-     ]
-    }
-   },
-   "src": [
-    "near_groups"
-   ],
-   "type": "near"
-  },
-  "p:丸九": {
-   "chars": [
-    "丸",
-    "九"
-   ],
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [],
-   "pairs": {
-    "丸九": {
-     "core": true,
-     "dict": {
-      "class": "none"
-     },
-     "near": {
-      "qtw": 0.9914
-     },
-     "ng_src": [
-      "lib:qtw"
-     ],
-     "scope": "ids",
      "src": [
       "near_groups"
      ]
