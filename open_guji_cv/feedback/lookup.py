@@ -640,7 +640,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 pages: list[int] | None = None, by_u: bool | str = False,
                 stale_follow_rename: bool = False, skipped: dict[str, dict] | None = None,
                 nochar: dict[str, dict] | None = None, seeds: dict[str, dict] | None = None,
-                ai_veto: dict[str, dict] | None = None) -> dict[str, str]:
+                ai_veto: dict[str, dict] | None = None, voided: dict[str, dict] | None = None,
+                human_at: dict[str, dict] | None = None) -> dict[str, str]:
     """人在定字台上定过的字 → `{裸 id: 字}`，同一位**后到覆盖**。
 
     只有字形（2026-09-26 取消读法）。唯一的例外是**老事件**里的 己/已/巳：当时允许「看着像 X、
@@ -691,6 +692,10 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     同格已有人裁或 AI 钉，后到的种子不覆盖；之后到的 AI 钉照常盖过种子（种子不压 AI）；之后的人裁盖过种子。
     返回值照旧含种子字（默认仍给种子字）；传 `seeds`（空 dict）时把**现役字就是种子字**的格记进去：`{格号: {"event", "ts", "char"}}`，
     `seed_admit` 据此把这些格标 `provenance="seed"`、不当人裁。
+
+    **被撤下标记作废的人裁**（CV4 2026-12-22，人裁与库刻例冲突量数）：传 `voided`（空 dict）时把因字形库撤下／改标标记而作废的格人裁按现格号记进去
+    `{格号: {"char", "ts", "event"}}`（同格取最晚一条）；传 `human_at`（空 dict）时把现役人裁字的时刻记进去 `{格号: {"ts", "event"}}`。
+    `seed_admit` 据此在「格人裁 ≠ 字形库里同一刻例的人裁字」时退待审（库刻例比格人裁晚到、或格人裁已被撤下标记作废）。不改返回值。
 
     **AI 判「不对」否决**（CV4 2026-12-21，字貫册3 单横错放 63 格；GUJI-792）：`kind=confirm`、`payload.v=not_a_char`、`event_level=="ai"`
     （模型看图判这格不是字／放行字不对，`actor=model`、`level=ai`、`shape`＝被否的字，可带 `why`）。**不当人裁、不当排除名单、不当钉**：
@@ -748,7 +753,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     from .bindings import _log_root, removed_pin_events, voided_event_ids
     pins_gone = removed_pin_events(_log_root(_log))
     # 作废记档（u 收口）：原事件不删，这里跳过；GUJI_VOIDS=0 关（排查用）
-    voided = frozenset() if _env_off("GUJI_VOIDS") else voided_event_ids(_log_root(_log))
+    voided_ids = frozenset() if _env_off("GUJI_VOIDS") else voided_event_ids(_log_root(_log))
     superseded: set[str] = set()
     no_patch: list[str] = []
     # 库内审阅改标的新字（`stale_human_rules` 的 relabel 范围用）
@@ -765,7 +770,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             continue
         # 看图结论不算人裁定字（overview#428，口径见 `events.counts_as_pin`）：混进来的话
         # seed_admit 会当人裁一票定案。
-        if not counts_as_pin(e) or e.id in pins_gone or e.id in voided:     # 删了的钉（pin_state removed）、u 收口作废的也不认
+        if not counts_as_pin(e) or e.id in pins_gone or e.id in voided_ids:     # 删了的钉（pin_state removed）、u 收口作废的也不认
             continue
         p = e.payload or {}
         if by_u and p.get("v") in NOCHAR_VERDICTS and is_user_ruling(e):
@@ -829,6 +834,13 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         # 撤下标记可以只到日（human_stale_20260917）或到分钟（human_stale_20260925T0712，同一天撤了又重裁时要用）；
         # 库内审阅撤库／改标留的只作废被撤刻例原来那个字（2026-11-18，`stale_human_rules`）
         if _voided(rules.get(e.target.key), e.ts, _shape_forms(p["shape"]), relabel_to):
+            if voided is not None:
+                vk = e.target.key
+                if bind:
+                    from .bindings import usable
+                    vk = usable(bound.get(e.id)) if e.id in bound else vk
+                if vk is not None and (vk not in voided or e.ts >= voided[vk]["ts"]):
+                    voided[vk] = {"char": str(p["shape"]), "ts": e.ts, "event": e.id}
             continue
         # 字形字段合法性校验（2026-09-27，H 道乱码普查）：老事件里可能混进乱码
         # （UTF-8 被按 cp1252 误解码再存盘，「内」存成「å†…」，P cross 1717）——
@@ -883,6 +895,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         skip_at.pop(key, None)
         nochar_at.pop(key, None)
         ai_veto_at.pop(key, None)        # 更晚的钉／人裁盖过 AI 否决
+        if human_at is not None and not seed and (not levels_on or lv_of.get(key) == "human"):
+            human_at[key] = {"ts": e.ts, "event": e.id}
     if bind and n_bound[0] >= 20 and n_bound[1] * 2 > n_bound[0]:
         # 产物缺失（本机没有 row_segment 等、绑定表算不出现役格）会让整册人裁全判绑丢、静默返回近空：人裁保护悄悄失效（SJ 12-14 05–14 册）
         _logger.warning("human_chars(%s)：%d 条定字事件里 %d 条没绑上现格（超过一半）——多半是本机缺这册的切分产物（row_segment／cells），"

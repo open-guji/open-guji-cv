@@ -1184,6 +1184,89 @@ def _human_relabeled_at(db_path: str) -> dict[str, str]:
     return out
 
 
+def _lib_key_parts(key: str):
+    """`册:页:列:格[子列]` → (册, 页, 列, 格, 子列)；认不出 None（子列口径走 utils.cellkey）。"""
+    head, _, tail = key.rpartition(":")
+    parts = head.split(":")
+    sp = _cellkey.split_slot(tail)
+    if sp is None or len(parts) < 3 or not (parts[-1].lstrip("-").isdigit() and parts[-2].isdigit()):
+        return None
+    return ":".join(parts[:-2]), int(parts[-2]), int(parts[-1]), sp[0], sp[1]
+
+
+def _lib_cell_sims(ctx, page: int, db_path: str, shapes: dict, origin: dict) -> dict[str, float]:
+    """字形库人裁刻例 vs 现格：本页每个库人裁位，库里存的那张图 与 现格字块 的 elastic 相似度。`{现格号: sim}`。
+
+    （CV4 2026-12-22，殿本01:87:5:2 閶／八、史記03 164/39/94 页 9 格）库里按「格号」存的人裁刻例，重切后格号可能指到别的字——
+    库里还是旧图旧标，却被当成这一格的人裁一票定案。判「是不是同一格」要拿图比：库里那张图（instances.patch_png）
+    对现格字块（char_patch）。任一侧读不到图（缺字块、库里没图、格号不合形）就不报，调用方当「查不了、照旧」。
+    相似度口径同 `feedback.bindings._similar`（normalize_patch ＋ verify_pair_elastic.f1）。"""
+    import sqlite3
+
+    import cv2
+    import numpy as np
+
+    from ..clustering.normalize import normalize_patch
+    from ..clustering.verify import verify_pair_elastic
+    _SC = _C
+
+    todo: list[tuple[str, str, int, str, str]] = []
+    for nk in shapes:
+        kp = _lib_key_parts(nk)
+        if kp is None or kp[1] != page or kp[0] != str(ctx.book.id):
+            continue                         # 别册的刻例（借库、同工作区别的册）本册不用，不核
+        todo.append((nk, origin.get(nk, nk), kp[2], kp[3], kp[4]))
+    if not todo:
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, float] = {}
+    try:
+        for nk, ok_, col, slot, sub in todo:
+            try:
+                row = conn.execute("SELECT patch_png FROM instances WHERE instance_id IN (?, ?)", (f"v2:{ok_}", ok_)).fetchone()
+            except sqlite3.Error:
+                return out
+            if not row or not row[0]:
+                continue
+            try:
+                cur = _SC._page_patch(ctx, page, col, slot, sub)
+            except Exception:                        # noqa: BLE001 —— 缺字块／读不出：查不了
+                continue
+            old = cv2.imdecode(np.frombuffer(row[0], np.uint8), cv2.IMREAD_GRAYSCALE)
+            if old is None or cur is None:
+                continue
+            if cur.ndim == 3:
+                cur = cv2.cvtColor(cur, cv2.COLOR_BGR2GRAY)
+            try:
+                out[nk] = float(verify_pair_elastic(normalize_patch(cur), normalize_patch(old)).f1)
+            except Exception:                        # noqa: BLE001
+                continue
+    finally:
+        conn.close()
+    return out
+
+
+@lru_cache(maxsize=4)
+def _human_admitted_at(db_path: str) -> dict[str, str]:
+    """字形库人裁刻例（provenance='human'，v2）最近一次入库时刻 → `{裸 id: 'YYYY-MM-DDTHH:MM:SS'}`（取前 19 位，UTC）。
+    给「格人裁 ≠ 库里人裁刻例」判先后用（`seed_admit_prep` 的 human_conflict）。"""
+    import sqlite3
+    from pathlib import Path
+    if not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        rows = conn.execute("SELECT instance_id, max(admitted_at) FROM admissions "
+                            "WHERE provenance='human' AND instance_id LIKE 'v2:%' GROUP BY instance_id").fetchall()
+        conn.close()
+    except sqlite3.Error:
+        return {}
+    return {iid[3:]: str(at)[:19] for iid, at in rows if at}
+
+
 @lru_cache(maxsize=4)
 def _human_shapes(db_path: str) -> dict[str, str]:
     """字形库里人裁过的位 → 人裁的**字形**。`{裸 id: shape}`（去掉 v2: 前缀）。

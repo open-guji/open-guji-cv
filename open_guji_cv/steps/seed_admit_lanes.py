@@ -499,15 +499,18 @@ def _human_unbound_pass(ctx: RunContext, page: int, out: list, lost: dict,
     for col in out:
         for rec in col.chars or []:
             h = lost.get(rec.id)
-            if h is None or rec.provenance == "human" or rec.channel == "human":
+            conflict = bool(h and h.get("conflict"))      # 格人裁与库里人裁刻例字不同（`seed_admit_prep` human_conflict）：库刻例走 human 通道的也降
+            if h is None or ((rec.provenance == "human" or rec.channel == "human") and not conflict):
                 continue
             rec.evidence = {**(rec.evidence or {}),
-                            "human_unbound": {k: h.get(k) for k in ("char", "status", "event")}}
-            sh = _unbound_shifted(rec, h, amap) if (amap and rec.admit) else None
+                            "human_unbound": {k: h.get(k) for k in ("char", "status", "event", "other") if h.get(k) is not None}}
+            if conflict and rec.char == h.get("char"):         # 现役字就是格人裁字：证据里「人裁字」写库刻例那个（原因表按「人裁字≠现役字」认 human_unbound）
+                rec.evidence["human_unbound"].update(char=h.get("other"), other=h.get("char"))
+            sh = _unbound_shifted(rec, h, amap) if (amap and rec.admit and not conflict) else None
             if sh is not None:
                 rec.evidence["human_unbound"]["shift_ok"] = sh
                 continue
-            if rec.admit and rec.char != h.get("char"):
+            if rec.admit and (conflict or rec.char != h.get("char")):
                 _demote(rec, "human_unbound")
                 hits.append(f"{rec.id} 人裁「{h.get('char')}」/放行「{rec.char}」({h.get('status')})")
                 rec.admit, rec.channel, rec.provenance = False, None, ""

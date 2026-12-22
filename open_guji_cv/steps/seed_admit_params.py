@@ -1149,6 +1149,12 @@ class SeedAdmitParams(BaseModel):
     2026-12-21 在 dev 上重放，脉经第 1 册 solo 通道放行 376 格、同列刻例 0 格；殿本 vol01 solo 放行 19 格、同列刻例 8 格（7 对 1 错，
     错的就是 88:6:9b）。同时修了 `_same_column_exemplar` 的册段比对 bug（格号 `01:88:…` 对不上刻例 `vol01:88:…`，此前开了也不触发）。
     写 false 的册仍可关；缺省值不进参数指纹（同 agree_as_unsure）。"""
+    human_lib_cell_check: bool = True
+    """字形库里的人裁刻例当作「本格人裁」前，核对库里存的那张图（instances.patch_png）与现格字块是同一格：对不上（elastic 相似度 < `human_lib_cell_sim`）
+    就不当本格人裁，只当普通刻例参与匹配；查不了（缺字块／库里没图）照旧。起因（CV4 2026-12-22，SJ／ZM 看图）：殿本01:87:5:2 图是「閶」、库刻例「八」是重切前邻格的旧图旧标，
+    却被当本格人裁一票定案；史記03 164／39／94 页 9 格同因。**缺省开、对所有书生效**（只收紧不放宽）；写 false 回旧行为。"""
+    human_lib_cell_sim: float = 0.9
+    """配 `human_lib_cell_check`：相似度低于它算「库里那张图不是这一格」。同 `feedback.bindings.SIM_OK`（0.90）。全唐文004 五页本册库人裁刻例 31 个：28 个 ≥0.95（其中 25 个 1.0＝同一张图），1 个 0.78（175:7:9，库字「刺」是 7:7 的，被绑定表顺移到 7:9，实为「鄭」）。"""
     ledger_fingerprint: str = ""        # 自动填：账本变了产物过期
     variants_fingerprint: str = ""      # 自动填：语义表（auto + 手工）变了产物过期
     variant_graph_fingerprint: str = ""

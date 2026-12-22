@@ -17,8 +17,8 @@ from ..utils.jiazhu_order import sort_by_reading
 from ..variant_ledger import BookLedger
 from ..core.step import RunContext
 from .decide import _opt, open_set_claims, open_set_unsure, text_refs as _text_refs_of
-from .seed_admit_common import PatchUnavailable
-from .seed_admit_groups import _human_relabeled_at, _human_shapes, set_vis_skip_human as _set_vis_skip_human
+from .seed_admit_common import PatchUnavailable, _log
+from .seed_admit_groups import _lib_cell_sims, _human_admitted_at, _human_relabeled_at, _human_shapes, set_vis_skip_human as _set_vis_skip_human
 from .seed_admit_page_params import accuracy_page_params, no_ref_page_params
 from .seed_admit_params import SeedAdmitParams
 from .seed_admit_pick import (
@@ -64,9 +64,18 @@ def prepare_verdicts(ctx, page, *, self):
     if human_shapes:
         # 按入库时的编号记的人裁，先过绑定表找回现在对应的格（总览/15；重切后挂错格的根治）
         from ..feedback.bindings import rebind_library_shapes
+        _lib_origin: dict = {}
         human_shapes = rebind_library_shapes(
-            ctx.book.id, human_shapes, lost=_lost_lib,
+            ctx.book.id, human_shapes, lost=_lost_lib, origin=_lib_origin,
             relabeled_at=_human_relabeled_at(p.db_path), **({"by_u": ("prefer" if p.human_u_prefer else True)} if p.human_by_u else {}))
+        # 库里的人裁刻例按「格号」记；重切后格号可能指到别的字。库里存的图对不上现格字块的，不当本格人裁（CV4 12-22，殿本01:87:5:2、史記03 9 格）
+        if p.human_lib_cell_check and human_shapes:
+            _sims = _lib_cell_sims(ctx, page, p.db_path, human_shapes, _lib_origin)
+            _foreign = {k: v for k, v in _sims.items() if v < p.human_lib_cell_sim}
+            if _foreign:
+                _log.info("human_lib_cell_check: p%s 库人裁刻例图与现格不符 %d 格不当本格人裁：%s", page, len(_foreign),
+                          {k: round(v, 2) for k, v in list(_foreign.items())[:8]})
+                human_shapes = {k: v for k, v in human_shapes.items() if k not in _foreign}
     # 事件侧的人裁定字（2026-09-20）：勾了「字形不入库」的裁决不进字形库，上面那份就
     # 没有它——但字是定了的，文本采信不能丢。见 `feedback/lookup.human_chars`。
     from ..feedback.lookup import human_chars
@@ -76,9 +85,13 @@ def prepare_verdicts(ctx, page, *, self):
     human_nochar: dict = {}    # 同格更晚的无字人裁（图形／非字），按 u 绑后的现格号（human_by_u 开时；CV4 12-02，史記 22:83:7:9a）
     ai_veto: dict = {}         # 同格最新一条是 AI 判「不对」（level=ai 的 not_a_char）的格（CV4 12-21，字貫册3 单横错放；`_ai_veto_pass` 退回待审）
     seed_cells: dict = {}      # 现役字是冷启动种子的格（不算人裁，provenance=seed；CV4 12-14，GM3 口径 A）
+    human_voided: dict = {}    # 因字形库撤下／改标标记而作废的格人裁（CV4 12-22，人裁与库刻例冲突）
+    human_at: dict = {}        # 现役格人裁的时刻
     human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True),
-                               skipped=human_skip, nochar=human_nochar, seeds=seed_cells, ai_veto=ai_veto, **_sfr)
-                   if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, seeds=seed_cells, ai_veto=ai_veto, **_sfr)
+                               skipped=human_skip, nochar=human_nochar, seeds=seed_cells, ai_veto=ai_veto,
+                               voided=human_voided, human_at=human_at, **_sfr)
+                   if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, seeds=seed_cells, ai_veto=ai_veto,
+                                                                                voided=human_voided, human_at=human_at, **_sfr)
                    if p.use_human_verdicts else {})
     # 只管格号变了的：原编号仍是现格号的，排除名单（按事件原编号记）照旧命中，结果与改前相同
     human_nochar = {k: h for k, h in human_nochar.items() if k != h.get("orig")}
@@ -98,6 +111,23 @@ def prepare_verdicts(ctx, page, *, self):
             del human_lost[k]
         for k in [k for k in human_lost if k in human_shapes or k in human_texts]:
             del human_lost[k]
+        # 格人裁 ≠ 字形库里同一刻例的人裁字（CV4 2026-12-22，全唐文104:50:1:21 格人裁「訏」被库 relabel「訝」的撤下标记作废、产物放了库里的「訝」）：
+        # 两条人裁冲突、又证明不了后一条是针对这格改的 → 退待审（复用 `_human_unbound_pass`，entry 带 conflict 标记，库刻例走 human 通道的也降）。
+        # ① 格人裁被标记作废、库里另有人裁字；② 格人裁仍有效、但库刻例比它晚入库且字不同。码位归一按本册 vmap（只差码位的不算冲突）。
+        if human_shapes:
+            adm_at = _human_admitted_at(p.db_path)
+            for k, lib in human_shapes.items():
+                if k in human_texts:
+                    ev_ch, ev_at = human_texts[k], (human_at.get(k) or {})
+                    if not ev_at or not adm_at.get(k) or str(adm_at[k]) <= str(ev_at.get("ts") or "")[:19]:
+                        continue                  # 格人裁更晚（或库刻例时刻读不到）：后到覆盖，不算冲突
+                    why, ev_id = "lib_later", ev_at.get("event")
+                elif k in human_voided:
+                    ev_ch, ev_id, why = human_voided[k]["char"], human_voided[k]["event"], "stale_voided"
+                else:
+                    continue
+                if ev_ch and lib and vmap.semantic(ev_ch) != vmap.semantic(lib):
+                    human_lost[k] = {"char": ev_ch, "status": f"lib_conflict:{why}", "event": ev_id, "conflict": True, "other": lib}
 
     evict_rv: dict = {}
     if p.use_human_verdicts:
