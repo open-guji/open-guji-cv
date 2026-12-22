@@ -3,7 +3,10 @@
 裁决数据不进 seed_admit 指纹（见 `SeedAdmitStep.code_deps` 里 lookup／bindings 那段注释），新写一条定字裁定后，
 `--from char_decide` 重放这一页仍判「新鲜」跳过、产物与旧包逐字节相同（康熙 03 p12，任务 #29125）。这里在跳过处补一道**只警告**：
 本页有晚于产物写入时间、而产物里还没吃进的定字裁定，就报出来，提示要 `--force`。不动指纹、不改产物、不判过期；
-不进 `code_deps`（改它不动指纹）。由 engine 经 `core.stale_hooks` 回调，core 不 import 本模块。
+不进 `code_deps`（改它不动指纹）。
+
+**警告行文案是接口**：manager 按日志行解析（行首「[stale_rulings] <步> p<页>:」、「晚于这页产物」、「另有 N 条…未判」、「读裁定失败，本册警告不可用」，
+文案在 `core/engine._warn_skipped` 与本模块 `_rulings_by_page`），改前先通知 GM2；测试锁了原文。由 engine 经 `core.stale_hooks` 回调，core 不 import 本模块。
 
 判「真没吃进」不只比时间：事件晚于产物时间之后，再看产物里该格的现状——
 定字（confirm／seg_defect 带字）：产物该格已放行且字相同＝吃进了；图形／非字／破损／无法识别：产物该格未放行（带 excluded 等）＝吃进了。
