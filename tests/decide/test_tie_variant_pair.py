@@ -26,6 +26,7 @@ def test_variant_pair_not_same_group_near(a, b):
 
 def test_near_pairs_unchanged():
     assert _same_group_near("王", "主") and _same_group_near("大", "太") and _same_group_near("傳", "傅")
+    assert not _same_group_near("千", "干") and not _same_group_near("日", "曰")      # 文意组仍排除
 
 
 @pytest.mark.parametrize("a,b", VARIANT_PAIRS)

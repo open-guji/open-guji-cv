@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- 文意组排除（2026-12-22，CV4，v0.12.3 补丁线 v0.12.13 用；CV3 三国志 tiegap-ab 文意判：16:107:2:9 千→干 放错、02:53:3:5b 同类）：`align_ref._same_group_near`（`lib_gate_near` 判同组）与 `seed_admit_pick.tie_to_ref`（`match_ref_tie_gap`）判「同字组」时，两字同属 `groups.wenyi` 文意组（千干、日曰、未末、己已巳 等）一律不算同组——文意组按上下文判，不凭库平分／库饱和让位给整理本。这两个开关本身仍缺省关（关时逐字节不变）；**指纹变更：align_ref 起过期**（`code_deps` 补登 `groups.wenyi`，不登 code_equiv）。测试 `test_lib_gate_near_excludes_wenyi_group_pairs`、`test_tie_to_ref_excludes_wenyi_group_pairs`；原 lib_gate_near 测试千干对改用大／太（非文意组）。
+
 - 异体对不当同组（2026-12-22，CV4，v0.12.3 补丁线 v0.12.13 用；CV3 全唐文 063 小测：`match_ref_tie_gap`／`lib_gate_near` 把库首位的刻形换成整理本字，眞→真、𠕋→冊 等丢刻形；三国志 741／汉书 1,408／后汉书 71 格签名命中，抽样 20 格里取整理本字 9 错 11 对）：`seed_admit_pick.tie_to_ref` 与 `align_ref._same_group_near` 判同组只认形近（near）类，异体（variant）对不算；`tie_to_ref` 遇「库首位与整理本字互为异体、cov 差≤gap」不再让位，改标 `guard=variant_tie`（非 KNOWN_GUARDS，下游当硬护栏），收尾 `seed_admit_cell` 在所有通道之后把它退待审（`doubts` 记 `variant_tie`，人裁不动；待审原因落 near_form_guard 兜底）——两边都不自动放，不取库首位、不取整理本字。两开关本身仍只在组层／书层开了才生效，关时逐字节不变；已开的册放→审，无审→放。**指纹变更：align_ref 起过期**（出过 v0.1 的册重算时一并改正）。测试 `tests/decide/test_tie_variant_pair.py`（眞真、𠕋冊、歲嵗、淸清 等异体对＋整页回放对照）。
 
 ## [0.12.3] - 2026-12-21
