@@ -231,11 +231,13 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
     if p.follow_ref or p.follow_ref_seen or p._follow_variants():
         # 5a' follow_ref（升＋改字）：照录整理本的异体对
         d_fr = _follow_ref_pass(p, out, mmap, amap, _coord_refs(ctx, page, coord_cache), dmap,
-                                vmap if p._follow_variants() else None, _follow_ref_rival_hook(ctx))
+                                vmap if p._follow_variants() else None, _follow_ref_rival_hook(ctx),
+                                canon=ctx.book.canonical_char if ctx.book.codepoints else None)
         n_auto += d_fr
         n_review -= d_fr
     # 5a'' edge_pair（升）：库首位与整理本是边表自动认的同词异形对 → 暂归一放常见形
-    d_ep = _edge_pair_pass(p, out, mmap, amap, _coord_refs(ctx, page, coord_cache), dmap)
+    d_ep = _edge_pair_pass(p, out, mmap, amap, _coord_refs(ctx, page, coord_cache), dmap,
+                           canon=ctx.book.canonical_char if ctx.book.codepoints else None)
     n_auto += d_ep
     n_review -= d_ep
     if p._rt_rank() >= 1 or p.ref_lib_coord:

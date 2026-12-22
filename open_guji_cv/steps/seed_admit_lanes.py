@@ -795,7 +795,7 @@ def seen_pair_decide(*, admit: bool, channel, char, doubts, ref, cands, verdict,
 
 
 def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, dmap: dict,
-                     vmap=None, rival_hook=None) -> int:
+                     vmap=None, rival_hook=None, canon=None) -> int:
     """照录整理本的异体对（`follow_ref`）。→ 新放行格数（改字的格不计数）。判据见 `follow_ref_decide`。
     `vmap` 给了（`follow_ref_variants`）：表里没有的整理本字，与本格字（已放行字／库首位）同义异体的也按一对处理。
     `rival_hook`：书级钩子 `follow_ref_hooks.rival_skip`（缺省 None＝不调），只对待审格调，见该模块。"""
@@ -858,7 +858,8 @@ def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, co
                                     guard=getattr(m, "guard", None), ctx_char=getattr(d, "char", None), rules=here,
                                     cov_min=cov_min, gap_min=gap_min,
                                     allow_occluded=True, rival_skip=skip)
-            if via == "variants" and p.ref_variants_follow_off and act in ("fix", "admit"):
+            if via == "variants" and p.ref_variants_follow_off and act in ("fix", "admit") \
+                    and not (canon and canon(ref) == canon(here[ref])):       # 书层码位表同码（說説）：最后统一成一个码位，不算两形不一致
                 # 试验开关：异体对不因参校本好就取整理本形。两形不一致 → 不照录、不放；已放行的退待审（doubt variant_tie），不换成另一个字。
                 if act == "fix":
                     _demote(rec, "variant_tie")
@@ -884,7 +885,7 @@ def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, co
     return n
 
 
-def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, dmap: dict) -> int:
+def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, dmap: dict, canon=None) -> int:
     """异体边表自动暂归一（`edge_pair`）。→ 新放行格数。判据＝`follow_ref_decide`（待审格一支），对子由 `edge_pairs.is_auto_pair` 认。"""
     from ..groups.edge_pairs import is_auto_pair, pair_to, seam_pair
     n = 0
@@ -921,7 +922,8 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
                 continue
             to = top if p.edge_pair_to == "lib" else ref if p.edge_pair_to == "ref" else pair_to(ref, top, lib_top=top)
             follow = False
-            if p.ref_variants_follow_off and p.edge_pair_to == "freq" and p.edge_pair_follow_ref and p.follow_ref_variants and to != ref:
+            if p.ref_variants_follow_off and p.edge_pair_to == "freq" and p.edge_pair_follow_ref and p.follow_ref_variants and to != ref \
+                    and not (canon and canon(ref) == canon(top)):
                 continue                               # 试验开关：两形不一致不放（不照录参校本、也不按字频换形），留待审
             if p.edge_pair_to == "freq" and p.edge_pair_follow_ref and p.follow_ref_variants and to != ref:
                 # 照录参校本异体的书：放整理本字（与 follow_ref 同源判据同一结果），不按字频换形（脉经 糓→穀，CV4 12-12）。
