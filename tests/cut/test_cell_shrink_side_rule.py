@@ -98,6 +98,36 @@ def test_lost_bar_ignores_frame_bar_in_guard():
     assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=2.0)) == (30, 60)
 
 
+def test_lost_bar_bar_merged_with_far_vline_still_bar():
+    """横条与框外左侧竖线连成一大块（外接框又宽又高，不扁）：只看框内形状，仍是横条（脉经 1:47:4:head:1 管线二值图，MJ 12-21）。"""
+    g = np.full((900, 1900), 255, np.uint8)
+    g[40:80, 30:60] = 0                                   # 字
+    g[40:200, 66:69] = 0                                  # 界行
+    g[30:38, 0:1500] = 0                                  # 版框上横条（宽）
+    g[30:900, 0:4] = 0                                    # 左侧竖线，与横条相连成 L 形大块
+    ink = g < 128
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    box = (28, 31, 70, 85)
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=0)) != (30, 60)
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=2.0)) == (30, 60)
+
+
+def test_lost_bar_slanted_bar_partial_bite_still_bar():
+    """页有倾斜：横条斜着只在框上沿咬进一小段（每行盖不满半个框宽，框内共几十像素）——仍是横条（脉经 1:47:4:head:1 管线二值图，MJ 12-21）。"""
+    g = np.full((900, 1900), 255, np.uint8)
+    g[40:80, 30:60] = 0                                   # 字
+    g[40:200, 66:69] = 0                                  # 界行
+    for xx in range(0, 340):                              # 斜横条：下沿到框内（x 28~70）只低到 y=31→28，咬进上沿(y0=28) 4→0 行
+        bot = 34 - int(xx * 0.1)
+        g[max(0, bot - 8):bot + 1, xx] = 0
+    g[:, 0:4] = 0
+    ink = g < 128
+    _, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    box = (28, 28, 70, 85)
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=0)) != (30, 60)
+    assert side_rule_trim_box(ink, lab, st, box, SideRuleTrimParams(lost_bar=2.0)) == (30, 60)
+
+
 def test_lost_bar_tall_wide_stroke_is_not_bar():
     """邻字的长撇捺：外接框宽≥2×框宽但不扁（高≥宽/2），不算横条——不能被掩掉后让保护／贴墨判成别的结果（全上古 010 p170:10:3）。"""
     g = np.full((300, 1900), 255, np.uint8)

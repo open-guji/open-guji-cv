@@ -309,6 +309,17 @@ def rule_cols_extend(lab: np.ndarray, st: np.ndarray, l: int, cx0: int, cx1: int
     return max(up, down) >= need
 
 
+def _is_frame_bar_in_box(mask: np.ndarray, bh: int, bw: int) -> bool:
+    """块在框**内**的部分是不是版框横条咬进来的几行：框内只占贴着上沿或下沿的连续几行（跨度 ≤ 0.3 框高）。
+    只看框内形状——横条常与旁边竖线连成一大块（外接框又宽又高）、页有倾斜时框内只咬到一小段，都不影响；
+    邻字的长撇捺在框里贯穿大半框高，不贴沿成带（脉经 1:47:4:head:1、全上古 010 p170:10:3）。"""
+    rows = np.nonzero(mask.any(1))[0]
+    if rows.size == 0:
+        return False
+    r0, r1 = int(rows[0]), int(rows[-1])
+    return (r0 == 0 or r1 == bh - 1) and (r1 - r0 + 1) <= 0.3 * bh
+
+
 def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tuple[int, int, int, int],
                        p: SideRuleTrimParams) -> tuple[int, int] | None:
     """字框左右边带进的界行／版框竖线：收到线的内沿再贴墨。
@@ -358,7 +369,7 @@ def side_rule_trim_box(ink: np.ndarray, lab: np.ndarray, st: np.ndarray, box: tu
     m = ink[y0:y1, nx0:nx1].astype(np.uint8)
     wide_ids: list = []
     if p.lost_bar > 0:                                   # 宽横条（版框上下横条）咬进框沿的几行：不撑框、不算丢墨
-        wide_ids = [int(l) for l in np.unique(sub) if l and st[l][2] >= p.lost_bar * bw and st[l][2] >= 2 * st[l][3]]  # 宽且扁（宽≥2×高）：邻字的长撇捺也宽但不扁，不算横条（全上古 010 p170:10:3）
+        wide_ids = [int(l) for l in np.unique(sub) if l and st[l][2] >= p.lost_bar * bw and _is_frame_bar_in_box(sub == l, bh, bw)]
         if wide_ids:
             m = (m.astype(bool) & ~np.isin(lab[y0:y1, nx0:nx1], wide_ids)).astype(np.uint8)
     n, _, cst, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
