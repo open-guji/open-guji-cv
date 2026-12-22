@@ -14,6 +14,7 @@ from ..clustering.exclusions import excluded_ids
 from ..clustering.variants import VariantMap
 from ..products.kinds.recog import ColumnAdmit, PageAlignRef, PageDecision, PageMatch, PageOcr
 from ..clustering.col_order import last_col
+from ..utils.cellkey import split_slot
 from ..utils.jiazhu_order import sort_by_reading
 from ..variant_ledger import BookLedger
 from ..core.step import RunContext
@@ -76,6 +77,37 @@ def lib_event_conflicts(human_shapes: dict, human_texts: dict, human_voided: dic
     return drop, lost
 
 
+def restore_unsupported(restored: dict, ref_of: dict, top_of: dict, semantic) -> dict:
+    """放回的格人裁（本来被机器改标作废，见 `lookup._voided`）再核一道（CV4 12-22，史記01:70:6:3：人裁「郎」绑错了位，图和原句都是「部」）。→ `{格: lost 条目}`，这些格不放回、退待审。
+
+    放回的条件：人裁字与**现在这格**的整理本对位字（`ref_of`）一致；或与库首位（`top_of`）一致、且相邻两三格的整理本对位字里没有这个字（否则人裁多半落在邻格）。
+    两样都对不上＝人裁很可能绑到别的格，不放回。`semantic(c)` 把字归到本册码位表／异体表的语义字形。"""
+    out: dict = {}
+    for k, r in restored.items():
+        ch = r["char"]
+        ref = (ref_of.get(k) or (None,))[0]
+        if ref and semantic(ch) == semantic(ref):
+            continue
+        top = top_of.get(k)
+        near = False
+        v, _, rest = k.partition(":")
+        pg, _, tail = rest.partition(":")
+        col, _, slot = tail.partition(":")
+        sp = split_slot(slot)
+        if sp:
+            for d in (-2, -1, 1, 2):
+                nk = f"{v}:{pg}:{col}:{sp[0] + d}{sp[1]}"
+                nr = (ref_of.get(nk) or (None,))[0]
+                if nr and semantic(ch) == semantic(nr):
+                    near = True
+                    break
+        if top and semantic(ch) == semantic(top) and not near:
+            continue
+        out[k] = {"char": ch, "status": "restore_unsupported:" + ("neighbor_has_it" if near else "no_agree"),
+                  "event": r["event"], "ts": r["ts"], "conflict": True, "other": ref or top or ""}
+    return out
+
+
 def prepare_verdicts(ctx, page, *, self):
     """页准备（一）：页级参数（无参照页／准确度）、字形变体表、人裁与排除名单、撤库回放表；返回后面各段要用的局部状态。
 
@@ -133,11 +165,12 @@ def prepare_verdicts(ctx, page, *, self):
     seed_cells: dict = {}      # 现役字是冷启动种子的格（不算人裁，provenance=seed；CV4 12-14，GM3 口径 A）
     human_voided: dict = {}    # 因字形库撤下／改标标记而作废的格人裁（CV4 12-22，人裁与库刻例冲突）
     human_at: dict = {}        # 现役格人裁的时刻
+    human_restored: dict = {}  # 本来被机器规则改标作废、现在放回的格人裁（再核一道，见 `restore_unsupported`）
     human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True),
                                skipped=human_skip, nochar=human_nochar, seeds=seed_cells, ai_veto=ai_veto,
-                               voided=human_voided, human_at=human_at, **_sfr)
+                               voided=human_voided, human_at=human_at, restored=human_restored, **_sfr)
                    if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, seeds=seed_cells, ai_veto=ai_veto,
-                                                                                voided=human_voided, human_at=human_at, **_sfr)
+                                                                                voided=human_voided, human_at=human_at, restored=human_restored, **_sfr)
                    if p.use_human_verdicts else {})
     # 只管格号变了的：原编号仍是现格号的，排除名单（按事件原编号记）照旧命中，结果与改前相同
     human_nochar = {k: h for k, h in human_nochar.items() if k != h.get("orig")}
@@ -170,6 +203,25 @@ def prepare_verdicts(ctx, page, *, self):
             for k in _drop:
                 human_shapes.pop(k, None)
             human_lost.update(_lib_conf)
+
+    if human_restored and p.use_human_verdicts:
+        _rest_pg = {k: r for k, r in human_restored.items() if k in human_texts and k.split(":")[1:2] == [str(page)]}
+        if _rest_pg:
+            _ref_of = _align(ctx, page)
+            _top_of = {}
+            try:
+                _pm = ctx.product("glyph_match", page)
+                _top_of = {r.id: next((c for c, _v in (r.candidates or ()) if c), None)
+                           for cc in _pm.columns if cc.ok for r in cc.chars}
+            except Exception:
+                _top_of = {}
+            _bad = restore_unsupported(_rest_pg, _ref_of, _top_of, vmap.semantic)
+            if _bad:
+                _log.info("seed_admit p%s: 放回的格人裁对不上现格（整理本／库首位都不是人裁字）%d 格退待审：%s", page, len(_bad),
+                          "；".join(f"{k}「{b['char']}」" for k, b in _bad.items()))
+            for k, b in _bad.items():
+                human_texts.pop(k, None)
+                human_lost[k] = b
 
     evict_rv: dict = {}
     if p.use_human_verdicts:

@@ -643,7 +643,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 stale_follow_rename: bool = False, skipped: dict[str, dict] | None = None,
                 nochar: dict[str, dict] | None = None, seeds: dict[str, dict] | None = None,
                 ai_veto: dict[str, dict] | None = None, voided: dict[str, dict] | None = None,
-                human_at: dict[str, dict] | None = None) -> dict[str, str]:
+                human_at: dict[str, dict] | None = None, restored: dict[str, dict] | None = None) -> dict[str, str]:
     """人在定字台上定过的字 → `{裸 id: 字}`，同一位**后到覆盖**。
 
     只有字形（2026-09-26 取消读法）。唯一的例外是**老事件**里的 己/已/巳：当时允许「看着像 X、
@@ -838,7 +838,9 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             continue
         # 撤下标记可以只到日（human_stale_20260917）或到分钟（human_stale_20260925T0712，同一天撤了又重裁时要用）；
         # 库内审阅撤库／改标留的只作废被撤刻例原来那个字（2026-11-18，`stale_human_rules`）
-        if _voided(rules.get(e.target.key), e.ts, _shape_forms(p["shape"]), relabel_to, machine_relabel):
+        _rr = rules.get(e.target.key)
+        _was_void = bool(machine_relabel) and restored is not None and _voided(_rr, e.ts, _shape_forms(p["shape"]), relabel_to)
+        if _voided(_rr, e.ts, _shape_forms(p["shape"]), relabel_to, machine_relabel):
             if voided is not None:
                 vk = e.target.key
                 if bind:
@@ -902,6 +904,11 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         ai_veto_at.pop(key, None)        # 更晚的钉／人裁盖过 AI 否决
         if human_at is not None and not seed and (not levels_on or lv_of.get(key) == "human"):
             human_at[key] = {"ts": e.ts, "event": e.id}
+        if restored is not None:             # 本来要被机器改标作废、现在放回的格人裁（`seed_admit_prep.restore_unsupported` 再核一道）；更晚的事件盖过就不算
+            if _was_void:
+                restored[key] = {"char": ch, "ts": e.ts, "event": e.id, "orig": e.target.key}
+            else:
+                restored.pop(key, None)
     if bind and n_bound[0] >= 20 and n_bound[1] * 2 > n_bound[0]:
         # 产物缺失（本机没有 row_segment 等、绑定表算不出现役格）会让整册人裁全判绑丢、静默返回近空：人裁保护悄悄失效（SJ 12-14 05–14 册）
         _logger.warning("human_chars(%s)：%d 条定字事件里 %d 条没绑上现格（超过一半）——多半是本机缺这册的切分产物（row_segment／cells），"

@@ -1517,11 +1517,31 @@ class Engine:
             gc.collect()
             gc.freeze()
         try:
-            with ProcessPoolExecutor(max_workers=jobs, initializer=_parallel_worker_init,
-                                     initargs=initargs) as ex:
-                futs = [ex.submit(_parallel_worker, pg) for pg in todo]
-                for fut in as_completed(futs):
-                    any_failed |= land(*fut.result())
+            # worker 被杀（多半是 OOM，`BrokenProcessPool`）：已落盘的页留着，没落的页减半进程数重来，
+            # 到 1 就在主进程串行补完，不让整单作废（2026-12-22，史記 01 #30657、全唐文 001 #30599 两单）。
+            # 产物与进程数无关（计算在子进程、落盘在主进程），只是慢一些；主进程照常写 perf／manifest。
+            from concurrent.futures.process import BrokenProcessPool
+            while todo:
+                landed: set[int] = set()
+                if jobs <= 1:
+                    for pg in todo:
+                        any_failed |= land(*_serial_page(step, self.ctx, pg))
+                    break
+                try:
+                    with ProcessPoolExecutor(max_workers=jobs, initializer=_parallel_worker_init,
+                                             initargs=initargs) as ex:
+                        futs = {ex.submit(_parallel_worker, pg): pg for pg in todo}
+                        for fut in as_completed(futs):
+                            any_failed |= land(*fut.result())
+                            landed.add(futs[fut])
+                    break
+                except BrokenProcessPool:
+                    todo = [pg for pg in todo if pg not in landed]
+                    new_jobs = max(1, jobs // 2)
+                    self.log(f"⚠ {sid}：有 worker 进程被杀（多半是内存不够），已落盘 {len(landed)} 页；"
+                             f"剩 {len(todo)} 页改用 {new_jobs} 进程重跑"
+                             + ("（主进程串行）" if new_jobs == 1 else ""))
+                    jobs = new_jobs
         finally:
             if warm_first(step):
                 import gc
@@ -1727,6 +1747,20 @@ def _trace_page_error(step, page) -> None:
         import traceback
         print(f"--- {getattr(step, 'id', step)} p{page} traceback ---", file=sys.stderr)
         traceback.print_exc()
+
+
+def _serial_page(step, ctx, page: int) -> tuple[int, dict | None, str | None, float, dict]:
+    """worker 都被杀、降到 1 个进程时在主进程补跑一页：与 `_parallel_worker` 同形的返回值，交给同一个 `land`
+    （同 `warm_first` 在主进程先跑的那一页）。"""
+    t0 = time.time()
+    rec = _perf.PageRec()
+    try:
+        with _perf.page_scope(rec):
+            products = step.run_page(ctx, page)
+        return page, products, None, time.time() - t0, rec.to_dict()
+    except Exception as e:  # noqa: BLE001 —— 一页失败不拖垮整批
+        _trace_page_error(step, page)
+        return page, None, f"{type(e).__name__}: {e}", time.time() - t0, rec.to_dict()
 
 
 def _parallel_worker(page: int) -> tuple[int, dict | None, str | None, float, dict]:

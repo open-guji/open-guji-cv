@@ -35,6 +35,7 @@
 """
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 
 
@@ -239,3 +240,53 @@ def noref_cols(norm: list[tuple], window: str, ops: list[tuple], *, anchor_min: 
     for i, (col, *_rest) in enumerate(norm):
         by_col.setdefault(col, []).append(i)
     return sorted(c for c, ix in by_col.items() if sum(i in inside for i in ix) >= col_frac * len(ix))
+
+
+# ── 固定署名行（fixed_lines，CV4 2026-12-22）─────────────────────────────────────────────────────────────
+@functools.lru_cache(maxsize=1)
+def fixed_lines_table() -> tuple[str, ...]:
+    """`config/dicts/fixed_lines.txt`：卷首固定文字（如全上古文每卷首的「烏程嚴可均校輯」），一行一句，`#` 注释。"""
+    from ..cv_root import cv_root
+    p = cv_root() / "config" / "dicts" / "fixed_lines.txt"
+    if not p.exists():
+        return ()
+    return tuple(ln.split("\t")[0].strip() for ln in p.read_text(encoding="utf-8").splitlines()
+                 if ln.strip() and not ln.startswith("#"))
+
+
+def fixed_line_cells(slots, have: set, book: str, page: int, lines, *, min_same: int = 4):
+    """列首读字与某句固定文字对得上 ≥`min_same` 个、且对上的格一个对位字都没有 → [(格号, 固定文字该位的字, 读字)]。
+
+    `slots`＝`slots_from_evidence` 的 (列, slot, sub, 读字)；只看正文整格（sub 空），按 slot 序取列首 len(句)+2 格，
+    与固定文字做 difflib 序列对齐（不是按位置硬对）：equal 段的格、以及两侧各只有 1 字的 replace 段（读错一字，如烏读鳥）写对位字；
+    少一格（读不出／漏切）后面的格不错位、多一格（多切）多出的格不写、长度不等的 replace 段整段弃权。纯函数。"""
+    import difflib
+    cols: dict[int, list] = {}
+    for col, slot, sub, ch in slots:
+        if not sub:
+            cols.setdefault(col, []).append((slot, ch))
+    out = []
+    for col, cells in cols.items():
+        cells.sort()
+        for ph in lines:
+            n = len(ph)
+            if min_same <= 0 or min_same > n or len(cells) < min_same:
+                continue
+            head = cells[: n + 2]
+            sm = difflib.SequenceMatcher(None, "".join(ch for _, ch in head), ph, autojunk=False)
+            pairs = []
+            same = 0
+            for tag, i1, i2, j1, j2 in sm.get_opcodes():
+                if tag == "equal":
+                    same += i2 - i1
+                    pairs += [(i1 + k, j1 + k) for k in range(i2 - i1)]
+                elif tag == "replace" and i2 - i1 == 1 and j2 - j1 == 1:
+                    pairs.append((i1, j1))
+            if same < min_same:
+                continue
+            got = [(f"{book}:{page}:{col}:{head[i][0]}", ph[j], head[i][1]) for i, j in pairs]
+            if any(g[0] in have for g in got):
+                continue
+            out += got
+            break
+    return out

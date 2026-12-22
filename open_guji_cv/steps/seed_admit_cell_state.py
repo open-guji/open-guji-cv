@@ -713,8 +713,7 @@ def _seg_box_pass(ctx: RunContext, page: int, out: list, kinds,
 #: 回放：字貫坏格拦 148/206，真字误拦 1/201；其余五本 3,758 格误拦 13（0.35%）。本侧不足 4 格的不判（中位数不稳）。
 FLAT_BAR_CHARS = "一二三丁"
 FLAT_BAR_THIN_H, FLAT_BAR_END_H, FLAT_BAR_NARROW_W, FLAT_BAR_LONG_AR, FLAT_BAR_MIN_LANE = 0.10, 0.15, 0.6, 9.0, 4
-#: thick_bar（CV4 2026-12-22，001 无整理本字的 context 放行 233 格看图：22 格页下缘黑条／边线被放成「一」，全错）：只判**文意（context）通道放行、
-#: 又没有整理本字（文字对位／坐标对位都没有）**的格——这类格没有任何字形或整理本背书。宽高比 >2.5 且墨比 ≥0.4：真「一」（字形／整理本通道放行的 3,333 格）
+#: thick_bar（CV4 2026-12-22，001 无整理本字的 context 放行 233 格看图：22 格页下缘黑条／边线被放成「一」，全错；同书无整理本字的 group_flow／match_solo 又有 10 格同型，全错）：只判**没有整理本字（文字对位／坐标对位都没有）的放行**格（非人裁的任何通道）——这类格没有整理本背书。宽高比 >2.5 且墨比 ≥0.4：真「一」（字形／整理本通道放行的 3,333 格）
 #: 宽高比中位数 4.6、墨比 95% 分位 0.40（≥0.4 仅 6%），黑条墨比中位数 0.52（18/21 ≥0.4）。有整理本字的格不判（整理本同意的「一」是真的）。
 FLAT_BAR_THICK_AR, FLAT_BAR_THICK_INK = 2.5, 0.4
 
@@ -778,7 +777,7 @@ def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_
         ci = ctx.product("char_index", page)
     except Exception:                     # noqa: BLE001
         return 0
-    thick = {rec.id for col in out for rec in (col.chars or []) if rec.id in cand and rec.channel == "context"}
+    thick = {rec.id for col in out for rec in (col.chars or []) if rec.id in cand and rec.channel}     # 非人裁的任何通道（cand 已排除人裁）：无整理本字的放行都没有对位背书
     if thick:
         try:
             ar = ctx.product("align_ref", page)

@@ -536,6 +536,13 @@ class AlignRefParams(BaseModel):
     缺省开：没写或写 true 的册参数哈希不变，写 false 才进 dump。依赖 `gap_hint` 同一套锚；`gap_hint` 关时本项仍独立生效。"""
     gap_noref_ratio: int = 3
     """`gap_noref`：参校窗口字数 ≤ 载体格数／该值才算参校没有这段。"""
+    fixed_lines: bool = False
+    """卷首固定署名行当对位参照（2026-12-22，CV4，全上古文每卷首的「烏程嚴可均校輯」，001 约 4 行、002 4 行、004 7 行，参校本没有这行、读字又差——烏被读成鳥／焉／馬、輯读成輻／韓）：
+    `config/dicts/fixed_lines.txt` 列了固定文字；某列列首 len(句) 个正文格读字与它按位置对上 ≥`fixed_line_min_same`、且这几格一个对位字都没有 → 这几格的对位字写成固定文字该位的字
+    （op 对上＝equal、对不上＝replace，`src=fixed_line`），跟整理本的通道照常过库形验证，读字错的格因 replace 留审、不放。不是「无整理本」：不转 ref_none_solo，不多放文意通道。
+    **缺省关**（CV0 12-22 定：属放宽——001/002/004 14 行 98 格 84 格审→放、12 格改字，单列一批；96 格核对页用户全部点过、零错后再定开不开）：关时不进参数 dump，写 true 才进。没有表里文字的册逐字节不变。"""
+    fixed_line_min_same: int = 4
+    """`fixed_lines`：列首读字与固定文字按位置至少对上几个。"""
     gap_anchor_min: int = 4
     """`gap_hint`：缺口区两侧贴身 equal 至少几字才信位置对应。"""
     gap_max_len: int = 80
@@ -842,6 +849,11 @@ class AlignRefParams(BaseModel):
                 d.pop("gap_noref_ratio", None)
         elif isinstance(d, dict):
             d.pop("gap_noref_ratio", None)
+        if isinstance(d, dict) and not self.fixed_lines:        # 缺省关（CV0 12-22 定：单列一批，核对页用户点完零错再开）：关时不进 dump
+            d.pop("fixed_lines", None)
+            d.pop("fixed_line_min_same", None)
+        elif isinstance(d, dict) and d.get("fixed_line_min_same") == 4:
+            d.pop("fixed_line_min_same", None)
         if isinstance(d, dict) and self.gap_hint:
             d.pop("gap_hint", None)
             for k, dv in (("gap_anchor_min", 4), ("gap_max_len", 80)):
@@ -1173,6 +1185,8 @@ class AlignRefStep(Step):
             self._page_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if p.fuzzy_replace and "align_ref" in out:
             self._fuzzy_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
+        if p.fixed_lines and "align_ref" in out:
+            self._fixed_lines(ctx, p, page, out["align_ref"])
         if (p.gap_hint or p.gap_noref) and "align_ref" in out:
             self._gap_hint(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if getattr(p, "fill_fingerprint", "") and "align_ref" in out and out["align_ref"].coord:
@@ -1180,6 +1194,25 @@ class AlignRefStep(Step):
             fills = [(src, *_fill_text(str(reference_path(f)))) for src, f in fill_refs(ctx.book)]
             attach_ref_fill(out["align_ref"], [x for x in fills if x[1]])
         return out
+
+    def _fixed_lines(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
+        """`fixed_lines`：卷首固定署名行（`align_ref_fuzzy.fixed_line_cells`）→ 追加对位字。"""
+        from . import align_ref_fuzzy as Z
+        lines = Z.fixed_lines_table()
+        if not lines:
+            return
+        match: PageMatch | None = _opt(ctx, "glyph_match", page)
+        if match is None:
+            return
+        slots = slots_from_evidence(match, None, None)
+        have = {c.id for c in ar.chars} | {c.id for c in ar.coord}
+        got = Z.fixed_line_cells(slots, have, ctx.book.id, page, lines, min_same=p.fixed_line_min_same)
+        got = [g for g in got if int(g[0].split(":")[2]) not in set(ar.none_cols)]       # 册配置声明无参照的列照旧（人写的优先）
+        if not got:
+            return
+        new = [AlignRec(id=cid, col=int(cid.split(":")[2]), slot=int(cid.split(":")[3]), sub=None, align_char=rc,
+                        align_op="equal" if rc == mc else "replace", ref_run=len(got), src="fixed_line") for cid, rc, mc in got]
+        ar.chars = sorted([*ar.chars, *new], key=lambda c: (c.col, c.slot, c.sub or ""))
 
     def _gap_hint(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
         """`gap_hint`：等长缺口区按位置给参校字提示（`align_ref_fuzzy.gap_hints`）。只写 `ref_hint`／`cell_ref_kind`，不写 `chars`。"""
