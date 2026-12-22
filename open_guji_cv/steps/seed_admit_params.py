@@ -1096,7 +1096,7 @@ class SeedAdmitParams(BaseModel):
     ai_pin_second_evidence: bool = True
     """AI 钉第二证据闸（CV4 2026-12-22，CV0 授权；脉经册3／4／5／6 真实重放 AI 钉受切分／字形闸管后退审 14 格，看图 14/14 钉错）。
     缺省**开**（关写 `false`；缺省不进参数 dump）。人裁通道里 `evidence.pin_level=ai` 的格（level=ai 的 confirm 钉），钉字不是库首位／整理本对位字／坐标对位字
-    （归一后相同也算：`VariantMap.semantic`、登记异体对）就退回待审（`_ai_pin_second_pass`，在 AI 否决闸之后）；整格半格同口径。
+    （归一后相同才算：`VariantMap.semantic`、登记异体对；己已巳、日曰等文意字组不豁免）就退回待审（`_ai_pin_second_pass`，在 AI 否决闸之后）；整格半格同口径。
     人裁（human）、级别未知、种子不动。待审原因 X02（`vision_flag`），疑问码 `ai_pin_alone`。"""
     tall_cell_veto: bool = True
     """并格闸（CV4 2026-12-22，CV2 高格候选 349 格：真并 142，仍在放行 16 格＝一格里是两个字、整理本对位只给其中一个）。

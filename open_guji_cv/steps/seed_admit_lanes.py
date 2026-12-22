@@ -559,23 +559,19 @@ def _ai_pin_second_pass(ctx: RunContext, page: int, out: list, mmap: dict, amap:
     不看库、不看整理本。脉经册3／4／5／6 真实重放，经切分／字形闸挡下的 14 个 AI 钉格看图 14/14 是钉错（空格被钉成字、字被钉成别的字）。
     本闸：AI 钉的字**没有任何第二证据**就退回待审——第二证据＝库首位字、整理本对位字（`amap`）、坐标对位字（`coord`）三者之一与钉字相同，
     或归一后相同（`VariantMap.semantic` 同、或登记异体对 `is_variant_pair`；码位归一批如 SJ-歸一／sui-revert 因此不误退）；
-    钉字与证据字同属文意字组（己已巳、日曰等）也算有证据（AI 文意钉本是这类格的正路）。整格半格（带 a／b）同口径，不另设条件。
+    己已巳、日曰等文意字组**不豁免**：脉经 5:22:6:2（图上是「陽」）、5:54:4:14（空格）两个 AI 钉「己」，库首位已／整理本巳也都是错位带来的，放行全错。整格半格（带 a／b）同口径，不另设条件。
     **只管 `pin_level=="ai"`**：用户亲手点的、标注页点选、会员票（`human`）、级别未知（`library`／无字段）、种子（`seed`）一律不动。
     待审原因沿用 X02「看图觉得不对」（`vision_flag`，不新增原因码），疑问码 `ai_pin_alone`，`evidence.ai_pin_alone={char, lib, ref, coord}`。
     退回后的格不当人裁、不进排除名单：人审能放回。"""
     from .seed_admit_pick import is_variant_pair
-    from ..groups import wenyi as _wy
     n = 0
     hits: list[str] = []
-    wy = [set(cs) for cs in _wy.groups().values()]
 
     def _same(a: str, b: str) -> bool:
         if not a or not b:
             return False
         if a == b:
             return True
-        if (a in _JYS and b in _JYS) or any(a in cs and b in cs for cs in wy):
-            return True            # 己已巳、日曰等按文意判的字组：AI 文意钉本就是这类格的正路，不在本闸管（形近错放归「拦住三史异体对和己已巳」线）
         if vmap is not None and vmap.semantic(a) == vmap.semantic(b):
             return True
         return is_variant_pair(a, b)

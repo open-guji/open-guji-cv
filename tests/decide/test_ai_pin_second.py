@@ -60,6 +60,6 @@ def test_half_cell_same_rule():
     assert _run([r]) == 1
 
 
-def test_wenyi_group_pair_counts_as_evidence():
-    r = _rec(1, "己", "ai")
-    assert _run([r], mmap={r.id: _m("已")}, amap={r.id: ("巳", "equal")}) == 0 and r.admit
+def test_wenyi_group_pair_not_exempt():
+    r = _rec(1, "己", "ai")      # 脉经 5:22:6:2：钉己、库首位已、整理本巳，图上是陽——文意字组不当证据
+    assert _run([r], mmap={r.id: _m("已")}, amap={r.id: ("巳", "equal")}) == 1 and not r.admit
