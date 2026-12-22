@@ -52,6 +52,9 @@ def _roster_pages(ctx) -> list[int]:
     return list(_expand_pages(list(rp))) if rp else []
 
 
+#: 整页被拒时列窗墨占比中位 ≥ 此值就点旗 page_rejected_with_ink（正文页约 0.10–0.15，空栏页 <0.01）
+REJECT_INK_FLAG = 0.03
+
 class ColumnGeometryParams(BaseModel):
     expected_cols: int | None = None    # None = Book.expected_cols
     expected_cols_pages: dict[int, int] = {}
@@ -393,6 +396,23 @@ class ColumnGeometryStep(Step):
                             f"把测出来的 period_prior 写进 books/{ctx.book.id}.yaml")
                 ref_w = float(statistics.median(band_ws)) if band_ws else None
         page_ok = not page_reject
+        if (not page_ok and cols and page_type_gate.page_type_policy != "skip"
+                and not any(r.startswith(("page_type_skip", "column_count")) for r in page_reject)):
+            # **整页被拒但原图有墨**（2026-12-22 CV2，汉书 14:141、三国志 13:58／18:30）：页级先验定不出（界行探偏、列窗宽度异常列占多数）→ 整页 0 格，
+            # 下游只看到「页级未过 L1」，空页与有字页混在一起悄悄进包。这里量列图墨占比，≥ 阈值就在页旗里点明「不是空页」。
+            try:
+                fr = []
+                for c in cols:
+                    im_ = ctx.image("column_image", column_key(page, c.col))
+                    b0_, b1_ = int(c.band[0]), int(c.band[1])
+                    sub_ = im_[:, max(0, b0_):max(b0_ + 1, b1_)]
+                    fr.append(float((sub_ < p.ink_threshold).mean()) if sub_.size else 0.0)
+                if fr and float(np.median(fr)) >= REJECT_INK_FLAG:
+                    page_flags.append(
+                        f"page_rejected_with_ink：整页被闸拒（{page_reject[0]}），但原图有墨（列窗墨占比中位 {float(np.median(fr)):.3f}），"
+                        f"不是空页，整页 0 格；多半是界行探偏（列数／列宽对不上），查 border_detect 竖线或册配置 expected_cols_pages／vline_overrides")
+            except Exception:  # noqa: BLE001 —— 告警是附带的，量不出不挡闸
+                pass
 
         # **顶格列也要 top_slack**（2026-09-03 加）。原先只有 `raised`（Step1 探到
         # 抬头**框**、版框有台阶）的列才给，可这批书里更常见的是**版框平齐、字从
