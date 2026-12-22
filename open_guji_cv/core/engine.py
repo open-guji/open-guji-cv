@@ -688,7 +688,7 @@ class Engine:
             seen = self.__dict__.setdefault("_warn_err_logged", set())
             if step.spec.id not in seen:
                 seen.add(step.spec.id)
-                self.log(f"  ⚠ [stale_rulings] 读裁定失败，本册警告不可用：{type(ex).__name__}")
+                self.log(f"  ⚠ [stale_rulings] 读裁定失败，本册警告不可用：{type(ex).__name__}")   # 接口文案，见下
             return
         hits = [h for h in got or [] if not h.get("unjudged")]
         unj = [h for h in got or [] if h.get("unjudged")]
@@ -702,7 +702,8 @@ class Engine:
         head = (f"{len(hits)} 条晚于这页产物的定字裁定没进产物（最新 {max(str(h.get('ts')) for h in hits)}，如 {eg}）"
                 if hits else "没有可判的晚于产物的裁定")
         tail = f"；另有 {len(unj)} 条晚于产物的裁定格号对不上（重切或按 u 绑），未判" if unj else ""
-        # 行首关键字 `[stale_rulings]` 是给机器认的稳定标记（manager 交单预检／decide_noop 认它）；后面是给人看的
+        # **接口文案（manager 按此解析日志行，改前先通知 GM2）**：行首「⚠ [stale_rulings] <步> p<页>:」、
+        # 「晚于这页产物」、「另有 N 条…未判」、「读裁定失败，本册警告不可用」；测试 tests/decide/test_char_decide_ruling_warn.py 锁了原文。
         self.log(f"  ⚠ [stale_rulings] {step.spec.id} p{page}: {head}{tail}；跳过照旧，要吃进请 --force"
                  f"（仅限本机已有的裁定：没 guji db pull 的看不到）")
 

@@ -157,3 +157,29 @@ def test_event_read_failure_logged(tmp_path, monkeypatch, caplog):
         assert W.newer_rulings(e, NS(spec=NS(id="char_decide")), 12, T0) == []
         W.newer_rulings(e, NS(spec=NS(id="char_decide")), 13, T0)
     assert sum("读裁定失败" in r.message for r in caplog.records) == 1       # 缓存住空表：一册只打一次
+
+
+def test_log_wording_is_interface(tmp_path, monkeypatch, caplog):
+    """manager（GM2）按这几段原文解析日志行：改文案前要先通知 GM2。"""
+    import re
+    e, st = _eng(tmp_path, monkeypatch, [_ev("3:12:1:13b", _AI_NEI, ts=NEW), _ev("3:12:2:5", _AI_NEI, ts=NEW, seq=2)],
+                 [_rec("3:12:1:13b", True, "丙")])
+    lines: list[str] = []
+    e.log = lines.append
+    Engine._warn_skipped(e, st, 12, NS(ts=T0), RunReport(book="3", pipeline="p", steps=["char_decide"], pages=[12]))
+    assert re.match(r"^  ⚠ \[stale_rulings\] char_decide p12: ", lines[0])
+    assert "条晚于这页产物的定字裁定没进产物" in lines[0] and "；另有 1 条晚于产物的裁定格号对不上（重切或按 u 绑），未判" in lines[0]
+    assert "要吃进请 --force" in lines[0]
+    # 读失败（引擎层）
+    def boom(*a):
+        raise RuntimeError("x")
+    monkeypatch.setitem(stale_hooks._WARN, "char_decide", boom)
+    out: list[str] = []
+    Engine._warn_skipped(NS(log=out.append), NS(spec=NS(id="char_decide")), 12, NS(ts=T0),
+                         RunReport(book="3", pipeline="p", steps=["char_decide"], pages=[12]))
+    assert out == ["  ⚠ [stale_rulings] 读裁定失败，本册警告不可用：RuntimeError"]
+    # 读失败（事件层）
+    monkeypatch.setattr("open_guji_cv.feedback.events.EventLog", lambda *a, **k: (_ for _ in ()).throw(OSError("bad")))
+    with caplog.at_level("WARNING"):
+        W.newer_rulings(NS(book=NS(id="3"), store=NS(read_raw=lambda *a: {})), NS(spec=NS(id="char_decide")), 12, T0)
+    assert any(r.message == "[stale_rulings] 读裁定失败，本册警告不可用：OSError" for r in caplog.records)
