@@ -270,3 +270,15 @@ def test_voided_and_human_at_reported(tmp_path):
     assert got == {"vol01:4:1:5": "文"}
     assert voided == {"vol01:4:1:3": {"char": "訏", "ts": "2026-11-13T23:10:25Z", "event": old.id}}
     assert human_at == {"vol01:4:1:5": {"ts": "2026-11-14T01:00:00Z", "event": live.id}}
+
+
+def test_voided_ignores_machine_relabel():
+    """机器规则改标（auto_rule）不作废用户的格人裁；用户自己在控制台改标照旧作废（CV0 12-22，史記 06:63:2:8「所」→库改「戸」）。"""
+    from open_guji_cv.feedback.lookup import _voided
+    rules = [("20261128T2000", {"event": "evt_m"})]
+    relabel_to = {"evt_m": "戸"}
+    assert _voided(rules, "2026-10-31T20:13:00Z", ("所",), relabel_to) is True               # 旧行为：作废
+    assert _voided(rules, "2026-10-31T20:13:00Z", ("所",), relabel_to, frozenset({"evt_m"})) is False
+    assert _voided(rules, "2026-10-31T20:13:00Z", ("戸",), relabel_to, frozenset({"evt_m"})) is False
+    rules_u = [("20261202T1114", {"event": "evt_u"})]
+    assert _voided(rules_u, "2026-10-28T23:17:00Z", ("東",), {"evt_u": "束"}, frozenset({"evt_m"})) is True

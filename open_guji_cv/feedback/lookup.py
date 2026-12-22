@@ -564,7 +564,7 @@ def _minute(ts: str) -> str:
     return "".join(c for c in ts[:16] if c not in "-:")
 
 
-def _voided(rules, ts: str, shapes: tuple[str, ...], relabel_to: dict[str, str]) -> bool:
+def _voided(rules, ts: str, shapes: tuple[str, ...], relabel_to: dict[str, str], machine_relabel=frozenset()) -> bool:
     """事件（时刻 `ts`、字形 `shapes`）是否被撤下标记作废，见 `stale_human_rules`。"""
     if not rules:
         return False
@@ -578,6 +578,8 @@ def _voided(rules, ts: str, shapes: tuple[str, ...], relabel_to: dict[str, str])
             if scope["evicted"] & set(shapes):
                 return True
             continue
+        if (scope.get("event") or "") in machine_relabel:
+            continue                     # 机器规则改标（auto_rule 批，事后回填成 human）不作废用户的格人裁（CV0 12-22 16:55Z，史記 06:63:2:8「所」、02:61:1:8a「沌」）
         new = relabel_to.get(scope.get("event") or "")
         if not new or new not in shapes:
             return True                  # 改标的新字取不到：照旧作废；人裁就是新字：不作废
@@ -759,6 +761,9 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     # 库内审阅改标的新字（`stale_human_rules` 的 relabel 范围用）
     relabel_to = {e.id: str((e.payload or {}).get("char") or "") for e in evs
                   if e.kind == "glyph_audit" and (e.payload or {}).get("v") == "relabel"}
+    machine_relabel = frozenset(e.id for e in evs if e.kind == "glyph_audit" and (e.payload or {}).get("v") == "relabel"
+                                and (str((e.payload or {}).get("source") or "").endswith("auto_rule")
+                                     or str(getattr(e, "batch", "") or "").startswith(("selfcheck-", "H-auto-"))))
     if bind:
         from .bindings import strict_enabled
         if strict_enabled():
@@ -833,7 +838,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             continue
         # 撤下标记可以只到日（human_stale_20260917）或到分钟（human_stale_20260925T0712，同一天撤了又重裁时要用）；
         # 库内审阅撤库／改标留的只作废被撤刻例原来那个字（2026-11-18，`stale_human_rules`）
-        if _voided(rules.get(e.target.key), e.ts, _shape_forms(p["shape"]), relabel_to):
+        if _voided(rules.get(e.target.key), e.ts, _shape_forms(p["shape"]), relabel_to, machine_relabel):
             if voided is not None:
                 vk = e.target.key
                 if bind:
