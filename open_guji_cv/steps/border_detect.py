@@ -21,6 +21,18 @@ from dataclasses import replace
 from pydantic import BaseModel, Field, model_serializer
 
 from ..core.book import _expand_pages
+
+
+def _cover_pages(ctx) -> set[int]:
+    """册配置 `page_kinds.cover` 点名的书衣／封面／封底／全空叶页号（没写＝空集）。`bottom_bar_reslope` 不动这些页的下框：
+    它们没有正文，下框无处可对，粗条也未必是版框（全上古文 002 p1、p168 书衣被挪 164px，CV0 12-22）。"""
+    v = (getattr(ctx.book, "page_kinds", None) or {}).get("cover")
+    if not isinstance(v, (list, tuple)):
+        return set()
+    try:
+        return set(_expand_pages(list(v)))
+    except Exception:
+        return set()
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.borders import Borders
@@ -580,7 +592,8 @@ class BorderDetectParams(BaseModel):
     bottom_bar_reslope: bool = True
     """下框落在粗黑条（几十 px 厚）上时，线贴条上沿、倾角按条重拟（`impl/keben/border.reslope_bottom_to_bar`，2026-12-20，CV1）：
     粗条上联合搜索倾角几乎不定，半高宽评分偏爱极端倾角（全上古文 005:30 slope 0.031，真条约 0.015），线一头切进条里、一头离条很远，
-    条落进列内成末格。人给了下框不走。缺省关、关时不进参数 dump，产物逐字节不变。"""
+    条落进列内成末格。人给了下框不走；册配置 `page_kinds.cover` 点名的书衣／封面／空叶页也不动（12-22）。2026-12-21 起缺省开；关写 false，缺省开不进参数 dump。
+    验证：全上古文 005 前 60 页 46 页下框变（线从粗条中间／下沿到条上沿＝朝字内边，符合粗框标内边口径），row_segment 比对 10 列全是改善或中性；002、023 各 83 页变，抽 9 页叠图同向；全唐文 10 页金标下框 p95 +1.9px。"""
     bottom_open_edge: bool = True
     """界行竖线越过下框线一直通到图底（图在这页下边截断，真下框不在图里）就把下框挪到图底（`impl/keben/border.open_bottom_edge`，2026-12-16，CV2）：
     没有下框条时下框只能取带里最强的峰（字密度峰、字间隙），认在字当中，每列丢末 2–3 字、格位表整体错位（新唐书 12 p30 等 19 页）。
@@ -778,7 +791,7 @@ class BorderDetectStep(Step):
                                   **({"head_raise_notch": True} if p.head_raise_notch else {}),
                                   **({"head_raise_fit": True} if p.head_raise_fit else {}),
                                   **({"bottom_open_edge": True} if p.bottom_open_edge else {}),
-                                  **({"bottom_bar_reslope": True} if p.bottom_bar_reslope else {}),
+                                  **({"bottom_bar_reslope": True} if p.bottom_bar_reslope and page not in _cover_pages(ctx) else {}),
                                   **({"outer_scale": True} if p.outer_scale else {}),
                                   **({"top_snap_bar": True} if p.top_snap_bar else {}),
                                   **({"head_raise_pretrack": True} if p.head_raise_pretrack and p.vline_track else {}),
