@@ -122,3 +122,42 @@ def test_marks_cells_pass_the_generic_manual_cells_check(tmp_path):
     it["history"][0]["ts"] = "2026-12-22T00:00:00Z"
     f.write_text(json.dumps(it, ensure_ascii=False) + "\n", encoding="utf-8")
     assert lookup.check_manual_cells(f) == []
+
+
+def test_page_pins_token_follows_pin_edits_and_only_touches_pinned_pages(tmp_path, monkeypatch):
+    """钉子增、改、删，涉及页的指纹摘要跟着变（cell_cut 因此过期重切），没钉的页永远 None；col_pins 关着引擎不加键。"""
+    from open_guji_cv.core.engine import _page_tokens
+    from open_guji_cv.core.step import STEPS
+    from open_guji_cv.core import free_pins_token as free_pins
+    from open_guji_cv.feedback import lookup
+    from open_guji_cv.gold.item import GoldItem
+    from open_guji_cv.gold.store import verdict_store
+    from open_guji_cv.steps.cell_cut import CellCutParams
+    monkeypatch.setenv("GUJI_VERDICTS_DIR", str(tmp_path))
+    free_pins._CACHE.clear()
+
+    def put(page, cells):
+        verdict_store().upsert(lookup.MANUAL_CELLS_SHARD, [GoldItem.model_validate(
+            {"id": f"b1:{page}:2", "anchor": {"book": "b1", "page": page, "col": 2},
+             "expected": {"layout": "free", "cells": cells}, "label_origin": "consensus"})], why="t")
+    assert free_pins.page_pins_token("b1", 5) is None
+    put(5, CELLS)
+    t1 = free_pins.page_pins_token("b1", 5)
+    assert t1 and free_pins.page_pins_token("b1", 6) is None
+    moved = [dict(c, y1=c["y1"] + 3) if c["slot"] == 1 else c for c in CELLS]
+    put(5, moved)
+    t2 = free_pins.page_pins_token("b1", 5)
+    assert t2 and t2 != t1                                    # 改一个界：摘要变
+    put(6, CELLS)
+    assert free_pins.page_pins_token("b1", 5) == t2           # 别页加钉：本页摘要不变
+    book = type("B", (), {"id": "b1"})()
+    st = STEPS["cell_cut"]
+    assert _page_tokens(st, book, 5, CellCutParams(col_pins=True))["free_pins"] == t2
+    assert "free_pins" not in _page_tokens(st, book, 5, CellCutParams())     # 开关关着：指纹逐位不变
+    assert "free_pins" not in _page_tokens(st, book, 7, CellCutParams(col_pins=True))   # 没钉的页不变
+
+
+def test_free_pins_token_shard_matches_lookup():
+    from open_guji_cv.core import free_pins_token
+    from open_guji_cv.feedback import lookup
+    assert free_pins_token.SHARD == lookup.MANUAL_CELLS_SHARD
