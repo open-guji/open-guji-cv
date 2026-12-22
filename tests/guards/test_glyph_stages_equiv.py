@@ -23,8 +23,8 @@ def test_current_stages_code_maps_to_registered_old():
     """2026-12-06 并入 ids_whole／ids_parts／ids_segment：新合算键登记换算回并入前的值，各书不过期。
     冻结值 fbced2ad… 是 1afa3a39 之前的历史值，现算的合算值要换算到它。"""
     mods = gs.STAGES_CODE_MODS
-    # 2026-12-22 zh 移出 㑹（registry.json、DATA_SHA、FAMILIES）是真改动，开 stages 的册该合算码段会变，不登等价；链上的历史根仍由下一条守
-    assert gs._code_sha(*mods) in {"fbced2adde554dc7", gs.composite_hash(mods, gs._read_module)[:16]}
+    assert gs._code_sha(*mods) == "fbced2adde554dc7"
+    assert gs._code_sha(*mods) != gs.composite_hash(mods, gs._read_module)[:16]
 
 
 def test_frozen_history_of_old_stages_key():

@@ -98,7 +98,7 @@ def test_image_methods_without_patch_are_pending():
     assert M.BARS.run(_inp("ts")).why == "abstain:no_patch"
     assert M.RY_SHAPE.needs_patch and not M.CTX.needs_patch and not M.FREQ.needs_patch
     assert GROUPS["jiao"].flow.needs_patch and not GROUPS["jys"].flow.needs_patch
-    assert GROUPS["zh"].flow.needs_patch            # zh 文意之外还有字形路 ids
+    assert GROUPS["zh"].flow.needs_patch            # 两段判第二段有 IDS
 
 
 def test_composite_crop_equals_registered_region(monkeypatch):
@@ -186,7 +186,7 @@ def test_ctx_glyph2_groups():
         assert SPECS[g].whole == "hog" and SPECS[g].clean and SPECS[g].min_margin >= 0.4, g
     assert "ids" not in GROUPS["xz"].flow.solvers and "ids" in GROUPS["xz"].flow.form_solvers
     assert SPECS["xz"].min_class == 20
-    assert not GROUPS["zh"].flow.families           # 2026-12-22 起 zh 没有族内两段（㑹 移出）
+    assert "ids" not in GROUPS["zh"].flow.form_solvers
     assert "wxs" not in GLYPH2 and "dt" not in GLYPH2
 
 
