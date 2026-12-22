@@ -1623,7 +1623,8 @@ class Engine:
                          ("rev_moved", "网站票 u 已移格、跟着 u 走到现格再放行"),
                          ("rev_no_ledger", "网站票没有身份账、页表 rev 判据照旧不采信"),
                          ("rev_u_gone", "网站票的 u 在身份账现行版里查不到、不采信"),
-                         ("rev_u_multi", "网站票的 u 在身份账现行版里落在多格、不采信")):
+                         ("rev_u_multi", "网站票的 u 在身份账现行版里落在多格、不采信"),
+                         ("rev_excluded_page", "排除页（source_rev_compat_exclude_pages）上的无 rev 人裁、不补锚不采信")):
             hd = rep.get(st)
             if hd:
                 self.log(f"  ⚠ [册名按数值认] {title}：" + "；".join(f"{a}→{b} {c[0]} 条（{'、'.join(c[2][:5])}{'…' if len(c[2]) > 5 else ''}）" for (a, b), c in sorted(hd.items())))
