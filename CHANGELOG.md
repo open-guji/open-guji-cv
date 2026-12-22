@@ -85,6 +85,7 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+- **v0.12.15 已知问题补记（12-22 20:25Z，CV2 查因，协调者定不挡）**：41f945647 夹注切割代价项把切线挪进字中部，后汉书 09:50:2:20b「滅」框顶被削；后汉书 09＋三国志 03 共 3,222 列只此 1 列真退步。修法进版面批（CV2）：加「新线不许挪进字内」守卫，后汉书 09、三国志 03、史記 01 两臂回归。后汉书 09 落册前这一列由后汉书线手钉。
 
 - PATCH（12-22，CV3，表格页大列号读口，**指纹无变更**）：`core/spec.py` 单位键与 `products/alt_view.py` 补丁键的列号放宽到 2–6 位（可解析 `p0012c110105s3`）；表格列号常量与拆解放 `core/table_cols.py`（`TABLE_COL_BASE`、`is_table_col`、`table_col_parts`），`clustering/ids.py` 再导出，`table_cut` 改从 core 取；`reading_order_key(cid, col_rank=None)` 加可选名次，`page_col_rank/order_columns` 按版面位置排半文半表页；无表格列的页逐位同旧。
 

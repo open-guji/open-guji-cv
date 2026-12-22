@@ -53,7 +53,7 @@ def decide_freshness(base: str) -> list[str]:
     import requests
     books = ",".join(f"'{b}'" for b in DECIDE_BOOKS)
     benches = ",".join(f"'{b}'" for b in DECIDE_BENCH)
-    r = requests.post("https://data.open-guji.com/v1/sql", timeout=60, headers={"Authorization": "Bearer " + tok},
+    r = requests.post("https://data.open-guji.com/v1/sql", timeout=60, headers={"Authorization": "Bearer " + tok, "x-guji-src": "cv0/release_reports"},
                       json={"query": {"sql": f"SELECT run_id, book, bench, cv, published_at FROM bench_runs WHERE book IN ({books}) "
                                              f"AND bench IN ({benches}) AND status IN ('ok', 'regressed') "
                                              f"ORDER BY published_at", "params": []}})
@@ -67,7 +67,7 @@ def decide_freshness(base: str) -> list[str]:
     bad = set()
     if cand:
         ids = ",".join("'" + i.replace("'", "''") + "'" for i in cand[-200:])
-        r2 = requests.post("https://data.open-guji.com/v1/sql", timeout=60, headers={"Authorization": "Bearer " + tok},
+        r2 = requests.post("https://data.open-guji.com/v1/sql", timeout=60, headers={"Authorization": "Bearer " + tok, "x-guji-src": "cv0/release_reports"},
                            json={"query": {"sql": f"SELECT run_id, json_extract(result, '$.comparable.ok') ok FROM bench_runs "
                                                   f"WHERE run_id IN ({ids})", "params": []}})
         r2.raise_for_status()
