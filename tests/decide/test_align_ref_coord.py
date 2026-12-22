@@ -533,3 +533,22 @@ def test_ref_hint_records_dp_cells_without_glyph_evidence_and_changes_nothing_el
 def test_ref_hint_off_not_in_params_dump():
     assert "coord_ref_hint" not in AlignRefParams(corpus="x").model_dump()     # 缺省开（12-21）：缺省不进 dump
     assert AlignRefParams(corpus="x", coord_ref_hint=False).model_dump()["coord_ref_hint"] is False
+
+
+def test_parse_lines_left_only_note_has_empty_a():
+    """`<|左行…>`（guji-markdown 左行单行小注，2026-12-22）：每个单元 a 空、b 是字，读序仍是左行从上到下。"""
+    (ln,) = C.parse_lines("甲乙<|左行一二>丙")
+    assert [(u.kind, u.a, u.b) for u in ln.units] == [
+        ("c", "甲", ""), ("c", "乙", ""), ("n", "", "左"), ("n", "", "行"), ("n", "", "一"), ("n", "", "二"), ("c", "丙", "")]
+    assert ln.text == "甲乙左行一二丙"
+
+
+def test_agree_does_not_count_empty_a_against_empty_carrier():
+    """整理本 a 空（左行单行小注）时，没有 a 的格单元不因「空＝空」白得一分；b 对上才记 1，a 非空照旧。"""
+    u_left = C.CellUnit("n", 3, 3.0, {"b": "x:1:1:3b"}, {"b": "行"})
+    assert C._agree(u_left, C.Unit("n", "", "行")) == 1
+    assert C._agree(u_left, C.Unit("n", "", "字")) == 0          # 以前 a 空＝空会得 1
+    u_ab = C.CellUnit("n", 3, 3.0, {"a": "x:1:1:3a", "b": "x:1:1:3b"}, {"a": "右", "b": "左"})
+    assert C._agree(u_ab, C.Unit("n", "右", "左")) == 2 and C._agree(u_ab, C.Unit("n", "右", "")) == 1
+    assert C._dp_score(u_left, C.Unit("n", "", "字"), None) == 0.0
+    assert C._dp_score(u_left, C.Unit("n", "", "行"), None) == 1.0
