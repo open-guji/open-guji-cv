@@ -70,6 +70,13 @@ class BorderDetectGateParams(BaseModel):
     `params: {border_detect_gate: {table_pages: ["8-163"]}}`。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。
     年表以后怎么切、怎么对位见 ai-team `domain/CV/新书登记/史记文渊阁/年表方案.md`。"""
 
+    table_grid: bool = False
+    """表格页出格窗口（CV1 2026-12-22；doc/formats/table_grid.md，CV0 12-22 定稿）：开着时，`table_pages`（册配置 `page_kinds.table`）
+    点名的页除照旧记页型 `table`、整页跳过外，另在 manifest 里带 `table_grid`（线检出的竖线、带、横线、格四边形，右上原点），
+    供第二期的格内切字用。线检失败（无版框、异常）时这页照旧整页跳过，并记页旗 `table_grid_failed` 进待审。
+    缺省关，关时不进参数 dump、manifest 不出 `table_grid` 键，产物与加字段前逐字节相同。只认 `page_kinds`，不自动认表页。
+    `table_cols`（按列点名）暂不处理（第二期）。"""
+
     cover_pages: list[int | str] = []
     """册配置点名的书衣／封面页（SJ 建议，2026-11-04）：不论页型规则判成什么，一律记页型 `cover`、整页跳过
     （reject `page_type_skip`），manifest 记 flag `page_type_cover`；网站按页型 `cover` 出占位（同自动判出的封面）。
@@ -104,8 +111,28 @@ class BorderDetectGateParams(BaseModel):
             d.pop("table_pages", None)
         if isinstance(d, dict) and not self.cover_pages:
             d.pop("cover_pages", None)
+        if isinstance(d, dict) and not self.table_grid:
+            d.pop("table_grid", None)
         return d
 
+
+
+def _table_grid_of(raw, flags: list[str]) -> dict | None:
+    """表格页线检（`impl/table/grid`）。失败（无版框、异常）返回 None 并往 flags 记 `table_grid_failed`——
+    这页照旧整页跳过，但不许静默：旗进待审清单（CV0 合审 A3）。`declared=True`：表册页上没有 table 带时整条带出 band。"""
+    import numpy as np
+    from ..impl.table.grid import export
+    g = np.asarray(raw)
+    g = g if g.ndim == 2 else g.mean(axis=2)
+    try:
+        tg = export(g.astype(np.uint8), declared=True)
+    except Exception as ex:  # noqa: BLE001 —— 线检异常不能拖垮整页，记旗即可
+        flags.append(f"table_grid_failed：线检异常 {type(ex).__name__}，这页照旧整页跳过")
+        return None
+    if tg.get("error"):
+        flags.append(f"table_grid_failed：{tg['error']}，这页照旧整页跳过")
+        return None
+    return tg
 
 
 def _full_grid(b: Borders, raw, width_tol: float, line_cover: float) -> bool:
@@ -301,8 +328,12 @@ class BorderDetectGateStep(Step):
                 flags.append(f"outer_frame_missing：{side}外框没探到，已按书级 outer_gap "
                              f"估到 {abs(off):.0f}px（只作位置提示，不算探到）")
 
+        table_grid = None
+        if p.table_grid and table_from:
+            table_grid = _table_grid_of(raw, flags)
         return {"border_detect_gate_manifest": BorderDetectGateManifest(
             page=page, admitted=not reject, reject=reject, flags=flags,
+            table_grid=table_grid,
             n_cols=n_cols, expected_cols=expected,
             bend_w80_max=b.bend_w80_max,
             top_outer_offset=b.top_outer_offset, bottom_outer_offset=b.bottom_outer_offset,

@@ -1,0 +1,340 @@
+"""表格页格窗口 `table_grid`（CV1，2026-12-22；格式见 doc/formats/table_grid.md，缺省不接任何步骤）。
+
+做法：二值化 → 去粗笔画得细线掩膜（thin_mask）→ 剪切占有率峰找竖线（斜率容许，手绘线斜 0.5–1.5°）→ 竖线分带
+→ 带内找横线 → 横线连续率 `hrow` 判带是 table／body → 相邻横线与两侧竖线围成斜四边形格（右上原点）。
+声明页（`declared`）上没有 table 带时整条带出 `band`（稀疏虚线表）；band 带的虚线行间线按等间距整条检出。
+弱线（score<0.7 且贴小字基线）只留 `hl`、标 `weak`，不当格边界（判据见 `_weak_demote`）。
+
+坐标一律右上原点；写死像素按页宽 W／1788（`REF_W`）缩放（Sheldon 12-02）；占有率分箱 `BIN` 取参考页宽下的 40px，
+所有册页宽相近（~1788），未随页宽缩放。
+入口：`export(gray, declared=False)`，异常或无版框时返回带 `error` 的空结果（`page_suggest:"unknown"`），不抛。
+"""
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+HK=5
+PRESS=0.3
+ROWF=0.7
+CROSS=0.06
+HL_OPEN=60
+REF_W=1788   # 参考页宽（半页 894）；写死像素都按 W/REF_W 缩放（Sheldon 12-02）
+
+def binar(g):
+    lo=np.percentile(g,25); return (g<min(160.0,lo+(float(g.max())-lo)*0.5)).astype(np.uint8)
+
+def thin_mask(ink,k=8):
+    thick=cv2.dilate(cv2.erode(ink,np.ones((k,k),np.uint8)),np.ones((k+3,k+3),np.uint8))
+    return ink&(1-thick)
+
+SL=np.linspace(-0.025,0.025,34)
+BIN=40
+def occ_peaks(m,minocc,nms,band=3,mincount=2):
+    """沿 axis0 累计的『分箱占有率』峰。m: uint8(0/1)，线沿 axis0 延伸（竖线）。返回 [(pos@yc, slope, occ)]"""
+    H,W=m.shape; yc=H/2; mm=cv2.dilate(m,np.ones((1,band),np.uint8)); nb=H//BIN; res=[]
+    for s in SL:
+        M=np.float32([[1,-s,s*yc],[0,1,0]])
+        w=cv2.warpAffine(mm,M,(W,H),flags=cv2.INTER_NEAREST)[:nb*BIN]
+        occ=(w.reshape(nb,BIN,W).sum(1)>=mincount).mean(0)
+        pk=np.where((occ[1:-1]>=minocc)&(occ[1:-1]>=occ[:-2])&(occ[1:-1]>=occ[2:]))[0]+1
+        for x in pk: res.append((float(x),float(s),float(occ[x])))
+    out=[]
+    for x,s,f in sorted(res,key=lambda r:-r[2]):
+        if all(abs(x-o[0])>nms for o in out): out.append((x,s,f))
+    return sorted(out)
+
+def frame_rows(ink):
+    """版框上下沿：从页缘起第一条连续的粗框带（行墨密度>0.6，允许 ≤3 行空隙）；之后的整行横线（如表头分隔线）不算框。"""
+    H,W=ink.shape; d=ink[:,int(.1*W):int(.9*W)].mean(1)
+    def scan(rng):
+        started=False; end=None; gap=0
+        for y in rng:
+            if d[y]>0.6: started=True; end=y; gap=0
+            elif started:
+                gap+=1
+                if gap>3: break
+        return end
+    t=scan(range(int(.1*H))); b=scan(range(H-1,int(.9*H),-1))
+    return (t+1 if t is not None else 0)+4,(b if b is not None else H)-4
+def frame_cols(ink,ft,fb):
+    H,W=ink.shape; d=ink[ft+int(.1*(fb-ft)):fb-int(.1*(fb-ft)),:].mean(0)
+    l=0
+    for x in range(int(.15*W)):
+        if d[x]>0.6: l=x+1
+    r=W
+    for x in range(W-1,int(.85*W),-1):
+        if d[x]>0.6: r=x
+    return l+4,r-4
+def fill_gaps(thin,V,H,low=0.14,sc=lambda k:k):
+    xs=[v[0] for v in V]
+    if len(xs)<3: return V
+    gaps=np.diff(xs); pitch=float(np.median(gaps[gaps>120])) if (gaps>120).any() else None
+    if not pitch: return V
+    out=list(V)
+    for a,b in zip(V,V[1:]):
+        if b[0]-a[0]<1.5*pitch: continue
+        lo=int(a[0]+0.6*pitch); hi=int(b[0]-0.6*pitch)
+        if hi-lo<10: continue
+        pk=occ_peaks(thin[:,lo:hi],low,sc(10))
+        cand=sorted(pk,key=lambda r:-r[2])
+        for x,s,f in cand:
+            xx=x+lo
+            if all(abs(xx-o[0])>0.7*pitch for o in out): out.append((xx,s,f))
+    return sorted(out)
+def grid(g,vocc=0.5,hocc=0.55):
+    H,W=g.shape; S=W/REF_W; sc=lambda k:max(1,int(round(k*S))); ink=binar(g); thin=thin_mask(ink)
+    ft,fb=frame_rows(ink)
+    thv=cv2.morphologyEx(thin_mask(ink,8),cv2.MORPH_OPEN,np.ones((9,1),np.uint8))
+    thh=thin_mask(ink,5)|cv2.morphologyEx(thin_mask(ink,8),cv2.MORPH_OPEN,np.ones((1,sc(HL_OPEN)),np.uint8))
+    V=occ_peaks(thv[ft:fb],vocc,sc(10)); V=[v for v in V if v[2]>=vocc]
+    # 去重：相邻<60px 取占有率高者；去掉贴图边的
+    V.sort(); W2=[]
+    for v in V:
+        if W2 and v[0]-W2[-1][0]<sc(60):
+            if v[2]>W2[-1][2]: W2[-1]=v
+        else: W2.append(v)
+    V=[v for v in W2 if 2<v[0]<W-2]
+    V=[v for v in V if v[0]<W-60 or True]
+    V=fill_gaps(cv2.morphologyEx(thin_mask(ink,5),cv2.MORPH_OPEN,np.ones((9,1),np.uint8)),V,fb-ft,sc=sc)
+    TX=cv2.dilate(cv2.erode(ink,np.ones((9,9),np.uint8)),np.ones((25,25),np.uint8))
+    def vfrac(v):
+        ys=np.arange(ft,fb,4); xs=np.clip((v[0]+v[1]*(ys-ft-(fb-ft)/2)).astype(int),0,W-1); return float(TX[ys,xs].mean())
+    CORE=cv2.erode(ink,np.ones((5,5),np.uint8))
+    def pressed(v):
+        ys=np.arange(ft,fb,3); xs=np.clip((v[0]+v[1]*(ys-ft-(fb-ft)/2)).astype(int),14,W-15)
+        hit=0
+        for y,x in zip(ys,xs):
+            if CORE[y,x-12:x-5].any() or CORE[y,x+6:x+13].any(): hit+=1
+        return hit/len(ys)
+    def rowfrac(v):
+        ys=np.arange(ft,fb,2); xs=np.clip((v[0]+v[1]*(ys-ft-(fb-ft)/2)).astype(int),2,W-3)
+        return float(np.mean([ink[y,x-2:x+3].any() for y,x in zip(ys,xs)]))
+    V=[v for v in V if vfrac(v)<0.35 and pressed(v)<PRESS and rowfrac(v)>=ROWF]
+    fl,fr=frame_cols(ink,ft,fb); sl=float(np.median([v[1] for v in V])) if V else 0.0
+    thv5=cv2.morphologyEx(thin_mask(ink,5),cv2.MORPH_OPEN,np.ones((9,1),np.uint8))
+    for fx in (fl,fr):
+        if not any(abs(v[0]-fx)<sc(50) for v in V) and 2<fx<W-2:
+            # 页缘版心条：版心与表框之间常有一条虚竖线（离页缘 30–140·S px），带边界收到这条线，版心字不进带
+            inw=1 if fx<W/2 else -1
+            lo,hi=sorted((int(fx+inw*sc(30)),int(fx+inw*sc(140))))
+            pk=occ_peaks(thv5[ft:fb,max(0,lo):min(W,hi)],0.25,sc(10)) if hi>lo else []
+            pk=[p for p in pk if rowfrac((p[0]+max(0,lo),p[1],p[2]))>=0.5]
+            if pk:
+                x,sp,f=max(pk,key=lambda r:r[2])
+                if not any(abs(v[0]-(x+max(0,lo)))<sc(30) for v in V): V.append((float(x+max(0,lo)),sp,0.0))
+            else: V.append((float(fx),sl,0.0))
+    V.sort()
+    yc=(fb-ft)/2
+    vx=lambda v,y: v[0]+v[1]*(y-ft-yc)
+    strips=[]
+    for a,b in zip(V,V[1:]):
+        xa,xb=vx(a,(ft+fb)/2),vx(b,(ft+fb)/2)
+        if xb-xa<sc(150 if (a[2]==0.0 or b[2]==0.0) else 70): continue
+        x0=int(min(vx(a,ft),vx(a,fb))+8); x1=int(max(vx(b,ft),vx(b,fb))-8)
+        if x1-x0<sc(40): continue
+        sub=thh[ft:fb,x0:x1]
+        hp=occ_peaks(sub.T.copy(),hocc,14,mincount=2) if False else None
+        # 横线：转置后同法（线沿 axis0）
+        T=sub.T.copy()                      # shape (w,h)；线沿 axis1 → 转置使其沿 axis0？T 的 axis0=x，线(横)沿 x → 沿 axis0 ✓
+        pk=occ_peaks(T,hocc,sc(14))
+        def hfrac(p):
+            xs=np.arange(x0,x1,4); yy=np.clip((p[0]+ft+p[1]*(xs-x0-(x1-x0)/2)).astype(int),0,H-1); return float(TX[yy,xs].mean())
+        pk=[p for p in pk if hfrac(p)<0.35]
+        def cross(p):
+            xs=np.arange(x0,x1,2); yy=np.clip(np.round(p[0]+ft+p[1]*(xs-x0-(x1-x0)/2)).astype(int),10,H-11)
+            return float(np.mean([CORE[y-9:y-3,x].any() and CORE[y+4:y+10,x].any() for y,x in zip(yy,xs)]))
+        pk=[p for p in pk if p[2]>=0.85 or cross(p)<CROSS]
+        ys=[(p[0]+ft,p[1],p[2]) for p in pk]
+        strips.append({'x0':x0-8,'x1':x1+8,'ix0':x0,'ix1':x1,'a':a,'b':b,'hl':ys})
+    return g,(ft,fb),V,strips
+def hrow(ink,s,y,sl):
+    """横线沿线连续率：沿线每 2px 取列，线上下 ±2px 内有墨的列占比。真表线 0.8+，字笔画凑出的假线 <0.7。"""
+    x0,x1=s['ix0'],s['ix1']; xs=np.arange(x0,x1,2); yy=np.clip(np.round(y+sl*(xs-x0-(x1-x0)/2)).astype(int),3,ink.shape[0]-4)
+    return float(np.mean([ink[a-2:a+3,x].any() for a,x in zip(yy,xs)]))
+def strip_kinds(strips,ft,fb,ink):
+    """每带 table／body。sure＝带宽≥150·S、内部(离版框>120·S px，避开框线)有 ≥2 条 hrow≥0.75 的横线且这类线占内部线数 ≥25%；
+    页上有 sure 带时，max hrow≥0.7 的邻带也算 table（虚线表的弱带）；其余 body。S＝页宽/REF_W。10:36 这类正文页全 body。"""
+    S=ink.shape[1]/REF_W; m=int(round(120*S)); wmin=150*S; mx=[];sure=[]
+    for s in strips:
+        hs=[hrow(ink,s,y,sl) for y,sl,f in s['hl'] if ft+m<y<fb-m]
+        ns=sum(h>=0.75 for h in hs)
+        sure.append((s['ix1']-s['ix0'])>=wmin and ns>=2 and ns>=0.25*len(hs)); mx.append(max(hs) if hs else 0.0)
+    anysure=any(sure)
+    return ['table' if (sure[i] or (anysure and mx[i]>=0.7 and (strips[i]['ix1']-strips[i]['ix0'])>=wmin)) else 'body' for i in range(len(strips))]
+
+def _segs(flags,step,minlen=12):
+    out=[];st=None
+    for i,f in enumerate(flags):
+        if f and st is None: st=i
+        if (not f or i==len(flags)-1) and st is not None:
+            en=i if not f else i+1
+            if (en-st)*step>=minlen: out.append([st*step,en*step])
+            st=None
+    # 合并间隙<=12
+    m=[]
+    for s in out:
+        if m and s[0]-m[-1][1]<=12: m[-1][1]=s[1]
+        else: m.append(s)
+    return m
+
+def band_refine(ink,ft,fb,x0,x1,hl0):
+    """band 带的虚线行间分隔线：低阈值剪切占有率峰找淡线，按等间距规整（强峰定周期），缺的按周期补并标 interp。
+    少于 5 条强峰（occ≥0.3）或周期不稳时返回原 hl0。返回 [(y@带中心x, 斜率, score, interp)]。"""
+    H,W=ink.shape; S=W/REF_W; sc=lambda k:max(1,int(round(k*S)))
+    thh=thin_mask(ink,5)|cv2.morphologyEx(thin_mask(ink,8),cv2.MORPH_OPEN,np.ones((1,sc(HL_OPEN)),np.uint8))
+    m=np.ascontiguousarray(thh[ft:fb,x0:x1].T)
+    pk=[(y+ft,s,f) for y,s,f in occ_peaks(m,0.04,sc(12),band=3,mincount=2)]
+    strong=sorted(p for p in pk if p[2]>=0.3)
+    # 同一线的剪切别名只留 occ 最大
+    st=[]
+    for p in sorted(strong,key=lambda p:-p[2]):
+        if all(abs(p[0]-q[0])>sc(40) for q in st): st.append(p)
+    st.sort()
+    if len(st)<5: return hl0
+    d=[b[0]-a[0] for a,b in zip(st,st[1:])]; d0=float(np.median(d))
+    ks=[max(1,round(x/d0)) for x in d]
+    P=float(np.median([x/k for x,k in zip(d,ks) if k==1] or [d0]))
+    if sum(1 for x,k in zip(d,ks) if abs(x/k-P)<0.06*P)<0.7*len(d): return hl0
+    s0=float(np.median([p[1] for p in st]))
+    out=[]; y=st[0][0]
+    while y-P>=ft-P/2: y-=P            # 向上退到版框附近
+    while y<=fb:
+        if y>=ft:
+            cand=[p for p in pk if abs(p[0]-y)<=sc(14) and p[2]>=0.08]
+            if cand:
+                p=max(cand,key=lambda p:p[2]); out.append((p[0],p[1],p[2],False)); y=p[0]
+            else: out.append((y,s0,0.0,True))
+        y+=P
+    return out
+WEAK_T=0.7
+def _weak_demote(ink,hl,j,W,H):
+    """CV2 判据（12-22，89 条弱线逐条看图标定）：score<0.7 且（gap_rel<0.75 或 cross≥0.08）→ 降级为 hl 提示、不当格边界。
+    gap_rel＝线到相邻线最小距离÷本带线距中位数；cross＝沿线每 4px，线上方 5–12px 与下方 6–13px 都有墨的占比。像素按 W/REF_W 缩放。"""
+    S=W/REF_W; ys=[l["a"] for l in hl]; l=hl[j]
+    nb=[abs(ys[j]-ys[m]) for m in (j-1,j+1) if 0<=m<len(ys)]
+    rowh=float(np.median(np.diff(sorted(ys)))) if len(ys)>2 else 0.0
+    gap_rel=(min(nb)/rowh) if (nb and rowh) else 0.0
+    xt=np.arange(int(l["xr"][0]),int(l["xr"][1]),max(1,int(round(4*S)))); yy=np.round(l["a"]+l["b"]*(xt-l["xc"])).astype(int); xx=W-1-xt
+    a0,a1,b0,b1=[max(1,int(round(v*S))) for v in (5,12,6,13)]; m=a1+2
+    ok=(xx>=0)&(xx<W)&(yy>m)&(yy<H-m-b1); yy,xx=yy[ok],xx[ok]
+    cross=float(np.mean([ink[y-a1:y-a0,x].any() and ink[y+b0:y+b1,x].any() for y,x in zip(yy,xx)])) if len(yy) else 0.0
+    return gap_rel<0.75 or cross>=0.08
+def export(g,declared=False):
+    """declared＝本页已由 page_kinds 声明为表：页上没有 table 带时（稀疏虚线表）把每条带整条出 band，字不丢；
+    有 table 带的混合页里 body 带仍 body（正文列走原流程）。"""
+    try:
+        g,(ft,fb),V,strips=grid(g)
+    except Exception as ex:   # 封面页等：无版框/空图，稳妥返回空结果
+        return {"v":1,"error":"no_grid:"+type(ex).__name__,"strips":[],"vlines":[],"page_suggest":"unknown","ref_w":REF_W}
+    if fb-ft<500 or len(V)<2:
+        return {"v":1,"error":"no_grid","strips":[],"vlines":[],"page_suggest":"unknown","ref_w":REF_W}
+    H,W=g.shape; ink=binar(g); thin=thin_mask(ink,5)
+    thick=ink&(1-thin)
+    near=cv2.dilate(thin,np.ones((5,5),np.uint8))
+    yc=(fb-ft)/2
+    def xv(v,y): return v[0]+v[1]*(y-ft-yc)
+    TR=lambda x: float(W-1-x)
+    out={"v":1,"image_size":[W,H],"frame":[int(ft),int(fb)],"strips":[]}
+    nv=len(V)
+    for k,(a,b) in enumerate(zip(V,V[1:])):
+        pass
+    # 竖线 occ/w
+    def vline_info(v):
+        ys=np.arange(ft,fb,4); xs=np.clip(np.round(xv(v,ys)).astype(int),2,W-3)
+        flags=[bool(near[y,x]) for y,x in zip(ys,xs)]
+        ws=[]
+        for y,x in zip(ys[::6],xs[::6]):
+            if ink[y,x]:
+                l=x
+                while l>0 and ink[y,l-1]: l-=1
+                r=x
+                while r<W-1 and ink[y,r+1]: r+=1
+                ws.append(r-l+1)
+        segs=_segs(flags,4)
+        return {"a":TR(v[0]+0.0),"b":-float(v[1]),"yc":float(ft+yc),"w":float(np.median(ws)) if ws else None,
+                "occ":[[ft+s[0],ft+s[1]] for s in segs],"cover":round(float(np.mean(flags)),3)}
+    vi=[vline_info(v) for v in V]
+    out["vlines"]=vi
+    sidx=0
+    kinds=strip_kinds(strips,ft,fb,ink)
+    if declared and 'table' not in kinds: kinds=['band']*len(kinds)
+    for st,kd in zip(strips,kinds):
+        # 找该带对应的左右竖线下标
+        ia=min(range(nv),key=lambda i:abs(V[i][0]-st['a'][0])); ib=min(range(nv),key=lambda i:abs(V[i][0]-st['b'][0]))
+        x0,x1=st['ix0'],st['ix1']; wsub=x1-x0
+        hl=[]
+        hs_=[(y,s,f,False) for y,s,f in st['hl']]
+        if kd=='band': hs_=band_refine(ink,ft,fb,x0,x1,hs_)
+        for y,s,f,ip in sorted(hs_):
+            xs=np.arange(x0,x1,4); ys=np.clip(np.round(y+s*(xs-x0-wsub/2)).astype(int),2,H-3)
+            flags=[bool(near[yy,xx]) for yy,xx in zip(ys,xs)]
+            ws=[]
+            for yy,xx in list(zip(ys,xs))[::5]:
+                if ink[yy,xx]:
+                    u=yy
+                    while u>0 and ink[u-1,xx]: u-=1
+                    d=yy
+                    while d<H-1 and ink[d+1,xx]: d+=1
+                    ws.append(d-u+1)
+            segs=_segs(flags,4)
+            hl.append({"a":float(y),"b":-float(s),"xr":[TR(x1),TR(x0)],"xc":TR(x0+wsub/2),"w":float(np.median(ws)) if ws else None,
+                       "occ":[[TR(x0+q[1]),TR(x0+q[0])] for q in segs][::-1],"cover":round(float(np.mean(flags)),3),"score":round(float(f),3),**({"interp":True} if ip else {})})
+        # 版框内沿贴着的内框线（离框 <25·S px）不当分格线，免得出薄片空行
+        _m=25*W/REF_W; hl=[l for l in hl if ft+_m<l["a"]<fb-_m] if kd!="body" else hl
+        # 格
+        # 弱线（score<WEAK_T）只作 hl 提示、不当格边界：双行小注行里贴着字基线的假线会把一行小字切成两窗
+        if kd=="table":
+            for jj,l in enumerate(hl):
+                if l["score"]<WEAK_T and not l.get("interp") and _weak_demote(ink,hl,jj,W,H): l["weak"]=True
+        core=[l for l in hl if not l.get("weak")]
+        ylines=[{"y":lambda x,l=l:l["a"]+(-l["b"])*(x-(W-1-l["xc"]))} for l in core]
+        hlfull=hl; hl=core
+        cells=[]; r=0
+        if kd=="body": hl=[]
+        # 带上下沿作伪线，使首尾格（线与版框之间）也出窗口；少于 2 条真线的带整条当 band
+        if len(hl)<2: ylines=[]
+        else:
+            ylines=[{"y":(lambda x:ft),"cover":1.0,"score":1.0,"pseudo":True}]+ylines+[{"y":(lambda x:fb),"cover":1.0,"score":1.0,"pseudo":True}]
+            hl_=[{"cover":1.0,"score":1.0}]+hl+[{"cover":1.0,"score":1.0}]
+        xl=lambda y:xv(V[ia],y); xr=lambda y:xv(V[ib],y)   # 注意 ia/ib 为图左→右，左线 x 小
+        if V[ia][0]>V[ib][0]: ia,ib=ib,ia
+        if V[ia][0]>V[ib][0]: ia,ib=ib,ia
+        if kd=="body": ylines=[]
+        elif kd=="band" or not ylines:
+            xm=(xv(V[ia],(ft+fb)/2)+xv(V[ib],(ft+fb)/2))/2
+            pts=[[round(TR(xv(V[side],y)),1),float(y)] for y,side in [(ft,ib),(ft,ia),(fb,ia),(fb,ib)]]
+            cells.append({'kind':'band','r':0,'quad':pts,'ink':-1,'weak':True}); ylines=[]   # band 内的虚横线留在 strip.hl（仅提示 CV2 抹线，不分格）
+        for j in range(len(ylines)-1):
+            top,bot=ylines[j],ylines[j+1]; xm=(xv(V[ia],(top['y'](x0)+bot['y'](x0))/2)+xv(V[ib],(top['y'](x1)+bot['y'](x1))/2))/2
+            pts=[]
+            for (ln,side) in [(top,ia),(top,ib),(bot,ib),(bot,ia)]:
+                x=xv(V[side],ln['y'](xm))
+                for _ in range(2): y=ln['y'](x); x=xv(V[side],y)
+                pts.append([round(TR(x),1),round(float(y),1)])
+            poly=np.array([[W-1-p[0],p[1]] for p in pts],np.int32)
+            msk=np.zeros((H,W),np.uint8); cv2.fillPoly(msk,[poly],1); msk=cv2.erode(msk,np.ones((13,13),np.uint8))
+            tx=(thick&msk&(1-near)).astype(np.uint8)
+            n,_,stt,_=cv2.connectedComponentsWithStats(tx,connectivity=8)
+            ink_n=int(sum(1 for i in range(1,n) if stt[i,4]>=40))
+            weak=bool(min(hl_[j]['score'],hl_[j+1]['score'])<0.7)
+            cells.append({"kind":"cell","r":r,"quad":pts,"ink":ink_n,"weak":weak}); r+=1
+        out["strips"].append({"i":sidx,"kind":kd,"ia":ia,"ib":ib,"hl":hlfull if kd!="body" else [],"cells":cells}); sidx+=1
+    # 覆盖率：字块（去线后粗笔画连通块）落在哪类带里；带外的整区漏掉能由此发现
+    core=cv2.dilate(cv2.erode(ink,np.ones((5,5),np.uint8)),np.ones((15,15),np.uint8))
+    n,_,stt,cen=cv2.connectedComponentsWithStats(core,connectivity=8)
+    cnt={"table":0,"body":0,"band":0,"out_band":0,"out_frame":0}; outs=[]
+    sx=sorted([(min(V[s['ia']][0],V[s['ib']][0]),max(V[s['ia']][0],V[s['ib']][0]),s['kind']) for s in out["strips"]])
+    for i in range(1,n):
+        if stt[i,4]<400: continue
+        cx,cy=cen[i]
+        if cy<ft or cy>fb: cnt["out_frame"]+=1; continue
+        k=next((kd for a,b,kd in sx if a<=cx<=b),None)
+        if k is None: cnt["out_band"]+=1; outs.append([int(stt[i,0]),int(stt[i,1]),int(stt[i,2]),int(stt[i,3])])
+        else: cnt[k]+=1
+    tot=sum(cnt.values()); out["coverage"]={"blobs":cnt,"out_band_frac":round(cnt["out_band"]/max(1,tot-cnt["out_frame"]),3),"out_band_boxes_tl":outs[:20]}
+    out["page_suggest"]=("table_cols" if any(s["kind"]=="body" for s in out["strips"]) else "table") if any(s["kind"]=="table" for s in out["strips"]) else ("band" if any(s["kind"]=="band" for s in out["strips"]) else "body")
+    out["ref_w"]=REF_W
+    out["strips"].reverse()
+    for i,s in enumerate(out["strips"]): s["i"]=i       # 右→左编号（读序）
+    return out
