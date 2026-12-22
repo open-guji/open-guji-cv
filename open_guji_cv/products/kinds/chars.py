@@ -101,11 +101,19 @@ class PageChars(BaseModel):
     由 align_ref 坐标对位挑和整理本吻合多的那份（`PageAlignRef.alt_cols`）。不和 `columns` 混放——`.column(col)`
     只取第一个同号列。空表**不落盘**（见下），没开 `alt_cut` 的产物逐字节不变。"""
 
+    col_x: dict[str, float] = Field(default_factory=dict)
+    strip_x: dict[str, float] = Field(default_factory=dict)
+    """半文半表页的列位置（doc/formats/table_cells.md 5a）：`col_x`＝正文列框右沿、`strip_x`＝表带右沿，右上原点页坐标
+    x_tr（小＝靠右＝先读），键是列号／带号的字符串；传给 `clustering.ids.page_col_rank`。只在页上有表格列时由适配器写，
+    空表**不落盘**，正文页产物逐字节不变。"""
+
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and not d.get("alt_columns"):
-            d.pop("alt_columns", None)
+        if isinstance(d, dict):
+            for k in ("alt_columns", "col_x", "strip_x"):
+                if not d.get(k):
+                    d.pop(k, None)
         return d
 
     def with_alt(self, cols, alt_id=None):
