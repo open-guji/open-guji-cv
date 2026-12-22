@@ -14,7 +14,6 @@
 
 - PATCH（KX 12-21，康熙字典 p55 右上「制」单字框漏检；**指纹变更：无**——新开关缺省 0、关时不进 dump，code_equiv 已登记（04 的 5 页逐字节同 origin/dev））：`cell_shrink.frame_detect.recall_x_tol`（缺省 0＝不放宽，需同时开 `recall`）：二遍把框左右边的搜索窗从 ±12 放宽到这个值（参考列宽 190 下的 px）。根因：框的左边相对半行中线偏 +18px（单字框窄于半行），首遍与二遍都在 ±12 窗外。取 20 时在第 4 册 70 列抓拍上 10 列多出 1 个短框（真框约五成：制、孫、韻 等；其余是大字笔画被当框边，限于 `weak`，只在抹线时动细墨），旧框一个不少（有 1 个旧框左边平移 3px）。新增框都标 `weak`，标注层不收。
 - PATCH（用户 12-21 令：缺依赖直接报错停下，对所有书生效；CV4）：①`context_rank` 填空模型加载不了（缺 torch／transformers／权重）→ 整页失败（新 `errors.MissingDependency`），不再悄悄全记 `ran=False, why=no_lm`；**指纹变更：context_rank 起过期（现网中心库书层配置里无书开着 `context_rank.enabled`，无产物变；开着的本地册随下次重跑）**；②`guji pipeline`／`step` 起跑前新增「硬缺依赖」预检（`preflight.check_hard`）：开着 context_rank 而 4b 模型加载不了、书层挂了文意 L2 小头而编码器加载不了（`ctx_l2` 原会整批悄悄弃权 `abstain:no_encoder`）→ 退出码 2，**`--allow-missing-deps` 放不过去**，只认 `GUJI_ALLOW_NO_CTX_LM=1`；书层把开关关掉不算缺依赖；③manager 现算候选前置条件 `cands_prereq_missing`（`eval.benches.read.rare_index_missing`）并上 4b 模型，缺了 `guji pending cands` 报错退出、`land`／`pending add` 不现算（原来出 `by` 带 noctx 的图像序候选）；④decide-bench 环境检查补查 transformers。起因：云端缺 transformers，汉书／后汉书／三国志／康熙字典／全唐文／脉经约 4.4 万条待审候选 noctx、无人察觉（补跑册清单见 CV4 回报）。
-- PATCH（CV2 12-21，只加测试，L0；根治 manager 登记检查连红）：**Step 指纹覆盖守卫搬回 cv**：`tests/guards/test_code_deps_coverage.py`＋登记表 `tests/guards/code_deps_registry.py`（NOT_IN_FP／EXISTING_GAPS／PENDING_CV，唯一一份）。Step 模块新加 import（含函数里的惰性 import）既不进 `code_deps` 也没登记就红：推 dev 前跑 `pytest tests/guards`，红了在登记表写一句不进指纹的理由，或把模块列进 `code_deps`。manager `tests/from_cv/test_code_deps_coverage.py` 改读这份表。
 - PATCH（CV1 12-21，layout 金标拆因；**指纹变更：border_detect 起过期**，同 edge_half_col 缺省开那条）：`edge_half_col` 判据收紧——末列＋末线到页图边的和上限 1.05→0.9 倍列距（`EH_SUM_HI`）。汉书金标 hs02:71、hs26:21 的真末线被挪到页图边、偏 91px（和 0.98／0.91 倍），收紧后不动；原动因页 12:20/22/28/36 和为 0.77–0.88 仍在带内。收紧后汉书 20 页金标与十四个开关全关逐指标相同（recall@.05 0.988，>5px 4 页）。脈經等其它书见 MJ 任务库 #30147–#30161。
 
 - PATCH（CV1 12-21，用户令；**指纹变更：seal_detect 起过期**，出过 v0.1 的册不重跑；只有真检出新印的页产物会变）：`seal_detect.halftone` 改缺省开（关写 false，缺省开不进参数 dump）。网点斑块印（印色淡被扫成网点）：全上古文 002+012 全册 5 方全真、0 误报；010 前 40 页新检 1 方（010:40，叠图核过为真）；新唐书12、三国志03、汉书12 前 40 页 0 变；史記／脈經／殿本没原图数据未扫（殿本 vol35 p173 卷末淡印这类窄密度区以后也会记一方 crisp）。同日 grid_pitch_auto、grid_outer_fix 看了 010 的 6 页变化页叠图，差别在 12–73px 以内、肉眼分不出好坏，保持缺省关。
@@ -34,6 +33,10 @@
 - 暂不改缺省开的版面开关（有反例／版式专用，CV1 12-21 扫描）：`crop_fix`（汉书12 开后 17/81 页变且会改列号，人钉须迁，书层按页定）、`edge_strip`（汉书12 12/81 页变，脉经页边书口条专用，未看图）、`fat_edge`（汉书12 1 页变、全上古文 001 全册 74/176 页线变，未审）、`grid_half_rules`／`grid_text_fit`／`grid_pitch_auto`／`grid_outer_fix`／`grid_lattice_fallback`（只在网格模式生效，汉书非网格 0 页变但网格书殿本／全上古文未全册 A/B，开了会改它们的线）。需要用户或书线定。
 - PATCH（用户 12-21 令：修复开关不许缺省关，决策卡选「两个都缺省开」）：`column_geometry.col_kind_relax` 与 `border_detect.bottom_bar_reslope` 改**缺省开**，关写 `…: false`，缺省不进参数 dump。已知风险（用户知情）：relax 曾使全上古文 007 等密墨本贴边正文列误判版心整列 cells=0（94 列，其中部分是真版心）；reslope 在 005 全册 164 页有 43 页下框变动未逐页审，005:30 已知变差（SGW 判）。需关的页/书写 `false`。**指纹变更：column_geometry、border_detect 起过期（各书）。**
 - PATCH（用户 12-21 令：修复开关不许缺省关）：`border_detect.edge_half_col`（页缘半列）改**缺省开**，关写 `edge_half_col: false`（只在末线沿线墨不连续、末列≤0.8倍列距、末列＋页图边余白∈[0.7,1.05]倍时把末线挪到页图边）。实测：汉书12 81页只动 12:20/22/28/36（与人核≤1px）、13册只动 13:18、全上古文010 180页 0页变。**指纹变更：border_detect 起过期（各书，只有满足形态的页产物会变）；缺省不进参数 dump。**
+
+## [0.12.8] - 2026-12-21
+
+- 本版从 v0.12.7 只带不改产物的几笔：89693959 glyph_candidate 登记页级并行（core/parallel.py，三国志 14 共 87 页串行与 4 进程产物逐页同，260→66 s）；9d4df082 字形库嵌入按行缓存（与整库现算逐位相同，用户 12-21 同意性能提升）、9b689cde 候选字前置检查认 emb_pack、482c1d97 指纹覆盖守卫与登记表搬回 cv、0edbbc6d／83c4f9b0 切笔护栏登记。指纹对 v0.12.7 0 步变。
 
 ## [0.12.7] - 2026-12-21
 
