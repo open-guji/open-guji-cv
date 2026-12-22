@@ -152,3 +152,31 @@ def test_lib_embedding_disk_cache_bitwise(weights, tmp_path, monkeypatch):
     assert len(list(d.glob("*.npy"))) == 2
     monkeypatch.setenv("GUJI_LIB_EMB_CACHE", "0")
     assert np.array_equal(S.embed_lib_cached(net, path, lib), fresh) and len(list(d.glob("*.npy"))) == 2
+
+
+def test_lib_embedding_row_cache_bitwise(weights, tmp_path, monkeypatch):
+    """逐行缓存（2026-12-21）：库变了（加行、删行、换序、尾批不满）时只现算新行，结果与整库现算逐位相同。"""
+    from open_guji_cv.clustering import lib_emb_cache as S
+    from open_guji_cv.clustering import sim_cnn as SC
+    monkeypatch.setenv("GUJI_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("GUJI_LIB_EMB_CACHE", raising=False)
+    path = str(weights)
+    net = SC.load_net(path)
+    B = 16                                           # 小批大小，让测试里也有多个整批与尾批
+    pool = [_glyph(i) for i in range(120)]
+    calls = []
+    real = S.embed
+
+    def counting(n, ps, batch=512):
+        calls.append(len(ps))
+        return real(n, ps, batch)
+    monkeypatch.setattr(S, "embed", counting)
+    libs = [pool[:50], pool[:70], pool[5:70] + pool[:5], pool[:64], pool[10:100], pool[:3], pool[:48]]
+    for lib in libs:
+        calls.clear()
+        got = S.embed_lib_cached(net, path, lib, batch=B)
+        assert got.dtype == np.float32 and np.array_equal(got, real(net, lib, B)), len(lib)
+        assert all(c == B for c in calls[:-1] or [B])    # 现算的整批都凑满 B 张
+    calls.clear()
+    S.embed_lib_cached(net, path, pool[1:65], batch=B)    # 整表键没见过，但 64 行都在逐行缓存里：不现算
+    assert calls == []

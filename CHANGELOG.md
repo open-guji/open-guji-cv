@@ -8,6 +8,10 @@
 
 ## [未发版]
 
+## [0.12.8] - 2026-12-21
+
+- 本版从 v0.12.7 只带不改产物的几笔：89693959 glyph_candidate 登记页级并行（core/parallel.py，三国志 14 共 87 页串行与 4 进程产物逐页同，260→66 s）；9d4df082 字形库嵌入按行缓存（与整库现算逐位相同，用户 12-21 同意性能提升）、9b689cde 候选字前置检查认 emb_pack、482c1d97 指纹覆盖守卫与登记表搬回 cv、0edbbc6d／83c4f9b0 切笔护栏登记。指纹对 v0.12.7 0 步变。
+
 ## [0.12.7] - 2026-12-21
 
 - PATCH（CV2 12-21，字貫用）：`column_trace.grid_snap_gap`（缺省关＝None，不进参数 dump）——网格列内部切线挪到 ±reach 列距内最空的缝；另把 `column_span`／`seam_rows` 拆到 `impl/free/free_span.py`，line_ocr 改依赖它，以后改 free_cells.py 不再让 OCR 过期。
