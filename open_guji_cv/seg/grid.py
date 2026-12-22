@@ -559,14 +559,17 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
             opts.append((a, to_inner_edge(b, "left")))
         if fat_a and fat_b:
             opts.append((to_inner_edge(a, "right"), to_inner_edge(b, "left")))
-        best_n = None
+        best_n, best_o = None, None
         for oa, ob in opts:
             ls = verify_slots(mask, oa, ob, n_lines, bank, slot_tol=slot_tol,
-                              min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst,
-                              wide_tol_frac=WIDE_RULE_TOL_FRAC if text_fit else 0.0)
+                              min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst)
             n_miss = sum(1 for ln in ls if ln is None)
             if best_n is None or n_miss < best_n:
-                best_n, lines = n_miss, ls
+                best_n, lines, best_o = n_miss, ls, (oa, ob)
+        if text_fit and any(ln is None for ln in lines):      # 选项按窄搜缺槽数挑；补验强印线只在选定的一组上做
+            lines = verify_slots(mask, best_o[0], best_o[1], n_lines, bank, slot_tol=slot_tol,
+                                 min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst,
+                                 wide_tol_frac=WIDE_RULE_TOL_FRAC)
     if lines is None:
         lines = verify_slots(mask, a, b, n_lines, bank, slot_tol=slot_tol,
                              min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst,

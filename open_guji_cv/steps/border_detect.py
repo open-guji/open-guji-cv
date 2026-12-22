@@ -595,6 +595,9 @@ class BorderDetectParams(BaseModel):
     换了线的直线页整页转三段格式。逐行追不到细墨的淡线再看灰度暗度分段找（淡线兜底，11-25）。
     2026-11-25 起缺省开（用户定），进参数 dump；不要就在册配置写 false。"""
     snap_revert_straight: bool = False
+    bend_outlier_px: float = 36.0
+    """折线拟合的同页离群护栏（`seg/polyline.fix_bend_outliers`，在 `col_ink_recenter` 之后、重定过的页不走，2026-12-22 缺省开 30，CV1）：内线的折点位移跟同页其余线中位位移差 > 此值（px）、且偏出去的那段沿线墨覆盖 < 0.6（不是连续印线）时，这条线改借同页中位位移（≈不弯）。
+    治「淡界行页顶区域没有印线、直线位本是字缝空白，折线反被字笔画勾走」：脈經 5:46 右三列页顶推偏 44–51px（列首大字被切成夹注）；全上古文 001 p74/p118 等页最左几条插值线。外框线不适用；有真印线的弯（覆盖 ≥0.6）不动；写 0 关。缺省开不进参数 dump。"""
     """**适用范围（CV1 2026-12-22）：康熙字典武英殿本（KX，v03 p66 一类相邻几条线上段一起折进字里）；放康熙字典书层写 true，缺省关。**
     **为什么不缺省开**：12-21 曾改缺省开，脈經 layout 金标 4:30 左数第 6 条竖线（真折线）被整条退回直线，偏差 6.76→10.30px，line_ok 0.7821→0.7692，>5/10px 页 17/6→18/7（MJ 本机单关它即复原）。「退回直线」对真折线的书是退步。重提缺省开的条件：退回直线后贴墨更差就不退，且脈經金标 11 页不变。
     界行重定位被「压界行不许比直线少」护栏拒掉、而现役折线压界行比例比直线还低时，整条退回直线（`impl/keben/border.snap_verticals_to_evidence(revert_straight=True)`，
@@ -622,6 +625,8 @@ class BorderDetectParams(BaseModel):
             d.pop("top_snap_bar", None)
         if isinstance(d, dict) and not self.snap_revert_straight:
             d.pop("snap_revert_straight", None)
+        if isinstance(d, dict) and self.bend_outlier_px == 36.0:
+            d.pop("bend_outlier_px", None)
         if isinstance(d, dict) and self.bottom_bar_reslope:      # 2026-12-21 起缺省开：缺省不进 dump，只有显式关才写出
             d.pop("bottom_bar_reslope", None)
         if isinstance(d, dict) and self.bottom_open_edge:
@@ -922,6 +927,14 @@ class BorderDetectStep(Step):
             _xs0 = [float(v.x_at((float(res.top.y_at(0.0)) + float(res.bottom.y_at(0.0))) / 2.0)) for v in res.verticals]
             _body = [c.col for c in classify_columns(_xs0, leaf_layout=ctx.book.leaf_layout) if c.kind == "body"]
             recentered = recenter_lines(res, gray, p.ink_threshold, _body, p.col_ink_recenter)
+        if (p.bend_outlier_px and not recentered and res.vline_segments == 3 and page not in p.vline_overrides
+                and page not in _nonbody
+                and res.top is not None and res.bottom is not None and res.verticals_straight):
+            import numpy as np
+            from ..seg.polyline import fix_bend_outliers      # 同页离群折线退回同页中位位移（见 bend_outlier_px）
+            res.verticals, _n_out = fix_bend_outliers(res.verticals, list(res.verticals_straight), res.top,
+                                                      res.bottom, (gray < max(p.ink_threshold, 140)).astype(np.uint8),
+                                                      float(p.bend_outlier_px))
         if page in p.vline_overrides:
             _apply_vline_override(res, p.vline_overrides[page], **({"chord_slope": True} if p.vline_track else {}),
                                   **({"robust_slope": True} if p.vline_override_robust_slope else {}))
