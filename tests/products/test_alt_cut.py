@@ -647,3 +647,39 @@ def test_seed_admit_no_cand_pins_alt_cols_not_disk(tmp_path, monkeypatch):
     SA.SeedAdmitStep()._run_page_alt(Ctx(), 3)
     assert seen["cols"] == frozenset()               # 步内：钉住 align_ref 的列（空），不读磁盘上的 {2}
     assert alt_cols_of("b", 3, st) == frozenset({2})  # 钉住只在这一页这一遍里
+
+
+def test_alt_select_skip_held_new_gate_cannot_flip_column():
+    """`alt_select_skip_held`：收紧闸退下来的待审格（demoted_from.by／lane_skip.why 在名单里）不算待审，
+    新闸只放→审、不会因主切法多一格待审把整列翻去备选（脉经1 1:48:8:13 疾→喉：待审 5→4 的差被一格 variant_emb 凑成 2）。"""
+    from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, CoordRec, PageAdmit, PageAlignRef
+    from open_guji_cv.steps.seed_admit import SeedAdmitParams, _pick_alt_cols
+    from open_guji_cv.steps.seed_admit_altcut import tighten_held
+
+    def col(c, n_ok, n_rev, held=None):
+        recs = [AdmitRec(id=f"b:1:{c}:{i + 1}", slot=i + 1, admit=True, channel="match_ref", char="甲") for i in range(n_ok)]
+        for i in range(n_rev):
+            r = AdmitRec(id=f"b:1:{c}:{n_ok + i + 1}", slot=n_ok + i + 1)
+            if held and i < held[0]:
+                r.evidence = held[1]
+            recs.append(r)
+        return ColumnAdmit(col=c, chars=recs)
+    ref = PageAlignRef(page=1, coord=[CoordRec(id="b:1:1:1", col=1, slot=1, ref_char="甲")])
+    alt = PageAdmit(page=1, columns=[col(1, 9, 1)])
+    ev_skip = {"lane_skip": {"lane": "rare_ref", "why": "variant_emb"}}
+    ev_dem = {"demoted_from": {"channel": "match_ref", "by": "variant_tie"}}
+    plain = PageAdmit(page=1, columns=[col(1, 7, 3)])                      # 主 3 待审、备选 1：差 2 → 本来就换
+    assert _pick_alt_cols([1], plain, alt, ref, ref, None, None) == [1]
+    main1 = PageAdmit(page=1, columns=[col(1, 8, 2)])                      # 主 2 待审：差 1，不换
+    assert _pick_alt_cols([1], main1, alt, ref, ref, None, None) == []
+    for ev in (ev_skip, ev_dem):                                           # 其中 1 格是收紧闸退的：差 2，缺省（不跳过）会翻列
+        m = PageAdmit(page=1, columns=[col(1, 7, 3, held=(1, ev))])
+        assert _pick_alt_cols([1], m, alt, ref, ref, None, None) == [1]
+        assert _pick_alt_cols([1], m, alt, ref, ref, None, None, skip_held=True) == []     # 跳过：主 2 待审，差 1，不翻
+    # 名单外的 lane_skip／降级遍照常算待审
+    other = PageAdmit(page=1, columns=[col(1, 7, 3, held=(3, {"lane_skip": {"lane": "seal", "why": "page_shift"}}))])
+    assert _pick_alt_cols([1], other, alt, ref, ref, None, None, skip_held=True) == [1]
+    r = AdmitRec(id="x", slot=1, evidence=ev_skip)
+    assert tighten_held(r) and not tighten_held(AdmitRec(id="x", slot=1, admit=True, evidence=ev_skip))
+    assert SeedAdmitParams().alt_select_skip_held is True and "alt_select_skip_held" not in SeedAdmitParams().model_dump()
+    assert "alt_select_skip_held" in SeedAdmitParams(alt_select_skip_held=False).model_dump()
