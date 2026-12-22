@@ -26,6 +26,14 @@
   events route 的册目录兜底（#1865）、旧人裁键都调这里，不各写一份。
 
 只读 yaml，不进任何 Step 的指纹。
+
+
+**决定表读口的册归属口径（2026-12-22，cv 与 manager `swap/booktext.load_ai_hold` 共用，CV2／GM2 定）**：一行 `text_decision` 属于哪一册，
+**以 `cell_key` 首段为准**（按数值认到本册规范名），首段认不出才看 `book` 列；`book` 写成书 ID 之类（康熙 03 的 36 行人裁）不当册名对不上，按格号读。
+`cell_key` 首段的位数写错（003／03、001／1）按数值认到唯一一册（同书数值相等的册不止一个则拒认）。cv 的兜底认名（`core/decision_rows._fold_volume_names`）
+另有四条不认：非人裁级（AI／machine／未确认读者票）、u 与格号不在同一格（身份账里这个 u 没落过该格号）、被 `extra.migrated_from.id` 指到的已迁旧名行、
+`config/volume_fold_hold.jsonl` 点名的格（殿本 9 格异体对）。manager 的 `load_ai_hold` 是「换包时保现字」的保护、不是写字，读者票／AI 级也进 hold，口径可以更宽，
+但册归属必须同上。
 """
 from __future__ import annotations
 

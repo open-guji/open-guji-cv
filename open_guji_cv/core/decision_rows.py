@@ -371,6 +371,8 @@ def _fold_volume_names(e: dict, names, stats: dict, root: str, hold: frozenset |
         canon, st = fold_volume(spelling, names)
         if st == "exact":
             continue
+        if st == "unknown" and spelling == book and spelling != first and first in names:
+            continue    # book 写成书 ID 等（康熙 03 的 36 行用户人裁）：格号首段已是本册规范名，按格号读，不当「册名对不上」报
         ckey = canon + key[len(first):] if spelling == first else key
         if st == "folded":
             if e.get("id") in twins:
