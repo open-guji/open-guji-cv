@@ -921,6 +921,8 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
                 continue
             to = top if p.edge_pair_to == "lib" else ref if p.edge_pair_to == "ref" else pair_to(ref, top, lib_top=top)
             follow = False
+            if p.ref_variants_follow_off and p.edge_pair_to == "freq" and p.edge_pair_follow_ref and p.follow_ref_variants and to != ref:
+                continue                               # 试验开关：两形不一致不放（不照录参校本、也不按字频换形），留待审
             if p.edge_pair_to == "freq" and p.edge_pair_follow_ref and p.follow_ref_variants and to != ref:
                 # 照录参校本异体的书：放整理本字（与 follow_ref 同源判据同一结果），不按字频换形（脉经 糓→穀，CV4 12-12）。
                 # 同 _follow_ref_pass 的不照录条件：简体、新字体仍按字频
