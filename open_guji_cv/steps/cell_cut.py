@@ -47,6 +47,7 @@ class CellCutParams(BaseModel):
     em_ac: bool = False            # 混排栏小注字距用行墨量自相关估（缺省关；字貫册10 盲标并格 调参列 50→23、留出列 49→38）
     flat_keep: list[dict] = []     # 人定「这格不是框线」：[{page, col, y}]——该页该列里、纵向（页面像素 y，原图左上原点）盖住 y 的被标线格（flat_fix／end_line_w）取消标记，当正常格。y 省略＝该列所有被标线格都取消；带 "drop": true＝仍当线（不留空位占格位），配对时先配后丢（free_to_cells.flat_blank 开着时，对「线配对伙伴本来就错行」的错位列恢复旧丢法）。缺省空
     use_ocr: bool = True           # 1.4 起：有 Step2-b 识别行就用它定区、定字数
+    grp_done: float | None = None  # 缺省关。大字头已成整字（宽高 ≥ 此 × 列宽、近方）就不再吞紧挨的上下小注字（建议 0.7；字貫册10 9:5:12「衷」带善、惟；同时救回被邻字拖垮而漏认的头）
     col_pins: bool = False         # 缺省关。读中心库的按列钉子（裁决分片 char-segmentation/manual-cells 里 expected.layout=="free" 的，页面 y 字界，格式见 impl/free/free_pin）：钉了的列整列用钉子、不再切；没钉的列不变。钉子不进指纹，改了要从 cell_cut 重跑涉及页
 
     @model_serializer(mode="wrap")
@@ -55,6 +56,8 @@ class CellCutParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and not self.col_pins:
             d.pop("col_pins", None)
+        if isinstance(d, dict) and self.grp_done is None:
+            d.pop("grp_done", None)
         return d
 
 
@@ -187,7 +190,8 @@ class CellCutStep(Step):
                 elif lines:
                     found = segment_ocr(cimg[a:b], lines)
                 elif col.block in mixed or fmt.get(col.block) == "mixed":
-                    found = segment_mixed(cimg[a:b], MixedParams(flat_fix=p.flat_fix, end_line_w=p.end_line_w, em_ac=p.em_ac, seam_vr=p.seam_vr))
+                    found = segment_mixed(cimg[a:b], MixedParams(flat_fix=p.flat_fix, end_line_w=p.end_line_w, em_ac=p.em_ac, seam_vr=p.seam_vr,
+                                                          grp_done=p.grp_done))
                 else:
                     found = segment_column(cimg[a:b], small_em=small_em, big_ratio=p.big_ratio)
                 for c in found:

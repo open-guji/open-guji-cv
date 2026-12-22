@@ -656,3 +656,27 @@ def test_column_trace_grid_snap_gap_only_in_dump_when_set():
     from open_guji_cv.steps.column_trace import ColumnTraceParams
     assert "grid_snap_gap" not in ColumnTraceParams().model_dump()
     assert ColumnTraceParams(grid_snap_gap=0.2).model_dump()["grid_snap_gap"] == 0.2
+
+
+def test_grp_done_keeps_a_complete_head_from_swallowing_neighbouring_note_chars():
+    """整字大的头（近方、宽高 ≥ 0.7 列宽）紧挨上下小注字（间隙 ≤ 0.06 列宽）：缺省照旧拼成一块（外框含小字），
+    grp_done 开了头只认头自己；小字不挡着的头照旧认。"""
+    from open_guji_cv.impl.free.free_cells import MixedParams, big_spans
+    wc = 250
+    img = np.zeros((600, wc), np.uint8)
+    img[300:500, 10:240] = 1                      # 头：230×200
+    img[250:290, 80:170] = 1                      # 上方小字（40 高，间隙 10）
+    img[510:550, 80:170] = 1                      # 下方小字
+    old = big_spans(img, MixedParams())
+    assert len(old) == 1 and old[0][1] - old[0][0] >= 300          # 笔画连块外扩 1px，下同
+    new = big_spans(img, MixedParams(grp_done=0.7))
+    assert len(new) == 1 and 200 <= new[0][1] - new[0][0] <= 204 and new[0][0] >= 297
+    lone = np.zeros((600, wc), np.uint8)
+    lone[300:500, 10:240] = 1
+    assert big_spans(lone, MixedParams(grp_done=0.7)) == big_spans(lone, MixedParams())
+
+
+def test_grp_done_off_is_not_in_the_params_dump():
+    from open_guji_cv.steps.cell_cut import CellCutParams
+    assert "grp_done" not in CellCutParams().model_dump()
+    assert CellCutParams(grp_done=0.7).model_dump()["grp_done"] == 0.7
