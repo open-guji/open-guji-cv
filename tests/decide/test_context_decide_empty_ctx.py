@@ -46,3 +46,16 @@ def test_abstain_field_not_dumped_when_none():
     assert "abstain" not in r.model_dump()
     r2 = DecisionRec(id="b:1:1:1", slot=1, source="prior", abstain=ABSTAIN_EMPTY_CONTEXT)
     assert r2.model_dump()["abstain"] == "ctx_empty"
+
+
+def test_abstained_head_still_seeds_column_context(tmp_path, monkeypatch):
+    """列首弃权的格仍按原先口径进「同列前文」，后面的格才有真上下文（86190d57 初版断了前文链，
+    史記16 回放出 16:90:1:17 曰→日 审→放：hard_pair 护栏丢了上下文证据）。"""
+    from test_context_decide_step import _run
+    d = _run(tmp_path, monkeypatch, recs=[
+        dict(slot=1, verdict="unsure", cov=0.96, candidates=[("文", 0.90), ("交", 0.10)]),
+        dict(slot=2, verdict="unsure", cov=0.96, candidates=[("華", 0.60), ("垂", 0.55)]),
+    ])
+    dmap = {r.slot: r for cc in d.columns for r in cc.chars}
+    assert dmap[1].abstain == ABSTAIN_EMPTY_CONTEXT and dmap[1].char is None
+    assert dmap[2].used_context is True

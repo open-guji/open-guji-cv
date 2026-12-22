@@ -524,6 +524,10 @@ class ContextDecideStep(Step):
                 # 上下文为空（列首、前文都没定下来）或策略没用上上下文：margin 只来自先验，不是上下文证据，
                 # 不许挂 source=context 去放行——弃权并留标记（2026-12-22，GM3 报空上下文照样放行；对所有书生效）
                 abstain = empty_context_abstain(res, context, p.strategy)
+                # 前文链保持原样：弃权只管本格不当 context 放行，仍按原先 ok 进「同列前文」。
+                # （86190d57 初版连前文链一起断掉：后面的格丢了真上下文，hard_pair 护栏失效，
+                # 史記16 回放出 16:90:1:17 曰→日 审→放；2026-12-22 修）
+                chain_ok = ok
                 if abstain:
                     ok = False
                 ranked = [(c, round(float(v), 4))
@@ -554,7 +558,7 @@ class ContextDecideStep(Step):
                     # open_set 格给邻格当上下文：只认整理本字，自己的上下文判法结果（弱证据链）也不算稳定字
                     if r.id in os_ref:
                         decided.append((r.slot, os_ref[r.id]))
-                elif ok and res.surface:
+                elif chain_ok and res.surface:
                     decided.append((r.slot, res.surface))
             if ai_map:
                 # 词典+AI 证据只挂上去，不动 char/margin/source/ranked（只进产物、不改放行）
