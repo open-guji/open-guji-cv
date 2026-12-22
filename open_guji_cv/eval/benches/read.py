@@ -910,6 +910,8 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
             and not r["stratum"].get("selfcheck_flag") and not r["stratum"].get("train_overlap")]
     if not rows:
         return []
+    from ..gold_origin import ModelBatches, classify
+    mb = ModelBatches.from_gold_path(root / "items.jsonl")   # 写入者：model／human／unknown／unresolved（CV4 共用函数）
     img = CB.Image(root.parent)                          # 字块图路径相对 dataset 根
     S = img.sims(rows)
     gp = GlyphCandidateParams(**{k: v for k, v in ctx.real_kv("glyph_candidate").items() if k != "enabled"})
@@ -929,8 +931,8 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
         out.append({"id": r["id"], "layer": r["layer"], "truth": g, "rank": CB.rank(final, g),
                     "rank_a": CB.rank([c for c, _ in lib], g) if lib else None,
                     "rank_c": CB.rank([c for c, _ in cand[:10]], g), "n_cands": len(final),
-                    "gold_eq_ref": r["stratum"].get("gold_eq_ref")})
-    (ctx.work / "final-u-meta.json").write_text(json.dumps({"nonchar": nonchar, "emb": str(
+                    "gold_eq_ref": r["stratum"].get("gold_eq_ref"), "origin": classify(r, mb)})
+    (ctx.work / "final-u-meta.json").write_text(json.dumps({"nonchar": nonchar, "gold_origin": mb.info(), "emb": str(
         getattr(img.pack, "version", None) or getattr(img.pack, "spec", ""))}, ensure_ascii=False), encoding="utf-8")
     return out
 
@@ -1020,6 +1022,16 @@ def final_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m["难格 n"] = len(a)                                     # 甲层：3a 泄漏不用，只有 3c 一路，作对照
     m["难格 前10"] = pct(a, "rank", 10)
     m["非字格"] = meta.get("nonchar") or {}
+    # 金标写入者（cv eval/gold_origin）：「全部」＝上面各数；「去掉模型写的」以下面为准；unknown／unresolved 单列、不并进真人
+    from collections import Counter
+    org = Counter(x.get("origin", "unresolved") for x in u)
+    m["金标写入者 格数"] = dict(org)
+    m["金标名单"] = meta.get("gold_origin")
+    nm = [x for x in u if x.get("origin") != "model"]
+    m["未定格 n(去掉模型写的)"] = sum(1 for x in nm if x["layer"] == "B")
+    for k in FINAL_KS:
+        m[f"未定格 前{k}(去掉模型写的)"] = pct([x for x in nm if x["layer"] == "B"], "rank", k)
+    m["难格 前10(去掉模型写的)"] = pct([x for x in nm if x["layer"] == "A"], "rank", 10)
     items = [{"id": f"U:{x['id']}", "ok": bool(x["rank"] and x["rank"] <= 10), "rank": x["rank"], "layer": x["layer"]}
              for x in u]
     if e is not None:
