@@ -71,3 +71,11 @@ def test_param_default_off_not_dumped():
     p = RowSegmentParams()
     assert p.jiazhu_left_solo is False and "jiazhu_left_solo" not in p.model_dump()
     assert RowSegmentParams(jiazhu_left_solo=True).model_dump().get("jiazhu_left_solo") is True
+
+
+def test_left_line_only_shape():
+    from open_guji_cv.impl.keben.jiazhu_split import left_line_only
+    left = np.full((100, 200), 255, np.uint8); left[20:80, 20:90] = 0
+    whole = np.full((100, 200), 255, np.uint8); whole[20:80, 10:190] = 0
+    right = np.full((100, 200), 255, np.uint8); right[20:80, 110:180] = 0
+    assert left_line_only(left, THR) and not left_line_only(whole, THR) and not left_line_only(right, THR)
