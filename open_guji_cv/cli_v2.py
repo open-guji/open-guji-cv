@@ -199,6 +199,10 @@ def _preflight_deps(eng, steps: list[str], allow: bool = False) -> None:
         print(f"  装齐：{preflight.INSTALL_HINT}，`guji model fetch`", file=sys.stderr)
         if not ok:
             sys.exit(2)
+    elif os.environ.get("GUJI_CV_L2_STRICT") is None and preflight.ADMIT_STEP_ACTIVE in steps:
+        # 预检过了就别让跑到一半 L2 编码器掉线又悄悄弃权：严格模式下 ctx_l2 缺编码器直接抛（只改出错路径，子进程继承）
+        os.environ["GUJI_CV_L2_STRICT"] = "1"
+    preflight.write_deps(eng, steps)
     allow = allow or os.environ.get("GUJI_ALLOW_MISSING_DEPS") == "1"
     missing = preflight.check(eng, steps)
     if not missing:

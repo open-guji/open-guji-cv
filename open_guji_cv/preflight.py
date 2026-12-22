@@ -101,6 +101,48 @@ def check_hard(eng, steps: list[str]) -> list[str]:
     return out
 
 
+def deps_status(eng, steps: list[str]) -> dict:
+    """这次跑实际用到的文意依赖现状，写进 `_deps.json` 供事后排障（2026-12-22 CV4；不进指纹，不改任何判定）。
+    `ctx_lm`＝4b 填空模型（context_rank 开着才查）；`l2`＝每个配了小头的字组 → 编码器来源与状态：
+    `ok@<GUJI_CTX_ENCODER_DIR 或 name@rev>` ／ `unavailable:<原因>`；`off`＝这次没用到。"""
+    import os
+    out: dict = {"ctx_lm": "off", "l2": {}, "torch": None, "transformers": None, "encoder_dir": os.environ.get("GUJI_CTX_ENCODER_DIR")}
+    for m in ("torch", "transformers"):
+        try:
+            out[m] = __import__(m).__version__
+        except Exception:  # noqa: BLE001
+            pass
+    if "context_rank" in steps and _params(eng, "context_rank", "enabled"):
+        from .clustering import ctx_fill
+        msg = ctx_lm_problem()
+        out["ctx_lm"] = f"unavailable:{msg}" if msg else f"ok@{ctx_fill.LM_NAME}@{ctx_fill.LM_REV}"
+    if ADMIT_STEP_ACTIVE in steps:
+        import json
+        from .groups import ctx_l2
+        for g, path in sorted(_l2_models(eng).items()):
+            try:
+                enc = json.loads(Path(path).read_text(encoding="utf-8")).get("encoder") or {}
+            except (OSError, ValueError, TypeError):
+                continue
+            key = (enc.get("name"), enc.get("revision"))
+            if not key[0]:
+                continue
+            src = os.environ.get("GUJI_CTX_ENCODER_DIR") or f"{key[0]}@{key[1]}"
+            out["l2"][g] = f"ok@{src}" if ctx_l2._encoder(*key) is not None else "unavailable:encoder_load_failed"
+    return out
+
+
+def write_deps(eng, steps: list[str]) -> None:
+    """把 `deps_status` 落到 `<产物根>/<册>/_deps.json`（尽力而为，写不了不拦跑批）。"""
+    import json
+    try:
+        d = Path(eng.store.root) / eng.book.id
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "_deps.json").write_text(json.dumps(deps_status(eng, steps), ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _prefer_local_encoder(key) -> None:
     """文意 L2 编码器与 4b 是同一份 SikuRoBERTa（bb25260d）。官方仓只有旧 .bin，新 torch（≥2.6 默认 weights_only）读不了，
     联网取就会 UnpicklingError、ctx_l2 整批悄悄弃权（2026-12-22 实测 torch 2.16／transformers 5.27）；R2 上有逐位相同的 safetensors 分片
