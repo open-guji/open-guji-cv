@@ -8,8 +8,14 @@
 
 ## [未发版]
 
+## [0.12.13] - 2026-12-22
+
+- **只给前四史（三国志、汉书、后汉书）用的补丁版：内容＝v0.12.3＋下面三笔，不含 v0.12.4–v0.12.12 的任何改动；号比 v0.12.12 大但功能少，别的书不要钉。** 按版本号比大小的检查（manager config_lint L4「要 cv ≥X」、bench 对照版）会误判它含 v0.12.4–12，以 git 祖先为准。前四史下一步最高可升 dev 线 v0.12.15；通用修复版是 v0.12.14。
+- **指纹对 v0.12.3：align_ref、char_decide、cell_state、group_decision 起过期；切分各步不变**（人裁格不动）；**语料不变，原钉照用（不用换底库）**。组层／书层开了 `match_ref_tie_gap`／`align_ref.lib_gate_near` 的册（三国志、汉书全册，后汉书 01/20/31 与 P1 新包）从 align_ref 起重算，只会放→审或改成对的字。出过 v0.1 的册不重跑，单格改。己已巳规则收紧（改 jys/rules.yaml，要新底库）不在本版，随 v0.12.14。
+
 - 文意组排除（2026-12-22，CV4，v0.12.3 补丁线 v0.12.13 用；CV3 三国志 tiegap-ab 文意判：16:107:2:9 千→干 放错、02:53:3:5b 同类）：`align_ref._same_group_near`（`lib_gate_near` 判同组）与 `seed_admit_pick.tie_to_ref`（`match_ref_tie_gap`）判「同字组」时，两字同属 `groups.wenyi` 文意组（千干、日曰、未末、己已巳 等）一律不算同组——文意组按上下文判，不凭库平分／库饱和让位给整理本。这两个开关本身仍缺省关（关时逐字节不变）；**指纹变更：align_ref 起过期**（`code_deps` 补登 `groups.wenyi`，不登 code_equiv）。测试 `test_lib_gate_near_excludes_wenyi_group_pairs`、`test_tie_to_ref_excludes_wenyi_group_pairs`；原 lib_gate_near 测试千干对改用大／太（非文意组）。
 - 异体对不当同组（2026-12-22，CV4，v0.12.3 补丁线 v0.12.13 用；CV3 全唐文 063 小测：`match_ref_tie_gap`／`lib_gate_near` 把库首位的刻形换成整理本字，眞→真、𠕋→冊 等丢刻形；三国志 741／汉书 1,408／后汉书 71 格签名命中，抽样 20 格里取整理本字 9 错 11 对）：`seed_admit_pick.tie_to_ref` 与 `align_ref._same_group_near` 判同组只认形近（near）类，异体（variant）对不算；`tie_to_ref` 遇「库首位与整理本字互为异体、cov 差≤gap」不再让位，改标 `guard=variant_tie`（非 KNOWN_GUARDS，下游当硬护栏），收尾 `seed_admit_cell` 在所有通道之后把它退待审（`doubts` 记 `variant_tie`，人裁不动；待审原因落 near_form_guard 兜底）——两边都不自动放，不取库首位、不取整理本字。两开关本身仍只在组层／书层开了才生效，关时逐字节不变；已开的册放→审，无审→放。**指纹变更：align_ref 起过期**（出过 v0.1 的册重算时一并改正）。测试 `tests/decide/test_tie_variant_pair.py`（眞真、𠕋冊、歲嵗、淸清 等异体对＋整页回放对照）。
+- PATCH（12-22，汉书02线）：`seg_screen_run` 卷首题列（`cover_tpl` 旗）不查「漏切tail」与「对位串错」：cover_tpl_dp 一字一格切对了，列尾版心／印章噪点被报漏切、参校本卷首叶不同被报串错，整册 P1 轮检误挡（汉书38:2:2、40:2:1）；非题列检出不变。筛查属 eval，不进步骤指纹。
 
 ## [0.12.3] - 2026-12-21
 
