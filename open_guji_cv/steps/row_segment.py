@@ -1201,6 +1201,79 @@ def _blank_column(img, gc, ref_w, ink_threshold: int, skip_bars: bool = False) -
     return n <= 1 or int(st[1:, cv2.CC_STAT_AREA].max()) < BLANK_COL_MAX_CC * area
 
 
+INK_CUT_MAX_SPAN, INK_CUT_MAX_RUNS, INK_CUT_JOIN, INK_CUT_MIN_RUN = 0.6, 8, 0.35, 0.25
+
+
+def _ink_run_grid(RB, img, gc, period: float, ink_threshold: int):
+    """`dp_fail_ink_cut`：短列按墨段出格（见参数说明）。不满足条件返回 None。"""
+    if not period or period <= 0:
+        return None
+    h, w = img.shape[:2]
+    g = img if img.ndim == 2 else img.mean(axis=2)
+    cx = tuple(float(v) for v in (gc.content_x or (0, w)))
+    x0, x1 = max(0, int(cx[0])), min(w, max(int(cx[1]), int(cx[0]) + 1))
+    top = max(0.0, float(gc.border_top or 0.0))
+    bot = min(float(h), float(gc.border_bottom or h))
+    if bot - top < 2 * period:
+        return None
+    ink = g[int(top):int(bot), x0:x1] < ink_threshold
+    cw = max(1, x1 - x0)
+    prof = ink.sum(axis=1)
+    act = (prof >= max(2, 0.04 * cw)) & (prof < 0.5 * cw)          # 满宽行是版框线，不算字墨
+    runs, i, n = [], 0, len(act)
+    while i < n:
+        if act[i]:
+            j = i
+            while j < n and act[j]:
+                j += 1
+            runs.append([i, j])
+            i = j
+        else:
+            i += 1
+    merged: list = []
+    for r_ in runs:
+        if merged and r_[0] - merged[-1][1] < INK_CUT_JOIN * period:
+            merged[-1][1] = r_[1]
+        else:
+            merged.append(r_)
+    merged = [r_ for r_ in merged if r_[1] - r_[0] >= INK_CUT_MIN_RUN * period]
+    if not merged or len(merged) > INK_CUT_MAX_RUNS:
+        return None
+    if (merged[-1][1] - merged[0][0]) > INK_CUT_MAX_SPAN * (bot - top):
+        return None
+    from ..impl.keben import row_boundaries as _rb0
+    Cell_, Res_ = getattr(RB, "Cell", _rb0.Cell), getattr(RB, "RowBoundaryResult", _rb0.RowBoundaryResult)
+    cells, bounds = [], []
+    sm = np.convolve(prof.astype(float), np.ones(5) / 5.0, mode="same") / cw          # 平滑后的行墨占比
+    for a, b in merged:
+        ya, yb = top + a, top + b
+        L = b - a
+        best = None
+        for k in range(max(1, int(L / (1.7 * period))), int(L / (0.55 * period)) + 2):
+            cuts, cost = [], 0.0
+            for q in range(1, k):
+                c0 = a + L * q / k
+                lo, hi = int(max(a + 1, c0 - 0.18 * period)), int(min(b - 1, c0 + 0.18 * period))
+                if hi <= lo:
+                    cuts.append(c0)
+                    continue
+                j = lo + int(np.argmin(sm[lo:hi + 1]))
+                cuts.append(float(j))
+                cost += float(sm[j])
+            sizes = np.diff([a] + cuts + [b])
+            cost = cost / max(1, k - 1) * 4.0 + float(np.mean(np.abs(sizes / period - 1.15))) * 0.5   # 字高常略大于页级字距（题名／子目）
+            if best is None or cost < best[0] - 1e-9:
+                best = (cost, k, cuts)
+        _c, k, cuts = best
+        edges = [ya] + [top + c for c in cuts] + [yb]
+        slot0 = int(round(ya / period)) + 1
+        for q in range(k):
+            cells.append(Cell_(slot=slot0 + q, y0=edges[q], y1=edges[q + 1], x0=cx[0], x1=cx[1], kind="char", order=len(cells) + 1))
+            bounds.extend([edges[q], edges[q + 1]])
+    return Res_(boundaries=sorted(set(bounds)), blank_intervals=[], valleys=[], period=period,
+                cells=cells, content_x=cx)
+
+
 def _blank_grid(RB, gc, n_slots: int, width: int):
     """空栏列：版框上下等分 `n_slots` 格、全记空（`blank_column_grid`）。"""
     top, bot = float(gc.border_top), float(gc.border_bottom)
@@ -1405,7 +1478,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "jiazhu_left_solo": (), "page_map_overrides": (),
 }
 #: 缺省开的开关：开着不进 dump。
-_DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "frame_edge_rules", "end_band_clamp", "blank_column_bars")
+_DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "frame_edge_rules", "end_band_clamp", "blank_column_bars", "dp_fail_ink_cut")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {
     "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.10, "row_pitch": "uniform",
@@ -1830,6 +1903,11 @@ class RowSegmentParams(BaseModel):
     #: 或高 ≥ `BLANK_BAR_TALL`×ref_w 且填充 < `BLANK_BAR_FILL`）；只在「带竖条才不判空、去竖条后判空」的列上，DP 有解时也改出空格网（列旗 blank_column，去掉 layout_frame_junk 旗）。
     #: 缺省开：开着不进 dump／指纹，写 false 关。
     blank_column_bars: bool = True
+    #: **弹性 DP 无解的短列按墨迹分格**（2026-12-22 CV2，后汉书 09:36:4「廣衍」、09:37:7「故屬鴈門」、26:103:6「劉虞傳」、29:5:6「張升傳」整列 0 格、线上缺字）：
+    #: DP 无解、列也不是空栏时，若有墨的行只占列高 ≤ `INK_CUT_MAX_SPAN`、墨段 ≤ `INK_CUT_MAX_RUNS` 段（短列：列传子目、人名、卷题），
+    #: 按墨段出格：段间空白 < `INK_CUT_JOIN`×字距的并成一段，每段按段高÷字距取整等分成 n 格（至少 1 格），格号按距版框上沿的字距数定；
+    #: 列旗 `dp_fail_ink_cut` 点明「DP 无解、按墨迹分格，需核」。墨占满全列（印泥斑、大片污）的不做，仍报无解。缺省开：开着不进 dump／指纹，写 false 关。
+    dp_fail_ink_cut: bool = True
     #: **切点修整串一键开**（2026-11-18 A22 统一优化 U2）：史記 r76–r80 定下、脉经照抄的五个切点开关一组开，
     #: 没单写的项取 `CUT_REPAIR` 里的值（单写了的照单写的）。2026-11-30 起缺省开（CV2 切字开关盘点）；书层写 false 关，开关本身不进参数哈希（展开的各项进）。
     cut_repair: bool = True
@@ -2900,6 +2978,11 @@ class RowSegmentStep(Step):
                 prior_flags = list(prior_flags) + [BLANK_COLUMN_FLAG]
                 base = dict(base, n_raised=0)
                 n_raised_col = 0
+            if r is None and p.dp_fail_ink_cut:
+                r = _ink_run_grid(RB, img, gc, gate.period, p.ink_threshold)
+                if r is not None:
+                    prior_flags = list(prior_flags) + [
+                        f"dp_fail_ink_cut：弹性 DP 无解（短列），按墨迹分 {len(r.cells)} 格，需人核（不要直接放行）"]
             if r is None:
                 out.append(ColumnCells(ok=False, error="弹性 DP 无解", **base))
                 continue
