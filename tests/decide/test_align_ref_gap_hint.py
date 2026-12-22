@@ -98,3 +98,17 @@ def test_noref_params_default_on_dump_unchanged():
     d = AlignRefParams(corpus="x").model_dump()
     assert "gap_noref" not in d and "gap_noref_ratio" not in d
     assert AlignRefParams(corpus="x", gap_noref=False).model_dump()["gap_noref"] is False
+
+
+def test_gap_hints_skip_region_touching_broken_jiazhu_column():
+    # 第 2 列：夹注 a 半格 1–3、整格 4、夹注 a 半格 5–6——夹注连段被整格打断，读序不可信
+    cols = [(1, i + 1, "", c) for i, c in enumerate("天下大亂四起")]
+    mid = [(2, 1, "a", "甲"), (2, 2, "a", "乙"), (2, 3, "a", "丙"), (2, 4, "", "丁"), (2, 5, "a", "戊"), (2, 6, "a", "己")]
+    tail = [(3, i + 1, "", c) for i, c in enumerate("之時天下大亂")]
+    norm = cols + mid + tail
+    q = "".join(h for *_, h in norm)
+    r = "天下大亂四起" + "春秋戰國諸侯" + "之時天下大亂"
+    assert Z.broken_jiazhu_cols(norm) == {2}
+    assert Z.gap_hints(norm, r, _ops(q, r), "b", "7", set()) == []
+    ok = cols + [(c, i, "a" if i == 4 else s_, h) for c, i, s_, h in mid] + tail      # 整格改成夹注：连段不再被打断
+    assert Z.broken_jiazhu_cols(ok) == set() and len(Z.gap_hints(ok, r, _ops(q, r), "b", "7", set())) == 6

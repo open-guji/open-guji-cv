@@ -179,19 +179,37 @@ def fuzzy_labels(norm: list[tuple], window: str, ops: list[tuple], cands: dict[s
 _GAP_PLACEHOLDERS = frozenset("〓□▣■◎○")
 
 
+def broken_jiazhu_cols(norm: list[tuple]) -> set[int]:
+    """夹注连段被一个整格（非夹注格）从中间打断的列。读序按「夹注段内先 a 后 b」排，打断后前后两段的 a／b 交错，读序就和书影不一致
+    （全上古文 001:120:6，第 16 位一格夹注被切成整格：参校的 a 半列文字被填到 b 半列的格上，整段错位）。这样的列里按位置给的字不可信。"""
+    cells: dict[int, list[tuple[int, bool]]] = {}
+    for col, idx, sub, _h in norm:
+        cells.setdefault(col, []).append((idx, bool(sub)))
+    bad: set[int] = set()
+    for col, cs in cells.items():
+        cs.sort()
+        subs = [i for i, (_, is_sub) in enumerate(cs) if is_sub]
+        if subs and any(not is_sub and subs[0] < i < subs[-1] for i, (_, is_sub) in enumerate(cs)):
+            bad.add(col)
+    return bad
+
+
 def gap_hints(norm: list[tuple], window: str, ops: list[tuple], book: str, page: str, have: set[str], *,
               anchor_min: int = 4, max_len: int = 80) -> list[tuple[str, str, str]]:
     """等长缺口区按位置给参校字（`align_ref.gap_hint`，2026-12-22，CV4，全上古文 001 S01）。返回 `[(格 id, 参校字, 载体字)]`。
 
     锚＝difflib 里长度 ≥ `anchor_min` 的 equal 段；相邻两个锚之间（中间夹的零星 equal／replace／insert／delete 都算缺口区）载体格数 ＝ 参校窗口字数，
     这一段的格与参校字一一按位置对应（读字太差、整段 replace 超 `replace_max_len` 没进对位，但两侧锚清楚、长度对得上，多半是切对了没读对）。
-    页首尾（只有一侧有锚）不给。只给点校候选（调用方写 `ref_hint`，不进放行链）：这是位置推断，不是读字证据。已有对位字／参校提示的格不动。"""
+    页首尾（只有一侧有锚）不给；缺口区碰到夹注连段被整格打断的列（`broken_jiazhu_cols`）整段不给。只给点校候选（调用方写 `ref_hint`，不进放行链）：这是位置推断，不是读字证据。已有对位字／参校提示的格不动。"""
     anchors = [o for o in ops if o[0] == "equal" and o[2] - o[1] >= anchor_min]
+    broken = broken_jiazhu_cols(norm)
     out: list[tuple[str, str, str]] = []
     for a, b in zip(anchors, anchors[1:]):
         q1, q2, r1, r2 = a[2], b[1], a[4], b[3]
         n = q2 - q1
         if n <= 0 or n > max_len or n != r2 - r1:
+            continue
+        if broken and any(norm[q][0] in broken for q in range(q1, q2)):      # 缺口区碰到读序被打断的夹注列：整段不给
             continue
         refs = window[r1:r2]
         for k in range(n):
