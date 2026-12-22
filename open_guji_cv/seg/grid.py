@@ -45,6 +45,10 @@ GRID_SLOT_TOL = 18       # px。p20/p41 实测等距网格离真线最多 7~9px�
                          # 再大就够到字身边缘（栏缝约 40px 宽）。≈ col_pitch 的 15%
 GRID_MIN_SCORE = 20.0    # 半高宽匹配分 = 沿线投影行数 / 半高宽，**跟框高成正比**。
                          # 同书实测：真界行 27~222、字身假峰 ~10、空槽 ~1。≈ 框高的 1.35%
+#: `verify_slots(wide_tol_frac>0)` 的补验：槽容差外只收分数 ≥ 这个倍数 × min_score 的强印线
+WIDE_RULE_SCORE_X = 8.0
+#: 补验的搜索半径（列距的倍数）
+WIDE_RULE_TOL_FRAC = 0.2
 GRID_MAX_WIDTH = 12.0    # 细线物理宽度，跟 dpi 成正比；字身假峰半高宽 50+。
                          # 与 INNER_WIDTH_MAX 同量级。≈ col_pitch 的 10%
 GRID_PITCH_TOL = 0.08    # 版框对的隐含列距与 col_pitch 的容差（逐页列距实测 p10–p90 ±2%）。
@@ -173,7 +177,8 @@ def verify_slots(mask: np.ndarray, left: LineMatch, right: LineMatch, n_lines: i
                  bank: tuple[int, dict[float, np.ndarray]] | None = None,
                  *, slot_tol: int = GRID_SLOT_TOL, min_score: float = GRID_MIN_SCORE,
                  max_width: float = GRID_MAX_WIDTH,
-                 alpha: float = DEFAULT_ALPHA, hyst: int = DEFAULT_HYST
+                 alpha: float = DEFAULT_ALPHA, hyst: int = DEFAULT_HYST,
+                 wide_tol_frac: float = 0.0
                  ) -> list[LineMatch | None]:
     """版框定死之后逐槽验线：返回长度 `n_lines` 的列表，验上的是 `LineMatch`、
     验不上的是 `None`（交给 `interpolate_missing` 补）。两端就是传进来的 `left`/`right`。
@@ -196,6 +201,39 @@ def verify_slots(mask: np.ndarray, left: LineMatch, right: LineMatch, n_lines: i
                                         coarse_bank=bank, flank_sides="both")
         if is_thin_rule(r, min_score, max_width):
             lines[k] = r
+    if wide_tol_frac > 0:
+        # 槽容差外的强印线：版框对若不是真印线网上的两条，等距槽与真线逐槽累计错开 20–100px，窄搜验不上，
+        # 全页退成插值（001 p45 左半淡虚线界行 score 590–890、宽 ≤6，插值线离它 17–100px）。
+        # 从已验线出发，按局部列距（已验线间距中位）逐槽往开口段里走：预测位置 ± wide_tol_frac×局部列距里
+        # 找**强**线（≥ WIDE_RULE_SCORE_X × min_score），找到就接着往下走，找不到就停（剩下的仍插值）。
+        # 只补验不上的槽；两端版框不动；不与已有线挤在 0.6 局部列距内。
+        known = [k for k in range(n_lines) if lines[k] is not None]
+        gaps = [lines[b_].position - lines[a_].position for a_, b_ in zip(known, known[1:]) if b_ - a_ == 1]
+        lp = float(np.median(gaps)) if len(gaps) >= 2 else pitch
+        if not (0.8 * pitch <= lp <= 1.2 * pitch):
+            lp = pitch
+
+        def _walk(start: int, step: int, stop: int) -> None:
+            prev = lines[start]
+            for k in range(start + step, stop, step):
+                if lines[k] is not None:
+                    return
+                c = prev.position + step * lp
+                wt = wide_tol_frac * lp
+                lo, hi = max(0, int(round(c - wt))), min(w - 1, int(round(c + wt)))
+                r = joint_search_coarse_to_fine(mask, "v", lo, hi, alpha=alpha, hyst=hyst,
+                                                coarse_bank=bank, flank_sides="both")
+                if not is_thin_rule(r, WIDE_RULE_SCORE_X * min_score, max_width):
+                    return
+                if any(ln is not None and abs(r.position - ln.position) < 0.6 * lp for ln in lines):
+                    return
+                lines[k] = r
+                prev = r
+
+        for a_, b_ in zip(known, known[1:]):
+            if b_ - a_ > 1:
+                _walk(a_, 1, b_)
+                _walk(b_, -1, a_)
     return lines
 
 
@@ -487,7 +525,8 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
         if lat is not None:
             a, b, a_filled, b_filled = lat
             lines = verify_slots(mask, a, b, n_lines, bank, slot_tol=slot_tol,
-                                 min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst)
+                                 min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst,
+                                 wide_tol_frac=WIDE_RULE_TOL_FRAC if text_fit else 0.0)
             out, filled = interpolate_missing(lines)
             filled[0], filled[-1] = a_filled, b_filled
             return _maybe_fit(out, filled)
@@ -523,12 +562,14 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
         best_n = None
         for oa, ob in opts:
             ls = verify_slots(mask, oa, ob, n_lines, bank, slot_tol=slot_tol,
-                              min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst)
+                              min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst,
+                              wide_tol_frac=WIDE_RULE_TOL_FRAC if text_fit else 0.0)
             n_miss = sum(1 for ln in ls if ln is None)
             if best_n is None or n_miss < best_n:
                 best_n, lines = n_miss, ls
     if lines is None:
         lines = verify_slots(mask, a, b, n_lines, bank, slot_tol=slot_tol,
-                             min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst)
+                             min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst,
+                             wide_tol_frac=WIDE_RULE_TOL_FRAC if text_fit else 0.0)
     return _maybe_fit(*interpolate_missing(lines))
 
