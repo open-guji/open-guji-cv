@@ -1201,6 +1201,12 @@ def _blank_column(img, gc, ref_w, ink_threshold: int, skip_bars: bool = False) -
     return n <= 1 or int(st[1:, cv2.CC_STAT_AREA].max()) < BLANK_COL_MAX_CC * area
 
 
+def _dp_cells_on_blank_column(r, img, gc, ref_w, ink_threshold: int) -> bool:
+    """DP 有解但整列内容窗里本无字墨（`_blank_column`）、DP 却出了非空格：多半是版框上下沿残墨被当成一格。
+    原先页周期估错时 DP 无解、自然走空栏格网；页周期对了（`period_frame_check`、卷题叶页不再整页跳过）后 DP 有解，残墨就成了格（后汉书 02:70:5/6、04:48:5/6）。"""
+    return any(c.kind != "blank" for c in r.cells) and _blank_column(img, gc, ref_w, ink_threshold)
+
+
 INK_CUT_MAX_SPAN, INK_CUT_MAX_RUNS, INK_CUT_JOIN, INK_CUT_MIN_RUN = 0.6, 8, 0.35, 0.25
 
 
@@ -2972,6 +2978,9 @@ class RowSegmentStep(Step):
                     and not _blank_column(img, gc, gate.ref_w, p.ink_threshold)
                     and _blank_column(img, gc, gate.ref_w, p.ink_threshold, skip_bars=True)):
                 r = None          # 只有界行／虚线框边的空栏列：DP 有解也按空栏出空格网（汉书 27:119:6）
+                prior_flags = [f for f in prior_flags if not str(f).startswith("layout_frame_junk")]
+            elif r is not None and p.blank_column_grid and p.blank_column_bars and _dp_cells_on_blank_column(r, img, gc, gate.ref_w, p.ink_threshold):
+                r = None          # 内容窗里本来没有字墨（空栏列）、DP 却因页周期对了而有解，把版框下沿残墨出成一格（后汉书 02:70:5/6、04:48:5/6）
                 prior_flags = [f for f in prior_flags if not str(f).startswith("layout_frame_junk")]
             if r is None and p.blank_column_grid and _blank_column(img, gc, gate.ref_w, p.ink_threshold, skip_bars=bool(p.blank_column_bars)):
                 r = _blank_grid(RB, gc, n_body_col, img.shape[1])
