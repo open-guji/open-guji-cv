@@ -273,3 +273,11 @@ def test_drop_max_merges_split_jiazhu_columns():
 def test_drop_max_leaves_normal_page_alone():
     out, how = pr.rescue(_res(GOOD), _gray([]), lambda pitch: _res(GOOD), drop_max=2)
     assert how is None and [round(x) for x in line_xs(out)] == GOOD
+
+
+def test_drop_max_never_merges_edge_sliver():
+    """汉书 12 p40：末尾 70px 书口窄条不是劈半列的中缝，少线重拟不许把它并进邻列（先前丢掉一整列正文）。"""
+    old = [85, 283, 480, 679, 878, 1076, 1278, 1478, 1674, 1744]
+    merged = [85, 283, 480, 679, 878, 1076, 1278, 1478, 1744]
+    assert not pr.only_split_seams(old, merged, 198.0)
+    assert pr.only_split_seams(HS12_P12, HS12_GOOD, 206.0)

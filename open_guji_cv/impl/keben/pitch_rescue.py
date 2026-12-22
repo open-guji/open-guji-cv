@@ -67,6 +67,11 @@ FLOOR_PCT = 20
 DROP_OUTER_HI = 1.6
 #: `drop_max` 重拟时「合格旧线不许动」的容差（px）：劈半页里合格列的旧线本身偏几 px，真界行在 8–14px 外（汉书 12 p44 781→792）
 DROP_KEEP_TOL = 14.0
+#: `only_split_seams`：中缝两侧的半列都窄过这么多（× 列距），两列宽之和落在这个区间（× 列距）
+SEAM_HALF_MAX = 0.8
+#: 新线离旧线这么近（× 列距）就算留下来的（挪了几 px），不算被去掉的中缝
+SEAM_KEEP = 0.25
+SEAM_SUM = (0.8, 1.2)
 
 SCORE_FREE, SCORE_FREE_RULE = 2.0, 3.0
 SCORE_GRID, SCORE_GRID_RULE = 1.0, 1.5
@@ -93,6 +98,21 @@ def keeps_good_lines(old, new, bad_cols, tol: float = TOL, ridges=None) -> bool:
     if ridges is not None:
         movable |= {i for i, x in enumerate(old) if not any(abs(x - r) <= tol for r in ridges)}
     return all(any(abs(x - y) <= tol for y in new) for i, x in enumerate(old) if i not in movable)
+
+
+def only_split_seams(old, new, pitch: float, tol: float | None = None) -> bool:
+    """`drop_max` 重拟只许去掉「劈半列的中缝」：被去掉的旧线必须是内线，且它两侧的旧列都比列距窄（< `SEAM_HALF_MAX`）、
+    两列宽之和≈一列（`SEAM_SUM`）。否则（例：汉书 12 p40 末尾 70px 书口窄条被并进邻列、丢掉一整列正文）不收。"""
+    tol = SEAM_KEEP * pitch if tol is None else tol          # 拟合会把留下的线挪几 px～十几 px，不算去掉
+    for i, x in enumerate(old):
+        if any(abs(x - y) <= tol for y in new):
+            continue
+        if i == 0 or i == len(old) - 1:
+            return False
+        l, r = x - old[i - 1], old[i + 1] - x
+        if not (max(l, r) < SEAM_HALF_MAX * pitch and SEAM_SUM[0] * pitch <= l + r <= SEAM_SUM[1] * pitch):
+            return False
+    return True
 
 
 def _straight(r):
@@ -226,6 +246,8 @@ def _fit(res, gray, detect_grid, xs, chk, spec: ColumnSpec, ink_threshold: int, 
     if chain is None:
         return res, None
     new_xs = [c.x for c in chain]
+    if drop and not only_split_seams(xs, new_xs, pitch):
+        return res, None
     if n_shared(new_xs, xs) * 2 < len(xs) or (keep_guard and not keeps_good_lines(xs, new_xs, chk.bad, tol=DROP_KEEP_TOL if drop else TOL, ridges=ridges)):
         return res, None
     out = replace(res, verticals=[c.payload[0] for c in chain],
