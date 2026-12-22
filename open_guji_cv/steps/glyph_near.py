@@ -266,6 +266,8 @@ class GlyphNearStep(Step):
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: GlyphNearParams = ctx.params_for(self)  # type: ignore[assignment]
+        from ..clustering.normalize import set_body_line_keep
+        set_body_line_keep(((getattr(ctx.book, "params", None) or {}).get("glyph_match") or {}).get("edge_body_keep"))
         skipped = list(p._skipped)
         if not p.groups:
             return {"glyph_near": PageNear(page=page, methods_sha=p.methods_sha, skipped_methods=skipped)}

@@ -238,6 +238,8 @@ class GlyphCandidateStep(Step):
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: GlyphCandidateParams = ctx.params_for(self)  # type: ignore[assignment]
+        from ..clustering.normalize import set_body_line_keep
+        set_body_line_keep(((getattr(ctx.book, "params", None) or {}).get("glyph_match") or {}).get("edge_body_keep"))
         chars: PageChars = ctx.product("char_index", page)
         ocr_by: dict = {}
         if p.ocr_fuse > 0:

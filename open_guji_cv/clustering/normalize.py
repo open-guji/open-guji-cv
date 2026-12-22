@@ -41,18 +41,32 @@ PAD_DEBRIS_INNER_AREA_RATIO: float | None = None
 # 这是 忄／帝／常 的侧点、而／百 的顶横一类贴在字身外缘的真笔画；邻字残片和噪点多半细、
 # 小、近方或离得远。设 `None` 关掉（回到之前的行为，只给对照实验用）。
 STROKE_KEEP: tuple[float, float, float, float] | None = (0.7, 2.0, 2.0, 3.0)
-#: 护栏四「靠身横线保留」（2026-12-22，CV3，缺省关＝None）：规则 2 要删的横线若与最大连通体
-#: 的 x 范围重叠 ≥ x_overlap×较短者宽、竖向间距 ≤ gap_k×笔宽、长度 ≤ len_k×主体宽，当作本字的顶横／底横
-#: 保留。康熙宋体横细竖粗，细横的 线粗÷笔宽 与界行同区间，护栏三分不开（见 CV4 报告
-#: ai-team domain/CV/CV4/康熙刻例入库清边丢笔画-2026-12-22）。入库（to_canonical）与匹配前
-#: （normalize_patch）共用本函数，两边必须同开同关。(x_overlap, gap_k, len_k)
+#: 护栏四「靠身横线保留」（2026-12-22，CV3，缺省关＝None）：规则 2 要删的横线，若与最大连通体
+#: 的 x 范围重叠 ≥ x_overlap×较短者宽、竖向间距 ≤ gap_k×笔宽、长度 ≤ len_k×主体宽，当作本字的
+#: 顶横保留。(x_overlap, gap_k, len_k) 实测参数 (0.7, 1.2, 2.0)。
+#:
+#: **适用哪类书**：康熙字典式的宋体刻本——横细竖粗，细顶横的 线粗÷笔宽 落在 0.3–0.5，与界行同区间，
+#: 护栏三（相对笔宽 0.6）分不开，细顶横被当界行删（康熙 03 约 0.6%、04 约 0.8% 的字块；正/止、氐/氏
+#: 近乎打平的根）。**别的书为什么不开**：殿本、全唐文、史記共约 1.75 万块实测护栏四一块都不改
+#: （它们的横笔不细于界行，规则 2 本来就删不到靠身的横线），开了没有收益，却会白白让该书的
+#: glyph_match 起过期；开关也没在那些书上验过精度。康熙之外的宋体书要开，先在该书上量被保块数并看图。
+#: 缺省只保顶横：贴字底的八角框底边（两端带斜角）与真底横分不开，康熙 04 保下的底横约一半是框线。
+#:
+#: **生产里怎么开**：书配置 `params.glyph_match.edge_body_keep: [0.7, 1.2, 2.0]`（缺省 null＝关，关着不进指纹）；
+#: glyph_match／glyph_near／glyph_candidate 的 `run_page` 开头调 `set_body_line_keep` 落到本进程。
+#: 入库（`to_canonical`）与匹配前（`normalize_patch`）共用本函数，**两边必须同开同关**；库里既有刻例
+#: 要从字块重算 canonical 才一致（见 ai-team domain/CV/CV3/清边护栏四-康熙顶横-2026-12-22）。
 BODY_LINE_KEEP: tuple[float, float, float] | None = None
 #: 底横是否也保（缺省否）：康熙04 实测，贴字底的八角框底边（两端带斜角）和真底横分不开，
 #: 保下的底横 8 例里约一半是框线；顶横保下 106 例里约 97% 是真笔画。所以缺省只保顶横。
 BODY_LINE_KEEP_BOTTOM = False
-_env = os.environ.get("GUJI_BODY_LINE_KEEP")        # 仅实验用："0.7,1.2,2.0"；子进程也认
-if _env:
-    BODY_LINE_KEEP = tuple(float(v) for v in _env.split(","))          # type: ignore[assignment]
+_ENV_BODY_LINE_KEEP = None      # 已无环境变量入口（CV0 12-22：不进指纹，开了看不出来）；只认书配置参数
+
+
+def set_body_line_keep(v) -> None:
+    """把本进程的护栏四开关设成 `v`（`[o, g, l]`／None＝关）。每页开头调一次，免得上一本书的值漏到这本。"""
+    global BODY_LINE_KEEP
+    BODY_LINE_KEEP = tuple(float(x) for x in v) if v else _ENV_BODY_LINE_KEEP   # type: ignore[assignment]
 _UNSET = object()       # 「没传」哨兵（None 另有含义：关掉该护栏）
 SAUVOLA_WINDOW = 31
 #: 2026-09-16 由 0.2 降到 0.10（用户裁定）。北行日錄刻本这类**淡墨细笔**的扫描上，
