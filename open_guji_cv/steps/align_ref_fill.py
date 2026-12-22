@@ -36,7 +36,7 @@ from ..utils.cjk_compat import fold_compat
 
 PLACEHOLDERS = frozenset("〓□▣■◎○")
 #: `cell_ref_kind` 取值。
-KINDS = ("blank", "missing", "diff", "none")
+KINDS = ("blank", "missing", "diff", "none", "gap")
 
 
 @lru_cache(maxsize=2)

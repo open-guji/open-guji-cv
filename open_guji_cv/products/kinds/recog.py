@@ -606,8 +606,8 @@ class PageAlignRef(BaseModel):
     # 补缺本按上下文找到的字 {格 id → RefFillRec}。只作点校候选，不是放行证据；没配补缺本或空不落盘。
     #: 主参校本缺字位上补缺本给的字 `{格 id: RefFillRec}`；只作点校候选，不是放行证据。
     ref_fill: dict[str, "RefFillRec"] = Field(default_factory=dict)
-    #: 格级参校成因 `{格 id: blank|missing|diff|none}`（`page_fill`／`title_whole_match` 开着才出）：blank＝参校本这一位是〓／□，
-    #: missing＝参校脱字，diff＝参校字与机器字不同，none＝没找到参校字。页级的 `ref_kind` 是另一回事（本页参照形态）。空不落盘。
+    #: 格级参校成因 `{格 id: blank|missing|diff|none|gap}`（`page_fill`／`title_whole_match`／`gap_hint` 开着才出）：blank＝参校本这一位是〓／□，
+    #: missing＝参校脱字，diff＝参校字与机器字不同，none＝没找到参校字，gap＝两侧实锚、格数＝参校字数的缺口区按位置给的字（`gap_hint`，只作候选）。页级的 `ref_kind` 是另一回事（本页参照形态）。空不落盘。
     cell_ref_kind: dict[str, str] = Field(default_factory=dict)
     #: 整理本每列的字数 `{列号字符串: ColRefLen}`（2026-12-22，GM2 换包拦截要的「整理本该有几个字」）。只给走了坐标对位的列写整数 n，
     #: 其余（列退回、没对上、夹注单行段、本列有圈号格……）写 n=None 加原因；没写这一列＝没覆盖，一样「判不出」。空不落盘。

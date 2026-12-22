@@ -525,7 +525,7 @@ class AlignRefParams(BaseModel):
 
     gap_hint: bool = True
     """等长缺口区按位置给参校字提示（2026-12-22，CV4，全上古文 001 S01 的「读字太差、对位缺口」类；做法见 `align_ref_fuzzy.gap_hints`）。
-    difflib 两段 ≥`gap_anchor_min` 字的 equal 之间，载体格数＝参校窗口字数的缺口区，格与参校字按位置一一对应，写 `ref_hint`（点校候选）＋`cell_ref_kind=diff`。
+    difflib 两段 ≥`gap_anchor_min` 字的 equal 之间，载体格数＝参校窗口字数的缺口区，格与参校字按位置一一对应，写 `ref_hint`（点校候选）＋`cell_ref_kind=gap`（待审原因按「参校有字、没对进链」落 ref_gap，不报 S01／S02，见 `char_decide_reasons.Cell.gap_fill`）。
     **只作候选**：不写 `chars`／`coord`（位置推断不是读字证据，match_ref／witness3 等跟整理本的通道读不到它）；`ref_hint_dissent` 只在有整理本字的通道放行时读它，
     缺口格没有整理本字，放行集合不变。已有对位字／参校提示的格不动。**缺省开（2026-12-22，CV4）**：没写或写 true 的册参数哈希不变，写 false 才进 dump。
     验证：全上古文 001（38 页 9643 格）新增 258 条提示、放行／字 0 变，看图约 88–93% 是参校本此位字；脉经 4（86 页 15796 格）新增 88 条、放行／字 0 变（待审提示多为异体／异文，候选用）；后汉书 05（103 页，坐标对位）0 条。"""
@@ -1216,7 +1216,7 @@ class AlignRefStep(Step):
         ar.ref_hint = {**ar.ref_hint, **{cid: rc for cid, rc, _ in got}}
         kinds = dict(ar.cell_ref_kind)
         for cid, _rc, _h in got:
-            kinds.setdefault(cid, "diff")
+            kinds.setdefault(cid, "gap")
         ar.cell_ref_kind = kinds
 
     def _fuzzy_fill(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:

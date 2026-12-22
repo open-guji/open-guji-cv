@@ -140,6 +140,9 @@ class Cell:
     col_agree: float | None = None
     bleed: bool = False
     ref_by_design: bool = False
+    #: 参校本在这一位有字、只是没对进链（align_ref `gap_hint`：两侧实锚、载体格数＝参校字数，`cell_ref_kind=gap`），且本列没有夹注格／切分疑问信号。
+    #: 这样的格不是「整页／整列没对上」（S01／S02），落 ref_gap；字只作点校候选，不是放行证据。
+    gap_fill: bool = False
     frag: bool = False
     wide: bool = False
     #: 本格所在页的管线缺件（C01 detail）：ref_corpus（align_ref `ref_unreadable`）；空＝无。字组缺件（group_*）、alt_cols 由 manager 判（要书层配置／整书对位）。
@@ -235,7 +238,7 @@ def build_context(cells: list[Cell], **kw) -> Context:
     for c in cells:
         if c.has_ref and c.char != c.ref:
             ctx.col_diff.setdefault(_col(c.id), set()).add(_row(c.id))
-        if not c.has_ref and not c.ref_by_design:
+        if not c.has_ref and not c.ref_by_design and not c.gap_fill:
             if c.ref is None or not ref_missing(c.ref):
                 ctx.page_noref[_page(c.id)] += 1
                 ctx.col_noref[_col(c.id)] += 1
@@ -372,11 +375,11 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "symbol_cell": lambda c, x: is_symbol_cell(c),
     "occluded_with_ref": lambda c, x: _occluded(c) and c.has_ref and not _occluded_hard_ref(c),
     "occluded_no_ref": lambda c, x: _occluded(c) and not _occluded_hard_ref(c),
-    "seg_page_unaligned": lambda c, x: c.page_kind is None and not c.ref_by_design and (
+    "seg_page_unaligned": lambda c, x: c.page_kind is None and not c.ref_by_design and not c.gap_fill and (
         (not c.has_ref and not ref_missing(c.ref) and x.page_noref[_page(c.id)] >= PAGE_MIN)
         or (c.has_ref and c.char != c.ref and not c.group and (c.col_agree is None or c.col_agree < COL_AGREE_MAX)
             and x.page_weak[_page(c.id)] >= PAGE_MIN)),
-    "seg_col_unaligned": lambda c, x: not c.ref and not c.ref_by_design and x.col_noref[_col(c.id)] >= COL_MIN,
+    "seg_col_unaligned": lambda c, x: not c.ref and not c.ref_by_design and not c.gap_fill and x.col_noref[_col(c.id)] >= COL_MIN,
     "hard_pair": _hard_pair,
     "group_abstain": lambda c, x: _group_kind(c, x) == "group_abstain",
     "group_conflict": lambda c, x: _group_kind(c, x) == "group_conflict",
@@ -565,6 +568,8 @@ def _align_for_seed(alt_cols, align: dict | None) -> dict | None:
     out["coord"] = [c for c in align.get("coord") or [] if col_of(c["id"]) not in cols] + \
                    [c for aid, d in sorted(drafts.items()) for c in d.get("coord") or []
                     if col_of(c["id"]) in cols and amap[col_of(c["id"])] == aid]
+    if align.get("cell_ref_kind"):       # 格级参校成因按主切法的格号写，备选列的格不适用（`gap_fill` 不认备选列）
+        out["cell_ref_kind"] = {k: v for k, v in align["cell_ref_kind"].items() if col_of(k) not in cols}
     return out
 
 
@@ -616,6 +621,35 @@ def _shrink_sets(shr: dict | None) -> tuple[set[str], set[str], set[str]]:
     return frag, bleed, wide
 
 
+#: 本列有这些切分疑问信号就不认 `gap_fill`（整列仍按 S01／S02 报）：切歪、夹注不匀、切分类细分。
+_GAP_SEG_CODES = frozenset({"seg_defect", "jiazhu_uneven"})
+_GAP_SEG_KINDS = ("jiazhu_uneven", "merged", "clipped", "bleed", "frame_residue")
+
+
+def _is_sub(ch: dict) -> bool:
+    return bool(ch.get("sub")) or ch["id"].rsplit(":", 1)[-1][-1:].isalpha()
+
+
+def _gap_ok_ids(col: dict, gap_ids, frags, bleeds, wides) -> set[str]:
+    """`gap_fill` 认的格（本列里 `cell_ref_kind=gap` 的格中）：①本列没有切分疑问信号（含已放行的格：seg_defect／jiazhu_uneven 码、seg_kind 细分）；
+    ②本格不是夹注半格、列内前后各一格也不是夹注（夹注段不认）；③本格和前后各一格没有半截格／宽扁格／溢墨旗。同 manager `_gap_ok_ids`。"""
+    chars = col.get("chars", [])
+    for ch in chars:
+        if _GAP_SEG_CODES & set(doubt_codes(ch.get("doubts") or [])) or ((ch.get("evidence") or {}).get("seg_kind")) in _GAP_SEG_KINDS:
+            return set()
+    order = sorted(range(len(chars)), key=lambda i: (chars[i].get("slot") or 0, chars[i].get("sub") or ""))
+    ok: set[str] = set()
+    for k, i in enumerate(order):
+        ch = chars[i]
+        if ch["id"] not in gap_ids:
+            continue
+        near = [chars[j] for j in order[max(0, k - 1):k + 2]]
+        if any(_is_sub(c) or c["id"] in frags or c["id"] in bleeds or c["id"] in wides for c in near):
+            continue
+        ok.add(ch["id"])
+    return ok
+
+
 def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     """本页没放行的格（排除名单除外）→ `Cell`。读法同 manager `book_cells`，只是 `seed` 取刚算出的 `page_admit`。"""
     seed = page_admit.model_dump(mode="json") if hasattr(page_admit, "model_dump") else page_admit
@@ -636,8 +670,10 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     seq = [(ch["id"], (ref.get(ch["id"], (None, None))[0] or "□")) for col in seed.get("columns", [])
            for ch in col.get("chars", []) if "excluded" not in (ch.get("doubts") or [])]
     at = {cid: i for i, (cid, _) in enumerate(seq)}
+    gap_ids = {k for k, v in (align.get("cell_ref_kind") or {}).items() if v == "gap"}
     out: dict[str, Cell] = {}
     for col in seed.get("columns", []):
+        gap_ok = _gap_ok_ids(col, gap_ids, frags, bleeds, wides) if gap_ids else set()
         hit = [ch.get("char") == ref[ch["id"]][0] for ch in col.get("chars", [])
                if "excluded" not in (ch.get("doubts") or []) and ref.get(ch["id"], (None,))[0]
                and not ref_missing(ref[ch["id"]][0])]
@@ -655,6 +691,7 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
                             col_agree=agree, page_kind=kind,
                             ref_by_design=by_design or int(col.get("col", -1)) in none_cols or is_table_col(int(col.get("col", -1))),
                             frag=cid in frags, bleed=cid in bleeds, wide=cid in wides,
+                            gap_fill=cid in gap_ok and not r,
                             stage_gap="ref_corpus" if unreadable and not r else "")
             if cid in at:
                 i = at[cid]
