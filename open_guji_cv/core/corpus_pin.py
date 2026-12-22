@@ -34,6 +34,10 @@ ITEMS: tuple[tuple[str, str, str], ...] = (
     ("variants", "repo", "config/variants/*.json"),
     ("variants", "repo", "config/variants/books/*.json"),
     ("variants", "ws", "config/variants/**/*.json"),
+    # 形近字组登记表（v2／shape_pairs／type_override／handling／wenyi／registry）：读它的步放行结果随表变，必须进底库版本
+    # （2026-12-22 CV0 要求）。旧底库（b42 及以前）清单里没有这些条目：只提示不拒跑（`require_pin_clean`）；
+    # 新底库从登记起严格比对。没钉语料的书仍读活表。
+    ("near_groups", "repo", "config/near_groups/*.json"),
     ("notes", "repo", "config/jiazhu/*.json"),
     ("confusable", "repo", "config/confusable_*.json"),
     ("confusable", "repo", "config/iron_extra_confusable.json"),
@@ -496,7 +500,12 @@ PIN_FIELDS: tuple[str, ...] = (
 #: 登记在这里而不是各 Step 的 `StepSpec`：改 Step 模块源码会让 `code_hash` 变，没钉的册也跟着过期。
 CORPUS_STEPS: frozenset[str] = frozenset({
     "glyph_match", "rare_candidates", "context_decide", "align_ref", ADMIT_STEP_ACTIVE,
+    # 读形近字组登记表（config/near_groups/，2026-12-22 起进底库清单）。cell_state 核过不读登记表，不列。
+    "group_decision", "glyph_agree", "glyph_near", "glyph_analyzer",
 })
+
+#: 登记表目录：旧底库（清单里一条 near_groups 都没有）遇到它们只提示，不当作「清单之外新增」的普通提醒、更不拒跑
+NEAR_GROUPS_PREFIX = "config/near_groups/"
 
 
 def step_pin_token(step_id: str, book) -> str | None:
@@ -619,6 +628,27 @@ def _stat_sig(ws: Path, man: dict) -> tuple:
     return tuple(out)
 
 
+def _tracks_near_groups(man: dict) -> bool:
+    """清单是否登记了形近字组登记表（新底库起有，旧底库 b42 及以前没有）。"""
+    return any(i["root"] == "repo" and i["path"].startswith(NEAR_GROUPS_PREFIX) for i in man["items"])
+
+
+def _which_base_hint(ws: Path, man: dict, tries: int = 6) -> str:
+    """装着的 cv 的引擎仓语料文件，与本机哪个底库清单完全相符（从新往旧找）→「应改钉 bNN」；找不到返回空串。
+    升这版 cv 要同时钉哪个底库号，直接写在 CorpusDrift 报错里（2026-12-22）。"""
+    try:
+        have = {i["path"]: i["sha256"] for i in collect(ws, cached=True) if i["root"] == "repo"}
+        for b in sorted(base_versions(ws), reverse=True)[:tries]:
+            import json
+            bm = json.loads(base_manifest_path(ws, b).read_text(encoding="utf-8"))
+            listed = {i["path"]: i["sha256"] for i in bm["items"] if i["root"] == "repo"}
+            if listed and all(have.get(p) == h for p, h in listed.items()) and set(have) <= set(listed):
+                return f"这版 cv 的语料表对应底库 b{b}：先 guji corpus pin --global-ver {b} 改钉；"
+    except Exception:                                  # noqa: BLE001 —— 提示尽力而为，不能盖住原报错
+        pass
+    return ""
+
+
 def require_pin_clean(ws: Path | None, version: int, vol: str | None = None) -> None:
     """钉住的版本：清单里的文件有改动或缺失就拒绝跑（``CorpusDrift``）。
 
@@ -638,12 +668,18 @@ def require_pin_clean(ws: Path | None, version: int, vol: str | None = None) -> 
     bad = r["changed"] + r["missing"]
     if bad:
         msg = (f"语料库 v{version} 的清单与当前文件不符（改了 {len(r['changed'])}，缺 {len(r['missing'])}）："
-               f"{bad[:5]}。出新版本（guji corpus build）并改钉，或把文件改回去；"
+               f"{bad[:5]}。{_which_base_hint(ws, man)}出新版本（guji corpus build）并改钉，或把文件改回去；"
                f"临时绕过设 {DRIFT_ENV}=warn")
         if os.environ.get(DRIFT_ENV, "").lower() != "warn":
             raise CorpusDrift(msg)
         print(f"  ⚠️  {msg}", file=sys.stderr)
         return
+    ng = [x for x in r["extra"] if x.startswith("repo:" + NEAR_GROUPS_PREFIX)]
+    if ng and not _tracks_near_groups(man):
+        print(f"  ⚠️  语料库 v{version} 的底库 b{man.get('base')} 清单里没有形近字组登记表（config/near_groups/，"
+              f"b43 起才登记）：这版 cv 的 {len(ng)} 个登记表文件不在承诺里，只提示不拒跑；"
+              f"{_which_base_hint(ws, man) or '升到带登记表的底库后改钉：guji corpus pin --global-ver <新号>'}", file=sys.stderr)
+        r = {**r, "extra": [x for x in r["extra"] if x not in ng]}
     if r["extra"]:
         print(f"  ⚠️  语料库 v{version} 之后新出现 {len(r['extra'])} 个语料文件（{r['extra'][:3]}），"
               f"不在这版承诺里，出下一版时会收进去", file=sys.stderr)
