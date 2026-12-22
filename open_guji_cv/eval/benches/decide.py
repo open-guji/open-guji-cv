@@ -627,11 +627,15 @@ def uid_gone_metrics(work: Path) -> dict:
     return {"uid_gone_ruled": len(ruled), "uid_gone_ruled_cells": ruled[:50], "uid_gone_cells": gone, "uid_new_cells": new}
 
 
-def _wrong_cells_metrics(rows: list, cap: int = 100) -> tuple[dict, dict]:
+def _wrong_cells_metrics(rows: list, cap: int = 100, origin_info: dict | None = None) -> tuple[dict, dict]:
     """（metrics 数值键, result.extra 明细）——放错字格的格键（≤cap，超出截断，总数在 metrics.wrong_admit_list_total）＋
     按金标来源 label_origin／层分档的各 outcome 计数（12-22 CV4；放法按 CV0 10:16Z：列表和嵌套分档放 extra，metrics 只放数值）。
     目的：以后不必重放就能对账错放格，并把真人点（label_origin=human）与 AI 看图／模型判分开报。
-    `wrong_admit_detail`：{格键: [金标字, 放行字, 规则, errloc, 来源]}，不放图和上下文；`by_stratum` 层名只留前 60 字。"""
+    `wrong_admit_detail`：{格键: [金标字, 放行字, 规则, errloc, 来源]}，不放图和上下文；`by_stratum` 层名只留前 60 字。
+    12-22 CV0 10:45Z：再按「写入者」(`gold_origin.classify`：model／human／unknown／unresolved) 分开——有些模型写的裁定标成 level=human，
+    原数据不改，读口分开。metrics：gold_{model,human,unknown,unresolved}_total、wrong_admit_nomodel_total（去掉模型写的格后的放错字数，
+    **以它为准**，unknown 与 unresolved 仍在内、另有个数）；extra：by_src、wrong_admit_model_list、gold_origin（名单文件／sha／错误）。
+    名单没读到时 gold_unresolved_total＝全部格数、wrong_admit_nomodel_total＝None（未区分，不是 0）。"""
     wrong = [r for r in rows if r.get("outcome") == "放错字"]
 
     def tab(key):
@@ -640,10 +644,19 @@ def _wrong_cells_metrics(rows: list, cap: int = 100) -> tuple[dict, dict]:
             k = str(key(r) or "未标")[:60]
             out.setdefault(k, collections.Counter())[r["outcome"]] += 1
         return {k: dict(v) for k, v in sorted(out.items())}
+    srcs = collections.Counter(r.get("src") or "unknown" for r in rows)
+    unresolved = srcs.get("unresolved", 0) > 0
     extra = {"wrong_admit_list": [r["id"] for r in wrong[:cap]],
              "wrong_admit_detail": {r["id"]: [r.get("truth"), r.get("algo"), r.get("rule"), r.get("errloc"), r.get("origin")] for r in wrong[:cap]},
-             "by_origin": tab(lambda r: r.get("origin")), "by_stratum": tab(lambda r: r.get("stratum"))}
-    return {"wrong_admit_list_total": len(wrong)}, extra
+             "by_origin": tab(lambda r: r.get("origin")), "by_stratum": tab(lambda r: r.get("stratum")),
+             "by_src": tab(lambda r: r.get("src")),
+             "wrong_admit_model_list": [r["id"] for r in wrong if r.get("src") == "model"][:cap],
+             "gold_origin": origin_info or {"error": "没有 gold_origin.json（score 没写）：金标来源未区分"}}
+    m = {"wrong_admit_list_total": len(wrong),
+         "gold_model_total": srcs.get("model", 0), "gold_human_total": srcs.get("human", 0),
+         "gold_unknown_total": srcs.get("unknown", 0), "gold_unresolved_total": srcs.get("unresolved", 0),
+         "wrong_admit_nomodel_total": None if (unresolved or origin_info is None) else sum(1 for r in wrong if r.get("src") != "model")}
+    return m, extra
 
 
 def score(ctx: BenchCtx, pred: Path) -> BenchResult:
@@ -656,7 +669,8 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     n = len(rows) or 1
     adm = c["放对"] + c["放成异体"] + c["放错字"]
     rv = c["拦住·首选对"] + c["拦住·首选错"]
-    _wc = _wrong_cells_metrics(rows)
+    _go = Path(pred).parent / "gold_origin.json"
+    _wc = _wrong_cells_metrics(rows, origin_info=json.loads(_go.read_text(encoding="utf-8")) if _go.is_file() else None)
     m = {"human_leak": None if (all_rows and "leak" not in all_rows[0]) else sum(1 for r in all_rows if r.get("leak")),     # 金标格上被评产物走人裁来源的格数（评测应 0；CV0 的可信门读它；按人判来源计，不分档）
          "human_leak_cells": [{"id": r["id"], "why": r["leak"]} for r in all_rows if r.get("leak")][:50],
          "by_covered": cover,

@@ -8,6 +8,7 @@ decide 金标行（按原图框锚定的人裁，不新增金标；定向金标�
 from __future__ import annotations
 
 import dataclasses
+import collections
 import json
 from pathlib import Path
 
@@ -129,7 +130,19 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
                 tm[k] = round(tm.get(k, 0.0) + float(r.get("wall_s") or 0), 1)
     if tm:
         m["timing_s"] = tm
-    return BenchResult("decide-groups", ctx.book, vols, m, "wrong_admit", items=res["rows"], n=len(res["rows"]))
+    # 12-22 CV0 10:45Z：金标写入者（gold_origin：model／human／unknown／unresolved）；去掉模型写的格后的组内放错字数以 wrong_admit_nomodel_total 为准
+    srcm = {r["id"]: r.get("src") for r in rows if r.get("id")}
+    sc = collections.Counter(r.get("src") or "unknown" for r in rows)
+    _wr = [x for x in res["rows"] if x.get("outcome") == "放错字" and not x.get("outside")]
+    _go = next((Path(f).parent / "gold_origin.json" for f in rj["anchored"] if (Path(f).parent / "gold_origin.json").is_file()), None)
+    _info = json.loads(_go.read_text(encoding="utf-8")) if _go else None
+    _bad = sc.get("unresolved", 0) > 0 or _info is None
+    m.update({"gold_model_total": sc.get("model", 0), "gold_human_total": sc.get("human", 0), "gold_unknown_total": sc.get("unknown", 0),
+              "gold_unresolved_total": sc.get("unresolved", 0),
+              "wrong_admit_nomodel_total": None if _bad else sum(1 for x in _wr if srcm.get(x["cell"]) != "model")})
+    extra = {"wrong_admit_model_list": [x["id"] for x in _wr if srcm.get(x["cell"]) == "model"][:100],
+             "gold_origin": _info or {"error": "没有 gold_origin.json（score 没写）：金标来源未区分"}}
+    return BenchResult("decide-groups", ctx.book, vols, m, "wrong_admit", items=res["rows"], n=len(res["rows"]), extra=extra)
 
 
 register(BenchSpec(

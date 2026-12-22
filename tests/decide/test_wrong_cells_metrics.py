@@ -32,3 +32,22 @@ def test_extra_in_result_json_and_not_in_metrics():
     d = r.to_json()
     assert d["extra"] == {"wrong_admit_list": ["w:1:1:1"]} and "wrong_admit_list" not in d["metrics"]
     assert "extra" not in BenchResult("decide", "w", ["1"], {}, "wrong_admit").to_json()
+
+
+def test_src_split_model_unknown_unresolved():
+    info = {"path": "b.tsv", "sha": "abc", "batches": 3, "error": None}
+    rows = [_row("w:1:1:1", "放错字", src="model"), _row("w:1:1:2", "放错字", src="human"), _row("w:1:1:3", "放对", src="unknown"),
+            _row("w:1:1:4", "放对", src="model")]
+    mm, m = _wrong_cells_metrics(rows, origin_info=info)
+    assert (mm["gold_model_total"], mm["gold_human_total"], mm["gold_unknown_total"], mm["gold_unresolved_total"]) == (2, 1, 1, 0)
+    assert mm["wrong_admit_list_total"] == 2 and mm["wrong_admit_nomodel_total"] == 1     # 去掉模型写的：只剩 human 那 1 格
+    assert m["wrong_admit_model_list"] == ["w:1:1:1"] and m["gold_origin"]["sha"] == "abc"
+    assert m["by_src"]["model"] == {"放错字": 1, "放对": 1}
+
+
+def test_unresolved_is_not_zero():
+    rows = [_row("w:1:1:1", "放错字", src="unresolved"), _row("w:1:1:2", "放对", src="unresolved")]
+    mm, m = _wrong_cells_metrics(rows, origin_info={"path": None, "sha": None, "batches": 0, "error": "名单读不到"})
+    assert mm["gold_unresolved_total"] == 2 and mm["wrong_admit_nomodel_total"] is None   # 未区分，不是 0
+    mm2, _ = _wrong_cells_metrics(rows[:1], origin_info=None)                              # score 没写 gold_origin.json 也不当 0
+    assert mm2["wrong_admit_nomodel_total"] is None

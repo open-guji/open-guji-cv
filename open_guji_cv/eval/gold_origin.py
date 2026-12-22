@@ -1,0 +1,136 @@
+"""金标记录的「写入者」判定：模型批次写的 / 真人 / 来源不明（CV4，12-22，CV0 10:45Z 定）。
+
+背景：有些模型（AI 看图、脚本）写的裁定在中心库里标成了 level=human，dataset 金标沿用了这个标。bench 里要把这类格单列，
+**原数据不改**，只在读口上分开。所有 bench（decide 的 small／large／dyn、decide-groups、bench3b、CV3 的 read 类）共用本函数，不各写各的。
+
+名单只读一处：open-guji-dataset 的 `human-review/model-batches/v1/batches.tsv`（GM2 写）。
+列名认 `批次`／`batch`；若有 `来源档` 列，只取值含「模型」或等于 model 的行；若有 `ws`／`书` 列，当前不按书过滤（批次名全局唯一）。
+例外不进名单（即使名单里写了也不当模型）：anon:sheldon、H-vol01-user-1020、SJ-3a-1130、SJ-unrec-1130。
+
+判定看记录里四个字段（顶层、`input`、`expected`、`provenance` 里找）：`batch`、`source_events`、`event`、`central_event`。
+事件号形如 `evt_<批次>_<序号>`，按批次名比；其它形式的事件号只当「有来源字段」。
+返回三类之一：
+- `model`：任一字段指向名单里的批次（例外除外）；
+- `human`：有来源字段，且都不指向名单批次；
+- `unknown`：四个字段都没有（老记录，来源不明）——**单独计数，不能并进 human**；
+- `unresolved`：名单没读到（文件缺／读不出）——整个函数「未区分」，必须在报告里写明，**不能悄悄当成 0 个模型写的**。
+
+报告口径：「全部」＝所有格；「去掉模型写的」＝去掉 model（unknown 和 unresolved 仍在内，另列个数）；以后者为准，
+同时必须写出 unknown 和 unresolved 的格数。
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import re
+from pathlib import Path
+
+BATCHES_REL = "human-review/model-batches/v1/batches.tsv"
+#: 例外：按规矩算人裁（CV0 12-22）。即使批次名单里有也不当模型。
+EXEMPT = frozenset({"anon:sheldon", "H-vol01-user-1020", "SJ-3a-1130", "SJ-unrec-1130"})
+FIELDS = ("batch", "source_events", "event", "central_event")
+_SCOPES = ("", "input", "expected", "provenance")
+_EVT = re.compile(r"^evt_(.+)_\d+$")
+MODEL, HUMAN, UNKNOWN, UNRESOLVED = "model", "human", "unknown", "unresolved"
+LABELS = (MODEL, HUMAN, UNKNOWN, UNRESOLVED)
+
+
+class ModelBatches:
+    """模型批次名单。`error` 非空＝没读到（所有判定返回 unresolved）。"""
+
+    def __init__(self, names=(), path: str | None = None, error: str | None = None, sha: str | None = None):
+        self.names = frozenset(n for n in names if n and n not in EXEMPT)
+        self.path, self.error, self.sha = path, error, sha
+
+    @property
+    def ok(self) -> bool:
+        return self.error is None
+
+    def info(self) -> dict:
+        """写进结果 env／extra 的一小块：名单文件、sha、批次数、错误。"""
+        return {"path": self.path, "sha": self.sha, "batches": len(self.names), "error": self.error}
+
+    @classmethod
+    def load(cls, path: str | Path | None = None, dataset_root: str | Path | None = None) -> "ModelBatches":
+        """`path`＝batches.tsv 文件；缺省取 `<dataset_root>/human-review/model-batches/v1/batches.tsv`。读不到不抛，记 error。"""
+        p = Path(path) if path else (Path(dataset_root) / BATCHES_REL if dataset_root else None)
+        if p is None:
+            return cls(error="没给名单路径也没给 dataset 根")
+        try:
+            raw = p.read_bytes()
+        except OSError as e:
+            return cls(path=str(p), error=f"名单读不到：{e.__class__.__name__}：{p}")
+        try:
+            rows = list(csv.DictReader(raw.decode("utf-8").splitlines(), delimiter="\t"))
+        except Exception as e:  # noqa: BLE001
+            return cls(path=str(p), error=f"名单读不出：{e}")
+        if not rows or not any(k in rows[0] for k in ("批次", "batch")):
+            return cls(path=str(p), error="名单没有 批次／batch 列（或是空的）")
+        names = []
+        for r in rows:
+            b = (r.get("批次") or r.get("batch") or "").strip()
+            tier = r.get("来源档")
+            if tier is not None and not ("模型" in tier or tier.strip().lower() == "model"):
+                continue
+            if b:
+                names.append(b)
+        return cls(names, path=str(p), sha=hashlib.sha256(raw).hexdigest()[:12])
+
+    @classmethod
+    def from_gold_path(cls, items_path: str | Path) -> "ModelBatches":
+        """从金标文件往上找含 `human-review/` 的 dataset 根。找不到 → error（未区分）。"""
+        p = Path(items_path).resolve()
+        for d in [p, *p.parents]:
+            if (d / BATCHES_REL).is_file():
+                return cls.load(dataset_root=d)
+            if (d / "human-review").is_dir():
+                return cls.load(dataset_root=d)
+        return cls(error=f"从 {items_path} 往上没找到 dataset 根（含 human-review/）")
+
+
+def _strings(v):
+    if isinstance(v, str):
+        yield v
+    elif isinstance(v, (list, tuple)):
+        for x in v:
+            yield from _strings(x)
+    elif isinstance(v, (int, float)) and not isinstance(v, bool):
+        yield str(v)
+
+
+def source_values(rec: dict) -> list[str]:
+    """记录里四个来源字段的全部字符串值（顶层、input、expected、provenance 各找一遍）。"""
+    out: list[str] = []
+    for sc in _SCOPES:
+        d = rec if not sc else rec.get(sc)
+        if not isinstance(d, dict):
+            continue
+        for f in FIELDS:
+            if f in d and d[f] not in (None, "", [], {}):
+                out.extend(s for s in _strings(d[f]) if s)
+    return out
+
+
+def classify(rec: dict, mb: ModelBatches) -> str:
+    """金标记录 → model／human／unknown／unresolved。"""
+    if not mb.ok:
+        return UNRESOLVED
+    vals = source_values(rec)
+    if not vals:
+        return UNKNOWN
+    for v in vals:
+        m = _EVT.match(v)
+        for name in ((m.group(1),) if m else ()) + (v,):
+            if name in mb.names:
+                return MODEL
+    return HUMAN
+
+
+def tally(labels) -> dict:
+    """标签序列 → {"all":n, "model":…, "human":…, "unknown":…, "unresolved":…, "without_model": all-model}。数值键，可进 metrics。"""
+    c = {k: 0 for k in LABELS}
+    n = 0
+    for x in labels:
+        c[x] = c.get(x, 0) + 1
+        n += 1
+    return {"all": n, **c, "without_model": n - c[MODEL]}

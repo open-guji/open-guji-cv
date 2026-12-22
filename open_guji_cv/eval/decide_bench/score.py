@@ -30,11 +30,16 @@ def main() -> None:
     ap.add_argument("--no-substeps", action="store_true", help="不出子步指标与错因位置列（只出收尾口径）")
     ap.add_argument("--max-missing", type=float, default=0.01, help="缺格率上限（缺省 1%%）：超了就不算通过，打印后以退出码 3 结束。收尾大面积失败时 wrong_admit=0 是假通过")
     ap.add_argument("--cover", action="append", default=[], help="工作区id=裁定快照.json（ruling_cover 起跑前拍的）：金标格被裁定覆盖的另列覆盖档，主分只算没被覆盖的；不给＝不分档")
+    ap.add_argument("--model-batches", help="模型批次名单 batches.tsv（缺省从 --items 往上找 dataset 根的 human-review/model-batches/v1/batches.tsv；读不到＝未区分，行里记 unresolved）")
     ap.add_argument("--cv", default=os.environ.get("GUJI_CV_REPO", str(cv_root())))
     ap.add_argument("--ws", action="append", default=[], help="工作区id=目录：读其 config/codepoints.yaml，金标字与产物字都按本书码位表规范化再比（score_rev 6）；不给＝严格原样比")
     a = ap.parse_args()
     from open_guji_cv.eval.decide_bench.canon import load_canons
     CANONS = load_canons(a.ws)
+    from open_guji_cv.eval.gold_origin import ModelBatches, classify as _src_of
+    MB = ModelBatches.load(path=a.model_batches) if a.model_batches else ModelBatches.from_gold_path(a.items)
+    if not MB.ok:
+        print(f"⚠ 模型批次名单没读到（{MB.error}）：金标来源标 unresolved（未区分），不当作 0 个模型写的", file=sys.stderr)
 
     FOLD = [set("己已巳"), set("日曰")]
     same = lambda x, y: x == y or any(x in g and y in g for g in FOLD)
@@ -191,7 +196,7 @@ def main() -> None:
                      "covered": cov, "fallback": roots[vk] in FALLBACK,
                      "loose_variant": bool(oc == "放错字" and loose_only(ch, truth)), "canon_flip": canon_flip,
                      "leak": LEAK.get((vk, ck(key))) if key else None,
-                     "stratum": it.get("stratum"), "origin": it.get("label_origin"), "by": it.get("by"), "_vk": vk, "_key": key})
+                     "stratum": it.get("stratum"), "origin": it.get("label_origin"), "src": _src_of(it, MB), "by": it.get("by"), "_vk": vk, "_key": key})
         if cov in (None, "unknown"):
             M[bk][oc] += 1          # 主分只算没被裁定覆盖的格；覆盖档在下面单报
 
@@ -380,6 +385,7 @@ def main() -> None:
 
     if a.out:
         Path(a.out).write_text("".join(json.dumps({k: v for k, v in r.items() if not k.startswith("_")}, ensure_ascii=False) + "\n" for r in rows))
+        (Path(a.out).parent / "gold_origin.json").write_text(json.dumps(MB.info(), ensure_ascii=False), encoding="utf-8")   # 名单文件／sha／批次数／错误，decide bench 读进 result.extra
 
     if a.against:
         RANK = {"放对": 3, "放成异体": 2, "拦住·首选对": 1, "拦住·首选错": 1, "放错字": 0, "缺格": -1}

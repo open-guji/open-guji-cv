@@ -1,0 +1,42 @@
+"""金标写入者判定（模型批次 / 真人 / 来源不明）：名单读不到必须标 unresolved，四字段都没有标 unknown。"""
+from open_guji_cv.eval.gold_origin import EXEMPT, ModelBatches, classify, tally, source_values
+
+
+def _mb(tmp_path, body, name="batches.tsv"):
+    p = tmp_path / name
+    p.write_text(body, encoding="utf-8")
+    return ModelBatches.load(path=p)
+
+
+def test_classify_three_ways(tmp_path):
+    mb = _mb(tmp_path, "批次\t来源档\nH-r9b-1105a\t模型\nZM-x\t用户\nanon:sheldon\t模型\n")
+    assert mb.ok and "H-r9b-1105a" in mb.names and "ZM-x" not in mb.names
+    assert "anon:sheldon" not in mb.names          # 例外不进名单
+    assert classify({"input": {"batch": "H-r9b-1105a"}}, mb) == "model"
+    assert classify({"source_events": ["evt_H-r9b-1105a_000123"]}, mb) == "model"
+    assert classify({"event": "evt_ZM-x_000001"}, mb) == "human"
+    assert classify({"central_event": 12345}, mb) == "human"       # 有来源字段、不在名单 → 真人
+    assert classify({"id": "x", "label_origin": "human"}, mb) == "unknown"   # 四个字段都没有 → 来源不明，不并进真人
+    assert classify({"batch": ""}, mb) == "unknown"
+    assert classify({"batch": "anon:sheldon"}, mb) == "human"
+
+
+def test_missing_list_is_unresolved_not_zero(tmp_path):
+    mb = ModelBatches.load(path=tmp_path / "nope.tsv")
+    assert not mb.ok and "读不到" in mb.error
+    assert classify({"batch": "H-r9b-1105a"}, mb) == "unresolved"
+    assert classify({}, mb) == "unresolved"
+    bad = _mb(tmp_path, "a\tb\n1\t2\n")
+    assert not bad.ok
+
+
+def test_no_tier_column_means_all_rows_are_model(tmp_path):
+    mb = _mb(tmp_path, "batch\nB1\nB2\n")
+    assert classify({"input": {"batch": "B2"}}, mb) == "model"
+
+
+def test_tally_and_exempt_constant():
+    t = tally(["model", "human", "unknown", "unknown", "unresolved"])
+    assert t == {"all": 5, "model": 1, "human": 1, "unknown": 2, "unresolved": 1, "without_model": 4}
+    assert {"anon:sheldon", "H-vol01-user-1020", "SJ-3a-1130", "SJ-unrec-1130"} == set(EXEMPT)
+    assert source_values({"input": {"batch": "a"}, "source_events": ["e1", "e2"]}) == ["e1", "e2", "a"]
