@@ -27,10 +27,6 @@ MIN_CELL = 0.35          # 重排后格高下限（× period）
 GAP_INK = 0.06           # 候选与现线之间行墨（5 行平滑、占内容宽比例）最大值要超过它，才算换了一条缝
 PITCH_W = 0.5            # 格高偏离代价权重
 MOVE_PEN = 0.05          # 挪动罚
-#: 薄格防护（2026-12-22 CV2，脉经 1:53:10）：挪线后某格新高度 < `THIN_NEW`×period、且比原高度缩了 30% 以上（< `THIN_SHRINK`×原高）就把
-#: 这格两端的挪线退回原位（相邻格被挤成薄条＝挪错了；脉经 1:53:10 第 3 格 134px→54px）。全按 period 与原高的比例，不写死 px。
-THIN_NEW = 0.55
-THIN_SHRINK = 0.7
 INK_THRESHOLD = 128
 #: 换格（`swap`，2026-11-30）：一列里「多切一格、旁边少切一格」——去掉一条判官分低的线（它劈开的两格并起来不高于
 #: `SWAP_MERGE_MAX`×period）、在一个高格（≥ `SWAP_SPLIT_MIN`×period）里判官分 ≥ `SWAP_P_ADD` 的行墨谷补一条，格数不变；
@@ -176,26 +172,6 @@ def refine_bounds(name: str, col_gray: np.ndarray, content_x, cells, period: flo
     return (moves, log) if moves else None
 
 
-def _thin_guard(lines: list[float], cur: list[int], path: list[int], period: float) -> list[int]:
-    """挪线后相邻格被挤得过薄就不挪（见 `THIN_NEW`／`THIN_SHRINK`）：返回退回后的内部线（与 `path` 等长）。"""
-    path = list(path)
-    o = [float(lines[0])] + [float(y) for y in cur] + [float(lines[-1])]
-    for _ in range(len(path) + 1):
-        f = [float(lines[0])] + [float(y) for y in path] + [float(lines[-1])]
-        bad = None
-        for k in range(len(f) - 1):
-            new_h, old_h = f[k + 1] - f[k], o[k + 1] - o[k]
-            if new_h < THIN_NEW * period and new_h < THIN_SHRINK * old_h:
-                bad = k
-                break
-        if bad is None:
-            break
-        for line in (bad - 1, bad):      # 格 bad 的上下两条线（内部线下标 = 线号 −1）
-            if 0 <= line < len(path):
-                path[line] = cur[line]
-    return path
-
-
 def _refine_run(name, gcol, curve, cs, body, period: float, p_old: float, swap: int,
                 pmin: float = P_NEW_MIN, swap_padd: float = SWAP_P_ADD):
     """一段连着的正文字格（`body`，按 y 排）：首尾线不动，重排内部线；返回 (moves, log)（k 从段内算）或 None。"""
@@ -260,8 +236,6 @@ def _refine_run(name, gcol, curve, cs, body, period: float, p_old: float, swap: 
     if swap:
         ends = [int(round(lines[0])), int(round(lines[-1]))]
         path = _swap(name, gcol, curve, [ends[0]] + path + [ends[1]], pm, period, p_old, swap, swap_padd)[1:-1]
-    if pmin > 0:                 # 新规则（写本组层）才启用薄格防护；旧规则逐位不变
-        path = _thin_guard(lines, cur, path, period)
     moves = [(j, float(y)) for j, y in enumerate(path) if y != cur[j]]
     if not moves:
         return None

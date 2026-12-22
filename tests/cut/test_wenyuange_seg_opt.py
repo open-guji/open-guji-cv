@@ -205,16 +205,3 @@ def test_estimate_shared_period_small_gap_keeps_old_median(monkeypatch):
 
     assert run(119.0) == 119.0       # 旧口径中位数（3 条短列 119）：差 3.3%，沿用
     assert run(85.0) == 123.0        # 短列崩到 85：差 >5%，只用长列
-
-
-def test_boundary_net_thin_guard():
-    """挪线后相邻格被挤成薄条就退回（脉经 1:53:10：第 3 格 117→66px，period 155）；正常挪线不受影响。"""
-    from open_guji_cv.impl.keben import boundary_net as bnm
-    lines = [15.0, 182.0, 385.0, 502.0, 686.0]            # 4 格
-    cur = [182, 385, 502]
-    # 385→436：第 3 格 117→66（<0.55×155、且 <0.7×117）→ 退回
-    assert bnm._thin_guard(lines, cur, [182, 436, 502], 155.0) == [182, 385, 502]
-    # 385→400：第 3 格 117→102，不薄 → 保留
-    assert bnm._thin_guard(lines, cur, [182, 400, 502], 155.0) == [182, 400, 502]
-    # 原本就薄的格（原高 90、新高 80，缩不到 70%）不算
-    assert bnm._thin_guard([0.0, 90.0, 180.0], [90], [100], 155.0) == [100]
