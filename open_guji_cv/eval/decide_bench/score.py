@@ -84,6 +84,7 @@ def main() -> None:
 
     FALLBACK = []   # 退回读 seed_admit 的产物根（报告里标 fallback）
     algo = {}
+    AEV = {}        # (册, 主切法格号) → 产物里该格的证据摘要（错放对账用，不含上下文图文）
     AFROM = {}      # 备选列换号的格：(册, 主切法格号) → 产物里的原号（错放对账用，12-22）
     WIN = {}     # (册, 格) → 看图判窗口键（待审格 evidence.vis_ctx 的 ctx_hash），被覆盖档判窗口命中用
     #: 人裁泄漏（CV4 2026-12-01，CV0 定口径）：被评产物里这一格走了人裁来源——放行通道／provenance 是 human，或 evidence.vis_ruling.level＝human
@@ -115,6 +116,9 @@ def main() -> None:
                     rule = f"admit:{x.get('channel')}" if adm else \
                         "review:" + str(((ev.get("demoted_from") or {}).get("by")) or ((x.get("doubts") or ["?"])[0]))
                     algo[(vnum(vol), ck(_remap.get(x["id"], x["id"])))] = (x.get("char"), adm, rule)
+                    AEV[(vnum(vol), ck(_remap.get(x["id"], x["id"])))] = json.dumps(
+                        {"id": x["id"], "doubts": x.get("doubts"), "prov": x.get("provenance"),
+                         "ev": {k: v for k, v in ev.items() if k not in ("vis_ctx", "ocr", "demoted_from")}}, ensure_ascii=False)[:900]
                     if _remap.get(x["id"], x["id"]) != x["id"]:
                         AFROM[(vnum(vol), ck(_remap[x["id"]]))] = x["id"]
                     _vc = ev.get("vis_ctx")
@@ -199,7 +203,7 @@ def main() -> None:
                      "covered": cov, "fallback": roots[vk] in FALLBACK,
                      "loose_variant": bool(oc == "放错字" and loose_only(ch, truth)), "canon_flip": canon_flip,
                      "leak": LEAK.get((vk, ck(key))) if key else None,
-                     "stratum": it.get("stratum"), "origin": it.get("label_origin"), "src": (_sx := _src_ex(it, MB))[0], "src_sub": _sx[1], "by": it.get("by"), "alt_from": AFROM.get((vk, ck(key))) if key else None, "_vk": vk, "_key": key})
+                     "stratum": it.get("stratum"), "origin": it.get("label_origin"), "src": (_sx := _src_ex(it, MB))[0], "src_sub": _sx[1], "by": it.get("by"), "alt_from": AFROM.get((vk, ck(key))) if key else None, "ev_note": AEV.get((vk, ck(key))) if key else None, "_vk": vk, "_key": key})
         if cov in (None, "unknown"):
             M[bk][oc] += 1          # 主分只算没被裁定覆盖的格；覆盖档在下面单报
 

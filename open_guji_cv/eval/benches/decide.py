@@ -631,7 +631,7 @@ def _wrong_cells_metrics(rows: list, cap: int = 100, origin_info: dict | None = 
     """（metrics 数值键, result.extra 明细）——放错字格的格键（≤cap，超出截断，总数在 metrics.wrong_admit_list_total）＋
     按金标来源 label_origin／层分档的各 outcome 计数（12-22 CV4；放法按 CV0 10:16Z：列表和嵌套分档放 extra，metrics 只放数值）。
     目的：以后不必重放就能对账错放格，并把真人点（label_origin=human）与 AI 看图／模型判分开报。
-    `wrong_admit_detail`：{格键: [金标字, 放行字, 规则, errloc, 来源, 备选列换号前的产物原号（没换＝None）]}，不放图和上下文；`by_stratum` 层名只留前 60 字。
+    `wrong_admit_detail`：{格键: [金标字, 放行字, 规则, errloc, 来源, 备选列换号前的产物原号（没换＝None）, 该格产物证据摘要（JSON 串，≤900 字）]}，不放图和上下文；`by_stratum` 层名只留前 60 字。
     12-22 CV0 10:45Z：再按「写入者」(`gold_origin.classify`：model／human／unknown／unresolved) 分开——有些模型写的裁定标成 level=human，
     原数据不改，读口分开。metrics：gold_{model,human,unknown,unresolved}_total、wrong_admit_nomodel_total（去掉模型写的格后的放错字数，
     unknown 与 unresolved 仍在内、另有个数）；11:08Z 起再加「待查」档（pending：提交人像模型、书线未确认，不能当真人）：gold_pending_total、
@@ -649,7 +649,7 @@ def _wrong_cells_metrics(rows: list, cap: int = 100, origin_info: dict | None = 
     srcs = collections.Counter(r.get("src") or "unknown" for r in rows)
     unresolved = srcs.get("unresolved", 0) > 0
     extra = {"wrong_admit_list": [r["id"] for r in wrong[:cap]],
-             "wrong_admit_detail": {r["id"]: [r.get("truth"), r.get("algo"), r.get("rule"), r.get("errloc"), r.get("origin"), r.get("alt_from")] for r in wrong[:cap]},
+             "wrong_admit_detail": {r["id"]: [r.get("truth"), r.get("algo"), r.get("rule"), r.get("errloc"), r.get("origin"), r.get("alt_from"), r.get("ev_note")] for r in wrong[:cap]},
              "by_origin": tab(lambda r: r.get("origin")), "by_stratum": tab(lambda r: r.get("stratum")),
              "by_src": tab(lambda r: r.get("src")), "by_src_sub": tab(lambda r: r.get("src_sub")),
              "wrong_admit_model_list": [r["id"] for r in wrong if r.get("src") == "model"][:cap],
