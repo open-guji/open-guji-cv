@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`
 
+- PATCH（12-22 CV2，改 6d788f3 里的 boundary_net 部分）：**`row_segment.boundary_net` 全局缺省退回关**（6d788f3 曾设为 `boundary_net_shiji_v1`、`boundary_net_swap` 缺省 1）。证据：朱楓林集（刻本）cut-2d 149 列，不开 col_exact 0.9664、缺省开 0.9597（好转 0、变坏 1）；脉经册 1（原本没开）缺省开变坏 3 格（1:40:12、1:50:4、1:53:10）。6d788f3 的目标线门槛 0.5 另把脉经册 2–6 旧规则里 39 次低分（0.23–0.43）挪线丢了，数据监控线看图：变坏 17 列里 15 列是这一类。做法：①`boundary_net` 缺省 ""、`boundary_net_swap` 缺省 0；②门槛变参数：`boundary_net_pmin`（缺省 0＝6d788f3 之前旧规则）、`boundary_net_swap_padd`（缺省 0.3）；③新增薄格防护（挪线后某格新高 <0.55×period 且缩 >30% 就退回；脉经 1:53:10 第 3 格 117→66px），只在 `boundary_net_pmin>0` 时启用；④文渊阁写本组层写 `boundary_net: boundary_net_shiji_v1`、`boundary_net_swap: 1`、`boundary_net_pmin: 0.5`、`boundary_net_swap_padd: 0.5`＝6d788f3 现行（＋薄格防护）；已自己开了 boundary_net 的书（脉经册 2–6、史記）照旧用旧规则。**指纹变更：row_segment 起过期（与 6d788f3 同批，随统一重跑）**；缺省关的书 row_segment 指纹回到 6d788f3 之前的 boundary_net 口径。
+
 - PATCH（12-22，CV2，仅脚本、不动 Step、不影响指纹）：`scripts/shiji_dzg_layout.py` 生成格位表时在表旁写 `layout_slots.meta.json`（各册页钉位内容指纹 `pins_sha`），guji-manager 交单预检据此拦「页钉位改了而格位表没重生成」（汉书 23 p5–7、三国志 66 页 `row_offset` 事故）；单测 `tests/cut/test_shiji_dzg_layout_meta.py`。
 
 - 题名列噪点格重建（`roster_segment._noise_cell_refit`，随 `roster_title_dp`，PATCH）：字数上限 6–9 放到 12（「趙尹韓張兩王列傳第四十六」）；带在去斑图上找、格界回原墨定，只补被去斑削矮（<中位高 0.8 倍）的带、补后不超过 1.1 倍中位高，整字高的带不动。汉书 41:2:5 十/六分格；后汉书 8 册 12437 列 A/B 逐格同；**指纹变更：row_segment 起过期（文渊阁 wenben 册，题名列噪点格重建）**——seg_impl=wenben 的册 row_segment 依赖含 `impl/wenben/roster_segment.py`，随版本带出（`check_fp_change` 不带 book 看不到，CV0 补 keben/wenben 双算）；殿本、全唐文（keben）指纹不变。

@@ -27,14 +27,18 @@ MIN_CELL = 0.35          # 重排后格高下限（× period）
 GAP_INK = 0.06           # 候选与现线之间行墨（5 行平滑、占内容宽比例）最大值要超过它，才算换了一条缝
 PITCH_W = 0.5            # 格高偏离代价权重
 MOVE_PEN = 0.05          # 挪动罚
+#: 薄格防护（2026-12-22 CV2，脉经 1:53:10）：挪线后某格新高度 < `THIN_NEW`×period、且比原高度缩了 30% 以上（< `THIN_SHRINK`×原高）就把
+#: 这格两端的挪线退回原位（相邻格被挤成薄条＝挪错了；脉经 1:53:10 第 3 格 134px→54px）。全按 period 与原高的比例，不写死 px。
+THIN_NEW = 0.55
+THIN_SHRINK = 0.7
 INK_THRESHOLD = 128
 #: 换格（`swap`，2026-11-30）：一列里「多切一格、旁边少切一格」——去掉一条判官分低的线（它劈开的两格并起来不高于
 #: `SWAP_MERGE_MAX`×period）、在一个高格（≥ `SWAP_SPLIT_MIN`×period）里判官分 ≥ `SWAP_P_ADD` 的行墨谷补一条，格数不变；
 #: 两线之间的线不动，只是格号整体挪一位。总代价（1−判官分 ＋ 格高偏离）要降 ≥ `SWAP_GAIN` 才换。
-P_NEW_MIN = 0.5          # 目标候选线的判官分下限：目标点本身须像真字缝（≥0.5）才许挪，防跨字体粗墨本从 0.02 挪到 0.05
+P_NEW_MIN = 0.0          # 目标候选线判官分下限的缺省（0＝6d788f3 之前的旧规则）；row_segment.boundary_net_pmin 传入；写本组层用 0.5
 SWAP_MERGE_MAX = 1.5
 SWAP_SPLIT_MIN = 1.2
-SWAP_P_ADD = 0.5
+SWAP_P_ADD = 0.3         # 换格补线判官分下限缺省（6d788f3 之前）；row_segment.boundary_net_swap_padd 传入
 SWAP_GAIN = 0.3
 
 
@@ -93,7 +97,8 @@ def _valleys(curve: np.ndarray, min_sep: int = 6) -> list[int]:
     return out
 
 
-def _swap(name, gcol, curve, lines: list[float], pm: dict, period: float, p_drop: float, n_max: int) -> list[float]:
+def _swap(name, gcol, curve, lines: list[float], pm: dict, period: float, p_drop: float, n_max: int,
+          p_add: float = SWAP_P_ADD) -> list[float]:
     """换格：见 `SWAP_*`。`lines` 含首尾（不动），返回新的线（同样条数）。"""
     def cost(ls):
         c = sum(1.0 - pm[y] for y in ls[1:-1])
@@ -117,7 +122,7 @@ def _swap(name, gcol, curve, lines: list[float], pm: dict, period: float, p_drop
         new = sorted(set(adds) - set(pm))
         if new:
             pm.update(zip(new, score(name, gcol, new, period)))
-        adds = [v for v in adds if pm[v] >= SWAP_P_ADD]
+        adds = [v for v in adds if pm[v] >= p_add]
         if not adds:
             break
         base = cost(ls)
@@ -136,7 +141,7 @@ def _swap(name, gcol, curve, lines: list[float], pm: dict, period: float, p_drop
 
 def refine_bounds(name: str, col_gray: np.ndarray, content_x, cells, period: float,
                   p_old: float, swap: int = 0,
-                  mixed: bool = False) -> tuple[list[tuple[int, float]], list[tuple[int, int, float, float]]] | None:
+                  mixed: bool = False, pmin: float = P_NEW_MIN, swap_padd: float = SWAP_P_ADD) -> tuple[list[tuple[int, float]], list[tuple[int, int, float, float]]] | None:
     """返回 (要改的线 [(k, 新 y)], 记录 [(k, 旧 y, 新 y, 旧分, 新分)])；不改返回 None。
     k：按 y 排序的非空格里第 k 格的下沿那条线（上下两格都是正文字）。
     `swap`＞0：挪线之后再做至多这么多次换格（`_swap`）。
@@ -164,14 +169,35 @@ def refine_bounds(name: str, col_gray: np.ndarray, content_x, cells, period: flo
     moves: list[tuple[int, float]] = []
     log: list[tuple[int, int, int, float, float]] = []
     for off, run in runs:
-        r = _refine_run(name, gcol, curve, cs, run, period, p_old, swap)
+        r = _refine_run(name, gcol, curve, cs, run, period, p_old, swap, pmin, swap_padd)
         if r is not None:
             moves += [(off + j, y) for j, y in r[0]]
             log += [(off + j, *rest) for j, *rest in r[1]]
     return (moves, log) if moves else None
 
 
-def _refine_run(name, gcol, curve, cs, body, period: float, p_old: float, swap: int):
+def _thin_guard(lines: list[float], cur: list[int], path: list[int], period: float) -> list[int]:
+    """挪线后相邻格被挤得过薄就不挪（见 `THIN_NEW`／`THIN_SHRINK`）：返回退回后的内部线（与 `path` 等长）。"""
+    path = list(path)
+    o = [float(lines[0])] + [float(y) for y in cur] + [float(lines[-1])]
+    for _ in range(len(path) + 1):
+        f = [float(lines[0])] + [float(y) for y in path] + [float(lines[-1])]
+        bad = None
+        for k in range(len(f) - 1):
+            new_h, old_h = f[k + 1] - f[k], o[k + 1] - o[k]
+            if new_h < THIN_NEW * period and new_h < THIN_SHRINK * old_h:
+                bad = k
+                break
+        if bad is None:
+            break
+        for line in (bad - 1, bad):      # 格 bad 的上下两条线（内部线下标 = 线号 −1）
+            if 0 <= line < len(path):
+                path[line] = cur[line]
+    return path
+
+
+def _refine_run(name, gcol, curve, cs, body, period: float, p_old: float, swap: int,
+                pmin: float = P_NEW_MIN, swap_padd: float = SWAP_P_ADD):
     """一段连着的正文字格（`body`，按 y 排）：首尾线不动，重排内部线；返回 (moves, log)（k 从段内算）或 None。"""
     lines = [body[0].y0] + [(body[i - 1].y1 + body[i].y0) / 2 for i in range(1, len(body))] + [body[-1].y1]
     inner = list(range(1, len(lines) - 1))
@@ -196,7 +222,7 @@ def _refine_run(name, gcol, curve, cs, body, period: float, p_old: float, swap: 
     pm = dict(zip(cur, p_cur))
     if extra:
         pm.update(zip(extra, score(name, gcol, extra, period)))
-        cands = [[y for y in c if y == cur[j] or pm[y] >= P_NEW_MIN] for j, c in enumerate(cands)]
+        cands = [[y for y in c if y == cur[j] or pm[y] >= pmin] for j, c in enumerate(cands)]
     if all(len(c) == 1 for c in cands) and not swap:
         return None
 
@@ -233,7 +259,9 @@ def _refine_run(name, gcol, curve, cs, body, period: float, p_old: float, swap: 
     path.reverse()
     if swap:
         ends = [int(round(lines[0])), int(round(lines[-1]))]
-        path = _swap(name, gcol, curve, [ends[0]] + path + [ends[1]], pm, period, p_old, swap)[1:-1]
+        path = _swap(name, gcol, curve, [ends[0]] + path + [ends[1]], pm, period, p_old, swap, swap_padd)[1:-1]
+    if pmin > 0:                 # 新规则（写本组层）才启用薄格防护；旧规则逐位不变
+        path = _thin_guard(lines, cur, path, period)
     moves = [(j, float(y)) for j, y in enumerate(path) if y != cur[j]]
     if not moves:
         return None

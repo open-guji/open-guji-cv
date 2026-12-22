@@ -1473,7 +1473,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "jiazhu_half_a": (), "nested_note_split": (), "layout_off_pages": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_scale": (), "head_frag_fold": (),
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
-    "snap_cut": (),
+    "boundary_net": ("boundary_net_p", "boundary_net_pmin", "boundary_net_swap_padd"), "boundary_net_swap": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
     "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "jiazhu_left_solo": (), "page_map_overrides": (),
 }
@@ -1488,7 +1488,7 @@ _DROP_IF_DEFAULT: dict[str, object] = {
     "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.10, "row_pitch": "uniform",
     "frame_edge_near": 0.2, "cut_judge_scale": 1.0, "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75,
     "body_slots_tol": 0.55, "grid_end_regrow": 60, "manual_nogeom": "refuse",
-    "period_frame_check": 0.12, "tall_cell_veto": 1.55, "short_cell_veto": 0.55, "boundary_net_swap": 1,
+    "period_frame_check": 0.12, "tall_cell_veto": 1.55, "short_cell_veto": 0.55,
 }
 
 
@@ -1788,15 +1788,23 @@ class RowSegmentParams(BaseModel):
     #: （册配置 `body_slots_tol` 写得很负、或表给了 n 格）时，DP 会为凑格数把一个字劈成两个矮格（<RAISE_GUARD_FRAG 个字高）。
     #: 这种列改按 n−1 格再切一次，只在「矮格更少、劈字不增、没有并出整格以上的高格」时采用。只管正文大字列（无雙行小注、无人裁、无表）。
     short_cell_retry: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
-    #: **字间界线判官**（2026-11-26，CV2；`impl/keben/boundary_net`；2026-12-21 起加 P_NEW_MIN=0.5 护栏后缺省开）：`models/<名>/model.pt` 的小 CNN 看切线上下各一格，判是不是两字之间；
-    #: 挑定格网后、终切前，只重排「上下都是正文字」的内部线（格数不变，现线判官分 < `boundary_net_p` 且目标线 ≥ 0.5 才许挪到隔着墨的另一条缝）。
-    #: 治写本高字字内白缝当字缝（史記 42:66:4「而｜佗」等）；无 torch 或缺权重时缺省态自动降级为关，写 "" 显式关。
-    boundary_net: str = "boundary_net_shiji_v1"
+    #: **字间界线判官**（2026-11-26，CV2；`impl/keben/boundary_net`）：`models/<名>/model.pt` 的小 CNN 看切线上下各一格，判是不是两字之间；
+    #: 挑定格网后、终切前，只重排「上下都是正文字」的内部线（格数不变，现线判官分 < `boundary_net_p` 才许挪到隔着墨的另一条缝）。
+    #: 治写本高字字内白缝当字缝（史記 42:66:4「而｜佗」等）。书级（模型按书训，名字带版本号）；空＝关（缺省，不进参数哈希）。
+    #: **适用范围（CV2 2026-12-22）：只给文渊阁写本（史記等，模型按它们训）用，缺省关。** 6d788f3 曾把它改成全局缺省开：朱楓林集（刻本）
+    #: cut-2d 不开 0.9664、缺省开 0.9597（变坏 1、好转 0），脉经册 1（原本没开）变坏 3 格；写本组层写 `boundary_net: boundary_net_shiji_v1` 开。
+    boundary_net: str = ""
     boundary_net_p: float = 0.05         # boundary_net：现线判官分低于此才许挪到另一条缝
-    #: **判官换格**（2026-11-30，CV2；2026-12-21 起缺省 1）：开了 `boundary_net` 时，
+    #: 挪线目标线的判官分下限（2026-12-22 CV2；6d788f3 引入 0.5）：>0 时目标点本身须像真字缝（≥它）才许挪，并启用**薄格防护**
+    #: （挪线后某格新高 <0.55×period 且缩了 30% 以上就退回，脉经 1:53:10）。缺省 0＝6d788f3 之前的旧规则（不设下限；脉经册 2–6 靠 0.23–0.43
+    #: 的低分挪线救回 39 处，下限 0.5 会丢掉）。文渊阁写本组层写 0.5（＝6d788f3 现行）。
+    boundary_net_pmin: float = 0.0
+    #: 换格补线的判官分下限（缺省 0.3＝6d788f3 之前；6d788f3 改 0.5，写本组层写 0.5）。
+    boundary_net_swap_padd: float = 0.3
+    #: **判官换格**（2026-11-30，CV2；写本「一段多切一格、旁边少切一格」，史記 cut-2d 43:4 等）：开了 `boundary_net` 时，
     #: 挪线之后至多做这么多次换格——去掉一条判官分 < `boundary_net_p` 的线（并起来的格不高于 1.45 格距）、在一个高格（≥1.2 格距）里
-    #: 判官分 ≥0.5 的行墨谷补一条，格数不变，两线之间的格号整体挪一位（`boundary_net._swap`）。0＝关。
-    boundary_net_swap: int = 1
+    #: 判官分 ≥`boundary_net_swap_padd` 的行墨谷补一条，格数不变，两线之间的格号整体挪一位（`boundary_net._swap`）。0＝关（缺省）。
+    boundary_net_swap: int = 0
     #: **判官管带小注的列**（2026-11-30，CV2；2026-12-21 起缺省开）：开了 `boundary_net` 时，有雙行小注等非正文格的列
     #: 也重排，只动连着 ≥3 个正文字那几段的内部线（段首尾线、小注格不动）。关＝只做整列全是正文字的列（原样）。
     boundary_net_mixed: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
@@ -2189,12 +2197,6 @@ class RowSegmentParams(BaseModel):
             # 缺省开（12-02 CV2，CV0 定）：没写键／写缺省值的书指纹与缺省关时相同、不判过期（出过 v0.1 的册只标过期不重跑）；
             # 写空串关掉的书普通 dump 留着 ""，重建参数时才不会落回缺省开，算指纹时去键
             d.pop("jiazhu_net", None)
-        if self.boundary_net == "boundary_net_shiji_v1" or (not self.boundary_net and hashing):
-            d.pop("boundary_net", None)
-        if self.boundary_net_p == 0.05 and "boundary_net" not in d:
-            d.pop("boundary_net_p", None)
-        elif not self.boundary_net:
-            d.pop("boundary_net_p", None)
         if self.cut_repair or hashing:
             d.pop("cut_repair", None)      # 展开后的各项照常进 dump，开关本身不进（同值的老写法指纹一致）；写 false 的普通 dump 留着，重建时不落回缺省开
         if self.page_map == "off":
@@ -2371,9 +2373,6 @@ class RowSegmentStep(Step):
             raise ValueError(f"row_segment.jiazhu_pair_check：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_net and "jiazhu_net" not in p.model_fields_set and importlib.util.find_spec("torch") is None:
             p = p.model_copy(update={"jiazhu_net": ""})      # 缺省开、本机没装 torch（只有写了键才要求 torch）：当关
-        if p.boundary_net and "boundary_net" not in p.model_fields_set:
-            if importlib.util.find_spec("torch") is None or not _bnet.model_path(p.boundary_net).is_file():
-                p = p.model_copy(update={"boundary_net": ""})  # 缺省开、缺 torch 或权重：当关（显式写键才要求）
         if p.jiazhu_seam_snap and "jiazhu_seam_snap" not in inspect.signature(segment_column).parameters:
             if "jiazhu_seam_snap" not in p.model_fields_set:
                 p = p.model_copy(update={"jiazhu_seam_snap": 0.0})
@@ -2659,7 +2658,8 @@ class RowSegmentStep(Step):
                     # 字间界线判官：只重排正文字｜正文字的内部线，格数不变（见参数说明）
                     rb_ = _bnet.refine_bounds(p.boundary_net, img, res.content_x or gc.content_x, res.cells, gate.period,
                                               p.boundary_net_p, swap=p.boundary_net_swap,
-                                              mixed=p.boundary_net_mixed)
+                                              mixed=p.boundary_net_mixed, pmin=p.boundary_net_pmin,
+                                              swap_padd=p.boundary_net_swap_padd)
                     if rb_ is not None:
                         moves, log_ = rb_
                         body_ = sorted((c for c in res.cells if c.kind != "blank"), key=lambda c: c.y0)

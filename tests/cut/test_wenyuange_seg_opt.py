@@ -93,7 +93,8 @@ def test_char_bottom_dead_white_clamp_preserves_ink():
 
 
 def test_boundary_net_rejects_low_confidence_destination(monkeypatch):
-    """目标候选线判官分 < P_NEW_MIN(0.5) 时不挪线（防止跨字体粗墨本从 0.02 挪到 0.05）。"""
+    """pmin=0.5（写本组层新规则）时目标候选线判官分 <0.5 不挪线（防止跨字体粗墨本从 0.02 挪到 0.05）；
+    缺省 pmin=0（6d788f3 之前的旧规则）不设下限——脉经册 2–6 靠 0.23–0.43 的低分挪线救回 39 处。"""
     img = np.full((700, 60), 255, dtype=np.uint8)
     for a, b in [(10, 90), (110, 150), (170, 200), (212, 290), (310, 390), (410, 490)]:
         img[a:b, 10:50] = 0
@@ -106,7 +107,7 @@ def test_boundary_net_rejects_low_confidence_destination(monkeypatch):
         return np.array([0.02 if abs(y - 206) <= 3 else (0.15 if 110 <= y <= 290 else 0.99) for y in ys])
 
     monkeypatch.setattr(bn, "score", low_conf_score)
-    assert bn.refine_bounds("x", img, (0, 60), cells, 100.0, p_old=0.05) is None
+    assert bn.refine_bounds("x", img, (0, 60), cells, 100.0, p_old=0.05, pmin=0.5) is None
 
 
 def test_find_vertical_seam_and_fit_row_cuts_with_cut_cost():
@@ -174,9 +175,16 @@ def test_global_default_on_switches():
     assert rs.forced_jz_net_veto is True
     assert rs.jiazhu_wide_guard is True
     assert rs.jiazhu_seam_snap == 0.10
-    assert rs.boundary_net == "boundary_net_shiji_v1"
+    # boundary_net 12-22 退回缺省关（朱楓林集刻本缺省开只有负收益）；门槛／换格门槛缺省＝6d788f3 之前的旧规则，写本组层写新值
+    assert rs.boundary_net == ""
     assert rs.boundary_net_mixed is True
-    assert rs.boundary_net_swap == 1
+    assert rs.boundary_net_swap == 0
+    assert rs.boundary_net_pmin == 0.0 and rs.boundary_net_swap_padd == 0.3
+    d = rs.model_dump()
+    assert "boundary_net" not in d and "boundary_net_pmin" not in d and "boundary_net_swap_padd" not in d
+    on = RowSegmentParams(boundary_net="boundary_net_shiji_v1", boundary_net_pmin=0.5, boundary_net_swap=1, boundary_net_swap_padd=0.5)
+    d2 = on.model_dump()
+    assert d2["boundary_net"] == "boundary_net_shiji_v1" and d2["boundary_net_pmin"] == 0.5 and d2["boundary_net_swap_padd"] == 0.5
     cs = CellShrinkParams()
     assert cs.jiazhu_tail_whole is True
     assert cs.jiazhu_empty_half is True
@@ -197,3 +205,16 @@ def test_estimate_shared_period_small_gap_keeps_old_median(monkeypatch):
 
     assert run(119.0) == 119.0       # 旧口径中位数（3 条短列 119）：差 3.3%，沿用
     assert run(85.0) == 123.0        # 短列崩到 85：差 >5%，只用长列
+
+
+def test_boundary_net_thin_guard():
+    """挪线后相邻格被挤成薄条就退回（脉经 1:53:10：第 3 格 117→66px，period 155）；正常挪线不受影响。"""
+    from open_guji_cv.impl.keben import boundary_net as bnm
+    lines = [15.0, 182.0, 385.0, 502.0, 686.0]            # 4 格
+    cur = [182, 385, 502]
+    # 385→436：第 3 格 117→66（<0.55×155、且 <0.7×117）→ 退回
+    assert bnm._thin_guard(lines, cur, [182, 436, 502], 155.0) == [182, 385, 502]
+    # 385→400：第 3 格 117→102，不薄 → 保留
+    assert bnm._thin_guard(lines, cur, [182, 400, 502], 155.0) == [182, 400, 502]
+    # 原本就薄的格（原高 90、新高 80，缩不到 70%）不算
+    assert bnm._thin_guard([0.0, 90.0, 180.0], [90], [100], 155.0) == [100]
