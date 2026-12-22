@@ -1283,7 +1283,7 @@ MIN_MANAGER_VERSION: dict[str, str] = {
     "collate": "0.3.0",
     "close-check": "0.3.1",
     "exit-check": "0.3.1",
-    "audit": "0.3.1",
+    "audit": "0.8.67",  # 3c 按需触发：guji audit cands 读稀疏 3c 走 expects，认 glyph_candidate_late／glyph_final（GM2 12-22）
     "char-diff": "0.3.1",
     "db": "0.3.1",
     "store": "0.3.1",
