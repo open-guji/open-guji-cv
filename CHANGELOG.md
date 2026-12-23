@@ -4,7 +4,7 @@
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
 - PATCH（CV0 12-23，开关清理；**指纹变更：无**）：新增退役键表 `core/retired_params.py`：删掉的开关固定原值后，写同值的配置照读、写别值报错，`params_hash`／`param_parts` 按登记值补回退役键，逐位不变；读配置三处（合层、pipeline、页级开关表）都过校验。`scripts/retired_check.py` 逐册核对。表此刻为空时产物、指纹与旧版一致。
-- PATCH（CV0 12-23；**指纹变更：无**，只报不改过闸结果）：页表版本闸丢掉、又没有别的行顶着的人裁不再不吭声。新模块 `core/dropped_rulings.py`；`guji-cv pipeline` 收尾打 `⚠ [dropped_rulings]`，跑批报告 `to_dict()["dropped_rulings"]`＝`{count, items}`（仅非空时出现），给出口质检看。
+- PATCH（CV0 12-23；**指纹变更：无**，只报不改过闸结果）：页表版本闸丢掉、又没有别的行顶着的人裁不再不吭声。新模块 `core/dropped_rulings.py`；`guji-cv pipeline` 收尾打 `⚠ [dropped_rulings]`，跑批报告 `to_dict()["dropped_rulings"]`＝`{count: 悬空条数, covered: 有顶替条数, items}`（两数都 0 时不出现），给出口质检看。
 - PATCH（CV4 12-23，3c 按需触发转正前置，CV0 定；**指纹变更：table_pre 起过期（代码哈希），只影响手动跑过 table_pre 的试点册（table_pre 不在任何缺省管线）；其余步指纹不变**）：①`table_pre` 按需 3c 的书（`glyph_candidate_late.enabled`）改读 `glyph_candidate_late`（c3）＋`glyph_final`（候选与分）；缺任一产物、或触发集合里的格没有 3c 记录，直接 ValueError，不再静默把 `glyph_candidate` 读不到当成「3c 首位≠收尾」给每个表格格打 C2；没触发的格 `c3={"ch": None, "not_triggered": True}`，不打 C2，`pass_v3`／`pass_v4` 一律 False；全格 3c 的书缺 `glyph_candidate` 同样报错。②`products/alt_view.ALT_OWN_KINDS` 加 `glyph_candidate_late`、`glyph_final`（备选列将来读到的是备选版，不是主切法同号 id 的记录；眼下没有备选列消费者，行为不变）。测试：tests/decide/test_table_pre.py 加 3 条、tests/products/test_alt_columns_read.py 加 1 条。
 
 - PATCH（CV3 12-23；**指纹变更：无**——`glyph_candidate_late`／`glyph_final` 缺省关）：按需 3c 支持备选切法列：定字挑中的备选列（`PageAdmit.alt_cols`）里同规则触发的格进 `trigger.alt_ids`，用 `with_alt` 备选字块算 3c 写进 `PageCand.alt_columns`，`glyph_final` 对这些格用同一 `merge_cell` 重合；预检不再因 `row_segment.alt_cut` 拒按需 3c（该提示曾写成「警告」实为拒绝，12-23 先改成「拒绝」再随本条去掉）。单测用假上下文，没有真换备选列的册验过，两臂逐格对比待全上古文 008／020 换包（退出条件，期限 2027-01-06）。
@@ -128,11 +128,23 @@
 
 ## [未发版]
 
+- PATCH（12-23，用户定；**指纹变更：无**，`wenyi.json` 不进任何 Step 指纹）：混用字组登记表加 `p:天夭`（mixed、global）：天、夭刻形太像，所有书只按文意判，不按字形分。`handling.json` 没动，3b 仍出证据。
+
 - PATCH（CV0 12-23，总管定）：`border_detect.bottom_bar_reslope` 改回**缺省关**、关时不进参数 dump（与 v0.12.16 同口径）。A21 查出 v0.12.17 缺省开时全上古文 001（去 p34 后 175 页）有 5 页 12 列的末字被切：p23 列 2/3/4/9、p29 列 3/8/9、p32 列 3/4/6、p36 列 13、p38 列 2，原因是下框上提压进末字；汉书13、脉经5 0 页变。丢正文不留在缺省里，确有好处的书在书层或按页写 true（全上古文 page_switches 已有 4 页显式开，005:30 的显式关现为冗余）。**指纹变更：border_detect 起过期**（代码哈希变；用 v0.12.17 切过的册重切时 border_detect 起重算）。
 
 - 补记 v0.12.17 已知问题（12-23，保住人裁线查因，修复 220d32978 随 v0.12.18）：冷启动种子格（provenance=seed）被 follow_ref 当成可改的格，种子字形换成了整理本的异体（朱楓林集 1 徤→健、柰→奈、宫→宮×2）。有冷启动字卡又开 follow_ref 的册，验收时按 `evidence.follow_ref` 且 `channel=seed` 筛一遍，命中的等 v0.12.18，不按 v0.12.17 换包。
 
 - 更正 v0.12.17 说明（12-23 协调者定）：`column_geometry.col_kind_relax` **旧架构里不再开**（不是「下一版缺省开」）。用户 12-22 定切字先落地新架构、v0.12.17 是旧架构最后一版切分改动，晚于 12-21 选缺省开，以后者为准；朱楓林集 01:76:1（整宽路宽/中位约 1.10 阈值边界误判）与判据边界已作样本交新架构（CV2）。
+
+## [0.12.19] - 2026-12-23（换页图补锚绑定；三史重跑版）
+- **组成**：rc＝dev bef34a68d，**撤回 f24571a43**（切分档票带字口径，等用户在 GM4 卡上点；rc 上 revert，dev 上保留）。
+- **指纹变更：char_decide、glyph_candidate_late、glyph_final 起过期**（中间各步随上游过期）。
+- **换页图补锚**（97e302fc6＋bef34a68d，char_decide 起）：`backfill:pageshift`／`shift:revs` 补锚优先于事件自带框，并与按 u 找到的格互核；只在现行页表 rev 与锚里 source_rev 相同时生效。配 manager ≥0.8.111（anchor-shift 写补锚档、单子带 shift_revs）。**三史换图后重跑须用本版。** 已知：册 yaml 钉了 source_rev 的，RevGate 先按旧 rev 丢事件，补锚轮不到生效（三史未钉，不受影响）。
+- **3c 按需支持备选切法列**（b64a214b1）：glyph_candidate_late／glyph_final 支持 alt_ids，预检不再拒 alt_cut。
+- **评测与金标**（不动产物）：金标采集认 `evidence.not_gold`（4d8f7ed24）；评测留一按物理格摘除（0fab6ec90）。
+- **底库 b45**（同 v0.12.18）。**manager** ≥0.8.111（三史重跑）。
+- **不带**：f24571a43；开关清理的删除（未合进 dev 的批）。
+- **已知问题（v0.12.18、v0.12.19）**：模型切法换列（`alt_cuts` 表行带 `src: model:`）会把已和整理本相合的两个字并成一格（全上古文 020:155:12 列尾「者一」）。现无书开；**v0.12.20 前任何书不要用模型切法正式换包**。
 
 ## [0.12.18] - 2026-12-23（证据计分一二期＋v0.12.17 两个已知问题修复）
 - **组成**：rc＝dev a93532aa3（12-23 固定点，含 PR #2844 证据计分一期、#2845 二期）。
