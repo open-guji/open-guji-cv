@@ -30,8 +30,19 @@ def test_revoked_events_reads_workspace(tmp_path, monkeypatch):
     d.mkdir(parents=True)
     (d / "x.jsonl").write_text(json.dumps({"id": "e1", "kind": "u_void", "stream": "events"}) + "\n", encoding="utf-8")
     monkeypatch.setattr("open_guji_cv.core.workspace.feedback_root", lambda *a, **k: tmp_path)
-    assert glyph_fp.revoked_events() == frozenset()      # 总开关暂缺省关
-    monkeypatch.setattr(glyph_fp, "REVOKED_FILTER_ON", True)
     assert glyph_fp.revoked_events() == {"e1"}
     monkeypatch.setenv("GUJI_VOIDS", "0")
     assert glyph_fp.revoked_events() == frozenset()
+
+
+def test_stale_void_keeps_human(tmp_path, monkeypatch):
+    """页表 rev 变动造成的作废不是否定裁定：那条事件入库的刻例仍是人裁。"""
+    d = tmp_path / "lists" / "u_void"
+    d.mkdir(parents=True)
+    rows = [{"id": "s1", "kind": "u_void", "reason": "页表 rev 不符（换图源前的旧事件）"},
+            {"id": "s2", "kind": "u_void", "by": "u-migrate", "reason": "x"},
+            {"id": "s3", "kind": "u_void", "reason": "格号不在现行账里"},
+            {"id": "r1", "kind": "u_void", "reason": "用户认定作废：测试票"}]
+    (d / "x.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    monkeypatch.setattr("open_guji_cv.core.workspace.feedback_root", lambda *a, **k: tmp_path)
+    assert glyph_fp.revoked_events() == {"r1"}

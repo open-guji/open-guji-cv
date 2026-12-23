@@ -62,12 +62,12 @@ def _ro(path: str | Path):
     return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
 
 
-#: 识字侧的撤销过滤总开关。**暂缺省关**（12-23）：殿本还有刻例指着已撤事件、在改指中，改完再开（revert 本提交）。
-REVOKED_FILTER_ON = False
+#: 识字侧的撤销过滤总开关。只算真撤（stale 仍算人裁），故可开着。
+REVOKED_FILTER_ON = True
 
 
 def revoked_events() -> frozenset[str]:
-    """本工作区已作废（u_void）或钉已删的事件 id，口径同定字侧（`seed_admit_prep`）；`GUJI_VOIDS=0` 关，没有工作区就是空。"""
+    """本工作区**真撤**（u_void，页表／切分变动造成的 stale 不算）或钉已删的事件 id；`GUJI_VOIDS=0` 关，没有工作区就是空。"""
     if not REVOKED_FILTER_ON:
         return frozenset()
     if os.environ.get("GUJI_VOIDS", "").strip().lower() in ("0", "false", "no", "off"):
@@ -76,7 +76,7 @@ def revoked_events() -> frozenset[str]:
         from ..core.workspace import feedback_root
         from ..core.voids import removed_pin_events, voided_event_ids
         root = feedback_root()
-        return voided_event_ids(root) | removed_pin_events(root)
+        return voided_event_ids(root, real_only=True) | removed_pin_events(root)
     except Exception:  # noqa: BLE001  没有工作区（单测等）就不过滤
         return frozenset()
 

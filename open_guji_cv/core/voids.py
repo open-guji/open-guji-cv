@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 # ── 删钉垫片 `pin_removed`（GM4 方案第九节，2026-11-26 定 A）───────────────────────────
@@ -45,13 +46,21 @@ def removed_pin_events(root) -> frozenset[str]:
     return out
 
 
-_VOID_MEMO: dict[str, tuple[tuple, frozenset]] = {}
+_VOID_MEMO: dict[tuple, tuple[tuple, frozenset]] = {}
+
+#: 作废原因里这些是「换了切分／页表、旧事件对不上现格」，不是裁定本身被否定：字形库里由它入库的图和字仍对。
+#: 与 manager `ops/void_retire.STALE_RE` 同一条（改一处要改两处）。
+STALE_RE = re.compile(r"页表\s*rev|格号不在现行账|没字可比|重切|抄件|窗口对不上|u\s*迁移|换图源")
 
 
-def voided_event_ids(root) -> frozenset[str]:
+def is_stale_void(row: dict) -> bool:
+    return str(row.get("by") or "") == "u-migrate" or bool(STALE_RE.search(str(row.get("reason") or "")))
+
+
+def voided_event_ids(root, real_only: bool = False) -> frozenset[str]:
     """`<root>/lists/u_void/*.jsonl`（manager `guji uid migrate-plan --close` 的作废记档）里**现在有效**的作废事件 id：
     `kind=u_void` 且 `stream=events` 的 `id`，被后面同 id 的 `kind=u_unvoid` 撤销的不算（按文件名、行序后到覆盖）。
-    `kind=u_review`（转待审）不算作废。作废不删原事件，读口按这张表跳过（清理审计 3.3，2026-11-29）；
+    `real_only=True` 只算真撤（`is_stale_void` 为假的）。`kind=u_review`（转待审）不算作废。作废不删原事件，读口按这张表跳过（清理审计 3.3，2026-11-29）；
     绝大多数是「页表 rev 不符」（`RevGate` 本来就不采信），其余是格号不在账、没字可比且重切过的，原事件不能再当钉用。"""
     d = Path(root) / "lists" / "u_void"
     try:
@@ -61,7 +70,7 @@ def voided_event_ids(root) -> frozenset[str]:
     if not files:
         return frozenset()
     sig = tuple((f.name, f.stat().st_mtime_ns, f.stat().st_size) for f in files)
-    hit = _VOID_MEMO.get(str(d))
+    hit = _VOID_MEMO.get((str(d), real_only))
     if hit and hit[0] == sig:
         return hit[1]
     live: set[str] = set()
@@ -74,9 +83,12 @@ def voided_event_ids(root) -> frozenset[str]:
             if not eid or row.get("stream", "events") != "events":
                 continue
             if row.get("kind") == "u_void":
-                live.add(str(eid))
+                if real_only and is_stale_void(row):
+                    live.discard(str(eid))
+                else:
+                    live.add(str(eid))
             elif row.get("kind") == "u_unvoid":
                 live.discard(str(eid))
     out = frozenset(live)
-    _VOID_MEMO[str(d)] = (sig, out)
+    _VOID_MEMO[(str(d), real_only)] = (sig, out)
     return out
