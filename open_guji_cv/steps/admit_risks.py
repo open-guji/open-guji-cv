@@ -57,6 +57,8 @@ GAP_WEIGHTS: tuple = ((0.005, 0.0), (0.02, 0.4), (0.03, 0.8))
 #: 分差权重低于这个数就退待审（参数 `ref_only_form.min_weight`，书层可覆盖）。协调者 12-23 03:41Z 定：全书缺省 0＝只记录不拦
 #: （三史、全唐文分差 <0.005 时库首位仍对 93%～100%，拐点不跨书）；康熙书层设 0.4（只退 <0.005 那段）。来源不独立的不受这个数管，照样退。
 MIN_LIB_WEIGHT = 0.0
+#: 对手形刻例少于这个数：库首位不能当判别证据（只记录）。暂按本书全部刻例数算，不分来源（CV4 原议「独立人裁刻例 ≥3」，回放后再收紧）
+OPP_MIN = 3
 #: 非登记异体对（形近组、登记表外）的小分差只记 probe 的上限
 PROBE_GAP = 0.02
 LIB_TIE_GAP = GAP_WEIGHTS[0][0]   # 兼容：carved_form 等只要单线的地方
@@ -117,11 +119,15 @@ def _is_human(rec) -> bool:
 
 
 def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, *,
-                      weights=GAP_WEIGHTS, min_weight: float = MIN_LIB_WEIGHT, no_level: str = "hold") -> int:
+                      weights=GAP_WEIGHTS, min_weight: float = MIN_LIB_WEIGHT, no_level: str = "hold",
+                      source: str = "hold", counts: dict | None = None) -> int:
     """就地把命中 ref_only_form 的放行格降成待审，返回降了几格。`origins`：刻例 id → 来源（`glyph_signals.origin_of`）。
     一格只落一档、只扣一次（CV4 12-23 三节）：U1 → 退；否则「库证据」＝min(来源权重, 分差权重 S(gap))，来源不独立时来源权重 0；
     库证据 < `min_weight` 退待审（why＝来源原因码或 lib_tie）。只管次选是登记异体对的格；`no_level`："hold"／"pass"。
-    没退的登记异体格在 evidence.ref_only_probe 记下 {why, gap, band, w}（回放按段数数用）。"""
+    没退的登记异体格在 evidence.ref_only_probe 记下 {why, gap, band, w}（回放按段数数用）。
+    `source`："hold"（缺省）／"probe"——来源不独立只记录不拦（书层用：全唐文 3,375 条刻例没事件号，GM2／GM4 按格＋u 对清前，协调者 12-23）。
+    `counts`：本书字形库每字刻例数（`seed_admit_pick._keben_counts`）。登记异体对的对手形刻例 < `OPP_MIN` 时，库首位必然是有刻例那侧、
+    不能当判别证据——只记 evidence.opp_form_absent，不拦（CV4／协调者 12-23；某书×字对确有错放由 GM4 补对手形刻例）。"""
     from .seed_admit_common import _demote
     allp, var = _pairs()
     if not allp:
@@ -143,6 +149,11 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
                 continue
             if c.get("matched_id"):
                 mid[c["id"]] = c["matched_id"]
+    partners: dict = {}
+    for pr in var:
+        a, b = tuple(pr)
+        partners.setdefault(a, set()).add(b)
+        partners.setdefault(b, set()).add(a)
     n = 0
     for col in res.columns or []:
         for rec in col.chars or []:
@@ -167,8 +178,10 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
                 # 来源独立的只记录（分差小的也先不拦，有意收窄）。
                 if rec.char == top and frozenset((r, top)) in var:
                     o = _lib_origin(rec.id, mid, origins)
-                    if o == "auto_exemplar" or (o == "no_level" and no_level != "pass"):
+                    if (o == "auto_exemplar" or (o == "no_level" and no_level != "pass")) and source != "probe":
                         why = "lib_replaces_ref"
+                    elif o in ("auto_exemplar", "no_level"):
+                        probe = {"why": "lib_replaces_ref", "src": o, "gap": gap, "ref": r, "only": "probe"}
                     elif gap is not None and gap < PROBE_GAP:
                         probe = {"why": "lib_over_ref", "gap": gap, "band": gap_band(gap, weights), "ref": r}
                 if why is None:
@@ -186,7 +199,9 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
                 o = _lib_origin(rec.id, mid, origins)
                 w_src = 0.0 if (o == "auto_exemplar" or (o == "no_level" and no_level != "pass")) else 1.0
                 w_gap = gap_weight(gap, weights)
-                if w_src == 0.0:
+                if w_src == 0.0 and source == "probe":
+                    probe = {"why": o, "gap": gap, "band": gap_band(gap, weights), "w": 0.0, "only": "probe"}
+                elif w_src == 0.0:
                     why = o                            # 来源不独立：库证据 0，不看分差（取较小值，一格只计一次）
                 elif w_gap < min_weight:
                     why = "lib_tie"                    # 分差权重低于本书门槛（缺省 0＝只记录；康熙书层 0.4）
@@ -196,6 +211,11 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
                 # 只记录：次位与 R 同在形近组（不是异体）或登记表外——用来找登记表漏的对（pairkind.tsv 漏 爲／為）
                 kind = "near_pair_gap" if frozenset((r, second)) in allp else "nonpair_gap"
                 probe = {"why": kind, "gap": gap, "band": gap_band(gap, weights), "second": second}
+            if why is None and counts is not None and rec.char == r == top:
+                thin = sorted(b for b in partners.get(r, ()) if counts.get(b, 0) < OPP_MIN)
+                if thin:
+                    rec.evidence = {**(rec.evidence or {}), "opp_form_absent": {
+                        "opp": thin, "n": [counts.get(b, 0) for b in thin], "n_self": counts.get(r, 0)}}
             if why is None:
                 if probe:
                     rec.evidence = {**(rec.evidence or {}), "ref_only_probe": probe}

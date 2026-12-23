@@ -263,3 +263,21 @@ def test_ref_only_form_cand_id_single(monkeypatch):
     res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
     gm = {"columns": [{"chars": [{"id": rec.id, "candidates": [["為", 0.95], ["爲", 0.94]], "cand_id": "a1"}]}]}
     assert R.ref_only_form_pass(res, {"chars": [{"id": rec.id, "align_char": "為"}]}, gm, {"a1": "auto"}) == 1
+
+
+def test_ref_only_form_source_probe_and_opp_absent(monkeypatch):
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+    pr = frozenset({frozenset("為爲"), frozenset("徳德")})
+    monkeypatch.setattr(R, "_pairs", lambda: (pr, pr))
+    recs = [AdmitRec(id="b:1:1:1", slot=1, admit=True, char="為", channel="match_ref"),
+            AdmitRec(id="b:1:1:2", slot=2, admit=True, char="德", channel="match_ref")]
+    res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=recs)])
+    align = {"chars": [{"id": "b:1:1:1", "align_char": "為"}, {"id": "b:1:1:2", "align_char": "德"}]}
+    gm = {"columns": [{"chars": [{"id": "b:1:1:1", "candidates": [["為", 0.95], ["爲", 0.90]], "cand_id": "a1"},
+                                 {"id": "b:1:1:2", "candidates": [["德", 0.95], ["悳", 0.90]], "cand_id": "h1"}]}]}
+    n = R.ref_only_form_pass(res, align, gm, {"a1": "auto", "h1": "human"}, source="probe", counts={"德": 40, "徳": 0, "為": 9, "爲": 7})
+    assert n == 0 and all(r.admit for r in recs)
+    assert recs[0].evidence["ref_only_probe"]["only"] == "probe"
+    assert recs[1].evidence["opp_form_absent"] == {"opp": ["徳"], "n": [0], "n_self": 40}
+    assert "opp_form_absent" not in recs[0].evidence

@@ -493,7 +493,10 @@ class SeedAdmitStep(Step):
                 for i in (c.get("matched_id"), c.get("cand_id"), (c.get("cand_ids") or [None])[0]) if i}
         origins = _origins_for(str(p.db_path), mids) if mids else {}
         ar = dict(p.admit_rules or {})
-        kw = {"no_level": str(ar.get("ref_only_form.no_level", "hold"))}
+        from .seed_admit_pick import _keben_counts
+        kw = {"no_level": str(ar.get("ref_only_form.no_level", "hold")),
+              "source": str(ar.get("ref_only_form.source", "hold")),
+              "counts": _keben_counts(str(p.db_path)) if p.db_path else None}
         if ar.get("ref_only_form.gap_weights") is not None:
             kw["weights"] = tuple((float(a), float(b)) for a, b in ar["ref_only_form.gap_weights"])
         if ar.get("ref_only_form.min_weight") is not None:
