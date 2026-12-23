@@ -671,8 +671,13 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
         # 与谁裁的无关；按 u 找现格（`anchor="u"`、`u_who="pin"`），不再走时间戳老路径（裁于现行切分之前 → 不采信）。
         # 谁说了算照旧由 `lookup.human_chars` 按级别管（AI 不压人裁、同格更晚的人跳过盖过 AI 钉，脉经 2:26:12:18 仍不放「鼠」）；
         # 带框的 AI 钉仍按框绑、不受 `u_prefer` 影响；不在白名单的 anon 等其余非人裁照旧不按 u 绑（12-02 口径不变）。
+        # 网站票（`decision_rows.row_to_event_dict` 无信封行，`target.step="web"`：只带 u、没有框）同理（CV0 2026-12-23，脉经 2:10:7:15b 等
+        # 编辑已确认的匿名读者票判 unanchored、一直没生效）：能当钉的（`counts_as_pin`，级别照读口给的，不改）一律按 u 找格，记 `u_who="web"`；
+        # 未确认读者票（level=reader）不是钉，照旧不进来。账里没有这个 u 照旧走老路径、报没绑上，不强配。
+        _lv = event_level(ev)
+        _web = getattr(ev.target, "step", None) == "web" and _lv is not None
         uc_pin = (_u_cell(ev, u_inv, cur_idx)
-                  if (u_inv and uc_all is None and event_level(ev) == "ai") else None)
+                  if (u_inv and uc_all is None and (_lv == "ai" or _web)) else None)
         if u_prefer and uc_all is not None and anchor is not None and anchor.get("bbox"):
             bkey = f"{book}:{page}:{uc_all[0]}:{uc_all[1]}{uc_all[2]}"
             row = {"event": ev.id, "key": ev.target.key, "ts": ev.ts, "bound": bkey,
@@ -694,7 +699,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                 rows.append({"event": ev.id, "key": ev.target.key, "ts": ev.ts, "bound": bkey,
                              "shape": (ev.payload or {}).get("shape") or None,
                              "status": "valid" if uc == (col, slot, sub) else "rebound", "iou": 0.0, "sim": None,
-                             "anchor": "u", **({"u_who": "pin"} if uc_all is None else {})})
+                             "anchor": "u", **({"u_who": "web" if _web else "pin"} if uc_all is None else {})})
                 continue
         if anchor is None:
             anchor = _legacy_anchor(ev, book, page, col, slot, sub, versions, glyph_db, hist=_hist())

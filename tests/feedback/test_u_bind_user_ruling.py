@@ -371,3 +371,49 @@ def test_ai_u_pin_bound_then_later_skip_wins(tmp_path, monkeypatch):
     log2 = EventLog(tmp_path / "b")
     log2.append([ai])
     assert human_chars("2", log2, stale={}, bind=True, by_u="prefer") == {"2:26:12:19": "鼠"}
+
+
+# ── 网站票只带 u（CV0 2026-12-23，脉经 2:10:7:15b／2:10:11:16／2:10:12:1a）──────────────
+
+def _web(key, *, confirmed=1, by="anon:0123456789abcdef", u=6278, value="之"):
+    from open_guji_cv.core.decision_rows import row_to_event_dict
+    from open_guji_cv.feedback.events import Event
+    row = {"id": f"cr:i:ws:pi_x:{by[5:]}~1~mv", "ts": "2026-12-19T00:00:00Z", "book": key.split(":")[0], "unit": "cell",
+           "u": u, "cell_key": key, "kind": "confirm", "value": value, "level": "reader", "submitted_by": by,
+           "source": "web_ballot", "batch": "web-ballot", "confirmed": confirmed, "extra": None}
+    return Event.model_validate(row_to_event_dict(row))
+
+
+def test_confirmed_anon_web_vote_bound_by_u(monkeypatch):
+    """编辑已确认的匿名读者票（读口记 level=human，不在白名单所以不是 `is_user_ruling`）：只带 u、没有框，按 u 找格，不再 unanchored。"""
+    w = _web("2:26:12:18")
+    assert w.target.step == "web" and not is_user_ruling(w) and E.event_level(w) == "human"
+    r = _bind(monkeypatch, [w], {"2:26:12:18": 6278}, prefer=False)[w.id]
+    assert (r["anchor"], r["status"], r["bound"], r["u_who"]) == ("u", "valid", "2:26:12:18", "web")
+
+
+def test_web_vote_follows_recut(monkeypatch):
+    w = _web("2:26:12:18")
+    r = _bind(monkeypatch, [w], {"2:26:12:19": 6278}, prefer=False)[w.id]
+    assert (r["anchor"], r["status"], r["bound"]) == ("u", "rebound", "2:26:12:19")
+
+
+def test_web_vote_dead_u_not_force_bound(monkeypatch):
+    """账里没有这个 u（格并掉／删掉）：不按 u 强配，照旧走老路径（时间戳／格号，裁于现行切分之后才认原格号）。"""
+    w = _web("2:26:12:18")
+    r = _bind(monkeypatch, [w], {"2:26:12:18": 999}, prefer=False)[w.id]
+    assert r.get("anchor") != "u" and "u_who" not in r
+
+
+def test_unconfirmed_reader_vote_not_a_pin_not_bound(monkeypatch):
+    """未确认读者票（level=reader）不是钉：不因按 u 绑而升级。"""
+    w = _web("2:26:12:18", confirmed=0)
+    assert E.event_level(w) is None
+    rows = _bind(monkeypatch, [w], {"2:26:12:18": 6278}, prefer=False)
+    assert w.id not in rows or rows[w.id].get("anchor") != "u"
+
+
+def test_web_vote_level_unchanged_by_binding(monkeypatch):
+    """绑格不改票的级别：AI 不压它的规则、人跳过盖它的规则照旧由 human_chars 按级别管。"""
+    w = _web("2:26:12:18")
+    assert w.payload["level"] == "human" and w.payload["by"].startswith("anon:")
