@@ -109,3 +109,28 @@ def test_untracked_without_trail_seen_via_base():
     rules = rules_for()
     n = S.final_gate([r for c in out for r in c.chars], rules, identity=S.all_hold(rules))
     assert n["untracked"] == 1 and not S._BASE
+
+
+def test_ref_only_form_u1_and_auto(monkeypatch):
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+    monkeypatch.setattr(R, "_pairs", lambda: (frozenset({frozenset("為爲"), frozenset("增増")}), frozenset({frozenset("為爲")})))
+    recs = [AdmitRec(id="b:1:1:1", slot=1, admit=True, char="為", channel="match_replace"),     # U1：库首位爲
+            AdmitRec(id="b:1:1:2", slot=2, admit=True, char="為", channel="match_ref"),         # 库首位為但靠 auto 刻例、次选爲
+            AdmitRec(id="b:1:1:3", slot=3, admit=True, char="為", channel="human"),             # 人裁不动
+            AdmitRec(id="b:1:1:4", slot=4, admit=True, char="為", channel="iron"),              # 不看整理本的通道不动
+            AdmitRec(id="b:1:1:5", slot=5, admit=True, char="為", channel="match_ref")]         # 库首位為、人裁刻例：不拦
+    res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=recs)])
+    align = {"chars": [{"id": r.id, "align_char": "為"} for r in recs]}
+    gm = {"columns": [{"chars": [
+        {"id": "b:1:1:1", "candidates": [["爲", 0.9], ["為", 0.89]]},
+        {"id": "b:1:1:2", "candidates": [["為", 0.9], ["爲", 0.89]], "matched_id": "x2"},
+        {"id": "b:1:1:3", "candidates": [["爲", 0.9]]},
+        {"id": "b:1:1:4", "candidates": [["爲", 0.9]]},
+        {"id": "b:1:1:5", "candidates": [["為", 0.9], ["爲", 0.89]], "matched_id": "x5"}]}]}
+    n = S.traced("ref_only_form", R.ref_only_form_pass)(res, align, gm, {"x2": "auto", "x5": "human"})
+    assert n == 2 and [r.admit for r in recs] == [False, False, True, True, True]
+    assert R.count_why(res) == {"lib_other_form": 1, "auto_exemplar": 1}
+    off = rules_for({"ref_only_form": "pass"})                    # 关掉这条：恢复原放行
+    S.final_gate(recs, off)
+    assert recs[0].admit and recs[0].char == "為" and recs[0].channel == "match_replace"

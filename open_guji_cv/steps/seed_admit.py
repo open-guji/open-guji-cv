@@ -384,6 +384,7 @@ class SeedAdmitStep(Step):
                    "open_guji_cv.steps.admit_gate",              # 放行后置闸收敛（PATCH C，只搬不改；见模块头）
                    "open_guji_cv.steps.admit_score",             # 证据计分：各遍变化记 trail、收尾一次按表定（CV0 12-23）
                    "open_guji_cv.steps.admit_rules",             # 证据计分规则表（风险标记→动作；放在代码里，改表即过期）
+                   "open_guji_cv.steps.admit_risks",             # 证据计分二期风险标记（ref_only_form：整理本不能单独证明字形）
                    "open_guji_cv.steps.char_decide_reasons",     # 收尾直接写送审原因（P3a-2，判法搬自 manager reasons.py）
                    "open_guji_cv.steps.glyph_signals",           # 放行账 lib 来源／字对类（char_decide_reasons.stamp_ledger 延迟引用；CV3 12-23 查出漏登）
                    "open_guji_cv.steps.decide",                  # 第四步公共读口（ref_of、_opt）
@@ -474,11 +475,25 @@ class SeedAdmitStep(Step):
         """证据计分（CV0 12-23，用户 12-22 定）：所有后处理遍之后按规则表 `admit_rules` 一次定放不放。
         一期表里全是 hold＝与现行逐格相同；`untracked` 应为 0（有就是有改动没进 trail，结果仍以实际为准）。"""
         from .admit_rules import rules_for
-        rules = rules_for()
+        p = ctx.params_for(self)
+        rules = rules_for(dict(p.admit_rules or {}))
+        self._score_risks(ctx, page, res, p)
         recs = [r for col in (res.columns or []) for r in (col.chars or [])]
         n = _score.final_gate(recs, rules, identity=_score.all_hold(rules))
         if n:
             ctx.log(f"seed_admit p{page}: 证据计分 {dict(sorted(n.items()))}")
+
+    def _score_risks(self, ctx: RunContext, page: int, res, p) -> None:
+        """证据计分二期的风险标记（`admit_risks`）：在收尾一次定之前跑，降级记进 trail，规则表管放不放。"""
+        from .admit_risks import ref_only_form_pass
+        from .char_decide_reasons import _align_for_seed, _dump, _origins_for
+        align = _align_for_seed(getattr(res, "alt_cols", None), _dump(ctx, "align_ref", page)) or {}
+        gm = _dump(ctx, "glyph_match", page) or {}
+        mids = {c.get("matched_id") for col in gm.get("columns", []) for c in col.get("chars", []) if c.get("matched_id")}
+        origins = _origins_for(str(p.db_path), mids) if mids else {}
+        n = _score.traced("ref_only_form", ref_only_form_pass)(res, align, gm, origins)
+        if n:
+            ctx.log(f"seed_admit p{page}: 整理本不能单独证明字形（ref_only_form）{n} 格送审")
 
     def _alt_noref(self, ctx: RunContext, page: int, res) -> None:
         """备选列无对位字闸（`alt_noref_hold`，缺省开）：选定备选列里不看整理本的通道放的、备选对位在这一格没有字的格退回待审。"""
