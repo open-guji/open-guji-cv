@@ -177,9 +177,10 @@ def apply(book: str, mapping: dict[str, str], db_path: Path) -> dict:
                                          **parse_card_id(key))
                     payload = {"v": "confirm", "shape": new, "conversion": 0,
                               "no_glyph_lib": False,
-                              # 来源三字段按现行口径写（actor=model、批次不在 HUMAN_MODEL_BATCHES → ai）：显式写 human 会改变
-                              # 「算不算人裁」，待各书线确认后再改（盘点 #14）
-                              **provenance("ai", "glyph_codepoint_unify", "script"),
+                              # 码位表是用户定的（字形库11 §〇，09-27：库、人裁、用字账按书统一到指定码位），改人裁字按人裁记
+                              # （用户 12-04：批准过的改字算人裁）。记 ai 的话压不过人裁（12-23），这一步就空转了。
+                              **provenance("human", "glyph_codepoint_unify", "script"),
+                              "label_origin": "用户码位表（字形库11 §〇）＋脚本改写",
                               "note": f"书级码位统一（字形库11 §〇 用户裁定）：{old}→{new}"}
                     events.append(make_event(batch, base + i, "confirm", target, payload,
                                              actor="model"))
