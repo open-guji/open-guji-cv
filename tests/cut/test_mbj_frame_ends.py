@@ -118,8 +118,5 @@ def test_params_default_on_hash_drops_off():
     h = CellShrinkParams(frame_band_dense=False, frame_line_tail_all=False).model_dump(context={"hash": True})
     assert "frame_band_dense" not in h and "frame_line_tail_all" not in h
     assert CellShrinkParams(frame_band_dense=False).model_dump()["frame_band_dense"] is False
-    e = ColumnEndParams().model_dump()
-    assert e == {"ink_threshold": 128, "e_fringe_max": 4, "b_margin": True}
-    off = ColumnEndParams(b_margin=False, e_fringe_max=None)
-    assert off.model_dump() == {"ink_threshold": 128, "e_fringe_max": None, "b_margin": False}
-    assert off.model_dump(context={"hash": True}) == {"ink_threshold": 128}
+    # 开关清理 12-23：column_end 的 ink_threshold／b_margin／e_fringe_max／inset_char_veto 已收成代码常量（`core/retired_params.py`），参数模型里不再有
+    assert ColumnEndParams().model_dump() == {}
