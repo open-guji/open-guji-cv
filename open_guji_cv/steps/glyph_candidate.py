@@ -39,8 +39,9 @@ _PACK: dict = {}
 
 
 class GlyphCandidateParams(BaseModel):
-    enabled: bool = True
-    """开不开 3c（书级）。**缺省开**（2026-12-16 Sheldon 定：所有书的整理都要跑 3c；原缺省关）。关要在书配置里写 `enabled: false` 并登记理由。"""
+    enabled: bool = False
+    """开不开全格 3c（书级）。**缺省关**（2026-12-23 转正：3c 改成定字后按需触发 `glyph_candidate_late`，全格路径不再缺省跑；
+    12-16 Sheldon 定的「所有书都跑 3c」由按需版满足）。全格版只留给 manager 的 cands_bench／rank_cell 复用和对照实验，与按需版二选一。"""
     topk: int = 50
     """每格留几个候选（含并进来的异体族成员）。"""
     fam_top: int = 5

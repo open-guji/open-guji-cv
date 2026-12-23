@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- MINOR（CV3 12-23，CV0 同意转正；**指纹变更：有**，从识字起过期，搭 v0.12.20；第三步产物 glyph_candidate／glyph_analyzer／glyph_final 不逐字节同、不登 code_equiv，第四步各步产物逐字节不变）：3c 按需触发转正——`glyph_candidate_late`、`glyph_final` 缺省开，全格 `glyph_candidate` 缺省关（二选一，预检拦）；备选列（定字挑中的备选切法）同样按需。四册（朱楓林集1、汉书10、三国志08、后汉书05）沙箱两臂 char_decide 放行／字／通道逐格全同。**`read_3c` 不删**（脉经 2–6 在用，MJ 核完 283 格 rare_ref 放行只错 1 格）；这五册的册配置要写 `glyph_candidate.enabled: true`、`glyph_candidate_late.enabled: false`、`glyph_final.enabled: false` 继续走全格。出过 v0.1 的册不重跑。
+
 - PATCH（CV0 12-23，开关清理第一批；**指纹变更：无；产物不变，已登 code_equiv**）：`block_detect` 23 个全库 25 册没人改过的字段收成模块常量（`banxin_pick=grid` 分支删；`rectify`／`rectify_splits`／`frame_snap` 固定开），登退役键表。留 `banxin`、`banxin_max`。
 
 - PATCH（CV0 12-23，开关清理；**指纹变更：无**）：新增退役键表 `core/retired_params.py`：删掉的开关固定原值后，写同值的配置照读、写别值报错，`params_hash`／`param_parts` 按登记值补回退役键，逐位不变；读配置三处（合层、pipeline、页级开关表）都过校验。`scripts/retired_check.py` 逐册核对。表此刻为空时产物、指纹与旧版一致。

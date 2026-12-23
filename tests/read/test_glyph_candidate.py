@@ -63,7 +63,7 @@ def test_merge_cell_ignores_cand_rec_that_did_not_run():
 
 
 def test_default_on_and_in_read_stage_before_final():
-    assert GlyphCandidateParams().enabled is True      # 2026-12-16 Sheldon 定：缺省开
+    assert GlyphCandidateParams().enabled is False     # 2026-12-23 转正：全格缺省关，按需版 glyph_candidate_late 缺省开
     pl = load_pipeline("keben_body_v2")
     read = pl.stages["read"]
     assert read.index("glyph_candidate") < read.index("glyph_analyzer") and read[-1] == "glyph_analyzer"

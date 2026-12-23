@@ -29,8 +29,8 @@ MODEL, _lib_counts, match_algo, merge_cell = _GA.MODEL, _GA._lib_counts, _GA.mat
 
 
 class GlyphFinalParams(BaseModel):
-    enabled: bool = False
-    """开不开候选合并（书级）。缺省关；开按需 3c 的书要同开。"""
+    enabled: bool = True
+    """开不开候选合并（书级）。缺省开（2026-12-23 转正），随按需 3c；关 glyph_analyzer 的书要把本步与 glyph_candidate_late 一并写 enabled: false。"""
 
 
 @register_step
