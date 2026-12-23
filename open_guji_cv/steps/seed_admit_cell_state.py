@@ -512,6 +512,72 @@ def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: li
     return n
 
 
+#: 圈形守卫放过的字（真字形可能判成圈的方环字＋圈号本身；CV3 12-23 名单）：放行字在这里面的格不碰。
+RING_GUARD_KEEP = frozenset("○〇◯口囗□日曰四")
+
+
+def _ring_guard_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: list, amap: dict, coord: dict,
+                     mmap: dict, patch_missing: dict) -> tuple[int, int]:
+    """圈形守卫（2026-12-23 CV4，汉书圆圈 ○ 被字形库里标成「宋」的圆圈刻例放成「宋」，247 格；恒开、不进参数）：
+    非人裁、已放行、放行字不在 `RING_GUARD_KEEP` 的格，字块图判为圈（`utils.symbol_guard.classify_symbol`＝ring，断弧也算）时不许当字放行：
+    ①整理本此位无字（缺／空格位）或就是符号 → 改放 ○（通道 `symbol_shape`，`evidence.ring_guard.via` 记 ref_empty／ref_symbol）；
+    ②整理本此位有别的字 r：下一格（同列同半格、格号+1）的最终字或库首位恰是 r ＝ 参校字错开一格 → 改放 ○（via=ref_shift）；
+    ③其余（参校字没落到下一格）→ 退待审（doubt `symbol`，同 `symbol_review`），不改字。
+    不碰人裁、occluded／excluded 格。→ (新增放行格数——改放的格原本已放行，不计；退待审格数)。"""
+    from ..utils.symbol_guard import RING, classify_symbol
+    from .seed_admit_common import PatchUnavailable, _page_patch
+    n_back = n_skip = 0
+    for col in out:
+        by_pos = {(r.slot, r.sub or ""): r for r in (col.chars or [])}
+        for rec in col.chars or []:
+            if not rec.admit or rec.provenance == "human" or rec.channel == "human":
+                continue
+            if not rec.char or rec.char in RING_GUARD_KEEP:
+                continue
+            ds = {d for d in (rec.doubts or []) if isinstance(d, str)}
+            if "occluded" in ds or "excluded" in ds or (rec.evidence or {}).get("occluded"):
+                continue
+            try:
+                img = _page_patch(ctx, page, col.col, rec.slot, rec.sub)
+            except PatchUnavailable:             # 守卫只处理圈格：读不到字块不停页、也不记 patch_missing（要字块的别的遍自会按 patch_missing 处理），只在页尾打一行日志
+                n_skip += 1
+                continue
+            kind, feat = classify_symbol(img)
+            if kind != RING:
+                continue
+            ref = (amap.get(rec.id) or (None,))[0] or coord.get(rec.id)
+            if ref and (ref in RING_GUARD_KEEP and ref not in "○〇◯"):
+                continue                       # 整理本此位是口囗日曰四：圈形像这些字，留给原放行判
+            prev = rec.char
+            if not ref or is_gap(ref) or ref in "○〇◯":
+                via = "ref_empty" if not ref or is_gap(ref) else "ref_symbol"
+            else:
+                nxt = by_pos.get((rec.slot + 1, rec.sub or ""))
+                nm = mmap.get(nxt.id) if nxt is not None else None
+                nxt_chars = {c for c in (getattr(nxt, "char", None), getattr(nm, "char", None)) if c}
+                via = "ref_shift" if ref in nxt_chars else None
+            _demote(rec, "ring_guard")
+            ev = dict(rec.evidence or {})
+            ring = {"via": via or "hold", "prev": prev, "ref": ref,
+                    **{k: round(float(v), 3) for k, v in feat.items()}}
+            if via:
+                ev["symbol_shape"] = {"sym": "○", "shape": "ring", "prev": prev}
+                ev["ring_guard"] = ring
+                rec.evidence = ev
+                rec.admit, rec.channel, rec.provenance, rec.char = True, "symbol_shape", "match", "○"
+                rec.doubts = []
+            else:
+                ev["ring_guard"] = ring
+                ev["symbol"] = "○"
+                rec.evidence = ev
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["symbol"]))
+                n_back += 1
+    if n_skip and hasattr(ctx, "log"):
+        ctx.log(f"seed_admit p{page}: 圈形守卫 {n_skip} 格读不到字块、没判")
+    return 0, n_back
+
+
 def _blank_ink_pass(p: "SeedAdmitParams", out: list, mmap: dict, coord: dict, conflict: frozenset, vmap) -> int:
     """`blank_ink_nonchar`：整理本空格位上有墨、库认不出的格判非字放行。→ 放行格数。只升不降。"""
     n = 0

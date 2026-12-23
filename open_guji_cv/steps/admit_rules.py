@@ -60,6 +60,7 @@ RISKS: dict[str, str] = {
     "symbol_review": HOLD,
     "symbol_ref_blank": HOLD,
     "symbol_shape": HOLD,
+    "ring_guard": HOLD,            # 圈形守卫（CV4 12-23）：图判圈的已放行非符号字格→改放 ○（c）或退待审（-）
     "consensus_lib": HOLD,
     "agree_admit": HOLD,
     #   C-1 块（A 表「C-1 checks 后置块」）

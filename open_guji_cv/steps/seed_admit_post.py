@@ -34,6 +34,7 @@ from .seed_admit_cell_state import (
     _symbol_ref_blank_pass,
     _symbol_review_pass,
     _symbol_shape_pass,
+    _ring_guard_pass,
     foreign_holds,
     quality_hold_heads,
 )
@@ -377,6 +378,10 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
         d_ss = _symbol_shape_pass(ctx, page, p, out, amap, coord_sym, patch_missing)
         n_auto += d_ss
         n_review -= d_ss
+    # 圈形守卫（恒开，2026-12-23 CV4）：图判为圈的已放行格不当字放行（见 `_ring_guard_pass`）；排在 symbol_shape 之后、near_knn 等补放之前
+    _, d_rg = _ring_guard_pass(ctx, page, p, out, amap, coord_sym, mmap, patch_missing)
+    n_auto -= d_rg
+    n_review += d_rg
     if p.near_knn_gap and p.group_flow and p.group_flow_near_knn:
         # near_knn 入口放宽：排在各补放通道之后，只收它们都没放的格（见 `_near_knn_pass` 的 stage）
         d_ng = _near_knn_pass(p, out, amap, mmap, ctx, page, patch_missing, stage="gap")
