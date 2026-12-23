@@ -577,8 +577,10 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
     # 霍→靃、眾→衆、壽→夀、隱→隠、歷→厯，两册能判的 20 格全错；库分都在 0.91–0.95、verdict unsure）。
     # 放行字≠整理本字、两字语义同（异体）、库判不是 same，只管 ref_lib／context 两条通道；match_ref 放的是整理本字本身，不在这里。
     # 不加开关：本机 8 本旧包（后汉书、汉书、康熙、脉经、三国志）同条件只有 26 格／46 万放行，见 ai-team domain/CV/CV4/换包核对复核-008-020-1223。
+    # 坐标对位的整理本字＝放行字时不退（整理本两路里有一路支持放行字，008:129:13:9 歲、020:76:7:25 發 这类被连带退过）。
     if (ok and channel in ("ref_lib", "context") and align_char and char and char != align_char
-            and r.verdict != "same" and vm_here.semantic(char) == vm_here.semantic(align_char)):
+            and r.verdict != "same" and vm_here.semantic(char) == vm_here.semantic(align_char)
+            and _coord_refs(ctx, page, coord_cache).get(r.id) != char):
         ok, channel = False, None
         doubts.append("ref_lib_variant_unsure")
     # 纯文意字对不自动放（`pure_meaning_pairs`）：放行了也改回待审；后面铁证分支也看这条。
