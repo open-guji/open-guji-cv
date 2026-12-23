@@ -623,6 +623,26 @@ def _count_held_ballot(e: dict, stats: dict) -> None:
         c[2].append(k)
 
 
+def stamped_target(ev_target: dict | None, dec_target: dict | None) -> dict | None:
+    """同一 id 既在 `events/` 又在 `decisions/`（补收等写过本地事件文件）时，读口以 `events/` 那份为准，但那份没走
+    `_stamp_web_rev`：锚里没有 `source_rev`，钉了 `source_rev` 的册会被 RevGate 全丢（康熙 03 #30900：补收批
+    H-sheldon-1218-npmiss03 的 7 条人裁，CV0 12-23）。决定那份补过锚（身份账核过 u）就把补的锚、跟 u 改的格号带过去，
+    返回新的 target dict；不用补（events/ 那份已有 `source_rev`，或决定那份也没补上）返回 None。只给两个合并读口用。"""
+    t = ev_target or {}
+    if not isinstance(t, dict) or ((t.get("anchor") or {}).get("source_rev") is not None):
+        return None
+    dt = dec_target or {}
+    rev = (dt.get("anchor") or {}).get("source_rev") if isinstance(dt.get("anchor"), dict) else None
+    if rev is None:
+        return None
+    nt = dict(t)
+    nt["anchor"] = {**(t.get("anchor") or {}), "source_rev": rev}
+    for k in ("key", "page", "col", "slot"):
+        if k in dt:
+            nt[k] = dt[k]
+    return nt
+
+
 def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = None) -> dict[str, list[tuple[Path, dict]]]:
     """本地全部决定还原成事件 dict，按批次分组（批内按 seq 升序）；同 id 只留第一条。
     `files`：调用方已取好的 `decision_files(feedback_root)`，省得再扫一遍目录。
