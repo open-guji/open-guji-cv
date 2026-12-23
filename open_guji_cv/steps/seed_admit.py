@@ -341,6 +341,10 @@ from . import seed_admit_common as _C
 from .seed_admit_cell import CellEnv, admit_cell
 from .seed_admit_prep import _align, prepare_tables, prepare_verdicts
 from .seed_admit_post import _coord_refs, checks_phase, group_flow_phase, holds_phase, lanes_phase
+from . import admit_score as _score
+alt_hold_pass = _score.traced("alt_hold", alt_hold_pass)        # 证据计分一期：收尾三道闸也记 trail
+alt_noref_pass = _score.traced("alt_noref", alt_noref_pass)
+table_hold_pass = _score.traced("table_hold", table_hold_pass)
 from .seed_admit_common import _edge_pair_excluded, _page_patch  # noqa: F401  只供 import；本模块经 _C 调用，测试换它要 setattr(seed_admit_common, …)
 
 
@@ -378,6 +382,8 @@ class SeedAdmitStep(Step):
                    "open_guji_cv.steps.seed_admit_reasons",      # 疑问码与护栏
                    "open_guji_cv.steps.seed_admit_page_params",  # 按页换参数
                    "open_guji_cv.steps.admit_gate",              # 放行后置闸收敛（PATCH C，只搬不改；见模块头）
+                   "open_guji_cv.steps.admit_score",             # 证据计分：各遍变化记 trail、收尾一次按表定（CV0 12-23）
+                   "open_guji_cv.steps.admit_rules",             # 证据计分规则表（风险标记→动作；放在代码里，改表即过期）
                    "open_guji_cv.steps.char_decide_reasons",     # 收尾直接写送审原因（P3a-2，判法搬自 manager reasons.py）
                    "open_guji_cv.steps.glyph_signals",           # 放行账 lib 来源／字对类（char_decide_reasons.stamp_ledger 延迟引用；CV3 12-23 查出漏登）
                    "open_guji_cv.steps.decide",                  # 第四步公共读口（ref_of、_opt）
@@ -454,6 +460,7 @@ class SeedAdmitStep(Step):
         out = self._run_page_alt(ctx, page)
         self._alt_noref(ctx, page, out[ADMIT_STEP_ACTIVE])
         table_hold_pass(ctx, page, out[ADMIT_STEP_ACTIVE])         # 表格格（col≥100000）一律不放行；正文页无此列号，逐字节不变
+        self._final_gate(ctx, page, out[ADMIT_STEP_ACTIVE])
         _recount(ctx, page, out[ADMIT_STEP_ACTIVE])
         # P3a-2（2026-11-28）收尾直接写送审原因与选形来源：只读本页产物、不改放行（见 char_decide_reasons 模块头）
         from .char_decide_reasons import stamp_page
@@ -462,6 +469,16 @@ class SeedAdmitStep(Step):
         except Exception as e:      # noqa: BLE001 —— 写不出原因不拦放行；留 None，manager 回退反推
             ctx.log(f"seed_admit p{page}: pending_reason 没写出（{type(e).__name__}: {e}）")
         return out
+
+    def _final_gate(self, ctx: RunContext, page: int, res) -> None:
+        """证据计分（CV0 12-23，用户 12-22 定）：所有后处理遍之后按规则表 `admit_rules` 一次定放不放。
+        一期表里全是 hold＝与现行逐格相同；`untracked` 应为 0（有就是有改动没进 trail，结果仍以实际为准）。"""
+        from .admit_rules import rules_for
+        rules = rules_for()
+        recs = [r for col in (res.columns or []) for r in (col.chars or [])]
+        n = _score.final_gate(recs, rules, identity=_score.all_hold(rules))
+        if n:
+            ctx.log(f"seed_admit p{page}: 证据计分 {dict(sorted(n.items()))}")
 
     def _alt_noref(self, ctx: RunContext, page: int, res) -> None:
         """备选列无对位字闸（`alt_noref_hold`，缺省开）：选定备选列里不看整理本的通道放的、备选对位在这一格没有字的格退回待审。"""
@@ -730,6 +747,7 @@ class SeedAdmitStep(Step):
         # 放进来（vol04 A/B：rare_ref 把刻作 𫎇 的格放成整理本的 蒙）
         # `handling_read`（B1 后半，缺省关）：按 4d 产物里的 handling 快照选证据（`HandlingGate`）；关＝不建、各遍原样调
         gate = HandlingGate.read(ctx, page) if p.handling_read else None
+        _score.mark_base(out)          # 证据计分：主循环给的状态是起点，之后各遍的变化记进 evidence.trail
         n_auto, n_review = group_flow_phase(ctx, page, p,
                                             amap=amap, coord_cache=coord_cache, dmap=dmap,
                                             gate=gate, mmap=mmap, n_auto=n_auto,
