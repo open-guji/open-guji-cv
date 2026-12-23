@@ -5,14 +5,10 @@ CV0 定触发集合与产物约定，CV4 审了步骤划分；约定全文见 ai
 （算法与全格的 3c `glyph_candidate` 逐格相同：同一个 `GlyphCandidateStep._cands`），其余格不算。
 放行不读它（上游清单里没有它，`char_decide` 产物逐字节不受影响）；它给待审卡的候选按钮、收尾的候选合并用。
 
-## 与全格 3c 的分工（书层二选一，静态可判）
-- `glyph_candidate`（全格，位置在第三步）：开了 `read_3c`（放行读 3c）的书用，缺省行为不变。
-- `glyph_candidate_late`（本步，缺省关）：不读 3c 放行的书用，书层写 `glyph_candidate_late.enabled: true` 并把 `glyph_candidate.enabled` 关掉。
-  两个都开预检报错（见 `preflight`）。
-
-## 过渡开关（CV0 12-23 定，不做长期开关）
-本步与 `glyph_final` 的缺省关开关只是过渡：**退出条件**＝备选列两臂（全格 3c 对按需）逐格相同；**期限** 2027-01-06，
-到期还没有真换了备选列的册可验，回报 CV0 定。验过后直接换成新写法、删旧的全格路径、登 code_equiv（第三步产物少了未触发格，不逐字节同，能登哪步见 ai-team `开关清理-1223/`）。
+## 转正（2026-12-23，CV0 同意；路由规则 CV4 定）
+走哪条路由 `glyph_candidate.route_3c` 推出，不另设书层开关，按顺序判：①`glyph_analyzer` 关着→不跑按需（全格照书配置，现状不变）；
+②任一读口 `read_3c` 开着（脉经 2–6）→全格，不跑按需；③其余→按需，书配置里旧的 `glyph_candidate.enabled` 当退役键。
+`font_rerank`、`ocr_fuse` 等算法键由本步从 `glyph_candidate` 参数原样沿用。`read_3c` 暂不删：MJ 按原尺寸图核完脉经 283 格 rare_ref 放行只错 1 格。
 
 ## 产物
 每页都写文件；触发 0 格的页 `columns: []`、`trigger.ids: []`。页头 `trigger`＝`{rule, ids, alt_ids, n_cells}`，判缺走 `PageCand.expects`。
@@ -21,7 +17,7 @@ CV0 定触发集合与产物约定，CV4 审了步骤划分；约定全文见 ai
 其中同一规则触发的格进 `trigger.alt_ids`，用备选版字块（`PageChars.with_alt`）算 3c，写进 `PageCand.alt_columns`（`alt_ran` 真）。没被挑中的备选列不进任何下游，也不算。
 
 ## 指纹
-上游含 `char_decide`：任何定字开关一变，本步就过期（预期，CHANGELOG 写了）。缺省关，关时各书产物不变。
+上游含 `char_decide`：任何定字开关一变，本步就过期（预期，CHANGELOG 写了）。缺省开：转正后第三步产物（glyph_candidate／glyph_analyzer／glyph_final）从识字起过期重算，第四步各步产物逐字节不变。
 """
 from __future__ import annotations
 
@@ -46,8 +42,8 @@ model_version = importlib.import_module("open_guji_cv.steps.glyph_candidate").mo
 
 
 class GlyphCandidateLateParams(GlyphCandidateParams):
-    enabled: bool = False
-    """开不开按需 3c（书级）。**缺省关**；开了就要把全格的 `glyph_candidate.enabled` 关掉（二选一，预检拦）。"""
+    enabled: bool = True
+    """开不开按需 3c（书级）。**缺省开**（2026-12-23 转正）；与全格的 `glyph_candidate.enabled` 二选一，预检拦。"""
     rule: str = DEFAULT_RULE
     """触发规则名带版本（`glyph_candidate_trigger.RULES`），进参数指纹。"""
     _DROP_IF_TRUE: ClassVar[tuple[str, ...]] = ("alt_columns",)   # 缺省真不进指纹（原先靠全格 3c 的同名字段，批 2 退役后自带）
@@ -84,7 +80,10 @@ class GlyphCandidateLateStep(GlyphCandidateStep):
         """从 `glyph_candidate` 的参数取算法键（单一真源），并自动填向量模型与异体族库版本（进指纹）。"""
         base = ctx.params_for(_FULL)
         upd = {k: getattr(base, k) for k in _SHARED}
-        if p.enabled:
+        route = _FULL.route(ctx)
+        if route != "late":    # analyzer 关着（keep）或 read_3c 开着（full）：不跑按需
+            upd["enabled"] = False
+        if p.enabled and route == "late":
             from ..hanzi.slices import family_digest
             upd["model"] = model_version()
             if base.fam_top > 0:
