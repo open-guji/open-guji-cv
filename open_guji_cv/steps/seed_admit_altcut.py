@@ -149,10 +149,22 @@ def _eq_count(ref, col: int) -> int:
 ALT_MODEL_EQ_SHARE = 1 / 3
 
 
-def model_alt_cols(cells, alt_id=None) -> frozenset:
-    """备选那份是整列切分模型切的列（`origin == "model"`）；取不到格就是空。"""
-    return frozenset(c.col for c in (getattr(cells, "alt_columns", None) or [])
-                     if getattr(c, "origin", None) == "model" and alt_id_of(c) == want_alt_id(alt_id, c.col))
+def model_alt_cols(cells, alt_id=None) -> dict[int, list[str]]:
+    """备选那份是整列切分模型切的列（`origin == "model"`）→ 那列里落在现行空白格上的字格（格号，见 `_on_blank`）；取不到格就是空。"""
+    main = {c.col: c for c in (getattr(cells, "columns", None) or [])}
+    out = {}
+    for c in getattr(cells, "alt_columns", None) or []:
+        if getattr(c, "origin", None) == "model" and alt_id_of(c) == want_alt_id(alt_id, c.col):    # 一列多份时只认这一遍用的那份
+            out[c.col] = _on_blank(main.get(c.col), c)
+    return out
+
+
+def _on_blank(main_col, alt_col) -> list[str]:
+    """模型出的字格里，高度一半以上落在主切法判为空白（`kind == "blank"`）的地方的格号。空白用的是现行那条线
+    （row_segment 的 `min_ink_ratio` ＋ 压着版框的 `frame_line`），不另立阈值：只看墨量拦不住压着下版框的空格（全上古文 002:81:6）。"""
+    blanks = [(b.y0, b.y1) for b in (getattr(main_col, "cells", None) or []) if b.kind == "blank"]
+    return [f"{c.slot}{c.sub or ''}" for c in (getattr(alt_col, "cells", None) or []) if c.kind != "blank"
+            and 2 * sum(max(0.0, min(c.y1, y1) - max(c.y0, y0)) for y0, y1 in blanks) >= c.y1 - c.y0 > 0]
 
 
 def _model_col_wins(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt) -> bool:
@@ -168,6 +180,83 @@ def _model_col_wins(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt
     em, dm, _ = score(main, ref_main)
     ea, da, na = score(alt, ref_alt)
     return na > 0 and ea >= ALT_MODEL_EQ_SHARE * na and (ea, da) > (em, dm)
+
+
+#: 主切法人裁格与备选格算「同一格」的框重合
+MODEL_HUMAN_IOU = 0.5
+
+
+#: 模型那份的字格墨占比低于这个＝没墨的格。就是全管线的空格判定线 `min_ink_ratio`（row_segment、cell_shrink 同值），不另起阈值
+MODEL_BLANK_INK = 0.01
+
+
+def _phantom_cells(chars_alt, col: int) -> list[str]:
+    """模型切法里没有墨的字格（切在空白上，脉经 01:54:6 夹注下方多出两格）。列尾空位、文中空格不会误中：那些要么是
+    `blank` 格（不是字格），要么模型根本不出格；这里只看说自己是字、框里却没墨的格（字块图上量的 `ink_ratio`）。"""
+    cc = next((c for c in (getattr(chars_alt, "columns", None) or []) if c.col == col), None)
+    return [r.id for r in (cc.chars if cc else []) if getattr(r, "cell_type", None) == "char"
+            and getattr(r, "ink_ratio", None) is not None and r.ink_ratio < MODEL_BLANK_INK]
+
+
+def _is_human(r) -> bool:
+    return r.provenance == "human" or r.channel == "human"
+
+
+def _human_lost(main: PageAdmit, alt: PageAdmit, col: int, chars_main, chars_alt) -> list[str]:
+    """换成模型切法会丢的人裁格（主切法那份的格 id）：备选那列里要有框重合 ≥ `MODEL_HUMAN_IOU` 的格，且那格也是人裁放行、字相同。
+    取不到框就当丢了（不换）。"""
+    cm, ca = main.column(col), alt.column(col)
+    hs = [r for r in (cm.chars if cm else []) if r.admit and r.char and _is_human(r)]
+    if not hs:
+        return []
+
+    def boxes(chars):
+        cc = next((c for c in (getattr(chars, "columns", None) or []) if c.col == col), None)
+        return {(r.slot, getattr(r, "sub", None) or ""): r.bbox_page for r in (cc.chars if cc else []) if getattr(r, "bbox_page", None)}
+
+    def iou(a, b):
+        w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+        if w <= 0 or h <= 0:
+            return 0.0
+        return w * h / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - w * h)
+    bm, ba = boxes(chars_main), boxes(chars_alt)
+    alts = [(ba[k], r) for r in (ca.chars if ca else []) if (k := (r.slot, r.sub or "")) in ba]
+    out = []
+    for r in hs:
+        b = bm.get((r.slot, r.sub or ""))
+        if b is None or not any(iou(b, b2) >= MODEL_HUMAN_IOU and r2.admit and _is_human(r2) and r2.char == r.char
+                                for b2, r2 in alts):
+            out.append(r.id)
+    return out
+
+
+def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt) -> int:
+    """选定模型切法的列（`cols`）里，放行只靠整理本、字形库没有独立认出同一个字的格退回待审。→ 降级格数。
+    选列看的就是和整理本相合多少，换过来的列里再只凭整理本放行，是拿同一份证据用两次。字形库独立同意＝走字形背书的通道
+    （`_BACKED`、`lib_coord_primary`），或备选那份 `glyph_match`（`gm_alt`）的头名就是放行的字。人裁不动。
+    （没有对位字的格另有 `alt_noref_pass`，两道合起来：换过的列里每个自动放行格都要整理本与字形两路。）"""
+    from .seed_admit_common import _demote
+    top = {m.id: (m.candidates[0][0] if m.candidates else None)
+           for c in (getattr(gm_alt, "columns", None) or []) for m in (getattr(c, "chars", None) or [])}
+    hits = []
+    for col in res.columns:
+        if col.col not in cols:
+            continue
+        for r in col.chars or []:
+            if not r.admit or _is_human(r) or r.channel in _BACKED or "excluded" in (r.evidence or {}):
+                continue
+            lane = (r.evidence or {}).get("lane")
+            if r.channel == "coord_fallback" and isinstance(lane, dict) and lane.get("via") == "lib_coord_primary":
+                continue
+            if r.char and top.get(r.id) == r.char:
+                continue
+            _demote(r, "model_ref_only")
+            r.evidence = {**(r.evidence or {}), "model_ref_only": {"channel": r.channel, "lib_top": top.get(r.id)}}
+            hits.append(f"{r.id}「{r.char}」{r.channel}")
+            r.admit, r.channel, r.provenance = False, None, ""
+    if hits:
+        ctx.log(f"seed_admit p{page}: 模型切法列只靠整理本放行 {len(hits)} 格退回待审：{'；'.join(hits)}")
+    return len(hits)
 
 
 def _note_spans(chars, col: int) -> list[tuple[float, float]]:
@@ -318,11 +407,13 @@ def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT
 def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, chars_main, chars_alt,
                    require_matched: bool = False, backed_gain: int = 0, note_region: bool = False,
                    same_ids=None, trace: "list | None" = None, skip_held: bool = False,
-                   model_cols=frozenset()) -> list[int]:
+                   model_cols=None) -> list[int]:
     """逐列比两遍准入（错格闸已在 align_ref 剔过候选）：待审少 ≥ `ALT_ADMIT_MIN_GAIN`；与坐标字冲突的放行格不多；
     正文整字格墨高一致（够 `ALT_CV_MIN_CELLS` 格才比）；`ALT_REQUIRE_BACKED` 时有字形背书的放行格也不能少；
     备选首格不能过高（`ALT_FIRST_CELL_MAX`）。
-    `model_cols` 里的列（模型切的备选）不走上面这些门槛，只按 `_model_col_wins` 裁。
+    `model_cols` 里的列（模型切的备选）不走上面这些门槛，只按 `_model_col_wins` 裁，且不许在现行空白处出字格（`_on_blank`）、
+    不许有没墨的字格（`_phantom_cells`）、
+    人裁格一个都不许丢（`_human_lost`）。
     `trace`（只给日志用，不影响结果）：传一个 list 就逐列追加 (列, 结局, 主遍待审, 备选遍待审)，结局是 pick／哪一道门槛拦下。"""
     tok = _SKIP_HELD.set(bool(skip_held))
     try:
@@ -333,16 +424,22 @@ def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, cha
 
 
 def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_alt, require_matched, backed_gain,
-                         note_region, same_ids, trace, model_cols=frozenset()) -> list[int]:
+                         note_region, same_ids, trace, model_cols=None) -> list[int]:
     out = []
 
     def _t(col, why):
         if trace is not None:
             trace.append((col, why, _col_stats(main, col, ref_main)[0], _col_stats(alt, col, ref_alt)[0]))
+    model_cols = model_cols or {}
     for col in cand:
         if col in model_cols:
             win = _model_col_wins(main, alt, col, ref_main, ref_alt)
-            _t(col, "pick:model" if win else "model_ref")
+            why = "pick:model" if win else "model_ref"
+            if win and (bad := model_cols[col] or _phantom_cells(chars_alt, col)):
+                win, why = False, f"model_phantom:{','.join(bad)}"
+            if win and (bad := _human_lost(main, alt, col, chars_main, chars_alt)):
+                win, why = False, f"model_human_lost:{','.join(bad)}"
+            _t(col, why)
             if win:
                 out.append(col)
             continue

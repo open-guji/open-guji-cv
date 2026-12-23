@@ -306,7 +306,7 @@ def test_model_alt_picked_by_ref_equal_only():
             AlignRec(id=f"b:1:3:{i + 1}", col=3, slot=i + 1, align_char="甲", align_op="equal") for i in range(n_eq)])
 
     def pick(n, e, na, ea, model=(3,)):
-        return _pick_alt_cols([3], adm(n), adm(na), ref(e), ref(ea), None, None, model_cols=frozenset(model))
+        return _pick_alt_cols([3], adm(n), adm(na), ref(e), ref(ea), None, None, model_cols={c: [] for c in model})
     assert pick(20, 19, 21, 20) == [3]           # 漏一字：相合只多 1 也换
     assert pick(20, 19, 21, 20, model=()) == []  # 旧备选照旧：只多 1 不换
     assert pick(20, 18, 19, 18) == [3]           # 多一空格：相合一样，没对上的少
@@ -314,9 +314,85 @@ def test_model_alt_picked_by_ref_equal_only():
     assert pick(21, 21, 20, 19) == []            # 模型并了字
     assert pick(7, 2, 12, 3) == []               # 只对上 3/12：整理本作不了证
     assert pick(5, 0, 0, 0) == []                # 模型那份没有格
-    cells = NS(alt_columns=[NS(col=3, origin="model", alt_id=None), NS(col=4, origin="table", alt_id="a1"),
+    cells = NS(columns=[], alt_columns=[NS(col=3, origin="model", alt_id=None), NS(col=4, origin="table", alt_id="a1"),
                             NS(col=5, origin="model", alt_id="a2"), NS(col=6)])
-    assert model_alt_cols(cells) == {3} and model_alt_cols(cells, "a2") == {5} and model_alt_cols(None) == frozenset()
+    assert model_alt_cols(cells) == {3: []} and model_alt_cols(cells, "a2") == {5: []} and model_alt_cols(None) == {}
+
+
+def test_model_alt_cell_on_blank_blocks_column():
+    """模型在现行切法判为空白的地方出了字格（多半压着下版框，墨量过线）：整列不换；尾部空位没出格、只擦到一点边的不算。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols, model_alt_cols
+
+    def cell(slot, y0, y1, kind="char", sub=None):
+        return NS(slot=slot, y0=y0, y1=y1, kind=kind, sub=sub)
+
+    main = NS(col=3, cells=[cell(1, 0, 100), cell(2, 100, 200, "blank"), cell(3, 200, 300, "blank")])
+
+    def hits(*cells):
+        return model_alt_cols(NS(columns=[main], alt_columns=[NS(col=3, origin="model", alt_id=None, cells=list(cells))]))[3]
+    assert hits(cell(1, 0, 104)) == []                                        # 正常列尾空位：模型不出格
+    assert hits(cell(1, 0, 104), cell(2, 104, 150, "blank")) == []            # 自己也判空白
+    assert hits(cell(1, 0, 100), cell(2, 150, 250)) == ["2"]                  # 横跨两个空白格
+    assert hits(cell(1, 0, 60), cell(2, 60, 145, "jiazhu_a", "a")) == ["2a"]
+    assert hits(cell(1, 0, 60), cell(2, 60, 130)) == []                       # 只有 30/70 在空白上
+    assert _pick_alt_cols([3], PageAdmit(page=1), PageAdmit(page=1), None, None, None, None, model_cols={3: ["2"]}) == []
+
+
+def test_model_alt_keeps_human_and_needs_glyph():
+    """模型切法换列的两道必有护栏：①主切法的人裁格在备选里要有框重合、同是人裁、同字的格，丢一个就不换；
+    ②换过的列里只靠整理本放行、字形库没独立认出同字的格退回待审，人裁与字形背书的不动。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, AlignRec, ColumnAdmit, PageAdmit, PageAlignRef
+    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols, model_ref_only_pass
+
+    def adm(ids, ch="human", char="甲"):
+        return PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[
+            AdmitRec(id=f"b:1:3:{i}", slot=i, admit=i in ids, channel=ch if i in ids else None,
+                     provenance=ch if i in ids else "", char=char if i in ids else None) for i in range(1, 6)])])
+
+    def chars(dy=0):
+        return NS(columns=[NS(col=3, chars=[NS(id=f"b:1:3:{i}", slot=i, sub=None, patch_key="k", bbox_page=(0, i * 100 + dy, 90, i * 100 + 90 + dy))
+                                            for i in range(1, 6)])])
+
+    def ref(n):
+        return PageAlignRef(page=1, ref_kind="text", chars=[
+            AlignRec(id=f"b:1:3:{i + 1}", col=3, slot=i + 1, align_char="甲", align_op="equal") for i in range(n)])
+
+    def pick(main, alt, ca, tr=None):
+        return _pick_alt_cols([3], main, alt, ref(3), ref(5), chars(), ca, model_cols={3: []}, trace=tr)
+    assert pick(adm({2}), adm({2}), chars(10)) == [3]                       # 人裁原样落住
+    tr = []
+    assert pick(adm({2}), adm({2}), chars(60), tr) == [] and tr[0][1] == "model_human_lost:b:1:3:2"   # 框对不上
+    assert pick(adm({2}), adm({3}), chars(0)) == []                         # 那格不再是人裁
+    assert pick(adm({2}), adm({2}, char="乙"), chars(0)) == []              # 字变了
+    assert pick(adm({2}), adm({2}, ch="match_ref"), chars(0)) == []         # 来源不再是人裁
+    assert pick(adm({2}), adm({2}), None) == []                             # 取不到框，不换
+    assert pick(adm({2}, ch="match_ref"), adm(set()), None) == [3]          # 没有人裁格，不受这道限制
+
+    # 模型说是字、框里没墨的格：整列不换；标成 blank 的空格不算
+    from open_guji_cv.steps.cell_shrink import CellShrinkParams
+    from open_guji_cv.steps.row_segment import RowSegmentParams
+    from open_guji_cv.steps.seed_admit_altcut import MODEL_BLANK_INK
+    assert MODEL_BLANK_INK == RowSegmentParams.model_fields["min_ink_ratio"].default == CellShrinkParams.model_fields["min_ink_ratio"].default
+    for kind, ink, want in (("char", 0.0, []), ("char", 0.03, [3]), ("blank", 0.0, [3])):
+        ca = chars()
+        ca.columns[0].chars[4].cell_type, ca.columns[0].chars[4].ink_ratio = kind, ink
+        assert pick(adm(set()), adm(set()), ca) == want
+
+    res = PageAdmit(page=1, n_auto=4, n_review=0, columns=[ColumnAdmit(col=3, chars=[
+        AdmitRec(id=f"b:1:3:{i}", slot=i, admit=True, channel=c, provenance="human" if c == "human" else "align", char="甲")
+        for i, c in enumerate(("human", "match_ref", "witnesses_coord", "context"), 1)])])
+    gm = NS(columns=[NS(chars=[NS(id="b:1:3:3", candidates=[("甲", .9)]), NS(id="b:1:3:4", candidates=[("乙", .9)])])])
+    ctx = NS(log=lambda m: None)
+    assert model_ref_only_pass(ctx, 1, res, {4}, gm) == 0
+    assert model_ref_only_pass(ctx, 1, res, {3}, gm) == 1
+    assert [r.admit for r in res.columns[0].chars] == [True, True, True, False]
+    ev = res.columns[0].chars[3].evidence
+    assert ev["model_ref_only"] == {"channel": "context", "lib_top": "乙"} and ev["demoted_from"]["by"] == "model_ref_only"
 
 
 def test_alt_text_ok_and_merge_alt_text_chars():
