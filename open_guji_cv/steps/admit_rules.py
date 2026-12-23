@@ -92,6 +92,7 @@ RISKS: dict[str, str] = {
     "alt_hold": HOLD,              # 备选切法列
     "alt_noref": HOLD,             # 备选列无对位字
     "table_hold": HOLD,            # 表格格不放行
+    "model_ref_only": HOLD,        # 模型切法列：框变了又没有人裁刻例作证（CV2 54a768c9）
 }
 
 #: 人裁自身、排除名单、表格格：计分永远不放开

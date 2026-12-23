@@ -109,3 +109,42 @@ def test_untracked_without_trail_seen_via_base():
     rules = rules_for()
     n = S.final_gate([r for c in out for r in c.chars], rules, identity=S.all_hold(rules))
     assert n["untracked"] == 1 and not S._BASE
+
+
+def test_model_ref_only_traced_and_in_table(tmp_path):
+    """CV2 54a768c9 模型切法列那道遍：收进规则表、走记录器，退下的格记 trail，按表重放后结果不变（untracked 0）。"""
+    import json
+    import sqlite3
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, PageAdmit
+    from open_guji_cv.steps import char_decide_reasons as CR
+
+    db = tmp_path / "glyph.db"
+    with sqlite3.connect(db) as c:
+        c.execute("CREATE TABLE admissions (instance_id TEXT, provenance TEXT, evidence TEXT)")
+        c.executemany("INSERT INTO admissions VALUES (?,?,?)", [
+            ("b:9:1:1", "human", json.dumps({"level": "human"})), ("b:9:1:2", "auto", None),
+            ("b:9:1:3", "human", json.dumps({"level": "ai"})), ("b:9:1:4", "human", None)])
+
+    def rec(i, ch="match_ref", char="甲"):
+        return AdmitRec(id=f"b:1:3:{i}", slot=i, admit=True, channel=ch, provenance="human" if ch == "human" else "align", char=char)
+
+    def chars(ys):
+        return NS(columns=[NS(col=3, chars=[NS(slot=i, sub=None, bbox_page=(0, y, 90, y + 90)) for i, y in ys.items()])])
+    # 1 人裁；2 框没变；3 框没变但主切法放的是别的字；4–9 框变了：刻例来源 human／auto／ai／没记 level／本格自己／没命中
+    res = PageAdmit(page=1, n_auto=9, n_review=0, columns=[ColumnAdmit(col=3, chars=[rec(1, "human")] + [rec(i) for i in range(2, 10)])])
+    main = PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[rec(5), rec(6, char="乙")])])
+    hit = {4: "b:9:1:1", 5: "b:9:1:2", 6: "b:9:1:3", 7: "b:9:1:4", 8: "b:1:3:8", 9: None}
+    gm = NS(columns=[NS(col=3, chars=[NS(id=f"b:1:3:{i}", char="甲" if m else None, matched_id=m) for i, m in hit.items()])])
+    args = (gm, main, chars({5: 200, 6: 300}), chars({i: i * 100 + (40 if i > 3 else 2) for i in range(1, 10)}), str(db))
+    from open_guji_cv.steps import seed_admit as SA
+    assert SA.model_ref_only_pass._admit_traced == "model_ref_only" and "model_ref_only" in RISKS
+    ctx = NS(log=lambda m: None)
+    S.mark_base([res.columns[0]])
+    assert SA.model_ref_only_pass(ctx, 1, res, {3}, *args) == 6
+    got = {r.slot: r for r in res.columns[0].chars}
+    assert got[9].evidence[S.TRAIL] == [["model_ref_only", "-", "甲", None]]
+    rules = rules_for()
+    n = S.final_gate(res.columns[0].chars, rules, identity=S.all_hold(rules))
+    assert n["untracked"] == 0 and [i for i, r in got.items() if r.admit] == [1, 2, 4]
