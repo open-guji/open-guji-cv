@@ -45,6 +45,7 @@ _BD = "开关清理 12-23：全库 25 册自由版式没有一册改过，收成
 
 _BDET = "开关清理 12-23 CV1 盘点（border_detect，缺省值不进指纹、全库生效值＝缺省）"
 _SDET = "开关清理 12-23 CV1 盘点（seal_detect，缺省值不进指纹、全库生效值＝缺省）"
+_ALW = "开关清理 12-23 CV1 盘点（缺省值进指纹的一组，全库生效值＝缺省）"
 
 RETIRED: dict[str, Retired] = {
     "block_detect.bg_win": Retired(51, "always", "1.10", "0.12.20", _BD),
@@ -91,6 +92,14 @@ RETIRED: dict[str, Retired] = {
     "seal_detect.big_seal_min_cover": Retired(0.5, "never", "1.5", "0.12.20", _SDET),
     "seal_detect.big_seal_width": Retired([0.28, 0.44], "never", "1.5", "0.12.20", _SDET),
     "seal_detect.big_seal_top": Retired(0.075, "never", "1.5", "0.12.20", _SDET),
+    # --- 缺省值进指纹的退役（CV1 12-23：全库生效值＝缺省、无人改过；always＝指纹里补回原值，params_hash 逐位不变）---
+    "page_survey.ratio_high": Retired(1.3, "always", "1.0", "0.12.20", _ALW),
+    "page_survey.ratio_low": Retired(0.7, "always", "1.0", "0.12.20", _ALW),
+    "invert_detect.min_flipped": Retired(2, "always", "1.2", "0.12.20", _ALW),
+    "border_detect.expected_cols": Retired(None, "always", "1.22", "0.12.20", _ALW),
+    "border_detect.pitch_rescue": Retired(True, "always", "1.22", "0.12.20", _ALW),
+    "border_detect.head_raise_fit": Retired(True, "always", "1.22", "0.12.20", _ALW),
+    "border_detect.inner_pull": Retired(True, "always", "1.22", "0.12.20", _ALW),
 }
 
 

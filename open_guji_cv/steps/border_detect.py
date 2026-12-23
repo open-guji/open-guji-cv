@@ -392,7 +392,6 @@ BEND_OUTLIER_PX = 36.0     # 同页离群折线退回同页中位位移的阈值
 
 
 class BorderDetectParams(BaseModel):
-    expected_cols: int | None = Field(default=None, description="列数先验；None = 用 Book 的 expected_cols")
     ink_threshold: int = 128   # 二值化墨阈值（灰度低于它算墨）
 
     column_grid_pages: list[int | str] = []
@@ -447,11 +446,6 @@ class BorderDetectParams(BaseModel):
     pitch_rescue_drop: int = 0
     """列距救援按原线数拟不出时，再少 N 条线（1..N）重拟（`pitch_rescue.rescue(drop_max)`）：夹注页两行小字中缝被当界行、一列劈成两个半列，线数虚多，
     按原线数怎么拟都进不了列宽带（汉书 12 册 6/12/14/30/38/44/46、13 册 24/26/32 页，整列 0 格）。缺省 0＝关，不进参数 dump。"""
-    pitch_rescue: bool = True
-    """列距救援（`impl/keben/pitch_rescue`，2026-10-23 sheldon 定缺省开）：自由模式探出的页上有一条列
-    < 0.7 × 中位列宽（多挑了假竖线、外侧一整列落到网外）时，先用网格模式重探，选不出版框对再
-    「去掉劈开窄对的线、在有字的一侧补外框线」，再不成就从自由线、网格线、外推外框线里拼一串等宽列（fuse）；
-    新列网干净才接受。没触发的页逐字节不变。"""
 
     head_raise_scale: float = 1.0
     """抬头框探测的像素尺度（`border_geometry.HR_SCALE_LENGTHS`，2026-10-26，GUJI-748）：本册图相对殿本旧图
@@ -459,12 +453,6 @@ class BorderDetectParams(BaseModel):
     （vol07 新 p43 五列抬头全丢）。换源的册与 `bottom_gap`、`period_prior` 乘同一个缩放比，如
     `params: {border_detect: {head_raise_scale: 0.7021}}`。缺省 1.0 不进参数 dump，产物与加字段前逐字节相同。"""
 
-
-    head_raise_fit: bool = True
-    """抬头列认下以后校内框高度（`impl/keben/border._fit_head_raise`，2026-11-25，A21 版面基准）：①相邻两列都抬头、本列内框
-    低出一截而邻列高度上有细线，改到那条线（原来认在抬头字顶笔上，殿本 vol01 p30、vol04 p6）；②只有粗外框的列内框按粗框外延
-    ＋本页内外间距推（原来落在粗外框上）；③量上外框时跳过抬头列（抬头列那一段主上框上方没有外框条，抬头列占多数的页原来量不出
-    外框）。2026-11-25 起缺省开（用户定），进参数 dump；不要就在册配置写 false。"""
 
     top_weak_ratio: float = 0.3
     """上版框弱线护栏的门槛（1.20，`seg/lines._weak_top_guard`）：选中的上框线横向墨量不到带里最强横线的这个比例才动。
@@ -488,12 +476,6 @@ class BorderDetectParams(BaseModel):
     按版框裁、上方只留 pad，抬头框顶／纸边暗条贴着图顶，联合搜索在图顶截断处拿到窄峰高分、倾角也是假的（vol14 p45 y=0、
     倾角 0.035，真框在 128–146 行），整页上框、抬头全错。开了贴图顶时在 ±0.05 各档倾角里找离开图顶的最好峰。
     缺省关，不进参数 dump，产物与加字段前逐字节相同。"""
-
-    inner_pull: bool = True
-    """内框线落在外板框粗条上时拉回内板框（`impl/keben/border.pull_inner_line`，2026-11-23）：双线版框的书内板框线磨淡时，
-    探出的上／下框会落在外框粗条上（殿本下框偏 8–33px，全唐文下框 31px，layout-gold 已知问题 1／4）。只对册配置声明了
-    `frame_layers: 2` 的边起作用，估位用册 `outer_gap`。layout-gold 79 页：偏差 >8px 的边 43→38，改善 19 处、回退 2 处（金标本身有歧义的页）。
-    2026-11-25 起缺省开（用户定：没问题的开关尽量缺省开），开关都进参数 dump；不要就在册配置写 false。"""
 
     outer_scale: bool = True
     """外框探测按列距缩放（`impl/keben/border.detect_outer_borders` 的 `outer_scale`，2026-11-26 CV1）：外框探测的像素量
@@ -690,7 +672,7 @@ class BorderDetectStep(Step):
     def _run_page(self, ctx: RunContext, page: int, gray_det) -> dict[str, BaseModel]:
         """`gray_det`：给 `detect_borders` 用的图（`edge_strip` 抹过书口条的那张）；None＝原图。"""
         p: BorderDetectParams = ctx.params_for(self)  # type: ignore[assignment]
-        cols = p.expected_cols_pages.get(page) or p.expected_cols or ctx.book.expected_cols
+        cols = p.expected_cols_pages.get(page) or ctx.book.expected_cols
         gray = ctx.raw_page(page)
         if gray_det is None:
             gray_det = gray
@@ -746,9 +728,9 @@ class BorderDetectStep(Step):
                                   **({"bottom_weak_ratio": p.bottom_weak_ratio} if p.bottom_weak_ratio else {}),
                                   bottom_lock_reslope=True,
                                   **({"top_edge_reslope": True} if p.top_edge_reslope else {}),
-                                  **({"inner_pull": True} if p.inner_pull else {}),
+                                  inner_pull=True,
                                   head_raise_notch=True,
-                                  **({"head_raise_fit": True} if p.head_raise_fit else {}),
+                                  head_raise_fit=True,
                                   bottom_open_edge=True,
                                   **({"bottom_bar_reslope": True} if p.bottom_bar_reslope and page not in _cover_pages(ctx) else {}),
                                   **({"outer_scale": True} if p.outer_scale else {}),
@@ -788,7 +770,7 @@ class BorderDetectStep(Step):
                                 **(side_kw if p.outer_bar else {}))
             return r, how
 
-        if p.pitch_rescue and not grid:
+        if not grid:
             res, rescued = _rescue(res)
         free_switched = None
         if grid and not grid_page and p.grid_free_fallback:
@@ -796,8 +778,7 @@ class BorderDetectStep(Step):
             if s_grid > p.grid_free_fallback:
                 alt = _detect(cols, False)
                 how = None
-                if p.pitch_rescue:
-                    alt, how = _rescue(alt)
+                alt, how = _rescue(alt)
                 s_free = gutter_ink_score(alt, gray, p.ink_threshold)
                 if len(alt.verticals) == len(res.verticals) and s_free < GRID_FREE_RATIO * s_grid:
                     res, rescued = alt, how
@@ -828,7 +809,7 @@ class BorderDetectStep(Step):
             a = copy.deepcopy(res)
             n_sliver, n_trim = _outer(a)
             pick, how_b = a, None
-            if p.pitch_rescue and _n_bad(a):
+            if _n_bad(a):
                 b, how_b = _rescue(copy.deepcopy(res), force=True)
                 if how_b:
                     ns_b, nt_b = _outer(b)
