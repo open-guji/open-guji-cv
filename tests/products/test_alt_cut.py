@@ -360,6 +360,13 @@ def test_model_alt_picked_by_coord_lib_hits():
     assert _pick_alt_cols(*args, boxes(full), boxes(full), **kw) == [3]
 
 
+def test_model_alt_text_page_never_counts_coord():
+    """不分行参照的页，备选那一列一个字都没对上时，也不改按坐标字数。"""
+    from open_guji_cv.products.kinds.recog import PageAlignRef
+    from open_guji_cv.steps.seed_admit_altcut import _by_coord
+    assert _by_coord(PageAlignRef(page=1), 3) is True and _by_coord(PageAlignRef(page=1, ref_kind="text"), 3) is False
+
+
 def test_model_alt_never_swallows_matched_pair():
     """现行已相合的两个字，模型并成一格（列尾「者一」）：两份相合一样多、模型格少也不换；并掉的是没相合的残墨格照换。"""
     from types import SimpleNamespace as NS

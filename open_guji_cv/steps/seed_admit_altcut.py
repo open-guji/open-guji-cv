@@ -182,8 +182,8 @@ def _ref_hits(ref, col: int, gm, by_coord: bool) -> set[str]:
 
 
 def _by_coord(ref_alt, col: int) -> bool:
-    """备选草稿这一列没有逐字对齐（坐标对位的页只有坐标字）。"""
-    return not any(r.col == col for r in (getattr(ref_alt, "chars", None) or []))
+    """坐标对位的页：备选草稿这一列没有逐字对齐，只有坐标字。不分行参照（`ref_kind == "text"`）的页没有坐标字，永远不算。"""
+    return getattr(ref_alt, "ref_kind", None) != "text" and not any(r.col == col for r in (getattr(ref_alt, "chars", None) or []))
 
 
 def _model_col_wins(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt, lib_main=None, lib_alt=None) -> bool:
@@ -452,6 +452,8 @@ def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT
     整列 id 与主切法对不上，match_ref 照 id 放行（脉经 2:23:10）。主切法一格、备选并排 a/b 小注（同 slot）不算；
     备选格号偏小、少量偏移、列中段才开始的错位（备选劈字／并字，格号只在局部后挪）不算。
     `alt_id`（一个串或 `{列: alt_id}`，缺省 a1）：一列多份备选（`alt_k`）时只看这一份，a2／a3 的错位不连带 a1（按 (列, alt_id) 分开认）。
+    模型切的备选列（`origin == "model"`）不查：它的 glyph_match／align_ref 按自己的格重算、id 自洽，格号后挪正是因为现行列头
+    多切或漏切（后汉书 22:223:1、全上古文 020:39:13）；换列时另有 `_human_lost`、`model_ref_only_pass` 两道（CV4 12-23）。
     `cells`＝`PageCells`；取不到格就返回空（不拦）。"""
     if cells is None:
         return set()
@@ -459,6 +461,8 @@ def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT
     out: set[int] = set()
     for ac in getattr(cells, "alt_columns", None) or []:
         if ac.col not in cols or ac.col not in main or alt_id_of(ac) != want_alt_id(alt_id, ac.col):
+            continue
+        if getattr(ac, "origin", None) == "model":
             continue
         ms = [(float(x.y0), float(x.y1), x.slot) for x in main[ac.col].cells
               if getattr(x, "y0", None) is not None and getattr(x, "y1", None) is not None]
