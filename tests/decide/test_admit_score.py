@@ -172,5 +172,5 @@ def test_ref_only_form_no_level_and_probe(monkeypatch):
     a = run(no_level="hold")
     assert [r.admit for r in a] == [False, True] and a[0].evidence["ref_only_form"]["why"] == "no_level"
     assert a[1].evidence["ref_only_probe"] == {"why": "lib_tie", "gap": 0.007, "ref": "擊"}
-    b = run(tie_gap=0.01)                         # 缺省：没 level 的算独立，不拦
+    b = run(tie_gap=0.01, no_level="pass")
     assert [r.admit for r in b] == [True, False] and b[0].evidence["ref_only_probe"]["why"] == "no_level"

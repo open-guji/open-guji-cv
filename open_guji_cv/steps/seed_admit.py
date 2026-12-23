@@ -492,7 +492,7 @@ class SeedAdmitStep(Step):
         mids = {c.get("matched_id") for col in gm.get("columns", []) for c in col.get("chars", []) if c.get("matched_id")}
         origins = _origins_for(str(p.db_path), mids) if mids else {}
         ar = dict(p.admit_rules or {})
-        kw = {"no_level": str(ar.get("ref_only_form.no_level", "pass"))}
+        kw = {"no_level": str(ar.get("ref_only_form.no_level", "hold"))}
         if ar.get("ref_only_form.tie_gap") is not None:
             kw["tie_gap"] = float(ar["ref_only_form.tie_gap"])
         n = _score.traced("ref_only_form", ref_only_form_pass)(res, align, gm, origins, **kw)
