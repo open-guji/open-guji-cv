@@ -275,6 +275,18 @@ def test_hl_dense_strip_not_erased():
     assert not _hl_dense({"hl": strip(20)["hl"][:3]}, W, TableCutParams())      # 线太少不判
 
 
+def test_merged_height_signal_for_stacked_halves():
+    """mh：与同列上／下紧邻框合并后的高÷同列中位高。上下两个扁块合起来≈整字高。"""
+    g = _page()
+    for y in (300, 372, 460, 540):                  # 一列四个同大小的田
+        _glyph(g, 300, y, s=60)
+    res = cut_table_page(g, _grid([(250, 250, 420, 640)]), TableCutParams())
+    chs = res[0].chars
+    top = min(chs, key=lambda c: c.box[1]).sig
+    assert top["mh"][0] is None and top["mh"][1] is not None and top["mw"] == [None, None]
+    assert all("mh" in c.sig and "mw" in c.sig for c in chs)
+
+
 def test_table_cells_of_reads_grid_and_skips_when_absent():
     """table_cells_of：读 border_detect_gate 的 table_grid 出页级 table_cells；没有／线检失败就返回 None（整页跳过，不静默出 0 字）。"""
     import numpy as np

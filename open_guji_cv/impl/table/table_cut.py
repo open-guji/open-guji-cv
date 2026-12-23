@@ -725,6 +725,9 @@ def _half_signals(cells: list[TableCellCut], ink: np.ndarray, W: int, p: TableCu
     hr_row／hr_col 本框高与同格同行／同列各框中位高之比（只有自己为 None）。
     edge          [左,上,右,下] 框内各边 edge_band 宽的带里有墨的比例（0–1）；整字被框住时四边应多半为 0。
     out           与框内墨连通、却落在框外的墨像素 ÷ 框内墨像素（上限 9.99）；>0 说明框边切在了笔画当中。
+    mh            [上邻,下邻]：本框与同列上／下紧邻框（横向重叠≥40% 较窄者，取纵向最近的那个）合起来的外接高 ÷ 同列各框中位高；无该邻居为 null。
+                  合并后接近 1（0.8–1.3）而单框 hr_col 小，说明相邻两框很可能是同一个字的上下两半（12-23 CV4 要求，对所有字生效）。
+    mw            [右邻,左邻]：同理，同行（竖向重叠≥40% 较矮者）左右紧邻框合并外接宽 ÷ 同行各框中位宽。
     框都是右上原点，墨是左上原点（x → W-1-x）。"""
     H = ink.shape[0]
     unit = W / 2 / 100.0                                       # 半页宽 1%
@@ -751,11 +754,33 @@ def _half_signals(cells: list[TableCellCut], ink: np.ndarray, W: int, p: TableCu
                     cols_w.append(ow)
             hr_row = round(h / float(np.median(rows_h)), 2) if len(rows_h) > 1 else None
             hr_col = round(h / float(np.median([ (o.box[3] - o.box[1]) for o in ch if o is c or min(x1, o.box[2]) - max(x0, o.box[0]) >= 0.4 * min(w, o.box[2] - o.box[0]) ])), 2) if len(cols_w) > 1 else None
+            mh, mw = [None, None], [None, None]
+            colmed = float(np.median([o.box[3] - o.box[1] for o in ch if o is c or min(x1, o.box[2]) - max(x0, o.box[0]) >= 0.4 * min(w, o.box[2] - o.box[0])]))
+            rowmed = float(np.median([o.box[2] - o.box[0] for o in ch if o is c or min(y1, o.box[3]) - max(y0, o.box[1]) >= 0.4 * min(h, o.box[3] - o.box[1])]))
+            nb = {}                                            # 0 上、1 下、2 右（x_tr 小）、3 左
+            for o in ch:
+                if o is c:
+                    continue
+                a0, b0, a1, b1 = o.box
+                if min(x1, a1) - max(x0, a0) >= 0.4 * min(w, a1 - a0):
+                    k, d = (0, y0 - b1) if b1 <= y0 + 0.5 * h else ((1, b0 - y1) if b0 >= y1 - 0.5 * h else (None, 0))
+                    if k is not None and (k not in nb or d < nb[k][0]):
+                        nb[k] = (d, o.box)
+                if min(y1, b1) - max(y0, b0) >= 0.4 * min(h, b1 - b0):
+                    k, d = (2, x0 - a1) if a1 <= x0 + 0.5 * w else ((3, a0 - x1) if a0 >= x1 - 0.5 * w else (None, 0))
+                    if k is not None and (k not in nb or d < nb[k][0]):
+                        nb[k] = (d, o.box)
+            for k in (0, 1):
+                if k in nb and colmed > 0:
+                    o = nb[k][1]; mh[k] = round((max(y1, o[3]) - min(y0, o[1])) / colmed, 2)
+            for k in (2, 3):
+                if k in nb and rowmed > 0:
+                    o = nb[k][1]; mw[k - 2] = round((max(x1, o[2]) - min(x0, o[0])) / rowmed, 2)
             # 墨在左上原点
             L, R = W - x1, W - x0
             L, R, T, B = max(0, L), min(ink.shape[1], R), max(0, y0), min(H, y1)
             if R <= L or B <= T:
-                c.sig = {"gap_h": None, "gap_v": None, "hr_row": hr_row, "hr_col": hr_col, "edge": [0, 0, 0, 0], "out": 0.0}
+                c.sig = {"gap_h": None, "gap_v": None, "hr_row": hr_row, "hr_col": hr_col, "edge": [0, 0, 0, 0], "out": 0.0, "mh": mh, "mw": mw}
                 continue
             reg = ink[T:B, L:R]
             bb = min(band, max(1, (R - L) // 3), max(1, (B - T) // 3))
@@ -774,7 +799,7 @@ def _half_signals(cells: list[TableCellCut], ink: np.ndarray, W: int, p: TableCu
                 outside = int(m.sum()) - int(m[T - WT:B - WT, L - WL:R - WL].sum())
             out = round(min(9.99, outside / inside), 2) if inside else 0.0
             c.sig = {"gap_h": None if gh is None else round(gh, 2), "gap_v": None if gv is None else round(gv, 2),
-                     "hr_row": hr_row, "hr_col": hr_col, "edge": edge, "out": out}
+                     "hr_row": hr_row, "hr_col": hr_col, "edge": edge, "out": out, "mh": mh, "mw": mw}
 
 
 def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None, ink: np.ndarray | None = None
