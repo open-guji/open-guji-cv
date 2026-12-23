@@ -20,13 +20,15 @@ def _u(e: dict):
     return u if isinstance(u, int) and not isinstance(u, bool) else None
 
 
-def dropped_rulings(book: str, feedback_dir: Path) -> list[dict]:
-    """本册被闸丢掉、同一事件（去 `~` 后缀）和同一 u 都没有过闸人裁的条目：`[{id, key, shape}]`，按格号排。
-    册 yaml 没写 `source_rev`（不设闸）→ 空。"""
+def dropped_rulings(book: str, feedback_dir: Path) -> tuple[list[dict], int]:
+    """本册被闸丢掉的人裁分两类 → `(悬空清单, 有顶替的条数)`。
+
+    有顶替：同一事件（去 `~` 后缀）或同一 u 另有过闸人裁，只记数。悬空：一条都没有，逐条列 `{id, key, kind, shape, u}`
+    （按格号排；`kind` 取 `payload.v`，切坏、非字标记没有字）。册 yaml 没写 `source_rev`（不设闸）→ `([], 0)`。"""
     events = Path(feedback_dir) / "events"
     gate = RevGate(sibling_books_dir(events))
     if gate.rev(book) is None:
-        return []
+        return [], 0
     live_ids: set[str] = set()
     live_u: set[int] = set()
     dropped: dict[str, dict] = {}
@@ -43,6 +45,8 @@ def dropped_rulings(book: str, feedback_dir: Path) -> list[dict]:
             if u is not None:
                 live_u.add(u)
         else:
-            dropped[base] = {"id": base, "key": key, "shape": (e.get("payload") or {}).get("shape"), "u": u}
-    return sorted((d for b, d in dropped.items() if b not in live_ids and d["u"] not in live_u),
-                  key=lambda d: d["key"])
+            dropped[base] = {"id": base, "key": key, "kind": (e.get("payload") or {}).get("v"),
+                             "shape": (e.get("payload") or {}).get("shape"), "u": u}
+    dangling = sorted((d for b, d in dropped.items() if b not in live_ids and d["u"] not in live_u),
+                      key=lambda d: d["key"])
+    return dangling, len(dropped) - len(dangling)
