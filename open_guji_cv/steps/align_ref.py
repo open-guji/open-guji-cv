@@ -971,6 +971,18 @@ def _corpus_index(path: str):
     return build_ngram_index(_corpus_text(path))
 
 
+@lru_cache(maxsize=4)
+def _conv_mask(path: str) -> str:
+    """转繁副本 → 与 `_corpus_text(path)` 逐位对齐的 '0'/'1' 串（'1'＝这位被转繁转过）；不是转繁副本给空串。
+    转繁是 1:1（`utils.ref_script.to_trad`），两份文本都只留汉字、长度相同；对不上长度（读坏了）也给空串、当没转。"""
+    from ..utils.ref_script import source_of
+    src = source_of(path)
+    if src is None or not src.exists():
+        return ""
+    a, b = _corpus_text(str(src)), _corpus_text(path)
+    return "".join("1" if x != y else "0" for x, y in zip(a, b)) if len(a) == len(b) else ""
+
+
 def _pin_file(name: str) -> Path:
     return Path(corpus_path(name))
 
@@ -1495,7 +1507,7 @@ class AlignRefStep(Step):
                               _corpus_index(p.corpus),
                               offset=pin[2] if pin else None,
                               max_replace_len=p.replace_max_len,
-                              edge_relax=p.replace_edge_relax)
+                              edge_relax=p.replace_edge_relax, conv_mask=_conv_mask(p.corpus) or None)
         anchor_via = "pin" if pin else "ngram"
         if not ok and not pin and p.anchor_merge_gap > 0:
             off = merged_anchor(slots, _corpus_index(p.corpus), p.anchor_merge_gap)
@@ -1503,7 +1515,7 @@ class AlignRefStep(Step):
                 labs, ok = label_page(str(page), slots, ctx.book.id, text,
                                       _corpus_index(p.corpus), offset=off,
                                       max_replace_len=p.replace_max_len,
-                                      edge_relax=p.replace_edge_relax)
+                                      edge_relax=p.replace_edge_relax, conv_mask=_conv_mask(p.corpus) or None)
                 anchor_via = "merged"
         if pin and not _pin_holds(labs, slots, p):
             return {"align_ref": PageAlignRef(
@@ -1539,7 +1551,7 @@ class AlignRefStep(Step):
             labs, n_dropped = lib_gate(labs, match, p.lib_cov_min, near=p.lib_gate_near)
         chars = [AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id),
                           slot=_slot_of(lab.instance_id), sub=_sub_of(lab.instance_id),
-                          align_char=lab.char, align_op=lab.op, ref_run=lab.op_run)
+                          align_char=lab.char, align_op=lab.op, ref_run=lab.op_run, conv=lab.conv)
                  for lab in labs]
         return {"align_ref": PageAlignRef(
             page=page, anchored=True, corpus_fingerprint=p.corpus_fingerprint,
@@ -1711,7 +1723,8 @@ def _neighbor_fallback(ctx, p: "AlignRefParams", page: int, slots: list[tuple], 
     if best_off is None or best_eq / len(query) < p.neighbor_min_frac:
         return None
     labs, ok = label_page(str(page), slots, ctx.book.id, corpus, index, offset=best_off,
-                          max_replace_len=p.replace_max_len, edge_relax=p.replace_edge_relax)
+                          max_replace_len=p.replace_max_len, edge_relax=p.replace_edge_relax,
+                          conv_mask=_conv_mask(p.corpus) or None)
     return labs if ok and labs else None
 
 
@@ -2023,7 +2036,7 @@ def _run_multi_witness(ctx: RunContext, p: AlignRefParams, page: int,
         labs, n_dropped = lib_gate(labs, match, p.lib_cov_min, near=p.lib_gate_near)
     chars = [AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id),
                       slot=_slot_of(lab.instance_id), sub=_sub_of(lab.instance_id),
-                      align_char=lab.char, align_op=lab.op, ref_run=lab.op_run)
+                      align_char=lab.char, align_op=lab.op, ref_run=lab.op_run, conv=lab.conv)
              for lab in labs]
     return PageAlignRef(
         page=page, anchored=True, corpus_fingerprint=p.witness_fingerprint,

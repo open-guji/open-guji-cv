@@ -507,12 +507,18 @@ class AlignRec(BaseModel):
     ref_run: int = 1
     #: 页级补位来源（`page_fill`｜`title_whole`）；空＝现役 8-gram 对位，不落盘（旧产物逐字节不变）。
     src: str = ""
+    #: 这一位的整理本字是简体转繁转出来的（`utils.ref_script`，册配置 `references[].script` 开了才有；False 不落盘，旧产物逐字节不变）。
+    #: 转出的字只用于对位，不能单独决定字形：`seed_admit.ref_conv_hold` 要字形库那一路证据。
+    conv: bool = False
 
     @model_serializer(mode="wrap")
     def _drop_empty_src(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and not d.get("src"):
-            d.pop("src", None)
+        if isinstance(d, dict):
+            if not d.get("src"):
+                d.pop("src", None)
+            if not d.get("conv"):
+                d.pop("conv", None)
         return d
 
 

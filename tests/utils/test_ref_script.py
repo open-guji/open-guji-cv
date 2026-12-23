@@ -108,3 +108,25 @@ def test_reference_path_uses_corpus_path(tmp_path, monkeypatch):
     g = rs.reference_path({"file": "e.txt", "script": "auto"})
     assert g != f and g.read_text(encoding="utf-8").startswith("國進窮優")
     assert rs.reference_path({"file": "e.txt"}) == f and rs.reference_path("e.txt") == f   # 缺省关
+
+
+def test_source_of_and_conv_flag_in_label_page(tmp_path):
+    """转繁副本记着来源；`label_page` 把转过的位标 conv，没转过的位不标。"""
+    from open_guji_cv.clustering.align_label import build_ngram_index, label_page
+    from open_guji_cv.steps.align_ref import _conv_mask, _corpus_text
+    base = "天地玄黄宇宙洪荒日月盈昃辰宿列张寒来暑往秋收冬藏闰余成岁律吕调阳云腾致雨露结为霜"
+    src = base[:10] + "国进" + base[12:] * 3                    # 简体本（国进穷优…）：原文里 10、11 位是简体
+    src = src + "国进穷优门问间书东车马鸟鱼见说话读" * 3
+    f = _write(tmp_path / "s.txt", src)
+    g = rs.resolve_ref_file(f, {"file": "s.txt", "script": "auto"})
+    assert g != f and rs.source_of(g) == f and rs.source_of(f) is None
+    mask = _conv_mask(str(g))
+    text = _corpus_text(str(g))
+    assert len(mask) == len(text) and mask[10] == mask[11] == "1" and mask[9] == "0"
+    slots = [(1, i, text[i]) for i in range(2, 30)]
+    labs, ok = label_page("1", slots, "bk", text, build_ngram_index(text), conv_mask=mask)
+    assert ok
+    flags = {lab.instance_id.split(":")[-1]: lab.conv for lab in labs}
+    assert flags["10"] and flags["11"] and not flags["9"] and not flags["12"]
+    labs2, _ = label_page("1", slots, "bk", text, build_ngram_index(text))        # 不给 mask → 全不标
+    assert not any(lab.conv for lab in labs2)

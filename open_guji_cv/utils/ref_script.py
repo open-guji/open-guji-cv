@@ -108,6 +108,11 @@ def _resolve(path: str, size: int, mtime_ns: int, mode: str) -> str:
             tmp = dst.with_name(dst.name + f".{os.getpid()}.tmp")
             tmp.write_text(out, encoding="utf-8")
             os.replace(tmp, dst)          # 原子换名：并行进程同时生成也只会留下一份完整的
+        src_note = dst.with_name(dst.name + ".src")      # 转繁副本的来源路径（`source_of`：算「哪些位被转过」要读原文）
+        if not src_note.exists():
+            tmp = src_note.with_name(src_note.name + f".{os.getpid()}.tmp")
+            tmp.write_text(str(p), encoding="utf-8")
+            os.replace(tmp, src_note)
         return str(dst)
     return path
 
@@ -127,3 +132,15 @@ def reference_path(ref) -> Path:
     from ..core.workspace import corpus_path
     name = ref.get("file") if isinstance(ref, dict) else ref
     return resolve_ref_file(corpus_path(str(name)), ref if isinstance(ref, dict) else None)
+
+
+def source_of(path) -> Path | None:
+    """转繁副本 → 它的来源（语料库里的原文件）；不是转繁副本给 None。"""
+    p = Path(path)
+    if p.parent.name != "guji_ref_trad":
+        return None
+    note = p.with_name(p.name + ".src")
+    try:
+        return Path(note.read_text(encoding="utf-8"))
+    except OSError:
+        return None

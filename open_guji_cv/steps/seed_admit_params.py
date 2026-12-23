@@ -1137,6 +1137,11 @@ class SeedAdmitParams(BaseModel):
     group_flow_variant_weak_margin: float = 0.10
     """字组放行的异体弱证据闸（CV4 2026-12-22，脉经1 1:5:6:12 原图刻「敘」被 group_flow 放成「叙」，ids 解分差仅 0.044；缺省 0.10＝开、对所有书生效，写 0 关；缺省值不进参数 dump／指纹）：
     `group_flow` 放行的格，放行字在组里另有登记异体伴字、整理本对位字≠放行字、且撑放行字的解法 margin 全 <本值 → 退回待审（疑问码 `iron_near_pair`，`evidence.iron_near_pair.weak_group=True`）。只收紧。"""
+    ref_conv_hold: bool = True
+    """转繁整理本的字要有第二路证据（CV4 2026-12-23，用户 12-22「不区分简繁、按形近字组、刻什么形写什么形」；缺省**开**，缺省不进参数 dump，写 false 才进）。
+    只管**转繁转出来的字位**（对位产物 `AlignRec.conv`，册配置 `references[].script` 开了转繁才有；没转繁的册、没转过的位整套不动）：转繁只让简体整理本能和图上的格对上（对位），
+    转出来的字不能单独决定写哪个字形。已放行、非人裁、放行字就是整理本字、而字形库首位不是它（没有字形这一路证据），且通道不是 `rare_ref`（5-b 首位＝整理本字才放）——
+    退回待审（doubt `ref_simplified`，`evidence.ref_simplified.via="conv"`）。`match_ref`（库首位＝整理本字）、`match_replace`（取库形）、`group_flow` 等取库／组形的通道不受影响。"""
     ref_simplified_veto_chars: tuple[str, ...] = ()
     """`ref_simplified_veto` 的书级追加字（CV4 2026-12-17，MJ 脉经 2:28:8:4a 参校简体「万」被 match_margin 照录、原图萬）：缺省空＝只用强简体清单、空时不进参数 dump。
     万 这类在别的书刻本里常见（殿本等）的字不能进全局清单——进了会把真刻万的格全送审，所以只在参校本是简体语料、本书刻本不用这个字形的书层里加。

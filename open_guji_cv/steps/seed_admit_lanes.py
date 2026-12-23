@@ -1721,6 +1721,41 @@ def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict
     return n
 
 
+def _ref_conv_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, conv_ids: frozenset = frozenset()) -> int:
+    """转繁出来的整理本字要有字形这一路证据（`SeedAdmitParams.ref_conv_hold`，缺省开；CV4 2026-12-23）。→ 退回待审的格数。
+
+    用户 12-22「不区分简体繁体、按形近字组来、刻什么形写什么形」：整理本简体转繁（`utils.ref_script`，册配置 `references[].script` 开了才有）只为对位
+    （让简体本能和图上的格对上），转出来的字不能单独决定写哪个字形。`conv_ids`＝对位产物里 `AlignRec.conv` 的字位（这一位的整理本字是转繁转出来的，
+    没转过的位、没转繁的册都不在里面，本遍不碰）。
+    条件：已放行、非人裁，字位在 `conv_ids`，放行字就是整理本字，字形库首位不是它（`match_ref`＝库首位同整理本字，天然过；`match_replace`／`group_flow`
+    取库形／组形，字≠整理本字也不碰），通道也不是 `rare_ref`（该通道要 5-b 首位＝整理本字）→ 退回待审：doubt `ref_simplified`（R05），
+    `evidence.ref_simplified={char, lib_top, via: "conv", channel}`。"""
+    if not p.ref_conv_hold or not conv_ids:
+        return 0
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if rec.id not in conv_ids or not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in ("human", "rare_ref"):
+                continue
+            ch = rec.char
+            al = amap.get(rec.id)
+            ref = al[0] if al else coord.get(rec.id)
+            if ref != ch:
+                continue
+            m = mmap.get(rec.id)
+            cands = list(getattr(m, "candidates", None) or [])
+            top = cands[0][0] if cands else (getattr(m, "char", None) if m is not None else None)
+            if top == ch:
+                continue
+            chan = rec.channel
+            _demote(rec, "ref_simplified")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "ref_simplified"]))
+            rec.evidence = {**(rec.evidence or {}), "ref_simplified": {"char": ch, "lib_top": top, "via": "conv", "channel": chan}}
+            n += 1
+    return n
+
+
 def _ref_diff_hold_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, vmap) -> int:
     """「机器字≠参校字」的通道级降审（`SeedAdmitParams.ref_diff_hold_channels`，缺省空＝不动；CV4 2026-12-10）。→ 降审格数。
 

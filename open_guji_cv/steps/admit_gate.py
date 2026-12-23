@@ -15,6 +15,7 @@ from __future__ import annotations
 from .seed_admit_groups import gated_shape_pass
 from .seed_admit_lanes import (
     _pair_form_pass,
+    _ref_conv_pass,
     _ref_diff_hold_pass,
     _ref_error_pass,
     _ref_simplified_pass,
@@ -52,6 +53,15 @@ def checks_downgrade_block(ctx, page, p, *, gate, out, patch_missing, mmap, mmap
                                     ctx.book.canonical_char if ctx.book.codepoints else None)
         n_auto -= d_rs
         n_review += d_rs
+    if p.ref_conv_hold:
+        # 转繁出来的整理本字要有字形这一路证据（CV4 12-23，缺省开）：对位产物标了 conv 的字位，放行字＝整理本字而库首位不是它（且不是 rare_ref）→ 退回待审
+        from .decide import _opt
+        _ar = _opt(ctx, "align_ref", page)
+        _conv = frozenset(c.id for c in (getattr(_ar, "chars", None) or []) if getattr(c, "conv", False))
+        if _conv:
+            d_rc = _ref_conv_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache), _conv)
+            n_auto -= d_rc
+            n_review += d_rc
     if p.variant_tie_gap > 0:
         # 异体对近平分不换整理本形（CV4 12-22，缺省开）：整理本通道／witness3／context／seal 放了整理本形、库首位是其异体且分差≤gap → 退待审
         d_vt = _variant_tie_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache),
