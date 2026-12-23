@@ -155,12 +155,12 @@ def test_user_skip_u_only_event_bound_by_u(monkeypatch):
     assert (r["anchor"], r["status"], r["bound"]) == ("u", "valid", "2:26:12:18")
 
 
-def test_ai_event_with_box_keeps_box_and_no_u_warn(monkeypatch):
-    """AI 钉带框：照 human_by_u 关时按框绑，不按 u 改绑、也不挂 rebound_u_mismatch。"""
+def test_ai_event_with_box_keeps_box_but_warns_u_mismatch(monkeypatch):
+    """AI 钉带框：仍按框绑、不按 u 改绑；框与 u 格不同只挂 rebound_u_mismatch（2026-12-23 起 AI 钉也报）。"""
     ai = _ev("2:26:12:19", _AI, actor="model", u=6278)
     ai.target.anchor = {"u": 6278, "bbox": [0, 100, 100, 200]}
     r = _bind(monkeypatch, [ai], {"2:26:12:18": 6278})[ai.id]
-    assert r["bound"] == "2:26:12:19" and r["anchor"] != "u" and "warn" not in r
+    assert r["bound"] == "2:26:12:19" and r["anchor"] != "u" and r["warn"] == "rebound_u_mismatch" and r["u_bound"] == "2:26:12:18"
 
 
 def test_human_event_with_box_prefers_u(monkeypatch):

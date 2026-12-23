@@ -47,6 +47,9 @@ def main() -> int:
         "select i.instance_id, i.label, i.patch_png, i.width, i.height, a.provenance "
         "from instances i join admissions a on a.instance_id=i.instance_id "
         "where i.label is not null and i.label!='' and i.patch_png is not null").fetchall()
+    from open_guji_cv.eval.gold_filter import not_gold_ids
+    skip = not_gold_ids(db)               # 整簇点选入库（evidence.not_gold）：不能当逐格金标（GM2 2026-12-23）
+    rows = [r for r in rows if r[0] not in skip]
     by_char: dict[str, list] = defaultdict(list)
     for r in rows:
         by_char[r[1]].append(r)

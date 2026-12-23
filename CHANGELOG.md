@@ -134,6 +134,18 @@
 
 - 更正 v0.12.17 说明（12-23 协调者定）：`column_geometry.col_kind_relax` **旧架构里不再开**（不是「下一版缺省开」）。用户 12-22 定切字先落地新架构、v0.12.17 是旧架构最后一版切分改动，晚于 12-21 选缺省开，以后者为准；朱楓林集 01:76:1（整宽路宽/中位约 1.10 阈值边界误判）与判据边界已作样本交新架构（CV2）。
 
+## [0.12.18] - 2026-12-23（证据计分一二期＋v0.12.17 两个已知问题修复）
+- **组成**：rc＝dev a93532aa3（12-23 固定点，含 PR #2844 证据计分一期、#2845 二期）。
+- **指纹变更：border_detect 起过期**（自身变的 6 步：border_detect、glyph_match、char_decide、cell_state、group_decision、decide_gate；中间各步随上游过期）。对 v0.12.17 切过的册：border_detect 起整链重算。出过 v0.1 的册照旧只标过期、不重跑。
+- **底库 b45**（＝b44＋config/near_groups/v2.json、shape_pairs.json，dev 6d40c32ef 死𭮀单对组；repo_commit 90f340fe9）。钉语料的册先 `guji corpus pin --vol <册> --global-ver 45 --book-ver <书库号>`，交单 book_overrides corpus: 新号。
+- **manager**：≥0.8.108；三史重跑另要 ≥0.8.110（uid advance 只跳过平移页，执行机记 partial）。
+- **修 v0.12.17 已知问题**：①`border_detect.bottom_bar_reslope` 改回缺省关（436e66d24；全上古文 001 五页 12 列末字被下框切掉）；②冷启动种子格不再被 follow_ref 换成整理本字（220d32978；朱楓林集1 徤→健、柰→奈、宫→宮×2；CV4 统计三史、史記、全唐文命中 0）。
+- **证据计分一期**（#2844，char_decide 起过期）：放行改按证据计分；漢書、朱楓林集1、新唐书12、后汉书09、史記13 等两臂逐格 0 差异约 8.9 万格（朱楓林集1 border_detect 起 13,654 格 0 差）。
+- **证据计分二期**（#2845，含 CV3 cand_id，glyph_match 起过期；border_detect、align_ref 已登 code_equiv）：只会放→审、不会审→放；U1 只管登记异体对。退审数：漢書40 3、脉经2 56、史記24 260（0.62%）、三国志09 0、后汉书09 0、全唐文063 20、康熙03 315、康熙04 ≥502；人裁格两臂 0 变。全表 ai-team domain/CV/CV0/证据计分-二期回放-1223/README.md。
+- **其他**：己已巳规则（41dbc9f37：成無己／陳無己／字無己 判己，年号＋己＋◎ 弃权）；fd389e596 `border_detect.split_offset_flag` 拆页切偏页旗改显式配置、缺省关（只文渊阁组层开，发版后 CV1 发 wenyuange@27）；532476749／0f4054b31 只带 u 的网站票按 u 绑格、匿名号自确认仍算读者票；618db6f24／96646285b 决定行格位须为整数；54a768c96 等模型切法列护栏（无模型切法的册逐字节不变，已登 code_equiv）；58e237e70 底包预检（只读）。
+- **不带**：开关清理的删除；replace_form 改法（康熙04 B 臂在量，下一版）。
+- **已知问题**：执行机收尾前补身份账遇换图平移页，manager <0.8.110 会整册不入账、带 u 无框的钉在切分变了的页上绑丢（汉书12 12:20:8:15）。
+
 ## [0.12.17] - 2026-12-23（切分合并版：旧架构最后一版带切分改动）
 - **组成**：rc＝dev 84709c94c（12-23 固定点）＋合入 v0.12.16（main fd95ba054）＋点名摘入 c2133c6d9（测试缺 torch 跳过）、e37df1f68（没钉语料的册按步带活表哈希）。84709c94c 之后进 dev 的其余提交不带。清单与带／不带理由：ai-team domain/CV/CV0/切分合并版-dev不能发清单-1223/。
 - **指纹变更：seal_detect 起整链过期**（25 步：seal_detect、border_detect、column_warp、column_band、column_end、column_geometry、row_segment、cell_shrink、context_decide、align_ref、char_decide、cell_state、group_decision、glyph_near、cell_traits、column_crop、各闸；新增 glyph_candidate_late、glyph_final、table_pre、table_chars 四步，缺省不跑）。出过 v0.1 的册不重跑；其余册升这版从 seal_detect 起重跑。
