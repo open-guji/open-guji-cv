@@ -183,6 +183,28 @@ def _row_book(tbook, key: str, eid=None) -> str:
     return str(tbook or "")
 
 
+class BadDecisionRow(ValueError):
+    """写入前校验不过的决定表行（不放宽校验，坏数据改数据）。"""
+
+
+def check_decision_row(row: dict) -> None:
+    """写 `text_decision` 前的格式校验（CV0 2026-12-23，三史金标 sanshi-gold-1222：信封 `target.slot` 写成 "8a"／"19a"／"7"，
+    读回过不了事件校验，后汉书重跑卡在「人裁自检」）。信封 `_ev.target` 的 page／col／slot 必须是整数或空（半格的 a／b 只在格键里）；
+    不合格抛 `BadDecisionRow`，不写。"""
+    extra = row.get("extra")
+    if isinstance(extra, str):
+        try:
+            extra = json.loads(extra or "{}")
+        except ValueError as ex:
+            raise BadDecisionRow(f"{row.get('id')}: extra 不是 JSON") from ex
+    t = ((extra or {}).get("_ev") or {}).get("target") if isinstance(extra, dict) else None
+    if isinstance(t, dict):
+        for k in ("page", "col", "slot"):
+            v = t.get(k)
+            if v is not None and (isinstance(v, bool) or not isinstance(v, int)):
+                raise BadDecisionRow(f"{row.get('id')}: _ev.target.{k}={v!r} 必须是整数（半格写在格键里，如 05:21:8:8a → slot 8）")
+
+
 def event_dict_to_row(e: dict, ws: str) -> dict:
     """事件 dict → `text_decision` 表行（本地 pending 与 `/v1/decision/submit` 都用这一份）。信封原样进 `extra._ev`。"""
     p = dict(e.get("payload") or {})

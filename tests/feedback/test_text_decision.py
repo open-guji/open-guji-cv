@@ -181,3 +181,20 @@ def test_migrated_row_uses_columns_not_envelope():
     # 没标 migrated_from 的行：信封原样
     row2 = _row(old); row2.update(book="2", cell_key="2:72:11:19")
     assert row_to_event_dict(row2)["target"]["key"] == "02:72:11:19"
+
+
+def test_submit_rejects_string_slot_in_envelope():
+    """CV0 2026-12-23（三史金标 sanshi-gold-1222）：信封 target.slot 写成字符串（"8a"、"7"）写入前就拒，不放宽读口校验。"""
+    import pytest
+    from open_guji_cv.core.decision_rows import BadDecisionRow, check_decision_row
+    from open_guji_cv.datastore.client import decision_submit_input
+    base = {"ws": "w", "id": "evt_x_000001", "book": "05", "unit": "cell", "u": 3189, "cell_key": "05:21:8:8a",
+            "kind": "confirm", "value": "丈", "level": "human"}
+    for bad in ("8a", "7", True, 8.0):
+        row = {**base, "extra": {"_ev": {"target": {"key": "05:21:8:8a", "page": 21, "col": 8, "slot": bad}}}}
+        with pytest.raises(BadDecisionRow):
+            decision_submit_input(row)
+    ok = {**base, "extra": {"_ev": {"target": {"key": "05:21:8:8a", "page": 21, "col": 8, "slot": 8}}}}
+    check_decision_row(ok)
+    assert decision_submit_input(ok)["cellKey"] == "05:21:8:8a"
+    check_decision_row({**base, "extra": json.dumps({"_vote": {"char": "丈"}})})   # 没有信封的网站行不查
