@@ -28,7 +28,7 @@ from ..impl.keben.row_boundaries import estimate_shared_period, row_ink_projecti
 from ..products.kinds.border_detect_gate import BorderDetectGateManifest
 from ..products.kinds.columns import PageWindows
 from ..products.kinds.gate import GateColumn, GateManifest
-from ..seg.col_kind import fishtail_peak, guess_col_kinds, has_fishtail_peak, FISHTAIL_DEBAR, FISHTAIL_DENSITY, FISHTAIL_MARGIN_MID
+from ..seg.col_kind import fishtail_peak, guess_col_kinds, label_strip, has_fishtail_peak, FISHTAIL_DEBAR, FISHTAIL_DENSITY, FISHTAIL_MARGIN_MID
 from ..seg.profile import trim_dash_ends
 from ._colview import merged_windows
 
@@ -147,6 +147,10 @@ class ColumnGeometryParams(BaseModel):
     col_kind_relax: bool = False
     """版心兜底**整宽路**：贴边列宽 0.85–1.5 倍时也问鱼尾。**缺省关**（2026-12-22 CV2，12-21 曾改缺省开）：朱楓林集 01:76:1（列宽 1.12 倍、「之至謹奉箋稱賀以聞」9 字真正文）
     被判成版心、整列 0 格且不出旗；此前全上古文 007 也误杀过 94 列。整列丢字比多切一列版心严重。要认整宽版心的书（三国志 03）放书层写 true。"""
+    #: **版心条当列**（CV1 12-23，`seg/col_kind.label_strip`）：最外两个列位（每侧）的列图里是贯通粗黑条＋一小段页码小字、无正文，认成版心（拒因 `non_body_column`），
+    #: 不再切成「弹性 DP 无解」或把页码小字当字切。**缺省开**（2026-12-23 CV1）：全上古文 023 十列（p15/33/35/51/123/125/141/147/149/153）、001 两列（p137/175）
+    #: 无解→版心条，023 的有黑口条真正文列（p23:1、28:13、22:5、47:1、52:1）不动；脈經册 1 68 页、全唐文 002 前 60 页、全上古文 003 28 页 0 新增误中。关回写 `col_kind_strip: false`。
+    col_kind_strip: bool = True
     #: **页级 period 记账**（2026-12-01，CV2 Q8 线位敏感）：`{页: period}`，一般由 `scripts/period_hold.py` 从这册上一遍的
     #: `column_geometry` 产物出。本页自相关估值与记账值相差不超过 `period_hold_tol` 时沿用记账值（估值不同才打旗
     #: `period_hold`）；超过了说明这页真变了（换图源、版框认到别处），用估值并打旗 `period_hold_off`。记账值照样过
@@ -187,6 +191,8 @@ class ColumnGeometryParams(BaseModel):
                 d.pop("col_kind_relax", None)
             if not self.col_kind_relax_narrow:
                 d.pop("col_kind_relax_narrow", None)
+            if self.col_kind_strip:                      # 2026-12-23 起缺省开：缺省不进 dump，只有显式关才写出
+                d.pop("col_kind_strip", None)
             if not self.period_hold:
                 d.pop("period_hold", None)
                 d.pop("period_hold_tol", None)
@@ -328,8 +334,17 @@ class ColumnGeometryStep(Step):
                     return bool(inner_all) and mine >= FISHTAIL_DENSITY and mine - float(np.median(inner_all)) >= FISHTAIL_MARGIN_MID
                 return has_fishtail_peak(mine, others, inner_all if narrow else [])
 
+            def _strip(col: int) -> bool:
+                c = by_col[col]
+                try:
+                    return label_strip(ctx.image("column_image", column_key(page, col)), c.border_top_in_column,
+                                       c.border_bottom_in_column, p.ink_threshold)
+                except Exception:
+                    return False
+
             for g in guess_col_kinds([c.col for c in cand],
-                                     [li_w.get(c.col, float(c.band[1] - c.band[0])) for c in cand], _fishtail, mid_ok=p.col_kind_relax):
+                                     [li_w.get(c.col, float(c.band[1] - c.band[0])) for c in cand], _fishtail, mid_ok=p.col_kind_relax,
+                                     strip=_strip if p.col_kind_strip else None):
                 if g.kind != "body":
                     guessed[g.col] = g.why
                     col_kinds[g.col] = (g.kind, "cut")
