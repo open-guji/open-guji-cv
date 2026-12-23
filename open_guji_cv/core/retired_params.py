@@ -1,0 +1,125 @@
+"""退役参数登记表（CV0 2026-12-23，开关清理）：删掉的开关固定成原值，指纹逐位不变。
+
+## 为什么
+
+用户 12-23 令清理各步开关：大部分册都开的、过期的删掉，行为固定成原值。可是有的字段**取缺省值时也进参数指纹**
+（开关清理底表「缺省值进指纹」列＝进），删掉字段参数 dump 就少一个键，`params_hash` 变，全部册从这一步起过期。
+收尾步早有一套（`steps/seed_admit_params_tables.py` 的 `_RETIRED`／`_CONSTANTS`，11-24 收 68 个门槛），本表把它提成
+全步骤共用，各步代码不用改。方案：ai-team `domain/CV/CV0/开关清理-1223/退役键机制-方案.md`。
+
+## 三处接入
+
+1. **读配置**（`check_layer`）：组、书、册各层（`book_config.effective_book_dict`）、管线 yaml 与套书缺省
+   （`pipeline.base_params`）、运行覆盖与交单 params（`pipeline.resolve_params`）、页级开关表的 `set`
+   （`page_switch.load`）：写的值等于登记值 → 丢掉；不等 → 报错（不让某本书写着的开关悄悄失效）。
+2. **算指纹**（`hash_extra`）：`engine.params_hash`／`param_parts` 里把 `in_dump="always"` 的项按登记值补回 dump，
+   哈希与退役前逐位相同。普通 dump（重建参数用）不补。
+3. **到期自动清**：`tests/core/test_retired_params.py` 比 `step_version` 与该步当前 `spec.version`：该步版本升了
+   （全册本来就要从这一步过期），它名下的退役项必须删掉，不删测试红。退役键再出现在参数字段里也红（不许复活）。
+
+本表只管参数哈希；删开关时一并删掉的代码分支，照旧要 `scripts/code_equiv.py check` 逐字节同才登 code_equiv。
+登记前跑 `scripts/retired_check.py`：全库每册合层后的生效值都等于登记值、新旧 `params_hash` 逐册逐步 0 差。
+
+条件进 dump 的字段（随别的开关才进）不收，只收 always／never 两种。
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Retired:
+    value: object
+    #: 退役前这个键取 `value` 时进不进参数 dump：always（补回）／never（只做读配置校验）。
+    in_dump: str
+    #: 登记时该步的 `spec.version`；该步版本一升，这一项必须删（测试守着）。
+    step_version: str
+    #: 哪一版 cv 起退役（写进报错消息）。
+    since: str
+    #: 出处：盘点表行或 PR。
+    why: str
+
+
+#: `"步.字段"` → 退役项。缺省为空：没有退役项时一切与旧版逐位相同。
+RETIRED: dict[str, Retired] = {}
+
+
+class RetiredParamError(ValueError):
+    """配置里写了退役参数的非登记值。消息直接给人看。"""
+
+
+def _same(a, b) -> bool:
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return list(a) == list(b)
+    return a == b
+
+
+def check_layer(params: dict | None, where: str) -> dict | None:
+    """一层 `{步: {字段: 值}}`：退役键写了登记值就去掉，写了别的值报错。没有退役项、或这层没写退役键 → 原样返回。"""
+    if not RETIRED or not isinstance(params, dict):
+        return params
+    out = None
+    for sid, kv in params.items():
+        if not isinstance(kv, dict):
+            continue
+        for k in list(kv):
+            r = RETIRED.get(f"{sid}.{k}")
+            if r is None:
+                continue
+            v = kv[k]
+            if v is not None and not _same(v, r.value):
+                raise RetiredParamError(
+                    f"{where}：{sid}.{k} 从 cv {r.since} 起已退役，行为固定为 {r.value!r}（{r.why}）；"
+                    f"这层写的是 {v!r}，不再生效。删掉这一行；确实要这个值的书请找 CV0（改归「按书属性」）。")
+            if out is None:
+                out = {s: dict(x) if isinstance(x, dict) else x for s, x in params.items()}
+            out[sid].pop(k, None)
+    return params if out is None else out
+
+
+def hash_extra(step_id: str) -> dict:
+    """该步要补回参数 dump 的退役键 `{字段: 值}`（只在算指纹时补）。"""
+    if not RETIRED:
+        return {}
+    pre = f"{step_id}."
+    return {k[len(pre):]: r.value for k, r in RETIRED.items() if k.startswith(pre) and r.in_dump == "always"}
+
+
+_TYPE_TO_STEP: dict[type, str] | None = None
+
+
+def step_of_params(params) -> str | None:
+    """参数对象 → 步 id（按参数类型；同一类型被多步共用时取不到，返回 None，不补键）。"""
+    global _TYPE_TO_STEP
+    if not RETIRED:
+        return None
+    if _TYPE_TO_STEP is None:
+        from .step import STEPS
+        seen: dict[type, list[str]] = {}
+        for sid, s in STEPS.items():
+            seen.setdefault(s.spec.params, []).append(sid)
+        _TYPE_TO_STEP = {t: ids[0] for t, ids in seen.items() if len(ids) == 1}
+    return _TYPE_TO_STEP.get(type(params))
+
+
+def problems() -> list[str]:
+    """表自查（测试用）：步要存在、字段不许复活、版本要对得上、in_dump 只收两种。"""
+    from .step import STEPS
+    out = []
+    for key, r in RETIRED.items():
+        sid, _, k = key.partition(".")
+        if sid not in STEPS:
+            out.append(f"{key}：没有步骤 {sid}")
+            continue
+        spec = STEPS[sid].spec
+        if k in spec.params.model_fields:
+            out.append(f"{key}：字段还在参数模型里（退役键不许复活／没删干净）")
+        if r.in_dump not in ("always", "never"):
+            out.append(f"{key}：in_dump 只能是 always／never，是 {r.in_dump!r}")
+        if str(r.step_version) != str(spec.version):
+            out.append(f"{key}：登记时 {sid} 是 {r.step_version}，现在 {spec.version}——该步已整体过期，删掉这一项")
+        if r.in_dump == "always":
+            owners = [x for x, st in STEPS.items() if st.spec.params is spec.params]
+            if len(owners) != 1:
+                out.append(f"{key}：参数类型被 {owners} 共用，算指纹时分不出是哪一步，不能登 always")
+    return out
