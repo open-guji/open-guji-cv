@@ -531,6 +531,11 @@ class BorderDetectParams(BaseModel):
     2026-11-30 起缺省开（用户定新缺省标准；脈經书层关：列距 >220px 才起作用，脈經两张非正文空白页会多判右侧双框）：
     缺省开且进参数 dump（12-01 CV0 改口径）：没写键的书从 border_detect 起判过期；升钉写旧值 false 的书（脈經）指纹与没写键的不同。"""
 
+    split_offset_flag: bool = False
+    """疑似拆页中缝切偏页旗（CV0 split_signals，12-22；12-23 CV0 定：显式配置、缺省关）：只给页挂旗 `split_offset_suspect`（挂在第 1 列），不停页、不改线、不改切分结果。
+    只适用文渊阁整开原图拆半叶的书（汉书、后汉书、三国志、史記、新唐书）：半叶贴着版框裁，网格外多出一列宽才是切偏；全唐文等单叶带宽边距的书网格外本来就有 ≥1.4 列宽，开了会满屏误报（全唐文 061/031/100 册抽 100 页全报）。
+    表格页与册配置 `page_kinds` 点名的非正文页不出。缺省关不进参数 dump；放在文渊阁组层（wenyuange）打开，别的书不开。"""
+
     crop_fix: bool = False
     """**适用范围（CV1 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：写本类（文渊阁套书：汉书、史記、三国志、新唐书）页图把外列裁偏、版心并进外列的页；开了会改这些页的列号、已有按列号的人钉要迁，汉书12 实测 17/81 页变，所以只放文渊阁套书层、不进全局缺省；刻本（殿本等）版框完整，用不上。**
     页图裁偏的列线修正（Q12，2026-12-01；`impl/keben/crop_fix.py`）：①假竖线劈列（外列被裁在页图外、凑数的线落在字身上）→
@@ -687,6 +692,8 @@ class BorderDetectParams(BaseModel):
             d.pop("col_kind_pages", None)
         if isinstance(d, dict) and not self.crop_fix:
             d.pop("crop_fix", None)
+        if isinstance(d, dict) and not self.split_offset_flag:
+            d.pop("split_offset_flag", None)
         if isinstance(d, dict) and self.edge_half_col:      # 2026-12-21 起缺省开：缺省不进 dump，只有显式关（false）才写出
             d.pop("edge_half_col", None)
         if isinstance(d, dict) and not self.edge_half_first:
@@ -974,8 +981,15 @@ class BorderDetectStep(Step):
             pass
         try:       # 疑似拆页中缝切偏（CV0 split_signals，12-22）：只出旗、不停页、不改线；真切偏由拆页后 check_splits 挡
             from ..impl.keben.split_signals import split_offset_flag
-            _so = split_offset_flag(xs, float(gray.shape[1]))
-            if _so and page not in _nonbody:      # 册配置点名的非正文页不出（12-23 CV0）
+            _so = split_offset_flag(xs, float(gray.shape[1])) if p.split_offset_flag else None
+            _so_skip = set()          # 册配置点名的非正文页（表／职名／封面…）不出；`layout_off` 是版面失灵页（多半正是切偏的页），照出（三国志 13 册 7 页，12-23）
+            for _k, _v in (ctx.book.page_kinds or {}).items():
+                if _k not in ("body", "layout_off") and isinstance(_v, (list, tuple)):
+                    try:
+                        _so_skip |= set(_expand_pages(list(_v)))
+                    except Exception:
+                        pass
+            if _so and page not in _so_skip:
                 from ..detectors.special_page import page_features, classify_special
                 # 表格页（版框内长横线≥3）不出：它的列网本就不规则；xs 与 gray 同为左原点
                 if classify_special(page_features(gray, top_y, bot_y, list(xs))) != "table":
