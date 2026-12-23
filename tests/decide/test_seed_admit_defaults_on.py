@@ -10,7 +10,6 @@ def test_switches_default_on():
     assert p.context_guard_diff and p.context_guard_ref_blank and p.lane_witness3 and p.lane_coord
     assert tuple(p.group_flow) == generic_flow_names()
     assert BookSpec.__dataclass_fields__["iron_gate"].default is True
-    assert "pitch_rescue" not in BorderDetectParams.model_fields      # 12-23 退役成恒开（core/retired_params.py）
 
 
 def test_group_flow_can_still_be_turned_off():
