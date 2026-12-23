@@ -372,6 +372,7 @@ def test_step_pin_token_only_for_corpus_steps(tmp_path, monkeypatch):
     book = SimpleNamespace(id="vol01", corpus=None)
     assert CP.step_pin_token("row_segment", book) is None                       # 不读语料的步：没钉也不带
     assert CP.step_pin_token("glyph_match", book).startswith("unpinned-")       # 没钉的册读语料的步：带活表哈希（CV0 12-23）
+    assert CP.step_pin_token("context_decide", book) is None                    # 不读 pairkind／近字组表的步不带，不白白过期
     book = SimpleNamespace(id="vol01", corpus=7, corpus_dev=False)
     assert CP.step_pin_token("row_segment", book) is None
     assert CP.step_pin_token("glyph_match", book) == "corpus-v7"   # 没有钉子账：旧写法
@@ -406,15 +407,16 @@ def test_unpinned_token_follows_pairkind_and_near_groups(tmp_path, monkeypatch):
     (repo / "config/near_groups/registry.json").write_text("{}", encoding="utf-8")
     monkeypatch.setattr(CP, "REPO_ROOT", repo)
     CP._SHA_CACHE.clear()
-    t0 = CP.unpinned_live_token()
-    assert t0 == CP.unpinned_live_token() and t0.startswith("unpinned-")
+    t0 = CP.unpinned_live_token("char_decide")
+    assert t0 == CP.unpinned_live_token("char_decide") and t0.startswith("unpinned-")
     (repo / "config/dicts/variants.pairkind.tsv").write_text("a\tb\tV\n", encoding="utf-8")
-    t1 = CP.unpinned_live_token()
+    t1 = CP.unpinned_live_token("char_decide")
+    assert CP.unpinned_live_token("glyph_match") == CP.unpinned_live_token("glyph_match")
     assert t1 != t0
     (repo / "config/near_groups/registry.json").write_text('{"x": 1}', encoding="utf-8")
-    assert CP.unpinned_live_token() not in (t0, t1)
+    assert CP.unpinned_live_token("char_decide") not in (t0, t1)
     # 钉了的册（含 corpus_dev）不带活表：不走 unpinned_live_token，指纹串与表内容无关
-    monkeypatch.setattr(CP, "unpinned_live_token", lambda: (_ for _ in ()).throw(AssertionError("钉了的册不该取活表哈希")))
+    monkeypatch.setattr(CP, "unpinned_live_token", lambda step_id: (_ for _ in ()).throw(AssertionError("钉了的册不该取活表哈希")))
     ws = _ws(tmp_path)
     monkeypatch.setenv("GUJI_WORKSPACE", str(ws))
     for dev in (False, True):
