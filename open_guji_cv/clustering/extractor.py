@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 
 from ..utils.image_io import imread, imwrite
-from .bar_rules import is_stroke_bar
+from .bar_rules import is_even_rule, is_stroke_bar
 from .ids import make_id
 from .normalize import NORM_SIZE, normalize_patch
 
@@ -1955,6 +1955,62 @@ JZ_HALF_LINE_SPAN = 0.45
 JZ_HALF_LINE_PAGE_MIN = 2
 
 
+#: 横条所在行（含线外）里，字的墨多过这么多倍窗宽就不是线：框线外面没有字（同 FRAME_LINE_TAIL 的道理；
+#: 半格线位下的横条常是「行」「武」「祖」的一短横，另一半偏旁就在同一行）。整块都落在线行上下
+#: HALF_LINE_PIECE 格高以内的是线自己的碎截，不算
+HALF_LINE_TAIL = 0.15
+HALF_LINE_PIECE = 0.03
+#: 贴着窗边的细长竖条（版框外侧竖框、界行；此时侧边竖条还没剥）也不算字的墨：宽 ≤ SIDE_BAR_W 倍窗宽、
+#: 高 ≥ SIDE_BAR_ASPECT 倍宽、离窗的左边或右边 ≤ SIDE_BAR_EDGE 倍窗宽
+SIDE_BAR_W = 0.08
+SIDE_BAR_ASPECT = 2.0
+SIDE_BAR_EDGE = 0.06
+JZ_GUTTER_W = 0.1           # 双行小字中间的白缝：至少这么多倍窗宽
+
+
+def _line_is_stroke(ink: np.ndarray, line: np.ndarray, cell_h: float) -> bool:
+    """按半格线位认出的横条 `line`（布尔图，列首朝向，与 `ink` 同大小）其实是字自己的一笔。
+
+    半格线位只要两列对上就算数，同一页两列列首都是「不」「天」「百」就凑得出一道假线位（全上古文 020 册剥 51 处、
+    47 处是字画：「三」剩两横读成「二」、列尾「二」读成「一」）。形状用共用判据 `bar_rules` 认：
+    `is_even_rule` 说是框线就剥，其余问 `is_stroke_bar`。"""
+    rows = np.flatnonzero(line.any(axis=1))
+    if rows.size == 0:
+        return False
+    w, low = ink.shape[1], int(rows[-1]) + 1
+    _n, lab, st, _c = cv2.connectedComponentsWithStats((ink & ~line).astype(np.uint8), 8)
+    left, wide, top, high = (st[:, k] for k in (cv2.CC_STAT_LEFT, cv2.CC_STAT_WIDTH, cv2.CC_STAT_TOP, cv2.CC_STAT_HEIGHT))
+    side = ((wide <= SIDE_BAR_W * w) & (high >= SIDE_BAR_ASPECT * wide)
+            & ((left <= SIDE_BAR_EDGE * w) | (left + wide >= (1 - SIDE_BAR_EDGE) * w)))
+    slack = HALF_LINE_PIECE * cell_h
+    piece = (top >= rows[0] - slack) & (top + high <= low + slack)
+    own = np.flatnonzero(~(side | piece)[1:]) + 1
+    if np.isin(lab[:low], own).sum() > HALF_LINE_TAIL * w:
+        return True
+    body = [k for k in own if st[k, cv2.CC_STAT_AREA] >= CARVE_KEEP_AREA]
+    if not body:
+        return False
+    _m, llab, sl, _c = cv2.connectedComponentsWithStats(line.astype(np.uint8), 8)
+    k = 1 + int(np.argmax(sl[1:, cv2.CC_STAT_WIDTH]))
+    on = line[:, line.any(axis=0)]
+    heights = on.shape[0] - on[::-1].argmax(axis=0) - on.argmax(axis=0)
+    main = (llab == k).sum(axis=0)
+    if is_even_rule(sl[1:, cv2.CC_STAT_WIDTH].tolist(), heights.tolist(), main[main > 0].tolist(),
+                    float(min(top[b] for b in body) - low), cell_h, w):
+        return False
+    # 没按半格分开的双行小字（康熙 03:14:7「一兩」）：横条整条在白缝一侧时，只跟那一侧的字身比
+    xs = np.flatnonzero(np.isin(lab, body).any(axis=0))
+    g = int(np.argmax(np.diff(xs))) if xs.size > 1 else 0
+    if xs.size > 1 and xs[g + 1] - xs[g] > JZ_GUTTER_W * w:
+        mid, on_x = (xs[g] + xs[g + 1]) / 2, np.flatnonzero(line.any(axis=0))
+        if on_x[0] > mid:
+            body = [b for b in body if left[b] > mid]
+        elif on_x[-1] < mid:
+            body = [b for b in body if left[b] < mid]
+    return is_stroke_bar(int(sl[k, cv2.CC_STAT_LEFT]), int(sl[k, cv2.CC_STAT_WIDTH]), int(sl[k, cv2.CC_STAT_HEIGHT]),
+                         min(int(left[b]) for b in body), max(int(left[b] + wide[b]) for b in body), cell_h, w)
+
+
 def strip_jiazhu_half_line(patch: np.ndarray, frame_y: float, cell_h: float, bottom: bool,
                            line_ys: tuple[tuple[float, float], ...] = ()) -> np.ndarray:
     """夹注半格（图块已裁到这半格）列端的框线连同线外抹白；认不出就原样返回。frame_y 是版框在图块里的 y，
@@ -2000,6 +2056,10 @@ def strip_jiazhu_half_line(patch: np.ndarray, frame_y: float, cell_h: float, bot
     lx = np.flatnonzero(ink[y0:y1].any(axis=0))
     if lx[-1] - lx[0] + 1 < JZ_HALF_LINE_WIDER * (xs[-1] - xs[0] + 1):
         return patch
+    line_ink = np.zeros_like(ink)
+    line_ink[y0:cut] = ink[y0:cut]
+    if _line_is_stroke(ink, line_ink, cell_h):
+        return patch                                  # 字自己的顶横（「百」「而」）
     out = patch.copy()
     out[:cut] = 255
     return out
@@ -2055,6 +2115,8 @@ def inner_frame_band_mask(patch: np.ndarray, cell_h: float, bottom: bool,
         mask = np.isin(lab, keep)
         if not (binary[low:].astype(bool) & ~mask[low:]).any():
             continue                                  # 线下没字：只有一横的字（「一」）
+        if _line_is_stroke(binary.astype(bool), mask, cell_h):
+            continue                                  # 字自己的横画（「三」「不」「天」）
         hit = mask if hit is None else hit | mask
     return hit
 
