@@ -297,7 +297,7 @@ def prepare_tables(ctx, page, p):
     """页准备（二）：按字位 id 建 glyph_match／上下文／切字等各读表，整理本对位，铁证与近似指纹上下文，4c 格况读口，补丁缺失登记。
 
     自 `SeedAdmitStep._run_page` 逐字搬出（2026-12-15 CV4 整理，纯搬家、逻辑未改）。"""
-    match: PageMatch = ref_only_view(ctx.product("glyph_match", page))   # ref_only 刻例命中不算库证据（2026-12-23）
+    match: PageMatch = ctx.product("glyph_match", page)
     ocr: PageOcr | None = None          # Step5-c 已删（2026-10-18，sheldon 定）：OCR 这一路恒缺席
     dec: PageDecision | None = _opt(ctx, "context_decision", page)
     chars = _opt(ctx, "char_index", page)
@@ -311,6 +311,10 @@ def prepare_tables(ctx, page, p):
         from .align_ref import topk_src_map
         rtop = topk_src_map(ctx, page, 1, getattr(p, "read_3c", False))
     amap = _align(ctx, page)
+    _ro = ref_only_view(match, {k: v[0] for k, v in amap.items() if v and v[0]})   # ref_only 刻例命中不算整理本字的库证据（2026-12-23）
+    if _ro is not match:
+        match = _ro
+        mmap = {r.id: r for cc in match.columns if cc.ok for r in cc.chars}
     mmap_raw = mmap                   # 共识退档前的 glyph_match 记录（solo_5b_same_cov 认库原判 same）
     if p.consensus_fallback or p.agree_as_unsure:
         match = _consensus_fallback(match, amap, consensus=p.consensus_fallback, agree=p.agree_as_unsure)

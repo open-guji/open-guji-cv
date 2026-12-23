@@ -100,25 +100,28 @@ def open_set_unsure(match):
     return match.model_copy(update={"columns": new_cols, "alt_columns": new_alt} if new_alt is not None else {"columns": new_cols})
 
 
-def ref_only_view(match):
+def ref_only_view(match, refs: dict[str, str]):
     """库命中只来自 ref_only 刻例（glyph_match 记录的可选键 `cand_ref_only`，CV3 2026-12-23）的候选字，
-    在第四步当作「库没有这个字」：从候选里摘掉；首位本身就是它的 same 格退成 unsure（不再靠库放行）。
+    **且这个字就是本格整理本字**时，第四步当「库里没有这个字的独立证据」：从候选里摘掉；首位本身就是它的 same 格
+    退成 unsure。`refs` ＝ {格 id: 整理本字}。
 
-    ref_only 刻例＝标签在异体组、放行只靠整理本入库的 auto 刻例，与整理本不是两路独立证据；
-    放行通道（match_ref／match_replace／rare_ref／ref_lib／witness3／U1 比较…）一律读这个视图，
-    就都不会把它当独立证据。没有 `cand_ref_only` 键的格（旧产物或没命中）原样返回，整页都没有时返回同一对象。"""
+    ref_only 刻例＝标签在异体组、放行只靠整理本入库的 auto 刻例，对整理本字不是第二路独立证据；
+    放行通道（match_ref／match_replace／rare_ref／ref_lib／witness3／U1 比较…）一律读这个视图。
+    **只能减少放行依据，不会消掉冲突**：ref_only 的字不是整理本字时（库首位甲＝ref_only、整理本乙）原样不动，
+    甲仍是首位，冲突照旧送审；摘掉的字记在 `cand_ref_only` 里保留（别处要给人看候选，读原产物）。
+    没有 `cand_ref_only` 键或键里没有整理本字的格原样返回，整页都没有时返回同一对象。"""
     if match is None:
         return match
 
     def fix(r):
         ro = set(getattr(r, "cand_ref_only", None) or ())
-        if not ro:
+        ref = refs.get(r.id)
+        if not ro or not ref or ref not in ro:
             return r
-        cands = [(c, v) for c, v in (r.candidates or []) if c not in ro]
-        upd: dict = {"candidates": cands, "cand_ref_only": []}
-        if r.char in ro:
+        cands = [(c, v) for c, v in (r.candidates or []) if c != ref]
+        upd: dict = {"candidates": cands, "cov": float(cands[0][1]) if cands else 0.0}
+        if r.char == ref:
             upd.update(verdict="unsure", char=None, matched_id=None, via=None, n_verified=0)
-        upd["cov"] = float(cands[0][1]) if cands else 0.0
         return r.model_copy(update=upd)
 
     def cols(cs):
