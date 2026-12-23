@@ -134,3 +134,21 @@ def test_ref_only_form_u1_and_auto(monkeypatch):
     off = rules_for({"ref_only_form": "pass"})                    # 关掉这条：恢复原放行
     S.final_gate(recs, off)
     assert recs[0].admit and recs[0].char == "為" and recs[0].channel == "match_replace"
+
+
+def test_ref_only_form_lib_tie_and_ref_only_cache(monkeypatch):
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+    monkeypatch.setattr(R, "_pairs", lambda: (frozenset({frozenset("擊撃"), frozenset("為爲")}), frozenset({frozenset("擊撃"), frozenset("為爲")})))
+    recs = [AdmitRec(id="b:1:1:1", slot=1, admit=True, char="擊", channel="match_ref"),   # 人裁刻例但分差 0.002
+            AdmitRec(id="b:1:1:2", slot=2, admit=True, char="擊", channel="match_ref"),   # 分差 0.05：放
+            AdmitRec(id="b:1:1:3", slot=3, admit=True, char="為", channel="match_ref")]   # 来源不明但标了 cand_ref_only
+    res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=recs)])
+    align = {"chars": [{"id": r.id, "align_char": r.char} for r in recs]}
+    gm = {"columns": [{"chars": [
+        {"id": "b:1:1:1", "candidates": [["擊", 0.902], ["撃", 0.900]], "matched_id": "h1"},
+        {"id": "b:1:1:2", "candidates": [["擊", 0.95], ["撃", 0.90]], "matched_id": "h2"},
+        {"id": "b:1:1:3", "candidates": [["為", 0.95], ["爲", 0.90]], "cand_ref_only": ["為"]}]}]}
+    n = R.ref_only_form_pass(res, align, gm, {"h1": "human", "h2": "human"})
+    assert n == 2 and [r.admit for r in recs] == [False, True, False]
+    assert R.count_why(res) == {"lib_tie": 1, "auto_exemplar": 1}
