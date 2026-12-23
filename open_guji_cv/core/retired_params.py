@@ -41,7 +41,57 @@ class Retired:
 
 
 #: `"步.字段"` → 退役项。缺省为空：没有退役项时一切与旧版逐位相同。
-RETIRED: dict[str, Retired] = {}
+_BD = "开关清理 12-23：全库 25 册自由版式没有一册改过，收成 steps/block_detect.py 里的常量（ai-team domain/CV/CV0/开关清理-1223/总表.md）"
+
+_BDET = "开关清理 12-23 CV1 盘点（border_detect，缺省值不进指纹、全库生效值＝缺省）"
+_SDET = "开关清理 12-23 CV1 盘点（seal_detect，缺省值不进指纹、全库生效值＝缺省）"
+
+RETIRED: dict[str, Retired] = {
+    "block_detect.bg_win": Retired(51, "always", "1.10", "0.12.20", _BD),
+    "block_detect.ink_ratio": Retired(0.72, "always", "1.10", "0.12.20", _BD),
+    "block_detect.n_strips": Retired(8, "always", "1.10", "0.12.20", _BD),
+    "block_detect.fill": Retired(0.8, "always", "1.10", "0.12.20", _BD),
+    "block_detect.run": Retired(0.65, "always", "1.10", "0.12.20", _BD),
+    "block_detect.min_votes": Retired(3, "always", "1.10", "0.12.20", _BD),
+    "block_detect.frame_votes": Retired(4, "always", "1.10", "0.12.20", _BD),
+    "block_detect.div_reach": Retired(0.95, "always", "1.10", "0.12.20", _BD),
+    "block_detect.div_cov": Retired(0.4, "always", "1.10", "0.12.20", _BD),
+    "block_detect.div_gap": Retired(150, "always", "1.10", "0.12.20", _BD),
+    "block_detect.auto_vsplit": Retired(False, "always", "1.10", "0.12.20", _BD),
+    "block_detect.split_depth": Retired(3, "always", "1.10", "0.12.20", _BD),
+    "block_detect.banxin_min": Retired(20, "always", "1.10", "0.12.20", _BD),
+    "block_detect.banxin_line": Retired(0.04, "always", "1.10", "0.12.20", _BD),
+    "block_detect.banxin_pick": Retired('strongest', "never", "1.10", "0.12.20", _BD),
+    "block_detect.banxin_grid_tol": Retired(0.25, "never", "1.10", "0.12.20", _BD),
+    "block_detect.banxin_pad": Retired(1, "always", "1.10", "0.12.20", _BD),
+    "block_detect.banxin_gap": Retired(0.35, "always", "1.10", "0.12.20", _BD),
+    "block_detect.banxin_gap_max": Retired(100, "always", "1.10", "0.12.20", _BD),
+    "block_detect.rectify": Retired(True, "always", "1.10", "0.12.20", _BD),
+    "block_detect.rectify_splits": Retired(True, "always", "1.10", "0.12.20", _BD),
+    "block_detect.frame_snap": Retired(True, "always", "1.10", "0.12.20", _BD),
+    "block_detect.frame_pad": Retired(2, "always", "1.10", "0.12.20", _BD),
+    "block_detect.split_pad": Retired(0, "always", "1.10", "0.12.20", _BD),
+    "block_detect.split_snap": Retired(80, "always", "1.10", "0.12.20", _BD),
+    # --- border_detect（CV1 12-23 开关清理第一批：缺省时不进 dump、全库 1340 册生效值＝缺省）---
+    "border_detect.grid_lattice_fallback": Retired(True, "never", "1.22", "0.12.20", _BDET),
+    "border_detect.grid_text_fit": Retired(True, "never", "1.22", "0.12.20", _BDET),
+    "border_detect.grid_pitch_auto": Retired(False, "never", "1.22", "0.12.20", _BDET),
+    "border_detect.edge_text_wide": Retired(True, "never", "1.22", "0.12.20", _BDET),
+    "border_detect.head_raise_notch": Retired(True, "never", "1.22", "0.12.20", _BDET),
+    "border_detect.bottom_lock_reslope": Retired(True, "never", "1.22", "0.12.20", _BDET),
+    "border_detect.edge_half_col": Retired(True, "never", "1.22", "0.12.20", _BDET),
+    "border_detect.top_snap_bar": Retired(True, "never", "1.22", "0.12.20", _BDET),
+    "border_detect.head_raise_clip": Retired(True, "never", "1.22", "0.12.20", _BDET),
+    "border_detect.vline_override_robust_slope": Retired(True, "never", "1.22", "0.12.20", _BDET),
+    "border_detect.bend_outlier_px": Retired(36.0, "never", "1.22", "0.12.20", _BDET),
+    "border_detect.bottom_open_edge": Retired(True, "never", "1.22", "0.12.20", _BDET),
+    # --- seal_detect（CV1 12-23 开关清理第一批：缺省时不进 dump、全库 1340 册生效值＝缺省）---
+    "seal_detect.halftone": Retired(True, "never", "1.5", "0.12.20", _SDET),
+    "seal_detect.big_seal_min_score": Retired(0.28, "never", "1.5", "0.12.20", _SDET),
+    "seal_detect.big_seal_min_cover": Retired(0.5, "never", "1.5", "0.12.20", _SDET),
+    "seal_detect.big_seal_width": Retired([0.28, 0.44], "never", "1.5", "0.12.20", _SDET),
+    "seal_detect.big_seal_top": Retired(0.075, "never", "1.5", "0.12.20", _SDET),
+}
 
 # ---- CV3 识字（开关清理 12-23，盘点：ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）-----------------------------
 _CT = "开关清理 12-23（CV3）：cell_traits 全库 1,365 册生效值都是缺省，固定为现值（ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）"
