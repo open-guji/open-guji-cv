@@ -3,6 +3,7 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（CV2 12-23，切字新架构第四步补坐标对位的书、加两道只收紧的护栏；**没有模型切法的册产物逐字节不变，已登 code_equiv；没有新开关**）：①后汉书这类整理本按行列位置对字的书，备选草稿只有坐标字、没有逐字对齐，模型切的备选列原来一列也换不了。现在这种页两份切法都改数「坐标字＝字形库首位候选」的格，其余规则不变（多的赢；一样多时没对上的格少的赢；再一样用像素算法；模型那份不到三分之一不换）。②坐标对位的页，现行有墨的字格，模型那份的字格合起来没盖住一半高度的，整列不换（`model_dropped`；整理本没有的字漏了不扣分，后汉书 22:133:7 列首「如」）。③现行已和整理本相合的两个字，模型并成一格的，整列不换（`model_swallowed`；全上古文 020:155:12 列尾「者一」，v0.12.18 会换错）。验证见 ai-team `domain/CV/A22/重新规划切分-1222/裁决换列-1222/坐标对位试算/` 与 `全上古020版框-1223/`。
 - PATCH（CV3 12-23；**指纹变更：无**——`glyph_candidate_late`／`glyph_final` 缺省关）：按需 3c 支持备选切法列：定字挑中的备选列（`PageAdmit.alt_cols`）里同规则触发的格进 `trigger.alt_ids`，用 `with_alt` 备选字块算 3c 写进 `PageCand.alt_columns`，`glyph_final` 对这些格用同一 `merge_cell` 重合；预检不再因 `row_segment.alt_cut` 拒按需 3c（该提示曾写成「警告」实为拒绝，12-23 先改成「拒绝」再随本条去掉）。单测用假上下文，没有真换备选列的册验过，两臂逐格对比待全上古文 008／020 换包（退出条件，期限 2027-01-06）。
 
 - 底包预检（CV2 12-23，GM2 要；只读新函数，**不动步骤、不改指纹**）：`open_guji_cv/base_check.py` `stale_upstream(book, base_root, from_step, pages, check_size)` 与 `scripts/check_base_pack.py`；指纹比对复用 `Engine.status`，尺寸核用 `column_warp` 现算窗口＋`ColumnMapper` 对 `warped_size`（不渲染）。真包上试：全唐文 001 fix15-base 包相对现行 cv，p117 col1 354×4672→4761、p51:5 4736→4754 报出；用现行 cv 自己跑出的产物预检全新鲜（无误报）。接口见 doc/参考/跨板块接口.md 第十四节。
