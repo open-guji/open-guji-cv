@@ -105,9 +105,15 @@ class MatchRec(BaseModel):
     r5 全字表上被认成的字 claim 的余弦、库里没有的字里最高的那个、两者之差。被它降成 unsure 的格另有 `demoted: true`
     （`guard` 暂写 never_match，但对家不在库里，按本栏区分）与 `cand_added`（补进候选的库外首位字）。为 None 时不落盘。"""
 
+    cand_ref_only: list[str] = Field(default_factory=list)
+    """候选里「命中的刻例全是 ref_only（标签在异体组、放行只靠整理本入库的 auto 刻例）」的字（CV3 2026-12-23）；
+    第四步读 `steps.decide.ref_only_view` 把它们当库里没有。空列表不落盘，旧产物逐字节不变。"""
+
     @model_serializer(mode="wrap")
     def _drop_unset_near_shape(self, handler):
         d = handler(self)
+        if isinstance(d, dict) and not d.get("cand_ref_only"):
+            d.pop("cand_ref_only", None)
         if isinstance(d, dict) and d.get("open_set") is None:
             d.pop("open_set", None)
         if isinstance(d, dict) and d.get("near_shape") is None:
