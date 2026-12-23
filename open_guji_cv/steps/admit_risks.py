@@ -126,6 +126,13 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
     for col in (gm or {}).get("columns", []):
         for c in col.get("chars", []):
             cands[c["id"]] = c.get("candidates") or []
+            # 候选各自命中的刻例号（CV3 待加，与 candidates 等长）：有就用库首位那个候选的刻例号判来源，
+            # 覆盖 unsure 格（库首位只是候选、格上没 matched_id）；旧包没有这个字段照 matched_id，再没有就 no_origin 只记。
+            ci = c.get("cand_ids") or []
+            cs0 = cands[c["id"]]
+            if ci and cs0 and len(ci) == len(cs0) and ci[0]:
+                mid[c["id"]] = ci[0]
+                continue
             if c.get("matched_id"):
                 mid[c["id"]] = c["matched_id"]
     n = 0

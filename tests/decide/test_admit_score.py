@@ -239,3 +239,16 @@ def test_ref_only_form_lib_replaces_ref_and_alone(monkeypatch):
     assert recs[0].evidence["ref_only_form"]["why"] == "lib_replaces_ref" and recs[0].char == "為"
     assert recs[1].evidence["ref_only_probe"]["why"] == "lib_over_ref"
     assert recs[2].evidence["ref_only_probe"]["why"] == "lib_alone"
+
+
+def test_ref_only_form_cand_ids_unsure(monkeypatch):
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+    pr = frozenset({frozenset("為爲")})
+    monkeypatch.setattr(R, "_pairs", lambda: (pr, pr))
+    rec = AdmitRec(id="b:1:1:1", slot=1, admit=True, char="為", channel="match_ref")
+    res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
+    align = {"chars": [{"id": rec.id, "align_char": "為"}]}
+    gm = {"columns": [{"chars": [{"id": rec.id, "candidates": [["為", 0.95], ["爲", 0.94]], "cand_ids": ["a1", "h9"]}]}]}
+    assert R.ref_only_form_pass(res, align, gm, {"a1": "auto"}) == 1      # unsure 格没 matched_id，靠候选刻例号判来源
+    assert rec.evidence["ref_only_form"]["why"] == "auto_exemplar"
