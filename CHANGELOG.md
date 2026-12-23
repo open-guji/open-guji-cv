@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（CV3 12-23，清边护栏四「靠身顶横保留」写死、无开关；**指纹变更：glyph_match／glyph_near／glyph_candidate 起过期（代码哈希，normalize.py 在其 code_deps）**，目标与 cell_shrink 过期的 v0.12.20 同版）：`normalize.remove_edge_specks` 规则 2 要删的上半部横线，若形状像字画（`bar_rules.is_stroke_bar`，h_min=0.02：与字身 x 重叠≥0.7、宽 0.4–2 倍字身、没有左右两头都碰边）且与字身的竖向缝≤3 笔宽，就保留（细顶横被当界行删，正→止、氏→氐、不→个、示→不的根）。缝上限由康熙 03（18 页）＋04（9 页）3a 实跑定：1.2 笔宽→3 笔宽多对 5 格、丢对 0，不限缝丢对 3。殿本、史記、全唐文、三国志约 1.8 万抽样字块 0 变化；库侧康熙约 135 条刻例图要重算（GM2 走 glyph_refresh）。无开关、不进参数。
+
 - PATCH（CV1 12-23，开关清理第一批·seal_detect，**指纹变更：无**——缺省不进 dump、全库生效值＝缺省，产物逐字节同，已登 code_equiv）：`seal_detect` 退役 `halftone`（固定开，去分支）与 `big_seal_min_score／min_cover／width／top` 四个读了不用的阈值；登记在 `core/retired_params.py`（`never`）。`unified`（显式写 true 的书进指纹）、`big_seal` 别名、`stain_fit` 不动。
 - PATCH（CV1 12-23，开关清理第一批，**指纹变更：无**——生效值全库＝缺省、缺省不进 dump，`border_detect` 产物逐字节同，已登 code_equiv）：`border_detect` 退役 13 个开关（grid_lattice_fallback、grid_text_fit、grid_pitch_auto、edge_text_wide、head_raise_notch、bottom_lock_reslope、edge_half_col、edge_half_first、top_snap_bar、head_raise_clip、vline_override_robust_slope、bend_outlier_px、bottom_open_edge）：开的固定为开，关着的（grid_pitch_auto、edge_half_first、`fix_edge_half_first`）连分支删，bend_outlier_px 成常量；登记在 `core/retired_params.py`（`never`）。
 - PATCH（CV1 12-23，开关清理第一批，**指纹变更：无**——生效值全库＝缺省、缺省不进 dump，`border_detect` 产物逐字节同，已登 code_equiv）：`border_detect` 退役 12 个开关（grid_lattice_fallback、grid_text_fit、grid_pitch_auto、edge_text_wide、head_raise_notch、bottom_lock_reslope、edge_half_col、top_snap_bar、head_raise_clip、vline_override_robust_slope、bend_outlier_px、bottom_open_edge）：开的固定为开，关着的（grid_pitch_auto）连分支删，bend_outlier_px 成常量；登记在 `core/retired_params.py`（`never`）。
