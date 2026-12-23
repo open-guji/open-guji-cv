@@ -718,7 +718,11 @@ def test_banxin_grid_leaves_a_frame_that_is_already_body_wide_and_gives_up_off_g
     assert find_banxin_grid(prof, ink, 100, 2300, ["left"], 20 * 242, 242) is None     # 窗落在框外
 
 
-def test_banxin_pick_off_is_not_in_the_params_dump():
+def test_banxin_pick_retired_and_hash_unchanged():
+    """开关清理 12-23：banxin_pick 等 23 个字段退役成常量；写同值的配置照读，指纹与退役前相同。"""
+    from open_guji_cv.core.engine import params_hash
+    from open_guji_cv.core.retired_params import check_layer
     from open_guji_cv.steps.block_detect import BlockDetectParams
-    assert "banxin_pick" not in BlockDetectParams().model_dump()
-    assert BlockDetectParams(banxin_pick="grid").model_dump()["banxin_pick"] == "grid"
+    assert "banxin_pick" not in BlockDetectParams.model_fields
+    assert check_layer({"block_detect": {"banxin_pick": "strongest", "bg_win": 51}}, "测试") == {"block_detect": {}}
+    assert params_hash(BlockDetectParams()) == "6a71af30d39103a0"
