@@ -75,10 +75,11 @@ _ALWAYS_ON: tuple[str, ...] = (
     "rare_ref_sparse_variant", "occluded_past_leaf_blank", "lane_seal_lib_veto_second",
     "lane_seal_codepoint_variant", "lane_seal_shift_guard", "occluded_variant_first", "lane_variant_keep_rare",
     "lane_keep_ref_review", "edge_pair", "codepoint_semantic",
+    "symbol_coord_dup",       # 2026-12-23 CV4：汉书「○」圈错配（B10）的坐标兜底，改成所有书固定行为（CV0 同意）
 )
 _ALWAYS_ON_IN_DUMP: dict = {k: True for k in _ALWAYS_ON if k not in (
     "vis_rulings", "pua_code_family_demote", "group_flow_form_open", "codepoint_semantic",
-    "group_flow_dissent_keep_form", "edge_pair", "occluded_variant_first",
+    "group_flow_dissent_keep_form", "edge_pair", "occluded_variant_first", "symbol_coord_dup",
 )}
 _RETIRED.update({k: True for k in _ALWAYS_ON})
 
@@ -266,7 +267,6 @@ _DUMP_DROP: tuple = (
       "symbol_shape_ring_cov", "symbol_shape_broken_cov")),
     (lambda p: not (p.symbol_shape and p.symbol_shape_round_max > 0), ("symbol_shape_round_max",)),
     (lambda p: not (p.symbol_shape and p.symbol_shape_gap), ("symbol_shape_gap",)),
-    (lambda p: not p.symbol_coord_dup, ("symbol_coord_dup",)),
     (lambda p: not p.shadow_veto, ("shadow_conf", "shadow_veto_variant_abstain")),
     (lambda p: p.lane_group_img_veto is None, ("lane_group_img_veto",)),
     (lambda p: p.witness3_knn_veto, ("witness3_knn_veto",)),

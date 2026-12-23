@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（CV4 12-23，删开关：symbol_coord_dup 固定为所有书的行为（CV0 同意）；**指纹变更：char_decide 起过期（随统一重跑／v0.12.20），改字格数：汉书 16/36/51/40 共 69 格待审→放行○，别格 0，康熙03、脉经1 全册 0**）：汉书 36–53 的「○宋祁曰」：圈是整理本没有的插入位，坐标兜底借了下一格的「宋」，圈号进 ref_final_diff 待审；`symbol_coord_dup` 删字段、恒开（老配置写 true 照读、写 false 报错，wenyuange@26 书层的 true 下一版去掉）。只影响 `symbol_ref_blank`／`symbol_shape` 两条通道看到的坐标表，它们仍要库首位○且 cov≥0.97／字块判形为圈。依据 ai-team domain/CV/CV4/汉书圈格错配-1223/。
+
 - PATCH（CV0 12-23，开关清理第一批；**指纹变更：无；产物不变，已登 code_equiv**）：`block_detect` 23 个全库 25 册没人改过的字段收成模块常量（`banxin_pick=grid` 分支删；`rectify`／`rectify_splits`／`frame_snap` 固定开），登退役键表。留 `banxin`、`banxin_max`。
 
 - PATCH（CV0 12-23，开关清理；**指纹变更：无**）：新增退役键表 `core/retired_params.py`：删掉的开关固定原值后，写同值的配置照读、写别值报错，`params_hash`／`param_parts` 按登记值补回退役键，逐位不变；读配置三处（合层、pipeline、页级开关表）都过校验。`scripts/retired_check.py` 逐册核对。表此刻为空时产物、指纹与旧版一致。

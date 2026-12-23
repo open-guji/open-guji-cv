@@ -60,6 +60,12 @@ def test_symbol_ref_blank_admits_after_dup_as_blank():
     assert (r.admit, r.channel, r.char) == (True, "symbol_ref_blank", "○")
 
 
-def test_param_default_off_not_in_dump():
+def test_param_retired_always_on():
+    """2026-12-23 起固定行为（CV4，CV0 同意）：字段已删；老配置写 true 照读，写 false 报错。"""
+    import pytest
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+    assert "symbol_coord_dup" not in SeedAdmitParams.model_fields
     assert "symbol_coord_dup" not in SeedAdmitParams(db_path="x").model_dump()
-    assert SeedAdmitParams(db_path="x", symbol_coord_dup=True).model_dump()["symbol_coord_dup"] is True
+    SeedAdmitParams(db_path="x", symbol_coord_dup=True)          # 照读（wenyuange@26 书层还写着 true）
+    with pytest.raises(Exception):
+        SeedAdmitParams(db_path="x", symbol_coord_dup=False)
