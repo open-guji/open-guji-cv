@@ -1266,6 +1266,7 @@ def strip_speckle_band(patch: np.ndarray, cell_top: float,
 # 保留并由 frame_bars / boundary_ink 标记送审。
 DEBRIS_ZONE = 0.18         # 只在格界外侧此比例（× 格高）的带内剥
 DEBRIS_GAP = 0.025         # 与字身主体的最小间隙（× 格高，~3px@120px 格）
+DEBRIS_STROKE_H_MIN = 0.04  # 与字身 x 重叠大的横条，高≥此值（× 格高）才按字画留（清边那边传 0.02，见 bar_rules）
 DEBRIS_THIN_H = 0.06       # 框渣是薄片：高不到这么多格高才剥（12-23 取代「墨量≤120px 或高≤0.05」：120px 是写死像素，
                            # 又把字的小部件当渣——康熙03「言」顶横、「韻」「七」的横高 0.067–0.084 格高、墨量 40–110px；
                            # 史記／三史／汉书 321 处真框渣全 ≤0.07，绝大多数 ≤0.03，见 ai-team domain/CV/A22/列端框渣误删-1223）
@@ -1324,7 +1325,7 @@ def strip_frame_debris(patch: np.ndarray, cell_top: float,
         if ch >= thin_max:
             continue                          # 不薄 → 不是框渣（字的点画、口心、灬），留着
         if is_stroke_bar(int(st[k, 0]), int(st[k, 2]), ch, int(st[main, 0]), int(st[main, 0] + st[main, 2]),
-                         cell_h, patch.shape[1]):
+                         cell_h, patch.shape[1], h_min=DEBRIS_STROKE_H_MIN):
             continue                          # 与字身 x 重叠大、宽相当、有粗度的横条 → 字画（二的下横）
         hits.append(k)
     if not hits:
