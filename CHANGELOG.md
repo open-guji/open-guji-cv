@@ -82,8 +82,12 @@
 - **摘入 CV4 分支 cv4-patch-anchor-1222 三笔**：cfc0f7196（网站读者票按身份账现行版查 u 现格补页表 rev）、d26d55da0（补锚不再限网站读者票：人裁级、带 u、锚无 source_rev 的事件都补）、8c1132b33（册名折叠与补锚叠加：u 现行版恰落另一格且册写 source_rev 时按 u 走）；加 dev 7de3dd41b（排除页上 u 经身份账核过仍在票写的格号才补，殿本 01 册 87–129 页；u 已移的不补、没带 u 的网站票按册列格号报出）。
 - **摘入 814704744（CV0 线 12-22）**：char_decide 里字形库 provenance=human 刻例，写它的事件已作废（u_void）或钉已删时不再当人裁（康熙 03 KX 撤的 12-10 AI 确认约 56–65 格，库刻例没撤，照旧走 human 通道）；同格之后另有人裁的仍由事件那一路采信。`GUJI_VOIDS=0` 关。
 - **新检查**：`feedback.lookup` 页表 rev 闸丢事件时 stderr 醒目报一次「⚠⚠ 人裁可能丢失：<册> 有 N 条…」；`GUJI_REVGATE_STRICT=1` 直接报错，正式出包、发版机用。只报不改产物。
-- **指纹变更：char_decide 起过期**（cell_state、group_decision 跟着变；补锚改变绑格结果，作废来源的库刻例不再当人裁；只有带 u 的旧票锚 rev 不全、或库里留着作废来源刻例的册产物会真变）。其余 0 步变。底库 b43 不变，manager ≥0.8.88。
-- **升版须知**：殿本多认的 5 条旧票（4 条重切前）等 ZM 看图后再升；康熙 04 暂不升（重跑会多放 20 格㑹，等 GM3 定异体对 AI 文意钉口径）；康熙 03 等 KX 整列手钉写好后整册从 row_segment 起重放。
+- **摘入 CV4 47e3e50a8「来源被撤且字变→待审」**：字形库刻例的来源事件已作废／钉已删（含撤库后来路改名 human_revoked_<日期> 的行、已作废 AI 级事件所指格），而本次放行字≠被撤字的格退回待审（借撤库重审闸 evict_review→X06）；放行字＝被撤字、人裁格不拦。康熙 03 六页真页：爲→為、乘→乗、堰→堩、九→丸 4 格进待审，其余 0 变。
+- **摘入 CV2 0039398ca（撤回 6d788f3 两项缺省开）**：`column_band.side_cut_keep_blobs` 回缺省关；`row_segment.jiazhu_cut_cost` 补键、缺省 0＝关（康熙 03 23:8、59:3:17a「韻」、后汉书 09 50:2:20b「滅」切坏；三臂 A/B 无净收益）。写 true／0.25 退回 v0.12.15 行为。
+- **字形库来路 human_revoked_* 不算人裁**：新 `core.human_prov`（`is_human_prov`／`HUMAN_PROV_SQL`，与 manager 4de6ff0d 同口径），`clustering.glyph_ledger` 四处改用（原来 startswith("human") 把撤库刻例照当人裁）。全仓其余判来路的都是 `== "human"`，本就不认 human_revoked。
+- **页表闸丢事件留痕**：丢掉的本册人裁级事件 id 写进 `products/<册>/char_decide/_revgate_dropped.json`（随产物包走，只进内部产物、不进指纹；没丢就删掉旧文件）。
+- **指纹变更：column_band 起过期**（column_band、column_geometry、row_segment、column_gate（现代链）、char_decide、cell_state、group_decision 自身指纹变；中间各步随上游过期）。**v0.12.15 切过的册要换到这一版**；已出 v0.1 的册照旧只标过期、不重跑。底库 b43 不变；manager ≥0.8.100（交单读决定表要它，旧版会丢改名册的人裁）。
+- **升版须知**：殿本多认的 5 条旧票（4 条重切前）等 ZM 看图后再升；康熙 04 暂不升（重跑会多放 20 格㑹，等 GM3 定异体对 AI 文意钉口径）；康熙 03 整册从 column_band 起重放（GM4 交，等 CV2 确认 cell_shrink 无变化；KX 手钉 03:12:5、03:19:4 等要重核绑定），换包前 7 条被页表闸丢的人裁要有结论、4 格字变待审要告 KX。
 
 ## [0.12.15] - 2026-12-22
 
