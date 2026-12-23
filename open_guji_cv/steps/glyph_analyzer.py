@@ -455,7 +455,7 @@ class GlyphAnalyzerStep(Step):
         前面各步有产物（开着）的，它们自己的 `alt_columns` 参数也必须开，缺一就整页不出备选版（不退回读主切法）。
         3e 看图没有备选版（同号 id 的 vis 是主切法的），备选格不带 vis。"""
         for step_id, prod in (("glyph_near", near), ("glyph_candidate", cand), ("cell_traits", traits)):
-            if prod is not None and not getattr(ctx.params_for(STEPS[step_id]), "alt_columns", False):
+            if prod is not None and not getattr(ctx.params_for(STEPS[step_id]), "alt_columns", True):
                 return []
         from ..products.alt_id import alt_groups, carry_alt_id
         out = []
