@@ -66,6 +66,22 @@ def test_alt_view_reads_alt_when_present_and_leaves_main_otherwise():
     assert view(ran, "cell_traits", {1}).columns == [] and view(ran, "cell_traits", set()) is ran
 
 
+def test_alt_view_covers_on_demand_3c_products():
+    """按需 3c 的 glyph_candidate_late／glyph_final 也要在 ALT_OWN_KINDS 里（CV4 12-23）：不然备选列读到的是主切法同号 id 的记录
+    （读错格、不报错）。跑过备选那遍但没有备选记录＝读到「没有」。"""
+    from open_guji_cv.products.kinds.read import CandRec, FinalRec
+    assert {"glyph_candidate_late", "glyph_final"} <= ALT_OWN_KINDS
+    main = PageFinal(page=1, columns=[ColumnFinal(col=1, chars=[FinalRec(id="b:1:1:1", slot=1)])])
+    alt = main.model_copy(update={"alt_columns": [ColumnFinal(col=1, chars=[FinalRec(id="b:1:1:1", slot=1, p_map={"cut": 0.9})])]})
+    assert view(alt, "glyph_final", {1}).by_id()["b:1:1:1"].p_map == {"cut": 0.9}
+    assert view(main, "glyph_final", {1}) is main                       # 没开备选：原样
+    late = PageCand(page=1, columns=[ColumnCand(col=1, chars=[CandRec(id="b:1:1:1", slot=1, cands=[["甲", 0.5]])])],
+                    alt_columns=[ColumnCand(col=1, chars=[CandRec(id="b:1:1:1", slot=1, cands=[["乙", 0.6]])])])
+    assert view(late, "glyph_candidate_late", {1}).by_id()["b:1:1:1"].cands == [["乙", 0.6]]
+    ran = late.model_copy(update={"alt_columns": [], "alt_ran": True})
+    assert view(ran, "glyph_candidate_late", {1}).columns == []         # 备选没有触发格：「没有」，不退回主切法同号 id
+
+
 # ── 步：3d 3b 收尾 备选列 ─────────────────────────────────────────────
 
 def _alt_chars(page: int = 1, n: int = 3):
