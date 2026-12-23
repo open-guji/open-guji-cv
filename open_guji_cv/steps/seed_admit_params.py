@@ -1142,6 +1142,10 @@ class SeedAdmitParams(BaseModel):
     只管**转繁转出来的字位**（对位产物 `AlignRec.conv`，册配置 `references[].script` 开了转繁才有；没转繁的册、没转过的位整套不动）：转繁只让简体整理本能和图上的格对上（对位），
     转出来的字不能单独决定写哪个字形。已放行、非人裁、放行字就是整理本字、而字形库首位不是它（没有字形这一路证据），且通道不是 `rare_ref`（5-b 首位＝整理本字才放）——
     退回待审（doubt `ref_simplified`，`evidence.ref_simplified.via="conv"`）。`match_ref`（库首位＝整理本字）、`match_replace`（取库形）、`group_flow` 等取库／组形的通道不受影响。"""
+    ref_pair_not_alone: bool = False
+    """【实验分支 exp/u1-ref-pair-not-alone，未合 dev】整理本不单独定组内字（CV4 2026-12-23，U1，设计见 ai-team CV4/形近字组完整方法-1222/整理本不单独定组内字-四规则并一条-设计-1222.md）。
+    已放行、非人裁、通道属整理本类（match_ref／match_replace／match_ref_weak／match_margin／rare_ref／follow_ref／match_solo），放行字＝整理本字 R，字形库首位 L≠R，
+    且 (R,L) 是登记表同组字对或简繁对 → 退回待审（doubt `ref_simplified`，`evidence.ref_simplified.via="pair_not_alone"`）。R＝L 不触发。"""
     ref_simplified_veto_chars: tuple[str, ...] = ()
     """`ref_simplified_veto` 的书级追加字（CV4 2026-12-17，MJ 脉经 2:28:8:4a 参校简体「万」被 match_margin 照录、原图萬）：缺省空＝只用强简体清单、空时不进参数 dump。
     万 这类在别的书刻本里常见（殿本等）的字不能进全局清单——进了会把真刻万的格全送审，所以只在参校本是简体语料、本书刻本不用这个字形的书层里加。

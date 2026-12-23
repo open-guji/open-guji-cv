@@ -1756,6 +1756,41 @@ def _ref_conv_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coor
     return n
 
 
+_PAIR_ALONE_CH = frozenset({"match_ref", "match_replace", "match_ref_weak", "match_margin", "rare_ref", "follow_ref", "match_solo"})
+
+
+def _ref_pair_not_alone_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict) -> int:
+    """整理本不单独定组内字（`SeedAdmitParams.ref_pair_not_alone`，实验）。→ 退回待审的格数。条件见参数说明。"""
+    if not p.ref_pair_not_alone:
+        return 0
+    from ..groups import near_registry
+    reg, sp = near_registry.load(), simp_pairs()
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel not in _PAIR_ALONE_CH:
+                continue
+            ch = rec.char
+            al = amap.get(rec.id)
+            ref = al[0] if al else coord.get(rec.id)
+            if ref != ch:
+                continue
+            m = mmap.get(rec.id)
+            cands = list(getattr(m, "candidates", None) or [])
+            top = cands[0][0] if cands else None
+            if not top or top == ch:
+                continue
+            if not (any(top in g.chars for g in reg.groups_of(ch)) or (top, ch) in sp or (ch, top) in sp):
+                continue
+            chan = rec.channel
+            _demote(rec, "ref_simplified")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "ref_simplified"]))
+            rec.evidence = {**(rec.evidence or {}), "ref_simplified": {"char": ch, "lib_top": top, "via": "pair_not_alone", "channel": chan}}
+            n += 1
+    return n
+
+
 def _ref_diff_hold_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, vmap) -> int:
     """「机器字≠参校字」的通道级降审（`SeedAdmitParams.ref_diff_hold_channels`，缺省空＝不动；CV4 2026-12-10）。→ 降审格数。
 

@@ -25,6 +25,7 @@ from .seed_admit_lanes import (
     _ref_conv_pass,
     _ref_diff_hold_pass,
     _ref_error_pass,
+    _ref_pair_not_alone_pass,
     _ref_simplified_pass,
     _simp_tie_pass,
     _variant_tie_pass,
@@ -70,6 +71,11 @@ def checks_downgrade_block(ctx, page, p, *, gate, out, patch_missing, mmap, mmap
             d_rc = _ref_conv_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache), _conv)
             n_auto -= d_rc
             n_review += d_rc
+    if p.ref_pair_not_alone:
+        # 整理本不单独定组内字（CV4 12-23，U1，实验分支、缺省关）
+        d_pa = _ref_pair_not_alone_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache))
+        n_auto -= d_pa
+        n_review += d_pa
     if p.variant_tie_gap > 0:
         # 异体对近平分不换整理本形（CV4 12-22，缺省开）：整理本通道／witness3／context／seal 放了整理本形、库首位是其异体且分差≤gap → 退待审
         d_vt = _variant_tie_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache),
