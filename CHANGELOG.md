@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- 底包预检（CV2 12-23，GM2 要；只读新函数，**不动步骤、不改指纹**）：`open_guji_cv/base_check.py` `stale_upstream(book, base_root, from_step, pages, check_size)` 与 `scripts/check_base_pack.py`；指纹比对复用 `Engine.status`，尺寸核用 `column_warp` 现算窗口＋`ColumnMapper` 对 `warped_size`（不渲染）。真包上试：全唐文 001 fix15-base 包相对现行 cv，p117 col1 354×4672→4761、p51:5 4736→4754 报出；用现行 cv 自己跑出的产物预检全新鲜（无误报）。接口见 doc/参考/跨板块接口.md 第十四节。
+
 - PATCH（CV2 12-22，切分合并版核对；**指纹变更：row_segment 起过期（代码哈希）**）：`row_segment.jiazhu_dense_rows`（雙行小注密排分行）退回**缺省关**，与 v0.12.15 相同；密排小注的书在书层写 `true`。dev 头开／关两臂：史記 42:93:4 夹注「神農／凡八」由 25 字格多切成 26、线压字；朱楓林集 01:9:6 刻工名由 17 格变 19 格。12-21 那批其余开关在这两本书上变坏 0：史記 cut-2d 0.9515→0.9627（好转来自 `boundary_net_mixed`），朱楓林集 cut-2d、cut-2e-frame 两臂相同。
 
 - PATCH（CV2 12-22，切分合并版核对；**指纹变更：column_geometry 起过期（代码哈希）**）：`column_geometry.col_kind_relax`（版心兜底整宽路）退回**缺省关**，与 v0.12.15 相同；开写 `true`。反例：dev 头跑朱楓林集 cut-2d，01:76:1「之至謹奉箋稱賀以聞」（贴边、列宽 1.12 倍、9 字真正文）被判成版心，整列 0 格，关掉后 9 字全切出。全上古文 007 此前也因它误杀 94 列。三国志 03 135/151/167/197 这类整宽版心要认的，书层写 true。**说明（12-23 协调者定）：用户 12-21 决策卡选的是缺省开，本版因朱楓林集 01:76:1 整列丢 9 字暂缓（已发的 v0.12.12／15／16 也都是关，本版不新增影响）；CV1 查完其他书后，下一版改缺省开，只在出问题的书书层写 false。**
