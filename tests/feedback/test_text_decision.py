@@ -198,3 +198,23 @@ def test_submit_rejects_string_slot_in_envelope():
     check_decision_row(ok)
     assert decision_submit_input(ok)["cellKey"] == "05:21:8:8a"
     check_decision_row({**base, "extra": json.dumps({"_vote": {"char": "丈"}})})   # 没有信封的网站行不查
+
+
+def test_read_bad_slot_reports_event_file_line(tmp_path):
+    """读口遇到格位写成 "8a" 的决定行：报错带事件号、文件名、行号（CV0 2026-12-23）；纯数字字符串照旧放过。"""
+    import pytest
+    from open_guji_cv.core.decision_rows import decision_events_by_batch
+    d = tmp_path / "decisions"
+    d.mkdir()
+    f = d / "05.jsonl"
+    def row(i, slot):
+        return {"ws": "w", "id": f"evt_b_{i:06d}", "book": "05", "unit": "cell", "u": i, "cell_key": "05:21:8:8a",
+                "kind": "confirm", "value": "丈", "level": "human", "batch": "b", "ts": "2026-12-23T00:00:00Z",
+                "extra": {"_ev": {"actor": "user", "seq": i, "target": {"step": "char_decide", "unit": "cell", "key": "05:21:8:8a",
+                                                                       "book": "05", "page": 21, "col": 8, "slot": slot},
+                                  "p": {"v": "confirm", "shape": "丈", "level": "human"}}}}
+    f.write_text(json.dumps(row(1, "8")) + "\n" + json.dumps(row(2, 8)) + "\n", encoding="utf-8")
+    assert sum(len(v) for v in decision_events_by_batch(tmp_path, [f]).values()) == 2
+    f.write_text(json.dumps(row(1, 8)) + "\n" + json.dumps(row(2, "8a")) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"evt_b_000002.*05\.jsonl 第 2 行.*'8a'"):
+        decision_events_by_batch(tmp_path, [f])

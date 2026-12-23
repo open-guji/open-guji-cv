@@ -717,6 +717,7 @@ def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = Non
                 _count_twin(row, names, stats)
                 continue
             e = row_to_event_dict(row)
+            _check_target_or_raise(e, f)
             if hold and _is_web_ballot(row) and _hold_blocks(hold, str((e.get("target") or {}).get("key") or ""), e.get("ts")) and (e.get("payload") or {}).get("level") == "human":
                 # 名单点名的格：网站读者票即使册名已是规范名（历史行改名后）也不读，保刻形（名单只在认名时查会在改名后失效）
                 _count_held_ballot(e, stats)
@@ -729,6 +730,28 @@ def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = Non
     for v in out.values():
         v.sort(key=lambda fe: (fe[1].get("seq") or 0, fe[1]["id"]))
     return out
+
+
+def _check_target_or_raise(e: dict, path: Path) -> None:
+    """读回的决定行格位（target.page／col／slot）不是整数（"8a" 之类）→ 先报**事件号、文件名、行号**再抛，不等 `Event` 校验只报字段错
+    （CV0 2026-12-23，后汉书 sanshi-gold-1222）。校验口径与 `EventTarget`（int 或空，纯数字字符串照旧放过）一致，不放宽也不收紧。"""
+    t = e.get("target") or {}
+    bad = [k for k in ("page", "col", "slot") if t.get(k) is not None and not isinstance(t.get(k), int)
+           and not (isinstance(t.get(k), str) and t[k].strip().lstrip("+-").isdigit())]
+    if not bad:
+        return
+    eid = e.get("id")
+    line = None
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for i, ln in enumerate(fh, 1):
+                if eid and f'"{eid}"' in ln:
+                    line = i
+                    break
+    except OSError:
+        pass
+    raise ValueError(f"决定行格位不是整数：事件 {eid}，文件 {path}" + (f" 第 {line} 行" if line else "")
+                     + "：" + "、".join(f"target.{k}={t[k]!r}" for k in bad) + "（半格写在格键里，slot 只写整数）")
 
 
 def decision_events_by_file_name(feedback_root: Path, files: list[Path] | None = None) -> dict[str, list[tuple[Path, dict]]]:
