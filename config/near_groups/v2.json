@@ -25,8 +25,8 @@
  "n_pair_groups": 1121,
  "n_pairs": 1262,
  "n_by_type": {
-  "near": 459,
-  "variant": 854
+  "near": 460,
+  "variant": 853
  },
  "n_groups_by_src": {
   "font": 68,
@@ -44,10 +44,10 @@
   "shape": 678
  },
  "n_pairs_by_class": {
-  "same": 612,
+  "same": 611,
   "one": 187,
   "related": 61,
-  "veto": 81,
+  "veto": 82,
   "none": 321
  },
  "n_pairs_by_scope": {
@@ -38813,11 +38813,11 @@
     "潁頴": {
      "core": false,
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "hydzd"
       ],
-      "human": "V",
+      "human": "C",
       "other": [
        "related",
        "variant?"
@@ -38838,7 +38838,7 @@
    "src": [
     "near_groups"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:潛潜": {
    "chars": [
