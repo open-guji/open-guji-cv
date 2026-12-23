@@ -58,31 +58,41 @@ def _write(p: Path, text: str) -> Path:
 
 def test_traditional_ref_keeps_original_path(tmp_path):
     f = _write(tmp_path / "a.txt", "天地玄黃" * 200 + SIMP[:3])     # 简体占比远低于阈值
+    assert rs.resolve_ref_file(f, {"script": "auto"}) == f
     assert rs.resolve_ref_file(f) == f
+
+
+def test_default_is_off(tmp_path):
+    f = _write(tmp_path / "z.txt", "国进穷优" * 50)           # 缺省关：全简体本也不转
+    assert rs.resolve_ref_file(f) == f
+    assert rs.resolve_ref_file(f, {"file": "z.txt"}) == f
 
 
 def test_simplified_ref_converted_to_copy(tmp_path):
     src = "天地玄黄，国进穷优" * 100
     f = _write(tmp_path / "b.txt", src)
-    g = rs.resolve_ref_file(f)
+    g = rs.resolve_ref_file(f, {"script": "auto"})
     assert g != f and g.name.endswith("b.txt")
     out = g.read_text(encoding="utf-8")
     assert len(out) == len(src) and "國進窮優" in out
     assert f.read_text(encoding="utf-8") == src, "不许改原文件（语料库目录里的文件会被推上中心库）"
     assert Path(tempfile.gettempdir()) in g.parents
-    assert rs.resolve_ref_file(f) == g              # 同内容同表→同一份副本
+    assert rs.resolve_ref_file(f, {"script": "auto"}) == g              # 同内容同表→同一份副本
 
 
 def test_switches(tmp_path, monkeypatch):
     src = "国进穷优" * 50
     f = _write(tmp_path / "c.txt", src)
     assert rs.resolve_ref_file(f, {"file": "c.txt", "script": "off"}) == f
+    assert rs.resolve_ref_file(f, {"file": "c.txt", "script": "auto"}) != f
+    assert rs.resolve_ref_file(f) == f              # 缺省关
+    monkeypatch.setenv("GUJI_REF_SCRIPT", "auto")   # 环境变量全局开
     assert rs.resolve_ref_file(f) != f
     monkeypatch.setenv("GUJI_REF_SCRIPT", "off")
-    assert rs.resolve_ref_file(f) == f
+    assert rs.resolve_ref_file(f, {"file": "c.txt", "script": "auto"}) == f
     monkeypatch.delenv("GUJI_REF_SCRIPT")
     t = _write(tmp_path / "d.txt", "天地玄黃" * 100 + "国")      # 占比不够，但条目写 trad 强制转
-    assert rs.resolve_ref_file(t) == t
+    assert rs.resolve_ref_file(t, {"file": "d.txt", "script": "auto"}) == t
     assert rs.resolve_ref_file(t, {"file": "d.txt", "script": "trad"}) != t
 
 
@@ -95,6 +105,6 @@ def test_reference_path_uses_corpus_path(tmp_path, monkeypatch):
     import open_guji_cv.core.workspace as ws
     f = _write(tmp_path / "e.txt", "国进穷优" * 50)
     monkeypatch.setattr(ws, "corpus_path", lambda name: tmp_path / name)
-    g = rs.reference_path({"file": "e.txt"})
+    g = rs.reference_path({"file": "e.txt", "script": "auto"})
     assert g != f and g.read_text(encoding="utf-8").startswith("國進窮優")
-    assert rs.reference_path("e.txt") == g
+    assert rs.reference_path({"file": "e.txt"}) == f and rs.reference_path("e.txt") == f   # 缺省关
