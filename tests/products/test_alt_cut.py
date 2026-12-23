@@ -387,6 +387,9 @@ def test_model_alt_text_page_keeps_matched_ink_and_one_to_one():
     E, R = "equal", "replace"
     assert pick([E, R, R, E], [E, E, R], (chars(4), chars(3))) == "model_dropped:b:1:3:4"
     assert pick([E, R, R, None], [E, E, R], (chars(4), chars(3))) == [3]
+    gap = chars(4)                                                          # 夹在中间的墨（两行小注的头一对）没对上也不许漏
+    gap.columns[0].chars = [r for i, r in enumerate(gap.columns[0].chars) if i != 1]
+    assert pick([E, None, R, R], [E, E, E], (chars(4), gap)) == "model_dropped:b:1:3:2"
     assert pick([E, R, E], [E, E, None, E]) == "model_loose:b:1:3:3"        # 一字劈两格，别处碰巧多认对一个
     assert pick([E, None, E], [E, E, None, E]) == [3]                       # 现行自己就有没对上的格，不受这道限制
     assert pick([E, R, E], [E, E, E]) == [3]

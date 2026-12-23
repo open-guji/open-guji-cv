@@ -236,6 +236,16 @@ def _dropped_cells(chars_main, chars_alt, col: int) -> list[str]:
     return [i for i, y0, y1 in rows(chars_main) if 2 * sum(max(0.0, min(y1, b) - max(y0, a)) for a, b in spans) < y1 - y0]
 
 
+def _between(chars_main, chars_alt, col: int) -> set[str]:
+    """主切法里上面、下面都还有模型字格的格 id（中线在模型头尾两个字格之间）。"""
+    a, b = ([(r.id, r.bbox_page[1], r.bbox_page[3]) for c in (getattr(ch, "columns", None) or []) if c.col == col for r in c.chars
+             if getattr(r, "cell_type", None) == "char" and getattr(r, "bbox_page", None)] for ch in (chars_main, chars_alt))
+    if not b:
+        return set()
+    top, bot = min(y1 for _i, _y, y1 in b), max(y0 for _i, y0, _y in b)
+    return {i for i, y0, y1 in a if top < (y0 + y1) / 2 < bot}
+
+
 def _same_cut(chars_main, chars_alt, col: int) -> bool:
     """两份切法这一列切的是同一批字：字格一样多，且每格都有自己那一格框重合 ≥ `MODEL_HUMAN_IOU`（一对一，不看格号）。
     边线差几个像素不算两种切法，换过去只会让框变了的格重新退审。取不到框当不一样。"""
@@ -611,7 +621,7 @@ def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, cha
     `model_cols` 里的列（模型切的备选）不走上面这些门槛，只按 `_model_col_wins` 裁；两份切的是同一批字就不换（`_same_cut`）；且不许在现行空白处出字格（`_on_blank`）、
     不许有没墨的字格（`_phantom_cells`）、
     人裁格一个都不许丢（`_human_lost`）。不许把现行已相合的两个字并成一格（`_swallowed_cells`）；
-    不许漏掉现行有墨的格（`_dropped_cells`：坐标对位的页一格都不许漏，逐字对齐的页管已和整理本相合的字）；
+    不许漏掉现行有墨的格（`_dropped_cells`：坐标对位的页一格都不许漏，逐字对齐的页管已和整理本相合的字、和夹在模型字格中间的墨）；
     现行一字一格全对上时，不许多出没对上的格（`_loose_cells`）；
     `libs`＝主切法、备选两份的 glyph_match，只给这种页裁模型列用。
     `trace`（只给日志用，不影响结果）：传一个 list 就逐列追加 (列, 结局, 主遍待审, 备选遍待审)，结局是 pick／哪一道门槛拦下。"""
@@ -641,9 +651,10 @@ def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_a
                 win, why = False, f"model_phantom:{','.join(bad)}"
             if win and (bad := _dropped_cells(chars_main, chars_alt, col)):
                 # 坐标对位的页：整理本没有的字，漏了也不扣分（后汉书 22:133:7 列首「如」），漏一格就不换；
-                # 逐字对齐的页：现行多出的框线渣本来就该漏，只管已和整理本相合的字（全上古文 008:168:13 列尾「一」）
+                # 逐字对齐的页：现行多出的框线渣本来就该漏，只管已和整理本相合的字（全上古文 008:168:13 列尾「一」），
+                # 和夹在模型字格中间的墨（020:27:4 两行小注的头一对「引□」）：框线渣只在列两端
                 if not _by_coord(ref_alt, col):
-                    keep = _ref_hits(ref_main, col, None, False)
+                    keep = _ref_hits(ref_main, col, None, False) | _between(chars_main, chars_alt, col)
                     bad = [i for i in bad if i in keep]
                 if bad:
                     win, why = False, f"model_dropped:{','.join(bad)}"
