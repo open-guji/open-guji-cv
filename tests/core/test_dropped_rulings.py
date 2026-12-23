@@ -31,9 +31,10 @@ def test_reports_only_uncovered_human_rulings(tmp_path):
         _ev("ai", "01:3:1:4", 2, level="ai"),                         # 不是人裁
         _ev("otherbook", "02:3:1:1", 2),
     ])
-    assert [d["id"] for d in dropped_rulings("01", fb)] == ["lost"]
+    dangling, covered = dropped_rulings("01", fb)
+    assert [d["id"] for d in dangling] == ["lost"] and covered == 2
 
 
 def test_no_gate_no_report(tmp_path):
     fb = _write(tmp_path, [_ev("lost", "01:3:1:1", 2)], yaml="title: x\n")
-    assert dropped_rulings("01", fb) == []
+    assert dropped_rulings("01", fb) == ([], 0)
