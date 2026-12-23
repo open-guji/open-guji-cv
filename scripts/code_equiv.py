@@ -134,6 +134,18 @@ def cmd_check(args) -> int:
         if d.is_dir() and not dst.exists():
             dst.parent.mkdir(exist_ok=True)
             dst.symlink_to(d)
+    # 同理：fonts/ 下 R2 取回的自由字体文件、corpus/external/ 也不进 git。基线检出里缺它们，向量包规格（含字体指纹）对不上，
+    # glyph_candidate 的 `model` 字段会是 `+nopack` 而不是 `+emb-…`，产物就「不等价」（CV3 12-23 开关清理时遇到）。
+    for rel in ("corpus/external",):
+        src, dst = ROOT / rel, base_tree / rel
+        if src.is_dir() and not dst.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.symlink_to(src)
+    for f in (ROOT / "fonts").rglob("*") if (ROOT / "fonts").is_dir() else ():
+        dst = base_tree / f.relative_to(ROOT)
+        if f.is_file() and not dst.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.symlink_to(f)
     try:
         rcs = {}
         for name, code_root in (("old", base_tree), ("new", ROOT)):

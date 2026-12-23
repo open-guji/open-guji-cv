@@ -29,14 +29,12 @@ from ..core.step import RunContext, Step, register_step
 from ..products.kinds.page_survey import PageSurvey
 
 #: >1.3× 或 <0.7× 本册中位数才算异常——口径与整理团队 `page_survey.py` 一致，
-#: 改这两个数会让全书判据跟着漂，所以放进 Params 而不是硬编码常量。
+#: 12-23 开关清理：全库没有一册改过，从 Params 字段收成常量（退役键见 `core/retired_params.py`，指纹逐位不变）。
 RATIO_HIGH_DEFAULT = 1.3
 RATIO_LOW_DEFAULT = 0.7
 
 
 class PageSurveyParams(BaseModel):
-    ratio_high: float = RATIO_HIGH_DEFAULT   # 宽或高超过本册中位数的这个倍数算异常（缺省 1.3）
-    ratio_low: float = RATIO_LOW_DEFAULT   # 宽或高低于本册中位数的这个倍数算异常（缺省 0.7）
     whitelist: dict[int, str] = Field(default_factory=dict)
     """页号 → 白名单理由（如「卷端双叶横拼，确认无正文」）。**必须写理由**，
     空字符串不算数——`run_page` 会直接把空理由当成没配（见下）。命中白名单的页
@@ -121,7 +119,7 @@ class PageSurveyStep(Step):
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: PageSurveyParams = ctx.params_for(self)  # type: ignore[assignment]
-        rows = survey_book(ctx.book, ctx.book.all_pages(), p.ratio_high, p.ratio_low)
+        rows = survey_book(ctx.book, ctx.book.all_pages(), RATIO_HIGH_DEFAULT, RATIO_LOW_DEFAULT)
         row = next((r for r in rows if r.page == page), None)
         if row is None:
             # 样本太少测不出中位数，或这一页读不到尺寸——不当异常，只是没判据。
