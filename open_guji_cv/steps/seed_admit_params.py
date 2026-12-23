@@ -1137,6 +1137,10 @@ class SeedAdmitParams(BaseModel):
     group_flow_variant_weak_margin: float = 0.10
     """字组放行的异体弱证据闸（CV4 2026-12-22，脉经1 1:5:6:12 原图刻「敘」被 group_flow 放成「叙」，ids 解分差仅 0.044；缺省 0.10＝开、对所有书生效，写 0 关；缺省值不进参数 dump／指纹）：
     `group_flow` 放行的格，放行字在组里另有登记异体伴字、整理本对位字≠放行字、且撑放行字的解法 margin 全 <本值 → 退回待审（疑问码 `iron_near_pair`，`evidence.iron_near_pair.weak_group=True`）。只收紧。"""
+    ref_only_hold: bool = True
+    """ref_only 刻例撑的库命中不当放行依据（CV4 2026-12-23，CV3 自动入库同组异体口径；缺省开、缺省不进参数 dump，写 false 才进）。
+    glyph_match 记录的 `cand_ref_only`（候选里命中的刻例全是 ref_only 的字）里的字，经库首位一类通道（match_ref／match_replace／witness3／rare_ref…）放行的，退回待审（疑问码 `ref_simplified`，
+    `evidence.ref_simplified.via="ref_only"`）。只收紧：放→审，不改字、不新放行；没有 `cand_ref_only` 的产物整套不动。"""
     ref_conv_hold: bool = True
     """转繁整理本的字要有第二路证据（CV4 2026-12-23，用户 12-22「不区分简繁、按形近字组、刻什么形写什么形」；缺省**开**，缺省不进参数 dump，写 false 才进）。
     只管**转繁转出来的字位**（对位产物 `AlignRec.conv`，册配置 `references[].script` 开了转繁才有；没转繁的册、没转过的位整套不动）：转繁只让简体整理本能和图上的格对上（对位），
