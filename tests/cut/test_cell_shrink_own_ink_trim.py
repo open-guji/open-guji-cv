@@ -1,7 +1,7 @@
 """cell_shrink.own_ink_trim：整块连通墨判归属，只抹探进框的邻字细笔画，只收被抹的墨探出的那几边。"""
 import numpy as np
 
-from open_guji_cv.steps.cell_shrink import CellShrinkParams, _column_comps, _own_ink_trim
+from open_guji_cv.steps.cell_shrink import OWN_INK_TRIM, CellShrinkParams, _column_comps, _own_ink_trim
 
 
 class _Cell:
@@ -24,7 +24,8 @@ def _img():
 
 
 def test_default_on():
-    assert CellShrinkParams().own_ink_trim is True
+    assert OWN_INK_TRIM is True                         # 已收成代码常量（开关清理 12-23）
+    assert "own_ink_trim" not in CellShrinkParams().model_dump()
 
 
 def test_drops_neighbor_stroke_and_only_shrinks_touched_side():
