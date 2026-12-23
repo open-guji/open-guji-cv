@@ -573,6 +573,14 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
             and r.verdict != "same" and r.cov < p.ref_unsure_min_cov):
         ok, channel = False, None
         doubts.append("ref_unsure_cov")
+    # 异体放行库判 unsure 不放（CV4 12-23，全上古文 008／020 换包核对：ref_lib／context 放库里的异体字、整理本才是刻的字——
+    # 霍→靃、眾→衆、壽→夀、隱→隠、歷→厯，两册能判的 20 格全错；库分都在 0.91–0.95、verdict unsure）。
+    # 放行字≠整理本字、两字语义同（异体）、库判不是 same，只管 ref_lib／context 两条通道；match_ref 放的是整理本字本身，不在这里。
+    # 不加开关：本机 8 本旧包（后汉书、汉书、康熙、脉经、三国志）同条件只有 26 格／46 万放行，见 ai-team domain/CV/CV4/换包核对复核-008-020-1223。
+    if (ok and channel in ("ref_lib", "context") and align_char and char and char != align_char
+            and r.verdict != "same" and vm_here.semantic(char) == vm_here.semantic(align_char)):
+        ok, channel = False, None
+        doubts.append("ref_lib_variant_unsure")
     # 纯文意字对不自动放（`pure_meaning_pairs`）：放行了也改回待审；后面铁证分支也看这条。
     if p.pure_meaning_pairs and _pure_pair_cell(p.pure_meaning_pairs, align_char, r.candidates):
         doubts.append("pure_meaning_pair")

@@ -40,7 +40,7 @@ def _write_align(ctx, *, align_char: str, align_op: str = "replace"):
 
 
 def _run(tmp_path, monkeypatch, *, lib_char: str, align_char: str,
-         book=None, params: dict | None = None):
+         book=None, params: dict | None = None, verdict: str = "unsure"):
     """摆一格「库候选 lib_char，整理本给 align_char」的证据 → 跑 C1。
 
     cov/wmax 照录 `bxgb:52:11:15` 的真实数字（R 形近溯源 done 单），这样测出来的
@@ -49,7 +49,7 @@ def _run(tmp_path, monkeypatch, *, lib_char: str, align_char: str,
     ctx = make_ctx(tmp_path, book or make_book(BOOK), monkeypatch=monkeypatch)
     write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(
         PAGE, BOOK, col=COL, recs=[
-            dict(slot=SLOT, verdict="unsure", cov=0.9443, wmax=25.81,
+            dict(slot=SLOT, verdict=verdict, cov=0.9443, wmax=25.81,
                  candidates=_candidates(lib_char)),
         ]))
     _write_align(ctx, align_char=align_char)
@@ -91,7 +91,9 @@ def test_untrusted_variant_is_blocked(tmp_path, monkeypatch):
 # ── 2. 可信边照放 ────────────────────────────────────────────────
 
 def test_bidirectional_variant_is_admitted(tmp_path, monkeypatch):
-    """关系层两个方向都登记（双向）→ 可信边，即便 margin 不过线也放行。
+    """关系层两个方向都登记（双向）→ 可信边，即便 margin 不过线也放行——**库判 same 时**。
+    库判 unsure 的改送审（CV4 12-23，`ref_lib_variant_unsure`，见 test_seed_admit_ref_lib_variant_unsure.py）：
+    全上古文 008／020 里这类放库里异体字的格能判的 20 格全错。本测试把库判改成 same，守住「可信边照放」。
 
     用真实字对 `彝`/`彞`（vol03 快照实测的另一条 `ref_lib` 变体放行，见 done 单）：
     `vmap.semantic('彝')==vmap.semantic('彞')=='彝'`，`regulars_of` 两个方向都有
@@ -100,18 +102,21 @@ def test_bidirectional_variant_is_admitted(tmp_path, monkeypatch):
     """
     sa = _run(tmp_path, monkeypatch, lib_char="彝", align_char="彞")
     r = _rec(sa)
+    assert r.admit is False and "ref_lib_variant_unsure" in r.doubts       # 库 unsure：不放
+    sa = _run(tmp_path / "same", monkeypatch, lib_char="彝", align_char="彞", verdict="same")
+    r = _rec(sa)
     assert r.admit is True and r.channel == "ref_lib" and r.char == "彝"
     assert "ref_lib_variant" not in r.doubts
 
 
 def test_margin_over_threshold_is_admitted(tmp_path, monkeypatch):
-    """边不可信，但 Step6 margin 过线（复用 context_margin）也放行。"""
+    """边不可信，但 Step6 margin 过线（复用 context_margin）也放行——库判 same 时；库判 unsure 的改送审（CV4 12-23）。"""
     from open_guji_cv.products.kinds.recog import ColumnDecision, DecisionRec, PageDecision
     monkeypatch.setattr("open_guji_cv.variants.regulars_of", lambda ch, sources=None: [])
     ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
     write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(
         PAGE, BOOK, col=COL, recs=[
-            dict(slot=SLOT, verdict="unsure", cov=0.9443, wmax=25.81,
+            dict(slot=SLOT, verdict="same", cov=0.9443, wmax=25.81,
                  candidates=_candidates("變")),
         ]))
     _write_align(ctx, align_char="𠮓")
