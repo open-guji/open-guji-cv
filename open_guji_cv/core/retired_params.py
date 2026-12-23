@@ -123,3 +123,54 @@ def problems() -> list[str]:
             if len(owners) != 1:
                 out.append(f"{key}：参数类型被 {owners} 共用，算指纹时分不出是哪一步，不能登 always")
     return out
+
+
+# ── CV2 自由版式三步（分支 cv2/retire-free-layout，开关清理 12-23）──
+_FL = "开关清理 12-23（CV2）：全库 25 册自由版式没有一册改过，收成 steps/{}.py 里的代码常量（ai-team domain/CV/A22/开关清理-1223/）"
+RETIRED.update({
+    "column_trace.bg_win": Retired(51, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.break_frac": Retired(0.5, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.break_inset": Retired(8, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.grid_bridge": Retired(41, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.grid_center": Retired(0.5, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.grid_cover": Retired(1.0, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.grid_cross": Retired(2.0, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.grid_dash": Retired(11, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.grid_line_bonus": Retired(3.0, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.grid_reg": Retired(4.0, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.grid_rule_min": Retired(0.65, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.grid_seam_band": Retired(0.15, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.grid_snap": Retired(0.3, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.ink_ratio": Retired(0.72, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.min_speck": Retired(15, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.pitch_max": Retired(300, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.pitch_min": Retired(80, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.ruled_cover": Retired(3.0, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.ruled_reg": Retired(4.0, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.sample_step": Retired(4, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.seam_band": Retired(0.18, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.spine_margin": Retired(150, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.grid": Retired(True, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.grid_fixed_ends": Retired(True, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.pitch_prior": Retired(None, "always", "1.8", "0.12.19", _FL.format("column_trace")),
+    "column_trace.ruled_width": Retired([0.5, 1.2], "always", "1.8", "0.12.19", _FL.format("column_trace")),
+})
+RETIRED.update({
+    "cell_cut.bg_win": Retired(51, "always", "1.5", "0.12.19", _FL.format("cell_cut")),
+    "cell_cut.big_ratio": Retired(1.45, "always", "1.5", "0.12.19", _FL.format("cell_cut")),
+    "cell_cut.break_pad": Retired(6, "always", "1.5", "0.12.19", _FL.format("cell_cut")),
+    "cell_cut.edge_band": Retired(25, "always", "1.5", "0.12.19", _FL.format("cell_cut")),
+    "cell_cut.edge_line": Retired(150, "always", "1.5", "0.12.19", _FL.format("cell_cut")),
+    "cell_cut.ink_ratio": Retired(0.72, "always", "1.5", "0.12.19", _FL.format("cell_cut")),
+    "cell_cut.min_speck": Retired(15, "always", "1.5", "0.12.19", _FL.format("cell_cut")),
+    "cell_cut.mixed_below": Retired(0.5, "always", "1.5", "0.12.19", _FL.format("cell_cut")),
+    "cell_cut.use_ocr": Retired(True, "always", "1.5", "0.12.19", _FL.format("cell_cut")),
+})
+RETIRED.update({
+    "free_to_cells.bg_win": Retired(51, "always", "1.0", "0.12.19", _FL.format("free_to_cells")),
+    "free_to_cells.break_pad": Retired(6, "always", "1.0", "0.12.19", _FL.format("free_to_cells")),
+    "free_to_cells.edge_band": Retired(25, "always", "1.0", "0.12.19", _FL.format("free_to_cells")),
+    "free_to_cells.edge_line": Retired(150, "always", "1.0", "0.12.19", _FL.format("free_to_cells")),
+    "free_to_cells.ink_ratio": Retired(0.72, "always", "1.0", "0.12.19", _FL.format("free_to_cells")),
+    "free_to_cells.pad": Retired(2, "always", "1.0", "0.12.19", _FL.format("free_to_cells")),
+})

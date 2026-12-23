@@ -37,14 +37,17 @@ from ._warpmap import ColumnMapper
 SUB = {"jiazhu_a": "a", "jiazhu_b": "b"}
 
 
+#: 开关清理 12-23（CV2）：下面这些原是 `FreeToCellsParams` 字段，全库没有一册改过，收成代码常量；退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+BG_WIN = 51   # 局部背景中值窗口（px），同 cell_cut
+BREAK_PAD = 6   # ruled 块界栏（横、竖）的墨往外胖这么多再抹白
+EDGE_BAND = 25   # 列上下两端这么高内的长横墨（分栏线、框线）抹白
+EDGE_LINE = 150   # 横墨连续这么长才算线（px）
+INK_RATIO = 0.72   # 灰度／局部背景 < 此比值算墨，同 cell_cut
+PAD = 2   # 列图在左右缝外各留几 px（= `free_cells.straighten` 的 pad）
+
+
 class FreeToCellsParams(BaseModel):
     # 列图清理，缺省与 `cell_cut` 的同名参数相同（两边切字看到的墨要一致；某书改了 cell_cut 的，这里跟着写）
-    bg_win: int = 51               # 局部背景中值窗口（px），同 cell_cut
-    ink_ratio: float = 0.72        # 灰度／局部背景 < 此比值算墨，同 cell_cut
-    break_pad: int = 6             # ruled 块界栏（横、竖）的墨往外胖这么多再抹白
-    edge_band: int = 25            # 列上下两端这么高内的长横墨（分栏线、框线）抹白
-    edge_line: int = 150           # 横墨连续这么长才算线（px）
-    pad: int = 2                   # 列图在左右缝外各留几 px（= `free_cells.straighten` 的 pad）
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只对 free 版式（幼學、字貫）有意义；占位法有已知代价（a/b 格数差≥2 的错位列真字被收窄），无金标，留 ZG 书层。**
     flat_blank: bool = False       # cell_cut 标的框线（rule_seg=-1）不丢，留在格位里改记 blank：格位界、a/b 配对一点不动，输出里没有这格（缺省关）
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只对 free 版式有意义；两种丢法择优会丢约 9 个真字（字貫 册3／册4 复测），无金标，不能通用开。**
@@ -53,23 +56,23 @@ class FreeToCellsParams(BaseModel):
 
 def _clean_mask(gray: np.ndarray, fc: FreeColumns, p: FreeToCellsParams) -> np.ndarray:
     """要抹白的像素（整页 bool）：ruled 块的界栏、长横墨。列端 `edge_band` 的限制在逐列裁时再加。"""
-    ink = ink_mask(gray, p.bg_win, p.ink_ratio)
-    hrules = cv2.dilate(cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_OPEN, np.ones((1, p.edge_line), np.uint8)),
+    ink = ink_mask(gray, BG_WIN, INK_RATIO)
+    hrules = cv2.dilate(cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_OPEN, np.ones((1, EDGE_LINE), np.uint8)),
                         np.ones((5, 1), np.uint8)) > 0
     rules = np.zeros_like(hrules)
     if any(b.n_source == "ruled" for b in fc.blocks):
-        k = 2 * p.break_pad + 1
-        rules = (cv2.dilate(rule_hlines(gray, p.bg_win), np.ones((k, 1), np.uint8))
-                 | cv2.dilate(rule_vlines(gray, p.bg_win), np.ones((1, k), np.uint8))) > 0
+        k = 2 * BREAK_PAD + 1
+        rules = (cv2.dilate(rule_hlines(gray, BG_WIN), np.ones((k, 1), np.uint8))
+                 | cv2.dilate(rule_vlines(gray, BG_WIN), np.ones((1, k), np.uint8))) > 0
     return hrules, rules
 
 
 def _column_image(gray, col: ColumnRec, W: int, ruled: set, hrules, rules, p: FreeToCellsParams):
     """一列 → (列图, xa, L, wc)。"""
     y0, y1 = int(col.y0), int(col.y1)
-    xa, _xb, L, R, wc = column_rows(col, W, p.pad)
+    xa, _xb, L, R, wc = column_rows(col, W, PAD)
     drop = np.zeros(gray.shape[:2], bool)
-    e = min(p.edge_band, (y1 - y0) // 4)
+    e = min(EDGE_BAND, (y1 - y0) // 4)
     for a, b in ((y0, y0 + e), (y1 - e, y1)):
         drop[a:b] |= hrules[a:b]
     if col.block in ruled:

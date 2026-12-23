@@ -32,36 +32,39 @@ from ..impl.free.free_columns import BlockColumns, ColumnSeams, block_columns, g
 from ..impl.free.free_rectify import rectify_gray
 
 
+#: 开关清理 12-23（CV2）：下面这些原是 `ColumnTraceParams` 字段，全库没有一册改过，收成代码常量；退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+BG_WIN = 51   # 局部背景中值窗口（px），见 impl/free/free_blocks.ink_mask
+BREAK_FRAC = 0.5   # 横界栏盖住列宽这么多才算断开处
+BREAK_INSET = 8   # 量横界栏时列两边各让进这么多（别量到竖界栏）
+GRID_BRIDGE = 41   # 再把这么长以内的断口接上
+GRID_CENTER = 0.5   # 正文网格：切线落在空白正中的奖励
+GRID_COVER = 1.0   # 网格外剩下的墨（按列计）的罚
+GRID_CROSS = 2.0   # 正文网格：切线劈开一个墨块（字、框）的罚（最多计 2 个；1.7 起 1→3 压过列宽均匀，1.8 回 2：3 会为躲小注让出一宽一窄两列，Sheldon 10-28 p13、p15 要均匀）
+GRID_DASH = 11   # 1.6 起：正文网格量竖线，短划长过这个就算（虚线界栏）
+GRID_LINE_BONUS = 3.0   # 细竖线（浅界行）处切线的奖励
+GRID_REG = 4.0   # 列宽偏离列距的罚（1.4 起 4→1，1.5 回 4：劈开墨块仍最重，但几条空缝之间按均匀挑，一列正好两行小字，Sheldon 10-28 p10、p11、p24）
+GRID_RULE_MIN = 0.65   # 正文网格：竖线盖住块高这么多才当界行（标题框边不算；1.6 起量虚线接上后的，0.8→0.65）
+GRID_SEAM_BAND = 0.15   # 内部切线变缝的幅度（× 列距；1.6 起 0.08→0.15：列内有残余弯曲，小字压到直线上要绕得开，Sheldon 10-28 p17）
+GRID_SNAP = 0.3   # 有界栏的块：切线旁 ± 这么多列距内顺着竖线像素找界栏（1.7 起 0.15→0.3，逐条跟线）
+INK_RATIO = 0.72   # 灰度／局部背景 < 此比值算墨
+MIN_SPECK = 15   # 面积小于此的墨点先去掉
+PITCH_MAX = 300   # 列距搜索上限（px，原图尺度）
+PITCH_MIN = 80   # 列距搜索范围（px，原图尺度）
+RULED_COVER = 3.0   # ruled 块网格外漏墨的罚（标题列墨少，罚轻了会被丢在网格外）
+RULED_REG = 4.0   # ruled 块列宽偏离列距的罚
+SAMPLE_STEP = 4   # 缝落盘的采样行距
+SEAM_BAND = 0.18   # 变缝能偏离直线的幅度（× 列宽）
+SPINE_MARGIN = 150   # 版心线没探到时，书脊一侧这么宽的墨不要求被网格盖住
+GRID = True   # 有列距先验或人标列数时走等宽网格
+GRID_FIXED_ENDS = True   # 网格两端就是块边（版心线没探到、块贴书脊那侧时仍浮动）
+PITCH_PRIOR = None   # 全册列距先验（px）；人标的 pitch 优先
+RULED_WIDTH = (0.5, 1.2)   # ruled 块的列宽上下限（× 列距）
+
+
 class ColumnTraceParams(BaseModel):
-    bg_win: int = 51               # 局部背景中值窗口（px），见 impl/free/free_blocks.ink_mask
-    ink_ratio: float = 0.72        # 灰度／局部背景 < 此比值算墨
-    pitch_min: int = 80            # 列距搜索范围（px，原图尺度）
-    pitch_max: int = 300           # 列距搜索上限（px，原图尺度）
-    seam_band: float = 0.18        # 变缝能偏离直线的幅度（× 列宽）
-    sample_step: int = 4           # 缝落盘的采样行距
-    min_speck: int = 15            # 面积小于此的墨点先去掉
-    pitch_prior: float | None = None   # 全册列距先验（px）；人标的 pitch 优先
-    grid: bool = True              # 有列距先验或人标列数时走等宽网格
-    grid_reg: float = 4.0          # 列宽偏离列距的罚（1.4 起 4→1，1.5 回 4：劈开墨块仍最重，但几条空缝之间按均匀挑，一列正好两行小字，Sheldon 10-28 p10、p11、p24）
-    grid_cover: float = 1.0        # 网格外剩下的墨（按列计）的罚
-    grid_line_bonus: float = 3.0   # 细竖线（浅界行）处切线的奖励
-    grid_seam_band: float = 0.15   # 内部切线变缝的幅度（× 列距；1.6 起 0.08→0.15：列内有残余弯曲，小字压到直线上要绕得开，Sheldon 10-28 p17）
-    spine_margin: int = 150        # 版心线没探到时，书脊一侧这么宽的墨不要求被网格盖住
-    ruled_width: tuple[float, float] = (0.5, 1.2)   # ruled 块的列宽上下限（× 列距）
-    ruled_reg: float = 4.0         # ruled 块列宽偏离列距的罚
-    ruled_cover: float = 3.0       # ruled 块网格外漏墨的罚（标题列墨少，罚轻了会被丢在网格外）
-    break_frac: float = 0.5        # 横界栏盖住列宽这么多才算断开处
-    break_inset: int = 8           # 量横界栏时列两边各让进这么多（别量到竖界栏）
-    grid_fixed_ends: bool = True   # 网格两端就是块边（版心线没探到、块贴书脊那侧时仍浮动）
     grid_fixed_tol: float | None = None   # 给了列距和列数，块宽 ÷ 列数偏离列距超过这么多（× 列距）就不钉两端（缺省 None＝照旧钉）
-    grid_cross: float = 2.0        # 正文网格：切线劈开一个墨块（字、框）的罚（最多计 2 个；1.7 起 1→3 压过列宽均匀，1.8 回 2：3 会为躲小注让出一宽一窄两列，Sheldon 10-28 p13、p15 要均匀）
-    grid_center: float = 0.5       # 正文网格：切线落在空白正中的奖励
     grid_snap_gap: float | None = None   # 缺省关。网格切线（内部）挪到 ± 这么多列距内最空的字线缝上（块框比 列数×列距 宽、留白被摊进各列窗时，窗边会落进字线里；字貫册10 约 19% 窗边偏 >0.1 列距）；建议 0.2
     grid_width: tuple[float, float] = (0.6, 1.5)   # 正文网格列宽上下限（× 列距；标题框列宽、两行小注列窄）
-    grid_rule_min: float = 0.65    # 正文网格：竖线盖住块高这么多才当界行（标题框边不算；1.6 起量虚线接上后的，0.8→0.65）
-    grid_dash: int = 11            # 1.6 起：正文网格量竖线，短划长过这个就算（虚线界栏）
-    grid_bridge: int = 41          # 再把这么长以内的断口接上
-    grid_snap: float = 0.3         # 有界栏的块：切线旁 ± 这么多列距内顺着竖线像素找界栏（1.7 起 0.15→0.3，逐条跟线）
 
     @model_serializer(mode="wrap")
     def _drop_off_switches(self, handler):
@@ -91,7 +94,7 @@ class ColumnTraceStep(Step):
             return {"free_columns": out}
         W = lb.width
         gray = rectify_gray(ctx.raw_page(page), lb.warp)
-        ink = drop_specks(ink_mask(gray, p.bg_win, p.ink_ratio), p.min_speck)
+        ink = drop_specks(ink_mask(gray, BG_WIN, INK_RATIO), MIN_SPECK)
         lines = glines = hrules = None
         boxes = {b.index: tuple(int(round(v)) for v in bbox_tr_to_tl(b.box, W)) for b in todo}
         found: dict[int, tuple[BlockColumns, bool]] = {}
@@ -100,14 +103,14 @@ class ColumnTraceStep(Step):
 
         def grid(sub, ln, rl, pitch, n):
             # 块宽 ÷ 列数与人给的列距差得多：块两侧带着留白，两端钉死在块边会把留白摊进靠边的几列（大字头页列缝被拉歪）
-            fixed = p.grid_fixed_ends and spine is None
+            fixed = GRID_FIXED_ENDS and spine is None
             if fixed and p.grid_fixed_tol is not None and pitch and n and abs(sub.shape[1] / n - pitch) > p.grid_fixed_tol * pitch:
                 fixed = False
-            return grid_columns(sub, ln, rules=rl, pitch=pitch, n=n, spine=spine, spine_margin=p.spine_margin,
-                                line_bonus=p.grid_line_bonus, reg=p.grid_reg, cover=p.grid_cover,
-                                seam_band=p.grid_seam_band, width=p.grid_width, rule_min=p.grid_rule_min,
+            return grid_columns(sub, ln, rules=rl, pitch=pitch, n=n, spine=spine, spine_margin=SPINE_MARGIN,
+                                line_bonus=GRID_LINE_BONUS, reg=GRID_REG, cover=GRID_COVER,
+                                seam_band=GRID_SEAM_BAND, width=p.grid_width, rule_min=GRID_RULE_MIN,
                                 fixed_ends=fixed,
-                                cross=p.grid_cross, center=p.grid_center, snap=p.grid_snap, snap_gap=p.grid_snap_gap)
+                                cross=GRID_CROSS, center=GRID_CENTER, snap=GRID_SNAP, snap_gap=p.grid_snap_gap)
 
         for b in todo:
             if b.index in found:
@@ -117,23 +120,23 @@ class ColumnTraceStep(Step):
             sub = ink[y0:y1, x0:x1]
             if sub.size == 0 or not sub.any():
                 continue
-            pitch = b.pitch_hint or p.pitch_prior
+            pitch = b.pitch_hint or PITCH_PRIOR
             # ruled：人给的列数只当列距的来源（列宽不齐，硬给 n 列会切进别的列）；列距、列数都没有就照常自估
             ruled_pitch = pitch or ((x1 - x0) / b.cols_hint if b.cols_hint else None)
             ruled = b.ruled and ruled_pitch is not None
             if ruled:
                 if lines is None:
-                    lines = thin_vlines(gray, p.bg_win)
+                    lines = thin_vlines(gray, BG_WIN)
                 if hrules is None:
-                    hrules = rule_hlines(gray, p.bg_win)
+                    hrules = rule_hlines(gray, BG_WIN)
                 bc = grid_columns(sub, lines[y0:y1, x0:x1], pitch=ruled_pitch, n=None,
-                                  line_bonus=p.grid_line_bonus, reg=p.ruled_reg, cover=p.ruled_cover,
-                                  seam_band=p.grid_seam_band, width=p.ruled_width)
+                                  line_bonus=GRID_LINE_BONUS, reg=RULED_REG, cover=RULED_COVER,
+                                  seam_band=GRID_SEAM_BAND, width=RULED_WIDTH)
                 bc.n_source = "ruled"
-            elif p.grid and (pitch or b.cols_hint):
+            elif GRID and (pitch or b.cols_hint):
                 if glines is None:
-                    lines = thin_vlines(gray, p.bg_win) if lines is None else lines
-                    glines = thin_vlines(gray, p.bg_win, length=p.grid_dash, bridge=p.grid_bridge)
+                    lines = thin_vlines(gray, BG_WIN) if lines is None else lines
+                    glines = thin_vlines(gray, BG_WIN, length=GRID_DASH, bridge=GRID_BRIDGE)
                 grp = [g for g in todo if b.align and g.align == b.align and not g.ruled]
                 if len(grp) > 1:
                     # 同组摞起来拟合一套网格（左右取第一块的），再按行切回各块
@@ -150,8 +153,8 @@ class ColumnTraceStep(Step):
                 bc = grid(sub, lines[y0:y1, x0:x1], glines[y0:y1, x0:x1], pitch, b.cols_hint)
             else:
                 vr = [x_tr_to_tl(x, W) - x0 for x in b.vrules]
-                bc = block_columns(sub, b.cols_hint, vr, pitch_range=(p.pitch_min, p.pitch_max),
-                                   seam_band=p.seam_band)
+                bc = block_columns(sub, b.cols_hint, vr, pitch_range=(PITCH_MIN, PITCH_MAX),
+                                   seam_band=SEAM_BAND)
             found[b.index] = (bc, ruled)
 
         col_no = 0
@@ -163,16 +166,16 @@ class ColumnTraceStep(Step):
             x0, y0 = max(0, x0), max(0, y0)
             out.blocks.append(BlockColumnsRec(block=b.index, n=len(bc.columns), n_source=bc.n_source,
                                               alt_n=bc.alt_n, pitch=bc.pitch, shear=round(bc.shear, 5)))
-            rows = np.r_[np.arange(0, y1 - y0, p.sample_step), y1 - y0 - 1]
+            rows = np.r_[np.arange(0, y1 - y0, SAMPLE_STEP), y1 - y0 - 1]
             for c in bc.columns:                     # 已是右→左
                 col_no += 1
                 breaks: list[float] = []
                 if ruled:
                     cl, cr = int(np.median(c.left)) + x0, int(np.median(c.right)) + x0
-                    breaks = [float(y) for y in rule_breaks(hrules, cl + p.break_inset, cr - p.break_inset,
-                                                            y0, y1, frac=p.break_frac)]
+                    breaks = [float(y) for y in rule_breaks(hrules, cl + BREAK_INSET, cr - BREAK_INSET,
+                                                            y0, y1, frac=BREAK_FRAC)]
                 out.columns.append(ColumnRec(
-                    col=col_no, block=b.index, y0=float(y0), y1=float(y1), step=p.sample_step,
+                    col=col_no, block=b.index, y0=float(y0), y1=float(y1), step=SAMPLE_STEP,
                     right=[round(x_tl_to_tr(float(c.right[r] + x0), W), 1) for r in rows],
                     left=[round(x_tl_to_tr(float(c.left[r] + x0), W), 1) for r in rows], breaks=breaks))
         return {"free_columns": out}
