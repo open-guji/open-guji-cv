@@ -341,13 +341,12 @@ def test_model_alt_cell_on_blank_blocks_column():
     assert _pick_alt_cols([3], PageAdmit(page=1), PageAdmit(page=1), None, None, None, None, model_cols={3: ["2"]}) == []
 
 
-def test_model_alt_keeps_human_and_needs_glyph():
-    """模型切法换列的两道必有护栏：①主切法的人裁格在备选里要有框重合、同是人裁、同字的格，丢一个就不换；
-    ②换过的列里只靠整理本放行、字形库没独立认出同字的格退回待审，人裁与字形背书的不动。"""
+def test_model_alt_keeps_human_and_ink():
+    """模型切法换列的护栏：主切法的人裁格在备选里要有框重合、同是人裁、同字的格，丢一个就不换；字格里没墨也不换。"""
     from types import SimpleNamespace as NS
 
     from open_guji_cv.products.kinds.recog import AdmitRec, AlignRec, ColumnAdmit, PageAdmit, PageAlignRef
-    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols, model_ref_only_pass
+    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols
 
     def adm(ids, ch="human", char="甲"):
         return PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[
@@ -383,16 +382,53 @@ def test_model_alt_keeps_human_and_needs_glyph():
         ca.columns[0].chars[4].cell_type, ca.columns[0].chars[4].ink_ratio = kind, ink
         assert pick(adm(set()), adm(set()), ca) == want
 
-    res = PageAdmit(page=1, n_auto=4, n_review=0, columns=[ColumnAdmit(col=3, chars=[
-        AdmitRec(id=f"b:1:3:{i}", slot=i, admit=True, channel=c, provenance="human" if c == "human" else "align", char="甲")
-        for i, c in enumerate(("human", "match_ref", "witnesses_coord", "context"), 1)])])
-    gm = NS(columns=[NS(chars=[NS(id="b:1:3:3", candidates=[("甲", .9)]), NS(id="b:1:3:4", candidates=[("乙", .9)])])])
+
+def test_model_ref_only_needs_unchanged_box_or_human_exemplar(tmp_path):
+    """换过的模型切法列：框没变且主切法也放行同字的留；框变了的只认来源为人裁、不是本格自己的命中刻例，其余退回待审，
+    待审原因落已有的码（不是 unknown）。人裁不动，没换的列不动。"""
+    import json
+    import sqlite3
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, PageAdmit
+    from open_guji_cv.steps import char_decide_reasons as CR
+    from open_guji_cv.steps.seed_admit_altcut import model_ref_only_pass
+
+    db = tmp_path / "glyph.db"
+    with sqlite3.connect(db) as c:
+        c.execute("CREATE TABLE admissions (instance_id TEXT, provenance TEXT, evidence TEXT)")
+        c.executemany("INSERT INTO admissions VALUES (?,?,?)", [
+            ("b:9:1:1", "human", json.dumps({"level": "human"})), ("b:9:1:2", "auto", None),
+            ("b:9:1:3", "human", json.dumps({"level": "ai"})), ("b:9:1:4", "human", None)])
+
+    def rec(i, ch="match_ref", char="甲"):
+        return AdmitRec(id=f"b:1:3:{i}", slot=i, admit=True, channel=ch, provenance="human" if ch == "human" else "align", char=char)
+
+    def chars(ys):
+        return NS(columns=[NS(col=3, chars=[NS(slot=i, sub=None, bbox_page=(0, y, 90, y + 90)) for i, y in ys.items()])])
+    # 1 人裁；2 框没变；3 框没变但主切法放的是别的字；4–9 框变了：刻例来源 human／auto／ai／没记 level／本格自己／没命中
+    res = PageAdmit(page=1, n_auto=9, n_review=0, columns=[ColumnAdmit(col=3, chars=[rec(1, "human")] + [rec(i) for i in range(2, 10)])])
+    main = PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[rec(5), rec(6, char="乙")])])
+    hit = {4: "b:9:1:1", 5: "b:9:1:2", 6: "b:9:1:3", 7: "b:9:1:4", 8: "b:1:3:8", 9: None}
+    gm = NS(columns=[NS(col=3, chars=[NS(id=f"b:1:3:{i}", char="甲" if m else None, matched_id=m) for i, m in hit.items()])])
+    args = (gm, main, chars({5: 200, 6: 300}), chars({i: i * 100 + (40 if i > 3 else 2) for i in range(1, 10)}), str(db))
     ctx = NS(log=lambda m: None)
-    assert model_ref_only_pass(ctx, 1, res, {4}, gm) == 0
-    assert model_ref_only_pass(ctx, 1, res, {3}, gm) == 1
-    assert [r.admit for r in res.columns[0].chars] == [True, True, True, False]
-    ev = res.columns[0].chars[3].evidence
-    assert ev["model_ref_only"] == {"channel": "context", "lib_top": "乙"} and ev["demoted_from"]["by"] == "model_ref_only"
+    assert model_ref_only_pass(ctx, 1, res, {4}, *args) == 0
+    assert model_ref_only_pass(ctx, 1, res, {3}, *args) == 6
+    got = {r.slot: r for r in res.columns[0].chars}
+    assert [i for i, r in got.items() if r.admit] == [1, 2, 4]
+    assert [got[i].evidence["model_ref_only"]["lib_origin"] for i in (3, 5, 6, 7, 8, 9)] == [None, "auto", "ai", "unknown", "self", None]
+    r = got[9]
+    assert r.evidence["demoted_from"] == {"channel": "match_ref", "by": "model_ref_only"} and r.doubts == ["seg_defect"]
+
+    def why(cands):
+        cell = CR.Cell(id=r.id, char=r.char, ref="甲", ref_op="equal", cands=cands, doubts=r.doubts, evidence=r.evidence)
+        ctx = CR.build_context([cell])
+        return CR.classify(cell, ctx), CR.lib_unrecognized_kind(cell, ctx)
+    # 都是 manager 原因表已有的码，不会落 unknown：库首位也是这个字、分够高 → L04（细分 doubt_blocked），否则 → S04 seg_defect
+    assert why([("甲", 0.98)]) == ("lib_unrecognized", "doubt_blocked")
+    assert why([("乙", 0.9)])[0] == why([("甲", 0.9)])[0] == "seg_defect"
+    assert {"lib_unrecognized", "seg_defect"} <= set(CR.reason_names())
 
 
 def test_alt_text_ok_and_merge_alt_text_chars():

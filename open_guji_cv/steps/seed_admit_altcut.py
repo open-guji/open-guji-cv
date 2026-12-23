@@ -202,6 +202,18 @@ def _is_human(r) -> bool:
     return r.provenance == "human" or r.channel == "human"
 
 
+def _boxes(chars, col: int) -> dict:
+    cc = next((c for c in (getattr(chars, "columns", None) or []) if c.col == col), None)
+    return {(r.slot, getattr(r, "sub", None) or ""): r.bbox_page for r in (cc.chars if cc else []) if getattr(r, "bbox_page", None)}
+
+
+def _iou(a, b) -> float:
+    w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    if w <= 0 or h <= 0:
+        return 0.0
+    return w * h / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - w * h)
+
+
 def _human_lost(main: PageAdmit, alt: PageAdmit, col: int, chars_main, chars_alt) -> list[str]:
     """换成模型切法会丢的人裁格（主切法那份的格 id）：备选那列里要有框重合 ≥ `MODEL_HUMAN_IOU` 的格，且那格也是人裁放行、字相同。
     取不到框就当丢了（不换）。"""
@@ -210,52 +222,55 @@ def _human_lost(main: PageAdmit, alt: PageAdmit, col: int, chars_main, chars_alt
     if not hs:
         return []
 
-    def boxes(chars):
-        cc = next((c for c in (getattr(chars, "columns", None) or []) if c.col == col), None)
-        return {(r.slot, getattr(r, "sub", None) or ""): r.bbox_page for r in (cc.chars if cc else []) if getattr(r, "bbox_page", None)}
-
-    def iou(a, b):
-        w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
-        if w <= 0 or h <= 0:
-            return 0.0
-        return w * h / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - w * h)
-    bm, ba = boxes(chars_main), boxes(chars_alt)
+    bm, ba = _boxes(chars_main, col), _boxes(chars_alt, col)
     alts = [(ba[k], r) for r in (ca.chars if ca else []) if (k := (r.slot, r.sub or "")) in ba]
     out = []
     for r in hs:
         b = bm.get((r.slot, r.sub or ""))
-        if b is None or not any(iou(b, b2) >= MODEL_HUMAN_IOU and r2.admit and _is_human(r2) and r2.char == r.char
+        if b is None or not any(_iou(b, b2) >= MODEL_HUMAN_IOU and r2.admit and _is_human(r2) and r2.char == r.char
                                 for b2, r2 in alts):
             out.append(r.id)
     return out
 
 
-def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt) -> int:
-    """选定模型切法的列（`cols`）里，放行只靠整理本、字形库没有独立认出同一个字的格退回待审。→ 降级格数。
-    选列看的就是和整理本相合多少，换过来的列里再只凭整理本放行，是拿同一份证据用两次。字形库独立同意＝走字形背书的通道
-    （`_BACKED`、`lib_coord_primary`），或备选那份 `glyph_match`（`gm_alt`）的头名就是放行的字。人裁不动。
-    （没有对位字的格另有 `alt_noref_pass`，两道合起来：换过的列里每个自动放行格都要整理本与字形两路。）"""
+def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: PageAdmit, chars_main, chars_alt, glyph_db=None) -> int:
+    """选定模型切法的列（`cols`）里，放行没有独立证据的格退回待审。→ 降级格数。
+    选列看的就是和整理本相合多少，换过来的格再凭整理本放行，是拿同一份证据用两次。算有独立证据的两种：
+    ①**框没变**（主切法有框重合 ≥ `ALT_INHERIT_IOU` 的格，且那格在主切法里也放行了同一个字）：不换列它照样放行，换列没给它添证据；
+    ②框变了，但字形库命中的刻例（`gm_alt` 的 `matched_id`）就是这个字、来源是人裁、不是本格自己（来源口径 `glyph_signals.origin_of`；
+    auto／ai／voided／unknown、没有命中刻例的都不算）。人裁不动。
+    退回的格同 `alt_noref_pass`：doubt `seg_defect`、`evidence.seg_kind`＝`model_ref_only`；待审原因落已有的码：
+    字、整理本、库首位三者一致且分够高的落 lib_unrecognized（细分 doubt_blocked），其余落 seg_defect。"""
+    from ..products.alt_inherit import ALT_INHERIT_IOU
+    from .char_decide_reasons import _is_self, _origins_for
     from .seed_admit_common import _demote
-    top = {m.id: (m.candidates[0][0] if m.candidates else None)
-           for c in (getattr(gm_alt, "columns", None) or []) for m in (getattr(c, "chars", None) or [])}
+    lib = {m.id: m for c in (getattr(gm_alt, "columns", None) or []) if c.col in cols for m in (getattr(c, "chars", None) or [])}
+    org = _origins_for(glyph_db, {m.matched_id for m in lib.values() if getattr(m, "matched_id", None)})
     hits = []
     for col in res.columns:
         if col.col not in cols:
             continue
+        bm, ba = _boxes(chars_main, col.col), _boxes(chars_alt, col.col)
+        cm = main.column(col.col)
+        same = [(bm[k], r.char) for r in (cm.chars if cm else []) if r.admit and r.char and (k := (r.slot, r.sub or "")) in bm]
         for r in col.chars or []:
-            if not r.admit or _is_human(r) or r.channel in _BACKED or "excluded" in (r.evidence or {}):
+            if not r.admit or _is_human(r) or "excluded" in (r.evidence or {}):
                 continue
-            lane = (r.evidence or {}).get("lane")
-            if r.channel == "coord_fallback" and isinstance(lane, dict) and lane.get("via") == "lib_coord_primary":
+            box = ba.get((r.slot, r.sub or ""))
+            if box is not None and any(ch == r.char and _iou(box, b) >= ALT_INHERIT_IOU for b, ch in same):
                 continue
-            if r.char and top.get(r.id) == r.char:
+            m = lib.get(r.id)
+            mid = getattr(m, "matched_id", None)
+            origin = None if not mid else "self" if _is_self(r.id, mid) else org.get(mid, "unknown")
+            if origin == "human" and m.char == r.char:
                 continue
             _demote(r, "model_ref_only")
-            r.evidence = {**(r.evidence or {}), "model_ref_only": {"channel": r.channel, "lib_top": top.get(r.id)}}
+            r.evidence = {**(r.evidence or {}), "model_ref_only": {"channel": r.channel, "lib_origin": origin}, "seg_kind": "model_ref_only"}
+            r.doubts = list(dict.fromkeys(list(r.doubts or []) + ["seg_defect"]))
             hits.append(f"{r.id}「{r.char}」{r.channel}")
             r.admit, r.channel, r.provenance = False, None, ""
     if hits:
-        ctx.log(f"seed_admit p{page}: 模型切法列只靠整理本放行 {len(hits)} 格退回待审：{'；'.join(hits)}")
+        ctx.log(f"seed_admit p{page}: 模型切法列框变了又没有独立证据的 {len(hits)} 格退回待审：{'；'.join(hits)}")
     return len(hits)
 
 

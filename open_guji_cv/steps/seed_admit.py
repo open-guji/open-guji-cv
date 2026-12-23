@@ -636,8 +636,9 @@ class SeedAdmitStep(Step):
             if m_cols := {c for c, a in alt_cols_map(res.alt_cols).items() if c in model_alt_cols(_cells, a)}:
                 from .seed_admit_altcut import model_ref_only_pass
                 with alt_override(ctx.book.id, page, frozenset(m_cols), {c: alt_cols_map(res.alt_cols)[c] for c in m_cols}):
-                    gm_alt = _opt_product(AltView(ctx), "glyph_match", page)
-                d_mr = model_ref_only_pass(ctx, page, res, m_cols, gm_alt)
+                    gm_alt, ci_alt = (_opt_product(AltView(ctx), k, page) for k in ("glyph_match", "char_index"))
+                d_mr = model_ref_only_pass(ctx, page, res, m_cols, gm_alt, main, _opt_product(ctx, "char_index", page), ci_alt,
+                                           str(ctx.params_for(self).db_path))
                 res.n_auto -= d_mr
                 res.n_review += d_mr
         return {ADMIT_STEP_ACTIVE: res}
