@@ -72,3 +72,12 @@ def test_param_default_on_not_in_dump():
     assert SeedAdmitParams().alt_slot_guard is True
     assert "alt_slot_guard" not in SeedAdmitParams().model_dump()
     assert SeedAdmitParams(alt_slot_guard=False).model_dump()["alt_slot_guard"] is False
+
+
+def test_model_origin_column_not_flagged():
+    """模型切的备选列不查格号错位；同一列换成旧来源照拦。"""
+    main = _col(20, top=100)
+    pg = _page(main, [_cell(1, None, 0, 101)] + [_cell(i + 2, None, 100 + i * 100, 200 + i * 100) for i in range(20)])
+    assert shifted_alt_cols(pg, {10}) == {10}
+    pg.alt_columns[0].origin = "model"
+    assert shifted_alt_cols(pg, {10}) == set()

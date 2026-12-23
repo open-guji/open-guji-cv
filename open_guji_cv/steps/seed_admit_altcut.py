@@ -167,18 +167,40 @@ def _on_blank(main_col, alt_col) -> list[str]:
             and 2 * sum(max(0.0, min(c.y1, y1) - max(c.y0, y0)) for y0, y1 in blanks) >= c.y1 - c.y0 > 0]
 
 
-def _model_col_wins(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt) -> bool:
+def _coord_lib_hits(ref, col: int, gm) -> set[str]:
+    """一列里坐标对位字（`align_ref.coord`）正好是字形库首位候选的格 id。"""
+    want = {r.id: r.ref_char for r in (getattr(ref, "coord", None) or []) if r.col == col and r.ref_char}
+    return {m.id for c in (getattr(gm, "columns", None) or []) if c.col == col for m in (getattr(c, "chars", None) or [])
+            if m.id in want and getattr(m, "candidates", None) and m.candidates[0][0] == want[m.id]}
+
+
+def _ref_hits(ref, col: int, gm, by_coord: bool) -> set[str]:
+    """裁模型切法时算「和整理本相合」的格 id：逐字对齐的页数 equal，坐标对位的页数「坐标字＝字形库首位」。"""
+    if by_coord:
+        return _coord_lib_hits(ref, col, gm)
+    return {r.id for r in (getattr(ref, "chars", None) or []) if r.col == col and r.align_op == "equal"}
+
+
+def _by_coord(ref_alt, col: int) -> bool:
+    """坐标对位的页：备选草稿这一列没有逐字对齐，只有坐标字。不分行参照（`ref_kind == "text"`）的页没有坐标字，永远不算。"""
+    return getattr(ref_alt, "ref_kind", None) != "text" and not any(r.col == col for r in (getattr(ref_alt, "chars", None) or []))
+
+
+def _model_col_wins(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt, lib_main=None, lib_alt=None) -> bool:
     """两路切法（像素算法、整列切分模型）一处裁决：和整理本逐字相合（`align_op == equal`）的字多的赢；一样多时，
     没对上的格少的赢；还一样就用像素算法。模型那份相合的不到 `ALT_MODEL_EQ_SHARE` 时整理本作不了证，不换。
+    坐标对位的页（备选草稿只有坐标字、没有逐字对齐，后汉书）两份都改数「坐标字＝字形库首位」的格（`lib_*` 是两份的 glyph_match）：
+    坐标字只看格的位置，切错了照样有字，要字形库认出来是同一个字才算相合。
     不看待审数、墨高、首格高：那几道门槛是给只会劈字并字的旧备选设的，「只漏一字」「只多一空格」过不了
     （全上古文 001、脉经 1、2 共 46 列离线试算：旧门槛换 11 列、错换 1；本规则换 30 列、没有把切对的换成切错的）。"""
-    def score(adm, ref):
+    def score(adm, ref, lib):
         c = adm.column(col)
         n = sum(1 for r in (c.chars if c else []) if "excluded" not in r.evidence)
-        e = _eq_count(ref, col)
+        e = len(_ref_hits(ref, col, lib, by_coord))
         return e, e - n, n
-    em, dm, _ = score(main, ref_main)
-    ea, da, na = score(alt, ref_alt)
+    by_coord = _by_coord(ref_alt, col)
+    em, dm, _ = score(main, ref_main, lib_main)
+    ea, da, na = score(alt, ref_alt, lib_alt)
     return na > 0 and ea >= ALT_MODEL_EQ_SHARE * na and (ea, da) > (em, dm)
 
 
@@ -196,6 +218,41 @@ def _phantom_cells(chars_alt, col: int) -> list[str]:
     cc = next((c for c in (getattr(chars_alt, "columns", None) or []) if c.col == col), None)
     return [r.id for r in (cc.chars if cc else []) if getattr(r, "cell_type", None) == "char"
             and getattr(r, "ink_ratio", None) is not None and r.ink_ratio < MODEL_BLANK_INK]
+
+
+def _dropped_cells(chars_main, chars_alt, col: int) -> list[str]:
+    """主切法有墨的字格里，一半以上高度没有被模型那份的字格（合起来）盖住的格 id：换过去这块墨就没人认了。"""
+    def rows(chars):
+        cc = next((c for c in (getattr(chars, "columns", None) or []) if c.col == col), None)
+        return [(r.id, r.bbox_page[1], r.bbox_page[3]) for r in (cc.chars if cc else [])
+                if getattr(r, "cell_type", None) == "char" and getattr(r, "bbox_page", None)
+                and (getattr(r, "ink_ratio", None) is None or r.ink_ratio >= MODEL_BLANK_INK)]
+    spans: list[list[float]] = []
+    for _i, y0, y1 in sorted(rows(chars_alt), key=lambda r: r[1]):
+        if spans and y0 <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], y1)
+        else:
+            spans.append([y0, y1])
+    return [i for i, y0, y1 in rows(chars_main) if 2 * sum(max(0.0, min(y1, b) - max(y0, a)) for a, b in spans) < y1 - y0]
+
+
+def _swallowed_cells(chars_main, chars_alt, col: int, hits: set[str]) -> list[str]:
+    """模型把现行已和整理本相合的两个字格并进同一格的（现行格 id）：并掉一个对的字，别处多对一个就会打平，再按「格少的赢」换错
+    （全上古文 020:155:12 列尾「者一」）。格框一半以上落在模型那一格里才算并进去。"""
+    def rows(chars):
+        cc = next((c for c in (getattr(chars, "columns", None) or []) if c.col == col), None)
+        return [r for r in (cc.chars if cc else []) if getattr(r, "cell_type", None) == "char" and getattr(r, "bbox_page", None)]
+
+    def inside(b, a) -> bool:
+        w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+        return w > 0 and h > 0 and 2 * w * h >= (b[2] - b[0]) * (b[3] - b[1])
+    ms = [r for r in rows(chars_main) if r.id in hits]
+    out = []
+    for r in rows(chars_alt):
+        got = [m.id for m in ms if inside(m.bbox_page, r.bbox_page)]
+        if len(got) > 1:
+            out += got
+    return out
 
 
 def _is_human(r) -> bool:
@@ -395,6 +452,8 @@ def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT
     整列 id 与主切法对不上，match_ref 照 id 放行（脉经 2:23:10）。主切法一格、备选并排 a/b 小注（同 slot）不算；
     备选格号偏小、少量偏移、列中段才开始的错位（备选劈字／并字，格号只在局部后挪）不算。
     `alt_id`（一个串或 `{列: alt_id}`，缺省 a1）：一列多份备选（`alt_k`）时只看这一份，a2／a3 的错位不连带 a1（按 (列, alt_id) 分开认）。
+    模型切的备选列（`origin == "model"`）不查：它的 glyph_match／align_ref 按自己的格重算、id 自洽，格号后挪正是因为现行列头
+    多切或漏切（后汉书 22:223:1、全上古文 020:39:13）；换列时另有 `_human_lost`、`model_ref_only_pass` 两道（CV4 12-23）。
     `cells`＝`PageCells`；取不到格就返回空（不拦）。"""
     if cells is None:
         return set()
@@ -402,6 +461,8 @@ def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT
     out: set[int] = set()
     for ac in getattr(cells, "alt_columns", None) or []:
         if ac.col not in cols or ac.col not in main or alt_id_of(ac) != want_alt_id(alt_id, ac.col):
+            continue
+        if getattr(ac, "origin", None) == "model":
             continue
         ms = [(float(x.y0), float(x.y1), x.slot) for x in main[ac.col].cells
               if getattr(x, "y0", None) is not None and getattr(x, "y1", None) is not None]
@@ -422,24 +483,26 @@ def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT
 def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, chars_main, chars_alt,
                    require_matched: bool = False, backed_gain: int = 0, note_region: bool = False,
                    same_ids=None, trace: "list | None" = None, skip_held: bool = False,
-                   model_cols=None) -> list[int]:
+                   model_cols=None, libs=(None, None)) -> list[int]:
     """逐列比两遍准入（错格闸已在 align_ref 剔过候选）：待审少 ≥ `ALT_ADMIT_MIN_GAIN`；与坐标字冲突的放行格不多；
     正文整字格墨高一致（够 `ALT_CV_MIN_CELLS` 格才比）；`ALT_REQUIRE_BACKED` 时有字形背书的放行格也不能少；
     备选首格不能过高（`ALT_FIRST_CELL_MAX`）。
     `model_cols` 里的列（模型切的备选）不走上面这些门槛，只按 `_model_col_wins` 裁，且不许在现行空白处出字格（`_on_blank`）、
     不许有没墨的字格（`_phantom_cells`）、
-    人裁格一个都不许丢（`_human_lost`）。
+    人裁格一个都不许丢（`_human_lost`）。不许把现行已相合的两个字并成一格（`_swallowed_cells`）；
+    坐标对位的页还不许漏掉现行有墨的格（`_dropped_cells`）；
+    `libs`＝主切法、备选两份的 glyph_match，只给这种页裁模型列用。
     `trace`（只给日志用，不影响结果）：传一个 list 就逐列追加 (列, 结局, 主遍待审, 备选遍待审)，结局是 pick／哪一道门槛拦下。"""
     tok = _SKIP_HELD.set(bool(skip_held))
     try:
         return _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_alt, require_matched,
-                                    backed_gain, note_region, same_ids, trace, model_cols)
+                                    backed_gain, note_region, same_ids, trace, model_cols, libs)
     finally:
         _SKIP_HELD.reset(tok)
 
 
 def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_alt, require_matched, backed_gain,
-                         note_region, same_ids, trace, model_cols=None) -> list[int]:
+                         note_region, same_ids, trace, model_cols=None, libs=(None, None)) -> list[int]:
     out = []
 
     def _t(col, why):
@@ -448,10 +511,14 @@ def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_a
     model_cols = model_cols or {}
     for col in cand:
         if col in model_cols:
-            win = _model_col_wins(main, alt, col, ref_main, ref_alt)
+            win = _model_col_wins(main, alt, col, ref_main, ref_alt, *libs)
             why = "pick:model" if win else "model_ref"
             if win and (bad := model_cols[col] or _phantom_cells(chars_alt, col)):
                 win, why = False, f"model_phantom:{','.join(bad)}"
+            if win and _by_coord(ref_alt, col) and (bad := _dropped_cells(chars_main, chars_alt, col)):
+                win, why = False, f"model_dropped:{','.join(bad)}"    # 整理本没有的字，漏了也不扣分（后汉书 22:133:7 列首「如」）
+            if win and (bad := _swallowed_cells(chars_main, chars_alt, col, _ref_hits(ref_main, col, libs[0], _by_coord(ref_alt, col)))):
+                win, why = False, f"model_swallowed:{','.join(bad)}"
             if win and (bad := _human_lost(main, alt, col, chars_main, chars_alt)):
                 win, why = False, f"model_human_lost:{','.join(bad)}"
             _t(col, why)
