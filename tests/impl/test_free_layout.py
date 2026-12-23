@@ -722,3 +722,25 @@ def test_banxin_pick_off_is_not_in_the_params_dump():
     from open_guji_cv.steps.block_detect import BlockDetectParams
     assert "banxin_pick" not in BlockDetectParams().model_dump()
     assert BlockDetectParams(banxin_pick="grid").model_dump()["banxin_pick"] == "grid"
+
+
+def test_note_pair_splits_horizontal_note_pair_but_not_a_head():
+    """检字表「X部」：大字区里左右两个小字、中缝全空 → 右 a／左 b 两格；单个大字头、半列宽的自带缝字（八）不拆；缺省关。"""
+    import numpy as np
+    from open_guji_cv.impl.free.free_cells import OcrParams, segment_ocr
+    wc = 200
+    img = np.zeros((520, wc), bool)
+    img[20:180, 40:160] = True                    # 大字头
+    img[240:330, 20:90] = True                    # 左字「部」
+    img[250:330, 110:170] = True                  # 右字
+    img[400:500, 60:75] = True                    # 「八」：半列宽自带缝
+    img[400:500, 125:140] = True
+    lines = [(0, 0, wc, 520, "头部X八", 0.99)]
+    off = segment_ocr(img, lines)
+    assert not any(c.kind == "jiazhu_a" for c in off)
+    on = segment_ocr(img, lines, OcrParams(pair=True))
+    assert sorted(c.kind for c in on if c.kind != "char") == ["jiazhu_a", "jiazhu_b"]
+    a = next(c for c in on if c.kind == "jiazhu_a")
+    b = next(c for c in on if c.kind == "jiazhu_b")
+    assert a.x0 > b.x1 - 1 and a.zone == b.zone
+    assert sum(1 for c in on if c.kind == "char") == 2        # 大字头＋「八」

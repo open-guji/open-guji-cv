@@ -553,6 +553,15 @@ class OcrParams:
     horiz: float = 1.2       # 读出两字以上、框高不到框宽这么多倍 → 一对小注被横着读成了一行
     snap: float = 0.15       # 区界在识别框边上下这么多（× 字高）内找最省墨的行
     gap: float = 0.5         # 两行之间空出这么多（× 字高）还有墨 → 识别漏了，这段交给规则
+    pair: bool = False       # 缺省关。大字区里按字块自己的墨认出「一对横排小注」（左右两个小字、中缝全空；检字表「X部」）→ 拆成右 a／左 b 两格，不并成一个扁格
+    pair_gap: float = 0.04   # 中缝：整段高度几乎没墨的竖条，至少这么宽（× 列宽）
+    pair_ink: float = 0.08   # >0：中缝整条全空找不到时，放宽到竖条上墨 ≤ 这么多 × 行高（容飞白点、笔画擦边），但要左字像「部」
+    pair_left: tuple[float, float, float] = (0.32, 0.55, 0.7)   # 放宽时左字的墨宽下限、上限、高上限（× 列宽）
+    pair_w: tuple[float, float] = (0.04, 0.52)   # 每个小字的墨宽范围（× 列宽）
+    pair_h: tuple[float, float] = (0.2, 0.8)    # 一对小注的行高范围（× 列宽）；大字头至少这么高就不是小注对
+    pair_big: float = 0.3        # 两个小字里较宽的一个至少这么宽（× 列宽）：真小注字约半列宽；两边都只有零碎笔画（「八」「冫」之类自带缝的字头）不算
+    pair_span: float = 0.7       # 两个小字连中缝的总墨宽至少这么宽（× 列宽）：「八」「卜」等自带缝的单字头只有半列宽
+    pair_row_gap: float = 0.03   # 断成行段：整行没墨的横条，至少这么高（× 列宽）
 
 
 @dataclass
@@ -643,6 +652,106 @@ def _cut_count(prof: np.ndarray, n: int, sure: bool) -> list[tuple[int, int]]:
     return best
 
 
+def _pair_band(band: np.ndarray, wc: int, prm: OcrParams) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]] | None:
+    """一段行（只有这一对字）是否「左右两个小字、中缝全空」：是 → (右字框, 左字框)，框为 (x0, x1, y0, y1)（相对 band）。"""
+    h, w = band.shape
+    if not prm.pair_h[0] * wc <= h <= prm.pair_h[1] * wc:
+        return None
+    cols = np.flatnonzero(band.any(0))
+    if len(cols) < 2:
+        return None
+    xl, xr = int(cols[0]), int(cols[-1]) + 1
+    if xr - xl < prm.pair_span * wc:
+        return None
+    cnt = band[:, xl:xr].sum(0)
+
+    def gap(limit: float):
+        inside, best, k = cnt <= limit, None, 0
+        while k < len(inside):
+            if inside[k]:
+                j = k
+                while j < len(inside) and inside[j]:
+                    j += 1
+                if j - k >= prm.pair_gap * wc and 0.25 <= (k + j) / 2 / (xr - xl) <= 0.8 and (best is None or j - k > best[1] - best[0]):
+                    best = (k, j)
+                k = j
+            else:
+                k += 1
+        return best
+    best = gap(0)
+    loose = False
+    if best is None and prm.pair_ink > 0:       # 中缝有飞白点／笔画擦边：只在左字像「部」（宽、有右侧竖）时认
+        best, loose = gap(prm.pair_ink * h), True
+    if best is None:
+        return None
+    halves = []
+    for a, b in ((xl + best[1], xr), (xl, xl + best[0])):         # 右字、左字
+        sub = band[:, a:b]
+        xs, ys = np.flatnonzero(sub.any(0)), np.flatnonzero(sub.any(1))
+        if not len(xs):
+            return None
+        wd = int(xs[-1]) + 1 - int(xs[0])
+        if not prm.pair_w[0] * wc <= wd <= prm.pair_w[1] * wc or int(ys[-1]) + 1 - int(ys[0]) < prm.pair_h[0] * wc * 0.5:
+            return None
+        halves.append((a + int(xs[0]), a + int(xs[-1]) + 1, int(ys[0]), int(ys[-1]) + 1))
+    if max(h[1] - h[0] for h in halves) < prm.pair_big * wc:
+        return None
+    if loose:
+        lx0, lx1, ly0, ly1 = halves[1]
+        lw, lh = lx1 - lx0, ly1 - ly0
+        stem = band[ly0:ly1, lx0 + int(0.6 * lw):lx1].sum(0)            # 左字右侧 40% 里最长的竖墨
+        if not prm.pair_left[0] * wc <= lw <= prm.pair_left[1] * wc or lh > prm.pair_left[2] * wc or stem.max() < 0.7 * lh:
+            return None
+    return halves[0], halves[1]
+
+
+def _split_pairs(part: np.ndarray, wc: int, zone: int, prm: OcrParams) -> list[Cell] | None:
+    """大字区里一格的墨 → 按整行没墨处断成行段，认出「横排小注对」的行段单拆成右 a／左 b 两格，别的相邻行段并回大字格。
+    一对都没认出来返回 None（照旧一格）。`zone`：这一格自己的区号，小注对各占一个新区号（zone+1 起，调用方给足空位）。"""
+    rows = part.any(1)
+    gap = max(2, int(prm.pair_row_gap * wc))
+    bands: list[list[int]] = []
+    y = 0
+    n = len(rows)
+    while y < n:
+        if rows[y]:
+            e = y
+            while e < n and (rows[e] or (e + gap <= n and rows[e:e + gap].any())):
+                e += 1
+            while e > y and not rows[e - 1]:
+                e -= 1
+            bands.append([y, e])
+            y = e
+        else:
+            y += 1
+    if len(bands) < 1:
+        return None
+    pairs = [_pair_band(part[a:b], wc, prm) for a, b in bands]
+    if not any(pairs):
+        return None
+    out: list[Cell] = []
+    head: list[int] | None = None
+    nz = zone
+
+    def flush():
+        nonlocal head
+        if head is not None:
+            sub = part[head[0]:head[1]]
+            xs = np.flatnonzero(sub.any(0))
+            out.append(Cell(head[0], head[1], int(xs[0]), int(xs[-1]) + 1, "char", zone, int(sub.sum())))
+            head = None
+    for (a, b), pr in zip(bands, pairs):
+        if pr is None:
+            head = [a, b] if head is None else [head[0], b]
+            continue
+        flush()
+        nz += 1
+        for kind, (x0, x1, y0, y1) in zip(("jiazhu_a", "jiazhu_b"), pr):
+            out.append(Cell(a + y0, a + y1, x0, x1, kind, nz, int(part[a + y0:a + y1, x0:x1].sum())))
+    flush()
+    return out
+
+
 def segment_ocr(cimg: np.ndarray, lines: list[tuple], prm: OcrParams = OcrParams(),
                 min_ink_frac: float = 0.01) -> list[Cell]:
     """有识别行的列 → 读序的字框。识别行定区（大字行、并排的小注行）和每行字数，切点照旧按墨；
@@ -650,6 +759,7 @@ def segment_ocr(cimg: np.ndarray, lines: list[tuple], prm: OcrParams = OcrParams
     h, wc = cimg.shape
     zs, em = _ocr_zones(cimg.sum(1), wc, lines, prm)
     cells: list[Cell] = []
+    npair = 0
     for zi, z in enumerate(zs):
         sub = cimg[z.a:z.b]
         if not sub.any():
@@ -682,7 +792,13 @@ def segment_ocr(cimg: np.ndarray, lines: list[tuple], prm: OcrParams = OcrParams
                 part = img[y0:y1]
                 xs = np.flatnonzero(part.any(0))
                 if len(xs) and part.sum() >= min_ink_frac * em * em:
-                    cells.append(Cell(z.a + y0, z.a + y1, int(xs[0]), int(xs[-1]) + 1, k, zi, int(part.sum())))
+                    sp = _split_pairs(part, wc, len(zs) + npair, prm) if prm.pair and k == "char" and z.kind == "big" else None
+                    if sp:
+                        npair += sum(1 for c in sp if c.kind == "jiazhu_a")
+                        cells += [Cell(z.a + y0 + c.y0, z.a + y0 + c.y1, c.x0, c.x1, c.kind, c.zone, c.ink) if c.kind != "char"
+                                  else Cell(z.a + y0 + c.y0, z.a + y0 + c.y1, c.x0, c.x1, "char", zi, c.ink) for c in sp]
+                    else:
+                        cells.append(Cell(z.a + y0, z.a + y1, int(xs[0]), int(xs[-1]) + 1, k, zi, int(part.sum())))
     return cells
 
 
