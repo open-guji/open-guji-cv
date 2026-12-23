@@ -64,8 +64,6 @@ RETIRED: dict[str, Retired] = {
     "block_detect.split_depth": Retired(3, "always", "1.10", "0.12.20", _BD),
     "block_detect.banxin_min": Retired(20, "always", "1.10", "0.12.20", _BD),
     "block_detect.banxin_line": Retired(0.04, "always", "1.10", "0.12.20", _BD),
-    "block_detect.banxin_pick": Retired('strongest', "never", "1.10", "0.12.20", _BD),
-    "block_detect.banxin_grid_tol": Retired(0.25, "never", "1.10", "0.12.20", _BD),
     "block_detect.banxin_pad": Retired(1, "always", "1.10", "0.12.20", _BD),
     "block_detect.banxin_gap": Retired(0.35, "always", "1.10", "0.12.20", _BD),
     "block_detect.banxin_gap_max": Retired(100, "always", "1.10", "0.12.20", _BD),
@@ -223,6 +221,38 @@ def problems() -> list[str]:
                 out.append(f"{key}：参数类型被 {owners} 共用，算指纹时分不出是哪一步，不能登 always")
     return out
 
+_CWB = "开关清理 12-23（CV2）：全库没有一册改过，收成 steps/{}.py 里的代码常量（ai-team domain/CV/A22/开关清理-1223/）"
+RETIRED.update({
+    "column_warp.body_pad": Retired(0.0, "always", "2.0", "0.12.20", _CWB.format("column_warp")),
+    "column_warp.bottom_pad": Retired(40.0, "always", "2.0", "0.12.20", _CWB.format("column_warp")),
+    "column_warp.head_pad": Retired(30.0, "always", "2.0", "0.12.20", _CWB.format("column_warp")),
+    "column_warp.ink_threshold": Retired(128, "always", "2.0", "0.12.20", _CWB.format("column_warp")),
+    "column_warp.min_blob_area": Retired(6, "always", "2.0", "0.12.20", _CWB.format("column_warp")),
+    "column_warp.side_floor_look": Retired(0.25, "always", "2.0", "0.12.20", _CWB.format("column_warp")),
+    "column_band.ink_threshold": Retired(128, "always", "1.1", "0.12.20", _CWB.format("column_band")),
+})
+_CG = "开关清理 12-23（CV2）：全库没有一册改过，收成 gates/cut_gate.py 里的代码常量（ai-team domain/CV/A22/开关清理-1223/）"
+RETIRED.update({
+    "cut_gate.aspect_hi": Retired(1.6, "never", "1.0", "0.12.20", _CG),
+    "cut_gate.aspect_lo": Retired(0.42, "never", "1.0", "0.12.20", _CG),
+    "cut_gate.aspect_ring_min": Retired(0.15, "never", "1.0", "0.12.20", _CG),
+    "cut_gate.aspect_ring_pct": Retired(0.09, "never", "1.0", "0.12.20", _CG),
+    "cut_gate.cut_probe_margin": Retired(60, "always", "1.0", "0.12.20", _CG),
+    "cut_gate.edge_ink_pct": Retired(0.07, "never", "1.0", "0.12.20", _CG),
+    "cut_gate.foreign_nb_min": Retired(0.1, "always", "1.0", "0.12.20", _CG),
+    "cut_gate.foreign_out_min": Retired(0.03, "always", "1.0", "0.12.20", _CG),
+    "cut_gate.frame_line_rows": Retired(3, "always", "1.0", "0.12.20", _CG),
+    "cut_gate.frame_residue_min_run": Retired(3, "always", "1.0", "0.12.20", _CG),
+    "cut_gate.height_dev_min_n": Retired(5, "never", "1.0", "0.12.20", _CG),
+    "cut_gate.narrow_ratio": Retired(0.75, "always", "1.0", "0.12.20", _CG),
+    "cut_gate.seam_band_pad": Retired(1, "never", "1.0", "0.12.20", _CG),
+    "cut_gate.side_floor_max": Retired(0.045, "always", "1.0", "0.12.20", _CG),
+    "cut_gate.stamp_noise_max": Retired(0.007, "always", "1.0", "0.12.20", _CG),
+    "cut_gate.wide_pair_aspect": Retired(1.5, "never", "1.0", "0.12.20", _CG),
+    "cut_gate.wide_pair_h": Retired(0.6, "never", "1.0", "0.12.20", _CG),
+    "cut_gate.width_tol": Retired(0.15, "always", "1.0", "0.12.20", _CG),
+    "cut_gate.cut_inward_inner_rule": Retired(True, "never", "1.0", "0.12.20", _CG),
+})
 
 # ── CV2 自由版式三步（分支 cv2/retire-free-layout，开关清理 12-23）──
 _FL = "开关清理 12-23（CV2）：全库 25 册自由版式没有一册改过，收成 steps/{}.py 里的代码常量（ai-team domain/CV/A22/开关清理-1223/）"
