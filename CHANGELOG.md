@@ -4,6 +4,7 @@
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
 - 底包预检（CV2 12-23，GM2 要；只读新函数，**不动步骤、不改指纹**）：`open_guji_cv/base_check.py` `stale_upstream(book, base_root, from_step, pages, check_size)` 与 `scripts/check_base_pack.py`；指纹比对复用 `Engine.status`，尺寸核用 `column_warp` 现算窗口＋`ColumnMapper` 对 `warped_size`（不渲染）。真包上试：全唐文 001 fix15-base 包相对现行 cv，p117 col1 354×4672→4761、p51:5 4736→4754 报出；用现行 cv 自己跑出的产物预检全新鲜（无误报）。接口见 doc/参考/跨板块接口.md 第十四节。
+- PATCH（CV2 12-22，切字新架构第四步「两路结果、一处裁决」；**没有模型切法的册产物逐字节不变，已登 code_equiv；没有新开关**）：①`row_segment.alt_cuts` 表行带 `src: model:<版本>`（`guji seg model-cuts --alt-table` 出）时，那份备选列记 `origin: model`；不带的照旧。②定字挑备选列时，`origin: model` 的列只按「和整理本逐字相合多的赢；一样多时没对上的格少的赢；再一样用像素算法；模型那份相合不到三分之一不换」裁（`seed_admit_altcut._model_col_wins`），不走待审数、墨高、首格高那几道旧门槛；旧来源的备选照旧。验证：全上古文 001 与脉经 1 各 19 页真跑，43 列里换 30 列，与离线试算逐列一致。
 
 - PATCH（CV2 12-22，切分合并版核对；**指纹变更：row_segment 起过期（代码哈希）**）：`row_segment.jiazhu_dense_rows`（雙行小注密排分行）退回**缺省关**，与 v0.12.15 相同；密排小注的书在书层写 `true`。dev 头开／关两臂：史記 42:93:4 夹注「神農／凡八」由 25 字格多切成 26、线压字；朱楓林集 01:9:6 刻工名由 17 格变 19 格。12-21 那批其余开关在这两本书上变坏 0：史記 cut-2d 0.9515→0.9627（好转来自 `boundary_net_mixed`），朱楓林集 cut-2d、cut-2e-frame 两臂相同。
 

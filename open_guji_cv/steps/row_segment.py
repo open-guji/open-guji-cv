@@ -974,6 +974,8 @@ ALT_CELLS_FLAG = "alt_cells：备选格线表里整列写定的格（YOLO 框字
 #: 多备选（`alt_k`）每份备选的来源名（`ColumnCells.origin`）。前四个是原有的备选出法（`alt_cut`／`alt_nojz`／备选表／逐列字数表
 #: 与册格数不同的那一种格数），其余是 `alt_k` 新加的：判官挪线换格（主切法没开判官时）、判官挪线之前的那份（主切法开了判官、
 #: 这列被判官挪过线时）、格数少一／多一、放宽等距先验让线落墨谷。
+#: 备选格来自整列切分模型（备选表行 `src: model:<版本>`）；不属 `alt_origins` 可选项，只由表行带出
+ALT_ORIGIN_MODEL = "model"
 ALT_ORIGINS = ("table", "noprior", "nojz", "col_slots", "judge", "nojudge", "n-1", "n+1", "lattice")
 #: `alt_trigger: suspect` 的触发：正文字格有高过本列中位字高这么多倍的 → 出 n+1；有矮过这么多倍的 → 出 n-1
 ALT_TALL, ALT_SHORT = 1.3, 0.72
@@ -3310,7 +3312,9 @@ class RowSegmentStep(Step):
                 cc_ = _apply_manual_cells(one, {gc.col: row_ac["cells"]}, gate, wins).columns[0]
                 if cc_ is not out[-1] and not _alt_same_ink_cells(out[-1].cells, cc_.cells):
                     cc_ = cc_.model_copy(update={"flags": [*cc_.flags, ALT_CELLS_FLAG,
-                                                           *([f"alt_follow：备选表按版框平移 {ac_dy:+g}px"] if ac_dy else [])]})
+                                                           *([f"alt_follow：备选表按版框平移 {ac_dy:+g}px"] if ac_dy else [])],
+                                                 # 表行写了 `src: model:…`（整列切分模型出的格）→ 记来源，定字按「和整理本相合」挑列；别的表照旧不写
+                                                 **({"origin": ALT_ORIGIN_MODEL} if str(row_ac.get("src") or "").startswith("model") else {})})
                     alt_out = [a_ for a_ in alt_out if a_.col != gc.col] + [cc_]
             elif (row_ac is not None and not row_ac.get("cells") and not human_col and r is not None and lay_cuts is None
                     and all(a_.col != gc.col for a_ in alt_out)):
@@ -3382,7 +3386,7 @@ class RowSegmentStep(Step):
         main = out[-1]
         col = gc.col
         want = set(p.alt_origins)
-        cands: list[tuple[str, ColumnCells]] = [(_alt_origin_of(a_.flags), a_) for a_ in alt_out if a_.col == col]
+        cands: list[tuple[str, ColumnCells]] = [(a_.origin or _alt_origin_of(a_.flags), a_) for a_ in alt_out if a_.col == col]
         free = (n_raised_col, top_slack, {}, forced_jz, forced_main)     # 不带格位表掩码（格数一变表的格号就不对应）
 
         def _try(origin: str, n: int, why: str, **kw):

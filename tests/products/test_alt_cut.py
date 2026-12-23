@@ -290,6 +290,35 @@ def test_text_mode_pick_by_equal_count_and_admit_rate():
     assert _pick_alt_cols([3], main2, alt2, ref(5), ref(9), None, None) == []
 
 
+def test_model_alt_picked_by_ref_equal_only():
+    """模型切的备选列：和整理本逐字相合多的赢，一样多时没对上的格少的赢，再一样用像素算法；
+    相合不到三分之一不换；不看待审数。不是模型来源的列照旧走原来的门槛。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, AlignRec, ColumnAdmit, PageAdmit, PageAlignRef
+    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols, model_alt_cols
+
+    def adm(n):
+        return PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[AdmitRec(id=f"b:1:3:{i + 1}", slot=i + 1) for i in range(n)])])
+
+    def ref(n_eq):
+        return PageAlignRef(page=1, ref_kind="text", chars=[
+            AlignRec(id=f"b:1:3:{i + 1}", col=3, slot=i + 1, align_char="甲", align_op="equal") for i in range(n_eq)])
+
+    def pick(n, e, na, ea, model=(3,)):
+        return _pick_alt_cols([3], adm(n), adm(na), ref(e), ref(ea), None, None, model_cols=frozenset(model))
+    assert pick(20, 19, 21, 20) == [3]           # 漏一字：相合只多 1 也换
+    assert pick(20, 19, 21, 20, model=()) == []  # 旧备选照旧：只多 1 不换
+    assert pick(20, 18, 19, 18) == [3]           # 多一空格：相合一样，没对上的少
+    assert pick(20, 18, 20, 18) == []            # 全一样：用像素算法
+    assert pick(21, 21, 20, 19) == []            # 模型并了字
+    assert pick(7, 2, 12, 3) == []               # 只对上 3/12：整理本作不了证
+    assert pick(5, 0, 0, 0) == []                # 模型那份没有格
+    cells = NS(alt_columns=[NS(col=3, origin="model", alt_id=None), NS(col=4, origin="table", alt_id="a1"),
+                            NS(col=5, origin="model", alt_id="a2"), NS(col=6)])
+    assert model_alt_cols(cells) == {3} and model_alt_cols(cells, "a2") == {5} and model_alt_cols(None) == frozenset()
+
+
 def test_alt_text_ok_and_merge_alt_text_chars():
     from types import SimpleNamespace as NS
     from open_guji_cv.products.alt_view import with_alt_ref
@@ -404,9 +433,9 @@ def test_row_segment_alt_cells_table(tmp_path, monkeypatch):
              {"slot": 2, "sub": "b", "kind": "jiazhu_b", "x0": x0, "x1": xm, "y0": 150, "y1": 220},
              {"slot": 3, "sub": None, "kind": "char", "x0": x0, "x1": x1, "y0": 220, "y1": 400}]
 
-    def run(col_h):
+    def run(col_h, **kw):
         t = tmp_path / f"cells_{col_h}.jsonl"
-        t.write_text(json.dumps({"vol": book.id, "page": 1, "col": col.col, "col_h": col_h, "cells": cells}) + "\n",
+        t.write_text(json.dumps({"vol": book.id, "page": 1, "col": col.col, "col_h": col_h, "cells": cells, **kw}) + "\n",
                      encoding="utf-8")
         p = RowSegmentParams(cut_judge="rule", alt_cuts=str(t))
         c2 = RunContext(ctx.book, ctx.store, ctx.cache, params={"row_segment": p}, log=lambda s: None)
@@ -418,6 +447,9 @@ def test_row_segment_alt_cells_table(tmp_path, monkeypatch):
     assert [(x.slot, x.sub) for x in alt[0].cells] == [(1, None), (2, "a"), (2, "b"), (3, None)]
     assert [c.cells for c in got.columns] == [c.cells for c in out["cells"].columns]     # 主切法不动
     assert not [c for c in run(h + 50).alt_columns if c.col == col.col]                 # 列图高变了不套
+    assert alt[0].origin is None and "origin" not in alt[0].model_dump()                # 旧表行不写来源，产物不变
+    m = [c for c in run(h, src="model:g4").alt_columns if c.col == col.col]
+    assert [c.origin for c in m] == ["model"] and m[0].cells == alt[0].cells             # 模型出的表行记来源
 
 
 def test_alt_note_region_pick():

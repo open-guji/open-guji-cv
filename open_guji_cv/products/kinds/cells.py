@@ -137,7 +137,7 @@ class ColumnCells(BaseModel):
     flags: list[str] = Field(default_factory=list)   # 现代链列级标记（suspect_jiazhu / empty）
     # ── 多备选（row_segment `alt_k`，跨板块接口第二节，2026-12-01）。三项都是 None 时**不落盘**（见下），没开 `alt_k` 的产物逐字节不变。
     alt_id: str | None = None          # 备选列的号：a1、a2…（同一列的备选按出的先后排；主切法那份为 None）
-    origin: str | None = None          # 备选的来源：noprior｜nojz｜table｜col_slots｜n-1｜n+1｜lattice｜judge（见 row_segment.ALT_ORIGINS）
+    origin: str | None = None          # 备选的来源：noprior｜nojz｜table｜col_slots｜n-1｜n+1｜lattice｜judge｜model（见 row_segment.ALT_ORIGINS）
     cut_score: dict | None = None      # 切法分（三项并存）：{judge_min, judge_mean, split}；开 `alt_k` 时有备选的列主切法那份也带
     # ── 逐线候选（row_segment `lattice`，影子键，2026-12-01）。None 时**不落盘**，没开的产物逐字节不变。主链不读（tests/cut/test_lattice.py）。
     lattice: list[dict] | None = None  # 候选切线，落盘是按轨的平行数组（seg/lattice.py `pack`）；逐条读用 `lattice_rows()`
