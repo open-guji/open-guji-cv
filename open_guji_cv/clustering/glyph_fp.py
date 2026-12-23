@@ -62,8 +62,14 @@ def _ro(path: str | Path):
     return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
 
 
+#: 识字侧的撤销过滤总开关。**暂缺省关**（12-23）：殿本还有刻例指着已撤事件、在改指中，改完再开（revert 本提交）。
+REVOKED_FILTER_ON = False
+
+
 def revoked_events() -> frozenset[str]:
     """本工作区已作废（u_void）或钉已删的事件 id，口径同定字侧（`seed_admit_prep`）；`GUJI_VOIDS=0` 关，没有工作区就是空。"""
+    if not REVOKED_FILTER_ON:
+        return frozenset()
     if os.environ.get("GUJI_VOIDS", "").strip().lower() in ("0", "false", "no", "off"):
         return frozenset()
     try:
