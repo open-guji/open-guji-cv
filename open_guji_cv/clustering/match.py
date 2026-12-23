@@ -231,7 +231,22 @@ def parse_u(x):
 FOREIGN = ("foreign", None)
 
 
-def row_cell_meta(evidence, event_u=None):
+def own_promoted_id(evidence, own_ws):
+    """刻例是本书自己提升进共用库的（`evidence.promoted_from.ws`＝本书工作区 id，**只认工作区 id、不按册名认**）→ 来源实例号
+    （本书自己那一行的 id）；否则 None。取不到本书工作区 id（`own_ws` 空）一律 None＝按别书处理。"""
+    if isinstance(evidence, str):
+        try:
+            import json as _j
+            evidence = _j.loads(evidence)
+        except ValueError:
+            return None
+    pf = evidence.get("promoted_from") if isinstance(evidence, dict) else None
+    if own_ws and isinstance(pf, dict) and str(pf.get("ws") or "") == str(own_ws) and pf.get("instance_id"):
+        return str(pf["instance_id"])
+    return None
+
+
+def row_cell_meta(evidence, event_u=None, own_ws=None):
     """刻例证据 → (u, cell_now)。u 取 `evidence.u`，没有取来源事件（`evidence.event`）的 u（`event_u`＝{事件号: u}）；
     `cell_now` 写成 `u<数>`（脉经 25 条旧写法）当 u 认、写「无」当没有。都没有 → (None, None)。"""
     if isinstance(evidence, str):
@@ -242,7 +257,7 @@ def row_cell_meta(evidence, event_u=None):
             return None, None
     if not isinstance(evidence, dict):
         return None, None
-    if evidence.get("promoted_from"):
+    if evidence.get("promoted_from") and own_promoted_id(evidence, own_ws) is None:
         return FOREIGN         # 共用库提升来的刻例：来自别的书，册名／u／格号都是别书的，永远不是本册这一格
     u = parse_u(evidence.get("u"))
     now = evidence.get("cell_now")
@@ -291,7 +306,7 @@ def same_physical_cell(cell_id: str, cell_u, row_id: str, row_u=None, row_now=No
     return False
 
 
-def row_meta_from_db(db_path, event_u=None, ids=None) -> dict:
+def row_meta_from_db(db_path, event_u=None, ids=None, own_ws=None) -> dict:
     """字形库 admissions → {实例号: (u, cell_now)}（只收至少有一项的）。`ids` 给了只查这些。读不到库 → {}。"""
     import sqlite3
     from pathlib import Path
@@ -311,9 +326,10 @@ def row_meta_from_db(db_path, event_u=None, ids=None) -> dict:
                 for iid, ev in it:
                     if not isinstance(ev, str) or ('"u"' not in ev and "cell_now" not in ev and '"event"' not in ev and "promoted_from" not in ev):
                         continue
-                    u, now = row_cell_meta(ev, event_u)
-                    if u is not None or now:
-                        out[str(iid)] = (u, now)
+                    u, now = row_cell_meta(ev, event_u, own_ws)
+                    rid = own_promoted_id(ev, own_ws)
+                    if u is not None or now or rid:
+                        out[str(iid)] = (u, now, rid)
     except sqlite3.Error:
         return {}
     return out
@@ -467,13 +483,19 @@ class GlyphMatcher:
         index = getattr(self, "_cell_index", None)
         if index is None or getattr(self, "_cell_index_n", -1) != len(self._ids):
             index = {}
+            meta0 = getattr(self, "row_meta", None) or {}
             for j, iid in enumerate(self._ids):
-                k = _cell_parts(iid, amap)
+                m0 = meta0.get(iid)
+                k = _cell_parts((m0[2] if m0 and len(m0) > 2 and m0[2] else iid), amap)
                 if k is not None:
                     index.setdefault((_nb(k[0]),) + k[1:3], []).append(j)
             self._cell_index = index
             self._cell_index_n = len(self._ids)
+            self._cell_index_meta = meta0
         meta = getattr(self, "row_meta", None) or {}
+        if index is not None and getattr(self, "_cell_index_meta", None) is not meta and (meta or getattr(self, "_cell_index_meta", None)):
+            self._cell_index = None                 # 装库后才挂上 row_meta：旧索引没认「本书自己提升的行」，重建
+            return self._same_cell_rows(cell_id)
         by_u = now_idx = None
         if meta:
             aux = getattr(self, "_cell_aux", None)
@@ -502,6 +524,8 @@ class GlyphMatcher:
         for j in cand:
             iid = self._ids[j]
             m = meta.get(iid) if meta else None
+            if m and len(m) > 2 and m[2]:
+                iid = m[2]                          # 本书自己提升进组库的行：还原成本书的行再判
             if same_physical_cell(cell_id, qu, iid, m[0] if m else None, m[1] if m else None, amap):
                 rows.add(j)
         return rows

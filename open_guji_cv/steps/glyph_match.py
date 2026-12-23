@@ -901,12 +901,13 @@ def _with_sim_model(matcher, cfg):
 
 def _attach_row_meta(matcher, p) -> None:
     """给匹配器装上每条刻例的 (u, cell_now)（`evidence.u`／来源事件的 u／`evidence.cell_now`）；按库指纹只装一次。"""
-    key = (str(p.db_path), p.db_fingerprint)
+    from ..feedback.cell_identity import own_ws_id
+    key = (str(p.db_path), p.db_fingerprint, own_ws_id())
     if getattr(matcher, "_row_meta_key", None) == key:
         return
     from ..clustering.match import row_meta_from_db
-    from ..feedback.cell_identity import event_uids
-    matcher.row_meta = row_meta_from_db(p.db_path, event_uids())
+    from ..feedback.cell_identity import event_uids, own_ws_id
+    matcher.row_meta = row_meta_from_db(p.db_path, event_uids(), own_ws=own_ws_id())
     matcher._row_meta_key = key
 
 

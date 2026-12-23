@@ -943,6 +943,8 @@ def _is_self(cell_id: str, matched_id: str, cell_u=None, meta=None) -> bool:
     except Exception:       # noqa: BLE001
         return cell_id == matched_id
     m = (meta or {}).get(matched_id)
+    if m and len(m) > 2 and m[2]:
+        matched_id = m[2]                  # 本书自己提升进组库的行：还原成本书的行再判
     return same_physical_cell(cell_id, parse_u(cell_u), matched_id, m[0] if m else None, m[1] if m else None, am)
 
 
@@ -993,7 +995,7 @@ def _pair_fn():
 
 
 def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None, glyph_db: str | None = None,
-                     cell_u: dict | None = None, event_u: dict | None = None) -> Counter:
+                     cell_u: dict | None = None, event_u: dict | None = None, own_ws: str | None = None) -> Counter:
     """就地给 `page_admit` 里每个放行格写 `evidence["ledger"]`，返回计数（written／missing_*）。不改 admit、char、channel。"""
     n: Counter = Counter()
     align = align or {}
@@ -1010,7 +1012,7 @@ def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None, glyph_db: 
     meta = {}
     if mid and (cell_u or event_u is not None):
         from ..clustering.match import row_meta_from_db
-        meta = row_meta_from_db(glyph_db, event_u, ids=set(mid.values()))
+        meta = row_meta_from_db(glyph_db, event_u, ids=set(mid.values()), own_ws=own_ws)
     cell_u = cell_u or {}
     for col in page_admit.columns:
         for rec in col.chars:
@@ -1033,9 +1035,9 @@ def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None, glyph_db: 
 def stamp_ledger(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> Counter:
     """读本页 align_ref／glyph_match 产物，给放行格写账。"""
     align = _align_for_seed(getattr(page_admit, "alt_cols", None), _dump(ctx, "align_ref", page)) or {}
-    from ..feedback.cell_identity import event_uids, page_cell_uids
+    from ..feedback.cell_identity import event_uids, own_ws_id, page_cell_uids
     try:
         cell_u, event_u = page_cell_uids(ctx.book.id, page, ctx.store), event_uids()
     except AttributeError:          # 测试替身的 ctx 没有 book／store：不认 u，只按格号
         cell_u = event_u = None
-    return stamp_from_dumps(page_admit, align, _dump(ctx, "glyph_match", page), glyph_db, cell_u=cell_u, event_u=event_u)
+    return stamp_from_dumps(page_admit, align, _dump(ctx, "glyph_match", page), glyph_db, cell_u=cell_u, event_u=event_u, own_ws=own_ws_id())

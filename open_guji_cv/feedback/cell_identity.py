@@ -37,3 +37,13 @@ def event_uids() -> dict:
         return out
     except Exception:       # noqa: BLE001
         return {}
+
+
+def own_ws_id():
+    """本书工作区 id（中心库工作区名，读 `.central.json` 的 ws）；没有标记／取不到 → None（借库刻例一律按别书处理）。"""
+    try:
+        from ..core.workspace import central_marker, workspace_root
+        m = central_marker(workspace_root())
+        return str(m["ws"]) if m and m.get("ws") else None
+    except Exception:       # noqa: BLE001
+        return None
