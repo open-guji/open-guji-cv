@@ -709,6 +709,17 @@ class EventLog:
         if dec:
             have = {e.id for e in out}
             out += [_clone_event(e) for e in dec if e.id not in have]
+            # 同 id 两边都有：以 events/ 为准，但带上决定读口补的页表锚（`decision_rows.stamped_target`，康熙 03 #30900）
+            dup = {e.id: e for e in dec if e.id in have}
+            if dup:
+                from ..core.decision_rows import stamped_target
+                for j, e in enumerate(out):
+                    d = dup.get(e.id)
+                    if d is None:
+                        continue
+                    nt = stamped_target(e.target.model_dump(), d.target.model_dump())
+                    if nt is not None:
+                        out[j] = e.model_copy(update={"target": EventTarget.model_validate(nt)})
         return out
 
     def _read_file(self, batch: str) -> list[Event]:

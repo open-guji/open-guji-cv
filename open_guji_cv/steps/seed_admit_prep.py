@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import os
+
 from ..clustering.exclusions import excluded_ids
 from ..clustering.variants import VariantMap
 from ..products.kinds.recog import ColumnAdmit, PageAlignRef, PageDecision, PageMatch, PageOcr
@@ -17,8 +19,8 @@ from ..utils.jiazhu_order import sort_by_reading
 from ..variant_ledger import BookLedger
 from ..core.step import RunContext
 from .decide import _opt, open_set_claims, open_set_unsure, text_refs as _text_refs_of
-from .seed_admit_common import PatchUnavailable
-from .seed_admit_groups import _human_relabeled_at, _human_shapes, set_vis_skip_human as _set_vis_skip_human
+from .seed_admit_common import PatchUnavailable, _log
+from .seed_admit_groups import _human_lib_events, drop_revoked_library, revoked_event_cells, revoked_lib_cells, _human_relabeled_at, _human_shapes, set_vis_skip_human as _set_vis_skip_human
 from .seed_admit_page_params import accuracy_page_params, no_ref_page_params
 from .seed_admit_params import SeedAdmitParams
 from .seed_admit_pick import (
@@ -60,6 +62,24 @@ def prepare_verdicts(ctx, page, *, self):
     # 會，判据 A 的「对你的裁决」因此掉到 210/211。库匹配、上下文、整理本对齐
     # 全都是间接证据，人看着图下的判断不是——它该一票定案。
     human_shapes = _human_shapes(p.db_path) if p.use_human_verdicts else {}
+    _revoked_rv: dict = {}
+    if p.use_human_verdicts and os.environ.get("GUJI_VOIDS", "").strip().lower() not in ("0", "false", "no", "off"):
+        # 写库刻例的事件已作废（u_void）或钉已删：库这一路不再当人裁（CV0 12-22，康熙 03 KX 撤的 12-10 AI 确认 56 格）；GUJI_VOIDS=0 关（同 lookup）
+        from ..core.workspace import feedback_root as _fb_root
+        from ..feedback.bindings import removed_pin_events, voided_event_ids
+        try:
+            _root = _fb_root()
+            _revoked = voided_event_ids(_root) | removed_pin_events(_root)
+        except Exception:  # noqa: BLE001  没有工作区（单测等）就不过滤
+            _revoked = frozenset()
+        _shapes_before, _lib_ev = human_shapes, _human_lib_events(p.db_path)
+        human_shapes, _gone = drop_revoked_library(human_shapes, _lib_ev, _revoked)
+        # 来源被撤的格：之后若由别的通道放行、而放行字≠被撤刻例字，退回待审（借撤库重审闸 evict_review→X06 evict_recheck；
+        # 「来源被撤只剩一份证据」CV4 12-22；放行字＝被撤字、或之后另有人裁的不拦）
+        _revoked_rv = {**revoked_event_cells(ctx.book.id, _revoked), **revoked_lib_cells(p.db_path, frozenset(_revoked)),
+                       **{k: {"char": _shapes_before.get(k), "event": _lib_ev.get(k), "revoked": True} for k in _gone}}
+        if _gone:
+            _log.info("revoked_library: p%s 库人裁刻例的来源事件已作废／钉已删 %d 格，不当人裁：%s", page, len(_gone), _gone[:8])
     _lost_lib: dict = {}
     if human_shapes:
         # 按入库时的编号记的人裁，先过绑定表找回现在对应的格（总览/15；重切后挂错格的根治）
@@ -80,6 +100,13 @@ def prepare_verdicts(ctx, page, *, self):
                                skipped=human_skip, nochar=human_nochar, seeds=seed_cells, ai_veto=ai_veto, **_sfr)
                    if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, seeds=seed_cells, ai_veto=ai_veto, **_sfr)
                    if p.use_human_verdicts else {})
+    if p.use_human_verdicts:                # 页表 rev 闸丢的人裁事件 id 留痕（只进内部产物，不进指纹；CV0 12-23）
+        try:
+            from ..feedback.lookup import write_revgate_dropped
+            from ..core.decide_names import ADMIT_STEP_ACTIVE
+            write_revgate_dropped(ctx.store.step_dir(ctx.book.id, ADMIT_STEP_ACTIVE), ctx.book.id)
+        except Exception as _e:  # noqa: BLE001
+            import logging as _lg; _lg.getLogger(__name__).warning("revgate 丢事件留痕写不出：%r", _e)
     # 只管格号变了的：原编号仍是现格号的，排除名单（按事件原编号记）照旧命中，结果与改前相同
     human_nochar = {k: h for k, h in human_nochar.items() if k != h.get("orig")}
     # 人裁绑丢闸（见 `SeedAdmitParams.human_unbound_review`）：绑定后不采信的人裁，按原编号
@@ -103,6 +130,8 @@ def prepare_verdicts(ctx, page, *, self):
     if p.use_human_verdicts:
         from ..feedback.lookup import evict_review_cells
         evict_rv = evict_review_cells(ctx.book.id, **({"follow_rename": True} if p.stale_follow_rename else {}))
+    for _k, _h in _revoked_rv.items():
+        evict_rv.setdefault(_k, _h)
     _ex_cache: dict = {}
 
     def _ex_records() -> dict:

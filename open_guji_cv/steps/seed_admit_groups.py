@@ -1245,3 +1245,107 @@ def _human_shapes(db_path: str) -> dict[str, str]:
             continue
         out[iid[3:]] = ch
     return out
+
+
+@lru_cache(maxsize=4)
+def _human_lib_events(db_path: str) -> dict[str, str]:
+    """字形库 provenance=human 刻例是哪条事件写进来的：`{裸 id: 事件 id}`（admissions.evidence.event；没记的不出现）。
+    给「事件已作废／钉已删，库里的 human 刻例却还在」那一类用（CV0 12-22，康熙 03：KX 撤了 12-10 的 AI 确认，u_void 写了，
+    库刻例没撤，`_human_shapes` 照旧当人裁，56 格 provenance 仍是 human）。"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, str] = {}
+    try:
+        for iid, ev in conn.execute("SELECT instance_id, evidence FROM admissions WHERE provenance='human' AND evidence LIKE '%event%'"):
+            try:
+                eid = str((json.loads(ev) or {}).get("event") or "")
+            except (ValueError, TypeError, AttributeError):
+                continue
+            if eid:
+                out[iid[3:] if iid.startswith("v2:") else iid] = eid
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    return out
+
+
+def drop_revoked_library(human_shapes: dict, lib_events: dict, revoked) -> tuple[dict, list[str]]:
+    """库人裁刻例里，写它的事件已作废（u_void）或钉已删（pins removed）的去掉：`(留下的, 去掉的裸 id)`。
+    撤销只记了事件、没撤库刻例时，库这一路不能再当人裁一票定案；同格之后另有人裁的，由事件那一路（`human_chars`）照常采信。"""
+    if not revoked or not lib_events:
+        return human_shapes, []
+    gone = [k for k in human_shapes if lib_events.get(k) in revoked]
+    if not gone:
+        return human_shapes, []
+    g = set(gone)
+    return {k: v for k, v in human_shapes.items() if k not in g}, gone
+
+
+@lru_cache(maxsize=4)
+def revoked_lib_cells(db_path: str, revoked: frozenset) -> dict[str, dict]:
+    """来源事件已作废／钉已删的库刻例格 → `{裸 id: {"char", "event", "revoked": True}}`（CV0 12-22）。
+    认 `provenance` 为 human 或 human_*（撤库只改来路、行留着的，如 human_revoked_<日期>），按 admissions.evidence.event ∈ `revoked` 认，
+    不看来路是否仍是 human——撤库后这道「来源被撤→待审」闸照样认得出。行整条删掉的由 `revoked_event_cells` 按事件兜底。"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not revoked or not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, dict] = {}
+    try:
+        for iid, ch, ev in conn.execute("SELECT instance_id, char, evidence FROM admissions "
+                                        "WHERE provenance LIKE 'human%' AND evidence LIKE '%event%'"):
+            try:
+                eid = str((json.loads(ev) or {}).get("event") or "")
+            except (ValueError, TypeError, AttributeError):
+                continue
+            if eid and eid in revoked:
+                out[iid[3:] if iid.startswith("v2:") else iid] = {"char": ch, "event": eid, "revoked": True}
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    return out
+
+
+_REV_EV_MEMO: dict = {}
+
+
+def revoked_event_cells(book: str, revoked, log=None) -> dict[str, dict]:
+    """已作废／钉已删的 **AI 级**定字事件（event_level=ai）所指的格 → `{格号: {"char", "event", "revoked": True}}`（CV0 12-22）。
+    库刻例被整行撤掉后，靠这张表仍认得出「这格来源被撤过」。只收 AI 级：页表 rev 不符等作废的人裁另有补锚，不在这里退审。"""
+    if not revoked:
+        return {}
+    mk = (book, frozenset(revoked)) if log is None else None
+    if mk is not None and mk in _REV_EV_MEMO:
+        return _REV_EV_MEMO[mk]
+    from ..feedback.events import EventLog, event_level, iter_events_readonly
+    try:
+        evs = iter_events_readonly(log or EventLog())
+    except FileNotFoundError:
+        return {}
+    pre = f"{book}:"
+    out: dict[str, dict] = {}
+    for e in evs:
+        if e.id not in revoked or event_level(e) != "ai":
+            continue
+        key = str(getattr(e.target, "key", "") or "")
+        ch = (e.payload or {}).get("char")
+        if key.startswith(pre) and ch:
+            out[key] = {"char": ch, "event": e.id, "revoked": True}
+    if mk is not None:
+        _REV_EV_MEMO.clear()
+        _REV_EV_MEMO[mk] = out
+    return out

@@ -1902,6 +1902,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     nested_note: bool = False,
                     forced_jz_net_veto: bool = False,
                     jiazhu_seam_snap: float = 0.0,
+                    jiazhu_cut_w: float = 0.25,
                     grid_adjust=None,
                     jiazhu_heads=None,
                     half_a_left=None,
@@ -2473,7 +2474,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                             side_y[(g[i_], sub)] = (cuts[i_], cuts[i_ + 1])
                     continue
             # 2D 竖缝分左右 + 连通块切割代价（2026-12-21）：两行小字笔锋互探时用竖向折缝隔离左右墨，
-            # 再叠加归一化连通块切割代价，防止横切线落进字身内部白缝或劈开小字。
+            # 再叠加归一化连通块切割代价（`jiazhu_cut_w`>0 才叠；2026-12-22 起 row_segment 缺省 0＝关：后汉书09:50:2:20b「滅」、康熙03 59:3:17a 被它把切线挪进字里）。
             seg_h = max(0, min(ink_col.shape[0], bot) - max(0, top))
             seg_w = ink_col.shape[1]
             vseam = None
@@ -2493,11 +2494,14 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     rows = np.zeros(ink_col.shape[0], dtype=np.float64)
                     rows[top:bot] = side_ink.sum(axis=1) / widths_row
                     seg_p = max(1.0, (bot - top) / float(len(g)))
-                    cc = cut_cost_profile(side_ink, max_h=1.5 * seg_p)
-                    cc_full = np.zeros(ink_col.shape[0], dtype=np.float64)
-                    norm_cc = max(1.0, float(xe - xs) * seg_p * 0.15)
-                    cc_full[top:bot] = np.minimum(1.0, cc[:-1] / norm_cc)
-                    cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor, cut_cost=cc_full, cut_w=0.25)
+                    if jiazhu_cut_w > 0:
+                        cc = cut_cost_profile(side_ink, max_h=1.5 * seg_p)
+                        cc_full = np.zeros(ink_col.shape[0], dtype=np.float64)
+                        norm_cc = max(1.0, float(xe - xs) * seg_p * 0.15)
+                        cc_full[top:bot] = np.minimum(1.0, cc[:-1] / norm_cc)
+                        cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor, cut_cost=cc_full, cut_w=jiazhu_cut_w)
+                    else:
+                        cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor)
                 else:
                     rows = ink_col[:, xs:xe].sum(axis=1) / float(xe - xs)
                     cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor)

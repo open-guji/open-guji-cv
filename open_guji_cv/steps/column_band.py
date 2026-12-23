@@ -59,8 +59,8 @@ class ColumnBandParams(BaseModel):
     """`stroke_guard` 开着时「窄条＝界行」的宽度上限 px（缺省 11，点线界行的脉经）。实线界行的书（殿本）写 0：
     只凭上下文峰判，不再因为窄就当界行——扌的竖干 9px 宽、也过窄条判据，被连界行一起抹白（殿本 85:108:9）。"""
 
-    side_cut_keep_blobs: bool = True
-    """切点别切进字里（CV2 2026-12-03，CV0 派；`seg.side_cut.keep_blob_cut`；2026-12-21 起缺省开）。雙行小注右行的字贴着界行、字笔一路连到界行时，
+    side_cut_keep_blobs: bool = False
+    """切点别切进字里（CV2 2026-12-03，CV0 派；`seg.side_cut.keep_blob_cut`；2026-12-21 随 6d788f3 缺省开，12-22 CV2 改回缺省关：康熙03 23:8「古文圭」头两格线错位、59:3「韻」顶被切，关掉复原）。雙行小注右行的字贴着界行、字笔一路连到界行时，
     「框线内侧第一个够低处」会落在字笔之间的缝里，把贴界行的那几笔整块抹白（殿本 43:86:5:7a–10a）。开了：先把框线那几列抹掉，
     再看有没有跨着切点的连通墨块（切点外一半、保留区内一半，保留区内面积够大、高度不超过列高 12%），有就把切点外移到这块墨的最外缘，
     不越过框线。阈值按列图面积的比例记。"""
@@ -89,11 +89,9 @@ class ColumnBandParams(BaseModel):
                     d.pop(k, None)
                 elif not v and hashing:
                     d.pop(k, None)
-            for k in ("tight_rule_band", "first_valley"):
+            for k in ("tight_rule_band", "first_valley", "side_cut_keep_blobs"):
                 if not getattr(self, k):
                     d.pop(k, None)
-            if self.side_cut_keep_blobs:
-                d.pop("side_cut_keep_blobs", None)
             if not self.stroke_guard or self.stroke_guard_narrow == INNER_BAR_NARROW:
                 d.pop("stroke_guard_narrow", None)
             if not self.stroke_guard or not self.stroke_guard_rows:
