@@ -1061,8 +1061,16 @@ def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
         stale = stale_human_marks(book)
     except Exception:
         stale = {}
+    from ..core.volume_alias import alias_map, key_to_book
+    try:
+        _amap = alias_map(None)
+    except (OSError, ValueError):
+        _amap = {}
     for k, ch in shapes.items():
-        r = latest.get(k) if k.startswith(book + ":") else None
+        # 库键的册名段是入库时的旧写法（`01:…`），册现名是 `1`：按旧名表／数值认同册，键换成现册名再查绑定、再写出
+        # （2026-12-23，脉经 01–06 刻例按字面比对不上，库刻例既没重绑也没按现册名参与本册定字）。`origin` 记原键，查库里的图仍用它。
+        kb = key_to_book(k, book, _amap)
+        r = latest.get(kb) if kb is not None else None
         at = "".join(c for c in (relabeled_at.get(k) or "")[:16] if c not in "-:")     # 20261118T0637
         fresh = bool(at) and k in stale and at[:len(stale[k])] >= stale[k]
         if k in stale and not fresh:
@@ -1074,9 +1082,9 @@ def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
             if r is None or ev_ts[:len(cut)] <= cut:
                 continue
         if r is None:
-            out[k] = ch
+            out[kb or k] = ch
             if origin is not None:
-                origin[k] = k
+                origin[kb or k] = k
             continue
         if r.get("shape") and r["shape"] != ch and not fresh:
             lt = str((lib_ts or {}).get(k) or "")[:19]

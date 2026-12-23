@@ -219,3 +219,15 @@ def test_library_image_written_after_cut_change_is_not_a_witness():
     early = B._legacy_anchor(ev, "v", 1, 1, 5, "", [], _GDB("2026-10-30T00:00:00+00:00"), hist=hist)
     assert early is not None and early["content_png"] == b"png"
     assert B._legacy_anchor(ev, "v", 1, 1, 5, "", [], _GDB("2026-10-30T00:00:00+00:00"), hist=[]) is None
+
+
+def test_rebind_library_shapes_old_volume_spelling(monkeypatch):
+    """库键册名段是旧写法（脉经 `01:…`），现册名 `1`：同册，键换成现册名；`10:…`、`vol01:…` 不是本册，原样（2026-12-23）。"""
+    import open_guji_cv.feedback.lookup as L
+    rows = {"e1": {"event": "e1", "key": "1:5:1:2", "ts": "2026-10-01T00:00:00Z", "shape": "甲", "status": "valid", "bound": "1:5:1:3"}}
+    monkeypatch.setattr(B, "book_bindings", lambda book, log=None: rows)
+    monkeypatch.setattr(L, "stale_human_marks", lambda book: {})
+    origin: dict = {}
+    out = B.rebind_library_shapes("1", {"01:5:1:2": "甲", "01:6:1:1": "乙", "10:5:1:2": "丙", "vol01:5:1:2": "丁"}, origin=origin)
+    assert out == {"1:5:1:3": "甲", "1:6:1:1": "乙", "10:5:1:2": "丙", "vol01:5:1:2": "丁"}
+    assert origin["1:5:1:3"] == "01:5:1:2" and origin["1:6:1:1"] == "01:6:1:1"      # origin 记库里的原键，取库图用它
