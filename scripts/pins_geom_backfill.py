@@ -27,13 +27,15 @@ sys.path.insert(0, str(ROOT))
 
 
 def no_geom_items(items: list[dict], books=None) -> list[dict]:
-    """active、没 geom 的整列钉（只读）。"""
+    """active、没 geom 的整列钉（只读）。layout=free 的钉不算：页面坐标，没有列图几何底。"""
     out = []
     for r in items:
         a = r.get("anchor") or {}
         if r.get("status") != "active" or a.get("col") is None:
             continue
         if books and str(a.get("book")) not in books:
+            continue
+        if (r.get("expected") or {}).get("layout") == "free":
             continue
         g = (((r.get("input") or {}).get("column_basis") or {}).get("geom"))
         if not isinstance(g, dict):
@@ -79,6 +81,10 @@ def main(argv=None) -> int:
     path = verdict_store().items_path(MANUAL_CELLS_SHARD)
     rows = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()] if path.exists() else []
     todo = no_geom_items(rows, set(a.books) if a.books else None)
+    nfree = sum(1 for r in rows if r.get("status") == "active" and (r.get("expected") or {}).get("layout") == "free"
+                and (not a.books or str((r.get("anchor") or {}).get("book")) in set(a.books)))
+    if nfree:
+        print(f"跳过 {nfree} 条 layout=free 的钉（页面坐标，不需要 geom）", file=sys.stderr)
     if a.ids:
         todo = [r for r in todo if r.get("id") in set(a.ids)]
     store = None

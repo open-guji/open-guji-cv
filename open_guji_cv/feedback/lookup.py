@@ -152,6 +152,7 @@ def resolved_head_raise(book: str) -> dict[tuple[int, int], int]:
 
 
 MANUAL_CELLS_SHARD = "char-segmentation/manual-cells"
+_FREE_PINS_SAID: set[tuple[str, int]] = set()      # 同一进程里同一册同样条数只报一次（本函数一页读好几遍）
 
 
 def resolved_manual_cells(book: str) -> dict[tuple[int, int], list[dict]]:
@@ -171,8 +172,13 @@ def resolved_manual_cells(book: str) -> dict[tuple[int, int], list[dict]]:
         # 以前这里静默返回空表：一行格式不对（如 history 少了 ts/change），整个分片作废、所有人工指定的列
         # 悄悄退回自动切分（册2、3 收尾清单 §三，M10·D5）。现在逐行读、跳过坏行并报出来。
         items = _manual_items_lenient(store.items_path(MANUAL_CELLS_SHARD))
+    free: list[str] = []
     for it in items:
         if it.status != "active" or str(it.anchor.book) != book:
+            continue
+        if it.expected.get("layout") == "free":
+            # free 版式的钉（`feedback/free_pins`）：y 是页面坐标、x 只是占位 0/1，当列图整列钉用会切出反框或窄条（字貫 vol01，ZG 12-23）
+            free.append(str(it.id))
             continue
         page, col = it.anchor.page, it.anchor.col
         cells = it.expected.get("cells")
@@ -180,6 +186,11 @@ def resolved_manual_cells(book: str) -> dict[tuple[int, int], list[dict]]:
             print(f"⚠️ manual-cells {it.id}：没有页／列或 cells 为空，这一列不生效", file=sys.stderr)
             continue
         out[(page, col)] = cells
+    if free and (book, len(free)) not in _FREE_PINS_SAID:
+        _FREE_PINS_SAID.add((book, len(free)))
+        print(f"⚠️ manual-cells {book}：跳过 {len(free)} 条 layout=free 的钉（页面坐标，只有 free 链读；"
+              f"本册按格网链切时它们不生效，要保住请按列图坐标重钉）：{', '.join(free[:8])}{' …' if len(free) > 8 else ''}",
+              file=sys.stderr)
     return out
 
 
