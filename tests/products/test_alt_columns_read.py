@@ -26,7 +26,8 @@ from test_rr_shape import ba, ren, ru
 
 def test_alt_columns_param_only_in_dump_when_on():
     from open_guji_cv.core.engine import params_hash
-    for cls in (GlyphCandidateParams, CellTraitsParams, GlyphAnalyzerParams, GlyphNearParams):
+    assert "alt_columns" not in CellTraitsParams.model_fields      # 12-23 退役成恒开（core/retired_params.py）
+    for cls in (GlyphCandidateParams, GlyphAnalyzerParams, GlyphNearParams):
         on, off = cls(), cls(alt_columns=False)    # 2026-12-21 起缺省开
         assert "alt_columns" not in on.model_dump(mode="json", context={"hash": True})
         assert off.model_dump(mode="json", context={"hash": True})["alt_columns"] is False
@@ -135,26 +136,26 @@ def test_3d_3b_and_final_alt_columns_end_to_end(tmp_path, model_file):
 
 
 def test_final_alt_needs_every_enabled_upstream_alt_on(tmp_path, model_file):
-    """收尾开了备选，但 3d 开着而它的 alt_columns 没开：整页不出备选版（不退回读主切法）。"""
-    book = make_book("tbook", params={"cell_traits": {"enabled": True, "alt_columns": False}, "glyph_analyzer": {"enabled": True, "alt_columns": True}})
+    """收尾开了备选，但 3b 开着而它的 alt_columns 没开：整页不出备选版（不退回读主切法）。"""
+    groups = {"rr": {"ref": "rr", "trigger": "cands", "methods": {"rr_shape": str(model_file)}}}
+    book = make_book("tbook", params={"glyph_near": {"groups": groups, "alt_columns": False}, "glyph_analyzer": {"enabled": True, "alt_columns": True}})
     ctx = make_ctx(tmp_path, book, raw={1: np.full((400, 300), 255, np.uint8)})
     main_chars = page_chars(recs=[{"slot": 1, "bbox_page": (30.0, 60.0, 70.0, 100.0), "patch_key": "p0001c01s1"}])
     chars = PageChars(page=1, columns=main_chars.columns, alt_columns=[ColumnChars(col=1, ok=True, chars=_alt_chars(n=1))])
-    match = page_match(recs=[{"slot": 1, "verdict": "unsure", "candidates": [("人", 0.9)]}])
+    match = page_match(recs=[{"slot": 1, "verdict": "unsure", "candidates": [("人", 0.9), ("八", 0.89)]}])
     match = match.model_copy(update={"alt_columns": [ColumnMatch(col=1, ok=True, chars=[
-        MatchRec(id="tbook:1:1:1", slot=1, verdict="unsure", candidates=[("八", 0.9)])])]})
+        MatchRec(id="tbook:1:1:1", slot=1, verdict="unsure", candidates=[("八", 0.9), ("人", 0.89)])])]})
     write_product(ctx, "glyph_match", 1, glyph_match=match)
     write_product(ctx, "cell_shrink", 1, char_index=chars)
     ctx.cache.put("tbook", "char_patch", "p0001c01s1", ba())
     ctx.cache.put("tbook", "char_patch", "p0001c01s1alt", ren())
-    out = run_steps(ctx, 1, ["cell_traits", "glyph_analyzer"])
-    assert out["cell_traits"].alt_columns == [] and out["glyph_analyzer"].alt_columns == []
+    out = run_steps(ctx, 1, ["glyph_near", "cell_traits", "glyph_analyzer"])
+    assert out["glyph_near"].alt_columns == [] and out["glyph_analyzer"].alt_columns == []
 
 
 def test_defaults_off_products_have_no_alt_key(tmp_path, model_file):
     groups = {"rr": {"ref": "rr", "trigger": "cands", "methods": {"rr_shape": str(model_file)}}}
-    book = make_book("tbook", params={"glyph_near": {"groups": groups, "alt_columns": False}, "cell_traits": {"enabled": True, "alt_columns": False},
-                                      "glyph_analyzer": {"enabled": True, "alt_columns": False}})   # 缺省已开，这里显式关
+    book = make_book("tbook", params={"glyph_near": {"groups": groups, "alt_columns": False}, "glyph_analyzer": {"enabled": True, "alt_columns": False}})   # 缺省已开，这里显式关
     ctx = make_ctx(tmp_path, book, raw={1: np.full((400, 300), 255, np.uint8)})
     main_chars = page_chars(recs=[{"slot": 1, "bbox_page": (30.0, 60.0, 70.0, 100.0), "patch_key": "p0001c01s1"}])
     chars = PageChars(page=1, columns=main_chars.columns, alt_columns=[ColumnChars(col=1, ok=True, chars=_alt_chars(n=1))])
@@ -162,7 +163,7 @@ def test_defaults_off_products_have_no_alt_key(tmp_path, model_file):
     write_product(ctx, "cell_shrink", 1, char_index=chars)
     ctx.cache.put("tbook", "char_patch", "p0001c01s1", ba())
     out = run_steps(ctx, 1, ["glyph_near", "cell_traits", "glyph_analyzer"])
-    for k in ("glyph_near", "cell_traits", "glyph_analyzer"):
+    for k in ("glyph_near", "glyph_analyzer"):
         assert "alt_columns" not in out[k].model_dump(mode="json") and "alt_ran" not in out[k].model_dump(mode="json"), k
 
 
