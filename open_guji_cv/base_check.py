@@ -111,7 +111,13 @@ def stale_upstream(book_id: str, base_root: str | Path, from_step: str, pages: l
         # 管线切到只含上游步：`Engine._enabled`／`status` 会逐步取参数，下游步（char_decide 等）的参数要读语料包等，
         # 与「上游过期没有」无关，不该因它们缺件拦住预检；上游的上游仍全在切片里，过期传播不受影响
         import dataclasses
-        eng = Engine(book, dataclasses.replace(pl, steps=list(ups)), store=store, cache=cache, log=quiet)
+        # 切片要含「本步之前的全部步」，不能只含上游闭包：出口闸（border_detect_gate 等）的指纹里有它自己的可选上游
+        # （page_survey 等，不在 column_warp 的上游闭包里）；切掉它们闸的指纹口径就变了，整册底包全判「上游产物变了」
+        # （12-23 汉书 swap20 包，#31349 等 6 张单被误拦）。下游步（from_step 起）仍排除在外。
+        order_all = list(pl.steps)
+        prefix = order_all[:order_all.index(from_step)] if from_step in order_all else list(ups)
+        eng = Engine(book, dataclasses.replace(pl, steps=[x for x in order_all if x in set(prefix) | set(ups)]),
+                     store=store, cache=cache, log=quiet)
         if pages is None:
             pages = _pack_pages(base_root, book.id, ups) or book.resolve_pages("dev_set")
         pages = sorted(set(pages))
