@@ -145,6 +145,31 @@ def _eq_count(ref, col: int) -> int:
     return sum(1 for r in (getattr(ref, "chars", None) or []) if r.col == col and r.align_op == "equal")
 
 
+#: 模型切的备选列（`ColumnCells.origin == "model"`）：至少这么大比例的格和整理本逐字相合，整理本才算能作证
+ALT_MODEL_EQ_SHARE = 1 / 3
+
+
+def model_alt_cols(cells, alt_id=None) -> frozenset:
+    """备选那份是整列切分模型切的列（`origin == "model"`）；取不到格就是空。"""
+    return frozenset(c.col for c in (getattr(cells, "alt_columns", None) or [])
+                     if getattr(c, "origin", None) == "model" and alt_id_of(c) == want_alt_id(alt_id, c.col))
+
+
+def _model_col_wins(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt) -> bool:
+    """两路切法（像素算法、整列切分模型）一处裁决：和整理本逐字相合（`align_op == equal`）的字多的赢；一样多时，
+    没对上的格少的赢；还一样就用像素算法。模型那份相合的不到 `ALT_MODEL_EQ_SHARE` 时整理本作不了证，不换。
+    不看待审数、墨高、首格高：那几道门槛是给只会劈字并字的旧备选设的，「只漏一字」「只多一空格」过不了
+    （全上古文 001、脉经 1、2 共 46 列离线试算：旧门槛换 11 列、错换 1；本规则换 30 列、没有把切对的换成切错的）。"""
+    def score(adm, ref):
+        c = adm.column(col)
+        n = sum(1 for r in (c.chars if c else []) if "excluded" not in r.evidence)
+        e = _eq_count(ref, col)
+        return e, e - n, n
+    em, dm, _ = score(main, ref_main)
+    ea, da, na = score(alt, ref_alt)
+    return na > 0 and ea >= ALT_MODEL_EQ_SHARE * na and (ea, da) > (em, dm)
+
+
 def _note_spans(chars, col: int) -> list[tuple[float, float]]:
     """一列雙行小注格（有 sub 的格）的页内 y 范围，按格号并成一段段。"""
     cc = next((c for c in (getattr(chars, "columns", None) or []) if c.col == col), None)
@@ -292,27 +317,35 @@ def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT
 
 def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, chars_main, chars_alt,
                    require_matched: bool = False, backed_gain: int = 0, note_region: bool = False,
-                   same_ids=None, trace: "list | None" = None, skip_held: bool = False) -> list[int]:
+                   same_ids=None, trace: "list | None" = None, skip_held: bool = False,
+                   model_cols=frozenset()) -> list[int]:
     """逐列比两遍准入（错格闸已在 align_ref 剔过候选）：待审少 ≥ `ALT_ADMIT_MIN_GAIN`；与坐标字冲突的放行格不多；
     正文整字格墨高一致（够 `ALT_CV_MIN_CELLS` 格才比）；`ALT_REQUIRE_BACKED` 时有字形背书的放行格也不能少；
     备选首格不能过高（`ALT_FIRST_CELL_MAX`）。
+    `model_cols` 里的列（模型切的备选）不走上面这些门槛，只按 `_model_col_wins` 裁。
     `trace`（只给日志用，不影响结果）：传一个 list 就逐列追加 (列, 结局, 主遍待审, 备选遍待审)，结局是 pick／哪一道门槛拦下。"""
     tok = _SKIP_HELD.set(bool(skip_held))
     try:
         return _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_alt, require_matched,
-                                    backed_gain, note_region, same_ids, trace)
+                                    backed_gain, note_region, same_ids, trace, model_cols)
     finally:
         _SKIP_HELD.reset(tok)
 
 
 def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_alt, require_matched, backed_gain,
-                         note_region, same_ids, trace) -> list[int]:
+                         note_region, same_ids, trace, model_cols=frozenset()) -> list[int]:
     out = []
 
     def _t(col, why):
         if trace is not None:
             trace.append((col, why, _col_stats(main, col, ref_main)[0], _col_stats(alt, col, ref_alt)[0]))
     for col in cand:
+        if col in model_cols:
+            win = _model_col_wins(main, alt, col, ref_main, ref_alt)
+            _t(col, "pick:model" if win else "model_ref")
+            if win:
+                out.append(col)
+            continue
         if same_ids and _same_box_conflicts(main, alt, col, same_ids):
             _t(col, "same_box")
             continue                      # alt_inherit_rare 开时：框重合的同号格放行字不一致，不换
