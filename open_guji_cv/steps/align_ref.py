@@ -1677,7 +1677,7 @@ def _neighbor_fallback(ctx, p: "AlignRefParams", page: int, slots: list[tuple], 
     from ..clustering.align_label import label_page
 
     def query_of(nb: int) -> str | None:
-        if _ref_kind(ctx.book, nb):
+        if _ref_kind(ctx.book, nb) == "none":    # 只有无参照的邻页不能推；整篇文本（text）的页照样按字序外推
             return None
         m = _opt(ctx, "glyph_match", nb)
         if p.agree_as_unsure:

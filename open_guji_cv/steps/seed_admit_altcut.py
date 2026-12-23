@@ -236,6 +236,40 @@ def _dropped_cells(chars_main, chars_alt, col: int) -> list[str]:
     return [i for i, y0, y1 in rows(chars_main) if 2 * sum(max(0.0, min(y1, b) - max(y0, a)) for a, b in spans) < y1 - y0]
 
 
+def _between(chars_main, chars_alt, col: int) -> set[str]:
+    """主切法里上面、下面都还有模型字格的格 id（中线在模型头尾两个字格之间）。"""
+    a, b = ([(r.id, r.bbox_page[1], r.bbox_page[3]) for c in (getattr(ch, "columns", None) or []) if c.col == col for r in c.chars
+             if getattr(r, "cell_type", None) == "char" and getattr(r, "bbox_page", None)] for ch in (chars_main, chars_alt))
+    if not b:
+        return set()
+    top, bot = min(y1 for _i, _y, y1 in b), max(y0 for _i, y0, _y in b)
+    return {i for i, y0, y1 in a if top < (y0 + y1) / 2 < bot}
+
+
+def _same_cut(chars_main, chars_alt, col: int) -> bool:
+    """两份切法这一列切的是同一批字：字格一样多，且每格都有自己那一格框重合 ≥ `MODEL_HUMAN_IOU`（一对一，不看格号）。
+    边线差几个像素不算两种切法，换过去只会让框变了的格重新退审。取不到框当不一样。"""
+    a, b = ([r.bbox_page for c in (getattr(ch, "columns", None) or []) if c.col == col for r in c.chars
+             if getattr(r, "cell_type", None) == "char" and getattr(r, "bbox_page", None)] for ch in (chars_main, chars_alt))
+    if not a or len(a) != len(b):
+        return False
+    hit = [[j for j, y in enumerate(b) if _iou(x, y) >= MODEL_HUMAN_IOU] for x in a]
+    return all(len(h) == 1 for h in hit) and len({h[0] for h in hit}) == len(b)
+
+
+def _loose_cells(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt) -> list[str]:
+    """现行这一列每个字格都对上了整理本的一个字（一字一格，`equal`／`replace` 都算），模型那份反而有没对上的字格 → 那些格 id：
+    多出来的是劈开的字或版框线（全上古文 008:72:1 府劈两格、008:89:13 与 008:167:7 压着下版框），别处多认对一个字也不该换。
+    现行自己就有没对上的格时不管（那正是要换的列）。"""
+    def loose(adm, ref):
+        ok = {r.id for r in (getattr(ref, "chars", None) or []) if r.col == col and r.align_op in ("equal", "replace")}
+        c = adm.column(col)
+        ids = [r.id for r in (c.chars if c else []) if "excluded" not in r.evidence]
+        return ids, [i for i in ids if i not in ok]
+    ids, open_main = loose(main, ref_main)
+    return [] if not ids or open_main else loose(alt, ref_alt)[1]
+
+
 def _swallowed_cells(chars_main, chars_alt, col: int, hits: set[str]) -> list[str]:
     """模型把现行已和整理本相合的两个字格并进同一格的（现行格 id）：并掉一个对的字，别处多对一个就会打平，再按「格少的赢」换错
     （全上古文 020:155:12 列尾「者一」）。格框一半以上落在模型那一格里才算并进去。"""
@@ -271,12 +305,30 @@ def _iou(a, b) -> float:
     return w * h / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - w * h)
 
 
+#: 人对「这格是什么」下的裁定里不带字的几种（排除名单 reason）：换切法后要原样落住。切坏／裁坏不在内：那是请重切的，见 `model_marks_pass`
+_NOCHAR_MARKS = frozenset({"not_a_char", "figure", "damaged", "unrec"})
+
+
+def _mark(r) -> tuple[str, str]:
+    """排除名单上的格 → (来源, 理由)；不在名单上给两个空串。"""
+    origin, _, reason = str((r.evidence or {}).get("excluded") or "").partition(":")
+    return origin, reason
+
+
+def _is_nochar(r) -> bool:
+    origin, reason = _mark(r)
+    return origin == "human" and reason in _NOCHAR_MARKS
+
+
 def _human_lost(main: PageAdmit, alt: PageAdmit, col: int, chars_main, chars_alt) -> list[str]:
-    """换成模型切法会丢的人裁格（主切法那份的格 id）：备选那列里要有框重合 ≥ `MODEL_HUMAN_IOU` 的格，且那格也是人裁放行、字相同。
+    """换成模型切法会丢的人裁格（主切法那份的格 id）：备选那列里要有框重合 ≥ `MODEL_HUMAN_IOU` 的格，且那格也是人裁放行、字相同；
+    人判非字／图形／残损／认不出的格，要有框重合的格带同一条裁定，「非字」另许备选在那里根本不出字格（裁定已经兑现）。
     取不到框就当丢了（不换）。"""
     cm, ca = main.column(col), alt.column(col)
-    hs = [r for r in (cm.chars if cm else []) if r.admit and r.char and _is_human(r)]
-    if not hs:
+    rows = cm.chars if cm else []
+    hs = [r for r in rows if r.admit and r.char and _is_human(r)]
+    marks = [r for r in rows if _is_nochar(r)]
+    if not hs and not marks:
         return []
 
     bm, ba = _boxes(chars_main, col), _boxes(chars_alt, col)
@@ -287,7 +339,86 @@ def _human_lost(main: PageAdmit, alt: PageAdmit, col: int, chars_main, chars_alt
         if b is None or not any(_iou(b, b2) >= MODEL_HUMAN_IOU and r2.admit and _is_human(r2) and r2.char == r.char
                                 for b2, r2 in alts):
             out.append(r.id)
+    chars = [r.bbox_page for c in (getattr(chars_alt, "columns", None) or []) if c.col == col for r in c.chars
+             if getattr(r, "bbox_page", None) and getattr(r, "cell_type", "char") == "char"]
+    for r in marks:
+        b = bm.get((r.slot, r.sub or ""))
+        if b is not None and (any(_iou(b, b2) >= MODEL_HUMAN_IOU and _mark(r2) == _mark(r) for b2, r2 in alts)
+                              or (_mark(r)[1] == "not_a_char" and not any(_overlap(b, b2) >= MODEL_HUMAN_IOU for b2 in chars))):
+            continue
+        out.append(r.id)
     return out
+
+
+def _overlap(a, b) -> float:
+    """两框相交占较小那框的比例。"""
+    w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    if w <= 0 or h <= 0:
+        return 0.0
+    return w * h / min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+
+
+def model_marks_pass(ctx, page: int, res: PageAdmit, cols, main: PageAdmit, chars_main, chars_alt) -> tuple[int, int]:
+    """选定模型切法的列（`cols`）里，把排除名单上按格号记的标记接到新格上。→ (放行降为待审的格数, 从排除放回待审的格数)。
+    ①主切法里人标过切坏／裁坏的格：本来就是请重切的，不挡换列；换后与它相交最多的新格（没有相交的取最近的）送待审复核，
+      `evidence.recut_mark` 记原格号、理由和人当时给的字，不静默丢掉。新格已是人裁的不动。
+    ②新切法的格只因**格号相同**挂上排除标记、框却对不上原来那格（重合 < `ALT_INHERIT_IOU`，非字类 < `MODEL_HUMAN_IOU`）：
+      标记说的不是它，放回待审，免得好字被静默排除。"""
+    from ..products.alt_inherit import ALT_INHERIT_IOU
+    from .seed_admit_common import _demote
+    n_demoted = n_back = 0
+    notes = []
+
+    def review(r):
+        nonlocal n_demoted
+        if r.admit:
+            _demote(r, "recut_mark")
+            r.admit, r.channel, r.provenance = False, None, ""
+            n_demoted += 1
+        r.doubts = list(dict.fromkeys(list(r.doubts or []) + ["seg_defect"]))
+
+    for col in res.columns:
+        if col.col not in cols:
+            continue
+        bm, ba = _boxes(chars_main, col.col), _boxes(chars_alt, col.col)
+        cm = main.column(col.col)
+        old = [r for r in (cm.chars if cm else []) if _mark(r)[1]]
+        new = [(ba[k], r) for r in (col.chars or []) if (k := (r.slot, r.sub or "")) in ba]
+        for b, r in new:
+            m = _mark(r)
+            if not m[1]:
+                continue
+            need = MODEL_HUMAN_IOU if m[1] in _NOCHAR_MARKS else ALT_INHERIT_IOU
+            if any(_mark(o) == m and (k := (o.slot, o.sub or "")) in bm and _iou(b, bm[k]) >= need for o in old):
+                continue
+            r.evidence = {**{k: v for k, v in r.evidence.items() if k not in ("excluded", "damaged", "guess", "human_char")},
+                          "mark_by_key_only": ":".join(m)}
+            r.doubts = [d for d in r.doubts or [] if d != "excluded"]
+            r.char = None
+            review(r)
+            n_back += 1
+            notes.append(f"{r.id} 只是格号相同（{':'.join(m)}），放回待审")
+        for o in old:
+            b = bm.get((o.slot, o.sub or ""))
+            if _mark(o)[0] == "gate" or _mark(o)[1] in _NOCHAR_MARKS or b is None or not new:   # 机器闸标的随新框重判，不搬
+                continue
+            settled = lambda r: _is_human(r) or "excluded" in (r.evidence or {})  # noqa: E731  已有人裁，或框没变、标记照旧挂着
+            over, hit = max(((_overlap(b, b2), r) for b2, r in new), key=lambda x: x[0])
+            if over <= 0:
+                hit = min(((abs(b[1] + b[3] - b2[1] - b2[3]), i, r) for i, (b2, r) in enumerate(new) if not settled(r)), default=(0, 0, None))[2]
+            if hit is None or settled(hit):
+                if hit is None:
+                    notes.append(f"{o.id}（{':'.join(_mark(o))}）新切法里没有可接的格")
+                continue
+            rec = {"id": o.id, "excluded": ":".join(_mark(o))}
+            if hc := (o.evidence or {}).get("human_char"):
+                rec["human_char"] = hc
+            hit.evidence = {**(hit.evidence or {}), "recut_mark": [*(hit.evidence or {}).get("recut_mark", []), rec]}
+            review(hit)
+            notes.append(f"{o.id}（{rec['excluded']}）→ {hit.id}")
+    if notes:
+        ctx.log(f"seed_admit p{page}: 模型切法列上的切坏／排除标记 {len(notes)} 处接到新格送审：{'；'.join(notes)}")
+    return n_demoted, n_back
 
 
 def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: PageAdmit, chars_main, chars_alt, glyph_db=None) -> int:
@@ -487,10 +618,11 @@ def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, cha
     """逐列比两遍准入（错格闸已在 align_ref 剔过候选）：待审少 ≥ `ALT_ADMIT_MIN_GAIN`；与坐标字冲突的放行格不多；
     正文整字格墨高一致（够 `ALT_CV_MIN_CELLS` 格才比）；`ALT_REQUIRE_BACKED` 时有字形背书的放行格也不能少；
     备选首格不能过高（`ALT_FIRST_CELL_MAX`）。
-    `model_cols` 里的列（模型切的备选）不走上面这些门槛，只按 `_model_col_wins` 裁，且不许在现行空白处出字格（`_on_blank`）、
+    `model_cols` 里的列（模型切的备选）不走上面这些门槛，只按 `_model_col_wins` 裁；两份切的是同一批字就不换（`_same_cut`）；且不许在现行空白处出字格（`_on_blank`）、
     不许有没墨的字格（`_phantom_cells`）、
     人裁格一个都不许丢（`_human_lost`）。不许把现行已相合的两个字并成一格（`_swallowed_cells`）；
-    坐标对位的页还不许漏掉现行有墨的格（`_dropped_cells`）；
+    不许漏掉现行有墨的格（`_dropped_cells`：坐标对位的页一格都不许漏，逐字对齐的页管已和整理本相合的字、和夹在模型字格中间的墨）；
+    现行一字一格全对上时，不许多出没对上的格（`_loose_cells`）；
     `libs`＝主切法、备选两份的 glyph_match，只给这种页裁模型列用。
     `trace`（只给日志用，不影响结果）：传一个 list 就逐列追加 (列, 结局, 主遍待审, 备选遍待审)，结局是 pick／哪一道门槛拦下。"""
     tok = _SKIP_HELD.set(bool(skip_held))
@@ -513,10 +645,21 @@ def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_a
         if col in model_cols:
             win = _model_col_wins(main, alt, col, ref_main, ref_alt, *libs)
             why = "pick:model" if win else "model_ref"
+            if win and _same_cut(chars_main, chars_alt, col):
+                win, why = False, "model_same"                       # 切的是同一批字，整理本多认对的那个是识字的起伏，不是切法的
             if win and (bad := model_cols[col] or _phantom_cells(chars_alt, col)):
                 win, why = False, f"model_phantom:{','.join(bad)}"
-            if win and _by_coord(ref_alt, col) and (bad := _dropped_cells(chars_main, chars_alt, col)):
-                win, why = False, f"model_dropped:{','.join(bad)}"    # 整理本没有的字，漏了也不扣分（后汉书 22:133:7 列首「如」）
+            if win and (bad := _dropped_cells(chars_main, chars_alt, col)):
+                # 坐标对位的页：整理本没有的字，漏了也不扣分（后汉书 22:133:7 列首「如」），漏一格就不换；
+                # 逐字对齐的页：现行多出的框线渣本来就该漏，只管已和整理本相合的字（全上古文 008:168:13 列尾「一」），
+                # 和夹在模型字格中间的墨（020:27:4 两行小注的头一对「引□」）：框线渣只在列两端
+                if not _by_coord(ref_alt, col):
+                    keep = _ref_hits(ref_main, col, None, False) | _between(chars_main, chars_alt, col)
+                    bad = [i for i in bad if i in keep]
+                if bad:
+                    win, why = False, f"model_dropped:{','.join(bad)}"
+            if win and not _by_coord(ref_alt, col) and (bad := _loose_cells(main, alt, col, ref_main, ref_alt)):
+                win, why = False, f"model_loose:{','.join(bad)}"
             if win and (bad := _swallowed_cells(chars_main, chars_alt, col, _ref_hits(ref_main, col, libs[0], _by_coord(ref_alt, col)))):
                 win, why = False, f"model_swallowed:{','.join(bad)}"
             if win and (bad := _human_lost(main, alt, col, chars_main, chars_alt)):
