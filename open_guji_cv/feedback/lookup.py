@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from pathlib import Path
 from typing import NamedTuple
 
 from ..utils.ji_yi_si import FAMILY as _JYS
@@ -632,6 +633,11 @@ NOCHAR_VERDICTS = ("figure", "unrec", "not_a_char")
 _REVGATE_WARNED: set[str] = set()
 
 
+def _log_root_of(log):
+    from .bindings import _log_root
+    return _log_root(log)
+
+
 def _warn_revgate_loud(book: str, gone: int) -> None:
     """页表 rev 闸丢掉事件时醒目报一次（每进程每册一次，写 stderr；2026-12-22 CV0：康熙 03 丢 185 条人裁只在普通日志里）。
     `GUJI_REVGATE_STRICT=1` 时直接报错，让出包单失败（发版机、正式出包用）。只报不改产物。"""
@@ -643,6 +649,47 @@ def _warn_revgate_loud(book: str, gone: int) -> None:
     _REVGATE_WARNED.add(book)
     print(f"⚠⚠ 人裁可能丢失：{book} 有 {gone} 条事件因页表 rev 与册 yaml 的 source_rev 不符没被采信"
           "（含人裁时这些格不会按人裁放行）；核对补锚／source_rev，正式出包前设 GUJI_REVGATE_STRICT=1 拦下", file=sys.stderr)
+
+
+#: 页表 rev 闸丢掉的本册**人裁级**事件 id（`human_chars` 读时记；char_decide 写进 `char_decide/_revgate_dropped.json`，只进内部产物）。
+REVGATE_DROPPED_IDS: dict[str, list[str]] = {}
+
+
+def revgate_dropped_ids(events_dir, book: str) -> list[str]:
+    """页表 rev 闸（`RevGate`）不采信的本册 level=human 事件 id（排序去重）。读不到或闸不设判据 → []。"""
+    from ..core.event_files import RevGate, iter_event_records, sibling_books_dir
+    try:
+        g = RevGate(sibling_books_dir(Path(events_dir)))
+        if g.rev(book) is None:
+            return []
+        out = set()
+        for _f, r in iter_event_records(events_dir, gate=False):
+            tg = r.get("target") or {}
+            if str(tg.get("book", book)) != str(book) or g.admits_dict(r):
+                continue
+            if (r.get("payload") or {}).get("level") == "human" and r.get("id"):
+                out.add(str(r["id"]))
+        return sorted(out)
+    except Exception as e:  # noqa: BLE001 —— 只为留痕，读不到不影响定字
+        _logger.warning("revgate_dropped_ids(%s)：%r", book, e)
+        return []
+
+
+def write_revgate_dropped(step_dir, book: str) -> Path | None:
+    """把 `REVGATE_DROPPED_IDS[book]` 写到 `<step_dir>/_revgate_dropped.json`（没有就删掉旧文件）。只是留痕，不进指纹。"""
+    import json as _json
+    f = Path(step_dir) / "_revgate_dropped.json"
+    ids = REVGATE_DROPPED_IDS.get(book) or []
+    if not ids:
+        if f.exists():
+            f.unlink()
+        return None
+    f.parent.mkdir(parents=True, exist_ok=True)
+    body = _json.dumps({"book": book, "n": len(ids), "event_ids": ids,
+                        "why": "页表 rev 与册 yaml source_rev 不符，这些人裁没被采信（CV0 12-23）"}, ensure_ascii=False, indent=1)
+    if not f.exists() or f.read_text(encoding="utf-8") != body:
+        f.write_text(body, encoding="utf-8")
+    return f
 
 
 def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
@@ -756,6 +803,10 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     if gone:                  # 换图源：旧页号的事件不采信，要看得见（GUJI-748 §六）
         _logger.warning("human_chars(%s)：%d 条事件锚里页表 rev 与册 yaml 的 source_rev 不符，不采信", book, gone)
         _warn_revgate_loud(book, gone)
+        if book not in REVGATE_DROPPED_IDS:
+            REVGATE_DROPPED_IDS[book] = revgate_dropped_ids(Path(_log_root_of(_log)) / "events", book)
+    else:
+        REVGATE_DROPPED_IDS.pop(book, None)
     from .bindings import _log_root, removed_pin_events, voided_event_ids
     pins_gone = removed_pin_events(_log_root(_log))
     # 作废记档（u 收口）：原事件不删，这里跳过；GUJI_VOIDS=0 关（排查用）

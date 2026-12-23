@@ -18,3 +18,35 @@ def test_strict_raises(monkeypatch):
     monkeypatch.setattr(lookup, "_REVGATE_WARNED", set())
     with pytest.raises(RuntimeError, match="185"):
         lookup._warn_revgate_loud("03", 185)
+
+
+def _mk(tmp_path):
+    import json
+    (tmp_path / "books").mkdir()
+    (tmp_path / "books" / "03.yaml").write_text("id: '03'\nsource_rev: 2\n", encoding="utf-8")
+    ev = tmp_path / "feedback" / "events"
+    ev.mkdir(parents=True)
+    rows = [
+        {"id": "evt_ok", "kind": "confirm", "target": {"book": "03", "page": 5, "anchor": {"source_rev": 2}}, "payload": {"level": "human"}},
+        {"id": "evt_norev", "kind": "confirm", "target": {"book": "03", "page": 5, "anchor": {"u": 7}}, "payload": {"level": "human"}},
+        {"id": "evt_ai", "kind": "confirm", "target": {"book": "03", "page": 5, "anchor": {}}, "payload": {"level": "ai"}},
+        {"id": "evt_other", "kind": "confirm", "target": {"book": "04", "page": 5, "anchor": {}}, "payload": {"level": "human"}},
+    ]
+    (ev / "b1.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    return ev
+
+
+def test_dropped_ids_only_human_this_book(tmp_path):
+    ev = _mk(tmp_path)
+    assert lookup.revgate_dropped_ids(ev, "03") == ["evt_norev"]
+
+
+def test_write_and_clear_sidecar(tmp_path, monkeypatch):
+    import json
+    d = tmp_path / "char_decide"
+    monkeypatch.setattr(lookup, "REVGATE_DROPPED_IDS", {"03": ["evt_a", "evt_b"]})
+    f = lookup.write_revgate_dropped(d, "03")
+    got = json.loads(f.read_text(encoding="utf-8"))
+    assert got["n"] == 2 and got["event_ids"] == ["evt_a", "evt_b"]
+    monkeypatch.setattr(lookup, "REVGATE_DROPPED_IDS", {})
+    assert lookup.write_revgate_dropped(d, "03") is None and not f.exists()

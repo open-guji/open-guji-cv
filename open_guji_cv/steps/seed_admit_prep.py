@@ -100,6 +100,13 @@ def prepare_verdicts(ctx, page, *, self):
                                skipped=human_skip, nochar=human_nochar, seeds=seed_cells, ai_veto=ai_veto, **_sfr)
                    if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, seeds=seed_cells, ai_veto=ai_veto, **_sfr)
                    if p.use_human_verdicts else {})
+    if p.use_human_verdicts:                # 页表 rev 闸丢的人裁事件 id 留痕（只进内部产物，不进指纹；CV0 12-23）
+        try:
+            from ..feedback.lookup import write_revgate_dropped
+            from ..core.decide_names import ADMIT_STEP_ACTIVE
+            write_revgate_dropped(ctx.store.step_dir(ctx.book.id, ADMIT_STEP_ACTIVE), ctx.book.id)
+        except Exception as _e:  # noqa: BLE001
+            import logging as _lg; _lg.getLogger(__name__).warning("revgate 丢事件留痕写不出：%r", _e)
     # 只管格号变了的：原编号仍是现格号的，排除名单（按事件原编号记）照旧命中，结果与改前相同
     human_nochar = {k: h for k, h in human_nochar.items() if k != h.get("orig")}
     # 人裁绑丢闸（见 `SeedAdmitParams.human_unbound_review`）：绑定后不采信的人裁，按原编号
