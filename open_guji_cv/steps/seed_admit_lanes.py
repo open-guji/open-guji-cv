@@ -1035,7 +1035,9 @@ def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, co
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if rec.provenance == "human":
+            if rec.provenance in ("human", "seed"):
+                # 冷启动种子（字形卡上用户点的刻形，provenance=seed，GM3 12-14 口径 A）也不按整理本改异体：异体照刻形（用户 12-22／12-23）。
+                # 12-14 种子从 human 分出来后这里漏了，朱楓林集1 徤／柰／宫 被改成整理本的 健／奈／宮（CV0 12-23，v0.12.17 验收 #31174）。
                 continue
             if ((rec.evidence or {}).get("lane") or {}).get("variant_rank") == "hook":
                 continue        # 书级钩子 variant_rank 按刻形放的字（史記 圗兾凢来，Sheldon 11-16）：别再按整理本改回去
