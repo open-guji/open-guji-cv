@@ -262,6 +262,19 @@ def test_erase_hl_skips_interp():
     assert _erase_hl(ink, st, W, TableCutParams()) == 1 and not ink.any()
 
 
+def test_hl_dense_strip_not_erased():
+    """band 带里 hl 间距中位数小于一个字身（密排字列里的假横线）整带不抹；间距够大的真行线照抹；hl_min_gap=0 回到旧行为。"""
+    from open_guji_cv.impl.table.table_cut import _hl_dense
+    W = 1788
+
+    def strip(step):
+        return {"kind": "band", "hl": [{"a": 100.0 + step * i, "b": 0.0, "xr": [0, 500]} for i in range(8)]}
+    assert _hl_dense(strip(20), W, TableCutParams())
+    assert not _hl_dense(strip(100), W, TableCutParams())
+    assert not _hl_dense(strip(20), W, TableCutParams(hl_min_gap=0))
+    assert not _hl_dense({"hl": strip(20)["hl"][:3]}, W, TableCutParams())      # 线太少不判
+
+
 def test_table_cells_of_reads_grid_and_skips_when_absent():
     """table_cells_of：读 border_detect_gate 的 table_grid 出页级 table_cells；没有／线检失败就返回 None（整页跳过，不静默出 0 字）。"""
     import numpy as np

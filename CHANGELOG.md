@@ -13,6 +13,7 @@
 - PATCH（CV4 12-22，登记 5 个形近异义字对进 `OPT_IN_GROUPS`：nf_zhizheng 止正、nf_shidi 氏氐、nf_xiaxia 暇瑕、nf_yanyan 言唁、nf_wuniao 烏鳥；**指纹变更：align_ref、char_decide、group_decision、glyph_near、decide_gate 起各书产物判过期（DATA_SHA 在 registry.py）；行为只收紧、不放宽**——组 `FlowSpec(())` 无判法、需点名才开，不进缺省 group_flow，但 `FLOW_GROUPS` 是「两字同在字组」类检查的全集（p_ref_admit 的整理本字／机器字在字组不放、seed_admit_common 同组字对等），所以整理本或机器字是 止正氏氐暇瑕言唁烏鳥 这几个字的格会比以前更容易留待审，不会多放行；来由：康熙04 夹注半格二证落字（KX、GM4，GUJI-817），manager 放行闸按 `FLOW_GROUPS` 里 kind=near_form 的成员认组友，只在 shape_pairs／p:单对组里不算。烏鳥 原是单对组 p:烏鳥，现并入 nf_wuniao）。
 
 - 表格格位置互核 `impl/table/cell_position_check.py`（原 cell_identity，12-22 按 GM2 核对改名：4px 位置键不稳，不是身份，身份用 u 账；`match_positions` 只做新旧切分的位置互核）；纯函数，未接任何步骤，指纹不变。
+- **table_cut.hl_min_gap（缺省 6.0＝开，CV2 2026-12-23；指纹变更：table_chars 起过期——该步缺省关、不在缺省管线）**：新唐書24册（列式表）CV4 看图切坏 182 格、105 页里 103 页是 band（声明表页线检没找到 table 带，整带当窗口）。根因：band 带里 CV1 检出的 hl 在密排字列里是假横线（一带 40+ 条、间距约 20px，字高约 90px），`_erase_hl` 把「线上下各 3px 没墨」的横画（一、二、口的横、日的中画…）当线抹掉，字被劈成两三框。判据：band 带 hl 相邻间距中位数 < 半页宽 6%（≈54px，小于一个字身；史記 band 真虚线行距 92–164px，新唐書假线 15–40px）整带不抹，不够 4 条线不判。24 册切坏格关抹线后 140/182 个框变了，抽 30 格看图多数变整字；史記 09/11 的 8 个声明 band 页只 11:127 一页变 1 框；新唐書12 band 页 11:191 vs 236 框（抹线版把字劈碎）。`hl_min_gap=0` 回旧行为。测试 tests/cut/test_table_cut.py。
 
 - **table_cut.nest（缺省开，CV2 2026-12-22；指纹变更：table_chars 起过期——该步缺省关、不在缺省管线）**：同格里面积 ≥80% 落在另一个更大框内的小框是同一字的残片（汉书10 抽样看到「二／三」横画被重复出了一框），并进大框。汉书10 全册 142 页 11,888→11,848 框（嵌套 40 处，0.3%）。
 

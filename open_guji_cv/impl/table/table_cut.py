@@ -52,6 +52,7 @@ class TableCutParams:
     hl_occ_only: bool = False    # 抹线只抹 hl[].occ 区间
     hl_occ_pad: float = 0.2237   # occ 区间两端各放宽（2px）
     hl_gap: float = 0.3356       # 抹线上下检查有无笔画的距离（3px）
+    hl_min_gap: float = 6.0      # band 带里 hl 的相邻间距中位数小于它（半页宽 %，≈54px，小于一个字身）＝密排字列里的假横线，整带不抹；0＝不判（旧行为）
     link_x: float = 0.5593  # 横向空档 ≥ 此值才算字间 （5px）
     link_y: float = 0.2237  # 纵向空档 ≥ 此值才算字间 （2px）
     min_area: float = 0.3128  # 碎点面积下限 （25px²）
@@ -633,6 +634,18 @@ def reading_order(boxes: list[Box]) -> list[list[int]]:
     return [sorted(c["ids"], key=lambda i: boxes[i][1]) for c in cols]
 
 
+def _hl_dense(strip: dict, W: int, p: "TableCutParams") -> bool:
+    """band 带的 hl 是不是密排字列里的假线：真行线（史記年表虚线等）相邻间距≥一个字身（92–164px），
+    列式表（新唐書）字列里检出的假横线每 15–25px 一条、一带四五十条，抹它会把笔画抹断、字被劈成两三框
+    （12-22 新唐書24册 105 个切坏页、103 页是 band，关掉抹线后 182 坏格里 140 个框变了）。"""
+    if p.hl_min_gap <= 0:
+        return False
+    ys = sorted(h["a"] for h in strip.get("hl", []) if not h.get("interp"))
+    if len(ys) < 4:
+        return False
+    return float(np.median(np.diff(ys))) < _px(p.hl_min_gap, W)
+
+
 def _erase_hl(ink: np.ndarray, strip: dict, W: int, p: "TableCutParams") -> int:
     """按 CV1 给的 strip.hl（带里检出的虚横线，y＝a＋b·(x_tr−xc)）抹线：只抹「线上下各 3px 外都没墨」的纯细线，
     线上压着的笔画（上或下延伸出去的）保留。返回抹掉的线条数。"""
@@ -777,7 +790,7 @@ def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None
     if any(st.get("kind") == "band" and st.get("hl") for st in grid.get("strips", [])):
         ink = ink.copy()
         for st in grid["strips"]:
-            if st.get("kind") == "band" and st.get("hl"):
+            if st.get("kind") == "band" and st.get("hl") and not _hl_dense(st, W, p):
                 _erase_hl(ink, st, W, p)                             # band 带里的虚横线按 CV1 的位置抹，不靠形状猜
     for st in grid.get("strips", []):
         if st.get("kind") == "body":
