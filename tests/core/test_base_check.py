@@ -39,3 +39,27 @@ def test_predicted_sizes_matches_warp_column_shape():
     img = warp_column(gray, left, right, 100.0, 1000.0)
     m = ColumnMapper(900, left, right, 100.0, 1000.0)
     assert (m.out_w, m.out_h) == (img.shape[1], img.shape[0])
+
+
+def test_slice_steps_keeps_everything_before_from_step_but_not_downstream():
+    pl = _Pl({"a": [], "side": [], "b": ["a"], "gate_up": ["a"], "c": ["b"], "d": ["c"], "e": ["d"]})
+    ups = base_check.upstream_closure(pl, "d")                     # a b c
+    got = base_check.slice_steps(pl, "d", ups)
+    assert got == ["a", "side", "b", "gate_up", "c"]               # 不在上游闭包里的前序步（side、gate_up）也在
+    assert "d" not in got and "e" not in got                        # from_step 与下游不在
+    assert set(ups) <= set(got)
+    assert base_check.slice_steps(pl, "nope", ups) == ["a", "b", "c"]   # from_step 不在管线里：退回上游闭包
+
+
+def test_real_pipeline_slice_has_gate_optional_upstream_and_excludes_downstream():
+    """出口闸 border_detect_gate 的可选上游 page_survey 不在 column_warp／char_decide 的上游闭包里，切片必须带上它。"""
+    from open_guji_cv.core.pipeline import load_pipeline
+    pl = load_pipeline("guji_default@grid")
+    for frm in ("column_warp", "char_decide"):
+        ups = base_check.upstream_closure(pl, frm)
+        got = base_check.slice_steps(pl, frm, ups)
+        assert "page_survey" in got and set(ups) <= set(got)
+        assert frm not in got
+        idx = pl.steps.index(frm)
+        assert not (set(got) & set(pl.steps[idx:]))                # 没有 from_step 起的任何下游步
+        assert got == [s for s in pl.steps if s in set(got)]       # 保持管线序
