@@ -134,6 +134,7 @@ def test_body_pages_overrides_page_type_skip(tmp_path, monkeypatch):
 def test_body_pages_other_page_still_skipped(tmp_path, monkeypatch):
     import open_guji_cv.gates.border_detect_gate as bdg
     monkeypatch.setattr(bdg, "_full_grid", lambda *a, **k: False)      # 不让「完整栏格按正文走」把它救回
+    monkeypatch.setattr(bdg, "_long_rule_grid", lambda *a, **k: False)
     m = _run_gate_params(tmp_path, monkeypatch, {"border_detect_gate": {"body_pages": [PAGE + 1]}},
                          ("cover", "skip"))
     assert not m.admitted and m.page_type == "cover"
@@ -219,6 +220,8 @@ def test_interpolated_grid_lines_still_skipped(tmp_path, monkeypatch):
     b = make_borders(n_cols=NCOLS)
     b.vline_filled = [False] * len(b.verticals)
     b.vline_filled[3] = True
+    import open_guji_cv.gates.border_detect_gate as bdg
+    monkeypatch.setattr(bdg, "_long_rule_grid", lambda *a, **k: False)   # 长竖线判据看原图，不看是否插值；单独见下面的用例
     m = _run_grid_case(tmp_path, monkeypatch, borders=b)
     assert not m.admitted and m.page_type == "label"
 
@@ -290,3 +293,51 @@ def test_retired_gate_keys_not_fields():
     from open_guji_cv.gates.border_detect_gate import BorderDetectGateParams
     for k in ("no_frame_skip", "grid_overrides_skip", "grid_line_cover", "bend_w80_max_gate"):
         assert k not in BorderDetectGateParams.model_fields
+
+
+# ── 短页判 label 的救回：原图上有足够多真界行长竖线（CV1 12-23，全上古文 001–024 约 32 页、全唐文 3 页）──
+
+def _short_page(n_cols: int = NCOLS, *, rule_cover: float = 0.8, dash: int = 0):
+    """只有两列字、界行淡而断的短页：竖线只印 rule_cover 的高度（dash>0 时每 dash 行断一截），整页字很少。"""
+    import numpy as np
+    from helpers import synth_page
+    g, b = synth_page(n_cols=n_cols, n_chars=0)
+    g = np.full_like(g, 255)
+    h = g.shape[0]
+    top, bot = 60, h - 60
+    for v in b.verticals:
+        x = int(round(g.shape[1] - 1 - v.to_vline().x_at(h / 2)))
+        y1 = top + int(rule_cover * (bot - top))
+        g[top:y1, x - 1:x + 2] = 0
+        if dash:
+            g[top + dash:y1:dash * 3, x - 3:x + 4] = 255
+    g[300:900, 200:240] = 0                                     # 一列字（粗略）
+    return g, b
+
+
+def test_long_rule_grid_rescues_short_page_when_full_grid_fails(tmp_path, monkeypatch):
+    """界行只印了框高的 45%（断续的淡界行，`_full_grid` 要 50% 的行有墨，过不了），但每条界行的墨段都 ≥0.2 倍框高：
+    不再当 label 丢掉，按正文走并留 page_type_grid 旗。"""
+    import open_guji_cv.gates.border_detect_gate as bdg
+    g, b = _short_page(rule_cover=0.45)
+    assert not bdg._full_grid(b, g, 0.15, bdg.GRID_LINE_COVER)
+    m = _run_grid_case(tmp_path, monkeypatch, raw=g, borders=b)
+    assert m.admitted, m.reject
+    assert (m.page_type, m.page_type_policy) == ("body", "standard")
+    assert any(f.startswith("page_type_grid") for f in m.flags)
+
+
+def test_long_rule_grid_needs_ink_on_the_image(tmp_path, monkeypatch):
+    """产物里有竖线、原图上没有长墨段（框线残留、装订线误检）：不放。"""
+    import numpy as np
+    g, b = _short_page(rule_cover=0.45)
+    m = _run_grid_case(tmp_path, monkeypatch, raw=np.full_like(g, 255), borders=b)
+    assert not m.admitted and m.page_type == "label"
+
+
+def test_long_rule_grid_label_strip_not_rescued(tmp_path, monkeypatch):
+    """书签：一条竖长墨带，没有成排的界行墨段：照旧跳过。"""
+    g, b = _short_page(rule_cover=0.0)
+    g[100:1300, 430:470] = 0
+    m = _run_grid_case(tmp_path, monkeypatch, raw=g, borders=b)
+    assert not m.admitted and m.page_type == "label"

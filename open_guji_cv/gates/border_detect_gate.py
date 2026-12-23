@@ -47,6 +47,8 @@ from ..impl.keben.column_pair_merge import (PAIR_MERGED_FLAG, PAIR_MERGED_INCONS
 #: 原 `grid_overrides_skip`（页型判 skip 但探出完整栏格就按正文走）、`no_frame_skip`（无字无栏格页按封面跳过）、
 #: `bend_w80_max_gate`（＝`BEND_W80_MAX`）固定为开／该值。全库无人改过，退役键见 `core/retired_params.py`。
 GRID_LINE_COVER = 0.5
+LONG_RULE_FRAC_STRICT, LONG_RULE_MIN_STRICT = 0.2, 6     # 短页判 label 的救回（CV1 12-23）：原图上长竖线（竖向连续墨 ≥ 版框高×0.2）≥6 条，
+LONG_RULE_FRAC_LOOSE, LONG_RULE_MIN_LOOSE = 0.1, 10      # 或 ≥0.1 倍的 ≥10 条（界行淡而断的书）。书签／书衣／职名页是一条竖长带，数不到这么多条
 
 
 class BorderDetectGateParams(BaseModel):
@@ -166,6 +168,46 @@ def _full_grid(b: Borders, raw, width_tol: float, line_cover: float) -> bool:
     return True
 
 
+def _long_rule_grid(b: Borders, raw) -> bool:
+    """探出的竖线里，原图上真有长竖墨段的够多：不看「每条界行从头到尾都有墨」（`_full_grid` 的覆盖门槛对断续的淡界行太严，
+    只有 2–3 列字的短页——卷末题署、人名页——被判 label 跳过，丢字；全上古文 001–024 约 32 页、全唐文 3 页）。
+    数法：版框内逐像素列取最长连续墨段（横向 ±1 像素容差）；每条探出的竖线（版框中高处 x，±0.1 倍列宽内）
+    只要附近有 ≥ 版框高×0.2 的墨段就算一条真界行，≥6 条；或 ≥0.1 倍的 ≥10 条（界行淡而断的书）。
+    书签、书衣、职名页的竖线下没有这么多条竖长墨段；插值补的线、杂线在原图上没有墨段，不算数。"""
+    import numpy as np
+    g = np.asarray(raw)
+    g = g if g.ndim == 2 else g.mean(axis=2)
+    h, wd = g.shape[:2]
+    if len(b.verticals) < 2:
+        return False
+    x_mid = wd / 2
+    y0 = int(b.top.to_hline().y_at(x_mid)) + 5
+    y1 = int(b.bottom.to_hline().y_at(x_mid)) - 5
+    if y1 - y0 < 200 or y0 < 0 or y1 > h:
+        return False
+    a = g[y0:y1] < 128
+    band = a.copy()
+    band[:, 1:] |= a[:, :-1]
+    band[:, :-1] |= a[:, 1:]
+    run = np.zeros(band.shape[1], dtype=int)
+    best = np.zeros(band.shape[1], dtype=int)
+    for r in band:
+        run = np.where(r, run + 1, 0)
+        best = np.maximum(best, run)
+    hh = y1 - y0
+    xs = sorted(v.x_at_top for v in b.verticals)
+    w = [xs[i + 1] - xs[i] for i in range(len(xs) - 1)]
+    tol = max(8, int(0.1 * sorted(w)[len(w) // 2]))
+    centers = []
+    for v in b.verticals:
+        x = int(round(wd - 1 - v.to_vline().x_at(h / 2)))      # 新坐标系 x 从右边量
+        centers.append((max(0, x - tol), min(wd, x + tol + 1)))
+    for frac, need in ((LONG_RULE_FRAC_STRICT, LONG_RULE_MIN_STRICT), (LONG_RULE_FRAC_LOOSE, LONG_RULE_MIN_LOOSE)):
+        if sum(1 for lo, hi in centers if hi > lo and best[lo:hi].max() >= frac * hh) >= need:
+            return True
+    return False
+
+
 NO_FRAME_FLAT_STD = 25.0   # 原图亮度标准差低于它＝页上没有字也没有框：全唐文 060 p93 纯暗页 0.3、脈經空白封里 9–22；
                            # 79 页金标里最低的正文页是 33（脈經 06 p50），差一档
 
@@ -218,9 +260,11 @@ class BorderDetectGateStep(Step):
         b: Borders = ctx.product("borders", page)
         n_cols = max(0, len(b.verticals) - 1)   # verticals 是 N+1 条外边框线
         grid_from = None
+        grid_long_only = False
         if policy == "skip" and table_from is None and cover_from is None and n_cols == expected and \
-                _full_grid(b, raw, p.grid_width_tol, GRID_LINE_COVER):
+                (_full_grid(b, raw, p.grid_width_tol, GRID_LINE_COVER) or _long_rule_grid(b, raw)):
             grid_from = f"{page_type}/{policy}"
+            grid_long_only = not _full_grid(b, raw, p.grid_width_tol, GRID_LINE_COVER)
             page_type, policy = "body", "standard"
         no_frame_from = None
         if policy != "skip" and table_from is None and cover_from is None and \
@@ -262,7 +306,9 @@ class BorderDetectGateStep(Step):
         if no_frame_from:
             flags_forced.append(f"page_type_no_frame：页型规则判「{no_frame_from}」，页上没有字也没有栏格（原图近乎纯色），按封面跳过")
         if grid_from:
-            flags_forced.append(f"page_type_grid：页型规则判「{grid_from}」，但探出完整等宽的 {n_cols} 列栏格，按正文走")
+            flags_forced.append(f"page_type_grid：页型规则判「{grid_from}」，但探出完整等宽的 {n_cols} 列栏格，按正文走"
+                                if not grid_long_only else
+                                f"page_type_grid：页型规则判「{grid_from}」，但探出 {n_cols} 列、原图上有足够多界行长竖线（短页、淡界行），按正文走")
         if policy == "skip":
             reject.append(f"page_type_skip：页型判定为「{page_type}」，无正文栏格，不套列窗口")
         if n_cols != expected:
