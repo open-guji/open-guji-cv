@@ -223,6 +223,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "find_api_key": ("clustering.llm_context", "find_api_key"),
     "PageAdmit": ("products.kinds.recog", "PageAdmit"),
     "book_bindings": ("feedback.bindings", "book_bindings"),
+    "patch_renderer": ("feedback.bindings", "patch_renderer"),
     "stale_human_marks": ("feedback.lookup", "stale_human_marks"),
     "Witness": ("report.witness", "Witness"),
     "SYM_MIN": ("hanzi.symbols", "SYM_MIN"),

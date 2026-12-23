@@ -131,6 +131,36 @@ def leaked(cell_ids: Iterable[str], instance_ids: Iterable[str], **kw) -> list[s
     return [c for c, s in self_instances(cell_ids, instance_ids, **kw).items() if s]
 
 
+def widen_self_exclusion(matcher, *, u_of: Callable[[str], str | None] | None = None,
+                         inst_u: Callable[[str], str | None] | None = None,
+                         inst_sha: Callable[[str], str | None] | None = None,
+                         sha_of: Callable[[str], str | None] | None = None) -> int:
+    """评测用：把匹配器留一时摘掉的行，从产线的 `_same_cell_rows` 扩成 `PhysicalCellIndex` 认的
+    （坐标 ∪ u ∪ 同图 sha；坐标认 `v2:`／`v1:`／裸号／波浪线写法，册名数字按数值）。**只改传进来的这个对象，不碰产线代码**；
+    摘的行只会多不会少（原集合保留）。模型切法换了框、u 没变的格，给了 `u_of`／`inst_u` 照样摘得掉。
+    `matcher` 可以是 `_FontTier`（带 `_full`／`_sub`）或单个匹配器；返回包了几个匹配器。"""
+    ms = [getattr(matcher, "_full", matcher)]
+    sub = getattr(matcher, "_sub", None)
+    if sub is not None and sub is not ms[0]:
+        ms.append(sub)
+    for m in ms:
+        ids = list(m._ids)
+        idx = PhysicalCellIndex(ids, inst_u=inst_u, inst_sha=inst_sha)
+        rows: dict[str, list[int]] = defaultdict(list)
+        for j, iid in enumerate(ids):
+            rows[iid].append(j)
+        orig = m._same_cell_rows
+
+        def wrapped(cell_id, _o=orig, _idx=idx, _rows=rows):
+            out = set(_o(cell_id))
+            for iid in _idx.same(cell_id, u=u_of(cell_id) if u_of else None,
+                                 sha=sha_of(cell_id) if sha_of else None):
+                out.update(_rows.get(iid, ()))
+            return out
+        m._same_cell_rows = wrapped
+    return len(ms)
+
+
 # ── 身份账（feedback/uid/<册>.jsonl）→ u 的只读取法 ────────────────────────────────────────
 # 账只追加：同一页每次重切换新增一条 {ts, book, page, map:{格号:u}}，旧条目不删，所以旧坐标也能查到当时的 u。
 # 实例的 u ＝ 该页「ts 不晚于实例入库时间」的最新一条里的 map[坐标]；入库时间早于账最早一条的，退到最早一条里有这个坐标的
