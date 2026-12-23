@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（CV4 12-23，删开关第一批：decide_gate；**指纹变更：仅 decide_gate 自己（只检测、无 Step 读它；已登 code_equiv：三国志01 11 页 char_decide＋decide_gate 逐字节同），产物不变**）：`DecideGateParams` 删 `shift_run_min`／`unanchored_min`／`rare_freq_max`／`partner_freq_min`（原值 3／3／5／20 改模块常量）、`check_group`（缺省关，G9 `group_without_4d` 检测连同 `gate_bench --group` 一并删）、`check_invariants`（缺省开，恒开）；六个键进 `RETIRED`，册里写原值照读、写别值报错，params_hash 全库 972 册 28113 步次 0 差（`scripts/retired_check.py`）。
+
 - PATCH（CV0 12-23，开关清理；**指纹变更：无**）：新增退役键表 `core/retired_params.py`：删掉的开关固定原值后，写同值的配置照读、写别值报错，`params_hash`／`param_parts` 按登记值补回退役键，逐位不变；读配置三处（合层、pipeline、页级开关表）都过校验。`scripts/retired_check.py` 逐册核对。表此刻为空时产物、指纹与旧版一致。
 
 - PATCH（CV3 12-23；**指纹变更：无**——`glyph_candidate_late`／`glyph_final` 缺省关）：按需 3c 支持备选切法列：定字挑中的备选列（`PageAdmit.alt_cols`）里同规则触发的格进 `trigger.alt_ids`，用 `with_alt` 备选字块算 3c 写进 `PageCand.alt_columns`，`glyph_final` 对这些格用同一 `merge_cell` 重合；预检不再因 `row_segment.alt_cut` 拒按需 3c（该提示曾写成「警告」实为拒绝，12-23 先改成「拒绝」再随本条去掉）。单测用假上下文，没有真换备选列的册验过，两臂逐格对比待全上古文 008／020 换包（退出条件，期限 2027-01-06）。
