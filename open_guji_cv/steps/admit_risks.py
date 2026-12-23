@@ -6,8 +6,10 @@
 - U1（CV4 `ref_pair_not_alone`）：放行字＝整理本字 R，库首位 L≠R，(R, L) 是登记过的同对字（形近字组登记表 v2 的字对，含单立字对；
   外加简繁对 `simp_pairs`）→ 字形这一路不撑 R，只剩整理本。康熙04 30 页：多拦 184 格，用户点选证实写错形 137、误拦 7、未知 40，改字 0、人裁 0 变。
 - 自动刻例不独立（CV3／CV4 12-23；康熙「為」自我加强 174 格）：库首位＝R，但命中的刻例按来源现算是机器自动入库（`auto`）或 AI 级，
-  或 glyph_match 标了 `cand_ref_only`，且第二候选与 R 是登记异体对 → 库首位与整理本其实是一路证据。真源是刻例来源（存量没标记也认），
-  `cand_ref_only` 只当缓存。
+  且第二候选与 R 是登记异体对 → 库首位与整理本其实是一路证据。唯一真源是刻例来源（字形库 evidence.level，GM2 按 CV3 表写回），
+  不读 `cand_ref_only`（协调者 12-23 03:42Z：不留死代码）。
+- 库推翻整理本（lib_replaces_ref）：放行字＝库首位≠R、两者是登记异体对、撑它的刻例来源不独立 → 退待审。
+- 没有整理本字、只靠不独立刻例放行（lib_alone）：只记 probe，数各书多少再定。
 - 库首位分差太小（协调者 12-23）：库首位＝R、次选是登记异体、分差 <`LIB_TIE_GAP` → 库首位不单独作证（人裁刻例撑着也一样，如史記「擊／撃」）。
 - match_ref 只差字形（SJ 史記 24、25 册码位归一 A/B）：同上两种情形之一，不另判。
 
@@ -81,19 +83,16 @@ def gap_band(gap: float | None, weights=GAP_WEIGHTS) -> str:
     return f">={lo}"
 
 
-def _lib_origin(cell_id: str, ch: str, mid: dict, origins: dict, ref_only: frozenset | None) -> str | None:
+def _lib_origin(cell_id: str, mid: dict, origins: dict) -> str | None:
     """库首位这一路为什么不是独立的字形证据；是独立的（或读不到来源）返回 None。
 
     - "auto_exemplar"：命中的刻例按来源现算（`glyph_signals.origin_of`）是 auto／ai（含旧的 AI 误记人裁，level=ai）／voided，
-      或 glyph_match 标了这字只有 ref_only 刻例（`cand_ref_only`，只当缓存）；
     - "no_level"：provenance=human 但没记 level（origin_of 给 unknown）。协调者 12-23 03:19Z 定：刻例是不是人裁由来源事件的
       level 定（levels.is_human_truth），CV3 全量查出「刻例→level」表，GM2 一次写回字形库 evidence.level，cv 只读库、不现查中心库。
       写回后还剩 unknown 的就是「找不到来源事件」——**不算独立**（缺省 `no_level="hold"`），回放单独计数。
       **写回前别开这条**：康熙、史記、漢書的人裁刻例写回前全是 unknown，会拦下全部登记异体字。
     - "no_origin"：缺 matched_id 或库里读不到这条刻例——不拦，只记 probe 计数。
     按该格命中的那条刻例（matched_id）判，不按字。人裁（origin=human）返回 None。"""
-    if ref_only and ch in ref_only:
-        return "auto_exemplar"
     o = origins.get(mid.get(cell_id))
     if o in ("auto", "ai", "voided"):
         return "auto_exemplar"
@@ -123,12 +122,10 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
     for c in align.get("coord") or []:
         if c.get("ref_char") and c["id"] not in ref:
             ref[c["id"]] = c["ref_char"]
-    cands, mid, ref_only = {}, {}, {}
+    cands, mid = {}, {}
     for col in (gm or {}).get("columns", []):
         for c in col.get("chars", []):
             cands[c["id"]] = c.get("candidates") or []
-            if c.get("cand_ref_only"):
-                ref_only[c["id"]] = frozenset(c["cand_ref_only"])
             if c.get("matched_id"):
                 mid[c["id"]] = c["matched_id"]
     n = 0
@@ -138,19 +135,40 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
                 continue
             r = ref.get(rec.id)
             cs = cands.get(rec.id) or []
-            if not r or rec.char != r or not cs:
+            if not cs or not rec.char:
                 continue
             top = cs[0][0]
             second = cs[1][0] if len(cs) > 1 else None
-            sec_var = second is not None and frozenset((r, second)) in var
             gap = round(float(cs[0][1]) - float(cs[1][1]), 4) if second is not None else None
             why = probe = None
-            if top != r and frozenset((r, top)) in allp:
+            if not r:
+                # 情形 4（协调者 12-23 03:42Z）：没有整理本字、放行字＝库首位、撑它的刻例来源不独立——这次只记录、数各书有多少
+                if rec.char == top and _lib_origin(rec.id, mid, origins) in ("auto_exemplar", "no_level"):
+                    rec.evidence = {**(rec.evidence or {}), "ref_only_probe": {
+                        "why": "lib_alone", "origin": _lib_origin(rec.id, mid, origins), "gap": gap}}
+                continue
+            if rec.char != r:
+                # 放行字＝库首位≠整理本、两者是登记异体对：机器拿库推翻整理本。来源不独立 → 退（why=lib_replaces_ref）；
+                # 来源独立的只记录（分差小的也先不拦，有意收窄）。
+                if rec.char == top and frozenset((r, top)) in var:
+                    o = _lib_origin(rec.id, mid, origins)
+                    if o == "auto_exemplar" or (o == "no_level" and no_level != "pass"):
+                        why = "lib_replaces_ref"
+                    elif gap is not None and gap < PROBE_GAP:
+                        probe = {"why": "lib_over_ref", "gap": gap, "band": gap_band(gap, weights), "ref": r}
+                if why is None:
+                    if probe:
+                        rec.evidence = {**(rec.evidence or {}), "ref_only_probe": probe}
+                    continue
+            sec_var = second is not None and frozenset((r, second)) in var
+            if why is not None:
+                pass                                   # lib_replaces_ref 已定
+            elif top != r and frozenset((r, top)) in allp:
                 why = "lib_other_form"                 # U1：库首位是同对的另一形
             elif top == r and sec_var:
                 # 有意收窄（协调者 12-23 03:41Z）：只管「放行字＝库首位＝整理本、次位是登记**异体**对」。
                 # ①放行字＝库首位≠整理本（汉书 17:133:2:8 禄／祿）②形近组（康熙 丸／九）③登记表外的对，都先只记 probe 不拦，量够再扩。
-                o = _lib_origin(rec.id, r, mid, origins, ref_only.get(rec.id))
+                o = _lib_origin(rec.id, mid, origins)
                 w_src = 0.0 if (o == "auto_exemplar" or (o == "no_level" and no_level != "pass")) else 1.0
                 w_gap = gap_weight(gap, weights)
                 if w_src == 0.0:

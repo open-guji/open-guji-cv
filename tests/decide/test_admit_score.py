@@ -148,8 +148,8 @@ def test_ref_only_form_lib_tie_and_ref_only_cache(monkeypatch):
     gm = {"columns": [{"chars": [
         {"id": "b:1:1:1", "candidates": [["擊", 0.902], ["撃", 0.900]], "matched_id": "h1"},
         {"id": "b:1:1:2", "candidates": [["擊", 0.95], ["撃", 0.90]], "matched_id": "h2"},
-        {"id": "b:1:1:3", "candidates": [["為", 0.95], ["爲", 0.90]], "cand_ref_only": ["為"]}]}]}
-    n = R.ref_only_form_pass(res, align, gm, {"h1": "human", "h2": "human"}, min_weight=0.4)
+        {"id": "b:1:1:3", "candidates": [["為", 0.95], ["爲", 0.90]], "matched_id": "a1"}]}]}
+    n = R.ref_only_form_pass(res, align, gm, {"h1": "human", "h2": "human", "a1": "auto"}, min_weight=0.4)
     assert n == 2 and [r.admit for r in recs] == [False, True, False]
     assert R.count_why(res) == {"lib_tie": 1, "auto_exemplar": 1}
 
@@ -220,3 +220,22 @@ def test_ref_only_form_guarantees(monkeypatch):
                 assert "ref_only_form" in r.doubts and r.evidence["ref_only_form"]["why"]
         assert changed == n
         assert R.ref_only_form_pass(res, align, gm, origins) == 0  # 一格只执行一次
+
+
+def test_ref_only_form_lib_replaces_ref_and_alone(monkeypatch):
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+    pr = frozenset({frozenset("為爲")})
+    monkeypatch.setattr(R, "_pairs", lambda: (pr, pr))
+    recs = [AdmitRec(id="b:1:1:1", slot=1, admit=True, char="為", channel="match_replace"),  # 整理本爲、库首位為（auto）
+            AdmitRec(id="b:1:1:2", slot=2, admit=True, char="為", channel="match_replace"),  # 同上但人裁刻例：只记
+            AdmitRec(id="b:1:1:3", slot=3, admit=True, char="為", channel="match_ref")]      # 没整理本字、auto：只记
+    res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=recs)])
+    align = {"chars": [{"id": "b:1:1:1", "align_char": "爲"}, {"id": "b:1:1:2", "align_char": "爲"}]}
+    gm = {"columns": [{"chars": [{"id": r.id, "candidates": [["為", 0.95], ["爲", 0.945]], "matched_id": f"m{r.slot}"}
+                                 for r in recs]}]}
+    n = R.ref_only_form_pass(res, align, gm, {"m1": "auto", "m2": "human", "m3": "auto"})
+    assert n == 1 and [r.admit for r in recs] == [False, True, True]
+    assert recs[0].evidence["ref_only_form"]["why"] == "lib_replaces_ref" and recs[0].char == "為"
+    assert recs[1].evidence["ref_only_probe"]["why"] == "lib_over_ref"
+    assert recs[2].evidence["ref_only_probe"]["why"] == "lib_alone"
