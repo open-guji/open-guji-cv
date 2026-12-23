@@ -83,9 +83,10 @@ COL_SHIFT_MIN = 3     # R3 整列同量偏移：同页同列 rebound ≥ 这么�
 COL_SHIFT_EQUAL_OK = 2  # …且其中 ctx=equal 的旁证少于这么多条 → 整列回待审
 #: 补锚档里「cellvotes rebase 迁移事件无框、取迁移目标版同编号格的框」补的锚（2026-11-13 殿本写入）。
 #: 那一版的格号可能与事件迁移时的格号差一格，框就是邻格的——见 `_migrated_prev_anchor`。
-#: 换页图后按平移表补的锚（新图坐标；manager uid advance 同一张平移表写进补锚档，原事件不改，2026-12-23）。
-#: 与事件自带框冲突时**以它为准**（自带框是旧图坐标：三国志 14 实测不补有 9/29 静默绑错，补了 26/26 绑对）。
-SHIFT_SOURCE = "backfill:pageshift"
+#: 换页图后按平移表补的锚（新图坐标；manager `guji uid anchor-shift` 写进补锚档，原事件不改，2026-12-23）。
+#: 锚里带 `source_rev`＝补锚时对应的新页表版本：**只在现行产物的页表 rev 与它相同时**才用，且与事件自带框冲突时**以它为准**
+#: （自带框是旧图坐标：三国志 14 实测不补有 9/29 静默绑错，补了 26/26 绑对）。
+SHIFT_SOURCE = "shift:revs"
 MIGRATED_SOURCE = "backfill:migrated"
 
 
@@ -661,14 +662,18 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
     from .events import event_level, is_user_ruling
     rows = []
     shifted: dict = {}           # 用了换图补锚的事件 id → 事件（末尾与按 u 找到的格互核）
+    rev_of = getattr(store, "source_rev", None)
+    cur_rev = rev_of(book) if rev_of else None      # 现行产物所依页表的 rev（旧包没带来历 → None）
     for ev in events:
         _, _, col, slot, sub = parse_cell_key(ev.target.key)
         anchor = ev.target.anchor if (ev.target.anchor and ev.target.anchor.get("bbox")) else None
         evid = (ev.target.anchor or {}).get("evidence")
         sp = backfill.get(ev.id)
-        if sp and sp.get("source") == SHIFT_SOURCE and sp.get("bbox"):
-            anchor, evid = sp, None          # 旧图上的框和图指纹都不再适用
-            shifted[ev.id] = ev
+        if sp and sp.get("source") == SHIFT_SOURCE:
+            # 页表 rev 对不上（补锚写的是另一版图）→ 当没有这行；对得上 → 覆盖旧图上的框和图指纹
+            if sp.get("bbox") and cur_rev is not None and sp.get("source_rev") == cur_rev:
+                anchor, evid = sp, None
+                shifted[ev.id] = ev
         elif anchor is None:
             anchor = sp
         # 只有人裁（`events.is_user_ruling`：actor=user、level 为 human 或缺失、非 anon）才按 u 绑格（CV4 2026-12-02，

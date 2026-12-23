@@ -108,13 +108,27 @@ def test_prefer_agree_no_warn(monkeypatch):
     assert (r["status"], r["bound"]) == ("valid", "1:38:4:1") and "warn" not in r
 
 
-# ── 换图补锚（backfill:pageshift，三史换图 12-23）──────────
+# ── 换图补锚（source="shift:revs"，三史换图 12-23）──────────
 
-def _run3(monkeypatch, evs, umap, patches, prefer=True):
+#: `guji uid anchor-shift`（manager ed7aa824，`uid/anchor_shift.plan`）对一条事件的**真实输出行**，逐字照抄：
+#: 旧框 [0,100,100,200]，页 38 平移 (0,-100)，新页表 rev 4。改 manager 写法时这里要跟着换。
+_REAL_SHIFT_ROW = {"event": "EV", "key": "1:38:4:1", "ts": "2026-11-26T19:57:00Z", "shape": "宻",
+                   "anchor": {"v": 1, "space": "raw_page_px@top-right", "bbox": [0.0, 0.0, 100.0, 100.0],
+                              "source": "shift:revs", "source_rev": 4},
+                   "evidence": {"method": "shift", "from_bbox": [0.0, 100.0, 100.0, 200.0], "dx": 0, "dy": -100,
+                                "from_rev": 1, "u": 2131, "cell": "1:38:4:1", "iou": 1.0}}
+
+
+def _run3(monkeypatch, tmp_path, evs, umap, rows, page_rev, prefer=True):
+    """写补锚档 → 重算绑定（`compute_page` 自己读档）。`page_rev`：现行产物所依页表版本。"""
+    (tmp_path / "anchors").mkdir(exist_ok=True)
+    (tmp_path / "anchors" / "1.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    import open_guji_cv.core.workspace as W
+    monkeypatch.setattr(W, "feedback_root", lambda: tmp_path)
     cur = _cells({(4, 1): (0, 0, 100, 100), (4, 2): (0, 100, 100, 200)})
     monkeypatch.setattr(B, "_cells_versions", lambda *a, **k: [("current", B._ts("2026-11-28T00:00:00Z"), float("inf"), cur)])
-    return B.compute_page("1", 38, evs, store=object(), cache=NS(get=lambda *a, **k: None), glyph_db=None,
-                          backfill=patches, umap=umap, u_prefer=prefer)
+    return B.compute_page("1", 38, evs, store=NS(source_rev=lambda book: page_rev),
+                          cache=NS(get=lambda *a, **k: None), glyph_db=None, umap=umap, u_prefer=prefer)
 
 
 def _pin(key, u, bbox, seq=1):
@@ -124,21 +138,34 @@ def _pin(key, u, bbox, seq=1):
     return e
 
 
-def _shift(e, bbox):
-    return {e.id: {"bbox": bbox, "source": B.SHIFT_SOURCE}}
+def _row(e, bbox=None):
+    r = json.loads(json.dumps(_REAL_SHIFT_ROW))
+    r["event"] = e.id
+    if bbox is not None:
+        r["anchor"]["bbox"] = bbox
+    return r
 
 
-def test_shift_patch_overrides_stale_own_box(monkeypatch):
-    """旧图框落到邻格（4:2），换图补锚指回 4:1（与 u 一致）→ 按补锚绑。"""
+def test_shift_patch_real_row_binds_right_cell(monkeypatch, tmp_path):
+    """旧图框落到邻格（4:2），写补锚（manager 真实写法）后重算 → 绑回 4:1；没补锚时绑错。"""
     e = _pin("1:38:4:1", 2131, [0, 100, 100, 200])
-    r = _run3(monkeypatch, [e], {"1:38:4:1": 2131}, _shift(e, [0, 0, 100, 100]))[0]
-    assert (r["status"], r["bound"], r["anchor"]) == ("valid", "1:38:4:1", B.SHIFT_SOURCE)
+    before = _run3(monkeypatch, tmp_path, [e], {"1:38:4:1": 2131}, [], 4)[0]
+    assert before["bound"] == "1:38:4:2"
+    r = _run3(monkeypatch, tmp_path, [e], {"1:38:4:1": 2131}, [_row(e)], 4)[0]
+    assert (r["status"], r["bound"], r["anchor"]) == ("valid", "1:38:4:1", "shift:revs")
 
 
-def test_shift_patch_disagrees_with_u_goes_to_review(monkeypatch):
+def test_shift_patch_ignored_unless_page_rev_matches(monkeypatch, tmp_path):
+    """现行页表 rev 与锚里 source_rev 不同、或产物没带来历 → 补锚当没有，照旧按事件自带框。"""
+    e = _pin("1:38:4:1", 2131, [0, 100, 100, 200])
+    for rev in (3, 5, None):
+        r = _run3(monkeypatch, tmp_path, [e], {"1:38:4:1": 2131}, [_row(e)], rev)[0]
+        assert r["bound"] == "1:38:4:2" and r["anchor"] != "shift:revs", rev
+
+
+def test_shift_patch_disagrees_with_u_goes_to_review(monkeypatch, tmp_path):
     for make in (_pin, _ev_box):              # AI 钉（按框）与人裁（按 u）都要退待审
         e = make("1:38:4:1", 2131, [0, 0, 100, 100])
-        r = _run3(monkeypatch, [e], {"1:38:4:1": 2131}, _shift(e, [0, 100, 100, 200]))[0]
+        r = _run3(monkeypatch, tmp_path, [e], {"1:38:4:1": 2131}, [_row(e, [0, 100, 100, 200])], 4)[0]
         assert (r["status"], r["why"], r["warn"], r["u_bound"]) == ("review", "shift_u_mismatch", "rebound_u_mismatch", "1:38:4:1")
         assert B.usable(r) is None
-
