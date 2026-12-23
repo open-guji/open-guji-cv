@@ -319,6 +319,78 @@ def test_model_alt_picked_by_ref_equal_only():
     assert model_alt_cols(cells) == {3: []} and model_alt_cols(cells, "a2") == {5: []} and model_alt_cols(None) == {}
 
 
+def test_model_alt_picked_by_coord_lib_hits():
+    """坐标对位的页（备选草稿只有坐标字）：两份都数「坐标字＝字形库首位」的格；没给 glyph_match 就作不了证，不换。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, AlignRec, ColumnAdmit, CoordRec, PageAdmit, PageAlignRef
+    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols
+
+    ids = [f"b:1:3:{i + 1}" for i in range(30)]
+
+    def adm(n):
+        return PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[AdmitRec(id=ids[i], slot=i + 1) for i in range(n)])])
+
+    def ref(n, eq=0):
+        return PageAlignRef(page=1, coord=[CoordRec(id=ids[i], col=3, slot=i + 1, ref_char="甲", row=float(i)) for i in range(n)],
+                            chars=[AlignRec(id=ids[i], col=3, slot=i + 1, align_char="甲", align_op="equal") for i in range(eq)])
+
+    def lib(n, hit):
+        return NS(columns=[NS(col=3, chars=[NS(id=ids[i], candidates=[("甲" if i < hit else "乙", 0.9)]) for i in range(n)]
+                           + [NS(id="b:1:3:99", candidates=[])])])
+
+    def pick(n, e, na, ea, eq=0, libs=True):
+        return _pick_alt_cols([3], adm(n), adm(na), ref(n, eq), ref(na), None, None, model_cols={3: []},
+                              **({"libs": (lib(n, e), lib(na, ea))} if libs else {}))
+    assert pick(19, 17, 20, 19) == [3]             # 漏一字
+    assert pick(19, 17, 20, 19, eq=19) == [3]      # 主切法那份有逐字对齐、备选没有：两份都按坐标字数，不拿两把尺比
+    assert pick(20, 18, 20, 18) == [] and pick(21, 20, 20, 18) == []
+    assert pick(20, 2, 21, 5) == []                # 不到三分之一
+    assert pick(19, 17, 20, 19, libs=False) == []
+
+    # 现行有墨的格，模型那份没有格盖住：不换（整理本没有的字，漏了不扣分）
+    def boxes(ys):
+        return NS(columns=[NS(col=3, chars=[NS(id=ids[i], slot=i + 1, sub=None, cell_type="char", ink_ratio=0.2, bbox_page=[0, y, 50, y + 40])
+                                            for i, y in enumerate(ys)])])
+    tr = []
+    full, short = [50 * i for i in range(20)], [50 * i for i in range(1, 20)]
+    args = ([3], adm(20), adm(19), ref(20), ref(19))
+    kw = dict(model_cols={3: []}, libs=(lib(20, 17), lib(19, 19)))
+    assert _pick_alt_cols(*args, boxes(full), boxes(short), trace=tr, **kw) == [] and tr[0][1] == "model_dropped:b:1:3:1"
+    assert _pick_alt_cols(*args, boxes(full), boxes(full), **kw) == [3]
+
+
+def test_model_alt_text_page_never_counts_coord():
+    """不分行参照的页，备选那一列一个字都没对上时，也不改按坐标字数。"""
+    from open_guji_cv.products.kinds.recog import PageAlignRef
+    from open_guji_cv.steps.seed_admit_altcut import _by_coord
+    assert _by_coord(PageAlignRef(page=1), 3) is True and _by_coord(PageAlignRef(page=1, ref_kind="text"), 3) is False
+
+
+def test_model_alt_never_swallows_matched_pair():
+    """现行已相合的两个字，模型并成一格（列尾「者一」）：两份相合一样多、模型格少也不换；并掉的是没相合的残墨格照换。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, AlignRec, ColumnAdmit, PageAdmit, PageAlignRef
+    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols
+
+    def adm(n):
+        return PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[AdmitRec(id=f"b:1:3:{i + 1}", slot=i + 1) for i in range(n)])])
+
+    def ref(slots):
+        return PageAlignRef(page=1, ref_kind="text", chars=[
+            AlignRec(id=f"b:1:3:{i}", col=3, slot=i, align_char="甲", align_op="equal") for i in slots])
+
+    def chars(spans):
+        return NS(columns=[NS(col=3, chars=[NS(id=f"b:1:3:{i + 1}", slot=i + 1, sub=None, cell_type="char", ink_ratio=0.2, bbox_page=[0, y0, 50, y1])
+                                            for i, (y0, y1) in enumerate(spans)])])
+    main, alt = chars([(0, 40), (50, 90), (100, 140), (150, 158)]), chars([(0, 40), (50, 90), (100, 158)])
+    tr = []
+    assert _pick_alt_cols([3], adm(4), adm(3), ref([2, 3, 4]), ref([1, 2, 3]), main, alt, model_cols={3: []}, trace=tr) == []
+    assert tr[0][1] == "model_swallowed:b:1:3:3,b:1:3:4"
+    assert _pick_alt_cols([3], adm(4), adm(3), ref([1, 2, 3]), ref([1, 2, 3]), main, alt, model_cols={3: []}) == [3]
+
+
 def test_model_alt_cell_on_blank_blocks_column():
     """模型在现行切法判为空白的地方出了字格（多半压着下版框，墨量过线）：整列不换；尾部空位没出格、只擦到一点边的不算。"""
     from types import SimpleNamespace as NS
