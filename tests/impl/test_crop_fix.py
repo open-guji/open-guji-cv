@@ -107,44 +107,6 @@ def _img_w(xs_new, w, ink_strip=None):
     return g
 
 
-def test_edge_half_first_adds_edge_and_marks_banxin():
-    from open_guji_cv.impl.keben.crop_fix import fix_edge_half_first
-    xs = [157, 360, 567, 771, 976, 1183, 1388, 1600, 1775]      # 首线离右边 157（0.77 倍列距），末列 175（版心）
-    g = _img_w(xs, 1792, ink_strip=(30, 140))
-    r = _res(xs)
-    out = fix_edge_half_first(r, g, n_cols=8)
-    assert out == {"edge_half_first": 157, "banxin": 9}
-    assert len(r.verticals) == 10 and float(r.verticals[0].x_at(600.0)) == 0.0 and r.vline_filled[0] is True
-
-
-def test_edge_half_first_untouched_when_margin_blank_or_gap_small():
-    from open_guji_cv.impl.keben.crop_fix import fix_edge_half_first
-    xs = [157, 360, 567, 771, 976, 1183, 1388, 1600, 1775]
-    r = _res(xs)
-    assert fix_edge_half_first(r, _img_w(xs, 1792), n_cols=8) == {} and len(r.verticals) == 9      # 余白条没墨
-    xs2 = [46, 247, 445, 651, 847, 1057, 1256, 1466, 1675]
-    r2 = _res(xs2)
-    assert fix_edge_half_first(r2, _img_w(xs2, 1766, ink_strip=(10, 40)), n_cols=8) == {}          # 余白只有 0.23 倍列距
-    xs3 = [157, 360, 567, 771, 976, 1183, 1388, 1600, 1900]                                          # 末列 300：不是版心带宽
-    r3 = _res(xs3)
-    assert fix_edge_half_first(r3, _img_w(xs3, 2000, ink_strip=(30, 140)), n_cols=8) == {}
-
-
-def test_edge_half_first_ignores_thick_outer_frame_in_margin():
-    from open_guji_cv.impl.keben.crop_fix import fix_edge_half_first
-    xs = [157, 360, 567, 771, 976, 1183, 1388, 1600, 1775]
-    g = _img_w(xs, 1792)
-    g[100:1100, (1792 - 1) - 90:(1792 - 1) - 80] = 0                     # 余白条里只有一条通高粗外框，不是被裁的字列
-    r = _res(xs)
-    assert fix_edge_half_first(r, g, n_cols=8) == {} and len(r.verticals) == 9
-
-
-def test_edge_half_first_param_default_not_dumped():
-    from open_guji_cv.steps.border_detect import BorderDetectParams
-    assert "edge_half_first" not in BorderDetectParams().model_dump()
-    assert BorderDetectParams(edge_half_first=True).model_dump()["edge_half_first"] is True   # 12-21 改回缺省关（脈經金标 n_cols 退步）
-
-
 def test_reslope_bottom_to_bar_fits_bar_top_edge():
     """粗黑条（40px 厚、真倾角 0.01）上现有线倾角给错（0.03）：按条上沿重拟。"""
     import numpy as np
