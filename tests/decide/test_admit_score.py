@@ -363,3 +363,64 @@ def test_model_ref_only_traced_and_in_table(tmp_path):
     rules = rules_for()
     n = S.final_gate(res.columns[0].chars, rules, identity=S.all_hold(rules))
     assert n["untracked"] == 0 and [i for i, r in got.items() if r.admit] == [1, 2, 4]
+
+
+def _tie_fixture():
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    recs = [AdmitRec(id="b:1:1:1", slot=1, admit=True, char="㑹", channel="match_ref"),      # 平局：退
+            AdmitRec(id="b:1:1:2", slot=2, admit=True, char="會", channel="match_ref"),      # 反方向（R＝會、次位㑹）也退
+            AdmitRec(id="b:1:1:3", slot=3, admit=True, char="㑹", channel="match_ref"),      # 分差够大：不动
+            AdmitRec(id="b:1:1:4", slot=4, admit=True, char="㑹", channel="human"),          # 人裁不动
+            AdmitRec(id="b:1:1:5", slot=5, admit=True, char="㑹", channel="match_ref", provenance="seed"),   # 种子格不动
+            AdmitRec(id="b:1:1:6", slot=6, admit=True, char="㑹", channel="iron"),           # 不看整理本的通道不动
+            AdmitRec(id="b:1:1:7", slot=7, admit=True, char="為", channel="match_ref")]      # 字对不在表里：不动
+    res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=recs)])
+    rc = {1: "㑹", 2: "會", 3: "㑹", 4: "㑹", 5: "㑹", 6: "㑹", 7: "為"}
+    align = {"chars": [{"id": f"b:1:1:{i}", "align_char": c} for i, c in rc.items()]}
+    pair = lambda a, b, g: [[a, 0.9], [b, round(0.9 - g, 4)]]
+    gm = {"columns": [{"chars": [
+        {"id": "b:1:1:1", "candidates": pair("㑹", "會", 0.003)}, {"id": "b:1:1:2", "candidates": pair("會", "㑹", 0.019)},
+        {"id": "b:1:1:3", "candidates": pair("㑹", "會", 0.05)}, {"id": "b:1:1:4", "candidates": pair("㑹", "會", 0.003)},
+        {"id": "b:1:1:5", "candidates": pair("㑹", "會", 0.003)}, {"id": "b:1:1:6", "candidates": pair("㑹", "會", 0.003)},
+        {"id": "b:1:1:7", "candidates": pair("為", "爲", 0.003)}]}]}
+    return res, recs, align, gm
+
+
+def test_tie_pair_pass_hits_and_guards():
+    from open_guji_cv.steps import admit_risks as R
+    res, recs, align, gm = _tie_fixture()
+    tp = [{"a": "㑹", "b": "會", "basis": "有真值"}]
+    n = S.traced("lib_tie_pair", R.tie_pair_pass)(res, align, gm, tp)
+    assert n == 2 and [r.admit for r in recs] == [False, False, True, True, True, True, True]
+    assert recs[0].doubts == ["lib_tie_pair"] and recs[0].evidence["lib_tie_pair"]["gap"] == 0.003
+    assert recs[0].evidence["demoted_from"] == {"channel": "match_ref", "by": "lib_tie_pair"}
+    off = rules_for({"lib_tie_pair": "pass"})                    # 关掉这条：恢复原放行
+    S.final_gate(recs, off)
+    assert recs[0].admit and recs[0].channel == "match_ref"
+
+
+def test_tie_pair_pass_empty_table_is_noop():
+    from open_guji_cv.steps import admit_risks as R
+    res, recs, align, gm = _tie_fixture()
+    for tp in (None, [], [{"a": "㑹", "b": "㑹"}]):
+        assert R.tie_pair_pass(res, align, gm, tp) == 0
+    assert all(r.admit and not r.doubts and not r.evidence for r in recs)
+
+
+def test_tie_pairs_param_default_not_in_dump():
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+    p = SeedAdmitParams()
+    assert p.tie_pairs == [] and "tie_pairs" not in p.model_dump()
+
+
+def test_tie_pair_pass_gap_line_uses_unrounded_diff():
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+    recs = [AdmitRec(id="b:1:1:1", slot=1, admit=True, char="㑹", channel="match_ref"),      # 差 0.01996：取整成 0.02 也要拦
+            AdmitRec(id="b:1:1:2", slot=2, admit=True, char="㑹", channel="match_ref")]      # 差 0.02004：不拦
+    res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=recs)])
+    align = {"chars": [{"id": r.id, "align_char": "㑹"} for r in recs]}
+    gm = {"columns": [{"chars": [{"id": "b:1:1:1", "candidates": [["㑹", 0.9], ["會", 0.88004]]},
+                                 {"id": "b:1:1:2", "candidates": [["㑹", 0.9], ["會", 0.87996]]}]}]}
+    assert R.tie_pair_pass(res, align, gm, [{"a": "㑹", "b": "會"}]) == 1
+    assert [r.admit for r in recs] == [False, True] and recs[0].evidence["lib_tie_pair"]["gap"] == 0.02
