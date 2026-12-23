@@ -72,7 +72,7 @@ REGION_PAD = 150       # 往黑条上下各看多远（台阶带的高段可以�
 
 
 class InvertDetectParams(BaseModel):
-    min_flipped: int = MIN_FLIPPED   # 一块黑条里至少翻白几道界行才报候选
+    """无字段：原 `min_flipped`（一块黑条里至少翻白几道界行才报候选）12-23 开关清理收成常量 `MIN_FLIPPED`。"""
 
 
 def black_strips(ink: np.ndarray) -> list[tuple[int, int, int, int]]:
@@ -215,4 +215,4 @@ class InvertDetectStep(Step):
         gray = ctx.raw_page(page)
         H, W = gray.shape[:2]
         return {"inverted": PageInverted(page=page, width=W, height=H,
-                                         bands=detect_inverted(gray, min_flipped=p.min_flipped))}
+                                         bands=detect_inverted(gray, min_flipped=MIN_FLIPPED))}

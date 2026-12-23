@@ -49,12 +49,12 @@ def _page_with_sub(sub: str, shifted: bool):
 @pytest.mark.parametrize("sub", ["", "a", "b", "ba", "bb"])
 def test_ref_shift_sees_every_sub_depth(sub):
     admit, align, match = _page_with_sub(sub, shifted=True)
-    res = detect_page(PAGE, admit, align=align, match=match, params=DecideGateParams(check_group=False))
+    res = detect_page(PAGE, admit, align=align, match=match, params=DecideGateParams())
     shifts = [c for c in res.checks if c.name == "ref_shift"]
     assert len(shifts) == 1 and shifts[0].level == "fail", sub          # 嵌套键修前取不到参校本字，漏报
     admit, align, match = _page_with_sub(sub, shifted=False)
     assert "ref_shift" not in {c.name for c in detect_page(PAGE, admit, align=align, match=match,
-                                                           params=DecideGateParams(check_group=False)).checks}
+                                                           params=DecideGateParams()).checks}
 
 
 def test_iron_raw_of_nested_key(tmp_path, monkeypatch):
