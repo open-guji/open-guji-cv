@@ -215,10 +215,38 @@ def test_engine_tail_reports_fold_and_unmatched(tmp_path, monkeypatch):
     assert any("[册名对不上]" in x and "009 共 1 条" in x for x in lines)
 
 
-def _seg_row(i, *, level="reader", confirmed=1, value="", char="避", choice="cut", key="2:17:6:20b", u=3551):
+def _seg_row(i, *, level="reader", confirmed=1, value="", char="避", choice="cut", key="2:17:6:20b", u=3551, **vote):
     r = _row(i, "2", key, level=level, confirmed=confirmed, kind="seg_defect", value=value, u=u)
-    r["extra"] = {"_vote": {"v": 1, "choice": choice, "char": char}}
+    r["extra"] = {"_vote": {"v": 1, "choice": choice, "char": char, **vote}}
     return r
+
+
+def test_seg_vote_char_shared_cases():
+    """切分档票算不算字：与 manager land-web `vote_char` 共用 `VOTE_CHAR_CASES`（两边各跑一遍，免得口径走岔）。"""
+    from open_guji_cv.core.voters import VOTE_CHAR_CASES, seg_vote_char
+    for vote, want in VOTE_CHAR_CASES:
+        assert seg_vote_char(vote) == want, vote
+
+
+def test_seg_vote_char_differs_from_shown_held_and_listed(tmp_path, monkeypatch):
+    """已确认的切分票带的字与页面现字不同（脉经 1:48:8:13 疾→㗋）、或是机器字：不当 shape，格留待审，收尾报告按册列出格号；
+    字与现字相同的照旧当 shape。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.core.engine import Engine
+    rows = [_seg_row("cr:diff", char="㗋", shown="疾", pick_src="cand", key="2:48:8:13", u=8113),
+            _seg_row("cr:mach", char="疾", shown="疾", pick_src="machine", key="2:48:8:14", u=8114),
+            _seg_row("cr:same", char="疾", shown="疾", pick_src="cand", key="2:48:8:15", u=8115)]
+    fb = _setup(tmp_path, monkeypatch, ["2"], {"a.jsonl": rows})
+    evs = {e["id"]: e for e in _evs(fb)}
+    assert "shape" not in evs["cr:diff"]["payload"] and evs["cr:diff"]["payload"]["v"] == "seg_defect"
+    assert "shape" not in evs["cr:mach"]["payload"]
+    assert evs["cr:same"]["payload"]["shape"] == "疾"
+    rep = D.volume_fold_report(fb)
+    assert rep["seg_char_held"]["2"][0] == 2 and sorted(rep["seg_char_held"]["2"][2]) == ["2:48:8:13", "2:48:8:14"]
+    assert "no_shape" not in rep
+    lines: list[str] = []
+    Engine._log_volume_fold(NS(log=lines.append))
+    assert any("[切分票带字不算]" in x and "2:48:8:13" in x for x in lines)
 
 
 def test_seg_defect_vote_char_becomes_shape_but_stays_seg_defect(tmp_path, monkeypatch):
