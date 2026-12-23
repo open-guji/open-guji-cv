@@ -59,8 +59,10 @@ def _lib_origin(cell_id: str, ch: str, mid: dict, origins: dict, ref_only: froze
 
     - "auto_exemplar"：命中的刻例按来源现算（`glyph_signals.origin_of`）是 auto／ai（含旧的 AI 误记人裁，level=ai）／voided，
       或 glyph_match 标了这字只有 ref_only 刻例（`cand_ref_only`，只当缓存）；
-    - "no_level"：provenance=human 但没记 level（origin_of 给 unknown）。协调者 12-23 定：**算独立证据、不拦**（康熙、史記、漢書的
-      人裁刻例全是这种）；查得到是 AI 的由 GM4 改标成 ai，规则里不猜。只记 probe 计数；`no_level="hold"` 可改成拦（回放用）。
+    - "no_level"：provenance=human 但没记 level（origin_of 给 unknown）。协调者 12-23 03:19Z 定：刻例是不是人裁由来源事件的
+      level 定（levels.is_human_truth），CV3 全量查出「刻例→level」表，GM2 一次写回字形库 evidence.level，cv 只读库、不现查中心库。
+      写回后还剩 unknown 的就是「找不到来源事件」——**不算独立**（缺省 `no_level="hold"`），回放单独计数。
+      **写回前别开这条**：康熙、史記、漢書的人裁刻例写回前全是 unknown，会拦下全部登记异体字。
     - "no_origin"：缺 matched_id 或库里读不到这条刻例——不拦，只记 probe 计数。
     按该格命中的那条刻例（matched_id）判，不按字。人裁（origin=human）返回 None。"""
     if ref_only and ch in ref_only:
@@ -80,7 +82,7 @@ def _is_human(rec) -> bool:
 
 
 def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, *,
-                      tie_gap: float = LIB_TIE_GAP, no_level: str = "pass") -> int:
+                      tie_gap: float = LIB_TIE_GAP, no_level: str = "hold") -> int:
     """就地把命中 ref_only_form 的放行格降成待审，返回降了几格。`origins`：刻例 id → 来源（`glyph_signals.origin_of`）。
     `tie_gap`：同组异体分差线；`no_level`："hold"／"pass"。分差在 `tie_gap`～`GAP_PROBE` 之间、或 no_level 放过的格，
     不降，只在 evidence.ref_only_probe 记下（回放按档数数用）。"""
