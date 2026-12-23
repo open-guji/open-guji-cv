@@ -6,7 +6,7 @@
 要么是贯穿整格、左右两头都碰到图块边的线。
 
 只看形状，不看位置；位置（格界外侧带、与字身的缝）由调用方判。纯函数，不读产物，没有开关。
-粗度下限 `h_min` 两处需要不同值（列端框渣 0.04、清边 0.02），由调用处传固定常量，不做配置。
+粗度下限 `h_min`、宽度上限 `w_hi` 两处需要不同值（列端框渣 0.04／3.0，清边 0.02／缺省 2.0），由调用处传固定常量，不做配置。
 """
 from __future__ import annotations
 
@@ -31,13 +31,13 @@ def x_overlap_ratio(x: int, w: int, main_x0: int, main_x1: int) -> float:
 
 
 def is_stroke_bar(x: int, w: int, h: int, main_x0: int, main_x1: int, cell_h: float, patch_w: int,
-                  h_min: float = STROKE_BAR_H_MIN) -> bool:
+                  h_min: float = STROKE_BAR_H_MIN, w_hi: float = STROKE_BAR_W_HI) -> bool:
     """这条与字身分离的横条像不像字自己的一笔：有粗度、与字身 x 重叠大、宽度与字身相当、没有左右两头都碰到图块边（贯穿）。"""
     mw = max(1, main_x1 - main_x0)
     through = x <= _TOUCH and x + w >= patch_w - _TOUCH
     return (h >= h_min * cell_h
             and x_overlap_ratio(x, w, main_x0, main_x1) >= STROKE_BAR_OVERLAP
-            and STROKE_BAR_W_LO * mw <= w <= STROKE_BAR_W_HI * mw
+            and STROKE_BAR_W_LO * mw <= w <= w_hi * mw
             and not through)
 
 
