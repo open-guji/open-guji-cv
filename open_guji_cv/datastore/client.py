@@ -75,6 +75,8 @@ def decision_submit_input(row: dict) -> dict:
     if isinstance(extra, str):
         extra = json.loads(extra or "{}")
     from ..core.decision_rows import _row_book       # 升级前就写进 pending 的行也按格键首段改 book（不一致提示一行）
+    from ..core.decision_rows import check_decision_row
+    check_decision_row({**row, "extra": extra})      # 写入前校验（信封格位必须是整数），不合格抛 BadDecisionRow、不写
     out = {"ws": row["ws"], "book": _row_book(row.get("book"), row.get("cell_key") or "", row.get("id")), "unit": row.get("unit") or "cell", "u": row.get("u"),
            "u2": row.get("u2"), "sub": row.get("sub"), "cellKey": row.get("cell_key"), "kind": row["kind"],
            "value": row.get("value") or "", "note": row.get("note") or "", "source": row.get("source") or "",

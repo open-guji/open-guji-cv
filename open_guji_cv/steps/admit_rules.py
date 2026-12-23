@@ -92,6 +92,7 @@ RISKS: dict[str, str] = {
     "alt_hold": HOLD,              # 备选切法列
     "alt_noref": HOLD,             # 备选列无对位字
     "table_hold": HOLD,            # 表格格不放行
+    "model_ref_only": HOLD,        # 模型切法列：框变了又没有人裁刻例作证（CV2 54a768c9）
     # —— 二期风险标记（steps/admit_risks.py）——
     "ref_only_form": HOLD,         # 整理本不能单独证明字形：U1（库首位是同对另一形）＋自动刻例不独立＋match_ref 只差字形，合成一条
 }
