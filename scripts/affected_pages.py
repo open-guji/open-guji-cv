@@ -281,12 +281,35 @@ def _compress(pages: list[int]) -> list:
     return out
 
 
-def to_jsonl_lines(book_id: str, switches: dict, why: str) -> list[str]:
-    """检测器结果 → 页级开关表的行（一个步骤一个开关一行；没有命中页的开关不写行）。"""
+def noop_switches(ctx, switches: dict) -> set:
+    """页级开关里「叠上去参数不变」的 (步, 开关)：该开关现在已是缺省开（或本册已写成同值），写成页行毫无作用，
+    只会让那些页多一个按页指纹 token、白白判过期（`core/page_switch.token`）。开关清理 12-23 CV2：
+    patch_line_erase 11-30 改缺省开后检测器仍写 `{}` 行（汉书／后汉书／三国志 80 册），照此过滤不再长出来。"""
+    from open_guji_cv.core.page_switch import apply
+    from open_guji_cv.core.step import STEPS
+    out = set()
+    for step, d in switches.items():
+        st = STEPS.get(step)
+        if st is None:
+            continue
+        for sw in d:
+            if (step, sw) not in SET_VALUES:
+                continue
+            try:
+                base = ctx.params_for(st)
+                if apply(base, {sw: SET_VALUES[(step, sw)]}, step, 0) == base:
+                    out.add((step, sw))
+            except Exception:
+                continue          # 取不到参数／叠不上去就照写（保持旧行为）
+    return out
+
+
+def to_jsonl_lines(book_id: str, switches: dict, why: str, skip: set = frozenset()) -> list[str]:
+    """检测器结果 → 页级开关表的行（一个步骤一个开关一行；没有命中页的开关不写行；`skip` 里的 (步, 开关) 是无效行，不写）。"""
     lines = []
     for step, d in switches.items():
         for sw, pages in d.items():
-            if not pages or (step, sw) not in SET_VALUES:
+            if not pages or (step, sw) not in SET_VALUES or (step, sw) in skip:
                 continue
             lines.append(json.dumps({"book": str(book_id), "step": step, "pages": _compress(pages),
                                      "set": {sw: SET_VALUES[(step, sw)]}, "why": f"{sw} 检测器 {why}"}, ensure_ascii=False))
@@ -332,7 +355,10 @@ def main(argv=None) -> int:
     if "inner_ink" in items:
         sw.setdefault("column_band", {})["stroke_guard_inner_ink"] = inner_ink(ctx, pages)
     if a.jsonl:
-        open(a.jsonl, "w", encoding="utf-8").write("\n".join(to_jsonl_lines(a.book, sw, a.why)) + "\n")
+        skip = noop_switches(ctx, sw)
+        if skip:
+            print("不写页行（叠上去参数不变＝本册已是该值）：", sorted(skip))
+        open(a.jsonl, "w", encoding="utf-8").write("\n".join(to_jsonl_lines(a.book, sw, a.why, skip)) + "\n")
     out = {"book": a.book, "n_pages_scanned": len(pages), "switches": sw}
     txt = json.dumps(out, ensure_ascii=False, indent=1)
     if a.out:

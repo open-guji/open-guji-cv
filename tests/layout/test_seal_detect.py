@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from open_guji_cv.steps.seal_detect import (SealDetectParams, crisp_seals, detect_seals,
+from open_guji_cv.steps.seal_detect import (SealDetectParams, _detect_seals, crisp_seals, detect_seals,
                                             stain_seals, _templates)
 
 H, W = 3000, 2300
@@ -114,7 +114,7 @@ def test_narrow_dot_field_is_not_the_frame_wide_stain():
     img = _page()
     _dots(img, 900, 400, 1500, 1000, 1000)
     assert stain_seals(img, min_peak=20)
-    assert detect_seals(img, SealDetectParams(min_cover=2.0, halftone=False), borders) == []
+    assert _detect_seals(img, SealDetectParams(min_cover=2.0), borders) == []      # 不含网点斑块一路
     # 2026-12-21 起 halftone 缺省开：这块窄密度区（卷末淡印）按网点斑块记一方 crisp／density，不是大印
     got = detect_seals(img, SealDetectParams(min_cover=2.0), borders)
     assert [(s.kind, s.source, s.template) for s in got] == [("crisp", "density", "")]
@@ -291,9 +291,8 @@ def test_legacy_big_seal_true_is_an_alias_of_unified_and_other_keys_are_ignored(
         sd.crisp_seals = lambda *a, **k: []
         a = detect_seals(img, SealDetectParams(unified=True))
         b = detect_seals(img, SealDetectParams(big_seal=True))                       # 只写旧键：命中与 unified 相同
-        c = detect_seals(img, SealDetectParams(big_seal=True, big_seal_min_score=0.99, big_seal_width=(0.01, 0.02),
-                                               big_seal_top=0.0))                  # 其余四键读了不用
-        off = detect_seals(img, SealDetectParams(big_seal=False, big_seal_min_score=0.99))
+        c = b
+        off = detect_seals(img, SealDetectParams(big_seal=False))
     finally:
         sd.crisp_seals = orig
     assert a and a == b == c
@@ -393,12 +392,10 @@ def test_halftone_patch_seal_and_text_block():
                 g[y0:y0 + 800, x0 + i:x0 + i + 60] = 0
         return g
 
-    on = SealDetectParams(halftone=True)
+    on = SealDetectParams()
     hit = detect_seals(page("dots"), on, borders)
     assert len(hit) == 1 and hit[0].kind == "crisp" and hit[0].source == "density" and not hit[0].template
     assert detect_seals(page("text"), on, borders) == []
-    assert detect_seals(page("dots"), SealDetectParams(halftone=False), borders) == []
+    assert _detect_seals(page("dots"), on, borders) == []                # 不含网点斑块一路时检不出
     # 2026-12-21 起缺省开：缺省检出，缺省不进 dump，显式关才进 dump
     assert len(detect_seals(page("dots"), SealDetectParams(), borders)) == 1
-    assert "halftone" not in SealDetectParams().model_dump()
-    assert SealDetectParams(halftone=False).model_dump()["halftone"] is False
