@@ -20,7 +20,7 @@ from ..utils.cellkey import split_slot
 from ..utils.jiazhu_order import sort_by_reading
 from ..variant_ledger import BookLedger
 from ..core.step import RunContext
-from .decide import _opt, open_set_claims, open_set_unsure, text_refs as _text_refs_of
+from .decide import _opt, open_set_claims, open_set_unsure, ref_only_view, text_refs as _text_refs_of
 from .seed_admit_common import PatchUnavailable, _log
 from .seed_admit_groups import _human_lib_events, _human_lib_ts, _human_machine_rule_ids, drop_revoked_library, revoked_event_cells, revoked_lib_cells, _lib_cell_sims, _human_relabeled_at, _human_shapes, set_vis_skip_human as _set_vis_skip_human
 from .seed_admit_page_params import accuracy_page_params, no_ref_page_params
@@ -297,7 +297,7 @@ def prepare_tables(ctx, page, p):
     """页准备（二）：按字位 id 建 glyph_match／上下文／切字等各读表，整理本对位，铁证与近似指纹上下文，4c 格况读口，补丁缺失登记。
 
     自 `SeedAdmitStep._run_page` 逐字搬出（2026-12-15 CV4 整理，纯搬家、逻辑未改）。"""
-    match: PageMatch = ctx.product("glyph_match", page)
+    match: PageMatch = ref_only_view(ctx.product("glyph_match", page))   # ref_only 刻例命中不算库证据（2026-12-23）
     ocr: PageOcr | None = None          # Step5-c 已删（2026-10-18，sheldon 定）：OCR 这一路恒缺席
     dec: PageDecision | None = _opt(ctx, "context_decision", page)
     chars = _opt(ctx, "char_index", page)
