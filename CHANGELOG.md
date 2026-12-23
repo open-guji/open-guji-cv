@@ -85,6 +85,7 @@
 - **摘入 CV4 47e3e50a8「来源被撤且字变→待审」**：字形库刻例的来源事件已作废／钉已删（含撤库后来路改名 human_revoked_<日期> 的行、已作废 AI 级事件所指格），而本次放行字≠被撤字的格退回待审（借撤库重审闸 evict_review→X06）；放行字＝被撤字、人裁格不拦。康熙 03 六页真页：爲→為、乘→乗、堰→堩、九→丸 4 格进待审，其余 0 变。
 - **摘入 CV2 0039398ca（撤回 6d788f3 两项缺省开）**：`column_band.side_cut_keep_blobs` 回缺省关；`row_segment.jiazhu_cut_cost` 补键、缺省 0＝关（康熙 03 23:8、59:3:17a「韻」、后汉书 09 50:2:20b「滅」切坏；三臂 A/B 无净收益）。写 true／0.25 退回 v0.12.15 行为。
 - **字形库来路 human_revoked_* 不算人裁**：新 `core.human_prov`（`is_human_prov`／`HUMAN_PROV_SQL`，与 manager 4de6ff0d 同口径），`clustering.glyph_ledger` 四处改用（原来 startswith("human") 把撤库刻例照当人裁）。全仓其余判来路的都是 `== "human"`，本就不认 human_revoked。
+- **摘入报告线 65a018928（补锚漏同 id 副本）**：同一事件 id 既在 `events/` 又在 `decisions/` 时，两个合并读口以 events/ 那份为准，它没走补锚、锚里没 source_rev 被页表闸丢（康熙 03 #30900 余下 7 条，全是补收批 H-sheldon-1218-npmiss03）；现在 events/ 那份带上决定读口补的锚和跟 u 改的格号（`decision_rows.stamped_target`），身份账查不到 u 的照旧不读。
 - **页表闸丢事件留痕**：丢掉的本册人裁级事件 id 写进 `products/<册>/char_decide/_revgate_dropped.json`（随产物包走，只进内部产物、不进指纹；没丢就删掉旧文件）。
 - **指纹变更：column_band 起过期**（column_band、column_geometry、row_segment、column_gate（现代链）、char_decide、cell_state、group_decision 自身指纹变；中间各步随上游过期）。**v0.12.15 切过的册要换到这一版**；已出 v0.1 的册照旧只标过期、不重跑。底库 b43 不变；manager ≥0.8.100（交单读决定表要它，旧版会丢改名册的人裁）。
 - **升版须知**：殿本多认的 5 条旧票（4 条重切前）等 ZM 看图后再升；康熙 04 暂不升（重跑会多放 20 格㑹，等 GM3 定异体对 AI 文意钉口径）；康熙 03 整册从 column_band 起重放（GM4 交，等 CV2 确认 cell_shrink 无变化；KX 手钉 03:12:5、03:19:4 等要重核绑定），换包前 7 条被页表闸丢的人裁要有结论、4 格字变待审要告 KX。
