@@ -184,6 +184,119 @@ def _cell_parts(iid: str, amap: dict[str, str] | None = None):
     return b, int(pg), int(col), slot, exact
 
 
+# ── 同一物理格的判定（2026-12-23，CV3；口径 CV0 定）──────────────────────────────
+#: 本页格→u（`{格号: u}`，来自字格身份账）。`GlyphMatchStep.run_page` 每页开头设、收尾清；没设＝全空＝只按格号坐标认（旧行为）。
+#: 放模块级而不放匹配器上：产线里匹配器会被浅拷贝成刻本子库、再包几层，挂在实例上的会各拿一份旧的。
+_PAGE_CELL_U: dict = {}
+
+
+def _nb(b: str) -> str:
+    """册名比较用：纯数字册名按数值认（`02`≡`2`，口径同 `core.volume_alias.same_number`）；带字母的原样。"""
+    return str(int(b)) if b.isdigit() else b
+
+
+def set_page_cell_u(umap) -> None:
+    """设置（或清空）本页 {格号: u}，`same_physical_cell` 的本格一侧读它。"""
+    global _PAGE_CELL_U
+    _PAGE_CELL_U = dict(umap) if umap else {}
+
+
+def page_cell_u(cell_id: str):
+    return parse_u(_PAGE_CELL_U.get(cell_id))
+
+
+def parse_u(x):
+    """u 的写法统一成正整数：整数 `1548`、`"1548"`、`"u1548"` 都认；布尔、非正、认不出＝None。"""
+    if isinstance(x, bool) or x is None:
+        return None
+    if isinstance(x, int):
+        return x if x > 0 else None
+    t = str(x).strip()
+    if t[:1] in ("u", "U"):
+        t = t[1:]
+    return int(t) if t.isdigit() and int(t) > 0 else None
+
+
+def row_cell_meta(evidence, event_u=None):
+    """刻例证据 → (u, cell_now)。u 取 `evidence.u`，没有取来源事件（`evidence.event`）的 u（`event_u`＝{事件号: u}）；
+    `cell_now` 写成 `u<数>`（脉经 25 条旧写法）当 u 认、写「无」当没有。都没有 → (None, None)。"""
+    if isinstance(evidence, str):
+        try:
+            import json as _j
+            evidence = _j.loads(evidence)
+        except ValueError:
+            return None, None
+    if not isinstance(evidence, dict):
+        return None, None
+    u = parse_u(evidence.get("u"))
+    now = evidence.get("cell_now")
+    now = str(now).strip() if now is not None else None
+    if now:
+        nu = parse_u(now) if now[:1] in ("u", "U") else None
+        if nu is not None:
+            u = u if u is not None else nu
+            now = None
+        elif now == "无":
+            now = None
+    else:
+        now = None
+    if u is None and event_u:
+        u = parse_u(event_u.get(str(evidence.get("event") or "")))
+    return u, now
+
+
+def same_physical_cell(cell_id: str, cell_u, row_id: str, row_u=None, row_now=None, amap=None) -> bool:
+    """库里这一行（`row_id`）与待查的格（`cell_id`）是不是**同一物理格**——摘自证、放行判「首位刻例是本格自己」两处共用这一个函数。
+
+    1. 两边都有 u：**只按 u**（相等＝同一格，不等＝不是，不再看格号）；
+    2. 任一边没有 u：刻例 id 的格号命中（两边精确格号差 0；有一边是 `v1:` idx 坐标留 ±2，同旧口径）**或** `row_now`（刻例
+       `evidence.cell_now`，现址完整格号，不核页表 rev）命中本格，取并集。`cell_now` 只读不放开：它不能把格号已命中的行放出去。
+    `amap`：册旧名→新名。"""
+    if cell_u is not None and row_u is not None:
+        return cell_u == row_u
+    if cell_id == row_id:
+        return True
+    q = _cell_parts(cell_id, amap)
+    if q is None:
+        return False
+    k = _cell_parts(row_id, amap)
+    if k is not None and _nb(k[0]) == _nb(q[0]) and k[1:3] == q[1:3] and abs(k[3] - q[3]) <= (0 if (q[4] and k[4]) else 2):
+        return True
+    if row_now:
+        n = _cell_parts(row_now, amap)
+        if n is not None and _nb(n[0]) == _nb(q[0]) and n[1:3] == q[1:3] and n[3] == q[3]:
+            return True
+    return False
+
+
+def row_meta_from_db(db_path, event_u=None, ids=None) -> dict:
+    """字形库 admissions → {实例号: (u, cell_now)}（只收至少有一项的）。`ids` 给了只查这些。读不到库 → {}。"""
+    import sqlite3
+    from pathlib import Path
+    if not db_path or not Path(db_path).exists():
+        return {}
+    out: dict = {}
+    try:
+        with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
+            if ids is None:
+                it = c.execute("SELECT instance_id, evidence FROM admissions WHERE evidence IS NOT NULL")
+                chunks = [it]
+            else:
+                L = sorted(ids)
+                chunks = [c.execute("SELECT instance_id, evidence FROM admissions WHERE evidence IS NOT NULL AND instance_id IN (%s)"
+                                    % ",".join("?" * len(L[i:i + 500])), L[i:i + 500]) for i in range(0, len(L), 500)]
+            for it in chunks:
+                for iid, ev in it:
+                    if not isinstance(ev, str) or ('"u"' not in ev and "cell_now" not in ev and '"event"' not in ev):
+                        continue
+                    u, now = row_cell_meta(ev, event_u)
+                    if u is not None or now:
+                        out[str(iid)] = (u, now)
+    except sqlite3.Error:
+        return {}
+    return out
+
+
 class GlyphMatcher:
     """内存字形索引：kNN(特征) 粗排 → verify_pair_elastic 精验 → 三档判决。
 
@@ -210,6 +323,8 @@ class GlyphMatcher:
         self.cov_high = cov_high
         self.miss_wmax = miss_wmax
         self._ids: list[str] = []
+        #: {实例号: (u, cell_now)}，同一物理格判定用（`same_physical_cell`）；没有＝空，只按格号坐标认。装库的人填（`row_meta_from_db`）。
+        self.row_meta: dict = {}
         self._chars: list[str] = []
         self._patches: list[np.ndarray] = []
         self._feats: list[np.ndarray] = []
@@ -333,17 +448,39 @@ class GlyphMatcher:
             for j, iid in enumerate(self._ids):
                 k = _cell_parts(iid, amap)
                 if k is not None:
-                    index.setdefault(k[:3], []).append((j, k))
+                    index.setdefault((_nb(k[0]),) + k[1:3], []).append(j)
             self._cell_index = index
             self._cell_index_n = len(self._ids)
-        b, pg, col, sl, q_exact = q
+        meta = getattr(self, "row_meta", None) or {}
+        by_u = now_idx = None
+        if meta:
+            aux = getattr(self, "_cell_aux", None)
+            if aux is None or aux[0] is not self._ids or aux[1] != len(self._ids) or aux[2] is not meta:
+                by_u, now_idx = {}, {}
+                for j, iid in enumerate(self._ids):
+                    m = meta.get(iid)
+                    if not m:
+                        continue
+                    if m[0] is not None:
+                        by_u.setdefault(m[0], []).append(j)
+                    n = _cell_parts(m[1], amap) if m[1] else None
+                    if n is not None:
+                        now_idx.setdefault((_nb(n[0]),) + n[1:3], []).append(j)
+                self._cell_aux = (self._ids, len(self._ids), meta, by_u, now_idx)
+            else:
+                by_u, now_idx = aux[3], aux[4]
+        qu = page_cell_u(cell_id)
+        qk = (_nb(q[0]),) + q[1:3]
+        cand = set(index.get(qk, ()))
+        if meta:
+            cand.update(now_idx.get(qk, ()))
+            if qu is not None:
+                cand.update(by_u.get(qu, ()))
         rows = set()
-        for j, k in index.get((b, pg, col), ()):
-            diff = abs(k[3] - sl)
-            if q_exact and k[4]:
-                if diff == 0:
-                    rows.add(j)
-            elif diff <= 2:
+        for j in cand:
+            iid = self._ids[j]
+            m = meta.get(iid) if meta else None
+            if same_physical_cell(cell_id, qu, iid, m[0] if m else None, m[1] if m else None, amap):
                 rows.add(j)
         return rows
 
