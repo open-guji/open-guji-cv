@@ -42,6 +42,7 @@ class Retired:
 
 #: `"步.字段"` → 退役项。缺省为空：没有退役项时一切与旧版逐位相同。
 _BDET = "开关清理 12-23 CV1 盘点（border_detect，缺省值不进指纹、全库生效值＝缺省）"
+_SDET = "开关清理 12-23 CV1 盘点（seal_detect，缺省值不进指纹、全库生效值＝缺省）"
 
 RETIRED: dict[str, Retired] = {
     # --- border_detect（CV1 12-23 开关清理第一批：缺省时不进 dump、全库 1340 册生效值＝缺省）---
@@ -58,6 +59,12 @@ RETIRED: dict[str, Retired] = {
     "border_detect.vline_override_robust_slope": Retired(True, "never", "1.22", "0.12.19", _BDET),
     "border_detect.bend_outlier_px": Retired(36.0, "never", "1.22", "0.12.19", _BDET),
     "border_detect.bottom_open_edge": Retired(True, "never", "1.22", "0.12.19", _BDET),
+    # --- seal_detect（CV1 12-23 开关清理第一批：缺省时不进 dump、全库 1340 册生效值＝缺省）---
+    "seal_detect.halftone": Retired(True, "never", "1.5", "0.12.19", _SDET),
+    "seal_detect.big_seal_min_score": Retired(0.28, "never", "1.5", "0.12.19", _SDET),
+    "seal_detect.big_seal_min_cover": Retired(0.5, "never", "1.5", "0.12.19", _SDET),
+    "seal_detect.big_seal_width": Retired([0.28, 0.44], "never", "1.5", "0.12.19", _SDET),
+    "seal_detect.big_seal_top": Retired(0.075, "never", "1.5", "0.12.19", _SDET),
 }
 
 
