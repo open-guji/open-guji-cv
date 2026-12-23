@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 
 from ..utils.image_io import imread, imwrite
-from .bar_rules import is_broken_rule, is_stroke_bar
+from .bar_rules import is_even_rule, is_stroke_bar
 from .ids import make_id
 from .normalize import NORM_SIZE, normalize_patch
 
@@ -1953,10 +1953,12 @@ JZ_HALF_LINE_SPAN = 0.45
 JZ_HALF_LINE_PAGE_MIN = 2
 
 
-#: 认出的横条所在行（含线外）里，字自己的墨多过这么多倍窗宽就不是线：框线外面没有字（同 FRAME_LINE_TAIL 的道理；
-#: 半格线位下的横条常是「行」「武」「祖」的一短横，另一半偏旁就在同一行）。框线渣边上的碎点实测 ≤0.08 倍（全上古文 020）
+#: 横条所在行（含线外）里，字的墨多过这么多倍窗宽就不是线：框线外面没有字（同 FRAME_LINE_TAIL 的道理；
+#: 半格线位下的横条常是「行」「武」「祖」的一短横，另一半偏旁就在同一行）。整块都落在线行上下
+#: HALF_LINE_PIECE 格高以内的是线自己的碎截，不算
 HALF_LINE_TAIL = 0.15
-#: 数字墨前先去掉贴着窗边的细长竖条（版框外侧竖框、列首拐角、界行；此时侧边竖条还没剥）：宽 ≤ SIDE_BAR_W 倍窗宽、
+HALF_LINE_PIECE = 0.03
+#: 贴着窗边的细长竖条（版框外侧竖框、界行；此时侧边竖条还没剥）也不算字的墨：宽 ≤ SIDE_BAR_W 倍窗宽、
 #: 高 ≥ SIDE_BAR_ASPECT 倍宽、离窗的左边或右边 ≤ SIDE_BAR_EDGE 倍窗宽
 SIDE_BAR_W = 0.08
 SIDE_BAR_ASPECT = 2.0
@@ -1967,31 +1969,34 @@ def _line_is_stroke(ink: np.ndarray, line: np.ndarray, cell_h: float) -> bool:
     """按半格线位认出的横条 `line`（布尔图，列首朝向，与 `ink` 同大小）其实是字自己的一笔。
 
     半格线位只要两列对上就算数，同一页两列列首都是「不」「天」「百」就凑得出一道假线位（全上古文 020 册剥 51 处、
-    47 处是字画：「三」剩两横读成「二」、列尾「二」读成「一」）。形状用共用判据 `bar_rules` 认：断成几截又粗细匀的是磨断的框线，其余问 `is_stroke_bar`。"""
+    47 处是字画：「三」剩两横读成「二」、列尾「二」读成「一」）。形状用共用判据 `bar_rules` 认：
+    `is_even_rule` 说是框线就剥，其余问 `is_stroke_bar`。"""
     rows = np.flatnonzero(line.any(axis=1))
     if rows.size == 0:
         return False
-    w = ink.shape[1]
-    n, lab, st, _c = cv2.connectedComponentsWithStats((ink & ~line).astype(np.uint8), 8)
-    left, wide, high = st[:, cv2.CC_STAT_LEFT], st[:, cv2.CC_STAT_WIDTH], st[:, cv2.CC_STAT_HEIGHT]
+    w, low = ink.shape[1], int(rows[-1]) + 1
+    _n, lab, st, _c = cv2.connectedComponentsWithStats((ink & ~line).astype(np.uint8), 8)
+    left, wide, top, high = (st[:, k] for k in (cv2.CC_STAT_LEFT, cv2.CC_STAT_WIDTH, cv2.CC_STAT_TOP, cv2.CC_STAT_HEIGHT))
     side = ((wide <= SIDE_BAR_W * w) & (high >= SIDE_BAR_ASPECT * wide)
             & ((left <= SIDE_BAR_EDGE * w) | (left + wide >= (1 - SIDE_BAR_EDGE) * w)))
-    own = np.flatnonzero(~side[1:]) + 1               # 字自己的墨块（去掉竖框）
-    if np.isin(lab[:rows[-1] + 1], own).sum() > HALF_LINE_TAIL * w:
+    slack = HALF_LINE_PIECE * cell_h
+    piece = (top >= rows[0] - slack) & (top + high <= low + slack)
+    own = np.flatnonzero(~(side | piece)[1:]) + 1
+    if np.isin(lab[:low], own).sum() > HALF_LINE_TAIL * w:
         return True
     body = [k for k in own if st[k, cv2.CC_STAT_AREA] >= CARVE_KEEP_AREA]
     if not body:
         return False
-    bx0 = min(int(st[k, cv2.CC_STAT_LEFT]) for k in body)
-    bx1 = max(int(st[k, cv2.CC_STAT_LEFT] + st[k, cv2.CC_STAT_WIDTH]) for k in body)
-    m, _lab, sl, _c = cv2.connectedComponentsWithStats(line.astype(np.uint8), 8)
+    _m, llab, sl, _c = cv2.connectedComponentsWithStats(line.astype(np.uint8), 8)
+    k = 1 + int(np.argmax(sl[1:, cv2.CC_STAT_WIDTH]))
     on = line[:, line.any(axis=0)]
     heights = on.shape[0] - on[::-1].argmax(axis=0) - on.argmax(axis=0)
-    if is_broken_rule(sl[1:, cv2.CC_STAT_WIDTH].tolist(), heights.tolist(), w):
+    main = (llab == k).sum(axis=0)
+    if is_even_rule(sl[1:, cv2.CC_STAT_WIDTH].tolist(), heights.tolist(), main[main > 0].tolist(),
+                    float(min(top[b] for b in body) - low), cell_h, w):
         return False
-    k = max(range(1, m), key=lambda i: sl[i, cv2.CC_STAT_WIDTH])
     return is_stroke_bar(int(sl[k, cv2.CC_STAT_LEFT]), int(sl[k, cv2.CC_STAT_WIDTH]), int(sl[k, cv2.CC_STAT_HEIGHT]),
-                         bx0, bx1, cell_h, w)
+                         min(int(left[b]) for b in body), max(int(left[b] + wide[b]) for b in body), cell_h, w)
 
 
 def strip_jiazhu_half_line(patch: np.ndarray, frame_y: float, cell_h: float, bottom: bool,
