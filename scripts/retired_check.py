@@ -12,11 +12,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 _DUMP = r'''
@@ -67,19 +69,22 @@ for p in sorted((Path(root) / ws / "books").glob("*.yaml")):
             except Exception as e:
                 h[sid] = f"ERR {type(e).__name__}: {str(e)[:120]}"
                 prm = None
-            for key in keys:
-                k_sid, _, k = key.partition(".")
-                if k_sid == sid and prm is not None and k in type(prm).model_fields:
-                    vals[key] = J(getattr(prm, k))
+            if prm is not None:       # 取全部字段：基线结果可跨 PR 缓存（--cache），各 PR 只查自己退役的键
+                for k in type(prm).model_fields:
+                    if keys is None or f"{sid}.{k}" in keys:
+                        try:
+                            vals[f"{sid}.{k}"] = J(getattr(prm, k))
+                        except Exception:
+                            pass
         t = PS.get(p.stem)
         if isinstance(t, dict):
             for sid, pages in t.items():
                 for pg, kv in pages.items():
                     for k, v in kv.items():
-                        if f"{sid}.{k}" in keys:
+                        if keys is None or f"{sid}.{k}" in keys:
                             vals.setdefault(f"{sid}.{k}@p", []).append([pg, J(v)])
         elif t:
-            rec["page_switches"] = t
+            rec["page_switches_error"] = t
         rec.update(hash=h, vals=vals)
     except Exception as e:
         rec["error"] = f"{type(e).__name__}: {str(e)[:300]}"
@@ -88,19 +93,30 @@ print(json.dumps(out, ensure_ascii=False))
 '''
 
 
-def _dump(code_root: Path, ws_root: Path, keys: list[str], data_home: str | None) -> dict:
+def _config_stamp(ws_root: Path, data_home: str | None) -> str:
+    """工作区配置（与组层副本）的总指纹：缓存的基线结果只在配置没变时复用。"""
+    h = hashlib.sha256()
+    roots = [ws_root] + ([Path(data_home) / "main" / ".borrowed"] if data_home else [])
+    for root in roots:
+        for f in sorted(x for x in root.rglob("*") if x.is_file() and x.suffix in (".yaml", ".yml", ".json", ".jsonl", ".py")):
+            h.update(str(f.relative_to(root)).encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def _dump(code_root: Path, ws_root: Path, keys: list[str] | None, data_home: str | None, jobs: int = 4) -> dict:
     env = {**os.environ, "PYTHONPATH": str(code_root), "PYTHONIOENCODING": "utf-8"}
     if data_home:
         env["GUJI_DATA_HOME"] = data_home
-    res = {}
-    for ws in sorted(d.name for d in ws_root.iterdir() if (d / "books").is_dir()):
+    def one(ws: str):
         r = subprocess.run([sys.executable, "-c", _DUMP, str(ws_root), ws, json.dumps(keys)],
                            env=env, cwd=str(code_root), capture_output=True, text=True)
         if r.returncode:
-            res[ws] = {"*": {"error": r.stderr.strip().splitlines()[-1] if r.stderr.strip() else f"退出码 {r.returncode}"}}
-        else:
-            res[ws] = json.loads(r.stdout.strip().splitlines()[-1])
-    return res
+            return ws, {"*": {"error": r.stderr.strip().splitlines()[-1] if r.stderr.strip() else f"退出码 {r.returncode}"}}
+        return ws, json.loads(r.stdout.strip().splitlines()[-1])
+
+    names = sorted(d.name for d in ws_root.iterdir() if (d / "books").is_dir())
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as ex:
+        return dict(ex.map(one, names))
 
 
 def main(argv=None) -> int:
@@ -109,33 +125,48 @@ def main(argv=None) -> int:
     ap.add_argument("--ws-root", required=True, type=Path, help="放各工作区的目录（每个子目录一个工作区，含 books/）")
     ap.add_argument("--data-home", help="GUJI_DATA_HOME（组层副本在 <它>/main/.borrowed/）")
     ap.add_argument("--json", type=Path, help="把明细写到这个文件")
+    ap.add_argument("--jobs-rows", type=Path, help="任务库单子的 JSON（[{id, submitted_by, spec}]）：查历史交单的 params／book_overrides 有没有写别值")
+    ap.add_argument("--jobs", type=int, default=4, help="同时核几个工作区")
+    ap.add_argument("--cache", type=Path, help="基线结果缓存文件：基线提交和配置指纹都相同就直接复用")
     a = ap.parse_args(argv)
     here = Path(__file__).resolve().parent.parent
     sys.path.insert(0, str(here))
     from open_guji_cv.core.retired_params import RETIRED
     keys = sorted(RETIRED)
-    with tempfile.TemporaryDirectory() as td:
-        wt = Path(td) / "base"
-        subprocess.run(["git", "-C", str(here), "worktree", "add", "--detach", str(wt), a.base],
-                       check=True, capture_output=True)
-        # R2 取回的模型、字体、语料不在 git 里：链进 worktree，免得两边因文件有无算出不同的文件指纹
-        extra = subprocess.run(["git", "-C", str(here), "ls-files", "--others", "--ignored", "--exclude-standard"],
-                               capture_output=True, text=True).stdout.splitlines()
-        for rel in extra:
-            if rel.startswith((".venv", ".git")) or "__pycache__" in rel or ".egg-info" in rel:
-                continue
-            src, dst = here / rel, wt / rel
-            if src.is_file() and not dst.exists():
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                dst.symlink_to(src)
-        try:
-            base = _dump(wt, a.ws_root, keys, a.data_home)
-        finally:
-            subprocess.run(["git", "-C", str(here), "worktree", "remove", "--force", str(wt)], capture_output=True)
-    head = _dump(here, a.ws_root, [], a.data_home)
+    sha = subprocess.run(["git", "-C", str(here), "rev-parse", a.base], check=True, capture_output=True, text=True).stdout.strip()
+    stamp = f"{sha}:{_config_stamp(a.ws_root, a.data_home)}"
+    base = None
+    if a.cache and a.cache.is_file():
+        c = json.loads(a.cache.read_text(encoding="utf-8"))
+        if c.get("stamp") == stamp:
+            base = c["base"]
+            print(f"基线用缓存 {a.cache}（{stamp}）")
+    if base is None:
+        with tempfile.TemporaryDirectory() as td:
+            wt = Path(td) / "base"
+            subprocess.run(["git", "-C", str(here), "worktree", "add", "--detach", str(wt), a.base],
+                           check=True, capture_output=True)
+            # R2 取回的模型、字体、语料不在 git 里：链进 worktree，免得两边因文件有无算出不同的文件指纹
+            extra = subprocess.run(["git", "-C", str(here), "ls-files", "--others", "--ignored", "--exclude-standard"],
+                                   capture_output=True, text=True).stdout.splitlines()
+            for rel in extra:
+                if rel.startswith((".venv", ".git")) or "__pycache__" in rel or ".egg-info" in rel:
+                    continue
+                src, dst = here / rel, wt / rel
+                if src.is_file() and not dst.exists():
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.symlink_to(src)
+            try:
+                base = _dump(wt, a.ws_root, None, a.data_home, a.jobs)
+            finally:
+                subprocess.run(["git", "-C", str(here), "worktree", "remove", "--force", str(wt)], capture_output=True)
+        if a.cache:
+            a.cache.write_text(json.dumps({"stamp": stamp, "base": base}, ensure_ascii=False), encoding="utf-8")
+    head = _dump(here, a.ws_root, [], a.data_home, a.jobs)
     n_vol = n_step = 0
     diff, bad_val, err = [], [], []
     n_skip: dict[str, int] = {}
+    ps_err: list = []
     for ws, vols in base.items():
         for vol, b in vols.items():
             h = head.get(ws, {}).get(vol, {})
@@ -143,6 +174,8 @@ def main(argv=None) -> int:
                 err.append([ws, vol, b.get("error"), h.get("error")])
                 continue
             n_vol += 1
+            if b.get("page_switches_error"):
+                ps_err.append([ws, vol, b["page_switches_error"]])
             for sid, bh in b["hash"].items():
                 n_step += 1
                 if str(bh).startswith("ERR") and str(h.get("hash", {}).get(sid, "")).startswith("ERR"):
@@ -151,6 +184,8 @@ def main(argv=None) -> int:
                 if h.get("hash", {}).get(sid) != bh:
                     diff.append([ws, vol, sid, bh, h.get("hash", {}).get(sid)])
             for key, v in b.get("vals", {}).items():
+                if key.removesuffix("@p") not in RETIRED:
+                    continue
                 want = RETIRED[key.removesuffix("@p")].value
                 vs = [x[1] for x in v] if key.endswith("@p") else [v]
                 if any(x != want for x in vs):
@@ -165,9 +200,27 @@ def main(argv=None) -> int:
         print("  值不符", *r)
     for r in err[:10]:
         print("  失败", *r)
+    for r in ps_err[:10]:
+        print("  页级开关表读不到（没查到，不能算通过）", *r)
+    bad_job: list = []
+    if a.jobs_rows:
+        for j in json.loads(a.jobs_rows.read_text(encoding="utf-8")):
+            spec = j.get("spec") or {}
+            ov = spec.get("book_overrides")
+            for src in (spec.get("params"), ov.get("params") if isinstance(ov, dict) else None):
+                for sid, kv in (src or {}).items():
+                    if not isinstance(kv, dict):
+                        continue
+                    for k, v in kv.items():
+                        r = RETIRED.get(f"{sid}.{k}")
+                        if r is not None and v is not None and v != r.value:
+                            bad_job.append([j.get("id"), j.get("submitted_by"), f"{sid}.{k}", v, r.value])
+        print(f"  历史交单写别值 {len(bad_job)} 处（这些单重交会被拒；只是提示，不算失败）")
+        for r in bad_job[:30]:
+            print("  交单别值", *r)
     if a.json:
         a.json.write_text(json.dumps({"diff": diff, "bad_val": bad_val, "error": err}, ensure_ascii=False, indent=1))
-    return 0 if not diff and not bad_val else 1
+    return 0 if not diff and not bad_val and not ps_err else 1
 
 
 if __name__ == "__main__":
