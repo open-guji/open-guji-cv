@@ -194,3 +194,10 @@ def test_3c_alt_columns_use_alt_patches_with_fake_embedder(tmp_path, monkeypatch
     assert top(out.columns[0].chars) == {"tbook:1:1:1": "乙", "tbook:1:1:2": "乙"}
     assert top(out.alt_columns[0].chars) == {"tbook:1:1:1": "甲", "tbook:1:1:2": "甲"}
     assert out.with_alt({1}).by_id()["tbook:1:1:1"].cands[0][0] == "甲"
+
+
+def test_late_params_dump_keeps_alt_columns_out_when_true():
+    """批 2 退役 glyph_candidate.alt_columns 后，按需 3c 自己的 alt_columns 缺省（真）仍不进参数指纹，写 false 才进。"""
+    from open_guji_cv.steps.glyph_candidate_late import GlyphCandidateLateParams as P
+    assert "alt_columns" not in P().model_dump()
+    assert P(alt_columns=False).model_dump()["alt_columns"] is False

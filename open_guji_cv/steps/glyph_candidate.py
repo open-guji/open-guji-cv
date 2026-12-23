@@ -27,6 +27,8 @@ char-candidates 实测 λ=0.01：首位 72.9→78.4、前 10 94.1→96.6、前 5
 """
 from __future__ import annotations
 
+from typing import ClassVar
+
 from pydantic import BaseModel, model_serializer
 
 from ..core.spec import StepSpec
@@ -39,6 +41,7 @@ _PACK: dict = {}
 
 
 class GlyphCandidateParams(BaseModel):
+    _DROP_IF_TRUE: ClassVar[tuple[str, ...]] = ()
     enabled: bool = True
     """开不开 3c（书级）。**缺省开**（2026-12-16 Sheldon 定：所有书的整理都要跑 3c；原缺省关）。关要在书配置里写 `enabled: false` 并登记理由。"""
     topk: int = 50
@@ -69,6 +72,9 @@ class GlyphCandidateParams(BaseModel):
     @model_serializer(mode="wrap")
     def _drop_default(self, handler):
         d = handler(self)
+        for k in self._DROP_IF_TRUE:   # 子类（3c 按需 glyph_candidate_late）自带的「缺省真不进指纹」键
+            if isinstance(d, dict) and d.get(k):
+                d.pop(k, None)
         if isinstance(d, dict) and not d.get("ocr_fuse"):
             d.pop("ocr_fuse", None)
         if isinstance(d, dict) and not d.get("font_rerank"):
