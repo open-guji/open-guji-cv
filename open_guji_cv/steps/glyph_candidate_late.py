@@ -5,6 +5,7 @@ CV0 定触发集合与产物约定，CV4 审了步骤划分；约定全文见 ai
 （算法与全格的 3c `glyph_candidate` 逐格相同：同一个 `GlyphCandidateStep._cands`），其余格不算。
 放行不读它（上游清单里没有它，`char_decide` 产物逐字节不受影响）；它给待审卡的候选按钮、收尾的候选合并用。
 
+<<<<<<< HEAD
 ## 转正（2026-12-23，CV0 同意）
 缺省开：书都按需算 3c，全格的 `glyph_candidate`（第三步）缺省关，两个都开预检报错（见 `preflight`）。
 `read_3c`（放行读 3c 候选）**暂不删**：脉经 2–6 开着，MJ 按原尺寸图核完 283 格 rare_ref 放行只错 1 格（且是切分框偏），
@@ -19,6 +20,19 @@ CV0 定触发集合与产物约定，CV4 审了步骤划分；约定全文见 ai
 
 ## 指纹
 上游含 `char_decide`：任何定字开关一变，本步就过期（预期，CHANGELOG 写了）。缺省开：转正后第三步产物（glyph_candidate／glyph_analyzer／glyph_final）从识字起过期重算，第四步各步产物逐字节不变。
+=======
+## 与全格 3c 的分工（书层二选一，静态可判）
+- `glyph_candidate`（全格，位置在第三步）：开了 `read_3c`（放行读 3c）的书用，缺省行为不变。
+- `glyph_candidate_late`（本步，缺省关）：不读 3c 放行的书用，书层写 `glyph_candidate_late.enabled: true` 并把 `glyph_candidate.enabled` 关掉。
+  两个都开预检报错（见 `preflight`）。
+
+## 产物
+每页都写文件；触发 0 格的页 `columns: []`、`trigger.ids: []`。页头 `trigger`＝`{rule, ids, alt_ids, n_cells}`，判缺走 `PageCand.expects`。
+**页文件不存在仍是缺页**。备选切法列（`alt_columns`）这一版还不支持（备选列不触发、`alt_ids` 恒空），要用的书先别开。
+
+## 指纹
+上游含 `char_decide`：任何定字开关一变，本步就过期（预期，CHANGELOG 写了）。缺省关，关时各书产物不变。
+>>>>>>> 78591c2b7bb75f9df594f7942e98dc378769f1a9
 """
 from __future__ import annotations
 
@@ -42,16 +56,30 @@ model_version = importlib.import_module("open_guji_cv.steps.glyph_candidate").mo
 
 
 class GlyphCandidateLateParams(GlyphCandidateParams):
+<<<<<<< HEAD
     enabled: bool = True
     """开不开按需 3c（书级）。**缺省开**（2026-12-23 转正）；与全格的 `glyph_candidate.enabled` 二选一，预检拦。"""
     rule: str = DEFAULT_RULE
     """触发规则名带版本（`glyph_candidate_trigger.RULES`），进参数指纹。"""
     alt_columns: bool = True
     """备选切法列（定字挑中的）里的触发格也算 3c（与全格 3c 的 `alt_columns` 同名同义）。"""
+=======
+    enabled: bool = False
+    """开不开按需 3c（书级）。**缺省关**；开了就要把全格的 `glyph_candidate.enabled` 关掉（二选一，预检拦）。"""
+    rule: str = DEFAULT_RULE
+    """触发规则名带版本（`glyph_candidate_trigger.RULES`），进参数指纹。"""
+    alt_columns: bool = False
+    """这一版不支持备选列，必须为假。"""
+>>>>>>> 78591c2b7bb75f9df594f7942e98dc378769f1a9
 
     def model_post_init(self, ctx) -> None:
         if self.rule not in RULES:
             raise ValueError(f"glyph_candidate_late.rule {self.rule!r} 不在 {RULES}")
+<<<<<<< HEAD
+=======
+        if self.alt_columns:
+            raise ValueError("glyph_candidate_late 这一版不支持 alt_columns")
+>>>>>>> 78591c2b7bb75f9df594f7942e98dc378769f1a9
         super().model_post_init(ctx)
 
 
@@ -90,6 +118,7 @@ class GlyphCandidateLateStep(GlyphCandidateStep):
         p: GlyphCandidateLateParams = ctx.params_for(self)  # type: ignore[assignment]
         chars = ctx.product("char_index", page)
         admit = ctx.product(ADMIT_STEP_ACTIVE, page)
+<<<<<<< HEAD
         from ..products.alt_id import alt_cols_map, alt_groups, carry_alt_id
         amap = alt_cols_map(getattr(admit, "alt_cols", None)) if p.alt_columns else {}
         rows = [r for c in admit.columns if c.col not in amap for r in c.chars]
@@ -97,6 +126,11 @@ class GlyphCandidateLateStep(GlyphCandidateStep):
         ids = triggered(rows, p.rule)
         alt_ids = triggered(alt_rows, p.rule)
         n_cells = sum(1 for cc in chars.columns if cc.ok and cc.col not in amap for r in cc.chars if r.cell_type == "char")
+=======
+        rows = [r for c in admit.columns for r in c.chars]
+        ids = triggered(rows, p.rule)
+        n_cells = sum(1 for cc in chars.columns if cc.ok for r in cc.chars if r.cell_type == "char")
+>>>>>>> 78591c2b7bb75f9df594f7942e98dc378769f1a9
         ocr_by: dict = {}
         if p.ocr_fuse > 0:
             try:
@@ -104,6 +138,7 @@ class GlyphCandidateLateStep(GlyphCandidateStep):
             except Exception:  # noqa: BLE001 —— 可选上游：3f 没开或没跑就不并
                 ocr_by = {}
         # 只留触发格的列拷贝，再走同一个 `_cands`（与全格 3c 逐格同算法）；没有触发格的列不进产物
+<<<<<<< HEAD
         sub = [cc.model_copy(update={"chars": [r for r in cc.chars if r.id in ids]}) for cc in chars.columns
                if cc.ok and cc.col not in amap]
         sub = [cc for cc in sub if cc.chars]
@@ -121,3 +156,10 @@ class GlyphCandidateLateStep(GlyphCandidateStep):
         trig = build_trigger(rows, n_cells, p.rule, alt_rows=alt_rows if amap else None)
         return {"glyph_candidate_late": PageCand(page=page, model=p.model or model_version(), columns=cols,
                                                  alt_columns=alt, alt_ran=bool(amap), trigger=trig)}
+=======
+        sub = [cc.model_copy(update={"chars": [r for r in cc.chars if r.id in ids]}) for cc in chars.columns if cc.ok]
+        sub = [cc for cc in sub if cc.chars]
+        cols = self._cands(ctx, p, sub, ocr_by) if sub else []
+        return {"glyph_candidate_late": PageCand(page=page, model=p.model or model_version(), columns=cols,
+                                                 trigger=build_trigger(rows, n_cells, p.rule))}
+>>>>>>> 78591c2b7bb75f9df594f7942e98dc378769f1a9

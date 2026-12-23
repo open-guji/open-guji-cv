@@ -315,6 +315,7 @@ def test_ondemand_conflicts_also_found_on_single_step_run(monkeypatch):
     monkeypatch.setattr(preflight, "_params", lambda eng, step, field: True if (step, field) in on else None)
     joined = "\n".join(preflight._cand_ondemand_problems(None, ["glyph_candidate_late"]))
     assert "二选一" in joined and "char_decide.read_3c" in joined
+<<<<<<< HEAD
 
 
 def _corpus_registry(monkeypatch, tmp_path, files: dict[str, bytes], reg_override: dict | None = None):
@@ -367,3 +368,5 @@ def test_deps_status_records_corpus(monkeypatch, tmp_path):
     assert preflight.deps_status(_eng_corpus(), ["context_decide"])["corpus"] == "ok"
     (tmp_path / "corpus/external/a.txt").unlink()
     assert "缺" in preflight.deps_status(_eng_corpus(), ["context_decide"])["corpus"]
+=======
+>>>>>>> 78591c2b7bb75f9df594f7942e98dc378769f1a9

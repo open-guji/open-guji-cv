@@ -99,10 +99,13 @@ def check_hard(eng, steps: list[str]) -> list[str]:
         if msg:
             out.append(msg)
     out.extend(_cand_ondemand_problems(eng, steps))
+<<<<<<< HEAD
     if "context_decide" in steps:
         msg = corpus_problem(eng)
         if msg:
             out.append(msg)
+=======
+>>>>>>> 78591c2b7bb75f9df594f7942e98dc378769f1a9
     return out
 
 
@@ -124,6 +127,11 @@ def _cand_ondemand_problems(eng, steps: list[str]) -> list[str]:
         out.append("glyph_candidate_late 开着但 glyph_analyzer 没开：按需候选没有地方并入")
     if not _params(eng, "glyph_final", "enabled"):
         out.append("glyph_candidate_late 开着但 glyph_final 没开：按需候选不会并进最终 cands")
+<<<<<<< HEAD
+=======
+    if _params(eng, "row_segment", "alt_cut"):
+        out.append("警告：row_segment.alt_cut 开着，按需 3c 不给备选切法列的格算候选（备选格只带 3a／3b）；要备选格有 3c 候选请用全格 3c")
+>>>>>>> 78591c2b7bb75f9df594f7942e98dc378769f1a9
     msg = _glyph_candidate_missing()
     if msg:
         out.append(msg)

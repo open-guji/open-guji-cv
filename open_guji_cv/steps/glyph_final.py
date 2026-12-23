@@ -10,7 +10,12 @@
 读 `glyph_final` 的地方（出卡的候选合并、`context_rank`）先看本产物，没有再读 `glyph_analyzer`（`final_or_analyzer`）。
 
 ## 备选切法列
+<<<<<<< HEAD
 2026-12-23 起备选列的触发格也带按需 3c：按需 3c 对备选格有记录的用同一 `merge_cell` 重合，其余取收尾的备选记录；按需 3c 没跑备选就原样取收尾的。
+=======
+`alt_columns`／`alt_ran` 原样取收尾的（CV4 12-22 审）：备选格不带按需 3c（按需 3c 这一版不给备选列算候选），
+与全格 3c 的备选版不同；书层开了 `row_segment.alt_cut` 又开按需 3c 时预检给警告。
+>>>>>>> 78591c2b7bb75f9df594f7942e98dc378769f1a9
 """
 from __future__ import annotations
 
@@ -29,8 +34,13 @@ MODEL, _lib_counts, match_algo, merge_cell = _GA.MODEL, _GA._lib_counts, _GA.mat
 
 
 class GlyphFinalParams(BaseModel):
+<<<<<<< HEAD
     enabled: bool = True
     """开不开候选合并（书级）。缺省开（2026-12-23 转正），随按需 3c；关 glyph_analyzer 的书要把本步与 glyph_candidate_late 一并写 enabled: false。"""
+=======
+    enabled: bool = False
+    """开不开候选合并（书级）。缺省关；开按需 3c 的书要同开。"""
+>>>>>>> 78591c2b7bb75f9df594f7942e98dc378769f1a9
 
 
 @register_step
@@ -93,6 +103,7 @@ class GlyphFinalStep(Step):
                 elif r.id in base_by:
                     chars.append(base_by[r.id])
             cols.append(ColumnFinal(col=cm.col, chars=chars))
+<<<<<<< HEAD
         # 备选切法列（alt_cut，定字挑中的列）：按需 3c 对备选触发格有记录的，用同一 `merge_cell` 带 3c 重合；
         # 没记录的格取收尾的备选记录（次序与证据不变）。按需 3c 没跑备选（`alt_ran` 假）时原样取收尾的。
         alt_out = list(base.alt_columns)
@@ -118,3 +129,8 @@ class GlyphFinalStep(Step):
                 alt_out += carry_alt_id(got, grp)
         return {"glyph_final": PageFinal(page=page, model=MODEL, columns=cols,
                                           alt_columns=alt_out, alt_ran=base.alt_ran)}
+=======
+        # 备选切法列（alt_cut）：原样取收尾的（备选格不带按需 3c，与全格 3c 的备选版不同；late 与 alt_cut 同开时预检警告）
+        return {"glyph_final": PageFinal(page=page, model=MODEL, columns=cols,
+                                          alt_columns=list(base.alt_columns), alt_ran=base.alt_ran)}
+>>>>>>> 78591c2b7bb75f9df594f7942e98dc378769f1a9
