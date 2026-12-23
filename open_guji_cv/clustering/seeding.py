@@ -173,6 +173,18 @@ def margins_of(rec: CharInstance) -> tuple[int, int]:
             max(0, int(round((bw - rec.width) / 2))))
 
 
+def _ref_only_ids(cur) -> frozenset:
+    """库里标了 `ref_only` 的刻例实例 id（`admissions.evidence` 的键 `ref_only`＝true，CV3 2026-12-23）。
+    没有 admissions 表／没有 evidence 列／没有标记＝空集（旧行为，逐字节不变）。"""
+    try:
+        if "evidence" not in {r[1] for r in cur.execute("PRAGMA table_info(admissions)")}:
+            return frozenset()
+        return frozenset(str(r[0]) for r in cur.execute(
+            "SELECT instance_id FROM admissions WHERE json_valid(evidence) AND json_extract(evidence, '$.ref_only') = 1"))
+    except Exception:      # noqa: BLE001 —— sqlite 没有 JSON 函数等：当没有标记
+        return frozenset()
+
+
 def load_matcher_from_db(db: GlyphDB, edition: str | None = None,
                          knn_k: int = 10, norm_stroke: int | None = None,
                          local_shape_rerank: bool = False,
@@ -193,6 +205,7 @@ def load_matcher_from_db(db: GlyphDB, edition: str | None = None,
                            near_shape=near_shape)
     chars: set[str] = set()
     cur = db.conn.cursor()
+    matcher.ref_only_ids = _ref_only_ids(cur)
     if near_shape is not None:
         # 近形决胜只拿**人裁**刻例建原型（near_shape.py 模块头：机器 align/match 进库的
         # 「蒙」5/8 其实是「𫎇」形）。口径同 steps/glyph_match.human_confirmed_counts。

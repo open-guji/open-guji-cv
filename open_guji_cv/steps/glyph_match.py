@@ -725,7 +725,8 @@ class GlyphMatchStep(Step):
                                 for c, v in cands[:p.max_candidates]],
                     guard=guard, n_verified=int(m.n_verified), via=via,
                     cand_variants=cand_variants, near_shape=m.near_shape, stage=stage_ev, agree=agree_ev,
-                    open_set=os_ev))
+                    open_set=os_ev,
+                    cand_ref_only=[c for c in getattr(m, "cand_ref_only", ()) if c in {x for x, _ in cands[:p.max_candidates]}]))
             return ColumnMatch(col=cc.col, ok=True, chars=recs)
 
         out: list[ColumnMatch] = [_match_column(cc) for cc in chars.columns]

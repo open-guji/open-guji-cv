@@ -40,7 +40,7 @@ def origin_of(provenance: str | None, evidence, revoked=frozenset()) -> str:
     """"voided"：写它的事件（evidence.event）已作废（u_void）或钉已删（`revoked`＝作废事件 id 集合，口径同
     `seed_admit_groups.drop_revoked_library`；**不看 provenance**），或 provenance 以 `human_revoked` 开头（GM4 撤库后的来路）——来源作废，不是人裁，也不混进 ai／unknown 的统计；
     "human"：provenance=human 且 evidence.level 写明 human；"ai"：level 为 ai／model／machine；
-    "auto"：provenance=auto（机器入库）；其余（含 human 但没记 level）一律 "unknown"。"""
+    "auto"：provenance=auto（机器入库）；"auto_ref_only"：机器入库且 evidence.ref_only（账里的分类名，不落库、不进产物字段）；其余（含 human 但没记 level）一律 "unknown"。"""
     if isinstance(evidence, str):
         try:
             evidence = json.loads(evidence)
@@ -54,7 +54,8 @@ def origin_of(provenance: str | None, evidence, revoked=frozenset()) -> str:
     if lv in _NON_HUMAN:
         return "ai"
     if provenance == "auto":
-        return "auto"
+        # ref_only（异体组字、放行只靠整理本入库；admissions.evidence.ref_only，CV3 2026-12-23）：账里单列一类，计分不当独立证据
+        return "auto_ref_only" if isinstance(evidence, dict) and evidence.get("ref_only") else "auto"
     if provenance == "human" and lv == "human":
         return "human"
     return "unknown"

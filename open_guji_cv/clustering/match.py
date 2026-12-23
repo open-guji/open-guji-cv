@@ -140,6 +140,8 @@ class MatchResult:
     near_shape: dict | None = None  # 近形决胜证据（`near_shape.NearShapeDecision.to_dict`）；没开/没触发为 None
     same_hits: tuple = ()           # same 档：全部判 same 的库条目 (id, cov, wmax)，cov 降序。只给
     #                               # Step5-a 挑「本书优先」用（借来的刻例降一档，共享方案 S6），不进 to_dict
+    cand_ref_only: tuple = ()       # 候选里「分数只靠 ref_only 刻例撑起」的字（见 `GlyphMatcher.ref_only_ids`）；
+    #                               # 不进 to_dict，glyph_match 写进 MatchRec.cand_ref_only（CV3 2026-12-23）
 
     def to_dict(self) -> dict:
         return {"verdict": self.verdict, "char": self.char,
@@ -189,6 +191,12 @@ class GlyphMatcher:
     (id, char, 归一图) → 匹配判决」，基准协议与册内增量识别都用它；
     持久层在外面负责准入（provenance）与落盘。
     """
+
+    ref_only_ids: frozenset = frozenset()
+    """`admissions.evidence.ref_only` 的刻例实例 id（标签在异体组、放行只靠整理本自动入库的刻例，CV3 2026-12-23）。
+    匹配时一个字**还有别的（非 ref_only）刻例被验到**，就只用别的刻例算它的分、判 same，ref_only 的不计；
+    只有这个字验到的刻例全是 ref_only，才照常用它们算分，同时把字记进 `MatchResult.cand_ref_only`（第四步读视图把它当库里没有）。
+    空集＝旧行为，逐字节不变。"""
 
     def __init__(self, feature_backend: str = "hog", k: int = 10,
                  cov_high: float | None = None,
@@ -508,7 +516,9 @@ class GlyphMatcher:
         n_verified = 0
         # wmax 按需算（见 verify_pair_elastic 的 wmax_floor）：这一对 cov 不够 same、
         # 也刷新不了目前最高 cov 时，它的 wmax 下面用不上。只对真的 elastic 判据传。
-        lazy_wmax = self._verify is verify_pair_elastic
+        ro_ids = self.ref_only_ids
+        lazy_wmax = self._verify is verify_pair_elastic and not ro_ids     # 有 ref_only 时每对都要全算 wmax（过滤后重新聚合）
+        vres: list[tuple[int, object]] = []
         for j in top:
             j = int(j)
             if deadline is not None and time.monotonic() > deadline:
@@ -518,6 +528,9 @@ class GlyphMatcher:
                              miss_wmax=self.miss_wmax,
                              **({"wmax_floor": best_cov} if lazy_wmax else {}))
             n_verified += 1
+            if ro_ids:
+                vres.append((j, v))
+                continue
             if v.f1 > best_cov:
                 best_cov, best_wmax = v.f1, v.diff_blob_ratio
                 best_char = self._chars[j]
@@ -527,6 +540,29 @@ class GlyphMatcher:
             elif v.verdict == "unsure":
                 c = self._chars[j]
                 unsure_best[c] = max(unsure_best.get(c, 0.0), v.f1)
+        cand_ro: set[str] = set()
+        if ro_ids:
+            # 有别的（非 ref_only）刻例被验到的字，ref_only 的整条丢掉；全是 ref_only 的字照算、记进 cand_ref_only
+            other_chars = {self._chars[j] for j, _v in vres if self._ids[j] not in ro_ids}
+            for j, v in vres:
+                c = self._chars[j]
+                if self._ids[j] in ro_ids:
+                    if c in other_chars:
+                        continue
+                    cand_ro.add(c)
+                if v.f1 > best_cov:
+                    best_cov, best_wmax = v.f1, v.diff_blob_ratio
+                    best_char = c
+                if v.verdict == "same":
+                    same_hits.append((v.f1, v.diff_blob_ratio, c, self._ids[j]))
+                elif v.verdict == "unsure":
+                    unsure_best[c] = max(unsure_best.get(c, 0.0), v.f1)
+
+        def fin(r: MatchResult) -> MatchResult:
+            if not cand_ro:
+                return r
+            have = {c for c, _ in r.candidates}
+            return dataclasses.replace(r, cand_ref_only=tuple(sorted(c for c in cand_ro if c in have)))
 
         if same_hits:
             same_hits.sort(key=lambda t: -t[0])
@@ -536,10 +572,10 @@ class GlyphMatcher:
             for c2, w2, ch2, _ in same_hits:
                 cands[ch2] = max(cands.get(ch2, 0.0), c2)
             if len(same_chars) > 1:                            # 护栏 2
-                return self._apply_shape_rerank(MatchResult(
+                return fin(self._apply_shape_rerank(MatchResult(
                     "unsure", None, None, cov, wmax,
                     sorted(cands.items(), key=lambda t: -t[1]),
-                    guard="conflict", n_verified=n_verified), norm, exclude_id)
+                    guard="conflict", n_verified=n_verified), norm, exclude_id))
             partners = _PARTNER.get(char, frozenset())
             if self.guard_needs_partner_in_db:
                 partners = partners & self._char_set
@@ -548,19 +584,19 @@ class GlyphMatcher:
                 # 原来每次跑都不一样，产物逐字节不可复现（2026-09-14 对比时发现）。
                 for p in sorted(partners):
                     cands.setdefault(p, 0.0)
-                return self._apply_shape_rerank(MatchResult(
+                return fin(self._apply_shape_rerank(MatchResult(
                     "unsure", None, None, cov, wmax,
                     sorted(cands.items(), key=lambda t: -t[1]),
-                    guard="never_match", n_verified=n_verified), norm, exclude_id)
-            return MatchResult("same", char, iid, cov, wmax,
-                               sorted(cands.items(), key=lambda t: -t[1]),
-                               n_verified=n_verified,
-                               same_hits=tuple((i, c, w) for c, w, _, i in same_hits))
+                    guard="never_match", n_verified=n_verified), norm, exclude_id))
+            return fin(MatchResult("same", char, iid, cov, wmax,
+                                   sorted(cands.items(), key=lambda t: -t[1]),
+                                   n_verified=n_verified,
+                                   same_hits=tuple((i, c, w) for c, w, _, i in same_hits)))
         if unsure_best:
-            return self._apply_shape_rerank(MatchResult(
+            return fin(self._apply_shape_rerank(MatchResult(
                 "unsure", None, None, best_cov, best_wmax,
                 sorted(unsure_best.items(), key=lambda t: -t[1]),
-                n_verified=n_verified), norm, exclude_id)
+                n_verified=n_verified), norm, exclude_id))
         # diff 档也要把「最像的那个字」带出来。逐对 verify 全判 diff 时
         # `unsure_best` 是空的，这里原先返回空 candidates——于是界面上只剩
         # 一个「? 99%」：cov 明明 0.99，却连它像哪个字都不说。
@@ -576,6 +612,6 @@ class GlyphMatcher:
         best_cand: list[tuple[str, float]] = []
         if best_char is not None:
             best_cand = [(best_char, best_cov)]
-        return self._apply_shape_rerank(MatchResult(
+        return fin(self._apply_shape_rerank(MatchResult(
             "diff", None, None, best_cov, best_wmax,
-            best_cand, n_verified=n_verified), norm, exclude_id)
+            best_cand, n_verified=n_verified), norm, exclude_id))

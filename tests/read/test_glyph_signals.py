@@ -40,3 +40,11 @@ def test_voided_after_library_revoke_row():
     # 事件没作废的正常人裁刻例仍是 human
     assert origin_of("human", {"event": "ev-9", "level": "human"}, rev) == "human"
     assert origin_of("human", {"level": "human"}, rev) == "human"
+
+
+def test_origin_of_auto_ref_only():
+    """ref_only 的机器入库刻例：账里单列 auto_ref_only（CV3 2026-12-23）；没标记的仍是 auto，人裁不受影响。"""
+    assert origin_of("auto", {"ref_only": True, "channel": "match_ref"}) == "auto_ref_only"
+    assert origin_of("auto", '{"ref_only": true}') == "auto_ref_only"
+    assert origin_of("auto", {"channel": "match_ref"}) == "auto"
+    assert origin_of("human", {"level": "human", "ref_only": True}) == "human"
