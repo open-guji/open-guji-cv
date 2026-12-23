@@ -1963,6 +1963,7 @@ HALF_LINE_PIECE = 0.03
 SIDE_BAR_W = 0.08
 SIDE_BAR_ASPECT = 2.0
 SIDE_BAR_EDGE = 0.06
+JZ_GUTTER_W = 0.1           # 双行小字中间的白缝：至少这么多倍窗宽
 
 
 def _line_is_stroke(ink: np.ndarray, line: np.ndarray, cell_h: float) -> bool:
@@ -1995,6 +1996,15 @@ def _line_is_stroke(ink: np.ndarray, line: np.ndarray, cell_h: float) -> bool:
     if is_even_rule(sl[1:, cv2.CC_STAT_WIDTH].tolist(), heights.tolist(), main[main > 0].tolist(),
                     float(min(top[b] for b in body) - low), cell_h, w):
         return False
+    # 没按半格分开的双行小字（康熙 03:14:7「一兩」）：横条整条在白缝一侧时，只跟那一侧的字身比
+    xs = np.flatnonzero(np.isin(lab, body).any(axis=0))
+    g = int(np.argmax(np.diff(xs))) if xs.size > 1 else 0
+    if xs.size > 1 and xs[g + 1] - xs[g] > JZ_GUTTER_W * w:
+        mid, on_x = (xs[g] + xs[g + 1]) / 2, np.flatnonzero(line.any(axis=0))
+        if on_x[0] > mid:
+            body = [b for b in body if left[b] > mid]
+        elif on_x[-1] < mid:
+            body = [b for b in body if left[b] < mid]
     return is_stroke_bar(int(sl[k, cv2.CC_STAT_LEFT]), int(sl[k, cv2.CC_STAT_WIDTH]), int(sl[k, cv2.CC_STAT_HEIGHT]),
                          min(int(left[b]) for b in body), max(int(left[b] + wide[b]) for b in body), cell_h, w)
 

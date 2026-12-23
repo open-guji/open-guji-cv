@@ -135,3 +135,16 @@ def test_half_line_keeps_even_stroke_joined_to_char():
     p[24:28, 2:78] = 0
     p[14:50, 30:46] = 0
     assert (strip_jiazhu_half_line(p, 0.0, CELL_H, bottom=False, line_ys=((26.0, 4.0),)) == p).all()
+
+
+def test_half_line_compares_with_own_side_of_wide_gutter():
+    """没按半格分开的双行小字「一兩」（康熙 03:14:7）：「兩」的顶横只跟「兩」比，不跟左边的「一」合起来比。"""
+    from open_guji_cv.clustering.extractor import _line_is_stroke
+    ink = np.zeros((100, 190), bool)
+    line = np.zeros_like(ink)
+    line[14:18, 114:180] = True
+    line[10:18, 168:178] = True               # 收笔鼓包
+    ink[24:80, 119:176] = True                # 「兩」的字身
+    ink[40:46, 6:90] = True                   # 「一」
+    ink |= line
+    assert _line_is_stroke(ink, line, 92.0)
