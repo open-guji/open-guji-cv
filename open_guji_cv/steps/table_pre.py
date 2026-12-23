@@ -131,7 +131,7 @@ class TablePreStep(Step):
         consumes=("raw_page", "char_index"), optional_consumes=("glyph_match", "glyph_candidate", "glyph_analyzer", "glyph_candidate_late", "glyph_final"),
         produces=("table_pre",),
         params=TablePreParams,
-        code_deps=("open_guji_cv.impl.table.table_pre", "open_guji_cv.core.table_cols", "open_guji_cv.clustering.normalize"),
+        code_deps=("open_guji_cv.impl.table.table_pre", "open_guji_cv.core.table_cols", "open_guji_cv.clustering.normalize", "open_guji_cv.clustering.bar_rules"),
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:

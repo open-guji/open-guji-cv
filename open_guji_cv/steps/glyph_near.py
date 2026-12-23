@@ -247,7 +247,7 @@ class GlyphNearStep(Step):
                    "open_guji_cv.strokes.register", "open_guji_cv.strokes.template",
                    "open_guji_cv.groups.shape_stage", "open_guji_cv.groups.methods", "open_guji_cv.groups.ids_online",
                    "open_guji_cv.groups.registry", "open_guji_cv.groups.pair_clf", "open_guji_cv.clustering.sim_cnn",
-                   "open_guji_cv.clustering.normalize"),
+                   "open_guji_cv.clustering.normalize", "open_guji_cv.clustering.bar_rules"),
         enabled_by="groups",
     )
 

@@ -83,11 +83,13 @@ def test_gate_off_table_page_has_no_grid():
     assert not any(f.startswith("table_grid_failed") for f in m.flags)
 
 
-def test_gate_on_only_pages_named_in_page_kinds():
+def test_gate_on_only_pages_named_in_page_kinds(monkeypatch):
     m = _run(table_page(), table_pages=[1], table_grid=True)
     assert m.page_type == "table" and m.admitted is False        # 照旧整页跳过
     assert m.table_grid["page_suggest"] == "table" and len(m.table_grid["strips"]) == 2
-    m2 = _run(table_page(), table_grid=True, grid_overrides_skip=False)                      # 没被 page_kinds.table 点名：不出
+    import open_guji_cv.gates.border_detect_gate as bdg
+    monkeypatch.setattr(bdg, "_full_grid", lambda *a, **k: False)      # 不让「完整栏格按正文走」把年表页救回
+    m2 = _run(table_page(), table_grid=True)                      # 没被 page_kinds.table 点名：不出
     assert m2.table_grid is None
 
 
