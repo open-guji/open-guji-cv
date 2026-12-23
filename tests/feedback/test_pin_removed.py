@@ -65,7 +65,7 @@ def _ev_lv(i, slot, ch, ts, level, **extra):
 
 
 def test_levels_human_over_later_ai(tmp_path, monkeypatch):
-    """缺省开：后写的 AI 不压人裁（除非 override_human／放行批次）；GUJI_PIN_LEVELS=0 退回后到覆盖。"""
+    """缺省开：后写的 AI 不压人裁（带 override_human 也不压）；GUJI_PIN_LEVELS=0 退回后到覆盖。"""
     log = EventLog(tmp_path)
     evs = [_ev_lv(1, 1, "道", "2026-10-01T00:00:00Z", "human"),
            _ev_lv(2, 1, "導", "2026-10-02T00:00:00Z", "ai"),
@@ -78,26 +78,35 @@ def test_levels_human_over_later_ai(tmp_path, monkeypatch):
     monkeypatch.setattr(events, "iter_events_readonly", lambda _log: evs)
     k = lambda n: f"{BOOK}:1:1:{n}"
     monkeypatch.delenv("GUJI_PIN_LEVELS", raising=False)
-    assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "道", k(2): "炎", k(3): "乙", k(4): "丑"}
+    assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "道", k(2): "炎", k(3): "甲", k(4): "丑"}
     monkeypatch.setenv("GUJI_PIN_LEVELS", "0")
     assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "導", k(2): "炎", k(3): "乙", k(4): "丑"}
 
 
-def test_levels_override_batches(tmp_path, monkeypatch):
-    """有意改正旧人裁的批次（复审、归一、改锚）放行；别的 AI 批次（ai-release）不放行。"""
+def test_levels_no_ai_batch_beats_human(tmp_path, monkeypatch):
+    """12-23：任何 AI 批次（含原放行名单与 override_human）都压不过人裁；用户批准的改字写成 level=human，按时间取最新。
+    用例照全唐文 006／021／022（人裁 宫、誔、已、祇、淩，AI 复核 官、誕、巳、祗、浚）与史記 02 u49964（人裁 人，AI 入）。"""
     log = EventLog(tmp_path)
-    def mk(i, slot, ch, ts, level, batch):
-        e = _ev_lv(i, slot, ch, ts, level)
+    def mk(i, slot, ch, ts, level, batch, **extra):
+        e = _ev_lv(i, slot, ch, ts, level, **extra)
         e.batch = batch
         return e
-    evs = [mk(1, 1, "衎", "2026-10-01T00:00:00Z", "human", "H-l2w"), mk(2, 1, "衍", "2026-10-02T00:00:00Z", "ai", "confirm-recheck-1128"),
-           mk(3, 2, "寳", "2026-10-01T00:00:00Z", "human", "H-cold"), mk(4, 2, "寶", "2026-10-02T00:00:00Z", "ai", "r65-diff~r"),
-           mk(5, 3, "別", "2026-10-01T00:00:00Z", "human", "vol02-jiazhu"), mk(6, 3, "别", "2026-10-02T00:00:00Z", "ai", "vol02-codepoint-unify-20260927"),
-           mk(7, 4, "關", "2026-10-01T00:00:00Z", "human", "SJ-x"), mk(8, 4, "闗", "2026-10-02T00:00:00Z", "ai", "SJ-ai-release-1127")]
+    t1, t2, t3 = "2026-11-24T00:00:00Z", "2026-11-28T00:00:00Z", "2026-12-01T00:00:00Z"
+    pairs = [("宫", "官", "confirm-recheck-1201-reaffirm"), ("誔", "誕", "confirm-recheck-1201-reaffirm"),
+             ("已", "巳", "confirm-recheck-1128"), ("祇", "祗", "confirm-recheck-1128"),
+             ("淩", "浚", "confirm-ya-1128-a"), ("寳", "寶", "r65-diff~r"), ("別", "别", "vol02-codepoint-unify-20260927")]
+    evs = []
+    for n, (h, a, b) in enumerate(pairs, 1):
+        evs += [mk(2 * n - 1, n, h, t1, "human", "H-web-x"), mk(2 * n, n, a, t3, "ai", b)]
+    n = len(pairs) + 1
+    evs += [mk(101, n, "人", t1, "human", "char-review-sj-r1"), mk(102, n, "入", t2, "ai", "SJ-ref2b-1130-02-ai", override_human=True),
+            mk(103, n + 1, "装", t1, "human", "H-cold"), mk(104, n + 1, "裝", t2, "human", "H-approved")]
     monkeypatch.setattr(events, "iter_events_readonly", lambda _log: evs)
     monkeypatch.delenv("GUJI_PIN_LEVELS", raising=False)
-    k = lambda n: f"{BOOK}:1:1:{n}"
-    assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "衍", k(2): "寶", k(3): "别", k(4): "關"}
+    k = lambda i: f"{BOOK}:1:1:{i}"
+    want = {k(i): h for i, (h, _a, _b) in enumerate(pairs, 1)}
+    want.update({k(n): "人", k(n + 1): "裝"})
+    assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == want
 
 
 def test_human_chars_skips_u_void_events(tmp_path, monkeypatch):

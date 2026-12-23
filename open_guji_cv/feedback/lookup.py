@@ -781,7 +781,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     （模型看图判这格不是字／放行字不对，`actor=model`、`level=ai`、`shape`＝被否的字，可带 `why`）。**不当人裁、不当排除名单、不当钉**：
     不进返回值，只是让这格之前的 AI 钉／种子作废，并记进 `ai_veto`（传空 dict 时按现格号记 `{格号: {"event", "ts", "shape", "why", "prev", "orig"}}`），
     `seed_admit` 的 `_ai_veto_pass` 据此把这格机器放行的字退回待审（doubt `vision_flag`＝X02「看图觉得不对」＋`ai_not_a_char`）。
-    同格（绑定后现格）之后的人裁／AI 钉照常盖过它；之前已有人裁钉（level=human）的格不理它（人裁永远优先，除非 `ai_may_override_human`）；
+    同格（绑定后现格）之后的人裁／AI 钉照常盖过它；之前已有人裁钉（level=human）的格不理它（人裁永远优先，任何 AI 批次都不例外）；
     同格已被人跳过／人判无字的也不记。`human_by_u` 开不开都读（按绑定表找现格，绑不上的不采信）。
     """
     if stale is None:
@@ -803,7 +803,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                                    "或悄悄丢掉；先查原因（原图／glyph.db／字块缓存），确知可忽略时设 GUJI_LOOKUP_LENIENT=1") from e
             _logger.warning("human_chars(%s)：绑定表算不出来，退回按格号（GUJI_LOOKUP_LENIENT）：%r", book, e)
             bound = {}
-    from .events import EventLog, ai_may_override_human, counts_as_pin, event_level, is_seed_event, is_user_ruling, iter_events_readonly
+    from .events import EventLog, counts_as_pin, event_level, is_seed_event, is_user_ruling, iter_events_readonly
     seed_at: dict[str, dict] = {}           # 现役字是冷启动种子的格（`seeds` 参数）
     n_bound = [0, 0]                        # 过绑定表的定字事件数、其中没绑上的数（产物缺失告警用）
     out: dict[str, tuple[str, str | None]] = {}
@@ -887,7 +887,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 vk = usable(bound.get(e.id)) if e.id in bound else vk
             if vk is None or vk in skip_at or vk in nochar_at:
                 continue
-            if levels_on and lv_of.get(vk) == "human" and not ai_may_override_human(e):
+            if levels_on and lv_of.get(vk) == "human":
                 continue
             prev = out.pop(vk, None)
             lv_of.pop(vk, None)
@@ -978,8 +978,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             continue                # 种子级别最低：晚到的种子不覆盖已有人裁／AI 钉（也不覆盖别的现役字）
         if levels_on:
             lv = event_level(e)
-            if lv == "ai" and lv_of.get(key) == "human" and not ai_may_override_human(e):
-                continue            # 后写的 AI 不压人裁
+            if lv == "ai" and lv_of.get(key) == "human":
+                continue            # 后写的 AI 不压人裁（`override_human`／放行批次也不压，12-23；用户批准的 AI 改字要写成 level=human）
             lv_of[key] = "seed" if seed else (lv or "ai")
         if seed:
             seed_at[key] = {"event": e.id, "ts": e.ts, "char": ch}
