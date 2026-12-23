@@ -387,7 +387,7 @@ def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robus
 #: 开关清理 12-23（CV1 盘点、CV0 汇总）：下面这些原是 `BorderDetectParams` 字段，全库 1340 册生效值全相同，收成代码常量。
 #: 退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
 #: 其余同批固定为「开」的（grid_lattice_fallback、grid_text_fit、edge_text_wide、head_raise_notch、bottom_lock_reslope、edge_half_col、
-#: top_snap_bar、head_raise_clip、vline_override_robust_slope、bottom_open_edge）分支已去掉；关着的 grid_pitch_auto、edge_half_first 连分支一起删。
+#: top_snap_bar、head_raise_clip、vline_override_robust_slope、bottom_open_edge）分支已去掉；关着的 grid_pitch_auto 连分支一起删；edge_half_first 保留（三国志页级开关表有 15 行写 true，归页型，CV0 12-23 退回 #2848）。
 BEND_OUTLIER_PX = 36.0     # 同页离群折线退回同页中位位移的阈值（px，见 `seg/polyline.fix_bend_outliers`）
 
 
@@ -514,6 +514,12 @@ class BorderDetectParams(BaseModel):
     页图裁偏的列线修正（Q12，2026-12-01；`impl/keben/crop_fix.py`）：①假竖线劈列（外列被裁在页图外、凑数的线落在字身上）→
     并回一列、用页图边补外线；②版心（书口条）并进外列（版心一侧版框线定在页图边）→ 劈出版心段、`line_index.kind=banxin`。
     只在列数恰为 `expected_cols` 且形态吻合时动，其余页逐位不变。**缺省关是有意保留的特殊情况（2026-12-21 CV0／CV1）：不是修得不对（新唐书12 前40页 23/185 页变，叠图逐页看旧线穿字身、新线落列间，全改对；全上古文010、三国志03 0 页变；汉书12 17/81 页变），而是它会移动列号。切字的第 7–13 种列级人定切分（head-raise-columns、column-slots、layout_slots、manual-cells、touching-cuts、solo-notes，见 `doc/2-切字/切分覆盖.md`）按「书:页:列（:格）」认列号，列号一移就悄悄挂到邻列上、不报错，按 u 绑只管单字人裁、管不到这些，seg_screen 筛查也不自动迁。现阶段由书线按书、按页开（文渊阁套书：汉书书层已开）。重新提缺省开的条件：①有「列号变了就迁钉或拦下」的保护；②有第二种版式变化页的叠图。**缺省关，不进参数 dump。"""
+    edge_half_first: bool = False
+    """**适用范围（CV1 2026-12-21）：文渊阁写本类、页图右缘把首列裁成半列的书（三国志线 T5：12:47、13:179 等「整页错一列」页），放三国志套书层写 `border_detect.edge_half_first: true`；缺省关。**
+    **为什么不缺省开**：12-21 曾改缺省开，layout 金标上脈經 3:16、6:50、4:30 三页被多补一条页图右缘外的线（x≈2524–2574，y 665–3900）、正文列数 12→13，n_cols_acc 0.857→0.429（MJ 本机 layout_bench 单关 edge_half_first 复原 extra 0 与 n_cols 0.857）。脈經半叶 12 列、外框粗、版心侧有半列，形态也能满足本判据（余白条有粗外框毛边的墨）。重提缺省开的条件：判据能把框外多出的窄条／粗外框毛边排除，且脈經金标 11 页不变。
+    右缘半列（12-19，三国志线 T5；`impl/keben/crop_fix.fix_edge_half_first`，三国志 12:47、13:179 等）：页图右缘把首列裁成半列、探出的线是「7 整列＋版心侧一条」时，
+    在页图右边补一条线、把版心侧那条末列标 `kind=banxin`，首列得到格网，整页的列与整理本行对齐。余白条没墨（真页边距）、末列宽不在 0.7–1.35 倍列距、其余列宽不匀的页逐位不变。
+    缺省关，不进参数 dump；按页开用 `page_switches`（step=border_detect，set={"edge_half_first": true}）。"""
     col_kind_pages: dict[int, dict[int, str]] = {}
     """人核列类型钉（v0.12，CV1 12-15，页缘半版心／卷尾题列等第一步认不出的非正文列）：`{页: {列号: "banxin"}}`，列号＝`line_index` 的列位（1 起、右→左，含 split 的两半各占一号）。
     钉到的列 `line_index.kind=banxin`，下游同版心一路不切；也认 `body`（12-22，CV2 汉书 05–11 改 table_cols 时表旁正文列第一步判不出类型、下游 `non_body_column` 不放行：按页强指为正文列，`line_index.kind=body`；
@@ -623,6 +629,8 @@ class BorderDetectParams(BaseModel):
             d.pop("crop_fix", None)
         if isinstance(d, dict) and not self.split_offset_flag:
             d.pop("split_offset_flag", None)
+        if isinstance(d, dict) and not self.edge_half_first:
+            d.pop("edge_half_first", None)
         if isinstance(d, dict) and not self.vline_overrides:
             d.pop("vline_overrides", None)
         if isinstance(d, dict) and not self.hline_hints:
@@ -838,6 +846,10 @@ class BorderDetectStep(Step):
         if not crop_fixed and page not in p.vline_overrides:
             from ..impl.keben.crop_fix import fix_edge_half
             edge_half = fix_edge_half(res, gray, n_cols=cols, ink_threshold=p.ink_threshold)
+        edge_first: dict = {}
+        if p.edge_half_first and not crop_fixed and not edge_half and page not in p.vline_overrides:
+            from ..impl.keben.crop_fix import fix_edge_half_first
+            edge_first = fix_edge_half_first(res, gray, n_cols=cols, ink_threshold=p.ink_threshold)
         recentered: dict = {}
         _nonbody = set()
         for _k, _v in (ctx.book.page_kinds or {}).items():
@@ -887,7 +899,8 @@ class BorderDetectStep(Step):
         filled = list(res.vline_filled) or [False] * len(xs)
         # 列宽检查（strict／loose 都做，同交接闸口径）：出带的列打 flag，交接闸据此标页
         col_chk = (check_columns(xs, col_spec, skip={c.col for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout)
-                                                     if c.kind != "body"} | ({crop_fixed["banxin"]} if crop_fixed.get("banxin") else set()))
+                                                     if c.kind != "body"} | ({crop_fixed["banxin"]} if crop_fixed.get("banxin") else set())
+                                                     | ({edge_first["banxin"]} if edge_first.get("banxin") else set()))
                    if col_spec.uniform != "off" else None)
         page_flags = []
         try:
@@ -964,6 +977,12 @@ class BorderDetectStep(Step):
                     ln.kind = pinned_kind[ln.col]
                     ln.flags.append("col_kind_pinned：人核列类型钉（col_kind_pages），本列按版心不切" if ln.kind == "banxin"
                                     else "col_kind_pinned：人核列类型钉（col_kind_pages），本列强指为正文列")
+        if edge_first and lines:
+            for ln in lines:
+                if ln.col == edge_first["banxin"]:
+                    ln.kind = "banxin"
+                    ln.flags.append("edge_half_first：版心侧末列，按版心不切")
+            lines[0].flags.append(f"edge_half_first：首列被页图右缘裁成半列（原首线离页图边 {edge_first['edge_half_first']}px），已在页图边补线")
         if edge_half and lines:
             lines[-1].flags.append(f"edge_half_col：末列被页图裁成半列，末线（原离页图边 {edge_half['edge_half']}px）已挪到页图边")
         n_body = sum(1 for ln in lines if ln.kind == "body")
