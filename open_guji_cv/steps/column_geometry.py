@@ -144,7 +144,9 @@ class ColumnGeometryParams(BaseModel):
     """版心兜底窄边**宽松路**（窄边列鱼尾峰 ≥0.72 且比同页正文列中位高 ≥0.20；新唐书 12:164 淡鱼尾版心峰 0.79 vs 正文 0.55，差 0.24）。**缺省关**（2026-12-21 CV1）：
     全上古文 007:43、007:145 的真正文窄边列（大字／粗笔画）峰 0.86／0.92 vs 同页正文中位 0.64／0.70，差 0.22，与新唐书真版心差 0.24 分不开（真版心 007:35 差 0.36），
     开了会整列 cells=0 误杀正文列。要认淡鱼尾窄版心的书（新唐书）放套书层写 true。`col_kind_relax`（整宽路）不受影响。缺省关、不进参数 dump。"""
-    col_kind_relax: bool = True
+    col_kind_relax: bool = False
+    """版心兜底**整宽路**：贴边列宽 0.85–1.5 倍时也问鱼尾。**缺省关**（2026-12-22 CV2，12-21 曾改缺省开）：朱楓林集 01:76:1（列宽 1.12 倍、「之至謹奉箋稱賀以聞」9 字真正文）
+    被判成版心、整列 0 格且不出旗；此前全上古文 007 也误杀过 94 列。整列丢字比多切一列版心严重。要认整宽版心的书（三国志 03）放书层写 true。"""
     #: **页级 period 记账**（2026-12-01，CV2 Q8 线位敏感）：`{页: period}`，一般由 `scripts/period_hold.py` 从这册上一遍的
     #: `column_geometry` 产物出。本页自相关估值与记账值相差不超过 `period_hold_tol` 时沿用记账值（估值不同才打旗
     #: `period_hold`）；超过了说明这页真变了（换图源、版框认到别处），用估值并打旗 `period_hold_off`。记账值照样过
@@ -181,7 +183,7 @@ class ColumnGeometryParams(BaseModel):
             if not self.col_kind_guess:
                 d.pop("col_kind_guess", None)
                 d.pop("col_kind_route", None)
-            if self.col_kind_relax:                      # 2026-12-21 起缺省开：缺省不进 dump，只有显式关才写出
+            if not self.col_kind_relax:                  # 2026-12-22 退回缺省关：关着不进 dump
                 d.pop("col_kind_relax", None)
             if not self.col_kind_relax_narrow:
                 d.pop("col_kind_relax_narrow", None)
@@ -308,7 +310,7 @@ class ColumnGeometryStep(Step):
 
             def _fishtail(col: int, narrow: bool = False, mid: bool = False, band: bool = False) -> bool:
                 if mid and not p.col_kind_relax:
-                    mid = False                          # 整宽路（col_kind_relax，缺省开）
+                    mid = False                          # 整宽路（col_kind_relax，缺省关）
                 if narrow and not p.col_kind_relax_narrow:
                     narrow = False                       # 窄边宽松路（col_kind_relax_narrow，缺省关）：窄列照旧走严判据（0.80–0.85 档另加 0.25 门槛）
                 relaxed = narrow or mid                  # 放宽两路：先抹掉贯通粗竖条再量（贴边正文列旁的粗版框条不当鱼尾）
