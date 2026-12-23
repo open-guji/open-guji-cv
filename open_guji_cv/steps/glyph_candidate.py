@@ -49,9 +49,6 @@ class GlyphCandidateParams(BaseModel):
     """异体族成员插在图像前几名之后。"""
     model: str = ""
     """向量模型与字表包的版本，**自动填**（`model_version`），yaml 里不用写；进参数指纹。"""
-    alt_columns: bool = True
-    """备选切法列（`char_index.alt_columns`，row_segment `alt_cut`）也出候选（2026-11-29，脉经 2 册 16:8 备选格 幾 读成 饑：
-    备选格只有 3a，没有 3c 补候选）。2026-12-21 起缺省开（没有备选列的书产物逐位不变）；**缺省不进参数指纹，写 false 才进**。"""
     ocr_fuse: float = 0.0
     """并进 3f `glyph_ocr` 候选重排的权重 λ（见模块头）；0＝不并。**只在大于 0 时进参数指纹**。"""
     font_rerank: str = ""
@@ -72,8 +69,6 @@ class GlyphCandidateParams(BaseModel):
     @model_serializer(mode="wrap")
     def _drop_default(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and d.get("alt_columns"):
-            d.pop("alt_columns", None)
         if isinstance(d, dict) and not d.get("ocr_fuse"):
             d.pop("ocr_fuse", None)
         if isinstance(d, dict) and not d.get("font_rerank"):
@@ -247,7 +242,7 @@ class GlyphCandidateStep(Step):
                 ocr_by = {}
         cols = self._cands(ctx, p, chars.columns, ocr_by)
         # 备选列与主切法同号同 id，字块键带备选标记（`CharRec.patch_key`）；单独一遍，不进主切法那批
-        ran = bool(p.alt_columns and chars.alt_columns)
+        ran = bool(chars.alt_columns)
         alt: list = []
         if ran:
             from ..products.alt_id import alt_groups, carry_alt_id

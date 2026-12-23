@@ -130,12 +130,13 @@ def test_merge_cell_oog_scales_by_top_bucket():
     assert plain.near["gong"]["p"] == {"宫": 0.45, "官": 0.05}
 
 
-def test_oog_norm_default_on_not_in_params_dump():
-    """缺省开（Sheldon 11-28）；缺省值不进 dump（没写的书 params_hash 不变），书级写 false 才进。"""
+def test_oog_norm_retired_and_hash_unchanged():
+    """开关清理 12-23：oog_norm／alt_columns／cand_src／carve／topk 退役成常量；写同值的配置照读，指纹与退役前相同。"""
+    from open_guji_cv.core.retired_params import RETIRED, check_layer
     from open_guji_cv.steps.glyph_analyzer import GlyphAnalyzerParams
-    assert GlyphAnalyzerParams().oog_norm is True
-    assert "oog_norm" not in GlyphAnalyzerParams().model_dump()
-    assert GlyphAnalyzerParams(oog_norm=False).model_dump()["oog_norm"] is False
+    for k in ("oog_norm", "alt_columns", "cand_src", "carve", "topk"):
+        assert k not in GlyphAnalyzerParams.model_fields and f"glyph_analyzer.{k}" in RETIRED
+    assert check_layer({"glyph_analyzer": {"oog_norm": True, "topk": 5}}, "测试") == {"glyph_analyzer": {}}
 
 
 def test_merge_cell_default_oog_no_in_rate_unchanged():

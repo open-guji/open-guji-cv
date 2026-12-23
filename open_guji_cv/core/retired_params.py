@@ -43,6 +43,18 @@ class Retired:
 #: `"步.字段"` → 退役项。缺省为空：没有退役项时一切与旧版逐位相同。
 RETIRED: dict[str, Retired] = {}
 
+# ---- CV3 识字·收尾与 3b／3c（开关清理 12-23，盘点：ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）----------------
+_GA = "开关清理 12-23（CV3）：全库 1,365 册生效值都是缺省，固定为现值（ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）"
+RETIRED.update({
+    "glyph_analyzer.topk": Retired(5, "always", "0.3", "0.12.19", _GA),
+    "glyph_analyzer.oog_norm": Retired(True, "never", "0.3", "0.12.19", _GA),
+    "glyph_analyzer.alt_columns": Retired(True, "never", "0.3", "0.12.19", _GA),
+    "glyph_analyzer.cand_src": Retired(True, "never", "0.3", "0.12.19", _GA),
+    "glyph_analyzer.carve": Retired("", "never", "0.3", "0.12.19", _GA),
+    "glyph_near.alt_columns": Retired(True, "never", "0.2", "0.12.19", _GA),
+    "glyph_candidate.alt_columns": Retired(True, "never", "0.1", "0.12.19", _GA),
+})
+
 
 class RetiredParamError(ValueError):
     """配置里写了退役参数的非登记值。消息直接给人看。"""
