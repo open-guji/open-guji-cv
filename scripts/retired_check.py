@@ -84,7 +84,7 @@ for p in sorted((Path(root) / ws / "books").glob("*.yaml")):
                         if keys is None or f"{sid}.{k}" in keys:
                             vals.setdefault(f"{sid}.{k}@p", []).append([pg, J(v)])
         elif t:
-            rec["page_switches"] = t
+            rec["page_switches_error"] = t
         rec.update(hash=h, vals=vals)
     except Exception as e:
         rec["error"] = f"{type(e).__name__}: {str(e)[:300]}"
@@ -125,6 +125,7 @@ def main(argv=None) -> int:
     ap.add_argument("--ws-root", required=True, type=Path, help="放各工作区的目录（每个子目录一个工作区，含 books/）")
     ap.add_argument("--data-home", help="GUJI_DATA_HOME（组层副本在 <它>/main/.borrowed/）")
     ap.add_argument("--json", type=Path, help="把明细写到这个文件")
+    ap.add_argument("--jobs-rows", type=Path, help="任务库单子的 JSON（[{id, submitted_by, spec}]）：查历史交单的 params／book_overrides 有没有写别值")
     ap.add_argument("--jobs", type=int, default=4, help="同时核几个工作区")
     ap.add_argument("--cache", type=Path, help="基线结果缓存文件：基线提交和配置指纹都相同就直接复用")
     a = ap.parse_args(argv)
@@ -165,6 +166,7 @@ def main(argv=None) -> int:
     n_vol = n_step = 0
     diff, bad_val, err = [], [], []
     n_skip: dict[str, int] = {}
+    ps_err: list = []
     for ws, vols in base.items():
         for vol, b in vols.items():
             h = head.get(ws, {}).get(vol, {})
@@ -172,6 +174,8 @@ def main(argv=None) -> int:
                 err.append([ws, vol, b.get("error"), h.get("error")])
                 continue
             n_vol += 1
+            if b.get("page_switches_error"):
+                ps_err.append([ws, vol, b["page_switches_error"]])
             for sid, bh in b["hash"].items():
                 n_step += 1
                 if str(bh).startswith("ERR") and str(h.get("hash", {}).get(sid, "")).startswith("ERR"):
@@ -196,9 +200,27 @@ def main(argv=None) -> int:
         print("  值不符", *r)
     for r in err[:10]:
         print("  失败", *r)
+    for r in ps_err[:10]:
+        print("  页级开关表读不到（没查到，不能算通过）", *r)
+    bad_job: list = []
+    if a.jobs_rows:
+        for j in json.loads(a.jobs_rows.read_text(encoding="utf-8")):
+            spec = j.get("spec") or {}
+            ov = spec.get("book_overrides")
+            for src in (spec.get("params"), ov.get("params") if isinstance(ov, dict) else None):
+                for sid, kv in (src or {}).items():
+                    if not isinstance(kv, dict):
+                        continue
+                    for k, v in kv.items():
+                        r = RETIRED.get(f"{sid}.{k}")
+                        if r is not None and v is not None and v != r.value:
+                            bad_job.append([j.get("id"), j.get("submitted_by"), f"{sid}.{k}", v, r.value])
+        print(f"  历史交单写别值 {len(bad_job)} 处（这些单重交会被拒；只是提示，不算失败）")
+        for r in bad_job[:30]:
+            print("  交单别值", *r)
     if a.json:
         a.json.write_text(json.dumps({"diff": diff, "bad_val": bad_val, "error": err}, ensure_ascii=False, indent=1))
-    return 0 if not diff and not bad_val else 1
+    return 0 if not diff and not bad_val and not ps_err else 1
 
 
 if __name__ == "__main__":
