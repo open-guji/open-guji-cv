@@ -507,6 +507,11 @@ class SeedAdmitStep(Step):
         n = _score.traced("ref_only_form", ref_only_form_pass)(res, align, gm, origins, **kw)
         if n:
             ctx.log(f"seed_admit p{page}: 整理本不能单独证明字形（ref_only_form）{n} 格送审")
+        if p.tie_pairs:
+            from .admit_risks import tie_pair_pass
+            m = _score.traced("lib_tie_pair", tie_pair_pass)(res, align, gm, p.tie_pairs)
+            if m:
+                ctx.log(f"seed_admit p{page}: 本书异体对两形平局（lib_tie_pair）{m} 格送审")
 
     def _alt_noref(self, ctx: RunContext, page: int, res) -> None:
         """备选列无对位字闸（`alt_noref_hold`，缺省开）：选定备选列里不看整理本的通道放的、备选对位在这一格没有字的格退回待审。"""
@@ -602,6 +607,7 @@ class SeedAdmitStep(Step):
         with alt_override(ctx.book.id, page, frozenset(cand)):
             ref_alt = AltView(ctx).product("align_ref", page)
             chars_alt = AltView(ctx).product("char_index", page)
+            gm_main, gm_alt = _opt_product(ctx, "glyph_match", page), _opt_product(AltView(ctx), "glyph_match", page)
         pick_kw = dict(require_matched=ctx.params_for(self).alt_require_matched,
                        backed_gain=ctx.params_for(self).alt_backed_gain,
                        note_region=ctx.params_for(self).alt_note_region,
@@ -611,7 +617,7 @@ class SeedAdmitStep(Step):
         _trace: list = []
         chosen = _pick_alt_cols(cand, sel_main, sel_alt, ctx.product("align_ref", page), ref_alt,
                                 _opt_product(ctx, "char_index", page), chars_alt, trace=_trace,
-                                model_cols=model_alt_cols(_cells), **pick_kw)
+                                model_cols=model_alt_cols(_cells), libs=(gm_main, gm_alt), **pick_kw)
         # 只写日志、不进产物：每个候选列的结局与主遍／备选遍待审数（同代码同输入两遍结果不同时，先看这一行）
         ctx.log(f"seed_admit p{page}: alt_cut 选列明细（列,结局,主遍待审,备选遍待审） {_trace}")
         extra: list[int] = []
@@ -628,7 +634,7 @@ class SeedAdmitStep(Step):
             sel_alt_i = _run_cols(frozenset(cand), True, inh) if p_ref else alt_i
             chosen_i = _pick_alt_cols(cand, sel_main, sel_alt_i, ctx.product("align_ref", page), ref_alt,
                                       _opt_product(ctx, "char_index", page), chars_alt,
-                                      same_ids=same_ids or None, model_cols=model_alt_cols(_cells), **pick_kw)
+                                      same_ids=same_ids or None, model_cols=model_alt_cols(_cells), libs=(gm_main, gm_alt), **pick_kw)
             extra = [c for c in chosen_i if c not in chosen]
             if extra and not same_ids:
                 extra = []                     # 算不出框重合就不加（护栏要有同号格框才成立）
@@ -647,9 +653,10 @@ class SeedAdmitStep(Step):
                 with alt_override(ctx.book.id, page, frozenset(cand_x), aid):
                     ref_x = AltView(ctx).product("align_ref", page)
                     chars_x = AltView(ctx).product("char_index", page)
+                    gm_x = _opt_product(AltView(ctx), "glyph_match", page)
                 _trace_x: list = []
                 got = _pick_alt_cols(cand_x, sel_main, sel_x, ref_main, ref_x, cm, chars_x, trace=_trace_x,
-                                     model_cols=model_alt_cols(_cells, aid), **pick_kw)
+                                     model_cols=model_alt_cols(_cells, aid), libs=(gm_main, gm_x), **pick_kw)
                 ctx.log(f"seed_admit p{page}: alt_cut 选列明细 {aid}（列,结局,主遍待审,备选遍待审） {_trace_x}")
                 alts_by_id[aid] = alt_x
                 for c in got:
@@ -680,8 +687,8 @@ class SeedAdmitStep(Step):
             res.n_review += d_ah
             if m_cols := {c for c, a in alt_cols_map(res.alt_cols).items() if c in model_alt_cols(_cells, a)}:
                 with alt_override(ctx.book.id, page, frozenset(m_cols), {c: alt_cols_map(res.alt_cols)[c] for c in m_cols}):
-                    gm_alt, ci_alt = (_opt_product(AltView(ctx), k, page) for k in ("glyph_match", "char_index"))
-                d_mr = model_ref_only_pass(ctx, page, res, m_cols, gm_alt, main, _opt_product(ctx, "char_index", page), ci_alt,
+                    gm_sel, ci_alt = (_opt_product(AltView(ctx), k, page) for k in ("glyph_match", "char_index"))
+                d_mr = model_ref_only_pass(ctx, page, res, m_cols, gm_sel, main, _opt_product(ctx, "char_index", page), ci_alt,
                                            str(ctx.params_for(self).db_path))
                 res.n_auto -= d_mr
                 res.n_review += d_mr

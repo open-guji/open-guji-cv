@@ -366,7 +366,7 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
         n_auto -= d_sym
         n_review += d_sym
     coord_sym = _coord_refs(ctx, page, coord_cache)
-    if getattr(p, "symbol_coord_dup", False) and (p.symbol_ref_blank or p.symbol_shape):
+    if p.symbol_ref_blank or p.symbol_shape:
         coord_sym = _coord_dup_as_blank(out, amap, coord_sym)     # 坐标字只是借了相邻格的锚定对位字：当空格位给符号通道
     if p.symbol_ref_blank:
         d_srb = _symbol_ref_blank_pass(p, out, mmap, coord_sym)
