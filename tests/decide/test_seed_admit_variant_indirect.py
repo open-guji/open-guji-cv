@@ -29,7 +29,7 @@ BOOK, PAGE, COL, SLOT = "tbook", 1, 1, 18
 
 
 def _run(tmp_path, monkeypatch, *, candidates, align_char, margin=None,
-         align_op="replace", params=None):
+         align_op="replace", params=None, verdict="unsure"):
     ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
     # 组内定形（`_image_ranks`）要看本格字块；读不到会整页报错（overview#407），
     # 所以摆一张空白字块——本文件测的是关系层，不是图像检索的结果。
@@ -37,7 +37,7 @@ def _run(tmp_path, monkeypatch, *, candidates, align_char, margin=None,
                   np.full((40, 40), 255, np.uint8))
     write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(
         PAGE, BOOK, col=COL, recs=[
-            dict(slot=SLOT, verdict="unsure", cov=candidates[0][1], wmax=45.31,
+            dict(slot=SLOT, verdict=verdict, cov=candidates[0][1], wmax=45.31,
                  candidates=candidates)]))
     write_product(ctx, "align_ref", PAGE, align_ref=PageAlignRef(
         page=PAGE, anchored=True,
@@ -110,7 +110,7 @@ def test_trusted_indirect_pair_still_admitted(tmp_path, monkeypatch):
 
 def test_direct_bidirectional_unchanged(tmp_path, monkeypatch):
     r = _run(tmp_path, monkeypatch, candidates=[("彝", 0.9314), ("弊", 0.93)],
-             align_char="彞", margin=0.0036)
+             align_char="彞", margin=0.0036, verdict="same")      # 库判 unsure 的改送审（CV4 12-23 ref_lib_variant_unsure）
     assert r.admit is True and r.channel == "ref_lib" and r.char == "彝"
     assert "variant_indirect" not in r.doubts
     r = _run(tmp_path / "b", monkeypatch, candidates=[("彝", 0.9549), ("弊", 0.95)],
@@ -127,7 +127,7 @@ def test_one_way_direct_edge_unchanged(tmp_path, monkeypatch):
     assert r.admit is False and "ref_lib_variant" in r.doubts
     assert "variant_indirect" not in r.doubts
     r = _run(tmp_path / "m", monkeypatch, candidates=[("變", 0.9443), ("泊", 0.939)],
-             align_char="𠮓", margin=0.80)
+             align_char="𠮓", margin=0.80, verdict="same")
     assert r.admit is True and r.channel == "ref_lib" and r.char == "變"
     r = _run(tmp_path / "r", monkeypatch, candidates=[("變", 0.9549), ("泊", 0.95)],
              align_char="𠮓")
