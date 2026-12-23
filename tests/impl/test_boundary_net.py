@@ -103,6 +103,8 @@ def test_cross_hint_marks_only_components_crossing_the_line():
 
 
 def test_tensor_inverts_only_gray_channel():
+    import pytest
+    pytest.importorskip("torch")          # tensor() 返回 torch 张量；没装 torch 的环境跳过（只放这一条，同文件别的测试不依赖 torch）
     import numpy as np
     from open_guji_cv.impl.keben import boundary_net as BN
     x = np.zeros((1, 2, 4, 4), np.uint8)
