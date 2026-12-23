@@ -646,13 +646,15 @@ def _rare_index_missing() -> str | None:
         return "torch 装不上或起不来（uv pip install -e \".[torch]\"；装完 python -c \"import torch\" 自检）"
     # 3c glyph_candidate 读的是发布的全字表向量包（emb_pack），键含 ckpt／字体／代码指纹（12-21 ZM 殿本 28 册：只报笼统 RuntimeError）
     from ...clustering.emb_pack import current_spec, find, version_of
+    from ..emb_explain import explain_mismatch
     from ...clustering.font_candidates import font_set_fingerprint
     if find(current_spec()) is None:
         if font_set_fingerprint() == "nofonts":
             return ("fonts/ 里一个字体都没有（字体 12-07 起不进 git）：先 `guji font fetch`，"
                     f"再 `guji cache pull-rare-index --charset {RARE_CHARSET}`")
         return (f"没有与本机同规格的全字表向量包（本机规格 {version_of(current_spec())}）：先 `guji font fetch`、`guji model fetch`，"
-                f"再 `guji cache pull-rare-index --charset {RARE_CHARSET}`；仍不行＝本 cv 版本还没发布对应向量包，换到发布过的 cv 版本")
+                f"再 `guji cache pull-rare-index --charset {RARE_CHARSET}`；仍不行＝本 cv 版本还没发布对应向量包，换到发布过的 cv 版本。"
+                f"具体：{explain_mismatch()}")
     _k, f, _x = inst.emb_index_key(base_charset(RARE_CHARSET))
     if not f.exists():
         return (f"缺向量模板索引 {f.name}：先 `guji font fetch` 再 `guji cache pull-rare-index --charset {RARE_CHARSET}`"

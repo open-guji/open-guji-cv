@@ -111,5 +111,3 @@ def test_load_checks_sha_and_download_flag(tmp_path):
     with pytest.raises(ValueError, match="sha256"):
         E.EmbPack.load(m, blob_dir=tmp_path / "empty", fetch=lambda url: b"tampered")
     assert E.EmbPack.load(m, blob_dir=blobs, download=False).precision == "int8"
-
-
