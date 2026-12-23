@@ -114,3 +114,24 @@ def test_long_rule_through_strips_frame_touching_stroke():
     out = strip_long_rule(p, strip, 120, 140.0, 240.0, through=True)
     assert (out[:, 94:97] == 255).all()
     assert (out[20:100, 20:30] == 0).all()
+
+
+def test_half_line_strips_thick_even_pieces_with_gap():
+    """稍粗的框线磨断成两截、粗细匀、离字身有一段白（后汉书 22:112 列首）：最宽一截也有大半字宽，仍是框线，照剥。"""
+    from open_guji_cv.clustering.extractor import strip_jiazhu_half_line
+    p = np.full((140, 80), 255, np.uint8)
+    p[50:110, 18:62] = 0
+    p[22:28, 4:52] = 0
+    p[22:28, 56:78] = 0
+    out = strip_jiazhu_half_line(p, 0.0, CELL_H, bottom=False, line_ys=((25.0, 6.0),))
+    assert (out[:30] == 255).all() and (out[50:110] == p[50:110]).all()
+
+
+def test_half_line_keeps_even_stroke_joined_to_char():
+    """粗细匀的顶横有竖笔穿过、接着字身（全上古文 020:49:6「百」）：字的一笔，不剥。"""
+    from open_guji_cv.clustering.extractor import strip_jiazhu_half_line
+    p = np.full((140, 80), 255, np.uint8)
+    p[50:110, 18:62] = 0
+    p[24:28, 2:78] = 0
+    p[14:50, 30:46] = 0
+    assert (strip_jiazhu_half_line(p, 0.0, CELL_H, bottom=False, line_ys=((26.0, 4.0),)) == p).all()
