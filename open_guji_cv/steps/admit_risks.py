@@ -5,8 +5,10 @@
 
 - U1（CV4 `ref_pair_not_alone`）：放行字＝整理本字 R，库首位 L≠R，(R, L) 是登记过的同对字（形近字组登记表 v2 的字对，含单立字对；
   外加简繁对 `simp_pairs`）→ 字形这一路不撑 R，只剩整理本。康熙04 30 页：多拦 184 格，用户点选证实写错形 137、误拦 7、未知 40，改字 0、人裁 0 变。
-- 自动刻例不独立（CV3／CV4 12-23；康熙「為」自我加强 174 格）：库首位＝R，但命中的刻例是机器自动入库的（`auto`），且第二候选与 R 是登记异体对
-  → 那条刻例当初就是靠整理本入的库，库首位与整理本其实是一路证据。将来刻例带 `ref_only` 标记后改读标记（CV3 在定字段）。
+- 自动刻例不独立（CV3／CV4 12-23；康熙「為」自我加强 174 格）：库首位＝R，但命中的刻例按来源现算是机器自动入库（`auto`）或 AI 级，
+  或 glyph_match 标了 `cand_ref_only`，且第二候选与 R 是登记异体对 → 库首位与整理本其实是一路证据。真源是刻例来源（存量没标记也认），
+  `cand_ref_only` 只当缓存。
+- 库首位分差太小（协调者 12-23）：库首位＝R、次选是登记异体、分差 <`LIB_TIE_GAP` → 库首位不单独作证（人裁刻例撑着也一样，如史記「擊／撃」）。
 - match_ref 只差字形（SJ 史記 24、25 册码位归一 A/B）：同上两种情形之一，不另判。
 
 只管看整理本的放行通道（`REF_CHANNELS`）；人裁、序列定字、文意通道不动；只放→审，不改字。
@@ -47,6 +49,18 @@ def _pairs() -> tuple[frozenset, frozenset]:
     return frozenset(allp), frozenset(var)
 
 
+#: 库首位与次选（登记异体）分差小于这个数，库首位不单独作证（康熙03 為/爲 6 格 0.001～0.004；iron_near_pair_gap 同值）
+LIB_TIE_GAP = 0.005
+
+
+def _lib_not_own(cell_id: str, ch: str, mid: dict, origins: dict, ref_only: frozenset | None) -> bool:
+    """库首位这一路不是独立的字形证据：命中的刻例按来源现算是机器自动入库（`auto`，存量没有标记也认）或 AI 级（`ai`），
+    或 glyph_match 标了这字只有 ref_only 刻例（`cand_ref_only`，只是缓存，和来源算出来的一致时才有）。人裁刻例、来源不明的不算。"""
+    if ref_only and ch in ref_only:
+        return True
+    return origins.get(mid.get(cell_id)) in ("auto", "ai")
+
+
 def _is_human(rec) -> bool:
     return rec.channel == "human" or (rec.provenance or "").startswith("human")
 
@@ -62,10 +76,12 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict) 
     for c in align.get("coord") or []:
         if c.get("ref_char") and c["id"] not in ref:
             ref[c["id"]] = c["ref_char"]
-    cands, mid = {}, {}
+    cands, mid, ref_only = {}, {}, {}
     for col in (gm or {}).get("columns", []):
         for c in col.get("chars", []):
             cands[c["id"]] = c.get("candidates") or []
+            if c.get("cand_ref_only"):
+                ref_only[c["id"]] = frozenset(c["cand_ref_only"])
             if c.get("matched_id"):
                 mid[c["id"]] = c["matched_id"]
     n = 0
@@ -78,12 +94,15 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict) 
             if not r or rec.char != r or not cs:
                 continue
             top = cs[0][0]
+            second = cs[1][0] if len(cs) > 1 else None
+            sec_var = second is not None and frozenset((r, second)) in var
             why = None
             if top != r and frozenset((r, top)) in allp:
                 why = "lib_other_form"                 # U1：库首位是同对的另一形
-            elif top == r and origins.get(mid.get(rec.id)) == "auto" and len(cs) > 1 \
-                    and frozenset((r, cs[1][0])) in var:
-                why = "auto_exemplar"                  # 库首位靠自动刻例撑着，次选是登记异体
+            elif top == r and sec_var and _lib_not_own(rec.id, r, mid, origins, ref_only.get(rec.id)):
+                why = "auto_exemplar"                  # 库首位靠自动／ref_only 刻例撑着，次选是登记异体
+            elif top == r and sec_var and float(cs[0][1]) - float(cs[1][1]) < LIB_TIE_GAP:
+                why = "lib_tie"                        # 库首位与次选登记异体分差太小：切字差一点就换首位，不单独作证
             if why is None:
                 continue
             _demote(rec, "ref_only_form")
