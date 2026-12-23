@@ -238,12 +238,22 @@ def book_dep_values(step: Step, book: BookSpec) -> dict | None:
 _FORMAL_CV = re.compile(r"^\d+\.\d+\.\d+$")     # 正式版 cv_version（不带 .devN+g…／+dirty；同 cv_version.FORMAL_RE）
 
 
+def _with_retired(params: BaseModel, d: dict) -> dict:
+    """退役参数（`core/retired_params.py`）按登记值补回算指纹用的 dump，删掉的开关不让各册过期。表空时原样返回。"""
+    from .retired_params import RETIRED, hash_extra, step_of_params
+    if not RETIRED or not isinstance(d, dict):
+        return d
+    sid = step_of_params(params)
+    extra = hash_extra(sid) if sid else {}
+    return {**extra, **d} if extra else d
+
+
 def params_hash(params: BaseModel, soft: tuple[str, ...] = (),
                 path: tuple[str, ...] = ()) -> str:
     """参数指纹。`soft`（`StepSpec.soft_params`）、`path`（`StepSpec.path_params`）里的
     字段剔掉不算；两者都空的步与 2026-09-25 之前逐位相同。`context={"hash": True}` 让参数类分清
     「算指纹」与「重建参数用的 dump」（seed_admit 改过缺省的键只在算指纹时按旧缺省去，见 `_DUMP_DROP_HASH`）。"""
-    d = params.model_dump(mode="json", context={"hash": True})
+    d = _with_retired(params, params.model_dump(mode="json", context={"hash": True}))
     for k in (*soft, *path):
         d.pop(k, None)
     return hashlib.sha256(json.dumps(d, sort_keys=True,
@@ -252,7 +262,7 @@ def params_hash(params: BaseModel, soft: tuple[str, ...] = (),
 
 def param_parts(params: BaseModel, soft: tuple[str, ...] = (), path: tuple[str, ...] = ()) -> dict[str, str]:
     """参数逐字段的短哈希（剔除口径同 `params_hash`）。记进 manifest，不进指纹；`stale_reason` 用它点名变了的字段。"""
-    d = params.model_dump(mode="json", context={"hash": True})
+    d = _with_retired(params, params.model_dump(mode="json", context={"hash": True}))
     return {k: hashlib.sha256(json.dumps(v, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:8]
             for k, v in sorted(d.items()) if k not in soft and k not in path}
 
@@ -299,6 +309,11 @@ class RunReport:
     stale_ruling_pages: dict = field(default_factory=dict)
     stale_rulings_unjudged: int = 0
     """另有多少条晚于产物的裁定格号对不上产物（重切、按 u 绑）、判不了是否吃进（`to_dict()["stale_rulings_unjudged"]`，仅非 0 时出现）。"""
+    dropped_rulings: list = field(default_factory=list)
+    """页表版本闸丢掉、又没有别的行顶着的**悬空**人裁（`core.dropped_rulings`）。正式接口：
+    `to_dict()["dropped_rulings"]`＝`{"count": 悬空条数, "covered": 有顶替条数, "items": [{id, key, kind, shape, u}]}`，
+    两个数都是 0 时不出现；`count>0` 的单子出口质检应标「成功但有悬空人裁」。"""
+    dropped_rulings_covered: int = 0
 
     def counts(self) -> dict[str, dict[str, int]]:
         out: dict[str, dict[str, int]] = {}
@@ -316,6 +331,9 @@ class RunReport:
                        for o in self.outcomes if o.status == "failed"],
             **({"stale_rulings": self.stale_rulings, "stale_ruling_pages": self.stale_ruling_pages} if self.stale_rulings else {}),
             **({"stale_rulings_unjudged": self.stale_rulings_unjudged} if self.stale_rulings_unjudged else {}),
+            **({"dropped_rulings": {"count": len(self.dropped_rulings), "covered": self.dropped_rulings_covered,
+                                    "items": self.dropped_rulings}}
+               if self.dropped_rulings or self.dropped_rulings_covered else {}),
         }
 
 
@@ -1616,7 +1634,23 @@ class Engine:
         self.log("完成：" + "；".join(f"{s} ok {v['ok']} / 跳过 {v['skipped']} / 失败 {v['failed']}"
                                     for s, v in c.items()))
         self._log_volume_fold()
+        self._report_dropped_rulings(report)
         return report
+
+    def _report_dropped_rulings(self, report: RunReport) -> None:
+        """收尾：本册有人裁被页表版本闸丢掉且没有别的行顶着 → 记进报告并打日志，不静默。读不了只提一句，不拦跑批。"""
+        try:
+            from .dropped_rulings import dropped_rulings
+            from .workspace import feedback_root
+            report.dropped_rulings, report.dropped_rulings_covered = dropped_rulings(self.book.id, feedback_root())
+        except Exception as ex:  # noqa: BLE001
+            self.log(f"  ⚠ [dropped_rulings] 查不了被页表闸丢掉的人裁：{type(ex).__name__}")
+            return
+        if report.dropped_rulings:
+            head = "、".join(f"{d['key']} {d['shape'] or ''}".strip() for d in report.dropped_rulings[:8])
+            self.log(f"  ⚠ [dropped_rulings] {len(report.dropped_rulings)} 条人裁被页表版本闸丢掉、没有生效："
+                     f"{head}{'…' if len(report.dropped_rulings) > 8 else ''}"
+                     f"（另 {report.dropped_rulings_covered} 条有别的行顶着）")
 
     def _log_volume_fold(self) -> None:
         """收尾：本进程读决定表时册名按数值认／拒认／没对应册的条数（`core.decision_rows.volume_fold_report`），有就报，不静默。
