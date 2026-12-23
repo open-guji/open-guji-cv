@@ -194,7 +194,8 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
             elif top != r and frozenset((r, top)) in var:
                 why = "lib_other_form"                 # U1：库首位是登记异体对的另一形
             elif top != r and frozenset((r, top)) in allp:
-                # 形近组（非异体）只记录（CV4 12-23 漢書40 盲看：两次一致 20 格里拦错 17、拦对 3；漢書 U1 248/251 是形近对）
+                # 形近组（非异体）只记录、定案不拦（协调者 12-23）：三本盲看可评估 18 格拦对 2 拦错 16；拦对的 申中、水氷 无信号能单独分出；
+                # 漢書40 248 格再过文意盲判，指向另一字的 7 格看图真错 0（ai-team domain/CV/CV4/盲看-二期回放-1223/）。不加窄闸、不加文意步。
                 probe = {"why": "lib_other_near", "gap": gap, "band": gap_band(gap, weights), "lib": top}
             elif top == r and sec_var:
                 # 有意收窄（协调者 12-23 03:41Z）：只管「放行字＝库首位＝整理本、次位是登记**异体**对」。
