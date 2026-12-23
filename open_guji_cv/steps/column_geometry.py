@@ -79,7 +79,6 @@ HINT_DASH_GAP_MIN_FRAC = 1.2   # 簇与下一簇墨的最小空隙 ×period（�
 HINT_DASH_MERGE_FRAC = 0.25   # 相隔小于此 ×period 的墨段并成一簇
 HINT_DASH_RUN_MAX_FRAC = 0.3   # 虚线簇纵向跨度上限 ×period（实测 ≤29 行 ≈ 0.26；真字簇 ≥147 行）
 INK_THRESHOLD = 128   # 二值门槛：灰度 < 此值算墨
-PERIOD_HOLD_TOL = 0.08   # 同上，仅记账非空时用
 PERIOD_PRIOR_TOL = 0.1   # 页级周期偏离书级先验超过这个比例回落先验（2026-10-21 殿本 vol04 p127）；0＝关
 SPAN_INK = 0.05   # 量墨跨度时算「有墨」的行墨门槛
 SPAN_MARGIN = 0.5   # 跨度/period 超出版式格数多少才判「多一格」
@@ -87,10 +86,6 @@ TOP_FLUSH_MIN_FRAC = 0.25   # 顶格判定：顶端一格内 >8% 墨的行数 �
 WIDTH_TOL = 0.15   # 列宽偏离本页中位宽超过这个比例算列宽异常（同 cut_gate L1c）
 COL_KIND_GUESS = True   # 列类型兜底（CV2 Q12，跨板块接口第六节）：第一步没判出类型的列位按贴边＋列宽＋鱼尾认版心、按相邻窄列位认假竖线劈列；判据见 `seg/col_kind.py`，只记不改切分
 COL_KIND_ROUTE = True   # 兜底认出的非正文列位同第一步判的版心一路：拒因 non_body_column，row_segment 不切
-COL_KIND_STRIP = False   # 版心条当列（CV1 12-23 `seg/col_kind.label_strip`）：缺省关，有黑口条的非全上古文册还没验；要开先改回字段、不要在书层写
-COUNT_MODE = 'exact'   # exact：列数必须等于版式列数 | detected：列数由 Step1 探出，只要求 ≥1（现代链）
-HINT_IGNORE_DASH = False
-PERIOD_HOLD = {}   # 页级 period 记账（2026-12-01 Q8）：全库无册使用，空＝关
 
 
 class ColumnGeometryParams(BaseModel):
@@ -99,8 +94,12 @@ class ColumnGeometryParams(BaseModel):
     """按页列数（2026-11-12，殿本 vol01 p100：图上 10 列、版框只探出 9 列，参校本质检）：`{页: 本页列数}`，覆盖册级 `expected_cols`。
     职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
     column_gate 三处都要写同一张表。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
+    count_mode: str = "exact"           # exact：列数必须等于版式列数 | detected：列数由 Step1 探出，只要求 ≥1（现代链）
     chars_per_line: int | None = None   # None = Book.chars_per_line；算 n_raised_hint 的基准
     max_raised_hint: int = 2       # hint 上限，防跨度估歪时暴走
+    #: 兜底 hint 量跨度前先剥掉两端孤立的薄虚线段（见 `trim_dash_ends`）。**默认关**，关着时产物逐字节不变。
+    #: （2026-10-02 S2 道：vol03 p28c2/p39c9 一类假抬头；开关清理 12-23 保留：虚线簇三个门槛仍是代码常量 `HINT_DASH_*`）
+    hint_ignore_dash: bool = False
     #: **鱼尾相对判据**（2026-12-09，朱楓林集册 2 右缘正文列被判版心整列 0 格，cv 0137c995）：开着时鱼尾峰值还得比同页
     #: 正文列中位高出 `col_kind.FISHTAIL_MARGIN`；**默认关**（关着时与加这条前逐字节相同，各书 column_geometry 不过期），
     #: 粗笔画书（朱楓林集）在书层开。
@@ -136,6 +135,15 @@ class ColumnGeometryParams(BaseModel):
     col_kind_relax: bool = False
     """版心兜底**整宽路**：贴边列宽 0.85–1.5 倍时也问鱼尾。**缺省关**（2026-12-22 CV2，12-21 曾改缺省开）：朱楓林集 01:76:1（列宽 1.12 倍、「之至謹奉箋稱賀以聞」9 字真正文）
     被判成版心、整列 0 格且不出旗；此前全上古文 007 也误杀过 94 列。整列丢字比多切一列版心严重。要认整宽版心的书（三国志 03）放书层写 true。"""
+    #: **版心条当列**（CV1 12-23，`seg/col_kind.label_strip`）：最外两个列位（每侧）的列图里是贯通粗黑条＋一小段页码小字、无正文，认成版心（拒因 `non_body_column`），
+    #: 不再切成「弹性 DP 无解」或把页码小字当字切。**缺省关**（2026-12-23 CV2/CV0 要求：有黑口条的非全上古文册还没验，待补验再定；曾缺省开，当日改回）。已验：全上古文 023 十列、001 两列无解→版心条，
+    #: 023 的有黑口条真正文列不动；脈經册 1 68 页、全唐文 002 前 60 页、全上古文 003 28 页 0 新增误中。要开写 `col_kind_strip: true`。开关清理 12-23：CV1 还没定缺省，不收常量。
+    col_kind_strip: bool = False
+    #: **页级 period 记账**（2026-12-01，CV2 Q8）：`{页: period}`，由 `scripts/period_hold.py` 从上一遍 `column_geometry` 产物出；本页自相关估值与记账值相差不超过 `period_hold_tol` 时沿用记账值，
+    #: 超过了说明这页真变了，用估值并打旗 `period_hold_off`。缺省空＝关，空时不进参数 dump，产物逐字节不变（开关清理 12-23 保留：工具链在用，测试 `test_column_geometry_period_hold`）。
+    period_hold: dict[int, float] = {}
+    period_hold_tol: float = 0.08
+
     #: **页级周期×版框高对账（2026-12-21 起缺省开，0.12；0＝关）**：稀疏页／卷首页自相关估出崩塌周期
     #: （如史記 42:2 估 96.5、汉书 02:2 估 97.0、汉书 13:89 估 70，真值约 121）时，若放到下游 row_segment 才改，
     #: 本步已用崩塌周期算出假 `n_raised_hint=2` 与错误 `top_slack`、整页仍毁。
@@ -159,6 +167,11 @@ class ColumnGeometryParams(BaseModel):
                 d.pop("expected_cols_pages", None)
             if not self.table_cols:
                 d.pop("table_cols", None)
+            if not self.col_kind_strip:                  # 缺省关：关着不进 dump，产物同旧
+                d.pop("col_kind_strip", None)
+            if not self.period_hold:
+                d.pop("period_hold", None)
+                d.pop("period_hold_tol", None)
             if not self.col_kind_relax:                  # 2026-12-22 退回缺省关：关着不进 dump
                 d.pop("col_kind_relax", None)
             if not self.col_kind_relax_narrow:
@@ -311,7 +324,7 @@ class ColumnGeometryStep(Step):
 
             for g in guess_col_kinds([c.col for c in cand],
                                      [li_w.get(c.col, float(c.band[1] - c.band[0])) for c in cand], _fishtail, mid_ok=p.col_kind_relax,
-                                     strip=_strip if COL_KIND_STRIP else None):
+                                     strip=_strip if p.col_kind_strip else None):
                 if g.kind != "body":
                     guessed[g.col] = g.why
                     col_kinds[g.col] = (g.kind, "cut")
@@ -347,10 +360,10 @@ class ColumnGeometryStep(Step):
         page_flags: list[str] = []
         period_from_prior = False
         if not page_reject:
-            need = max(1, len(cols) // 2) if COUNT_MODE == "detected" else max(2, expected // 2)
+            need = max(1, len(cols) // 2) if p.count_mode == "detected" else max(2, expected // 2)
             if table_cols:     # 半文半表页：门槛扣掉表格列数 k，下限 1（正文只剩一列也照估，估不出用 period_prior 兜底）
                 k = len(table_cols & {c.col for c in cols})
-                need = max(1, ((len(cols) if COUNT_MODE == "detected" else expected) - k) // 2)
+                need = max(1, ((len(cols) if p.count_mode == "detected" else expected) - k) // 2)
             if len(projs) < need:
                 page_reject.append(
                     f"period_fallback：几何正常的列只剩 {len(projs)} 条，不足以定页级先验")
@@ -367,16 +380,16 @@ class ColumnGeometryStep(Step):
                     period = period_est = round(float(estimate_shared_period(
                         projs, borders, dst_ws, period_prior=ctx.book.period_prior)), 2)
                     # 页级 period 记账（`period_hold`）：估值离记账值不远就沿用记账值，上游线位的小改动不再带着 period 跳
-                    hold = PERIOD_HOLD.get(page) if PERIOD_HOLD else None
+                    hold = p.period_hold.get(page) if p.period_hold else None
                     hold_used = False
-                    if hold and abs(period / float(hold) - 1) <= PERIOD_HOLD_TOL:
+                    if hold and abs(period / float(hold) - 1) <= p.period_hold_tol:
                         if period != float(hold):
                             page_flags.append(f"period_hold：页级周期估值 {period:g}px，沿用记账值 {float(hold):g}px")
                         period = period_est = float(hold)
                         hold_used = True
                     elif hold:
                         page_flags.append(f"period_hold_off：页级周期估值 {period:g}px 偏离记账值 {float(hold):g}px 超过 "
-                                          f"{PERIOD_HOLD_TOL:.0%}，没沿用")
+                                          f"{p.period_hold_tol:.0%}，没沿用")
                     prior = ctx.book.period_prior
                     if (PERIOD_PRIOR_TOL and prior and abs(period / prior - 1) > PERIOD_PRIOR_TOL
                             and period_tol_applies(p.period_prior_tol_kinds, page_type_gate.page_type,
@@ -531,7 +544,7 @@ class ColumnGeometryStep(Step):
                         p.max_raised_hint)
                 else:
                     ink = np.flatnonzero(prof > SPAN_INK)
-                    if HINT_IGNORE_DASH and ink.size:
+                    if p.hint_ignore_dash and ink.size:
                         ends = trim_dash_ends(prof > SPAN_INK, period,
                                               HINT_DASH_RUN_MAX_FRAC,
                                               HINT_DASH_GAP_MIN_FRAC,

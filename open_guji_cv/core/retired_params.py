@@ -165,7 +165,6 @@ RETIRED.update({
     "column_geometry.hint_dash_merge_frac": Retired(0.25, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.hint_dash_run_max_frac": Retired(0.3, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.ink_threshold": Retired(128, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
-    "column_geometry.period_hold_tol": Retired(0.08, "never", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.period_prior_tol": Retired(0.1, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.span_ink": Retired(0.05, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.span_margin": Retired(0.5, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
@@ -173,8 +172,4 @@ RETIRED.update({
     "column_geometry.width_tol": Retired(0.15, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.col_kind_guess": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.col_kind_route": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
-    "column_geometry.col_kind_strip": Retired(False, "never", "1.0", "0.12.20", _CE.format("column_geometry")),
-    "column_geometry.count_mode": Retired('exact', "always", "1.0", "0.12.20", _CE.format("column_geometry")),
-    "column_geometry.hint_ignore_dash": Retired(False, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
-    "column_geometry.period_hold": Retired({}, "never", "1.0", "0.12.20", _CE.format("column_geometry")),
 })
