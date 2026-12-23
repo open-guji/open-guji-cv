@@ -236,6 +236,54 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
     return n
 
 
+#: 「本书该异体对两形平局」的分差线：首位−次位小于它才算平局格（与 `ai-team domain/CV/CV4/分不开字对表-1223/tie_pairs.py` 的 GAP 同值）
+TIE_PAIR_GAP = 0.02
+
+
+def tie_pair_pass(res, align: dict | None, gm: dict | None, tie_pairs, *, gap_line: float = TIE_PAIR_GAP) -> int:
+    """就地把命中「分不开字对」的放行格降成待审，返回降了几格（CV4 12-23，CV0 定）。
+    `tie_pairs`：书层 `char_decide.tie_pairs` 里 active 的无序字对，`[{"a": 㑹, "b": 會, "basis": …, "note": …}, …]`（也认 [a, b] 两字）；空＝什么都不做。
+    命中条件：放行字＝整理本字 R＝库首位，库首位与次位是表里的字对（两个方向都算），首位−次位 < `gap_line`，通道看整理本（`REF_CHANNELS`）。
+    不动：人裁、provenance=seed 的种子格、疑问码带 excluded 的格、没有整理本字的格；只放→审、不改字；已有放行格由重算决定，这里只管这一遍新出的格。
+    退下的格疑问码 `lib_tie_pair`，evidence.lib_tie_pair 记 {pair, gap, ref, basis}。"""
+    from .seed_admit_common import _demote
+    pairs = {}
+    for t in tie_pairs or ():
+        a, b = (t.get("a"), t.get("b")) if isinstance(t, dict) else (t[0], t[1])
+        if a and b and a != b:
+            pairs[frozenset((a, b))] = (t.get("basis") if isinstance(t, dict) else None)
+    if not pairs:
+        return 0
+    align = align or {}
+    ref = {c["id"]: c.get("align_char") for c in align.get("chars", []) if c.get("align_char")}
+    for c in align.get("coord") or []:
+        if c.get("ref_char") and c["id"] not in ref:
+            ref[c["id"]] = c["ref_char"]
+    cands = {c["id"]: c.get("candidates") or [] for col in (gm or {}).get("columns", []) for c in col.get("chars", [])}
+    n = 0
+    for col in res.columns or []:
+        for rec in col.chars or []:
+            if not rec.admit or _is_human(rec) or rec.provenance == "seed" or rec.channel not in REF_CHANNELS \
+                    or "excluded" in (rec.doubts or []):
+                continue
+            r, cs = ref.get(rec.id), cands.get(rec.id) or []
+            if not r or len(cs) < 2 or rec.char != r or cs[0][0] != r:
+                continue
+            key = frozenset((r, cs[1][0]))
+            if key not in pairs:
+                continue
+            gap = round(float(cs[0][1]) - float(cs[1][1]), 4)
+            if gap >= gap_line:
+                continue
+            _demote(rec, "lib_tie_pair")
+            rec.admit, rec.channel = False, None
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "lib_tie_pair"]))
+            rec.evidence = {**(rec.evidence or {}), "lib_tie_pair": {"pair": "".join(sorted(key)), "gap": gap, "ref": r,
+                                                                      **({"basis": pairs[key]} if pairs[key] else {})}}
+            n += 1
+    return n
+
+
 def count_why(res) -> Counter:
     return Counter(((r.evidence or {}).get("ref_only_form") or {}).get("why")
                    for col in res.columns or [] for r in col.chars or [] if (r.evidence or {}).get("ref_only_form"))
