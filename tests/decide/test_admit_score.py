@@ -152,3 +152,25 @@ def test_ref_only_form_lib_tie_and_ref_only_cache(monkeypatch):
     n = R.ref_only_form_pass(res, align, gm, {"h1": "human", "h2": "human"})
     assert n == 2 and [r.admit for r in recs] == [False, True, False]
     assert R.count_why(res) == {"lib_tie": 1, "auto_exemplar": 1}
+
+
+def test_ref_only_form_no_level_and_probe(monkeypatch):
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+    pr = frozenset({frozenset("擊撃")})
+    monkeypatch.setattr(R, "_pairs", lambda: (pr, pr))
+    def run(**kw):
+        recs = [AdmitRec(id="b:1:1:1", slot=1, admit=True, char="擊", channel="match_ref"),   # 没 level 的人裁刻例
+                AdmitRec(id="b:1:1:2", slot=2, admit=True, char="擊", channel="match_ref")]   # 人裁，分差 0.007
+        res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=recs)])
+        align = {"chars": [{"id": r.id, "align_char": "擊"} for r in recs]}
+        gm = {"columns": [{"chars": [
+            {"id": "b:1:1:1", "candidates": [["擊", 0.95], ["撃", 0.90]], "matched_id": "u1"},
+            {"id": "b:1:1:2", "candidates": [["擊", 0.907], ["撃", 0.90]], "matched_id": "h1"}]}]}
+        R.ref_only_form_pass(res, align, gm, {"u1": "unknown", "h1": "human"}, **kw)
+        return recs
+    a = run(no_level="hold")
+    assert [r.admit for r in a] == [False, True] and a[0].evidence["ref_only_form"]["why"] == "no_level"
+    assert a[1].evidence["ref_only_probe"] == {"why": "lib_tie", "gap": 0.007, "ref": "擊"}
+    b = run(tie_gap=0.01)                         # 缺省：没 level 的算独立，不拦
+    assert [r.admit for r in b] == [True, False] and b[0].evidence["ref_only_probe"]["why"] == "no_level"
