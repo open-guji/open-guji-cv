@@ -266,3 +266,24 @@ RETIRED.update({
     "free_to_cells.ink_ratio": Retired(0.72, "always", "1.0", "0.12.20", _FL.format("free_to_cells")),
     "free_to_cells.pad": Retired(2, "always", "1.0", "0.12.20", _FL.format("free_to_cells")),
 })
+_CE = "开关清理 12-23（CV2）：全库没有一册改过，收成 steps/{}.py 里的代码常量（ai-team domain/CV/A22/开关清理-1223/）"
+RETIRED.update({
+    "column_end.ink_threshold": Retired(128, "always", "1.0", "0.12.20", _CE.format("column_end")),
+    "column_end.b_margin": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_end")),
+    "column_end.e_fringe_max": Retired(4, "always", "1.0", "0.12.20", _CE.format("column_end")),
+    "column_end.inset_char_veto": Retired(True, "never", "1.0", "0.12.20", _CE.format("column_end")),
+})
+RETIRED.update({
+    "column_geometry.bottom_slack": Retired(16.0, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.hint_dash_gap_min_frac": Retired(1.2, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.hint_dash_merge_frac": Retired(0.25, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.hint_dash_run_max_frac": Retired(0.3, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.ink_threshold": Retired(128, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.period_prior_tol": Retired(0.1, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.span_ink": Retired(0.05, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.span_margin": Retired(0.5, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.top_flush_min_frac": Retired(0.25, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.width_tol": Retired(0.15, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.col_kind_guess": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.col_kind_route": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+})
