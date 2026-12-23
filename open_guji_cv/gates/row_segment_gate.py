@@ -71,14 +71,17 @@ from ..products.kinds.row_segment_gate import RowSegmentGateColumn, RowSegmentGa
 from ..impl.keben.row_boundaries import row_split_extra
 
 
-#: 开关清理 12-23（CV2）：下面这些原是 `RowSegmentGateParams` 字段，全库没有一册改过，收成代码常量；退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
-SLOT_TOL = 1   # n_body_slots 与版式格数的容许偏差
-SLIVER_RATIO = 0.35   # L4 碎格判据（2026-09-18）：格高低于它×period 算碎格；bxgb 全书 20446 格里正常格最低 0.7·period，命中的 16 个碎格比值 0.15~0.35，取空档上沿。只 flag 不 block
-
-
 class RowSegmentGateParams(BaseModel):
     expected_slots: int | None = None   # None = Book.chars_per_line
+    slot_tol: int = 1                   # n_body_slots 与版式格数的容许偏差
                                          # （effective_body_slots 正当下调 1 格）
+    #: L4 碎格判据（2026-09-18）：格高低于 `sliver_ratio × period` 就算碎格。
+    #: 0.35 的依据——bxgb 全书 20446 格的格高分布里，正常格最低也在 0.7·period
+    #: 上下（DP 的 `lo_ratio` 硬约束卡着），而实测命中的 16 个碎格是 11~25px
+    #: 对 period≈72，比值 0.15~0.35，中间空着一大段。取 0.35 落在空档上沿，
+    #: 两边都有余量。**只 flag 不 block**：碎格列的字多数仍切得对（p53 逐列
+    #: 看图确认「焚香致敬」四字各一格），拦下来会连累整列作废。
+    sliver_ratio: float = 0.35
 
 
 @register_step
@@ -130,10 +133,10 @@ class RowSegmentGateStep(Step):
                     flags.append("manual_cells_remapped：人钉的格按列图几何变化换算到新列图，位移超过 3px，待人核")
                 if "roster_overlap" in cc.flags:
                     flags.append("roster_overlap：相邻两字 y 重叠（多是「臣」贴官衔末字），Step4 满宽裁会互相带墨")
-            elif expected is not None and abs(cc.n_body_slots - row_split_extra(cc.flags) - expected) > SLOT_TOL:
+            elif expected is not None and abs(cc.n_body_slots - row_split_extra(cc.flags) - expected) > p.slot_tol:
                 reject.append(
                     f"slot_count：格数 {cc.n_body_slots - row_split_extra(cc.flags)} 偏离版式格数 {expected} "
-                    f"超过容许的 {SLOT_TOL} 格（非 effective_body_slots 的正当下调）")
+                    f"超过容许的 {p.slot_tol} 格（非 effective_body_slots 的正当下调）")
 
             n_r2 = n_r2s = n_r2x = 0
             if not reject and cc.ok:
@@ -172,7 +175,7 @@ class RowSegmentGateStep(Step):
             # （`row_boundaries.BLANK_MIN_RATIO` 注释记过这个病）。
             sliver: list[int] = []
             if not reject and cc.ok and not roster and (cc.period or 0) > 0:
-                lim = SLIVER_RATIO * cc.period
+                lim = p.sliver_ratio * cc.period
                 split_col = bool(row_split_extra(cc.flags))
                 for k, cell in enumerate(cc.cells):
                     if split_col and cell.sub:
@@ -181,7 +184,7 @@ class RowSegmentGateStep(Step):
                         sliver.append(cell.slot)
             if sliver:
                 flags.append(
-                    f"sliver_cell：{len(sliver)} 个碎格（高 < {SLIVER_RATIO:g}×格高），"
+                    f"sliver_cell：{len(sliver)} 个碎格（高 < {p.sliver_ratio:g}×格高），"
                     f"slot {sliver}——DP 凑格数造的，会让整列相位往上挤")
 
             recs.append(RowSegmentGateColumn(
