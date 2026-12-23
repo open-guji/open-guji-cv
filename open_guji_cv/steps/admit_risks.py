@@ -115,7 +115,7 @@ def _top_cand_id(c: dict) -> str | None:
 
 
 def _is_human(rec) -> bool:
-    return rec.channel == "human" or (rec.provenance or "").startswith("human")
+    return rec.channel == "human" or rec.provenance == "human"
 
 
 def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, *,
