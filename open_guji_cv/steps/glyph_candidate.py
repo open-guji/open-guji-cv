@@ -33,7 +33,7 @@ from pydantic import BaseModel, model_serializer
 
 from ..core.spec import StepSpec
 from ..hanzi.slices import BASELINE_FAMILY, family_digest
-from ..core.step import RunContext, Step, register_step
+from ..core.step import STEPS, RunContext, Step, register_step
 from ..products.kinds.chars import CharRec, PageChars
 from ..products.kinds.read import CandRec, ColumnCand, PageCand
 
@@ -43,7 +43,8 @@ _PACK: dict = {}
 class GlyphCandidateParams(BaseModel):
     _DROP_IF_TRUE: ClassVar[tuple[str, ...]] = ()
     enabled: bool = True
-    """开不开 3c（书级）。**缺省开**（2026-12-16 Sheldon 定：所有书的整理都要跑 3c；原缺省关）。关要在书配置里写 `enabled: false` 并登记理由。"""
+    """开不开全格 3c（书级）。缺省开（2026-12-16 Sheldon 定：所有书都跑 3c）；**2026-12-23 起实际生效值由 `route_3c` 推出**：
+    analyzer 开且 read_3c 关的书（绝大多数）走按需 3c，这里写什么都当退役键，全格不跑。"""
     topk: int = 50
     """每格留几个候选（含并进来的异体族成员）。"""
     fam_top: int = 5
@@ -89,6 +90,22 @@ class GlyphCandidateParams(BaseModel):
             object.__setattr__(self, "model", model_version())
         if self.enabled and self.fam_top > 0 and not self.hanzi:
             object.__setattr__(self, "hanzi", family_digest())
+
+
+_READ_3C_STEPS = ("align_ref", "context_decide", "char_decide")
+
+
+def route_3c(ctx) -> str:
+    """本书 3c 走哪条路（2026-12-23 转正，CV4 定的三条，按顺序判；不另设书层开关）：
+    1. `glyph_analyzer` 关着 → "keep"：不跑按需 3c，全格 `glyph_candidate` 照书配置（维持现状，史記／殿本／四庫總目这类 141 册）；
+    2. 任一读口 `read_3c` 开着（脉经 2–6）→ "full"：全格 3c，不跑按需；
+    3. 其余 → "late"：按需 3c（`glyph_candidate_late`＋`glyph_final`），全格不跑，书配置里旧的 `glyph_candidate.enabled` 当退役键处理
+       （写了 true 也不再跑全格；`font_rerank`、`ocr_fuse` 等算法键由按需步骤原样沿用）。"""
+    if not getattr(ctx.params_for(STEPS["glyph_analyzer"]), "enabled", True):
+        return "keep"
+    if any(bool(getattr(ctx.params_for(STEPS[sid]), "read_3c", False)) for sid in _READ_3C_STEPS if sid in STEPS):
+        return "full"
+    return "late"
 
 
 def model_version() -> str:
@@ -236,6 +253,22 @@ class GlyphCandidateStep(Step):
                    "open_guji_cv.clustering.font_candidates", "open_guji_cv.clustering.synth"),
         enabled_by="enabled",
     )
+
+    def route(self, ctx) -> str:
+        return route_3c(ctx)
+
+    def book_params(self, p, ctx):
+        """`enabled` 按 `route_3c` 定：late 路一律关全格；full 路开全格；keep 路不动。"""
+        route = route_3c(ctx)
+        on = {"late": False, "full": True}.get(route, p.enabled)
+        if p.enabled == on:
+            return p
+        upd: dict = {"enabled": on}
+        if on:
+            upd["model"] = p.model or model_version()
+            if p.fam_top > 0:
+                upd["hanzi"] = p.hanzi or family_digest()
+        return p.model_copy(update=upd)
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: GlyphCandidateParams = ctx.params_for(self)  # type: ignore[assignment]

@@ -63,7 +63,52 @@ def test_merge_cell_ignores_cand_rec_that_did_not_run():
 
 
 def test_default_on_and_in_read_stage_before_final():
-    assert GlyphCandidateParams().enabled is True      # 2026-12-16 Sheldon 定：缺省开
+    assert GlyphCandidateParams().enabled is True      # 字段缺省仍开；实际生效值由 route_3c 定（见下）
     pl = load_pipeline("keben_body_v2")
     read = pl.stages["read"]
     assert read.index("glyph_candidate") < read.index("glyph_analyzer") and read[-1] == "glyph_analyzer"
+
+
+def _route_ctx(read_3c: bool, extra: dict | None = None, analyzer: bool = True):
+    from types import SimpleNamespace
+    from open_guji_cv.core.step import STEPS, RunContext
+    book = SimpleNamespace(id="t", font={}, binarized_input=False, params={})
+    ctx = RunContext(book, store=None, cache=None, log=lambda s: None)
+    ctx.params = {"align_ref": STEPS["align_ref"].spec.params(read_3c=read_3c, rare_topk=5),
+                  "glyph_analyzer": STEPS["glyph_analyzer"].spec.params(enabled=analyzer), **(extra or {})}
+    return ctx
+
+
+def _flags(ctx):
+    from open_guji_cv.core.step import STEPS
+    return tuple(ctx.params_for(STEPS[s]).enabled for s in ("glyph_candidate", "glyph_candidate_late", "glyph_final"))
+
+
+def test_route_3c_three_rules(monkeypatch):
+    """转正（2026-12-23，CV4 三条）：①analyzer 关→不跑按需、全格照配置；②read_3c 开→全格；③其余按需，旧 enabled 当退役键，算法键原样传。"""
+    import open_guji_cv.steps.glyph_candidate as gc
+    from open_guji_cv.core.step import STEPS
+    monkeypatch.setattr(gc, "model_version", lambda: "m@t")
+    assert _flags(_route_ctx(False, analyzer=False)) == (True, False, False)       # ① 现状不变
+    assert _flags(_route_ctx(True, analyzer=False)) == (True, False, False)
+    assert _flags(_route_ctx(True)) == (True, False, False)                        # ② 脉经
+    assert _flags(_route_ctx(False)) == (False, True, True)                        # ③ 其余
+    # 全唐文／康熙：明写 enabled、带 font_rerank／ocr_fuse，仍走按需，算法键传给按需步
+    ex = {"glyph_candidate": STEPS["glyph_candidate"].spec.params(enabled=True, font_rerank="max", ocr_fuse=0.01)}
+    ctx = _route_ctx(False, ex)
+    assert _flags(ctx) == (False, True, True)
+    late = ctx.params_for(STEPS["glyph_candidate_late"])
+    assert late.font_rerank == "max" and late.ocr_fuse == 0.01
+
+
+def test_read_3c_book_full_3c_params_same_as_before(monkeypatch):
+    """read_3c 开着的书，glyph_candidate 参数（含指纹 dump）与转正前逐位相同 → 脉经五册指纹不变；analyzer 关的书也不变。"""
+    import open_guji_cv.steps.glyph_candidate as gc
+    from open_guji_cv.core.step import STEPS
+    monkeypatch.setattr(gc, "model_version", lambda: "m@t")
+    old = gc.GlyphCandidateParams(enabled=True)
+    for ctx in (_route_ctx(True), _route_ctx(False, analyzer=False)):
+        new = ctx.params_for(STEPS["glyph_candidate"])
+        assert new.model_dump(context={"hash": True}) == old.model_dump(context={"hash": True})
+        for sid in ("glyph_candidate_late", "glyph_final"):      # 不跑的两步参数与转正前缺省（关）相同
+            assert ctx.params_for(STEPS[sid]).enabled is False
