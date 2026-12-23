@@ -236,6 +236,17 @@ def _dropped_cells(chars_main, chars_alt, col: int) -> list[str]:
     return [i for i, y0, y1 in rows(chars_main) if 2 * sum(max(0.0, min(y1, b) - max(y0, a)) for a, b in spans) < y1 - y0]
 
 
+def _same_cut(chars_main, chars_alt, col: int) -> bool:
+    """两份切法这一列切的是同一批字：字格一样多，且每格都有自己那一格框重合 ≥ `MODEL_HUMAN_IOU`（一对一，不看格号）。
+    边线差几个像素不算两种切法，换过去只会让框变了的格重新退审。取不到框当不一样。"""
+    a, b = ([r.bbox_page for c in (getattr(ch, "columns", None) or []) if c.col == col for r in c.chars
+             if getattr(r, "cell_type", None) == "char" and getattr(r, "bbox_page", None)] for ch in (chars_main, chars_alt))
+    if not a or len(a) != len(b):
+        return False
+    hit = [[j for j, y in enumerate(b) if _iou(x, y) >= MODEL_HUMAN_IOU] for x in a]
+    return all(len(h) == 1 for h in hit) and len({h[0] for h in hit}) == len(b)
+
+
 def _loose_cells(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt) -> list[str]:
     """现行这一列每个字格都对上了整理本的一个字（一字一格，`equal`／`replace` 都算），模型那份反而有没对上的字格 → 那些格 id：
     多出来的是劈开的字或版框线（全上古文 008:72:1 府劈两格、008:89:13 与 008:167:7 压着下版框），别处多认对一个字也不该换。
@@ -597,7 +608,7 @@ def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, cha
     """逐列比两遍准入（错格闸已在 align_ref 剔过候选）：待审少 ≥ `ALT_ADMIT_MIN_GAIN`；与坐标字冲突的放行格不多；
     正文整字格墨高一致（够 `ALT_CV_MIN_CELLS` 格才比）；`ALT_REQUIRE_BACKED` 时有字形背书的放行格也不能少；
     备选首格不能过高（`ALT_FIRST_CELL_MAX`）。
-    `model_cols` 里的列（模型切的备选）不走上面这些门槛，只按 `_model_col_wins` 裁，且不许在现行空白处出字格（`_on_blank`）、
+    `model_cols` 里的列（模型切的备选）不走上面这些门槛，只按 `_model_col_wins` 裁；两份切的是同一批字就不换（`_same_cut`）；且不许在现行空白处出字格（`_on_blank`）、
     不许有没墨的字格（`_phantom_cells`）、
     人裁格一个都不许丢（`_human_lost`）。不许把现行已相合的两个字并成一格（`_swallowed_cells`）；
     不许漏掉现行有墨的格（`_dropped_cells`：坐标对位的页一格都不许漏，逐字对齐的页管已和整理本相合的字）；
@@ -624,6 +635,8 @@ def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_a
         if col in model_cols:
             win = _model_col_wins(main, alt, col, ref_main, ref_alt, *libs)
             why = "pick:model" if win else "model_ref"
+            if win and _same_cut(chars_main, chars_alt, col):
+                win, why = False, "model_same"                       # 切的是同一批字，整理本多认对的那个是识字的起伏，不是切法的
             if win and (bad := model_cols[col] or _phantom_cells(chars_alt, col)):
                 win, why = False, f"model_phantom:{','.join(bad)}"
             if win and (bad := _dropped_cells(chars_main, chars_alt, col)):

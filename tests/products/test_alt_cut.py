@@ -357,7 +357,9 @@ def test_model_alt_picked_by_coord_lib_hits():
     args = ([3], adm(20), adm(19), ref(20), ref(19))
     kw = dict(model_cols={3: []}, libs=(lib(20, 17), lib(19, 19)))
     assert _pick_alt_cols(*args, boxes(full), boxes(short), trace=tr, **kw) == [] and tr[0][1] == "model_dropped:b:1:3:1"
-    assert _pick_alt_cols(*args, boxes(full), boxes(full), **kw) == [3]
+    assert _pick_alt_cols(*args, boxes(full), boxes([*full, 1000]), **kw) == [3]
+    tr = []                                        # 两份切的是同一批字（一对一框重合过半，边线差几像素）：不换
+    assert _pick_alt_cols(*args, boxes(full), boxes([y + 8 for y in full]), trace=tr, **kw) == [] and tr[0][1] == "model_same"
 
 
 def test_model_alt_text_page_keeps_matched_ink_and_one_to_one():
