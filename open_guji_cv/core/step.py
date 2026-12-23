@@ -599,7 +599,9 @@ class RunContext:
             ent = self.store.manifest(self.book.id, self.producer(kind_id).spec.id).get(m.group(0))
         except Exception:                      # noqa: BLE001 —— 戳只是护栏，取不到不挡出图
             return None
-        return ent.sha256 if ent is not None and ent.status == "ok" and ent.sha256 else None
+        if ent is None or ent.status != "ok" or not ent.sha256:
+            return None
+        return image_stamp(ent.sha256, ent.images, kind_id)
 
     def render_book_drift(self, step: "Step", key: str) -> dict | None:
         """现算图之前的护栏（2026-11-25，CV4→CV0 殿本 frame_layers）：产出它的那一步这一页产物是按哪份
@@ -660,7 +662,7 @@ class RunContext:
                 return None
             if ent is None or ent.status != "ok" or not ent.fingerprint:
                 return None
-            parts.append(f"{sid}:{ent.fingerprint}")
+            parts.append(f"{sid}:{ent.fingerprint}" + "".join(f":{k}={v}" for k, v in sorted((ent.images or {}).items())))
         return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
     def _page_fetch(self, kind_id: str, key: str, stamp: str | None) -> None:
@@ -715,6 +717,12 @@ class RunContext:
             return imread(str(path), 0, strict=True)
         except OSError as e:
             raise FileNotFoundError(f"缓存图像读不出来: {kind_id} {key}（{path}）: {e}") from e
+
+
+def image_stamp(sha: str, images: dict[str, str] | None, kind_id: str) -> str:
+    """缓存图的页戳：产物 sha；记了图摘要的再带上（数值没变、图变了时，别的机器上的旧缓存也会被认出来）。"""
+    dg = (images or {}).get(kind_id)
+    return f"{sha}+{dg}" if dg else sha
 
 
 def _is_table_key(key: str) -> bool:

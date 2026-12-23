@@ -81,6 +81,11 @@ class ManifestEntry:
     只给 `stale_reason` 报「页级开关变了」、格级复用判 token 变没变。没列的页、老条目是 None。"""
     """调用方 pipeline manager 的版本（环境变量 `GUJI_MANAGER_VERSION`，manager 设）。只供审计：不进指纹、不参与过期判定。"""
 
+    images: dict[str, str] | None = None
+    """本步这一页产出的图像类产物的内容摘要 `{种类: 摘要}`（`core/image_sha.py`，2026-12-23）。不进指纹。"""
+    upstream_images: dict[str, str] | None = None
+    """跑这一页时读到的上游图像摘要 `{种类: 摘要}`。和上游现在记的 `images` 都有值且不同 → 过期；任一边没记按未知、不过期。"""
+
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
 
