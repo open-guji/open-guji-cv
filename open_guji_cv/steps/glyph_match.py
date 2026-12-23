@@ -86,6 +86,7 @@ vol02 一轮一个半小时，而新进的几个字形绝大多数格的判决�
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import logging
 import time
@@ -721,6 +722,29 @@ class GlyphMatchStep(Step):
                     have = {c for c, _ in cands}
                     cands = list(cands) + [(q, 0.0) for q in sorted(extra_partners[char]) if q not in have]
                     verdict, guard, char, matched_id = "unsure", "never_match", None, None
+                # 影子升档：AI 判／来源已撤的刻例不再能把这格升 same，但原来只查 same 格的几道拦截会跟着不跑、
+                # 让下游通道照放（殿本02「變」放成「𠮓」，CV0 12-23）。按「它们还在时会不会升 same」照查一遍，只拦不放。
+                shadow = getattr(m, "near_shape_shadow", None)
+                if shadow is not None and verdict != "same" and guard is None:
+                    sm = dataclasses.replace(m, candidates=shadow[0], near_shape=shadow[1])
+                    sd = decide(sm, state)
+                    if sd.verdict == "same":
+                        b_guard, b_stage, b_os = None, None, None
+                        if stages is not None:
+                            so = stages.apply("same", sm, normalize_patch(img, is_punct), img, r.id,
+                                              r.id if p.exclude_self else None)
+                            if so.verdict == "unsure" and so.guard:
+                                b_guard, b_stage = so.guard, so.stage
+                        if open_set is not None and b_guard is None:
+                            _v, b_guard, _c, b_cands, b_os = open_set.settle("same", sd.char, sd.cov, sm.candidates,
+                                                                             norm, p.max_candidates)
+                            if b_guard is not None:
+                                cands, os_ev = b_cands, b_os
+                        if b_guard is None and sd.char in extra_partners:
+                            b_guard = "never_match"
+                        if b_guard is not None:
+                            verdict, guard, char, matched_id = "unsure", b_guard, None, None
+                            stage_ev = b_stage or stage_ev
                 recs.append(MatchRec(
                     id=r.id, slot=r.slot, sub=r.sub,
                     verdict=verdict, char=char, matched_id=matched_id,

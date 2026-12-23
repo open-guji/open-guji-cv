@@ -142,6 +142,8 @@ class MatchResult:
     #                               # 字 → 给出该字候选分的那条刻例实例 id（不进 to_dict；glyph_match 按最终候选次序写进 MatchRec.cand_ids）
     same_hits: tuple = ()           # same 档：全部判 same 的库条目 (id, cov, wmax)，cov 降序。只给
     #                               # Step5-a 挑「本书优先」用（借来的刻例降一档，共享方案 S6），不进 to_dict
+    near_shape_shadow: tuple | None = None  # (候选, 证据)：AI 判／来源已撤的刻例也算原型时近形决胜的胜局。
+    #                               # **只给 Step5-a 查拦截用，不能当放行依据**，不进 to_dict
 
     def to_dict(self) -> dict:
         return {"verdict": self.verdict, "char": self.char,
@@ -420,6 +422,18 @@ class GlyphMatcher:
             return dataclasses.replace(result, near_shape={"pair": list(pair), "winner": None,
                                                            "reason": why})
         trusted = getattr(self, "trusted_ids", None)
+        out = self._near_shape_with(result, norm, feat, excl, pair, trusted)
+        block = getattr(self, "block_ids", None)
+        if trusted is not None and block is not None and block != trusted:
+            shadow = self._near_shape_with(result, norm, feat, excl, pair, block)
+            if (shadow.near_shape or {}).get("winner") is not None and shadow.near_shape != out.near_shape:
+                out = dataclasses.replace(out, near_shape_shadow=(shadow.candidates, shadow.near_shape))
+        return out
+
+    def _near_shape_with(self, result: "MatchResult", norm: np.ndarray, feat: np.ndarray,
+                         excl: set[int], pair, trusted) -> "MatchResult":
+        """用 `trusted` 里的刻例建原型跑一次决胜。"""
+        cfg = self.near_shape
         F = getattr(self, "_F", None)
         if F is None or F.shape[0] != len(self._feats):
             F = np.asarray(self._feats)
