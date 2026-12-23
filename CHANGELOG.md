@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（CV0 12-23，开关清理第一批；**指纹变更：无；产物不变，已登 code_equiv**）：`block_detect` 23 个全库 25 册没人改过的字段收成模块常量（`banxin_pick=grid` 分支删；`rectify`／`rectify_splits`／`frame_snap` 固定开），登退役键表。留 `banxin`、`banxin_max`。
+
 - PATCH（CV0 12-23，开关清理；**指纹变更：无**）：新增退役键表 `core/retired_params.py`：删掉的开关固定原值后，写同值的配置照读、写别值报错，`params_hash`／`param_parts` 按登记值补回退役键，逐位不变；读配置三处（合层、pipeline、页级开关表）都过校验。`scripts/retired_check.py` 逐册核对。表此刻为空时产物、指纹与旧版一致。
 
 - PATCH（CV3 12-23；**指纹变更：无**——`glyph_candidate_late`／`glyph_final` 缺省关）：按需 3c 支持备选切法列：定字挑中的备选列（`PageAdmit.alt_cols`）里同规则触发的格进 `trigger.alt_ids`，用 `with_alt` 备选字块算 3c 写进 `PageCand.alt_columns`，`glyph_final` 对这些格用同一 `merge_cell` 重合；预检不再因 `row_segment.alt_cut` 拒按需 3c（该提示曾写成「警告」实为拒绝，12-23 先改成「拒绝」再随本条去掉）。单测用假上下文，没有真换备选列的册验过，两臂逐格对比待全上古文 008／020 换包（退出条件，期限 2027-01-06）。
