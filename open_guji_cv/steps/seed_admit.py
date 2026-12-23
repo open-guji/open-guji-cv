@@ -493,8 +493,10 @@ class SeedAdmitStep(Step):
         origins = _origins_for(str(p.db_path), mids) if mids else {}
         ar = dict(p.admit_rules or {})
         kw = {"no_level": str(ar.get("ref_only_form.no_level", "hold"))}
-        if ar.get("ref_only_form.tie_gap") is not None:
-            kw["tie_gap"] = float(ar["ref_only_form.tie_gap"])
+        if ar.get("ref_only_form.gap_weights") is not None:
+            kw["weights"] = tuple((float(a), float(b)) for a, b in ar["ref_only_form.gap_weights"])
+        if ar.get("ref_only_form.min_weight") is not None:
+            kw["min_weight"] = float(ar["ref_only_form.min_weight"])
         n = _score.traced("ref_only_form", ref_only_form_pass)(res, align, gm, origins, **kw)
         if n:
             ctx.log(f"seed_admit p{page}: 整理本不能单独证明字形（ref_only_form）{n} 格送审")

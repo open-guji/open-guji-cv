@@ -171,6 +171,12 @@ def test_ref_only_form_no_level_and_probe(monkeypatch):
         return recs
     a = run(no_level="hold")
     assert [r.admit for r in a] == [False, True] and a[0].evidence["ref_only_form"]["why"] == "no_level"
-    assert a[1].evidence["ref_only_probe"] == {"why": "lib_tie", "gap": 0.007, "ref": "擊"}
-    b = run(tie_gap=0.01, no_level="pass")
+    assert a[1].evidence["ref_only_probe"] == {"why": "lib_tie", "gap": 0.007, "band": "0.005-0.02", "w": 0.4}
+    b = run(min_weight=0.5, no_level="pass")
     assert [r.admit for r in b] == [True, False] and b[0].evidence["ref_only_probe"]["why"] == "no_level"
+
+
+def test_gap_weight_bands():
+    from open_guji_cv.steps.admit_risks import gap_band, gap_weight
+    assert [gap_weight(g) for g in (0.001, 0.005, 0.019, 0.02, 0.029, 0.03, None)] == [0, 0.4, 0.4, 0.8, 0.8, 1, 1]
+    assert [gap_band(g) for g in (0.001, 0.01, 0.025, 0.2)] == ["<0.005", "0.005-0.02", "0.02-0.03", ">=0.03"]
