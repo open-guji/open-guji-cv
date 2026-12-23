@@ -82,6 +82,10 @@ def load(rel: str | None, book_id: str, ws: Path | None = None) -> dict[str, dic
         step, kv = r.get("step"), r.get("set")
         if not step or not isinstance(kv, dict) or not kv:
             raise ValueError(f"{p} 第 {ln} 行要有 step 和非空 set：{line[:120]}")
+        from .retired_params import check_layer
+        kv = (check_layer({str(step): kv}, f"{p.name} 第 {ln} 行") or {}).get(str(step)) or {}
+        if not kv:          # 只写了退役键的登记值：这行没有要叠的参数了
+            continue
         pages = r.get("pages", r.get("page"))
         if pages in (None, [], ""):
             raise ValueError(f"{p} 第 {ln} 行没有 pages")
