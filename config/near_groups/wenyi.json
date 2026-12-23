@@ -82,6 +82,17 @@
    "human_page": false,
    "uncertain": "human",
    "why": "sheldon 12-14：冑胄算混用字，只按文意判、AI 不看图；人名地名里的仍留人审（in_name 闸）。属注册组 xjz（43 字的杂组）的一部分"
+  },
+  "p:天夭": {
+   "chars": [
+    "天",
+    "夭"
+   ],
+   "wenyi_kind": "mixed",
+   "layer": "global",
+   "human_page": false,
+   "uncertain": "human",
+   "why": "sheldon 12-23：「千干、夭天这种非常像的，可以按混用字组来处理（完全不按字形分，直接按文义区分）」；所有书通用，只按文意判；人名地名里只有文意一路时仍留人审（in_name 闸）"
   }
  },
  "overrides": [
