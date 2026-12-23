@@ -98,9 +98,11 @@ def _book_rows(c: sqlite3.Connection) -> list[tuple]:
 
 
 def _prov_class(p: str | None) -> str:
-    """来路归类：human_stale_* 这类历史标记并回 human。"""
+    """来路归类：human_stale_* 这类历史标记并回 human；human_revoked_*（撤库只改来路、行留着，GM4 12-23）不是人裁，归 revoked。"""
     if not p:
         return "unknown"
+    if p.startswith("human_revoked"):
+        return "revoked"
     return "human" if p.startswith("human") else p
 
 
@@ -730,7 +732,7 @@ def crosscheck(db_path: str | Path, *, book: str | None = None, drift: bool = Fa
             if book and not cell.startswith(f"{book}:"):
                 continue
             n_lib += 1
-            human = (prov or "").startswith("human")
+            human = _prov_class(prov) == "human"
             base = {"instance_id": iid, "cell": cell, "char": ch, "provenance": prov, "admitted_at": at,
                     "v1_guess": iid in v1 and iid not in v1_map}
             x = excl.get(cell)
