@@ -97,7 +97,7 @@ from pydantic import BaseModel, Field, model_serializer, model_validator
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
-from ..clustering.glyph_fp import is_ai_evidence, not_ai_sql
+from ..clustering.glyph_fp import not_ai_sql, unhuman_ids
 from ..products.alt_id import carry_alt_id
 from ..products.kinds.chars import PageChars
 from ..clustering.match import MatchTimeout
@@ -485,22 +485,24 @@ def human_confirmed_counts(db_path: str, scope: str = "human") -> dict[str, int]
         from ..clustering.glyph_db import _vision_confirmed
         try:
             with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
-                for ch, prov, ev in c.execute(
-                        "SELECT i.label, a.provenance, a.evidence FROM admissions a "
+                gone = unhuman_ids(c)
+                for iid, ch, prov, ev in c.execute(
+                        "SELECT a.instance_id, i.label, a.provenance, a.evidence FROM admissions a "
                         "JOIN instances i ON i.instance_id = a.instance_id WHERE i.label IS NOT NULL"):
-                    if scope == "all" or (prov == "human" and not is_ai_evidence(ev)) or (prov == "auto" and _vision_confirmed(ev)):
+                    if scope == "all" or (prov == "human" and str(iid) not in gone) or (prov == "auto" and _vision_confirmed(ev)):
                         out[str(ch)] = out.get(str(ch), 0) + 1
         except Exception:
             return {}
         return out
     try:
         with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
-            for ch, n in c.execute(
-                    "SELECT i.label, COUNT(*) FROM admissions a "
+            gone = unhuman_ids(c)
+            for iid, ch in c.execute(
+                    "SELECT a.instance_id, i.label FROM admissions a "
                     "JOIN instances i ON i.instance_id = a.instance_id "
-                    "WHERE a.provenance = 'human' AND i.label IS NOT NULL" + not_ai_sql("a.evidence")
-                    + " GROUP BY i.label"):
-                out[str(ch)] = int(n or 0)
+                    "WHERE a.provenance = 'human' AND i.label IS NOT NULL"):
+                if str(iid) not in gone:
+                    out[str(ch)] = out.get(str(ch), 0) + 1
     except Exception:
         return {}
     return out

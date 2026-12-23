@@ -24,7 +24,7 @@ import cv2
 import numpy as np
 
 from .canonical import encode_png, to_canonical
-from .glyph_fp import is_ai_evidence
+from .glyph_fp import is_ai_evidence, is_revoked_evidence, revoked_events
 from .features import DEFAULT_FEATURE, get_feature
 from .normalize import normalize_patch, skeletonize
 from .verify import verify_pair
@@ -1162,8 +1162,10 @@ def rebuild_from_store(store_dir: str | Path, db_path: str | Path,
             if not (st / "admissions.jsonl").exists():
                 raise ValueError(f"借库 {st} 要求 scope={scope}，但没有 admissions.jsonl，分不出人裁")
             lend_ids = set()
+            revoked = revoked_events()      # 只认得本工作区记的撤销；来源书自己的撤销记档没带过来（待 manager）
             for r in read(st / "admissions.jsonl"):
-                if r.get("provenance") == "human" and not is_ai_evidence(r.get("evidence")):
+                if r.get("provenance") == "human" and not is_ai_evidence(r.get("evidence")) \
+                        and not is_revoked_evidence(r.get("evidence"), revoked):
                     lend_ids.add(r["instance_id"])
                 elif scope == "human+auto" and r.get("provenance") == "auto" and _vision_confirmed(r.get("evidence")):
                     lend_ids.add(r["instance_id"])

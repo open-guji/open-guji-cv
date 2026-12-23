@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 from pathlib import Path
 
@@ -61,6 +62,41 @@ def _ro(path: str | Path):
     return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
 
 
+def revoked_events() -> frozenset[str]:
+    """本工作区已作废（u_void）或钉已删的事件 id，口径同定字侧（`seed_admit_prep`）；`GUJI_VOIDS=0` 关，没有工作区就是空。"""
+    if os.environ.get("GUJI_VOIDS", "").strip().lower() in ("0", "false", "no", "off"):
+        return frozenset()
+    try:
+        from ..core.workspace import feedback_root
+        from ..feedback.bindings import removed_pin_events, voided_event_ids
+        root = feedback_root()
+        return voided_event_ids(root) | removed_pin_events(root)
+    except Exception:  # noqa: BLE001  没有工作区（单测等）就不过滤
+        return frozenset()
+
+
+def is_revoked_evidence(evidence, revoked) -> bool:
+    if not revoked:
+        return False
+    if isinstance(evidence, str):
+        try:
+            evidence = json.loads(evidence)
+        except ValueError:
+            return False
+    return isinstance(evidence, dict) and str(evidence.get("event") or "") in revoked
+
+
+def unhuman_ids(conn, revoked: frozenset | None = None) -> frozenset[str]:
+    """来路记 human、但不该当人裁的刻例 id：AI 判的（A8），或写它的事件已作废／钉已删。
+    只看来路标记（`label_status`／`provenance`）的识字侧读口拿它再滤一道。"""
+    revoked = revoked_events() if revoked is None else revoked
+    try:
+        rows = conn.execute("SELECT instance_id, evidence FROM admissions WHERE provenance = 'human'").fetchall()
+    except sqlite3.Error:
+        return frozenset()
+    return frozenset(str(i) for i, ev in rows if is_ai_evidence(ev) or is_revoked_evidence(ev, revoked))
+
+
 def _digest(rows) -> str:
     h = hashlib.sha256()
     for r in rows:
@@ -76,7 +112,8 @@ def human_shapes_fingerprint(path: str | Path) -> str:
         return "nodb"
     try:
         with _ro(p) as c:
-            rows = sorted(set(c.execute(HUMAN_SQL).fetchall()))
+            gone = unhuman_ids(c)          # 来源事件撤了的刻例也算掉（指纹随撤销变）；没有撤销时与以前同
+            rows = sorted(r for r in set(c.execute(HUMAN_SQL).fetchall()) if r[0] not in gone)
     except sqlite3.Error:
         return "unreadable"
     return f"h1:{len(rows)}:{_digest(rows)}"
