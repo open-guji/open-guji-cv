@@ -169,6 +169,13 @@ def prepare_verdicts(ctx, page, *, self):
         # 「来源被撤只剩一份证据」CV4 12-22；放行字＝被撤字、或之后另有人裁的不拦）
         _revoked_rv = {**revoked_event_cells(ctx.book.id, _revoked), **revoked_lib_cells(p.db_path, frozenset(_revoked)),
                        **{k: {"char": _shapes_before.get(k), "event": _lib_ev.get(k), "revoked": True} for k in _gone}}
+        # 库键的册名段是旧写法（脉经 `01:…`），而下游按现格号（`1:…`）查：同册的换成现册名，否则 01–06 的撤库刻例对不上格（2026-12-23）
+        from ..core.volume_alias import alias_map as _alias_map, key_to_book as _key_to_book
+        try:
+            _am = _alias_map(None)
+        except (OSError, ValueError):
+            _am = {}
+        _revoked_rv = {(_key_to_book(k, ctx.book.id, _am) or k): v for k, v in _revoked_rv.items()}
         if _gone:
             _log.info("revoked_library: p%s 库人裁刻例的来源事件已作废／钉已删 %d 格，不当人裁：%s", page, len(_gone), _gone[:8])
     if human_shapes:

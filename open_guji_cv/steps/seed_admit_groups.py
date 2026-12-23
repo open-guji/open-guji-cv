@@ -1211,10 +1211,15 @@ def _lib_cell_sims(ctx, page: int, db_path: str, shapes: dict, origin: dict) -> 
     from ..clustering.verify import verify_pair_elastic
     _SC = _C
 
+    from ..core.volume_alias import alias_map, same_volume
+    try:
+        _amap = alias_map(None)
+    except (OSError, ValueError):
+        _amap = {}
     todo: list[tuple[str, str, int, str, str]] = []
     for nk in shapes:
         kp = _lib_key_parts(nk)
-        if kp is None or kp[1] != page or kp[0] != str(ctx.book.id):
+        if kp is None or kp[1] != page or not same_volume(kp[0], str(ctx.book.id), _amap):
             continue                         # 别册的刻例（借库、同工作区别的册）本册不用，不核
         todo.append((nk, origin.get(nk, nk), kp[2], kp[3], kp[4]))
     if not todo:

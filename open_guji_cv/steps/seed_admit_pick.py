@@ -368,8 +368,18 @@ def _iron_decide(book, page: int, col: int, r, iron_ctx, scale: float,
                               else cv_imread(str(pth), cv2.IMREAD_GRAYSCALE, strict=True))
         return raw_cache[cid]
 
+    _am: dict = {}
+
     def ex_raws(ch: str):
-        ids = [i for i in human_ids.get(ch, []) if i != r.id]
+        if "m" not in _am:
+            from ..core.volume_alias import alias_map
+            try:
+                _am["m"] = alias_map(None)
+            except (OSError, ValueError):
+                _am["m"] = {}
+        from ..core.volume_alias import same_cell_key
+        # 库键册名段是旧写法（01），r.id 是现册名（1）：按同册比，别把本格自己的刻例当成别格的人裁（2026-12-23）
+        ids = [i for i in human_ids.get(ch, []) if not same_cell_key(i, r.id, _am["m"])]
         return [x for i in ids[:8] if (x := raw_of(i)) is not None]
 
     winner, _top, _second, _why, _disc = iron_with_disc(

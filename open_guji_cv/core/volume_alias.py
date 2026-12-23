@@ -195,3 +195,51 @@ def fold_volume(name: str, names) -> tuple[str, str]:
         if len(hit) > 1:
             return name, "ambiguous"
     return name, "unknown"
+
+
+def canon_volume(name: str, amap: dict[str, str] | None = None) -> str:
+    """册名的规范写法，只用来**比较**（不用来写出）：旧名先按 `amap` 换新名，纯数字再去前导零（`01`→`1`）。
+    带字母的（`vol01`、`2a`）不按数值合并；`amap` 缺省不换名。"""
+    n = str(name)
+    if amap and n in amap:
+        n = str(amap[n])
+    return str(int(n)) if n.isdigit() else n
+
+
+def same_volume(a: str, b: str, amap: dict[str, str] | None = None) -> bool:
+    """两个册名是同一册：写法相同，或按册旧名表（`amap`）换名、纯数字按数值认后相同。
+
+    字形库实例 id 里的册名不改（`v2:01:…`），册现名已经是 `1`：凡拿库键的册名段和本册比的地方都走这里，
+    不许 `==`／`!=`／`startswith(book + ":")` 比字面（2026-12-23，脉经 01–06 刻例按字面比对不上现册名 1–6，旧图旧标防护失效）。"""
+    return str(a) == str(b) or canon_volume(a, amap) == canon_volume(b, amap)
+
+
+def key_to_book(key: str, book: str, amap: dict[str, str] | None = None) -> str | None:
+    """`册:页:列:格…` 形的键，册名段与 `book` 同册 → 册名段换成 `book` 的键；不是本册（含认不出）→ None。
+    `v2:`／`v1:` 前缀原样保留。"""
+    k = str(key)
+    pre = ""
+    for ns in INSTANCE_NS:
+        if k.startswith(ns + ":"):
+            pre, k = ns + ":", k[len(ns) + 1:]
+            break
+    head, sep, rest = k.partition(":")
+    if not sep or not same_volume(head, book, amap):
+        return None
+    return f"{pre}{book}:{rest}"
+
+
+def same_cell_key(a: str, b: str, amap: dict[str, str] | None = None) -> bool:
+    """两个字位键（`册:页:列:格`，可带 `v2:`）指同一格：册名段按 `same_volume`，其余逐字相同。"""
+    def split(k: str):
+        k = str(k)
+        for ns in INSTANCE_NS:
+            if k.startswith(ns + ":"):
+                k = k[len(ns) + 1:]
+                break
+        head, _, rest = k.partition(":")
+        return head, rest
+    ha, ra = split(a)
+    hb, rb = split(b)
+    return ra == rb and same_volume(ha, hb, amap)
+

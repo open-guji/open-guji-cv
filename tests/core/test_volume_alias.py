@@ -105,3 +105,24 @@ def test_resolve_volume_order():
     assert resolve_volume("vol02", books) == (None, "")
     assert resolve_volume("102", books) == (None, "")
     assert resolve_volume("2", {"02": [], "1": None}) == ("02", "number")
+
+
+# ── 库键册名段与本册比：同册判据（2026-12-23，脉经库键 01:…、现册名 1）──
+def test_same_volume_number_alias_and_letters():
+    from open_guji_cv.core.volume_alias import same_volume
+    assert same_volume("01", "1") and same_volume("1", "01") and same_volume("002", "2")
+    assert not same_volume("01", "10") and not same_volume("1", "11")
+    assert same_volume("vol01", "vol01") and not same_volume("vol01", "01")        # 非纯数字不按数值合并
+    assert same_volume("vol01", "01", {"vol01": "01"})                              # 旧名表照认
+    assert not same_volume("2a", "2") and not same_volume("", "1")
+
+
+def test_key_to_book_and_same_cell_key():
+    from open_guji_cv.core.volume_alias import key_to_book, same_cell_key
+    assert key_to_book("01:5:1:2", "1") == "1:5:1:2"
+    assert key_to_book("v2:01:5:1:2", "1") == "v2:1:5:1:2"
+    assert key_to_book("10:5:1:2", "1") is None and key_to_book("vol01:5:1:2", "1") is None
+    assert key_to_book("vol01:5:1:2", "1", {"vol01": "1"}) == "1:5:1:2"
+    assert key_to_book("garbage", "1") is None
+    assert same_cell_key("01:5:1:2", "1:5:1:2") and same_cell_key("v2:01:5:1:2", "1:5:1:2")
+    assert not same_cell_key("01:5:1:2", "1:5:1:3") and not same_cell_key("01:5:1:2", "10:5:1:2")

@@ -203,3 +203,13 @@ def test_user_relabel_conflicts_respects_codepoint_table():
     v2 = {"01:5:1:1": {"char": "𨼆", "new": "隠", "via": "relabel", "event": "e", "ts": "t"},
           "01:5:1:2": {"char": "嵗", "new": "歲", "via": "relabel", "event": "e", "ts": "t"}}
     assert set(user_relabel_conflicts(v2, {}, {}, 5, lambda c: sem2(c, c))) == {"01:5:1:1", "01:5:1:2"}
+
+
+def test_old_volume_spelling_is_same_book(tmp_path, monkeypatch):
+    # 脉经：库键 `01:…`（旧册名），现册名 `1`：按同册核；`10:…` 是别册不核（2026-12-23）
+    db = _db(tmp_path, {"v2:01:5:1:1": _glyph("A"), "v2:10:5:1:1": _glyph("A")})
+    monkeypatch.setattr(C, "_page_patch", lambda src, page, col, slot, sub: _glyph("B"))
+    ctx = SimpleNamespace(book=SimpleNamespace(id="1"))
+    sims = _lib_cell_sims(ctx, 5, db, {"01:5:1:1": "甲", "10:5:1:1": "乙"}, {})
+    assert set(sims) == {"01:5:1:1"}
+    assert sims["01:5:1:1"] < 0.9

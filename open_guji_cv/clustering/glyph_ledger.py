@@ -700,7 +700,12 @@ def crosscheck(db_path: str | Path, *, book: str | None = None, drift: bool = Fa
     返回 `{"n_lib": 库里非字体来源的刻例数（给了 book 就只数这本书的）, "findings": [...],
     "counts": Counter, "drift_missing": --drift 时缓存里找不到字块图的条数（None 表示没跑 --drift）}`。
     """
+    from ..core.volume_alias import alias_map, key_to_book
     from ..core.workspace import exclusions_path, feedback_root, products_root
+    try:
+        _amap = alias_map(None)
+    except (OSError, ValueError):
+        _amap = {}
 
     c = connect_ro(db_path)
     try:
@@ -729,7 +734,7 @@ def crosscheck(db_path: str | Path, *, book: str | None = None, drift: bool = Fa
             cell = _cell_of(iid, v1, v1_map)
             if not cell:
                 continue
-            if book and not cell.startswith(f"{book}:"):
+            if book and key_to_book(cell, book, _amap) is None:
                 continue
             n_lib += 1
             human = _prov_class(prov) == "human"
@@ -776,7 +781,7 @@ def crosscheck(db_path: str | Path, *, book: str | None = None, drift: bool = Fa
                 cell = _cell_of(iid, v1, v1_map)
                 if not cell or iid in v1:
                     continue
-                if book and not cell.startswith(f"{book}:"):
+                if book and key_to_book(cell, book, _amap) is None:
                     continue
                 b, pg, col, slot = cell.split(":")
                 from ..utils.cellkey import split_slot
