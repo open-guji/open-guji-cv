@@ -40,7 +40,9 @@ _PATCH_KEY_RE = re.compile(r"^p(\d{4})c(\d{2,6})s(-?\d+)(" + SUB_RE + r")$")
 
 #: 步开了 `alt_columns` 时备选列有自己产物的种类（产物对象带 `alt_columns`／`with_alt`）
 ALT_OWN_KINDS = frozenset({"context_decision", "glyph_near", "glyph_candidate", "cell_traits", "glyph_analyzer",
-                           "cell_state", "group_decision"})
+                           "cell_state", "group_decision",
+                           # 按需 3c（CV4 12-23，CV0 定转正条件之一）：不列在这里，备选列读到的是主切法同号 id 的记录（读错格，不报错）
+                           "glyph_candidate_late", "glyph_final"})
 #: 换成 `with_alt` 视图的产物种类
 VIEW_KINDS = frozenset({"glyph_match", "char_index", "cells"})
 #: 只对主切法跑过、改用备选切法的列要丢掉的产物种类

@@ -537,6 +537,10 @@ def _patch_renderer(book: str, store, cache):
     return render
 
 
+#: 公开名（manager 经 manager_api 取；GM2 12-23：缓存没有的字块现切，供 glyphdb_admit 退路）
+patch_renderer = _patch_renderer
+
+
 def _migrated_prev_anchor(ev, backfill: dict) -> dict | None:
     """`backfill:migrated` 补锚的「上一版锚」：事件 `target.anchor.migrated_from.id` 那条事件在补锚档里的框。
 

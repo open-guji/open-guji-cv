@@ -6,6 +6,8 @@
 - PATCH（CV4 12-23，删开关第一批：decide_gate；**指纹变更：仅 decide_gate 自己（只检测、无 Step 读它；已登 code_equiv：三国志01 11 页 char_decide＋decide_gate 逐字节同），产物不变**）：`DecideGateParams` 删 `shift_run_min`／`unanchored_min`／`rare_freq_max`／`partner_freq_min`（原值 3／3／5／20 改模块常量）、`check_group`（缺省关，G9 `group_without_4d` 检测连同 `gate_bench --group` 一并删）、`check_invariants`（缺省开，恒开）；六个键进 `RETIRED`，册里写原值照读、写别值报错，params_hash 全库 972 册 28113 步次 0 差（`scripts/retired_check.py`）。
 
 - PATCH（CV0 12-23，开关清理；**指纹变更：无**）：新增退役键表 `core/retired_params.py`：删掉的开关固定原值后，写同值的配置照读、写别值报错，`params_hash`／`param_parts` 按登记值补回退役键，逐位不变；读配置三处（合层、pipeline、页级开关表）都过校验。`scripts/retired_check.py` 逐册核对。表此刻为空时产物、指纹与旧版一致。
+- PATCH（CV0 12-23；**指纹变更：无**，只报不改过闸结果）：页表版本闸丢掉、又没有别的行顶着的人裁不再不吭声。新模块 `core/dropped_rulings.py`；`guji-cv pipeline` 收尾打 `⚠ [dropped_rulings]`，跑批报告 `to_dict()["dropped_rulings"]`＝`{count, items}`（仅非空时出现），给出口质检看。
+- PATCH（CV4 12-23，3c 按需触发转正前置，CV0 定；**指纹变更：table_pre 起过期（代码哈希），只影响手动跑过 table_pre 的试点册（table_pre 不在任何缺省管线）；其余步指纹不变**）：①`table_pre` 按需 3c 的书（`glyph_candidate_late.enabled`）改读 `glyph_candidate_late`（c3）＋`glyph_final`（候选与分）；缺任一产物、或触发集合里的格没有 3c 记录，直接 ValueError，不再静默把 `glyph_candidate` 读不到当成「3c 首位≠收尾」给每个表格格打 C2；没触发的格 `c3={"ch": None, "not_triggered": True}`，不打 C2，`pass_v3`／`pass_v4` 一律 False；全格 3c 的书缺 `glyph_candidate` 同样报错。②`products/alt_view.ALT_OWN_KINDS` 加 `glyph_candidate_late`、`glyph_final`（备选列将来读到的是备选版，不是主切法同号 id 的记录；眼下没有备选列消费者，行为不变）。测试：tests/decide/test_table_pre.py 加 3 条、tests/products/test_alt_columns_read.py 加 1 条。
 
 - PATCH（CV3 12-23；**指纹变更：无**——`glyph_candidate_late`／`glyph_final` 缺省关）：按需 3c 支持备选切法列：定字挑中的备选列（`PageAdmit.alt_cols`）里同规则触发的格进 `trigger.alt_ids`，用 `with_alt` 备选字块算 3c 写进 `PageCand.alt_columns`，`glyph_final` 对这些格用同一 `merge_cell` 重合；预检不再因 `row_segment.alt_cut` 拒按需 3c（该提示曾写成「警告」实为拒绝，12-23 先改成「拒绝」再随本条去掉）。单测用假上下文，没有真换备选列的册验过，两臂逐格对比待全上古文 008／020 换包（退出条件，期限 2027-01-06）。
 
@@ -127,6 +129,8 @@
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
+
+- PATCH（12-23，用户定；**指纹变更：无**，`wenyi.json` 不进任何 Step 指纹）：混用字组登记表加 `p:天夭`（mixed、global）：天、夭刻形太像，所有书只按文意判，不按字形分。`handling.json` 没动，3b 仍出证据。
 
 - PATCH（CV0 12-23，总管定）：`border_detect.bottom_bar_reslope` 改回**缺省关**、关时不进参数 dump（与 v0.12.16 同口径）。A21 查出 v0.12.17 缺省开时全上古文 001（去 p34 后 175 页）有 5 页 12 列的末字被切：p23 列 2/3/4/9、p29 列 3/8/9、p32 列 3/4/6、p36 列 13、p38 列 2，原因是下框上提压进末字；汉书13、脉经5 0 页变。丢正文不留在缺省里，确有好处的书在书层或按页写 true（全上古文 page_switches 已有 4 页显式开，005:30 的显式关现为冗余）。**指纹变更：border_detect 起过期**（代码哈希变；用 v0.12.17 切过的册重切时 border_detect 起重算）。
 
