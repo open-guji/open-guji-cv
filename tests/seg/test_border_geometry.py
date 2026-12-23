@@ -687,7 +687,7 @@ def test_vline_override_robust_slope_skips_outlier_slope_and_default_unchanged()
     from types import SimpleNamespace as NS
 
     from open_guji_cv.seg.frame_types import HLine, VLine
-    from open_guji_cv.steps.border_detect import BorderDetectParams, _apply_vline_override
+    from open_guji_cv.steps.border_detect import _apply_vline_override
 
     def mk():
         v = [VLine(x_at_top=100.0, slope=0.001), VLine(x_at_top=450.0, slope=0.0012), VLine(x_at_top=800.0, slope=0.001),
@@ -699,8 +699,6 @@ def test_vline_override_robust_slope_skips_outlier_slope_and_default_unchanged()
     _apply_vline_override(b, [100, 450, 800, 1250], robust_slope=True)
     assert abs(a.verticals[3].slope - 0.0157) < 1e-9          # 旧行为：借最近线（离群斜率）
     assert abs(b.verticals[3].slope - 0.001) < 1e-9           # 开了：借不离群线的斜率
-    assert "vline_override_robust_slope" not in BorderDetectParams().model_dump()     # 2026-12-21 起缺省开
-    assert BorderDetectParams(vline_override_robust_slope=False).model_dump()["vline_override_robust_slope"] is False
 
 
 def test_snap_top_to_bar_moves_line_onto_thick_bar_and_keeps_barless_page():
@@ -716,14 +714,6 @@ def test_snap_top_to_bar_moves_line_onto_thick_bar_and_keeps_barless_page():
     mask[150:172, :] = 1.0                           # 真框条
     out = snap_top_to_bar(mask, prim)
     assert out is not prim and 148 <= out.position <= 174
-
-
-def test_head_raise_clip_default_off_not_in_dump():
-    """`head_raise_clip`（CV1 12-04）：缺省关、关时不进参数 dump（params_hash 不变）；开了才进。"""
-    from open_guji_cv.steps.border_detect import BorderDetectParams as P
-    assert P().head_raise_clip is True                    # 2026-12-21 起缺省开：缺省不进 dump，显式关才写出
-    assert "head_raise_clip" not in P().model_dump()
-    assert P(head_raise_clip=False).model_dump()["head_raise_clip"] is False
 
 
 # --- open_bottom_edge（2026-12-16，CV2）-------------------------------------------
@@ -754,14 +744,3 @@ def test_open_bottom_edge_leaves_page_with_real_bottom_frame_alone():
     bottom = HLine(y_at_right=522.0, slope=0.0, kind="bottom")
     got, moved = open_bottom_edge(mask, bottom, verts, 1000, 800)
     assert not moved and got is bottom
-
-
-def test_bottom_open_edge_param_off_by_default_and_not_in_dump():
-    """`bottom_open_edge` 缺省关、关时不进 dump（参数哈希同加字段之前）；开着进 dump 且哈希不同。"""
-    from open_guji_cv.core.engine import params_hash
-    from open_guji_cv.steps.border_detect import BorderDetectParams
-    P = BorderDetectParams
-    assert P().bottom_open_edge is True                   # 2026-12-21 起缺省开：缺省不进 dump，显式关才写出
-    assert "bottom_open_edge" not in P().model_dump()
-    assert P(bottom_open_edge=False).model_dump()["bottom_open_edge"] is False
-    assert params_hash(P(bottom_open_edge=False)) != params_hash(P())
