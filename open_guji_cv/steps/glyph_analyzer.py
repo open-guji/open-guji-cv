@@ -73,27 +73,16 @@ from ..products.kinds.read import ColumnFinal, FinalCand, FinalRec, PageFinal
 MODEL = "glyph-analyzer/1"
 
 
+#: 开关清理 12-23（CV3）：下面这些原是 `GlyphAnalyzerParams` 字段，全库 1,365 册没有一册改过，固定为现值。
+#: 退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+TOPK = 5   # 3a 候选列几个进 cands
+# oog_norm（连组外一起归一，P4，Sheldon 11-28 定缺省开）、alt_columns（备选切法列也出汇总，12-21 缺省开）、cand_src（候选来源与库刻例数，
+# 12-06 起，只加证据不改 p 与次序）固定为开；carve（刻形伙伴表名，全库无册设，空＝不并候选）固定为空，分支已去掉。
+
+
 class GlyphAnalyzerParams(BaseModel):
     enabled: bool = True
-    """开不开收尾（书级）。缺省关。"""
-    topk: int = 5
-    """3a 候选列几个进 cands。"""
-    oog_norm: bool = True
-    """连组外一起归一（P4，Sheldon 11-28 定缺省开，书级可写 false 关）：校准表带 `in_rate`（拟合册上真字落在表能分的字里的比例，
-    按 3a 首位在不在这些字里分 `r_top`／`r_off` 两档）时，组内各字的 p 乘对应那档，剩下的留给组外的字（不落到任何候选上）。
-    表里没有 `in_rate` 时 p 原样（11-28 中心库与 R2 上的校准表都还没有这个键）。"""
-
-    alt_columns: bool = True
-    """备选切法列也出汇总（2026-11-29；2026-12-21 起缺省开，Sheldon「开关缺省开」）：用 3a／3b／3c／3d 的备选版合成（前面各步的 `alt_columns` 也都要开，缺一就整列不出备选版，所以四个同步缺省开）。
-    上游 row_segment `alt_cut` 缺省关，没有备选列的书开了产物逐位不变；**缺省不进参数指纹，写 false 才进**。"""
-
-    cand_src: bool = True
-    """候选来源与库刻例数（2026-12-06，GM3 补候选需求单 R1/R2/R5）：开了每个候选写 `evidence.cand_src`（来源列表，字符串 `lib:名次`、`r5:名次`、
-    `ocr:名次`、`carve:<被伴字>`，一个字可以有多个来源）和 `evidence.n_ex`（该字当时在字形库里的刻例数）。**只加证据、不改 p、不改候选次序**；
-    `carve` 表名不空时再把「3a 候选／OCR 首位／3c 首位」的刻形伙伴并进 cands（排最后，p 为 None，来源 `carve:…`）。
-    2026-12-21 起缺省开（只加证据，不改 p 与次序；`carve` 为空就不并候选）；**缺省不进参数指纹，写 false 才进**。"""
-    carve: str = ""
-    """`config/carve_pairs/<名>.tsv` 的名字（按书配置，如全唐文）。非空且 `cand_src` 开时才并刻形伙伴；缺省空，只在写了时进参数指纹。"""
+    """开不开收尾（书级）。缺省开（2026-12-05 起）。"""
 
     fuse: str | None = None
     """统一概率打分表（`fuse-score/1`，`clustering/fuse_score.py`）的路径：相对路径先找数据目录（随中心库走）再找仓根。
@@ -114,17 +103,8 @@ class GlyphAnalyzerParams(BaseModel):
 
     @model_serializer(mode="wrap")
     def _drop_default(self, handler, info):
-        """缺省（开）的 `oog_norm` 不进 dump：没写它的书 `params_hash` 与加字段前逐位相同；只有书级写了 false 才进 dump。
-        缺省（关）的 `alt_columns` 同理不进 dump。"""
+        """没写 `fuse` 的书不进 dump 的键：`params_hash` 与加字段前逐位相同。"""
         d = handler(self)
-        if isinstance(d, dict) and self.oog_norm:
-            d.pop("oog_norm", None)
-        if isinstance(d, dict) and self.alt_columns:
-            d.pop("alt_columns", None)
-        if isinstance(d, dict) and self.cand_src:
-            d.pop("cand_src", None)
-        if isinstance(d, dict) and not self.carve:
-            d.pop("carve", None)
         if isinstance(d, dict) and not self.fuse:
             d.pop("fuse", None)
             d.pop("fuse_sha", None)
@@ -432,31 +412,24 @@ class GlyphAnalyzerStep(Step):
             from ..groups.near_methods._base import resolve_dir
             ftab = load_table(resolve_dir(p.fuse))
 
-        carve_map = None
-        lib_counts = None
-        if p.cand_src:
-            from ..groups.release_gate import carve_pairs
-            carve_map = carve_pairs(p.carve)
-            lib_counts = _lib_counts(ctx.params_for(STEPS["glyph_match"]))
-        cols = [ColumnFinal(col=cm.col, chars=[merge_cell(r, near_by.get(r.id), calibrators, p.topk, algo, cand_by.get(r.id),
-                                                          cand_src=p.cand_src, carve_map=carve_map, lib_counts=lib_counts,
+        from ..groups.release_gate import carve_pairs
+        carve_map = carve_pairs()
+        lib_counts = _lib_counts(ctx.params_for(STEPS["glyph_match"]))
+        cols = [ColumnFinal(col=cm.col, chars=[merge_cell(r, near_by.get(r.id), calibrators, TOPK, algo, cand_by.get(r.id),
+                                                          cand_src=True, carve_map=carve_map, lib_counts=lib_counts,
                                                           traits_rec=traits_by.get(r.id),
                                                           near_models=near.models if near is not None else None,
-                                                          vis_rec=vis_by.get(r.id), oog=p.oog_norm, fuse_table=ftab,
+                                                          vis_rec=vis_by.get(r.id), oog=True, fuse_table=ftab,
                                                           ocr_rec=ocr_by.get(r.id))
                                                for r in cm.chars])
                 for cm in match.columns]
-        alt = self._alt_cols(ctx, p, match, near, cand, traits, calibrators, algo, ftab) if (p.alt_columns and match.alt_columns) else []
+        alt = self._alt_cols(ctx, p, match, near, cand, traits, calibrators, algo, ftab) if match.alt_columns else []
         return {"glyph_analyzer": PageFinal(page=page, model=MODEL, columns=cols, alt_columns=alt, alt_ran=bool(alt))}
 
     @staticmethod
     def _alt_cols(ctx, p, match, near, cand, traits, calibrators, algo, ftab=None) -> list:
         """备选列：3a／3b／3c／3d 都取备选版（`with_alt`）再 `merge_cell`，不混主切法同 id 记录。
-        前面各步有产物（开着）的，它们自己的 `alt_columns` 参数也必须开，缺一就整页不出备选版（不退回读主切法）。
         3e 看图没有备选版（同号 id 的 vis 是主切法的），备选格不带 vis。"""
-        for step_id, prod in (("glyph_near", near), ("glyph_candidate", cand), ("cell_traits", traits)):
-            if prod is not None and not getattr(ctx.params_for(STEPS[step_id]), "alt_columns", True):
-                return []
         from ..products.alt_id import alt_groups, carry_alt_id
         out = []
         for aid, grp in alt_groups(match.alt_columns):               # 一列多份备选（`alt_k`）：每份各合一遍，各步都取同一份
@@ -470,9 +443,9 @@ class GlyphAnalyzerStep(Step):
                 if cm.col not in acols:
                     continue
                 got.append(ColumnFinal(col=cm.col, chars=[
-                    merge_cell(r, near_by.get(r.id), calibrators, p.topk, algo, cand_by.get(r.id),
+                    merge_cell(r, near_by.get(r.id), calibrators, TOPK, algo, cand_by.get(r.id),
                                traits_rec=traits_by.get(r.id), near_models=near.models if near is not None else None,
-                               vis_rec=None, oog=p.oog_norm, fuse_table=ftab)
+                               vis_rec=None, oog=True, fuse_table=ftab)
                     for r in cm.chars]))
             out += carry_alt_id(got, grp)
         return out
