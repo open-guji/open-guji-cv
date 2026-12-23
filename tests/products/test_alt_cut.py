@@ -360,6 +360,36 @@ def test_model_alt_picked_by_coord_lib_hits():
     assert _pick_alt_cols(*args, boxes(full), boxes(full), **kw) == [3]
 
 
+def test_model_alt_text_page_keeps_matched_ink_and_one_to_one():
+    """逐字对齐的页：已和整理本相合的有墨格不许漏（列尾「一」），没对上的框线渣照漏；现行一字一格全对上时，模型不许多出没对上的格。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, AlignRec, ColumnAdmit, PageAdmit, PageAlignRef
+    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols
+
+    def pick(main, alt, boxes=(None, None)):
+        """`main`／`alt`：每格的 align_op（None＝没对上）。"""
+        def adm(ops):
+            return PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[AdmitRec(id=f"b:1:3:{i}", slot=i) for i in range(1, len(ops) + 1)])])
+
+        def ref(ops):
+            return PageAlignRef(page=1, ref_kind="text", chars=[
+                AlignRec(id=f"b:1:3:{i}", col=3, slot=i, align_char="甲", align_op=op) for i, op in enumerate(ops, 1) if op])
+        tr = []
+        got = _pick_alt_cols([3], adm(main), adm(alt), ref(main), ref(alt), *boxes, model_cols={3: []}, trace=tr)
+        return got or tr[0][1]
+
+    def chars(n):
+        return NS(columns=[NS(col=3, chars=[NS(id=f"b:1:3:{i}", slot=i, sub=None, cell_type="char", ink_ratio=0.2,
+                                               bbox_page=[0, 50 * i, 50, 50 * i + 40]) for i in range(1, n + 1)])])
+    E, R = "equal", "replace"
+    assert pick([E, R, R, E], [E, E, R], (chars(4), chars(3))) == "model_dropped:b:1:3:4"
+    assert pick([E, R, R, None], [E, E, R], (chars(4), chars(3))) == [3]
+    assert pick([E, R, E], [E, E, None, E]) == "model_loose:b:1:3:3"        # 一字劈两格，别处碰巧多认对一个
+    assert pick([E, None, E], [E, E, None, E]) == [3]                       # 现行自己就有没对上的格，不受这道限制
+    assert pick([E, R, E], [E, E, E]) == [3]
+
+
 def test_model_alt_text_page_never_counts_coord():
     """不分行参照的页，备选那一列一个字都没对上时，也不改按坐标字数。"""
     from open_guji_cv.products.kinds.recog import PageAlignRef

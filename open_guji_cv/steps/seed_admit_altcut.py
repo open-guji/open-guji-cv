@@ -236,6 +236,19 @@ def _dropped_cells(chars_main, chars_alt, col: int) -> list[str]:
     return [i for i, y0, y1 in rows(chars_main) if 2 * sum(max(0.0, min(y1, b) - max(y0, a)) for a, b in spans) < y1 - y0]
 
 
+def _loose_cells(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt) -> list[str]:
+    """现行这一列每个字格都对上了整理本的一个字（一字一格，`equal`／`replace` 都算），模型那份反而有没对上的字格 → 那些格 id：
+    多出来的是劈开的字或版框线（全上古文 008:72:1 府劈两格、008:89:13 与 008:167:7 压着下版框），别处多认对一个字也不该换。
+    现行自己就有没对上的格时不管（那正是要换的列）。"""
+    def loose(adm, ref):
+        ok = {r.id for r in (getattr(ref, "chars", None) or []) if r.col == col and r.align_op in ("equal", "replace")}
+        c = adm.column(col)
+        ids = [r.id for r in (c.chars if c else []) if "excluded" not in r.evidence]
+        return ids, [i for i in ids if i not in ok]
+    ids, open_main = loose(main, ref_main)
+    return [] if not ids or open_main else loose(alt, ref_alt)[1]
+
+
 def _swallowed_cells(chars_main, chars_alt, col: int, hits: set[str]) -> list[str]:
     """模型把现行已和整理本相合的两个字格并进同一格的（现行格 id）：并掉一个对的字，别处多对一个就会打平，再按「格少的赢」换错
     （全上古文 020:155:12 列尾「者一」）。格框一半以上落在模型那一格里才算并进去。"""
@@ -587,7 +600,8 @@ def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, cha
     `model_cols` 里的列（模型切的备选）不走上面这些门槛，只按 `_model_col_wins` 裁，且不许在现行空白处出字格（`_on_blank`）、
     不许有没墨的字格（`_phantom_cells`）、
     人裁格一个都不许丢（`_human_lost`）。不许把现行已相合的两个字并成一格（`_swallowed_cells`）；
-    坐标对位的页还不许漏掉现行有墨的格（`_dropped_cells`）；
+    不许漏掉现行有墨的格（`_dropped_cells`：坐标对位的页一格都不许漏，逐字对齐的页管已和整理本相合的字）；
+    现行一字一格全对上时，不许多出没对上的格（`_loose_cells`）；
     `libs`＝主切法、备选两份的 glyph_match，只给这种页裁模型列用。
     `trace`（只给日志用，不影响结果）：传一个 list 就逐列追加 (列, 结局, 主遍待审, 备选遍待审)，结局是 pick／哪一道门槛拦下。"""
     tok = _SKIP_HELD.set(bool(skip_held))
@@ -612,8 +626,16 @@ def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_a
             why = "pick:model" if win else "model_ref"
             if win and (bad := model_cols[col] or _phantom_cells(chars_alt, col)):
                 win, why = False, f"model_phantom:{','.join(bad)}"
-            if win and _by_coord(ref_alt, col) and (bad := _dropped_cells(chars_main, chars_alt, col)):
-                win, why = False, f"model_dropped:{','.join(bad)}"    # 整理本没有的字，漏了也不扣分（后汉书 22:133:7 列首「如」）
+            if win and (bad := _dropped_cells(chars_main, chars_alt, col)):
+                # 坐标对位的页：整理本没有的字，漏了也不扣分（后汉书 22:133:7 列首「如」），漏一格就不换；
+                # 逐字对齐的页：现行多出的框线渣本来就该漏，只管已和整理本相合的字（全上古文 008:168:13 列尾「一」）
+                if not _by_coord(ref_alt, col):
+                    keep = _ref_hits(ref_main, col, None, False)
+                    bad = [i for i in bad if i in keep]
+                if bad:
+                    win, why = False, f"model_dropped:{','.join(bad)}"
+            if win and not _by_coord(ref_alt, col) and (bad := _loose_cells(main, alt, col, ref_main, ref_alt)):
+                win, why = False, f"model_loose:{','.join(bad)}"
             if win and (bad := _swallowed_cells(chars_main, chars_alt, col, _ref_hits(ref_main, col, libs[0], _by_coord(ref_alt, col)))):
                 win, why = False, f"model_swallowed:{','.join(bad)}"
             if win and (bad := _human_lost(main, alt, col, chars_main, chars_alt)):
