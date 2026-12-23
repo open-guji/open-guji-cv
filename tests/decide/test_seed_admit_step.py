@@ -159,13 +159,13 @@ def test_human_shapes_only_takes_v2_ids(tmp_path):
     conn.execute("INSERT INTO glyphs VALUES (1, '曾')")
     conn.execute("INSERT INTO glyphs VALUES (2, '三')")
     # v2 的：该收
-    conn.execute("INSERT INTO admissions VALUES ('v2:vol01:4:1:10', '曾', 'human', NULL)\")
+    conn.execute("INSERT INTO admissions VALUES ('v2:vol01:4:1:10', '曾', 'human', NULL)")
     conn.execute("INSERT INTO exemplars VALUES (1, 'v2:vol01:4:1:10')")
     # v1 的（无前缀）：绝不能收，它的 4:1:10 指的不是同一格
-    conn.execute("INSERT INTO admissions VALUES ('vol01:4:1:10', '三', 'human', NULL)\")
+    conn.execute("INSERT INTO admissions VALUES ('vol01:4:1:10', '三', 'human', NULL)")
     conn.execute("INSERT INTO exemplars VALUES (2, 'vol01:4:1:10')")
     # 非人裁的：不收
-    conn.execute("INSERT INTO admissions VALUES ('v2:vol01:9:9:9', '三', 'match', NULL)\")
+    conn.execute("INSERT INTO admissions VALUES ('v2:vol01:9:9:9', '三', 'match', NULL)")
     conn.execute("INSERT INTO exemplars VALUES (2, 'v2:vol01:9:9:9')")
     # AI 判的刻例（level=ai）来路是 human 也不当人裁（归类表 A8）
     conn.execute("INSERT INTO admissions VALUES ('v2:vol01:5:1:1', '三', 'human', '{\"level\":\"ai\"}')")
