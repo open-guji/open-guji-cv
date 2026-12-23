@@ -51,14 +51,16 @@ def _pairs() -> tuple[frozenset, frozenset]:
 
 #: 库首位与次选（登记异体）分差小于这个数，库首位不单独作证（康熙03 為/爲 6 格 0.001～0.004；iron_near_pair_gap 同值）
 LIB_TIE_GAP = 0.005
+_NOT_OWN = frozenset({"auto", "ai", "unknown", "voided"})
 
 
 def _lib_not_own(cell_id: str, ch: str, mid: dict, origins: dict, ref_only: frozenset | None) -> bool:
     """库首位这一路不是独立的字形证据：命中的刻例按来源现算是机器自动入库（`auto`，存量没有标记也认）或 AI 级（`ai`），
-    或 glyph_match 标了这字只有 ref_only 刻例（`cand_ref_only`，只是缓存，和来源算出来的一致时才有）。人裁刻例、来源不明的不算。"""
+    或 glyph_match 标了这字只有 ref_only 刻例（`cand_ref_only`，只是缓存）。来源按 glyph_signals.origin_of 现算：只有 provenance=human 且
+    evidence.level=human 才算人裁；旧的 AI 误记人裁（level=ai）、没记 level 的（unknown）、已作废的（voided）都不算独立。读不到来源（没库、没命中刻例 id）不拦，照旧判。"""
     if ref_only and ch in ref_only:
         return True
-    return origins.get(mid.get(cell_id)) in ("auto", "ai")
+    return origins.get(mid.get(cell_id)) in _NOT_OWN
 
 
 def _is_human(rec) -> bool:
