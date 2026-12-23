@@ -370,7 +370,8 @@ def test_step_pin_token_only_for_corpus_steps(tmp_path, monkeypatch):
     ws = _ws(tmp_path)
     monkeypatch.setenv("GUJI_WORKSPACE", str(ws))
     book = SimpleNamespace(id="vol01", corpus=None)
-    assert CP.step_pin_token("glyph_match", book) is None
+    assert CP.step_pin_token("row_segment", book) is None                       # 不读语料的步：没钉也不带
+    assert CP.step_pin_token("glyph_match", book).startswith("unpinned-")       # 没钉的册读语料的步：带活表哈希（CV0 12-23）
     book = SimpleNamespace(id="vol01", corpus=7, corpus_dev=False)
     assert CP.step_pin_token("row_segment", book) is None
     assert CP.step_pin_token("glyph_match", book) == "corpus-v7"   # 没有钉子账：旧写法
@@ -394,3 +395,30 @@ def test_with_corpus_pin_replaces_only_filled_fields(tmp_path, monkeypatch):
     assert q.corpus_fingerprint == "corpus-v1" and q.variants_fingerprint == "" and q.other == 3
     d = CP.with_corpus_pin(p, SimpleNamespace(corpus=1, id="vol01", corpus_dev=True))
     assert d.corpus_fingerprint == CP.items_digest(CP.collect(ws, cached=True) + CP.collect_vol(ws, "vol01"))
+
+
+def test_unpinned_token_follows_pairkind_and_near_groups(tmp_path, monkeypatch):
+    """没钉语料的册：pairkind、形近字组登记表一改，读语料的步指纹就变；表不动则不变；钉了的册（含 corpus_dev）一字不变（CV0 12-23）。"""
+    repo = tmp_path / "repo"
+    (repo / "config/dicts").mkdir(parents=True)
+    (repo / "config/near_groups").mkdir(parents=True)
+    (repo / "config/dicts/variants.pairkind.tsv").write_text("a\tb\tC\n", encoding="utf-8")
+    (repo / "config/near_groups/registry.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(CP, "REPO_ROOT", repo)
+    CP._SHA_CACHE.clear()
+    t0 = CP.unpinned_live_token()
+    assert t0 == CP.unpinned_live_token() and t0.startswith("unpinned-")
+    (repo / "config/dicts/variants.pairkind.tsv").write_text("a\tb\tV\n", encoding="utf-8")
+    t1 = CP.unpinned_live_token()
+    assert t1 != t0
+    (repo / "config/near_groups/registry.json").write_text('{"x": 1}', encoding="utf-8")
+    assert CP.unpinned_live_token() not in (t0, t1)
+    # 钉了的册（含 corpus_dev）不带活表：不走 unpinned_live_token，指纹串与表内容无关
+    monkeypatch.setattr(CP, "unpinned_live_token", lambda: (_ for _ in ()).throw(AssertionError("钉了的册不该取活表哈希")))
+    ws = _ws(tmp_path)
+    monkeypatch.setenv("GUJI_WORKSPACE", str(ws))
+    for dev in (False, True):
+        book = SimpleNamespace(id="vol01", corpus=7, corpus_dev=dev)
+        assert CP.step_pin_token("glyph_match", book) == CP.step_pin_token("glyph_match", book)
+        assert not (CP.step_pin_token("glyph_match", book) or "").startswith("unpinned-")
+    assert CP.step_pin_token("row_segment", SimpleNamespace(id="vol01", corpus=None)) is None
