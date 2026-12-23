@@ -23,6 +23,7 @@ from .seed_admit_lanes import (
     _near_pair_noref_pass,
     _pair_form_pass,
     _ref_conv_pass,
+    _ref_only_hold_pass,
     _ref_diff_hold_pass,
     _ref_error_pass,
     _ref_simplified_pass,
@@ -61,6 +62,11 @@ def checks_downgrade_block(ctx, page, p, *, gate, out, patch_missing, mmap, mmap
                                     ctx.book.canonical_char if ctx.book.codepoints else None)
         n_auto -= d_rs
         n_review += d_rs
+    if p.ref_only_hold:
+        # ref_only 刻例撑的库命中不当放行依据（CV4 12-23，缺省开）：放行字在 glyph_match 记录的 cand_ref_only 里、通道读库首位 → 退回待审；只放→审
+        d_ro = _ref_only_hold_pass(p, out, mmap)
+        n_auto -= d_ro
+        n_review += d_ro
     if p.ref_conv_hold:
         # 转繁出来的整理本字要有字形这一路证据（CV4 12-23，缺省开）：对位产物标了 conv 的字位，放行字＝整理本字而库首位不是它（且不是 rare_ref）→ 退回待审
         from .decide import _opt

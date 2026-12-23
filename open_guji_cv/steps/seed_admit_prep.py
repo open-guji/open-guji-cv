@@ -20,7 +20,7 @@ from ..utils.cellkey import split_slot
 from ..utils.jiazhu_order import sort_by_reading
 from ..variant_ledger import BookLedger
 from ..core.step import RunContext
-from .decide import _opt, open_set_claims, open_set_unsure, ref_only_view, text_refs as _text_refs_of
+from .decide import _opt, open_set_claims, open_set_unsure, text_refs as _text_refs_of
 from .seed_admit_common import PatchUnavailable, _log
 from .seed_admit_groups import _human_lib_events, _human_lib_ts, _human_machine_rule_ids, drop_revoked_library, revoked_event_cells, revoked_lib_cells, _lib_cell_sims, _human_relabeled_at, _human_shapes, set_vis_skip_human as _set_vis_skip_human
 from .seed_admit_page_params import accuracy_page_params, no_ref_page_params
@@ -311,10 +311,6 @@ def prepare_tables(ctx, page, p):
         from .align_ref import topk_src_map
         rtop = topk_src_map(ctx, page, 1, getattr(p, "read_3c", False))
     amap = _align(ctx, page)
-    _ro = ref_only_view(match, {k: v[0] for k, v in amap.items() if v and v[0]})   # ref_only 刻例命中不算整理本字的库证据（2026-12-23）
-    if _ro is not match:
-        match = _ro
-        mmap = {r.id: r for cc in match.columns if cc.ok for r in cc.chars}
     mmap_raw = mmap                   # 共识退档前的 glyph_match 记录（solo_5b_same_cov 认库原判 same）
     if p.consensus_fallback or p.agree_as_unsure:
         match = _consensus_fallback(match, amap, consensus=p.consensus_fallback, agree=p.agree_as_unsure)

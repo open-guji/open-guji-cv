@@ -1756,6 +1756,40 @@ def _ref_conv_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coor
     return n
 
 
+#: 不读字形库首位、不受 ref_only 影响的通道（人裁／铁证／看图裁决／文意／只数人裁的共识／码表）；其余通道放行的字若是 ref_only 刻例命中的字，一律退回待审
+_REF_ONLY_FREE_CHANNELS = frozenset({"human", "iron", "vis_ruling", "context", "consensus_lib", "code_table", "pua_code"})
+
+
+def _ref_only_hold_pass(p: "SeedAdmitParams", out: list, mmap: dict) -> int:
+    """ref_only 刻例撑的库命中不当放行依据（`SeedAdmitParams.ref_only_hold`，缺省开；CV4 2026-12-23，CV3 自动入库同组异体口径）。→ 退回待审的格数。
+
+    ref_only＝标签在异体组、放行只靠整理本入库的 auto 刻例（CV3 在 glyph_match 记录写 `cand_ref_only`：命中的刻例全是 ref_only 的候选字）。
+    条件：已放行、非人裁、通道不在 `_REF_ONLY_FREE_CHANNELS`，放行字在本格 `cand_ref_only` 里 → 退回待审：doubt `ref_simplified`（R05），
+    `evidence.ref_simplified={char, lib_top, via: "ref_only", channel}`。**不变式：只能把格从放变审，不改字、不新放行、不动冲突、不动候选**
+    （库首位甲＝ref_only、整理本乙时，甲被 match_replace／witness3 换掉乙放行也在这里退审；本格没有整理本字的库单独放行同样退审）。
+    没有 `cand_ref_only` 键的格（旧产物、没命中）整套不动。"""
+    if not p.ref_only_hold:
+        return 0
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in _REF_ONLY_FREE_CHANNELS:
+                continue
+            m = mmap.get(rec.id)
+            ro = getattr(m, "cand_ref_only", None) if m is not None else None
+            if not ro or rec.char not in ro:
+                continue
+            cands = list(getattr(m, "candidates", None) or [])
+            top = cands[0][0] if cands else getattr(m, "char", None)
+            chan, ch = rec.channel, rec.char
+            _demote(rec, "ref_simplified")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "ref_simplified"]))
+            rec.evidence = {**(rec.evidence or {}), "ref_simplified": {"char": ch, "lib_top": top, "via": "ref_only", "channel": chan}}
+            n += 1
+    return n
+
+
 def _ref_diff_hold_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, vmap) -> int:
     """「机器字≠参校字」的通道级降审（`SeedAdmitParams.ref_diff_hold_channels`，缺省空＝不动；CV4 2026-12-10）。→ 降审格数。
 
