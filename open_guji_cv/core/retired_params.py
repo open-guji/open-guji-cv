@@ -43,6 +43,7 @@ class Retired:
 #: `"步.字段"` → 退役项。缺省为空：没有退役项时一切与旧版逐位相同。
 _BD = "开关清理 12-23：全库 25 册自由版式没有一册改过，收成 steps/block_detect.py 里的常量（ai-team domain/CV/CV0/开关清理-1223/总表.md）"
 
+_CD = "CV4 开关清理 12-23：context_decide 固定为原缺省值（盘点 ai-team domain/CV/CV4/开关清理-1223/盘点.tsv）"
 _DG = "CV4 开关清理 12-23：decide_gate 固定为原缺省值（盘点 ai-team domain/CV/CV4/开关清理-1223/盘点.tsv）"
 _BDET = "开关清理 12-23 CV1 盘点（border_detect，缺省值不进指纹、全库生效值＝缺省）"
 _SDET = "开关清理 12-23 CV1 盘点（seal_detect，缺省值不进指纹、全库生效值＝缺省）"
@@ -80,6 +81,8 @@ RETIRED: dict[str, Retired] = {
     "decide_gate.partner_freq_min": Retired(20, "always", "1.0", "0.12.20", _DG),
     "decide_gate.check_group": Retired(False, "always", "1.0", "0.12.20", _DG),
     "decide_gate.check_invariants": Retired(True, "never", "1.0", "0.12.20", _DG),
+    "context_decide.agree_as_unsure": Retired(True, "never", "1.0", "0.12.20", _CD),
+    "context_decide.open_set_ref": Retired(True, "never", "1.0", "0.12.20", _CD),
     # --- border_detect（CV1 12-23 开关清理第一批：缺省时不进 dump、全库 1340 册生效值＝缺省）---
     "border_detect.grid_lattice_fallback": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.grid_text_fit": Retired(True, "never", "1.22", "0.12.20", _BDET),
