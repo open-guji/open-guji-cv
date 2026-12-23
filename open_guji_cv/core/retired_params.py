@@ -64,8 +64,6 @@ RETIRED: dict[str, Retired] = {
     "block_detect.split_depth": Retired(3, "always", "1.10", "0.12.20", _BD),
     "block_detect.banxin_min": Retired(20, "always", "1.10", "0.12.20", _BD),
     "block_detect.banxin_line": Retired(0.04, "always", "1.10", "0.12.20", _BD),
-    "block_detect.banxin_pick": Retired('strongest', "never", "1.10", "0.12.20", _BD),
-    "block_detect.banxin_grid_tol": Retired(0.25, "never", "1.10", "0.12.20", _BD),
     "block_detect.banxin_pad": Retired(1, "always", "1.10", "0.12.20", _BD),
     "block_detect.banxin_gap": Retired(0.35, "always", "1.10", "0.12.20", _BD),
     "block_detect.banxin_gap_max": Retired(100, "always", "1.10", "0.12.20", _BD),
