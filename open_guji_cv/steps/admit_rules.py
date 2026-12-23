@@ -93,6 +93,8 @@ RISKS: dict[str, str] = {
     "alt_noref": HOLD,             # 备选列无对位字
     "table_hold": HOLD,            # 表格格不放行
     "model_ref_only": HOLD,        # 模型切法列：框变了又没有人裁刻例作证（CV2 54a768c9）
+    # —— 二期风险标记（steps/admit_risks.py）——
+    "ref_only_form": HOLD,         # 整理本不能单独证明字形：U1（库首位是同对另一形）＋自动刻例不独立＋match_ref 只差字形，合成一条
 }
 
 #: 人裁自身、排除名单、表格格：计分永远不放开
@@ -114,7 +116,7 @@ PLANNED: dict[str, str] = {
     "ai_pin_second_evidence": "AI 钉无第二证据→待审（指标 AI_PIN_NO_SECOND_EVIDENCE_CELLS）",
     "variant_direction": "登记异体对「书×字对×方向」没有证据记录→待审（证据表 config/variant_dir_evidence.tsv）",
     "merged_cell": "真并格仍放行的格→待审（定义待形近字组线程给）",
-    "ref_pair_not_alone": "U1：设计在形近字组线程方法文",
+    "ref_pair_not_alone": "U1：已并进 RISKS['ref_only_form']（二期第一条）",
     "thin_side_hold": "U2：设计在形近字组线程方法文",
 }
 

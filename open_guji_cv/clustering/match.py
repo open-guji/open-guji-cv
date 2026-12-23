@@ -138,6 +138,8 @@ class MatchResult:
     guard: str | None = None        # 触发的护栏："never_match" | "conflict"
     n_verified: int = 0             # 本次做了几对 verify
     near_shape: dict | None = None  # 近形决胜证据（`near_shape.NearShapeDecision.to_dict`）；没开/没触发为 None
+    cand_ids: dict = field(default_factory=dict)
+    #                               # 字 → 给出该字候选分的那条刻例实例 id（不进 to_dict；glyph_match 按最终候选次序写进 MatchRec.cand_ids）
     same_hits: tuple = ()           # same 档：全部判 same 的库条目 (id, cov, wmax)，cov 降序。只给
     #                               # Step5-a 挑「本书优先」用（借来的刻例降一档，共享方案 S6），不进 to_dict
 
@@ -505,6 +507,8 @@ class GlyphMatcher:
         unsure_best: dict[str, float] = {}                    # char -> max cov
         best_cov, best_wmax = 0.0, 0.0
         best_char: str | None = None       # 最好那次验证对应的库字，diff 档拿它当唯一候选
+        best_cid: str | None = None
+        vbest: dict[str, tuple[float, str]] = {}   # 字 → (候选分, 给出它的刻例 id)；只记 same／unsure 的验证（与 cands 同口径）
         n_verified = 0
         # wmax 按需算（见 verify_pair_elastic 的 wmax_floor）：这一对 cov 不够 same、
         # 也刷新不了目前最高 cov 时，它的 wmax 下面用不上。只对真的 elastic 判据传。
@@ -520,7 +524,11 @@ class GlyphMatcher:
             n_verified += 1
             if v.f1 > best_cov:
                 best_cov, best_wmax = v.f1, v.diff_blob_ratio
-                best_char = self._chars[j]
+                best_char, best_cid = self._chars[j], self._ids[j]
+            if v.verdict in ("same", "unsure"):
+                _c = self._chars[j]
+                if v.f1 > vbest.get(_c, (-1.0, ""))[0]:
+                    vbest[_c] = (v.f1, self._ids[j])
             if v.verdict == "same":
                 same_hits.append((v.f1, v.diff_blob_ratio,
                                   self._chars[j], self._ids[j]))
@@ -539,7 +547,7 @@ class GlyphMatcher:
                 return self._apply_shape_rerank(MatchResult(
                     "unsure", None, None, cov, wmax,
                     sorted(cands.items(), key=lambda t: -t[1]),
-                    guard="conflict", n_verified=n_verified), norm, exclude_id)
+                    guard="conflict", n_verified=n_verified, cand_ids={c: i for c, (_, i) in vbest.items()}), norm, exclude_id)
             partners = _PARTNER.get(char, frozenset())
             if self.guard_needs_partner_in_db:
                 partners = partners & self._char_set
@@ -551,16 +559,16 @@ class GlyphMatcher:
                 return self._apply_shape_rerank(MatchResult(
                     "unsure", None, None, cov, wmax,
                     sorted(cands.items(), key=lambda t: -t[1]),
-                    guard="never_match", n_verified=n_verified), norm, exclude_id)
+                    guard="never_match", n_verified=n_verified, cand_ids={c: i for c, (_, i) in vbest.items()}), norm, exclude_id)
             return MatchResult("same", char, iid, cov, wmax,
                                sorted(cands.items(), key=lambda t: -t[1]),
-                               n_verified=n_verified,
+                               n_verified=n_verified, cand_ids={c: i for c, (_, i) in vbest.items()},
                                same_hits=tuple((i, c, w) for c, w, _, i in same_hits))
         if unsure_best:
             return self._apply_shape_rerank(MatchResult(
                 "unsure", None, None, best_cov, best_wmax,
                 sorted(unsure_best.items(), key=lambda t: -t[1]),
-                n_verified=n_verified), norm, exclude_id)
+                n_verified=n_verified, cand_ids={c: i for c, (_, i) in vbest.items()}), norm, exclude_id)
         # diff 档也要把「最像的那个字」带出来。逐对 verify 全判 diff 时
         # `unsure_best` 是空的，这里原先返回空 candidates——于是界面上只剩
         # 一个「? 99%」：cov 明明 0.99，却连它像哪个字都不说。
@@ -578,4 +586,5 @@ class GlyphMatcher:
             best_cand = [(best_char, best_cov)]
         return self._apply_shape_rerank(MatchResult(
             "diff", None, None, best_cov, best_wmax,
-            best_cand, n_verified=n_verified), norm, exclude_id)
+            best_cand, n_verified=n_verified,
+            cand_ids=({best_char: best_cid} if best_char is not None and best_cid else {})), norm, exclude_id)
