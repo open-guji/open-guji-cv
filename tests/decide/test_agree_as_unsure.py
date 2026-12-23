@@ -70,3 +70,15 @@ def test_channel_audit_has_agree_row():
     ca = G.channel_audit(res)
     assert ca["agree_admit"]["admit_n"] == 0 and ca["agree_admit"]["open_ok"] is False
     assert G.channel_audit([]) == {}
+
+
+def test_carrier_fn_consensus_same_not_carrier():
+    """align_ref.carrier_fn：共识升档 same（via=consensus:*）不当「库判 same」锚定载体，走候选首位；直判 same 照旧（2026-12-22，GUJI-800）。"""
+    from open_guji_cv.steps.align_ref import carrier_fn
+    m = page_match(PAGE, BOOK, col=COL, recs=[
+        dict(slot=1, verdict="same", char="爲", cov=0.995, via="consensus:5", candidates=[("為", 0.995), ("爲", 0.99)]),
+        dict(slot=2, verdict="same", char="山", cov=0.999, matched_id="g1", candidates=[("出", 0.999), ("山", 0.99)]),
+    ])
+    best = carrier_fn(m, None, None)
+    assert best(f"{BOOK}:{PAGE}:{COL}:1") == "為"      # 共识 same：按候选首位
+    assert best(f"{BOOK}:{PAGE}:{COL}:2") == "山"      # 直判 same：取库字
