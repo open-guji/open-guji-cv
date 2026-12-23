@@ -268,3 +268,12 @@ def test_variants_mode_skips_simplified_ref_when_on():
     d = SeedAdmitParams(db_path="x").model_dump()
     assert "follow_ref_skip_simplified" not in d
     assert SeedAdmitParams(db_path="x", follow_ref_skip_simplified=False).model_dump()["follow_ref_skip_simplified"] is False
+
+
+def test_variants_mode_keeps_cold_start_seed_form():
+    """冷启动种子（provenance=seed，字形卡上用户点的刻形）不按整理本改异体（CV0 12-23，朱楓林集1 1:59:3:12 徤 被改成 健）。"""
+    n, r = _run_v({1: {"admit": True, "char": "隠", "channel": "seed", "provenance": "seed"},
+                   2: {"admit": True, "char": "隠", "channel": "group_flow"}},
+                  {}, coord={1: "隱", 2: "隱"})
+    assert r[1].char == "隠" and "follow_ref" not in (r[1].evidence or {})
+    assert r[2].char == "隱"

@@ -607,10 +607,10 @@ class BorderDetectParams(BaseModel):
     **为什么不缺省开**：12-21 曾改缺省开，脈經 layout 金标 4:30 左数第 6 条竖线（真折线）被整条退回直线，偏差 6.76→10.30px，line_ok 0.7821→0.7692，>5/10px 页 17/6→18/7（MJ 本机单关它即复原）。「退回直线」对真折线的书是退步。重提缺省开的条件：退回直线后贴墨更差就不退，且脈經金标 11 页不变。
     界行重定位被「压界行不许比直线少」护栏拒掉、而现役折线压界行比例比直线还低时，整条退回直线（`impl/keben/border.snap_verticals_to_evidence(revert_straight=True)`，
     KX 12-09，殿本 v03 p66 相邻三条线上段一起折进字里、c5／c7 右行被裁）。缺省关、关时不进参数 dump，产物逐字节不变。"""
-    bottom_bar_reslope: bool = True
+    bottom_bar_reslope: bool = False
     """下框落在粗黑条（几十 px 厚）上时，线贴条上沿、倾角按条重拟（`impl/keben/border.reslope_bottom_to_bar`，2026-12-20，CV1）：
     粗条上联合搜索倾角几乎不定，半高宽评分偏爱极端倾角（全上古文 005:30 slope 0.031，真条约 0.015），线一头切进条里、一头离条很远，
-    条落进列内成末格。人给了下框不走；册配置 `page_kinds.cover` 点名的书衣／封面／空叶页也不动（12-22）。2026-12-21 起缺省开；关写 false，缺省开不进参数 dump。
+    条落进列内成末格。人给了下框不走；册配置 `page_kinds.cover` 点名的书衣／封面／空叶页也不动（12-22）。2026-12-21 曾缺省开，**12-23 起改回缺省关**（A21：全上古文 001 p23/29/32/36/38 共 5 页 12 列下框上提压进末字、末字被切；总管定丢正文不留在缺省里）；确有好处的书在书层或按页写 true；缺省关、关时不进参数 dump。
     验证：全上古文 005 前 60 页 46 页下框变（线从粗条中间／下沿到条上沿＝朝字内边，符合粗框标内边口径），row_segment 比对 10 列全是改善或中性；002、023 各 83 页变，抽 9 页叠图同向；全唐文 10 页金标下框 p95 +1.9px。"""
     bottom_open_edge: bool = True
     """界行竖线越过下框线一直通到图底（图在这页下边截断，真下框不在图里）就把下框挪到图底（`impl/keben/border.open_bottom_edge`，2026-12-16，CV2）：
@@ -632,7 +632,7 @@ class BorderDetectParams(BaseModel):
             d.pop("snap_revert_straight", None)
         if isinstance(d, dict) and self.bend_outlier_px == 36.0:
             d.pop("bend_outlier_px", None)
-        if isinstance(d, dict) and self.bottom_bar_reslope:      # 2026-12-21 起缺省开：缺省不进 dump，只有显式关才写出
+        if isinstance(d, dict) and not self.bottom_bar_reslope:  # 12-23 起改回缺省关：关时不进 dump（与 v0.12.16 同口径），只有显式开才写出
             d.pop("bottom_bar_reslope", None)
         if isinstance(d, dict) and self.bottom_open_edge:
             d.pop("bottom_open_edge", None)
