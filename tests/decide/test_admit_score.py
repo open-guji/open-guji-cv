@@ -279,5 +279,5 @@ def test_ref_only_form_source_probe_and_opp_absent(monkeypatch):
     n = R.ref_only_form_pass(res, align, gm, {"a1": "auto", "h1": "human"}, source="probe", counts={"德": 40, "徳": 0, "為": 9, "爲": 7})
     assert n == 0 and all(r.admit for r in recs)
     assert recs[0].evidence["ref_only_probe"]["only"] == "probe"
-    assert recs[1].evidence["opp_form_absent"] == {"opp": ["徳"], "n": [0], "n_self": 40}
-    assert "opp_form_absent" not in recs[0].evidence
+    assert recs[1].evidence["lib_rival_absent"] == {"opp": ["徳"], "n": [0], "n_self": 40}
+    assert "lib_rival_absent" not in recs[0].evidence

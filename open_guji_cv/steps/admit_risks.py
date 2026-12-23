@@ -127,7 +127,7 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
     没退的登记异体格在 evidence.ref_only_probe 记下 {why, gap, band, w}（回放按段数数用）。
     `source`："hold"（缺省）／"probe"——来源不独立只记录不拦（书层用：全唐文 3,375 条刻例没事件号，GM2／GM4 按格＋u 对清前，协调者 12-23）。
     `counts`：本书字形库每字刻例数（`seed_admit_pick._keben_counts`）。登记异体对的对手形刻例 < `OPP_MIN` 时，库首位必然是有刻例那侧、
-    不能当判别证据——只记 evidence.opp_form_absent，不拦（CV4／协调者 12-23；某书×字对确有错放由 GM4 补对手形刻例）。"""
+    不能当判别证据——只记 evidence.lib_rival_absent，不拦（CV4／协调者 12-23；某书×字对确有错放由 GM4 补对手形刻例）。"""
     from .seed_admit_common import _demote
     allp, var = _pairs()
     if not allp:
@@ -214,7 +214,7 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
             if why is None and counts is not None and rec.char == r == top:
                 thin = sorted(b for b in partners.get(r, ()) if counts.get(b, 0) < OPP_MIN)
                 if thin:
-                    rec.evidence = {**(rec.evidence or {}), "opp_form_absent": {
+                    rec.evidence = {**(rec.evidence or {}), "lib_rival_absent": {
                         "opp": thin, "n": [counts.get(b, 0) for b in thin], "n_self": counts.get(r, 0)}}
             if why is None:
                 if probe:
