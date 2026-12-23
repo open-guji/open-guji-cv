@@ -51,7 +51,7 @@ FINAL_PENDING_REASONS: tuple[str, ...] = (
     "hard_pair", "group_abstain", "group_conflict", "group_demoted", "group_ref_dissent", "group_weak", "group_unconfirmed",
     "near_form_guard", "variant_pair", "lib_tie_pair", "variant_form_open", "lib_missing", "garble_gate", "glyph_pending", "ref_lacuna",
     "ref_gap", "ref_simplified", "ref_none_solo", "ref_ocr_diff", "ref_final_diff", "ruling_conflict", "stage_missing",
-    "ai_pin_alone", "lib_tie_pair",
+    "ai_pin_alone",
 )
 
 
