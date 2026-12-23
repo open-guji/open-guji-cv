@@ -10,8 +10,7 @@
 读 `glyph_final` 的地方（出卡的候选合并、`context_rank`）先看本产物，没有再读 `glyph_analyzer`（`final_or_analyzer`）。
 
 ## 备选切法列
-`alt_columns`／`alt_ran` 原样取收尾的（CV4 12-22 审）：备选格不带按需 3c（按需 3c 这一版不给备选列算候选），
-与全格 3c 的备选版不同；书层开了 `row_segment.alt_cut` 又开按需 3c 时预检给警告。
+2026-12-23 起备选列的触发格也带按需 3c：按需 3c 对备选格有记录的用同一 `merge_cell` 重合，其余取收尾的备选记录；按需 3c 没跑备选就原样取收尾的。
 """
 from __future__ import annotations
 
@@ -94,6 +93,28 @@ class GlyphFinalStep(Step):
                 elif r.id in base_by:
                     chars.append(base_by[r.id])
             cols.append(ColumnFinal(col=cm.col, chars=chars))
-        # 备选切法列（alt_cut）：原样取收尾的（备选格不带按需 3c，与全格 3c 的备选版不同；late 与 alt_cut 同开时预检警告）
+        # 备选切法列（alt_cut，定字挑中的列）：按需 3c 对备选触发格有记录的，用同一 `merge_cell` 带 3c 重合；
+        # 没记录的格取收尾的备选记录（次序与证据不变）。按需 3c 没跑备选（`alt_ran` 假）时原样取收尾的。
+        alt_out = list(base.alt_columns)
+        if cand.alt_ran and cand.alt_columns and base.alt_columns:
+            from ..products.alt_id import alt_by_col, alt_groups, carry_alt_id
+            alt_out = []
+            for aid, grp in alt_groups(match.alt_columns):
+                acols = {c.col for c in grp}
+                m_a = match.with_alt(acols, aid)
+                near_a = near.with_alt(acols, aid).by_id_all() if near is not None else {}
+                traits_a = traits.with_alt(acols, aid).by_id() if traits is not None else {}
+                cand_a = {r.id: r for c in alt_by_col(cand.alt_columns, aid).values() for r in c.chars}
+                base_a = {r.id: r for c in alt_by_col(base.alt_columns, aid).values() for r in c.chars}
+                got = []
+                for cm in m_a.columns:
+                    if cm.col not in acols:
+                        continue
+                    got.append(ColumnFinal(col=cm.col, chars=[
+                        merge_cell(r, near_a.get(r.id), calibrators, ap.topk, algo, cand_a[r.id], traits_rec=traits_a.get(r.id),
+                                   near_models=near.models if near is not None else None, vis_rec=None, oog=ap.oog_norm,
+                                   fuse_table=ftab) if r.id in cand_a else base_a.get(r.id)
+                        for r in cm.chars if r.id in cand_a or r.id in base_a]))
+                alt_out += carry_alt_id(got, grp)
         return {"glyph_final": PageFinal(page=page, model=MODEL, columns=cols,
-                                          alt_columns=list(base.alt_columns), alt_ran=base.alt_ran)}
+                                          alt_columns=alt_out, alt_ran=base.alt_ran)}

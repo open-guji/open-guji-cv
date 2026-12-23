@@ -65,6 +65,14 @@ def test_score_large_missing_is_not_a_pass(tmp_path):
     assert r.returncode == 3, r.stdout + r.stderr
     assert "不算通过" in r.stdout and "✓" not in r.stdout.split("wrong_admit")[1].splitlines()[0]
     assert _score(ip, root, "--max-missing", "1.0").returncode == 0
+    last = [x for x in r.stdout.splitlines() if x.strip()][-1]          # 缺格数与页号打在最后一行（任务库 reason 只截尾）
+    assert last.startswith("缺格明细") and "8 格／1 页" in last and "v1p1×8" in last
+
+
+def test_score_max_missing_env_default(tmp_path, monkeypatch):
+    ip, root = _make_run(tmp_path, n_gold=10, n_cells=2)
+    monkeypatch.setenv("GUJI_BENCH_MAX_MISSING", "1.0")                  # 任务库 --env 改缺省；不设时仍 1%
+    assert _score(ip, root).returncode == 0
 
 
 def test_score_complete_run_passes(tmp_path):

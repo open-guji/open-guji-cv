@@ -120,7 +120,9 @@ def row_to_event_dict(row: dict) -> dict:
     if not payload.get("shape") and payload["v"] == "seg_defect" and level == "human":
         # 网站「切坏」读者票把字写在 extra._vote.char、专列 value 为空（脉经 002 册 39 条已确认的 36 条）：带字的切坏也算定了字
         # （同 human_chars 对 seg_defect＋shape 的口径）。只认已确认／人裁级；v 仍是 seg_defect，「切坏」标记不丢、仍进重切清单（CV4 12-22）。
-        ch = str(((extra.get("_vote") or {}) if isinstance(extra.get("_vote"), dict) else {}).get("char") or "")
+        # 字按 `voters.seg_vote_char` 取（与 manager land-web 同口径）：机器字、与页面现字不同的默认候选不算，转待审（12-23）
+        from .voters import seg_vote_char
+        ch = seg_vote_char(extra.get("_vote"))
         if ch:
             payload["shape"] = ch
     if level:
@@ -618,11 +620,20 @@ def _count_no_shape(e: dict, row: dict, stats: dict) -> None:
     if pl.get("v") != "seg_defect" or pl.get("level") != "human" or pl.get("shape"):
         return
     v = _extra(row).get("_vote")
-    if isinstance(v, dict) and v.get("choice") == "cut":
+    if isinstance(v, dict) and v.get("choice") == "cut" and not v.get("char"):
         k = str((e.get("target") or {}).get("book") or row.get("book") or "")
         c = stats.setdefault("no_shape", {}).setdefault(k, [0, 0, []])
         c[0] += 1
         c[1] += 1
+    if isinstance(v, dict) and v.get("char"):
+        # 票上带了字、按 `seg_vote_char` 不算（机器字／与现字不同的默认候选）：这一格留待审，按册记下格号，收尾报告列出来（12-23）
+        k = str((e.get("target") or {}).get("book") or row.get("book") or "")
+        c = stats.setdefault("seg_char_held", {}).setdefault(k, [0, 0, []])
+        c[0] += 1
+        c[1] += 1
+        key = str((e.get("target") or {}).get("key") or row.get("cell_key") or "")
+        if key and key not in c[2]:
+            c[2].append(key)
 
 
 def volume_fold_report(feedback_root: Path | None = None) -> dict:
