@@ -103,6 +103,15 @@ def _lib_origin(cell_id: str, mid: dict, origins: dict) -> str | None:
     return None
 
 
+def _top_cand_id(c: dict) -> str | None:
+    """glyph_match 格记录里库首位候选的刻例号：`cand_id`（只存首位），或 `cand_ids[0]`（与 candidates 等长的旧写法）。"""
+    if c.get("cand_id"):
+        return c["cand_id"]
+    ci = c.get("cand_ids") or []
+    cs = c.get("candidates") or []
+    return ci[0] if ci and cs and len(ci) == len(cs) and ci[0] else None
+
+
 def _is_human(rec) -> bool:
     return rec.channel == "human" or (rec.provenance or "").startswith("human")
 
@@ -126,12 +135,11 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
     for col in (gm or {}).get("columns", []):
         for c in col.get("chars", []):
             cands[c["id"]] = c.get("candidates") or []
-            # 候选各自命中的刻例号（CV3 待加，与 candidates 等长）：有就用库首位那个候选的刻例号判来源，
+            # 库首位候选命中的刻例号（CV3：cand_id，协调者 12-23 选只存首位；兼容 cand_ids 列表）：有就用它判来源，
             # 覆盖 unsure 格（库首位只是候选、格上没 matched_id）；旧包没有这个字段照 matched_id，再没有就 no_origin 只记。
-            ci = c.get("cand_ids") or []
-            cs0 = cands[c["id"]]
-            if ci and cs0 and len(ci) == len(cs0) and ci[0]:
-                mid[c["id"]] = ci[0]
+            top_id = _top_cand_id(c)
+            if top_id:
+                mid[c["id"]] = top_id
                 continue
             if c.get("matched_id"):
                 mid[c["id"]] = c["matched_id"]
