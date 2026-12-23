@@ -2,7 +2,17 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
+下加一行（档位写明）。
 
+0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
+
+## [未发版]
+
+## [0.12.20] - 2026-12-23（测试中）
+
+- **组成**：rc＝dev 04be1e9f，**撤回 f24571a43**（切分档票带字口径，仍等用户在 GM4 卡上点；dev 上保留）。底库 b46。配 manager ≥0.8.112。
+- **指纹变更：cell_shrink、cell_traits、glyph_match、glyph_near、glyph_candidate、glyph_candidate_late、glyph_final、table_pre、char_decide、cell_state、group_decision 起过期**（对 v0.12.19；横画误剥修复、清边保顶横、开关清理、按需 3c 转正合计只过期一轮）。
+- 开关清理：163 个退役键（`core/retired_params.py`，写了同值的配置照读、生效值不变）。
 - PATCH（CV2 12-23，CV0 指出的缺口：模型切法换列时人打的「非字」「切坏」标记；**没有模型切法的册产物逐字节不变，登 code_equiv；没有新开关**）：①人判非字／图形／残损／认不出的格算进 `_human_lost` 护栏：换过去要有框重合 ≥0.5 的格带同一条裁定，「非字」另许新切法在那里不出字格；落不住的整列不换。②人标切坏／裁坏的格不挡换列（本来就是请重切的）；换后由 `model_marks_pass` 把标记接到相交最多的新格（没有相交的取最近的），送待审，`evidence.recut_mark` 记原格号、理由和人当时给的字；机器闸（`gate:`）标的随新框重判、不搬；框没变的照旧排除。③新切法的格只因格号相同挂上排除标记、框对不上的，放回待审（`evidence.mark_by_key_only`），免得好字被静默排除。④逐字对齐的页补两道只收紧的护栏（全上古文 008 重切 350 列、换 35 列，看图错 4 列，加后 4 列都不换、其余 31 列照换；020 换的 9 列照换）：已和整理本相合的有墨格，模型没盖住的不换（`model_dropped`，008:168:13 列尾「一」）；现行一字一格全对上、模型却多出没对上的格的不换（`model_loose`，008:72:1「府」劈两格、008:89:13 与 008:167:7 压着下版框）。⑤两份切的是同一批字（字格一样多、一对一框重合过半）就不换（`model_same`）：008 有 19 列只差边线几个像素，换过去框变了的格要重新退审，放行反而少 20 格；加后 008 只换 12 列。⑥④的「不许漏」再管夹在模型字格中间的有墨格，不管它对没对上整理本（框线渣只在列两端）：020:27:4 两行小注的头一对「引□」模型没出格、换过去就没人认了。
 - PATCH（CV2 12-23，全上古文 020 换包核对时发现；**没有同时写两个键的册产物逐字节不变，登 code_equiv；没有新开关**）：册声明 `reference_profile: {default: text}` 时，`align_ref.anchor_neighbor`（锚不住的页借邻页外推）一直不生效：邻页只要声明了参照形态就跳过。改成只跳过无参照（`none`）的邻页。020:14 整页 230 字重新对上整理本。
 - PATCH（CV0 12-23；**指纹变更：无**）：撤回 `block_detect.banxin_pick`／`banxin_grid_tol` 的退役（2847）：字貫册1 当天起整册写 `banxin_pick: grid`，删了会让该册跑不起来。参数和 grid 分支按原样恢复。
@@ -147,11 +157,6 @@
 - 删开关 `context_decide.consensus_as_unsure`、`align_ref.coord_consensus_not_same`，行为固化为默认（2026-12-22，CV3，Sheldon 12-21「开关缺省开」令；12-05 已缺省开，中心库 books／files 里没有书写 false，史記／殿本／全唐文／文渊阁组的 book_defaults 仍写 true，被忽略无害，各书可顺手删）。**指纹变更：context_decide、align_ref 起过期（参数 dump 少了这个键；行为与缺省开时逐字节相同，出过 v0.1 的册不重跑）**，随 v0.12.11。
 
 - 识字开关缺省开（2026-12-21，Sheldon「开关缺省开」扫描，CV3）：`glyph_analyzer.cand_src`、四步 `alt_columns`（`glyph_near`／`glyph_candidate`／`cell_traits`／`glyph_analyzer`，四个要同开，缺一整列不出备选版）。缺省不进参数 dump，写 `false` 才进。`cand_src` 只加证据（`evidence.cand_src`、`n_ex`），`carve` 为空不并候选，没有字形库时不写 `n_ex`；`alt_columns` 在上游 `row_segment.alt_cut`（缺省关）没出备选列时产物逐位不变。**指纹变更：glyph_near、glyph_candidate、cell_traits、glyph_analyzer 及下游起过期（缺省开改了参数 dump；出过 v0.1 的册不重跑）**。不开并把原因写进开关注释：`glyph_ocr.enabled`（要外部模型，全唐文 061 起暂停，只康熙字典开）、`glyph_vis.enabled／guard／accept_legacy`（调大模型、放行类须过降人审框架；accept_legacy 只供 A/B）、`rare_candidates.struct_rerank`（要 struct_probe 检查点、效果未量）。`cell_traits.residue_touch` 本次未动。
-下加一行（档位写明）。
-
-0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
-
-## [未发版]
 
 - PATCH（12-23，用户定；**指纹变更：无**，`wenyi.json` 不进任何 Step 指纹）：混用字组登记表加 `p:天夭`（mixed、global）：天、夭刻形太像，所有书只按文意判，不按字形分。`handling.json` 没动，3b 仍出证据。
 
