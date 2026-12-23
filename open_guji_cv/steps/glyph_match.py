@@ -247,12 +247,12 @@ class GlyphMatchParams(BaseModel):
     edition: str | None = None    # 只用某一版本的字形当库；None 且 Book.edition=modern 时 = modern:<book>
     max_candidates: int = 5       # unsure 档往产物里存几个候选
     norm_stroke: int | None = None
-    edge_body_keep: list[float] | None = None
-    """清边护栏四「靠身横线保留」`[x_overlap, gap_k, len_k]`（缺省 null＝关，关着不进指纹）。只给横细竖粗的宋体刻本（康熙字典）开，
-    值见 `clustering/normalize.BODY_LINE_KEEP` 的注释（适用哪类书、别的书为什么不开）。glyph_near／glyph_candidate 读同一个值。"""
     """两边都骨架化再统一细化到 N px 再比（2026-09-15，现代印刷链）。1-bit 扫描的粗笔画
     （北行日錄归一后 5.5px）让软覆盖饱和：同书留一法错误命中 cov 最高 0.9996、same 闸漏
     2 个假 same；细到 3px 后错误命中最高 0.922、591 对 0 错。刻本链保持 None。"""
+    edge_body_keep: list[float] | None = None
+    """清边护栏四「靠身横线保留」`[x_overlap, gap_k, len_k]`（缺省 null＝关，关着不进指纹）。只给横细竖粗的宋体刻本（康熙字典）开，
+    值见 `clustering/normalize.BODY_LINE_KEEP` 的注释（适用哪类书、别的书为什么不开）。glyph_near／glyph_candidate 读同一个值。"""
     exclude_self: bool = True
     """匹配时把字位自己摘出库（`GlyphMatcher.match(exclude_id=)`，按同一物理格摘，含 v2:/播种/v1
     各种 id 与重切漂移的邻格号）。不摘就是自证 cov 1.0。2026-09-26 起刻本链也默认摘
