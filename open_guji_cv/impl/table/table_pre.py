@@ -277,7 +277,10 @@ def evaluate_page(cells: list[dict], gray: np.ndarray | None, groups: dict[str, 
         extra: dict = {}
         if not (f.get("sim", 0) >= T["sim_min"] and (f.get("lead") or 0) >= T["lead_min"]):
             why.append("C1")
-        if (r.get("c3") or {}).get("ch") != ch:
+        c3 = r.get("c3") or {}
+        if c3.get("not_triggered"):
+            extra["c3_not_triggered"] = True      # 按需 3c 没给这格算候选：没有这一路证据，不打 C2，但不算通过
+        elif c3.get("ch") != ch:
             why.append("C2")
         a3 = r.get("a3") or []
         if ch in ONE or (a3 and a3[0][0] in ONE):
@@ -312,7 +315,8 @@ def evaluate_page(cells: list[dict], gray: np.ndarray | None, groups: dict[str, 
                 if mg:
                     why.append("C10")
                     extra["merge"] = mg
-        pass_v3 = not why and "no_image" not in extra and "no_matcher" not in extra   # 只看 C1…C10，不含 C11
+        pass_v3 = (not why and "no_image" not in extra and "no_matcher" not in extra
+                   and "c3_not_triggered" not in extra)   # 只看 C1…C10，不含 C11；没有 3c 证据的格不算过
         hit11 = c11_hit(r, ch)
         if hit11 is None:
             extra["no_sig"] = True
