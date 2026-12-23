@@ -110,6 +110,13 @@ RETIRED: dict[str, Retired] = {
     "border_detect.pitch_rescue": Retired(True, "always", "1.22", "0.12.20", _ALW),
     "border_detect.head_raise_fit": Retired(True, "always", "1.22", "0.12.20", _ALW),
     "border_detect.inner_pull": Retired(True, "always", "1.22", "0.12.20", _ALW),
+    "seal_detect.min_peak": Retired(20.0, "always", "1.5", "0.12.20", _ALW),
+    "seal_detect.min_cover": Retired(0.5, "always", "1.5", "0.12.20", _ALW),
+    "seal_detect.min_score": Retired(0.25, "always", "1.5", "0.12.20", _ALW),
+    "border_detect_gate.bend_w80_max_gate": Retired(24.0, "always", "1.4", "0.12.20", _ALW),
+    "border_detect_gate.grid_overrides_skip": Retired(True, "always", "1.4", "0.12.20", _ALW),
+    "border_detect_gate.grid_line_cover": Retired(0.5, "always", "1.4", "0.12.20", _ALW),
+    "border_detect_gate.no_frame_skip": Retired(True, "always", "1.4", "0.12.20", _ALW),
 }
 
 # ---- CV3 识字（开关清理 12-23，盘点：ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）-----------------------------

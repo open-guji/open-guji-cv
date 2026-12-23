@@ -95,10 +95,10 @@ def test_single_frame_side_is_not_reported_missing(tmp_path):
 def test_wandering_vline_flags_not_blocks(tmp_path):
     """单条界行 w80 跑飞只 flag——没有"超了就该整页作废"的已验证判准，
     标出来供人复核，不拦。"""
-    from open_guji_cv.gates.border_detect_gate import BorderDetectGateParams
+    from open_guji_cv.seg.polyline import BEND_W80_MAX
 
     b = make_borders(n_cols=NCOLS)
-    b.bend_w80_max = BorderDetectGateParams().bend_w80_max_gate + 1.0
+    b.bend_w80_max = BEND_W80_MAX + 1.0
     m = _run_gate(tmp_path, b)
     assert m.admitted, f"w80 跑飞不该 block：{m.reject}"
     assert any(f.startswith("vline_wander") for f in m.flags), m.flags
@@ -111,14 +111,6 @@ def test_missing_borders_product_is_a_tolerant_reject(tmp_path):
     m = STEPS["border_detect_gate"].run_page(ctx, PAGE)["border_detect_gate_manifest"]
     assert not m.admitted
     assert any(r.startswith("missing_input") for r in m.reject), m.reject
-
-
-def test_bend_w80_uses_same_constant_as_detection():
-    """闸1的 w80 阈值必须与探测阶段判「单条线跑飞」用的是同一个常量——
-    不各写一份阈值（Step0 闸0 的教训：文档说的量和代码实际算的量对不上）。"""
-    from open_guji_cv.gates.border_detect_gate import BorderDetectGateParams
-    from open_guji_cv.seg.polyline import BEND_W80_MAX
-    assert BorderDetectGateParams().bend_w80_max_gate == BEND_W80_MAX
 
 
 def _run_gate_params(tmp_path, monkeypatch, params, verdict):
@@ -140,8 +132,9 @@ def test_body_pages_overrides_page_type_skip(tmp_path, monkeypatch):
 
 
 def test_body_pages_other_page_still_skipped(tmp_path, monkeypatch):
-    m = _run_gate_params(tmp_path, monkeypatch, {"border_detect_gate": {"body_pages": [PAGE + 1],
-                                                                        "grid_overrides_skip": False}},
+    import open_guji_cv.gates.border_detect_gate as bdg
+    monkeypatch.setattr(bdg, "_full_grid", lambda *a, **k: False)      # 不让「完整栏格按正文走」把它救回
+    m = _run_gate_params(tmp_path, monkeypatch, {"border_detect_gate": {"body_pages": [PAGE + 1]}},
                          ("cover", "skip"))
     assert not m.admitted and m.page_type == "cover"
     assert not any(f.startswith("page_type_forced") for f in m.flags)
@@ -272,20 +265,13 @@ def test_no_frame_skip_flat_page_becomes_cover(tmp_path, monkeypatch):
     """纯色页（全唐文 060 p93 的暗底板）：网格模式凑出的列数对，也不放行。"""
     import numpy as np
     flat = np.full((1200, 900), 60, np.uint8)
-    m = _run_gate_flat(tmp_path, monkeypatch, {"border_detect_gate": {"no_frame_skip": True}}, flat)
+    m = _run_gate_flat(tmp_path, monkeypatch, {}, flat)
     assert not m.admitted and (m.page_type, m.page_type_policy) == ("cover", "skip")
     assert any(f.startswith("page_type_no_frame") for f in m.flags)
 
 
-def test_no_frame_skip_off_unchanged(tmp_path, monkeypatch):
-    import numpy as np
-    flat = np.full((1200, 900), 60, np.uint8)
-    m = _run_gate_flat(tmp_path, monkeypatch, {"border_detect_gate": {"no_frame_skip": False}}, flat)
-    assert (m.page_type, m.page_type_policy) == ("body", "standard")
-
-
 def test_no_frame_skip_leaves_text_page_alone(tmp_path, monkeypatch):
-    m = _run_gate_flat(tmp_path, monkeypatch, {"border_detect_gate": {"no_frame_skip": True}},
+    m = _run_gate_flat(tmp_path, monkeypatch, {},
                        body_page(n_cols=NCOLS))
     assert m.admitted, m.reject
     assert (m.page_type, m.page_type_policy) == ("body", "standard")
@@ -295,11 +281,12 @@ def test_no_frame_skip_body_pages_wins(tmp_path, monkeypatch):
     import numpy as np
     flat = np.full((1200, 900), 60, np.uint8)
     m = _run_gate_flat(tmp_path, monkeypatch,
-                       {"border_detect_gate": {"no_frame_skip": True, "body_pages": [PAGE]}}, flat)
+                       {"border_detect_gate": {"body_pages": [PAGE]}}, flat)
     assert (m.page_type, m.page_type_policy) == ("body", "standard")
 
 
-def test_no_frame_skip_off_not_in_params_dump():
+def test_retired_gate_keys_not_fields():
+    """12-23 开关清理：这四个键退役，不再是参数字段（读配置时由 retired_params 接住）。"""
     from open_guji_cv.gates.border_detect_gate import BorderDetectGateParams
-    assert BorderDetectGateParams().model_dump()["no_frame_skip"] is True   # 11-25 起缺省开
-    assert BorderDetectGateParams(no_frame_skip=False).model_dump()["no_frame_skip"] is False
+    for k in ("no_frame_skip", "grid_overrides_skip", "grid_line_cover", "bend_w80_max_gate"):
+        assert k not in BorderDetectGateParams.model_fields

@@ -2,7 +2,6 @@
 """2026-10-23 sheldon 定：20 册都开、没问题的放行开关一律缺省开（开关只为方便 A/B）。"""
 from open_guji_cv.core.book import BookSpec
 from open_guji_cv.groups.registry import FLOW_GROUPS, OPT_IN_GROUPS, generic_flow_names
-from open_guji_cv.steps.border_detect import BorderDetectParams
 from open_guji_cv.steps.seed_admit import SeedAdmitParams
 
 
