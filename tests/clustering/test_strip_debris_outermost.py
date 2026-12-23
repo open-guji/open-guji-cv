@@ -77,3 +77,16 @@ def test_bar_rules_through_line_needs_both_edges():
     assert is_stroke_bar(5, 100, 4, 20, 90, 120, 110, h_min=0.02)
     assert not is_stroke_bar(5, 100, 2, 20, 90, 120, 110)       # 缺省粗度下限 0.04 格高
     assert is_stroke_bar(5, 100, 3, 20, 90, 120, 110, h_min=0.02)  # 清边处传 0.02
+
+
+def test_wide_top_bar_over_small_main_fragment_is_kept():
+    """写本里「字身」（最大连通块）常只是字的一段：全上古 020:47:6:1b「不」竖画那块 23px 宽、顶横 53px 宽（2.3 倍）。
+    顶横盖住整个字身、不贯穿图块 → 字画，列首格上沿也不剥。"""
+    p = np.full((236, 115), 255, np.uint8)
+    p[122:210, 39:62] = 0          # 字身：窄竖块
+    p[30:42, 28:81] = 0            # 顶横：53×12，高 0.058 格高
+    out = strip_frame_debris(p, 15, 220, 205, side="top")
+    assert (out[30:42, 28:81] == 0).all()
+    q = p.copy(); q[30:42, :] = 0  # 贯穿图块两头的线仍剥
+    out2 = strip_frame_debris(q, 15, 220, 205, side="top")
+    assert (out2[30:42, :] == 255).all()
