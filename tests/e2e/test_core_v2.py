@@ -337,6 +337,35 @@ def test_engine_rejects_image_kind_returned_as_numeric(world):
 # 「算法不许改进」。
 
 
+_ENV_INSTALL = ('装法：① pip install -e ".[dev,torch,shadow]"（只跑 CPU 可先装 CPU 版 torch：'
+                'pip install torch --index-url https://download.pytorch.org/whl/cpu）；'
+                '② 设 GUJI_DATA_TOKEN 或 GUJI_DATA_TOKEN_READ；③ guji model fetch；④ guji cache pull-rare-index')
+
+
+def _need_full_chain_env():
+    """全链要 torch、r5 权重、全字表向量包（按需 3c 缺省开，缺一整步失败）。
+    缺了跳过并写明装法；`GUJI_TEST_STRICT_ENV=1`（发版跑全套）则报失败，不许悄悄跳过。"""
+    import os
+
+    from open_guji_cv.preflight import _glyph_candidate_missing
+
+    try:
+        import torch  # noqa: F401
+    except ImportError:
+        why = "没装 torch"
+    else:
+        try:
+            why = _glyph_candidate_missing()
+        except (Exception, SystemExit) as e:  # noqa: BLE001 —— 取包失败（没令牌、网络不通）
+            why = f"取全字表向量包失败：{e}"
+    if not why:
+        return
+    msg = f"环境缺件，全链没跑：{why}。{_ENV_INSTALL}"
+    if os.environ.get("GUJI_TEST_STRICT_ENV") == "1":
+        pytest.fail(msg, pytrace=False)
+    pytest.skip(msg)
+
+
 @pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_keben_body_v2_on_the_frozen_fixture_page(tmp_path, monkeypatch, ws, cnn_test_ckpt):
     from open_guji_cv.clustering import cnn_candidates as cc
@@ -347,6 +376,7 @@ def test_keben_body_v2_on_the_frozen_fixture_page(tmp_path, monkeypatch, ws, cnn
     from open_guji_cv.steps.align_ref import AlignRefParams
     from open_guji_cv.steps.context_decide import ContextDecideParams
 
+    _need_full_chain_env()
     monkeypatch.setenv("GUJI_PRODUCTS_DIR", str(tmp_path / "products"))
     monkeypatch.setenv("GUJI_CACHE_DIR", str(tmp_path / "cache"))
     pl = load_pipeline("keben_body_v2")
