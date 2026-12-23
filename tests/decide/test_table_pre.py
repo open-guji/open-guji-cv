@@ -105,3 +105,23 @@ def test_rec_carries_bbox_and_img_sha_for_identity():
     pg = PageTablePre(page=3, img_sha256="ab" * 32, cells=[TablePreRec(id="10:3:100101:1", bbox_page=[133.0, 299.0, 194.0, 376.0])])
     d = PageTablePre.model_validate(pg.model_dump())
     assert d.img_sha256 == "ab" * 32 and d.cells[0].bbox_page == [133.0, 299.0, 194.0, 376.0]
+
+
+def test_c11_half_gate_not_in_pass_v3_but_in_pass_v4():
+    """C11 半字门：min(hr_row,hr_col)<0.7，或候选在小字集且 <0.85；不进 pass_v3，pass_v4＝pass_v3 且无 C11；sig 缺记 no_sig 且 pass_v4 不给过。"""
+    cells = _page()
+    cells[0]["sig"] = {"hr_row": 1.3, "hr_col": 1.4}                    # 整字
+    cells[1]["sig"] = {"hr_row": 0.6, "hr_col": 1.2}                    # <0.7
+    out = _eval(cells)
+    a, b = out[cells[0]["id"]], out[cells[1]["id"]]
+    assert a["pass_v3"] and a["pass_v4"] and "C11" not in a["abstain"]
+    assert b["pass_v3"] and not b["pass_v4"] and b["abstain"] == ["C11"] and b["c11"] == {"min_hr": 0.6, "why": "low"}
+    # 小字集：0.8 在 [0.7,0.85) → 口 触发、國 不触发
+    c1 = _cell(0, 1, "口", (100, 100, 150, 150), sig={"hr_row": 0.8, "hr_col": None})
+    c2 = _cell(1, 2, "國", (100, 200, 150, 250), sig={"hr_row": 0.8, "hr_col": None})
+    o2 = _eval([c1, c2])
+    assert o2[c1["id"]]["abstain"] == ["C11"] and o2[c1["id"]]["c11"]["why"] == "small_char"
+    assert o2[c2["id"]]["pass_v4"] and o2[c2["id"]]["abstain"] == []
+    # 没有 sig（_page 里 sig=None）：不判、记 no_sig、pass_v4 不给过，pass_v3 不受影响
+    o3 = _eval(_page())
+    assert all(v["pass_v3"] and not v["pass_v4"] and v["no_sig"] and v["abstain"] == [] for v in o3.values())

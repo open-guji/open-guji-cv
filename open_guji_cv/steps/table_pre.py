@@ -112,8 +112,8 @@ class TablePreStep(Step):
         for c in cells:
             x = res[c["id"]]
             recs.append(TablePreRec(
-                id=c["id"], bbox_page=[float(v) for v in c["bbox_page"]], cand=x["cand"], sim=x["sim"], lead=x["lead"], src=x["src"], pass_v3=x["pass_v3"],
-                abstain=x["abstain"], evidence={k: v for k, v in x.items() if k not in ("cand", "sim", "lead", "src", "pass_v3", "abstain")}))
+                id=c["id"], bbox_page=[float(v) for v in c["bbox_page"]], cand=x["cand"], sim=x["sim"], lead=x["lead"], src=x["src"], pass_v3=x["pass_v3"], pass_v4=x["pass_v4"],
+                abstain=x["abstain"], evidence={k: v for k, v in x.items() if k not in ("cand", "sim", "lead", "src", "pass_v3", "pass_v4", "abstain")}))
         try:
             import hashlib
             sha = hashlib.sha256(ctx.book.raw_path(page).read_bytes()).hexdigest()
