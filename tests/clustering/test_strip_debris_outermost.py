@@ -62,3 +62,18 @@ def test_bar_rules():
     assert not is_stroke_bar(32, 10, 7, 30, 80, 120, 110)      # 短划
     assert not is_stroke_bar(0, 110, 7, 30, 80, 120, 110)      # 贯穿整格的线
     assert not is_stroke_bar(32, 46, 2, 30, 80, 120, 110)      # 发丝线
+
+
+def test_bar_rules_wide_top_bar_overlap_uses_smaller_width():
+    """顶横比字身宽（不、百、石）：按横条宽算重叠只有 0.5–0.74，改按较小者算后字身整个被盖住＝1.0。"""
+    assert x_overlap_ratio(10, 80, 30, 70) == 1.0
+    assert is_stroke_bar(10, 80, 6, 30, 70, 120, 110)
+
+
+def test_bar_rules_through_line_needs_both_edges():
+    """贯穿＝左右两头都碰到图块边；紧框字块里顶横占满宽但只碰一边（或两边留 2px）不算贯穿。"""
+    assert is_stroke_bar(0, 100, 6, 20, 90, 120, 110)           # 只碰左边：字画
+    assert not is_stroke_bar(0, 110, 6, 20, 90, 120, 110)       # 两头都碰：贯穿线
+    assert is_stroke_bar(5, 100, 4, 20, 90, 120, 110, h_min=0.02)
+    assert not is_stroke_bar(5, 100, 2, 20, 90, 120, 110)       # 缺省粗度下限 0.04 格高
+    assert is_stroke_bar(5, 100, 3, 20, 90, 120, 110, h_min=0.02)  # 清边处传 0.02
