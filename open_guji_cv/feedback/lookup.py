@@ -682,18 +682,17 @@ def revgate_dropped_ids(events_dir, book: str) -> list[str]:
         return []
 
 
-def write_revgate_dropped(step_dir, book: str) -> Path | None:
-    """把 `REVGATE_DROPPED_IDS[book]` 写到 `<step_dir>/_revgate_dropped.json`（没有就删掉旧文件）。只是留痕，不进指纹。"""
+def write_revgate_dropped(step_dir, book: str) -> Path:
+    """把 `REVGATE_DROPPED_IDS[book]` 写到 `<step_dir>/_revgate_dropped.json`。只是留痕，不进指纹。
+    丢 0 条也写（``n: 0``、空 ``event_ids``）：v0.12.17（切分合并版）起，KX／manager 判「丢票 0」看「文件在且 n=0」
+    （协调者 12-23 01:44Z 定；v0.12.16 及以前丢 0 条不写文件）。"""
     import json as _json
     f = Path(step_dir) / "_revgate_dropped.json"
     ids = REVGATE_DROPPED_IDS.get(book) or []
-    if not ids:
-        if f.exists():
-            f.unlink()
-        return None
     f.parent.mkdir(parents=True, exist_ok=True)
     body = _json.dumps({"book": book, "n": len(ids), "event_ids": ids,
-                        "why": "页表 rev 与册 yaml source_rev 不符，这些人裁没被采信（CV0 12-23）"}, ensure_ascii=False, indent=1)
+                        "why": ("页表 rev 与册 yaml source_rev 不符，这些人裁没被采信（CV0 12-23）" if ids
+                                else "页表 rev 闸没有丢人裁事件")}, ensure_ascii=False, indent=1)
     if not f.exists() or f.read_text(encoding="utf-8") != body:
         f.write_text(body, encoding="utf-8")
     return f
