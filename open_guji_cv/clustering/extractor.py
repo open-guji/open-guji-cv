@@ -1956,6 +1956,11 @@ JZ_HALF_LINE_PAGE_MIN = 2
 #: 认出的横条所在行（含线外）里，字自己的墨多过这么多倍窗宽就不是线：框线外面没有字（同 FRAME_LINE_TAIL 的道理；
 #: 半格线位下的横条常是「行」「武」「祖」的一短横，另一半偏旁就在同一行）。框线渣边上的碎点实测 ≤0.08 倍（全上古文 020）
 HALF_LINE_TAIL = 0.15
+#: 数字墨前先去掉贴着窗边的细长竖条（版框外侧竖框、列首拐角、界行；此时侧边竖条还没剥）：宽 ≤ SIDE_BAR_W 倍窗宽、
+#: 高 ≥ SIDE_BAR_ASPECT 倍宽、离窗的左边或右边 ≤ SIDE_BAR_EDGE 倍窗宽
+SIDE_BAR_W = 0.08
+SIDE_BAR_ASPECT = 2.0
+SIDE_BAR_EDGE = 0.06
 
 
 def _line_is_stroke(ink: np.ndarray, line: np.ndarray, cell_h: float) -> bool:
@@ -1966,11 +1971,15 @@ def _line_is_stroke(ink: np.ndarray, line: np.ndarray, cell_h: float) -> bool:
     rows = np.flatnonzero(line.any(axis=1))
     if rows.size == 0:
         return False
-    rest = ink & ~line
-    if rest[:rows[-1] + 1].sum() > HALF_LINE_TAIL * ink.shape[1]:
+    w = ink.shape[1]
+    n, lab, st, _c = cv2.connectedComponentsWithStats((ink & ~line).astype(np.uint8), 8)
+    left, wide, high = st[:, cv2.CC_STAT_LEFT], st[:, cv2.CC_STAT_WIDTH], st[:, cv2.CC_STAT_HEIGHT]
+    side = ((wide <= SIDE_BAR_W * w) & (high >= SIDE_BAR_ASPECT * wide)
+            & ((left <= SIDE_BAR_EDGE * w) | (left + wide >= (1 - SIDE_BAR_EDGE) * w)))
+    own = np.flatnonzero(~side[1:]) + 1               # 字自己的墨块（去掉竖框）
+    if np.isin(lab[:rows[-1] + 1], own).sum() > HALF_LINE_TAIL * w:
         return True
-    n, _lab, st, _c = cv2.connectedComponentsWithStats(rest.astype(np.uint8), 8)
-    body = [k for k in range(1, n) if st[k, cv2.CC_STAT_AREA] >= CARVE_KEEP_AREA]
+    body = [k for k in own if st[k, cv2.CC_STAT_AREA] >= CARVE_KEEP_AREA]
     if not body:
         return False
     bx0 = min(int(st[k, cv2.CC_STAT_LEFT]) for k in body)
@@ -1978,11 +1987,11 @@ def _line_is_stroke(ink: np.ndarray, line: np.ndarray, cell_h: float) -> bool:
     m, _lab, sl, _c = cv2.connectedComponentsWithStats(line.astype(np.uint8), 8)
     on = line[:, line.any(axis=0)]
     heights = on.shape[0] - on[::-1].argmax(axis=0) - on.argmax(axis=0)
-    if is_broken_rule(sl[1:, cv2.CC_STAT_WIDTH].tolist(), heights.tolist(), ink.shape[1]):
+    if is_broken_rule(sl[1:, cv2.CC_STAT_WIDTH].tolist(), heights.tolist(), w):
         return False
     k = max(range(1, m), key=lambda i: sl[i, cv2.CC_STAT_WIDTH])
     return is_stroke_bar(int(sl[k, cv2.CC_STAT_LEFT]), int(sl[k, cv2.CC_STAT_WIDTH]), int(sl[k, cv2.CC_STAT_HEIGHT]),
-                         bx0, bx1, cell_h, ink.shape[1])
+                         bx0, bx1, cell_h, w)
 
 
 def strip_jiazhu_half_line(patch: np.ndarray, frame_y: float, cell_h: float, bottom: bool,

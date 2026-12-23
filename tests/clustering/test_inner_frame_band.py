@@ -100,3 +100,14 @@ def test_hairline_in_one_piece_removed():
     p[20:22, 5:90] = 0
     out = strip_inner_frame_band(p, CH, bottom=False, line_ys=LY)
     assert (out[:40] == 255).all() and (out[40:] == p[40:]).all()
+
+
+def test_line_beside_side_frame_bar_still_removed():
+    """框线旁边立着版框外侧竖框（贯通的，或只到线为止的拐角）：竖框不算字的墨，线照剥（CV4 复核 12-23）。"""
+    for y1, bw in ((H, 3), (H, 6), (22, 3)):
+        p = _char(np.full((H, W), 255, np.uint8))
+        p[20:22, 5:90] = 0
+        p[0:y1, W - 1 - bw:W - 1] = 0
+        out = strip_inner_frame_band(p, CH, bottom=False, line_ys=LY)
+        assert (out[20:22, 5:90] == 255).all()
+        assert (out[45:130, 40:140] == p[45:130, 40:140]).all()
