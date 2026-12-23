@@ -178,7 +178,7 @@ def _long_rule_grid(b: Borders, raw) -> bool:
     g = np.asarray(raw)
     g = g if g.ndim == 2 else g.mean(axis=2)
     h, wd = g.shape[:2]
-    if len(b.verticals) < 2:
+    if len(getattr(b, "verticals", None) or []) < 2 or getattr(b, "top", None) is None or getattr(b, "bottom", None) is None:
         return False
     x_mid = wd / 2
     y0 = int(b.top.to_hline().y_at(x_mid)) + 5
