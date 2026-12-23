@@ -133,16 +133,7 @@ class GlyphNearParams(BaseModel):
     （`groups` 也空才算不跑）。"""
     methods_sha: str = ""
     """自动填：各组各方法的模型目录指纹（`near_methods.method_fingerprint`），yaml 里不用写。"""
-    alt_columns: bool = True
-    """备选切法列（`glyph_match.alt_columns`，row_segment `alt_cut`）也跑 3b（2026-11-29）。2026-12-21 起缺省开（没有备选列的书产物逐位不变）；**缺省不进参数指纹，写 false 才进**。"""
     _skipped: tuple = PrivateAttr(default=())
-
-    @model_serializer(mode="wrap")
-    def _drop_alt_off(self, handler):
-        d = handler(self)
-        if isinstance(d, dict) and d.get("alt_columns"):
-            d.pop("alt_columns", None)
-        return d
     """`book_params` 按登记表 `handling.methods` 跳过的「组:方法」（不进参数指纹；run_page 抄进 `PageNear.skipped_methods`）。"""
 
     def model_post_init(self, _ctx) -> None:
@@ -273,7 +264,7 @@ class GlyphNearStep(Step):
         chars = ctx.product("char_index", page)
         cols, models = self._pass(ctx, page, p, match.columns, chars.columns)
         alt: list = []
-        ran = bool(p.alt_columns and match.alt_columns and chars.alt_columns)
+        ran = bool(match.alt_columns and chars.alt_columns)
         if ran:
             from ..products.alt_view import AltView, alt_override
             from ..products.alt_id import alt_groups, carry_alt_id

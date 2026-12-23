@@ -825,12 +825,12 @@ def cmd_survey(args) -> None:
     只是给人一份不用先跑管线就能看的清单。
     """
     from .core.book import load_book
-    from .steps.page_survey import PageSurveyParams, survey_book
+    from .steps.page_survey import RATIO_HIGH_DEFAULT, RATIO_LOW_DEFAULT, survey_book
 
     book = load_book(args.book)
     pages = book.resolve_pages(args.pages) if args.pages else None
-    ratio_high = args.ratio_high or PageSurveyParams().ratio_high
-    ratio_low = args.ratio_low or PageSurveyParams().ratio_low
+    ratio_high = args.ratio_high or RATIO_HIGH_DEFAULT
+    ratio_low = args.ratio_low or RATIO_LOW_DEFAULT
     rows = survey_book(book, pages, ratio_high, ratio_low)
     whitelist = (book.params.get("page_survey", {}) or {}).get("whitelist", {}) or {}
     whitelist = {int(k): v for k, v in whitelist.items()}
