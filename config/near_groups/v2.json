@@ -25,8 +25,8 @@
  "n_pair_groups": 1121,
  "n_pairs": 1262,
  "n_by_type": {
-  "near": 460,
-  "variant": 853
+  "near": 465,
+  "variant": 848
  },
  "n_groups_by_src": {
   "font": 68,
@@ -44,10 +44,10 @@
   "shape": 678
  },
  "n_pairs_by_class": {
-  "same": 611,
-  "one": 187,
+  "same": 603,
+  "one": 186,
   "related": 61,
-  "veto": 82,
+  "veto": 91,
   "none": 321
  },
  "n_pairs_by_scope": {
@@ -1829,11 +1829,11 @@
     "濂濓": {
      "core": true,
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "moe"
       ],
-      "human": "V",
+      "human": "C",
       "other": [
        "related",
        "spoof",
@@ -2995,10 +2995,11 @@
     "耶𫆀": {
      "core": true,
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "keben"
       ],
+      "human": "C",
       "other": [
        "variant?"
       ]
@@ -14661,11 +14662,12 @@
    "pairs": {
     "乾漧": {
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "hydzd",
        "moe"
       ],
+      "human": "C",
       "other": [
        "variant?"
       ]
@@ -18855,11 +18857,11 @@
     "冡冢": {
      "core": true,
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "moe"
       ],
-      "human": "V",
+      "human": "C",
       "other": [
        "related",
        "variant?"
@@ -18887,7 +18889,7 @@
    "src": [
     "near_groups"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:冢塜": {
    "chars": [
@@ -21937,11 +21939,11 @@
     "厎底": {
      "core": true,
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "moe"
       ],
-      "human": "V",
+      "human": "C",
       "other": [
        "variant?"
       ]
@@ -21962,7 +21964,7 @@
    "src": [
     "near_groups"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:厓崖": {
    "chars": [
@@ -25791,10 +25793,11 @@
    "pairs": {
     "妄𡚶": {
      "dict": {
-      "class": "one",
+      "class": "veto",
       "fams": [
        "hydzd"
       ],
+      "human": "C",
       "other": [
        "related",
        "variant?"
@@ -27832,11 +27835,11 @@
     "巂雟": {
      "core": true,
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "moe"
       ],
-      "human": "V",
+      "human": "C",
       "other": [
        "simp",
        "variant?"
@@ -27861,7 +27864,7 @@
    "src": [
     "near_groups"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:巓巔": {
    "chars": [
@@ -42027,12 +42030,13 @@
    "pairs": {
     "着著": {
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "moe",
        "unihan",
        "yitizi"
       ],
+      "human": "C",
       "other": [
        "related",
        "simp",
@@ -42049,7 +42053,7 @@
    "src": [
     "shape"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:睢雎": {
    "chars": [
@@ -53816,11 +53820,11 @@
     "閻𨶒": {
      "core": true,
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "hydzd"
       ],
-      "human": "V",
+      "human": "C",
       "other": [
        "related",
        "variant?"
@@ -53841,7 +53845,7 @@
    "src": [
     "near_groups"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:闇闍": {
    "chars": [
