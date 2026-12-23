@@ -724,7 +724,7 @@ class GlyphMatchStep(Step):
                     candidates=[(c, round(float(v), 4))
                                 for c, v in cands[:p.max_candidates]],
                     guard=guard, n_verified=int(m.n_verified), via=via,
-                    cand_ids=_cand_ids(cands[:p.max_candidates], getattr(m, "cand_ids", None)),
+                    cand_id=_cand_id(cands[:p.max_candidates], getattr(m, "cand_ids", None)),
                     cand_variants=cand_variants, near_shape=m.near_shape, stage=stage_ev, agree=agree_ev,
                     open_set=os_ev))
             return ColumnMatch(col=cc.col, ok=True, chars=recs)
@@ -743,13 +743,12 @@ class GlyphMatchStep(Step):
             **({"alt_columns": alt_out} if alt_out else {}))}
 
 
-def _cand_ids(cands, by_char) -> "list[str | None] | None":
-    """与最终候选等长的刻例号列表：按字查匹配器记的「给出该字分数的刻例」，后面各段（分段判定、库外反证、对家补位）
-    重排、增删候选都按字对回，不按位置，所以不会错位；查不到的（补进的对家、库外首位）填 None。全是 None 时返回 None（不落盘）。"""
+def _cand_id(cands, by_char) -> "str | None":
+    """库首位候选（最终候选的第一个字）的分是哪条刻例给的：按字查匹配器记的 `cand_ids`，在分段判定、库外反证、对家补位
+    都做完之后取，所以就是最终首位字的刻例；对家补位／库外首位等匹配器没验过的字、没候选、没命中都返回 None（不落盘）。"""
     if not by_char or not cands:
         return None
-    ids = [by_char.get(c) for c, _ in cands]
-    return ids if any(ids) else None
+    return by_char.get(cands[0][0])
 
 
 def _page_queries(ctx: RunContext, page: int, chars: "PageChars", reuse: dict,

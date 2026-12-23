@@ -4,7 +4,7 @@ import numpy as np
 
 from open_guji_cv.clustering.match import GlyphMatcher
 from open_guji_cv.products.kinds.recog import MatchRec
-from open_guji_cv.steps.glyph_match import _cand_ids
+from open_guji_cv.steps.glyph_match import _cand_id
 
 
 def _img(k, w=6):
@@ -25,22 +25,19 @@ def test_matcher_cand_ids_point_to_best_exemplar_per_char():
         assert m._chars[m._ids.index(iid)] == ch          # 刻例号确实是这个字的刻例
 
 
-def test_cand_ids_follow_candidates_after_reorder_merge_and_dedup():
+def test_cand_id_is_taken_from_final_first_candidate_after_reorder_merge_dedup():
     by = {"甲": "i1", "乙": "i2", "丙": "i3"}
-    # 重排：按字对回，不按位置
-    assert _cand_ids([("丙", .9), ("甲", .8), ("乙", .7)], by) == ["i3", "i1", "i2"]
-    # 去重／截断后少了一个
-    assert _cand_ids([("乙", .7), ("甲", .6)], by) == ["i2", "i1"]
-    # 补进的对家、库外首位：匹配器没验过，填 None，其余位置不动
-    assert _cand_ids([("甲", .8), ("丁", 0.0), ("乙", .7)], by) == ["i1", None, "i2"]
-    # 全没有或没候选：不落盘
-    assert _cand_ids([("丁", .5)], by) is None
-    assert _cand_ids([("甲", .5)], {}) is None
-    assert _cand_ids([], by) is None
+    # 重排之后首位变了，取的是最终首位那个字的刻例，不是匹配器原来的首位
+    assert _cand_id([("丙", .9), ("甲", .8), ("乙", .7)], by) == "i3"
+    assert _cand_id([("乙", .7), ("甲", .6)], by) == "i2"
+    # 首位是补进的对家／库外首位（匹配器没验过）：None，不错拿别的字的刻例
+    assert _cand_id([("丁", 0.0), ("甲", .8)], by) is None
+    # 没命中、没候选
+    assert _cand_id([("甲", .5)], {}) is None
+    assert _cand_id([], by) is None
 
 
-def test_matchrec_cand_ids_serialization_omitted_when_none():
+def test_matchrec_cand_id_serialization_omitted_when_none():
     base = dict(id="b:1:1:1", slot=1, verdict="unsure", candidates=[("甲", .9), ("乙", .8)])
-    assert "cand_ids" not in MatchRec(**base).model_dump()
-    d = MatchRec(**base, cand_ids=["i1", None]).model_dump()
-    assert d["cand_ids"] == ["i1", None] and len(d["cand_ids"]) == len(d["candidates"])
+    assert "cand_id" not in MatchRec(**base).model_dump()
+    assert MatchRec(**base, cand_id="i1").model_dump()["cand_id"] == "i1"
