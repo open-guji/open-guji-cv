@@ -195,6 +195,16 @@ def _nb(b: str) -> str:
     return str(int(b)) if b.isdigit() else b
 
 
+def _vol_of(iid: str, amap=None):
+    """实例号／格号里的册名（`v2:`／`v1:` 前缀去掉；格号 -1 等特殊格也取得到）；认不出＝None。"""
+    p = str(iid).split(":")
+    if p and p[0] in ("v1", "v2"):
+        p = p[1:]
+    if len(p) != 4:
+        return None
+    return amap.get(p[0], p[0]) if amap else p[0]
+
+
 def set_page_cell_u(umap) -> None:
     """设置（或清空）本页 {格号: u}，`same_physical_cell` 的本格一侧读它。"""
     global _PAGE_CELL_U
@@ -228,6 +238,8 @@ def row_cell_meta(evidence, event_u=None):
             return None, None
     if not isinstance(evidence, dict):
         return None, None
+    if evidence.get("promoted_from"):
+        return None, None      # 共用库提升来的刻例：u／cell_now 是别书的号，id 也不带书名，不拿来判本册同格
     u = parse_u(evidence.get("u"))
     now = evidence.get("cell_now")
     now = str(now).strip() if now is not None else None
@@ -253,7 +265,11 @@ def same_physical_cell(cell_id: str, cell_u, row_id: str, row_u=None, row_now=No
        `evidence.cell_now`，现址完整格号，不核页表 rev）命中本格，取并集。`cell_now` 只读不放开：它不能把格号已命中的行放出去。
     `amap`：册旧名→新名。"""
     if cell_u is not None and row_u is not None:
-        return cell_u == row_u
+        qv, rv = _vol_of(cell_id, amap), _vol_of(row_id, amap)
+        if qv is not None and rv is not None:
+            # u 每册各自发号：先比册，不同册（含借库借来的别书刻例）一律不是同一格
+            return _nb(qv) == _nb(rv) and cell_u == row_u
+        # 册认不出（波浪线旧写法等）：不敢拿 u 判，退回格号∪cell_now
     if cell_id == row_id:
         return True
     q = _cell_parts(cell_id, amap)

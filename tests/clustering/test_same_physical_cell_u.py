@@ -89,3 +89,20 @@ def test_is_self_shares_the_function():
     assert _is_self("bk:3:4:5", "v2:bk:1:1:1", None, {"v2:bk:1:1:1": (None, "bk:3:4:5")})
     assert _is_self("bk:3:4:5", "v2:bk:1:1:1", 5, {"v2:bk:1:1:1": (5, None)})
     assert not _is_self("bk:3:4:5", "v2:bk:3:4:5", 5, {"v2:bk:3:4:5": (6, None)})
+
+
+def test_u_is_per_volume():
+    """u 每册各自发号：别册同号的刻例不是本格；格号 -1 的特殊格也要取得到册。"""
+    assert not same_physical_cell("vol01:3:2:1", 1548, "vol50:9:1:2", 1548)
+    assert not same_physical_cell("01:3:2:-1", 7, "v2:02:3:2:-1", 7)
+    assert same_physical_cell("01:3:2:-1", 7, "v2:vol01:9:9:9", 7, None, {"vol01": "01"})
+    assert same_physical_cell("2:3:2:1", 7, "v2:02:9:9:9", 7)             # 02≡2
+    m = GlyphMatcher(k=10)
+    m.add("v2:50:9:1:2", "十", _img(0))
+    m.row_meta = {"v2:50:9:1:2": (1548, None)}
+    M.set_page_cell_u({"01:3:2:1": 1548})
+    assert m._same_cell_rows("01:3:2:1") == set()
+
+
+def test_promoted_rows_carry_no_u():
+    assert row_cell_meta({"u": 5, "cell_now": "1:2:3:4", "promoted_from": {"ws": "x", "instance_id": "i"}}) == (None, None)
