@@ -5,11 +5,10 @@ CV0 定触发集合与产物约定，CV4 审了步骤划分；约定全文见 ai
 （算法与全格的 3c `glyph_candidate` 逐格相同：同一个 `GlyphCandidateStep._cands`），其余格不算。
 放行不读它（上游清单里没有它，`char_decide` 产物逐字节不受影响）；它给待审卡的候选按钮、收尾的候选合并用。
 
-## 转正（2026-12-23，CV0 同意）
-缺省开：书都按需算 3c，全格的 `glyph_candidate`（第三步）缺省关，两个都开预检报错（见 `preflight`）。
-`read_3c`（放行读 3c 候选）**暂不删**：脉经 2–6 开着，MJ 按原尺寸图核完 283 格 rare_ref 放行只错 1 格（且是切分框偏），
-删不删等 CV0 重定。这些册要继续用全格 3c，册配置须写 `glyph_candidate.enabled: true`、`glyph_candidate_late.enabled: false`、`glyph_final.enabled: false`
-（合入前先写，别让缺省翻转把它们带进预检拒绝）。
+## 转正（2026-12-23，CV0 同意；路由规则 CV4 定）
+走哪条路由 `glyph_candidate.route_3c` 推出，不另设书层开关，按顺序判：①`glyph_analyzer` 关着→不跑按需（全格照书配置，现状不变）；
+②任一读口 `read_3c` 开着（脉经 2–6）→全格，不跑按需；③其余→按需，书配置里旧的 `glyph_candidate.enabled` 当退役键。
+`font_rerank`、`ocr_fuse` 等算法键由本步从 `glyph_candidate` 参数原样沿用。`read_3c` 暂不删：MJ 按原尺寸图核完脉经 283 格 rare_ref 放行只错 1 格。
 
 ## 产物
 每页都写文件；触发 0 格的页 `columns: []`、`trigger.ids: []`。页头 `trigger`＝`{rule, ids, alt_ids, n_cells}`，判缺走 `PageCand.expects`。
@@ -79,7 +78,10 @@ class GlyphCandidateLateStep(GlyphCandidateStep):
         """从 `glyph_candidate` 的参数取算法键（单一真源），并自动填向量模型与异体族库版本（进指纹）。"""
         base = ctx.params_for(_FULL)
         upd = {k: getattr(base, k) for k in _SHARED}
-        if p.enabled:
+        route = _FULL.route(ctx)
+        if route != "late":    # analyzer 关着（keep）或 read_3c 开着（full）：不跑按需
+            upd["enabled"] = False
+        if p.enabled and route == "late":
             from ..hanzi.slices import family_digest
             upd["model"] = model_version()
             if base.fam_top > 0:

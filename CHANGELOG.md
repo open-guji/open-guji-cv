@@ -3,7 +3,7 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
-- MINOR（CV3 12-23，CV0 同意转正；**指纹变更：有**，从识字起过期，搭 v0.12.20；第三步产物 glyph_candidate／glyph_analyzer／glyph_final 不逐字节同、不登 code_equiv，第四步各步产物逐字节不变）：3c 按需触发转正——`glyph_candidate_late`、`glyph_final` 缺省开，全格 `glyph_candidate` 缺省关（二选一，预检拦）；备选列（定字挑中的备选切法）同样按需。四册（朱楓林集1、汉书10、三国志08、后汉书05）沙箱两臂 char_decide 放行／字／通道逐格全同。**`read_3c` 不删**（脉经 2–6 在用，MJ 核完 283 格 rare_ref 放行只错 1 格）；这五册的册配置要写 `glyph_candidate.enabled: true`、`glyph_candidate_late.enabled: false`、`glyph_final.enabled: false` 继续走全格。出过 v0.1 的册不重跑。
+- MINOR（CV3 12-23，CV0 同意转正；**指纹变更：有**，从识字起过期，搭 v0.12.20；第三步产物 glyph_candidate／glyph_analyzer／glyph_final 不逐字节同、不登 code_equiv，第四步各步产物逐字节不变）：3c 按需触发转正——`glyph_candidate_late`、`glyph_final` 缺省开，全格 `glyph_candidate` 缺省关（二选一，预检拦）；备选列（定字挑中的备选切法）同样按需。四册（朱楓林集1、汉书10、三国志08、后汉书05）沙箱两臂 char_decide 放行／字／通道逐格全同。**`read_3c` 不删**（脉经 2–6 在用，MJ 核完 283 格 rare_ref 放行只错 1 格）；走哪条路由代码推出（`glyph_candidate.route_3c`，CV4 定的三条，按序）：①`glyph_analyzer` 关着→不跑按需、全格照书配置（史記／殿本／四庫總目 141 册现状不变）；②`read_3c` 开着→全格（脉经 2–6，参数与指纹不变）；③其余→按需，书配置旧的 `glyph_candidate.enabled`（全唐文 248 册、康熙 40 册等明写 true 的）当退役键，`font_rerank`／`ocr_fuse` 等算法键由按需步骤原样沿用。不用改任何册配置。出过 v0.1 的册不重跑。
 
 - PATCH（CV0 12-23，开关清理第一批；**指纹变更：无；产物不变，已登 code_equiv**）：`block_detect` 23 个全库 25 册没人改过的字段收成模块常量（`banxin_pick=grid` 分支删；`rectify`／`rectify_splits`／`frame_snap` 固定开），登退役键表。留 `banxin`、`banxin_max`。
 
