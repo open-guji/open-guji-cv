@@ -39,6 +39,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from ..core.decide_names import final_dir, final_page_dict
+from ..core.human_prov import is_human_prov
 
 #: CJK 部首补充区起点。semantic/reading 低于它的单字（拉丁字母、数字）都是
 #: 输入法没转出汉字的脏值（2026-09-04 前的事件里有「l」「m」这类）。
@@ -98,10 +99,10 @@ def _book_rows(c: sqlite3.Connection) -> list[tuple]:
 
 
 def _prov_class(p: str | None) -> str:
-    """来路归类：human_stale_* 这类历史标记并回 human。"""
+    """来路归类：human_stale_* 这类历史标记并回 human；human_revoked_*（已撤）不并（`core.human_prov`）。"""
     if not p:
         return "unknown"
-    return "human" if p.startswith("human") else p
+    return "human" if is_human_prov(p) else p
 
 
 def shadow_duplicates(c: sqlite3.Connection) -> list[tuple[str, str]]:
@@ -606,7 +607,7 @@ def evict_shadow_duplicates(db_path: str | Path, dry_run: bool = True) -> dict:
         c.close()
     pairs = pairs + [(d["v1"], d["v2"]) for d in v1pairs]
     # 机器那份才撤；两份都是人裁（v1 时代也有人裁）而字不同的，是人与人的分歧，留给体检
-    todo = [(m, h) for m, h in pairs if not _prov_class(prov.get(m)).startswith("human")]
+    todo = [(m, h) for m, h in pairs if not _prov_class(prov.get(m)) == "human"]
     if not dry_run and todo:
         db = GlyphDB(str(db_path))
         try:
@@ -615,7 +616,7 @@ def evict_shadow_duplicates(db_path: str | Path, dry_run: bool = True) -> dict:
             db.conn.commit()
         finally:
             db.close()
-    kept = [d for d in v1pairs if _prov_class(prov.get(d["v1"])).startswith("human")
+    kept = [d for d in v1pairs if _prov_class(prov.get(d["v1"])) == "human"
             and d["v1_char"] != d["v2_char"]]
     return {"dry_run": dry_run, "pairs": len(pairs), "evicted": len(todo),
             "v1_pairs": len(v1pairs),
@@ -730,7 +731,7 @@ def crosscheck(db_path: str | Path, *, book: str | None = None, drift: bool = Fa
             if book and not cell.startswith(f"{book}:"):
                 continue
             n_lib += 1
-            human = (prov or "").startswith("human")
+            human = is_human_prov(prov)
             base = {"instance_id": iid, "cell": cell, "char": ch, "provenance": prov, "admitted_at": at,
                     "v1_guess": iid in v1 and iid not in v1_map}
             x = excl.get(cell)
