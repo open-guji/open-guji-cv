@@ -191,7 +191,7 @@ def main(argv=None) -> int:
                 if any(x != want for x in vs):
                     bad_val.append([ws, vol, key, v, want])
     print(f"核了 {n_vol} 册 × 共 {n_step} 步次：params_hash 不同 {len(diff)} 处；生效值≠登记值 {len(bad_val)} 处；"
-          f"建参数失败 {len(err)} 册（两边都列，不算 0 差）；退役键 {len(keys)} 个")
+          f"建参数失败 {len(err)} 册（算失败）；退役键 {len(keys)} 个")
     if n_skip:
         print("  两边都建不起参数、没比上的步次（多半缺模型文件，先 guji 取回）：" + "，".join(f"{k} {v}" for k, v in sorted(n_skip.items())))
     for r in diff[:30]:
@@ -220,7 +220,7 @@ def main(argv=None) -> int:
             print("  交单别值", *r)
     if a.json:
         a.json.write_text(json.dumps({"diff": diff, "bad_val": bad_val, "error": err}, ensure_ascii=False, indent=1))
-    return 0 if not diff and not bad_val and not ps_err else 1
+    return 0 if not diff and not bad_val and not ps_err and not err else 1   # 有册建不起管线也算失败（退役键写别值就是这样报的）
 
 
 if __name__ == "__main__":
