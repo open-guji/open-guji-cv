@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（CV0 12-23，开关清理第一批；**指纹变更：无；产物不变，已登 code_equiv**）：`block_detect` 23 个全库 25 册没人改过的字段收成模块常量（`banxin_pick=grid` 分支删；`rectify`／`rectify_splits`／`frame_snap` 固定开），登退役键表。留 `banxin`、`banxin_max`。
+
 - PATCH（CV0 12-23，开关清理；**指纹变更：无**）：新增退役键表 `core/retired_params.py`：删掉的开关固定原值后，写同值的配置照读、写别值报错，`params_hash`／`param_parts` 按登记值补回退役键，逐位不变；读配置三处（合层、pipeline、页级开关表）都过校验。`scripts/retired_check.py` 逐册核对。表此刻为空时产物、指纹与旧版一致。
 - PATCH（CV0 12-23；**指纹变更：无**，只报不改过闸结果）：页表版本闸丢掉、又没有别的行顶着的人裁不再不吭声。新模块 `core/dropped_rulings.py`；`guji-cv pipeline` 收尾打 `⚠ [dropped_rulings]`，跑批报告 `to_dict()["dropped_rulings"]`＝`{count: 悬空条数, covered: 有顶替条数, items}`（两数都 0 时不出现），给出口质检看。
 - PATCH（CV4 12-23，3c 按需触发转正前置，CV0 定；**指纹变更：table_pre 起过期（代码哈希），只影响手动跑过 table_pre 的试点册（table_pre 不在任何缺省管线）；其余步指纹不变**）：①`table_pre` 按需 3c 的书（`glyph_candidate_late.enabled`）改读 `glyph_candidate_late`（c3）＋`glyph_final`（候选与分）；缺任一产物、或触发集合里的格没有 3c 记录，直接 ValueError，不再静默把 `glyph_candidate` 读不到当成「3c 首位≠收尾」给每个表格格打 C2；没触发的格 `c3={"ch": None, "not_triggered": True}`，不打 C2，`pass_v3`／`pass_v4` 一律 False；全格 3c 的书缺 `glyph_candidate` 同样报错。②`products/alt_view.ALT_OWN_KINDS` 加 `glyph_candidate_late`、`glyph_final`（备选列将来读到的是备选版，不是主切法同号 id 的记录；眼下没有备选列消费者，行为不变）。测试：tests/decide/test_table_pre.py 加 3 条、tests/products/test_alt_columns_read.py 加 1 条。
