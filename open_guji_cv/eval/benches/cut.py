@@ -124,6 +124,7 @@ def run(ctx: BenchCtx) -> Path:
                             layout_from=str(fl) if fl is not None else None))
     if not todo:
         raise RuntimeError(f"冻结包里没有一页可跑（全部缺 {FROZEN_MUST}）：{ctx.env.get('skipped_pages')}")
+    print(f"[进度] 冻结完 {sum(len(p) for p in todo.values())} 页，开始拷贝工作区", flush=True)
     pred = ctx.work / "pred"
     if pred.exists():
         shutil.rmtree(pred)
@@ -131,6 +132,7 @@ def run(ctx: BenchCtx) -> Path:
     dh = pred / "datahome"
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
         copytree_readonly(Path(ctx.res["data_home"]) / "main" / ".borrowed", dh / "main" / ".borrowed")
+    print("[进度] 拷贝完，开始分批切字", flush=True)
     env = run_env(pred)
     jobs = CB._safe_jobs()
     batch = int(os.environ.get("GUJI_CUTBENCH_BATCH", "30") or 30)
@@ -145,6 +147,7 @@ def run(ctx: BenchCtx) -> Path:
             if ctx.params:
                 cmd += ["--params", json.dumps(ctx.params, ensure_ascii=False)]
             lf = ctx.work / f"run-{vol}-{i // batch:03d}.log"
+            print(f"[进度] 册 {vol} 第 {i // batch + 1}/{(len(pages) + batch - 1) // batch} 批开始（{len(part)} 页）", flush=True)
             with open(lf, "w", encoding="utf-8") as fh:
                 r = subprocess.run(cmd, env=env, stdout=fh, stderr=subprocess.STDOUT, check=False)
             text = lf.read_text(encoding="utf-8", errors="replace")

@@ -107,7 +107,10 @@ from .seed_admit_shapes import (
     _wu_shape_pass,
 )
 from .seed_admit_veto import _shadow_veto_pass, _witness3_knn_veto_fn
+from . import admit_score as _score
 
+
+_score.install(globals())     # 证据计分一期：各后处理遍照旧跑，变化记进 evidence.trail（见 admit_score 模块头）
 
 def _coord_refs(ctx: RunContext, page: int, cache: dict) -> dict[str, str]:
     """本页 `align_ref.coord` → {字位 id: 整理本字（空串 = 坐标对位说是空格位）}；页内缓存。"""
@@ -449,12 +452,14 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         n_auto -= d_os
         n_review += d_os
     if ctx.book.codepoints:
+        _cp_before = _score.snapshot(r for col in out for r in (col.chars or []))
         # 放行字落到册指定码位。放在所有后处理遍之后：`group_flow` 的文意 L2 表键是按整理本原字
         # 建的（`_clf_ctx` 取邻格放行字），提前改邻格字会让键对不上、组内格被误降。
         for col in out:
             for rec in col.chars or []:
                 if rec.admit and rec.char and not _codepoint_exempt(rec, ctx.book, p.codepoint_no_exempt):
                     rec.char = ctx.book.canonical_char(rec.char)
+        _score.record([r for col in out for r in (col.chars or [])], _cp_before, "codepoint")
     if p.vis3_shadow:
         # 影子（只记录）：3e glyph_vis 的看图结论与现行 vis_llm 逐格对比，写 evidence.vis3_shadow，不动放行
         from .seed_admit_vis3 import vis3_shadow_pass

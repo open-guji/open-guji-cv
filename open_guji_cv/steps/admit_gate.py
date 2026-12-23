@@ -30,6 +30,9 @@ from .seed_admit_lanes import (
     _variant_tie_pass,
 )
 from .seed_admit_shapes import _stroke_veto_pass
+from . import admit_score as _score
+
+_score.install(globals())     # 证据计分一期：块里各遍的变化记进 evidence.trail
 
 #: 块名 → 说明；`seed_admit_post` 按块名调用
 GATE_BLOCKS = {

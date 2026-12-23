@@ -290,6 +290,147 @@ def test_text_mode_pick_by_equal_count_and_admit_rate():
     assert _pick_alt_cols([3], main2, alt2, ref(5), ref(9), None, None) == []
 
 
+def test_model_alt_picked_by_ref_equal_only():
+    """模型切的备选列：和整理本逐字相合多的赢，一样多时没对上的格少的赢，再一样用像素算法；
+    相合不到三分之一不换；不看待审数。不是模型来源的列照旧走原来的门槛。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, AlignRec, ColumnAdmit, PageAdmit, PageAlignRef
+    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols, model_alt_cols
+
+    def adm(n):
+        return PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[AdmitRec(id=f"b:1:3:{i + 1}", slot=i + 1) for i in range(n)])])
+
+    def ref(n_eq):
+        return PageAlignRef(page=1, ref_kind="text", chars=[
+            AlignRec(id=f"b:1:3:{i + 1}", col=3, slot=i + 1, align_char="甲", align_op="equal") for i in range(n_eq)])
+
+    def pick(n, e, na, ea, model=(3,)):
+        return _pick_alt_cols([3], adm(n), adm(na), ref(e), ref(ea), None, None, model_cols={c: [] for c in model})
+    assert pick(20, 19, 21, 20) == [3]           # 漏一字：相合只多 1 也换
+    assert pick(20, 19, 21, 20, model=()) == []  # 旧备选照旧：只多 1 不换
+    assert pick(20, 18, 19, 18) == [3]           # 多一空格：相合一样，没对上的少
+    assert pick(20, 18, 20, 18) == []            # 全一样：用像素算法
+    assert pick(21, 21, 20, 19) == []            # 模型并了字
+    assert pick(7, 2, 12, 3) == []               # 只对上 3/12：整理本作不了证
+    assert pick(5, 0, 0, 0) == []                # 模型那份没有格
+    cells = NS(columns=[], alt_columns=[NS(col=3, origin="model", alt_id=None), NS(col=4, origin="table", alt_id="a1"),
+                            NS(col=5, origin="model", alt_id="a2"), NS(col=6)])
+    assert model_alt_cols(cells) == {3: []} and model_alt_cols(cells, "a2") == {5: []} and model_alt_cols(None) == {}
+
+
+def test_model_alt_cell_on_blank_blocks_column():
+    """模型在现行切法判为空白的地方出了字格（多半压着下版框，墨量过线）：整列不换；尾部空位没出格、只擦到一点边的不算。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols, model_alt_cols
+
+    def cell(slot, y0, y1, kind="char", sub=None):
+        return NS(slot=slot, y0=y0, y1=y1, kind=kind, sub=sub)
+
+    main = NS(col=3, cells=[cell(1, 0, 100), cell(2, 100, 200, "blank"), cell(3, 200, 300, "blank")])
+
+    def hits(*cells):
+        return model_alt_cols(NS(columns=[main], alt_columns=[NS(col=3, origin="model", alt_id=None, cells=list(cells))]))[3]
+    assert hits(cell(1, 0, 104)) == []                                        # 正常列尾空位：模型不出格
+    assert hits(cell(1, 0, 104), cell(2, 104, 150, "blank")) == []            # 自己也判空白
+    assert hits(cell(1, 0, 100), cell(2, 150, 250)) == ["2"]                  # 横跨两个空白格
+    assert hits(cell(1, 0, 60), cell(2, 60, 145, "jiazhu_a", "a")) == ["2a"]
+    assert hits(cell(1, 0, 60), cell(2, 60, 130)) == []                       # 只有 30/70 在空白上
+    assert _pick_alt_cols([3], PageAdmit(page=1), PageAdmit(page=1), None, None, None, None, model_cols={3: ["2"]}) == []
+
+
+def test_model_alt_keeps_human_and_ink():
+    """模型切法换列的护栏：主切法的人裁格在备选里要有框重合、同是人裁、同字的格，丢一个就不换；字格里没墨也不换。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, AlignRec, ColumnAdmit, PageAdmit, PageAlignRef
+    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols
+
+    def adm(ids, ch="human", char="甲"):
+        return PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[
+            AdmitRec(id=f"b:1:3:{i}", slot=i, admit=i in ids, channel=ch if i in ids else None,
+                     provenance=ch if i in ids else "", char=char if i in ids else None) for i in range(1, 6)])])
+
+    def chars(dy=0):
+        return NS(columns=[NS(col=3, chars=[NS(id=f"b:1:3:{i}", slot=i, sub=None, patch_key="k", bbox_page=(0, i * 100 + dy, 90, i * 100 + 90 + dy))
+                                            for i in range(1, 6)])])
+
+    def ref(n):
+        return PageAlignRef(page=1, ref_kind="text", chars=[
+            AlignRec(id=f"b:1:3:{i + 1}", col=3, slot=i + 1, align_char="甲", align_op="equal") for i in range(n)])
+
+    def pick(main, alt, ca, tr=None):
+        return _pick_alt_cols([3], main, alt, ref(3), ref(5), chars(), ca, model_cols={3: []}, trace=tr)
+    assert pick(adm({2}), adm({2}), chars(10)) == [3]                       # 人裁原样落住
+    tr = []
+    assert pick(adm({2}), adm({2}), chars(60), tr) == [] and tr[0][1] == "model_human_lost:b:1:3:2"   # 框对不上
+    assert pick(adm({2}), adm({3}), chars(0)) == []                         # 那格不再是人裁
+    assert pick(adm({2}), adm({2}, char="乙"), chars(0)) == []              # 字变了
+    assert pick(adm({2}), adm({2}, ch="match_ref"), chars(0)) == []         # 来源不再是人裁
+    assert pick(adm({2}), adm({2}), None) == []                             # 取不到框，不换
+    assert pick(adm({2}, ch="match_ref"), adm(set()), None) == [3]          # 没有人裁格，不受这道限制
+
+    # 模型说是字、框里没墨的格：整列不换；标成 blank 的空格不算
+    from open_guji_cv.steps.cell_shrink import CellShrinkParams
+    from open_guji_cv.steps.row_segment import RowSegmentParams
+    from open_guji_cv.steps.seed_admit_altcut import MODEL_BLANK_INK
+    assert MODEL_BLANK_INK == RowSegmentParams.model_fields["min_ink_ratio"].default == CellShrinkParams.model_fields["min_ink_ratio"].default
+    for kind, ink, want in (("char", 0.0, []), ("char", 0.03, [3]), ("blank", 0.0, [3])):
+        ca = chars()
+        ca.columns[0].chars[4].cell_type, ca.columns[0].chars[4].ink_ratio = kind, ink
+        assert pick(adm(set()), adm(set()), ca) == want
+
+
+def test_model_ref_only_needs_unchanged_box_or_human_exemplar(tmp_path):
+    """换过的模型切法列：框没变且主切法也放行同字的留；框变了的只认来源为人裁、不是本格自己的命中刻例，其余退回待审，
+    待审原因落已有的码（不是 unknown）。人裁不动，没换的列不动。"""
+    import json
+    import sqlite3
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, PageAdmit
+    from open_guji_cv.steps import char_decide_reasons as CR
+    from open_guji_cv.steps.seed_admit_altcut import model_ref_only_pass
+
+    db = tmp_path / "glyph.db"
+    with sqlite3.connect(db) as c:
+        c.execute("CREATE TABLE admissions (instance_id TEXT, provenance TEXT, evidence TEXT)")
+        c.executemany("INSERT INTO admissions VALUES (?,?,?)", [
+            ("b:9:1:1", "human", json.dumps({"level": "human"})), ("b:9:1:2", "auto", None),
+            ("b:9:1:3", "human", json.dumps({"level": "ai"})), ("b:9:1:4", "human", None)])
+
+    def rec(i, ch="match_ref", char="甲"):
+        return AdmitRec(id=f"b:1:3:{i}", slot=i, admit=True, channel=ch, provenance="human" if ch == "human" else "align", char=char)
+
+    def chars(ys):
+        return NS(columns=[NS(col=3, chars=[NS(slot=i, sub=None, bbox_page=(0, y, 90, y + 90)) for i, y in ys.items()])])
+    # 1 人裁；2 框没变；3 框没变但主切法放的是别的字；4–9 框变了：刻例来源 human／auto／ai／没记 level／本格自己／没命中
+    res = PageAdmit(page=1, n_auto=9, n_review=0, columns=[ColumnAdmit(col=3, chars=[rec(1, "human")] + [rec(i) for i in range(2, 10)])])
+    main = PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[rec(5), rec(6, char="乙")])])
+    hit = {4: "b:9:1:1", 5: "b:9:1:2", 6: "b:9:1:3", 7: "b:9:1:4", 8: "b:1:3:8", 9: None}
+    gm = NS(columns=[NS(col=3, chars=[NS(id=f"b:1:3:{i}", char="甲" if m else None, matched_id=m) for i, m in hit.items()])])
+    args = (gm, main, chars({5: 200, 6: 300}), chars({i: i * 100 + (40 if i > 3 else 2) for i in range(1, 10)}), str(db))
+    ctx = NS(log=lambda m: None)
+    assert model_ref_only_pass(ctx, 1, res, {4}, *args) == 0
+    assert model_ref_only_pass(ctx, 1, res, {3}, *args) == 6
+    got = {r.slot: r for r in res.columns[0].chars}
+    assert [i for i, r in got.items() if r.admit] == [1, 2, 4]
+    assert [got[i].evidence["model_ref_only"]["lib_origin"] for i in (3, 5, 6, 7, 8, 9)] == [None, "auto", "ai", "unknown", "self", None]
+    r = got[9]
+    assert r.evidence["demoted_from"] == {"channel": "match_ref", "by": "model_ref_only"} and r.doubts == ["seg_defect"]
+
+    def why(cands):
+        cell = CR.Cell(id=r.id, char=r.char, ref="甲", ref_op="equal", cands=cands, doubts=r.doubts, evidence=r.evidence)
+        ctx = CR.build_context([cell])
+        return CR.classify(cell, ctx), CR.lib_unrecognized_kind(cell, ctx)
+    # 都是 manager 原因表已有的码，不会落 unknown：库首位也是这个字、分够高 → L04（细分 doubt_blocked），否则 → S04 seg_defect
+    assert why([("甲", 0.98)]) == ("lib_unrecognized", "doubt_blocked")
+    assert why([("乙", 0.9)])[0] == why([("甲", 0.9)])[0] == "seg_defect"
+    assert {"lib_unrecognized", "seg_defect"} <= set(CR.reason_names())
+
+
 def test_alt_text_ok_and_merge_alt_text_chars():
     from types import SimpleNamespace as NS
     from open_guji_cv.products.alt_view import with_alt_ref
@@ -404,9 +545,9 @@ def test_row_segment_alt_cells_table(tmp_path, monkeypatch):
              {"slot": 2, "sub": "b", "kind": "jiazhu_b", "x0": x0, "x1": xm, "y0": 150, "y1": 220},
              {"slot": 3, "sub": None, "kind": "char", "x0": x0, "x1": x1, "y0": 220, "y1": 400}]
 
-    def run(col_h):
+    def run(col_h, **kw):
         t = tmp_path / f"cells_{col_h}.jsonl"
-        t.write_text(json.dumps({"vol": book.id, "page": 1, "col": col.col, "col_h": col_h, "cells": cells}) + "\n",
+        t.write_text(json.dumps({"vol": book.id, "page": 1, "col": col.col, "col_h": col_h, "cells": cells, **kw}) + "\n",
                      encoding="utf-8")
         p = RowSegmentParams(cut_judge="rule", alt_cuts=str(t))
         c2 = RunContext(ctx.book, ctx.store, ctx.cache, params={"row_segment": p}, log=lambda s: None)
@@ -418,6 +559,9 @@ def test_row_segment_alt_cells_table(tmp_path, monkeypatch):
     assert [(x.slot, x.sub) for x in alt[0].cells] == [(1, None), (2, "a"), (2, "b"), (3, None)]
     assert [c.cells for c in got.columns] == [c.cells for c in out["cells"].columns]     # 主切法不动
     assert not [c for c in run(h + 50).alt_columns if c.col == col.col]                 # 列图高变了不套
+    assert alt[0].origin is None and "origin" not in alt[0].model_dump()                # 旧表行不写来源，产物不变
+    m = [c for c in run(h, src="model:g4").alt_columns if c.col == col.col]
+    assert [c.origin for c in m] == ["model"] and m[0].cells == alt[0].cells             # 模型出的表行记来源
 
 
 def test_alt_note_region_pick():

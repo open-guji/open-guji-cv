@@ -125,6 +125,19 @@ def test_er_yi_narrowed_1024():
     assert clf.classify("不杖衰而", "經")[0] is None                 # 已經类规则也不接手
 
 
+def test_dian_ben_fixes_1223():
+    # 12-23 殿本己已巳扩查（CV4）：人名「成無己／陳無己／字無己」不判「無已」；年号＋己＋◎（己巳纪年）不被「已經类」判成已
+    assert clf.classify("金成無", "註明理論")[0] == "己"
+    assert clf.classify("宋陳無", "二家同注")[0] == "己"
+    assert clf.classify("師道字無", "後山")[0] == "己"
+    assert clf.classify("勞役無", "所")[0] == "已"                    # 無已（不止）照旧
+    assert clf.classify("至人無", "")[0] is None                      # 至人無己：照旧弃权
+    assert clf.classify("康熙己", "嘗以草稿")[0] is None              # 康熙己巳嘗：不判已
+    assert clf.classify("崇禎己", "前列全圖")[0] is None
+    assert clf.classify("隆慶己", "尙多闕畧")[0] is None
+    assert clf.classify("自己", "經")[0] == "已"                      # 自己＋已經 仍照判
+
+
 def test_unknown_blocks():
     assert clf.classify("□", "□")[0] is None
     assert clf.classify("而□", "□")[0] is None             # 紧邻是未知字，不越过去

@@ -20,12 +20,12 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 1313,
+ "n_groups": 1314,
  "n_registry": 192,
- "n_pair_groups": 1121,
- "n_pairs": 1262,
+ "n_pair_groups": 1122,
+ "n_pairs": 1263,
  "n_by_type": {
-  "near": 465,
+  "near": 466,
   "variant": 848
  },
  "n_groups_by_src": {
@@ -34,19 +34,19 @@
   "human": 39,
   "near_groups": 521,
   "registry": 192,
-  "shape": 678
+  "shape": 679
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "shape": 678
+  "shape": 679
  },
  "n_pairs_by_class": {
   "same": 603,
   "one": 175,
-  "related": 61,
+  "related": 62,
   "veto": 102,
   "none": 321
  },
@@ -54,7 +54,7 @@
   "font": 130,
   "ids": 468,
   "books": 95,
-  "hand": 486,
+  "hand": 487,
   "none": 83
  },
  "books": [],
@@ -37341,6 +37341,42 @@
     "near_groups"
    ],
    "type": "variant"
+  },
+  "p:死𭮀": {
+   "chars": [
+    "死",
+    "𭮀"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "死𭮀": {
+     "dict": {
+      "class": "related",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
   },
   "p:歿殁": {
    "chars": [
