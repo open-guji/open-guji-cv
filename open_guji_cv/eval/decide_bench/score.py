@@ -28,7 +28,7 @@ def main() -> None:
     ap.add_argument("--rebind", action="store_true", help="按金标原图框对现行切分的格（IoU≥0.5、次格<0.2），动态层用")
     ap.add_argument("--only-present", action="store_true", help="只评产物里有这一页的金标格（中途停掉的部分跑用；缺页的格不计缺格）")
     ap.add_argument("--no-substeps", action="store_true", help="不出子步指标与错因位置列（只出收尾口径）")
-    ap.add_argument("--max-missing", type=float, default=0.01, help="缺格率上限（缺省 1%%）：超了就不算通过，打印后以退出码 3 结束。收尾大面积失败时 wrong_admit=0 是假通过")
+    ap.add_argument("--max-missing", type=float, default=float(os.environ.get("GUJI_BENCH_MAX_MISSING", "0.01")), help="缺格率上限（缺省 1%%，环境变量 GUJI_BENCH_MAX_MISSING 可改缺省；任务库的 --env 用它，退出码 3 的行为不变）：超了就不算通过，打印后以退出码 3 结束。收尾大面积失败时 wrong_admit=0 是假通过")
     ap.add_argument("--cover", action="append", default=[], help="工作区id=裁定快照.json（ruling_cover 起跑前拍的）：金标格被裁定覆盖的另列覆盖档，主分只算没被覆盖的；不给＝不分档")
     ap.add_argument("--model-batches", help="模型批次名单 batches.tsv（缺省从 --items 往上找 dataset 根的 human-review/model-batches/v1/batches.tsv；读不到＝未区分，行里记 unresolved）")
     ap.add_argument("--cv", default=os.environ.get("GUJI_CV_REPO", str(cv_root())))
@@ -457,6 +457,9 @@ def main() -> None:
             Path(a.flips).write_text("类\t格\t金标\t前字\t前结果\t前规则\t后字\t后结果\t后规则\n" + "".join(
                 f"{k}\t{r['id']}\t{r['truth']}\t{o['algo']}\t{o['outcome']}\t{o['rule']}\t{r['algo']}\t{r['outcome']}\t{r['rule']}\n" for k, r, o in fl))
 
+    if _miss:
+        _mp = collections.Counter((r["id"].split(":")[1], r["id"].split(":")[2]) for r in rows if r["outcome"] == "缺格" and r["id"].count(":") >= 3)
+        print(f"缺格明细（册，页×格数；最后一行，任务库 reason 截尾能看到）：{_miss} 格／{len(_mp)} 页：" + "，".join(f"{v}p{p}×{n}" for (v, p), n in sorted(_mp.items(), key=lambda t: (t[0][0], int(t[0][1]) if t[0][1].isdigit() else 0))))
     if MISS_FAIL:
         sys.exit(3)
 
