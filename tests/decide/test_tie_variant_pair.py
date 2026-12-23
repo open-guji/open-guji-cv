@@ -118,7 +118,7 @@ def _run_unsure(tmp_path, monkeypatch, top, ref, top_cov, ref_cov, **params):
         PAGE, BOOK, col=COL, recs=[dict(slot=1, char=ref, margin=0.9, source="context")]))
     write_product(ctx, "align_ref", PAGE, align_ref=page_align_ref(
         PAGE, BOOK, col=COL, recs=[dict(slot=1, align_char=ref)]))
-    ctx.params["char_decide"] = SeedAdmitParams(**params)
+    ctx.params["char_decide"] = SeedAdmitParams(**{"admit_rules": {"ref_only_form": "pass"}, **params})   # 只量通道本身；二期「整理本不能单独证明字形」另见 test_admit_score
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r
