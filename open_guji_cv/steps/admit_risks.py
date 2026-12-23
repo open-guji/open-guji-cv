@@ -49,9 +49,33 @@ def _pairs() -> tuple[frozenset, frozenset]:
     return frozenset(allp), frozenset(var)
 
 
-#: 库首位与次选（登记异体）分差小于这个数，库首位不单独作证（康熙03 為/爲 6 格 0.001～0.004；iron_near_pair_gap 同值）
-LIB_TIE_GAP = 0.005
-GAP_PROBE = 0.01         #: 回放数档用：分差 < 这个数的格都记下分差
+#: 库首位证据按「首位－次位（登记异体）」分差分段给权重（CV4 12-23 康熙03 曲线，协调者采纳；参数 `ref_only_form.gap_weights` 可覆盖）：
+#: [(上界, 权重)]，分差 < 上界取该权重；超过最后一段权重 1。<0.005 首位对约 55–60%；0.005–0.02 约 80%；0.02–0.03 约 93%；≥0.03 约 98%。
+GAP_WEIGHTS: tuple = ((0.005, 0.0), (0.02, 0.4), (0.03, 0.8))
+#: 库证据权重低于这个数就不单独作证、退待审（参数 `ref_only_form.min_weight`）。缺省 0.4＝只退 <0.005 那段；开之前按回放各段数再定。
+MIN_LIB_WEIGHT = 0.4
+LIB_TIE_GAP = GAP_WEIGHTS[0][0]   # 兼容：carved_form 等只要单线的地方
+
+
+def gap_weight(gap: float | None, weights=GAP_WEIGHTS) -> float:
+    """分差 → 库首位证据权重（0～1）；没有次选（gap None）→ 1。"""
+    if gap is None:
+        return 1.0
+    for hi, w in weights:
+        if gap < hi:
+            return float(w)
+    return 1.0
+
+
+def gap_band(gap: float | None, weights=GAP_WEIGHTS) -> str:
+    """回放分段报数用的段名，如 "<0.005"、"0.005-0.02"、">=0.03"。"""
+    lo = 0.0
+    if gap is not None:
+        for hi, _w in weights:
+            if gap < hi:
+                return f"<{hi}" if lo == 0 else f"{lo}-{hi}"
+            lo = hi
+    return f">={lo}"
 
 
 def _lib_origin(cell_id: str, ch: str, mid: dict, origins: dict, ref_only: frozenset | None) -> str | None:
@@ -82,10 +106,11 @@ def _is_human(rec) -> bool:
 
 
 def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, *,
-                      tie_gap: float = LIB_TIE_GAP, no_level: str = "hold") -> int:
+                      weights=GAP_WEIGHTS, min_weight: float = MIN_LIB_WEIGHT, no_level: str = "hold") -> int:
     """就地把命中 ref_only_form 的放行格降成待审，返回降了几格。`origins`：刻例 id → 来源（`glyph_signals.origin_of`）。
-    `tie_gap`：同组异体分差线；`no_level`："hold"／"pass"。分差在 `tie_gap`～`GAP_PROBE` 之间、或 no_level 放过的格，
-    不降，只在 evidence.ref_only_probe 记下（回放按档数数用）。"""
+    一格只落一档、只扣一次（CV4 12-23 三节）：U1 → 退；否则「库证据」＝min(来源权重, 分差权重 S(gap))，来源不独立时来源权重 0；
+    库证据 < `min_weight` 退待审（why＝来源原因码或 lib_tie）。只管次选是登记异体对的格；`no_level`："hold"／"pass"。
+    没退的登记异体格在 evidence.ref_only_probe 记下 {why, gap, band, w}（回放按段数数用）。"""
     from .seed_admit_common import _demote
     allp, var = _pairs()
     if not allp:
@@ -121,12 +146,13 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
                 why = "lib_other_form"                 # U1：库首位是同对的另一形
             elif top == r and sec_var:
                 o = _lib_origin(rec.id, r, mid, origins, ref_only.get(rec.id))
-                if o == "auto_exemplar" or (o == "no_level" and no_level != "pass"):
-                    why = o                            # 库首位靠非人裁刻例撑着，次选是登记异体
-                elif gap is not None and gap < tie_gap:
-                    why = "lib_tie"                    # 分差太小：切字差一点就换首位，不单独作证
-                elif o in ("no_level", "no_origin") or (gap is not None and gap < GAP_PROBE):
-                    probe = {"why": o or "lib_tie", "gap": gap, "ref": r}
+                w_src = 0.0 if (o == "auto_exemplar" or (o == "no_level" and no_level != "pass")) else 1.0
+                w_gap = gap_weight(gap, weights)
+                w = min(w_src, w_gap)                  # 取较小值，不相加；一格只计一次
+                if w < min_weight:
+                    why = o if w_src == 0.0 else "lib_tie"      # 来源不独立优先报来源原因
+                elif w < 1.0 or o in ("no_level", "no_origin"):
+                    probe = {"why": o or "lib_tie", "gap": gap, "band": gap_band(gap, weights), "w": w}
             if why is None:
                 if probe:
                     rec.evidence = {**(rec.evidence or {}), "ref_only_probe": probe}
@@ -134,7 +160,8 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
             _demote(rec, "ref_only_form")
             rec.admit, rec.channel = False, None
             rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "ref_only_form"]))
-            rec.evidence = {**(rec.evidence or {}), "ref_only_form": {"why": why, "ref": r, "lib": top, "gap": gap}}
+            rec.evidence = {**(rec.evidence or {}), "ref_only_form": {"why": why, "ref": r, "lib": top, "gap": gap,
+                                                                        "band": gap_band(gap, weights)}}
             n += 1
     return n
 
