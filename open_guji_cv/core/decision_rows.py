@@ -84,7 +84,8 @@ def row_to_event_dict(row: dict) -> dict:
 
     有 `extra._ev` 的：信封原样还原，payload＝extra 去掉 `_ev` ∪ `_ev.p`。
     没有的（网站经 `/v1/decision/submit` 新写的）：actor=user（会员／匿名）或 model／script 按 `submitted_by` 推不出时记 user；
-    payload.level 取专列，`level=reader` 且已确认（`confirmed=1`，编辑确认过）当 human，未确认的保持 reader（不算钉）。"""
+    payload.level 取专列，`level=reader` 且已确认（`confirmed=1`，编辑确认过）当 human，未确认的保持 reader（不算钉）；
+    匿名号自己确认自己的票（不在白名单）不算确认，见 `_anon_self_confirmed`。"""
     extra = _extra(row)
     ev = extra.pop("_ev", None)
     eid = str(row["id"])
@@ -114,7 +115,7 @@ def row_to_event_dict(row: dict) -> dict:
     if row.get("value"):
         payload["shape"] = row["value"]
     level = row.get("level")
-    if level == "reader" and _truthy(row.get("confirmed")):
+    if level == "reader" and _truthy(row.get("confirmed")) and not _anon_self_confirmed(row):
         level = "human"
     if not payload.get("shape") and payload["v"] == "seg_defect" and level == "human":
         # 网站「切坏」读者票把字写在 extra._vote.char、专列 value 为空（脉经 002 册 39 条已确认的 36 条）：带字的切坏也算定了字
@@ -148,6 +149,23 @@ def row_to_event_dict(row: dict) -> dict:
 
 def _truthy(v) -> bool:
     return v is True or v == 1 or v == "1"
+
+
+def _anon_self_confirmed(row: dict) -> bool:
+    """匿名读者票由**投票人自己**确认（`confirmed_by` 与 `submitted_by` 是同一个匿名号）、该号又不在白名单（用户本人号
+    `events.is_owner_anon`、`events.U_BIND_ANON_ALLOW`）→ 不算编辑确认，仍按未确认读者票（reader，只当候选不放行）。
+    CV0 2026-12-23：全唐文、脉经 59 条 12-19 自确认的匿名票，用户没定过其他匿名票算人裁；manager 读口同口径（GM2）。"""
+    by = str(row.get("submitted_by") or "")
+    if not by.startswith("anon:"):
+        return False
+    cb = str(row.get("confirmed_by") or "")
+    if not cb:
+        return False
+    a, b = by[5:], cb[5:] if cb.startswith("anon:") else cb
+    if not (a and b and (a.startswith(b) or b.startswith(a))):
+        return False
+    from .voters import anon_allowed
+    return not anon_allowed(by, row.get("batch"))
 
 
 _log = logging.getLogger(__name__)
