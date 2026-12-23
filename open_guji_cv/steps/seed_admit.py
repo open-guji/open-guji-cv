@@ -490,7 +490,7 @@ class SeedAdmitStep(Step):
         align = _align_for_seed(getattr(res, "alt_cols", None), _dump(ctx, "align_ref", page)) or {}
         gm = _dump(ctx, "glyph_match", page) or {}
         mids = {i for col in gm.get("columns", []) for c in col.get("chars", [])
-                for i in (c.get("matched_id"), (c.get("cand_ids") or [None])[0]) if i}
+                for i in (c.get("matched_id"), c.get("cand_id"), (c.get("cand_ids") or [None])[0]) if i}
         origins = _origins_for(str(p.db_path), mids) if mids else {}
         ar = dict(p.admit_rules or {})
         kw = {"no_level": str(ar.get("ref_only_form.no_level", "hold"))}

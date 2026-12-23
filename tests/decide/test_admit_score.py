@@ -252,3 +252,14 @@ def test_ref_only_form_cand_ids_unsure(monkeypatch):
     gm = {"columns": [{"chars": [{"id": rec.id, "candidates": [["為", 0.95], ["爲", 0.94]], "cand_ids": ["a1", "h9"]}]}]}
     assert R.ref_only_form_pass(res, align, gm, {"a1": "auto"}) == 1      # unsure 格没 matched_id，靠候选刻例号判来源
     assert rec.evidence["ref_only_form"]["why"] == "auto_exemplar"
+
+
+def test_ref_only_form_cand_id_single(monkeypatch):
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+    pr = frozenset({frozenset("為爲")})
+    monkeypatch.setattr(R, "_pairs", lambda: (pr, pr))
+    rec = AdmitRec(id="b:1:1:1", slot=1, admit=True, char="為", channel="match_ref")
+    res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
+    gm = {"columns": [{"chars": [{"id": rec.id, "candidates": [["為", 0.95], ["爲", 0.94]], "cand_id": "a1"}]}]}
+    assert R.ref_only_form_pass(res, {"chars": [{"id": rec.id, "align_char": "為"}]}, gm, {"a1": "auto"}) == 1
