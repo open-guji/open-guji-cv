@@ -122,6 +122,8 @@
 
 ## [未发版]
 
+- 更正 v0.12.17 说明（12-23 协调者定）：`column_geometry.col_kind_relax` **旧架构里不再开**（不是「下一版缺省开」）。用户 12-22 定切字先落地新架构、v0.12.17 是旧架构最后一版切分改动，晚于 12-21 选缺省开，以后者为准；朱楓林集 01:76:1（整宽路宽/中位约 1.10 阈值边界误判）与判据边界已作样本交新架构（CV2）。
+
 ## [0.12.17] - 2026-12-23（切分合并版：旧架构最后一版带切分改动）
 - **组成**：rc＝dev 84709c94c（12-23 固定点）＋合入 v0.12.16（main fd95ba054）＋点名摘入 c2133c6d9（测试缺 torch 跳过）、e37df1f68（没钉语料的册按步带活表哈希）。84709c94c 之后进 dev 的其余提交不带。清单与带／不带理由：ai-team domain/CV/CV0/切分合并版-dev不能发清单-1223/。
 - **指纹变更：seal_detect 起整链过期**（25 步：seal_detect、border_detect、column_warp、column_band、column_end、column_geometry、row_segment、cell_shrink、context_decide、align_ref、char_decide、cell_state、group_decision、glyph_near、cell_traits、column_crop、各闸；新增 glyph_candidate_late、glyph_final、table_pre、table_chars 四步，缺省不跑）。出过 v0.1 的册不重跑；其余册升这版从 seal_detect 起重跑。
