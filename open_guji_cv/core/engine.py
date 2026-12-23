@@ -23,12 +23,12 @@ from typing import Callable
 
 from pydantic import BaseModel
 
-from . import perf as _perf, stale_hooks
+from . import image_sha, perf as _perf, stale_hooks
 from .book import BookSpec
 from .pipeline import Pipeline, _produces, resolve_params
 from .parallel import effective_jobs, is_parallel_safe, warm_first, worker_threads
 from .spec import gated_optional_on, live_optional_consumes, page_key
-from .step import CPL_PAGES_STEPS as _CPL_PAGES_STEPS, STEPS, RunContext, Step, kind_of
+from .step import CPL_PAGES_STEPS as _CPL_PAGES_STEPS, STEPS, RunContext, Step, image_stamp, kind_of
 from ..products.cache import ImageCache
 from ..products.manifest import ManifestEntry
 from ..products.store import ProductStore
@@ -555,11 +555,42 @@ class Engine:
         if os.environ.get(OVERRIDE_ENV):        # 运行覆盖原文记进产物，说得清这次不是按册 yaml 跑的；没覆盖时 manifest 不变
             self._cv["config_overrides"] = os.environ[OVERRIDE_ENV]
 
-    def _stamp_cache(self, step: Step, key: str, sha: str) -> None:
+    # ── 图像内容摘要（core/image_sha.py）─────────────────────────────
+    def _produced_images(self, step: Step, key: str) -> dict[str, str] | None:
+        out = {}
+        for k in step.spec.produces:
+            if kind_of(k).storage == "image_cache":
+                dg = image_sha.page_digest(self.ctx.cache, self.book.id, k, key)
+                if dg:
+                    out[k] = dg
+        return out or None
+
+    def _upstream_images(self, step: Step, key: str) -> dict[str, str] | None:
+        """本步读的图，上游 manifest 现在记的摘要；上游没记的种类不出现（＝未知）。"""
+        kinds = list(step.spec.consumes) + list(live_optional_consumes(step.spec, self._params(step), self.book))
+        kinds += image_sha.EXTRA_IMAGE_READS.get(step.spec.id, ())
+        kinds += [image_sha.ALSO_READS[k] for k in kinds if k in image_sha.ALSO_READS]
+        out = {}
+        for k in kinds:
+            if k == "raw_page" or not self.pipeline.provides(k) or kind_of(k).storage != "image_cache":
+                continue
+            ent = self.store.manifest(self.book.id, self.pipeline.producer_of(k).spec.id).get(key)
+            if ent is not None and ent.status == "ok" and ent.images and k in ent.images:
+                out[k] = ent.images[k]
+        return out or None
+
+    def images_changed(self, step: Step, page: int, entry: ManifestEntry | None) -> list[str]:
+        """条目记着的上游图摘要与上游现在记的不同的种类。任一边没记 → 不算。"""
+        if entry is None or not entry.upstream_images:
+            return []
+        now = self._upstream_images(step, page_key(page)) or {}
+        return sorted(k for k, v in entry.upstream_images.items() if k in now and now[k] != v)
+
+    def _stamp_cache(self, step: Step, key: str, sha: str, images: dict[str, str] | None = None) -> None:
         """这一步刚写完一页产物：它顺手 `cache.put` 的图像类缓存，记上「对着这版产物切的」戳。"""
         for k in step.spec.produces:
             if kind_of(k).storage == "image_cache":
-                self.ctx.cache.set_page_stamp(self.book.id, k, key, sha)
+                self.ctx.cache.set_page_stamp(self.book.id, k, key, image_stamp(sha, images, k))
 
     # ── 按 book 配置关掉的可选步骤 ───────────────────────────────────────
     def _enabled(self, steps: list[str]) -> list[str]:
@@ -833,6 +864,8 @@ class Engine:
         if entry.invalidated:
             return STALE, entry        # 显式失效（人裁落定等），见 ManifestEntry.invalidated
         ok = self.fp_match(step, page, entry, fp) is not None     # 旧口径相符也算（过渡，见 core/page_params.py）
+        if ok and self.images_changed(step, page, entry):
+            return STALE, entry        # 上游只改了图、数值没变（core/image_sha.py）
         if ok and self._unapplied_pins(step, page):
             return STALE, entry        # 本页有钉子没用上（钉子不进指纹，见 `_unapplied_pins`）
         return (FRESH if ok else STALE), entry
@@ -1001,6 +1034,9 @@ class Engine:
         if fp is None:
             return None
         if self.fp_match(step, page, entry, fp) is not None:
+            changed = self.images_changed(step, page, entry)
+            if changed:
+                return "上游图变了：" + "、".join(changed)
             miss = self._unapplied_pins(step, page)
             return f"钉子没用上：第 {'、'.join(map(str, miss))} 列（钉子不进指纹，重跑本页生效）" if miss else None
         now = book_dep_values(step, self.book)
@@ -1300,6 +1336,7 @@ class Engine:
             fm = self.fp_match(step, pg, entry, fp) if (not force and entry and entry.status == "ok") else None
             if (fm is not None
                     and not entry.invalidated and self.store.exists(self.book.id, sid, key)
+                    and not self.images_changed(step, pg, entry)
                     and not self._unapplied_pins(step, pg)):
                 if fm == "legacy":
                     self._upgrade_entry(step, pg, entry, fp)     # 旧口径相符：就地改写成新口径（core/page_params.py）
@@ -1325,6 +1362,7 @@ class Engine:
                     if kind_of(k).storage == "image_cache":
                         self.ctx.cache.invalidate(self.book.id, k, key_prefix=key)
                 ov["cache_invalidate"] = time.perf_counter() - t_inv
+                up_images = self._upstream_images(step, key)
                 t_run = time.perf_counter()
                 with _perf.page_scope(rec):
                     products = step.run_page(self.ctx, pg)
@@ -1336,7 +1374,8 @@ class Engine:
                     if kind_of(k).storage != "numeric":
                         raise ValueError(f"{sid} 把图像类 {k!r} 当 numeric 返回了")
                 _, sha = self.store.write(self.book.id, sid, key, products)
-                self._stamp_cache(step, key, sha)
+                images = self._produced_images(step, key)
+                self._stamp_cache(step, key, sha, images)
                 elapsed = time.time() - t0
                 manifest.put(ManifestEntry(key=key, fingerprint=fp, sha256=sha,
                                            params_hash=ph, upstream=ups or {},
@@ -1344,6 +1383,7 @@ class Engine:
                                            self_hash=self.self_hash(step), **self._corpus_fields(step),
                                            page_switch=self._page_switch(step, pg),
                                            page_params=self._pp_token(step, pg),
+                                           images=images, upstream_images=up_images,
                                            soft=soft_values(step, self.ctx.params_for(step)),
                                            param_parts=param_parts(self._params(step), step.spec.soft_params,
                                                                    step.spec.path_params),
@@ -1423,6 +1463,7 @@ class Engine:
             fm = self.fp_match(step, pg, entry, fp) if (not force and entry and entry.status == "ok") else None
             if (fm is not None
                     and not entry.invalidated and self.store.exists(self.book.id, sid, key)
+                    and not self.images_changed(step, pg, entry)
                     and not self._unapplied_pins(step, pg)):
                 if fm == "legacy":
                     self._upgrade_entry(step, pg, entry, fp)     # 旧口径相符：就地改写成新口径（core/page_params.py）
@@ -1489,13 +1530,15 @@ class Engine:
                     if kind_of(k).storage != "numeric":
                         raise ValueError(f"{sid} 把图像类 {k!r} 当 numeric 返回了")
                 _, sha = self.store.write(self.book.id, sid, key, products)
-                self._stamp_cache(step, key, sha)
+                images = self._produced_images(step, key)
+                self._stamp_cache(step, key, sha, images)
                 manifest.put(ManifestEntry(key=key, fingerprint=fp, sha256=sha,
                                            params_hash=ph, upstream=ups or {},
                                            code_rev=self._rev, **self._cv, elapsed=round(elapsed, 3),
                                            self_hash=self.self_hash(step), **self._corpus_fields(step),
                                            page_switch=self._page_switch(step, pg),
                                            page_params=self._pp_token(step, pg),
+                                           images=images, upstream_images=self._upstream_images(step, key),
                                            soft=soft_values(step, self.ctx.params_for(step)),
                                            param_parts=param_parts(self._params(step), step.spec.soft_params,
                                                                    step.spec.path_params),
