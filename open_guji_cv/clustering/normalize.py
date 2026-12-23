@@ -39,6 +39,16 @@ PAD_DEBRIS_INNER_AREA_RATIO: float | None = None
 # 这是 忄／帝／常 的侧点、而／百 的顶横一类贴在字身外缘的真笔画；邻字残片和噪点多半细、
 # 小、近方或离得远。设 `None` 关掉（回到之前的行为，只给对照实验用）。
 STROKE_KEEP: tuple[float, float, float, float] | None = (0.7, 2.0, 2.0, 3.0)
+#: 护栏四「靠身顶横保留」（2026-12-23，CV3；形状判据与列端框渣剥离共用 `bar_rules.is_stroke_bar`）：
+#: 规则 2 要删的**上半部**横线，若 ①形状像字画（与字身 x 重叠 ≥0.7、宽 0.4–2 倍字身、高 ≥ `BODY_BAR_H_MIN`×图块高、
+#: 没有左右两头都碰到图块边）、②与最大连通体的竖向缝 ≤ `BODY_BAR_GAP_K`×笔宽，当作本字的顶横保留。
+#: 根：康熙字典式宋体刻本横细竖粗，细顶横的 线粗÷笔宽 落在 0.3–0.5，与界行同区间，护栏三分不开（正→止、氏→氐、
+#: 不→个、示→不 的根）。康熙 03/04 约 0.6–0.8% 的字块受影响；殿本、史記、全唐文、文渊阁几乎不变。
+#: 缝上限 3 笔宽由康熙 03（18 页）＋04（9 页）3a 实跑定：1.2 笔宽 → 3 笔宽多对 5 格、丢对 0；
+#: 不限缝再多对 1 格但丢对 3 格（意、意、音）。只保上半：贴字底的八角框底边与真底横分不开。
+#: 入库（`to_canonical`）与匹配前（`normalize_patch`）共用本函数，**两边同规则**；库里既有刻例要从字块重算 canonical。
+BODY_BAR_GAP_K = 3.0
+BODY_BAR_H_MIN = 0.02
 _UNSET = object()       # 「没传」哨兵（None 另有含义：关掉该护栏）
 SAUVOLA_WINDOW = 31
 #: 2026-09-16 由 0.2 降到 0.10（用户裁定）。北行日錄刻本这类**淡墨细笔**的扫描上，
@@ -199,6 +209,12 @@ def remove_edge_specks(binary: np.ndarray, noise_area: int = NOISE_AREA,
                     runs = (hr, vr, _stroke_width(binary, hr, vr))
                 across = runs[0] if vline else runs[1]
                 thin = float(np.median(across[comp])) <= line_stroke_ratio * runs[2]
+            if thin and hline and cy < 0.5 * h:                  # 护栏四：靠身顶横保留
+                if runs is None:
+                    hr, vr = _run_lengths(binary)
+                    runs = (hr, vr, _stroke_width(binary, hr, vr))
+                if _body_top_bar(labels == int(np.argmax(areas)) + 1, x, y, bw, bh, runs[2], h):
+                    thin = False
             if thin:
                 out[comp] = 0
                 continue
@@ -215,6 +231,17 @@ def remove_edge_specks(binary: np.ndarray, noise_area: int = NOISE_AREA,
                     continue
             out[comp] = 0
     return out
+
+
+def _body_top_bar(body: np.ndarray, x: int, y: int, bw: int, bh: int, sw: float, h: int) -> bool:
+    """横线（bbox x,y,bw,bh）是否是本字靠身的顶横（见 `BODY_BAR_GAP_K`）。"""
+    from .bar_rules import is_stroke_bar
+    ys, xs = np.nonzero(body)
+    bx0, bx1, by0, by1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+    if not is_stroke_bar(x, bw, bh, bx0, bx1, h, body.shape[1], h_min=BODY_BAR_H_MIN):
+        return False
+    gap = max(by0 - (y + bh), y - by1, 0)
+    return gap <= BODY_BAR_GAP_K * max(sw, 1.0)
 
 
 def _stroke_like(binary: np.ndarray, comp: np.ndarray, bw: int, bh: int, area: int,
