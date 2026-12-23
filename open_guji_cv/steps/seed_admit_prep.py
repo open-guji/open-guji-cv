@@ -22,7 +22,7 @@ from ..variant_ledger import BookLedger
 from ..core.step import RunContext
 from .decide import _opt, open_set_claims, open_set_unsure, text_refs as _text_refs_of
 from .seed_admit_common import PatchUnavailable, _log
-from .seed_admit_groups import _human_lib_events, _human_lib_ts, _human_machine_rule_ids, drop_revoked_library, _lib_cell_sims, _human_relabeled_at, _human_shapes, set_vis_skip_human as _set_vis_skip_human
+from .seed_admit_groups import _human_lib_events, _human_lib_ts, _human_machine_rule_ids, drop_revoked_library, revoked_event_cells, revoked_lib_cells, _lib_cell_sims, _human_relabeled_at, _human_shapes, set_vis_skip_human as _set_vis_skip_human
 from .seed_admit_page_params import accuracy_page_params, no_ref_page_params
 from .seed_admit_params import SeedAdmitParams
 from .seed_admit_pick import (
@@ -153,7 +153,8 @@ def prepare_verdicts(ctx, page, *, self):
     # 全都是间接证据，人看着图下的判断不是——它该一票定案。
     human_shapes = _human_shapes(p.db_path) if p.use_human_verdicts else {}
     _lost_lib: dict = {}
-    if human_shapes and os.environ.get("GUJI_VOIDS", "").strip().lower() not in ("0", "false", "no", "off"):
+    _revoked_rv: dict = {}
+    if p.use_human_verdicts and os.environ.get("GUJI_VOIDS", "").strip().lower() not in ("0", "false", "no", "off"):
         # 写库刻例的事件已作废（u_void）或钉已删：库这一路不再当人裁（CV0 12-22，康熙 03 KX 撤的 12-10 AI 确认 56 格）；GUJI_VOIDS=0 关（同 lookup）
         from ..core.workspace import feedback_root as _fb_root
         from ..feedback.bindings import removed_pin_events, voided_event_ids
@@ -162,7 +163,12 @@ def prepare_verdicts(ctx, page, *, self):
             _revoked = voided_event_ids(_root) | removed_pin_events(_root)
         except Exception:  # noqa: BLE001  没有工作区（单测等）就不过滤
             _revoked = frozenset()
-        human_shapes, _gone = drop_revoked_library(human_shapes, _human_lib_events(p.db_path), _revoked)
+        _shapes_before, _lib_ev = human_shapes, _human_lib_events(p.db_path)
+        human_shapes, _gone = drop_revoked_library(human_shapes, _lib_ev, _revoked)
+        # 来源被撤的格：之后若由别的通道放行、而放行字≠被撤刻例字，退回待审（借撤库重审闸 evict_review→X06 evict_recheck；
+        # 「来源被撤只剩一份证据」CV4 12-22；放行字＝被撤字、或之后另有人裁的不拦）
+        _revoked_rv = {**revoked_event_cells(ctx.book.id, _revoked), **revoked_lib_cells(p.db_path, frozenset(_revoked)),
+                       **{k: {"char": _shapes_before.get(k), "event": _lib_ev.get(k), "revoked": True} for k in _gone}}
         if _gone:
             _log.info("revoked_library: p%s 库人裁刻例的来源事件已作废／钉已删 %d 格，不当人裁：%s", page, len(_gone), _gone[:8])
     if human_shapes:
@@ -261,6 +267,8 @@ def prepare_verdicts(ctx, page, *, self):
     if p.use_human_verdicts:
         from ..feedback.lookup import evict_review_cells
         evict_rv = evict_review_cells(ctx.book.id, **({"follow_rename": True} if p.stale_follow_rename else {}))
+    for _k, _h in _revoked_rv.items():
+        evict_rv.setdefault(_k, _h)
     _ex_cache: dict = {}
 
     def _ex_records() -> dict:

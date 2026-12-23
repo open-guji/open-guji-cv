@@ -1326,6 +1326,68 @@ def drop_revoked_library(human_shapes: dict, lib_events: dict, revoked) -> tuple
 
 
 @lru_cache(maxsize=4)
+def revoked_lib_cells(db_path: str, revoked: frozenset) -> dict[str, dict]:
+    """来源事件已作废／钉已删的库刻例格 → `{裸 id: {"char", "event", "revoked": True}}`（CV0 12-22）。
+    认 `provenance` 为 human 或 human_*（撤库只改来路、行留着的，如 human_revoked_<日期>），按 admissions.evidence.event ∈ `revoked` 认，
+    不看来路是否仍是 human——撤库后这道「来源被撤→待审」闸照样认得出。行整条删掉的由 `revoked_event_cells` 按事件兜底。"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not revoked or not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, dict] = {}
+    try:
+        for iid, ch, ev in conn.execute("SELECT instance_id, char, evidence FROM admissions "
+                                        "WHERE provenance LIKE 'human%' AND evidence LIKE '%event%'"):
+            try:
+                eid = str((json.loads(ev) or {}).get("event") or "")
+            except (ValueError, TypeError, AttributeError):
+                continue
+            if eid and eid in revoked:
+                out[iid[3:] if iid.startswith("v2:") else iid] = {"char": ch, "event": eid, "revoked": True}
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    return out
+
+
+_REV_EV_MEMO: dict = {}
+
+
+def revoked_event_cells(book: str, revoked, log=None) -> dict[str, dict]:
+    """已作废／钉已删的 **AI 级**定字事件（event_level=ai）所指的格 → `{格号: {"char", "event", "revoked": True}}`（CV0 12-22）。
+    库刻例被整行撤掉后，靠这张表仍认得出「这格来源被撤过」。只收 AI 级：页表 rev 不符等作废的人裁另有补锚，不在这里退审。"""
+    if not revoked:
+        return {}
+    mk = (book, frozenset(revoked)) if log is None else None
+    if mk is not None and mk in _REV_EV_MEMO:
+        return _REV_EV_MEMO[mk]
+    from ..feedback.events import EventLog, event_level, iter_events_readonly
+    try:
+        evs = iter_events_readonly(log or EventLog())
+    except FileNotFoundError:
+        return {}
+    pre = f"{book}:"
+    out: dict[str, dict] = {}
+    for e in evs:
+        if e.id not in revoked or event_level(e) != "ai":
+            continue
+        key = str(getattr(e.target, "key", "") or "")
+        ch = (e.payload or {}).get("char")
+        if key.startswith(pre) and ch:
+            out[key] = {"char": ch, "event": e.id, "revoked": True}
+    if mk is not None:
+        _REV_EV_MEMO.clear()
+        _REV_EV_MEMO[mk] = out
+    return out
+
+
+@lru_cache(maxsize=4)
 def _human_lib_ts(db_path: str) -> dict[str, str]:
     """字形库 provenance=human 刻例的「人裁时刻」：`{裸 id: 'YYYY-MM-DDTHH:MM:SS'}`。取 admissions.evidence.ts（点选／事件时刻），没有就取 admitted_at（入库时刻；批量回库时只是回库时刻，
     调用方只在「真人批次」上用它定先后）。"""
