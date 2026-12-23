@@ -88,3 +88,32 @@ def test_is_self_match_old_volume_name_and_sub():
     assert not f("2:28:8:14", "v2:02:28:8:15")
     assert not f("2:28:8:14", "v2:03:28:8:14")
     assert not f("2:28:8:14", None)
+
+
+# ── widen_self_exclusion（评测留一摘自己改按物理格；2026-12-23）──────────────────────────────
+
+class _FakeMatcher:
+    def __init__(self, ids):
+        self._ids = list(ids)
+
+    def _same_cell_rows(self, cell_id):          # 产线口径的替身：只认字面相等
+        return {j for j, i in enumerate(self._ids) if i == cell_id}
+
+
+def test_widen_self_exclusion_coordinate_variants():
+    from open_guji_cv.eval.physical_cell import widen_self_exclusion
+    m = _FakeMatcher(["v2:02:5:3:7", "02:5:3:8", "v2:2:9:1:1"])
+    widen_self_exclusion(m)
+    assert m._same_cell_rows("2:5:3:7") == {0}           # 册 02＝2，产线字面比认不得
+    assert m._same_cell_rows("02:5:3:8") == {1}
+
+
+def test_widen_self_exclusion_frame_changed_same_u():
+    """同一格框变了（坐标对不上）、u 没变：仍摘得掉自己。"""
+    from open_guji_cv.eval.physical_cell import widen_self_exclusion
+    m = _FakeMatcher(["v2:01:5:3:7", "v2:01:5:9:2"])
+    inst_u = {"v2:01:5:3:7": "u100"}.get
+    widen_self_exclusion(m, u_of={"01:5:4:7": "u100"}.get, inst_u=inst_u)   # 重切后同一格坐标成了 4:7
+    assert m._same_cell_rows("01:5:4:7") == {0}
+    widen_self_exclusion(_FakeMatcher(["v2:01:5:3:7"]))                       # 不给 u 时只按坐标：摘不到
+    assert _FakeMatcher(["v2:01:5:3:7"])._same_cell_rows("01:5:4:7") == set()

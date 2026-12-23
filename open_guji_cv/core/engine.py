@@ -1663,6 +1663,10 @@ class Engine:
         nv = rep.get("no_shape")
         if nv:
             self.log("  ⚠ [人裁读到没能用] 带字的 seg_defect 读者票没取到字、没生效：" + "；".join(f"{k} {c[0]} 条" for k, c in sorted(nv.items())))
+        hv = rep.get("seg_char_held")
+        if hv:
+            self.log("  ⚠ [切分票带字不算] 切分档票带的字是机器字或与页面现字不同（默认候选），不落字、留待审：" + "；".join(
+                f"{k} {c[0]} 条（{'、'.join(c[2][:5])}{'…' if len(c[2]) > 5 else ''}）" for k, c in sorted(hv.items())))
 
 
 # worker 进程级状态——每个子进程一份，`_parallel_worker_init` 在进程启动时填好，

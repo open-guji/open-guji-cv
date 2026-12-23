@@ -10,9 +10,15 @@ CV0 定触发集合与产物约定，CV4 审了步骤划分；约定全文见 ai
 - `glyph_candidate_late`（本步，缺省关）：不读 3c 放行的书用，书层写 `glyph_candidate_late.enabled: true` 并把 `glyph_candidate.enabled` 关掉。
   两个都开预检报错（见 `preflight`）。
 
+## 过渡开关（CV0 12-23 定，不做长期开关）
+本步与 `glyph_final` 的缺省关开关只是过渡：**退出条件**＝备选列两臂（全格 3c 对按需）逐格相同；**期限** 2027-01-06，
+到期还没有真换了备选列的册可验，回报 CV0 定。验过后直接换成新写法、删旧的全格路径、登 code_equiv（第三步产物少了未触发格，不逐字节同，能登哪步见 ai-team `开关清理-1223/`）。
+
 ## 产物
 每页都写文件；触发 0 格的页 `columns: []`、`trigger.ids: []`。页头 `trigger`＝`{rule, ids, alt_ids, n_cells}`，判缺走 `PageCand.expects`。
-**页文件不存在仍是缺页**。备选切法列（`alt_columns`）这一版还不支持（备选列不触发、`alt_ids` 恒空），要用的书先别开。
+**页文件不存在仍是缺页**。
+备选切法列（2026-12-23 起支持）：定字（`alt_select="admit"`）挑了改用备选的列（`PageAdmit.alt_cols`），那些列的放行裁决在 `PageAdmit.columns` 里就是备选格的；
+其中同一规则触发的格进 `trigger.alt_ids`，用备选版字块（`PageChars.with_alt`）算 3c，写进 `PageCand.alt_columns`（`alt_ran` 真）。没被挑中的备选列不进任何下游，也不算。
 
 ## 指纹
 上游含 `char_decide`：任何定字开关一变，本步就过期（预期，CHANGELOG 写了）。缺省关，关时各书产物不变。
@@ -43,14 +49,12 @@ class GlyphCandidateLateParams(GlyphCandidateParams):
     """开不开按需 3c（书级）。**缺省关**；开了就要把全格的 `glyph_candidate.enabled` 关掉（二选一，预检拦）。"""
     rule: str = DEFAULT_RULE
     """触发规则名带版本（`glyph_candidate_trigger.RULES`），进参数指纹。"""
-    alt_columns: bool = False
-    """这一版不支持备选列，必须为假。"""
+    alt_columns: bool = True
+    """备选切法列（定字挑中的）里的触发格也算 3c（与全格 3c 的 `alt_columns` 同名同义）。"""
 
     def model_post_init(self, ctx) -> None:
         if self.rule not in RULES:
             raise ValueError(f"glyph_candidate_late.rule {self.rule!r} 不在 {RULES}")
-        if self.alt_columns:
-            raise ValueError("glyph_candidate_late 这一版不支持 alt_columns")
         super().model_post_init(ctx)
 
 
@@ -89,9 +93,13 @@ class GlyphCandidateLateStep(GlyphCandidateStep):
         p: GlyphCandidateLateParams = ctx.params_for(self)  # type: ignore[assignment]
         chars = ctx.product("char_index", page)
         admit = ctx.product(ADMIT_STEP_ACTIVE, page)
-        rows = [r for c in admit.columns for r in c.chars]
+        from ..products.alt_id import alt_cols_map, alt_groups, carry_alt_id
+        amap = alt_cols_map(getattr(admit, "alt_cols", None)) if p.alt_columns else {}
+        rows = [r for c in admit.columns if c.col not in amap for r in c.chars]
+        alt_rows = [r for c in admit.columns if c.col in amap for r in c.chars]
         ids = triggered(rows, p.rule)
-        n_cells = sum(1 for cc in chars.columns if cc.ok for r in cc.chars if r.cell_type == "char")
+        alt_ids = triggered(alt_rows, p.rule)
+        n_cells = sum(1 for cc in chars.columns if cc.ok and cc.col not in amap for r in cc.chars if r.cell_type == "char")
         ocr_by: dict = {}
         if p.ocr_fuse > 0:
             try:
@@ -99,8 +107,20 @@ class GlyphCandidateLateStep(GlyphCandidateStep):
             except Exception:  # noqa: BLE001 —— 可选上游：3f 没开或没跑就不并
                 ocr_by = {}
         # 只留触发格的列拷贝，再走同一个 `_cands`（与全格 3c 逐格同算法）；没有触发格的列不进产物
-        sub = [cc.model_copy(update={"chars": [r for r in cc.chars if r.id in ids]}) for cc in chars.columns if cc.ok]
+        sub = [cc.model_copy(update={"chars": [r for r in cc.chars if r.id in ids]}) for cc in chars.columns
+               if cc.ok and cc.col not in amap]
         sub = [cc for cc in sub if cc.chars]
         cols = self._cands(ctx, p, sub, ocr_by) if sub else []
+        alt: list = []
+        if amap and alt_ids:
+            for aid, grp in alt_groups(chars.alt_columns):
+                grp = [g for g in grp if amap.get(g.col) == aid and g.ok]
+                asub = [g.model_copy(update={"chars": [r for r in g.chars if r.id in alt_ids]}) for g in grp]
+                asub = [g for g in asub if g.chars]
+                if asub:
+                    alt += carry_alt_id(self._cands(ctx, p, asub, ocr_by), asub)
+        n_cells += sum(1 for g in chars.alt_columns if g.ok and amap.get(g.col) == (getattr(g, "alt_id", None) or "a1")
+                       for r in g.chars if r.cell_type == "char")
+        trig = build_trigger(rows, n_cells, p.rule, alt_rows=alt_rows if amap else None)
         return {"glyph_candidate_late": PageCand(page=page, model=p.model or model_version(), columns=cols,
-                                                 trigger=build_trigger(rows, n_cells, p.rule))}
+                                                 alt_columns=alt, alt_ran=bool(amap), trigger=trig)}
