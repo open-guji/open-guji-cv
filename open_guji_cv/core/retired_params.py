@@ -173,3 +173,14 @@ def problems() -> list[str]:
             if len(owners) != 1:
                 out.append(f"{key}：参数类型被 {owners} 共用，算指纹时分不出是哪一步，不能登 always")
     return out
+
+_CWB = "开关清理 12-23（CV2）：全库没有一册改过，收成 steps/{}.py 里的代码常量（ai-team domain/CV/A22/开关清理-1223/）"
+RETIRED.update({
+    "column_warp.body_pad": Retired(0.0, "always", "2.0", "0.12.20", _CWB.format("column_warp")),
+    "column_warp.bottom_pad": Retired(40.0, "always", "2.0", "0.12.20", _CWB.format("column_warp")),
+    "column_warp.head_pad": Retired(30.0, "always", "2.0", "0.12.20", _CWB.format("column_warp")),
+    "column_warp.ink_threshold": Retired(128, "always", "2.0", "0.12.20", _CWB.format("column_warp")),
+    "column_warp.min_blob_area": Retired(6, "always", "2.0", "0.12.20", _CWB.format("column_warp")),
+    "column_warp.side_floor_look": Retired(0.25, "always", "2.0", "0.12.20", _CWB.format("column_warp")),
+    "column_band.ink_threshold": Retired(128, "always", "1.1", "0.12.20", _CWB.format("column_band")),
+})
