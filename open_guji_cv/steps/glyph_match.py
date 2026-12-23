@@ -97,6 +97,7 @@ from pydantic import BaseModel, Field, model_serializer, model_validator
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
+from ..clustering.glyph_fp import is_ai_evidence, not_ai_sql
 from ..products.alt_id import carry_alt_id
 from ..products.kinds.chars import PageChars
 from ..clustering.match import MatchTimeout
@@ -160,7 +161,7 @@ _CONTENT_SQL = """SELECT
   (SELECT count(*) || '/' || max(algo_version)                     FROM derived)"""
 
 _HUMAN_SQL = """SELECT count(*), max(rowid), max(admitted_at)
-  FROM admissions WHERE provenance = 'human'"""
+  FROM admissions WHERE provenance = 'human'""" + not_ai_sql()
 
 
 def db_fingerprint(path: str | Path | None = None) -> str:
@@ -487,7 +488,7 @@ def human_confirmed_counts(db_path: str, scope: str = "human") -> dict[str, int]
                 for ch, prov, ev in c.execute(
                         "SELECT i.label, a.provenance, a.evidence FROM admissions a "
                         "JOIN instances i ON i.instance_id = a.instance_id WHERE i.label IS NOT NULL"):
-                    if scope == "all" or prov == "human" or (prov == "auto" and _vision_confirmed(ev)):
+                    if scope == "all" or (prov == "human" and not is_ai_evidence(ev)) or (prov == "auto" and _vision_confirmed(ev)):
                         out[str(ch)] = out.get(str(ch), 0) + 1
         except Exception:
             return {}
@@ -497,7 +498,8 @@ def human_confirmed_counts(db_path: str, scope: str = "human") -> dict[str, int]
             for ch, n in c.execute(
                     "SELECT i.label, COUNT(*) FROM admissions a "
                     "JOIN instances i ON i.instance_id = a.instance_id "
-                    "WHERE a.provenance = 'human' AND i.label IS NOT NULL GROUP BY i.label"):
+                    "WHERE a.provenance = 'human' AND i.label IS NOT NULL" + not_ai_sql("a.evidence")
+                    + " GROUP BY i.label"):
                 out[str(ch)] = int(n or 0)
     except Exception:
         return {}

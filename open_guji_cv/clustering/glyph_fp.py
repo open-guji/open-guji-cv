@@ -26,10 +26,32 @@ import json
 import sqlite3
 from pathlib import Path
 
+#: AI 判的刻例不当人裁（归类表 A8，12-23）：`evidence.level` 记 ai／model／machine 的，来路（provenance）即使是 human 也不按人裁读；
+#: 来路字段原样留作记录，不改写。level 缺失／unknown 照旧按人裁（与人裁钉同口径）。值与 `steps.glyph_signals._NON_HUMAN` 一致。
+NON_HUMAN_LEVELS = ("ai", "model", "machine")
+
+
+def not_ai_sql(col: str = "evidence") -> str:
+    """接在 `provenance='human'` 后面的 SQL 条件。"""
+    vals = ",".join(f"'{v}'" for v in NON_HUMAN_LEVELS)
+    return (f" AND lower(coalesce(CASE WHEN json_valid({col}) THEN json_extract({col}, '$.level') END, ''))"
+            f" NOT IN ({vals})")
+
+
+def is_ai_evidence(evidence) -> bool:
+    if isinstance(evidence, str):
+        try:
+            evidence = json.loads(evidence)
+        except ValueError:
+            return False
+    lv = evidence.get("level") if isinstance(evidence, dict) else None
+    return str(lv or "").strip().lower() in NON_HUMAN_LEVELS
+
+
 HUMAN_SQL = ("SELECT a.instance_id, g.char FROM admissions a "
              "  JOIN exemplars e ON e.instance_id = a.instance_id "
              "  JOIN glyphs g ON g.glyph_id = e.glyph_id "
-             " WHERE a.provenance = 'human' AND a.instance_id LIKE 'v2:%'")
+             " WHERE a.provenance = 'human' AND a.instance_id LIKE 'v2:%'" + not_ai_sql("a.evidence"))
 FONT_TABLE = "font_manifests"
 FONT_TABLE_SQL = (f"CREATE TABLE IF NOT EXISTS {FONT_TABLE} "
                   "(edition_tag TEXT PRIMARY KEY, manifest TEXT NOT NULL)")
