@@ -43,8 +43,11 @@ class Retired:
 #: `"步.字段"` → 退役项。缺省为空：没有退役项时一切与旧版逐位相同。
 _BD = "开关清理 12-23：全库 25 册自由版式没有一册改过，收成 steps/block_detect.py 里的常量（ai-team domain/CV/CV0/开关清理-1223/总表.md）"
 
+_CD = "CV4 开关清理 12-23：context_decide 固定为原缺省值（盘点 ai-team domain/CV/CV4/开关清理-1223/盘点.tsv）"
+_DG = "CV4 开关清理 12-23：decide_gate 固定为原缺省值（盘点 ai-team domain/CV/CV4/开关清理-1223/盘点.tsv）"
 _BDET = "开关清理 12-23 CV1 盘点（border_detect，缺省值不进指纹、全库生效值＝缺省）"
 _SDET = "开关清理 12-23 CV1 盘点（seal_detect，缺省值不进指纹、全库生效值＝缺省）"
+_ALW = "开关清理 12-23 CV1 盘点（缺省值进指纹的一组，全库生效值＝缺省）"
 
 RETIRED: dict[str, Retired] = {
     "block_detect.bg_win": Retired(51, "always", "1.10", "0.12.20", _BD),
@@ -72,6 +75,14 @@ RETIRED: dict[str, Retired] = {
     "block_detect.frame_pad": Retired(2, "always", "1.10", "0.12.20", _BD),
     "block_detect.split_pad": Retired(0, "always", "1.10", "0.12.20", _BD),
     "block_detect.split_snap": Retired(80, "always", "1.10", "0.12.20", _BD),
+    "decide_gate.shift_run_min": Retired(3, "always", "1.0", "0.12.20", _DG),
+    "decide_gate.unanchored_min": Retired(3, "always", "1.0", "0.12.20", _DG),
+    "decide_gate.rare_freq_max": Retired(5, "always", "1.0", "0.12.20", _DG),
+    "decide_gate.partner_freq_min": Retired(20, "always", "1.0", "0.12.20", _DG),
+    "decide_gate.check_group": Retired(False, "always", "1.0", "0.12.20", _DG),
+    "decide_gate.check_invariants": Retired(True, "never", "1.0", "0.12.20", _DG),
+    "context_decide.agree_as_unsure": Retired(True, "never", "1.0", "0.12.20", _CD),
+    "context_decide.open_set_ref": Retired(True, "never", "1.0", "0.12.20", _CD),
     # --- border_detect（CV1 12-23 开关清理第一批：缺省时不进 dump、全库 1340 册生效值＝缺省）---
     "border_detect.grid_lattice_fallback": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.grid_text_fit": Retired(True, "never", "1.22", "0.12.20", _BDET),
@@ -91,7 +102,26 @@ RETIRED: dict[str, Retired] = {
     "seal_detect.big_seal_min_cover": Retired(0.5, "never", "1.5", "0.12.20", _SDET),
     "seal_detect.big_seal_width": Retired([0.28, 0.44], "never", "1.5", "0.12.20", _SDET),
     "seal_detect.big_seal_top": Retired(0.075, "never", "1.5", "0.12.20", _SDET),
+    # --- 缺省值进指纹的退役（CV1 12-23：全库生效值＝缺省、无人改过；always＝指纹里补回原值，params_hash 逐位不变）---
+    "page_survey.ratio_high": Retired(1.3, "always", "1.0", "0.12.20", _ALW),
+    "page_survey.ratio_low": Retired(0.7, "always", "1.0", "0.12.20", _ALW),
+    "invert_detect.min_flipped": Retired(2, "always", "1.2", "0.12.20", _ALW),
+    "border_detect.expected_cols": Retired(None, "always", "1.22", "0.12.20", _ALW),
+    "border_detect.pitch_rescue": Retired(True, "always", "1.22", "0.12.20", _ALW),
+    "border_detect.head_raise_fit": Retired(True, "always", "1.22", "0.12.20", _ALW),
+    "border_detect.inner_pull": Retired(True, "always", "1.22", "0.12.20", _ALW),
 }
+
+# ---- CV3 识字（开关清理 12-23，盘点：ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）-----------------------------
+_CT = "开关清理 12-23（CV3）：cell_traits 全库 1,365 册生效值都是缺省，固定为现值（ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）"
+RETIRED.update({
+    "cell_traits.enabled": Retired(True, "always", "0.1", "0.12.20", _CT),
+    "cell_traits.same_min_ref": Retired(3, "always", "0.1", "0.12.20", _CT),
+    "cell_traits.same_margin": Retired(2, "always", "0.1", "0.12.20", _CT),
+    "cell_traits.alt_columns": Retired(True, "never", "0.1", "0.12.20", _CT),
+    "cell_traits.cellq": Retired(True, "always", "0.1", "0.12.20", _CT),
+    "cell_traits.p_map": Retired(True, "always", "0.1", "0.12.20", _CT),
+})
 
 # ---- CV3 识字·收尾与 3b／3c（开关清理 12-23，盘点：ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）----------------
 _GA = "开关清理 12-23（CV3）：全库 1,365 册生效值都是缺省，固定为现值（ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）"
@@ -185,3 +215,54 @@ def problems() -> list[str]:
             if len(owners) != 1:
                 out.append(f"{key}：参数类型被 {owners} 共用，算指纹时分不出是哪一步，不能登 always")
     return out
+
+
+# ── CV2 自由版式三步（分支 cv2/retire-free-layout，开关清理 12-23）──
+_FL = "开关清理 12-23（CV2）：全库 25 册自由版式没有一册改过，收成 steps/{}.py 里的代码常量（ai-team domain/CV/A22/开关清理-1223/）"
+RETIRED.update({
+    "column_trace.bg_win": Retired(51, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.break_frac": Retired(0.5, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.break_inset": Retired(8, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.grid_bridge": Retired(41, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.grid_center": Retired(0.5, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.grid_cover": Retired(1.0, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.grid_cross": Retired(2.0, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.grid_dash": Retired(11, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.grid_line_bonus": Retired(3.0, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.grid_reg": Retired(4.0, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.grid_rule_min": Retired(0.65, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.grid_seam_band": Retired(0.15, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.grid_snap": Retired(0.3, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.ink_ratio": Retired(0.72, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.min_speck": Retired(15, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.pitch_max": Retired(300, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.pitch_min": Retired(80, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.ruled_cover": Retired(3.0, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.ruled_reg": Retired(4.0, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.sample_step": Retired(4, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.seam_band": Retired(0.18, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.spine_margin": Retired(150, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.grid": Retired(True, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.grid_fixed_ends": Retired(True, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.pitch_prior": Retired(None, "always", "1.8", "0.12.20", _FL.format("column_trace")),
+    "column_trace.ruled_width": Retired([0.5, 1.2], "always", "1.8", "0.12.20", _FL.format("column_trace")),
+})
+RETIRED.update({
+    "cell_cut.bg_win": Retired(51, "always", "1.5", "0.12.20", _FL.format("cell_cut")),
+    "cell_cut.big_ratio": Retired(1.45, "always", "1.5", "0.12.20", _FL.format("cell_cut")),
+    "cell_cut.break_pad": Retired(6, "always", "1.5", "0.12.20", _FL.format("cell_cut")),
+    "cell_cut.edge_band": Retired(25, "always", "1.5", "0.12.20", _FL.format("cell_cut")),
+    "cell_cut.edge_line": Retired(150, "always", "1.5", "0.12.20", _FL.format("cell_cut")),
+    "cell_cut.ink_ratio": Retired(0.72, "always", "1.5", "0.12.20", _FL.format("cell_cut")),
+    "cell_cut.min_speck": Retired(15, "always", "1.5", "0.12.20", _FL.format("cell_cut")),
+    "cell_cut.mixed_below": Retired(0.5, "always", "1.5", "0.12.20", _FL.format("cell_cut")),
+    "cell_cut.use_ocr": Retired(True, "always", "1.5", "0.12.20", _FL.format("cell_cut")),
+})
+RETIRED.update({
+    "free_to_cells.bg_win": Retired(51, "always", "1.0", "0.12.20", _FL.format("free_to_cells")),
+    "free_to_cells.break_pad": Retired(6, "always", "1.0", "0.12.20", _FL.format("free_to_cells")),
+    "free_to_cells.edge_band": Retired(25, "always", "1.0", "0.12.20", _FL.format("free_to_cells")),
+    "free_to_cells.edge_line": Retired(150, "always", "1.0", "0.12.20", _FL.format("free_to_cells")),
+    "free_to_cells.ink_ratio": Retired(0.72, "always", "1.0", "0.12.20", _FL.format("free_to_cells")),
+    "free_to_cells.pad": Retired(2, "always", "1.0", "0.12.20", _FL.format("free_to_cells")),
+})
