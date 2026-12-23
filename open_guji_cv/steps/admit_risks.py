@@ -51,24 +51,39 @@ def _pairs() -> tuple[frozenset, frozenset]:
 
 #: 库首位与次选（登记异体）分差小于这个数，库首位不单独作证（康熙03 為/爲 6 格 0.001～0.004；iron_near_pair_gap 同值）
 LIB_TIE_GAP = 0.005
-_NOT_OWN = frozenset({"auto", "ai", "unknown", "voided"})
+GAP_PROBE = 0.01         #: 回放数档用：分差 < 这个数的格都记下分差
 
 
-def _lib_not_own(cell_id: str, ch: str, mid: dict, origins: dict, ref_only: frozenset | None) -> bool:
-    """库首位这一路不是独立的字形证据：命中的刻例按来源现算是机器自动入库（`auto`，存量没有标记也认）或 AI 级（`ai`），
-    或 glyph_match 标了这字只有 ref_only 刻例（`cand_ref_only`，只是缓存）。来源按 glyph_signals.origin_of 现算：只有 provenance=human 且
-    evidence.level=human 才算人裁；旧的 AI 误记人裁（level=ai）、没记 level 的（unknown）、已作废的（voided）都不算独立。读不到来源（没库、没命中刻例 id）不拦，照旧判。"""
+def _lib_origin(cell_id: str, ch: str, mid: dict, origins: dict, ref_only: frozenset | None) -> str | None:
+    """库首位这一路为什么不是独立的字形证据；是独立的（或读不到来源）返回 None。
+
+    - "auto_exemplar"：命中的刻例按来源现算（`glyph_signals.origin_of`）是 auto／ai（含旧的 AI 误记人裁，level=ai）／voided，
+      或 glyph_match 标了这字只有 ref_only 刻例（`cand_ref_only`，只当缓存）；
+    - "no_level"：provenance=human 但没记 level（origin_of 给 unknown）。协调者 12-23 定：**算独立证据、不拦**（康熙、史記、漢書的
+      人裁刻例全是这种）；查得到是 AI 的由 GM4 改标成 ai，规则里不猜。只记 probe 计数；`no_level="hold"` 可改成拦（回放用）。
+    - "no_origin"：缺 matched_id 或库里读不到这条刻例——不拦，只记 probe 计数。
+    按该格命中的那条刻例（matched_id）判，不按字。人裁（origin=human）返回 None。"""
     if ref_only and ch in ref_only:
-        return True
-    return origins.get(mid.get(cell_id)) in _NOT_OWN
+        return "auto_exemplar"
+    o = origins.get(mid.get(cell_id))
+    if o in ("auto", "ai", "voided"):
+        return "auto_exemplar"
+    if o == "unknown":
+        return "no_level"
+    if o is None:
+        return "no_origin"
+    return None
 
 
 def _is_human(rec) -> bool:
     return rec.channel == "human" or (rec.provenance or "").startswith("human")
 
 
-def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict) -> int:
-    """就地把命中 ref_only_form 的放行格降成待审，返回降了几格。`origins`：刻例 id → 来源（`glyph_signals.origin_of`）。"""
+def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, *,
+                      tie_gap: float = LIB_TIE_GAP, no_level: str = "pass") -> int:
+    """就地把命中 ref_only_form 的放行格降成待审，返回降了几格。`origins`：刻例 id → 来源（`glyph_signals.origin_of`）。
+    `tie_gap`：同组异体分差线；`no_level`："hold"／"pass"。分差在 `tie_gap`～`GAP_PROBE` 之间、或 no_level 放过的格，
+    不降，只在 evidence.ref_only_probe 记下（回放按档数数用）。"""
     from .seed_admit_common import _demote
     allp, var = _pairs()
     if not allp:
@@ -98,19 +113,26 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict) 
             top = cs[0][0]
             second = cs[1][0] if len(cs) > 1 else None
             sec_var = second is not None and frozenset((r, second)) in var
-            why = None
+            gap = round(float(cs[0][1]) - float(cs[1][1]), 4) if second is not None else None
+            why = probe = None
             if top != r and frozenset((r, top)) in allp:
                 why = "lib_other_form"                 # U1：库首位是同对的另一形
-            elif top == r and sec_var and _lib_not_own(rec.id, r, mid, origins, ref_only.get(rec.id)):
-                why = "auto_exemplar"                  # 库首位靠自动／ref_only 刻例撑着，次选是登记异体
-            elif top == r and sec_var and float(cs[0][1]) - float(cs[1][1]) < LIB_TIE_GAP:
-                why = "lib_tie"                        # 库首位与次选登记异体分差太小：切字差一点就换首位，不单独作证
+            elif top == r and sec_var:
+                o = _lib_origin(rec.id, r, mid, origins, ref_only.get(rec.id))
+                if o == "auto_exemplar" or (o == "no_level" and no_level != "pass"):
+                    why = o                            # 库首位靠非人裁刻例撑着，次选是登记异体
+                elif gap is not None and gap < tie_gap:
+                    why = "lib_tie"                    # 分差太小：切字差一点就换首位，不单独作证
+                elif o in ("no_level", "no_origin") or (gap is not None and gap < GAP_PROBE):
+                    probe = {"why": o or "lib_tie", "gap": gap, "ref": r}
             if why is None:
+                if probe:
+                    rec.evidence = {**(rec.evidence or {}), "ref_only_probe": probe}
                 continue
             _demote(rec, "ref_only_form")
             rec.admit, rec.channel = False, None
             rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "ref_only_form"]))
-            rec.evidence = {**(rec.evidence or {}), "ref_only_form": {"why": why, "ref": r, "lib": top}}
+            rec.evidence = {**(rec.evidence or {}), "ref_only_form": {"why": why, "ref": r, "lib": top, "gap": gap}}
             n += 1
     return n
 
