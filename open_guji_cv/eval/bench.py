@@ -261,6 +261,8 @@ class BenchResult:
     #: 可信门结果（`trust_check`）：{"ok": bool, "missing_rate": …, "max_missing": …, "why": [...]}
     trust: dict = field(default_factory=dict)
     primary_dir: str = ""                  # 主指标好方向（min／max／空），execute 从 spec 填；写进 result.json 的 primary.dir
+    #: 非数值的明细（格键列表、按来源／层分档的嵌套计数）；写进 result.json 顶层 `extra`，不进 metrics（SCADA／manager 不会把它当数值比；整份 result 须 <1MB，列表只放格键，12-22 CV0 定）
+    extra: dict = field(default_factory=dict)
 
     def to_json(self) -> dict:
         return {"bench": self.bench, "schema": SCHEMA, "book": self.book, "vols": self.vols, "n": self.n,
@@ -268,7 +270,7 @@ class BenchResult:
                             **({"dir": self.primary_dir} if self.primary_dir else {})},
                 "metrics": self.metrics, "guards": self.guards, "status": self.status, "reason": self.reason,
                 "against": self.against, "env": self.env, "seconds": round(self.seconds, 1),
-                **({"trust": self.trust} if self.trust else {})}
+                **({"trust": self.trust} if self.trust else {}), **({"extra": self.extra} if self.extra else {})}
 
 
 class BenchSkip(Exception):

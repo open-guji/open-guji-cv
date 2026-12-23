@@ -619,6 +619,26 @@ def cmd_migrate_name(args) -> None:
         print(f"  改键 {rep['pages_changed']} 页，换算指纹 {rep['fingerprint_converted']} 条；sha 清单见 {root / args.book / '_migrate_char_decide.json'}")
 
 
+def cmd_fp_migrate(args) -> None:
+    """按页参数指纹口径切换（core/page_params.py，12-22）：旧口径相符的页就地改写成新口径，不重算。
+    两种口径都不符、且只差按页字段的页（配置在升版前就改过，cv 不知道当时的表）列为「判不了」：这些页会过期，
+    由 manager 按条目 db_rev 取回当时配置再判，或照常重跑——不会悄悄重跑。"""
+    eng = _engine(args.book, args.pipeline, quiet=True)
+    pages = eng.book.resolve_pages(args.pages)
+    steps = [s for s in args.steps.split(",") if s] if args.steps else None
+    res = eng.migrate_fingerprints(steps=steps, pages=pages, write=not args.dry_run)
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False))
+        return
+    for sid, r in res.items():
+        if r["upgraded"] or r["unknown"] or r.get("baseline"):
+            unk = r["unknown"]
+            print(f"{sid}: 新口径 {r['new']}，{'可改写' if args.dry_run else '已改写'} {r['upgraded']}，补记本页值 {r.get('baseline', 0)}"
+                  + (f"，判不了 {len(unk)} 页（配置已改过，会过期）：{unk[:20]}" if unk else ""))
+    if not any(r["upgraded"] or r["unknown"] for r in res.values()):
+        print("没有要改写的页（都是新口径，或本册没写按页参数）")
+
+
 def cmd_status(args) -> None:
     eng = _engine(args.book, args.pipeline, quiet=True)
     _guard_cv_version(eng.book, warn_only=True)
@@ -1077,6 +1097,7 @@ COMMANDS_V2 = {
     "status": cmd_status,
     "rename-seal": cmd_rename_seal,
     "migrate-name": cmd_migrate_name,
+    "fp-migrate": cmd_fp_migrate,
     "book": cmd_book,
     "rare": cmd_rare,
     "variants": cmd_variants,
@@ -1283,7 +1304,7 @@ MIN_MANAGER_VERSION: dict[str, str] = {
     "collate": "0.3.0",
     "close-check": "0.3.1",
     "exit-check": "0.3.1",
-    "audit": "0.3.1",
+    "audit": "0.8.70",  # 3c 按需触发：guji audit cands 读稀疏 3c 走 expects、现算并刻形伙伴（manager 0.8.70，GM2 12-22）
     "char-diff": "0.3.1",
     "db": "0.3.1",
     "store": "0.3.1",
@@ -1498,6 +1519,15 @@ def register_subcommands(sub: argparse._SubParsersAction, plugins: bool = True) 
     p.add_argument("--pipeline", default=DEFAULT_PIPELINE)
     p.add_argument("--pages", default="all")
     p.add_argument("--keys", default=None, help="只封这几个参数指纹（逗号分隔），如 exclusions_fingerprint；不给＝全部 *_fingerprint")
+    p.add_argument("--json", action="store_true")
+    _add_override(p)
+
+    p = sub.add_parser("fp-migrate", help="按页参数指纹换新口径：旧口径相符的页改写指纹、不重算（12-22 过渡）")
+    p.add_argument("book")
+    p.add_argument("--pipeline", default=DEFAULT_PIPELINE)
+    p.add_argument("--pages", default="all")
+    p.add_argument("--steps", default=None, help="只看这几步（逗号分隔）；缺省全链")
+    p.add_argument("--dry-run", action="store_true")
     p.add_argument("--json", action="store_true")
     _add_override(p)
 

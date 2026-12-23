@@ -106,6 +106,10 @@ KINDS: tuple[Kind, ...] = (
     # 目录名带书与版本，重训出 `_v2`，不动 `_v1`
     Kind("boundary_net", "repo", "models/boundary_net_shiji_v*/model.pt", "book", SHIJI,
          ("row_segment", "cut_gate"), "史記 20–41 册生产切分（含人钉）当银标训的字间界线二分类 CNN（cut_gate judge_net 判官分旗也读）"),
+    # 2c' 文渊阁组字间界线判官（两通道：灰度反相＋跨线连通块提示；`boundary_net.patch2`），后汉书／汉书／三国志生产切分当银标跨册训；
+    # 组配置 wenyuange 指过来（`row_segment.boundary_net`／`boundary_net_p`，cut_gate `judge_net`）。目录名带版本，重训出 `_v3`，不动 `_v2`
+    Kind("boundary_net_wyg", "repo", "models/boundary_net_wyg_v*/model.pt", "group", "wenyuange",
+         ("row_segment", "cut_gate"), "文渊阁本 hhs／hs／sgz 生产切分当银标训的两通道字间界线判官（CV2 12-22）"),
     # 2 出口闸字框质量模型（`gates/cell_quality.py`，cut_gate `cell_quality` 参数，缺省关）：一格四个分（带进别的墨／被切／并字／半个字）。
     # 目录名带版本，重训出 `_v2`，不动 `_v1`
     Kind("cellq", "repo", "models/cellq_v*/*", "global", "global",
@@ -370,13 +374,47 @@ def repo_items() -> list[dict]:
     return [i for i in collect(REPO_ROOT, real=True) if i["root"] == "repo"]
 
 
-def build_registry() -> dict:
-    """按当前 ``models/`` 重写模型表（只在文件都在时跑；发版删文件前最后一次）。"""
-    items = [{k: i[k] for k in ("kind", "path", "size", "sha256", "level", "owner")} for i in repo_items()]
-    reg = {"schema": "model-registry/1", "items": items}
-    p = REPO_ROOT / REGISTRY
-    p.write_text(json.dumps(reg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+class RegistryMissingFiles(RuntimeError):
+    """重写路径 → sha 表时，旧表登记的文件本机不在：旧条目已原样保留，但要人看一眼。"""
+
+    def __init__(self, registry: str, kept: list[str]):
+        self.registry, self.kept = registry, kept
+        head = "、".join(kept[:5]) + (f" 等 {len(kept)} 个" if len(kept) > 5 else "")
+        super().__init__(f"{registry}：本机缺 {head}，旧条目已原样保留、没有删。先取回再重写"
+                         f"（guji corpus/model/font fetch）；真要从表里删，传 drop_missing=True")
+
+
+def keep_missing(items: list[dict], old: list[dict], root: Path, *, drop_missing: bool = False
+                 ) -> tuple[list[dict], list[str]]:
+    """把旧表里登记、本机却没有文件的条目原样并回 ``items``（12-22：缺文件时静默少写过两条语料）。
+
+    返回 (合并后的条目, 保留下来的路径)。文件还在而新表没收的（比如改了收录口径）不算缺，照新表。
+    """
+    have = {i["path"] for i in items}
+    kept = [o for o in old if o.get("path") and o["path"] not in have and not (root / o["path"]).exists()]
+    if drop_missing or not kept:
+        return items, []
+    return items + kept, [o["path"] for o in kept]
+
+
+def write_registry(p: Path, schema: str, items: list[dict], old: list[dict], root: Path, *,
+                   drop_missing: bool = False, sort: bool = True) -> dict:
+    """路径 → sha 表统一写法：缺文件的旧条目保留，写完再报 `RegistryMissingFiles`。"""
+    items, kept = keep_missing(items, old, root, drop_missing=drop_missing)
+    if sort:
+        items = sorted(items, key=lambda i: i["path"])
+    p.write_text(json.dumps({"schema": schema, "items": items}, ensure_ascii=False, indent=1) + "\n",
+                 encoding="utf-8")
+    if kept:
+        raise RegistryMissingFiles(p.relative_to(root).as_posix() if p.is_relative_to(root) else str(p), kept)
     return {"path": str(p), "items": len(items)}
+
+
+def build_registry(*, drop_missing: bool = False) -> dict:
+    """按当前 ``models/`` 重写模型表；本机缺的已登记文件保留旧条目并报错（见 `write_registry`）。"""
+    items = [{k: i[k] for k in ("kind", "path", "size", "sha256", "level", "owner")} for i in repo_items()]
+    return write_registry(REPO_ROOT / REGISTRY, "model-registry/1", items, load_registry(), REPO_ROOT,
+                          drop_missing=drop_missing, sort=False)
 
 
 def load_registry() -> list[dict]:

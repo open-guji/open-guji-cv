@@ -118,3 +118,36 @@ def test_cell_shrink_inverted_box_raises():
     _check_box_order((1.0, 2.0, 3.0, 4.0), "b:1:1:1")
     with pytest.raises(ValueError, match="反框"):
         _check_box_order((200.0, 271.0, 195.0, 400.0), "01:61:2:1")
+
+
+def test_repaged_page_width_refused():
+    """页图重裁（页宽变了）：钉子的页坐标换不到现行页图，换算会平移约一列宽又落回同号窗（汉书 23 p6、13 p33 漏拦）→ 拒切。"""
+    import pytest
+    w = _wrec(*STRAIGHT)
+    g = _geom(w)
+    g["page_w"] = PW + 196
+    with pytest.raises(rs.ManualPinRepaged) as e:
+        rs._remap_manual({3: SPEC}, {3: g}, _wins(w), 6, repage="refuse", book="23")
+    assert "23:6:3" in str(e.value) and "页宽" in str(e.value)
+    with pytest.raises(rs.ManualPinOffWindow) as e2:                                     # allow＝旧行为（这个合成例恰好落窗外）
+        rs._remap_manual({3: SPEC}, {3: g}, _wins(w), 6, repage="allow", book="23")
+    assert type(e2.value) is rs.ManualPinOffWindow
+    out, fl = rs._remap_manual({3: SPEC}, {3: _geom(w)}, _wins(w), 6, repage="refuse", book="23")
+    assert out[3] is SPEC and not fl                                             # 几何一致照旧原样
+
+
+def test_window_shift_over_half_column_refused_same_width():
+    """页宽没变、同号列窗在页坐标里挪了超半列（但换算后中心仍在列图内）也拒切；小位移照旧换算。"""
+    import pytest
+    old_w = _wrec({"x_at_top": 1000.0, "slope": 0.002}, {"x_at_top": 1200.0, "slope": 0.002})
+    far = _wrec({"x_at_top": 1130.0, "slope": 0.002}, {"x_at_top": 1330.0, "slope": 0.002})
+    near = _wrec({"x_at_top": 1030.0, "slope": 0.002}, {"x_at_top": 1230.0, "slope": 0.002})
+    with pytest.raises(rs.ManualPinRepaged):
+        rs._remap_manual({3: SPEC}, {3: _geom(old_w)}, _wins(far), 6, repage="refuse", book="23")
+    out, fl = rs._remap_manual({3: SPEC}, {3: _geom(old_w)}, _wins(near), 6, repage="refuse", book="23")
+    assert 3 in out
+
+
+def test_manual_repage_param_default_not_in_dump():
+    p = rs.RowSegmentParams()
+    assert p.manual_repage == "refuse" and "manual_repage" not in p.model_dump()

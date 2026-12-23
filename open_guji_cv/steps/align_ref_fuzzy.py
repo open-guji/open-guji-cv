@@ -35,6 +35,7 @@
 """
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 
 
@@ -172,4 +173,123 @@ def fuzzy_labels(norm: list[tuple], window: str, ops: list[tuple], cands: dict[s
             if ids[qi] in have:
                 continue
             out.append((ids[qi], refs[ri], qc[qi][0], s, g.q2 - g.q1))
+    return out
+
+
+#: 参校本里的缺字占位（〓□ 等）：不当字给。连着两个以上的「口」同理（语料常用口占位缺字）。
+_GAP_PLACEHOLDERS = frozenset("〓□▣■◎○")
+
+
+def broken_jiazhu_cols(norm: list[tuple]) -> set[int]:
+    """夹注连段被一个整格（非夹注格）从中间打断的列。读序按「夹注段内先 a 后 b」排，打断后前后两段的 a／b 交错，读序就和书影不一致
+    （全上古文 001:120:6，第 16 位一格夹注被切成整格：参校的 a 半列文字被填到 b 半列的格上，整段错位）。这样的列里按位置给的字不可信。"""
+    cells: dict[int, list[tuple[int, bool]]] = {}
+    for col, idx, sub, _h in norm:
+        cells.setdefault(col, []).append((idx, bool(sub)))
+    bad: set[int] = set()
+    for col, cs in cells.items():
+        cs.sort()
+        subs = [i for i, (_, is_sub) in enumerate(cs) if is_sub]
+        if subs and any(not is_sub and subs[0] < i < subs[-1] for i, (_, is_sub) in enumerate(cs)):
+            bad.add(col)
+    return bad
+
+
+def gap_hints(norm: list[tuple], window: str, ops: list[tuple], book: str, page: str, have: set[str], *,
+              anchor_min: int = 4, max_len: int = 80) -> list[tuple[str, str, str]]:
+    """等长缺口区按位置给参校字（`align_ref.gap_hint`，2026-12-22，CV4，全上古文 001 S01）。返回 `[(格 id, 参校字, 载体字)]`。
+
+    锚＝difflib 里长度 ≥ `anchor_min` 的 equal 段；相邻两个锚之间（中间夹的零星 equal／replace／insert／delete 都算缺口区）载体格数 ＝ 参校窗口字数，
+    这一段的格与参校字一一按位置对应（读字太差、整段 replace 超 `replace_max_len` 没进对位，但两侧锚清楚、长度对得上，多半是切对了没读对）。
+    页首尾（只有一侧有锚）不给；缺口区碰到夹注连段被整格打断的列（`broken_jiazhu_cols`）整段不给。只给点校候选（调用方写 `ref_hint`，不进放行链）：这是位置推断，不是读字证据。已有对位字／参校提示的格不动。"""
+    anchors = [o for o in ops if o[0] == "equal" and o[2] - o[1] >= anchor_min]
+    broken = broken_jiazhu_cols(norm)
+    out: list[tuple[str, str, str]] = []
+    for a, b in zip(anchors, anchors[1:]):
+        q1, q2, r1, r2 = a[2], b[1], a[4], b[3]
+        n = q2 - q1
+        if n <= 0 or n > max_len or n != r2 - r1:
+            continue
+        if broken and any(norm[q][0] in broken for q in range(q1, q2)):      # 缺口区碰到读序被打断的夹注列：整段不给
+            continue
+        refs = window[r1:r2]
+        for k in range(n):
+            col, idx, sub, hyp = norm[q1 + k]
+            cid = f"{book}:{page}:{col}:{idx}{sub}"
+            rc = refs[k]
+            if cid in have or rc in _GAP_PLACEHOLDERS or (rc == "口" and (refs[k - 1:k] == "口" or refs[k + 1:k + 2] == "口")):
+                continue
+            out.append((cid, rc, hyp))
+    return out
+
+
+def noref_cols(norm: list[tuple], window: str, ops: list[tuple], *, anchor_min: int = 4, ratio: int = 3, min_cells: int = 4,
+               col_frac: float = 0.75) -> list[int]:
+    """参校本这里没有这段文字的整列（`align_ref.gap_noref`，2026-12-22，CV4，全上古文 001 署名行「烏程嚴可均校輯」）。返回列号。
+
+    缺口区（相邻两个 ≥`anchor_min` 字的 equal 锚之间）载体格数 ≥ `min_cells`、参校窗口字数 ≤ 格数／`ratio`，说明参校本在这一段基本没有对应文字
+    （署名、校者、附注等），不是读字差。一列的格有 ≥ `col_frac`（缺省 3/4，余下的多半是缺口里零星对上的字）落在这样的缺口区里，才算这一列无参照（页首尾只有单侧有锚的不算）。"""
+    anchors = [o for o in ops if o[0] == "equal" and o[2] - o[1] >= anchor_min]
+    inside: set[int] = set()
+    for a, b in zip(anchors, anchors[1:]):
+        q1, q2 = a[2], b[1]
+        n, m = q2 - q1, b[3] - a[4]
+        if n >= min_cells and m * ratio <= n:
+            inside.update(range(q1, q2))
+    by_col: dict[int, list[int]] = {}
+    for i, (col, *_rest) in enumerate(norm):
+        by_col.setdefault(col, []).append(i)
+    return sorted(c for c, ix in by_col.items() if sum(i in inside for i in ix) >= col_frac * len(ix))
+
+
+# ── 固定署名行（fixed_lines，CV4 2026-12-22）─────────────────────────────────────────────────────────────
+@functools.lru_cache(maxsize=1)
+def fixed_lines_table() -> tuple[str, ...]:
+    """`config/dicts/fixed_lines.txt`：卷首固定文字（如全上古文每卷首的「烏程嚴可均校輯」），一行一句，`#` 注释。"""
+    from ..cv_root import cv_root
+    p = cv_root() / "config" / "dicts" / "fixed_lines.txt"
+    if not p.exists():
+        return ()
+    return tuple(ln.split("\t")[0].strip() for ln in p.read_text(encoding="utf-8").splitlines()
+                 if ln.strip() and not ln.startswith("#"))
+
+
+def fixed_line_cells(slots, have: set, book: str, page: int, lines, *, min_same: int = 4):
+    """列首读字与某句固定文字对得上 ≥`min_same` 个、且对上的格一个对位字都没有 → [(格号, 固定文字该位的字, 读字)]。
+
+    `slots`＝`slots_from_evidence` 的 (列, slot, sub, 读字)；只看正文整格（sub 空），按 slot 序取列首 len(句)+2 格，
+    与固定文字做 difflib 序列对齐（不是按位置硬对）：equal 段的格、以及两侧各只有 1 字的 replace 段（读错一字，如烏读鳥）写对位字；
+    少一格（读不出／漏切）后面的格不错位、多一格（多切）多出的格不写、句中长度不等的 replace 段整段弃权（句尾一段例外：句尾几个字读错、后面又跟着本句之外的正文格时，前几格按位置对上）。纯函数。"""
+    import difflib
+    cols: dict[int, list] = {}
+    for col, slot, sub, ch in slots:
+        if not sub:
+            cols.setdefault(col, []).append((slot, ch))
+    out = []
+    for col, cells in cols.items():
+        cells.sort()
+        for ph in lines:
+            n = len(ph)
+            if min_same <= 0 or min_same > n or len(cells) < min_same:
+                continue
+            head = cells[: n + 2]
+            sm = difflib.SequenceMatcher(None, "".join(ch for _, ch in head), ph, autojunk=False)
+            pairs = []
+            same = 0
+            for tag, i1, i2, j1, j2 in sm.get_opcodes():
+                if tag == "equal":
+                    same += i2 - i1
+                    pairs += [(i1 + k, j1 + k) for k in range(i2 - i1)]
+                elif tag == "replace" and i2 - i1 == 1 and j2 - j1 == 1:
+                    pairs.append((i1, j1))
+                elif tag == "replace" and j2 == n and i2 - i1 > j2 - j1 and i1 + (j2 - j1) <= n:
+                    # 句尾那段：句子最后几个字读错、后面又跟着正文格（多取的 2 格）→ 前 j2-j1 格按位置对上，后面的格不属于这句
+                    pairs += [(i1 + k, j1 + k) for k in range(j2 - j1)]
+            if same < min_same:
+                continue
+            got = [(f"{book}:{page}:{col}:{head[i][0]}", ph[j], head[i][1]) for i, j in pairs]
+            if any(g[0] in have for g in got):
+                continue
+            out += got
+            break
     return out

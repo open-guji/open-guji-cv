@@ -67,11 +67,17 @@ class CharRec(BaseModel):
     候选（不需要人裁决），`bbox_col`/`patch_key` 就是唯一答案，下游忽略此
     字段完全不受影响（向后兼容）。"""
 
+    sig: dict | None = None
+    """表格页适配器带的「可能切半」信号（table_cut 字框的 sig，doc/formats/table_cells.md §2b），只读提示；
+    只有 `table_chars` 写，None 不落盘（正文页产物逐字节不变）。"""
+
     @model_serializer(mode="wrap")
     def _drop_none_in_frame(self, handler):
         d = handler(self)
         if isinstance(d, dict) and d.get("in_frame") is None:
             d.pop("in_frame", None)
+        if isinstance(d, dict) and d.get("sig") is None:
+            d.pop("sig", None)
         return d
 
 
@@ -101,11 +107,23 @@ class PageChars(BaseModel):
     由 align_ref 坐标对位挑和整理本吻合多的那份（`PageAlignRef.alt_cols`）。不和 `columns` 混放——`.column(col)`
     只取第一个同号列。空表**不落盘**（见下），没开 `alt_cut` 的产物逐字节不变。"""
 
+    col_x: dict[str, float] = Field(default_factory=dict)
+    table_src: dict | None = None
+    """表格页适配器的出处（CV0 12-22：补丁包不带表格字块、要用时重画，须能重画出一样的）：`{img_sha256: 原图文件 sha256,
+    code: table_chars 步的代码指纹, version: 步版本, params: {step: 步参数, cut: 切格参数}}`。只有 `table_chars` 写，
+    None 不落盘（正文页产物逐字节不变）。"""
+    strip_x: dict[str, float] = Field(default_factory=dict)
+    """半文半表页的列位置（doc/formats/table_cells.md 5a）：`col_x`＝正文列框右沿、`strip_x`＝表带右沿，右上原点页坐标
+    x_tr（小＝靠右＝先读），键是列号／带号的字符串；传给 `clustering.ids.page_col_rank`。只在页上有表格列时由适配器写，
+    空表**不落盘**，正文页产物逐字节不变。"""
+
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and not d.get("alt_columns"):
-            d.pop("alt_columns", None)
+        if isinstance(d, dict):
+            for k in ("alt_columns", "col_x", "strip_x", "table_src"):
+                if not d.get(k):
+                    d.pop(k, None)
         return d
 
     def with_alt(self, cols, alt_id=None):
@@ -127,4 +145,15 @@ CHAR_INDEX = register_kind(ProductKindSpec(
 
 CHAR_PATCH = register_kind(ProductKindSpec(
     id="char_patch", title="字块图（缓存）", storage="image_cache", unit="cell",
+    coord_space=COLUMN_PX, ext="png"))
+
+
+# 表格页适配器（impl/table/table_chars；doc/formats/table_cells.md 5、5a）：自己的产物，字段同 char_index／char_patch。
+# 下游不直接读，统一走 RunContext.product("char_index")／image("char_patch") 的读口合并（core/step.py）。
+TABLE_CHAR_INDEX = register_kind(ProductKindSpec(
+    id="table_char_index", title="表格页字框（合成列，同 char_index 字段）", storage="numeric", unit="cell",
+    schema=PageChars, coord_space=COLUMN_PX))
+
+TABLE_CHAR_PATCH = register_kind(ProductKindSpec(
+    id="table_char_patch", title="表格页字块图（缓存，键同 char_patch）", storage="image_cache", unit="cell",
     coord_space=COLUMN_PX, ext="png"))

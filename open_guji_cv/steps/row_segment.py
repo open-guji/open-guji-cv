@@ -113,13 +113,45 @@ def _layout_row(layout: dict, page: int, col: int, gap_empty: bool = False, tail
 LAYOUT_CUTS_H_TOL = 4
 
 
-def _layout_cuts(lay: dict, col_h: int, n_raised: int) -> "list[float] | None":
+#: 页坐标锚：表行带 `cuts_page`（格线在页上的 y）时，格线按现在的列窗换回列图坐标；这个换算与表里的列图坐标相差超过这么多 px 才算「跟了」
+LAYOUT_CUTS_ANCHOR_SAME = 1.0
+
+
+def page_cuts_to_column(mapper, x_mid: float, ys_page: "list[float]", out_h: float) -> "list[float] | None":
+    """页 y（规范空间）→ 现在这一列的列图 y：`ColumnMapper.to_page_tl` 在列中线 `x_mid` 处对 y 单调，二分求逆。
+    落在列图之外太多（顶之上、底之下 >`LAYOUT_CUTS_H_TOL`）的线返回 None（整列不套）。"""
+    lo_lim, hi_lim = -float(LAYOUT_CUTS_H_TOL), float(out_h) + LAYOUT_CUTS_H_TOL
+    f = lambda y: mapper.to_page_tl(x_mid, y)[1]          # noqa: E731
+    f_lo, f_hi = f(lo_lim), f(hi_lim)
+    out = []
+    for t in ys_page:
+        if not (f_lo - 1e-6 <= t <= f_hi + 1e-6):
+            return None
+        a, b = lo_lim, hi_lim
+        for _ in range(40):
+            m = (a + b) / 2
+            if f(m) < t:
+                a = m
+            else:
+                b = m
+        out.append(round((a + b) / 2, 1))
+    return out
+
+
+def _layout_cuts(lay: dict, col_h: int, n_raised: int, mapper=None, x_mid: "float | None" = None) -> "list[float] | None":
     """格位表行里人定的整列格线（`cuts`：列图 y，自上而下，格数＋1 条），校验不过返回 None。
 
     全唐文切分线 2026-11-05：几列细笔字（「導」的寸、「一甲」、列首「大」）DP 与等距格网都切错、slots／pitch 钉不住，
     看图定好每条格线写进表。格数就是 `len(cuts)-1`（含抬头格），盖过闸给的正文格数（表说 22 字、闸只给 21 格的列）。
     格线记的是列图坐标，表里同时记 `col_h`（定线时的列图高）：列图高变了（上游界行、上下框改了）就不套——旧线套在
-    新列图上会切进字里。线要严格自上而下，表的格号要装得下。"""
+    新列图上会切进字里。线要严格自上而下，表的格号要装得下。
+
+    **页坐标锚**（2026-12-22，CV2；长期计划第五节）：表行带 `cuts_page`（同一批格线在页上的 y，列中线处、出表时那遍
+    column_warp 的几何换出来，`scripts/layout_table_anchor.py` 回填）、调用方又给了现在的 `mapper`（`ColumnMapper`）与列中线
+    `x_mid` 时，不再看列图高：把页 y 用现在的列窗换回列图 y。列窗顶变了（head_extend 上提、上框改）、底变了、左右线斜率变了
+    （射影矫正按左右线，列图 y 与页 y 的关系随之改变，纯平移差 20–70px）都在这一步里吸收。换算与表里的列图 y 相差都不到
+    `LAYOUT_CUTS_ANCHOR_SAME` 时直接用表里的原值（几何没变＝逐字节同旧产物）。线跑出列图（顶之上／底之下 `LAYOUT_CUTS_H_TOL`
+    以外）、不再严格自上而下、格号装不下都不套。没有 `cuts_page` 的旧行为不变（列图高相差 ≤`LAYOUT_CUTS_H_TOL` 才套）。"""
     cuts = lay.get("cuts")
     if not isinstance(cuts, (list, tuple)) or len(cuts) < 2:
         return None
@@ -129,8 +161,23 @@ def _layout_cuts(lay: dict, col_h: int, n_raised: int) -> "list[float] | None":
     except (KeyError, TypeError, ValueError):
         return None
     n_body = len(ys) - 1 - n_raised
-    if (abs(h0 - int(col_h)) > LAYOUT_CUTS_H_TOL or any(b <= a for a, b in zip(ys, ys[1:]))
-            or n_body < max([s for s in lay.get("slots") or [] if s > 0] or [0])):
+    if any(b <= a for a, b in zip(ys, ys[1:])) or n_body < max([s for s in lay.get("slots") or [] if s > 0] or [0]):
+        return None
+    cp = lay.get("cuts_page")
+    if cp is not None and mapper is not None and x_mid is not None:
+        try:
+            cp = [float(y) for y in cp]
+        except (TypeError, ValueError):
+            return None
+        if len(cp) != len(ys):
+            return None
+        new = page_cuts_to_column(mapper, float(x_mid), cp, float(col_h))
+        if new is None or any(b <= a for a, b in zip(new, new[1:])):
+            return None
+        if max(abs(a - b) for a, b in zip(new, ys)) < LAYOUT_CUTS_ANCHOR_SAME:
+            return ys
+        return new
+    if abs(h0 - int(col_h)) > LAYOUT_CUTS_H_TOL:
         return None
     return ys
 
@@ -1476,23 +1523,27 @@ def _merge_big_heads(r, img, p, period: float):
 #: 冻结册升 cv 版本不会被判成「参数变了」报警（D 10-19）；开着时照常进指纹）。
 #: 值为假就去键，值是连带一起去掉的键（指纹、版本号一类只在开关开着时才有的）。
 _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
-    "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_title_dp": (), "roster_title_dp_guard": (), "jiazhu_wide_guard": (), "roster_em": (), "header_ref_flag": (),
+    "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_em": (),
     "roster_title_anchor": (), "cover_tpl_dp": ("cover_tpl_cols", "cover_tpl_clean_pitch", "cover_tpl_max_cost", "cover_tpl_max_cell_cost", "cover_tpl_head_cap", "cover_tpl_max_out", "cover_tpl_max_bar", "cover_tpl_shift_margin", "cover_tpl_gain", "cover_tpl_always", "cover_tpl_head"), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
-    "layout_title_fit": (), "jiazhu_dense_rows": (), "thin_strip_fix": (), "end_ink_absorb": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
-    "jiazhu_half_a": (), "nested_note_split": (), "forced_jz_net_veto": (), "layout_off_pages": (), "no_table_raise_guard": (), "short_cell_retry": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
-    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_frame_period": (), "slots_scale": (), "head_frag_fold": (),
+    "layout_title_fit": (), "jiazhu_dense_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
+    "jiazhu_half_a": (), "nested_note_split": (), "layout_off_pages": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
+    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_scale": (), "head_frag_fold": (),
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
-    "boundary_net": ("boundary_net_p", "boundary_net_pmin", "boundary_net_swap_padd"), "boundary_net_swap": (), "boundary_net_mixed": (), "snap_cut": (),
-    "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (), "straight_seam_ink": (),
+    "boundary_net": ("boundary_net_p", "boundary_net_pmin", "boundary_net_swap_padd"), "boundary_net_swap": (), "snap_cut": (),
+    "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
     "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "jiazhu_left_solo": (), "page_map_overrides": (),
 }
 #: 缺省开的开关：开着不进 dump。
-_DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "frame_edge_rules", "end_band_clamp", "blank_column_bars", "dp_fail_ink_cut")
+_DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "frame_edge_rules", "end_band_clamp",
+               # 2026-12-21 改缺省开：开着不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数不落回缺省开
+               "no_table_raise_guard", "thin_strip_fix", "end_ink_absorb", "short_cell_retry", "boundary_net_mixed",
+               "jiazhu_wide_guard", "slots_frame_period", "header_ref_flag", "roster_title_dp", "roster_title_dp_guard",
+               "forced_jz_net_veto", "straight_seam_ink", "blank_column_bars", "dp_fail_ink_cut")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {
     "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.10, "jiazhu_cut_cost": 0.0, "row_pitch": "uniform",
     "frame_edge_near": 0.2, "cut_judge_scale": 1.0, "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75,
-    "body_slots_tol": 0.55, "grid_end_regrow": 60, "manual_nogeom": "refuse",
+    "body_slots_tol": 0.55, "grid_end_regrow": 60, "manual_nogeom": "refuse", "manual_repage": "refuse",
     "period_frame_check": 0.12, "tall_cell_veto": 1.55, "short_cell_veto": 0.55,
 }
 
@@ -1529,15 +1580,18 @@ class RowSegmentParams(BaseModel):
     #: 等分的格；雙行小字一格一字的按格网，比格密的（vol01 p88）按本段字距，左行比右行低一字就从下一号起。号严格递增、
     #: 尽量不超过格数；字比格多收不回的列打 `roster_slot_overflow`。只套书职名实现有 `grid_slots` 的书生效（史記写本没有）。
     #: False（缺省）＝照旧按字连续编号，产物逐字节不变、不进参数 dump。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只对套书职名实现有 `grid_slots` 的书生效（殿本 keben roster；史記写本 wenben 没有），按殿本职名页的格网号编；放殿本（keben 套书）书层，别的套书开了无效。**
     roster_grid_slots: bool = False
     #: **列端虚线残段记空白**（overview#376 后续，2026-10-07）：缺省关，关时产物逐字节不变。开了以后，
     #: 首格/末格/抬头格里墨的外接框竖向 ≤ `dash_h_frac`×period 且横向 ≤ `dash_w_frac`×列宽的，kind 记 `blank`
     #: 而不是没字的 `char`。阈值未经真图标定（云端没有原图），先按 S2 实测「虚线跨度 ≤29 行 ≈ 0.25 period」取。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：殿本 cut-2d A/B 有反例：01:179:6 把真列尾字当虚线残段记空（col_exact 0.9938→0.9907）；阈值未经真图标定，不能开。**
     dash_blank: bool = False
     dash_h_frac: float = 0.3             # dash_blank：墨外接框竖向 ≤ 此值×period 才算虚线残段
     dash_w_frac: float = 0.25            # dash_blank：墨外接框横向 ≤ 此值×列宽才算虚线残段
     #: 职名页密排段**按本书字形库重切**（overview#450，2026-10-07，`impl/keben/roster_glyph`）：
     #: 压扁粘连字几何上数不准字数，拿库里刻例比相似度定切法。默认关；开了才读库、才填指纹。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：要读本书字形库（glyph.db），开了才读库、才填指纹；字形库因书而异，未建库的书开了无意义，按书层开（殿本职名页）。**
     roster_glyph_refine: bool = False
     roster_glyph_db: str = ""            # 空 = 工作区 output/glyph.db（core.workspace.glyph_db_path）
     roster_glyph_fingerprint: str = ""   # 库内容指纹，开关开着时自动填；soft：库变只记漂移不判过期（同 glyph_match）
@@ -1577,6 +1631,7 @@ class RowSegmentParams(BaseModel):
     #: 整列格位上移（p87 c2「史記卷十一」首格 y0 落在残渣上，5 格全偏，机器读成「中禽蜚全一」）。
     #: True＝职名分支准备墨时多抹列图上端 5% 内、高 ≤ 8 行、与下块墨隔 ≥ 12 行的第一块墨。只套书实现了 `top_dash` 的
     #: 书（史記 books/shiji_wyg）用得上；False（缺省）＝不抹，产物逐字节不变，也不进参数 dump。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只有 wenben 套书职名实现（史記文渊阁写本）有 `top_dash` 参数；keben 套书的 segment_roster_page 没有，开了直接 TypeError（殿本职名页实测）。放文渊阁组层（已开）。**
     roster_top_dash: bool = False
     #: **题署列碎块并字修复**（汉书文淵閣本 01 册，CV2 2026-12-03）：整理本这一列字数已知，几何块数碰巧等于字数、
     #: 实则碎块并字（65:2「列傳第二十二」：「二」上横单成一块、下一块拿了「二」下横＋「十」）时，
@@ -1599,17 +1654,17 @@ class RowSegmentParams(BaseModel):
     #: 「落在印里的块」（印章定位框过大会把整列题名当印文丢光），恰好＝字数才采用。要整理本（`roster_ref_corpus`＋`roster_ref_pins`），
     #: 书层 `roster_title_anchor` 写书名正则（后汉书「後漢書」，汉书「前漢書」）。
     #: 缺省关，关时不进参数 dump、产物逐字节不变。
-    roster_title_dp: bool = False
+    roster_title_dp: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: `roster_title_dp` 的护栏（2026-12-17 CV2）：DP 新切线处行墨比现切法同序号切线高 0.05 以上就不换（史記 42:82:1「欽定四庫全書」
     #: 「四」本来就矮，等高先验把线拉进字身）。缺省关、不进参数 dump，已开 roster_title_dp 的册行为不变；要护栏的页按页开（page_switches）。
-    roster_title_dp_guard: bool = False
+    roster_title_dp_guard: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: 职名分支的字身 em 固定值（px，0＝按本页孤立大字量）。版首混合页（汉书每册 p2：右 5 列题名、左边正文）只点名几列走职名分支时，
     #: 全页量 em 会量错（列 1、2、5 切出 0 格），题名字号＝格高，写 period 近似值。只在 `roster_cols` 点名的列用。缺省 0 不进参数 dump。
     roster_em: float = 0.0
     #: **题列把整理本整行记进列旗**（史記文淵閣本 2026-11-02，目錄页题列）：整理本这一列是题列套语（`史記卷N`、`X第N[篇名]`）的列（不论走格网切还是职名分支），
     #: 列级 flags 追加 `header_ref:<整理本这一行>`，供 `seed_admit.lane_header_formula` 按整行套语放行。
     #: False（缺省）＝不加，产物逐字节不变，也不进参数 dump。
-    header_ref_flag: bool = False
+    header_ref_flag: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: **卷题锚点的书名一段**（写本组共用实现 `impl/wenben`，CV2 2026-11-29）：正则片段，卷端标题列按参校本整列为
     #: 「<书名>卷N」认（`roster_segment.header_cols`），`header_ref_flag` 的题列套语也按它认「<书名>卷N」。
     #: 如汉书写 `前漢書`。空（缺省）＝史記的写法（锚点 `史[記訖紀][卷巻]N`、套语 `史記卷N`），产物逐字节不变、不进参数 dump。
@@ -1619,6 +1674,7 @@ class RowSegmentParams(BaseModel):
     #: 若压着印泥（与印章产物的框相交）、参校本字串已知，格网切会把印泥当字、字切碎并格；开了就按参校字在字形库里的模板
     #: 在列 y 轴上做 DP（窗数＝字数）改切这些列。守卫：字距疏的干净列不动、首尾格夹到 1.4em、对位代价闸不过退回原切法。
     #: 要整理本（`roster_ref_corpus`／`roster_ref_pins`）与字形库（`roster_glyph_db`，空＝工作区库；指纹自动填）。缺省关、不进参数 dump。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：卷首题列 DP：要参校本（整理本）与字形库做模板，没有参校本的书开了无输入；放文渊阁组层（已开），别的书没有参校本。**
     cover_tpl_dp: bool = False
     cover_tpl_cols: int = 5                # 只做卷首叶前几列（大字题名／撰注者列）
     cover_tpl_head: str = "欽定四庫全書"      # 卷首叶页型：参校本该页某列整列以此开头（参校本半叶头）
@@ -1630,6 +1686,7 @@ class RowSegmentParams(BaseModel):
     cover_tpl_max_bar: float = 8.0         # 列里有高于 此×em 的细长竖条连通块（好列也有 3 字身高的窄印泥条，汉书 40:2:1 3.12，三国志 08:9:1 的版框黑条 16）（宽 <0.5em，版框／界行残条，`tpl_dp.thin_bar`）＝窗会落在竖条上、不是字，不用；0＝不查
     cover_tpl_shift_margin: float = 0.03   # 邻列参校字串的平均代价比本列低这么多＝参校本错了一列，不用
     cover_tpl_gain: float = 0.05           # DP 的平均窗代价比格网切的低这么多才换（格网切格数≠字数视为更差）；谁更解释本列的墨谁赢
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：试验开关（DP 过守卫就换、不比格网代价），无金标，不开。**
     cover_tpl_always: bool = False         # True＝DP 过了其余守卫就换，不比格网切的代价（试验）
     @model_validator(mode="before")
     @classmethod
@@ -1665,19 +1722,21 @@ class RowSegmentParams(BaseModel):
     #: 版面字距比页周期略大的整页（21 字列量成 22）会多给一个抬头格，DP 把中间某个字劈成两格（首格编 -1、「作」被劈成 60px＋95px）。
     #: 开着：这种列再按 `n_raised`（页级参数）切一遍，抬头版切出的「矮碎格」（高 < 0.6 个周期）比不抬头版多、且不抬头版没有劈字／挤字更多时取不抬头版，打旗
     #: `no_table_raise_off`。只动无表列；真抬头列（抬头版没有矮碎格）不动。缺省关，不进参数哈希。
-    no_table_raise_guard: bool = False
+    no_table_raise_guard: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     layout_prior: str = DEFAULT_LAYOUT
     layout_fingerprint: str = ""         # 表内容 sha，开关开着时自动填（表一改 → Step3 判过期）
     #: **格位表的格数大于版式行数时按表放宽**（2026-11-02，史記文淵閣本）：`n_body_slots` 取自 `chars_per_line`（21），
     #: 但雙行小注的列常排 22–24 行（小字行距比大字小），逐列格位表（daizhige）按实际行数记 22–24 个格位；
     #: 切分被卡在 21 格，最末几格被并成一个超高格，字整列少读（史記 01–10 册正文待审里约 140 格因此没有整理本字）。
     #: 开着时命中表的列 `n_body_slots` 取 max(原值, 表里最大格位)。书级开关；False＝关（缺省，不进参数哈希）。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：要逐列格位表（daizhige 整理本字数表）才起作用，表是文渊阁（史記、汉书）才有；放文渊阁组层（已开）。**
     layout_slots_grow: bool = False
     #: **表里本页两列之间缺的列当整列空**（2026-11-03，史記文淵閣本）：表只记有字的列；缺省只把本页最后一列表行
     #: 之后的列当整列空（卷末空列）。史記卷末叶的卷尾题另占末列、表里有，正文与卷尾题之间的空列就成了「夹在中间、
     #: 表里没有」，被当「无表」照墨切，压在上面的大印印泥切成一串字（vol05 p85、vol08 p119，整理本全无字，
     #: 第 3 轮待审 34 格）。开着时这种列给「整列空」表行，列端记空（`_blank_frame_junk`）按越界墨／印框记空。
     #: 只在表确是逐页按整理本全列生成（缺列＝整理本这列没字）的书开。书级开关；False＝关（缺省，不进参数哈希）。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：同 layout_slots_grow：要逐列格位表；放文渊阁组层（已开）。**
     layout_gap_cols_empty: bool = False
     #: **闸认出抬头框而表记得更低时，加一张「表按闸级数重编格号」的候选格网**（2026-11-05，殿本 A22）：daizhige 逐列本有的抬头列
     #: 首字记在 0 号起格（不抬头），border_detect 却在版框上沿认出了这一列的抬头框（`head_raise_inner_y`）。原有的「闸抬头」候选
@@ -1698,6 +1757,7 @@ class RowSegmentParams(BaseModel):
     #: 10.5 格（行距 ≈0.87 格），DP 与等距格网都劈字、小注首行没拆。开着时多出一张候选：按本列墨的起止把表的那一段
     #: 等分（本列字距），段前段后照页级格高排，格线就近落缝（`_title_fit_bounds`）；照常打分，只在坏格数严格更少时胜出。
     #: 书级开关；False＝关（缺省，不进参数哈希）。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：针对殿本小注书名大字（表的格连成一段），只在坏格数严格更少时胜出，别的书未量；放殿本（keben）书层，不缺省开。**
     layout_title_fit: bool = False
     #: **雙行小注两行各切**（2026-11-03，史記文淵閣本写本）：连着的夹注段里 a、b 两行各在自己的墨投影上挑格线
     #: （`seg/seam.fit_row_cuts`），段两端仍是共用格线。写本两行各写各的、会错开半格，共用格线时一行被拦腰切
@@ -1710,19 +1770,24 @@ class RowSegmentParams(BaseModel):
     #: 按大字格数切得规整（切线不压墨、格高都在均高 ±12% 内）＝与大字同距，照旧；不同距才在密排字距对应的字数里挑代价
     #: 最小的，另一行跟着按密排切（字数 ±1）。切过的列照旧挂列旗 `jiazhu_row_split+N`、段后格号顺延。开着时不再调书级
     #: `jiazhu_step.row_split`（脉经书仓原钩子没有「照旧」这个候选，人核过的 8 列错 7 列）。书级开关；False＝关（缺省，不进参数哈希）。
-    jiazhu_dense_rows: bool = False
+    jiazhu_dense_rows: bool = False  # 缺省关（12-21 曾缺省开，12-22 退回：史記 42:93:4「神農」、朱楓林集 01:9:6 正常小注被多切一行）；密排小注的书在书层写 true
     #: **笔画分离字被切成细条**（2026-12-09 CV2，汉书 01 p53:5「二」、p58:3「三」）：几道横画之间的空隙比字间空隙还宽，格线落在笔画间隙，
     #: 一格只有前一两笔（高不到半个字高）。开了就在整页切完后（人钉之前）逐列看相邻两个正文字格：有一格矮于列内字格高中位数的 0.43 倍，
     #: 且换到范围内别的「整行无墨」空隙后两格高都 ≥0.4 倍中位数、与中位数的偏差和降到原来的 0.85 倍以内，就把格线挪过去。
     #: 只挪格线、不增减格（职名列的格号照旧）；两格 x 取并集，打列旗 `thin_strip_fix`。人钉格不动。书级开关；False＝关（缺省，不进参数哈希）。
-    thin_strip_fix: bool = False
-    #: 列首／列尾格被截字吸收（2026-12-21，WYG 汉书02线 P0-B；缺省关，不进参数 dump，指纹不变）：首格上边外／尾格下边外紧邻的连续墨 e ≥ 0.4×格高、
+    thin_strip_fix: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
+    #: 列首／列尾格被截字吸收（2026-12-21，WYG 汉书02线 P0-B；2026-12-21 起缺省开）：首格上边外／尾格下边外紧邻的连续墨 e ≥ 0.4×格高、
     #: 延框后格高 ≤ 1.25 个字距 → 框边外延 e+3；延框会超 1.25 个字距（框外是整字，漏格）→ 只打列旗 `end_overrun:head|tail`。
     #: 判据与数字见 `seg.end_absorb`（汉书 30 列、后汉书 68 列、三国志 52 列手钉上量的）。人钉列不经此处。书级／组级开关。
-    end_ink_absorb: bool = False
+    end_ink_absorb: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: 整列人钉没记列图几何底（`column_basis.geom`）时重切怎么办：refuse（缺省）＝拒切本页并列出（书／页／列）清单；allow＝照原坐标套（旧行为，列图变了钉框会在页面上漂）。
     #: 起因：史記 19／23／25／29 册 p2 的 7 条老钉重切后漂 6–35px（2026-12-06）。补 geom 用 `scripts/pins_geom_backfill.py`（不自动补）。
     manual_nogeom: str = "refuse"
+    #: 整列人钉写入时的页图宽（`geom.page_w`）与现行页图宽不一样＝这页的页图重裁过（拆页中缝／外侧框扩边，2026-12-22 汉书 23、13 的 57 个半叶）：
+    #: 钉子的页坐标和现行页图不在同一个坐标系，裁掉的那一侧差多少列宽从钉子里看不出来，换算会把钉子平移约一列宽、换算后常常还落在同号窗内
+    #: （汉书 23 p6、13 p33 漏拦）。refuse（缺省）＝拒切本页并列出 书:页:列，须按新页图迁钉（geom 平移到新图、列号改过去）；
+    #: allow＝照旧换算（只在确认钉子仍准、或临时重放对照时用）。缺省等于旧代码时不进参数哈希。
+    manual_repage: str = "refuse"
     #: 钉子换算到新列窗后，贴着旧列窗边的格跟着新窗边走（CV2 2026-12-21，脉经 2:18:2:8b，MJ 报）。钉子画在旧列窗里，最外侧的格（夹注左行 b 的左沿、
     #: 右行 a 的右沿、整宽格两沿）x 贴着旧窗边；后来 `column_warp.edge_expand` 把窗放宽，钉子经原图换算后仍停在旧窗边，越过界行的偏旁（「以」左半）
     #: 不在任何钉格里、被钉格拦腰截掉。开了：贴窗边（容差 5% 钉子总宽）的格外沿放到新窗内容边（只外放、不收）。缺省关＝旧行为，不进参数哈希；
@@ -1733,10 +1798,12 @@ class RowSegmentParams(BaseModel):
     #: **一行就完的雙行小注**（2026-11-04，全唐文）：「闕一字」这类小注头一行「字｜闕」并排、第二行只有右半「一」，
     #: 夹注判据要连着两行量得出缝，整段落空，两字挤进一个整宽正文格（r9b 字形线退回 8 格）。开了就补认这种段
     #: （`jiazhu_split.single_row_heads`）。书级开关；False＝关（缺省，不进参数哈希）。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：要本书书仓 code/ 覆盖 keben.row_hooks 给出 jiazhu_heads，只全唐文（seg_set: quantangwen）有；放全唐文书层。**
     jiazhu_single_head: bool = False
     #: **只有右半的夹注格整字发右半**（2026-11-05，全唐文 S3）：格位表 `half`（只有右半有字）的格一律发 `jiazhu_a`，
     #: 左缘放宽到压着右半的连通块最左；段尾奇数字居中跨缝时不再被缝劈开、也不再按墨多发成左半（012:186:9:11「篇」、
     #: 013:147:8:21「二」）。书级开关；False＝关（缺省，不进参数哈希）。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：要本书书仓 code/ 覆盖 keben.row_hooks 给出 half_a_left，只全唐文有；放全唐文书层。**
     jiazhu_half_a: bool = False
     #: **行距是否按等距格网强制**（2026-11-03，史記文淵閣本）：`uniform`（缺省，殿本：格高一致强制，等距格网坏格不多于
     #: 别的格网就取它，1.44 #852）／`free`（写本：字距随手写，等距格网只作候选之一、与表格网／闸格网／无先验格网按
@@ -1762,6 +1829,7 @@ class RowSegmentParams(BaseModel):
     #: 多切一格数不出来，竖线跟踪让 period 动 1–3px 后按表格网劈字数掉到 0，无先验格网连出场都没有（039 31:9、055 49:1、
     #: 067 64:6）。开时总试，出场后仍按原条件（字数比表少、格高不更不匀）入候选，选不选照旧按打分（配 `layout_off_tol`）。
     #: 书级；False＝关（缺省，不进参数哈希）。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：全唐文竖线跟踪后 period 动 1–3px 才需要，针对全唐文版式，别的书未量；放全唐文书层。**
     layout_off_always: bool = False
     #: **列端框线格的贴框距离**（2026-11-27，CV2；全唐文开 `border_detect.vline_track` 后）：列端格「只有版框线」
     #: （`seg/profile.frame_only_edge_cells`）要求格里的墨全落在离上／下版框线这么多格高以内。全唐文上框粗条下隔 25–40px
@@ -1780,8 +1848,7 @@ class RowSegmentParams(BaseModel):
     #: **短格重试**（批 B T4，2026-12-17，CV2；全上古文 10 页约 38 列；2026-12-21 起缺省开）：版框装不下 n 个字高（框高 < n−0.2 个字高）、列又是按 n 格硬切的
     #: （册配置 `body_slots_tol` 写得很负、或表给了 n 格）时，DP 会为凑格数把一个字劈成两个矮格（<RAISE_GUARD_FRAG 个字高）。
     #: 这种列改按 n−1 格再切一次，只在「矮格更少、劈字不增、没有并出整格以上的高格」时采用。只管正文大字列（无雙行小注、无人裁、无表）。
-    #: 缺省关（不进参数 dump，关时逐字节同 v0.11.23）；`True`＝开。2026-12-17 CV0 定：真改产物的项一律缺省关，按页由「页级开关表」打开（检测器出页表）；组层写缺省关。
-    short_cell_retry: bool = False
+    short_cell_retry: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: **字间界线判官**（2026-11-26，CV2；`impl/keben/boundary_net`）：`models/<名>/model.pt` 的小 CNN 看切线上下各一格，判是不是两字之间；
     #: 挑定格网后、终切前，只重排「上下都是正文字」的内部线（格数不变，现线判官分 < `boundary_net_p` 才许挪到隔着墨的另一条缝）。
     #: 治写本高字字内白缝当字缝（史記 42:66:4「而｜佗」等）。书级（模型按书训，名字带版本号）；空＝关（缺省，不进参数哈希）。
@@ -1789,7 +1856,7 @@ class RowSegmentParams(BaseModel):
     #: cut-2d 不开 0.9664、缺省开 0.9597（变坏 1、好转 0），脉经册 1（原本没开）变坏 3 格；写本组层写 `boundary_net: boundary_net_shiji_v1` 开。
     boundary_net: str = ""
     boundary_net_p: float = 0.05         # boundary_net：现线判官分低于此才许挪到另一条缝
-    #: 挪线目标线的判官分下限（2026-12-22 CV2；6d788f3 引入 0.5）：>0 时目标点本身须像真字缝（≥它）才许挪。缺省 0＝6d788f3 之前的旧规则（不设下限；脉经册 2–6 靠它
+    #: 挪线目标线的判官分下限（2026-12-22 CV2；6d788f3 引入 0.5）：>0 时目标点本身须像真字缝（≥它）才许挪。缺省 0＝6d788f3 之前的旧规则（不设下限；脉经册 2–6 靠 0.23–0.43
     #: 的低分挪线救回 39 处，下限 0.5 会丢掉）。文渊阁写本组层写 0.5（＝6d788f3 现行）。
     boundary_net_pmin: float = 0.0
     #: 换格补线的判官分下限（缺省 0.3＝6d788f3 之前；6d788f3 改 0.5，写本组层写 0.5）。
@@ -1798,9 +1865,9 @@ class RowSegmentParams(BaseModel):
     #: 挪线之后至多做这么多次换格——去掉一条判官分 < `boundary_net_p` 的线（并起来的格不高于 1.45 格距）、在一个高格（≥1.2 格距）里
     #: 判官分 ≥`boundary_net_swap_padd` 的行墨谷补一条，格数不变，两线之间的格号整体挪一位（`boundary_net._swap`）。0＝关（缺省）。
     boundary_net_swap: int = 0
-    #: **判官管带小注的列**（2026-11-30，CV2）：开了 `boundary_net` 时，有雙行小注等非正文格的列
+    #: **判官管带小注的列**（2026-11-30，CV2；2026-12-21 起缺省开）：开了 `boundary_net` 时，有雙行小注等非正文格的列
     #: 也重排，只动连着 ≥3 个正文字那几段的内部线（段首尾线、小注格不动）。关＝只做整列全是正文字的列（原样）。
-    boundary_net_mixed: bool = False
+    boundary_net_mixed: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: **按墨块切割量补挪格线**（2026-11-13，史記 r54 少见字页劈字，`row_boundaries.snap_by_cut`）：等距格网的格线只在 ±0.2 格内
     #: 按行墨落缝（`snap_to_gaps`），写本字距不匀、真字缝离名义格线 0.2–0.45 格又常没有干净白行，格线停在字中间（DP 格网同样）。
     #: 给个格高倍数（史記 0.4）就在格线定下后把仍劈着字（切割量 ≥0.025 格高²）的格线在 ±这么多格内挪到切割量最小处（≤原位 1/4 才挪），
@@ -1818,9 +1885,10 @@ class RowSegmentParams(BaseModel):
     #: **史記 r78 三个切点开关**（2026-11-17，`row_boundaries` 文档）：`cut_gap_keep_glyph` cut_gap_guard 换过去的线不许劈开原线没劈的字
     #: （戈钩内侧白走廊，代/或/實）；`cut_white_row`（格高倍数，史記 0.35）仍劈字时挪到 ± 这么多格内最近的整行白，护字内白缝；
     #: `straight_seam_ink` 直线候选的 seam_ink 记真墨（原来写死 0，只是记录）。都只在最终那遍切用。书级参数；关（缺省）不进参数哈希。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：已随 `cut_repair`（缺省开）展开为 True，实际等效缺省开，本字段不再单独改。**
     cut_gap_keep_glyph: bool = False
     cut_white_row: float = 0.0           # 仍劈字时挪到 ± 这么多格高内最近的整行白（史記 0.35）；0＝关
-    straight_seam_ink: bool = False      # 直线候选的 seam_ink 记真墨（原来写死 0）
+    straight_seam_ink: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump      # 直线候选的 seam_ink 记真墨（原来写死 0）
     #: **按连通块归属画线**（2026-11-17，史記 r79 ①类，`row_boundaries._glyph_line`）：`cut_white_row` 之后选中那条仍劈开单字大小的连通块，
     #: 被劈的块按离哪边别的墨近整块归那边，逐列取上格墨之下、下格墨之上离原线最近的 y（± 这么多格高内，不限坡度）。
     #: 上下字交错（上字捺尾伸进下格、下字点画顶进上格）。拿不准归哪边、某列上下墨重叠就不动。书级参数；0＝关（缺省，不进参数哈希）。
@@ -1869,7 +1937,7 @@ class RowSegmentParams(BaseModel):
     jiazhu_pair_wide_aspect: float = 0.0
     #: `jiazhu_pair_wide_aspect` 的护栏（2026-12-17 CV2）：整宽字判定后撤偏心缝、缝一侧只有杂墨的单字仍按半格（后汉书 10:3:5/6 碎格）。
     #: 缺省关、不进参数 dump，已开 wide 的册行为不变；要护栏的页按页开（page_switches）。
-    jiazhu_wide_guard: bool = False
+    jiazhu_wide_guard: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: **格类型分类器当雙行小注段判据的第二意见**（2026-11-30 CV2，Q3；`impl/keben/jiazhu_net`）：`models/<名>/model.pt` 的小 CNN 看一格
     #: （上下各带半格），判「大字／並排两小字／只有右半有字」。判据没认出、分类器认定並排两小字的格并进段（孤格小注、缝被字脚填死的行）；
     #: 判据认下、分类器认定大字的格从段里摘掉（左右结构大字肺、脉、神），段端收编也不收；段尾下一格认定只有右半的收成段尾单字。
@@ -1891,16 +1959,20 @@ class RowSegmentParams(BaseModel):
     #: （2×2，或一侧一个、另一侧上下叠两个，常见「一作某」「一本某」段尾），基线当一个整字没拆。开了就拆成 jiazhu_a（右）／jiazhu_b（左）半格、
     #: 两侧各自分行（复用 row_split 的发格，格数 +1，后面格号顺延）。几何判据（竖缝＋每侧横缝＋每块都小）再要分类器判「大字」≤0.95 才收，
     #: 所以要 `jiazhu_net` 开着（空则报错）。书级开关；False＝关（缺省，不进参数哈希，关时产物逐字节不变）。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只脉经第 2 册这类「一作某」「一本某」段尾嵌套小注的书开（书层）。
+    #: 全唐文 cut-2d 页级复测有反例：053:104:7 本来 13 格全对，开后被拆成 14 格（真大字被当嵌套小注），col_exact 0.9787→0.9681；
+    #: 别的书（汉书、史記）未量。要 jiazhu_net 开着。**
     nested_note_split: bool = False
     #: **表说夹注、分类器判大字的格不强制拆**（2026-12-14 CV2，汉书 23 p5–7：格位表整体错一列〔页缘半列没认出〕，c3 的 10–21 格是 12 个正文大字，
     #: 被表按夹注拆成 a/b 半格）。开了，格位表（layout_prior）给的夹注格里「单格判据量不出缝、`jiazhu_net` 判大字 ≥0.9」的不走强制拆，
     #: 按几何判（与没有表时同）。人指认的夹注（forced_jiazhu 无表时）不受影响。要 `jiazhu_net` 开着。书级开关；False＝关（缺省，不进参数哈希，关时逐字节不变）。
-    forced_jz_net_veto: bool = False
+    forced_jz_net_veto: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: **字头大字并格**（2026-12-07 CV/GM1，康熙字典殿本；`seg/big_head`）：字典类刻本字头大字（及圈注的「增」、笔画数圈字）占 2 个小字行×整列宽，
     #: 不落在小字格网上，按小字格网切被劈成上下两半。开了就先在整列找大字（笔画连通块横跨中缝、去书名括线、去居中小字，原型 KX `head_detect_cc`），
     #: 再把它压住的 2–3 个整宽 char 格并成一格：kind=char、格号取最上一格、读序顺延、格旗 `big_head`，列旗 `big_head+N`（N＝并出的大字数）；
     #: 新格上下沿按墨定（不锁小字格网），被压到的邻格让位；`n_body_slots` 不变。
     #: 书级开关；False＝关（缺省，不进参数哈希，关时产物逐字节不变）。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只康熙字典（大字头并格）用；别的书没有大字头，开了会把正常大字并格；放康熙字典书层。**
     big_head: bool = False
     big_head_max_rows: float = 2.2
     #: 并起来的墨外接框宽 ≥ 此×窗宽才算大字（占满整列宽）。
@@ -1930,11 +2002,13 @@ class RowSegmentParams(BaseModel):
     #: 按格位表切的列，另切一份不带先验的格网，和主切法不同时放进产物 `alt_columns`；Step4/5 照样裁、认，
     #: align_ref 坐标对位挑和整理本吻合多的那份（写本有些列字不在格网上：题署、篇题大字、夹注行数与表不合）。
     #: 书级开关；False＝关（缺省，不进参数哈希，产物逐字节不变）。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：新通道（备选切法列，经 align_ref alt_select: admit 才进下游）；放行类，门槛不放宽；文渊阁组层已开，别的书未量。**
     alt_cut: bool = False
     #: **不认小注的备选**（2026-11-19 脉经，GUJI-774）：主切法认出雙行小注（有 jiazhu_a/b 格）的列，另按同样格网、
     #: 不认雙行小注再切一份放进 `alt_columns`，下游照 `alt_cut` 的路按列挑。起因：脉经左右结构的大字（則何肺脉眩瞤）
     #: 中间有白缝，被认成雙行小注劈成 a/b（第 1 册 4 段、2–6 册数十段）；几何量（墨高、缝宽、连通体）和真小注重叠分不开，
     #: 要靠库匹配与参照文字按列挑（align_ref `alt_select: admit`）。书级开关；False＝关（缺省，不进参数哈希）。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：同 alt_cut：备选切法列的夹注处理，随 alt_cut 在同层开。**
     alt_nojz: bool = False
     #: **备选格线表**（2026-11-20 脉经，GUJI-774）：逐列格线表（jsonl，行 `{vol, page, col, cuts, col_h}`，格式同格位表的人定格线
     #: `cuts`，见 `_layout_cuts`）的路径（相对工作区，或 `corpus/…`）。表里有的列另按表的格线切一份放进 `alt_columns`，下游照
@@ -1982,6 +2056,7 @@ class RowSegmentParams(BaseModel):
     #: 落盘是按轨的平行数组，读用 `ColumnCells.lattice_rows()`。
     #: 第二步只出候选与自己的分，不挑（挑在第四步，段分在第三步）；主链任何 Step 都不读它（`tests/cut/test_lattice.py` 守着）。
     #: False＝关（缺省，不进参数 dump，产物逐字节不变）。**挑路证明有效之前任何书、组的配置都不开，只在 bench 与实验分支开**（CV0 12-01）。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：CV0 定：路径选择证明可用前，任何书层／组层配置都不许开（见 doc 里 lattice 约定）。**
     lattice: bool = False
     #: `lattice`：窗口半宽（格距的倍数）、每条现役线窗内至多几条非现役候选、一轨候选总数上限（现役线数的倍数）。
     lattice_win: float = 0.6
@@ -1993,9 +2068,11 @@ class RowSegmentParams(BaseModel):
     #: `lattice`：算 `feat.judge` 用的字间界线判官模型名（同 `boundary_net`）。空＝用 `boundary_net`／`alt_judge` 配的那个，都没有就不出判官分。
     lattice_judge: str = ""
     #: `lattice`：连着的正文字段另出「少一格／多一格」均分的格位（`slot-1`／`slot+1`）。缺省关（候选多一倍，见 doc 的覆盖表）。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：同 lattice：CV0 定不许开。**
     lattice_n_alt: bool = False
     #: 表里带 `cells`（整列写定，格式同 manual-cells 的 `expected.cells`）的行出的备选，**顶掉** `alt_nojz` 那份（一列只有一份备选）。
     #: False（缺省，不进参数 dump）＝本列已有 alt_nojz 备选就不出。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：同 alt_cut：备选格先于主切法的顺序试验，无金标，不开。**
     alt_cells_first: bool = False
     #: **自动配页**（2026-10-25，`steps/row_segment_pagemap.py`）：不读离线表，Step3 开跑前按全册列窗口与原图
     #: 和 daizhige 逐列本对齐、边跑边生成本册格位表（存 Step3 产物目录复用）。书级设置，三档：
@@ -2013,7 +2090,7 @@ class RowSegmentParams(BaseModel):
     #: 的列，DP 的格高先验原本用页周期（正文约 188px）；题署列把 34 个小字（字距约 140px）挤进同一版框，按 188 当一格会
     #: 逼 DP 出近零宽格加两字并格（13 列里 11 列格高畸形：中位 150、最小 3–6px、最大 280px）。开着时这类列的周期改为
     #: （版框下沿−上沿）÷（正文格数＋抬头格数）。只作用于 `uniform: false` 的列，其余列不变。书级，缺省关、不进参数 dump。
-    slots_frame_period: bool = False
+    slots_frame_period: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: **非等距列逐格目标高度（按字形分配格高）**（2026-12-15，CV2，全上古文题署／职名长列）：键＝列格数 n（字符串），值＝n 个倍数
     #: （第 i 格目标格高＝周期×倍数[i]，周期＝版框高÷格数，平均≈1）。题署列「一、二、士」等扁字格比别字矮（盲标 17 列平均：
     #: 第 6 格「二」0.73、第 3 格 0.84），等距先验放不准这几格；DP 间距项 lam·(g/P−1)² 换成 lam·(g/P−倍数)²。只作用于
@@ -2331,6 +2408,14 @@ class RowSegmentStep(Step):
                 and k_ not in p.model_fields_set}
         if _lax:
             p = p.model_copy(update={k_: type(getattr(p, k_))() for k_ in _lax})
+        # 2026-12-21 缺省开的几项：套书 segment_column 没有对应参数、书层又没显式写时当关，不报错（同 cut_repair 的做法；显式写 true 的仍报错）
+        _lax2 = {k_ for k_, kw_ in (("jiazhu_dense_rows", "dense_rows"), ("straight_seam_ink", "straight_seam_ink"),
+                                    ("forced_jz_net_veto", "forced_jz_net_veto"))
+                 if getattr(p, k_) and k_ not in p.model_fields_set and kw_ not in _sig}
+        if _lax2:
+            p = p.model_copy(update={k_: False for k_ in _lax2})
+        if p.manual_repage not in ("refuse", "allow"):
+            raise ValueError(f"row_segment.manual_repage 只能是 refuse／allow（收到 {p.manual_repage!r}）")
         if p.manual_nogeom not in ("refuse", "allow"):
             raise ValueError(f"row_segment.manual_nogeom 只能是 refuse／allow（收到 {p.manual_nogeom!r}）")
         if p.jiazhu_dense_rows and "dense_rows" not in inspect.signature(segment_column).parameters:
@@ -2368,6 +2453,8 @@ class RowSegmentStep(Step):
                 p = p.model_copy(update={"jiazhu_net": ""})      # 缺省开、本册套书不支持：当关
             else:
                 raise ValueError(f"row_segment.jiazhu_net：本册套书的 {RB.__name__}.segment_column 没有这个参数")
+        if not p.jiazhu_net and p.forced_jz_net_veto and "forced_jz_net_veto" not in p.model_fields_set:
+            p = p.model_copy(update={"forced_jz_net_veto": False})      # 缺省开的 forced_jz_net_veto 要 jiazhu_net：书层没显式写、本册没有 jiazhu_net 时当关
         if p.nested_note_split:
             if not p.jiazhu_net:
                 raise ValueError("row_segment.nested_note_split：要 jiazhu_net 开着（用分类器的「大字」概率排除整字误报）")
@@ -2408,7 +2495,8 @@ class RowSegmentStep(Step):
             grid_n = (p.n_body_slots or ctx.book.chars_per_line or 0) if p.roster_grid_slots else 0
             return {"cells": _apply_manual_cells(pc, manual, gate, wins, grid_n=grid_n, geoms=_page_manual_geom(ctx.book.id, page),
                                                  img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
-                                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window)}
+                                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window,
+                                 repage=p.manual_repage)}
         book_resolved = ov.cuts          # 人裁回流的切点：slot_above → kind，给 segment_column 收敛候选
         book_slots = ov.slots            # 逐列字数＋字距匀不匀（`review/slot_count_cards.py`；p33c19 22 字 vs 常量 21）
         book_solo = ov.solo              # 人指认的單行小注格
@@ -2514,6 +2602,7 @@ class RowSegmentStep(Step):
             gate_raised = n_raised_col
             occ: set = set()   # 版式先验占了的格位（lay 为 None 时不用）
             lay_cuts: "list[float] | None" = None
+            lay_cuts_dy = 0.0
             if lay is not None:
                 if hr_verdict is not None:
                     lay = _reraise(lay, hr_verdict)
@@ -2526,9 +2615,15 @@ class RowSegmentStep(Step):
                     n_body_col = max(occ)
                 # 格位表人定格线（`cuts`，见 `_layout_cuts`）：格数照线；表里没写这个键的列产物不变
                 if lay.get("cuts") is not None:
-                    lay_cuts = _layout_cuts(lay, ctx.image("column_image", column_key(page, gc.col)).shape[0], want)
+                    img_l = ctx.image("column_image", column_key(page, gc.col))
+                    col_h_now = int(img_l.shape[0])
+                    wrec_l = wins.column(gc.col)
+                    mapper_l = None if wrec_l is None else ColumnMapper.of(page_w, wrec_l)
+                    lay_cuts = _layout_cuts(lay, col_h_now, want, mapper_l, img_l.shape[1] / 2.0)
                     if lay_cuts is not None:
                         n_body_col = len(lay_cuts) - 1 - want
+                        if lay_cuts != [float(y) for y in lay["cuts"]]:
+                            lay_cuts_dy = round(max(abs(a - float(b)) for a, b in zip(lay_cuts, lay["cuts"])), 1)
                 top_slack = gc.border_top if want else gc.top_slack
                 lay_kw, forced_jz, forced_main = _layout_kw(lay, occ, n_body_col, n_raised_col)
             base = dict(col=gc.col, n_body_slots=n_body_col, n_raised=n_raised_col,
@@ -2695,7 +2790,8 @@ class RowSegmentStep(Step):
                 else:
                     prior_flags.append(f"{COL_SLOTS_FLAG}（{n_body_col} 格）")
             if lay is not None and lay.get("cuts") is not None:
-                prior_flags.append("layout_cuts：格线按表" if lay_cuts is not None
+                prior_flags.append(("layout_cuts：格线按表" + (f"（页坐标锚换算，格线最多动 {lay_cuts_dy:g}px）" if lay_cuts_dy else ""))
+                                   if lay_cuts is not None
                                    else "layout_cuts_stale：表的格线与列图高或格号对不上，没套")
             if lay_cuts is not None and r is not None:
                 # 列端记空照旧（表空格里的框线、碎墨、透背墨）：同下面候选格网的 `_junk`
@@ -3247,7 +3343,8 @@ class RowSegmentStep(Step):
         pc = _apply_end_absorb(pc, ctx, p, page, wins, set(manual))
         pc = _apply_manual_cells(pc, manual, gate, wins, geoms=_page_manual_geom(ctx.book.id, page) if manual else None,
                                  img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
-                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window)
+                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window,
+                                 repage=p.manual_repage)
         if alt_out:
             # 卷端标题列、人工指定的列已换掉主切法，备选不再有意义：只留主切法仍是本步切出来那份的列
             mains = {id(c.cells) for c in out}
@@ -3816,6 +3913,8 @@ class RowSegmentStep(Step):
 
 #: 钉子按列图几何变化换算后，格框角点最大位移超过这么多 px 的列打 `manual_cells_remapped`、出口闸送人核（CV0 11-26）。
 MANUAL_REMAP_FLAG_PX = 3.0
+#: 钉子写入时的列窗与现行同号列窗，在页坐标里列中线横向差超过这么多个列宽（取 1/4、1/2、3/4 高处最大）就拒切（汉书 23 CV0 12-22 建议：位移超半列）。
+MANUAL_SHIFT_MAX_COLS = 0.5
 
 
 def _page_manual_geom(book: str, page: int) -> dict[int, dict]:
@@ -3900,12 +3999,27 @@ class ManualPinOffWindow(ValueError):
     """整列人钉按列图几何换算到现行列窗后，格框中心落在列图之外（列线改了、列号错位：钉子还是旧的第 N 列，现行第 N 列已是别的那一列）。"""
 
 
+class ManualPinRepaged(ManualPinOffWindow):
+    """整列人钉写入时的页图宽与现行页图宽不同（页图重裁过），或钉子所在列窗的页坐标位置与现行同号列窗差超半个列宽：
+    钉子仍是旧页图／旧列号上的，换算不可信，拒切（`row_segment.manual_repage: refuse`）。"""
+
+
 class ManualPinNoGeom(ValueError):
     """整列人钉没记列图几何底，重切被拒（`row_segment.manual_nogeom: refuse`）。"""
 
 
+def _mid_xs(mapper: ColumnMapper) -> tuple[list[float], float]:
+    """列中线在 1/4、1/2、3/4 高处的页坐标 x，和列图宽（取不到宽就返回 0）。"""
+    ow = float(getattr(mapper, "out_w", 0) or 0)
+    oh = float(getattr(mapper, "out_h", 0) or 0)
+    if ow <= 0 or oh <= 0:
+        return [], 0.0
+    return [float(mapper.to_page_tl(ow / 2.0, oh * f)[0]) for f in (0.25, 0.5, 0.75)], ow
+
+
 def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, wins: PageWindows,
-                  page: int | None = None, nogeom: str = "allow", book: str | None = None) -> tuple[dict[int, list[dict]], set[int]]:
+                  page: int | None = None, nogeom: str = "allow", book: str | None = None,
+                  repage: str = "allow") -> tuple[dict[int, list[dict]], set[int]]:
     """按钉子写入时记的列图几何底（manager `column_basis.geom`）把钉子换到现行列图（CV0 11-26 批的钉子护栏）。
 
     - 几何与现行列窗一致（绝大多数）→ 原样，逐字节不变；
@@ -3918,6 +4032,7 @@ def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, 
     geoms = geoms or {}
     page_w = wins.page_size[0]
     out, flagged, nobasis, offwin = dict(manual), set(), [], []
+    repaged: list[tuple[int, str]] = []
     for col, spec in manual.items():
         g = geoms.get(col)
         wrec = wins.column(col)
@@ -3929,6 +4044,10 @@ def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, 
         now = _geom_of(wrec, page_w)
         if all(now.get(k) == g.get(k) for k in _GEOM_KEYS):
             continue
+        pw_old = int(g.get("page_w") or 0)
+        if repage == "refuse" and pw_old and pw_old != int(page_w):
+            repaged.append((col, f"页宽 {pw_old}→{int(page_w)}"))
+            continue
         try:
             old = ColumnMapper(int(g["page_w"]), _geom_vline(g["left"]), _geom_vline(g["right"]),
                                float(g["top_y"]), float(g["bottom_y"]), ruled=bool(g.get("ruled")))
@@ -3936,6 +4055,14 @@ def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, 
             nobasis.append(col)
             continue
         new_mapper = ColumnMapper.of(page_w, wrec)
+        if repage == "refuse":
+            xo, wo = _mid_xs(old)
+            xn, wn = _mid_xs(new_mapper)
+            if xo and xn and max(wo, wn) > 0:
+                sh = max(abs(a - b) for a, b in zip(xo, xn)) / max(wo, wn)
+                if sh > MANUAL_SHIFT_MAX_COLS:
+                    repaged.append((col, f"列窗页坐标位移 {sh:.2f} 列宽"))
+                    continue
         new_spec, worst = _remap_manual_spec(spec, old, new_mapper)
         out[col] = new_spec
         out_w = float(getattr(new_mapper, "out_w", 0) or 0)
@@ -3945,6 +4072,12 @@ def _remap_manual(manual: dict[int, list[dict]], geoms: dict[int, dict] | None, 
             flagged.add(col)
             print(f"⚠️ manual-cells p{page}c{col}：列图几何变了，钉子已换算到新列图（最大位移 {worst:.1f}px），送人核",
                   file=sys.stderr)
+    if repaged:
+        lst = "、".join(f"{book}:{page}:{c}（{why}）" for c, why in sorted(repaged))
+        raise ManualPinRepaged(
+            f"row_segment 拒切：整列钉写入时的页图／列窗与现行对不上（页图重裁过，或同号列窗在页上挪了超半列）：{lst}（书:页:列）。"
+            f"钉子还是旧页图上的，换算会落到别的列；须按新页图迁钉（geom 平移到新图、列号改成新号，参考 CV0 split_remap.py），"
+            f"确认钉子仍准、要照旧换算的：册配置 row_segment.manual_repage: allow")
     if offwin:
         lst = "、".join(f"{book}:{page}:{c}" for c in sorted(offwin))
         raise ManualPinOffWindow(
@@ -4102,7 +4235,7 @@ def _manual_follow_window(old: list[dict] | None, spec: list[dict], content_x) -
 def _apply_manual_cells(pc: PageCells, manual: dict[int, list[dict]], gate: GateManifest,
                         wins: PageWindows, grid_n: int = 0, geoms: dict[int, dict] | None = None,
                         img_of=None, ink_threshold: int = 128, nogeom: str = "allow", book: str | None = None,
-                        follow_window: bool = False) -> PageCells:
+                        follow_window: bool = False, repage: str = "allow") -> PageCells:
     """人工指定的整列格（`lookup.resolved_manual_cells`）替换算法切出的那一列。
 
     与职名页同一套下游约定：列级 flags 带 `roster`（闸3 不按版式格数拦、Step4 不按格线裁）加 `manual_cells`，
@@ -4115,7 +4248,7 @@ def _apply_manual_cells(pc: PageCells, manual: dict[int, list[dict]], gate: Gate
     if not manual:
         return pc
     pin_src = manual                                       # 换算前的钉子：指纹按它算（过期判据拿中心库里的钉子比）
-    manual, remapped = _remap_manual(manual, geoms, wins, pc.page, nogeom, book) if geoms is not None else (manual, set())
+    manual, remapped = _remap_manual(manual, geoms, wins, pc.page, nogeom, book, repage) if geoms is not None else (manual, set())
     page_w = wins.page_size[0]
     cols = []
     for cc in pc.columns:

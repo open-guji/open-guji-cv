@@ -40,12 +40,15 @@ class CellCutParams(BaseModel):
     edge_band: int = 25            # 列上下两端这么高内的长横墨（分栏线、框线）不当字
     edge_line: int = 150           # 横墨连续这么长才算线（px）
     mixed_below: float = 0.5       # 1.4 起：按字形认出的大字行占有墨行不到这么多的栏是混排栏（大字夹小注），按字形切
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只对 free 版式（free_to_cells：幼學、字貫）有意义，别的套书不读；真「一」被丢有已知代价（见 cv2-zg-free-layout 记录），无金标，未量，留 ZG／幼學书层。**
     flat_fix: bool = False         # 混排栏小注线：贴在下一格正上方的细横条＝书名框顶边（格标 rule_seg=-1，free_to_cells 配格位后丢）；与下一个扁格合起来不超一字＝三/二被拆开的笔画（并）
     end_line_w: float | None = None  # 混排栏小注线首／尾格是 ≥ 这么多 × 列宽的扁横条＝版框顶／底线：标 rule_seg=-1，free_to_cells 配格位后丢（缺省关；字貫册3 AI 判坏的 63 格里 37 个，真「一」宽 ≤0.42 列宽）
     seam_vr: float | None = None   # 混排栏：认出的大字区中缝很空且很高＝2×2／2×3 小注块，不当大字头（缺省关；建议 0.22，字貫册10 盲标假字头）
     em_ac: bool = False            # 混排栏小注字距用行墨量自相关估（缺省关；字貫册10 盲标并格 调参列 50→23、留出列 49→38）
     flat_keep: list[dict] = []     # 人定「这格不是框线」：[{page, col, y}]——该页该列里、纵向（页面像素 y，原图左上原点）盖住 y 的被标线格（flat_fix／end_line_w）取消标记，当正常格。y 省略＝该列所有被标线格都取消；带 "drop": true＝仍当线（不留空位占格位），配对时先配后丢（free_to_cells.flat_blank 开着时，对「线配对伙伴本来就错行」的错位列恢复旧丢法）。缺省空
+    ocr_ruled: bool = False        # 缺省关。有界栏（column_trace 认出 ruled）的块也用 Step2-b 识别行定区、定字数（界栏的墨列图里已抹掉，只有识别框画在原图上）；字貫册1 检字表尾 113–115（ruled:true）：大字不再被拆 a/b
     use_ocr: bool = True           # 1.4 起：有 Step2-b 识别行就用它定区、定字数
+    grp_done: float | None = None  # 缺省关。大字头已成整字（宽高 ≥ 此 × 列宽、近方）就不再吞紧挨的上下小注字（建议 0.7；字貫册10 9:5:12「衷」带善、惟；同时救回被邻字拖垮而漏认的头）
     col_pins: bool = False         # 缺省关。读中心库的按列钉子（裁决分片 char-segmentation/manual-cells 里 expected.layout=="free" 的，页面 y 字界，格式见 impl/free/free_pin）：钉了的列整列用钉子、不再切；没钉的列不变。钉子不进指纹，改了要从 cell_cut 重跑涉及页
 
     @model_serializer(mode="wrap")
@@ -54,6 +57,10 @@ class CellCutParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and not self.col_pins:
             d.pop("col_pins", None)
+        if isinstance(d, dict) and self.grp_done is None:
+            d.pop("grp_done", None)
+        if isinstance(d, dict) and not self.ocr_ruled:
+            d.pop("ocr_ruled", None)
         return d
 
 
@@ -178,7 +185,7 @@ class CellCutStep(Step):
                                                  ink=int(ink[q["y0"]:q["y1"], q["x0"]:q["x1"]].sum())))
                 continue
             for k, (a, b) in enumerate(pieces):
-                lines = _col_lines(ocr, col, off, xa, y0 + a, W) if ocr is not None and col.block not in ruled else []
+                lines = _col_lines(ocr, col, off, xa, y0 + a, W) if ocr is not None and (col.block not in ruled or p.ocr_ruled) else []
                 if fmt.get(col.block) == "plain":
                     hs = em_plain.get(col.block)
                     found = segment_plain(cimg[a:b], lines, col_w=float(np.median(right - left)),
@@ -186,7 +193,8 @@ class CellCutStep(Step):
                 elif lines:
                     found = segment_ocr(cimg[a:b], lines)
                 elif col.block in mixed or fmt.get(col.block) == "mixed":
-                    found = segment_mixed(cimg[a:b], MixedParams(flat_fix=p.flat_fix, end_line_w=p.end_line_w, em_ac=p.em_ac, seam_vr=p.seam_vr))
+                    found = segment_mixed(cimg[a:b], MixedParams(flat_fix=p.flat_fix, end_line_w=p.end_line_w, em_ac=p.em_ac, seam_vr=p.seam_vr,
+                                                          grp_done=p.grp_done))
                 else:
                     found = segment_column(cimg[a:b], small_em=small_em, big_ratio=p.big_ratio)
                 for c in found:

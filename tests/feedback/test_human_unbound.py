@@ -73,6 +73,19 @@ def test_lost_ruling_agrees_keeps_admit(tmp_path, monkeypatch):
     assert r[2].admit and r[2].evidence["human_unbound"]["char"] == "水"
 
 
+def test_lib_conflict_demotes_even_when_char_equals_event(tmp_path, monkeypatch):
+    """格人裁≠库里人裁刻例（CV4 12-22，全唐文104:50:1:21）：不管现役字是哪个都退待审；证据里「人裁字」写与现役字不同的那个。"""
+    lost = {_key(2): {"char": "水", "other": "火", "status": "lib_conflict:lib_later", "event": "e1", "conflict": True}}
+    r, _ = _run(tmp_path, monkeypatch, SeedAdmitParams(), lost)
+    x = r[2]
+    assert not x.admit and "human_unbound" in x.doubts and x.char == "水"
+    assert x.evidence["human_unbound"]["char"] == "火" and x.evidence["human_unbound"]["other"] == "水"
+    lost = {_key(2): {"char": "火", "other": "水", "status": "lib_conflict:stale_voided", "event": "e1", "conflict": True}}
+    r, _ = _run(tmp_path, monkeypatch, SeedAdmitParams(), lost)
+    assert not r[2].admit and r[2].evidence["human_unbound"]["char"] == "火"
+    assert r[1].admit and r[3].admit
+
+
 def test_shift_ok_off_demotes(tmp_path, monkeypatch):
     # 旧人裁「山」＝整理本上一格的字，像是旧编号顺移；开关关（2026-11-25 起缺省开）→ 照旧降级
     lost = {_key(2): {"char": "山", "status": "unanchored", "event": "e1"}}

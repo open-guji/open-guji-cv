@@ -169,12 +169,19 @@ def test_global_default_on_switches():
     rs = RowSegmentParams()
     assert rs.jiazhu_cut_cost == 0.0 and "jiazhu_cut_cost" not in rs.model_dump()
     assert RowSegmentParams(jiazhu_cut_cost=0.25).model_dump()["jiazhu_cut_cost"] == 0.25
+    assert rs.no_table_raise_guard is True
     assert rs.period_frame_check == 0.12
     assert rs.tall_cell_veto == 1.55
     assert rs.short_cell_veto == 0.55
+    assert rs.short_cell_retry is True
+    assert rs.end_ink_absorb is True
+    assert rs.thin_strip_fix is True
+    assert rs.forced_jz_net_veto is True
+    assert rs.jiazhu_wide_guard is True
     assert rs.jiazhu_seam_snap == 0.10
     # boundary_net 12-22 退回缺省关（朱楓林集刻本缺省开只有负收益）；门槛／换格门槛缺省＝6d788f3 之前的旧规则，写本组层写新值
     assert rs.boundary_net == ""
+    assert rs.boundary_net_mixed is True
     assert rs.boundary_net_swap == 0
     assert rs.boundary_net_pmin == 0.0 and rs.boundary_net_swap_padd == 0.3
     d = rs.model_dump()
@@ -183,7 +190,10 @@ def test_global_default_on_switches():
     d2 = on.model_dump()
     assert d2["boundary_net"] == "boundary_net_shiji_v1" and d2["boundary_net_pmin"] == 0.5 and d2["boundary_net_swap_padd"] == 0.5
     cs = CellShrinkParams()
+    assert cs.jiazhu_tail_whole is True
+    assert cs.jiazhu_empty_half is True
     assert cs.patch_line_erase is not None
+    assert CutGateParams().seam_band_erase is True
 
 
 def test_estimate_shared_period_small_gap_keeps_old_median(monkeypatch):

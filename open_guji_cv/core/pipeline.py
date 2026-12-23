@@ -119,6 +119,8 @@ class Pipeline:
         """
         me = STEPS[sid]
         wants = (*me.spec.consumes, *me.spec.optional_consumes)
+        if "char_index" in wants and "table_char_index" in {k for s_ in self.steps for k in STEPS[s_].spec.produces}:
+            wants = (*wants, "table_char_index")   # 表格页适配器的字框经 RunContext 读口并进 char_index：它也是读 char_index 各步的上游
         ups: list[str] = []
         for other in self.steps:
             if other == sid:

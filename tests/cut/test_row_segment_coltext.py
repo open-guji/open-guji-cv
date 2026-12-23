@@ -181,10 +181,10 @@ def test_choose_end_gap_refuses_row_that_does_not_fit_picture():
 def test_slots_frame_period_off_by_default_and_enters_hash_when_on():
     """slots_frame_period（非等距列周期取版框高÷格数，全上古文题署列）：缺省关不进 dump、指纹不变；开了进 dump 改指纹。"""
     from open_guji_cv.core.engine import params_hash
-    assert "slots_frame_period" not in RowSegmentParams().model_dump()
-    assert "slots_frame_period" not in RowSegmentParams(slots_frame_period=False).model_dump()
-    assert RowSegmentParams(slots_frame_period=True).model_dump()["slots_frame_period"] is True
-    assert params_hash(RowSegmentParams(slots_frame_period=True)) != params_hash(RowSegmentParams())
+    assert "slots_frame_period" not in RowSegmentParams().model_dump()           # 2026-12-21 起缺省开：开着不进 dump
+    assert RowSegmentParams(slots_frame_period=False).model_dump()["slots_frame_period"] is False
+    assert RowSegmentParams().slots_frame_period is True
+    assert params_hash(RowSegmentParams(slots_frame_period=False)) != params_hash(RowSegmentParams())
 
 
 def test_head_frag_fold_off_by_default_and_enters_hash_when_on():

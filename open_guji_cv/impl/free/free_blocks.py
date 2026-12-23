@@ -310,6 +310,34 @@ def find_banxin(prof: np.ndarray, left: float, right: float, sides: list[str], *
     return (sides[0], None) if len(sides) == 1 else (None, None)
 
 
+def find_banxin_grid(prof: np.ndarray, ink_prof: np.ndarray, left: float, right: float, sides: list[str],
+                     want_w: float, pitch: float, *, min_line: float = 0.012,
+                     tol: float = 0.25) -> tuple[str | None, float | None] | None:
+    """版心线按「正文块宽 ≈ 列数×列距」找（册里写了 cols 和 pitch 才用）：只在 书脊一侧、使块宽落在
+    want_w ± tol×列距 的窗内找——窗里有够强（≥ min_line）的细竖线取「强度×离窗心的高斯权」最大的，没有（版心线淡、探不到）就取墨最空的竖缝。
+    不再在窗外「取最强」：框内侧的外框双线／栏线比淡版心线强，旧办法取了它，版心就留在块里
+    （字貫册1 36 页、册10 约一半页）。框本身已经是正文宽（没有版心可裁）→ (侧, None)；
+    窗落在框外（want_w 比框还宽）→ None，调用方走旧办法。`prof` 是细竖线强度，`ink_prof` 是已平滑的墨占比。"""
+    W = len(prof)
+    for side in sides:
+        if abs((right - left) - want_w) <= tol * pitch:
+            return side, None
+        lo_x, hi_x = ((right - want_w - tol * pitch, right - want_w + tol * pitch) if side == "left"
+                      else (left + want_w - tol * pitch, left + want_w + tol * pitch))
+        a, b = max(0, int(round(lo_x))), min(W, int(round(hi_x)) + 1)
+        if b <= a + 2 or a < left or b > right + 1:
+            continue
+        # 离窗心越远权越小（高斯，σ＝0.15 列距）：窗边上一条强线不压过窗心附近的淡版心线
+        mid = (lo_x + hi_x) / 2
+        xs = np.arange(a, b)
+        score = prof[a:b] * np.exp(-(((xs - mid) / (0.15 * pitch)) ** 2))
+        score[prof[a:b] < min_line] = 0.0
+        if score.max() > 0:
+            return side, float(a + int(np.argmax(score)))
+        return side, float(a + int(np.argmin(ink_prof[a:b])))
+    return None
+
+
 def find_banxin_gap(ink_prof: np.ndarray, left: float, right: float, side: str, *,
                     lo: int = 20, hi: int = 100, max_frac: float = 0.35) -> float | None:
     """版心线太浅探不到时的退路：书脊一侧 [lo, hi) px 内最空的竖缝（墨量 ≤ max_frac × 框内

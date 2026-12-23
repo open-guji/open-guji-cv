@@ -513,6 +513,7 @@ def test_foreign_flags_end_frame():
         ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=[SimpleNamespace(col=1, chars=chars)]),
                               raw_page=lambda page: g)
         man = SimpleNamespace(columns=[SimpleNamespace(col=1, flags=[], cells_foreign=[])])
+        kw.setdefault("seam_band_erase", False)       # 缺省开的通栏黑带抹白会把整页宽的下框线当缝抹掉；本测试量下框线本身
         cut_gate.foreign_flags(ctx, 1, man, None, cut_gate.CutGateParams(**kw))
         return man.columns[0]
     on = run(600)

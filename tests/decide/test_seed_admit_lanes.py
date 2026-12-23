@@ -874,3 +874,51 @@ def test_w3_carved_edge_default_off_then_switch_review_keep():
     out, kw = _w3_edge([("洏", 0.9323), ("扁", 0.8984)], "而")
     n, rs = _run(out, lane_witness3=True, lane_witness3_carved_gap=0.02, **kw)
     assert n == 1 and rs[5].char == "而"
+
+
+# ── witness3 形近易混对不放（witness3_near_pair_hold，三国志 12-22 夫失／戸尸）─────────
+
+def _near_setup(lib_char, ref_char, cov, **kw):
+    out, k = _r1_setup()
+    chars5 = BODY[:4] + ref_char + BODY[5:30]
+    k["lib"] = {5: [(lib_char, cov)]}
+    k["amap"] = _ids({5: (ref_char, "replace")})
+    k["coord"] = _ids({5: ref_char})
+    k["wits"] = [_wit("d.txt", "前" + chars5 + "後"), _wit("w.txt", "前" + chars5 + "後"), _wit("y.txt", "前" + chars5 + "後")]
+    return out, k
+
+
+def test_witness3_near_pair_hold_夫失_cov_high_held():
+    """库首位 夫 cov 0.9966、整理本＋坐标＋证人都是 失（形近易混对）：不放，留待审（图上是夫）。"""
+    out, kw = _near_setup("夫", "失", 0.9966)
+    n, rs = _run(out, lane_witness3=True, **kw)
+    assert n == 0 and not rs[5].admit
+    assert rs[5].evidence["lane_skip"] == {"lane": "witness3", "why": "near_pair", "lib": "夫", "ref": "失", "cov": 0.9966}
+    assert "witness3_near_pair" in rs[5].doubts
+
+
+def test_witness3_near_pair_hold_off_or_low_cov_or_far_pair_released():
+    out, kw = _near_setup("夫", "失", 0.9966)
+    assert _run(out, lane_witness3=True, witness3_near_pair_hold=False, **kw)[0] == 1     # 关＝旧行为
+    out, kw = _near_setup("夫", "失", 0.95)
+    assert _run(out, lane_witness3=True, **kw)[0] == 1                                    # 库首位 cov 不够：照放
+    out, kw = _near_setup("口", "天", 0.9966)
+    assert _run(out, lane_witness3=True, **kw)[0] == 1                                    # 不是形近对：照放
+    out, kw = _near_setup("戸", "尸", 0.9973)
+    n, rs = _run(out, lane_witness3=True, **kw)                                           # 戸尸 只在 near 字组（p:尸戸）里
+    assert n == 0 and rs[5].evidence["lane_skip"]["why"] == "near_pair"
+
+
+def test_witness3_near_pair_hold_exempt_pairs_released():
+    """12-22 补判里 0 错的字对（太大 等）不退回；同形近的非豁免对（夫失）照退。"""
+    out, kw = _near_setup("太", "大", 0.9966)
+    assert _run(out, lane_witness3=True, **kw)[0] == 1
+    out, kw = _near_setup("夫", "失", 0.9966)
+    assert _run(out, lane_witness3=True, **kw)[0] == 0
+
+
+def test_witness3_near_pair_hold_default_not_in_dump():
+    d = SeedAdmitParams(db_path="x", lane_witness3=True).model_dump()
+    assert "witness3_near_pair_hold" not in d and "witness3_near_pair_cov" not in d
+    d2 = SeedAdmitParams(db_path="x", lane_witness3=True, witness3_near_pair_hold=False, witness3_near_pair_cov=0.9).model_dump()
+    assert d2["witness3_near_pair_hold"] is False and d2["witness3_near_pair_cov"] == 0.9

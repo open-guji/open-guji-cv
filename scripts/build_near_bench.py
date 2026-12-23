@@ -72,9 +72,12 @@ def bench_groups(spec: dict, vol: str) -> dict:
 
 
 def load_gold(path: str | None, vol: str) -> dict:
-    """外部人裁表（如 dataset `char-groups/labels/unified.jsonl`：`kind=shape`、`status=ok` 的 `form`）→ {格 id: (字, 来源)}。"""
+    """外部人裁表（如 dataset `char-groups/labels/unified.jsonl`：`kind=shape`、`status=ok` 的 `form`）→ {格 id: (字, 来源, 写入者)}。
+    写入者（12-22 CV0）＝`gold_origin.classify`：model／human／unknown／unresolved（名单没读到＝未区分）；冻结时写进 label.gold_src，原金标字不动。"""
     if not path:
         return {}
+    from open_guji_cv.eval.gold_origin import ModelBatches, classify
+    mb = ModelBatches.from_gold_path(path)
     out = {}
     with open(path, encoding="utf-8") as f:
         rows = [json.loads(line) for line in f if line.strip()]
@@ -83,7 +86,7 @@ def load_gold(path: str | None, vol: str) -> dict:
             continue
         if not str(r.get("id", "")).startswith(f"{vol}:"):
             continue
-        out[r["id"]] = (r["form"], f"{Path(path).name}:{r.get('src', '')}")
+        out[r["id"]] = (r["form"], f"{Path(path).name}:{r.get('src', '')}", classify(r, mb))
     return out
 
 
@@ -95,6 +98,8 @@ def main() -> None:
     ap.add_argument("--gold", help="外部人裁表 jsonl（unified.jsonl 格式），按格 id 对")
     ap.add_argument("--pages", help="只冻这些页（调试用，逗号分隔）")
     ap.add_argument("--meta-only", action="store_true", help="只按已冻的 cells.jsonl.gz 重写 meta.json")
+    ap.add_argument("--backfill-gold-src", action="store_true",
+                    help="已冻的册：按 --gold 里的同 id 记录补 label.gold_src（只加字段、不改金标字；--gold 里查不到的人裁格标 unknown）并重写 meta.json")
     a = ap.parse_args()
 
     from open_guji_cv.core.anchor import crop_patch
@@ -129,6 +134,23 @@ def main() -> None:
             parse_spec(sp)
 
     out = shard / a.book / a.vol
+    if a.backfill_gold_src:
+        gold = load_gold(a.gold, a.vol)
+        with gzip.open(out / "cells.jsonl.gz", "rt", encoding="utf-8") as f:
+            rows = [json.loads(x) for x in f]
+        n_new = n_unk = 0
+        for r in rows:
+            lb = r.get("label")
+            if lb and lb.get("gold") and "gold_src" not in lb:
+                lb["gold_src"] = gold[r["id"]][2] if r["id"] in gold else "unknown"
+                n_new += 1
+                n_unk += lb["gold_src"] == "unknown"
+        with gzip.open(out / "cells.jsonl.gz", "wt", encoding="utf-8") as f:
+            f.write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+        print(f"补 gold_src：{n_new} 格（其中来源不明 {n_unk}）；金标字未改")
+        write_meta(out, a, vspec, groups, sorted({r["page"] for r in rows}), rows,
+                   sum(1 for r in rows if r.get("img")), sum(1 for r in rows if (r.get("img") or {}).get("p_error")))
+        return
     if a.meta_only:
         with gzip.open(out / "cells.jsonl.gz", "rt", encoding="utf-8") as f:
             rows = [json.loads(x) for x in f]
@@ -166,9 +188,10 @@ def main() -> None:
                              "src": "seed_admit:human" if ad.channel == "human" else "seed_admit"}
                     if ad.channel == "human":
                         label["gold_char"] = ad.char
+                        label["gold_src"] = "unknown"       # 产物里只有放行通道 human，没有批次／事件号：来源不明，单独计数
                 if r.id in gold:
-                    gch, gsrc = gold[r.id]
-                    label = {**(label or {"char": None, "channel": None}), "gold_char": gch, "gold": True, "src": gsrc}
+                    gch, gsrc, gorg = gold[r.id]
+                    label = {**(label or {"char": None, "channel": None}), "gold_char": gch, "gold": True, "src": gsrc, "gold_src": gorg}
                 rec = {"id": r.id, "page": pg, "col": cm.col, "slot": r.slot, "sub": r.sub, "patch_key": key,
                        "a": {"char": r.char, "verdict": r.verdict, "guard": r.guard,
                              "cands": [[str(ch), round(float(s), 4)] for ch, s in (r.candidates or [])]},

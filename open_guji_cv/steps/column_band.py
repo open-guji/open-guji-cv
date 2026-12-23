@@ -14,7 +14,7 @@ from ..core.spec import StepSpec, column_key, parse_key
 from ..core.step import RunContext, Step, register_step
 from ..impl.keben.column import band_strip
 from ..seg.profile import INNER_BAR_NARROW
-from ..seg.side_cut import side_cut_points
+from ..seg.side_cut import restore_cut_blobs, side_cut_points
 from ..products.kinds.columns import ColumnBandRec, PageBands, PageWindows
 
 #: `tight_rule_band`：内侧孤立窄条峰到这么高才当第二道线（写本「以」的左竖一条 240 行里峰 0.16~0.33）
@@ -59,6 +59,16 @@ class ColumnBandParams(BaseModel):
     """`stroke_guard` 开着时「窄条＝界行」的宽度上限 px（缺省 11，点线界行的脉经）。实线界行的书（殿本）写 0：
     只凭上下文峰判，不再因为窄就当界行——扌的竖干 9px 宽、也过窄条判据，被连界行一起抹白（殿本 85:108:9）。"""
 
+    rule_keep_blobs: bool = True
+    """抹界行别抹掉字笔（CV2 2026-12-22，同日验后缺省开）：`strip_column_rules` 按 240 行横条各判一次带，贴边档遇到字笔一路伸到列图边
+    （没有界行、字压着窗口缘）时，把边上那截连字笔一起抹白（全上古文 001:65:6:1a「大」的右捺、96:5:19a「隋」），后面 `cell_shrink`
+    就把框收在被抹处，a 半右缘／b 半左缘少一截。开了：抹完在整列图上找连通墨块，**跨着抹白边界**、高度 ≤ 列高 12%、宽 ≤ 60% 列宽、
+    留下的部分 ≥ 一半、被抹面积够大的，把被抹的那一角还回去；整块都在被抹区、离留下的墨约 2% 列宽内、宽 ≥ 5% 列宽的（字笔中间断开的一截）也还。
+    界行连着字成一整条高墨块（>12% 列高）、横贯的版框带、邻列伸来的半个字（大半在被抹区）都不还。
+    001 抽 34 页 37577 格变 42 格（右缘外扩 17、左缘外扩 20，其余 ±6px 内）；后汉书 06／08 变 1／2 格；脉经4 变 5／15788、全唐文054 变 1／29749、汉书20 变 2／31262、
+    康熙殿本04 变 40／43157（大字「節」被劈两格合回一格）、三国志10 变 4／35694、史記02 变 28／50714（含一枚 5px 高的碎条格消失）；用 cut-lr-frame 的像素量法逐格查变化格，界行带入 0。
+    没写键的书缺省开且不进指纹（同 `inner_bar_span`）；写 false 退回旧行为。"""
+
     side_cut_keep_blobs: bool = False
     """切点别切进字里（CV2 2026-12-03，CV0 派；`seg.side_cut.keep_blob_cut`；2026-12-21 随 6d788f3 缺省开，12-22 CV2 改回缺省关：康熙03 23:8「古文圭」头两格线错位、59:3「韻」顶被切，关掉复原）。雙行小注右行的字贴着界行、字笔一路连到界行时，
     「框线内侧第一个够低处」会落在字笔之间的缝里，把贴界行的那几笔整块抹白（殿本 43:86:5:7a–10a）。开了：先把框线那几列抹掉，
@@ -83,7 +93,7 @@ class ColumnBandParams(BaseModel):
         d = handler(self)
         hashing = bool((info.context or {}).get("hash"))
         if isinstance(d, dict):
-            for k in ("inner_bar_span", "stroke_guard"):
+            for k in ("inner_bar_span", "stroke_guard", "rule_keep_blobs"):
                 v = getattr(self, k)
                 if v and k not in self.model_fields_set:
                     d.pop(k, None)
@@ -107,6 +117,8 @@ def band_and_strip(p: ColumnBandParams, w, raw: np.ndarray
                    ) -> tuple[tuple[int, int], tuple[int, int] | None, np.ndarray]:
     """一列的文字带 `band`（半开，旧算法）、左右切点 `cut`（半开，`side_cut` 关或算不出为 None）与抹白后的列图。"""
     den, band, no_rules = band_strip(raw, p.ink_threshold, **bar_kwargs(p))
+    if p.rule_keep_blobs:
+        no_rules = restore_cut_blobs(den, no_rules, p.ink_threshold)
     cut = None
     if p.side_cut:
         cut = side_cut_points(den, w.border_top_in_column, w.border_bottom_in_column, p.ink_threshold,

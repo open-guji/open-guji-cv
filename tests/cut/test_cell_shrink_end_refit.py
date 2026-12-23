@@ -60,7 +60,8 @@ def test_dotted_line_fragments_not_taken():
 
 
 def test_switch_off_not_dumped():
-    assert "end_frame_refit" not in CellShrinkParams().model_dump()
+    assert "end_frame_refit" not in CellShrinkParams().model_dump()      # 2026-12-21 扫描：全唐文／史記有反例，不缺省开
+    assert CellShrinkParams().end_frame_refit is False
     assert CellShrinkParams(end_frame_refit=True).model_dump()["end_frame_refit"] is True
 
 

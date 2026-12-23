@@ -210,7 +210,8 @@
 - `install_release.py`：装发版附件（只用标准库＋pip）：wheel 装进当前 Python，资源包解到 open_guji_cv 的上一级目录。
 - `check_base_corpus.py`：发版前核对：引擎仓里属于语料底库的文件与中心库最新底库登记的是否一致。
 - `check_code_equiv_monotonic.py`：code_equiv 登记「只增不减」检查：对给定参照版本都不能丢链。
-- `check_fp_change.py`：发版／合并前查哪几步的代码指纹变了，变了却没写明就挡（CI `fp-change`）。
+- `check_fp_change.py`：发版／合并前查哪几步的代码指纹变了，变了却没写明就挡（CI `fp-change`）。2026-12-22 起按版式各算一遍（殿本 keben、文渊阁 wenben、自由、现代、抄本；`--profiles`、`--book`），不再对 wenben 覆盖盲。
+- `release_reports.py`：发版时自动附的两份报告（只提醒、不拦 tag；每天最多一次，基线缺省＝上次跑过三册回归的 tag，不在同一条线上的补丁支不跑）：`submit [--base <tag>] --head <rc>` 切字或定字指纹变了才交三册回归两臂（`open_guji_cv/eval/regress3.py`），并查史記／脉经／殿本／全唐文 decide 族新鲜度；`collect <单号…>` 取包按位置比，出放行字变／审→放／人裁丢失三个数（CV0，2026-12-22）。
 - `check_rc_target.py`：合 PR 之前核对目标分支对不对（`doc/版本号规矩.md` 第三节）。
 - `premerge_check.py`：合 PR 前一条命令跑齐依赖、目标分支、指纹变化、守卫、全套（`--quick` 只到守卫），末尾输出可贴 PR「验证」节。
 - `switch_audit.py`：开关×册生效审计（只读）——逐册列与 Step 缺省不同的生效参数、册配置里没人认的旧键（`UNKNOWN`，退出码 1）；发版前与改缺省 PR 合前对大书各跑一次。

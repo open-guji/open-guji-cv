@@ -45,7 +45,9 @@ class FreeToCellsParams(BaseModel):
     edge_band: int = 25            # 列上下两端这么高内的长横墨（分栏线、框线）抹白
     edge_line: int = 150           # 横墨连续这么长才算线（px）
     pad: int = 2                   # 列图在左右缝外各留几 px（= `free_cells.straighten` 的 pad）
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只对 free 版式（幼學、字貫）有意义；占位法有已知代价（a/b 格数差≥2 的错位列真字被收窄），无金标，留 ZG 书层。**
     flat_blank: bool = False       # cell_cut 标的框线（rule_seg=-1）不丢，留在格位里改记 blank：格位界、a/b 配对一点不动，输出里没有这格（缺省关）
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只对 free 版式有意义；两种丢法择优会丢约 9 个真字（字貫 册3／册4 复测），无金标，不能通用开。**
     pair_best: bool = False        # 夹注 a/b 两线格数不等时：配好再丢线／先丢再配／按行重叠配 三种挑格位界单调、两线行重叠多的（缺省按序号配）；cell_cut.flat_fix／end_line_w 开着时建议开
 
 

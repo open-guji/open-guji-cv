@@ -22,7 +22,9 @@ def test_seam_band_rows_only_full_width_inside_range():
     assert seam_band_rows(_page(), 128, 20, 150) is None  # 缝在字框范围之外不动
 
 
-def test_seam_band_default_off_not_in_dump():
+def test_seam_band_default_on_not_in_dump():
     d = CutGateParams().model_dump()
-    assert "seam_band_erase" not in d and "seam_band_frac" not in d
-    assert CutGateParams(seam_band_erase=True).model_dump()["seam_band_erase"] is True
+    assert "seam_band_erase" not in d and "seam_band_frac" not in d       # 缺省开（2026-12-21）：开着不进 dump
+    assert CutGateParams().seam_band_erase is True
+    assert CutGateParams(seam_band_erase=False).model_dump()["seam_band_erase"] is False
+    assert CutGateParams(seam_band_frac=0.8).model_dump()["seam_band_frac"] == 0.8

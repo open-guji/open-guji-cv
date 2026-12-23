@@ -733,10 +733,11 @@ def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, pad
 #: 值是 None 才去键（对象开关：开了是个参数对象，`{}` 也算开）。
 _DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip", "frame_detect")
 #: 值为假就去键。
-_DROP_IF_OFF = ("frame_line_max_off", "frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules", "bracket_vline_cut", "inner_frame_cut",
-                "inner_frame_local", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile", "inner_frame_only", "inner_frame_fit2",
-                "inner_frame_snap", "inner_frame_keep_cross",
-                "end_frame_refit", "jiazhu_keep_residue", "jiazhu_tail_whole", "jiazhu_empty_half", "rebinarize", "scratch_empty", "partition_head_keep")
+_DROP_IF_OFF = ("frame_line_max_off", "bracket_vline_cut", "inner_frame_only", "inner_frame_local", "inner_frame_keep_cross", "end_frame_refit", "inner_frame_cut", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile", "rebinarize")
+#: 2026-12-21 改缺省开的几项：**开着**不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数时不会落回缺省开。
+_DROP_IF_ON = ("frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules",
+               "inner_frame_fit2", "inner_frame_snap", "jiazhu_keep_residue", "jiazhu_tail_whole",
+               "jiazhu_empty_half", "scratch_empty", "partition_head_keep")
 #: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
 _DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row", "manual_ink_fit",
                         "frame_band_dense", "frame_line_tail_all", "own_ink_trim", "blank_frame_keep")
@@ -769,6 +770,7 @@ def frame_band_placeholder(cells) -> tuple[list, set[int]]:
 class CellShrinkParams(BaseModel):
     strategy: str = "component_owner"     # | padding_box
     padding_ratio: float = 0.08          # 紧框收好后四周外扩 这个比例×格高（字块留边）
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：改 2e 读到的 char_patch 像素（二值化），下游识别读这个像素；CV0 read-3a 对比有进有退，不是纯修复，不缺省开。**
     rebinarize: bool = False
     """（2026-12-09，缺省关）2e 读列图时先二值化（<128 记 0、其余 255，已两值的不变）：字块 `char_patch` 全是 0／255，
     没有灰边。只动 2e 读到的图，2d 之前仍读灰度（boundary_net 等按灰度训练，整条链二值会让个别格的折线缝丢，见 NOTES）。
@@ -797,30 +799,30 @@ class CellShrinkParams(BaseModel):
     写本（史記文淵閣本）列尾几列的字脚、列首几列的字头常落在差不多同一高度，线位统计把它们当成第二、三道框线
     （02 册 67 页：离下框 66、88 行各认出一道），列尾「為」的四点、「集」的木字底被当框线抹掉。
     这本书真框线都贴着版框（离框 2 行），设 0.3 就只留真线。列端格剥框线（`strip_frame_line`）也只认这么近的线。"""
-    jiazhu_end_halves: bool = False
-    """列首／列尾的雙行小注格剥框渣、曲线切边时左右两半各算（extractor 同名开关）。缺省关＝整格算（刻本旧行为）。
+    jiazhu_end_halves: bool = True
+    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。列首／列尾的雙行小注格剥框渣、曲线切边时左右两半各算（extractor 同名开关）。缺省关＝整格算（刻本旧行为）。
     写本列尾小注两个小字各有字身，整格只认最大连通体，另一半字与之分离的下半截被当框渣抹掉。"""
-    jiazhu_strip_rules: bool = False
-    """列首／列尾的雙行小注格也剥版框横线（extractor `jiazhu_rules`）。缺省关＝旧行为（刻本）：量得出两行之间缝的
+    jiazhu_strip_rules: bool = True
+    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。列首／列尾的雙行小注格也剥版框横线（extractor `jiazhu_rules`）。缺省关＝旧行为（刻本）：量得出两行之间缝的
     夹注格不剥横框线（两行小字横画并排连成满宽，会被当线）。开（写本）：照剥，但只认离版框 0.12 格高以内的线
     （`FRAME_LINE_JZ_REACH`；并排的横画离框总有一段）；侧边竖条挪到剥完横框之后剥，列首拐角的竖框才剥得掉
     （史記列首半格顶上框线、外侧竖框留着，SJ r5）。"""
 
-    jiazhu_keep_residue: bool = False
-    """列中（非首尾）的雙行小注格不跑「界行残条」剥离（extractor `strip_rule_residue`；缺省关＝旧行为）。列首尾小注格仍剥
+    jiazhu_keep_residue: bool = True
+    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。列中（非首尾）的雙行小注格不跑「界行残条」剥离（extractor `strip_rule_residue`；缺省关＝旧行为）。列首尾小注格仍剥
     （汉书 02:159:7、26:57:5 列首 a 半格，不剥会带框渣）。起因：史記 28:38:8:15a「則」，
     右偏旁「刂」是离「貝」8px 的一道短竖（高 0.23 格高、墨 139px），在半格里是最外侧窄跨段，被当磨损界行残条整段抹白，
     字框只剩左半「貝」。夹注格的字本来就小，偏旁常与字身分离；界行残条另有 `strip_side_rule` 等管。"""
-    jiazhu_tail_whole: bool = False
-    """段尾单字的雙行小注格（左行是空的）拆 a/b 时，跨中缝的连通体整块归右行，不论少的一侧占多少、伸多深（extractor `jiazhu_tail_whole`）。
+    jiazhu_tail_whole: bool = True
+    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。段尾单字的雙行小注格（左行是空的）拆 a/b 时，跨中缝的连通体整块归右行，不论少的一侧占多少、伸多深（extractor `jiazhu_tail_whole`）。
     缺省关＝旧行为：少的一侧伸过缝深时照缝切。起因：史記 15:105:4:14a「色」是写在右行的段尾单字、字身宽出右行半格，
     左边 20% 伸过缝被切在框外；左行本来就空，没有「另一行的字被吞进来」的风险。"""
-    jiazhu_empty_half: bool = False
-    """Step3 认下的雙行夹注格（`jiazhu_subs`），所发的半边墨都不够（<30 像素）时，照 Step3 的半边号发空格（cell_type=empty），
+    jiazhu_empty_half: bool = True
+    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。Step3 认下的雙行夹注格（`jiazhu_subs`），所发的半边墨都不够（<30 像素）时，照 Step3 的半边号发空格（cell_type=empty），
     不再留整格实例。缺省关＝旧行为：两半都没墨→整格实例原样留着，号是不带 a/b 的「13」，而 Step3 的格叫「13a」，
     字格身份账按 Step3 入账，land 按「13」查就报 UidMissing（后汉书册31 p9 c4 slot13，12-13）。"""
-    frame_line_grow: bool = False
-    """列端格剥版框横线时，线行段往上下连着长：覆盖够、跨度不够满宽的毛边行也算线（extractor.strip_frame_line
+    frame_line_grow: bool = True
+    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。列端格剥版框横线时，线行段往上下连着长：覆盖够、跨度不够满宽的毛边行也算线（extractor.strip_frame_line
     `grow`）。缺省关＝旧行为。开（全唐文嘉慶本）：版框粗到 20 行，只有中间几行跨度满宽，毛边当「线外有墨」，
     第 1 列、列首、列尾格的字块整条带着框线，库首选认歪（功→可、明→所；Sheldon 11-03 标 9 格）。"""
 
@@ -836,6 +838,7 @@ class CellShrinkParams(BaseModel):
     字块挂着一小截框线（所、祖、八、父的撇脚）。整页外粗框拟得稳，内线与它平行，几十段虚线一起投票定线位和线厚。
     抬头列不抹上框（字本来就写在框外）。本页拟不出可信的线就不动。"""
 
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：全唐文 053 单开该项：首格 146:7 框下沿多伸 19px 把一粒墨点带进字框（逐格 1 倍原图核过，真变坏，见 ai-team CV2.tsv 备注）；殿本（刻本）、写本文渊阁组层已开且有益，别的书按书层。**
     inner_frame_only: bool = False
     """（跟 inner_frame_cut 一起开）整页拟出内框细线的那一边，列端格不再逐格找框线行剥（extractor strip_frame_line），
     框渣剥离（strip_frame_debris）只剥贴着线（字侧边沿 DEBRIS_LINE_REACH 格高以内）的碎块：线已经抹掉了，
@@ -843,6 +846,7 @@ class CellShrinkParams(BaseModel):
     （列尾「無」的灬、「李」「本」「講」的脚，列首「三」的上横；开 inner_frame_cut 前后都有）。
     缺省关＝旧行为。A22，2026-11-05。"""
 
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：全唐文 cut-2e-frame（053）单开该项对同代码全关基线变坏 2 格（053:28:1、053:94:1 列尾，原因未细查）；写本（史記、汉书）有益，文渊阁组层已开，刻本全唐文不适用。**
     inner_frame_keep_cross: bool = False
     """（跟 inner_frame_cut 一起开）抹内框细线时，从字那边连下来、穿过线的笔画留着：线带里某一列上方
     INNER_CROSS_RUN 行起就是成段的墨（笔画压线而来），这一列的墨一直留到这段墨断开为止，不抹。写本字脚常压在内框细线上，
@@ -852,16 +856,19 @@ class CellShrinkParams(BaseModel):
     """（inner_frame_keep_cross 开时才用、才进 dump）连成一段的压线列最宽占列宽这么多才留。竖画、点、钩压线是窄的；
     字底一横（「曰」「門」）平躺在线上，整段都连着墨，留下来就是字宽一截线，字块往下伸到线底、读错
     （史記 03:215:8:21「曰」→「里」，SJ 第 13 轮）。0 或负＝不限宽（#1139 的旧行为）。"""
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：与 `inner_frame_clip_pad` 同类的裁外扩：会把压线笔画连墨一起裁掉（史記 42 iou90 0.9706→0.9412）；两个都有反例，不通用。**
     inner_frame_cross_stop: bool = False
     """（跟 inner_frame_keep_cross 一起开）压线笔画只留到**本处线的字侧上沿**，线带里那一截不留（`_local_line_edge`：
     取压线段两侧不压线的像素列上量出的线沿）。旧行为是笔画连同它压着的那一截线一起留到墨断开，紧框就往下伸到线底、框里带进内细框线
     （汉书 02:121:4:21「罰」、02:146:7:21「軍」、02:82:7:21b「師」，Sheldon 11-28 第四版 2e 审页判错；CV2）。
     缺省关＝旧行为，不进 dump。"""
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：A/B 殿本 cut-2e-frame 变坏（iou90 0.8→0.72，01:32:2:tail:21 变成碎块）；对写本（史記、汉书）有益——所以放在文渊阁组层（已开），刻本（殿本）不适用：刻本内框线细而紧贴字脚，裁 padding 会裁到字。**
     inner_frame_clip_pad: bool = False
     """（跟 inner_frame_cut 一起开）紧框外扩（padding）不越过内框线，但**只裁 padding、不裁墨**：下框线抹白起点以下、上框线抹白终点以上的
     部分裁掉，裁到字块自己最外一行墨为止（压线笔画留着的墨不裁）。inner_frame_cross_stop 的「裁外扩」一半会把压线笔画脚连墨一起裁掉
     （史記 42 11 格列首尾笔画脚被裁 6–14px，iou90 0.9706→0.9412），汉书那 2 格好转（02:118:4、02:157:8 列尾）本来只是 padding 伸进线带。
     缺省关＝旧行为，不进 dump。"""
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：全唐文 cut-2e-frame（053）单开该项变坏 2 格（053:75:2 列首、053:99:4 列尾）；它本为全唐文 006:121:1 内线波浪起伏而设（S4），该 bench 只覆盖 053；原因未细查，文渊阁组层已开，别的书按书层开。**
     inner_frame_local: bool = False
     """（跟 inner_frame_cut 一起开）整页拟出的内线再逐小段贴到本段的真线上（seg.frame_line.localize_inner_line）：
     外框在页边拐弯、内线波浪起伏时二次曲线跟不上，线心落到外框上沿、内线整段漏抹（全唐文 006:121:1:22「上」挂线，S4）。
@@ -872,13 +879,13 @@ class CellShrinkParams(BaseModel):
     （seg.frame_line._profile_inner；A22-2，2026-11-05）。殿本新图 10 册下框约两成页（1710 页里 362 页）内线
     磨成点线拟不出，列尾字块整页挂着框线（列端评测集 frame-end-crop 剩下 16 格列尾带框里 10 格是这类）。
     2026-11-06 起与 inner_frame_cut 一起缺省开；关＝旧行为；小段法拟得出的页不变。"""
-    inner_frame_fit2: bool = False
-    """（跟 inner_frame_profile 一起开才有用；只下框）整宽法也拟不出内线的页再试一次：线厚上限放到 0.11 格高、
+    inner_frame_fit2: bool = True
+    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。（跟 inner_frame_profile 一起开才有用；只下框）整宽法也拟不出内线的页再试一次：线厚上限放到 0.11 格高、
     线位以上几乎整段是墨的像素列（界行、竖画）先剔掉再量（seg.frame_line `profile_fit2`）。殿本新图有的页内线
     印得粗（8–12 行，超过细线上限 7 行），有的磨成点线（峰只有 0.1–0.2，界行和字脚垫的底子就有 0.1），整页拟不出、
     列尾字块挂框线（vol95 下框 220 页里 38 页，补回 16 页；A22，Sheldon 11-08 定修）。缺省关＝旧行为。"""
-    inner_frame_snap: bool = False
-    """（跟 inner_frame_cut 一起开）抹内线时沿线的形状往字那边再找线的残边行（在线有墨的像素列上 ≥0.6 也有墨，
+    inner_frame_snap: bool = True
+    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。（跟 inner_frame_cut 一起开）抹内线时沿线的形状往字那边再找线的残边行（在线有墨的像素列上 ≥0.6 也有墨，
     最多 SNAP_REACH 格高；虚线按线自己的虚段比），连着的一起抹（`_snap_rows`）。整页拟的线到单列差几行、线又比中位数厚时，抹白起点
     落在线中间，上半截贴着字脚留下（vol95 p108「前」、p202「著」，vol88 p171、p118）。字脚只占线的一小段；字底一横压线时连着的墨超过补抹上限，一行不补。
     缺省关＝旧行为。"""
@@ -900,12 +907,12 @@ class CellShrinkParams(BaseModel):
     """一整团实心墨（墨点、污渍）的格记空，旗 `ink_blob`（extractor `is_ink_blob`，见 `INK_BLOB_*`）。缺省关＝旧行为。
     开（全唐文 S6）：011:68:1:14 是夹在空格里的一团墨，列端渣格闸够不着，被当字（2026-11-05）。"""
 
-    partition_head_keep: bool = False
-    """单字高的连通体只有头上一小截（≤0.25 格高）被格线切进上格、八成以上在下格时，整块归下格（extractor `HEAD_KEEP_*`）。
+    partition_head_keep: bool = True
+    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。单字高的连通体只有头上一小截（≤0.25 格高）被格线切进上格、八成以上在下格时，整块归下格（extractor `HEAD_KEEP_*`）。
     缺省关（关着不进 dump）；康熙字典殿本书层写 `partition_head_keep: true` 开（2026-12-09 第3册 37:2「唐」头被切进书名框上沿格）。"""
 
-    scratch_empty: bool = False
-    """夹注半格里只剩一道细长竖条（划痕、书名框竖线：墨最粗处<0.055 格高且高宽比≥3），或單行小注整格里只有书名框上沿（细、扁、
+    scratch_empty: bool = True
+    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。夹注半格里只剩一道细长竖条（划痕、书名框竖线：墨最粗处<0.055 格高且高宽比≥3），或單行小注整格里只有书名框上沿（细、扁、
     撑满整格）的，记空、旗 `scratch_only`（extractor `SCRATCH_*`／`BAR_*`；「一」「二」「○」不算，第3册 KX A/B 校准）。
     缺省关（关着不进 dump，各书产物不过期）；康熙字典殿本书层写 `scratch_empty: true` 开（2026-12-09 第3册 74:2 格4a：
     纸面刮痕斜穿半格，被当字进待审、认成「卜」）。"""
@@ -932,6 +939,7 @@ class CellShrinkParams(BaseModel):
     网格框，外扩的 padding 带进上下邻字，图块认错（08:124:5 连续 7 字、04:122:1、10:2:6；SJ 11-10 报）。
     2026-12-03 起缺省开（只作用于人钉定框列，其它列不动；史記、全唐文、脉经、朱楓林集、汉书 A/B 变坏 0）；书层写 `manual_ink_fit: false` 关，关时不进参数哈希。"""
 
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：全唐文 cut-2e-frame（053）变坏 1 格（053:146:4 列首，好转 1）、史記有 3 格吞墨点的反例；只对殿本（刻本，字脚被 2a 削框连带削掉）有益，留殿本／朱楓林集书层。**
     end_frame_refit: bool = False
     """列首／列尾字框在原图上贴内框线重收（`_apply_end_refit`→`refit_end_box`，CV2 11-30）。缺省关＝旧行为。
     开（殿本）：从字那一端往外找内框线，字脚被 2a 削框连带削掉的补回（「儲」「幾」「尾」「書」）、字与线之间有空行而外扩框压过线的
@@ -987,6 +995,7 @@ class CellShrinkParams(BaseModel):
     `ink_speck`（墨点：墨量 < speck_ink×参考字宽²且宽高比 < speck_aspect，扁的「一」不中）。参考字宽 `char_w`（px）不写就取本页正文字框宽中位数。
     只打旗、不改框与字块。缺省 None＝关，不进 dump。判据与阈值见 `InkMarkParams`、`ink_mark_flags`。"""
 
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只康熙字典（殿本）有〔〕书名框；别的书没有这种长竖边，开了也无用，反而让每页 `_extract_column` 多读一次 column_windows（free／现代套书没有这个产物）。放康熙字典书层（已开）。**
     bracket_vline_cut: bool = False
     """书名框长竖边切格前抹白（extractor `bracket_vline_mask`，KX 12-08）。缺省关＝旧行为。开（殿本康熙字典）：
     引书名〔廣韻〕〔宋史高宗紀〕套细线框，竖边跨 2–4 字、夹在两行小注之间，切完落在 a 格左缘／b 格右缘
@@ -1018,6 +1027,9 @@ class CellShrinkParams(BaseModel):
                     d[k] = False               # 普通 dump 写 false 不写 null：null 叠配置时是删键、会落回缺省开
         for k in _DROP_IF_OFF:
             if not getattr(self, k):
+                d.pop(k, None)
+        for k in _DROP_IF_ON:
+            if getattr(self, k):
                 d.pop(k, None)
         if hashing:
             for k in _DROP_IF_OFF_HASHING:

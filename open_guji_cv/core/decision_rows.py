@@ -484,7 +484,7 @@ def _event_u(e: dict):
 
 def _stamp_follows_u(canon: str, cells) -> bool:
     """u 现行版恰落在另一格、且本册 yaml 写了 `source_rev`（殿本）：补锚（`_stamp_web_rev`）会让这票跟着 u 走到现格，折叠不拦它、交给补锚；
-    没写 `source_rev` 的册（脉经、康熙、汉书…）没有补锚，票会留在旧格号上，所以照旧不认名。"""
+    没写 `source_rev` 的册（脉经、康熙、汉书…）没有补锚，票会留在旧格号上，所以照旧不认名。（CV4 cv4-patch-anchor-1222 同款，CV0 摘回 dev）"""
     if not cells or len(cells) != 1:
         return False
     from .event_files import _book_revs

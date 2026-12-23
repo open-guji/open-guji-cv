@@ -179,6 +179,7 @@ def _is_alt_col_id(cid: str, cols) -> bool:
 
 
 from pathlib import Path  # noqa: E402
+from ..clustering.col_order import sort_cols  # noqa: E402
 
 
 class _Layered:
@@ -448,7 +449,7 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
     from ..groups.context import WIDTH
     from ..utils.jiazhu_order import sort_by_reading
     store = store if store is not None else _vis_cache().store_
-    seq = [r for c in sorted(out, key=lambda c: c.col) for r in sort_by_reading(c.chars)
+    seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
            if not (r.doubts and "excluded" in r.doubts)]
     todo, adm = [], []
     for i, r in enumerate(seq):
@@ -751,7 +752,7 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
     if p.fold_ruling_first or no_ref:
         from ..groups.context import WIDTH
         from ..utils.jiazhu_order import sort_by_reading
-        seq = [r for c in sorted(out, key=lambda c: c.col) for r in sort_by_reading(c.chars)
+        seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
                if not (r.doubts and "excluded" in r.doubts)]
         wins = {r.id: (_clf_ctx(seq, amap, i, -1, WIDTH), _clf_ctx(seq, amap, i, 1, WIDTH)) for i, r in enumerate(seq)}
         store = store if store is not None else _vis_cache().store_
@@ -1070,7 +1071,7 @@ def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int =
     from ..groups.registry import FLOW_GROUPS as GROUPS
     from ..utils.jiazhu_order import sort_by_reading
     # 读序展平，剔除排除名单格（与建 L2 表的 `research/m7/ctx/l2_make_book.py` 同一取法，表键才对得上）
-    seq = [r for c in sorted(out, key=lambda c: c.col) for r in sort_by_reading(c.chars)
+    seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
            if not (r.doubts and "excluded" in r.doubts)]
     # 2026-10-31（A24 查 ctx_l2 没挂上）：本进程记一次文意各层的挂载情况（L2 小头、L3 在线、密钥有无），
     # 日志里一眼看得出 L2 小头／L3 在线有没有进来
@@ -1184,67 +1185,102 @@ def _human_relabeled_at(db_path: str) -> dict[str, str]:
     return out
 
 
-@lru_cache(maxsize=4)
-def _human_shapes(db_path: str) -> dict[str, str]:
-    """字形库里人裁过的位 → 人裁的**字形**。`{裸 id: shape}`（去掉 v2: 前缀）。
+def _lib_key_parts(key: str):
+    """`册:页:列:格[子列]` → (册, 页, 列, 格, 子列)；认不出 None（子列口径走 utils.cellkey）。"""
+    head, _, tail = key.rpartition(":")
+    parts = head.split(":")
+    sp = _cellkey.split_slot(tail)
+    if sp is None or len(parts) < 3 or not (parts[-1].lstrip("-").isdigit() and parts[-2].isdigit()):
+        return None
+    return ":".join(parts[:-2]), int(parts[-2]), int(parts[-1]), sp[0], sp[1]
 
-    取 `provenance='human'` 的 admissions，字形从 glyphs 经 exemplars 取——
-    `admissions.char` 存的是**释读**，己/已/巳 那三个字它与字形会分岔，
-    拿它当字形会把「刻 巳 读 已」写成「刻 已」（09-06 那批 62 条脏数据就是这么来的）。
 
-    ## ⚠️ 人裁会**过期**：切分改了，这一格就不是当初看的那一格
+def _lib_cell_sims(ctx, page: int, db_path: str, shapes: dict, origin: dict) -> dict[str, float]:
+    """字形库人裁刻例 vs 现格：本页每个库人裁位，库里存的那张图 与 现格字块 的 elastic 相似度。`{现格号: sim}`。
 
-    「人裁一票定案」的前提是那一格没变。2026-09-08~11 那几批裁完之后 Step2/Step3 改过多轮
-    （去框、候选池、U-Net 裁判），格重新分了、slot 号整体偏移，旧裁决就钉在了错误的格上：
-    p75 列1 实测人裁 slot4=用 / 9=自 / 12=已，而重切后这三格的图是 互 / 左 / 言（逐格看图核对过，
-    与整理本一致）。一旦钉住，`human` 压过库匹配与上下文，**整段跟着错**，且没有任何报错。
-
-    vol02 全书查出 61 条这种「与列内上一位重字」的人裁位，撤掉其中与整理本不一致的 56 条后，
-    全书一致率 97.43% → 97.61%、`sub.other` 335 → 288。撤法是把 `provenance` 改成
-    `human_stale_<日期>`（不删账，本函数只认 `'human'`）。
-
-    **这是个反复会犯的坑**：只要切分再改一次，现有人裁就可能再过期一批。检测签名见
-    `scripts/check_stale_human.py`（人裁位与上一位重字 → 疑似错位），跑批后应该定期跑一次。
-
-    ## ⚠️ 只认 `v2:` 前缀，v1 的记录一条都不能要
-
-    库里 1,925 条人裁有 **1,021 条是 v1 的 id**（`book:page:col:idx`，idx 从 0、含
-    margin 格），与 v2 的 `book:page:col:slot`（slot 从 1）**长得一模一样但指的不是
-    同一格**——这正是 `glyphdb_admit` 当初给 v2 加前缀要隔离的东西
-    （见该消费者 docstring「v2 的 id 必须加前缀，否则会污染 15332 条已有记录」）。
-    第一版这里去掉前缀后不加区分地收，vol01 判据 A 当场从 100% 掉到 94.70%：
-    `vol01:4:1:10` 判「編」而金标「三」，整列错开。
-    """
+    （CV4 2026-12-22，殿本01:87:5:2 閶／八、史記03 164/39/94 页 9 格）库里按「格号」存的人裁刻例，重切后格号可能指到别的字——
+    库里还是旧图旧标，却被当成这一格的人裁一票定案。判「是不是同一格」要拿图比：库里那张图（instances.patch_png）
+    对现格字块（char_patch）。任一侧读不到图（缺字块、库里没图、格号不合形）就不报，调用方当「查不了、照旧」。
+    相似度口径同 `feedback.bindings._similar`（normalize_patch ＋ verify_pair_elastic.f1）。"""
     import sqlite3
-    from pathlib import Path
 
-    from ..feedback.mojibake import is_legal_shape
-    if not Path(db_path).exists():
+    import cv2
+    import numpy as np
+
+    from ..clustering.normalize import normalize_patch
+    from ..clustering.verify import verify_pair_elastic
+    _SC = _C
+
+    todo: list[tuple[str, str, int, str, str]] = []
+    for nk in shapes:
+        kp = _lib_key_parts(nk)
+        if kp is None or kp[1] != page or kp[0] != str(ctx.book.id):
+            continue                         # 别册的刻例（借库、同工作区别的册）本册不用，不核
+        todo.append((nk, origin.get(nk, nk), kp[2], kp[3], kp[4]))
+    if not todo:
         return {}
     try:
         conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     except sqlite3.Error:
         return {}
+    out: dict[str, float] = {}
     try:
-        from ..clustering.glyph_fp import HUMAN_SQL      # 与 human_fingerprint 同一条查询
-        rows = conn.execute(HUMAN_SQL).fetchall()
-    except sqlite3.Error:
-        return {}
+        for nk, ok_, col, slot, sub in todo:
+            try:
+                row = conn.execute("SELECT patch_png FROM instances WHERE instance_id IN (?, ?)", (f"v2:{ok_}", ok_)).fetchone()
+            except sqlite3.Error:
+                return out
+            if not row or not row[0]:
+                continue
+            try:
+                cur = _SC._page_patch(ctx, page, col, slot, sub)
+            except Exception:                        # noqa: BLE001 —— 缺字块／读不出：查不了
+                continue
+            old = cv2.imdecode(np.frombuffer(row[0], np.uint8), cv2.IMREAD_GRAYSCALE)
+            if old is None or cur is None:
+                continue
+            if cur.ndim == 3:
+                cur = cv2.cvtColor(cur, cv2.COLOR_BGR2GRAY)
+            try:
+                out[nk] = float(verify_pair_elastic(normalize_patch(cur), normalize_patch(old)).f1)
+            except Exception:                        # noqa: BLE001
+                continue
     finally:
         conn.close()
-    # 字形字段合法性校验（2026-09-27，H 道乱码普查）：`glyphdb_admit` 写入口自
-    # `b162e64` 起已经挡乱码（单字校验），但这道闸是那次改动之后才加的——库里
-    # 可能留着更早年代写进去的坏数据（这里同样只挡、不吞：跳过并记 warning，
-    # 不让老坏数据悄悄消失）。见 `feedback/mojibake.py`。
-    out: dict[str, str] = {}
-    for iid, ch in rows:
-        if not ch:
-            continue
-        if not is_legal_shape(ch):
-            _log.warning("_human_shapes: %s 字形字段不合法，跳过：%r", iid, ch)
-            continue
-        out[iid[3:]] = ch
     return out
+
+
+#: 库人裁刻例的来路批次名前缀：机器规则改标（`selfcheck-1128:auto_rule` 等）事后被回填成 level=human，并不是人逐条点的；不算「同格再裁一次」
+_MACHINE_LIB_BATCHES = ("selfcheck-", "H-auto-")
+
+
+@lru_cache(maxsize=4)
+def _human_machine_rule_ids(db_path: str) -> frozenset[str]:
+    """字形库 provenance=human 的刻例里，来路是机器规则改标（admissions.evidence.batch 以 `selfcheck-`／`H-auto-` 开头）的 → {裸 id}（去 v2:）。
+    （CV4 2026-12-22，全唐文104:50:1:21：用户 11-17 看图改标 訏→訝 是真人裁；`selfcheck-1128:auto_rule` 那批是机器规则、只是回填成 human。）"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not Path(db_path).exists():
+        return frozenset()
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return frozenset()
+    out: set[str] = set()
+    try:
+        for iid, ev in conn.execute("SELECT instance_id, evidence FROM admissions WHERE provenance='human' AND evidence LIKE '%batch%'"):
+            try:
+                b = str((json.loads(ev) or {}).get("batch") or "")
+            except (ValueError, TypeError):
+                continue
+            if b.startswith(_MACHINE_LIB_BATCHES):
+                out.add(iid[3:] if iid.startswith("v2:") else iid)
+    except sqlite3.Error:
+        return frozenset()
+    finally:
+        conn.close()
+    return frozenset(out)
 
 
 @lru_cache(maxsize=4)
@@ -1348,4 +1384,98 @@ def revoked_event_cells(book: str, revoked, log=None) -> dict[str, dict]:
     if mk is not None:
         _REV_EV_MEMO.clear()
         _REV_EV_MEMO[mk] = out
+    return out
+
+
+@lru_cache(maxsize=4)
+def _human_lib_ts(db_path: str) -> dict[str, str]:
+    """字形库 provenance=human 刻例的「人裁时刻」：`{裸 id: 'YYYY-MM-DDTHH:MM:SS'}`。取 admissions.evidence.ts（点选／事件时刻），没有就取 admitted_at（入库时刻；批量回库时只是回库时刻，
+    调用方只在「真人批次」上用它定先后）。"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, str] = {}
+    try:
+        for iid, ev, at in conn.execute("SELECT instance_id, evidence, admitted_at FROM admissions WHERE provenance='human'"):
+            ts = ""
+            try:
+                ts = str((json.loads(ev) or {}).get("ts") or "") if ev else ""
+            except (ValueError, TypeError):
+                ts = ""
+            ts = (ts or str(at or ""))[:19]
+            if ts:
+                out[iid[3:] if iid.startswith("v2:") else iid] = ts
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    return out
+
+
+@lru_cache(maxsize=4)
+def _human_shapes(db_path: str) -> dict[str, str]:
+    """字形库里人裁过的位 → 人裁的**字形**。`{裸 id: shape}`（去掉 v2: 前缀）。
+
+    取 `provenance='human'` 的 admissions，字形从 glyphs 经 exemplars 取——
+    `admissions.char` 存的是**释读**，己/已/巳 那三个字它与字形会分岔，
+    拿它当字形会把「刻 巳 读 已」写成「刻 已」（09-06 那批 62 条脏数据就是这么来的）。
+
+    ## ⚠️ 人裁会**过期**：切分改了，这一格就不是当初看的那一格
+
+    「人裁一票定案」的前提是那一格没变。2026-09-08~11 那几批裁完之后 Step2/Step3 改过多轮
+    （去框、候选池、U-Net 裁判），格重新分了、slot 号整体偏移，旧裁决就钉在了错误的格上：
+    p75 列1 实测人裁 slot4=用 / 9=自 / 12=已，而重切后这三格的图是 互 / 左 / 言（逐格看图核对过，
+    与整理本一致）。一旦钉住，`human` 压过库匹配与上下文，**整段跟着错**，且没有任何报错。
+
+    vol02 全书查出 61 条这种「与列内上一位重字」的人裁位，撤掉其中与整理本不一致的 56 条后，
+    全书一致率 97.43% → 97.61%、`sub.other` 335 → 288。撤法是把 `provenance` 改成
+    `human_stale_<日期>`（不删账，本函数只认 `'human'`）。
+
+    **这是个反复会犯的坑**：只要切分再改一次，现有人裁就可能再过期一批。检测签名见
+    `scripts/check_stale_human.py`（人裁位与上一位重字 → 疑似错位），跑批后应该定期跑一次。
+
+    ## ⚠️ 只认 `v2:` 前缀，v1 的记录一条都不能要
+
+    库里 1,925 条人裁有 **1,021 条是 v1 的 id**（`book:page:col:idx`，idx 从 0、含
+    margin 格），与 v2 的 `book:page:col:slot`（slot 从 1）**长得一模一样但指的不是
+    同一格**——这正是 `glyphdb_admit` 当初给 v2 加前缀要隔离的东西
+    （见该消费者 docstring「v2 的 id 必须加前缀，否则会污染 15332 条已有记录」）。
+    第一版这里去掉前缀后不加区分地收，vol01 判据 A 当场从 100% 掉到 94.70%：
+    `vol01:4:1:10` 判「編」而金标「三」，整列错开。
+    """
+    import sqlite3
+    from pathlib import Path
+
+    from ..feedback.mojibake import is_legal_shape
+    if not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    try:
+        from ..clustering.glyph_fp import HUMAN_SQL      # 与 human_fingerprint 同一条查询
+        rows = conn.execute(HUMAN_SQL).fetchall()
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    # 字形字段合法性校验（2026-09-27，H 道乱码普查）：`glyphdb_admit` 写入口自
+    # `b162e64` 起已经挡乱码（单字校验），但这道闸是那次改动之后才加的——库里
+    # 可能留着更早年代写进去的坏数据（这里同样只挡、不吞：跳过并记 warning，
+    # 不让老坏数据悄悄消失）。见 `feedback/mojibake.py`。
+    out: dict[str, str] = {}
+    for iid, ch in rows:
+        if not ch:
+            continue
+        if not is_legal_shape(ch):
+            _log.warning("_human_shapes: %s 字形字段不合法，跳过：%r", iid, ch)
+            continue
+        out[iid[3:]] = ch
     return out

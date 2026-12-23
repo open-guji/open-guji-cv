@@ -28,7 +28,7 @@ from ..impl.keben.row_boundaries import estimate_shared_period, row_ink_projecti
 from ..products.kinds.border_detect_gate import BorderDetectGateManifest
 from ..products.kinds.columns import PageWindows
 from ..products.kinds.gate import GateColumn, GateManifest
-from ..seg.col_kind import fishtail_peak, guess_col_kinds, has_fishtail_peak, FISHTAIL_DEBAR, FISHTAIL_DENSITY, FISHTAIL_MARGIN_MID
+from ..seg.col_kind import fishtail_peak, guess_col_kinds, label_strip, has_fishtail_peak, FISHTAIL_DEBAR, FISHTAIL_DENSITY, FISHTAIL_MARGIN_MID
 from ..seg.profile import trim_dash_ends
 from ._colview import merged_windows
 
@@ -140,7 +140,17 @@ class ColumnGeometryParams(BaseModel):
     #: **版心兜底放宽两路**（CV1 12-20，GM1-B 抽查「版心当末列」：新唐书 12:164 版心鱼尾淡、三国志 03:135/151/167/197 版心被格网拉成整宽列；`col_kind_guess` 的附加判据）：
     #: ①窄边（≤0.85 倍）列鱼尾放宽到峰≥0.72 且比同页正文列高 ≥0.20；②贴边列宽 0.85–1.5 倍时也问鱼尾（峰≥0.93 且高 ≥0.25）。两路量峰前先抹掉贯通粗竖条。
     #: 缺省关——密墨本（全上古文 007，贴边正文列峰 0.9–1.0、旁带粗版框条）会误中，12-20 SGW 报 94 列整列被丢；文渊阁套书缺省写开（三国志、新唐书、汉书 0 误报）。关着不进参数 dump，产物与加入前逐字节同。
+    col_kind_relax_narrow: bool = False
+    """版心兜底窄边**宽松路**（窄边列鱼尾峰 ≥0.72 且比同页正文列中位高 ≥0.20；新唐书 12:164 淡鱼尾版心峰 0.79 vs 正文 0.55，差 0.24）。**缺省关**（2026-12-21 CV1）：
+    全上古文 007:43、007:145 的真正文窄边列（大字／粗笔画）峰 0.86／0.92 vs 同页正文中位 0.64／0.70，差 0.22，与新唐书真版心差 0.24 分不开（真版心 007:35 差 0.36），
+    开了会整列 cells=0 误杀正文列。要认淡鱼尾窄版心的书（新唐书）放套书层写 true。`col_kind_relax`（整宽路）不受影响。缺省关、不进参数 dump。"""
     col_kind_relax: bool = False
+    """版心兜底**整宽路**：贴边列宽 0.85–1.5 倍时也问鱼尾。**缺省关**（2026-12-22 CV2，12-21 曾改缺省开）：朱楓林集 01:76:1（列宽 1.12 倍、「之至謹奉箋稱賀以聞」9 字真正文）
+    被判成版心、整列 0 格且不出旗；此前全上古文 007 也误杀过 94 列。整列丢字比多切一列版心严重。要认整宽版心的书（三国志 03）放书层写 true。"""
+    #: **版心条当列**（CV1 12-23，`seg/col_kind.label_strip`）：最外两个列位（每侧）的列图里是贯通粗黑条＋一小段页码小字、无正文，认成版心（拒因 `non_body_column`），
+    #: 不再切成「弹性 DP 无解」或把页码小字当字切。**缺省关**（2026-12-23 CV2/CV0 要求：有黑口条的非全上古文册还没验，待补验再定；曾 faeff6517 缺省开，当日改回）。已验：全上古文 023 十列（p15/33/35/51/123/125/141/147/149/153）、001 两列（p137/175）
+    #: 无解→版心条，023 的有黑口条真正文列（p23:1、28:13、22:5、47:1、52:1）不动；脈經册 1 68 页、全唐文 002 前 60 页、全上古文 003 28 页 0 新增误中。要开写 `col_kind_strip: true`。
+    col_kind_strip: bool = False
     #: **页级 period 记账**（2026-12-01，CV2 Q8 线位敏感）：`{页: period}`，一般由 `scripts/period_hold.py` 从这册上一遍的
     #: `column_geometry` 产物出。本页自相关估值与记账值相差不超过 `period_hold_tol` 时沿用记账值（估值不同才打旗
     #: `period_hold`）；超过了说明这页真变了（换图源、版框认到别处），用估值并打旗 `period_hold_off`。记账值照样过
@@ -177,8 +187,12 @@ class ColumnGeometryParams(BaseModel):
             if not self.col_kind_guess:
                 d.pop("col_kind_guess", None)
                 d.pop("col_kind_route", None)
-            if not self.col_kind_relax:
+            if not self.col_kind_relax:                  # 2026-12-22 退回缺省关：关着不进 dump
                 d.pop("col_kind_relax", None)
+            if not self.col_kind_relax_narrow:
+                d.pop("col_kind_relax_narrow", None)
+            if not self.col_kind_strip:                  # 缺省关：关着不进 dump，产物同旧
+                d.pop("col_kind_strip", None)
             if not self.period_hold:
                 d.pop("period_hold", None)
                 d.pop("period_hold_tol", None)
@@ -281,7 +295,10 @@ class ColumnGeometryStep(Step):
         guessed: dict[int, str] = {}                   # 兜底认出的列 → 理由
         if p.col_kind_guess:
             li_w = {ln.col: float(ln.width) for ln in li.lines if ln.col is not None} if li is not None else {}
-            cand = [c for c in cols if c.col not in non_body]
+            # 人核钉成正文的列（`border_detect.col_kind_pages` 写 body）：版式事实，兜底不再猜它是版心／半列（缺省无钉＝逐位同）
+            pinned_body = {ln.col for ln in li.lines
+                           if ln.col is not None and ln.kind == "body" and any(str(f).startswith("col_kind_pinned") for f in (ln.flags or []))} if li is not None else set()
+            cand = [c for c in cols if c.col not in non_body and c.col not in pinned_body]
             by_col = {c.col: c for c in cols}
 
             peaks: dict[tuple[int, bool], float | None] = {}
@@ -298,8 +315,10 @@ class ColumnGeometryStep(Step):
                 return peaks[(col, debar)]
 
             def _fishtail(col: int, narrow: bool = False, mid: bool = False, band: bool = False) -> bool:
-                if (narrow or mid) and not p.col_kind_relax:
-                    narrow = mid = False                 # 放宽两路缺省关（col_kind_relax）：narrow 列照旧走严判据
+                if mid and not p.col_kind_relax:
+                    mid = False                          # 整宽路（col_kind_relax，缺省关）
+                if narrow and not p.col_kind_relax_narrow:
+                    narrow = False                       # 窄边宽松路（col_kind_relax_narrow，缺省关）：窄列照旧走严判据（0.80–0.85 档另加 0.25 门槛）
                 relaxed = narrow or mid                  # 放宽两路：先抹掉贯通粗竖条再量（贴边正文列旁的粗版框条不当鱼尾）
                 mine = _peak(col, relaxed)
                 if mine is None:
@@ -315,8 +334,17 @@ class ColumnGeometryStep(Step):
                     return bool(inner_all) and mine >= FISHTAIL_DENSITY and mine - float(np.median(inner_all)) >= FISHTAIL_MARGIN_MID
                 return has_fishtail_peak(mine, others, inner_all if narrow else [])
 
+            def _strip(col: int) -> bool:
+                c = by_col[col]
+                try:
+                    return label_strip(ctx.image("column_image", column_key(page, col)), c.border_top_in_column,
+                                       c.border_bottom_in_column, p.ink_threshold)
+                except Exception:
+                    return False
+
             for g in guess_col_kinds([c.col for c in cand],
-                                     [li_w.get(c.col, float(c.band[1] - c.band[0])) for c in cand], _fishtail, mid_ok=p.col_kind_relax):
+                                     [li_w.get(c.col, float(c.band[1] - c.band[0])) for c in cand], _fishtail, mid_ok=p.col_kind_relax,
+                                     strip=_strip if p.col_kind_strip else None):
                 if g.kind != "body":
                     guessed[g.col] = g.why
                     col_kinds[g.col] = (g.kind, "cut")

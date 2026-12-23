@@ -190,6 +190,8 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     quality_hold_heads,
     ALT_HOLD_DEFER,
     alt_hold_pass,
+    alt_noref_pass,
+    table_hold_pass,
     _speck_halves,
     _coord_dup_as_blank,
     _symbol_ref_blank_pass,
@@ -358,6 +360,7 @@ class SeedAdmitStep(Step):
         params=SeedAdmitParams,
         needs=("db",),
         code_deps=("open_guji_cv.steps.seed_admit_prep",   # 页准备（人裁／排除名单／各读表；2026-12-15 从本模块搬出，SPLITS 合回）
+                   "open_guji_cv.clustering.col_order",    # 读序排列（表格页列号 ≥100000；2026-12-22 CV4，SPLITS 合回 seed_admit_prep）
                    "open_guji_cv.steps.seed_admit_cell",   # 逐格准入（主循环体；2026-12-15 从本模块搬出，SPLITS 合回）
                    "open_guji_cv.steps.seed_admit_post",   # 主循环之后的四个后处理阶段（2026-12-15 从本模块搬出，SPLITS 合回）
                    "open_guji_cv.steps.seed_admit_params",   # 参数类与参数表（2026-11-23 从本模块搬出，SPLITS 合回）
@@ -374,7 +377,9 @@ class SeedAdmitStep(Step):
                    "open_guji_cv.steps.seed_admit_altcut",       # 备选切法挑列
                    "open_guji_cv.steps.seed_admit_reasons",      # 疑问码与护栏
                    "open_guji_cv.steps.seed_admit_page_params",  # 按页换参数
+                   "open_guji_cv.steps.admit_gate",              # 放行后置闸收敛（PATCH C，只搬不改；见模块头）
                    "open_guji_cv.steps.char_decide_reasons",     # 收尾直接写送审原因（P3a-2，判法搬自 manager reasons.py）
+                   "open_guji_cv.steps.glyph_signals",           # 放行账 lib 来源／字对类（char_decide_reasons.stamp_ledger 延迟引用；CV3 12-23 查出漏登）
                    "open_guji_cv.steps.decide",                  # 第四步公共读口（ref_of、_opt）
                    "open_guji_cv.clustering.seeding",
                    "open_guji_cv.clustering.variants",
@@ -447,6 +452,8 @@ class SeedAdmitStep(Step):
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         out = self._run_page_alt(ctx, page)
+        self._alt_noref(ctx, page, out[ADMIT_STEP_ACTIVE])
+        table_hold_pass(ctx, page, out[ADMIT_STEP_ACTIVE])         # 表格格（col≥100000）一律不放行；正文页无此列号，逐字节不变
         _recount(ctx, page, out[ADMIT_STEP_ACTIVE])
         # P3a-2（2026-11-28）收尾直接写送审原因与选形来源：只读本页产物、不改放行（见 char_decide_reasons 模块头）
         from .char_decide_reasons import stamp_page
@@ -455,6 +462,22 @@ class SeedAdmitStep(Step):
         except Exception as e:      # noqa: BLE001 —— 写不出原因不拦放行；留 None，manager 回退反推
             ctx.log(f"seed_admit p{page}: pending_reason 没写出（{type(e).__name__}: {e}）")
         return out
+
+    def _alt_noref(self, ctx: RunContext, page: int, res) -> None:
+        """备选列无对位字闸（`alt_noref_hold`，缺省开）：选定备选列里不看整理本的通道放的、备选对位在这一格没有字的格退回待审。"""
+        if not ctx.params_for(self).alt_noref_hold:
+            return
+        from ..products.alt_id import alt_cols_map
+        amap = alt_cols_map(getattr(res, "alt_cols", None))
+        if not amap:
+            return
+        from ..products.alt_view import AltView, alt_override
+        try:
+            with alt_override(ctx.book.id, page, frozenset(amap), amap):
+                ref = AltView(ctx).product("align_ref", page)
+        except Exception:            # noqa: BLE001 — 读不到备选对位当没有，不挡收尾
+            return
+        alt_noref_pass(ctx, page, res, ref)
 
     def _run_page_alt(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         # row_segment `alt_cut`：align_ref 挑中备选切法的列，这一页读 Step3/4/5a 一律读备选那份、
@@ -536,7 +559,8 @@ class SeedAdmitStep(Step):
             chars_alt = AltView(ctx).product("char_index", page)
         pick_kw = dict(require_matched=ctx.params_for(self).alt_require_matched,
                        backed_gain=ctx.params_for(self).alt_backed_gain,
-                       note_region=ctx.params_for(self).alt_note_region)
+                       note_region=ctx.params_for(self).alt_note_region,
+                       skip_held=ctx.params_for(self).alt_select_skip_held)
         _trace: list = []
         chosen = _pick_alt_cols(cand, sel_main, sel_alt, ctx.product("align_ref", page), ref_alt,
                                 _opt_product(ctx, "char_index", page), chars_alt, trace=_trace, **pick_kw)
@@ -582,7 +606,7 @@ class SeedAdmitStep(Step):
                 for c in got:
                     options.setdefault(c, []).append((aid, sel_x, ref_x))
             from .seed_admit_altcut import best_alt_per_col
-            best = best_alt_per_col(options, main, ref_main)
+            best = best_alt_per_col(options, main, ref_main, skip_held=_pp.alt_select_skip_held)
             if _pp.alt_pick_swap:
                 final_map = best
             else:
@@ -723,7 +747,7 @@ class SeedAdmitStep(Step):
                                                                      vmap=vmap)
         return holds_phase(ctx, page, p,
                            amap=amap, coord_cache=coord_cache, cstate=cstate,
-                           evict_rv=evict_rv, human_skip=human_skip, ai_veto=ai_veto, mmap=mmap,
+                           evict_rv=evict_rv, human_skip=human_skip, ai_veto=ai_veto, dmap=dmap, mmap=mmap,
                            mmap_raw=mmap_raw, n_auto=n_auto, n_code_fix=n_code_fix,
                            n_code_mismatch=n_code_mismatch, n_excluded=n_excluded, n_review=n_review,
                            os_claims=os_claims, out=out, patch_missing=patch_missing)

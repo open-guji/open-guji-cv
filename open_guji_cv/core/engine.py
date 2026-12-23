@@ -410,11 +410,46 @@ def _self_payload(step: Step, book: BookSpec, ph: str) -> dict:
     return payload
 
 
-def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None = None) -> dict[str, str]:
+def _cover_extra(step: Step, book: BookSpec, page: int, params: BaseModel | None) -> dict | None:
+    """border_detect 在 `bottom_bar_reslope` 开着时读册配置 `page_kinds.cover`（封面页不动下框），原先没进指纹
+    （改 cover 不判过期）：按页补进 `pages` 键，只有封面页带，别的页指纹不变（CV0 12-22）。"""
+    if step.spec.id != "border_detect" or not getattr(params, "bottom_bar_reslope", False):
+        return None
+    v = (getattr(book, "page_kinds", None) or {}).get("cover")
+    if not v:
+        return None
+    from .page_params import _page_in
+    return {"page_kinds.cover": True} if isinstance(v, (list, tuple)) and _page_in(v, page) else None
+
+
+def fp_params_hash(step: Step, params: BaseModel) -> str:
+    """进指纹的参数哈希：按页字段（`core/page_params.PAGE_PARAMS`）按空算，改走按页键 `pages`。
+    本步按页字段都空的册与 `params_hash` 逐位相同。"""
+    from .page_params import core_params
+    return params_hash(core_params(step.spec.id, params), step.spec.soft_params, step.spec.path_params)
+
+
+def has_legacy_form(step: Step, book: BookSpec, params: BaseModel | None) -> bool:
+    """本步本册新旧两种指纹口径会不会不同（按页字段有非空的，或 border_detect 封面表在用）。"""
+    from .page_params import has_page_values
+    if has_page_values(step.spec.id, params):
+        return True
+    return (step.spec.id == "border_detect" and bool(getattr(params, "bottom_bar_reslope", False))
+            and bool((getattr(book, "page_kinds", None) or {}).get("cover")))
+
+
+def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None = None,
+                 legacy: bool = False) -> dict[str, str]:
     """按页进指纹的键：参校本形态（`ref_profile`）、页级开关表（`page_switch`，`core/page_switch.py`）、
-    按页型回拉先验时本页是否职名页（`period_kind`）、free 版式按列钉子的页摘要（`free_pins`，只 cell_cut 且 col_pins 开着）。没有就空，指纹逐位不变。"""
+    按页型回拉先验时本页是否职名页（`period_kind`）、free 版式按列钉子的页摘要（`free_pins`，只 cell_cut 且 col_pins 开着）、
+    按页参数（`pages`，`core/page_params.py`；`legacy=True` 时不写＝12-22 之前的旧口径）。没有就空，指纹逐位不变。"""
     from .page_switch import token as _ps_token
     out = {}
+    if not legacy:
+        from .page_params import page_token as _pp_token
+        pt = _pp_token(step.spec.id, params, page, _cover_extra(step, book, page, params))
+        if pt:
+            out["pages"] = pt
     pk = period_kind_token(params, book, page)
     if pk:
         out["period_kind"] = pk
@@ -634,17 +669,125 @@ class Engine:
         return p
 
     def fingerprint(self, step: Step, page: int) -> tuple[str | None, dict[str, str] | None, str]:
+        """→ (指纹, 上游 sha, `params_hash`)。指纹里的参数哈希按页字段按空算（`fp_params_hash`），按页字段改走
+        按页键 `pages`；返回的第三项仍是整表的 `params_hash`（记进 manifest、和条目比「参数变了」用）。"""
         ups = self.upstream_shas(step, page)
         p = self._params(step)
         ph = params_hash(p, step.spec.soft_params, step.spec.path_params)
         if ups is None:
             return None, None, ph
-        payload = {**_self_payload(step, self.book, ph), "upstream": ups, **_page_tokens(step, self.book, page, p)}
+        php = fp_params_hash(step, p) if has_legacy_form(step, self.book, p) else ph
+        payload = {**_self_payload(step, self.book, php), "upstream": ups, **_page_tokens(step, self.book, page, p)}
         fp = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24]
         return fp, ups, ph
 
+    def legacy_fingerprint(self, step: Step, page: int) -> str | None:
+        """12-22 之前的旧口径指纹（按页字段整表进参数哈希、没有 `pages` 键）。新旧口径相同时返回 None。
+        只给过渡用：旧条目按它相符＝「整表和当时一样」，算新鲜（`fp_match`）。"""
+        p = self._params(step)
+        if not has_legacy_form(step, self.book, p):
+            return None
+        ups = self.upstream_shas(step, page)
+        if ups is None:
+            return None
+        ph = params_hash(p, step.spec.soft_params, step.spec.path_params)
+        payload = {**_self_payload(step, self.book, ph), "upstream": ups,
+                   **_page_tokens(step, self.book, page, p, legacy=True)}
+        return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24]
+
+    def fp_match(self, step: Step, page: int, entry: ManifestEntry | None, fp: str | None) -> str | None:
+        """条目指纹对不对得上：`"new"`＝新口径相符；`"legacy"`＝旧口径相符（过渡，算新鲜，跑批时就地改写）；None＝都不符。"""
+        if entry is None or fp is None:
+            return None
+        if entry.fingerprint == fp:
+            return "new"
+        lfp = self.legacy_fingerprint(step, page)
+        return "legacy" if lfp is not None and entry.fingerprint == lfp else None
+
+    def _upgrade_entry(self, step: Step, page: int, entry: ManifestEntry, fp: str) -> None:
+        """旧口径相符的条目就地改写成新口径指纹（产物、其余字段都不动）。"""
+        import dataclasses
+        self.store.manifest(self.book.id, step.spec.id).put(
+            dataclasses.replace(entry, fingerprint=fp, page_params=self._pp_token(step, page)))
+
+    def migrate_fingerprints(self, steps: list[str] | None = None, pages: list[int] | None = None,
+                             write: bool = True) -> dict[str, dict]:
+        """`guji-cv fp migrate`：旧口径相符的页改写成新口径（不重算）。返回每步
+        {new: 已是新口径, upgraded: 改写了, unknown: 两种口径都不符且只差按页字段（配置改过，cv 判不了）, other: 别的原因不符}。"""
+        from .page_params import fields_of
+        pages = pages if pages is not None else self.book.resolve_pages("all")
+        steps, _ = self._default_steps(steps)
+        sids: list[str] = []
+        for sid in steps:                                  # 闸不在 pipeline.steps 里，跟着它挂的步一起换
+            sids.append(sid)
+            gate = self.pipeline.gate_of(sid)
+            if gate and gate.id in STEPS:
+                sids.append(gate.id)
+        out: dict[str, dict] = {}
+        self._pcache = {}
+        try:
+            for sid in sids:
+                step = STEPS[sid]
+                row = {"new": 0, "upgraded": 0, "unknown": [], "other": 0}
+                pf = set(fields_of(sid))
+                for pg in pages:
+                    entry = self.store.manifest(self.book.id, sid).get(page_key(pg))
+                    if entry is None or entry.status != "ok":
+                        continue
+                    fp, _, ph = self.fingerprint(step, pg)
+                    m = self.fp_match(step, pg, entry, fp)
+                    if m == "new":
+                        row["new"] += 1
+                    elif m == "legacy":
+                        row["upgraded"] += 1
+                        if write:
+                            self._upgrade_entry(step, pg, entry, fp)
+                    elif entry.page_params is None and pf and self.pp_baseline_ok(step, entry):
+                        # 指纹因别的原因对不上（多是旧版 cv 跑的产物），但按页字段整表没改过：补记本页值，以后改别的页
+                        # 不会让这页报「参数变了」（`stale_reason`，code_ok 口径据此只让点名页过期）
+                        row["baseline"] = row.get("baseline", 0) + 1
+                        if write:
+                            import dataclasses
+                            self.store.manifest(self.book.id, sid).put(
+                                dataclasses.replace(entry, page_params=self._pp_token(step, pg)))
+                    elif fp is not None and pf and entry.param_parts is not None and entry.params_hash != ph:
+                        now = param_parts(self._params(step), step.spec.soft_params, step.spec.path_params)
+                        diff = {k for k in {*now, *entry.param_parts} if now.get(k) != entry.param_parts.get(k)}
+                        if diff and diff <= pf:
+                            row["unknown"].append(pg)
+                        else:
+                            row["other"] += 1
+                    else:
+                        row["other"] += 1
+                out[sid] = row
+        finally:
+            self._pcache = None
+        return out
+
     def self_hash(self, step: Step) -> str:
         return self_hash(step, self.book, self._params(step))
+
+    def _pp_token(self, step: Step, page: int) -> str | None:
+        """条目记的本页按页参数值（`ManifestEntry.page_params`）：本步没登记按页参数 → None；登记了、本页没命中 → ""。"""
+        from .page_params import fields_of, page_token
+        if not fields_of(step.spec.id) and step.spec.id != "border_detect":
+            return None
+        p = self._params(step)
+        return page_token(step.spec.id, p, page, _cover_extra(step, self.book, page, p)) or ""
+
+    def pp_baseline_ok(self, step: Step, entry: ManifestEntry) -> bool:
+        """老条目（没记 `page_params`）跑时的按页参数整表与现在相同：按页字段的逐字段哈希（`param_parts`）都对得上，
+        border_detect 用封面表时另要指纹旧口径相符（封面表不在 param_parts 里）。`fp-migrate` 据此给老条目补记本页值。"""
+        from .page_params import fields_of
+        if entry.param_parts is None:
+            return False
+        p = self._params(step)
+        now = param_parts(p, step.spec.soft_params, step.spec.path_params)
+        if any(now.get(f) != entry.param_parts.get(f) for f in fields_of(step.spec.id)):
+            return False
+        if step.spec.id == "border_detect" and has_legacy_form(step, self.book, p):
+            return False                    # 封面表：cv 不知道当时的表，交给指纹旧口径（相符就整条改写）
+        return True
 
     def _page_switch(self, step: Step, page: int) -> str | None:
         """条目记的页级开关 token（`ManifestEntry.page_switch`，不进指纹）。"""
@@ -671,9 +814,10 @@ class Engine:
             return FAILED, entry
         if entry.invalidated:
             return STALE, entry        # 显式失效（人裁落定等），见 ManifestEntry.invalidated
-        if entry.fingerprint == fp and self._unapplied_pins(step, page):
+        ok = self.fp_match(step, page, entry, fp) is not None     # 旧口径相符也算（过渡，见 core/page_params.py）
+        if ok and self._unapplied_pins(step, page):
             return STALE, entry        # 本页有钉子没用上（钉子不进指纹，见 `_unapplied_pins`）
-        return (FRESH if entry.fingerprint == fp else STALE), entry
+        return (FRESH if ok else STALE), entry
 
     def _warn_skipped(self, step: Step, page: int, entry, report: "RunReport") -> None:
         """新鲜跳过的页：本步登记了「跳过时警告」（`core/stale_hooks.register_warn`）的，问回调这页有没有晚于产物、
@@ -811,9 +955,17 @@ class Engine:
             ph = entry.params_hash            # 参数只差封存过的改名变化：按条目记的参数比
         elif old == ups:
             return False
-        payload = {**_self_payload(step, self.book, ph), "upstream": old, **_page_tokens(step, self.book, page, self._params(step))}
-        if hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24] == entry.fingerprint:
-            return True
+        p = self._params(step)
+        # 新口径（按页字段走 `pages` 键）与旧口径（整表进参数哈希）都认，同 `fp_match`；参数按条目比时 ph 是整表的
+        forms = [(ph, _page_tokens(step, self.book, page, p, legacy=True))]
+        if has_legacy_form(step, self.book, p) and ph == params_hash(p, step.spec.soft_params, step.spec.path_params):
+            forms.append((fp_params_hash(step, p), _page_tokens(step, self.book, page, p)))
+        else:
+            forms.append((ph, _page_tokens(step, self.book, page, p)))
+        for php, toks in forms:
+            payload = {**_self_payload(step, self.book, php), "upstream": old, **toks}
+            if hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24] == entry.fingerprint:
+                return True
         now = book_dep_values(step, self.book)
         return (code_ok and (entry.upstream or {}) == old and entry.params_hash == ph
                 and (now is None or entry.book is None or entry.book == now)
@@ -830,7 +982,7 @@ class Engine:
         fp, ups, ph = self.fingerprint(step, page)
         if fp is None:
             return None
-        if entry.fingerprint == fp:
+        if self.fp_match(step, page, entry, fp) is not None:
             miss = self._unapplied_pins(step, page)
             return f"钉子没用上：第 {'、'.join(map(str, miss))} 列（钉子不进指纹，重跑本页生效）" if miss else None
         now = book_dep_values(step, self.book)
@@ -838,7 +990,18 @@ class Engine:
             diff = [f"{k} {entry.book.get(k)}→{now.get(k)}" for k in sorted(now)
                     if entry.book.get(k) != now.get(k)]
             return "册配置 " + "，".join(diff)
-        if entry.params_hash != ph:
+        pp_only_other_pages = False
+        if entry.params_hash != ph and entry.param_parts is not None and entry.page_params is not None:
+            # 只差按页字段（core/page_params.py），而本页的值跑时与现在相同：改的是别的页，本页不算参数变了，往下看别的原因
+            from .page_params import fields_of
+            now_parts = param_parts(self._params(step), step.spec.soft_params, step.spec.path_params)
+            diff = {k for k in {*now_parts, *entry.param_parts} if now_parts.get(k) != entry.param_parts.get(k)}
+            if diff and diff <= set(fields_of(step.spec.id)):
+                if self._pp_token(step, page) == entry.page_params:
+                    pp_only_other_pages = True
+                else:
+                    return "本页页级参数变了：" + "、".join(sorted(diff))
+        if entry.params_hash != ph and not pp_only_other_pages:
             if entry.param_parts is not None:
                 now_parts = param_parts(self._params(step), step.spec.soft_params, step.spec.path_params)
                 diff = sorted(k for k in {*now_parts, *entry.param_parts}
@@ -1116,9 +1279,12 @@ class Engine:
                     return done, True
                 continue
             entry = manifest.get(key)
-            if (not force and entry and entry.status == "ok" and entry.fingerprint == fp
+            fm = self.fp_match(step, pg, entry, fp) if (not force and entry and entry.status == "ok") else None
+            if (fm is not None
                     and not entry.invalidated and self.store.exists(self.book.id, sid, key)
                     and not self._unapplied_pins(step, pg)):
+                if fm == "legacy":
+                    self._upgrade_entry(step, pg, entry, fp)     # 旧口径相符：就地改写成新口径（core/page_params.py）
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
                 self._warn_skipped(step, pg, entry, report)
                 if sp is not None:
@@ -1159,6 +1325,7 @@ class Engine:
                                            code_rev=self._rev, **self._cv, elapsed=round(elapsed, 3),
                                            self_hash=self.self_hash(step), **self._corpus_fields(step),
                                            page_switch=self._page_switch(step, pg),
+                                           page_params=self._pp_token(step, pg),
                                            soft=soft_values(step, self.ctx.params_for(step)),
                                            param_parts=param_parts(self._params(step), step.spec.soft_params,
                                                                    step.spec.path_params),
@@ -1235,9 +1402,12 @@ class Engine:
                     return done, True
                 continue
             entry = manifest.get(key)
-            if (not force and entry and entry.status == "ok" and entry.fingerprint == fp
+            fm = self.fp_match(step, pg, entry, fp) if (not force and entry and entry.status == "ok") else None
+            if (fm is not None
                     and not entry.invalidated and self.store.exists(self.book.id, sid, key)
                     and not self._unapplied_pins(step, pg)):
+                if fm == "legacy":
+                    self._upgrade_entry(step, pg, entry, fp)     # 旧口径相符：就地改写成新口径（core/page_params.py）
                 self.log(f"[{done}/{total}] {pct}% {sid} p{pg}: 新鲜，跳过")
                 self._warn_skipped(step, pg, entry, report)
                 if sp is not None:
@@ -1307,6 +1477,7 @@ class Engine:
                                            code_rev=self._rev, **self._cv, elapsed=round(elapsed, 3),
                                            self_hash=self.self_hash(step), **self._corpus_fields(step),
                                            page_switch=self._page_switch(step, pg),
+                                           page_params=self._pp_token(step, pg),
                                            soft=soft_values(step, self.ctx.params_for(step)),
                                            param_parts=param_parts(self._params(step), step.spec.soft_params,
                                                                    step.spec.path_params),
@@ -1346,11 +1517,31 @@ class Engine:
             gc.collect()
             gc.freeze()
         try:
-            with ProcessPoolExecutor(max_workers=jobs, initializer=_parallel_worker_init,
-                                     initargs=initargs) as ex:
-                futs = [ex.submit(_parallel_worker, pg) for pg in todo]
-                for fut in as_completed(futs):
-                    any_failed |= land(*fut.result())
+            # worker 被杀（多半是 OOM，`BrokenProcessPool`）：已落盘的页留着，没落的页减半进程数重来，
+            # 到 1 就在主进程串行补完，不让整单作废（2026-12-22，史記 01 #30657、全唐文 001 #30599 两单）。
+            # 产物与进程数无关（计算在子进程、落盘在主进程），只是慢一些；主进程照常写 perf／manifest。
+            from concurrent.futures.process import BrokenProcessPool
+            while todo:
+                landed: set[int] = set()
+                if jobs <= 1:
+                    for pg in todo:
+                        any_failed |= land(*_serial_page(step, self.ctx, pg))
+                    break
+                try:
+                    with ProcessPoolExecutor(max_workers=jobs, initializer=_parallel_worker_init,
+                                             initargs=initargs) as ex:
+                        futs = {ex.submit(_parallel_worker, pg): pg for pg in todo}
+                        for fut in as_completed(futs):
+                            any_failed |= land(*fut.result())
+                            landed.add(futs[fut])
+                    break
+                except BrokenProcessPool:
+                    todo = [pg for pg in todo if pg not in landed]
+                    new_jobs = max(1, jobs // 2)
+                    self.log(f"⚠ {sid}：有 worker 进程被杀（多半是内存不够），已落盘 {len(landed)} 页；"
+                             f"剩 {len(todo)} 页改用 {new_jobs} 进程重跑"
+                             + ("（主进程串行）" if new_jobs == 1 else ""))
+                    jobs = new_jobs
         finally:
             if warm_first(step):
                 import gc
@@ -1558,6 +1749,20 @@ def _trace_page_error(step, page) -> None:
         import traceback
         print(f"--- {getattr(step, 'id', step)} p{page} traceback ---", file=sys.stderr)
         traceback.print_exc()
+
+
+def _serial_page(step, ctx, page: int) -> tuple[int, dict | None, str | None, float, dict]:
+    """worker 都被杀、降到 1 个进程时在主进程补跑一页：与 `_parallel_worker` 同形的返回值，交给同一个 `land`
+    （同 `warm_first` 在主进程先跑的那一页）。"""
+    t0 = time.time()
+    rec = _perf.PageRec()
+    try:
+        with _perf.page_scope(rec):
+            products = step.run_page(ctx, page)
+        return page, products, None, time.time() - t0, rec.to_dict()
+    except Exception as e:  # noqa: BLE001 —— 一页失败不拖垮整批
+        _trace_page_error(step, page)
+        return page, None, f"{type(e).__name__}: {e}", time.time() - t0, rec.to_dict()
 
 
 def _parallel_worker(page: int) -> tuple[int, dict | None, str | None, float, dict]:

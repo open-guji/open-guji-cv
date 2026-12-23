@@ -76,3 +76,37 @@ def test_pass_no_product_is_noop():
         raise KeyError(kind)
     r = _rec("v:1:1:4", "一")
     assert _flat_bar_pass(NS(product=boom, log=lambda m: None), 1, [NS(chars=[r])]) == 0 and r.admit
+
+
+def test_thick_bar_only_for_context_noref():
+    """001 型：文意通道放行、无整理本字、宽高比 >2.5 且墨比 ≥0.4 的黑条 → thick_bar；有整理本字／低墨比／非 context 通道不判。"""
+    cells = _lane()
+    for i, ink in ((4, 0.5), (5, 0.5), (6, 0.3)):
+        c = _cell(i, i * 120.0, 40.0, w=100.0); c["ink_ratio"] = ink; cells[i - 1] = c        # 宽高比 2.5 以下不触发，改宽
+        c["width"] = 150.0
+    ids = {"v:1:1:4", "v:1:1:5", "v:1:1:6"}
+    got = flat_bar_defects(_cols(cells), ids, thick_ids={"v:1:1:4", "v:1:1:6"})
+    assert got == {"v:1:1:4": ["thick_bar"]}                      # 5 号不在 thick_ids（有整理本字／非 context）、6 号墨比低
+
+
+def test_pass_thick_bar_context_without_ref():
+    cells = _lane()
+    for i in (4, 5):
+        c = _cell(i, i * 120.0, 40.0, w=150.0); c["ink_ratio"] = 0.5; cells[i - 1] = c
+
+    def prod(kind, page):
+        if kind == "align_ref":
+            return NS(chars=[NS(id="v:1:1:5")], coord=[])
+        return {"columns": _cols(cells)}
+    ctx = NS(product=prod, log=lambda m: None)
+    a, b = _rec("v:1:1:4", "一", channel="group_flow"), _rec("v:1:1:5", "一", channel="context")
+    n = _flat_bar_pass(ctx, 1, [NS(chars=[a, b])])
+    assert n == 1 and not a.admit and a.evidence["flat_bar"] == ["thick_bar"] and b.admit
+
+
+def test_thick_bar_judged_even_when_lane_short():
+    """本侧主格不足 4 格（列里几乎全是夹注）也判 thick_bar（001:65:4:25）。"""
+    cells = [_cell(i, i * 120.0, 40.0, w=150.0) for i in (1, 2)]
+    for c in cells:
+        c["ink_ratio"] = 0.6
+    assert flat_bar_defects(_cols(cells), {"v:1:1:2"}, thick_ids={"v:1:1:2"}) == {"v:1:1:2": ["thick_bar"]}

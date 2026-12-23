@@ -31,6 +31,13 @@ def missing_deps() -> list[str]:
     gone = [m for m in ("joblib", "sklearn") if not _have(m)]
     if gone:
         out.append(f"没装 {'、'.join(gone)}：shadow_veto 开着时 char_decide 会整页失败（装 `.[shadow]`）")
+    try:
+        from ...preflight import glyph_db_empty_problem
+        why_db = glyph_db_empty_problem()
+    except Exception:                                                            # noqa: BLE001
+        why_db = None
+    if why_db:
+        out.append(why_db)
     if _have("torch"):
         # 只查 CNN 权重，不查按书的向量索引（CV0 12-03）；3c glyph_candidate 要的全字表向量包由 preflight.check 查（CV0 12-08）：
         # 3c 用的是按书算的字表索引（`rare_panel.book_charsets`），

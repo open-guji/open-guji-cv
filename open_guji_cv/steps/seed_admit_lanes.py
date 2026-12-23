@@ -14,8 +14,9 @@ import re
 from ..core.step import RunContext
 from ..utils.gap import GAP_CHARS, is_gap
 from ..utils.ji_yi_si import FAMILY as _JYS
+from ..clustering.col_order import sort_cols
 from .seed_admit_params import _RARE_REF_COORD_MIN_COV, _SEAL_LIB_COV
-from .seed_admit_pick import _ref_ctx_carved
+from .seed_admit_pick import _ref_ctx_carved, _witness3_near_pair_hold
 from .seed_admit_common import (  # noqa: F401
     REFERENCE_TRUST_COV,
     REFERENCE_TRUST_GAP,
@@ -96,8 +97,37 @@ def simp_pairs() -> frozenset:
     return _SIMP
 
 
+def _wenyi_ref_vs_lib(lib: str | None, ref: str | None) -> bool:
+    """整理本字 `ref` 是文意组字（日曰、千干、未末、戍戌、汨汩、冑胄；己已巳在 `_JYS` 另管），而库首位 `lib` 不是它：
+    库认的是别的字（12-22 实测多为同形的第三个字，如 目→日／曰、戊→戍／戌、泗→汨／汩，也有同组另一字如 干→千）。"""
+    if not lib or not ref or lib == ref:
+        return False
+    from ..groups import wenyi as _wy
+    return ref in _wy.chars()
+
+
+def rare_emb_variant(ref: str, rare_emb: dict | None, are_variants, margin: float, folded=frozenset()) -> dict | None:
+    """`rare_ref_variant_hold` 的判官：5-b emb 分里整理本字 `ref` 的登记异体 `o` 分 ≥ `ref` 分 − margin → 命中（返回证据），否则 None。
+    `folded`：本书码位表里互指的字对集合（`frozenset({(a, b)…})`，已归一的不拦）。"""
+    if not rare_emb or ref not in rare_emb:
+        return None
+    rs = rare_emb[ref]
+    best = None
+    for o, sc in rare_emb.items():
+        if o == ref or (o, ref) in folded or (ref, o) in folded or not are_variants(o, ref):
+            continue
+        if sc >= rs - margin and (best is None or sc > best[1]):
+            best = (o, sc)
+    if best is None:
+        return None
+    return {"lane": "rare_ref", "why": "variant_emb", "ref": ref, "variant": best[0],
+            "ref_score": rs, "variant_score": best[1]}
+
+
 def rare_ref_decide(*, doubts, guard, verdict, lib_char, lib_top, ref, op, rare_top, are_variants,
-                    allow_near_form: bool = False) -> str | None:
+                    allow_near_form: bool = False, wenyi_hold: bool = False,
+                    rare_emb: dict | None = None, variant_margin: float | None = None,
+                    folded=frozenset()) -> str | None:
     """规则 A（`SeedAdmitParams.rare_ref`）的判据，纯函数（离线评测与线上共用）。→ 放行字（=整理本字）或 None。
 
     `lib_char`：库判 same 时的字（否则 None）；`lib_top`：库首位（same 取 char，否则候选第一名）；
@@ -110,13 +140,19 @@ def rare_ref_decide(*, doubts, guard, verdict, lib_char, lib_top, ref, op, rare_
         return None                       # 库明确认成了别的字
     if lib_top and lib_top != ref and are_variants(lib_top, ref):
         return None                       # 库首位是整理本字的异体：形取谁说不准，留给人
+    if wenyi_hold and _wenyi_ref_vs_lib(lib_top, ref):
+        return None                       # 放的是文意组字（日曰、千干…）而库首位不是它：整理本＋5-b 同向对文意组不算独立证据，按上下文判，留待审走 3a（`rare_ref_wenyi_hold`）
+    if variant_margin is not None and rare_emb_variant(ref, rare_emb, are_variants, variant_margin, folded):
+        return None                       # 5-b emb 分里整理本字的登记异体不低于它：刻形更像异体，整理本字不能代刻形（康熙 03 尙→尚，`rare_ref_variant_hold`）
     return ref
 
 
 def _rare_ref_pass(out: list, mmap: dict, amap: dict, rtop: dict,
                    coord: dict[str, str] | None = None, variant_topk: int = 3,
                    keep_ref_review: bool = False, nf: tuple | None = None,
-                   coord_min_cov: float = _RARE_REF_COORD_MIN_COV, group_top_ok: bool = False) -> int:
+                   coord_min_cov: float = _RARE_REF_COORD_MIN_COV, group_top_ok: bool = False,
+                   wenyi_hold: bool = False, emb: dict | None = None, variant_margin: float | None = None,
+                   folded=frozenset()) -> int:
     """规则 A 放行通道 `rare_ref`：只把**仍待审**的格升为放行，不改任何已放行格。→ 升级格数。
 
     `coord` 不给：只看现役对位（`amap`）里的格。`coord` 给了（`rare_ref_coord`，排在审路之后另跑一遍）：
@@ -159,7 +195,15 @@ def _rare_ref_pass(out: list, mmap: dict, amap: dict, rtop: dict,
             ch = rare_ref_decide(doubts=rec.doubts, guard=m.guard, verdict=m.verdict,
                                  lib_char=m.char if m.verdict == "same" else None, lib_top=lib_top,
                                  ref=al[0], op=al[1], rare_top=top5[0], are_variants=are_variants,
-                                 allow_near_form=nf_ok)
+                                 allow_near_form=nf_ok, wenyi_hold=wenyi_hold,
+                                 rare_emb=(emb or {}).get(rec.id), variant_margin=variant_margin, folded=folded)
+            if ch is None and variant_margin is not None and (vk := rare_emb_variant(
+                    al[0], (emb or {}).get(rec.id), are_variants, variant_margin, folded)) and rare_ref_decide(
+                    doubts=rec.doubts, guard=m.guard, verdict=m.verdict,
+                    lib_char=m.char if m.verdict == "same" else None, lib_top=lib_top, ref=al[0], op=al[1],
+                    rare_top=top5[0], are_variants=are_variants, allow_near_form=nf_ok, wenyi_hold=wenyi_hold):
+                rec.evidence = {**rec.evidence, "lane_skip": vk}      # 只记「仅因这一闸留审」的格（其余闸照旧不留痕）
+                continue
             if ch is None or _fold_hold(rec, ch):
                 continue
             nf_used = nf_ok and "near_form" in (rec.doubts or [])
@@ -456,15 +500,18 @@ def _human_unbound_pass(ctx: RunContext, page: int, out: list, lost: dict,
     for col in out:
         for rec in col.chars or []:
             h = lost.get(rec.id)
-            if h is None or rec.provenance == "human" or rec.channel == "human":
+            conflict = bool(h and h.get("conflict"))      # 格人裁与库里人裁刻例字不同（`seed_admit_prep` human_conflict）：库刻例走 human 通道的也降
+            if h is None or ((rec.provenance == "human" or rec.channel == "human") and not conflict):
                 continue
             rec.evidence = {**(rec.evidence or {}),
-                            "human_unbound": {k: h.get(k) for k in ("char", "status", "event")}}
-            sh = _unbound_shifted(rec, h, amap) if (amap and rec.admit) else None
+                            "human_unbound": {k: h.get(k) for k in ("char", "status", "event", "other") if h.get(k) is not None}}
+            if conflict and rec.char == h.get("char"):         # 现役字就是格人裁字：证据里「人裁字」写库刻例那个（原因表按「人裁字≠现役字」认 human_unbound）
+                rec.evidence["human_unbound"].update(char=h.get("other"), other=h.get("char"))
+            sh = _unbound_shifted(rec, h, amap) if (amap and rec.admit and not conflict) else None
             if sh is not None:
                 rec.evidence["human_unbound"]["shift_ok"] = sh
                 continue
-            if rec.admit and rec.char != h.get("char"):
+            if rec.admit and (conflict or rec.char != h.get("char")):
                 _demote(rec, "human_unbound")
                 hits.append(f"{rec.id} 人裁「{h.get('char')}」/放行「{rec.char}」({h.get('status')})")
                 rec.admit, rec.channel, rec.provenance = False, None, ""
@@ -505,39 +552,145 @@ def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     return n
 
 
-def _iron_ordinal_pass(ctx: RunContext, page: int, out: list) -> int:
-    """序数位闸（只降级，CV4 2026-12-22；`SeedAdmitParams.iron_ordinal_hold`，缺省开）。→ 降级格数。
+def _near_pair_noref_pass(ctx: RunContext, page: int, out: list, amap: dict, pairs: frozenset) -> int:
+    """差一横字对无参照闸（只降级，CV4 2026-12-22，CV3 15:31Z 量数；`SeedAdmitParams.near_pair_noref_hold`，缺省开）。→ 降级格数。
 
-    v0.12.15 只摘 dev 66e01aa0d＋161aefa18 里的序数位部分（dev 上它挂在 `_iron_near_pair_pass` 里，那道窄闸随收紧批走），判法与 dev 逐条相同：
-    已放行、通道是 `iron`、非人裁、非夹注的格，放行字是 干／千 且同列前一格（跳过夹注）是 第／卷；或放行字是 干 且紧邻前一格或后一格是 一至九
-    → 退回待审（脉经1 第十二～十五 四格、全唐文 040:203:4:13、099:96:7:17 原图都是十／千；现有包 6 格全错、误退 0）。不看整理本、不看文意、不看候选分。
-    疑问码 `iron_near_pair`，`evidence.iron_near_pair={partner: 邻字, ordinal: True}`，待审原因落 near_form_guard。千不进数字邻格这条（「三千」是对的）。"""
+    已放行、**通道 iron**、非人裁、**这格没有整理本对位字**（`amap` 无对位）、放行字属 `pairs`（`iron_near_pair_pairs`：氏氐、木本、正止、末未）的格退回待审
+    （CV0 2026-12-22 18:44Z 定只管 iron）。依据：这几对字形只差一横，库匹配分不开；康熙宋体细横被入库清边吃掉，库里正／氐／本当主，iron 无整理本时一路放错——
+    原图加整列文意逐格核，康熙03/04 iron 命中 14 格全是错放；context／match_solo 命中 9 格全放对（03:43:1:17a 止等），所以不管非 iron。人裁、人钉不动。
+    待审原因沿用 near_form_guard，疑问码 `iron_near_pair`（不新增原因码），`evidence.iron_near_pair={partner, noref: True}`。"""
     n = 0
     hits: list[str] = []
-    digits = "一二三四五六七八九"
+    chars = {c for q in pairs for c in q}
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel != "iron" or rec.char not in chars:
+                continue
+            if (amap.get(rec.id) or (None,))[0]:
+                continue
+            partner = next((c for q in pairs if rec.char in q for c in q if c != rec.char), "")
+            rec.evidence = {**(rec.evidence or {}), "iron_near_pair": {"partner": partner, "gap": None, "ref": None, "noref": True}}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["iron_near_pair"]))
+            _demote(rec, "iron_near_pair")
+            hits.append(f"{rec.id}「{rec.char}」≈「{partner}」")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 差一横字对无整理本对位 {len(hits)} 格退回待审（doubt iron_near_pair）：{'；'.join(hits)}")
+    return n
+
+def _group_flow_variant_weak_pass(ctx: RunContext, page: int, out: list, amap: dict, margin: float) -> int:
+    """字组放行（`group_flow`）的异体弱证据闸（只降级，CV4 2026-12-22，脉经1 1:5:6:12 原图刻「敘」被放成「叙」；`SeedAdmitParams.group_flow_variant_weak_margin`，缺省 0.10，0 关）。→ 降级格数。
+
+    已放行、通道 `group_flow`、非人裁的格：放行字在字组里另有**登记异体**伴字（`is_variant_pair`）、整理本对位字不是放行字（没有对位或对位成别的字）、
+    且字组里**撑放行字的解法**（`evidence.group.solvers` 里 `char==放行字`）给的 margin 全部 <`margin`（ids 笔画解分差太小＝分不出两个异体）→ 退回待审（疑问码
+    `iron_near_pair`、原因 near_form_guard，不新增原因码，`evidence.iron_near_pair={weak_group:True, partner, margin, ref}`）。
+    整理本对位字＝放行字的不动；没有任何 margin 数的（freq 表、ctx 强证据）不动。回放：4 格（全唐文 092:160:3:9、111:41:4:11、脉经 6:23:12:13、脉经1 1:5:6:12），
+    438 个 group_flow 异体放行（本机已有包）里别的撑字 margin 都 ≥0.10。"""
+    from .seed_admit_pick import is_variant_pair
+    n = 0
+    hits: list[str] = []
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or rec.channel != "group_flow" or rec.provenance == "human" or not rec.char or getattr(rec, "sub", None):
+                continue
+            g = (rec.evidence or {}).get("group") or {}
+            partners = [c for c in (g.get("members") or "") if c != rec.char and is_variant_pair(rec.char, c)]
+            if not partners:
+                continue
+            ms = [sv.get("margin") for sv in g.get("solvers") or () if sv.get("char") == rec.char and sv.get("margin") is not None]
+            if not ms or max(ms) >= margin:
+                continue
+            ref = (amap.get(rec.id) or (None,))[0]
+            if ref == rec.char:
+                continue
+            rec.evidence = {**(rec.evidence or {}), "iron_near_pair": {"weak_group": True, "partner": partners[0], "margin": round(max(ms), 4), "ref": ref}}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["iron_near_pair"]))
+            _demote(rec, "iron_near_pair")
+            hits.append(f"{rec.id}「{rec.char}」≈「{partners[0]}」")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 字组放行异体弱证据 {len(hits)} 格退回待审（doubt iron_near_pair，weak_group）：{'；'.join(hits)}")
+    return n
+
+
+def _iron_near_pair_pass(ctx: RunContext, page: int, out: list, mmap_raw: dict, amap: dict,
+                         pairs: frozenset, gap: float, dmap: dict | None = None, ctx_margin: float = 0.10,
+                         any_gap: float = 0.0, any_min: float = 0.99, any_skip: frozenset = frozenset(),
+                         ordinal_chars: str = "", ordinal_prev: str = "", digit_chars: str = "", digit_set: str = "") -> int:
+    """铁证近形对近平手闸（只降级，CV4 2026-12-22，康熙03 正／止、氐／氏、本／木 四格错放；`SeedAdmitParams.iron_near_pair_gate`，缺省开）。→ 降级格数。
+
+    已放行、通道是 `iron`、非人裁的格：放行字与库候选里的**近形对伴字**（`pairs`：日曰、日目、己已巳、予子、氏氐、木本、正止、末未）
+    cov 差 < `gap`（含伴字更高），且整理本对位字不是放行字（没有对位、或对位字是别的字）→ 退回待审。
+    这类字形分不开：铁证用别格人裁刻例比对，刻例若被框裁了笔画（康熙03 正≈止），谁先跨 0.99 是噪声；整理本与放行字一致才算有独立证据。
+    先交文意：`dmap`（4b context_decide 的这格，`source=context` 的真文意，库判同 db_same 不算）排第一的字就是放行字、且 margin ≥ `ctx_margin`，或字组解（`evidence.group`：decision=keep、pick=放行字、有强证据的 ctx 解 why=agree）→ 文意站放行字这边，放回不拦。
+    形能分的对（大太、千干）不在 `pairs`：抽样 11/11 放行都对。排在各放行通道之后（`holds_phase`），人裁、人钉不动。
+    待审原因落 `near_form_guard`（不新增原因码），疑问码 `iron_near_pair`，`evidence.iron_near_pair={partner, gap, ref}`。
+
+    推广（CV4 2026-12-22，脉经1 第十二～十五 四格十被放成干；`any_gap>0` 才开，`SeedAdmitParams.iron_pair_gap`）：不限字对表——候选里**任何**另一个字 cov≥`any_min`（＝铁证的
+    「两个人裁字都像」路径，iron 靠成对判别二选一）且与放行字 cov 差 <`any_gap`，同样判（整理本对位字＝放行字、文意站放行字、字组 ctx 强证据这三个放回条件照旧）；
+    `any_skip`（己已巳）不进：归文意。`ordinal_chars`／`ordinal_prev`：放行字在 `ordinal_chars`（干千）且同列前一格是 `ordinal_prev`（第卷）→ 序数位，一律退回待审
+    （「第十」「卷十」是固定搭配，十／干千 形近，不靠字形放）。`digit_chars`／`digit_set`：放行字在 `digit_chars`（干）且同列紧邻前一格或后一格是 `digit_set`（一至九）→ 也算序数位
+    （「二十三」「三十」的十被放成干）；千不进这条（「三千」「千二百」是对的），千只看 第／卷。`evidence.iron_near_pair.any=True／ordinal=True` 记下是哪一条。"""
+    n = 0
+    hits: list[str] = []
     for col in out:
         prev_ch = ""
         chs = list(col.chars or [])
         for ci, rec in enumerate(chs):
             prev, prev_ch = prev_ch, ((rec.char or "") if not getattr(rec, "sub", None) else prev_ch)
-            if not rec.admit or rec.channel != "iron" or rec.provenance == "human" or not rec.char or getattr(rec, "sub", None):
+            if not rec.admit or rec.channel != "iron" or rec.provenance == "human" or not rec.char:
                 continue
-            partner = ""
-            if rec.char in "干千" and prev and prev in "第卷":
-                partner = prev
-            elif rec.char == "干":
+            m = mmap_raw.get(rec.id)
+            cands = [(c, float(v)) for c, v in ((m.candidates if m is not None else None) or ()) if c]
+            ordinal = bool(ordinal_chars and rec.char in ordinal_chars and prev and prev in ordinal_prev and not getattr(rec, "sub", None))
+            if not ordinal and digit_chars and digit_set and rec.char in digit_chars and not getattr(rec, "sub", None):
                 nxt = next(((r.char or "") for r in chs[ci + 1:] if not getattr(r, "sub", None)), "")
-                partner = prev if (prev and prev in digits) else (nxt if (nxt and nxt in digits) else "")
-            if not partner:
+                ordinal = bool((prev and prev in digit_set) or (nxt and nxt in digit_set))
+            if not cands and not ordinal:
                 continue
-            rec.evidence = {**(rec.evidence or {}), "iron_near_pair": {"partner": partner, "ordinal": True}}
+            own = dict(cands).get(rec.char, cands[0][1]) if cands else 0.0
+            near = [(c, v) for c, v in cands if c != rec.char and frozenset((rec.char, c)) in pairs]
+            is_any = False
+            if not near and any_gap > 0:
+                near = [(c, v) for c, v in cands
+                        if c != rec.char and v >= any_min and own - v < any_gap and frozenset((rec.char, c)) not in any_skip]
+                is_any = bool(near)
+            if ordinal and not near:
+                near, is_any = [(prev, own)], False      # 序数位：没有近形伴字也退（伴字栏记前一格）
+            if not near:
+                continue
+            partner, pv = max(near, key=lambda t: t[1])
+            if not ordinal and own - pv >= (any_gap if is_any else gap):
+                continue
+            ref = (amap.get(rec.id) or (None,))[0]
+            if ref == rec.char and not ordinal:
+                continue
+            d = (dmap or {}).get(rec.id)
+            rk = getattr(d, "ranked", None) or []
+            # source=db_same 是库判同（ranked 只有放行字、margin 固定 1.0），不是文意证据，不算（康熙03 氐／本 两格就是这样）
+            if (not ordinal and rk and rk[0] and rk[0][0] == rec.char and getattr(d, "source", "") == "context"
+                    and float(getattr(d, "margin", 0.0) or 0.0) >= ctx_margin):
+                continue                        # 文意一致：放回
+            g = (rec.evidence or {}).get("group") or {}
+            if (not ordinal and g.get("pick") == rec.char and g.get("decision") == "keep"
+                    and any(sv.get("solver") == "ctx" and sv.get("strong") and sv.get("why") == "agree"
+                            and sv.get("char") == rec.char for sv in g.get("solvers") or ())):
+                continue                        # 字组文意解（ctx 强证据）站放行字这边：放回（殿本 64:133:2:8b「家藏本」）
+            info = {"partner": partner, "gap": round(own - pv, 4), "ref": ref}
+            if is_any:
+                info["any"] = True
+            if ordinal:
+                info["ordinal"] = True
+            rec.evidence = {**(rec.evidence or {}), "iron_near_pair": info}
             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["iron_near_pair"]))
             _demote(rec, "iron_near_pair")
-            hits.append(f"{rec.id}「{rec.char}」近「{partner}」")
+            hits.append(f"{rec.id}「{rec.char}」≈「{partner}」")
             rec.admit, rec.channel, rec.provenance = False, None, ""
             n += 1
     if hits:
-        ctx.log(f"seed_admit p{page}: 序数位 {len(hits)} 格退回待审（doubt iron_near_pair）：{'；'.join(hits)}")
+        ctx.log(f"seed_admit p{page}: 铁证近形对近平手 {len(hits)} 格退回待审（doubt iron_near_pair）：{'；'.join(hits)}")
     return n
 
 
@@ -861,6 +1014,15 @@ def seen_pair_decide(*, admit: bool, channel, char, doubts, ref, cands, verdict,
     return "admit"
 
 
+def weak_variant_evidence(doubts, verdict) -> bool:
+    """`variant_lane_weak_hold` 的判官：「库不确定（库 unsure／verdict unsure）＋上下文 margin 不足＋整理本是按替换对齐的（replace_align）」三条同时在。
+    按整理本放行异体对的通道（`edge_pair`、`follow_ref_variants`）此时没有任何一路独立证据支持放行字（脉经1 1:48:8:13 金标疾、放喉，三条全中）。"""
+    ds = [d for d in (doubts or []) if isinstance(d, str)]
+    return (("replace_align" in ds)
+            and any(d.startswith("上下文 margin 不足") for d in ds)
+            and (verdict == "unsure" or any(d.startswith("库 unsure") for d in ds)))
+
+
 def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, dmap: dict,
                      vmap=None, rival_hook=None) -> int:
     """照录整理本的异体对（`follow_ref`）。→ 新放行格数（改字的格不计数）。判据见 `follow_ref_decide`。
@@ -930,6 +1092,9 @@ def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, co
                                                                        **({"via": via} if via else {})}}
                 rec.char = ref
             elif act == "admit":
+                if via == "variants" and p.variant_lane_weak_hold and weak_variant_evidence(rec.doubts, getattr(m, "verdict", None)):
+                    rec.evidence = {**(rec.evidence or {}), "lane_skip": {"lane": "follow_ref", "why": "weak_variant", "ref": ref}}
+                    continue
                 top, cov = m.candidates[0][0], float(m.candidates[0][1])
                 rec.admit, rec.channel, rec.provenance, rec.char = True, "follow_ref", "match", ref
                 rec.evidence = {**(rec.evidence or {}),
@@ -977,6 +1142,9 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
                                     cov_min=p.edge_pair_cov, gap_min=gap_min,
                                     allow_occluded=True)
             if act != "admit":
+                continue
+            if p.variant_lane_weak_hold and weak_variant_evidence(rec.doubts, getattr(m, "verdict", None)):
+                rec.evidence = {**(rec.evidence or {}), "lane_skip": {"lane": "edge_pair", "why": "weak_variant", "ref": ref, "lib": top}}
                 continue
             to = top if p.edge_pair_to == "lib" else ref if p.edge_pair_to == "ref" else pair_to(ref, top, lib_top=top)
             follow = False
@@ -1045,7 +1213,7 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
         if "r" not in cache:
             ws = witnesses_fn() if witnesses_fn else []
             seq = []
-            for col in sorted(out, key=lambda c: c.col):
+            for col in sort_cols(out):
                 for rec in sort_by_reading(col.chars or []):
                     if "excluded" in (rec.doubts or []) and rec.char is None:
                         continue
@@ -1163,6 +1331,11 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                         elif knn_veto is not None and (kv := knn_veto(col.col, rec, lib, ref)):
                             rec.evidence = {**ev, "lane_skip": {"lane": "witness3", "why": "knn_veto", "lib": lib, **kv}}
                             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["witness3_knn_veto"]))
+                        elif p.witness3_near_pair_hold and (npv := _witness3_near_pair_hold(
+                                lib, ref, mmap.get(rec.id), p.witness3_near_pair_cov, vmap)):
+                            # 库首位高把握、整理本字是它的形近易混字：整理本＋坐标＋证人同字不够，留待审（三国志 12-22 夫失／戸尸 错放）
+                            rec.evidence = {**ev, "lane_skip": {"lane": "witness3", "why": "near_pair", **npv}}
+                            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["witness3_near_pair"]))
                         else:
                             hit = ("witness3", ref, {"cls": cls, "ref": ref, "coord": co, "lib": lib,
                                                      "guard": guard_of(rec.id), "witnesses": wc})
@@ -1459,6 +1632,47 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
     return n
 
 
+def simp_tie_hit(top: str | None, ch: str | None, s2t: dict) -> bool:
+    """`ref_simp_tie_hold` 的判官：库首位 `top` 是放行字 `ch` 的简笔形（简→繁表里 top→ch），而 `ch` 自己不是表里的简体字。"""
+    return bool(top and ch and top != ch and s2t.get(top) == ch and ch not in s2t)
+
+
+def _simp_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, canon=None) -> int:
+    """`SeedAdmitParams.ref_simp_tie_hold`（缺省开）：整理本字是繁体、库首位是它的简笔俗字（万→萬、与→與）时不放。→ 退回待审的格数。"""
+    from ..utils.ref_script import s2t_table
+    from .seed_admit_common import _parse_follow_ref
+    s2t = s2t_table()
+    carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
+    follow = _parse_follow_ref(getattr(p, "follow_ref", "") or "")
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in ("human", "group_flow"):
+                continue
+            ch = rec.char
+            _er = (rec.evidence or {}).get("ref")
+            refs = {(amap.get(rec.id) or (None,))[0], coord.get(rec.id), _er.get("char") if isinstance(_er, dict) else None}
+            if ch not in refs:
+                continue
+            m = mmap.get(rec.id)
+            cands = list(getattr(m, "candidates", None) or [])
+            if m is None or not cands:
+                continue
+            top, top_v = cands[0]
+            if not simp_tie_hit(top, ch, s2t):
+                continue
+            if frozenset((top, ch)) in carved or follow.get(ch) == top or (canon is not None and canon(top) == canon(ch)):
+                continue
+            _demote(rec, "variant_tie")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
+            rec.evidence = {**(rec.evidence or {}), "variant_tie": {
+                "kind": "simp", "char": ch, "lib_top": top, "cov": round(float(top_v), 4),
+                "channel": (rec.evidence or {}).get("demoted_from", {}).get("channel")}}
+            n += 1
+    return n
+
+
 def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, vmap=None, canon=None) -> int:
     """简体字闸（`SeedAdmitParams.ref_simplified_veto`，缺省开；CV4 2026-12-17，CV0 定修法）。→ 退回待审的格数（换繁体的格仍放行，不计）。
 
@@ -1503,6 +1717,41 @@ def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict
             rec.admit, rec.channel, rec.provenance = False, None, ""
             rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "ref_simplified"]))
             rec.evidence = {**(rec.evidence or {}), "ref_simplified": {"char": ch, "lib_top": top, "via": "lib_diff" if lib_trad else "list"}}
+            n += 1
+    return n
+
+
+def _ref_conv_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, conv_ids: frozenset = frozenset()) -> int:
+    """转繁出来的整理本字要有字形这一路证据（`SeedAdmitParams.ref_conv_hold`，缺省开；CV4 2026-12-23）。→ 退回待审的格数。
+
+    用户 12-22「不区分简体繁体、按形近字组来、刻什么形写什么形」：整理本简体转繁（`utils.ref_script`，册配置 `references[].script` 开了才有）只为对位
+    （让简体本能和图上的格对上），转出来的字不能单独决定写哪个字形。`conv_ids`＝对位产物里 `AlignRec.conv` 的字位（这一位的整理本字是转繁转出来的，
+    没转过的位、没转繁的册都不在里面，本遍不碰）。
+    条件：已放行、非人裁，字位在 `conv_ids`，放行字就是整理本字，字形库首位不是它（`match_ref`＝库首位同整理本字，天然过；`match_replace`／`group_flow`
+    取库形／组形，字≠整理本字也不碰），通道也不是 `rare_ref`（该通道要 5-b 首位＝整理本字）→ 退回待审：doubt `ref_simplified`（R05），
+    `evidence.ref_simplified={char, lib_top, via: "conv", channel}`。"""
+    if not p.ref_conv_hold or not conv_ids:
+        return 0
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if rec.id not in conv_ids or not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in ("human", "rare_ref"):
+                continue
+            ch = rec.char
+            al = amap.get(rec.id)
+            ref = al[0] if al else coord.get(rec.id)
+            if ref != ch:
+                continue
+            m = mmap.get(rec.id)
+            cands = list(getattr(m, "candidates", None) or [])
+            top = cands[0][0] if cands else (getattr(m, "char", None) if m is not None else None)
+            if top == ch:
+                continue
+            chan = rec.channel
+            _demote(rec, "ref_simplified")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "ref_simplified"]))
+            rec.evidence = {**(rec.evidence or {}), "ref_simplified": {"char": ch, "lib_top": top, "via": "conv", "channel": chan}}
             n += 1
     return n
 

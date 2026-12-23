@@ -43,6 +43,8 @@ BANXIN_WIDE = 1.5
 BANXIN_NARROW = 0.85
 #: 12-16 放宽出来的 0.80–0.85 倍档（旧阈值 0.80）：窄边严路在这档要再比同页正文列中位高 ≥`FISHTAIL_MARGIN_MID`（0.25）才认（全上古文 011:110 列宽 0.846 倍，卷题大字笔画峰 0.99、正文中位 0.80，差 0.19 放过；CV1 12-20）。
 BANXIN_NARROW_OLD = 0.80
+#: 整宽路（mid）不问宽度≈正文列的列：0.95–1.10 倍中位是正文列的正常宽度（合成页／全上古文密墨本贴边正文列峰也 0.9–1.0，一问鱼尾就误判；CV1 12-21）。三国志03 被格网拉宽的版心 0.90 倍、汉书并进的宽列 ≥1.5 倍不受影响。
+MID_BODY_LO, MID_BODY_HI = 0.95, 1.10
 #: 假竖线劈列：两个相邻列位各自 ≤ 此倍数，合起来在 `SPLIT_SUM` 以内（汉书 0.48＋0.54、0.36＋0.57）。
 SPLIT_EACH_MAX = 0.75
 SPLIT_SUM = (0.8, 1.2)
@@ -94,6 +96,46 @@ def fishtail_peak(img: np.ndarray, ref_w: float, top: float, bottom: float, ink_
     return float(box.max() / (win * win))
 
 
+#: **版心条当列**（CV1 12-23，全上古文 023 p33/35/51/123/125/141/173、001 p175/137，列窗里只有黑口粗条＋版心页码小字，没有正文）：
+#: 列图里「贯通整列的粗黑条」占列图宽 ≥ `STRIP_BAR_MIN_W`（列图是窗口裁出的，条常被裁掉一部分，门槛放到 0.1），且抹掉条（及两侧 `STRIP_DILATE` px）后字墨最长连续段（行墨 ≥ `STRIP_MIN_PX` px，
+#: 间隙 < 3% 列高并合）< `STRIP_RUN_MAX` 列高。命中的版心条列连续段 0.15–0.51；有条的真正文列（023 p23:1 贴着黑口条）0.99，不中。
+#: 条整个落在窗外、窗里只剩页码小字的（023 p167:13、173:13）不认——没有条就分不开「页码小字」与「只有几个字的短正文列」。
+STRIP_BAR_FRAC, STRIP_BAR_MIN_W, STRIP_RUN_MAX, STRIP_DILATE, STRIP_MIN_PX = 0.5, 0.1, 0.6, 10, 12
+
+
+def label_strip(img: np.ndarray, top: float, bottom: float, ink_threshold: int = 128) -> bool:
+    """列图是不是「版心条」：有贯通粗黑条、条外只有一小段页码小字（见 `STRIP_*`）。"""
+    if img is None or img.size == 0:
+        return False
+    g = img if img.ndim == 2 else img[..., 0]
+    h = g.shape[0]
+    y0, y1 = max(0, int(top)), min(h, int(bottom))
+    if y1 - y0 < 50:
+        return False
+    ink = g[y0:y1] < ink_threshold
+    colfrac = ink.mean(axis=0)
+    bar = colfrac > STRIP_BAR_FRAC
+    if bar.mean() < STRIP_BAR_MIN_W:
+        return False
+    k = np.ones(2 * STRIP_DILATE + 1, dtype=bool)
+    bar = np.convolve(bar, k, mode="same")
+    rows = ink[:, ~bar].sum(axis=1) >= STRIP_MIN_PX
+    gap = max(1, int(0.03 * rows.size))
+    # 行墨连续段（间隙 < gap 合并），取最长一段
+    best = cur = 0
+    miss = 0
+    for r in rows:
+        if r:
+            cur += miss + 1 if cur else 1
+            miss = 0
+            best = max(best, cur)
+        else:
+            miss += 1
+            if miss >= gap:
+                cur, miss = 0, 0
+    return best / rows.size < STRIP_RUN_MAX
+
+
 def has_fishtail_peak(peak: float, others: list[float] | None = None, loose_others: list[float] | None = None) -> bool:
     """`fishtail_peak` 的判定：绝对密度够＋（有参照时）比同页正文列中位高出 `FISHTAIL_MARGIN`；
     另有放宽路（≥`FISHTAIL_DENSITY_LOOSE` 且比同页正文列中位高 ≥`FISHTAIL_MARGIN_LOOSE`，参照只取 `loose_others`，窄边列才传）。"""
@@ -128,7 +170,7 @@ def _ft(fishtail, col: int, narrow: bool, mid: bool = False, band: bool = False)
             return bool(fishtail(col))
 
 
-def guess_col_kinds(cols: list[int], widths: list[float], fishtail, mid_ok: bool = False) -> list[ColKind]:
+def guess_col_kinds(cols: list[int], widths: list[float], fishtail, mid_ok: bool = False, strip=None) -> list[ColKind]:
     """逐列兜底类型。`cols`／`widths`：本页待判的列位（右→左、列号连续的那一串）与其宽度；
     `fishtail(col) -> bool`：这一列的列图里有没有鱼尾（只对贴边且宽度异常的列才会问）。"""
     n = len(cols)
@@ -150,10 +192,16 @@ def guess_col_kinds(cols: list[int], widths: list[float], fishtail, mid_ok: bool
         if out[i].kind != "body":
             continue
         mid = not (r[i] >= BANXIN_WIDE or r[i] <= BANXIN_NARROW)
+        if mid and MID_BODY_LO < r[i] < MID_BODY_HI:
+            continue                           # 宽度≈正文列：不问鱼尾（见 MID_BODY_LO）
         if mid and not mid_ok:
             continue
         if (_ft(fishtail, cols[i], r[i] <= BANXIN_NARROW, mid, BANXIN_NARROW_OLD < r[i] <= BANXIN_NARROW)):
             what = "版心并进了这一列" if r[i] >= BANXIN_WIDE else "这一列是版心"
             out[i] = ColKind(cols[i], "banxin",
                              f"贴边、列宽 {widths[i]:.0f}px 是本页中位 {med:.0f}px 的 {r[i]:.2f} 倍、列图里有鱼尾，{what}")
+    if strip is not None:        # 版心条当列：最外两个列位（每侧）问一次，列窗里只有黑口条＋页码小字
+        for i in sorted({0, 1, n - 2, n - 1}):
+            if out[i].kind == "body" and strip(cols[i]):
+                out[i] = ColKind(cols[i], "banxin", f"列窗里是贯通粗黑条加一小段页码小字（字墨连续段 <{STRIP_RUN_MAX:.0%} 列高），没有正文，这一列是版心条")
     return out

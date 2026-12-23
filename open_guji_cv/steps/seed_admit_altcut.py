@@ -44,6 +44,30 @@ _BACKED = frozenset({"match_ref", "match_solo", "match_solo_ocr", "match_solo_5b
 _NO_P_REF: "ContextVar[bool]" = ContextVar("seed_admit_no_p_ref", default=False)
 
 
+#: `alt_select_skip_held`：选列比待审数时，不把「收紧闸退下来的格」算待审（这类格是放→审，不是切坏）。
+#: 否则任何新增的只退待审闸都会改变主切法的待审数，间接触发「备选少至少 2 个待审就换备选列」，造成换字或审→放（脉经1 1:48:8:13 疾→喉）。
+_SKIP_HELD: "ContextVar[bool]" = ContextVar("seed_admit_alt_skip_held", default=False)
+
+_HELD_DEMOTED_BY = frozenset({"variant_tie", "iron_near_pair", "ref_diff_hold"})
+_HELD_LANE_SKIP_WHY = frozenset({"variant_emb", "weak_variant", "near_pair"})
+
+
+def tighten_held(r) -> bool:
+    """待审格是不是收紧闸退的：降级遍 `evidence.demoted_from.by` 在收紧闸名单里，或通道前拦下的 `evidence.lane_skip.why` 在名单里。"""
+    if r.admit:
+        return False
+    ev = r.evidence or {}
+    d = ev.get("demoted_from")
+    if isinstance(d, dict) and d.get("by") in _HELD_DEMOTED_BY:
+        return True
+    ls = ev.get("lane_skip")
+    return isinstance(ls, dict) and ls.get("why") in _HELD_LANE_SKIP_WHY
+
+
+def _held(r) -> bool:
+    return _SKIP_HELD.get() and tighten_held(r)
+
+
 def _opt_product(ctx, kind: str, page: int):
     try:
         return ctx.product(kind, page)
@@ -64,7 +88,7 @@ def _col_stats(adm: PageAdmit, col: int, ref) -> tuple[int, int, int]:
             rc = coord.get((r.slot, r.sub or ""))
             if rc and r.char and r.char != rc:
                 conflict += 1
-        elif "excluded" not in r.evidence:
+        elif "excluded" not in r.evidence and not _held(r):
             review += 1
     return review, backed, conflict
 
@@ -113,7 +137,7 @@ def _admit_rate(adm: PageAdmit, col: int) -> float:
     """一列放行格占非排除格的比例。"""
     c = adm.column(col)
     rs = [r for r in (c.chars if c else []) if "excluded" not in r.evidence]
-    return sum(1 for r in rs if r.admit) / len(rs) if rs else 0.0
+    return sum(1 for r in rs if r.admit or _held(r)) / len(rs) if rs else 0.0
 
 
 def _eq_count(ref, col: int) -> int:
@@ -174,7 +198,7 @@ def _outside_not_worse(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_
             if (r.slot, r.sub or "") in skip or "excluded" in r.evidence:
                 continue
             if not r.admit:
-                rv += 1
+                rv += 0 if _held(r) else 1
             elif coord.get((r.slot, r.sub or "")) and r.char != coord[(r.slot, r.sub or "")]:
                 cf += 1
         return rv, cf
@@ -268,11 +292,21 @@ def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT
 
 def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, chars_main, chars_alt,
                    require_matched: bool = False, backed_gain: int = 0, note_region: bool = False,
-                   same_ids=None, trace: "list | None" = None) -> list[int]:
+                   same_ids=None, trace: "list | None" = None, skip_held: bool = False) -> list[int]:
     """逐列比两遍准入（错格闸已在 align_ref 剔过候选）：待审少 ≥ `ALT_ADMIT_MIN_GAIN`；与坐标字冲突的放行格不多；
     正文整字格墨高一致（够 `ALT_CV_MIN_CELLS` 格才比）；`ALT_REQUIRE_BACKED` 时有字形背书的放行格也不能少；
     备选首格不能过高（`ALT_FIRST_CELL_MAX`）。
     `trace`（只给日志用，不影响结果）：传一个 list 就逐列追加 (列, 结局, 主遍待审, 备选遍待审)，结局是 pick／哪一道门槛拦下。"""
+    tok = _SKIP_HELD.set(bool(skip_held))
+    try:
+        return _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_alt, require_matched,
+                                    backed_gain, note_region, same_ids, trace)
+    finally:
+        _SKIP_HELD.reset(tok)
+
+
+def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_alt, require_matched, backed_gain,
+                         note_region, same_ids, trace) -> list[int]:
     out = []
 
     def _t(col, why):
@@ -351,14 +385,18 @@ def _merge_admit(main: PageAdmit, alt, chosen) -> PageAdmit:
                      columns=cols, alt_cols=(dict(sorted(amap.items())) if multi else sorted(ch)))
 
 
-def best_alt_per_col(options: dict, main: PageAdmit, ref_main) -> dict:
+def best_alt_per_col(options: dict, main: PageAdmit, ref_main, skip_held: bool = False) -> dict:
     """一列多份备选挑路（`alt_pick_k`）：`options` ＝ {列: [(alt_id, 备选那遍选列用的 PageAdmit, 备选那份 align_ref)]}，都是已过
     `_pick_alt_cols` 门槛的份。每列取待审最少者（同数取字形背书多者，再同取序号小者）→ {列: alt_id}。"""
     out = {}
-    for col, opts in options.items():
-        def key(o):
-            aid, adm, ref = o
-            r, b, _k = _col_stats(adm, col, ref)
-            return (r, -b, int(aid[1:]) if aid[1:].isdigit() else 0)
-        out[col] = min(opts, key=key)[0]
+    tok = _SKIP_HELD.set(bool(skip_held))
+    try:
+        for col, opts in options.items():
+            def key(o):
+                aid, adm, ref = o
+                r, b, _k = _col_stats(adm, col, ref)
+                return (r, -b, int(aid[1:]) if aid[1:].isdigit() else 0)
+            out[col] = min(opts, key=key)[0]
+    finally:
+        _SKIP_HELD.reset(tok)
     return out

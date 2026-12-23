@@ -493,6 +493,12 @@ def _snap_to_inner_rule(mask: np.ndarray, sel: LineMatch, center_side: str,
 #: 粗条半高宽 70+px，沿条的投影分数在各倾角上几乎一样平（全上古文 001 p161：-0.0172 与 -0.005 差 4%），
 #: 倾角由噪声定，差 0.0128×框高 6000 ≈ 77px，列窗被带斜、削字。
 FAT_EDGE_SLOPE_TOL = 0.006
+#: `refit_fat_edge`：分数低（< 40）的宽带多半是正文字带或弱候选被版框对选中（全上古文 001 p154 右缘：宽 142、分 10、
+#: 倾角 −0.035，离页边 612px），当粗条改倾角会把右缘第 1 列窗带偏（CV2 12-22：p154 +0.16）；真粗条分数都在 45 以上（p161 宽 76 分 58）。
+FAT_EDGE_MIN_SCORE = 40.0
+#: `to_inner_edge`（网格选槽用）：版框候选离页边超过页宽的这个比例就不是黑边带（001 p76 右缘 b 离页边 882px＝正文字带，
+#: 挪内缘把右缘第 1 列窗带偏）；真黑边带离页边 ≤ 700px（p161 左 627px）。
+FAT_EDGE_EDGE_FRAC = 0.17
 FAT_EDGE_REFIT_RADIUS = 20      # 改倾角后位置（页面纵向中点处）只在原位置 ± 这么多 px 内重找
 
 
@@ -502,7 +508,7 @@ def refit_fat_edge(mask: np.ndarray, sel: LineMatch, center_side: str, thin: lis
     """页边那条线落在粗外条上（半高宽 > `BAR_WIDTH_MIN`）、倾角跟同页细界行中位差 > `tol` 时，
     按细界行中位倾角重找位置。细界行不足 3 条、重找不出、新线粗细变了（半高宽差 > 20%）都原样返回。
     细界行 `thin` 由调用方给（候选池里半高宽 ≤ `BAR_WIDTH_MIN`、分数过线的那些）。"""
-    if sel.width <= BAR_WIDTH_MIN or sel.score <= 0 or len(thin) < 3:
+    if sel.width <= BAR_WIDTH_MIN or sel.score < FAT_EDGE_MIN_SCORE or len(thin) < 3:
         return sel
     ref = float(np.median([r.slope for r in thin]))
     if abs(sel.slope - ref) <= tol:

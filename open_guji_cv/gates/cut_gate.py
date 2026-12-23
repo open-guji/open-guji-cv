@@ -95,6 +95,7 @@ class CutGateParams(BaseModel):
     #: vol05–10 再命中 18 列，多数同样是乱码，但「X卷採進本」这类本来就窄的小字行、vol03 p49c7/c8
     #: 窄列也读得对——所以缺省只标记；书里确认窄列都是切坏时，`narrow_reject` 打开整列拒。
     narrow_ratio: float = 0.75
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：整列拒入类（窄列整列拒）。殿本／脉经里「X卷採進本」这类本来就窄的小字行、vol03 p49c7/c8 窄列读得对，有反例，不能对所有书缺省开；只放在已确认窄列全是切坏的书层。**
     narrow_reject: bool = False
     #: **点名页直接用书级 period 先验**（GUJI-364／GUJI-622，vol01 p196）。缺省空 = 关，
     #: 关时不进参数指纹、产物逐字节不变。列在这里的页不估页级周期，直接用 `period_prior`，
@@ -151,15 +152,16 @@ class CutGateParams(BaseModel):
     #: - `jiazhu_lone`：正文字格（不是夹注 a/b 半格）里墨呈「双列小字」（`jiazhu_split.gap_center`，同夹注切分的单格判据）
     #:   → 旗 `jiazhu_lone`。row_segment 认夹注要连 `MIN_RUN` 格，**孤零零一格的双行小注**（段尾、列尾两三个小字）
     #:   认不出，整格当一个正文字；单格判据会被左右结构字骗到，所以只当旗、不改切分。
+#:   **2026-12-21 起缺省开**（CV2，用户令「没有特殊情况的开关都缺省开」）：只加旗、不拦不改切分；关写 `jiazhu_lone: false`，缺省不进参数 dump。
     #: 标定与 ab 见 ai-team `domain/CV/A22/出口闸漏检-2026-11-29/`。
     #: - `split_pair_ratio`：相邻两个正文字格都 < 此比例×格距、两格合起来（上格顶到下格底）又不到 1.1×格距 → 旗
     #:   `cell_split_pair`（0＝关）：一个字被横劈成两格（殿本职名列「吉」劈成士／口、「品」劈成口／吅）。
     #:   单看最矮格分不开（真「一」、密排职名小字也矮），要两格相邻都矮、合起来正好一个字高。
     tall_cell_ratio: float = 0.0
-    jiazhu_lone: bool = False
-    #: `jiazhu_lone_roster`（2026-12-09 CV2，汉书 01 p67:4 职名名单「路｜李」「博｜沮」整行两名连成一格；缺省关，关时不进参数 dump）：
+    jiazhu_lone: bool = True
+    #: `jiazhu_lone_roster`（2026-12-09 CV2，汉书 01 p67:4 职名名单「路｜李」「博｜沮」整行两名连成一格；**2026-12-21 起缺省开**，写 false 关，缺省不进参数 dump）：
     #: `jiazhu_lone` 缺省不看职名列（`roster` 旗，职名列的格号由整理本定、不是格网切的）；开了也看职名列里的正文字格。要 `jiazhu_lone`。
-    jiazhu_lone_roster: bool = False
+    jiazhu_lone_roster: bool = True
     split_pair_ratio: float = 0.0
     #: **夹注中缝居中约束**（2026-12-15，CV2；Sheldon 经 WYG 后汉书标注页第1批提出；缺省 0＝关，关时不进参数 dump、产物逐字节不变）：
     #: 雙行小注 a／b 分界线（`gap_center`）应靠近列中间。>0（占列字带宽 `content_x` 的比例，如 0.08）：本列夹注格里分界线偏离字带中线
@@ -187,11 +189,11 @@ class CutGateParams(BaseModel):
     #: 另记 `nb_rect`（照矩形量的旧值）。拦截档（`foreign_hold_nb`）两条都要：照矩形量 ≥ `foreign_hold_nb`（阈值是按它标定的）
     #: 且抹墨后仍 ≥ `foreign_nb_min`（字块里确实还留着邻字墨）。
     seam_mask: bool = True
-    #: **拼接缝黑带当遮挡**（2026-12-17，CV2；缺省关，关时不进参数 dump、产物逐字节不变）：整页横向通栏的黑缝（扫描拼接缝，
+    #: **拼接缝黑带当遮挡**（2026-12-17，CV2；**2026-12-21 起缺省开**，写 `seam_band_erase: false` 关，缺省不进参数 dump；没有通栏黑缝的页产物不变）：整页横向通栏的黑缝（扫描拼接缝，
     #: 一行里墨占页宽 ≥ `seam_band_frac`、跨页心之外的版面，粗 10–20px）横穿整页各列，字框质量模型把它当「外来墨」给高分、
     #: 外来墨自检也按缝报，整页缝处的格被拦成 `seg_defect`（后汉书 18/22/23/24/30/31，GUJI-792）。开了以后量字框前先把这类
     #: 通栏行（只看所有字框上下范围之内的行，版框上下横线不动）从灰度图里抹白（前后各多抹 `seam_band_pad` 行去毛边）。
-    seam_band_erase: bool = False
+    seam_band_erase: bool = True
     seam_band_frac: float = 0.7
     seam_band_pad: int = 1
     foreign_nb_min: float = 0.1
@@ -264,6 +266,7 @@ class CutGateParams(BaseModel):
     #: **并格拦截档**（2026-12-11，CV2，Sheldon 令不等 manager）：缺省关，关时不进参数 dump、产物逐字节不变。开了，报 `cell_wide_pair` 的格在
     #: `cells_foreign` 里记 `hold: true`＋`wide_hold: true`（邻字墨档、列端带框档已拦的不重复记），走与 `foreign_hold_nb` 同一条 hold 路：定字收尾降回待审、
     #: doubt seg_defect、细分 `merged`。要过与 row_segment 同一个形状判据（`jiazhu_split.wide_pair_like`）才拦。QTW 书层 A/B（k13 无 k14，26 册 83 钉列所在页）：拦 102 格，72 格落在真并格 slot，其余 30 格看图约 8 成是并格；非钉 42 页（069/090/105）拦 6 格全是「八」「心」「下」「川」等宽单字——误拦。故只给没有 k14 的书、且接受误拦时用；有 k14（jiazhu_pair_wide_aspect）的书并格已在 row_segment 拆开，不需要它。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：拦截档，QTW 书层 A/B 拦 102 格里有假拦；与 `jiazhu_pair_wide_aspect`（并格判据，书层）成套用，判据只在夹注并格易发的书（全唐文、汉书）上量过，别的书未量，留书层。**
     wide_pair_hold: bool = False
     #: **高置信拦截档**（2026-11-30，CV0；Sheldon 定「高置信时拦下」）：邻字墨 nb ≥ `foreign_hold_nb` 的格在
     #: `cells_foreign` 里记 `hold: true`，定字收尾（`char_decide`，`seed_admit_cell_state._foreign_hold_pass`）把这格（含已机器放行的）降回待审，doubt seg_defect（`pending_reason`＝seg_defect）、
@@ -281,6 +284,7 @@ class CutGateParams(BaseModel):
     #: 按字块归属量的邻字墨 `nb_blob`（`cell_foreign.blob_foreign`，CV2 2026-12-01）并排记进 `cells_foreign`：**影子量，不进拦截、
     #: 不加列旗**。已进 `cells_foreign` 的格补记 nb_blob；矩形量没过、nb_blob ≥ `foreign_nb_min` 的格另记一条 hits＝
     #: `cell_foreign_blob`。缺省关（关时不进参数 dump、产物逐字节不变）；CV0 量拦截档查准后再定换不换判据。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：影子量（只记 nb_blob、不拦不加旗），CV0 还在量拦截档查准、再定换不换判据；开着只多记数据，所以不是开关通用性问题而是等 CV0 定口径，先不开。**
     foreign_blob: bool = False
     #: **字框质量模型**（2026-11-30，CV2；**2026-12-09 起缺省开 `cellq_v2`、`seam_mask`、`quality_keep` 0.05，缺省不写 `cell_quality` 的书拦截档为 0＝只打分不拦**；写 `cell_quality: ""` 关，关时相关键都不进参数 dump、不调模型）：
     #: `cell_quality`＝models 目录名（如 `cellq_v1`），空＝关。开了就读 `char_index` 紧框与原图，一页一批过小 CNN
@@ -320,12 +324,12 @@ class CutGateParams(BaseModel):
     #: （书级钩子 row_split 多切、劈字、并格；ai-team domain/CV/A22/出口闸反馈与格级bench-2026-12-02/ 第七节），
     #: 全书只十来列，拦下代价小。缺省空＝关，关时不进参数 dump。
     hold_col_flags: str = ""
-    #: **备选切法列也量质量分、也拦**（CV2 2026-12-09）。缺省关（关时不进参数 dump，产物逐字节不变）。`cell_quality` 开着才有意义。
+    #: **备选切法列也量质量分、也拦**（CV2 2026-12-09）。**2026-12-21 起缺省开**（写 false 关，缺省不进参数 dump；没有备选列〔row_segment `alt_cut` 关〕、或拦截档 `quality_hold_cell`／`quality_hold_col_n` 都是 0 时一点不起作用）。`cell_quality` 开着才有意义。
     #: 列改用备选切法（row_segment `alt_cut`）后，定字收尾读的是备选那份框；而上面的 `cells_quality`／`cells_foreign` 是在主切法的框上量的，
     #: 框不同，所以收尾对备选列一律不压主切法的 hold（`seed_admit_cell_state.foreign_holds`），备选列上分再高的格也放行（后汉书 10:214:5、
     #: 10:37:1、25:62:7 共 8 格质量分 ≥0.8 仍放行，`quality_hold_cell` 0.8 拦不住）。开了以后备选列按备选框另量一遍，过拦截档的格记进
     #: 产物 `alt_quality`，收尾在备选那一遍按 (列, alt_id) 读它拦下。
-    quality_hold_alt: bool = False
+    quality_hold_alt: bool = True
     #: **质量分拦截要「环墨连通」才算**（CV2 2026-12-11，WYG 汉书／后汉书 bleed 抽验：约 65% 是邻字或栏线笔画挨着框、字完整在框内的误挂）。缺省 0＝关（关时不进
     #: 参数 dump、产物逐字节不变）。>0（页宽的百分比）：`cell_quality` 过拦截档（`quality_hold_cell`／`quality_hold_col_*`）的格，再量框外一圈（宽 `aspect_ring_pct`% 页宽、
     #: 至少 2px）里**与框内笔画连通**的墨（`cell_foreign.ring_connected_ink`：按原图 8 连通，折线抹掉的框内像素不算）；连通墨点数÷环宽÷页宽×100 < 它的格不拦
@@ -338,6 +342,7 @@ class CutGateParams(BaseModel):
     #: 与 `occluded` 同口径）不记质量拦截（`cells_quality.hold`、`cells_foreign.hold` 都不置；分与旗照记）、也不记邻字墨拦截（`foreign_hold_nb`）；
     #: 这些格仍走遮挡档——没整理本字的留待审（occluded_no_ref），有整理本字的按 `occluded_with_ref` 放行。列端框线拦截、并格拦截不受影响。
     #: 代价：大印下真切坏的格不再被本闸拦（印下字块本来不进字形库）。
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：放行放宽类（带印格不记质量／邻字墨拦截），按降人审口径门槛不放宽，本项只在写本（印多压字）书层开：文渊阁组层 wenyuange 已开；别的书（刻本、印少）开了会把真切坏的格放过，故不通用。**
     seal_no_hold: bool = False
 
 
@@ -360,7 +365,7 @@ class CutGateParams(BaseModel):
             if not self.table_cols:
                 d.pop("table_cols", None)
             for k, off in (("touching_min", 1), ("improvable_min", 1), ("short_cell_ratio", 0.0),
-                           ("tall_cell_ratio", 0.0), ("jiazhu_lone", False), ("jiazhu_lone_roster", False), ("split_pair_ratio", 0.0),
+                           ("tall_cell_ratio", 0.0), ("split_pair_ratio", 0.0),
                            ("jiazhu_seam_off", 0.0), ("height_dev_lo", 0.0), ("height_dev_hi", 0.0), ("height_dev_min_n", 5),
                            ("end_ink_rows", 60)):
                 if getattr(self, k) == off:
@@ -374,8 +379,10 @@ class CutGateParams(BaseModel):
                 d.pop("cut_inward_gap_exempt", None)     # 同上
             if self.cut_inward_gap_blob:
                 d.pop("cut_inward_gap_blob", None)       # 同上
-            if not self.seam_band_erase:
-                d.pop("seam_band_erase", None)           # 缺省关不进 dump
+            for k_ in ("jiazhu_lone", "jiazhu_lone_roster", "seam_band_erase"):
+                if getattr(self, k_):
+                    d.pop(k_, None)                      # 缺省开（2026-12-21）：开着不进 dump，写 false 才进
+            if not self.seam_band_erase or (self.seam_band_frac == 0.7 and self.seam_band_pad == 1):
                 d.pop("seam_band_frac", None)
                 d.pop("seam_band_pad", None)
             if self.seam_mask or not (self.foreign_ink or self.cell_quality):
@@ -435,8 +442,8 @@ class CutGateParams(BaseModel):
                         d["quality_bnet_sha"] = cellq._registry_sha(f"models/{_wc.get('bnet') or cellq.BNET_DEFAULT}/model.pt")
             if not self.hold_col_flags:
                 d.pop("hold_col_flags", None)
-            if not (self.quality_hold_alt and self.cell_quality):
-                d.pop("quality_hold_alt", None)
+            if self.quality_hold_alt or not self.cell_quality:
+                d.pop("quality_hold_alt", None)          # 缺省开（2026-12-21）：开着不进 dump，写 false 才进
             if self.quality_hold_ring_min <= 0 or not self.cell_quality:
                 d.pop("quality_hold_ring_min", None)
             if not (self.foreign_blob and self.foreign_ink):
@@ -1079,7 +1086,8 @@ def manual_cell_keys(cells) -> set[tuple]:
 
 def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
     """字框质量模型（见 `CutGateParams.cell_quality`）：就地给格级闸各列记 `cells_quality`／`quality_sum`、加旗、并拦截档。"""
-    if p.quality_hold_cell <= 0 and p.quality_hold_col_n <= 0 and not p.quality_hold_alt:
+    # quality_hold_alt 缺省开（2026-12-21）：没显式写时不算「会拦」，没 torch／权重照旧降级为未评；显式写 true 才照旧抛错
+    if p.quality_hold_cell <= 0 and p.quality_hold_col_n <= 0 and not (p.quality_hold_alt and "quality_hold_alt" in p.model_fields_set):
         why = cellq.unusable(p.cell_quality)
         if why:      # 只打分不拦的配置（含缺省开）：这台机器算不了就降级为未评（列不落 quality_model），不整页失败、不拦格
             _log.warning("cut_gate p%04d：%s，字框质量分记为未评（只打分不拦的配置，降级）", page, why)

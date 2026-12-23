@@ -151,6 +151,7 @@ from pydantic import BaseModel, model_serializer
 
 from ..clustering.align_eval import GRAM, WINDOW_PAD
 from ..core.spec import StepSpec
+from ..core.table_cols import is_table_col
 from ..core.step import RunContext, Step, register_step
 from ..core.workspace import corpus_path
 from ..products.alt_id import alt_by_col, alt_id_of, alt_groups
@@ -256,7 +257,7 @@ def slots_from_decision(dec, match=None, ocr=None
     src = match if match is not None else dec
     dmap = {r.id: r for cc in dec.columns for r in cc.chars} if dec else {}
     for cc in sorted(src.columns, key=lambda c: c.col):
-        if not cc.ok:
+        if not cc.ok or is_table_col(cc.col):      # 表格列（≥100000）无整理本行可对，不进对位
             continue
         # ⚠️ **按阅读顺序**，不是 (slot, sub)（2026-09-06 修，同 context_decide）。
         # 夹注 a/b 是两行小字，(slot, sub) 排出来交错成「兩採淮進鹽本政」，
@@ -362,7 +363,9 @@ def carrier_fn(match, ocr, rare: dict[str, list[str]] | None = None):
 
     def _best(rid: str) -> str | None:
         m = mmap.get(rid)
-        if m and m.verdict == "same" and m.char:
+        # 5a 共识升档的 same（via="consensus:<n>"）不当锚定载体的 same：按候选首位走（2026-12-22 CV4，GUJI-800；
+        # 殿本 vol02 全册／全唐文 005 与史記 01 各 14 页关掉共识升档，4a 产物逐页相同）。attach_coord 的 `same` 早就这样过滤。
+        if m and m.verdict == "same" and m.char and not str(getattr(m, "via", None) or "").startswith("consensus"):
             return m.char
         ch, conf = None, -1.0
         if m and m.candidates:
@@ -398,7 +401,7 @@ def slots_from_evidence(match, ocr, rare: dict[str, list[str]] | None = None
     if src is None:
         return slots
     for cc in sorted(src.columns, key=lambda c: c.col):
-        if not cc.ok:
+        if not cc.ok or is_table_col(cc.col):      # 表格列（≥100000）无整理本行可对，不进对位
             continue
         # ⚠️ **按阅读顺序**，不是 (slot, sub)（2026-09-06 修，同 context_decide）。
         # 夹注 a/b 是两行小字，(slot, sub) 排出来交错成「兩採淮進鹽本政」，
@@ -521,6 +524,31 @@ class AlignRefParams(BaseModel):
     下游（cv 待审原因、manager）与册配置声明 `reference_profile: none` 同口径——不再记成对位／切分出了事（S01／S02／R02），落 `ref_none_solo`。
     只改标注，**不动任何放行**（`ref_kind` 只有待审原因读）；范围内的页（两侧都有锚得上的页）一票没中仍照旧报锚定失败。
     册配置显式声明的页（`reference_profile`）不受影响。"""
+
+    gap_hint: bool = True
+    """等长缺口区按位置给参校字提示（2026-12-22，CV4，全上古文 001 S01 的「读字太差、对位缺口」类；做法见 `align_ref_fuzzy.gap_hints`）。
+    difflib 两段 ≥`gap_anchor_min` 字的 equal 之间，载体格数＝参校窗口字数的缺口区，格与参校字按位置一一对应，写 `ref_hint`（点校候选）＋`cell_ref_kind=gap`（待审原因按「参校有字、没对进链」落 ref_gap，不报 S01／S02，见 `char_decide_reasons.Cell.gap_fill`）。
+    **只作候选**：不写 `chars`／`coord`（位置推断不是读字证据，match_ref／witness3 等跟整理本的通道读不到它）；`ref_hint_dissent` 只在有整理本字的通道放行时读它，
+    缺口格没有整理本字，放行集合不变。已有对位字／参校提示的格不动。**缺省开（2026-12-22，CV4）**：没写或写 true 的册参数哈希不变，写 false 才进 dump。
+    验证：全上古文 001（38 页 9643 格）新增 258 条提示、放行／字 0 变，看图约 88–93% 是参校本此位字；脉经 4（86 页 15796 格）新增 88 条、放行／字 0 变（待审提示多为异体／异文，候选用）；后汉书 05（103 页，坐标对位）0 条。"""
+    gap_noref: bool = True
+    """参校本没有这段文字的整列标无参照（2026-12-22，CV4，全上古文 001 署名行；做法见 `align_ref_fuzzy.noref_cols`）：缺口区（两侧 ≥`gap_anchor_min` 字 equal 锚）
+    载体格数 ≥4、参校窗口字数 ≤ 格数／`gap_noref_ratio`，且这一列至少 3/4 的格落在这样的缺口区里 → 列号并进 `none_cols`（与册配置列级 none 同口径，manager／cv 待审原因按设计无参照，
+    落 `ref_none_solo` 而不是 S01／S02）。**只改待审原因**：不动 `chars`／`coord`／`ref_hint`，放行集合不变（seed_admit 不读 `none_cols`）。
+    缺省开：没写或写 true 的册参数哈希不变，写 false 才进 dump。依赖 `gap_hint` 同一套锚；`gap_hint` 关时本项仍独立生效。"""
+    gap_noref_ratio: int = 3
+    """`gap_noref`：参校窗口字数 ≤ 载体格数／该值才算参校没有这段。"""
+    fixed_lines: bool = False
+    """卷首固定署名行当对位参照（2026-12-22，CV4，全上古文每卷首的「烏程嚴可均校輯」，001 约 4 行、002 4 行、004 7 行，参校本没有这行、读字又差——烏被读成鳥／焉／馬、輯读成輻／韓）：
+    `config/dicts/fixed_lines.txt` 列了固定文字；某列列首 len(句) 个正文格读字与它按位置对上 ≥`fixed_line_min_same`、且这几格一个对位字都没有 → 这几格的对位字写成固定文字该位的字
+    （op 对上＝equal、对不上＝replace，`src=fixed_line`），跟整理本的通道照常过库形验证，读字错的格因 replace 留审、不放。不是「无整理本」：不转 ref_none_solo，不多放文意通道。
+    **缺省关**（CV0 12-22 定：属放宽——001/002/004 14 行 98 格 84 格审→放、12 格改字，单列一批；96 格核对页用户全部点过、零错后再定开不开）：关时不进参数 dump，写 true 才进。没有表里文字的册逐字节不变。"""
+    fixed_line_min_same: int = 4
+    """`fixed_lines`：列首读字与固定文字按位置至少对上几个。"""
+    gap_anchor_min: int = 4
+    """`gap_hint`：缺口区两侧贴身 equal 至少几字才信位置对应。"""
+    gap_max_len: int = 80
+    """`gap_hint`：缺口区载体侧最长几格（再长多半是整页错位，不给）。"""
 
     page_fill: int = 0
     """页级补位（2026-12-10，CV4，全唐文 044–120 无参校格；做法见 `align_ref_fill` 模块头）。**0＝关（缺省，不进参数哈希）**；1＝开。
@@ -817,6 +845,25 @@ class AlignRefParams(BaseModel):
                 d.pop(k, None)
         if isinstance(d, dict) and self.edge_noref:
             d.pop("edge_noref", None)
+        if isinstance(d, dict) and self.gap_noref:
+            d.pop("gap_noref", None)
+            if d.get("gap_noref_ratio") == 3:
+                d.pop("gap_noref_ratio", None)
+        elif isinstance(d, dict):
+            d.pop("gap_noref_ratio", None)
+        if isinstance(d, dict) and not self.fixed_lines:        # 缺省关（CV0 12-22 定：单列一批，核对页用户点完零错再开）：关时不进 dump
+            d.pop("fixed_lines", None)
+            d.pop("fixed_line_min_same", None)
+        elif isinstance(d, dict) and d.get("fixed_line_min_same") == 4:
+            d.pop("fixed_line_min_same", None)
+        if isinstance(d, dict) and self.gap_hint:
+            d.pop("gap_hint", None)
+            for k, dv in (("gap_anchor_min", 4), ("gap_max_len", 80)):
+                if d.get(k) == dv:
+                    d.pop(k, None)
+        elif isinstance(d, dict):
+            for k in ("gap_anchor_min", "gap_max_len"):
+                d.pop(k, None)
         if isinstance(d, dict) and not self.page_fill:
             for k in ("page_fill", "fill_min_ratio", "fill_prior", "fill_line_pad", "fill_min_gap"):
                 d.pop(k, None)
@@ -924,6 +971,18 @@ def _corpus_text(path: str) -> str:
 def _corpus_index(path: str):
     from ..clustering.align_label import build_ngram_index
     return build_ngram_index(_corpus_text(path))
+
+
+@lru_cache(maxsize=4)
+def _conv_mask(path: str) -> str:
+    """转繁副本 → 与 `_corpus_text(path)` 逐位对齐的 '0'/'1' 串（'1'＝这位被转繁转过）；不是转繁副本给空串。
+    转繁是 1:1（`utils.ref_script.to_trad`），两份文本都只留汉字、长度相同；对不上长度（读坏了）也给空串、当没转。"""
+    from ..utils.ref_script import source_of
+    src = source_of(path)
+    if src is None or not src.exists():
+        return ""
+    a, b = _corpus_text(str(src)), _corpus_text(path)
+    return "".join("1" if x != y else "0" for x, y in zip(a, b)) if len(a) == len(b) else ""
 
 
 def _pin_file(name: str) -> Path:
@@ -1140,11 +1199,72 @@ class AlignRefStep(Step):
             self._page_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if p.fuzzy_replace and "align_ref" in out:
             self._fuzzy_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
+        if p.fixed_lines and "align_ref" in out:
+            self._fixed_lines(ctx, p, page, out["align_ref"])
+        if (p.gap_hint or p.gap_noref) and "align_ref" in out:
+            self._gap_hint(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if getattr(p, "fill_fingerprint", "") and "align_ref" in out and out["align_ref"].coord:
             from ..utils.ref_script import reference_path
             fills = [(src, *_fill_text(str(reference_path(f)))) for src, f in fill_refs(ctx.book)]
             attach_ref_fill(out["align_ref"], [x for x in fills if x[1]])
         return out
+
+    def _fixed_lines(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
+        """`fixed_lines`：卷首固定署名行（`align_ref_fuzzy.fixed_line_cells`）→ 追加对位字。"""
+        from . import align_ref_fuzzy as Z
+        lines = Z.fixed_lines_table()
+        if not lines:
+            return
+        match: PageMatch | None = _opt(ctx, "glyph_match", page)
+        if match is None:
+            return
+        slots = slots_from_evidence(match, None, None)
+        have = {c.id for c in ar.chars} | {c.id for c in ar.coord}
+        got = Z.fixed_line_cells(slots, have, ctx.book.id, page, lines, min_same=p.fixed_line_min_same)
+        got = [g for g in got if int(g[0].split(":")[2]) not in set(ar.none_cols)]       # 册配置声明无参照的列照旧（人写的优先）
+        if not got:
+            return
+        new = [AlignRec(id=cid, col=int(cid.split(":")[2]), slot=int(cid.split(":")[3]), sub=None, align_char=rc,
+                        align_op="equal" if rc == mc else "replace", ref_run=len(got), src="fixed_line") for cid, rc, mc in got]
+        ar.chars = sorted([*ar.chars, *new], key=lambda c: (c.col, c.slot, c.sub or ""))
+
+    def _gap_hint(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
+        """`gap_hint`：等长缺口区按位置给参校字提示（`align_ref_fuzzy.gap_hints`）。只写 `ref_hint`／`cell_ref_kind`，不写 `chars`。"""
+        from ..clustering.align_label import align_ops
+        from . import align_ref_fuzzy as Z
+        if p.witness_strategy != "legacy" or not p.corpus or not ar.anchored or ar.anchor_via not in ("ngram", "pin"):
+            return
+        if _ref_kind(ctx.book, page) != "text" and ar.coord:
+            return
+        match: PageMatch | None = _opt(ctx, "glyph_match", page)
+        if p.agree_as_unsure:
+            match = agree_unsure(match)
+        if match is None:
+            return
+        rare = topk_src_map(ctx, page, p.rare_topk, p.read_3c) if p.rare_topk else None
+        slots = slots_from_evidence(match, None, rare)       # 载体串与 `_run_legacy` 逐位相同
+        if len(slots) < 12:
+            return
+        pin = page_pin(p, ctx.book.id, page)
+        res = align_ops(slots, _corpus_text(p.corpus), _corpus_index(p.corpus), offset=pin[2] if pin else None)
+        if res is None:
+            return
+        norm, window, ops = res
+        if p.gap_noref:
+            nc = Z.noref_cols(norm, window, ops, anchor_min=p.gap_anchor_min, ratio=p.gap_noref_ratio)
+            if nc:
+                ar.none_cols = sorted(set(ar.none_cols) | set(nc))
+        if not p.gap_hint:
+            return
+        have = {c.id for c in ar.chars} | {c.id for c in ar.coord} | set(ar.ref_hint)
+        got = Z.gap_hints(norm, window, ops, ctx.book.id, str(page), have, anchor_min=p.gap_anchor_min, max_len=p.gap_max_len)
+        if not got:
+            return
+        ar.ref_hint = {**ar.ref_hint, **{cid: rc for cid, rc, _ in got}}
+        kinds = dict(ar.cell_ref_kind)
+        for cid, _rc, _h in got:
+            kinds.setdefault(cid, "gap")
+        ar.cell_ref_kind = kinds
 
     def _fuzzy_fill(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
         """`fuzzy_replace`：缺口区近形模糊配对（`align_ref_fuzzy` 模块头）。已有对位字／坐标对位字／参校提示的格一个不动。"""
@@ -1389,7 +1509,7 @@ class AlignRefStep(Step):
                               _corpus_index(p.corpus),
                               offset=pin[2] if pin else None,
                               max_replace_len=p.replace_max_len,
-                              edge_relax=p.replace_edge_relax)
+                              edge_relax=p.replace_edge_relax, conv_mask=_conv_mask(p.corpus) or None)
         anchor_via = "pin" if pin else "ngram"
         if not ok and not pin and p.anchor_merge_gap > 0:
             off = merged_anchor(slots, _corpus_index(p.corpus), p.anchor_merge_gap)
@@ -1397,7 +1517,7 @@ class AlignRefStep(Step):
                 labs, ok = label_page(str(page), slots, ctx.book.id, text,
                                       _corpus_index(p.corpus), offset=off,
                                       max_replace_len=p.replace_max_len,
-                                      edge_relax=p.replace_edge_relax)
+                                      edge_relax=p.replace_edge_relax, conv_mask=_conv_mask(p.corpus) or None)
                 anchor_via = "merged"
         if pin and not _pin_holds(labs, slots, p):
             return {"align_ref": PageAlignRef(
@@ -1433,7 +1553,7 @@ class AlignRefStep(Step):
             labs, n_dropped = lib_gate(labs, match, p.lib_cov_min, near=p.lib_gate_near)
         chars = [AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id),
                           slot=_slot_of(lab.instance_id), sub=_sub_of(lab.instance_id),
-                          align_char=lab.char, align_op=lab.op, ref_run=lab.op_run)
+                          align_char=lab.char, align_op=lab.op, ref_run=lab.op_run, conv=lab.conv)
                  for lab in labs]
         return {"align_ref": PageAlignRef(
             page=page, anchored=True, corpus_fingerprint=p.corpus_fingerprint,
@@ -1605,7 +1725,8 @@ def _neighbor_fallback(ctx, p: "AlignRefParams", page: int, slots: list[tuple], 
     if best_off is None or best_eq / len(query) < p.neighbor_min_frac:
         return None
     labs, ok = label_page(str(page), slots, ctx.book.id, corpus, index, offset=best_off,
-                          max_replace_len=p.replace_max_len, edge_relax=p.replace_edge_relax)
+                          max_replace_len=p.replace_max_len, edge_relax=p.replace_edge_relax,
+                          conv_mask=_conv_mask(p.corpus) or None)
     return labs if ok and labs else None
 
 
@@ -1917,7 +2038,7 @@ def _run_multi_witness(ctx: RunContext, p: AlignRefParams, page: int,
         labs, n_dropped = lib_gate(labs, match, p.lib_cov_min, near=p.lib_gate_near)
     chars = [AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id),
                       slot=_slot_of(lab.instance_id), sub=_sub_of(lab.instance_id),
-                      align_char=lab.char, align_op=lab.op, ref_run=lab.op_run)
+                      align_char=lab.char, align_op=lab.op, ref_run=lab.op_run, conv=lab.conv)
              for lab in labs]
     return PageAlignRef(
         page=page, anchored=True, corpus_fingerprint=p.witness_fingerprint,
@@ -2007,15 +2128,13 @@ def _col_of(instance_id: str) -> int:
 
 
 def _slot_of(instance_id: str) -> int:
-    tail = instance_id.split(":")[3]
-    sub = tail[-1] if tail[-1:] in ("a", "b") else ""
-    return int(tail[:-1] if sub else tail)
+    from .align_ref_coord import cell_slot_sub        # 子列 0–2 个字母（嵌套小注 `18aa`），不要再写单字母口径
+    return cell_slot_sub(instance_id)[0]
 
 
 def _sub_of(instance_id: str) -> str | None:
-    tail = instance_id.split(":")[3]
-    sub = tail[-1] if tail[-1:] in ("a", "b") else ""
-    return sub or None
+    from .align_ref_coord import cell_slot_sub
+    return cell_slot_sub(instance_id)[1] or None
 
 
 def align_ref_summary(book_id: str, pages: list[int] | None = None,
@@ -2087,7 +2206,7 @@ def _corpus_line_is_column(path: str, cap: int) -> bool:
 
 def _page_carriers(match, ocr, rare):
     carrier = carrier_fn(match, ocr, rare)
-    cols = [cc for cc in sorted(match.columns, key=lambda c: c.col) if cc.ok and cc.chars]
+    cols = [cc for cc in sorted(match.columns, key=lambda c: c.col) if cc.ok and cc.chars and not is_table_col(cc.col)]
     return carrier, cols, [(cc.col, "".join(carrier(r.id) or "" for r in sort_by_reading(cc.chars)))
                            for cc in cols]
 
@@ -2557,7 +2676,7 @@ def _fill_empty_cols(res, cols, pm, lines, grid: bool, all_cols) -> None:
     from ..products.kinds.recog import ColRefLen
     from . import align_ref_coord as C
     for col in all_cols:
-        if col.col in have or getattr(col, "chars", None):
+        if col.col in have or getattr(col, "chars", None) or is_table_col(col.col):
             continue
         li = off + col.col - 1
         if li < 0 or li >= nxt or li >= len(lines):

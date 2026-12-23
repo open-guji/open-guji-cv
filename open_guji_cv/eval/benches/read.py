@@ -144,6 +144,22 @@ def _config_src(ctx: BenchCtx) -> str | None:
     return f.read_text(encoding="utf-8") if f.is_file() else None
 
 
+def _origin_split(m: dict, rows: list, key: str, bad: set, label: str, gold: Path) -> None:
+    """金标写入者分口径（cv eval/gold_origin，CV4）：写进 m 的 `金标写入者 格数`（model／pending／human／unknown／unresolved）、
+    `金标名单`，以及「去掉模型」「去掉模型和待查」两个口径下的题数与 {label} 数（bad＝出错题 id 集合）。unknown、unresolved 单列，不并进真人。"""
+    from collections import Counter
+
+    from ..gold_origin import ModelBatches, classify
+    mb = ModelBatches.from_gold_path(Path(gold) / "items.jsonl")
+    org = {r[key]: classify(r, mb) for r in rows}
+    m["金标写入者 题数"] = dict(Counter(org.values()))
+    m["金标名单"] = mb.info()
+    for name, drop in (("去掉模型写的", {"model"}), ("去掉模型和待查", {"model", "pending"})):
+        ids = [q for q, o in org.items() if o not in drop]
+        m[f"n_query({name})"] = len(ids)
+        m[f"{label}({name})"] = sum(1 for q in ids if q in bad)
+
+
 def advset_run(ctx: BenchCtx) -> Path:
     if (s := _need_script(ctx, "eval_advset.py")):
         return s
@@ -170,7 +186,9 @@ def advset_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "sim_model": d.get("sim_model"), "config_src": _config_src(ctx)}
     bad_near = {x.split("|", 1)[0] for x in d["flips"].get(f"{way}|形近", [])}
     bad_var = {x.split("|", 1)[0] for x in d["flips"].get(f"{way}|异体", [])}
-    qids = sorted({it["query_id"] for it in _read_jsonl(Path(ctx.res["gold"]) / "items.jsonl")})
+    gold_rows = _read_jsonl(Path(ctx.res["gold"]) / "items.jsonl")
+    qids = sorted({it["query_id"] for it in gold_rows})
+    _origin_split(m, gold_rows, "query_id", bad_near, "形近误认", Path(ctx.res["gold"]))
     items = [{"id": q, "ok": q not in bad_near, "variant_same": q in bad_var} for q in qids]
     r = BenchResult("read-3a-advset", ctx.book, ctx.vols, m, "形近误认", items=items, n=len(qids),
                     env={"sim_model": d.get("sim_model")})
@@ -492,6 +510,7 @@ def damaged_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     for x in d["flips"].get(h["way"], []):
         bad[x.split("|", 1)[0]] = "（误放）" in x
     its = _read_jsonl(Path(ctx.res["gold"]) / "items.jsonl")
+    _origin_split(m, its, "query_id", {q for q, v in bad.items() if v}, "误放", Path(ctx.res["gold"]))
     items = [{"id": it["query_id"], "ok": it["query_id"] not in bad, "kind": it.get("kind"),
               "false_same": bad.get(it["query_id"], False)} for it in its]
     r = BenchResult("read-3a-damaged", ctx.book, ctx.vols, m, "误放", items=items, n=len(items),
@@ -542,6 +561,26 @@ def near_run(ctx: BenchCtx) -> Path:
     return out
 
 
+def _near_gold_src(m: dict, gold: Path, bk: str, rep: dict) -> None:
+    """冻结格 `label.gold_src`（model／pending／human／unknown／unresolved，dataset bench3b 1.2.0 起）按册计数，写进 m。
+    3b 各方法的准确率仍按「全部」算；这里只报各档金标格数，模型／待查格多时再把方法准确率按档拆。"""
+    import gzip
+    from collections import Counter
+    out: dict = {}
+    for vol in sorted((rep.get("vols") or {})) or []:
+        p = gold / bk / vol / "cells.jsonl.gz"
+        if not p.is_file():
+            continue
+        c: Counter = Counter()
+        with gzip.open(p, "rt", encoding="utf-8") as f:
+            for line in f:
+                lb = (json.loads(line).get("label") or {})
+                if lb.get("gold"):
+                    c[lb.get("gold_src") or "no_gold_src"] += 1
+        out[vol] = dict(c)
+    m["金标写入者 格数(按册)"] = out
+
+
 def near_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if (r := _skipped("read-3b-near", ctx, pred)):
         return r
@@ -567,9 +606,15 @@ def near_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "by_method": per}
     if missing:
         m["missing_models"] = missing
+    _near_gold_src(m, Path(ctx.res["gold"]), bk, rep)
+    sk = _near_skips(rep)
+    m["跳过方法"] = sk["methods"]
+    m["跳过方法 少行上界"] = sk["rows_lost_upper"]
+    m["missing_model"] = sk["missing_models"]
     items = _read_jsonl(Path(ctx.work) / "near-rows.jsonl")
     r = BenchResult("read-3b-near", ctx.book, ctx.vols, m, "组内误判", items=items, n=len(items),
-                    env={"methods_sha": d.get("methods_sha", {}).get(bk)})
+                    env={"methods_sha": d.get("methods_sha", {}).get(bk), "skipped_methods": sk["methods"],
+                         "skipped_rows_upper": sk["rows_lost_upper"], "models_missing": sk["missing_models"]})
     return r
 
 
@@ -910,6 +955,8 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
             and not r["stratum"].get("selfcheck_flag") and not r["stratum"].get("train_overlap")]
     if not rows:
         return []
+    from ..gold_origin import ModelBatches, classify
+    mb = ModelBatches.from_gold_path(root / "items.jsonl")   # 写入者：model／human／unknown／unresolved（CV4 共用函数）
     img = CB.Image(root.parent)                          # 字块图路径相对 dataset 根
     S = img.sims(rows)
     gp = GlyphCandidateParams(**{k: v for k, v in ctx.real_kv("glyph_candidate").items() if k != "enabled"})
@@ -929,8 +976,8 @@ def _final_u(ctx: BenchCtx) -> list[dict]:
         out.append({"id": r["id"], "layer": r["layer"], "truth": g, "rank": CB.rank(final, g),
                     "rank_a": CB.rank([c for c, _ in lib], g) if lib else None,
                     "rank_c": CB.rank([c for c, _ in cand[:10]], g), "n_cands": len(final),
-                    "gold_eq_ref": r["stratum"].get("gold_eq_ref")})
-    (ctx.work / "final-u-meta.json").write_text(json.dumps({"nonchar": nonchar, "emb": str(
+                    "gold_eq_ref": r["stratum"].get("gold_eq_ref"), "origin": classify(r, mb)})
+    (ctx.work / "final-u-meta.json").write_text(json.dumps({"nonchar": nonchar, "gold_origin": mb.info(), "emb": str(
         getattr(img.pack, "version", None) or getattr(img.pack, "spec", ""))}, ensure_ascii=False), encoding="utf-8")
     return out
 
@@ -945,6 +992,22 @@ def _final_calib_dir(ctx: BenchCtx, shard: Path) -> str | None:
         return ctx.args["calib_dir"] or None
     d = shard / FINAL_CALIB
     return str(d) if d.is_dir() else None
+
+
+def _near_skips(rep: dict) -> dict:
+    """3b 方法因缺模型／缺书级文件被跳过时的记录（CV3 12-22：殿本缺 siku-zongmu 目录别名，book_knn:men 静默跳过，
+    触发格 E 行少了 616，n 对不上 12-01 基线却没人知道）。rep＝eval_near 一本书的报告；
+    返回 {"methods": ["book_knn:men（missing_model）"…], "missing_models": 个数, "rows_lost_upper": 这些方法所在组在 test 册触发的格数（少行上界）}。"""
+    bad = {k: v.get("error") for k, v in (rep.get("models") or {}).items() if v.get("error")}
+    lost = 0
+    for vs in (rep.get("per_vol") or {}).values():
+        if vs.get("role") != "test":
+            continue
+        for k in bad:
+            gid = k.split(":", 1)[1] if ":" in k else k
+            lost += int(((vs.get("groups") or {}).get(gid) or {}).get("triggered") or 0)
+    sk = list(rep.get("skipped_methods") or [])
+    return {"methods": [f"{k}（{e}）" for k, e in bad.items()] + sk, "missing_models": len(bad), "rows_lost_upper": lost}
 
 
 def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
@@ -966,6 +1029,11 @@ def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
                                   "--data", str(Path(ctx.res["data"]).parent), "--books", key, "--repeat", "0",
                                   *(["--no-oog"] if str(ctx.args.get("oog", "1")) in ("0", "no", "off", "false") else []),
                                   *(["--calib-dir", str(cd)] if (cd := _final_calib_dir(ctx, shard)) else [])], "final-near.log")
+    try:
+        rep = json.loads((Path(ctx.work) / "final-near.json").read_text(encoding="utf-8"))["books"][key]
+        (Path(ctx.work) / "final-skips.json").write_text(json.dumps(_near_skips(rep), ensure_ascii=False), encoding="utf-8")
+    except (OSError, KeyError, ValueError):
+        pass
     return _read_jsonl(rows), None
 
 
@@ -1020,6 +1088,21 @@ def final_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     m["难格 n"] = len(a)                                     # 甲层：3a 泄漏不用，只有 3c 一路，作对照
     m["难格 前10"] = pct(a, "rank", 10)
     m["非字格"] = meta.get("nonchar") or {}
+    # 金标写入者（cv eval/gold_origin）：「全部」＝上面各数；「去掉模型写的」以下面为准；unknown／unresolved 单列、不并进真人
+    from collections import Counter
+    org = Counter(x.get("origin", "unresolved") for x in u)
+    m["金标写入者 格数"] = dict(org)               # model／pending／human／unknown／unresolved（cv gold_origin，CV4）
+    m["金标名单"] = meta.get("gold_origin")
+    nm = [x for x in u if x.get("origin") != "model"]
+    m["未定格 n(去掉模型写的)"] = sum(1 for x in nm if x["layer"] == "B")
+    for k in FINAL_KS:
+        m[f"未定格 前{k}(去掉模型写的)"] = pct([x for x in nm if x["layer"] == "B"], "rank", k)
+    m["难格 前10(去掉模型写的)"] = pct([x for x in nm if x["layer"] == "A"], "rank", 10)
+    np_ = [x for x in u if x.get("origin") not in ("model", "pending")]    # 待查批次未定性：再去掉的口径
+    m["未定格 n(去掉模型和待查)"] = sum(1 for x in np_ if x["layer"] == "B")
+    for k in FINAL_KS:
+        m[f"未定格 前{k}(去掉模型和待查)"] = pct([x for x in np_ if x["layer"] == "B"], "rank", k)
+    m["难格 前10(去掉模型和待查)"] = pct([x for x in np_ if x["layer"] == "A"], "rank", 10)
     items = [{"id": f"U:{x['id']}", "ok": bool(x["rank"] and x["rank"] <= 10), "rank": x["rank"], "layer": x["layer"]}
              for x in u]
     if e is not None:
@@ -1042,8 +1125,15 @@ def final_score(ctx: BenchCtx, pred: Path) -> BenchResult:
         items += [{"id": f"E:{x['id']}", "ok": x["rank"] == 1, "p": x["p"]} for x in e]
     else:
         m["ECE 跳过"] = d.get("e_skip")
-    return BenchResult("read-final", ctx.book, ctx.vols, m, "未定格 前10", items=items, n=len(items),
-                       env={"emb": meta.get("emb")})
+    sk_p = Path(ctx.work) / "final-skips.json"
+    sk = json.loads(sk_p.read_text(encoding="utf-8")) if sk_p.is_file() else {"methods": [], "missing_models": 0, "rows_lost_upper": 0}
+    m["跳过方法"] = sk["methods"]
+    m["跳过方法 少行上界"] = sk["rows_lost_upper"]
+    m["missing_model"] = sk["missing_models"]               # manager 闸读它：>0 不当基线（GM2 12-22）
+    # read-final 的未定格／难格来自 char-candidates，E 行来自 bench3b 的 test 册，都不随 --vol 变：不贴册标签，免得误导
+    return BenchResult("read-final", ctx.book, [], m, "未定格 前10", items=items, n=len(items),
+                       env={"emb": meta.get("emb"), "skipped_methods": sk["methods"], "skipped_rows_upper": sk["rows_lost_upper"],
+                            "models_missing": sk["missing_models"], "vols_ignored": list(ctx.vols or [])})
 
 
 register(BenchSpec(

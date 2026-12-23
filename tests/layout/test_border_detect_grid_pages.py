@@ -263,7 +263,7 @@ def test_grid_outer_fix_runs_column_fit_in_grid_mode(tmp_path, monkeypatch):
         monkeypatch.setattr(bd, "pitch_rescue", lambda r, *a, **k: (seen.append(
             {x: k[x] for x in ("n_lines", "keep_guard") if x in k}), (r, None))[1])
         ctx = make_ctx(tmp_path / f"{fix}{len(seen)}{xs[5]}", make_book(
-            params={"border_detect": {"grid_outer_fix": fix}}, column_grid=True, col_pitch=192, expected_cols=10),
+            params={"border_detect": {"grid_outer_fix": fix, "edge_text_wide": False}}, column_grid=True, col_pitch=192, expected_cols=10),   # 桩 pitch_rescue 返 how=None 会触发 edge_text_wide 再试一遍，本测只看 grid_outer_fix
             raw={PAGE: _text_page(2300, 3000, _GF_CENTERS)})
         STEPS["border_detect"].run_page(ctx, PAGE)
         assert seen == want

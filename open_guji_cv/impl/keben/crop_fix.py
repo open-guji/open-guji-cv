@@ -187,8 +187,9 @@ def fix_cropped(res, gray, *, n_cols: int, ink_threshold: int = 128, outer_side:
 
 
 #: D：页缘半列。末线（页图左缘一侧）沿线墨连续度 < EH_FAKE_CONT 才认假线；末列宽 ≤ EH_LAST_MAX 倍列距；
-#: 「末列宽＋末线到页图边」落在 [EH_SUM_LO, EH_SUM_HI] 倍列距（被裁的整列，不是版心：版心窄边 0.35–0.5）；页图边到末线至少 EH_GAP_MIN 倍列距
-EH_FAKE_CONT, EH_LAST_MAX, EH_SUM_LO, EH_SUM_HI, EH_GAP_MIN = 0.6, 0.8, 0.7, 1.05, 0.1
+#: 「末列宽＋末线到页图边」落在 [EH_SUM_LO, EH_SUM_HI] 倍列距（被裁的整列，不是版心：版心窄边 0.35–0.5）；
+#: HI 12-21 由 1.05 收到 0.9（layout 金标：汉书 hs02:71、hs26:21 的真末线被挪到页图边、偏 91px，二者 末列＋余白＝0.98／0.91 倍；原动因页 12:20/22/28/36 为 0.77–0.88）；页图边到末线至少 EH_GAP_MIN 倍列距
+EH_FAKE_CONT, EH_LAST_MAX, EH_SUM_LO, EH_SUM_HI, EH_GAP_MIN = 0.6, 0.8, 0.7, 0.9, 0.1
 
 
 def fix_edge_half(res, gray, *, n_cols: int, ink_threshold: int = 128) -> dict:

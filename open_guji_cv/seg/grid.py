@@ -14,6 +14,7 @@ from .lines import (
     DEFAULT_HYST,
     LineMatch,
     _snap_to_inner_rule,
+    FAT_EDGE_EDGE_FRAC,
     refit_fat_edge,
     to_inner_edge,
     BAR_WIDTH_MIN,
@@ -44,8 +45,18 @@ GRID_SLOT_TOL = 18       # px。p20/p41 实测等距网格离真线最多 7~9px�
                          # 再大就够到字身边缘（栏缝约 40px 宽）。≈ col_pitch 的 15%
 GRID_MIN_SCORE = 20.0    # 半高宽匹配分 = 沿线投影行数 / 半高宽，**跟框高成正比**。
                          # 同书实测：真界行 27~222、字身假峰 ~10、空槽 ~1。≈ 框高的 1.35%
+#: `verify_slots(wide_tol_frac>0)` 的补验：槽容差外只收分数 ≥ 这个倍数 × min_score 的强印线
+WIDE_RULE_SCORE_X = 8.0
+#: 补验的搜索半径（列距的倍数）
+WIDE_RULE_TOL_FRAC = 0.2
+#: 窄搜缺槽占内部槽 ≥ 这个比例才补验强印线（版框对与印线网错开＝大面积验不上才是病；只缺一两槽的页
+#: 补验会把已对上的线换到旁边的弱线，脈經 p35/p14 变差）
+WIDE_RULE_MIN_MISS_FRAC = 0.4
 GRID_MAX_WIDTH = 12.0    # 细线物理宽度，跟 dpi 成正比；字身假峰半高宽 50+。
                          # 与 INNER_WIDTH_MAX 同量级。≈ col_pitch 的 10%
+BAND_END_WIDTH_X = 4.0          # 版框对右端点半高宽 > 这个×细线宽上限、分数 < BAND_END_MAX_SCORE ＝字带，不是版框
+BAND_END_MAX_SCORE = 70.0
+BAND_END_RULE_SCORE = 120.0     # 换过去的细实线分数下限
 GRID_PITCH_TOL = 0.08    # 版框对的隐含列距与 col_pitch 的容差（逐页列距实测 p10–p90 ±2%）。
                          # **无量纲，换书不用改**
 
@@ -168,11 +179,32 @@ def select_frame_pair(pool: list[LineMatch], n_lines: int, col_pitch: float | No
     return None if best is None else (best[1], best[2])
 
 
+def band_end_outer_rule(pool: list[LineMatch], a: LineMatch, b: LineMatch, n_lines: int, col_pitch: float | None,
+                        *, min_score: float = GRID_MIN_SCORE, max_width: float = GRID_MAX_WIDTH,
+                        pitch_tol_frac: float = GRID_PITCH_TOL) -> LineMatch | None:
+    """版框对右端 `b` 是又宽又弱的字带时，返回它外侧约一列距内的细实线（否则 None）。
+
+    001 p8 右缘 3398 宽 125 分 13、p76 3414 宽 119 分 60：真版框是外侧的细实线（3521 宽 6 分 507）。
+    **只换右端点，内部槽位仍按原版框对排**（12-22 CV2 核出：连带槽位一起平移，p76 无印线、列网整体右移 24–87px，
+    字中心偏窗中心 +33…+56、列格数丢字）。换过去的隐含列距仍须在容差内。"""
+    if col_pitch is None or b.width <= BAND_END_WIDTH_X * max_width or b.score >= BAND_END_MAX_SCORE:
+        return None
+    n_gap = n_lines - 1
+    outs = [r for r in pool if is_thin_rule(r, min_score, max_width)
+            and b.position + 0.3 * col_pitch < r.position <= b.position + 1.3 * col_pitch
+            and r.score >= BAND_END_RULE_SCORE
+            and abs((r.position - a.position) / n_gap - col_pitch) <= pitch_tol_frac * col_pitch]
+    if not outs:
+        return None
+    return min(outs, key=lambda r: abs((r.position - a.position) / n_gap - col_pitch))
+
+
 def verify_slots(mask: np.ndarray, left: LineMatch, right: LineMatch, n_lines: int,
                  bank: tuple[int, dict[float, np.ndarray]] | None = None,
                  *, slot_tol: int = GRID_SLOT_TOL, min_score: float = GRID_MIN_SCORE,
                  max_width: float = GRID_MAX_WIDTH,
-                 alpha: float = DEFAULT_ALPHA, hyst: int = DEFAULT_HYST
+                 alpha: float = DEFAULT_ALPHA, hyst: int = DEFAULT_HYST,
+                 wide_tol_frac: float = 0.0
                  ) -> list[LineMatch | None]:
     """版框定死之后逐槽验线：返回长度 `n_lines` 的列表，验上的是 `LineMatch`、
     验不上的是 `None`（交给 `interpolate_missing` 补）。两端就是传进来的 `left`/`right`。
@@ -195,6 +227,39 @@ def verify_slots(mask: np.ndarray, left: LineMatch, right: LineMatch, n_lines: i
                                         coarse_bank=bank, flank_sides="both")
         if is_thin_rule(r, min_score, max_width):
             lines[k] = r
+    if wide_tol_frac > 0 and sum(1 for ln in lines[1:-1] if ln is None) >= WIDE_RULE_MIN_MISS_FRAC * max(1, n_gap - 1):
+        # 槽容差外的强印线：版框对若不是真印线网上的两条，等距槽与真线逐槽累计错开 20–100px，窄搜验不上，
+        # 全页退成插值（001 p45 左半淡虚线界行 score 590–890、宽 ≤6，插值线离它 17–100px）。
+        # 从已验线出发，按局部列距（已验线间距中位）逐槽往开口段里走：预测位置 ± wide_tol_frac×局部列距里
+        # 找**强**线（≥ WIDE_RULE_SCORE_X × min_score），找到就接着往下走，找不到就停（剩下的仍插值）。
+        # 只补验不上的槽；两端版框不动；不与已有线挤在 0.6 局部列距内。
+        known = [k for k in range(n_lines) if lines[k] is not None]
+        gaps = [lines[b_].position - lines[a_].position for a_, b_ in zip(known, known[1:]) if b_ - a_ == 1]
+        lp = float(np.median(gaps)) if len(gaps) >= 2 else pitch
+        if not (0.8 * pitch <= lp <= 1.2 * pitch):
+            lp = pitch
+
+        def _walk(start: int, step: int, stop: int) -> None:
+            prev = lines[start]
+            for k in range(start + step, stop, step):
+                if lines[k] is not None:
+                    return
+                c = prev.position + step * lp
+                wt = wide_tol_frac * lp
+                lo, hi = max(0, int(round(c - wt))), min(w - 1, int(round(c + wt)))
+                r = joint_search_coarse_to_fine(mask, "v", lo, hi, alpha=alpha, hyst=hyst,
+                                                coarse_bank=bank, flank_sides="both")
+                if not is_thin_rule(r, WIDE_RULE_SCORE_X * min_score, max_width):
+                    return
+                if any(ln is not None and abs(r.position - ln.position) < 0.6 * lp for ln in lines):
+                    return
+                lines[k] = r
+                prev = r
+
+        for a_, b_ in zip(known, known[1:]):
+            if b_ - a_ > 1:
+                _walk(a_, 1, b_)
+                _walk(b_, -1, a_)
     return lines
 
 
@@ -486,7 +551,8 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
         if lat is not None:
             a, b, a_filled, b_filled = lat
             lines = verify_slots(mask, a, b, n_lines, bank, slot_tol=slot_tol,
-                                 min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst)
+                                 min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst,
+                                 wide_tol_frac=WIDE_RULE_TOL_FRAC if text_fit else 0.0)
             out, filled = interpolate_missing(lines)
             filled[0], filled[-1] = a_filled, b_filled
             return _maybe_fit(out, filled)
@@ -498,6 +564,8 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
         return pool, [False] * len(pool)
 
     a, b = pair
+    outer_end = None if half_rules else band_end_outer_rule(pool, a, b, n_lines, col_pitch, min_score=min_score,
+                                                           max_width=max_width, pitch_tol_frac=pitch_tol_frac)
     if fat_edge:
         thin = [r for r in pool if r.width <= GRID_MAX_WIDTH and r.score >= min_score]
         a = refit_fat_edge(mask, a, "right", thin, alpha, hyst)
@@ -510,22 +578,33 @@ def find_vertical_lines_grid(mask: np.ndarray, n_lines: int, col_pitch: float | 
         # 页边列比列距宽出半个条宽的页，从中心排会让靠边几槽的真线落出槽容差（全上古文 001 p161）；
         # 其它页中心排本来就对，内缘排反而全验不上，所以不能无条件挪。
         opts = [(a, b)]
-        fat_a, fat_b = a.width > BAR_WIDTH_MIN and a.score > 0, b.width > BAR_WIDTH_MIN and b.score > 0
+        _w = mask.shape[1]
+        fat_a = a.width > BAR_WIDTH_MIN and a.score > 0 and a.position <= FAT_EDGE_EDGE_FRAC * _w
+        fat_b = b.width > BAR_WIDTH_MIN and b.score > 0 and (_w - 1 - b.position) <= FAT_EDGE_EDGE_FRAC * _w
         if fat_a:
             opts.append((to_inner_edge(a, "right"), b))
         if fat_b:
             opts.append((a, to_inner_edge(b, "left")))
         if fat_a and fat_b:
             opts.append((to_inner_edge(a, "right"), to_inner_edge(b, "left")))
-        best_n = None
+        best_n, best_o = None, None
         for oa, ob in opts:
             ls = verify_slots(mask, oa, ob, n_lines, bank, slot_tol=slot_tol,
                               min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst)
             n_miss = sum(1 for ln in ls if ln is None)
             if best_n is None or n_miss < best_n:
-                best_n, lines = n_miss, ls
+                best_n, lines, best_o = n_miss, ls, (oa, ob)
+        if text_fit and any(ln is None for ln in lines):      # 选项按窄搜缺槽数挑；补验强印线只在选定的一组上做
+            lines = verify_slots(mask, best_o[0], best_o[1], n_lines, bank, slot_tol=slot_tol,
+                                 min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst,
+                                 wide_tol_frac=WIDE_RULE_TOL_FRAC)
     if lines is None:
         lines = verify_slots(mask, a, b, n_lines, bank, slot_tol=slot_tol,
-                             min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst)
-    return _maybe_fit(*interpolate_missing(lines))
+                             min_score=min_score, max_width=max_width, alpha=alpha, hyst=hyst,
+                             wide_tol_frac=WIDE_RULE_TOL_FRAC if text_fit else 0.0)
+    out, filled = _maybe_fit(*interpolate_missing(lines))
+    if outer_end is not None:        # 换端点放在补验／文本拟合之后，内部线不跟着平移
+        out = list(out)
+        out[-1], filled[-1] = outer_end, False
+    return out, filled
 

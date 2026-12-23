@@ -98,6 +98,37 @@ def check_hard(eng, steps: list[str]) -> list[str]:
         msg = _l2_encoder_problem(_l2_models(eng))
         if msg:
             out.append(msg)
+    out.extend(_cand_ondemand_problems(eng, steps))
+    if "context_decide" in steps:
+        msg = corpus_problem(eng)
+        if msg:
+            out.append(msg)
+    return out
+
+
+def _cand_ondemand_problems(eng, steps: list[str]) -> list[str]:
+    """3c 按需触发（glyph_candidate_late／glyph_final）的配置冲突（2026-12-22）：全格 3c 与按需二选一；
+    读 3c 的开关（read_3c、align_ref.fuzzy_replace）只认全格；按需版要 glyph_analyzer 与 glyph_final 同开。"""
+    out: list[str] = []
+    late = "glyph_candidate_late" in steps and bool(_params(eng, "glyph_candidate_late", "enabled"))
+    if not late:
+        return out
+    if _params(eng, "glyph_candidate", "enabled"):
+        out.append("glyph_candidate（全格 3c）与 glyph_candidate_late（按需 3c）同时开着：二选一，按需书把 glyph_candidate.enabled 关掉")
+    for sid in ("align_ref", "context_decide", ADMIT_STEP_ACTIVE):
+        if _params(eng, sid, "read_3c"):
+            out.append(f"{sid}.read_3c 开着，但本书用按需 3c（稀疏产物）：读 3c 的放行只认全格 3c，关掉 read_3c 或改回全格")
+    if _params(eng, "align_ref", "fuzzy_replace"):
+        out.append("align_ref.fuzzy_replace 开着会隐藏读 3c，本书用按需 3c（稀疏产物）：关掉 fuzzy_replace 或改回全格")
+    if not _params(eng, "glyph_analyzer", "enabled"):
+        out.append("glyph_candidate_late 开着但 glyph_analyzer 没开：按需候选没有地方并入")
+    if not _params(eng, "glyph_final", "enabled"):
+        out.append("glyph_candidate_late 开着但 glyph_final 没开：按需候选不会并进最终 cands")
+    if _params(eng, "row_segment", "alt_cut"):
+        out.append("警告：row_segment.alt_cut 开着，按需 3c 不给备选切法列的格算候选（备选格只带 3a／3b）；要备选格有 3c 候选请用全格 3c")
+    msg = _glyph_candidate_missing()
+    if msg:
+        out.append(msg)
     return out
 
 
@@ -116,6 +147,10 @@ def deps_status(eng, steps: list[str]) -> dict:
         from .clustering import ctx_fill
         msg = ctx_lm_problem()
         out["ctx_lm"] = f"unavailable:{msg}" if msg else f"ok@{ctx_fill.LM_NAME}@{ctx_fill.LM_REV}"
+    if "context_decide" in steps:
+        out["corpus"] = corpus_problem(eng) or "ok"
+    if ADMIT_STEP_ACTIVE in steps or "glyph_match" in steps:
+        out["glyph_db"] = glyph_db_state(eng)
     if ADMIT_STEP_ACTIVE in steps:
         import json
         from .groups import ctx_l2
@@ -130,6 +165,43 @@ def deps_status(eng, steps: list[str]) -> dict:
             src = os.environ.get("GUJI_CTX_ENCODER_DIR") or f"{key[0]}@{key[1]}"
             out["l2"][g] = f"ok@{src}" if ctx_l2._encoder(*key) is not None else "unavailable:encoder_load_failed"
     return out
+
+
+def glyph_db_state(eng=None) -> dict:
+    """这次跑读到的字形库索引现状（`_deps.json` 的 `glyph_db`，评测对照用；CV4 2026-12-22）：
+    `{"path", "exemplars"（glyph.db 里的刻例数，读不了／不存在＝None）, "fingerprint"（刻例 id 集合的 sha256 前 16 位，同 AB 自检）, "store_has_exemplars"（数据目录 glyph_store 里有没有刻例）}`。
+    铁证通道（iron）、库匹配都靠它：库是空壳时这些通道悄悄不触发，两臂对照就成了「同一缺陷比同一缺陷」。"""
+    import sqlite3
+    from .core.workspace import glyph_db_path, glyph_store_path
+    out: dict = {"path": None, "exemplars": None, "store_has_exemplars": False}
+    try:
+        ex = Path(glyph_store_path()) / "exemplars.jsonl"
+        out["store_has_exemplars"] = ex.is_file() and ex.stat().st_size > 0
+        db = _params(eng, ADMIT_STEP_ACTIVE, "db_path") if eng is not None else None
+        db = Path(db) if db else Path(glyph_db_path())
+        out["path"] = str(db)
+        if db.is_file():
+            with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as c:
+                out["exemplars"] = c.execute("SELECT count(*) FROM exemplars").fetchone()[0]
+                # 刻例指纹（A/B 自检 `eval/decide_bench/ab_guard` 用：证明两臂真读了不同的库）；失败不拦跑批
+                try:
+                    from .eval.decide_bench.ab_guard import sha_ids
+                    out["fingerprint"] = sha_ids(f"{g}:{i}" for g, i in c.execute("SELECT glyph_id, instance_id FROM exemplars"))
+                except Exception:  # noqa: BLE001
+                    out["fingerprint"] = None
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def glyph_db_empty_problem() -> str | None:
+    """评测（decide-bench／exp／pack 对照）专用：数据目录有刻例而 glyph.db 缺／空 → 一句人话；**不认 `GUJI_ALLOW_MISSING_GLYPH_DB`**
+    （那个开关给空库新书用，评测拿它绕过就会让 iron／库匹配悄悄不触发，12-22 同一天两次「通道没触发却报 0 翻转」）。"""
+    st = glyph_db_state()
+    if st["store_has_exemplars"] and not st["exemplars"]:
+        return (f"字形库索引 {st['path']} 缺或为空，而数据目录 glyph_store 里有刻例：评测对着空库跑，iron／库匹配不会触发、翻转数不可信。"
+                "先 `guji db pull` 重建；评测不接受 GUJI_ALLOW_MISSING_GLYPH_DB 绕过")
+    return None
 
 
 def write_deps(eng, steps: list[str]) -> None:
@@ -177,6 +249,36 @@ def _l2_models(eng) -> dict:
         return dict(getattr(p, "group_flow_models", None) or {})
     except Exception:  # noqa: BLE001 —— 取不到就当没配，不因预检本身出错拦住别的书
         return {}
+
+
+def corpus_problem(eng=None) -> str | None:
+    """4b 的泛古籍语料（`corpus/external/*.txt`，按 sha 存 R2）缺了或与登记表（`config/corpus-registry.json`）不符 → 一句人话；齐了 None。
+
+    起因（2026-12-22 CV4）：`context_decide` 缺这两份语料时**不报错**，n-gram 语言模型只剩本册整理本，margin／ctx_margin 全变，
+    产物照出、只有 `corpus_fingerprint` 悄悄不同；册钉了语料库（`corpus: N`）的由 `require_pin_clean` 拦（`GUJI_CORPUS_DRIFT=warn` 会放过），
+    没钉的册、开了 warn 的回放都拦不住（史記16 回放的基线缺语料，量出一格假的 审→放）。对所有书生效；只看用缺省泛语料目录的（测试自带小语料不查）。"""
+    from .core import corpus_files as cf
+    from .core.model_pack import _sha256
+    from .steps.context_decide import ContextDecideParams
+    if eng is not None:
+        gdir = _params(eng, "context_decide", "general_corpus_dir")
+        if gdir is not None and gdir != ContextDecideParams.model_fields["general_corpus_dir"].default:
+            return None
+    root = cf._root()
+    bad: list[str] = []
+    for it in cf.load_registry():
+        rel = it["path"]
+        if not rel.startswith("corpus/external/"):
+            continue
+        p = root / rel
+        if not p.is_file():
+            bad.append(f"{rel}（缺）")
+        elif p.stat().st_size != it.get("size") or _sha256(p) != it.get("sha256"):
+            bad.append(f"{rel}（内容与登记表不符）")
+    if not bad:
+        return None
+    return ("4b 的泛古籍语料不齐：" + "、".join(bad) + "。缺了 4b 的语言模型只剩本册整理本，ctx margin 全变、产物照出且没人发现；"
+            "先 `guji corpus fetch` 取回（需读令牌）")
 
 
 def ctx_lm_problem() -> str | None:

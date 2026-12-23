@@ -18,6 +18,17 @@ params:
     frame_guard: false       # 没有版框；开着会把列末字的底横当版框线抹掉（宣/亘/血/皿…，北行日錄 102 个 boundary_ink）
     inner_frame_cut: false   # 2026-11-06 Step 缺省改开；现代排印本没有双边版框，保持旧行为
     inner_frame_profile: false
+    # 2026-12-21（CV2）cell_shrink 一批开关改缺省开（刻本／写本 A/B 变坏 0）；本套书（现代排印本）没有金标、没量过，保持旧行为，免得顺带动现有基线：
+    # 夹注（雙行小注）类、划痕空格、字头归格、框线生长、列端重收都是按版框刻本／写本的量法。要开的册自己在册配置写 true。
+    jiazhu_end_halves: false
+    jiazhu_strip_rules: false
+    jiazhu_keep_residue: false
+    jiazhu_tail_whole: false
+    jiazhu_empty_half: false
+    frame_line_grow: false
+    end_frame_refit: false
+    partition_head_keep: false
+    scratch_empty: false
   glyph_match:
     norm_stroke: 3           # 两边骨架化细到 3px 再比：粗笔画 1-bit 扫描下软覆盖饱和（北行日錄留一法
                              # 不归一错误命中最高 0.9996；细到 3px 后 0.922、591 对 0 错）

@@ -1,0 +1,368 @@
+{
+ "_说明": "三国志 ★main 包（点名前）实测：decl17＝CV0/CV1 已核对的 17 页点名列；nobanxin＝原图整页没有版心的 15 页，误点第 1 列（12-22 CV2）。n_cells＝char_decide 该列字格数，admit＝已放行字数，human_prov＝provenance 含 human 的放行字数（事件级别要另查，14:111 的是 AI 级）。",
+ "rows": [
+  {
+   "grp": "decl17",
+   "book": "02",
+   "page": 91,
+   "col": 7,
+   "n": 12,
+   "admit": 2,
+   "human": 0,
+   "prov": {
+    "match": 2
+   }
+  },
+  {
+   "grp": "nobanxin",
+   "book": "03",
+   "page": 129,
+   "col": 1,
+   "n": 42,
+   "admit": 42,
+   "human": 0,
+   "prov": {
+    "match": 42
+   }
+  },
+  {
+   "grp": "nobanxin",
+   "book": "03",
+   "page": 193,
+   "col": 1,
+   "n": 42,
+   "admit": 42,
+   "human": 0,
+   "prov": {
+    "match": 42
+   }
+  },
+  {
+   "grp": "nobanxin",
+   "book": "05",
+   "page": 83,
+   "col": 1,
+   "n": 0,
+   "admit": 0,
+   "human": 0,
+   "prov": {}
+  },
+  {
+   "grp": "nobanxin",
+   "book": "05",
+   "page": 75,
+   "col": 1,
+   "n": 42,
+   "admit": 42,
+   "human": 0,
+   "prov": {
+    "match": 42
+   }
+  },
+  {
+   "grp": "nobanxin",
+   "book": "05",
+   "page": 185,
+   "col": 1,
+   "n": 21,
+   "admit": 21,
+   "human": 0,
+   "prov": {
+    "match": 21
+   }
+  },
+  {
+   "grp": "decl17",
+   "book": "06",
+   "page": 126,
+   "col": 1,
+   "n": 18,
+   "admit": 1,
+   "human": 0,
+   "prov": {
+    "context": 1
+   }
+  },
+  {
+   "grp": "decl17",
+   "book": "06",
+   "page": 132,
+   "col": 1,
+   "n": 16,
+   "admit": 2,
+   "human": 0,
+   "prov": {
+    "match": 2
+   }
+  },
+  {
+   "grp": "decl17",
+   "book": "06",
+   "page": 164,
+   "col": 1,
+   "n": 10,
+   "admit": 0,
+   "human": 0,
+   "prov": {}
+  },
+  {
+   "grp": "nobanxin",
+   "book": "06",
+   "page": 147,
+   "col": 1,
+   "n": 0,
+   "admit": 0,
+   "human": 0,
+   "prov": {}
+  },
+  {
+   "grp": "nobanxin",
+   "book": "06",
+   "page": 163,
+   "col": 1,
+   "n": 0,
+   "admit": 0,
+   "human": 0,
+   "prov": {}
+  },
+  {
+   "grp": "decl17",
+   "book": "07",
+   "page": 20,
+   "col": 1,
+   "n": 12,
+   "admit": 0,
+   "human": 0,
+   "prov": {}
+  },
+  {
+   "grp": "decl17",
+   "book": "07",
+   "page": 114,
+   "col": 1,
+   "n": 13,
+   "admit": 1,
+   "human": 0,
+   "prov": {
+    "match": 1
+   }
+  },
+  {
+   "grp": "nobanxin",
+   "book": "07",
+   "page": 11,
+   "col": 1,
+   "n": 0,
+   "admit": 0,
+   "human": 0,
+   "prov": {}
+  },
+  {
+   "grp": "nobanxin",
+   "book": "07",
+   "page": 105,
+   "col": 1,
+   "n": 0,
+   "admit": 0,
+   "human": 0,
+   "prov": {}
+  },
+  {
+   "grp": "nobanxin",
+   "book": "07",
+   "page": 67,
+   "col": 1,
+   "n": 42,
+   "admit": 42,
+   "human": 0,
+   "prov": {
+    "match": 42
+   }
+  },
+  {
+   "grp": "decl17",
+   "book": "08",
+   "page": 10,
+   "col": 1,
+   "n": 19,
+   "admit": 0,
+   "human": 0,
+   "prov": {}
+  },
+  {
+   "grp": "decl17",
+   "book": "08",
+   "page": 63,
+   "col": 8,
+   "n": 13,
+   "admit": 4,
+   "human": 0,
+   "prov": {
+    "match": 3,
+    "context": 1
+   }
+  },
+  {
+   "grp": "decl17",
+   "book": "08",
+   "page": 164,
+   "col": 1,
+   "n": 12,
+   "admit": 1,
+   "human": 0,
+   "prov": {
+    "match": 1
+   }
+  },
+  {
+   "grp": "decl17",
+   "book": "10",
+   "page": 128,
+   "col": 1,
+   "n": 18,
+   "admit": 2,
+   "human": 0,
+   "prov": {
+    "match": 2
+   }
+  },
+  {
+   "grp": "nobanxin",
+   "book": "11",
+   "page": 33,
+   "col": 1,
+   "n": 0,
+   "admit": 0,
+   "human": 0,
+   "prov": {}
+  },
+  {
+   "grp": "nobanxin",
+   "book": "11",
+   "page": 89,
+   "col": 1,
+   "n": 0,
+   "admit": 0,
+   "human": 0,
+   "prov": {}
+  },
+  {
+   "grp": "nobanxin",
+   "book": "11",
+   "page": 99,
+   "col": 1,
+   "n": 0,
+   "admit": 0,
+   "human": 0,
+   "prov": {}
+  },
+  {
+   "grp": "decl17",
+   "book": "13",
+   "page": 38,
+   "col": 1,
+   "n": 13,
+   "admit": 2,
+   "human": 0,
+   "prov": {
+    "match": 1,
+    "iron": 1
+   }
+  },
+  {
+   "grp": "decl17",
+   "book": "13",
+   "page": 49,
+   "col": 8,
+   "n": 19,
+   "admit": 2,
+   "human": 0,
+   "prov": {
+    "match": 1,
+    "context": 1
+   }
+  },
+  {
+   "grp": "nobanxin",
+   "book": "13",
+   "page": 37,
+   "col": 1,
+   "n": 21,
+   "admit": 21,
+   "human": 0,
+   "prov": {
+    "match": 21
+   }
+  },
+  {
+   "grp": "decl17",
+   "book": "14",
+   "page": 34,
+   "col": 1,
+   "n": 14,
+   "admit": 2,
+   "human": 0,
+   "prov": {
+    "match": 2
+   }
+  },
+  {
+   "grp": "decl17",
+   "book": "14",
+   "page": 84,
+   "col": 1,
+   "n": 16,
+   "admit": 4,
+   "human": 0,
+   "prov": {
+    "match": 4
+   }
+  },
+  {
+   "grp": "decl17",
+   "book": "14",
+   "page": 92,
+   "col": 1,
+   "n": 13,
+   "admit": 1,
+   "human": 0,
+   "prov": {
+    "match": 1
+   }
+  },
+  {
+   "grp": "decl17",
+   "book": "14",
+   "page": 111,
+   "col": 8,
+   "n": 14,
+   "admit": 3,
+   "human": 1,
+   "prov": {
+    "human": 1,
+    "context": 1,
+    "match": 1
+   }
+  },
+  {
+   "grp": "nobanxin",
+   "book": "14",
+   "page": 33,
+   "col": 1,
+   "n": 0,
+   "admit": 0,
+   "human": 0,
+   "prov": {}
+  },
+  {
+   "grp": "decl17",
+   "book": "18",
+   "page": 29,
+   "col": 8,
+   "n": 12,
+   "admit": 0,
+   "human": 0,
+   "prov": {}
+  }
+ ]
+}

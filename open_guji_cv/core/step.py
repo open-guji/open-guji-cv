@@ -538,7 +538,41 @@ class RunContext:
         return w, h
 
     # 上游数值产物
+    def _table_chars_on(self) -> bool:
+        """本管线里有表格页适配器（`table_chars` 步）吗。没有（所有缺省管线）＝下面两处读口一律不动，产物与行为逐字节不变。"""
+        return self.pipeline.provides("table_char_index")
+
     def product(self, kind_id: str, page: int) -> Any:
+        if kind_id == "char_index" and self._table_chars_on():
+            return self._merged_char_index(page)
+        return self._product(kind_id, page)
+
+    def _merged_char_index(self, page: int) -> Any:
+        """`char_index`（cell_shrink，正文列）并上 `table_char_index`（表格页适配器，合成列≥100000）。统一读口：
+        下游各步照旧 `ctx.product("char_index", page)`。表格产物缺席或空表＝原样返回正文那份（同一个对象）；
+        没有正文列（整页表）＝只返回表格那份；半文半表＝两边列合并，并写 `col_x`（正文列右沿 x_tr，取字框最小 x0）
+        与表带的 `strip_x`，下游按 `clustering.col_order` 排读序。"""
+        try:
+            body = self._product("char_index", page)
+        except FileNotFoundError:
+            body = None
+        try:
+            tab = self._product("table_char_index", page)
+        except FileNotFoundError:
+            tab = None
+        if tab is None or not tab.columns:
+            if body is None:
+                raise FileNotFoundError(f"上游产物缺失: char_index {page_key(page)}（先跑 cell_shrink）")
+            return body
+        if body is None or not body.columns:
+            return tab
+        col_x = {str(c.col): min(r.bbox_page[0] for r in c.chars if r.bbox_page) for c in body.columns
+                 if any(r.bbox_page for r in c.chars)}
+        return body.model_copy(update={"columns": [*body.columns, *tab.columns], "col_x": col_x,
+                                       "strip_x": dict(tab.strip_x),
+                                       "table_src": tab.table_src})
+
+    def _product(self, kind_id: str, page: int) -> Any:
         step = self.producer(kind_id)
         obj = self.store.read(self.book.id, step.spec.id, page_key(page), kind_id)
         if obj is None:
@@ -655,6 +689,8 @@ class RunContext:
             self.log(f"  （{kind_id} p{page:04d} 没取回：{type(e).__name__}: {str(e)[:120]}，现算）")
 
     def materialize(self, kind_id: str, key: str) -> Path:
+        if kind_id == "char_patch" and _is_table_key(key) and self._table_chars_on():
+            kind_id = "table_char_patch"          # 表格字块（列≥100000）由 table_chars 产、缓存在自己的目录
         step = self.producer(kind_id)
         self._page_fetch(kind_id, key, self.cache_stamp(kind_id, key))
 
@@ -679,6 +715,13 @@ class RunContext:
             return imread(str(path), 0, strict=True)
         except OSError as e:
             raise FileNotFoundError(f"缓存图像读不出来: {kind_id} {key}（{path}）: {e}") from e
+
+
+def _is_table_key(key: str) -> bool:
+    """字块键 p0012c110105s3：列号≥100000（表格页合成列，clustering/ids 同口径）。"""
+    import re as _re
+    m = _re.match(r"^p\d{4}c(\d+)s", key)
+    return bool(m) and int(m.group(1)) >= 100000
 
 
 # ── Step 基类 ─────────────────────────────────────────────────────────

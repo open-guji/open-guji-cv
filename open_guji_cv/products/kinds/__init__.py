@@ -15,3 +15,4 @@ from . import decide  # noqa: F401  —— 第四步定字的新产物：4b cont
 from . import cell_state  # noqa: F401  —— 第四步 4c 格况（2026-11-28）
 from . import group_decision  # noqa: F401  —— 第四步 4d 字组原料（2026-11-28）
 from . import decide_gate  # noqa: F401  —— 第四步出口 gate 检测结果（只检测，2026-11-28）
+from . import table_pre  # noqa: F401  —— 表格格放行前筛证据（2026-12-22，缺省关）

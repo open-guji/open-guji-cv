@@ -1,0 +1,132 @@
+"""4 定字：每册生产遥测（CV4 2026-12-22，仿 `eval/read_stats.py`）。
+
+纯函数：读一册已有的产物（`<产物根>/<册>/<步>/pNNNN.json`、`_manifest.jsonl`、`_deps.json`），返回 `{(section, key): Stat}`。
+**不写库、不重跑任何步、不读金标**；manager 收轮时转成 `progress_metric` 行（section＝`decide_final`…，writer＝`cv4`），
+或用 `to_tvq` 转成 GM3《接入格式 v1》的 jsonl 行（`domain/GM/GM3/metrics/接入格式-v1.md`）推给 scada。cv 不碰数据库。
+
+口径（同 read_stats）：
+- 比率一律 0–1 小数（unit `rate`）；分母放 `Stat.n`，进 TVQ 的 `n`，n<20 在 `to_tvq` 里置 UNCERTAIN。
+- 步的产物不在就不出该 section 的键（不写 0，免得「没跑」读成「全是 0」）。
+- **放行通道指标不重算**：`decide_evidence.admit_ne_libtop.*` 等直接复用 CV3 的 `eval/read_admit.py::admit_stats`（只搬运，口径以它为准）。
+- 键名登记在 ai-team `domain/CV/CV4/数据驱动报告-2026-12-22.md` 4.2；一经登记不改，要改加别名。
+
+section：
+- `decide_final`：收尾 `char_decide` 的格数、放行率、各放行通道占放行格的比例（channel_share.*）、送审原因占送审格的比例（reason_share.*）、人裁占比。
+- `decide_evidence`：放行格里带文意证据（`evidence.wenyi`）的占比，以及 read_admit 的 `admit_ne_libtop.<通道>`（放行字≠库首位率）及其中异体对／形近对／推算 tie_gap 占放行格比。
+- `decide_env`：本册产物的环境记录（`ab_guard.env_record`）：cv 提交、字形库刻例数与指纹、各步 self_hash、是否可比（`comparable`＝1／0，缺项写进 text）。
+"""
+from __future__ import annotations
+
+import json
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..core.decide_names import final_dir, final_page_dict
+from . import read_admit
+from .decide_bench import ab_guard
+
+#: section → TVQ 的 STATION（统一总表由 CV0《接入契约》出；这里只列 CV4 现用）
+STATION = {"decide_final": "CV4F", "decide_evidence": "CV4F", "decide_env": "CV4E"}
+
+
+@dataclass(frozen=True)
+class Stat:
+    value: float | int | None
+    unit: str = "rate"
+    n: int | None = None         # 分母（比率类）；计数类填同口径总数
+    text: str = ""
+    detail: dict | None = None
+
+
+def _rate(a: int, b: int) -> float | None:
+    return round(a / b, 6) if b else None
+
+
+def _cells(vol: Path):
+    d = final_dir(vol.parent, vol.name)
+    if d is None:
+        return
+    for f in sorted(d.glob("p*.json")):
+        try:
+            page = final_page_dict(json.loads(f.read_text(encoding="utf-8")), strict=False)
+        except (OSError, ValueError, KeyError):
+            continue
+        for col in page.get("columns") or []:
+            for r in col.get("chars") or []:
+                yield r
+
+
+def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple[str, str], Stat]:
+    vol = Path(vol_dir)
+    out: dict[tuple[str, str], Stat] = {}
+    cells = list(_cells(vol))
+    if cells:
+        n = len(cells)
+        adm = [r for r in cells if r.get("admit") and r.get("char")]
+        rev = [r for r in cells if not (r.get("admit") and r.get("char"))]
+        out[("decide_final", "cells")] = Stat(n, "count", n)
+        out[("decide_final", "admit_rate")] = Stat(_rate(len(adm), n), "rate", n)
+        out[("decide_final", "review_rate")] = Stat(_rate(len(rev), n), "rate", n)
+        ch = Counter((r.get("channel") or "?") for r in adm)
+        for k, v in sorted(ch.items()):
+            out[("decide_final", f"channel_share.{k}")] = Stat(_rate(v, len(adm)), "rate", len(adm), detail={"cells": v})
+        rs = Counter((r.get("pending_reason") or "none") for r in rev)
+        for k, v in sorted(rs.items()):
+            out[("decide_final", f"reason_share.{k}")] = Stat(_rate(v, len(rev)), "rate", len(rev), detail={"cells": v})
+        hum = sum(1 for r in cells if r.get("channel") == "human" or r.get("provenance") == "human")
+        out[("decide_final", "human_share")] = Stat(_rate(hum, n), "rate", n)
+        machine = [r for r in adm if r.get("channel") != "human" and r.get("provenance") != "human"]
+        wen = sum(1 for r in machine if (r.get("evidence") or {}).get("wenyi"))
+        out[("decide_evidence", "admit_with_wenyi_rate")] = Stat(_rate(wen, len(machine)), "rate", len(machine))
+    if final_dir(vol.parent, vol.name) is not None:
+        try:
+            st = read_admit.admit_stats(vol, ai_cells)
+        except Exception:                                                   # noqa: BLE001 —— read_admit 读不了就不出这几项，不拖整册
+            st = {}
+        for chn, r in sorted(st.items()):
+            if r.with_top:
+                out[("decide_evidence", f"admit_ne_libtop.{chn}")] = Stat(
+                    _rate(r.diff_top, r.with_top), "rate", r.with_top,
+                    detail={"diff": r.diff_top, "variant": r.variant, "near": r.near, "other": r.other,
+                            "tie_inferred": r.tie_inferred, "out_of_top5": r.out_of_top5})
+                for kk in ("variant", "near", "tie_inferred"):
+                    out[("decide_evidence", f"admit_{kk}.{chn}")] = Stat(_rate(getattr(r, kk), r.admitted), "rate", r.admitted)
+    env = ab_guard.env_record(vol.parent, vol.name)
+    ok, miss = ab_guard.comparable(env)
+    if env.get("steps") or env.get("glyph_db"):
+        g = env.get("glyph_db") or {}
+        out[("decide_env", "comparable")] = Stat(1 if ok else 0, "flag", None, text="" if ok else "缺 " + "、".join(miss))
+        out[("decide_env", "glyph_db_instances")] = Stat(g.get("n_instances"), "count", g.get("n_instances"), text=g.get("file") or "")
+        out[("decide_env", "glyph_db_fingerprint")] = Stat(1 if g.get("db_fingerprint") else 0, "flag", None, text=g.get("db_fingerprint") or "")
+        out[("decide_env", "cv_commit")] = Stat(1 if env.get("cv_commit") else 0, "flag", None, text=env.get("cv_commit") or "")
+    return out
+
+
+def to_rows(stats: dict[tuple[str, str], Stat]) -> list[dict]:
+    """转成 `progress_metric` 行（manager 补 book_id、vol、writer＝cv4、label）。"""
+    return [{"section": s, "key": k, "value": v.value, "unit": v.unit, "value_text": v.text or None,
+             "detail": json.dumps({**(v.detail or {}), **({"n": v.n} if v.n is not None else {})}, ensure_ascii=False) or None}
+            for (s, k), v in sorted(stats.items())]
+
+
+def to_tvq(book: str, vol: str, stats: dict[tuple[str, str], Stat], ts: str, src: str = "cv4_decide_stats@v1",
+           window: str = "latest") -> list[dict]:
+    """转成 GM3《接入格式 v1》的 jsonl 行：`{ts, tag, value, n, window, unit, quality, src, detail}`。
+    tag＝`BOOK.<ws>.<册>.<STATION>.<SIGNAL>`，SIGNAL＝键转大写、`.`→`_`；比率 n<20 → UNCERTAIN；值 None → value −1＋BAD（写原因）。"""
+    rows = []
+    for (sec, key), v in sorted(stats.items()):
+        sig = key.upper().replace(".", "_").replace("-", "_")
+        tag = f"BOOK.{book}.{vol}.{STATION.get(sec, 'CV4F')}.{sig}"
+        bad = v.value is None
+        n = v.n if v.n is not None else 0
+        q = "BAD" if bad else ("UNCERTAIN" if v.unit == "rate" and n < 20 else "GOOD")
+        detail = {"section": sec, "key": key, **(v.detail or {})}
+        if v.text:
+            detail["text"] = v.text
+        if bad:
+            detail["note"] = "读不到／分母为 0"
+        rows.append({"ts": ts, "tag": tag, "value": -1 if bad else v.value, "n": n, "window": window,
+                     "unit": {"rate": "ratio", "count": "count", "flag": "count"}.get(v.unit, v.unit), "quality": q, "src": src,
+                     "detail": detail})
+    return rows

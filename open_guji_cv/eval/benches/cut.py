@@ -132,17 +132,27 @@ def run(ctx: BenchCtx) -> Path:
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
         copytree_readonly(Path(ctx.res["data_home"]) / "main" / ".borrowed", dh / "main" / ".borrowed")
     env = run_env(pred)
+    jobs = CB._safe_jobs()
+    batch = int(os.environ.get("GUJI_CUTBENCH_BATCH", "30") or 30)
     for vol, pages in todo.items():
-        cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", ctx.args.get("pipeline", "guji_default"), vol,
-               "-w", str(pred / "ws"), "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, pages)), "--force",
-               "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "bench cut-2d"]
-        if ctx.params:
-            cmd += ["--params", json.dumps(ctx.params, ensure_ascii=False)]
-        r = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
-        (ctx.work / f"run-{vol}.log").write_text(r.stdout + "\n" + r.stderr, encoding="utf-8")
-        if r.returncode:
-            raise RuntimeError(f"{vol} 切字跑失败（日志 {ctx.work}/run-{vol}.log）：{r.stderr[-500:]}")
-        check_products(ctx, pred, vol, pages, r.stdout + "\n" + r.stderr)
+        # 一册页分批交 pipeline（每批做完落盘再下一批）、进程数封顶、输出写文件不留内存（12-22 整册大书 bench 断机；页间独立，产物不变）
+        logs = []
+        for i in range(0, len(pages), batch):
+            part = pages[i:i + batch]
+            cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", ctx.args.get("pipeline", "guji_default"), vol,
+                   "-w", str(pred / "ws"), "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, part)), "--force",
+                   "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "bench cut-2d", "--jobs", str(jobs)]
+            if ctx.params:
+                cmd += ["--params", json.dumps(ctx.params, ensure_ascii=False)]
+            lf = ctx.work / f"run-{vol}-{i // batch:03d}.log"
+            with open(lf, "w", encoding="utf-8") as fh:
+                r = subprocess.run(cmd, env=env, stdout=fh, stderr=subprocess.STDOUT, check=False)
+            text = lf.read_text(encoding="utf-8", errors="replace")
+            logs.append("\n".join(l for l in text.splitlines() if ": 失败 " in l))
+            if r.returncode:
+                raise RuntimeError(f"{vol} 切字跑失败（日志 {lf}）：{text[-500:]}")
+        (ctx.work / f"run-{vol}.log").write_text("\n".join(logs), encoding="utf-8")
+        check_products(ctx, pred, vol, pages, "\n".join(logs))
     return pred
 
 

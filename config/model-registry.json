@@ -618,6 +618,14 @@
    "owner": "988g3f0wsu"
   },
   {
+   "kind": "boundary_net_wyg",
+   "path": "models/boundary_net_wyg_v2/model.pt",
+   "size": 344301,
+   "sha256": "f80297d27d53a3644e4b7797aa3a2ff37744e005c6f665bb9a3bc7705cfdbb4d",
+   "level": "group",
+   "owner": "wenyuange"
+  },
+  {
    "kind": "cellq",
    "path": "models/cellq_v1/col_keben.json",
    "size": 1398,

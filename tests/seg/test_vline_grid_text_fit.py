@@ -74,3 +74,37 @@ def test_estimate_col_pitch_falls_back_to_prior_when_no_periodicity():
     rng = np.random.default_rng(0)
     noise = (rng.random((400, 3000)) < 0.02).astype(float)
     assert estimate_col_pitch(noise, 236.0) == 236.0
+
+
+def _ruled_mask(rules, h=1200, w=1900):
+    m = np.zeros((h, w))
+    for x in rules:
+        m[40:h - 40, int(x) - 1:int(x) + 2] = 1.0       # 细而连续的印线
+    return m
+
+
+def test_wide_rule_walk_finds_rules_off_the_lattice():
+    """001 p45：版框对两端等分出的槽与真印线逐槽错开（累计 >槽容差），窄搜全验不上；
+    `wide_tol_frac>0` 从已验线按局部列距往开口段逐槽走，找到强印线（分数够、不挤）。"""
+    from open_guji_cv.seg.grid import verify_slots
+    rules = [100, 350, 600, 850, 1100, 1350, 1600, 1850]        # 真列距 250
+    m = _ruled_mask(rules)
+    left, right = _line(100, 300.0, 4.0), _line(1850, 300.0, 4.0)
+    # 右边三条已验（槽位等分在 100..1850 之间会与真线错开：这里直接给 right 侧邻线）
+    # 构造：版框对取 (100, 1850+130)，等分列距 ≈ 283，槽 k 离真线逐槽累计偏
+    fake_right = _line(1850 + 130, 300.0, 4.0)
+    narrow = verify_slots(m, left, fake_right, 8, None, slot_tol=20, min_score=20, max_width=12)
+    assert sum(ln is None for ln in narrow) >= 3                 # 窄搜验不全
+    wide = verify_slots(m, left, fake_right, 8, None, slot_tol=20, min_score=20, max_width=12,
+                        wide_tol_frac=0.2)
+    got = sorted(round(ln.position) for ln in wide if ln is not None)
+    assert sum(ln is None for ln in wide) < sum(ln is None for ln in narrow)
+    assert all(min(abs(g - r) for r in rules) <= 3 for g in got[1:-1])    # 补上的都落在真印线上
+
+
+def test_wide_rule_walk_off_by_default():
+    from open_guji_cv.seg.grid import verify_slots
+    m = _ruled_mask([100, 350, 600, 850])
+    out = verify_slots(m, _line(100, 300.0, 4.0), _line(980, 300.0, 4.0), 4, None,
+                       slot_tol=20, min_score=20, max_width=12)
+    assert out[1] is None and out[2] is None      # 缺省不补验，逐位同旧

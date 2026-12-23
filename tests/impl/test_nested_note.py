@@ -51,6 +51,6 @@ def test_default_off_and_hash_stable():
     """缺省关，不进 dump／参数哈希；开了才进。"""
     from open_guji_cv.steps.row_segment import RowSegmentParams
     base = RowSegmentParams()
-    assert base.nested_note_split is False
+    assert base.nested_note_split is False             # 2026-12-21 扫描：全唐文 053:104:7 有反例，不缺省开
     assert "nested_note_split" not in base.model_dump()
     assert RowSegmentParams(nested_note_split=True).model_dump().get("nested_note_split") is True

@@ -77,13 +77,13 @@ SCORE_GRID, SCORE_GRID_RULE = 1.0, 1.5
 SCORE_RIDGE, SCORE_BLANK, SCORE_STEP, SCORE_EXTRAP = 1.0, 0.5, 0.5, 0.0
 
 
-def _skip(xs, leaf_layout):
-    return {c.col for c in classify_columns(xs, leaf_layout=leaf_layout) if c.kind != "body"}
+def _skip(xs, leaf_layout, col_ink=None):
+    return {c.col for c in classify_columns(xs, leaf_layout=leaf_layout, col_ink=col_ink) if c.kind != "body"}
 
 
-def check(xs, spec: ColumnSpec = ColumnSpec(), *, leaf_layout: str = "single"):
-    """本页列宽检查（`seg/columns.check_columns`，版心／贴页边的 edge 列不受带约束）。"""
-    return check_columns(xs, spec, skip=_skip(xs, leaf_layout))
+def check(xs, spec: ColumnSpec = ColumnSpec(), *, leaf_layout: str = "single", col_ink=None):
+    """本页列宽检查（`seg/columns.check_columns`，版心／贴页边的 edge 列不受带约束；`col_ink` 给了且宽 edge 窗里有字墨时不豁免）。"""
+    return check_columns(xs, spec, skip=_skip(xs, leaf_layout, col_ink))
 
 
 def n_shared(a, b, tol: float = TOL) -> int:
@@ -122,7 +122,7 @@ def _straight(r):
 
 def rescue(res, gray: np.ndarray, detect_grid, *, leaf_layout: str = "single", ink_threshold: int = 128,
            spec: ColumnSpec = ColumnSpec(), n_lines: int | None = None,
-           keep_guard: bool = True, drop_max: int = 0) -> tuple[object, str | None]:
+           keep_guard: bool = True, drop_max: int = 0, edge_text_wide: bool = False) -> tuple[object, str | None]:
     """`detect_grid(pitch)` 用网格模式重探。返回 (结果, 'fit'|None)。列宽都在带里、正文列太少不判、或拟合不出／
     不过护栏时原样返回、None。
 
@@ -134,7 +134,14 @@ def rescue(res, gray: np.ndarray, detect_grid, *, leaf_layout: str = "single", i
     if spec.uniform != "strict":
         return res, None
     xs = line_xs(res)
-    chk = check(xs, spec, leaf_layout=leaf_layout)
+    col_ink = None
+    if edge_text_wide:
+        from .column_types import column_ink_xnew
+        H = gray.shape[0]
+        ty = float(res.top.y_at(0.0)) if getattr(res, "top", None) is not None else 0.0
+        by = float(res.bottom.y_at(0.0)) if getattr(res, "bottom", None) is not None else float(H - 1)
+        col_ink = column_ink_xnew(gray, xs, ty, by, ink_threshold)
+    chk = check(xs, spec, leaf_layout=leaf_layout, col_ink=col_ink)
     if chk.ok:
         return res, None
     grids: dict = {}

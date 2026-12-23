@@ -249,6 +249,8 @@ class MixedParams:
     grp_aspect: tuple = (0.6, 1.4)   # 高/宽
     grp_mid: float = 0.15
     grp_hole: float = 0.06   # 组内行投影有这么宽（× 列宽）的空档 → 上下两个字（2×2 小注块），不是一字
+    grp_done: float | None = None  # 缺省关。已成整字的种子（宽、高都 ≥ 此 × 列宽，近方）不再吞小注字大小的邻块（外框只许长出 grp_done_grow × 列宽）：大字头紧挨上下小注字时被拼成一格（字貫册10 9:5:12「衷」带善、惟）
+    grp_done_grow: float = 0.08
     grp_gap_c: float = 0.03  # 组的中央（宽 30%–70%）有这么宽（× 列宽）的纵向空带 → 左右两线的 2×2 小注块，不是一字
     text_frac: float = 0.2   # 整列有这么多比例的行「墨宽 < text_ext」→ 单行正文列（字与字头一般大），列里不认大字头
     text_ext: float = 0.66
@@ -316,6 +318,19 @@ def _group_heads(cimg: np.ndarray, units: list, prm: "MixedParams") -> list[tupl
                 ra, rb = find(a), find(b)
                 if not (has_big[ra] or has_big[rb]):                    # 全是小注字大小的块：不拼（左右两线的字并排、上下叠）
                     continue
+                if prm.grp_done:
+                    # 一边已是整字、另一边只是小注字大小的块：只在不把外框撑大（笔画落在字框内／边上）时才并
+                    for big, small in ((ra, rb), (rb, ra)):
+                        Bx = box[big]
+                        bw, bh = Bx[2] - Bx[0], Bx[3] - Bx[1]
+                        if (has_big[big] and not has_big[small] and bw >= prm.grp_done * wc and bh >= prm.grp_done * wc
+                                and 0.8 <= bh / max(bw, 1) <= 1.25
+                                and (M[2] - M[0] - bw > prm.grp_done_grow * wc or M[3] - M[1] - bh > prm.grp_done_grow * wc)):
+                            break
+                    else:
+                        big = None
+                    if big is not None:
+                        continue
                 par[rb] = ra
                 has_big[ra] = True
                 box[ra] = M

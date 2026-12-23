@@ -1013,12 +1013,17 @@ def usable(row: dict | None, event_ts: str | None = None) -> str | None:
 
 def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
                           lost: dict[str, dict] | None = None,
-                          relabeled_at: dict[str, str] | None = None, by_u: bool | str = False) -> dict[str, str]:
+                          relabeled_at: dict[str, str] | None = None, by_u: bool | str = False,
+                          origin: dict[str, str] | None = None, lib_ts: dict[str, str] | None = None,
+                          machine: frozenset | set | None = None) -> dict[str, str]:
     """字形库人裁（`seed_admit._human_shapes`，按入库时的编号）→ 现在该落的编号。
 
     以该编号**最后一条**裁决事件的绑定状态为准：仍有效照旧、顺移了改绑、其余丢掉。
     最后一条裁决的字与库里不同（人后来改判了，库因「同一实例只准入一次」没跟上）→ 库里这份丢掉，
     由事件那条路给新字（vol02 `151:9:20` 库里「一」、09-25 改判「二」）。
+    `lib_ts`／`machine`（CV4 12-22，史記01:32:2:9）：`{入库编号: 人裁时刻}`、机器规则改标的入库编号集合。「最后一条裁决的字与库里不同」时，若库里那份是**真人**（不在 `machine`）且
+    时刻**晚于**那条事件，库里这份才是后到的人裁（11-03 点「告」、11-30 用户看图改「竣」），保留，不当「旧裁决」丢掉；比先后交给 `seed_admit_prep.lib_event_conflicts`。
+    传 `origin`（空 dict）时，落到每个现格号的刻例按入库时的编号记进去（`{现格号: 入库编号}`，供取库里那张图核对是不是同一格）。
     库里有而事件日志里没有的（很老的数据）原样保留——没有依据就不动，与 09-25 之前一致。
     传 `lost`（空 dict）时，因绑定不可用而丢掉的那些按原编号记进去（同 `lookup.human_chars` 的 `lost`）；
     「人后来改判」那种不算丢。
@@ -1032,7 +1037,15 @@ def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
     relabeled_at = relabeled_at or {}
     try:
         b = book_bindings(book, log, by_u=by_u) if by_u else book_bindings(book, log)
-    except Exception:
+    except Exception as e:
+        # 以前这里静默 `return shapes`：绑定表算不出来时字形库人裁按入库时的旧格号原样落格——重编号／整页顺移过的页，
+        # 人裁就落到别的字上（全唐文 040:93 臯 落在 1:20 便、2:10 婢，12-22）。同 `lookup.human_chars`：缺省报错，GUJI_LOOKUP_LENIENT=1 才退回。
+        from .lookup import _lenient
+        if not _lenient():
+            raise RuntimeError(f"rebind_library_shapes({book})：绑定表算不出来：{e!r}。退回旧格号会把字形库人裁落到别的格上；"
+                               "先查原因（原图／glyph.db／字块缓存／事件日志），确知可忽略时设 GUJI_LOOKUP_LENIENT=1") from e
+        import logging
+        logging.getLogger(__name__).warning("rebind_library_shapes(%s)：绑定表算不出来，字形库人裁按旧格号原样用（GUJI_LOOKUP_LENIENT）：%r", book, e)
         return shapes
     latest: dict[str, dict] = {}
     for r in sorted(b.values(), key=lambda r: r["ts"]):
@@ -1057,12 +1070,19 @@ def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
                 continue
         if r is None:
             out[k] = ch
+            if origin is not None:
+                origin[k] = k
             continue
         if r.get("shape") and r["shape"] != ch and not fresh:
-            continue       # 库里是旧裁决，之后人改判了：让事件那条路（human_chars）给新字，库里这份作废
+            lt = str((lib_ts or {}).get(k) or "")[:19]
+            et = str(r.get("ts") or "")[:19]
+            if not (lt and et and lt > et and k not in (machine or ())):
+                continue       # 库里是旧裁决，之后人改判了：让事件那条路（human_chars）给新字，库里这份作废
         nk = usable(r)
         if nk:
             out[nk] = ch
+            if origin is not None:
+                origin[nk] = k
         elif lost is not None:
             lost[k] = {"char": ch, "status": r.get("status"), "event": r.get("event"),
                        "ts": r.get("ts"), "src": "glyph_db"}

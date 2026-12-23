@@ -18,6 +18,7 @@ from ..core.decide_names import ADMIT_STEP_ACTIVE
 from ..core.step import RunContext
 from ..products.kinds.recog import PageAdmit
 from .decide import _opt, coord_refs as _coord_refs_of, open_set_pass
+from .admit_gate import checks_downgrade_block, holds_downgrade_block
 from .seed_admit_altcut import _NO_P_REF
 from .seed_admit_cell_state import (
     _blank_ink_pass,
@@ -27,6 +28,7 @@ from .seed_admit_cell_state import (
     _jiazhu_uneven_pass,
     _seal_blank_flip,
     _flat_bar_pass,
+    near_agree_pass,
     _seg_box_pass,
     _coord_dup_as_blank,
     _symbol_ref_blank_pass,
@@ -58,7 +60,9 @@ from .seed_admit_lanes import (
     _evict_review_pass,
     _follow_ref_pass,
     _ai_veto_pass,
-    _iron_ordinal_pass,
+    _iron_near_pair_pass,
+    _near_pair_noref_pass,
+    _group_flow_variant_weak_pass,
     _human_skip_pass,
     _human_unbound_pass,
     _p_ref_pass,
@@ -69,6 +73,7 @@ from .seed_admit_lanes import (
     _ref_diff_hold_pass,
     _ref_error_pass,
     _ref_simplified_pass,
+    _simp_tie_pass,
     _variant_tie_pass,
     _ref_lib_5b_veto_pass,
     _ref_lib_coord_pass,
@@ -186,12 +191,26 @@ def group_flow_phase(ctx, page, p, *, amap, coord_cache, dmap, gate, mmap, n_aut
     return n_auto, n_review
 
 
+def _rare_emb_kw(ctx, page, p) -> dict:
+    """`rare_ref_variant_hold` 的入参：5-b `rare_candidates` 里每格 emb 来源的 {字: 分}（`read_3c` 开时无分数、不判）。"""
+    if not getattr(p, "rare_ref_variant_hold", False) or getattr(p, "read_3c", False):
+        return {}
+    rare = _opt(ctx, "rare_candidates", page)
+    if rare is None:
+        return {}
+    emb = {r.id: {c.char: c.score for c in r.candidates if c.char and c.font == "emb" and c.score is not None}
+           for cc in rare.columns for r in cc.chars}
+    folded = frozenset((a, b) for a, b in (ctx.book.codepoints or {}).items())
+    return {"emb": emb, "variant_margin": p.rare_ref_variant_margin, "folded": folded}
+
+
 def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw, n_auto, n_review, out, rtop, vmap):
     """补放与降级阶段：rare_ref／shadow_veto／seal／各复核通道／follow_ref／edge_pair／ref_lib／solo_5b／book_lanes／5b 否决。
 
     自 `SeedAdmitStep._run_page` 逐字搬出（2026-12-15 CV4 整理，纯搬家、逻辑未改）。"""
     if p.rare_ref:
-        d_rr = _rare_ref_pass(out, mmap, amap, rtop, keep_ref_review=True)
+        d_rr = _rare_ref_pass(out, mmap, amap, rtop, keep_ref_review=True, wenyi_hold=p.rare_ref_wenyi_hold,
+                              **_rare_emb_kw(ctx, page, p))
         n_auto += d_rr
         n_review -= d_rr
     if p.shadow_veto:
@@ -253,7 +272,7 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
     if p.rare_ref and amap:
         # 5b rare_ref_coord（升）：排在审路之后，坐标对位兜底（coord_fallback）已接走的格不改通道
         d_rc = _rare_ref_pass(out, mmap, amap, rtop, _coord_refs(ctx, page, coord_cache), p.lane_variant_topk,
-                              keep_ref_review=True,
+                              keep_ref_review=True, wenyi_hold=p.rare_ref_wenyi_hold, **_rare_emb_kw(ctx, page, p),
                               coord_min_cov=p.rare_ref_coord_min_cov,
                               group_top_ok=p.rare_ref_coord_group_top,
                               nf=((_keben_counts(p.db_path), p.rare_ref_nf_max_n, p.rare_ref_nf_cov,
@@ -372,36 +391,9 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
         d_ag = _agree_admit_pass(p, out, mmap_raw, amap, _coord_refs(ctx, page, coord_cache))
         n_auto += d_ag
         n_review -= d_ag
-    if p.stroke_veto:
-        # 笔画反向护栏（降）：已放行非人裁格，笔画判与放行字相反 → 降审（排在各补放通道之后，缺省关）
-        d_sv = gated_shape_pass(gate, "stroke_veto", out, lambda: _stroke_veto_pass(p, out, ctx, page, patch_missing), veto=True)
-        n_auto -= d_sv
-        n_review += d_sv
-    if p.pair_form:
-        # 放行字按刻形改（升前的字、不降审）：5a.3 在第 5 步给了字的格，放行字是同一对里的另一个字 → 改放刻形字（缺省关）
-        _pf_n = _pair_form_pass(p, out, mmap, ctx)
-    if p.ref_error_table:
-        # 书级词条字表（降，CV4 12-02，缺省空＝不生效）：整理本系统性错字不按整理本放行；库首位是真字则改放真字，否则送审
-        d_re = _ref_error_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache))
-        n_auto -= d_re
-        n_review += d_re
-    if p.ref_simplified_veto:
-        # 简体字闸（CV4 12-17，缺省开）：放行字是整理本的简体字（纯简体清单，或库首位是它的繁体）→ 库首位是对应繁体就换繁体，否则退回待审
-        d_rs = _ref_simplified_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache), vmap,
-                                    ctx.book.canonical_char if ctx.book.codepoints else None)
-        n_auto -= d_rs
-        n_review += d_rs
-    if p.variant_tie_gap > 0:
-        # 异体对近平分不换整理本形（CV4 12-22，缺省开）：整理本通道／witness3／context／seal 放了整理本形、库首位是其异体且分差≤gap → 退待审
-        d_vt = _variant_tie_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache),
-                                 ctx.book.canonical_char if ctx.book.codepoints else None)
-        n_auto -= d_vt
-        n_review += d_vt
-    if p.ref_diff_hold_channels:
-        # 机器≠参校、非同组时这些通道不放行（降，CV4 12-10，缺省空＝不生效；QTW 金标回测，各通道须本书金标回放 ≥30 格 0 错才可不列）
-        d_rd = _ref_diff_hold_pass(p, out, mmap_raw, amap or {}, _coord_refs(ctx, page, coord_cache), vmap)
-        n_auto -= d_rd
-        n_review += d_rd
+    n_auto, n_review = checks_downgrade_block(ctx, page, p, gate=gate, out=out, patch_missing=patch_missing, mmap=mmap, mmap_raw=mmap_raw,
+                                              amap=amap, coord_cache=coord_cache, vmap=vmap, n_auto=n_auto, n_review=n_review,
+                                              _coord_refs=_coord_refs)    # C1 块（PATCH C）：见 admit_gate.py，次序与原来相同
     if human_lost:
         # 顺移豁免对位表：现役对位为主，缺格的补坐标对位字（coord_fallback 放行的格没有现役对位；史記 2026-11-03）
         d_hu = _human_unbound_pass(ctx, page, out, human_lost,
@@ -412,7 +404,7 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
     return n_auto, n_code_fix, n_code_mismatch, n_review
 
 
-def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip, ai_veto=None, mmap, mmap_raw, n_auto, n_code_fix, n_code_mismatch, n_excluded, n_review, os_claims, out, patch_missing):
+def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip, ai_veto=None, dmap=None, mmap, mmap_raw, n_auto, n_code_fix, n_code_mismatch, n_excluded, n_review, os_claims, out, patch_missing):
     """收尾阶段：撤库／人跳过／夹注不齐／字框／外来墨／印记／开集／码位不符／影子／缺块，最后组装 PageAdmit 返回。
 
     自 `SeedAdmitStep._run_page` 逐字搬出（2026-12-15 CV4 整理，纯搬家、逻辑未改）。"""
@@ -437,25 +429,8 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         d_av = _ai_veto_pass(ctx, page, out, ai_veto)
         n_auto -= d_av
         n_review += d_av
-    if p.iron_ordinal_hold:
-        # 序数位闸（降，CV4 12-22，缺省开、不分书）：iron 放 干千 在 第卷 后、或 干 挨着一至九 → 送审，疑问码 iron_near_pair
-        d_io = _iron_ordinal_pass(ctx, page, out)
-        n_auto -= d_io
-        n_review += d_io
-    d_ju = _jiazhu_uneven_pass(ctx, page, out, mmap, amap, _coord_refs(ctx, page, coord_cache),
-                               cstate.uneven_spans())
-    n_auto -= d_ju
-    n_review += d_ju
-    if p.seg_box_check:
-        # 字框几何闸（降，CV2 11-27，缺省关、按书开）：碎格／框线扁条／墨点／一字劈两框／过高框送审，归 seg_defect
-        d_sb = _seg_box_pass(ctx, page, out, p.seg_box_check, cstate.seg_box)
-        n_auto -= d_sb
-        n_review += d_sb
-    if p.flat_bar_veto:
-        # 扁条闸（降，CV4 12-21，缺省开、不分书）：放行字是 一二三丁、字框像框线残段（框顶线／列端扁条／长线）→ 送审，归 seg_defect
-        d_fb = _flat_bar_pass(ctx, page, out)
-        n_auto -= d_fb
-        n_review += d_fb
+    n_auto, n_review = holds_downgrade_block(ctx, page, p, out=out, mmap=mmap, mmap_raw=mmap_raw, amap=amap, dmap=dmap, cstate=cstate, coord_cache=coord_cache,
+                                             n_auto=n_auto, n_review=n_review, _coord_refs=_coord_refs)    # C2 块（PATCH C）：见 admit_gate.py，次序与原来相同
     # 字框外来墨高置信闸（降，CV0 11-30，缺省开；开关在 cut_gate.foreign_hold_nb）：出口闸标了 hold 的格送审，归 seg_defect／bleed
     # `hold_keep_ref_agree` 只豁免 nb 档（邻字墨比例）的 hold；字框质量模型（cells_quality）拦的 trunc／merge／split／foreign 不豁免——
     # 依据（QTW 12-10 看图 90/90）只覆盖 nb 0.29–0.53 档，质量模型拦截档没验过

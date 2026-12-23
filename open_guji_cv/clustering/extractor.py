@@ -2159,7 +2159,7 @@ TAIL_ONE_ABS_MAXW = 0.8    # 连通体宽不超过这么多 × 墙距（真「�
 
 
 def is_end_cell_junk(patch: np.ndarray, cell_h: float,
-                      frame_guard: bool = True, one_abs: bool = False) -> bool:
+                      frame_guard: bool = True, one_abs: bool = False, half_gap: int | None = None) -> bool:
     """列首/列尾格：清理后只剩条痕残渣（非字）则 True。只应对端格调用。
 
     `frame_guard`：本书有没有物理版框（同 `CharExtractor.frame_guard`）。
@@ -2227,7 +2227,55 @@ def is_end_cell_junk(patch: np.ndarray, cell_h: float,
                 return False
     if top is not None and (bot - top) >= TAIL_JUNK_SPAN * cell_h:
         return False                      # 「二/三」类：多笔跨度撑起整格
+    if one_abs and half_gap is not None and half_one_sides(patch, half_gap, cell_h):
+        return False                      # 夹注列尾半格里的孤「一」：宽、居中按本半格量
     return True
+
+
+def half_one_sides(patch: np.ndarray, half_gap: int, cell_h: float) -> list[str]:
+    """夹注列尾格里哪几个半格是孤「一」：右半（x ≥ 缝）＝a、左半＝b（同拆 a/b 的读序）。缝不在格内给空。"""
+    W = patch.shape[1]
+    if not 8 <= half_gap <= W - 8:
+        return []
+    return [sub for sub, (a_, b_) in (("a", (half_gap, W)), ("b", (0, half_gap)))
+            if _half_one(patch[:, a_:b_], cell_h)]
+
+
+#: 夹注半格里的孤「一」（`half_gap` 给了夹注缝位置才用；康熙03 12:5:24、19:4:24，KX 12-22）：整宽「一」的绝对量逃生口按整格
+#: 墙距量宽（0.45–0.8）、居中（≤0.1），夹注半格里的小「一」宽 0.43–0.49 墙距、偏离列中 0.25 墙距，永远过不去。
+#: 这里同一组判据改按所在**半格**宽 Wh 量：宽 ≥TAIL_JUNK_ONE_W×Wh（上限就是半格宽，不再按 0.8 卡——两条半格线残段由下面的
+#: 不贴端、实心、纵向孤立挡）、高 ≥ 绝对量那两道高度门槛折成相对量（14／12 px ÷ 190 px 墙距＝0.074／0.063 Wh）、实心、横着、居半格中、
+#: 上下离端 ≥TAIL_JUNK_ONE_EDGE、本半格里没有别的连通体（孤）。
+HALF_ONE_H = TAIL_ONE_ABS_H / 190.0
+HALF_ONE_THIN_H = TAIL_ONE_ABS_THIN_H / 190.0
+
+
+def _half_one(sub: np.ndarray, cell_h: float) -> bool:
+    binary = (sub < BINARY_THRESHOLD_PATCH).astype(np.uint8)
+    Wh = sub.shape[1]
+    n, _lab, st, _ = cv2.connectedComponentsWithStats(binary, 8)
+    cands = []
+    for k in range(1, n):
+        x, y, w, h, area = (int(st[k, 0]), int(st[k, 1]), int(st[k, 2]), int(st[k, 3]), int(st[k, 4]))
+        if area < TAIL_JUNK_MIN_INK or h < 4:
+            continue
+        cands.append((x, y, w, h, area))
+    if not cands:
+        return False
+    if len(cands) >= 2:
+        merged = _merge_hstrokes(cands, Wh)
+        if len(merged) != 1 or len(merged[0:1]) == 0:
+            return False
+        x, y, w, h, area = merged[0]
+        if any(not (x <= c[0] and c[0] + c[2] <= x + w and y <= c[1] and c[1] + c[3] <= y + h) for c in cands):
+            return False                  # 半格里还有并不进这一组的块（含上下叠着的笔画／污渍）＝不是孤「一」
+    else:
+        x, y, w, h, area = cands[0]
+    thin = h < HALF_ONE_H * Wh
+    return (TAIL_JUNK_ONE_W * Wh <= w <= Wh and h >= HALF_ONE_THIN_H * Wh
+            and area >= (TAIL_ONE_ABS_THIN_FILL if thin else TAIL_ONE_ABS_FILL) * w * h and w >= TAIL_ONE_ABS_ASPECT * h
+            and abs(x + w / 2.0 - Wh / 2.0) <= TAIL_ONE_ABS_CENTER * Wh
+            and y >= TAIL_JUNK_ONE_EDGE and y + h <= sub.shape[0] - TAIL_JUNK_ONE_EDGE)
 
 
 TAIL_MERGE_GAP = 0.12      # 并块：相邻两块横向间隙不超过这么多 × 墙距
@@ -3494,6 +3542,10 @@ class CharExtractor:
             head_cell = order[0] if order else None
             tail_cell = order[-1] if order else None
             end_patches: dict[int, tuple[np.ndarray, float]] = {}
+            end_gap: dict[int, int] = {}
+            half_rescue: dict[int, list[str]] = {}   # 只靠半格口径放行的列尾格 → 放行的是哪几个半格（拆 a/b 时另一半不发，免得框线碎屑变字格）
+            _jz_cx = [float(c_["jiazhu_cx"]) for c_ in cells if c_.get("jiazhu_cx") is not None]
+            col_jz_cx = float(np.median(_jz_cx)) if _jz_cx and 2 * len(_jz_cx) >= len(cells) else None
             jz_pre: dict[int, tuple[np.ndarray, float, float]] = {}
             # 整列一次分好每个墨像素归哪格（partition_strip），各格图块只留自己的墨：
             # 不会两格各带走同一笔，也不用再在 pad 带里逐块猜哪笔是邻字的
@@ -3663,6 +3715,11 @@ class CharExtractor:
                 flags: list[str] = []
                 if idx in end_cand:
                     end_patches[idx] = (patch.copy(), cell_h)
+                    gcx = cell.get("jiazhu_cx")
+                    if gcx is None and col_jz_cx is not None:
+                        gcx = col_jz_cx                 # 夹注列尾没认成夹注的单字：借本列夹注缝位置
+                    if gcx is not None:
+                        end_gap[idx] = int(round(float(gcx) - sx0))
                 if ink < self.min_ink_ratio:
                     flags.append("suspect_empty")
                 # 缺陷自检：确定层按成因分开标，疑似层兜底送审查。
@@ -3771,8 +3828,12 @@ class CharExtractor:
                     # tail_one_abs：只在往里一格是字时放「一」（列尾空着、只剩框线的短列，框线不算「一」，010:123:2:22）
                     nxt = by_idx.get(full[j + 1]) if j + 1 < len(full) and abs(full[j + 1] - i) == 1 else None
                     one_abs = bool(gmeta.get("tail_one_abs")) and nxt is not None and nxt.cell_type == "char"
-                    if (i in table_char and has_stroke(info[0])) or not is_end_cell_junk(*info, frame_guard=self.frame_guard,
-                                                                                   **({"one_abs": True} if one_abs else {})):
+                    kw_ = {"one_abs": True} if one_abs else {}
+                    if i in end_gap and one_abs:
+                        kw_["half_gap"] = end_gap[i]
+                    if (i in table_char and has_stroke(info[0])) or not is_end_cell_junk(*info, frame_guard=self.frame_guard, **kw_):
+                        if "half_gap" in kw_ and is_end_cell_junk(*info, frame_guard=self.frame_guard, one_abs=True):
+                            half_rescue[i] = half_one_sides(info[0], kw_["half_gap"], info[1])   # 整格口径判渣、半格口径放行
                         break
                     inst.cell_type = "empty"
                     inst.flags.append("tail_junk")
@@ -3918,6 +3979,8 @@ class CharExtractor:
                             continue  # Step3 没发这一半（段尾单字 / 半边墨不够）
                     elif sub == "b" and i in jz_tail_a:
                         continue      # 单字尾：b 侧只有残渣，不发实例
+                    if i in half_rescue and sub not in half_rescue[i]:
+                        continue      # 只靠半格孤「一」放行的列尾格：另一半是框线碎屑，不发实例
                     hy0 = ay0
                     if sub in own_y:
                         # 两行各切（Step3 `jiazhu_rows`）：这一半按自己的 y 从整列拼回的图上取，再按中缝分边
