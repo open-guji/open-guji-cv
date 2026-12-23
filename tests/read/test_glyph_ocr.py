@@ -138,6 +138,4 @@ def test_cand_src_tags_sources_adds_carve_partner_and_keeps_order():
 
 def test_cand_src_params_default_not_in_dump():
     from open_guji_cv.steps.glyph_analyzer import GlyphAnalyzerParams
-    assert "cand_src" not in GlyphAnalyzerParams().model_dump()
-    assert "carve" not in GlyphAnalyzerParams().model_dump()
-    assert GlyphAnalyzerParams(cand_src=True, carve="全唐文").model_dump()["carve"] == "全唐文"
+    assert not {"cand_src", "carve", "oog_norm", "alt_columns", "topk"} & set(GlyphAnalyzerParams().model_dump())   # 12-23 退役成常量

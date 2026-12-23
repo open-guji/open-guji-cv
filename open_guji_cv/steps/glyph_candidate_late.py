@@ -22,6 +22,7 @@ CV0 定触发集合与产物约定，CV4 审了步骤划分；约定全文见 ai
 from __future__ import annotations
 
 import importlib
+from typing import ClassVar
 
 from pydantic import BaseModel
 
@@ -45,6 +46,7 @@ class GlyphCandidateLateParams(GlyphCandidateParams):
     """开不开按需 3c（书级）。**缺省开**（2026-12-23 转正）；与全格的 `glyph_candidate.enabled` 二选一，预检拦。"""
     rule: str = DEFAULT_RULE
     """触发规则名带版本（`glyph_candidate_trigger.RULES`），进参数指纹。"""
+    _DROP_IF_TRUE: ClassVar[tuple[str, ...]] = ("alt_columns",)   # 缺省真不进指纹（原先靠全格 3c 的同名字段，批 2 退役后自带）
     alt_columns: bool = True
     """备选切法列（定字挑中的）里的触发格也算 3c（与全格 3c 的 `alt_columns` 同名同义）。"""
 
