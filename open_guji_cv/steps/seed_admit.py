@@ -345,6 +345,7 @@ from . import admit_score as _score
 alt_hold_pass = _score.traced("alt_hold", alt_hold_pass)        # 证据计分一期：收尾三道闸也记 trail
 alt_noref_pass = _score.traced("alt_noref", alt_noref_pass)
 table_hold_pass = _score.traced("table_hold", table_hold_pass)
+from .seed_admit_altcut import model_marks_pass  # noqa: E402
 from .seed_admit_altcut import model_ref_only_pass as _model_ref_only_pass  # noqa: E402
 model_ref_only_pass = _score.traced("model_ref_only", _model_ref_only_pass)   # CV2 54a768c9 模型切法列
 from .seed_admit_common import _edge_pair_excluded, _page_patch  # noqa: F401  只供 import；本模块经 _C 调用，测试换它要 setattr(seed_admit_common, …)
@@ -687,6 +688,10 @@ class SeedAdmitStep(Step):
                                            str(ctx.params_for(self).db_path))
                 res.n_auto -= d_mr
                 res.n_review += d_mr
+                d_mk, n_back = model_marks_pass(ctx, page, res, m_cols, main, _opt_product(ctx, "char_index", page), ci_alt)
+                res.n_auto -= d_mk
+                res.n_review += d_mk + n_back
+                res.n_excluded -= n_back
         return {ADMIT_STEP_ACTIVE: res}
 
     def _run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:

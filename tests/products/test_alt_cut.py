@@ -455,6 +455,59 @@ def test_model_alt_keeps_human_and_ink():
         assert pick(adm(set()), adm(set()), ca) == want
 
 
+def _marked(slots, col=3):
+    """`{格号: (y0, 排除标记或 None, 放行字或 None)}` → (PageAdmit, char_index)。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, PageAdmit
+    recs = [AdmitRec(id=f"b:1:{col}:{i}", slot=i, admit=bool(ch), channel="match_ref" if ch else None, provenance="align" if ch else "",
+                     char=ch, doubts=["excluded"] if m else [], evidence={"excluded": m, "human_char": "丙"} if m else {})
+            for i, (_, m, ch) in slots.items()]
+    boxes = [NS(id=f"b:1:{col}:{i}", slot=i, sub=None, cell_type="char", bbox_page=(0, y, 90, y + 90)) for i, (y, _, _) in slots.items()]
+    n = sum(r.admit for r in recs)
+    ex = sum("excluded" in r.evidence for r in recs)
+    return (PageAdmit(page=1, n_auto=n, n_excluded=ex, n_review=len(recs) - n - ex, columns=[ColumnAdmit(col=col, chars=recs)]),
+            NS(columns=[NS(col=col, chars=boxes)]))
+
+
+def test_model_alt_keeps_nochar_rulings_but_not_seg_defect():
+    """人判非字／图形的格换切法后要原样落住；非字许新切法在那里不出字格；切坏不挡换列。"""
+    from open_guji_cv.steps.seed_admit_altcut import _human_lost
+
+    def lost(mark, alt):
+        (m, cm), (a, ca) = _marked({1: (0, None, "甲"), 2: (100, mark, None)}), _marked(alt)
+        return _human_lost(m, a, 3, cm, ca)
+    same, gone, moved = {2: (105, "human:not_a_char", None)}, {1: (0, None, "甲")}, {2: (105, None, "乙")}
+    assert lost("human:not_a_char", same) == lost("human:not_a_char", gone) == []
+    assert lost("human:not_a_char", moved) == ["b:1:3:2"]                   # 那里又切出一个字格，非字裁定丢了
+    assert lost("human:figure", gone) == lost("human:figure", moved) == ["b:1:3:2"]
+    assert lost("human:figure", {5: (105, "human:figure", None)}) == []     # 格号变了、裁定跟着框走
+    assert lost("human:seg_defect", moved) == lost("human:seg_defect", gone) == lost("gate:crop_defect", moved) == []
+
+
+def test_model_marks_follow_the_box():
+    """换列后切坏标记接到相交的新格送审、带上人给的字；只因格号相同挂上的排除放回待审；框没变的照旧排除；机器闸标的不搬。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.steps.seed_admit_altcut import model_marks_pass
+    ctx = NS(log=lambda m: None)
+    main, cm = _marked({1: (0, "human:seg_defect", None), 2: (100, "human:seg_defect", None), 3: (200, "gate:crop_defect", None)})
+    # 1 框没变；原 2 的框现在是新 3（放行「乙」）；新 2 框在别处、只是格号相同；原 3（机器标）的框现在是新 4
+    res, ca = _marked({1: (2, "human:seg_defect", None), 2: (400, "human:seg_defect", None), 3: (110, None, "乙"), 4: (200, None, "丁")})
+    assert model_marks_pass(ctx, 1, res, {4}, main, cm, ca) == (0, 0)       # 没换的列不动
+    assert model_marks_pass(ctx, 1, res, {3}, main, cm, ca) == (1, 1)
+    r = {x.slot: x for x in res.columns[0].chars}
+    assert r[1].evidence["excluded"] == "human:seg_defect" and "recut_mark" not in r[1].evidence
+    assert r[2].evidence == {"mark_by_key_only": "human:seg_defect"} and r[2].doubts == ["seg_defect"] and not r[2].admit
+    assert r[3].evidence["recut_mark"] == [{"id": "b:1:3:2", "excluded": "human:seg_defect", "human_char": "丙"}]
+    assert not r[3].admit and r[3].evidence["demoted_from"] == {"channel": "match_ref", "by": "recut_mark"} and r[3].char == "乙"
+    assert r[4].admit
+    # 原框那里没有相交的新格：接到最近的格，不静默丢掉
+    res, ca = _marked({1: (2, "human:seg_defect", None), 5: (300, None, "戊")})
+    assert model_marks_pass(ctx, 1, res, {3}, main, cm, ca) == (1, 0)
+    assert res.columns[0].chars[1].evidence["recut_mark"][0]["id"] == "b:1:3:2"
+
+
 def test_model_ref_only_needs_unchanged_box_or_human_exemplar(tmp_path):
     """换过的模型切法列：框没变且主切法也放行同字的留；框变了的只认来源为人裁、不是本格自己的命中刻例，其余退回待审，
     待审原因落已有的码（不是 unknown）。人裁不动，没换的列不动。"""

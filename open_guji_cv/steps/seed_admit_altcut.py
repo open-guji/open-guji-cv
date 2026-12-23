@@ -271,12 +271,30 @@ def _iou(a, b) -> float:
     return w * h / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - w * h)
 
 
+#: 人对「这格是什么」下的裁定里不带字的几种（排除名单 reason）：换切法后要原样落住。切坏／裁坏不在内：那是请重切的，见 `model_marks_pass`
+_NOCHAR_MARKS = frozenset({"not_a_char", "figure", "damaged", "unrec"})
+
+
+def _mark(r) -> tuple[str, str]:
+    """排除名单上的格 → (来源, 理由)；不在名单上给两个空串。"""
+    origin, _, reason = str((r.evidence or {}).get("excluded") or "").partition(":")
+    return origin, reason
+
+
+def _is_nochar(r) -> bool:
+    origin, reason = _mark(r)
+    return origin == "human" and reason in _NOCHAR_MARKS
+
+
 def _human_lost(main: PageAdmit, alt: PageAdmit, col: int, chars_main, chars_alt) -> list[str]:
-    """换成模型切法会丢的人裁格（主切法那份的格 id）：备选那列里要有框重合 ≥ `MODEL_HUMAN_IOU` 的格，且那格也是人裁放行、字相同。
+    """换成模型切法会丢的人裁格（主切法那份的格 id）：备选那列里要有框重合 ≥ `MODEL_HUMAN_IOU` 的格，且那格也是人裁放行、字相同；
+    人判非字／图形／残损／认不出的格，要有框重合的格带同一条裁定，「非字」另许备选在那里根本不出字格（裁定已经兑现）。
     取不到框就当丢了（不换）。"""
     cm, ca = main.column(col), alt.column(col)
-    hs = [r for r in (cm.chars if cm else []) if r.admit and r.char and _is_human(r)]
-    if not hs:
+    rows = cm.chars if cm else []
+    hs = [r for r in rows if r.admit and r.char and _is_human(r)]
+    marks = [r for r in rows if _is_nochar(r)]
+    if not hs and not marks:
         return []
 
     bm, ba = _boxes(chars_main, col), _boxes(chars_alt, col)
@@ -287,7 +305,86 @@ def _human_lost(main: PageAdmit, alt: PageAdmit, col: int, chars_main, chars_alt
         if b is None or not any(_iou(b, b2) >= MODEL_HUMAN_IOU and r2.admit and _is_human(r2) and r2.char == r.char
                                 for b2, r2 in alts):
             out.append(r.id)
+    chars = [r.bbox_page for c in (getattr(chars_alt, "columns", None) or []) if c.col == col for r in c.chars
+             if getattr(r, "bbox_page", None) and getattr(r, "cell_type", "char") == "char"]
+    for r in marks:
+        b = bm.get((r.slot, r.sub or ""))
+        if b is not None and (any(_iou(b, b2) >= MODEL_HUMAN_IOU and _mark(r2) == _mark(r) for b2, r2 in alts)
+                              or (_mark(r)[1] == "not_a_char" and not any(_overlap(b, b2) >= MODEL_HUMAN_IOU for b2 in chars))):
+            continue
+        out.append(r.id)
     return out
+
+
+def _overlap(a, b) -> float:
+    """两框相交占较小那框的比例。"""
+    w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    if w <= 0 or h <= 0:
+        return 0.0
+    return w * h / min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+
+
+def model_marks_pass(ctx, page: int, res: PageAdmit, cols, main: PageAdmit, chars_main, chars_alt) -> tuple[int, int]:
+    """选定模型切法的列（`cols`）里，把排除名单上按格号记的标记接到新格上。→ (放行降为待审的格数, 从排除放回待审的格数)。
+    ①主切法里人标过切坏／裁坏的格：本来就是请重切的，不挡换列；换后与它相交最多的新格（没有相交的取最近的）送待审复核，
+      `evidence.recut_mark` 记原格号、理由和人当时给的字，不静默丢掉。新格已是人裁的不动。
+    ②新切法的格只因**格号相同**挂上排除标记、框却对不上原来那格（重合 < `ALT_INHERIT_IOU`，非字类 < `MODEL_HUMAN_IOU`）：
+      标记说的不是它，放回待审，免得好字被静默排除。"""
+    from ..products.alt_inherit import ALT_INHERIT_IOU
+    from .seed_admit_common import _demote
+    n_demoted = n_back = 0
+    notes = []
+
+    def review(r):
+        nonlocal n_demoted
+        if r.admit:
+            _demote(r, "recut_mark")
+            r.admit, r.channel, r.provenance = False, None, ""
+            n_demoted += 1
+        r.doubts = list(dict.fromkeys(list(r.doubts or []) + ["seg_defect"]))
+
+    for col in res.columns:
+        if col.col not in cols:
+            continue
+        bm, ba = _boxes(chars_main, col.col), _boxes(chars_alt, col.col)
+        cm = main.column(col.col)
+        old = [r for r in (cm.chars if cm else []) if _mark(r)[1]]
+        new = [(ba[k], r) for r in (col.chars or []) if (k := (r.slot, r.sub or "")) in ba]
+        for b, r in new:
+            m = _mark(r)
+            if not m[1]:
+                continue
+            need = MODEL_HUMAN_IOU if m[1] in _NOCHAR_MARKS else ALT_INHERIT_IOU
+            if any(_mark(o) == m and (k := (o.slot, o.sub or "")) in bm and _iou(b, bm[k]) >= need for o in old):
+                continue
+            r.evidence = {**{k: v for k, v in r.evidence.items() if k not in ("excluded", "damaged", "guess", "human_char")},
+                          "mark_by_key_only": ":".join(m)}
+            r.doubts = [d for d in r.doubts or [] if d != "excluded"]
+            r.char = None
+            review(r)
+            n_back += 1
+            notes.append(f"{r.id} 只是格号相同（{':'.join(m)}），放回待审")
+        for o in old:
+            b = bm.get((o.slot, o.sub or ""))
+            if _mark(o)[0] == "gate" or _mark(o)[1] in _NOCHAR_MARKS or b is None or not new:   # 机器闸标的随新框重判，不搬
+                continue
+            settled = lambda r: _is_human(r) or "excluded" in (r.evidence or {})  # noqa: E731  已有人裁，或框没变、标记照旧挂着
+            over, hit = max(((_overlap(b, b2), r) for b2, r in new), key=lambda x: x[0])
+            if over <= 0:
+                hit = min(((abs(b[1] + b[3] - b2[1] - b2[3]), i, r) for i, (b2, r) in enumerate(new) if not settled(r)), default=(0, 0, None))[2]
+            if hit is None or settled(hit):
+                if hit is None:
+                    notes.append(f"{o.id}（{':'.join(_mark(o))}）新切法里没有可接的格")
+                continue
+            rec = {"id": o.id, "excluded": ":".join(_mark(o))}
+            if hc := (o.evidence or {}).get("human_char"):
+                rec["human_char"] = hc
+            hit.evidence = {**(hit.evidence or {}), "recut_mark": [*(hit.evidence or {}).get("recut_mark", []), rec]}
+            review(hit)
+            notes.append(f"{o.id}（{rec['excluded']}）→ {hit.id}")
+    if notes:
+        ctx.log(f"seed_admit p{page}: 模型切法列上的切坏／排除标记 {len(notes)} 处接到新格送审：{'；'.join(notes)}")
+    return n_demoted, n_back
 
 
 def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: PageAdmit, chars_main, chars_alt, glyph_db=None) -> int:
