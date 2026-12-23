@@ -120,7 +120,7 @@ def _is_human(rec) -> bool:
 
 def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, *,
                       weights=GAP_WEIGHTS, min_weight: float = MIN_LIB_WEIGHT, no_level: str = "hold",
-                      source: str = "hold", counts: dict | None = None) -> int:
+                      source: str = "hold", counts: dict | None = None, counts_trusted: dict | None = None) -> int:
     """就地把命中 ref_only_form 的放行格降成待审，返回降了几格。`origins`：刻例 id → 来源（`glyph_signals.origin_of`）。
     一格只落一档、只扣一次（CV4 12-23 三节）：U1 → 退；否则「库证据」＝min(来源权重, 分差权重 S(gap))，来源不独立时来源权重 0；
     库证据 < `min_weight` 退待审（why＝来源原因码或 lib_tie）。只管次选是登记异体对的格；`no_level`："hold"／"pass"。
@@ -200,12 +200,14 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
                 w_src = 0.0 if (o == "auto_exemplar" or (o == "no_level" and no_level != "pass")) else 1.0
                 w_gap = gap_weight(gap, weights)
                 if w_src == 0.0 and source == "probe":
+                    # 书层只记来源：来源这一条不退审，但分差规则照走（CV4 12-23 复核）
                     probe = {"why": o, "gap": gap, "band": gap_band(gap, weights), "w": 0.0, "only": "probe"}
-                elif w_src == 0.0:
+                    w_src = 1.0
+                if w_src == 0.0:
                     why = o                            # 来源不独立：库证据 0，不看分差（取较小值，一格只计一次）
                 elif w_gap < min_weight:
                     why = "lib_tie"                    # 分差权重低于本书门槛（缺省 0＝只记录；康熙书层 0.4）
-                elif w_gap < 1.0 or o in ("no_level", "no_origin"):
+                elif probe is None and (w_gap < 1.0 or o in ("no_level", "no_origin")):
                     probe = {"why": o or "lib_tie", "gap": gap, "band": gap_band(gap, weights), "w": w_gap}
             elif top == r and second is not None and gap is not None and gap < PROBE_GAP:
                 # 只记录：次位与 R 同在形近组（不是异体）或登记表外——用来找登记表漏的对（pairkind.tsv 漏 爲／為）
@@ -215,7 +217,8 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
                 thin = sorted(b for b in partners.get(r, ()) if counts.get(b, 0) < OPP_MIN)
                 if thin:
                     rec.evidence = {**(rec.evidence or {}), "lib_rival_absent": {
-                        "opp": thin, "n": [counts.get(b, 0) for b in thin], "n_self": counts.get(r, 0)}}
+                        "opp": thin, "n": [counts.get(b, 0) for b in thin], "n_self": counts.get(r, 0),
+                        **({"n_trusted": [counts_trusted.get(b, 0) for b in thin]} if counts_trusted is not None else {})}}
             if why is None:
                 if probe:
                     rec.evidence = {**(rec.evidence or {}), "ref_only_probe": probe}

@@ -281,3 +281,15 @@ def test_ref_only_form_source_probe_and_opp_absent(monkeypatch):
     assert recs[0].evidence["ref_only_probe"]["only"] == "probe"
     assert recs[1].evidence["lib_rival_absent"] == {"opp": ["徳"], "n": [0], "n_self": 40}
     assert "lib_rival_absent" not in recs[0].evidence
+
+
+def test_source_probe_keeps_gap_rule(monkeypatch):
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+    pr = frozenset({frozenset("為爲")})
+    monkeypatch.setattr(R, "_pairs", lambda: (pr, pr))
+    rec = AdmitRec(id="b:1:1:1", slot=1, admit=True, char="為", channel="match_ref")
+    res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
+    gm = {"columns": [{"chars": [{"id": rec.id, "candidates": [["為", 0.902], ["爲", 0.900]], "cand_id": "a1"}]}]}
+    n = R.ref_only_form_pass(res, {"chars": [{"id": rec.id, "align_char": "為"}]}, gm, {"a1": "auto"}, source="probe", min_weight=0.4)
+    assert n == 1 and rec.evidence["ref_only_form"]["why"] == "lib_tie"      # 来源只记，分差照退
