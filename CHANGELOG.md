@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（CV3 12-23；**指纹变更：无**——`glyph_candidate_late`／`glyph_final` 缺省关）：按需 3c 支持备选切法列：定字挑中的备选列（`PageAdmit.alt_cols`）里同规则触发的格进 `trigger.alt_ids`，用 `with_alt` 备选字块算 3c 写进 `PageCand.alt_columns`，`glyph_final` 对这些格用同一 `merge_cell` 重合；预检不再因 `row_segment.alt_cut` 拒按需 3c（该提示曾写成「警告」实为拒绝，12-23 先改成「拒绝」再随本条去掉）。单测用假上下文，没有真换备选列的册验过，两臂逐格对比待全上古文 008／020 换包（退出条件，期限 2027-01-06）。
+
 - 底包预检（CV2 12-23，GM2 要；只读新函数，**不动步骤、不改指纹**）：`open_guji_cv/base_check.py` `stale_upstream(book, base_root, from_step, pages, check_size)` 与 `scripts/check_base_pack.py`；指纹比对复用 `Engine.status`，尺寸核用 `column_warp` 现算窗口＋`ColumnMapper` 对 `warped_size`（不渲染）。真包上试：全唐文 001 fix15-base 包相对现行 cv，p117 col1 354×4672→4761、p51:5 4736→4754 报出；用现行 cv 自己跑出的产物预检全新鲜（无误报）。接口见 doc/参考/跨板块接口.md 第十四节。
 - PATCH（CV2 12-22，切字新架构第四步「两路结果、一处裁决」；**没有模型切法的册产物逐字节不变，已登 code_equiv；没有新开关**）：①`row_segment.alt_cuts` 表行带 `src: model:<版本>`（`guji seg model-cuts --alt-table` 出）时，那份备选列记 `origin: model`；不带的照旧。②定字挑备选列时，`origin: model` 的列只按「和整理本逐字相合多的赢；一样多时没对上的格少的赢；再一样用像素算法；模型那份相合不到三分之一不换」裁（`seed_admit_altcut._model_col_wins`），不走待审数、墨高、首格高那几道旧门槛；旧来源的备选照旧。验证：全上古文 001 与脉经 1 各 19 页真跑，43 列里换 30 列，与离线试算逐列一致。③同一处的三道护栏（只收紧，不是开关）：主切法的人裁格在模型那份里要有框重合 ≥0.5、同是人裁、同字的格，丢一个就整列不换；模型在现行判为空白的地方出了字格、或字格里没墨（沿用 `min_ink_ratio`），整列不换；换过的列里，框没变（重合 ≥0.85）且主切法也放行同字的格沿用原放行，框变了的格要有来源为人裁、不是本格自己的命中刻例（`glyph_signals.origin_of`），否则退回待审（`evidence.model_ref_only`，待审原因落 seg_defect 或 lib_unrecognized；三册 32 列里 69 格）。脉经 1:54:6、全上古文 002:81:6 两列原本会换错，已拦下。
 
@@ -127,6 +129,16 @@
 - 补记 v0.12.17 已知问题（12-23，保住人裁线查因，修复 220d32978 随 v0.12.18）：冷启动种子格（provenance=seed）被 follow_ref 当成可改的格，种子字形换成了整理本的异体（朱楓林集 1 徤→健、柰→奈、宫→宮×2）。有冷启动字卡又开 follow_ref 的册，验收时按 `evidence.follow_ref` 且 `channel=seed` 筛一遍，命中的等 v0.12.18，不按 v0.12.17 换包。
 
 - 更正 v0.12.17 说明（12-23 协调者定）：`column_geometry.col_kind_relax` **旧架构里不再开**（不是「下一版缺省开」）。用户 12-22 定切字先落地新架构、v0.12.17 是旧架构最后一版切分改动，晚于 12-21 选缺省开，以后者为准；朱楓林集 01:76:1（整宽路宽/中位约 1.10 阈值边界误判）与判据边界已作样本交新架构（CV2）。
+
+## [0.12.19] - 2026-12-23（换页图补锚绑定；三史重跑版）
+- **组成**：rc＝dev bef34a68d，**撤回 f24571a43**（切分档票带字口径，等用户在 GM4 卡上点；rc 上 revert，dev 上保留）。
+- **指纹变更：char_decide、glyph_candidate_late、glyph_final 起过期**（中间各步随上游过期）。
+- **换页图补锚**（97e302fc6＋bef34a68d，char_decide 起）：`backfill:pageshift`／`shift:revs` 补锚优先于事件自带框，并与按 u 找到的格互核；只在现行页表 rev 与锚里 source_rev 相同时生效。配 manager ≥0.8.111（anchor-shift 写补锚档、单子带 shift_revs）。**三史换图后重跑须用本版。** 已知：册 yaml 钉了 source_rev 的，RevGate 先按旧 rev 丢事件，补锚轮不到生效（三史未钉，不受影响）。
+- **3c 按需支持备选切法列**（b64a214b1）：glyph_candidate_late／glyph_final 支持 alt_ids，预检不再拒 alt_cut。
+- **评测与金标**（不动产物）：金标采集认 `evidence.not_gold`（4d8f7ed24）；评测留一按物理格摘除（0fab6ec90）。
+- **底库 b45**（同 v0.12.18）。**manager** ≥0.8.111（三史重跑）。
+- **不带**：f24571a43；开关清理的删除（未合进 dev 的批）。
+- **已知问题（v0.12.18、v0.12.19）**：模型切法换列（`alt_cuts` 表行带 `src: model:`）会把已和整理本相合的两个字并成一格（全上古文 020:155:12 列尾「者一」）。现无书开；**v0.12.20 前任何书不要用模型切法正式换包**。
 
 ## [0.12.18] - 2026-12-23（证据计分一二期＋v0.12.17 两个已知问题修复）
 - **组成**：rc＝dev a93532aa3（12-23 固定点，含 PR #2844 证据计分一期、#2845 二期）。
