@@ -363,7 +363,9 @@ def carrier_fn(match, ocr, rare: dict[str, list[str]] | None = None):
 
     def _best(rid: str) -> str | None:
         m = mmap.get(rid)
-        if m and m.verdict == "same" and m.char:
+        # 5a 共识升档的 same（via="consensus:<n>"）不当锚定载体的 same：按候选首位走（2026-12-22 CV4，GUJI-800；
+        # 殿本 vol02 全册／全唐文 005 与史記 01 各 14 页关掉共识升档，4a 产物逐页相同）。attach_coord 的 `same` 早就这样过滤。
+        if m and m.verdict == "same" and m.char and not str(getattr(m, "via", None) or "").startswith("consensus"):
             return m.char
         ch, conf = None, -1.0
         if m and m.candidates:
