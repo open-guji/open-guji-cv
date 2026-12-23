@@ -46,12 +46,12 @@ RETIRED: dict[str, Retired] = {}
 # ---- CV3 识字（开关清理 12-23，盘点：ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）-----------------------------
 _CT = "开关清理 12-23（CV3）：cell_traits 全库 1,365 册生效值都是缺省，固定为现值（ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）"
 RETIRED.update({
-    "cell_traits.enabled": Retired(True, "always", "0.1", "0.12.19", _CT),
-    "cell_traits.same_min_ref": Retired(3, "always", "0.1", "0.12.19", _CT),
-    "cell_traits.same_margin": Retired(2, "always", "0.1", "0.12.19", _CT),
-    "cell_traits.alt_columns": Retired(True, "never", "0.1", "0.12.19", _CT),
-    "cell_traits.cellq": Retired(True, "always", "0.1", "0.12.19", _CT),
-    "cell_traits.p_map": Retired(True, "always", "0.1", "0.12.19", _CT),
+    "cell_traits.enabled": Retired(True, "always", "0.1", "0.12.20", _CT),
+    "cell_traits.same_min_ref": Retired(3, "always", "0.1", "0.12.20", _CT),
+    "cell_traits.same_margin": Retired(2, "always", "0.1", "0.12.20", _CT),
+    "cell_traits.alt_columns": Retired(True, "never", "0.1", "0.12.20", _CT),
+    "cell_traits.cellq": Retired(True, "always", "0.1", "0.12.20", _CT),
+    "cell_traits.p_map": Retired(True, "always", "0.1", "0.12.20", _CT),
 })
 
 
