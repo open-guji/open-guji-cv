@@ -49,4 +49,5 @@ def test_write_and_clear_sidecar(tmp_path, monkeypatch):
     got = json.loads(f.read_text(encoding="utf-8"))
     assert got["n"] == 2 and got["event_ids"] == ["evt_a", "evt_b"]
     monkeypatch.setattr(lookup, "REVGATE_DROPPED_IDS", {})
-    assert lookup.write_revgate_dropped(d, "03") is None and not f.exists()
+    g = lookup.write_revgate_dropped(d, "03")
+    assert g == f and json.loads(f.read_text(encoding="utf-8"))["n"] == 0 and json.loads(f.read_text(encoding="utf-8"))["event_ids"] == []
