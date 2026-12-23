@@ -46,8 +46,8 @@ def _gray(name):
 
 def test_sgw_faint_rules_page_recentered_and_better(tmp_path, monkeypatch):
     g = _gray("sgw001_p137.png")
-    bd = {"fat_edge": True, "grid_text_fit": True, "bottom_weak_ratio": 0.3,
-          "vline_override_robust_slope": True, "hline_hints": {1: {"top": 645}}}
+    bd = {"fat_edge": True, "bottom_weak_ratio": 0.3,
+          "hline_hints": {1: {"top": 645}}}
     off, r0 = _run(tmp_path, monkeypatch, g, 0, _SGW, bd, "off")
     on, r1 = _run(tmp_path, monkeypatch, g, 0.07, _SGW, bd, "on")
     assert not r0                                   # 关＝钩子不跑
@@ -58,7 +58,7 @@ def test_sgw_faint_rules_page_recentered_and_better(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("name,book_kw,bd", [
-    ("sgw023_p113.png", _SGW, {"fat_edge": True, "grid_text_fit": True, "bottom_weak_ratio": 0.3}),
+    ("sgw023_p113.png", _SGW, {"fat_edge": True, "bottom_weak_ratio": 0.3}),
 ])
 def test_same_layout_good_page_untouched(tmp_path, monkeypatch, name, book_kw, bd):
     g = _gray(name)
