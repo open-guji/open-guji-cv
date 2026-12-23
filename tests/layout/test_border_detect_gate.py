@@ -341,3 +341,19 @@ def test_long_rule_grid_label_strip_not_rescued(tmp_path, monkeypatch):
     g[100:1300, 430:470] = 0
     m = _run_grid_case(tmp_path, monkeypatch, raw=g, borders=b)
     assert not m.admitted and m.page_type == "label"
+
+
+def test_rule_luma_reads_original_for_ink_books(tmp_path):
+    """册配了墨层：raw 是二值墨层（淡界行被抹掉），长竖线判据另读原图亮度；没配墨层直接用 raw。"""
+    import types
+    import cv2
+    import numpy as np
+    import open_guji_cv.gates.border_detect_gate as bdg
+    g, b = _short_page(rule_cover=0.45)
+    path = tmp_path / "p1.png"
+    cv2.imwrite(str(path), g)
+    blank = np.full_like(g, 255)
+    ctx_ink = types.SimpleNamespace(book=types.SimpleNamespace(ink=object()), _page_path=lambda p: path)
+    ctx_plain = types.SimpleNamespace(book=types.SimpleNamespace(ink=None), _page_path=lambda p: path)
+    assert bdg._long_rule_grid(b, bdg._rule_luma(ctx_ink, 1, blank))
+    assert not bdg._long_rule_grid(b, bdg._rule_luma(ctx_plain, 1, blank))

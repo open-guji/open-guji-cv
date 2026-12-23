@@ -168,6 +168,16 @@ def _full_grid(b: Borders, raw, width_tol: float, line_cover: float) -> bool:
     return True
 
 
+def _rule_luma(ctx, page: int, raw):
+    """长竖线判据读的图：册配了墨层 `ink` 的书，`raw_page` 给的是二值墨层（朱格、淡界行被抬成纸色或劈成虚线，数不到界行），
+    另读原图亮度，与未配墨层的书同一口径（`_no_frame` 同理）；读不到就退回 raw。"""
+    if getattr(ctx.book, "ink", None) is None:
+        return raw
+    from ..utils.image_io import imread
+    luma = imread(str(ctx._page_path(page)), 0)
+    return raw if luma is None else luma
+
+
 def _long_rule_grid(b: Borders, raw) -> bool:
     """探出的竖线里，原图上真有长竖墨段的够多：不看「每条界行从头到尾都有墨」（`_full_grid` 的覆盖门槛对断续的淡界行太严，
     只有 2–3 列字的短页——卷末题署、人名页——被判 label 跳过，丢字；全上古文 001–024 约 32 页、全唐文 3 页）。
@@ -262,7 +272,7 @@ class BorderDetectGateStep(Step):
         grid_from = None
         grid_long_only = False
         if policy == "skip" and table_from is None and cover_from is None and n_cols == expected and \
-                (_full_grid(b, raw, p.grid_width_tol, GRID_LINE_COVER) or _long_rule_grid(b, raw)):
+                (_full_grid(b, raw, p.grid_width_tol, GRID_LINE_COVER) or _long_rule_grid(b, _rule_luma(ctx, page, raw))):
             grid_from = f"{page_type}/{policy}"
             grid_long_only = not _full_grid(b, raw, p.grid_width_tol, GRID_LINE_COVER)
             page_type, policy = "body", "standard"
