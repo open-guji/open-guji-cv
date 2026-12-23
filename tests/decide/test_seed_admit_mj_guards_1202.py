@@ -19,7 +19,7 @@ def _run(tmp_path, monkeypatch, *, cands, guard, params=None):
     write_product(ctx, "align_ref", PAGE, align_ref=PageAlignRef(
         page=PAGE, anchored=True,
         chars=[AlignRec(id=CID, col=COL, slot=SLOT, align_char=cands[0][0], align_op="equal")], coord=[]))
-    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), **(params or {})})
+    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), "admit_rules": {"ref_only_form": "pass"}, **(params or {})})   # 只量通道本身；二期「整理本不能单独证明字形」另见 test_admit_score
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r
@@ -59,7 +59,7 @@ def _run_ctx(tmp_path, monkeypatch, *, cands, align, ctx_char, params=None, guar
     write_product(ctx, "context_decide", PAGE, context_decision=page_decision(
         PAGE, BOOK, col=COL, recs=[dict(slot=SLOT, char=ctx_char, margin=0.77, source="context",
                                         ranked=[[ctx_char, 0.89]], used_context=True)]))
-    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), "ref_ctx_lib_dissent": False, **(params or {})})   # 缺省已开（12-21），本文件其余用例要旧行为
+    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), "ref_ctx_lib_dissent": False, "admit_rules": {"ref_only_form": "pass"}, **(params or {})})   # 缺省已开（12-21），本文件其余用例要旧行为
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r
