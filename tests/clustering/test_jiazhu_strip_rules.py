@@ -90,6 +90,16 @@ def test_half_line_keeps_lone_stroke_char():
     assert (strip_jiazhu_half_line(p, 0.0, CELL_H, bottom=False, line_ys=((26.0, 4.0),)) == p).all()
 
 
+def test_half_line_keeps_brush_top_stroke():
+    """「百」「而」的顶横横贯半格、又对上线位：与字身重叠、宽度相当、有粗度，不剥。"""
+    from open_guji_cv.clustering.extractor import strip_jiazhu_half_line
+    p = np.full((140, 80), 255, np.uint8)
+    p[50:110, 18:62] = 0
+    p[24:28, 8:72] = 0
+    p[20:30, 58:72] = 0
+    assert strip_jiazhu_half_line(p, 0.0, CELL_H, bottom=False, line_ys=((26.0, 4.0),)) is p
+
+
 def test_long_rule_through_strips_frame_touching_stroke():
     """外侧竖框跟字的捺脚碰上、连成一段太宽（02:32:1:3a「誕」）：只抹贴外沿的线列。"""
     from open_guji_cv.clustering.extractor import strip_long_rule

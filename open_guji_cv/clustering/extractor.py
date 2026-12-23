@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 
 from ..utils.image_io import imread, imwrite
-from .bar_rules import is_stroke_bar
+from .bar_rules import is_broken_rule, is_stroke_bar
 from .ids import make_id
 from .normalize import NORM_SIZE, normalize_patch
 
@@ -1953,6 +1953,38 @@ JZ_HALF_LINE_SPAN = 0.45
 JZ_HALF_LINE_PAGE_MIN = 2
 
 
+#: 认出的横条所在行（含线外）里，字自己的墨多过这么多倍窗宽就不是线：框线外面没有字（同 FRAME_LINE_TAIL 的道理；
+#: 半格线位下的横条常是「行」「武」「祖」的一短横，另一半偏旁就在同一行）。框线渣边上的碎点实测 ≤0.08 倍（全上古文 020）
+HALF_LINE_TAIL = 0.15
+
+
+def _line_is_stroke(ink: np.ndarray, line: np.ndarray, cell_h: float) -> bool:
+    """按半格线位认出的横条 `line`（布尔图，列首朝向，与 `ink` 同大小）其实是字自己的一笔。
+
+    半格线位只要两列对上就算数，同一页两列列首都是「不」「天」「百」就凑得出一道假线位（全上古文 020 册剥 51 处、
+    47 处是字画：「三」剩两横读成「二」、列尾「二」读成「一」）。形状用共用判据 `bar_rules` 认：断成几截又粗细匀的是磨断的框线，其余问 `is_stroke_bar`。"""
+    rows = np.flatnonzero(line.any(axis=1))
+    if rows.size == 0:
+        return False
+    rest = ink & ~line
+    if rest[:rows[-1] + 1].sum() > HALF_LINE_TAIL * ink.shape[1]:
+        return True
+    n, _lab, st, _c = cv2.connectedComponentsWithStats(rest.astype(np.uint8), 8)
+    body = [k for k in range(1, n) if st[k, cv2.CC_STAT_AREA] >= CARVE_KEEP_AREA]
+    if not body:
+        return False
+    bx0 = min(int(st[k, cv2.CC_STAT_LEFT]) for k in body)
+    bx1 = max(int(st[k, cv2.CC_STAT_LEFT] + st[k, cv2.CC_STAT_WIDTH]) for k in body)
+    m, _lab, sl, _c = cv2.connectedComponentsWithStats(line.astype(np.uint8), 8)
+    on = line[:, line.any(axis=0)]
+    heights = on.shape[0] - on[::-1].argmax(axis=0) - on.argmax(axis=0)
+    if is_broken_rule(sl[1:, cv2.CC_STAT_WIDTH].tolist(), heights.tolist(), ink.shape[1]):
+        return False
+    k = max(range(1, m), key=lambda i: sl[i, cv2.CC_STAT_WIDTH])
+    return is_stroke_bar(int(sl[k, cv2.CC_STAT_LEFT]), int(sl[k, cv2.CC_STAT_WIDTH]), int(sl[k, cv2.CC_STAT_HEIGHT]),
+                         bx0, bx1, cell_h, ink.shape[1])
+
+
 def strip_jiazhu_half_line(patch: np.ndarray, frame_y: float, cell_h: float, bottom: bool,
                            line_ys: tuple[tuple[float, float], ...] = ()) -> np.ndarray:
     """夹注半格（图块已裁到这半格）列端的框线连同线外抹白；认不出就原样返回。frame_y 是版框在图块里的 y，
@@ -1998,6 +2030,10 @@ def strip_jiazhu_half_line(patch: np.ndarray, frame_y: float, cell_h: float, bot
     lx = np.flatnonzero(ink[y0:y1].any(axis=0))
     if lx[-1] - lx[0] + 1 < JZ_HALF_LINE_WIDER * (xs[-1] - xs[0] + 1):
         return patch
+    line_ink = np.zeros_like(ink)
+    line_ink[y0:cut] = ink[y0:cut]
+    if _line_is_stroke(ink, line_ink, cell_h):
+        return patch                                  # 字自己的顶横（「百」「而」）
     out = patch.copy()
     out[:cut] = 255
     return out
@@ -2053,6 +2089,8 @@ def inner_frame_band_mask(patch: np.ndarray, cell_h: float, bottom: bool,
         mask = np.isin(lab, keep)
         if not (binary[low:].astype(bool) & ~mask[low:]).any():
             continue                                  # 线下没字：只有一横的字（「一」）
+        if _line_is_stroke(binary.astype(bool), mask, cell_h):
+            continue                                  # 字自己的横画（「三」「不」「天」）
         hit = mask if hit is None else hit | mask
     return hit
 
