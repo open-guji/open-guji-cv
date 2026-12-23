@@ -45,9 +45,9 @@
  },
  "n_pairs_by_class": {
   "same": 603,
-  "one": 186,
+  "one": 175,
   "related": 61,
-  "veto": 91,
+  "veto": 102,
   "none": 321
  },
  "n_pairs_by_scope": {
@@ -11467,10 +11467,11 @@
    "pairs": {
     "㧾總": {
      "dict": {
-      "class": "one",
+      "class": "veto",
       "fams": [
        "moe"
       ],
+      "human": "C",
       "other": [
        "variant?"
       ]
@@ -11864,10 +11865,11 @@
    "pairs": {
     "㫪春": {
      "dict": {
-      "class": "one",
+      "class": "veto",
       "fams": [
        "moe"
       ],
+      "human": "C",
       "other": [
        "related",
        "variant?"
@@ -15391,10 +15393,11 @@
    "pairs": {
     "仿彷": {
      "dict": {
-      "class": "one",
+      "class": "veto",
       "fams": [
        "yitizi"
       ],
+      "human": "C",
       "other": [
        "simp",
        "variant?"
@@ -16503,10 +16506,11 @@
    "pairs": {
     "倡唱": {
      "dict": {
-      "class": "one",
+      "class": "veto",
       "fams": [
        "hydzd"
       ],
+      "human": "C",
       "other": [
        "variant?"
       ]
@@ -17306,10 +17310,11 @@
    "pairs": {
     "儋擔": {
      "dict": {
-      "class": "one",
+      "class": "veto",
       "fams": [
        "hydzd"
       ],
+      "human": "C",
       "other": [
        "variant?"
       ]
@@ -17344,10 +17349,11 @@
    "pairs": {
     "儗擬": {
      "dict": {
-      "class": "one",
+      "class": "veto",
       "fams": [
        "yitizi"
       ],
+      "human": "C",
       "other": [
        "variant?"
       ]
@@ -17728,10 +17734,11 @@
    "pairs": {
     "克𠑽": {
      "dict": {
-      "class": "one",
+      "class": "veto",
       "fams": [
        "moe"
       ],
+      "human": "C",
       "other": [
        "related",
        "variant?"
@@ -20624,10 +20631,11 @@
    "pairs": {
     "助𦔳": {
      "dict": {
-      "class": "one",
+      "class": "veto",
       "fams": [
        "moe"
       ],
+      "human": "C",
       "other": [
        "related",
        "variant?"
@@ -38359,10 +38367,11 @@
    "pairs": {
     "洛𠗂": {
      "dict": {
-      "class": "one",
+      "class": "veto",
       "fams": [
        "moe"
       ],
+      "human": "C",
       "other": [
        "variant?"
       ]
@@ -42785,10 +42794,11 @@
    "pairs": {
     "祖袓": {
      "dict": {
-      "class": "one",
+      "class": "veto",
       "fams": [
        "moe"
       ],
+      "human": "C",
       "other": [
        "variant?"
       ]
@@ -44780,10 +44790,11 @@
    "pairs": {
     "節莭": {
      "dict": {
-      "class": "one",
+      "class": "veto",
       "fams": [
        "hydzd"
       ],
+      "human": "C",
       "other": [
        "variant?"
       ]
