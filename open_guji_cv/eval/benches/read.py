@@ -645,7 +645,8 @@ def _rare_index_missing() -> str | None:
             return f"缺 CNN 权重 {DEFAULT_CKPT}（guji model fetch）"
         return "torch 装不上或起不来（uv pip install -e \".[torch]\"；装完 python -c \"import torch\" 自检）"
     # 3c glyph_candidate 读的是发布的全字表向量包（emb_pack），键含 ckpt／字体／代码指纹（12-21 ZM 殿本 28 册：只报笼统 RuntimeError）
-    from ...clustering.emb_pack import current_spec, explain_mismatch, find, version_of
+    from ...clustering.emb_pack import current_spec, find, version_of
+    from ..emb_explain import explain_mismatch
     from ...clustering.font_candidates import font_set_fingerprint
     if find(current_spec()) is None:
         if font_set_fingerprint() == "nofonts":
