@@ -266,3 +266,14 @@ RETIRED.update({
     "free_to_cells.ink_ratio": Retired(0.72, "always", "1.0", "0.12.20", _FL.format("free_to_cells")),
     "free_to_cells.pad": Retired(2, "always", "1.0", "0.12.20", _FL.format("free_to_cells")),
 })
+
+_CS = "开关清理 12-23（CV2）：全库没有一册改过，收成 {}（ai-team domain/CV/A22/开关清理-1223/）"
+RETIRED.update({
+    "cell_shrink.min_ink_ratio": Retired(0.01, "always", "1.26", "0.12.20", _CS.format("steps/cell_shrink.py 里的代码常量")),
+    "cell_shrink.tail_one_abs": Retired(True, "always", "1.26", "0.12.20", _CS.format("steps/cell_shrink.py 里的代码常量")),
+    "cell_shrink.jiazhu_from_step3": Retired(True, "always", "1.26", "0.12.20", _CS.format("steps/cell_shrink.py 里的代码常量")),
+    "cell_shrink.long_rule_outer_only": Retired(True, "always", "1.26", "0.12.20", _CS.format("steps/cell_shrink.py 里的代码常量")),
+    "cell_shrink.own_ink_trim": Retired(True, "always", "1.26", "0.12.20", _CS.format("steps/cell_shrink.py 里的代码常量")),
+    "row_segment_gate.slot_tol": Retired(1, "always", "1.4", "0.12.20", _CS.format("gates/row_segment_gate.py 里的代码常量")),
+    "row_segment_gate.sliver_ratio": Retired(0.35, "always", "1.4", "0.12.20", _CS.format("gates/row_segment_gate.py 里的代码常量")),
+})
