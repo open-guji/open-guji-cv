@@ -125,7 +125,7 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
     一格只落一档、只扣一次（CV4 12-23 三节）：U1 → 退；否则「库证据」＝min(来源权重, 分差权重 S(gap))，来源不独立时来源权重 0；
     库证据 < `min_weight` 退待审（why＝来源原因码或 lib_tie）。只管次选是登记异体对的格；`no_level`："hold"／"pass"。
     没退的登记异体格在 evidence.ref_only_probe 记下 {why, gap, band, w}（回放按段数数用）。
-    `source`："hold"（缺省）／"probe"——来源不独立只记录不拦（书层用：全唐文 3,375 条刻例没事件号，GM2／GM4 按格＋u 对清前，协调者 12-23）。
+    `source`："hold"（缺省；只作用于登记异体对，协调者 12-23 06:15Z 采 CV4 C 案）／"probe"——来源不独立只记录不拦（书层用：全唐文 3,375 条刻例没事件号，GM2／GM4 按格＋u 对清前）。
     `counts`：本书字形库每字刻例数（`seed_admit_pick._keben_counts`）。登记异体对的对手形刻例 < `OPP_MIN` 时，库首位必然是有刻例那侧、
     不能当判别证据——只记 evidence.lib_rival_absent，不拦（CV4／协调者 12-23；某书×字对确有错放由 GM4 补对手形刻例）。"""
     from .seed_admit_common import _demote

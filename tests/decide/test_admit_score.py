@@ -128,7 +128,7 @@ def test_ref_only_form_u1_and_auto(monkeypatch):
         {"id": "b:1:1:3", "candidates": [["爲", 0.9]]},
         {"id": "b:1:1:4", "candidates": [["爲", 0.9]]},
         {"id": "b:1:1:5", "candidates": [["為", 0.9], ["爲", 0.89]], "matched_id": "x5"}]}]}
-    n = S.traced("ref_only_form", R.ref_only_form_pass)(res, align, gm, {"x2": "auto", "x5": "human"})
+    n = S.traced("ref_only_form", R.ref_only_form_pass)(res, align, gm, {"x2": "auto", "x5": "human"}, source="hold")
     assert n == 2 and [r.admit for r in recs] == [False, False, True, True, True]
     assert R.count_why(res) == {"lib_other_form": 1, "auto_exemplar": 1}
     off = rules_for({"ref_only_form": "pass"})                    # 关掉这条：恢复原放行
@@ -149,7 +149,7 @@ def test_ref_only_form_lib_tie_and_ref_only_cache(monkeypatch):
         {"id": "b:1:1:1", "candidates": [["擊", 0.902], ["撃", 0.900]], "matched_id": "h1"},
         {"id": "b:1:1:2", "candidates": [["擊", 0.95], ["撃", 0.90]], "matched_id": "h2"},
         {"id": "b:1:1:3", "candidates": [["為", 0.95], ["爲", 0.90]], "matched_id": "a1"}]}]}
-    n = R.ref_only_form_pass(res, align, gm, {"h1": "human", "h2": "human", "a1": "auto"}, min_weight=0.4)
+    n = R.ref_only_form_pass(res, align, gm, {"h1": "human", "h2": "human", "a1": "auto"}, min_weight=0.4, source="hold")
     assert n == 2 and [r.admit for r in recs] == [False, True, False]
     assert R.count_why(res) == {"lib_tie": 1, "auto_exemplar": 1}
 
@@ -167,7 +167,7 @@ def test_ref_only_form_no_level_and_probe(monkeypatch):
         gm = {"columns": [{"chars": [
             {"id": "b:1:1:1", "candidates": [["擊", 0.95], ["撃", 0.90]], "matched_id": "u1"},
             {"id": "b:1:1:2", "candidates": [["擊", 0.907], ["撃", 0.90]], "matched_id": "h1"}]}]}
-        R.ref_only_form_pass(res, align, gm, {"u1": "unknown", "h1": "human"}, **kw)
+        R.ref_only_form_pass(res, align, gm, {"u1": "unknown", "h1": "human"}, **kw, source="hold")
         return recs
     a = run(no_level="hold", min_weight=0.4)
     assert [r.admit for r in a] == [False, True] and a[0].evidence["ref_only_form"]["why"] == "no_level"
@@ -208,7 +208,8 @@ def test_ref_only_form_guarantees(monkeypatch):
         gm0 = copy.deepcopy(gm)
         origins = {f"m{i}": rnd.choice(("human", "auto", "ai", "unknown", "voided")) for i in range(12)}
         before = [(r.admit, r.char, r.channel) for r in recs]
-        n = R.ref_only_form_pass(res, align, gm, origins, min_weight=rnd.choice((0.0, 0.4, 0.8)))
+        src = rnd.choice(("hold", "probe"))
+        n = R.ref_only_form_pass(res, align, gm, origins, min_weight=rnd.choice((0.0, 0.4, 0.8)), source=src)
         assert gm == gm0                                          # 不动候选
         changed = 0
         for (a0, c0, ch0), r in zip(before, recs):
@@ -219,7 +220,7 @@ def test_ref_only_form_guarantees(monkeypatch):
                 assert a0 and not r.admit and ch0 not in immune   # 只放→审，免疫通道不动
                 assert "ref_only_form" in r.doubts and r.evidence["ref_only_form"]["why"]
         assert changed == n
-        assert R.ref_only_form_pass(res, align, gm, origins) == 0  # 一格只执行一次
+        assert R.ref_only_form_pass(res, align, gm, origins, source=src) == 0  # 一格只执行一次
 
 
 def test_ref_only_form_lib_replaces_ref_and_alone(monkeypatch):
@@ -234,7 +235,7 @@ def test_ref_only_form_lib_replaces_ref_and_alone(monkeypatch):
     align = {"chars": [{"id": "b:1:1:1", "align_char": "爲"}, {"id": "b:1:1:2", "align_char": "爲"}]}
     gm = {"columns": [{"chars": [{"id": r.id, "candidates": [["為", 0.95], ["爲", 0.945]], "matched_id": f"m{r.slot}"}
                                  for r in recs]}]}
-    n = R.ref_only_form_pass(res, align, gm, {"m1": "auto", "m2": "human", "m3": "auto"})
+    n = R.ref_only_form_pass(res, align, gm, {"m1": "auto", "m2": "human", "m3": "auto"}, source="hold")
     assert n == 1 and [r.admit for r in recs] == [False, True, True]
     assert recs[0].evidence["ref_only_form"]["why"] == "lib_replaces_ref" and recs[0].char == "為"
     assert recs[1].evidence["ref_only_probe"]["why"] == "lib_over_ref"
@@ -250,7 +251,7 @@ def test_ref_only_form_cand_ids_unsure(monkeypatch):
     res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
     align = {"chars": [{"id": rec.id, "align_char": "為"}]}
     gm = {"columns": [{"chars": [{"id": rec.id, "candidates": [["為", 0.95], ["爲", 0.94]], "cand_ids": ["a1", "h9"]}]}]}
-    assert R.ref_only_form_pass(res, align, gm, {"a1": "auto"}) == 1      # unsure 格没 matched_id，靠候选刻例号判来源
+    assert R.ref_only_form_pass(res, align, gm, {"a1": "auto"}, source="hold") == 1      # unsure 格没 matched_id，靠候选刻例号判来源
     assert rec.evidence["ref_only_form"]["why"] == "auto_exemplar"
 
 
@@ -262,7 +263,7 @@ def test_ref_only_form_cand_id_single(monkeypatch):
     rec = AdmitRec(id="b:1:1:1", slot=1, admit=True, char="為", channel="match_ref")
     res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
     gm = {"columns": [{"chars": [{"id": rec.id, "candidates": [["為", 0.95], ["爲", 0.94]], "cand_id": "a1"}]}]}
-    assert R.ref_only_form_pass(res, {"chars": [{"id": rec.id, "align_char": "為"}]}, gm, {"a1": "auto"}) == 1
+    assert R.ref_only_form_pass(res, {"chars": [{"id": rec.id, "align_char": "為"}]}, gm, {"a1": "auto"}, source="hold") == 1
 
 
 def test_ref_only_form_source_probe_and_opp_absent(monkeypatch):
@@ -307,6 +308,7 @@ def test_ref_only_form_near_pair_only_probe(monkeypatch):
     gm = {"columns": [{"chars": [
         {"id": "b:1:1:1", "candidates": [["關", 0.9], ["聞", 0.89]]},
         {"id": "b:1:1:2", "candidates": [["爲", 0.9], ["為", 0.89]]}]}]}
-    n = R.ref_only_form_pass(res, align, gm, {})
+    n = R.ref_only_form_pass(res, align, gm, {}, source="hold")
     assert n == 1 and [r.admit for r in recs] == [True, False]
     assert recs[0].evidence["ref_only_probe"]["why"] == "lib_other_near"
+
