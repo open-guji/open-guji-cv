@@ -1136,3 +1136,10 @@ def _ink_mark_pass(ctx: RunContext, page: int, out: list, amap: dict,
     if n:
         ctx.log(f"seed_admit p{page}: 墨迹记号 放行净增 {n} 格")
     return n
+
+
+# 证据计分（CV0 12-23）：alt_hold_pass 在本模块里直接调本遍，包上后外来墨这一步记在 foreign_hold 名下（不并进 alt_hold），
+# 二期放开 alt_hold 不会连外来墨一起放（CV4 12-23 复核提醒）。
+from . import admit_score as _score  # noqa: E402
+
+_foreign_hold_pass = _score.traced("foreign_hold", _foreign_hold_pass)

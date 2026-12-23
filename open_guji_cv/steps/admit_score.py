@@ -4,7 +4,8 @@
 做法：放行步各后处理遍照旧按原次序跑（次序即语义，一期不动），但每一遍对每一格做了什么都记进
 `evidence.trail`；所有遍跑完后由 `final_gate` **一次**按规则表 `steps/admit_rules.py`（放在代码里，进本步指纹：改表即过期） 定放不放：
 
-- trail 每一步 `[遍名, 动作, 改后字, 改后通道]`，动作 `+`＝待审→放行、`-`＝放行→待审、`c`＝放行中改字。
+- trail 每一步 `[遍名, 动作, 改后字, 改后通道]`，动作 `+`＝待审→放行、`-`＝放行→待审、`c`＝放行中改字或改通道、`r`＝待审格里改字或改通道。
+  遍套遍时（外层遍里调另一道已包装的遍）只记里层，外层不重复记。
   没动过的格不写 trail（产物只多这一个键）。主循环（`admit_cell`）给出的状态是起点，记在 `evidence.trail_base`
   （只在有 trail 的格写）。
 - 规则表给每个降级遍（＝风险标记）一个动作：`hold`（现行为：照降）或 `pass`（这道风险不降；二期按证据组合用）。
@@ -65,11 +66,14 @@ def record(recs, before: dict, name: str) -> None:
             act = "-"
         elif now[0] and not b[0]:
             act = "+"
-        elif now[0] and now[1] != b[1]:
-            act = "c"
+        elif now[0]:
+            act = "c"                     # 放行中改字或改通道
         else:
-            continue                      # 待审格里改字／改通道：不影响放行，不记
+            act = "r"                     # 待审格里改字／改通道（不影响放行；二期翻转表要用）
         ev = dict(r.evidence or {})
+        last = (ev.get(TRAIL) or [None])[-1]
+        if last is not None and last[1:] == [act, r.char, r.channel]:
+            continue                      # 套在里层的遍已经记过这一步（如 alt_hold 里调 foreign_hold）
         if TRAIL not in ev:
             ev[TRAIL_BASE] = [bool(b[0]), b[1], b[2]]
         ev[TRAIL] = [*ev.get(TRAIL, []), [name, act, r.char, r.channel]]
@@ -117,12 +121,17 @@ def install(ns: dict) -> list[str]:
     return done
 
 
+#: 本进程里各页的起点快照：id(rec) → (rec, (admit, char, channel))；`final_gate` 用来查没有 trail 却被改了的格，查完即删
+_BASE: dict[int, tuple] = {}
+
+
 def mark_base(out) -> None:
-    """主循环之后、第一道后处理遍之前调用：清掉上游带进来的旧 trail（同一 rec 不会跨页复用，这里只防御）。"""
+    """主循环之后、第一道后处理遍之前调用：记下每格起点（给 `final_gate` 查漏记），清掉上游带进来的旧 trail。"""
     for r in _iter_recs(out) or []:
         ev = r.evidence or {}
         if TRAIL in ev or TRAIL_BASE in ev:
             r.evidence = {k: v for k, v in ev.items() if k not in (TRAIL, TRAIL_BASE)}
+        _BASE[id(r)] = (r, (r.admit, r.char, r.channel))
 
 
 def replay(rec, rules: dict, unknown: Counter | None = None):
@@ -144,9 +153,8 @@ def replay(rec, rules: dict, unknown: Counter | None = None):
             admit, char, channel = False, ch, chan
         elif act == "+":
             admit, char, channel = True, ch, chan
-        else:                                     # "c"
-            if admit:
-                char, channel = ch, chan
+        else:                                     # "c"／"r"：只改字与通道，放不放照旧
+            char, channel = ch, chan
     return bool(admit), char, channel
 
 
@@ -154,11 +162,15 @@ def final_gate(recs, rules: dict, *, identity: dict | None = None) -> Counter:
     """所有后处理遍之后一次定放不放：按规则表重放每格 trail，结果写回 admit／char／channel。
 
     `identity`：全 `hold` 的规则表（一期验收用）。给了就先用它重放、与实际比，对不上的计 `untracked`
-    （说明有改动没走 `traced`，结果仍以实际为准、不覆盖）。返回计数：changed（按规则表改了的格）、untracked、unknown:<遍名>。"""
+    （说明有改动没走 `traced`，结果仍以实际为准、不覆盖）；没有 trail 的格也拿 `mark_base` 记的起点比一次。返回计数：changed（按规则表改了的格）、untracked、unknown:<遍名>。"""
     n: Counter = Counter()
     unknown: Counter = Counter()
     for r in recs:
+        base = _BASE.pop(id(r), None)
         if not (r.evidence or {}).get(TRAIL):
+            if identity is not None and base is not None and base[0] is r and \
+                    (base[1][0], base[1][1] if base[1][0] else None) != (r.admit, r.char if r.admit else None):
+                n["untracked"] += 1               # 没有 trail 却被改了放行或放行字：有改动没走 traced
             continue
         if identity is not None:
             got = replay(r, identity)
@@ -171,6 +183,7 @@ def final_gate(recs, rules: dict, *, identity: dict | None = None) -> Counter:
         if (got[0], got[1]) != (r.admit, r.char):
             r.admit, r.char, r.channel = got
             n["changed"] += 1
+    _BASE.clear()                                 # 备选切法没选上的列也有起点快照：一页定完全清，不跨页留引用
     for k, v in unknown.items():
         n["unknown:" + k] += v
     return n

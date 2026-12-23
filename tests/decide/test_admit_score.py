@@ -76,3 +76,36 @@ def test_table_covers_installed_passes():
              if getattr(v, "_admit_traced", None)}
     assert names and not (names - set(RISKS))
     assert LOCKED <= set(RISKS)
+
+
+def test_review_cell_change_recorded_and_replayed():
+    out = _page(_rec(1, admit=False, char="日", channel=None))
+
+    def recharacter(out):
+        out[0].chars[0].char = "曰"
+    S.traced("pair_form", recharacter)(out)
+    r = out[0].chars[0]
+    assert r.evidence[S.TRAIL] == [["pair_form", "r", "曰", None]]
+    assert S.replay(r, rules_for()) == (False, "曰", None)
+
+
+def test_nested_pass_recorded_once_under_inner_name():
+    inner = S.traced("foreign_hold", _demote_pass)
+
+    def outer(out, ids):
+        return inner(out, ids)
+    out = _page(_rec(1))
+    S.traced("alt_hold", outer)(out, {"b:1:1:1"})
+    assert out[0].chars[0].evidence[S.TRAIL] == [["foreign_hold", "-", "日", None]]
+    rules = rules_for({"alt_hold": "pass"})
+    S.final_gate(out[0].chars, rules)
+    assert out[0].chars[0].admit is False         # 放开 alt_hold 不连带外来墨
+
+
+def test_untracked_without_trail_seen_via_base():
+    out = _page(_rec(1), _rec(2))
+    S.mark_base(out)
+    out[0].chars[1].admit = False                 # 没走 traced、也没有 trail
+    rules = rules_for()
+    n = S.final_gate([r for c in out for r in c.chars], rules, identity=S.all_hold(rules))
+    assert n["untracked"] == 1 and not S._BASE
