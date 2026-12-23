@@ -96,10 +96,13 @@ BIG_AR_LO = 0.8
 BIG_AR_HI = 1.25
 
 
+#: 12-23 开关清理：下面三个原是 `SealDetectParams` 字段，全库无人改过，收成常量（测试要关掉小印就 monkeypatch `MIN_COVER`）。
+MIN_PEAK = 20.0    # 大印：网格里中等墨点密度的峰值下限
+MIN_COVER = 0.5    # 小印：模板笔画处有墨的比例下限
+MIN_SCORE = 0.25   # 小印：覆盖率减底色墨率的分数下限
+
+
 class SealDetectParams(BaseModel):
-    min_peak: float = 20.0   # 大印：网格里中等墨点密度的峰值下限
-    min_cover: float = 0.5   # 小印：模板笔画处有墨的比例下限
-    min_score: float = 0.25   # 小印：覆盖率减底色墨率的分数下限
     overrides: dict[int, list[dict]] = Field(default_factory=dict)
     """页号 → 人核的印列表 `[{"kind": "stain"|"crisp", "bbox": [x0, y0, x1, y1]}]`（规范空间）；空表＝无印。"""
     stain_pages: list[int] | None = None
@@ -485,10 +488,10 @@ def detect_seals(gray: np.ndarray, p: SealDetectParams, borders=None) -> list[Se
 def _detect_seals(gray: np.ndarray, p: SealDetectParams, borders=None) -> list[Seal]:
     W = gray.shape[1]
     dots = ink_dots(gray)
-    stains = stain_seals(gray, min_peak=p.min_peak, dots=dots)
+    stains = stain_seals(gray, min_peak=MIN_PEAK, dots=dots)
     full = stain_square(borders)
     k = frame_scale(full)
-    crisp = crisp_seals(gray, min_cover=p.min_cover, min_score=p.min_score, k=k)
+    crisp = crisp_seals(gray, min_cover=MIN_COVER, min_score=MIN_SCORE, k=k)
     square = full if stains else None
     out = []
     if square is None:
