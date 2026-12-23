@@ -122,6 +122,7 @@
 - **组成**：rc＝dev 84709c94c（12-23 固定点）＋合入 v0.12.16（main fd95ba054）＋点名摘入 c2133c6d9（测试缺 torch 跳过）、e37df1f68（没钉语料的册按步带活表哈希）。84709c94c 之后进 dev 的其余提交不带。清单与带／不带理由：ai-team domain/CV/CV0/切分合并版-dev不能发清单-1223/。
 - **指纹变更：seal_detect 起整链过期**（25 步：seal_detect、border_detect、column_warp、column_band、column_end、column_geometry、row_segment、cell_shrink、context_decide、align_ref、char_decide、cell_state、group_decision、glyph_near、cell_traits、column_crop、各闸；新增 glyph_candidate_late、glyph_final、table_pre、table_chars 四步，缺省不跑）。出过 v0.1 的册不重跑；其余册升这版从 seal_detect 起重跑。
 - **没钉语料的册**（e37df1f68，取代 fa8a88201 写法）：读语料的步把用到的语料表哈希带进指纹，这些册升版后从该步起过期；已钉语料、corpus_dev 的册指纹口径不变。已知影响：全唐文 121–248（无包）、字貫 993dm79nup 24 册（无 main 包）、98y6h42f41 册 3–5；只查了 9 本书，**各书线请自查没钉语料的册**。
+- **align_ref.carrier_fn**（CV4 f6be73edb，GUJI-800，协调者 12-23 03:00Z 定随这版过期、不登 code_equiv）：共识升档的 same 不当锚定载体，走候选首位。align_ref 起过期（这版本来 seal_detect 起整链过期，无额外代价）；零差异证据：殿本 vol02 全册、全唐文 005／史記 01 各 14 页关掉共识升档后 4a 产物逐页相同（CV4 本机对照，见该提交说明）。
 - **证据只有记录器等价的降闸**（CV4 C-1／C-2 搬家 f4747e3d0 等）：jiazhu_uneven、seg_box、near_pair_noref、group_flow_variant_weak、near_agree 五道样本里没触发，只有记录器等价证据。
 - **丢票留痕**：这版起 char_decide/_revgate_dropped.json 在丢 0 条时也写（n=0）。KX／manager 判「丢票 0」改看「文件在且 n=0」。
 - **v0.12.15 切过的册**：换到这一版（v0.12.16 的补锚、来源被撤闸都在）。
