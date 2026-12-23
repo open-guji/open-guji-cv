@@ -110,6 +110,13 @@ RETIRED: dict[str, Retired] = {
     "border_detect.pitch_rescue": Retired(True, "always", "1.22", "0.12.20", _ALW),
     "border_detect.head_raise_fit": Retired(True, "always", "1.22", "0.12.20", _ALW),
     "border_detect.inner_pull": Retired(True, "always", "1.22", "0.12.20", _ALW),
+    "seal_detect.min_peak": Retired(20.0, "always", "1.5", "0.12.20", _ALW),
+    "seal_detect.min_cover": Retired(0.5, "always", "1.5", "0.12.20", _ALW),
+    "seal_detect.min_score": Retired(0.25, "always", "1.5", "0.12.20", _ALW),
+    "border_detect_gate.bend_w80_max_gate": Retired(24.0, "always", "1.4", "0.12.20", _ALW),
+    "border_detect_gate.grid_overrides_skip": Retired(True, "always", "1.4", "0.12.20", _ALW),
+    "border_detect_gate.grid_line_cover": Retired(0.5, "always", "1.4", "0.12.20", _ALW),
+    "border_detect_gate.no_frame_skip": Retired(True, "always", "1.4", "0.12.20", _ALW),
 }
 
 # ---- CV3 识字（开关清理 12-23，盘点：ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）-----------------------------
@@ -276,4 +283,26 @@ RETIRED.update({
     "cell_shrink.own_ink_trim": Retired(True, "always", "1.26", "0.12.20", _CS.format("steps/cell_shrink.py 里的代码常量")),
     "row_segment_gate.slot_tol": Retired(1, "always", "1.4", "0.12.20", _CS.format("gates/row_segment_gate.py 里的代码常量")),
     "row_segment_gate.sliver_ratio": Retired(0.35, "always", "1.4", "0.12.20", _CS.format("gates/row_segment_gate.py 里的代码常量")),
+})
+
+_CE = "开关清理 12-23（CV2）：全库没有一册改过，收成 steps/{}.py 里的代码常量（ai-team domain/CV/A22/开关清理-1223/）"
+RETIRED.update({
+    "column_end.ink_threshold": Retired(128, "always", "1.0", "0.12.20", _CE.format("column_end")),
+    "column_end.b_margin": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_end")),
+    "column_end.e_fringe_max": Retired(4, "always", "1.0", "0.12.20", _CE.format("column_end")),
+    "column_end.inset_char_veto": Retired(True, "never", "1.0", "0.12.20", _CE.format("column_end")),
+})
+RETIRED.update({
+    "column_geometry.bottom_slack": Retired(16.0, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.hint_dash_gap_min_frac": Retired(1.2, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.hint_dash_merge_frac": Retired(0.25, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.hint_dash_run_max_frac": Retired(0.3, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.ink_threshold": Retired(128, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.period_prior_tol": Retired(0.1, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.span_ink": Retired(0.05, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.span_margin": Retired(0.5, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.top_flush_min_frac": Retired(0.25, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.width_tol": Retired(0.15, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.col_kind_guess": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+    "column_geometry.col_kind_route": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
 })
