@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（CV4 12-23，同步副本；**指纹变更：无**）：待审原因副本 `ops/pending_reasons.json` 补 manager 新加的 `lib_tie_pair`（V03，owner CV4，「分不开的字对」，GM2 为 cv4/tie-pairs 加），`FINAL_PENDING_REASONS` 同补；其余原因名、顺序、字段与 manager dev 导出逐项相同。cv 侧写 lib_tie_pair 的判法（tie_pair_pass）仍在 cv4/tie-pairs 分支，未合。
+
 - PATCH（CV0 12-23，开关清理第一批；**指纹变更：无；产物不变，已登 code_equiv**）：`block_detect` 23 个全库 25 册没人改过的字段收成模块常量（`banxin_pick=grid` 分支删；`rectify`／`rectify_splits`／`frame_snap` 固定开），登退役键表。留 `banxin`、`banxin_max`。
 
 - PATCH（CV0 12-23，开关清理；**指纹变更：无**）：新增退役键表 `core/retired_params.py`：删掉的开关固定原值后，写同值的配置照读、写别值报错，`params_hash`／`param_parts` 按登记值补回退役键，逐位不变；读配置三处（合层、pipeline、页级开关表）都过校验。`scripts/retired_check.py` 逐册核对。表此刻为空时产物、指纹与旧版一致。
