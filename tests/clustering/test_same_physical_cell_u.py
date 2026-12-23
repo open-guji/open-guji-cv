@@ -104,5 +104,13 @@ def test_u_is_per_volume():
     assert m._same_cell_rows("01:3:2:1") == set()
 
 
-def test_promoted_rows_carry_no_u():
-    assert row_cell_meta({"u": 5, "cell_now": "1:2:3:4", "promoted_from": {"ws": "x", "instance_id": "i"}}) == (None, None)
+def test_promoted_rows_are_foreign():
+    """共用库借来的别书刻例：同册名、同 u、同格号都不算本格（02≡2 也只在本书内认）。"""
+    u, now = row_cell_meta({"u": 5, "cell_now": "1:2:3:4", "promoted_from": {"ws": "x", "instance_id": "i"}})
+    assert (u, now) == ("foreign", None)
+    assert not same_physical_cell("01:3:2:1", 5, "v2:01:3:2:1", u, now)       # 别书同册同格号
+    assert not same_physical_cell("01:3:2:1", None, "v2:01:3:2:1", u, now)
+    m = GlyphMatcher(k=10)
+    m.add("v2:01:3:2:1", "十", _img(0))
+    m.row_meta = {"v2:01:3:2:1": (u, now)}
+    assert m._same_cell_rows("01:3:2:1") == set()

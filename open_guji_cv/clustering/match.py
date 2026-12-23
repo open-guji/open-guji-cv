@@ -227,6 +227,10 @@ def parse_u(x):
     return int(t) if t.isdigit() and int(t) > 0 else None
 
 
+#: `row_cell_meta` 的特殊返回：别书来的刻例（共用库 promote），不参与「同一物理格」判定。
+FOREIGN = ("foreign", None)
+
+
 def row_cell_meta(evidence, event_u=None):
     """刻例证据 → (u, cell_now)。u 取 `evidence.u`，没有取来源事件（`evidence.event`）的 u（`event_u`＝{事件号: u}）；
     `cell_now` 写成 `u<数>`（脉经 25 条旧写法）当 u 认、写「无」当没有。都没有 → (None, None)。"""
@@ -239,7 +243,7 @@ def row_cell_meta(evidence, event_u=None):
     if not isinstance(evidence, dict):
         return None, None
     if evidence.get("promoted_from"):
-        return None, None      # 共用库提升来的刻例：u／cell_now 是别书的号，id 也不带书名，不拿来判本册同格
+        return FOREIGN         # 共用库提升来的刻例：来自别的书，册名／u／格号都是别书的，永远不是本册这一格
     u = parse_u(evidence.get("u"))
     now = evidence.get("cell_now")
     now = str(now).strip() if now is not None else None
@@ -264,6 +268,8 @@ def same_physical_cell(cell_id: str, cell_u, row_id: str, row_u=None, row_now=No
     2. 任一边没有 u：刻例 id 的格号命中（两边精确格号差 0；有一边是 `v1:` idx 坐标留 ±2，同旧口径）**或** `row_now`（刻例
        `evidence.cell_now`，现址完整格号，不核页表 rev）命中本格，取并集。`cell_now` 只读不放开：它不能把格号已命中的行放出去。
     `amap`：册旧名→新名。"""
+    if row_u == "foreign":
+        return False                 # 别书借来的刻例：同册名同格号也不是本书这一格
     if cell_u is not None and row_u is not None:
         qv, rv = _vol_of(cell_id, amap), _vol_of(row_id, amap)
         if qv is not None and rv is not None:
@@ -303,7 +309,7 @@ def row_meta_from_db(db_path, event_u=None, ids=None) -> dict:
                                     % ",".join("?" * len(L[i:i + 500])), L[i:i + 500]) for i in range(0, len(L), 500)]
             for it in chunks:
                 for iid, ev in it:
-                    if not isinstance(ev, str) or ('"u"' not in ev and "cell_now" not in ev and '"event"' not in ev):
+                    if not isinstance(ev, str) or ('"u"' not in ev and "cell_now" not in ev and '"event"' not in ev and "promoted_from" not in ev):
                         continue
                     u, now = row_cell_meta(ev, event_u)
                     if u is not None or now:
