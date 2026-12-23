@@ -83,6 +83,9 @@ COL_SHIFT_MIN = 3     # R3 整列同量偏移：同页同列 rebound ≥ 这么�
 COL_SHIFT_EQUAL_OK = 2  # …且其中 ctx=equal 的旁证少于这么多条 → 整列回待审
 #: 补锚档里「cellvotes rebase 迁移事件无框、取迁移目标版同编号格的框」补的锚（2026-11-13 殿本写入）。
 #: 那一版的格号可能与事件迁移时的格号差一格，框就是邻格的——见 `_migrated_prev_anchor`。
+#: 换页图后按平移表补的锚（新图坐标；manager uid advance 同一张平移表写进补锚档，原事件不改，2026-12-23）。
+#: 与事件自带框冲突时**以它为准**（自带框是旧图坐标：三国志 14 实测不补有 9/29 静默绑错，补了 26/26 绑对）。
+SHIFT_SOURCE = "backfill:pageshift"
 MIGRATED_SOURCE = "backfill:migrated"
 
 
@@ -657,12 +660,17 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
     u_inv = _u_inverse(umap)
     from .events import event_level, is_user_ruling
     rows = []
+    shifted: dict = {}           # 用了换图补锚的事件 id → 事件（末尾与按 u 找到的格互核）
     for ev in events:
         _, _, col, slot, sub = parse_cell_key(ev.target.key)
         anchor = ev.target.anchor if (ev.target.anchor and ev.target.anchor.get("bbox")) else None
         evid = (ev.target.anchor or {}).get("evidence")
-        if anchor is None:
-            anchor = backfill.get(ev.id)
+        sp = backfill.get(ev.id)
+        if sp and sp.get("source") == SHIFT_SOURCE and sp.get("bbox"):
+            anchor, evid = sp, None          # 旧图上的框和图指纹都不再适用
+            shifted[ev.id] = ev
+        elif anchor is None:
+            anchor = sp
         # 只有人裁（`events.is_user_ruling`：actor=user、level 为 human 或缺失、非 anon）才按 u 绑格（CV4 2026-12-02，
         # 脉经 2:26:12:18：MJ-ai-1201-look 只带 u 的 level=ai「鼠」被 u 绑上、走了 human 通道）。AI 钉等其余事件
         # 照 human_by_u 关时的老路径（框／补锚／格号）；只带 u 的 AI 钉见下（12-16 起按 u 找格）。
@@ -804,13 +812,27 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             if r.get("anchor") == "u" or not r.get("bound"):
                 continue
             e_ = ev_by_id.get(r["event"])
-            uc = _u_cell(e_, u_inv, cur_idx) if (e_ is not None and is_user_ruling(e_)) else None
+            # 带框的 AI 钉也核（换页图后框指到邻位会静默绑错，2026-12-23 协调者定），同样只报不改
+            boxed_pin = e_ is not None and event_level(e_) == "ai" and bool((e_.target.anchor or {}).get("bbox"))
+            uc = _u_cell(e_, u_inv, cur_idx) if (e_ is not None and (is_user_ruling(e_) or boxed_pin)) else None
             if uc is None:
                 continue
             ukey = f"{book}:{page}:{uc[0]}:{uc[1]}{uc[2]}"
             if ukey != r["bound"]:
                 r["warn"] = "rebound_u_mismatch"
                 r["u_bound"] = ukey
+
+    if u_inv and shifted:
+        # 换图补锚：按新框落到的格与按 u 找到的格对不上 → 不采信、退待审并报出来（不分级别）
+        for r in rows:
+            e_ = shifted.get(r["event"])
+            uc = _u_cell(e_, u_inv, cur_idx) if e_ is not None else None
+            if uc is None:
+                continue
+            ukey = f"{book}:{page}:{uc[0]}:{uc[1]}{uc[2]}"
+            boxed = r.get("box_bound") if r.get("anchor") == "u" else r.get("bound")
+            if boxed and boxed != ukey:
+                r["status"], r["why"], r["warn"], r["u_bound"] = "review", "shift_u_mismatch", "rebound_u_mismatch", ukey
 
     if strict:
         _col_shift_gate(rows)

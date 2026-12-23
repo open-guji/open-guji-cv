@@ -106,3 +106,39 @@ def test_prefer_u_not_in_ledger_falls_back_to_box(monkeypatch):
 def test_prefer_agree_no_warn(monkeypatch):
     r = _run2(monkeypatch, [_ev_box("1:38:4:1", 969, _BOX_ON_1)], {"1:38:4:1": 969}, True)[0]
     assert (r["status"], r["bound"]) == ("valid", "1:38:4:1") and "warn" not in r
+
+
+# ── 换图补锚（backfill:pageshift，三史换图 12-23）──────────
+
+def _run3(monkeypatch, evs, umap, patches, prefer=True):
+    cur = _cells({(4, 1): (0, 0, 100, 100), (4, 2): (0, 100, 100, 200)})
+    monkeypatch.setattr(B, "_cells_versions", lambda *a, **k: [("current", B._ts("2026-11-28T00:00:00Z"), float("inf"), cur)])
+    return B.compute_page("1", 38, evs, store=object(), cache=NS(get=lambda *a, **k: None), glyph_db=None,
+                          backfill=patches, umap=umap, u_prefer=prefer)
+
+
+def _pin(key, u, bbox, seq=1):
+    e = _ev_box(key, u, bbox, seq)
+    e.payload.update({"level": "ai"})
+    e.actor = "model"
+    return e
+
+
+def _shift(e, bbox):
+    return {e.id: {"bbox": bbox, "source": B.SHIFT_SOURCE}}
+
+
+def test_shift_patch_overrides_stale_own_box(monkeypatch):
+    """旧图框落到邻格（4:2），换图补锚指回 4:1（与 u 一致）→ 按补锚绑。"""
+    e = _pin("1:38:4:1", 2131, [0, 100, 100, 200])
+    r = _run3(monkeypatch, [e], {"1:38:4:1": 2131}, _shift(e, [0, 0, 100, 100]))[0]
+    assert (r["status"], r["bound"], r["anchor"]) == ("valid", "1:38:4:1", B.SHIFT_SOURCE)
+
+
+def test_shift_patch_disagrees_with_u_goes_to_review(monkeypatch):
+    for make in (_pin, _ev_box):              # AI 钉（按框）与人裁（按 u）都要退待审
+        e = make("1:38:4:1", 2131, [0, 0, 100, 100])
+        r = _run3(monkeypatch, [e], {"1:38:4:1": 2131}, _shift(e, [0, 100, 100, 200]))[0]
+        assert (r["status"], r["why"], r["warn"], r["u_bound"]) == ("review", "shift_u_mismatch", "rebound_u_mismatch", "1:38:4:1")
+        assert B.usable(r) is None
+
