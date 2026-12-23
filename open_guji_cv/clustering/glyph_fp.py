@@ -68,7 +68,7 @@ def revoked_events() -> frozenset[str]:
         return frozenset()
     try:
         from ..core.workspace import feedback_root
-        from ..feedback.bindings import removed_pin_events, voided_event_ids
+        from ..core.voids import removed_pin_events, voided_event_ids
         root = feedback_root()
         return voided_event_ids(root) | removed_pin_events(root)
     except Exception:  # noqa: BLE001  没有工作区（单测等）就不过滤

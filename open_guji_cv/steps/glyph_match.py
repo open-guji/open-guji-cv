@@ -516,7 +516,7 @@ class GlyphMatchStep(Step):
         params=GlyphMatchParams,
         code_deps=("open_guji_cv.clustering.match", "open_guji_cv.clustering.verify",
                    "open_guji_cv.clustering.normalize", "open_guji_cv.clustering.bar_rules", "open_guji_cv.clustering.features",
-                   "open_guji_cv.steps.glyph_rules"),
+                   "open_guji_cv.steps.glyph_rules", "open_guji_cv.clustering.glyph_fp"),
         # `norm_stroke` 来自册配置且直接改归一结果——不进指纹的话改了 yaml
         # 产物还报「新鲜」（与 leaf_layout 当初同一个坑）
         book_deps=("norm_stroke",),

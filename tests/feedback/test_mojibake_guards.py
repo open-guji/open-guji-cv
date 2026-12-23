@@ -186,14 +186,14 @@ def test_human_shapes_skips_illegal_db_char(tmp_path, caplog):
     con.executescript("""
         CREATE TABLE glyphs (glyph_id INTEGER PRIMARY KEY, char TEXT);
         CREATE TABLE exemplars (instance_id TEXT, glyph_id INTEGER);
-        CREATE TABLE admissions (instance_id TEXT, provenance TEXT, char TEXT);
+        CREATE TABLE admissions (instance_id TEXT, provenance TEXT, char TEXT, evidence TEXT);
     """)
     con.execute("INSERT INTO glyphs VALUES (1, ?)", (MOJIBAKE_NEI,))
     con.execute("INSERT INTO exemplars VALUES ('v2:vol01:4:1:3', 1)")
-    con.execute("INSERT INTO admissions VALUES ('v2:vol01:4:1:3', 'human', ?)", (MOJIBAKE_NEI,))
+    con.execute("INSERT INTO admissions (instance_id, provenance, char) VALUES ('v2:vol01:4:1:3', 'human', ?)", (MOJIBAKE_NEI,))
     con.execute("INSERT INTO glyphs VALUES (2, '内')")
     con.execute("INSERT INTO exemplars VALUES ('v2:vol01:4:1:4', 2)")
-    con.execute("INSERT INTO admissions VALUES ('v2:vol01:4:1:4', 'human', '内')")
+    con.execute("INSERT INTO admissions (instance_id, provenance, char) VALUES ('v2:vol01:4:1:4', 'human', '内')")
     con.commit()
     con.close()
     _human_shapes.cache_clear()
