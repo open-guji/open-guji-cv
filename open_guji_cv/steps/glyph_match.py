@@ -724,6 +724,7 @@ class GlyphMatchStep(Step):
                     candidates=[(c, round(float(v), 4))
                                 for c, v in cands[:p.max_candidates]],
                     guard=guard, n_verified=int(m.n_verified), via=via,
+                    cand_ids=_cand_ids(cands[:p.max_candidates], getattr(m, "cand_ids", None)),
                     cand_variants=cand_variants, near_shape=m.near_shape, stage=stage_ev, agree=agree_ev,
                     open_set=os_ev))
             return ColumnMatch(col=cc.col, ok=True, chars=recs)
@@ -740,6 +741,15 @@ class GlyphMatchStep(Step):
         return {"glyph_match": PageMatch(
             page=page, db_fingerprint=p.db_fingerprint, columns=out,
             **({"alt_columns": alt_out} if alt_out else {}))}
+
+
+def _cand_ids(cands, by_char) -> "list[str | None] | None":
+    """与最终候选等长的刻例号列表：按字查匹配器记的「给出该字分数的刻例」，后面各段（分段判定、库外反证、对家补位）
+    重排、增删候选都按字对回，不按位置，所以不会错位；查不到的（补进的对家、库外首位）填 None。全是 None 时返回 None（不落盘）。"""
+    if not by_char or not cands:
+        return None
+    ids = [by_char.get(c) for c, _ in cands]
+    return ids if any(ids) else None
 
 
 def _page_queries(ctx: RunContext, page: int, chars: "PageChars", reuse: dict,
