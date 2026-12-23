@@ -191,8 +191,11 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
             sec_var = second is not None and frozenset((r, second)) in var
             if why is not None:
                 pass                                   # lib_replaces_ref 已定
+            elif top != r and frozenset((r, top)) in var:
+                why = "lib_other_form"                 # U1：库首位是登记异体对的另一形
             elif top != r and frozenset((r, top)) in allp:
-                why = "lib_other_form"                 # U1：库首位是同对的另一形
+                # 形近组（非异体）只记录（CV4 12-23 漢書40 盲看：两次一致 20 格里拦错 17、拦对 3；漢書 U1 248/251 是形近对）
+                probe = {"why": "lib_other_near", "gap": gap, "band": gap_band(gap, weights), "lib": top}
             elif top == r and sec_var:
                 # 有意收窄（协调者 12-23 03:41Z）：只管「放行字＝库首位＝整理本、次位是登记**异体**对」。
                 # ①放行字＝库首位≠整理本（汉书 17:133:2:8 禄／祿）②形近组（康熙 丸／九）③登记表外的对，都先只记 probe 不拦，量够再扩。

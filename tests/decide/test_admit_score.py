@@ -293,3 +293,20 @@ def test_source_probe_keeps_gap_rule(monkeypatch):
     gm = {"columns": [{"chars": [{"id": rec.id, "candidates": [["為", 0.902], ["爲", 0.900]], "cand_id": "a1"}]}]}
     n = R.ref_only_form_pass(res, {"chars": [{"id": rec.id, "align_char": "為"}]}, gm, {"a1": "auto"}, source="probe", min_weight=0.4)
     assert n == 1 and rec.evidence["ref_only_form"]["why"] == "lib_tie"      # 来源只记，分差照退
+
+
+def test_ref_only_form_near_pair_only_probe(monkeypatch):
+    """形近组（非异体）的库首位另一形只记 probe、不退（CV4 12-23 漢書40 盲看 20 格拦错 17）。"""
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+    monkeypatch.setattr(R, "_pairs", lambda: (frozenset({frozenset("聞關"), frozenset("為爲")}), frozenset({frozenset("為爲")})))
+    recs = [AdmitRec(id="b:1:1:1", slot=1, admit=True, char="聞", channel="match_ref"),
+            AdmitRec(id="b:1:1:2", slot=2, admit=True, char="為", channel="match_ref")]
+    res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=recs)])
+    align = {"chars": [{"id": "b:1:1:1", "align_char": "聞"}, {"id": "b:1:1:2", "align_char": "為"}]}
+    gm = {"columns": [{"chars": [
+        {"id": "b:1:1:1", "candidates": [["關", 0.9], ["聞", 0.89]]},
+        {"id": "b:1:1:2", "candidates": [["爲", 0.9], ["為", 0.89]]}]}]}
+    n = R.ref_only_form_pass(res, align, gm, {})
+    assert n == 1 and [r.admit for r in recs] == [True, False]
+    assert recs[0].evidence["ref_only_probe"]["why"] == "lib_other_near"
