@@ -110,3 +110,10 @@ def test_late_alt_columns_trigger_only_chosen_alt_cols(monkeypatch):
     assert out.alt_ran and out.columns == []
     assert [(c.col, [r.id for r in c.chars]) for c in out.alt_columns] == [(2, ["b:1:2:1"])]   # 备选列 3 没被挑中：不算
     assert out.expects("b:1:2:1", alt=True) and not out.expects("b:1:2:2", alt=True) and not out.expects("b:1:1:1")
+
+
+def test_table_cells_are_always_triggered_by_default_rule():
+    """表格格从不自动放行（table_hold_pass 退回待审，只有人裁能放）：未放行或人裁通道（不在强通道）都触发，不用另加「表格格一律触发」。"""
+    from types import SimpleNamespace as NS
+    rows = [NS(id="t:1:100001:1", admit=False, channel=None), NS(id="t:1:100001:2", admit=True, channel="human")]
+    assert triggered(rows, "post_decide_v2") == {"t:1:100001:1", "t:1:100001:2"}
