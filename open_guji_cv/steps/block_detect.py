@@ -14,13 +14,13 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..core.anchor import bbox_tl_to_tr, x_tl_to_tr
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.free_layout import BlockRec, LayoutBlocks, RuleRec
-from ..impl.free.free_blocks import (SPINE_MODES, Block, Frame, SplitParams, block_vrules, cut_pieces, find_banxin, find_banxin_gap,
+from ..impl.free.free_blocks import (SPINE_MODES, Block, Frame, SplitParams, block_vrules, cut_pieces, find_banxin, find_banxin_gap, find_banxin_grid,
                                  find_frame, find_rules, ink_mask, line_maps, snap_cut, snap_frame_edges, spine_sides,
                                  split_region, thin_vlines, tree_blocks)
 from ..impl.free.free_rectify import fit_frame_curves, make_warp, rectify_gray, trace_hline
@@ -50,12 +50,23 @@ FRAME_PAD = 2             # 块边离框线内沿（1.6 起 12→2：本书「�
 SPLIT_PAD = 0             # 分栏线两边块边离线中心（1.5 起 0：上下两块在分隔线处相接，Sheldon 10-27）
 SPLIT_SNAP = 80           # 人标 splits 吸附的范围（px）
 # 1.6–1.8 起缺省开、无人关过的三项（框线吸内沿、按框拉正、人标分栏线也拉平）固定为开，分支已去掉。
-# banxin_pick=grid（按 cols×pitch 找版心）全库无册开，连分支一起删。
+# banxin_pick=grid（按 cols×pitch 找版心）仍是参数：字貫册1 12-23 起整册开。
 
 
 class BlockDetectParams(BaseModel):
     banxin: str = "auto"           # 版心在哪侧：auto | left | right | odd_left | odd_right | none
     banxin_max: int = 120   # 版心线搜索的最大宽度 px
+    banxin_pick: str = "strongest"   # strongest｜grid：窗内取最强线（缺省）｜册里给了 cols 和 pitch 时，只在使块宽≈cols×pitch 的窗内找版心
+    banxin_grid_tol: float = 0.25    # grid：窗宽（块宽容差）＝这个 × 列距；窗内无线取最空竖缝
+
+    @model_serializer(mode="wrap")
+    def _drop_off_switches(self, handler):
+        """缺省关的开关不进 dump：没开的册 `params_hash` 与加字段之前逐位相同。"""
+        d = handler(self)
+        if isinstance(d, dict) and self.banxin_pick == "strongest":
+            d.pop("banxin_pick", None)
+            d.pop("banxin_grid_tol", None)
+        return d
 
 
 @register_step
@@ -108,9 +119,12 @@ class BlockDetectStep(Step):
             prof = thin_vlines(gray, BG_WIN)[int(frame.top):int(frame.bottom)].mean(0)
             band = ink[int(frame.top):int(frame.bottom)].mean(0).astype(np.float32)
             band = cv2.GaussianBlur(band.reshape(1, -1), (9, 1), 2).ravel()
-            spine, bx = find_banxin(prof, frame.left, frame.right, sides, lo=BANXIN_MIN,
-                                    hi=p.banxin_max, min_line=BANXIN_LINE)
-            if spine is not None and bx is None:     # 线太浅：退到书脊一侧最空的竖缝
+            cp = None if p.banxin_pick != "grid" or hint is None or hint.manual_blocks else (hint.cols_for(0), hint.pitch_for(0))
+            got = (find_banxin_grid(prof, band, frame.left, frame.right, sides, cp[0] * cp[1], cp[1], tol=p.banxin_grid_tol)
+                   if cp and cp[0] and cp[1] else None)
+            spine, bx = got if got is not None else find_banxin(prof, frame.left, frame.right, sides, lo=BANXIN_MIN,
+                                                                hi=p.banxin_max, min_line=BANXIN_LINE)
+            if got is None and spine is not None and bx is None:     # 线太浅：退到书脊一侧最空的竖缝
                 bx = find_banxin_gap(band, frame.left, frame.right, spine, lo=BANXIN_MIN,
                                      hi=BANXIN_GAP_MAX, max_frac=BANXIN_GAP)
         pad = FRAME_PAD
