@@ -136,6 +136,16 @@
 
 - 更正 v0.12.17 说明（12-23 协调者定）：`column_geometry.col_kind_relax` **旧架构里不再开**（不是「下一版缺省开」）。用户 12-22 定切字先落地新架构、v0.12.17 是旧架构最后一版切分改动，晚于 12-21 选缺省开，以后者为准；朱楓林集 01:76:1（整宽路宽/中位约 1.10 阈值边界误判）与判据边界已作样本交新架构（CV2）。
 
+## [0.12.19] - 2026-12-23（换页图补锚绑定；三史重跑版）
+- **组成**：rc＝dev bef34a68d，**撤回 f24571a43**（切分档票带字口径，等用户在 GM4 卡上点；rc 上 revert，dev 上保留）。
+- **指纹变更：char_decide、glyph_candidate_late、glyph_final 起过期**（中间各步随上游过期）。
+- **换页图补锚**（97e302fc6＋bef34a68d，char_decide 起）：`backfill:pageshift`／`shift:revs` 补锚优先于事件自带框，并与按 u 找到的格互核；只在现行页表 rev 与锚里 source_rev 相同时生效。配 manager ≥0.8.111（anchor-shift 写补锚档、单子带 shift_revs）。**三史换图后重跑须用本版。** 已知：册 yaml 钉了 source_rev 的，RevGate 先按旧 rev 丢事件，补锚轮不到生效（三史未钉，不受影响）。
+- **3c 按需支持备选切法列**（b64a214b1）：glyph_candidate_late／glyph_final 支持 alt_ids，预检不再拒 alt_cut。
+- **评测与金标**（不动产物）：金标采集认 `evidence.not_gold`（4d8f7ed24）；评测留一按物理格摘除（0fab6ec90）。
+- **底库 b45**（同 v0.12.18）。**manager** ≥0.8.111（三史重跑）。
+- **不带**：f24571a43；开关清理的删除（未合进 dev 的批）。
+- **已知问题（v0.12.18、v0.12.19）**：模型切法换列（`alt_cuts` 表行带 `src: model:`）会把已和整理本相合的两个字并成一格（全上古文 020:155:12 列尾「者一」）。现无书开；**v0.12.20 前任何书不要用模型切法正式换包**。
+
 ## [0.12.18] - 2026-12-23（证据计分一二期＋v0.12.17 两个已知问题修复）
 - **组成**：rc＝dev a93532aa3（12-23 固定点，含 PR #2844 证据计分一期、#2845 二期）。
 - **指纹变更：border_detect 起过期**（自身变的 6 步：border_detect、glyph_match、char_decide、cell_state、group_decision、decide_gate；中间各步随上游过期）。对 v0.12.17 切过的册：border_detect 起整链重算。出过 v0.1 的册照旧只标过期、不重跑。
