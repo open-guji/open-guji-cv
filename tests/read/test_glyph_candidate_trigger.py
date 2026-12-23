@@ -81,9 +81,32 @@ def test_build_trigger_sorted_unique():
     assert t.ids == sorted(set(t.ids)) and t.alt_ids == ["b:1:3:1"] and t.n_cells == 6
 
 
-def test_glyph_final_carries_alt_columns_from_analyzer():
-    """glyph_final 的备选列原样取收尾的（CV4 12-22）。"""
-    import inspect
-    from open_guji_cv.steps import glyph_final as gf
-    src = inspect.getsource(gf.GlyphFinalStep.run_page)
-    assert "alt_columns=list(base.alt_columns)" in src and "alt_ran=base.alt_ran" in src
+def test_late_alt_columns_trigger_only_chosen_alt_cols(monkeypatch):
+    """备选列（定字挑中的 `alt_cols`）里的触发格进 `alt_ids`、用备选版字块算 3c，写进 `PageCand.alt_columns`；没挑中的备选列不算。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps import glyph_candidate_late as late
+    from open_guji_cv.products.kinds.read import ColumnCand, CandRec
+
+    def rec(i, adm=False, ch=None):
+        return NS(id=i, admit=adm, channel=ch)
+    ch = lambda i: NS(id=i, cell_type="char")
+    chars = NS(columns=[NS(col=1, ok=True, chars=[ch("b:1:1:1")]), NS(col=2, ok=True, chars=[ch("b:1:2:1")])],
+               alt_columns=[NS(col=2, ok=True, alt_id=None, chars=[ch("b:1:2:1"), ch("b:1:2:2")],
+                               model_copy=lambda update, _s=None: NS(col=2, ok=True, alt_id=None, **update)),
+                            NS(col=3, ok=True, alt_id=None, chars=[ch("b:1:3:1")],
+                               model_copy=lambda update: NS(col=3, ok=True, alt_id=None, **update))])
+    chars.columns = [NS(col=c.col, ok=True, chars=c.chars, model_copy=(lambda col, chs: lambda update: NS(col=col, ok=True, **update))(c.col, c.chars)) for c in chars.columns]
+    admit = NS(columns=[NS(col=1, chars=[rec("b:1:1:1", True, "match_ref")]),
+                        NS(col=2, chars=[rec("b:1:2:1", False), rec("b:1:2:2", True, "match_ref")])], alt_cols=[2])
+    ctx = NS(params_for=lambda step: late.GlyphCandidateLateParams(enabled=True, ocr_fuse=0),
+             product=lambda kind, page: chars if kind == "char_index" else admit)
+    seen = []
+    def fake(self, ctx_, p, columns, ocr_by=None):
+        seen.append([(c.col, [r.id for r in c.chars]) for c in columns])
+        return [ColumnCand(col=c.col, chars=[CandRec(id=r.id, slot=1, sub="") for r in c.chars]) for c in columns]
+    monkeypatch.setattr(late.GlyphCandidateLateStep, "_cands", fake)
+    out = late.GlyphCandidateLateStep().run_page(ctx, 1)["glyph_candidate_late"]
+    assert out.trigger.ids == [] and out.trigger.alt_ids == ["b:1:2:1"]
+    assert out.alt_ran and out.columns == []
+    assert [(c.col, [r.id for r in c.chars]) for c in out.alt_columns] == [(2, ["b:1:2:1"])]   # 备选列 3 没被挑中：不算
+    assert out.expects("b:1:2:1", alt=True) and not out.expects("b:1:2:2", alt=True) and not out.expects("b:1:1:1")

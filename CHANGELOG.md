@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（CV3 12-23；**指纹变更：无**——`glyph_candidate_late`／`glyph_final` 缺省关）：按需 3c 支持备选切法列：定字挑中的备选列（`PageAdmit.alt_cols`）里同规则触发的格进 `trigger.alt_ids`，用 `with_alt` 备选字块算 3c 写进 `PageCand.alt_columns`，`glyph_final` 对这些格用同一 `merge_cell` 重合；预检不再因 `row_segment.alt_cut` 拒按需 3c（该提示曾写成「警告」实为拒绝，12-23 先改成「拒绝」再随本条去掉）。单测用假上下文，没有真换备选列的册验过，两臂逐格对比待全上古文 008／020 换包（退出条件，期限 2027-01-06）。
+
 - 底包预检（CV2 12-23，GM2 要；只读新函数，**不动步骤、不改指纹**）：`open_guji_cv/base_check.py` `stale_upstream(book, base_root, from_step, pages, check_size)` 与 `scripts/check_base_pack.py`；指纹比对复用 `Engine.status`，尺寸核用 `column_warp` 现算窗口＋`ColumnMapper` 对 `warped_size`（不渲染）。真包上试：全唐文 001 fix15-base 包相对现行 cv，p117 col1 354×4672→4761、p51:5 4736→4754 报出；用现行 cv 自己跑出的产物预检全新鲜（无误报）。接口见 doc/参考/跨板块接口.md 第十四节。
 - PATCH（CV2 12-22，切字新架构第四步「两路结果、一处裁决」；**没有模型切法的册产物逐字节不变，已登 code_equiv；没有新开关**）：①`row_segment.alt_cuts` 表行带 `src: model:<版本>`（`guji seg model-cuts --alt-table` 出）时，那份备选列记 `origin: model`；不带的照旧。②定字挑备选列时，`origin: model` 的列只按「和整理本逐字相合多的赢；一样多时没对上的格少的赢；再一样用像素算法；模型那份相合不到三分之一不换」裁（`seed_admit_altcut._model_col_wins`），不走待审数、墨高、首格高那几道旧门槛；旧来源的备选照旧。验证：全上古文 001 与脉经 1 各 19 页真跑，43 列里换 30 列，与离线试算逐列一致。③同一处的三道护栏（只收紧，不是开关）：主切法的人裁格在模型那份里要有框重合 ≥0.5、同是人裁、同字的格，丢一个就整列不换；模型在现行判为空白的地方出了字格、或字格里没墨（沿用 `min_ink_ratio`），整列不换；换过的列里，框没变（重合 ≥0.85）且主切法也放行同字的格沿用原放行，框变了的格要有来源为人裁、不是本格自己的命中刻例（`glyph_signals.origin_of`），否则退回待审（`evidence.model_ref_only`，待审原因落 seg_defect 或 lib_unrecognized；三册 32 列里 69 格）。脉经 1:54:6、全上古文 002:81:6 两列原本会换错，已拦下。
 

@@ -124,8 +124,6 @@ def _cand_ondemand_problems(eng, steps: list[str]) -> list[str]:
         out.append("glyph_candidate_late 开着但 glyph_analyzer 没开：按需候选没有地方并入")
     if not _params(eng, "glyph_final", "enabled"):
         out.append("glyph_candidate_late 开着但 glyph_final 没开：按需候选不会并进最终 cands")
-    if _params(eng, "row_segment", "alt_cut"):
-        out.append("拒绝：row_segment.alt_cut 开着，而按需 3c 这一版不给备选切法列的格算候选（alt_ids 恒空，备选格只带 3a／3b），结果会和全格 3c 不同；要备选格有 3c 候选请用全格 3c，或关掉 alt_cut")
     msg = _glyph_candidate_missing()
     if msg:
         out.append(msg)
