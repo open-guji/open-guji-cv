@@ -272,9 +272,10 @@ def tie_pair_pass(res, align: dict | None, gm: dict | None, tie_pairs, *, gap_li
             key = frozenset((r, cs[1][0]))
             if key not in pairs:
                 continue
-            gap = round(float(cs[0][1]) - float(cs[1][1]), 4)
-            if gap >= gap_line:
+            raw = float(cs[0][1]) - float(cs[1][1])      # 用未取整的差比线（0.01996 取整成 0.02 会漏拦）；evidence 里才记取整值
+            if raw >= gap_line:
                 continue
+            gap = round(raw, 4)
             _demote(rec, "lib_tie_pair")
             rec.admit, rec.channel = False, None
             rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "lib_tie_pair"]))

@@ -411,3 +411,16 @@ def test_tie_pairs_param_default_not_in_dump():
     from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
     p = SeedAdmitParams()
     assert p.tie_pairs == [] and "tie_pairs" not in p.model_dump()
+
+
+def test_tie_pair_pass_gap_line_uses_unrounded_diff():
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+    recs = [AdmitRec(id="b:1:1:1", slot=1, admit=True, char="㑹", channel="match_ref"),      # 差 0.01996：取整成 0.02 也要拦
+            AdmitRec(id="b:1:1:2", slot=2, admit=True, char="㑹", channel="match_ref")]      # 差 0.02004：不拦
+    res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=recs)])
+    align = {"chars": [{"id": r.id, "align_char": "㑹"} for r in recs]}
+    gm = {"columns": [{"chars": [{"id": "b:1:1:1", "candidates": [["㑹", 0.9], ["會", 0.88004]]},
+                                 {"id": "b:1:1:2", "candidates": [["㑹", 0.9], ["會", 0.87996]]}]}]}
+    assert R.tie_pair_pass(res, align, gm, [{"a": "㑹", "b": "會"}]) == 1
+    assert [r.admit for r in recs] == [False, True] and recs[0].evidence["lib_tie_pair"]["gap"] == 0.02
