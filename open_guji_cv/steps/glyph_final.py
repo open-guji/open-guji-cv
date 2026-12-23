@@ -1,6 +1,6 @@
 """候选合并 `glyph_final`（2026-12-21，CV3；CV4 审定的步骤划分）：定字之后把按需 3c 并进收尾，产出带 `evidence.c`／`cand_src` 的最终 cands。
 
-用与收尾 `glyph_analyzer` **同一个 `merge_cell`**、同一组参数（取 `glyph_analyzer` 的参数：topk、oog_norm、cand_src、carve、fuse），
+用与收尾 `glyph_analyzer` **同一个 `merge_cell`**、同一组参数（取 `glyph_analyzer` 的参数 fuse 与它写死的 TOPK 等常量），
 带上 3c 重合一遍——不是把 3c 追加到已出的 cands 后面（那样次序会变：现在的插入序是 3a、3c、3b）。
 只给「按需 3c 有记录的格」重合；3c 没触发的格取收尾的原 `FinalRec`，次序与证据不变。
 
@@ -25,6 +25,7 @@ from ..products.kinds.read import ColumnFinal, PageFinal
 # 与收尾共用同一个 `merge_cell` 等：经 importlib 取（不新增 Step 模块之间的 import，`test_step_cross_imports` 只许减不许增），
 # 依赖写在 `spec.code_deps`（`open_guji_cv.steps.glyph_analyzer`），它一改本步指纹跟着过期。
 _GA = importlib.import_module("open_guji_cv.steps.glyph_analyzer")
+TOPK = _GA.TOPK
 MODEL, _lib_counts, match_algo, merge_cell = _GA.MODEL, _GA._lib_counts, _GA.match_algo, _GA.merge_cell
 
 
@@ -81,20 +82,19 @@ class GlyphFinalStep(Step):
             from ..groups.near_methods._base import resolve_dir
             ftab = load_table(resolve_dir(ap.fuse))
         carve_map = lib_counts = None
-        if ap.cand_src:
-            from ..groups.release_gate import carve_pairs
-            carve_map = carve_pairs(ap.carve)
-            lib_counts = _lib_counts(ctx.params_for(STEPS["glyph_match"]))
+        from ..groups.release_gate import carve_pairs
+        carve_map = carve_pairs()      # 同收尾：刻形伙伴表固定为缺省（开关清理 12-23）
+        lib_counts = _lib_counts(ctx.params_for(STEPS["glyph_match"]))
         cols = []
         for cm in match.columns:
             chars = []
             for r in cm.chars:
                 if r.id in cand_by:
-                    chars.append(merge_cell(r, near_by.get(r.id), calibrators, ap.topk, algo, cand_by[r.id],
-                                            cand_src=ap.cand_src, carve_map=carve_map, lib_counts=lib_counts,
+                    chars.append(merge_cell(r, near_by.get(r.id), calibrators, TOPK, algo, cand_by[r.id],
+                                            cand_src=True, carve_map=carve_map, lib_counts=lib_counts,
                                             traits_rec=traits_by.get(r.id),
                                             near_models=near.models if near is not None else None,
-                                            vis_rec=vis_by.get(r.id), oog=ap.oog_norm, fuse_table=ftab,
+                                            vis_rec=vis_by.get(r.id), oog=True, fuse_table=ftab,
                                             ocr_rec=ocr_by.get(r.id)))
                 elif r.id in base_by:
                     chars.append(base_by[r.id])
@@ -117,8 +117,8 @@ class GlyphFinalStep(Step):
                     if cm.col not in acols:
                         continue
                     got.append(ColumnFinal(col=cm.col, chars=[
-                        merge_cell(r, near_a.get(r.id), calibrators, ap.topk, algo, cand_a[r.id], traits_rec=traits_a.get(r.id),
-                                   near_models=near.models if near is not None else None, vis_rec=None, oog=ap.oog_norm,
+                        merge_cell(r, near_a.get(r.id), calibrators, TOPK, algo, cand_a[r.id], traits_rec=traits_a.get(r.id),
+                                   near_models=near.models if near is not None else None, vis_rec=None, oog=True,
                                    fuse_table=ftab) if r.id in cand_a else base_a.get(r.id)
                         for r in cm.chars if r.id in cand_a or r.id in base_a]))
                 alt_out += carry_alt_id(got, grp)

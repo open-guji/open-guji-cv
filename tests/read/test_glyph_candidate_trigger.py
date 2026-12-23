@@ -126,6 +126,7 @@ def test_glyph_final_remerges_only_alt_cells_with_late_cands(monkeypatch):
     from open_guji_cv.core.step import STEPS
 
     monkeypatch.setattr(gf, "match_algo", lambda p: "algo")
+    monkeypatch.setattr(gf, "_lib_counts", lambda p: {})
     from open_guji_cv.products.kinds.read import FinalRec
     monkeypatch.setattr(gf, "merge_cell", lambda r, near, cal, topk, algo, cand, **kw: FinalRec(id=r.id, slot=1, p_src="merged"))
     rec = lambda i: NS(id=i)
@@ -148,7 +149,7 @@ def test_glyph_final_remerges_only_alt_cells_with_late_cands(monkeypatch):
         if kind == "glyph_candidate_late":
             return NS(by_id=lambda: {}, alt_columns=[late_alt], alt_ran=True)
         raise KeyError(kind)
-    ctx = NS(product=product, params_for=lambda step: NS(fuse=None, cand_src=False, topk=5, oog_norm=None))
+    ctx = NS(product=product, params_for=lambda step: NS(fuse=None))
     out = gf.GlyphFinalStep().run_page(ctx, 1)["glyph_final"]
     ids = {r.id: r for c in out.alt_columns for r in c.chars}
     assert ids["b:1:2:1"].p_src == "merged"        # 触发格：带 3c 重合
