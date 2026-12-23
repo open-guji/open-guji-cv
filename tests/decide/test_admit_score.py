@@ -149,7 +149,7 @@ def test_ref_only_form_lib_tie_and_ref_only_cache(monkeypatch):
         {"id": "b:1:1:1", "candidates": [["擊", 0.902], ["撃", 0.900]], "matched_id": "h1"},
         {"id": "b:1:1:2", "candidates": [["擊", 0.95], ["撃", 0.90]], "matched_id": "h2"},
         {"id": "b:1:1:3", "candidates": [["為", 0.95], ["爲", 0.90]], "cand_ref_only": ["為"]}]}]}
-    n = R.ref_only_form_pass(res, align, gm, {"h1": "human", "h2": "human"})
+    n = R.ref_only_form_pass(res, align, gm, {"h1": "human", "h2": "human"}, min_weight=0.4)
     assert n == 2 and [r.admit for r in recs] == [False, True, False]
     assert R.count_why(res) == {"lib_tie": 1, "auto_exemplar": 1}
 
@@ -169,7 +169,7 @@ def test_ref_only_form_no_level_and_probe(monkeypatch):
             {"id": "b:1:1:2", "candidates": [["擊", 0.907], ["撃", 0.90]], "matched_id": "h1"}]}]}
         R.ref_only_form_pass(res, align, gm, {"u1": "unknown", "h1": "human"}, **kw)
         return recs
-    a = run(no_level="hold")
+    a = run(no_level="hold", min_weight=0.4)
     assert [r.admit for r in a] == [False, True] and a[0].evidence["ref_only_form"]["why"] == "no_level"
     assert a[1].evidence["ref_only_probe"] == {"why": "lib_tie", "gap": 0.007, "band": "0.005-0.02", "w": 0.4}
     b = run(min_weight=0.5, no_level="pass")
@@ -180,3 +180,43 @@ def test_gap_weight_bands():
     from open_guji_cv.steps.admit_risks import gap_band, gap_weight
     assert [gap_weight(g) for g in (0.001, 0.005, 0.019, 0.02, 0.029, 0.03, None)] == [0, 0.4, 0.4, 0.8, 0.8, 1, 1]
     assert [gap_band(g) for g in (0.001, 0.01, 0.025, 0.2)] == ["<0.005", "0.005-0.02", "0.02-0.03", ">=0.03"]
+
+
+def test_ref_only_form_guarantees(monkeypatch):
+    """CV4 12-23 三点保证：①只放→审，不改字、不新放行、不动候选；②一个遍名一个疑问码、再跑一次不再动；③免疫通道不退审。"""
+    import copy
+    import random
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+    pr = frozenset({frozenset("為爲"), frozenset("擊撃")})
+    monkeypatch.setattr(R, "_pairs", lambda: (pr, pr))
+    immune = ["human", "iron", "vis_ruling", "context", "consensus_lib", "code_table", "pua_code"]
+    rnd = random.Random(1223)
+    for _ in range(300):
+        recs, gmc = [], []
+        for i in range(12):
+            ch = rnd.choice("為爲擊撃")
+            ch2 = rnd.choice("為爲擊撃")
+            ch_ = rnd.choice(R.REF_CHANNELS + tuple(immune)) if isinstance(R.REF_CHANNELS, tuple) else rnd.choice(sorted(R.REF_CHANNELS) + immune)
+            recs.append(AdmitRec(id=f"b:1:1:{i}", slot=i, admit=rnd.random() < 0.8, char=ch, channel=ch_))
+            s1 = rnd.uniform(0.85, 0.99)
+            gmc.append({"id": f"b:1:1:{i}", "candidates": [[rnd.choice((ch, ch2)), s1], [ch2, s1 - rnd.uniform(0, 0.05)]],
+                        "matched_id": f"m{i}"})
+        res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=recs)])
+        align = {"chars": [{"id": r.id, "align_char": rnd.choice((r.char, "爲"))} for r in recs]}
+        gm = {"columns": [{"chars": gmc}]}
+        gm0 = copy.deepcopy(gm)
+        origins = {f"m{i}": rnd.choice(("human", "auto", "ai", "unknown", "voided")) for i in range(12)}
+        before = [(r.admit, r.char, r.channel) for r in recs]
+        n = R.ref_only_form_pass(res, align, gm, origins, min_weight=rnd.choice((0.0, 0.4, 0.8)))
+        assert gm == gm0                                          # 不动候选
+        changed = 0
+        for (a0, c0, ch0), r in zip(before, recs):
+            assert r.char == c0                                   # 不改字
+            assert not (r.admit and not a0)                       # 不新放行
+            if (r.admit, r.channel) != (a0, ch0):
+                changed += 1
+                assert a0 and not r.admit and ch0 not in immune   # 只放→审，免疫通道不动
+                assert "ref_only_form" in r.doubts and r.evidence["ref_only_form"]["why"]
+        assert changed == n
+        assert R.ref_only_form_pass(res, align, gm, origins) == 0  # 一格只执行一次

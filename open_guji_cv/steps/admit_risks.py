@@ -52,8 +52,11 @@ def _pairs() -> tuple[frozenset, frozenset]:
 #: 库首位证据按「首位－次位（登记异体）」分差分段给权重（CV4 12-23 康熙03 曲线，协调者采纳；参数 `ref_only_form.gap_weights` 可覆盖）：
 #: [(上界, 权重)]，分差 < 上界取该权重；超过最后一段权重 1。<0.005 首位对约 55–60%；0.005–0.02 约 80%；0.02–0.03 约 93%；≥0.03 约 98%。
 GAP_WEIGHTS: tuple = ((0.005, 0.0), (0.02, 0.4), (0.03, 0.8))
-#: 库证据权重低于这个数就不单独作证、退待审（参数 `ref_only_form.min_weight`）。缺省 0.4＝只退 <0.005 那段；开之前按回放各段数再定。
-MIN_LIB_WEIGHT = 0.4
+#: 分差权重低于这个数就退待审（参数 `ref_only_form.min_weight`，书层可覆盖）。协调者 12-23 03:41Z 定：全书缺省 0＝只记录不拦
+#: （三史、全唐文分差 <0.005 时库首位仍对 93%～100%，拐点不跨书）；康熙书层设 0.4（只退 <0.005 那段）。来源不独立的不受这个数管，照样退。
+MIN_LIB_WEIGHT = 0.0
+#: 非登记异体对（形近组、登记表外）的小分差只记 probe 的上限
+PROBE_GAP = 0.02
 LIB_TIE_GAP = GAP_WEIGHTS[0][0]   # 兼容：carved_form 等只要单线的地方
 
 
@@ -145,14 +148,21 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
             if top != r and frozenset((r, top)) in allp:
                 why = "lib_other_form"                 # U1：库首位是同对的另一形
             elif top == r and sec_var:
+                # 有意收窄（协调者 12-23 03:41Z）：只管「放行字＝库首位＝整理本、次位是登记**异体**对」。
+                # ①放行字＝库首位≠整理本（汉书 17:133:2:8 禄／祿）②形近组（康熙 丸／九）③登记表外的对，都先只记 probe 不拦，量够再扩。
                 o = _lib_origin(rec.id, r, mid, origins, ref_only.get(rec.id))
                 w_src = 0.0 if (o == "auto_exemplar" or (o == "no_level" and no_level != "pass")) else 1.0
                 w_gap = gap_weight(gap, weights)
-                w = min(w_src, w_gap)                  # 取较小值，不相加；一格只计一次
-                if w < min_weight:
-                    why = o if w_src == 0.0 else "lib_tie"      # 来源不独立优先报来源原因
-                elif w < 1.0 or o in ("no_level", "no_origin"):
-                    probe = {"why": o or "lib_tie", "gap": gap, "band": gap_band(gap, weights), "w": w}
+                if w_src == 0.0:
+                    why = o                            # 来源不独立：库证据 0，不看分差（取较小值，一格只计一次）
+                elif w_gap < min_weight:
+                    why = "lib_tie"                    # 分差权重低于本书门槛（缺省 0＝只记录；康熙书层 0.4）
+                elif w_gap < 1.0 or o in ("no_level", "no_origin"):
+                    probe = {"why": o or "lib_tie", "gap": gap, "band": gap_band(gap, weights), "w": w_gap}
+            elif top == r and second is not None and gap is not None and gap < PROBE_GAP:
+                # 只记录：次位与 R 同在形近组（不是异体）或登记表外——用来找登记表漏的对（pairkind.tsv 漏 爲／為）
+                kind = "near_pair_gap" if frozenset((r, second)) in allp else "nonpair_gap"
+                probe = {"why": kind, "gap": gap, "band": gap_band(gap, weights), "second": second}
             if why is None:
                 if probe:
                     rec.evidence = {**(rec.evidence or {}), "ref_only_probe": probe}
