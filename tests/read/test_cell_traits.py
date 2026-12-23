@@ -162,7 +162,8 @@ def test_default_on_and_in_read_stage_before_final(tmp_path):
     from open_guji_cv.products.cache import ImageCache
     from open_guji_cv.products.store import ProductStore
 
-    assert CellTraitsParams().enabled is True                   # 2026-12-09 起缺省开（Sheldon 12-09）
+    from open_guji_cv.core.retired_params import RETIRED
+    assert "enabled" not in CellTraitsParams.model_fields and RETIRED["cell_traits.enabled"].value is True   # 2026-12-09 起缺省开，12-23 退役成恒开
     pl = load_pipeline("keben_body_v2")
     read = pl.stages["read"]
     assert read.index("glyph_candidate") < read.index("cell_traits") < read.index("glyph_analyzer") == len(read) - 1
@@ -230,9 +231,8 @@ def test_cellq_scores_and_unrated():
     apply_cellq(s, e, None, 1, None, .3)
     assert s == {"cut": .1} and e["cellq"]["state"] == "unrated"
     d = CellTraitsParams().model_dump()
-    assert d["cellq"] is True and d["cellq_keep"] == 0.3 and d["p_map"] is True and d["p_bands"]["src"] == "gold-random/v1"
-    assert "alt_columns" not in d and "residue_touch" not in d
-    assert CellTraitsParams.model_validate({"cellq": False}).model_dump()["cellq"] is False   # 关了必须能写回（缺省是开，dump 不能把 False 丢掉）
+    assert d["cellq_keep"] == 0.3 and d["p_bands"]["src"] == "gold-random/v1"
+    assert not {"cellq", "p_map", "alt_columns", "enabled", "same_min_ref", "same_margin", "residue_touch"} & set(d)   # 12-23 退役成恒开／常量
 
 
 def test_band_p():

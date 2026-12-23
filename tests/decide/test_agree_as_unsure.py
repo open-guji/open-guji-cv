@@ -28,7 +28,7 @@ def test_params_default_and_dump():
     assert SeedAdmitParams(agree_as_unsure=False).model_dump(context={"hash": True})["agree_as_unsure"] is False
     assert "agree_admit" not in SeedAdmitParams().model_dump()
     assert "agree_as_unsure" not in ContextDecideParams(corpus_fingerprint="x").model_dump()
-    assert ContextDecideParams(corpus_fingerprint="x", agree_as_unsure=False).model_dump()["agree_as_unsure"] is False
+    assert "agree_as_unsure" not in ContextDecideParams.model_fields      # 12-23 退役：恒开，写 false 报错（core/retired_params）
     assert "agree_as_unsure" not in AlignRefParams().model_dump()
 
 
