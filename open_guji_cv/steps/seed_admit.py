@@ -507,6 +507,11 @@ class SeedAdmitStep(Step):
         n = _score.traced("ref_only_form", ref_only_form_pass)(res, align, gm, origins, **kw)
         if n:
             ctx.log(f"seed_admit p{page}: 整理本不能单独证明字形（ref_only_form）{n} 格送审")
+        if p.tie_pairs:
+            from .admit_risks import tie_pair_pass
+            m = _score.traced("lib_tie_pair", tie_pair_pass)(res, align, gm, p.tie_pairs)
+            if m:
+                ctx.log(f"seed_admit p{page}: 本书异体对两形平局（lib_tie_pair）{m} 格送审")
 
     def _alt_noref(self, ctx: RunContext, page: int, res) -> None:
         """备选列无对位字闸（`alt_noref_hold`，缺省开）：选定备选列里不看整理本的通道放的、备选对位在这一格没有字的格退回待审。"""

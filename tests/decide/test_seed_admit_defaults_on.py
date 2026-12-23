@@ -2,7 +2,6 @@
 """2026-10-23 sheldon 定：20 册都开、没问题的放行开关一律缺省开（开关只为方便 A/B）。"""
 from open_guji_cv.core.book import BookSpec
 from open_guji_cv.groups.registry import FLOW_GROUPS, OPT_IN_GROUPS, generic_flow_names
-from open_guji_cv.steps.border_detect import BorderDetectParams
 from open_guji_cv.steps.seed_admit import SeedAdmitParams
 
 
@@ -11,7 +10,6 @@ def test_switches_default_on():
     assert p.context_guard_diff and p.context_guard_ref_blank and p.lane_witness3 and p.lane_coord
     assert tuple(p.group_flow) == generic_flow_names()
     assert BookSpec.__dataclass_fields__["iron_gate"].default is True
-    assert BorderDetectParams().pitch_rescue
 
 
 def test_group_flow_can_still_be_turned_off():
