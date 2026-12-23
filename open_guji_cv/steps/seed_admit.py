@@ -495,7 +495,7 @@ class SeedAdmitStep(Step):
         ar = dict(p.admit_rules or {})
         from .seed_admit_pick import _keben_counts, _trusted_keben_counts
         kw = {"no_level": str(ar.get("ref_only_form.no_level", "hold")),
-              "source": str(ar.get("ref_only_form.source", "hold")),
+              "source": str(ar.get("ref_only_form.source", "probe")),
               "counts": _keben_counts(str(p.db_path)) if p.db_path else None,
               "counts_trusted": _trusted_keben_counts(str(p.db_path)) if p.db_path else None}
         if ar.get("ref_only_form.gap_weights") is not None:

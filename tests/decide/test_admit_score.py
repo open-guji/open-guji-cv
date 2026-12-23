@@ -312,3 +312,16 @@ def test_ref_only_form_near_pair_only_probe(monkeypatch):
     assert n == 1 and [r.admit for r in recs] == [True, False]
     assert recs[0].evidence["ref_only_probe"]["why"] == "lib_other_near"
 
+
+
+def test_ref_only_form_source_default_probe(monkeypatch):
+    """缺省来源两条只记录（协调者 12-23 07:12Z）：auto 刻例撑的登记异体格不退，记 probe。"""
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+    monkeypatch.setattr(R, "_pairs", lambda: (frozenset({frozenset("為爲")}), frozenset({frozenset("為爲")})))
+    rec = AdmitRec(id="b:1:1:1", slot=1, admit=True, char="為", channel="match_ref")
+    res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
+    align = {"chars": [{"id": rec.id, "align_char": "為"}]}
+    gm = {"columns": [{"chars": [{"id": rec.id, "candidates": [["為", 0.9], ["爲", 0.89]], "matched_id": "x"}]}]}
+    assert R.ref_only_form_pass(res, align, gm, {"x": "auto"}) == 0 and rec.admit
+    assert rec.evidence["ref_only_probe"]["only"] == "probe"

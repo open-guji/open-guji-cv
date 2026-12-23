@@ -120,12 +120,12 @@ def _is_human(rec) -> bool:
 
 def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, *,
                       weights=GAP_WEIGHTS, min_weight: float = MIN_LIB_WEIGHT, no_level: str = "hold",
-                      source: str = "hold", counts: dict | None = None, counts_trusted: dict | None = None) -> int:
+                      source: str = "probe", counts: dict | None = None, counts_trusted: dict | None = None) -> int:
     """就地把命中 ref_only_form 的放行格降成待审，返回降了几格。`origins`：刻例 id → 来源（`glyph_signals.origin_of`）。
     一格只落一档、只扣一次（CV4 12-23 三节）：U1 → 退；否则「库证据」＝min(来源权重, 分差权重 S(gap))，来源不独立时来源权重 0；
     库证据 < `min_weight` 退待审（why＝来源原因码或 lib_tie）。只管次选是登记异体对的格；`no_level`："hold"／"pass"。
     没退的登记异体格在 evidence.ref_only_probe 记下 {why, gap, band, w}（回放按段数数用）。
-    `source`："hold"（缺省；只作用于登记异体对，协调者 12-23 06:15Z 采 CV4 C 案）／"probe"——来源不独立只记录不拦（书层用：全唐文 3,375 条刻例没事件号，GM2／GM4 按格＋u 对清前）。
+    `source`："probe"（缺省：来源不独立、找不到事件只记录——协调者 12-23 07:12Z 定，康熙03 已知错 6 格修库后 U1 单独 6/6）／"hold"（书层可开：只对登记异体对生效）。
     `counts`：本书字形库每字刻例数（`seed_admit_pick._keben_counts`）。登记异体对的对手形刻例 < `OPP_MIN` 时，库首位必然是有刻例那侧、
     不能当判别证据——只记 evidence.lib_rival_absent，不拦（CV4／协调者 12-23；某书×字对确有错放由 GM4 补对手形刻例）。"""
     from .seed_admit_common import _demote
