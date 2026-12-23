@@ -42,6 +42,7 @@ class Retired:
 
 #: `"步.字段"` → 退役项。缺省为空：没有退役项时一切与旧版逐位相同。
 _DG = "CV4 开关清理 12-23：decide_gate 固定为原缺省值（盘点 ai-team domain/CV/CV4/开关清理-1223/盘点.tsv）"
+_CD = "CV4 开关清理 12-23：context_decide 固定为原缺省值（盘点 ai-team domain/CV/CV4/开关清理-1223/盘点.tsv）"
 RETIRED: dict[str, Retired] = {
     "decide_gate.shift_run_min": Retired(3, "always", "1.0", "0.12.19", _DG),
     "decide_gate.unanchored_min": Retired(3, "always", "1.0", "0.12.19", _DG),
@@ -49,6 +50,8 @@ RETIRED: dict[str, Retired] = {
     "decide_gate.partner_freq_min": Retired(20, "always", "1.0", "0.12.19", _DG),
     "decide_gate.check_group": Retired(False, "always", "1.0", "0.12.19", _DG),
     "decide_gate.check_invariants": Retired(True, "never", "1.0", "0.12.19", _DG),
+    "context_decide.agree_as_unsure": Retired(True, "never", "1.0", "0.12.19", _CD),
+    "context_decide.open_set_ref": Retired(True, "never", "1.0", "0.12.19", _CD),
 }
 
 

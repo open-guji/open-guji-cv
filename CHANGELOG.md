@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（CV4 12-23，删开关第二批：context_decide 两个恒开布尔；**指纹变更：无**，已登 code_equiv）：`ContextDecideParams` 删 `agree_as_unsure`、`open_set_ref`（原缺省 true，1365 册没改过，取缺省时本就不进 dump），两个键进 `RETIRED`（never）；分支恒开，`optional_consumes_when` 去掉 align_ref 那条（本就恒读）。
+
 - PATCH（CV4 12-23，删开关第一批：decide_gate；**指纹变更：仅 decide_gate 自己（只检测、无 Step 读它；已登 code_equiv：三国志01 11 页 char_decide＋decide_gate 逐字节同），产物不变**）：`DecideGateParams` 删 `shift_run_min`／`unanchored_min`／`rare_freq_max`／`partner_freq_min`（原值 3／3／5／20 改模块常量）、`check_group`（缺省关，G9 `group_without_4d` 检测连同 `gate_bench --group` 一并删）、`check_invariants`（缺省开，恒开）；六个键进 `RETIRED`，册里写原值照读、写别值报错，params_hash 全库 972 册 28113 步次 0 差（`scripts/retired_check.py`）。
 
 - PATCH（CV0 12-23，开关清理；**指纹变更：无**）：新增退役键表 `core/retired_params.py`：删掉的开关固定原值后，写同值的配置照读、写别值报错，`params_hash`／`param_parts` 按登记值补回退役键，逐位不变；读配置三处（合层、pipeline、页级开关表）都过校验。`scripts/retired_check.py` 逐册核对。表此刻为空时产物、指纹与旧版一致。
